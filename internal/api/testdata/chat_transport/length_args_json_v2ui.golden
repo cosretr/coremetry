@@ -1,0 +1,49 @@
+request 0 cbb3a1537d90d083
+request 1 ab6d7ea43678789a
+--- stream
+data: {"messageId":"01M62F9N000000000000000000","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"data":{"count":0,"reason":"no_identity","unscoped":true},"id":"scope","type":"data-scope"}
+
+data: {"data":{"i":1,"label":"araştırma bütçesi: 8 araç · 5 tur"},"id":"s1","type":"data-step"}
+
+data: {"data":{"executed":0,"exhausted":false,"maxCalls":8,"maxRounds":5,"roundsUsed":0,"skipped":0,"slotsUsed":0},"id":"budget","type":"data-budget"}
+
+data: {"data":{"text":"Servisin durumuna bakıyorum…"},"id":"n1","type":"data-narration"}
+
+data: {"dynamic":true,"toolCallId":"s2","toolName":"get_service_health","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"argsText":"{\"service\":\"orde"},"toolCallId":"s2","toolName":"get_service_health","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":94,"durationMs":0,"ok":true,"preview":"{\"source\":{\"backend\":\"clickhouse\",\"source\":\"traces\",\"state\":\"ok\"},\"tool\":\"get_service_health\"}","sources":[{"source":"traces","state":"ok"}],"truncated":false},"toolCallId":"s2","type":"tool-output-available"}
+
+data: {"data":{"bytes":94,"duration_ms":0,"kind":"text","ok":true,"text":"{\"source\":{\"backend\":\"clickhouse\",\"source\":\"traces\",\"state\":\"ok\"},\"tool\":\"get_service_health\"}","tool":"get_service_health"},"id":"s2","type":"data-tool-result"}
+
+data: {"id":"t1","type":"text-start"}
+
+data: {"delta":"orders-api p95 yükseldi.","id":"t1","type":"text-delta"}
+
+data: {"data":{"i":3,"label":"Kaynak: get_service_health (1 araç)"},"id":"s3","type":"data-step"}
+
+data: {"id":"t1","type":"text-end"}
+
+data: {"data":{"textId":"t1"},"transient":true,"type":"data-reset"}
+
+data: {"id":"t2","type":"text-start"}
+
+data: {"delta":"orders-api p95 yükseldi.","id":"t2","type":"text-delta"}
+
+data: {"id":"t2","type":"text-end"}
+
+data: {"messageMetadata":{"callId":"X","exchangeId":"golden-xid"},"type":"message-metadata"}
+
+data: {"data":{"calls":1,"elapsed_ms":0,"reason":"stop","rounds":2},"id":"stop","type":"data-stop"}
+
+data: {"type":"finish-step"}
+
+data: {"finishReason":"stop","type":"finish"}
+
+data: [DONE]
+

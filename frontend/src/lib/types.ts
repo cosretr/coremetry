@@ -1468,6 +1468,8 @@ export type AIIntentClassify = 'off' | 'on' | 'on_no_loop' | 'on_loop';
 export type AIThinking = '' | 'off' | 'on';
 /** v0.10.1302 — CoSRE araç seti: '' otomatik (model adı ≤12B → simple, aksi/bilinmeyen → full), simple = serbest-sorgu araçları gizli, full = tam katalog. */
 export type AIToolset = '' | 'simple' | 'full';
+/** v0.10.2495 — profil textToolCalls: '' = metinden çağrı yedeği açık, 'off' = kapalı. */
+export type AITextToolCalls = '' | 'off';
 export interface AIModelProfile {
   id: string;
   label?: string;
@@ -1497,6 +1499,8 @@ export interface AIModelProfile {
   headers?: Record<string, string>;
   /** v0.10.1451 (karar 8) — "Yerel (self-hosted) model": kod/wiki içeriği yalnız bu profile gider */
   localOnly?: boolean;
+  /** v0.10.2495 — metinden araç çağrısı yedeği: yok/'' = açık (bugünkü), 'off' = kapalı (sunucu tool_calls üretiyor) */
+  textToolCalls?: AITextToolCalls;
 }
 /** v0.10.1451 — /api/copilot/config kod okuma durumu (yalnız DevOps bağlıyken; adres yok). */
 export interface CopilotCodeRead { available: boolean; reason?: string; profileLabel?: string }
@@ -1524,6 +1528,7 @@ export interface AIModelProfileInput {
   deep?: boolean;       // v0.10.1150 — "Derin düşün" profili (tek)
   headers?: Record<string, string>; // v0.10.1238 — tam liste; gönderilmeyen başlık silinir
   localOnly?: boolean;  // v0.10.1451 — admin beyanı; yalnız openai-uyumlu + özel host
+  textToolCalls?: AITextToolCalls; // v0.10.2495 — '' açık | off
 }
 /** v0.10.2458 — yüzey başına düşünme kipi (GET/PUT /api/settings/ai/thinking). */
 export type AIThinkMode = 'off' | 'on' | 'inherit';
@@ -9568,6 +9573,8 @@ export interface CosreConversationSettings {
   /** v0.10.2494 (K14 a) — hata sinyali okunmadan neden söylenmesin ipucu (v0.10.2494: yok = AÇIK) ve eşiği (0..1, varsayılan 0.10). */
   errorSignalHint?: boolean;
   errorSignalThreshold?: number;
+  /** v0.10.2495 (loop-first audit dilim 1) — araç taşıma: v1 (varsayılan) | v2 (kesik / boş tur cevap sayılmaz). */
+  toolTransport?: 'v1' | 'v2';
   updatedBy?: string;
   updatedAt?: string;
 }

@@ -157,9 +157,12 @@ func narrowSpecs(full, subset []copilot.ToolSpec, conv []copilot.ChatMessage) []
 // Turun gerçek sistem prompt'u da döner (cevap süzgeci/düşüş onu yeniden kullanır).
 func (s *Server) loopTurn(ctx context.Context, prompt string, in stepInput, emit func(string, any)) (copilot.ChatTurn, string, error) {
 	if turn, sys, err, done := s.splitLoopTurn(ctx, prompt, in, emit); done { // v0.10.2365 — S6 profil ayrımı (chat_profile_split.go); eşleme yoksa geçer
+		chatExchangeFrom(ctx).noteModelRound(turn, err) // v0.10.2495 — araç çağrısı kaynağı + kesilme (loop_stop)
 		return turn, sys, err
 	}
-	return s.loopTurnOne(ctx, prompt, in, emit)
+	turn, sys, err := s.loopTurnOne(ctx, prompt, in, emit)
+	chatExchangeFrom(ctx).noteModelRound(turn, err) // v0.10.2495
+	return turn, sys, err
 }
 
 // loopTurnOne — tek profilli model turu (bugünkü yol).
@@ -172,6 +175,7 @@ func (s *Server) loopTurnOne(ctx context.Context, prompt string, in stepInput, e
 	plan = answerClassLoopPlan(ctx, plan) // v0.10.2331 — B: sınıf satırı EN SONA + tavan (üslup kapalıyken aynen)
 	sys := prompt + plan.SystemAddendum
 	cctx, specs := plan.planCtx(ctx), plan.planSpecs(in)
+	cctx = toolTransportOf(ctx).liftAnswerCap(cctx, in, specs) // v0.10.2495 — v2: araç sunulan turda sınıf tavanı yok
 	// v0.10.2340 — bağlam penceresinden tur bütçesi (chat_round_budget.go): spec'ler
 	// tam konuşmadan çözüldükten SONRA; sınırın altında in.Conv aynen gider.
 	conv := s.fitRoundBudget(cctx, emit, sys, fenceToolResultConv(toolResultFenceFrom(ctx), in.Conv), specs) // v0.10.2494 — C7: çit yalnız modele giden kopyada; kapalıyken aynı dilim

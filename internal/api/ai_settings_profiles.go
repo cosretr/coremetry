@@ -72,6 +72,8 @@ type aiProfileView struct {
 	LocalOnly bool `json:"localOnly,omitempty"`
 	// v0.10.1456 (C1) — openai-uyumlu araç tanımlarında strict:true (guided decoding).
 	StrictToolArgs bool `json:"strictToolArgs,omitempty"`
+	// v0.10.2495 — "" = metinden çağrı yedeği açık | "off" (loop-first dilim 1).
+	TextToolCalls string `json:"textToolCalls,omitempty"`
 }
 
 func aiProfileViews(profiles []copilot.ModelProfile, defaultID string) []aiProfileView {
@@ -85,6 +87,7 @@ func aiProfileViews(profiles []copilot.ModelProfile, defaultID string) []aiProfi
 			Description: p.Description, Roles: p.Roles, Deep: p.Deep, Headers: p.Headers,
 			LocalOnly:      p.LocalOnly,      // v0.10.1451
 			StrictToolArgs: p.StrictToolArgs, // v0.10.1456 (C1)
+			TextToolCalls:  p.TextToolCalls,  // v0.10.2495
 		})
 	}
 	return out
@@ -148,6 +151,8 @@ type aiProfileInput struct {
 	// v0.10.1456 (C1) — nil = MEVCUT değer korunur (UI'sı sürüm 6'da; bugünkü
 	// form alanı göndermez ve kaydetme anahtarı sessizce kapatmamalı).
 	StrictToolArgs *bool `json:"strictToolArgs"`
+	// v0.10.2495 — "" | "off"; form her kayıtta gönderir (toolset emsali).
+	TextToolCalls string `json:"textToolCalls"`
 }
 
 // aiProfileFromInput — SAF: gövdeden profil (kırpma + normalizasyon;
@@ -164,6 +169,8 @@ func aiProfileFromInput(id string, in aiProfileInput) copilot.ModelProfile {
 		Deep:        in.Deep,
 		Headers:     normalizeProfileHeaders(in.Headers),
 		LocalOnly:   in.LocalOnly, // v0.10.1451
+		// v0.10.2495 — profil verisi; doğrulama ValidateProfile'da.
+		TextToolCalls: strings.TrimSpace(in.TextToolCalls),
 	}
 }
 
@@ -257,7 +264,15 @@ func profileHeadersAudit(h map[string]string) string {
 func aiProfileUpsertAudit(p copilot.ModelProfile, hasKey bool) string {
 	return fmt.Sprintf("provider=%s model=%s baseUrl=%s hasKey=%v roles=%s", p.Provider, p.Model, p.BaseURL, hasKey, profileRolesAudit(p.Roles)) +
 		profileDeepAudit(p.Deep) + profileToolsetAudit(p.Toolset) + profileHeadersAudit(p.Headers) + profileLocalOnlyAudit(p.LocalOnly) + profileStrictAudit(p.StrictToolArgs) +
-		profileThinkingSwitchAudit(p.ThinkingSwitch)
+		profileThinkingSwitchAudit(p.ThinkingSwitch) + profileTextToolCallsAudit(p.TextToolCalls)
+}
+
+// profileTextToolCallsAudit — v0.10.2495, SAF: yalnız "off" iken (boş satır bayt bayt eski).
+func profileTextToolCallsAudit(v string) string {
+	if v == "" {
+		return ""
+	}
+	return " textToolCalls=" + v
 }
 
 // profileThinkingSwitchAudit — v0.10.2458, SAF: yalnız işaretliyse (işaretsiz satır bayt bayt eski).

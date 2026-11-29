@@ -138,6 +138,17 @@ const CosreErrorSignalThresholdDefault = 0.10
 // ValidCosreErrorSignalThreshold — SAF: (0,1] pay.
 func ValidCosreErrorSignalThreshold(v float64) bool { return v > 0 && v <= 1 }
 
+// Araç taşıma kipleri (v0.10.2495, loop-first audit dilim 1).
+const (
+	CosreToolTransportV1 = "v1"
+	CosreToolTransportV2 = "v2"
+)
+
+// ValidCosreToolTransport — SAF: kapalı küme.
+func ValidCosreToolTransport(v string) bool {
+	return v == CosreToolTransportV1 || v == CosreToolTransportV2
+}
+
 // ValidTraceExplainStyle — SAF: kapalı küme.
 func ValidTraceExplainStyle(v string) bool {
 	return v == TraceExplainNarrative || v == TraceExplainSections
@@ -206,6 +217,11 @@ type CosreConversation struct {
 	ErrorSignalHint bool `json:"errorSignalHint"`
 	// ErrorSignalThreshold — ipucunun hata payı eşiği (0,1]; varsayılan 0.10.
 	ErrorSignalThreshold float64 `json:"errorSignalThreshold"`
+	// ToolTransport — v0.10.2495 (loop-first audit dilim 1): v1 | v2, varsayılan
+	// v1 (api/chat_tool_transport.go). v2: kesilen ve boş model turu cevap
+	// sayılmaz, tamponlu yol nesne arguments kabul eder, araç sunulan turda
+	// cevap sınıfı tavanı yok. v1'de istek ve olaylar bayt aynı.
+	ToolTransport string `json:"toolTransport"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
 	VerificationRev int       `json:"verificationRev,omitempty"`
@@ -331,7 +347,7 @@ const cosreVerifyRev = 1
 func DefaultCosreConversation() CosreConversation {
 	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainNarrative, Flow: CosreFlowInline,
 		ToolDescriptions: CosreToolDescV2, EvidenceRules: true, StuckHint: true, StoredResults: true, ParallelTools: true,
-		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault}
+		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV1}
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -373,6 +389,9 @@ func SetCosreConversation(c CosreConversation) {
 	if !ValidCosreErrorSignalThreshold(c.ErrorSignalThreshold) {
 		c.ErrorSignalThreshold = CosreErrorSignalThresholdDefault // v0.10.2494
 	}
+	if !ValidCosreToolTransport(c.ToolTransport) {
+		c.ToolTransport = CosreToolTransportV1 // v0.10.2495
+	}
 	cosreConversationCur.Store(&c)
 }
 
@@ -404,6 +423,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		SkillShadow   *bool     `json:"skillShadow"`           // v0.10.2494 — yoksa varsayılan (açık)
 		ErrSigHint    *bool     `json:"errorSignalHint"`       // v0.10.2494 — yoksa varsayılan (açık)
 		ErrSigThresh  float64   `json:"errorSignalThreshold"`  // v0.10.2494 — yoksa / geçersizse 0.10
+		ToolTransport string    `json:"toolTransport"`         // v0.10.2495 — yoksa varsayılan (v1)
 		VerifyRev     int       `json:"verificationRev"`
 		UpdatedBy     string    `json:"updatedBy"`
 		UpdatedAt     time.Time `json:"updatedAt"`
@@ -454,6 +474,9 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	setBool(&out.ErrorSignalHint, in.ErrSigHint) // v0.10.2494 — K14 a
 	if ValidCosreErrorSignalThreshold(in.ErrSigThresh) {
 		out.ErrorSignalThreshold = in.ErrSigThresh
+	}
+	if ValidCosreToolTransport(in.ToolTransport) {
+		out.ToolTransport = in.ToolTransport // v0.10.2495
 	}
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt

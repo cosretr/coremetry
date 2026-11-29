@@ -102,13 +102,14 @@ type cosreConversationPut struct {
 	SkillShadow          *bool     `json:"skillShadow"`           // v0.10.2494 — C9 gölge skill kaydı
 	ErrorSignalHint      *bool     `json:"errorSignalHint"`       // v0.10.2494 — K14 a
 	ErrorSignalThreshold *float64  `json:"errorSignalThreshold"`  // v0.10.2494 — (0,1]
+	ToolTransport        *string   `json:"toolTransport"`         // v0.10.2495 — v1 | v2 (loop-first dilim 1)
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; ayrılmış
 // alanlar bu sürümde yalnız kapalı değerlerini alabilir.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil {
-		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint ya da errorSignalThreshold alanı zorunlu")
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil {
+		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold ya da toolTransport alanı zorunlu")
 	}
 	out := cur
 	if in.State != nil {
@@ -200,6 +201,12 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 		}
 		out.ErrorSignalThreshold = *in.ErrorSignalThreshold
 	}
+	if in.ToolTransport != nil { // v0.10.2495
+		if !chstore.ValidCosreToolTransport(*in.ToolTransport) {
+			return cur, fmt.Errorf("toolTransport: v1 | v2")
+		}
+		out.ToolTransport = *in.ToolTransport
+	}
 	return out, nil
 }
 
@@ -238,5 +245,9 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf(`{"before":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q,"evidenceRules":%v,"toolDescriptions":%q,"stuckHint":%v,"storedResults":%v,"parallelTools":%v,"toolResultFence":%v,"externalToolApproval":%v,"externalReadOnlyTools":%d,"skillShadow":%v,"errorSignalHint":%v,"errorSignalThreshold":%v},"after":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q,"evidenceRules":%v,"toolDescriptions":%q,"stuckHint":%v,"storedResults":%v,"parallelTools":%v,"toolResultFence":%v,"externalToolApproval":%v,"externalReadOnlyTools":%d,"skillShadow":%v,"errorSignalHint":%v,"errorSignalThreshold":%v}}`,
 			prev.State, prev.Style, prev.Verification, len(prev.BannedPhrases), prev.Interaction, prev.Evidence, prev.StatusLine, prev.TraceExplainStyle, prev.Flow, prev.EvidenceRules, prev.ToolDescriptions, prev.StuckHint, prev.StoredResults, prev.ParallelTools, prev.ToolResultFence, prev.ExternalToolApproval, len(prev.ExternalReadOnlyTools), prev.SkillShadow, prev.ErrorSignalHint, prev.ErrorSignalThreshold,
 			saved.State, saved.Style, saved.Verification, len(saved.BannedPhrases), saved.Interaction, saved.Evidence, saved.StatusLine, saved.TraceExplainStyle, saved.Flow, saved.EvidenceRules, saved.ToolDescriptions, saved.StuckHint, saved.StoredResults, saved.ParallelTools, saved.ToolResultFence, saved.ExternalToolApproval, len(saved.ExternalReadOnlyTools), saved.SkillShadow, saved.ErrorSignalHint, saved.ErrorSignalThreshold))
+	if prev.ToolTransport != saved.ToolTransport { // v0.10.2495 — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"toolTransport":%q},"after":{"toolTransport":%q}}`, prev.ToolTransport, saved.ToolTransport))
+	}
 	writeJSON(w, saved)
 }

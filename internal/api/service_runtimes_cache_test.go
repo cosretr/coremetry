@@ -46,3 +46,28 @@ func TestServiceRuntimesCacheMerge(t *testing.T) {
 		t.Error("refresh önceki snapshot'ı yerinde değiştirdi (copy-on-write ihlali)")
 	}
 }
+
+// v0.10.2495 — sürümsüz taze satır aynı dilin bilinen sürümünü silmez;
+// dil değiştiyse eski sürüm taşınmaz; sürümlü taze satır her zaman kazanır.
+func TestServiceRuntimesCacheKeepsVersion(t *testing.T) {
+	c := &serviceRuntimesCache{}
+	c.refresh(map[string]chstore.ServiceRuntime{
+		"orders":   {Service: "orders", Language: "java", RuntimeName: "OpenJDK Runtime Environment", RuntimeVersion: "21.0.2+13"},
+		"payments": {Service: "payments", Language: "java", RuntimeVersion: "17.0.10+7"},
+		"checkout": {Service: "checkout", Language: "java", RuntimeVersion: "17.0.10+7"},
+	})
+	got := c.refresh(map[string]chstore.ServiceRuntime{
+		"orders":   {Service: "orders", Language: "java"},                                // sürümsüz resource
+		"payments": {Service: "payments", Language: "go"},                                // dil değişti
+		"checkout": {Service: "checkout", Language: "java", RuntimeVersion: "21.0.2+13"}, // yükseltildi
+	})
+	if rt := got["orders"]; rt.RuntimeVersion != "21.0.2+13" || rt.RuntimeName != "OpenJDK Runtime Environment" {
+		t.Errorf("orders: sürüm korunmalıydı, geldi %+v", rt)
+	}
+	if rt := got["payments"]; rt.RuntimeVersion != "" || rt.Language != "go" {
+		t.Errorf("payments: dil değişince eski sürüm taşınmamalı, geldi %+v", rt)
+	}
+	if rt := got["checkout"]; rt.RuntimeVersion != "21.0.2+13" {
+		t.Errorf("checkout: taze sürüm kazanmalıydı, geldi %+v", rt)
+	}
+}

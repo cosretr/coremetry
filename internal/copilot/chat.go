@@ -59,6 +59,8 @@ type ChatTurn struct {
 	CachedTokens uint32 // v0.10.807 — önek önbelleği; tur başına, döngü toplar
 	// ToolCallsFromText — v0.10.545: bkz. provider.ChatResponse.ToolCallsFromText.
 	ToolCallsFromText bool
+	// FinishReason — v0.10.2495: bkz. provider.ChatResponse.FinishReason.
+	FinishReason string
 	// Degenerated — v0.10.1324: bkz. provider.ChatResponse.Degenerated. Döngü
 	// bunu kullanılamaz cevap sayar (api/chat_answer_degen.go).
 	Degenerated bool
@@ -73,6 +75,14 @@ type ChatTurn struct {
 	// sayısı (1; akış→buffered düşüşü ikinci isteği yaptıysa 2). 0 = istek yok.
 	ProviderRequests uint8
 }
+
+// ToolCallSource — v0.10.2495: bkz. provider.ChatResponse.ToolCallSource.
+func (t ChatTurn) ToolCallSource() string {
+	return aiprov.ChatResponse{ToolCalls: t.ToolCalls, ToolCallsFromText: t.ToolCallsFromText}.ToolCallSource()
+}
+
+// Truncated — v0.10.2495: sunucu turu çıktı tavanında kesti (finish_reason length).
+func (t ChatTurn) Truncated() bool { return t.FinishReason == aiprov.FinishLength }
 
 type noToolCallsKey struct{}
 
@@ -309,6 +319,9 @@ func chatRequest(ctx context.Context, req aiprov.Request, system string, msgs []
 		NoToolCalls: noToolCallsFrom(ctx),
 		StrictTools: req.StrictTools,   // v0.10.1456 (C1) — profil StrictToolArgs
 		OmitTools:   toollessFrom(ctx), // v0.10.2365 — S6 anlatım çağrısı
+		// v0.10.2495 — profil textToolCalls ve toolTransport = v2 (tool_transport.go).
+		TextToolCallsOff: req.TextToolCallsOff,
+		LenientToolArgs:  lenientToolArgsFrom(ctx),
 	}
 }
 
@@ -320,7 +333,8 @@ func chatTurnFrom(r aiprov.ChatResponse) ChatTurn {
 		OutputTokens:      clampTokens(r.OutputTokens),
 		CachedTokens:      clampTokens(r.CachedTokens), // v0.10.807
 		ToolCallsFromText: r.ToolCallsFromText,
-		Degenerated:       r.Degenerated, // v0.10.1324
+		FinishReason:      r.FinishReason, // v0.10.2495
+		Degenerated:       r.Degenerated,  // v0.10.1324
 		RawContent:        r.RawContent,
 	}
 }

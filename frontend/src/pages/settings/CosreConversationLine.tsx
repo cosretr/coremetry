@@ -8,6 +8,7 @@ import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { useAuthRole } from '@/components/AuthProvider';
 import { api } from '@/lib/api';
 import type { CosreConversationSettings } from '@/lib/types';
+import { CosreToolTransportControl } from './CosreToolTransportControl';
 
 // v0.10.2324 (docs/cosre/conversation-audit.md §7 karar 5) — CoSRE konuşma
 // kalitesi anahtarları: Settings › CoSRE'de CosreBriefingLine'ın altında
@@ -425,6 +426,7 @@ export function CosreConversationLine() {
             onChange={v => { if (v !== toolDesc) dm.mutate(v); }} />
           <span className="field-hint">{CONVERSATION_TOOL_DESC_HINT}</span>
         </div>
+        <CosreToolTransportControl canEdit={canEdit} />
         {LOOP_SWITCHES.map(s => (
           <CheckboxField
             key={s.field}

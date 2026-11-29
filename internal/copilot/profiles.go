@@ -97,7 +97,19 @@ type ModelProfile struct {
 	// (provider/tools.go). Varsayılan kapalı = modele giden katalog bayt bayt
 	// aynı. Anthropic yolunda yok sayılır; model ailesinden çıkarım YOK.
 	StrictToolArgs bool `json:"strictToolArgs,omitempty"`
+	// TextToolCalls — v0.10.2495 (loop-first audit dilim 1): "" = bugünkü yol
+	// (metinden çağrı ayrıştırma yedeği açık) | "off" = sunucu tool_calls
+	// üretiyor, yedek ayrıştırıcı (provider/toolcall_text.go) ve akış
+	// kapısının satır muhafızı bu profilde koşmaz. Model adından çıkarım YOK:
+	// admin beyanı, profil verisi.
+	TextToolCalls string `json:"textToolCalls,omitempty"`
 }
+
+// TextToolCallsOff — profil değeri: metinden çağrı yedeği kapalı.
+const TextToolCallsOff = "off"
+
+// ValidTextToolCalls — SAF: kapalı küme ("" | "off").
+func ValidTextToolCalls(v string) bool { return v == "" || v == TextToolCallsOff }
 
 // ErrProfileForbidden — çağıranın rolü profili seçemez (API 403'e çevirir).
 var ErrProfileForbidden = errors.New("bu model profili rolüne kapalı")
@@ -148,7 +160,7 @@ func sameProfile(a, b ModelProfile) bool {
 	if a.ID != b.ID || a.Label != b.Label || a.Provider != b.Provider || a.BaseURL != b.BaseURL ||
 		a.APIKey != b.APIKey || a.Model != b.Model || a.SkipTLS != b.SkipTLS ||
 		a.MaxTokens != b.MaxTokens || a.TimeoutS != b.TimeoutS || a.Thinking != b.Thinking || a.ThinkingSwitch != b.ThinkingSwitch || a.Toolset != b.Toolset ||
-		a.Description != b.Description || !sameStrings(a.Roles, b.Roles) || a.Deep != b.Deep || a.LocalOnly != b.LocalOnly || a.StrictToolArgs != b.StrictToolArgs ||
+		a.Description != b.Description || !sameStrings(a.Roles, b.Roles) || a.Deep != b.Deep || a.LocalOnly != b.LocalOnly || a.StrictToolArgs != b.StrictToolArgs || a.TextToolCalls != b.TextToolCalls ||
 		!sameHeaders(a.Headers, b.Headers) {
 		return false
 	}
@@ -215,6 +227,9 @@ func ValidateProfile(p ModelProfile) error {
 	}
 	if !modelcaps.ValidToolset(p.Toolset) { // v0.10.1302
 		return errors.New("toolset boş (otomatik), 'simple' ya da 'full' olmalı")
+	}
+	if !ValidTextToolCalls(p.TextToolCalls) { // v0.10.2495
+		return errors.New("textToolCalls boş ya da 'off' olmalı")
 	}
 	if len([]rune(p.Description)) > 120 {
 		return errors.New("description ≤ 120 karakter")

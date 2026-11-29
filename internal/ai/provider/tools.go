@@ -110,6 +110,12 @@ type ChatRequest struct {
 	// hiç taşımaz. Yalnız araç geçmişi olmayan araçsız çağrı kurar; false =
 	// bugünkü şekil (boş dizi).
 	OmitTools bool
+	// TextToolCallsOff — v0.10.2495: bkz. Request.TextToolCallsOff.
+	TextToolCallsOff bool
+	// LenientToolArgs — v0.10.2495 (cosre_conversation.toolTransport = v2):
+	// tamponlu yol nesne olarak gelen function.arguments'ı kabul eder (akış
+	// yolu zaten kabul ediyor). false = bugünkü yol (nesne → hata).
+	LenientToolArgs bool
 }
 
 // ChatResponse — çözümlenmiş tur. ToolCalls doluysa çağıran onları
@@ -120,6 +126,11 @@ type ChatResponse struct {
 	// ToolCallsFromText — v0.10.545: tool_calls boştu, çağrılar content'ten
 	// ayrıştırıldı (Gemma 4 sınıfı sunucu parser eksikliği). Gözlem için.
 	ToolCallsFromText bool
+	// FinishReason — v0.10.2495 (loop-first audit dilim 1): sunucunun turu
+	// bitirme nedeni, openai-uyumlu adla (stop | length | tool_calls | …;
+	// Anthropic stop_reason aynı adlara çevrilir). Boş = sunucu yazmadı ya da
+	// akış muhafızı kesti. Ölçüm (loop_stop length_rounds) ve toolTransport=v2.
+	FinishReason string
 	// Degenerated — v0.10.1324: akan tur yineleme muhafızınca kesildi
 	// (degen_guard.go); Text yinelemeden önceki temiz önektir.
 	Degenerated  bool
@@ -298,8 +309,47 @@ func parseAnthropicToolsChat(respBody []byte) (ChatResponse, error) {
 		}
 	}
 	out.Text = text.String()
+	out.FinishReason = anthropicFinishReason(parsed.StopReason)
 	return out, nil
 }
+
+// anthropicFinishReason — SAF: Anthropic stop_reason → openai-uyumlu ad
+// (bilinmeyen değer aynen; boş boş).
+func anthropicFinishReason(s string) string {
+	switch s {
+	case "max_tokens":
+		return FinishLength
+	case "end_turn", "stop_sequence":
+		return "stop"
+	case "tool_use":
+		return "tool_calls"
+	}
+	return s
+}
+
+// FinishLength — openai-uyumlu "çıktı token tavanında kesildi" nedeni.
+const FinishLength = "length"
+
+// Araç çağrısı kaynakları (v0.10.2495, loop-first audit dilim 1).
+const (
+	ToolSourceStructured = "struct" // yapılandırılmış tool_calls / tool_use
+	ToolSourceText       = "text"   // metinden ayrıştırıldı (toolcall_text.go)
+	ToolSourceNone       = "none"   // çağrı yok
+)
+
+// ToolCallSource — SAF: bu turun araç çağrılarının kaynağı.
+func (r ChatResponse) ToolCallSource() string {
+	switch {
+	case len(r.ToolCalls) == 0:
+		return ToolSourceNone
+	case r.ToolCallsFromText:
+		return ToolSourceText
+	}
+	return ToolSourceStructured
+}
+
+// Truncated — SAF: sunucu turu çıktı tavanında kesti.
+func (r ChatResponse) Truncated() bool { return r.FinishReason == FinishLength }
 
 // ─── OpenAI / GitHub tool-calling ───────────────────────────────────
 //
@@ -383,14 +433,22 @@ func chatOpenAIShape(ctx context.Context, cfg Config, req ChatRequest,
 	if resp.StatusCode >= 300 {
 		return ChatResponse{}, &HTTPError{Provider: label, Status: resp.StatusCode, Body: strings.TrimSpace(string(respBody))}
 	}
-	return parseOpenAIToolsChat(respBody, label, offeredTextCalls(req))
+	return parseOpenAIToolsChatReq(respBody, label, req)
+}
+
+// parseOpenAIToolsChatReq — isteğin seçenekleriyle çözümleme (metin yedeği
+// adları + nesne arguments kabulü). Buffered, akış ve tek-atış düşüş aynı yol.
+func parseOpenAIToolsChatReq(respBody []byte, label string, req ChatRequest) (ChatResponse, error) {
+	return parseOpenAIToolsChatOpts(respBody, label, offeredTextCalls(req), req.LenientToolArgs)
 }
 
 // offeredTextCalls — metin-gömülü çağrı geri düşüşü yalnız tool SUNULMUŞKEN:
 // tur-tavanı turunda çağrı-şekilli metin cevabın parçasıdır. Buffered ve
 // akan yol (tools_stream.go) aynı listeyi kullanır.
 func offeredTextCalls(req ChatRequest) []string {
-	if req.NoToolCalls {
+	// v0.10.2495 — profil textToolCalls = "off": yedek ayrıştırıcı ve (aynı
+	// liste nil olduğu için) akış kapısının satır muhafızı o profilde yok.
+	if req.NoToolCalls || req.TextToolCallsOff {
 		return nil
 	}
 	return toolNames(req.Tools)
@@ -484,6 +542,10 @@ func buildOpenAIToolsBody(cfg Config, req ChatRequest, fallbackModel string, too
 }
 
 func parseOpenAIToolsChat(respBody []byte, label string, offered []string) (ChatResponse, error) {
+	return parseOpenAIToolsChatOpts(respBody, label, offered, false)
+}
+
+func parseOpenAIToolsChatOpts(respBody []byte, label string, offered []string, lenientArgs bool) (ChatResponse, error) {
 	var parsed struct {
 		Choices []struct {
 			Message struct {
@@ -501,6 +563,7 @@ func parseOpenAIToolsChat(respBody []byte, label string, offered []string) (Chat
 				// görüşü için ayrıca çözümlenir.
 				ToolCalls []json.RawMessage `json:"tool_calls"`
 			} `json:"message"`
+			FinishReason string `json:"finish_reason"` // v0.10.2495 — ölçüm
 		} `json:"choices"`
 		Usage struct {
 			PromptTokens        int                `json:"prompt_tokens"`
@@ -520,6 +583,7 @@ func parseOpenAIToolsChat(respBody []byte, label string, offered []string) (Chat
 		return out, fmt.Errorf("%s: empty response", label)
 	}
 	msg := parsed.Choices[0].Message
+	out.FinishReason = parsed.Choices[0].FinishReason
 	out.Text = msg.Content
 	// salvaged — metin modelin DÜŞÜNCESİNDEN geliyor; sonda işaretlenir
 	// (salvage.go v0.10.66: explain yolunun SalvageAnswer'ıyla aynı kural).
@@ -552,6 +616,14 @@ func parseOpenAIToolsChat(respBody []byte, label string, offered []string) (Chat
 		}
 	}
 	for _, rawCall := range msg.ToolCalls {
+		if lenientArgs {
+			tc, err := decodeToolCallLenient(rawCall)
+			if err != nil {
+				return ChatResponse{}, fmt.Errorf("decode openai-compat tool_call: %w", err)
+			}
+			out.ToolCalls = append(out.ToolCalls, tc)
+			continue
+		}
 		var tc struct {
 			ID       string `json:"id"`
 			Function struct {

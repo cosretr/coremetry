@@ -1,0 +1,21 @@
+request 0 e5e7e1d10a8257f9
+request 1 403df84f0471fd08
+--- stream
+event: step
+data: {"budget":{"maxCalls":8,"maxRounds":5,"slotsUsed":0,"executed":0,"skipped":0,"roundsUsed":0,"exhausted":false},"i":1,"label":"araştırma bütçesi: 8 araç · 5 tur"}
+
+event: step
+data: {"args":"{\"service\":\"orde","i":2,"phase":"Sağlık","tool":"get_service_health"}
+
+event: step-result
+data: {"bytes":94,"durationMs":0,"i":2,"ok":true,"preview":"{\"source\":{\"backend\":\"clickhouse\",\"source\":\"traces\",\"state\":\"ok\"},\"tool\":\"get_service_health\"}","sources":[{"source":"traces","state":"ok"}],"tool":"get_service_health","truncated":false}
+
+event: delta
+data: {"text":"orders-api p95 yükseldi."}
+
+event: answer
+data: {"callId":"X","exchangeId":"golden-xid","links":null,"text":"orders-api p95 yükseldi.\n\nKaynak: get_service_health (1 araç)"}
+
+event: done
+data: {"ok":true}
+

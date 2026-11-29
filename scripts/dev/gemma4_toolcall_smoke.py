@@ -12,17 +12,22 @@ boş içerik döndürmesi de aynı sınıf. Varsaymıyoruz, ölçüyoruz.
 BAĞIMLILIK: yalnız `requests` (yoksa stdlib urllib ile aynı istekler atılır;
 ek paket gerekmez). Python ≥ 3.9.
 
-ORTAM:
-  GEMMA_BASE_URL   zorunlu — ör. http://vllm:8000/v1  (COREMETRY_EVAL_BASE_URL de okunur)
-  GEMMA_MODEL      varsayılan google/gemma-4-31b-it   (COREMETRY_EVAL_MODEL de okunur)
-  GEMMA_API_KEY    isteğe bağlı Bearer
-  GEMMA_TIMEOUT    saniye, varsayılan 120
-  GEMMA_MAX_TOKENS varsayılan 1024
-  GEMMA_LOW_MAX_TOKENS düşük bütçe deneyi, varsayılan 48
-  GEMMA_INSECURE=1 TLS doğrulamasını atla (öz-imzalı)
+ORTAM (v0.10.2495: herhangi bir OpenAI-uyumlu uç için genel adlar; eski
+GEMMA_* adları yedek olarak okunur, sonra COREMETRY_EVAL_*):
+  MODEL_BASE_URL   zorunlu — ör. http://vllm:8000/v1   (yedek GEMMA_BASE_URL, COREMETRY_EVAL_BASE_URL)
+  MODEL_NAME       varsayılan google/gemma-4-31b-it    (yedek GEMMA_MODEL, COREMETRY_EVAL_MODEL)
+  MODEL_API_KEY    isteğe bağlı Bearer                 (yedek GEMMA_API_KEY, COREMETRY_EVAL_API_KEY)
+  MODEL_TIMEOUT    saniye, varsayılan 120              (yedek GEMMA_TIMEOUT)
+  MODEL_MAX_TOKENS varsayılan 1024                     (yedek GEMMA_MAX_TOKENS)
+  MODEL_LOW_MAX_TOKENS düşük bütçe deneyi, varsayılan 48 (yedek GEMMA_LOW_MAX_TOKENS)
+  MODEL_INSECURE=1 TLS doğrulamasını atla (öz-imzalı)  (yedek GEMMA_INSECURE)
 
 KULLANIM:
-  python3 scripts/dev/gemma4_toolcall_smoke.py [--only a,b,c,d,e,f] [--json-out out.json]
+  python3 scripts/dev/gemma4_toolcall_smoke.py [--only a,b,c,d,e,f] [--json-out out.json] [--label profil-hizli]
+
+--label özet başlığında ve KARAR satırında basılır (iki uç ayrı koşulunca
+çıktılar karışmasın). Çıktıda istek başlığı ve anahtar YOK; uç adresi
+kullanıcı bilgisi ve sorgu dizgisi silinerek basılır.
 
 ÇIKIŞ: 0 tüm testler koştu · 1 en az bir HTTP/transport hatası · 2 ortam eksik.
 Ham yanıtlar olduğu gibi basılır (kısaltılmaz); sonda markdown tablo.
@@ -60,13 +65,35 @@ except ImportError:  # pragma: no cover
 
 
 # ── ortam ────────────────────────────────────────────────────────────────
-BASE = (os.getenv("GEMMA_BASE_URL") or os.getenv("COREMETRY_EVAL_BASE_URL") or "").rstrip("/")
-MODEL = os.getenv("GEMMA_MODEL") or os.getenv("COREMETRY_EVAL_MODEL") or "google/gemma-4-31b-it"
-API_KEY = os.getenv("GEMMA_API_KEY") or os.getenv("COREMETRY_EVAL_API_KEY") or ""
-TIMEOUT = float(os.getenv("GEMMA_TIMEOUT") or "120")
-MAX_TOKENS = int(os.getenv("GEMMA_MAX_TOKENS") or "1024")
-LOW_MAX_TOKENS = int(os.getenv("GEMMA_LOW_MAX_TOKENS") or "48")
-INSECURE = os.getenv("GEMMA_INSECURE") == "1"
+def _env(*names: str) -> str:
+    """İlk dolu ortam değişkeni (genel ad önce, eski GEMMA_* yedek)."""
+    for n in names:
+        v = os.getenv(n)
+        if v:
+            return v
+    return ""
+
+
+BASE = _env("MODEL_BASE_URL", "GEMMA_BASE_URL", "COREMETRY_EVAL_BASE_URL").rstrip("/")
+MODEL = _env("MODEL_NAME", "GEMMA_MODEL", "COREMETRY_EVAL_MODEL") or "google/gemma-4-31b-it"
+API_KEY = _env("MODEL_API_KEY", "GEMMA_API_KEY", "COREMETRY_EVAL_API_KEY")
+TIMEOUT = float(_env("MODEL_TIMEOUT", "GEMMA_TIMEOUT") or "120")
+MAX_TOKENS = int(_env("MODEL_MAX_TOKENS", "GEMMA_MAX_TOKENS") or "1024")
+LOW_MAX_TOKENS = int(_env("MODEL_LOW_MAX_TOKENS", "GEMMA_LOW_MAX_TOKENS") or "48")
+INSECURE = _env("MODEL_INSECURE", "GEMMA_INSECURE") == "1"
+
+
+def safe_endpoint(url: str) -> str:
+    """Basılacak uç: kullanıcı bilgisi (user:pass@), sorgu ve parça silinir."""
+    try:
+        from urllib.parse import urlsplit, urlunsplit
+        p = urlsplit(url)
+        host = p.hostname or ""
+        if p.port:
+            host = f"{host}:{p.port}"
+        return urlunsplit((p.scheme, host, p.path, "", ""))
+    except Exception:
+        return "<uç>"
 
 # ── tool tanımları (ilk dikey dilimin ikisi) ─────────────────────────────
 TOOL_RESOLVE = {
@@ -347,12 +374,14 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="a,b,c,d,e,f")
     ap.add_argument("--json-out", default="")
+    ap.add_argument("--label", default="", help="özet başlığında basılan uç etiketi (ör. profil-hizli)")
     args = ap.parse_args()
     if not BASE:
-        print("ORTAM EKSİK: GEMMA_BASE_URL (ya da COREMETRY_EVAL_BASE_URL) verilmedi. Ör: GEMMA_BASE_URL=http://vllm:8000/v1", file=sys.stderr)
+        print("ORTAM EKSİK: MODEL_BASE_URL (ya da GEMMA_BASE_URL / COREMETRY_EVAL_BASE_URL) verilmedi. Ör: MODEL_BASE_URL=http://vllm:8000/v1", file=sys.stderr)
         return 2
     only = {s.strip() for s in args.only.split(",") if s.strip()}
-    print(f"endpoint={BASE} model={MODEL} timeout={TIMEOUT}s max_tokens={MAX_TOKENS} low={LOW_MAX_TOKENS}\n")
+    label = args.label.strip()
+    print(f"{'label=' + label + ' ' if label else ''}endpoint={safe_endpoint(BASE)} model={MODEL} timeout={TIMEOUT}s max_tokens={MAX_TOKENS} low={LOW_MAX_TOKENS}\n")
     rows: list[dict] = []
     all_res: list[dict] = []
     first_a = None
@@ -370,7 +399,7 @@ def main() -> int:
         all_res.append(t_a(rows, "tr"))
         all_res.append(t_b(rows, "tr"))
 
-    print("\n## Özet\n")
+    print(f"\n## Özet{' — ' + label if label else ''}\n")
     print("| test | amaç | sonuç | geçti | detay |")
     print("|---|---|---|---|---|")
     for r in rows:
@@ -381,11 +410,11 @@ def main() -> int:
         mark = "✅" if r["geçti"] else "❌"
         print(f"| {r['test']} | {r['amaç']} | {son} | {mark} | {det} |")
     structured = [r for r in rows if r["test"].startswith(("a", "b", "c")) and "structured" in str(r["sonuç"])]
-    print("\nKARAR:", "tool_calls YAPILANDIRILMIŞ geliyor" if structured else
+    print(f"\nKARAR{' (' + label + ')' if label else ''}:", "tool_calls YAPILANDIRILMIŞ geliyor" if structured else
           "tool_calls yapılandırılmış GELMİYOR — metin-gömülü/none; fallback parser gerekir (Faz 2 kapsamı)")
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as f:
-            json.dump({"rows": rows, "responses": all_res}, f, ensure_ascii=False, indent=1)
+            json.dump({"label": label, "rows": rows, "responses": all_res}, f, ensure_ascii=False, indent=1)
         print(f"ham yanıtlar: {args.json_out}")
     return 1 if any("transport_error" in r or r.get("status", 200) >= 400 for r in all_res) else 0
 

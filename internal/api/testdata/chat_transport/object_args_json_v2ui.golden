@@ -1,0 +1,24 @@
+request 0 cbb3a1537d90d083
+--- stream
+data: {"messageId":"01M62F9N000000000000000000","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"data":{"count":0,"reason":"no_identity","unscoped":true},"id":"scope","type":"data-scope"}
+
+data: {"data":{"i":1,"label":"araştırma bütçesi: 8 araç · 5 tur"},"id":"s1","type":"data-step"}
+
+data: {"data":{"executed":0,"exhausted":false,"maxCalls":8,"maxRounds":5,"roundsUsed":0,"skipped":0,"slotsUsed":0},"id":"budget","type":"data-budget"}
+
+data: {"data":{"class":"unknown","raw":"decode openai-compat tool_call: json: cannot unmarshal object into Go struct field .function.arguments of type string"},"id":"error","type":"data-error"}
+
+data: {"errorText":"decode openai-compat tool_call: json: cannot unmarshal object into Go struct field .function.arguments of type string","type":"error"}
+
+data: {"data":{"calls":0,"elapsed_ms":0,"reason":"error","rounds":1},"id":"stop","type":"data-stop"}
+
+data: {"type":"finish-step"}
+
+data: {"finishReason":"error","type":"finish"}
+
+data: [DONE]
+

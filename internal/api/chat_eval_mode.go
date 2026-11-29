@@ -37,6 +37,7 @@ import (
 	agenttools "github.com/cilcenk/coremetry/internal/ai/agent/tools"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
+	"github.com/cilcenk/coremetry/internal/cosrelearn"
 )
 
 // chatEvalMode — ajan kipi evalset vakasının handler'a taşıdığı işaret.
@@ -118,6 +119,9 @@ type evalAgentOutcome struct {
 	// Verify — v0.10.2327 (E1): turun gölge doğrulama sonucu; nil = anlatım
 	// yok ya da doğrulama kapalı.
 	Verify *verifyResult
+	// LoopStop — v0.10.2495: turun loop_stop künyesi (canlı turda cosre_signals'a
+	// giden ayrıntının aynısı; döngü koşmadıysa boş). Koşucu ve testler okur.
+	LoopStop string
 }
 
 type chatEvalModeKey struct{}
@@ -172,5 +176,14 @@ func evalOutcomeFromExchange(x *chatExchange, tier, status, msg string) evalAgen
 		Tools: append([]chstore.CosreTool(nil), x.tools...), Deep: x.deep, Toolset: x.toolset,
 		ModelCalls: x.modelCalls, InputTokens: x.inTok, OutputTokens: x.outTok,
 		Loop: x.loop, TTFTMs: x.callTTFT, // v0.10.2323
+		LoopStop: loopStopDetailLocked(x), // v0.10.2495
 	}
+}
+
+// loopStopDetailLocked — x kilidi ALTINDA: döngü koştuysa loop_stop ayrıntısı.
+func loopStopDetailLocked(x *chatExchange) string {
+	if !x.loopRan {
+		return ""
+	}
+	return cosrelearn.LoopStopDetail(x.loopShape)
 }

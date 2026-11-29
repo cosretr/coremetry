@@ -1,6 +1,7 @@
 package chstore
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -28,5 +29,27 @@ func TestRuntimeAttrCondCoversBadgeFields(t *testing.T) {
 	}
 	if !strings.Contains(runtimeAttrCond, "has(res_keys,") {
 		t.Error("runtimeAttrCond has(res_keys, …) formunda değil")
+	}
+}
+
+// v0.10.2495 — sürüm taşıyan resource önceliği: toplu sorgu (sürüm var mı,
+// zaman) ikilisine göre seçer, tekil sorgu önce sürüm koşuluyla dener.
+// İki yol aynı sabiti kullanır.
+func TestRuntimeVersionCondPreferred(t *testing.T) {
+	for _, key := range []string{"process.runtime.version", "process.runtime.description"} {
+		if !strings.Contains(runtimeVersionCond, "'"+key+"'") {
+			t.Errorf("runtimeVersionCond %q anahtarını kapsamıyor", key)
+		}
+	}
+	src, err := os.ReadFile("runtime.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	if n := strings.Count(s, "(toUInt8(%[2]s), time), %[1]s)"); n != 2 {
+		t.Errorf("toplu sorgu keys ve vals için (sürüm, zaman) önceliğini kullanmalı; %d bulundu", n)
+	}
+	if !strings.Contains(s, "[]string{runtimeVersionCond, runtimeAttrCond}") {
+		t.Error("tekil sorgu önce sürüm koşulunu denemeli")
 	}
 }

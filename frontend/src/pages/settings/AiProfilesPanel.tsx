@@ -13,7 +13,7 @@ import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/coremetry/overlay';
 import { useConfirm } from '@/components/coremetry/Confirm';
 import { api } from '@/lib/api';
-import type { AIModelProfile, AIModelProfileInput, AIProfilesPayload, AIProvider, AIProfileTestResult, AIThinking, AIToolset, Role } from '@/lib/types';
+import type { AIModelProfile, AIModelProfileInput, AIProfilesPayload, AIProvider, AIProfileTestResult, AITextToolCalls, AIThinking, AIToolset, Role } from '@/lib/types';
 import { FlashBox } from './shared';
 import { slugifyProfileId, PROFILE_ID_RE, tuningSummary, endpointLabel, profileUsable, PROFILE_ROLES, rolesSummary, toggleRole, defaultRolesWarning, DEFAULT_ROLES_WARNING, formatHeaderLines, parseHeaderLines } from './aiProfiles';
 
@@ -41,8 +41,16 @@ const COLS: ColumnDef<AIModelProfile>[] = [
   { id: 'actions',  label: 'Eylemler',  kind: 'actions', width: 340, minWidth: 340 },
 ];
 
-type Draft = { id: string; label: string; provider: AIProvider; baseUrl: string; apiKey: string; model: string; skipTls: boolean; maxTokens: string; temperature: string; timeoutS: string; thinking: AIThinking; thinkingSwitch: boolean; toolset: AIToolset; description: string; roles: Role[]; deep: boolean; headers: string; localOnly: boolean };
-const emptyDraft = (): Draft => ({ id: '', label: '', provider: 'openai', baseUrl: '', apiKey: '', model: '', skipTls: false, maxTokens: '', temperature: '', timeoutS: '', thinking: '', thinkingSwitch: false, toolset: '', description: '', roles: [], deep: false, headers: '', localOnly: false });
+// v0.10.2495 — profil textToolCalls (yönetim ekranı, çevrilmez; metin sabitte).
+const TEXT_CALLS_LABEL = 'Metinden araç çağrısı';
+const TEXT_CALLS_HINT = 'Kapalı: model sunucusu araç çağrılarını yapılandırılmış (tool_calls) döndürüyorsa seçin; cevap metnindeki çağrı biçimli satırlar ayrıştırılmaz ve akışta bekletilmez. Açmadan önce bu profille ölçün.';
+const TEXT_CALLS_OPTIONS: ReadonlyArray<{ value: AITextToolCalls; label: string }> = [
+  { value: '', label: 'açık (varsayılan)' },
+  { value: 'off', label: 'kapalı' },
+];
+
+type Draft = { id: string; label: string; provider: AIProvider; baseUrl: string; apiKey: string; model: string; skipTls: boolean; maxTokens: string; temperature: string; timeoutS: string; thinking: AIThinking; thinkingSwitch: boolean; toolset: AIToolset; description: string; roles: Role[]; deep: boolean; headers: string; localOnly: boolean; textToolCalls: AITextToolCalls };
+const emptyDraft = (): Draft => ({ id: '', label: '', provider: 'openai', baseUrl: '', apiKey: '', model: '', skipTls: false, maxTokens: '', temperature: '', timeoutS: '', thinking: '', thinkingSwitch: false, toolset: '', description: '', roles: [], deep: false, headers: '', localOnly: false, textToolCalls: '' });
 const draftOf = (p: AIModelProfile): Draft => ({
   id: p.id, label: p.label ?? '', provider: p.provider, baseUrl: p.baseUrl ?? '', apiKey: '', model: p.model ?? '', skipTls: !!p.skipTls,
   maxTokens: p.maxTokens ? String(p.maxTokens) : '', temperature: p.temperature === undefined || p.temperature === null ? '' : String(p.temperature), timeoutS: p.timeoutS ? String(p.timeoutS) : '',
@@ -53,6 +61,7 @@ const draftOf = (p: AIModelProfile): Draft => ({
   deep: !!p.deep, // v0.10.1150
   headers: formatHeaderLines(p.headers), // v0.10.1238
   localOnly: !!p.localOnly, // v0.10.1451
+  textToolCalls: p.textToolCalls ?? '', // v0.10.2495
 });
 
 export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayload; onChange: (p: AIProfilesPayload) => void }) {
@@ -95,6 +104,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
       deep: draft.deep, // v0.10.1150 — "Derin düşün" profili (tek; sunucu öncekini düşürür)
       headers: hdr.headers, // v0.10.1238 — tam liste; boş = hepsi silinir
       localOnly: draft.provider === 'openai' && draft.localOnly, // v0.10.1451 — yalnız openai-uyumlu (sunucu da reddeder)
+      textToolCalls: draft.textToolCalls, // v0.10.2495 — '' = yedek açık (gönderilir: eski ayar temizlenebilsin)
     };
     await run(() => api.putAIProfile(id, body), isNew ? `Profil eklendi: ${id}` : `Profil güncellendi: ${id}`);
     setDraft(null);
@@ -263,6 +273,13 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
                 <option value="simple">basit</option>
                 <option value="full">tam</option>
               </SelectField>
+              {/* v0.10.2495 (loop-first audit dilim 1) — sunucu tool_calls üretiyorsa metinden ayrıştırma yedeği kapatılır. */}
+              {draft.provider === 'openai' && (
+                <SelectField label={TEXT_CALLS_LABEL} value={draft.textToolCalls} onChange={e => set({ textToolCalls: e.target.value as AITextToolCalls })}
+                  hint={TEXT_CALLS_HINT}>
+                  {TEXT_CALLS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </SelectField>
+              )}
             </form>
           )}
           <DialogFooter className="border-t border-(--divider) bg-(--bg2) px-[18px] py-3">

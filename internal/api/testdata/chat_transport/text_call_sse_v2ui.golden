@@ -1,0 +1,55 @@
+request 0 cbb3a1537d90d083
+request 1 f948d19f65129961
+--- stream
+data: {"messageId":"01M62F9N000000000000000000","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"data":{"count":0,"reason":"no_identity","unscoped":true},"id":"scope","type":"data-scope"}
+
+data: {"data":{"i":1,"label":"araştırma bütçesi: 8 araç · 5 tur"},"id":"s1","type":"data-step"}
+
+data: {"data":{"executed":0,"exhausted":false,"maxCalls":8,"maxRounds":5,"roundsUsed":0,"skipped":0,"slotsUsed":0},"id":"budget","type":"data-budget"}
+
+data: {"data":{"i":2,"label":"tool çağrısı metinden ayrıştırıldı (sunucu parser yok)"},"id":"s2","type":"data-step"}
+
+data: {"data":{"text":"Servisin durumuna bakıyorum…"},"id":"n1","type":"data-narration"}
+
+data: {"dynamic":true,"toolCallId":"s3","toolName":"get_service_health","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"args":{"service":"orders-api"},"argsText":"{\"service\":\"orders-api\"}"},"toolCallId":"s3","toolName":"get_service_health","type":"tool-input-available"}
+
+data: {"data":{"final":true,"payload":{"href":"/service?name=orders-api","label":"orders-api · Overview"},"seq":1},"id":"b1","type":"data-block-link"}
+
+data: {"dynamic":true,"output":{"bytes":94,"durationMs":0,"href":"/service?name=orders-api","ok":true,"preview":"{\"source\":{\"backend\":\"clickhouse\",\"source\":\"traces\",\"state\":\"ok\"},\"tool\":\"get_service_health\"}","sources":[{"source":"traces","state":"ok"}],"truncated":false},"toolCallId":"s3","type":"tool-output-available"}
+
+data: {"data":{"bytes":94,"duration_ms":0,"kind":"text","ok":true,"page_url":"/service?name=orders-api","text":"{\"source\":{\"backend\":\"clickhouse\",\"source\":\"traces\",\"state\":\"ok\"},\"tool\":\"get_service_health\"}","tool":"get_service_health"},"id":"s3","type":"data-tool-result"}
+
+data: {"id":"t1","type":"text-start"}
+
+data: {"delta":"orders-api p95 yükseldi.","id":"t1","type":"text-delta"}
+
+data: {"data":{"i":4,"label":"Kaynak: get_service_health (1 araç)"},"id":"s4","type":"data-step"}
+
+data: {"id":"t1","type":"text-end"}
+
+data: {"data":{"textId":"t1"},"transient":true,"type":"data-reset"}
+
+data: {"id":"t2","type":"text-start"}
+
+data: {"delta":"orders-api p95 yükseldi.","id":"t2","type":"text-delta"}
+
+data: {"id":"t2","type":"text-end"}
+
+data: {"data":{"links":[{"href":"/service?name=orders-api","label":"orders-api · Overview"}]},"id":"links","type":"data-links"}
+
+data: {"messageMetadata":{"callId":"X","exchangeId":"golden-xid"},"type":"message-metadata"}
+
+data: {"data":{"calls":1,"elapsed_ms":0,"reason":"stop","rounds":2},"id":"stop","type":"data-stop"}
+
+data: {"type":"finish-step"}
+
+data: {"finishReason":"stop","type":"finish"}
+
+data: [DONE]
+

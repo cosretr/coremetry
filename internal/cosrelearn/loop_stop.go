@@ -27,6 +27,12 @@ package cosrelearn
 //           daraltma açık olsaydı katalog; route fast|investigation (K13 a);
 //           misses seçim dışında kalan yürütülmüş yerli çağrılar (en çok
 //           loopMissesMax ad). Yalnız cosre_conversation.skillShadow açıkken.
+// struct_rounds text_rounds nocall_rounds length_rounds
+//           v0.10.2495 (loop-first audit dilim 1): model turlarının araç
+//           çağrısı kaynağı — yapılandırılmış tool_calls / metinden ayrıştırılan
+//           (provider/toolcall_text.go) / çağrısız — ve finish_reason=length
+//           ile kesilen tur sayısı. Dördü birlikte, en az bir tur sayıldıysa
+//           yazılır; hep SONDA (eski okuyucular ve S4 sorgusu değişmez).
 //
 // Başarısız tur dedektörü bu sinyalden iki gerekçe okur (failed_turns.go):
 // round_cap (tur / çağrı / token tavanı) ve context_overflow. Etiket DEĞİL —
@@ -44,6 +50,7 @@ const SigLoopStop = "loop_stop"
 var loopStopKnown = map[string]bool{
 	"stop": true, "round_cap": true, "call_cap": true, "token_budget": true,
 	"cancelled": true, "deadline": true, "error": true, "approval_pending": true,
+	"truncated": true, "empty": true, // v0.10.2495 — toolTransport v2 (api/chat_tool_transport.go)
 }
 
 // loopCapStops — round_cap gerekçesini doğuran durma nedenleri.
@@ -76,6 +83,11 @@ type LoopShape struct {
 	WouldBytes int
 	Route      string
 	Misses     string
+	// v0.10.2495 — model turu sayaçları (araç çağrısı kaynağı + kesilme).
+	StructRounds int
+	TextRounds   int
+	NocallRounds int
+	LengthRounds int
 }
 
 // loopSkillsKnown — skills değerlerinin kapalı kümesi (mcptools.Skills aynası; api testi pinler).
@@ -154,6 +166,14 @@ func LoopStopDetail(l LoopShape) string {
 		b.WriteString(" stuck=" + strings.Join(stuck, "+"))
 	}
 	writeLoopSkillShadow(&b, l)
+	if l.StructRounds > 0 || l.TextRounds > 0 || l.NocallRounds > 0 || l.LengthRounds > 0 {
+		for _, kv := range []struct {
+			k string
+			v int
+		}{{"struct_rounds", l.StructRounds}, {"text_rounds", l.TextRounds}, {"nocall_rounds", l.NocallRounds}, {"length_rounds", l.LengthRounds}} {
+			b.WriteString(" " + kv.k + "=" + strconv.Itoa(max(kv.v, 0)))
+		}
+	}
 	return b.String()
 }
 
@@ -197,6 +217,14 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.Route = v
 		case "misses":
 			l.Misses = v
+		case "struct_rounds":
+			l.StructRounds = n
+		case "text_rounds":
+			l.TextRounds = n
+		case "nocall_rounds":
+			l.NocallRounds = n
+		case "length_rounds":
+			l.LengthRounds = n
 		}
 	}
 	return l

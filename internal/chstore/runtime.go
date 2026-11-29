@@ -14,6 +14,15 @@ import (
 // ki iki yol asla ayrışmasın — runtime_test.go pinler.
 const runtimeAttrCond = `(has(res_keys, 'telemetry.sdk.language') OR has(res_keys, 'process.runtime.name') OR has(res_keys, 'telemetry.sdk.version'))`
 
+// runtimeVersionCond — span'in resource'u runtime SÜRÜMÜNÜ de taşıyor mu.
+// v0.10.2495 (operator-reported: "bazı servislerde Java versiyonu
+// gözükürken bazıları gözükmüyor"): bir servis iki ayrı resource'tan span
+// basıyorsa (biri process.runtime.* taşır, diğeri yalnız
+// telemetry.sdk.language) "attribute taşıyan EN SON span" kuralı sürümsüz
+// resource'u seçebiliyordu; rozet dili gösterip sürümü düşürüyordu.
+// Seçim artık önce sürüm taşıyan resource'a, sonra zamana bakar.
+const runtimeVersionCond = `(has(res_keys, 'process.runtime.version') OR has(res_keys, 'process.runtime.description'))`
+
 // ServiceRuntime is the technology fingerprint of a service —
 // what SDK / language / runtime version is emitting telemetry.
 // Powers the small "Java OpenJDK 21" / "Go 1.22" / ".NET 8.0"
@@ -71,15 +80,15 @@ func (s *Store) GetAllServiceRuntimes(ctx context.Context) (map[string]ServiceRu
 	rows, err := s.conn.Query(ctx, fmt.Sprintf(`
 		SELECT
 		  service_name,
-		  argMaxIf(res_keys,   time, %[1]s) AS keys,
-		  argMaxIf(res_values, time, %[1]s) AS vals
+		  argMaxIf(res_keys,   (toUInt8(%[2]s), time), %[1]s) AS keys,
+		  argMaxIf(res_values, (toUInt8(%[2]s), time), %[1]s) AS vals
 		FROM spans
 		WHERE time >= now() - INTERVAL 15 MINUTE
 		  AND service_name != ''
 		GROUP BY service_name
 		ORDER BY count() DESC
 		LIMIT 2000
-		SETTINGS max_execution_time = 10`, runtimeAttrCond))
+		SETTINGS max_execution_time = 10`, runtimeAttrCond, runtimeVersionCond))
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +147,15 @@ func (s *Store) GetServiceRuntime(ctx context.Context, service string, asOf time
 	// v0.9.45 — attribute-taşıyan EN SON span (düz "son span"
 	// değil): karışık-resource servislerde rozet piyangosunu
 	// bitirir (GetAllServiceRuntimes'taki argMaxIf'in tekil eşi).
-	row := s.conn.QueryRow(ctx, fmt.Sprintf(`
+	// v0.10.2495 — önce sürüm taşıyan resource aranır, yoksa eski kural
+	// (toplu sorgudaki (sürüm var mı, zaman) sıralamasının tekil eşi).
+	// İki ayrı LIMIT 1 okuması: tek sorguda hesaplanan ifadeye göre
+	// sıralamak servisin bütün saatini okuturdu.
+	var keys []string
+	var values []string
+	found := false
+	for _, cond := range []string{runtimeVersionCond, runtimeAttrCond} {
+		row := s.conn.QueryRow(ctx, fmt.Sprintf(`
 		SELECT res_keys, res_values
 		FROM spans
 		WHERE service_name = ?
@@ -146,10 +163,13 @@ func (s *Store) GetServiceRuntime(ctx context.Context, service string, asOf time
 		  AND %s
 		ORDER BY time DESC
 		LIMIT 1
-		SETTINGS max_execution_time = 5`, runtimeAttrCond), service, asOf.Add(-time.Hour), asOf)
-	var keys []string
-	var values []string
-	if err := row.Scan(&keys, &values); err != nil {
+		SETTINGS max_execution_time = 5`, cond), service, asOf.Add(-time.Hour), asOf)
+		if err := row.Scan(&keys, &values); err == nil {
+			found = true
+			break
+		}
+	}
+	if !found {
 		// "no rows" or any other error → return an empty
 		// runtime so the frontend still renders the page;
 		// the badge component just doesn't show up.

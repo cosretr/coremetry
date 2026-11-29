@@ -41,7 +41,7 @@ import (
 // ParseOpenAIToolsOneShot — stream:true isteğine tek atış (SSE olmayan)
 // cevap gelmişse gövdeyi buffered çözümleyiciyle çözer.
 func ParseOpenAIToolsOneShot(body []byte, req ChatRequest) (ChatResponse, error) {
-	return parseOpenAIToolsChat(body, labelOpenAI, offeredTextCalls(req))
+	return parseOpenAIToolsChatReq(body, labelOpenAI, req)
 }
 
 // ParseAnthropicToolsOneShot — ParseOpenAIToolsOneShot'un Anthropic ikizi.
@@ -122,7 +122,7 @@ func StreamOpenAITools(ctx context.Context, cfg Config, req ChatRequest, onDelta
 		// Veri aktıktan sonra kopma (iptal dâhil) — geri düşüş yok.
 		return usage, fmt.Errorf("openai-compat stream read: %w", scanErr)
 	}
-	out, err := parseOpenAIToolsChat(acc.synthesize(), labelOpenAI, offered)
+	out, err := parseOpenAIToolsChatOpts(acc.synthesize(), labelOpenAI, offered, req.LenientToolArgs)
 	if err != nil {
 		return out, err
 	}
@@ -147,6 +147,7 @@ type openAIToolsStreamAccum struct {
 	reasoning strings.Builder // reasoning_content
 	reasonAlt strings.Builder // reasoning (v0.8.384 geçit şekli)
 	calls     []*streamToolCall
+	finish    string // v0.10.2495 — son boş-olmayan finish_reason
 	sawData   bool
 	sawChoice bool
 	inTokens  int
@@ -176,6 +177,7 @@ func (a *openAIToolsStreamAccum) feed(line string, gate *toolTurnGate) {
 				Reasoning        string            `json:"reasoning"`
 				ToolCalls        []json.RawMessage `json:"tool_calls"`
 			} `json:"delta"`
+			FinishReason string `json:"finish_reason"` // v0.10.2495
 		} `json:"choices"`
 		Usage *struct {
 			PromptTokens        int                `json:"prompt_tokens"`
@@ -202,6 +204,9 @@ func (a *openAIToolsStreamAccum) feed(line string, gate *toolTurnGate) {
 		return
 	}
 	a.sawChoice = true
+	if f := chunk.Choices[0].FinishReason; f != "" {
+		a.finish = f
+	}
 	d := chunk.Choices[0].Delta
 	a.reasoning.WriteString(d.ReasoningContent)
 	a.reasonAlt.WriteString(d.Reasoning)
@@ -329,7 +334,11 @@ func (a *openAIToolsStreamAccum) synthesize() []byte {
 		if len(calls) > 0 {
 			msg["tool_calls"] = calls
 		}
-		body["choices"] = []any{map[string]any{"message": msg}}
+		choice := map[string]any{"message": msg}
+		if a.finish != "" {
+			choice["finish_reason"] = a.finish // v0.10.2495 — buffered çözümleyici okur
+		}
+		body["choices"] = []any{choice}
 	}
 	raw, _ := json.Marshal(body)
 	return raw

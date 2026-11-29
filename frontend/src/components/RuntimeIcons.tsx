@@ -9,9 +9,14 @@
 //             PHP CC-BY-SA-4.0; Ruby CC-BY-SA-2.5). Attribution for
 //             those: the respective projects' logos, path data via
 //             simple-icons. Trademarks belong to their owners.
-//   note    : simple-icons has no "Java" mark (removed at Oracle's
-//             request) and no C# mark; Java uses OpenJDK's Duke,
-//             C# uses the .NET wordmark.
+//   note    : simple-icons has no "Java" mark and no C# mark; C# uses
+//             the .NET wordmark.
+// v0.10.2495 (operator-reported: "Java logosunu yanlış yapmışsın,
+// linux logosunu kullanmışsın") — OpenJDK's Duke read as a penguin
+// at badge size. Java now draws the Java cup mark, path data from
+// Font Awesome Free 6.5.2 `faJava` (icons CC BY 4.0,
+// https://fontawesome.com/license/free). It is used only to name
+// the runtime a service reports; Java is a trademark of Oracle.
 // The package is NOT a dependency: only these path strings were
 // copied (DECISIONS 2026-11-28). No runtime network request.
 //
@@ -26,11 +31,12 @@ export interface RuntimeIconProps extends Omit<SVGProps<SVGSVGElement>, 'childre
   size?: number;
 }
 
-interface Logo { d: string; color?: string }
+// vb = the mark's own viewBox when it is not the set's 24×24.
+interface Logo { d: string; color?: string; vb?: string }
 
 const LOGOS: Record<string, Logo> = {
-  // simple-icons `openjdk`, icon licence BSD-3-Clause
-  openjdk: { d: 'M11.915 0 11.7.215C9.515 2.4 7.47 6.39 6.046 10.483c-1.064 1.024-3.633 2.81-3.711 3.551-.093.87 1.746 2.611 1.55 3.235-.198.625-1.304 1.408-1.014 1.939.1.188.823.011 1.277-.491a13.389 13.389 0 0 0-.017 2.14c.076.906.27 1.668.643 2.232.372.563.956.911 1.667.911.397 0 .727-.114 1.024-.264.298-.149.571-.33.91-.5.68-.34 1.634-.666 3.53-.604 1.903.062 2.872.39 3.559.704.687.314 1.15.664 1.925.664.767 0 1.395-.336 1.807-.9.412-.563.631-1.33.72-2.24.06-.623.055-1.32 0-2.066.454.45 1.117.604 1.213.424.29-.53-.816-1.314-1.013-1.937-.198-.624 1.642-2.366 1.549-3.236-.08-.748-2.707-2.568-3.748-3.586C16.428 6.374 14.308 2.394 12.13.215zm.175 6.038a2.95 2.95 0 0 1 2.943 2.942 2.95 2.95 0 0 1-2.943 2.943A2.95 2.95 0 0 1 9.148 8.98a2.95 2.95 0 0 1 2.942-2.942zM8.685 7.983a3.515 3.515 0 0 0-.145.997c0 1.951 1.6 3.55 3.55 3.55 1.95 0 3.55-1.598 3.55-3.55 0-.329-.046-.648-.132-.951.334.095.64.208.915.336a42.699 42.699 0 0 1 2.042 5.829c.678 2.545 1.01 4.92.846 6.607-.082.844-.29 1.51-.606 1.94-.315.431-.713.651-1.315.651-.593 0-.932-.27-1.673-.61-.741-.338-1.825-.694-3.792-.758-1.974-.064-3.073.293-3.821.669-.375.188-.659.373-.911.5s-.466.2-.752.2c-.53 0-.876-.209-1.16-.64-.285-.43-.474-1.101-.545-1.948-.141-1.693.176-4.069.823-6.614a43.155 43.155 0 0 1 1.934-5.783c.348-.167.749-.31 1.192-.425zm-3.382 4.362a.216.216 0 0 1 .13.031c-.166.56-.323 1.116-.463 1.665a33.849 33.849 0 0 0-.547 2.555 3.9 3.9 0 0 0-.2-.39c-.58-1.012-.914-1.642-1.16-2.08.315-.24 1.679-1.755 2.24-1.781zm13.394.01c.562.027 1.926 1.543 2.24 1.783-.246.438-.58 1.068-1.16 2.08a4.428 4.428 0 0 0-.163.309 32.354 32.354 0 0 0-.562-2.49 40.579 40.579 0 0 0-.482-1.652.216.216 0 0 1 .127-.03z' },
+  // Font Awesome Free `faJava`, icon licence CC BY 4.0
+  java: { d: 'M277.74 312.9c9.8-6.7 23.4-12.5 23.4-12.5s-38.7 7-77.2 10.2c-47.1 3.9-97.7 4.7-123.1 1.3-60.1-8 33-30.1 33-30.1s-36.1-2.4-80.6 19c-52.5 25.4 130 37 224.5 12.1zm-85.4-32.1c-19-42.7-83.1-80.2 0-145.8C296 53.2 242.84 0 242.84 0c21.5 84.5-75.6 110.1-110.7 162.6-23.9 35.9 11.7 74.4 60.2 118.2zm114.6-176.2c.1 0-175.2 43.8-91.5 140.2 24.7 28.4-6.5 54-6.5 54s62.7-32.4 33.9-72.9c-26.9-37.8-47.5-56.6 64.1-121.3zm-6.1 270.5a12.19 12.19 0 0 1-2 2.6c128.3-33.7 81.1-118.9 19.8-97.3a17.33 17.33 0 0 0-8.2 6.3 70.45 70.45 0 0 1 11-3c31-6.5 75.5 41.5-20.6 91.4zM348 437.4s14.5 11.9-15.9 21.2c-57.9 17.5-240.8 22.8-291.6.7-18.3-7.9 16-19 26.8-21.3 11.2-2.4 17.7-2 17.7-2-20.3-14.3-131.3 28.1-56.4 40.2C232.84 509.4 401 461.3 348 437.4zM124.44 396c-78.7 22 47.9 67.4 148.1 24.5a185.89 185.89 0 0 1-28.2-13.8c-44.7 8.5-65.4 9.1-106 4.5-33.5-3.8-13.9-15.2-13.9-15.2zm179.8 97.2c-78.7 14.8-175.8 13.1-233.3 3.6 0-.1 11.8 9.7 72.4 13.6 92.2 5.9 233.8-3.3 237.1-46.9 0 0-6.4 16.5-76.2 29.7zM260.64 353c-59.2 11.4-93.5 11.1-136.8 6.6-33.5-3.5-11.6-19.7-11.6-19.7-86.8 28.8 48.2 61.4 169.5 25.9a60.37 60.37 0 0 1-21.1-12.8z', vb: '0 0 384 512' },
   // simple-icons `dotnet`, icon licence CC0-1.0
   dotnet: { d: 'M24 8.77h-2.468v7.565h-1.425V8.77h-2.462V7.53H24zm-6.852 7.565h-4.821V7.53h4.63v1.24h-3.205v2.494h2.953v1.234h-2.953v2.604h3.396zm-6.708 0H8.882L4.78 9.863a2.896 2.896 0 0 1-.258-.51h-.036c.032.189.048.592.048 1.21v5.772H3.157V7.53h1.659l3.965 6.32c.167.261.275.442.323.54h.024c-.04-.233-.06-.629-.06-1.185V7.529h1.372zm-8.703-.693a.868.829 0 0 1-.869.829.868.829 0 0 1-.868-.83.868.829 0 0 1 .868-.828.868.829 0 0 1 .869.829Z' },
   // simple-icons `go`, icon licence CC0-1.0
@@ -55,8 +61,8 @@ const LOGOS: Record<string, Logo> = {
 
 // telemetry.sdk.language (plus a few aliases) → logo key.
 const LANG_TO_LOGO: Record<string, string> = {
-  java: 'openjdk', kotlin: 'kotlin',
-  dotnet: 'dotnet', csharp: 'dotnet',
+  java: 'java', kotlin: 'kotlin',
+  dotnet: 'dotnet', csharp: 'dotnet', '.net': 'dotnet',
   go: 'go', rust: 'rust',
   nodejs: 'nodejs', javascript: 'nodejs', webjs: 'nodejs',
   python: 'python', ruby: 'ruby', php: 'php',
@@ -64,7 +70,7 @@ const LANG_TO_LOGO: Record<string, string> = {
 };
 
 const LANG_NAME: Record<string, string> = {
-  openjdk: 'Java', kotlin: 'Kotlin', dotnet: '.NET', go: 'Go', rust: 'Rust',
+  java: 'Java', kotlin: 'Kotlin', dotnet: '.NET', go: 'Go', rust: 'Rust',
   nodejs: 'Node.js', python: 'Python', ruby: 'Ruby', php: 'PHP',
   erlang: 'Erlang', swift: 'Swift',
 };
@@ -94,7 +100,7 @@ export function LanguageIcon({
     );
   }
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" role="img" aria-label={name}
+    <svg width={size} height={size} viewBox={logo.vb ?? '0 0 24 24'} role="img" aria-label={name}
       fill={logo.color ?? 'currentColor'} data-logo={key} {...rest}>
       <path d={logo.d} />
     </svg>

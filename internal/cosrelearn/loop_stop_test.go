@@ -8,6 +8,7 @@ package cosrelearn
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -93,5 +94,37 @@ func TestLoopStopDetailFreeAndTier(t *testing.T) {
 	old := LoopShape{Stop: "stop", Rounds: 1, Calls: 2, Tier: "weird"}
 	if d := LoopStopDetail(old); d != "stop=stop rounds=1 calls=2 tools=0 schema_bytes=0" {
 		t.Fatal(d)
+	}
+}
+
+// v0.10.2495 — model turu sayaçları SONDA; eski anahtarlar ve sıraları aynı,
+// S4'ün extract / position ifadeleri aynı değerleri okur.
+func TestLoopStopDetailRoundSourceKeys(t *testing.T) {
+	l := LoopShape{Stop: "stop", Rounds: 3, Calls: 2, Tools: 30, SchemaBytes: 900, Free: 1, Tier: "medium", Stuck: "same_result",
+		StructRounds: 1, TextRounds: 1, NocallRounds: 1, LengthRounds: 1}
+	d := LoopStopDetail(l)
+	want := "stop=stop rounds=3 calls=2 tools=30 schema_bytes=900 free=1 tier=medium stuck=same_result struct_rounds=1 text_rounds=1 nocall_rounds=1 length_rounds=1"
+	if d != want {
+		t.Fatalf("ayrıntı:\n got %q\nwant %q", d, want)
+	}
+	if got := ParseLoopStopDetail(d); !reflect.DeepEqual(got, l) {
+		t.Fatalf("geri okuma: %+v", got)
+	}
+	// S4 ifadelerinin Go karşılığı: stop=([a-z_]+) ilk eşleşme, " calls=" ve " stuck=".
+	if !strings.HasPrefix(d, "stop=stop ") || !strings.Contains(d, " calls=2 ") || !strings.Contains(d, " stuck=") {
+		t.Fatalf("S4 okuyucusu bozuldu: %q", d)
+	}
+	for _, k := range []string{" struct_rounds=1", " text_rounds=1", " nocall_rounds=1", " length_rounds=1"} {
+		if strings.Count(d, k) != 1 {
+			t.Fatalf("%q tek eşleşme değil: %q", k, d)
+		}
+	}
+	// Sayılmış tur yoksa dört anahtar yazılmaz (eski satır bayt aynı).
+	if d := LoopStopDetail(LoopShape{Stop: "stop", Rounds: 1}); d != "stop=stop rounds=1 calls=0 tools=0 schema_bytes=0" {
+		t.Fatalf("sayaçsız: %q", d)
+	}
+	// Tek sayaç doluysa dördü de (0 dahil) yazılır.
+	if d := LoopStopDetail(LoopShape{Stop: "stop", NocallRounds: 1}); !strings.HasSuffix(d, " struct_rounds=0 text_rounds=0 nocall_rounds=1 length_rounds=0") {
+		t.Fatalf("dördü birlikte değil: %q", d)
 	}
 }

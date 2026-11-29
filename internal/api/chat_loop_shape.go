@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	aiprov "github.com/cilcenk/coremetry/internal/ai/provider"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/cosrelearn"
@@ -85,6 +86,29 @@ func (x *chatExchange) noteStopEvent(v any) {
 	// v0.10.2493 — C4 tıkanma ipucu nedenleri (chat_stuck_hint.go).
 	if st, ok := m["stuck"].([]string); ok {
 		x.loopShape.Stuck = strings.Join(st, "+")
+	}
+}
+
+// noteModelRound — v0.10.2495 (loop-first audit dilim 1): döngünün bir model
+// turu bitti; araç çağrısı kaynağı (yapılandırılmış / metinden / çağrısız) ve
+// finish_reason=length sayılır. Hatalı tur sayılmaz. Yalnız ölçüm: hiçbir
+// karar bunu okumaz.
+func (x *chatExchange) noteModelRound(turn copilot.ChatTurn, err error) {
+	if x == nil || err != nil {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	switch turn.ToolCallSource() {
+	case aiprov.ToolSourceStructured:
+		x.loopShape.StructRounds++
+	case aiprov.ToolSourceText:
+		x.loopShape.TextRounds++
+	default:
+		x.loopShape.NocallRounds++
+	}
+	if turn.Truncated() {
+		x.loopShape.LengthRounds++
 	}
 }
 

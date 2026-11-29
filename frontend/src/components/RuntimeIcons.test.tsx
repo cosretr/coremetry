@@ -7,7 +7,7 @@ import { LanguageIcon, logoKeyForLanguage } from './RuntimeIcons';
 describe('LanguageIcon', () => {
   it('her bilinen dil bir logoya eşlenir', () => {
     const cases: Record<string, string> = {
-      java: 'openjdk', kotlin: 'kotlin', dotnet: 'dotnet', csharp: 'dotnet',
+      java: 'java', kotlin: 'kotlin', dotnet: 'dotnet', csharp: 'dotnet',
       go: 'go', rust: 'rust', nodejs: 'nodejs', webjs: 'nodejs',
       python: 'python', ruby: 'ruby', php: 'php', erlang: 'erlang', swift: 'swift',
     };

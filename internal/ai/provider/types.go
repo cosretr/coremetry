@@ -87,6 +87,11 @@ type Request struct {
 	// (tools[].function.strict=true + additionalProperties:false); explain
 	// gövdeleri ve Anthropic yolu yok sayar. false = gövde bayt bayt aynı.
 	StrictTools bool
+	// TextToolCallsOff — v0.10.2495 (loop-first audit dilim 1): profilin
+	// textToolCalls = "off" beyanı. Metinden çağrı ayrıştırması
+	// (toolcall_text.go) ve akış kapısının satır muhafızı o profilde koşmaz;
+	// false = bugünkü yol (yedek açık).
+	TextToolCallsOff bool
 }
 
 // Response — çözümlenmiş yanıt. Token sayıları `usage` alanından

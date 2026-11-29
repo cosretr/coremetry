@@ -1561,6 +1561,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		Blocked: rtPlan != nil || isTraceFollowUp || req.Context.Explain != "" || dm.On || ct.On || apCont.on || opPre != nil || guidedEsc != nil, RangeS: int64(req.Context.RangeS), To: anchorTo}, conv, calledTools)
 	var apPending *pendingApproval // bu turda onay isteyen çağrı (tur sonunda jeton basılır)
 	var statusLine chatStatusLine  // v0.10.2333 — F1 ara durum cümlesi (chat_status_line.go)
+	ctx = withToolTransport(ctx)   // v0.10.2495 — toolTransport v2 (chat_tool_transport.go); v1'de ctx aynen
+	tt := toolTransportOf(ctx)     // nil = v1: her yöntem no-op
 	for round := 0; round < maxRounds; round++ {
 		if round < apStartRound {
 			continue // S5 — devam önceki turların bütçesini harcamış sayılır
@@ -1570,7 +1572,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		stepTurnOf(ctx).setRound(exitRounds)
 		tctx, endTurn := cspan.turn(ctx, round, overflowRetried) // v0.10.425 — ai.chat.turn
 		// v0.10.1273 — final turun metni canlı akar (chat_step_phase.go chatLoopTurn).
-		turn, _, err := s.loopTurn(tctx, loopPrompt, stepInput{
+		turn, _, err := s.loopTurn(tctx, tt.prompt(loopPrompt), stepInput{
 			State: loopState{Round: round, MaxRounds: maxRounds, CallsLeft: callsLeft, MaxCalls: maxCalls, Executed: executedN, Skipped: skippedN, TokensIn: totalIn, TokensOut: totalOut},
 			Kind:  stepNormal, Conv: conv, Specs: specs, Role: role,
 		}, emit) // agent-core S3 — normal tur: boş plan (bayt aynı)
@@ -1622,9 +1624,28 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			exitReason = ctxExitReason(dctx.Err(), stopModelError)
 			break
 		}
+		// v0.10.2495 — v2: kesik turun yarım argümanlı çağrısı yürütülmez (chat_tool_transport.go).
+		keepCalls, truncRetry, truncFail := tt.truncatedCalls(turn, round, maxRounds)
+		if truncRetry {
+			emit("step", map[string]string{"label": chatTruncatedRetryLabel})
+			continue
+		}
+		turn.ToolCalls = keepCalls
+		if truncFail {
+			turn.Text = "" // kesik çağrının önsözü cevap değil; dürüst cümle aşağıda
+		}
 		// No tool calls → this turn's text is the final answer (plus any
 		// chart blocks accumulated from earlier render_chart rounds).
 		if len(turn.ToolCalls) == 0 {
+			// v0.10.2495 — v2: boş final cevap sayılmaz (bir yeniden deneme, sonra dürüst cümle).
+			honest, emptyRetry := chatTruncatedAnswerTR, false
+			if !truncFail {
+				honest, emptyRetry = tt.emptyFinal(turn, round, maxRounds)
+			}
+			if emptyRetry {
+				emit("step", map[string]string{"label": chatEmptyRetryLabel})
+				continue
+			}
 			// v0.10.29 — KAYNAK KÜNYESİ. Diğer üç kademede vardı, modelin
 			// EN SERBEST olduğu bu yolda yoktu. En değerli hâli araç
 			// listelemek değil: hiç araç çağrılmadıysa cevabın canlı
@@ -1634,7 +1655,10 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// Takip değilse ikisi de bayt-bayt eski künye.
 			// v0.10.1297 — model metnindeki uydurma host / araç yankısı süzgeci (chat_answer_links.go).
 			// v0.10.1324 — yineleme/yankı süzgeci + düşüş, sanitizeAnswerLinks'ten ÖNCE.
-			answerText := finalAnswerText(turn, loopPrompt, round)
+			answerText := honest
+			if honest == "" {
+				answerText = finalAnswerText(turn, loopPrompt, round)
+			}
 			// v0.10.2331 — B: sınıf tavanı dolduysa son tam cümlede biter (üslup kapalıyken aynen).
 			answerText = answerEndClean(ctx, answerText)
 			xch.verify.noteLoopAnswer(answerText, conv)                                                                                                     // v0.10.2327 — gölge: yalnız kayıt
@@ -1642,8 +1666,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			if srcStep != "" {
 				emit("step", map[string]string{"label": srcStep}) // araçsız etiket adımı (pencere çıpası emsali)
 			}
-			finalText = appendCharts(sanitizeAnswerLinks(answerText, loopLinks, s.publicBaseURL(), chatToolNameSet(toolSchemas))) + traceFollowUpNumericWarning(isTraceFollowUp, answerText, fuEvidence.String()) +
-				srcNote
+			finalText = tt.markFinal(appendCharts(sanitizeAnswerLinks(answerText, loopLinks, s.publicBaseURL(), chatToolNameSet(toolSchemas))), turn) + traceFollowUpNumericWarning(isTraceFollowUp, answerText, fuEvidence.String()) +
+				srcNote // v0.10.2495 — markFinal: v2'de kesik final metne not
 			// v0.9.709 (operatör-bildirimi) — cevaptaki request_id'ler log
 			// köprüsü çipi olur; altyapı (links + ChatBubble çipleri)
 			// v0.9.419'dan beri hazırdı, yalnız guided yayınlıyordu.
@@ -1657,7 +1681,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			v2LoopPlanFrom(ctx).evidenceOf().attach(ctx, emit, &blockSeq, answerText) // v0.10.2360 — S3 ekleme kararı
 			emit("answer", withAnswerFollowups(withAnswerEvidence(chatAnswerEvent(finalText, exchangeID, links,
 				answerOpenHref(lastUserText(req.Messages), loopOpen)), loopEvidence), withRouteChips(routeChips, s.chatLoopFollowups(ctx, fuFacts, req.Messages, pageCtx)))) // v0.10.1291
-			exitReason = stopAnswered
+			exitReason = tt.finalStop(turn) // v0.10.2495 — v1: stopAnswered; v2: kesik → truncated, boş → empty
 			break
 		}
 		// Record the assistant's tool-call turn, then execute each
@@ -2068,7 +2092,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				// en anlamlı olduğu cevap, tek atıfsız cevaptı.
 				// v0.10.948 — iki çıkış tek sözleşme: sayı denetimi ve takip künyesi burada da.
 				// v0.10.1324 — iki çıkış tek sözleşme: süzgeç + düşüş burada da (tavan prompt'uyla).
-				answerText := finalAnswerText(turn2, capPrompt, round)
+				// v0.10.2495 — v2: boş tavan cevabı yerine dürüst cümle (tur kalmadı, yeniden deneme yok).
+				answerText, _ := tt.emptyFinal(turn2, maxRounds, maxRounds)
+				if answerText == "" {
+					answerText = finalAnswerText(turn2, capPrompt, round)
+				}
 				// v0.10.2331 — B: sınıf tavanı (üslup kapalıyken aynen).
 				answerText = answerEndClean(ctx, answerText)
 				xch.verify.noteLoopAnswer(answerText, conv)                                                                                                     // v0.10.2327
@@ -2076,7 +2104,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				if srcStep != "" {
 					emit("step", map[string]string{"label": srcStep})
 				}
-				finalText = appendCharts(sanitizeAnswerLinks(answerText, loopLinks, s.publicBaseURL(), chatToolNameSet(toolSchemas))) + traceFollowUpNumericWarning(isTraceFollowUp, answerText, fuEvidence.String()) +
+				finalText = tt.markFinal(appendCharts(sanitizeAnswerLinks(answerText, loopLinks, s.publicBaseURL(), chatToolNameSet(toolSchemas))), turn2) + traceFollowUpNumericWarning(isTraceFollowUp, answerText, fuEvidence.String()) +
 					srcNote
 				// v0.9.709 (operatör-bildirimi) — cevaptaki request_id'ler log
 				// köprüsü çipi olur. v0.9.1228 — tool köprüleri de burada:

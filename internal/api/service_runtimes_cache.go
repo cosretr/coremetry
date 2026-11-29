@@ -54,6 +54,16 @@ func (c *serviceRuntimesCache) refresh(fresh map[string]chstore.ServiceRuntime) 
 				continue
 			}
 		}
+		// v0.10.2495 — sürümsüz taze satır, aynı dilin bilinen sürümünü
+		// SİLMEZ: sürüm taşıyan resource bu 15 dakikada span basmadıysa
+		// rozet sürümü kaybetmesin. Dil değiştiyse eski sürüm taşınmaz.
+		if old, ok := next[k]; ok && v.RuntimeVersion == "" && v.RuntimeDesc == "" &&
+			v.Language == old.Language && (old.RuntimeVersion != "" || old.RuntimeDesc != "") {
+			v.RuntimeVersion, v.RuntimeDesc = old.RuntimeVersion, old.RuntimeDesc
+			if v.RuntimeName == "" {
+				v.RuntimeName = old.RuntimeName
+			}
+		}
 		next[k] = v
 	}
 	c.merged = next

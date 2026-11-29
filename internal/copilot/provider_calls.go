@@ -92,7 +92,8 @@ func (s *Service) callSnapshot(ctx context.Context) (cfg provider.Config, req pr
 	if hasRec && !softFields.blocked(softFieldKey(base, model)) {
 		req.ExtraBody = modelcaps.WithSampling(req.ExtraBody, rec)
 	}
-	req.StrictTools = p.StrictToolArgs // v0.10.1456 (C1) — yalnız openai-uyumlu tool gövdesi okur
+	req.StrictTools = p.StrictToolArgs                         // v0.10.1456 (C1) — yalnız openai-uyumlu tool gövdesi okur
+	req.TextToolCallsOff = p.TextToolCalls == TextToolCallsOff // v0.10.2495 — profil verisi
 	return cfg, req, prov, base, model
 }
 
