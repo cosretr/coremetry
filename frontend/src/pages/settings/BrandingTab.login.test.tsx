@@ -25,6 +25,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
   };
 });
 vi.mock('@/components/coremetry/Confirm', () => ({ useConfirm: () => () => Promise.resolve(true) }));
+// v0.10.2498 — sekmenin altındaki "yeni görünüm" paneli kendi okumasını React Query ile yapar
+// (bu test sağlayıcısız kurar ve login alanlarını sınar); panelin kendi testi EntityViewPanel.test.
+vi.mock('./EntityViewPanel', () => ({ EntityViewPanel: () => null }));
 vi.mock('@/lib/branding', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
   return { ...mod, invalidateBranding: () => Promise.resolve() };

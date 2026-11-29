@@ -1,0 +1,451 @@
+// entityTrio/PodPage — pod sayfası (mockup pod sekmeleri). Kimlik: span cluster
+// değeri / namespace / pod. Veri: /api/entity-trio/pod (servisler + 5 dk seri),
+// pod'un servisleri için /api/services/{name}/pods (durum, p95, kardeşler),
+// Thanos (Metrik: mevcut ThanosTrendPanel), runtime (mevcut PodRuntimeSection).
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { urlSpec, zParam, zInt, useUrlParams } from '@/lib/urlSchema';
+import { serviceHref } from '@/lib/serviceHref';
+import { tracesPivotHref } from '@/lib/pivotHref';
+import { logsHref } from '@/lib/logsUrl';
+import { encodeFiltersParam } from '@/lib/logFilters';
+import { api } from '@/lib/api';
+import { useLang } from '@/lib/i18n';
+import { Spinner } from '@/components/Spinner';
+import { HelpTip } from '@/components/coremetry/HelpTip';
+import { Button } from '@/components/shadcn/button';
+import { decimal, count } from '@/lib/format/number';
+import { absTime, relTime } from '@/lib/format/time';
+import { Time } from '@/lib/format/TimeLabel';
+import { clampThanosWindow } from '@/lib/thanosWindow';
+import { resolvePodCluster } from '@/pages/service/podResolve';
+import { ThanosTrendPanel } from '@/pages/clusters/TrendPanel';
+import type { ServicePodRow } from '@/lib/types';
+import { epLabel, parseEpId, parsePodId, scopeIds, type TrioTab } from './model';
+import type { TrioNav } from './nav';
+import { servicePodId, useClusterRef, useEndpointRows, useOpenProblems, usePodRed, usePodSeen, useServiceMeta, useTrioWindow, type PodSeenResp } from './data';
+import { healthFromProblems } from './health';
+import { siblingRatio, type PodRowT, type RedRowT } from './columns';
+import { podRowsFromService, podPanel, redPanel, redRowFromEndpoint } from './rows';
+import { Card, Facts, Note, StackList, TrioFrame, VerifyEmpty, type PanelView, type StackLine } from './frame';
+import { ChangesTab, LogsTab, ProblemsTab, TracesTab, logPanel, rolloutRegions, tracePanel, useAnnotations } from './tabs';
+import { bytesText, PodTable, RedTable } from './tables';
+import { useS } from './i18n';
+
+import { useEntityEnabled, useEntity, useEntityContainers, useEntityPaths } from '@/lib/queries';
+import { entityHref, entityLiveness } from '@/lib/entityHref';
+import { PodIdentityLine } from '@/pages/pod/PodIdentityLine';
+import { PodMetaRow, type PodMeta } from '@/pages/pod/PodMetaRow';
+import { podVersion } from '@/pages/pod/podMeta';
+import { podStatusWord, podStatusWordText, podSentence } from '@/pages/pod/podSentence';
+import { joinSiblings } from '@/pages/pod/podPage';
+import { PodContainersTable, PodSiblingsTable, PodLabelsTable, PodLifetimesTable } from '@/pages/pod/PodContextTables';
+import { PodJmxInline } from '@/pages/service/PodJmxInline';
+import { PromQLList } from '@/pages/clusters/PromQLList';
+import { promQuote } from '@/pages/clusters/promQuote';
+import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
+import type { ClusterPodRow } from '@/lib/types';
+
+const PodRuntimeSection = lazy(() => import('@/pages/pod/PodRuntimeSection'));
+// Klasik Pod.tsx POD_URL_SPEC ile aynı codec.
+const POD_URL_SPEC = urlSpec({ at: zParam(zInt({ min: 0 }), 0) });
+
+export default function PodPage({ nav }: { nav: TrioNav }) {
+  const s = useS();
+  const lang = useLang();
+  const w = useTrioWindow();
+  const { state } = nav;
+  // Adresteki cluster klasik /pod?cluster= değeri (varlık cluster kimliği / adı); span tarafı
+  // okumalar (entity_seen_5m, trace süzgeci, metrik etiketi) span cluster değerini ister.
+  const idKey = parsePodId(state.id)!;
+  const cref = useClusterRef(idKey.cluster);
+  const key = useMemo(() => ({ cluster: cref.span, namespace: idKey.namespace, pod: idKey.pod }), [cref.span, idKey.namespace, idKey.pod]);
+  const [nowMs] = useState(() => Date.now());
+  const [wlOpen, setWlOpen] = useState(false);
+  // Klasik /pod adres parametreleri: ?at= (ms; o an geçerli varlık kaydı), ?service= (gelinen servis),
+  // ?deploy= (JMX iş yükü ipucu), ?from= (geri bağlantının sekmesi).
+  const [{ at: atParam }] = useUrlParams(POD_URL_SPEC);
+  const [rawSp] = useSearchParams();
+  const svcParam = rawSp.get('service') ?? '';
+  const deployParam = rawSp.get('deploy') ?? '';
+  const backTab = rawSp.get('from') === 'pods' || rawSp.get('from') === 'metrics' ? 'pods' : 'infra';
+
+  const seenQ = usePodSeen(key, '', w, !cref.loading);
+  const svcScope = scopeIds(state, 'service');
+  const epScope = scopeIds(state, 'endpoint')[0];
+  const allServices = useMemo(() => [...new Set((seenQ.data?.services ?? []).map(x => x.service))], [seenQ.data]);
+  const services = svcScope.length ? allServices.filter(x => svcScope.includes(x)) : allServices;
+  const podsQs = useQueries({
+    queries: allServices.map(sv => ({
+      queryKey: ['trio-svc-pods', sv, Math.floor(w.from / 30e9), Math.floor(w.to / 30e9)],
+      queryFn: ({ signal }: { signal?: AbortSignal }) => api.servicePods(sv, '', w.from, w.to, signal),
+      staleTime: 30_000, retry: 1,
+    })),
+  });
+  const podsBySvc = new Map<string, ServicePodRow[]>(allServices.map((sv, i) => [sv, podsQs[i]?.data?.pods ?? []]));
+  const isMe = (r: ServicePodRow) => r.pod === key.pod && r.namespace === key.namespace && r.cluster === key.cluster;
+  const myRow = (sv: string) => podsBySvc.get(sv)?.find(isMe);
+  const statusRow = allServices.map(myRow).find(r => r?.statusKnown) ?? allServices.map(myRow).find(Boolean);
+  // Satır kimliği (kardeş kıyası, "bu pod" rozeti): satırların kendi kimlik kuralıyla.
+  const selfId = statusRow ? servicePodId(statusRow) : state.id;
+
+  // Varlık modeli: span k8s alanları → entity yolu TEK yerden (POST /api/entity/paths, sunucu
+  // resolveSpanCluster) → pod:<cid>/<ns>/<pod>. Ad eşlemesi / istemcide cluster eşleştirmesi yok.
+  const { enabled: entityOn } = useEntityEnabled();
+  const [pathAt] = useState(() => Date.now());
+  const hints = useMemo(() => [{ cluster: key.cluster, namespace: key.namespace, pod: key.pod }], [key.cluster, key.namespace, key.pod]);
+  const pathsQ = useEntityPaths(hints, pathAt, true, entityOn);
+  const entPath = pathsQ.data?.paths?.[0];
+  const cid = cref.id || (entPath?.reason === 'ok' ? entPath.clusterId ?? '' : '');
+  const entityId = entityOn && cid && key.namespace ? `pod:${cid}/${key.namespace}/${key.pod}` : '';
+  const entQ = useEntity(entityId, atParam || undefined, !!entityId);
+  const detail = entQ.data;
+  const liveState = detail ? entityLiveness(detail.entity) : null;
+  const ctrQ = useEntityContainers(entityId, !!entityId && !!detail && liveState !== 'gone');
+  // Thanos pod satırı (klasik resolvePodCluster): kayıtlı cluster → yoksa tüm kaynaklar.
+  const sourcesQ = useQuery({ queryKey: ['cluster-sources'], queryFn: () => api.clusterSources(), staleTime: 300_000, enabled: !cid && !statusRow?.clusterId });
+  const search = statusRow?.clusterId ? [statusRow.clusterId] : cid ? [cid] : (sourcesQ.data?.clusters ?? []);
+  const cpQs = useQueries({ queries: search.map(c => ({ queryKey: ['cluster-pods', c], queryFn: () => api.clusterPods(c), staleTime: 60_000, retry: 1 })) });
+  const resolved = resolvePodCluster(search, cpQs.map(q => q.data?.pods), key.pod, key.namespace, statusRow?.clusterId ?? cid);
+  const row: ClusterPodRow | undefined = resolved.row;
+  const thanosPending = cpQs.some(q => q.isPending) || (!cid && !statusRow?.clusterId && sourcesQ.isPending);
+  const clusterPodsList = cpQs[search.indexOf(resolved.cluster)]?.data;
+  const { cFrom, cTo } = useMemo(() => clampThanosWindow(w.from, w.to), [w.from, w.to]);
+  // Restart / OOMKill anları (klasik Clusters S13: ?restarts=1) → grafik işaretleri.
+  const restartQ = useQuery({
+    queryKey: ['trio-pod-restarts', resolved.cluster, resolved.namespace, key.pod, cFrom, cTo],
+    queryFn: () => api.clusterPodDetail(resolved.cluster, resolved.namespace, key.pod, cFrom, cTo, true),
+    enabled: !!resolved.cluster && !!row && (row.restarts ?? 0) > 0, staleTime: 60_000, retry: 1,
+  });
+  const siblingRows = useMemo(() => joinSiblings(detail?.siblings ?? [], clusterPodsList?.pods), [detail, clusterPodsList]);
+  const workload = detail?.parents.find(x => x.type === 'workload');
+
+  const problems = useOpenProblems(allServices);
+  const health = problems.pending && !problems.items.length ? healthFromProblems(null, 'pod', state.id) : healthFromProblems(problems.items, 'pod', state.id, allServices);
+  const meta = useServiceMeta(allServices[0] ?? '');
+  const ann = useAnnotations(allServices, w.from, w.to);
+  const restarts = restartQ.data?.restarts;
+  const regions = useMemo(() => [
+    ...rolloutRegions(ann.items, s('ev.rollout')),
+    ...(restarts ?? []).map(t => ({ fromSec: t, toSec: t + 1, color: 'var(--err)', label: s('ev.restart') })),
+  ], [ann.items, restarts, s]);
+
+  // Şerit kaynağı servis/endpoint ile aynı kural (pickRedSrc): pod etiketli VM serisi, yoksa span özeti.
+  const epKey = epScope ? parseEpId(epScope) : null;
+  const red = usePodRed({
+    key, services, servicesPending: seenQ.isPending, ep: epKey, forced: state.src, seen: seenQ,
+    unapplied: epScope ? [`${s('kindl.endpoint')} ${epLabel(epScope)}`] : undefined,
+  }, w);
+  const noSpans = !seenQ.isPending && !seenQ.isError && (seenQ.data?.services ?? []).length === 0;
+  const lastSpan = (seenQ.data?.services ?? []).reduce((a, x) => Math.max(a, Date.parse(x.lastSeen) || 0), 0);
+  const firstSpan = (seenQ.data?.services ?? []).reduce((a, x) => Math.min(a, Date.parse(x.firstSeen) || Infinity), Infinity);
+  const node = row?.node || (detail?.node ? detail.node.slice(detail.node.lastIndexOf('/') + 1) : '') || ((seenQ.data?.services ?? []).find(x => x.node)?.node ?? '');
+  const statusWord = podStatusWord(row, ctrQ.data?.containers);
+  const sentence = podSentence(row, ctrQ.data?.containers, lang);
+  const phase = row?.phase || (statusRow?.statusKnown ? statusRow.phase : '') || '';
+  const restartsN = row?.restarts ?? (statusRow?.statusKnown ? statusRow.restarts : undefined);
+  const cpu = row?.cpuCores ?? (statusRow?.statusKnown ? statusRow.cpuCores : undefined);
+  const mem = row?.memBytes ?? (statusRow?.statusKnown ? statusRow.memBytes : undefined);
+  const podMeta: PodMeta = {
+    service: svcParam || allServices[0] || row?.service || undefined,
+    serviceCount: allServices.length || undefined,
+    workload: workload ? { label: `${workload.labels?.kind ?? 'workload'}/${workload.name}`, href: entityHref(workload, { range: w.range, at: atParam || undefined, clusterName: detail?.cluster?.name ?? resolved.cluster }) } : deployParam ? { label: deployParam } : undefined,
+    node: node || undefined, validFrom: detail?.entity.validFrom, version: podVersion(detail?.entity.labels) || undefined,
+  };
+  const status = statusWord ? podStatusWordText(statusWord, lang) : phase ? phase
+    : lastSpan ? (nowMs - lastSpan < 10 * 60_000 ? s('st.seen') : s('st.quiet', { t: relTime(lastSpan * 1e6, lang, nowMs) })) : null;
+
+  // Servisler tablosu (tek pod bağlamı → kardeş oranı sütunu)
+  const svcRows: RedRowT[] = services.map(sv => {
+    const r = myRow(sv);
+    const agg = (seenQ.data?.services ?? []).find(x => x.service === sv);
+    const spans = r?.spans ?? agg?.spans ?? 0;
+    const errs = r?.errors ?? agg?.errors ?? 0;
+    const sibs = podRowsFromService(podsBySvc.get(sv) ?? [], w.windowSec);
+    return {
+      id: sv, name: sv, rps: spans / w.windowSec, errPct: spans ? (100 * errs) / spans : null,
+      avgMs: r?.avgMs ?? agg?.avgMs ?? null, p95Ms: r?.p95Ms || null, trend: null,
+      ratio: siblingRatio(sibs, selfId, x => x.avgMs),
+    };
+  });
+  // Kardeşler: pod'un servis(ler)inin pod listesi, aynı cluster + namespace
+  const siblings: PodRowT[] = useMemo(() => {
+    const rows = podsQs.flatMap(q => q.data?.pods ?? []).filter(r => r.cluster === key.cluster && r.namespace === key.namespace);
+    const uniq = [...new Map(rows.map(r => [servicePodId(r), r])).values()];
+    return podRowsFromService(uniq, w.windowSec, selfId);
+  }, [podsQs, key.cluster, key.namespace, w.windowSec, selfId]);
+  const memRatio = siblingRatio(siblings, selfId, x => x.memBytes);
+
+  const stack: StackLine[] = [
+    { kind: 'node', label: s('stack.node'), value: node ? <span className="mono">{node}</span> : s('stack.unknown') },
+    { kind: 'workload', label: s('stack.workload'), value: workload && podMeta.workload?.href ? <Link to={podMeta.workload.href} className="mono">{podMeta.workload.label}</Link> : s('stack.unknown') },
+    { kind: 'pod', label: s('stack.pod'), value: <span className="mono">{key.pod}</span>, here: true },
+    { kind: 'service', label: s('stack.service'), value: services.length === 1 ? <Link to={nav.hopHref('service', services[0])}>{services[0]}</Link> : s('stack.nSvcs', { n: services.length }) },
+    { kind: 'endpoint', label: s('stack.endpoint'), value: epScope ? <Link to={nav.hopHref('endpoint', epScope)} className="mono">{epLabel(epScope)}</Link> : s('stack.unknown') },
+  ];
+
+  const derivedEvents = useMemo(() => {
+    const ev: { ns: number; what: string; detail: string }[] = [];
+    if (Number.isFinite(firstSpan)) ev.push({ ns: firstSpan * 1e6, what: s('ev.first'), detail: allServices.join(', ') });
+    if (lastSpan) ev.push({ ns: lastSpan * 1e6, what: s('ev.last'), detail: allServices.join(', ') });
+    for (const a of ann.items) if (a.kind === 'deploy' || a.kind === 'rollout') ev.push({ ns: a.ts, what: s('ev.rollout'), detail: a.title });
+    for (const t of restarts ?? []) ev.push({ ns: t * 1e9, what: s('ev.restart'), detail: row?.lastTermReason || '' });
+    if (detail?.entity.validFrom) ev.push({ ns: Date.parse(detail.entity.validFrom) * 1e6, what: s('ev.created'), detail: workload ? `${workload.labels?.kind ?? 'workload'}/${workload.name}` : '' });
+    return ev.filter(e => Number.isFinite(e.ns)).sort((a, b) => b.ns - a.ns);
+  }, [firstSpan, lastSpan, ann.items, allServices, s, restarts, row, detail, workload]);
+
+  const genel = () => (
+    <>
+      {noSpans && <div className="trio-banner" role="status"><b>{s('notel.title')}</b>{s('notel.body')}</div>}
+      {!noSpans && lastSpan > 0 && nowMs - lastSpan > 15 * 60_000 && (
+        <div className="trio-banner" role="status"><b>{s('gone.title')}</b>{s('gone.body', { t: absTime(lastSpan * 1e6) })}</div>
+      )}
+      <Card title={s('card.podInfo')}>
+        {/* Klasik Pod: kimlik zinciri (cluster › node › namespace / workload › pod), durum cümlesi, meta satırı + CoSRE'ye sor. */}
+        <PodIdentityLine detail={detail} clusterName={resolved.cluster || cid} namespace={key.namespace} pod={key.pod} row={row} at={atParam} pageRange={w.range} pivots={[]} />
+        {/* Klasik Pod durum satırı (aynı sınıflar: durum sözcüğü + cümle). */}
+        {(statusWord || sentence) && (
+          <p className="pod-status">
+            {statusWord && <span className={statusWord === 'Sorunlu' ? 'pod-status__word pod-status__word--err' : statusWord === 'Dikkat' ? 'pod-status__word pod-status__word--warn' : 'pod-status__word'}>{podStatusWordText(statusWord, lang)}</span>}
+            {sentence && <span>{sentence}</span>}
+          </p>
+        )}
+        <PodMetaRow meta={podMeta} cluster={resolved.cluster || cid} namespace={key.namespace} pod={key.pod} range={w.range} nowMs={nowMs} />
+        <Facts items={[
+          { k: s('f.status'), v: status },
+          { k: s('f.phase'), v: phase || null },
+          { k: s('f.restart'), v: restartsN != null ? count(restartsN, lang) : null },
+          { k: s('f.node'), v: node || null, mono: true },
+          { k: s('f.workload'), v: podMeta.workload ? podMeta.workload.label : null, mono: true },
+          { k: s('f.first'), v: Number.isFinite(firstSpan) ? <Time ns={firstSpan * 1e6} /> : null },
+          { k: s('f.image'), v: podMeta.version ?? null, mono: true },
+          { k: s('f.memSib'), v: memRatio == null ? null : <MemRatio r={memRatio} /> },
+        ]} />
+      </Card>
+      <Card title={s('card.services')} count={services.length}>
+        <RedTable kind="service" rows={svcRows} storageKey="trio-pod-services" withRatio
+          ctx={{
+            hrefOf: r => nav.hopHref('service', r.id), isOpen: r => state.panel === `svc:${r.id}`,
+            onOpen: r => nav.go(nav.href({ panel: `svc:${r.id}` }), true), ariaLabel: s('card.services'),
+            state: seenQ.isPending ? { kind: 'loading' } : { kind: 'empty', message: s('e.podNoSpan') },
+          }}
+          detail={{
+            isOpen: r => state.open === r.id,
+            toggle: r => (
+              <Button type="button" className="trio-exp" size="icon-xs" variant="ghost"
+                aria-label={s(state.open === r.id ? 'exp.hide' : 'exp.show', { name: r.name })} aria-expanded={state.open === r.id}
+                onClick={e => { e.stopPropagation(); nav.go(nav.href({ open: state.open === r.id ? '' : r.id, panel: '' }), true); }}>{state.open === r.id ? '▾' : '▸'}</Button>
+            ),
+            render: r => <ServiceEndpoints nav={nav} service={r.id} />,
+          }} />
+      </Card>
+      <Card title={s('card.outbound')}><VerifyEmpty /></Card>
+      <Card title={s('card.containers')}>
+        {detail && liveState !== 'gone'
+          ? <PodContainersTable ctr={ctrQ.data} pending={ctrQ.isPending} containerRecs={detail.containers} error={ctrQ.isError ? ctrQ.error : undefined} />
+          : <VerifyEmpty body={s(entityId ? 'ctr.gone' : 'ctr.noEntity')} />}
+      </Card>
+      <Card title={s('card.recentEvents')} right={<Link to={nav.href({ tab: 'olay', panel: '' })}>{s('card.allEvents', { n: derivedEvents.length })}</Link>}>
+        <EventsTable rows={derivedEvents.slice(0, 3)} />
+      </Card>
+    </>
+  );
+
+  const tabBody = (tab: TrioTab) => {
+    switch (tab) {
+      case 'genel': return genel();
+      case 'problem': return <ProblemsTab health={health} kind="pod" />;
+      case 'trace': return <TracesTab nav={nav} podPage from={w.from} to={w.to}
+        scope={{ cluster: key.cluster, pod: key.pod, service: services.length === 1 ? services[0] : undefined, route: epScope ? parseEpId(epScope)?.path : undefined }} />;
+      case 'log': return <LogsTab nav={nav} from={w.from} to={w.to} scope={{ entity: `pod:${cid || key.cluster}/${key.namespace}/${key.pod}`, podPage: true }} />;
+      case 'metrik': return <PodMetrics nav={nav} podKey={key} service={svcParam || services[0] || ''} w={w} res={resolved} pending={thanosPending}
+        regions={regions} deploy={workload?.name ?? deployParam} cFrom={cFrom} cTo={cTo} />;
+      case 'iliski': return (
+        <>
+          <div className="trio-grid2">
+            <Card title={s('card.stack')}><StackList lines={stack} /></Card>
+            <Card title={s('card.runtime')}>
+              <Facts items={[
+                { k: s('f.cluster'), v: key.cluster, mono: true },
+                { k: s('f.ns'), v: key.namespace || null, mono: true },
+                { k: s('f.workload'), v: podMeta.workload?.label ?? null, mono: true },
+                { k: s('f.node'), v: node || null, mono: true },
+              ]} />
+            </Card>
+          </div>
+          <Card title={s('card.siblings')} count={siblings.length}>
+            <PodTable rows={siblings} storageKey="trio-pod-siblings" nowMs={nowMs}
+              ctx={{
+                hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
+                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.siblings'),
+                state: podsQs.some(q => q.isPending) ? { kind: 'loading' } : { kind: 'empty', message: s('e.nodata') },
+              }} />
+          </Card>
+          {detail && (
+            <section className="trio-card">
+              {/* Klasik "Etiketler ve geçmiş": workload kardeşleri (entity), etiketler, aynı adın ömürleri. */}
+              <CollapsedSection id="trio-pod-wl-siblings" title={s('card.wlSiblings')} summary={`${detail.siblings?.length ?? 0} pod`} open={wlOpen} onOpenChange={setWlOpen}>
+                <PodSiblingsTable rows={siblingRows} pageRange={w.range} at={atParam} clusterName={detail.cluster?.name ?? resolved.cluster} truncated={!!clusterPodsList?.truncated} />
+              </CollapsedSection>
+              <div className="trio-grid2">
+                <div><h3 className="trio-h3">{s('card.labels')}</h3><PodLabelsTable labels={detail.entity.labels} /></div>
+                <div><h3 className="trio-h3">{s('card.lifetimes')}</h3><PodLifetimesTable lifetimes={detail.lifetimes} atMatch={detail.atMatch} at={atParam} /></div>
+              </div>
+            </section>
+          )}
+        </>
+      );
+      case 'degisiklik': return <ChangesTab items={ann.items} pending={ann.pending} />;
+      case 'olay': return <PodEvents events={derivedEvents} seen={seenQ.data} from={w.from} to={w.to} />;
+      default: return null;
+    }
+  };
+
+  const panel = (p: string): PanelView | null => {
+    const i = p.indexOf(':');
+    const k = p.slice(0, i), v = p.slice(i + 1);
+    if (k === 'trace') return tracePanel(nav, v, s('col.trace'), key.pod);
+    if (k === 'log') return logPanel(nav, v, s('col.msg'));
+    if (k === 'svc') { const r = svcRows.find(x => x.id === v); return r ? redPanel(nav, 'service', r, w.windowSec, s('kind.service')) : null; }
+    if (k === 'pod') { const r = siblings.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
+    return null;
+  };
+
+  return (
+    <TrioFrame nav={nav} range={w.range} xRange={w.xRange} setRange={w.setRange} env={w.env} red={red} regions={regions}
+      redEmpty={red.source === 'pod-seen' ? s('e.podNoSpan') : s('e.nometric')}
+      head={{
+        name: key.pod, health, owner: meta.data?.ownerTeam, cluster: key.cluster, namespace: key.namespace, status,
+        kpis: [
+          { label: s('m.cpu'), value: cpu != null ? `${decimal(cpu, lang)} ${s('u.cores')}` : '—' },
+          { label: s('m.mem'), value: mem ? bytesText(mem, lang) : '—' },
+          { label: s('m.restart'), value: restartsN != null ? count(restartsN, lang) : '—', tone: restartsN ? 'err' : undefined },
+        ],
+        stack,
+        // Klasik Pod pivotları: geri (servis · Infrastructure / Pods), servis sayfası, Traces (k8s.pod.name), Logs (pod süzgeci).
+        extraLinks: [
+          ...(svcParam ? [{ label: `← ${svcParam} · ${backTab === 'pods' ? 'Pods' : 'Infrastructure'}`, href: serviceHref(svcParam, { range: w.range, tab: backTab }) }] : []),
+          { label: s('ln.traces'), href: tracesPivotHref({ window: w.range, service: services.length === 1 ? services[0] : undefined, cluster: key.cluster || undefined, filters: JSON.stringify([{ k: 'k8s.pod.name', op: '=', v: [key.pod] }]) }) },
+          { label: s('ln.logs'), href: logsHref({ window: w.range, service: svcParam || undefined, cluster: key.cluster || undefined, filters: encodeFiltersParam([{ key: 'kubernetes.pod_name', value: key.pod, negated: false, disabled: false }]) }) },
+        ],
+      }}
+      onZoom={w.handleZoom} onZoomReset={w.handleZoomReset}
+      tabBody={tabBody} panel={panel} problemCount={health.state === 'open' ? health.problems.length : 0} />
+  );
+}
+
+function MemRatio({ r }: { r: number | 'nosib' }) {
+  const lang = useLang();
+  const s = useS();
+  return r === 'nosib' ? <span className="trio-faint">{s('ratio.noSib')}</span> : <span>{decimal(r, lang)}×</span>;
+}
+
+/** Açılan servis satırı: servisin endpoint tablosu (servis geneli — pod kırılımı yok). */
+function ServiceEndpoints({ nav, service }: { nav: TrioNav; service: string }) {
+  const s = useS();
+  const w = useTrioWindow();
+  const eps = useEndpointRows(service, w);
+  const rows = eps.rows.map(redRowFromEndpoint);
+  return (
+    <>
+      <Note>{s('card.epNote')}</Note>
+      <RedTable kind="endpoint" rows={rows} storageKey="trio-endpoints" withRatio={false}
+        ctx={{
+          hrefOf: r => nav.hopHref('endpoint', r.id), isOpen: r => nav.state.panel === `ep:${r.id}`,
+          onOpen: r => nav.go(nav.hopHref('endpoint', r.id)), ariaLabel: s('card.eps'),
+          state: eps.pending ? { kind: 'loading' } : { kind: 'empty', message: s('e.nodata') },
+        }} />
+    </>
+  );
+}
+
+interface DerivedEvent { ns: number; what: string; detail: string }
+function EventsTable({ rows }: { rows: DerivedEvent[] }) {
+  const s = useS();
+  return (
+    <table className="dt">
+      {/* ≤10 sabit, sıralanmayan satır (tablo standardı: statik tablo gerekçesi) */}
+      <thead><tr><th scope="col">{s('col.time')}</th><th scope="col">{s('col.event')}</th><th scope="col">{s('col.detail')}</th></tr></thead>
+      <tbody>
+        {rows.length === 0 ? <tr><td colSpan={3} className="trio-faint">{s('e.nodata')}</td></tr>
+          : rows.map((e, i) => <tr key={i}><td><Time ns={e.ns} /></td><td>{e.what}</td><td>{e.detail}</td></tr>)}
+      </tbody>
+    </table>
+  );
+}
+
+function PodEvents({ events, seen, from, to }: { events: DerivedEvent[]; seen?: PodSeenResp; from: number; to: number }) {
+  const s = useS();
+  const span = Math.max(1, to - from);
+  const x = (ns: number) => Math.max(0, Math.min(100, ((ns - from) / span) * 100));
+  const b = seen?.buckets ?? [];
+  const lanes = b.map(k => Date.parse(k.t) * 1e6);
+  return (
+    <>
+      <Card title={s('card.timeline')}>
+        <div className="trio-lanes">
+          <div className="trio-ln"><span className="trio-ln__l">{s('ev.lane.seen')}</span>
+            <div className="trio-ln__t">{lanes.map(ns => <i key={ns} className="trio-ln__on" style={{ left: `${x(ns)}%`, width: `${Math.max(0, Math.min(100 - x(ns), Math.max(0.3, (300e9 / span) * 100)))}%` }} />)}</div></div>
+          <div className="trio-ln"><span className="trio-ln__l">{s('ev.lane.events')}</span>
+            <div className="trio-ln__t">{events.map((e, i) => <i key={i} className="trio-ln__ev" style={{ left: `${x(e.ns)}%` }} title={`${e.what}: ${e.detail} · ${absTime(e.ns)}`} />)}</div></div>
+          <div className="trio-ln__x" aria-hidden="true"><Time ns={from} /><span>{s('ev.now')}</span></div>
+        </div>
+      </Card>
+      <Card title={s('card.events')} count={events.length} right={<HelpTip text={s('ev.note')} />}>
+        <EventsTable rows={events.slice(0, 10)} />
+      </Card>
+    </>
+  );
+}
+
+/** Metrik sekmesi: klasik Pod'un altyapı trendi (ThanosTrendPanel, request/limit çizgileri), ağ, JVM/JBoss JMX (PodJmxInline),
+ *  runtime (PodRuntimeSection), PromQL listesi — hepsi aynı bileşenler; Thanos çözümü sayfada (resolvePodCluster). */
+function PodMetrics({ nav, podKey, service, w, res, pending, regions, deploy, cFrom, cTo }: {
+  nav: TrioNav; podKey: { cluster: string; namespace: string; pod: string }; service: string;
+  w: { from: number; to: number; handleZoom: (a: number, b: number) => void; handleZoomReset: () => void };
+  res: { cluster: string; namespace: string; row: ClusterPodRow | undefined }; pending: boolean;
+  regions: { fromSec: number; label?: string }[]; deploy: string; cFrom: number; cTo: number;
+}) {
+  const s = useS();
+  const lang = useLang();
+  const { state } = nav;
+  const ns = res.namespace || podKey.namespace;
+  return (
+    <>
+      <div className="trio-curbar">
+        {state.t != null ? <><span>{s('mt.cursor', { t: absTime(state.t * 1e9) })}</span><Link to={nav.href({ tab: 'log', panel: '' })}>{s('mt.toLog')}</Link></> : <span>{s('mt.pick')}</span>}
+        <span className="trio-faint">{regions.some(r => r.label === s('ev.restart')) ? s('mt.marksRestart') : s('mt.marks')}</span>
+      </div>
+      <Card title={s('mt.cpuMem')}>
+        {pending ? <Spinner /> : res.cluster
+          ? <ThanosTrendPanel cluster={res.cluster} namespace={ns} pod={podKey.pod} row={res.row} fromNs={cFrom} toNs={cTo} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
+          : <VerifyEmpty title={s('mt.cpuMem')} body={s('mt.noThanos')} />}
+      </Card>
+      <div className="trio-grid2">
+        <Card title={s('mt.thr')}><VerifyEmpty /></Card>
+        <Card title={s('mt.net')}>{res.row && (res.row.netInBps || res.row.netOutBps)
+          ? <Facts items={[{ k: s('rel.in'), v: bytesText(res.row.netInBps ?? null, lang) + '/s' }, { k: s('rel.out'), v: bytesText(res.row.netOutBps ?? null, lang) + '/s' }]} />
+          : <VerifyEmpty />}</Card>
+      </div>
+      {res.cluster && ns && deploy && (
+        <Card title={s('card.jmx')}>
+          <PodJmxInline cluster={res.cluster} ns={ns} deploy={deploy} pod={podKey.pod} cFrom={cFrom} cTo={cTo} onFull={() => nav.go(`/pod?cluster=${encodeURIComponent(res.cluster)}&namespace=${encodeURIComponent(ns)}&pod=${encodeURIComponent(podKey.pod)}`)} />
+        </Card>
+      )}
+      <Card title={s('mt.jvm')}>
+        <Suspense fallback={<Spinner />}>
+          <PodRuntimeSection service={service} pod={podKey.pod} from={w.from} to={w.to} />
+        </Suspense>
+      </Card>
+      {ns && (
+        <Card title={s('card.promql')}>
+          <PromQLList queries={[
+            ['CPU (cores)', `rate(container_cpu_usage_seconds_total{namespace="${promQuote(ns)}",pod="${promQuote(podKey.pod)}"}[5m])`],
+            ['Working-set memory', `container_memory_working_set_bytes{namespace="${promQuote(ns)}",pod="${promQuote(podKey.pod)}"}`],
+          ]} />
+        </Card>
+      )}
+    </>
+  );
+}

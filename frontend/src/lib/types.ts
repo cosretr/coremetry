@@ -11214,6 +11214,24 @@ export interface AnomalyCalendarConfig {
 export interface ShellFeatures {
   /** Eski Incidents akışı açık mı — v0.10.2024'den beri sunucu hep false gönderir. */
   incidents?: boolean;
+  /** v0.10.2498 — servis / endpoint / pod yeni görünümü (system_settings ui.entityView); yoksa kapalı. */
+  entityTrio?: boolean;
+}
+
+// EntityTrioPodResponse — GET /api/entity-trio/pod (v0.10.2498). Go: api.entityTrioPodResp;
+// kova = chstore.PodSeenBucket (entity_seen_5m; süre ORTALAMA, yüzdelik değil).
+export interface EntityTrioPodResponse {
+  cluster: string; namespace: string; pod: string;
+  services: EntitySeenAgg[];
+  buckets: { t: string; spans: number; errors: number; avgMs: number }[];
+  stepSec: number; source: string;
+}
+
+// EntityViewSettings — /api/settings/entity-view (v0.10.2498). Go: chstore.EntityViewSettings.
+export interface EntityViewSettings {
+  newView: boolean;
+  updatedBy?: string;
+  updatedAt?: string;
 }
 
 // Anomali terfi ayarları (GET/PUT /api/settings/anomaly-promotion).

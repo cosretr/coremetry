@@ -1126,6 +1126,13 @@ func main() {
 		log.Printf("[general-questions] load persisted settings: %v", err)
 	}
 	cfgRefresh.Add("ai-general-questions", store.LoadAIGeneralQuestions)
+	// v0.10.2498 — servis / endpoint / pod "yeni görünüm" anahtarı
+	// (system_settings ui.entityView); yüklenemezse varsayılan KAPALI
+	// (klasik sayfalar). İstemciye oturum gövdesinin features alanıyla gider.
+	if err := store.LoadEntityView(ctx); err != nil {
+		log.Printf("[entity-view] load persisted settings: %v", err)
+	}
+	cfgRefresh.Add("entity-view", store.LoadEntityView)
 	// v0.10.2324 — CoSRE konuşma kalitesi blobu (system_settings
 	// cosre_conversation; state / style / verification). Yüklenemezse
 	// varsayılan: state AÇIK, diğer ikisi kapalı.

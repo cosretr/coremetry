@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
 import { DEFAULT_BRANDING, ORACLE_GROUP_LABEL_MAX, invalidateBranding, type BrandingSettings } from '@/lib/branding';
 import { SettingsLoadError, useSettingsLoad, FlashBox } from './shared';
+import { EntityViewPanel } from './EntityViewPanel';
 
 // Faz 2 dilim 1 R14 — inline stil → Tailwind utility; shared Field/Row +
 // ui/ atomları → coremetry Field ailesi + shadcn. Alan sırası, metinler,
@@ -256,6 +257,7 @@ export function BrandingTab() {
       </form>
 
       <AnnouncementSection />
+      <EntityViewPanel />
     </div>
   );
 }

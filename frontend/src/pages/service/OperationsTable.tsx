@@ -112,8 +112,10 @@ const OP_COLS: DataTableColumn<OperationRow>[] = [
   // devam edebilir gerekirse.
 ];
 
-export function OperationsTable({ service, rows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading }: {
+export function OperationsTable({ service, rows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, limit }: {
   service: string;
+  // Yeni görünüm (entityTrio): Genel kartında sıralı ilk N satır; verilmezse hepsi.
+  limit?: number;
   rows: OperationRow[];
   range: TimeRange;
   // v0.10.1023 — rotalarına bölünen çıplak HTTP fiili satırı sayısı
@@ -524,7 +526,7 @@ export function OperationsTable({ service, rows, range, preset, onWiden, normali
                 <td className="num">{duration(agg.p99Ms, lang)}</td>
               </tr>
             )}
-            {showRows && dt.sortedRows.map((op, i) => {
+            {showRows && (limit ? dt.sortedRows.slice(0, limit) : dt.sortedRows).map((op, i) => {
               // v0.10.929 (K5) — %0 hata nötr (gray), yeşil değil.
               const errCls = op.errorRate > 5 ? 'err' : op.errorRate > 0 ? 'warn' : 'gray';
               // v0.9.498 — calls sparkline'ı ARTIK şiddet rengiyle
@@ -720,6 +722,8 @@ export function OperationsTable({ service, rows, range, preset, onWiden, normali
 // Aynı gövde (üç RED grafiği + Explore bağlantıları), farklı kap: Modal
 // yerine tıklanan satırın ALTINDA render ediliyor, ve `focus` tıklanan
 // sparkline'ın metriğini öne alıyor.
+// Dışa açık (geriye uyumlu): entityTrio prototipinin operasyon tabloları aynı
+// paneli satır altında aynen kullanır (işlev eşitleme 2026-11-28).
 //
 // Eski adıyla: opens on per-op sparkline click. Same
 // three-RED-dimensions pattern as the Endpoints modal: calls,
@@ -728,7 +732,7 @@ export function OperationsTable({ service, rows, range, preset, onWiden, normali
 // at one instant. v0.5.392 — applies the metric drill-in pattern
 // to /service per-operation rows so the operator gets the same
 // reading affordance everywhere they see a sparkline.
-function OperationMetricPanel({
+export function OperationMetricPanel({
   focus,
   service, op, opIsStale, normalized = false, onClose, range, onZoom, onZoomReset,
 }: {

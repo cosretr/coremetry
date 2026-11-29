@@ -89,7 +89,7 @@ import { firstNum, vals } from './overviewKpi';
 // pencere ucuz ve panel sayfanın penceresini — Top DB statements tablosuyla
 // aynı aralığı — gösterir. Tavan sunucunun serviceNeighborsMaxSince'iyle
 // aynı; rangeToSince `capped` raporlar, panel daralttığını SÖYLER.
-const NEIGHBORS_CAP_S = 2_592_000;
+export const NEIGHBORS_CAP_S = 2_592_000;
 
 interface Props {
   windowNs?: { from: number; to: number };
@@ -117,6 +117,15 @@ interface Props {
   // the five headline tiles + three RED charts win env together — never
   // some env-scoped and some all-env (the ikili-hâl the brief forbids).
   env?: string;
+  // Yeni görünüm (entityTrio) servis sayfası: yalnız "golden signals" bölümü
+  // (karolar + kontrol satırı + üç grafik + bant tıklamasının çekmecesi) çizilir;
+  // penceredeki anomaliler tablosu orada Problemler sekmesindedir (operatör 2026-11-28),
+  // çizilir; giriş noktaları / bağlam o sayfanın kendi sekmelerinde.
+  // Verilmezse (klasik /service) çıktı değişmez.
+  goldenOnly?: boolean;
+  // Grafik bantlarına eklenen ek işaretler (yeni görünüm: rollout'lar, sabit an);
+  // klasik deploy ▼ + anomali bantlarından SONRA. Verilmezse çıktı değişmez.
+  extraRegions?: ChartTimeRegion[];
 }
 
 // Trend delta vs the prior window — mean of the first third vs the last
@@ -208,7 +217,7 @@ function KpiTile({ lab, val, unit, accent, spark, delta, goodWhenUp, note, sub }
 
 // ChartCard v0.9.87'de charts/ChartCard.tsx'e taşındı (Runtime paneli de kullanır).
 
-export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '' }: Props) {
+export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '', goldenOnly = false, extraRegions }: Props) {
   // v0.8.480 — üst sayfa pencereyi çözdüyse AYNISI kullanılır: RED
   // prefetch'in RQ anahtarı ancak böyle tutar (timeRangeToNs göreli
   // aralıkta Date.now()'a bağlı, iki ayrı hesap anahtar kaçırır).
@@ -602,9 +611,11 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const toggleBands = () => setSearchParams(prev => writeBandsParam(prev, !bandsOn, window.location.search), { replace: true });
   const chartRegions = useMemo(() => {
     const a = bandsOn ? anomalyRegions(windowEvents, silenced, from, to, lang) : [];
-    if (!deployRegions && a.length === 0) return undefined;
-    return [...(deployRegions ?? []), ...a];
-  }, [deployRegions, windowEvents, silenced, from, to, bandsOn, lang]);
+    const x = extraRegions ?? [];
+    if (!deployRegions && a.length === 0 && x.length === 0) return undefined;
+    const base = [...(deployRegions ?? []), ...a];
+    return x.length ? [...base, ...x] : base;
+  }, [deployRegions, windowEvents, silenced, from, to, bandsOn, lang, extraRegions]);
   const anomalyParam = searchParams.get('anomaly') ?? '';
   const inList = useMemo(() => (anomalyParam ? (anomaliesQ.data?.items ?? []).find(e => e.id === anomalyParam) ?? null : null), [anomalyParam, anomaliesQ.data]);
   // v0.9.465 deseni (streams.tsx rescueQ): ?anomaly= hedefi 24 s/200'lük zarfın
@@ -1041,7 +1052,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
             // v0.9.798 — İKİNCİL SATIR (tek commit'le geri alınabilir):
             // büyük sayı metrik AVG olunca kuyruk görünürlüğü kaybolmasın.
             // v0.10.1360 — metrik kipinde pencere p99'u; yoksa "son adım".
-            sub={rtSub}
+            // Yeni görünüm ince şeridi (goldenOnly): P99 alt satırı yok (operatör 2026-11-28); klasikte aynen.
+            sub={goldenOnly ? undefined : rtSub}
           />
         </MetricPanel>
         <MetricPanel compact menuOnly title={tputLabel} metricQuery={mkThroughput('stat')}>
@@ -1334,7 +1346,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
           zaman ekseni yok) — bantlar grafik içinde kalır (v0.10.170: yalnız
           ?bands=1 iken; varsayılan kapalı), tablo yalnız anomali varken
           çizilir ve çakışan bantları satır satır ayırır. */}
-      {windowEvents.length > 0 && (
+      {windowEvents.length > 0 && !goldenOnly && (
         <div className="anom-win">
           <PanelTitle sub={<>{tf('ov.anom.count', lang, { n: windowEvents.length })}{tl(bandsOn ? 'acd.on' : 'acd.off', lang)} · <LinkButton onClick={toggleBands} aria-pressed={bandsOn} title={tl('ov.anom.tip', lang)} className="bands-toggle">{tl(bandsOn ? 'ov.anom.off' : 'ov.anom.on', lang)}</LinkButton>{tl('ov.anom.row', lang)}</>}>{tl('ov.anom.title', lang)}</PanelTitle>
           <AnomalyWindowTable events={windowEvents} silences={silencesQ.data} canEdit={canEditAnomaly}
@@ -1362,6 +1374,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
           AI/Neighbors açılınca altındaki tabloların zıplaması sorunu,
           rezerv yükseklik yerine SIRAYLA çözülür — genişleyen paneller
           artık sayfanın sonunda, altlarında itilecek içerik yok. */}
+      {!goldenOnly && <>
       <div className="dtl-sech">{tl('ov.sech.entry', lang)}</div>
       {/* Top endpoints (giriş span'leri, v0.9.377 D1) + Top DB statements.
           endpoints boşsa (giriş span'i olmayan servis / eski backend) eski
@@ -1382,6 +1395,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
       <ServiceNeighbors service={service} since={nb.since} capped={nb.capped} range={range} defaultOpen />
       {/* v0.10.1408 — "CoSRE Analizi" (AIAnalysisPanel) bölümü kalktı
           (operatör: "alttaki servisi CoSRE analiz et kaldırabiliriz"). */}
+      </>}
 
     </div>
   );

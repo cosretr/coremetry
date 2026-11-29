@@ -1,0 +1,265 @@
+// entityTrio/EndpointPage — endpoint sayfası. Kimlik "<servis> <niteleyici> <route>"
+// (model.ts EndpointKey: METHOD | @rpc | @grpc[:svc]); servis kimliğin parçası
+// (karar 7-A: sabit çip). RED kaynağı klasik EndpointDetail + Endpoints listesi
+// kuralıyla (data.ts pickRedSrc): RPC girişi span, ?src zorlar, aile 'spans'
+// ise span, metrik boşsa span. Klasik bölümler AYNEN gömülü (işlev eşitleme,
+// operatör 2026-11-28): HistogramSection, StatusSection, WhereTheTimeGoes,
+// Split, Callers, FailingTraces, Exceptions, OperationCard, MetricREDStrip +
+// MetricCharts (metrik kipinde), RouteAlertModal, AIExplainButton.
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { urlSpec, zParam, z, useUrlParams } from '@/lib/urlSchema';
+import { snapHeavyWindow } from '@/lib/autoRefresh';
+import { errorTone } from '@/lib/format/tone';
+import { operatorEventsToRegions } from '@/lib/eventRegions';
+import { httpPanelLinks } from '@/lib/httpMetricsLinks';
+import { useMetricsExpand } from '@/components/chart/useMetricsExpand';
+import { HttpEnvScopeBand } from '@/pages/service/httpMetricsViz';
+import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
+import { useLang, useT } from '@/lib/i18n';
+import { useAuth } from '@/components/AuthProvider';
+import { Button } from '@/components/shadcn/button';
+import { AIExplainButton } from '@/components/ai/AIExplainButton';
+import { IconSparkles } from '@/components/icons';
+import { RouteAlertModal } from '@/pages/alerts/RouteAlertModal';
+import { useEndpointDetail, useOperatorEvents } from '@/lib/queries';
+import { useHttpPromql, useRedFamily, sectionEnvScope } from '@/lib/queries/httpMetrics';
+import { endpointHttpQueries, endpointScope, type LatQ } from '@/lib/httpMetrics';
+import { httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
+import { pickFamilySection } from '@/lib/redFamily';
+import { endpointAiMethod, type AISubject } from '@/lib/aiSubject';
+import { serviceHref } from '@/lib/serviceHref';
+import { tracesLink } from '@/pages/endpoints/links';
+import type { EndpointRef } from '@/pages/endpoints/endpointParam';
+import {
+  HistogramSection, StatusSection, WhereTheTimeGoesSection, SplitSection, CallersSection, FailingTracesSection, ExceptionsSection,
+} from '@/pages/endpoints/detailSections';
+import { OperationCardSection } from '@/pages/endpoints/OperationCardSection';
+import { MetricREDStrip, MetricCharts } from '@/pages/endpoints/MetricModeSections';
+import { Spinner } from '@/components/Spinner';
+import { epLabel, parseEpId, parsePodId, scopeIds, type TrioTab } from './model';
+import type { TrioNav } from './nav';
+import { useClusterRef, useEndpointSplit, useOpenProblems, useServiceMeta, useServicePods, useTrioWindow, useEndpointRed, useServiceRed } from './data';
+import { healthFromProblems } from './health';
+import type { PodRowT, RedRowT } from './columns';
+import { podPanel, podRowsFromSplit, redPanel } from './rows';
+import { Card, Note, RedMetricPanels, StackList, TrioFrame, type PanelView, type StackLine } from './frame';
+import { ChangesTab, LogsTab, ProblemsTab, TracesTab, logPanel, rolloutRegions, tracePanel, useAnnotations } from './tabs';
+import { durText, pctText, rateText, PodTable, RedTable } from './tables';
+import { useS } from './i18n';
+
+// Klasik EndpointDetail'in adres parametreleri (yeni görünümde de adreste; paylaşılan bağlantı aynı kapsamı açar).
+const EP_SPEC = urlSpec({
+  compare: zParam(z.pipe(z.literal('1'), z.transform((): boolean => true)), false as boolean, v => (v ? '1' : '')),
+  lat: zParam(z.pipe(z.enum(['p50', 'p95', 'p99']), z.transform(v => v as LatQ)), 'p50' as LatQ),
+  cluster: zParam(z.string().check(z.minLength(1), z.maxLength(253)), ''),
+});
+
+export default function EndpointPage({ nav }: { nav: TrioNav }) {
+  const s = useS();
+  const tr = useT();
+  const lang = useLang();
+  const w = useTrioWindow();
+  const { state } = nav;
+  const key = parseEpId(state.id)!;
+  const service = key.service;
+  const [nowMs] = useState(() => Date.now());
+  const [alertOpen, setAlertOpen] = useState(false);
+  // Klasik EndpointDetail adres sözleşmesi: ?compare=1, ?lat=p95|p99 (varsayılan p50), ?cluster=.
+  const [{ compare, lat: latQ, cluster: scopeCluster }, setEp] = useUrlParams(EP_SPEC);
+  const setCompare = (v: boolean) => setEp({ compare: v });
+  const setLatQ = (v: LatQ) => setEp({ lat: v });
+  const { user } = useAuth();
+  const canEditRules = user?.role === 'admin' || user?.role === 'editor';
+  const podScope = scopeIds(state, 'pod')[0];
+  const podIdKey = podScope ? parsePodId(podScope) : null;
+  const podRef = useClusterRef(podIdKey?.cluster ?? '');
+  const podKey = podIdKey ? { ...podIdKey, cluster: podRef.span } : null;
+  // Klasik bölümlerin kimliği (EndpointDetail refObj): şekil kipi yok (prototip tam route).
+  const refObj: EndpointRef = useMemo(() => ({ service, path: key.path, sig: false, ...(key.method ? { method: key.method } : {}), ...(key.family ? { family: key.family } : {}) }), [service, key.path, key.method, key.family]);
+
+  const red0 = useEndpointRed(key, state.src, w);
+  const red = podKey ? { ...red0, unapplied: [`${s('kindl.pod')} ${podKey.pod}`] } : red0;
+  const svcRed = useServiceRed(service, '', w, state.tab === 'genel');
+  const split = useEndpointSplit({ service, path: key.path }, w);
+  const svcPods = useServicePods(service, w);
+  const problems = useOpenProblems([service]);
+  const health = problems.pending && !problems.items.length ? healthFromProblems(null, 'endpoint', state.id) : healthFromProblems(problems.items, 'endpoint', state.id);
+  const meta = useServiceMeta(service);
+  const ann = useAnnotations([service], w.from, w.to);
+  // Klasik v0.9.1044: operatör olayları (tek /api/events okuması) grafik-içi bölge; rollout işaretleriyle birlikte.
+  const eventsQ = useOperatorEvents({ from: w.from, to: w.to, service, limit: 100 });
+  const regions = useMemo(() => [...rolloutRegions(ann.items, s('ev.rollout')), ...(operatorEventsToRegions(eventsQ.data) ?? [])], [ann.items, s, eventsQ.data]);
+  // Klasik v0.10.1430: ham-spans yürüyen bölümler (downstream / callers / operasyon kartı) rung'lu pencere alır.
+  const heavy = useMemo(() => snapHeavyWindow(w.range, { from: w.from, to: w.to }), [w.range, w.from, w.to]);
+  const clustersQ = useQuery({
+    queryKey: ['endpoint-service-clusters', service, Math.floor(w.from / 6e10), Math.floor(w.to / 6e10)],
+    queryFn: () => api.serviceClusters(service, w.from, w.to), enabled: !!service, staleTime: 60_000,
+  });
+  const clusterOptions = [...new Set([...(scopeCluster ? [scopeCluster] : []), ...(clustersQ.data?.clusters ?? []).map(c => c.cluster).filter(Boolean)])];
+  // Klasik detay okuması (histogram, durum, hatalı trace'ler, exception'lar) — useEndpointDetail aynen.
+  const detailQ = useEndpointDetail({ service, path: key.path, from: w.from, to: w.to, ...(w.env ? { env: w.env } : {}), ...(scopeCluster ? { cluster: scopeCluster } : {}) });
+  const detail = detailQ.data;
+
+  // Klasik metrik kipi (MetricREDStrip + MetricCharts): aynı üretici endpointHttpQueries.
+  const metricMode = red.src?.value === 'metric';
+  const fam = useRedFamily(service, w.env, scopeCluster, w.to, metricMode);
+  const famSec = pickFamilySection(fam, key.family);
+  const envScope = sectionEnvScope(famSec, fam, w.env, scopeCluster);
+  const httpItems = useMemo(() => (metricMode
+    ? endpointHttpQueries({ service, route: key.path, method: key.method || undefined, envSel: envScope.envSel, family: famSec.family }, w.windowSec, { latQ, compare })
+    : []), [metricMode, service, key.path, key.method, envScope.envSel, famSec.family, w.windowSec, latQ, compare]);
+  const httpRes = useHttpPromql(httpItems, { from: w.from, to: w.to }, metricMode && fam.ready && httpEnvScopeReady(envScope));
+  // Klasik v0.10.2489: grafiğe tık → Metrics (aynı tanım: httpPanelLinks + useMetricsExpand).
+  const epLinks = useMemo(() => httpPanelLinks(endpointScope({ service, route: key.path, method: key.method || undefined, envSel: envScope.envSel, family: famSec.family }), {}, { latQ }),
+    [service, key.path, key.method, envScope.envSel, famSec.family, latQ]);
+  const expand = useMetricsExpand({ service, rangeParam: nav.keep.range, range: w.range, src: 'vm' });
+  const expandOf = (id: string) => expand(epLinks[id]);
+
+  const podRowsAll: PodRowT[] = useMemo(() => podRowsFromSplit(split.data?.values ?? [], svcPods.data?.pods ?? [], w.windowSec), [split.data, svcPods.data, w.windowSec]);
+  const podRows = podKey ? podRowsAll.filter(r => r.name === podKey.pod) : podRowsAll;
+  const svcRow: RedRowT = { id: service, name: service, rps: svcRed.win.rps, errPct: svcRed.win.errPct, avgMs: svcRed.win.avgMs, p95Ms: svcRed.win.p95Ms, trend: svcRed.p95[0]?.points.map(p => p.value) ?? svcRed.p50[0]?.points.map(p => p.value) ?? null };
+  const cluster = svcPods.data?.pods?.[0]?.cluster ?? null;
+  const name = epLabel(state.id);
+
+  const aiSubject = useMemo<AISubject | null>(() => {
+    if (key.entry) return null;
+    const method = endpointAiMethod(key.method.toUpperCase());
+    return { kind: 'endpoint', id: service, route: key.path, ...(method ? { method } : {}), fromNs: w.from, toNs: w.to };
+  }, [key.entry, key.method, key.path, service, w.from, w.to]);
+
+  const stack: StackLine[] = [
+    { kind: 'node', label: s('stack.node'), value: s('stack.unknown') },
+    { kind: 'workload', label: s('stack.workload'), value: s('stack.unknown') },
+    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : s('stack.nPods', { n: podRowsAll.length }) },
+    { kind: 'service', label: s('stack.service'), value: <Link to={nav.hopHref('service', service)}>{service}</Link> },
+    { kind: 'endpoint', label: s('stack.endpoint'), value: <span className="mono">{name}</span>, here: true },
+  ];
+  // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+  const detailState = detailQ.isPending ? <Spinner /> : detailQ.isError ? <Note>{s('e.error')}</Note> : null;
+
+  const tabBody = (tab: TrioTab) => {
+    switch (tab) {
+      case 'genel': return (
+        <>
+          <Card title={s('card.svc')}>
+            <RedTable kind="service" rows={[svcRow]} storageKey="trio-svc-row" withRatio={false}
+              ctx={{
+                hrefOf: r => nav.hopHref('service', r.id), isOpen: r => state.panel === `svc:${r.id}`,
+                onOpen: r => nav.go(nav.href({ panel: `svc:${r.id}` }), true), ariaLabel: s('card.svc'),
+                state: { kind: 'empty', message: s('e.nodata') },
+              }} />
+          </Card>
+          <Card title={s('card.epPods')} count={podRows.length}>
+            <PodTable rows={podRows} storageKey="trio-pods" nowMs={nowMs}
+              ctx={{
+                hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
+                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.epPods'),
+                state: split.isPending ? { kind: 'loading' } : split.isError ? { kind: 'error', message: String(split.error) } : { kind: 'empty', message: s('e.nodata') },
+              }} />
+          </Card>
+          {detailState ?? (detail && (
+            <div className="trio-grid2">
+              <HistogramSection detail={detail} />
+              <StatusSection detail={detail} />
+            </div>
+          ))}
+        </>
+      );
+      case 'zaman': return (
+        <>
+          <div className="trio-grid2">
+            <WhereTheTimeGoesSection refObj={refObj} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} />
+            <SplitSection refObj={refObj} from={w.from} to={w.to} env={w.env} cluster={scopeCluster} />
+          </div>
+          <OperationCardSection refObj={refObj} entry={key.entry} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} />
+        </>
+      );
+      case 'problem': return (
+        <>
+          <ProblemsTab health={health} kind="endpoint" />
+          {detail && <ExceptionsSection detail={detail} />}
+        </>
+      );
+      case 'trace': return (
+        <>
+          <TracesTab nav={nav} podPage={false} from={w.from} to={w.to}
+            scope={{ service, route: key.entry ? undefined : key.path, operation: key.entry ? key.path : undefined, pod: podKey?.pod, cluster: podKey?.cluster || scopeCluster || undefined }} />
+          {detail && <FailingTracesSection detail={detail} />}
+        </>
+      );
+      case 'log': return <LogsTab nav={nav} from={w.from} to={w.to}
+        scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}`, note: s('lg.svcNote') } : { service, note: s('lg.svcNote') }} />;
+      case 'metrik': return metricMode ? (
+        <>
+          <Card title={s('mt.redWin')}>
+            <MetricREDStrip res={httpRes} windowSec={w.windowSec} compare={compare} family={famSec.family} onToggleCompare={() => setCompare(!compare)} />
+            {/* Klasik v0.10.1377: env / cluster süzgecinin metrikteki hâli (uygulandı / uygulanamadı). */}
+            <HttpEnvScopeBand view={envScope} />
+          </Card>
+          <MetricCharts res={httpRes} windowSec={w.windowSec} latQ={latQ} onLatQ={v => setLatQ(v as LatQ)} family={famSec.family}
+            regions={regions} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} expandOf={expandOf} />
+        </>
+      ) : <RedMetricPanels nav={nav} red={red} regions={regions} syncKey={`trio:endpoint:${state.id}`} xRange={w.xRange} emptyText={s('e.nometric')} />;
+      case 'iliski': return (
+        <>
+          <Card title={s('card.stack')}><StackList lines={stack} /></Card>
+          <CallersSection refObj={refObj} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} />
+        </>
+      );
+      case 'degisiklik': return <ChangesTab items={ann.items} pending={ann.pending} />;
+      default: return null;
+    }
+  };
+
+  const panel = (p: string): PanelView | null => {
+    const i = p.indexOf(':');
+    const k = p.slice(0, i), v = p.slice(i + 1);
+    if (k === 'trace') return tracePanel(nav, v, s('col.trace'), podKey?.pod);
+    if (k === 'log') return logPanel(nav, v, s('col.msg'));
+    if (k === 'pod') { const r = podRowsAll.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
+    if (k === 'svc') return redPanel(nav, 'service', svcRow, w.windowSec, s('kind.service'));
+    return null;
+  };
+
+  return (
+    <>
+      <TrioFrame nav={nav} range={w.range} xRange={w.xRange} setRange={w.setRange} env={w.env} red={red} regions={regions}
+        redEmpty={s('e.nometric')}
+        head={{
+          name, health, owner: meta.data?.ownerTeam, cluster,
+          kpis: [
+            { label: s('m.req'), value: rateText(red.win.rps, lang) },
+            { label: s('m.err'), value: pctText(red.win.errPct, lang), tone: errorTone(red.win.errPct) },
+            red.win.p95Ms == null && red.win.avgMs != null ? { label: s('m.avg'), value: durText(red.win.avgMs, lang) } : { label: s('m.p95'), value: durText(red.win.p95Ms, lang) },
+          ],
+          stack, fixedChip: { kind: 'service', id: service },
+          actions: (
+            <>
+              {/* Klasik v0.10.1200: cluster kapsamı (?cluster=) — servisin pencerede görülen cluster'ları. */}
+              {(clusterOptions.length > 1 || scopeCluster) && (
+                <SegmentedControl<string> aria-label={s('h.cluster')} size="sm" value={scopeCluster}
+                  options={[{ value: '', label: tr('ep.allClusters') }, ...clusterOptions.map(c => ({ value: c, label: c }))]}
+                  onChange={v => setEp({ cluster: v })} />
+              )}
+              {canEditRules && !key.entry && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setAlertOpen(true)}>{tr('ep.alertBtn')}</Button>
+              )}
+              {aiSubject && (
+                <AIExplainButton subject={aiSubject} emphasis="strong" label={<><IconSparkles /> {tr('ai.askCosre')}</>} title={tr('ai.askCosreEndpointHint')} />
+              )}
+            </>
+          ),
+          extraLinks: [
+            { label: s('ln.traces'), href: tracesLink({ ...refObj, entry: key.entry }, w.range, w.env, scopeCluster) },
+            { label: s('ln.service'), href: serviceHref(service, { range: w.range, env: w.env }) },
+          ],
+        }}
+        onZoom={w.handleZoom} onZoomReset={w.handleZoomReset}
+      tabBody={tabBody} panel={panel} problemCount={health.state === 'open' ? health.problems.length : 0} />
+      {alertOpen && <RouteAlertModal open onClose={() => setAlertOpen(false)} env={w.env || undefined} target={{ service, route: key.path }} />}
+    </>
+  );
+}

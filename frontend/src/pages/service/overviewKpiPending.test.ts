@@ -43,6 +43,7 @@ describe('Overview KPI tiles wait for the metric query in metric mode', () => {
   it('the P99 sub-line never shows a span number under a pending metric tile', () => {
     // v0.10.1360 — alt satır rtSub'da; bekleme anında hiç yazılmaz.
     expect(src).toContain('const rtSub = rtTilePending || !rtFromMetric ? undefined');
-    expect(src).toContain('sub={rtSub}');
+    // Yeni görünüm (goldenOnly) alt satırı hiç basmaz; klasik kip rtSub'u aynen geçer.
+    expect(src).toContain('sub={goldenOnly ? undefined : rtSub}');
   });
 });

@@ -1,0 +1,461 @@
+// entityTrio/frame — ÜÇ SAYFANIN ORTAK İSKELETİ (mockup "ortak iskelet"):
+// iz yolu → başlık (tür ikonu, ad, sağlık noktası, 3 ölçü, Yığın, Şurada aç,
+// ⓘ) + sahip / ortam / cluster satırı + kapsam çipleri → tek satır Problem
+// şeridi → İstek · Hata · Süre şeridi (ortak imleç) → sabit sıralı sekmeler →
+// sekme gövdesi → yan panel (satır ayrıntısı, trace, veri kaynakları).
+import { lazy, Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { Topbar } from '@/components/Topbar';
+import { PageShell } from '@/components/coremetry/PageShell';
+import { DetailSheet } from '@/components/coremetry/DetailSheet';
+import { KeyValue, type KeyValueItem } from '@/components/coremetry/KeyValue';
+import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
+import { Button } from '@/components/shadcn/button';
+import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
+import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
+import { Spinner } from '@/components/Spinner';
+import { EntityViewSwitch } from '@/components/coremetry/EntityViewSwitch';
+import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot';
+import { useLang, useT } from '@/lib/i18n';
+import { useUrlEnv } from '@/lib/useUrlEnv';
+import { absTime, clock } from '@/lib/format/time';
+import type { TimeRange, Problem } from '@/lib/types';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
+import { refName, TABS_BY_KIND, type Kind, type Ref, type TrioTab } from './model';
+import type { TrioNav } from './nav';
+import type { Health } from './health';
+import type { RedSeries } from './data';
+import { INFO, type InfoRow, type InfoState } from './info';
+import { durText, pctText, rateText } from './tables';
+import { useS, type TrioKey } from './i18n';
+
+const CorePanelMulti = lazy(() =>
+  import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
+
+// ── ikonlar (mockup ICO; currentColor, tema-canlı) ──
+const ICO: Record<Kind | 'node' | 'workload' | 'cluster', string> = {
+  service: 'M8 1.5l5.5 3.2v6.6L8 14.5l-5.5-3.2V4.7z M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
+  endpoint: 'M2 5h9M8 2l3 3-3 3M14 11H5M8 8l-3 3 3 3',
+  pod: 'M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7zM2.5 4.5L8 7.5l5.5-3M8 7.5v7',
+  node: 'M2 2.5h12v4.5H2zM2 9h12v4.5H2z',
+  cluster: 'M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z',
+  workload: 'M8 2l6 3-6 3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3',
+};
+export function KindIcon({ kind }: { kind: keyof typeof ICO }) {
+  return <svg className="trio-ic" viewBox="0 0 16 16" aria-hidden="true"><path d={ICO[kind]} /></svg>;
+}
+
+export function Card({ title, count, right, children }: { title: string; count?: number | string | null; right?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="trio-card">
+      <h2 className="trio-card__h">{title}{count != null && <span className="trio-card__n">{count}</span>}{right && <span className="trio-card__r">{right}</span>}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** "Kaynak doğrulanacak" boş durumu (mockup TQ). */
+export function VerifyEmpty({ title, body }: { title?: string; body?: string }) {
+  const s = useS();
+  return (
+    <div className="trio-empty" role="status">
+      <b>{title ?? s('e.verify')}</b>
+      <span>{body ?? s('e.verifyBody')}</span>
+      <span className="trio-tagq">{s('e.verify')}</span>
+    </div>
+  );
+}
+/** Kısa kapsam / durum satırı (ör. "şeride uygulanmayan kapsam", "metrik yok → span"): açıklama
+ *  paragrafı değil, sayfanın ilan etmek zorunda olduğu durum. Uzun açıklamalar HelpTip'te. */
+export function Note({ children }: { children: ReactNode }) { return <div className="trio-note" role="note">{children}</div>; }
+export function Facts({ items }: { items: KeyValueItem[] }) { return <KeyValue items={items} />; }
+
+// ── iz yolu ──
+function Crumbs({ nav, name }: { nav: TrioNav; name: string }) {
+  const s = useS();
+  const { state } = nav;
+  const listHref = state.kind === 'service' ? '/services' : state.kind === 'endpoint' ? '/endpoints' : '/clusters';
+  return (
+    <nav className="trio-crumbs" aria-label={s('crumbs')}>
+      <ol>
+        {state.trail.length === 0 && <li><Link to={`${listHref}${nav.keepQs ? `?${nav.keepQs}` : ''}`}>{s(`list.${state.kind}` as TrioKey)}</Link></li>}
+        {state.trail.map((c, i) => (
+          <li key={`${i}-${c.kind}-${c.id}`}><Link to={nav.crumbHref(i)}><KindIcon kind={c.kind} />{refName(c)}</Link></li>
+        ))}
+        <li aria-current="page"><KindIcon kind={state.kind} />{name}</li>
+      </ol>
+    </nav>
+  );
+}
+
+// ── başlık ──
+export interface Kpi { label: string; value: ReactNode; tone?: 'err' | 'warn' }
+export interface StackLine { kind: 'cluster' | 'node' | 'workload' | Kind; label: string; value: ReactNode; here?: boolean }
+export interface HeadInfo {
+  name: string;
+  kpis: Kpi[];
+  owner?: string | null;
+  cluster?: string | null;
+  namespace?: string | null;
+  status?: string | null;
+  health: Health;
+  stack: StackLine[];
+  /** endpoint sayfasında servis çipi (karar 7-A: sabit). */
+  fixedChip?: Ref;
+  /** Tür ikonunun yerine (servis: klasik ServiceRuntimeBadge'in LanguageIcon'u); yoksa tür ikonu. */
+  icon?: ReactNode;
+  /** Klasik sayfanın başlık eylemleri (CoSRE'ye sor, alarm, sağlık kontrolü …) — aynı bileşenler. */
+  actions?: ReactNode;
+  /** "Şurada aç" menüsüne klasik pivotlar (Traces / Logs / Backtrace / Explore …). */
+  extraLinks?: { label: string; href: string }[];
+}
+
+/** Sağlık: TEK nokta tanımı (components/coremetry/HealthDot — yalnız açık Problem'den, klasik
+ *  başlıkla aynı seviye kuralı) + durum metni. Problem durumu okunamadıysa nokta çizilmez. */
+function HealthLabel({ h }: { h: Health }) {
+  const s = useS();
+  const text = h.state === 'open' ? s('hd.open') : h.state === 'inherited' ? s('hd.inherited') : h.state === 'unknown' ? s('hd.unknown') : s('hd.none');
+  const level = h.state === 'unknown' ? undefined : healthFromProblems(h.problems);
+  return <span className="trio-hd"><HealthDot level={level} title={text} size={10} />{text}</span>;
+}
+
+function Chips({ nav, fixed }: { nav: TrioNav; fixed?: Ref }) {
+  const s = useS();
+  const { state } = nav;
+  const kl = (k: Kind) => s(`kindl.${k}` as TrioKey);
+  if (!fixed && !state.scope.length && state.t == null) return null;
+  return (
+    <span className="trio-chips" aria-label={s('h.scope')}>
+      {fixed && (
+        <span className="trio-chip trio-chip--fixed" title={s('chip.fixedTip')}>
+          {s('chip.only', { kind: kl(fixed.kind) })} <Link to={nav.hopHref(fixed.kind, fixed.id)} className="trio-chip__v">{refName(fixed)}</Link>
+        </span>
+      )}
+      {state.scope.map(r => (
+        <span key={`${r.kind}:${r.id}`} className="trio-chip">
+          {s('chip.only', { kind: kl(r.kind) })} <span className="trio-chip__v">{refName(r)}</span>
+          <Link className="trio-chip__x" to={nav.href({ scope: state.scope.filter(x => x !== r), panel: '' })}
+            aria-label={s('chip.remove', { kind: kl(r.kind), name: refName(r) })}>×</Link>
+        </span>
+      ))}
+      {state.t != null && (
+        <span className="trio-chip trio-chip--time">
+          <time dateTime={new Date(state.t * 1000).toISOString()} title={absTime(state.t * 1e9)}>{s('chip.moment', { t: clock(state.t * 1000) })}</time>
+          <Link className="trio-chip__x" to={nav.href({ t: null })} aria-label={s('chip.removeMoment')}>×</Link>
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: string }) {
+  const s = useS();
+  const k = nav.state.kind;
+  // Sayfada olmayan sekmeye pivot yok (servis: Trace → "Open in" içindeki klasik Traces bağlantısı).
+  const pivots = ([['trace', 'open.trace'], ['log', 'open.log'], ['metrik', 'open.metrik'], ['iliski', 'open.iliski']] as [TrioTab, TrioKey][])
+    .filter(([t]) => TABS_BY_KIND[k].includes(t));
+  return (
+    <header className="trio-eh">
+      <div className="trio-eh__r1">
+        <div className="trio-eh__id">
+          <span className="trio-eh__ico">{head.icon ?? <KindIcon kind={k} />}</span>
+          <div className="trio-eh__idtext">
+            <div className="trio-eh__kind">{s(`kind.${k}` as TrioKey)}</div>
+            <div className="trio-eh__nm"><h1 className={k === 'service' ? '' : 'mono'}>{head.name}</h1><HealthLabel h={head.health} /></div>
+          </div>
+        </div>
+        <div className="trio-eh__kpis">
+          {head.kpis.map(x => (
+            <div key={x.label} className="trio-kpi"><span className="trio-kpi__l">{x.label}</span><span className={x.tone ? `trio-kpi__v cell-${x.tone}` : 'trio-kpi__v'}>{x.value}</span></div>
+          ))}
+        </div>
+        <div className="trio-eh__act">
+          {head.actions}
+          <Menu label={`${s('h.stack')} ▾`} wide><StackList lines={head.stack} /></Menu>
+          <Menu label={`${s('h.openIn')} ▾`}>
+              {pivots.map(([tab, key]) => (
+                <DropdownMenuItem key={tab} asChild><Link to={nav.href({ tab, panel: '' })}>{s(key)}</Link></DropdownMenuItem>
+              ))}
+              {(head.extraLinks ?? []).map(l => <DropdownMenuItem key={l.href} asChild><Link to={l.href}>{l.label}</Link></DropdownMenuItem>)}
+          </Menu>
+          {/* v0.10.2498 — görünür "Klasik görünüm": bu tarayıcıyı klasik sayfaya çevirir (adres aynı kalır). */}
+          <EntityViewSwitch kind={k} to="classic" />
+          <Button type="button" variant="outline" size="icon-sm" aria-label={s('h.info')} title={s('h.info')} aria-pressed={nav.state.panel === 'info'}
+            onClick={() => nav.go(nav.href({ panel: nav.state.panel === 'info' ? '' : 'info' }), true)}>ⓘ</Button>
+        </div>
+      </div>
+      <div className="trio-eh__r2">
+        <span><b>{s('h.owner')}</b>{head.owner || '—'}</span>
+        <span><b>{s('h.env')}</b>{env || s('h.allEnv')}</span>
+        {head.cluster && <span><b>{s('h.cluster')}</b><span className="mono">{head.cluster}{head.namespace ? ` · ${head.namespace}` : ''}</span></span>}
+        {head.status && <span><b>{s('h.status')}</b>{head.status}</span>}
+        <Chips nav={nav} fixed={head.fixedChip} />
+      </div>
+    </header>
+  );
+}
+
+function Menu({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">{label}</Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className={wide ? 'trio-menu-wide' : undefined}>{children}</DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function StackList({ lines }: { lines: StackLine[] }) {
+  const s = useS();
+  return (
+    <ol className="trio-vstack">
+      {lines.map(l => (
+        <li key={l.kind} className={l.here ? 'trio-vstack__cur' : undefined}>
+          <KindIcon kind={l.kind} /><span className="trio-vstack__k">{l.label}{l.here ? s('stack.here') : ''}</span><span className="trio-vstack__v">{l.value}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function ProblemStrip({ nav, problems }: { nav: TrioNav; problems: Problem[] }) {
+  const s = useS();
+  if (!problems.length) return null;
+  const p = [...problems].sort((a, b) => b.startedAt - a.startedAt)[0];
+  return (
+    <Link className="trio-pstrip" to={nav.href({ tab: 'problem', panel: '' })}>
+      <b>{s('ps.title')}</b>
+      <span className="trio-pstrip__s">{p.ruleName}{p.description ? ` — ${p.description}` : ''}</span>
+      {problems.length > 1 && <span>{s('ps.more', { n: problems.length - 1 })}</span>}
+      <time title={absTime(p.startedAt)}>{clock(p.startedAt / 1e6)}</time>
+    </Link>
+  );
+}
+
+// ── RED şeridi ──
+/**
+ * Grafiğe tık → an sabitlenir (mockup "imleç anı"). CorePanel'in onBucketClick
+ * ipucu "örnek trace" der; burada an seçimi olduğundan imleç zamanı
+ * (onCursorTime) + kap tıkı kullanılır; sürükleme (yakınlaştırma) tık sayılmaz.
+ */
+export function usePickMoment(nav: TrioNav) {
+  const cur = useRef<number | null>(null);
+  const down = useRef<number | null>(null);
+  return {
+    onCursorTime: (t: number | null) => { if (t != null) cur.current = t; },
+    wrap: {
+      onMouseDown: (e: React.MouseEvent) => { down.current = e.clientX; },
+      onMouseUp: (e: React.MouseEvent) => {
+        const moved = down.current == null ? 99 : Math.abs(e.clientX - down.current);
+        down.current = null;
+        if (moved < 4 && cur.current != null) nav.go(nav.href({ t: Math.round(cur.current) }));
+      },
+    },
+  };
+}
+
+export function momentRegions(regions: ChartTimeRegion[], t: number | null, label: string): ChartTimeRegion[] {
+  return t == null ? regions : [...regions, { fromSec: t, toSec: t + 1, color: 'var(--accent)', label }];
+}
+
+export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom, onZoomReset, onRegionClick }: { nav: TrioNav; red: RedSeries; regions: ChartTimeRegion[]; syncKey: string; emptyText: string; xRange: { from: number; to: number }; onZoom?: (a: number, b: number) => void; onZoomReset?: () => void; onRegionClick?: (r: ChartTimeRegion) => void }) {
+  const s = useS();
+  const lang = useLang();
+  const t = nav.state.t;
+  const regs = useMemo(() => momentRegions(regions, t, t == null ? '' : s('chip.moment', { t: clock(t * 1000) })), [regions, t, s]);
+  const pick = usePickMoment(nav);
+  const loading = red.state === 'pending';
+  const empty = red.state === 'nometric' ? emptyText : red.state === 'error' ? s('e.error') : undefined;
+  const isPod = red.source === 'pod-seen';
+  const noP95 = isPod || (red.win.p95Ms == null && red.win.avgMs != null && red.p95.length === 0);
+  const panels: { key: string; title: string; unit: string; items: { series: typeof red.rps; name: string; role?: 'error' | 'muted' }[] }[] = [
+    { key: 'req', title: `${s('s.req')}  ${rateText(red.win.rps, lang)}`, unit: 'reqps', items: [{ series: red.rps, name: s('s.req') }] },
+    { key: 'err', title: `${s('s.err')}  ${pctText(red.win.errPct, lang)}`, unit: 'percent', items: [{ series: red.errPct, name: s('s.err'), role: 'error' }] },
+    { key: 'dur', title: `${s('s.dur')}  ${durText(red.win.p95Ms ?? red.win.avgMs, lang)}`, unit: 'ms',
+      items: noP95 && isPod ? [{ series: red.p50, name: s('l.avg') }] : [{ series: red.p95, name: s('l.p95') }, { series: red.p50, name: s('l.p50'), role: 'muted' }] },
+  ];
+  return (
+    <>
+      {red.src && <SourceBar nav={nav} red={red} />}
+      <div className="trio-redrow">
+        <Suspense fallback={<Spinner />}>
+          {panels.map(p => (
+            <div key={p.key} className="trio-redrow__cell" {...pick.wrap}>
+              <CorePanelMulti title={p.title} storageKey={`trio-red-${p.key}`} height={130} unit={p.unit} syncKey={syncKey} xRange={xRange}
+                items={p.items} loading={loading} emptyReason={empty} regions={regs} onCursorTime={pick.onCursorTime} hideLegend={p.key !== 'dur'}
+                onZoom={onZoom} onZoomReset={onZoomReset} onRegionClick={onRegionClick} />
+            </div>
+          ))}
+        </Suspense>
+      </div>
+      {red.unapplied && red.unapplied.length > 0 && <Note>{s('e.unapplied', { what: red.unapplied.join(', ') })}</Note>}
+    </>
+  );
+}
+
+/** Metrik sekmesi (servis / endpoint): imleç çubuğu + VM yüzdelik ve hata payı panelleri (şeritle aynı seriler). */
+export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText, onRegionClick }: { nav: TrioNav; red: RedSeries; regions: ChartTimeRegion[]; syncKey: string; xRange: { from: number; to: number }; emptyText: string; onRegionClick?: (r: ChartTimeRegion) => void }) {
+  const s = useS();
+  const t = nav.state.t;
+  const regs = useMemo(() => momentRegions(regions, t, t == null ? '' : s('chip.moment', { t: clock(t * 1000) })), [regions, t, s]);
+  const pick = usePickMoment(nav);
+  const empty = red.state === 'nometric' ? emptyText : red.state === 'error' ? s('e.error') : undefined;
+  return (
+    <>
+      <div className="trio-curbar">
+        {t != null ? <><span>{s('mt.cursor', { t: absTime(t * 1e9) })}</span><Link to={nav.href({ tab: 'log', panel: '' })}>{s('mt.toLog')}</Link></> : <span>{s('mt.pick')}</span>}
+      </div>
+      <div className="trio-grid2">
+        <Suspense fallback={<Spinner />}>
+          <div {...pick.wrap}>
+            <CorePanelMulti title={s('mt.pct')} storageKey="trio-mt-pct" height={220} unit="ms" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
+              loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime}
+              items={red.source === 'pod-seen' ? [{ series: red.p50, name: s('l.avg') }] : [{ series: red.p95, name: s('l.p95') }, { series: red.p50, name: s('l.p50'), role: 'muted' }]} />
+          </div>
+          <div {...pick.wrap}>
+            <CorePanelMulti title={s('mt.err5')} storageKey="trio-mt-err" height={220} unit="percent" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
+              loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime}
+              items={[{ series: red.errPct, name: s('s.err'), role: 'error' }]} />
+          </div>
+        </Suspense>
+      </div>
+    </>
+  );
+}
+
+/** Klasik kaynak seçicisi (EndpointDetail "Kaynak", Overview ?src=): otomatik / span / metrik + seçimin nedeni. */
+function SourceBar({ nav, red }: { nav: TrioNav; red: RedSeries }) {
+  const s = useS();
+  const src = red.src!;
+  if (src.why === 'rpc') return <Note>{s('src.rpc')}</Note>;
+  return (
+    <div className="trio-srcbar">
+      <span className="trio-faint">{s('src.label')}</span>
+      <SegmentedControl<'' | 'span' | 'metric'> aria-label={s('src.label')} size="sm" value={nav.state.src}
+        options={[{ value: '', label: s('src.auto') }, { value: 'metric', label: s('src.metric') }, { value: 'span', label: s('src.span') }]}
+        onChange={v => nav.go(nav.href({ src: v }), true)} />
+      <span className="trio-faint">{s(`src.why.${src.why}` as TrioKey)}</span>
+    </div>
+  );
+}
+
+// ── yan panel ──
+export interface PanelView { kind: string; title: ReactNode; body: ReactNode; pageHref?: string }
+
+const STATE_KEY: Record<InfoState, TrioKey> = { real: 'info.real', span: 'info.span', new: 'info.new', empty: 'info.empty' };
+function InfoBody({ kind }: { kind: Kind }) {
+  const s = useS();
+  const lang = useLang();
+  const li = lang === 'tr' ? 0 : 1;
+  const cols: ColumnDef<InfoRow>[] = [
+    { id: 'item', label: s('info.item'), width: 180 },
+    { id: 'src', label: s('info.src'), width: 360, truncate: 'wrap' },
+    { id: 'state', label: s('info.state'), width: 110 },
+  ];
+  return (
+    <>
+      {INFO[kind].map(g => (
+        <div key={g.title[1]} className="trio-info-g">
+          <h3>{g.title[li]}</h3>
+          <DataTable<InfoRow> storageKey={`trio-info-${kind}`} columns={cols} rows={g.rows} getRowKey={r => r.item[1]}
+            state={{ kind: 'empty', message: '—' }}
+            renderCell={(r, c) => c.id === 'item' ? r.item[li] : c.id === 'src' ? r.src[li]
+              : <span className={r.state === 'empty' ? 'trio-tagq' : r.state === 'new' ? 'trio-tagnew' : undefined}>{s(STATE_KEY[r.state])}</span>} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+// ── çerçeve ──
+export interface FrameProps {
+  nav: TrioNav;
+  range: TimeRange;
+  xRange: { from: number; to: number };
+  setRange: (r: TimeRange) => void;
+  env: string;
+  head: HeadInfo;
+  red: RedSeries;
+  redEmpty: string;
+  regions: ChartTimeRegion[];
+  tabBody: (tab: TrioTab) => ReactNode;
+  panel: (key: string) => PanelView | null;
+  problemCount: number;
+  /** Sekme adının yanındaki sayaç (klasik servis sekme şeridi: Operations satır sayısı). */
+  tabCounts?: Partial<Record<TrioTab, number>>;
+  /** true: RED şeridi çizilmez (servis çipsizken golden signals Genel gövdesinin kendisinde). */
+  hideRedStrip?: boolean;
+  /** Başlık / Problem şeridi ile sekmeler arası (klasik Service.tsx: "trace yok" notu). */
+  aboveTabs?: ReactNode;
+  /** Sekme şeridinin altı, gövdenin üstü (klasik Service.tsx: BrushCompare). */
+  belowTabs?: ReactNode;
+  /** Şerit grafiklerinde sürükle-yakınlaştır → sayfa aralığı (klasik usePageZoomRange). */
+  onZoom?: (fromSec: number, toSec: number) => void;
+  onZoomReset?: () => void;
+  /** Banda tık (klasik Overview: anomali bandı → olay; rollout işareti kimliksiz, no-op). */
+  onRegionClick?: (r: ChartTimeRegion) => void;
+}
+
+/** Gövdesi kartsız (çıplak tablo) sekmeler: sayfa grisi üstünde kalmasın diye
+ *  beyaz yüzeye oturur (operatör 2026-11-28: "arka planı yine gri kalmış"). */
+// v0.10.2498 (ekran görüntüsüyle bakıldı): klasikten gömülen Altyapı / GitOps / HTTP / Mesajlaşma gövdeleri
+// de bölüm başlıklarını, süzgeçlerini ve notlarını çıplak bırakıyordu — onlar da yüzeyde.
+// i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+const SURFACE_TABS: ReadonlySet<TrioTab> = new Set<TrioTab>(['backtrace', 'problem', 'trace', 'log', 'degisiklik', 'operasyon', 'altyapi', 'gitops', 'http', 'mesaj']);
+
+// Topbar başlığı klasik sayfalarla aynı katalog anahtarından (page.*).
+const PAGE_KEY: Record<Kind, string> = { service: 'page.service', endpoint: 'page.endpoint', pod: 'page.pod' };
+
+export function TrioFrame(p: FrameProps) {
+  const s = useS();
+  const tn = useT();
+  const [env] = useUrlEnv(); // ortam seçicisi bu sayfada uygulanır (envApplies)
+  const { nav } = p;
+  const { state } = nav;
+  const tabs = TABS_BY_KIND[state.kind].map(k => ({
+    key: k,
+    label: <>{s(`tab.${k}` as TrioKey)}{k === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
+      {k !== 'problem' && (p.tabCounts?.[k] ?? 0) > 0 && <span className="tab-count">{p.tabCounts![k]}</span>}</>,
+  }));
+  // Klasik başlıklar: "Servis · ad", "Pod · ad"; endpoint yalnız sayfa adı.
+  const pageName = tn(PAGE_KEY[state.kind]);
+  const topbarTitle = state.kind === 'endpoint' ? pageName : `${pageName} · ${p.head.name}`;
+  const pv: PanelView | null = state.panel === 'info'
+    ? { kind: s('panel.page', { kind: s(`kind.${state.kind}` as TrioKey) }), title: s('info.title'), body: <InfoBody kind={state.kind} /> }
+    : state.panel ? p.panel(state.panel) : null;
+  return (
+    <>
+      <Topbar title={topbarTitle} range={p.range} onRangeChange={p.setRange} envApplies
+        sampling={state.kind === 'service' ? 'services' : undefined} />
+      <PageShell>
+        <div className="trio">
+          <Crumbs nav={nav} name={p.head.name} />
+          <Header nav={nav} head={p.head} env={env} />
+          <ProblemStrip nav={nav} problems={p.head.health.state === 'open' ? p.head.health.problems : []} />
+          {p.aboveTabs}
+          <Tabs value={state.tab} onValueChange={tab => nav.go(nav.href({ tab: tab as TrioTab, panel: '' }))}>
+            <TabsList variant="line" aria-label={s('tabs.aria', { kind: s(`kind.${state.kind}` as TrioKey) })}>
+              {tabs.map(t => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}
+            </TabsList>
+          </Tabs>
+          {p.belowTabs}
+          {/* Klasik düzen (operatör 2026-11-28): başlık → sekmeler → gövde; RED şeridi yalnız Genel'in başında. */}
+          <div className={SURFACE_TABS.has(state.tab) ? 'trio-tb trio-tb--surface' : 'trio-tb'} role="tabpanel">
+            {state.tab === 'genel' && !p.hideRedStrip && (
+              <section className="trio-card">
+                <RedStrip nav={nav} red={p.red} regions={p.regions} syncKey={`trio:${state.kind}:${state.id}`} emptyText={p.redEmpty} xRange={p.xRange} onZoom={p.onZoom} onZoomReset={p.onZoomReset} onRegionClick={p.onRegionClick} />
+              </section>
+            )}
+            {p.tabBody(state.tab)}
+          </div>
+        </div>
+        <DetailSheet open={!!pv} onOpenChange={o => { if (!o) nav.go(nav.href({ panel: '' }), true); }} modal={false}
+          title={pv ? <span className="trio-tp-t"><span className="trio-tp-k">{pv.kind}</span>{pv.title}</span> : ''}
+          pageHref={pv?.pageHref} width={560} resizeKey="trio-panel-w">
+          {pv?.body}
+        </DetailSheet>
+      </PageShell>
+    </>
+  );
+}

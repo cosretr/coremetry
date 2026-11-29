@@ -30,6 +30,7 @@ import (
 	"net/http"
 
 	"github.com/cilcenk/coremetry/internal/auth"
+	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
 func init() { registerRoutesExtra("incidents-gone", (*Server).registerIncidentsGoneRoutes) }
@@ -60,9 +61,12 @@ func incidentsGone(w http.ResponseWriter, _ *http.Request) {
 	writeJSONError(w, http.StatusGone, incidentsRetiredMsg)
 }
 
-// shellFeatures — SAF (v0.10.1826): kabuğun kullanıcı gövdesiyle aldığı
-// sunucu bayrakları. `incidents` = eski Incidents akışı açık mı; üretimde
+// shellFeatures — v0.10.1826: kabuğun kullanıcı gövdesiyle aldığı sunucu
+// bayrakları. `incidents` = eski Incidents akışı açık mı; üretimde
 // chstore.IncidentsEnabled() hep false (v0.10.2024).
+// v0.10.2498 — `entityTrio` = servis / endpoint / pod yeni görünümü açık mı
+// (system_settings ui.entityView, süreç-içi atomic; varsayılan false). İmza
+// değişmedi: iki çağıranın biri api.go'da ve api.go'ya dokunulmaz.
 func shellFeatures(incidentsOn bool) map[string]any {
-	return map[string]any{"incidents": incidentsOn}
+	return map[string]any{"incidents": incidentsOn, "entityTrio": chstore.CurrentEntityView().NewView}
 }

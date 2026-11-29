@@ -1,0 +1,136 @@
+/* Üçlü sayfa (servis · endpoint · pod) YEREL PROTOTİPİ — trio-* sınıfları.
+   Yalnız features/entityTrio (VITE_ENTITY_TRIO=1 derlemesindeki tembel chunk)
+   içe aktarır; bayrak kapalı derlemede CSS de yüklenmez. Görsel kaynak:
+   docs/frontend/mockups/entity-trio.html. Katman legacy = globals.css ile aynı
+   kaskad yeri (cosreChat.css emsali); testler legacyCss.ts ile birlikte okur. */
+@layer legacy {
+.trio { display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+.trio-ic { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; margin-right: 5px; }
+.trio-faint { color: var(--text3); }
+.trio-note { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
+.trio-h3 { margin: var(--sp-5) 0 var(--sp-3); font-size: var(--fs-sm); font-weight: 600; color: var(--text2); }
+.trio-el { color: var(--accent2); }
+
+/* iz yolu */
+.trio-crumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; color: var(--text3); font-size: var(--fs-sm); }
+.trio-crumbs li + li::before { content: '›'; margin: 0 8px; color: var(--text-faint); }
+.trio-crumbs a { color: var(--accent2); }
+.trio-crumbs [aria-current] { color: var(--text); font-weight: 600; }
+
+/* başlık */
+.trio-eh { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 6px; }
+.trio-eh__r1 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
+.trio-eh__id { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 360px; }
+.trio-eh__ico { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text2); flex: none; }
+.trio-eh__ico .trio-ic { width: 18px; height: 18px; margin: 0; }
+.trio-eh__idtext { min-width: 0; }
+.trio-eh__kind { color: var(--text2); font-size: var(--fs-sm); display: flex; gap: 8px; align-items: center; }
+.trio-eh__nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.trio-eh__nm h1 { margin: 0; font-size: var(--fs-xl); line-height: 1.25; font-weight: 650; overflow-wrap: anywhere; }
+.trio-eh__kpis { display: flex; gap: 24px; }
+.trio-kpi { display: flex; flex-direction: column; min-width: 72px; }
+.trio-kpi__l { color: var(--text3); font-size: var(--fs-sm); }
+.trio-kpi__v { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trio-eh__act { display: flex; align-items: center; gap: 6px; }
+.trio-eh__r2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--text2); font-size: var(--fs-sm); }
+.trio-eh__r2 b { color: var(--text3); font-weight: 400; margin-right: 6px; }
+.trio-hd { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); white-space: nowrap; font-size: var(--fs-sm); }
+.trio-hd i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text3); }
+.trio-hd--bad { color: var(--err); font-weight: 600; }
+.trio-hd--bad i { background: var(--err); border-color: var(--err); }
+.trio-menu-wide { min-width: 320px; padding: 8px 10px; }
+
+/* kapsam çipleri */
+.trio-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.trio-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; background: var(--accent-bg); color: var(--text); border: 1px solid var(--accent-border); border-radius: 999px; padding: 1px 3px 1px 10px; }
+.trio-chip--fixed { padding-right: 10px; }
+.trio-chip--time { background: var(--bg2); border-color: var(--border); }
+.trio-chip__v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+.trio-chip__x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; color: var(--text2); }
+.trio-chip__x:hover { background: var(--bg3); text-decoration: none; color: var(--text); }
+
+/* Problem şeridi */
+.trio-pstrip { display: flex; align-items: center; gap: 10px; background: var(--err-bg); border: 1px solid var(--err); border-radius: var(--radius); padding: 7px 12px; color: var(--text); }
+.trio-pstrip b { color: var(--err); white-space: nowrap; }
+.trio-pstrip__s { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trio-pstrip:hover { text-decoration: none; }
+
+/* RED şeridi */
+.trio-redrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.trio-redrow__cell { min-width: 0; }
+@media (max-width: 1024px) { .trio-redrow { grid-template-columns: minmax(0, 1fr); } }
+
+/* sekmeler + gövde */
+.trio-cnt { margin-left: 5px; font-weight: 600; background: var(--err-bg); color: var(--err); border-radius: 999px; padding: 0 6px; }
+.trio-tb { display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+.trio-tb--surface { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px 12px; }
+.trio-card { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px 12px; min-width: 0; }
+/* Klasik golden signals bloğu yeni görünümde: KPI karoları ince bir şerit (operatör 2026-11-28:
+   "daha dar yazsa bar gibi olur"). Yalnız yeni görünüm; klasik /service karoları aynı kalır. */
+.trio-golden .ov-kpi { min-height: 0; padding: 7px 84px 7px 16px; display: flex; flex-wrap: nowrap; align-items: baseline; gap: 10px; white-space: nowrap; }
+.trio-golden .ov-kpi .ov-lab { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.trio-golden .ov-kpi .ov-val { font-size: 19px; margin-top: 0; }
+.trio-golden .ov-kpi .ov-delta { margin-top: 0; }
+/* tek satır: "vs prior" sözcüğü şeritte yok (yüzde + ok kalır; tam metin karo title'ında). */
+.trio-golden .ov-kpi .ov-delta > span { display: none; }
+.trio-golden .ov-kpi .ov-spark { left: auto; right: 10px; top: 7px; bottom: 7px; width: 64px; height: auto; opacity: .8; }
+/* Üç grafik kartı eşit boy (operatör: "aynı boyutta olsun"): kart hücreyi doldurur; çizim alanları ve
+   "Series (N)" düğmeleri aynı hizada — ilk kartın "N seri · +M daha" notu düğmenin ALTINA iner. */
+.trio-golden .ov-charts-3 > *, .trio-golden .ov-charts-3 > * > div { height: 100%; }
+.trio-golden .ov-charts-3 .card { height: 100%; box-sizing: border-box; }
+.trio-golden .ov-charts-3 .card > :nth-child(3):not(:last-child) { order: 1; }
+.trio-card__h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: var(--fs-md); font-weight: 600; }
+.trio-card__n { font-weight: 400; color: var(--text3); }
+.trio-card__r { margin-left: auto; font-weight: 400; font-size: var(--fs-sm); }
+.trio-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1024px) { .trio-grid2 { grid-template-columns: minmax(0, 1fr); } }
+.trio-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.trio-foot { color: var(--text3); font-size: var(--fs-sm); }
+.trio-curbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 12px; font-size: var(--fs-sm); }
+.trio-empty { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 14px; border: 1px dashed var(--border-control); border-radius: var(--radius); color: var(--text2); }
+.trio-empty b { color: var(--text); }
+.trio-tagq { display: inline-block; color: var(--warn); background: var(--warn-bg); border: 1px dashed var(--warn-solid); border-radius: var(--radius-xs); padding: 0 6px; white-space: nowrap; font-size: var(--fs-xs); }
+.trio-tagnew { display: inline-block; color: var(--accent2); background: var(--accent-bg); border-radius: var(--radius-xs); padding: 0 6px; white-space: nowrap; font-size: var(--fs-xs); }
+.trio-banner { border: 1px solid var(--warn-solid); background: var(--warn-bg); border-radius: var(--radius); padding: 10px 12px; color: var(--text); display: flex; gap: 8px; flex-wrap: wrap; }
+.trio-exp { margin-right: 6px; }
+.trio-srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+
+/* dikey yığın */
+.trio-vstack { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.trio-vstack li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+.trio-vstack__k { color: var(--text3); min-width: 110px; flex: none; }
+.trio-vstack__v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trio-vstack__cur .trio-vstack__v { font-weight: 650; }
+
+/* trace şelalesi */
+.trio-wf { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.trio-wf__r { display: grid; grid-template-columns: 150px minmax(0, 1fr) 70px; gap: 8px; align-items: center; padding: 3px 8px; border-bottom: 1px solid var(--divider); font-size: var(--fs-sm); }
+.trio-wf__r:last-child { border-bottom: 0; }
+.trio-wf__r--me { background: var(--accent-bg); }
+.trio-wf__n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trio-wf__me { color: var(--accent2); }
+.trio-wf__t { position: relative; height: 10px; background: var(--bg2); border-radius: 3px; }
+.trio-wf__b { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; }
+.trio-wf__b--e { background: var(--err); }
+.trio-wf__d { text-align: right; font-variant-numeric: tabular-nums; }
+.trio-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.trio-links a { color: var(--accent2); }
+.trio-msg { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; padding: 8px 10px; background: var(--bg2); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
+.trio-tp-t { display: flex; flex-direction: column; min-width: 0; }
+.trio-tp-k { color: var(--text3); font-size: var(--fs-xs); font-weight: 400; }
+.trio-info-g h3 { margin: 12px 0 6px; font-size: var(--fs-sm); }
+
+/* log seviyesi */
+.trio-lv { font-weight: 600; font-size: var(--fs-xs); }
+.trio-lv--error, .trio-lv--fatal { color: var(--err); }
+.trio-lv--warn, .trio-lv--warning { color: var(--warn); }
+
+/* olay zaman çizelgesi */
+.trio-lanes { display: flex; flex-direction: column; gap: 4px; }
+.trio-ln { display: flex; align-items: center; gap: 8px; }
+.trio-ln__l { width: 60px; flex: none; color: var(--text3); font-size: var(--fs-sm); }
+.trio-ln__t { position: relative; flex: 1; height: 20px; background: var(--bg2); border-radius: 3px; min-width: 0; }
+.trio-ln__on { position: absolute; top: 0; bottom: 0; background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 3px; }
+.trio-ln__ev { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; border-radius: 1px; background: var(--text2); }
+.trio-ln__x { display: flex; justify-content: space-between; margin-left: 68px; color: var(--text3); font-size: var(--fs-xs); }
+}

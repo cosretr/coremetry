@@ -156,11 +156,13 @@ export function HealthcheckRunbookRow({ value, onChange, onRun }: {
 export function HealthcheckRunbookResult({ service }: { service: string }) {
   return (
     <section className="mt-4 flex flex-col gap-2" aria-label="Servis sağlık kontrolü sonucu">
-      <h2 className="m-0 text-[length:var(--fs-lg)]">Sağlık kontrolü · {service}</h2>
+      <h2 className="m-0 text-[length:var(--fs-lg)]">{HEALTHCHECK_LABEL} · {service}</h2>
       <ServiceHealthcheckPanel service={service} />
     </section>
   );
 }
+
+export const HEALTHCHECK_LABEL = 'Healthcheck';
 
 /** Servis sayfası düğmesi + çekmece. Açık durum URL'de (`?hc=1`). */
 export function ServiceHealthcheckButton({ service, env }: { service: string; env?: string }) {
@@ -170,11 +172,12 @@ export function ServiceHealthcheckButton({ service, env }: { service: string; en
     <>
       <Button variant="secondary" size="sm" onClick={() => setHc('1')}
         title="Pod, cluster ve servis sinyallerini salt-okunur kontrol et">
-        Sağlık kontrolü
+        {/* Operatör 2026-11-28: "sağlık kontrolü demeyelim, healthcheck diyelim" — iki dilde aynı. */}
+        {HEALTHCHECK_LABEL}
       </Button>
       {open && (
         <DetailSheet open onOpenChange={o => { if (!o) setHc(null); }} width={760}
-          resizeKey="coremetry-healthcheck-drawer-w" title={`Sağlık kontrolü · ${service}`}
+          resizeKey="coremetry-healthcheck-drawer-w" title={`${HEALTHCHECK_LABEL} · ${service}`}
           ariaLabel="Servis sağlık kontrolü">
           <ServiceHealthcheckPanel service={service} env={env} />
         </DetailSheet>

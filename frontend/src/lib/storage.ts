@@ -83,6 +83,8 @@ export const STORAGE_KEYS = {
   // v0.10.2178 (Clusters S10, plan §0 D6/D8) — /pod'un açık kapalı-bölümleri
   // (JSON kimlik dizisi: red / traces / netjvm / labels; tarayıcı başına).
   podSectionsOpen:      'pod.sections.open',
+  // v0.10.2498 — servis / endpoint / pod görünüm tercihi ('classic'; yok = yeni görünüm). lib/entityView.
+  entityView:           'entity.view',
   svcChartsCompare:    'svc.charts.compare',
   // v0.10.577 — Trace Detail Logs sekmesi: gRPC per-message span event'leri
   // (SENT/RECEIVED) varsayılan olarak GİZLİ. Tercih küresel, trace başına

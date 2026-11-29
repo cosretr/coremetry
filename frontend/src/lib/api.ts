@@ -1648,6 +1648,14 @@ export const api = {
   putAITurnLimits: (c: Partial<import('./types').AITurnLimits>) =>
     request<import('./types').AITurnLimits>(`/api/ai/turn-limits`, { method: 'PUT', body: JSON.stringify(c) }),
   // v0.10.1458 — konu dışı sorulara genel cevap anahtarı: GET her rol, PUT admin + audit.
+  // v0.10.2498 — yeni görünüm pod şeridi: pod'un servisleri + 5 dk serisi (entity_seen_5m).
+  entityTrioPod: (p: { cluster: string; namespace: string; pod: string; service?: string; from: number; to: number }, signal?: AbortSignal) =>
+    get<import('./types').EntityTrioPodResponse>(`/api/entity-trio/pod?${qs({ cluster: p.cluster, namespace: p.namespace, pod: p.pod, service: p.service, from: Math.round(p.from), to: Math.round(p.to) })}`, signal),
+  // v0.10.2498 — servis / endpoint / pod yeni görünüm anahtarı (Ayarlar › Branding).
+  entityViewSettings: (signal?: AbortSignal) =>
+    get<import('./types').EntityViewSettings>(`/api/settings/entity-view`, signal),
+  putEntityViewSettings: (newView: boolean) =>
+    request<import('./types').EntityViewSettings>(`/api/settings/entity-view`, { method: 'PUT', body: JSON.stringify({ newView }) }),
   aiGeneralQuestions: (signal?: AbortSignal) =>
     get<import('./types').AIGeneralQuestions>(`/api/ai/general-questions`, signal),
   putAIGeneralQuestions: (allow: boolean) =>

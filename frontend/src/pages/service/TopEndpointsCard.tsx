@@ -40,8 +40,10 @@ const epCols = (lang: Lang): DataTableColumn<EndpointRow>[] => [
 // v0.10.1424 — Calls column uses the shared fmtNum (K/M/B/T); the local K/M
 // copy is gone.
 
-export function TopEndpointsCard({ service, range, endpoints }: {
+export function TopEndpointsCard({ service, range, endpoints, hrefOf }: {
   service: string; range: TimeRange; endpoints: EndpointRow[];
+  /** Yeni görünüm (entityTrio): satır / ad hedefi (ör. /e/endpoint/…). Verilmezse klasik /endpoint detayı. */
+  hrefOf?: (r: EndpointRow) => string;
 }) {
   const lang = useLang();
   const cols = useMemo(() => epCols(lang), [lang]);
@@ -78,7 +80,7 @@ export function TopEndpointsCard({ service, range, endpoints }: {
     columns: cols,
     rows: endpoints,
     initialSort: { id: 'share', dir: 'desc' },
-    onOpen: (r) => gotoEp(r.path),
+    onOpen: (r) => (hrefOf ? navigate(hrefOf(r)) : gotoEp(r.path)),
   });
   // Bar ölçeği görünen kümenin maksimumuna göre — pay göreli okunur.
   const maxTime = useMemo(
@@ -108,7 +110,7 @@ export function TopEndpointsCard({ service, range, endpoints }: {
           <tbody>
             {dt.sortedRows.slice(0, 10).map((r, i) => {
               const share = maxTime > 0 ? totalTimeOf(r) / maxTime : 0;
-              const href = epHref(r.path);
+              const href = hrefOf ? hrefOf(r) : epHref(r.path);
               return (
                 <tr key={r.path} {...dt.rowProps(i)}
                     {...rowClickHandlers(href, () => navigate(href))}>

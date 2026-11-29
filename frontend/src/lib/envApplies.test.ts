@@ -53,6 +53,7 @@ const readsEnv = (text: string) => text.includes('useUrlEnv');
 
 // Env'i kendi SORGULARINA geçiren sayfalar — koddan doğrulandı 2026-08-09.
 const APPLIES = new Set([
+  'features/entityTrio/frame.tsx', // üçlü sayfa prototipi (VITE_ENTITY_TRIO): VM envSel, /api/endpoints, traces, logs env
   // v0.9.941 (B1/K8) — /problems Exceptions sekmesi. Seçici bu sayfada
   // GÖRÜNÜYOR ama uygulanmıyordu (`envApplies={false}`): operatör prod'u
   // seçip int/uat exception'larını listede görmeye devam ediyordu.

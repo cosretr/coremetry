@@ -46,6 +46,7 @@ import { PodLogsSection } from '@/pages/pod/PodLogsSection';
 import { PodContainersTable, PodSiblingsTable, PodLabelsTable, PodLifetimesTable } from '@/pages/pod/PodContextTables';
 import { joinSiblings, traceScopeCtx } from '@/pages/pod/podPage';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { EntityViewSwitch } from '@/components/coremetry/EntityViewSwitch';
 
 // 2026-11-21 — pod runtime bölümü (lazy chunk).
 const PodRuntimeSection = lazy(() => import('@/pages/pod/PodRuntimeSection'));
@@ -288,6 +289,8 @@ function PodDetail() {
       <PageShell>
         <PodIdentityLine detail={detail} clusterName={cluster || clusterParam} namespace={namespace || nsParam} pod={pod}
           row={row} at={atParam} pageRange={range} pivots={pivots} />
+        {/* v0.10.2498 — "Yeni görünüm": yalnız kurulum anahtarı (ui.entityView) açıkken çizilir. */}
+        <EntityViewSwitch kind="pod" to="new" />
         {podClusterMatches.length > 1 && (
           <div className="pod-cap" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
             <Badge tone="warning">{tf('podpage.multiCluster', lang, { n: podClusterMatches.length })}</Badge>

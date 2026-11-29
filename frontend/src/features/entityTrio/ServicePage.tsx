@@ -1,0 +1,360 @@
+// entityTrio/ServicePage — servis sayfası. Şerit + ölçüler VM HTTP histogramı;
+// "yalnız endpoint" çipi route süzgeci olur; "yalnız pod" çipinde VM'de pod
+// etiketi olmadığından şerit /api/entity-trio/pod (bu servisin span'leri).
+// Genel: operasyonlar (mevcut uç), endpoint tablosu, pod tablosu (endpoint
+// çipi varsa pod × endpoint: /api/endpoints/split).
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { useLang } from '@/lib/i18n';
+import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
+import type { NeighborStat } from '@/lib/types';
+import { epId, epLabel, parseEpId, parsePodId, scopeIds, type TrioTab } from './model';
+import type { TrioNav } from './nav';
+import {
+  podSeenRed, useClusterRef, useEndpointRows, useEndpointSplit, useOpenProblems, usePodSeen, useServiceMeta, useServicePods, useTrioWindow, momentWindow, useEndpointRed, useServiceRed,
+} from './data';
+import { healthFromProblems } from './health';
+import type { PodRowT, RedRowT } from './columns';
+import { podPanel, podRowsFromService, podRowsFromSplit, redPanel, redRowFromEndpoint } from './rows';
+import { Card, Facts, Note, RedMetricPanels, StackList, TrioFrame, momentRegions, type PanelView, type StackLine } from './frame';
+import { ChangesTab, LogsTab, ProblemsTab, logPanel, rolloutRegions, tracePanel, useAnnotations } from './tabs';
+import { durText, pctText, rateText, PodTable, RedTable } from './tables';
+import { useS } from './i18n';
+import { ServiceTopologyTab } from '@/pages/service/ServiceSignalTabs';
+import { BacktraceBody } from '@/pages/ServiceBacktrace';
+import { ServiceInfraTab } from '@/pages/service/ServiceInfraTab';
+import { ServiceGitOpsTab } from '@/pages/service/ServiceGitOpsTab';
+import { ServiceHttpMetricsTab } from '@/pages/service/ServiceHttpMetricsTab';
+import { ServiceMessagingTab, } from '@/pages/service/ServiceMessagingTab';
+import { ServiceLogsTab } from '@/pages/service/ServiceSignalTabs';
+import { DbCard, OpsCard } from '@/pages/service/OverviewTables';
+import { TopEndpointsCard } from '@/pages/service/TopEndpointsCard';
+import { useT } from '@/lib/i18n';
+import { ServiceAttentionStrip } from '@/components/ServiceAttentionStrip';
+import { ServiceCatalogPill } from '@/components/ServiceCatalogPill';
+import { ServiceHealthcheckButton } from '@/components/coremetry/ServiceHealthcheck';
+import { BrushCompare } from '@/components/coremetry/BrushCompare';
+import { Button } from '@/components/shadcn/button';
+import { heatmapFilters } from '@/pages/service/heatmapFilters';
+import { isServicePinned, recordServiceVisit, toggleServicePin } from '@/lib/recentServices';
+import { tracesPivotHref } from '@/lib/pivotHref';
+import { logsHref } from '@/lib/logsUrl';
+import { ServiceMetricsBody, ServiceAnomalies, ServiceSlos, ServiceNoTraces, ServiceOpsClassic, ServiceExceptions, useServiceAnomalyBands, useServiceBundle } from './ServiceClassic';
+import { encodeFilters } from '@/lib/urlState';
+import { DrillButton } from '@/components/DrillButton';
+import { LanguageIcon } from '@/components/RuntimeIcons';
+import { formatRuntime } from '@/components/ServiceRuntimeBadge';
+import type { PivotDim } from '@/lib/pivotContext';
+import { NEIGHBORS_CAP_S, ServiceOverview } from '@/pages/service/Overview';
+import { ServiceNeighbors } from '@/components/ServiceNeighbors';
+import { rangeToSince } from '@/lib/utils';
+import { clock } from '@/lib/format/time';
+import { errorTone } from '@/lib/format/tone';
+
+// Klasik Service.tsx SERVICE_PIVOT_CARRY ile aynı (başlık pivotları env + cluster taşır).
+const SERVICE_PIVOT_CARRY: readonly PivotDim[] = ['env', 'cluster'];
+// LanguageIcon'un IconGeneric'e düşmediği diller (components/RuntimeIcons.tsx switch'i).
+const KNOWN_LANGS: ReadonlySet<string> = new Set(['java', 'kotlin', 'dotnet', 'csharp', 'go', 'nodejs', 'javascript', 'webjs', 'python', 'ruby', 'php', 'rust']);
+
+export default function ServicePage({ nav }: { nav: TrioNav }) {
+  const s = useS();
+  const lang = useLang();
+  const tl = useT();
+  const w = useTrioWindow();
+  const { state } = nav;
+  const service = state.id;
+  const [nowMs] = useState(() => Date.now());
+  const epScope = scopeIds(state, 'endpoint')[0];
+  const ep = epScope ? parseEpId(epScope) : null;
+  const podScope = scopeIds(state, 'pod')[0];
+  const podIdKey = podScope ? parsePodId(podScope) : null;
+  // Çipteki cluster adres değeri (varlık kimliği / adı) → span cluster değeri (varlık modeli).
+  const podRef = useClusterRef(podIdKey?.cluster ?? '');
+  const podKey = podIdKey ? { ...podIdKey, cluster: podRef.span } : null;
+
+  // Şerit kaynağı: pod çipi > endpoint çipi > servis (hepsi koşulsuz çağrılır, `enabled` ile).
+  const epRed = useEndpointRed(!podKey && ep ? ep : null, state.src, w);
+  const svcRed = useServiceRed(service, state.src, w, !podKey && !ep);
+  const vm = ep ? epRed : svcRed;
+  const seen = usePodSeen(podKey, service, w, !!podKey && !podRef.loading);
+  const red = podKey
+    ? podSeenRed(seen.data, seen.isPending, seen.isError, ep ? [`${s('kindl.endpoint')} ${epLabel(epScope!)}`] : undefined)
+    : vm;
+  const eps = useEndpointRows(service, w);
+  const pods = useServicePods(service, w);
+  const split = useEndpointSplit(ep ? { service, path: ep.path } : null, w);
+  const problems = useOpenProblems([service]);
+  const health = problems.pending && !problems.items.length ? healthFromProblems(null, 'service', service) : healthFromProblems(problems.items, 'service', service);
+  const meta = useServiceMeta(service);
+  const ann = useAnnotations([service], w.from, w.to);
+  // Klasik Overview chartRegions: deploy işaretleri önce, anomali bantları (?bands=1) sonra.
+  const bands = useServiceAnomalyBands(service, w.from, w.to);
+  const regions = useMemo(() => [...rolloutRegions(ann.items, s('ev.rollout')), ...bands.regions], [ann.items, s, bands.regions]);
+  // Kapsam çipi yokken sekmelerin üstü = klasik Overview "golden signals" bloğu AYNEN
+  // (karolar + kaynak / altyapı / karşılaştırma + üç grafik; kaynak klasik ?src=, varsayılan
+  // metrik). Klasik blok kapsamı süzemez: pod / endpoint çipinde prototip şeridi kalır.
+  const classicGolden = !podKey && !ep;
+  const bundle = useServiceBundle(service, w.from, w.to, w.env);
+  const windowNs = useMemo(() => ({ from: w.from, to: w.to }), [w.from, w.to]);
+  // Klasik blok deploy ▼ + anomali bantlarını kendisi çizer; buradan yalnız rollout'lar + sabit an.
+  const goldenExtra = useMemo(() => momentRegions(rolloutRegions(ann.items, s('ev.rollout')), state.t, state.t == null ? '' : s('chip.moment', { t: clock(state.t * 1000) })),
+    [ann.items, s, state.t]);
+  const nb = rangeToSince(w.range, NEIGHBORS_CAP_S);
+  const [pinned, setPinned] = useState(() => isServicePinned(service));
+  // Klasik Service.tsx v0.7.89: ziyaret Cmd-K "son görülen servisler" listesine yazılır.
+  useEffect(() => { recordServiceVisit(service); }, [service]);
+  // Dil ikonu: klasik başlık rozetiyle aynı veri (api.serviceRuntime; anahtar İlişkiler · Runtime kartıyla ortak,
+  // ek istek yok) ve aynı LanguageIcon / formatRuntime. Bilinmeyen dilde tür ikonu kalır.
+  const runtimeQ = useQuery({ queryKey: ['trio-runtime', service], queryFn: () => api.serviceRuntime(service), staleTime: 300_000, retry: 1 });
+  const rt = runtimeQ.data;
+  const rtLabel = rt ? formatRuntime(rt) : '';
+  const langIcon = rt && KNOWN_LANGS.has((rt.language || '').toLowerCase())
+    ? <span role="img" aria-label={rtLabel} title={rtLabel} style={{ display: 'inline-flex' }}><LanguageIcon lang={rt.language} size={22} /></span>
+    : undefined;
+
+  const epRows: RedRowT[] = eps.rows.filter(r => !ep || r.id === epScope).map(redRowFromEndpoint);
+  const podRowsAll: PodRowT[] = useMemo(() => ep
+    ? podRowsFromSplit(split.data?.values ?? [], pods.data?.pods ?? [], w.windowSec)
+    : podRowsFromService(pods.data?.pods ?? [], w.windowSec), [ep, split.data, pods.data, w.windowSec]);
+  const podRows = podKey ? podRowsAll.filter(r => r.name === podKey.pod) : podRowsAll;
+  const podsPending = ep ? split.isPending : pods.isPending;
+  const cluster = pods.data?.pods?.[0]?.cluster ?? null;
+  const namespace = pods.data?.pods?.[0]?.namespace ?? null;
+  const isPodSrc = red.source === 'pod-seen';
+
+  // Servisin cluster'ları: sayfanın zaten okuduğu pod listesi (entity_seen_5m, pod → cluster); ad eşleştirme yok.
+  const clusters = [...new Set((pods.data?.pods ?? []).map(p => p.cluster).filter(Boolean))].sort();
+  const clusterLink = (c: string) => <Link to={`/clusters?cluster=${encodeURIComponent(c)}`} className="mono">{c}</Link>;
+  const stack: StackLine[] = [
+    { kind: 'cluster', label: s('stack.cluster'), value: clusters.length === 0 ? s('stack.unknown')
+      : <span title={clusters.join(', ')}>{clusterLink(clusters[0])}{clusters.length > 1 && <>{' '}<span className="trio-faint">+{clusters.length - 1}</span>
+        <span className="trio-faint">{' ('}{clusters.slice(1).map((c, i) => <span key={c}>{i > 0 && ', '}{clusterLink(c)}</span>)}{')'}</span></>}</span> },
+    { kind: 'node', label: s('stack.node'), value: s('stack.unknown') },
+    { kind: 'workload', label: s('stack.workload'), value: meta.data?.deployment ? <span className="mono">{meta.data.deployment}</span> : s('stack.unknown') },
+    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : s('stack.nPods', { n: (pods.data?.pods ?? []).length }) },
+    { kind: 'service', label: s('stack.service'), value: service, here: true },
+    { kind: 'endpoint', label: s('stack.endpoint'), value: ep ? <Link to={nav.hopHref('endpoint', epScope!)} className="mono">{epLabel(epScope!)}</Link> : s('stack.nEps', { n: eps.rows.length }) },
+  ];
+
+  // Klasik Operations tablosu AYNEN (Service.tsx veri yolu); ad / satır tıkı klasik /traces'e (servis + operasyon süzgeci, aralık + ortam).
+  const opsTable = (limit?: number) => <ServiceOpsClassic service={service} range={w.range} setRange={w.setRange} from={w.from} to={w.to} env={w.env}
+    limit={limit} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
+  const tabBody = (tab: TrioTab) => {
+    switch (tab) {
+      case 'genel': return (
+        <>
+          {classicGolden && (
+            <section className="trio-card trio-golden">
+              <ServiceOverview goldenOnly service={service} range={w.range} windowNs={windowNs} info={bundle.data?.service ?? null}
+                operations={bundle.data?.operations ?? []} endpoints={bundle.data?.endpoints ?? []} env={w.env}
+                onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} extraRegions={goldenExtra} />
+            </section>
+          )}
+          <section className="trio-card">
+            {(podKey || ep) && <Note>{s('card.epNote')}</Note>}
+            {opsTable(4)}
+            <div className="trio-foot"><Link to={nav.href({ tab: 'operasyon', panel: '' })}>{s('card.allOps', { n: (bundle.data?.operations ?? []).length })}</Link></div>
+          </section>
+          {/* Klasik Overview "Giriş noktaları": Top endpoints (P50 / P99 / süre payı) + Top DB statements AYNEN
+              (aynı bileşenler, aynı koşul: giriş span'i yoksa Operations kartı; satır tıkları klasik hedefler). */}
+          {/* Kapsam çipi varken prototipin kapsamlı endpoint tablosu (klasik kart kapsamı süzemez). */}
+          {(podKey || ep) && (
+          <Card title={s('card.eps')} count={epRows.length}>
+            {podKey && <Note>{s('card.epNote')}</Note>}
+            <RedTable kind="endpoint" rows={epRows} storageKey="trio-endpoints" withRatio={false}
+              ctx={{
+                hrefOf: r => nav.hopHref('endpoint', r.id), isOpen: r => state.panel === `ep:${r.id}`,
+                onOpen: r => nav.go(nav.href({ panel: `ep:${r.id}` }), true), ariaLabel: s('card.eps'),
+                state: eps.pending ? { kind: 'loading' } : eps.error ? { kind: 'error', message: String(eps.error) } : { kind: 'empty', message: s('e.nodata') },
+              }} />
+          </Card>
+          )}
+          <div className="dtl-sech">{tl('ov.sech.entry')}</div>
+          <div className="ov-grid ov-cols-2 ov-mb">
+            {(bundle.data?.endpoints ?? []).length > 0
+              ? <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
+                  hrefOf={r => nav.hopHref('endpoint', epId({ service, method: r.method ?? '', path: r.path, ...(r.family === 'grpc' ? { family: 'grpc' as const } : {}) }))} />
+              : <OpsCard service={service} range={w.range} operations={bundle.data?.operations ?? []}
+                  state={bundle.isPending ? { kind: 'loading' } : bundle.isError ? { kind: 'error' } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }} />}
+            <DbCard service={service} range={w.range} from={w.from} to={w.to} />
+          </div>
+          <Card title={s('card.pods')} count={podRows.length}>
+            <PodTable rows={podRows} storageKey="trio-pods" nowMs={nowMs}
+              ctx={{
+                hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
+                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.pods'),
+                state: podsPending ? { kind: 'loading' } : { kind: 'empty', message: s('e.nodata') },
+              }} />
+          </Card>
+        </>
+      );
+      case 'problem': return (
+        <>
+          <ServiceAttentionStrip service={service} fallbackProblems={problems.items} />
+          <ProblemsTab health={health} kind="service" />
+          <ServiceAnomalies service={service} from={w.from} to={w.to} />
+          <ServiceSlos service={service} />
+          <ServiceExceptions service={service} env={w.env} />
+        </>
+      );
+      // Kapsam / an yokken klasik log sekmesi AYNEN (histogram + desenler + arama);
+      // pod çipi ya da sabitlenen an varsa kapsamlı liste (an vurgusu, container).
+      case 'log': return !podKey && !ep && state.t == null
+        ? <Card title={s('card.classicLogs')}><ServiceLogsTab service={service} range={w.range} windowNs={{ from: w.from, to: w.to }} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} /></Card>
+        : <LogsTab nav={nav} from={w.from} to={w.to}
+          scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}` } : { service, ...(ep ? { note: s('lg.svcNote') } : {}) }} />;
+      case 'metrik': return (
+        <>
+          <RedMetricPanels nav={nav} red={red} regions={regions} onRegionClick={bands.onRegionClick} syncKey={`trio:service:${service}`} xRange={w.xRange} emptyText={s('e.nometric')} />
+          <ServiceMetricsBody service={service} range={w.range} from={w.from} to={w.to} cluster={scopeCluster || podKey?.cluster || ''} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
+        </>
+      );
+      case 'iliski': return (
+        <>
+          {/* Klasik Overview "Bağlam": upstream / downstream bloğu AYNEN (aynı bileşen, aynı pencere tavanı). */}
+          <section className="trio-card"><ServiceNeighbors service={service} since={nb.since} capped={nb.capped} range={w.range} defaultOpen /></section>
+          <div className="trio-grid2">
+            <Card title={s('card.stack')}><StackList lines={stack} /></Card>
+            <Card title={s('card.runtime')}><Runtime service={service} /></Card>
+          </div>
+          <div className="trio-grid2">
+            <Card title={s('rel.upstream')}><Relations nav={nav} service={service} windowSec={w.windowSec} dir="in" /></Card>
+            <Card title={s('rel.downstream')}><Relations nav={nav} service={service} windowSec={w.windowSec} dir="out" /></Card>
+          </div>
+          <DbCard service={service} range={w.range} from={w.from} to={w.to} />
+        </>
+      );
+      case 'operasyon': return opsTable();
+      // Klasik servis sayfasının sekmeleri AYNEN (operatör: "fonksiyonlar kaybolmasın").
+      case 'topoloji': return <ServiceTopologyTab service={service} range={w.range} />;
+      case 'backtrace': return <BacktraceBody svc={service} range={w.range} embedded />;
+      // Değişiklikler ayrı sekme değil (operatör 2026-11-28: "çok tab oldu"): Altyapı'nın altında kart.
+      case 'altyapi': return (
+        <>
+          <ServiceInfraTab service={service} range={w.range} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
+          <Card title={s('tab.degisiklik')} count={ann.items.length}><ChangesTab items={ann.items} pending={ann.pending} /></Card>
+        </>
+      );
+      case 'gitops': return <ServiceGitOpsTab service={service} />;
+      case 'http': return <ServiceHttpMetricsTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} />;
+      case 'mesaj': return <ServiceMessagingTab service={service} range={w.range} />;
+      default: return null;
+    }
+  };
+
+  const panel = (p: string): PanelView | null => {
+    const i = p.indexOf(':');
+    const k = p.slice(0, i), v = p.slice(i + 1);
+    if (k === 'trace') return tracePanel(nav, v, s('col.trace'), podKey?.pod);
+    if (k === 'log') return logPanel(nav, v, s('col.msg'));
+    if (k === 'pod') { const r = podRowsAll.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
+    if (k === 'ep') { const r = epRows.find(x => x.id === v); return r ? redPanel(nav, 'endpoint', r, w.windowSec, s('kind.endpoint')) : null; }
+    return null;
+  };
+
+  // Servis sayfasında Trace sekmesi yok: Traces bağlantısı klasik /traces'e, aynı kapsam
+  // (endpoint → http.route, pod → k8s.pod.name + cluster) ve pencere (sabit an → ±5 dk).
+  const mw = momentWindow(state.t, w.from, w.to);
+  const tracesHref = tracesPivotHref({
+    window: state.t != null ? { fromNs: mw.from, toNs: mw.to } : w.range, service, view: 'list',
+    ...(w.env ? { env: w.env } : {}), ...(podKey?.cluster ? { cluster: podKey.cluster } : {}),
+    ...(ep || podKey ? { filters: encodeFilters([
+      ...(podKey ? [{ k: 'k8s.pod.name', op: '=' as const, v: [podKey.pod] }] : []),
+      ...(ep ? [{ k: 'http.route', op: '=' as const, v: [ep.path] }] : []),
+    ]) } : {}),
+  });
+  // Klasik Service.tsx v0.9.212: yer imindeki ?tab=traces sessizce Genel'e düşmez, servis
+  // kapsamlı /traces'e gider (aynı pencere / ortam). Ham parametre: sekme codec'i onu tanımaz.
+  const [rawSp] = useSearchParams();
+  const legacyTraces = rawSp.get('tab') === 'traces';
+  // Klasik v0.10.2436: eski ?tab=details&op=X derin bağlantısı Operations sekmesine, o operasyona süzülü açılır.
+  const opOnMetrics = state.tab === 'metrik' && !!rawSp.get('op');
+  const opHref = nav.href({ tab: 'operasyon' });
+  useEffect(() => { if (opOnMetrics) nav.go(opHref, true); }, [opOnMetrics, nav, opHref]);
+  // Klasik ?cluster= kapsamı (Topbar cluster seçimi): BrushCompare, DB, rollout'lar, HTTP sekmesi.
+  const scopeCluster = rawSp.get('cluster') ?? '';
+  useEffect(() => { if (legacyTraces) nav.go(tracesHref, true); }, [legacyTraces, nav, tracesHref]);
+  const noTraces = <ServiceNoTraces service={service} from={w.from} to={w.to} env={w.env} />;
+  const brush = <BrushCompare range={w.range} zoomBase={w.zoomDepth > 0 ? w.zoomBase : null} baseline={heatmapFilters(service, scopeCluster || undefined, undefined, false, w.env || undefined)} />;
+  return (
+    <TrioFrame nav={nav} range={w.range} xRange={w.xRange} setRange={w.setRange} env={w.env} red={red} regions={regions} onRegionClick={bands.onRegionClick}
+      redEmpty={isPodSrc ? s('e.podNoSpan') : s('e.nometric')}
+      head={{
+        name: service, icon: langIcon, health, owner: meta.data?.ownerTeam, cluster, namespace,
+        // Klasik blok varken başlık sayıları yok: karolar aynı bilgiyi tek sorgudan verir (iki doğru olmasın).
+        kpis: classicGolden ? [] : [
+          { label: s('m.req'), value: rateText(red.win.rps, lang) },
+          { label: s('m.err'), value: pctText(red.win.errPct, lang), tone: errorTone(red.win.errPct) },
+          red.win.p95Ms == null && red.win.avgMs != null ? { label: s('m.avg'), value: durText(red.win.avgMs, lang) } : { label: s('m.p95'), value: durText(red.win.p95Ms, lang) },
+        ],
+        stack,
+        actions: (
+          <>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={s(pinned ? 'h.unpin' : 'h.pin')} title={s(pinned ? 'h.unpin' : 'h.pin')}
+              aria-pressed={pinned} onClick={() => setPinned(toggleServicePin(service))}>{pinned ? '★' : '☆'}</Button>
+            <ServiceCatalogPill service={service} />
+            <ServiceHealthcheckButton service={service} env={w.env} />
+            {/* Klasik başlığın "⋮ Traces" düğmesi AYNEN (aynı DrillButton, aynı hedef / range / env + cluster taşıma). */}
+            <DrillButton to="/traces" params={{ service }} range={w.range} carry={SERVICE_PIVOT_CARRY} variant="subtle"
+              title={tl('svc.drill.tracesTip')} label={`⋮ ${tl('nav.traces')}`} />
+          </>
+        ),
+        extraLinks: [
+          { label: s('ln.backtrace'), href: `/service/backtrace?name=${encodeURIComponent(service)}${nav.keepQs ? `&${nav.keepQs}` : ''}` },
+          { label: s('ln.traces'), href: tracesHref },
+          { label: s('ln.logs'), href: logsHref({ window: w.range, service }) },
+          { label: s('ln.endpoints'), href: `/endpoints?service=${encodeURIComponent(service)}${nav.keepQs ? `&${nav.keepQs}` : ''}` },
+          // Klasik başlık (v0.10.2486): Problems → /inbox?service=, Signals → /inbox?tab=signals.
+          { label: s('ln.problems'), href: `/inbox?service=${encodeURIComponent(service)}` },
+          { label: s('ln.signals'), href: `/inbox?tab=signals&service=${encodeURIComponent(service)}` },
+        ],
+      }}
+      // Klasik düzen: "trace yok" notu sekmelerin üstünde, BrushCompare sekme şeridinin altında; çipsizken
+      // golden signals, çipliyken prototip RED şeridi Genel sekmesinin başında (TrioFrame).
+      aboveTabs={noTraces} belowTabs={brush} hideRedStrip={classicGolden}
+      onZoom={w.handleZoom} onZoomReset={w.handleZoomReset}
+      tabCounts={{ operasyon: (bundle.data?.operations ?? []).length }}
+      tabBody={tabBody} panel={panel} problemCount={health.state === 'open' ? health.problems.length : 0} />
+  );
+}
+
+function Runtime({ service }: { service: string }) {
+  const s = useS();
+  const q = useQuery({ queryKey: ['trio-runtime', service], queryFn: () => api.serviceRuntime(service), staleTime: 300_000, retry: 1 });
+  const r = q.data;
+  return <Facts items={[
+    { k: s('f.lang'), v: r?.language },
+    { k: s('f.runtime'), v: [r?.runtimeName, r?.runtimeVersion].filter(Boolean).join(' ') },
+    { k: s('f.sdk'), v: r?.sdkVersion },
+  ]} />;
+}
+
+interface RelRow extends NeighborStat { dir: 'in' | 'out' }
+function Relations({ nav, service, windowSec, dir }: { nav: TrioNav; service: string; windowSec: number; dir?: 'in' | 'out' }) {
+  const s = useS();
+  const lang = useLang();
+  const since = `${Math.max(1, Math.round(windowSec / 60))}m` as const;
+  const q = useQuery({ queryKey: ['trio-neighbors', service, since], queryFn: () => api.serviceNeighbors(service, since), staleTime: 60_000, retry: 1 });
+  const rows: RelRow[] = [...(q.data?.upstream ?? []).map(x => ({ ...x, dir: 'in' as const })), ...(q.data?.downstream ?? []).map(x => ({ ...x, dir: 'out' as const }))]
+    .filter(r => !dir || r.dir === dir);
+  const allCols: ColumnDef<RelRow>[] = [
+    { id: 'name', label: s('col.entity'), width: 260, sortValue: r => r.name, naturalDir: 'asc' },
+    { id: 'dir', label: s('col.dir'), width: 90, sortValue: r => r.dir },
+    { id: 'kind', label: s('col.kind'), width: 110, sortValue: r => r.kind },
+    { id: 'req', label: s('col.req'), width: 100, numeric: true, sortValue: r => r.calls },
+    { id: 'err', label: s('col.errPct'), width: 90, numeric: true, sortValue: r => r.errorRate, tone: r => errorTone(r.errorRate) },
+    { id: 'avg', label: s('col.avg'), width: 110, numeric: true, sortValue: r => r.avgMs },
+  ];
+  const cols = dir ? allCols.filter(c => c.id !== 'dir') : allCols;
+  return (
+    <DataTable<RelRow> storageKey={dir ? `trio-relations-${dir}` : 'trio-relations'} columns={cols} rows={rows} getRowKey={r => `${r.dir}:${r.id}`}
+      sort={{ initial: { id: 'req', dir: 'desc' } }}
+      state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', message: String(q.error) } : { kind: 'empty', message: s('e.nodata') }}
+      // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+      renderCell={(r, c) => c.id === 'name' ? (r.kind === 'service' ? <Link to={nav.hopHref('service', r.name)} className="trio-el">{r.name}</Link> : <span className="mono">{r.name}</span>)
+        : c.id === 'dir' ? s(r.dir === 'in' ? 'rel.in' : 'rel.out') : c.id === 'kind' ? r.kind
+        : c.id === 'req' ? rateText(r.calls / windowSec, lang) : c.id === 'err' ? pctText(r.errorRate, lang) : durText(r.avgMs, lang)} />
+  );
+}

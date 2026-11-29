@@ -6,6 +6,7 @@ import { ConfirmGate } from './components/coremetry/Confirm/ConfirmGate';
 import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { RouteSkeleton } from './components/ui/RouteSkeleton';
+import { EntityViewGate } from './components/coremetry/EntityViewGate';
 import { PerfMeter } from './components/perf/PerfMeter';
 import { usePrefetchOnHover, prefetchRoute } from './lib/perf/routePrefetch';
 import { INCIDENTS_RETIRED_HOME } from './lib/incidentsRetired'; // v0.10.1828
@@ -176,7 +177,10 @@ export default function App() {
             <Route path="/"               element={<HomeRedirect />} />
             <Route path="/login"          element={<Login />} />
             <Route path="/services"       element={<Services />} />
-            <Route path="/service"        element={<Service />} />
+            {/* v0.10.2498 — /service, /endpoint, /pod: görünüm kapısı (kurulum anahtarı
+                ui.entityView + tarayıcı tercihi). Anahtar kapalıyken kapı yalnız klasik
+                sayfayı döndürür; yeni sayfa tembel parça (features/entityTrio). */}
+            <Route path="/service"        element={<EntityViewGate kind="service"><Service /></EntityViewGate>} />
             <Route path="/service/backtrace" element={<ServiceBacktrace />} />
             <Route path="/service-map"    element={<ServiceMap />} />
             {/* v0.8.219 — /topology retired; redirect to the single /service-map
@@ -188,7 +192,7 @@ export default function App() {
             <Route path="/logs"           element={<Logs />} />
             <Route path="/metrics"        element={<Metrics />} />
             <Route path="/endpoints"      element={<Endpoints />} />
-            <Route path="/endpoint"       element={<EndpointDetail />} />
+            <Route path="/endpoint"       element={<EntityViewGate kind="endpoint"><EndpointDetail /></EntityViewGate>} />
             <Route path="/explore"        element={<Explore />} />
             {/* v0.10.1335 — birleşik arama (GET /api/search); RouteSkeleton üstteki Suspense'ten */}
             <Route path="/search"         element={<Search />} />
@@ -204,7 +208,7 @@ export default function App() {
             <Route path="/external"       element={<External />} />
             <Route path="/hosts"          element={<Hosts />} />
             <Route path="/clusters"       element={<Clusters />} />
-            <Route path="/pod"            element={<Pod />} />
+            <Route path="/pod"            element={<EntityViewGate kind="pod"><Pod /></EntityViewGate>} />
             <Route path="/entity"         element={<EntityDetail />} />
             <Route path="/messaging"      element={<Messaging />} />
             <Route path="/messaging/topic" element={<MessagingTopic />} />

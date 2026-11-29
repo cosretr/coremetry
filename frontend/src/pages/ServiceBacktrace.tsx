@@ -1,7 +1,7 @@
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { seriesColor } from '@/lib/chartFmt';
 import { Link } from 'react-router';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui';
@@ -46,12 +46,31 @@ const BACKTRACE_COLS: DataTableColumn<CallerRow>[] = [
 
 function BacktraceInner() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
-  const lang = useLang(); // v0.10.2488 — hover kartı ölçüleri
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const svc = searchParams.get('name') ?? '';
-
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
+  if (!svc) {
+    return (
+      <>
+        <Topbar title={tn('page.backtrace')} range={range} onRangeChange={setRange} />
+        <PageShell><Empty icon="⚠" title="Missing service name" /></PageShell>
+      </>
+    );
+  }
+  return (
+    <>
+      <Topbar title={`${tn('page.backtrace')} · ${svc}`} range={range} onRangeChange={setRange} />
+      <PageShell><BacktraceBody svc={svc} range={range} /></PageShell>
+    </>
+  );
+}
+
+/** Backtrace gövdesi (çağıran KPI'ları + süzgeç + tablo). Klasik sayfa ve
+ *  üçlü prototipin servis sayfasındaki Backtrace sekmesi AYNI gövdeyi çizer;
+ *  `embedded` yalnız "← Service overview" geri bağlantısını gizler. */
+export function BacktraceBody({ svc, range, embedded = false }: { svc: string; range: TimeRange; embedded?: boolean }) {
+  const tn = useT();
+  const lang = useLang(); // v0.10.2488 — hover kartı ölçüleri
   const [filter, setFilter] = useState('');
   const filterRef = useRef<HTMLInputElement>(null);
 
@@ -109,24 +128,13 @@ function BacktraceInner() {
     : filter.trim() ? { kind: 'no-match', onClearFilters: () => setFilter(''), returnFocusRef: filterRef }
     : { kind: 'empty', message: `Bu pencerede ${svc} servisini çağıran görülmedi` };
 
-  if (!svc) {
-    return (
-      <>
-        <Topbar title={tn('page.backtrace')} range={range} onRangeChange={setRange} />
-        <PageShell><Empty icon="⚠" title="Missing service name" /></PageShell>
-      </>
-    );
-  }
-
   return (
     <>
-      <Topbar title={`${tn('page.backtrace')} · ${svc}`} range={range} onRangeChange={setRange} />
-      <PageShell>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
-          <EntityLink to={{ kind: 'service', name: svc, opts: { range } }} card={false} className="sec" style={{
+          {!embedded && <EntityLink to={{ kind: 'service', name: svc, opts: { range } }} card={false} className="sec" style={{
             padding: '5px 12px', border: '1px solid var(--border)',
             borderRadius: 6, fontSize: 12, color: 'var(--text)', textDecoration: 'none',
-          }}>← Service overview</EntityLink>
+          }}>← Service overview</EntityLink>}
           <KPI label="Inbound calls"      value={fmtNum(totals.calls)} />
           <KPI label="Errors"             value={fmtNum(totals.errors)}
                cls={totals.calls > 0 && totals.errors / totals.calls > 0.05 ? 'err' : 'ok'} />
@@ -225,7 +233,6 @@ function BacktraceInner() {
             </tbody>
           </table>
         </div>
-      </PageShell>
     </>
   );
 }

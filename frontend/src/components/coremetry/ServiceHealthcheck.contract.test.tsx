@@ -9,7 +9,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { HealthcheckResultView, HealthcheckRunbookRow, hcStateClass, HC_STATE_LABEL } from './ServiceHealthcheck';
+import { HealthcheckResultView, HealthcheckRunbookRow, hcStateClass, HC_STATE_LABEL, ServiceHealthcheckButton } from './ServiceHealthcheck';
 import type { HealthcheckResult } from '@/lib/types';
 
 let host: HTMLDivElement | null = null;
@@ -80,5 +80,17 @@ describe('HealthcheckResultView', () => {
     expect(hcStateClass('ok')).toBe('');
     expect(hcStateClass('warn')).toMatch(/--warn/);
     expect(HC_STATE_LABEL.unknown).toBe('Ölçülemedi');
+  });
+});
+
+describe('ServiceHealthcheckButton', () => {
+  it('düğme metni iki dilde "Healthcheck" (operatör 2026-11-28)', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const qc = new QueryClient();
+    act(() => { root!.render(<QueryClientProvider client={qc}><MemoryRouter><ServiceHealthcheckButton service="orders-api" /></MemoryRouter></QueryClientProvider>); });
+    const btn = host.querySelector('button');
+    expect(btn?.textContent?.trim()).toBe('Healthcheck');
   });
 });

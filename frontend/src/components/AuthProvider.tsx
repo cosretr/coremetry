@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { api, setUnauthorizedHandler, UnauthorizedError, type AuthUser } from '@/lib/api';
 import { isPublicPath, normalizePath } from '@/lib/auth-paths';
 import { isKioskBare } from '@/lib/kioskMode';
+import { EntityTrioEnabledCtx } from '@/lib/entityView';
 import {
   savePostLoginRedirect, consumePostLoginRedirect, peekPostLoginRedirect, firstAuthedRenderAction,
 } from '@/lib/postLoginRedirect';
@@ -223,7 +224,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <Ctx.Provider value={value}>
-      {children}
+      {/* v0.10.2498 — servis / endpoint / pod yeni görünümü açık mı (kabuk bayrağı
+          user.features.entityTrio ← system_settings ui.entityView). Oturum gövdesinden: ek istek yok. */}
+      <EntityTrioEnabledCtx.Provider value={user?.features?.entityTrio === true}>
+        {children}
+      </EntityTrioEnabledCtx.Provider>
     </Ctx.Provider>
   );
 }
