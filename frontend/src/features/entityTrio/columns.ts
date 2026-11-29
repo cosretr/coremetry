@@ -32,12 +32,14 @@ export type RatioValue = number | 'nosib' | null;
 type L = (k: TrioKey) => string;
 const num = <T>(f: (r: T) => number | null) => (r: T) => f(r) ?? -1;
 
-export const POD_COLUMN_IDS = ['name', 'state', 'req', 'err', 'p95', 'mem', 'ratio'] as const;
+export const POD_COLUMN_IDS = ['name', 'cluster', 'state', 'req', 'err', 'p95', 'mem', 'ratio'] as const;
 export const RED_COLUMN_IDS = ['name', 'req', 'err', 'avg', 'p95', 'trend'] as const;
 
 export function podColumns(s: L): ColumnDef<PodRowT>[] {
   return [
     { id: 'name', label: s('col.pod'), width: 280, sortValue: r => r.name, naturalDir: 'asc', mono: true, truncate: 'middle' },
+    // v0.10.2501 — operatör: pod hangi cluster'da (span'in cluster değeri; satırda zaten var).
+    { id: 'cluster', label: s('col.cluster'), width: 150, sortValue: r => r.cluster, naturalDir: 'asc', mono: true, truncate: 'middle' },
     { id: 'state', label: s('col.state'), width: 130, sortValue: r => r.phase ?? (r.lastSeenNs ?? 0) },
     { id: 'req', label: s('col.req'), width: 100, numeric: true, sortValue: num<PodRowT>(r => r.rps) },
     { id: 'err', label: s('col.errPct'), width: 90, numeric: true, sortValue: num<PodRowT>(r => r.errPct), tone: r => errTone(r.errPct) },

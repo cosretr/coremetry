@@ -53,6 +53,8 @@ export function PodTable({ rows, storageKey, ctx, nowMs }: { rows: PodRowT[]; st
       case 'name': return r.self
         ? <span>{r.name} <span className="badge b-gray">{s('st.this')}</span></span>
         : <RowLink to={ctx.hrefOf(r)} className="trio-el" title={`${r.cluster}/${r.namespace}/${r.name}`}>{r.name}</RowLink>;
+      case 'cluster': return r.cluster && r.cluster !== '?'
+        ? <RowLink to={`/clusters?cluster=${encodeURIComponent(r.cluster)}`} title={r.cluster}>{r.cluster}</RowLink> : NO_DATA;
       case 'state': return r.phase ? r.phase
         : r.lastSeenNs == null ? NO_DATA
         : nowMs - r.lastSeenNs / 1e6 < 10 * 60_000 ? s('st.seen') : s('st.quiet', { t: relTime(r.lastSeenNs, lang, nowMs) });

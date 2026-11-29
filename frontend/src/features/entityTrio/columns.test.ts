@@ -4,15 +4,17 @@ import { podColumns, POD_COLUMN_IDS, ratioView, redColumns, RED_COLUMN_IDS, sibl
 const s = (k: string) => k;
 
 describe('tablo tanımları — tür başına tek tanım, her yerde aynı sıra', () => {
-  it('pod tablosu: 7 sütun, mockup sırası', () => {
+  it('pod tablosu: 8 sütun (mockup sırası + cluster)', () => {
     expect(podColumns(s).map(c => c.id)).toEqual([...POD_COLUMN_IDS]);
-    expect(podColumns(s)).toHaveLength(7);
+    expect(podColumns(s)).toHaveLength(8);
+    expect(podColumns(s)[1].id).toBe('cluster');
   });
   it('endpoint ve servis satırı aynı RED sütunları; oran yalnız tek-pod bağlamında', () => {
     expect(redColumns('endpoint', s, false).map(c => c.id)).toEqual([...RED_COLUMN_IDS]);
     expect(redColumns('service', s, false).map(c => c.id)).toEqual([...RED_COLUMN_IDS]);
     expect(redColumns('service', s, true).map(c => c.id)).toEqual([...RED_COLUMN_IDS, 'ratio']);
-    for (const cols of [redColumns('endpoint', s, true), podColumns(s)]) expect(cols.length).toBeLessThanOrEqual(7);
+    expect(redColumns('endpoint', s, true).length).toBeLessThanOrEqual(7);
+    expect(podColumns(s).length).toBeLessThanOrEqual(8);
   });
   it('başlık etiketi tek kaynaktan (aynı anahtar her tabloda)', () => {
     const pod = Object.fromEntries(podColumns(s).map(c => [c.id, c.label]));

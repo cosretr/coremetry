@@ -5431,6 +5431,7 @@ export const EN: Record<string, string> = {
   'trio.ps.title': '⚠ Open Problem',
   'trio.ps.more': '+{n} more',
   'trio.col.pod': 'Pod',
+  'trio.col.cluster': 'Cluster',
   'trio.col.state': 'Status',
   'trio.col.req': 'Requests',
   'trio.col.errPct': 'Error %',

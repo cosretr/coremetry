@@ -5378,6 +5378,7 @@ export const TR: Record<string, string> = {
   'trio.ps.title': '⚠ Açık Problem',
   'trio.ps.more': '+{n} Problem daha',
   'trio.col.pod': 'Pod',
+  'trio.col.cluster': 'Cluster',
   'trio.col.state': 'Durum',
   'trio.col.req': 'İstek',
   'trio.col.errPct': 'Hata %',
