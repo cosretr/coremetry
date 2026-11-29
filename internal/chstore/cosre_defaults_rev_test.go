@@ -138,3 +138,60 @@ func TestCosreFastThinkingThreeState(t *testing.T) {
 		t.Fatalf("kuşaksız blobda yazılı false kapalı okunmalı: %+v", got)
 	}
 }
+
+// v0.10.2501 — skillMode üç durum: alan yok / bilinmeyen değer = server
+// (varsayılan açık); yazılı off / model saklanır; eski kuşak blob varsayılanı
+// alır; SetCosreConversation boş değeri varsayılana çeker.
+func TestCosreSkillModeParse(t *testing.T) {
+	if d := DefaultCosreConversation(); d.SkillMode != CosreSkillModeServer {
+		t.Fatalf("varsayılan %q", d.SkillMode)
+	}
+	for blob, want := range map[string]string{
+		`{"defaultsRev":1,"state":true}`:                     CosreSkillModeServer,
+		`{"defaultsRev":1,"state":true,"skillMode":"auto"}`:  CosreSkillModeServer,
+		`{"defaultsRev":1,"state":true,"skillMode":""}`:      CosreSkillModeServer,
+		`{"defaultsRev":1,"state":true,"skillMode":"off"}`:   CosreSkillModeOff,
+		`{"defaultsRev":1,"state":true,"skillMode":"model"}`: CosreSkillModeModel,
+		`{"state":true,"skillMode":"off","loopPrompt":"v1"}`: CosreSkillModeServer, // eski kuşak: saklı değer okunmaz
+	} {
+		got, ok := parseCosreConversation([]byte(blob))
+		if !ok || got.SkillMode != want {
+			t.Errorf("%s → %q, beklenen %q", blob, got.SkillMode, want)
+		}
+	}
+	prev := CurrentCosreConversation()
+	t.Cleanup(func() { SetCosreConversation(prev) })
+	c := DefaultCosreConversation()
+	c.SkillMode = ""
+	SetCosreConversation(c)
+	if got := CurrentCosreConversation().SkillMode; got != CosreSkillModeServer {
+		t.Errorf("boş değer varsayılana çekilmeli: %q", got)
+	}
+	if !ValidCosreSkillMode("off") || !ValidCosreSkillMode("server") || !ValidCosreSkillMode("model") || ValidCosreSkillMode("") {
+		t.Error("kapalı küme: off | server | model")
+	}
+}
+
+// v0.10.2501 — followUps üç durum: alan yok = açık; yazılı false saklanır ve
+// kapalı okunur (kuşak listesinde değil: alanı önceki hiçbir sürüm yazmadı).
+func TestCosreFollowUpsParse(t *testing.T) {
+	if !DefaultCosreConversation().FollowUps {
+		t.Fatal("varsayılan açık olmalı")
+	}
+	for blob, want := range map[string]bool{
+		`{"defaultsRev":1,"state":true}`:                     true,
+		`{"defaultsRev":1,"state":true,"followUps":true}`:    true,
+		`{"defaultsRev":1,"state":true,"followUps":false}`:   false,
+		`{"state":true,"followUps":false,"loopPrompt":"v1"}`: false, // eski kuşak blobda da yazılı false operatörün seçimi
+	} {
+		got, ok := parseCosreConversation([]byte(blob))
+		if !ok || got.FollowUps != want {
+			t.Errorf("%s → %v, beklenen %v", blob, got.FollowUps, want)
+		}
+	}
+	off := DefaultCosreConversation()
+	off.FollowUps = false
+	if raw, _ := json.Marshal(off); !strings.Contains(string(raw), `"followUps":false`) {
+		t.Fatalf("kapalı değer blobda açıkça yazılmalı: %s", raw)
+	}
+}

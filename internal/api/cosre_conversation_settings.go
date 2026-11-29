@@ -48,6 +48,11 @@ package api
 // (chat_loop_first.go). Bilinmeyen değer 400; değişince ayrı audit satırı.
 // v0.10.2497 — `loopPrompt` (v1 | v2, loop-first audit dilim 4): döngü-önce
 // turun istem varyantı. Bilinmeyen değer 400; değişince ayrı audit satırı.
+// v0.10.2501 — `skillMode` (off | server | model, varsayılan server;
+// loop-first-spec Bölüm 1): döngü-önce turun skill kipi (chat_skill_mode.go).
+// Bilinmeyen değer 400; değişince ayrı audit satırı.
+// v0.10.2501 — `followUps` (varsayılan açık): döngü-önce cevabın sonraki adım
+// çipleri (chat_next_steps.go). Değişince ayrı audit satırı.
 
 import (
 	"context"
@@ -126,14 +131,16 @@ type cosreConversationPut struct {
 	LoopFirst            *string   `json:"loopFirst"`             // v0.10.2497 — off | admin | team | all (loop-first dilim 3)
 	LoopFirstTeams       *[]string `json:"loopFirstTeams"`        // v0.10.2497 — `team` kitlesinin takım kimlikleri (tam liste)
 	LoopPrompt           *string   `json:"loopPrompt"`            // v0.10.2497 — v1 | v2 (loop-first dilim 4)
+	SkillMode            *string   `json:"skillMode"`             // v0.10.2501 — off | server | model (loop-first-spec Bölüm 1)
+	FollowUps            *bool     `json:"followUps"`             // v0.10.2501 — sonraki adım çipleri (chat_next_steps.go)
 	FastThinking         *bool     `json:"fastThinking"`          // v0.10.2499 — basit turda düşünme kapalı
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; ayrılmış
 // alanlar bu sürümde yalnız kapalı değerlerini alabilir.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil {
-		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt ya da fastThinking alanı zorunlu")
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil && in.SkillMode == nil && in.FollowUps == nil {
+		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt, fastThinking, skillMode ya da followUps alanı zorunlu")
 	}
 	out := cur
 	if in.State != nil {
@@ -253,6 +260,15 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 	if in.FastThinking != nil { // v0.10.2499
 		out.FastThinking = *in.FastThinking
 	}
+	if in.SkillMode != nil { // v0.10.2501
+		if !chstore.ValidCosreSkillMode(*in.SkillMode) {
+			return cur, fmt.Errorf("skillMode: off | server | model")
+		}
+		out.SkillMode = *in.SkillMode
+	}
+	if in.FollowUps != nil { // v0.10.2501
+		out.FollowUps = *in.FollowUps
+	}
 	return out, nil
 }
 
@@ -305,6 +321,14 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 	if prev.FastThinking != saved.FastThinking { // v0.10.2499 — ayrı audit satırı (ortak satır değişmez)
 		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
 			fmt.Sprintf(`{"before":{"fastThinking":%v},"after":{"fastThinking":%v}}`, prev.FastThinking, saved.FastThinking))
+	}
+	if prev.SkillMode != saved.SkillMode { // v0.10.2501 — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"skillMode":%q},"after":{"skillMode":%q}}`, prev.SkillMode, saved.SkillMode))
+	}
+	if prev.FollowUps != saved.FollowUps { // v0.10.2501 — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"followUps":%v},"after":{"followUps":%v}}`, prev.FollowUps, saved.FollowUps))
 	}
 	writeJSON(w, saved)
 }

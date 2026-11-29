@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import type { CosreConversationSettings } from '@/lib/types';
 import { CosreLoopFirstControl } from './CosreLoopFirstControl';
 import { CosreLoopPromptControl } from './CosreLoopPromptControl';
+import { CosreSkillModeControl } from './CosreSkillModeControl';
 import { CosreToolTransportControl } from './CosreToolTransportControl';
 
 // v0.10.2324 (docs/cosre/conversation-audit.md §7 karar 5) — CoSRE konuşma
@@ -118,7 +119,7 @@ const MEASURE_NOTE = ' Açmadan önce iki modelle ölçün.';
 const DEFAULT_ON_NOTE = ' Varsayılan açık; gerçek bir modelle henüz ölçülmedi.';
 export const CONVERSATION_TOOL_DESC_HINT =
   'v2: her yerli aracın açıklamasına "ne zaman kullan / ne zaman kullanma" satırları eklenir (v1 = önceki açıklama). Varsayılan v2; gerçek bir modelle henüz ölçülmedi.';
-type LoopSwitch = 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint' | 'fastThinking';
+type LoopSwitch = 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint' | 'fastThinking' | 'followUps';
 export const LOOP_SWITCHES: ReadonlyArray<{ field: LoopSwitch; label: string; hint: string }> = [
   { field: 'evidenceRules', label: 'Kanıt disiplini (CoSRE v2: istem eki)',
     hint: 'Döngü istemine kanıt kuralları eklenir: her iddia o turda okunan veriye dayanır.' + DEFAULT_ON_NOTE },
@@ -138,6 +139,10 @@ export const LOOP_SWITCHES: ReadonlyArray<{ field: LoopSwitch; label: string; hi
   // v0.10.2499 — basit turda kısa düşünme (operatör: "basit sorulara bile geç cevap dönüyor").
   { field: 'fastThinking', label: 'Basit soruda kısa düşünme (düşünme kapalı)',
     hint: 'Basit sınıflanan turda (Derin değil, araştırma sınıfı değil) model turları düşünme kapalı gönderilir; yalnız düşünme anahtarı olan profilde. Araştırma ve Derin turlar bugünkü gibi düşünür.' + DEFAULT_ON_NOTE },
+  // v0.10.2501 — sonraki adım çipleri (operatör: "sohbet havasında alıcı bir konuşma").
+  { field: 'followUps', label: 'Cevabın altında sonraki adım çipleri',
+    hint: 'Döngü-önce cevabın altında en çok üç tıklanabilir takip sorusu çıkar (ör. servis sağlığından sonra: dünle kıyasla, hatalı trace\'leri göster, bağımlılıklara bak). '
+      + 'Çipleri sunucu, çağrılan araçlardan ve konuşma durumundan kuralla üretir; ek model çağrısı yoktur. Tık, soruyu bir sonraki tur olarak gönderir.' + DEFAULT_ON_NOTE },
   // v0.10.2494 (yakınsama audit'i C9) — gölge: davranış değişmez; varsayılan açık.
   { field: 'skillShadow', label: 'Skill seçimi gölge kaydı (katalog değişmez)',
     hint: 'Her CoSRE v2 turunda sorudan seçilecek skill\'leri, daraltılmış kataloğun boyunu, basit / araştırma ayrımını ve seçim dışında kalan çağrıları span ve loop_stop kaydına yazar. Modelin gördüğü araçlar değişmez. Varsayılan açık.' },
@@ -434,6 +439,7 @@ export function CosreConversationLine() {
         <CosreToolTransportControl canEdit={canEdit} />
         <CosreLoopFirstControl canEdit={canEdit} />
         <CosreLoopPromptControl canEdit={canEdit} />
+        <CosreSkillModeControl canEdit={canEdit} />
         {LOOP_SWITCHES.map(s => (
           <CheckboxField
             key={s.field}

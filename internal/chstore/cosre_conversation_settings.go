@@ -178,6 +178,18 @@ func ValidCosreLoopPrompt(v string) bool {
 	return v == CosreLoopPromptV1 || v == CosreLoopPromptV2
 }
 
+// Döngü-önce turun skill kipi (v0.10.2501, docs/cosre/loop-first-spec.md Bölüm 1).
+const (
+	CosreSkillModeOff    = "off"
+	CosreSkillModeServer = "server"
+	CosreSkillModeModel  = "model"
+)
+
+// ValidCosreSkillMode — SAF: kapalı küme.
+func ValidCosreSkillMode(v string) bool {
+	return v == CosreSkillModeOff || v == CosreSkillModeServer || v == CosreSkillModeModel
+}
+
 // Döngü-önce takım listesi tavanları.
 const (
 	LoopFirstTeamsMax     = 32
@@ -321,6 +333,20 @@ type CosreConversation struct {
 	// açık, yazılı false = kapalı. Kapalıyken istek baytı aynı. Kuşak
 	// (defaultsRev) gerekmez: alanı bu sürümden önce hiçbir sürüm yazmadı.
 	FastThinking bool `json:"fastThinking"`
+	// SkillMode — v0.10.2501 (operatör kararı 2026-11-29; loop-first-spec
+	// Bölüm 1): döngü-önce turun skill kipi, off | server | model; varsayılan
+	// server (alan yok, boş ya da bilinmeyen değer = server). server: sunucu
+	// skill'i alışveriş başında seçer, model load_skill ile başka skill
+	// açabilir; model: yalnız load_skill. Tur başına en çok 16 araç ve
+	// 16.384 B. off: 12 araçlık katalog, istek baytı aynı. Yalnız döngü-önce
+	// turda okunur (api/chat_skill_mode.go).
+	SkillMode string `json:"skillMode"`
+	// FollowUps — v0.10.2501 (operatör kararı 2026-11-29): döngü-önce cevabın
+	// altında sunucunun deterministik ürettiği en çok üç "sonraki adım" çipi
+	// (api/chat_next_steps.go). Varsayılan AÇIK; alan yok = açık, yazılı false
+	// = kapalı. Kapalıyken cevap olayı ve akış bayt aynı. Kuşak gerekmez: alanı
+	// bu sürümden önce hiçbir sürüm yazmadı.
+	FollowUps bool `json:"followUps"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
 	VerificationRev int `json:"verificationRev,omitempty"`
@@ -468,7 +494,9 @@ func DefaultCosreConversation() CosreConversation {
 		ToolDescriptions: CosreToolDescV2, EvidenceRules: true, StuckHint: true, StoredResults: true, ParallelTools: true,
 		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV2,
 		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev, // v0.10.2497 — varsayılan açık
-		FastThinking: true} // v0.10.2499 — varsayılan açık
+		FastThinking: true,                 // v0.10.2499 — varsayılan açık
+		SkillMode:    CosreSkillModeServer, // v0.10.2501 — varsayılan açık (operatör kararı; gerçek modelle ölçülmedi)
+		FollowUps:    true}                 // v0.10.2501 — sonraki adım çipleri varsayılan açık
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -519,6 +547,9 @@ func SetCosreConversation(c CosreConversation) {
 	if !ValidCosreLoopPrompt(c.LoopPrompt) {
 		c.LoopPrompt = CosreLoopPromptV2 // v0.10.2497 — dilim 4; boş / geçersiz = varsayılan (v2)
 	}
+	if !ValidCosreSkillMode(c.SkillMode) {
+		c.SkillMode = CosreSkillModeServer // v0.10.2501 — boş / geçersiz = varsayılan (server)
+	}
 	cosreConversationCur.Store(&c)
 }
 
@@ -555,6 +586,8 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		LoopFirstTeam []string  `json:"loopFirstTeams"`        // v0.10.2497 — geçersiz kimlik atılır
 		LoopPrompt    string    `json:"loopPrompt"`            // v0.10.2497 — yoksa / bilinmeyense varsayılan
 		FastThinking  *bool     `json:"fastThinking"`          // v0.10.2499 — yoksa varsayılan (açık)
+		SkillMode     string    `json:"skillMode"`             // v0.10.2501 — yoksa / bilinmeyense varsayılan (server)
+		FollowUps     *bool     `json:"followUps"`             // v0.10.2501 — yoksa varsayılan (açık)
 		VerifyRev     int       `json:"verificationRev"`
 		DefaultsRev   int       `json:"defaultsRev"` // v0.10.2497 — yoksa 0 (eski kuşak)
 		UpdatedBy     string    `json:"updatedBy"`
@@ -570,6 +603,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		in.EvidenceRules, in.StuckHint, in.StoredResults, in.ParallelTools = nil, nil, nil, nil
 		in.ToolFence, in.SkillShadow, in.ErrSigHint = nil, nil, nil
 		in.ToolDesc, in.ToolTransport, in.LoopFirst, in.LoopPrompt = "", "", "", ""
+		in.SkillMode = "" // v0.10.2501 — eski kuşak blob skill kipini de varsayılandan alır
 	}
 	out := DefaultCosreConversation()
 	if in.State != nil {
@@ -626,6 +660,10 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		out.LoopPrompt = in.LoopPrompt // v0.10.2497 — üç durum: yok / geçersiz = varsayılan
 	}
 	setBool(&out.FastThinking, in.FastThinking) // v0.10.2499 — üç durum: yok = açık
+	if ValidCosreSkillMode(in.SkillMode) {
+		out.SkillMode = in.SkillMode // v0.10.2501 — üç durum: yok / geçersiz = varsayılan (server)
+	}
+	setBool(&out.FollowUps, in.FollowUps) // v0.10.2501 — üç durum: yok = açık
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt
 	return out, true

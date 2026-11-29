@@ -1259,6 +1259,23 @@ export const TR: Record<string, string> = {
 
   'cosre.ev.hop.baseline':       'Taban kıyası', // CoSRE faz D — compare_baseline kanıt çipi
   'cosre.ev.hop.baseline_chart': 'Taban grafiği',
+  // v0.10.2501 — CoSRE sonraki adım çipleri (sunucu kuralı: internal/api/chat_next_steps.go; TR metin sunucudakiyle aynı).
+  'cosre.next.compare_yesterday': 'Dünle kıyasla',
+  'cosre.next.compare_yesterday.ask': '{subject} bugün düne göre nasıl?',
+  'cosre.next.failing_traces': 'Hatalı trace\'leri göster',
+  'cosre.next.failing_traces.ask': '{subject} hatalı trace\'lerini göster',
+  'cosre.next.dependencies': 'Bağımlılıklara bak',
+  'cosre.next.dependencies.ask': '{subject} bağımlılıklarına bak',
+  'cosre.next.error_logs': 'Hata loglarına bak',
+  'cosre.next.error_logs.ask': '{subject} hata loglarına bak',
+  'cosre.next.deploys': 'Son deploy\'lara bak',
+  'cosre.next.deploys.ask': '{subject} son deploy\'larına bak',
+  'cosre.next.problems': 'Açık problemler',
+  'cosre.next.problems.ask': '{subject} açık problemlerini göster',
+  'cosre.next.top_errors': 'En çok hata verenler',
+  'cosre.next.top_errors.ask': 'en çok hata veren servisler hangileri?',
+  'cosre.next.trace_logs': 'Bu trace\'in logları',
+  'cosre.next.trace_logs.ask': '{subject} trace\'inin loglarını göster',
   'cosre.cap.aria':             'CoSRE neler yapabilir',
   'cosre.cap.tryHint':          'Kutuya örnek bir soru yazar — düzenleyip gönder',
   // v0.10.1368 (operatör: "wiki cache refresh nasıl yapılır var ama düzgün çalışmıyor") — örnek

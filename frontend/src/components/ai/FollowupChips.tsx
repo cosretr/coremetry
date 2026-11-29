@@ -27,6 +27,8 @@ import { api } from '@/lib/api';
 import type { ChatFollowup } from '@/lib/types';
 import type { ChatSendOpts } from './useChatThread';
 import { followupSendOpts } from './followupSend';
+import { nextStepText } from './nextStepChip';
+import { useLang } from '@/lib/i18n';
 import { fillPickTemplate, isServicePick, pickSendOpts } from './followupPick';
 import { useSREHypothesisVerify } from './sreHypothesisVerify';
 import { parseSREHypothesisAction, type SREHypothesisAction } from '@/lib/pageActions';
@@ -93,6 +95,7 @@ function PickPanel({ f, disabled, onPick }: { f: ChatFollowup; disabled?: boolea
 
 export function FollowupChips({ followups, suggestions, fallback, exchangeId, disabled, onAsk }: FollowupChipsProps) {
   const [openPick, setOpenPick] = useState<string | null>(null); // v0.10.1515 — açık seçici çipinin türü
+  const lang = useLang(); // v0.10.2501 — sonraki adım çipleri arayüz dilinde (nextStepChip.ts)
   const signal = (detail: string) => { if (exchangeId) api.aiSignal(exchangeId, 'followup_click', detail); };
   const chip = (f: ChatFollowup) => {
     if (f.pick) {
@@ -118,10 +121,14 @@ export function FollowupChips({ followups, suggestions, fallback, exchangeId, di
       return h ? <LinkChip key={`l:${f.text}`} href={h} text={f.text} disabled={disabled} onClicked={() => signal(f.kind)} /> : null;
     }
     // v0.10.1383 — kısa etiket (label) görünür, tam cümle (text) gönderilir + title'da.
+    // v0.10.2501 — sonraki adım çipi (tür `next_*`): etiket ve soru katalogdan; değilse sunucunun metni.
+    const loc = nextStepText(f, lang);
+    const text = loc?.text ?? f.text;
+    const label = loc?.label ?? f.label;
     return (
-      <Chip key={f.text} pill disabled={disabled} title={f.label ? f.text : undefined}
-        onClick={() => { signal(f.kind); onAsk(f.text, followupSendOpts(f)); }}>
-        {f.explainAsk ? '✨' : '↳'} {f.label || f.text}{/* v0.10.1400 — açıklama çipi sohbet içi tur */}
+      <Chip key={f.text} pill disabled={disabled} title={label ? text : undefined}
+        onClick={() => { signal(f.kind); onAsk(text, followupSendOpts(f)); }}>
+        {f.explainAsk ? '✨' : '↳'} {label || text}{/* v0.10.1400 — açıklama çipi sohbet içi tur */}
       </Chip>
     );
   };

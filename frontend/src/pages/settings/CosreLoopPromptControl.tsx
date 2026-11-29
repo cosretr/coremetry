@@ -19,7 +19,8 @@ const OPTIONS: ReadonlyArray<{ value: Mode; label: string }> = [
 export const LOOP_PROMPT_TITLE = 'Döngü-önce istemi';
 export const LOOP_PROMPT_HINT =
   'v2: döngü-önce turda kısa istem gider (en çok 10 kural, dört örnek diyalog; yalnız 12 döngü-önce aracını anar). '
-  + 'İlk cümle doğrudan cevap, ardından en fazla bir öneri ya da soru; "Özet:" satırı, tablo ve numaralı liste zorunluluğu yoktur. '
+  + 'Üslup bir iş arkadaşının konuşmasıdır: "sen" hitabı, ilk cümlede sade ve doğrudan cevap, kısa cümleler, son cümlede en fazla bir doğal öneri ya da soru; '
+  + 'rapor başlığı, "Özet:" satırı, tablo ve numaralı liste zorunluluğu yoktur. '
   + 'v1 = önceki döngü istemi. Yalnız döngü-önce turda geçerlidir. Varsayılan açık; gerçek bir modelle henüz ölçülmedi.';
 
 const SAVE_ERR = 'Kaydedilemedi';

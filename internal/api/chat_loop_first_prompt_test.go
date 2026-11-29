@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/auth"
 	"github.com/cilcenk/coremetry/internal/cache"
@@ -75,8 +76,10 @@ func TestLoopFirstPromptContent(t *testing.T) {
 	for _, want := range []string{
 		"Bir adımda ya araç çağrısı ya nihai cevap",
 		"Bu çağrıyı, araç sonucu düz bilgi olarak sunulsaydı da yapar mıydım?",
-		"İlk cümle doğrudan cevaptır", "en fazla bir öneri ya da bir soru", "öneri cevabın son cümlesidir",
-		"bakamadım", "telemetri yok", "resolve_entity",
+		"İlk cümle doğrudan cevaptır", "bakamadım", "telemetri yok", "resolve_entity",
+		// v0.10.2501 — iş arkadaşı üslubu: "sen", sade ve kısa, rapor dili yok, son cümlede doğal öneri.
+		"Bir iş arkadaşı gibi konuşur", `"sen" de`, "sade sözcükler, kısa cümleler", "Başlık, rapor dili ve resmî yazışma kalıbı yok",
+		"övgü, özür ve emoji de yok", "doğal bir öneri ya da soruyla bitir", "en fazla bir tane, cevabın son cümlesinde",
 	} {
 		if !strings.Contains(p, want) {
 			t.Errorf("istemde %q yok", want)
@@ -225,5 +228,23 @@ func TestCosreLoopPromptPutGetAudit(t *testing.T) {
 	_ = nextAudit(t, s)
 	if len(s.auditQ) != 0 || chstore.CurrentCosreConversation().LoopPrompt != chstore.CosreLoopPromptV2 {
 		t.Fatal("ilgisiz alan istem varyantını değiştirdi ya da ek audit satırı yazdı")
+	}
+}
+
+// v0.10.2501 — örnek diyalogların son cümlesindeki öneri, öneri algılayıcısının
+// okuduğu biçimdedir (son paragraf, "İstersen …" + tek tür); öneri taşımayan
+// örnek öneri üretmez. Böylece "evet" cevabı bir sonraki turda öneriyi yürütür.
+func TestLoopFirstDialogueOffersAreDetected(t *testing.T) {
+	want := map[string]string{"lf-takip": "traces", "lf-belirsiz": "", "lf-sonuc-yok": "logs", "lf-konu-degisimi": "deploys"}
+	for _, d := range styledialogs.LoopFirst() {
+		lines := strings.Split(d.Text, "\n")
+		last := strings.TrimPrefix(lines[len(lines)-1], "C: ")
+		kind := ""
+		if o := detectOffer(last, "checkout", time.Now()); o != nil {
+			kind = o.Kind
+		}
+		if w, ok := want[d.ID]; !ok || kind != w {
+			t.Errorf("%s: son cümleden okunan öneri %q, beklenen %q: %q", d.ID, kind, w, last)
+		}
 	}
 }

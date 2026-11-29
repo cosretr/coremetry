@@ -137,14 +137,36 @@ var skillsByPage = map[string][]string{
 }
 
 // selectChatSkills — SAF: sıralı (kayıt sırası) skill listesi; sinyal yoksa
-// tüm skill'ler.
+// tüm skill'ler (gölge ölçümün tanımı; skill kipi rankChatSkills okur).
 func selectChatSkills(in skillSelectIn) []string {
+	ranked := rankChatSkills(in)
+	if len(ranked) == 0 {
+		return mcptools.SkillNames()
+	}
+	out := make([]string, 0, len(ranked))
+	for _, n := range mcptools.SkillNames() {
+		if containsStr(ranked, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// rankChatSkills — SAF (v0.10.2501, loop-first-spec 1.3 madde 3 ve 6): sorunun
+// KENDİ sinyalinden gelen skill'ler, ÖNCELİK sırasıyla: guided niyeti, sinyal
+// işlevleri, kök tablosu, sayfa; eşitlikte kayıt sırası. Sinyal yoksa boş
+// ("hepsi" dalı yok).
+func rankChatSkills(in skillSelectIn) []string {
 	msg := normalizeGuidedMsg(in.Question)
 	toks := guidedTokens(msg)
 	hit := map[string]bool{}
+	var out []string
 	add := func(ss ...string) {
-		for _, s := range ss {
-			hit[s] = true
+		for _, n := range mcptools.SkillNames() { // eşitlikte kayıt sırası
+			if containsStr(ss, n) && !hit[n] {
+				hit[n] = true
+				out = append(out, n)
+			}
 		}
 	}
 	intent := in.Intent
@@ -157,8 +179,8 @@ func selectChatSkills(in skillSelectIn) []string {
 			add(c.skill)
 		}
 	}
-	for skill, stems := range skillCueStems {
-		if tokenHasPrefix(toks, stems...) {
+	for _, skill := range mcptools.SkillNames() {
+		if tokenHasPrefix(toks, skillCueStems[skill]...) {
 			add(skill)
 		}
 	}
@@ -169,15 +191,6 @@ func selectChatSkills(in skillSelectIn) []string {
 		}
 		if p.ProblemID != "" || p.ExceptionID != "" || p.AnomalyID != "" {
 			add(mcptools.SkillProblems)
-		}
-	}
-	if len(hit) == 0 {
-		return mcptools.SkillNames()
-	}
-	out := make([]string, 0, len(hit))
-	for _, n := range mcptools.SkillNames() {
-		if hit[n] {
-			out = append(out, n)
 		}
 	}
 	return out

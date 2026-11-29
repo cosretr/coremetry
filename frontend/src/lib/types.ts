@@ -8865,6 +8865,8 @@ export interface ChatFollowup {
    * "{service}"i doldurup o cümleyi gönderir (components/ai/followupPick.ts).
    */
   pick?: { kind: 'service' | string; template: string; services?: string[] };
+  /** v0.10.2501 — sonraki adım çipinin (tür `next_*`) öznesi: servis adı ya da trace kimliği; katalog sorusundaki "{subject}"i doldurur (components/ai/nextStepChip.ts). */
+  subject?: string;
 }
 
 // One streamed event from the chat SSE. `step` = a tool the model
@@ -9592,6 +9594,10 @@ export interface CosreConversationSettings {
   loopFirstTeams?: string[];
   /** v0.10.2497 (loop-first audit dilim 4) — döngü-önce turun istem varyantı; v2 = en çok 10 kural + dört örnek diyalog. Yalnız döngü-önce turda okunur. */
   loopPrompt?: 'v1' | 'v2';
+  /** v0.10.2501 — döngü-önce turun skill kipi; yok = server. server: sunucu skill'i seçer, model load_skill ile başka skill açabilir; model: yalnız load_skill; off: 12 araçlık katalog. */
+  skillMode?: 'off' | 'server' | 'model';
+  /** v0.10.2501 — döngü-önce cevabın altında sunucunun kuralla ürettiği en çok üç "sonraki adım" çipi; yok = AÇIK. */
+  followUps?: boolean;
   updatedBy?: string;
   updatedAt?: string;
 }

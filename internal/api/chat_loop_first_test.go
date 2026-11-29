@@ -170,7 +170,7 @@ func TestLoopFirstPlanIsIdentityWhenOff(t *testing.T) {
 			t.Fatalf("kip kapalı: plan aynen kalmalı")
 		}
 	}
-	if (loopFirstTurn{}).step(map[string]bool{"x": true}) != nil {
+	if (loopFirstTurn{}).step(map[string]bool{"x": true}, nil) != nil {
 		t.Fatal("kapalı turun plan işareti nil olmalı")
 	}
 }
@@ -349,6 +349,7 @@ func TestLoopFirstDoesNotApplyOnV1(t *testing.T) {
 // araçlarıdır (yardımcı yer değiştirerek girer, toplam 12); yeni araç yürür.
 func TestLoopFirstTurnOffersTheLoopFirstCatalogue(t *testing.T) {
 	setLoopFirst(t, chstore.CosreLoopFirstAll)
+	setSkillMode(t, chstore.CosreSkillModeOff) // v0.10.2501 — skill'siz tur: 12 araçlık tablo (skill kipi chat_skill_mode_test.go'da)
 	run := lfV2Exchange(t, auth.RoleViewer, "checkout sağlığı nasıl?", &[2]string{mcptools.LFServiceHealthName, `{"service":"checkout"}`})
 	if len(run.bodies) != 2 {
 		t.Fatalf("araç turu + cevap turu bekleniyordu: %d model çağrısı", len(run.bodies))
@@ -457,8 +458,15 @@ func TestLoopFirstEvalRunOverride(t *testing.T) {
 	if on.Tier != "loop" || on.Route != loopFirstRoute {
 		t.Fatalf("zorlanan tur: kademe %q rota %q (hata %q)", on.Tier, on.Route, on.Error)
 	}
-	if !containsString(offered, mcptools.LFServiceHealthName) || len(offered) > mcptools.LoopFirstMaxTools {
-		t.Fatalf("zorlanan turun kataloğu: %v", offered)
+	if !containsString(offered, mcptools.LFServiceHealthName) || !containsString(offered, mcptools.LoadSkillToolName) || len(offered) > mcptools.SkillMaxTools {
+		t.Fatalf("zorlanan turun kataloğu (canlı skill kipi: server): %v", offered)
+	}
+	// v0.10.2501 — koşu isteğindeki "skillMode" kipi yalnız o koşuda zorlar.
+	if _, plain := run(`{"surfaces":["ChatConversation"],"profiles":["pa"],"loopFirst":true,"skillMode":"off"}`); containsString(plain, mcptools.LoadSkillToolName) || len(plain) > mcptools.LoopFirstMaxTools {
+		t.Fatalf("skillMode=off zorlanan koşu 12 araçlık tabloyu görmeli: %v", plain)
+	}
+	if chstore.CurrentCosreConversation().SkillMode != chstore.CosreSkillModeServer {
+		t.Fatal("koşu zorlaması canlı skill kipine dokunmamalı")
 	}
 	off, _ := run(`{"surfaces":["ChatConversation"],"profiles":["pa"]}`)
 	if off.Route == loopFirstRoute {

@@ -96,6 +96,19 @@ type LoopShape struct {
 	// LoopFirst — v0.10.2497 (loop-first audit dilim 3): tur döngü-önce kipinde
 	// koştu. Yalnız doğruyken, künyenin SONUNA `loop_first=1` yazılır.
 	LoopFirst bool
+	// v0.10.2501 — döngü-önce turun skill kipi (api/chat_skill_mode.go;
+	// loop-first-spec 1.6). SkillMode boşsa hiçbiri yazılmaz. Kip etkin turda
+	// gölge çalışmaz: Skills (son etkin küme) ve Misses (sunulmadan çağrılan
+	// araçlar) alanları bu kaydı taşır, would_* ve route yazılmaz.
+	SkillMode  string // server | model
+	SkillSel   string // signal+state+offer+default (server kipinin seçim kaynağı)
+	Loads      int    // load_skill ile açılan yeni skill
+	LoadRounds int    // çağrıları yalnız load_skill olan model turu (ek tur maliyeti)
+	LoadErr    int    // hatayla dönen load_skill
+	Widen      int    // ıska ile etkin kümeye eklenen skill
+	PeakTools  int    // bir turda sunulan en çok araç
+	PeakBytes  int    // bir turda sunulan en büyük katalog (bayt)
+	DocBytes   int    // isteme eklenen en büyük talimat eki (bayt)
 	// FastThinking — v0.10.2499: basit tur kararı (cosre_conversation.
 	// fastThinking açık + tur basit sınıflandı). "1" = model turları düşünme
 	// kapalı gitti, "0" = profilin düşünme anahtarı yok, istek değişmedi;
@@ -179,7 +192,9 @@ func LoopStopDetail(l LoopShape) string {
 	if len(stuck) > 0 {
 		b.WriteString(" stuck=" + strings.Join(stuck, "+"))
 	}
-	writeLoopSkillShadow(&b, l)
+	if !loopSkillModes[l.SkillMode] { // kip etkin turda gölge anahtarları yazılmaz
+		writeLoopSkillShadow(&b, l)
+	}
 	if l.StructRounds > 0 || l.TextRounds > 0 || l.NocallRounds > 0 || l.LengthRounds > 0 {
 		for _, kv := range []struct {
 			k string
@@ -191,6 +206,7 @@ func LoopStopDetail(l LoopShape) string {
 	if l.LoopFirst {
 		b.WriteString(" loop_first=1")
 	}
+	writeLoopSkillMode(&b, l)                           // v0.10.2501 — yalnız kip etkin turda
 	if l.FastThinking == "1" || l.FastThinking == "0" { // v0.10.2499 — hep en sonda
 		b.WriteString(" fast_thinking=" + l.FastThinking)
 	}
@@ -247,6 +263,26 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.LengthRounds = n
 		case "loop_first":
 			l.LoopFirst = n == 1
+		case "skill_mode":
+			if loopSkillModes[v] {
+				l.SkillMode = v
+			}
+		case "sel":
+			l.SkillSel = v
+		case "loads":
+			l.Loads = n
+		case "load_rounds":
+			l.LoadRounds = n
+		case "load_err":
+			l.LoadErr = n
+		case "widen":
+			l.Widen = n
+		case "peak_tools":
+			l.PeakTools = n
+		case "peak_bytes":
+			l.PeakBytes = n
+		case "doc_bytes":
+			l.DocBytes = n
 		case "fast_thinking":
 			if v == "1" || v == "0" {
 				l.FastThinking = v
@@ -280,6 +316,51 @@ func ContextOverflowText(msg string) bool {
 		}
 	}
 	return false
+}
+
+// loopSkillModes — skill_mode değerinin kapalı kümesi (off yazılmaz).
+var loopSkillModes = map[string]bool{"server": true, "model": true}
+
+// loopSkillSel — sel değerlerinin kapalı kümesi.
+var loopSkillSel = map[string]bool{"signal": true, "state": true, "offer": true, "default": true}
+
+// writeLoopSkillMode — v0.10.2501: skill kipi alanları, sabit sırayla; kip
+// etkin değilse hiçbiri (bayt aynı). Sıfır sayaç yazılmaz.
+func writeLoopSkillMode(b *strings.Builder, l LoopShape) {
+	if !loopSkillModes[l.SkillMode] {
+		return
+	}
+	b.WriteString(" skill_mode=" + l.SkillMode)
+	join := func(key, raw string, ok func(string) bool, limit int) {
+		var out []string
+		for _, s := range strings.Split(raw, "+") {
+			if ok(s) && len(out) < limit {
+				out = append(out, s)
+			}
+		}
+		if len(out) > 0 {
+			b.WriteString(" " + key + "=" + strings.Join(out, "+"))
+		}
+	}
+	join("skills", l.Skills, func(s string) bool { return loopSkillsKnown[s] }, len(loopSkillsKnown))
+	join("sel", l.SkillSel, func(s string) bool { return loopSkillSel[s] }, len(loopSkillSel))
+	for _, kv := range []struct {
+		k string
+		v int
+	}{{"loads", l.Loads}, {"load_rounds", l.LoadRounds}, {"load_err", l.LoadErr}, {"widen", l.Widen}} {
+		if kv.v > 0 {
+			b.WriteString(" " + kv.k + "=" + strconv.Itoa(kv.v))
+		}
+	}
+	join("misses", l.Misses, loopToolName, loopMissesMax)
+	for _, kv := range []struct {
+		k string
+		v int
+	}{{"peak_tools", l.PeakTools}, {"peak_bytes", l.PeakBytes}, {"doc_bytes", l.DocBytes}} {
+		if kv.v > 0 {
+			b.WriteString(" " + kv.k + "=" + strconv.Itoa(kv.v))
+		}
+	}
 }
 
 // writeLoopSkillShadow — C9 gölge alanları; seçim yoksa hiçbiri (bayt aynı).

@@ -188,6 +188,9 @@ type chatStateTurn struct {
 	rows   []chatRow
 	steps  []string
 	picked int
+	// skills — v0.10.2501 (chat_skill_mode.go): skill kipi etkin turda duruma
+	// yazılacak küme; nil = kip kapalı (alan yazılmaz).
+	skills func() []string
 }
 
 // beginChatStateTurn — çözücüyü koşar ve isteği kapsamla günceller. Kapalıyken nil.
@@ -599,6 +602,9 @@ func (t *chatStateTurn) finalize() {
 			learned := c.Corrections[len(c.Corrections)-1]
 			t.learned = &learned
 		}
+	}
+	if t.skills != nil { // v0.10.2501 — alışverişin kendi skill kümesi (boşsa devraldığı)
+		c.Skills = t.skills()
 	}
 	c.Ledger = append([]chatFact(nil), t.facts...)
 	if len(c.Ledger) == 0 {

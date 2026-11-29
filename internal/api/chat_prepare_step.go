@@ -183,6 +183,9 @@ func (s *Server) loopTurnOne(ctx context.Context, prompt string, in stepInput, e
 	loopCatalogFrom(ctx).observe(cctx, sys, specs)                                                           // v0.10.2492 — yalnız ölçüm: modele gösterilen katalog / istem boyu (chat_loop_catalog.go)
 	turn, err := s.chatLoopTurn(cctx, sys, conv, specs, emit)
 	roundBudgetFrom(ctx).observe(turn, err)
+	if err == nil && in.V2 != nil && in.V2.LoopFirst != nil {
+		in.V2.LoopFirst.Skill.afterRound(specs, turn) // v0.10.2501 — skill kipi: ıska + tepe katalog (kapalıyken nil alıcı)
+	}
 	if err == nil && len(turn.ToolCalls) == 0 && in.Kind != stepDegenRetry { // v0.10.2339 — E2: cevap turu → Derin + zorla kipinde tek yeniden üretim kapısı
 		seamNoteLoopCall(ctx, s, cctx, sys, conv, specs, turn.Text) // v0.10.2340 — yeniden üretim de pencereye sığan (daraltılmış) konuşmayla
 	}

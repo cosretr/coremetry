@@ -134,6 +134,8 @@ type evalJob struct {
 	verifyOverride string
 	// loopFirst — v0.10.2497: koşunun konuşma turları döngü-önce kipinde (false = canlı ayar).
 	loopFirst bool
+	// skillMode — v0.10.2501: koşunun skill kipi zorlaması ("" = canlı ayar).
+	skillMode string
 	// researchProfile — v0.10.2365 (S6): konuşma kipi turlarında profil ayrımının
 	// araştırma profili ("" = ayrım yok). Yalnız değerlendirmede okunur.
 	researchProfile string
@@ -351,6 +353,10 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		// yok / false = canlı ayar). Canlı ayara ve kullanıcılara dokunmaz;
 		// tek turlu vakalar okumaz.
 		LoopFirst bool `json:"loopFirst"`
+		// SkillMode — v0.10.2501 (loop-first-spec 1.2 madde 1): döngü-önce
+		// turun skill kipini (off | server | model) YALNIZ bu koşu için zorlar;
+		// boş = canlı ayar. "loopFirst": true olmadan gelen değer 400.
+		SkillMode string `json:"skillMode"`
 		// Concurrency — v0.10.2468: 1..3 eşzamanlı vaka (0 = 1, ardışık).
 		Concurrency int `json:"concurrency"`
 		// ConversationSet — v0.10.2496: konuşma kümesinin seti. "" = mevcut
@@ -361,6 +367,11 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	// Boş gövde = tümü (FE düğmesi seçim yokken gövdesiz gönderebilir).
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
 		writeJSONError(w, http.StatusBadRequest, "geçersiz JSON: "+err.Error())
+		return
+	}
+	in.SkillMode = strings.TrimSpace(in.SkillMode)
+	if in.SkillMode != "" && (!chstore.ValidCosreSkillMode(in.SkillMode) || !in.LoopFirst) { // v0.10.2501
+		writeJSONError(w, http.StatusBadRequest, `skillMode: off | server | model ("loopFirst": true ile birlikte)`)
 		return
 	}
 	in.Verification = strings.TrimSpace(in.Verification)
@@ -505,6 +516,7 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	job.styleOverride = in.Style             // v0.10.2331
 	job.verifyOverride = in.Verification     // v0.10.2339
 	job.loopFirst = in.LoopFirst             // v0.10.2497
+	job.skillMode = in.SkillMode             // v0.10.2501
 	job.researchProfile = in.ResearchProfile // v0.10.2365
 	job.concurrency = concurrency            // v0.10.2468
 	evalJobs.running = job
@@ -535,6 +547,9 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.LoopFirst { // v0.10.2497 — koşuya özel döngü-önce zorlaması
 		details += " loopFirst=true"
+		if in.SkillMode != "" { // v0.10.2501
+			details += " skillMode=" + in.SkillMode
+		}
 	}
 	if in.Verification != "" { // v0.10.2339 — koşuya özel doğrulama zorlaması
 		details += " verification=" + in.Verification

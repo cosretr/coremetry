@@ -54,7 +54,8 @@ func parallelToolEligible(name string, schemas map[string]map[string]any, extern
 	// tahliyesi sıralı döngüde (srs.clampForLoop) olur — erken okuma sıralı
 	// koşudan farklı sonuç verebilir, o yüzden ön-yürütülmez.
 	return !mcptools.ConversationStateTools[name] && !mcptools.IsCompositeEvidenceTool(name) && !isCodeReadTool(name) &&
-		name != mcptools.ReadStoredResultToolName
+		name != mcptools.ReadStoredResultToolName &&
+		name != mcptools.LoadSkillToolName // v0.10.2501 — load_skill'i döngü sıralı gövdede cevaplar
 }
 
 // parallelCand — plan girdisi (bir çağrı).

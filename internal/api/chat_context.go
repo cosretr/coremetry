@@ -42,6 +42,10 @@ type ChatContext struct {
 	RangeS        int64 `json:"rangeS,omitempty"`
 	RangeExplicit bool  `json:"rangeExplicit,omitempty"`
 	ErrorsOnly    bool  `json:"errorsOnly,omitempty"`
+	// Skills — v0.10.2501 (loop-first-spec 1.2 madde 5): son döngü-önce
+	// alışverişin KENDİ skill kümesi; devam sorusu bunu devralır. Yalnız skill
+	// kipi etkin turda yazılır.
+	Skills []string `json:"skills,omitempty"`
 	// Filters — son aramanın attribute süzgeçleri; SearchText — aranan değer.
 	Filters    []chstore.FilterExpr `json:"filters,omitempty"`
 	SearchText string               `json:"searchText,omitempty"`

@@ -203,14 +203,20 @@ func (x *chatExchange) noteLoopFirst() {
 type loopFirstStep struct {
 	// External — dış MCP araç adları: kayıt dışıdır, daraltılmaz ve tavana sayılmaz.
 	External map[string]bool
+	// Skill — v0.10.2501 (chat_skill_mode.go): skill kipi etkin turun durumu;
+	// nil = kip kapalı (12 araçlık liste, bayt aynı).
+	Skill *skillTurn
 }
 
 // step — açık turda plan işareti; kapalıyken nil (zincir bayt aynı).
-func (lf loopFirstTurn) step(external map[string]bool) *loopFirstStep {
+func (lf loopFirstTurn) step(external map[string]bool, sk *skillTurn) *loopFirstStep {
 	if !lf.On {
 		return nil
 	}
-	return &loopFirstStep{External: external}
+	if sk != nil {
+		sk.external = external
+	}
+	return &loopFirstStep{External: external, Skill: sk}
 }
 
 // loopFirstKeepOrder — tavan dolunca listede KALMA önceliği (ilk = en son
@@ -273,6 +279,9 @@ func loopFirstOffer(specs []copilot.ToolSpec, conv []copilot.ChatMessage, extern
 func loopFirstPlan(in stepInput, p stepPlan) stepPlan {
 	if in.V2 == nil || in.V2.LoopFirst == nil {
 		return p
+	}
+	if sk := in.V2.LoopFirst.Skill; sk != nil {
+		return sk.plan(in, p) // v0.10.2501 — skill kipi: çekirdek + etkin skill'ler, 16 araç tavanı
 	}
 	src := p.Specs
 	if src == nil {
@@ -384,6 +393,9 @@ func (s *Server) runLoopFirstPastedID(ctx context.Context, emit func(string, any
 	} else {
 		out.skipped = 1
 		emit("step-result", skippedStepResult(stepN, tool, content, oc.Kind))
+	}
+	if lft := lfTurnFrom(ctx); lft != nil && oc.Executed {
+		lft.next.note(tool, isErr) // v0.10.2501 — sonraki adım çiplerinin tetikleyicisi (kapalıyken no-op)
 	}
 	lfTurnFrom(ctx).drainTo(emit, stateTurnFrom(ctx)) // trace kanıt kartı: model başka araç çağırmazsa döngü boşaltmaz
 	content, _ = clampToolResultForLoopScaled(v2LoopPlanFrom(ctx), content, s.evidenceScale(ctx))

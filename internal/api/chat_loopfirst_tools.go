@@ -503,6 +503,9 @@ type lfTurn struct {
 	mu      sync.Mutex
 	pending []lfOut // henüz akışa yazılmamış paylar
 	outs    []lfOut // akışa yazılmış rota payları (kart + çipler); yalnız tur gorutini
+	// next — v0.10.2501 (chat_next_steps.go): sonraki adım çipleri; nil = ayar
+	// kapalı (cevap olayı aynen). Yalnız tur gorutini yazar ve okur.
+	next *nextSteps
 }
 
 type lfTurnKey struct{}
@@ -558,6 +561,7 @@ func (t *lfTurn) decorate(ans map[string]any, asked []string) {
 	if t == nil {
 		return
 	}
+	defer t.next.apply(ans, asked) // v0.10.2501 — sonraki adım çipleri, mevcut çiplerden SONRA karar verir (kapalıyken no-op)
 	var chips []chatFollowup
 	carded := false
 	for _, o := range t.outs {

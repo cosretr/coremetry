@@ -1233,6 +1233,23 @@ export const EN: Record<string, string> = {
   // `|` in a prompt marks where the caret lands (the user types the name).
   'cosre.ev.hop.baseline':       'Baseline comparison', // CoSRE phase D — compare_baseline evidence chip
   'cosre.ev.hop.baseline_chart': 'Baseline chart',
+  // v0.10.2501 — CoSRE sonraki adım çipleri (sunucu kuralı: internal/api/chat_next_steps.go; EN label + question).
+  'cosre.next.compare_yesterday': 'Compare with yesterday',
+  'cosre.next.compare_yesterday.ask': 'How is {subject} today compared with yesterday?',
+  'cosre.next.failing_traces': 'Show failing traces',
+  'cosre.next.failing_traces.ask': 'Show the failing traces of {subject}',
+  'cosre.next.dependencies': 'Look at dependencies',
+  'cosre.next.dependencies.ask': 'Look at the dependencies of {subject}',
+  'cosre.next.error_logs': 'Look at error logs',
+  'cosre.next.error_logs.ask': 'Look at the error logs of {subject}',
+  'cosre.next.deploys': 'Look at recent deploys',
+  'cosre.next.deploys.ask': 'Look at the recent deploys of {subject}',
+  'cosre.next.problems': 'Open problems',
+  'cosre.next.problems.ask': 'Show the open problems of {subject}',
+  'cosre.next.top_errors': 'Top error sources',
+  'cosre.next.top_errors.ask': 'Which services have the most errors?',
+  'cosre.next.trace_logs': 'Logs of this trace',
+  'cosre.next.trace_logs.ask': 'Show the logs of trace {subject}',
   'cosre.cap.aria':             'What CoSRE can do',
   'cosre.cap.tryHint':          'Fills the box with an example — edit it, then send',
   'cosre.cap.wiki':             'I can search the company wiki — e.g. “@wiki payments cache refresh most common errors”', // v0.10.1368

@@ -84,8 +84,13 @@ type stateResolveIn struct {
 // stateResolveOut — çözücü çıktısı. Next = bu turun durumu (kalıcı alanlar
 // dahil); bayraklar bu turun ne söylediğini ve neyin devralınacağını taşır.
 type stateResolveOut struct {
-	Next           ChatContext
-	Stale          bool // önceki durum TTL dışıydı — yok sayıldı
+	Next  ChatContext
+	Stale bool // önceki durum TTL dışıydı — yok sayıldı
+	// Follow — v0.10.2501: tur önceki kapsamı devralır (devam sorusu ya da
+	// kabul edilen öneri); skill kipi önceki skill kümesini bununla devralır.
+	// PrevService — çözümden ÖNCEKİ servis (servis değişimi devralmayı keser).
+	Follow         bool
+	PrevService    string
 	ServiceSet     bool
 	EnvSet         bool
 	WindowSet      bool
@@ -122,7 +127,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		in.Loc = time.UTC
 	}
 	prev, stale := freshChatState(in.Prev, in.Now)
-	out := stateResolveOut{Next: prev, Stale: stale}
+	out := stateResolveOut{Next: prev, Stale: stale, PrevService: prev.Service}
 	norm := normalizeGuidedMsg(strings.TrimSpace(in.Question))
 	toks := guidedTokens(norm)
 	out.AddressMarked = addressMarker(toks)
@@ -136,6 +141,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.InheritService = prev.Service != ""
 		out.InheritEnv = prev.Env != ""
 		out.InheritWindow = prev.RangeExplicit && prev.RangeS > 0
+		out.Follow = true
 		return out
 	}
 	out.Next.Offer = nil
@@ -178,6 +184,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.Next.Problem = v
 	}
 	follow := in.HasPrior && inheritsScope(in.Question, norm, toks)
+	out.Follow = follow
 	out.InheritService = follow && !out.ServiceSet && prev.Service != ""
 	out.InheritEnv = follow && !out.EnvSet && prev.Env != ""
 	out.InheritWindow = follow && !out.WindowSet && prev.RangeExplicit && prev.RangeS > 0

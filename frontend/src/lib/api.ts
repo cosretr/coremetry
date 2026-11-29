@@ -1512,7 +1512,12 @@ export const api = {
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loopPrompt }),
     }),
-  putCosreConversationSwitch: (field: 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint' | 'fastThinking', on: boolean) =>
+  // v0.10.2501 — döngü-önce turun skill kipi (off | server | model).
+  putCosreConversationSkillMode: (skillMode: 'off' | 'server' | 'model') =>
+    request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skillMode }),
+    }),
+  putCosreConversationSwitch: (field: 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint' | 'fastThinking' | 'followUps', on: boolean) =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }),
     }),

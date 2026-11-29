@@ -983,6 +983,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	ctx = mcptools.WithToolset(ctx, toolset)
 	// v0.10.1451 — yerli katalog kurucusu (araç setine göre); localOnly yerel
 	// profile geçerse o profilin araç setiyle bir kez daha çağrılır (aşağıda).
+	// v0.10.2501 — skill kipi (chat_skill_mode.go): alışveriş başına bir kez, model çağrısı yok; kapalıyken nil.
+	sk := chatSkillTurn(lf, evm, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx}, stt, xch)
 	nativeTools := func(toolset string) ([]mcp.Tool, bool) {
 		tools := toolsForRole(mcptools.ChatToolListFor(s.mcpDeps(), toolset), role) // v0.10.993 — dış-yalnız araçlar (bubble_up) hariç
 		if cosreV2Marked(ctx) {
@@ -999,7 +1001,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		if lf.On {
 			// v0.10.2497 — döngü-önce tur: evren audit tablosunun 12 aracı (beşi yukarıdaki
 			// listeden adıyla, yedisi guided demetlerini saran araçlar; chat_loopfirst_tools.go).
-			tools = s.loopFirstCatalog(tools, role)
+			tools = sk.catalog(s.loopFirstCatalog(tools, role), tools) // v0.10.2501 — skill kipinde + load_skill ve uzman salt-okur araçlar
 		}
 		// v0.10.1050 — read_source_code YALNIZ panel trace takibinde ve oturum
 		// kullanıcısına (API token'ı değil) (chat_source_code.go). Katalog/spec/prompt
@@ -1147,7 +1149,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	var lfc *lfTurn
 	if lf.On {
 		xch.noteLoopFirst()
-		lfc = &lfTurn{}
+		lfc = &lfTurn{next: newNextSteps(stt)} // v0.10.2501 — sonraki adım çipleri (followUps kapalıyken nil)
 		ctx = withLFTurn(ctx, lfc)
 		emit = lfc.wrapAnswer(emit, chatUserTexts(req.Messages))
 	}
@@ -1417,7 +1419,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		}
 		v2p.Gate = s.newScopeGate(ctx, us, lastUserText(req.Messages), []string{req.Context.Service, toolScope.Service}, cst.ctx, isTraceFollowUp, exchangeID) // v0.10.2355 — S1 kapsam kararı (evidence off: nil)
 		v2p.Evidence = newEvidenceTurn(ctx, lastUserText(req.Messages))                                                                                        // v0.10.2360 — S3 kanıt blokları (off: nil)
-		v2p.LoopFirst = lf.step(extNames)                                                                                                                      // v0.10.2497 — döngü-önce turun listesi prepareStep'te (kapalı: nil)
+		v2p.LoopFirst = lf.step(extNames, sk)                                                                                                                  // v0.10.2497 — döngü-önce turun listesi prepareStep'te (kapalı: nil)
 		ctx = withV2LoopPlan(ctx, v2p)
 		xch.verify.addText(v2p.Addendum) // v0.10.2327 — kapsam eki (takım servisleri) kanıta
 	}
@@ -1527,7 +1529,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// (prRec.serve) ve aynı turda aynı araç + argüman (önbellek / tekrar muhafızı).
 	freeN := 0
 	loopSeen := map[string]bool{}
-	freeCall := func(tc copilot.ToolCall) bool { return loopCallFree(prRec, loopSeen, tc, time.Now()) }
+	freeCall := func(tc copilot.ToolCall) bool {
+		return (sk != nil && tc.Name == mcptools.LoadSkillToolName) || loopCallFree(prRec, loopSeen, tc, time.Now()) // v0.10.2501 — load_skill bütçeden düşmez
+	}
 	// v0.10.948 — bütçe sessiz değil: operatör döngünün sınırını baştan görür,
 	// dolunca da ne kadarının kullanıldığını (chat_loop_steps.go).
 	emit("step", chatBudgetStep(chatBudgetLabelTR(maxCalls, maxRounds), chatBudget{MaxCalls: maxCalls, MaxRounds: maxRounds})) // v0.10.1594 — yapısal bütçe
@@ -1765,6 +1769,15 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				apPending.refund++
 				continue
 			}
+			// v0.10.2501 — load_skill'i döngü cevaplar: araç bütçesinden düşmez; künyeye, deftere ve tıkanma sayacına girmez.
+			if content, isErr, ok := sk.serveLoad(tc, round >= maxRounds-1); ok {
+				n := emitStepChipInput(emit, tc.Name, string(tc.Input), "", tc.Input)
+				callsLeft = chargeFix(callsLeft, wasFree, true)
+				freeN++
+				emit("step-result", loadSkillStepResult(n, content, isErr))
+				results = append(results, copilot.ToolResult{CallID: tc.ID, Name: tc.Name, IsError: isErr, Content: content})
+				continue
+			}
 			// v0.9.1181 (Faz 4.3) — çipin kimliği. `step` tool ÇALIŞMADAN
 			// önce çıkar (ilerleme geri bildirimi), sonuç ise çalıştıktan
 			// sonra ayrı bir olayla; ikisini bu sayı eşler. Tur içindeki
@@ -1876,6 +1889,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// v0.10.2497 — döngü-önce araçlarının sunucu yazımı grafik çitleri, rota
 			// bağlantıları ve sarılan demetin görsel olayları (guided yolun aynı olay
 			// türleriyle yeniden yayınlanır; toplayıcı, kip kapalıyken nil alıcı → boş).
+			if lfc != nil {
+				lfc.next.note(tc.Name, oc.IsError) // v0.10.2501 — sonraki adım çiplerinin tetikleyicisi
+			}
 			if lfCharts, lfLinks := lfc.drainTo(emit, stt); len(lfCharts)+len(lfLinks) > 0 {
 				for _, blk := range lfCharts {
 					if !chartSeen[blk] {

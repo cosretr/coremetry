@@ -477,6 +477,7 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 		Verification: verif,         // v0.10.2339
 		Evidence:     c.Evidence,    // v0.10.2360
 		LoopFirst:    job.loopFirst, // v0.10.2497 — yalnız bu koşu (false = canlı ayar)
+		SkillMode:    job.skillMode, // v0.10.2501 — yalnız bu koşu ("" = canlı ayar)
 	}
 	tr.Style, tr.StyleForced = evalStyleLabel(style)
 	tr.Verification, tr.VerificationForced = evalVerifyLabel(verif)

@@ -31,6 +31,16 @@ type Skill struct {
 	// Source — kaydın kökeni: "builtin" (bu dosya). Operatör skill'i ileride
 	// ayrı kaynak adıyla gelir; içeriği güvenilmez veri sayılır (audit 4.4).
 	Source string
+	// v0.10.2501 — döngü-önce turun skill kipi (skill_mode.go;
+	// docs/cosre/loop-first-spec.md Bölüm 1). Trigger: load_skill açıklamasına
+	// giren tek satır (≤ 100 B, "<ad>: " önekiyle). ChatTools: 12 araçlık
+	// döngü-önce tablosundan, çekirdek dışı alt küme. Extra: aynı alanın eski
+	// sohbet kataloğundaki uzman SALT-OKUR araçları, ÖNCELİK sırasıyla
+	// (tamamlayıcı olan önde, döngü-önce aracının ikizi sonda); her araç tek
+	// skill'in Extra listesindedir. Talimat belgesi skilldocs/<ad>.txt.
+	Trigger   string
+	ChatTools []string
+	Extra     []string
 }
 
 // SkillSourceBuiltin — bu dosyadaki kayıtların kaynağı.
@@ -73,7 +83,11 @@ var CoreTools = []string{
 // Skills — sabit sıra (seçici çıktısı ve künye bu sırayla).
 var Skills = []Skill{
 	{
-		Name:         SkillHealth,
+		Name:      SkillHealth,
+		Trigger:   "takım ve filo sağlığı, en çok hata veren servis ya da operasyon, iki pencere kıyası",
+		ChatTools: []string{LFTeamOverviewName, LFTopErrorsName, LFCompareWindowsName},
+		Extra: []string{"get_operation_health", EndpointMetricsName, EndpointLookupName, "list_slo_status", ServiceHealthSweepName,
+			"list_operations", "list_services", "list_teams", "get_team_services", ListMyServicesName, "get_service_health"},
 		Description:  "Servis / operasyon / endpoint sağlığı, takım ve SLO durumu, RED kıyası (triage).",
 		Instructions: "Önce tek çağrılık sağlık özetini al; derin tarama yalnız istenince ya da özet sorun gösterince.",
 		Source:       SkillSourceBuiltin,
@@ -84,7 +98,12 @@ var Skills = []Skill{
 		},
 	},
 	{
-		Name:         SkillTraces,
+		Name:      SkillTraces,
+		Trigger:   "trace bulma, yavaş ya da hatalı istek, tek trace açıklaması",
+		ChatTools: []string{FindTracesName, ExplainTraceName},
+		Extra: []string{"trace_stats", "get_trace", PivotFromTraceName, TraceWhereName, "get_linked_traces", "get_metrics_for_span",
+			"get_exemplar_traces", "describe_attributes", "find_attribute_by_value", OracleOperationToolName,
+			"find_trace_by_span", "find_trace_by_request_id", TracesSearchName, queryTracesName},
 		Description:  "Trace bulma, açma ve açıklama; öznitelik / değer çözümü; trace'ten pod, log ve metriğe geçiş.",
 		Instructions: "Önce sayıları (trace_stats) sonra örnek trace'i al; tek trace için kritik yol ve hata span'i.",
 		Source:       SkillSourceBuiltin,
@@ -97,6 +116,9 @@ var Skills = []Skill{
 	},
 	{
 		Name:         SkillLogs,
+		Trigger:      "log satırı, hata logu, istek ya da trace kimliğinin logları",
+		ChatTools:    []string{SearchLogsV2Name, ExplainTraceName},
+		Extra:        []string{"get_log_histogram", "log_patterns", ExplainLogSpikeName, "get_logs_for_trace", "list_log_fields", GetLogAnomaliesName, queryLogsName},
 		Description:  "Log satırları, log alanları, histogram, log desenleri ve log artışı açıklaması.",
 		Instructions: "Alan adını önce doğrula; sayı için histogram, mesaj için satır ya da desen.",
 		Source:       SkillSourceBuiltin,
@@ -106,7 +128,11 @@ var Skills = []Skill{
 		},
 	},
 	{
-		Name:         SkillMetrics,
+		Name:      SkillMetrics,
+		Trigger:   "CPU, bellek, pod ve JVM metriği, grafik, PromQL",
+		ChatTools: []string{LFMetricChartName, LFCompareWindowsName},
+		Extra: []string{"get_pod_health", "list_metric_names", "cluster_metric", "list_pods", "list_workloads", "list_namespaces",
+			"list_clusters", "render_chart", queryMetricsName},
 		Description:  "Metrik serileri, pod / JVM / küme kaynak kullanımı, Kubernetes envanteri ve grafik.",
 		Instructions: "Metrik adını ve etiketlerini önce doğrula; aile sorgusu PromQL'siz yeterliyse onu kullan.",
 		Source:       SkillSourceBuiltin,
@@ -117,6 +143,9 @@ var Skills = []Skill{
 	},
 	{
 		Name:         SkillChanges,
+		Trigger:      "deploy, sürüm, öncesi-sonrası kıyas, vardiyada ne oldu",
+		ChatTools:    []string{LFCompareWindowsName, LFProblemsName},
+		Extra:        []string{"list_deploys", "get_deploy_diff", "get_correlated_changes", "list_deployments", CompareBaselineName, "compare_periods", "list_environments"},
 		Description:  "Deploy / sürüm / rollout geçmişi, deploy öncesi-sonrası kıyas, olay anındaki değişiklikler.",
 		Instructions: "Sürüm dizesini listeden al, sonra öncesi-sonrası RED kıyası.",
 		Source:       SkillSourceBuiltin,
@@ -125,7 +154,11 @@ var Skills = []Skill{
 		},
 	},
 	{
-		Name:         SkillTopology,
+		Name:      SkillTopology,
+		Trigger:   "bağımlılık, kim kimi çağırıyor, çağrı yolu ve yayılma",
+		ChatTools: []string{LFDependenciesName, FindTracesName},
+		Extra: []string{"get_blast_radius", DependencyPathName, "get_db_health", "get_messaging_health", MessagingFlowName, RepoLookupName,
+			"get_topology", DownstreamCallsName},
 		Description:  "Bağımlılıklar, çağıran / çağrılan, etki alanı, veritabanı ve kuyruk sağlığı, Kubernetes yerleşimi.",
 		Instructions: "Önce doğrudan kenarlar; bozulan kaynak için en çok 3 atlamalı yol.",
 		Source:       SkillSourceBuiltin,
@@ -135,7 +168,12 @@ var Skills = []Skill{
 		},
 	},
 	{
-		Name:         SkillProblems,
+		Name:      SkillProblems,
+		Trigger:   "açık problem, kök neden, exception, hata grubu",
+		ChatTools: []string{LFProblemsName, LFTopErrorsName},
+		Extra: []string{"get_problem", "get_problem_root_cause", "list_exception_groups", "get_exception_samples", "similar_problems",
+			"list_problem_window_events", "get_correlation_evidence", "list_anomalies", "similar_incidents", ExplainMLEventName,
+			OpenProblemsName, "list_problems"},
 		Description:  "Açık problemler, olay penceresi, kök neden önerisi, anomaliler, exception grupları ve örnekleri, benzer olaylar.",
 		Instructions: "Hata oranı belirtidir; neden söylemeden önce exception örneğini ya da kök neden kanıtını oku.",
 		Source:       SkillSourceBuiltin,
@@ -147,6 +185,9 @@ var Skills = []Skill{
 	},
 	{
 		Name:         SkillKnowledge,
+		Trigger:      "runbook, doküman, nasıl yapılır, terim",
+		ChatTools:    []string{"search_knowledge"},
+		Extra:        []string{"get_runbook", "product_guide", "resolve_business_code", "get_capabilities", "build_link"},
 		Description:  "Runbook, doküman ve wiki araması, ürün rehberi, kaynak kod araması / okuma, iş kodu çözümü.",
 		Instructions: "Bilgi sorusunda telemetri aracı çağırma; kaynağı adıyla göster.",
 		Source:       SkillSourceBuiltin,

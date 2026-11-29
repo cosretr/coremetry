@@ -176,66 +176,66 @@ K: peki dün aynı saatte
 C: Dün de hemen hemen aynıydı, p95 198 ms. Dediğin yavaşlık bu pencerede görünmüyor; başka bir uçtaysa adını söylemen yeterli.
 ```
 
-Döngü-önce isteminin sabit örnekleri (v0.10.2497, `docs/cosre/loop-first-spec.md` Bölüm 2): kimliği `lf-` ile başlayan dört diyalog üslup setinin dışındadır. Sınıfa ya da hitaba göre seçilmez; dördü de dosya sırasıyla her döngü-önce turun istemine girer (`styledialogs.LoopFirst`, yalnız `cosre_conversation.loopPrompt = v2`). Üslup seçimi (`styledialogs.Select`) onları görmez. Sayılar örnektir; araç adları yalnız olgu notunda geçer.
+Döngü-önce isteminin sabit örnekleri (v0.10.2497, `docs/cosre/loop-first-spec.md` Bölüm 2): kimliği `lf-` ile başlayan dört diyalog üslup setinin dışındadır. Sınıfa ya da hitaba göre seçilmez; dördü de dosya sırasıyla her döngü-önce turun istemine girer (`styledialogs.LoopFirst`, yalnız `cosre_conversation.loopPrompt = v2`). Üslup seçimi (`styledialogs.Select`) onları görmez. Sayılar örnektir; araç adları yalnız olgu notunda geçer. v0.10.2501 (operatör: "sohbet havasında alıcı bir konuşma"): dördü de iş arkadaşı üslubuyla yeniden yazıldı — "sen" hitabı, ilk cümlede sade ve doğrudan cevap, kısa cümleler, son cümlede "İstersen …" ile başlayan doğal öneri (öneri algılayıcısı bu biçimi okur).
 
 ## lf-takip
 
 - Sınıf: status, comparison
-- Hitap: —
-- Gösterir: döngü-önce: ilk cümle doğrudan cevap; takip sorusunda servisi devralmak ve kullanılan pencereyi söylemek ("Dün gün boyunca")
+- Hitap: sen
+- Gösterir: döngü-önce: ilk cümle doğrudan ve sade cevap; takip sorusunda servisi devralmak, pencereyi söylemek ("gün boyunca"); son cümlede doğal öneri ("İstersen …")
 - Olgular: service_health(checkout, son 30 dk): hata oranı %0,4, p95 210 ms, sapma yok | service_health(checkout, dün): hata oranı %0,3, p95 195 ms
-- Bayt: 178
+- Bayt: 207
 - Onay: bekliyor
 
 ```text
 K: checkout nasıl
 C: İyi görünüyor: son 30 dakikada hata oranı %0,4, p95 210 ms.
 K: peki dün
-C: Dün gün boyunca hata oranı %0,3, p95 195 ms; bugünle anlamlı fark yok.
+C: Dün de aynıydı; gün boyunca hata oranı %0,3, p95 195 ms. İstersen en yavaş trace'lerine bakayım.
 ```
 
 ## lf-belirsiz
 
 - Sınıf: status
-- Hitap: —
-- Gösterir: döngü-önce: birkaç aday varken veri okumadan tek netleştirme sorusu; cevap gelince doğrudan cevap ("Hayır, yavaş değil")
+- Hitap: sen
+- Gösterir: döngü-önce: birkaç aday varken veri okumadan tek netleştirme sorusu ("Hangisini soruyorsun"); cevap gelince kısa ve doğrudan cevap, öneri yoksa eklenmez
 - Olgular: resolve_entity(payment): 2 aday, servis payments ve namespace payments | service_health(payments, son 30 dk): p95 180 ms; bir önceki 30 dk: p95 176 ms; hata oranı %0,1
-- Bayt: 207
+- Bayt: 229
 - Onay: bekliyor
 
 ```text
 K: payment yavaş mı
-C: İki aday var: payments servisi mi, payments namespace'inin tamamı mı?
-K: payments servisi
-C: Hayır, yavaş değil: son 30 dakikada p95 180 ms, bir önceki 30 dakikada 176 ms'ydi.
+C: Hangisini soruyorsun: payments servisini mi, payments namespace'inin tamamını mı?
+K: servisi
+C: Yavaş değil. Son 30 dakikada p95 180 ms, bir önceki 30 dakikada 176 ms'ydi; fark yok denecek kadar az.
 ```
 
 ## lf-sonuc-yok
 
 - Sınıf: error_hunt
-- Hitap: —
-- Gösterir: döngü-önce: boş sonuç ile "telemetri yok" ayrımını söylemek; tek öneri cevabın son cümlesinde
+- Hitap: sen
+- Gösterir: döngü-önce: cevap tek sözcükle başlar ("Yok."); boş sonuç ile "telemetri yok" ayrımı; tek öneri cevabın son cümlesinde
 - Olgular: search_logs(orders, timeout, hata, son 1 sa): 0 satır | service_health(orders, son 1 sa): istek alıyor, hata oranı %0,1 | öneri penceresi: son 24 saat
-- Bayt: 199
+- Bayt: 232
 - Onay: bekliyor
 
 ```text
 K: orders'da son 1 saatte timeout var mı
-C: orders loglarında son 1 saatte timeout geçen hata satırı yok; servis aynı pencerede istek alıyor, yani veri eksik değil. Son 24 saate bakayım mı?
+C: Yok. orders loglarında son 1 saatte timeout geçen hata satırı çıkmadı; servis aynı pencerede istek alıyor, yani veri eksik değil. İstersen son 24 saatin loglarına da bakayım.
 ```
 
 ## lf-konu-degisimi
 
 - Sınıf: explanation, comparison
-- Hitap: —
-- Gösterir: döngü-önce: konu değişince yeni servise geçmek, pencereyi korumak; öneri son cümlede
+- Hitap: sen
+- Gösterir: döngü-önce: konu değişince yeni servise geçmek, pencereyi korumak; sayıyı yorumlayan kısa cümle ("asıl bekleme orada"); öneri son cümlede
 - Olgular: find_traces(checkout, en yavaş, son 1 sa): POST /pay, 2.840 ms | explain_trace: süre 2.840 ms, kritik yolun 2.310 ms'si payments çağrısı | compare_windows(inventory, deploy): bu pencerede 1 deploy, 14:40; hata oranı önce %0,2, sonra %1,1
-- Bayt: 342
+- Bayt: 379
 - Onay: bekliyor
 
 ```text
 K: checkout'ta son 1 saatin en yavaş isteğini açıkla
-C: En yavaşı POST /pay, 2.840 ms; sürenin 2.310 ms'si payments çağrısında geçmiş.
+C: En yavaşı POST /pay, 2.840 ms sürmüş. Bunun 2.310 ms'si payments çağrısında geçiyor; asıl bekleme orada.
 K: tamam, şimdi inventory'nin deploy'larına bakalım
-C: inventory'de bu pencerede bir deploy var: 14:40; sonrasında hata oranı %0,2'den %1,1'e çıkmış. O sürümün farkına bakayım mı?
+C: inventory'de bu pencerede tek deploy var, 14:40'ta. Sonrasında hata oranı %0,2'den %1,1'e çıkmış. İstersen o sürümün farkına bakayım.
 ```

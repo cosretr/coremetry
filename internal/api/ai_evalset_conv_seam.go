@@ -73,6 +73,9 @@ type evalConvTurn struct {
 	// "loopFirst": true; turu döngü-önce kipinde koşturur (canlı ayara
 	// dokunmaz). chatLoopFirstTurn okur.
 	LoopFirst bool
+	// SkillMode — v0.10.2501: koşu isteğindeki "skillMode" (off | server |
+	// model; "" = canlı ayar). chatSkillMode okur.
+	SkillMode string
 
 	mu      sync.Mutex
 	evMode  string   // v0.10.2360 — turun koştuğu kanıt kipi ("" = karar koşmadı)

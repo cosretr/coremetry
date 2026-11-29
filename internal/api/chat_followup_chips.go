@@ -117,6 +117,10 @@ type chatFollowup struct {
 	// LongWait — v0.10.2466 (chat_long_wait.go): "daha uzun bekle" çipi; tık
 	// Text'i + context.longWait=true gönderir (okumalar uzun bütçeyle).
 	LongWait bool `json:"longWait,omitempty"`
+	// Subject — v0.10.2501 (chat_next_steps.go): sonraki adım çipinin öznesi
+	// (servis adı ya da trace kimliği). Önyüz, çipin türüyle (Kind) kataloğundan
+	// çizdiği etiket ve sorudaki "{subject}" yer tutucusunu bununla doldurur.
+	Subject string `json:"subject,omitempty"`
 }
 
 // followupPick — v0.10.1515: seçici çipinin yükü. Template "{service}" yer

@@ -34,8 +34,12 @@ func TestLoopSettingsDefaultOnEndToEnd(t *testing.T) {
 		t.Fatalf("araç turu + cevap turu bekleniyordu: %d model çağrısı", len(run.bodies))
 	}
 	offered := lfOfferedTools(t, run.bodies[0])
-	if len(offered) == 0 || len(offered) > mcptools.LoopFirstMaxTools || !containsString(offered, mcptools.LFServiceHealthName) {
-		t.Fatalf("varsayılanla döngü-önce kataloğu sunulmalı: %v", offered)
+	// v0.10.2501 — varsayılan skill kipi server: çekirdek + seçili skill + load_skill, en çok 16 araç.
+	if d.SkillMode != chstore.CosreSkillModeServer {
+		t.Fatalf("varsayılan skillMode server olmalı: %q", d.SkillMode)
+	}
+	if len(offered) == 0 || len(offered) > mcptools.SkillMaxTools || !containsString(offered, mcptools.LFServiceHealthName) || !containsString(offered, mcptools.LoadSkillToolName) {
+		t.Fatalf("varsayılanla döngü-önce kataloğu (skill kipi) sunulmalı: %v", offered)
 	}
 	head := copilot.SystemPromptLoopFirst()
 	if sys := lfSystemPrompt(t, run.bodies[0]); !strings.HasPrefix(sys, head[:strings.Index(head, "\n1. ")]) {
