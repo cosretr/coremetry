@@ -103,6 +103,7 @@ func promptRegistry() map[string]promptClass {
 		"ChatAgentLoop.simple": classTurkishNative,
 		// v0.10.2337 — v2 üslup varyantları (örnekle üslup).
 		"ChatStyle":         classTurkishNative,
+		"LoopFirst":         classTurkishNative, // v0.10.2497 — döngü-önce istem varyantı
 		"GuidedChatStyle":   classDirective,
 		"GeneralChatStyle":  classTurkishNative,
 		"ShiftSummary":      classTurkishNative,
@@ -152,6 +153,7 @@ func promptTexts() map[string]string {
 		"DrawerChat":      SystemPromptDrawerChat(), "Chat": SystemPromptChat(),
 		"ChatRoundCap": SystemPromptChatRoundCap(), "ChatAgentLoop": SystemPromptChatAgentLoop(),
 		"ChatAgentLoop.simple": SystemPromptChatAgentLoopFor(true),                                                                                            // v0.10.1302
+		"LoopFirst":            SystemPromptLoopFirst(),                                                                                                       // v0.10.2497
 		"ChatStyle":            SystemPromptChatStyle(), "GuidedChatStyle": SystemPromptGuidedChatStyle(), "GeneralChatStyle": SystemPromptGeneralChatStyle(), // v0.10.2337
 		"RCAVerdict":    SystemPromptRCAVerdict(),
 		"ServiceReport": SystemPromptServiceReport(), // v0.10.1337

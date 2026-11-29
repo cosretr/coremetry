@@ -9585,6 +9585,11 @@ export interface CosreConversationSettings {
   errorSignalThreshold?: number;
   /** v0.10.2495 (loop-first audit dilim 1) — araç taşıma: v1 (varsayılan) | v2 (kesik / boş tur cevap sayılmaz). */
   toolTransport?: 'v1' | 'v2';
+  /** v0.10.2497 (loop-first audit dilim 3) — döngü-önce tur kipinin kitlesi; yok = all (v0.10.2497 varsayılanı). `team` kitlesi loopFirstTeams listesindeki takımlardır (boş = kimse). */
+  loopFirst?: 'off' | 'admin' | 'team' | 'all';
+  loopFirstTeams?: string[];
+  /** v0.10.2497 (loop-first audit dilim 4) — döngü-önce turun istem varyantı; v2 = en çok 10 kural + dört örnek diyalog. Yalnız döngü-önce turda okunur. */
+  loopPrompt?: 'v1' | 'v2';
   updatedBy?: string;
   updatedAt?: string;
 }

@@ -1497,6 +1497,21 @@ export const api = {
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toolTransport }),
     }),
+  // v0.10.2497 — loop-first audit dilim 3: döngü-önce tur kipinin kitlesi (off varsayılan).
+  putCosreConversationLoopFirst: (loopFirst: 'off' | 'admin' | 'team' | 'all') =>
+    request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loopFirst }),
+    }),
+  // v0.10.2497 — `team` kitlesinin takım kimlikleri (tam liste; boş dizi = kimse).
+  putCosreConversationLoopFirstTeams: (loopFirstTeams: string[]) =>
+    request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loopFirstTeams }),
+    }),
+  // v0.10.2497 — loop-first audit dilim 4: döngü-önce turun istem varyantı.
+  putCosreConversationLoopPrompt: (loopPrompt: 'v1' | 'v2') =>
+    request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loopPrompt }),
+    }),
   putCosreConversationSwitch: (field: 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint', on: boolean) =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }),

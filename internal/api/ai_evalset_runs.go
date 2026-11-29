@@ -132,6 +132,8 @@ type evalJob struct {
 	styleOverride *bool
 	// verifyOverride — v0.10.2339 (E2): koşunun doğrulama zorlaması ("" = vaka / canlı ayar).
 	verifyOverride string
+	// loopFirst — v0.10.2497: koşunun konuşma turları döngü-önce kipinde (false = canlı ayar).
+	loopFirst bool
 	// researchProfile — v0.10.2365 (S6): konuşma kipi turlarında profil ayrımının
 	// araştırma profili ("" = ayrım yok). Yalnız değerlendirmede okunur.
 	researchProfile string
@@ -344,6 +346,11 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		// ResearchProfile — v0.10.2365 (S6): konuşma kipi turları "bu profil
 		// araştırır → koşunun profili anlatır" düzeninde koşar; yok = tek profil.
 		ResearchProfile string `json:"researchProfile"`
+		// LoopFirst — v0.10.2497 (loop-first audit dilim 3): konuşma kipi
+		// turlarını YALNIZ bu koşu için döngü-önce kipinde koşturur (true;
+		// yok / false = canlı ayar). Canlı ayara ve kullanıcılara dokunmaz;
+		// tek turlu vakalar okumaz.
+		LoopFirst bool `json:"loopFirst"`
 		// Concurrency — v0.10.2468: 1..3 eşzamanlı vaka (0 = 1, ardışık).
 		Concurrency int `json:"concurrency"`
 		// ConversationSet — v0.10.2496: konuşma kümesinin seti. "" = mevcut
@@ -497,6 +504,7 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		toolsetOverride: in.Toolset, toolset: s.evalRunToolset(cases, in.Toolset)} // v0.10.1311
 	job.styleOverride = in.Style             // v0.10.2331
 	job.verifyOverride = in.Verification     // v0.10.2339
+	job.loopFirst = in.LoopFirst             // v0.10.2497
 	job.researchProfile = in.ResearchProfile // v0.10.2365
 	job.concurrency = concurrency            // v0.10.2468
 	evalJobs.running = job
@@ -524,6 +532,9 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Style != nil { // v0.10.2331 — koşuya özel üslup zorlaması
 		details += fmt.Sprintf(" style=%v", *in.Style)
+	}
+	if in.LoopFirst { // v0.10.2497 — koşuya özel döngü-önce zorlaması
+		details += " loopFirst=true"
 	}
 	if in.Verification != "" { // v0.10.2339 — koşuya özel doğrulama zorlaması
 		details += " verification=" + in.Verification

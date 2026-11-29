@@ -20,7 +20,7 @@ import (
 
 // SetVersion — setin sürümü; bir diyalog eklenince, çıkınca ya da metni
 // değişince artar (değerlendirme raporu ve istem sürümü bunu okur).
-const SetVersion = "2026-11-18.2"
+const SetVersion = "2026-11-29.1"
 
 // MaxDialogBytes — tek diyaloğun modele giden metninin tavanı (audit C satırı).
 const MaxDialogBytes = 450
@@ -70,7 +70,39 @@ func (d Dialog) HasClass(c string) bool {
 //go:embed dialogs.txt
 var raw string
 
-var set = mustParse(raw)
+// LoopFirstPrefix — v0.10.2497 (docs/cosre/loop-first-spec.md Bölüm 2):
+// döngü-önce isteminin dört SABİT örneğinin kimlik öneki. Aynı dosyada
+// durur (tek kopya, aynı inceleme dizini) ama üslup setinin dışındadır:
+// All / ByID / Select onları görmez (üslup açıkken bugünkü istem baytı
+// değişmez), LoopFirst onları dosya sırasıyla verir.
+const LoopFirstPrefix = "lf-"
+
+var set, loopFirstSet = splitLoopFirst(mustParse(raw))
+
+// splitLoopFirst — SAF: dosya sırası korunarak (üslup seti, döngü-önce örnekleri).
+func splitLoopFirst(all []Dialog) (style, loopFirst []Dialog) {
+	for _, d := range all {
+		if strings.HasPrefix(d.ID, LoopFirstPrefix) {
+			loopFirst = append(loopFirst, d)
+		} else {
+			style = append(style, d)
+		}
+	}
+	return style, loopFirst
+}
+
+// LoopFirst — döngü-önce isteminin sabit örnekleri, dosya sırasıyla (kopya).
+// Sınıfa ve hitaba göre seçim yoktur: dördü de her döngü-önce turda gider.
+func LoopFirst() []Dialog { return append([]Dialog(nil), loopFirstSet...) }
+
+// LoopFirstTexts — LoopFirst'ün modele giden metinleri.
+func LoopFirstTexts() []string {
+	out := make([]string, 0, len(loopFirstSet))
+	for _, d := range loopFirstSet {
+		out = append(out, d.Text)
+	}
+	return out
+}
 
 // All — set, dosya sırasıyla (kopya).
 func All() []Dialog { return append([]Dialog(nil), set...) }

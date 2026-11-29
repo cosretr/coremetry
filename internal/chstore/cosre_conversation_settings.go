@@ -69,6 +69,11 @@ package chstore
 //     WhenNot; api/copilot_chat.go spec kurucusu). v1'de istek bayt aynı.
 //     `cosre_v2` kapısına BAĞLI DEĞİL (v1 ve v2 döngüsü aynı kataloğu kurar).
 //
+//   - loopFirst / loopFirstTeams — v0.10.2497 (loop-first audit dilim 3):
+//     döngü-önce tur kipinin kitlesi, off | admin | team | all; varsayılan
+//     off. `team` kitlesi loopFirstTeams listesindeki takımların üyeleridir
+//     (boş liste = kimse). Kitle tek işlevde çözülür (api/chat_loop_first.go).
+//
 // Her şey ayrıca `cosre_v2` bayrağının arkasındadır (genel kapı; traceExplainStyle hariç). Şablon
 // ai_general_questions.go: boot'ta yükle + 30 s cfgRefresh, süreç-içi atomic;
 // yazma yolu api/cosre_conversation_settings.go (admin PUT + audit).
@@ -149,6 +154,79 @@ func ValidCosreToolTransport(v string) bool {
 	return v == CosreToolTransportV1 || v == CosreToolTransportV2
 }
 
+// Döngü-önce tur kipinin kitlesi (v0.10.2497, loop-first audit dilim 3).
+const (
+	CosreLoopFirstOff   = "off"
+	CosreLoopFirstAdmin = "admin"
+	CosreLoopFirstTeam  = "team"
+	CosreLoopFirstAll   = "all"
+)
+
+// ValidCosreLoopFirst — SAF: kapalı küme.
+func ValidCosreLoopFirst(v string) bool {
+	return v == CosreLoopFirstOff || v == CosreLoopFirstAdmin || v == CosreLoopFirstTeam || v == CosreLoopFirstAll
+}
+
+// Döngü-önce istem varyantı (v0.10.2497, loop-first audit dilim 4).
+const (
+	CosreLoopPromptV1 = "v1"
+	CosreLoopPromptV2 = "v2"
+)
+
+// ValidCosreLoopPrompt — SAF: kapalı küme.
+func ValidCosreLoopPrompt(v string) bool {
+	return v == CosreLoopPromptV1 || v == CosreLoopPromptV2
+}
+
+// Döngü-önce takım listesi tavanları.
+const (
+	LoopFirstTeamsMax     = 32
+	LoopFirstTeamMaxBytes = 128
+)
+
+// NormalizeLoopFirstTeams — SAF: kırpılmış, boşsuz, tekil takım kimliği
+// listesi (ilk yazım korunur; karşılaştırma harf duyarsız). Kimlik kullanıcı
+// dizinindeki takım değeridir (users.team). Tavan ya da kontrol karakteri
+// hata; boş liste nil.
+func NormalizeLoopFirstTeams(in []string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, t := range in {
+		t = strings.TrimSpace(t)
+		k := strings.ToLower(t)
+		if t == "" || seen[k] {
+			continue
+		}
+		if len(t) > LoopFirstTeamMaxBytes {
+			return nil, fmt.Errorf("takım kimliği %d bayttan uzun", LoopFirstTeamMaxBytes)
+		}
+		if strings.IndexFunc(t, unicode.IsControl) >= 0 {
+			return nil, fmt.Errorf("takım kimliğinde kontrol karakteri: %q", t)
+		}
+		seen[k] = true
+		out = append(out, t)
+	}
+	if len(out) > LoopFirstTeamsMax {
+		return nil, fmt.Errorf("en çok %d takım (%d verildi)", LoopFirstTeamsMax, len(out))
+	}
+	return out, nil
+}
+
+// clipLoopFirstTeams — okuma yolu: geçersiz kimlik atılır, liste tavanda kesilir.
+func clipLoopFirstTeams(in []string) []string {
+	var out []string
+	for _, t := range in {
+		if one, err := NormalizeLoopFirstTeams([]string{t}); err == nil && len(one) == 1 {
+			out = append(out, one[0])
+		}
+	}
+	out, _ = NormalizeLoopFirstTeams(out) // tekilleştir
+	if len(out) > LoopFirstTeamsMax {
+		out = out[:LoopFirstTeamsMax]
+	}
+	return out
+}
+
 // ValidTraceExplainStyle — SAF: kapalı küme.
 func ValidTraceExplainStyle(v string) bool {
 	return v == TraceExplainNarrative || v == TraceExplainSections
@@ -222,11 +300,29 @@ type CosreConversation struct {
 	// sayılmaz, tamponlu yol nesne arguments kabul eder, araç sunulan turda
 	// cevap sınıfı tavanı yok. v1'de istek ve olaylar bayt aynı.
 	ToolTransport string `json:"toolTransport"`
+	// LoopFirst — v0.10.2497 (loop-first audit dilim 3): döngü-önce tur
+	// kipinin kitlesi, off | admin | team | all; varsayılan off (alan yok,
+	// boş ya da bilinmeyen değer = off). api/chat_loop_first.go okur. off iken
+	// istek gövdeleri ve istemci olayları bayt aynı.
+	LoopFirst string `json:"loopFirst"`
+	// LoopFirstTeams — `team` kitlesinin takım kimlikleri (users.team değeri);
+	// boş liste = kimse. Diğer kitlelerde okunmaz.
+	LoopFirstTeams []string `json:"loopFirstTeams,omitempty"`
+	// LoopPrompt — v0.10.2497 (loop-first audit dilim 4): döngü-önce turun
+	// istem varyantı, v1 | v2; varsayılan v1 (alan yok, boş ya da bilinmeyen
+	// değer = v1). v2: en çok 10 kural, statik kısım ≤ 3.072 B, yalnız 12
+	// döngü-önce aracını anar (copilot.SystemPromptLoopFirst). Yalnız
+	// döngü-önce turda okunur; v1'de ve diğer turlarda istem bayt aynı.
+	LoopPrompt string `json:"loopPrompt"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
-	VerificationRev int       `json:"verificationRev,omitempty"`
-	UpdatedBy       string    `json:"updatedBy,omitempty"`
-	UpdatedAt       time.Time `json:"updatedAt,omitzero"`
+	VerificationRev int `json:"verificationRev,omitempty"`
+	// DefaultsRev — v0.10.2497: döngü ayarları varsayılanlarının kuşağı
+	// (cosreDefaultsRev). SaveCosreConversation her yazımda yazar; daha eski
+	// kuşaktaki blob yeni varsayılanları BİR KEZ alır (parseCosreConversation).
+	DefaultsRev int       `json:"defaultsRev,omitempty"`
+	UpdatedBy   string    `json:"updatedBy,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt,omitzero"`
 }
 
 // Kalıp ifadesi tavanları (v0.10.2338, D).
@@ -333,9 +429,25 @@ func clipExternalReadOnlyTools(in []string) []string {
 // (v0.10.2327–2439), 1 = enforce varsayılanı (v0.10.2439).
 const cosreVerifyRev = 1
 
+// cosreDefaultsRev — döngü ayarları varsayılanlarının kuşağı (emsal:
+// cosreVerifyRev). 0 = v0.10.2496 ve öncesi, 1 = v0.10.2497 (operatör kararı
+// 2026-11-29: araç taşıma v2, döngü-önce herkese, döngü-önce istemi v2).
+//
+// Neden gerekli: v0.10.2493–2496 herhangi bir ayar PUT'unda bütün alanları
+// açık değeriyle yazdı; o blobdaki "v1" / false operatörün seçimi mi yoksa o
+// günün varsayılanı mı, ayırt edilemez. Kuşağı daha eski olan blobda
+// cosreDefaultsRevFields alanlarının saklı değeri okunmaz, yeni varsayılan
+// geçerli olur. İlk yazımda kuşak damgalanır; sonraki yönetici seçimleri
+// (kapalı dahil) saklanır ve okunur.
+const cosreDefaultsRev = 1
+
 // DefaultCosreConversation — blob yokken geçerli ayar: durum AÇIK, üslup
 // kapalı, doğrulama ZORLA (v0.10.2439; önce gölge), kanıt kapalı (v0.10.2355),
 // ara durum cümlesi AÇIK (v0.10.2473).
+//
+// v0.10.2497 — operatör kararı 2026-11-29 (gerçek modelle ölçülmedi): araç
+// taşıma v2, döngü-önce tur herkese (all), döngü-önce istemi v2. Geri dönüş
+// Ayarlar'daki üç denetimdir.
 //
 // v0.10.2494 — operatör kararı 2026-11-29: yeni döngü ayarları varsayılan
 // AÇIK (gerçek modelle ölçülmedi): araç açıklaması v2, stuckHint,
@@ -347,7 +459,8 @@ const cosreVerifyRev = 1
 func DefaultCosreConversation() CosreConversation {
 	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainNarrative, Flow: CosreFlowInline,
 		ToolDescriptions: CosreToolDescV2, EvidenceRules: true, StuckHint: true, StoredResults: true, ParallelTools: true,
-		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV1}
+		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV2,
+		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev} // v0.10.2497 — varsayılan açık
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -390,7 +503,13 @@ func SetCosreConversation(c CosreConversation) {
 		c.ErrorSignalThreshold = CosreErrorSignalThresholdDefault // v0.10.2494
 	}
 	if !ValidCosreToolTransport(c.ToolTransport) {
-		c.ToolTransport = CosreToolTransportV1 // v0.10.2495
+		c.ToolTransport = CosreToolTransportV2 // v0.10.2495; v0.10.2497 — boş / geçersiz = varsayılan (v2)
+	}
+	if !ValidCosreLoopFirst(c.LoopFirst) {
+		c.LoopFirst = CosreLoopFirstAll // v0.10.2497 — boş / geçersiz = varsayılan (all)
+	}
+	if !ValidCosreLoopPrompt(c.LoopPrompt) {
+		c.LoopPrompt = CosreLoopPromptV2 // v0.10.2497 — dilim 4; boş / geçersiz = varsayılan (v2)
 	}
 	cosreConversationCur.Store(&c)
 }
@@ -424,12 +543,24 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		ErrSigHint    *bool     `json:"errorSignalHint"`       // v0.10.2494 — yoksa varsayılan (açık)
 		ErrSigThresh  float64   `json:"errorSignalThreshold"`  // v0.10.2494 — yoksa / geçersizse 0.10
 		ToolTransport string    `json:"toolTransport"`         // v0.10.2495 — yoksa varsayılan (v1)
+		LoopFirst     string    `json:"loopFirst"`             // v0.10.2497 — yoksa / bilinmeyense off
+		LoopFirstTeam []string  `json:"loopFirstTeams"`        // v0.10.2497 — geçersiz kimlik atılır
+		LoopPrompt    string    `json:"loopPrompt"`            // v0.10.2497 — yoksa / bilinmeyense varsayılan
 		VerifyRev     int       `json:"verificationRev"`
+		DefaultsRev   int       `json:"defaultsRev"` // v0.10.2497 — yoksa 0 (eski kuşak)
 		UpdatedBy     string    `json:"updatedBy"`
 		UpdatedAt     time.Time `json:"updatedAt"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return CosreConversation{}, false
+	}
+	if in.DefaultsRev < cosreDefaultsRev {
+		// v0.10.2497 — eski kuşak blob: bu alanların saklı değeri o günün
+		// varsayılanından ayırt edilemez; okunmaz, yeni varsayılan geçerli olur
+		// (alan yok gibi). externalToolApproval ve diğer alanlar aynen okunur.
+		in.EvidenceRules, in.StuckHint, in.StoredResults, in.ParallelTools = nil, nil, nil, nil
+		in.ToolFence, in.SkillShadow, in.ErrSigHint = nil, nil, nil
+		in.ToolDesc, in.ToolTransport, in.LoopFirst, in.LoopPrompt = "", "", "", ""
 	}
 	out := DefaultCosreConversation()
 	if in.State != nil {
@@ -478,6 +609,13 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	if ValidCosreToolTransport(in.ToolTransport) {
 		out.ToolTransport = in.ToolTransport // v0.10.2495
 	}
+	if ValidCosreLoopFirst(in.LoopFirst) {
+		out.LoopFirst = in.LoopFirst // v0.10.2497 — üç durum: yok / geçersiz = varsayılan (off)
+	}
+	out.LoopFirstTeams = clipLoopFirstTeams(in.LoopFirstTeam)
+	if ValidCosreLoopPrompt(in.LoopPrompt) {
+		out.LoopPrompt = in.LoopPrompt // v0.10.2497 — üç durum: yok / geçersiz = varsayılan
+	}
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt
 	return out, true
@@ -496,6 +634,7 @@ func setBool(dst *bool, v *bool) {
 func (s *Store) SaveCosreConversation(ctx context.Context, c CosreConversation) (CosreConversation, error) {
 	c.UpdatedBy = strings.TrimSpace(c.UpdatedBy)
 	c.VerificationRev = cosreVerifyRev // v0.10.2439 — yazılan kip operatörün seçimi
+	c.DefaultsRev = cosreDefaultsRev   // v0.10.2497 — bundan sonra saklı değerler operatörün seçimi
 	raw, err := json.Marshal(c)
 	if err != nil {
 		return CosreConversation{}, err

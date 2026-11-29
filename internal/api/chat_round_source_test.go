@@ -15,6 +15,8 @@ import (
 )
 
 func TestLoopStopRoundSources(t *testing.T) {
+	toolTransportV1(t)         // v0.10.2497 — araç taşıma varsayılan v2; bu test v1 davranışını sınar
+	loopFirstOff(t)            // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	want := map[string][4]int{ // struct, text, nocall, length
 		"structured":   {1, 0, 1, 0},
 		"length_args":  {1, 0, 1, 1},

@@ -360,10 +360,7 @@ func combinedRunWith(t *testing.T, set func(*chstore.CosreConversation), errSign
 	t.Helper()
 	noRetryPause(t)
 	prev := chstore.CurrentCosreConversation()
-	c := chstore.DefaultCosreConversation()
-	c.ToolResultFence, c.ErrorSignalHint, c.SkillShadow, c.EvidenceRules = false, false, false, false
-	c.StuckHint, c.StoredResults, c.ParallelTools, c.ExternalToolApproval = false, false, false, false
-	c.ToolDescriptions = chstore.CosreToolDescV1
+	c := loopSettingsOff() // v0.10.2497 — araç taşıma v1, döngü-önce off ve istem v1 de açıkça
 	set(&c)
 	chstore.SetCosreConversation(c)
 	t.Cleanup(func() { chstore.SetCosreConversation(prev) })
@@ -426,6 +423,7 @@ func combinedRunWith(t *testing.T, set func(*chstore.CosreConversation), errSign
 // Üç ayar birlikte açıkken eşzamanlı koşu sıralı koşuyla bayt bayt aynı:
 // tıkanma ipucu, saklama ve tekrar muhafızı model çağrı sırasıyla uygulanır.
 func TestParallelToolsWithStuckHintAndStoredResultsSameBytes(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	seq, seqTools := combinedRun(t, false)
 	par, parTools := combinedRun(t, true)
 	if len(seq) != 3 || len(par) != 3 {
@@ -459,6 +457,7 @@ func TestParallelToolsWithStuckHintAndStoredResultsSameBytes(t *testing.T) {
 // çitin İÇİNDE. Hepsi kapalıyken eşzamanlılık anahtarı da isteği değiştirmez
 // ve istekte hiçbir not / çit izi yoktur (kapalı taban).
 func TestCombinedLoopSettingsSameBytes(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	allOn := func(parallel bool) func(*chstore.CosreConversation) {
 		return func(c *chstore.CosreConversation) {
 			c.ToolResultFence, c.StuckHint, c.StoredResults, c.ErrorSignalHint, c.ParallelTools = true, true, true, true, parallel

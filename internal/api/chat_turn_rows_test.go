@@ -236,6 +236,7 @@ func TestResolveScopeCarryOverLength(t *testing.T) {
 // gösterir, tur 2 "ikincisini aç" o trace'e çözülür (guided trace rotası),
 // tur 3 sıra sözsüz soru bugünkü yolda kalır ve listeyi düşürür.
 func TestChatStateOrdinalPickFlow(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setConversationState(t, true)
 	rg := newStateRig(t, referansLoop, nil)
 	prevW := guidedWindowSeam

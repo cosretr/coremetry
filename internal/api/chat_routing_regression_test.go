@@ -754,6 +754,7 @@ func withRoutingWiki(t *testing.T, _ *routingRig) {
 var routingPassThrough = map[guidedIntent]bool{guidedOutboundCall: true, guidedOffTopic: true, guidedServiceExceptions: true, guidedHowTo: true}
 
 func TestRoutingRegression(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	for _, row := range routingRegressionRows {
 		t.Run(row.release+" "+row.name, func(t *testing.T) {
 			rig := &routingRig{cache: map[string][]byte{

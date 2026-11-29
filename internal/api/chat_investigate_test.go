@@ -193,6 +193,7 @@ func TestInvestigateEvalCases(t *testing.T) {
 // koşar — paket tek tohum çifti, istem bölümü yalnız ilk turda, tek model
 // turunda cevap, trace kartı; kanıt kapalıyken istekte paket yok.
 func TestInvestigateEvalCaseEndToEnd(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	all, err := loadEvalConversationFS(evalset.ConversationFS)
 	if err != nil {
 		t.Fatal(err)

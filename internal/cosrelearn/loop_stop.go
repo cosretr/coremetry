@@ -88,6 +88,9 @@ type LoopShape struct {
 	TextRounds   int
 	NocallRounds int
 	LengthRounds int
+	// LoopFirst — v0.10.2497 (loop-first audit dilim 3): tur döngü-önce kipinde
+	// koştu. Yalnız doğruyken, künyenin SONUNA `loop_first=1` yazılır.
+	LoopFirst bool
 }
 
 // loopSkillsKnown — skills değerlerinin kapalı kümesi (mcptools.Skills aynası; api testi pinler).
@@ -174,6 +177,9 @@ func LoopStopDetail(l LoopShape) string {
 			b.WriteString(" " + kv.k + "=" + strconv.Itoa(max(kv.v, 0)))
 		}
 	}
+	if l.LoopFirst {
+		b.WriteString(" loop_first=1")
+	}
 	return b.String()
 }
 
@@ -225,6 +231,8 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.NocallRounds = n
 		case "length_rounds":
 			l.LengthRounds = n
+		case "loop_first":
+			l.LoopFirst = n == 1
 		}
 	}
 	return l

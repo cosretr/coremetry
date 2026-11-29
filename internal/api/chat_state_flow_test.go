@@ -260,6 +260,7 @@ func referansGuided(r guidedRoute) string {
 
 // TestChatStateReferenceDialogue — kabul: dört tur.
 func TestChatStateReferenceDialogue(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setConversationState(t, true)
 	rg := newStateRig(t, referansLoop, referansGuided)
 
@@ -340,6 +341,7 @@ func TestChatStateReferenceDialogue(t *testing.T) {
 // ── yanlış devralma muhafızları ───────────────────────────────────────────
 
 func TestChatStateNewExplicitServiceReplaces(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setConversationState(t, true)
 	rg := newStateRig(t, referansLoop, referansGuided)
 	rg.ask("checkout'ta sabah bir şey mi oldu", nil)
@@ -354,6 +356,7 @@ func TestChatStateNewExplicitServiceReplaces(t *testing.T) {
 }
 
 func TestChatStateUnrelatedQuestionDropsOffer(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setConversationState(t, true)
 	rg := newStateRig(t, referansLoop, referansGuided)
 	rg.ask("checkout'ta sabah bir şey mi oldu", nil)
@@ -378,6 +381,7 @@ func TestChatStateUnrelatedQuestionDropsOffer(t *testing.T) {
 }
 
 func TestChatStateOlderThanTTLIgnored(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setConversationState(t, true)
 	rg := newStateRig(t, referansLoop, referansGuided)
 	old := ChatContext{Service: "checkout", RangeS: 21600, RangeExplicit: true, WinLabel: "bu sabah (06:00–12:00)",
@@ -428,6 +432,7 @@ func TestChatStateSwitchOffIsPreSlice(t *testing.T) {
 // TestChatStateNoRedisClientEcho — karar 2: Redis yokken istemcinin yankısı
 // doğrulanıp kullanılır; katalogda olmayan servis düşer.
 func TestChatStateNoRedisClientEcho(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setConversationState(t, true)
 	rg := newStateRig(t, referansLoop, referansGuided)
 	noop, _ := cache.NewNoop()
@@ -523,6 +528,7 @@ func v2StateParts(t *testing.T, sse string) []chatStateWire {
 // kapsamını taşır (defter yok); context.statePatch doğrulanıp uygulanır,
 // geçersiz yama bütünüyle reddedilir; anahtar kapalıyken parça yok.
 func TestChatStateDataPartAndPatch(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setConversationState(t, true)
 	rg := newStateRig(t, referansLoop, referansGuided)
 	body := rg.ask("checkout'ta sabah bir şey mi oldu", nil)

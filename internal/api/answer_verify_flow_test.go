@@ -94,6 +94,7 @@ func runVerifyFlow(t *testing.T, mode string) (string, *verifyCapture) {
 }
 
 func TestVerifyShadowStreamByteIdentical(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	var off, shadow string
 	t.Run("off", func(t *testing.T) {
 		var vc *verifyCapture

@@ -2381,124 +2381,9 @@ func (s *Server) runGuidedRoute(ctx context.Context, emit func(string, any), rou
 		return true, true
 	}
 
-	var evidence, sources string
-	var err error
-	var facts guidedSummaryFacts // v0.10.2101 — özet kartı (chat_summary_card.go); yalnız 3 rota doldurur
-	// v0.10.2322 — konuşma kipinde sahte paket (ai_evalset_conv_seam.go); üretimde route.Intent.
-	switch evalGuidedBundleIntent(ctx, route.Intent) {
-	case guidedEvalStub:
-		evidence, sources, err = evalGuidedStubBundle(ctx, emit, route, from, to)
-	case guidedRootCause:
-		if route.opWhy != nil { // v0.10.2137 — v2 operasyon/endpoint neden sorusu (chat_operation_why.go)
-			evidence, sources, err = s.guidedOpWhyBundle(ctx, emit, route, rangeS, anchorTo)
-			break
-		}
-		qn := normalizeGuidedMsg(question)
-		evidence, sources, err = s.guidedRootCauseBundle(ctx, emit, route.Service, route.Env, from, to, rangeS,
-			hasLatencyAsk(qn) || (cosreV2Marked(ctx) && hasLatencyGrowthSignal(qn))) // v0.10.2136 — v2 gecikme büyümesi sözcükleri
-	case guidedProblems:
-		if route.ProblemsRootCause { // v0.10.2135 — v2 "açık problemlerin kök nedeni" (chat_problems_root_cause.go)
-			evidence, sources, facts, err = s.guidedProblemsRootCauseBundle(ctx, emit, &route, to)
-		} else {
-			evidence, sources, facts, err = s.guidedProblemsBundle(ctx, emit, route.Service, route.Env, to)
-		}
-	case guidedServiceHealth:
-		// v0.9.184 — operasyon-scope yükseltmesi: soru belirli bir
-		// operasyonu adlandırıyorsa (ya da operatör bir operasyon
-		// sayfasındaysa) RED'i o span-name'e daraltıp operasyon
-		// bundle'ına yönlendir; aksi halde servis-geneli kalır.
-		// v0.9.410 — takip sorusu operasyonu adlandırmaz ("peki p99?");
-		// mevcut soru çözmezse devralınan temel mesajdan dene.
-		// v0.10.1276 — tarama (Deep) servisin TÜM operasyonlarını okur:
-		// operasyon kapsamına daraltılmaz ("operationlarını" bir operasyon adı değil).
-		op := ""
-		if !route.Deep {
-			op = s.resolveGuidedOperation(ctx, route.Service, question, ctxOperation)
-			if op == "" && followBase != "" {
-				op = s.resolveGuidedOperation(ctx, route.Service, followBase, "")
-			}
-		}
-		if op != "" {
-			evidence, sources, err = s.guidedOperationHealthBundle(ctx, emit, route.Service, op, route.Env, from, to, rangeS)
-		} else {
-			evidence, sources, facts, err = s.guidedServiceHealthBundle(ctx, emit, route.Service, route.Env, from, to, rangeS, route.Deep, loc)
-		}
-	case guidedFamilyHealth:
-		evidence, sources, err = s.guidedFamilyHealthBundle(ctx, emit, route.Family, route.Env, from, to, rangeS)
-	case guidedServiceSet: // v0.10.2471 — servis adı kalıbı kümesi (chat_service_set.go)
-		evidence, sources, err = s.guidedServiceSetBundle(ctx, emit, &route, from, to, rangeS)
-	case guidedSlowTraces:
-		evidence, sources, err = s.guidedSlowTracesBundle(ctx, emit, route.Service, route.Env, from, to, rangeS)
-	case guidedTraceDrill: // v0.10.1327 — en yavaş trace kritik yolu + o trace'lerin logları
-		evidence, sources, err = s.guidedTraceDrillBundle(ctx, emit, route.Service, route.Env, from, to, rangeS)
-	case guidedServiceReport: // v0.10.1337 — operasyonlar + teknik hatalar + trace/log kanıtı (copilot_service_report.go)
-		evidence, sources, err = s.guidedServiceReportBundle(ctx, emit, route, from, to, rangeS, loc) // v0.10.1415 — loc: HTTP grafik özeti saatleri
-	case guidedDeployImpact:
-		evidence, sources, err = s.guidedDeployBundle(ctx, emit, route.Service, route.Env, rangeS, anchorTo)
-	case guidedLogErrors:
-		evidence, sources, err = s.guidedLogErrorsBundle(ctx, emit, route.Service, route.Env, from, to, rangeS)
-	case guidedLogField: // v0.10.433 (D5)
-		evidence, sources, err = s.guidedLogFieldBundle(ctx, emit, &route, from, to, rangeS)
-	case guidedPairRequests: // v0.10.436 (D2a)
-		evidence, sources, err = s.guidedPairBundle(ctx, emit, &route, from, to, rangeS)
-	case guidedTraceSearch: // v0.10.436 (D2b)
-		evidence, sources, err = s.guidedTraceSearchBundle(ctx, emit, &route, from, to, rangeS)
-	case guidedFamilyTraces: // v0.10.465 (D2)
-		evidence, sources, err = s.guidedFamilyTracesBundle(ctx, emit, &route, from, to, rangeS)
-	case guidedWindowCompare: // v0.10.437 (D6)
-		evidence, sources, err = s.guidedWindowCompareBundle(ctx, emit, &route)
-	case guidedCallPeriod: // v0.10.438 (D3)
-		evidence, sources, err = s.guidedCallPeriodBundle(ctx, emit, &route, to, loc) // v0.10.758
-	case guidedFanout: // v0.10.439 (D4)
-		evidence, sources, err = s.guidedFanoutBundle(ctx, emit, &route, from, to, rangeS)
-	case guidedMyServices:
-		evidence, sources, facts, err = s.guidedMyTeamBundle(ctx, emit, "health", &route, from, to, rangeS)
-	case guidedMyProblems:
-		evidence, sources, _, err = s.guidedMyTeamBundle(ctx, emit, "problems", &route, from, to, rangeS)
-	case guidedMyExceptions:
-		evidence, sources, _, err = s.guidedMyTeamBundle(ctx, emit, "exceptions", &route, from, to, rangeS)
-	case guidedTeamExceptions: // v0.10.1385
-		evidence, sources, err = s.guidedTeamExceptionsBundle(ctx, emit, &route, from, to)
-	case guidedServiceExceptions:
-		evidence, sources, err = s.guidedServiceExceptionsBundle(ctx, emit, &route, from, to)
-	case guidedTopErrorServices:
-		var rows []chstore.ErrorRank
-		evidence, sources, rows, err = s.guidedTopErrorServicesFleet(ctx, emit, from, to)
-		route.TeamServices = errorRankNames(rows)
-	case guidedMyTopErrors:
-		evidence, sources, _, err = s.guidedMyTeamBundle(ctx, emit, "top_errors", &route, from, to, rangeS)
-	case guidedTeamTopErrors: // v0.10.1402
-		evidence, sources, err = s.guidedTeamTopErrorsBundle(ctx, emit, &route, from, to, rangeS)
-	case guidedTopErrorOps:
-		evidence, sources, err = s.guidedTopErrorOpsBundle(ctx, emit, route.Service, from, to)
-	case guidedTeamServices:
-		evidence, sources, _, err = s.guidedTeamServicesBundle(ctx, emit, &route, from, to, rangeS)
-	case guidedPodHealth:
-		evidence, sources, err = s.guidedPodHealthBundle(ctx, emit, route.Service, from, to)
-	case guidedMetricChart: // v0.10.1386 — tek VM range sorgusu + sohbet içi grafik
-		evidence, sources, err = s.guidedMetricChartBundle(ctx, emit, &route, from, to, rangeS, loc)
-	case guidedResourceInvestigation: // v0.10.1431 — Thanos cAdvisor/kube-state paketi + grafikler
-		evidence, sources, err = s.guidedResourceBundle(ctx, emit, &route, to, rangeS, loc)
-	case guidedShiftSummary:
-		evidence, sources, err = s.guidedShiftSummaryBundle(ctx, emit, route.Service, from, to, rangeS, loc) // v0.10.758
-	case guidedDBHealth:
-		evidence, sources, err = s.guidedDBHealthBundle(ctx, emit, route.Service, from, to, rangeS)
-	case guidedMessagingHealth:
-		evidence, sources, err = s.guidedMessagingBundle(ctx, emit, route.Service, from, to, rangeS)
-	case guidedTraceByID:
-		evidence, sources, err = s.guidedTraceBundle(ctx, emit, route.TraceID)
-	case guidedSpanByID:
-		evidence, sources, err = s.guidedSpanBundle(ctx, emit, route.SpanID, from, to)
-	case guidedRequestID:
-		// Pencere ROTADAN gelmiyor: kimliğin İÇİNDEKİ damgadan türüyor,
-		// yani sohbetin from/to'su bilinçli olarak geçilmiyor. Bundle
-		// çözdüğü trace'i ve pencereyi rotaya YAZAR (derin linkler için).
-		evidence, sources, err = s.guidedRequestIDBundle(ctx, emit, &route)
-	case guidedAskService:
-		// v0.10.429 (D1) — "hangisini kastettin?": adaylar rotada (router/
-		// sınıflandırıcı) ya da buradan (açık problemi olan servisler).
-		evidence, sources, err = s.guidedAskServiceEvidence(ctx, &route, question)
-	}
+	// v0.10.2497 — demet dağıtımı guidedBundle'da: döngü-önce sohbet araçları da
+	// aynı dağıtımı çağırır (chat_loopfirst_tools.go); gövde AYNEN taşındı.
+	evidence, sources, facts, err := s.guidedBundle(ctx, emit, &route, question, ctxOperation, followBase, from, to, rangeS, anchorTo, loc)
 	if err == nil {
 		stateTurnFrom(ctx).noteRouteRows(route) // v0.10.2472 — top-N / takım / küme servis listesi (chat_turn_rows.go)
 	}
@@ -2626,6 +2511,133 @@ func (s *Server) runGuidedRoute(ctx context.Context, emit func(string, any), rou
 	}
 	emit("answer", withGuidedFollowups(ans, guidedFollowups(route, chatUserTexts(msgs))))
 	return true, true
+}
+
+// guidedBundle — rotanın kanıt demeti: niyet → demet kurucusu. v0.10.2497'de
+// runGuidedRoute'tan AYNEN taşındı (davranış değişmedi); iki çağıranı var:
+// guided anlatımı (runGuidedRoute) ve döngü-önce sohbet araçları
+// (chat_loopfirst_tools.go). rp demetin yazdığı çıktı alanlarını da taşır
+// (TeamServices, ChartHref, ReqWindow…); facts yalnız üç rotada dolar
+// (özet kartı, chat_summary_card.go).
+func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *guidedRoute, question, ctxOperation, followBase string, from, to time.Time, rangeS int64, anchorTo time.Time, loc *time.Location) (evidence, sources string, facts guidedSummaryFacts, err error) {
+	route := *rp
+	defer func() { *rp = route }()
+	// v0.10.2322 — konuşma kipinde sahte paket (ai_evalset_conv_seam.go); üretimde route.Intent.
+	switch evalGuidedBundleIntent(ctx, route.Intent) {
+	case guidedEvalStub:
+		evidence, sources, err = evalGuidedStubBundle(ctx, emit, route, from, to)
+	case guidedRootCause:
+		if route.opWhy != nil { // v0.10.2137 — v2 operasyon/endpoint neden sorusu (chat_operation_why.go)
+			evidence, sources, err = s.guidedOpWhyBundle(ctx, emit, route, rangeS, anchorTo)
+			break
+		}
+		qn := normalizeGuidedMsg(question)
+		evidence, sources, err = s.guidedRootCauseBundle(ctx, emit, route.Service, route.Env, from, to, rangeS,
+			hasLatencyAsk(qn) || (cosreV2Marked(ctx) && hasLatencyGrowthSignal(qn))) // v0.10.2136 — v2 gecikme büyümesi sözcükleri
+	case guidedProblems:
+		if route.ProblemsRootCause { // v0.10.2135 — v2 "açık problemlerin kök nedeni" (chat_problems_root_cause.go)
+			evidence, sources, facts, err = s.guidedProblemsRootCauseBundle(ctx, emit, &route, to)
+		} else {
+			evidence, sources, facts, err = s.guidedProblemsBundle(ctx, emit, route.Service, route.Env, to)
+		}
+	case guidedServiceHealth:
+		// v0.9.184 — operasyon-scope yükseltmesi: soru belirli bir
+		// operasyonu adlandırıyorsa (ya da operatör bir operasyon
+		// sayfasındaysa) RED'i o span-name'e daraltıp operasyon
+		// bundle'ına yönlendir; aksi halde servis-geneli kalır.
+		// v0.9.410 — takip sorusu operasyonu adlandırmaz ("peki p99?");
+		// mevcut soru çözmezse devralınan temel mesajdan dene.
+		// v0.10.1276 — tarama (Deep) servisin TÜM operasyonlarını okur:
+		// operasyon kapsamına daraltılmaz ("operationlarını" bir operasyon adı değil).
+		op := ""
+		if !route.Deep {
+			op = s.resolveGuidedOperation(ctx, route.Service, question, ctxOperation)
+			if op == "" && followBase != "" {
+				op = s.resolveGuidedOperation(ctx, route.Service, followBase, "")
+			}
+		}
+		if op != "" {
+			evidence, sources, err = s.guidedOperationHealthBundle(ctx, emit, route.Service, op, route.Env, from, to, rangeS)
+		} else {
+			evidence, sources, facts, err = s.guidedServiceHealthBundle(ctx, emit, route.Service, route.Env, from, to, rangeS, route.Deep, loc)
+		}
+	case guidedFamilyHealth:
+		evidence, sources, err = s.guidedFamilyHealthBundle(ctx, emit, route.Family, route.Env, from, to, rangeS)
+	case guidedServiceSet: // v0.10.2471 — servis adı kalıbı kümesi (chat_service_set.go)
+		evidence, sources, err = s.guidedServiceSetBundle(ctx, emit, &route, from, to, rangeS)
+	case guidedSlowTraces:
+		evidence, sources, err = s.guidedSlowTracesBundle(ctx, emit, route.Service, route.Env, from, to, rangeS)
+	case guidedTraceDrill: // v0.10.1327 — en yavaş trace kritik yolu + o trace'lerin logları
+		evidence, sources, err = s.guidedTraceDrillBundle(ctx, emit, route.Service, route.Env, from, to, rangeS)
+	case guidedServiceReport: // v0.10.1337 — operasyonlar + teknik hatalar + trace/log kanıtı (copilot_service_report.go)
+		evidence, sources, err = s.guidedServiceReportBundle(ctx, emit, route, from, to, rangeS, loc) // v0.10.1415 — loc: HTTP grafik özeti saatleri
+	case guidedDeployImpact:
+		evidence, sources, err = s.guidedDeployBundle(ctx, emit, route.Service, route.Env, rangeS, anchorTo)
+	case guidedLogErrors:
+		evidence, sources, err = s.guidedLogErrorsBundle(ctx, emit, route.Service, route.Env, from, to, rangeS)
+	case guidedLogField: // v0.10.433 (D5)
+		evidence, sources, err = s.guidedLogFieldBundle(ctx, emit, &route, from, to, rangeS)
+	case guidedPairRequests: // v0.10.436 (D2a)
+		evidence, sources, err = s.guidedPairBundle(ctx, emit, &route, from, to, rangeS)
+	case guidedTraceSearch: // v0.10.436 (D2b)
+		evidence, sources, err = s.guidedTraceSearchBundle(ctx, emit, &route, from, to, rangeS)
+	case guidedFamilyTraces: // v0.10.465 (D2)
+		evidence, sources, err = s.guidedFamilyTracesBundle(ctx, emit, &route, from, to, rangeS)
+	case guidedWindowCompare: // v0.10.437 (D6)
+		evidence, sources, err = s.guidedWindowCompareBundle(ctx, emit, &route)
+	case guidedCallPeriod: // v0.10.438 (D3)
+		evidence, sources, err = s.guidedCallPeriodBundle(ctx, emit, &route, to, loc) // v0.10.758
+	case guidedFanout: // v0.10.439 (D4)
+		evidence, sources, err = s.guidedFanoutBundle(ctx, emit, &route, from, to, rangeS)
+	case guidedMyServices:
+		evidence, sources, facts, err = s.guidedMyTeamBundle(ctx, emit, "health", &route, from, to, rangeS)
+	case guidedMyProblems:
+		evidence, sources, _, err = s.guidedMyTeamBundle(ctx, emit, "problems", &route, from, to, rangeS)
+	case guidedMyExceptions:
+		evidence, sources, _, err = s.guidedMyTeamBundle(ctx, emit, "exceptions", &route, from, to, rangeS)
+	case guidedTeamExceptions: // v0.10.1385
+		evidence, sources, err = s.guidedTeamExceptionsBundle(ctx, emit, &route, from, to)
+	case guidedServiceExceptions:
+		evidence, sources, err = s.guidedServiceExceptionsBundle(ctx, emit, &route, from, to)
+	case guidedTopErrorServices:
+		var rows []chstore.ErrorRank
+		evidence, sources, rows, err = s.guidedTopErrorServicesFleet(ctx, emit, from, to)
+		route.TeamServices = errorRankNames(rows)
+	case guidedMyTopErrors:
+		evidence, sources, _, err = s.guidedMyTeamBundle(ctx, emit, "top_errors", &route, from, to, rangeS)
+	case guidedTeamTopErrors: // v0.10.1402
+		evidence, sources, err = s.guidedTeamTopErrorsBundle(ctx, emit, &route, from, to, rangeS)
+	case guidedTopErrorOps:
+		evidence, sources, err = s.guidedTopErrorOpsBundle(ctx, emit, route.Service, from, to)
+	case guidedTeamServices:
+		evidence, sources, _, err = s.guidedTeamServicesBundle(ctx, emit, &route, from, to, rangeS)
+	case guidedPodHealth:
+		evidence, sources, err = s.guidedPodHealthBundle(ctx, emit, route.Service, from, to)
+	case guidedMetricChart: // v0.10.1386 — tek VM range sorgusu + sohbet içi grafik
+		evidence, sources, err = s.guidedMetricChartBundle(ctx, emit, &route, from, to, rangeS, loc)
+	case guidedResourceInvestigation: // v0.10.1431 — Thanos cAdvisor/kube-state paketi + grafikler
+		evidence, sources, err = s.guidedResourceBundle(ctx, emit, &route, to, rangeS, loc)
+	case guidedShiftSummary:
+		evidence, sources, err = s.guidedShiftSummaryBundle(ctx, emit, route.Service, from, to, rangeS, loc) // v0.10.758
+	case guidedDBHealth:
+		evidence, sources, err = s.guidedDBHealthBundle(ctx, emit, route.Service, from, to, rangeS)
+	case guidedMessagingHealth:
+		evidence, sources, err = s.guidedMessagingBundle(ctx, emit, route.Service, from, to, rangeS)
+	case guidedTraceByID:
+		evidence, sources, err = s.guidedTraceBundle(ctx, emit, route.TraceID)
+	case guidedSpanByID:
+		evidence, sources, err = s.guidedSpanBundle(ctx, emit, route.SpanID, from, to)
+	case guidedRequestID:
+		// Pencere ROTADAN gelmiyor: kimliğin İÇİNDEKİ damgadan türüyor,
+		// yani sohbetin from/to'su bilinçli olarak geçilmiyor. Bundle
+		// çözdüğü trace'i ve pencereyi rotaya YAZAR (derin linkler için).
+		evidence, sources, err = s.guidedRequestIDBundle(ctx, emit, &route)
+	case guidedAskService:
+		// v0.10.429 (D1) — "hangisini kastettin?": adaylar rotada (router/
+		// sınıflandırıcı) ya da buradan (açık problemi olan servisler).
+		evidence, sources, err = s.guidedAskServiceEvidence(ctx, &route, question)
+	}
+	return evidence, sources, facts, err
 }
 
 // guidedServiceNames returns the live service-name list for entity

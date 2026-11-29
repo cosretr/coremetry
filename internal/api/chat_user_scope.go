@@ -233,6 +233,9 @@ type v2LoopPlan struct {
 	// Redirect — v0.10.2368 (I2, chat_step_redirect.go): yönlendirmenin araç
 	// ailesi; ilk normal tur yalnız onu görür. "" = yok.
 	Redirect string
+	// LoopFirst — v0.10.2497 (loop-first audit dilim 3, chat_loop_first.go):
+	// döngü-önce turun plan işareti; nil = kip kapalı (zincir bayt aynı).
+	LoopFirst *loopFirstStep
 }
 
 func withV2LoopPlan(ctx context.Context, p *v2LoopPlan) context.Context {
@@ -267,7 +270,7 @@ func v2SubsetPlan(in stepInput, p stepPlan) stepPlan {
 }
 
 // v2Prepare — v2 zinciri: alt küme + ek önce, sonra tavan / yineleme ayarları.
-var v2Prepare = prepareChain(v2SubsetPlan, redirectFamilyPlan, capTurnPlan, degenRetryPlan) // v0.10.2368 — I2 aile daraltması
+var v2Prepare = prepareChain(v2SubsetPlan, loopFirstPlan, redirectFamilyPlan, capTurnPlan, degenRetryPlan) // v0.10.2368 — I2 aile daraltması; v0.10.2497 — döngü-önce turun listesi (kapalıyken aynen)
 
 // applyUserScope — SAF: v2 çağrı argümanı. (1) v2'de düşen argümanlar
 // silinir; (2) kapsamlıysa ve şema `services` (dizi) alıyorsa ve model boş

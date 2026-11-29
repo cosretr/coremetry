@@ -162,6 +162,7 @@ func (ar *aliasRig) servicesRead(from [2]int) []string {
 // TestAliasCorrectionInConversation — düzeltme durumu değiştirir ve aynı
 // deyim aynı konuşmada doğrudan yeni varlığa çözülür; eski varlık okunmaz.
 func TestAliasCorrectionInConversation(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	ar := newAliasRig(t)
 	ar.say("u-a", "c1", "kart tarafı nasıl")
 	if got := ar.servicesRead([2]int{}); len(got) != 1 || got[0] != "orders" {
@@ -198,6 +199,7 @@ func TestAliasCorrectionInConversation(t *testing.T) {
 // TestOldAliasBlobNotApplied — v0.10.2462: eski satırdaki kişisel eş ad
 // (`m`) çözücüye girmez; model tahmini orders okunur, hitap yine gelir.
 func TestOldAliasBlobNotApplied(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	ar := newAliasRig(t)
 	_ = ar.prefs.UpsertSavedView(context.Background(), chstore.SavedView{ID: cosreUserRowID("u-a"), OwnerID: "u-a", Name: cosreUserPage,
 		Page: cosreUserPage, QueryString: oldAliasBlob})

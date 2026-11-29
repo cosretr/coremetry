@@ -69,6 +69,10 @@ type evalConvTurn struct {
 	// Evidence — v0.10.2360 (S3): vakanın kanıt kipi zorlaması (off | shadow |
 	// on; "" = canlı ayar). cosreEvidenceMode okur.
 	Evidence string
+	// LoopFirst — v0.10.2497 (loop-first audit dilim 3): koşu isteğindeki
+	// "loopFirst": true; turu döngü-önce kipinde koşturur (canlı ayara
+	// dokunmaz). chatLoopFirstTurn okur.
+	LoopFirst bool
 
 	mu      sync.Mutex
 	evMode  string   // v0.10.2360 — turun koştuğu kanıt kipi ("" = karar koşmadı)

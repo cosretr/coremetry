@@ -76,6 +76,17 @@ func (d *ErrorSignalDetector) Observe(name, content string, isErr bool) []string
 	return []string{StuckErrorSignalUnread}
 }
 
+// MarkRead — hata mesajı okundu: adı ErrorMessageTools'ta olmayan ama bu
+// çağrıda mesaj taşıyan araç (görünüme bağlı araçlar; kararı çağıran verir).
+func (d *ErrorSignalDetector) MarkRead() {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	d.read = true
+	d.mu.Unlock()
+}
+
 // Fired — tetiklendiyse [StuckErrorSignalUnread] (nil = hayır).
 func (d *ErrorSignalDetector) Fired() []string {
 	if d == nil {

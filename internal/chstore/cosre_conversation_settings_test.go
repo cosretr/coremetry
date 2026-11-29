@@ -49,7 +49,7 @@ func TestCosreConversationDefaultsOnThreeState(t *testing.T) {
 // TestCosreConversationStuckHint — v0.10.2493 (C4); v0.10.2494: blob yok /
 // alan yok = AÇIK (varsayılan); yazılı false kapalı kalır; true korunur.
 func TestCosreConversationStuckHint(t *testing.T) {
-	for raw, want := range map[string]bool{``: true, `{"state":true}`: true, `{"stuckHint":true}`: true, `{"stuckHint":false}`: false} {
+	for raw, want := range map[string]bool{``: true, `{"state":true}`: true, `{"stuckHint":true}`: true, `{"defaultsRev":1,"stuckHint":false}`: false} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.StuckHint != want {
 			t.Errorf("%q → %v (ok=%v), want %v", raw, c.StuckHint, ok, want)
@@ -90,10 +90,10 @@ func TestCosreConversationFlow(t *testing.T) {
 // kapalı; açık değer korunur ve yazımda geri okunur.
 func TestCosreConversationEvidenceRules(t *testing.T) {
 	for raw, want := range map[string]bool{
-		``:                        true, // v0.10.2494 — varsayılan açık
-		`{"state":true}`:          true,
-		`{"evidenceRules":true}`:  true,
-		`{"evidenceRules":false}`: false,
+		``:                       true, // v0.10.2494 — varsayılan açık
+		`{"state":true}`:         true,
+		`{"evidenceRules":true}`: true,
+		`{"defaultsRev":1,"evidenceRules":false}`: false, // v0.10.2497 — kuşağı damgalı blobda yazılı değer kazanır
 	} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.EvidenceRules != want {
@@ -114,10 +114,10 @@ func TestCosreConversationToolDescriptions(t *testing.T) {
 		``:                          CosreToolDescV2,
 		`{"state":true}`:            CosreToolDescV2,
 		`{"toolDescriptions":"v2"}`: CosreToolDescV2,
-		`{"toolDescriptions":"v1"}`: CosreToolDescV1,
-		`{"toolDescriptions":"v3"}`: CosreToolDescV2,
-		`{"toolDescriptions":""}`:   CosreToolDescV2,
-		`{"toolDescriptions":"V2"}`: CosreToolDescV2,
+		`{"defaultsRev":1,"toolDescriptions":"v1"}`: CosreToolDescV1, // v0.10.2497 — kuşağı damgalı
+		`{"toolDescriptions":"v3"}`:                 CosreToolDescV2,
+		`{"toolDescriptions":""}`:                   CosreToolDescV2,
+		`{"toolDescriptions":"V2"}`:                 CosreToolDescV2,
 	} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.ToolDescriptions != want {
@@ -140,10 +140,10 @@ func TestCosreConversationToolDescriptions(t *testing.T) {
 // kapalı; açık değer korunur ve yazım turunda kaybolmaz.
 func TestCosreConversationStoredResults(t *testing.T) {
 	for raw, want := range map[string]bool{
-		``:                        true, // v0.10.2494 — varsayılan açık
-		`{"state":true}`:          true,
-		`{"storedResults":true}`:  true,
-		`{"storedResults":false}`: false,
+		``:                       true, // v0.10.2494 — varsayılan açık
+		`{"state":true}`:         true,
+		`{"storedResults":true}`: true,
+		`{"defaultsRev":1,"storedResults":false}`: false, // v0.10.2497 — kuşağı damgalı
 	} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.StoredResults != want {
@@ -162,7 +162,7 @@ func TestCosreConversationStoredResults(t *testing.T) {
 // TestCosreConversationParallelTools — v0.10.2493 (C6): blob yok / alan yok =
 // kapalı; açık değer korunur ve yazılan blob geri okunur.
 func TestCosreConversationParallelTools(t *testing.T) {
-	for raw, want := range map[string]bool{``: true, `{"state":true}`: true, `{"parallelTools":true}`: true, `{"parallelTools":false}`: false} {
+	for raw, want := range map[string]bool{``: true, `{"state":true}`: true, `{"parallelTools":true}`: true, `{"defaultsRev":1,"parallelTools":false}`: false} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.ParallelTools != want {
 			t.Errorf("%q → %v (ok=%v), want %v", raw, c.ParallelTools, ok, want)
@@ -177,7 +177,7 @@ func TestCosreConversationParallelTools(t *testing.T) {
 // TestCosreConversationToolResultFence — v0.10.2494 (C7): blob yok / alan yok =
 // kapalı; açık değer korunur ve yazılan blob geri okunur.
 func TestCosreConversationToolResultFence(t *testing.T) {
-	for raw, want := range map[string]bool{``: true, `{"state":true}`: true, `{"toolResultFence":true}`: true, `{"toolResultFence":false}`: false} {
+	for raw, want := range map[string]bool{``: true, `{"state":true}`: true, `{"toolResultFence":true}`: true, `{"defaultsRev":1,"toolResultFence":false}`: false} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.ToolResultFence != want {
 			t.Errorf("%q → %v (ok=%v), want %v", raw, c.ToolResultFence, ok, want)

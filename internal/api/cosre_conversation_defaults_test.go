@@ -19,13 +19,32 @@ import (
 )
 
 // loopSettingsOff — v0.10.2494 öncesi davranış: varsayılan blob, yeni döngü
-// ayarlarının hepsi AÇIKÇA kapalı, araç açıklaması v1.
+// ayarlarının hepsi AÇIKÇA kapalı, araç açıklaması v1. v0.10.2497 — varsayılanı
+// açılan üç ayar da: araç taşıma v1, döngü-önce off, döngü-önce istemi v1.
 func loopSettingsOff() chstore.CosreConversation {
 	c := chstore.DefaultCosreConversation()
 	c.ToolDescriptions = chstore.CosreToolDescV1
+	c.ToolTransport, c.LoopFirst, c.LoopPrompt = chstore.CosreToolTransportV1, chstore.CosreLoopFirstOff, chstore.CosreLoopPromptV1
 	c.EvidenceRules, c.StuckHint, c.StoredResults, c.ParallelTools = false, false, false, false
 	c.ToolResultFence, c.SkillShadow, c.ErrorSignalHint, c.ExternalToolApproval = false, false, false, false
 	return c
+}
+
+// loopFirstOff — v0.10.2497: döngü-önce tur varsayılan olarak herkese açık.
+// Sözcük yönlendiricisini, guided demetlerini ya da bugünkü sohbet kataloğunu
+// sınayan test kipi AÇIKÇA kapatır (Ayarlar › "Döngü-önce tur" = Kapalı; o
+// yol ürünün geri dönüş yoludur). Diğer ayarlar varsayılanda kalır.
+func loopFirstOff(t *testing.T) {
+	t.Helper()
+	setLoopFirst(t, chstore.CosreLoopFirstOff)
+}
+
+// toolTransportV1 — v0.10.2497: araç taşıma varsayılan v2. v1 davranışını
+// (araç turunda cevap sınıfı tavanı, boş / kesik turun cevap sayılması) sınayan
+// test kipi AÇIKÇA v1 yapar.
+func toolTransportV1(t *testing.T) {
+	t.Helper()
+	setToolTransport(t, chstore.CosreToolTransportV1)
 }
 
 // withLoopSettingsOff — loopSettingsOff'u süreç ayarı yapar; test sonunda geri alır.

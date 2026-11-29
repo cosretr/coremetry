@@ -155,6 +155,7 @@ func TestSlotFromStateAndTrim(t *testing.T) {
 // TestStyleConversationEndToEnd — style.json'un iki vakası gerçek v2 handler'ı,
 // bellek içi durum ve sahte modelle; üslup koşu için zorlanır (açık / kapalı).
 func TestStyleConversationEndToEnd(t *testing.T) {
+	loopFirstOff(t)                // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setConversationStyle(t, false) // canlı ayar kapalı: açık koşu yalnız zorlamadan gelir
 	all, err := loadEvalConversationFS(evalset.ConversationFS)
 	if err != nil {

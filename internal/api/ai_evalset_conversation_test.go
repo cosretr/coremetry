@@ -471,6 +471,7 @@ func TestEvalSentences(t *testing.T) {
 // ── uçtan uca: iki profil, iki tur, sahte model ─────────────────────────
 
 func TestEvalConversationRunEndToEnd(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	answers := map[string]string{
 		"model-a": "checkout sağlıklı; p95 310 ms.",
 		"model-b": "checkout iyi görünüyor; p95 999 ms.",

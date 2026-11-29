@@ -76,6 +76,7 @@ func enforceRun(t *testing.T, mode string, loop func(string, int) map[string]any
 }
 
 func TestSeamEnforceAbsentNumberAnnotated(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	// v0.10.2439 — işaretli cevabın sonunda sunucu notu (enforceNoted).
 	want := enforceNoted("checkout p95 1.830 ms; payments "+verifyUnverifiedNote+" tarafında p95 2.950 ms "+verifyUnverifiedNote+".", "payments", "2.950 ms")
 	for _, mode := range []string{chstore.CosreVerifyShadow, chstore.CosreVerifyEnforce} {
@@ -103,6 +104,7 @@ func TestSeamEnforceAbsentNumberAnnotated(t *testing.T) {
 }
 
 func TestSeamEnforceRoundedNumberUntouched(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	const ans = "checkout p95 yaklaşık 1,8 sn."
 	body, vc, _ := enforceRun(t, chstore.CosreVerifyEnforce, enforceLoop(ans, ""), nil)
 	if got := v2AnswerText(body); got != ans {
@@ -157,6 +159,7 @@ func farClock(t *testing.T) string {
 }
 
 func TestSeamEnforceTimeInUserTZ(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setVerification(t, chstore.CosreVerifyEnforce)
 	good := "checkout'ta hatalar 14:32'de başladı."
 	rg := newStateRig(t, enforceLoop(good, ""), nil)
@@ -201,6 +204,7 @@ func TestSeamEnforceAssumeClauseNeverAnnotated(t *testing.T) {
 
 // Genel cevap (araçsız, niyet none): canlı sayı iddiası yok → zorla kipinde aynen.
 func TestSeamEnforceGeneralAnswerUntouched(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	setVerification(t, chstore.CosreVerifyEnforce)
 	setGeneralQuestions(t, false)
 	const raw = "Readiness probe başarısız olursa pod trafik almaz ve servis HTTP 503 döner; 3 başarısız denemeden sonra pod hazır değil sayılır."
@@ -228,6 +232,7 @@ func TestSeamEnforceGeneralAnswerUntouched(t *testing.T) {
 }
 
 func TestSeamEnforceDeepRegenOnce(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	deep := map[string]any{"deep": true}
 	t.Run("hâlâ yanlış → bir kez yeniden, sonra işaret", func(t *testing.T) {
 		body, vc, rg := enforceRun(t, chstore.CosreVerifyEnforce, enforceLoop("checkout p95 2.950 ms.", "checkout p95 2.950 ms."), deep)

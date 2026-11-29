@@ -473,9 +473,10 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 		State:        &chatContextState{ctx: *state},
 		Stubs:        evalMergeStubs(c.Stubs, ft.Stubs),
 		Catalog:      catalog,
-		Style:        style,      // v0.10.2331 — yalnız bu koşu (nil = canlı ayar)
-		Verification: verif,      // v0.10.2339
-		Evidence:     c.Evidence, // v0.10.2360
+		Style:        style,         // v0.10.2331 — yalnız bu koşu (nil = canlı ayar)
+		Verification: verif,         // v0.10.2339
+		Evidence:     c.Evidence,    // v0.10.2360
+		LoopFirst:    job.loopFirst, // v0.10.2497 — yalnız bu koşu (false = canlı ayar)
 	}
 	tr.Style, tr.StyleForced = evalStyleLabel(style)
 	tr.Verification, tr.VerificationForced = evalVerifyLabel(verif)

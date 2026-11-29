@@ -67,6 +67,7 @@ func TestEnforceRecheckChip(t *testing.T) {
 
 // Akış: işaretli cevap not + çip taşır; temiz cevapta ikisi de yok; gölgede cevap aynen.
 func TestEnforceFallbackVisible(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	body, _, _ := enforceRun(t, chstore.CosreVerifyEnforce, enforceLoop(verifyFlowAnswer, ""), nil)
 	got := v2AnswerText(body)
 	if !strings.Contains(got, "\n\n"+verifyFootnotePrefix) || !strings.HasSuffix(got, verifyFootnoteTail) || !strings.Contains(got, "1.830 ms;") {

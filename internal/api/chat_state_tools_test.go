@@ -38,6 +38,7 @@ func firstLoopBody(t *testing.T, on bool) (system string, tools []byte, names []
 }
 
 func TestV2ContextToolsLeaveCatalogue(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	sysOff, toolsOff, namesOff := firstLoopBody(t, false)
 	sysOn, toolsOn, namesOn := firstLoopBody(t, true)
 	has := func(ns []string, n string) bool {

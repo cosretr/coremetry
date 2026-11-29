@@ -23,6 +23,7 @@ func withStuckHintSetting(t *testing.T, on bool) {
 	prev := chstore.CurrentCosreConversation()
 	c := chstore.DefaultCosreConversation()
 	c.StuckHint = on
+	c.LoopFirst = chstore.CosreLoopFirstOff // v0.10.2497 — senaryonun modeli bugünkü kataloğun araçlarını çağırır
 	chstore.SetCosreConversation(c)
 	t.Cleanup(func() { chstore.SetCosreConversation(prev) })
 }
@@ -53,6 +54,7 @@ func stuckRun(t *testing.T, on bool) [][]byte {
 }
 
 func TestStuckHintLoopOnAndOff(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	off := stuckRun(t, false)
 	on := stuckRun(t, true)
 	if len(off) != 3 || len(on) != 3 {

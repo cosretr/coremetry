@@ -19,12 +19,42 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 
 	"go.opentelemetry.io/otel/attribute"
 
 	agenttools "github.com/cilcenk/coremetry/internal/ai/agent/tools"
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 )
+
+// lfErrorMessageViews — v0.10.2497: döngü-önce sohbet araçlarının hata
+// MESAJI taşıyan görünümleri (araç tablosunun döngü-önce yarısı). Yedi yeni
+// araç tek adla birkaç guided rotayı sarar; mesajı taşıyan rota görünümle
+// seçilir, bu yüzden tablo (araç, görünüm) çiftidir. Tabloda olmayan beş
+// araç ve görünümler mesaj taşımaz: problems, metric_chart, compare_windows,
+// dependencies ve sayısal sağlık görünümleri. explain_trace ve search_logs
+// zaten ErrorMessageTools'tadır. SİNYAL tarafı: service_health genel görünümü
+// gövdesinde yapısal error_rate_pct taşır (chat_loopfirst_tools.go); diğer
+// altı aracın sayıları kanıt metnindedir ve sinyal üretmez.
+var lfErrorMessageViews = map[string]map[string]bool{
+	mcptools.LFTopErrorsName:     {"exceptions": true},
+	mcptools.LFTeamOverviewName:  {"exceptions": true},
+	mcptools.LFServiceHealthName: {"report": true},
+}
+
+// lfReadsErrorMessage — SAF: çağrı, döngü-önce aracının mesaj taşıyan bir
+// görünümü mü (gövdedeki `view` alanı; lfResult).
+func lfReadsErrorMessage(name, content string) bool {
+	views := lfErrorMessageViews[name]
+	if views == nil {
+		return false
+	}
+	var r struct {
+		View string `json:"view"`
+	}
+	return json.Unmarshal([]byte(content), &r) == nil && views[r.View]
+}
 
 // chatErrorSignalHint — alışveriş başına durum; nil = kapalı.
 type chatErrorSignalHint struct {
@@ -45,6 +75,10 @@ func newChatErrorSignalHint(ctx context.Context, cs *chatSpan) *chatErrorSignalH
 // ipucu modele giden metne (model) eklenir. nil alıcı → model aynen.
 func (h *chatErrorSignalHint) annotate(name, full string, isErr bool, model string) string {
 	if h == nil {
+		return model
+	}
+	if !isErr && lfReadsErrorMessage(name, full) {
+		h.det.MarkRead()
 		return model
 	}
 	reasons := h.det.Observe(name, full, isErr)

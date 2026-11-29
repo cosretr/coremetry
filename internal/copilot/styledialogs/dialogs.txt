@@ -109,3 +109,41 @@ K: orders nasıl
 C: İyi görünüyor: son 30 dakikada hata oranı %0,2, p95 205 ms.
 K: peki dün aynı saatte
 C: Dün de hemen hemen aynıydı, p95 198 ms. Dediğin yavaşlık bu pencerede görünmüyor; başka bir uçtaysa adını söylemen yeterli.
+
+=== lf-takip
+sınıf: status, comparison
+hitap: -
+gösterir: döngü-önce: ilk cümle doğrudan cevap; takip sorusunda servisi devralmak ve kullanılan pencereyi söylemek ("Dün gün boyunca")
+olgular: service_health(checkout, son 30 dk): hata oranı %0,4, p95 210 ms, sapma yok | service_health(checkout, dün): hata oranı %0,3, p95 195 ms
+K: checkout nasıl
+C: İyi görünüyor: son 30 dakikada hata oranı %0,4, p95 210 ms.
+K: peki dün
+C: Dün gün boyunca hata oranı %0,3, p95 195 ms; bugünle anlamlı fark yok.
+
+=== lf-belirsiz
+sınıf: status
+hitap: -
+gösterir: döngü-önce: birkaç aday varken veri okumadan tek netleştirme sorusu; cevap gelince doğrudan cevap ("Hayır, yavaş değil")
+olgular: resolve_entity(payment): 2 aday, servis payments ve namespace payments | service_health(payments, son 30 dk): p95 180 ms; bir önceki 30 dk: p95 176 ms; hata oranı %0,1
+K: payment yavaş mı
+C: İki aday var: payments servisi mi, payments namespace'inin tamamı mı?
+K: payments servisi
+C: Hayır, yavaş değil: son 30 dakikada p95 180 ms, bir önceki 30 dakikada 176 ms'ydi.
+
+=== lf-sonuc-yok
+sınıf: error_hunt
+hitap: -
+gösterir: döngü-önce: boş sonuç ile "telemetri yok" ayrımını söylemek; tek öneri cevabın son cümlesinde
+olgular: search_logs(orders, timeout, hata, son 1 sa): 0 satır | service_health(orders, son 1 sa): istek alıyor, hata oranı %0,1 | öneri penceresi: son 24 saat
+K: orders'da son 1 saatte timeout var mı
+C: orders loglarında son 1 saatte timeout geçen hata satırı yok; servis aynı pencerede istek alıyor, yani veri eksik değil. Son 24 saate bakayım mı?
+
+=== lf-konu-degisimi
+sınıf: explanation, comparison
+hitap: -
+gösterir: döngü-önce: konu değişince yeni servise geçmek, pencereyi korumak; öneri son cümlede
+olgular: find_traces(checkout, en yavaş, son 1 sa): POST /pay, 2.840 ms | explain_trace: süre 2.840 ms, kritik yolun 2.310 ms'si payments çağrısı | compare_windows(inventory, deploy): bu pencerede 1 deploy, 14:40; hata oranı önce %0,2, sonra %1,1
+K: checkout'ta son 1 saatin en yavaş isteğini açıkla
+C: En yavaşı POST /pay, 2.840 ms; sürenin 2.310 ms'si payments çağrısında geçmiş.
+K: tamam, şimdi inventory'nin deploy'larına bakalım
+C: inventory'de bu pencerede bir deploy var: 14:40; sonrasında hata oranı %0,2'den %1,1'e çıkmış. O sürümün farkına bakayım mı?

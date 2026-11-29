@@ -8,6 +8,8 @@ import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { useAuthRole } from '@/components/AuthProvider';
 import { api } from '@/lib/api';
 import type { CosreConversationSettings } from '@/lib/types';
+import { CosreLoopFirstControl } from './CosreLoopFirstControl';
+import { CosreLoopPromptControl } from './CosreLoopPromptControl';
 import { CosreToolTransportControl } from './CosreToolTransportControl';
 
 // v0.10.2324 (docs/cosre/conversation-audit.md §7 karar 5) — CoSRE konuşma
@@ -427,6 +429,8 @@ export function CosreConversationLine() {
           <span className="field-hint">{CONVERSATION_TOOL_DESC_HINT}</span>
         </div>
         <CosreToolTransportControl canEdit={canEdit} />
+        <CosreLoopFirstControl canEdit={canEdit} />
+        <CosreLoopPromptControl canEdit={canEdit} />
         {LOOP_SWITCHES.map(s => (
           <CheckboxField
             key={s.field}

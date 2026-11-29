@@ -220,14 +220,15 @@ func TestDocsIndexInSync(t *testing.T) {
 		ids = append(ids, m[1])
 		docs[m[1]] = [2]string{m[2], m[3]}
 	}
+	every := append(All(), LoopFirst()...) // v0.10.2497 — döngü-önce örnekleri aynı dizinde
 	var want []string
-	for _, d := range All() {
+	for _, d := range every {
 		want = append(want, d.ID)
 	}
 	if !reflect.DeepEqual(ids, want) {
 		t.Fatalf("dizin kimlikleri %v, set %v", ids, want)
 	}
-	for _, d := range All() {
+	for _, d := range every {
 		meta, text := docs[d.ID][0], docs[d.ID][1]
 		if text != d.Text {
 			t.Errorf("%s: dizindeki metin setle aynı değil", d.ID)

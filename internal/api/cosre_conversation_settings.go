@@ -43,12 +43,18 @@ package api
 // ayarları varsayılan AÇIK, toolDescriptions v2 (chstore.DefaultCosreConversation;
 // alan yok = varsayılan, yazılı false / "v1" kapalı). Yukarıdaki "varsayılan
 // kapalı" notları ilk sürümlerini anlatır.
+// v0.10.2497 — `loopFirst` (off | admin | team | all, varsayılan off) +
+// `loopFirstTeams` (loop-first audit dilim 3): döngü-önce tur kipinin kitlesi
+// (chat_loop_first.go). Bilinmeyen değer 400; değişince ayrı audit satırı.
+// v0.10.2497 — `loopPrompt` (v1 | v2, loop-first audit dilim 4): döngü-önce
+// turun istem varyantı. Bilinmeyen değer 400; değişince ayrı audit satırı.
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/auth"
@@ -57,6 +63,20 @@ import (
 
 func init() {
 	registerRoutesExtra("cosre-conversation", (*Server).registerCosreConversationRoutes)
+}
+
+// loopFirstAuditDetails — SAF: döngü-önce kitlesi değişiminin audit ayrıntısı
+// (takım kimlikleri sayı olarak değil adlarıyla: kitlenin kendisi bu listedir).
+func loopFirstAuditDetails(prev, saved chstore.CosreConversation) string {
+	type side struct {
+		LoopFirst      string   `json:"loopFirst"`
+		LoopFirstTeams []string `json:"loopFirstTeams"`
+	}
+	mk := func(c chstore.CosreConversation) side {
+		return side{LoopFirst: c.LoopFirst, LoopFirstTeams: append([]string{}, c.LoopFirstTeams...)}
+	}
+	b, _ := json.Marshal(map[string]side{"before": mk(prev), "after": mk(saved)})
+	return string(b)
 }
 
 func (s *Server) registerCosreConversationRoutes(mux *http.ServeMux) {
@@ -103,13 +123,16 @@ type cosreConversationPut struct {
 	ErrorSignalHint      *bool     `json:"errorSignalHint"`       // v0.10.2494 — K14 a
 	ErrorSignalThreshold *float64  `json:"errorSignalThreshold"`  // v0.10.2494 — (0,1]
 	ToolTransport        *string   `json:"toolTransport"`         // v0.10.2495 — v1 | v2 (loop-first dilim 1)
+	LoopFirst            *string   `json:"loopFirst"`             // v0.10.2497 — off | admin | team | all (loop-first dilim 3)
+	LoopFirstTeams       *[]string `json:"loopFirstTeams"`        // v0.10.2497 — `team` kitlesinin takım kimlikleri (tam liste)
+	LoopPrompt           *string   `json:"loopPrompt"`            // v0.10.2497 — v1 | v2 (loop-first dilim 4)
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; ayrılmış
 // alanlar bu sürümde yalnız kapalı değerlerini alabilir.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil {
-		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold ya da toolTransport alanı zorunlu")
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil {
+		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams ya da loopPrompt alanı zorunlu")
 	}
 	out := cur
 	if in.State != nil {
@@ -207,6 +230,25 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 		}
 		out.ToolTransport = *in.ToolTransport
 	}
+	if in.LoopFirst != nil { // v0.10.2497
+		if !chstore.ValidCosreLoopFirst(*in.LoopFirst) {
+			return cur, fmt.Errorf("loopFirst: off | admin | team | all")
+		}
+		out.LoopFirst = *in.LoopFirst
+	}
+	if in.LoopFirstTeams != nil {
+		l, err := chstore.NormalizeLoopFirstTeams(*in.LoopFirstTeams)
+		if err != nil {
+			return cur, fmt.Errorf("loopFirstTeams: %v", err)
+		}
+		out.LoopFirstTeams = l
+	}
+	if in.LoopPrompt != nil { // v0.10.2497 — dilim 4
+		if !chstore.ValidCosreLoopPrompt(*in.LoopPrompt) {
+			return cur, fmt.Errorf("loopPrompt: v1 | v2")
+		}
+		out.LoopPrompt = *in.LoopPrompt
+	}
 	return out, nil
 }
 
@@ -248,6 +290,13 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 	if prev.ToolTransport != saved.ToolTransport { // v0.10.2495 — ayrı audit satırı (ortak satır değişmez)
 		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
 			fmt.Sprintf(`{"before":{"toolTransport":%q},"after":{"toolTransport":%q}}`, prev.ToolTransport, saved.ToolTransport))
+	}
+	if prev.LoopFirst != saved.LoopFirst || !slices.Equal(prev.LoopFirstTeams, saved.LoopFirstTeams) { // v0.10.2497 — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey, loopFirstAuditDetails(prev, saved))
+	}
+	if prev.LoopPrompt != saved.LoopPrompt { // v0.10.2497 — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"loopPrompt":%q},"after":{"loopPrompt":%q}}`, prev.LoopPrompt, saved.LoopPrompt))
 	}
 	writeJSON(w, saved)
 }

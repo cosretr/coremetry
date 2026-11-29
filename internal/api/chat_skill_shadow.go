@@ -53,9 +53,12 @@ type skillShadowRecord struct {
 	Misses     []string
 }
 
-// skillShadowOn — ayar kapısı.
+// skillShadowOn — ayar kapısı. v0.10.2497 — döngü-önce turda KAPALI: skill
+// listeleri eski kataloğun adlarıdır (mcptools/skills.go), 12 araçlık tabloda
+// would_tools / misses yanlış okunurdu. Döngü-önce turun işareti alışveriş
+// toplayıcısıdır (lfTurn; gölge kurulmadan önce ctx'e girer).
 func skillShadowOn(ctx context.Context) bool {
-	return cosreV2Marked(ctx) && chstore.CurrentCosreConversation().SkillShadow
+	return cosreV2Marked(ctx) && chstore.CurrentCosreConversation().SkillShadow && lfTurnFrom(ctx) == nil
 }
 
 // computeSkillShadow — SAF: seçim + bugünkü katalog → kayıt.

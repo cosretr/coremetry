@@ -3407,6 +3407,11 @@ func SystemPromptChatAgentLoopStyleFor(stateOn, simple bool) string {
 // SystemPromptChatStyle — v2 üslup açık döngünün systemChat'i.
 func SystemPromptChatStyle() string { return systemChatStyle }
 
+// SystemPromptLoopFirst — v0.10.2497: döngü-önce isteminin kural gövdesi
+// (metin prompts_loop_first.go; örnekler ve değişken bloklar çağıranda
+// eklenir: api loopFirstStaticPrompt).
+func SystemPromptLoopFirst() string { return systemChatLoopFirst }
+
 // SystemPromptGuidedChatStyle — v2 üslup açık guided anlatımı (madde talimatsız).
 func SystemPromptGuidedChatStyle() string { return systemGuidedChatStyle }
 

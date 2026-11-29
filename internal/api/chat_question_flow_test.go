@@ -154,6 +154,7 @@ func TestBareTeamOptionDocs(t *testing.T) {
 }
 
 func TestBareTeamOptionEntity(t *testing.T) {
+	loopFirstOff(t) // v0.10.2497 — döngü-önce varsayılan açık; bu test yönlendiriciyi / bugünkü kataloğu sınar
 	rg := newEntityDocRig(t)
 	rg.postV2(t, "", entTeamAsk, entTeamQ, entTeam)
 	ask := entAsk
