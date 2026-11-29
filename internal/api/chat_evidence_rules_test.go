@@ -36,8 +36,8 @@ func TestEvidenceRulesOffByteIdentical(t *testing.T) {
 	if strings.Contains(off, "KANIT DİSİPLİNİ") {
 		t.Fatal("kapalıyken ek sızdı")
 	}
-	if chstore.DefaultCosreConversation().EvidenceRules {
-		t.Fatal("varsayılan kapalı olmalı")
+	if !chstore.DefaultCosreConversation().EvidenceRules {
+		t.Fatal("v0.10.2494: varsayılan açık olmalı")
 	}
 }
 
@@ -55,7 +55,7 @@ func TestEvidenceRulesOnGolden(t *testing.T) {
 }
 
 func TestMergeCosreConversationPutEvidenceRules(t *testing.T) {
-	cur := chstore.DefaultCosreConversation()
+	cur := loopSettingsOff()
 	on := true
 	got, err := mergeCosreConversationPut(cur, cosreConversationPut{EvidenceRules: &on})
 	if err != nil || !got.EvidenceRules {

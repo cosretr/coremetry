@@ -1,0 +1,223 @@
+package api
+
+// chat_skill_select.go — v0.10.2494 (cosre-convergence-audit dilim C9 GÖLGE,
+// kararlar K1 a ve K13 a): iki SAF, deterministik sınıflandırıcı. Model çağrısı
+// yok; hiçbiri bugün yönlendirmez ya da kataloğu daraltmaz — yalnız
+// chat_skill_shadow.go kaydeder.
+//
+//  1. selectChatSkills — soru + ekran bağlamı + guided niyeti → sıralı skill
+//     listesi (mcptools.Skills adları). Önce var olan deterministik sinyaller:
+//     guided niyet yönlendiricisi (routeGuidedIntent, servis listesi olmadan)
+//     ve onun token sinyalleri (hasLogSignal, hasDeploySignal, …); eksik kalan
+//     yerde tek tablo (skillCueStems) Türkçe + İngilizce kök. Sinyal yoksa
+//     TÜM skill'ler (daraltma yok).
+//  2. chatWouldRoute — basit soru (tek metrik / durum / liste / selam) mı,
+//     araştırma mı (neden / kıyas / kök neden / ne zaman başladı / ne
+//     değişti / hangi servisler etkilendi / bu trace'i incele / bu hatayı
+//     açıkla / olağan dışı): fast | investigation. Yalnız kayıt (K13 a).
+
+import (
+	"strings"
+
+	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
+	"github.com/cilcenk/coremetry/internal/mcptools"
+)
+
+// skillSelectIn — seçicinin girdisi (hepsi turda zaten var olan değerler).
+type skillSelectIn struct {
+	Question string
+	Page     *agentctx.PageContext
+	// Intent — guided kademesinin döngüye devrettiği niyet (varsa). Boşsa
+	// seçici yönlendiriciyi kendisi servis listesiz koşar.
+	Intent guidedIntent
+}
+
+// skillsByIntent — guided niyeti → skill'ler. Listede olmayan niyet (selam,
+// konu dışı, öz-meta, sayfa açma) skill önermez; başka sinyal yoksa hepsi.
+var skillsByIntent = map[guidedIntent][]string{
+	guidedProblems:              {mcptools.SkillProblems},
+	guidedMyProblems:            {mcptools.SkillProblems},
+	guidedServiceHealth:         {mcptools.SkillHealth},
+	guidedServiceHealthcheck:    {mcptools.SkillHealth},
+	guidedServiceReport:         {mcptools.SkillHealth, mcptools.SkillProblems},
+	guidedFamilyHealth:          {mcptools.SkillHealth},
+	guidedMyServices:            {mcptools.SkillHealth},
+	guidedTeamServices:          {mcptools.SkillHealth},
+	guidedServiceSet:            {mcptools.SkillHealth},
+	guidedTopErrorServices:      {mcptools.SkillHealth},
+	guidedMyTopErrors:           {mcptools.SkillHealth},
+	guidedTeamTopErrors:         {mcptools.SkillHealth},
+	guidedTopErrorOps:           {mcptools.SkillHealth},
+	guidedWindowCompare:         {mcptools.SkillHealth, mcptools.SkillChanges},
+	guidedEndpointCandidates:    {mcptools.SkillHealth},
+	guidedSlowTraces:            {mcptools.SkillTraces},
+	guidedTraceSearch:           {mcptools.SkillTraces},
+	guidedTraceByID:             {mcptools.SkillTraces},
+	guidedSpanByID:              {mcptools.SkillTraces},
+	guidedTraceDrill:            {mcptools.SkillTraces, mcptools.SkillLogs},
+	guidedEndpointTraces:        {mcptools.SkillTraces},
+	guidedFamilyTraces:          {mcptools.SkillTraces},
+	guidedPairRequests:          {mcptools.SkillTraces, mcptools.SkillTopology},
+	guidedCallPeriod:            {mcptools.SkillTraces, mcptools.SkillTopology},
+	guidedFanout:                {mcptools.SkillTraces, mcptools.SkillTopology},
+	guidedRequestID:             {mcptools.SkillTraces, mcptools.SkillLogs},
+	guidedLogErrors:             {mcptools.SkillLogs},
+	guidedLogField:              {mcptools.SkillLogs},
+	guidedDeployImpact:          {mcptools.SkillChanges, mcptools.SkillHealth},
+	guidedRootCause:             {mcptools.SkillHealth, mcptools.SkillTraces, mcptools.SkillChanges, mcptools.SkillTopology, mcptools.SkillProblems},
+	guidedDBHealth:              {mcptools.SkillTopology},
+	guidedMessagingHealth:       {mcptools.SkillTopology},
+	guidedServiceTopology:       {mcptools.SkillTopology},
+	guidedTraceTopology:         {mcptools.SkillTopology, mcptools.SkillTraces},
+	guidedOutboundCall:          {mcptools.SkillTopology, mcptools.SkillHealth},
+	guidedPodHealth:             {mcptools.SkillMetrics},
+	guidedResourceInvestigation: {mcptools.SkillMetrics},
+	guidedMetricChart:           {mcptools.SkillMetrics},
+	guidedNamespaceServices:     {mcptools.SkillTopology},
+	guidedFindEntity:            {mcptools.SkillTopology},
+	guidedShiftSummary:          {mcptools.SkillProblems, mcptools.SkillChanges},
+	guidedMyExceptions:          {mcptools.SkillProblems},
+	guidedTeamExceptions:        {mcptools.SkillProblems},
+	guidedServiceExceptions:     {mcptools.SkillProblems},
+	guidedHowTo:                 {mcptools.SkillKnowledge},
+}
+
+// skillCueStems — yönlendiricinin token sinyallerinin kapsamadığı yerde tek
+// tablo: skill → kök (token ÖNEKİ; Türkçe ekleri emer) Türkçe + İngilizce.
+var skillCueStems = map[string][]string{
+	mcptools.SkillHealth: {"hata", "error", "5xx", "500", "endpoint", "operasyon", "operation", "slo", "sla",
+		"istek", "request", "rps", "throughput", "trafik", "servislerim", "takım", "team", "sağl", "health",
+		"yavaş", "slow", "gecikme", "latency", "p99", "p95"},
+	mcptools.SkillTraces: {"trace", "span", "çağrı", "istek", "request", "url", "sipariş", "siparis", "müşteri", "customer"},
+	mcptools.SkillMetrics: {"metrik", "metric", "cpu", "memory", "bellek", "ram", "disk", "heap", "jvm", "gc",
+		"grafik", "chart", "kaynak", "resource", "restart", "network", "kubernetes", "k8s", "namespace", "node"},
+	mcptools.SkillChanges: {"değiş", "degis", "change", "versiyon", "version", "commit", "dünle", "dün", "yesterday"},
+	mcptools.SkillTopology: {"bağımlı", "bagimli", "dependen", "topoloj", "topolog", "çağırıyor", "çağıran", "upstream",
+		"downstream", "caller", "callee", "etkilen", "affect", "impact", "consumer", "producer", "lag", "kuyruk", "queue"},
+	mcptools.SkillProblems: {"anomal", "anormal", "olağan", "unusual", "olay", "event", "kök", "root"},
+	mcptools.SkillKnowledge: {"runbook", "doküman", "dokuman", "document", "wiki", "nedir", "kod", "code", "stack",
+		"satır", "line", "repo", "rehber", "guide"},
+}
+
+// skillCueSignals — yönlendiricinin SAF token sinyalleri → skill (yeniden
+// kullanım; anlamları copilot_guided.go'da tanımlı ve testli).
+var skillCueSignals = []struct {
+	skill string
+	hit   func(msg string, toks []string) bool
+}{
+	{mcptools.SkillHealth, func(_ string, t []string) bool { return hasHealthDomainSignal(t) || hasErrorSignal(t) }},
+	{mcptools.SkillTraces, func(m string, _ []string) bool {
+		return hasSlowTraceSignal(m) || extractTraceID(m) != "" || extractSpanID(m) != ""
+	}},
+	{mcptools.SkillLogs, func(_ string, t []string) bool { return hasLogSignal(t) }},
+	{mcptools.SkillMetrics, func(_ string, t []string) bool { return hasPodSignal(t) }},
+	{mcptools.SkillChanges, func(_ string, t []string) bool { return hasDeploySignal(t) || hasCompareSignal(t) }},
+	{mcptools.SkillTopology, func(_ string, t []string) bool { return hasDBSignal(t) || hasMessagingSignal(t) }},
+	{mcptools.SkillProblems, func(m string, t []string) bool {
+		return hasProblemSignal(t) || hasExceptionWord(t) || hasShiftSignal(m, t)
+	}},
+	{mcptools.SkillKnowledge, func(_ string, t []string) bool { return hasHowToShape(t) }},
+}
+
+// skillsByPage — ekran → skill (pageContext.ts ROUTE_PAGES kimlikleri).
+var skillsByPage = map[string][]string{
+	"trace": {mcptools.SkillTraces}, "traces": {mcptools.SkillTraces}, "trace-compare": {mcptools.SkillTraces},
+	"logs": {mcptools.SkillLogs}, "explore": {mcptools.SkillLogs},
+	"metrics": {mcptools.SkillMetrics}, "dashboard": {mcptools.SkillMetrics},
+	"clusters": {mcptools.SkillMetrics}, "pod": {mcptools.SkillMetrics}, "hosts": {mcptools.SkillMetrics}, "entity": {mcptools.SkillMetrics},
+	"problems": {mcptools.SkillProblems}, "anomalies": {mcptools.SkillProblems}, "inbox": {mcptools.SkillProblems},
+	"exceptions": {mcptools.SkillProblems}, "errors": {mcptools.SkillProblems}, "incidents": {mcptools.SkillProblems}, "incident": {mcptools.SkillProblems},
+	"rollouts": {mcptools.SkillChanges}, "events": {mcptools.SkillChanges},
+	"service-map": {mcptools.SkillTopology}, "topology": {mcptools.SkillTopology}, "messaging": {mcptools.SkillTopology},
+	"databases": {mcptools.SkillTopology}, "database": {mcptools.SkillTopology}, "slow-queries": {mcptools.SkillTopology},
+	"statement": {mcptools.SkillTopology}, "external": {mcptools.SkillTopology},
+	"service": {mcptools.SkillHealth}, "services": {mcptools.SkillHealth}, "endpoints": {mcptools.SkillHealth},
+	"endpoint": {mcptools.SkillHealth}, "slos": {mcptools.SkillHealth},
+	"runbooks": {mcptools.SkillKnowledge}, "runbook": {mcptools.SkillKnowledge},
+}
+
+// selectChatSkills — SAF: sıralı (kayıt sırası) skill listesi; sinyal yoksa
+// tüm skill'ler.
+func selectChatSkills(in skillSelectIn) []string {
+	msg := normalizeGuidedMsg(in.Question)
+	toks := guidedTokens(msg)
+	hit := map[string]bool{}
+	add := func(ss ...string) {
+		for _, s := range ss {
+			hit[s] = true
+		}
+	}
+	intent := in.Intent
+	if intent == guidedNone && strings.TrimSpace(msg) != "" {
+		intent = routeGuidedIntent(in.Question, nil, nil, nil, "").Intent
+	}
+	add(skillsByIntent[intent]...)
+	for _, c := range skillCueSignals {
+		if c.hit(msg, toks) {
+			add(c.skill)
+		}
+	}
+	for skill, stems := range skillCueStems {
+		if tokenHasPrefix(toks, stems...) {
+			add(skill)
+		}
+	}
+	if p := in.Page; p != nil {
+		add(skillsByPage[p.Page]...)
+		if p.TraceID != "" || p.SpanID != "" {
+			add(mcptools.SkillTraces)
+		}
+		if p.ProblemID != "" || p.ExceptionID != "" || p.AnomalyID != "" {
+			add(mcptools.SkillProblems)
+		}
+	}
+	if len(hit) == 0 {
+		return mcptools.SkillNames()
+	}
+	out := make([]string, 0, len(hit))
+	for _, n := range mcptools.SkillNames() {
+		if hit[n] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// Gölge yönlendirme değerleri (K13 a; kapalı küme).
+const (
+	wouldRouteFast          = "fast"
+	wouldRouteInvestigation = "investigation"
+)
+
+// investigationPhrases — araştırma kalıpları (normalize metinde, kelime
+// sınırlı ifade). Token kökleri aşağıda.
+var investigationPhrases = []string{
+	"kök neden", "root cause", "ne zaman başla", "when did", "since when", "ne değişti", "what changed",
+	"neler değişti", "bu trace", "this trace", "bu hata", "this error", "bu exception", "this exception",
+	"olağan dışı", "ani artış", "which services", "hangi servisler",
+}
+
+// investigationStems — token önekleri: kıyas, etkilenme, anomali, açıklama,
+// inceleme (Türkçe ekleri emer).
+var investigationStems = []string{
+	"etkilen", "affected", "impact", "anomal", "anormal", "olağandışı", "unusual", "spike", "sıçra",
+	"açıkla", "explain", "incele", "inspect", "investigat", "araştır", "başladı", "rca",
+}
+
+// chatWouldRoute — SAF: fast | investigation. Neden / kıyas / kök neden / ne
+// zaman başladı / ne değişti / etkilenen servisler / trace incele / hata
+// açıkla / olağan dışı → investigation; geri kalan (tek metrik, durum, liste,
+// selam) fast.
+func chatWouldRoute(question string) string {
+	msg := normalizeGuidedMsg(question)
+	toks := guidedTokens(msg)
+	if hasWhySignal(toks) || hasCompareSignal(toks) || extractTraceID(msg) != "" || tokenHasPrefix(toks, investigationStems...) {
+		return wouldRouteInvestigation
+	}
+	for _, p := range investigationPhrases {
+		if containsPhrase(msg, p) {
+			return wouldRouteInvestigation
+		}
+	}
+	return wouldRouteFast
+}

@@ -48,7 +48,17 @@ func TestStoredResultCatalogRatchet(t *testing.T) {
 			t.Errorf("%s: %d araç / %d B, pin %d araç / %d B", tc.name, got.Tools, got.Bytes(), tc.pinTools, tc.pinBytes)
 		}
 	}
+	// v0.10.2494 — VARSAYILAN görünüm (toolDescriptions=v2 + storedResults
+	// açık): v2 modelinin turda gördüğü katalog, rehberli açıklama, artı
+	// read_stored_result. Yukarıdaki v1 / v2 satırları değişmez.
+	if got := ChatCatalogSizeGuided(append(V2ToolList(d, "full"), tool)); got.Tools != chatCatalogV2ViewTools+1 || got.Bytes() != chatCatalogDefaultViewBytes {
+		t.Errorf("varsayılan görünüm: %d araç / %d B, pin %d araç / %d B", got.Tools, got.Bytes(), chatCatalogV2ViewTools+1, chatCatalogDefaultViewBytes)
+	}
 }
+
+// chatCatalogDefaultViewBytes — v0.10.2494 varsayılan görünümün baytı
+// (rehberli v2 görünümü + read_stored_result).
+const chatCatalogDefaultViewBytes = 81858 // = chatCatalogGuidedV2ViewBytes (81.418) + readStoredResultCatalogBytes (440)
 
 // Yüzey: araç kayıt defterinde (ToolList) değil → dış MCP sunucusu (Register)
 // ve toolset bölüntüsü onu hiç görmez; sohbet kataloğu kurucuları da (ayar

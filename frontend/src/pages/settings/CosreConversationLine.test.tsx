@@ -20,6 +20,7 @@ const m = vi.hoisted(() => ({
   putFlow: vi.fn((flow: string) => Promise.resolve({ state: true, style: false, verification: 'shadow', flow })),
   putToolDesc: vi.fn((toolDescriptions: string) => Promise.resolve({ state: true, style: false, verification: 'shadow', toolDescriptions })),
   putSwitch: vi.fn((field: string, on: boolean) => Promise.resolve({ state: true, style: false, verification: 'shadow', [field]: on })),
+  putExtRO: vi.fn((externalReadOnlyTools: string[]) => Promise.resolve({ state: true, style: false, verification: 'shadow', externalReadOnlyTools })),
 }));
 vi.mock('@/lib/api', () => ({
   api: {
@@ -34,11 +35,12 @@ vi.mock('@/lib/api', () => ({
     putCosreConversationFlow: (v: string) => m.putFlow(v),
     putCosreConversationToolDescriptions: (v: string) => m.putToolDesc(v),
     putCosreConversationSwitch: (f: string, on: boolean) => m.putSwitch(f, on),
+    putCosreConversationExternalReadOnlyTools: (l: string[]) => m.putExtRO(l),
   },
 }));
 vi.mock('@/components/AuthProvider', () => ({ useAuthRole: () => m.role }));
 
-import { CosreConversationLine, LOOP_SWITCHES, CONVERSATION_STYLE_HINT, CONVERSATION_STATUS_LINE_HINT, parseBannedPhrases, bannedPhrasesError } from './CosreConversationLine';
+import { CosreConversationLine, LOOP_SWITCHES, CONVERSATION_TOOL_DESC_HINT, CONVERSATION_STYLE_HINT, CONVERSATION_STATUS_LINE_HINT, parseBannedPhrases, bannedPhrasesError, parseExternalReadOnlyTools, externalReadOnlyToolsError } from './CosreConversationLine';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 beforeAll(() => {
@@ -71,24 +73,44 @@ const evidenceRadio = (el: HTMLElement, label: string) =>
   [...el.querySelectorAll<HTMLButtonElement>('[data-testid="cosre-evidence-mode"] [role="radio"]')].find(b => b.textContent === label)!;
 
 describe('CosreConversationLine', () => {
-  it('v0.10.2493 — araç açıklamaları v1 varsayılan, v2 yazar; dört döngü anahtarı kapalı başlar ve kendi alanını yazar', async () => {
+  it('v0.10.2494 — alan yokken etkin varsayılan görünür: araç açıklaması v2, döngü anahtarları açık (dış araç onayı kapalı); tık karşıt değeri yazar', async () => {
     const el = await render();
     const radio = (label: string) => [...el.querySelectorAll<HTMLButtonElement>('[data-testid="cosre-tool-descriptions"] [role="radio"]')].find(b => b.textContent === label)!;
-    expect(radio('v1').getAttribute('aria-checked')).toBe('true');
-    await act(async () => { radio('v2').click(); });
+    expect(radio('v2').getAttribute('aria-checked')).toBe('true');
+    expect(CONVERSATION_TOOL_DESC_HINT).toContain('Varsayılan v2; gerçek bir modelle henüz ölçülmedi.');
+    await act(async () => { radio('v1').click(); });
     await tick();
-    expect(m.putToolDesc).toHaveBeenCalledWith('v2');
+    expect(m.putToolDesc).toHaveBeenCalledWith('v1');
     for (const s of LOOP_SWITCHES) {
-      expect(s.hint).toContain('iki modelle ölçün');
+      const defaultOn = s.field !== 'externalToolApproval';
+      if (defaultOn) expect(s.hint).toContain('Varsayılan açık');
+      else expect(s.hint).toContain('iki modelle ölçün');
+      expect(s.hint).not.toContain(defaultOn ? 'iki modelle ölçün' : 'Varsayılan açık');
       const lbl = [...el.querySelectorAll<HTMLLabelElement>('label')].find(l => l.textContent === s.label)!;
       const cb = document.getElementById(lbl.htmlFor) as HTMLButtonElement | null;
-      expect(cb?.getAttribute('aria-checked')).toBe('false');
+      expect(cb?.getAttribute('aria-checked')).toBe(String(defaultOn));
       await act(async () => { cb!.click(); });
       await tick();
-      expect(m.putSwitch).toHaveBeenLastCalledWith(s.field, true);
+      expect(m.putSwitch).toHaveBeenLastCalledWith(s.field, !defaultOn);
     }
-    expect(m.putSwitch).toHaveBeenCalledTimes(4);
+    expect(m.putSwitch).toHaveBeenCalledTimes(LOOP_SWITCHES.length);
     m.putToolDesc.mockClear(); m.putSwitch.mockClear();
+  });
+  it('v0.10.2494 — sunucunun yazılı kapalı değerleri (false / v1) kapalı görünür', async () => {
+    const prevGet = m.get;
+    m.get = () => Promise.resolve({ state: true, style: false, verification: 'shadow', toolDescriptions: 'v1',
+      ...Object.fromEntries(LOOP_SWITCHES.map(s => [s.field, false])) });
+    try {
+      const el = await render();
+      const radio = (label: string) => [...el.querySelectorAll<HTMLButtonElement>('[data-testid="cosre-tool-descriptions"] [role="radio"]')].find(b => b.textContent === label)!;
+      expect(radio('v1').getAttribute('aria-checked')).toBe('true');
+      for (const s of LOOP_SWITCHES) {
+        const lbl = [...el.querySelectorAll<HTMLLabelElement>('label')].find(l => l.textContent === s.label)!;
+        expect((document.getElementById(lbl.htmlFor) as HTMLButtonElement | null)?.getAttribute('aria-checked')).toBe('false');
+      }
+    } finally {
+      m.get = prevGet;
+    }
   });
   it('v0.10.2491 — sohbet akışı iki seçenek; alan yokken cevabın içinde; tek blok flow:block yazar', async () => {
     const el = await render();
@@ -228,5 +250,33 @@ describe('CosreConversationLine', () => {
     const el = await render();
     expect(el.querySelector<HTMLTextAreaElement>('[data-testid="cosre-banned-phrases"] textarea')?.disabled).toBe(true);
     expect([...el.querySelectorAll('button')].some(b => b.textContent?.includes('Kaydet'))).toBe(false);
+  });
+});
+
+// v0.10.2494 (C7) — dış MCP onayı: yardım satırı viewer etkisini söyler; liste sunucu kuralının aynası.
+describe('dış MCP araç onayı', () => {
+  it('anahtarın yardım satırı viewer engelini söyler', () => {
+    const s = LOOP_SWITCHES.find(x => x.field === 'externalToolApproval')!;
+    expect(s.hint).toContain('izleyicilerin (viewer) dış araçları kullanmasını engelleyebilir');
+  });
+  it('salt-okur liste ayrıştırma ve doğrulama', () => {
+    expect(parseExternalReadOnlyTools(' trk__search \n\ntrk__search\ntrk__list')).toEqual(['trk__search', 'trk__list']);
+    expect(externalReadOnlyToolsError(['trk__search'])).toBeUndefined();
+    expect(externalReadOnlyToolsError(['search'])).toContain('sunucu__araç');
+    expect(externalReadOnlyToolsError(['trk__'])).toContain('sunucu__araç');
+    expect(externalReadOnlyToolsError(Array.from({ length: 65 }, (_, i) => `s__t${i}`))).toContain('En çok 64');
+  });
+  it('liste düzenleyicisi tam listeyi yazar', async () => {
+    const el = await render();
+    const ta = el.querySelector<HTMLTextAreaElement>('[data-testid="cosre-external-readonly"] textarea')!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      set.call(ta, 'trk__search\ntrk__list');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const btn = [...el.querySelectorAll<HTMLButtonElement>('[data-testid="cosre-external-readonly"] button')].find(b => b.textContent?.includes('Kaydet'))!;
+    await act(async () => { btn.click(); });
+    await tick();
+    expect(m.putExtRO).toHaveBeenCalledWith(['trk__search', 'trk__list']);
   });
 });

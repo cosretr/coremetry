@@ -184,6 +184,9 @@ type EvalCase struct {
 	AcceptedSuggestion bool `json:"acceptedSuggestion,omitempty"`
 	// Pack — v0.10.1494: paketli tekrarın künye özeti (paketsiz → yok).
 	Pack *EvalPackStat `json:"pack,omitempty"`
+	// v0.10.2494 — gölge kaydı (eval_shadow.go). Hepsi omitempty: bayraksız
+	// koşuda alan yok, satır bayt bayt eski. Puanlama bu alanları OKUMAZ.
+	EvalCaseShadow
 }
 
 // EvalPackStat — v0.10.1494 (CoSRE 2d): bir vakanın Context Pack künyesi +
@@ -258,6 +261,19 @@ type EvalRun struct {
 	// okuyucularıyla (deterministik, LLM'siz) koştu. Canlı bayraktan BAĞIMSIZ:
 	// yalnız istekten gelir; taban B paketsiz kalır.
 	ContextPack bool `json:"contextPack,omitempty"`
+	// v0.10.2494 — tekrar varyantları (ContextPack deseni; canlı ayardan
+	// BAĞIMSIZ, yalnız istekten): errors adımı, gölge kaydı, eşlenmeyen
+	// kategorilerin gölge-yalnız tekrarı.
+	ErrorDetail     bool `json:"errorDetail,omitempty"`
+	ShadowVerdict   bool `json:"shadowVerdict,omitempty"`
+	IncludeUnmapped bool `json:"includeUnmapped,omitempty"`
+}
+
+// evalVariant — SAF: koşunun tekrar varyantları (enqueueEvalCase girdisi).
+type evalVariant struct{ Pack, ErrorDetail, Shadow bool }
+
+func (r EvalRun) variant() evalVariant {
+	return evalVariant{Pack: r.ContextPack, ErrorDetail: r.ErrorDetail, Shadow: r.ShadowVerdict}
 }
 
 // ── başlatma ────────────────────────────────────────────────────────────────
@@ -301,6 +317,12 @@ type EvalRunRequest struct {
 	Build string
 	// ContextPack — v0.10.1494: tekrarlar paket okuyucularıyla (deterministik).
 	ContextPack bool
+	// ErrorDetail / ShadowVerdict — v0.10.2494: tekrarlar errors adımıyla /
+	// gölge kaydıyla koşar. IncludeUnmapped — eşlenmeyen kategorili vakalar
+	// gölge-yalnız satır olarak tekrar edilir (puan paydasına girmez).
+	ErrorDetail     bool
+	ShadowVerdict   bool
+	IncludeUnmapped bool
 }
 
 // ValidEvalRunID — SAF: koşu kimliği alfabesi (base36 küçük harf / rakam, '-'
@@ -389,15 +411,20 @@ func StartEvalRun(ctx context.Context, st EvalStore, req EvalRunRequest, cfg Set
 	room := evalQueueRoom(cfg, queued)
 	run := EvalRun{RunID: newEvalRunID(now), State: EvalRunning, From: req.From.UnixNano(), To: req.To.UnixNano(),
 		Limit: req.Limit, By: req.By, CreatedAt: now.UnixNano(), Found: len(cases), Cases: make([]EvalCase, 0, len(cases)),
-		Build: req.Build, SuggestionKnown: true, ContextPack: req.ContextPack}
+		Build: req.Build, SuggestionKnown: true, ContextPack: req.ContextPack,
+		ErrorDetail: req.ErrorDetail, ShadowVerdict: req.ShadowVerdict, IncludeUnmapped: req.IncludeUnmapped}
 	for _, c := range cases {
 		ec := EvalCase{CaseID: c.CaseID, ProblemID: c.SourceID, Service: c.Service, Category: c.Category,
 			FinalCause: truncRunes(strings.TrimSpace(c.FinalCause), evalCauseRunes), StartedAt: c.OpenedAt.UnixNano(), State: StateQueued,
 			AcceptedSuggestion: chstore.SameCause(c.SuggestedCause, c.FinalCause)}
 		if !evalCategoryMapped(c.Category) {
-			ec.State, ec.Reason = CaseUnmapped, "kategori hipotez türlerine eşlenmiyor: "+firstNonEmpty(evalUnmappedCategories[c.Category], c.Category)
-			run.Cases = append(run.Cases, ec)
-			continue
+			if !req.IncludeUnmapped {
+				ec.State, ec.Reason = CaseUnmapped, evalUnmappedReasonOf(c.Category)
+				run.Cases = append(run.Cases, ec)
+				continue
+			}
+			// v0.10.2494 — gölge-yalnız: tekrar edilir, hiçbir paydaya girmez.
+			ec.ShadowOnly, ec.Reason = true, evalReasonShadowOnly+evalUnmappedReasonOf(c.Category)
 		}
 		priority := ""
 		if p, err := st.GetProblem(ctx, c.SourceID); err == nil && p != nil && p.ID != "" {
@@ -413,10 +440,10 @@ func StartEvalRun(ctx context.Context, st EvalStore, req EvalRunRequest, cfg Set
 			if ps := st.EnrichProblemsForRead(ctx, []chstore.Problem{*p}, problemDeployLookback); len(ps) == 1 {
 				ec.DisplayID, priority = ps[0].DisplayID, ps[0].Priority
 			}
-		} else {
+		} else if ec.Reason == "" {
 			ec.Reason = "problem satırı yok — çıpa vakanın açılışı"
 		}
-		room = enqueueEvalCase(ctx, st, run.RunID, &ec, priority, req.By, now, cfg, room, req.ContextPack)
+		room = enqueueEvalCase(ctx, st, run.RunID, &ec, priority, req.By, now, cfg, room, run.variant())
 		run.Cases = append(run.Cases, ec)
 	}
 	run = finalizeEvalRun(run, now)
@@ -428,7 +455,7 @@ func StartEvalRun(ctx context.Context, st EvalStore, req EvalRunRequest, cfg Set
 
 // enqueueEvalCase — vakanın tekrar işini kuyruğa alır (ya da nedeniyle
 // atlar); kalan kuyruk payını döner. Başlatma ve yeniden koşu ortak yolu.
-func enqueueEvalCase(ctx context.Context, st EvalStore, runID string, ec *EvalCase, priority, by string, now time.Time, cfg Settings, room int, pack bool) int {
+func enqueueEvalCase(ctx context.Context, st EvalStore, runID string, ec *EvalCase, priority, by string, now time.Time, cfg Settings, room int, v evalVariant) int {
 	switch {
 	case ec.Service == "" || ec.ProblemID == "" || ec.StartedAt <= 0:
 		ec.State, ec.Reason = CaseSkipped, evalReasonNoAnchor
@@ -436,7 +463,8 @@ func enqueueEvalCase(ctx context.Context, st EvalStore, runID string, ec *EvalCa
 		ec.State, ec.Reason = CaseSkipped, evalReasonQueueFull
 	default:
 		created, err := EnqueueReplay(ctx, st, ReplayRequest{RunID: runID, CaseID: ec.CaseID, ProblemID: ec.ProblemID,
-			DisplayID: ec.DisplayID, Service: ec.Service, Priority: priority, ProblemStartedAt: ec.StartedAt, By: by, Now: now, ContextPack: pack}, cfg)
+			DisplayID: ec.DisplayID, Service: ec.Service, Priority: priority, ProblemStartedAt: ec.StartedAt, By: by, Now: now,
+			ContextPack: v.Pack, ErrorDetail: v.ErrorDetail, ShadowVerdict: v.Shadow}, cfg)
 		switch {
 		case err != nil:
 			ec.State, ec.Reason = CaseSkipped, truncRunes("kuyruğa alınamadı: "+err.Error(), 200)
@@ -471,11 +499,12 @@ func startEvalRerun(ctx context.Context, st EvalStore, req EvalRunRequest, cfg S
 	now := req.Now
 	room := evalQueueRoom(cfg, queued)
 	run := EvalRun{RunID: newEvalRunID(now), State: EvalRunning, From: base.From, To: base.To, Limit: base.Limit, By: req.By,
-		CreatedAt: now.UnixNano(), Found: base.Found, Cases: rerunCases(base), RerunOf: base.RunID, Build: req.Build,
-		SuggestionKnown: base.SuggestionKnown, ContextPack: req.ContextPack}
+		CreatedAt: now.UnixNano(), Found: base.Found, Cases: rerunCases(base, req.IncludeUnmapped), RerunOf: base.RunID, Build: req.Build,
+		SuggestionKnown: base.SuggestionKnown, ContextPack: req.ContextPack,
+		ErrorDetail: req.ErrorDetail, ShadowVerdict: req.ShadowVerdict, IncludeUnmapped: req.IncludeUnmapped}
 	for i := range run.Cases {
 		if ec := &run.Cases[i]; ec.State == StateQueued {
-			room = enqueueEvalCase(ctx, st, run.RunID, ec, "", req.By, now, cfg, room, req.ContextPack)
+			room = enqueueEvalCase(ctx, st, run.RunID, ec, "", req.By, now, cfg, room, run.variant())
 		}
 	}
 	run = finalizeEvalRun(run, now)
@@ -501,12 +530,20 @@ func frozenSkip(c EvalCase) bool {
 // Kimlik + beklenen + çıpa + öneri bayrağı aynen; eşlenmeyen ve dondurulmuş
 // atlanan vaka durumunu "dondurulmuş: <neden>" ile korur; geri kalan her vaka
 // (bitmiş / hata / sürüyor / geçici atlanmış) "queued" ve sonuçsuz başlar.
-func rerunCases(base EvalRun) []EvalCase {
+// v0.10.2494 — eşlenmeyen kategorili vaka (tabanda unmapped ya da gölge-yalnız)
+// includeUnmapped açıksa gölge-yalnız kuyruğa girer, kapalıysa unmapped kalır.
+func rerunCases(base EvalRun, includeUnmapped bool) []EvalCase {
 	out := make([]EvalCase, 0, len(base.Cases))
 	for _, c := range base.Cases {
 		ec := EvalCase{CaseID: c.CaseID, ProblemID: c.ProblemID, DisplayID: c.DisplayID, Service: c.Service, Category: c.Category,
 			FinalCause: c.FinalCause, StartedAt: c.StartedAt, AcceptedSuggestion: c.AcceptedSuggestion, State: StateQueued}
-		if c.State == CaseUnmapped || frozenSkip(c) {
+		unmapped := c.State == CaseUnmapped || c.ShadowOnly
+		switch {
+		case unmapped && includeUnmapped:
+			ec.ShadowOnly, ec.Reason = true, evalReasonShadowOnly+evalUnmappedReasonOf(c.Category)
+		case c.ShadowOnly:
+			ec.State, ec.Reason = CaseUnmapped, evalFrozenPrefix+evalUnmappedReasonOf(c.Category)
+		case c.State == CaseUnmapped || frozenSkip(c):
 			ec.State, ec.Reason = c.State, evalFrozenPrefix+strings.TrimPrefix(c.Reason, evalFrozenPrefix)
 		}
 		out = append(out, ec)
@@ -592,6 +629,9 @@ func encodeEvalRun(run EvalRun) (string, error) {
 				cov := *c.Coverage
 				cov.NoDataSteps = nil
 				c.Coverage = &cov
+			}
+			if i == 1 { // v0.10.2494 — gölge ayrıntısı düşer, sınıf + tavan kalır
+				c.ShadowMatched, c.ShadowReach = nil, nil
 			}
 		}
 	}
@@ -719,7 +759,8 @@ func mergeEvalCase(run EvalRun, inv Investigation, now time.Time) EvalRun {
 			c.State = inv.State
 			c.Top = caseTop(inv)
 			c.Coverage = caseCoverage(inv.Steps)
-			c.Pack = evalPackStatOf(inv) // v0.10.1494 — paketsiz tekrar → nil
+			c.Pack = evalPackStatOf(inv)                       // v0.10.1494 — paketsiz tekrar → nil
+			c.EvalCaseShadow = caseShadowOf(inv, c.ShadowOnly) // v0.10.2494 — gölgesiz tekrar → boş
 			c.FinishedAt = inv.FinishedAt
 			if inv.State == StateError {
 				c.Reason = truncRunes(firstNonEmpty(inv.Error, "tekrar tamamlanamadı"), 200)
@@ -952,6 +993,11 @@ type EvalScore struct {
 	IndependentTop3Hits int      `json:"independentTop3Hits"`
 	IndependentTop1Acc  *float64 `json:"independentTop1Acc"`
 	IndependentTop3Acc  *float64 `json:"independentTop3Acc"`
+	// v0.10.2494 — ShadowOnly: gölge-yalnız satır sayısı (Unmapped içinde;
+	// hiçbir paydada değil). Shadow: gölge özeti (yalnız shadowVerdict
+	// koşusunda; ScoreEvalRun doldurur, scoreEval değil).
+	ShadowOnly int                `json:"shadowOnly,omitempty"`
+	Shadow     *EvalShadowSummary `json:"shadow,omitempty"`
 }
 
 func ratio(n, d int) *float64 {
@@ -1017,6 +1063,11 @@ func scoreEval(in evalInput) EvalScore {
 	for _, c := range in.Cases {
 		if c.AcceptedSuggestion {
 			sc.AcceptedSuggestion++
+		}
+		if c.ShadowOnly { // v0.10.2494 — gölge-yalnız: hiçbir paydaya girmez
+			sc.Unmapped++
+			sc.ShadowOnly++
+			continue
 		}
 		switch c.State {
 		case CaseUnmapped:
@@ -1098,7 +1149,9 @@ func scoreEval(in evalInput) EvalScore {
 // ScoreEvalRun — dışa açık sarmalayıcı (api ucu): koşunun vakaları + canlı
 // örneklem → ölçüler.
 func ScoreEvalRun(run EvalRun, live []LiveSample) EvalScore {
-	return scoreEval(evalInput{Cases: run.Cases, Live: live, SuggestionKnown: run.SuggestionKnown})
+	sc := scoreEval(evalInput{Cases: run.Cases, Live: live, SuggestionKnown: run.SuggestionKnown})
+	sc.Shadow = evalShadowSummary(run) // v0.10.2494 — gölgesiz koşu → nil
+	return sc
 }
 
 // EvalUnmappedReason — kategorinin eşlenmeme nedeni ("" = eşleniyor).

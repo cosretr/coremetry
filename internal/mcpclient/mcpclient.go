@@ -173,6 +173,16 @@ type ToolDef struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"inputSchema"`
+	// Annotations — v0.10.2494 (cosre-convergence-audit C7, K5 a): MCP
+	// 2025-03-26 tool ek açıklamaları; yalnız readOnlyHint okunur (sohbet
+	// köprüsünün onay kararı, api/chat_external_approval.go). Sunucu
+	// göndermezse nil. İpucudur: sunucunun beyanı, Coremetry doğrulamaz.
+	Annotations *ToolAnnotations `json:"annotations,omitempty"`
+}
+
+// ToolAnnotations — tools/list ek açıklamalarının okunan alt kümesi.
+type ToolAnnotations struct {
+	ReadOnlyHint *bool `json:"readOnlyHint,omitempty"`
 }
 
 // Client — tek sunucuya bağlı ince istemci. Taşıma enjekte edilir;

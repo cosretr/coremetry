@@ -5,6 +5,7 @@ package api
 // gövdede yoksa saklı değer korunur; terim listesi sınırlı.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -39,13 +40,37 @@ func TestSRESettingsShadowVerdictPut(t *testing.T) {
 	if c := sre.CurrentSettings(); !c.ShadowVerdictOn() || c.MessageTerms == nil {
 		t.Fatalf("alan yoksa korunmalı: %+v", c)
 	}
-	// Açık false kapatır; blobda false yazılmaz.
+	// Açık false kapatır. v0.10.2494: varsayılan açık olduğundan false blobda
+	// AÇIKÇA yazılır; GET ve boot yüklemesi kapalı okur.
 	if w := sreDo(mux, "PUT", "/api/settings/sre", `{"shadowVerdict":false}`, auth.RoleAdmin); w.Code != 200 {
 		t.Fatalf("PUT = %d", w.Code)
 	}
 	<-s.auditQ
-	if sre.CurrentSettings().ShadowVerdictOn() || strings.Contains(string(st.settings[sre.SettingsKey]), "shadowVerdict") {
-		t.Fatalf("false kapatır, blobda yazılmaz: %s", st.settings[sre.SettingsKey])
+	if sre.CurrentSettings().ShadowVerdictOn() || !strings.Contains(string(st.settings[sre.SettingsKey]), `"shadowVerdict":false`) {
+		t.Fatalf("false kapatır ve blobda yazılır: %s", st.settings[sre.SettingsKey])
+	}
+	if w := sreDo(mux, "GET", "/api/settings/sre", "", auth.RoleAdmin); !strings.Contains(w.Body.String(), `"shadowVerdict":false`) {
+		t.Fatalf("GET açık kapalıyı vermeli: %s", w.Body)
+	}
+	sre.SetSettings(sre.DefaultSettings())
+	if err := sre.LoadSettings(context.Background(), st); err != nil || sre.CurrentSettings().ShadowVerdictOn() {
+		t.Fatalf("boot yüklemesi açık kapalıyı düşürdü: %v", err)
+	}
+	// Form alanı göndermezse (eski form) saklı false korunur.
+	if w := sreDo(mux, "PUT", "/api/settings/sre", `{"enabled":true}`, auth.RoleAdmin); w.Code != 200 {
+		t.Fatalf("PUT = %d", w.Code)
+	}
+	<-s.auditQ
+	if sre.CurrentSettings().ShadowVerdictOn() {
+		t.Fatal("alan yoksa saklı false korunmalı")
+	}
+	// Alanı hiç taşımayan blob (v0.10.2493 ve önceki kapalı biçim) → AÇIK.
+	st.settings[sre.SettingsKey] = []byte(`{"maxPerTick":2,"messageTerms":{"businessRule":["bakiye yetersiz"]}}`)
+	if err := sre.LoadSettings(context.Background(), st); err != nil || !sre.CurrentSettings().ShadowVerdictOn() {
+		t.Fatalf("alan yok → açık beklenirdi: %v", err)
+	}
+	if !sre.NormalizeSettings(sre.DefaultSettings()).ShadowVerdictOn() {
+		t.Fatal("v0.10.2494: varsayılan açık")
 	}
 	// Sınır: liste başına ≤64 terim, terim 2–64 karakter → 400, ayar değişmez.
 	many := make([]string, 65)
@@ -63,5 +88,36 @@ func TestSRESettingsShadowVerdictPut(t *testing.T) {
 	}
 	if len(sre.CurrentSettings().Terms().BusinessRule) != 1 {
 		t.Fatal("reddedilen PUT ayarı değiştirmemeli")
+	}
+}
+
+// v0.10.2494 — gölge kaydı varsayılan açık; Problem sayfasının okuduğu
+// GET /api/problems/{id}/investigation yanıtı gölgeli ve gölgesiz kayıtta
+// bayt bayt aynı (bildirim özeti ve sohbet bloğu: sre.TestShadowNeverReachesConsumers).
+func TestProblemInvestigationHidesShadow(t *testing.T) {
+	_, mux, st := newSRETestEnv(t)
+	base := sre.Investigation{ProblemID: "p1", Service: "pay", State: sre.StateDone, Kind: sre.KindAuto,
+		Hypotheses: []sre.Hypothesis{{Kind: "deploy", Score: 0.7, Band: "high"}}}
+	put := func(row string, inv sre.Investigation) string { // ayrı satır: yanıt önbelleği karışmasın
+		t.Helper()
+		body, err := sre.Encode(inv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = st.PutSREInvestigation(context.Background(), row, inv.State, body, 1)
+		w := sreDo(mux, "GET", "/api/problems/"+row+"/investigation", "", auth.RoleViewer)
+		if w.Code != 200 {
+			t.Fatalf("GET = %d %s", w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	off := put("p-off", base)
+	n := 2
+	withShadow := base
+	withShadow.ShadowVerdict = true
+	withShadow.Shadow = &sre.Shadow{MessageClass: sre.ClassInfra, MessagesInspected: &n, CappedBand: "medium", CapReason: "x"}
+	on := put("p-on", withShadow)
+	if strings.Contains(on, `"shadow`) || on != off {
+		t.Fatalf("Problem sayfası yanıtı gölgeyle değişti:\noff %s\non  %s", off, on)
 	}
 }

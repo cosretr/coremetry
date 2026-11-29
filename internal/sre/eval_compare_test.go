@@ -206,7 +206,7 @@ func TestRerunCasesFrozen(t *testing.T) {
 		{CaseID: "p:h", ProblemID: "h", Service: "s", Category: "deploy", StartedAt: 5, State: StateRunning},
 		{CaseID: "p:i", ProblemID: "i", Service: "pg", Category: "capacity", StartedAt: 5, State: CaseSkipped, Reason: evalFrozenPrefix + truncRunes(evalReasonNotService, 30)},
 	}}
-	got := rerunCases(base)
+	got := rerunCases(base, false)
 	want := map[string]string{"p:a": StateQueued, "p:b": CaseUnmapped, "p:c": CaseSkipped, "p:d": StateQueued, "p:e": StateQueued,
 		"p:f": CaseSkipped, "p:g": StateQueued, "p:h": StateQueued, "p:i": CaseSkipped}
 	if len(got) != len(base.Cases) {

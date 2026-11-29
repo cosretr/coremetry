@@ -73,13 +73,20 @@ func TestMessageTermsSettings(t *testing.T) {
 		!reflect.DeepEqual(c.Terms().TechnicalFault, []string{"x"}) || len(c.Terms().Infra) != 0 {
 		t.Fatalf("ayrıştırma + normalleştirme: %+v", c.Terms())
 	}
-	if d := NormalizeSettings(DefaultSettings()); d.ShadowVerdictOn() || !reflect.DeepEqual(d.Terms(), DefaultMessageTerms()) {
-		t.Fatal("varsayılan: kapalı, tohum listesi")
+	// v0.10.2494 — varsayılan AÇIK (alan yok); yazılı false saklanır ve kapalı okunur.
+	if d := NormalizeSettings(DefaultSettings()); !d.ShadowVerdictOn() || !reflect.DeepEqual(d.Terms(), DefaultMessageTerms()) {
+		t.Fatal("varsayılan: açık, tohum listesi")
 	}
 	off := false
 	raw, _ := json.Marshal(NormalizeSettings(Settings{ShadowVerdict: &off}))
-	if strings.Contains(string(raw), "shadowVerdict") || strings.Contains(string(raw), "messageTerms") {
-		t.Fatalf("kapalı blobda yazılmaz: %s", raw)
+	if !strings.Contains(string(raw), `"shadowVerdict":false`) || strings.Contains(string(raw), "messageTerms") {
+		t.Fatalf("kapalı blobda açıkça yazılır: %s", raw)
+	}
+	if c, ok := parseSettings(raw); !ok || c.ShadowVerdictOn() {
+		t.Fatalf("yazılı false geri okununca kapalı: %s", raw)
+	}
+	if c, ok := parseSettings([]byte(`{"maxPerTick":2}`)); !ok || !c.ShadowVerdictOn() {
+		t.Fatal("alan yok → açık")
 	}
 	on := true
 	stored := Settings{ShadowVerdict: &on, MessageTerms: &MessageTerms{Infra: []string{"disk full"}}}
@@ -107,10 +114,8 @@ func TestMessageTermsSettings(t *testing.T) {
 func shadowSettings(errDetail, shadow bool) func() Settings {
 	return func() Settings {
 		c := errDetailSettings(errDetail)()
-		if shadow {
-			v := true
-			c.ShadowVerdict = &v
-		}
+		v := shadow // v0.10.2494 — varsayılan açık: kapalı da açıkça yazılır
+		c.ShadowVerdict = &v
 		return c
 	}
 }

@@ -289,6 +289,7 @@ func TestEvalAgentCapAndSkippedCounted(t *testing.T) {
 // TestEvalAgentCancelMidCaseNotCounted — araç koşarken koşu iptal edilir:
 // yarıda kalan ajan vakası sayılmaz (done 0), koşu cancelled.
 func TestEvalAgentCancelMidCaseNotCounted(t *testing.T) {
+	withLoopSettingsOff(t) // v0.10.2494 — yeni döngü ayarları varsayılan açık; bu test kapalı davranışı sınar
 	h, llm, ft := newAgentEvalHarness(t, func(n int, _ map[string]any) map[string]any {
 		if n == 0 {
 			return toolCallMsg([2]string{"compare_periods", `{"service":"checkout"}`}, [2]string{"compare_periods", `{"service":"payments"}`})

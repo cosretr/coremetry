@@ -204,7 +204,7 @@ func (st *sleepyTools) install(t *testing.T) {
 func setParallelTools(t *testing.T, on bool) {
 	t.Helper()
 	prev := chstore.CurrentCosreConversation()
-	c := prev
+	c := loopSettingsOff() // v0.10.2494 — diğer döngü ayarları açıkça kapalı
 	c.ParallelTools = on
 	chstore.SetCosreConversation(c)
 	t.Cleanup(func() { chstore.SetCosreConversation(prev) })
@@ -331,12 +331,14 @@ func TestCosreConversationPutParallelTools(t *testing.T) {
 }
 
 // Varsayılan kapalı (blob yok → ayar okuması false).
-func TestParallelToolsDefaultOff(t *testing.T) {
-	if chstore.DefaultCosreConversation().ParallelTools {
-		t.Fatal("varsayılan kapalı olmalı")
+// v0.10.2494 — varsayılan AÇIK; açıkça kapalı ayar kapalı sayılır.
+func TestParallelToolsDefaultOn(t *testing.T) {
+	if !chstore.DefaultCosreConversation().ParallelTools {
+		t.Fatal("v0.10.2494: varsayılan açık olmalı")
 	}
+	withLoopSettingsOff(t)
 	if parallelToolsOn(nil) {
-		t.Fatal("varsayılan ayarla açık sayıldı")
+		t.Fatal("açıkça kapalı ayar açık sayıldı")
 	}
 }
 
@@ -346,11 +348,23 @@ func TestParallelToolsDefaultOff(t *testing.T) {
 // Tur 0: büyük sonuç (kırpılır, saklanır) + üç boş sonuç (tıkanma ipucu);
 // tur 1: notun ref'iyle read_stored_result + bir boş çağrı; tur 2: cevap.
 func combinedRun(t *testing.T, parallel bool) ([][]byte, *sleepyTools) {
+	return combinedRunWith(t, func(c *chstore.CosreConversation) {
+		c.StuckHint, c.StoredResults, c.ParallelTools = true, true, parallel
+	}, false)
+}
+
+// combinedRunWith — combinedRun senaryosu, ayarlar set ile (taban: tüm döngü
+// anahtarları AÇIKÇA kapalı, araç açıklaması v1). errSignal: tur 1'deki svc-d
+// sağlık sonucu %30 hata payı döndürür (hata sinyali ipucu tetiklenir).
+func combinedRunWith(t *testing.T, set func(*chstore.CosreConversation), errSignal bool) ([][]byte, *sleepyTools) {
 	t.Helper()
 	noRetryPause(t)
 	prev := chstore.CurrentCosreConversation()
 	c := chstore.DefaultCosreConversation()
-	c.StuckHint, c.StoredResults, c.ParallelTools = true, true, parallel
+	c.ToolResultFence, c.ErrorSignalHint, c.SkillShadow, c.EvidenceRules = false, false, false, false
+	c.StuckHint, c.StoredResults, c.ParallelTools, c.ExternalToolApproval = false, false, false, false
+	c.ToolDescriptions = chstore.CosreToolDescV1
+	set(&c)
 	chstore.SetCosreConversation(c)
 	t.Cleanup(func() { chstore.SetCosreConversation(prev) })
 	big := bigToolJSON(2500)
@@ -396,6 +410,9 @@ func combinedRun(t *testing.T, parallel bool) ([][]byte, *sleepyTools) {
 			if args["service"] == "svc-big" {
 				return json.RawMessage(big), nil
 			}
+			if errSignal && args["service"] == "svc-d" {
+				return map[string]any{"name": "svc-d", "spanCount": 1000, "errorCount": 300}, nil
+			}
 			return map[string]any{"sources": []any{map[string]any{"source": "traces", "backend": "clickhouse", "state": "empty", "returned": 0}}}, nil
 		}
 	}
@@ -436,3 +453,63 @@ func TestParallelToolsWithStuckHintAndStoredResultsSameBytes(t *testing.T) {
 		t.Fatalf("eşzamanlılık: sıralı %d / eşzamanlı %d", seqTools.peak, parTools.peak)
 	}
 }
+
+// v0.10.2494 — birleşik: çit + tıkanma ipucu + saklanan sonuç + hata sinyali
+// ipucu açıkken eşzamanlı koşu sıralı koşuyla bayt bayt aynı; notların hepsi
+// çitin İÇİNDE. Hepsi kapalıyken eşzamanlılık anahtarı da isteği değiştirmez
+// ve istekte hiçbir not / çit izi yoktur (kapalı taban).
+func TestCombinedLoopSettingsSameBytes(t *testing.T) {
+	allOn := func(parallel bool) func(*chstore.CosreConversation) {
+		return func(c *chstore.CosreConversation) {
+			c.ToolResultFence, c.StuckHint, c.StoredResults, c.ErrorSignalHint, c.ParallelTools = true, true, true, true, parallel
+		}
+	}
+	seq, _ := combinedRunWith(t, allOn(false), true)
+	par, parTools := combinedRunWith(t, allOn(true), true)
+	if len(seq) != 3 || len(par) != 3 {
+		t.Fatalf("3 model turu bekleniyordu: sıralı %d, eşzamanlı %d", len(seq), len(par))
+	}
+	for _, want := range []string{"stuck_hint", "tam sonuç saklandı", fenceMarker} {
+		if !strings.Contains(string(seq[1]), want) {
+			t.Fatalf("senaryo boş: tur 1 isteğinde %q yok:\n%s", want, seq[1])
+		}
+	}
+	errHint, _ := json.Marshal(agenttools.ErrorSignalUnreadHint)
+	if !strings.Contains(string(seq[2]), strings.Trim(string(errHint), `"`)) {
+		t.Fatalf("senaryo boş: tur 2 isteğinde hata sinyali ipucu yok:\n%s", seq[2])
+	}
+	for _, m := range parseWire(t, seq[2]).Messages {
+		if m.Role == "tool" && !strings.HasPrefix(m.Content, fenceMarker) {
+			t.Fatalf("çitsiz araç sonucu (not çitin dışında kalmış olabilir): %.200s", m.Content)
+		}
+	}
+	for i := range seq {
+		if string(seq[i]) != string(par[i]) {
+			t.Fatalf("sağlayıcı isteği %d farklı:\nsıralı    %s\neşzamanlı %s", i, seq[i], par[i])
+		}
+	}
+	if parTools.peak < 2 {
+		t.Fatalf("eşzamanlılık yok: %d", parTools.peak)
+	}
+	off := func(parallel bool) func(*chstore.CosreConversation) {
+		return func(c *chstore.CosreConversation) { c.ParallelTools = parallel }
+	}
+	base, _ := combinedRunWith(t, off(false), true)
+	offPar, _ := combinedRunWith(t, off(true), true)
+	if len(base) != len(offPar) {
+		t.Fatalf("kapalı istek sayısı: %d / %d", len(base), len(offPar))
+	}
+	for i := range base {
+		if string(base[i]) != string(offPar[i]) {
+			t.Fatalf("kapalı taban istek %d farklı:\n%s\n%s", i, base[i], offPar[i])
+		}
+		for _, bad := range []string{"stuck_hint", fenceMarker, "tam sonuç saklandı"} {
+			if strings.Contains(string(base[i]), bad) {
+				t.Fatalf("kapalı tabanda %q var (istek %d)", bad, i)
+			}
+		}
+	}
+}
+
+// fenceMarker — çitli araç sonucunun başı (copilot.FenceToolResult).
+var fenceMarker = copilot.ToolResultFenceHeader

@@ -28,6 +28,7 @@ func toolResultContents(body map[string]any) []string {
 // ÖNERMEZ; geçerli aracın yazım hatası onu önerir. İki çağrı da bütçeden hak
 // yer ve yürütülmez (bugünkü sayım).
 func TestLoopUnknownToolSuggestsOnlyOfferedNames(t *testing.T) {
+	withLoopSettingsOff(t) // v0.10.2494 — yeni döngü ayarları varsayılan açık; bu test kapalı davranışı sınar
 	llm := newLoopLLM(t, func(n int, _ map[string]any) map[string]any {
 		if n == 0 {
 			return toolCallMsg([2]string{"list_problem", `{}`}, [2]string{"get_logs_for_traces", `{"trace_id":"` + tfTrace + `"}`})

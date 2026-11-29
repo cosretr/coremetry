@@ -86,6 +86,7 @@ export const SKIP_REASON_LABELS: Record<string, string> = {
   approval_required: 'onay bekliyor',
   approval_denied: 'onaylanmadı',
   approval_expired: 'onay süresi doldu',
+  approval_unavailable: 'onay gerekiyor; bu oturumda verilemez', // v0.10.2494 — dış MCP aracı, kapalı-başarısız
 };
 
 /** Araç adı → insan dilinde başlık (bilinmeyen araç: adın kendisi, `_` → boşluk). */

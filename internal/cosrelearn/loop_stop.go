@@ -20,7 +20,13 @@ package cosrelearn
 //           cue_fallback=1 → sınıflandırıcı kararı yoktu, deterministik işaret.
 // stuck     v0.10.2493 (yakınsama audit'i C4): modele tıkanma ipucu verildi;
 //           same_result ve/veya empty_streak, "+" ile (kapalı küme). Yoksa
-//           yazılmaz.
+//           yazılmaz. v0.10.2494: error_signal_unread (hata sinyali okunmadan
+//           ipucu, K14 a) aynı listede.
+// skills    v0.10.2494 (yakınsama audit'i C9, GÖLGE): skill seçicisinin
+//           seçtiği skill'ler "+" ile (kapalı küme); would_tools / would_bytes
+//           daraltma açık olsaydı katalog; route fast|investigation (K13 a);
+//           misses seçim dışında kalan yürütülmüş yerli çağrılar (en çok
+//           loopMissesMax ad). Yalnız cosre_conversation.skillShadow açıkken.
 //
 // Başarısız tur dedektörü bu sinyalden iki gerekçe okur (failed_turns.go):
 // round_cap (tur / çağrı / token tavanı) ve context_overflow. Etiket DEĞİL —
@@ -63,10 +69,49 @@ type LoopShape struct {
 	// Stuck — v0.10.2493: tıkanma ipucu nedenleri, "+" ile (same_result |
 	// empty_streak); metin, LoopShape karşılaştırılabilir kalsın.
 	Stuck string
+	// v0.10.2494 — C9 gölge skill kaydı (api/chat_skill_shadow.go); Skills
+	// boşsa hiçbiri yazılmaz.
+	Skills     string
+	WouldTools int
+	WouldBytes int
+	Route      string
+	Misses     string
+}
+
+// loopSkillsKnown — skills değerlerinin kapalı kümesi (mcptools.Skills aynası; api testi pinler).
+var loopSkillsKnown = map[string]bool{"health": true, "traces": true, "logs": true, "metrics": true,
+	"changes": true, "topology": true, "problems": true, "knowledge": true}
+
+// loopRoutes — route değerinin kapalı kümesi.
+var loopRoutes = map[string]bool{"fast": true, "investigation": true}
+
+// loopMissesMax — misses'e yazılan en çok ad.
+const loopMissesMax = 6
+
+// loopToolName — araç adı biçimi ([a-z0-9_], ≤64); başka biçim yazılmaz.
+func loopToolName(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// LoopSkillsKnown — kapalı kümenin kopyası (api aynalık testi için).
+func LoopSkillsKnown() map[string]bool {
+	out := make(map[string]bool, len(loopSkillsKnown))
+	for k := range loopSkillsKnown {
+		out[k] = true
+	}
+	return out
 }
 
 // loopStuckKnown — stuck değerlerinin kapalı kümesi (agent/tools aynası).
-var loopStuckKnown = map[string]bool{"same_result": true, "empty_streak": true}
+var loopStuckKnown = map[string]bool{"same_result": true, "empty_streak": true, "error_signal_unread": true} // v0.10.2494 — K14 a
 
 // loopTiers — tier değerinin kapalı kümesi (kardinalite sınırlı).
 var loopTiers = map[string]bool{"simple": true, "medium": true, "complex": true}
@@ -108,6 +153,7 @@ func LoopStopDetail(l LoopShape) string {
 	if len(stuck) > 0 {
 		b.WriteString(" stuck=" + strings.Join(stuck, "+"))
 	}
+	writeLoopSkillShadow(&b, l)
 	return b.String()
 }
 
@@ -141,6 +187,16 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.CueFallback = n == 1
 		case "stuck":
 			l.Stuck = v
+		case "skills":
+			l.Skills = v
+		case "would_tools":
+			l.WouldTools = n
+		case "would_bytes":
+			l.WouldBytes = n
+		case "route":
+			l.Route = v
+		case "misses":
+			l.Misses = v
 		}
 	}
 	return l
@@ -170,4 +226,31 @@ func ContextOverflowText(msg string) bool {
 		}
 	}
 	return false
+}
+
+// writeLoopSkillShadow — C9 gölge alanları; seçim yoksa hiçbiri (bayt aynı).
+func writeLoopSkillShadow(b *strings.Builder, l LoopShape) {
+	var skills []string
+	for _, s := range strings.Split(l.Skills, "+") {
+		if loopSkillsKnown[s] {
+			skills = append(skills, s)
+		}
+	}
+	if len(skills) == 0 {
+		return
+	}
+	b.WriteString(" skills=" + strings.Join(skills, "+"))
+	b.WriteString(" would_tools=" + strconv.Itoa(max(l.WouldTools, 0)) + " would_bytes=" + strconv.Itoa(max(l.WouldBytes, 0)))
+	if loopRoutes[l.Route] {
+		b.WriteString(" route=" + l.Route)
+	}
+	var misses []string
+	for _, m := range strings.Split(l.Misses, "+") {
+		if loopToolName(m) && len(misses) < loopMissesMax {
+			misses = append(misses, m)
+		}
+	}
+	if len(misses) > 0 {
+		b.WriteString(" misses=" + strings.Join(misses, "+"))
+	}
 }

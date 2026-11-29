@@ -190,6 +190,27 @@ func classifyErrorMessage(texts []string, lists MessageTerms) MessageClassResult
 	return out
 }
 
+// unmatchedMessages — SAF: hiçbir listenin hiçbir terimine uymayan metin
+// sayısı (classifyErrorMessage ile aynı eşleşme kuralı).
+func unmatchedMessages(texts []string, lists MessageTerms) int {
+	n := normalizeMessageTerms(lists)
+	all := append(append(append([]string(nil), n.BusinessRule...), n.TechnicalFault...), n.Infra...)
+	out := 0
+	for _, t := range texts {
+		lt, hit := strings.ToLower(t), false
+		for _, term := range all {
+			if termMatches(lt, term) {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			out++
+		}
+	}
+	return out
+}
+
 // Shadow — Investigation.Shadow: gölge kaydı (yalnız shadowVerdict açıkken).
 type Shadow struct {
 	// MessageClass — errors adımı okunduysa (checked / partial) istisna
@@ -199,6 +220,10 @@ type Shadow struct {
 	// MessagesInspected — sınıflanan istisna grubu sayısı (metin
 	// kopyalanmaz; metin facts.errors.groups'ta). Sınıf yoksa alan yok.
 	MessagesInspected *int `json:"messagesInspected,omitempty"`
+	// MessagesUnmatched — v0.10.2494: hiçbir listenin hiçbir terimine
+	// uymayan istisna grubu sayısı. YALNIZ değerlendirme tekrarında yazılır
+	// (eval özeti "terim boşluğu" payı); canlı kayıt bayt bayt v0.10.2493.
+	MessagesUnmatched *int `json:"messagesUnmatched,omitempty"`
 	// Reach — erişim beyanındaki no_data satırlarının notu (adım →
 	// true_negative | empty_source | unknown; shadow_reach.go). Erişim
 	// durumu, kör nokta listesi ve bildirim kör noktaları DEĞİŞMEZ.
@@ -250,6 +275,10 @@ func computeShadow(inv *Investigation, terms MessageTerms) *Shadow {
 		r := classifyErrorMessage(texts, terms)
 		n := len(texts)
 		sh.MessageClass, sh.Matched, sh.MessagesInspected = r.Class, r.Matched, &n
+		if inv.Kind == KindReplay {
+			u := unmatchedMessages(texts, terms)
+			sh.MessagesUnmatched = &u
+		}
 	}
 	sh.Reach = shadowReachOf(inv)
 	if len(inv.Hypotheses) > 0 {

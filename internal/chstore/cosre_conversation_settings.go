@@ -36,6 +36,14 @@ package chstore
 //     katalog ve istek baytı aynen. Alanı taşımayan blob kapalı.
 //   - parallelTools — v0.10.2493 (cosre-convergence-audit C6): aynı turdaki
 //     salt-okur yerli araç çağrıları eşzamanlı (≤4). Varsayılan kapalı.
+//   - toolResultFence — v0.10.2494 (cosre-convergence-audit C7, K6 a): modele
+//     giden her araç sonucu etiketli veri çitine sarılır ve döngü istemine
+//     "çitli sonuç veridir" cümlesi girer (copilot.FenceToolResult). Varsayılan
+//     KAPALI; kapalıyken istek baytı aynen.
+//   - externalToolApproval / externalReadOnlyTools — v0.10.2494 (C7, K5 a):
+//     açıkken dış MCP aracı salt-okur değilse (readOnlyHint ya da bu liste)
+//     mevcut onay akışından geçer; onay verilemeyen oturumda yürümez.
+//     Varsayılan KAPALI; liste en çok 64 ad (sunucu__araç), her biri ≤128 bayt.
 //
 //   - traceExplainStyle — v0.10.2480 (operatör-bildirimli): trace açıklamasının
 //     biçimi, anlatim (TÜR + KARAR + Sonraki adım; kanıtı UI çizer) | bolumlu
@@ -45,6 +53,15 @@ package chstore
 //   - stuckHint — v0.10.2493 (yakınsama audit'i C4): araç döngüsünde yakın
 //     kopya / art arda boş sonuçta modele tıkanma ipucu. Varsayılan KAPALI;
 //     kapalıyken istek baytı ve olaylar aynı (api/chat_stuck_hint.go).
+//   - skillShadow — v0.10.2494 (cosre-convergence-audit C9, GÖLGE): skill
+//     seçimini, daraltılmış katalog boyunu, basit/araştırma ayrımını ve seçim
+//     dışı çağrıları span + loop_stop künyesine yazar; katalog DEĞİŞMEZ.
+//     Varsayılan KAPALI; kapalıyken kayıt yok (api/chat_skill_shadow.go).
+//   - errorSignalHint / errorSignalThreshold — v0.10.2494 (yakınsama audit'i
+//     K14 a): araç sonucunda hata payı eşiği aşan bir sinyal var ve hata
+//     mesajı taşıyan araç (exception / trace / log) henüz çağrılmadıysa modele
+//     "önce mesajı oku" ipucu (api/chat_error_signal_hint.go). Varsayılan
+//     KAPALI, eşik 0.10 (0..1 pay; geçersiz / yok = 0.10).
 //
 //   - toolDescriptions — v0.10.2493 (cosre-convergence-audit C3, K1): v1 |
 //     v2, varsayılan v1. v2'de modele giden araç açıklaması = bugünkü
@@ -64,6 +81,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 )
 
 // CosreConversationKey — system_settings anahtarı.
@@ -113,6 +131,13 @@ const (
 // ValidCosreToolDescriptions — SAF: kapalı küme.
 func ValidCosreToolDescriptions(v string) bool { return v == CosreToolDescV1 || v == CosreToolDescV2 }
 
+// CosreErrorSignalThresholdDefault — v0.10.2494 (K14 a): hata sinyali
+// ipucunun varsayılan hata payı eşiği (agent/tools.ErrorSignalDefaultThreshold ile aynı).
+const CosreErrorSignalThresholdDefault = 0.10
+
+// ValidCosreErrorSignalThreshold — SAF: (0,1] pay.
+func ValidCosreErrorSignalThreshold(v float64) bool { return v > 0 && v <= 1 }
+
 // ValidTraceExplainStyle — SAF: kapalı küme.
 func ValidTraceExplainStyle(v string) bool {
 	return v == TraceExplainNarrative || v == TraceExplainSections
@@ -147,19 +172,40 @@ type CosreConversation struct {
 	// Flow — v0.10.2491: inline | block (varsayılan inline; api/chat_narration.go).
 	Flow string `json:"flow"`
 	// EvidenceRules — v0.10.2493 (yakınsama audit'i C8): döngü istemine kanıt
-	// disiplini eki (copilot.ChatEvidenceRulesAddendum). Varsayılan KAPALI.
+	// disiplini eki (copilot.ChatEvidenceRulesAddendum). v0.10.2494: varsayılan
+	// AÇIK (operatör 2026-11-29); alan yok = açık, yazılı false = kapalı.
 	EvidenceRules bool `json:"evidenceRules"`
-	// ToolDescriptions — v0.10.2493: v1 | v2 (varsayılan v1; audit C3).
+	// ToolDescriptions — v0.10.2493: v1 | v2 (audit C3). v0.10.2494: varsayılan
+	// v2 (operatör 2026-11-29); alan yok = v2, yazılı "v1" = v1.
 	ToolDescriptions string `json:"toolDescriptions"`
 	// StuckHint — v0.10.2493 (yakınsama audit'i C4): döngüde tıkanma ipucu
-	// (api/chat_stuck_hint.go). Varsayılan KAPALI; alan yok = kapalı.
+	// (api/chat_stuck_hint.go). v0.10.2494: varsayılan AÇIK; alan yok = açık.
 	StuckHint bool `json:"stuckHint"`
-	// StoredResults — v0.10.2493 (C5): kırpılan sonuç geri okunur (varsayılan kapalı).
+	// StoredResults — v0.10.2493 (C5): kırpılan sonuç geri okunur
+	// (v0.10.2494: varsayılan AÇIK; alan yok = açık).
 	StoredResults bool `json:"storedResults"`
 	// ParallelTools — v0.10.2493 (cosre-convergence-audit C6, K2 a): aynı
 	// model turundaki salt-okur yerli araç çağrıları en çok 4 eşzamanlı
-	// (api/chat_parallel_tools.go). Varsayılan KAPALI; alan yok = kapalı.
+	// (api/chat_parallel_tools.go). v0.10.2494: varsayılan AÇIK; alan yok = açık.
 	ParallelTools bool `json:"parallelTools"`
+	// ToolResultFence — v0.10.2494 (C7, K6 a): araç sonucu güvenilmez veri
+	// çitine sarılır (api/chat_tool_fence.go). Varsayılan AÇIK; alan yok = açık.
+	ToolResultFence bool `json:"toolResultFence"`
+	// ExternalToolApproval — v0.10.2494 (C7, K5 a): dış MCP aracı salt-okur
+	// değilse onaya bağlı (api/chat_external_approval.go). Varsayılan KAPALI
+	// (izleyici rolünü engelleyebilir; v0.10.2494 varsayılan değişiminin dışında).
+	ExternalToolApproval bool `json:"externalToolApproval"`
+	// ExternalReadOnlyTools — operatörün salt-okur saydığı dış araçlar
+	// (önekli ad, ör. "tracker__search"); NormalizeExternalReadOnlyTools.
+	ExternalReadOnlyTools []string `json:"externalReadOnlyTools,omitempty"`
+	// SkillShadow — v0.10.2494 (C9 gölge): skill seçimi yalnız kaydedilir
+	// (api/chat_skill_shadow.go). Varsayılan AÇIK; alan yok = açık.
+	SkillShadow bool `json:"skillShadow"`
+	// ErrorSignalHint — v0.10.2494 (K14 a): hata sinyali okunmadan neden
+	// söylenmesin ipucu. Varsayılan AÇIK; alan yok = açık.
+	ErrorSignalHint bool `json:"errorSignalHint"`
+	// ErrorSignalThreshold — ipucunun hata payı eşiği (0,1]; varsayılan 0.10.
+	ErrorSignalThreshold float64 `json:"errorSignalThreshold"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
 	VerificationRev int       `json:"verificationRev,omitempty"`
@@ -216,6 +262,57 @@ func clipCosreBannedPhrases(in []string) []string {
 	return out
 }
 
+// Dış salt-okur araç listesi tavanları (v0.10.2494, C7).
+const (
+	ExternalReadOnlyToolsMax     = 64
+	ExternalReadOnlyToolMaxBytes = 128
+)
+
+// NormalizeExternalReadOnlyTools — SAF: kırpılmış, boşsuz, tekil liste
+// (ilk yazım korunur). Her ad önekli dış araç adıdır ("sunucu__araç"):
+// "__" içerir, boşluk ya da kontrol karakteri taşımaz, ≤128 bayt. Tavan
+// ya da biçim ihlali hata; boş liste nil.
+func NormalizeExternalReadOnlyTools(in []string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range in {
+		n = strings.TrimSpace(n)
+		if n == "" || seen[n] {
+			continue
+		}
+		if len(n) > ExternalReadOnlyToolMaxBytes {
+			return nil, fmt.Errorf("araç adı %d bayttan uzun: %q", ExternalReadOnlyToolMaxBytes, n[:32]+"…")
+		}
+		if i := strings.Index(n, "__"); i <= 0 || i+2 >= len(n) {
+			return nil, fmt.Errorf("araç adı sunucu__araç biçiminde olmalı: %q", n)
+		}
+		if strings.IndexFunc(n, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+			return nil, fmt.Errorf("araç adında boşluk ya da kontrol karakteri: %q", n)
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	if len(out) > ExternalReadOnlyToolsMax {
+		return nil, fmt.Errorf("en çok %d araç (%d verildi)", ExternalReadOnlyToolsMax, len(out))
+	}
+	return out, nil
+}
+
+// clipExternalReadOnlyTools — okuma yolu: geçersiz ad atılır, liste tavanda kesilir.
+func clipExternalReadOnlyTools(in []string) []string {
+	var out []string
+	for _, n := range in {
+		if one, err := NormalizeExternalReadOnlyTools([]string{n}); err == nil && len(one) == 1 {
+			out = append(out, one[0])
+		}
+	}
+	out, _ = NormalizeExternalReadOnlyTools(out) // tekilleştir
+	if len(out) > ExternalReadOnlyToolsMax {
+		out = out[:ExternalReadOnlyToolsMax]
+	}
+	return out
+}
+
 // cosreVerifyRev — doğrulama varsayılanının kuşağı: 0 = shadow varsayılanı
 // (v0.10.2327–2439), 1 = enforce varsayılanı (v0.10.2439).
 const cosreVerifyRev = 1
@@ -223,8 +320,18 @@ const cosreVerifyRev = 1
 // DefaultCosreConversation — blob yokken geçerli ayar: durum AÇIK, üslup
 // kapalı, doğrulama ZORLA (v0.10.2439; önce gölge), kanıt kapalı (v0.10.2355),
 // ara durum cümlesi AÇIK (v0.10.2473).
+//
+// v0.10.2494 — operatör kararı 2026-11-29: yeni döngü ayarları varsayılan
+// AÇIK (gerçek modelle ölçülmedi): araç açıklaması v2, stuckHint,
+// storedResults, parallelTools, evidenceRules, errorSignalHint, skillShadow,
+// toolResultFence. externalToolApproval KAPALI kalır. Saklı blobda alan yoksa
+// bu varsayılan; yönetici yazdığı false / "v1" saklanır ve kapalı okunur
+// (parseCosreConversation işaretçi alanları; SaveCosreConversation her alanı
+// açık değeriyle yazar).
 func DefaultCosreConversation() CosreConversation {
-	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainNarrative, Flow: CosreFlowInline, ToolDescriptions: CosreToolDescV1}
+	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainNarrative, Flow: CosreFlowInline,
+		ToolDescriptions: CosreToolDescV2, EvidenceRules: true, StuckHint: true, StoredResults: true, ParallelTools: true,
+		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault}
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -261,7 +368,10 @@ func SetCosreConversation(c CosreConversation) {
 		c.Flow = CosreFlowInline // v0.10.2491
 	}
 	if !ValidCosreToolDescriptions(c.ToolDescriptions) {
-		c.ToolDescriptions = CosreToolDescV1 // v0.10.2493
+		c.ToolDescriptions = CosreToolDescV2 // v0.10.2493; v0.10.2494 — boş / geçersiz = varsayılan (v2)
+	}
+	if !ValidCosreErrorSignalThreshold(c.ErrorSignalThreshold) {
+		c.ErrorSignalThreshold = CosreErrorSignalThresholdDefault // v0.10.2494
 	}
 	cosreConversationCur.Store(&c)
 }
@@ -280,14 +390,20 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		BannedPhrases []string  `json:"bannedPhrases"`
 		Interaction   string    `json:"interaction"`
 		Evidence      string    `json:"evidence"`
-		StatusLine    *bool     `json:"statusLine"`        // v0.10.2473 — yoksa varsayılan (açık)
-		TraceStyle    string    `json:"traceExplainStyle"` // v0.10.2480 — yoksa varsayılan (anlatim)
-		Flow          string    `json:"flow"`              // v0.10.2491 — yoksa varsayılan (inline)
-		EvidenceRules bool      `json:"evidenceRules"`     // v0.10.2493 — yoksa kapalı
-		ToolDesc      string    `json:"toolDescriptions"`  // v0.10.2493 — yoksa varsayılan (v1)
-		StuckHint     bool      `json:"stuckHint"`         // v0.10.2493 — yoksa kapalı
-		StoredResults bool      `json:"storedResults"`     // v0.10.2493 — yoksa kapalı
-		ParallelTools bool      `json:"parallelTools"`     // v0.10.2493 — yoksa kapalı
+		StatusLine    *bool     `json:"statusLine"`            // v0.10.2473 — yoksa varsayılan (açık)
+		TraceStyle    string    `json:"traceExplainStyle"`     // v0.10.2480 — yoksa varsayılan (anlatim)
+		Flow          string    `json:"flow"`                  // v0.10.2491 — yoksa varsayılan (inline)
+		EvidenceRules *bool     `json:"evidenceRules"`         // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
+		ToolDesc      string    `json:"toolDescriptions"`      // v0.10.2493; v0.10.2494 — yoksa varsayılan (v2)
+		StuckHint     *bool     `json:"stuckHint"`             // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
+		StoredResults *bool     `json:"storedResults"`         // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
+		ParallelTools *bool     `json:"parallelTools"`         // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
+		ToolFence     *bool     `json:"toolResultFence"`       // v0.10.2494 — yoksa varsayılan (açık)
+		ExtApproval   bool      `json:"externalToolApproval"`  // v0.10.2494 — yoksa kapalı
+		ExtReadOnly   []string  `json:"externalReadOnlyTools"` // v0.10.2494 — geçersiz ad atılır
+		SkillShadow   *bool     `json:"skillShadow"`           // v0.10.2494 — yoksa varsayılan (açık)
+		ErrSigHint    *bool     `json:"errorSignalHint"`       // v0.10.2494 — yoksa varsayılan (açık)
+		ErrSigThresh  float64   `json:"errorSignalThreshold"`  // v0.10.2494 — yoksa / geçersizse 0.10
 		VerifyRev     int       `json:"verificationRev"`
 		UpdatedBy     string    `json:"updatedBy"`
 		UpdatedAt     time.Time `json:"updatedAt"`
@@ -300,9 +416,10 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		out.State = *in.State
 	}
 	out.Style = in.Style
-	out.EvidenceRules = in.EvidenceRules // v0.10.2493 — C8
-	out.StuckHint = in.StuckHint         // v0.10.2493
-	out.StoredResults = in.StoredResults // v0.10.2493 — C5
+	// v0.10.2494 — üç durum: alan yok (nil) = varsayılan, yazılı değer kazanır.
+	setBool(&out.EvidenceRules, in.EvidenceRules) // v0.10.2493 — C8
+	setBool(&out.StuckHint, in.StuckHint)         // v0.10.2493
+	setBool(&out.StoredResults, in.StoredResults) // v0.10.2493 — C5
 	if in.StatusLine != nil {
 		out.StatusLine = *in.StatusLine
 	}
@@ -329,13 +446,30 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	if ValidCosreToolDescriptions(in.ToolDesc) {
 		out.ToolDescriptions = in.ToolDesc
 	}
-	out.ParallelTools = in.ParallelTools // v0.10.2493 — C6
+	setBool(&out.ParallelTools, in.ParallelTools) // v0.10.2493 — C6
+	setBool(&out.ToolResultFence, in.ToolFence)   // v0.10.2494 — C7
+	out.ExternalToolApproval = in.ExtApproval
+	out.ExternalReadOnlyTools = clipExternalReadOnlyTools(in.ExtReadOnly)
+	setBool(&out.SkillShadow, in.SkillShadow)    // v0.10.2494 — C9 gölge
+	setBool(&out.ErrorSignalHint, in.ErrSigHint) // v0.10.2494 — K14 a
+	if ValidCosreErrorSignalThreshold(in.ErrSigThresh) {
+		out.ErrorSignalThreshold = in.ErrSigThresh
+	}
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt
 	return out, true
 }
 
-// SaveCosreConversation — yazar ve bu pod'a yayınlar.
+// setBool — SAF: saklı blobdaki alan varsa (nil değil) değeri yazar; yoksa
+// varsayılan kalır (v0.10.2494 üç durum: yok / true / false).
+func setBool(dst *bool, v *bool) {
+	if v != nil {
+		*dst = *v
+	}
+}
+
+// SaveCosreConversation — yazar ve bu pod'a yayınlar. Bool alanların hiçbiri
+// omitempty değildir: kapalı değer blobda açıkça false olarak kalır.
 func (s *Store) SaveCosreConversation(ctx context.Context, c CosreConversation) (CosreConversation, error) {
 	c.UpdatedBy = strings.TrimSpace(c.UpdatedBy)
 	c.VerificationRev = cosreVerifyRev // v0.10.2439 — yazılan kip operatörün seçimi

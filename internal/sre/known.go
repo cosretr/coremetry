@@ -128,7 +128,7 @@ func knownFlagsFor(rd readers, inv *Investigation) knownFlags {
 
 // errorDetailFor — v0.10.2493 (R2): canlı koşuda sre_agent.errorDetailRead,
 // tekrarda kayıttaki varyant (canlı ayar tekrarı DEĞİŞTİRMEZ — Context Pack /
-// known deseni; eval istemi bu varyantı henüz kurmaz → tekrarlar bugünkü gibi).
+// known deseni; v0.10.2494'ten beri eval isteğinin errorDetail bayrağı kurar).
 func errorDetailFor(rd readers, inv *Investigation) bool {
 	if inv.Kind == KindReplay {
 		return inv.ErrorDetail

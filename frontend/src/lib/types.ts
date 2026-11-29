@@ -9551,13 +9551,23 @@ export interface CosreConversationSettings {
   traceExplainStyle?: 'anlatim' | 'bolumlu';
   /** v0.10.2491 — sohbet akışı: inline (varsayılan; araç grupları cevabın içinde) | block (tek adım bloğu). */
   flow?: 'inline' | 'block';
-  /** v0.10.2493 (yakınsama audit'i C3) — araç açıklaması: v1 (varsayılan) | v2 ("ne zaman / ne zaman değil"). */
+  /** v0.10.2493 (yakınsama audit'i C3) — araç açıklaması: v1 | v2 ("ne zaman / ne zaman değil"); v0.10.2494: yok = v2. */
   toolDescriptions?: 'v1' | 'v2';
-  /** v0.10.2493 — C8 kanıt disiplini istem eki, C4 tıkanma ipucu, C5 saklanan sonuç, C6 eşzamanlı salt-okur araçlar; hepsi varsayılan kapalı. */
+  /** v0.10.2493 — C8 kanıt disiplini istem eki, C4 tıkanma ipucu, C5 saklanan sonuç, C6 eşzamanlı salt-okur araçlar; v0.10.2494: yok = AÇIK (false = kapalı). */
   evidenceRules?: boolean;
   stuckHint?: boolean;
   storedResults?: boolean;
   parallelTools?: boolean;
+  /** v0.10.2494 (C7) — araç sonucu güvenilmez veri çitine sarılır; v0.10.2494: yok = AÇIK. */
+  toolResultFence?: boolean;
+  /** v0.10.2494 (C7) — dış MCP aracı salt-okur değilse onaya bağlı; yok = KAPALI. Liste: salt-okur sayılan önekli adlar. */
+  externalToolApproval?: boolean;
+  externalReadOnlyTools?: string[];
+  /** v0.10.2494 (C9) — skill seçimi gölge kaydı; katalog değişmez; v0.10.2494: yok = AÇIK. */
+  skillShadow?: boolean;
+  /** v0.10.2494 (K14 a) — hata sinyali okunmadan neden söylenmesin ipucu (v0.10.2494: yok = AÇIK) ve eşiği (0..1, varsayılan 0.10). */
+  errorSignalHint?: boolean;
+  errorSignalThreshold?: number;
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -13188,7 +13198,7 @@ export interface SRESettings {
   similarCases?: boolean;
   /** v0.10.2493 — hata ayrıntısı okuması Context Pack'ten bağımsız; yok = KAPALI. */
   errorDetailRead?: boolean;
-  /** v0.10.2493 — gölge karar kaydı (mesaj sınıfı, boş kaynak, güven tavanı); yok = KAPALI. */
+  /** v0.10.2493 — gölge karar kaydı (mesaj sınıfı, boş kaynak, güven tavanı); v0.10.2494: yok = AÇIK, false = kapalı. */
   shadowVerdict?: boolean;
   updatedBy?: string;
   updatedAt?: number; // unix ns

@@ -78,7 +78,8 @@ type Settings struct {
 	// hata mesajı sınıfı, boş kaynak / gerçek negatif ayrımı ve güven tavanı
 	// YALNIZ kayda yeni alan olarak (Investigation.Shadow) yazılır; skor,
 	// bant, sıra, kapı, anlatım girdisi, Problem sayfası ve bildirim GÖRMEZ.
-	// nil / false = KAPALI (false blobda yazılmaz → bayt bayt eski).
+	// v0.10.2494 (operatör kararı 2026-11-29): nil = AÇIK (varsayılan);
+	// false blobda AÇIKÇA yazılır ve kapalı okunur (önceden false = alan yok).
 	ShadowVerdict *bool `json:"shadowVerdict,omitempty"`
 	// MessageTerms — mesaj sınıfının terim listeleri (VERİ, kodda sabit
 	// değil; S2 a). nil = DefaultMessageTerms. PUT gövdesinde yoksa saklı
@@ -132,9 +133,8 @@ func NormalizeSettings(c Settings) Settings {
 	if c.ErrorDetailRead != nil && !*c.ErrorDetailRead {
 		c.ErrorDetailRead = nil // kapalı = alan yok (blob bayt bayt eski)
 	}
-	if c.ShadowVerdict != nil && !*c.ShadowVerdict {
-		c.ShadowVerdict = nil // kapalı = alan yok (blob bayt bayt eski)
-	}
+	// v0.10.2494 — shadowVerdict false SİLİNMEZ: varsayılan açık olduğundan
+	// alan yok = açık; yöneticinin kapatması false olarak saklanır.
 	if c.MessageTerms != nil {
 		n := normalizeMessageTerms(*c.MessageTerms)
 		c.MessageTerms = &n
@@ -179,8 +179,9 @@ func CarryErrorDetailRead(in, stored Settings) Settings {
 	return in
 }
 
-// ShadowVerdictOn — nil = KAPALI (v0.10.2493).
-func (c Settings) ShadowVerdictOn() bool { return c.ShadowVerdict != nil && *c.ShadowVerdict }
+// ShadowVerdictOn — v0.10.2494: nil = AÇIK (operatör kararı 2026-11-29;
+// v0.10.2493'te nil = kapalı idi). Yazılı false kapalı.
+func (c Settings) ShadowVerdictOn() bool { return c.ShadowVerdict == nil || *c.ShadowVerdict }
 
 // Terms — çözülmüş mesaj sınıfı terimleri (nil = varsayılan liste).
 func (c Settings) Terms() MessageTerms {

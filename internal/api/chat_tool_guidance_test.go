@@ -20,7 +20,7 @@ func guidanceRun(t *testing.T, mode string, set bool) map[string]any {
 	t.Helper()
 	prev := chstore.CurrentCosreConversation()
 	t.Cleanup(func() { chstore.SetCosreConversation(prev) })
-	c := chstore.DefaultCosreConversation()
+	c := loopSettingsOff() // v0.10.2494 — taban v1, diğer döngü ayarları açıkça kapalı
 	if set {
 		c.ToolDescriptions = mode
 	}

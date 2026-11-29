@@ -79,6 +79,7 @@ func sseToolCalls(w http.ResponseWriter, calls ...[2]string) {
 // turun önsözü çok daha geç başlar — o alınsaydı ≥150 ms okunurdu); araç
 // süresi yürüyen üç çağrının toplamı; model süresi turların toplamı.
 func TestLoopRecordsTimingBreakdown(t *testing.T) {
+	withLoopSettingsOff(t) // v0.10.2494 — yeni döngü ayarları varsayılan açık; bu test kapalı davranışı sınar
 	llm := newSSELoopLLM(t, func(n int, w http.ResponseWriter, _ *http.Request) {
 		switch n {
 		case 0:

@@ -225,6 +225,7 @@ func TestCosreConversationSettingsRoundTrip(t *testing.T) {
 	prevStore := cosreConversationStoreOf
 	cosreConversationStoreOf = func(*Server) cosreConversationStore { return st }
 	t.Cleanup(func() { cosreConversationStoreOf = prevStore })
+	withLoopSettingsOff(t) // v0.10.2494 — audit dizgileri açıkça kapalı tabandan
 	setConversationState(t, true)
 	mux := http.NewServeMux()
 	s.registerCosreConversationRoutes(mux)
@@ -248,7 +249,7 @@ func TestCosreConversationSettingsRoundTrip(t *testing.T) {
 	}
 	a := nextAudit(t, s)
 	if a.Action != "settings.cosre_conversation.update" || a.TargetID != chstore.CosreConversationKey ||
-		a.Details != `{"before":{"state":true,"style":false,"verification":"enforce","bannedPhrases":0,"interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false},"after":{"state":false,"style":false,"verification":"enforce","bannedPhrases":0,"interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false}}` {
+		a.Details != `{"before":{"state":true,"style":false,"verification":"enforce","bannedPhrases":0,"interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1},"after":{"state":false,"style":false,"verification":"enforce","bannedPhrases":0,"interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1}}` {
 		t.Fatalf("audit = %+v", a)
 	}
 	// v0.10.2327 — verification bağlı: off (kill switch) ↔ shadow; state korunur.
@@ -280,7 +281,7 @@ func TestCosreConversationSettingsRoundTrip(t *testing.T) {
 	if cur := chstore.CurrentCosreConversation(); w.Code != http.StatusOK || len(cur.BannedPhrases) != 1 || !cur.Style || cur.Verification != chstore.CosreVerifyOff {
 		t.Fatalf("bannedPhrases PUT %d: %s", w.Code, w.Body)
 	}
-	if a := nextAudit(t, s); !strings.Contains(a.Details, `"after":{"state":false,"style":true,"verification":"off","bannedPhrases":1,"interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false}`) {
+	if a := nextAudit(t, s); !strings.Contains(a.Details, `"after":{"state":false,"style":true,"verification":"off","bannedPhrases":1,"interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1}`) {
 		t.Fatalf("audit = %+v", a)
 	}
 	// v0.10.2339 — E2: enforce kabul edilir (v0.10.2439: varsayılan).
@@ -313,7 +314,7 @@ func TestCosreConversationSettingsRoundTrip(t *testing.T) {
 	if cur := chstore.CurrentCosreConversation(); w.Code != http.StatusOK || cur.Interaction != chstore.CosreInteractionOn || cur.Verification != chstore.CosreVerifyEnforce {
 		t.Fatalf("interaction on PUT %d: %s", w.Code, w.Body)
 	}
-	if a := nextAudit(t, s); !strings.Contains(a.Details, `"bannedPhrases":1,"interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false},"after":`) || !strings.HasSuffix(a.Details, `"interaction":"on","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false}}`) {
+	if a := nextAudit(t, s); !strings.Contains(a.Details, `"bannedPhrases":1,"interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1},"after":`) || !strings.HasSuffix(a.Details, `"interaction":"on","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1}}`) {
 		t.Fatalf("audit = %+v", a)
 	}
 	if chstore.DefaultCosreConversation().Interaction != chstore.CosreInteractionOff {
@@ -330,7 +331,7 @@ func TestCosreConversationSettingsRoundTrip(t *testing.T) {
 	if cur := chstore.CurrentCosreConversation(); w.Code != http.StatusOK || cur.Flow != chstore.CosreFlowBlock || cur.Interaction != chstore.CosreInteractionOn {
 		t.Fatalf("flow block PUT %d: %s", w.Code, w.Body)
 	}
-	if a := nextAudit(t, s); !strings.Contains(a.Details, `"flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false},"after":`) || !strings.HasSuffix(a.Details, `"flow":"block","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false}}`) {
+	if a := nextAudit(t, s); !strings.Contains(a.Details, `"flow":"inline","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1},"after":`) || !strings.HasSuffix(a.Details, `"flow":"block","evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1}}`) {
 		t.Fatalf("audit = %+v", a)
 	}
 	// v0.10.2493 (C8) — evidenceRules: bool dışı değer 400; açık değer yazılır, audit önce/sonra taşır.
@@ -341,12 +342,13 @@ func TestCosreConversationSettingsRoundTrip(t *testing.T) {
 	if cur := chstore.CurrentCosreConversation(); w.Code != http.StatusOK || !cur.EvidenceRules || cur.Flow != chstore.CosreFlowBlock {
 		t.Fatalf("evidenceRules PUT %d: %s", w.Code, w.Body)
 	}
-	if a := nextAudit(t, s); !strings.Contains(a.Details, `"evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false},"after":`) || !strings.HasSuffix(a.Details, `"evidenceRules":true,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false}}`) {
+	if a := nextAudit(t, s); !strings.Contains(a.Details, `"evidenceRules":false,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1},"after":`) || !strings.HasSuffix(a.Details, `"evidenceRules":true,"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1}}`) {
 		t.Fatalf("audit = %+v", a)
 	}
-	// v0.10.2493 — toolDescriptions v1 | v2 (audit C3); varsayılan v1, geçersiz 400, audit önce/sonra.
-	if chstore.DefaultCosreConversation().ToolDescriptions != chstore.CosreToolDescV1 {
-		t.Fatal("toolDescriptions varsayılanı v1 olmalı")
+	// v0.10.2493 — toolDescriptions v1 | v2 (audit C3); geçersiz 400, audit önce/sonra.
+	// v0.10.2494 — varsayılan v2 (operatör kararı 2026-11-29).
+	if chstore.DefaultCosreConversation().ToolDescriptions != chstore.CosreToolDescV2 {
+		t.Fatal("toolDescriptions varsayılanı v2 olmalı")
 	}
 	if w := rulesDo(mux, "PUT", "/api/ai/cosre-conversation", `{"toolDescriptions":"v3"}`, auth.RoleAdmin, ""); w.Code != http.StatusBadRequest {
 		t.Fatalf("geçersiz toolDescriptions → %d", w.Code)
@@ -355,7 +357,7 @@ func TestCosreConversationSettingsRoundTrip(t *testing.T) {
 	if cur := chstore.CurrentCosreConversation(); w.Code != http.StatusOK || cur.ToolDescriptions != chstore.CosreToolDescV2 || cur.Flow != chstore.CosreFlowBlock {
 		t.Fatalf("toolDescriptions v2 PUT %d: %s", w.Code, w.Body)
 	}
-	if a := nextAudit(t, s); !strings.Contains(a.Details, `"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false},"after":`) || !strings.HasSuffix(a.Details, `"flow":"block","evidenceRules":true,"toolDescriptions":"v2","stuckHint":false,"storedResults":false,"parallelTools":false}}`) {
+	if a := nextAudit(t, s); !strings.Contains(a.Details, `"toolDescriptions":"v1","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1},"after":`) || !strings.HasSuffix(a.Details, `"flow":"block","evidenceRules":true,"toolDescriptions":"v2","stuckHint":false,"storedResults":false,"parallelTools":false,"toolResultFence":false,"externalToolApproval":false,"externalReadOnlyTools":0,"skillShadow":false,"errorSignalHint":false,"errorSignalThreshold":0.1}}`) {
 		t.Fatalf("audit = %+v", a)
 	}
 }

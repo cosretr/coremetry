@@ -305,7 +305,9 @@ func (s *Server) exceptionCodeLoop(ctx context.Context, emit func(string, any), 
 	}
 
 	// Ek ÖNDE, çekmece çekirdeği arkada: DataNotInstruction sonda kalır.
+	fenceOn := toolResultFenceOn() // v0.10.2494 — C7 araç sonucu çiti (kapalıyken istem ve konuşma aynen)
 	system := chatSourceCodePromptTR(tools) + copilot.SystemPromptDrawerChat()
+	system = toolResultFenceLoopPromptTR(fenceOn) + system // kapalıyken "" (bayt aynı); çerçeve cümlesi DataNotInstruction'dan önce
 	// v0.10.2378 — açıklama tavanı döngünün (yerel) profilinin kanıt ölçeğiyle; araç
 	// sonucu tabanda kalır (read_source_code kendi 5800 tavanlı; bu döngü tur bütçesinden geçmez).
 	conv := []copilot.ChatMessage{{Role: "user", Text: drawerNarrationUserScaled(question, ex, msgs, evidence, s.evidenceScale(ctx))}}
@@ -339,7 +341,7 @@ func (s *Server) exceptionCodeLoop(ctx context.Context, emit func(string, any), 
 	emit("step", map[string]string{"label": exceptionCodeBudgetLabelTR(chatMaxToolCalls)})
 	for round := 0; round < chatMaxToolRounds; round++ {
 		tctx, endTurn := env.span.turn(ctx, round, overflowRetried)
-		turn, err := s.copilot.ChatWithTools(tctx, system, conv, specs)
+		turn, err := s.copilot.ChatWithTools(tctx, system, fenceToolResultConv(fenceOn, conv), specs)
 		endTurn(turn.InputTokens, turn.OutputTokens, turn.CachedTokens, err)
 		if turn.ToolCallsFromText {
 			log.Printf("[chat] tool çağrısı METİNDEN ayrıştırıldı (n=%d) — sunucu tool_calls üretmedi", len(turn.ToolCalls))
@@ -423,7 +425,7 @@ func (s *Server) exceptionCodeLoop(ctx context.Context, emit func(string, any), 
 		if round == chatMaxToolRounds-1 || callsLeft <= 0 {
 			emit("step", map[string]string{"label": exceptionCodeBudgetExhaustedLabelTR(chatMaxToolCalls-callsLeft, executedN, skippedN, round+1)})
 			tctx2, endTurn2 := env.span.turn(ctx, round, false)
-			turn2, err2 := s.copilot.ChatWithTools(copilot.WithNoToolCalls(tctx2), system+copilot.ChatRoundCapAddendum(), conv, specs)
+			turn2, err2 := s.copilot.ChatWithTools(copilot.WithNoToolCalls(tctx2), system+copilot.ChatRoundCapAddendum(), fenceToolResultConv(fenceOn, conv), specs)
 			endTurn2(turn2.InputTokens, turn2.OutputTokens, turn2.CachedTokens, err2)
 			totalIn += turn2.InputTokens
 			totalCached += turn2.CachedTokens

@@ -205,6 +205,11 @@ type ReplayRequest struct {
 	NoMemory bool
 	// NoKnown — v0.10.2477: platformun bildiği adımlar kapalı (Investigation.NoKnown).
 	NoKnown bool
+	// ErrorDetail / ShadowVerdict — v0.10.2494: tekrar errors adımıyla ve
+	// gölge kaydıyla koşar (Investigation.ErrorDetail / ShadowVerdict; canlı
+	// sre_agent.errorDetailRead / shadowVerdict tekrarı etkilemez).
+	ErrorDetail   bool
+	ShadowVerdict bool
 }
 
 // replayInvestigation — SAF: tekrar işinin kuyruk kaydı. Çıpa problemin
@@ -222,6 +227,7 @@ func replayInvestigation(req ReplayRequest) Investigation {
 		EvalRun: req.RunID, CaseID: req.CaseID, AsOf: asOf.UnixNano(),
 		Anchor: anchorFor(req.ProblemStartedAt, asOf), Pack: req.ContextPack,
 		Plain: req.Plain, NoMemory: req.NoMemory, NoKnown: req.NoKnown,
+		ErrorDetail: req.ErrorDetail, ShadowVerdict: req.ShadowVerdict,
 	}
 }
 

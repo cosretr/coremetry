@@ -206,3 +206,19 @@ Ayar `sre_agent.shadowVerdict` (varsayılan kapalı) + `messageTerms` (veri). Fi
 Güven tavanı (gölge): gölge sütununda errors her vakada okunduğundan tavan tetiklenmez, `cappedBand` = gerçek bant. errorDetailRead kapalı + shadowVerdict açık koşuda vaka 5 `yüksek` → `cappedBand orta` (`error_detail_not_run`); `metric_inflated_by_business_rule` hiç tetiklenmedi (vaka 1–2 `unclear`).
 
 Hedef: kapalı 6/25, açık 16/25, gölge 18/25. Boş kaynak notu ek sorgu yapmaz (tarama `no_data`, pivot `Empty`, log histogramı seri sayısı, tarama operasyon sayısı).
+
+### Onaylı vakalarda ölçüm (v0.10.2494)
+
+Eval isteği `errorDetail` + `shadowVerdict` (+ isteğe bağlı `includeUnmapped`) ile tekrarlar gölge kaydını yazar; vaka satırına `shadowClass`, `shadowMatched` (sayı), `cappedBand`, `capReason`, `shadowReach` kopyalanır, ölçülerde `score.shadow` özeti (etiket × sınıf karışıklık tablosu, tavanın yüksek bandı kaç vakada indireceği ve indirilen hipotezin onaylı nedeni karşılayıp karşılamadığı, terime uymayan mesaj payı). `noise` / `data` / `infra` / `other` vakaları `includeUnmapped` ile gölge-yalnız koşar, hiçbir puan paydasına girmez. Bayraksız koşu bayt bayt aynı. Prod koşusu henüz yok: karışıklık tablosu ilk gerçek koşuyla dolacak.
+
+Terim boşluğu (`go test -v -run TestSREFixtureEvalCustomTerms ./internal/sre/`; hücre = sınıf, eşleşmeyen/incelenen mesaj):
+
+| Vaka | Varsayılan terimler | Özel `messageTerms` (yerel ifade eklenmiş) |
+|---|---|---|
+| 1 `orders` iş kuralı | unclear 1/1 | business_rule 0/1 |
+| 2 `batch-settle` uyum beklemesi | unclear 1/1 | business_rule 0/1 |
+| 3 `inventory` kalite kapısı | unclear 1/1 | unclear 1/1 |
+| 4 `payments` boş log | unclear 0/0 | unclear 0/0 |
+| 5 `batch-settle` gün sonu | technical_fault 1/2 | technical_fault 1/2 |
+
+Fikstürde terime uymayan mesaj payı varsayılanla 4/5, özel listeyle 2/5. Tohum liste değişmedi; yerel ifade eklemek operatörün ayar kararı.

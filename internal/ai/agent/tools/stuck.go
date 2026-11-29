@@ -133,6 +133,8 @@ func StuckHintText(reasons []string) string {
 			parts = append(parts, StuckSameResultHint)
 		case StuckEmptyStreak:
 			parts = append(parts, StuckEmptyStreakHint)
+		case StuckErrorSignalUnread: // v0.10.2494 — K14 a (error_signal.go)
+			parts = append(parts, ErrorSignalUnreadHint)
 		}
 	}
 	return strings.Join(parts, " ")

@@ -84,7 +84,7 @@ func TestStuckHintLoopOnAndOff(t *testing.T) {
 
 // PUT birleştirmesi: stuckHint tek başına geçerli istek; diğer alanlar korunur.
 func TestCosreConversationPutStuckHint(t *testing.T) {
-	cur := chstore.DefaultCosreConversation()
+	cur := loopSettingsOff()
 	on := true
 	got, err := mergeCosreConversationPut(cur, cosreConversationPut{StuckHint: &on})
 	if err != nil || !got.StuckHint {

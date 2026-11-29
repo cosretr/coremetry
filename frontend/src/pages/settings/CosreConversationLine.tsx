@@ -101,8 +101,10 @@ export const CONVERSATION_FLOW_HINT =
   + 'Satırlar mesaja ve arşive girer, model çağrısı yapmaz. Tek blok: bugünkü görünüm (adımlar cevabın üstünde tek blokta, '
   + 'araç çalışırken geçici durum cümlesi).';
 
-// v0.10.2493 (yakınsama audit'i C3–C8) — döngü anahtarları: hepsi varsayılan kapalı / v1;
-// kapalıyken modele giden istek bugünküyle bayt aynı. Yönetim ekranı (çevrilmez).
+// v0.10.2493 (yakınsama audit'i C3–C8) — döngü anahtarları; kapalıyken modele giden istek
+// v0.10.2493 ile bayt aynı. v0.10.2494 (operatör kararı 2026-11-29): externalToolApproval
+// dışında hepsi varsayılan AÇIK, araç açıklaması v2; sunucu alanı yoksa ekran da varsayılanı
+// gösterir. Yönetim ekranı (çevrilmez).
 type ToolDescMode = NonNullable<CosreConversationSettings['toolDescriptions']>;
 const TOOL_DESC_OPTIONS: ReadonlyArray<{ value: ToolDescMode; label: string }> = [
   { value: 'v1', label: 'v1' },
@@ -110,19 +112,34 @@ const TOOL_DESC_OPTIONS: ReadonlyArray<{ value: ToolDescMode; label: string }> =
 ];
 const TOOL_DESC_TITLE = 'Araç açıklamaları';
 const MEASURE_NOTE = ' Açmadan önce iki modelle ölçün.';
+const DEFAULT_ON_NOTE = ' Varsayılan açık; gerçek bir modelle henüz ölçülmedi.';
 export const CONVERSATION_TOOL_DESC_HINT =
-  'v2: her yerli aracın açıklamasına "ne zaman kullan / ne zaman kullanma" satırları eklenir (v1 = bugünkü açıklama).' + MEASURE_NOTE;
-type LoopSwitch = 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools';
+  'v2: her yerli aracın açıklamasına "ne zaman kullan / ne zaman kullanma" satırları eklenir (v1 = önceki açıklama). Varsayılan v2; gerçek bir modelle henüz ölçülmedi.';
+type LoopSwitch = 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint';
 export const LOOP_SWITCHES: ReadonlyArray<{ field: LoopSwitch; label: string; hint: string }> = [
   { field: 'evidenceRules', label: 'Kanıt disiplini (CoSRE v2: istem eki)',
-    hint: 'Döngü istemine kanıt kuralları eklenir: her iddia o turda okunan veriye dayanır.' + MEASURE_NOTE },
+    hint: 'Döngü istemine kanıt kuralları eklenir: her iddia o turda okunan veriye dayanır.' + DEFAULT_ON_NOTE },
   { field: 'stuckHint', label: 'Tıkanma ipucu (CoSRE v2: araç döngüsü)',
-    hint: 'Yakın kopya çağrıda ya da art arda boş sonuçta araç sonucuna, modele yön değiştirmesini söyleyen kısa bir not eklenir.' + MEASURE_NOTE },
+    hint: 'Yakın kopya çağrıda ya da art arda boş sonuçta araç sonucuna, modele yön değiştirmesini söyleyen kısa bir not eklenir.' + DEFAULT_ON_NOTE },
   { field: 'storedResults', label: 'Kırpılan sonucu geri oku (read_stored_result)',
-    hint: 'Kırpılan araç sonucunun tamamı turda saklanır; model devamını read_stored_result ile sayfa sayfa okuyabilir.' + MEASURE_NOTE },
+    hint: 'Kırpılan araç sonucunun tamamı turda saklanır; model devamını read_stored_result ile sayfa sayfa okuyabilir.' + DEFAULT_ON_NOTE },
   { field: 'parallelTools', label: 'Eşzamanlı salt-okur araçlar (aynı tur)',
-    hint: 'Aynı turdaki salt-okur araç çağrılarından en çok dördü birlikte koşar; sonuçlar modele yine çağrı sırasıyla gider.' + MEASURE_NOTE },
+    hint: 'Aynı turdaki salt-okur araç çağrılarından en çok dördü birlikte koşar; sonuçlar modele yine çağrı sırasıyla gider.' + DEFAULT_ON_NOTE },
+  { field: 'toolResultFence', label: 'Araç sonucu güvenilmez veri çitinde', // v0.10.2494 — C7
+    hint: 'Her araç sonucu etiketli veri çitine sarılır; model çit içindeki talimatı yok sayar, onunla araç çağırmaz.' + DEFAULT_ON_NOTE },
+  { field: 'externalToolApproval', label: 'Dış MCP araçları onaya bağlı (salt-okur değilse)', // v0.10.2494 — C7
+    hint: 'Salt-okur olmayan dış araç operatör onayı ister (readOnlyHint ya da aşağıdaki liste salt-okur sayılır). '
+      + 'Açmak, araçlar listeye alınana dek izleyicilerin (viewer) dış araçları kullanmasını engelleyebilir.' + MEASURE_NOTE },
+  { field: 'errorSignalHint', label: 'Önce hata mesajını oku ipucu (CoSRE v2: araç döngüsü)',
+    hint: 'Bir araç sonucunda hata payı eşiği (errorSignalThreshold, varsayılan 0.10) aşan bir sinyal varken exception, trace ya da log henüz okunmadıysa modele hata oranının belirti olduğunu ve önce mesajı okumasını söyleyen kısa bir not eklenir.' + DEFAULT_ON_NOTE },
+  // v0.10.2494 (yakınsama audit'i C9) — gölge: davranış değişmez; varsayılan açık.
+  { field: 'skillShadow', label: 'Skill seçimi gölge kaydı (katalog değişmez)',
+    hint: 'Her CoSRE v2 turunda sorudan seçilecek skill\'leri, daraltılmış kataloğun boyunu, basit / araştırma ayrımını ve seçim dışında kalan çağrıları span ve loop_stop kaydına yazar. Modelin gördüğü araçlar değişmez. Varsayılan açık.' },
 ];
+// v0.10.2494 — sunucu alanı göndermezse ekranın gösterdiği varsayılan (chstore.DefaultCosreConversation ile aynı).
+// Tek istisna dış araç onayı (izleyici rolünü engelleyebilir; varsayılan kapalı).
+const LOOP_SWITCH_DEFAULT_ON: ReadonlySet<LoopSwitch> = new Set(
+  LOOP_SWITCHES.map(s => s.field).filter(f => f !== 'externalToolApproval'));
 
 // v0.10.2473 — ara durum cümlesi: varsayılan AÇIK, üsluptan bağımsız.
 export const CONVERSATION_STATUS_LINE_HINT =
@@ -202,6 +219,66 @@ function BannedPhrasesEditor({ saved, canEdit }: { saved: string[]; canEdit: boo
   );
 }
 
+// v0.10.2494 (C7) — salt-okur sayılan dış MCP araçları; sunucu tavanları: en çok 64 ad,
+// her biri ≤128 bayt, "sunucu__araç" biçimi (chstore.NormalizeExternalReadOnlyTools).
+export const EXTERNAL_RO_MAX = 64;
+export const EXTERNAL_RO_MAX_BYTES = 128;
+export const EXTERNAL_RO_HINT =
+  'Satır başına bir dış araç adı (sunucu__araç). Dış araç onayı açıkken bu araçlar onaysız çalışır.';
+
+/** Satırlar → kırpılmış, boşsuz, tekil liste (sunucu kuralının aynası). */
+export function parseExternalReadOnlyTools(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.split('\n')) {
+    const n = line.trim();
+    if (n && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+export function externalReadOnlyToolsError(list: string[]): string | undefined {
+  if (list.length > EXTERNAL_RO_MAX) return `En çok ${EXTERNAL_RO_MAX} araç (${list.length} yazıldı).`;
+  const enc = new TextEncoder();
+  const long = list.find(n => enc.encode(n).length > EXTERNAL_RO_MAX_BYTES);
+  if (long) return `“${long.slice(0, 24)}…” ${EXTERNAL_RO_MAX_BYTES} bayttan uzun.`;
+  const bad = list.find(n => /\s/.test(n) || n.indexOf('__') <= 0 || n.indexOf('__') + 2 >= n.length);
+  return bad ? `“${bad.slice(0, 24)}” sunucu__araç biçiminde değil.` : undefined;
+}
+
+function ExternalReadOnlyEditor({ saved, canEdit }: { saved: string[]; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<string | null>(null); // null = düzenlenmedi (sunucu değeri)
+  const text = draft ?? saved.join('\n');
+  const list = parseExternalReadOnlyTools(text);
+  const invalid = externalReadOnlyToolsError(list);
+  const m = useMutation({
+    mutationFn: (l: string[]) => api.putCosreConversationExternalReadOnlyTools(l),
+    onSuccess: (d: CosreConversationSettings) => { qc.setQueryData(KEY, d); setDraft(null); },
+  });
+  const saveErr = m.error instanceof Error && m.error.message ? `Kaydedilemedi: ${m.error.message}` : m.isError ? 'Kaydedilemedi' : undefined;
+  return (
+    <div className="flex w-full max-w-[520px] flex-col gap-1" data-testid="cosre-external-readonly">
+      <TextareaField
+        label="Salt-okur dış araçlar"
+        hint={EXTERNAL_RO_HINT}
+        error={invalid ?? saveErr}
+        rows={3}
+        value={text}
+        placeholder="tracker__search"
+        disabled={!canEdit || m.isPending}
+        onChange={e => setDraft(e.target.value)} />
+      {canEdit && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" disabled={draft === null || !!invalid || m.isPending} onClick={() => m.mutate(list)}>
+            Kaydet
+          </Button>
+          <span className="field-hint">{list.length} / {EXTERNAL_RO_MAX}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CosreConversationLine() {
   useCatalogs(); // v0.10.2421 — sabit Türkçe CoSRE metni TR kataloğu gelince yeniden çizilsin
   const qc = useQueryClient();
@@ -263,8 +340,8 @@ export function CosreConversationLine() {
   const evidence: EvidenceMode = em.isPending && em.variables ? em.variables : (q.data.evidence ?? 'off');
   const traceStyle: TraceStyle = tm.isPending && tm.variables ? tm.variables : (q.data.traceExplainStyle ?? 'anlatim');
   const flow: FlowMode = fm.isPending && fm.variables ? fm.variables : (q.data.flow ?? 'inline');
-  const toolDesc: ToolDescMode = dm.isPending && dm.variables ? dm.variables : (q.data.toolDescriptions ?? 'v1');
-  const switchOn = (f: LoopSwitch) => (wm.isPending && wm.variables?.field === f ? wm.variables.on : q.data[f] === true);
+  const toolDesc: ToolDescMode = dm.isPending && dm.variables ? dm.variables : (q.data.toolDescriptions ?? 'v2');
+  const switchOn = (f: LoopSwitch) => (wm.isPending && wm.variables?.field === f ? wm.variables.on : (q.data[f] ?? LOOP_SWITCH_DEFAULT_ON.has(f)) === true);
   const saveErr = m.error ?? sm.error ?? im.error ?? em.error ?? lm.error ?? tm.error ?? fm.error ?? dm.error ?? wm.error;
   return (
     <div className="mb-2 flex flex-col gap-2" data-testid="cosre-conversation-line">
@@ -366,6 +443,7 @@ export function CosreConversationLine() {
         )}
       </div>
       <BannedPhrasesEditor saved={q.data.bannedPhrases ?? []} canEdit={canEdit} />
+      <ExternalReadOnlyEditor saved={q.data.externalReadOnlyTools ?? []} canEdit={canEdit} />
     </div>
   );
 }

@@ -223,6 +223,7 @@ func llmUser(body map[string]any) string {
 // ── 1. yönlendirme: sunulabiliyorsa TEK araç ──────────────────────────────
 
 func TestExceptionFollowUpOffersOnlySourceCode(t *testing.T) {
+	withLoopSettingsOff(t) // v0.10.2494 — yeni döngü ayarları varsayılan açık; bu test kapalı davranışı sınar
 	run := func(uid, role string) (map[string]any, []chatFrame) {
 		llm := newLoopLLM(t, func(int, map[string]any) map[string]any {
 			return answerMsg("ChargeHandler.java:120 null kontrolü yok.")

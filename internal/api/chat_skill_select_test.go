@@ -1,0 +1,277 @@
+package api
+
+// v0.10.2494 (cosre-convergence-audit C9 gölge, K13 a) — skill seçicisi ve
+// basit/araştırma sınıflandırıcısı: tablo testleri + eval kümeleri üzerinde
+// ÇEVRİMDIŞI ölçüm (pinli; seçici, kayıt ya da vaka değişince kayma görünür).
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"path"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
+	"github.com/cilcenk/coremetry/internal/copilot/evalset"
+	"github.com/cilcenk/coremetry/internal/mcptools"
+)
+
+func TestSelectChatSkillsTable(t *testing.T) {
+	all := mcptools.SkillNames()
+	for _, tc := range []struct {
+		name string
+		in   skillSelectIn
+		want []string
+	}{
+		{"boş soru → hepsi", skillSelectIn{}, all},
+		{"selam → hepsi", skillSelectIn{Question: "merhaba"}, all},
+		{"log", skillSelectIn{Question: "payments loglarında timeout var mı"}, []string{mcptools.SkillLogs}},
+		{"deploy (guided deploy_impact)", skillSelectIn{Question: "inventory'de son 24 saatte deploy oldu mu?"}, []string{mcptools.SkillHealth, mcptools.SkillChanges}},
+		{"kafka", skillSelectIn{Question: "en çok lag olan kafka consumer group hangisi"}, []string{mcptools.SkillTopology}},
+		{"pod bellek", skillSelectIn{Question: "hangi pod en çok memory kullanıyor"}, []string{mcptools.SkillMetrics}},
+		{"runbook", skillSelectIn{Question: "bu alarmın runbook'u nerede"}, []string{mcptools.SkillProblems, mcptools.SkillKnowledge}},
+		{"trace id", skillSelectIn{Question: "4bf92f3577b34da6a3ce929d0e0e4736 neden yavaş"}, []string{mcptools.SkillHealth, mcptools.SkillTraces}},
+		{"english logs", skillSelectIn{Question: "show error logs for checkout"}, []string{mcptools.SkillHealth, mcptools.SkillLogs}},
+		{"guided devri kazanır + sinyal", skillSelectIn{Question: "bunu incele", Intent: guidedDeployImpact}, []string{mcptools.SkillHealth, mcptools.SkillChanges}},
+		{"ekran: trace sayfası", skillSelectIn{Question: "bunu özetle", Page: &agentctx.PageContext{Page: "trace", TraceID: "x"}}, []string{mcptools.SkillTraces}},
+		{"ekran: problem kimliği", skillSelectIn{Question: "özetle", Page: &agentctx.PageContext{Page: "service", ProblemID: "p1"}}, []string{mcptools.SkillHealth, mcptools.SkillProblems}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := selectChatSkills(tc.in); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("%q → %v, beklenen %v", tc.in.Question, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestChatWouldRouteTable(t *testing.T) {
+	for _, tc := range []struct {
+		q, want string
+	}{
+		// basit: tek metrik / durum / liste / selam
+		{"merhaba", wouldRouteFast},
+		{"checkout nasıl?", wouldRouteFast},
+		{"checkout son 1 saatte kaç istek aldı", wouldRouteFast},
+		{"servisleri listele", wouldRouteFast},
+		{"açık problemler neler", wouldRouteFast},
+		{"what is the p99 of checkout", wouldRouteFast},
+		{"hi there", wouldRouteFast},
+		// araştırma
+		{"checkout neden yavaşladı", wouldRouteInvestigation},
+		{"why is checkout slow", wouldRouteInvestigation},
+		{"checkout ile payments gecikmesini karşılaştır", wouldRouteInvestigation},
+		{"compare checkout vs payments", wouldRouteInvestigation},
+		{"bu olayın kök nedeni ne", wouldRouteInvestigation},
+		{"what is the root cause", wouldRouteInvestigation},
+		{"hatalar ne zaman başladı", wouldRouteInvestigation},
+		{"when did the errors start", wouldRouteInvestigation},
+		{"deploydan sonra ne değişti", wouldRouteInvestigation},
+		{"what changed after the release", wouldRouteInvestigation},
+		{"hangi servisler etkilendi", wouldRouteInvestigation},
+		{"which services are affected", wouldRouteInvestigation},
+		{"bu trace'i incele", wouldRouteInvestigation},
+		{"inspect this trace", wouldRouteInvestigation},
+		{"4bf92f3577b34da6a3ce929d0e0e4736", wouldRouteInvestigation},
+		{"bu hatayı açıkla", wouldRouteInvestigation},
+		{"explain this error", wouldRouteInvestigation},
+		{"olağan dışı bir şey var mı", wouldRouteInvestigation},
+		{"anything anomalous in payments", wouldRouteInvestigation},
+		{"anything unusual today", wouldRouteInvestigation},
+	} {
+		if got := chatWouldRoute(tc.q); got != tc.want {
+			t.Errorf("%q → %s, beklenen %s", tc.q, got, tc.want)
+		}
+	}
+}
+
+// ── çevrimdışı ölçüm ─────────────────────────────────────────────────────
+
+// skillEvalCase — bir soru + (varsa) beklenen araç adları.
+type skillEvalCase struct {
+	ID       string
+	Question string
+	Expected []string // her biri katalogda kalmalı
+	AnyOf    []string // en az biri kalmalı
+}
+
+// loadSkillEvalSets — sohbet sorusu taşıyan kümeler: set adı → vakalar.
+// Konuşma kümesinde her tur ayrı vaka (turun anyOfCalls'u).
+func loadSkillEvalSets(t *testing.T) map[string][]skillEvalCase {
+	t.Helper()
+	chatSurfaces := map[string]bool{"ChatLoop": true, "ChatCodeResolve": true, "IntentClassify": true, "GeneralChat": true, "OffTopicGeneral": true}
+	out := map[string][]skillEvalCase{}
+	read := func(fsys fs.FS, dir, prefix string) {
+		files, err := fs.Glob(fsys, path.Join(dir, "*.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			raw, err := fs.ReadFile(fsys, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc struct {
+				Cases []struct {
+					ID      string `json:"id"`
+					Surface string `json:"surface"`
+					User    string `json:"user"`
+					Expect  struct {
+						ExpectedTools []string `json:"expectedTools"`
+						AnyOfTools    []string `json:"anyOfTools"`
+					} `json:"expect"`
+					Turns []struct {
+						User   string `json:"user"`
+						Expect struct {
+							AnyOfCalls []string `json:"anyOfCalls"`
+						} `json:"expect"`
+					} `json:"turns"`
+				} `json:"cases"`
+			}
+			if err := json.Unmarshal(raw, &doc); err != nil {
+				t.Fatalf("%s: %v", f, err)
+			}
+			set := prefix + strings.TrimSuffix(path.Base(f), ".json")
+			for _, c := range doc.Cases {
+				if len(c.Turns) > 0 {
+					for i, tr := range c.Turns {
+						if strings.TrimSpace(tr.User) != "" {
+							out[set] = append(out[set], skillEvalCase{ID: fmt.Sprintf("%s#%d", c.ID, i), Question: tr.User, AnyOf: tr.Expect.AnyOfCalls})
+						}
+					}
+					continue
+				}
+				if !chatSurfaces[c.Surface] || strings.TrimSpace(c.User) == "" {
+					continue
+				}
+				out[set] = append(out[set], skillEvalCase{ID: c.ID, Question: c.User, Expected: c.Expect.ExpectedTools, AnyOf: c.Expect.AnyOfTools})
+			}
+		}
+	}
+	read(evalset.FS, ".", "")
+	read(evalset.ConversationFS, "conversation", "conversation/")
+	read(evalset.RealFS, "real", "real/")
+	return out
+}
+
+// skillEvalRow — bir kümenin özeti.
+type skillEvalRow struct {
+	Set        string
+	Cases      int // soru sayısı
+	Scored     int // kayıtlı araç beklentisi olan vaka
+	ZeroMiss   int // bunlardan seçimin hiç ıskalamadığı
+	AvgBytes   int // seçimle ortalama katalog baytı (CatalogSize)
+	TodayBytes int // bugünkü v2 kataloğu
+}
+
+func (r skillEvalRow) String() string {
+	share := "-"
+	if r.Scored > 0 {
+		share = fmt.Sprintf("%d/%d %3d%%", r.ZeroMiss, r.Scored, r.ZeroMiss*100/r.Scored)
+	}
+	return fmt.Sprintf("%-28s cases=%3d zero_miss=%-12s avg_bytes=%6d today=%6d (%2d%%)", r.Set, r.Cases, share, r.AvgBytes, r.TodayBytes, r.AvgBytes*100/max(r.TodayBytes, 1))
+}
+
+// Pinli tablo (v0.10.2494). Seçici, kayıt, araç açıklaması ya da vaka
+// değişince kayar: yeni satırları testin çıktısından al, farkı commit
+// gövdesine yaz.
+var skillEvalPins = []string{
+	"agent_loop                   cases= 11 zero_miss=11/11 100%   avg_bytes= 31868 today= 69731 (45%)",
+	"agent_search                 cases=  1 zero_miss=1/1 100%     avg_bytes= 36782 today= 69731 (52%)",
+	"business_code                cases=  6 zero_miss=5/6  83%     avg_bytes= 39284 today= 69731 (56%)",
+	"conversation/evidence        cases=  6 zero_miss=4/4 100%     avg_bytes= 23872 today= 69731 (34%)",
+	"conversation/evidence_rules  cases=  6 zero_miss=4/4 100%     avg_bytes= 45838 today= 69731 (65%)",
+	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 43131 today= 69731 (61%)",
+	"conversation/investigate     cases=  6 zero_miss=2/2 100%     avg_bytes= 43042 today= 69731 (61%)",
+	"conversation/learning        cases=  5 zero_miss=5/5 100%     avg_bytes= 62071 today= 69731 (89%)",
+	"conversation/seam            cases=  4 zero_miss=4/4 100%     avg_bytes= 46230 today= 69731 (66%)",
+	"conversation/search          cases=  7 zero_miss=5/7  71%     avg_bytes= 35780 today= 69731 (51%)",
+	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 55482 today= 69731 (79%)",
+	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 61968 today= 69731 (88%)",
+	"intent                       cases= 33 zero_miss=-            avg_bytes= 45267 today= 69731 (64%)",
+	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28682 today= 69731 (41%)",
+	"TOPLAM                       cases=177 zero_miss=99/102  97%  avg_bytes= 41090 today= 69731 (58%)",
+}
+
+func TestSkillShadowOfflineMeasurement(t *testing.T) {
+	today := mcptools.V2ToolList(tfuAllDeps(), "full")
+	size := func(set map[string]bool) int {
+		var c mcptools.CatalogSize
+		for _, tl := range today {
+			if mcptools.SkillKeeps(set, tl.Name) {
+				c.Add(tl.ChatDescription(), tl.InputSchema)
+			}
+		}
+		return c.Bytes()
+	}
+	todayBytes := size(mcptools.SkillToolSet(mcptools.SkillNames()))
+	sets := loadSkillEvalSets(t)
+	names := make([]string, 0, len(sets))
+	for n := range sets {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var rows []string
+	var misses []string
+	tot := skillEvalRow{Set: "TOPLAM", TodayBytes: todayBytes}
+	totBytes := 0
+	for _, n := range names {
+		r := skillEvalRow{Set: n, TodayBytes: todayBytes}
+		sum := 0
+		for _, c := range sets[n] {
+			sel := selectChatSkills(skillSelectIn{Question: c.Question})
+			set := mcptools.SkillToolSet(sel)
+			r.Cases++
+			sum += size(set)
+			scored, miss := false, []string{}
+			for _, e := range c.Expected {
+				if mcptools.SkillRegistered(e) {
+					scored = true
+					if !set[e] {
+						miss = append(miss, e)
+					}
+				}
+			}
+			var any []string
+			for _, a := range c.AnyOf {
+				if mcptools.SkillRegistered(a) {
+					any = append(any, a)
+				}
+			}
+			if len(any) > 0 {
+				scored = true
+				kept := false
+				for _, a := range any {
+					kept = kept || set[a]
+				}
+				if !kept {
+					miss = append(miss, "anyOf"+fmt.Sprint(any))
+				}
+			}
+			if scored {
+				r.Scored++
+				if len(miss) == 0 {
+					r.ZeroMiss++
+				} else {
+					misses = append(misses, fmt.Sprintf("%s %s %q sel=%v miss=%v", n, c.ID, c.Question, sel, miss))
+				}
+			}
+		}
+		if r.Cases > 0 {
+			r.AvgBytes = sum / r.Cases
+		}
+		tot.Cases += r.Cases
+		tot.Scored += r.Scored
+		tot.ZeroMiss += r.ZeroMiss
+		totBytes += sum
+		rows = append(rows, r.String())
+	}
+	tot.AvgBytes = totBytes / max(tot.Cases, 1)
+	rows = append(rows, tot.String())
+	t.Logf("\nskill gölge ölçümü (çevrimdışı, eval kümeleri):\n  %s\nıskalar:\n  %s", strings.Join(rows, "\n  "), strings.Join(misses, "\n  "))
+	if !reflect.DeepEqual(rows, skillEvalPins) {
+		t.Errorf("çevrimdışı ölçüm pinden kaydı; yeni tablo:\n%s", "\t\""+strings.Join(rows, "\",\n\t\"")+"\",")
+	}
+}

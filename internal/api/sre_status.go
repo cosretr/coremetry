@@ -189,6 +189,9 @@ func (s *Server) getProblemInvestigation(w http.ResponseWriter, r *http.Request)
 			return out, nil
 		}
 		out.State = inv.State
+		// v0.10.2494 — gölge kaydı (shadowVerdict varsayılan açık) Problem
+		// sayfasına gitmez: yanıt açık / kapalı koşuda bayt bayt aynı.
+		inv.ShadowVerdict, inv.Shadow = false, nil
 		out.Investigation = &inv
 		if inv.State == sre.StateQueued {
 			rows, err := st.ListSREInvestigations(ctx, []string{sre.StateQueued}, 0)

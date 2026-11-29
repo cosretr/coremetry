@@ -57,6 +57,11 @@ const (
 	ApprovalAllow ApprovalDecision = iota
 	// ApprovalAsk — çağrı durur; döngü operatörden onay ister.
 	ApprovalAsk
+	// ApprovalDeny — v0.10.2494 (cosre-convergence-audit C7, K5 a): çağrı
+	// onay ister ama bu oturumda onay verilemez (rol, v1, ai.toolApproval
+	// kapalı). Handler ÇAĞRILMAZ; Outcome{Kind: KindApprovalUnavailable}.
+	// Kapalı-başarısız: onaysız yürütme yok.
+	ApprovalDeny
 )
 
 // ApprovalRequiredJSON — onay bekleyen çağrının modele giden sonucu
@@ -65,6 +70,13 @@ const (
 const ApprovalRequiredJSON = `{"error":"approval_required","retryable":false,` +
 	`"hint":"Bu araç operatör onayı ister; onay kartı operatöre gösterildi. ` +
 	`Aynı çağrıyı tekrarlama."}`
+
+// ApprovalUnavailableJSON — v0.10.2494: onay isteyen ama onayı bu oturumda
+// verilemeyen çağrının modele giden sonucu (yürütülmedi).
+const ApprovalUnavailableJSON = `{"error":"approval_unavailable","retryable":false,` +
+	`"hint":"Bu dış araç operatör onayı ister ve bu oturumda onay verilemiyor ` +
+	`(CoSRE v2, ai.toolApproval açık ve rol en az editor gerekir). Araç çalıştırılmadı; ` +
+	`çağrıyı tekrarlama, operatöre aracın onaysız çalıştırılmadığını söyle."}`
 
 // Outcome.Kind değerleri. v0.10.948 — adlandırıldı: sohbet döngüsü ve trace
 // incelemesi yürütülmeyen çağrının NEDENİNİ (step-result skipped) buradan okur.
@@ -85,6 +97,9 @@ const (
 	// KindApproval — agent-core S4: Hooks.Approve onay istedi; handler
 	// çağrılmadı. Outcome.Args çalışacak argümandır (onay jetonunun digest'i).
 	KindApproval = "approval_required"
+	// KindApprovalUnavailable — v0.10.2494: Hooks.Approve ApprovalDeny döndü;
+	// handler çağrılmadı (dış MCP aracı onay ister, onay verilemez).
+	KindApprovalUnavailable = "approval_unavailable"
 )
 
 // Outcome — bir çağrının sonucu.
@@ -199,8 +214,13 @@ func (x *Executor) Call(ctx context.Context, name string, args json.RawMessage) 
 	}
 	// agent-core S4 — ONAY, kapsam/şemadan SONRA: operatör çalışacak
 	// argümanı onaylar (model metnini değil); handler, span, audit yok.
-	if x.hooks.Approve != nil && x.hooks.Approve(ctx, name, cargs) == ApprovalAsk {
-		return Outcome{Content: ApprovalRequiredJSON, IsError: true, Kind: KindApproval, Args: cargs}
+	if x.hooks.Approve != nil {
+		switch x.hooks.Approve(ctx, name, cargs) {
+		case ApprovalAsk:
+			return Outcome{Content: ApprovalRequiredJSON, IsError: true, Kind: KindApproval, Args: cargs}
+		case ApprovalDeny: // v0.10.2494 — kapalı-başarısız
+			return Outcome{Content: ApprovalUnavailableJSON, IsError: true, Kind: KindApprovalUnavailable}
+		}
 	}
 	end := func(int, bool) {}
 	if x.hooks.Span != nil {

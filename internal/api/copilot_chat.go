@@ -18,6 +18,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/mcp"
+	"github.com/cilcenk/coremetry/internal/mcpclient"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
@@ -994,11 +995,13 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// araçları bu turda sunulmaz (wikiToolsFor).
 	// v0.10.948 — trace takibi YALNIZ yerli salt-okur katalog: dış MCP tool'ları (yazma yetkisi Coremetry'de denetlenmez, chat_mcp_bridge.go) çekmeceye sızmaz — DECISIONS v0.10.86-89 "guided/drawer/RAG'a sızmaz" + Faz B gereksinim 7.
 	var extTools []mcp.Tool
+	var extPts []mcpclient.PrefixedTool // v0.10.2494 — C7: readOnlyHint okuması (chat_external_approval.go)
 	// v0.10.1461 (R2) — kod turunda dış MCP KURULMAZ: katalog, köprü, extNames boş.
 	// v0.10.1465 — yapışkan kod konuşmasında da (hap ne olursa olsun).
 	if !isTraceFollowUp && evm == nil && !ct.On && !codeSticky && s.mcpClient != nil && s.mcpClient.Configured() { // v0.10.1316 — değerlendirmede dış MCP yok
+		extPts = s.mcpClient.Registry().Tools(ctx)
 		ext := externalChatTools(
-			s.mcpClient.Registry().Tools(ctx),
+			extPts,
 			s.mcpClient.ToolRules,
 			s.mcpClient.Registry().Call,
 			func(server, tool string, args json.RawMessage) {
@@ -1052,6 +1055,12 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// kapalıyken nil → katalog bayt aynı.
 	apTools, apGated, apCfg := s.chatApprovalCatalog(r, pageCtx, isV2, evm != nil, isTraceFollowUp, role)
 	tools = append(tools, apTools...)
+	// v0.10.2494 — C7 (K5 a): dış araç salt-okur değilse onaya; onay verilemiyorsa
+	// yürütülmez (chat_external_approval.go). Ayar kapalı → nil, apGated aynen.
+	cc := chstore.CurrentCosreConversation()
+	extGated, extBlocked := planExternalApproval(cc.ExternalToolApproval, extTools, externalAnnotatedReadOnly(extPts),
+		cc.ExternalReadOnlyTools, externalApprovalCanAsk(apCfg, isV2, evm != nil, role))
+	apGated = mergeApprovalGated(apGated, extGated)
 	srs := newChatStoredResults(storedResultsOn()) // v0.10.2493 — C5: kırpılan sonuç geri okunur (chat_stored_results.go); kapalı → nil, katalog aynen
 	defer srs.release()
 	tools = append(tools, srs.tools()...)
@@ -1295,6 +1304,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	}
 	// v0.10.2331 — B: döngü sınıfı (rapor türleri ölçüsüz; chat_answer_class.go); v0.10.2337 — istemden önce: C varyantı sınıfa bakar.
 	answerStyleLoop(ctx, lastUserText(req.Messages), cst.ctx, rtPlan != nil || isTraceFollowUp || req.Context.Explain != "" || dm.On)
+	fenceOn := toolResultFenceOn()                      // v0.10.2494 — C7: istek başında bir kez okunur
+	ctx = withToolResultFence(ctx, fenceOn)             // loopTurnOne modele giden kopyayı çitler (chat_tool_fence.go)
 	loopPrompt := chatAgentLoopCore(ctx, simpleTools) + // v0.10.482 — telemetri ajanı çekirdek döngüsü (Ek A); v0.10.1302 — araç setine göre; v0.10.2326 — v2 durum açıkken bağlam aracı cümlesiz
 		screenContextPreambleTR(screenCtx) +
 		agentctx.PreambleTR(pageCtx, pinnedCtx) + // v0.10.539 — sayfa bağlamı (pin önce)
@@ -1312,6 +1323,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		planBlockTR(loopCx.Subs) + // v0.10.2480 (H) — karmaşık soru planı (çitli); yoksa ""
 		chatFieldNameRuleTR + // v0.10.2480 (G) — alan adı yazma kuralı (tek satır)
 		evidenceRulesLoopPromptTR(chstore.CurrentCosreConversation().EvidenceRules) + // v0.10.2493 (C8) — kapalıyken ""
+		toolResultFenceLoopPromptTR(fenceOn) + // v0.10.2494 (C7) — kapalıyken ""
 		withAddressee(addressee, loopChatPromptFor(ctx)) + // v0.10.2337 — C: üslup açıkken biçim kuralsız varyant
 		lookupLoopPromptTR(lookupAskFor(lastUserText(req.Messages))) + // v0.10.2449 — endpoint / trace-nerede / repo ipucu; eşleşme yoksa ""
 		stt.promptLine() // v0.10.2324 — konuşma durumu SONDA (değişken blok; kapalıyken "")
@@ -1427,6 +1439,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if len(apGated) > 0 {
 		execHooks.Approve = approvalHook(apGated, apPre)
 	}
+	execHooks.Approve = withExternalBlock(execHooks.Approve, extBlocked) // v0.10.2494 — C7: onay verilemeyen dış araç DENY; boşsa aynen
 	// v0.10.1456 (C1) — argüman şema doğrulaması (ai_toolarg_settings.go): kip
 	// off → nil, Executor bugünkü yol; warn → çağrı aynen koşar, modelin gördüğü
 	// değişmez (log + metrik + span özniteliği + ai_calls notu).
@@ -1436,8 +1449,13 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if argScope != nil {
 		exec.WithScope(argScope)
 	}
-	stuck := newChatStuckHint(ctx, cspan) // v0.10.2493 — C4 tıkanma ipucu; kapalıyken nil (chat_stuck_hint.go)
-	emit = stuck.wrapEmit(emit)           // v0.10.2493 — "stop" olayına "stuck"; nil → emit aynen
+	errSig := newChatErrorSignalHint(ctx, cspan) // v0.10.2494 — K14 a "önce mesajı oku"; kapalıyken nil (chat_error_signal_hint.go)
+	emit = errSig.wrapEmit(emit)                 // stuck sarmalayıcısının İÇİNDE: "stuck" listesine ekler, tıkanma nedenini ezmez
+	stuck := newChatStuckHint(ctx, cspan)        // v0.10.2493 — C4 tıkanma ipucu; kapalıyken nil (chat_stuck_hint.go)
+	emit = stuck.wrapEmit(emit)                  // v0.10.2493 — "stop" olayına "stuck"; nil → emit aynen
+	// v0.10.2494 — C9 gölge skill kaydı (chat_skill_shadow.go); kapalıyken nil, katalog her durumda aynen.
+	skShadow := newChatSkillShadow(ctx, cspan, xch, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx, Intent: guidedEsc.intentOrNone()}, specs)
+	emit = skShadow.wrapEmit(emit)
 
 	// v0.10.1280 (CoSRE adım 8) — döngünün TEK ai_calls satırı cevaptan SONRA
 	// yazılır (RecordUsage, aşağıda); cevap olayının callId'si o satırla
@@ -1927,6 +1945,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			tr.Content = v2LoopPlanFrom(ctx).evidenceOf().collect(tc.Name, tr.Content, tr.IsError) // v0.10.2360 — S3: aday blok; on → model görünümü
 			tr.Content = srs.clampForLoop(v2Plan, tc.Name, tr.Content, evScale)                    // dilim 4 — v2 bayt tavanı; v0.10.2378 — kanıt ölçeği; v0.10.2493 — C5 saklanan sonuç (kapalı → aynen)
 			tr.Content = stuck.annotate(tc.Name, cargs, oc.Content, oc.IsError, tr.Content)        // v0.10.2493 — C4: tıkanma ipucu tavandan sonra (kırpılmaz)
+			tr.Content = errSig.annotate(tc.Name, oc.Content, oc.IsError, tr.Content)              // v0.10.2494 — K14 a: hata sinyali ipucu (nil → aynen)
+			skShadow.noteCall(tc.Name)                                                             // v0.10.2494 — C9 gölge: seçim dışı çağrı = ıska (nil → yok)
 			results = append(results, tr)
 		}
 		pt.close() // v0.10.2493 — C6

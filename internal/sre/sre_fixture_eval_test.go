@@ -550,3 +550,73 @@ func TestShadowCapFixtureHighBand(t *testing.T) {
 		t.Fatalf("okundu, technical_fault → tavan yok: %+v", sh2)
 	}
 }
+
+// fxLocalTerms — v0.10.2494: operatörün kendi messageTerms'ine yerel dilde
+// ifade eklediği VARSAYIM (ayar verisi; DefaultMessageTerms DEĞİŞMEZ).
+// Varsayılan İngilizce listeye fikstürlerdeki iki iş kuralı ifadesi eklenir.
+func fxLocalTerms() MessageTerms {
+	m := DefaultMessageTerms()
+	m.BusinessRule = append(m.BusinessRule, "bakiyesi yetersiz", "uyum incelemesi")
+	return m
+}
+
+// fxShadowTermsCell — "sınıf eşleşmeyen/incelenen" (gölge yoksa "—").
+func fxShadowTermsCell(inv *Investigation) string {
+	sh := inv.Shadow
+	if sh == nil || sh.MessageClass == "" {
+		return "—"
+	}
+	u := 0
+	if sh.MessagesUnmatched != nil {
+		u = *sh.MessagesUnmatched
+	}
+	return fmt.Sprintf("%s %d/%d", sh.MessageClass, u, *sh.MessagesInspected)
+}
+
+// TestSREFixtureEvalCustomTerms — v0.10.2494: tohum terimler İngilizce,
+// fikstür mesajları yerel dilde → varsayılanla vaka 1–2 unclear (terim
+// boşluğu). Aynı vakalar, ayara yerel ifadeler eklenmiş messageTerms ile
+// business_rule olur: mekanizma çalışıyor, boşluk listede. Varsayılan liste
+// değişmez (yerel ifadeler varsayılanda yok — aşağıda denetlenir). Tablo -v ile.
+func TestSREFixtureEvalCustomTerms(t *testing.T) {
+	want := map[string][2]string{ // vaka → {varsayılan, özel terimler}
+		"orders_business_reject.json":           {"unclear 1/1", "business_rule 0/1"},
+		"batch_settle_compliance_hold.json":     {"unclear 1/1", "business_rule 0/1"},
+		"inventory_quality_gate_continues.json": {"unclear 1/1", "unclear 1/1"},
+		"payments_blind_spot.json":              {"unclear 0/0", "unclear 0/0"},
+		"batch_settle_eod_gate_dependency.json": {"technical_fault 1/2", "technical_fault 1/2"},
+	}
+	for _, term := range DefaultMessageTerms().BusinessRule {
+		if term == "bakiyesi yetersiz" || term == "uyum incelemesi" {
+			t.Fatalf("varsayılan liste operatörün; yerel ifade eklenmemeli: %q", term)
+		}
+	}
+	custom := NormalizeSettings(DefaultSettings())
+	lt := fxLocalTerms()
+	custom.MessageTerms = &lt
+	var table strings.Builder
+	fmt.Fprintf(&table, "\n%-40s %-22s %s\n", "vaka", "varsayılan terimler", "özel messageTerms (yerel ifade)")
+	for _, tc := range fixtureEvalCases {
+		fx := loadFixture(t, tc.file)
+		def, _ := runFixture(t, fx, true, true)
+		c := &calls{}
+		rd := fixtureReaders(fx, c)
+		rd.settings = func() Settings { return custom }
+		inv := &Investigation{ProblemID: fx.Problem.ID, DisplayID: "P-FX", Service: fx.Problem.Service, Env: "prod", Priority: "P1",
+			Kind: KindReplay, State: StateRunning, ProblemAt: fxStart.UnixNano(), AsOf: fxStart.Add(30 * time.Minute).UnixNano(),
+			ErrorDetail: true, ShadowVerdict: true}
+		wall := fxStart.Add(2 * time.Hour)
+		runInvestigation(context.Background(), rd, inv, func(*Investigation) {}, func() time.Time { return wall })
+		got := [2]string{fxShadowTermsCell(def), fxShadowTermsCell(inv)}
+		if got != want[tc.file] {
+			t.Errorf("%s: %v, istenen %v", tc.file, got, want[tc.file])
+		}
+		// Terim listesi yalnız gölge sınıfını değiştirir: skor / bant / kapı aynı.
+		if outcomeOf(inv).TopKind != outcomeOf(def).TopKind || outcomeOf(inv).Gate != outcomeOf(def).Gate ||
+			inv.Hypotheses[0].Score != def.Hypotheses[0].Score || inv.Hypotheses[0].Band != def.Hypotheses[0].Band {
+			t.Errorf("%s: terim listesi skor / bant / kapıya dokunmamalı", tc.file)
+		}
+		fmt.Fprintf(&table, "%-40s %-22s %s\n", tc.file, got[0], got[1])
+	}
+	t.Log(table.String())
+}

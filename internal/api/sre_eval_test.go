@@ -108,9 +108,15 @@ func TestEvalRoles(t *testing.T) {
 	if item.RunID == "" || len(item.Cases) != 1 || item.Cases[0].State != sre.StateQueued {
 		t.Fatalf("koşu: %s", w.Body)
 	}
+	// v0.10.2494 — bayraksız istek: yanıtta yeni alan yok.
+	for _, k := range []string{"errorDetail", "shadowVerdict", "includeUnmapped", "shadowOnly", `"shadow"`} {
+		if strings.Contains(w.Body.String(), k) {
+			t.Fatalf("bayraksız yanıt %s taşımamalı: %s", k, w.Body)
+		}
+	}
 	select {
 	case a := <-s.auditQ:
-		if a.Action != "sre.eval.run" || a.TargetID != item.RunID || !strings.Contains(a.Details, `"queued":1`) {
+		if a.Action != "sre.eval.run" || a.TargetID != item.RunID || !strings.Contains(a.Details, `"queued":1`) || strings.Contains(a.Details, "shadowVerdict") {
 			t.Fatalf("audit = %+v", a)
 		}
 	default:
@@ -148,6 +154,57 @@ func TestEvalRoles(t *testing.T) {
 	w = sreDo(mux, "GET", "/api/sre/eval/review?days=3", "", auth.RoleAdmin)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "incelemeye değer") || !strings.Contains(w.Body.String(), `"days":7`) || ef.reviewed != 1 {
 		t.Fatalf("admin 👎 inceleme = %d %s", w.Code, w.Body)
+	}
+}
+
+// TestEvalShadowFlagsAPI — v0.10.2494: errorDetail / shadowVerdict /
+// includeUnmapped istekten koşu satırına ve tekrar işine geçer; eşlenmeyen
+// kategori gölge-yalnız satır olur (puan paydası dışı); audit bayrakları yazar.
+func TestEvalShadowFlagsAPI(t *testing.T) {
+	s, _, st := newSRETestEnv(t)
+	ef := &sreEvalFake{sreFakeStore: st, evalRows: map[string]chstore.SavedView{}}
+	start := time.Now().Add(-48 * time.Hour)
+	for _, id := range []string{"p8", "p9"} {
+		st.problems[id] = chstore.Problem{ID: id, Service: "orders", Status: "resolved", RuleID: "r", StartedAt: start.UnixNano()}
+	}
+	ef.cases = []chstore.IncidentCase{
+		{CaseID: "p:p8", Source: "problem", SourceID: "p8", Service: "orders", Category: "deploy", Status: chstore.CaseConfirmed, OpenedAt: start},
+		{CaseID: "p:p9", Source: "problem", SourceID: "p9", Service: "orders", Category: "noise", Status: chstore.CaseConfirmed, OpenedAt: start}}
+	prevE := sreEvalStoreOf
+	sreEvalStoreOf = func(*Server) sre.EvalStore { return ef }
+	t.Cleanup(func() { sreEvalStoreOf = prevE })
+	mux := http.NewServeMux()
+	s.registerSREEvalRoutes(mux)
+	body := `{"from":` + jsonInt(start.Add(-time.Hour).UnixMilli()) + `,"to":` + jsonInt(time.Now().UnixMilli()) +
+		`,"limit":10,"errorDetail":true,"shadowVerdict":true,"includeUnmapped":true}`
+	w := sreDo(mux, "POST", "/api/sre/eval/runs", body, auth.RoleAdmin)
+	if w.Code != 200 {
+		t.Fatalf("admin POST = %d %s", w.Code, w.Body)
+	}
+	var item sreEvalRunItem
+	_ = json.Unmarshal(w.Body.Bytes(), &item)
+	if !item.ErrorDetail || !item.ShadowVerdict || !item.IncludeUnmapped || len(item.Cases) != 2 {
+		t.Fatalf("koşu bayrakları: %s", w.Body)
+	}
+	for _, c := range item.Cases {
+		if c.State != sre.StateQueued || c.ShadowOnly != (c.Category == "noise") {
+			t.Fatalf("vaka: %+v", c)
+		}
+	}
+	if item.Score.ShadowOnly != 1 || item.Score.Scored != 0 || item.Score.Shadow == nil {
+		t.Fatalf("ölçüler: %+v", item.Score)
+	}
+	v, ok := st.rows[chstore.SREInvestigationID(chstore.SREReplayKey(item.RunID, "p9"))]
+	if !ok || !strings.Contains(v.QueryString, `"errorDetail":true`) || !strings.Contains(v.QueryString, `"shadowVerdict":true`) {
+		t.Fatalf("tekrar işi varyantı taşımalı: %+v", v)
+	}
+	select {
+	case a := <-s.auditQ:
+		if !strings.Contains(a.Details, `"shadowVerdict":true`) || !strings.Contains(a.Details, `"includeUnmapped":true`) {
+			t.Fatalf("audit = %+v", a)
+		}
+	default:
+		t.Fatal("POST audit yazmalı")
 	}
 }
 

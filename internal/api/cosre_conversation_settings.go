@@ -27,8 +27,22 @@ package api
 // read_stored_result ile geri okunur (chat_stored_results.go; varsayılan kapalı).
 // v0.10.2355 — `evidence` off | shadow | on (investigation-design karar 25, S1;
 // varsayılan off): kapsam kararı chat_scope_decision.go.
+// v0.10.2494 — `errorSignalHint` + `errorSignalThreshold` (K14 a): hata sinyali
+// okunmadan neden söylenmesin ipucu (chat_error_signal_hint.go); varsayılan
+// kapalı, eşik (0,1] pay, varsayılan 0.10.
+// v0.10.2494 — `skillShadow` (yakınsama audit'i C9 gölge): skill seçimi kaydı
+// (chat_skill_shadow.go); katalog değişmez, varsayılan kapalı.
 // v0.10.2493 — `evidenceRules` (yakınsama audit'i C8): döngü istemine kanıt
 // disiplini eki (chat_evidence_rules.go); varsayılan kapalı, arayüz yok.
+// v0.10.2494 — `toolResultFence` (C7, K6 a): araç sonucu etiketli veri çitine
+// sarılır (chat_tool_fence.go); varsayılan kapalı = istek bayt aynı.
+// v0.10.2494 — `externalToolApproval` + `externalReadOnlyTools` (C7, K5 a): dış
+// MCP aracı salt-okur değilse onaya bağlı (chat_external_approval.go);
+// liste ≤64 önekli ad, tam liste yazılır. Varsayılan kapalı = bayt aynı.
+// v0.10.2494 — operatör kararı 2026-11-29: externalToolApproval dışındaki döngü
+// ayarları varsayılan AÇIK, toolDescriptions v2 (chstore.DefaultCosreConversation;
+// alan yok = varsayılan, yazılı false / "v1" kapalı). Yukarıdaki "varsayılan
+// kapalı" notları ilk sürümlerini anlatır.
 
 import (
 	"context"
@@ -68,27 +82,33 @@ func (s *Server) getCosreConversation(w http.ResponseWriter, _ *http.Request) {
 
 // cosreConversationPut — PUT gövdesi; nil alan = saklı değer korunur.
 type cosreConversationPut struct {
-	State         *bool     `json:"state"`
-	Style         *bool     `json:"style"`
-	Verification  *string   `json:"verification"`
-	BannedPhrases *[]string `json:"bannedPhrases"`     // v0.10.2338 — D
-	Interaction   *string   `json:"interaction"`       // v0.10.2353 — I5
-	Evidence      *string   `json:"evidence"`          // v0.10.2355 — S1
-	StatusLine    *bool     `json:"statusLine"`        // v0.10.2473 — ara durum cümlesi
-	TraceStyle    *string   `json:"traceExplainStyle"` // v0.10.2480 — anlatim | bolumlu
-	Flow          *string   `json:"flow"`              // v0.10.2491 — inline | block
-	EvidenceRules *bool     `json:"evidenceRules"`     // v0.10.2493 — C8 kanıt disiplini eki
-	ToolDesc      *string   `json:"toolDescriptions"`  // v0.10.2493 — v1 | v2
-	StuckHint     *bool     `json:"stuckHint"`         // v0.10.2493 — tıkanma ipucu (C4)
-	StoredResults *bool     `json:"storedResults"`     // v0.10.2493 — C5
-	ParallelTools *bool     `json:"parallelTools"`     // v0.10.2493 — C6 eşzamanlı salt-okur araçlar
+	State                *bool     `json:"state"`
+	Style                *bool     `json:"style"`
+	Verification         *string   `json:"verification"`
+	BannedPhrases        *[]string `json:"bannedPhrases"`         // v0.10.2338 — D
+	Interaction          *string   `json:"interaction"`           // v0.10.2353 — I5
+	Evidence             *string   `json:"evidence"`              // v0.10.2355 — S1
+	StatusLine           *bool     `json:"statusLine"`            // v0.10.2473 — ara durum cümlesi
+	TraceStyle           *string   `json:"traceExplainStyle"`     // v0.10.2480 — anlatim | bolumlu
+	Flow                 *string   `json:"flow"`                  // v0.10.2491 — inline | block
+	EvidenceRules        *bool     `json:"evidenceRules"`         // v0.10.2493 — C8 kanıt disiplini eki
+	ToolDesc             *string   `json:"toolDescriptions"`      // v0.10.2493 — v1 | v2
+	StuckHint            *bool     `json:"stuckHint"`             // v0.10.2493 — tıkanma ipucu (C4)
+	StoredResults        *bool     `json:"storedResults"`         // v0.10.2493 — C5
+	ParallelTools        *bool     `json:"parallelTools"`         // v0.10.2493 — C6 eşzamanlı salt-okur araçlar
+	ToolFence            *bool     `json:"toolResultFence"`       // v0.10.2494 — C7 araç sonucu çiti
+	ExtApproval          *bool     `json:"externalToolApproval"`  // v0.10.2494 — C7 dış araç onayı
+	ExtReadOnly          *[]string `json:"externalReadOnlyTools"` // v0.10.2494 — C7 salt-okur dış araç listesi
+	SkillShadow          *bool     `json:"skillShadow"`           // v0.10.2494 — C9 gölge skill kaydı
+	ErrorSignalHint      *bool     `json:"errorSignalHint"`       // v0.10.2494 — K14 a
+	ErrorSignalThreshold *float64  `json:"errorSignalThreshold"`  // v0.10.2494 — (0,1]
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; ayrılmış
 // alanlar bu sürümde yalnız kapalı değerlerini alabilir.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil {
-		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults ya da parallelTools alanı zorunlu")
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil {
+		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint ya da errorSignalThreshold alanı zorunlu")
 	}
 	out := cur
 	if in.State != nil {
@@ -155,6 +175,31 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 	if in.ParallelTools != nil { // v0.10.2493
 		out.ParallelTools = *in.ParallelTools
 	}
+	if in.ToolFence != nil { // v0.10.2494 — C7
+		out.ToolResultFence = *in.ToolFence
+	}
+	if in.ExtApproval != nil { // v0.10.2494 — C7 (K5 a)
+		out.ExternalToolApproval = *in.ExtApproval
+	}
+	if in.ExtReadOnly != nil {
+		l, err := chstore.NormalizeExternalReadOnlyTools(*in.ExtReadOnly)
+		if err != nil {
+			return cur, fmt.Errorf("externalReadOnlyTools: %v", err)
+		}
+		out.ExternalReadOnlyTools = l
+	}
+	if in.SkillShadow != nil { // v0.10.2494 — C9 gölge
+		out.SkillShadow = *in.SkillShadow
+	}
+	if in.ErrorSignalHint != nil { // v0.10.2494 — K14 a
+		out.ErrorSignalHint = *in.ErrorSignalHint
+	}
+	if in.ErrorSignalThreshold != nil {
+		if !chstore.ValidCosreErrorSignalThreshold(*in.ErrorSignalThreshold) {
+			return cur, fmt.Errorf("errorSignalThreshold: 0 < eşik ≤ 1")
+		}
+		out.ErrorSignalThreshold = *in.ErrorSignalThreshold
+	}
 	return out, nil
 }
 
@@ -165,7 +210,7 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in cosreConversationPut
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<10) // v0.10.2338 — 40 × 80 B ifade + JSON payı
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10) // v0.10.2338 — 40 × 80 B ifade + JSON payı; v0.10.2494 — 64 × 128 B dış araç adı
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "geçersiz JSON: "+err.Error())
 		return
@@ -190,8 +235,8 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 	}
 	chstore.SetCosreConversation(saved) // sahte depo testleri için de yayınla
 	s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
-		fmt.Sprintf(`{"before":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q,"evidenceRules":%v,"toolDescriptions":%q,"stuckHint":%v,"storedResults":%v,"parallelTools":%v},"after":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q,"evidenceRules":%v,"toolDescriptions":%q,"stuckHint":%v,"storedResults":%v,"parallelTools":%v}}`,
-			prev.State, prev.Style, prev.Verification, len(prev.BannedPhrases), prev.Interaction, prev.Evidence, prev.StatusLine, prev.TraceExplainStyle, prev.Flow, prev.EvidenceRules, prev.ToolDescriptions, prev.StuckHint, prev.StoredResults, prev.ParallelTools,
-			saved.State, saved.Style, saved.Verification, len(saved.BannedPhrases), saved.Interaction, saved.Evidence, saved.StatusLine, saved.TraceExplainStyle, saved.Flow, saved.EvidenceRules, saved.ToolDescriptions, saved.StuckHint, saved.StoredResults, saved.ParallelTools))
+		fmt.Sprintf(`{"before":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q,"evidenceRules":%v,"toolDescriptions":%q,"stuckHint":%v,"storedResults":%v,"parallelTools":%v,"toolResultFence":%v,"externalToolApproval":%v,"externalReadOnlyTools":%d,"skillShadow":%v,"errorSignalHint":%v,"errorSignalThreshold":%v},"after":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q,"evidenceRules":%v,"toolDescriptions":%q,"stuckHint":%v,"storedResults":%v,"parallelTools":%v,"toolResultFence":%v,"externalToolApproval":%v,"externalReadOnlyTools":%d,"skillShadow":%v,"errorSignalHint":%v,"errorSignalThreshold":%v}}`,
+			prev.State, prev.Style, prev.Verification, len(prev.BannedPhrases), prev.Interaction, prev.Evidence, prev.StatusLine, prev.TraceExplainStyle, prev.Flow, prev.EvidenceRules, prev.ToolDescriptions, prev.StuckHint, prev.StoredResults, prev.ParallelTools, prev.ToolResultFence, prev.ExternalToolApproval, len(prev.ExternalReadOnlyTools), prev.SkillShadow, prev.ErrorSignalHint, prev.ErrorSignalThreshold,
+			saved.State, saved.Style, saved.Verification, len(saved.BannedPhrases), saved.Interaction, saved.Evidence, saved.StatusLine, saved.TraceExplainStyle, saved.Flow, saved.EvidenceRules, saved.ToolDescriptions, saved.StuckHint, saved.StoredResults, saved.ParallelTools, saved.ToolResultFence, saved.ExternalToolApproval, len(saved.ExternalReadOnlyTools), saved.SkillShadow, saved.ErrorSignalHint, saved.ErrorSignalThreshold))
 	writeJSON(w, saved)
 }

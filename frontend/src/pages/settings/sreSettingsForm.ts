@@ -69,7 +69,7 @@ const emptyNums = (): Record<SRENumKey, string> =>
 /** Varsayılan form (ayar hiç kaydedilmemiş gibi). */
 export function sreDefaultForm(): SREForm {
   return { enabled: true, priorities: [...SRE_DEFAULT_PRIORITIES], nums: emptyNums(), evidenceGate: '', notifySummary: true,
-    graphOrigin: true, impactEvents: true, similarCases: true, errorDetailRead: false, shadowVerdict: false };
+    graphOrigin: true, impactEvents: true, similarCases: true, errorDetailRead: false, shadowVerdict: true };
 }
 
 /** Tel → form. Varsayılana eşit değer kutuya YAZILIR (sunucunun saklı değeri
@@ -87,7 +87,7 @@ export function sreToForm(s: SRESettings | null | undefined): SREForm {
   const gate = s.evidenceGate === 'show' || s.evidenceGate === 'off' ? s.evidenceGate : '';
   return { enabled: s.enabled !== false, priorities: pr, nums, evidenceGate: gate, notifySummary: s.notifySummary !== false,
     graphOrigin: s.graphOrigin !== false, impactEvents: s.impactEvents !== false, similarCases: s.similarCases !== false,
-    errorDetailRead: s.errorDetailRead === true, shadowVerdict: s.shadowVerdict === true };
+    errorDetailRead: s.errorDetailRead === true, shadowVerdict: s.shadowVerdict !== false }; // v0.10.2494 — shadowVerdict yok = açık
 }
 
 /** Alan doğrulaması — boş geçerli (varsayılan), aksi hâlde tam sayı ve aralıkta. */

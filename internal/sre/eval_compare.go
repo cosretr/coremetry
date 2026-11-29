@@ -66,7 +66,7 @@ type EvalDetOutcome struct {
 
 // evalCaseScored — SAF: scoreEval paydası (biten tekrar + veri + hipotez).
 func evalCaseScored(c EvalCase) bool {
-	return (c.State == StateDone || c.State == StatePartial) && c.Coverage != nil && c.Coverage.Data > 0 && len(c.Top) > 0
+	return !c.ShadowOnly && (c.State == StateDone || c.State == StatePartial) && c.Coverage != nil && c.Coverage.Data > 0 && len(c.Top) > 0
 }
 
 // evalCaseHit — SAF: top1 | top3 | miss | unscored.
@@ -95,6 +95,9 @@ func evalCaseHit(c EvalCase) string {
 //  5. ikinci var ve fark < 0.10 → ambiguous
 //  6. en iyi ≥ 0.70 → confirmed, yoksa likely
 func evalDetOutcome(c EvalCase) *EvalDetOutcome {
+	if c.ShadowOnly { // v0.10.2494 — gölge-yalnız satır kalibrasyona girmez
+		return nil
+	}
 	switch c.State {
 	case StateDone, StatePartial:
 	case StateError:

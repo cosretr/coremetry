@@ -1488,7 +1488,7 @@ export const api = {
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toolDescriptions }),
     }),
-  putCosreConversationSwitch: (field: 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools', on: boolean) =>
+  putCosreConversationSwitch: (field: 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint', on: boolean) =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }),
     }),
@@ -1515,6 +1515,11 @@ export const api = {
   putCosreConversationBannedPhrases: (bannedPhrases: string[]) =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bannedPhrases }),
+    }),
+  // v0.10.2494 (C7) — salt-okur sayılan dış MCP araçları (tam liste yazılır).
+  putCosreConversationExternalReadOnlyTools: (externalReadOnlyTools: string[]) =>
+    request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ externalReadOnlyTools }),
     }),
   // v0.10.2355 — S1: kanıt alanı (off | shadow | on; varsayılan off).
   putCosreConversationEvidence: (evidence: 'off' | 'shadow' | 'on') =>

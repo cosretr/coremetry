@@ -7,17 +7,56 @@ import (
 	"testing"
 )
 
-// TestCosreConversationStuckHint — v0.10.2493 (C4): blob yok / alan yok =
-// kapalı; true korunur ve yazım-okuma turunda kalır.
+// TestCosreConversationDefaultsOnThreeState — v0.10.2494 (operatör kararı
+// 2026-11-29): yeni döngü ayarları varsayılan AÇIK. Üç durum: alan yok =
+// varsayılan (açık / v2); yazılı false / "v1" saklanır ve kapalı okunur;
+// v0.10.2493'ün yazdığı true açık kalır. externalToolApproval kapalı kalır.
+func TestCosreConversationDefaultsOnThreeState(t *testing.T) {
+	d := DefaultCosreConversation()
+	if !d.EvidenceRules || !d.StuckHint || !d.StoredResults || !d.ParallelTools || !d.ToolResultFence || !d.SkillShadow || !d.ErrorSignalHint || d.ToolDescriptions != CosreToolDescV2 {
+		t.Fatalf("varsayılan açık değil: %+v", d)
+	}
+	if d.ExternalToolApproval {
+		t.Fatal("externalToolApproval varsayılan KAPALI kalmalı")
+	}
+	// v0.10.2492 biçimi: yeni alanların hiçbiri yok → hepsi varsayılan.
+	old, ok := parseCosreConversation([]byte(`{"state":true,"style":false,"verification":"enforce","interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","verificationRev":1}`))
+	if !ok || !old.EvidenceRules || !old.StuckHint || !old.StoredResults || !old.ParallelTools || !old.ToolResultFence || !old.SkillShadow || !old.ErrorSignalHint || old.ToolDescriptions != CosreToolDescV2 || old.ExternalToolApproval {
+		t.Fatalf("alan yok → varsayılan: %+v", old)
+	}
+	// v0.10.2493'ün yazdığı açık değerler açık kalır.
+	on, _ := parseCosreConversation([]byte(`{"state":true,"evidenceRules":true,"toolDescriptions":"v2","stuckHint":true,"storedResults":true,"parallelTools":true,"verificationRev":1}`))
+	if !on.EvidenceRules || !on.StuckHint || !on.StoredResults || !on.ParallelTools || on.ToolDescriptions != CosreToolDescV2 {
+		t.Fatalf("v0.10.2493 true: %+v", on)
+	}
+	// Açık kapalı: yazım → okuma turunda kapalı kalır (alanlar omitempty değil).
+	off := d
+	off.EvidenceRules, off.StuckHint, off.StoredResults, off.ParallelTools = false, false, false, false
+	off.ToolResultFence, off.SkillShadow, off.ErrorSignalHint = false, false, false
+	off.ToolDescriptions = CosreToolDescV1
+	b, _ := json.Marshal(off)
+	for _, f := range []string{`"evidenceRules":false`, `"stuckHint":false`, `"storedResults":false`, `"parallelTools":false`, `"toolResultFence":false`, `"skillShadow":false`, `"errorSignalHint":false`, `"toolDescriptions":"v1"`} {
+		if !strings.Contains(string(b), f) {
+			t.Fatalf("yazılan blobda %s yok: %s", f, b)
+		}
+	}
+	r, _ := parseCosreConversation(b)
+	if r.EvidenceRules || r.StuckHint || r.StoredResults || r.ParallelTools || r.ToolResultFence || r.SkillShadow || r.ErrorSignalHint || r.ToolDescriptions != CosreToolDescV1 {
+		t.Fatalf("açık kapalı geri okunamadı: %+v", r)
+	}
+}
+
+// TestCosreConversationStuckHint — v0.10.2493 (C4); v0.10.2494: blob yok /
+// alan yok = AÇIK (varsayılan); yazılı false kapalı kalır; true korunur.
 func TestCosreConversationStuckHint(t *testing.T) {
-	for raw, want := range map[string]bool{``: false, `{"state":true}`: false, `{"stuckHint":true}`: true, `{"stuckHint":false}`: false} {
+	for raw, want := range map[string]bool{``: true, `{"state":true}`: true, `{"stuckHint":true}`: true, `{"stuckHint":false}`: false} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.StuckHint != want {
 			t.Errorf("%q → %v (ok=%v), want %v", raw, c.StuckHint, ok, want)
 		}
 	}
-	if DefaultCosreConversation().StuckHint {
-		t.Fatal("varsayılan açık")
+	if !DefaultCosreConversation().StuckHint {
+		t.Fatal("v0.10.2494: varsayılan açık olmalı")
 	}
 	b, _ := json.Marshal(CosreConversation{StuckHint: true})
 	if c, _ := parseCosreConversation(b); !c.StuckHint {
@@ -51,8 +90,8 @@ func TestCosreConversationFlow(t *testing.T) {
 // kapalı; açık değer korunur ve yazımda geri okunur.
 func TestCosreConversationEvidenceRules(t *testing.T) {
 	for raw, want := range map[string]bool{
-		``:                        false,
-		`{"state":true}`:          false,
+		``:                        true, // v0.10.2494 — varsayılan açık
+		`{"state":true}`:          true,
 		`{"evidenceRules":true}`:  true,
 		`{"evidenceRules":false}`: false,
 	} {
@@ -68,15 +107,17 @@ func TestCosreConversationEvidenceRules(t *testing.T) {
 }
 
 // TestCosreConversationToolDescriptions — v0.10.2493 (audit C3): blob yok /
-// alan yok / bilinmeyen değer = v1; v2 korunur ve yazımda geri okunur.
+// alan yok / bilinmeyen değer = varsayılan (v0.10.2494: v2); yazılı v1 ve v2
+// korunur ve yazımda geri okunur.
 func TestCosreConversationToolDescriptions(t *testing.T) {
 	for raw, want := range map[string]string{
-		``:                          CosreToolDescV1,
-		`{"state":true}`:            CosreToolDescV1,
+		``:                          CosreToolDescV2,
+		`{"state":true}`:            CosreToolDescV2,
 		`{"toolDescriptions":"v2"}`: CosreToolDescV2,
-		`{"toolDescriptions":"v3"}`: CosreToolDescV1,
-		`{"toolDescriptions":""}`:   CosreToolDescV1,
-		`{"toolDescriptions":"V2"}`: CosreToolDescV1,
+		`{"toolDescriptions":"v1"}`: CosreToolDescV1,
+		`{"toolDescriptions":"v3"}`: CosreToolDescV2,
+		`{"toolDescriptions":""}`:   CosreToolDescV2,
+		`{"toolDescriptions":"V2"}`: CosreToolDescV2,
 	} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.ToolDescriptions != want {
@@ -90,8 +131,8 @@ func TestCosreConversationToolDescriptions(t *testing.T) {
 	prev := CurrentCosreConversation()
 	t.Cleanup(func() { SetCosreConversation(prev) })
 	SetCosreConversation(CosreConversation{ToolDescriptions: "?"})
-	if CurrentCosreConversation().ToolDescriptions != CosreToolDescV1 {
-		t.Fatal("geçersiz toolDescriptions v1'e düşmeli")
+	if CurrentCosreConversation().ToolDescriptions != CosreToolDescV2 {
+		t.Fatal("geçersiz toolDescriptions varsayılana (v2) düşmeli")
 	}
 }
 
@@ -99,8 +140,8 @@ func TestCosreConversationToolDescriptions(t *testing.T) {
 // kapalı; açık değer korunur ve yazım turunda kaybolmaz.
 func TestCosreConversationStoredResults(t *testing.T) {
 	for raw, want := range map[string]bool{
-		``:                        false,
-		`{"state":true}`:          false,
+		``:                        true, // v0.10.2494 — varsayılan açık
+		`{"state":true}`:          true,
 		`{"storedResults":true}`:  true,
 		`{"storedResults":false}`: false,
 	} {
@@ -109,8 +150,8 @@ func TestCosreConversationStoredResults(t *testing.T) {
 			t.Errorf("%q → %v (ok=%v), want %v", raw, c.StoredResults, ok, want)
 		}
 	}
-	if DefaultCosreConversation().StoredResults {
-		t.Fatal("varsayılan kapalı olmalı")
+	if !DefaultCosreConversation().StoredResults {
+		t.Fatal("v0.10.2494: varsayılan açık olmalı")
 	}
 	b, _ := json.Marshal(CosreConversation{StoredResults: true})
 	if c, _ := parseCosreConversation(b); !c.StoredResults {
@@ -121,7 +162,7 @@ func TestCosreConversationStoredResults(t *testing.T) {
 // TestCosreConversationParallelTools — v0.10.2493 (C6): blob yok / alan yok =
 // kapalı; açık değer korunur ve yazılan blob geri okunur.
 func TestCosreConversationParallelTools(t *testing.T) {
-	for raw, want := range map[string]bool{``: false, `{"state":true}`: false, `{"parallelTools":true}`: true, `{"parallelTools":false}`: false} {
+	for raw, want := range map[string]bool{``: true, `{"state":true}`: true, `{"parallelTools":true}`: true, `{"parallelTools":false}`: false} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.ParallelTools != want {
 			t.Errorf("%q → %v (ok=%v), want %v", raw, c.ParallelTools, ok, want)
@@ -129,6 +170,37 @@ func TestCosreConversationParallelTools(t *testing.T) {
 	}
 	b, _ := json.Marshal(CosreConversation{ParallelTools: true})
 	if c, _ := parseCosreConversation(b); !c.ParallelTools {
+		t.Fatal("yazılan blob geri okunmalı")
+	}
+}
+
+// TestCosreConversationToolResultFence — v0.10.2494 (C7): blob yok / alan yok =
+// kapalı; açık değer korunur ve yazılan blob geri okunur.
+func TestCosreConversationToolResultFence(t *testing.T) {
+	for raw, want := range map[string]bool{``: true, `{"state":true}`: true, `{"toolResultFence":true}`: true, `{"toolResultFence":false}`: false} {
+		c, ok := parseCosreConversation([]byte(raw))
+		if !ok || c.ToolResultFence != want {
+			t.Errorf("%q → %v (ok=%v), want %v", raw, c.ToolResultFence, ok, want)
+		}
+	}
+	b, _ := json.Marshal(CosreConversation{ToolResultFence: true})
+	if c, _ := parseCosreConversation(b); !c.ToolResultFence {
+		t.Fatal("yazılan blob geri okunmalı")
+	}
+}
+
+// TestCosreConversationExternalApproval — v0.10.2494 (C7, K5 a): alan yok =
+// kapalı / boş liste; okuma yolunda geçersiz ad atılır, liste korunur.
+func TestCosreConversationExternalApproval(t *testing.T) {
+	if c, ok := parseCosreConversation([]byte(`{"state":true}`)); !ok || c.ExternalToolApproval || c.ExternalReadOnlyTools != nil {
+		t.Fatalf("varsayılan: %+v", c)
+	}
+	c, ok := parseCosreConversation([]byte(`{"externalToolApproval":true,"externalReadOnlyTools":["trk__search","bozuk","trk__search","trk__list"]}`))
+	if !ok || !c.ExternalToolApproval || strings.Join(c.ExternalReadOnlyTools, ",") != "trk__search,trk__list" {
+		t.Fatalf("okuma: %+v", c)
+	}
+	b, _ := json.Marshal(c)
+	if r, _ := parseCosreConversation(b); !r.ExternalToolApproval || len(r.ExternalReadOnlyTools) != 2 {
 		t.Fatal("yazılan blob geri okunmalı")
 	}
 }

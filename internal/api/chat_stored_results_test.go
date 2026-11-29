@@ -318,7 +318,7 @@ func TestCosreConversationStoredResultsPut(t *testing.T) {
 		t.Fatalf("admin PUT %d: %s", w.Code, w.Body)
 	}
 	if a := nextAudit(t, s); a.Action != "settings.cosre_conversation.update" ||
-		!strings.Contains(a.Details, `"storedResults":false,"parallelTools":false},"after"`) || !strings.HasSuffix(a.Details, `"storedResults":true,"parallelTools":false}}`) {
+		!strings.Contains(a.Details, `"before":{`) || !strings.Contains(a.Details, `"storedResults":false,`) || !strings.Contains(a.Details[strings.Index(a.Details, `"after":`):], `"storedResults":true,`) { // v0.10.2494 — sonraki alanlar (parallelTools, …) eklenince de geçerli
 		t.Fatalf("audit = %+v", a)
 	}
 }
@@ -328,7 +328,7 @@ func TestCosreConversationStoredResultsPut(t *testing.T) {
 func setStoredResults(t *testing.T, on bool) {
 	t.Helper()
 	prev := chstore.CurrentCosreConversation()
-	c := prev
+	c := loopSettingsOff() // v0.10.2494 — diğer döngü ayarları açıkça kapalı
 	c.StoredResults = on
 	chstore.SetCosreConversation(c)
 	t.Cleanup(func() { chstore.SetCosreConversation(prev) })

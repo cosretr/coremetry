@@ -98,6 +98,7 @@ var promptVersionRegistry = map[string]string{
 	"chatDeepAddendum":                   chatDeepAddendum,                   // v0.10.1150 — Derin düşün üslubu
 	"chatDeepLoopBudget":                 chatDeepLoopBudget,                 // v0.10.1150 — Derin düşün araç bütçesi
 	"chatEvidenceRulesAddendum":          chatEvidenceRulesAddendum,          // v0.10.2493 — C8 kanıt disiplini eki (ayarla)
+	"chatToolResultFenceAddendum":        chatToolResultFenceAddendum,        // v0.10.2494 — C7 araç sonucu çiti (ayarla)
 	"sourceCodeChatAddendum":             sourceCodeChatAddendum,
 	"codeTurnAddendum":                   codeTurnAddendum,        // v0.10.1461 — R2 kod turu
 	"codeResolveChatAddendum":            codeResolveChatAddendum, // v0.10.1210

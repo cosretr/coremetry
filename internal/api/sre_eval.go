@@ -10,6 +10,10 @@ package api
 //        sürümünü (build) taşır. loop:true → 400 (döngü değerlendirmesi 2c).
 //        v0.10.1494: contextPack:true → tekrarlar Context Pack okuyucularıyla
 //        (deterministik; koşu satırı contextPack taşır, compare bloğu gösterir).
+//        v0.10.2494: errorDetail / shadowVerdict → tekrarlar errors adımıyla ve
+//        gölge kaydıyla (canlı ayardan bağımsız; vaka gölge alanları + ölçülerde
+//        shadow özeti); includeUnmapped → eşlenmeyen kategoriler gölge-yalnız
+//        satır (puan paydası dışı). Hepsi kapalı = bugünkü çıktı bayt bayt.
 //        Karşılaştırma ucu ayrı dosyada (sre_eval_compare.go).
 //   GET  /api/sre/eval/runs          → son 50 koşu + ölçüler + canlı ilk
 //        hipoteze varış p50/p90 (viewer görür; serveCached 15 s).
@@ -173,6 +177,10 @@ func (s *Server) postSREEvalRun(w http.ResponseWriter, r *http.Request) {
 		// v0.10.1494 (CoSRE 2d) — tekrarlar Context Pack okuyucularıyla
 		// (deterministik, LLM'siz); canlı bayraktan bağımsız.
 		ContextPack bool `json:"contextPack"`
+		// v0.10.2494 — gölge kaydının onaylı vakalarda ölçümü (varsayılan kapalı).
+		ErrorDetail     bool `json:"errorDetail"`
+		ShadowVerdict   bool `json:"shadowVerdict"`
+		IncludeUnmapped bool `json:"includeUnmapped"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -191,7 +199,8 @@ func (s *Server) postSREEvalRun(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "döngü değerlendirmesi bu sürümde yok")
 		return
 	}
-	req := sre.EvalRunRequest{Limit: in.Limit, By: by, RerunOf: strings.TrimSpace(in.RerunOf), Build: s.buildVersion, ContextPack: in.ContextPack}
+	req := sre.EvalRunRequest{Limit: in.Limit, By: by, RerunOf: strings.TrimSpace(in.RerunOf), Build: s.buildVersion, ContextPack: in.ContextPack,
+		ErrorDetail: in.ErrorDetail, ShadowVerdict: in.ShadowVerdict, IncludeUnmapped: in.IncludeUnmapped}
 	if in.From != 0 || in.To != 0 { // rerunOf ile pencere verilmez → sıfır zaman (NormalizeEvalRequest)
 		req.From, req.To = time.UnixMilli(in.From), time.UnixMilli(in.To)
 	}
@@ -219,8 +228,14 @@ func (s *Server) postSREEvalRun(w http.ResponseWriter, r *http.Request) {
 			queued++
 		}
 	}
-	details, _ := json.Marshal(map[string]any{"runId": run.RunID, "from": in.From, "to": in.To, "limit": run.Limit,
-		"found": run.Found, "queued": queued, "rerunOf": run.RerunOf, "loop": run.Loop, "build": run.Build, "contextPack": run.ContextPack})
+	audit := map[string]any{"runId": run.RunID, "from": in.From, "to": in.To, "limit": run.Limit,
+		"found": run.Found, "queued": queued, "rerunOf": run.RerunOf, "loop": run.Loop, "build": run.Build, "contextPack": run.ContextPack}
+	for k, on := range map[string]bool{"errorDetail": run.ErrorDetail, "shadowVerdict": run.ShadowVerdict, "includeUnmapped": run.IncludeUnmapped} {
+		if on { // v0.10.2494 — yalnız açıkken (bayraksız denetim kaydı eskisiyle aynı)
+			audit[k] = true
+		}
+	}
+	details, _ := json.Marshal(audit)
 	s.audit(r, "sre.eval.run", "sre-eval", run.RunID, string(details))
 	s.cacheInvalidate(r.Context(), sreEvalRunsKey)
 	s.cacheInvalidate(r.Context(), sreStatusKey)

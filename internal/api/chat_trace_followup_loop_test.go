@@ -288,6 +288,7 @@ func anchoredToMs() int64 { return testAnchorToMs }
 // ── 1. bağlam: sistem mesajı → modelin araç argümanları ──────────────────
 
 func TestTraceFollowUpLoopCarriesTraceContext(t *testing.T) {
+	withLoopSettingsOff(t) // v0.10.2494 — yeni döngü ayarları varsayılan açık; bu test kapalı davranışı sınar
 	llm := newLoopLLM(t, func(n int, body map[string]any) map[string]any {
 		if n > 0 {
 			return answerMsg("**Bulgu** — checkout ödeme adımı yavaş [L1].")
@@ -521,6 +522,7 @@ func TestTraceFollowUpLoopCallCap(t *testing.T) {
 // ── 4. iptal: kalan çağrılar yürümez, model yeniden çağrılmaz ────────────
 
 func TestTraceFollowUpLoopCancelStopsRemainingCalls(t *testing.T) {
+	withLoopSettingsOff(t) // v0.10.2494 — yeni döngü ayarları varsayılan açık; bu test kapalı davranışı sınar
 	llm := newLoopLLM(t, func(n int, _ map[string]any) map[string]any {
 		if n > 0 {
 			return answerMsg("iptalden sonra cevap OLMAMALI")
