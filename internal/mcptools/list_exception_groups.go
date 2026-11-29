@@ -28,6 +28,8 @@ func listExceptionGroupsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_exception_groups",
 		ShortDescription: "Pencerede aktif, parmak izine gruplu istisnalar (tip, mesaj, servis, tekrar sayısı, ilk/son görülme, triyaj). 'X servisinde hangi hatalar patlıyor'.",
+		WhenToUse:        "Listing which exceptions are firing in a window, by occurrences.",
+		WhenNot:          "Stack traces; use get_exception_samples.",
 		Description: "List fingerprint-grouped exceptions active in the window " +
 			"(type, message, service, occurrences, first/last seen, triage state) — the same read the Exceptions page uses. " +
 			"Use this to answer 'which errors are firing in service X' before constructing log searches; " +

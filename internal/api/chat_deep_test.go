@@ -151,9 +151,13 @@ func TestDeepModeCtxCarriesProfileAndAnswerFlag(t *testing.T) {
 	if deepModeFrom(ctx) != d || !copilot.DeepAnswerFrom(ctx) {
 		t.Fatal("Derin karar ctx'e inmedi")
 	}
+	// v0.10.2493 (C2) — gerçek tavan çekirdeğin cümlesinde (TestLoopPromptCapEqualsBudget); ek sayı taşımaz.
 	if !strings.Contains(d.loopPrefix(), copilot.ChatDeepAddendum()) ||
-		!strings.Contains(d.loopPrefix(), fmt.Sprintf("en çok %d tool çağrısı ve %d tur", d.toolCalls(), d.toolRounds())) {
-		t.Fatalf("döngü eki gerçek tavanı söylemiyor: %q", d.loopPrefix())
+		!strings.Contains(d.loopPrefix(), copilot.ChatDeepLoopBudget()) {
+		t.Fatalf("döngü eki: %q", d.loopPrefix())
+	}
+	if p := copilot.WithLoopBudget(copilot.SystemPromptChatAgentLoopFor(false), d.toolCalls(), d.toolRounds()); !strings.Contains(p, fmt.Sprintf("en çok %d tool çağrısı ve %d tur", d.toolCalls(), d.toolRounds())) {
+		t.Fatal("Derin tavanı çekirdek cümlesinde yok")
 	}
 	if !strings.Contains(d.stepLabel(), "derin düşün") || !strings.Contains(d.stepLabel(), "big-model") {
 		t.Fatalf("adım etiketi: %q", d.stepLabel())

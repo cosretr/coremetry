@@ -67,6 +67,23 @@ type Settings struct {
 	GraphOrigin  *bool `json:"graphOrigin,omitempty"`
 	ImpactEvents *bool `json:"impactEvents,omitempty"`
 	SimilarCases *bool `json:"similarCases,omitempty"`
+	// ErrorDetailRead — v0.10.2493 (sre-investigation-audit R2): hata
+	// ayrıntısı okuması (errors adımı: hatalı operasyonlar + istisna grupları +
+	// mesaj) Context Pack'ten bağımsız. nil / false = KAPALI (varsayılan; false
+	// blobda yazılmaz → bayt bayt eski). Açık + paket kapalı: plan YALNIZ
+	// errors adımını ekler (baseline / anomaliler yok); paket açıkken zaten
+	// var. Eşik yok (S9 b): servisi olan her araştırmada okunur.
+	ErrorDetailRead *bool `json:"errorDetailRead,omitempty"`
+	// ShadowVerdict — v0.10.2493 (sre-investigation-audit R3/R4, GÖLGE):
+	// hata mesajı sınıfı, boş kaynak / gerçek negatif ayrımı ve güven tavanı
+	// YALNIZ kayda yeni alan olarak (Investigation.Shadow) yazılır; skor,
+	// bant, sıra, kapı, anlatım girdisi, Problem sayfası ve bildirim GÖRMEZ.
+	// nil / false = KAPALI (false blobda yazılmaz → bayt bayt eski).
+	ShadowVerdict *bool `json:"shadowVerdict,omitempty"`
+	// MessageTerms — mesaj sınıfının terim listeleri (VERİ, kodda sabit
+	// değil; S2 a). nil = DefaultMessageTerms. PUT gövdesinde yoksa saklı
+	// değer korunur; ValidateMessageTerms sınırları uygular.
+	MessageTerms *MessageTerms `json:"messageTerms,omitempty"`
 	// UpdatedBy / UpdatedAt — son admin PUT.
 	UpdatedBy string `json:"updatedBy,omitempty"`
 	UpdatedAt int64  `json:"updatedAt,omitempty"`
@@ -112,6 +129,16 @@ func NormalizeSettings(c Settings) Settings {
 	if c.EvidenceGate != GateShow && c.EvidenceGate != GateOff {
 		c.EvidenceGate = "" // shadow (varsayılan; boş = bayt bayt eski blob)
 	}
+	if c.ErrorDetailRead != nil && !*c.ErrorDetailRead {
+		c.ErrorDetailRead = nil // kapalı = alan yok (blob bayt bayt eski)
+	}
+	if c.ShadowVerdict != nil && !*c.ShadowVerdict {
+		c.ShadowVerdict = nil // kapalı = alan yok (blob bayt bayt eski)
+	}
+	if c.MessageTerms != nil {
+		n := normalizeMessageTerms(*c.MessageTerms)
+		c.MessageTerms = &n
+	}
 	if c.AutoPriorities != nil {
 		seen := map[string]bool{}
 		out := []string{}
@@ -137,6 +164,46 @@ func (c Settings) NotifySummaryOn() bool { return c.NotifySummary == nil || *c.N
 func (c Settings) GraphOriginOn() bool  { return c.GraphOrigin == nil || *c.GraphOrigin }
 func (c Settings) ImpactEventsOn() bool { return c.ImpactEvents == nil || *c.ImpactEvents }
 func (c Settings) SimilarCasesOn() bool { return c.SimilarCases == nil || *c.SimilarCases }
+
+// ErrorDetailReadOn — nil = KAPALI (v0.10.2493; diğer bayrakların tersine).
+func (c Settings) ErrorDetailReadOn() bool { return c.ErrorDetailRead != nil && *c.ErrorDetailRead }
+
+// CarryErrorDetailRead — SAF: admin PUT gövdesinde alan yoksa (nil) saklı
+// değer taşınır. Ayarlar formu bu alanı henüz göndermiyor; taşınmasa eski
+// formla yapılan her kayıt ayarı sessizce kapatırdı. Açık false kapatır.
+func CarryErrorDetailRead(in, stored Settings) Settings {
+	if in.ErrorDetailRead == nil && stored.ErrorDetailRead != nil {
+		v := *stored.ErrorDetailRead
+		in.ErrorDetailRead = &v
+	}
+	return in
+}
+
+// ShadowVerdictOn — nil = KAPALI (v0.10.2493).
+func (c Settings) ShadowVerdictOn() bool { return c.ShadowVerdict != nil && *c.ShadowVerdict }
+
+// Terms — çözülmüş mesaj sınıfı terimleri (nil = varsayılan liste).
+func (c Settings) Terms() MessageTerms {
+	if c.MessageTerms == nil {
+		return DefaultMessageTerms()
+	}
+	return *c.MessageTerms
+}
+
+// CarryShadowSettings — SAF: admin PUT gövdesinde shadowVerdict /
+// messageTerms yoksa (nil) saklı değer taşınır (CarryErrorDetailRead deseni;
+// Ayarlar formu bu alanları göndermiyor). Açık false kapatır.
+func CarryShadowSettings(in, stored Settings) Settings {
+	if in.ShadowVerdict == nil && stored.ShadowVerdict != nil {
+		v := *stored.ShadowVerdict
+		in.ShadowVerdict = &v
+	}
+	if in.MessageTerms == nil && stored.MessageTerms != nil {
+		v := stored.MessageTerms.clone()
+		in.MessageTerms = &v
+	}
+	return in
+}
 
 // Priorities — çözülmüş otomatik öncelik listesi.
 func (c Settings) Priorities() []string {

@@ -132,7 +132,8 @@ func TestWikiSelectDeepPrompt(t *testing.T) {
 	if strings.Replace(deep, "1–8 adayı seç", wikiSelectPickRule, 1) != base {
 		t.Fatal("Derin varyant üst sınır dışında da değişti")
 	}
-	if got := ChatDeepLoopBudget(9, 7); !strings.Contains(got, "en çok 9 tool çağrısı ve 7 tur") {
+	// v0.10.2493 (C2) — sayı çekirdeğin tavan cümlesinde; Derin satırı sayı taşımaz.
+	if got := ChatDeepLoopBudget(); strings.ContainsAny(got, "0123456789") || !strings.Contains(got, "SORGU\nHİJYENİ") {
 		t.Fatalf("bütçe satırı: %q", got)
 	}
 }

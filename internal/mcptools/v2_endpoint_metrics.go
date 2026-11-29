@@ -352,6 +352,8 @@ func endpointMetricsTool(d Deps) mcp.Tool {
 		Name: EndpointMetricsName,
 		ShortDescription: "Bir servisin uç noktalarının (http_route) RED'i VictoriaMetrics'ten (örneklenmemiş): route verilirse o rota (istek hızı, 5xx %, p95/p99), " +
 			"verilmezse en yoğun 10 rota (istek hızı + 5xx %). Tek servis; kapsamda çok servis varsa kullanıcıya hangisi diye sor.",
+		WhenToUse: "Unsampled RED of one service's routes from VictoriaMetrics.",
+		WhenNot:   "Several services at once; ask which service first.",
 		Description: "Endpoint (http_route) RED for ONE service from VictoriaMetrics — the OTel collector's unsampled HTTP server histogram (same metric as the Endpoints page in metric mode). " +
 			"With `route` (an http_route template such as /api/orders/{id}, optional `method`): that route's request rate (rps mean / last / peak), 5xx % and p95/p99 latency in ms. " +
 			"Without `route`: the top 10 routes by request volume with rps and 5xx % (no latency). " +

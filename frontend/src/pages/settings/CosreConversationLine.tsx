@@ -101,6 +101,29 @@ export const CONVERSATION_FLOW_HINT =
   + 'Satırlar mesaja ve arşive girer, model çağrısı yapmaz. Tek blok: bugünkü görünüm (adımlar cevabın üstünde tek blokta, '
   + 'araç çalışırken geçici durum cümlesi).';
 
+// v0.10.2493 (yakınsama audit'i C3–C8) — döngü anahtarları: hepsi varsayılan kapalı / v1;
+// kapalıyken modele giden istek bugünküyle bayt aynı. Yönetim ekranı (çevrilmez).
+type ToolDescMode = NonNullable<CosreConversationSettings['toolDescriptions']>;
+const TOOL_DESC_OPTIONS: ReadonlyArray<{ value: ToolDescMode; label: string }> = [
+  { value: 'v1', label: 'v1' },
+  { value: 'v2', label: 'v2' },
+];
+const TOOL_DESC_TITLE = 'Araç açıklamaları';
+const MEASURE_NOTE = ' Açmadan önce iki modelle ölçün.';
+export const CONVERSATION_TOOL_DESC_HINT =
+  'v2: her yerli aracın açıklamasına "ne zaman kullan / ne zaman kullanma" satırları eklenir (v1 = bugünkü açıklama).' + MEASURE_NOTE;
+type LoopSwitch = 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools';
+export const LOOP_SWITCHES: ReadonlyArray<{ field: LoopSwitch; label: string; hint: string }> = [
+  { field: 'evidenceRules', label: 'Kanıt disiplini (CoSRE v2: istem eki)',
+    hint: 'Döngü istemine kanıt kuralları eklenir: her iddia o turda okunan veriye dayanır.' + MEASURE_NOTE },
+  { field: 'stuckHint', label: 'Tıkanma ipucu (CoSRE v2: araç döngüsü)',
+    hint: 'Yakın kopya çağrıda ya da art arda boş sonuçta araç sonucuna, modele yön değiştirmesini söyleyen kısa bir not eklenir.' + MEASURE_NOTE },
+  { field: 'storedResults', label: 'Kırpılan sonucu geri oku (read_stored_result)',
+    hint: 'Kırpılan araç sonucunun tamamı turda saklanır; model devamını read_stored_result ile sayfa sayfa okuyabilir.' + MEASURE_NOTE },
+  { field: 'parallelTools', label: 'Eşzamanlı salt-okur araçlar (aynı tur)',
+    hint: 'Aynı turdaki salt-okur araç çağrılarından en çok dördü birlikte koşar; sonuçlar modele yine çağrı sırasıyla gider.' + MEASURE_NOTE },
+];
+
 // v0.10.2473 — ara durum cümlesi: varsayılan AÇIK, üsluptan bağımsız.
 export const CONVERSATION_STATUS_LINE_HINT =
   'Açıkken CoSRE v2 araç çalışırken cevabın yerinde kısa bir durum cümlesi gösterir ("Loglara bakıyorum…"). '
@@ -215,6 +238,14 @@ export function CosreConversationLine() {
     mutationFn: (on: boolean) => api.putCosreConversationInteraction(on ? 'on' : 'off'),
     onSuccess: (d: CosreConversationSettings) => qc.setQueryData(KEY, d),
   });
+  const dm = useMutation({ // v0.10.2493 — C3 araç açıklamaları
+    mutationFn: (v: ToolDescMode) => api.putCosreConversationToolDescriptions(v),
+    onSuccess: (d: CosreConversationSettings) => qc.setQueryData(KEY, d),
+  });
+  const wm = useMutation({ // v0.10.2493 — C4/C5/C6/C8 döngü anahtarları
+    mutationFn: (c: { field: LoopSwitch; on: boolean }) => api.putCosreConversationSwitch(c.field, c.on),
+    onSuccess: (d: CosreConversationSettings) => qc.setQueryData(KEY, d),
+  });
   if (q.isPending) return <div className="mb-2"><Spinner label="Konuşma durumu ayarı okunuyor…" /></div>;
   if (q.isError) {
     return (
@@ -232,7 +263,9 @@ export function CosreConversationLine() {
   const evidence: EvidenceMode = em.isPending && em.variables ? em.variables : (q.data.evidence ?? 'off');
   const traceStyle: TraceStyle = tm.isPending && tm.variables ? tm.variables : (q.data.traceExplainStyle ?? 'anlatim');
   const flow: FlowMode = fm.isPending && fm.variables ? fm.variables : (q.data.flow ?? 'inline');
-  const saveErr = m.error ?? sm.error ?? im.error ?? em.error ?? lm.error ?? tm.error ?? fm.error;
+  const toolDesc: ToolDescMode = dm.isPending && dm.variables ? dm.variables : (q.data.toolDescriptions ?? 'v1');
+  const switchOn = (f: LoopSwitch) => (wm.isPending && wm.variables?.field === f ? wm.variables.on : q.data[f] === true);
+  const saveErr = m.error ?? sm.error ?? im.error ?? em.error ?? lm.error ?? tm.error ?? fm.error ?? dm.error ?? wm.error;
   return (
     <div className="mb-2 flex flex-col gap-2" data-testid="cosre-conversation-line">
       <div className="flex flex-wrap items-center gap-3">
@@ -304,9 +337,29 @@ export function CosreConversationLine() {
             onChange={v => { if (v !== flow) fm.mutate(v); }} />
           <span className="field-hint">{CONVERSATION_FLOW_HINT}</span>
         </div>
+        <div className="flex flex-col gap-1" data-testid="cosre-tool-descriptions" title={CONVERSATION_TOOL_DESC_HINT}>
+          <span className="text-[length:var(--fs-sm)] leading-tight text-(--text2)">{TOOL_DESC_TITLE}</span>
+          <SegmentedControl
+            aria-label={TOOL_DESC_TITLE}
+            size="sm"
+            activation="manual"
+            value={toolDesc}
+            options={TOOL_DESC_OPTIONS.map(o => ({ ...o, disabled: !canEdit || dm.isPending }))}
+            onChange={v => { if (v !== toolDesc) dm.mutate(v); }} />
+          <span className="field-hint">{CONVERSATION_TOOL_DESC_HINT}</span>
+        </div>
+        {LOOP_SWITCHES.map(s => (
+          <CheckboxField
+            key={s.field}
+            label={s.label}
+            hint={s.hint}
+            checked={switchOn(s.field)}
+            disabled={!canEdit || wm.isPending}
+            onCheckedChange={v => wm.mutate({ field: s.field, on: v })} />
+        ))}
         {!canEdit && <span className="field-hint">Yalnız admin değiştirebilir.</span>}
-        {(m.isPending || sm.isPending || im.isPending || em.isPending || lm.isPending || tm.isPending || fm.isPending) && <Spinner label="Kaydediliyor…" />}
-        {(m.isError || sm.isError || im.isError || em.isError || lm.isError || tm.isError || fm.isError) && (
+        {(m.isPending || sm.isPending || im.isPending || em.isPending || lm.isPending || tm.isPending || fm.isPending || dm.isPending || wm.isPending) && <Spinner label="Kaydediliyor…" />}
+        {(m.isError || sm.isError || im.isError || em.isError || lm.isError || tm.isError || fm.isError || dm.isError || wm.isError) && (
           <span role="alert" className="text-[length:var(--fs-sm)] text-(--err)">
             Kaydedilemedi{saveErr instanceof Error && saveErr.message ? `: ${saveErr.message}` : ''}
           </span>

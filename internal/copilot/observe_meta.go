@@ -97,6 +97,7 @@ var promptVersionRegistry = map[string]string{
 	"ChatUserScopeAskMarker":             ChatUserScopeAskMarker,             // "bir kez sor" sezgisinin işareti
 	"chatDeepAddendum":                   chatDeepAddendum,                   // v0.10.1150 — Derin düşün üslubu
 	"chatDeepLoopBudget":                 chatDeepLoopBudget,                 // v0.10.1150 — Derin düşün araç bütçesi
+	"chatEvidenceRulesAddendum":          chatEvidenceRulesAddendum,          // v0.10.2493 — C8 kanıt disiplini eki (ayarla)
 	"sourceCodeChatAddendum":             sourceCodeChatAddendum,
 	"codeTurnAddendum":                   codeTurnAddendum,        // v0.10.1461 — R2 kod turu
 	"codeResolveChatAddendum":            codeResolveChatAddendum, // v0.10.1210

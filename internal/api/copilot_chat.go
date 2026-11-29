@@ -63,8 +63,9 @@ const (
 	chatMaxToolRounds = 5  // guardrail: cap the agentic loop so a model can't fan tool calls forever
 	chatMaxMessages   = 40 // cap conversation length fed back to the LLM (token budget)
 	// chatMaxToolCalls — N6 (docs/audit/cosre-telemetry-agent.md): alışveriş
-	// başına tool-çağrı tavanı. Ajan döngüsü prompt'undaki "en çok 6 tool
-	// çağrısı" burada zorlanır; prompt yalnız hatırlatır.
+	// başına tool-çağrı tavanı. v0.10.2493 — serbest döngünün tavanı
+	// deepMode'dan (8, ölçekli 14) ve istem onu taşır (copilot.WithLoopBudget);
+	// bu sabit yalnız istisna takibi yolunun tavanı.
 	chatMaxToolCalls = 6
 )
 
@@ -1051,6 +1052,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// kapalıyken nil → katalog bayt aynı.
 	apTools, apGated, apCfg := s.chatApprovalCatalog(r, pageCtx, isV2, evm != nil, isTraceFollowUp, role)
 	tools = append(tools, apTools...)
+	srs := newChatStoredResults(storedResultsOn()) // v0.10.2493 — C5: kırpılan sonuç geri okunur (chat_stored_results.go); kapalı → nil, katalog aynen
+	defer srs.release()
+	tools = append(tools, srs.tools()...)
 	if evm != nil && evm.OnCatalog != nil { // v0.10.1476 — sunulan katalog (değerlendirme izi)
 		names := make([]string, 0, len(tools)+len(extTools))
 		for _, t := range tools {
@@ -1081,11 +1085,12 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.1274 — ekran kapsamı enjeksiyonunun şema haritası: YALNIZ yerli
 	// araçlar (dış MCP argümanlarına dokunulmaz; chat_tool_scope.go).
 	toolSchemas := make(map[string]map[string]any, len(tools))
+	guidedDesc := chstore.CurrentCosreConversation().ToolDescriptions == chstore.CosreToolDescV2 // v0.10.2493 — audit C3; v1 = bayt aynı
 	for _, t := range tools {
 		byName[t.Name] = t.Handler
 		toolSchemas[t.Name] = t.InputSchema
 		specs = append(specs, copilot.ToolSpec{
-			Name: t.Name, Description: t.ChatDescriptionFor(simpleTools), InputSchema: mcp.RenderSchemaToolsetMarkers(t.InputSchema, simpleTools), // v0.10.1302 — ⟦full|simple⟧
+			Name: t.Name, Description: chatToolSpecDescription(t, simpleTools, guidedDesc), InputSchema: mcp.RenderSchemaToolsetMarkers(t.InputSchema, simpleTools), // v0.10.1302 — ⟦full|simple⟧
 		})
 	}
 	// Dış MCP araçları (yukarıda kuruldu) yerli kataloğun ardına; bütçe
@@ -1306,6 +1311,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		probScope.promptLine(specs) + // v0.10.2480 (C) — Problem türü → ilk araçlar; kapsam yoksa ""
 		planBlockTR(loopCx.Subs) + // v0.10.2480 (H) — karmaşık soru planı (çitli); yoksa ""
 		chatFieldNameRuleTR + // v0.10.2480 (G) — alan adı yazma kuralı (tek satır)
+		evidenceRulesLoopPromptTR(chstore.CurrentCosreConversation().EvidenceRules) + // v0.10.2493 (C8) — kapalıyken ""
 		withAddressee(addressee, loopChatPromptFor(ctx)) + // v0.10.2337 — C: üslup açıkken biçim kuralsız varyant
 		lookupLoopPromptTR(lookupAskFor(lastUserText(req.Messages))) + // v0.10.2449 — endpoint / trace-nerede / repo ipucu; eşleşme yoksa ""
 		stt.promptLine() // v0.10.2324 — konuşma durumu SONDA (değişken blok; kapalıyken "")
@@ -1400,6 +1406,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	}
 	// v0.10.2322 — konuşma kipi sahte araç sonuçları; nil işarette dokunmaz.
 	evm.stubLoopHandlers(byName)
+	// v0.10.2493 — C6: kapalı → nil, byName aynen (chat_parallel_tools.go).
+	ptools := newParallelTools(parallelToolsOn(evm), byName, toolSchemas, extNames, apGated)
 	wrapTraceSearchScope(ctx, byName) // v0.10.2294 — trace takibi: YALNIZ search_code besler (dikişin üstünde: testin sahte sonucu da)
 	// v0.10.1465 — başarılı kod okuması konuşmayı yapışkan yapar (trace takibi dahil).
 	wrapCodeReadHandlers(byName, func() { noteCodeRead(cst, emit) })
@@ -1428,6 +1436,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if argScope != nil {
 		exec.WithScope(argScope)
 	}
+	stuck := newChatStuckHint(ctx, cspan) // v0.10.2493 — C4 tıkanma ipucu; kapalıyken nil (chat_stuck_hint.go)
+	emit = stuck.wrapEmit(emit)           // v0.10.2493 — "stop" olayına "stuck"; nil → emit aynen
 
 	// v0.10.1280 (CoSRE adım 8) — döngünün TEK ai_calls satırı cevaptan SONRA
 	// yazılır (RecordUsage, aşağıda); cevap olayının callId'si o satırla
@@ -1441,6 +1451,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		maxCalls, maxRounds = v2Plan.Budget.MaxCalls, v2Plan.Budget.MaxRounds
 	}
 	callsLeft := maxCalls
+	// v0.10.2493 (C2) — istemdeki tavan cümlesi = alışverişin gerçek bütçesi.
+	loopPrompt = copilot.WithLoopBudget(loopPrompt, maxCalls, maxRounds)
 	loopStop := defaultStop(maxRounds) // agent-core S1 (chat_stop.go)
 	if v2Plan != nil && v2Plan.Budget.MaxTokens > 0 {
 		loopStop = stopAny(loopStop, stopAtTokens(v2Plan.Budget.MaxTokens)) // dilim 4 — token tavanı tavan turuna
@@ -1642,6 +1654,12 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		// v0.10.2333 — F1: tur başına en çok bir data-status (yalnız v2 + style).
 		statusLine.round(ctx, emit, round, run)
 		cancelled := false // v0.10.948 — tur ortasında ctx bitti mi
+		// v0.10.2493 — C6: salt-okur yerli çağrılar eşzamanlı başlar; nil → sıralı (bugünkü yol).
+		pt := ptools.start(mcptools.WithEvidenceScale(ctx, toolEvidenceScale(v2Plan, evScale)), parallelTurnIn{Run: run, Exec: exec,
+			ArgsOf: func(tc copilot.ToolCall) (json.RawMessage, mcptools.ScopeApplied) {
+				return loopToolArgs(tc, toolSchemas, toolScope, v2LoopPlanFrom(ctx), time.Now())
+			},
+			Served: func(n string, a []byte) bool { _, ok := prRec.serve(n, a, time.Now()); return ok }, Blocked: apPending != nil || parallelBlockedByScope(v2LoopPlanFrom(ctx))})
 		for k, tc := range run {
 			wasFree := freeAt[k]
 			if apPending != nil {
@@ -1682,6 +1700,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			if v2p := v2LoopPlanFrom(ctx); v2p != nil {
 				cargs, _ = applyUserScope(tc.Name, cargs, toolSchemas[tc.Name], v2p.Scope) // araç seti dilim 2
 			}
+			// v0.10.2493 — C6: eşzamanlı turda ön-yürütmenin baytı (nil → aynen).
+			cargs, scopeApplied = pt.argsFor(k, cargs, scopeApplied)
 			stepN = emitStepChipInput(emit, tc.Name, string(cargs), "", cargs) // v0.10.1594 — argsJson (v2)
 			// v0.10.948 — İPTAL her çağrıdan ÖNCE denetlenir: Executor.Call ilk iş
 			// ctx'e bakar (Kind cancelled, handler çağrılmaz); turun kalanları da
@@ -1698,6 +1718,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 					emit("step", chatProgressStep(phase, label))
 				})
 			}
+			ctx = pt.withFuture(ctx, k) // v0.10.2493 — C6: ön sonuç sarmalayıcıya (nil → ctx aynen)
 			// v0.10.2480 (B) — aynı Problem için taze kayıt: araç koşmaz, sonuç "kayıttan", bütçeden düşmez.
 			if content, ok := prRec.serve(tc.Name, cargs, time.Now()); ok {
 				callsLeft = chargeFix(callsLeft, wasFree, true)
@@ -1709,6 +1730,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			oc, gated := v2LoopPlanFrom(ctx).scopeCheck(tc.Name, cargs) // v0.10.2355 — S1: on → out_of_scope (yürütülmez); shadow yalnız sayar
 			if !gated {
 				oc = exec.Call(ctx, tc.Name, cargs)
+				oc = pt.realDuration(k, oc) // v0.10.2493 — C6: bekleme değil handler süresi (nil → aynen)
 			}
 			if evm != nil && evm.OnTool != nil {
 				evm.OnTool(tc.Name, cargs, oc) // v0.10.1316
@@ -1903,9 +1925,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// sağlayıcıda sahipsiz tool sonucu bırakır. Kaynağı burada
 			// kesmek doğru yer.
 			tr.Content = v2LoopPlanFrom(ctx).evidenceOf().collect(tc.Name, tr.Content, tr.IsError) // v0.10.2360 — S3: aday blok; on → model görünümü
-			tr.Content, _ = clampToolResultForLoopScaled(v2Plan, tr.Content, evScale)              // dilim 4 — v2 bayt tavanı; v0.10.2378 — kanıt ölçeği
+			tr.Content = srs.clampForLoop(v2Plan, tc.Name, tr.Content, evScale)                    // dilim 4 — v2 bayt tavanı; v0.10.2378 — kanıt ölçeği; v0.10.2493 — C5 saklanan sonuç (kapalı → aynen)
+			tr.Content = stuck.annotate(tc.Name, cargs, oc.Content, oc.IsError, tr.Content)        // v0.10.2493 — C4: tıkanma ipucu tavandan sonra (kırpılmaz)
 			results = append(results, tr)
 		}
+		pt.close() // v0.10.2493 — C6
 		if len(over) > 0 {
 			// N6 — tavanı aşan çağrılar ÇALIŞTIRILMAZ; her birine hata sonucu
 			// döner (sağlayıcı sahipsiz tool_call kabul etmez) ve döngü tavan

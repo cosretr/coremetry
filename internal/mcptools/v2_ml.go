@@ -104,6 +104,8 @@ func getLogAnomaliesTool(d Deps) mcp.Tool {
 		Name: GetLogAnomaliesName,
 		ShortDescription: "ML gölge anomalileri (varsayılan log; trace/metric seçilebilir): servis, dedektör, gözlenen/taban, skor, teyit, operatör kararı. " +
 			"Gölgedir, Problem değildir. Tek olayın ayrıntısı için explain_ml_event.",
+		WhenToUse: "Listing recent ML shadow anomaly events for log, trace or metric signals.",
+		WhenNot:   "One event's details; use explain_ml_event.",
 		Description: "List recent ML shadow anomaly events (ml_events) — log signal by default (log volume, error rate, silence, template spike, rare template, first-seen log pattern, rare error code, pod outlier, change point); `signal` trace or metric selects the trace (endpoint latency/error/traffic, dependency latency, pod outlier, change point) or metric-family detectors. " +
 			"Each row: id, signal, detector, service, part (level / endpoint / code / pod), start time, observed vs baseline, direction, robust score, confirmed_by (other detectors on the same service within the confirm window) and the operator verdict if any. " +
 			"Most single events do not open a Problem by themselves — say so, do not present one as an alert; for those, only when two or more different signals of the same service agree does their group open one Problem (rule anomaly-auto:group:…). The exceptions open a Problem on their own: the service-level detectors (svc_error_rate, svc_response_time, svc_breadth → anomaly-auto:svc:<service>) and a consumer-lag event judged by the impact rule (evidence rule=impact) — one ML Problem per service either way, listed by the problem tools. Use it for 'any log anomaly on X', 'what did ML see'. For one event's evidence call explain_ml_event with its id; for real alerts use the problem tools. " +
@@ -244,6 +246,8 @@ func explainMLEventTool(d Deps) mcp.Tool {
 		Name: ExplainMLEventName,
 		ShortDescription: "Tek ML olayının replay kaydı: takvim sınıfı, taban, etkin eşik, tetiklenen kovalar, teyit, diğer sinyaller, rollout, " +
 			"exception/Oracle/BubbleUp referansı, örnek trace. id get_log_anomalies'ten.",
+		WhenToUse: "Explaining one ML event by id from get_log_anomalies.",
+		WhenNot:   "Listing events; use get_log_anomalies.",
 		Description: "Explain ONE ML shadow event from its self-contained replay record (ml_event_snapshots; no Elasticsearch or rollup read): detector, service, part, detection and last-seen time, calendar day class, baseline median and MAD, critical and effective z (feedback-adjusted), dwell and impact thresholds, how many buckets crossed the band, the series peak/low over ±2 h, confirming events, the service's other ML signals within ±2 h, rollouts within the window, exception group / Oracle error / BubbleUp references (trace events), up to 3 sample trace ids and a page_url to the Replay view. " +
 			"Use it after get_log_anomalies when the user asks why an ML event fired. The raw series is NOT returned (summary only); events detected before the replay record existed return a named error. It is a shadow detection, never a Problem.",
 		InputSchema: map[string]any{

@@ -126,6 +126,20 @@ func knownFlagsFor(rd readers, inv *Investigation) knownFlags {
 	return knownFlags{c.GraphOriginOn(), c.ImpactEventsOn(), c.SimilarCasesOn()}
 }
 
+// errorDetailFor — v0.10.2493 (R2): canlı koşuda sre_agent.errorDetailRead,
+// tekrarda kayıttaki varyant (canlı ayar tekrarı DEĞİŞTİRMEZ — Context Pack /
+// known deseni; eval istemi bu varyantı henüz kurmaz → tekrarlar bugünkü gibi).
+func errorDetailFor(rd readers, inv *Investigation) bool {
+	if inv.Kind == KindReplay {
+		return inv.ErrorDetail
+	}
+	get := CurrentSettings
+	if rd.settings != nil {
+		get = rd.settings
+	}
+	return get().ErrorDetailReadOn()
+}
+
 // wired — SAF: okuyucusu bağlı olmayan adım planlanmaz (kayıt adımsız; test /
 // mağazasız kurulum bayt bayt eski).
 func (k knownFlags) wired(rd readers) knownFlags {

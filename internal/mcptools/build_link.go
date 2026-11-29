@@ -244,6 +244,8 @@ func buildLinkTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "build_link",
 		ShortDescription: "Coremetry UI deep-link'i (liste + tekil problem / exception / incident / endpoint / statement / topic / rollouts), süzgeç + pencere dolu. Link cevabın altına çip olur: metne URL/host/araç çıktısı YAZMA.",
+		WhenToUse:        "Giving the user a pre-filtered Coremetry page link to continue.",
+		WhenNot:          "Fetching data; it only builds a URL.",
 		Description: "Build a Coremetry UI deep-link with the filters, scope and time window pre-filled so the operator continues in the product with one click. " +
 			"Single-entity pages (v0.10.1222): problem (problem_id), exception (fingerprint), incident (retired → Anomalies link), endpoint (service + path, signature=true when the path is an ID-collapsed template row, env, cluster), " +
 			"statement (stmt_hash = decimal statement hash, db_system), topic (messaging_system + cluster = broker cluster + destination), rollouts (cluster, namespace, workload). " +

@@ -1,0 +1,39 @@
+{
+  "about": "batch-settle: gün sonu toplu işi; veri kalitesi kapısı düşüyor (ref_code sütununda boş oranı %4.2, eşik %1) ama akış sürüyor — rapor adımı ve dosyalama adımı başarılı. İlişkili payments servisi dakikada ~45 istekte ~%25 hata veriyor.",
+  "problem": {"id": "fx-batch-settle-eod-1", "ruleId": "rule:batch-settle:error_rate", "ruleName": "Error rate", "severity": "critical",
+    "service": "batch-settle", "metric": "error_rate", "value": 24.6, "threshold": 5},
+  "sweep": {"ok": true,
+    "verdict": {"label": "Sorunlu", "reasons": ["settle.payments-call hata %25", "dq-gate.validate hata %100"]},
+    "scanned": {"pods": 1, "operations": 7},
+    "findings": [
+      {"rank": 1, "kind": "operation", "name": "settle.payments-call", "level": "crit", "reasons": ["hata %25 (1350 çağrı)"]},
+      {"rank": 2, "kind": "operation", "name": "dq-gate.validate", "level": "crit", "reasons": ["hata %100 (1 çağrı)"]}],
+    "sections": [{"name": "operations", "state": "ok"}, {"name": "pods", "state": "ok"}, {"name": "jvm", "state": "empty"}, {"name": "patterns", "state": "ok"}],
+    "data": {"pods": [{"pod": "batch-settle-eod-7a1f-c1", "cpuLimitPct": 41, "memLimitPct": 47, "level": "ok"}]}},
+  "deploys": {"section": {"name": "deploys", "state": "ok", "summary": "pencerede değişiklik yok"}},
+  "edges": [
+    {"source": "batch-settle", "target": "payments", "callCount": 1350, "errorRate": 25, "avgMs": 240},
+    {"source": "batch-settle", "target": "db:settle-db", "callCount": 2400, "errorRate": 0, "avgMs": 5}],
+  "changes": [
+    {"service": "payments", "baselineRate": 0.75, "currentRate": 0.75, "rateDeltaPct": 0, "baselineErrorRate": 0.004, "currentErrorRate": 0.25, "errDeltaPct": 24.6, "baselineP99Ms": 310, "currentP99Ms": 820, "p99DeltaPct": 164, "score": 0.8, "reasons": ["hata %0.4 → %25", "p99 +164%"], "direction": "worse"},
+    {"service": "batch-settle", "rateDeltaPct": 1, "errDeltaPct": 24.6, "baselineP99Ms": 2900, "currentP99Ms": 3050, "p99DeltaPct": 5}],
+  "exemplarTraceId": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e01",
+  "pivot": {"ok": true, "message": "trace okundu",
+    "trace": {"traceId": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e01", "root": "batch-settle.end-of-day", "service": "batch-settle", "wallMs": 3050, "spanCount": 7, "errorSpans": 2,
+      "criticalPath": [
+        {"span_id": "s1", "service": "batch-settle", "name": "load.day-entries", "self_on_path_ms": 1100},
+        {"span_id": "s2", "service": "batch-settle", "name": "dq-gate.validate", "self_on_path_ms": 90},
+        {"span_id": "s3", "service": "payments", "name": "settle.payments-call", "self_on_path_ms": 820},
+        {"span_id": "s4", "service": "batch-settle", "name": "report.generate-daily", "self_on_path_ms": 760},
+        {"span_id": "s5", "service": "batch-settle", "name": "filing.submit", "self_on_path_ms": 280}]}},
+  "spike": {"ok": true,
+    "spike": {"fromMs": 1773108120000, "toMs": 1773108720000, "source": "detected", "factor": 1.3, "ratePerMinSpike": 13, "ratePerMinBase": 10},
+    "contributors": []},
+  "events": [],
+  "errorOps": [
+    {"name": "settle.payments-call", "spans": 1350, "errors": 338},
+    {"name": "dq-gate.validate", "spans": 1, "errors": 1}],
+  "exceptions": [
+    {"type": "DownstreamCallFailed", "message": "payments yanıtı 503: geçici olarak kullanılamıyor (deneme 3/3)", "service": "batch-settle", "count": 338, "sampleTraceId": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e01"},
+    {"type": "DataQualityGateFailed", "message": "Veri kalitesi kapısı: ref_code sütununda boş oranı %4.2 (eşik %1); akış devam ediyor", "service": "batch-settle", "count": 1, "sampleTraceId": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e01"}]
+}

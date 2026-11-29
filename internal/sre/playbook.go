@@ -144,8 +144,9 @@ func playbookSymptom(typ, sym string) string {
 
 // applyPlaybook — SAF: planın eksik bıraktığı oyun kitabı kaynaklarını
 // aynı okuyucularla ekler. Var olan adımlar DEĞİŞMEZ (sıra korunur, yeni
-// adımlar sona). Hata özeti (errors) Context Pack okuyucusudur — paket
-// kapalıyken EKLENMEZ (TestContextPackFlagOffRecordByteIdentical); kırılımı
+// adımlar sona). Hata özeti (errors) oyun kitabından EKLENMEZ: yalnız Context
+// Pack ya da sre_agent.errorDetailRead planlar (v0.10.2493, plan.go;
+// TestContextPackFlagOffRecordByteIdentical / TestErrorDetailOffRecordByteIdentical); kırılımı
 // o zaman taramanın operasyon bulguları taşır, erişim beyanı "not_run" der. node dalga 3'tür → eklenmez, needNode=true döner
 // (orkestratör tembel node kontrolünü zorlar). Servissiz problemde ekleme yok.
 func applyPlaybook(specs []StepSpec, pb Playbook, p chstore.Problem, hyp *chstore.RootCauseHypothesis, in planInput) (out []StepSpec, needNode bool) {

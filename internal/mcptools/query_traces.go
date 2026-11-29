@@ -103,7 +103,9 @@ type qtSummary struct {
 func queryTracesTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "query_traces",
-		ShortDescription: "Servisin trace örnekleri + toplamı: status any|error, sort_by slowest|recent, ≤20.⟦ Metin/attribute araması: search_traces.| Attribute süzgeçli sayım: trace_stats.⟧", // v0.10.1302 — ⟦full|simple⟧
+		ShortDescription: "Servisin trace örnekleri + toplamı: status any|error, sort_by slowest|recent, ≤20.⟦ Metin/attribute araması: search_traces.| Attribute süzgeçli sayım: trace_stats.⟧",
+		WhenToUse:        "Sample trace ids and window totals for one service, slowest or recent.",
+		WhenNot:          "Attribute or text filters; use traces_search.", // v0.10.1302 — ⟦full|simple⟧
 		Description: "Structured trace sampling for ONE service — no query syntax. Returns trace ids with a summary " +
 			"(root operation, start, duration ms, span count, error flag) plus the service's window totals " +
 			"(spans, errors, error %, avg/p50/p95/p99 ms) read from the 5-minute service summary pre-aggregate " +

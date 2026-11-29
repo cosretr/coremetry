@@ -842,3 +842,48 @@ func TestExceptionFollowUpWiring(t *testing.T) {
 		}
 	}
 }
+
+// v0.10.2493 — exception takibi toolDescriptions ayarını ana döngü gibi izler:
+// v1 (varsayılan) = ChatDescription() bayt aynı; v2 = rehber satırlı açıklama.
+func TestExceptionFollowUpToolDescriptionsSetting(t *testing.T) {
+	var src mcp.Tool
+	for _, tl := range mcptools.ToolList((&Server{}).mcpDeps()) {
+		if tl.Name == mcptools.SourceCodeToolName {
+			src = tl
+		}
+	}
+	if src.Name == "" || src.ChatDescriptionGuidedFor(false) == src.ChatDescription() {
+		t.Fatal("read_source_code kayıtta yok ya da v2 açıklaması v1'den ayrılmıyor (test boş kalır)")
+	}
+	desc := func(mode string) string {
+		prev := chstore.CurrentCosreConversation()
+		c := prev
+		c.ToolDescriptions = mode
+		chstore.SetCosreConversation(c)
+		t.Cleanup(func() { chstore.SetCosreConversation(prev) })
+		llm := newLoopLLM(t, func(int, map[string]any) map[string]any {
+			return answerMsg("ChargeHandler.java:120 null kontrolü yok.")
+		})
+		s, _ := newLoopTestServer(t, llm, "u-a")
+		_, s.devops = newSCGit(t)
+		installExceptionInput(t, exInput("", ""))
+		scPost(t, s, "u-a", auth.RoleAdmin, exceptionDrawerBody(exQuestion, "conv-ex-desc-"+mode))
+		calls := llm.calls()
+		if len(calls) != 1 {
+			t.Fatalf("%s: model %d kez çağrıldı", mode, len(calls))
+		}
+		tools, _ := calls[0]["tools"].([]any)
+		if len(tools) != 1 {
+			t.Fatalf("%s: %d araç sunuldu", mode, len(tools))
+		}
+		fn, _ := tools[0].(map[string]any)["function"].(map[string]any)
+		d, _ := fn["description"].(string)
+		return d
+	}
+	if got := desc(chstore.CosreToolDescV1); got != src.ChatDescription() {
+		t.Fatalf("v1 açıklaması ChatDescription() değil:\n%q", got)
+	}
+	if got := desc(chstore.CosreToolDescV2); got != src.ChatDescriptionGuidedFor(false) {
+		t.Fatalf("v2 açıklaması rehberli değil:\n%q", got)
+	}
+}

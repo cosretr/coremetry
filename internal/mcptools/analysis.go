@@ -356,6 +356,8 @@ func getTopologyTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_topology",
 		ShortDescription: "Servis grafı — kim kimi çağırıyor, her kenarda RED. `service` ile o servisin upstream (çağıranlar) + downstream (bağımlılıklar) komşuları, boşken en yoğun kenarlar. TEK hop.",
+		WhenToUse:        "Seeing one service's direct callers and dependencies with edge RED.",
+		WhenNot:          "Walking a multi-hop chain; use dependency_path.",
 		Description: "Read the SERVICE GRAPH — who calls whom — with RED metrics on every edge: calls, errors, error rate, avg + p99 latency, the protocol " +
 			"(http / rpc / db / kafka / internal) and the busiest operation labels riding that edge. " +
 			"Pass `service` to get that service's DIRECT neighbours, split by direction: `upstream` = the services that CALL it, `downstream` = what it " +
@@ -553,6 +555,8 @@ func getBlastRadiusTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_blast_radius",
 		ShortDescription: "'Bu servis bozulursa kim etkilenir' — UPSTREAM çağıranlar, kaskad işaretiyle (çağıranın kendi problemi de açık mıydı). Bağımlılıklar için get_topology downstream.",
+		WhenToUse:        "Finding which upstream callers are hurt when a service degrades.",
+		WhenNot:          "Listing what the service depends on; use get_topology downstream.",
 		Description: "Answer 'if this service is degraded, WHO ELSE is hurting' — the UPSTREAM callers of `service` in the window, each with calls, errors, " +
 			"error rate, rps and had_open_problem_in_window (the cascade signal: that caller had its OWN Problem open during the same window, i.e. the " +
 			"failure is propagating up the call graph). Cascading callers are listed FIRST, regardless of volume. " +
@@ -809,7 +813,9 @@ type getLogHistogramArgs struct {
 func getLogHistogramTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_log_histogram",
-		ShortDescription: "Log HACMİNİN zaman serisi, severity bandlarına ayrık — 'hata ne zaman başladı', 'artış mı sabit mi'. ⟦search_logs|query_logs⟧ SATIR verir, bu ŞEKİL. Boş kova = eşleşme yok.", // v0.10.1302 — ⟦full|simple⟧
+		ShortDescription: "Log HACMİNİN zaman serisi, severity bandlarına ayrık — 'hata ne zaman başladı', 'artış mı sabit mi'. ⟦search_logs|query_logs⟧ SATIR verir, bu ŞEKİL. Boş kova = eşleşme yok.",
+		WhenToUse:        "Seeing when log errors started and whether it is a spike or steady.",
+		WhenNot:          "Reading the log lines themselves; use query_logs.", // v0.10.1302 — ⟦full|simple⟧
 		Description: "Log VOLUME over time, split into canonical severity bands — the SHAPE question search_logs cannot answer, because that tool returns " +
 			"rows and this one returns a time series: 'when did the errors start', 'is this a spike or steady state', 'did the flood stop after the deploy'. " +
 			"Bands are ERROR (FATAL folds into it), WARN, INFO, DEBUG, TRACE and OTHER (a level outside the vocabulary, or a document with no severity " +

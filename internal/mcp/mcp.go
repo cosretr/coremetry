@@ -286,6 +286,16 @@ type Tool struct {
 	// yeni tool'un yazarı iki görünümü de yan yana görür (ve
 	// mcptools'taki yapısal test boş bırakılmasına izin vermez).
 	ShortDescription string
+	// WhenToUse / WhenNot — v0.10.2493 (cosre-convergence-audit C3, K1):
+	// sohbet kataloğu için birer kısa İngilizce cümle, "ne zaman çağır" ve
+	// "ne zaman çağırma (yerine şu kardeş araç)". ShortDescription gibi
+	// AYNI literalde yaşar ve yalnız sohbet okur: ayar
+	// cosre_conversation.toolDescriptions=v2 iken ChatDescriptionGuidedFor
+	// açıklamanın ardına sabit biçimle ekler; v1 (varsayılan) ve MCP
+	// tools/list bu alanları HİÇ göndermez. ⟦full|simple⟧ işareti taşıyabilir.
+	// Boş bırakılmasını mcptools/tool_guidance_test.go engeller.
+	WhenToUse string
+	WhenNot   string
 	// Approval — agent-core S4 (docs/cosre/agent-core-ideas.md §4): durum
 	// değiştiren araç; çalışmadan önce İNSAN ONAYI ister (MinRole ≥ editor
 	// ile birlikte). Onay akışı yalnız in-app sohbette (v2) var: dış MCP

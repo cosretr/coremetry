@@ -348,6 +348,8 @@ func messagingFlowTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             MessagingFlowName,
 		ShortDescription: "Kafka/MQ: topic ya da servis → üretici/tüketici servisler, yayın/işleme süresi, hata %, pod'lar, consumer lag (VM varsa).",
+		WhenToUse:        "Producers, consumers, pods and consumer lag of one topic or one service's topics.",
+		WhenNot:          "A fleet-wide queue overview; use get_messaging_health.",
 		Description: "Answer 'who produces / consumes this topic', 'which topic or queue is slow', 'is there consumer lag' for a topic (substring) or a service (its topics). " +
 			"Returns topics[] (system, broker, destination, producers[] and consumers[] each with spans, error_pct, avg_ms, p95_ms and up to 5 pods), " +
 			"lag[] (per consumer service × topic: last_records / max_records from the VictoriaMetrics Kafka client metric kafka.consumer.records_lag_max over ≤1 h) or lag_status when lag is not measured, unread, notes. " +
@@ -381,6 +383,8 @@ func downstreamCallsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             DownstreamCallsName,
 		ShortDescription: "Servis kimi çağırıyor, hangisi yavaş/hata veriyor: hedef başına RED (VM örneklemesiz önce) + topoloji kenarları.",
+		WhenToUse:        "Finding which dependency of one service is slow or failing, per target.",
+		WhenNot:          "One trace's path; use trace_where.",
 		Description: "Answer 'which services / dependencies does service X call, and which one is slow or failing' per target. Returns targets[] (VictoriaMetrics HTTP client histogram, pre-sampling and exact: address, resolved service, rps, p95_ms, error_pct, dominant_error) when configured, " +
 			"and topology[] (topology_edges_5m pre-aggregate over sampled spans: target, kind service|db|queue|external, calls, errors, error_pct, avg_ms, worst-bucket p99) — topology also covers DB, queue and non-HTTP calls. " +
 			"COST: one MV read + one metric query. range_s ≤ 86400. Quote rows as returned; unread lists sections that failed (not 'none'). For a single trace's downstream path use trace_where.",

@@ -30,11 +30,27 @@ package chstore
 //     (data-action) önerir ve POST /api/cosre/actions/confirm yazar
 //     (api/cosre_actions.go). Kapalıyken akış bayt aynı, uç 404.
 //
+//   - storedResults — v0.10.2493 (yakınsama audit'i C5, K4a): kırpılan araç
+//     sonucu alışveriş belleğinde saklanır ve model read_stored_result ile
+//     devamını okur (api/chat_stored_results.go). Varsayılan KAPALI; kapalıyken
+//     katalog ve istek baytı aynen. Alanı taşımayan blob kapalı.
+//   - parallelTools — v0.10.2493 (cosre-convergence-audit C6): aynı turdaki
+//     salt-okur yerli araç çağrıları eşzamanlı (≤4). Varsayılan kapalı.
+//
 //   - traceExplainStyle — v0.10.2480 (operatör-bildirimli): trace açıklamasının
 //     biçimi, anlatim (TÜR + KARAR + Sonraki adım; kanıtı UI çizer) | bolumlu
 //     (v0.10.2456 bölümlü şablonu, geri dönüş). Varsayılan anlatim; bilinmeyen
 //     ya da boş değer varsayılan. `cosre_v2` kapısına BAĞLI DEĞİL (✨ düğmesi
 //     ve sohbet turu aynı ayarı okur).
+//   - stuckHint — v0.10.2493 (yakınsama audit'i C4): araç döngüsünde yakın
+//     kopya / art arda boş sonuçta modele tıkanma ipucu. Varsayılan KAPALI;
+//     kapalıyken istek baytı ve olaylar aynı (api/chat_stuck_hint.go).
+//
+//   - toolDescriptions — v0.10.2493 (cosre-convergence-audit C3, K1): v1 |
+//     v2, varsayılan v1. v2'de modele giden araç açıklaması = bugünkü
+//     açıklama + "Use when / Not for" iki cümlesi (mcp.Tool.WhenToUse /
+//     WhenNot; api/copilot_chat.go spec kurucusu). v1'de istek bayt aynı.
+//     `cosre_v2` kapısına BAĞLI DEĞİL (v1 ve v2 döngüsü aynı kataloğu kurar).
 //
 // Her şey ayrıca `cosre_v2` bayrağının arkasındadır (genel kapı; traceExplainStyle hariç). Şablon
 // ai_general_questions.go: boot'ta yükle + 30 s cfgRefresh, süreç-içi atomic;
@@ -87,6 +103,16 @@ const (
 // ValidCosreFlow — SAF: kapalı küme.
 func ValidCosreFlow(v string) bool { return v == CosreFlowInline || v == CosreFlowBlock }
 
+// Araç açıklaması kipleri (v0.10.2493, audit C3): v1 = bugünkü açıklama;
+// v2 = açıklama + "ne zaman / ne zaman değil" iki cümlesi.
+const (
+	CosreToolDescV1 = "v1"
+	CosreToolDescV2 = "v2"
+)
+
+// ValidCosreToolDescriptions — SAF: kapalı küme.
+func ValidCosreToolDescriptions(v string) bool { return v == CosreToolDescV1 || v == CosreToolDescV2 }
+
 // ValidTraceExplainStyle — SAF: kapalı küme.
 func ValidTraceExplainStyle(v string) bool {
 	return v == TraceExplainNarrative || v == TraceExplainSections
@@ -120,6 +146,20 @@ type CosreConversation struct {
 	TraceExplainStyle string `json:"traceExplainStyle"`
 	// Flow — v0.10.2491: inline | block (varsayılan inline; api/chat_narration.go).
 	Flow string `json:"flow"`
+	// EvidenceRules — v0.10.2493 (yakınsama audit'i C8): döngü istemine kanıt
+	// disiplini eki (copilot.ChatEvidenceRulesAddendum). Varsayılan KAPALI.
+	EvidenceRules bool `json:"evidenceRules"`
+	// ToolDescriptions — v0.10.2493: v1 | v2 (varsayılan v1; audit C3).
+	ToolDescriptions string `json:"toolDescriptions"`
+	// StuckHint — v0.10.2493 (yakınsama audit'i C4): döngüde tıkanma ipucu
+	// (api/chat_stuck_hint.go). Varsayılan KAPALI; alan yok = kapalı.
+	StuckHint bool `json:"stuckHint"`
+	// StoredResults — v0.10.2493 (C5): kırpılan sonuç geri okunur (varsayılan kapalı).
+	StoredResults bool `json:"storedResults"`
+	// ParallelTools — v0.10.2493 (cosre-convergence-audit C6, K2 a): aynı
+	// model turundaki salt-okur yerli araç çağrıları en çok 4 eşzamanlı
+	// (api/chat_parallel_tools.go). Varsayılan KAPALI; alan yok = kapalı.
+	ParallelTools bool `json:"parallelTools"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
 	VerificationRev int       `json:"verificationRev,omitempty"`
@@ -184,7 +224,7 @@ const cosreVerifyRev = 1
 // kapalı, doğrulama ZORLA (v0.10.2439; önce gölge), kanıt kapalı (v0.10.2355),
 // ara durum cümlesi AÇIK (v0.10.2473).
 func DefaultCosreConversation() CosreConversation {
-	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainNarrative, Flow: CosreFlowInline}
+	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainNarrative, Flow: CosreFlowInline, ToolDescriptions: CosreToolDescV1}
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -220,6 +260,9 @@ func SetCosreConversation(c CosreConversation) {
 	if !ValidCosreFlow(c.Flow) {
 		c.Flow = CosreFlowInline // v0.10.2491
 	}
+	if !ValidCosreToolDescriptions(c.ToolDescriptions) {
+		c.ToolDescriptions = CosreToolDescV1 // v0.10.2493
+	}
 	cosreConversationCur.Store(&c)
 }
 
@@ -240,6 +283,11 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		StatusLine    *bool     `json:"statusLine"`        // v0.10.2473 — yoksa varsayılan (açık)
 		TraceStyle    string    `json:"traceExplainStyle"` // v0.10.2480 — yoksa varsayılan (anlatim)
 		Flow          string    `json:"flow"`              // v0.10.2491 — yoksa varsayılan (inline)
+		EvidenceRules bool      `json:"evidenceRules"`     // v0.10.2493 — yoksa kapalı
+		ToolDesc      string    `json:"toolDescriptions"`  // v0.10.2493 — yoksa varsayılan (v1)
+		StuckHint     bool      `json:"stuckHint"`         // v0.10.2493 — yoksa kapalı
+		StoredResults bool      `json:"storedResults"`     // v0.10.2493 — yoksa kapalı
+		ParallelTools bool      `json:"parallelTools"`     // v0.10.2493 — yoksa kapalı
 		VerifyRev     int       `json:"verificationRev"`
 		UpdatedBy     string    `json:"updatedBy"`
 		UpdatedAt     time.Time `json:"updatedAt"`
@@ -252,6 +300,9 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		out.State = *in.State
 	}
 	out.Style = in.Style
+	out.EvidenceRules = in.EvidenceRules // v0.10.2493 — C8
+	out.StuckHint = in.StuckHint         // v0.10.2493
+	out.StoredResults = in.StoredResults // v0.10.2493 — C5
 	if in.StatusLine != nil {
 		out.StatusLine = *in.StatusLine
 	}
@@ -275,6 +326,10 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	if ValidCosreFlow(in.Flow) {
 		out.Flow = in.Flow
 	}
+	if ValidCosreToolDescriptions(in.ToolDesc) {
+		out.ToolDescriptions = in.ToolDesc
+	}
+	out.ParallelTools = in.ParallelTools // v0.10.2493 — C6
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt
 	return out, true

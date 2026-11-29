@@ -170,12 +170,13 @@ func (d deepMode) answerPrefix() string {
 	return copilot.ChatDeepAddendum()
 }
 
-// loopPrefix — serbest döngünün eki: üslup + gerçek araç bütçesi.
+// loopPrefix — serbest döngünün eki: üslup + genişleyen bütçe satırı
+// (v0.10.2493: sayılar çekirdeğin tavan cümlesinde, copilot.WithLoopBudget).
 func (d deepMode) loopPrefix() string {
 	if !d.On {
 		return ""
 	}
-	return copilot.ChatDeepAddendum() + copilot.ChatDeepLoopBudget(d.toolCalls(), d.toolRounds())
+	return copilot.ChatDeepAddendum() + copilot.ChatDeepLoopBudget()
 }
 
 // wikiSelectPrompt — sayfa seçiminin sistem mesajı (kapalıyken eskisi).

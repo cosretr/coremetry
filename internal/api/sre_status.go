@@ -294,6 +294,23 @@ func (s *Server) putSRESettings(w http.ResponseWriter, r *http.Request) {
 		c.UpdatedBy = cl.Email
 	}
 	c.UpdatedAt = time.Now().UnixNano()
+	// v0.10.2493 (R2) — errorDetailRead gövdede yoksa saklı değer korunur
+	// (Ayarlar formu alanı göndermiyor; eski form ayarı sessizce kapatmasın).
+	// v0.10.2493 (gölge) — shadowVerdict / messageTerms aynı kural.
+	if c.MessageTerms != nil {
+		if err := sre.ValidateMessageTerms(*c.MessageTerms); err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if c.ErrorDetailRead == nil || c.ShadowVerdict == nil || c.MessageTerms == nil {
+		prev, err := sre.GetSettings(r.Context(), sreStoreOf(s))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		c = sre.CarryShadowSettings(sre.CarryErrorDetailRead(c, prev), prev)
+	}
 	saved, err := sre.SaveSettings(r.Context(), sreStoreOf(s), c)
 	if err != nil {
 		writeErr(w, err)
@@ -302,7 +319,8 @@ func (s *Server) putSRESettings(w http.ResponseWriter, r *http.Request) {
 	details, _ := json.Marshal(map[string]any{"enabled": saved.IsEnabled(), "autoPriorities": saved.Priorities(),
 		"maxPerHour": saved.MaxPerHour, "maxConcurrent": saved.MaxConcurrent, "maxQueue": saved.MaxQueue,
 		"notifySummary": saved.NotifySummaryOn(), "graphOrigin": saved.GraphOriginOn(), "impactEvents": saved.ImpactEventsOn(),
-		"similarCases": saved.SimilarCasesOn()})
+		"similarCases": saved.SimilarCasesOn(), "errorDetailRead": saved.ErrorDetailReadOn(),
+		"shadowVerdict": saved.ShadowVerdictOn(), "messageTerms": saved.MessageTerms != nil})
 	s.audit(r, "settings.sre_agent.update", "settings", sre.SettingsKey, string(details))
 	s.cacheInvalidate(r.Context(), sreStatusKey)
 	writeJSON(w, saved)

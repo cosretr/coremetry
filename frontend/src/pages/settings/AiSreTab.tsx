@@ -156,6 +156,15 @@ export function AiSreTab() {
             hint="Yalnız ekip onaylı geçmiş vakalardan (kök neden etiketi) en benzer 3'ü: belirti → kök neden → çözüm. Oylar ve triage düğmeleri kullanılmaz. Varsayılan: açık."
             onCheckedChange={v => setForm(f => ({ ...f, similarCases: v }))} />
 
+          {/* v0.10.2493 — ikisi de varsayılan kapalı; mesaj terimleri yalnız API (messageTerms). */}
+          <SectionTitle>Ölçüm aşamasındaki adımlar</SectionTitle>
+          <CheckboxField className="mb-2" label="Hata ayrıntısı okuması (sre_agent.errorDetailRead)" checked={form.errorDetailRead} disabled={busy}
+            hint="Context Pack kapalıyken de hatalı operasyonları, istisna gruplarını ve hata mesajını okur. Açmadan önce iki modelle ölçün. Varsayılan: kapalı."
+            onCheckedChange={v => setForm(f => ({ ...f, errorDetailRead: v }))} />
+          <CheckboxField className="mb-3" label="Gölge karar kaydı (sre_agent.shadowVerdict)" checked={form.shadowVerdict} disabled={busy}
+            hint="Mesaj sınıfını, boş kaynak / gerçek negatif ayrımını ve güven tavanını yalnız kayda yazar; skor, sayfa ve bildirim değişmez. Açmadan önce iki modelle ölçün. Varsayılan: kapalı."
+            onCheckedChange={v => setForm(f => ({ ...f, shadowVerdict: v }))} />
+
           <ActionRow
             secondary={meta.updatedAt ? (
               <span className={HINT} title={tsLong(meta.updatedAt)}>

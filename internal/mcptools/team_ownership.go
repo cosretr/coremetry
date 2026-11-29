@@ -551,6 +551,8 @@ func listTeamsTool(d Deps) mcp.Tool {
 		ShortDescription: "Servis kataloğundaki TAKIMLAR ve her birinin servis sayısı (ownerTeam/sreTeam). " +
 			"get_team_services'in `team` arg'ının eşi: takım adını uydurma, buradan al. " +
 			"Telemetri değil katalog okuması — pencere argümanı yok.",
+		WhenToUse: "Ownership questions; get the exact team name before get_team_services.",
+		WhenNot:   "Service RED numbers; it reads the catalog only, no telemetry.",
 		Description: "List the teams that own services in Coremetry, with how many services each one owns. " +
 			"Source is the operator-curated service catalog (ownerTeam / sreTeam on each service), NOT live telemetry — so a team appears here the moment it is assigned, even if its services are idle. " +
 			"Use it as the entry point for every ownership question ('who owns checkout', 'how is the payments team doing') and ALWAYS to resolve the exact spelling before calling get_team_services — team names are Turkish and case/alias variants ('orionSY' vs 'Orionsy') are folded into ONE row here. " +
@@ -617,6 +619,8 @@ func getTeamServicesTool(d Deps) mcp.Tool {
 		ShortDescription: "Bir TAKIMIN servisleri ve RED'i (hata oranı, p99, hacim), en çok hata alan önce. " +
 			"list_teams ile adı al, sonra bunu çağır. Sahiplik sorusunun cevabı; env daraltması YOK, " +
 			"sessiz servisler ayrıca sayılır.",
+		WhenToUse: "Showing how one team's services are doing, worst first.",
+		WhenNot:   "Unknown team spelling; call list_teams first.",
 		Description: "Return every service owned by ONE team (ownerTeam OR sreTeam match in the service catalog) together with its RED numbers over the window: error rate, error count, span volume, average and p99 latency. " +
 			"This is the ownership lens on list_services: use it for 'how is the payments team doing', 'which of my team's services is broken', 'who should look at this'. Get the exact team name from list_teams first — a misspelled team returns an empty list, not an error. " +
 			"There is no 'my team' over MCP: the caller is a token carrying a ROLE, not a user, so when the operator says 'my services' you must ASK which team and take the name from list_teams — never guess one. " +

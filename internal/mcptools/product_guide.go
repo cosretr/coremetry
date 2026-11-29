@@ -485,6 +485,8 @@ func productGuideTool(_ Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "product_guide",
 		ShortDescription: "Ürün yol tarifi (nasıl/nereden): adımlar + bağlantı; sayfayı açma.",
+		WhenToUse:        "'How do I / where do I see' questions about the product.",
+		WhenNot:          "Telemetry questions; it returns steps and links only.",
 		Description: "Coremetry product guide for 'how do I…' / 'where do I see…' questions. Returns the server-owned " +
 			"step list (Turkish) and app-relative links for a topic: error_traces, trace_logs, slow_traces, problems, slo, " +
 			"logs_search, topology, explore, alerts, pods, deploys, ask_cosre. Pass `question` for keyword matching or " +

@@ -194,6 +194,16 @@ type Investigation struct {
 	// değil). Kapalı → ikisi de yok, kayıt bayt bayt eski.
 	Pack        bool      `json:"pack,omitempty"`
 	ContextPack *PackMeta `json:"contextPack,omitempty"`
+	// ErrorDetail — v0.10.2493 (R2): bu koşu errors adımını
+	// sre_agent.errorDetailRead ile planladı (canlı: ayardan; tekrar: varyant,
+	// canlı ayar tekrarı DEĞİŞTİRMEZ). Kapalı → alan yok, kayıt bayt bayt eski.
+	ErrorDetail bool `json:"errorDetail,omitempty"`
+	// ShadowVerdict / Shadow — v0.10.2493 (R3/R4, GÖLGE): bu koşu
+	// sre_agent.shadowVerdict açıkken koştu (canlı: ayardan; tekrar: varyant)
+	// ve gölge kaydı (shadow.go). HİÇBİR tüketici okumaz (skor, kapı, anlatım,
+	// Problem sayfası, bildirim). Kapalı → ikisi de yok, kayıt bayt bayt eski.
+	ShadowVerdict bool    `json:"shadowVerdict,omitempty"`
+	Shadow        *Shadow `json:"shadow,omitempty"`
 	// CoSRE Faz B (araştırma kalitesi). Plain — değerlendirme varyantı:
 	// oyun kitabı / hipotez durumu / kanıt kapısı KAPALI (B öncesi davranış;
 	// yalnız tekrarda, canlı koşu hep false). Playbook — problem türünün

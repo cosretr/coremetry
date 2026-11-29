@@ -945,6 +945,8 @@ func listServicesTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_services",
 		ShortDescription: "Servisleri canlı RED'iyle listele (rps, hata oranı, p99). Olay araştırmasının giriş noktası: 'şu an hangi servis sağlıksız'. env ile tek ortama daralt.",
+		WhenToUse:        "Finding which services are unhealthy right now (fleet RED shortlist).",
+		WhenNot:          "One known service's health; use get_service_health.",
 		Description:      "List Coremetry services with their current RPS, error rate, and p99 latency. COST: reads the 5-minute pre-aggregate when range_s >= 300 and no env filter is set — cheap, call it freely. With an env filter or a shorter window it falls back to a bounded raw-span scan, which is far more expensive: widen range_s and drop env when you just need the unhealthy-service shortlist. Use this as the entry point when investigating an incident: 'which services are unhealthy right now?'. Pass env to scope the numbers to one deployment environment.",
 		InputSchema: map[string]any{
 			"type": "object",
@@ -1081,6 +1083,8 @@ func getProblemRootCauseTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_problem_root_cause",
 		ShortDescription: "Bir Problem'in sentezlenmiş kök-neden hipotezi: baş şüpheli, güven skoru, aday sıralaması, ilgili deploy. checked'de found=false olan sinyali ASLA sebep gösterme.",
+		WhenToUse:        "Getting the synthesized root-cause suspect for a known problem id.",
+		WhenNot:          "The problem record itself; use get_problem.",
 		Description:      "Return Coremetry's synthesized root-cause hypothesis for a Problem: the #1 suspect service, a confidence score (0-1, honestly low when evidence is thin), the full ranked list of candidate causes (each with a blended score and the topology hop-path from the anchor), and the recent deploy the correlator weighted (if any). This is the SAME correlation intelligence the UI shows on the problem row — call it after list_problems to answer 'what caused problem X?' without manually cross-referencing deploys, error spikes, and downstream timeouts. Read-only and cheap (one pre-computed lookup). Returns computed=false when the worker has not synthesized a hypothesis for this problem yet.\n\nWhen the anchor was a P1, the result also carries the INVESTIGATION: `checked` lists every signal family the worker actually inspected (pods/saturation, logs, exceptions, business dimensions) with found=true/false, and `business` breaks the failure down by channel/function code. A `checked` entry with found=false means that family was inspected and nothing was found; it is not evidence for a cause. When every entry is found=false the honest answer is 'evidence insufficient'.\n\nEvery result carries `playbook{families, source: stored|on_demand|none, checked}`: the signal families this problem shape calls for. With investigate=true and no stored investigation the families are read live over the last 60 minutes (bounded, ≤15 s) and returned only — never persisted.",
 		InputSchema: map[string]any{
 			"type": "object",
@@ -1218,6 +1222,8 @@ func getServiceHealthTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_service_health",
 		ShortDescription: "Servis sağlığı (\"X nasıl / ne durumda\"): TEK çağrıda report — metrik RED, trace hatası, hatalı operasyon, teknik hata, exception, Kafka, problem/deploy.",
+		WhenToUse:        "Answering 'how is service X doing' in one call.",
+		WhenNot:          "Fleet-wide shortlist (list_services) or per-endpoint numbers (get_operation_health).",
 		Description: "Get ONE service's health in one call: `summary` (span RED row) + `open_problems` + `report`, the health answer's sections in `report.order`: " +
 			"metrics (unsampled RED from VictoriaMetrics — rps, error_pct, p95/p99 window means, infra routes excluded — with prior-window delta), " +
 			"trace_errors (error share among STORED spans; upstream keeps all errors + 5% so this is NOT the true error rate; error trace count; trend vs prior window), " +
@@ -1344,6 +1350,8 @@ func listProblemsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_problems",
 		ShortDescription: "Problem'leri (patlamış alarmlar) listele; varsayılan status=open, priority=P1 en acil. Satır rootCause taşıyorsa birincil kök-neden sinyali odur, tahmin etme.",
+		WhenToUse:        "Listing currently open alerts, most urgent first.",
+		WhenNot:          "Problems that already resolved in a window; use list_problem_window_events.",
 		Description:      "List Coremetry Problems (alerts that fired). Default filters to status=open. Use priority=P1 for the most urgent. Each problem has rule_id + service + severity + first_seen + a priority reason explaining why it's at its current P1/P2/P3 tier. When Coremetry's deterministic correlation engine has synthesized a root-cause verdict for a problem, the row also carries rootCause {topSuspect, topScore, confidence} — treat it as the primary root-cause signal instead of guessing. Pass env to narrow to one deployment environment (service-scoped: problems of services that ran in that env).",
 		InputSchema: map[string]any{
 			"type": "object",
@@ -1449,6 +1457,8 @@ func listAnomaliesTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_anomalies",
 		ShortDescription: "Son anomali olayları — 'baseline'a göre bir şey değişti' bildirimleri, sert alarm değil. service/env ile daralt (env servis üyeliğiyle).",
+		WhenToUse:        "Behaviour-change notices for a service whose RED looks normal.",
+		WhenNot:          "Fired alerts; use list_problems.",
 		Description:      "List recent anomaly events (log-pattern + trace-op + ML detectors). Anomalies are 'something changed against baseline' notices — not hard alerts. Use this when investigating a service whose RED metrics look normal but the operator suspects a behavior shift. The service and env filters are applied in SQL before the limit; env is service-scoped (anomaly rows have no env column) and the result says so.",
 		InputSchema: map[string]any{
 			"type": "object",
@@ -1684,6 +1694,8 @@ func renderChartTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "render_chart",
 		ShortDescription: "Operatöre CANLI grafik göster (istek hızı / hata oranı / gecikme yüzdeliği), servis + isteğe bağlı operasyon. 'Grafiğini göster' dendiğinde çağır; veri noktalarını sen anlatma.",
+		WhenToUse:        "The user asks to see a chart of request rate, error rate or latency.",
+		WhenNot:          "Answering with numbers; the chart data is not returned to you.",
 		Description:      "Show the operator a LIVE chart of one RED metric (request rate, error rate, or a latency percentile) for a service, optionally narrowed to one operation. Call this when the operator asks to SEE a graph ('grafiğini göster', 'çiz', 'plot the error rate') or when a visual trend answers better than numbers. The server validates the service name and acknowledges. Inside the Coremetry chat the UI draws the chart from live telemetry, so restating the data points is redundant; plain MCP clients get only the validated spec (nothing is rendered) — fetch numbers with get_service_health / get_operation_health when the user needs them. Cheap: one service-name lookup, no span scan.",
 		InputSchema: map[string]any{
 			"type": "object",

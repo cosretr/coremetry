@@ -2668,10 +2668,24 @@ biçim kuralları AYNEN geçerli; dolgu ve tekrar yine yok.
 
 // chatDeepLoopBudget — v0.10.1150: Derin kipte serbest döngünün genişleyen
 // araç bütçesi (sayılar çağrı yerinde, kodun gerçek tavanı).
-const chatDeepLoopBudget = `DERİN KİP ARAÇ BÜTÇESİ: bu alışverişte en çok %d tool çağrısı ve %d tur
-hakkın var ("en çok 6 tool çağrısı" hatırlatmasının yerine bu geçerli). Kanıtı
-birden çok açıdan topla (kıyas, log, metrik) ama aynı çağrıyı tekrarlama.
+// v0.10.2493 (C2) — sayılar artık çekirdeğin SORGU HİJYENİ tavan cümlesinde
+// (WithLoopBudget, gerçek bütçe); bu satır sayı taşımaz: v2 bütçe ayarı tavanı
+// daraltınca iki ayrı sayı çelişmesin.
+const chatDeepLoopBudget = `DERİN KİP ARAÇ BÜTÇESİ: bu soruda araç bütçen genişletildi (sayısı SORGU
+HİJYENİ'ndeki tavan cümlesinde). Kanıtı birden çok açıdan topla (kıyas, log,
+metrik) ama aynı çağrıyı tekrarlama.
 
+`
+
+// chatEvidenceRulesAddendum — v0.10.2493 (C8): kanıt disiplini eki, tek blok
+// (≤ ~700 B; ölçü testte). Gerekçe ve mevcut kurallarla uzlaşma:
+// evidence_rules_prompt.go. Yalnız cosre_conversation.evidenceRules açıkken.
+const chatEvidenceRulesAddendum = `
+KANIT DİSİPLİNİ:
+- Hata oranı, başarısız sonuç, 4xx/5xx sayısı belirtidir; neden demeden önce hata mesajını oku (trace, exception grubu ya da log). Beklenen iş reddi (yetersiz bakiye, doğrulama, yasal engel) altyapı arızası değildir: bunu söyle, metriği şişirdiğini yaz.
+- Çağıranın gördüğü hata çağrının kanıtıdır, çağrılanın iç durumunun değil.
+- Neden doğrudan kanıtlı değilse güvenini cümle içinde yüksek, orta ya da düşük diye söyle; aynı kanıta iki açıklama uyuyorsa birini seçme, ikisini de yaz.
+- Boş sonuç bulgudur: açıkça yaz, olası nedenini ekle (sinyal toplanmıyor, pencerede veri yok, süzgeç dar); atlama.
 `
 
 // ChatDeepAddendum — Derin kip cevap üslubu eki. (Bütçe satırı ve wiki seçim
@@ -3245,7 +3259,7 @@ BAĞLAM KURALLARI:
 
 SORGU HİJYENİ (katı):
 - Her sorgu zaman sınırlı; sınırsız tarama yok. Sohbette en çok 50 trace; fazlası
-  için deep-link ver. Bir turda en çok 6 tool çağrısı; yetmezse eldekini raporla ve sor.
+  için deep-link ver. ` + chatAgentLoopCapDefault + `
 - Yüksek kardinaliteli attribute'a süzgeç koymadan önce servis/namespace ile daralt —
   geniş pencerede attribute-yalnız süzgeç bilinen yavaş yoldur.
 - Tool hata, zaman aşımı ya da boş sonuç dönerse tam olarak bunu ve ne denediğini

@@ -82,6 +82,8 @@ func similarIncidentsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "similar_incidents",
 		ShortDescription: "Benzer geçmiş vakalar: onaylı neden+çözüm önce, servis/hata kodu eşleşmesi.",
+		WhenToUse:        "Past similar incidents with confirmed cause and resolution.",
+		WhenNot:          "Same service+rule alert history; use similar_problems.",
 		Description:      "Past incidents with a similar signature from CoSRE's case memory (closed Problems and resolved exception groups), up to 3, human-CONFIRMED cases first. Matching: same service and/or overlapping error codes (exception types such as MCA-00029, function codes, channel codes), newer cases rank higher. A confirmed row carries finalCause / category / resolution written by a human; an unconfirmed row is a machine draft (confirmed:false) — present it only as a hint and say it is unverified. Give service, error_codes or both. range_s default 180 days, max 365 days. Read-only.",
 		InputSchema: map[string]any{
 			"type": "object",

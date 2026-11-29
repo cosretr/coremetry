@@ -57,6 +57,8 @@ func searchCodeTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             SearchCodeToolName,
 		ShortDescription: "Servisin deposunda kod ara (Code Search): dosya, satır, kısa parça.",
+		WhenToUse:        "Finding where an identifier, error code or log text appears in a service's code.",
+		WhenNot:          "Reading a known file and line; use read_source_code.",
 		Description: "Search the source code of ONE service with Azure DevOps Code Search. The repository is derived from the service name (never pass a repo). " +
 			"Returns file paths with line and a short snippet when the server provides them; then call read_source_code with service + file (+ line) to read the code. " +
 			"Use exact identifiers (class, method, error code, log text) as query. " +

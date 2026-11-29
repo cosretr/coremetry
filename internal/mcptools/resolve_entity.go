@@ -425,6 +425,8 @@ func resolveEntityTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "resolve_entity",
 		ShortDescription: "Metni {servis, namespace, workload, pod, db/kuyruk/dış/host} adaylarına çözer (skorlu, cluster'lı). Ad anılınca ÖNCE bunu çağır; tahmin etme.",
+		WhenToUse:        "Turning a typed name into exact service, namespace, workload or pod candidates first.",
+		WhenNot:          "Business codes or operation names; use resolve_business_code.",
 		Description: "Resolve free text the operator typed (\"shop-payment\", \"shop namespace\", \"api-7d9f\") into catalogue candidates: OTel service.name values, Kubernetes namespaces, " +
 			"workloads, (only when the text looks like a pod name) pods, the databases / queues / external endpoints seen in the service topology, and non-Kubernetes hosts — each scored (exact > prefix > substring > tokens > fuzzy) and tagged with cluster + namespace. " +
 			"Call this FIRST whenever the operator names an entity in free text; never guess whether a string is a namespace, a workload or a service. " +

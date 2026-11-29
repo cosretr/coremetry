@@ -144,6 +144,8 @@ func resolveOracleOperationTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             OracleOperationToolName,
 		ShortDescription: "Büyük harfli ve alt çizgili bir operasyon/servis adı trace aramasında sonuç vermediyse çağır; adı span süzgecinde kullanılacak FUNCTION_CODE değerine çevirir.",
+		WhenToUse:        "An uppercase underscore operation name found no traces; map it to FUNCTION_CODE.",
+		WhenNot:          "Normal span or service names; use resolve_business_code.",
 		Description: "Translate an Oracle OPERATION name (uppercase with underscores, e.g. DEPOSIT_SAMPLE_INQUIRY_REST) into the FUNCTION_CODE value(s) spans actually carry. " +
 			"Operation names never appear on spans, so a trace search by that name returns nothing — call this when an uppercase/underscore operation or service name found no traces. " +
 			"Only an EXACT (case-insensitive) name match yields codes; then call search_traces once PER code with filters=[{key: span_key, op: eq, value: code}] (no service needed; success + error traces). " +

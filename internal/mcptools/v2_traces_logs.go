@@ -458,6 +458,8 @@ func findTracesTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             FindTracesName,
 		ShortDescription: "Trace ara: kullanıcının servisleri (sunucu koyar) ya da servis / channel_code / function_code; endpoint, client_ip, filters (≤3 attribute, anahtarı sunucu doğrular); status error, sort_by slowest, ≤10 satır + page_url. Sayım trace_stats.",
+		WhenToUse:        "Finding traces by service, endpoint, business code, client IP or filters.",
+		WhenNot:          "Counts and percentiles; use trace_stats.",
 		Description: "Find traces with CLOSED filters only — no query syntax. Scope: `services` is injected by the server with the user's own services (any of them); an explicit `service` overrides it; a channel_code / function_code equality works fleet-wide. " +
 			"Filters: operation (exact span name) OR endpoint (\"POST /api/orders\"; the server resolves it), client_ip (exact IPv4/IPv6, or IPv4 prefix \"192.0.2.\" / CIDR /8 /16 /24 with one service), filters (≤3 attribute conditions, AND; keys are checked server-side), channel_code, function_code (business codes, exact), status any|error, min_duration_ms, sort_by recent|slowest, env, range_s (default 1h, max 6h; filtered or slowest searches narrow automatically and say so in `narrowed`). " +
 			"Returns ≤10 traces {id, root_op, entry_svc, start_ms, ms, spans, error}, has_more, `applied`, `entity`, the reader summary in `query` and `page_url` (the same search on the Traces page). " +
@@ -780,6 +782,8 @@ func cosreSearchLogsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             SearchLogsV2Name,
 		ShortDescription: "Log ara: kullanıcının servisleri (sunucu koyar) ya da servis / trace_id; words düz kelimeler (sorgu dili YOK), client_ip (tam adres, gövdede), severity, ≤10 satır + histogram + page_url.",
+		WhenToUse:        "Searching log lines by plain words, service, trace or client IP.",
+		WhenNot:          "Log volume over time; use get_log_histogram.",
 		Description: "Search log lines with plain words — NOT a query language (quotes, operators and field syntax are stripped). Scope: `services` is injected by the server with the user's own services (any of them); an explicit `service` overrides it; `trace_id` makes the trace the scope (services are not applied). " +
 			"Args: words, severity any|warn|error, env, range_s (default 1h, max 24h), limit (≤10). " +
 			"Returns ≤10 rows {ts (unix ms), sev, svc, body ≤160 chars, trace_id}, total, a ≤12-bucket count histogram, the applied reader summary in `query` and `page_url` (the same search on the Logs page). " +
@@ -963,6 +967,8 @@ func explainTraceBaseTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             ExplainTraceName,
 		ShortDescription: "Tek trace'in özeti: wall_ms, kritik yol (≤6 adım, top), dış bekleme, hata span'leri (≤5) + page_url. Span listesi yok; süreler toplanmaz.",
+		WhenToUse:        "Summarising why one trace was slow or where it failed.",
+		WhenNot:          "The full span list; use get_trace.",
 		Description: "Summarise ONE trace by its 32-hex id for 'why is it slow / where did it fail'. Returns wall_ms (root duration), extent_ms, root, span/error counts, " +
 			"critical_path ≤6 steps {service, name, kind, self_on_path_ms, share_pct, target, top} — the latency owner chain (name the top=true step instead of the longest span), " +
 			"top_external_wait (true = the top step waits on an untraced downstream; the fix lives in that dependency), error_spans ≤5 {service, name, status_message, exception_type, exception_message}, " +

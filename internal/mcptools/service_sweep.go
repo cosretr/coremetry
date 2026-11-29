@@ -2057,6 +2057,8 @@ func serviceHealthSweepTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "service_health_sweep", // = ServiceHealthSweepName; literal: cost_claim_test tarayıcısı adı literalden okur
 		ShortDescription: "Servisin TÜM pod/operasyon/fonksiyonlarını tarar, sorunluları sıralar, onların loglarına bakar. Tam sağlık taraması.",
+		WhenToUse:        "A full deep check of ONE service: every operation, function code, pod, JVM and their logs.",
+		WhenNot:          "A quick 'how is X' answer; use get_service_health.",
 		MinRole:          "",
 		Description: "Full health SWEEP of ONE service in a single deterministic call: service RED vs the prior equal window, open problems, " +
 			"EVERY operation (operation summary pre-aggregate, current + prior; no env), every FUNCTION_CODE (wide rollup when available, " +

@@ -9,6 +9,7 @@ package api
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
@@ -81,6 +82,10 @@ func (x *chatExchange) noteStopEvent(v any) {
 	x.loopRan = true
 	x.loopShape.Stop, x.loopShape.Calls, x.loopShape.Rounds = reason, intOf("calls"), intOf("rounds")
 	x.loopShape.Free = intOf("free") // v0.10.2480 — harcanan (calls) ≠ ücretsiz (free)
+	// v0.10.2493 — C4 tıkanma ipucu nedenleri (chat_stuck_hint.go).
+	if st, ok := m["stuck"].([]string); ok {
+		x.loopShape.Stuck = strings.Join(st, "+")
+	}
 }
 
 // loopStopSignals — SAF (x kilidi altında okur): turun loop_stop satırı

@@ -275,11 +275,14 @@ func (s *Server) exceptionCodeLoop(ctx context.Context, emit func(string, any), 
 	byName := make(map[string]mcp.ToolHandler, len(tools))
 	specs := make([]copilot.ToolSpec, 0, len(tools))
 	schemas := make(map[string]map[string]any, len(tools)) // v0.10.1456 (C1)
+	// v0.10.2493 — toolDescriptions ayarı ana döngüdeki gibi (chat_tool_guidance.go);
+	// v1 = ChatDescription() (ChatDescriptionFor(false)), istek bayt aynı.
+	guidedDesc := chstore.CurrentCosreConversation().ToolDescriptions == chstore.CosreToolDescV2
 	for _, t := range tools {
 		byName[t.Name] = t.Handler
 		schemas[t.Name] = t.InputSchema
 		specs = append(specs, copilot.ToolSpec{
-			Name: t.Name, Description: t.ChatDescription(), InputSchema: t.InputSchema,
+			Name: t.Name, Description: chatToolSpecDescription(t, false, guidedDesc), InputSchema: t.InputSchema,
 		})
 	}
 	if chatLoopHandlerSeam != nil { // yalnız testte dolu

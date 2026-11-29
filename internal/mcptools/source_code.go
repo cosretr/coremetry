@@ -141,6 +141,8 @@ func readSourceCodeTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             SourceCodeToolName,
 		ShortDescription: "Konudaki servisin deposundan TEK dosyanın numaralı satırlarını oku (çalışan sürüm, yoksa dal). Kod sorulunca çağır; dosya/satır stack'ten ya da search_code'dan. Çok aday dönerse daha belirgin file ver.",
+		WhenToUse:        "Reading numbered lines of one file from a stack frame or search_code hit.",
+		WhenNot:          "Finding where something is in the code; use search_code.",
 		MinRole:          SourceCodeMinRole,
 		Description: "Read a numbered window of ONE source file from the repository of a service in the subject under discussion — a service of the trace, or the exception's group / stack-printing service — (DevOps), at the running version's commit when the subject reveals it, else the configured branch order. " +
 			"Use when the operator asks about code or the answer needs code that is not already quoted; take service, file and line from the evidence (stack frames, the previous explanation). " +

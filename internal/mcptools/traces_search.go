@@ -353,6 +353,8 @@ func tracesSearchTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             TracesSearchName,
 		ShortDescription: "Çıplak değer (ör. cluster/env adı) ya da süzgeçle trace: değer çözümü (cluster→env→namespace→url), istek/hata/p99, servis+operasyon, örnek id, Traces linki.",
+		WhenToUse:        "Traces matching a bare value (cluster, env, namespace) or filters, with top services.",
+		WhenNot:          "One known trace id; use get_trace.",
 		Description: "Answer 'is there any trace / call in X', 'what runs in cluster X', 'traces containing X' in ONE call, the way the Traces page would. " +
 			"value = a bare token the user gave (e.g. a cluster or environment name): it is resolved against cheap known dimensions in order " +
 			"cluster (span cluster = openshift/k8s cluster name, Remote Clusters) → env (deploy_env exact, then a -/_/. segment, e.g. prod-X) → namespace; " +

@@ -49,6 +49,9 @@ export interface SREForm {
   graphOrigin: boolean;
   impactEvents: boolean;
   similarCases: boolean;
+  /** v0.10.2493 — hata ayrıntısı okuması ve gölge karar kaydı (ikisi de varsayılan KAPALI). */
+  errorDetailRead: boolean;
+  shadowVerdict: boolean;
 }
 
 /** Kanıt kapısı kipleri (Go sre.NormalizeGateMode; '' = shadow). */
@@ -66,7 +69,7 @@ const emptyNums = (): Record<SRENumKey, string> =>
 /** Varsayılan form (ayar hiç kaydedilmemiş gibi). */
 export function sreDefaultForm(): SREForm {
   return { enabled: true, priorities: [...SRE_DEFAULT_PRIORITIES], nums: emptyNums(), evidenceGate: '', notifySummary: true,
-    graphOrigin: true, impactEvents: true, similarCases: true };
+    graphOrigin: true, impactEvents: true, similarCases: true, errorDetailRead: false, shadowVerdict: false };
 }
 
 /** Tel → form. Varsayılana eşit değer kutuya YAZILIR (sunucunun saklı değeri
@@ -83,7 +86,8 @@ export function sreToForm(s: SRESettings | null | undefined): SREForm {
     : SRE_PRIORITIES.filter(p => s.autoPriorities!.includes(p));
   const gate = s.evidenceGate === 'show' || s.evidenceGate === 'off' ? s.evidenceGate : '';
   return { enabled: s.enabled !== false, priorities: pr, nums, evidenceGate: gate, notifySummary: s.notifySummary !== false,
-    graphOrigin: s.graphOrigin !== false, impactEvents: s.impactEvents !== false, similarCases: s.similarCases !== false };
+    graphOrigin: s.graphOrigin !== false, impactEvents: s.impactEvents !== false, similarCases: s.similarCases !== false,
+    errorDetailRead: s.errorDetailRead === true, shadowVerdict: s.shadowVerdict === true };
 }
 
 /** Alan doğrulaması — boş geçerli (varsayılan), aksi hâlde tam sayı ve aralıkta. */
@@ -121,6 +125,11 @@ export function sreFormToWire(f: SREForm): { ok: true; wire: SRESettings } | { o
   if (!f.graphOrigin) wire.graphOrigin = false; // v0.10.2477 — açık = alan yok
   if (!f.impactEvents) wire.impactEvents = false;
   if (!f.similarCases) wire.similarCases = false;
+  // v0.10.2493 — her zaman açık değer: PUT'ta alan yoksa sunucu saklı değeri
+  // taşır (CarryErrorDetailRead / CarryShadowSettings), kapatmak false ister;
+  // sunucu false'u alan yok diye saklar. messageTerms gönderilmez (korunur).
+  wire.errorDetailRead = f.errorDetailRead;
+  wire.shadowVerdict = f.shadowVerdict;
   return { ok: true, wire };
 }
 

@@ -306,8 +306,11 @@ func runInvestigation(ctx context.Context, rd readers, inv *Investigation, check
 	if !replay {
 		inv.Pack = pk != nil
 	}
+	// v0.10.2493 (R2) — hata ayrıntısı okuması: canlıda sre_agent.errorDetailRead,
+	// tekrarda kayıttaki varyant.
+	inv.ErrorDetail = errorDetailFor(rd, inv)
 	pin := planInput{Env: inv.Env, Priority: inv.Priority, Anchor: inv.Anchor, StartNs: inv.ProblemAt, Now: planNow,
-		Verify: verify, ProblemID: inv.ProblemID, Pack: pk}
+		Verify: verify, ProblemID: inv.ProblemID, Pack: pk, ErrorDetail: inv.ErrorDetail}
 	specs := planSteps(p, hyp, pin)
 	inv.Anchor.Families = anomaly.PlanFamilies(p)
 	inv.Anchor.Symptom = symptomOf(inv.Anchor.Families)
@@ -402,6 +405,7 @@ func runInvestigation(ctx context.Context, rd readers, inv *Investigation, check
 		inv.Hypotheses = carryHuman(Score(ev), inv.Hypotheses)
 	}
 	structureResult(rd, inv, replay)           // CoSRE Faz B2–B4 — durum + erişim + kanıt kapısı (SAF)
+	applyShadow(rd, inv)                       // v0.10.2493 — gölge kaydı (yalnız ayar açıkken; hiçbir tüketici okumaz)
 	inv.ContextPack = packMetaFor(*inv, p, pk) // v0.10.1494 — künye (metin değil); kapalı → nil
 	if replay {
 		inv.Timeline = buildTimeline(ev, inv.ProblemID, planNow)

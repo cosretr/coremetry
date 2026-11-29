@@ -107,9 +107,22 @@ describe('AiSreTab', () => {
       enabled: false, autoPriorities: ['P1', 'P3'],
       maxPerTick: 2, maxPerHour: 50, serviceCooldownMin: 15, maxConcurrent: 2,
       itemBudgetSec: 90, maxAttempts: 2, maxQueue: 200, maxLLMCallsPerHour: 30,
+      errorDetailRead: false, shadowVerdict: false,
     }]);
     expect(el.textContent).toContain('Kaydedildi — AI SRE kapalı');
     expect(el.textContent).toContain('Son değişiklik admin@x');
+  });
+
+  it('v0.10.2493 — saklı errorDetailRead korunur (form sıfırlamaz); gölge karar kaydı açılır', async () => {
+    m.get = () => Promise.resolve({ ...stored, errorDetailRead: true });
+    const el = await render();
+    expect(checkbox(el, 'Hata ayrıntısı okuması (sre_agent.errorDetailRead)').getAttribute('aria-checked')).toBe('true');
+    expect(checkbox(el, 'Gölge karar kaydı (sre_agent.shadowVerdict)').getAttribute('aria-checked')).toBe('false');
+    expect(el.textContent).toContain('iki modelle ölçün');
+    await act(async () => { checkbox(el, 'Gölge karar kaydı (sre_agent.shadowVerdict)').click(); });
+    await submit(el);
+    expect(m.puts).toHaveLength(1);
+    expect(m.puts[0]).toMatchObject({ errorDetailRead: true, shadowVerdict: true });
   });
 
   it('okuma düştü: form çizilmez, Kaydet yok', async () => {

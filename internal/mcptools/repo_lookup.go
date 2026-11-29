@@ -212,6 +212,8 @@ func repoLookupTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             RepoLookupName,
 		ShortDescription: "Servis/pod repo linki: resource öznitelikleri, katalog, Azure DevOps, Argo; yoksa unknown.",
+		WhenToUse:        "Getting the source repository URL of a service or pod.",
+		WhenNot:          "Reading or searching code; it returns only the repository link.",
 		Description: "Return the source repository URL for a service, or for a pod (pod → service via the entity model). Sources in order: span resource attributes (vcs.repository.url.full, git.repository_url, service.repository …), " +
 			"the service catalog's Repository pin, the configured Azure DevOps connection (pin or naming convention, verified on the server — repo, project, branch and browse URL), and Argo CD application source repo when Argo is connected. " +
 			"Returns repo_url (or \"unknown\"), source, verified, candidates and sources_checked (each source with found | absent | not_configured | error). " +

@@ -99,8 +99,20 @@ describe('sreFormToWire — PUT gövdesi', () => {
         enabled: true, autoPriorities: ['P1'],
         maxPerTick: 3, maxPerHour: 40, serviceCooldownMin: 30, maxConcurrent: 4,
         itemBudgetSec: 120, maxAttempts: 3, maxQueue: 500, maxLLMCallsPerHour: 60,
+        errorDetailRead: false, shadowVerdict: false, // v0.10.2493 — her zaman açık değer
       },
     });
+  });
+  it('v0.10.2493 — errorDetailRead / shadowVerdict: yok = kapalı; açık değer gidip döner, kapatma false yollar', () => {
+    expect(sreDefaultForm().errorDetailRead).toBe(false);
+    expect(sreDefaultForm().shadowVerdict).toBe(false);
+    const on = sreToForm({ ...stored, errorDetailRead: true, shadowVerdict: true });
+    expect(on.errorDetailRead && on.shadowVerdict).toBe(true);
+    const r = sreFormToWire(on);
+    expect(r.ok && r.wire.errorDetailRead === true && r.wire.shadowVerdict === true).toBe(true);
+    const off = sreFormToWire({ ...on, errorDetailRead: false });
+    expect(off.ok && off.wire.errorDetailRead === false && off.wire.shadowVerdict === true).toBe(true);
+    expect(r.ok && 'messageTerms' in r.wire).toBe(false); // yalnız API; PUT'ta yoksa sunucu korur
   });
   it('boş kutu varsayılanı yollar; updatedBy/updatedAt gönderilmez', () => {
     const r = sreFormToWire(sreDefaultForm());
@@ -110,6 +122,7 @@ describe('sreFormToWire — PUT gövdesi', () => {
       enabled: true, autoPriorities: ['P1', 'P2'],
       maxPerTick: 2, maxPerHour: 20, serviceCooldownMin: 15, maxConcurrent: 2,
       itemBudgetSec: 90, maxAttempts: 2, maxQueue: 200, maxLLMCallsPerHour: 30,
+      errorDetailRead: false, shadowVerdict: false,
     });
     expect('updatedBy' in r.wire).toBe(false);
   });

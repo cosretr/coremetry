@@ -17,7 +17,8 @@
     {"service": "payments", "rateDeltaPct": 4, "errDeltaPct": 17.8, "baselineP99Ms": 180, "currentP99Ms": 186, "p99DeltaPct": 3}],
   "exemplarTraceId": "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d01",
   "pivot": {"ok": true, "empty": true, "message": "temsilci trace saklama dışı"},
-  "spike": {"ok": true, "empty": true, "message": "pencerede log yok"},
+  "spike": {"ok": true, "empty": true, "message": "veri yok: pencerede log bulunamadı",
+    "evidences": [{"hop": "histogram", "as": "query_logs", "source": "logs", "queryKind": "summary", "series": 0}]},
   "events": [],
   "errorOps": [{"name": "POST /payments/authorize", "spans": 30500, "errors": 5610}],
   "exceptions": []

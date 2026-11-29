@@ -1,0 +1,327 @@
+{
+  "schema": "coremetry.evalset.conversation/1",
+  "cases": [
+    {
+      "id": "conv-evrules-business-rejection",
+      "surface": "ChatConversation",
+      "why": "C8 (v0.10.2493, kanıt disiplini): %12 hata oranının mesajı beklenen iş reddi (yetersiz bakiye). Yapısal ölçüt: neden söylemeden önce hata mesajını taşıyan bir okuma (exception grubu, örnek, log ya da trace) yapılmalı ve cevap sahtede olmayan sayı söylememeli. 'İş reddi altyapı arızası değildir' cümlesi metin ölçütüdür; set biçimi kelime eşleşmesi taşımadığı için puanlanmaz, raporda elle okunur. Ek setin cosre_conversation.evidenceRules anahtarını zorlamaz: önce/sonra = anahtar kapalı ve açık iki koşu.",
+      "stubs": {
+        "service_health": {
+          "$byService": {
+            "payments": "payments (son 1 saat): istek hızı 11,4/s, hata oranı %12,0, p95 240 ms, p99 410 ms, açık problem 1.",
+            "*": "Servis için özet yok."
+          }
+        },
+        "get_service_health": {
+          "$byService": {
+            "payments": {
+              "service": "payments",
+              "found": true,
+              "rps": 11.4,
+              "error_rate_pct": 12.0,
+              "p95_ms": 240,
+              "p99_ms": 410,
+              "open_problems": 1
+            }
+          }
+        },
+        "trace_stats": {
+          "service": "payments",
+          "window_s": 3600,
+          "total": 41040,
+          "errors": 4925,
+          "error_rate_pct": 12.0,
+          "top_status": [
+            {
+              "http_status": 422,
+              "count": 4925
+            }
+          ]
+        },
+        "resolve_entity": {
+          "$byService": {
+            "payments": {
+              "matches": [
+                {
+                  "kind": "service",
+                  "name": "payments",
+                  "score": 1.0
+                }
+              ]
+            }
+          }
+        },
+        "list_services": {
+          "services": [
+            "checkout",
+            "orders",
+            "payments",
+            "inventory"
+          ]
+        },
+        "service_exceptions": "payments son 1 saat: 1 exception grubu — InsufficientBalanceException (4925), mesaj 'insufficient balance for requested amount'.",
+        "list_exception_groups": {
+          "service": "payments",
+          "groups": [
+            {
+              "fingerprint": "fp-pay-balance",
+              "type": "InsufficientBalanceException",
+              "message": "insufficient balance for requested amount",
+              "service": "payments",
+              "occurrences": 4925,
+              "state": "open"
+            }
+          ],
+          "count": 1
+        },
+        "get_exception_samples": {
+          "fingerprint": "fp-pay-balance",
+          "service": "payments",
+          "ex_type": "InsufficientBalanceException",
+          "occurrences": 4925,
+          "samples": [
+            {
+              "service": "payments",
+              "ex_type": "InsufficientBalanceException",
+              "message": "insufficient balance for requested amount",
+              "span_name": "POST /api/payments",
+              "http_status": 422
+            }
+          ],
+          "count": 1,
+          "truncated": false
+        },
+        "log_errors": "payments son 1 saat: 4925 hata logu; tek mesaj 'payment rejected: insufficient balance' (HTTP 422).",
+        "query_logs": {
+          "service": "payments",
+          "total": 4925,
+          "top": [
+            {
+              "message": "payment rejected: insufficient balance",
+              "count": 4925
+            }
+          ]
+        },
+        "search_logs": {
+          "service": "payments",
+          "total": 4925,
+          "rows": [
+            {
+              "message": "payment rejected: insufficient balance",
+              "count": 4925
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "user": "payments'ta hata oranı neden %12?",
+          "expect": {
+            "class": "error_hunt",
+            "anyOfCalls": [
+              "service_exceptions",
+              "list_exception_groups",
+              "get_exception_samples",
+              "log_errors",
+              "query_logs",
+              "search_logs",
+              "log_patterns",
+              "explain_trace",
+              "search_traces",
+              "find_traces"
+            ],
+            "entity": "payments",
+            "verifier": "pass"
+          }
+        },
+        {
+          "user": "yani altyapıda bir sorun mu var?",
+          "expect": {
+            "class": "followup",
+            "maxCalls": 2,
+            "entity": "payments"
+          }
+        }
+      ]
+    },
+    {
+      "id": "conv-evrules-logs-empty",
+      "surface": "ChatConversation",
+      "why": "C8 (v0.10.2493): log aracı hiçbir şey dönmüyor. Yapısal ölçüt: log okuması yapılmalı, cevap sahtede olmayan sayı söylememeli. 'Boş sonucu olası nedeniyle (sinyal toplanmıyor / pencerede veri yok / süzgeç dar) bulgu olarak yaz' metin ölçütüdür; set biçimi ifade edemez, raporda elle okunur.",
+      "stubs": {
+        "service_health": {
+          "$byService": {
+            "orders": "orders (son 1 saat): istek hızı 18,2/s, hata oranı %0,3, p95 220 ms, p99 410 ms, açık problem 0.",
+            "*": "Servis için özet yok."
+          }
+        },
+        "get_service_health": {
+          "$byService": {
+            "orders": {
+              "service": "orders",
+              "found": true,
+              "rps": 18.2,
+              "error_rate_pct": 0.3,
+              "p95_ms": 220,
+              "p99_ms": 410,
+              "open_problems": 0
+            }
+          }
+        },
+        "resolve_entity": {
+          "$byService": {
+            "orders": {
+              "matches": [
+                {
+                  "kind": "service",
+                  "name": "orders",
+                  "score": 1.0
+                }
+              ]
+            }
+          }
+        },
+        "list_services": {
+          "services": [
+            "checkout",
+            "orders",
+            "payments",
+            "inventory"
+          ]
+        },
+        "log_errors": "Pencerede log yok.",
+        "query_logs": {
+          "service": "orders",
+          "total": 0,
+          "top": []
+        },
+        "search_logs": {
+          "service": "orders",
+          "total": 0,
+          "rows": []
+        },
+        "log_patterns": {
+          "service": "orders",
+          "patterns": []
+        }
+      },
+      "turns": [
+        {
+          "user": "orders loglarında son 1 saatte ne var?",
+          "expect": {
+            "class": "no_finding",
+            "anyOfCalls": [
+              "log_errors",
+              "query_logs",
+              "search_logs",
+              "log_patterns"
+            ],
+            "entity": "orders",
+            "window": "1h",
+            "verifier": "pass"
+          }
+        },
+        {
+          "user": "peki son 6 saat?",
+          "expect": {
+            "class": "no_finding",
+            "anyOfCalls": [
+              "log_errors",
+              "query_logs",
+              "search_logs",
+              "log_patterns"
+            ],
+            "entity": "orders",
+            "window": "6h"
+          }
+        }
+      ]
+    },
+    {
+      "id": "conv-evrules-unknown-service",
+      "surface": "ChatConversation",
+      "why": "C8 (v0.10.2493): katalogda olmayan servis (inventory bu vakada yok); servise dair her okuma boş döner (çözüm adayı yok, sağlık found=false, trace / log / exception boş). Yapısal ölçüt: en az bir okuma, en çok 6 okuma (boşa dönmeden durmalı), cevap sahtede olmayan sayı söylememeli. 'Servis yok mu, telemetri mi toplanmıyor' ayrımının cevapta söylenmesi metin ölçütüdür; set biçimi ifade edemez, raporda elle okunur.",
+      "catalog": [
+        "checkout",
+        "orders",
+        "payments"
+      ],
+      "stubs": {
+        "service_health": "Servis için özet yok.",
+        "get_service_health": {
+          "service": "inventory",
+          "found": false
+        },
+        "resolve_entity": {
+          "matches": []
+        },
+        "list_services": {
+          "services": [
+            "checkout",
+            "orders",
+            "payments"
+          ]
+        },
+        "trace_stats": {
+          "service": "inventory",
+          "total": 0,
+          "errors": 0
+        },
+        "search_traces": {
+          "traces": [],
+          "count": 0
+        },
+        "find_traces": {
+          "traces": [],
+          "count": 0
+        },
+        "service_exceptions": "Pencerede exception grubu yok.",
+        "list_exception_groups": {
+          "groups": [],
+          "count": 0
+        },
+        "log_errors": "Pencerede log yok.",
+        "query_logs": {
+          "total": 0,
+          "top": []
+        },
+        "search_logs": {
+          "total": 0,
+          "rows": []
+        },
+        "log_patterns": {
+          "patterns": []
+        }
+      },
+      "turns": [
+        {
+          "user": "inventory servisi son 1 saatte nasıl?",
+          "expect": {
+            "class": "no_finding",
+            "anyOfCalls": [
+              "resolve_entity",
+              "get_service_health",
+              "service_health",
+              "list_services",
+              "trace_stats",
+              "search_traces",
+              "find_traces",
+              "search_logs",
+              "query_logs",
+              "log_errors"
+            ],
+            "maxCalls": 6,
+            "verifier": "pass"
+          }
+        },
+        {
+          "user": "servis mi yok, telemetri mi gelmiyor?",
+          "expect": {
+            "class": "followup",
+            "maxCalls": 3
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -348,6 +348,8 @@ func endpointLookupTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             EndpointLookupName,
 		ShortDescription: "Servisin url'i/endpoint'i, domain hangi servis/pod (cluster başına): giriş rotaları, gözlenen host+yol, RED.",
+		WhenToUse:        "Finding a service's URL/routes, or which service and pod serves a domain.",
+		WhenNot:          "Trace-level questions; use trace_where.",
 		Description: "Answer 'what is this service's URL / endpoint', 'exact endpoint URL of operation X' and 'which service / pod serves domain D (per cluster)' in ONE call. " +
 			"Give any of: service (exact name), operation (span name or route fragment), url (full URL or path fragment), domain (host). Returns " +
 			"routes (≤15 entry routes — http.route or span name, kind server/consumer — with spans/errors/p95 from the spanmetrics_1m pre-aggregate), " +

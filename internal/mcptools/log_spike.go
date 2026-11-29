@@ -1236,6 +1236,8 @@ func explainLogSpikeTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "explain_log_spike", // = ExplainLogSpikeName; literal: cost_claim_test tarayıcısı adı literalden okur
 		ShortDescription: "Log ARTIŞINI açıklar: tepeyi bulur (ya da verilen aralık), önceki pencereyle pod/seviye/desen payını kıyaslar ('artışın %X'i Y kaynaklı').",
+		WhenToUse:        "Explaining which pod, level or pattern drove a log volume spike.",
+		WhenNot:          "Just the volume curve; use get_log_histogram.",
 		MinRole:          "", // REST eşleri /api/logs/timeseries + /api/logs/fieldstats viewer'a açık
 		Description: "Explain WHAT drove a log VOLUME SPIKE, in one deterministic call. Without spike_start_iso/spike_end_iso it auto-detects " +
 			"the most pronounced burst in the search window (one severity-banded histogram, ~60 buckets; robust z-score vs the median, " +

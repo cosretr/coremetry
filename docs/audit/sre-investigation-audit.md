@@ -176,3 +176,33 @@ Sıra: R1 → R2 → R3 → R4 → R5 → R6; R3 ve R4 R2'den sonra bağımsız.
 | 4 `payments` boş log | not_run | external (external, düşük) | insufficient | errors:not_run, log_spike:no_data, pivot:no_data | — | errors checked, empty_source ayrımı, unclear |
 
 Düzeltme (uygularken): Özet ve B4 "en olası hipotez" ile kod skorunu kanıt gibi anlatıyor; bu dört vakada hiçbir hipotez `supported` değil, kapı zaten `no_supported` diyor ve en üst satır yalnız öncülden kalan skor. "Bant en çok orta" hedefi (R4) bu vakalarda bugün kendiliğinden tutuyor; R4'ün ölçülebilir etkisi için yüksek bant üreten bir vaka gerekir.
+
+## R2 taban raporu (v0.10.2493)
+
+Ayar `sre_agent.errorDetailRead` (varsayılan kapalı). Fikstür ölçümü her vakayı iki kez koşar; "kapalı" sütunu R1 tabanıyla aynı (vaka 5 yeni). Tekrar varyantı `Investigation.ErrorDetail` (canlı ayar tekrarı değiştirmez).
+
+| Vaka | errors kapalı → açık | En olası (kategori, bant) kapalı = açık | Kapı | Kör kapalı → açık | Hedef |
+|---|---|---|---|---|---|
+| 1 `orders` %12 iş kuralı | not_run → checked | external (external, düşük) | insufficient | errors:not_run → — | business_rule, ≤orta |
+| 2 `batch-settle` uyum beklemesi | not_run → checked | code_regression (code_bug, düşük) | insufficient | errors:not_run → — | business_rule, ≤orta |
+| 3 `inventory` kalite kapısı | not_run → checked | code_regression (code_bug, düşük) | insufficient | errors:not_run → — | data, ≤orta |
+| 4 `payments` boş log | not_run → checked | external (external, düşük) | insufficient | errors:not_run, log_spike:no_data, pivot:no_data → log_spike:no_data, pivot:no_data | empty_source ayrımı, unclear |
+| 5 `batch-settle` gün sonu: kapı düşer, rapor + dosyalama sürer; payments ~45 istek/dk, ~%25 hata | not_run → checked | dependency (dependency, **yüksek** 0.70, supported) | insufficient (tek kaynak deps) | errors:not_run → — | technical_fault, yüksek, "devam" kanıtı |
+
+Hedef: kapalı 6/25, açık 16/25. Açıkken skor, bant, tür ve kapı kararı hiçbir vakada değişmedi; değişen yalnız erişim beyanı ve kapının `blind_source errors` eksiği. Kalan boşluk: mesaj sınıfı (R3), kategori sözlüğü (S7), kör nokta ayrımı ve bant tavanı (R4; vaka 5 yüksek bant tabanı), "kapı düştü, akış sürdü" kanıt alanı (kayıtta yok).
+
+## Gölge kaydı taban raporu (v0.10.2493)
+
+Ayar `sre_agent.shadowVerdict` (varsayılan kapalı) + `messageTerms` (veri). Fikstür ölçümü her vakayı üç kez koşar: kapalı / errorDetailRead / errorDetailRead + shadowVerdict. Gölge alanları yalnız `Investigation.Shadow`; skor, bant, kapı, anlatım, bildirim üç sütunda aynı.
+
+| Vaka | Sınıf (gölge) | Eşleşen | Kör (gölge notu) | Hedef |
+|---|---|---|---|---|
+| 1 `orders` iş kuralı | unclear | — (mesaj Türkçe, tohum terimler İngilizce) | — | business_rule — tutmadı |
+| 2 `batch-settle` uyum beklemesi | unclear | — (aynı) | — | business_rule — tutmadı |
+| 3 `inventory` kalite kapısı | unclear | — | — | (sınıf hedefi yok) |
+| 4 `payments` boş log | unclear | 0 mesaj | log_spike:empty_source, pivot:empty_source | unclear, empty_source — tuttu |
+| 5 `batch-settle` gün sonu | technical_fault | 503 | — | (sınıf hedefi yok) |
+
+Güven tavanı (gölge): gölge sütununda errors her vakada okunduğundan tavan tetiklenmez, `cappedBand` = gerçek bant. errorDetailRead kapalı + shadowVerdict açık koşuda vaka 5 `yüksek` → `cappedBand orta` (`error_detail_not_run`); `metric_inflated_by_business_rule` hiç tetiklenmedi (vaka 1–2 `unclear`).
+
+Hedef: kapalı 6/25, açık 16/25, gölge 18/25. Boş kaynak notu ek sorgu yapmaz (tarama `no_data`, pivot `Empty`, log histogramı seri sayısı, tarama operasyon sayısı).

@@ -18,6 +18,9 @@ package cosrelearn
 //           calls artık yalnız harcanan hak. 0 ise yazılmaz.
 // tier      v0.10.2480 (H): karmaşıklık kademesi simple|medium|complex;
 //           cue_fallback=1 → sınıflandırıcı kararı yoktu, deterministik işaret.
+// stuck     v0.10.2493 (yakınsama audit'i C4): modele tıkanma ipucu verildi;
+//           same_result ve/veya empty_streak, "+" ile (kapalı küme). Yoksa
+//           yazılmaz.
 //
 // Başarısız tur dedektörü bu sinyalden iki gerekçe okur (failed_turns.go):
 // round_cap (tur / çağrı / token tavanı) ve context_overflow. Etiket DEĞİL —
@@ -57,7 +60,13 @@ type LoopShape struct {
 	Free        int    // v0.10.2480 — bütçeden düşmeyen çağrı
 	Tier        string // v0.10.2480 — simple | medium | complex | ""
 	CueFallback bool   // v0.10.2480 — kademe deterministik işaretten
+	// Stuck — v0.10.2493: tıkanma ipucu nedenleri, "+" ile (same_result |
+	// empty_streak); metin, LoopShape karşılaştırılabilir kalsın.
+	Stuck string
 }
+
+// loopStuckKnown — stuck değerlerinin kapalı kümesi (agent/tools aynası).
+var loopStuckKnown = map[string]bool{"same_result": true, "empty_streak": true}
 
 // loopTiers — tier değerinin kapalı kümesi (kardinalite sınırlı).
 var loopTiers = map[string]bool{"simple": true, "medium": true, "complex": true}
@@ -90,6 +99,15 @@ func LoopStopDetail(l LoopShape) string {
 			b.WriteString(" cue_fallback=1")
 		}
 	}
+	var stuck []string
+	for _, r := range strings.Split(l.Stuck, "+") {
+		if loopStuckKnown[r] {
+			stuck = append(stuck, r)
+		}
+	}
+	if len(stuck) > 0 {
+		b.WriteString(" stuck=" + strings.Join(stuck, "+"))
+	}
 	return b.String()
 }
 
@@ -121,6 +139,8 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.Tier = v
 		case "cue_fallback":
 			l.CueFallback = n == 1
+		case "stuck":
+			l.Stuck = v
 		}
 	}
 	return l

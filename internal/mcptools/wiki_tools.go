@@ -80,6 +80,8 @@ func searchWikiTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             WikiSearchToolName,
 		ShortDescription: "Kurum wiki'lerinde (Azure DevOps) ara: runbook, nasıl yapılır, mimari, sahiplik soruları için. Başlık, yol, url, kesit ve skor döner; cevapta url'yi kaynak yaz.",
+		WhenToUse:        "Searching the organisation's wikis for how-tos, architecture or ownership.",
+		WhenNot:          "Reading a found page; use read_wiki_page.",
 		Description: "Search the organisation's Azure DevOps wikis indexed by Coremetry (runbooks, how-tos, architecture, ownership/on-call pages). " +
 			"Keyword ranking (BM25-style, Turkish-aware folding, exact technical tokens such as service names and error codes like svc-orders / ERR-1042), blended with semantic similarity when an embedding endpoint is configured; " +
 			"when local results are weak or the index is stale, Azure DevOps Search is queried live if the server has it. " +
@@ -170,6 +172,8 @@ func readWikiPageTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             WikiReadToolName,
 		ShortDescription: "search_wiki'nin bulduğu wiki sayfasının Markdown içeriğini oku (project, wiki, path); uzun sayfa offset ile parça parça gelir.",
+		WhenToUse:        "Reading one wiki page or table row from a search_wiki result.",
+		WhenNot:          "Finding pages; use search_wiki.",
 		Description: "Read the Markdown content of ONE Azure DevOps wiki page (project, wiki name, page path — take them from a search_wiki row). " +
 			"Content is served in windows of ~4800 characters; when `next_offset` is present call again with offset=next_offset for the rest. Pages are capped at ~40 KB (truncated=true says so). " +
 			"For an UPLOADED TABLE document (xlsx/csv) pass `find=<cell value>` (an owner, hostname, IP…): the WHOLE document is scanned and EVERY row containing it is returned (up to 200) — use this instead of paging through windows. " +

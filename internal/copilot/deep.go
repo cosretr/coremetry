@@ -17,10 +17,9 @@ import (
 )
 
 // ChatDeepLoopBudget — Derin kipte serbest döngünün araç bütçesi satırı
-// (chatDeepLoopBudget, prompts.go; sayılar kodun gerçek tavanı).
-func ChatDeepLoopBudget(calls, rounds int) string {
-	return fmt.Sprintf(chatDeepLoopBudget, calls, rounds)
-}
+// (chatDeepLoopBudget, prompts.go). v0.10.2493 (C2): sayılar çekirdeğin tavan
+// cümlesinde (WithLoopBudget); bu satır yalnız genişlemeyi söyler.
+func ChatDeepLoopBudget() string { return chatDeepLoopBudget }
 
 // wikiSelectPickRule — systemWikiSelect'in seçim aralığı; Derin varyant
 // yalnız üst sınırı değiştirir (geri kalanı bayt bayt aynı prompt).

@@ -655,6 +655,8 @@ func getTraceAnalyzedTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_trace",
 		ShortDescription: "Trace span'leri + analiz. 'Neden yavaş' → critical_path top adımı; critical_path_top_external_wait=true ise cevap 'dış bağımlılık bekleme: <target> <süre>' ile başlar. Süreler toplanmaz.",
+		WhenToUse:        "Opening one trace by its 32-hex id: spans plus critical-path analysis.",
+		WhenNot:          "Finding a trace id first; use query_traces or traces_search.",
 		Description: "Fetch one trace by its 32-hex trace ID: the span waterfall plus a server-computed `analysis`. " +
 			"Use after search_traces / search_logs / get_exemplar_traces surfaced a trace ID. " +
 			"Bounded span list: at most 200 spans (all ERROR spans first, then the slowest); truncated=true + total_span_count carry the real size. " +

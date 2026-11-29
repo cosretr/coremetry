@@ -238,6 +238,8 @@ func describeAttributesTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "describe_attributes",
 		ShortDescription: "Kapsamdaki (servis/namespace/cluster) span+resource attribute anahtarları, örnek değerleri, hangisinin tipli/terfi kolonu ya da indeksi var. Süzgeçten ÖNCE zorunlu.",
+		WhenToUse:        "Listing the real attribute keys of a scope before filtering traces on one.",
+		WhenNot:          "Finding which key holds a known value; use find_attribute_by_value.",
 		Description: "Discover which span and resource attribute keys a scope (service, namespace or cluster; at least one required) actually emits, with occurrence counts and a few sample " +
 			"values per key, plus whether each key maps to a typed/promoted column or the attribute hash index (`indexed`). MANDATORY before filtering search_traces on any attribute " +
 			"key: never invent a key — if it is not in this list, it does not exist in this scope's recent spans. Counts are SAMPLE-relative (5000 recent spans), for ranking only. " +
@@ -293,6 +295,8 @@ func findAttributeByValueTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "find_attribute_by_value",
 		ShortDescription: "Bir değer (host, yol, kod) kapsamda HANGİ attribute anahtar(lar)ında geçiyor: örneklem + kolon/kvh probu; süzgeç için anahtar+op verir. Anahtar tahmin etme, bunu çağır.",
+		WhenToUse:        "Finding which attribute key carries a value the user quoted.",
+		WhenNot:          "Listing all keys of a scope; use describe_attributes.",
 		Description: "Given a value the operator quoted (a host like apigateway.example.com, a path like /payment/3dsecure, a code), find which attribute keys carry it in the scope: " +
 			"the scope's sampled keys are searched for exact and substring hits, keys typical for the value's shape (server.address / http.host / net.peer.name / url.full for hosts; " +
 			"http.route / url.path / http.target for paths) are probed too, and every candidate with a typed/promoted column or the hash index gets an exact count (`confirmed`, `basis`). " +

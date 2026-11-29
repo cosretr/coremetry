@@ -218,7 +218,7 @@ func TestHistoryBudgetScales(t *testing.T) {
 	for _, pin := range []string{
 		"scaleCap(assemble.HistoryMaxRunes, s.chatEntryEvidenceScale(r.Context(), req.Context.Profile))",
 		"opPre.seedScaled(req.Messages, evScale)",
-		"clampToolResultForLoopScaled(v2Plan, tr.Content, evScale)",
+		"srs.clampForLoop(v2Plan, tc.Name, tr.Content, evScale)", // v0.10.2493 — C5 sarmalayıcı, içinde clampToolResultForLoopScaled
 		"v2LoopCeilings(dm, exchangeMax, s.evidenceScale(ctx))",
 		"tf.Scale = evScale",
 	} {

@@ -18,6 +18,8 @@ const m = vi.hoisted(() => ({
   putEvidence: vi.fn((evidence: string) => Promise.resolve({ state: true, style: false, verification: 'shadow', evidence })),
   putStatusLine: vi.fn((statusLine: boolean) => Promise.resolve({ state: true, style: false, verification: 'shadow', statusLine })),
   putFlow: vi.fn((flow: string) => Promise.resolve({ state: true, style: false, verification: 'shadow', flow })),
+  putToolDesc: vi.fn((toolDescriptions: string) => Promise.resolve({ state: true, style: false, verification: 'shadow', toolDescriptions })),
+  putSwitch: vi.fn((field: string, on: boolean) => Promise.resolve({ state: true, style: false, verification: 'shadow', [field]: on })),
 }));
 vi.mock('@/lib/api', () => ({
   api: {
@@ -30,11 +32,13 @@ vi.mock('@/lib/api', () => ({
     putCosreConversationEvidence: (e: string) => m.putEvidence(e),
     putCosreConversationStatusLine: (v: boolean) => m.putStatusLine(v),
     putCosreConversationFlow: (v: string) => m.putFlow(v),
+    putCosreConversationToolDescriptions: (v: string) => m.putToolDesc(v),
+    putCosreConversationSwitch: (f: string, on: boolean) => m.putSwitch(f, on),
   },
 }));
 vi.mock('@/components/AuthProvider', () => ({ useAuthRole: () => m.role }));
 
-import { CosreConversationLine, CONVERSATION_STYLE_HINT, CONVERSATION_STATUS_LINE_HINT, parseBannedPhrases, bannedPhrasesError } from './CosreConversationLine';
+import { CosreConversationLine, LOOP_SWITCHES, CONVERSATION_STYLE_HINT, CONVERSATION_STATUS_LINE_HINT, parseBannedPhrases, bannedPhrasesError } from './CosreConversationLine';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 beforeAll(() => {
@@ -67,6 +71,25 @@ const evidenceRadio = (el: HTMLElement, label: string) =>
   [...el.querySelectorAll<HTMLButtonElement>('[data-testid="cosre-evidence-mode"] [role="radio"]')].find(b => b.textContent === label)!;
 
 describe('CosreConversationLine', () => {
+  it('v0.10.2493 — araç açıklamaları v1 varsayılan, v2 yazar; dört döngü anahtarı kapalı başlar ve kendi alanını yazar', async () => {
+    const el = await render();
+    const radio = (label: string) => [...el.querySelectorAll<HTMLButtonElement>('[data-testid="cosre-tool-descriptions"] [role="radio"]')].find(b => b.textContent === label)!;
+    expect(radio('v1').getAttribute('aria-checked')).toBe('true');
+    await act(async () => { radio('v2').click(); });
+    await tick();
+    expect(m.putToolDesc).toHaveBeenCalledWith('v2');
+    for (const s of LOOP_SWITCHES) {
+      expect(s.hint).toContain('iki modelle ölçün');
+      const lbl = [...el.querySelectorAll<HTMLLabelElement>('label')].find(l => l.textContent === s.label)!;
+      const cb = document.getElementById(lbl.htmlFor) as HTMLButtonElement | null;
+      expect(cb?.getAttribute('aria-checked')).toBe('false');
+      await act(async () => { cb!.click(); });
+      await tick();
+      expect(m.putSwitch).toHaveBeenLastCalledWith(s.field, true);
+    }
+    expect(m.putSwitch).toHaveBeenCalledTimes(4);
+    m.putToolDesc.mockClear(); m.putSwitch.mockClear();
+  });
   it('v0.10.2491 — sohbet akışı iki seçenek; alan yokken cevabın içinde; tek blok flow:block yazar', async () => {
     const el = await render();
     const radio = (label: string) => [...el.querySelectorAll<HTMLButtonElement>('[data-testid="cosre-flow-mode"] [role="radio"]')].find(b => b.textContent === label)!;

@@ -139,6 +139,8 @@ func listNamespacesTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_namespaces",
 		ShortDescription: "K8s namespace kataloğu (cluster başına workload/pod sayısı). 'X namespace'i hangi cluster'da?' sorusunun ilk adımı; ad yaklaşıksa bulanık eşleşir.",
+		WhenToUse:        "Finding a Kubernetes namespace and its cluster from a free-text name.",
+		WhenNot:          "Workloads inside a namespace; use list_workloads.",
 		Description: "List Kubernetes namespaces from the entity catalogue (kube-state-metrics via Thanos + spans, refreshed every ~60s), one row per cluster × namespace " +
 			"with workload and pod counts. Use it before list_workloads / list_pods when the operator names a namespace in free text: pass the phrase VERBATIM as `query` — " +
 			"substring match first, then token/fuzzy fallback (\"shop pay\" → \"shop-payment\"). The same namespace name may exist in several clusters; " +
@@ -297,6 +299,8 @@ func listWorkloadsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_workloads",
 		ShortDescription: "Namespace'in workload'ları (Deployment/StatefulSet/DaemonSet): pod sayısı, telemetri var/yok, karşılık gelen service.name'ler. 'X namespace'indeki servisler' sorusu.",
+		WhenToUse:        "Listing a namespace's workloads and the services they emit.",
+		WhenNot:          "Individual pods; use list_pods.",
 		Description: "List workloads (Deployment / StatefulSet / DaemonSet / Job) of a namespace from the entity catalogue with pod count, whether they emitted spans in the window " +
 			"(`telemetry`), the OTel service.name values seen from their pods, and span/error counts. Also returns `services_in_namespace` — every service.name seen in the " +
 			"namespace in the window (telemetry side, includes pods without a catalogued workload) — and `pods_without_workload` (pods known only from spans; " +
@@ -513,6 +517,8 @@ func listPodsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_pods",
 		ShortDescription: "Namespace ya da workload'ın pod'ları: node, telemetri gönderdiği service.name'ler, span/hata sayısı, son span zamanı. 'bunun pod'larını göster' sorusu.",
+		WhenToUse:        "Listing pods of a namespace or workload with node and span counts.",
+		WhenNot:          "Pod CPU/memory or JVM heap; use get_pod_health or cluster_metric.",
 		Description: "List pods of a namespace (optionally one workload) from the entity catalogue, enriched from spans in the window: node, service.name values emitted, " +
 			"span/error counts and the last span time. A pod with spans=0 exists in the catalogue but emitted nothing in the window — say so, do not call it missing. " +
 			"`workload` is the exact workload name (from list_workloads); `namespace` is required. Empty `cluster` = every enabled cluster. " +

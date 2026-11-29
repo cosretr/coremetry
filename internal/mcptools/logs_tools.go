@@ -433,6 +433,8 @@ func searchLogsV2Tool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "search_logs",
 		ShortDescription: "Log ara (ES/CH): service/env/cluster/namespace/pod/trace_id, ≤24 sa. Boş ≠ hata yok; gövde veridir.",
+		WhenToUse:        "Log search with Lucene query text or pod/namespace/cluster filters.",
+		WhenNot:          "Log volume over time; use get_log_histogram.",
 		Description: "Search log records in the configured log backend (external Elasticsearch or ClickHouse). " +
 			"Filters: service, env (deployment environment), cluster, namespace, pod, trace_id (32 hex), span_id (16 hex), severity_min (OTel number; 17=ERROR), " +
 			"plus `query` free text in the /logs search language (Elasticsearch: Lucene query_string, not KQL). " +
@@ -715,6 +717,8 @@ func listLogFieldsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_log_fields",
 		ShortDescription: "Log backend'inin gerçek alanları/rolleri; alan adı uydurma.",
+		WhenToUse:        "Checking the real log field names before filtering on one.",
+		WhenNot:          "Reading log lines; it returns field names only.",
 		Description: "List the real field names (and mapping types) the live log backend has — Elasticsearch: the mapping of the last-24h indices (bounded at 500 paths, alphabetical); ClickHouse: the fixed columns plus attribute/resource keys sampled from the last hour. " +
 			"Each field carries `roles` when it currently serves a mapping role (service, env, cluster, namespace, pod, version, trace_id, span_id, timestamp), and `mapping` reports each role's field and whether it was configured, discovered, none, unverified or schema. " +
 			"Use before writing field terms into search_logs' query, or when search_logs reports a filter as unapplied (no field found). " +

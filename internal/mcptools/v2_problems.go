@@ -304,6 +304,8 @@ func openProblemsTool(d Deps) mcp.Tool {
 		Name: OpenProblemsName,
 		ShortDescription: "Kullanıcının servislerindeki AÇIK Problem'ler (Problems rozetiyle aynı tür kümesi), P1 önce — " +
 			"Service sayfası şeridi / Inbox ile aynı okuma. Kapsamı sunucu koyar. \"Açık problemim var mı / ne alarm veriyor\" sorusunun girişi.",
+		WhenToUse: "'Do I have open problems': open problems on the caller's services, P1 first.",
+		WhenNot:   "Problems on any service; use list_problems.",
 		Description: "Return the OPEN Problems on the caller's services — the same Inbox pipeline the Service page attention strip and the Problems list / badge read (same default kinds: Problems only; items marked not-a-problem hidden, SLO burn-rate problems counted in `slo_burn_problems`; open anomalies reported separately as `open_signals`, never added to `total_open`), with priority (P1/P2/P3), severity, kind, service, a one-line reason, start time and a page_url per item. " +
 			"Use it for 'do I have open problems', 'what is alerting in my area'. Scope is filled by the server (team → owner OR sre services); pass `services`/`team` only when the user names them. Without scope the call fails with a named error: ask the user which team, never guess. " +
 			"`env` keeps items whose service ran in that environment in the last hour. Rows are Inbox-ordered; the body stays under 2 KB (at most 25 rows) and `total_open` is the Inbox count. " +

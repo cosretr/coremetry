@@ -732,6 +732,8 @@ func compareBaselineTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             CompareBaselineName,
 		ShortDescription: "Ne değişti / neden yavaşladı: servis ya da endpoint vs önceki dönem, dün, geçen hafta — RED farkı, değişen endpoint, yeni hata, deploy, bağımlılık; grafikli.",
+		WhenToUse:        "Answering 'what changed / why slower' for a service vs a past baseline.",
+		WhenNot:          "Before/after a specific deploy; use get_deploy_diff.",
 		Description: "Answer 'what changed / why did it get slower' for ONE service (optionally one endpoint) in one cheap call: compares the window ending at the chat's window end (range_s) against a baseline window and returns " +
 			"red (current vs baseline: calls, rate_per_s, error_rate_pct 0..100, p50/p95/p99 ms over the whole window; delta with rate_pct / p95_pct / p99_pct relative %, null when the baseline is 0, error_rate_pp in percentage points), " +
 			"changed (server-derived one-line findings — quote them, do not recompute), top_endpoints (≤5 most changed endpoints: latency | errors | traffic | new | gone), " +

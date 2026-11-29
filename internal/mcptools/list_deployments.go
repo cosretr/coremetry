@@ -163,6 +163,8 @@ func listDeploymentsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_deployments",
 		ShortDescription: "Pencerede NE DEPLOY EDİLDİ (span + operatör olayı + K8s rollout, kaynak etiketli). 'Neden arttı' sorusunda hata penceresiyle çağır.",
+		WhenToUse:        "What was deployed or rolled out in a window, incl. K8s rollouts.",
+		WhenNot:          "Before/after impact of one deploy; use get_deploy_diff.",
 		Description: "List what changed in a time window: inferred deploys (service.version transitions), operator deploy events and Kubernetes rollouts, " +
 			"merged newest-first with a `source` tag. Narrow by cluster and/or namespace (rollouts carry them; inferred deploys do NOT, so a namespace-only " +
 			"question is answered from rollouts and the payload says so in `scope`/`notes`) or by exact service. This is the shortest path for " +

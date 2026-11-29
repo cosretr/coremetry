@@ -567,6 +567,8 @@ func queryMetricInvestigateTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "query_metric",
 		ShortDescription: "Metrik serisi (VM/CH, ≤20×120); süzgeç gerçek etikete eşlenir, eşlenemeyen partial.",
+		WhenToUse:        "A time series of one exact metric name from the metric backend.",
+		WhenNot:          "Standard RED/JVM/pod trends; use query_metrics.",
 		Description: "Query one metric as time series from the live metric backend (VictoriaMetrics when the operator " +
 			"made it the metric store, else ClickHouse metric_points) and get at most 20 series x 120 points " +
 			"{t_iso (UTC bucket START), v}, one series per group_by combination (largest first). " +
@@ -1189,6 +1191,8 @@ func listMetricLabelsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "list_metric_labels",
 		ShortDescription: "Metriğin gerçek etiketleri/değerleri; etiket adı uydurma.",
+		WhenToUse:        "Checking a metric's real label names and values before filtering.",
+		WhenNot:          "Metric values; use query_metric.",
 		Description: "List the REAL label names a metric carries in the live metric backend (VictoriaMetrics /api/v1/labels, " +
 			"or ClickHouse data-point attribute keys), optionally the values of one `label` (max `limit`, default 50, " +
 			"max 100), plus `mapping`: which label each context role (service, env, cluster, namespace, pod, version) " +

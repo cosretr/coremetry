@@ -726,6 +726,8 @@ func dependencyPathTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             DependencyPathName,
 		ShortDescription: "Bağımlılık zinciri (≤3 atlama, aşağı/yukarı): kenar RED'i vs dün, olası kaynak + örnek trace, etki alanı.",
+		WhenToUse:        "Walking the dependency chain up to 3 hops to find the likely degraded source.",
+		WhenNot:          "A single hop of neighbours; use get_topology.",
 		Description: "Answer 'why is X slow — which dependency in the chain', 'hangi downstream yüzünden', 'who calls X / blast radius' by walking topology edges (calls, DB, messaging) up to depth 3 from ONE service. " +
 			"Returns downstream[] (≤12 edges, degraded first: from, to, to_kind, hop, source mv|vm, calls or rps vs ref, error_pct vs ref_error_pct, latency_ms vs ref_latency_ms, signals, deploys_in_window), " +
 			"likely_source (the deepest degraded edge on an all-degraded path from the service: edge, path, sample_trace_id, rollout_events) or null, and upstream (callers ranked by traffic, caller_degraded_too from the caller's own RED). " +

@@ -23,6 +23,7 @@ package mcptools
 //     commit'e ekle (ratchet bir daha o değerin üstüne çıkmaz).
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/mcp"
@@ -47,6 +48,12 @@ const (
 	// ve yerine geçen search_logs'u düşmeden toplamıştı.
 	chatCatalogV2ViewTools = 85
 	chatCatalogV2ViewBytes = 69731
+	// chatCatalogGuided* — v0.10.2493 (audit C3): aynı kataloglar
+	// toolDescriptions=v2 açıklamasıyla (ChatCatalogSizeGuided). Yalnız ayar
+	// açıkken modele gider; v1 pinleri yukarıda DEĞİŞMEDEN kalır. Büyüme =
+	// araç başına "\nUse when: …\nNot for: …" iki satırı.
+	chatCatalogGuidedFullBytes   = 78530
+	chatCatalogGuidedV2ViewBytes = 81418
 )
 
 func TestChatCatalogSizeRatchet(t *testing.T) {
@@ -62,8 +69,13 @@ func TestChatCatalogSizeRatchet(t *testing.T) {
 		{"v1 sohbet kataloğu (tam bağımlılık, full)", ChatToolListFor(d, "full"), chatCatalogFullTools, chatCatalogFullBytes, "chatCatalogFullTools", "chatCatalogFullBytes"},
 		{"v2 ek araçları", V2OnlyTools(d), chatCatalogV2ExtraTools, chatCatalogV2ExtraBytes, "chatCatalogV2ExtraTools", "chatCatalogV2ExtraBytes"},
 		{"v2 modelinin gördüğü katalog (tam bağımlılık, full)", V2ToolList(d, "full"), chatCatalogV2ViewTools, chatCatalogV2ViewBytes, "chatCatalogV2ViewTools", "chatCatalogV2ViewBytes"},
+		{"v1 sohbet kataloğu, rehberli açıklama (toolDescriptions=v2)", ChatToolListFor(d, "full"), chatCatalogFullTools, chatCatalogGuidedFullBytes, "chatCatalogFullTools", "chatCatalogGuidedFullBytes"},
+		{"v2 modelinin gördüğü katalog, rehberli açıklama (toolDescriptions=v2)", V2ToolList(d, "full"), chatCatalogV2ViewTools, chatCatalogGuidedV2ViewBytes, "chatCatalogV2ViewTools", "chatCatalogGuidedV2ViewBytes"},
 	} {
 		got := ChatCatalogSize(tc.tools)
+		if strings.Contains(tc.bytesName, "Guided") {
+			got = ChatCatalogSizeGuided(tc.tools)
+		}
 		switch {
 		case got.Tools > tc.pinTools:
 			t.Errorf("%s BÜYÜDÜ: %d araç > taban %d. Model her turda tüm kataloğu okur; yeni aracı sohbet kataloğuna eklemeden önce bu dosyanın başlığını oku. Bilinçliyse %s = %d yap ve gerekçeyi commit'e yaz.",

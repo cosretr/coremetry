@@ -101,16 +101,21 @@ func TestChatLoopWiresCatalogAndResultBudget(t *testing.T) {
 	}
 	src := stripGoComments(string(b))
 	// v0.10.1302 — yerli araçlar araç setine göre ChatDescriptionFor (⟦full|simple⟧).
-	if !strings.Contains(src, "Description: t.ChatDescriptionFor(simpleTools)") {
+	// v0.10.2493 (audit C3) — açıklama chatToolSpecDescription'dan geçer:
+	// v1 = ChatDescriptionFor(simple), v2 = ChatDescriptionGuidedFor(simple).
+	if !strings.Contains(src, "Description: chatToolSpecDescription(t, simpleTools, guidedDesc)") {
 		t.Error("sohbet spec'i KOMPAKT kataloğu araç setine göre kullanmıyor — " +
-			"copilot.ToolSpec{… Description: t.ChatDescriptionFor(simpleTools) …} bekleniyor")
+			"copilot.ToolSpec{… Description: chatToolSpecDescription(t, simpleTools, guidedDesc) …} bekleniyor")
+	}
+	if g, err := os.ReadFile("chat_tool_guidance.go"); err != nil || !strings.Contains(stripGoComments(string(g)), "return t.ChatDescriptionFor(simple)") {
+		t.Error("chatToolSpecDescription v1 yolu ChatDescriptionFor(simple) dönmüyor")
 	}
 	if strings.Contains(src, "Description: t.Description") {
 		t.Error("tam İngilizce açıklama hâlâ spec'e giriyor — her tur ~24 KB")
 	}
 	// araç seti dilim 4 — kapı clampToolResultForLoop: v1 sabit rune yolu
 	// (clampToolResultForModel), v2 `ai.loopBudget` bayt tavanı.
-	const clampCall = "clampToolResultForLoopScaled(v2Plan, tr.Content, evScale)" // v0.10.2378 — kanıt ölçeği
+	const clampCall = "srs.clampForLoop(v2Plan, tc.Name, tr.Content, evScale)" // v0.10.2378 — kanıt ölçeği; v0.10.2493 — C5 sarmalayıcı (içinde clampToolResultForLoopScaled, chat_stored_results_test.go)
 	if !strings.Contains(src, clampCall) {
 		t.Fatal("tool sonucu MODEL bütçesine indirilmiyor — " + clampCall + " bekleniyor")
 	}

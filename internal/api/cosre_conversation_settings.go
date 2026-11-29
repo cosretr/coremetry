@@ -21,8 +21,14 @@ package api
 // v0.10.2473 — `statusLine` (araç turu ara durum cümlesi; style'dan ayrıldı, varsayılan açık).
 // v0.10.2480 — `traceExplainStyle` anlatim | bolumlu (trace açıklaması biçimi;
 // varsayılan anlatim, trace_explain_narrative.go).
+// v0.10.2493 — `toolDescriptions` v1 | v2 (audit C3; araç açıklamasına
+// "ne zaman / ne zaman değil"; varsayılan v1 = istek bayt aynı).
+// v0.10.2493 — `storedResults` (yakınsama audit'i C5): kırpılan araç sonucu
+// read_stored_result ile geri okunur (chat_stored_results.go; varsayılan kapalı).
 // v0.10.2355 — `evidence` off | shadow | on (investigation-design karar 25, S1;
 // varsayılan off): kapsam kararı chat_scope_decision.go.
+// v0.10.2493 — `evidenceRules` (yakınsama audit'i C8): döngü istemine kanıt
+// disiplini eki (chat_evidence_rules.go); varsayılan kapalı, arayüz yok.
 
 import (
 	"context"
@@ -71,13 +77,18 @@ type cosreConversationPut struct {
 	StatusLine    *bool     `json:"statusLine"`        // v0.10.2473 — ara durum cümlesi
 	TraceStyle    *string   `json:"traceExplainStyle"` // v0.10.2480 — anlatim | bolumlu
 	Flow          *string   `json:"flow"`              // v0.10.2491 — inline | block
+	EvidenceRules *bool     `json:"evidenceRules"`     // v0.10.2493 — C8 kanıt disiplini eki
+	ToolDesc      *string   `json:"toolDescriptions"`  // v0.10.2493 — v1 | v2
+	StuckHint     *bool     `json:"stuckHint"`         // v0.10.2493 — tıkanma ipucu (C4)
+	StoredResults *bool     `json:"storedResults"`     // v0.10.2493 — C5
+	ParallelTools *bool     `json:"parallelTools"`     // v0.10.2493 — C6 eşzamanlı salt-okur araçlar
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; ayrılmış
 // alanlar bu sürümde yalnız kapalı değerlerini alabilir.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil {
-		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle ya da flow alanı zorunlu")
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil {
+		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults ya da parallelTools alanı zorunlu")
 	}
 	out := cur
 	if in.State != nil {
@@ -126,6 +137,24 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 		}
 		out.Flow = *in.Flow
 	}
+	if in.EvidenceRules != nil { // v0.10.2493 — C8 (chat_evidence_rules.go); varsayılan kapalı
+		out.EvidenceRules = *in.EvidenceRules
+	}
+	if in.ToolDesc != nil { // v0.10.2493
+		if !chstore.ValidCosreToolDescriptions(*in.ToolDesc) {
+			return cur, fmt.Errorf("toolDescriptions: v1 | v2")
+		}
+		out.ToolDescriptions = *in.ToolDesc
+	}
+	if in.StuckHint != nil {
+		out.StuckHint = *in.StuckHint // v0.10.2493 — C4; varsayılan kapalı
+	}
+	if in.StoredResults != nil { // v0.10.2493
+		out.StoredResults = *in.StoredResults
+	}
+	if in.ParallelTools != nil { // v0.10.2493
+		out.ParallelTools = *in.ParallelTools
+	}
 	return out, nil
 }
 
@@ -161,8 +190,8 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 	}
 	chstore.SetCosreConversation(saved) // sahte depo testleri için de yayınla
 	s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
-		fmt.Sprintf(`{"before":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q},"after":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q}}`,
-			prev.State, prev.Style, prev.Verification, len(prev.BannedPhrases), prev.Interaction, prev.Evidence, prev.StatusLine, prev.TraceExplainStyle, prev.Flow,
-			saved.State, saved.Style, saved.Verification, len(saved.BannedPhrases), saved.Interaction, saved.Evidence, saved.StatusLine, saved.TraceExplainStyle, saved.Flow))
+		fmt.Sprintf(`{"before":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q,"evidenceRules":%v,"toolDescriptions":%q,"stuckHint":%v,"storedResults":%v,"parallelTools":%v},"after":{"state":%v,"style":%v,"verification":%q,"bannedPhrases":%d,"interaction":%q,"evidence":%q,"statusLine":%v,"traceExplainStyle":%q,"flow":%q,"evidenceRules":%v,"toolDescriptions":%q,"stuckHint":%v,"storedResults":%v,"parallelTools":%v}}`,
+			prev.State, prev.Style, prev.Verification, len(prev.BannedPhrases), prev.Interaction, prev.Evidence, prev.StatusLine, prev.TraceExplainStyle, prev.Flow, prev.EvidenceRules, prev.ToolDescriptions, prev.StuckHint, prev.StoredResults, prev.ParallelTools,
+			saved.State, saved.Style, saved.Verification, len(saved.BannedPhrases), saved.Interaction, saved.Evidence, saved.StatusLine, saved.TraceExplainStyle, saved.Flow, saved.EvidenceRules, saved.ToolDescriptions, saved.StuckHint, saved.StoredResults, saved.ParallelTools))
 	writeJSON(w, saved)
 }

@@ -1483,6 +1483,15 @@ export const api = {
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ flow }),
     }),
+  // v0.10.2493 — yakınsama audit'i anahtarları (hepsi varsayılan kapalı / v1); tek alanlık PUT.
+  putCosreConversationToolDescriptions: (toolDescriptions: 'v1' | 'v2') =>
+    request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toolDescriptions }),
+    }),
+  putCosreConversationSwitch: (field: 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools', on: boolean) =>
+    request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }),
+    }),
   // v0.10.2473 — araç turu ara durum cümlesi (style'dan ayrı; varsayılan açık).
   putCosreConversationStatusLine: (statusLine: boolean) =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {

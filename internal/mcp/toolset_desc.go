@@ -36,6 +36,24 @@ func (t Tool) ChatDescriptionFor(simple bool) string {
 	return RenderToolsetMarkers(t.ShortDescription, simple)
 }
 
+// ChatDescriptionGuidedFor — v0.10.2493 (audit C3): ChatDescriptionFor +
+// iki rehber cümlesi, sabit biçim:
+//
+//	<açıklama>\nUse when: <WhenToUse>\nNot for: <WhenNot>
+//
+// Alanlardan biri boşsa o satır yazılmaz; ikisi de boşsa ChatDescriptionFor
+// aynen döner. İşaretler araç setine göre çözülür. SAF.
+func (t Tool) ChatDescriptionGuidedFor(simple bool) string {
+	d := t.ChatDescriptionFor(simple)
+	if t.WhenToUse != "" {
+		d += "\nUse when: " + RenderToolsetMarkers(t.WhenToUse, simple)
+	}
+	if t.WhenNot != "" {
+		d += "\nNot for: " + RenderToolsetMarkers(t.WhenNot, simple)
+	}
+	return d
+}
+
 // RenderToolsetMarkers — SAF: ⟦full|simple⟧ işaretlerini çözer. İşaretsiz
 // metin aynen döner.
 func RenderToolsetMarkers(s string, simple bool) string {

@@ -206,6 +206,10 @@ type planInput struct {
 	// Pack — v0.10.1494: Context Pack açık (nil = kapalı → paket adımları
 	// planlanmaz, plan bayt bayt eski).
 	Pack *ContextPackSettings
+	// ErrorDetail — v0.10.2493 (R2): sre_agent.errorDetailRead — paket
+	// kapalıyken de YALNIZ errors adımı (aynı istek, aynı tavan). false →
+	// plan bayt bayt eski. Paket açıkken etkisiz (adım zaten var).
+	ErrorDetail bool
 }
 
 // planSteps — SAF: problem + (varsa) sentezleyici hipotezi → adımlar.
@@ -268,13 +272,20 @@ func planSteps(p chstore.Problem, hyp *chstore.RootCauseHypothesis, in planInput
 	}})
 	if pk := in.Pack; pk != nil && svc != "" {
 		steps = append(steps,
-			StepSpec{Name: stepErrors, Wave: 1, Cap: capErrors, Errors: &errorsRequest{Service: svc, From: from, To: to}},
+			errorsSpec(svc, from, to),
 			StepSpec{Name: stepBaseline, Wave: 2, Cap: capBaseline, Baseline: &baselineRequest{Service: svc, Env: in.Env, From: from, To: to,
 				Kinds: append([]string(nil), pk.Baselines...), StartNs: start.UnixNano(), Now: in.Now.UTC()}},
 			StepSpec{Name: stepAnomalies, Wave: 2, Cap: capAnomalies, Anomalies: &anomaliesRequest{Service: svc, From: from, To: to, TopN: pk.TopAnomalies}},
 		)
+	} else if in.ErrorDetail && svc != "" {
+		steps = append(steps, errorsSpec(svc, from, to))
 	}
 	return steps
+}
+
+// errorsSpec — hata ayrıntısı adımı (paket ve errorDetailRead ortak; dalga 1).
+func errorsSpec(svc string, from, to time.Time) StepSpec {
+	return StepSpec{Name: stepErrors, Wave: 1, Cap: capErrors, Errors: &errorsRequest{Service: svc, From: from, To: to}}
 }
 
 // nodeSpec — tembel node adımı (dalga 3; needsNodeCheck karar verir).

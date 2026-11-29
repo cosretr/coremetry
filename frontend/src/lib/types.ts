@@ -9551,6 +9551,13 @@ export interface CosreConversationSettings {
   traceExplainStyle?: 'anlatim' | 'bolumlu';
   /** v0.10.2491 — sohbet akışı: inline (varsayılan; araç grupları cevabın içinde) | block (tek adım bloğu). */
   flow?: 'inline' | 'block';
+  /** v0.10.2493 (yakınsama audit'i C3) — araç açıklaması: v1 (varsayılan) | v2 ("ne zaman / ne zaman değil"). */
+  toolDescriptions?: 'v1' | 'v2';
+  /** v0.10.2493 — C8 kanıt disiplini istem eki, C4 tıkanma ipucu, C5 saklanan sonuç, C6 eşzamanlı salt-okur araçlar; hepsi varsayılan kapalı. */
+  evidenceRules?: boolean;
+  stuckHint?: boolean;
+  storedResults?: boolean;
+  parallelTools?: boolean;
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -13179,6 +13186,10 @@ export interface SRESettings {
   graphOrigin?: boolean;
   impactEvents?: boolean;
   similarCases?: boolean;
+  /** v0.10.2493 — hata ayrıntısı okuması Context Pack'ten bağımsız; yok = KAPALI. */
+  errorDetailRead?: boolean;
+  /** v0.10.2493 — gölge karar kaydı (mesaj sınıfı, boş kaynak, güven tavanı); yok = KAPALI. */
+  shadowVerdict?: boolean;
   updatedBy?: string;
   updatedAt?: number; // unix ns
 }

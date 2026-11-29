@@ -45,3 +45,14 @@ func ChatCatalogSize(tools []mcp.Tool) CatalogSize {
 	}
 	return c
 }
+
+// ChatCatalogSizeGuided — v0.10.2493 (audit C3): aynı sayım, açıklama
+// toolDescriptions=v2 görünümüyle (ChatDescriptionGuidedFor(false): bugünkü
+// açıklama + "Use when / Not for" satırları). Ratchet'te ayrı satır.
+func ChatCatalogSizeGuided(tools []mcp.Tool) CatalogSize {
+	var c CatalogSize
+	for _, t := range tools {
+		c.Add(t.ChatDescriptionGuidedFor(false), t.InputSchema)
+	}
+	return c
+}

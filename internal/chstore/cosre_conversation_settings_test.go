@@ -7,6 +7,24 @@ import (
 	"testing"
 )
 
+// TestCosreConversationStuckHint — v0.10.2493 (C4): blob yok / alan yok =
+// kapalı; true korunur ve yazım-okuma turunda kalır.
+func TestCosreConversationStuckHint(t *testing.T) {
+	for raw, want := range map[string]bool{``: false, `{"state":true}`: false, `{"stuckHint":true}`: true, `{"stuckHint":false}`: false} {
+		c, ok := parseCosreConversation([]byte(raw))
+		if !ok || c.StuckHint != want {
+			t.Errorf("%q → %v (ok=%v), want %v", raw, c.StuckHint, ok, want)
+		}
+	}
+	if DefaultCosreConversation().StuckHint {
+		t.Fatal("varsayılan açık")
+	}
+	b, _ := json.Marshal(CosreConversation{StuckHint: true})
+	if c, _ := parseCosreConversation(b); !c.StuckHint {
+		t.Fatalf("yazım-okuma turunda düştü: %s", b)
+	}
+}
+
 // TestCosreConversationFlow — v0.10.2491: blob yok / alan yok / bilinmeyen
 // değer = inline; block korunur; SetCosreConversation geçersizi düzeltir.
 func TestCosreConversationFlow(t *testing.T) {
@@ -26,6 +44,92 @@ func TestCosreConversationFlow(t *testing.T) {
 	SetCosreConversation(CosreConversation{Flow: "?"})
 	if CurrentCosreConversation().Flow != CosreFlowInline {
 		t.Fatal("geçersiz flow inline'a düşmeli")
+	}
+}
+
+// TestCosreConversationEvidenceRules — v0.10.2493 (C8): blob yok / alan yok =
+// kapalı; açık değer korunur ve yazımda geri okunur.
+func TestCosreConversationEvidenceRules(t *testing.T) {
+	for raw, want := range map[string]bool{
+		``:                        false,
+		`{"state":true}`:          false,
+		`{"evidenceRules":true}`:  true,
+		`{"evidenceRules":false}`: false,
+	} {
+		c, ok := parseCosreConversation([]byte(raw))
+		if !ok || c.EvidenceRules != want {
+			t.Errorf("%q → %v (ok=%v), want %v", raw, c.EvidenceRules, ok, want)
+		}
+	}
+	b, _ := json.Marshal(CosreConversation{EvidenceRules: true})
+	if c, _ := parseCosreConversation(b); !c.EvidenceRules || !strings.Contains(string(b), `"evidenceRules":true`) {
+		t.Fatalf("gidiş-dönüş: %s", b)
+	}
+}
+
+// TestCosreConversationToolDescriptions — v0.10.2493 (audit C3): blob yok /
+// alan yok / bilinmeyen değer = v1; v2 korunur ve yazımda geri okunur.
+func TestCosreConversationToolDescriptions(t *testing.T) {
+	for raw, want := range map[string]string{
+		``:                          CosreToolDescV1,
+		`{"state":true}`:            CosreToolDescV1,
+		`{"toolDescriptions":"v2"}`: CosreToolDescV2,
+		`{"toolDescriptions":"v3"}`: CosreToolDescV1,
+		`{"toolDescriptions":""}`:   CosreToolDescV1,
+		`{"toolDescriptions":"V2"}`: CosreToolDescV1,
+	} {
+		c, ok := parseCosreConversation([]byte(raw))
+		if !ok || c.ToolDescriptions != want {
+			t.Errorf("%q → %q (ok=%v), want %q", raw, c.ToolDescriptions, ok, want)
+		}
+	}
+	b, _ := json.Marshal(CosreConversation{ToolDescriptions: CosreToolDescV2})
+	if c, ok := parseCosreConversation(b); !ok || c.ToolDescriptions != CosreToolDescV2 {
+		t.Fatalf("v2 yazım/okuma turu: %s → %+v", b, c)
+	}
+	prev := CurrentCosreConversation()
+	t.Cleanup(func() { SetCosreConversation(prev) })
+	SetCosreConversation(CosreConversation{ToolDescriptions: "?"})
+	if CurrentCosreConversation().ToolDescriptions != CosreToolDescV1 {
+		t.Fatal("geçersiz toolDescriptions v1'e düşmeli")
+	}
+}
+
+// TestCosreConversationStoredResults — v0.10.2493 (C5): blob yok / alan yok =
+// kapalı; açık değer korunur ve yazım turunda kaybolmaz.
+func TestCosreConversationStoredResults(t *testing.T) {
+	for raw, want := range map[string]bool{
+		``:                        false,
+		`{"state":true}`:          false,
+		`{"storedResults":true}`:  true,
+		`{"storedResults":false}`: false,
+	} {
+		c, ok := parseCosreConversation([]byte(raw))
+		if !ok || c.StoredResults != want {
+			t.Errorf("%q → %v (ok=%v), want %v", raw, c.StoredResults, ok, want)
+		}
+	}
+	if DefaultCosreConversation().StoredResults {
+		t.Fatal("varsayılan kapalı olmalı")
+	}
+	b, _ := json.Marshal(CosreConversation{StoredResults: true})
+	if c, _ := parseCosreConversation(b); !c.StoredResults {
+		t.Fatal("yazılan blob geri okununca açık kalmalı")
+	}
+}
+
+// TestCosreConversationParallelTools — v0.10.2493 (C6): blob yok / alan yok =
+// kapalı; açık değer korunur ve yazılan blob geri okunur.
+func TestCosreConversationParallelTools(t *testing.T) {
+	for raw, want := range map[string]bool{``: false, `{"state":true}`: false, `{"parallelTools":true}`: true, `{"parallelTools":false}`: false} {
+		c, ok := parseCosreConversation([]byte(raw))
+		if !ok || c.ParallelTools != want {
+			t.Errorf("%q → %v (ok=%v), want %v", raw, c.ParallelTools, ok, want)
+		}
+	}
+	b, _ := json.Marshal(CosreConversation{ParallelTools: true})
+	if c, _ := parseCosreConversation(b); !c.ParallelTools {
+		t.Fatal("yazılan blob geri okunmalı")
 	}
 }
 

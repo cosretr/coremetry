@@ -1792,6 +1792,8 @@ func pivotFromTraceTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             PivotFromTraceName,
 		ShortDescription: "Trace→pod→JVM→log pivotu tek çağrıda: trace_id ya da service (en yavaş seçilir). Halka başına durum, bulgular, playbook.",
+		WhenToUse:        "One-call trace to pod, JVM and logs pivot for a trace or a service's slowest trace.",
+		WhenNot:          "Just the span waterfall; use get_trace.",
 		MinRole:          "",
 		Description: "Cross-signal pivot in ONE deterministic call: trace → its pods (Thanos CPU/memory/limits/restarts, cluster-mapped) → " +
 			"the same pods' JVM heap/GC (OTel runtime metrics; JMX is not queried) → the trace's logs (±5 min, ≤12 by severity) → " +

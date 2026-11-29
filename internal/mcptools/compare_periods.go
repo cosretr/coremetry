@@ -632,6 +632,8 @@ func comparePeriodsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "compare_periods",
 		ShortDescription: "Sorun vs referans pencere (önceki/dün/hafta): RED, pencere p95, operasyon karışımı, bağımlılık, pod, sürüm; çok ortamda env şart.",
+		WhenToUse:        "Comparing one service's incident window to a reference window in depth.",
+		WhenNot:          "A quick fleet-wide change ranking; use get_correlated_changes.",
 		Description: "Compare ONE service between a problem window and a reference window and get, per period: requests (ENTRY spans only: kind server + consumer), rate_per_s, errors, error_rate_pct (percent, 0..100), " +
 			"p50_ms/p95_ms/p99_ms computed over the WHOLE window — a tdigest merge of spanmetrics_1m states, or one quantileTDigest over raw spans (never an average of bucket percentiles; percentile_method + read_source say which), samples + low_sample (<50), " +
 			"coverage (fraction of 5-minute buckets with data), top_operations (≤10: count, share, error_rate_pct, p95), dependencies (≤10 downstream targets seen from this service's client/producer spans: db / messaging / service, calls, error_rate_pct, p95 as seen by the caller), " +

@@ -40,6 +40,8 @@ func setContextTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "set_context",
 		ShortDescription: "Sohbetin AKTİF çalışma kümesini günceller (cluster, namespace, workload, servis, pod, pencere, yalnız-hata, süzgeçler). Her çözüm/aramadan sonra değişeni yaz; hafızana güvenme.",
+		WhenToUse:        "After resolving an entity or search, record what changed in the working set.",
+		WhenNot:          "Reading the context; use get_context.",
 		Description: "Update the conversation's active context stored on the server — the working set later turns resolve against (\"onun içinde\", \"aynı filtreyle\", \"son 1 saate genişlet\"). " +
 			"Pass ONLY the fields that changed; unknown fields are rejected. Call it after every successful entity resolution or search. range_s marks the window as explicit " +
 			"(it then beats the screen range). Returns the full context.",
@@ -71,6 +73,8 @@ func getContextTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_context",
 		ShortDescription: "Sohbetin aktif çalışma kümesini okur (sunucuda tutulur). Bir tool argümanı boşsa önce buraya bak; önceki turları hatırlamaya çalışma.",
+		WhenToUse:        "Filling an empty tool argument from the conversation's working set.",
+		WhenNot:          "Changing it; use set_context or clear_context.",
 		Description: "Read the conversation's active context (cluster, namespace, workload, service, pod, range_s, errors_only, filters, search_text, last_intent) stored on the server. " +
 			"Use it to fill empty tool arguments instead of relying on your memory of earlier turns. Empty object = nothing set yet.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
@@ -92,6 +96,8 @@ func clearContextTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "clear_context",
 		ShortDescription: "Aktif çalışma kümesinden alan(lar)ı siler; alan verilmezse hepsini. Operatör konu değiştirdiğinde varlık alanlarını sil, pencereyi koru.",
+		WhenToUse:        "The user switched subject; clear entity fields from the working set.",
+		WhenNot:          "Updating fields; use set_context.",
 		Description: "Clear fields of the conversation's active context (fields[]: cluster, namespace, workload, service, pod, range_s, errors_only, filters, search_text). " +
 			"No fields = clear everything. When the operator switches subject, clear the entity fields but keep range_s unless they changed it.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{"fields": map[string]any{

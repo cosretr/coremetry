@@ -361,6 +361,8 @@ func listMyServicesTool(d Deps) mcp.Tool {
 		ShortDescription: "Kullanıcının KENDİ servisleri (takımın ownerTeam VEYA sreTeam'i) ve RED'i, en çok hata alan önce. " +
 			"\"Benim servislerim / bugün ne bozuldu\" sorusunun girişi; kapsamı sunucu koyar (services/team verme). " +
 			"Kapsam yoksa hata döner: kullanıcıya hangi takım olduğunu sor. env verilirse o ortamın RED'i; satırda açık Problem sayısı.",
+		WhenToUse: "'What is broken in my services': the caller's own services with RED.",
+		WhenNot:   "Another team's services; use get_team_services.",
 		Description: "Return the CALLER's own services — every service whose catalog ownerTeam OR sreTeam is the caller's team — with RED numbers over the window: error rate, error count, span volume, p99 latency. " +
 			"Use it FIRST for 'what is broken in my services', 'is anything failing in my area since 14:00', then drill into the worst row with get_service_health / query_traces / query_logs. " +
 			"Scope is injected by the chat loop (the user's team from the directory): you do not need to pass `services` or `team`; pass them only when the user explicitly names other services or a team. " +

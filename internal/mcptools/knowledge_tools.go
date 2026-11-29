@@ -228,6 +228,8 @@ func getRunbookTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_runbook",
 		ShortDescription: "Problem/kural/servis/id'den runbook içeriği; dış URL'de adres.",
+		WhenToUse:        "Fetching the runbook of a problem, rule, service or runbook id.",
+		WhenNot:          "Searching docs by keyword; use search_knowledge.",
 		Description:      "Resolve and return the runbook for a Problem, an alert rule, a service, or a runbook id — the same precedence the problem drawer uses (rule runbookUrl → service metadata runbookUrl). When the URL points at this install's runbook page the CONTENT is returned (title, description, ordered steps with instructions/expected outcome, labels, href); when it is an external URL only the address is returned (found=true, external=true) — do not invent its contents. Use when the user asks 'what does the runbook say / how do we handle this'. Read-only, one or two lookups. found=false when nothing is attached.",
 		InputSchema: map[string]any{
 			"type": "object",
@@ -336,6 +338,8 @@ func searchKnowledgeTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "search_knowledge",
 		ShortDescription: "Runbook ve belgelerde lexical arama; kaynak, link, skor döner.",
+		WhenToUse:        "Keyword search over runbooks and uploaded documents.",
+		WhenNot:          "A runbook for a known problem or service; use get_runbook.",
 		Description:      "Lexical (keyword) search across this install's knowledge: runbooks (title, description, labels, step text) and RAG documents (uploaded/URL chunks, token match — no embedding required). Each row carries source (runbook|document), title, a 500-char snippet around the first match, href and a 0-1 score (matched-term ratio; runbook title match +0.25). Use for 'is there a runbook / doc about X' before answering from memory; follow a runbook row with get_runbook(runbook_id). Bounded: ≤10 rows, ≤12 query terms, documents capped at 20 chunks server-side. Empty result means no matching text — say so.",
 		InputSchema: map[string]any{
 			"type": "object",

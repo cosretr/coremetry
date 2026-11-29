@@ -436,6 +436,8 @@ func traceWhereTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             TraceWhereName,
 		ShortDescription: "Hata/timeout hangi pod/cluster'dan, hangi MQ uzamış, hata X'ten mi, dış çağrı var mı: trace_id ya da servis+mode.",
+		WhenToUse:        "Locating which pod, cluster, peer or queue an error or timeout came from.",
+		WhenNot:          "Error-rate trends; use get_service_health or compare_baseline.",
 		Description: "Locate WHERE in the system something happened, with evidence per span: service, pod (host_name / k8s.pod.name), cluster, peer (messaging destination / db / peer.service / server.address), duration, self time and status. " +
 			"Two modes. (1) trace_id (32 hex): returns error_origin (failing spans with no failing child, deepest first — 'which pod did the timeout / error come from', 'did the error come from <downstream>'), " +
 			"timeouts, external_calls (client/producer spans with no instrumented server behind them — 'is there an external call'), messaging (per destination total/max ms — 'which queue was slow'), " +
