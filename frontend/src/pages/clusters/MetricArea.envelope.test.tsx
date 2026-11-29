@@ -78,11 +78,11 @@ describe('MetricArea zarf kipi (S8)', () => {
     expect((seen.mlc[0].series as unknown[]).length).toBe(12);
   });
 
-  it('Infrastructure: yalnız Router / HAProxy üçlüsü zarf ister', () => {
+  // v0.10.2502 (operatör: "kötü duruyor") — Router / HAProxy üçlüsü zarftan çıktı: CPU / Memory ile aynı grafik.
+  it('Infrastructure: hiçbir kart zarf istemez; Router / HAProxy üçlüsü y tabanı 0', () => {
     const src = readFileSync(resolve(__dirname, '../service/ServiceInfraTab.tsx'), 'utf8');
-    expect(src.match(/seriesName="(2xx|5xx|latency)"[^\n]* envelope/g)?.length).toBe(3);
-    expect(src).not.toMatch(/seriesName="(CPU|Memory)"[^\n]* envelope/);
-    expect(src.match(/ envelope\b/g)?.length).toBe(3);
+    expect(src.match(/seriesName="(2xx|5xx|latency)"[^\n]* zeroBase/g)?.length).toBe(3);
+    expect(src).not.toMatch(/seriesName="[^"]+"[^\n]* envelope\b/);
   });
 
   it('zarf paneli tembel: MetricArea uPlot motorunu statik içe aktarmaz', () => {

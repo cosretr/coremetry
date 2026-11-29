@@ -568,23 +568,26 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                 title="Kaynak: OpenShift router'ının (HAProxy) backend metrikleri, Thanos üzerinden. Namespace kapsamlı — servisin route'u değil, namespace'in tüm route'ları.">
                 ns: {effNs} · {scopeLabel}
               </span>} />
+            {/* v0.10.2502 (operatör: "kötü duruyor") — zarf kipi (gri alan + aynı renkte iki çizgi, ayrı çizim
+                motoru) bu üçlüden kalktı: üstteki CPU / Memory kartlarıyla AYNI grafik — en yüksek route'lar adıyla,
+                gerisi "+N seri katlandı", Series tablosu, y tabanı 0. */}
             <div className="grid-3 infra-charts">
               <ChartSlot q={agg2xx}>
                 <MetricArea title={`HTTP 2xx (req/s)${clampSuffix(clamped)}`}
                   subtitle="haproxy_backend_http_responses_total{code=2xx} · by route"
-                  series={hap2xx} seriesName="2xx" envelope
+                  series={hap2xx} seriesName="2xx" zeroBase
                   onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} />
               </ChartSlot>
               <ChartSlot q={agg5xx}>
                 <MetricArea title={`HTTP 5xx (req/s)${clampSuffix(clamped)}`}
                   subtitle="haproxy_backend_http_responses_total{code=5xx} · by route"
-                  series={hap5xx} seriesName="5xx" envelope
+                  series={hap5xx} seriesName="5xx" zeroBase
                   onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} />
               </ChartSlot>
               <ChartSlot q={aggLat}>
                 <MetricArea title={`Backend gecikme (ms)${clampSuffix(clamped)}`}
                   subtitle="haproxy_backend_http_average_response_latency_milliseconds · by route"
-                  series={hapLat} seriesName="latency" unit="ms" envelope
+                  series={hapLat} seriesName="latency" unit="ms" zeroBase
                   onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} />
               </ChartSlot>
             </div>

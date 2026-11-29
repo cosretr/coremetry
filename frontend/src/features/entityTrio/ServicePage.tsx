@@ -296,10 +296,13 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
               aria-pressed={pinned} onClick={() => setPinned(toggleServicePin(service))}>{pinned ? '★' : '☆'}</Button>
             <ServiceCatalogPill service={service} />
             <ServiceHealthcheckButton service={service} env={w.env} />
-            {/* Klasik başlığın "⋮ Traces" düğmesi AYNEN (aynı DrillButton, aynı hedef / range / env + cluster taşıma). */}
-            <DrillButton to="/traces" params={{ service }} range={w.range} carry={SERVICE_PIVOT_CARRY} variant="subtle"
-              title={tl('svc.drill.tracesTip')} label={`⋮ ${tl('nav.traces')}`} />
           </>
+        ),
+        // Klasik başlığın "⋮ Traces" düğmesi AYNEN (aynı DrillButton, aynı hedef / range / env + cluster taşıma);
+        // v0.10.2501: grubun en sağında, Open in'in yanında.
+        actionsEnd: (
+          <DrillButton to="/traces" params={{ service }} range={w.range} carry={SERVICE_PIVOT_CARRY} variant="subtle"
+            title={tl('svc.drill.tracesTip')} label={`⋮ ${tl('nav.traces')}`} />
         ),
         extraLinks: [
           { label: s('ln.backtrace'), href: `/service/backtrace?name=${encodeURIComponent(service)}${nav.keepQs ? `&${nav.keepQs}` : ''}` },

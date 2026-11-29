@@ -31,7 +31,8 @@
 .trio-kpi { display: flex; flex-direction: column; min-width: 72px; }
 .trio-kpi__l { color: var(--text3); font-size: var(--fs-sm); }
 .trio-kpi__v { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.trio-eh__act { display: flex; align-items: center; gap: 6px; }
+/* v0.10.2501 — satır kırılsa da düğmeler sağa dayalı. */
+.trio-eh__act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
 .trio-eh__r2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--text2); font-size: var(--fs-sm); }
 .trio-eh__r2 b { color: var(--text3); font-weight: 400; margin-right: 6px; }
 .trio-hd { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); white-space: nowrap; font-size: var(--fs-sm); }

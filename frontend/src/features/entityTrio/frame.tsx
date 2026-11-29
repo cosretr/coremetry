@@ -107,6 +107,8 @@ export interface HeadInfo {
   icon?: ReactNode;
   /** Klasik sayfanın başlık eylemleri (CoSRE'ye sor, alarm, sağlık kontrolü …) — aynı bileşenler. */
   actions?: ReactNode;
+  /** v0.10.2501 — grubun EN SAĞINDA duran eylem (servis: "⋮ Traces", Open in'in yanında). */
+  actionsEnd?: ReactNode;
   /** "Şurada aç" menüsüne klasik pivotlar (Traces / Logs / Backtrace / Explore …). */
   extraLinks?: { label: string; href: string }[];
 }
@@ -172,6 +174,11 @@ function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: string 
         </div>
         <div className="trio-eh__act">
           {head.actions}
+          {/* v0.10.2498 — görünür "Klasik görünüm": bu tarayıcıyı klasik sayfaya çevirir (adres aynı kalır). */}
+          <EntityViewSwitch kind={k} to="classic" />
+          <Button type="button" variant="outline" size="icon-sm" aria-label={s('h.info')} title={s('h.info')} aria-pressed={nav.state.panel === 'info'}
+            onClick={() => nav.go(nav.href({ panel: nav.state.panel === 'info' ? '' : 'info' }), true)}>ⓘ</Button>
+          {/* v0.10.2501 — operatör: gezinme menüleri grubun sağ ucunda, Traces en sağda. */}
           <Menu label={`${s('h.stack')} ▾`} wide><StackList lines={head.stack} /></Menu>
           <Menu label={`${s('h.openIn')} ▾`}>
               {pivots.map(([tab, key]) => (
@@ -179,10 +186,7 @@ function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: string 
               ))}
               {(head.extraLinks ?? []).map(l => <DropdownMenuItem key={l.href} asChild><Link to={l.href}>{l.label}</Link></DropdownMenuItem>)}
           </Menu>
-          {/* v0.10.2498 — görünür "Klasik görünüm": bu tarayıcıyı klasik sayfaya çevirir (adres aynı kalır). */}
-          <EntityViewSwitch kind={k} to="classic" />
-          <Button type="button" variant="outline" size="icon-sm" aria-label={s('h.info')} title={s('h.info')} aria-pressed={nav.state.panel === 'info'}
-            onClick={() => nav.go(nav.href({ panel: nav.state.panel === 'info' ? '' : 'info' }), true)}>ⓘ</Button>
+          {head.actionsEnd}
         </div>
       </div>
       <div className="trio-eh__r2">
