@@ -105,7 +105,9 @@ func StreamOpenAITools(ctx context.Context, cfg Config, req ChatRequest, onDelta
 	defer resp.Body.Close()
 
 	offered := offeredTextCalls(req)
-	gate := newToolTurnGate(onDelta, !req.NoToolCalls && len(req.Tools) > 0, offered)
+	// v0.10.2499 — satır muhafızı yalnız textToolCalls = "on" profilde; `offered`
+	// tur sonu ayrıştırmasında kalır (otomatik kipin sessiz emniyet ağı).
+	gate := newToolTurnGate(onDelta, !req.NoToolCalls && len(req.Tools) > 0, streamGuardCalls(req))
 	gate.onDegenerate = cancel
 	acc := &openAIToolsStreamAccum{}
 	scanErr := scanSSE(resp.Body, func(line string) { acc.feed(line, gate) })

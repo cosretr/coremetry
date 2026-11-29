@@ -126,13 +126,14 @@ type cosreConversationPut struct {
 	LoopFirst            *string   `json:"loopFirst"`             // v0.10.2497 — off | admin | team | all (loop-first dilim 3)
 	LoopFirstTeams       *[]string `json:"loopFirstTeams"`        // v0.10.2497 — `team` kitlesinin takım kimlikleri (tam liste)
 	LoopPrompt           *string   `json:"loopPrompt"`            // v0.10.2497 — v1 | v2 (loop-first dilim 4)
+	FastThinking         *bool     `json:"fastThinking"`          // v0.10.2499 — basit turda düşünme kapalı
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; ayrılmış
 // alanlar bu sürümde yalnız kapalı değerlerini alabilir.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil {
-		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams ya da loopPrompt alanı zorunlu")
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil {
+		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt ya da fastThinking alanı zorunlu")
 	}
 	out := cur
 	if in.State != nil {
@@ -249,6 +250,9 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 		}
 		out.LoopPrompt = *in.LoopPrompt
 	}
+	if in.FastThinking != nil { // v0.10.2499
+		out.FastThinking = *in.FastThinking
+	}
 	return out, nil
 }
 
@@ -297,6 +301,10 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 	if prev.LoopPrompt != saved.LoopPrompt { // v0.10.2497 — ayrı audit satırı (ortak satır değişmez)
 		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
 			fmt.Sprintf(`{"before":{"loopPrompt":%q},"after":{"loopPrompt":%q}}`, prev.LoopPrompt, saved.LoopPrompt))
+	}
+	if prev.FastThinking != saved.FastThinking { // v0.10.2499 — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"fastThinking":%v},"after":{"fastThinking":%v}}`, prev.FastThinking, saved.FastThinking))
 	}
 	writeJSON(w, saved)
 }

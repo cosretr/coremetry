@@ -267,7 +267,7 @@ func aiProfileUpsertAudit(p copilot.ModelProfile, hasKey bool) string {
 		profileThinkingSwitchAudit(p.ThinkingSwitch) + profileTextToolCallsAudit(p.TextToolCalls)
 }
 
-// profileTextToolCallsAudit — v0.10.2495, SAF: yalnız "off" iken (boş satır bayt bayt eski).
+// profileTextToolCallsAudit — v0.10.2495, SAF: yalnız "on" / "off" iken (boş = otomatik, satır bayt bayt eski).
 func profileTextToolCallsAudit(v string) string {
 	if v == "" {
 		return ""

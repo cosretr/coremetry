@@ -27,6 +27,7 @@ func loopSettingsOff() chstore.CosreConversation {
 	c.ToolTransport, c.LoopFirst, c.LoopPrompt = chstore.CosreToolTransportV1, chstore.CosreLoopFirstOff, chstore.CosreLoopPromptV1
 	c.EvidenceRules, c.StuckHint, c.StoredResults, c.ParallelTools = false, false, false, false
 	c.ToolResultFence, c.SkillShadow, c.ErrorSignalHint, c.ExternalToolApproval = false, false, false, false
+	c.FastThinking = false // v0.10.2499 — basit turda kısa düşünme de kapalı
 	return c
 }
 

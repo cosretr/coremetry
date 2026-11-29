@@ -314,6 +314,13 @@ type CosreConversation struct {
 	// döngü-önce aracını anar (copilot.SystemPromptLoopFirst). Yalnız
 	// döngü-önce turda okunur; v1'de ve diğer turlarda istem bayt aynı.
 	LoopPrompt string `json:"loopPrompt"`
+	// FastThinking — v0.10.2499 (operatör: "basit sorulara bile geç cevap
+	// dönüyor"): basit sınıflanan turun (Derin değil, araştırma sınıfı değil;
+	// api/chat_fast_thinking.go) model turları düşünme KAPALI gider — yalnız
+	// profilin düşünme anahtarı varsa (modelcaps). Varsayılan AÇIK; alan yok =
+	// açık, yazılı false = kapalı. Kapalıyken istek baytı aynı. Kuşak
+	// (defaultsRev) gerekmez: alanı bu sürümden önce hiçbir sürüm yazmadı.
+	FastThinking bool `json:"fastThinking"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
 	VerificationRev int `json:"verificationRev,omitempty"`
@@ -460,7 +467,8 @@ func DefaultCosreConversation() CosreConversation {
 	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainNarrative, Flow: CosreFlowInline,
 		ToolDescriptions: CosreToolDescV2, EvidenceRules: true, StuckHint: true, StoredResults: true, ParallelTools: true,
 		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV2,
-		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev} // v0.10.2497 — varsayılan açık
+		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev, // v0.10.2497 — varsayılan açık
+		FastThinking: true} // v0.10.2499 — varsayılan açık
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -546,6 +554,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		LoopFirst     string    `json:"loopFirst"`             // v0.10.2497 — yoksa / bilinmeyense off
 		LoopFirstTeam []string  `json:"loopFirstTeams"`        // v0.10.2497 — geçersiz kimlik atılır
 		LoopPrompt    string    `json:"loopPrompt"`            // v0.10.2497 — yoksa / bilinmeyense varsayılan
+		FastThinking  *bool     `json:"fastThinking"`          // v0.10.2499 — yoksa varsayılan (açık)
 		VerifyRev     int       `json:"verificationRev"`
 		DefaultsRev   int       `json:"defaultsRev"` // v0.10.2497 — yoksa 0 (eski kuşak)
 		UpdatedBy     string    `json:"updatedBy"`
@@ -616,6 +625,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	if ValidCosreLoopPrompt(in.LoopPrompt) {
 		out.LoopPrompt = in.LoopPrompt // v0.10.2497 — üç durum: yok / geçersiz = varsayılan
 	}
+	setBool(&out.FastThinking, in.FastThinking) // v0.10.2499 — üç durum: yok = açık
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt
 	return out, true

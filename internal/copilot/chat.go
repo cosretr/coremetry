@@ -320,8 +320,9 @@ func chatRequest(ctx context.Context, req aiprov.Request, system string, msgs []
 		StrictTools: req.StrictTools,   // v0.10.1456 (C1) — profil StrictToolArgs
 		OmitTools:   toollessFrom(ctx), // v0.10.2365 — S6 anlatım çağrısı
 		// v0.10.2495 — profil textToolCalls ve toolTransport = v2 (tool_transport.go).
-		TextToolCallsOff: req.TextToolCallsOff,
-		LenientToolArgs:  lenientToolArgsFrom(ctx),
+		TextToolCallsOff:   req.TextToolCallsOff,
+		TextToolCallsGuard: req.TextToolCallsGuard, // v0.10.2499 — "on": akış satır muhafızı
+		LenientToolArgs:    lenientToolArgsFrom(ctx),
 	}
 }
 

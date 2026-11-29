@@ -22,7 +22,8 @@ import (
 //  2. Commit beklemesi — tool sunulmuş bir turda ilk commitRunes görünür
 //     rune birikmeden HİÇBİR ŞEY yayınlanmaz. Kısa önsöz + çağrı (en sık
 //     durum) böylece hiç görünmeden düşer.
-//  3. Satır muhafızı (yalnız metin-çağrı ayrıştırması açıkken) — çağrı
+//  3. Satır muhafızı (v0.10.2499: yalnız profil textToolCalls = "on" iken;
+//     otomatik kipte yok, metinden çağrı Finish'in Reset'iyle geri alınır) — çağrı
 //     biçimiyle BAŞLAYAN satır (`{`, `[`, `<`, ``` çiti, `ad(`) satır/çit
 //     tamamlanana dek tutulur ve ParseTextToolCalls'a sorulur: çağrıysa akış
 //     o turda durur; değilse satır yayınlanır. Satır ortasındaki `<`/```

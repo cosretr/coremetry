@@ -20,20 +20,22 @@ func TestProfileTextToolCallsPerProfile(t *testing.T) {
 	s.SetProfiles([]ModelProfile{
 		{ID: "profil-hizli", Provider: ProviderOpenAI, BaseURL: "http://llm.example.test/v1", Model: "model-a", TextToolCalls: TextToolCallsOff},
 		{ID: "profil-buyuk", Provider: ProviderOpenAI, BaseURL: "http://llm.example.test/v1", Model: "model-b"},
-		{ID: "profil-ucuncu", Provider: ProviderOpenAI, BaseURL: "http://llm.example.test/v1", Model: "model-a"},
+		{ID: "profil-ucuncu", Provider: ProviderOpenAI, BaseURL: "http://llm.example.test/v1", Model: "model-a", TextToolCalls: TextToolCallsOn},
 	}, "profil-buyuk", nil)
-	for id, want := range map[string]bool{"profil-hizli": true, "profil-buyuk": false, "profil-ucuncu": false} {
+	// v0.10.2499 — boş = otomatik (ne off ne muhafız), "on" = satır muhafızı.
+	for id, want := range map[string][2]bool{"profil-hizli": {true, false}, "profil-buyuk": {false, false}, "profil-ucuncu": {false, true}} {
 		ctx := WithProfile(context.Background(), id)
 		_, req, _, _, _ := s.callSnapshot(ctx)
-		if req.TextToolCallsOff != want || chatRequest(ctx, req, "", nil, nil).TextToolCallsOff != want {
-			t.Fatalf("%s: TextToolCallsOff=%v, beklenen %v", id, req.TextToolCallsOff, want)
+		cr := chatRequest(ctx, req, "", nil, nil)
+		if req.TextToolCallsOff != want[0] || cr.TextToolCallsOff != want[0] || req.TextToolCallsGuard != want[1] || cr.TextToolCallsGuard != want[1] {
+			t.Fatalf("%s: off=%v guard=%v, beklenen %v", id, cr.TextToolCallsOff, cr.TextToolCallsGuard, want)
 		}
 	}
 }
 
 func TestProfileTextToolCallsValidationAndBlob(t *testing.T) {
 	base := ModelProfile{ID: "profil-hizli", Provider: ProviderOpenAI, BaseURL: "http://llm.example.test/v1", Model: "model-a"}
-	for v, ok := range map[string]bool{"": true, "off": true, "on": false, "OFF": false} {
+	for v, ok := range map[string]bool{"": true, "off": true, "on": true, "auto": false, "OFF": false} {
 		p := base
 		p.TextToolCalls = v
 		if err := ValidateProfile(p); (err == nil) != ok {

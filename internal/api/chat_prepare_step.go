@@ -156,6 +156,7 @@ func narrowSpecs(full, subset []copilot.ToolSpec, conv []copilot.ChatMessage) []
 // loopTurn — döngünün TEK model-çağrı kapısı: plan → ctx, prompt eki, spec.
 // Turun gerçek sistem prompt'u da döner (cevap süzgeci/düşüş onu yeniden kullanır).
 func (s *Server) loopTurn(ctx context.Context, prompt string, in stepInput, emit func(string, any)) (copilot.ChatTurn, string, error) {
+	ctx = fastThinkingRoundCtx(ctx)                                           // v0.10.2499 — basit turun model turu düşünme kapalı; karar yoksa ctx aynen
 	if turn, sys, err, done := s.splitLoopTurn(ctx, prompt, in, emit); done { // v0.10.2365 — S6 profil ayrımı (chat_profile_split.go); eşleme yoksa geçer
 		chatExchangeFrom(ctx).noteModelRound(turn, err) // v0.10.2495 — araç çağrısı kaynağı + kesilme (loop_stop)
 		return turn, sys, err

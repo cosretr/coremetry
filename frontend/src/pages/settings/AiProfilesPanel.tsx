@@ -44,9 +44,10 @@ const COLS: ColumnDef<AIModelProfile>[] = [
 
 // v0.10.2495 — profil textToolCalls (yönetim ekranı, çevrilmez; metin sabitte).
 const TEXT_CALLS_LABEL = 'Metinden araç çağrısı';
-const TEXT_CALLS_HINT = 'Kapalı: model sunucusu araç çağrılarını yapılandırılmış (tool_calls) döndürüyorsa seçin; cevap metnindeki çağrı biçimli satırlar ayrıştırılmaz ve akışta bekletilmez. Açmadan önce bu profille ölçün.';
+const TEXT_CALLS_HINT = 'Otomatik: metindeki çağrı tur sonunda yine ayrıştırılır ama akış bekletilmez (çağrı çıkarsa yazılan metin geri alınır). Açık: model çağrıyı metne gömüyorsa seçin; çağrı biçimli satırlar akışta tutulur. Kapalı: sunucu yalnız yapılandırılmış (tool_calls) çağrı döndürüyorsa; metin hiç ayrıştırılmaz.';
 const TEXT_CALLS_OPTIONS: ReadonlyArray<{ value: AITextToolCalls; label: string }> = [
-  { value: '', label: 'açık (varsayılan)' },
+  { value: '', label: 'otomatik (varsayılan)' },
+  { value: 'on', label: 'açık (akışta satır bekletme)' },
   { value: 'off', label: 'kapalı' },
 ];
 
@@ -105,7 +106,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
       deep: draft.deep, // v0.10.1150 — "Derin düşün" profili (tek; sunucu öncekini düşürür)
       headers: hdr.headers, // v0.10.1238 — tam liste; boş = hepsi silinir
       localOnly: draft.provider === 'openai' && draft.localOnly, // v0.10.1451 — yalnız openai-uyumlu (sunucu da reddeder)
-      textToolCalls: draft.textToolCalls, // v0.10.2495 — '' = yedek açık (gönderilir: eski ayar temizlenebilsin)
+      textToolCalls: draft.textToolCalls, // v0.10.2495 — '' = otomatik (gönderilir: eski ayar temizlenebilsin)
     };
     await run(() => api.putAIProfile(id, body), isNew ? `Profil eklendi: ${id}` : `Profil güncellendi: ${id}`);
     setDraft(null);
@@ -277,7 +278,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
                 <option value="simple">basit</option>
                 <option value="full">tam</option>
               </SelectField>
-              {/* v0.10.2495 (loop-first audit dilim 1) — sunucu tool_calls üretiyorsa metinden ayrıştırma yedeği kapatılır. */}
+              {/* v0.10.2495, üç değer v0.10.2499 — otomatik | açık (satır muhafızı) | kapalı. */}
               {draft.provider === 'openai' && (
                 <SelectField label={TEXT_CALLS_LABEL} value={draft.textToolCalls} onChange={e => set({ textToolCalls: e.target.value as AITextToolCalls })}
                   hint={TEXT_CALLS_HINT}>

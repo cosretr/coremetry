@@ -300,6 +300,11 @@ func (s *Service) SaveThinkingModes(ctx context.Context, store SettingsStore, pa
 // değeri; fromProfile = kip inherit (bilinmeyen aile uyarısı yalnız onda —
 // varsayılan kip gemma'da her çağrıda uyarı basmasın).
 func (s *Service) effectiveThinking(ctx context.Context, p ModelProfile) (thinking string, fromProfile bool) {
+	// v0.10.2499 — basit tur (fast_thinking.go): anahtarı olan profilde düşünme
+	// kapalı; anahtarsız profil ve işaretsiz ctx aynen aşağıdaki yoldan geçer.
+	if fastThinkingFrom(ctx) && capsForProfile(p).ThinkingSwitch != "" {
+		return string(modelcaps.ThinkingOff), false
+	}
 	mode := s.thinkingModeFor(ThinkSurfaceOf(ctx))
 	return ResolveSurfaceThinking(mode, p.Thinking), mode == ThinkModeInherit
 }

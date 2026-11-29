@@ -92,6 +92,12 @@ type Request struct {
 	// (toolcall_text.go) ve akış kapısının satır muhafızı o profilde koşmaz;
 	// false = bugünkü yol (yedek açık).
 	TextToolCallsOff bool
+	// TextToolCallsGuard — v0.10.2499: profilin textToolCalls = "on" beyanı.
+	// Akış kapısının satır muhafızı (tools_stream_gate.go; yalnız metin-gömülü
+	// çağrı için var) YALNIZ işaretliyken uygulanır. false + yedek açık =
+	// OTOMATİK: ayrıştırıcı sessiz emniyet ağı, akışta bekletme yok; metinden
+	// çağrı gelirse yayınlanan metin Finish uzlaştırmasıyla geri alınır.
+	TextToolCallsGuard bool
 }
 
 // Response — çözümlenmiş yanıt. Token sayıları `usage` alanından

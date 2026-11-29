@@ -1,11 +1,13 @@
 package provider
 
-// text_tool_calls_off_test.go — v0.10.2495 (loop-first audit dilim 1):
-// profil textToolCalls = "off" → ChatRequest.TextToolCallsOff. Sözleşme:
-// tamponlu ve akan yolda metinden çağrı ayrıştırması koşmaz; akış kapısının
-// satır muhafızı uygulanmaz (çağrı biçimli satır tutulmadan akar), commit
-// beklemesi ve diğer bekletmeler kalır; yapılandırılmış çağrı aynen okunur.
-// Varsayılan (false) bugünkü yol. Ayrıca toolTransport = v2'nin nesne
+// text_tool_calls_off_test.go — v0.10.2495, üç değer v0.10.2499: profil
+// textToolCalls → ChatRequest.TextToolCallsOff / TextToolCallsGuard.
+//   - "" (otomatik, varsayılan): ayrıştırıcı sessiz emniyet ağı; akış kapısının
+//     satır muhafızı YOK; metinden çağrı gelirse yayınlanan metin geri alınır.
+//   - "on": ayrıştırıcı + satır muhafızı (v0.10.2495 öncesi yol).
+//   - "off": ikisi de yok; çağrı biçimli satır metin olarak akar.
+//
+// Commit beklemesi üç kipte de kalır; yapılandırılmış çağrı aynen okunur. Ayrıca toolTransport = v2'nin nesne
 // arguments kabulü (LenientToolArgs) yalnız işaretliyken.
 
 import (
@@ -17,32 +19,43 @@ import (
 
 const textCallContent = "<tool_call>{\"name\":\"query_logs\",\"arguments\":{\"service\":\"checkout\"}}</tool_call>"
 
-func TestTextToolCallsOffBuffered(t *testing.T) {
+// textCallModes — v0.10.2499: profil textToolCalls üç değeri (istek bayrakları).
+var textCallModes = []struct {
+	name       string
+	off, guard bool
+}{{"auto", false, false}, {"on", false, true}, {"off", true, false}}
+
+func TestTextToolCallsModesBuffered(t *testing.T) {
 	body, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": textCallContent}, "finish_reason": "stop"}}})
-	on := toolReq()
-	got, err := parseOpenAIToolsChatReq(body, labelOpenAI, on)
-	if err != nil || got.ToolCallSource() != ToolSourceText {
-		t.Fatalf("varsayılan yol metinden ayrıştırmalı: %+v err=%v", got, err)
-	}
-	off := toolReq()
-	off.TextToolCallsOff = true
-	got, err = parseOpenAIToolsChatReq(body, labelOpenAI, off)
-	if err != nil || got.ToolCallSource() != ToolSourceNone || got.Text != textCallContent {
-		t.Fatalf("off: ayrıştırma koşmamalı, metin aynen: %+v err=%v", got, err)
-	}
-	if offeredTextCalls(off) != nil {
-		t.Fatal("off: sunulan ad listesi nil olmalı (satır muhafızı kapalı)")
-	}
-	// Yapılandırılmış çağrı off'ta da okunur.
 	sb, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": "", "tool_calls": []any{map[string]any{
 		"id": "c1", "type": "function", "function": map[string]any{"name": "query_logs", "arguments": `{"service":"checkout"}`}}}}}}})
-	got, err = parseOpenAIToolsChatReq(sb, labelOpenAI, off)
-	if err != nil || got.ToolCallSource() != ToolSourceStructured {
-		t.Fatalf("off: yapılandırılmış çağrı: %+v err=%v", got, err)
+	for _, m := range textCallModes {
+		req := toolReq()
+		req.TextToolCallsOff, req.TextToolCallsGuard = m.off, m.guard
+		got, err := parseOpenAIToolsChatReq(body, labelOpenAI, req)
+		if err != nil {
+			t.Fatalf("%s: %v", m.name, err)
+		}
+		if m.off {
+			if got.ToolCallSource() != ToolSourceNone || got.Text != textCallContent || offeredTextCalls(req) != nil {
+				t.Fatalf("off: ayrıştırma koşmamalı, metin aynen: %+v", got)
+			}
+		} else if got.ToolCallSource() != ToolSourceText || len(got.ToolCalls) != 1 || got.ToolCalls[0].Name != "query_logs" {
+			t.Fatalf("%s: metinden ayrıştırmalı (emniyet ağı): %+v", m.name, got)
+		}
+		// Satır muhafızı adları yalnız "on"da dolu.
+		if (streamGuardCalls(req) != nil) != m.guard {
+			t.Fatalf("%s: streamGuardCalls=%v", m.name, streamGuardCalls(req))
+		}
+		// Yapılandırılmış çağrı üç kipte de okunur.
+		got, err = parseOpenAIToolsChatReq(sb, labelOpenAI, req)
+		if err != nil || got.ToolCallSource() != ToolSourceStructured {
+			t.Fatalf("%s: yapılandırılmış çağrı: %+v err=%v", m.name, got, err)
+		}
 	}
 }
 
-func TestTextToolCallsOffStream(t *testing.T) {
+func TestTextToolCallsModesStream(t *testing.T) {
 	// Çağrı biçimli satır + commit eşiğini aşan düz metin.
 	content := textCallContent + "\n" + longProse(4)
 	var chunks []string
@@ -51,10 +64,10 @@ func TestTextToolCallsOffStream(t *testing.T) {
 		chunks = append(chunks, string(b))
 	}
 	chunks = append(chunks, "[DONE]")
-	run := func(off bool) (ChatResponse, *gateRec) {
+	run := func(off, guard bool) (ChatResponse, *gateRec) {
 		srv := sseServer(t, chunks, nil)
 		req := toolReq()
-		req.TextToolCallsOff = off
+		req.TextToolCallsOff, req.TextToolCallsGuard = off, guard
 		r := &gateRec{}
 		resp, err := StreamOpenAITools(context.Background(), Config{BaseURL: srv.URL, HTTPClient: srv.Client()}, req, r.sink)
 		if err != nil {
@@ -62,11 +75,25 @@ func TestTextToolCallsOffStream(t *testing.T) {
 		}
 		return resp, r
 	}
-	resp, r := run(false)
-	if resp.ToolCallSource() != ToolSourceText || r.anyText("<tool_call>") {
-		t.Fatalf("varsayılan: metinden çağrı + satır muhafızı bekleniyordu (%s, %+v)", resp.ToolCallSource(), r.deltas)
+	// on — eski yol: çağrı satırı tutulur, hiç yayınlanmaz.
+	resp, r := run(false, true)
+	if resp.ToolCallSource() != ToolSourceText || r.anyText("<tool_call>") || r.visible() != "" {
+		t.Fatalf("on: metinden çağrı + satır muhafızı bekleniyordu (%s, %+v)", resp.ToolCallSource(), r.deltas)
 	}
-	resp, r = run(true)
+	// auto (varsayılan) — satır TUTULMAZ (yayınlanır), ayrıştırıcı tur sonunda
+	// çağrıyı bulur ve yayınlanan metin mevcut Reset uzlaştırmasıyla geri alınır.
+	resp, r = run(false, false)
+	if resp.ToolCallSource() != ToolSourceText || len(resp.ToolCalls) != 1 || resp.ToolCalls[0].Name != "query_logs" {
+		t.Fatalf("auto: emniyet ağı çağrıyı ayrıştırmalı: %+v", resp)
+	}
+	if !r.anyText("<tool_call>") {
+		t.Fatalf("auto: satır muhafızı uygulandı (çağrı satırı hiç akmadı): %+v", r.deltas)
+	}
+	if last := r.deltas[len(r.deltas)-1]; !last.Reset || last.Text != "" || r.visible() != "" {
+		t.Fatalf("auto: yayınlanan metin geri alınmadı (son=%+v, görünen=%q)", last, r.visible())
+	}
+	// off — ne ayrıştırma ne muhafız: metin aynen akar.
+	resp, r = run(true, false)
 	if resp.ToolCallSource() != ToolSourceNone || len(resp.ToolCalls) != 0 {
 		t.Fatalf("off: ayrıştırma koştu: %+v", resp)
 	}
@@ -75,12 +102,31 @@ func TestTextToolCallsOffStream(t *testing.T) {
 	}
 }
 
-// Satır muhafızı off'ta yok, commit beklemesi kalır: kısa önsöz + yapılandırılmış
-// çağrı yine hiç görünmez.
+// Otomatik kipte düz metin cevabı ilk commit eşiğinden sonra satır beklemeden
+// akar: çağrı biçimiyle BAŞLAYAN ama çağrı olmayan satır ("[1] …") tutulmaz.
+func TestTextToolCallsAutoNoLineHold(t *testing.T) {
+	for _, m := range textCallModes[:2] {
+		req := toolReq()
+		req.TextToolCallsGuard = m.guard
+		rec := &gateRec{}
+		g := newToolTurnGate(rec.sink, true, streamGuardCalls(req))
+		g.Content(longProse(4) + "\n")
+		n := len(rec.deltas)
+		g.Content("[1] yarım kalan satır")
+		if held := len(rec.deltas) == n; held != m.guard {
+			t.Fatalf("%s: satır tutuldu=%v, beklenen %v (%+v)", m.name, held, m.guard, rec.deltas[n:])
+		}
+	}
+}
+
+// Satır muhafızı off / auto'da yok, commit beklemesi kalır: kısa önsöz +
+// yapılandırılmış çağrı yine hiç görünmez.
 func TestTextToolCallsOffKeepsCommitHold(t *testing.T) {
-	g := newToolTurnGate((&gateRec{}).sink, true, offeredTextCalls(ChatRequest{Tools: []ToolSpec{{Name: "x"}}, TextToolCallsOff: true}))
-	if g.textCalls != nil || !g.guard || g.committed {
-		t.Fatalf("kapı: textCalls=%v guard=%v committed=%v", g.textCalls, g.guard, g.committed)
+	for _, off := range []bool{true, false} {
+		g := newToolTurnGate((&gateRec{}).sink, true, streamGuardCalls(ChatRequest{Tools: []ToolSpec{{Name: "x"}}, TextToolCallsOff: off}))
+		if g.textCalls != nil || !g.guard || g.committed {
+			t.Fatalf("off=%v kapı: textCalls=%v guard=%v committed=%v", off, g.textCalls, g.guard, g.committed)
+		}
 	}
 }
 

@@ -112,6 +112,8 @@ type ChatRequest struct {
 	OmitTools bool
 	// TextToolCallsOff — v0.10.2495: bkz. Request.TextToolCallsOff.
 	TextToolCallsOff bool
+	// TextToolCallsGuard — v0.10.2499: bkz. Request.TextToolCallsGuard.
+	TextToolCallsGuard bool
 	// LenientToolArgs — v0.10.2495 (cosre_conversation.toolTransport = v2):
 	// tamponlu yol nesne olarak gelen function.arguments'ı kabul eder (akış
 	// yolu zaten kabul ediyor). false = bugünkü yol (nesne → hata).
@@ -452,6 +454,16 @@ func offeredTextCalls(req ChatRequest) []string {
 		return nil
 	}
 	return toolNames(req.Tools)
+}
+
+// streamGuardCalls — v0.10.2499: akış kapısının satır muhafızına verilecek
+// adlar. Yalnız profil textToolCalls = "on" iken (TextToolCallsGuard) dolu;
+// otomatik kipte nil = satır tutulmaz, ayrıştırıcı tur sonunda yine koşar.
+func streamGuardCalls(req ChatRequest) []string {
+	if !req.TextToolCallsGuard {
+		return nil
+	}
+	return offeredTextCalls(req)
 }
 
 func toolNames(ts []ToolSpec) []string {

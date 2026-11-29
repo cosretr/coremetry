@@ -98,19 +98,25 @@ type ModelProfile struct {
 	// (provider/tools.go). Varsayılan kapalı = modele giden katalog bayt bayt
 	// aynı. Anthropic yolunda yok sayılır; model ailesinden çıkarım YOK.
 	StrictToolArgs bool `json:"strictToolArgs,omitempty"`
-	// TextToolCalls — v0.10.2495 (loop-first audit dilim 1): "" = bugünkü yol
-	// (metinden çağrı ayrıştırma yedeği açık) | "off" = sunucu tool_calls
-	// üretiyor, yedek ayrıştırıcı (provider/toolcall_text.go) ve akış
-	// kapısının satır muhafızı bu profilde koşmaz. Model adından çıkarım YOK:
-	// admin beyanı, profil verisi.
+	// TextToolCalls — v0.10.2495, üç değer v0.10.2499: "" = OTOMATİK
+	// (metinden çağrı ayrıştırıcısı — provider/toolcall_text.go — sessiz
+	// emniyet ağı olarak kalır, akış kapısının satır muhafızı UYGULANMAZ;
+	// metinden çağrı gelirse yayınlanan metin geri alınır) | "on" = eski yol
+	// (ayrıştırıcı + satır muhafızı; çağrıyı metne gömen model) | "off" =
+	// ikisi de yok. Model adından çıkarım YOK: admin beyanı, profil verisi.
 	TextToolCalls string `json:"textToolCalls,omitempty"`
 }
 
-// TextToolCallsOff — profil değeri: metinden çağrı yedeği kapalı.
-const TextToolCallsOff = "off"
+// Profil textToolCalls değerleri (boş = otomatik).
+const (
+	TextToolCallsOff = "off"
+	TextToolCallsOn  = "on"
+)
 
-// ValidTextToolCalls — SAF: kapalı küme ("" | "off").
-func ValidTextToolCalls(v string) bool { return v == "" || v == TextToolCallsOff }
+// ValidTextToolCalls — SAF: kapalı küme ("" | "on" | "off").
+func ValidTextToolCalls(v string) bool {
+	return v == "" || v == TextToolCallsOn || v == TextToolCallsOff
+}
 
 // ErrProfileForbidden — çağıranın rolü profili seçemez (API 403'e çevirir).
 var ErrProfileForbidden = errors.New("bu model profili rolüne kapalı")
@@ -230,7 +236,7 @@ func ValidateProfile(p ModelProfile) error {
 		return errors.New("toolset boş (otomatik), 'simple' ya da 'full' olmalı")
 	}
 	if !ValidTextToolCalls(p.TextToolCalls) { // v0.10.2495
-		return errors.New("textToolCalls boş ya da 'off' olmalı")
+		return errors.New("textToolCalls boş (otomatik), 'on' ya da 'off' olmalı")
 	}
 	if len([]rune(p.Description)) > 120 {
 		return errors.New("description ≤ 120 karakter")

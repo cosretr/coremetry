@@ -33,6 +33,11 @@ package cosrelearn
 //           (provider/toolcall_text.go) / çağrısız — ve finish_reason=length
 //           ile kesilen tur sayısı. Dördü birlikte, en az bir tur sayıldıysa
 //           yazılır; hep SONDA (eski okuyucular ve S4 sorgusu değişmez).
+// fast_thinking
+//           v0.10.2499: basit sınıflanan turda düşünme kararı — 1 = model
+//           turları düşünme kapalı gitti, 0 = profilin anahtarı yok (istek
+//           değişmedi). Ayar kapalıyken ya da tur basit değilken yazılmaz.
+//           Künyenin EN SON anahtarı.
 //
 // Başarısız tur dedektörü bu sinyalden iki gerekçe okur (failed_turns.go):
 // round_cap (tur / çağrı / token tavanı) ve context_overflow. Etiket DEĞİL —
@@ -91,6 +96,12 @@ type LoopShape struct {
 	// LoopFirst — v0.10.2497 (loop-first audit dilim 3): tur döngü-önce kipinde
 	// koştu. Yalnız doğruyken, künyenin SONUNA `loop_first=1` yazılır.
 	LoopFirst bool
+	// FastThinking — v0.10.2499: basit tur kararı (cosre_conversation.
+	// fastThinking açık + tur basit sınıflandı). "1" = model turları düşünme
+	// kapalı gitti, "0" = profilin düşünme anahtarı yok, istek değişmedi;
+	// "" = karar yok (ayar kapalı ya da tur basit değil) → anahtar yazılmaz.
+	// Künyenin EN SONUNA `fast_thinking=…`.
+	FastThinking string
 }
 
 // loopSkillsKnown — skills değerlerinin kapalı kümesi (mcptools.Skills aynası; api testi pinler).
@@ -180,6 +191,9 @@ func LoopStopDetail(l LoopShape) string {
 	if l.LoopFirst {
 		b.WriteString(" loop_first=1")
 	}
+	if l.FastThinking == "1" || l.FastThinking == "0" { // v0.10.2499 — hep en sonda
+		b.WriteString(" fast_thinking=" + l.FastThinking)
+	}
 	return b.String()
 }
 
@@ -233,6 +247,10 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.LengthRounds = n
 		case "loop_first":
 			l.LoopFirst = n == 1
+		case "fast_thinking":
+			if v == "1" || v == "0" {
+				l.FastThinking = v
+			}
 		}
 	}
 	return l

@@ -107,3 +107,34 @@ func TestCosreDefaultsRevAppliesOnceThenAdminChoicesPersist(t *testing.T) {
 		t.Fatalf("dokunulmayan alanlar yazıldığı gibi (yeni varsayılan) kalmalı: %+v", again)
 	}
 }
+
+// v0.10.2499 — fastThinking üç durum: alan yok = AÇIK (eski ve yeni kuşak
+// blobda; kuşak gerekmez — alanı önceki hiçbir sürüm yazmadı), yazılı false
+// saklanır ve kapalı okunur.
+func TestCosreFastThinkingThreeState(t *testing.T) {
+	if !DefaultCosreConversation().FastThinking {
+		t.Fatal("varsayılan açık olmalı")
+	}
+	for name, raw := range map[string]string{
+		"eski kuşak, alan yok":  `{"state":true,"stuckHint":false}`,
+		"yeni kuşak, alan yok":  `{"defaultsRev":1,"state":true,"stuckHint":false,"toolTransport":"v2"}`,
+		"yeni kuşak, açık true": `{"defaultsRev":1,"fastThinking":true}`,
+	} {
+		if got, ok := parseCosreConversation([]byte(raw)); !ok || !got.FastThinking {
+			t.Fatalf("%s: açık okunmalı: %+v", name, got)
+		}
+	}
+	off := DefaultCosreConversation()
+	off.FastThinking = false
+	raw, _ := json.Marshal(off)
+	if !strings.Contains(string(raw), `"fastThinking":false`) {
+		t.Fatalf("kapalı değer blobda açıkça yazılmalı: %s", raw)
+	}
+	if got, ok := parseCosreConversation(raw); !ok || got.FastThinking {
+		t.Fatalf("yazılı false kapalı okunmalı: %+v", got)
+	}
+	// Eski kuşak blobda yazılı false da operatörün seçimidir (alan kuşak listesinde değil).
+	if got, ok := parseCosreConversation([]byte(`{"fastThinking":false}`)); !ok || got.FastThinking {
+		t.Fatalf("kuşaksız blobda yazılı false kapalı okunmalı: %+v", got)
+	}
+}

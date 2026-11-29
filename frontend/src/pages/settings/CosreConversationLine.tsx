@@ -118,7 +118,7 @@ const MEASURE_NOTE = ' Açmadan önce iki modelle ölçün.';
 const DEFAULT_ON_NOTE = ' Varsayılan açık; gerçek bir modelle henüz ölçülmedi.';
 export const CONVERSATION_TOOL_DESC_HINT =
   'v2: her yerli aracın açıklamasına "ne zaman kullan / ne zaman kullanma" satırları eklenir (v1 = önceki açıklama). Varsayılan v2; gerçek bir modelle henüz ölçülmedi.';
-type LoopSwitch = 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint';
+type LoopSwitch = 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint' | 'fastThinking';
 export const LOOP_SWITCHES: ReadonlyArray<{ field: LoopSwitch; label: string; hint: string }> = [
   { field: 'evidenceRules', label: 'Kanıt disiplini (CoSRE v2: istem eki)',
     hint: 'Döngü istemine kanıt kuralları eklenir: her iddia o turda okunan veriye dayanır.' + DEFAULT_ON_NOTE },
@@ -135,6 +135,9 @@ export const LOOP_SWITCHES: ReadonlyArray<{ field: LoopSwitch; label: string; hi
       + 'Açmak, araçlar listeye alınana dek izleyicilerin (viewer) dış araçları kullanmasını engelleyebilir.' + MEASURE_NOTE },
   { field: 'errorSignalHint', label: 'Önce hata mesajını oku ipucu (CoSRE v2: araç döngüsü)',
     hint: 'Bir araç sonucunda hata payı eşiği (errorSignalThreshold, varsayılan 0.10) aşan bir sinyal varken exception, trace ya da log henüz okunmadıysa modele hata oranının belirti olduğunu ve önce mesajı okumasını söyleyen kısa bir not eklenir.' + DEFAULT_ON_NOTE },
+  // v0.10.2499 — basit turda kısa düşünme (operatör: "basit sorulara bile geç cevap dönüyor").
+  { field: 'fastThinking', label: 'Basit soruda kısa düşünme (düşünme kapalı)',
+    hint: 'Basit sınıflanan turda (Derin değil, araştırma sınıfı değil) model turları düşünme kapalı gönderilir; yalnız düşünme anahtarı olan profilde. Araştırma ve Derin turlar bugünkü gibi düşünür.' + DEFAULT_ON_NOTE },
   // v0.10.2494 (yakınsama audit'i C9) — gölge: davranış değişmez; varsayılan açık.
   { field: 'skillShadow', label: 'Skill seçimi gölge kaydı (katalog değişmez)',
     hint: 'Her CoSRE v2 turunda sorudan seçilecek skill\'leri, daraltılmış kataloğun boyunu, basit / araştırma ayrımını ve seçim dışında kalan çağrıları span ve loop_stop kaydına yazar. Modelin gördüğü araçlar değişmez. Varsayılan açık.' },
