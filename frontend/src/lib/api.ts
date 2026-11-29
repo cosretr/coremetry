@@ -22,7 +22,7 @@ OracleLogsResponse, CopilotScopeNames, CosreRouteRED,
   Monitor, MonitorResult, MonitorRow,
   StatusPageConfig, StatusComponent, StatusSubscriber,
   RetentionSpec,
-  AISettings, AISettingsInput, AIModelProfileInput, AIProfilesPayload, AIProfileTestResult, AISurfaceMap, AIThinkingPayload, AIThinkMode,
+  AISettings, AISettingsInput, AIModelProfileInput, AIProfilesPayload, AIProfileTestResult, AIKeyRevealTarget, AIKeyRevealResult, AISurfaceMap, AIThinkingPayload, AIThinkMode,
   AnomalyVerdict, AnomalyVerdictKind,
   TempoSnapshot, TempoSettingsInput,
   OidcSettingsSnapshot, OidcSettingsInput, OidcTestResult,
@@ -1398,11 +1398,12 @@ export const api = {
   // v0.10.2323 — profiles: en çok iki profil, sırayla (akıcılık koşusu); boş = gövdeye girmez.
   // v0.10.2331 — style: konuşma turlarında üslup anahtarını yalnız bu koşu için zorlar (undefined = canlı ayar).
   // v0.10.2468 — concurrency: gerçek sorular koşusunda 1..3 eşzamanlı vaka (undefined = gövdeye girmez).
-  aiEvalsetStartRun: (surfaces: string[], toolset: import('./types').AIToolset = '', profiles: string[] = [], style?: boolean, concurrency?: number) =>
+  // v0.10.2496 — conversationSet: 'loopfirst' = döngü-önce ölçüm seti (undefined = gövdeye girmez).
+  aiEvalsetStartRun: (surfaces: string[], toolset: import('./types').AIToolset = '', profiles: string[] = [], style?: boolean, concurrency?: number, conversationSet?: string) =>
     request<{ run: import('./types').EvalRunSummary }>(`/api/ai/evalset/runs`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ surfaces, toolset, ...(profiles.length ? { profiles } : {}), ...(style === undefined ? {} : { style }),
-        ...(concurrency === undefined ? {} : { concurrency }) }), timeoutMs: 30_000,
+        ...(concurrency === undefined ? {} : { concurrency }), ...(conversationSet ? { conversationSet } : {}) }), timeoutMs: 30_000,
     }),
   // v0.10.2468 — koşunun vaka metrikli Markdown raporu + önceki koşuyla kıyas (ek dosya).
   aiEvalsetRunReport: (id: string) =>
@@ -1417,6 +1418,9 @@ export const api = {
   // v0.10.2323 — konuşma koşusunun yan yana Markdown raporu (ek dosya).
   aiEvalsetFluencyReport: (id: string) =>
     downloadFile(`/api/ai/evalset/runs/${encodeURIComponent(id)}/fluency-report`, 'fluency.md'),
+  // v0.10.2496 — döngü-önce setinin kullanım alanı karnesi (ek dosya).
+  aiEvalsetLoopFirstScorecard: (id: string) =>
+    downloadFile(`/api/ai/evalset/runs/${encodeURIComponent(id)}/loop-first-scorecard`, 'loop-first-scorecard.md'),
   aiEvalsetCancelRun: (id: string) =>
     request<{ ok: boolean }>(`/api/ai/evalset/runs/${encodeURIComponent(id)}/cancel`, { method: 'POST', timeoutMs: 15_000 }),
   aiEvalsetCompare: (base: string, head: string, signal?: AbortSignal) =>
@@ -2212,6 +2216,12 @@ export const api = {
     request<AIProfilesPayload>(`/api/settings/ai/profiles/${encodeURIComponent(id)}/default`, { method: 'POST' }),
   testAIProfile: (id: string) =>
     request<AIProfileTestResult>(`/api/settings/ai/profiles/${encodeURIComponent(id)}/test`, { method: 'POST', timeoutMs: 30_000 }),
+  // v0.10.2496 — kayıtlı API anahtarını isteğe bağlı getirir (admin; her çağrı audit satırı).
+  // React Query'e SARILMAZ: yanıt yalnız çağıranın yerel durumunda yaşar (AiKeyField).
+  revealAIKey: (t: AIKeyRevealTarget) =>
+    request<AIKeyRevealResult>('/api/settings/ai/key-reveal', {
+      method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(t),
+    }),
   putAISurfaceMap: (m: AISurfaceMap) =>
     request<AIProfilesPayload>('/api/settings/ai/surface-map', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m),

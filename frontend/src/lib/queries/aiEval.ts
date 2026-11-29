@@ -93,8 +93,10 @@ export function useStartEvalRun() {
     // v0.10.2323 — profiles yalnız akıcılık koşusunda (en çok iki, sırayla).
     // v0.10.2331 — style yalnız akıcılık koşusunda (undefined = canlı ayar).
     // v0.10.2468 — concurrency yalnız gerçek sorular koşusunda.
-    mutationFn: ({ surfaces, toolset, profiles, style, concurrency }: { surfaces: string[]; toolset: AIToolset; profiles?: string[]; style?: boolean; concurrency?: number }) =>
-      concurrency !== undefined ? api.aiEvalsetStartRun(surfaces, toolset, profiles ?? [], style, concurrency)
+    // v0.10.2496 — conversationSet yalnız döngü-önce seti koşusunda ('loopfirst').
+    mutationFn: ({ surfaces, toolset, profiles, style, concurrency, conversationSet }: { surfaces: string[]; toolset: AIToolset; profiles?: string[]; style?: boolean; concurrency?: number; conversationSet?: string }) =>
+      conversationSet ? api.aiEvalsetStartRun(surfaces, toolset, profiles ?? [], style, undefined, conversationSet)
+        : concurrency !== undefined ? api.aiEvalsetStartRun(surfaces, toolset, profiles ?? [], style, concurrency)
         : style !== undefined ? api.aiEvalsetStartRun(surfaces, toolset, profiles ?? [], style)
         : profiles?.length ? api.aiEvalsetStartRun(surfaces, toolset, profiles) : api.aiEvalsetStartRun(surfaces, toolset),
     onSuccess: res => {

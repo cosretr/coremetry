@@ -52,7 +52,8 @@ type ModelProfile struct {
 	Label    string `json:"label,omitempty"`
 	Provider string `json:"provider"`
 	BaseURL  string `json:"baseUrl,omitempty"`
-	// APIKey blob'da saklanır; API katmanı ASLA geri vermez (hasKey).
+	// APIKey blob'da saklanır; API katmanı ayar yanıtlarında ASLA geri vermez (hasKey).
+	// Tek istisna (v0.10.2496): admin'in isteğe bağlı gösterimi, api/ai_settings_key_reveal.go.
 	APIKey  string `json:"apiKey,omitempty"`
 	Model   string `json:"model,omitempty"`
 	SkipTLS bool   `json:"skipTls,omitempty"`

@@ -46,6 +46,16 @@ func Sentences(answer string) int {
 	return n
 }
 
+// questionEndRe — v0.10.2496: soru cümlesinin sonu (S2 cümle kuralının "?" kolu).
+var questionEndRe = regexp.MustCompile(`\?(\s|$)`)
+
+// Questions — v0.10.2496: gövdedeki soru cümlesi sayısı (Sentences ile aynı
+// kural, yalnız "?" ile biten cümleler). EndsWithQuestion'ın sayan hâli:
+// döngü-önce setinin "tam bir netleştirme sorusu" beklentisi bunu okur.
+func Questions(answer string) int {
+	return len(questionEndRe.FindAllStringIndex(StripSourceLine(answer), -1))
+}
+
 // ── v0.10.2323 — akıcılık ölçütleri ─────────────────────────────────────
 
 // BoilerplateOpenings / BoilerplateClosings — kalıp açılış ve kapanış

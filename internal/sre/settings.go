@@ -69,8 +69,9 @@ type Settings struct {
 	SimilarCases *bool `json:"similarCases,omitempty"`
 	// ErrorDetailRead — v0.10.2493 (sre-investigation-audit R2): hata
 	// ayrıntısı okuması (errors adımı: hatalı operasyonlar + istisna grupları +
-	// mesaj) Context Pack'ten bağımsız. nil / false = KAPALI (varsayılan; false
-	// blobda yazılmaz → bayt bayt eski). Açık + paket kapalı: plan YALNIZ
+	// mesaj) Context Pack'ten bağımsız. v0.10.2494 (operatör kararı
+	// 2026-11-29): nil = AÇIK (varsayılan); false blobda AÇIKÇA yazılır ve
+	// kapalı okunur (önceden false = alan yok = kapalı). Açık + paket kapalı: plan YALNIZ
 	// errors adımını ekler (baseline / anomaliler yok); paket açıkken zaten
 	// var. Eşik yok (S9 b): servisi olan her araştırmada okunur.
 	ErrorDetailRead *bool `json:"errorDetailRead,omitempty"`
@@ -130,9 +131,7 @@ func NormalizeSettings(c Settings) Settings {
 	if c.EvidenceGate != GateShow && c.EvidenceGate != GateOff {
 		c.EvidenceGate = "" // shadow (varsayılan; boş = bayt bayt eski blob)
 	}
-	if c.ErrorDetailRead != nil && !*c.ErrorDetailRead {
-		c.ErrorDetailRead = nil // kapalı = alan yok (blob bayt bayt eski)
-	}
+	// v0.10.2494 — errorDetailRead false SİLİNMEZ (varsayılan açık; alan yok = açık).
 	// v0.10.2494 — shadowVerdict false SİLİNMEZ: varsayılan açık olduğundan
 	// alan yok = açık; yöneticinin kapatması false olarak saklanır.
 	if c.MessageTerms != nil {
@@ -165,8 +164,9 @@ func (c Settings) GraphOriginOn() bool  { return c.GraphOrigin == nil || *c.Grap
 func (c Settings) ImpactEventsOn() bool { return c.ImpactEvents == nil || *c.ImpactEvents }
 func (c Settings) SimilarCasesOn() bool { return c.SimilarCases == nil || *c.SimilarCases }
 
-// ErrorDetailReadOn — nil = KAPALI (v0.10.2493; diğer bayrakların tersine).
-func (c Settings) ErrorDetailReadOn() bool { return c.ErrorDetailRead != nil && *c.ErrorDetailRead }
+// ErrorDetailReadOn — v0.10.2494: nil = AÇIK (operatör kararı 2026-11-29;
+// v0.10.2493'te nil = kapalı idi). Yazılı false kapalı.
+func (c Settings) ErrorDetailReadOn() bool { return c.ErrorDetailRead == nil || *c.ErrorDetailRead }
 
 // CarryErrorDetailRead — SAF: admin PUT gövdesinde alan yoksa (nil) saklı
 // değer taşınır. Ayarlar formu bu alanı henüz göndermiyor; taşınmasa eski

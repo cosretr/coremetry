@@ -32,6 +32,19 @@ describe('LanguageIcon', () => {
     expect(renderToStaticMarkup(<LanguageIcon lang="dotnet" />)).toContain('aria-label=".NET"');
   });
 
+  it('renkli logo <img> data URI ile çizilir; Go ve Rust tek renk SVG kalır', () => {
+    const java = renderToStaticMarkup(<LanguageIcon lang="java" size={16} />);
+    expect(java).toContain('<img');
+    expect(java).toContain('src="data:image/svg+xml,');
+    expect(java).toContain('width="16"');
+    expect(java).toContain('alt="Java"');
+    const go = renderToStaticMarkup(<LanguageIcon lang="go" />);
+    expect(go).toContain('<svg');
+    expect(go).toContain('fill="#00ADD8"');
+    const rust = renderToStaticMarkup(<LanguageIcon lang="rust" />);
+    expect(rust).toContain('fill="currentColor"');
+  });
+
   it('bilinmeyen dil genel ikona düşer', () => {
     const html = renderToStaticMarkup(<LanguageIcon lang="cobol" />);
     expect(html).not.toContain('data-logo');

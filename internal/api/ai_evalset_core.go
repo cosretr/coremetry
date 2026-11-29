@@ -155,7 +155,11 @@ type evalCase struct {
 	Verification string `json:"verification,omitempty"`
 	// Evidence — v0.10.2360 (S3): vakanın kanıt kipi (off | shadow | on).
 	Evidence string `json:"evidence,omitempty"`
-	file     string
+	// UseCase — v0.10.2496 (döngü-önce ölçüm seti): konuşma vakasının
+	// kullanım alanı (kapalı küme evalUseCases; yükleyici doğrular). Karne
+	// satırının anahtarı; puanlamaz. Etiket yalnız fikstürden gelir.
+	UseCase string `json:"useCase,omitempty"`
+	file    string
 	// real — v0.10.2468: "Gerçek sorular" kümesinden (tohum ya da terfi edilen
 	// tur). Niyet sınıflandırıcısı ATLANMAZ — üretimin tam yolu ölçülür.
 	real bool
@@ -857,6 +861,9 @@ type evalCatalog struct {
 	// Conversation — v0.10.2322 (H1): konuşma kipi kümesi (yalnız açık
 	// seçimle koşar; Total ve Surfaces'e girmez). nil = küme yok.
 	Conversation *evalCatalogConversation `json:"conversation,omitempty"`
+	// LoopFirst — v0.10.2496: döngü-önce ölçüm seti (yalnız conversationSet
+	// "loopfirst" ile koşar; Conversation'ın sayılarına girmez). nil = küme yok.
+	LoopFirst *evalCatalogConversation `json:"loopFirst,omitempty"`
 	// Real — v0.10.2468: gerçek sorular kümesi (yalnız açık seçimle; Total'e
 	// girmez). Katalog ucu doldurur (terfi edilen turlar ctx'li okuma).
 	Real *evalCatalogReal `json:"real,omitempty"`
@@ -865,8 +872,10 @@ type evalCatalog struct {
 // evalCatalogConversation — v0.10.2322: panelin akıcılık koşusu satırı.
 type evalCatalogConversation struct {
 	Surface string `json:"surface"`
-	Cases   int    `json:"cases"`
-	Turns   int    `json:"turns"`
+	// Set — v0.10.2496: koşu isteğinin conversationSet değeri ("" = akıcılık kümesi).
+	Set   string `json:"set,omitempty"`
+	Cases int    `json:"cases"`
+	Turns int    `json:"turns"`
 	// Profiles — v0.10.2323: panelin iki profil seçicisi (kimlik, ad, model;
 	// anahtar asla). Koşu isteği yine rol erişimiyle doğrulanır.
 	Profiles []evalCatalogProfile `json:"profiles"`
@@ -965,6 +974,8 @@ type evalCaseResult struct {
 	Agent *evalAgentTrail `json:"agent,omitempty"`
 	// Turns — v0.10.2322 (H1): konuşma kipi vakasının turları (sınırlı).
 	Turns []evalConvTurnResult `json:"turns,omitempty"`
+	// UseCase — v0.10.2496: vakanın kullanım alanı (döngü-önce karnesi); "" = setsiz.
+	UseCase string `json:"useCase,omitempty"`
 	// Thinking — v0.10.2468: ajan vakasının anlatım düşünme yüzeyi ve koşu
 	// anındaki kipi ("guided=off"); ajan dışı vakada "".
 	Thinking string `json:"thinking,omitempty"`
@@ -1081,8 +1092,9 @@ func evalCaseResultFrom(c evalCase, o evalCaseOutcome, profileID, model string) 
 		Input: in, InputTruncated: inT, Answer: ans, AnswerTruncated: ansT,
 		Expect: evalExpectJSON(c), Toolset: o.Toolset,
 		Mode: o.Mode, Agent: o.Agent, // v0.10.1316
-		InfraError: o.Infra, // v0.10.1476
-		Turns:      o.Turns, // v0.10.2322
+		InfraError: o.Infra,   // v0.10.1476
+		Turns:      o.Turns,   // v0.10.2322
+		UseCase:    c.UseCase, // v0.10.2496
 	}
 	if o.Err != nil {
 		res.Error = o.Err.Error()
@@ -1480,18 +1492,30 @@ func (s *Server) evalsetCatalog() (evalCatalog, error) {
 			ProfileID: id, ProfileLabel: label, Provider: provider, Model: model, BaseURL: base,
 		})
 	}
-	if conv, cerr := evalConversationLoader(); cerr == nil && len(conv) > 0 { // v0.10.2322
-		cc := &evalCatalogConversation{Surface: evalConversationSurface, Cases: len(conv), Profiles: []evalCatalogProfile{}}
-		for _, c := range conv {
-			cc.Turns += len(c.Turns)
-		}
+	if all, cerr := evalConversationLoader(); cerr == nil && len(all) > 0 { // v0.10.2322
+		var profs []evalCatalogProfile
 		if s.copilot != nil { // v0.10.2323 — AI yapılandırılmamış sunucuda liste boş
 			profiles, _, _ := s.copilot.ProfilesSnapshot()
 			for _, p := range profiles {
-				cc.Profiles = append(cc.Profiles, evalCatalogProfile{ID: p.ID, Label: p.Label, Model: p.Model})
+				profs = append(profs, evalCatalogProfile{ID: p.ID, Label: p.Label, Model: p.Model})
 			}
 		}
-		cat.Conversation = cc
+		// v0.10.2496 — döngü-önce seti ayrı satır (conversationSet "loopfirst");
+		// akıcılık satırının sayıları eskisi gibi kalır.
+		mk := func(set string) *evalCatalogConversation {
+			conv, _ := evalConvFilterSet(all, set)
+			if len(conv) == 0 {
+				return nil
+			}
+			cc := &evalCatalogConversation{Surface: evalConversationSurface, Set: set, Cases: len(conv), Profiles: []evalCatalogProfile{}}
+			cc.Profiles = append(cc.Profiles, profs...)
+			for _, c := range conv {
+				cc.Turns += len(c.Turns)
+			}
+			return cc
+		}
+		cat.Conversation = mk("")
+		cat.LoopFirst = mk(evalConvSetLoopFirst)
 	}
 	return cat, nil
 }

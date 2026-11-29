@@ -346,6 +346,10 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		ResearchProfile string `json:"researchProfile"`
 		// Concurrency — v0.10.2468: 1..3 eşzamanlı vaka (0 = 1, ardışık).
 		Concurrency int `json:"concurrency"`
+		// ConversationSet — v0.10.2496: konuşma kümesinin seti. "" = mevcut
+		// konuşma kümesi (döngü-önce seti hariç); "loopfirst" = yalnız
+		// döngü-önce ölçüm seti (ChatConversation seçimiyle birlikte).
+		ConversationSet string `json:"conversationSet"`
 	}
 	// Boş gövde = tümü (FE düğmesi seçim yokken gövdesiz gönderebilir).
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
@@ -413,10 +417,20 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		writeEvalJSONStatus(w, http.StatusAccepted, map[string]any{"run": evalSummaryFromRow(row, now, true)})
 		return
 	}
+	in.ConversationSet = strings.TrimSpace(in.ConversationSet)
+	if in.ConversationSet != "" && !evalWantsConversation(in.Surfaces) { // v0.10.2496
+		writeJSONError(w, http.StatusBadRequest, "conversationSet yalnız ChatConversation yüzeyiyle verilir")
+		return
+	}
 	if evalWantsConversation(in.Surfaces) { // v0.10.2322 — konuşma kümesi yalnız açık seçimle
 		conv, cerr := evalConversationLoader()
 		if cerr != nil {
 			writeJSONError(w, http.StatusInternalServerError, "konuşma kümesi yüklenemedi: "+cerr.Error())
+			return
+		}
+		conv, cerr = evalConvFilterSet(conv, in.ConversationSet) // v0.10.2496 — döngü-önce seti yalnız açık seçimle
+		if cerr != nil {
+			writeJSONError(w, http.StatusBadRequest, cerr.Error())
 			return
 		}
 		all = append(append([]evalCase{}, all...), conv...)
@@ -501,6 +515,9 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if n := evalConvCaseCount(cases); n > 0 { // v0.10.2322
 		details += fmt.Sprintf(" conversation=%d", n)
+	}
+	if in.ConversationSet != "" { // v0.10.2496
+		details += " set=" + in.ConversationSet
 	}
 	if len(profiles) > 0 {
 		details += " profiles=" + strings.Join(profiles, ",")

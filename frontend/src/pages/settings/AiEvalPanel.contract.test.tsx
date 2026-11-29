@@ -66,6 +66,7 @@ const api = vi.hoisted(() => ({
   aiEvalsetCancelRun: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
   aiEvalsetCompare: vi.fn(async (..._a: unknown[]) => ({}) as unknown),
   aiEvalsetFluencyReport: vi.fn(async (..._a: unknown[]) => undefined),
+  aiEvalsetLoopFirstScorecard: vi.fn(async (..._a: unknown[]) => undefined),
 }));
 vi.mock('@/lib/api', () => ({ api }));
 
@@ -140,6 +141,35 @@ describe('AiEvalPanel', () => {
     const dl = button(el, 'Akıcılık raporunu indir (.md)')!;
     act(() => { dl.click(); });
     expect(api.aiEvalsetFluencyReport).toHaveBeenCalledWith(IDLE_RUNS[0].id);
+    // v0.10.2496 — setsiz konuşma koşusunda karne düğmesi yok.
+    expect(button(el, 'Karneyi indir (.md)')).toBeUndefined();
+  });
+
+  // v0.10.2496 — döngü-önce ölçüm seti: aynı satır bileşeni, gövdede conversationSet; karne yalnız useCase'li koşuda.
+  it('döngü-önce seti: Koş gövdesine conversationSet; useCase taşıyan koşuda karne indirilir', async () => {
+    const profiles = [{ id: 'profil-hizli', label: 'Hızlı', model: 'm1' }, { id: 'profil-buyuk', label: 'Büyük', model: 'm2' }];
+    api.aiEvalsetCatalog.mockResolvedValue({ ...CATALOG, defaultProfileId: 'profil-hizli',
+      conversation: { surface: 'ChatConversation', cases: 20, turns: 49, profiles },
+      loopFirst: { surface: 'ChatConversation', set: 'loopfirst', cases: 30, turns: 85, profiles } });
+    api.aiEvalsetRuns.mockResolvedValue({ runs: IDLE_RUNS });
+    api.aiEvalsetRun.mockResolvedValue({ ...DETAIL, cases: [kase('lf-x@profil-hizli', { mode: 'conversation', useCase: 'kok_neden' })] });
+    api.aiEvalsetStartRun.mockResolvedValue({ run: run('ev-3', { status: 'running', done: 0, finishedAt: '' }) });
+    api.aiEvalsetLoopFirstScorecard.mockResolvedValue(undefined);
+    const el = render(<AiEvalPanel />);
+    await tick();
+    const box = el.querySelector('[data-evs-loopfirst]')!;
+    expect(box.textContent).toContain('Döngü-önce ölçüm seti (konuşma)');
+    expect(box.textContent).toContain('30 çok turlu konuşma, profil başına 85 sohbet turu');
+    const selects = box.querySelectorAll('select');
+    act(() => {
+      selects[1].value = 'profil-buyuk';
+      selects[1].dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    act(() => { button(box, 'İki profille koş')!.click(); });
+    await tick();
+    expect(api.aiEvalsetStartRun).toHaveBeenCalledWith(['ChatConversation'], '', ['profil-hizli', 'profil-buyuk'], undefined, undefined, 'loopfirst');
+    act(() => { button(el, 'Karneyi indir (.md)')!.click(); });
+    expect(api.aiEvalsetLoopFirstScorecard).toHaveBeenCalledWith(IDLE_RUNS[0].id);
   });
 
   it('başlık: varsayılan profil kataloğun defaultProfileId\'sinden; ayrılan yüzey tek satırda; /ai linki kaynaklı', async () => {

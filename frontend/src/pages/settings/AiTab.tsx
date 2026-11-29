@@ -7,8 +7,9 @@ import { ActionRow } from '@/components/coremetry/ActionRow';
 import { useConfirm } from '@/components/coremetry/Confirm';
 import { api } from '@/lib/api';
 import { useSettingsLoad, SettingsLoadError, FlashBox, ConfigStatusBanner } from './shared';
-import type { AIProvider, AISettings, AIIntentClassify, AIProfilesPayload } from '@/lib/types';
+import type { AIProvider, AISettings, AIIntentClassify, AIProfilesPayload, AIKeyRevealTarget } from '@/lib/types';
 import { AiProfilesPanel } from './AiProfilesPanel';
+import { AiKeyField } from './AiKeyField'; // v0.10.2496 — kayıtlı anahtarı göster / kopyala
 import { AiThinkingPanel } from './AiThinkingPanel'; // v0.10.2458 — yüzey başına düşünme kipi
 import { AiContextWindowLine } from './AiContextWindowLine'; // v0.10.1991
 import { AiBudgetPanel } from './AiBudgetPanel'; // v0.10.411
@@ -111,6 +112,7 @@ export function AITab() {
 //     api.githubcopilot.com (OpenAI-compatible).
 // `code` çipi (eskiden satır içi: --bg0, 1px 5px, 3px köşe).
 const CODE = 'rounded-[3px] bg-(--bg0) px-[5px] py-px';
+const GLOBAL_KEY: AIKeyRevealTarget = { scope: 'global' };
 
 function AiProviderSettings() {
   const confirm = useConfirm();
@@ -404,7 +406,10 @@ function AiProviderSettings() {
             behind an enterprise CA. Leave off for public endpoints
             (Anthropic, GitHub Copilot, OpenAI).</>} />
 
-        <Field label="API key" type="password" value={apiKey} onChange={e => setApiKey(e.target.value)}
+        {/* v0.10.2496 — kayıtlı anahtar admin isteyince gösterilir / kopyalanır (AiKeyField);
+            key: varsayılan profil değişince gösterilen anahtar bayatlamasın. */}
+        <AiKeyField key={profiles?.defaultProfile ?? ''} target={GLOBAL_KEY} stored={hasKey}
+          label="API key" value={apiKey} onChange={e => setApiKey(e.target.value)}
           labelAside={(hasKey || provider === 'openai') ? (
             <span className="text-[length:var(--fs-sm)] text-(--text3)">
               {hasKey && '(saved — leave empty to keep current)'}

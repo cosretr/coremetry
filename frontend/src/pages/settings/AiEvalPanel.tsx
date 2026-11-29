@@ -355,6 +355,18 @@ export function AiEvalPanel() {
             }} />
         )}
         {/* v0.10.2468 — gerçek sorular: tohum + /ai'dan terfi edilen turlar; yalnız bu tıklamayla. */}
+        {/* v0.10.2496 — döngü-önce ölçüm seti: aynı satır bileşeni, conversationSet 'loopfirst'. */}
+        {catalog?.loopFirst && (
+          <FluencyRunControls kind="loopfirst" title="Döngü-önce ölçüm seti (konuşma)" conv={catalog.loopFirst} defaultProfile={catalog.defaultProfileId}
+            disabledReason={!catalog.ready || active ? blockReason : ''} pending={startM.isPending}
+            onStart={(profiles, style) => {
+              setFlash(null);
+              startM.mutate({ surfaces: [catalog.loopFirst?.surface ?? 'ChatConversation'], toolset, profiles, style, conversationSet: catalog.loopFirst?.set }, {
+                onSuccess: () => setParams({ run: null, case: null, cmp: null }),
+                onError: e => setFlash({ kind: 'err', text: humanize(e) }),
+              });
+            }} />
+        )}
         {catalog?.real && (
           <RealRunControls real={catalog.real} defaultProfile={catalog.defaultProfileId}
             disabledReason={!catalog.ready || active ? blockReason : ''} pending={startM.isPending}
@@ -394,18 +406,19 @@ export function AiEvalPanel() {
 
       <SectionHead title={`${runParam ? 'Seçili koşu' : 'Son koşu'} · yüzey özeti`}
         meta={selectedRun ? runMeta(selectedRun) : undefined} />
-      {/* v0.10.2323 — konuşma koşusunun yan yana raporu (operatör docs/cosre/eval/ altına kaydeder). */}
-      {selectedRun && detail && (detail.cases ?? []).some(c => c.mode === 'conversation') && (
-        <div className={ROW}>
+      {/* v0.10.2323 — konuşma koşusunun yan yana raporu; v0.10.2496 — döngü-önce karnesi aynı satırla
+          (operatör docs/cosre/eval/ altına kaydeder). */}
+      {selectedRun && detail && CONV_REPORTS.filter(rep => (detail.cases ?? []).some(rep.match)).map(rep => (
+        <div key={rep.key} className={ROW}>
           <Button variant="outline" size="sm" disabled={selectedRun.status === 'running'}
-            onClick={() => { api.aiEvalsetFluencyReport(selectedRun.id).catch(e => setFlash({ kind: 'err', text: humanize(e) })); }}>
-            Akıcılık raporunu indir (.md)
+            onClick={() => { rep.download(selectedRun.id).catch(e => setFlash({ kind: 'err', text: humanize(e) })); }}>
+            {rep.label}
           </Button>
           <span className="field-hint mt-0">
-            {selectedRun.status === 'running' ? 'Koşu bitince indirilebilir.' : 'docs/cosre/eval/fluency-<tarih>.md olarak kaydet.'}
+            {selectedRun.status === 'running' ? 'Koşu bitince indirilebilir.' : rep.hint}
           </span>
         </div>
-      )}
+      ))}
       {/* v0.10.2468 — vaka metrikli rapor (rota, araç, doğrulayıcı, alıntı, gecikme, token, düşünme) + önceki koşuyla kıyas. */}
       {selectedRun && selectedRun.status !== 'running' && (
         <div className={ROW}>
@@ -490,11 +503,29 @@ export function AiEvalPanel() {
   );
 }
 
+/** v0.10.2323 / v0.10.2496 — seçili koşunun konuşma raporları (aynı satır biçimi):
+ *  akıcılık raporu her konuşma koşusunda, karne yalnız useCase taşıyan vakada. */
+interface ConvReport {
+  key: string;
+  label: string;
+  hint: string;
+  match: (c: EvalCaseResult) => boolean;
+  download(id: string): Promise<unknown>;
+}
+const CONV_REPORTS: ConvReport[] = [
+  { key: 'fluency', label: 'Akıcılık raporunu indir (.md)', hint: 'docs/cosre/eval/fluency-<tarih>.md olarak kaydet.',
+    match: c => c.mode === 'conversation', download: id => api.aiEvalsetFluencyReport(id) },
+  { key: 'loopfirst', label: 'Karneyi indir (.md)', hint: 'docs/cosre/eval/loop-first-scorecard-<tarih>.md olarak kaydet.',
+    match: c => c.mode === 'conversation' && !!c.useCase, download: id => api.aiEvalsetLoopFirstScorecard(id) },
+];
+
 /** v0.10.2323 (H1) — akıcılık seti satırı: iki profil seç, sırayla koş.
  *  Aynı profil iki kez seçilemez; ikinci boş bırakılırsa tek profil koşar. */
-function FluencyRunControls({ conv, defaultProfile, disabledReason, pending, onStart }: {
+function FluencyRunControls({ conv, defaultProfile, disabledReason, pending, onStart, kind = 'fluency', title = 'Akıcılık seti (konuşma)' }: {
   conv: EvalsetConversation; defaultProfile: string; disabledReason: string; pending: boolean;
   onStart: (profiles: string[], style?: boolean) => void;
+  /** v0.10.2496 — aynı satır döngü-önce ölçüm seti için de kullanılır. */
+  kind?: 'fluency' | 'loopfirst'; title?: string;
 }) {
   const profiles = conv.profiles ?? [];
   const [a, setA] = useState(defaultProfile);
@@ -504,8 +535,8 @@ function FluencyRunControls({ conv, defaultProfile, disabledReason, pending, onS
   const label = (p: { id: string; label: string; model: string }) => `${p.label || p.id}${p.model ? ` · ${p.model}` : ''}`;
   const reason = disabledReason || (picked.length === 0 ? 'En az bir profil seç.' : '');
   return (
-    <div data-evs-fluency="" className="mt-3 border-t border-(--divider) pt-3">
-      <div className="text-[length:var(--fs-sm)] font-semibold">Akıcılık seti (konuşma)</div>
+    <div {...(kind === 'loopfirst' ? { 'data-evs-loopfirst': '' } : { 'data-evs-fluency': '' })} className="mt-3 border-t border-(--divider) pt-3">
+      <div className="text-[length:var(--fs-sm)] font-semibold">{title}</div>
       <p className="mb-2 mt-1 text-[length:var(--fs-xs)] text-(--text2)">
         {conv.cases} çok turlu konuşma, profil başına {conv.turns} sohbet turu; veri sahte, model gerçek.
         Profiller sırayla koşar. Tümü ve günlük koşuya girmez.

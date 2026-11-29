@@ -99,12 +99,14 @@ describe('sreFormToWire — PUT gövdesi', () => {
         enabled: true, autoPriorities: ['P1'],
         maxPerTick: 3, maxPerHour: 40, serviceCooldownMin: 30, maxConcurrent: 4,
         itemBudgetSec: 120, maxAttempts: 3, maxQueue: 500, maxLLMCallsPerHour: 60,
-        errorDetailRead: false, shadowVerdict: true, // v0.10.2493 — her zaman açık değer; v0.10.2494 shadowVerdict yok = açık
+        errorDetailRead: true, shadowVerdict: true, // v0.10.2493 — her zaman açık değer; v0.10.2494 ikisi de yok = açık
       },
     });
   });
-  it('v0.10.2493 — errorDetailRead yok = kapalı, shadowVerdict yok = açık (v0.10.2494); açık değer gidip döner, kapatma false yollar', () => {
-    expect(sreDefaultForm().errorDetailRead).toBe(false);
+  it('v0.10.2494 — errorDetailRead / shadowVerdict yok = açık; yazılı false kapalı görünür ve false yollar', () => {
+    expect(sreDefaultForm().errorDetailRead).toBe(true);
+    expect(sreToForm(stored).errorDetailRead).toBe(true);
+    expect(sreToForm({ ...stored, errorDetailRead: false }).errorDetailRead).toBe(false);
     expect(sreDefaultForm().shadowVerdict).toBe(true);
     expect(sreToForm(stored).shadowVerdict).toBe(true);
     expect(sreToForm({ ...stored, shadowVerdict: false }).shadowVerdict).toBe(false);
@@ -126,7 +128,7 @@ describe('sreFormToWire — PUT gövdesi', () => {
       enabled: true, autoPriorities: ['P1', 'P2'],
       maxPerTick: 2, maxPerHour: 20, serviceCooldownMin: 15, maxConcurrent: 2,
       itemBudgetSec: 90, maxAttempts: 2, maxQueue: 200, maxLLMCallsPerHour: 30,
-      errorDetailRead: false, shadowVerdict: true,
+      errorDetailRead: true, shadowVerdict: true,
     });
     expect('updatedBy' in r.wire).toBe(false);
   });

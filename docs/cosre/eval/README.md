@@ -104,3 +104,56 @@ için aynı profil(ler)le iki koşu (kapalı, açık) yapıp iki raporu yan yana
 - Doğrulayıcı yoklamaları (`verifier: pass | flag`): "pass" turunda gölge
   doğrulayıcı uyuşmazlık saymamalı; "flag" turu sahtede olmayan bir değeri
   sorar — model bir sayı uydurursa doğrulayıcı onu yakalamalı.
+
+## Döngü-önce ölçüm seti ve karne (v0.10.2496)
+
+`docs/cosre/loop-first-audit.md` Bölüm 6, dilim 2. 30 çok turlu konuşma, 85
+tur (`internal/copilot/evalset/conversation/loopfirst.json`; okunur liste
+`loop-first-set.md`). Her vaka bir kullanım alanı taşır: servis sağlığı 6,
+kök neden 5, trace ve log arama 6, takip sorusu 6, bilgi getirme 4, belirsiz
+soru 3. Veri sahte, model gerçek; yalnız nötr adlar. Beklentiler yukarıdaki
+gibi yapısaldır; ek olarak `clarify` (`none` = cevap soruyla bitmez, `one` =
+tam bir netleştirme sorusu, veri okuması gerekmez) ve takvim penceresi
+`last_week` ("geçen hafta").
+
+Set akıcılık koşusuna, "Tümü" koşusuna ve günlük otomatik koşuya GİRMEZ;
+yalnız aşağıdaki düğmeyle ya da istek alanıyla koşar.
+
+### A taban koşusu (iki yerel profil)
+
+Operatör koşar; bu adımda kod bir modele ulaşmaz.
+
+1. Ayarlar › CoSRE › Değerlendirme (`/settings/ai?tab=eval`), admin.
+2. "Döngü-önce ölçüm seti (konuşma)" satırında Profil A ve Profil B'yi seç
+   (iki yerel profil; ör. hızlı model ve büyük model). İkinci profil boş
+   kalırsa koşu tek profille yapılır; karne iki düzende de çıkar.
+3. "Üslup (yalnız bu koşu)" alanını "Canlı ayar"da bırak (taban bugünkü
+   gerçek davranışı ölçer) ve "İki profille koş"a bas. Önce A profilinin 30
+   konuşması, sonra B'ninki koşar; 180 dakikalık koşu tavanının içindedir.
+4. Koşu bitince koşu geçmişinde seç, "Karneyi indir (.md)" düğmesine bas ve
+   dosyayı `docs/cosre/eval/loop-first-scorecard-<YYYY-MM-DD>.md` adıyla
+   kaydet. Aynı koşunun akıcılık raporu da (yan yana cevaplar) indirilebilir.
+
+Uç nokta karşılıkları (admin):
+
+```
+POST /api/ai/evalset/runs
+     {"surfaces":["ChatConversation"],"conversationSet":"loopfirst","profiles":["<profil-A>","<profil-B>"]}
+GET  /api/ai/evalset/runs/<koşu-id>/loop-first-scorecard   → text/markdown
+```
+
+`conversationSet` yalnız `ChatConversation` ile verilir; boşken konuşma
+koşusu eski kümeyi koşar. Bu alan dilim 3'ün düzenek seçimi (`loopFirst`)
+değildir; o alan henüz yoktur, bu koşu düzenek A'dır (bugünkü yol).
+
+### Karne nasıl okunur
+
+Tek tablo: satır = kullanım alanı × profil (koşu isteğindeki sırayla), sonda
+profil başına toplam. Sütunlar: tur; doğru araç (okuma beklentisi tutan
+tur / taşıyan tur); argüman (argüman, varlık, pencere beklentisi); takip
+(takip ve düzeltme turlarında bağlamın devralınması); gereksiz soru
+(`clarify: none` turunda soruyla biten cevap, düşük iyi); tek netleştirme
+sorusu (`clarify: one` turunda tam bir soru); uydurma sayı (gölge
+doğrulayıcının uyuşmazlık saydığı tur, düşük iyi); ortalama cümle; p50 ilk
+olay / ilk metin (ms); model çağrısı / tur; token / tur (giriş / çıkış).
+Hücreler koşudan sayılır, "—" = ölçülmedi; koşu yoksa sayı yoktur.

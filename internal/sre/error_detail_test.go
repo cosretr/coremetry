@@ -78,26 +78,31 @@ func TestPlanStepsErrorDetailMatrix(t *testing.T) {
 // TestErrorDetailSettings — ayrıştırma / normalleştirme / kayıt.
 func TestErrorDetailSettings(t *testing.T) {
 	on, off := true, false
-	if NormalizeSettings(DefaultSettings()).ErrorDetailReadOn() {
-		t.Fatal("varsayılan kapalı olmalı")
+	if !NormalizeSettings(DefaultSettings()).ErrorDetailReadOn() {
+		t.Fatal("v0.10.2494: varsayılan açık olmalı")
 	}
-	if n := NormalizeSettings(Settings{ErrorDetailRead: &off}); n.ErrorDetailRead != nil || n.ErrorDetailReadOn() {
-		t.Fatalf("false → nil (blob bayt bayt eski): %+v", n.ErrorDetailRead)
+	if n := NormalizeSettings(Settings{ErrorDetailRead: &off}); n.ErrorDetailRead == nil || n.ErrorDetailReadOn() {
+		t.Fatalf("yazılı false saklanır ve kapalı: %+v", n.ErrorDetailRead)
 	}
 	if !NormalizeSettings(Settings{ErrorDetailRead: &on}).ErrorDetailReadOn() {
 		t.Fatal("true açık olmalı")
 	}
-	for raw, want := range map[string]bool{``: false, `{}`: false, `{"errorDetailRead":false}`: false, `{"errorDetailRead":true}`: true, `{"errorDetailRead":"x"}`: false} {
+	// v0.10.2494 — alan yok = açık; bozuk tür blobu bozuk sayar → varsayılan (açık).
+	for raw, want := range map[string]bool{``: true, `{}`: true, `{"errorDetailRead":false}`: false, `{"errorDetailRead":true}`: true, `{"errorDetailRead":"x"}`: true} {
 		c, _ := parseSettings([]byte(raw))
 		if c.ErrorDetailReadOn() != want {
 			t.Errorf("parse %q: %v, istenen %v", raw, c.ErrorDetailReadOn(), want)
 		}
 	}
-	// Kapalı blob bugünküyle bayt bayt aynı (alan yazılmaz).
+	// v0.10.2494 — varsayılan blob alanı taşımaz (açık); kapalı blob false'u açıkça yazar
+	// ve geri okununca kapalı kalır.
 	a, _ := json.Marshal(NormalizeSettings(DefaultSettings()))
 	b, _ := json.Marshal(NormalizeSettings(Settings{ErrorDetailRead: &off}))
-	if string(a) != string(b) || strings.Contains(string(a), "errorDetailRead") {
-		t.Fatalf("kapalı blob değişmemeli:\n%s\n%s", a, b)
+	if strings.Contains(string(a), "errorDetailRead") || !strings.Contains(string(b), `"errorDetailRead":false`) {
+		t.Fatalf("varsayılan alan yok, kapalı açıkça false:\n%s\n%s", a, b)
+	}
+	if c, ok := parseSettings(b); !ok || c.ErrorDetailReadOn() {
+		t.Fatalf("yazılı false geri okununca kapalı: %s", b)
 	}
 	st := &memSettings{m: map[string][]byte{}}
 	saved, err := SaveSettings(context.Background(), st, Settings{ErrorDetailRead: &on})
@@ -138,10 +143,8 @@ func (s *memSettings) PutSetting(_ context.Context, k string, v []byte) error {
 func errDetailSettings(on bool) func() Settings {
 	return func() Settings {
 		c := NormalizeSettings(DefaultSettings())
-		if on {
-			v := true
-			c.ErrorDetailRead = &v
-		}
+		v := on // v0.10.2494 — varsayılan açık: kapalı da açıkça yazılır
+		c.ErrorDetailRead = &v
 		return c
 	}
 }

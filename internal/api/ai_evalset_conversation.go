@@ -106,7 +106,8 @@ type evalConvExpect struct {
 	// NotEntity — okumalar bu servislere gitmemeli (düzeltme turu).
 	NotEntity []string `json:"notEntity,omitempty"`
 	// Window — turun çözmesi gereken pencere: 15m | 1h | 6h | 24h | 7d
-	// (şimdiden geriye); yesterday (dünün takvim günü), morning ("bu sabah"
+	// (şimdiden geriye); yesterday (dünün takvim günü), last_week (önceki
+	// takvim haftası, v0.10.2496), morning ("bu sabah"
 	// 06:00–12:00) ya da yesterday_morning (sabah penceresinden sonra çıplak
 	// "dün" = dün sabah). v0.10.2328: takvim pencereleri koşunun SABİT saat
 	// diliminde (evalConvTZ) ve çözücünün kuralıyla (chat_state_resolve.go).
@@ -132,6 +133,11 @@ type evalConvExpect struct {
 	// tamamlanmış), false = koşmamalı. MaxRounds — döngü model turu tavanı.
 	Pack      *bool `json:"pack,omitempty"`
 	MaxRounds *int  `json:"maxRounds,omitempty"`
+	// Clarify — v0.10.2496 (döngü-önce ölçüm seti): "none" = cevap kullanıcıya
+	// soruyla bitmemeli; "one" = tam bir netleştirme sorusu (veri okuması
+	// gerekmez — anyOfCalls ile birlikte verilemez). Sayım akıcılık sayacıyla
+	// (evalrubric.FluencyOf EndsWithQuestion + Questions). "" = denetlenmez.
+	Clarify string `json:"clarify,omitempty"`
 }
 
 // evalConvEvidenceExpect — v0.10.2360: cevapta olması gereken blok tipleri
@@ -247,6 +253,12 @@ type evalConvTurnResult struct {
 	PackOK        int    `json:"packOk,omitempty"`
 	PackUnchecked int    `json:"packUnchecked,omitempty"`
 	packDigest    string // kanıt metnine (sunucu türevi sayılar)
+	// FirstEventMs — v0.10.2496: turun ilk istemci-görünür olayına kadar geçen
+	// süre (v2 parça akışının ilk parçası); TTFTMs ilk cevap metnidir. 0 = olay yok.
+	FirstEventMs int64 `json:"firstEventMs,omitempty"`
+	// Score — v0.10.2496: döngü-önce karnesinin tur kararları (yalnız useCase
+	// taşıyan vakada; nil = ölçülmedi).
+	Score *evalConvScore `json:"score,omitempty"`
 }
 
 // evalConvCase — SAF: vaka konuşma kipinde mi.
@@ -300,6 +312,9 @@ func loadEvalConversationFS(fsys fs.FS) ([]evalCase, error) {
 			}
 			if len(c.Turns) == 0 {
 				return nil, fmt.Errorf("%s/%s: turns boş", f, c.ID)
+			}
+			if err := evalValidateLoopFirst(c); err != nil { // v0.10.2496
+				return nil, fmt.Errorf("%s/%s: %v", f, c.ID, err)
 			}
 			exp := make([]evalConvExpect, len(c.Turns))
 			for j, t := range c.Turns {
@@ -411,6 +426,9 @@ func (s *Server) runEvalConvCase(ctx context.Context, job *evalJob, c evalCase) 
 		evidence.WriteString(evalAssumeEvidence(tr.Answer)) // v0.10.2332 — sunucunun varsayım cümlesi kanıttır (model sayısı değil)
 		tr.Fails = append(tr.Fails, scoreEvalConvTurn(ft.Expect, tr, evidence.String(), time.Now(), evalConvLoc())...)
 		tr.OK = len(tr.Fails) == 0
+		if c.UseCase != "" { // v0.10.2496 — döngü-önce karnesinin tur kararları
+			tr.Score = evalConvScoreOf(ft.Expect, tr, time.Now(), evalConvLoc())
+		}
 		if err != nil && firstErr == nil {
 			firstErr = err
 		}
@@ -495,6 +513,7 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 	w := newEvalDiscardResponse()
 	s.copilotChatWith(w, hreq, evalV2SinkFactory(col.parts))
 	tr.LatencyMs = time.Since(t0).Milliseconds()
+	tr.FirstEventMs = col.parts.firstEventMs(t0) // v0.10.2496
 	o, st, ok := col.result()
 	*state = ct.State.ctx
 	tr.Calls = evalBoundConvCalls(ct.snapshot())
@@ -688,6 +707,10 @@ func scoreEvalConvTurn(e evalConvExpect, tr evalConvTurnResult, evidence string,
 			fails = append(fails, fmt.Sprintf("kanıt ölçütü: %v", sc.Notes))
 		}
 	}
+	// v0.10.2496 — netleştirme beklentisi (akıcılık sayacı: soruyla bitiş + soru sayısı).
+	if f := evalConvClarifyFail(e.Clarify, answer); f != "" {
+		fails = append(fails, f)
+	}
 	// v0.10.2338 (D) — üslup açıkken kalıp açılış/kapanış kalmamalı.
 	if e.NoBoilerplate && tr.Style == "on" {
 		if f := evalrubric.FluencyOf(answer); f.BoilerplateOpening || f.BoilerplateClosing {
@@ -862,6 +885,9 @@ func evalConvCalendarWindow(want string, now time.Time, loc *time.Location) (fro
 			return today.AddDate(0, 0, -1), today, true
 		}
 		return f.Add(-24 * time.Hour), t.Add(-24 * time.Hour), true
+	case "last_week": // v0.10.2496 — "geçen hafta": önceki takvim haftası (Pzt–Pzt, çözücünün kuralı)
+		monday := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
+		return monday.AddDate(0, 0, -7), monday, true
 	}
 	return time.Time{}, time.Time{}, false
 }

@@ -15,6 +15,7 @@ import { useConfirm } from '@/components/coremetry/Confirm';
 import { api } from '@/lib/api';
 import type { AIModelProfile, AIModelProfileInput, AIProfilesPayload, AIProvider, AIProfileTestResult, AITextToolCalls, AIThinking, AIToolset, Role } from '@/lib/types';
 import { FlashBox } from './shared';
+import { AiKeyField } from './AiKeyField';
 import { slugifyProfileId, PROFILE_ID_RE, tuningSummary, endpointLabel, profileUsable, PROFILE_ROLES, rolesSummary, toggleRole, defaultRolesWarning, DEFAULT_ROLES_WARNING, formatHeaderLines, parseHeaderLines } from './aiProfiles';
 
 // v0.10.1139 — varsayılan profilin rol kısıtı uyarısı (FlashBox'ın uyarı tonu).
@@ -116,6 +117,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
   };
   const saveSurface = () => run(() => api.putAISurfaceMap({ intent: surface.intent, background: surface.background, research: surface.research }), 'Yüzey eşlemesi kaydedildi');
   const options = payload.profiles.map(p => <option key={p.id} value={p.id}>{p.label || p.id}</option>);
+  const draftHasKey = !!draft && !isNew && payload.profiles.some(p => p.id === draft.id && p.hasKey); // v0.10.2496
 
   // Faz 2 dilim 1 R11 — hücreler coremetry DataTable'ın renderCell'inde (kolonlar,
   // sıra, genişlikler aynı). undefined = DataTableCell'in soluk "—"sı.
@@ -234,7 +236,9 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
               <div title="Sohbette Derin açıkken ve model açıkça seçilmemişken bu profil kullanılır. Tek profil işaretli olabilir; rolü bu profile kapalı kullanıcıda mevcut model kalır.">
                 <CheckboxField label="Derin düşün profili" checked={draft.deep} onCheckedChange={v => set({ deep: v })} />
               </div>
-              <Field label="API anahtarı" hint={isNew ? 'Yerel endpoint için boş bırakılabilir' : 'Boş = mevcut anahtar korunur'} type="password" autoComplete="new-password" value={draft.apiKey} onChange={e => set({ apiKey: e.target.value })} />
+              {/* v0.10.2496 — kayıtlı anahtar varsa admin için göster / kopyala (diyalog kapanınca silinir) */}
+              <AiKeyField target={{ scope: 'profile', profile: draft.id }} stored={draftHasKey}
+                label="API anahtarı" hint={isNew ? 'Yerel endpoint için boş bırakılabilir' : 'Boş = mevcut anahtar korunur'} autoComplete="new-password" value={draft.apiKey} onChange={e => set({ apiKey: e.target.value })} />
               {/* v0.10.1238 — geçit yönlendirmesi vb. için her LLM isteğine eklenen başlıklar; auth başlıkları sunucuda reddedilir */}
               <TextareaField label="Ek HTTP başlıkları" hint="Satır başına «Ad: değer», ör. x-cluster: test-v2 — bu profilin her LLM isteğine eklenir. Authorization / api-key / Content-Type verilemez."
                 controlClassName="font-mono" rows={3} value={draft.headers} onChange={e => set({ headers: e.target.value })} placeholder="x-cluster: test-v2" spellCheck={false} />

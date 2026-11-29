@@ -90,8 +90,15 @@ func Digest(inv Investigation) NotifyDigest {
 	} else {
 		d.Missing = append(d.Missing, g.Missing...)
 	}
+	// v0.10.2494 — errorDetailRead varsayılan açık: Context Pack kapalıyken
+	// errors adımı yalnız bu ayarla koşar; boş ya da hatalı sonucu canlı
+	// bildirimin kör nokta satırına GİRMEZ (ayar kapalıyken olduğu gibi).
+	errorsOwnStep := inv.ErrorDetail && !inv.Pack
 	for _, r := range reach {
 		if r.Status == ReachChecked || r.Status == ReachPartial || r.Status == ReachNotRun {
+			continue
+		}
+		if errorsOwnStep && r.Source == stepErrors {
 			continue
 		}
 		if len(d.Blind) >= digestBlindMax {

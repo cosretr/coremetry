@@ -1539,6 +1539,10 @@ export interface AIThinkingProfile { id: string; label?: string; model?: string;
 export interface AIThinkingPayload { surfaces: AIThinkingSurface[]; stats: AIThinkingStat[]; profiles: AIThinkingProfile[] }
 export interface AIProfilesPayload { profiles: AIModelProfile[]; defaultProfile: string; surfaceMap: AISurfaceMap }
 export interface AIProfileTestResult { ok: boolean; ms: number; profile: string; error?: string; sample?: string }
+// v0.10.2496 — POST /api/settings/ai/key-reveal gövdesi ve yanıtı (ai_settings_key_reveal.go).
+// Kayıtlı anahtar YALNIZ bu uçtan, admin isteyince gelir; AISettings / AIModelProfile taşımaz.
+export type AIKeyRevealTarget = { scope: 'global' } | { scope: 'profile'; profile: string };
+export interface AIKeyRevealResult { apiKey: string }
 export interface AISettingsInput {
   provider: AIProvider;
   apiKey: string;
@@ -3528,6 +3532,8 @@ export interface EvalsetCatalog {
   /** v0.10.2322 — konuşma kipi (akıcılık) kümesi; yalnız açık seçimle koşar,
    *  total / surfaces'e girmez. Yok = küme yok ya da eski sunucu. */
   conversation?: EvalsetConversation;
+  /** v0.10.2496 — döngü-önce ölçüm seti; yalnız conversationSet "loopfirst" ile koşar. */
+  loopFirst?: EvalsetConversation;
   /** v0.10.2468 — gerçek sorular (tohum + terfi edilen turlar); yalnız açık seçimle. */
   real?: EvalsetReal;
 }
@@ -3599,6 +3605,8 @@ export interface PromoteTurnRequest {
 /** v0.10.2322/2323 — akıcılık kümesi + seçilebilir profiller (Go evalCatalogConversation). */
 export interface EvalsetConversation {
   surface: string;
+  /** v0.10.2496 — koşu isteğinin conversationSet değeri (yok = akıcılık kümesi). */
+  set?: string;
   cases: number;
   turns: number;
   profiles?: { id: string; label: string; model: string }[];
@@ -3802,6 +3810,8 @@ export interface EvalCaseResult {
   infraError?: string;
   /** v0.10.2468 — ajan vakasının düşünme yüzeyi ve kipi ("guided=off"). */
   thinking?: string;
+  /** v0.10.2496 — döngü-önce setinin kullanım alanı (karne satırı); yok = setsiz vaka. */
+  useCase?: string;
 }
 
 /** Karşılaştırmanın bir tarafı (koşu künyesi). */
@@ -13203,7 +13213,7 @@ export interface SRESettings {
   graphOrigin?: boolean;
   impactEvents?: boolean;
   similarCases?: boolean;
-  /** v0.10.2493 — hata ayrıntısı okuması Context Pack'ten bağımsız; yok = KAPALI. */
+  /** v0.10.2493 — hata ayrıntısı okuması Context Pack'ten bağımsız; v0.10.2494: yok = AÇIK, false = kapalı. */
   errorDetailRead?: boolean;
   /** v0.10.2493 — gölge karar kaydı (mesaj sınıfı, boş kaynak, güven tavanı); v0.10.2494: yok = AÇIK, false = kapalı. */
   shadowVerdict?: boolean;

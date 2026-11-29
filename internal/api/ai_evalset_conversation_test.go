@@ -81,8 +81,11 @@ func TestEvalConvFixtureValid(t *testing.T) {
 				t.Errorf("%s: bilinmeyen sahte adı %q", c.ID, name)
 			}
 		}
+		loopFirst := c.file == evalLoopFirstFile // v0.10.2496 — döngü-önce seti ayrı sayılır (TestLoopFirstSetValid)
 		for i, tr := range c.Turns {
-			turns++
+			if !loopFirst {
+				turns++
+			}
 			users[strings.TrimSpace(tr.User)] = true
 			e := tr.Expect
 			if strings.TrimSpace(tr.User) == "" || !classes[e.Class] {
@@ -107,7 +110,7 @@ func TestEvalConvFixtureValid(t *testing.T) {
 			if e.Verifier != "" && e.Verifier != evalConvVerifyPass && e.Verifier != evalConvVerifyFlag && e.Verifier != evalConvVerifyAnnotate {
 				t.Errorf("%s/t%d: verifier %q", c.ID, i+1, e.Verifier)
 			}
-			if e.Verifier != "" {
+			if e.Verifier != "" && !loopFirst {
 				verifierTurns++
 			}
 			if _, _, cal := evalConvCalendarWindow(e.Window, time.Now(), time.UTC); e.Window != "" && !cal {

@@ -241,7 +241,7 @@ func okReaders(c *calls, n Narrator) readers {
 		},
 		narrator: n,
 		budget:   newLLMBudget(nil, func() time.Time { return t0 }),
-		settings: func() Settings { return NormalizeSettings(DefaultSettings()) },
+		settings: errDetailSettings(false), // v0.10.2494 — errorDetailRead varsayılan açık; fikstür kapalı tabanı (errors adımı yok) sınar
 	}
 }
 

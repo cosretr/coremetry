@@ -24,6 +24,7 @@ package api
 import (
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/cosre/uistream"
 )
@@ -40,6 +41,8 @@ type evalPartSink struct {
 	dropped int
 	closed  bool
 	max     int
+	// first — v0.10.2496: ilk parçanın üretildiği an (ilk istemci-görünür olay).
+	first time.Time
 }
 
 func newEvalPartSink() *evalPartSink {
@@ -63,7 +66,25 @@ func (p *evalPartSink) Emit(kind string, payload any) {
 	if p.closed || p.tr.Done() {
 		return
 	}
-	p.appendLocked(p.tr.Translate(kind, payload))
+	ps := p.tr.Translate(kind, payload)
+	if len(ps) > 0 && p.first.IsZero() {
+		p.first = time.Now()
+	}
+	p.appendLocked(ps)
+}
+
+// firstEventMs — v0.10.2496: t0'dan ilk parçaya kadar geçen süre (ms; parça
+// yoksa ya da sink nil ise 0). İstemcinin göreceği ilk olay budur.
+func (p *evalPartSink) firstEventMs(t0 time.Time) int64 {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.first.IsZero() {
+		return 0
+	}
+	return max(p.first.Sub(t0).Milliseconds(), 1)
 }
 
 // Close — akış başladıysa borçlu parçalar (Translator.Finish). İdempotent.
