@@ -16,7 +16,8 @@
 //      hatalı çağrılar, hata kaynağı pod'u, giriş ucu, sayımlar, kod künyesi.
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import { useT } from '@/lib/i18n';
+import { useCatalogs } from '@/lib/i18n';
+import { tCosre } from './capabilityHints';
 import { Spinner } from '@/components/Spinner';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
 import { HlText } from './HlText';
@@ -36,21 +37,34 @@ const LIST = { margin: '4px 0 0', paddingLeft: 20 } as const;
 const SECTION = { fontSize: 'inherit', color: 'inherit' } as const;
 // v0.10.2519 (operatör: satır "core-host… → /APP/rest/for…" diye kesiliyordu) — sunucu tam yolu verir
 // (yalnız ≥160 karakterde ortadan keser); boşluksuz uzun yol kartta sarar.
-const OP = { overflowWrap: 'anywhere' } as const;
 
-function FlowRow({ r, tag }: { r: TraceEvidenceFlow; tag?: string }) {
-  const tr = useT();
+// v0.10.2520 (operatör: "mockup'ta Ne oldu kısmını ekteki gibi gösteriyordun; prod'da --> şeklinde
+// yazıyorsun") — onaylı mockup'ın satırı: no · kalın "kim → kime" + altında mono işlem · sağda sonuç ve
+// süre (hata kırmızı, başarı yeşil); hatanın kaynağı satırı renkli zeminde. Çerçeveli tek kutu.
+const FLOW_BOX = { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', overflow: 'hidden', marginTop: 6 } as const;
+const FLOW_ROW = { display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr) auto', columnGap: 10, alignItems: 'baseline', padding: '8px 12px' } as const;
+const FLOW_SUB = { fontSize: 'var(--fs-sm)', color: 'var(--text3)', overflowWrap: 'anywhere' } as const;
+const FLOW_TAG = { fontSize: 'var(--fs-xs)', fontWeight: 600, marginLeft: 8 } as const;
+const HEAD = { fontWeight: 600, margin: '2px 0 0' } as const;
+const LOG_BOX = { padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', background: 'var(--bg2)', fontSize: 'var(--fs-sm)', overflowWrap: 'anywhere', marginTop: 6 } as const;
+
+function FlowRow({ r, no, first, tag, tr }: { r: TraceEvidenceFlow; no: number; first: boolean; tag?: string; tr: (k: string) => string }) {
+  const bad = r.failed || !!r.errOrigin;
   return (
-    <>
-      {r.errOrigin && <><span className="chip" data-tc-origin="">{tr('ai.tc.flow.origin')}</span>{' '}</>}
-      {tag && <><span className="chip">{tag}</span>{' '}</>}
-      <b>{r.from || tr('ai.tc.flow.client')}</b>
-      {r.to && r.to !== r.from ? <> → <b>{r.to}</b></> : null}
-      {' · '}<span className="mono" style={OP}>{r.op}</span>
-      {' · '}<span className={errCls(r.failed)}>{r.result}</span>
-      {' · '}{fmtTraceMs(r.durMs)}
-      {r.okUnderFail && <div className="field-hint" data-tc-okunder="">{fill(tr('ai.tc.flow.okUnderFail'), { result: r.result })}</div>}
-    </>
+    <div style={{ ...FLOW_ROW, ...(first ? null : { borderTop: '1px solid var(--border)' }), ...(r.errOrigin ? { background: 'var(--err-bg)' } : null) }}>
+      <span style={{ fontSize: 'var(--fs-sm)', color: r.errOrigin ? 'var(--err)' : 'var(--text3)', fontWeight: r.errOrigin ? 700 : 400 }}>{no}</span>
+      <div style={{ minWidth: 0 }}>
+        <div>
+          <b>{r.from || tr('ai.tc.flow.client')}</b>
+          {r.to && r.to !== r.from ? <> → <b>{r.to}</b></> : null}
+          {r.errOrigin && <span style={{ ...FLOW_TAG, color: 'var(--err)' }} data-tc-origin="">{tr('ai.tc.flow.origin')}</span>}
+          {tag && <span style={{ ...FLOW_TAG, color: 'var(--text3)' }}>{tag}</span>}
+        </div>
+        <div className="mono" style={FLOW_SUB} data-tc-op="">{r.op}</div>
+        {r.okUnderFail && <div className="field-hint" data-tc-okunder="">{fill(tr('ai.tc.flow.okUnderFail'), { result: r.result })}</div>}
+      </div>
+      <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, whiteSpace: 'nowrap', color: bad ? 'var(--err)' : 'var(--ok)' }} data-tc-result="">{r.result} · {fmtTraceMs(r.durMs)}</span>
+    </div>
   );
 }
 
@@ -72,7 +86,13 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
   traceId: string;
   code?: AICodeContext | null;
 }) {
-  const tr = useT();
+  // v0.10.2520 (operatör: "Sonraki adım yerine İngilizce NEXT STEP diyorsun") — kartın etiketleri arayüz
+  // dilini değil İÇERİĞİN dilini izler: açıklama metni her zaman Türkçe üretilir (AnswerInTurkish); İngilizce
+  // arayüzde "NEXT STEP" başlığının altında Türkçe cümle duruyordu. İngilizce açıklama gelirse kart onu izler.
+  // tCosre = sohbet yüzeyinin sabit dili (Türkçe); İngilizce oturumda TR kataloğu tembel yüklenir —
+  // useCatalogs katalog gelince yeniden çizer (o ana dek İngilizce metin görünür, ham anahtar değil).
+  useCatalogs();
+  const tr = tCosre;
   const c = useMemo(() => parseTraceChain(text, busy), [text, busy]);
   const ids = useMemo(() => traceIdentityRows(view, fmtTraceMs), [view]);
   const decisive = useMemo(() => resolveTraceLogRefs(view, c.logRefs), [view, c.logRefs]);
@@ -89,7 +109,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
   const other = view ? traceOtherEvidence(view) : null;
   const flow = view?.flow ?? [];
   return (
-    <div data-trace-chain="">
+    <div data-trace-chain="" lang="tr">{/* içerik Türkçe: büyük harf dönüşümü Türkçe kuralla (İ / I) */}
       {ids.length > 0 && (
         <div className="cx-evidence" data-tc-identity="">
           <span className="cx-verdict-k">{tr('ai.tc.identity')}</span>
@@ -122,29 +142,29 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
       {!view && <div className="cx-evidence"><Spinner label={tr('ai.tn.loading')} /></div>}
       {(!!flow.length || !!slowest) && (
         <div className="cx-evidence" data-tc-flow="" style={SECTION}>
-          <span className="cx-verdict-k">{tr('ai.tc.flow')}</span>
-          <ol style={LIST}>
+          <div style={HEAD}>{tr('ai.tc.flow')}</div>
+          <div style={FLOW_BOX} data-tc-flowbox="">
             {flow.map((r, i) => (
-              <li key={`${r.spanId}${i}`} data-tc-flowrow={i + 1}>
-                {r.skip ? <div className="field-hint">{fill(tr('ai.tc.flow.skipped'), { n: r.skip })}</div> : null}
-                <FlowRow r={r} />
-              </li>
+              <div key={`${r.spanId}${i}`} data-tc-flowrow={i + 1}>
+                {r.skip ? <div className="field-hint" style={{ padding: '4px 12px 0' }}>{fill(tr('ai.tc.flow.skipped'), { n: r.skip })}</div> : null}
+                <FlowRow r={r} no={i + 1} first={i === 0 && !r.skip} tr={tr} />
+              </div>
             ))}
             {slowest && (
-              <li data-tc-slowest=""><FlowRow r={slowest} tag={fill(tr('ai.tc.flow.slowest'), { n: slowest.sharePct ?? 0 })} /></li>
+              <div data-tc-slowest=""><FlowRow r={slowest} no={flow.length + 1} first={!flow.length} tr={tr} tag={fill(tr('ai.tc.flow.slowest'), { n: slowest.sharePct ?? 0 })} /></div>
             )}
-          </ol>
+          </div>
         </div>
       )}
       {(!!c.logs || !!decisive.length || !!view) && (
         <div className="cx-evidence" data-tc-logs="" style={SECTION}>
-          <span className="cx-verdict-k">{tr('ai.tc.logs')}</span>
+          <div style={HEAD}>{tr('ai.tc.logs')}</div>
           {c.logs && !logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }}><HlText text={c.logs} /></p>}
           {logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }} data-tc-logsmissing="">{logsNoteText}; {tr('ai.tn.logs.spansOnly')}.</p>}
           {decisive.length > 0 && (
-            <ul style={LIST} data-tc-decisive="">
-              {decisive.map(l => <li key={l.id}><LogRow l={l} /></li>)}
-            </ul>
+            <div data-tc-decisive="">
+              {decisive.map(l => <div key={l.id} style={LOG_BOX} data-tc-decrow=""><LogRow l={l} /></div>)}
+            </div>
           )}
           {view && (
             <div className="field-hint" data-tc-logsnote={logsNote?.kind ?? ''}>
@@ -157,7 +177,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
       {c.code && <p className="cm-md-p" data-tc-code=""><b>{tr('ai.tn.code')}:</b> <HlText text={c.code} /></p>}
       {c.next.length > 0 && (
         <div className="cx-evidence" data-tc-next="" style={SECTION}>
-          <span className="cx-verdict-k">{tr('ai.tn.next')}</span>
+          <div style={HEAD}>{tr('ai.tn.next')}</div>
           <ul style={LIST}>{c.next.map((n, i) => <li key={i}><HlText text={n} /></li>)}</ul>
         </div>
       )}

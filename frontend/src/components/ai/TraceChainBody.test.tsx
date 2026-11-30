@@ -61,7 +61,10 @@ describe('TraceChainBody', () => {
     expect(order.every(i => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(h).toMatch(/<div class="cx-verdict" data-tc-verdict="">/); // mavi kutu (bölümlü kartın sınıfı)
-    expect(h).toMatch(/data-tc-verdict=""><span class="cx-verdict-k">Verdict<\/span><span class="chip" data-tc-label=""><b>Business error<\/b>/);
+    // v0.10.2520 — kart etiketleri içeriğin dilinde (Türkçe); arayüz İngilizce olsa da.
+    expect(h).toMatch(/data-tc-verdict=""><span class="cx-verdict-k">Karar<\/span><span class="chip" data-tc-label=""><b>Business hata<\/b>/);
+    for (const label of ['İstek kimliği', 'Ne oldu', 'Loglar ne diyor', 'Sonraki adım', 'Kanıt ve teknik ayrıntı']) expect(h).toContain(label);
+    for (const en of ['Next step', 'What happened', 'What the logs say', 'Request identity', 'Verdict']) expect(h).not.toContain(en);
     expect(h).toMatch(/<details class="cm-md-details" data-tc-details="">/); // open yok
   });
 
@@ -74,32 +77,37 @@ describe('TraceChainBody', () => {
     expect(h).toContain('PAY-401</span> · amount must be positive');
     // Yalnız durum kodu vurgulu; süre ve ortam nötr (tüm satır kırmızı okunmasın).
     expect(h).toMatch(/data-tc-id="result"><span class="[^"]*">HTTP 400<\/span> · 60 ms · prod<\/span>/);
-    expect(h).toContain('Request identity');
+    expect(h).toContain('İstek kimliği');
   });
 
   it('NE OLDU: çağıran → çağrılan, kaynak işaretli, en yavaş adım yalnız koşulda', () => {
     const h = html(TEXT, VIEW);
-    expect(h).toContain('<b>client</b> → <b>orders-bff</b>');
-    expect(h).toMatch(/data-tc-origin="">error source<\/span> <b>orders-bff<\/b> → <b>payments-api<\/b>/);
+    // v0.10.2520 — onaylı mockup'ın satırı: çerçeveli kutu; kalın "kim → kime", altında mono işlem, sağda sonuç · süre.
+    expect(h).toContain('data-tc-flowbox');
+    expect(h).toContain('<b>istemci</b> → <b>orders-bff</b>');
+    expect(h).toMatch(/<b>orders-bff<\/b> → <b>payments-api<\/b><span [^>]*data-tc-origin="">hatanın kaynağı<\/span>/);
+    expect(h).toMatch(/data-tc-op="">POST \/charge<\/div>/);
+    expect(h).toMatch(/data-tc-result="">HTTP 400 · 30 ms<\/span>/);
+    expect(h.slice(h.indexOf('data-tc-flow='), h.indexOf('data-tc-logs='))).not.toMatch(/<ol|<li/); // sıralı liste + " · " zinciri değil
     expect(h).not.toContain('data-tc-slowest'); // Business hata + pay %7
     expect(html(TEXT.replace('Business hata', 'Yavaşlık'), VIEW)).toContain('data-tc-slowest');
   });
 
   it('belirleyici log satırı VERİDEN basılır; bilinmeyen kimlik atılır; model metni yeniden yazılmaz', () => {
     const h = html(TEXT, VIEW);
-    const dec = h.slice(h.indexOf('data-tc-decisive'), h.indexOf('</ul>', h.indexOf('data-tc-decisive')));
+    const dec = h.slice(h.indexOf('data-tc-decisive'), h.indexOf('data-tc-logsnote'));
     expect(dec).toContain(C1);
     expect(dec).toContain('payments-api');
     expect(dec).toContain('amount must be positive');
     expect(dec).not.toContain('L99');
-    expect((dec.match(/<li>/g) ?? []).length).toBe(1);
-    expect(h).toContain('All 4 log lines reviewed');
+    expect((dec.match(/data-tc-decrow/g) ?? []).length).toBe(1);
+    expect(h).toContain('4 log satırının hepsi incelendi');
   });
 
   it('kapalı ayrıntı teknik blokları taşır (zincir, tüm loglar, stack, iş verisi, Oracle, pod, giriş, sayım)', () => {
     const h = html(TEXT, VIEW);
     const det = h.slice(h.indexOf('data-tc-details'));
-    for (const s of ['data-tn-chain', 'data-tc-alllogs', 'order request received', 'Charge.java:42', 'r-1001', 'E-100', 'payments-api-7d9f', 'POST /orders · orders-bff 1.4.2', '3 / 3 spans']) {
+    for (const s of ['data-tn-chain', 'data-tc-alllogs', 'order request received', 'Charge.java:42', 'r-1001', 'E-100', 'payments-api-7d9f', 'POST /orders · orders-bff 1.4.2', '3 / 3 span']) {
       expect(det).toContain(s);
     }
     expect(h.indexOf('data-tn-chain')).toBeGreaterThan(h.indexOf('data-tc-details'));
@@ -147,11 +155,11 @@ describe('traceChain', () => {
     const failed = { ...VIEW, logState: 'failed' as const, logRows: 0, logIndex: [], logsReviewed: undefined };
     const h = html(TEXT, { ...failed, logReason: 'timeout' });
     // TEK satır, arayüz dilinde; modelin log cümlesi ve ikinci bir not çizilmez.
-    expect(h).toContain('Logs could not be read (timeout); the verdict rests on spans only.');
-    expect(h.match(/Logs could not be read/g)).toHaveLength(1);
+    expect(h).toContain("Loglar okunamadı (zaman aşımı); karar yalnız span&#x27;lere dayanıyor.");
+    expect(h.match(/Loglar okunamadı/g)).toHaveLength(1);
     expect(h).not.toContain('4 satır tek akışı gösteriyor');
-    expect(html(TEXT, { ...failed, logReason: 'error' })).toContain('Logs could not be read (read error); the verdict rests on spans only.');
-    expect(html(TEXT, { ...failed, logReason: 'nostore' })).not.toContain('(timeout)');
+    expect(html(TEXT, { ...failed, logReason: 'error' })).toContain('Loglar okunamadı (okuma hatası);');
+    expect(html(TEXT, { ...failed, logReason: 'nostore' })).not.toContain('(zaman aşımı)');
     // Log okunduysa modelin cümlesi durur.
     expect(html(TEXT, VIEW)).toContain('4 satır tek akışı gösteriyor');
   });
@@ -161,13 +169,13 @@ describe('traceChain', () => {
     const h = html('Bağımlılık hatası\nKARAR: a.\nLOGLAR: b.\nBelirleyici satır: L1\nSonraki adım:\n- c.', CHILD_OK);
     expect(h).toMatch(/data-tc-id="channel"><span class="mono ">0417/);
     expect(h).toMatch(/data-tc-id="function"><span class="mono ">FN7310/);
-    expect(h).toMatch(/data-tc-flowrow="1"><span class="chip" data-tc-origin="">error source<\/span>/);
-    expect(h).toContain('response was successful (HTTP 200) but the caller failed');
+    expect(h.slice(h.indexOf('data-tc-flowrow="1"'), h.indexOf('data-tc-flowrow="2"'))).toContain('data-tc-origin="">hatanın kaynağı');
+    expect(h).toContain('yanıt başarılı (HTTP 200) ama üstteki istek hata döndü');
     expect(h.match(/data-tc-okunder/g)).toHaveLength(1);
     expect(h).toContain('POST /CORE/rest/transfer/updateTransferExecute');
     expect(h.match(/core-host\.example\.net/g)).toHaveLength(1); // çağrılan bir kez
     expect(h).toContain(`POST ${LONG_PATH}`); // kesilmez
-    expect(h).toMatch(/<ul[^>]*data-tc-decisive=""><li>.*ERROR<\/span> · Error Code: <code[^>]*>TRX-2207<\/code> – Error Message: posting engine rejected the transfer update<\/li>/);
+    expect(h).toMatch(/data-tc-decrow="">.*ERROR<\/span> · Error Code: <code[^>]*>TRX-2207<\/code> – Error Message: posting engine rejected the transfer update<\/div>/);
     expect(h).not.toContain('@timestamp');
   });
 });
