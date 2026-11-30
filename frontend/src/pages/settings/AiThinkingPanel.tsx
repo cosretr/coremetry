@@ -56,9 +56,9 @@ export function AiThinkingPanel() {
       <div className={INTRO}>
         Qwen3 thinking (<code>enable_thinking</code>) per call surface. Default is <b>on</b> for investigation,
         verifier and other, and <b>off</b> for narration, explanation and the intent / router classifier
-        (the evidence is prepared by the server, thinking only adds latency).
-        A saved choice always wins over the default.
-        <b> inherit</b> uses the model profile&apos;s Thinking setting. The key is sent only to models that accept it
+        (the evidence is prepared by the server, thinking only adds latency; Deep mode keeps trace thinking).
+        A saved choice always wins over the default, and the surface mode wins over the model profile&apos;s Thinking setting:
+        the profile applies only while the surface is <b>inherit</b>. The key is sent only to models that accept it
         (Qwen3 family, or a profile marked &quot;accepts enable_thinking&quot;); gemma and other models ignore this setting.
         Thinking output is stripped from answers in every mode.
       </div>

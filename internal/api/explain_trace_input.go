@@ -60,6 +60,10 @@ type traceLite struct {
 	// Mark (v0.10.1149) — yalnız span explain'in trace listesinde seçili
 	// span'de "◀ seçili"; trace explain'de hep boş (prompt bayt-bayt aynı).
 	Mark string `json:"mark,omitempty"`
+	// Same (v0.10.2505) — yalnız kanıt bayt bütçesi aşıldığında
+	// (trace_explain_budget.go): bu satır N aynı kardeş span'in en yavaşıdır
+	// ("×N aynı kardeş span; toplam …"). Bütçe altında hep boş (bayt bayt aynı).
+	Same string `json:"same,omitempty"`
 }
 
 // traceLiteOf — SAF: span → kompakt satır (v0.10.1149'da döngüden
@@ -450,6 +454,34 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	}
 	mainOp, otherOps, opSource := pickMainOperation(oracleRowsRead, allSpans, logsRead)
 	critHead, critTop := traceCriticalHead(crit)
+	// v0.10.2505 — kanıt bayt bütçesi (trace_explain_budget.go): toplam
+	// traceExplainEvidenceBudgetBytes'ı aşarsa span listesi, loglar, event ve
+	// Oracle blokları sığdırılır; zincir ve kritik yol AYNEN. Altındaysa
+	// kanıt bayt bayt eskisi (fitTraceEvidence dokunmaz).
+	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, ChainBlock: chainBlock, CritHead: critHead,
+		Spans: spans, Keep: traceBudgetKeep(allSpans, chain, crit),
+		Events: evd.Block(), LogsPrefix: tl.Prefix, Logs: logsBlock, Reselect: tl.Reselect, Oracle: oracleBlock}
+	if narrative {
+		parts.Tail = tracePrevalenceLine(prevalence)
+	}
+	parts.EventsBase = func() string {
+		base := buildTraceEventDigestLim(spans, traceEventLimitsFor(1))
+		pairTraceExceptionLogs(nil, &base, spans, logsRead)
+		return base.Block()
+	}
+	if len(oracleRowsRead) > 0 {
+		parts.OracleBase = func() string {
+			b, _ := oracleExplainBlockScaled(oracleRowsRead, s.oracleSourceNames(), 1)
+			return b
+		}
+	}
+	user := traceEvidenceUser(parts, len(compact), string(payload), tail)
+	if fit, cut := fitTraceEvidence(parts, user, traceEvidenceBudget); cut {
+		compact, tail, user = fit.Compact, fit.Tail, fit.User
+		if fit.Sel != nil { // künye ve "N satırın M'si incelendi" yeni seçimden
+			tl.Refs, tl.ShownRecords = fit.Sel.Refs, fit.Sel.ShownRecords
+		}
+	}
 	evidence := traceEvidenceSpanIDs(compact)
 	if critTop != nil {
 		evidence = prependUnique(critTop.SpanID, evidence) // v0.10.1627 — gecikme sahibi de kutulanır
@@ -468,13 +500,13 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 		Oracle: oracleRowsRead, MainOp: mainOp})
 	return traceExplainInput{
 		View:            view,
-		User:            chainBlock + critHead + traceExplainUser(id, len(compact), totalSpans, string(payload), tail), // v0.10.1371 — zincir başta; v0.10.1627 — kritik yol ikinci
-		Evidence:        prependUnique(chain.Origin.Span.SpanID, evidence),                                             // v0.10.1371 — kaynak önce kutulanır
-		CriticalBlock:   strings.TrimSpace(critHead),                                                                   // v0.10.1627
-		TopStep:         critTop,                                                                                       // v0.10.1627
-		TopExternalWait: critTop != nil && crit.TopIsExternalWait(),                                                    // v0.10.1627
-		ErrorOrigin:     chain.Origin.Span.SpanID,                                                                      // v0.10.1371
-		ChainBlock:      strings.TrimSpace(chainBlock),                                                                 // v0.10.1572
+		User:            user,                                              // v0.10.1371 — zincir başta; v0.10.1627 — kritik yol ikinci; v0.10.2505 — bayt bütçesi
+		Evidence:        prependUnique(chain.Origin.Span.SpanID, evidence), // v0.10.1371 — kaynak önce kutulanır
+		CriticalBlock:   strings.TrimSpace(critHead),                       // v0.10.1627
+		TopStep:         critTop,                                           // v0.10.1627
+		TopExternalWait: critTop != nil && crit.TopIsExternalWait(),        // v0.10.1627
+		ErrorOrigin:     chain.Origin.Span.SpanID,                          // v0.10.1371
+		ChainBlock:      strings.TrimSpace(chainBlock),                     // v0.10.1572
 		LogsBlock:       tail,
 		OracleRows:      oracleRows,
 		Logs:            logOutcome, // v0.10.1742

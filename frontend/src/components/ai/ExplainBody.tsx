@@ -1,7 +1,8 @@
 // ExplainBody — v0.10.165: CoSRE cevap kartının SABİT gövde anatomisi (tasarım
 // etüdü «cevap paneli» seçenek A «Yapılandırılmış kart», iki yargıçta birinci;
 // dilim 1, sıfır backend). Sıra her türde aynı:
-//   Karar (Kök Neden / Olası neden bölümünün ilk cümlesi; bölüm tek cümleyse
+//   Karar (v0.10.2505: cevap açık **Karar:** paragrafıyla başlıyorsa onun TAMAMI — bölümlü trace
+//   açıklaması, 2-3 cümle; yoksa Kök Neden / Olası neden bölümünün ilk cümlesi; bölüm tek cümleyse
 //   ÇİZİLMEZ — kopya olurdu; çizilince aynı cümle gövdeden DÜŞER; kod kartı
 //   açıkken ilk kart Karar çizmez — iki rakip Karar olmasın, `verdict`) →
 //   Kanıt (span/trace kimlik sayısı; v0.10.1033'ten beri span'ler waterfall'da
@@ -19,7 +20,7 @@
 import { useMemo } from 'react';
 import { RenderedMarkdown, CodeBlock } from '@/components/Markdown';
 import type { IdLink } from '@/components/ai/inlineIdLinks';
-import { verdictLine, hoistCodeQuotes, dropVerdictSentence } from './explainAnatomy';
+import { verdictLine, verdictSection, hoistCodeQuotes, dropVerdictSentence, dropLogStateBullet } from './explainAnatomy';
 import { normalizeMathEscapes } from '@/components/mathEscapes'; // v0.10.1396
 import { HlText, ChainFlow } from './HlText'; // v0.10.2374 — Karar şeridi: otomatik vurgu + çağrı zinciri
 import { splitChain } from './callChain';
@@ -69,15 +70,21 @@ export function ExplainBody({ text: rawText, busy, links, evidence, verdict: wan
   // edilir; Karar, kod alıntıları ve gövde aynı metinden türer (Karar cümlesinin
   // gövdeden düşürülmesi de böylece birebir eşleşir).
   const text = useMemo(() => normalizeMathEscapes(rawText ?? '', { streaming: busy }), [rawText, busy]);
-  const verdict = useMemo(() => (busy || !wantVerdict ? null : verdictLine(text)), [busy, text, wantVerdict]);
+  // v0.10.2505 — bölümlü trace açıklamasının açık **Karar:** paragrafı (2-3 cümle) şeridin tamamıdır;
+  // yoksa (arşiv, diğer türler) eski kural: Kök Neden / Olası Neden bölümünün ilk cümlesi.
+  const section = useMemo(() => (busy || !wantVerdict ? null : verdictSection(text)), [busy, text, wantVerdict]);
+  const verdict = useMemo(() => (busy || !wantVerdict ? null : section ? section.verdict : verdictLine(text)), [busy, text, wantVerdict, section]);
   // v0.10.2374 — Karar cümlesi ≥2 oklu bir çağrı zinciriyse adımlar alt alta.
   const verdictChain = useMemo(() => (verdict ? splitChain(verdict) : null), [verdict]);
+  const logPart = traceLogEvidence(evidence?.logs);
+  // v0.10.2505 — log yokluğu Kanıt satırında yazıyorsa gövdedeki aynı madde düşer (olgu bir kez).
+  const logStateShown = !!logPart && evidence?.logs?.state !== 'rows';
   const hoisted = useMemo(() => {
     if (busy) return { quotes: [], rest: text };
-    const h = hoistCodeQuotes(text);
-    return verdict ? { quotes: h.quotes, rest: dropVerdictSentence(h.rest, verdict) } : h;
-  }, [busy, text, verdict]);
-  const logPart = traceLogEvidence(evidence?.logs);
+    const h = hoistCodeQuotes(section ? section.rest : text);
+    const rest = !section && verdict ? dropVerdictSentence(h.rest, verdict) : h.rest;
+    return { quotes: h.quotes, rest: logStateShown ? dropLogStateBullet(rest) : rest };
+  }, [busy, text, verdict, section, logStateShown]);
   const ev = evidence && (evidence.spans > 0 || evidence.traces > 0 || (evidence.oracle ?? 0) > 0 || logPart) ? evidence : null;
   const hint = ev ? evidenceHint(ev) : '';
   const tw = useTypewriter(hoisted.rest, revealAt != null && !busy ? { at: revealAt, from: 0 } : undefined);

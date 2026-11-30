@@ -33,7 +33,7 @@ func TestSystemTraceLatencyOwnerRule(t *testing.T) {
 	}
 	// ÇIKTI BİÇİMİ'nde önek satırı ilk bölüm başlığından ÖNCE.
 	shape := systemTraceBody[strings.Index(systemTraceBody, "ÇIKTI BİÇİMİ"):]
-	if i, j := strings.Index(shape, "dış bağımlılık bekleme:"), strings.Index(shape, "**Özet:**"); i < 0 || j < 0 || i > j {
+	if i, j := strings.Index(shape, "dış bağımlılık bekleme:"), strings.Index(shape, "**Karar:**"); i < 0 || j < 0 || i > j {
 		t.Errorf("ÇIKTI BİÇİMİ önek satırı başlıktan önce değil (%d, %d)", i, j)
 	}
 	for name, p := range map[string]string{"trace": SystemPromptTrace(), "code": SystemPromptTraceWithCode(), "opCode": SystemPromptTraceWithOperationCode(), "opCand": SystemPromptTraceWithOperationCandidate()} {

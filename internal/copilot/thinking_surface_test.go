@@ -201,6 +201,7 @@ func TestProviderBodyPerSurfaceThinking(t *testing.T) {
 		{"qwen3", ModelProfile{Model: tuneQwen}, []step{
 			{nil, "explain-trace", off},
 			{nil, "chat", on},
+			{nil, "explain-trace:chat", off},
 			{nil, "chat-intent", off},
 			{map[string]string{"trace": "off"}, "explain-trace", off},
 			{map[string]string{"trace": "on"}, "explain-trace", on},
@@ -424,4 +425,113 @@ func TestThinkingDefaultsRevResetsStoredTableOnce(t *testing.T) {
 	if err := s3.LoadPersisted(ctx, store); err != nil || !reflect.DeepEqual(s3.ThinkingModes(), DefaultThinkingModes()) {
 		t.Fatalf("bozuk kuşak anahtarı eski kuşak sayılmalı: %v (%v)", s3.ThinkingModes(), err)
 	}
+}
+
+// v0.10.2505 (operatör-bildirimli: explain-trace:chat turu 64,6 sn, çıktının
+// ~%96'sı düşünme) — trace açıklaması varsayılan olarak düşünme-kapalı anahtarı
+// taşır; Derin kipte taşımaz (v0.10.2505 öncesi gövde); kayıtlı admin kipi
+// Derin'de de kazanır; anahtarı olmayan profil ve diğer yüzeyler bayt bayt aynı.
+func TestTraceExplainThinkingOffByDefaultNotInDeep(t *testing.T) {
+	off := map[string]any{"enable_thinking": false}
+	on := map[string]any{"enable_thinking": true}
+	llm := newTuneLLM(t)
+	s := llm.service(ModelProfile{Model: tuneQwen})
+	deep := func(label string) context.Context { return WithDeepAnswer(surfaceCtx(label)) }
+	for i, c := range []struct {
+		modes map[string]string
+		ctx   context.Context
+		want  any
+	}{
+		{nil, surfaceCtx("explain-trace:chat"), off},
+		{nil, surfaceCtx("explain-trace"), off},
+		{nil, deep("explain-trace:chat"), on}, // Derin düşünmeyi korur
+		{nil, WithoutDeepAnswer(deep("explain-trace:chat")), off},
+		{map[string]string{"trace": "off"}, deep("explain-trace:chat"), off}, // kayıtlı seçim Derin'de de kazanır
+		{map[string]string{"trace": "on"}, surfaceCtx("explain-trace:chat"), on},
+		{map[string]string{"trace": "inherit"}, surfaceCtx("explain-trace:chat"), nil},
+		{nil, deep("chat-intent"), off},                                                  // Derin istisnası yalnız trace
+		{nil, WithThinkingSurface(deep("explain-trace:chat"), ThinkTraceNarrative), off}, // anlatım Derin'de de eskisi gibi
+	} {
+		s.SetThinkingModes(c.modes)
+		if _, err := s.Explain(c.ctx, "sys", "user"); err != nil {
+			t.Fatalf("#%d: %v", i, err)
+		}
+		if got := thinkingKwargs(t, llm); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("#%d (%v): chat_template_kwargs=%v, want %v", i, c.modes, got, c.want)
+		}
+	}
+	// Öncelik (prod bulgusu): yüzey kipi profilin Thinking alanından ÖNCE gelir.
+	// Profil "off" iken yüzey "on" (v0.10.2471–2501 varsayılanı) gövdeye
+	// enable_thinking=true yazıyordu — profilde düşünmeyi kapatmak trace
+	// açıklamasını etkilemiyordu. Profilin alanı yalnız yüzey "inherit" iken okunur.
+	for i, c := range []struct {
+		profile ModelProfile
+		modes   map[string]string
+		want    any
+	}{
+		{ModelProfile{Model: tuneQwen, Thinking: "off"}, map[string]string{"trace": "on"}, on},     // eski varsayılan: profil ezilir
+		{ModelProfile{Model: tuneQwen, Thinking: "off"}, nil, off},                                 // yeni varsayılan
+		{ModelProfile{Model: tuneQwen, Thinking: "on"}, nil, off},                                  // profil "on" da yüzeyi ezmez
+		{ModelProfile{Model: tuneQwen, Thinking: "on"}, map[string]string{"trace": "inherit"}, on}, // inherit → profil
+		{ModelProfile{Model: "cosre-default", ThinkingSwitch: true, Thinking: "off"}, nil, off},    // geçit takma adı + beyan
+		{ModelProfile{Model: "cosre-default", Thinking: "off"}, nil, nil},                          // takma ad, beyan yok: anahtar gönderilemez
+		{ModelProfile{Model: "cosre-default"}, map[string]string{"trace": "off"}, nil},             //   〃 (kayıtlı off da gövdeye inemez)
+	} {
+		l := newTuneLLM(t)
+		ps := l.service(c.profile)
+		ps.SetThinkingModes(c.modes)
+		if _, err := ps.Explain(surfaceCtx("explain-trace:chat"), "sys", "user"); err != nil {
+			t.Fatalf("öncelik #%d: %v", i, err)
+		}
+		if got := thinkingKwargs(t, l); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("öncelik #%d (%+v, %v): chat_template_kwargs=%v, want %v", i, c.profile, c.modes, got, c.want)
+		}
+	}
+	// Anahtarı olmayan profil: gövdeye hiçbir kipte düşünme alanı inmez.
+	g := newTuneLLM(t)
+	gs := g.service(ModelProfile{Model: tuneGemma})
+	gs.SetThinkingModes(nil)
+	if _, err := gs.Explain(surfaceCtx("explain-trace:chat"), "sys", "user"); err != nil {
+		t.Fatal(err)
+	}
+	if got := thinkingKwargs(t, g); got != nil {
+		t.Errorf("anahtarsız profil gövdesi değişti: %v", got)
+	}
+	// Diğer yüzeyler: istek gövdesi v0.10.2505 öncesi varsayılanla (kayıtsız
+	// trace "on" iken) bayt bayt aynı.
+	for _, label := range []string{"chat", "chat-guided", "explain-problem", "explain-span", "chat-intent", "runbook", "sre-investigate"} {
+		s.SetThinkingModes(nil)
+		if _, err := s.Explain(surfaceCtx(label), "sys", "user"); err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		now := llm.lastRaw(t)
+		s.SetThinkingModes(map[string]string{"trace": "on"}) // eski trace varsayılanı
+		if _, err := s.Explain(surfaceCtx(label), "sys", "user"); err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		if before := llm.lastRaw(t); before != now {
+			t.Errorf("%s: istek gövdesi değişti\n önce: %s\n şimdi: %s", label, before, now)
+		}
+	}
+	// Bütçe: düşünme kapalıyken trace açıklamasının completion bütçesi taban
+	// (profil / küresel değer yoksa defaultMaxTokens); bu sürüm tavan eklemez.
+	s.SetThinkingModes(nil)
+	if _, err := s.Explain(surfaceCtx("explain-trace:chat"), "sys", "user"); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := llm.last(t)
+	if got, _ := body["max_tokens"].(float64); int(got) != defaultMaxTokens {
+		t.Errorf("explain-trace:chat max_tokens=%v, want %d", body["max_tokens"], defaultMaxTokens)
+	}
+}
+
+// lastRaw — son isteğin ham gövdesi (bayt bayt kıyas).
+func (l *tuneLLM) lastRaw(t *testing.T) string {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.bodies) == 0 {
+		t.Fatal("uç hiç istek almadı")
+	}
+	return string(l.bodies[len(l.bodies)-1])
 }

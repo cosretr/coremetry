@@ -67,6 +67,60 @@ export function verdictLine(text: string | null | undefined): string | null {
   return sentence.length > 1000 ? sentence.slice(0, 999) + '…' : sentence;
 }
 
+// v0.10.2505 (operatör: "karar kısmındaki yazıyı da uzatalım") — bölümlü trace
+// açıklaması artık kendi **Karar:** paragrafıyla başlar (2-3 düz cümle; Go
+// copilot.systemTraceBody). Şerit o paragrafın TAMAMIDIR; paragraf gövdeden
+// düşer, "Olası Neden" bölünmeden kalır. Paragraf cevabın İLK bölümü olmalı
+// (önünde yalnız sunucunun "dış bağımlılık bekleme:" satırı olabilir): arşivdeki
+// eski cevaplarda yoktur → null → eski kural (verdictLine) aynen çalışır.
+const KARAR_HDR = /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__)?[ \t]*karar[ \t]*(?:\*\*|__)?[ \t]*[:：][ \t]*(?:\*\*|__)?[ \t]*/i;
+const KARAR_HEAD_ONLY = /^[ \t]*(?:#{1,6}[ \t]+)(?:\*\*|__)?[ \t]*karar[ \t]*(?:\*\*|__)?[ \t]*$/i;
+const WAIT_LINE = /^[ \t]*[*_#>\s]*dış bağımlılık bekleme:/i;
+const NEXT_BLOCK = /^[ \t]*(?:\*\*|__|#{1,6}[ \t]|[-*+][ \t]|```|~~~)/;
+
+/** Açık Karar paragrafı (tamamı) ve onsuz gövde; cevap onunla başlamıyorsa null. */
+export function verdictSection(text: string | null | undefined): { verdict: string; rest: string } | null {
+  if (!text) return null;
+  const lines = text.split('\n');
+  let i = 0;
+  while (i < lines.length && (!lines[i].trim() || WAIT_LINE.test(lines[i]))) i++;
+  if (i >= lines.length) return null;
+  const parts: string[] = [];
+  let j = i;
+  if (KARAR_HEAD_ONLY.test(lines[i])) {
+    j = i + 1;
+    while (j < lines.length && !lines[j].trim()) j++;
+  } else if (KARAR_HDR.test(lines[i])) {
+    const first = lines[i].replace(KARAR_HDR, '').trim();
+    if (first) parts.push(first);
+    j = i + 1;
+  } else {
+    return null;
+  }
+  // paragraf: boş satıra, bir sonraki başlığa, maddeye ya da çite kadar
+  for (; j < lines.length && lines[j].trim() && !NEXT_BLOCK.test(lines[j]); j++) parts.push(lines[j].trim());
+  const verdict = stripInline(parts.join(' ')).replace(/\s+/g, ' ').trim();
+  if (!verdict) return null;
+  while (j < lines.length && !lines[j].trim()) j++;
+  const head = lines.slice(0, i).join('\n').trimEnd();
+  const tail = lines.slice(j).join('\n');
+  return { verdict, rest: head ? `${head}\n\n${tail}` : tail };
+}
+
+// v0.10.2505 — "log okunamadı / bulunamadı" olgusu kartta BİR kez: Kanıt satırı
+// (sunucunun log okuma sonucu) onu zaten söylüyorsa modelin yalnız bunu yazan
+// "Log kanıtı" maddesi gövdeden düşer. Madde başka bir şey de söylüyorsa kalır.
+const LOG_STATE_BULLET = /^[ \t]*[-*+][ \t]+(?:\*\*|__)?[ \t]*log kanıtı[ \t]*(?:\*\*|__)?[ \t]*[:：]?[ \t]*(?:\*\*|__)?[ \t]*["“]?[ \t]*(?:bu trace için[ \t]+)?log(?:lar)?[ \t]+(?:okunamadı|bulunamadı|yok)[ \t]*["”]?[ \t]*\.?[ \t]*$/i;
+
+/** Yalnız log yokluğunu söyleyen "Log kanıtı" maddesini düşürür (çit içi hariç). */
+export function dropLogStateBullet(text: string): string {
+  let fence = false;
+  return text.split('\n').filter(l => {
+    if (/^\s{0,3}(```|~~~)/.test(l)) fence = !fence;
+    return fence || !LOG_STATE_BULLET.test(l);
+  }).join('\n');
+}
+
 /**
  * Karar cümlesini gövdeden düşürür: başlıktan sonraki ilk dolu satırda,
  * inline işaretler soyulunca `sentence` ile başlayan en kısa ham önek kesilir

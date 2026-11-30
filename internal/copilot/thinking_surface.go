@@ -17,7 +17,8 @@ package copilot
 // döngü / araştırma, doğrulayıcı yeniden üretimi, diğer). Yüzey başına ayar:
 //
 //	off      → enable_thinking=false (varsayılan: intent, guided,
-//	           health_report, explain, trace, trace_narrative)
+//	           health_report, explain, trace, trace_narrative;
+//	           Derin kipte kayıtsız trace "on")
 //	on       → enable_thinking=true (varsayılan: investigation, verifier, other)
 //	inherit  → profilin `Thinking` alanı ("" = modele dokunma — v0.10.534'ün
 //	           davranışı bayt bayt)
@@ -106,7 +107,7 @@ var thinkSurfaceInfos = []ThinkSurfaceInfo{
 	{ThinkGuided, "Guided narration", "chat-guided, drawer and prefetch narration"},
 	{ThinkHealthReport, "Health report narration", "guided service health / service report answers"},
 	{ThinkExplain, "Short ✨ explains", "explain-* buttons, runbook, insight cards, auto-explain workers"},
-	{ThinkTrace, "Trace explain", "explain-trace (button and chat), compare-traces"},
+	{ThinkTrace, "Trace explain", "explain-trace (button and chat), compare-traces; off by default, Deep mode keeps thinking unless a mode is saved here"},
 	{ThinkTraceNarrative, "Trace explain (narrative style)", "explain-trace in the default narrative style: label + 2-3 sentence verdict + next step"},
 	{ThinkInvestigation, "CoSRE free loop / investigation", "chat agent loop, research, AI SRE investigation, root-cause verdicts"},
 	{ThinkVerifier, "Verifier regeneration", "one buffered re-answer after a verifier mismatch (Deep + enforce)"},
@@ -210,6 +211,14 @@ func ClassifyThinkSurface(label string) ThinkSurface {
 // Sohbet döngüsünde basit tur ayrıca cosre_conversation.fastThinking ile
 // kısalır (fast_thinking.go); operatör her yüzeyi "Thinking mode per surface"
 // kartından değiştirebilir.
+//
+// v0.10.2505 (operatör-bildirimli, prod ölçümü: bir "Bu trace'i açıkla" turu
+// explain-trace:chat yüzeyinde 64,6 sn, 5.927 girdi / 17.302 çıktı tokenı;
+// görünen cevap ~2.000 karakter — çıktının ~%96'sı düşünme; "70 saniye çok
+// uzun") — bölümlü biçim (ThinkTrace: explain-trace, explain-trace:*,
+// compare-traces) de varsayılan KAPALI: açıklama kodun topladığı kanıtı
+// anlatır. Derin kip düşünmeyi korur (deepKeepsThinking); kayıtlı admin
+// ayarı her iki durumda da kazanır.
 func defaultThinkMode(surface ThinkSurface) string {
 	switch surface {
 	case ThinkInvestigation, ThinkVerifier, ThinkOther:
@@ -217,6 +226,12 @@ func defaultThinkMode(surface ThinkSurface) string {
 	}
 	return ThinkModeOff
 }
+
+// deepKeepsThinking — SAF (v0.10.2505): Derin kipte KAYITSIZ varsayılanı
+// "on"a çeviren yüzeyler. Yalnız ThinkTrace: Derin'i açan operatör uzun
+// düşünmeyi bilerek ister; v0.10.2505 öncesi istek gövdesi aynen korunur.
+// ThinkTraceNarrative ve intent Derin'de de eskisi gibi kapalı.
+func deepKeepsThinking(surface ThinkSurface) bool { return surface == ThinkTrace }
 
 // DefaultThinkingModes — her yüzeyin varsayılan kipi (admin kartı ve testler).
 func DefaultThinkingModes() map[string]string {
@@ -243,12 +258,18 @@ func ResolveSurfaceThinking(mode, profileThinking string) string {
 // thinkingModeFor — ayar tablosundan; kaydı yoksa yüzeyin varsayılanı
 // (defaultThinkMode). Kayıtlı değer hep kazanır.
 func (s *Service) thinkingModeFor(surface ThinkSurface) string {
+	m, _ := s.thinkingModeStored(surface)
+	return m
+}
+
+// thinkingModeStored — yürürlükteki kip + kayıtlı mı (false = yüzey varsayılanı).
+func (s *Service) thinkingModeStored(surface ThinkSurface) (mode string, stored bool) {
 	s.thinkMu.RLock()
 	defer s.thinkMu.RUnlock()
 	if m, ok := s.thinkModes[surface]; ok && ValidThinkMode(m) {
-		return m
+		return m, true
 	}
-	return defaultThinkMode(surface)
+	return defaultThinkMode(surface), false
 }
 
 // ThinkingModes — her yüzeyin yürürlükteki kipi (kayıtsız = yüzey varsayılanı).
@@ -363,13 +384,20 @@ func (s *Service) SaveThinkingModes(ctx context.Context, store SettingsStore, pa
 // effectiveThinking — callSnapshot'ın tek kararı: profil + yüzey → thinking
 // değeri; fromProfile = kip inherit (bilinmeyen aile uyarısı yalnız onda —
 // varsayılan kip gemma'da her çağrıda uyarı basmasın).
+//
+// v0.10.2505 — Derin kip (DeepAnswerFrom) KAYITSIZ ThinkTrace varsayılanını
+// "on"a çevirir; kayıtlı kip (off dahil) Derin'de de aynen uygulanır.
 func (s *Service) effectiveThinking(ctx context.Context, p ModelProfile) (thinking string, fromProfile bool) {
 	// v0.10.2499 — basit tur (fast_thinking.go): anahtarı olan profilde düşünme
 	// kapalı; anahtarsız profil ve işaretsiz ctx aynen aşağıdaki yoldan geçer.
 	if fastThinkingFrom(ctx) && capsForProfile(p).ThinkingSwitch != "" {
 		return string(modelcaps.ThinkingOff), false
 	}
-	mode := s.thinkingModeFor(ThinkSurfaceOf(ctx))
+	surface := ThinkSurfaceOf(ctx)
+	mode, stored := s.thinkingModeStored(surface)
+	if !stored && deepKeepsThinking(surface) && DeepAnswerFrom(ctx) {
+		mode = ThinkModeOn
+	}
 	return ResolveSurfaceThinking(mode, p.Thinking), mode == ThinkModeInherit
 }
 

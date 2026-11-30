@@ -101,10 +101,15 @@ func (s *Server) traceComposeRun(ctx context.Context, run explainRun, evidence s
 
 // composeAndRecordLatencyOwner — kompozisyon + olay kaydı; dönen metin
 // traceAnswerWithLatencyOwner ile bayt bayt aynı (kayıt sonucu okunmaz).
+// v0.10.2505 — bölümlü biçimde ardından mekanik toparlama
+// (trace_explain_tidy.go: süre biçimi, Kritik Yol tek satır); anlatımda yok.
 func (s *Server) composeAndRecordLatencyOwner(ctx context.Context, evidence, answer string) string {
 	out, ev := composeLatencyOwner(evidence, answer)
 	ev.Narrative = traceNarrativeStyleFrom(ctx) // v0.10.2482 — ayrı sayım
 	s.recordLatencyOwner(ctx, ev)
+	if !ev.Narrative {
+		out = tidyTraceSectionsAnswer(out)
+	}
 	return out
 }
 

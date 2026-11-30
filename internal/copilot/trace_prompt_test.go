@@ -26,7 +26,7 @@ import (
 // Kaynağı → Olası Neden → Önerilen Sonraki Adım (operatör 2026-11-22);
 // derinlik + kanıt + atlanabilir bölüm sözleşmesi aynı.
 func TestSystemTraceAsksForStructuredDepth(t *testing.T) {
-	order := []string{"**Özet:**", "**Kritik Yol**", "**Hata Kaynağı**", "**Olası Neden**", "**Önerilen Sonraki Adım**"}
+	order := []string{"**Karar:**", "**Kritik Yol**", "**Hata Kaynağı**", "**Olası Neden**", "**Önerilen Sonraki Adım**"}
 	shape := systemTraceBody[strings.Index(systemTraceBody, "ÇIKTI BİÇİMİ"):]
 	last := -1
 	for _, h := range order {

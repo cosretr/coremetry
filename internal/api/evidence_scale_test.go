@@ -619,6 +619,7 @@ func esInput(t *testing.T, s *Server) traceExplainInput {
 // (ölçek kavramı yokken) bayt bayt aynı; ölçekli modelde eskiden kesilen
 // span'ler, stack ve log satırları tam.
 func TestTraceExplainInputScalesWithModel(t *testing.T) {
+	defer liftTraceEvidenceBudget()() // v0.10.2505 — ölçeğin KENDİ tavanları sınanır; toplam bütçe: trace_explain_budget_test.go
 	tp := esTempo(t, 300, 2000, 70, 0)
 	logs := &cbLogStore{recs: esLogs(40, 1500, 70)}
 	base := esInput(t, &Server{tempo: tp, logs: logs}) // AI yok = bugünkü sabitler
@@ -680,6 +681,7 @@ func TestTraceExplainInputScalesWithModel(t *testing.T) {
 // Ölçüm (rapor için; -v ile basılır): tipik ve tavan fikstürlerinde trace
 // açıklama girdisi ölçek 1 → 8.
 func TestTraceExplainPromptGrowthMeasured(t *testing.T) {
+	defer liftTraceEvidenceBudget()() // v0.10.2505 — ölçeğin KENDİ tavanları sınanır; toplam bütçe: trace_explain_budget_test.go
 	for _, fx := range []struct {
 		name              string
 		spans, errs, logs int
@@ -763,6 +765,7 @@ func TestClampPromptBytes(t *testing.T) {
 // gerçek handler'dan geçer; sağlayıcıya giden istek pencere payının içinde.
 // Yeteneksiz modelde aynı fikstürün isteği AI'sız kurulan girdiyle aynı.
 func TestSingleShotGuardKeepsExplainWithinWindow(t *testing.T) {
+	defer liftTraceEvidenceBudget()()                       // v0.10.2505 — ölçeğin KENDİ tavanları sınanır; toplam bütçe: trace_explain_budget_test.go
 	forceTraceExplainStyle(t, chstore.TraceExplainSections) // v0.10.2480 — bölümlü biçimin pini
 	tp := esTempo(t, 1000, 4000, 400, 2400)
 	logs := &cbLogStore{recs: esLogs(200, 6000, 400)}
@@ -1121,4 +1124,52 @@ func TestEvidenceScaleReadsGatewayWindowOnColdCache(t *testing.T) {
 	if got := (&Server{copilot: cop2}).evidenceScale(context.Background()); got != 1 || models.Load() != 0 {
 		t.Fatalf("yeteneksiz model: ölçek 1 ve geçide istek yok; ölçek %d, okuma %d", got, models.Load())
 	}
+}
+
+// liftTraceEvidenceBudget — v0.10.2505: tek trace'in kanıt bayt bütçesini
+// (trace_explain_budget.go) test süresince kaldırır. Bu dosyadaki ölçek
+// testleri v0.10.2378'in tavanlarını (span, stack, log satırı) pinler; onlar
+// bütçenin ALTINDA hâlâ geçerli, bütçe aşılınca toplam sınırlanır.
+func liftTraceEvidenceBudget() func() {
+	prev := traceEvidenceBudget
+	traceEvidenceBudget = 0
+	return func() { traceEvidenceBudget = prev }
+}
+
+// v0.10.2505 — varsayılan bütçeyle: geniş pencereli modelde de tek trace'in
+// kanıtı bütçeyi aşmaz, zinciri taşır ve kesimi söyler; bütçenin altındaki
+// trace ölçekten bağımsız aynen kalır.
+func TestTraceExplainInputStaysWithinEvidenceBudget(t *testing.T) {
+	tp := esTempo(t, 1000, 2000, 70, 0)
+	logs := &cbLogStore{recs: esLogs(200, 1500, 70)}
+	func() {
+		defer liftTraceEvidenceBudget()()
+		if raw := esInput(t, &Server{tempo: tp, logs: logs, copilot: esCop(esQwen)}); len(raw.User) < 4*traceExplainEvidenceBudgetBytes {
+			t.Fatalf("fikstür yeterince büyük değil: bütçesiz %d B", len(raw.User))
+		}
+	}()
+	for name, s := range map[string]*Server{"ölçek 1": {tempo: tp, logs: logs}, "ölçek 8": {tempo: tp, logs: logs, copilot: esCop(esQwen)}} {
+		in := esInput(t, s)
+		if len(in.User) > traceExplainEvidenceBudgetBytes {
+			t.Errorf("%s: kanıt %d B > bütçe %d B", name, len(in.User), traceExplainEvidenceBudgetBytes)
+		}
+		if len(in.User) < traceExplainEvidenceBudgetBytes/2 {
+			t.Errorf("%s: kanıt %d B — bütçe kullanılmadı (aşırı kesim)", name, len(in.User))
+		}
+		if in.ChainBlock == "" || !strings.HasPrefix(in.User, in.ChainBlock) || (name == "ölçek 8" && !strings.Contains(in.User, "KANIT BÜTÇESİ: ")) || // ölçek 1'de bu fikstür bütçenin altında: dokunulmaz
+			!strings.Contains(in.User, in.LogsBlock) || in.ErrorOrigin == "" {
+			t.Errorf("%s: zincir başta, kuyruk bütün ve kesim notu olmalı", name)
+		}
+		if in.View == nil || in.View.Spans >= 1000 || in.View.LogsReviewed == nil {
+			t.Errorf("%s: görünüm sığdırılmış sayıları taşımalı: %+v", name, in.View)
+		}
+	}
+	small := esTempo(t, 12, 100, 5, 0)
+	a := esInput(t, &Server{tempo: small, logs: &cbLogStore{recs: esLogs(3, 50, 5)}, copilot: esCop(esQwen)})
+	func() {
+		defer liftTraceEvidenceBudget()()
+		if b := esInput(t, &Server{tempo: small, logs: &cbLogStore{recs: esLogs(3, 50, 5)}, copilot: esCop(esQwen)}); a.User != b.User {
+			t.Error("küçük trace bütçeyle ve bütçesiz bayt bayt aynı olmalı")
+		}
+	}()
 }

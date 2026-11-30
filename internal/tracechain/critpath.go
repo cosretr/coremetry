@@ -68,7 +68,12 @@ type PathStep struct {
 	HTTPCode                                  int
 	Target                                    Target // yalnız CLIENT/PRODUCER
 	HasChildren                               bool   // trace'te en az bir çocuk span (zincirde olmasa da)
-	ChildService                              string // en uzun çocuğun servisi (HasChildren ise)
+	// SelfSkew — v0.10.2505: doğrudan bir çocuk bu adımdan ÖNCE başlıyor
+	// (nedensel olarak imkânsız: servisler arası saat kayması) — öz süre
+	// (SelfNs) güvenilir hesaplanamaz. Ebeveynden sonra biten çocuk (asenkron
+	// iş) kayma sayılmaz: aralık birleşimi onu ebeveyne kırpar.
+	SelfSkew     bool
+	ChildService string // en uzun çocuğun servisi (HasChildren ise)
 }
 
 // CriticalPath — kök → yaprak tam zincir.
@@ -116,6 +121,7 @@ func CriticalPathFrom(spans []chstore.SpanRow, an chstore.TraceAnalysis) Critica
 	}
 	// Yol adımlarının çocukları (zincirde olsun olmasın): en uzun çocuk.
 	bestChild := make(map[string]int, len(an.CriticalIDs))
+	skew := make(map[string]bool)
 	for i := range spans {
 		p := spans[i].ParentSpanID
 		if p == "" || !onPath[p] || spans[i].SpanID == "" || spans[i].SpanID == p || byID[spans[i].SpanID] != i {
@@ -123,6 +129,12 @@ func CriticalPathFrom(spans []chstore.SpanRow, an chstore.TraceAnalysis) Critica
 		}
 		if b, ok := bestChild[p]; !ok || cpDur(&spans[i]) > cpDur(&spans[b]) {
 			bestChild[p] = i
+		}
+		if pi, ok := byID[p]; ok { // v0.10.2505 — çocuk ebeveyn aralığının dışında mı
+			ps := &spans[pi]
+			if spans[i].StartTime < ps.StartTime {
+				skew[p] = true
+			}
 		}
 	}
 	node := make(map[string]chstore.TraceNode, len(an.CriticalIDs))
@@ -161,15 +173,14 @@ func CriticalPathFrom(spans []chstore.SpanRow, an chstore.TraceAnalysis) Critica
 		st := PathStep{SpanID: s.SpanID, ParentSpanID: s.ParentSpanID, Service: s.ServiceName, Name: s.Name,
 			Kind: strings.ToLower(strings.TrimSpace(s.Kind)), Depth: int(node[id].Depth), StartNs: s.StartTime,
 			DurNs: dur, SelfNs: node[id].SelfNs, SelfOnPathNs: on, Error: s.StatusCode == "error", HTTPCode: httpCodeOf(*s)}
-		if out.RootWallNs > 0 {
-			st.Share = float64(on) / float64(out.RootWallNs)
-		}
 		if KindRank(st.Kind) == 1 {
 			st.Target = TargetOf(*s)
 		}
 		if c, ok := bestChild[id]; ok {
 			st.HasChildren, st.ChildService = true, spans[c].ServiceName
 		}
+		st.SelfSkew = skew[id]
+		st.Share = out.ownShare(st) // v0.10.2505 — pay adımın KENDİ süresinden (OwnNs)
 		out.Steps = append(out.Steps, st)
 	}
 	if len(out.Steps) == 0 {
@@ -188,8 +199,10 @@ func CriticalPathFrom(spans []chstore.SpanRow, an chstore.TraceAnalysis) Critica
 // topBefore — a, b'den önce mi: pay → hata → CLIENT/PRODUCER → en erken
 // başlangıç; hepsi eşitse yol sırası (önceki kalır).
 func topBefore(a, b PathStep) bool {
-	if a.SelfOnPathNs != b.SelfOnPathNs {
-		return a.SelfOnPathNs > b.SelfOnPathNs
+	ao, _ := a.OwnNs() // v0.10.2505 — gerçek öz süre
+	bo, _ := b.OwnNs()
+	if ao != bo {
+		return ao > bo
 	}
 	if a.Error != b.Error {
 		return a.Error
@@ -301,6 +314,32 @@ func dbTargetOf(sp chstore.SpanRow) (Target, bool) {
 	return Target{Kind: "db", Value: sys, Source: sysKey}, true
 }
 
+// OwnNs — v0.10.2505 (operatör-bildirimli: 690 ms'lik, çok çocuklu kökte "öz
+// 689 ms (kök süresinin %100'ü) — servis içi süre"): adımın KENDİNE ait süresi.
+//
+// SelfOnPathNs yalnız zincirdeki SONRAKİ adımı düşer; adımın zincire girmeyen
+// çocukları (paralel / ardışık çağrılar, başka servisteki saat kayması yüzünden
+// ebeveynden sonra biten çocuklar) orada adımın "öz"ü gibi görünür. Çocuğu
+// olan INTERNAL / SERVER adımda gerçek öz süre düğümün aralık birleşimli öz
+// süresidir (SelfNs ≤ SelfOnPathNs). CLIENT / PRODUCER adımın payı bağımlılık
+// beklemesidir (yol üstü süre aynen). reliable=false: bir çocuk adımdan ÖNCE
+// başlıyor (saat kayması) — sayı yalnız sıralamada kullanılır, YAZILMAZ.
+func (s PathStep) OwnNs() (ns int64, reliable bool) {
+	if KindRank(s.Kind) == 1 || !s.HasChildren {
+		return s.SelfOnPathNs, true
+	}
+	return min(s.SelfNs, s.SelfOnPathNs), !s.SelfSkew
+}
+
+// ownShare — OwnNs'in kök süresine oranı.
+func (c CriticalPath) ownShare(s PathStep) float64 {
+	own, _ := s.OwnNs()
+	if c.RootWallNs <= 0 {
+		return 0
+	}
+	return float64(own) / float64(c.RootWallNs)
+}
+
 // TopStep — en büyük paylı adım.
 func (c CriticalPath) TopStep() (PathStep, bool) {
 	if !c.OK || c.Top < 0 || c.Top >= len(c.Steps) {
@@ -375,8 +414,12 @@ func (c CriticalPath) stepLine(i int) string {
 	if k := strings.ToUpper(s.Kind); k != "" {
 		parts = append(parts, k)
 	}
-	parts = append(parts, OneLine(s.Name, critNameRunes),
-		"süre "+nsMs(s.DurNs), "öz "+nsMs(s.SelfOnPathNs)+" ("+pct(s.Share)+")")
+	parts = append(parts, OneLine(s.Name, critNameRunes), "süre "+nsMs(s.DurNs))
+	if own, ok := s.OwnNs(); ok {
+		parts = append(parts, "öz "+nsMs(own)+" ("+pct(s.Share)+")")
+	} else { // v0.10.2505 — güvenilir hesaplanamayan öz süre yazılmaz
+		parts = append(parts, "öz süre hesaplanamadı (çocuk span bu adımdan önce başlıyor: saat kayması)")
+	}
 	if s.Target.Value != "" {
 		parts = append(parts, "hedef "+OneLine(s.Target.Value, critTargetRunes))
 	}
@@ -416,7 +459,11 @@ func (c CriticalPath) closingLine() string {
 		}
 		return l
 	}
-	return fmt.Sprintf("En büyük pay: %s · %s · %s · öz %s (%s) — servis içi süre", svc, kind, OneLine(t.Name, critNameRunes), nsMs(t.SelfOnPathNs), pct(t.Share))
+	own, ok := t.OwnNs()
+	if !ok { // v0.10.2505 — öz süre güvenilir değil: sayı yazılmaz
+		return fmt.Sprintf("En büyük pay: %s · %s · %s — servis içi süre; öz süre hesaplanamadı (çocuk span bu adımdan önce başlıyor: saat kayması), sayı yazma", svc, kind, OneLine(t.Name, critNameRunes))
+	}
+	return fmt.Sprintf("En büyük pay: %s · %s · %s · öz %s (%s) — servis içi süre", svc, kind, OneLine(t.Name, critNameRunes), nsMs(own), pct(t.Share))
 }
 
 // Shown — gösterilecek adım indeksleri (artan): kök, en büyük pay, yaprak her
@@ -466,7 +513,7 @@ func (c CriticalPath) Block() string {
 		return ""
 	}
 	head := CritHeader + " Kök duvar saati " + nsMs(c.RootWallNs) +
-		"; adımlar kök → yaprak; öz = adımın yolda tek başına geçen süresi, pay = kök süresine oranı; süreler TOPLANMAZ:"
+		"; adımlar kök → yaprak; öz = adımın kendi süresi (çocuk span'leri düşülmüş; giden çağrıda bekleme), pay = kök süresine oranı; süreler TOPLANMAZ:"
 	closing := c.closingLine()
 	var out string
 	for max := CritShowSteps; max >= 3; max-- {

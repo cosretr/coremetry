@@ -171,9 +171,9 @@ func cpGatewayFixture() []chstore.SpanRow {
 }
 
 func TestCriticalPathBlockGolden(t *testing.T) {
-	want := CritHeader + " Kök duvar saati 12.46 s; adımlar kök → yaprak; öz = adımın yolda tek başına geçen süresi, pay = kök süresine oranı; süreler TOPLANMAZ:\n" +
-		"1. [kök] orders-api · SERVER · POST /orders/score · süre 12.46 s · öz 160 ms (%1) · HTTP 200\n" +
-		"2. orders-api · INTERNAL · com.acme.orders.ScoreService.evaluate · süre 12.30 s · öz 90 ms (%1)\n" +
+	want := CritHeader + " Kök duvar saati 12.46 s; adımlar kök → yaprak; öz = adımın kendi süresi (çocuk span'leri düşülmüş; giden çağrıda bekleme), pay = kök süresine oranı; süreler TOPLANMAZ:\n" +
+		"1. [kök] orders-api · SERVER · POST /orders/score · süre 12.46 s · öz 100 ms (%1) · HTTP 200\n" +
+		"2. orders-api · INTERNAL · com.acme.orders.ScoreService.evaluate · süre 12.30 s · öz 50 ms (%0)\n" +
 		"3. [en büyük pay] orders-api · CLIENT · POST gateway.ext.example · süre 12.21 s · öz 12.21 s (%98) · hedef https://gateway.ext.example/v1/score · HTTP 200\n" +
 		"En büyük pay: orders-api · CLIENT · hedef https://gateway.ext.example/v1/score · 12.21 s (%98) — dış bağımlılık beklemesi (çağıranın altında izlenen çocuk span yok)"
 	cp := CriticalPathOf(cpGatewayFixture())
@@ -251,5 +251,78 @@ func TestCriticalPathBlockFenceSafe(t *testing.T) {
 	cp := CriticalPathOf([]chstore.SpanRow{cpSpan("r", "", "s", "GET /```x```", "server", 0, 10)})
 	if strings.Contains(cp.Block(), "```") {
 		t.Errorf("çit kaçmadı: %s", cp.Block())
+	}
+}
+
+// v0.10.2505 (operatör-bildirimli: 690 ms'lik trace'te kök "öz 689 ms (kök
+// süresinin %100'ü) — servis içi süre" yazdı; kökün başka servislerde çok
+// çocuğu vardı). Eski "öz" yalnız zincirdeki SONRAKİ adımı düşüyordu: zincire
+// girmeyen çocuklar (ardışık / paralel çağrılar, ebeveynden sonra biten aşağı
+// akış span'leri) kökün kendi süresi sayılıyordu. Öz süre artık çocukların
+// aralık birleşimi düşülmüş süre; en büyük pay ona göre seçilir.
+func TestCriticalPathOwnTimeCrossServiceChildren(t *testing.T) {
+	spans := []chstore.SpanRow{cpSpan("root", "", "gateway", "POST /api/orders", "server", 0, 690)}
+	// altı ardışık giden çağrı (başka servisler); her birinin aşağı akış SERVER
+	// span'i saat kaymasıyla çağrıdan SONRA bitiyor → zincire giremez.
+	for i, svc := range []string{"orders-api", "payments-api", "offers-api", "inventory-api", "pricing-api", "customers-api"} {
+		id := string(rune('a' + i))
+		start := int64(5 + i*110)
+		spans = append(spans,
+			cpSpan("c"+id, "root", "gateway", "POST", "client", start, 100),
+			cpSpan("s"+id, "c"+id, svc, "POST /v1/op", "server", start+10, 95))
+	}
+	cp := CriticalPathOf(spans)
+	if !cp.OK {
+		t.Fatal("kritik yol kurulmalı")
+	}
+	root := cp.Steps[0]
+	own, ok := root.OwnNs()
+	if !ok || own != 90*int64(1e6) { // 690 − 6×100 (aralık birleşimi)
+		t.Fatalf("kökün öz süresi 90 ms olmalı: %d ns (güvenilir=%v); yol üstü %d ns", own, ok, root.SelfOnPathNs)
+	}
+	if root.SelfOnPathNs <= own {
+		t.Fatalf("fikstür eski hatayı üretmiyor: yol üstü %d ≤ öz %d", root.SelfOnPathNs, own)
+	}
+	top, _ := cp.TopStep()
+	if top.SpanID == "root" || KindRank(top.Kind) != 1 {
+		t.Fatalf("en büyük pay kök olamaz (öz 90 ms): %+v", top)
+	}
+	block := cp.Block()
+	if strings.Contains(block, "(%100)") || strings.Contains(block, "öz 590 ms") || !strings.Contains(block, "1. [kök] gateway · SERVER · POST /api/orders · süre 690 ms · öz 90 ms (%13)") {
+		t.Errorf("kök satırı gerçek öz süreyi yazmalı:\n%s", block)
+	}
+	if !strings.Contains(block, "En büyük pay: gateway · CLIENT") || strings.Contains(block, "servis içi süre") {
+		t.Errorf("kapanış giden çağrıyı adlandırmalı:\n%s", block)
+	}
+
+	// Paralel (örtüşen) çocuklar bir kez sayılır.
+	par := []chstore.SpanRow{
+		cpSpan("root", "", "gateway", "GET /api/offers", "server", 0, 400),
+		cpSpan("p1", "root", "gateway", "GET", "client", 10, 300),
+		cpSpan("p2", "root", "gateway", "GET", "client", 60, 300),
+	}
+	if own, ok := CriticalPathOf(par).Steps[0].OwnNs(); !ok || own != 50*int64(1e6) { // 400 − [10,360]
+		t.Errorf("paralel çocuklarda öz 50 ms olmalı: %d (güvenilir=%v)", own, ok)
+	}
+
+	// Saat kayması: çocuk ebeveynden ÖNCE başlıyor → öz süre YAZILMAZ.
+	skew := []chstore.SpanRow{
+		cpSpan("root", "", "gateway", "POST /api/orders", "server", 100, 690),
+		cpSpan("in", "root", "gateway", "OrderHandler.handle", "internal", 110, 20),
+		cpSpan("early", "root", "orders-api", "POST /v1/op", "server", 40, 500),
+	}
+	sk := CriticalPathOf(skew)
+	if _, ok := sk.Steps[0].OwnNs(); ok {
+		t.Fatal("ebeveynden önce başlayan çocukla öz süre güvenilir sayılmamalı")
+	}
+	sb := sk.Block()
+	if !strings.Contains(sb, "öz süre hesaplanamadı (çocuk span bu adımdan önce başlıyor: saat kayması)") ||
+		strings.Contains(sb, "1. [kök · en büyük pay] gateway · SERVER · POST /api/orders · süre 690 ms · öz 6") {
+		t.Errorf("kaymalı kökte öz süre sayısı yazılmamalı:\n%s", sb)
+	}
+	for _, ln := range strings.Split(sb, "\n") {
+		if strings.HasPrefix(ln, "En büyük pay: gateway · SERVER") && strings.Contains(ln, "(%") {
+			t.Errorf("kapanış satırı güvenilmez payı yazdı: %s", ln)
+		}
 	}
 }

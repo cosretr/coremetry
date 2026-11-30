@@ -580,6 +580,12 @@ type traceExplainLogsResult struct {
 	// Refs / ShownRecords — v0.10.2483: modele giden desenler ve kapsadıkları kayıt.
 	Refs         []traceLogRef
 	ShownRecords int
+	// Prefix / Reselect — v0.10.2505 (trace_explain_budget.go): Block'un
+	// seçimden bağımsız başı (KORELASYON KİMLİKLERİ) ve aynı okunmuş
+	// kayıtlardan, aynı odak ve başlıkla başka tavanlarla yeniden seçim (ek
+	// okuma yok). Log yoksa Reselect nil.
+	Prefix   string
+	Reselect func(lim traceLogLimits) traceLogSelection
 }
 
 // traceExplainLogs — trace_id okuması + gerekirse requestId ek araması +
@@ -587,6 +593,7 @@ type traceExplainLogsResult struct {
 func (s *Server) traceExplainLogs(ctx context.Context, id string, spans []chstore.SpanRow, minT, maxT int64, evScale int, originSpan, topSpan string) traceExplainLogsResult {
 	ids := traceCorrelationIDs(spans)
 	out := traceExplainLogsResult{Block: traceCorrIDsBlock(ids), Outcome: classifyTraceLogRead(false, nil, nil)}
+	out.Prefix = out.Block
 	if s.logs == nil {
 		out.Block += traceLogsAbsentLine(out.Outcome, false)
 		return out
@@ -628,6 +635,7 @@ func (s *Server) traceExplainLogs(ctx context.Context, id string, spans []chstor
 		out.Block += traceLogsAbsentLine(out.Outcome, tried)
 		return out
 	}
+	header := traceLogsHeader(traceRows, reqRows, reqID, loc)
 	sel := selectTraceLogs(logs, focus, traceLogLimits{
 		Entries:    scaleCap(traceExplainLogLines, evScale),
 		BodyBytes:  scaleCap(traceExplainLogBodyBytes, evScale),
@@ -635,7 +643,11 @@ func (s *Server) traceExplainLogs(ctx context.Context, id string, spans []chstor
 		StackRest:  scaleCap(traceExplainLogStackRest, evScale),
 		Budget:     scaleCap(traceExplainLogsBlockBytes, evScale),
 		Loc:        loc,
-	}, traceLogsHeader(traceRows, reqRows, reqID, loc))
+	}, header)
+	out.Reselect = func(lim traceLogLimits) traceLogSelection {
+		lim.Loc = loc
+		return selectTraceLogs(logs, focus, lim, header)
+	}
 	out.Block += sel.Block
 	out.RawStack, out.StackRec = sel.RawStack, sel.StackRec
 	out.Refs, out.ShownRecords = sel.Refs, sel.ShownRecords

@@ -37,9 +37,9 @@ const (
 )
 
 // cpGatewayBlock — testdata/critpath/external-gateway-12s.json'un bloğu.
-const cpGatewayBlock = tracechain.CritHeader + " Kök duvar saati 12.46 s; adımlar kök → yaprak; öz = adımın yolda tek başına geçen süresi, pay = kök süresine oranı; süreler TOPLANMAZ:\n" +
-	"1. [kök] orders-api · SERVER · POST /orders/score · süre 12.46 s · öz 160 ms (%1) · HTTP 200\n" +
-	"2. orders-api · INTERNAL · com.acme.orders.ScoreService.evaluate · süre 12.30 s · öz 90 ms (%1)\n" +
+const cpGatewayBlock = tracechain.CritHeader + " Kök duvar saati 12.46 s; adımlar kök → yaprak; öz = adımın kendi süresi (çocuk span'leri düşülmüş; giden çağrıda bekleme), pay = kök süresine oranı; süreler TOPLANMAZ:\n" +
+	"1. [kök] orders-api · SERVER · POST /orders/score · süre 12.46 s · öz 100 ms (%1) · HTTP 200\n" +
+	"2. orders-api · INTERNAL · com.acme.orders.ScoreService.evaluate · süre 12.30 s · öz 50 ms (%0)\n" +
 	"3. [en büyük pay] orders-api · CLIENT · POST gateway.ext.example · süre 12.21 s · öz 12.21 s (%98) · hedef https://gateway.ext.example/v1/score · HTTP 200\n" +
 	"En büyük pay: orders-api · CLIENT · hedef https://gateway.ext.example/v1/score · 12.21 s (%98) — dış bağımlılık beklemesi (çağıranın altında izlenen çocuk span yok)"
 

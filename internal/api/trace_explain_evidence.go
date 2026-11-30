@@ -219,7 +219,8 @@ func buildTraceEvidenceView(src traceEvidenceSrc) *traceEvidenceView {
 			Target: top.TargetLabel(), DurMs: float64(top.DurNs) / 1e6, SharePct: int(top.Share*100 + 0.5),
 			Mode: mode, Child: top.ChildService}
 		if mode == "internal" {
-			v.Critical.DurMs = float64(top.SelfOnPathNs) / 1e6
+			own, _ := top.OwnNs() // v0.10.2505 — gerçek öz süre
+			v.Critical.DurMs = float64(own) / 1e6
 		}
 		if !src.Chain.OK {
 			v.Critical.P50Ms = src.CritP50Ms

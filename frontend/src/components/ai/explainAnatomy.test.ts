@@ -1,6 +1,6 @@
 // explainAnatomy.test.ts — v0.10.165 sözleşmesi (explainAnatomy.ts başlığı).
 import { describe, it, expect } from 'vitest';
-import { verdictLine, hoistCodeQuotes, dropVerdictSentence } from './explainAnatomy';
+import { verdictLine, verdictSection, hoistCodeQuotes, dropVerdictSentence, dropLogStateBullet } from './explainAnatomy';
 
 const ANSWER = [
   '**Hata ve Anlamı**',
@@ -104,5 +104,37 @@ describe('verdictLine — markdown başlığı (gemma)', () => {
   });
   it('### olmayan başlık eşleşmez', () => {
     expect(verdictLine('### Stacktrace Detayı\n- x oldu. y oldu.')).toBeNull();
+  });
+});
+
+// v0.10.2505 — bölümlü trace açıklamasının açık **Karar:** paragrafı (2-3 cümle).
+describe('verdictSection', () => {
+  const body = '**Kritik Yol**\n- Operasyon: checkout · POST /api/checkout\n\n**Olası Neden**\n- Bağımlılık yavaş. Dayanak var.';
+  it('cevabın ilk bölümü Karar ise paragrafın TAMAMI şerit, gövdeden düşer', () => {
+    const s = verdictSection(`**Karar:** checkout, **payments-api**'yi çağırdı.\nÇağrı 500 ms sürdü. Kullanıcı HTTP 504 aldı.\n\n${body}`);
+    expect(s?.verdict).toBe("checkout, payments-api'yi çağırdı. Çağrı 500 ms sürdü. Kullanıcı HTTP 504 aldı.");
+    expect(s?.rest).toBe(body);
+  });
+  it('sunucunun dış bekleme satırı önde kalır; düz "Karar:" ve "### Karar" başlığı da tanınır', () => {
+    const wait = 'dış bağımlılık bekleme: payments-api 500 ms';
+    expect(verdictSection(`${wait}\n\nKarar: A çağırdı. B oldu.\n${body}`)).toEqual({ verdict: 'A çağırdı. B oldu.', rest: `${wait}\n\n${body}` });
+    expect(verdictSection(`### Karar\n\nA çağırdı. B oldu.\n\n${body}`)?.verdict).toBe('A çağırdı. B oldu.');
+  });
+  it('Karar ilk bölüm değilse ya da boşsa null (arşiv: eski kural çalışır)', () => {
+    expect(verdictSection(`**Özet:** bitti.\n\n${body}`)).toBeNull();
+    expect(verdictSection(`${body}\n\n**Karar:** sonda.`)).toBeNull();
+    expect(verdictSection(`**Karar:**\n\n${body}`)).toBeNull();
+    expect(verdictSection('')).toBeNull();
+    expect(verdictLine(`**Özet:** bitti.\n\n${body}`)).toBe('Bağımlılık yavaş.');
+  });
+});
+
+describe('dropLogStateBullet', () => {
+  it('yalnız log yokluğunu söyleyen madde düşer; içerikli log maddesi ve çit içi kalır', () => {
+    for (const l of ['- Log kanıtı: log okunamadı', '- **Log kanıtı:** "log bulunamadı".', '* Log kanıtı: bu trace için log bulunamadı']) {
+      expect(dropLogStateBullet(`- Servis / pod: checkout\n${l}\n- Ek hatalar: yok`)).toBe('- Servis / pod: checkout\n- Ek hatalar: yok');
+    }
+    const keep = '- Log kanıtı: 10:02:11.204 payments-api ERROR: "Read timed out" (×3)\n```\n- Log kanıtı: log okunamadı\n```\nLoglar okunamadı; karar span\'lere dayanıyor.';
+    expect(dropLogStateBullet(keep)).toBe(keep);
   });
 });
