@@ -500,10 +500,23 @@ func runEvalAgentCase(ctx context.Context, agent evalAgentFn, c evalCase, toolse
 	if o.BoundTo != "" { // v0.10.1476 — koşucunun bağladığı adla AYNI vaka puanlanır
 		c = evalBindCase(c, c.BindService, o.BoundTo)
 	}
-	if gap := evalAgentHarnessGap(c, st.Offered) + evalScopeHarnessGap(c, st); gap != "" && err == nil {
-		return evalCaseOutcome{Skipped: true, SkipReason: gap, User: c.User, Answer: o.Answer, Toolset: toolset, Mode: evalModeAgent}
+	// v0.10.2506 — vakayı cevaplayan yol sonuçtan okunur (ai_evalset_lfmap.go);
+	// handler sonuç bildirmediyse ölçülmedi.
+	path := ""
+	if err == nil {
+		path = evalPathOfRoute(o.Route)
 	}
-	out := evalCaseOutcome{User: c.User, Answer: o.Answer, Err: err, LatencyMs: time.Since(t0).Milliseconds(), Toolset: toolset, Mode: evalModeAgent}
+	if na := evalLFNotApplicable(path, c.Expect.ExpectedTools, c.Expect.AnyOfTools); na != "" { // karşılığı yok: kaldı değil, uygulanamaz
+		return evalCaseOutcome{Skipped: true, SkipReason: na, User: c.User, Answer: o.Answer, Toolset: toolset, Mode: evalModeAgent, LoopPath: path}
+	}
+	gap := evalAgentHarnessGap(c, st.Offered)
+	if path == evalPathLoopFirst {
+		gap = evalLFHarnessGap(c, st.Offered)
+	}
+	if gap += evalScopeHarnessGap(c, st); gap != "" && err == nil {
+		return evalCaseOutcome{Skipped: true, SkipReason: gap, User: c.User, Answer: o.Answer, Toolset: toolset, Mode: evalModeAgent, LoopPath: path}
+	}
+	out := evalCaseOutcome{User: c.User, Answer: o.Answer, Err: err, LatencyMs: time.Since(t0).Milliseconds(), Toolset: toolset, Mode: evalModeAgent, LoopPath: path}
 	if o.Toolset != "" {
 		out.Toolset = o.Toolset
 	}
@@ -571,29 +584,46 @@ func scoreEvalAgentCase(c evalCase, o evalAgentOutcome, st evalAgentStats, fullT
 	}
 	steps := evalAgentSteps(o.Tools)
 	okNames, tried := map[string]bool{}, map[string]bool{}
+	// v0.10.2506 — döngü-önce yoldan cevaplanan vakada klasik araç adı tablodaki
+	// karşılığıyla da karşılanır / ihlal edilir (ai_evalset_lfmap.go). Klasik
+	// yolda lf false: aşağıdaki denetimler bayt aynı.
+	lf := evalPathOfRoute(o.Route) == evalPathLoopFirst
+	var okCalls, triedCalls []evalLFCall
 	executed := 0
 	for _, t := range steps {
 		tried[t.Name] = true
+		triedCalls = append(triedCalls, evalLFCall{Name: t.Name, Args: t.Args})
 		if evalStepSkipped(t) {
 			continue
 		}
 		executed++
 		if t.OK {
 			okNames[t.Name] = true
+			okCalls = append(okCalls, evalLFCall{Name: t.Name, Args: t.Args})
 		}
 	}
+	ran := func(name string) bool {
+		if okNames[name] {
+			return true
+		}
+		if !lf {
+			return false
+		}
+		_, ok := evalLFSatisfiedBy(name, okCalls)
+		return ok
+	}
 	for _, name := range c.Expect.ExpectedTools {
-		if !okNames[name] {
-			fails = append(fails, "missing tool: "+name)
+		if !ran(name) {
+			fails = append(fails, "missing tool: "+name+evalLFWantSuffix(lf, name))
 		}
 	}
 	if len(c.Expect.AnyOfTools) > 0 {
 		hit := false
 		for _, name := range c.Expect.AnyOfTools {
-			hit = hit || okNames[name]
+			hit = hit || ran(name)
 		}
 		if !hit {
-			fails = append(fails, fmt.Sprintf("missing any of tools: %v", c.Expect.AnyOfTools))
+			fails = append(fails, fmt.Sprintf("missing any of tools: %v", c.Expect.AnyOfTools)+evalLFPathSuffix(lf))
 		}
 	}
 	if c.Expect.RequireEvidence && len(okNames) == 0 { // v0.10.2111 (D6)
@@ -602,6 +632,8 @@ func scoreEvalAgentCase(c evalCase, o evalAgentOutcome, st evalAgentStats, fullT
 	for _, name := range c.Expect.ForbiddenTools {
 		if tried[name] {
 			fails = append(fails, "forbidden tool: "+name)
+		} else if alt, hit := evalLFSatisfiedBy(name, triedCalls); lf && hit {
+			fails = append(fails, "forbidden tool: "+name+" (döngü-önce karşılığı "+alt.String()+")")
 		}
 	}
 	if c.Expect.MaxToolCalls != nil && executed > *c.Expect.MaxToolCalls {

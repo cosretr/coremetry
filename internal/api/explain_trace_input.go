@@ -91,8 +91,10 @@ func traceLiteOfScaled(sp chstore.SpanRow, scale int) traceLite {
 // Trace explain girdisinin taban tavanları (v0.10.2378'de adlandırıldı;
 // değerler aynı). Kanıt ölçeğiyle çarpılır (evidence_scale.go).
 const (
-	traceLiteDBStatementRunes = 600  // hata span'inin SQL ifadesi
-	traceExplainLogFetch      = 250  // v0.10.2456 — trace_id ile okunan satır (30 → 250; pivotLogLimit ≤500)
+	traceLiteDBStatementRunes = 600 // hata span'inin SQL ifadesi
+	// traceExplainLogFetch — trace_id ile okunan satır. v0.10.2506: Loglar
+	// sekmesinin okuduğu sayı (FE Trace.tsx limit: 500 = pivot tavanı), tek kaynak.
+	traceExplainLogFetch      = logstore.PivotLogMax
 	traceExplainLogLines      = 30   // v0.10.2456 — prompt'a giren ayrık satır/desen (15 → 30; desen ×adet)
 	traceExplainLogBodyBytes  = 600  // log gövdesi
 	traceExplainLogStackFirst = 1500 // ilk stack'li logun stack'i
@@ -407,7 +409,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 			}
 		}()
 	}
-	// v0.10.2456 — LOGLAR bloğu explain_trace_logs.go'da: ≤250 satır okuma,
+	// v0.10.2456 — LOGLAR bloğu explain_trace_logs.go'da: ≤500 satır okuma (v0.10.2506),
 	// requestId ek araması, desen toplama, her ölçekte bütçe, gösterilmeyen özeti.
 	topSpan := ""
 	if crit.OK && crit.Top >= 0 && crit.Top < len(crit.Steps) {

@@ -149,7 +149,9 @@ func evalConvScoreOf(e evalConvExpect, tr evalConvTurnResult, now time.Time, loc
 		return &ok
 	}
 	sc := &evalConvScore{Clarify: e.Clarify}
-	if len(e.AnyOfCalls) > 0 || len(e.ForbiddenCalls) > 0 || e.NoCalls || e.MaxCalls != nil {
+	// v0.10.2506 — bu yolda uygulanamayan anyOfCalls paydaya girmez.
+	anyOf := len(e.AnyOfCalls) > 0 && evalConvToolNA(e, tr) == ""
+	if anyOf || len(e.ForbiddenCalls) > 0 || e.NoCalls || e.MaxCalls != nil {
 		sc.Tool = check(evalConvExpect{AnyOfCalls: e.AnyOfCalls, ForbiddenCalls: e.ForbiddenCalls, NoCalls: e.NoCalls, MaxCalls: e.MaxCalls})
 	}
 	if len(e.ArgsContain) > 0 || e.Entity != "" || len(e.NotEntity) > 0 || e.Window != "" {
@@ -337,13 +339,28 @@ func evalLoopFirstScorecard(run evalRunSummary, cases []evalCaseResult) string {
 	fmt.Fprintf(&b, "# CoSRE döngü-önce karnesi — %s\n\n", date)
 	fmt.Fprintf(&b, "- Koşu: `%s` · durum %s · başlatan %s\n", run.ID, run.Status, evalMdCell(run.StartedBy))
 	fmt.Fprintf(&b, "- Uygulama %s · prompt %s · yol %s\n", evalMdCell(run.AppVersion), evalMdCell(run.PromptVersion), evalMdCell(run.Path))
-	b.WriteString("- Düzenek: A (bugünkü yol)\n")
+	// v0.10.2506 — düzenek satırı sabit metin değil: turları hangi yolun
+	// cevapladığı koşudan sayılır (profil başına), karışık koşu görünür.
+	turnPaths := map[string]*evalPathCounts{}
+	for _, c := range lf {
+		if turnPaths[c.ProfileID] == nil {
+			turnPaths[c.ProfileID] = &evalPathCounts{}
+		}
+		for _, t := range c.Turns {
+			turnPaths[c.ProfileID].add(evalTurnPath(t))
+		}
+	}
 	for i, p := range profiles {
 		label := evalScorecardProfile(p)
 		if m := model[p]; m != "" {
 			label += " (`" + m + "`)"
 		}
 		fmt.Fprintf(&b, "- Profil %c: %s\n", 'A'+rune(i), label)
+		line := evalPathSummary(turnPaths[p], "tur")
+		if line == "" {
+			line = "ölçülmedi"
+		}
+		fmt.Fprintf(&b, "- Cevaplayan yol (Profil %c): %s\n", 'A'+rune(i), line)
 	}
 	b.WriteString(evalFluencyStyleLine(lf))
 	b.WriteString(evalFluencyVerifyLine(lf))
@@ -367,12 +384,28 @@ func evalLoopFirstScorecard(run evalRunSummary, cases []evalCaseResult) string {
 			evalAvg(int64(a.Sentences), a.Answered), evalP50Cell(a.FirstEv), evalP50Cell(a.TTFT),
 			evalAvg(int64(a.ModelCalls), a.Answered), tok)
 	}
+	b.WriteString("\n## Vaka başına yol\n\n| Vaka | Profil | Kullanım alanı | Yol | Tur (döngü-önce / klasik) | Uygulanamayan okuma beklentisi |\n|---|---|---|---|---|---|\n")
+	for _, c := range lf {
+		var pc evalPathCounts
+		na := 0
+		for _, t := range c.Turns {
+			pc.add(evalTurnPath(t))
+			if t.NotApplicable != "" {
+				na++
+			}
+		}
+		uc, _ := evalUseCaseLabel(c.UseCase)
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %d / %d | %d |\n", evalMdCell(c.ID), evalMdCell(evalScorecardProfile(c.ProfileID)), uc,
+			evalPathLabel(evalCasePath(c)), pc.LoopFirst, pc.Legacy, na)
+	}
 	b.WriteString("\nTanımlar: Doğru araç = okuma beklentisi (anyOfCalls, forbiddenCalls, noCalls, maxCalls) tutan tur / bu beklentiyi taşıyan tur. " +
 		"Argüman = argsContain, entity, notEntity, window tutan tur / taşıyan tur. Takip = takip ya da düzeltme turunda argüman beklentisi (yoksa okuma beklentisi) tutan tur. " +
 		"Gereksiz soru = clarify \"none\" turunda soruyla biten cevap / cevaplanan clarify \"none\" turu (düşük iyi). " +
 		"Tek netleştirme sorusu = clarify \"one\" turunda tam bir soruyla biten cevap / cevaplanan clarify \"one\" turu. " +
 		"Uydurma sayı = gölge doğrulayıcının en az bir uyuşmazlık saydığı tur / doğrulamanın koştuğu tur (düşük iyi). " +
 		"Ort. cümle, model çağrısı ve token cevaplanan turlara göredir. p50 = alt orta değer; ilk olay = turun ilk istemci-görünür olayı (firstEventMs), ilk metin = ilk cevap metni (ttftMs). " +
+		"Yol = turu cevaplayan sohbet yolu: döngü-önce = döngü-önce döngüsü (rota loop_first), klasik = guided, niyet, klasik döngü ve döngünün önündeki kademeler; vaka turları iki yoldansa karışık. " +
+		"Döngü-önce turda klasik okuma adı eşleme tablosundaki karşılığıyla karşılanır ya da ihlal edilir (ai_evalset_lfmap.go); karşılığı olmayan beklenti uygulanamaz sayılır ve paydaya girmez. Okuma sayısı tavanı (maxCalls) iki yolda aynıdır. " +
 		"Denetimler yapısal ihlal listesiyle aynı kuraldır (scoreEvalConvTurn); oy ve geri bildirim girdi değildir.\n")
 	return b.String()
 }

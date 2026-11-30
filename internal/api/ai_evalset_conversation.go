@@ -259,6 +259,13 @@ type evalConvTurnResult struct {
 	// Score — v0.10.2496: döngü-önce karnesinin tur kararları (yalnız useCase
 	// taşıyan vakada; nil = ölçülmedi).
 	Score *evalConvScore `json:"score,omitempty"`
+	// LoopPath — v0.10.2506: turu cevaplayan yol (loop_first | legacy; "" =
+	// handler sonuç bildirmedi). Döngü-önce turda klasik araç beklentisi
+	// tablodaki karşılığıyla da karşılanır (ai_evalset_lfmap.go).
+	LoopPath string `json:"loopPath,omitempty"`
+	// NotApplicable — v0.10.2506: turun bu yolda uygulanamayan okuma
+	// beklentisi (karşılığı olmayan araç); ihlal sayılmaz, karneye girmez.
+	NotApplicable string `json:"notApplicable,omitempty"`
 }
 
 // evalConvCase — SAF: vaka konuşma kipinde mi.
@@ -425,6 +432,7 @@ func (s *Server) runEvalConvCase(ctx context.Context, job *evalJob, c evalCase) 
 		evidence.WriteString(tr.packDigest + "\n")          // v0.10.2361 — paket özeti sunucu kanıtıdır
 		evidence.WriteString(evalAssumeEvidence(tr.Answer)) // v0.10.2332 — sunucunun varsayım cümlesi kanıttır (model sayısı değil)
 		tr.Fails = append(tr.Fails, scoreEvalConvTurn(ft.Expect, tr, evidence.String(), time.Now(), evalConvLoc())...)
+		tr.NotApplicable = evalConvToolNA(ft.Expect, tr) // v0.10.2506
 		tr.OK = len(tr.Fails) == 0
 		if c.UseCase != "" { // v0.10.2496 — döngü-önce karnesinin tur kararları
 			tr.Score = evalConvScoreOf(ft.Expect, tr, time.Now(), evalConvLoc())
@@ -447,6 +455,11 @@ func (s *Server) runEvalConvCase(ctx context.Context, job *evalJob, c evalCase) 
 		out.Turns = append(out.Turns, tr)
 	}
 	out.LatencyMs = time.Since(t0).Milliseconds()
+	paths := make([]string, 0, len(out.Turns)) // v0.10.2506 — vakanın yolu turlardan
+	for _, t := range out.Turns {
+		paths = append(paths, t.LoopPath)
+	}
+	out.LoopPath = evalJoinPaths(paths)
 	out.Answer = evalConvTranscript(c, answers)
 	out.Err = firstErr
 	out.Fails = fails
@@ -538,6 +551,7 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 		tr.Fails = append(tr.Fails, "error: "+tr.Error)
 		return tr, err
 	}
+	tr.LoopPath = evalPathOfRoute(o.Route) // v0.10.2506
 	if strings.TrimSpace(o.Answer) == "" {
 		why := o.Status
 		if o.ErrMsg != "" {
@@ -631,21 +645,34 @@ func scoreEvalConvTurn(e evalConvExpect, tr evalConvTurnResult, evidence string,
 	for _, c := range tr.Calls {
 		names[c.Name] = true
 	}
+	// v0.10.2506 — döngü-önce yoldan cevaplanan turda klasik okuma adı tablodaki
+	// karşılığıyla da karşılanır / ihlal edilir (ai_evalset_lfmap.go). Klasik
+	// turda lf false: denetimler bayt aynı.
+	lf := tr.LoopPath == evalPathLoopFirst
+	var lfCalls []evalLFCall
+	if lf {
+		lfCalls = evalConvLFCalls(tr.Calls)
+	}
 	if e.NoCalls && len(tr.Calls) > 0 {
 		fails = append(fails, fmt.Sprintf("veri okunmamalıydı: %v", evalConvCallNames(tr.Calls)))
 	}
-	if len(e.AnyOfCalls) > 0 {
+	if len(e.AnyOfCalls) > 0 && evalConvToolNA(e, tr) == "" {
 		hit := false
 		for _, n := range e.AnyOfCalls {
 			hit = hit || names[n]
+			if _, ok := evalLFSatisfiedBy(n, lfCalls); ok {
+				hit = true
+			}
 		}
 		if !hit {
-			fails = append(fails, fmt.Sprintf("beklenen okumalardan hiçbiri yok: %v (okunan %v)", e.AnyOfCalls, evalConvCallNames(tr.Calls)))
+			fails = append(fails, fmt.Sprintf("beklenen okumalardan hiçbiri yok: %v (okunan %v)", e.AnyOfCalls, evalConvCallNames(tr.Calls))+evalLFPathSuffix(lf))
 		}
 	}
 	for _, n := range e.ForbiddenCalls {
 		if names[n] {
 			fails = append(fails, "yasak okuma: "+n)
+		} else if alt, ok := evalLFSatisfiedBy(n, lfCalls); ok {
+			fails = append(fails, "yasak okuma: "+n+" (döngü-önce karşılığı "+alt.String()+")")
 		}
 	}
 	if len(e.ArgsContain) > 0 && !evalConvArgsContain(tr.Calls, e.ArgsContain) {
@@ -720,6 +747,13 @@ func scoreEvalConvTurn(e evalConvExpect, tr evalConvTurnResult, evidence string,
 		}
 	}
 	return fails
+}
+
+// evalConvToolNA — SAF, v0.10.2506: turun anyOfCalls beklentisi bu yolda
+// uygulanamıyorsa neden metni ("" = uygulanır). Yalnız döngü-önce turda ve
+// listedeki HİÇBİR adın karşılığı yokken.
+func evalConvToolNA(e evalConvExpect, tr evalConvTurnResult) string {
+	return evalLFNotApplicable(tr.LoopPath, nil, e.AnyOfCalls)
 }
 
 func evalConvCallNames(calls []evalConvCall) []string {

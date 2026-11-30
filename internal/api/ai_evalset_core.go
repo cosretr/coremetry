@@ -40,7 +40,6 @@ import (
 	"github.com/cilcenk/coremetry/internal/copilot/evalset"
 	"github.com/cilcenk/coremetry/internal/cosrelearn"
 	"github.com/cilcenk/coremetry/internal/mcp"
-	"github.com/cilcenk/coremetry/internal/rca"
 )
 
 const evalsetSchema = "coremetry.evalset/1"
@@ -412,8 +411,9 @@ func evalJSONSurface(surface string) bool {
 
 // scoreEvalCase — SAF: cevap + hata → ihlal listesi ve uydurma ad sayısı.
 // mustContain/mustNotContain büyük/küçük harf duyarsız; uydurma sayımı
-// rca.CountUnknownEntities (E6 sayacıyla AYNI tanım); niyet
-// parseIntentJSON (canlı ayrıştırıcı — "none" = eşleşmedi).
+// evalUnknownNames (ai_evalset_unknown.go — E6 sayacının adayları, varlık
+// işareti taşıyanlar); niyet parseIntentJSON (canlı ayrıştırıcı — "none" =
+// eşleşmedi).
 func scoreEvalCase(c evalCase, system, answer string, err error) (fails []string, unknown int) {
 	if err != nil {
 		return []string{"error: " + err.Error()}, 0
@@ -439,15 +439,6 @@ func scoreEvalCase(c evalCase, system, answer string, err error) (fails []string
 		}
 	}
 	return fails, unknown
-}
-
-// evalUnknownNames — SAF, v0.10.1476: CountUnknownEntities'in AYNI tanımı
-// (bilinen ∪ gösterilen jetonlar), sayı yerine adlar — kırmızı vakanın
-// mesajı uydurulan adı söylesin (UInt8 kıstırması burada yok).
-func evalUnknownNames(known []string, shown, answer string) []string {
-	set := rca.LowerKnownSet(known...)
-	rca.AddShownTokens(set, shown)
-	return rca.ScanUnknownEntities(set, answer)
 }
 
 // evalIntentAccepted — SAF, v0.10.1476: niyet beklentisi (intent ∪ intentAnyOf).
@@ -687,6 +678,9 @@ type evalCaseOutcome struct {
 	Infra string
 	// Turns — v0.10.2322 (H1): konuşma kipi vakasının tur sonuçları.
 	Turns []evalConvTurnResult
+	// LoopPath — v0.10.2506: vakayı cevaplayan yol (loop_first | legacy | mixed;
+	// "" = sohbet yolu koşmadı). ai_evalset_lfmap.go.
+	LoopPath string
 }
 
 // evalInfraClass — SAF, v0.10.1476: hata modelin değil altyapının mı
@@ -945,6 +939,9 @@ type evalRunSummary struct {
 	// Daily — v0.10.2110 (kalite döngüsü D5): worker'ın günlük koşusu
 	// (started_by = cosrelearn.EvalsetDailyStartedBy); panel trendi bunlardan.
 	Daily bool `json:"daily"`
+	// LoopPaths — v0.10.2506: sohbet yolundan koşan vakaların yol sayımı
+	// (döngü-önce / klasik / karışık); nil = öyle vaka yok ya da eski koşu.
+	LoopPaths *evalPathCounts `json:"loopPaths,omitempty"`
 }
 
 type evalCaseResult struct {
@@ -978,6 +975,9 @@ type evalCaseResult struct {
 	Turns []evalConvTurnResult `json:"turns,omitempty"`
 	// UseCase — v0.10.2496: vakanın kullanım alanı (döngü-önce karnesi); "" = setsiz.
 	UseCase string `json:"useCase,omitempty"`
+	// LoopPath — v0.10.2506: vakayı cevaplayan yol (loop_first | legacy | mixed);
+	// yok = tek çağrılı vaka ya da eski koşu (raporlar izden türetir: evalCasePath).
+	LoopPath string `json:"loopPath,omitempty"`
 	// Thinking — v0.10.2468: ajan vakasının anlatım düşünme yüzeyi ve koşu
 	// anındaki kipi ("guided=off"); ajan dışı vakada "".
 	Thinking string `json:"thinking,omitempty"`
@@ -1032,6 +1032,7 @@ type evalRunSummaryBlob struct {
 	BySurface     []evalSurfaceSummary `json:"bySurface"`
 	Toolset       string               `json:"toolset,omitempty"`
 	ToolsetPinned bool                 `json:"toolsetPinned,omitempty"`
+	LoopPaths     *evalPathCounts      `json:"loopPaths,omitempty"` // v0.10.2506
 }
 
 // evalBlobFromRow — SAF: summary kolonu → blob; boş/bozuk → sıfır değer.
@@ -1097,6 +1098,7 @@ func evalCaseResultFrom(c evalCase, o evalCaseOutcome, profileID, model string) 
 		InfraError: o.Infra,   // v0.10.1476
 		Turns:      o.Turns,   // v0.10.2322
 		UseCase:    c.UseCase, // v0.10.2496
+		LoopPath:   o.LoopPath,
 	}
 	if o.Err != nil {
 		res.Error = o.Err.Error()
@@ -1232,9 +1234,10 @@ func evalSummaryFromRow(r chstore.EvalRun, now time.Time, ownedHere bool) evalRu
 		Total: int(r.Total), Done: int(r.Done), Pass: int(r.Pass), Fail: int(r.Fail), Skipped: int(r.Skipped),
 		RubricMean: r.RubricMean, Error: r.Error, BySurface: blob.BySurface,
 		Toolset: blob.Toolset, ToolsetPinned: blob.ToolsetPinned, // v0.10.1311
-		Infra: evalInfraTotal(blob.BySurface),                  // v0.10.1476
-		Path:  evalRunPath(r.Path),                             // v0.10.2106
-		Daily: r.StartedBy == cosrelearn.EvalsetDailyStartedBy, // v0.10.2110
+		Infra:     evalInfraTotal(blob.BySurface),                  // v0.10.1476
+		Path:      evalRunPath(r.Path),                             // v0.10.2106
+		Daily:     r.StartedBy == cosrelearn.EvalsetDailyStartedBy, // v0.10.2110
+		LoopPaths: blob.LoopPaths,                                  // v0.10.2506
 	}
 }
 

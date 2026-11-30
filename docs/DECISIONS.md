@@ -16507,3 +16507,16 @@ Operatör-bildirimli (prod çağrı kayıtları): `explain-trace:chat` turu 64,6
 - Ayarlar › Thinking mode per surface yardım metnine öncelik satırı eklendi.
 - **Ölçülmedi:** yerel ya da prod modelle süre ölçümü yapılmadı; prod profilinin anahtar durumu koddan çıkarım.
 
+## 2026-11-30 — v0.10.2506 — CoSRE trace açıklaması: trace logları tam içerikle kanıtta
+
+Operatör: "Trace explain ederken logs sayfasında gelen tüm içeriği de göz önüne al. Model oradan faydalı bilgiler elde edebilir."
+
+- **Okuma:** trace_id okuması 250 → 500 satır; Loglar sekmesinin istediği sayı (`logstore.PivotLogMax`, tek kaynak; FE `Trace.tsx` `limit: 500`). Aynı ±1 dk pencere, aynı 6 sn bütçe, span okumasına paralel; ek model çağrısı yok. Depo daha çok kayıt bildiriyorsa künye "trace'in N kaydından; kalan M kayıt OKUNMADI" der.
+- **Satır içeriği** (`api/explain_trace_log_attrs.go`): mesaj satırının altında `öznitelikler:` (satırın BÜTÜN öznitelikleri; `exception.message` ve `exception.*` / `error.*` önce, sonra alfabetik), `kaynak:` (resource öznitelikleri, servis başına bir kez) ve `stack:`. ×N desende N kayıtta aynı olan öznitelik bir kez, değişen `k=[a | b | c | +M değer]` ile, yalnız bir kısmında olan `(n/N satırda)` ile yazılır. Satırda zaten yazan değer yinelenmez (anahtar alanlar, stack'i taşıyan öznitelik, pod, mesajın / trace / span kimliğinin kopyası).
+- **Bütçe aynı** (24 KB kanıt; span listesi kalanın %45'i, loglar artanı): satır başına öznitelik payı 900 B × ölçek (dörtte biri kaynak satırına ayrılır), tek değer 240 rune (`exception.message` 600), blokta özniteliklerin toplamı blok bütçesinin %50'si. Pay dolunca sonraki satırlar özniteliksiz ama `(+N öznitelik yazılmadı)` işaretiyle yazılır: desen çeşitliliği korunur.
+- **Sıra:** ERROR / WARN önce, sonra odak span'lerin logu, sonra hata kaynağı span'ine (yoksa en büyük paylı adıma) zamanca yakın satırlar; kalan sıra eskisi.
+- **Stack:** bayt kesimi yerine satır bazında: her bölümün (ilk satır + her `Caused by:`) başlığı ve üst frame'leri; atlanan `… +N frame` ile. Kod çekicinin ham stack'i kesilmez.
+- **Kesim sayılır:** yazılmayan kayıtlar `GÖSTERİLMEYEN`, yazılmayan öznitelik ve kısaltılan değerler `ÖZNİTELİK KESİMİ` satırında; istemler (bölümlü ve anlatım) gösterilen logların örnek olduğunu söyler.
+- Log deposu yok / hata / zaman aşımı davranışı değişmedi (tek yokluk satırı).
+- **Ölçülmedi:** gerçek modelle cevap kalitesi ve prod ES'te 500 satırlık okumanın süresi ölçülmedi; ES doküman alanlarının satır başına kaç öznitelik ürettiği koddan çıkarım.
+

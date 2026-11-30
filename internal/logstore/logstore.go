@@ -844,11 +844,16 @@ func isBackendSlow(err error) bool {
 // TracePeekDrawer / correlate-bundle log cap — a trace's Logs tab reads
 // density, not an export.
 func pivotLogLimit(limit int) int {
-	if limit <= 0 || limit > 500 {
-		return 500
+	if limit <= 0 || limit > PivotLogMax {
+		return PivotLogMax
 	}
 	return limit
 }
+
+// PivotLogMax — pivot okumasının satır tavanı: trace'in Loglar sekmesi bu
+// kadar satır ister (frontend Trace.tsx `limit: 500`). v0.10.2506: trace
+// açıklamasının kanıtı da aynı sayıyı okur (api.traceExplainLogFetch).
+const PivotLogMax = 500
 
 // LogsForTrace returns the logs carrying one trace id, under the pivot
 // timeout semantics (ErrBackendSlow on a slow/unreachable backend).

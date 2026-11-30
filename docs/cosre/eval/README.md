@@ -143,8 +143,32 @@ GET  /api/ai/evalset/runs/<koşu-id>/loop-first-scorecard   → text/markdown
 ```
 
 `conversationSet` yalnız `ChatConversation` ile verilir; boşken konuşma
-koşusu eski kümeyi koşar. Bu alan dilim 3'ün düzenek seçimi (`loopFirst`)
-değildir; o alan henüz yoktur, bu koşu düzenek A'dır (bugünkü yol).
+koşusu eski kümeyi koşar. Bu alan düzenek seçimi değildir: düzeneği koşu
+isteğindeki `"loopFirst": true` (yoksa canlı `cosre_conversation.loopFirst`
+ayarı) belirler ve karne hangi yolun cevapladığını koşudan sayar.
+
+### Hangi yol cevapladı ve araç eşlemesi (v0.10.2506)
+
+Karne ve koşu raporu, vaka ve özet düzeyinde cevaplayan yolu yazar:
+döngü-önce (rota `loop_first`), klasik (guided, niyet, klasik döngü ve
+döngünün önündeki kademeler) ya da karışık. İki yol birden varsa özet satırı
+"KARIŞIK koşu" der; o koşunun sayıları tek düzeneğin sayısı değildir. Tek
+turlu ajan vakaları (`ChatLoop`, gerçek sorular) bugün döngü-önce koşmaz ve
+her zaman klasik görünür.
+
+Fikstürlerin araç beklentileri klasik adları taşır. Tur döngü-önce yoldan
+cevaplandıysa beklenen klasik ad, eşleme tablosundaki karşılığıyla da
+karşılanır, yasak okuma karşılığıyla da ihlal edilir
+(`internal/api/ai_evalset_lfmap.go`; argüman duyarlı: `get_db_health` yalnız
+`service_health` `aspect=database` ile). Karşılığı olmayan beklenti o yolda
+uygulanamaz sayılır: vaka atlanır, tur paydaya girmez. Kümeye yeni bir araç
+adı eklenince tabloya da eklenir (test zorlar). Klasik yolun puanlaması,
+çağrı sayısı tavanları ve metin kapıları değişmez.
+
+"Uydurma ad" sayımı (`ai_evalset_unknown.go`): gösterilmemiş tireli jeton
+ancak bütün sözcükse ve varlık işareti taşıyorsa sayılır (ters tırnak içinde
+tek başına, iş yükü rolü soneki ya da pod biçimi, ya da ardından "servisi /
+pod / namespace …" gelir). Sıradan tireli sözcük sayılmaz.
 
 ### Karne nasıl okunur
 

@@ -85,7 +85,7 @@ func bdParts(all []chstore.SpanRow, logs []*logstore.LogRecord, scale int) (trac
 		CritHead: critHead, Spans: spans, Keep: traceBudgetKeep(all, chain, crit), Events: evd.Block(),
 		EventsBase: func() string { return buildTraceEventDigestLim(spans, traceEventLimitsFor(1)).Block() }}
 	if len(logs) > 0 {
-		header := traceLogsHeader(len(logs), 0, nil, nil)
+		header := traceLogsHeader(len(logs), 0, 0, nil, nil)
 		p.Reselect = func(lim traceLogLimits) traceLogSelection { return selectTraceLogs(logs, nil, lim, header) }
 		p.Logs = p.Reselect(traceLogLimits{Entries: scaleCap(traceExplainLogLines, scale), BodyBytes: scaleCap(traceExplainLogBodyBytes, scale),
 			StackFirst: scaleCap(traceExplainLogStackFirst, scale), StackRest: scaleCap(traceExplainLogStackRest, scale),

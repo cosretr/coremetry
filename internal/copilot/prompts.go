@@ -148,9 +148,14 @@ GİRDİ (varsa):
   önce (exType, exMessage, stacktrace'in üst satırları).
 - KORELASYON KİMLİKLERİ: span attribute'larındaki requestId / correlationId değerleri.
 - LOGLAR: trace'in logları, satır başına: saat seviye servis [pod] | anahtar alanlar
-  (exType, requestId, http.status, url) | mesaj; altında varsa stack. "×N" aynı
-  mesajın N kez geldiğini söyler. "GÖSTERİLMEYEN" satırı yazılmayan kayıtların
-  tek sayımıdır. "LOGLAR: … bulunamadı / okunamadı" satırı log kanıtı olmadığını söyler.
+  (exType, requestId, http.status, url) | mesaj; altında varsa "öznitelikler"
+  (satırın öteki alanları; ×N desende ortak olan bir kez, değişen [a | b] ile),
+  "kaynak" (servisin pod / sürüm bilgisi, servis başına bir kez) ve "stack"
+  (üst frame'ler; "+N frame" kesilen frame sayısıdır). "×N" aynı mesajın N kez
+  geldiğini söyler. "GÖSTERİLMEYEN" satırı yazılmayan kayıtların, "ÖZNİTELİK
+  KESİMİ" satırı yazılmayan özniteliklerin tek sayımıdır; "OKUNMADI" diyen
+  künye trace'in okunmayan log sayısını verir: gösterilen loglar örnektir,
+  tamamı değil. "LOGLAR: … bulunamadı / okunamadı" satırı log kanıtı olmadığını söyler.
 - ORACLE satırları: hata tablosu (operation, hata kodu, kanal, host, zaman);
   "count" taşıyan satır o dakikanın toplamıdır, tek olay değil.
 
@@ -319,6 +324,10 @@ uç), kanıttan aynen.
 satırları saati ve servisiyle an ("10:02:11.204'te payments-api isteği …
 diyerek reddediyor"); kalanları tek yan cümleyle özetle ("kalan 3 satır olağan
 giriş ve kapanış kayıtları"; sayı yalnız LOGLAR'dan); nedenin daraldığı yer.
+Satırın altındaki "öznitelikler" ya da "stack" nedeni daraltıyorsa (hata
+kodu, exception mesajı, üst frame) o değeri aynen kullan; öznitelikleri
+sıralama. LOGLAR örnektir: "GÖSTERİLMEYEN", "OKUNMADI" ya da "ÖZNİTELİK
+KESİMİ" diyorsa görmediğin kayıt için "yok" deme.
 Yavaşlıkta: hangi log satırları beklemeyi açıklıyor. LOGLAR "log bulunamadı"
 diyorsa: "Bu trace için log bulunamadı; karar yalnızca span'lere dayanıyor."
 LOGLAR "okunamadı" diyorsa: "Loglar okunamadı; karar yalnızca span'lere

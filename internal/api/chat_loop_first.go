@@ -409,17 +409,40 @@ func (s *Server) runLoopFirstPastedID(ctx context.Context, emit func(string, any
 
 // ── kaynak sorusu ve RAG: döngünün önünde kalan orta kademeler ──────────
 
+// guidedShapedQuestion — SAF (v0.10.2506): soru guided yönlendiricisinde bir
+// rotaya oturuyor mu. Modelsiz; loopFirstOpenPage ile aynı yönlendirici.
+func guidedShapedQuestion(q string, services, envs, teams []string, ctxService string, oracleOps bool) bool {
+	q = strings.TrimSpace(q)
+	if q == "" {
+		return false
+	}
+	return routeGuidedIntentExt(q, services, envs, teams, ctxService, oracleOps, nil).Intent != guidedNone
+}
+
+// loopFirstGuidedShaped — v0.10.2506 (operatör: "servis sağlığı nasıl" gibi
+// hazır sorularda bile "telemetriden mi, wikiden mi" soruluyor). Klasik yolda
+// kaynak sorusu yalnız guided'a OTURMAYAN soruda çıkar: guided önce koşar,
+// oturan soruyu telemetriden cevaplar (chat_clarify.go chatSourceAskTier).
+// Döngü-önce tur guided'ı atladığı için bu ön koşul kaybolmuştu; aynı
+// yönlendirici burada yalnız sorulur (cevabı yine döngü verir).
+func (s *Server) loopFirstGuidedShaped(ctx context.Context, msgs []copilot.ChatMessage, ctxService string) bool {
+	return guidedShapedQuestion(lastUserText(msgs), s.guidedServiceNames(ctx), s.guidedEnvNames(ctx), s.guidedTeamNames(ctx), ctxService, s.oracleOpsEnabled())
+}
+
 // loopFirstFrontTiers — operatör kararı 6 (a): döngü-önce turda kaynak sorusu
 // ve RAG döngüden ÖNCE kalır; aynı blokta duran çekmece ve niyet
 // sınıflandırıcısı atlanır. Kademe adları bugünkü adlardır.
 func (s *Server) loopFirstFrontTiers(ctx context.Context, emit func(string, any), cspan *chatSpan, req *chatRequest, tc wikiTierContext, cst *chatContextState) (context.Context, func(string, any), bool) {
-	sr := s.chatSourceAskTier(ctx, emit, req.Messages, tc, cst)
-	if sr.handled {
-		cspan.tierNamed(sr.tier, sr.ok)
-		emit("done", map[string]bool{"ok": sr.ok})
-		return ctx, emit, true
+	// v0.10.2506 — kaynak sorusunun ön koşulu geri geldi (loopFirstGuidedShaped).
+	if !s.loopFirstGuidedShaped(ctx, req.Messages, req.Context.Service) {
+		sr := s.chatSourceAskTier(ctx, emit, req.Messages, tc, cst)
+		if sr.handled {
+			cspan.tierNamed(sr.tier, sr.ok)
+			emit("done", map[string]bool{"ok": sr.ok})
+			return ctx, emit, true
+		}
+		ctx, emit = sr.ctx, sr.emit
 	}
-	ctx, emit = sr.ctx, sr.emit
 	handled, rok := s.ragChatAnswer(ctx, emit, req.Messages, req.Context.Service)
 	if !handled {
 		return ctx, emit, false

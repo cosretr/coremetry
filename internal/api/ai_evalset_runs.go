@@ -172,7 +172,8 @@ func (j *evalJob) summaryLocked() evalRunSummary {
 	sum := evalSummaryFromRow(j.row, time.Now(), true)
 	sum.BySurface = evalSurfaceSummaries(j.plan, j.cases)
 	sum.Toolset, sum.ToolsetPinned = j.toolset, j.toolsetPinned()
-	sum.Infra = evalInfraTotal(sum.BySurface) // v0.10.1476
+	sum.Infra = evalInfraTotal(sum.BySurface)   // v0.10.1476
+	sum.LoopPaths = evalCasePathCounts(j.cases) // v0.10.2506
 	return sum
 }
 
@@ -183,7 +184,8 @@ func (j *evalJob) toolsetPinned() bool { return j.toolsetOverride != "" && j.too
 // rowLocked — CH satırı; withCases yalnız son yazımda (ilerleme küçük kalsın).
 func (j *evalJob) rowLocked(withCases bool) chstore.EvalRun {
 	row := j.row
-	blob, _ := json.Marshal(evalRunSummaryBlob{BySurface: evalSurfaceSummaries(j.plan, j.cases), Toolset: j.toolset, ToolsetPinned: j.toolsetPinned()}) // v0.10.1311
+	blob, _ := json.Marshal(evalRunSummaryBlob{BySurface: evalSurfaceSummaries(j.plan, j.cases), Toolset: j.toolset, ToolsetPinned: j.toolsetPinned(), // v0.10.1311
+		LoopPaths: evalCasePathCounts(j.cases)}) // v0.10.2506
 	row.Summary = string(blob)
 	row.Cases = ""
 	if withCases {

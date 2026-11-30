@@ -259,10 +259,12 @@ type evalReportAgg struct {
 	routeN, routeOK, toolsN, toolsOK, verN, verOK, qN, qOK int
 	latency                                                []int64
 	tokens                                                 int64
+	paths                                                  evalPathCounts // v0.10.2506 — vakayı cevaplayan yol
 }
 
 func (a *evalReportAgg) add(c evalCaseResult, m evalCaseMetrics) {
 	a.cases++
+	a.paths.add(evalCasePath(c))
 	if c.Skipped {
 		return
 	}
@@ -311,7 +313,11 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 	fmt.Fprintf(&b, "# CoSRE değerlendirme raporu — %s\n\n", run.ID)
 	fmt.Fprintf(&b, "- Başlangıç: %s · durum %s · başlatan %s\n", run.StartedAt, run.Status, evalMdCell(run.StartedBy))
 	fmt.Fprintf(&b, "- Uygulama %s · prompt %s · model %s · profil %s\n", run.AppVersion, run.PromptVersion, evalMdCell(run.Model), evalMdCell(run.ProfileID))
-	fmt.Fprintf(&b, "- Yüzeyler: %s · geçti %d / %d (atlanan %d)\n\n", strings.Join(append([]string{}, run.Surfaces...), ", "), run.Pass, run.Total, run.Skipped)
+	fmt.Fprintf(&b, "- Yüzeyler: %s · geçti %d / %d (atlanan %d)\n", strings.Join(append([]string{}, run.Surfaces...), ", "), run.Pass, run.Total, run.Skipped)
+	if line := evalPathSummary(evalCasePathCounts(cases), "vaka"); line != "" { // v0.10.2506
+		fmt.Fprintf(&b, "- Cevaplayan yol: %s\n", line)
+	}
+	b.WriteString("\n")
 
 	byProfile := map[string]*evalReportAgg{}
 	var profiles []string
@@ -326,18 +332,22 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 		byProfile[p].add(c, metrics[i])
 	}
 	sort.Strings(profiles)
-	b.WriteString("## Özet (profil başına)\n\n| Profil · model | Vaka | Geçti | Rota | Araç | Doğrulayıcı | Alıntı | Gecikme p50 | Token (toplam) |\n|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("## Özet (profil başına)\n\n| Profil · model | Vaka | Geçti | Rota | Araç | Doğrulayıcı | Alıntı | Gecikme p50 | Token (toplam) | Yol (döngü-önce / klasik / karışık) |\n|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, p := range profiles {
 		a := byProfile[p]
-		fmt.Fprintf(&b, "| %s | %d | %s | %s | %s | %s | %s | %s | %d |\n", evalMdCell(p), a.cases, evalRate(a.pass, a.scored),
-			evalRate(a.routeOK, a.routeN), evalRate(a.toolsOK, a.toolsN), evalRate(a.verOK, a.verN), evalRate(a.qOK, a.qN), a.p50(), a.tokens)
+		paths := "—"
+		if a.paths.total() > 0 {
+			paths = fmt.Sprintf("%d / %d / %d", a.paths.LoopFirst, a.paths.Legacy, a.paths.Mixed)
+		}
+		fmt.Fprintf(&b, "| %s | %d | %s | %s | %s | %s | %s | %s | %d | %s |\n", evalMdCell(p), a.cases, evalRate(a.pass, a.scored),
+			evalRate(a.routeOK, a.routeN), evalRate(a.toolsOK, a.toolsN), evalRate(a.verOK, a.verN), evalRate(a.qOK, a.qN), a.p50(), a.tokens, paths)
 	}
 
 	baseBy := map[string]evalCaseResult{}
 	for _, c := range baseCases {
 		baseBy[c.ID+"\x00"+c.ProfileID] = c
 	}
-	b.WriteString("\n## Vakalar\n\n| Vaka | Profil | Sonuç | Rota | Araç | Doğrulayıcı | Alıntı | Gecikme | Token | Düşünme | Gerekçe |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("\n## Vakalar\n\n| Vaka | Profil | Yol | Sonuç | Rota | Araç | Doğrulayıcı | Alıntı | Gecikme | Token | Düşünme | Gerekçe |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for i, c := range cases {
 		m := metrics[i]
 		res := "geçti"
@@ -351,7 +361,7 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 		if c.Skipped {
 			reason = c.SkipReason
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %.1f s | %d | %s | %s |\n", evalMdCell(c.ID), evalMdCell(c.ProfileID), res,
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %.1f s | %d | %s | %s |\n", evalMdCell(c.ID), evalMdCell(c.ProfileID), evalPathLabel(evalCasePath(c)), res,
 			evalYesNo(m.RouteOK), evalYesNo(m.ToolsOK), evalYesNo(m.VerifyOK), evalYesNo(m.QuoteOK),
 			float64(m.LatencyMs)/1000, m.Tokens, evalMdCell(m.Thinking), evalMdCell(reason))
 	}
@@ -376,7 +386,9 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 	} else {
 		b.WriteString("\n_Kıyaslanacak önceki bitmiş koşu yok._\n")
 	}
-	b.WriteString("\nTanımlar: Rota = beklenen kademe/rota (expectTier / expectRoute) tuttu; Araç = araç beklentisi (anyOfTools, expectedTools, forbiddenTools, requireEvidence) tuttu; Doğrulayıcı = gölge doğrulama uyuşmazlığı 0; Alıntı = tırnak içi metin kanıtta birebir geçti; \"—\" = ölçülmedi. Düşünme = turun anlatım yüzeyi ve koşu anındaki kipi. Atlanan vaka (altyapı hatası, bağlanacak servis yok) puanlanmaz. Oy / geri bildirim girdi değildir.\n")
+	b.WriteString("\nTanımlar: Rota = beklenen kademe/rota (expectTier / expectRoute) tuttu; Araç = araç beklentisi (anyOfTools, expectedTools, forbiddenTools, requireEvidence) tuttu; Doğrulayıcı = gölge doğrulama uyuşmazlığı 0; Alıntı = tırnak içi metin kanıtta birebir geçti; \"—\" = ölçülmedi. Düşünme = turun anlatım yüzeyi ve koşu anındaki kipi. Atlanan vaka (altyapı hatası, bağlanacak servis yok, beklenen aracın o yolda karşılığı yok) puanlanmaz. " +
+		"Yol = vakayı cevaplayan sohbet yolu: döngü-önce = döngü-önce döngüsü (rota loop_first), klasik = guided, niyet, klasik döngü ve döngünün önündeki kademeler, karışık = konuşmanın turları iki yoldan; \"—\" = sohbet yolu koşmadı. " +
+		"Döngü-önce vakada klasik araç beklentisi eşleme tablosundaki karşılığıyla karşılanır (ai_evalset_lfmap.go); çağrı sayısı tavanı ve metin kapıları iki yolda aynıdır. Oy / geri bildirim girdi değildir.\n")
 	return b.String()
 }
 

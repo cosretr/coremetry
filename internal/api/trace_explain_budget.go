@@ -14,10 +14,11 @@ package api
 //     zincirin içindedir) — karar bu iki bloğa dayanır, kesilmezler.
 //   - SPAN EVENT'LERİ (exception tipi, mesajı, stack başı) ve Oracle satırları
 //     taban (ölçek 1) tavanlarına iner; exception mesajı kesilmez.
-//   - LOGLAR taban (ölçek 1) gövde / stack tavanlarıyla, span listesinden
-//     artan payda yeniden seçilir (sıra aynı: hata kaynağının ve
-//     çağıranlarının logu, sonra ERROR/WARN); gösterilmeyenler bloğun kendi
-//     GÖSTERİLMEYEN satırında.
+//   - LOGLAR taban (ölçek 1) gövde / öznitelik / stack tavanlarıyla, span
+//     listesinden artan payda yeniden seçilir (sıra aynı: ERROR/WARN, odak
+//     span'lerin logu, hata kaynağına zamanca yakın olanlar); gösterilmeyen
+//     kayıtlar bloğun GÖSTERİLMEYEN, yazılmayan öznitelikler ÖZNİTELİK KESİMİ
+//     satırında (v0.10.2506, explain_trace_log_attrs.go).
 //   - Span listesi: yinelenen kardeş span'ler (aynı ebeveyn, servis, ad, tür)
 //     en yavaşları üstünde tek satıra iner ("same": "×N; toplam …"); sonra
 //     öncelik sırasıyla sığdığı kadar span: kök + zincir halkaları + kritik yol
@@ -159,7 +160,7 @@ func fitTraceEvidence(p traceEvidenceParts, current string, budget int) (traceEv
 // yazılan span, trace'in span sayısı, tek satıra inen kardeş span.
 const traceBudgetNoteFmt = "\n\nKANIT BÜTÇESİ: bu trace'in kanıtı %d KB sınırına sığdırıldı. Span listesinde %d / %d span var " +
 	"(kök, hata zinciri, kritik yol, hatalı ve en yavaş span'ler korundu; %d yinelenen kardeş span \"same\" alanıyla tek satıra indi); " +
-	"log gövdeleri ve stack'ler kısaltıldı. HATA ZİNCİRİ ve KRİTİK YOL blokları tamdır. " +
+	"log gövdeleri, öznitelikleri ve stack'ler kısaltıldı. HATA ZİNCİRİ ve KRİTİK YOL blokları tamdır. " +
 	"Kesilen kısım hakkında sayım ya da çıkarım yapma; gerekiyorsa kanıtın kısaltıldığını cevapta söyle."
 
 // traceLiteBytes — SAF: span listesinin JSON baytı.
