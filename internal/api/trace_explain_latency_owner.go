@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/tracechain"
 )
 
@@ -109,6 +110,23 @@ func (s *Server) composeAndRecordLatencyOwner(ctx context.Context, evidence, ans
 	s.recordLatencyOwner(ctx, ev)
 	if !ev.Narrative {
 		out = tidyTraceSectionsAnswer(out)
+	} else if traceExplainChainOn() { // v0.10.2523 — metne sızan satır kimliği
+		out = copilot.TidyTraceChainLogIDs(out, traceChainLogRowNames(evidence))
+	}
+	return out
+}
+
+// traceChainLogRowRe — kanıttaki LOGLAR satırı: "- [L3] 09:41:07.512 ERROR svc …".
+var traceChainLogRowRe = regexp.MustCompile(`(?m)^- \[(L\d+)\] (\S+) \S+ (\S+)`)
+
+// traceChainLogRowNames — SAF (v0.10.2523): kanıttaki satır kimliği →
+// "<saat> <servis>" (TidyTraceChainLogIDs'in çözümü; kartın da yazdığı).
+func traceChainLogRowNames(evidence string) map[string]string {
+	out := map[string]string{}
+	for _, m := range traceChainLogRowRe.FindAllStringSubmatch(evidence, -1) {
+		if _, dup := out[m[1]]; !dup {
+			out[m[1]] = m[2] + " " + m[3]
+		}
 	}
 	return out
 }

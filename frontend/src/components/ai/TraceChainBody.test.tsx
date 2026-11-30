@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { TraceChainBody } from './TraceChainBody';
 import { formatTraceClock } from '@/lib/traceAiContext';
-import { parseTraceChain, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
+import { inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
 import type { TraceEvidenceView } from '@/lib/types';
 
 const T = '4bf92f3577b34da6a3ce929d0e0e4736';
@@ -142,6 +142,44 @@ describe('traceChain', () => {
     expect(traceShowSlowest(VIEW, 'Business hata')).toBeNull();
     expect(traceShowSlowest({ ...VIEW, slowest: { ...VIEW.slowest!, sharePct: 60 } }, 'Business hata')).not.toBeNull();
     expect(traceShowSlowest(VIEW, 'Zaman aşımı')).not.toBeNull();
+    expect(traceShowSlowest(VIEW, 'Zaman aşımı')!.row).toBe(-1);
+    expect(traceShowSlowest({ ...VIEW, slowest: { ...VIEW.slowest!, spanId: 'a3' } }, 'Zaman aşımı')!.row).toBe(1);
+  });
+
+  // v0.10.2523 (operatör-bildirimli, prod) — metne sızan satır kimliği, ham ters tırnak, bölünen etiket,
+  // en yavaş adımın zincir satırında etiketlenmesi.
+  it('satır kimliği metinde saat + servis olur ya da düşer; Belirleyici satır kimlikleri dokunulmaz', () => {
+    const clock = (ns: number) => formatTraceClock(ns)!.time;
+    expect(replaceTraceLogIds('L2 ve [L1] satırları; L9 ise olağan.', VIEW.logIndex, clock))
+      .toBe(`${formatTraceClock(TS + 8e6)!.time} orders-bff ve ${C1} payments-api satırları; ise olağan.`);
+    expect(replaceTraceLogIds('Kimlik yok (L77).', VIEW.logIndex, clock)).toBe('Kimlik yok.');
+    expect(replaceTraceLogIds('l2 küçük harf', VIEW.logIndex, clock)).toBe('l2 küçük harf');
+    const h = html('Business hata\nKARAR: Ret L1 satırında.\nLOGLAR: L2 ve L1 reddi gösteriyor.\nBelirleyici satır: L1, L2\nSonraki adım:\n- L2 kaydına bakın.', VIEW);
+    const prose = h.slice(h.indexOf('data-tc-verdict'), h.indexOf('data-tc-decisive')) + h.slice(h.indexOf('data-tc-next'), h.indexOf('data-tc-details'));
+    expect(prose).not.toMatch(/\bL\d\b/);
+    expect(prose).toContain(`${C1} payments-api`);
+    expect(h.match(/data-tc-decrow/g)).toHaveLength(2); // kimlikle seçilen satırlar yine çözülür
+  });
+
+  it('ters tırnak: eşli olan kod biçimi, eşsiz olan atılır; ham ters tırnak kalmaz', () => {
+    expect(inlineCodeParts('a `X` b ` c')).toEqual([{ code: false, v: 'a ' }, { code: true, v: 'X' }, { code: false, v: ' b c' }]);
+    const h = html('Bağımlılık hatası\nKARAR: `BSARuntimeException` fırlatıldı, uç `/kartlar`.\nLOGLAR: tek ` tırnak.\nSonraki adım:\n- `retry` ayarına bakın.', VIEW);
+    expect(h).not.toContain('`');
+    expect(h).toContain('<code class="cm-hl">BSARuntimeException</code>');
+    expect(h).toContain('<code class="cm-hl">/kartlar</code>');
+    expect(h).toContain('<code class="cm-hl">retry</code>');
+  });
+
+  it('etiketler bölünmez; en yavaş adım zincirdeki satırını etiketler, ek satır yok', () => {
+    const v = { ...VIEW, slowest: { ...VIEW.slowest!, spanId: 'a3', sharePct: 80 } };
+    const h = html(TEXT, v);
+    expect(h).not.toContain('data-tc-slowest');
+    const row2 = h.slice(h.indexOf('data-tc-flowrow="2"'));
+    expect(row2).toMatch(/data-tc-origin="">[^<]+<\/span><span style="[^"]*white-space:nowrap[^"]*" data-tc-slowtag="">/);
+    expect(h).toMatch(/style="[^"]*white-space:nowrap;display:inline-block[^"]*" data-tc-origin=""/);
+    // zincirde değilse ek satır (ve yine bölünmez etiket)
+    const h2 = html(TEXT, { ...VIEW, slowest: { ...VIEW.slowest!, sharePct: 80 } });
+    expect(h2).toMatch(/data-tc-slowest=""[\s\S]*data-tc-slowtag=""/);
   });
   // v0.10.2515 — operatör: bölüm gövdeleri karar yazısının boyutunda; okuma düşerse nedeni yazılır.
   it('bölüm gövdeleri karar yazısının boyut ve rengini kullanır', () => {

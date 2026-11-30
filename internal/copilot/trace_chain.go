@@ -156,6 +156,58 @@ func containsString(xs []string, s string) bool {
 	return false
 }
 
+// tcLeakIDRe — metne sızmış satır kimliği ("[L2]", "L2"; yalnız büyük L).
+var tcLeakIDRe = regexp.MustCompile(`\[?\bL(\d{1,3})\b\]?`)
+
+// tcHeadRes — bölüm başlıkları (Belirleyici satır bölümünün bittiği yer).
+var tcOtherHeadRes = []*regexp.Regexp{tnKararRe, tcLogsRe, tnCodeRe, tnNextRe}
+
+// TidyTraceChainLogIDs — SAF (v0.10.2523, operatör-bildirimli: "L2 ve L8
+// satırları …" okurun çözemediği kimlik metne sızdı). KARAR / LOGLAR /
+// Kod bulgusu / Sonraki adım metnindeki "[Ln]" ya da "Ln" belirteci, kimlik
+// çözülüyorsa rows[id] ("<saat> <servis>") ile değişir, çözülmüyorsa
+// silinir. "Belirleyici satır" bölümündeki kimliklere dokunulmaz (UI onları
+// çözer). FE traceChain.ts replaceTraceLogIds ikizi.
+func TidyTraceChainLogIDs(answer string, rows map[string]string) string {
+	lines := strings.Split(answer, "\n")
+	inRefs := false
+	for i, ln := range lines {
+		if tcRefsRe.MatchString(ln) {
+			inRefs = true
+			continue
+		}
+		for _, re := range tcOtherHeadRes {
+			if re.MatchString(ln) {
+				inRefs = false
+				break
+			}
+		}
+		if inRefs || !tcLeakIDRe.MatchString(ln) {
+			continue
+		}
+		out := tcLeakIDRe.ReplaceAllStringFunc(ln, func(m string) string {
+			id := "L" + strings.TrimLeft(tcLeakIDRe.FindStringSubmatch(m)[1], "0")
+			return rows[id]
+		})
+		lines[i] = tcTidySpaces(out)
+	}
+	return strings.Join(lines, "\n")
+}
+
+var (
+	tcMultiSpaceRe = regexp.MustCompile(`[ \t]{2,}`)
+	tcSpacePunctRe = regexp.MustCompile(`[ \t]+([,.;:)])`)
+	tcEmptyParenRe = regexp.MustCompile(`\(\s*\)`)
+)
+
+// tcTidySpaces — silinen kimliğin bıraktığı çift boşluk / boş parantez.
+func tcTidySpaces(s string) string {
+	lead := s[:len(s)-len(strings.TrimLeft(s, " \t"))]
+	body := tcEmptyParenRe.ReplaceAllString(strings.TrimLeft(s, " \t"), "")
+	body = tcSpacePunctRe.ReplaceAllString(tcMultiSpaceRe.ReplaceAllString(body, " "), "$1")
+	return lead + strings.TrimRight(body, " \t")
+}
+
 // PlainText — zincir cevabının düz metin hâli (MCP / eval).
 func (c TraceChain) PlainText() string {
 	var b strings.Builder

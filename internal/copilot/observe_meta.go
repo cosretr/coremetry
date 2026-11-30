@@ -32,7 +32,7 @@ var promptVersionRegistry = map[string]string{
 	"traceFollowUpNarrativeTail":    traceFollowUpNarrativeTail,  // v0.10.2482 — anlatım takip cevabı
 	"traceFollowUpSectionsMarker":   traceFollowUpSectionsMarker, // v0.10.2482 — bölümlü şablonun başı
 	"traceNarrativeCodeAddendum":    traceNarrativeCodeAddendum,  // v0.10.2482 — anlatım kod dalı
-	"systemTraceChainBody":          systemTraceChainBody,        // v0.10.2511 — zincir biçimi (varsayılan); v0.10.2514 — iş kodu adı kuralı; v0.10.2519 — span başına durum kodu, "arıza değil" sınırı
+	"systemTraceChainBody":          systemTraceChainBody,        // v0.10.2511 — zincir biçimi (varsayılan); v0.10.2514 — iş kodu adı kuralı; v0.10.2519 — span başına durum kodu, "arıza değil" sınırı; v0.10.2523 — satır kimliği metinde yok, Markdown yok
 	"traceNarrativeCodeOrder":       traceNarrativeCodeOrder,     // v0.10.2511 — anlatım kod dalının ÇIKTI sırası
 	"traceChainCodeOrder":           traceChainCodeOrder,         // v0.10.2511 — zincir kod dalının ÇIKTI sırası
 	"systemSpan":                    systemSpan,

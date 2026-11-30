@@ -161,3 +161,42 @@ func TestTraceChainPromptLogsParagraph(t *testing.T) {
 		t.Errorf("örnek LOGLAR %d cümle (3-5)", n)
 	}
 }
+
+// v0.10.2523 — prod: "L2 ve L8 satırları …" (kimlik metne sızdı) ve ekranda
+// ham ters tırnak. Kural 9: kimlik yalnız Belirleyici satır'da; kural 7:
+// Markdown yok. Kural sayısı 9 kalır.
+func TestTraceChainPromptNoRowIDsNoMarkdown(t *testing.T) {
+	p := SystemPromptTraceChain()
+	for _, must := range []string{
+		"Markdown yok (ters tırnak, yıldız yok)",
+		"Satır kimliği (L2 gibi)\n   yalnız \"Belirleyici satır\"da; KARAR'da, LOGLAR'da ve Sonraki adım'da\n   satırı servisi ve söylediğiyle an (gerekirse saatiyle).",
+		"(satır kimliği yazma)",
+	} {
+		if !strings.Contains(p, must) {
+			t.Errorf("istem %q taşımalı", must)
+		}
+	}
+	if strings.Contains(p, "\n10. ") {
+		t.Error("kural sayısı 9 kalmalı")
+	}
+	ex := p[strings.Index(p, "ÖRNEK"):strings.Index(p, "Belirleyici satır: L2, L1")]
+	if tcLeakIDRe.MatchString(ex) || strings.Contains(ex, "`") {
+		t.Error("örnek KARAR / LOGLAR kimlik ya da ters tırnak taşımamalı")
+	}
+}
+
+func TestTidyTraceChainLogIDs(t *testing.T) {
+	rows := map[string]string{"L2": "09:11:20.880 bff", "L8": "09:11:21.004 core"}
+	for _, c := range []struct{ in, want string }{
+		{"LOGLAR: L2 ve L8 satırları 400 gösteriyor; L6 ise giriş.", "LOGLAR: 09:11:20.880 bff ve 09:11:21.004 core satırları 400 gösteriyor; ise giriş."},
+		{"KARAR: hata [L2] satırında (L99).", "KARAR: hata 09:11:20.880 bff satırında."},
+		{"Belirleyici satır: L2, L8", "Belirleyici satır: L2, L8"},
+		{"Belirleyici satır:\nL2, L8\nSonraki adım:\n- L8'e bakın.", "Belirleyici satır:\nL2, L8\nSonraki adım:\n- 09:11:21.004 core'e bakın."},
+		{"KARAR: L2 cache ve l2 küçük harf.", "KARAR: 09:11:20.880 bff cache ve l2 küçük harf."},
+		{"Kimlik yok, metin aynı.", "Kimlik yok, metin aynı."},
+	} {
+		if got := TidyTraceChainLogIDs(c.in, rows); got != c.want {
+			t.Errorf("%q\n got %q\nwant %q", c.in, got, c.want)
+		}
+	}
+}

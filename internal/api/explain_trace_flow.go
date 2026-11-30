@@ -36,7 +36,7 @@ import (
 const (
 	traceFlowMax      = 5
 	traceFlowOpRunes  = 160 // v0.10.2519 — 80 → 160; aşan metin ortadan kesilir
-	traceFlowSvcRunes = 48
+	traceFlowSvcRunes = 160 // v0.10.2523 — 48 → 160; aşan ad ortadan kesilir (kart sarar)
 )
 
 // traceEvFlow — NE OLDU satırı (FE TraceEvidenceFlow).
@@ -53,6 +53,9 @@ type traceEvFlow struct {
 	// OkUnderFail — v0.10.2519: bu çağrı başarılı döndü ama onu yapan istek
 	// (ErrOrigin satırı) hata döndü; UI satıra sessiz not düşer.
 	OkUnderFail bool `json:"okUnderFail,omitempty"`
+	// covers — v0.10.2523: satırın kapsadığı span'ler (birleşik CLIENT→SERVER
+	// satırında ikisi); en yavaş adım zincirdeki satırını bununla bulur.
+	covers []string
 }
 
 // traceEvSlowest — en büyük paylı adım.
@@ -175,6 +178,7 @@ func traceFlowRows(path []chstore.SpanRow, byID map[string]chstore.SpanRow, sour
 				if callee.SpanID == sourceID {
 					row.SpanID = callee.SpanID
 				}
+				row.covers = []string{sp.SpanID, callee.SpanID}
 				i++
 				rows = append(rows, row)
 				continue
@@ -194,11 +198,13 @@ func traceFlowRows(path []chstore.SpanRow, byID map[string]chstore.SpanRow, sour
 		row.Result, row.Failed = traceFlowResult(target)
 		row.ErrOrigin = sp.SpanID == sourceID
 		row.OkUnderFail = okUnderID != "" && sp.SpanID == okUnderID
+		row.covers = []string{sp.SpanID}
 		rows = append(rows, row)
 	}
 	for i := range rows {
-		rows[i].From = tracechain.OneLine(rows[i].From, traceFlowSvcRunes)
-		rows[i].To = tracechain.OneLine(rows[i].To, traceFlowSvcRunes)
+		// v0.10.2523 — ad da işlem metni gibi: 160 rune'a dek tam, ötesi ortadan.
+		rows[i].From = traceFlowMid(rows[i].From, traceFlowSvcRunes)
+		rows[i].To = traceFlowMid(rows[i].To, traceFlowSvcRunes)
 		rows[i].Op = traceFlowMid(rows[i].Op, traceFlowOpRunes)
 		if rows[i].ErrOrigin {
 			rows[i].Failed = true // kaynak tanım gereği başarısız (ör. kök HTTP 422)
@@ -293,6 +299,14 @@ func buildTraceFlow(spans []chstore.SpanRow, chain tracechain.Chain, crit tracec
 				}
 			}
 		}
+		// v0.10.2523 — en yavaş adım zincir satırı olsun (ayrı ek satır değil).
+		if si := traceSlowestIdx(crit, root.SpanID); si >= 0 && si < len(full) && full[si].SpanID == crit.Steps[si].SpanID {
+			end := si
+			if si+1 < len(full) && full[si+1].ParentSpanID == full[si].SpanID && isEntrySpanKind(full[si+1].Kind) {
+				end = si + 1
+			}
+			last = max(last, end)
+		}
 		if last >= 0 {
 			path = full[:last+1]
 		}
@@ -305,15 +319,47 @@ func buildTraceFlow(spans []chstore.SpanRow, chain tracechain.Chain, crit tracec
 	}
 	rows := traceFlowCap(traceFlowRows(path, byID, sourceID, okUnderID))
 	var slow *traceEvSlowest
-	if top, ok := crit.TopStep(); ok && len(crit.Steps) >= traceCritMinSteps {
+	if si := traceSlowestIdx(crit, root.SpanID); si >= 0 && len(crit.Steps) >= traceCritMinSteps {
+		top := crit.Steps[si]
 		if sp, ok := byID[top.SpanID]; ok {
 			r := traceFlowRows([]chstore.SpanRow{sp}, byID, sourceID, "")
 			if len(r) == 1 {
 				slow = &traceEvSlowest{traceEvFlow: r[0], SharePct: int(top.Share*100 + 0.5)}
+				// zincirde bu adımın satırı varsa UI ONU etiketler (kimlik o satırınki).
+				for _, row := range rows {
+					if containsStr(row.covers, top.SpanID) {
+						slow.SpanID = row.SpanID
+						break
+					}
+				}
 			}
 		}
 	}
 	return rows, slow
+}
+
+// traceSlowestIdx — SAF (v0.10.2523, operatör-bildirimli: isteğin kendi giriş
+// span'i "en yavaş adım" diye son satırda çıktı). En yavaş adım kritik yolda
+// ÖZ süresi (SelfOnPathNs) en büyük dış çağrı ya da yaprak adımdır: CLIENT /
+// PRODUCER (DB dahil) ya da çocuksuz iç adım. Kök ve giriş span'leri (SERVER /
+// CONSUMER) asla. Yoksa -1.
+func traceSlowestIdx(crit tracechain.CriticalPath, rootID string) int {
+	if !crit.OK {
+		return -1
+	}
+	best := -1
+	for i, st := range crit.Steps {
+		if i == 0 || st.SpanID == rootID || st.SpanID == crit.RootSpanID || isEntrySpanKind(st.Kind) {
+			continue
+		}
+		if tracechain.KindRank(st.Kind) == 0 && st.HasChildren {
+			continue
+		}
+		if best < 0 || st.SelfOnPathNs > crit.Steps[best].SelfOnPathNs {
+			best = i
+		}
+	}
+	return best
 }
 
 // traceOkUnderFailHead — modelin kanıtına giren satırın sabit başı.

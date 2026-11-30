@@ -40,7 +40,7 @@ const (
 	traceEvChainMax    = 8
 	traceEvCritMax     = 8   // kritik yol satırı (en büyük pay + çağıranlar)
 	traceEvLogIndexMax = 40  // LogIndex tavanı (modele giden desen ≤30 × ölçek)
-	traceEvLogKeyRunes = 120 // v0.10.2511 — 60 → 120: zincir kartı belirleyici satırın mesajını buradan basar
+	traceEvLogKeyRunes = 300 // v0.10.2511 — 60 → 120; v0.10.2523 — 300, boşluklar tek, kelime sınırında kesim (traceLogCardText)
 	traceEvOracleMax   = 3
 	traceEvOthersMax   = 3
 	traceEvFieldsMax   = 4
@@ -322,7 +322,7 @@ func traceEvLogIndex(refs []traceLogRef) []traceEvLogRef {
 		if r.FirstTs <= 0 {
 			continue
 		}
-		e := traceEvLogRef{ID: r.ID, TsNs: r.FirstTs, Service: r.Service, Level: r.Level, Key: truncRunesN(r.Key, traceEvLogKeyRunes)}
+		e := traceEvLogRef{ID: r.ID, TsNs: r.FirstTs, Service: r.Service, Level: r.Level, Key: traceLogCardText(r.Key)}
 		if r.Count > 1 && r.LastTs > r.FirstTs {
 			e.LastTsNs = r.LastTs
 		}

@@ -25,7 +25,7 @@ import { traceHref } from '@/lib/traceHref';
 import { formatTraceClock } from '@/lib/traceAiContext';
 import type { AICodeContext, TraceEvidenceFlow, TraceEvidenceLogRef, TraceEvidenceView } from '@/lib/types';
 import { TRACE_LABEL_KEY, fmtTraceMs, traceLogsNote, traceOtherEvidence } from '@/lib/traceNarrative';
-import { parseTraceChain, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
+import { inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
 import { ChainBlock, CriticalBlock, PrevalenceLine, TraceOtherEvidenceRows } from './TraceNarrativeBody';
 
 const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
@@ -44,7 +44,8 @@ const SECTION = { fontSize: 'inherit', color: 'inherit' } as const;
 const FLOW_BOX = { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', overflow: 'hidden', marginTop: 6 } as const;
 const FLOW_ROW = { display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr) auto', columnGap: 10, alignItems: 'baseline', padding: '8px 12px' } as const;
 const FLOW_SUB = { fontSize: 'var(--fs-sm)', color: 'var(--text3)', overflowWrap: 'anywhere' } as const;
-const FLOW_TAG = { fontSize: 'var(--fs-xs)', fontWeight: 600, marginLeft: 8 } as const;
+// v0.10.2523 (operatör: "hatanın / kaynağı" iki satıra bölündü) — etiket bölünmez; başlık uzunsa bütün olarak alt satıra iner.
+const FLOW_TAG = { fontSize: 'var(--fs-xs)', fontWeight: 600, marginLeft: 8, whiteSpace: 'nowrap', display: 'inline-block' } as const;
 const HEAD = { fontWeight: 600, margin: '2px 0 0' } as const;
 const LOG_BOX = { padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', background: 'var(--bg2)', fontSize: 'var(--fs-sm)', overflowWrap: 'anywhere', marginTop: 6 } as const;
 
@@ -58,7 +59,7 @@ function FlowRow({ r, no, first, tag, tr }: { r: TraceEvidenceFlow; no: number; 
           <b>{r.from || tr('ai.tc.flow.client')}</b>
           {r.to && r.to !== r.from ? <> → <b>{r.to}</b></> : null}
           {r.errOrigin && <span style={{ ...FLOW_TAG, color: 'var(--err)' }} data-tc-origin="">{tr('ai.tc.flow.origin')}</span>}
-          {tag && <span style={{ ...FLOW_TAG, color: 'var(--text3)' }}>{tag}</span>}
+          {tag && <span style={{ ...FLOW_TAG, color: 'var(--text3)' }} data-tc-slowtag="">{tag}</span>}
         </div>
         <div className="mono" style={FLOW_SUB} data-tc-op="">{r.op}</div>
         {r.okUnderFail && <div className="field-hint" data-tc-okunder="">{fill(tr('ai.tc.flow.okUnderFail'), { result: r.result })}</div>}
@@ -67,6 +68,16 @@ function FlowRow({ r, no, first, tag, tr }: { r: TraceEvidenceFlow; no: number; 
     </div>
   );
 }
+
+/**
+ * v0.10.2523 (operatör: ekranda ham ters tırnak) — modelin yazdığı metin: eşli ters tırnak satır içi kod
+ * (otomatik vurgunun kod biçimi, .cm-hl), eşsiz ters tırnak atılır; kalan düz metin HlText.
+ */
+function ChainText({ text }: { text: string }) {
+  return <>{inlineCodeParts(text).map((p, i) => (p.code ? <code key={i} className="cm-hl">{p.v}</code> : <HlText key={i} text={p.v} />))}</>;
+}
+
+const clockOf = (ns: number) => formatTraceClock(ns)?.time ?? '';
 
 function LogRow({ l }: { l: TraceEvidenceLogRef }) {
   const bad = /^(error|fatal|crit)/i.test(l.level);
@@ -93,10 +104,17 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
   // useCatalogs katalog gelince yeniden çizer (o ana dek İngilizce metin görünür, ham anahtar değil).
   useCatalogs();
   const tr = tCosre;
-  const c = useMemo(() => parseTraceChain(text, busy), [text, busy]);
+  const c = useMemo(() => {
+    const p = parseTraceChain(text, busy);
+    // v0.10.2523 — metne sızan satır kimliği (Belirleyici satır hariç) saat + servis olur ya da düşer.
+    const fix = (s: string) => replaceTraceLogIds(s, view?.logIndex, clockOf);
+    return { ...p, paras: p.paras.map(fix), logs: fix(p.logs), next: p.next.map(fix), code: fix(p.code) };
+  }, [text, busy, view]);
   const ids = useMemo(() => traceIdentityRows(view, fmtTraceMs), [view]);
   const decisive = useMemo(() => resolveTraceLogRefs(view, c.logRefs), [view, c.logRefs]);
-  const slowest = traceShowSlowest(view, c.label);
+  const slow = traceShowSlowest(view, c.label);
+  const slowTag = slow ? fill(tr('ai.tc.flow.slowest'), { n: slow.step.sharePct ?? 0 }) : undefined;
+  const slowest = slow && slow.row < 0 ? slow.step : null; // zincirde değilse ek satır
   const fallback = !busy && !c.paras.length && !!view?.fallback;
   const logsHref = traceHref(traceId, { tab: 'logs' });
   const logsNote = view ? traceLogsNote(view) : null;
@@ -130,7 +148,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
           {c.label && <span className="chip" data-tc-label=""><b>{tr(`ai.tn.label.${TRACE_LABEL_KEY[c.label]}`)}</b></span>}
           {c.paras.map((p, i) => (
             <p className="cm-md-p" key={i} data-tc-para={i + 1} style={{ margin: i ? '6px 0 0' : '4px 0 0', fontWeight: 400 }}>{/* kutu sınıfı kalın; 90–130 kelimelik karar düz ağırlıkta okunur */}
-              <HlText text={p} />
+              <ChainText text={p} />
               {busy && i === c.paras.length - 1 && <span className="cm-ai-cursor" />}
             </p>
           ))}
@@ -147,11 +165,11 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
             {flow.map((r, i) => (
               <div key={`${r.spanId}${i}`} data-tc-flowrow={i + 1}>
                 {r.skip ? <div className="field-hint" style={{ padding: '4px 12px 0' }}>{fill(tr('ai.tc.flow.skipped'), { n: r.skip })}</div> : null}
-                <FlowRow r={r} no={i + 1} first={i === 0 && !r.skip} tr={tr} />
+                <FlowRow r={r} no={i + 1} first={i === 0 && !r.skip} tr={tr} tag={slow?.row === i ? slowTag : undefined} />
               </div>
             ))}
             {slowest && (
-              <div data-tc-slowest=""><FlowRow r={slowest} no={flow.length + 1} first={!flow.length} tr={tr} tag={fill(tr('ai.tc.flow.slowest'), { n: slowest.sharePct ?? 0 })} /></div>
+              <div data-tc-slowest=""><FlowRow r={slowest} no={flow.length + 1} first={!flow.length} tr={tr} tag={slowTag} /></div>
             )}
           </div>
         </div>
@@ -159,7 +177,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
       {(!!c.logs || !!decisive.length || !!view) && (
         <div className="cx-evidence" data-tc-logs="" style={SECTION}>
           <div style={HEAD}>{tr('ai.tc.logs')}</div>
-          {c.logs && !logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }}><HlText text={c.logs} /></p>}
+          {c.logs && !logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }}><ChainText text={c.logs} /></p>}
           {logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }} data-tc-logsmissing="">{logsNoteText}; {tr('ai.tn.logs.spansOnly')}.</p>}
           {decisive.length > 0 && (
             <div data-tc-decisive="">
@@ -174,11 +192,11 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
           )}
         </div>
       )}
-      {c.code && <p className="cm-md-p" data-tc-code=""><b>{tr('ai.tn.code')}:</b> <HlText text={c.code} /></p>}
+      {c.code && <p className="cm-md-p" data-tc-code=""><b>{tr('ai.tn.code')}:</b> <ChainText text={c.code} /></p>}
       {c.next.length > 0 && (
         <div className="cx-evidence" data-tc-next="" style={SECTION}>
           <div style={HEAD}>{tr('ai.tn.next')}</div>
-          <ul style={LIST}>{c.next.map((n, i) => <li key={i}><HlText text={n} /></li>)}</ul>
+          <ul style={LIST}>{c.next.map((n, i) => <li key={i}><ChainText text={n} /></li>)}</ul>
         </div>
       )}
       {view && other && (

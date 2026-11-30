@@ -104,6 +104,7 @@ func TestEvalChainFails(t *testing.T) {
 		"yanlış etiket":     {noc, strings.Replace(chainIdeal[noc.ID], "Bağımlılık hatası\n", "Business hata\n", 1), "label"},
 		// v0.10.2519 — çağıranın 422'si alt çağrıya yüklenmez; iş dışı TÜR'de "arıza değil" yok.
 		"422 alt çağrıda":       {c4, strings.Replace(chainIdeal[c4.ID], "HTTP 200 ile başarılı yanıt verdi", "HTTP 422 döndürdü", 1), "one clause: core-host.example.net + 422"},
+		"metinde satır kimliği": {idc, strings.Replace(chainIdeal[idc.ID], "LOGLAR: ", "LOGLAR: L1 ve L2 satırları; ", 1), "log row id in KARAR / LOGLAR text"}, // v0.10.2523
 		"çelişkili arıza değil": {c4, strings.Replace(chainIdeal[c4.ID], "Bu bir bağımlılık arızası:", "Bu bir arıza değil, bağımlılık hatası:", 1), `"arıza değil" under label Bağımlılık hatası`},
 	} {
 		f := strings.Join(evalChainFails(x.c.Expect.Chain, x.c.User, x.ans), " | ")

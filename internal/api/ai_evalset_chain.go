@@ -60,6 +60,9 @@ type evalChainExpect struct {
 // evalChainClauseSplit — yan cümle ayırıcıları (küçük harfli metinde).
 var evalChainClauseSplit = regexp.MustCompile(`[.,;:]\s|\s(?:ama|ancak|fakat|but)\s`)
 
+// evalChainLeakIDRe — v0.10.2523: KARAR / LOGLAR metnine sızmış satır kimliği.
+var evalChainLeakIDRe = regexp.MustCompile(`\bL\d{1,3}\b`)
+
 // evalChainFaultDenialOK — "arıza değil" diyebilen TÜR'ler.
 var evalChainFaultDenialOK = []string{"Business hata", "Başarılı"}
 
@@ -138,6 +141,9 @@ func evalChainFails(e *evalChainExpect, user, answer string) []string {
 				break
 			}
 		}
+	}
+	if evalChainLeakIDRe.MatchString(c.Karar + " " + c.Logs) { // v0.10.2523
+		fails = append(fails, "chain: log row id in KARAR / LOGLAR text")
 	}
 	if c.Label != "" && !slices.Contains(evalChainFaultDenialOK, c.Label) && strings.Contains(low, "arıza değil") {
 		fails = append(fails, `chain: "arıza değil" under label `+c.Label)

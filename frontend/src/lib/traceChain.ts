@@ -145,11 +145,46 @@ export function traceIdentityRows(v: TraceEvidenceView | null | undefined, fmtMs
   return rows;
 }
 
-/** En büyük paylı adım satırı yalnız yavaşlık / zaman aşımında ya da pay ≥%50 iken. */
-export function traceShowSlowest(v: TraceEvidenceView | null | undefined, label: TraceNarrativeLabel | null): TraceEvidenceFlow | null {
+/**
+ * En büyük paylı adım yalnız yavaşlık / zaman aşımında ya da pay ≥%50 iken. v0.10.2523: adım zincirde bir
+ * satırsa (sunucu kimliği o satırınkine eşitler) o satır etiketlenir — `row` onun indeksi; değilse ek satır.
+ */
+export function traceShowSlowest(v: TraceEvidenceView | null | undefined, label: TraceNarrativeLabel | null): { step: TraceEvidenceFlow; row: number } | null {
   const s = v?.slowest;
   if (!s) return null;
-  if (label !== 'Yavaşlık' && label !== 'Zaman aşımı' && s.sharePct < 50) return null;
-  if ((v?.flow ?? []).some(r => r.spanId === s.spanId)) return null;
-  return s;
+  if (label !== 'Yavaşlık' && label !== 'Zaman aşımı' && (s.sharePct ?? 0) < 50) return null;
+  return { step: s, row: (v?.flow ?? []).findIndex(r => r.spanId === s.spanId) };
+}
+
+const LEAK_ID = /\[?\bL(\d{1,3})\b\]?/g;
+
+/**
+ * v0.10.2523 (operatör-bildirimli: "L2 ve L8 satırları …") — model metnine (KARAR / LOGLAR / Sonraki adım)
+ * sızmış satır kimliği: çözülürse "<saat> <servis>", çözülmezse silinir (Go copilot.TidyTraceChainLogIDs ikizi;
+ * "Belirleyici satır" buraya gelmez). `clock` ns → saat metni.
+ */
+export function replaceTraceLogIds(s: string, idx: TraceEvidenceLogRef[] | undefined, clock: (ns: number) => string): string {
+  if (!s || !/\bL\d/.test(s)) return s;
+  const out = s.replace(LEAK_ID, (_m, n: string) => {
+    const r = (idx ?? []).find(l => l.id === `L${n.replace(/^0+/, '')}`);
+    return r ? `${clock(r.tsNs)} ${r.service}`.trim() : '';
+  });
+  return out.replace(/\(\s*\)/g, '').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([,.;:)])/g, '$1').trim();
+}
+
+/** v0.10.2523 — model metninde eşli ters tırnak = satır içi kod; eşsiz ters tırnak atılır. */
+export interface InlinePart { code: boolean; v: string }
+export function inlineCodeParts(s: string): InlinePart[] {
+  const out: InlinePart[] = [];
+  const re = /`([^`\n]+)`/g;
+  let last = 0;
+  const plain = (t: string) => { const v = t.replace(/ ?`( ?)/g, '$1'); if (v) out.push({ code: false, v }); };
+  for (const m of s.matchAll(re)) {
+    plain(s.slice(last, m.index));
+    const v = m[1].trim();
+    if (v) out.push({ code: true, v });
+    last = (m.index ?? 0) + m[0].length;
+  }
+  plain(s.slice(last));
+  return out;
 }

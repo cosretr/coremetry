@@ -532,7 +532,7 @@ func selectTraceLogs(logs []*logstore.LogRecord, focus map[string]bool, lim trac
 		shownRecs += g.count
 		shownSet[g] = true
 		sel.Refs = append(sel.Refs, traceLogRef{ID: refID, FirstTs: g.firstTs, LastTs: g.lastTs, Service: l.ServiceName,
-			Level: traceLogLevel(l), Key: truncRunesN(logOneLine(firstLineOf(body)), traceEvLogKeyRunes), Count: g.count})
+			Level: traceLogLevel(l), Key: traceLogCardText(body), Count: g.count})
 	}
 	sel.Shown, sel.ShownRecords = shown, shownRecs
 	type svcLvl struct {
@@ -657,6 +657,24 @@ func logBodyMessage(body string) string {
 		}
 	}
 	return body
+}
+
+// traceLogCardText — SAF (v0.10.2523, operatör-bildirimli: belirleyici satır
+// ilk satır sonunda ve 120 karakterde kesiliyor, asıl mesaj kayboluyordu).
+// Kartın log satırı metni: boşluk / satır sonu dizileri tek boşluk, en çok
+// traceEvLogKeyRunes rune; aşarsa son kelime sınırında "…". Modele giden
+// LOGLAR bütçesi bundan bağımsız.
+func traceLogCardText(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	r := []rune(s)
+	if len(r) <= traceEvLogKeyRunes {
+		return s
+	}
+	cut := string(r[:traceEvLogKeyRunes])
+	if i := strings.LastIndexByte(cut, ' '); i > len(cut)/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,;:") + "…"
 }
 
 func firstLineOf(s string) string {

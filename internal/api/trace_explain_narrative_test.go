@@ -180,8 +180,9 @@ func TestTraceEvidenceViewBounds(t *testing.T) {
 	if v.LogsReviewed == nil || v.LogsReviewed.Total != 50 || v.LogsReviewed.Sent >= 50 {
 		t.Fatalf("bütçe kırptı: %+v", v.LogsReviewed)
 	}
-	if b, _ := json.Marshal(v); len(b) > 8<<10 {
-		t.Fatalf("görünüm %d bayt (≤8 KiB)", len(b))
+	// v0.10.2523 — log künyesi satırı 120 → 300 rune (kartın belirleyici satırı); tavan 8 → 16 KiB.
+	if b, _ := json.Marshal(v); len(b) > 16<<10 {
+		t.Fatalf("görünüm %d bayt (≤16 KiB)", len(b))
 	}
 }
 
