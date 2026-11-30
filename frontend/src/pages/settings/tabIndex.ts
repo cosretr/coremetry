@@ -6,6 +6,9 @@
 // vitest'inde kaynak-pin ile kilitli.
 export interface SettingsTabRef { slug: string; label: string }
 
+/** v0.10.2514 — admin olmayan rollerin de (salt-okunur) açabildiği sekmeler. */
+export const SETTINGS_NON_ADMIN_SLUGS: ReadonlySet<string> = new Set(['business-codes']);
+
 export const SETTINGS_TAB_INDEX: SettingsTabRef[] = [
   { slug: 'smtp', label: 'SMTP' },
   { slug: 'channels', label: 'Notification channels' },
@@ -19,6 +22,7 @@ export const SETTINGS_TAB_INDEX: SettingsTabRef[] = [
   { slug: 'tempo', label: 'Tempo backend' },
   { slug: 'metrics-backend', label: 'Metrik backend’i' },
   { slug: 'trace-facets', label: 'Trace facet’leri' }, // v0.10.303
+  { slug: 'business-codes', label: 'İş kodları sözlüğü' }, // v0.10.2514 — viewer/editor salt-okunur görür
   { slug: 'external-links', label: 'Dış linkler' }, // v0.10.345
   { slug: 'clusters', label: 'Remote clusters' },
   { slug: 'argocd', label: 'Argo CD' }, // v0.10.974

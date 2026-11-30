@@ -463,7 +463,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	// v0.10.2511 — İSTEK KİMLİĞİ (explain_trace_identity.go): kanıtın EN BAŞI,
 	// iki biçimde de veri; iş değeri yoksa nil ve kanıt bayt bayt eski.
 	identity := buildTraceIdentity(traceIdentitySrc{Spans: allSpans, Chain: chain, MainOp: mainOp, OtherOps: otherOps,
-		RootVersion: rootVersion, Oracle: oracleRowsRead, Logs: logsRead})
+		RootVersion: rootVersion, Oracle: oracleRowsRead, Logs: logsRead, Names: bizCodesSvc.Name})
 	critHead, critTop := traceCriticalHead(crit)
 	// v0.10.2505 — kanıt bayt bütçesi (trace_explain_budget.go): toplam
 	// traceExplainEvidenceBudgetBytes'ı aşarsa span listesi, loglar, event ve

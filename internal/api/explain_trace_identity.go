@@ -24,12 +24,18 @@ package api
 // varsa yazılır; yoksa kanıt bayt bayt eskisi. Kod → ad sözlüğü (RAG)
 // KULLANILMAZ: sözlük satırı ad değil serbest metin döner ve okuması tüm
 // rag_chunks'ı tarar (anomaly.resolveBusinessCodes); kodlar aynen taşınır.
+//
+// v0.10.2514 — iş kodları sözlüğü (internal/bizcodes, bellek içi O(1)):
+// kanal / fonksiyon kodunun adı sözlükte VARSA blok satırı "MOB (Mobil)" olur
+// ve `identity` alanı adları kodlarla aynı sırada taşır (channelNames /
+// functionNames; ad yoksa ""). Sözlükte hiçbir ad yoksa çıktı bayt bayt eski.
 
 import (
 	"fmt"
 	"sort"
 	"strings"
 
+	"github.com/cilcenk/coremetry/internal/bizcodes"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/logstore"
 	"github.com/cilcenk/coremetry/internal/tracechain"
@@ -44,6 +50,7 @@ const (
 	traceIdentityEPRunes   = 80
 	traceIdentitySvcRunes  = 48
 	traceIdentityCodesMax  = 3
+	traceIdentityNameRunes = 48 // v0.10.2514 — sözlük adı
 )
 
 // traceErrorCodeKeys — hata kodunu taşıyan attribute yazımları (ml
@@ -65,9 +72,13 @@ type traceIdentity struct {
 	OtherOps  int      `json:"otherOps,omitempty"`
 	Functions []string `json:"functionCodes,omitempty"` // istek (kök / giriş) önce, hatalı span'inki farklıysa sonra
 	Channels  []string `json:"channelCodes,omitempty"`
-	ErrorCode string   `json:"errorCode,omitempty"`
-	ErrorMsg  string   `json:"errorMsg,omitempty"` // kısa mesaj (exception ya da iş mesajı)
-	ErrorSrc  string   `json:"errorSource,omitempty"`
+	// v0.10.2514 — sözlük adları, kodlarla AYNI sıra ("" = ad yok); hiç ad
+	// yoksa alan yok.
+	FunctionNames []string `json:"functionNames,omitempty"`
+	ChannelNames  []string `json:"channelNames,omitempty"`
+	ErrorCode     string   `json:"errorCode,omitempty"`
+	ErrorMsg      string   `json:"errorMsg,omitempty"` // kısa mesaj (exception ya da iş mesajı)
+	ErrorSrc      string   `json:"errorSource,omitempty"`
 	// Sonuç: kök span.
 	Failed   bool    `json:"failed"`
 	HTTP     int     `json:"http,omitempty"`
@@ -224,6 +235,43 @@ type traceIdentitySrc struct {
 	RootVersion string
 	Oracle      []chstore.OracleErrorRow
 	Logs        []*logstore.LogRecord
+	// Names — v0.10.2514: iş kodu → ad (bizcodes.Name); nil = ad yok.
+	Names func(kind bizcodes.Kind, code string) (string, bool)
+}
+
+// traceIdentityNames — SAF: kodlarla aynı sıradaki adlar; hiç ad yoksa nil.
+func traceIdentityNames(codes []string, kind bizcodes.Kind, names func(bizcodes.Kind, string) (string, bool)) []string {
+	if names == nil || len(codes) == 0 {
+		return nil
+	}
+	out := make([]string, len(codes))
+	hit := false
+	for i, c := range codes {
+		if n, ok := names(kind, c); ok {
+			if n = tracechain.OneLine(n, traceIdentityNameRunes); n != "" {
+				out[i], hit = n, true
+			}
+		}
+	}
+	if !hit {
+		return nil
+	}
+	return out
+}
+
+// codesWithNames — SAF: "MOB (Mobil), WEB"; ad yoksa kodlar aynen.
+func codesWithNames(codes, names []string) string {
+	if len(names) != len(codes) {
+		return strings.Join(codes, ", ")
+	}
+	parts := make([]string, len(codes))
+	for i, c := range codes {
+		parts[i] = c
+		if names[i] != "" {
+			parts[i] = c + " (" + names[i] + ")"
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // buildTraceIdentity — SAF. Span yoksa nil; iş değeri yoksa da sonuç alanları
@@ -257,6 +305,8 @@ func buildTraceIdentity(src traceIdentitySrc) *traceIdentity {
 	if id.Operation != "" {
 		id.OtherOps = len(src.OtherOps)
 	}
+	id.FunctionNames = traceIdentityNames(id.Functions, bizcodes.Function, src.Names)
+	id.ChannelNames = traceIdentityNames(id.Channels, bizcodes.Channel, src.Names)
 	id.ErrorCode, id.ErrorMsg, id.ErrorSrc = traceIdentityErr(src.Oracle, failing, src.Chain, src.Logs)
 	return id
 }
@@ -278,10 +328,10 @@ func (t *traceIdentity) Block() string {
 		lines = append(lines, l)
 	}
 	if len(t.Functions) > 0 {
-		lines = append(lines, "- Fonksiyon kodu: "+strings.Join(t.Functions, ", "))
+		lines = append(lines, "- Fonksiyon kodu: "+codesWithNames(t.Functions, t.FunctionNames))
 	}
 	if len(t.Channels) > 0 {
-		lines = append(lines, "- Kanal kodu: "+strings.Join(t.Channels, ", "))
+		lines = append(lines, "- Kanal kodu: "+codesWithNames(t.Channels, t.ChannelNames))
 	}
 	if t.ErrorCode != "" {
 		l := "- Hata kodu: " + t.ErrorCode

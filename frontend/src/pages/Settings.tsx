@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType } from 'react';
-import { SETTINGS_TAB_INDEX } from './settings/tabIndex';
+import { SETTINGS_TAB_INDEX, SETTINGS_NON_ADMIN_SLUGS } from './settings/tabIndex';
 import { useParams, Navigate, NavLink } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { Empty, Spinner } from '@/components/Spinner';
@@ -33,6 +33,7 @@ const KnowledgeTab = lazy(() => import('./settings/KnowledgeTab').then(m => ({ d
 const TempoTab = lazy(() => import('./settings/TempoTab').then(m => ({ default: m.TempoTab })));
 const MetricsBackendTab = lazy(() => import('./settings/MetricsBackendTab').then(m => ({ default: m.MetricsBackendTab })));
 const TraceFacetsTab = lazy(() => import('./settings/TraceFacetsTab').then(m => ({ default: m.TraceFacetsTab })));
+const BusinessCodesTab = lazy(() => import('./settings/BusinessCodesTab').then(m => ({ default: m.BusinessCodesTab }))); // v0.10.2514
 const ExternalLinksTab = lazy(() => import('./settings/ExternalLinksTab').then(m => ({ default: m.ExternalLinksTab })));
 const DevOpsTab = lazy(() => import('./settings/DevOpsTab').then(m => ({ default: m.DevOpsTab })));
 const McpServersTab = lazy(() => import('./settings/McpServersTab').then(m => ({ default: m.McpServersTab })));
@@ -79,6 +80,7 @@ const TAB_COMPS: Record<string, ComponentType> = {
   'tempo': TempoTab,
   'metrics-backend': MetricsBackendTab,
   'trace-facets': TraceFacetsTab,
+  'business-codes': BusinessCodesTab,
   'external-links': ExternalLinksTab,
   'clusters': ClustersTab,
   'argocd': ArgoCDTab,
@@ -106,8 +108,11 @@ export default function SettingsPage() {
   const { user } = useAuth();
 
   // Admin-only — same gate the monolithic page enforced. Non-admins see the
-  // lock state, not a blank page.
-  if (user && user.role !== 'admin') {
+  // lock state, not a blank page. v0.10.2514 — istisna: SETTINGS_NON_ADMIN_SLUGS
+  // (iş kodları sözlüğü) viewer / editor için salt-okunur açılır; alt menüde
+  // yalnız o sekmeler görünür.
+  const nonAdmin = !!user && user.role !== 'admin';
+  if (nonAdmin && !SETTINGS_NON_ADMIN_SLUGS.has(section ?? '')) {
     return (
       <>
         <Topbar title="Settings" />
@@ -134,7 +139,7 @@ export default function SettingsPage() {
         <div className="sys-layout">
           <nav className="sys-subnav" aria-label="Settings sections">
             <div className="sys-subnav-title">Settings</div>
-            {TABS.map(t => (
+            {TABS.filter(t => !nonAdmin || SETTINGS_NON_ADMIN_SLUGS.has(t.slug)).map(t => (
               <NavLink
                 key={t.slug}
                 to={`/settings/${t.slug}`}

@@ -674,6 +674,14 @@ func (s *Server) reloadConfigOnSignal(ctx context.Context, svc string) {
 				log.Printf("[cache] config-reload thanos: %v", err)
 			}
 		}
+	case bizConfigSignal:
+		// v0.10.2514 — iş kodları sözlüğü (business_codes.go yazımları). Case
+		// uçla AYNI sürümde (thanos v0.9.237 dersi).
+		if st := bizCodesStoreOf(s); st != nil {
+			if err := bizCodesSvc.LoadPersisted(ctx, st); err != nil {
+				log.Printf("[bizcodes] reload on signal: %v", err)
+			}
+		}
 	case "logs_search":
 		// v0.10.1831 — /logs örnek boyu üst sınırı (logs_search_settings.go PUT).
 		s.LoadLogsSearchSettings(ctx)

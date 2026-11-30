@@ -436,7 +436,8 @@ function PodDetail() {
           <CollapsedSection id="pod-runtime" title={t('rt.pod.title', lang)} summary={t('rt.pod.sum', lang)}
             open={openSecs.has('runtime')} onOpenChange={setSecOpen('runtime')}>
             <Suspense fallback={<Spinner />}>
-              <PodRuntimeSection service={service || metaServices[0]?.service || ''} pod={pod} from={from} to={to} />
+              <PodRuntimeSection service={service || metaServices[0]?.service || ''} pod={pod} from={from} to={to}
+                range={range} rangeParam={rangeParam} />
             </Suspense>
           </CollapsedSection>
           {entityOn && detail && (

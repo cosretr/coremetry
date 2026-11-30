@@ -3,6 +3,7 @@ import { IdentityChip } from '@/components/ui/IdentityChip'; // v0.10.1514
 import { useOracleFunctionCodes } from '@/lib/queries';
 import type { LogRow, SpanRow, TimeRange } from '@/lib/types';
 import { functionCodeTracesHref } from '@/lib/pivotHref';
+import { useBusinessCodeLabel } from '@/components/coremetry/BusinessCode'; // v0.10.2514 — iş kodları sözlüğü
 import {
   traceFunctionCodes, exactTraceOperation, pickTraceOperation, oracleOperationTitle,
   exactOperationTitle, dictionaryOperationHint, traceEntryCodes,
@@ -84,8 +85,14 @@ export function OracleOperationChip({ spans, pageRange, oracleRows }: {
 // kopyalanabilir. v0.10.1514 — ikisi de kimlik çipi (CHANNEL artık düz metin
 // değil); etiket FUNCTION / CHANNEL, span'deki anahtar yazımı (uydurma ad yok)
 // çipin ipucunda: "FUNCTION_CODE: SXQ0112".
+//
+// v0.10.2514 — iş kodları sözlüğü: kodun adı sözlükte varsa çipin nötr ipucu
+// hücresinde ("FN1024 · Sipariş Oluşturma" görünümü); kod hemen çizilir, ad
+// gelince eklenir, yoksa çip bugünkü gibi.
 export function TraceEntryCodes({ spans, pageRange }: { spans: SpanRow[]; pageRange: TimeRange }) {
   const { functionCode: fc, channelCode: cc } = useMemo(() => traceEntryCodes(spans), [spans]);
+  const fcName = useBusinessCodeLabel('function', fc?.code);
+  const ccName = useBusinessCodeLabel('channel', cc?.code);
   if (!fc && !cc) return null;
   return (
     <>
@@ -93,10 +100,12 @@ export function TraceEntryCodes({ spans, pageRange }: { spans: SpanRow[]; pageRa
         <IdentityChip label="FUNCTION" value={fc.code} data-trace-codes="function" title={`${fc.key}: ${fc.code}`}
           to={functionCodeTracesHref({ window: pageRange, attrKey: fc.key, codes: [fc.code] })}
           valueTitle="Bu fonksiyon kodunun diğer trace'leri"
+          hint={fcName} hintTitle={fcName ? `İş kodları sözlüğü: ${fc.code} · ${fcName}` : undefined}
           copyTitle="Fonksiyon kodunu kopyala" />
       )}
       {cc && (
         <IdentityChip label="CHANNEL" value={cc.code} data-trace-codes="channel" title={`${cc.key}: ${cc.code}`}
+          hint={ccName} hintTitle={ccName ? `İş kodları sözlüğü: ${cc.code} · ${ccName}` : undefined}
           copyTitle="Kanal kodunu kopyala" />
       )}
     </>

@@ -16,7 +16,7 @@ import { stepGapsRefiner, nearestFilledIdx } from '@/lib/chart/gapPolicy';
 import { useChartEngine } from '@/lib/chart/engine';
 import { buildCursorOpts } from '@/lib/chart/cursorOpts';
 import { sortedTooltipRows, capTooltipRows } from '@/lib/chart/tooltipModel';
-import { decidePinClick, applyPinStyle, clearPinStyle } from '@/lib/chart/tooltipPin';
+import { decidePinClick, decidePinGesture, applyPinStyle, clearPinStyle } from '@/lib/chart/tooltipPin';
 import { toggleSeriesVisibility, isolateSeriesVisibility } from '@/lib/chart/legendVisibility';
 import { drawThresholds, drawTimeRegions, type ChartTimeRegion } from '@/lib/chart/overlays';
 import type { ChartAnnotation } from '@/lib/types';
@@ -166,6 +166,11 @@ interface TimeSeriesPanelProps {
   // (dakikada istek) otomatik aralıkta küçük bir düşüşü uçurum gibi gösterir;
   // sıfır tabanında oran doğru okunur. Verilmezse bugünkü otomatik aralık.
   zeroBase?: boolean;
+  // v0.10.2490 — ADDİTİF (operatör: "tüm grafikler Metrics'te büyük açılsın").
+  // Verilirse CorePanel sözleşmesi: düz tık (sürükleme ve çift tık elenir,
+  // 250 ms bekleme) bunu çağırır; pin Shift/Alt+tık'a geçer. Verilmezse bugünkü
+  // davranış birebir (düz tık pin'ler). Kaynak: useMetricsExpand.
+  onExpandClick?: () => void;
 }
 
 // zeroRange — SAF: [0, tepe × pay]; veri yok / tepe ≤ 0 ise [0, 1]. Sol eksen
@@ -213,7 +218,7 @@ interface LegendRow {
 
 export function TimeSeriesPanel({
   series, deploys, events, thresholds, regions, height, mode = 'line', logScale, syncKey, onZoom, onZoomReset, hideLegend, smooth,
-  zoomWindow, hiddenLabels, focusedLabel, onCursorTime, onExemplarClick, xRange, envelope, zeroBase,
+  zoomWindow, hiddenLabels, focusedLabel, onCursorTime, onExemplarClick, xRange, envelope, zeroBase, onExpandClick,
 }: TimeSeriesPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Live per-series visibility, kept in a ref so legend clicks don't rebuild
@@ -239,6 +244,14 @@ export function TimeSeriesPanel({
   cursorTimeRef.current = onCursorTime;
   const exemplarClickRef = useRef(onExemplarClick);
   exemplarClickRef.current = onExemplarClick;
+  // v0.10.2490 — ref: dinleyici build başına bir kez bağlanır; tık eylemi yeniden kurdurmaz.
+  const expandClickRef = useRef(onExpandClick);
+  expandClickRef.current = onExpandClick;
+  const expandTimerRef = useRef<number | null>(null);
+  const cancelExpand = () => {
+    if (expandTimerRef.current != null) { window.clearTimeout(expandTimerRef.current); expandTimerRef.current = null; }
+  };
+  useEffect(() => cancelExpand, []);
   // Latest series held in a ref (v0.8.531) so the once-per-build draw hook /
   // tooltip / exemplar-click listener read the CURRENT exemplars + raw values
   // without the chart rebuilding on a data-only poll. Series STRUCTURE (labels/
@@ -850,7 +863,7 @@ export function TimeSeriesPanel({
     // Grafana-parite #2 — çift-tık (zoom-geri) pin'i deterministik çözer:
     // zoom-geri sonrası pinli bayat tooltip kalamaz, jitter'lı re-pin
     // senaryosu kapanır (review 8/8 #3).
-    over.addEventListener('dblclick', () => unpinTooltip());
+    over.addEventListener('dblclick', () => { cancelExpand(); unpinTooltip(); });
     over.addEventListener('click', (ev: MouseEvent) => {
       // 1) exemplar ◆ ÖNCELİKLİ — mevcut davranış birebir (isabet → trace aç).
       const cb = exemplarClickRef.current;
@@ -876,10 +889,30 @@ export function TimeSeriesPanel({
       // setSelect hook'unda sıfırlandığından güvenilmez); detail çift-tık
       // click'lerini eler (yukarıdaki dblclick dinleyicisi pin'i çözer).
       const tip = containerRef.current?.querySelector('.tsp-tooltip') as HTMLDivElement | null;
+      const dragPx = downX == null ? 0 : Math.abs(ev.clientX - downX);
+      // 3) v0.10.2490 — Metrics'te aç (CorePanel zinciri): pin Shift/Alt+tık'a
+      // geçer, pinliyken tık çözer; düz tık 250 ms sonra açar (çift tık iptal).
+      if (expandClickRef.current) {
+        const g = decidePinGesture({
+          pinnedIdx: pinRef.current, cursorIdx: u.cursor.idx,
+          shiftKey: ev.shiftKey, altKey: ev.altKey, dragPx, detail: ev.detail,
+        });
+        if (g.action === 'unpin') { unpinTooltip(); return; }
+        if (g.action === 'pin') {
+          if (tip && tip.style.opacity === '1') { pinRef.current = g.idx; setPinned(true); applyPinStyle(tip); }
+          return;
+        }
+        if (g.action === 'swallow') return;
+        // Sürükle-yakınlaştır kuyruğu ve çift tık click'i açmaz (pin eşiğiyle aynı).
+        if (decidePinClick({ pinnedIdx: null, cursorIdx: 0, dragPx, detail: ev.detail }).action === 'ignore') return;
+        cancelExpand();
+        expandTimerRef.current = window.setTimeout(() => { expandTimerRef.current = null; expandClickRef.current?.(); }, 250);
+        return;
+      }
       if (!tip) return;
       const d = decidePinClick({
         pinnedIdx: pinRef.current, cursorIdx: u.cursor.idx,
-        dragPx: downX == null ? 0 : Math.abs(ev.clientX - downX),
+        dragPx,
         detail: ev.detail,
       });
       if (d.action === 'unpin') unpinTooltip();
@@ -1026,7 +1059,7 @@ export function TimeSeriesPanel({
 
   return (
     <div>
-      <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
+      <div ref={containerRef} style={{ position: 'relative', width: '100%', cursor: onExpandClick ? 'pointer' : undefined }}>
         <div className="tsp-tooltip" style={{
           position: 'absolute', pointerEvents: 'none',
           background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 4,

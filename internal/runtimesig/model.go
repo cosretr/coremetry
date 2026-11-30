@@ -210,8 +210,14 @@ var mappings = map[Runtime]map[SignalKey][]Source{
 		SigHeapLimit:     {src(KindGauge, 1, "", "jvm.memory.limit", "jvm_memory_limit_bytes").withFilter("jvm.memory.type", "heap").withGen("jvm.memory.pool.name")},
 		// jvm.gc.duration histogramdır: VM'de _sum / _count parçaları sayaç.
 		// ClickHouse'ta histogramın rate'i tanımsız → yalnız Prom adları.
-		SigGCTime:        {src(KindCounter, 1, "", "jvm_gc_duration_seconds_sum")},
-		SigGCCollections: {src(KindCounter, 1, "", "jvm_gc_duration_seconds_count")},
+		// v0.10.2514 — yedekler: Micrometer (jvm_gc_pause_seconds_*) ve Prometheus
+		// client_java (jvm_gc_collection_seconds_*). Yalnız OTel Java agent adı
+		// tanınıyordu; Micrometer ile ölçülen JVM servislerinde GC grafikleri
+		// metrik kaynağında boş kalıyordu (heap ve thread sinyallerinde yedek vardı).
+		SigGCTime: {src(KindCounter, 1, "", "jvm_gc_duration_seconds_sum"),
+			src(KindCounter, 1, "", "jvm_gc_pause_seconds_sum"), src(KindCounter, 1, "", "jvm_gc_collection_seconds_sum")},
+		SigGCCollections: {src(KindCounter, 1, "", "jvm_gc_duration_seconds_count"),
+			src(KindCounter, 1, "", "jvm_gc_pause_seconds_count"), src(KindCounter, 1, "", "jvm_gc_collection_seconds_count")},
 		SigThreads: {src(KindGauge, 1, "", "jvm.thread.count", "jvm_thread_count"),
 			src(KindGauge, 1, "", "jvm_threads_live_threads"), src(KindGauge, 1, "", "jvm_threads_current")},
 	},

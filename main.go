@@ -27,6 +27,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/appschema"
 	"github.com/cilcenk/coremetry/internal/argocd"
 	"github.com/cilcenk/coremetry/internal/auth"
+	"github.com/cilcenk/coremetry/internal/bizcodes"
 	"github.com/cilcenk/coremetry/internal/cache"
 	"github.com/cilcenk/coremetry/internal/chmigrate"
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -1275,6 +1276,12 @@ func main() {
 		log.Printf("[entity] load persisted config: %v", err)
 	}
 	cfgRefresh.Add("entity", func(ctx context.Context) error { return entitySettings.LoadPersisted(ctx, store) })
+	// v0.10.2514 — iş kodları sözlüğü (system_settings["business_codes"]),
+	// her rolde: API okur, trace açıklaması (İSTEK KİMLİĞİ) ad ekler.
+	if err := bizcodes.Default.LoadPersisted(ctx, store); err != nil {
+		log.Printf("[bizcodes] load persisted: %v", err)
+	}
+	cfgRefresh.Add("business-codes", func(ctx context.Context) error { return bizcodes.Default.LoadPersisted(ctx, store) })
 	// v0.10.199 — rollouts ayar blobu (system_settings["rollouts"]), her rolde.
 	rolloutSettings := rollout.NewSettingsService()
 	if err := rolloutSettings.LoadPersisted(ctx, store); err != nil {

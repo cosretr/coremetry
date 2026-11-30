@@ -33,6 +33,11 @@ const dict: OracleFunctionCodesResponse = {
 };
 const dictHook = vi.fn((enabled: boolean) => ({ data: enabled ? dict : undefined }));
 vi.mock('@/lib/queries', () => ({ useOracleFunctionCodes: (enabled: boolean) => dictHook(enabled) }));
+// v0.10.2514 — iş kodları sözlüğü adı (varsayılan: sözlükte yok → bugünkü çip).
+const bizNames = vi.hoisted(() => ({ map: {} as Record<string, string> }));
+vi.mock('@/components/coremetry/BusinessCode', () => ({
+  useBusinessCodeLabel: (kind: string, code?: string | null) => (code ? bizNames.map[`${kind}:${code}`] : undefined),
+}));
 
 import { OracleOperationChip, TraceEntryCodes } from './OracleOperationChip';
 
@@ -169,6 +174,17 @@ describe('TraceEntryCodes (v0.10.1497; v0.10.1514 kimlik çipi)', () => {
     expect(ch.querySelector('a')).toBeNull();
     expect(ch.querySelector('button[aria-label="Kanal kodunu kopyala"]')).not.toBeNull();
     expect([fn, ch].every(c => c.getAttribute('role') === 'listitem')).toBe(true);
+  });
+  it('v0.10.2514 — sözlükte ad varsa çipin ipucu hücresinde; kod aynen', async () => {
+    bizNames.map = { 'function:SXQ0112': 'Sipariş Oluşturma', 'channel:060203': 'Mobil' };
+    try {
+      const h = await mountNode(<TraceEntryCodes spans={coded} pageRange={{ preset: '1h' }} />);
+      const fn = h.querySelector('[data-trace-codes="function"]') as HTMLElement;
+      const ch = h.querySelector('[data-trace-codes="channel"]') as HTMLElement;
+      expect(fn.querySelector('.idchip__val')!.textContent).toBe('SXQ0112');
+      expect(fn.querySelector('.idchip__hint')!.textContent).toBe('Sipariş Oluşturma');
+      expect(ch.querySelector('.idchip__hint')!.textContent).toBe('Mobil');
+    } finally { bizNames.map = {}; }
   });
   it('kod yoksa hiçbir şey çizilmez', async () => {
     const h = await mountNode(<TraceEntryCodes spans={[sp({ spanId: 'x' })]} pageRange={{ preset: '1h' }} />);

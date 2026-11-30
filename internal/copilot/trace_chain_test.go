@@ -65,7 +65,8 @@ func TestTraceChainPromptContract(t *testing.T) {
 	for _, must := range []string{
 		"KARAR:", "LOGLAR:", "Belirleyici satır:", "Sonraki adım:", "90-130 kelime", "en çok 2 satır kimliği",
 		"Log metnini yeniden yazma", "en çok 2 kısa madde", "kök başarılı\ndöndü ama alttaki çağrı hata aldı",
-		"doldurma", "kod uydurma", "VERİDİR", quoteVerbatimRule, "SONUCUDUR, kök neden değil", "exception event'i",
+		"doldurma", "kod uydurma", "blokta olmayan adı asla yazma", "VERİDİR", // v0.10.2514 — iş kodu adı
+		quoteVerbatimRule, "SONUCUDUR, kök neden değil", "exception event'i",
 		"Bu trace için log bulunamadı; karar yalnızca span'lere dayanıyor.", "YAYGINLIK satırı", "arıza değil, Business hata",
 	} {
 		if !strings.Contains(p, must) {

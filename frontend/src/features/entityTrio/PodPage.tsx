@@ -2,6 +2,7 @@
 // değeri / namespace / pod. Veri: /api/entity-trio/pod (servisler + 5 dk seri),
 // pod'un servisleri için /api/services/{name}/pods (durum, p95, kardeşler),
 // Thanos (Metrik: mevcut ThanosTrendPanel), runtime (mevcut PodRuntimeSection).
+import type { TimeRange } from '@/lib/types';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -403,7 +404,7 @@ function PodEvents({ events, seen, from, to }: { events: DerivedEvent[]; seen?: 
  *  runtime (PodRuntimeSection), PromQL listesi — hepsi aynı bileşenler; Thanos çözümü sayfada (resolvePodCluster). */
 function PodMetrics({ nav, podKey, service, w, res, pending, regions, deploy, cFrom, cTo }: {
   nav: TrioNav; podKey: { cluster: string; namespace: string; pod: string }; service: string;
-  w: { from: number; to: number; handleZoom: (a: number, b: number) => void; handleZoomReset: () => void };
+  w: { from: number; to: number; range: TimeRange; handleZoom: (a: number, b: number) => void; handleZoomReset: () => void };
   res: { cluster: string; namespace: string; row: ClusterPodRow | undefined }; pending: boolean;
   regions: { fromSec: number; label?: string }[]; deploy: string; cFrom: number; cTo: number;
 }) {
@@ -435,7 +436,8 @@ function PodMetrics({ nav, podKey, service, w, res, pending, regions, deploy, cF
       )}
       <Card title={s('mt.jvm')}>
         <Suspense fallback={<Spinner />}>
-          <PodRuntimeSection service={service} pod={podKey.pod} from={w.from} to={w.to} />
+          <PodRuntimeSection service={service} pod={podKey.pod} from={w.from} to={w.to}
+            range={w.range} rangeParam={nav.keep.range} />{/* v0.10.2514 — grafiğe tık → Metrics (klasik pod sayfasıyla aynı) */}
         </Suspense>
       </Card>
       {ns && (

@@ -16530,3 +16530,21 @@ Operatör: "Trace explain ederken logs sayfasında gelen tüm içeriği de göz 
 - **Kod → ad sözlüğü yok:** RAG sözlük okuması tüm `rag_chunks`'ı tarar ve ad değil serbest satır döner; kodlar aynen gösterilir.
 - **Geri aldığı kararlar:** varsayılan biçim `anlatim` (v0.10.2480), bölümlü biçimde UTC log saati (v0.10.2483).
 - **Ölçülmedi:** gerçek modelle (Qwen / Gemma) cevap kalitesi yerelde ölçülemedi.
+## 2026-11-28 — v0.10.2490 — Pod runtime grafikleri tıklanınca Metrics'te açılır; diğer runtime/Thanos aileleri gerekçeyle dışarıda (operatör-raporlu devam)
+
+- **Bildirim:** "tüm grafikler o şekilde olmalı" (v0.10.2489'un bilinçli dışarıda bıraktığı runtime/JVM ve Thanos aileleri). Kural: önce eşleme kanıtı; TAM değilse bağlantı yok.
+- **Eşleme:** seam `/api/metrics/query` (VM yolu `buildPromQL`) → Metrics builder. `resource.host.name` → `host_name`, `filterKey` / `groupBy` → `promLabel` (iki tarafta aynı kural), avg → raw + avg, rate → sum(rate) (iki taraf 300 sn taban). Tablo ve envanter: `docs/frontend/chart-open-in-metrics.md`.
+- **Bağlanan:** Pod › Runtime kartları (`PodRuntimeSection`, `podRuntimeLink`; podScoped sinyalde servis süzgeci yok). Yerel doğrulama: panel sorgusu ile Metrics sorgusu 4 örnekte aynı seri sayısı (1) ve aynı son değer / zaman damgası.
+- **TimeSeriesPanel `onExpandClick` (ADDİTİF):** verilince CorePanel sözleşmesi (düz tık 250 ms → aç; sürükleme / çift tık açmaz; pin Shift/Alt+tık). Verilmezse davranış birebir (düz tık pin'ler).
+- **Bağlanmayanlar:** Trace JVM (noktalı OTel adı VM'de yalnız seam'in aday ad çözümüyle bulunur; çizilen tek pod, sorgu servisin tüm trace pod'ları → daha geniş). Servis › Runtime bileşik kartları (istemcide heap %, acquire oranı, pod sayısına bölme, span p99 ekseni). Bağımlılık DB drill (`instance` / `engine` kapsamının Metrics karşılığı yok). Thanos cluster grafikleri (yanıtta PromQL yok; Metrics Thanos kod kipi editor+). Hepsi envanterde "ayrı iş".
+
+## 2026-11-30 — v0.10.2514 — İş kodları sözlüğü: kanal ve fonksiyon kodu adlarıyla
+
+- **Karar (operatör):** isteklerde taşınan kanal kodu ve fonksiyon kodu için kod → ad sözlüğü; ekranlar ve CoSRE çıplak kod yerine "MOB · Mobil" desin. Tasarım tavanı 20.000 kayıt.
+- **Depolama:** `system_settings["business_codes"]` tek JSON blobu (değişmez 6; şablon `tempo/client.go`), paket `internal/bizcodes`. Yazımda 400 ile iki tavan: 20.000 kayıt ve 3 MiB (sıkı anahtarlı kayıt ~70 B → 20.000 ≈ 1,4 MB; system_settings'in tamamı her pod'da anlık görüntüyle okunduğu için daha büyüğü ayrı tablo ister — o zaman operatör kararı).
+- **Okuma:** bellek içi O(1) dizin (tür + kırpılmış küçük harfli kod; kayıtlı yazım gösterim için korunur). Çizim ya da istek başına sorgu yok. Go çağıranlar `bizcodes.Name` / `bizcodes.Names`.
+- **Çok pod:** yazım `publishConfigReload("business-codes")` (cache.go `reloadConfigOnSignal`) + 30 s ayar yenileyicisi (`cfgRefresh`); ham bayt özeti aynıysa yeniden kurulum yok, eski damgalı blob atlanır.
+- **Uçlar:** `GET /api/business-codes/resolve` (tüm roller, ≤100 çift, ETag), `GET /api/settings/business-codes` (tüm roller, sunucu araması + sayfalama), `POST`/`PUT`/`DELETE /api/settings/business-codes` ve `POST …/import` (admin, audit `business_codes.*` yalnız sayılarla). İçe aktarma: `tür,kod,ad[,not]` CSV / TSV / `;`, kanal / fonksiyon yazımı, başlık isteğe bağlı; hatalı satır varken hiçbir şey uygulanmaz (`skipInvalid` hariç); `replace` açık `confirmReplace` ister, UI silinecek sayıyı onayda gösterir.
+- **Ekran:** Settings › "İş kodları sözlüğü"; viewer / editor salt-okunur açar (Settings'in admin kapısına tek istisna, `SETTINGS_NON_ADMIN_SLUGS`).
+- **İlk tüketici:** trace açıklaması İSTEK KİMLİĞİ bloğu `- Kanal kodu: MOB (Mobil)`; ad yoksa blok bayt bayt eski. Zincir istemine tek cümle: blokta ad varsa kodla kullanılabilir, blokta olmayan ad yazılmaz. RAG sözlük okuması (`anomaly.resolveBusinessCodes`) değişmedi.
+- **Ortak gösterim:** `components/coremetry/BusinessCode` (+ `useBusinessCodeLabel`): kod hemen, ad toplu çözümden gelince; ikinci tüketici trace başlığındaki FUNCTION / CHANNEL çipleri.

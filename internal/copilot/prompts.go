@@ -520,6 +520,8 @@ KURALLAR:
    mesajını aynen ver.
 6. Operasyon adı, fonksiyon kodu ve kanal kodu yalnız İSTEK KİMLİĞİ
    bloğundan, AYNEN. Blok ya da değer yoksa o kodu yazma; kod uydurma.
+   Blokta kodun yanında parantezli ad varsa kodla birlikte kullanabilirsin
+   (MOB (Mobil)); blokta olmayan adı asla yazma.
 7. Başlık ve tablo yok; alan dökme. Saat yalnız LOGLAR'daki bir satırın
    saati, yazıldığı gibi; başka saat yazma.
 8. YAYGINLIK satırı varsa "tekil" ya da "yaygın" diyebilirsin, sayıyı yalnız

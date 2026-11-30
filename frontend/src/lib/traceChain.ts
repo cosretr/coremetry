@@ -114,6 +114,11 @@ export function resolveTraceLogRefs(v: TraceEvidenceView | null | undefined, ids
   return out;
 }
 
+/** v0.10.2514 — "MOB · Mobil, WEB": sözlük adı (sunucu identity.*Names, kodla aynı sıra) varsa kodun yanında. */
+export function codesWithNames(codes: string[], names?: string[]): string {
+  return codes.map((c, i) => (names?.[i] ? `${c} · ${names[i]}` : c)).join(', ');
+}
+
 /** İSTEK KİMLİĞİ satırları (yalnız değeri olanlar), çizim sırasıyla. */
 export type TraceIdentityRowKey = 'operation' | 'function' | 'channel' | 'error' | 'result';
 export interface TraceIdentityRow { key: TraceIdentityRowKey; value: string; extra?: string; mono?: boolean; bad?: boolean }
@@ -123,8 +128,8 @@ export function traceIdentityRows(v: TraceEvidenceView | null | undefined, fmtMs
   if (!id) return [];
   const rows: TraceIdentityRow[] = [];
   if (id.operation) rows.push({ key: 'operation', value: id.operation, extra: id.otherOps ? `(+${id.otherOps})` : undefined });
-  if (id.functionCodes?.length) rows.push({ key: 'function', value: id.functionCodes.join(', '), mono: true });
-  if (id.channelCodes?.length) rows.push({ key: 'channel', value: id.channelCodes.join(', '), mono: true });
+  if (id.functionCodes?.length) rows.push({ key: 'function', value: codesWithNames(id.functionCodes, id.functionNames), mono: true });
+  if (id.channelCodes?.length) rows.push({ key: 'channel', value: codesWithNames(id.channelCodes, id.channelNames), mono: true });
   if (id.errorCode || id.errorMsg) rows.push({ key: 'error', value: id.errorCode ?? '', extra: id.errorMsg, mono: true, bad: true });
   const res = [
     id.http ? `HTTP ${id.http}` : '',

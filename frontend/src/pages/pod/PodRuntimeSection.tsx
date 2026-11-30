@@ -13,7 +13,11 @@ import { useT } from '@/lib/i18n';
 import { panelMaxDataPoints } from '@/lib/chartStep';
 import { Spinner } from '@/components/Spinner';
 import { TimeSeriesPanel, type TSSeries } from '@/components/viz/TimeSeriesPanel';
-import type { RuntimeResolvedSignal, SpanMetricSeries } from '@/lib/types';
+import type { RuntimeResolvedSignal, SpanMetricSeries, TimeRange } from '@/lib/types';
+import type { MetricsLinkSpec } from '@/lib/metricsLink';
+import type { MxFilter } from '@/lib/metricsExplorer/model';
+import { promLabel } from '@/lib/metricsExplorer/legacy';
+import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2490 — grafiğe tık → Metrics
 import { useRuntimeProfile } from '@/pages/service/runtimeFamily';
 import { RuntimeSignalList } from '@/pages/service/DotnetRuntimePanel';
 import { runtimeSourceBadge, runtimeSourceTip } from '@/pages/service/runtimeSource';
@@ -42,8 +46,27 @@ export function podRuntimeCards(resolved: RuntimeResolvedSignal[]) {
   });
 }
 
-export default function PodRuntimeSection({ service, pod, from, to }: { service: string; pod: string; from: number; to: number }) {
+/**
+ * SAF — v0.10.2490: kartın sorgusunun Metrics karşılığı (grafiğe tık → /metrics).
+ * Eşleme birebir (docs/frontend/chart-open-in-metrics.md): ad katalog yazımı
+ * (VM: Prom adı), servis → service_name (podScoped'da yok), resource.host.name →
+ * host_name, filterKey → promLabel, agg avg/rate → legacy agg, genLabel → by.
+ * Panelin ölçeği (MB, %) yalnız gösterim; Metrics ham değeri çizer.
+ */
+export function podRuntimeLink(res: RuntimeResolvedSignal, pod: string): MetricsLinkSpec {
+  const filters: MxFilter[] = [{ k: 'host_name', op: '=', v: pod }];
+  if (res.filterKey) filters.push({ k: promLabel(res.filterKey), op: '=', v: res.filterValue ?? '' });
+  return { queries: [{ metric: res.metric, agg: res.agg, ...(res.genLabel ? { by: res.genLabel } : {}), filters }] };
+}
+
+export default function PodRuntimeSection({ service, pod, from, to, range, rangeParam }: {
+  service: string; pod: string; from: number; to: number;
+  /** v0.10.2490 — Metrics bağlantısı için sayfa aralığı. */
+  range: TimeRange; rangeParam?: string | null;
+}) {
   const tr = useT();
+  const expand = useMetricsExpand({ service, range, rangeParam });
+  const expandPodScoped = useMetricsExpand({ service: '', range, rangeParam }); // seri service_name taşımaz
   const profQ = useRuntimeProfile(service, !!service && !!pod);
   const cards = useMemo(() => podRuntimeCards(profQ.data?.profile?.signals ?? []), [profQ.data]);
   // Pod kimliği metrikte host.name (prod VM: host_name = pod adı) — UI POD_GROUP'un
@@ -84,7 +107,8 @@ export default function PodRuntimeSection({ service, pod, from, to }: { service:
             <div className="ov-card-b rt-card-b">
               {queries[i]?.isPending ? <div className="rt-slot"><Spinner /></div>
                 : series.length === 0 ? <div className="rt-slot rt-slot--empty">{tr('rt.noData')}</div>
-                : <TimeSeriesPanel series={series} height={180} mode="line" syncKey={`podrt:${pod}`} smooth />}
+                : <TimeSeriesPanel series={series} height={180} mode="line" syncKey={`podrt:${pod}`} smooth
+                    onExpandClick={(c.res.podScoped ? expandPodScoped : expand)(podRuntimeLink(c.res, pod))} />}
             </div>
           </div>
         );

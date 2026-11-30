@@ -8685,6 +8685,8 @@ export interface TraceEvidenceLogRef { tsNs: number; lastTsNs?: number; service:
 /** v0.10.2511 — zincir kartının İSTEK KİMLİĞİ (Go traceIdentity). */
 export interface TraceEvidenceIdentity {
   operation?: string; otherOps?: number; functionCodes?: string[]; channelCodes?: string[];
+  /** v0.10.2514 — iş kodları sözlüğü adları, kodlarla aynı sıra ("" = ad yok); hiç ad yoksa alan yok. */
+  functionNames?: string[]; channelNames?: string[];
   errorCode?: string; errorMsg?: string; errorSource?: string;
   failed: boolean; http?: number; durMs?: number; env?: string; endpoint?: string; service?: string; version?: string;
 }
@@ -13972,3 +13974,26 @@ export interface ImpactReplayResult {
   partial: boolean;
   notes: string[];
 }
+
+// ── İş kodları sözlüğü (v0.10.2514) — Go internal/bizcodes + api/business_codes.go ──
+/** Kodun türü (Go bizcodes.Kind). */
+export type BusinessCodeKind = 'channel' | 'function';
+/** Sözlük kaydı (Go bizcodes.Entry). */
+export interface BusinessCodeEntry { kind: BusinessCodeKind; code: string; name: string; note?: string }
+/** Toplu çözüm satırı (Go bizcodes.Resolved): code istenen yazım, stored kayıtlı yazım. */
+export interface BusinessCodeResolved { kind: BusinessCodeKind; code: string; found: boolean; name?: string; stored?: string }
+/** GET /api/settings/business-codes (Go bizListResponse). */
+export interface BusinessCodeList {
+  items: BusinessCodeEntry[]; total: number; offset: number; limit: number;
+  count: number; channels: number; functions: number; cap: number; bytes: number; byteCap: number; updatedAt?: number;
+}
+/** Toplu içe aktarma satırı (Go bizcodes.ParsedLine). */
+export interface BusinessCodeParsedLine { line: number; kind?: BusinessCodeKind; code?: string; name?: string; note?: string; error?: string }
+/** POST /api/settings/business-codes/import (Go bizImportResponse). */
+export interface BusinessCodeImportResult {
+  applied: boolean; mode: 'merge' | 'replace'; lines: number; valid: number; invalid: number;
+  counts: { added: number; updated: number; unchanged: number; removed: number; total: number };
+  preview: BusinessCodeParsedLine[]; truncated?: boolean; error?: string;
+}
+/** Go bizImportInput. */
+export interface BusinessCodeImportInput { text: string; mode?: 'merge' | 'replace'; confirmReplace?: boolean; skipInvalid?: boolean; dryRun?: boolean }

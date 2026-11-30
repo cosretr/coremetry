@@ -2332,6 +2332,27 @@ export const api = {
   /** v0.10.1003 — fonksiyon kodu → Oracle operasyon adları sözlüğü (trace sayfası çipi; 5 dk taze). */
   oracleFunctionCodes: () =>
     get<import('./types').OracleFunctionCodesResponse>(`/api/oracle/function-codes`),
+  /** v0.10.2514 — iş kodları sözlüğü: (tür, kod) çiftlerini tek istekte ada çözer (≤100; tüm roller). */
+  resolveBusinessCodes: (pairs: { kind: import('./types').BusinessCodeKind; code: string }[], signal?: AbortSignal) =>
+    get<{ items: import('./types').BusinessCodeResolved[] }>(
+      `/api/business-codes/resolve?${pairs.map(p => `c=${encodeURIComponent(`${p.kind}:${p.code}`)}`).join('&')}`, signal),
+  /** v0.10.2514 — sözlük listesi (sunucu araması + sayfalama; tüm roller GÖRÜR). */
+  businessCodes: (p: { q?: string; kind?: string; offset: number; limit: number }, signal?: AbortSignal) =>
+    get<import('./types').BusinessCodeList>(`/api/settings/business-codes?${qs(p)}`, signal),
+  createBusinessCode: (e: import('./types').BusinessCodeEntry) =>
+    request<import('./types').BusinessCodeEntry>('/api/settings/business-codes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e),
+    }),
+  updateBusinessCode: (orig: { kind: string; code: string }, e: import('./types').BusinessCodeEntry) =>
+    request<import('./types').BusinessCodeEntry>('/api/settings/business-codes', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...e, orig }),
+    }),
+  deleteBusinessCode: (kind: string, code: string) =>
+    request<{ ok: boolean }>(`/api/settings/business-codes?${qs({ kind, code })}`, { method: 'DELETE' }),
+  importBusinessCodes: (in_: import('./types').BusinessCodeImportInput) =>
+    request<import('./types').BusinessCodeImportResult>('/api/settings/business-codes/import', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(in_),
+    }),
   /** v0.10.999 — özne kapsamı (admin): satırların servise bağlanma oranı + bağlanmayanların nedeni. */
   oracleSubjectCoverage: (id: string) =>
     get<import('./types').OracleSubjectCoverage>(`/api/settings/oracle/${encodeURIComponent(id)}/subject-coverage`),
