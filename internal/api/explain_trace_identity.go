@@ -124,12 +124,12 @@ func (t *traceIdentity) hasBusiness() bool {
 // traceIdentityCode — SAF: kökün kodu; kökte yoksa zaman sırasıyla ilk
 // giriş span'inin kodu.
 func traceIdentityCode(root chstore.SpanRow, ordered []chstore.SpanRow, col string) string {
-	if v := chstore.BusinessAttrValue(root.Attributes, col); v != "" {
+	if v := traceBizCode(chstore.BusinessAttrValue(root.Attributes, col)); v != "" {
 		return v
 	}
 	for _, sp := range ordered {
 		if isEntrySpanKind(sp.Kind) {
-			if v := chstore.BusinessAttrValue(sp.Attributes, col); v != "" {
+			if v := traceBizCode(chstore.BusinessAttrValue(sp.Attributes, col)); v != "" {
 				return v
 			}
 		}
@@ -137,11 +137,29 @@ func traceIdentityCode(root chstore.SpanRow, ordered []chstore.SpanRow, col stri
 	return ""
 }
 
+// traceBizCodeMaxRunes — fonksiyon / kanal kodu bundan uzun olamaz.
+// v0.10.2522 (operatör-bildirimli, prod): "Fonksiyon" satırında 32 karaktere
+// kırpılmış bir istek kimliği çıktı ("060203C57300…"): kod alanına kimlik
+// yazan bir kaynak vardı ve değer kod diye kırpılıp basıldı. Kod AYNEN basılır,
+// kırpılmaz; kod biçiminde olmayan değer kod sayılmaz ve sıradaki kaynağa
+// bakılır.
+const traceBizCodeMaxRunes = 20
+
+// traceBizCode — SAF: değer bir iş kodu biçimindeyse kırpılmamış hâli, değilse "".
+// Kod: boşluksuz, en çok traceBizCodeMaxRunes karakter.
+func traceBizCode(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" || len([]rune(v)) > traceBizCodeMaxRunes || strings.ContainsAny(v, " \t\r\n") {
+		return ""
+	}
+	return v
+}
+
 // traceIdentityCodes — SAF: istek kodu + (farklıysa) hatalı span'in kodu.
 func traceIdentityCodes(root chstore.SpanRow, ordered []chstore.SpanRow, failing *chstore.SpanRow, col string) []string {
 	var out []string
 	add := func(v string) {
-		v = tracechain.OneLine(v, traceIdentityCodeRunes)
+		v = traceBizCode(v)
 		if v != "" && len(out) < traceIdentityCodesMax && !containsStr(out, v) {
 			out = append(out, v)
 		}
@@ -173,7 +191,7 @@ type traceCodeTally struct {
 }
 
 func (t *traceCodeTally) add(v string, ts int64) {
-	v = tracechain.OneLine(v, traceIdentityCodeRunes)
+	v = traceBizCode(v) // kod biçiminde değilse sayılmaz (kırpılıp basılmaz)
 	if v == "" {
 		return
 	}

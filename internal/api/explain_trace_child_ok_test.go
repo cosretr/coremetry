@@ -224,3 +224,34 @@ func TestTraceLogJSONBodyMessage(t *testing.T) {
 		t.Fatalf("düz gövde değişmemeli: %q", idx[1].Key)
 	}
 }
+
+// v0.10.2522 — operatör-bildirimli (prod): "Fonksiyon" satırında 32 karaktere
+// kırpılmış bir istek kimliği çıktı. Kod biçiminde olmayan değer kod sayılmaz,
+// kırpılıp basılmaz; sıradaki kaynağa bakılır.
+func TestTraceIdentityRejectsNonCodeValues(t *testing.T) {
+	long := "060203C573004929155120261129024412345678" // kimlik, kod değil
+	if traceBizCode(long) != "" || traceBizCode("FN 1024") != "" || traceBizCode("  FN1024 ") != "FN1024" || traceBizCode("060203") != "060203" {
+		t.Fatalf("biçim kuralı: %q %q %q %q", traceBizCode(long), traceBizCode("FN 1024"), traceBizCode("  FN1024 "), traceBizCode("060203"))
+	}
+	// Kök span kod alanında kimlik taşıyor; gerçek kod log attribute'unda.
+	root := chstore.SpanRow{TraceID: "t1", SpanID: "x1", Attributes: map[string]string{"FUNCTION_CODE": long, "CHANNEL_CODE": "060203"}}
+	logs := []*logstore.LogRecord{{TraceID: "t1", Attributes: map[string]string{"function_code": "FN1024"}}}
+	got, src := traceIdentityCodesFrom(root, []chstore.SpanRow{root}, nil, chstore.BusinessFunctionCol, nil, logs)
+	if strings.Join(got, ",") != "FN1024" || src != traceCodeSrcLog {
+		t.Errorf("kimlik atlanmalı, kod log'dan gelmeli: %v %q", got, src)
+	}
+	// Hiçbir kaynakta kod biçiminde değer yoksa satır hiç çıkmaz (kırpılmış kimlik değil).
+	got, src = traceIdentityCodesFrom(root, []chstore.SpanRow{root}, nil, chstore.BusinessFunctionCol,
+		[]chstore.OracleErrorRow{{TraceID: "t1", AttrKeys: []string{"function_code"}, AttrValues: []string{long}}}, nil)
+	if len(got) != 0 || src != "" {
+		t.Errorf("kod yokken boş dönmeli: %v %q", got, src)
+	}
+	// Kanal kodu aynı kökten sağlam okunur.
+	if ch, _ := traceIdentityCodesFrom(root, []chstore.SpanRow{root}, nil, chstore.BusinessChannelCol, nil, nil); strings.Join(ch, ",") != "060203" {
+		t.Errorf("kanal: %v", ch)
+	}
+	id := buildTraceIdentity(traceIdentitySrc{Spans: []chstore.SpanRow{root}, Chain: tracechain.Of([]chstore.SpanRow{root}), MainOp: "Unregister"})
+	if b := id.Block(); strings.Contains(b, "Fonksiyon kodu") || strings.Contains(b, "…") || !strings.Contains(b, "- Kanal kodu: 060203\n") {
+		t.Errorf("blok:\n%s", b)
+	}
+}
