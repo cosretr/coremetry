@@ -258,7 +258,7 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
 
 
   // v0.10.650 — yalnız dipteyken yapış (stickToBottom.ts); soru gönderimi pin'ler.
-  const { pin: pinBottom, atBottom } = useStickToBottomState(scrollRef, [turns, open]);
+  const { pin: pinBottom, atBottom, attach: attachScroll } = useStickToBottomState(scrollRef, [turns, open]);
 
   // Explain→chat köprüsü (v0.9.165): satır-içi explain panelleri (çekmece
   // OLMAYAN yüzeyler, örn. AnomalyDetailDrawer) bir global event atar; chat
@@ -477,7 +477,7 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
           {/* v0.10.1137 — okuma sütunu (/cosre'de ≤760px), role=log + aria-live:
               akan cevap ekran okuyucuya bitince okunur (aria-busy). */}
           <div className="cm-thread-wrap">
-          <div ref={scrollRef} className="cm-thread" role="log" aria-live="polite" aria-busy={busy} aria-label="CoSRE sohbeti"
+          <div ref={attachScroll} className="cm-thread" role="log" aria-live="polite" aria-busy={busy} aria-label="CoSRE sohbeti"
             style={{ flex: 1, overflowY: 'auto' }}>
             <div className="cm-thread__col">
             {turns.length === 0 && (

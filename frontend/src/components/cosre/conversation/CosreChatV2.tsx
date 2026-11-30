@@ -144,7 +144,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   const briefingQ = useCosreBriefing(false, ask.env);
   const briefing = useMemo(() => briefingView(briefingQ.data, teamScope.picked), [briefingQ.data, teamScope.picked]);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { pin: pinBottom, atBottom } = useStickToBottomState(scrollRef, [messages, open]);
+  const { pin: pinBottom, atBottom, attach: attachScroll } = useStickToBottomState(scrollRef, [messages, open]);
 
   // Gönderim: v1 send'in v2 karşılığı. Akarken gelen soru: akışı durdur, sonra
   // gönder (v1 "durdur ve gönder"). Güncel değerler ref'ten (dinleyiciler bayat
@@ -516,7 +516,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
           onOpen={t => void openThread(t)} onDelete={t => void removeThread(t)} />
       )}
       <div className="cm-thread-wrap">
-        <div ref={scrollRef} className="cm-thread flex-1 overflow-y-auto" role="log" aria-live="polite" aria-busy={busy} aria-label={T.threadLabel}>
+        <div ref={attachScroll} className="cm-thread flex-1 overflow-y-auto" role="log" aria-live="polite" aria-busy={busy} aria-label={T.threadLabel}>
           <div className="cm-thread__col">
             {messages.length === 0 ? (
               <CosreWelcomeV2 firstName={ask.user?.firstName} scope={teamScope} wiki={ask.wikiOn} ctxStarter={ask.ctxStarter} pageStarters={starters}

@@ -174,10 +174,12 @@ export default function LoginPage() {
   const pace = useMemo(() => paceFrom((http?.throughput ?? http?.grpc ?? http?.kafka)?.points.map(p => p.value)), [http]);
 
   // v0.10.1977 — easter egg'ler (yazı alanı dışındayken): Space × 3 → yalnız galaksi (tekrar Space × 3
-  // ya da Esc geri getirir); S R E → kara delik + big bang. Galaksi yoksa (dar ekran, hareketi azalt…) yok.
+  // ya da Esc geri getirir); S R E → kara delik + big bang. Galaksi yoksa (dar ekran, Yüksek Kontrast…) yok.
+  // v0.10.2508 (operatör-raporlu: VDI'da patlatma çalışmıyor) — uzak masaüstü `prefers-reduced-motion`
+  // bildirir; tuşla istenen efekt kullanıcının başlattığı harekettir, o kipte de çalışır (v0.10.2150 ile aynı kural).
   const [zen, setZen] = useState(false);
   const [bang, setBang] = useState(0);
-  const eggOn = bd.kind === 'canvas' && bd.animated;
+  const eggOn = bd.kind === 'canvas';
   useEffect(() => {
     if (!eggOn) return;
     const feed = createEggDetector();

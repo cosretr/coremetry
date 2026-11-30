@@ -371,6 +371,12 @@ func SystemPromptTraceNarrative() string { return systemTraceNarrative }
 // v0.10.2456 — araç sırası ve neden kuralları numaralı/maddeli; başlıklar ilk
 // cevabın yeni bölümleri (Özet → Kritik Yol → Hata Kaynağı → Olası Neden →
 // Önerilen Sonraki Adım); sonda SON HATIRLATMA.
+// v0.10.2507 — bölümlü ilk cevap v0.10.2505'te Özet yerine **Karar:** ile
+// başlıyor, Kritik Yol "Hata noktası" / "Giriş" diyor; takip hâlâ **Özet:**
+// istiyordu. Takip artık **Karar:** (soruya doğrudan 1-3 cümle) + yalnız
+// soruya gereken bölümler; tam açıklama yinelenmez. Sohbet çekirdeğinin
+// "**Özet:**" satırı da bu takipte Karar'a döner (ChatPromptTraceSections).
+// Anlatım takibi (traceFollowUpNarrativeTail) bu işaretçiden keser: değişmez.
 const traceFollowUpAddendum = `
 
 TRACE İNCELEMESİ SÜRÜYOR. Önsözdeki AKTİF BAĞLAM (trace, span, servis, ortam,
@@ -399,10 +405,14 @@ NEDEN SORULARI:
   paylı adımı, hedefini ve O adımın süresini aynen an; "dış bağımlılık
   beklemesi" yazıyorsa cevaba "dış bağımlılık bekleme: <hedef> <süre>" satırıyla
   başla; süreleri toplama, kök süresini bekleme süresi diye sunma.
-CEVAP: ilk açıklamanın başlıklarıyla ver, yalnız kanıtı olanları ve bu sırayla:
-**Özet:** tek cümle / **Kritik Yol** / **Hata Kaynağı** (stacktrace yalnız kanıtta
-varsa) / **Olası Neden** / **Önerilen Sonraki Adım** / **Eksik veri** (yalnız ok
-olmayan kaynak varsa); her başlık kendi satırında ve kalın. Kanıt kimliklerini
+CEVAP: ilk açıklamanın başlıklarıyla ve terimleriyle; açıklamanın tamamını
+yineleme, yalnız soruyu cevapla. İlk satır **Karar:** ile başlar: soruya 1-3 düz
+cümlelik doğrudan cevap. Sonra yalnız soruya gereken ve kanıtı olan bölümler, bu
+adlarla ve bu sırayla: **Kritik Yol** (hatalı span "Hata noktası", kök istek
+"Giriş") / **Hata Kaynağı** (stacktrace yalnız kanıtta varsa) / **Olası Neden** /
+**Önerilen Sonraki Adım** / **Eksik veri** (yalnız ok olmayan kaynak varsa); her
+başlık kendi satırında ve kalın. Özet satırı yok. Bir çağrının tam hâlini bir kez
+yaz, sonra kısa adıyla an. Kanıt kimliklerini
 ([T1], [L1] …) cevaba yazma, değerleri aynen aktar. Korelasyonu neden diye sunma;
 uzun span CPU değildir; profiling verisi yok.
 ALINTI: ` + quoteVerbatimRule + `
@@ -442,8 +452,8 @@ SON HATIRLATMA: kısa düz cümleler; her sayı araç sonucundan ya da kanıttan
 const traceFollowUpSectionsMarker = "\nCEVAP: ilk açıklamanın başlıklarıyla"
 
 // TraceFollowUpAddendumNarrativeFor — v0.10.2482: anlatım biçimindeki takip
-// talimatı (araç setine göre). Bölümlü biçim TraceFollowUpAddendumFor (bayt
-// bayt eski).
+// talimatı (araç setine göre). Bölümlü biçim TraceFollowUpAddendumFor
+// (v0.10.2507: Karar düzeni; anlatım kuyruğu bayt bayt aynı).
 func TraceFollowUpAddendumNarrativeFor(simple bool) string {
 	head, _, _ := strings.Cut(traceFollowUpAddendum, traceFollowUpSectionsMarker)
 	return ToolsetText(head+traceFollowUpNarrativeTail, simple)
@@ -2428,12 +2438,37 @@ KURALLAR:
 const ChatAnswerStyle = `
 
 CEVAP BİÇİMİ (sohbet arayüzü markdown çizer; Türkçe yaz; v0.10.1552: cevap sorunun gerektirdiği kadar EKSİKSİZ olsun, kısaltmak için bilgi atma):
-- İlk satır tek cümlelik özet: "**Özet:** …". Cevabın tamamı zaten tek cümleyse özet satırı yazma. Bulunamadı / bilgi yok cevabında da yazma — o cümleyle doğrudan başla.
+` + chatSummaryLineRule + `
 - Adım adım prosedür → numaralı liste (gerekirse "### Başlık" ile bölümle); karşılaştırma → tablo; tek tek olgular → madde işaretleri.
 - Komut, sorgu ve config → dil etiketli kod bloğu (` + fenceLit + `bash, ` + fenceLit + `yaml, ` + fenceLit + `sql). Bir DOSYANIN içeriğiyse yolunu ekle: ` + fenceLit + `yaml title=deploy/app.yaml
 - Risk ve uyarılar → "> [!WARNING]" (geri alınamaz işlemde "> [!CAUTION]"); faydalı not → "> [!TIP]".
 - Link yalnız kaynakta ya da araç çıktısında AYNEN geçiyorsa; görsel ekleme, HTML yazma.
 - Giriş cümlesi, tekrar ve kapanış nezaketi yazma.`
+
+// chatSummaryLineRule — ChatAnswerStyle'ın özet satırı kuralı (v0.10.2507'de
+// ayrı sabite alındı; ChatAnswerStyle bayt bayt aynı).
+const chatSummaryLineRule = `- İlk satır tek cümlelik özet: "**Özet:** …". Cevabın tamamı zaten tek cümleyse özet satırı yazma. Bulunamadı / bilgi yok cevabında da yazma — o cümleyle doğrudan başla.`
+
+// chatSummaryLineTraceSections — bölümlü trace takibinde özet kuralının yerine
+// geçen satır: ilk açıklamanın (v0.10.2505) Karar düzeni.
+const chatSummaryLineTraceSections = `- İlk satır "**Karar:** …" (trace takibi: ilk açıklamanın düzeni); Özet satırı yazma.`
+
+// ChatPromptTraceSections — v0.10.2507: bölümlü trace açıklamasının takip
+// turunda döngünün sohbet istemi. Sohbet çekirdeği (ChatAnswerStyle) "**Özet:**"
+// satırı istiyordu; v0.10.2505 düzeni Özet yerine Karar der. Kural istemde
+// yoksa (üslup varyantı) metin aynen döner.
+func ChatPromptTraceSections(p string) string {
+	return strings.Replace(p, chatSummaryLineRule, chatSummaryLineTraceSections, 1)
+}
+
+// ChatPromptTraceNarrative — v0.10.2508: anlatım biçimindeki (varsayılan)
+// trace takibinde döngünün sohbet istemi. Anlatım takibi "başlık yok, düz
+// cümle" der; sohbet çekirdeğinin "**Özet:**" satırı kuralı onunla çelişiyordu.
+// Kural satırı yerine bir şey konmadan çıkar; cevap doğrudan soruyu cevaplayan
+// cümleyle başlar. Kural istemde yoksa metin aynen döner.
+func ChatPromptTraceNarrative(p string) string {
+	return strings.Replace(p, chatSummaryLineRule+"\n", "", 1)
+}
 
 // systemRAGChat — 2B hedefe uygun kısa, katı talimat: yalnız verilen
 // bağlamdan cevapla; bağlamda yoksa uydurma. v0.10.1137: + ChatAnswerStyle.

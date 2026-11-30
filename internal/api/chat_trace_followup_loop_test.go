@@ -1059,3 +1059,58 @@ func TestTraceFollowUpLoopResumedWithoutExplain(t *testing.T) {
 		t.Fatalf("açıklamasız sıfır-araç cevabı genel künyeyi taşımalı:\n%s", text)
 	}
 }
+
+// TestTraceFollowUpLoopSectionsKararLayout — v0.10.2507: bölümlü biçimde
+// (v0.10.2505 düzeni: Karar + Kritik Yol "Hata noktası") takip turunun modele
+// giden sistem mesajı hiçbir yerde "**Özet:**" istemez — ne takip eki ne de
+// sohbet çekirdeğinin cevap biçimi; ilk satır Karar.
+func TestTraceFollowUpLoopSectionsKararLayout(t *testing.T) {
+	forceTraceExplainStyle(t, chstore.TraceExplainSections)
+	llm := newLoopLLM(t, func(int, map[string]any) map[string]any {
+		return answerMsg("**Karar:** araç çağrılmadan cevap.")
+	})
+	s, _ := newLoopTestServer(t, llm, "u-a")
+	ft := &fakeTools{}
+	ft.install(t)
+	postLoopChat(t, s, context.Background(), "u-a", traceDrawerBody("Neden yavaş?", anchoredToMs(), "conv-1"))
+	calls := llm.calls()
+	if len(calls) == 0 {
+		t.Fatal("model çağrılmadı")
+	}
+	sys := llmSystem(calls[0])
+	for _, want := range []string{strings.TrimSpace(copilot.TraceFollowUpAddendumFor(false)), `"**Karar:** …"`} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("sistem mesajı %q içermiyor", want)
+		}
+	}
+	if i := strings.Index(sys, "**Özet:**"); i >= 0 {
+		t.Errorf("bölümlü takip eski Özet başlığını istiyor: …%s…", sys[max(0, i-80):min(len(sys), i+80)])
+	}
+}
+
+// TestTraceFollowUpLoopNarrativeNoSummaryLine — v0.10.2508: anlatım biçiminde
+// (varsayılan) takip turunun sistem mesajı "**Özet:**" istemez ve yerine başlık
+// koymaz; anlatım takip eki aynen taşınır.
+func TestTraceFollowUpLoopNarrativeNoSummaryLine(t *testing.T) {
+	forceTraceExplainStyle(t, chstore.TraceExplainNarrative)
+	llm := newLoopLLM(t, func(int, map[string]any) map[string]any {
+		return answerMsg("Araç çağrılmadan cevap.")
+	})
+	s, _ := newLoopTestServer(t, llm, "u-a")
+	ft := &fakeTools{}
+	ft.install(t)
+	postLoopChat(t, s, context.Background(), "u-a", traceDrawerBody("Neden yavaş?", anchoredToMs(), "conv-1"))
+	calls := llm.calls()
+	if len(calls) == 0 {
+		t.Fatal("model çağrılmadı")
+	}
+	sys := llmSystem(calls[0])
+	if !strings.Contains(sys, strings.TrimSpace(copilot.TraceFollowUpAddendumNarrativeFor(false))) {
+		t.Error("anlatım takip eki yok")
+	}
+	for _, banned := range []string{"**Özet:**", `"**Karar:** …"`} {
+		if i := strings.Index(sys, banned); i >= 0 {
+			t.Errorf("anlatım takibi %q istiyor: …%s…", banned, sys[max(0, i-80):min(len(sys), i+80)])
+		}
+	}
+}

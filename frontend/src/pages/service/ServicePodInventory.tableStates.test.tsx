@@ -234,12 +234,13 @@ describe('ServicePodInventory — durumlar pod tablosunun içinde (v0.10.973)', 
   });
 
   const heads = (el: HTMLElement) => [...el.querySelectorAll('thead th')].map(th => th.textContent?.trim() ?? '');
-  it('varsayılan kolonlar dar: Kaynak / Cluster / Node / Workload / Net gizli', async () => {
+  // v0.10.2508 (operatör: "cluster kolonu açık olsun") — Cluster varsayılan görünür.
+  it('varsayılan kolonlar dar: Kaynak / Node / Workload / Net gizli; Cluster görünür', async () => {
     m.th = thStub({ rows: [thanosPod('orders-1')] });
     const el = await mount();
     const h = heads(el).join('|');
-    for (const want of ['Pod', 'Durum', 'CPU', 'Bellek', 'Spans']) expect(h).toContain(want);
-    for (const gone of ['Kaynak', 'Cluster', 'Node', 'Workload', 'Net in / out']) expect(h).not.toContain(gone);
+    for (const want of ['Pod', 'Durum', 'Cluster', 'CPU', 'Bellek', 'Spans']) expect(h).toContain(want);
+    for (const gone of ['Kaynak', 'Node', 'Workload', 'Net in / out']) expect(h).not.toContain(gone);
     // Hücre sayısı başlıkla aynı (gizli kolonun hücresi de çizilmez).
     expect(el.querySelectorAll('[id="pod-row-orders-1"] > td').length).toBe(el.querySelectorAll('thead th').length);
   });

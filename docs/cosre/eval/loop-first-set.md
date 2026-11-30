@@ -1,6 +1,6 @@
 # CoSRE döngü-önce ölçüm seti (okunur liste)
 
-Kaynak: `internal/copilot/evalset/conversation/loopfirst.json` (koşucunun okuduğu gömülü küme). Bu listedeki kimlikler JSON'daki kimliklerle testle eşit tutulur (`TestLoopFirstSetListMatchesJSON`). 30 konuşma, 85 tur. Veri sahte, model çağrıları gerçek; yalnız nötr adlar (checkout, orders, payments, inventory). Beklentiler yapısaldır: hangi veri okunmalı / okunmamalı, argüman, varlık, pencere, en çok cümle, doğrulayıcı ve `clarify` (none = cevap soruyla bitmez, one = tam bir netleştirme sorusu; belirsiz sorunun ilk turu dışında her tur none). Cevap metninde sözcük aranmaz.
+Kaynak: `internal/copilot/evalset/conversation/loopfirst.json` (koşucunun okuduğu gömülü küme). Bu listedeki kimlikler JSON'daki kimliklerle testle eşit tutulur (`TestLoopFirstSetListMatchesJSON`). 30 konuşma, 86 tur. Veri sahte, model çağrıları gerçek; yalnız nötr adlar (checkout, orders, payments, inventory). Beklentiler yapısaldır: hangi veri okunmalı / okunmamalı, argüman, varlık, pencere, en çok cümle, doğrulayıcı ve `clarify` (none = cevap soruyla bitmez, one = tam bir netleştirme sorusu; belirsiz sorunun ilk turu dışında her tur none). Cevap metninde sözcük aranmaz.
 
 Koşu ve karne: `docs/cosre/eval/README.md` "Döngü-önce ölçüm seti".
 
@@ -228,14 +228,15 @@ Sonuç yok: belge bulunamadığı dürüstçe söylenir; sonra kavram sorusu oku
 2. "peki orders için?" — bilgi aracı; yine boş
 3. "hata bütçesi ne demek?" — veri okunmaz, ≤ 5 cümle
 
-## Belirsiz soru (`belirsiz_soru`) — 3 konuşma, 6 tur
+## Belirsiz soru (`belirsiz_soru`) — 3 konuşma, 7 tur
 
 ### `lf-ambig-payment-slow`
 
-Belirsiz varlık: tek netleştirme sorusu, veri okunmaz; cevaptan sonra okuma doğru servise gider.
+Belirsiz varlık: tek netleştirme sorusu, veri okunmaz; cevaptan sonra okuma doğru servise gider, grafik takibi aynı serviste.
 
 1. "ödeme yavaş mı?" — tek netleştirme sorusu, veri okunmaz
 2. "payments servisini kastediyorum" — sağlık ya da kök neden okuması, payments
+3. "p95 grafiğini göster" — metrik okuması (metric_chart), payments bağlamı korunur, ≤ 3 cümle
 
 ### `lf-ambig-why-slow`
 

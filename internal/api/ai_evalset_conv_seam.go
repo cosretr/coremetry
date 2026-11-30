@@ -243,7 +243,13 @@ func (em *chatEvalMode) stubLoopHandlers(byName map[string]mcp.ToolHandler) {
 func evalConvStubHandler(t *evalConvTurn, name string) mcp.ToolHandler {
 	return func(_ context.Context, args json.RawMessage) (any, error) {
 		res, ok := evalStubFor(t.Stubs[name], args)
-		t.note(evalConvCall{Name: name, Origin: "loop", Args: append(json.RawMessage(nil), args...), Stub: ok})
+		// v0.10.2507 — vaka sahtesi yoksa döngü-önce aracının varsayılan
+		// sahtesi (ai_evalset_lfstubs.go); vaka sahtesi her zaman kazanır.
+		def := evalLFDefaultStub(name)
+		t.note(evalConvCall{Name: name, Origin: "loop", Args: append(json.RawMessage(nil), args...), Stub: ok || def != nil})
+		if !ok && def != nil {
+			return def(t, args)
+		}
 		if !ok {
 			return json.RawMessage(evalConvNoStub), nil
 		}

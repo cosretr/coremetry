@@ -122,4 +122,8 @@ describe('loopNeeded (v0.10.2150 — hareketsiz kipte tık)', () => {
     expect(loopNeeded(false, 3, false)).toBe(true);
     expect(loopNeeded(false, 0, true)).toBe(true);
   });
+  it('hareketsiz kipte big bang sürerken döngü yaşar (v0.10.2508 — VDI)', () => {
+    expect(loopNeeded(false, 0, false, true)).toBe(true);
+    expect(loopNeeded(false, 0, false, false)).toBe(false);
+  });
 });

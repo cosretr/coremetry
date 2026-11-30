@@ -131,7 +131,8 @@ type traceFollowUp struct {
 	// Narrative — v0.10.2482: trace açıklaması anlatım biçiminde
 	// (traceExplainNarrativeOn); takip cevabı kısa düz cümle, bölüm şablonu
 	// yok (copilot.TraceFollowUpAddendumNarrativeFor). Kanıt blokları ve
-	// araçlar aynen kalır. false = bölümlü, bayt bayt eski.
+	// araçlar aynen kalır. false = bölümlü (v0.10.2507: Karar düzeni,
+	// traceFollowUpChatPrompt).
 	Narrative bool
 }
 
@@ -261,6 +262,23 @@ func traceFollowUpPromptTR(tf *traceFollowUp, explain string) string {
 		out += "\n\n" + traceFollowUpExplainHeader + "```text\n" + promptfmt.FenceSafe(ex) + "\n```"
 	}
 	return out + "\n\n"
+}
+
+// traceFollowUpChatPrompt — SAF (v0.10.2507): döngünün sohbet istemi (p)
+// bölümlü trace takibinde. Bölümlü ilk cevap v0.10.2505'ten beri **Karar:** ile
+// başlıyor; sohbet çekirdeğinin "**Özet:**" satırı kuralı takibe eski başlığı
+// sokuyordu → Karar satırına döner (copilot.ChatPromptTraceSections).
+// v0.10.2508 — anlatım biçiminde (varsayılan) özet satırı kuralı yerine bir şey
+// konmadan çıkar (copilot.ChatPromptTraceNarrative): anlatım takibi başlıksız.
+// Takip değilse p aynen.
+func traceFollowUpChatPrompt(tf *traceFollowUp, p string) string {
+	if tf == nil || tf.TraceID == "" {
+		return p
+	}
+	if tf.Narrative {
+		return copilot.ChatPromptTraceNarrative(p)
+	}
+	return copilot.ChatPromptTraceSections(p)
 }
 
 // traceFollowUpChipTR — operatöre görünen kısa özet (bağlam SESSİZCE

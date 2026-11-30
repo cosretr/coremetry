@@ -106,6 +106,7 @@ export function useStickToBottomState(ref: RefObject<HTMLElement | null>, deps: 
     // Yeni kap: eski konum yok (DOM düğümü yeniden kuruldu) → dipten başla.
     stuck.current = true;
     setAtBottom(true);
+    el.scrollTop = el.scrollHeight;
     lastTop.current = el.scrollTop;
     const onScroll = () => {
       const next = nextStuck(stuck.current, lastTop.current, el);
@@ -153,6 +154,18 @@ export function useStickToBottomState(ref: RefObject<HTMLElement | null>, deps: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
+  // v0.10.2507 — kap DOM'a girdiği AN bağlanır (callback ref). Yukarıdaki effect
+  // yalnız deps değişince koşar; v2 paneli Radix portalında bir commit SONRA
+  // kurulur ve o commit çağıran bileşeni yeniden çizmez: effect kabı hiç
+  // görmüyor, eski konuşmayla açılan panel ilk cevap parçası gelene dek EN
+  // ÜSTTE duruyordu (operatör: ikinci trace açıklamasında sohbet en aşağıda
+  // açılmıyor). Kap kalkınca (panel kapandı) bağ da çözülür: pin() kopmuş
+  // düğüme yazmaz.
+  const attach = useCallback((node: HTMLElement | null) => {
+    ref.current = node;
+    bind(node ? findScrollParent(node) : null);
+  }, [ref, bind]);
+
   const pin = useCallback(() => {
     stuck.current = true;
     setAtBottom(true);
@@ -168,5 +181,5 @@ export function useStickToBottomState(ref: RefObject<HTMLElement | null>, deps: 
     lastTop.current = el.scrollTop;
   }, [ref]);
 
-  return { pin, atBottom };
+  return { pin, atBottom, attach };
 }

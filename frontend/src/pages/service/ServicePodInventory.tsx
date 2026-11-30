@@ -54,9 +54,10 @@ const POD_COLS: DataTableColumn<MergedPodRow>[] = [
   { id: 'p95',      label: 'P95 ms',      sortValue: r => r.p95Ms ?? -1, numeric: true, width: 80 },
   { id: 'act',      label: '',            width: 170 },
 ];
-// Varsayılan gizli: Kaynak (E/T), Cluster (satır zaten o cluster'ın altında),
-// Node, Workload, Net. "Tüm kolonlar" hepsini getirir.
-const POD_DEFAULT_HIDDEN = ['src', 'cluster', 'node', 'workload', 'net'];
+// Varsayılan gizli: Kaynak (E/T), Node, Workload, Net. "Tüm kolonlar" hepsini getirir.
+// v0.10.2508 (operatör: "cluster kolonu açık olsun") — Cluster varsayılan AÇIK; v0.10.2145'in
+// "satır zaten o cluster'ın altında" gerekçesiyle gizleme kararı tersine döndü (yeni görünümle aynı).
+const POD_DEFAULT_HIDDEN = ['src', 'node', 'workload', 'net'];
 const POD_COMPACT: ColumnModel = { v: 1, order: POD_COLS.map(c => c.id), hidden: POD_DEFAULT_HIDDEN, sig: 'service-pods-compact' };
 
 // ServicePodInventory — v0.10.1206 (operatör: "çok cluster'lı projelerde Pods

@@ -1373,7 +1373,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		loopPrompt = loopFirstPromptV2(addressee, screenContextPreambleTR(screenCtx), agentctx.PreambleTR(pageCtx, pinnedCtx), chatContextPreambleFor(ctx, cst.ctx), cosreRulesLoopPromptTR(rulesBlock),
 			opPre.loopFirstAddenda(), planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
 	}
-	psplit.setNarrator(withAddressee(addressee, loopChatPromptFor(ctx)) + stt.promptLine()) // v0.10.2365 — anlatıcı: üslup çekirdeği + durum bloğu
+	// v0.10.2507 — bölümlü trace takibinde sohbet çekirdeğinin "**Özet:**" kuralı
+	// Karar satırına döner (v0.10.2505 düzeni); v0.10.2508 — anlatım takibinde
+	// kural yerine bir şey konmadan çıkar; takip dışı tur aynen.
+	loopPrompt = traceFollowUpChatPrompt(traceFU, loopPrompt)
+	psplit.setNarrator(traceFollowUpChatPrompt(traceFU, withAddressee(addressee, loopChatPromptFor(ctx))+stt.promptLine())) // v0.10.2365 — anlatıcı: üslup çekirdeği + durum bloğu
 	// v0.10.1324 — yankı süzgecinin cümleleri loopPrompt'a giren AYNI önsöz
 	// kurucularından, aynı girdilerle (chatLoopPreambles) + tavan / yeniden
 	// deneme ekleri (chat_answer_degen.go).

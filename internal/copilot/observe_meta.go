@@ -72,13 +72,15 @@ var promptVersionRegistry = map[string]string{
 	"systemGroundingJudge":          systemGroundingJudge,
 	"systemSREReplayJudge":          systemSREReplayJudge, // CoSRE replay notlaması hakemi
 	"systemRAGChat":                 systemRAGChat,
-	"ChatAnswerStyle":               ChatAnswerStyle,       // v0.10.1137 — ortak sohbet cevap biçimi
-	"systemWikiChat":                systemWikiChat,        // v0.10.1124
-	"systemWikiFollowUp":            systemWikiFollowUp,    // v0.10.1134 — wiki takip sorusu
-	"ragChatCore":                   ragChatCore,           // v0.10.1136 — RAG gövdesi (wiki eki bunun üstüne)
-	"systemRAGChatWiki":             systemRAGChatWiki,     // v0.10.1136 — RAG + wiki atıf eki
-	"systemWikiSelect":              systemWikiSelect,      // v0.10.1136 — iki aşamalı okuma: sayfa seçimi
-	"WikiNotInPageSentinel":         WikiNotInPageSentinel, // v0.10.1134 — takip "sayfada yok" işareti
+	"ChatAnswerStyle":               ChatAnswerStyle,              // v0.10.1137 — ortak sohbet cevap biçimi
+	"chatSummaryLineRule":           chatSummaryLineRule,          // v0.10.2507 — ChatAnswerStyle'ın özet satırı (ayrı sabit)
+	"chatSummaryLineTraceSections":  chatSummaryLineTraceSections, // v0.10.2507 — bölümlü trace takibinde Karar satırı
+	"systemWikiChat":                systemWikiChat,               // v0.10.1124
+	"systemWikiFollowUp":            systemWikiFollowUp,           // v0.10.1134 — wiki takip sorusu
+	"ragChatCore":                   ragChatCore,                  // v0.10.1136 — RAG gövdesi (wiki eki bunun üstüne)
+	"systemRAGChatWiki":             systemRAGChatWiki,            // v0.10.1136 — RAG + wiki atıf eki
+	"systemWikiSelect":              systemWikiSelect,             // v0.10.1136 — iki aşamalı okuma: sayfa seçimi
+	"WikiNotInPageSentinel":         WikiNotInPageSentinel,        // v0.10.1134 — takip "sayfada yok" işareti
 	"systemChat":                    systemChat,
 	"systemChatRoundCap":            systemChatRoundCap,
 	"systemChatRoundCapAddendum":    systemChatRoundCapAddendum,    // v0.10.806

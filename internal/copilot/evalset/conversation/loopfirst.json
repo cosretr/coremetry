@@ -7695,7 +7695,7 @@
       "id": "lf-ambig-payment-slow",
       "surface": "ChatConversation",
       "useCase": "belirsiz_soru",
-      "why": "Belirsiz varlık: tek netleştirme sorusu, veri okunmaz; cevaptan sonra okuma doğru servise gider.",
+      "why": "Belirsiz varlık: tek netleştirme sorusu, veri okunmaz; cevaptan sonra okuma doğru servise gider, grafik takibi aynı serviste.",
       "stubs": {
         "service_health": {
           "$byService": {
@@ -8008,6 +8008,19 @@
               "query_logs"
             ],
             "entity": "payments",
+            "clarify": "none"
+          }
+        },
+        {
+          "user": "p95 grafiğini göster",
+          "expect": {
+            "class": "followup",
+            "anyOfCalls": [
+              "metric_chart",
+              "query_metric"
+            ],
+            "entity": "payments",
+            "maxSentences": 3,
             "clarify": "none"
           }
         }

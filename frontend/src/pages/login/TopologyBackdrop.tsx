@@ -23,6 +23,10 @@
 // `prefers-reduced-motion`'da kendiliğinden hareket yok (sürükleme çalışır).
 // v0.10.2150 — o kipte TIK da çalışır: yıldız uçarken geçici kare döngüsü koşar,
 // bitince durur (uzak masaüstü oturumları animasyonu kapalı bildirir; tık ölüydü).
+// v0.10.2508 — aynı gerekçeyle S R E (kara delik → big bang) ve Space × 3 de o kipte çalışır;
+// tık süresi olayın kendi zaman damgasıyla ölçülür (yavaş makinede geciken işleyici tıkı kaçırmasın).
+// v0.10.2508 (operatör: "bir nokta seçilince bağlantılı olduklarının isimleri çıkmıyor") — odaktaki
+// noktanın bağlı olduğu noktalar da adlarıyla yazılır (en çok MAX_TARGETS, kenar ağırlığına göre).
 // Galaksi ilk gelen grafikle BİR KEZ kurulur. Dekoratif: aria-hidden; olay alır
 // (sürükleme) — kart ve üst çubuk üstte olduğundan yalnız kart DIŞINDA.
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -215,14 +219,18 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
   // etiketler (yalnız isimli kipte ad gelir)
   ctx.font = chartMonoFont(11);
   const cands: LabelCand[] = [];
+  // Odaktaki noktanın bağlıları: etiket kümesinde olmasalar da adlarıyla, tam opak, yerleşimde önce.
+  const linked = new Set(hover >= 0 ? sparkTargets(g, hover) : []);
   for (const i of order) {
-    if (i === hover) continue;
     const nd = g.nodes[i], depth = depthOf(pos[i].z);
-    if (f.gone.has(i) || !wantsLabel(nd, depth, f.labels.has(i))) continue;
-    cands.push({ i, x: pos[i].x, y: pos[i].y, w: ctx.measureText(nd.name ?? '').width, tier: nd.tier, weight: nd.weight });
+    if (f.gone.has(i) || !nd.name) continue;
+    const pri = i === hover ? 0 : linked.has(i) ? 1 : undefined; // odağın kendi etiketi yer tutar (aşağıda çizilir)
+    if (pri === undefined && !wantsLabel(nd, depth, f.labels.has(i))) continue;
+    cands.push({ i, x: pos[i].x, y: pos[i].y, w: ctx.measureText(nd.name).width, tier: nd.tier, weight: nd.weight, pri });
   }
   for (const i of placeLabels(cands, f.avoid)) {
-    ctx.globalAlpha = Math.min(0.85, (depthOf(pos[i].z) - 0.3) * 1.3);
+    if (i === hover) continue;
+    ctx.globalAlpha = linked.has(i) ? 1 : Math.min(0.85, (depthOf(pos[i].z) - 0.3) * 1.3);
     label(ctx, g.nodes[i].name ?? '', pos[i].x + 8, pos[i].y + 3, col);
   }
   // v0.10.1949 — üzerine gelince yalnız ad (bağlantılı düğüm ya da servis yıldızı)
@@ -324,7 +332,7 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     let orbit: { at: number; t0: number } | null = null;
     // v0.10.1989 — patlayan noktalar; efekt yeniden kurulsa da (tema) sayfa yenilenene dek kalır.
     const gone = goneRef.current;
-    const bangHandler = () => { bangT0 = (performance.now() - t0) / 1000; };
+    const bangHandler = () => { bangT0 = (performance.now() - t0) / 1000; start(); }; // hareketsiz kipte: geçici döngü
     bangRef.current = bangHandler;
     const clicks: number[] = [];
     const t0 = performance.now();
@@ -369,11 +377,11 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
       if (orbit && orbitProgress(orbit.t0, (now - t0) / 1000) === null) orbit = null;
       if (sparks.length || bangT0 >= 0 || orbit || shouldDraw(now, last)) { last = now; paint((now - t0) / 1000, !animated); }
       // Hareketsiz kipte döngü yalnız tıkla başlayan hareket sürerken yaşar; bitince son temiz kare.
-      if (loopNeeded(animated, sparks.length, orbit !== null)) raf = requestAnimationFrame(tick);
+      if (loopNeeded(animated, sparks.length, orbit !== null, bangT0 >= 0)) raf = requestAnimationFrame(tick);
       else paintStill();
     };
     const kick = () => { if (!raf && !document.hidden) { prev = performance.now(); raf = requestAnimationFrame(tick); } };
-    const start = () => { if (loopNeeded(animated, sparks.length, orbit !== null)) kick(); };
+    const start = () => { if (loopNeeded(animated, sparks.length, orbit !== null, bangT0 >= 0)) kick(); };
     const onVis = () => { if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; } else start(); };
 
     // ── sürükleme: bütün galaksi BİRLİKTE döner (yatay) ve eğilir (dikey) ──
@@ -386,7 +394,7 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
       const act = document.activeElement;
       if (act instanceof HTMLElement && act !== document.body) act.blur();
       dragging = true; const p = local(e); lx = p.x; ly = p.y; lt = performance.now(); st.vel = 0; st.tiltVel = 0;
-      downX = p.x; downY = p.y; downT = lt;
+      downX = p.x; downY = p.y; downT = e.timeStamp || lt;
       canvas.setPointerCapture?.(e.pointerId);
       canvas.style.cursor = 'grabbing';
     };
@@ -422,12 +430,14 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
       dragging = false;
       // Kısa ve yerinde basış = tık: üzerindeki noktadan bağlı noktalara yıldız (hızlı tık → daha çok).
       const p = local(e), now = performance.now();
-      const hit = now - downT < 350 && Math.hypot(p.x - downX, p.y - downY) < 6 ? hitAt(p) : -1; // dokunmatikte hover yok
+      // Basış süresi ve tık aralığı OLAYIN zaman damgasıyla: kare çizimi uzun süren makinede işleyici geç koşar.
+      const ts = e.timeStamp || now;
+      const hit = ts - downT < 350 && Math.hypot(p.x - downX, p.y - downY) < 6 ? hitAt(p) : -1; // dokunmatikte hover yok
       if (hit >= 0) {
         st.vel = 0; st.tiltVel = 0; // tık galaksiyi savurmasın
-        clicks.push(now); while (clicks.length > 20) clicks.shift();
+        clicks.push(ts); while (clicks.length > 20) clicks.shift();
         const nowSec = (now - t0) / 1000;
-        streak = nextStreak(streak, hit, now);
+        streak = nextStreak(streak, hit, ts);
         if (streak.n === ORBIT_CLICKS) {
           // 10. tık: yörünge halkası + BÜTÜN bağlı noktalara yıldız yağmuru; v0.10.1989 — nokta patlar
           // ve sayfa yenilenene dek kaybolur (operatör: "hepsini o şekilde patlatabilsin").
@@ -437,7 +447,7 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
           if (all.length) sparks = pruneSparks([...sparks, ...spawnSparks(hit, all, nowSec, 4)], nowSec);
         } else {
           const targets = sparkTargets(galaxy, hit);
-          if (targets.length) sparks = pruneSparks([...sparks, ...spawnSparks(hit, targets, nowSec, burstSize(clicks, now))], nowSec);
+          if (targets.length) sparks = pruneSparks([...sparks, ...spawnSparks(hit, targets, nowSec, burstSize(clicks, ts))], nowSec);
         }
         start(); // hareketsiz kipte: yıldız uçarken geçici döngü
       }

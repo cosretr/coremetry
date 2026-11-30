@@ -71,7 +71,8 @@ describe('Infra "Nerede çalışıyor" (S6)', () => {
     expect(src).toContain("const scopeCluster = clustersWithPods.includes(scopeWant) ? scopeWant : '';");
     expect(src).toContain('const targets = scopeCluster ? [scopeCluster] : clustersWithPods;');
   });
-  it('pod tablosu: Kaynak / Cluster / Node / Workload / Net varsayılan gizli', () => {
-    expect(inv).toContain("const POD_DEFAULT_HIDDEN = ['src', 'cluster', 'node', 'workload', 'net'];");
+  // v0.10.2508 (operatör: "cluster kolonu açık olsun") — Cluster artık varsayılan görünür.
+  it('pod tablosu: Kaynak / Node / Workload / Net varsayılan gizli; Cluster görünür', () => {
+    expect(inv).toContain("const POD_DEFAULT_HIDDEN = ['src', 'node', 'workload', 'net'];");
   });
 });

@@ -207,6 +207,12 @@ describe('etiket yerleşimi (v0.10.1943)', () => {
     expect(placeLabels([c(0, 100, 100, 'svc', 0.2), c(1, 110, 102, 'svc', 0.9)], null)).toEqual([1]);
     expect(placeLabels([c(0, 100, 100, 'db'), c(1, 110, 102, 'bff')], null)).toEqual([1]);
   });
+  // v0.10.2508 — odaktaki nokta (pri 0) ve bağlıları (pri 1) tür sırasının önünde yer tutar.
+  it('çakışmada odak ve bağlıları her türün önünde', () => {
+    expect(placeLabels([c(0, 100, 100, 'gw', 1), { ...c(1, 110, 102, 'svc', 0.1), pri: 1 }], null)).toEqual([1]);
+    expect(placeLabels([{ ...c(0, 100, 100, 'gw', 1), pri: 1 }, { ...c(1, 110, 102, 'svc', 0.1), pri: 0 }], null)).toEqual([1]);
+    expect(placeLabels([{ ...c(0, 100, 100, 'svc'), pri: 1 }, c(1, 400, 100, 'gw')], null)).toEqual([0, 1]);
+  });
   it('çakışmayanların hepsi kalır', () => {
     const out = placeLabels([c(0, 100, 100, 'svc'), c(1, 100, 140, 'svc'), c(2, 400, 100, 'svc')], null);
     expect(out.sort()).toEqual([0, 1, 2]);

@@ -283,7 +283,8 @@ export function edgeVisible(armA: number, armB: number, focus: boolean): boolean
 /** Ekran kutusu (px): sol, sağ, üst, alt. */
 export interface Box { l: number; r: number; t: number; b: number }
 /** Etiket adayı: düğüm dizini, ekran konumu, metin genişliği (px), katman, ağırlık. */
-export interface LabelCand { i: number; x: number; y: number; w: number; tier: string; weight: number }
+/** `pri`: yerleşim önceliği, küçük olan önce (0 = odaktaki nokta, 1 = onun bağlıları); yoksa tür sırası. */
+export interface LabelCand { i: number; x: number; y: number; w: number; tier: string; weight: number; pri?: number }
 
 const LABEL_PRI: Readonly<Record<string, number>> = { gw: 0, bff: 1, db: 2, queue: 2, svc: 3 };
 /** Kartın çevresinde etiket konmayan pay (px) ve etiketler arası boşluk. */
@@ -299,7 +300,7 @@ export const labelBox = (c: LabelCand): Box => ({ l: c.x + 6, r: c.x + 10 + c.w,
  * binen aday çizilmez. Çizilecek düğüm dizinlerini öncelik sırasıyla döner.
  */
 export function placeLabels(cands: readonly LabelCand[], avoid: Box | null): number[] {
-  const sorted = [...cands].sort((a, b) => (LABEL_PRI[a.tier] ?? 9) - (LABEL_PRI[b.tier] ?? 9) || b.weight - a.weight || a.i - b.i);
+  const sorted = [...cands].sort((a, b) => (a.pri ?? 2) - (b.pri ?? 2) || (LABEL_PRI[a.tier] ?? 9) - (LABEL_PRI[b.tier] ?? 9) || b.weight - a.weight || a.i - b.i);
   const placed: Box[] = [];
   const out: number[] = [];
   const M = LABEL_CARD_MARGIN;

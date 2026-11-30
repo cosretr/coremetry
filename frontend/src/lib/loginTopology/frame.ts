@@ -14,8 +14,10 @@ export function shouldDraw(now: number, last: number): boolean {
 // bildirir; o kipte kare döngüsü hiç koşmadığı için tık da ölüydü. Kendiliğinden
 // hareket yine yok; döngü yalnız KULLANICININ başlattığı hareket (uçan yıldız,
 // 10 tık halkası) sürerken yaşar.
-export function loopNeeded(animated: boolean, sparks: number, orbit: boolean): boolean {
-  return animated || sparks > 0 || orbit;
+// v0.10.2508 (operatör-raporlu: "VDI'da galaksi patlatma çalışmıyor") — S R E
+// (kara delik → big bang) da kullanıcının başlattığı harekettir: sürerken döngü yaşar.
+export function loopNeeded(animated: boolean, sparks: number, orbit: boolean, bang = false): boolean {
+  return animated || sparks > 0 || orbit || bang;
 }
 
 // v0.10.1917 (operatör: "çok dolu gözükmesin") — çizilen düğüm, etiket ve akan

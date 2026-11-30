@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { act, createElement, type RefObject } from 'react';
+import { act, createElement, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { isNearBottom, findScrollParent, nextStuck, useStickToBottomState, STICK_THRESHOLD_PX } from './stickToBottom';
 
@@ -190,4 +190,76 @@ describe('useStickToBottomState (kap yeniden kurulunca ve içerik geç oturunca)
     expect(b.el.scrollTop).toBe(500);
     b.el.remove();
   });
+});
+
+// v0.10.2507 — operatör: "bir trace açıklatıp sonra başka bir trace açıkladığımda
+// CoSRE en altta başlamıyor." v2 paneli Radix portalında bir commit SONRA kurulur
+// ve o commit kancayı çağıran bileşeni yeniden çizmez: deps effect'i kabı görmez.
+describe('useStickToBottomState.attach (kap geç kurulur, çağıran yeniden çizilmez)', () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  // jsdom yerleşim hesaplamaz: uzun bir konuşma (1000 px içerik, 100 px kap) taklidi.
+  function withLayout(run: () => void) {
+    const P = HTMLDivElement.prototype;
+    const tops = new WeakMap<Element, number>();
+    Object.defineProperty(P, 'scrollHeight', { get: () => 1000, configurable: true });
+    Object.defineProperty(P, 'clientHeight', { get: () => 100, configurable: true });
+    Object.defineProperty(P, 'scrollTop', {
+      get(this: Element) { return tops.get(this) ?? 0; },
+      set(this: Element, v: number) { tops.set(this, Math.max(0, Math.min(v, 900))); },
+      configurable: true,
+    });
+    try { run(); } finally {
+      for (const k of ['scrollHeight', 'clientHeight', 'scrollTop'] as const) delete (P as unknown as Record<string, unknown>)[k];
+    }
+  }
+  /** Radix Portal deseni: çocuklar ilk commit'te YOK, layout effect'ten sonraki commit'te kurulur. */
+  function Late({ children }: { children: ReactNode }) {
+    const [on, setOn] = useState(false);
+    useLayoutEffect(() => { setOn(true); }, []);
+    return on ? children : null;
+  }
+  function mount() {
+    const ref = { current: null as HTMLElement | null };
+    const out = { renders: 0, pin: () => {}, setShown: (_: boolean) => {} };
+    function Chat() {
+      out.renders++;
+      const { pin, attach } = useStickToBottomState(ref, [0]); // deps HİÇ değişmez: cevap parçası gelmedi
+      out.pin = pin;
+      return createElement(Late, null, createElement('div', { ref: attach, 'data-thread': '', style: { overflowY: 'auto' } }));
+    }
+    function Host() {
+      const [shown, setShown] = useState(true);
+      out.setShown = setShown;
+      return shown ? createElement(Chat) : null;
+    }
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() => { root.render(createElement(Host)); });
+    return { ref, out, host, thread: () => host.querySelector<HTMLElement>('[data-thread]') };
+  }
+
+  it('eski konuşmayla açılan panel, hiçbir delta gelmeden dipte başlar', () => withLayout(() => {
+    const m = mount();
+    const el = m.thread()!;
+    expect(el).toBeTruthy();
+    expect(m.ref.current).toBe(el); // çağıranın ref'i de dolu (findScrollParent / pin aynı düğümü görür)
+    expect(el.scrollTop).toBe(900);
+    m.host.remove();
+  }));
+
+  it('panel kapanınca bağ çözülür: pin kopmuş düğüme yazmaz, yeniden açılan panel dipte başlar', () => withLayout(() => {
+    const m = mount();
+    const first = m.thread()!;
+    first.scrollTop = 0; // kullanıcı ilk açıklamayı baştan okudu
+    act(() => { m.out.setShown(false); });
+    expect(m.ref.current).toBeNull();
+    act(() => { m.out.pin(); }); // kapalıyken gelen açıklama isteği
+    expect(first.scrollTop).toBe(0);
+    act(() => { m.out.setShown(true); });
+    const second = m.thread()!;
+    expect(second).not.toBe(first);
+    expect(second.scrollTop).toBe(900);
+    m.host.remove();
+  }));
 });

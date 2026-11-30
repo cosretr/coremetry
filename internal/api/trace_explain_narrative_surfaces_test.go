@@ -154,3 +154,30 @@ func TestTraceFocusedExplainMeta(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 }
+
+// v0.10.2507: bölümlü trace takibinde sohbet çekirdeğinin Özet kuralı Karar
+// satırına döner; anlatım takibi ve takip dışı tur istemi aynen kalır.
+func TestTraceFollowUpChatPromptSections(t *testing.T) {
+	base := copilot.SystemPromptChat()
+	if traceFollowUpChatPrompt(nil, base) != base {
+		t.Fatal("takip dışı tur aynen")
+	}
+	tf := traceFollowUp{TraceID: strings.Repeat("a", 32)}
+	got := traceFollowUpChatPrompt(&tf, base)
+	if strings.Contains(got, "**Özet:**") || !strings.Contains(got, "**Karar:**") {
+		t.Fatal("bölümlü takip: Özet yerine Karar")
+	}
+	if p := traceFollowUpPromptTR(&tf, "x"); strings.Contains(p, "**Özet:**") || !strings.Contains(p, "**Karar:**") {
+		t.Fatal("bölümlü takip eki Karar düzeninde olmalı")
+	}
+	// v0.10.2508 — anlatım takibi: özet satırı kuralı çıkar, yerine başlık
+	// konmaz; geri kalan bayt bayt aynı.
+	tf.Narrative = true
+	nar := traceFollowUpChatPrompt(&tf, base)
+	if strings.Contains(nar, "**Özet:**") || strings.Contains(nar, "**Karar:**") {
+		t.Fatal("anlatım takibi: Özet kuralı çıkmalı, yerine başlık konmamalı")
+	}
+	if nar != copilot.ChatPromptTraceNarrative(base) || len(nar) >= len(base) {
+		t.Fatal("anlatım takibi: yalnız özet kuralı çıkmalı")
+	}
+}
