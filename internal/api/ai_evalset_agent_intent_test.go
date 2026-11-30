@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/ai/aisurface"
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 )
 
@@ -94,6 +95,7 @@ func TestEvalAgentSkipsIntentTier(t *testing.T) {
 // sabitlediyse kademeyi ölçmek istiyordur: sınıflandırıcı koşar, cevap niyet
 // kademesinden gelir, döngü koşmaz.
 func TestEvalAgentExpectTierIntentKeepsIntent(t *testing.T) {
+	setLoopFirst(t, chstore.CosreLoopFirstOff) // v0.10.2510 — klasik yolun bugünkü davranışı (loopFirst all'da vaka döngü-önce koşar)
 	llm := newLoopLLM(t, intentLoopScript)
 	s, _ := newLoopTestServer(t, llm, "u1")
 	s.copilot.SetIntentClassify(copilot.IntentOnNoLoop)

@@ -84,7 +84,8 @@ func TestDecideLoopFirst(t *testing.T) {
 }
 
 // Değerlendirme koşusu zorlaması yalnız konuşma kipinde; tek turlu vaka ve
-// zorlamasız koşu canlı ayarı (off) okur.
+// zorlamasız koşu canlı ayarı (off) okur (v0.10.2510: tek turlu vaka artık
+// kapıyla dışarıda tutulmaz, ayarı okur).
 func TestLoopFirstEvalOverride(t *testing.T) {
 	setLoopFirst(t, chstore.CosreLoopFirstOff)
 	s, _ := newLoopTestServer(t, noLLM(t), "u-lf")
@@ -98,7 +99,7 @@ func TestLoopFirstEvalOverride(t *testing.T) {
 		t.Error("zorlamasız konuşma turu canlı ayarı (off) okur")
 	}
 	if s.chatLoopFirstTurn(v2, claims, &chatEvalMode{}, false).On {
-		t.Error("tek turlu değerlendirme bugünkü kataloğu korur")
+		t.Error("tek turlu değerlendirme canlı ayarı (off) okur")
 	}
 	if s.chatLoopFirstTurn(context.Background(), claims, conv, false).On {
 		t.Error("v2 işareti yokken kip uygulanmaz")

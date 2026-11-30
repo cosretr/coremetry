@@ -920,6 +920,9 @@ type evalSurfaceSummary struct {
 	// Infra — v0.10.1476: atlananların altyapı hatası olanları (Skipped'in
 	// alt kümesi; geçme oranına girmez).
 	Infra int `json:"infra"`
+	// LoopPaths — v0.10.2510: yüzeyin vakalarını cevaplayan yol (nil = yolu
+	// ölçülen vaka yok). İki yol birden varsa yüzey "karışık"tır.
+	LoopPaths *evalPathCounts `json:"loopPaths,omitempty"`
 }
 
 type evalRunSummary struct {
@@ -1176,6 +1179,7 @@ func evalSurfaceSummaries(plan []evalCase, results []evalCaseResult) []evalSurfa
 		}
 	}
 	agentRes := make([][]evalCaseResult, len(out))
+	byRes := make([][]evalCaseResult, len(out)) // v0.10.2510 — yüzeyin yolu
 	latSum := make([]int64, len(out))
 	latN := make([]int64, len(out))
 	for _, r := range results {
@@ -1204,12 +1208,14 @@ func evalSurfaceSummaries(plan []evalCase, results []evalCaseResult) []evalSurfa
 		if r.Agent != nil {
 			agentRes[i] = append(agentRes[i], r)
 		}
+		byRes[i] = append(byRes[i], r)
 	}
 	for i := range out {
 		if latN[i] > 0 {
 			out[i].AvgLatencyMs = latSum[i] / latN[i]
 		}
 		out[i].AvgToolCalls, out[i].AvgTokens = evalAgentMeans(agentRes[i]) // v0.10.1316
+		out[i].LoopPaths = evalCasePathCounts(byRes[i])                     // v0.10.2510
 	}
 	return out
 }

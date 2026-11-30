@@ -500,6 +500,7 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 		Toolset: job.toolsetOverride, // "" = canlı çözüm (profilin araç seti)
 		OnTurn:  col.onTurn, OnTool: col.onTool, Sink: col.sink, OnCatalog: col.onCatalog,
 		Conversation: ct,
+		ClassicPath:  job.classicPath, // v0.10.2510 — koşu klasik yolu zorladı
 		// v0.10.2365 (S6) — "B araştırır → A anlatır" sütunu; sinyaller tura yazılır.
 		ResearchProfile: job.researchProfile,
 		OnSplit:         func(sig string) { tr.Split = append(tr.Split, sig) },

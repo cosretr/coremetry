@@ -317,6 +317,11 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 	if line := evalPathSummary(evalCasePathCounts(cases), "vaka"); line != "" { // v0.10.2506
 		fmt.Fprintf(&b, "- Cevaplayan yol: %s\n", line)
 	}
+	for _, ss := range run.BySurface { // v0.10.2510 — yüzey başına yol
+		if line := evalPathSummary(ss.LoopPaths, "vaka"); line != "" {
+			fmt.Fprintf(&b, "  - %s: %s\n", evalMdCell(ss.Surface), line)
+		}
+	}
 	b.WriteString("\n")
 
 	byProfile := map[string]*evalReportAgg{}

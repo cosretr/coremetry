@@ -154,6 +154,7 @@ func fullCtx() context.Context {
 // koşu audit'i ajan sayısını taşır; model gerçek kataloğu görür (sohbet
 // bağlamı araçları hariç).
 func TestEvalAgentEndToEnd(t *testing.T) {
+	setLoopFirst(t, chstore.CosreLoopFirstOff) // v0.10.2510 — klasik yolun bugünkü davranışı (loopFirst all'da vaka döngü-önce koşar)
 	rows := captureCosreRows(t)
 	c := agentCase("a-ok", evalExpect{ExpectedTools: []string{"compare_periods"}, MaxToolCalls: intp(6), ExpectTier: "loop",
 		MustContain: []string{"1830"}, KnownEntities: []string{"checkout"}, MaxUnknownEntities: intp(0)})
@@ -222,6 +223,7 @@ func TestEvalAgentEndToEnd(t *testing.T) {
 // TestEvalAgentForbiddenAndMissingTools — yasak araç denendi, beklenen araç
 // koşmadı → iki ihlal; cevap metni yine puanlanır.
 func TestEvalAgentForbiddenAndMissingTools(t *testing.T) {
+	setLoopFirst(t, chstore.CosreLoopFirstOff) // v0.10.2510 — klasik yolun bugünkü davranışı (loopFirst all'da vaka döngü-önce koşar)
 	llm := newLoopLLM(t, func(n int, _ map[string]any) map[string]any {
 		if n == 0 {
 			return toolCallMsg([2]string{"get_logs_for_trace", `{"trace_id":"4bf92f3577b34da6a3ce929d0e0e4736"}`})
@@ -342,6 +344,7 @@ func TestEvalAgentCaseDeadline(t *testing.T) {
 // list_my_services VAR). v1'de full ↔ simple farkı bu iki addı; v2
 // kataloğunda iki araç setinin AD kümesi aynı (ölçüldü 2026-11-13).
 func TestEvalAgentToolsetOverrideReachesCatalogue(t *testing.T) {
+	setLoopFirst(t, chstore.CosreLoopFirstOff) // v0.10.2510 — klasik yolun bugünkü davranışı (loopFirst all'da vaka döngü-önce koşar)
 	for _, ts := range []string{modelcaps.ToolsetSimple, modelcaps.ToolsetFull} {
 		t.Run(ts, func(t *testing.T) {
 			h, llm, _ := newAgentEvalHarness(t, func(int, map[string]any) map[string]any { return answerMsg("tamam") },
@@ -466,6 +469,7 @@ func TestChatEvalModeNilIsByteIdentical(t *testing.T) {
 // startsWith(surface,'evalset-') ile dışlar), exchange kimliği koşu/vaka
 // kökünde; cosre_interactions satırı yok.
 func TestEvalAgentSurfaceTag(t *testing.T) {
+	setLoopFirst(t, chstore.CosreLoopFirstOff) // v0.10.2510 — klasik yolun bugünkü davranışı (loopFirst all'da vaka döngü-önce koşar)
 	llm := newLoopLLM(t, func(n int, body map[string]any) map[string]any {
 		if _, ok := body["response_format"]; ok {
 			return answerMsg(`{"intent":"none","service":"","env":"","rangeS":0}`)

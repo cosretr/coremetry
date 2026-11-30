@@ -6,9 +6,9 @@ package api
 //
 //  1. YOL: bir vakayı / turu hangi yol cevapladı. Döngü-önce döngüsüne inen
 //     tur etkileşim satırına loop_first rotasını yazar (chat_loop_first.go
-//     noteLoopFirst); değerlendirme bunu sonuçtan OKUR, karar vermez. Tek
-//     turlu ajan vakası bugün döngü-önce koşmaz (chatLoopFirstTurn tek turlu
-//     değerlendirmeyi dışarıda tutar) → o vakalar raporda "klasik" görünür.
+//     noteLoopFirst); değerlendirme bunu sonuçtan OKUR, karar vermez.
+//     v0.10.2510 — tek turlu ajan vakası da canlı loopFirst ayarını okur
+//     (kullanıcının yolu); koşu isteğindeki "classicPath": true klasiğe sabitler.
 //
 //  2. ARAÇ EŞLEMESİ: fikstürlerin araç beklentileri klasik katalogun (ve
 //     guided rotaların) adlarını taşır; döngü-önce turda model yalnız 12

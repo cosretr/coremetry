@@ -12,9 +12,12 @@ package api
 // off. Kitle TEK işlevde çözülür (loopFirstInScope). Kip yalnız v2 yolunda ve
 // konuşma durumu açıkken uygulanır. Derin kip, kod turu ve yapışkan kod
 // konuşması, panel / çekmece takibi (trace takibi dahil), yapısal açıklama,
-// onay devamı, çip ve yönlendirme alışverişleri ve tek turlu değerlendirme
-// bugünkü kataloğu ve davranışı korur. Değerlendirme koşusu isteğindeki
-// "loopFirst": true kipi yalnız o koşunun konuşma turlarında zorlar.
+// onay devamı, çip ve yönlendirme alışverişleri bugünkü kataloğu ve
+// davranışı korur. Değerlendirme koşusu isteğindeki "loopFirst": true kipi
+// yalnız o koşunun konuşma turlarında zorlar. v0.10.2510 — tek turlu
+// değerlendirme vakası da canlı ayarı okur (kullanıcının turu hangi yoldan
+// giderse vaka da oradan); koşu isteğindeki "classicPath": true her vakayı
+// klasik yola sabitler (chatEvalMode.ClassicPath).
 //
 // Döngü-önce turun ATLADIĞI kademeler: servis adı kalıbı, endpoint kartı (iki
 // kapı), rota turu planı, operasyon "neden" anlatımı, genel sohbet devamı,
@@ -124,8 +127,11 @@ func (s *Server) chatLoopFirstTurn(ctx context.Context, c *auth.Claims, evm *cha
 	}
 	return decideLoopFirst(loopFirstInputs{
 		Setting: cc.LoopFirst, Teams: cc.LoopFirstTeams, Forced: forced,
-		V2State: chatStateOn(ctx), Blocked: blocked || evm.singleTurn(), Role: role,
+		V2State: chatStateOn(ctx), Blocked: blocked || evm.loopFirstBlocked(), Role: role, // v0.10.2510 — tek turlu vaka da canlı ayarı okur
 		UserTeam: func() string {
+			if evm != nil && evm.UserTeam != "" { // v0.10.2510 — değerlendirme: vakanın fikstür takımı (kapsamın kaynağı)
+				return evm.UserTeam
+			}
 			var in userScopeInput
 			s.readUserScopeTeam(ctx, &in, uid)
 			return in.Team
@@ -433,8 +439,12 @@ func (s *Server) loopFirstGuidedShaped(ctx context.Context, msgs []copilot.ChatM
 // ve RAG döngüden ÖNCE kalır; aynı blokta duran çekmece ve niyet
 // sınıflandırıcısı atlanır. Kademe adları bugünkü adlardır.
 func (s *Server) loopFirstFrontTiers(ctx context.Context, emit func(string, any), cspan *chatSpan, req *chatRequest, tc wikiTierContext, cst *chatContextState) (context.Context, func(string, any), bool) {
+	// v0.10.2510 — tek turlu değerlendirme vakası klasik yoldaki kapıların
+	// aynısını görür: kaynak sorusu yok (cevaplanacak ikinci tur yok), döngü
+	// sondası RAG'ı da atlar. nil (üretim) → ikisi de false, akış aynen.
+	evm := chatEvalModeFrom(ctx)
 	// v0.10.2506 — kaynak sorusunun ön koşulu geri geldi (loopFirstGuidedShaped).
-	if !s.loopFirstGuidedShaped(ctx, req.Messages, req.Context.Service) {
+	if !evm.singleTurn() && !s.loopFirstGuidedShaped(ctx, req.Messages, req.Context.Service) {
 		sr := s.chatSourceAskTier(ctx, emit, req.Messages, tc, cst)
 		if sr.handled {
 			cspan.tierNamed(sr.tier, sr.ok)
@@ -442,6 +452,9 @@ func (s *Server) loopFirstFrontTiers(ctx context.Context, emit func(string, any)
 			return ctx, emit, true
 		}
 		ctx, emit = sr.ctx, sr.emit
+	}
+	if evm.skipGuided() {
+		return ctx, emit, false
 	}
 	handled, rok := s.ragChatAnswer(ctx, emit, req.Messages, req.Context.Service)
 	if !handled {

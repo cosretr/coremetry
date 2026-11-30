@@ -457,6 +457,7 @@ func (s *Server) evalsetServerAgent(job *evalJob) evalAgentFn {
 			LoopProbe:  evalAgentLoopProbe(c),  // v0.10.1476
 			OnTurn:     col.onTurn, OnTool: col.onTool, Sink: col.sink, OnCatalog: col.onCatalog,
 			UserTeam: c.UserTeam, OnScope: col.onScope, // araç seti dilim 2 — fikstür users.team
+			ClassicPath: job.classicPath, // v0.10.2510 — false: vaka kullanıcının turunun yolundan (canlı loopFirst)
 		}
 		cctx := copilot.WithRecordSurfacePrefix(ctx, evalsetSurfacePrefix)
 		cctx = auth.ContextWithClaims(cctx, &auth.Claims{UserID: job.userID, Email: job.userEmail, Role: job.userRole})

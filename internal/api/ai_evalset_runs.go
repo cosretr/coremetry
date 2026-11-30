@@ -134,6 +134,8 @@ type evalJob struct {
 	verifyOverride string
 	// loopFirst — v0.10.2497: koşunun konuşma turları döngü-önce kipinde (false = canlı ayar).
 	loopFirst bool
+	// classicPath — v0.10.2510: koşunun bütün vakaları klasik yolda (false = kullanıcının yolu, canlı ayar).
+	classicPath bool
 	// skillMode — v0.10.2501: koşunun skill kipi zorlaması ("" = canlı ayar).
 	skillMode string
 	// researchProfile — v0.10.2365 (S6): konuşma kipi turlarında profil ayrımının
@@ -355,6 +357,12 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		// yok / false = canlı ayar). Canlı ayara ve kullanıcılara dokunmaz;
 		// tek turlu vakalar okumaz.
 		LoopFirst bool `json:"loopFirst"`
+		// ClassicPath — v0.10.2510: koşunun BÜTÜN vakalarını (tek turlu ajan
+		// vakaları ve konuşma turları) canlı loopFirst ayarı ne olursa olsun
+		// klasik yoldan koşturur; iki yol aynı vakalarda kıyaslanır. Yok /
+		// false = vaka kullanıcının turunun gittiği yoldan. "loopFirst": true
+		// ile birlikte 400.
+		ClassicPath bool `json:"classicPath"`
 		// SkillMode — v0.10.2501 (loop-first-spec 1.2 madde 1): döngü-önce
 		// turun skill kipini (off | server | model) YALNIZ bu koşu için zorlar;
 		// boş = canlı ayar. "loopFirst": true olmadan gelen değer 400.
@@ -374,6 +382,10 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	in.SkillMode = strings.TrimSpace(in.SkillMode)
 	if in.SkillMode != "" && (!chstore.ValidCosreSkillMode(in.SkillMode) || !in.LoopFirst) { // v0.10.2501
 		writeJSONError(w, http.StatusBadRequest, `skillMode: off | server | model ("loopFirst": true ile birlikte)`)
+		return
+	}
+	if in.ClassicPath && in.LoopFirst { // v0.10.2510
+		writeJSONError(w, http.StatusBadRequest, `classicPath ile loopFirst birlikte verilemez`)
 		return
 	}
 	in.Verification = strings.TrimSpace(in.Verification)
@@ -518,6 +530,7 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	job.styleOverride = in.Style             // v0.10.2331
 	job.verifyOverride = in.Verification     // v0.10.2339
 	job.loopFirst = in.LoopFirst             // v0.10.2497
+	job.classicPath = in.ClassicPath         // v0.10.2510
 	job.skillMode = in.SkillMode             // v0.10.2501
 	job.researchProfile = in.ResearchProfile // v0.10.2365
 	job.concurrency = concurrency            // v0.10.2468
@@ -552,6 +565,9 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		if in.SkillMode != "" { // v0.10.2501
 			details += " skillMode=" + in.SkillMode
 		}
+	}
+	if in.ClassicPath { // v0.10.2510 — koşuya özel klasik yol zorlaması
+		details += " classicPath=true"
 	}
 	if in.Verification != "" { // v0.10.2339 — koşuya özel doğrulama zorlaması
 		details += " verification=" + in.Verification

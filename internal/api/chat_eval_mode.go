@@ -93,6 +93,11 @@ type chatEvalMode struct {
 	// koşucunun bellek içi durumundan okunur ve ona yazılır, döngü ve guided
 	// veri okumaları vakanın sahte sonuçlarından gelir.
 	Conversation *evalConvTurn
+	// ClassicPath — v0.10.2510: koşu isteğindeki "classicPath": true; vaka
+	// (tek turlu ya da konuşma turu) canlı loopFirst ayarı ne olursa olsun
+	// klasik yoldan koşar (iki yolu aynı vakalarda kıyaslamak için). false =
+	// kullanıcının turu hangi yoldan giderse vaka da oradan.
+	ClassicPath bool
 }
 
 // evalAgentOutcome — ajan kipi turun sonucu (chatExchange'den, kilit altında
@@ -156,6 +161,11 @@ func (em *chatEvalMode) skipGuided() bool { return em != nil && em.LoopProbe }
 // kapıları üretimde eski `evm == nil` ile birebir aynıdır. Konuşma kipi
 // (Conversation dolu) → false: kademe zinciri üretimdeki gibi açık.
 func (em *chatEvalMode) singleTurn() bool { return em != nil && em.Conversation == nil }
+
+// loopFirstBlocked — v0.10.2510: değerlendirme koşusu klasik yolu zorladı mı.
+// nil (üretim) → false: chatLoopFirstTurn'ün Blocked girdisi üretimde
+// handler'ın verdiği blocked ile birebir aynıdır.
+func (em *chatEvalMode) loopFirstBlocked() bool { return em != nil && em.ClassicPath }
 
 // evalChatContext — v0.10.2322: değerlendirme vakasının sohbet bağlamı.
 // Tek turlu vaka boş durum (eski davranış); konuşma kipi koşucunun bellek

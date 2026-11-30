@@ -23,6 +23,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/ai/aisurface"
 	aiprov "github.com/cilcenk/coremetry/internal/ai/provider"
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 )
 
@@ -375,6 +376,7 @@ func userTextOf(body map[string]any) string {
 // koşmuyordu. Sonda guided'ı atlar → model araç seçer, vaka ölçülür; işaretsiz
 // ajan vakası (expectTier yok) prod gibi guided'da biter.
 func TestEvalAgentLoopProbeReachesLoop(t *testing.T) {
+	setLoopFirst(t, chstore.CosreLoopFirstOff) // v0.10.2510 — klasik yolun bugünkü davranışı (loopFirst all'da vaka döngü-önce koşar)
 	q := "payments servisinde son 30 dakikadaki hata loglarını özetle; en sık hata mesajı ne?"
 	e := evalExpect{AnyOfTools: []string{"query_logs", "log_patterns"}, MustContain: []string{"payments"}, KnownEntities: []string{"payments"}, MaxUnknownEntities: intp(0)}
 
@@ -472,6 +474,7 @@ func TestEvalAgentBindsSyntheticService(t *testing.T) {
 // TestEvalAgentCatalogReported — döngü sunduğu kataloğu bildirir; beklenen
 // araç sunulmuyorsa (kapalı toolset vb.) vaka atlanır, model hatası sayılmaz.
 func TestEvalAgentCatalogReported(t *testing.T) {
+	setLoopFirst(t, chstore.CosreLoopFirstOff) // v0.10.2510 — klasik yolun bugünkü davranışı (loopFirst all'da vaka döngü-önce koşar)
 	llm := newLoopLLM(t, probeScript("payments: timeout"))
 	s, _ := newLoopTestServer(t, llm, "u1")
 	ft := &fakeTools{}
