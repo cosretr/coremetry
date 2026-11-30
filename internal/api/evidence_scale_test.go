@@ -1148,12 +1148,17 @@ func TestTraceExplainInputStaysWithinEvidenceBudget(t *testing.T) {
 			t.Fatalf("fikstür yeterince büyük değil: bütçesiz %d B", len(raw.User))
 		}
 	}()
+	// v0.10.2524 — bütçe ölçekle büyür (traceEvidenceBudgetFor: ölçek 8 → 4 × taban).
 	for name, s := range map[string]*Server{"ölçek 1": {tempo: tp, logs: logs}, "ölçek 8": {tempo: tp, logs: logs, copilot: esCop(esQwen)}} {
 		in := esInput(t, s)
-		if len(in.User) > traceExplainEvidenceBudgetBytes {
-			t.Errorf("%s: kanıt %d B > bütçe %d B", name, len(in.User), traceExplainEvidenceBudgetBytes)
+		budget := traceEvidenceBudgetFor(1)
+		if name == "ölçek 8" {
+			budget = traceEvidenceBudgetFor(8)
 		}
-		if len(in.User) < traceExplainEvidenceBudgetBytes/2 {
+		if len(in.User) > budget {
+			t.Errorf("%s: kanıt %d B > bütçe %d B", name, len(in.User), budget)
+		}
+		if len(in.User) < budget/2 {
 			t.Errorf("%s: kanıt %d B — bütçe kullanılmadı (aşırı kesim)", name, len(in.User))
 		}
 		if in.ChainBlock == "" || !strings.HasPrefix(in.User, in.ChainBlock) || (name == "ölçek 8" && !strings.Contains(in.User, "KANIT BÜTÇESİ: ")) || // ölçek 1'de bu fikstür bütçenin altında: dokunulmaz

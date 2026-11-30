@@ -2,7 +2,7 @@ package copilot
 
 // trace_chain.go — v0.10.2511: zincir biçimi (SystemPromptTraceChain) çıktısının
 // ayrıştırıcısı (FE frontend/src/lib/traceChain.ts parseTraceChain ikizi).
-// Model: TÜR satırı, KARAR (iki paragraf), LOGLAR (3-5 cümle; v0.10.2521), Belirleyici
+// Model: TÜR satırı, KARAR (iki paragraf), LOGLAR (5-6 cümle; v0.10.2524), Belirleyici
 // satır (kanıttaki "[L3]" kimlikleri), [Kod bulgusu], Sonraki adım (maddeler).
 // Belirleyici satırın metnini model YAZMAZ: UI kimliği kanıt künyesinden
 // (traceEvidenceView.logIndex) çözer; bilinmeyen kimlik atılır.

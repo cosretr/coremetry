@@ -32,6 +32,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/logstore"
@@ -225,6 +226,8 @@ const (
 
 // traceLogLimits — seçim tavanları (ölçekli).
 type traceLogLimits struct {
+	// ErrBodyBytes — v0.10.2524: ERROR / FATAL satırının gövde payı (0 = BodyBytes).
+	ErrBodyBytes                                      int
 	Entries, BodyBytes, StackFirst, StackRest, Budget int
 	// AttrBytes — v0.10.2506: tek satırın öznitelik payı (0 = taban,
 	// traceExplainLogAttrBytes). Near — yakınlık sırasının çapası (sıfır = yok).
@@ -486,7 +489,12 @@ func selectTraceLogs(logs []*logstore.LogRecord, focus map[string]bool, lim trac
 		if g.stackFromBdy {
 			body = stackparse.MessageHead(body)
 		}
-		line += " | " + logOneLine(truncate(body, lim.BodyBytes))
+		// v0.10.2524 — uzun gövdede baş + son; ERROR / FATAL satırının kendi payı.
+		bodyLim := lim.BodyBytes
+		if g.sevClass == 2 && lim.ErrBodyBytes > bodyLim {
+			bodyLim = lim.ErrBodyBytes
+		}
+		line += " | " + logOneLine(traceLogHeadTail(body, bodyLim))
 		stackPart := ""
 		if g.stack != "" && !seenEx[g.exClass] {
 			sl := lim.StackRest
@@ -532,7 +540,7 @@ func selectTraceLogs(logs []*logstore.LogRecord, focus map[string]bool, lim trac
 		shownRecs += g.count
 		shownSet[g] = true
 		sel.Refs = append(sel.Refs, traceLogRef{ID: refID, FirstTs: g.firstTs, LastTs: g.lastTs, Service: l.ServiceName,
-			Level: traceLogLevel(l), Key: traceLogCardText(body), Count: g.count})
+			Level: traceLogLevel(l), Key: traceLogCardLong(body), Count: g.count})
 	}
 	sel.Shown, sel.ShownRecords = shown, shownRecs
 	type svcLvl struct {
@@ -677,6 +685,78 @@ func traceLogCardText(s string) string {
 	return strings.TrimRight(cut, " ,;:") + "…"
 }
 
+// Kartın uzun log metni (v0.10.2524, operatör: "Bazı loglar daha uzun, çok
+// satırlı olabiliyor") — satır başına tavanlar ve künyenin toplam bütçesi.
+const (
+	traceLogLongRunes  = 8000     // tek kaydın uzun biçimi (rune) — yalnız güvenlik tavanı
+	traceLogLongLines  = 200      // tek kaydın uzun biçimi (satır) — yalnız güvenlik tavanı
+	traceEvLogLongBudg = 96 << 10 // künyede uzun biçimlerin toplamı (bayt); aşanlar düz 300 rune
+)
+
+// traceLogCardLong — SAF (v0.10.2524): kartın log satırı metninin UZUN
+// biçimi — düzleştirmez, normalleştirir: CRLF / CR → LF, sekme → iki boşluk,
+// satır sonu boşlukları kırpılır, boş satırlar düşer (satır içi boşluk ve
+// girinti aynen). En çok traceLogLongLines satır ve traceLogLongRunes rune;
+// aşarsa satır sınırında (yoksa kelime sınırında) "…".
+func traceLogCardLong(s string) string {
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	var lines []string
+	for _, ln := range strings.Split(s, "\n") {
+		ln = strings.TrimRight(strings.ReplaceAll(ln, "\t", "  "), "  ")
+		if strings.TrimSpace(ln) != "" {
+			lines = append(lines, ln)
+		}
+	}
+	cut := false
+	if len(lines) > traceLogLongLines {
+		lines, cut = lines[:traceLogLongLines], true
+	}
+	out := strings.Join(lines, "\n")
+	if r := []rune(out); len(r) > traceLogLongRunes {
+		head := string(r[:traceLogLongRunes])
+		switch i, j := strings.LastIndexByte(head, '\n'), strings.LastIndexByte(head, ' '); {
+		case i > len(head)/2:
+			head = head[:i]
+		case j > len(head)/2:
+			head = head[:j]
+		}
+		out, cut = strings.TrimRight(head, " ,;:\n"), true
+	}
+	if cut {
+		out += "…"
+	}
+	return out
+}
+
+// traceLogHeadTail — SAF (v0.10.2524): modele giden gövde n baytı aşarsa
+// baş (~⅔) + " … " + son (~⅓), kelime sınırlarında; uzun kaydın belirleyici
+// kısmı çoğu kez sondadır. n baytı aşmaz.
+func traceLogHeadTail(s string, n int) string {
+	const sep = " … "
+	if len(s) <= n || n < 3*len(sep) {
+		return truncate(s, n)
+	}
+	room := n - len(sep)
+	hn, tn := room*2/3, room-room*2/3
+	head := s[:hn]
+	for hn > 0 && !utf8.RuneStart(s[hn]) {
+		hn--
+		head = s[:hn]
+	}
+	if i := strings.LastIndexAny(head, " \n\t"); i > hn/2 {
+		head = head[:i]
+	}
+	ts := len(s) - tn
+	for ts < len(s) && !utf8.RuneStart(s[ts]) {
+		ts++
+	}
+	tail := s[ts:]
+	if i := strings.IndexAny(tail, " \n\t"); i >= 0 && i < len(tail)/2 {
+		tail = tail[i+1:]
+	}
+	return strings.TrimRight(head, " \n\t") + sep + strings.TrimLeft(tail, " \n\t")
+}
+
 func firstLineOf(s string) string {
 	s = strings.TrimSpace(s)
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
@@ -795,15 +875,16 @@ func (s *Server) traceExplainLogs(ctx context.Context, id string, spans []chstor
 	// v0.10.2506 — yakınlık çapası: hata kaynağı, yoksa en büyük paylı adım.
 	near := traceLogAnchorOf(spans, originSpan, topSpan)
 	sel := selectTraceLogs(logs, focus, traceLogLimits{
-		Entries:    scaleCap(traceExplainLogLines, evScale),
-		BodyBytes:  scaleCap(traceExplainLogBodyBytes, evScale),
-		StackFirst: scaleCap(traceExplainLogStackFirst, evScale),
-		StackRest:  scaleCap(traceExplainLogStackRest, evScale),
-		Budget:     scaleCap(traceExplainLogsBlockBytes, evScale),
-		AttrBytes:  scaleCap(traceExplainLogAttrBytes, evScale),
-		Near:       near,
-		Loc:        loc,
-		IDs:        withIDs,
+		Entries:      scaleCap(traceExplainLogLines, evScale),
+		BodyBytes:    scaleCap(traceExplainLogBodyBytes, evScale),
+		ErrBodyBytes: scaleCap(traceExplainLogErrBodyBytes, evScale),
+		StackFirst:   scaleCap(traceExplainLogStackFirst, evScale),
+		StackRest:    scaleCap(traceExplainLogStackRest, evScale),
+		Budget:       scaleCap(traceExplainLogsBlockBytes, evScale),
+		AttrBytes:    scaleCap(traceExplainLogAttrBytes, evScale),
+		Near:         near,
+		Loc:          loc,
+		IDs:          withIDs,
 	}, header)
 	out.Reselect = func(lim traceLogLimits) traceLogSelection {
 		lim.Loc, lim.Near, lim.IDs = loc, near, withIDs

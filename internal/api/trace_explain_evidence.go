@@ -315,6 +315,9 @@ func traceEvCritPath(cp tracechain.CriticalPath, top *traceEvCritical) []traceEv
 // traceEvLogIndex — SAF: modele giden desenlerin künyesi (tavanlı, sıra korunur).
 func traceEvLogIndex(refs []traceLogRef) []traceEvLogRef {
 	var out []traceEvLogRef
+	// v0.10.2524 — uzun (çok satırlı) biçim sırayla (en ciddi önce) bütçe
+	// bitene dek; bütçeye sığmayan ilk satırdan sonra hepsi düz 300 rune.
+	longLeft := traceEvLogLongBudg
 	for _, r := range refs {
 		if len(out) >= traceEvLogIndexMax {
 			break
@@ -322,7 +325,13 @@ func traceEvLogIndex(refs []traceLogRef) []traceEvLogRef {
 		if r.FirstTs <= 0 {
 			continue
 		}
-		e := traceEvLogRef{ID: r.ID, TsNs: r.FirstTs, Service: r.Service, Level: r.Level, Key: traceLogCardText(r.Key)}
+		key := traceLogCardLong(r.Key)
+		if len(key) <= longLeft {
+			longLeft -= len(key)
+		} else {
+			key, longLeft = traceLogCardText(key), -1
+		}
+		e := traceEvLogRef{ID: r.ID, TsNs: r.FirstTs, Service: r.Service, Level: r.Level, Key: key}
 		if r.Count > 1 && r.LastTs > r.FirstTs {
 			e.LastTsNs = r.LastTs
 		}

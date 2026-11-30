@@ -571,7 +571,8 @@ Sonra YALNIZ kanıtta varsa nöbetçinin kaçırmaması gereken nokta: kök baş
 döndü ama alttaki çağrı hata aldı; yinelenen ya da yeniden denenen çağrı ve
 sayısı; ikinci bir hatalı bağımlılık; YAYGINLIK. Böyle bir nokta yoksa
 paragraf orada biter: doldurma, genel öğüt verme, 1. paragrafı yineleme.>
-LOGLAR: <tek paragraf, 3-5 cümle (40-80 kelime). TÜM log satırlarını
+LOGLAR: <tek paragraf, 5-6 cümle (80-130 kelime); log satırı yalnız 1-2
+taneyse kısa kalır, doldurma. TÜM log satırlarını
 istekle birlikte değerlendir: loglar isteğin hangi adımlarını gösteriyor
 (sırayla, servisiyle); hata hangi serviste, hangi kod ya da mesajla beliriyor
 (satır kimliği yazma);
@@ -595,14 +596,14 @@ Business hata
 KARAR: Sipariş Oluşturma işlemi (fonksiyon kodu FN1024, kanal MOB), orders-api'nin POST /orders isteği olarak 60 ms içinde HTTP 400 ile bitti. Ret, payments-api'nin POST /charge çağrısına "amount must be positive" diyerek verdiği 400'den geliyor; istekteki tutar sıfır olarak gönderilmiş.
 
 Bu bir arıza değil, business hata: girdi iş kuralına takıldı. orders-api'nin kendi veritabanı okuması 4 ms'de hatasız bitti; payments-api de ayakta ve 30 ms'de yanıt verdi; bağımlılıkta kesinti ya da yavaşlık yok. Ret tekil, yaygın bir sorun değil: aynı çağrının son bir saatteki 412 denemesinden yalnız bu biri hatalı, yani sorun bu isteğin girdisine özgü.
-LOGLAR: 5 satır isteği baştan sona izliyor: orders-api isteği alıyor, tutarı sıfır olarak payments-api'ye gönderiyor, payments-api "amount must be positive" diyerek reddediyor ve orders-api bu reddi istemciye 400 olarak yansıtıyor. Tutarın sıfır gittiği span'lerde görünmüyor; bunu yalnız orders-api'nin gönderim kaydı söylüyor. Hata tek satırda, payments-api'nin WARN kaydında; kalan 2 satır olağan giriş ve kapanış kayıtları. Loglar kararı doğruluyor: servislerde arıza izi yok, ret girdiden kaynaklanıyor.
+LOGLAR: 5 satır isteği baştan sona izliyor. orders-api isteği MOB kanalından alıyor ve tutarı sıfır olarak payments-api'ye gönderiyor. payments-api çağrıyı "amount must be positive" diyerek WARN kaydıyla reddediyor; orders-api bu reddi istemciye 400 olarak yansıtıyor. Tutarın sıfır gittiği span'lerde görünmüyor; bunu yalnız orders-api'nin gönderim kaydı söylüyor, yani ret nedenini loglar olmadan görmek mümkün değil. Hata tek satırda, payments-api'nin kaydında; kalan 2 satır olağan giriş ve kapanış kayıtları, yeniden deneme ya da zaman aşımı izi yok. Loglar kararı doğruluyor: servislerde arıza izi yok, ret girdiden kaynaklanıyor; eksik kalan tek bilgi tutarın istemcide neden sıfır üretildiği.
 Belirleyici satır: L2, L1
 Sonraki adım:
 - MOB kanalından gelen isteklerde tutar alanının nasıl dolduğuna bakın.
 - orders-api'de sıfır tutarı payments-api'ye göndermeden reddeden bir kontrol ekleyin.
 
 SON HATIRLATMA: ilk satır listedeki türlerden biri; sonra iki paragraflık
-KARAR (90-130 kelime), LOGLAR (3-5 cümle, tüm loglar istekle birlikte),
+KARAR (90-130 kelime), LOGLAR (5-6 cümle, tüm loglar istekle birlikte),
 Belirleyici satır (yalnız kimlik), Sonraki
 adım (en çok 2 madde); değerler, kodlar ve saatler kanıttan aynen; İSTEK
 KİMLİĞİ yoksa kod yazma; 4xx doğrulama mesajı arıza değil, Business hata.`

@@ -39,8 +39,14 @@ import (
 
 const (
 	// traceExplainEvidenceBudgetBytes — tek trace'in kanıt metninin bayt
-	// bütçesi (~8 bin token). Ölçekten bağımsız.
+	// bütçesi, ölçek 1'de (~8 bin token). v0.10.2524 (operatör: "Sınırlama
+	// kendini"; prod modelleri yerel, token maliyet değil — sınır bağlam
+	// penceresi ve cevap süresi): ölçekle büyür, en çok traceEvidenceBudgetMaxX
+	// katına dek (traceEvidenceBudgetFor). Önce ölçekten bağımsızdı.
 	traceExplainEvidenceBudgetBytes = 24_000
+	// traceEvidenceBudgetMaxX — ölçekli bütçenin taban katı tavanı (ölçek 8'de
+	// 4 × 24 000 = 96 000 bayt ≈ 32 bin token; 262 144 pencerede rahat).
+	traceEvidenceBudgetMaxX = 4
 	// traceBudgetSpanSharePct — bütçe aşıldığında span listesinin ilk payı
 	// (zincir, kritik yol, event ve Oracle düşüldükten sonra kalanın yüzdesi);
 	// loglar kalanı alır, logların kullanmadığı pay span listesine döner.
@@ -104,6 +110,13 @@ func traceEvidenceUser(p traceEvidenceParts, analyzed int, payload, tail string)
 // testler bütçeyi kaldırır (0 = bütçe yok).
 var traceEvidenceBudget = traceExplainEvidenceBudgetBytes
 
+// traceEvidenceBudgetFor — SAF (v0.10.2524): kanıt ölçeğine göre bütçe —
+// taban × min(ölçek, traceEvidenceBudgetMaxX); ölçek 1'de taban (küçük
+// pencereli profil bugünkü gibi sığar). 0 = bütçe yok (test dikişi).
+func traceEvidenceBudgetFor(scale int) int {
+	return scaleCap(traceEvidenceBudget, min(scale, traceEvidenceBudgetMaxX))
+}
+
 // fitTraceEvidence — SAF: kanıt bütçeyi aşıyorsa sığdırır (dosya başlığı).
 // ok=false: bütçenin altında — çağıran elindeki kanıtı AYNEN kullanır.
 func fitTraceEvidence(p traceEvidenceParts, current string, budget int) (traceEvidenceFit, bool) {
@@ -132,11 +145,12 @@ func fitTraceEvidence(p traceEvidenceParts, current string, budget int) (traceEv
 		// Loglar taban (ölçek 1) gövde / stack tavanlarıyla, span listesinden
 		// artan payın tamamında yeniden seçilir; satır sayısı payla sınırlanır.
 		sel := p.Reselect(traceLogLimits{
-			Entries:    scaleCap(traceExplainLogLines, p.Scale),
-			BodyBytes:  traceExplainLogBodyBytes,
-			StackFirst: traceExplainLogStackFirst,
-			StackRest:  traceExplainLogStackRest,
-			Budget:     max(rest-traceLiteBytes(compact)-len(p.LogsPrefix), traceBudgetMinSpanBytes),
+			Entries:      scaleCap(traceExplainLogLines, p.Scale),
+			BodyBytes:    traceExplainLogBodyBytes,
+			ErrBodyBytes: traceExplainLogErrBodyBytes,
+			StackFirst:   traceExplainLogStackFirst,
+			StackRest:    traceExplainLogStackRest,
+			Budget:       max(rest-traceLiteBytes(compact)-len(p.LogsPrefix), traceBudgetMinSpanBytes),
 		})
 		logs, out.Sel = p.LogsPrefix+sel.Block, &sel
 		// Logların kullanmadığı pay span listesine döner.

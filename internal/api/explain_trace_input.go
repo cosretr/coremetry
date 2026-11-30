@@ -94,14 +94,16 @@ const (
 	traceLiteDBStatementRunes = 600 // hata span'inin SQL ifadesi
 	// traceExplainLogFetch — trace_id ile okunan satır. v0.10.2506: Loglar
 	// sekmesinin okuduğu sayı (FE Trace.tsx limit: 500 = pivot tavanı), tek kaynak.
-	traceExplainLogFetch      = logstore.PivotLogMax
-	traceExplainLogLines      = 30   // v0.10.2456 — prompt'a giren ayrık satır/desen (15 → 30; desen ×adet)
-	traceExplainLogBodyBytes  = 600  // log gövdesi
-	traceExplainLogStackFirst = 1500 // ilk stack'li logun stack'i
-	traceExplainLogStackRest  = 900  // sonraki logların stack'i
+	traceExplainLogFetch     = logstore.PivotLogMax
+	traceExplainLogLines     = 30   // v0.10.2456 — prompt'a giren ayrık satır/desen (15 → 30; desen ×adet)
+	traceExplainLogBodyBytes = 1200 // log gövdesi (v0.10.2524: 600 → 1200; aşarsa baş + son)
+	// traceExplainLogErrBodyBytes — v0.10.2524: ERROR / FATAL satırının gövdesi.
+	traceExplainLogErrBodyBytes = 4000
+	traceExplainLogStackFirst   = 1500 // ilk stack'li logun stack'i
+	traceExplainLogStackRest    = 900  // sonraki logların stack'i
 	// traceExplainLogsBlockBytes — LOGLAR bloğunun TOPLAM baytı. v0.10.2456:
 	// her ölçekte uygulanır (× ölçek); gösterilmeyenler özet satırında.
-	traceExplainLogsBlockBytes = 24000
+	traceExplainLogsBlockBytes = 64000 // v0.10.2524: 24 000 → 64 000 (30 × uzun satır sığar; uzun satırlar ötekileri aç bırakmasın)
 )
 
 // traceRootSpan — kök: parent'ı olmayan span; yoksa en erken başlayan
@@ -490,7 +492,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 		}
 	}
 	user := traceEvidenceUser(parts, len(compact), string(payload), tail)
-	if fit, cut := fitTraceEvidence(parts, user, traceEvidenceBudget); cut {
+	if fit, cut := fitTraceEvidence(parts, user, traceEvidenceBudgetFor(evScale)); cut {
 		compact, tail, user = fit.Compact, fit.Tail, fit.User
 		if fit.Sel != nil { // künye ve "N satırın M'si incelendi" yeni seçimden
 			tl.Refs, tl.ShownRecords = fit.Sel.Refs, fit.Sel.ShownRecords

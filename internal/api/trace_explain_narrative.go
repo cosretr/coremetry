@@ -38,7 +38,11 @@ import (
 // hedef 120–190 kelime (iki paragraflık KARAR + Sonraki adım; Türkçe ~2.5
 // token/kelime → ≤~480 token) + TÜR satırı; cümle kesmesin diye ~2×. Yalnız
 // düşünme kapalıyken uygulanır (copilot.answerCapLifted).
-const traceNarrativeMaxTokens = 1000
+//
+// v0.10.2524: zincir biçiminde LOGLAR 5-6 cümleye (80-130 kelime) çıktı;
+// KARAR 90-130 + LOGLAR 80-130 + Sonraki adım ≈ 300 kelime ≈ 750 token →
+// 1000 cümleyi keserdi.
+const traceNarrativeMaxTokens = 1500
 
 // traceExplainNarrativeOn — yürürlükteki biçim anlatım mı (blob yok = evet).
 func traceExplainNarrativeOn() bool {

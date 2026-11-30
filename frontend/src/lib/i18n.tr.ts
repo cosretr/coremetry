@@ -1271,6 +1271,8 @@ export const TR: Record<string, string> = {
   'ai.tc.flow.origin': 'hatanın kaynağı',
   'ai.tc.flow.okUnderFail': 'yanıt başarılı ({result}) ama üstteki istek hata döndü',
   'ai.tc.flow.client': 'istemci',
+  'ai.tc.log.more': 'devamı',
+  'ai.tc.log.less': 'kısalt',
   'ai.tc.flow.skipped': '… {n} adım daha',
   'ai.tc.flow.slowest': "en yavaş adım · kök süresinin %{n}'i",
   'ai.tc.logs': 'Loglar ne diyor',

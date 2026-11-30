@@ -213,7 +213,7 @@ describe('traceChain', () => {
     expect(h).toContain('POST /CORE/rest/transfer/updateTransferExecute');
     expect(h.match(/core-host\.example\.net/g)).toHaveLength(1); // çağrılan bir kez
     expect(h).toContain(`POST ${LONG_PATH}`); // kesilmez
-    expect(h).toMatch(/data-tc-decrow="">.*ERROR<\/span> · Error Code: <code[^>]*>TRX-2207<\/code> – Error Message: posting engine rejected the transfer update<\/div>/);
+    expect(h).toMatch(/data-tc-decrow="">.*ERROR<\/span><div style="[^"]*white-space:pre-wrap[^"]*" data-tc-logtext="">Error Code: <code[^>]*>TRX-2207<\/code> – Error Message: posting engine rejected the transfer update<\/div>/);
     expect(h).not.toContain('@timestamp');
   });
 });

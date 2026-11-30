@@ -169,22 +169,59 @@ func TestTraceEvidenceViewBounds(t *testing.T) {
 		spans = append(spans, nrFail(nrSpan(id, parent, "svc-"+id, "call "+id, "client", int64(i), 50), 500, ""))
 		parent = id
 	}
+	// v0.10.2524 — gerçek en kötü durum: her kayıt çok satırlı, uzun, çok baytlı
+	// (ş = 2 bayt) ve JSON kaçışı isteyen (", \n) bir gövde; satır başına tavanı aşar.
+	worst := func(i int) string {
+		var b strings.Builder
+		fmt.Fprintf(&b, "failure %s {\n", strings.Repeat(string(rune('a'+i%26)), i/26+1))
+		for j := 0; j < 260; j++ {
+			fmt.Fprintf(&b, "  \"field_%02d\": \"değer şşşşşşşşşş %s\",\n", j, strings.Repeat("ş", 30))
+		}
+		b.WriteString("}")
+		return b.String()
+	}
 	var logs []*logstore.LogRecord
 	for i := 0; i < 50; i++ {
-		logs = append(logs, &logstore.LogRecord{Timestamp: nrT0, Severity: 17, ServiceName: "svc", Body: fmt.Sprintf("failure %s %s", strings.Repeat(string(rune('a'+i%26)), i/26+1), strings.Repeat("x", 500))})
+		logs = append(logs, &logstore.LogRecord{Timestamp: nrT0, Severity: 17, ServiceName: "svc", Body: worst(i)})
 	}
 	v := nrView(spans, logs)
-	if len(v.Chain) != traceEvChainMax || v.ChainSkip == 0 || len(v.LogIndex) == 0 || len(v.LogIndex) > traceEvLogIndexMax || len([]rune(v.LogIndex[0].Key)) > traceEvLogKeyRunes+1 {
+	if len(v.Chain) != traceEvChainMax || v.ChainSkip == 0 || len(v.LogIndex) == 0 || len(v.LogIndex) > traceEvLogIndexMax {
 		t.Fatalf("tavanlar: zincir %d (atlanan %d), log künyesi %d", len(v.Chain), v.ChainSkip, len(v.LogIndex))
 	}
 	if v.LogsReviewed == nil || v.LogsReviewed.Total != 50 || v.LogsReviewed.Sent >= 50 {
 		t.Fatalf("bütçe kırptı: %+v", v.LogsReviewed)
 	}
-	// v0.10.2523 — log künyesi satırı 120 → 300 rune (kartın belirleyici satırı); tavan 8 → 16 KiB.
-	if b, _ := json.Marshal(v); len(b) > 16<<10 {
-		t.Fatalf("görünüm %d bayt (≤16 KiB)", len(b))
+	// künye: uzun biçimlerin toplamı bütçede, her satır kendi tavanında; bütçeden sonrası düz.
+	long, flat := 0, 0
+	for _, l := range v.LogIndex {
+		if n := len([]rune(l.Key)); strings.Contains(l.Key, "\n") {
+			long += len(l.Key)
+			if n > traceLogLongRunes+1 || strings.Count(l.Key, "\n") >= traceLogLongLines {
+				t.Fatalf("uzun satır tavanı: %d rune", n)
+			}
+		} else if flat++; n > traceEvLogKeyRunes+1 {
+			t.Fatalf("düz satır tavanı: %d rune", n)
+		}
+	}
+	if long == 0 || long > traceEvLogLongBudg || flat == 0 {
+		t.Fatalf("uzun %d bayt (≤%d), düz %d satır", long, traceEvLogLongBudg, flat)
+	}
+	// Künyenin tavanı (40 satır) dolu olsun diye aynı kayıtlarla doğrudan da ölçülür.
+	var refs []traceLogRef
+	for i := 0; i < traceEvLogIndexMax+5; i++ {
+		refs = append(refs, traceLogRef{ID: fmt.Sprintf("L%d", i+1), FirstTs: nrT0, Service: "svc", Level: "ERROR", Key: worst(i)})
+	}
+	v.LogIndex = traceEvLogIndex(refs)
+	b, _ := json.Marshal(v)
+	t.Logf("en kötü görünüm: %d bayt (%d künye satırı)", len(b), len(v.LogIndex))
+	if len(b) > traceEvViewWorstBytes {
+		t.Fatalf("görünüm %d bayt (≤%d)", len(b), traceEvViewWorstBytes)
 	}
 }
+
+// traceEvViewWorstBytes — v0.10.2524: kanıt görünümünün ölçülen en kötü boyutu
+// için tavan (uzun log biçimleri ≤96 KiB + düz satırlar + zincir; JSON kaçışı dahil).
+const traceEvViewWorstBytes = 128 << 10 // v0.10.2524 ölçülen en kötü: 115 818 bayt
 
 // TestTraceNarrativeInputBudget — anlatım biçimi bölümlü biçimle AYNI tam
 // kanıtı alır (girdi kırpılmaz); bütçe yalnız tavanı aşan trace'te devreye
