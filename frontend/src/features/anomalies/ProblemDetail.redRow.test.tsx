@@ -56,6 +56,13 @@ vi.mock('@/components/coremetry/anomalies/MLEventCourse', async () => {
     return <div data-testid="ml-event-course" />;
   } };
 });
+vi.mock('./AlertMetricChartSection', async () => {
+  const { useEffect } = await import('react');
+  return { AlertMetricChartSection: ({ onRange }: { onRange?: (r: { fromNs: number; toNs: number } | null) => void }) => {
+    useEffect(() => { onRange?.({ fromNs: 2e18, toNs: 2e18 + 7200e9 }); }, [onRange]);
+    return <div data-testid="alert-chart" />;
+  } };
+});
 vi.mock('./ProblemRedRow', () => ({
   default: (props: { scope: unknown; window: unknown }) => { m.rows.push(props.scope); m.wins.push(props.window); return <div data-testid="pd-red-row-mock" />; },
 }));
@@ -122,9 +129,9 @@ describe('yan istek satırı — kapsam', () => {
     m.events = { problemId: 'p-rt', total: 1, detectors: 1, items: [{ detector: 'op_latency', eventId: 'ev-1', startedAt: T, lastSeen: T, observed: 1250, baseline: 375, direction: 'up', live: true }] };
     const el = await mount(rtProblem);
     expect(el.querySelector('[data-testid="pd-red-row-mock"]')).not.toBeNull();
-    expect(m.rows.at(-1)).toEqual({ service: 'payments', ep: { method: 'POST', path: '/pay' }, main: 'latency' });
+    expect(m.rows.at(-1)).toEqual({ service: 'payments', ep: { method: 'POST', path: '/pay' }, main: 'latency', stat: 'p50' });
     // Ana grafiğin aralığı bilinene dek satır beklenir; sonra AYNI aralık (tek istek).
-    expect(m.wins).toEqual([{ fromNs: 1e18, toNs: 1e18 + 3600e9 }]);
+    expect([...new Set(m.wins.map(w => JSON.stringify(w)))]).toEqual([JSON.stringify({ fromNs: 1e18, toNs: 1e18 + 3600e9 })]);
     // Satır ana grafiğin altında, "Ne oluyor"un üstünde.
     const row = el.querySelector('[data-testid="pd-red-row-mock"]')!;
     expect(row.compareDocumentPosition(el.querySelector('[data-testid="box-what"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -143,6 +150,19 @@ describe('yan istek satırı — kapsam', () => {
     expect(el.querySelector('[data-testid="pd-red-row-mock"]')).toBeNull();
     expect(m.rows).toHaveLength(0);
     expect(m.calls.filter(c => RED_CALLS.test(c))).toEqual([]);
+  });
+});
+
+describe('alarm kuralı Problem\'i: yan satır kural grafiğinin aralığında (v0.10.2515)', () => {
+  it('kural grafiği aralığını bildirene dek satır bekler, sonra AYNI aralık', async () => {
+    m.std = null;
+    const p = { id: 'p-rule', ruleId: 'builtin-warn-http-p99-3s', ruleName: 'Slow', severity: 'critical', service: 'checkout',
+      metric: 'http_p99_ms', value: 3872, threshold: 3000, status: 'open', description: '', startedAt: T } as Problem;
+    const el = await mount(p);
+    expect(el.querySelector('[data-testid="alert-chart"]')).not.toBeNull();
+    // Her çizimde AYNI pencere (sorgu anahtarı değişmez → tek istek).
+    expect([...new Set(m.wins.map(w => JSON.stringify(w)))]).toEqual([JSON.stringify({ fromNs: 2e18, toNs: 2e18 + 7200e9 })]);
+    expect(m.rows.at(-1)).toEqual({ service: 'checkout', ep: null, main: 'latency' });
   });
 });
 

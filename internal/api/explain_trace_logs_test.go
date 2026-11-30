@@ -240,3 +240,59 @@ func TestSanitizeTraceLogOutcomeVia(t *testing.T) {
 		t.Errorf("bilinmeyen Via düşmeli: %+v", got)
 	}
 }
+
+// tlFlakyStore — ilk `fails` trace_id araması hata verir, sonrakiler kayıt döner.
+type tlFlakyStore struct {
+	tlStore
+	fails int
+	err   error
+}
+
+func (s *tlFlakyStore) Search(ctx context.Context, f logstore.Filter) (*logstore.Page, error) {
+	if f.TraceID != "" && s.fails > 0 {
+		s.fails--
+		s.filters = append(s.filters, f)
+		return nil, s.err
+	}
+	return s.tlStore.Search(ctx, f)
+}
+
+// v0.10.2515 — operatör-bildirimli (prod): Loglar sekmesi satırı gösterirken
+// açıklama "Loglar okunamadı" dedi. İlk okuma düşerse BİR kez yeniden denenir.
+func TestTraceExplainLogsRetryOnceAfterFailure(t *testing.T) {
+	spans := tlSpans()
+	rec := tlRec(1, 17, "ERROR", "payments-api", "pay-0", "c", "gateway 502", nil)
+
+	// İlk okuma zaman aşımı, ikincisi kayıt döner → satırlar okunmuş sayılır.
+	st := &tlFlakyStore{tlStore: tlStore{traceRecs: []*logstore.LogRecord{rec}}, fails: 1, err: context.DeadlineExceeded}
+	out := (&Server{logs: st}).traceExplainLogs(context.Background(), "t1", spans, spans[0].StartTime, spans[0].EndTime, 1, "c", "")
+	if out.Outcome.State != traceLogRows || out.Outcome.Rows != 1 {
+		t.Fatalf("yeniden deneme sonucu: %+v", out.Outcome)
+	}
+	if n := len(st.filters); n != 2 {
+		t.Errorf("iki trace_id okuması beklenir (ilk + tek yeniden deneme), %d sorgu", n)
+	}
+	if !strings.Contains(out.Block, "gateway 502") || strings.Contains(out.Block, "okunamadı") {
+		t.Errorf("blok: %s", out.Block)
+	}
+
+	// İki okuma da düşerse: TEK yeniden deneme, sonra dürüst "okunamadı".
+	st = &tlFlakyStore{tlStore: tlStore{traceRecs: []*logstore.LogRecord{rec}}, fails: 5, err: context.DeadlineExceeded}
+	out = (&Server{logs: st}).traceExplainLogs(context.Background(), "t1", spans, spans[0].StartTime, spans[0].EndTime, 1, "c", "")
+	if out.Outcome.State != traceLogFailed {
+		t.Fatalf("iki okuma da düştü, sonuç: %+v", out.Outcome)
+	}
+	if n := len(st.filters); n != 2 {
+		t.Errorf("yeniden deneme TEK olmalı, %d sorgu", n)
+	}
+	if !strings.Contains(out.Block, "LOGLAR: log deposu okunamadı") {
+		t.Errorf("blok: %s", out.Block)
+	}
+}
+
+// Okumanın süresi pivot tavanı (3 sn) değil, açıklamanın kendi süresidir.
+func TestTraceExplainLogTimeoutsExceedPivot(t *testing.T) {
+	if traceExplainLogTimeout <= logstore.PivotTimeout || traceExplainLogRetryTimeout <= traceExplainLogTimeout {
+		t.Fatalf("süreler: ilk %s, yeniden %s, pivot %s", traceExplainLogTimeout, traceExplainLogRetryTimeout, logstore.PivotTimeout)
+	}
+}

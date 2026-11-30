@@ -27,6 +27,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -212,6 +213,13 @@ func traceLogsByRequestID(ctx context.Context, st logstore.Store, id traceCorrID
 	}
 	return page.Logs, nil
 }
+
+// traceExplainLogTimeout / traceExplainLogRetryTimeout — açıklamanın trace
+// log okuması ve ilk okuma düşünce yapılan TEK yeniden denemenin süresi.
+const (
+	traceExplainLogTimeout      = 6 * time.Second
+	traceExplainLogRetryTimeout = 12 * time.Second
+)
 
 // traceLogLimits — seçim tavanları (ölçekli).
 type traceLogLimits struct {
@@ -669,10 +677,26 @@ func (s *Server) traceExplainLogs(ctx context.Context, id string, spans []chstor
 	withIDs := traceLogIDsFrom(ctx) // v0.10.2511 — zincir biçimi
 	from := time.Unix(0, minT).Add(-time.Minute)
 	to := time.Unix(0, maxT).Add(time.Minute)
-	lctx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	defer cancel()
-	page, lerr := logstore.LogsForTrace(lctx, s.logs, id, from, to, traceExplainLogFetch)
+	// v0.10.2515 (operatör-bildirimli, prod: Loglar sekmesi satırı gösterirken
+	// açıklama "Loglar okunamadı" dedi). Kök neden: okuma LogsForTrace ile
+	// yapılıyordu ve o, çağıranın 6 sn'lik bağlamına rağmen pivot tavanını
+	// (logstore.PivotTimeout = 3 sn) uyguluyordu; büyük log deposunda birkaç
+	// saatlik trace'in sorgusu 3 sn'yi aşınca açıklama "okunamadı" diyordu.
+	// Okuma artık kendi süresiyle (6 sn) yapılır ve zaman aşımına ya da geçici
+	// depo hatasına düşerse BİR kez, daha geniş süreyle yeniden denenir: yanlış
+	// "log yok" hükmü birkaç saniyelik beklemeden pahalıdır. Depo
+	// yapılandırılmamışsa yeniden denenmez.
+	logFilter := logstore.Filter{TraceID: id, From: from, To: to, Limit: traceExplainLogFetch}
+	page, lerr := logstore.SearchWithTimeout(ctx, s.logs, logFilter, traceExplainLogTimeout)
 	out.Outcome = classifyTraceLogRead(true, page, lerr)
+	if out.Outcome.State == traceLogFailed && out.Outcome.Reason != "nostore" && ctx.Err() == nil {
+		log.Printf("[explain-trace] log okuması düştü (%s): %v — yeniden deneniyor", out.Outcome.Reason, lerr)
+		page, lerr = logstore.SearchWithTimeout(ctx, s.logs, logFilter, traceExplainLogRetryTimeout)
+		out.Outcome = classifyTraceLogRead(true, page, lerr)
+		if lerr != nil {
+			log.Printf("[explain-trace] log okuması ikinci denemede de düştü (%s): %v", out.Outcome.Reason, lerr)
+		}
+	}
 	var logs []*logstore.LogRecord
 	if lerr == nil && page != nil {
 		logs = page.Logs
@@ -694,7 +718,7 @@ func (s *Server) traceExplainLogs(ctx context.Context, id string, spans []chstor
 		}
 		if len(svcs) > 0 {
 			tried, reqID = true, &ids[0]
-			if extra, err := traceLogsByRequestID(lctx, s.logs, ids[0], svcs, from, to); err == nil {
+			if extra, err := traceLogsByRequestID(ctx, s.logs, ids[0], svcs, from, to); err == nil { // kendi süre tavanı var (traceExplainReqIDTimeout)
 				logs, reqRows = mergeTraceLogs(logs, extra)
 			}
 			if reqRows > 0 {

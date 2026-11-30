@@ -51,13 +51,19 @@ export default function ProblemRedRow({ scope, window: win, problemFromNs, probl
   const error = red.state === 'error' ? t('pd.red.gap', lang) : undefined;
   const empty = red.state === 'nometric' ? t('pd.red.none', lang) : undefined;
   const scopeText = key ? tf('pd.red.scopeEp', lang, { s: [scope.ep!.method, scope.ep!.path].filter(Boolean).join(' ') }) : tf('pd.red.scopeSvc', lang, { s: scope.service });
+  // v0.10.2515 — yanıt süresi Problem cümlesinin istatistiğiyle (medyan → p50); kaynak o
+  // istatistiği vermiyorsa (RED serisinde yalnız p50 / p95) p95 ve başlık bunu söyler.
+  const latSpec = scope.stat === 'p50'
+    ? { title: tf('pd.red.rt', lang, { stat: 'p50' }), unit: 'ms', items: [{ name: 'p50', role: 'data' as const, series: red.p50 }] }
+    : { title: scope.stat ? tf('pd.red.rtStat', lang, { stat: 'p95', why: tf('pd.red.rtNoStat', lang, { stat: scope.stat }) }) : tf('pd.red.rt', lang, { stat: 'p95' }),
+      unit: 'ms', items: [{ name: 'p95', role: 'data' as const, series: red.p95 }] };
   const chart = (s: RedSignal) => {
     const spec = s === 'latency'
-      ? { title: tf('pd.red.rt', lang, { stat: 'p95' }), unit: 'ms', items: [{ name: 'p95', role: 'data' as const, series: red.p95 }] }
+      ? latSpec
       : s === 'errors'
         ? { title: t('pd.red.err', lang), unit: 'percent', items: [{ name: t('pd.red.err', lang), role: 'error' as const, series: red.errPct }] }
         : { title: t('pd.red.rate', lang), unit: 'reqps', items: [{ name: t('pd.red.rate', lang), role: 'data' as const, series: red.rps }] };
-    const cap = s === 'errors' && !loading ? failedCaption(red.win, lang) : '';
+    const cap = s === 'errors' && !loading ? failedCaption(red, problemFromNs, problemToNs, lang) : '';
     return (
       <div key={s} data-testid={`pd-red-${s}`}>
         <Sect title={spec.title} sub={scopeText}>
@@ -71,7 +77,8 @@ export default function ProblemRedRow({ scope, window: win, problemFromNs, probl
       </div>
     );
   };
-  const note = [redSourceNote(red, std, lang), tf('pd.red.shade', lang, { t: fmtStdClock(problemFromNs) })].filter(Boolean).join(' · ');
+  const route = key && !scope.ep!.entry ? [scope.ep!.method, scope.ep!.path].filter(Boolean).join(' ') : '';
+  const note = [redSourceNote(red, std, lang, route), tf('pd.red.shadeS', lang, { t: fmtStdClock(problemFromNs) })].filter(Boolean).join(' ');
   return (
     <div data-testid="pd-red-row" data-scope={key ? 'endpoint' : 'service'}>
       <div className={signals.length === 3 ? 'grid-3 gap-4' : 'grid-2 gap-4'}>

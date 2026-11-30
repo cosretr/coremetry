@@ -30,6 +30,10 @@ import { ChainBlock, CriticalBlock, PrevalenceLine, TraceOtherEvidenceRows } fro
 const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 const errCls = (bad: boolean) => (bad ? 'text-(--err)' : undefined);
 const LIST = { margin: '4px 0 0', paddingLeft: 20 } as const;
+// v0.10.2515 (operatör: "what happened, next step ve what the logs say çok küçük yazmış; mockup'ta karar
+// yazısının fontunda") — bölüm gövdeleri .cx-evidence'ın küçük (fs-xs, soluk) yazısını değil, karar
+// metninin boyutunu ve rengini kullanır. Bölüm etiketi küçük kalır.
+const SECTION = { fontSize: 'inherit', color: 'inherit' } as const;
 
 function FlowRow({ r, tag }: { r: TraceEvidenceFlow; tag?: string }) {
   const tr = useT();
@@ -107,7 +111,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
       )}
       {!view && <div className="cx-evidence"><Spinner label={tr('ai.tn.loading')} /></div>}
       {(!!flow.length || !!slowest) && (
-        <div className="cx-evidence" data-tc-flow="">
+        <div className="cx-evidence" data-tc-flow="" style={SECTION}>
           <span className="cx-verdict-k">{tr('ai.tc.flow')}</span>
           <ol style={LIST}>
             {flow.map((r, i) => (
@@ -123,7 +127,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
         </div>
       )}
       {(!!c.logs || !!decisive.length || !!view) && (
-        <div className="cx-evidence" data-tc-logs="">
+        <div className="cx-evidence" data-tc-logs="" style={SECTION}>
           <span className="cx-verdict-k">{tr('ai.tc.logs')}</span>
           {c.logs && <p className="cm-md-p" style={{ margin: '4px 0 0' }}><HlText text={c.logs} /></p>}
           {decisive.length > 0 && (
@@ -135,7 +139,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
             <div className="field-hint" data-tc-logsnote={logsNote?.kind ?? ''}>
               {logsNote && <span>{fill(tr(`ai.tn.logs.${logsNote.kind}`), {
                 n: 'total' in logsNote ? logsNote.total : 0, m: logsNote.kind === 'some' ? logsNote.sent : 0,
-              })} · </span>}
+              })}{logsNote.kind === 'failed' && view.logReason && view.logReason !== 'nostore' ? ` (${tr(`ai.tn.logs.reason.${view.logReason}`)})` : ''} · </span>}
               <Link to={logsHref}>{tr('ai.tn.openLogs')}</Link>
             </div>
           )}
@@ -143,7 +147,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
       )}
       {c.code && <p className="cm-md-p" data-tc-code=""><b>{tr('ai.tn.code')}:</b> <HlText text={c.code} /></p>}
       {c.next.length > 0 && (
-        <div className="cx-evidence" data-tc-next="">
+        <div className="cx-evidence" data-tc-next="" style={SECTION}>
           <span className="cx-verdict-k">{tr('ai.tn.next')}</span>
           <ul style={LIST}>{c.next.map((n, i) => <li key={i}><HlText text={n} /></li>)}</ul>
         </div>

@@ -454,7 +454,10 @@ describe('AlertProblemDetail — dört kutu + Teknik kanıt kapalı (v0.10.2127,
     const t = titles(el).filter(x => !/^(Yanıt süresi|Hata oranı|İstek hızı)/.test(x));
     expect(t.slice(0, 3)).toEqual(['Ne oluyor', 'Kimi etkiliyor', 'Ne yapılabilir']);
     expect(t.some(x => x.startsWith('Olası neden'))).toBe(false);
-    expect(el.querySelector('[data-testid="box-what"]')?.textContent).toContain('error_rate değeri 12.40, eşik 5.00.');
+    // v0.10.2515 — kutuda okunur ölçü adı + lib/format; ham biçim ("error_rate değeri 12.40, eşik 5.00") yalnız Ayrıntılar'da.
+    expect(el.querySelector('[data-testid="box-what"]')?.textContent).toContain('High error rate — checkout: hata oranı %12,4, eşik %5.');
+    expect(el.querySelector('[data-testid="box-what"]')?.textContent).not.toContain('error_rate');
+    expect(el.querySelector('[data-testid="box-what-details"]')?.textContent).toContain('error_rate değeri 12.40, eşik 5.00.');
     expect(el.querySelector('[data-testid="box-who"]')?.textContent).toBe('checkout etkileniyor.');
     const tech = sect(el, 'Teknik kanıt')!;
     expect(toggleOf(tech)?.getAttribute('aria-expanded')).toBe('false');

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { SafeHref } from '@/components/ui/SafeHref'; // v0.10.1315 — olay/katalog linki XSS kapısı
 import { useEscLayer } from '@/lib/escLayer';
 import { Link } from 'react-router';
@@ -1053,7 +1053,7 @@ function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLin
   return (
     <>
       <Sect title={tl('pd.box.what', lang)}>
-        <p className="pd-box-text" data-testid="box-what">{alertWhatPlainText(problem, std, plain, lang)}</p>
+        <p className="pd-box-text" data-testid="box-what">{alertWhatPlainText(problem, std, plain, lang, Date.now(), nameV)}</p>
         {details.length > 0 && (
           <details data-testid="box-what-details" className="pd-pivot-note">
             <summary>{tl('pd.plain.details', lang)}</summary>
@@ -1152,9 +1152,13 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
   const plainTop = alertPlainWhat(problem, std, lang);
   const redScope = problemRedScope(problem, std, plainTop);
   // ML Problem'inde ana grafik aralığını bildirene dek (ya da grafik yok diyene dek) satır beklenir: tek istek.
-  const [mainRange, setMainRange] = useState<{ fromNs: number; toNs: number } | null | undefined>(undefined);
-  useEffect(() => { setMainRange(undefined); }, [problem.id]);
-  const waitMain = isMLAnomalyProblem(problem.ruleId) && mainRange === undefined;
+  // Aralık Problem kimliğine bağlı tutulur (başka Problem'e geçişte eski aralık kullanılmaz;
+  // sıfırlama effect'i çocuğun bildiriminden SONRA koşup onu silerdi).
+  const [mainRangeOf, setMainRangeOf] = useState<{ id: string; r: { fromNs: number; toNs: number } | null } | null>(null);
+  const setMainRange = useCallback((r: { fromNs: number; toNs: number } | null) => setMainRangeOf({ id: problem.id, r }), [problem.id]);
+  const mainRange = mainRangeOf && mainRangeOf.id === problem.id ? mainRangeOf.r : undefined;
+  // v0.10.2515 — alarm kuralı grafiği de kendi aralığını bildirir (yan satır aynı aralığı çizer).
+  const waitMain = (isMLAnomalyProblem(problem.ruleId) || hasAlertMetricChart(problem)) && mainRange === undefined;
   const liveNow = isProblemLive(problem);
   const redWindow = useMemo(() => mainRange ?? panelWindow(chartWindow.fromNs, chartWindow.toNs, liveNow, Date.now() * 1e6),
     [mainRange, chartWindow.fromNs, chartWindow.toNs, liveNow]);
@@ -1271,7 +1275,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
           başarılı / başarısız istek (v0.10.2380), terfi Problem'inin log deseni
           sayısı (v0.10.1106) ve ML Problem'inin öncü olay grafiği (yeni). Türe
           uymayan bölüm hiçbir şey çizmez. */}
-      {hasAlertMetricChart(problem) && <AlertMetricChartSection problem={problem} />}
+      {hasAlertMetricChart(problem) && <AlertMetricChartSection problem={problem} onRange={setMainRange} />}
       <ProblemRequestsSection problemId={problem.id} />
       <PromotedLogPatternCount problem={problem} />
       <ProblemMeasureSection problem={problem} window={chartWindow} live={isProblemLive(problem)} stat={plainTop?.stat} normalMs={plainTop?.normalMs} onRange={setMainRange} />

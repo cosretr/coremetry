@@ -35,7 +35,8 @@ export function ProblemMeasureSection({ problem, window: win, live, stat, normal
   const items = q.data?.items;
   const skip = items?.some(it => requestsCapable(it.record)) ?? false;
   const noChart = !ml || skip || q.isError || (!q.isPending && !problemChartLead(items)?.eventId);
-  useEffect(() => { if (noChart) onRange?.(null); }, [noChart, onRange]);
+  // Yalnız ML Problem'inde bildirir (alarm kuralı grafiği kendi aralığını bildirir).
+  useEffect(() => { if (ml && noChart) onRange?.(null); }, [ml, noChart, onRange]);
   if (!ml || skip) return null;
   const lead = problemChartLead(items);
   let body;

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { AlertSourceBadge } from '@/components/AlertSourceBadge';
 import { useAlertRuleSeries } from '@/lib/queries';
@@ -26,7 +26,8 @@ import {
 const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
-export function AlertMetricChartSection({ problem }: { problem: Problem }) {
+// v0.10.2515 — onRange: grafiğin aralığı (ns) yan istek satırına (aynı aralık); dizi yoksa / hata → null.
+export function AlertMetricChartSection({ problem, onRange }: { problem: Problem; onRange?: (r: { fromNs: number; toNs: number } | null) => void }) {
   // Yalnız pencereyi / çizimi değiştiren alanlar bağımlılık — yoklamayla gelen
   // yeni problem nesnesi (aynı değerler) sorgu anahtarını ve grafiği oynatmasın.
   const { ruleId, service, metric, startedAt, resolvedAt, status, threshold, comparator, severity } = problem;
@@ -54,6 +55,10 @@ export function AlertMetricChartSection({ problem }: { problem: Problem }) {
     () => alertChartThresholds({ ruleId, ruleName, threshold, comparator, severity, metric }, serverThr, lang),
     [ruleId, ruleName, threshold, comparator, severity, metric, serverThr, lang]);
 
+  useEffect(() => {
+    if (!onRange || state === 'loading') return;
+    onRange(xRange && state !== 'gone' && state !== 'error' ? { fromNs: xRange.from * 1e9, toNs: xRange.to * 1e9 } : null);
+  }, [onRange, state, xRange]);
   const t = useT();
   if (state === 'gone') return null;
   const title = `${metric} · ${service}`;

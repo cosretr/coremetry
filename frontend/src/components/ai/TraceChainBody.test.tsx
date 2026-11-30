@@ -135,4 +135,18 @@ describe('traceChain', () => {
     expect(traceShowSlowest({ ...VIEW, slowest: { ...VIEW.slowest!, sharePct: 60 } }, 'Business hata')).not.toBeNull();
     expect(traceShowSlowest(VIEW, 'Zaman aşımı')).not.toBeNull();
   });
+  // v0.10.2515 — operatör: bölüm gövdeleri karar yazısının boyutunda; okuma düşerse nedeni yazılır.
+  it('bölüm gövdeleri karar yazısının boyut ve rengini kullanır', () => {
+    const h = html(TEXT, VIEW);
+    for (const a of ['data-tc-flow', 'data-tc-logs', 'data-tc-next']) {
+      expect(h).toMatch(new RegExp(`${a}="" style="font-size:inherit;color:inherit"`));
+    }
+  });
+
+  it('log okuması düştüyse neden yazılır (zaman aşımı / okuma hatası)', () => {
+    const failed = { ...VIEW, logState: 'failed' as const, logRows: 0, logIndex: [], logsReviewed: undefined };
+    expect(html(TEXT, { ...failed, logReason: 'timeout' })).toContain('Logs could not be read (timeout)');
+    expect(html(TEXT, { ...failed, logReason: 'error' })).toContain('Logs could not be read (read error)');
+    expect(html(TEXT, { ...failed, logReason: 'nostore' })).not.toContain('(timeout)');
+  });
 });

@@ -101,7 +101,7 @@ export interface PlainWhat {
   normalMs?: number;
 }
 
-export type PlainSignal = 'latency' | 'errors' | 'rate' | 'lag';
+export type PlainSignal = 'latency' | 'errors' | 'rate' | 'lag' | 'other'; // v0.10.2515 — other: istek sinyali değil (OOM, exception)
 
 type PlainProblem = Pick<Problem, 'metric' | 'value' | 'threshold' | 'startedAt' | 'resolvedAt' | 'status'>;
 
@@ -170,6 +170,9 @@ export function alertPlainWhat(p: PlainProblem, std: ProblemStandard | null | un
     }
     return { sentence, when, nearZero: near, lag: false, signal: 'errors' };
   }
+  // v0.10.2515 — OOM ve exception türleri (kendi bloğu; diğer türlere dokunmaz).
+  const other = plainOomOrException(k, a, std, lang);
+  if (other) return { sentence: other, when, nearZero: true, lag: false, signal: 'other' };
   // İstek hızı düşüşü / artışı / sessizlik.
   if ((k === 'h.rateDrop' || k === 'h.rateUp' || k === 'h.rateDropPct' || k === 'h.silent') && subj) {
     if (k === 'h.silent') return { sentence: tf('pd.plain.silent', lang, { s: subj }), when, nearZero: true, lag: false, signal: 'rate' };
@@ -183,6 +186,54 @@ export function alertPlainWhat(p: PlainProblem, std: ProblemStandard | null | un
     const n = num(a.nNum);
     const key = n > 0 ? 'pd.plain.rate' : 'pd.plain.rateNoN';
     return { sentence: tf(key, lang, { s: subj, v: decimal(v, lang), n: decimal(n, lang) }), when, nearZero: !(n > 0), lag: false, signal: 'rate' };
+  }
+  return null;
+}
+
+// v0.10.2515 — OOM (h.mlOom*; sayılar "Kim etkileniyor" ölçüsünün imp.oom
+// anahtarından, yoksa manşetten) ve exception türleri (fırtına, paylaşılan
+// bağımlılık, hata grubu). Ölümcül altyapı hatası (h.fatal) değer taşımaz:
+// null → eski metin. Oran yok.
+const EX_WHAT: Record<string, string> = { 'h.ex.generic': 'pd.plain.exw.generic', 'h.ex.tech': 'pd.plain.exw.tech', 'h.ex.http': 'pd.plain.exw.http', 'h.ex.oracle': 'pd.plain.exw.oracle' };
+
+function plainOomOrException(k: string, a: Record<string, unknown>, std: ProblemStandard, lang: Lang): string | null {
+  const str = (x: unknown) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
+  const int = (x: unknown) => { const v = typeof x === 'number' ? x : parseFloat(str(x).replace(/,/g, '')); return Number.isFinite(v) ? v : NaN; };
+  const sp = (x: unknown) => str(x).replace(/:\s*$/, '').trim();
+  if (k === 'h.mlOom' || k === 'h.mlOomNoLim') {
+    const wl = str(a.wl) || std.subject;
+    const im = std.impact?.primary?.msg;
+    const ia = im?.k === 'imp.oom' ? (im.a ?? {}) : {};
+    // v0.10.2515 — sayım penceresi ve sayısı BAŞLIKLA aynı (manşet: m kez / win dk); etki
+    // ölçüsünün 30 dk sayısı farklıysa parantezde eklenir (yerini almaz).
+    const kills = Number.isFinite(int(a.m)) ? int(a.m) : int(ia.k);
+    const win = Number.isFinite(int(a.win)) ? int(a.win) : int(ia.win);
+    const n = Number.isFinite(int(ia.n)) ? int(ia.n) : int(a.n);
+    const tot = int(ia.t);
+    if (!wl || !Number.isFinite(kills) || !Number.isFinite(win)) return null;
+    const k30 = int(ia.k), w30 = int(ia.win);
+    const extra = Number.isFinite(k30) && Number.isFinite(w30) && (k30 !== kills || w30 !== win)
+      ? tf('pd.plain.oomAlso', lang, { k: count(k30, lang), win: count(w30, lang) }) : '';
+    const vars = { wl, k: count(kills, lang), win: count(win, lang), n: count(n, lang), t: count(tot, lang), also: extra };
+    return tf(Number.isFinite(tot) && Number.isFinite(n) ? 'pd.plain.oomT' : Number.isFinite(n) ? 'pd.plain.oomN' : 'pd.plain.oom', lang, vars);
+  }
+  if (k === 'h.storm') {
+    const n = int(a.cNum);
+    return Number.isFinite(n) ? tf('pd.plain.storm', lang, { n: count(n, lang) }) : null;
+  }
+  if (k === 'h.shared') {
+    const n = int(a.cNum), s = sp(a.sp) || std.subject;
+    return Number.isFinite(n) && s ? tf('pd.plain.shared', lang, { s, n: count(n, lang) }) : null;
+  }
+  const ex = /^(h\.ex\.(?:generic|tech|http|oracle))(\.reg)?$/.exec(k);
+  if (ex) {
+    const s = sp(a.sp) || std.subject, tx = str(a.t);
+    const im = std.impact?.primary?.msg;
+    const ev = std.evidence?.msg;
+    const n = im?.k === 'imp.occur' ? int(im.a?.cNum) : ev?.k === 'ev.group' ? int(ev.a?.cNum) : NaN;
+    if (!s || !tx || !Number.isFinite(n)) return null;
+    const vars = { s, t: tx, what: t(EX_WHAT[ex[1]], lang), n: count(n, lang), reg: ex[2] ? t('pd.plain.exReg', lang) : '' };
+    return tf(n === 1 ? 'pd.plain.exOnce' : 'pd.plain.ex', lang, vars);
   }
   return null;
 }
@@ -237,6 +288,8 @@ export function alertDetailLines(p: BoxProblem, std: ProblemStandard | null | un
   const measured = detailMeasureLine(p, ruleNameView, lang);
   if (std?.lag) out.push(stdHeadlineView(std, lang).text);
   if (measured) out.push(measured);
+  // v0.10.2515 — ham ölçü cümlesi ("error_rate değeri 12.40, eşik 5.00") yalnız burada.
+  if (!plain && !std?.lag && (p.metric ?? '').trim()) out.push(alertProblemSummary(p, lang));
   const ev = problemSummary({ std }, lang)?.text.trim();
   if (ev) out.push(ev);
   const why = detailPrioText(p.priorityReason, std, !!plain?.nearZero, lang);
@@ -250,8 +303,9 @@ export function alertDetailLines(p: BoxProblem, std: ProblemStandard | null | un
 
 /** "Ne oluyor" kutusu: düz cümle + başlangıç / süre; düz cümle kurulamazsa
  *  ölçü cümlesi (lag'de manşet) + başlangıç / süre. */
-export function alertWhatPlainText(p: BoxProblem & PlainProblem, std: ProblemStandard | null | undefined, plain: PlainWhat | null, lang: Lang = 'tr', nowMs: number = Date.now()): string {
-  const head = plain ? plain.sentence : (std?.lag ? stdHeadlineView(std, lang).text : alertProblemSummary(p, lang));
+export function alertWhatPlainText(p: BoxProblem & PlainProblem, std: ProblemStandard | null | undefined, plain: PlainWhat | null, lang: Lang = 'tr', nowMs: number = Date.now(), ruleNameView = ''): string {
+  // v0.10.2515 — düz cümle yoksa okunur ölçü satırı (ölçü adı + lib/format); ham biçim yalnız Ayrıntılar'da.
+  const head = plain ? plain.sentence : (std?.lag ? stdHeadlineView(std, lang).text : (detailMeasureLine(p, ruleNameView, lang) ?? alertProblemSummary(p, lang)));
   const when = plain ? plain.when : plainWhen(p, std, lang, nowMs);
   return when ? `${head} ${when}` : head;
 }

@@ -13,8 +13,7 @@ import { subjectKind } from '@/lib/problemSubject';
 import type { PlainSignal, PlainWhat } from './alertDetailBoxes';
 import type { RedSeries } from '@/features/entityTrio/data';
 import { t, tf } from '@/lib/i18n';
-import { stdSourceChip } from '@/lib/problemStandardView';
-import { decimal } from '@/lib/format/number';
+import { count, decimal } from '@/lib/format/number';
 
 export type RedSignal = 'latency' | 'errors' | 'rate';
 
@@ -24,6 +23,8 @@ export interface RedScope {
   ep: { method: string; path: string; entry?: 'rpc' } | null;
   /** Ana grafiğin sinyali (satırda tekrar çizilmez); null = üçü de çizilir. */
   main: RedSignal | null;
+  /** v0.10.2515 — Problem cümlesinin istatistiği (yan yanıt süresi grafiği onu çizer, yoksa söyler). */
+  stat?: 'p50' | 'p90' | 'p99';
 }
 
 const HTTP_OP = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\/\S*)$/i;
@@ -41,7 +42,7 @@ export function epFromOperation(op: string): RedScope['ep'] {
 /** SAF: Problem'in ana grafiği hangi istek sinyali (düz cümle → ölçü adı → aile). */
 export function mainRedSignal(p: Pick<Problem, 'metric'>, std: ProblemStandard | null | undefined, plain: Pick<PlainWhat, 'signal'> | null): RedSignal | null {
   const s: PlainSignal | undefined = plain?.signal;
-  if (s === 'lag') return null;
+  if (s === 'lag' || s === 'other') return null;
   if (s) return s;
   if (std?.lag) return null;
   const m = (p.metric ?? '').trim();
@@ -57,33 +58,64 @@ export function mainRedSignal(p: Pick<Problem, 'metric'>, std: ProblemStandard |
 }
 
 /** SAF: yan satırın kapsamı; satır çizilmeyecekse null. */
-export function problemRedScope(p: Pick<Problem, 'service' | 'kind' | 'metric'>, std: ProblemStandard | null | undefined, plain: Pick<PlainWhat, 'signal'> | null): RedScope | null {
+export function problemRedScope(p: Pick<Problem, 'service' | 'kind' | 'metric'>, std: ProblemStandard | null | undefined, plain: Pick<PlainWhat, 'signal' | 'stat'> | null): RedScope | null {
   const service = (p.service ?? '').trim();
   if (!service || subjectKind(service, p.kind) !== 'service') return null;
   const opArg = std?.headlineMsg?.a?.op;
   const op = (typeof opArg === 'string' && opArg) || std?.operation || '';
-  return { service, ep: std?.lag ? null : epFromOperation(op), main: mainRedSignal(p, std, plain) };
+  const stat = plain?.stat;
+  return { service, ep: std?.lag ? null : epFromOperation(op), main: mainRedSignal(p, std, plain), ...(stat ? { stat } : {}) };
 }
 
-/** SAF: kaynak satırı — sayfaların "Kaynak" nedeni (trio.src.why.*), span'de örnekleme notu, ana grafikle fark. */
-export function redSourceNote(red: Pick<RedSeries, 'source' | 'src'>, std: ProblemStandard | null | undefined, lang: Parameters<typeof t>[1] = 'tr'): string {
-  const why = red.src?.why;
-  const parts: string[] = [];
-  if (why === 'rpc') parts.push(t('trio.src.rpc', lang));
-  else if (why) parts.push(t(`trio.src.why.${why}`, lang));
+/** SAF (v0.10.2515): kaynak cümlesi — düz, tek cümle; span'de neden kısa parantezde,
+ *  metrikte uç nokta route'u; ana grafiğin kaynağı biliniyor ve farklıysa o da yazılır. */
+export function redSourceNote(red: Pick<RedSeries, 'source' | 'src'>, std: ProblemStandard | null | undefined, lang: Parameters<typeof t>[1] = 'tr', route = ''): string {
   const mine = red.source === 'vm' ? 'vm' : 'span';
-  if (mine === 'span' && why !== 'family-spans') parts.push(t('std.chip.span', lang));
-  const main = std?.evidence?.source;
-  if (main && (main === 'vm' || main === 'span') && main !== mine) {
-    parts.push(tf('pd.red.srcDiff', lang, { a: stdSourceChip(std!, lang), b: t(mine === 'vm' ? 'std.chip.vm' : 'std.chip.span', lang) }));
+  const why = red.src?.why;
+  const whyText = mine === 'span'
+    ? (why === 'rpc' ? t('pd.red.src.why.rpc', lang) : why === 'metric-empty' ? t('pd.red.src.why.empty', lang) : why === 'family-spans' ? t('pd.red.src.why.family', lang) : '')
+    : '';
+  const routeText = mine === 'vm' && route ? tf('pd.red.src.route', lang, { r: route }) : '';
+  const main = std?.evidence?.source === 'vm' || std?.evidence?.source === 'span' ? std.evidence.source : '';
+  const vars = { why: whyText, route: routeText };
+  if (main === mine) return tf(mine === 'vm' ? 'pd.red.src.allVm' : 'pd.red.src.allSpan', lang, vars);
+  if (main) return tf(mine === 'vm' ? 'pd.red.src.smallVmMainSpan' : 'pd.red.src.smallSpanMainVm', lang, vars);
+  return tf(mine === 'vm' ? 'pd.red.src.smallVm' : 'pd.red.src.smallSpan', lang, vars);
+}
+
+/** SAF (v0.10.2515): hata oranı altyazısı — dakikada başarısız / toplam istek, YALNIZ
+ *  Problem penceresindeki noktalardan (istek hızı × hata yüzdesi, aynı zamanlı noktalar). */
+export function failedCaption(red: Pick<RedSeries, 'rps' | 'errPct'>, fromNs: number, toNs: number, lang: Parameters<typeof t>[1] = 'tr'): string {
+  const inWin = (time: number) => time >= fromNs && time <= toNs;
+  const err = new Map<number, number>();
+  for (const s of red.errPct ?? []) for (const p of s.points ?? []) if (inWin(p.time) && Number.isFinite(p.value)) err.set(p.time, (err.get(p.time) ?? 0) + p.value);
+  let tot = 0, failed = 0, n = 0;
+  for (const s of red.rps ?? []) for (const p of s.points ?? []) {
+    if (!inWin(p.time) || !Number.isFinite(p.value)) continue;
+    const e = err.get(p.time);
+    if (e === undefined) continue;
+    tot += p.value; failed += p.value * e / 100; n++;
   }
-  return parts.join(' · ');
+  if (!n || !(tot > 0)) return '';
+  const fpm = failed / n * 60;
+  const total = decimal(tot / n * 60, lang);
+  // v0.10.2515 — kesirli istek yok: ≥ 1 tam sayıya yuvarlanır (TR iyelik ekiyle "5'i"), < 1 "1'den az".
+  if (fpm < 1) return tf('pd.red.errCapWinLt1', lang, { n: total });
+  const whole = Math.round(fpm);
+  return tf('pd.red.errCapWin', lang, { f: lang === 'tr' ? `${count(whole, lang)}${trPossessive(whole)}` : count(whole, lang), n: total });
 }
 
-/** SAF: hata oranı grafiğinin altı — dakikada başarısız / toplam istek (pencere ortalaması); bilinmiyorsa ''. */
-export function failedCaption(win: RedSeries['win'], lang: Parameters<typeof t>[1] = 'tr'): string {
-  if (win.rps == null || win.errPct == null || !(win.rps > 0)) return '';
-  const perMin = win.rps * 60;
-  return tf('pd.red.errCap', lang, { f: decimal(perMin * win.errPct / 100, lang), n: decimal(perMin, lang) });
+// Türkçe 3. tekil iyelik + belirtme eki, sayının OKUNUŞUNUN son kelimesine göre
+// (bir'i, iki'si, üç'ü, dört'ü, beş'i, altı'sı, yedi'si, sekiz'i, dokuz'u; on'u,
+// yirmi'si, otuz'u, kırk'ı, elli'si, altmış'ı, yetmiş'i, seksen'i, doksan'ı; yüz'ü; bin'i).
+const TR_ONES = ['', "'i", "'si", "'ü", "'ü", "'i", "'sı", "'si", "'i", "'u"];
+const TR_TENS = ['', "'u", "'si", "'u", "'ı", "'si", "'ı", "'i", "'i", "'ı"];
+export function trPossessive(n: number): string {
+  const v = Math.abs(Math.round(n));
+  if (v === 0) return "'ı";
+  if (v % 10) return TR_ONES[v % 10];
+  if (v % 100) return TR_TENS[Math.floor(v / 10) % 10];
+  if (v % 1000) return "'ü";
+  if (v % 1e6) return "'i";
+  return "'u";
 }
-

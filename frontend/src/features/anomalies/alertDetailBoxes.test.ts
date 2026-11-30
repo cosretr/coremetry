@@ -1,7 +1,7 @@
 // alertDetailBoxes — v0.10.2127 (Problems sadeleştirme S7). Dört kutunun
 // metni deterministik; alan yoksa kutu gizli (null), uydurma dolgu yok.
 import { describe, it, expect } from 'vitest';
-import { alertWhatText, alertWhoText, alertCause, ratioShown, detailPrioText, detailMeasureLine, alertPlainWhat } from './alertDetailBoxes';
+import { alertWhatText, alertWhoText, alertCause, ratioShown, detailPrioText, detailMeasureLine, alertPlainWhat, alertWhatPlainText } from './alertDetailBoxes';
 import type { Problem, ProblemStandard } from '@/lib/types';
 
 const base = {
@@ -150,5 +150,45 @@ describe('alertPlainWhat — diğer istek türleri (v0.10.2512)', () => {
   it('OOM / exception: düz cümle yok (değer çifti yok)', () => {
     expect(alertPlainWhat(p, mk('h.mlOom', { wl: 'w', n: 2 }), 'en')).toBeNull();
     expect(alertPlainWhat(p, mk('h.ex.generic', { sp: 'a: ', t: 'NPE' }), 'en')).toBeNull();
+  });
+});
+
+// v0.10.2515 — OOM ve exception türlerinde düz cümle (değerler saklı kanıttan), oran yok.
+describe('alertPlainWhat — OOM ve exception (v0.10.2515)', () => {
+  const p = { metric: 'x', value: NaN, threshold: NaN, startedAt: 0, status: 'open' } as never;
+  const mk = (k: string, a: Record<string, unknown>, over: Record<string, unknown> = {}) =>
+    std({ subject: 'orders', headlineMsg: { k, a }, since: { startedAt: 0, durationSec: 300, ongoing: true }, ...over } as never);
+  const oomImp = { impact: { primary: { text: '2/3 pod OOMKilled, 30 dk\'da 4 kez', msg: { k: 'imp.oom', a: { n: '2', t: '3', k: '4', win: '30' } } }, known: true, floor: {} } };
+  it.each([
+    ['OOM, 30 dk sayısı farklı EN', 'h.mlOom', { wl: 'orders-api', n: '2', win: '15', m: '3', lim: '512' }, oomImp, 'en', 'orders-api: OOMKilled 3 times in 15 min (4 in 30 min); 2 of 3 pods affected.'],
+    ['OOM, 30 dk sayısı farklı TR', 'h.mlOom', { wl: 'orders-api', n: '2', win: '15', m: '3', lim: '512' }, oomImp, 'tr', "orders-api: 15 dk'da 3 kez OOMKilled (30 dk'da 4); 3 pod'un 2 tanesi etkilendi."],
+    ['OOM, sayılar aynı → parantez yok', 'h.mlOom', { wl: 'orders-api', n: '2', win: '30', m: '4', lim: '512' }, oomImp, 'en', 'orders-api: OOMKilled 4 times in 30 min; 2 of 3 pods affected.'],
+    ['OOM (yalnız manşet)', 'h.mlOomNoLim', { wl: 'orders-api', n: '2', win: '15', m: '3' }, {}, 'en', 'orders-api: OOMKilled 3 times in 15 min; 2 pods affected.'],
+    ['fırtına EN', 'h.storm', { cNum: 7 }, {}, 'en', 'New errors appeared in 7 services at the same time.'],
+    ['fırtına TR', 'h.storm', { cNum: 7 }, {}, 'tr', '7 serviste aynı anda yeni hata görüldü.'],
+    ['paylaşılan', 'h.shared', { sp: 'orders: ', cNum: 3 }, {}, 'en', 'orders: the same error appeared in 3 services at once (shared dependency).'],
+    ['exception grubu EN', 'h.ex.generic', { sp: 'orders: ', t: 'NullPointerException' },
+      { impact: { primary: { text: '', msg: { k: 'imp.occur', a: { cNum: 1234 } } }, known: true, floor: {} } }, 'en', 'orders: NullPointerException (exception) occurred 1,234 times.'],
+    ['exception grubu TR geri döndü', 'h.ex.tech.reg', { sp: 'orders: ', t: 'HTTP 503' },
+      { evidence: { sentence: '', source: 'exception', sampled: false, msg: { k: 'ev.group', a: { cNum: 12 } } } }, 'tr', 'orders: HTTP 503 (teknik hata) 12 kez görüldü; çözüldükten sonra geri döndü.'],
+  ] as const)('%s', (_n, k, a, over, lang, want) => {
+    const r = alertPlainWhat(p, mk(k, a, over), lang);
+    expect(r?.sentence).toBe(want);
+    expect(r?.signal).toBe('other');
+    expect(r?.sentence).not.toMatch(/×|\dx\b/);
+  });
+  it('ölümcül altyapı hatası: değer yok → düz cümle yok (eski metin)', () => {
+    expect(alertPlainWhat(p, mk('h.fatal', { sp: 'orders: ' }), 'en')).toBeNull();
+  });
+  it('exception sayısı yoksa düz cümle yok', () => {
+    expect(alertPlainWhat(p, mk('h.ex.generic', { sp: 'orders: ', t: 'X' }, { impact: { primary: { text: '' }, known: false, floor: {} }, evidence: { sentence: '', source: 'exception', sampled: false } }), 'en')).toBeNull();
+  });
+});
+
+describe('alertWhatPlainText — düz cümlesiz tür (v0.10.2515)', () => {
+  it('okunur ölçü adı + lib/format, ham anahtar yok', () => {
+    const txt = alertWhatPlainText({ ...base, startedAt: 0, status: 'open' } as never, null, null, 'en', 0, 'High error rate');
+    expect(txt.startsWith('High error rate — checkout: failure rate 12.4%, threshold 5%.')).toBe(true);
+    expect(txt).not.toMatch(/error_rate|12\.40/);
   });
 });
