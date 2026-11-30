@@ -29,6 +29,18 @@ const (
 	PodFamilyRestarts = "restarts"
 )
 
+// Pod bellek serilerinin TEK yazımı (v0.10.2515; pod_mem_leak dedektörü ve
+// yukarıdaki memory / restarts aileleri aynı adları buradan okur).
+// RealContainerMatcher: cAdvisor'ın pod toplam satırı (container="") ve
+// duraklatma kabı (container="POD") dışarıda — yalnız gerçek container'lar.
+const (
+	MetricMemWorkingSet     = "container_memory_working_set_bytes"
+	MetricContainerRestarts = "kube_pod_container_status_restarts_total"
+	MetricContainerLimits   = "kube_pod_container_resource_limits"
+	MetricPodStartTime      = "kube_pod_start_time"
+	RealContainerMatcher    = `container!="",container!="POD"`
+)
+
 var servicePodEnvSuffixes = []string{"-prod", "-int", "-uat", "-prep"}
 
 // ServicePodRegex — v0.10.2239 (Entity S4): api / mcptools çağıranları
@@ -98,9 +110,9 @@ func PodFamilyQuery(family, nsFilter, podRe string, window, offset time.Duration
 	case PodFamilyCPU:
 		inner = fmt.Sprintf(`rate(container_cpu_usage_seconds_total{container!="",container!="POD",%s}[%s]%s)`, sel, promDur(window), off)
 	case PodFamilyMemory:
-		inner = fmt.Sprintf(`max_over_time(container_memory_working_set_bytes{container!="",container!="POD",%s}[%s]%s)`, sel, promDur(window), off)
+		inner = fmt.Sprintf(`max_over_time(%s{%s,%s}[%s]%s)`, MetricMemWorkingSet, RealContainerMatcher, sel, promDur(window), off)
 	case PodFamilyRestarts:
-		inner = fmt.Sprintf(`increase(kube_pod_container_status_restarts_total{%s}[%s]%s)`, sel, promDur(window), off)
+		inner = fmt.Sprintf(`increase(%s{%s}[%s]%s)`, MetricContainerRestarts, sel, promDur(window), off)
 	default:
 		return "", fmt.Errorf("thanos pod family: unknown family %q", family)
 	}

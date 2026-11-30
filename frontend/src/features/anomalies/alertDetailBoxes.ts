@@ -23,6 +23,7 @@ import { stdImpactView, prioReasonView, detailPrioReasonMsg, stdHeadlineView, fm
 import { count, decimal, multiplier } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { duration } from '@/lib/format/duration';
+import { bytes } from '@/lib/format/bytes';
 
 type BoxProblem = Pick<Problem, 'ruleName' | 'metric' | 'value' | 'threshold' | 'service' | 'ruleId'
   | 'priorityReason' | 'pod' | 'clusters' | 'rootCause' | 'recentDeploy'>;
@@ -77,6 +78,7 @@ export function isMLAnomalyProblem(ruleId: string | null | undefined): boolean {
 }
 
 const RT_KEY = /^h\.ml(Ep)?Rt(Med|Slow)(Flat)?$/;
+const MEMLEAK_KEY = /^h\.mlMemLeak(Full|NoLim)?$/; // v0.10.2515
 
 /** SAF: oran yazılabilir mi — normal ≈ 0 ise (ya da oran anlamsız büyük) hayır. */
 export function ratioShown(observed: number, normal: number): number | null {
@@ -132,6 +134,21 @@ export function alertPlainWhat(p: PlainProblem, std: ProblemStandard | null | un
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : NaN);
   const op = str(a.op) || std.operation || '';
   const subj = op || std.subject || '';
+  // v0.10.2515 — pod belleği düzenli artıyor (pod_mem_leak): sayılar sunucunun ham
+  // argümanlarından (bayt, saniye, yüzde), biçim lib/format; Go cümlesi MLPodMemLeakSentence.
+  const leak = MEMLEAK_KEY.exec(k);
+  if (leak) {
+    const fromB = num(a.fromB), toB = num(a.toB), rateB = num(a.rateB), win = Number(str(a.win));
+    if (![fromB, toB, rateB, win].every(Number.isFinite) || !str(a.wl)) return null;
+    const many = num(a.tot) > 1;
+    const who = many ? tf('pd.plain.memLeak.many', lang, { n: count(num(a.n), lang), tot: count(num(a.tot), lang) }) : t('pd.plain.memLeak.one', lang);
+    const head = tf('pd.plain.memLeak', lang, { wl: str(a.wl), who, win: count(win, lang), from: bytes(fromB, lang), to: bytes(toB, lang), rate: bytes(rateB, lang) });
+    let tail: string;
+    if (leak[1] === 'NoLim') tail = t('pd.plain.memLeak.noLim', lang);
+    else if (leak[1] === 'Full') tail = tf('pd.plain.memLeak.full', lang, { pct: percent(num(a.usedPct), lang, { from: 'pct' }), lim: bytes(num(a.limB), lang) });
+    else tail = tf('pd.plain.memLeak.eta', lang, { lim: bytes(num(a.limB), lang), eta: duration(num(a.etaSec) * 1000, lang) });
+    return { sentence: `${head} ${tail}`, when, nearZero: false, lag: false, signal: 'other' };
+  }
   // ML yanıt süresi (servis / uç nokta): sayılar Problem'in değer / normal çiftinden (ms).
   const m = RT_KEY.exec(k);
   if (m) {

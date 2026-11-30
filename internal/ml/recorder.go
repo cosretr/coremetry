@@ -302,6 +302,9 @@ func (r *Recorder) tick(ctx context.Context, cfg chstore.MLConfig, early bool) {
 		if u, ok := det.(interface{ Unmeasured() map[string]string }); ok {
 			st.Unmeasured = u.Unmeasured()
 		}
+		if rp, ok := det.(interface{ Report() map[string]string }); ok { // v0.10.2517: sayımlı öz rapor
+			st.Report = rp.Report()
+		}
 		signals[det.Name()] = st
 		if derr != nil && firstErr == nil {
 			firstErr = derr

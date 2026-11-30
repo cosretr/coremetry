@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/trend"
 )
 
 // detect.go — SAF türetilmiş göstergeler. Girdi: pod başına sinyal serileri
@@ -150,36 +151,9 @@ func recentSlope(pts []Point, now int64) float64 {
 	return slope
 }
 
-// linreg — en küçük kareler: eğim, kesişim, R².
-func linreg(xs, ys []float64) (slope, icpt, r2 float64) {
-	n := float64(len(xs))
-	if n < 2 {
-		return 0, 0, 0
-	}
-	var mx, my float64
-	for i := range xs {
-		mx += xs[i]
-		my += ys[i]
-	}
-	mx /= n
-	my /= n
-	var sxx, sxy, syy float64
-	for i := range xs {
-		dx, dy := xs[i]-mx, ys[i]-my
-		sxx += dx * dx
-		sxy += dx * dy
-		syy += dy * dy
-	}
-	if sxx == 0 {
-		return 0, my, 0
-	}
-	slope = sxy / sxx
-	icpt = my - slope*mx
-	if syy > 0 {
-		r2 = (sxy * sxy) / (sxx * syy)
-	}
-	return slope, icpt, r2
-}
+// linreg — en küçük kareler: eğim, kesişim, R². v0.10.2515: aritmetik
+// internal/trend'de (pod_mem_leak aynı regresyonu kullanır); davranış aynı.
+func linreg(xs, ys []float64) (slope, icpt, r2 float64) { return trend.LinReg(xs, ys) }
 
 func r1(v float64) float64 { return math.Round(v*10) / 10 }
 

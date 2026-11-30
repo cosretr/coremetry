@@ -73,7 +73,7 @@ const (
 // mlPrecisionExemptDetectors — açık karar 5 + B.2 "Muaf olanlar": etki kuralı
 // aileleri (impactRuleRun, internal/ml/quality.go) ve metric_kafka (ilk
 // sürümde tümüyle muaf). Karnede ölçülür, "muaf" yazılır.
-var mlPrecisionExemptDetectors = []string{"svc_error_rate", "svc_response_time", "endpoint_impact", MLDetPodOOM, "metric_kafka"}
+var mlPrecisionExemptDetectors = []string{"svc_error_rate", "svc_response_time", "endpoint_impact", MLDetPodOOM, MLDetPodMemLeak, "metric_kafka"}
 
 // MLPrecisionExempt — SAF: dedektör precision kuralından muaf mı.
 func MLPrecisionExempt(det string) bool {

@@ -192,3 +192,27 @@ describe('alertWhatPlainText — düz cümlesiz tür (v0.10.2515)', () => {
     expect(txt).not.toMatch(/error_rate|12\.40/);
   });
 });
+
+// v0.10.2515 — pod belleği düzenli artıyor (pod_mem_leak): sunucunun ham
+// argümanları (bayt / saniye / yüzde) lib/format ile; TR + EN; istek grafiği yok.
+describe('alertPlainWhat — bellek sızıntısı (v0.10.2515)', () => {
+  const MiB = 1024 * 1024;
+  const mk = (k: string, a: Record<string, unknown>) => std({ subject: 'cart-api', headlineMsg: { k, a }, since: { startedAt: 0, durationSec: 300, ongoing: true } } as never);
+  const p = { metric: 'mem_leak', value: 76, threshold: 5.4, startedAt: 0, status: 'open' } as never;
+  const args = { wl: 'cart', n: 1, tot: 1, win: '6', fromB: 512 * MiB, toB: 780 * MiB, rateB: 45 * MiB, limB: 1024 * MiB, etaSec: 5 * 3600 };
+  it.each([
+    ['süre TR', 'h.mlMemLeak', args, 'tr', 'cart: pod belleği düzenli artıyor — 6 saatte 512 MiB → 780 MiB (saatte +45,0 MiB); bu hızla 1,00 GiB limitine yaklaşık 5 sa içinde ulaşır.'],
+    ['süre EN', 'h.mlMemLeak', args, 'en', 'cart: pod memory is rising steadily — 512 MiB → 780 MiB in 6 h (+45.0 MiB per hour); at this rate it reaches the 1.00 GiB limit in about 5 h.'],
+    ['çok pod TR', 'h.mlMemLeak', { ...args, n: 2, tot: 3 }, 'tr', 'cart: 3 pod\'un 2 tanesinde bellek düzenli artıyor — 6 saatte 512 MiB → 780 MiB (saatte +45,0 MiB); bu hızla 1,00 GiB limitine yaklaşık 5 sa içinde ulaşır.'],
+    ['dolu EN', 'h.mlMemLeakFull', { ...args, usedPct: 86 }, 'en', 'cart: pod memory is rising steadily — 512 MiB → 780 MiB in 6 h (+45.0 MiB per hour); 86% of the 1.00 GiB limit is used.'],
+    ['limitsiz TR', 'h.mlMemLeakNoLim', args, 'tr', 'cart: pod belleği düzenli artıyor — 6 saatte 512 MiB → 780 MiB (saatte +45,0 MiB); bellek limiti tanımlı değil.'],
+  ] as const)('%s', (_n, k, a, lang, want) => {
+    const r = alertPlainWhat(p, mk(k, a), lang);
+    expect(r?.sentence).toBe(want);
+    expect(r?.signal).toBe('other');
+    expect(r?.sentence).not.toMatch(/working_set|kube_/);
+  });
+  it('sayı eksik → düz cümle yok', () => {
+    expect(alertPlainWhat(p, mk('h.mlMemLeak', { wl: 'cart' }), 'en')).toBeNull();
+  });
+});

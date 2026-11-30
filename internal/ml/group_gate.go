@@ -247,7 +247,9 @@ var (
 // kolunda sayılıyorlardı: ana anomali listesinde görünmeyen bir üye Problem
 // açtırabiliyordu. TEK liste: chstore.MLOffFeedDetector.
 func groupExcluded(e chstore.MLEvent) bool {
-	return chstore.MLOffFeedDetector(e.Detector)
+	// v0.10.2515: bellek sızıntısı grup kuralına girmez — Problem'i yalnız
+	// servis kapısından (svc_shadow; sinyal olayları orada da sayılmaz).
+	return chstore.MLOffFeedDetector(e.Detector) || e.Detector == detPodMemLeak
 }
 
 // singleWorsening — SAF: olay kötüleşme yönünde mi; count = değeri bir SAYI

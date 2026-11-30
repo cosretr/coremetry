@@ -40,7 +40,9 @@ var (
 	// MLInfraDetectorNames — v0.10.2476: tek güçlü altyapı olayları (aile
 	// DEĞİL: ifade / kaynak tespiti yok). pod_oom = OOMKilled pod (Remote
 	// Cluster kube-state-metrics; servisin tek Problem'ine üye). Sinyal metric.
-	MLInfraDetectorNames = []string{MLDetPodOOM}
+	// v0.10.2515: pod_mem_leak = belleği düzenli artan pod (container
+	// working set eğilimi; OOM'dan ÖNCE; ml/pod_mem_leak.go).
+	MLInfraDetectorNames = []string{MLDetPodOOM, MLDetPodMemLeak}
 	MLDetectorNames      = append(append(append(append([]string{}, MLLogDetectorNames...), MLTraceDetectorNames...), MLMetricDetectorNames...), MLInfraDetectorNames...)
 )
 
@@ -65,7 +67,7 @@ func MLDetectorSignal(detector string) string {
 			return MLSignalMetric
 		}
 	}
-	if detector == MLDetPodOOM { // v0.10.2476: kube-state-metrics kaynaklı
+	if detector == MLDetPodOOM || detector == MLDetPodMemLeak { // v0.10.2476 / v0.10.2515: Remote Cluster kaynaklı
 		return MLSignalMetric
 	}
 	return MLSignalLog
@@ -261,6 +263,9 @@ type MLConfig struct {
 	// kuralı (ml_precision_shadow.go). nil = varsayılan (mode shadow = yalnız
 	// rapor). ConfigHash'e girmez (tespit ayarı değil).
 	PrecisionShadow *MLPrecisionShadow `json:"precisionShadow,omitempty"`
+	// MemLeak — v0.10.2515: pod_mem_leak eşikleri (ml_mem_leak.go). Tespit
+	// ayarıdır: ConfigHash'e girer.
+	MemLeak MLMemLeakSettings `json:"memLeak"`
 }
 
 // Gürültü kapısı kipleri (MLConfig.PublishGates). off: kapılar hiç
@@ -332,7 +337,8 @@ var mlDefaultOnDetectors = map[string]bool{"op_latency": true, "dependency_error
 	"svc_breadth":        true, // v0.10.2086: eski svc-slowdown işinin ML karşılığı (birleşik yetenek)
 	"svc_response_time":  true, // v0.10.2385: etki olayı (operatör kararı 2026-11-19: etki olayları varsayılan açık)
 	"endpoint_impact":    true, // v0.10.2474: uç nokta etki olayı (operatör 2026-11-26; kapatılabilir, deploy gerekmez)
-	MLDetPodOOM:          true} // v0.10.2476: OOMKilled pod → Problem (operatör 2026-11-26; Settings › ML'den kapatılır)
+	MLDetPodOOM:          true, // v0.10.2476: OOMKilled pod → Problem (operatör 2026-11-26; Settings › ML'den kapatılır)
+	MLDetPodMemLeak:      true} // v0.10.2515: belleği düzenli artan pod (operatör 2026-11-30; Settings › ML'den kapatılır)
 
 // MLDetectorDefaultOn — SAF: dedektörün varsayılan durumu.
 func MLDetectorDefaultOn(name string) bool { return mlDefaultOnDetectors[name] }
@@ -348,6 +354,7 @@ func DefaultMLConfig() MLConfig {
 		BucketSec: 300, TickSec: 300, TimeoutMs: 10000, MaxServices: 500, MaxESQueriesPerTick: 4,
 		BaselineDays: 21, MinBaselineRate: 5, DwellBuckets: 2, DailyEventCap: 200,
 		IngestLagSec: 120, BackfillTimeoutMs: 30000, BackfillIntervalMs: 2000, VMTargetCardinality: 20, VMServiceBatch: 50, SlowRequestSec: 1, MinAffectedRequests: 5, ChronicEpisodes: 5, MinBaselineSamples: 20, CriticalZ: 4, MetricFamilies: DefaultMLMetricFamilies(), Quality: DefaultMLQuality(),
+		MemLeak:     DefaultMLMemLeak(),
 		ErrorLevels: []string{"error", "err", "fatal", "critical", "severe", "emerg", "alert"}}
 }
 
@@ -381,6 +388,7 @@ func NormalizeMLConfig(c MLConfig) MLConfig {
 	c.BackfillIntervalMs = clampInt(c.BackfillIntervalMs, 200, 60000, d.BackfillIntervalMs)
 	c.MinBaselineSamples = clampInt(c.MinBaselineSamples, 5, 500, d.MinBaselineSamples)
 	c.Quality = NormalizeMLQuality(c.Quality)
+	c.MemLeak = NormalizeMLMemLeak(c.MemLeak)
 	if c.CriticalZ < 1 || c.CriticalZ > 20 {
 		c.CriticalZ = d.CriticalZ
 	}

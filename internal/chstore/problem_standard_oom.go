@@ -95,6 +95,36 @@ func OOMPriority(killed, total, kills30 int) (string, string, *StdMsg) {
 		stdM("prio.oom", "n", n, "t", t, "k", k, "win", win)
 }
 
+// Bellek sızıntısı (pod_mem_leak, v0.10.2515) öncelik sınırları.
+const (
+	MemLeakP2ETAHours = 2  // limite ≤ 2 sa → P2
+	MemLeakP2UsedPct  = 90 // limitin ≥ %90'ı dolu → P2
+)
+
+// MemLeakIsProblem — SAF: sızıntı Problem mi (değilse yalnız sinyal).
+// Limit VAR ve (limite kalan süre ≤ ufuk YA DA limitin ≥ %80'i dolu — eğilim
+// zaten artıyor). Limit yok ya da limit uzak → sinyal.
+func MemLeakIsProblem(limitB, etaH, usedPct, horizonH float64) bool {
+	return limitB > 0 && (etaH <= horizonH || usedPct >= MemLeakFullPct)
+}
+
+// MemLeakPriority — SAF (TEK TANIM, v0.10.2515): P3; limite ≤ 2 sa ya da
+// limitin ≥ %90'ı dolu → P2. Bu dedektör ASLA P1 vermez (gerçek kill
+// pod_oom'un işi ve aynı servis Problem'ine katılır). Gerekçe gerçek sayılarla.
+func MemLeakPriority(etaH, usedPct float64) (string, string, *StdMsg) {
+	pc := memLeakPct(usedPct)
+	full := "limitin %" + pc + trPossessive(pc) + " dolu"
+	switch {
+	case etaH <= MemLeakP2ETAHours:
+		return "P2", "bellek bu hızla limite yaklaşık " + memLeakETA(etaH) + " ulaşır (" + full + ")",
+			stdM("prio.memLeakSoon", "etaSec", etaH*3600, "usedPct", usedPct)
+	case usedPct >= MemLeakP2UsedPct:
+		return "P2", full + " ve bellek hâlâ artıyor", stdM("prio.memLeakFull", "usedPct", usedPct)
+	}
+	return "P3", "bellek düzenli artıyor: " + full + ", limite yaklaşık " + memLeakDurText(etaH),
+		stdM("prio.memLeak", "usedPct", usedPct, "etaSec", etaH*3600)
+}
+
 // oomProblemFacts — SAF: OOM Problem'inin gerçekleri (OOMKilled pod sayısı
 // manşetten, 30 dk kill ve toplam pod Value / Threshold'dan). ok=false: OOM
 // satırı değil.

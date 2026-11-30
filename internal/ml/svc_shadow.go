@@ -79,12 +79,15 @@ type SvcShadow struct {
 func isSvcDetector(d string) bool {
 	return d == detSvcErrorRate || d == detSvcBreadth || d == detSvcResponseTime || // yanıt süresi: v0.10.2385 (I4)
 		d == detEndpointImpact || // v0.10.2474: uç nokta etki olayı servisin TEK Problem'ine üye
-		d == detPodOOM // v0.10.2476: OOMKilled pod (iş yükü) da
+		d == detPodOOM || // v0.10.2476: OOMKilled pod (iş yükü) da
+		d == detPodMemLeak // v0.10.2515: belleği düzenli artan pod (yalnız problem=true olay; leakSignalOnly)
 }
 
 // svcSecondary — SAF (v0.10.2476): servis düzeyi olay varken yalnız üye olan,
 // yokken Problem'i tek başına açabilen olaylar (uç nokta, OOMKilled iş yükü).
-func svcSecondary(d string) bool { return d == detEndpointImpact || d == detPodOOM }
+func svcSecondary(d string) bool {
+	return d == detEndpointImpact || d == detPodOOM || d == detPodMemLeak
+}
 
 // svcErrThresholdFloor — hata oranı Problem'inin Threshold tabanı: etki
 // kuralının mutlak tabanının yarısı (%1 / 2 = %0,5). Taban bunun altındayken
@@ -95,6 +98,9 @@ var svcErrThresholdFloor = impactRules[impactFailureRate].Floor / 2
 func svcValueThreshold(e chstore.MLEvent) (float64, float64) {
 	if e.Detector == detPodOOM { // v0.10.2476: öncelik kodu (pod_oom.go oomValueThreshold)
 		return oomValueThreshold(e)
+	}
+	if e.Detector == detPodMemLeak { // v0.10.2515: limitin dolu yüzdesi / limite kalan saat (oran değil)
+		return leakValueThreshold(e)
 	}
 	th := e.Baseline
 	det := e.Detector
@@ -129,7 +135,8 @@ func decideSvcShadow(kept []chstore.MLEvent, open map[string]bool, groups []deci
 	}
 	bySvc := map[string][]chstore.MLEvent{}
 	for _, e := range kept {
-		if !isSvcDetector(e.Detector) || e.Stage == chstore.MLStageChronic || !groupMemberOpen(e, open) {
+		if !isSvcDetector(e.Detector) || e.Stage == chstore.MLStageChronic || !groupMemberOpen(e, open) ||
+			leakSignalOnly(e) { // v0.10.2515: limit yok / limite uzak / tavan → yalnız sinyal
 			continue
 		}
 		bySvc[e.Service] = append(bySvc[e.Service], e)
@@ -248,6 +255,8 @@ func svcEventSentence(e chstore.MLEvent) string {
 		return epSentence(e)
 	case detPodOOM: // v0.10.2476: "checkout · pod bellek sınırında sonlandırıldı (OOMKilled): 2 pod, son 15 dk'da 3 kez — limit 512 Mi."
 		return oomSentence(e)
+	case detPodMemLeak: // v0.10.2515: "cart: pod belleği düzenli artıyor — 6 saatte 512 MiB → 780 MiB (saatte +45 MiB); bu hızla 1 GiB limitine yaklaşık 5 saatte ulaşır."
+		return leakSentence(e)
 	case detSvcBreadth:
 		_, n := breadthOpsOf(e.Evidence)
 		cnt := "birden çok"
@@ -274,6 +283,8 @@ func svcMetric(e chstore.MLEvent) string {
 		return rtMeasureOfEvent(e).agg + "_ms"
 	case detPodOOM: // v0.10.2476
 		return chstore.MLOOMMetric
+	case detPodMemLeak: // v0.10.2515
+		return chstore.MLMemLeakMetric
 	case detEndpointImpact: // v0.10.2474: servis karşılığının ölçüsü (problem standardı ailesi aynı)
 		switch epMeasureOfEvent(e).key {
 		case chstore.MLRespMedian:
@@ -287,7 +298,7 @@ func svcMetric(e chstore.MLEvent) string {
 
 // svcSentenceRank — Problem açıklamasında cümle sırası: hata oranı, yanıt
 // süresi, yaygın yavaşlama.
-var svcSentenceRank = map[string]int{detSvcErrorRate: 0, detSvcResponseTime: 1, detSvcBreadth: 2, detEndpointImpact: 3, detPodOOM: 4}
+var svcSentenceRank = map[string]int{detSvcErrorRate: 0, detSvcResponseTime: 1, detSvcBreadth: 2, detEndpointImpact: 3, detPodOOM: 4, detPodMemLeak: 5}
 
 // mlProblemRatio — SAF: Value/Threshold (Threshold ≤ 0 → 1; grup satırı 1).
 func mlProblemRatio(v, th float64) float64 {
@@ -305,10 +316,19 @@ func mlProblemRatio(v, th float64) float64 {
 func svcLeadEvents(evs []chstore.MLEvent) []chstore.MLEvent {
 	var svcEvs []chstore.MLEvent
 	bestI, best := -1, -1.0
+	leakOnly := true // v0.10.2515: bellek sızıntısı yalnız başka ikincil olay yokken manşette
+	for _, e := range evs {
+		if svcSecondary(e.Detector) && e.Detector != detPodMemLeak {
+			leakOnly = false
+		}
+	}
 	for i, e := range evs {
 		if !svcSecondary(e.Detector) { // v0.10.2476: OOMKilled iş yükü de uç nokta gibi
 			svcEvs = append(svcEvs, e)
 			continue
+		}
+		if e.Detector == detPodMemLeak && !leakOnly {
+			continue // OOM / uç nokta olayı varken sızıntı yalnız üye
 		}
 		if r := mlProblemRatio(svcValueThreshold(e)); bestI < 0 || r > best || (r == best && e.ID < evs[bestI].ID) {
 			bestI, best = i, r

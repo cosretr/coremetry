@@ -2944,6 +2944,14 @@ export const EN: Record<string, string> = {
   'signals.why.running': 'ongoing',
   'signals.why.ended_prefix': 'ended',
   'signals.why.gate_passed': 'passed the gate, no open Problem linked',
+  // v0.10.2517 — pod memory rising steadily (pod_mem_leak), signal only
+  'signals.why.leak_mode_problem': 'Signal mode: no Problem is opened — would be a Problem ({p}; {pct} of the limit used, about {eta} to the limit)',
+  'signals.why.leak_mode_signal': 'Signal mode: no Problem is opened — would stay a signal ({why})',
+  'signals.why.leak_signal': 'Not a Problem, signal only ({why})',
+  'signals.why.leak_signal_mode': 'Signal mode: no Problem is opened',
+  'signals.why.leak.no_limit': 'no limit',
+  'signals.why.leak.far': 'limit far away',
+  'signals.why.leak.cap': 'cap reached',
   'signals.why.ended': 'Problem condition not met',
   'signals.why.batch': 'batch service, load signal only',
   'signals.why.single': 'single signal, not confirmed by another signal',
@@ -3148,6 +3156,13 @@ export const EN: Record<string, string> = {
   'pd.text.conf': '{p}% confidence',
   // v0.10.2510 — Problem detayı: düz "Ne oluyor" cümlesi, kapalı Ayrıntılar, ölçüm grafiği.
   'pd.plain.lag': 'Consumer is {v} messages behind; normally about {n}.',
+  // v0.10.2515 — pod memory rising steadily (pod_mem_leak).
+  'pd.plain.memLeak': '{wl}: {who} rising steadily — {from} → {to} in {win} h (+{rate} per hour);',
+  'pd.plain.memLeak.one': 'pod memory is',
+  'pd.plain.memLeak.many': 'memory in {n} of {tot} pods is',
+  'pd.plain.memLeak.eta': 'at this rate it reaches the {lim} limit in about {eta}.',
+  'pd.plain.memLeak.full': '{pct} of the {lim} limit is used.',
+  'pd.plain.memLeak.noLim': 'no memory limit is set.',
   'pd.plain.lagT': 'Consumer on topic {t} is {v} messages behind; normally about {n}.',
   'pd.plain.lagTM': 'Consumer on topic {t} (and {more} more topics) is {v} messages behind; normally about {n}.',
   'pd.plain.rtOp': '{op}: {m} is {v}; normally {n}{x}.',

@@ -35,6 +35,10 @@ type MLSignalTick struct {
 	// etiket yok; sağlıklı DEĞİL, anomali DEĞİL). Ör. dependency_error_rate
 	// error_type etiketi olmayan VM'de.
 	Unmeasured map[string]string `json:"unmeasured,omitempty"`
+	// Report — v0.10.2517: dedektörün değerlendirme başına öz raporu
+	// (dedektör → sayımlar; ör. pod_mem_leak: geçen iş yükü, Problem olurdu
+	// P3 / P2, tavan, kip). "Ölçülemedi" DEĞİL — sağlık rozetini etkilemez.
+	Report map[string]string `json:"report,omitempty"`
 }
 
 // MLKindTick — v0.10.1812 (audit §10 dilim 1.1, §13 D3): bir sinyal türünün

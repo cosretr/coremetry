@@ -59,7 +59,8 @@ func belowImpactFloor(ev chstore.MLEvent) bool {
 // yanıt süresi (I4) ve kanıtı rule=impact damgalı consumer lag (I5). Thanos ve eski yol lag olayı değil.
 func impactRuleRun(ev chstore.MLEvent) bool {
 	if ev.Detector == detSvcErrorRate || ev.Detector == detSvcResponseTime || ev.Detector == detEndpointImpact || // yanıt süresi: v0.10.2385 (I4); uç nokta: v0.10.2474
-		ev.Detector == detPodOOM { // v0.10.2476: tek güçlü altyapı olayı (OOMKilled), kapılardan muaf
+		ev.Detector == detPodOOM || // v0.10.2476: tek güçlü altyapı olayı (OOMKilled), kapılardan muaf
+		ev.Detector == detPodMemLeak { // v0.10.2515: kendi eğilim kuralı (trend.Steady), kapılardan muaf
 		return true
 	}
 	if !isConsumerLagEvent(ev) {
@@ -395,6 +396,9 @@ func regimeLimit(detector string, q chstore.MLQuality) time.Duration {
 	if detector == detTelemetryVolume {
 		return volMaxDuration
 	}
+	if detector == detPodMemLeak { // v0.10.2515: sızıntı saatlerce sürer; 6 sa rejim sınırı koşuyu keserdi
+		return leakMaxRun
+	}
 	return time.Duration(q.RegimeHours) * time.Hour
 }
 
@@ -419,7 +423,8 @@ func qualityFilter(evs []chstore.MLEvent, cfg chstore.MLConfig, tr *tracker, now
 		// dönse de etki kuralı "temiz" diyene dek sürer (dedektör uzatır); etki
 		// eşiği yalnız YENİ olayı süzer (aşağıdaki lag tabanıyla aynı ilke).
 		// v0.10.2382 (I5): etki kuralıyla açılmış consumer lag koşusu da öyle.
-		if !impactOK(ev.Baseline, ev.Observed, q) && !(impactRuleRun(ev) && tr.openRun(ev.ID, now, tick)) {
+		// v0.10.2515: pod_mem_leak kendi büyüme eşiğini (ml.memLeak) uygular; genel etki eşiği tekrar süzmez.
+		if !impactOK(ev.Baseline, ev.Observed, q) && !(impactRuleRun(ev) && tr.openRun(ev.ID, now, tick)) && ev.Detector != detPodMemLeak {
 			sup.Impact++
 			continue
 		}

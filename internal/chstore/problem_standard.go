@@ -556,7 +556,7 @@ func StandardizeProblem(p Problem, f StdFacts) ProblemStandard {
 	// Problem'inde de ölçülmüş bir gerçektir (işaretsiz eski satırda aynen "na").
 	vmDecides := k.vmDecides || (mlMarked && src == StdSourceVM && isREDFamily(k.family))
 	ratio := stdBreachRatio(p)
-	if p.Metric == MLOOMMetric { // v0.10.2476: Value/Threshold oran değil (kill / pod)
+	if p.Metric == MLOOMMetric || p.Metric == MLMemLeakMetric { // v0.10.2476 / v0.10.2515: Value/Threshold oran değil
 		ratio = 0
 	}
 	if k.family == StdFamilyException && p.Priority == "P1" {
@@ -570,6 +570,9 @@ func StandardizeProblem(p Problem, f StdFacts) ProblemStandard {
 	}
 	std.Impact = problemImpact(p, k, f, ratio)
 	if m, ok := oomImpact(p); ok { // v0.10.2476
+		std.Impact.Primary, std.Impact.Known = m, true
+	}
+	if m, ok := memLeakImpact(p); ok { // v0.10.2515
 		std.Impact.Primary, std.Impact.Known = m, true
 	}
 	head, hm := problemHeadline(p, k, std.Impact)
@@ -1020,6 +1023,9 @@ func problemEvidenceSentence(p Problem, k stdKindInfo, src string, hold bool) (s
 // problemNextStep — SAF.
 func problemNextStep(p Problem, k stdKindInfo) StdNextStep {
 	if ns, ok := mlOOMNextStep(p); ok { // v0.10.2476: OOMKilled pod manşeti
+		return ns
+	}
+	if ns, ok := mlMemLeakNextStep(p); ok { // v0.10.2515: bellek sızıntısı manşeti
 		return ns
 	}
 	svc := url.QueryEscape(p.Service)

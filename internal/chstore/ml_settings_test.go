@@ -205,7 +205,9 @@ func TestMLBaselineSettingOffAndOutOfHash(t *testing.T) {
 // 2026-11-21: HTTP client p95 / 5xx varsayılanlarına volumeExpr (hacim kapısı) → 1a0f9dc8b52cb747.
 // v0.10.2474: endpoint_impact (uç nokta etki olayı, varsayılan açık) → baa7cb6f02576e4b.
 // v0.10.2476: pod_oom (OOMKilled pod, varsayılan açık) → 862a7fe680935874.
-const mlDefaultHash1813 = "862a7fe680935874"
+// v0.10.2515: pod_mem_leak (varsayılan açık) + memLeak eşikleri → bd69d8170708d19c.
+// v0.10.2517: ml.memLeak.mode (varsayılan signal; tespit davranışını değiştirir) → 514920f3d3adbead.
+const mlDefaultHash1813 = "514920f3d3adbead"
 
 // v0.10.2020 — k8s ailesi: cAdvisor ifadeleri pod toplam satırını
 // (container="") ve duraklatma kabını (POD) süzer; KSM restart ifadesi

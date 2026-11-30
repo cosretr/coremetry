@@ -19,6 +19,7 @@ export const ML_DETECTOR_TR: Record<string, string> = {
   svc_response_time: 'Servis yanıt süresi', // v0.10.2385 (etki olayı I4: medyan + en yavaş %10)
   endpoint_impact: 'Uç nokta etkisi', // v0.10.2474 (uç nokta hata oranı + yanıt süresi; etki kuralı)
   pod_oom: 'OOMKilled pod', // v0.10.2476 (kube-state-metrics; iş yükü başına, servisin Problem'ine üye)
+  pod_mem_leak: 'Pod belleği düzenli artıyor', // v0.10.2515 (container working set eğilimi; OOM öncesi)
   svc_volume_spike: 'Servis hacmi sıçradı', // v0.10.2119 — evaluator yazar (24 sa / önceki 24 sa span sayısı)
   svc_telemetry_volume: 'Telemetri hacmi', // v0.10.2242 (Dilim B) — ML hacim dedektörü (istek başına span)
 };

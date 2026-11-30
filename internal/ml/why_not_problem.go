@@ -30,6 +30,11 @@ const (
 	WhySingleBelowRatio   = "single_below_ratio"   // tek sinyal, normalin N katının altında
 	WhySingleBelowCount   = "single_below_count"   // tek sinyal, taban 0 iken sayım N'in altında
 	WhySingleNotWorsening = "single_not_worsening" // tek sinyal, kötüleşme yönünde değil
+	// v0.10.2517 — pod belleği düzenli artıyor (pod_mem_leak) yalnız sinyal:
+	// kip sinyal (ne olurdu: WouldBe problem | signal) ya da kip problem'de
+	// kural dışı (Reason: no_limit | far | cap).
+	WhyLeakSignalMode = "leak_signal_mode"
+	WhyLeakSignal     = "leak_signal"
 )
 
 // WhyNotProblem — satırın durumu. Running: satır sürüyor mu (liste bölümü).
@@ -44,6 +49,35 @@ type WhyNotProblem struct {
 	Ratio      float64  `json:"ratio,omitempty"`
 	Count      float64  `json:"count,omitempty"`
 	Signals    []string `json:"signals,omitempty"`
+	// v0.10.2517 (pod_mem_leak): ne olurdu + gerçek sayılar (cümleyi arayüz kurar).
+	WouldBe  string  `json:"wouldBe,omitempty"`  // problem | signal
+	Priority string  `json:"priority,omitempty"` // olurdu önceliği (P3 | P2)
+	UsedPct  float64 `json:"usedPct,omitempty"`
+	EtaH     float64 `json:"etaH,omitempty"`
+	Reason   string  `json:"reason,omitempty"` // no_limit | far | cap
+}
+
+// leakWhyReason — kanıttaki sinyal nedeni → kod.
+var leakWhyReason = map[string]string{leakSigNoLimit: "no_limit", leakSigFar: "far", leakSigCap: "cap"}
+
+// leakWhy — SAF (v0.10.2517): üyeler arasında yalnız-sinyal bellek sızıntısı
+// olayı varsa durumu.
+func leakWhy(members []chstore.MLEvent, running bool) (WhyNotProblem, bool) {
+	for _, e := range members {
+		if !leakSignalOnly(e) {
+			continue
+		}
+		ev := leakEvidenceOf(e)
+		out := WhyNotProblem{Code: WhyLeakSignal, Running: running, Reason: leakWhyReason[ev.SignalReason], UsedPct: ev.UsedPct, EtaH: ev.ETAH}
+		if ev.Mode != chstore.MemLeakModeProblem {
+			out.Code, out.WouldBe = WhyLeakSignalMode, "signal"
+			if ev.WouldProblem {
+				out.WouldBe, out.Priority, out.Reason = "problem", ev.WouldPriority, ""
+			}
+		}
+		return out, true
+	}
+	return WhyNotProblem{}, false
 }
 
 // WhyNotInput — kapının dış girdileri + satır bağlamı.
@@ -77,6 +111,9 @@ func WhyNotProblemOf(members []chstore.MLEvent, in WhyNotInput) (WhyNotProblem, 
 	if svcPassed || (hasD && d.WouldOpen) {
 		out.Code = WhyGatePassed
 		return out, true
+	}
+	if lw, ok := leakWhy(members, in.Running); ok { // v0.10.2517
+		return lw, true
 	}
 	if !hasD {
 		return WhyNotProblem{}, false

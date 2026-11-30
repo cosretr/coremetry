@@ -33,6 +33,14 @@ describe('whyNotText', () => {
       'sürüyor · elendi: en az 100 çağrı gerekir', 'ongoing · filtered: needs at least 100 calls'],
     ['eski olay kısa, süre söylenmez', { code: 'legacy_short', running: true, minutes: 5, eligibleAt: at(3) },
       'sürüyor · henüz 5 dk sürmedi', 'ongoing · has not lasted 5 min yet'],
+    // v0.10.2517 — bellek sızıntısı sinyal kipi: ne olurdu
+    ['sızıntı, Problem olurdu', { code: 'leak_signal_mode', running: true, wouldBe: 'problem', priority: 'P2', usedPct: 91, etaH: 1.7 },
+      'sürüyor · Sinyal kipinde: Problem açılmaz — Problem olurdu (P2; limitin %91 kadarı dolu, limite yaklaşık 1,7 sa)',
+      'ongoing · Signal mode: no Problem is opened — would be a Problem (P2; 91% of the limit used, about 1.7 h to the limit)'],
+    ['sızıntı, sinyal kalırdı', { code: 'leak_signal_mode', running: true, wouldBe: 'signal', reason: 'no_limit' },
+      'sürüyor · Sinyal kipinde: Problem açılmaz — sinyal kalırdı (limit yok)', 'ongoing · Signal mode: no Problem is opened — would stay a signal (no limit)'],
+    ['sızıntı, problem kipinde tavan', { code: 'leak_signal', running: false, reason: 'cap' },
+      'bitti · Problem değil, yalnız sinyal (tavan)', 'ended · Not a Problem, signal only (cap reached)'],
     ['eski olay oranı', { code: 'legacy_below_ratio', running: false, ratio: 1.5 },
       'bitti · eşiğin altında kaldı (normalin 1,5 katı gerekir)', 'ended · stayed below the threshold (1.5× normal needed)'],
   ])('%s', (_n, w, tr, en) => {

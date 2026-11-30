@@ -2922,6 +2922,14 @@ export const TR: Record<string, string> = {
   'signals.why.running': 'sürüyor',
   'signals.why.ended_prefix': 'bitti',
   'signals.why.gate_passed': 'kapıdan geçti, bağlı açık Problem yok',
+  // v0.10.2517 — pod belleği düzenli artıyor (pod_mem_leak) yalnız sinyal
+  'signals.why.leak_mode_problem': 'Sinyal kipinde: Problem açılmaz — Problem olurdu ({p}; limitin {pct} kadarı dolu, limite yaklaşık {eta})',
+  'signals.why.leak_mode_signal': 'Sinyal kipinde: Problem açılmaz — sinyal kalırdı ({why})',
+  'signals.why.leak_signal': 'Problem değil, yalnız sinyal ({why})',
+  'signals.why.leak_signal_mode': 'Sinyal kipinde: Problem açılmaz',
+  'signals.why.leak.no_limit': 'limit yok',
+  'signals.why.leak.far': 'limite uzak',
+  'signals.why.leak.cap': 'tavan',
   'signals.why.ended': 'Problem şartı oluşmadı',
   'signals.why.batch': 'batch servisi, yalnız yük sinyali',
   'signals.why.single': 'tek sinyal, başka sinyal teyit etmedi',
@@ -3125,6 +3133,13 @@ export const TR: Record<string, string> = {
   'pd.text.conf': '%{p} güven',
   // v0.10.2510 — Problem detayı: düz "Ne oluyor" cümlesi, kapalı Ayrıntılar, ölçüm grafiği.
   'pd.plain.lag': 'Consumer {v} mesaj geride; normalde yaklaşık {n}.',
+  // v0.10.2515 — pod belleği düzenli artıyor (pod_mem_leak).
+  'pd.plain.memLeak': '{wl}: {who} düzenli artıyor — {win} saatte {from} → {to} (saatte +{rate});',
+  'pd.plain.memLeak.one': 'pod belleği',
+  'pd.plain.memLeak.many': '{tot} pod\'un {n} tanesinde bellek',
+  'pd.plain.memLeak.eta': 'bu hızla {lim} limitine yaklaşık {eta} içinde ulaşır.',
+  'pd.plain.memLeak.full': 'limitin {pct} kadarı dolu (limit {lim}).',
+  'pd.plain.memLeak.noLim': 'bellek limiti tanımlı değil.',
   'pd.plain.lagT': '{t} topic\'indeki consumer {v} mesaj geride; normalde yaklaşık {n}.',
   'pd.plain.lagTM': '{t} topic\'indeki (ve {more} topic daha) consumer {v} mesaj geride; normalde yaklaşık {n}.',
   'pd.plain.rtOp': '{op}: {m} {v}; normalde {n}{x}.',

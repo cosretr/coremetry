@@ -488,6 +488,10 @@ func computePriorityMsg(p Problem, nowNs int64, cfg ProblemPriorityConfig) (stri
 	if prio, why, m, ok := oomProblemPriority(p, nowNs, cfg); ok {
 		return prio, why, m
 	}
+	// v0.10.2515 — bellek sızıntısı Problem'i: kendi kuralı (P3 / P2, asla P1).
+	if prio, why, m, ok := memLeakProblemPriority(p); ok {
+		return prio, why, m
+	}
 
 	// v0.9.1194 — FIRTINA tanım gereği P1 (operatör-bildirimli + spec
 	// onayı). Genel merdiven burada YANLIŞ cevap verir: Value=9 servis /

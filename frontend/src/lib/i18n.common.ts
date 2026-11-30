@@ -33,6 +33,7 @@ export const EN_EAGER: Record<string, string> = {
   'mlDetector.svc_response_time': 'Service response time',
   'mlDetector.endpoint_impact': 'Endpoint impact',
   'mlDetector.pod_oom': 'OOMKilled pod',
+  'mlDetector.pod_mem_leak': 'Pod memory rising steadily', // v0.10.2515
   'mlDetector.svc_volume_spike': 'Service volume spiked',
   'mlDetector.svc_telemetry_volume': 'Telemetry volume',
   'clusters.fleet.head_one': '1 cluster: ',
@@ -163,6 +164,11 @@ export const EN_EAGER: Record<string, string> = {
   // v0.10.2476 — OOMKilled pod manşeti (iş yükü başına).
   'std.m.h.mlOom': '{wl} · pods killed at the memory limit (OOMKilled): {n} pods, {m} times in the last {win} min — limit {lim} Mi.',
   'std.m.h.mlOomNoLim': '{wl} · pods killed at the memory limit (OOMKilled): {n} pods, {m} times in the last {win} min.',
+  // v0.10.2515 — pod belleği düzenli artıyor (Go chstore MLPodMemLeakSentence; whoM iç içe).
+  'std.m.h.mlMemLeak': '{wl}: {whoM} rising steadily — {from} → {to} in {win} h (+{rate} per hour); at this rate it reaches the {lim} limit in about {etaSec}.',
+  'std.m.h.mlMemLeakFull': '{wl}: {whoM} rising steadily — {from} → {to} in {win} h (+{rate} per hour); {usedPct} of the {lim} limit is used.',
+  'std.m.h.mlMemLeakNoLim': '{wl}: {whoM} rising steadily — {from} → {to} in {win} h (+{rate} per hour); no memory limit is set.',
+  'std.m.memLeak.one': 'pod memory is', 'std.m.memLeak.many': 'memory in {n} of {tot} pods is',
   // v0.10.2475 — consumer lag Problem'i (Go chstore MLConsumerLagSentence / lagImpactText).
   'std.m.h.mlLag': '{svc} · Kafka consumer lag: normally ~{n} messages, now {v}.',
   'std.m.h.mlLagT': '{svc} · Kafka consumer lag: normally ~{n} messages, now {v} (topic {t}).',
@@ -224,6 +230,11 @@ export const EN_EAGER: Record<string, string> = {
   // v0.10.2476 — OOMKilled Problem'i: gerçek neden (oran yok).
   'std.m.prio.oomRepeat': 'OOMKilled {k} times in {win} min', 'std.m.prio.oomShare': '{n}/{t} pods ({pct}%) killed at the memory limit',
   'std.m.prio.oom': 'OOMKilled: {n}/{t} pods, {k} times in {win} min', 'std.m.imp.oom': '{n}/{t} pods OOMKilled, {k} times in {win} min',
+  // v0.10.2515 — bellek sızıntısı: gerçek neden (oran yok; asla P1).
+  'std.m.prio.memLeakSoon': 'memory reaches the limit in about {etaSec} at this rate ({usedPct} used)',
+  'std.m.prio.memLeakFull': '{usedPct} of the memory limit used and still rising',
+  'std.m.prio.memLeak': 'memory rising steadily: {usedPct} of the limit used, about {etaSec} to the limit',
+  'std.m.imp.memLeak': 'memory at {usedPct} of the limit, about {etaSec} to the limit',
   'std.m.prio.stale': 'critical open {h}h', 'std.m.prio.critical': 'critical', 'std.m.prio.warnSteady': 'warning steady',
   'std.m.prio.inc.declared': 'Declared incident', 'std.m.prio.inc.critical': 'Declared incident, critical',
   'std.m.prio.inc.warning': 'Declared incident, warning', 'std.m.prio.inc.criticalAck': 'Declared incident, critical — acknowledged',
@@ -269,6 +280,7 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.rec.config': 'Review the latest configuration / secret change made without an image change',
   'std.m.rec.configArgo': 'Review the latest configuration / secret change made without an image change (Argo {app}: {argo})',
   'std.m.rec.sat.oom': 'OOMKilled pods ({pods}): review the memory limit / leaks',
+  'std.m.rec.sat.memLeak': 'Pods with rising memory ({pods}): review the memory chart and the limit',
   'std.m.rec.sat.hot': 'Review resource usage of {pod} (CPU {cpu} / memory {mem} of limit) and scaling',
   'std.m.rec.sat.jvm': 'Review JVM heap pressure of {pod} (after GC {gc})',
   'std.m.rec.sat.generic': 'Review pod / node resource pressure and scaling',

@@ -69,7 +69,32 @@ const (
 	k8sDeletedService = "statement-service"
 	k8sDeletedPod     = "stmt-prod-3"
 	k8sDeletedAfter   = 10 * time.Minute
+
+	// v0.10.2515 — pod_mem_leak dedektörü için iki senaryo (yalnız simülatör
+	// açıkken): bir pod'da yavaş sızıntı (limitin %40'ından %95'ine 10 saatte,
+	// sonra container restart — döngü), başka bir iş yükünün bir pod'unda
+	// ısınıp DÜZLEŞEN bellek (önbellek; ilk ~2 saatte yükselip sabitlenir,
+	// dedektör AÇMAMALI). İlk tespit L (6 sa) + 30 dk sonra mümkün.
+	k8sLeakService    = "card-service"
+	k8sPlateauService = "fraud-service"
+	k8sLeakPeriod     = 10 * time.Hour
 )
+
+// k8sLeakAt — SAF: sızıntı pod'unun limitin payı olarak belleği ve restart
+// sayısı (döngü başına bir restart; bellek düşer).
+func k8sLeakAt(el time.Duration) (frac float64, restarts int) {
+	if el < 0 {
+		el = 0
+	}
+	cyc := el / k8sLeakPeriod
+	o := el % k8sLeakPeriod
+	return 0.40 + 0.55*float64(o)/float64(k8sLeakPeriod), int(cyc)
+}
+
+// k8sPlateauAt — SAF: ısınıp düzleşen bellek (limitin payı).
+func k8sPlateauAt(el time.Duration) float64 {
+	return 0.35 + 0.30*(1-math.Exp(-el.Minutes()/40))
+}
 
 // k8sProfile — dil başına kaynak profili (çekirdek, bayt).
 type k8sProfile struct {
@@ -95,6 +120,8 @@ const (
 	k8sRoleIncident
 	k8sRoleIdle
 	k8sRoleDeleted
+	k8sRoleLeak    // v0.10.2515
+	k8sRolePlateau // v0.10.2515
 )
 
 type k8sPod struct {
@@ -186,6 +213,12 @@ func buildK8sSim(svcs map[string]Service, start time.Time, sched k8sSchedule, lo
 			if n == k8sIncidentService && i == 1 && len(s.Pods) >= 3 {
 				role = k8sRoleIncident
 				sim.incident = pod
+			}
+			if i == 0 && n == k8sLeakService {
+				role = k8sRoleLeak
+			}
+			if i == 0 && n == k8sPlateauService {
+				role = k8sRolePlateau
 			}
 			add(s, pod, role)
 		}
@@ -284,6 +317,11 @@ func (sim *k8sSim) sample(p *k8sPod, el time.Duration, rate, lat float64) k8sPod
 		if !st.ready { // endpoints'ten çıktı: trafik kardeşlere
 			s.rxBps, s.txBps = s.rxBps*0.05, s.txBps*0.05
 		}
+	case k8sRoleLeak: // v0.10.2515: düzenli sızıntı (küçük dalga gürültü olarak kalır)
+		f, r := k8sLeakAt(el)
+		s.mem, s.restarts = f*p.prof.memLim*(0.99+0.02*(wave-1)), r
+	case k8sRolePlateau: // v0.10.2515: ısınıp düzleşen
+		s.mem = k8sPlateauAt(el) * p.prof.memLim
 	}
 	s.thr = clamp01(s.thr)
 	return s
@@ -395,6 +433,8 @@ func (sim *k8sSim) tick(now time.Time, buf *bytes.Buffer) int {
 		for _, ph := range [...]string{"Pending", "Running", "Succeeded", "Failed", "Unknown"} {
 			w.add("kube_pod_status_phase", b2f(ph == "Running"), append(append([]string(nil), ksm...), "phase", ph)...)
 		}
+		// v0.10.2515: pod başlangıcı (pod_mem_leak ısınma süzgeci) — simülatörden 2 gün önce
+		w.add("kube_pod_start_time", float64(sim.start.Add(-48*time.Hour).Unix()), ksm...)
 		w.add("kube_pod_container_status_ready", b2f(s.ready), ksmC...)
 		w.add("kube_pod_container_status_restarts_total", float64(s.restarts), ksmC...)
 		if s.lastKill >= 0 {

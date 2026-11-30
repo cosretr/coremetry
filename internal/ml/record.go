@@ -41,6 +41,11 @@ const (
 	// SeriesKindOccurrence — sayısal serisi olmayan dedektör (new_template,
 	// rare_error_code): seri/tepe/onset kuralları uygulanmaz (audit §9 S19).
 	SeriesKindOccurrence = "occurrence"
+	// SeriesKindTrend — v0.10.2515 (pod_mem_leak): eğilim kaydı. Bant bir
+	// sapma bandı değil sınırdır ([0, bellek limiti]); olay pencerenin
+	// BAŞINDAN beri sürer → onset = snapshot'ın ilk noktası (bant dışında
+	// olması aranmaz). Tepe, tespit değeri ve bant eşleşmesi kuralları aynen.
+	SeriesKindTrend = "trend"
 )
 
 // Doğrulayıcı sınırları (audit §9 "Snapshot boyutu ve sınır"). Kod sabiti (K2).
@@ -302,7 +307,9 @@ func validateSnapshot(r EventRecord) []RecordViolation {
 	if !sameValue(r.ValueAtDetection, sn.V[det]) {
 		add(RuleDetectionValue, "tespit anı değeri %s ≠ seri %s", fmtNum(r.ValueAtDetection), fmtNum(sn.V[det]))
 	}
-	if len(sn.Lo) == n && len(sn.Hi) == n {
+	if len(sn.Lo) == n && len(sn.Hi) == n && r.Series.Kind == SeriesKindTrend {
+		out = append(out, trendOnsetAndBand(r, from, det)...)
+	} else if len(sn.Lo) == n && len(sn.Hi) == n {
 		out = append(out, onsetAndBand(r, from, det)...)
 	} else {
 		add(RuleBandMatches, "snapshot bandı yok")
@@ -326,6 +333,22 @@ func onsetAndBand(r EventRecord, from, det int) []RecordViolation {
 	}
 	if !sameValue(sn.Lo[det], r.Baseline.Lo) || !sameValue(sn.Hi[det], r.Baseline.Hi) {
 		out = append(out, RecordViolation{RuleBandMatches, fmt.Sprintf("snapshot bandı [%s, %s] ≠ alarm bandı [%s, %s] (%s)",
+			fmtNum(sn.Lo[det]), fmtNum(sn.Hi[det]), fmtNum(r.Baseline.Lo), fmtNum(r.Baseline.Hi), r.Baseline.Method)})
+	}
+	return out
+}
+
+// trendOnsetAndBand — v0.10.2515: eğilim kaydı (SeriesKindTrend) — onset
+// pencerenin başı (snapshot'ın ilk noktası); tespit anındaki bant = alarm
+// bandı (bellek limiti).
+func trendOnsetAndBand(r EventRecord, from, det int) []RecordViolation {
+	var out []RecordViolation
+	sn := r.Snapshot
+	if from != 0 {
+		out = append(out, RecordViolation{RuleOnsetFromSerie, "eğilim kaydında onset pencerenin başı (snapshot'ın ilk noktası) olmalı"})
+	}
+	if !sameValue(sn.Lo[det], r.Baseline.Lo) || !sameValue(sn.Hi[det], r.Baseline.Hi) {
+		out = append(out, RecordViolation{RuleBandMatches, fmt.Sprintf("snapshot bandı [%s, %s] ≠ eşik bandı [%s, %s] (%s)",
 			fmtNum(sn.Lo[det]), fmtNum(sn.Hi[det]), fmtNum(r.Baseline.Lo), fmtNum(r.Baseline.Hi), r.Baseline.Method)})
 	}
 	return out

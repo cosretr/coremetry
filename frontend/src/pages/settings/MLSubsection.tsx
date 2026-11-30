@@ -57,6 +57,14 @@ export const ML_METRIC_DETECTORS: { id: string; label: string; hint: string }[] 
   { id: 'metric_k8s', label: 'Kubernetes', hint: 'CPU, bellek, restart (pod → servis toplanır)' },
   // v0.10.2476 — tek güçlü altyapı olayı (aile değil, ifadesi yok); varsayılan açık.
   { id: 'pod_oom', label: 'OOMKilled pod', hint: 'Remote Cluster kube-state-metrics: restart sayacı son tikte arttı VE son sonlanma nedeni OOMKilled (neden tek başına tetiklemez). İş yükü başına tek olay (pod → iş yükü → servis entity modelinden), servisin tek Problem\'ine üye olur, açık Problem yoksa açar. P2; 30 dk\'da en az 3 kill ya da en az 2 pod\'lu iş yükünde pod\'ların en az yarısı 15 dk\'da → P1 (tek replika yalnız tekrarla). Cluster başına tik başına 1 anlık sorgu, kill varsa +1' },
+  // v0.10.2515 — belleği düzenli artan pod (OOM öncesi); varsayılan açık. Eşikler ml.memLeak.
+  { id: 'pod_mem_leak', label: 'Bellek sızıntısı (pod)', hint: 'Remote Cluster container working set: 6 saatte en az %20 ve 100 MiB büyüyen, restart etmemiş pod; doğrusal uyum R² ≥ 0,85, üçte birler artan, son üçte bir hâlâ yükseliyor, tek basamak değil; art arda 2 değerlendirme (15 dk). Limit var ve limite ≤ 24 sa ya da limitin ≥ %80\'i dolu → Problem (P3; ≤ 2 sa ya da ≥ %90 → P2; asla P1), aksi sinyal. Cluster başına en çok 10 Problem. Cluster başına değerlendirmede 1 anlık + aday varsa 1 aralık sorgusu' },
+];
+
+// v0.10.2517 — bellek sızıntısı kipi (operatör kararı: önce sinyal; alan yok = signal).
+const MEMLEAK_MODE: { label: string; hint: string; options: { value: 'signal' | 'problem'; label: string }[] }[] = [
+  { label: 'Kip', hint: 'Sinyal: yalnız Sinyaller sekmesine yazılır, Problem ve bildirim yok; satırda ne olurdu (Problem olurdu P3/P2 ya da sinyal kalırdı) görünür. Problem: kurala uyan iş yükü servis Problem\'i açar ve diğer servis Problem\'leri gibi bildirim gönderir.',
+    options: [{ value: 'signal', label: 'Sinyal (varsayılan)' }, { value: 'problem', label: 'Problem' }] },
 ];
 
 const H3 = 'mt-4 mb-1 text-[length:var(--fs-md)] font-semibold';
@@ -170,11 +178,20 @@ export function MLSubsection() {
           {([['Log dedektörleri', ML_LOG_DETECTORS], ['Trace dedektörleri', ML_TRACE_DETECTORS], ['Metrik aileleri', ML_METRIC_DETECTORS]] as const).map(([title, list]) => (<div key={title}>
           <h3 className={H3}>{title}</h3>
           <div className="mt-2 grid gap-2">
-            {list.map(d => (
-              <CheckboxField key={d.id} checked={cfg.detectors[d.id] === true} disabled={!cfg.enabled}
+            {list.map(d => (<div key={d.id}>
+              <CheckboxField checked={cfg.detectors[d.id] === true} disabled={!cfg.enabled}
                 onCheckedChange={v => setCfg({ ...cfg, detectors: { ...cfg.detectors, [d.id]: v } })}
                 label={<>{d.label}<PrecisionBadge view={pview} detector={d.id} /></>} hint={d.id.startsWith('metric_') ? `${d.hint} · ${metricSourceLabel(sources[d.id], cfg.enabled && cfg.detectors[d.id] === true)}` : d.hint} />
-            ))}
+              {/* v0.10.2517 — bellek sızıntısı kipi; alan yok = signal (operatör kararı: önce sinyal). */}
+              {d.id === 'pod_mem_leak' && MEMLEAK_MODE.map(m => (
+                <SelectField key="mode" className="ml-6 mt-1" controlClassName="max-w-[220px]" label={m.label} hint={m.hint} data-testid="ml-memleak-mode"
+                  disabled={!cfg.enabled || cfg.detectors[d.id] !== true}
+                  value={cfg.memLeak?.mode === 'problem' ? 'problem' : 'signal'}
+                  onChange={e => setCfg({ ...cfg, memLeak: { ...cfg.memLeak, mode: e.target.value === 'problem' ? 'problem' : 'signal' } })}>
+                  {m.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </SelectField>
+              ))}
+            </div>))}
           </div>
           </div>))}
 
