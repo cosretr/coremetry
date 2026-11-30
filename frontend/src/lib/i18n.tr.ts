@@ -1222,6 +1222,7 @@ export const TR: Record<string, string> = {
   'ai.tn.logs.reason.timeout': 'zaman aşımı',
   'ai.tn.logs.reason.error': 'okuma hatası',
   'ai.tn.logs.nostore': 'Log deposu yapılandırılmamış',
+  'ai.tn.logs.spansOnly': 'karar yalnız span\'lere dayanıyor',
   'ai.tn.chain': 'Hata zinciri',
   'ai.tn.critical': 'Kritik yol',
   'ai.tn.hop.source': 'kaynak',

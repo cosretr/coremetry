@@ -145,8 +145,14 @@ describe('traceChain', () => {
 
   it('log okuması düştüyse neden yazılır (zaman aşımı / okuma hatası)', () => {
     const failed = { ...VIEW, logState: 'failed' as const, logRows: 0, logIndex: [], logsReviewed: undefined };
-    expect(html(TEXT, { ...failed, logReason: 'timeout' })).toContain('Logs could not be read (timeout)');
-    expect(html(TEXT, { ...failed, logReason: 'error' })).toContain('Logs could not be read (read error)');
+    const h = html(TEXT, { ...failed, logReason: 'timeout' });
+    // TEK satır, arayüz dilinde; modelin log cümlesi ve ikinci bir not çizilmez.
+    expect(h).toContain('Logs could not be read (timeout); the verdict rests on spans only.');
+    expect(h.match(/Logs could not be read/g)).toHaveLength(1);
+    expect(h).not.toContain('4 satır tek akışı gösteriyor');
+    expect(html(TEXT, { ...failed, logReason: 'error' })).toContain('Logs could not be read (read error); the verdict rests on spans only.');
     expect(html(TEXT, { ...failed, logReason: 'nostore' })).not.toContain('(timeout)');
+    // Log okunduysa modelin cümlesi durur.
+    expect(html(TEXT, VIEW)).toContain('4 satır tek akışı gösteriyor');
   });
 });

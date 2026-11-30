@@ -76,6 +76,12 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
   const fallback = !busy && !c.paras.length && !!view?.fallback;
   const logsHref = traceHref(traceId, { tab: 'logs' });
   const logsNote = view ? traceLogsNote(view) : null;
+  // v0.10.2516 — log okunamadıysa / yoksa TEK satır, arayüz dilinde ve gövde boyutunda: modelin aynı şeyi
+  // söyleyen Türkçe cümlesi ile arayüzün notu üst üste çıkıyordu (İngilizce arayüzde karışık dil).
+  const logsMissing = !!logsNote && (logsNote.kind === 'none' || logsNote.kind === 'failed' || logsNote.kind === 'nostore');
+  const logsNoteText = logsNote ? fill(tr(`ai.tn.logs.${logsNote.kind}`), {
+    n: 'total' in logsNote ? logsNote.total : 0, m: logsNote.kind === 'some' ? logsNote.sent : 0,
+  }) + (logsNote.kind === 'failed' && view?.logReason && view.logReason !== 'nostore' ? ` (${tr(`ai.tn.logs.reason.${view.logReason}`)})` : '') : '';
   const other = view ? traceOtherEvidence(view) : null;
   const flow = view?.flow ?? [];
   return (
@@ -129,7 +135,8 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
       {(!!c.logs || !!decisive.length || !!view) && (
         <div className="cx-evidence" data-tc-logs="" style={SECTION}>
           <span className="cx-verdict-k">{tr('ai.tc.logs')}</span>
-          {c.logs && <p className="cm-md-p" style={{ margin: '4px 0 0' }}><HlText text={c.logs} /></p>}
+          {c.logs && !logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }}><HlText text={c.logs} /></p>}
+          {logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }} data-tc-logsmissing="">{logsNoteText}; {tr('ai.tn.logs.spansOnly')}.</p>}
           {decisive.length > 0 && (
             <ul style={LIST} data-tc-decisive="">
               {decisive.map(l => <li key={l.id}><LogRow l={l} /></li>)}
@@ -137,9 +144,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
           )}
           {view && (
             <div className="field-hint" data-tc-logsnote={logsNote?.kind ?? ''}>
-              {logsNote && <span>{fill(tr(`ai.tn.logs.${logsNote.kind}`), {
-                n: 'total' in logsNote ? logsNote.total : 0, m: logsNote.kind === 'some' ? logsNote.sent : 0,
-              })}{logsNote.kind === 'failed' && view.logReason && view.logReason !== 'nostore' ? ` (${tr(`ai.tn.logs.reason.${view.logReason}`)})` : ''} · </span>}
+              {logsNote && !logsMissing && <span>{logsNoteText} · </span>}
               <Link to={logsHref}>{tr('ai.tn.openLogs')}</Link>
             </div>
           )}

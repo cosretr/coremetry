@@ -1194,6 +1194,7 @@ export const EN: Record<string, string> = {
   'ai.tn.logs.reason.timeout': 'timeout',
   'ai.tn.logs.reason.error': 'read error',
   'ai.tn.logs.nostore': 'No log backend is configured',
+  'ai.tn.logs.spansOnly': 'the verdict rests on spans only',
   'ai.tn.chain': 'Error chain',
   'ai.tn.critical': 'Critical path',
   'ai.tn.hop.source': 'source',

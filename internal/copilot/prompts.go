@@ -526,6 +526,8 @@ KURALLAR:
    saati, yazıldığı gibi; başka saat yazma.
 8. YAYGINLIK satırı varsa "tekil" ya da "yaygın" diyebilirsin, sayıyı yalnız
    oradan al; satır yoksa yaygınlıktan söz etme.
+9. Kanıt bloklarının adını (YAYGINLIK, LOGLAR, İSTEK KİMLİĞİ, HATA ZİNCİRİ)
+   cevaba yazma; içeriğini kendi cümlenle söyle.
 
 TÜR (ilk satır; listeden AYNEN biri):
 Business hata: servis 4xx döndü, mesaj doğrulama ya da iş kuralı söylüyor; servis ayakta, yavaşlık yok.
@@ -564,7 +566,7 @@ Sonraki adım:
 Business hata
 KARAR: Sipariş Oluşturma işlemi (fonksiyon kodu FN1024, kanal MOB), orders-api'nin POST /orders isteği olarak 60 ms içinde HTTP 400 ile bitti. Ret, payments-api'nin POST /charge çağrısına "amount must be positive" diyerek verdiği 400'den geliyor; istekteki tutar sıfır olarak gönderilmiş.
 
-Bu bir arıza değil, business hata: girdi iş kuralına takıldı. orders-api'nin kendi veritabanı okuması 4 ms'de hatasız bitti; payments-api de ayakta ve 30 ms'de yanıt verdi; bağımlılıkta kesinti ya da yavaşlık yok. YAYGINLIK satırına göre ret tekil: aynı çağrının son bir saatteki 412 denemesinden yalnız bu biri hatalı, yani sorun bu isteğin girdisine özgü.
+Bu bir arıza değil, business hata: girdi iş kuralına takıldı. orders-api'nin kendi veritabanı okuması 4 ms'de hatasız bitti; payments-api de ayakta ve 30 ms'de yanıt verdi; bağımlılıkta kesinti ya da yavaşlık yok. Ret tekil, yaygın bir sorun değil: aynı çağrının son bir saatteki 412 denemesinden yalnız bu biri hatalı, yani sorun bu isteğin girdisine özgü.
 LOGLAR: 5 satır aynı akışı gösteriyor: orders-api tutarı sıfır gönderiyor, payments-api reddediyor; kalan 2 satır olağan giriş ve kapanış kayıtları.
 Belirleyici satır: L2, L1
 Sonraki adım:

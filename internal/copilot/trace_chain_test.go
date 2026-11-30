@@ -82,3 +82,24 @@ func TestTraceChainPromptContract(t *testing.T) {
 		t.Error("anlatım kod eki değişmemeli")
 	}
 }
+
+// v0.10.2516 — prod (qwen): karar "YAYGINLIK verisine göre …" diye kanıt bloğunun
+// adını cümleye taşıdı; örnek metin de aynısını yapıyordu. Kural + örnek.
+func TestTraceChainPromptDoesNotNameEvidenceBlocks(t *testing.T) {
+	p := SystemPromptTraceChain()
+	if !strings.Contains(p, "Kanıt bloklarının adını (YAYGINLIK, LOGLAR, İSTEK KİMLİĞİ, HATA ZİNCİRİ)") {
+		t.Fatal("kural 9 (blok adını cevaba yazma) istemde yok")
+	}
+	i := strings.Index(p, "ÖRNEK")
+	if i < 0 {
+		t.Fatal("ÖRNEK yok")
+	}
+	ex := p[i:]
+	if j := strings.Index(ex, "Belirleyici satır:"); j > 0 {
+		for _, bad := range []string{"YAYGINLIK", "İSTEK KİMLİĞİ", "HATA ZİNCİRİ"} {
+			if strings.Contains(ex[:j], bad) {
+				t.Errorf("örnek cevap kanıt bloğunun adını yazıyor: %s", bad)
+			}
+		}
+	}
+}
