@@ -221,9 +221,10 @@ func TestTraceNarrativeCtxThinkingAndCap(t *testing.T) {
 	if copilot.ThinkSurfaceOf(ctx) != copilot.ThinkTraceNarrative || copilot.AnswerCapOf(ctx) != traceNarrativeMaxTokens {
 		t.Fatalf("yüzey %s tavan %d", copilot.ThinkSurfaceOf(ctx), copilot.AnswerCapOf(ctx))
 	}
+	// v0.10.2503 — bölümlü biçimin yüzeyi (trace) de varsayılan kapalı (yalnız varsayılan tablosu).
 	if copilot.DefaultThinkingModes()[string(copilot.ThinkTraceNarrative)] != copilot.ThinkModeOff ||
-		copilot.DefaultThinkingModes()[string(copilot.ThinkTrace)] != copilot.ThinkModeOn {
-		t.Fatal("anlatım düşünmesi varsayılan kapalı, bölümlü açık")
+		copilot.DefaultThinkingModes()[string(copilot.ThinkTrace)] != copilot.ThinkModeOff {
+		t.Fatal("trace açıklaması düşünmesi varsayılan kapalı (anlatım ve bölümlü)")
 	}
 }
 

@@ -95,3 +95,31 @@ func TestShellFeaturesCarriesEntityTrioFlag(t *testing.T) {
 		}
 	}
 }
+
+// v0.10.2503 (operatör: "Aç") — ayar hiç yüklenmemiş / blob yokken kabuk
+// bayrağı AÇIK; yönetici PUT ile kapatınca kapalı (anahtar durur).
+func TestEntityViewDefaultOnInShellAndSwitchStillTurnsOff(t *testing.T) {
+	c, _ := cache.NewNoop()
+	s := &Server{cache: c, l1: newL1Cache(16), stats: newCacheStats(), auditQ: make(chan chstore.AuditEntry, 16)}
+	st := &entityViewFakeStore{}
+	prevStore := entityViewStoreOf
+	entityViewStoreOf = func(*Server) entityViewStore { return st }
+	t.Cleanup(func() { entityViewStoreOf = prevStore })
+	prev := chstore.CurrentEntityView()
+	t.Cleanup(func() { chstore.SetEntityView(prev) })
+	chstore.SetEntityView(chstore.DefaultEntityView())
+	if got := shellFeatures(false)["entityTrio"]; got != true {
+		t.Fatalf("varsayılan kabuk bayrağı açık olmalı: %v", got)
+	}
+	mux := http.NewServeMux()
+	s.registerEntityViewSettingsRoutes(mux)
+	if w := rulesDo(mux, "GET", "/api/settings/entity-view", "", auth.RoleViewer, ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"newView":true`) {
+		t.Fatalf("varsayılan GET %d: %s", w.Code, w.Body)
+	}
+	if w := rulesDo(mux, "PUT", "/api/settings/entity-view", `{"newView":false}`, auth.RoleAdmin, ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"newView":false`) {
+		t.Fatalf("admin PUT %d: %s", w.Code, w.Body)
+	}
+	if st.saved.NewView || shellFeatures(false)["entityTrio"] != false {
+		t.Fatalf("kapatılan görünüm kapalı kalmalı: %+v", st.saved)
+	}
+}

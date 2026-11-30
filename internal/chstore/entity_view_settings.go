@@ -4,12 +4,17 @@ package chstore
 // "yeni görünümü" (frontend features/entityTrio) için kurulum anahtarı —
 // system_settings `ui.entityView` blobu:
 //
-//	{"newView":true,"updatedBy":"…","updatedAt":"…"}
+//	{"newView":true,"defaultsRev":1,"updatedBy":"…","updatedAt":"…"}
 //
-// Varsayılan (blob yok, alan yok, bozuk blob ilk okumada): newView=FALSE —
-// üç rota klasik sayfaları çizer, bugünkü davranış bayt bayt. true = aynı üç
-// rota (/service, /endpoint, /pod) yeni sayfaları çizer; tarayıcı başına
-// "Klasik görünüm" tercihi istemcide (localStorage), sunucu onu bilmez.
+// v0.10.2503 (operatör 2026-11-29: "Aç") — varsayılan newView=TRUE: blob yok,
+// alan yok ya da hiç yüklenmemişken üç rota (/service, /endpoint, /pod) yeni
+// sayfaları çizer. Mevcut kurulum BİR KEZ açık okunur: kuşağı
+// (defaultsRev < entityViewDefaultsRev) eski blobun saklı newView değeri
+// okunmaz (v0.10.2498–2500 varsayılanı kapalıydı; o blobdaki false seçim mi
+// varsayılan mı ayırt edilemez). İlk yazım kuşağı damgalar; sonraki yönetici
+// seçimi (kapalı dahil) saklanır ve okunur. Anahtar durur: false = klasik
+// sayfalar. Tarayıcı başına "Klasik görünüm" tercihi istemcide
+// (localStorage), sunucu onu bilmez. Emsal: cosreDefaultsRev.
 //
 // Neden derleme bayrağı değil (prototip VITE_ENTITY_TRIO idi): derleme
 // bayrağı release imajına hiç girmedi — operatör prod'da yeni görünüme
@@ -21,8 +26,8 @@ package chstore
 // api/entity_view_settings.go (admin PUT + audit). İstemciye oturum gövdesinin
 // `features.entityTrio` alanıyla gider (api.shellFeatures) — ek istek yok.
 //
-// Geri alma: `{"newView":false}` yaz ya da revert — blob okuyansız kalırsa
-// zararsız.
+// Geri alma: Ayarlar › Branding'deki kutuyu kapat (PUT kuşağı damgalar) ya
+// da revert — blob okuyansız kalırsa zararsız.
 
 import (
 	"context"
@@ -36,22 +41,34 @@ import (
 // EntityViewKey — system_settings anahtarı.
 const EntityViewKey = "ui.entityView"
 
+// entityViewDefaultsRev — varsayılan kuşağı: 0 = v0.10.2498–2500 (kapalı),
+// 1 = v0.10.2503 (açık).
+const entityViewDefaultsRev = 1
+
 // EntityViewSettings — blob.
 type EntityViewSettings struct {
-	NewView   bool      `json:"newView"`
-	UpdatedBy string    `json:"updatedBy,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt,omitzero"`
+	NewView bool `json:"newView"`
+	// DefaultsRev — değerin yazıldığı varsayılan kuşağı; SaveEntityView her
+	// yazımda entityViewDefaultsRev yazar.
+	DefaultsRev int       `json:"defaultsRev,omitempty"`
+	UpdatedBy   string    `json:"updatedBy,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt,omitzero"`
+}
+
+// DefaultEntityView — blob yokken geçerli ayar: yeni görünüm AÇIK (v0.10.2503).
+func DefaultEntityView() EntityViewSettings {
+	return EntityViewSettings{NewView: true, DefaultsRev: entityViewDefaultsRev}
 }
 
 var entityViewCur atomic.Pointer[EntityViewSettings]
 
 // CurrentEntityView — süreç-içi son yüklenen ayar (CH okuması değil). Hiç
-// yüklenmediyse sıfır değer: yeni görünüm KAPALI.
+// yüklenmediyse varsayılan: yeni görünüm AÇIK.
 func CurrentEntityView() EntityViewSettings {
 	if a := entityViewCur.Load(); a != nil {
 		return *a
 	}
-	return EntityViewSettings{}
+	return DefaultEntityView()
 }
 
 // SetEntityView — yazımdan sonra bu pod'u hemen günceller.
@@ -60,23 +77,40 @@ func SetEntityView(a EntityViewSettings) {
 	entityViewCur.Store(&a)
 }
 
-// parseEntityView — SAF: boş blob varsayılan (kapalı); yalnız açık `true`
-// açar. Bozuk blob ok=false (çağıran son değeri korur).
+// parseEntityView — SAF: boş blob ve alanı taşımayan blob varsayılan (açık).
+// Kuşağı eski blobun saklı değeri okunmaz (bir kez açık; o yazımın "son
+// değiştiren" bilgisi de taşınmaz — yürürlükteki değer o yazımın değil).
+// Kuşağı damgalı blobda yazılı değer kazanır. Bozuk blob ok=false (çağıran
+// son değeri korur).
 func parseEntityView(raw []byte) (EntityViewSettings, bool) {
 	if len(raw) == 0 {
-		return EntityViewSettings{}, true
+		return DefaultEntityView(), true
 	}
-	var in EntityViewSettings
+	var in struct {
+		NewView     *bool     `json:"newView"`
+		DefaultsRev int       `json:"defaultsRev"`
+		UpdatedBy   string    `json:"updatedBy"`
+		UpdatedAt   time.Time `json:"updatedAt"`
+	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return EntityViewSettings{}, false
 	}
-	in.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
-	return in, true
+	out := DefaultEntityView()
+	if in.DefaultsRev < entityViewDefaultsRev {
+		return out, true
+	}
+	if in.NewView != nil {
+		out.NewView = *in.NewView
+	}
+	out.UpdatedBy, out.UpdatedAt = strings.TrimSpace(in.UpdatedBy), in.UpdatedAt
+	return out, true
 }
 
-// SaveEntityView — yazar ve bu pod'a yayınlar.
+// SaveEntityView — yazar ve bu pod'a yayınlar. newView omitempty değildir:
+// kapalı değer blobda açıkça false kalır.
 func (s *Store) SaveEntityView(ctx context.Context, a EntityViewSettings) (EntityViewSettings, error) {
 	a.UpdatedBy = strings.TrimSpace(a.UpdatedBy)
+	a.DefaultsRev = entityViewDefaultsRev // v0.10.2503 — bundan sonra saklı değer operatörün seçimi
 	raw, err := json.Marshal(a)
 	if err != nil {
 		return EntityViewSettings{}, err

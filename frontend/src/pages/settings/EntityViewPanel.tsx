@@ -1,7 +1,8 @@
 // EntityViewPanel.tsx — v0.10.2498. Ayarlar › Branding: servis / endpoint / pod
 // sayfalarının "yeni görünüm" kurulum anahtarı (system_settings ui.entityView).
 // GET /api/settings/entity-view her rol (viewer salt-okunur GÖRÜR), PUT admin +
-// audit (sunucu kapısı esas — canEdit yalnız kutuyu kilitler). Varsayılan KAPALI.
+// audit (sunucu kapısı esas — canEdit yalnız kutuyu kilitler). Varsayılan AÇIK
+// (v0.10.2503; değer sunucudan gelir, kutu kapatınca klasik sayfalar çizilir).
 // Kutu tıklanınca hemen kaydeder (AiGeneralQuestionsPanel duruşu); okuma React Query, polling yok.
 // Kabuk bayrağı oturum gövdesinden okur: değişiklik açık sekmelerde sayfa
 // yenilenince geçerli olur (panel bunu söyler).

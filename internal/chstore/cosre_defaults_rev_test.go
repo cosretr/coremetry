@@ -11,6 +11,8 @@ package chstore
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -53,7 +55,7 @@ func TestCosreDefaultsRev(t *testing.T) {
 	}
 
 	// Aynı blob, kuşak damgalı: yazılı değerler operatörün seçimidir.
-	stamped := strings.Replace(old, `{"state":false`, `{"defaultsRev":1,"state":false`, 1)
+	stamped := strings.Replace(old, `{"state":false`, `{"defaultsRev":2,"state":false`, 1)
 	if got, ok := parseCosreConversation([]byte(stamped)); !ok || !cosreLoopIsAllOff(got) {
 		t.Fatalf("damgalı blobda yazılı kapalı değerler okunmalı: %+v", got)
 	}
@@ -90,12 +92,18 @@ func TestCosreDefaultsRevAppliesOnceThenAdminChoicesPersist(t *testing.T) {
 	if !cosreLoopDefaultsOn(cur) {
 		t.Fatalf("boot: eski kuşak blob yeni varsayılanları almalı: %+v", cur)
 	}
+	// v0.10.2503 — kuşak 1 blobu (v0.10.2497–2500 yazdı) da aynı yoldan geçer.
+	old.DefaultsRev = 1
+	rev1Blob, _ := json.Marshal(old)
+	if cur = load(rev1Blob); !cosreLoopDefaultsOn(cur) {
+		t.Fatalf("boot: kuşak 1 blobu önerilen değerleri almalı: %+v", cur)
+	}
 	// Yönetici PUT'u: bellekteki ayar + tek alan (api mergeCosreConversationPut'un yaptığı).
 	next := cur
 	next.LoopFirst, next.StuckHint = CosreLoopFirstOff, false
 	next.DefaultsRev = cosreDefaultsRev // SaveCosreConversation'ın damgası
 	saved, _ := json.Marshal(next)
-	if !strings.Contains(string(saved), `"defaultsRev":1`) || !strings.Contains(string(saved), `"loopFirst":"off"`) || !strings.Contains(string(saved), `"stuckHint":false`) {
+	if !strings.Contains(string(saved), fmt.Sprintf(`"defaultsRev":%d`, cosreDefaultsRev)) || !strings.Contains(string(saved), `"loopFirst":"off"`) || !strings.Contains(string(saved), `"stuckHint":false`) {
 		t.Fatalf("yazılan blob kuşağı ve kapalı değerleri taşımalı: %s", saved)
 	}
 	SetCosreConversation(DefaultCosreConversation())
@@ -116,9 +124,12 @@ func TestCosreFastThinkingThreeState(t *testing.T) {
 		t.Fatal("varsayılan açık olmalı")
 	}
 	for name, raw := range map[string]string{
-		"eski kuşak, alan yok":  `{"state":true,"stuckHint":false}`,
-		"yeni kuşak, alan yok":  `{"defaultsRev":1,"state":true,"stuckHint":false,"toolTransport":"v2"}`,
-		"yeni kuşak, açık true": `{"defaultsRev":1,"fastThinking":true}`,
+		"eski kuşak, alan yok":      `{"state":true,"stuckHint":false}`,
+		"yeni kuşak, alan yok":      `{"defaultsRev":2,"state":true,"stuckHint":false,"toolTransport":"v2"}`,
+		"yeni kuşak, açık true":     `{"defaultsRev":2,"fastThinking":true}`,
+		"kuşaksız, yazılı false":    `{"fastThinking":false}`,                 // v0.10.2503 — kuşak 2 listesinde: bir kez açık
+		"kuşak 1, yazılı false":     `{"defaultsRev":1,"fastThinking":false}`, // v0.10.2499–2500 blobu
+		"kuşak 1, diğer alan kalır": `{"defaultsRev":1,"fastThinking":false,"state":false}`,
 	} {
 		if got, ok := parseCosreConversation([]byte(raw)); !ok || !got.FastThinking {
 			t.Fatalf("%s: açık okunmalı: %+v", name, got)
@@ -133,13 +144,9 @@ func TestCosreFastThinkingThreeState(t *testing.T) {
 	if got, ok := parseCosreConversation(raw); !ok || got.FastThinking {
 		t.Fatalf("yazılı false kapalı okunmalı: %+v", got)
 	}
-	// Eski kuşak blobda yazılı false da operatörün seçimidir (alan kuşak listesinde değil).
-	if got, ok := parseCosreConversation([]byte(`{"fastThinking":false}`)); !ok || got.FastThinking {
-		t.Fatalf("kuşaksız blobda yazılı false kapalı okunmalı: %+v", got)
-	}
 }
 
-// v0.10.2501 — skillMode üç durum: alan yok / bilinmeyen değer = server
+// v0.10.2503 — skillMode üç durum: alan yok / bilinmeyen değer = server
 // (varsayılan açık); yazılı off / model saklanır; eski kuşak blob varsayılanı
 // alır; SetCosreConversation boş değeri varsayılana çeker.
 func TestCosreSkillModeParse(t *testing.T) {
@@ -147,11 +154,11 @@ func TestCosreSkillModeParse(t *testing.T) {
 		t.Fatalf("varsayılan %q", d.SkillMode)
 	}
 	for blob, want := range map[string]string{
-		`{"defaultsRev":1,"state":true}`:                     CosreSkillModeServer,
-		`{"defaultsRev":1,"state":true,"skillMode":"auto"}`:  CosreSkillModeServer,
-		`{"defaultsRev":1,"state":true,"skillMode":""}`:      CosreSkillModeServer,
-		`{"defaultsRev":1,"state":true,"skillMode":"off"}`:   CosreSkillModeOff,
-		`{"defaultsRev":1,"state":true,"skillMode":"model"}`: CosreSkillModeModel,
+		`{"defaultsRev":2,"state":true}`:                     CosreSkillModeServer,
+		`{"defaultsRev":2,"state":true,"skillMode":"auto"}`:  CosreSkillModeServer,
+		`{"defaultsRev":2,"state":true,"skillMode":""}`:      CosreSkillModeServer,
+		`{"defaultsRev":2,"state":true,"skillMode":"off"}`:   CosreSkillModeOff,
+		`{"defaultsRev":2,"state":true,"skillMode":"model"}`: CosreSkillModeModel,
 		`{"state":true,"skillMode":"off","loopPrompt":"v1"}`: CosreSkillModeServer, // eski kuşak: saklı değer okunmaz
 	} {
 		got, ok := parseCosreConversation([]byte(blob))
@@ -172,17 +179,18 @@ func TestCosreSkillModeParse(t *testing.T) {
 	}
 }
 
-// v0.10.2501 — followUps üç durum: alan yok = açık; yazılı false saklanır ve
-// kapalı okunur (kuşak listesinde değil: alanı önceki hiçbir sürüm yazmadı).
+// v0.10.2503 — followUps üç durum: alan yok = açık; kuşağı damgalı blobda
+// yazılı false saklanır ve kapalı okunur; eski kuşak blobdaki false okunmaz.
 func TestCosreFollowUpsParse(t *testing.T) {
 	if !DefaultCosreConversation().FollowUps {
 		t.Fatal("varsayılan açık olmalı")
 	}
 	for blob, want := range map[string]bool{
-		`{"defaultsRev":1,"state":true}`:                     true,
-		`{"defaultsRev":1,"state":true,"followUps":true}`:    true,
-		`{"defaultsRev":1,"state":true,"followUps":false}`:   false,
-		`{"state":true,"followUps":false,"loopPrompt":"v1"}`: false, // eski kuşak blobda da yazılı false operatörün seçimi
+		`{"defaultsRev":2,"state":true}`:                     true,
+		`{"defaultsRev":2,"state":true,"followUps":true}`:    true,
+		`{"defaultsRev":2,"state":true,"followUps":false}`:   false,
+		`{"state":true,"followUps":false,"loopPrompt":"v1"}`: true, // eski kuşak: saklı değer okunmaz (kuşak 2 listesi)
+		`{"defaultsRev":1,"state":true,"followUps":false}`:   true, // kuşak 1 blobu da
 	} {
 		got, ok := parseCosreConversation([]byte(blob))
 		if !ok || got.FollowUps != want {
@@ -193,5 +201,113 @@ func TestCosreFollowUpsParse(t *testing.T) {
 	off.FollowUps = false
 	if raw, _ := json.Marshal(off); !strings.Contains(string(raw), `"followUps":false`) {
 		t.Fatalf("kapalı değer blobda açıkça yazılmalı: %s", raw)
+	}
+}
+
+// cosreRevFieldsOff — cosreDefaultsRevFields alanlarının hepsi önerilenin
+// TERSİ (mevcut kurulumda elle kapatılmış / eski varsayılanda kalmış hâl).
+func cosreRevFieldsOff(c CosreConversation) CosreConversation {
+	c = cosreLoopAllOff(c)
+	c.SkillMode, c.FastThinking, c.FollowUps = CosreSkillModeOff, false, false
+	return c
+}
+
+func cosreAsMap(t *testing.T, c CosreConversation) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// v0.10.2503 — kuşak 2 (operatör 2026-11-29: mevcut kurulum elle ayar
+// gerektirmesin). Listedeki HER alan için: kuşaksız ve kuşak 1 blobundaki
+// saklı değer okunmaz (önerilen değer), kuşak 2 blobundaki yazılı değer
+// operatörün seçimidir ve aynen okunur. Liste tek kaynak: yeni alan eklenince
+// bu test onu da sınar.
+func TestCosreDefaultsRev2ResetsListedFieldsOnce(t *testing.T) {
+	if cosreDefaultsRev != 2 {
+		t.Fatalf("kuşak %d: bu test kuşak 2 sözleşmesini pinler; kuşak değiştiyse listeyi ve testi birlikte güncelle", cosreDefaultsRev)
+	}
+	def, off := cosreAsMap(t, DefaultCosreConversation()), cosreAsMap(t, cosreRevFieldsOff(DefaultCosreConversation()))
+	for _, f := range cosreDefaultsRevFields {
+		if _, ok := def[f]; !ok {
+			t.Fatalf("%s blobda yok (JSON adı yanlış)", f)
+		}
+		if reflect.DeepEqual(def[f], off[f]) {
+			t.Fatalf("%s: test girdisi önerilen değerle aynı (%v)", f, def[f])
+		}
+		for rev, want := range map[int]any{0: def[f], 1: def[f], 2: off[f]} {
+			blob := map[string]any{f: off[f]}
+			if rev > 0 {
+				blob["defaultsRev"] = rev
+			}
+			raw, _ := json.Marshal(blob)
+			got, ok := parseCosreConversation(raw)
+			if !ok {
+				t.Fatalf("%s bozuk sayıldı", raw)
+			}
+			if v := cosreAsMap(t, got)[f]; !reflect.DeepEqual(v, want) {
+				t.Errorf("%s → %s=%v, beklenen %v", raw, f, v, want)
+			}
+		}
+	}
+	// Önerilen değerler (tablo commit gövdesinde): hız + kalite, model dalı yok.
+	d := DefaultCosreConversation()
+	if d.LoopFirst != CosreLoopFirstAll || d.ToolTransport != CosreToolTransportV2 || d.LoopPrompt != CosreLoopPromptV2 ||
+		d.SkillMode != CosreSkillModeServer || !d.FollowUps || !d.ParallelTools || !d.StoredResults || !d.FastThinking ||
+		d.ExternalToolApproval {
+		t.Fatalf("önerilen varsayılanlar: %+v", d)
+	}
+	// Blob yok → aynı varsayılanlar.
+	if got, ok := parseCosreConversation(nil); !ok || !reflect.DeepEqual(cosreAsMap(t, got), def) {
+		t.Fatalf("blob yokken varsayılan: %+v", got)
+	}
+}
+
+// Kuşak 1 blobu (v0.10.2500'ün yazdığı, her alan elle kapalı) önerilen
+// değerleri BİR KEZ alır; listede olmayan alanlar ve dış araç onayı yazıldığı
+// gibi kalır. Sonraki yönetici yazımı kuşak 2 damgalıdır: kapatılan alan
+// kapalı kalır, yeniden sıfırlanmaz.
+func TestCosreDefaultsRev2AppliesOnceThenAdminChoicesPersist(t *testing.T) {
+	prev := CurrentCosreConversation()
+	t.Cleanup(func() { SetCosreConversation(prev) })
+	load := func(raw []byte) CosreConversation {
+		t.Helper()
+		ctx := WithSettingsSnapshot(context.Background(), NewSettingsSnapshot(map[string][]byte{CosreConversationKey: raw}))
+		if err := (&Store{}).LoadCosreConversation(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return CurrentCosreConversation()
+	}
+	old := cosreRevFieldsOff(DefaultCosreConversation())
+	old.DefaultsRev, old.State, old.Verification, old.ExternalToolApproval, old.Flow = 1, false, CosreVerifyOff, true, CosreFlowBlock
+	oldBlob, _ := json.Marshal(old)
+	cur := load(oldBlob)
+	want := DefaultCosreConversation()
+	want.State, want.Verification, want.ExternalToolApproval, want.Flow = false, CosreVerifyOff, true, CosreFlowBlock
+	want.VerificationRev = cosreVerifyRev
+	if !reflect.DeepEqual(cosreAsMap(t, cur), cosreAsMap(t, want)) {
+		t.Fatalf("kuşak 1 blobu: listedeki alanlar önerilen, diğerleri saklı değer olmalı:\n got %+v\nwant %+v", cur, want)
+	}
+	// Yönetici PUT'u (api mergeCosreConversationPut: bellekteki ayar + değişen alan).
+	next := cur
+	next.FastThinking, next.FollowUps, next.SkillMode, next.LoopFirst = false, false, CosreSkillModeModel, CosreLoopFirstAdmin
+	next.DefaultsRev = cosreDefaultsRev // SaveCosreConversation'ın damgası
+	saved, _ := json.Marshal(next)
+	for i := 0; i < 2; i++ { // iki boot: değer her seferinde aynı (yeniden sıfırlanmaz)
+		SetCosreConversation(DefaultCosreConversation())
+		again := load(saved)
+		if again.FastThinking || again.FollowUps || again.SkillMode != CosreSkillModeModel || again.LoopFirst != CosreLoopFirstAdmin {
+			t.Fatalf("boot %d: yöneticinin kuşak 2'de yazdığı değerler korunmalı: %+v", i+1, again)
+		}
+		if !again.ParallelTools || !again.StoredResults || again.ToolTransport != CosreToolTransportV2 || again.LoopPrompt != CosreLoopPromptV2 {
+			t.Fatalf("boot %d: dokunulmayan alanlar önerilen değerde kalmalı: %+v", i+1, again)
+		}
 	}
 }

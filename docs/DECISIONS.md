@@ -16404,7 +16404,7 @@ Operatör onayı: yük / yapı dedektörleri (`throughput_drop`, `service_silent
 - **Ayar kapalıyken bayt aynı — kanıt:** karar yokken `chatFastThinking` ve `fastThinkingRoundCtx` ctx'in KENDİSİNİ döndürür (`TestFastThinkingOffLeavesCtxUntouched`, kimlik karşılaştırması); `TestToolTransportParity` altınları (v0.10.2493 istek özetleri, `loopSettingsOff` bu ayar dahil kapalı) değişmeden geçer. Anahtarsız profilde ayar açık / kapalı HAM istek gövdeleri bayt aynı (`TestFastThinkingRequestsEndToEnd`); `copilot` `TestFastThinkingSwitchOnlyWhenMarkedAndSupported`.
 - **Ölçülmedi:** gerçek modelle gecikme kazancı ve cevap kalitesi etkisi. Ayarlar yardım satırı: "Varsayılan açık; gerçek bir modelle henüz ölçülmedi."
 
-## 2026-11-29 — v0.10.2501 — CoSRE: araç kutusunu genişleten skill'ler (`cosre_conversation.skillMode` = off | server | model, varsayılan server)
+## 2026-11-29 — v0.10.2503 — CoSRE: araç kutusunu genişleten skill'ler (`cosre_conversation.skillMode` = off | server | model, varsayılan server)
 
 - **Neden:** operatör, bugün: "Tool sayısını artırmak ve sohbet havasında alıcı bir konuşma olsun istiyorum." Üretimde 85 araçlık eski döngüyle ölçülen: 8 döngü vakasının 1'i geçti; model 3–6 çağrı beklenen yerde 10–14 çağrı yaptı, vaka başına 153 bin token ve 30 sn. Sonuç: daha çok araç ERİŞİLEBİLİR olmalı, ama model aynı anda çoğunu GÖRMEMELİ.
 - **Karar (operatör):** yeni sohbet ayarları herkese varsayılan AÇIK gelir. `skillMode` varsayılanı `server`. Gerçek modelle ölçülmedi; kapatmak için Ayarlar › CoSRE › "Skill kipi (araç kutusu)" = Kapalı (ya da PUT `{"skillMode":"off"}`); ayar en geç 30 sn'de yayılır.
@@ -16422,7 +16422,7 @@ Operatör onayı: yük / yapı dedektörleri (`throughput_drop`, `service_silent
 - **Üç durum / kuşak:** alan yok, boş ya da bilinmeyen değer = `server`; yazılı `off` / `model` saklanır. Alan `defaultsRev` kuşak listesine eklendi (eski kuşak blob varsayılanı alır); kuşak numarası artmadı.
 - **Yapılmayan:** `errorSignalHint` ipucunun işaret ettiği araç sunulmuyorsa `problems` skill'inin otomatik eklenmesi (spec 1.6 tablosu); belgelerin inceleme kopyası; yankı süzgecine talimat belgesi cümleleri. Gerçek modelle ölçüm yok: üç kipin karnesi (spec dilim 6) koşulmadı.
 
-## 2026-11-29 — v0.10.2501 — CoSRE: iş arkadaşı üslubu (`loopPrompt` v2 yeniden yazıldı) ve sonraki adım çipleri (`cosre_conversation.followUps`, varsayılan açık)
+## 2026-11-29 — v0.10.2503 — CoSRE: iş arkadaşı üslubu (`loopPrompt` v2 yeniden yazıldı) ve sonraki adım çipleri (`cosre_conversation.followUps`, varsayılan açık)
 
 - **Neden:** operatör, bugün: "Tool sayısını artırmak ve sohbet havasında alıcı bir konuşma olsun istiyorum." Karar (operatör): yeni sohbet ayarları herkese varsayılan AÇIK gelir. Gerçek modelle ölçülmedi.
 - **Üslup (istem):** döngü-önce istemi (`copilot/prompts_loop_first.go`, varyant adı aynı: `loopPrompt` v2) ve dört örnek diyaloğu yeniden yazıldı. Cevap bir iş arkadaşının konuşması gibi okunur: Türkçe ve "sen" (kullanıcı başka türlü istemediyse), ilk cümle sade sözcüklerle doğrudan cevap, kısa cümleler, rapor başlığı / "Özet:" / resmî yazışma kalıbı yok, övgü / özür / emoji yok, uygunsa SON cümlede en fazla bir doğal öneri ya da soru (öneri algılayıcısı son paragrafı okur). Değişmeyen: sayı, ad ve kimlik yalnız araç sonucundan; araç bir şey vermediyse "bakamadım"; log satırı aynen; tek adımda ya araç ya cevap; güven testi. Kural sayısı 10 (eski 7 ve 8 birleşti, öneri kuralı ayrı madde oldu).
@@ -16449,3 +16449,26 @@ Operatör onayı: yük / yapı dedektörleri (`throughput_drop`, `service_silent
 - **Kapatmak:** Ayarlar › CoSRE › "Cevabın altında sonraki adım çipleri" (ya da PUT `{"followUps":false}`). Kapalıyken toplayıcı nil'dir: cevap olayı ve akış bu sürümden öncekiyle aynı (`TestNextStepsApply`, `TestNextStepsOnTheWire`). Üslubu geri almak için `loopPrompt` = v1 (önceki döngü istemi); v2'nin eski metni ayrı bir varyant olarak tutulmadı.
 - **Üç durum:** `followUps` alanı yok = açık, yazılı `false` saklanır; `defaultsRev` kuşak listesinde değil (alanı önceki hiçbir sürüm yazmadı).
 - **Ölçülmedi / bakılmadı:** gerçek modelle üslup ve çiplerin etkisi; tarayıcıda çiplerin görünümü (yalnız birim testi). İngilizce arayüzde çipin gönderdiği İngilizce sorunun sunucu skill seçiminde doğru skill'i seçtirdiği test edilmedi (Türkçe sorular için pinli).
+
+## 2026-11-29 — v0.10.2503 — Varsayılanlar: mevcut kurulum elle ayar gerektirmesin (tek seferlik kuşak)
+
+- **Operatör kararı (2026-11-29):** "prodtaki ayarları sen default en iyi performans edecek şekilde ayarla bir sonraki versiyonda"; yeni servis · endpoint · pod görünümü için "Aç". Hedef: yapılandırılmış araç çağrısı döndüren, düşünebilen modelde kalite kaybı olmadan en hızlı cevap. Model adı ya da aile dalı yok; düşünme anahtarı olmayan modelde gövde zaten değişmez.
+- **Tek seferlik desen (üç ayar, aynı kural):** saklı değer kuşağı eskiyse OKUNMAZ, önerilen varsayılan geçerli olur; ilk yönetici yazımı kuşağı damgalar ve sonraki her seçim (kapalı dahil) saklanır. Okuma yolu depoya yazmaz; geri dönüşte eski binary blobları okumaya devam eder.
+
+  | ayar | eski varsayılan | yeni değer | neden |
+  |---|---|---|---|
+  | düşünme `guided` | on | off | kanıt sunucuda hazır, model yalnız anlatır |
+  | düşünme `health_report` | on | off | aynı: hazır kanıtın anlatımı |
+  | düşünme `explain` | on | off | kısa ✨ açıklama ve arka plan açıklayıcıları |
+  | düşünme `trace` | on | off | trace açıklaması; kanıt bloğu sunucuda hazır |
+  | düşünme `intent`, `trace_narrative` | off | off | değişmedi |
+  | düşünme `investigation`, `verifier`, `other` | on | on | araştırma ve Derin kip düşünür; `other` karışık (replay hakemi dahil) |
+  | `cosre_conversation` kuşak listesi (14 alan) | kuşak 1 | kuşak 2 | değerler aynı; saklı farklı değer bir kez sıfırlanır |
+  | `fastThinking`, `followUps` | kuşak dışı | kuşak listesinde | v0.10.2499–2500 blobundaki false bir kez açık okunur |
+  | `ui.entityView.newView` | false | true | operatör: "Aç" |
+
+- **`cosre_conversation` (`defaultsRev` 1 → 2):** liste `cosreDefaultsRevFields` (tek kaynak; alanlar blobdan adıyla düşürülür): toolDescriptions v2, evidenceRules, stuckHint, storedResults, parallelTools, toolResultFence, skillShadow, errorSignalHint (açık), toolTransport v2, loopFirst all, loopPrompt v2, skillMode server, fastThinking, followUps (açık). Önerilen değerler v0.10.2494–2500 kararlarındaki varsayılanlardır; bu sürüm yalnız saklı farkı siler.
+- **Düşünme tablosu (`ai_thinking_surfaces`):** kuşak AYRI anahtarda (`ai_thinking_surfaces_rev` = `{"rev":1}`): tablo yüzey → kip haritasıdır, bilinmeyen anahtarı eski binary bütün blobu yok sayarak karşılar. Kuşaksız kurulumda kayıtlı tablo okunmaz; ilk PUT yalnız gövdesindeki yüzeyleri saklar ve kuşağı damgalar. **Tersine çevrilen karar:** v0.10.2471 ("her yüzey açık") anlatım / açıklama yüzeylerinde; v0.10.2480'in "bölümlü biçim (trace) aynen açık" notu da.
+- **Yeni görünüm (`ui.entityView`):** blob yok ya da kuşaksız (v0.10.2498–2500) = açık; `defaultsRev` 1 damgalı blobda yazılı değer kazanır. Ayarlar › Branding'deki kutu ve sayfadaki "Klasik görünüm" bağlantısı durur.
+- **Sıfırlanmayanlar (saklı değer aynen):** profil alanları (uç, model, anahtar, başlıklar, profil düşünmesi, `textToolCalls`, profil `maxTokens` / `timeoutS`), `externalToolApproval` (kapalı kalır) ve listesi, `state`, `style`, `verification`, `interaction`, `evidence`, `statusLine`, `flow`, `traceExplainStyle`, `bannedPhrases`, `errorSignalThreshold`, `loopFirstTeams`; küresel `maxTokens` / `temperature` / `timeoutS` (ai_copilot blobu: uç gecikmesine göre kuruluma özgü, profil alanlarıyla aynı blob) ve `ai.loopBudget` (yalnız daraltan tavan: operatörün koyduğu sınır, kaldırmak ayrı karar).
+- **Ölçülmedi:** gerçek modelle hız / kalite farkı (yalnız birim testi). Anlatım yüzeylerinde düşünme kapalıyken taban bütçe düşünmesiz değere iner ve cevap sınıfı tavanı (yalnız `style` açıkken) yürürlüğe girer; uzun sağlık raporu anlatımında kesilme görülürse yüzey "Thinking mode per surface" kartından açılır.

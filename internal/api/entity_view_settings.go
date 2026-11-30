@@ -7,8 +7,9 @@ package api
 //   PUT /api/settings/entity-view  {newView}                            admin · audit settings.entity_view.update
 //
 // Depo system_settings `ui.entityView` (chstore/entity_view_settings.go; boot
-// + 30 s cfgRefresh). Varsayılan newView=FALSE: üç rota klasik sayfaları
-// çizer. Kabuk bu değeri AYRI istekle okumaz — oturum gövdesinin
+// + 30 s cfgRefresh). Varsayılan newView=TRUE (v0.10.2503, operatör: "Aç";
+// mevcut kurulum bir kez açık okunur, sonraki PUT saklanır): üç rota yeni
+// sayfaları çizer, false = klasik. Kabuk bu değeri AYRI istekle okumaz — oturum gövdesinin
 // `features.entityTrio` alanıyla gelir (shellFeatures, incidents_gone.go);
 // buradaki GET yalnız ayar ekranının "son değiştiren" satırı için.
 //

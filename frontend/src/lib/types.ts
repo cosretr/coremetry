@@ -8865,7 +8865,7 @@ export interface ChatFollowup {
    * "{service}"i doldurup o cümleyi gönderir (components/ai/followupPick.ts).
    */
   pick?: { kind: 'service' | string; template: string; services?: string[] };
-  /** v0.10.2501 — sonraki adım çipinin (tür `next_*`) öznesi: servis adı ya da trace kimliği; katalog sorusundaki "{subject}"i doldurur (components/ai/nextStepChip.ts). */
+  /** v0.10.2503 — sonraki adım çipinin (tür `next_*`) öznesi: servis adı ya da trace kimliği; katalog sorusundaki "{subject}"i doldurur (components/ai/nextStepChip.ts). */
   subject?: string;
 }
 
@@ -9594,9 +9594,9 @@ export interface CosreConversationSettings {
   loopFirstTeams?: string[];
   /** v0.10.2497 (loop-first audit dilim 4) — döngü-önce turun istem varyantı; v2 = en çok 10 kural + dört örnek diyalog. Yalnız döngü-önce turda okunur. */
   loopPrompt?: 'v1' | 'v2';
-  /** v0.10.2501 — döngü-önce turun skill kipi; yok = server. server: sunucu skill'i seçer, model load_skill ile başka skill açabilir; model: yalnız load_skill; off: 12 araçlık katalog. */
+  /** v0.10.2503 — döngü-önce turun skill kipi; yok = server. server: sunucu skill'i seçer, model load_skill ile başka skill açabilir; model: yalnız load_skill; off: 12 araçlık katalog. */
   skillMode?: 'off' | 'server' | 'model';
-  /** v0.10.2501 — döngü-önce cevabın altında sunucunun kuralla ürettiği en çok üç "sonraki adım" çipi; yok = AÇIK. */
+  /** v0.10.2503 — döngü-önce cevabın altında sunucunun kuralla ürettiği en çok üç "sonraki adım" çipi; yok = AÇIK. */
   followUps?: boolean;
   updatedBy?: string;
   updatedAt?: string;
@@ -11227,7 +11227,7 @@ export interface AnomalyCalendarConfig {
 export interface ShellFeatures {
   /** Eski Incidents akışı açık mı — v0.10.2024'den beri sunucu hep false gönderir. */
   incidents?: boolean;
-  /** v0.10.2498 — servis / endpoint / pod yeni görünümü (system_settings ui.entityView); yoksa kapalı. */
+  /** v0.10.2498 — servis / endpoint / pod yeni görünümü (system_settings ui.entityView; sunucu varsayılanı açık, v0.10.2503); alan yoksa kapalı. */
   entityTrio?: boolean;
 }
 

@@ -11,8 +11,8 @@ func TestCosreConversationToolTransport(t *testing.T) {
 		``:                                       CosreToolTransportV2,
 		`{"state":true}`:                         CosreToolTransportV2,
 		`{"toolTransport":"v2"}`:                 CosreToolTransportV2,
-		`{"defaultsRev":1,"toolTransport":"v1"}`: CosreToolTransportV1,
-		`{"defaultsRev":1,"toolTransport":"jank"}`: CosreToolTransportV2,
+		`{"defaultsRev":2,"toolTransport":"v1"}`: CosreToolTransportV1,
+		`{"defaultsRev":2,"toolTransport":"jank"}`: CosreToolTransportV2,
 	} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.ToolTransport != want {

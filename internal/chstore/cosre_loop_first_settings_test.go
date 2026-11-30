@@ -17,10 +17,10 @@ func TestCosreConversationLoopFirst(t *testing.T) {
 		``:                                       CosreLoopFirstAll,
 		`{"state":true}`:                         CosreLoopFirstAll,
 		`{"loopFirst":""}`:                       CosreLoopFirstAll,
-		`{"defaultsRev":1,"loopFirst":"herkes"}`: CosreLoopFirstAll,
-		`{"defaultsRev":1,"loopFirst":"off"}`:    CosreLoopFirstOff,
-		`{"defaultsRev":1,"loopFirst":"admin"}`:  CosreLoopFirstAdmin,
-		`{"defaultsRev":1,"loopFirst":"team"}`:   CosreLoopFirstTeam,
+		`{"defaultsRev":2,"loopFirst":"herkes"}`: CosreLoopFirstAll,
+		`{"defaultsRev":2,"loopFirst":"off"}`:    CosreLoopFirstOff,
+		`{"defaultsRev":2,"loopFirst":"admin"}`:  CosreLoopFirstAdmin,
+		`{"defaultsRev":2,"loopFirst":"team"}`:   CosreLoopFirstTeam,
 		`{"loopFirst":"all"}`:                    CosreLoopFirstAll,
 	} {
 		c, ok := parseCosreConversation([]byte(raw))
@@ -31,7 +31,7 @@ func TestCosreConversationLoopFirst(t *testing.T) {
 	if DefaultCosreConversation().LoopFirst != CosreLoopFirstAll {
 		t.Fatal("v0.10.2497: varsayılan all olmalı")
 	}
-	c, _ := parseCosreConversation([]byte(`{"defaultsRev":1,"loopFirst":"team","loopFirstTeams":[" platform ","Platform","","payments","kötü\u0007ad"]}`))
+	c, _ := parseCosreConversation([]byte(`{"defaultsRev":2,"loopFirst":"team","loopFirstTeams":[" platform ","Platform","","payments","kötü\u0007ad"]}`))
 	if !reflect.DeepEqual(c.LoopFirstTeams, []string{"platform", "payments"}) {
 		t.Errorf("takım listesi kırpılmış, tekil ve geçerli olmalı: %q", c.LoopFirstTeams)
 	}
@@ -59,7 +59,7 @@ func TestCosreConversationLoopPrompt(t *testing.T) {
 		`{"state":true}`:                      def,
 		`{"loopPrompt":""}`:                   def,
 		`{"loopPrompt":"v9"}`:                 def,
-		`{"defaultsRev":1,"loopPrompt":"v1"}`: CosreLoopPromptV1,
+		`{"defaultsRev":2,"loopPrompt":"v1"}`: CosreLoopPromptV1,
 		`{"loopPrompt":"v2"}`:                 CosreLoopPromptV2,
 	} {
 		c, ok := parseCosreConversation([]byte(raw))

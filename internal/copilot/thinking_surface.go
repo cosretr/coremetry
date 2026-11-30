@@ -6,13 +6,19 @@ package copilot
 // varsayılanı AÇIK — `intent` hariç her yüzey (defaultThinkMode). Kayıtlı
 // admin ayarı (ai_thinking_surfaces) varsayılanı ezer; yalnız kaydı olmayan
 // yüzey değişir. Mekanik (bütçe, cevap tavanı, örnekleme, gövde) aynı.
+// v0.10.2503 (operatör 2026-11-29: "prodtaki ayarları sen default en iyi
+// performans edecek şekilde ayarla"; v0.10.2471 varsayılanını anlatım
+// yüzeylerinde TERSİNE çevirir): anlatım / açıklama / özet yüzeyleri KAPALI,
+// araştırma ve Derin kip AÇIK (defaultThinkMode). Kayıtlı tablo BİR KEZ
+// sıfırlanır (thinkingDefaultsRev); sonraki admin seçimi yine kazanır.
 //
 // Her LLM çağrısı bir DÜŞÜNME YÜZEYİNE düşer (niyet sınıflayıcı, guided
 // anlatım, sağlık raporu, kısa ✨ açıklama, trace açıklaması, CoSRE serbest
 // döngü / araştırma, doğrulayıcı yeniden üretimi, diğer). Yüzey başına ayar:
 //
-//	off      → enable_thinking=false (varsayılan: yalnız intent)
-//	on       → enable_thinking=true (varsayılan: diğer bütün yüzeyler)
+//	off      → enable_thinking=false (varsayılan: intent, guided,
+//	           health_report, explain, trace, trace_narrative)
+//	on       → enable_thinking=true (varsayılan: investigation, verifier, other)
 //	inherit  → profilin `Thinking` alanı ("" = modele dokunma — v0.10.534'ün
 //	           davranışı bayt bayt)
 //
@@ -72,6 +78,21 @@ const (
 
 // ThinkingSettingsKey — system_settings anahtarı.
 const ThinkingSettingsKey = "ai_thinking_surfaces"
+
+// ThinkingRevKey — v0.10.2503: kayıtlı tablonun varsayılan kuşağı, AYRI
+// anahtar: `{"rev":1}`. Neden tablonun içinde değil: tablo yüzey → kip
+// haritasıdır ve bilinmeyen anahtarlı blobu eski binary (rolling deploy, geri
+// dönüş) bütünüyle yok sayar; ayrı anahtarı eski binary hiç okumaz.
+const ThinkingRevKey = "ai_thinking_surfaces_rev"
+
+// thinkingDefaultsRev — yüzey varsayılanlarının kuşağı (emsal:
+// chstore.cosreDefaultsRev). 0 = v0.10.2500 ve öncesi (kuşak anahtarı yok),
+// 1 = v0.10.2503. Kuşağı eski kurulumda kayıtlı tablo OKUNMAZ: her yüzey
+// önerilen varsayılanı BİR KEZ alır (o kayıt eski varsayılan döneminde
+// yazıldı; v0.10.2471 öncesi her kayıt bütün yüzeyleri yazıyordu, seçim mi
+// varsayılan mı ayırt edilemez). İlk admin yazımı kuşağı damgalar; sonraki
+// seçimler saklanır ve okunur.
+const thinkingDefaultsRev = 1
 
 // ThinkSurfaceInfo — admin görünümü için sabit sıra + açıklama (İngilizce).
 type ThinkSurfaceInfo struct {
@@ -172,20 +193,29 @@ func ClassifyThinkSurface(label string) ThinkSurface {
 	return ThinkOther
 }
 
-// defaultThinkMode — SAF: kaydı olmayan yüzeyin kipi (v0.10.2471, operatör
-// 2026-11-26): AÇIK. Tek istisna `intent`: yönlendirici / sınıflayıcı her
-// turdan önce tek satır katı JSON üretir, düşünme orada yalnız gecikme ekler
-// — kapalı kalır; operatör "Thinking mode per surface" kartından açabilir.
+// defaultThinkMode — SAF: kaydı olmayan yüzeyin kipi. v0.10.2503 (operatör
+// 2026-11-29; hedef: kalite kaybı olmadan en hızlı cevap, model adı / aile
+// dalı yok — anahtarı olmayan modelde gövde zaten değişmez):
 //
-// v0.10.2480 (operatör 2026-11-26: "hızlı da sonuç dönsün") — trace
-// açıklamasının anlatım biçimi (ThinkTraceNarrative) da varsayılan KAPALI:
-// kanıt sunucuda hazır, çıktı üç cümle; v0.10.2471 varsayılanını yalnız bu
-// yüzey için tersine çevirir (DECISIONS). Bölümlü biçim (ThinkTrace) aynen açık.
+//   - AÇIK: investigation (sohbet döngüsü, araştırma, AI SRE, kök neden —
+//     kanıtı model toplar ve tartar), verifier (Derin + zorla kipindeki
+//     yeniden üretim), other (karışık yüzey: genel / wiki sohbeti, NL sorgu,
+//     replay hakemi — hakem notu hız için bozulmasın; v0.10.2471'deki gibi).
+//   - KAPALI: intent (tek satır katı JSON), guided ve health_report (kanıt
+//     sunucuda hazır, model yalnız anlatır), explain (kısa ✨ açıklamalar ve
+//     arka plan açıklayıcıları), trace ve trace_narrative (trace açıklaması;
+//     kanıt bloğu sunucuda hazır). v0.10.2471'in "her yüzey açık"
+//     varsayılanını bu yüzeylerde tersine çevirir.
+//
+// Sohbet döngüsünde basit tur ayrıca cosre_conversation.fastThinking ile
+// kısalır (fast_thinking.go); operatör her yüzeyi "Thinking mode per surface"
+// kartından değiştirebilir.
 func defaultThinkMode(surface ThinkSurface) string {
-	if surface == ThinkIntent || surface == ThinkTraceNarrative {
-		return ThinkModeOff
+	switch surface {
+	case ThinkInvestigation, ThinkVerifier, ThinkOther:
+		return ThinkModeOn
 	}
-	return ThinkModeOn
+	return ThinkModeOff
 }
 
 // DefaultThinkingModes — her yüzeyin varsayılan kipi (admin kartı ve testler).
@@ -211,7 +241,7 @@ func ResolveSurfaceThinking(mode, profileThinking string) string {
 }
 
 // thinkingModeFor — ayar tablosundan; kaydı yoksa yüzeyin varsayılanı
-// (defaultThinkMode: intent off, diğerleri on). Kayıtlı değer hep kazanır.
+// (defaultThinkMode). Kayıtlı değer hep kazanır.
 func (s *Service) thinkingModeFor(surface ThinkSurface) string {
 	s.thinkMu.RLock()
 	defer s.thinkMu.RUnlock()
@@ -241,8 +271,34 @@ func (s *Service) SetThinkingModes(m map[string]string) {
 	s.thinkMu.Unlock()
 }
 
+// storedThinkingRev — kayıtlı kuşak; anahtar yok / bozuk = 0 (eski kuşak).
+// Okuma hatası ok=false: çağıran son değeri korur.
+func storedThinkingRev(ctx context.Context, store SettingsStore) (rev int, ok bool) {
+	raw, err := store.GetSetting(ctx, ThinkingRevKey)
+	if err != nil {
+		return 0, false
+	}
+	var in struct {
+		Rev int `json:"rev"`
+	}
+	if len(raw) > 0 && json.Unmarshal(raw, &in) != nil {
+		return 0, true
+	}
+	return in.Rev, true
+}
+
 // loadThinkingPersisted — LoadPersisted'ın parçası (açılış + 30 sn yenileme).
+// v0.10.2503 — kuşağı eski kurulumda kayıtlı tablo okunmaz: canlı tablo boş,
+// her yüzey önerilen varsayılanda (tek seferlik; SaveThinkingModes damgalar).
 func (s *Service) loadThinkingPersisted(ctx context.Context, store SettingsStore) {
+	rev, ok := storedThinkingRev(ctx, store)
+	if !ok {
+		return
+	}
+	if rev < thinkingDefaultsRev {
+		s.SetThinkingModes(nil)
+		return
+	}
 	raw, err := store.GetSetting(ctx, ThinkingSettingsKey)
 	if err != nil || len(raw) == 0 {
 		return
@@ -277,6 +333,11 @@ func (s *Service) storedThinkingModes() map[string]string {
 // tablo. v0.10.2471 — yalnız açıkça ayarlanan yüzeyler yazılır: dokunulmayan
 // yüzey kayda varsayılanıyla GİRMEZ, böylece varsayılan değişikliği onu izler
 // (eskiden her kayıt 8 yüzeyi de yazıyor, sonraki varsayılanı donduruyordu).
+// v0.10.2503 — yazım kuşağı damgalar (ThinkingRevKey): bundan sonra kayıtlı
+// yüzeyler operatörün seçimidir. Kuşağı eski kurulumda canlı tablo boştur
+// (loadThinkingPersisted), yani ilk yazım yalnız bu gövdedeki yüzeyleri saklar.
+// Sıra: önce tablo, sonra kuşak — kuşak yazılamazsa hata döner ve bir sonraki
+// yükleme tabloyu yine okumaz (yarım yazım eski kaydı diriltmez).
 func (s *Service) SaveThinkingModes(ctx context.Context, store SettingsStore, patch map[string]string) (map[string]string, error) {
 	if err := ValidateThinkingModes(patch); err != nil {
 		return nil, err
@@ -290,6 +351,9 @@ func (s *Service) SaveThinkingModes(ctx context.Context, store SettingsStore, pa
 		return nil, err
 	}
 	if err := store.PutSetting(ctx, ThinkingSettingsKey, b); err != nil {
+		return nil, err
+	}
+	if err := store.PutSetting(ctx, ThinkingRevKey, fmt.Appendf(nil, `{"rev":%d}`, thinkingDefaultsRev)); err != nil {
 		return nil, err
 	}
 	s.SetThinkingModes(merged)

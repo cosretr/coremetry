@@ -178,7 +178,7 @@ func ValidCosreLoopPrompt(v string) bool {
 	return v == CosreLoopPromptV1 || v == CosreLoopPromptV2
 }
 
-// Döngü-önce turun skill kipi (v0.10.2501, docs/cosre/loop-first-spec.md Bölüm 1).
+// Döngü-önce turun skill kipi (v0.10.2503, docs/cosre/loop-first-spec.md Bölüm 1).
 const (
 	CosreSkillModeOff    = "off"
 	CosreSkillModeServer = "server"
@@ -330,10 +330,10 @@ type CosreConversation struct {
 	// dönüyor"): basit sınıflanan turun (Derin değil, araştırma sınıfı değil;
 	// api/chat_fast_thinking.go) model turları düşünme KAPALI gider — yalnız
 	// profilin düşünme anahtarı varsa (modelcaps). Varsayılan AÇIK; alan yok =
-	// açık, yazılı false = kapalı. Kapalıyken istek baytı aynı. Kuşak
-	// (defaultsRev) gerekmez: alanı bu sürümden önce hiçbir sürüm yazmadı.
+	// açık, yazılı false = kapalı. Kapalıyken istek baytı aynı. v0.10.2503 —
+	// kuşak 2 listesinde: eski kuşak blobdaki false okunmaz (bir kez açık).
 	FastThinking bool `json:"fastThinking"`
-	// SkillMode — v0.10.2501 (operatör kararı 2026-11-29; loop-first-spec
+	// SkillMode — v0.10.2503 (operatör kararı 2026-11-29; loop-first-spec
 	// Bölüm 1): döngü-önce turun skill kipi, off | server | model; varsayılan
 	// server (alan yok, boş ya da bilinmeyen değer = server). server: sunucu
 	// skill'i alışveriş başında seçer, model load_skill ile başka skill
@@ -341,11 +341,11 @@ type CosreConversation struct {
 	// 16.384 B. off: 12 araçlık katalog, istek baytı aynı. Yalnız döngü-önce
 	// turda okunur (api/chat_skill_mode.go).
 	SkillMode string `json:"skillMode"`
-	// FollowUps — v0.10.2501 (operatör kararı 2026-11-29): döngü-önce cevabın
+	// FollowUps — v0.10.2503 (operatör kararı 2026-11-29): döngü-önce cevabın
 	// altında sunucunun deterministik ürettiği en çok üç "sonraki adım" çipi
 	// (api/chat_next_steps.go). Varsayılan AÇIK; alan yok = açık, yazılı false
-	// = kapalı. Kapalıyken cevap olayı ve akış bayt aynı. Kuşak gerekmez: alanı
-	// bu sürümden önce hiçbir sürüm yazmadı.
+	// = kapalı. Kapalıyken cevap olayı ve akış bayt aynı. v0.10.2503 — kuşak 2
+	// listesinde: eski kuşak blobdaki false okunmaz (bir kez açık).
 	FollowUps bool `json:"followUps"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
@@ -472,7 +472,28 @@ const cosreVerifyRev = 1
 // cosreDefaultsRevFields alanlarının saklı değeri okunmaz, yeni varsayılan
 // geçerli olur. İlk yazımda kuşak damgalanır; sonraki yönetici seçimleri
 // (kapalı dahil) saklanır ve okunur.
-const cosreDefaultsRev = 1
+//
+// 2 = v0.10.2503 (operatör 2026-11-29: "prodtaki ayarları sen default en iyi
+// performans edecek şekilde ayarla"): mevcut kurulum elle ayar gerektirmesin.
+// Kuşak 1 blobu (v0.10.2497–2500) cosreDefaultsRevFields alanlarında önerilen
+// değeri BİR KEZ alır; liste fastThinking ve followUps ile genişledi. Önerilen
+// değerler DefaultCosreConversation'dadır (döngü-önce all, taşıma v2, istem
+// v2, skill kipi server, takip çipleri, paralel araç, saklı sonuç, basit turda
+// kısa düşünme: hepsi açık). Model adı / aile dalı yok.
+const cosreDefaultsRev = 2
+
+// cosreDefaultsRevFields — kuşağı eski blobda saklı değeri OKUNMAYAN alanlar
+// (JSON adlarıyla; tek kaynak).
+// Listede OLMAYAN her alan saklı değerini korur: state, style, verification,
+// interaction, evidence, statusLine, flow, traceExplainStyle, bannedPhrases,
+// errorSignalThreshold, loopFirstTeams, externalToolApproval,
+// externalReadOnlyTools. Alan düşürme parseCosreConversation'da, bu listeden.
+var cosreDefaultsRevFields = []string{
+	"toolDescriptions", "evidenceRules", "stuckHint", "storedResults", "parallelTools",
+	"toolResultFence", "skillShadow", "errorSignalHint",
+	"toolTransport", "loopFirst", "loopPrompt", "skillMode",
+	"fastThinking", "followUps", // v0.10.2503 — kuşak 2
+}
 
 // DefaultCosreConversation — blob yokken geçerli ayar: durum AÇIK, üslup
 // kapalı, doğrulama ZORLA (v0.10.2439; önce gölge), kanıt kapalı (v0.10.2355),
@@ -495,8 +516,8 @@ func DefaultCosreConversation() CosreConversation {
 		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV2,
 		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev, // v0.10.2497 — varsayılan açık
 		FastThinking: true,                 // v0.10.2499 — varsayılan açık
-		SkillMode:    CosreSkillModeServer, // v0.10.2501 — varsayılan açık (operatör kararı; gerçek modelle ölçülmedi)
-		FollowUps:    true}                 // v0.10.2501 — sonraki adım çipleri varsayılan açık
+		SkillMode:    CosreSkillModeServer, // v0.10.2503 — varsayılan açık (operatör kararı; gerçek modelle ölçülmedi)
+		FollowUps:    true}                 // v0.10.2503 — sonraki adım çipleri varsayılan açık
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -548,7 +569,7 @@ func SetCosreConversation(c CosreConversation) {
 		c.LoopPrompt = CosreLoopPromptV2 // v0.10.2497 — dilim 4; boş / geçersiz = varsayılan (v2)
 	}
 	if !ValidCosreSkillMode(c.SkillMode) {
-		c.SkillMode = CosreSkillModeServer // v0.10.2501 — boş / geçersiz = varsayılan (server)
+		c.SkillMode = CosreSkillModeServer // v0.10.2503 — boş / geçersiz = varsayılan (server)
 	}
 	cosreConversationCur.Store(&c)
 }
@@ -560,7 +581,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	if len(raw) == 0 {
 		return DefaultCosreConversation(), true
 	}
-	var in struct {
+	type blob struct {
 		State         *bool     `json:"state"`
 		Style         bool      `json:"style"`
 		Verification  string    `json:"verification"`
@@ -586,24 +607,37 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		LoopFirstTeam []string  `json:"loopFirstTeams"`        // v0.10.2497 — geçersiz kimlik atılır
 		LoopPrompt    string    `json:"loopPrompt"`            // v0.10.2497 — yoksa / bilinmeyense varsayılan
 		FastThinking  *bool     `json:"fastThinking"`          // v0.10.2499 — yoksa varsayılan (açık)
-		SkillMode     string    `json:"skillMode"`             // v0.10.2501 — yoksa / bilinmeyense varsayılan (server)
-		FollowUps     *bool     `json:"followUps"`             // v0.10.2501 — yoksa varsayılan (açık)
+		SkillMode     string    `json:"skillMode"`             // v0.10.2503 — yoksa / bilinmeyense varsayılan (server)
+		FollowUps     *bool     `json:"followUps"`             // v0.10.2503 — yoksa varsayılan (açık)
 		VerifyRev     int       `json:"verificationRev"`
 		DefaultsRev   int       `json:"defaultsRev"` // v0.10.2497 — yoksa 0 (eski kuşak)
 		UpdatedBy     string    `json:"updatedBy"`
 		UpdatedAt     time.Time `json:"updatedAt"`
 	}
+	var in blob
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return CosreConversation{}, false
 	}
 	if in.DefaultsRev < cosreDefaultsRev {
-		// v0.10.2497 — eski kuşak blob: bu alanların saklı değeri o günün
-		// varsayılanından ayırt edilemez; okunmaz, yeni varsayılan geçerli olur
-		// (alan yok gibi). externalToolApproval ve diğer alanlar aynen okunur.
-		in.EvidenceRules, in.StuckHint, in.StoredResults, in.ParallelTools = nil, nil, nil, nil
-		in.ToolFence, in.SkillShadow, in.ErrSigHint = nil, nil, nil
-		in.ToolDesc, in.ToolTransport, in.LoopFirst, in.LoopPrompt = "", "", "", ""
-		in.SkillMode = "" // v0.10.2501 — eski kuşak blob skill kipini de varsayılandan alır
+		// v0.10.2497 — eski kuşak blob: cosreDefaultsRevFields alanlarının saklı
+		// değeri okunmaz (alan yok gibi), önerilen varsayılan geçerli olur.
+		// externalToolApproval ve listede olmayan her alan aynen okunur.
+		// v0.10.2503 — liste TEK kaynak: alanlar blobdan adıyla düşürülür.
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return CosreConversation{}, false
+		}
+		for _, f := range cosreDefaultsRevFields {
+			delete(fields, f)
+		}
+		kept, err := json.Marshal(fields)
+		if err != nil {
+			return CosreConversation{}, false
+		}
+		in = blob{}
+		if err := json.Unmarshal(kept, &in); err != nil {
+			return CosreConversation{}, false
+		}
 	}
 	out := DefaultCosreConversation()
 	if in.State != nil {
@@ -661,9 +695,9 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	}
 	setBool(&out.FastThinking, in.FastThinking) // v0.10.2499 — üç durum: yok = açık
 	if ValidCosreSkillMode(in.SkillMode) {
-		out.SkillMode = in.SkillMode // v0.10.2501 — üç durum: yok / geçersiz = varsayılan (server)
+		out.SkillMode = in.SkillMode // v0.10.2503 — üç durum: yok / geçersiz = varsayılan (server)
 	}
-	setBool(&out.FollowUps, in.FollowUps) // v0.10.2501 — üç durum: yok = açık
+	setBool(&out.FollowUps, in.FollowUps) // v0.10.2503 — üç durum: yok = açık
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt
 	return out, true

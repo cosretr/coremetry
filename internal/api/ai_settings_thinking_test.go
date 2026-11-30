@@ -58,9 +58,10 @@ func TestAIThinkingSettingsRolesAuditRoundTrip(t *testing.T) {
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &body) != nil || len(body.Surfaces) != len(copilot.ThinkSurfaces()) {
 		t.Fatalf("GET %d: %s", w.Code, w.Body)
 	}
-	for _, sf := range body.Surfaces { // v0.10.2471 — varsayılan on, intent off
-		if want := copilot.DefaultThinkingModes()[sf.ID]; sf.Mode != want || (sf.ID == "intent" || sf.ID == "trace_narrative") != (sf.Mode == "off") { // v0.10.2480 — trace_narrative da kapalı
-			t.Fatalf("default must be on except intent: %+v (want %s)", sf, want)
+	for _, sf := range body.Surfaces { // v0.10.2503 — araştırma / doğrulayıcı / other açık, anlatım yüzeyleri kapalı
+		on := sf.ID == "investigation" || sf.ID == "verifier" || sf.ID == "other"
+		if want := copilot.DefaultThinkingModes()[sf.ID]; sf.Mode != want || on != (sf.Mode == "on") {
+			t.Fatalf("default must be on only for investigation / verifier / other: %+v (want %s)", sf, want)
 		}
 	}
 
@@ -84,8 +85,9 @@ func TestAIThinkingSettingsRolesAuditRoundTrip(t *testing.T) {
 			t.Fatalf("%s → %d", bad, w.Code)
 		}
 	}
-	if st.saves != 1 || len(s.auditQ) != 0 {
-		t.Fatalf("400 must not write: saves=%d audit=%d", st.saves, len(s.auditQ))
+	// v0.10.2503 — tek geçerli PUT iki anahtar yazar: tablo + kuşak damgası.
+	if st.saves != 2 || len(s.auditQ) != 0 || string(st.m[copilot.ThinkingRevKey]) != `{"rev":1}` {
+		t.Fatalf("400 must not write: saves=%d audit=%d rev=%s", st.saves, len(s.auditQ), st.m[copilot.ThinkingRevKey])
 	}
 
 	aiThinkingStoreOf = func(*Server) copilot.SettingsStore { return nil }

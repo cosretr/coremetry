@@ -34,7 +34,7 @@ func TestLoopSettingsDefaultOnEndToEnd(t *testing.T) {
 		t.Fatalf("araç turu + cevap turu bekleniyordu: %d model çağrısı", len(run.bodies))
 	}
 	offered := lfOfferedTools(t, run.bodies[0])
-	// v0.10.2501 — varsayılan skill kipi server: çekirdek + seçili skill + load_skill, en çok 16 araç.
+	// v0.10.2503 — varsayılan skill kipi server: çekirdek + seçili skill + load_skill, en çok 16 araç.
 	if d.SkillMode != chstore.CosreSkillModeServer {
 		t.Fatalf("varsayılan skillMode server olmalı: %q", d.SkillMode)
 	}
@@ -97,9 +97,9 @@ func TestLoopSettingsDefaultOnExplicitOffPersists(t *testing.T) {
 		t.Fatalf("PUT %d: %s", w.Code, w.Body)
 	}
 	saved := st.saved
-	saved.VerificationRev, saved.DefaultsRev = 1, 1 // SaveCosreConversation'ın yazdığı biçim
+	saved.VerificationRev, saved.DefaultsRev = 1, 2 // SaveCosreConversation'ın yazdığı biçim (v0.10.2503: kuşak 2)
 	raw, _ := json.Marshal(saved)
-	for _, f := range []string{`"toolTransport":"v1"`, `"loopFirst":"off"`, `"loopPrompt":"v1"`, `"defaultsRev":1`, `"stuckHint":true`} {
+	for _, f := range []string{`"toolTransport":"v1"`, `"loopFirst":"off"`, `"loopPrompt":"v1"`, `"defaultsRev":2`, `"stuckHint":true`} {
 		if !strings.Contains(string(raw), f) {
 			t.Fatalf("saklı blobda %s yok: %s", f, raw)
 		}

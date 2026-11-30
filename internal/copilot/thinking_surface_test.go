@@ -96,18 +96,19 @@ func TestResolveSurfaceThinking(t *testing.T) {
 			t.Errorf("mode=%q profile=%q → %q, want %q", c.mode, c.profile, got, c.want)
 		}
 	}
-	// v0.10.2471 (operatör 2026-11-26, v0.10.2458 varsayılanını tersine çevirir):
-	// kayıtsız yüzey AÇIK; tek istisna intent (tek satır JSON sınıflayıcı) kapalı.
+	// v0.10.2503 (operatör 2026-11-29; v0.10.2471'in "her yüzey açık"
+	// varsayılanını anlatım yüzeylerinde tersine çevirir): araştırma, Derin
+	// kip doğrulayıcısı ve karışık `other` AÇIK; anlatım / açıklama / özet
+	// yüzeyleri ve sınıflayıcı KAPALI. Tablo açıkça yazılı: yeni yüzey
+	// eklenince varsayılanı burada bilinçli seçilir.
+	want := map[string]string{
+		"investigation": ThinkModeOn, "verifier": ThinkModeOn, "other": ThinkModeOn,
+		"intent": ThinkModeOff, "guided": ThinkModeOff, "health_report": ThinkModeOff,
+		"explain": ThinkModeOff, "trace": ThinkModeOff, "trace_narrative": ThinkModeOff,
+	}
 	s := New(ProviderOpenAI, "", "qwen3-8b")
-	for k, v := range s.ThinkingModes() {
-		want := ThinkModeOn
-		// v0.10.2480 — trace anlatım biçimi de kapalı (operatör: hız).
-		if k == string(ThinkIntent) || k == string(ThinkTraceNarrative) {
-			want = ThinkModeOff
-		}
-		if v != want {
-			t.Errorf("fresh service: %s=%s, want %s (operator default 2026-11-26)", k, v, want)
-		}
+	if !reflect.DeepEqual(s.ThinkingModes(), want) {
+		t.Errorf("fresh service: %v, want %v (operator default 2026-11-29)", s.ThinkingModes(), want)
 	}
 	if len(s.ThinkingModes()) != len(ThinkSurfaces()) {
 		t.Fatalf("modes must list every surface")
@@ -121,32 +122,34 @@ func TestResolveSurfaceThinking(t *testing.T) {
 // varsayılanı alır. Kayıt seyrek: dokunulmayan yüzey depoya yazılmaz.
 func TestThinkingStoredModesWinOverDefault(t *testing.T) {
 	store := newMemStore()
-	store.m[ThinkingSettingsKey] = []byte(`{"guided":"off","intent":"on","trace":"inherit"}`)
+	store.m[ThinkingRevKey] = []byte(`{"rev":1}`) // v0.10.2503 — kuşağı damgalı kayıt operatörün seçimi
+	store.m[ThinkingSettingsKey] = []byte(`{"guided":"on","intent":"on","trace":"inherit"}`)
 	s := New(ProviderOpenAI, "", "qwen3-8b")
 	if err := s.LoadPersisted(context.Background(), store); err != nil {
 		t.Fatal(err)
 	}
 	got := s.ThinkingModes()
-	for k, want := range map[string]string{"guided": "off", "intent": "on", "trace": "inherit", // kayıtlı
-		"health_report": "on", "explain": "on", "investigation": "on", "verifier": "on", "other": "on"} { // kayıtsız → varsayılan
+	for k, want := range map[string]string{"guided": "on", "intent": "on", "trace": "inherit", // kayıtlı
+		"health_report": "off", "explain": "off", "investigation": "on", "verifier": "on", "other": "on"} { // kayıtsız → varsayılan
 		if got[k] != want {
 			t.Errorf("%s=%s, want %s", k, got[k], want)
 		}
 	}
-	if _, err := s.SaveThinkingModes(context.Background(), store, map[string]string{"explain": "off"}); err != nil {
+	if _, err := s.SaveThinkingModes(context.Background(), store, map[string]string{"explain": "on"}); err != nil {
 		t.Fatal(err)
 	}
 	var blob map[string]string
 	if err := json.Unmarshal(store.m[ThinkingSettingsKey], &blob); err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]string{"guided": "off", "intent": "on", "trace": "inherit", "explain": "off"}; !reflect.DeepEqual(blob, want) {
+	if want := map[string]string{"guided": "on", "intent": "on", "trace": "inherit", "explain": "on"}; !reflect.DeepEqual(blob, want) {
 		t.Fatalf("stored blob must hold only explicit surfaces: %v, want %v", blob, want)
 	}
 }
 
-// v0.10.2471 — bütçe / cevap tavanı varsayılanı izler (mekanik v0.10.2458 ile aynı):
-// kayıtsız guided çağrısı düşünen bütçeyle, kayıtsız intent çağrısı düşünmesiz.
+// v0.10.2471 — bütçe / cevap tavanı varsayılanı izler (mekanik v0.10.2458 ile aynı).
+// v0.10.2503 — kayıtsız araştırma (chat) çağrısı düşünen bütçeyle; kayıtsız
+// guided / açıklama / intent çağrısı düşünmesiz.
 func TestThinkingDefaultDrivesBudgetAndBody(t *testing.T) {
 	llm := newTuneLLM(t)
 	s := llm.service(ModelProfile{Model: "qwen3-8b"})
@@ -156,7 +159,7 @@ func TestThinkingDefaultDrivesBudgetAndBody(t *testing.T) {
 	for _, c := range []struct {
 		label string
 		want  any
-	}{{"chat-guided", on}, {"chat", on}, {"explain-problem", on}, {"chat-intent", off}} {
+	}{{"chat-guided", off}, {"chat", on}, {"sre-investigate", on}, {"explain-problem", off}, {"explain-trace", off}, {"chat-intent", off}} {
 		if _, err := s.Explain(surfaceCtx(c.label), "sys", "user"); err != nil {
 			t.Fatalf("%s: %v", c.label, err)
 		}
@@ -165,10 +168,10 @@ func TestThinkingDefaultDrivesBudgetAndBody(t *testing.T) {
 		}
 	}
 	caps := capsForProfile(ModelProfile{Model: "qwen3-8b"})
-	thOn, _ := s.effectiveThinking(surfaceCtx("chat-guided"), ModelProfile{Model: "qwen3-8b"})
-	thOff, _ := s.effectiveThinking(surfaceCtx("chat-intent"), ModelProfile{Model: "qwen3-8b"})
+	thOn, _ := s.effectiveThinking(surfaceCtx("chat"), ModelProfile{Model: "qwen3-8b"})
+	thOff, _ := s.effectiveThinking(surfaceCtx("chat-guided"), ModelProfile{Model: "qwen3-8b"})
 	if a, b := resolveMaxTokens(0, 0, caps, thOn, 0), resolveMaxTokens(0, 0, caps, thOff, 0); b != defaultMaxTokens || (caps.DefaultMaxTokens > defaultMaxTokens && a <= b) {
-		t.Errorf("budget must follow the surface default: guided=%d intent=%d (model default %d)", a, b, caps.DefaultMaxTokens)
+		t.Errorf("budget must follow the surface default: chat=%d guided=%d (model default %d)", a, b, caps.DefaultMaxTokens)
 	}
 }
 
@@ -178,8 +181,8 @@ func thinkingKwargs(t *testing.T, l *tuneLLM) any {
 	return body["chat_template_kwargs"]
 }
 
-// Gövde: Qwen3 profilinde varsayılan (v0.10.2471: on, intent off) enable_thinking
-// true / intent'te false gönderir, kayıtlı off false, inherit profilin değerini
+// Gövde: Qwen3 profilinde varsayılan (v0.10.2503: araştırma on, anlatım /
+// açıklama / intent off) enable_thinking gönderir, kayıtlı kip kazanır, inherit profilin değerini
 // (boşsa hiç); gemma'da hiçbir kipte anahtar yok; profil thinkingSwitch beyanı
 // adı tanınmayan modelde anahtarı açar.
 func TestProviderBodyPerSurfaceThinking(t *testing.T) {
@@ -196,7 +199,8 @@ func TestProviderBodyPerSurfaceThinking(t *testing.T) {
 		steps   []step
 	}{
 		{"qwen3", ModelProfile{Model: tuneQwen}, []step{
-			{nil, "explain-trace", on},
+			{nil, "explain-trace", off},
+			{nil, "chat", on},
 			{nil, "chat-intent", off},
 			{map[string]string{"trace": "off"}, "explain-trace", off},
 			{map[string]string{"trace": "on"}, "explain-trace", on},
@@ -214,8 +218,9 @@ func TestProviderBodyPerSurfaceThinking(t *testing.T) {
 			{map[string]string{"explain": "inherit"}, "explain-span", nil},
 		}},
 		{"alias with profile thinkingSwitch", ModelProfile{Model: "cosre-default", ThinkingSwitch: true}, []step{
-			{nil, "chat-guided", on},
-			{map[string]string{"guided": "off"}, "chat-guided", off},
+			{nil, "chat-guided", off},
+			{nil, "chat", on},
+			{map[string]string{"guided": "on"}, "chat-guided", on},
 		}},
 		{"alias without flag", ModelProfile{Model: "cosre-default"}, []step{
 			{map[string]string{"guided": "on"}, "chat-guided", nil},
@@ -353,5 +358,70 @@ func TestThinkBlockStrippedWhenSurfaceOn(t *testing.T) {
 	turn, err := s.ChatWithTools(surfaceCtx("chat"), "sys", []ChatMessage{{Role: "user", Text: "u"}}, nil)
 	if err != nil || turn.Text != answer {
 		t.Fatalf("tools: %q %v", turn.Text, err)
+	}
+}
+
+// v0.10.2503 — tek seferlik kuşak (operatör 2026-11-29: mevcut kurulum elle
+// ayar gerektirmesin). Kuşak anahtarı olmayan kurulumda kayıtlı tablo OKUNMAZ:
+// her yüzey önerilen varsayılanı alır. İlk admin yazımı kuşağı damgalar;
+// sonraki yüklemelerde yazılan değer kazanır ve eski kayıt geri gelmez.
+func TestThinkingDefaultsRevResetsStoredTableOnce(t *testing.T) {
+	ctx := context.Background()
+	store := newMemStore()
+	// v0.10.2500'ün bıraktığı kayıt: v0.10.2471 varsayılanının tersine çevrilmiş
+	// ve aynen yazılmış yüzeyler karışık.
+	old := `{"guided":"on","health_report":"on","explain":"inherit","intent":"on","investigation":"off","trace":"on"}`
+	store.m[ThinkingSettingsKey] = []byte(old)
+	s := New(ProviderOpenAI, "", "qwen3-8b")
+	for i := 0; i < 2; i++ { // açılış + 30 sn yenileme: sonuç aynı
+		if err := s.LoadPersisted(ctx, store); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(s.ThinkingModes(), DefaultThinkingModes()) {
+			t.Fatalf("yükleme %d: kuşaksız kayıt okunmamalı, önerilen varsayılan geçerli: %v", i+1, s.ThinkingModes())
+		}
+	}
+	if string(store.m[ThinkingSettingsKey]) != old || store.m[ThinkingRevKey] != nil {
+		t.Fatal("okuma yolu depoya yazmamalı")
+	}
+	// Canlı tablodaki eski kayıt da düşer (çalışan pod'da sürüm geçişi yok ama
+	// yenileme döngüsü aynı işlev: bellekte kalan eski değer sızmasın).
+	s.SetThinkingModes(map[string]string{"guided": "on"})
+	if err := s.LoadPersisted(ctx, store); err != nil || s.ThinkingModes()["guided"] != ThinkModeOff {
+		t.Fatalf("bellekteki eski kayıt düşmeli: %v (%v)", s.ThinkingModes(), err)
+	}
+
+	// Admin kuşaktan SONRA bir yüzeyi değiştirir: yalnız o yüzey saklanır, kuşak damgalanır.
+	got, err := s.SaveThinkingModes(ctx, store, map[string]string{"guided": "on"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := DefaultThinkingModes()
+	want["guided"] = ThinkModeOn
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("yazım sonrası tablo %v, beklenen %v", got, want)
+	}
+	if string(store.m[ThinkingSettingsKey]) != `{"guided":"on"}` || string(store.m[ThinkingRevKey]) != `{"rev":1}` {
+		t.Fatalf("depo: tablo %s, kuşak %s", store.m[ThinkingSettingsKey], store.m[ThinkingRevKey])
+	}
+	for i := 0; i < 2; i++ { // yeni süreç, iki yükleme: seçim kalıcı, yeniden sıfırlanmaz
+		s2 := New(ProviderOpenAI, "", "qwen3-8b")
+		if err := s2.LoadPersisted(ctx, store); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(s2.ThinkingModes(), want) {
+			t.Fatalf("yükleme %d: kuşaktan sonra yazılan seçim korunmalı: %v", i+1, s2.ThinkingModes())
+		}
+	}
+
+	// Kayıt yok → önerilen varsayılan; bozuk kuşak anahtarı eski kuşak sayılır.
+	if fresh := New(ProviderOpenAI, "", "qwen3-8b"); fresh.LoadPersisted(ctx, newMemStore()) != nil ||
+		!reflect.DeepEqual(fresh.ThinkingModes(), DefaultThinkingModes()) {
+		t.Fatalf("kayıtsız kurulum: %v", fresh.ThinkingModes())
+	}
+	store.m[ThinkingRevKey] = []byte(`{bozuk`)
+	s3 := New(ProviderOpenAI, "", "qwen3-8b")
+	if err := s3.LoadPersisted(ctx, store); err != nil || !reflect.DeepEqual(s3.ThinkingModes(), DefaultThinkingModes()) {
+		t.Fatalf("bozuk kuşak anahtarı eski kuşak sayılmalı: %v (%v)", s3.ThinkingModes(), err)
 	}
 }

@@ -1127,8 +1127,8 @@ func main() {
 	}
 	cfgRefresh.Add("ai-general-questions", store.LoadAIGeneralQuestions)
 	// v0.10.2498 — servis / endpoint / pod "yeni görünüm" anahtarı
-	// (system_settings ui.entityView); yüklenemezse varsayılan KAPALI
-	// (klasik sayfalar). İstemciye oturum gövdesinin features alanıyla gider.
+	// (system_settings ui.entityView); yüklenemezse varsayılan AÇIK
+	// (v0.10.2503; yeni sayfalar). İstemciye oturum gövdesinin features alanıyla gider.
 	if err := store.LoadEntityView(ctx); err != nil {
 		log.Printf("[entity-view] load persisted settings: %v", err)
 	}
