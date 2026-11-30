@@ -1,7 +1,7 @@
 // alertDetailBoxes — v0.10.2127 (Problems sadeleştirme S7). Dört kutunun
 // metni deterministik; alan yoksa kutu gizli (null), uydurma dolgu yok.
 import { describe, it, expect } from 'vitest';
-import { alertWhatText, alertWhoText, alertCause } from './alertDetailBoxes';
+import { alertWhatText, alertWhoText, alertCause, ratioShown, detailPrioText } from './alertDetailBoxes';
 import type { Problem, ProblemStandard } from '@/lib/types';
 
 const base = {
@@ -90,5 +90,28 @@ describe('consumer lag kutuları', () => {
   it('kim etkileniyor: topic, mesaj ve başlangıç (TR / EN)', () => {
     expect(alertWhoText(lagP, s)).toMatch(/^checkout \(consumer\) — topic orders-topic: 26 mesaj geride \(normalde ~5\) · (26\.11 )?12:35 başladı\.$/);
     expect(alertWhoText(lagP, s, 'en')).toMatch(/^checkout \(consumer\) — topic orders-topic: 26 messages behind \(normally ~5\) · started (26\.11 )?12:35\.$/);
+  });
+});
+
+// v0.10.2510 — düz cümlenin oran kuralı ve Ayrıntılar'daki öncelik gerekçesi.
+describe('ratioShown / detailPrioText (v0.10.2510)', () => {
+  it.each([
+    [1250, 375, 1250 / 375],
+    [7419, 0, null],
+    [7419, 1, null],
+    [380, 375, null],
+  ] as const)('%s / %s', (v, n, want) => {
+    expect(ratioShown(v, n)).toBe(want);
+  });
+  it('normal ≈ 0: oran yazılmaz', () => {
+    expect(detailPrioText('critical + 7419.0x threshold', null, true, 'en')).toBe('critical');
+    expect(detailPrioText('critical + 7419.0x threshold', null, false, 'en')).toBe('critical');
+  });
+  it('oran tek ondalık, × işaretiyle', () => {
+    expect(detailPrioText('critical + 3.3x threshold', null, false, 'en')).toBe('critical, 3.3× the threshold');
+    expect(detailPrioText('critical + 3.3x threshold', null, false, 'tr')).toBe('critical, eşiğin 3,3×');
+  });
+  it('başka gerekçe aynen', () => {
+    expect(detailPrioText('kullanıcı trafiği etkileniyor', null, false, 'tr')).toBe('kullanıcı trafiği etkileniyor');
   });
 });

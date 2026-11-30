@@ -329,6 +329,8 @@ const TITLE_KINDS = new Set(['exception_storm', 'exception_shared', 'exception_f
   'anomaly.ext_down', 'anomaly.ext_cap', 'anomaly_cluster.ext', 'svc_slowdown', 'svc_slowdown.collapse']);
 const SELF_TITLE: [string, string][] = [['self-ingest-stall', 'ingest'], ['self-spool-depth', 'spool'], ['self-disk-eta', 'disk'], ['self-channel-broken', 'channel'], ['self-redis-evict', 'redis']];
 
+const ML_RULE_NAMES: Record<string, string> = { 'ML · anomali grubu': 'std.title.ml.group', 'ML · servis anomalisi': 'std.title.ml.svc' };
+
 export function problemTitleView(p: { ruleName: string; ruleId?: string; metric?: string }, kind: string | undefined, lang: Lang = 'tr'): { text: string; orig: boolean } {
   const name = p.ruleName ?? '';
   if (lang === 'tr' || !name || !kind) return { text: name, orig: false };
@@ -346,7 +348,12 @@ export function problemTitleView(p: { ruleName: string; ruleId?: string; metric?
   else if (kind === 'self') {
     const hit = SELF_TITLE.find(([pre]) => (p.ruleId ?? '').startsWith(pre));
     r = hit ? fill(`self.${hit[1]}`) : null;
-  } else if (kind === 'anomaly_auto') r = null;
+  } else if (kind === 'anomaly_auto') {
+    // v0.10.2510 — ML terfisinin iki sabit adı (Go ml groupProblemRuleName /
+    // svcProblemRuleName) EN'de katalogdan; diğer serbest adlar orig kalır.
+    const ml = ML_RULE_NAMES[name];
+    r = ml ? t(ml, lang) : null;
+  }
   else return { text: name, orig: false };
   return r != null ? { text: r, orig: false } : { text: name, orig: true };
 }

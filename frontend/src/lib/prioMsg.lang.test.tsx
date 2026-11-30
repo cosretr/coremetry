@@ -136,7 +136,10 @@ describe('S3 — yerleşik kural adı (yalnız görünüm)', () => {
   it('EN: operatör / zaten İngilizce ad aynen; serbest ad orig', () => {
     expect(v('checkout p99', 'rule.user')).toEqual({ text: 'checkout p99', orig: false });
     expect(v('DB health · oracle', 'db_health')).toEqual({ text: 'DB health · oracle', orig: false });
-    expect(v('ML · servis anomalisi', 'anomaly_auto')).toEqual({ text: 'ML · servis anomalisi', orig: true });
+    // v0.10.2510 — ML terfisinin iki sabit adı katalogdan; diğer serbest ad orig.
+    expect(v('ML · servis anomalisi', 'anomaly_auto')).toEqual({ text: 'ML · service anomaly', orig: false });
+    expect(v('ML · anomali grubu', 'anomaly_auto')).toEqual({ text: 'ML · anomaly group', orig: false });
+    expect(v('ML · başka ad', 'anomaly_auto')).toEqual({ text: 'ML · başka ad', orig: true });
     expect(v('Coremetry · başka', 'self', 'en', 'self-volume-spike').orig).toBe(true);
     expect(v('Dış kaynak erişilemiyor', 'anomaly.ext_down').orig).toBe(true); // kuyruk yok → çizilemez
   });

@@ -133,7 +133,7 @@ afterEach(() => {
 
 describe('AlertProblemDetail — terfi Problem\'inde desen sayısı grafiği (v0.10.1106)', () => {
   // v0.10.2127 (S7) — grafik artık SAĞ sütunun ilk bölümü (dört kutunun yanında).
-  it('log deseni kaynaklı terfi Problem\'i: sağ sütunun ilk bölümü "Desen sayısı", açık; desen log pivotu', async () => {
+  it('log deseni kaynaklı terfi Problem\'i: gövdenin ilk bloğu "Desen sayısı", açık; desen log pivotu', async () => {
     m.source = { sourceEvent: {
       id: FP, kind: 'log_pattern', pattern: 'Oracle errors (ORA-)', service: 'svc-orders',
       startedAt: T0, lastSeen: T0 + 20 * MIN, status: 'active',
@@ -145,8 +145,9 @@ describe('AlertProblemDetail — terfi Problem\'inde desen sayısı grafiği (v0
     expect(s!.querySelector(':scope > .h button[aria-expanded]'), 'kapanır olmamalı — açık gelir').toBeNull();
     expect(s!.querySelector('[data-panel]')?.getAttribute('data-viz')).toBe('bars');
     expect(s!.querySelector('[data-panel]')?.getAttribute('data-regions')).toContain('başladı');
-    const chartCol = el.querySelector('.pd-cols')!.children[1];
-    expect(chartCol.querySelector('.pb-sect')).toBe(s);
+    // v0.10.2510 — grafik gövdenin ilk bloğu (iki kolonun üstünde).
+    expect(s!.compareDocumentPosition(el.querySelector('.pd-cols')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(el.querySelector('.pd-cols')!.contains(s!)).toBe(false);
     // Grafik ve pivot AYNI anahtarla okur: desen adı olaydan, aktif olayda to yok.
     expect(m.seriesCalls.length).toBeGreaterThan(0);
     expect(m.seriesCalls.every(c => c.pattern === 'Oracle errors (ORA-)' && c.toNs === undefined)).toBe(true);

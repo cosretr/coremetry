@@ -16,7 +16,7 @@
 // "Ayrıntılar" açılır alanında, mono.
 import type { Problem, ProblemStandard } from '@/lib/types';
 import type { Lang } from '@/lib/i18n';
-import { splitStdHeadline, stdHeadlineView, stdEvidenceView } from '@/lib/problemStandardView';
+import { splitStdHeadline, stdHeadlineView, stdEvidenceView, stdMsgView } from '@/lib/problemStandardView';
 import { rowSentence } from '@/lib/inboxRowText';
 import { alertProblemSummary } from './detailSummary';
 
@@ -51,6 +51,27 @@ export function problemTitle(p: ProblemTextInput, lang: Lang = 'tr'): ProblemTit
   // Ölçü biliniyorsa ölçü cümlesi (değer + eşik); yoksa olayın düz cümlesi.
   const s = (p.metric ?? '').trim() ? measured() : (rowSentence(p.description) || measured());
   return { subject: '', rest: s, text: s, orig: false };
+}
+
+/** v0.10.2510 — YALNIZ detay sayfasının başlığı: liste satırıyla aynı çift,
+ *  ama manşet KIRPILMAZ (EN'de anahtardan tam metin; liste satırı tek satır
+ *  ellipsis'iyle problemTitle'ı aynen kullanır). Sunucu metni (TR) Go'da 90
+ *  karakterde "…" ile kırpılmışsa ve düz cümle varsa gövde düz cümledir —
+ *  başlık sayının ya da kelimenin ortasında bitmez. */
+export function problemDetailTitle(p: ProblemTextInput, lang: Lang = 'tr', plain?: string | null): ProblemTitle {
+  const base = problemTitle(p, lang);
+  const std = p.std;
+  if (!std?.headline) return base;
+  const full = stdMsgView(std.headlineMsg, std.headline, lang);
+  let h = full.text;
+  const pre = std.subject ? `${std.subject}: ` : '';
+  if (h.endsWith('…') && plain) {
+    const subject = std.subject || base.subject;
+    return { subject, rest: plain, text: subject ? `${subject}${PROBLEM_TITLE_SEP}${plain}` : plain, orig: false };
+  }
+  if (!pre || !h.startsWith(pre)) return { subject: '', rest: h, text: h, orig: full.orig };
+  h = h.slice(pre.length);
+  return { subject: std.subject, rest: h, text: `${std.subject}${PROBLEM_TITLE_SEP}${h}`, orig: full.orig };
 }
 
 export function problemSummary(p: ProblemTextInput, lang: Lang = 'tr'): { text: string; orig: boolean } | null {

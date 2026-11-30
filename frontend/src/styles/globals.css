@@ -4340,7 +4340,7 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .pd-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-3); margin: var(--sp-4) 0 var(--sp-2); font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text); min-width: 0; }
 .pd-title__prefix { flex: none; }
 .pd-title__sep { color: var(--text3); font-weight: 400; }
-.pd-title__text { min-width: 0; overflow-wrap: anywhere; }
+.pd-title__text { min-width: 0; overflow-wrap: break-word; }
 .pd-meta { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: 0 0 var(--sp-6); font-size: 12px; min-width: 0; }
 .pd-meta__item { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
 .pd-meta__item > dt { color: var(--text3); }

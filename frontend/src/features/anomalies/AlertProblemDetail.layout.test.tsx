@@ -418,12 +418,13 @@ describe('AlertProblemDetail — terfi / küme Problem\'inde ANOMALY rozeti (v0.
 // tetiklenen metriğin grafiği sol kolonun İLK bölümü, yalnız span-metrik alarm
 // kuralında. Grafik bölümü sahte (kendi testi AlertMetricChartSection.render).
 describe('AlertProblemDetail — tetiklenen metriğin grafiği (v0.10.1064)', () => {
-  // v0.10.2127 (S7) — grafik sağ sütunun ilki (dört kutunun yanında).
-  const leftCol = (el: HTMLElement) => el.querySelector<HTMLElement>('.pd-cols > div:nth-child(2)')!;
-  it('alarm kuralı: sağ sütunun ilk bölümü', async () => {
+  // v0.10.2127 (S7) — grafik sağ sütunun ilkiydi. v0.10.2510 — grafik sayfa
+  // gövdesinin İLK bloğu: iki kolonun (dört kutu) ÜSTÜNDE, "Ne oluyor"dan önce.
+  it('alarm kuralı: gövdenin ilk bloğu, "Ne oluyor"un üstünde', async () => {
     const el = await mount(prob({ ruleId: 'builtin-warn-http-p99-3s', metric: 'http_p99_ms', value: 3872.62, threshold: 3000 }));
-    const first = leftCol(el).firstElementChild as HTMLElement;
-    expect(first.dataset.alertChart).toBe('http_p99_ms');
+    const chart = el.querySelector<HTMLElement>('[data-alert-chart]')!;
+    expect(chart.dataset.alertChart).toBe('http_p99_ms');
+    expect(chart.compareDocumentPosition(el.querySelector('.pd-cols')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(el.querySelectorAll('[data-alert-chart]')).toHaveLength(1);
   });
   it.each([

@@ -142,3 +142,13 @@ export function problemSignalLines(events: ProblemEvent[] | undefined, service: 
   const ordered = [...all.filter(l => l.live), ...all.filter(l => !l.live).reverse()];
   return { lines: ordered.slice(0, shown), total: all.length };
 }
+
+/** v0.10.2510 — Problem detayındaki ölçüm grafiğinin öncü olayı: kısa
+ *  çizelgedeki ("Ne oluyor" altı) sırayla — süren önce, sonra en yeni biten —
+ *  ML olay sayfası olan (eventId) İLK üye; yoksa null. Diğer üyeler çizelgenin
+ *  bağlantılarından açılır (N grafik çizilmez). */
+export function problemChartLead(events: ProblemEvent[] | undefined): ProblemEvent | null {
+  const xs = events ?? [];
+  const ordered = [...xs.filter(e => e.live), ...xs.filter(e => !e.live).reverse()];
+  return ordered.find(e => !!e.eventId) ?? null;
+}

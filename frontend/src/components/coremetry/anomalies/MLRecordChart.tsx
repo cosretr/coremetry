@@ -14,6 +14,7 @@ import { Chip } from '@/components/ui/Chip';
 import { tf, useLang, useT } from '@/lib/i18n';
 import { fmtClock } from '@/lib/utils';
 import type { MLRecordView } from '@/lib/types';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { fmtRecordValue, measureKey, outsideRegions, recordBuckets, axisUnit, peakAtSec } from './mlRecord';
 import { requestSeries } from './mlRequests';
 import { seriesRoleColor } from '@/lib/chart/seriesRole';
@@ -48,7 +49,8 @@ export function measureLabel(rec: MLRecordView, t: (k: string) => string): strin
 // kalır, eşik değeri açıklamada yazar. Altında "Şimdi ve normalde" rakamları.
 // Eksenler 0'dan başlar (zeroBase): "trafik düşmedi, hata eklendi" doğru okunsun.
 // `frameless`: başka bir bölüm kartının içinde (Problem detayı) çerçevesiz.
-export function MLRecordChart({ rec, height = 200, frameless = false }: { rec: MLRecordView; height?: number; frameless?: boolean }) {
+// v0.10.2510 — `extraRegions`: çağıranın ek bölgesi (Problem detayı: Problem penceresi, soluk).
+export function MLRecordChart({ rec, height = 200, frameless = false, extraRegions }: { rec: MLRecordView; height?: number; frameless?: boolean; extraRegions?: ChartTimeRegion[] }) {
   const t = useT();
   const lang = useLang();
   const rq = useMemo(() => requestSeries(rec), [rec]);
@@ -85,6 +87,7 @@ export function MLRecordChart({ rec, height = 200, frameless = false }: { rec: M
     fill: 'var(--accent)',
   } : undefined), [b, rq]);
   const regions = useMemo(() => outsideRegions(b).map(r => ({ ...r, color: 'var(--err)', subtle: true })), [b]);
+  const drawn = useMemo(() => (extraRegions?.length ? [...extraRegions, ...regions] : regions), [extraRegions, regions]);
   const fmt = (v: number) => fmtRecordValue(v, rec.series.unit, lang);
   const band = `${fmt(rec.baseline.lo)}–${fmt(rec.baseline.hi)}`;
   const peak = peakAtSec(rec);
@@ -101,7 +104,7 @@ export function MLRecordChart({ rec, height = 200, frameless = false }: { rec: M
         {rec.endedAt ? ` · ${t(rec.endReason === 'no_data' ? 'mlRecord.chart.noData' : 'mlRecord.chart.ended')} ${hm(rec.endedAt / 1e9)}` : ''}
       </p>
       <Suspense fallback={<Spinner />}>
-        <TimeSeriesPanel series={series} envelope={envelope} regions={regions} height={height} hiddenLabels={rq ? undefined : hidden} hideLegend zeroBase={!!rq} />
+        <TimeSeriesPanel series={series} envelope={envelope} regions={drawn} height={height} hiddenLabels={rq ? undefined : hidden} hideLegend zeroBase={!!rq} />
       </Suspense>
       <p className="m-0 mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="ml-record-chart-legend">
         {rq ? (

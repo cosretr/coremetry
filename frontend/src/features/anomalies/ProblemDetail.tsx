@@ -64,9 +64,10 @@ import { ExceptionSampleRow } from './ExceptionSampleRow'; // v0.10.1104
 import { subjectKind, derivedTeamTitle, isAnomalyProblem, isAnomalyDetectorRule } from '../../lib/problemSubject';
 import { Sect, SignalLink, DeployBox, DetailTitle, DetailMeta, type DetailMetaItem } from './detailSections'; // v0.10.1032; başlık/üst veri v0.10.2126
 import { exceptionOpenForLine, problemWhenLine } from './detailSummary';
-import { problemTitle } from './problemTitle'; // v0.10.2487 — liste + detay tek çift
+import { problemDetailTitle } from './problemTitle'; // v0.10.2487 — liste + detay tek çift; v0.10.2510 detay kırpılmaz
 import { ProblemTitleText } from './ProblemTitleText';
-import { alertWhatText, alertWhoText, alertCause } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
+import { ProblemMeasureSection } from './ProblemMeasureSection'; // v0.10.2510
+import { alertWhoText, alertCause, alertPlainWhat, alertDetailLines, alertWhatPlainText, alertWhoPlainText } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
 import { AlertMetricChartSection } from './AlertMetricChartSection'; // v0.10.1064
 import { PromotedLogPatternCount, PromotedPatternLogsLink } from './PromotedPatternSection'; // v0.10.1106
 import { ProblemNewLogTemplates } from './ProblemNewLogTemplates'; // v0.10.1113
@@ -1034,7 +1035,13 @@ function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLin
 }) {
   const tr = useT();
   const lang = useLang(); // v0.10.2284 — kutu metinleri lib/i18n pd.box.* / pd.text.* (TR aynı)
-  const who = alertWhoText(problem, std, lang);
+  // v0.10.2510 — "Ne oluyor" tek düz cümle + başlangıç / süre; dedektör sözlüğü
+  // (ML kural adı, ham metrik, değer / eşik, kanıt, öncelik gerekçesi) altındaki
+  // KAPALI "Ayrıntılar"da. ML Problem'inde "Kimi etkiliyor" sayı tekrarlamaz.
+  const plain = alertPlainWhat(problem, std, lang);
+  const nameV = problemTitleView(problem, std?.kind, lang).text;
+  const details = alertDetailLines(problem, std, nameV, plain, lang);
+  const who = plain ? alertWhoPlainText(problem, std, lang) : alertWhoText(problem, std, lang);
   const cause = alertCause(problem, lang);
   const kind = subjectKind(problem.service, problem.kind);
   const thr = latencyThresholdMs(problem);
@@ -1042,7 +1049,13 @@ function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLin
   return (
     <>
       <Sect title={tl('pd.box.what', lang)}>
-        <p className="pd-box-text" data-testid="box-what">{alertWhatText(problem, std, lang)}</p>
+        <p className="pd-box-text" data-testid="box-what">{alertWhatPlainText(problem, std, plain, lang)}</p>
+        {details.length > 0 && (
+          <details data-testid="box-what-details" className="pd-pivot-note">
+            <summary>{tl('pd.plain.details', lang)}</summary>
+            {details.map((d, i) => <div key={i}>{d}</div>)}
+          </details>
+        )}
         {/* v0.10.2163 (Davis tarzı tek Problem D4) — bu Problem'e birleşen
             olayların kısa çizelgesi (≤5 satır); üyesi yoksa hiçbir şey çizmez. */}
         <ProblemEventTimeline problemId={problem.id} />
@@ -1128,6 +1141,9 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
   // rollout kanıtı; zaman çizgisine "Rollout" işareti (ikinci istek yok).
   const [rcRollouts, setRcRollouts] = useState<RolloutEvidence[]>([]);
   useEffect(() => { setRcRollouts([]); }, [problem.id]);
+  // v0.10.2510 — ölçüm grafiğindeki soluk bölge: Problem'in KENDİ penceresi (başlangıç → bitiş / şimdi).
+  const chartWindow = useMemo(() => ({ fromNs: problem.startedAt, toNs: problem.resolvedAt || Date.now() * 1e6 }),
+    [problem.startedAt, problem.resolvedAt]);
   const probWindow = eventLifespanWindow(problem)
     ?? { fromNs: endNs - 60 * 60 * 1e9, toNs: endNs + 10 * 60 * 1e9 };
   // v0.9.1348 — el-yapımı log linki logsHref üreticisine indi; v0.9.1356 —
@@ -1214,7 +1230,8 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
         : undefined}>
         {/* v0.10.2487 (dilim 3) — liste satırıyla AYNI saf çift (problemTitle);
             EN'de manşet anahtardan, serbest metin özgün dil işaretiyle. */}
-        <ProblemTitleText title={problemTitle({ ...problem, std }, lang)} />
+        {/* v0.10.2510 — detay başlığı kırpılmaz (iki satıra sarar); liste satırı problemTitle + tek satır ellipsis. */}
+        <ProblemTitleText title={problemDetailTitle({ ...problem, std }, lang, alertPlainWhat(problem, std, lang)?.sentence)} />
         {/* v0.10.2281 (S3) — nötr "sık tekrar eden" gölge çipi; sık değilse yok. */}
         <ProblemFrequentChip problemId={problem.id} />
       </DetailTitle>
@@ -1234,6 +1251,17 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
           kanıt"ta; kapalıyken mount edilmez — sayfa açılışı kök neden
           demetini (/rootcause/core + bubbleup) artık çekmez. Hiçbir bölüm
           silinmedi. */}
+      {/* v0.10.2510 (operatör: "grafiksiz ve çok karışık") — ölçüm grafiği
+          sayfa gövdesinin İLK bloğu, "Ne oluyor"un üstünde; grafiği olan her
+          Problem türü aynı yerde okur: alarm kuralının serisi (v0.10.1064),
+          başarılı / başarısız istek (v0.10.2380), terfi Problem'inin log deseni
+          sayısı (v0.10.1106) ve ML Problem'inin öncü olay grafiği (yeni). Türe
+          uymayan bölüm hiçbir şey çizmez. */}
+      {hasAlertMetricChart(problem) && <AlertMetricChartSection problem={problem} />}
+      <ProblemRequestsSection problemId={problem.id} />
+      <PromotedLogPatternCount problem={problem} />
+      <ProblemMeasureSection problem={problem} window={chartWindow} live={isProblemLive(problem)} />
+
       <div className="pd-cols pd-cols-15">
         <div className="pd-col">
           <AlertDetailBoxes problem={problem} std={std} window={probWindow}
@@ -1249,14 +1277,6 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
           )}
         </div>
         <div className="pd-col">
-          {/* v0.10.1064 — kuralın kendi serisi (eşik + başlangıç işaretli);
-              yalnız span-metrik alarm kurallarında. v0.10.1106 — terfi
-              Problem'inin log deseni sayısı. Diğerlerinde ikisi de null. */}
-          {hasAlertMetricChart(problem) && <AlertMetricChartSection problem={problem} />}
-          {/* v0.10.2380 — hata oranı Problem'i: başarılı / başarısız istek grafiği
-              + rakamlar (olay çizelgesinin okumasından; kaydı yoksa null). */}
-          <ProblemRequestsSection problemId={problem.id} />
-          <PromotedLogPatternCount problem={problem} />
           <Sect title={tl('pd.recent', lang)}>
             <ProblemTimelineList problem={problem} rollouts={rcRollouts} limit={5} kind={std?.kind} />
           </Sect>
