@@ -132,3 +132,32 @@ func TestTraceChainPromptChildOkCallerFailed(t *testing.T) {
 		t.Error("örnek Business hata etiketli olmalı")
 	}
 }
+
+// v0.10.2521 — operatör: "Loglar ne diyor kısmı daha uzun olabilir, tüm logları
+// istekle birlikte değerlendirerek." LOGLAR 1-2 cümleden 3-5 cümleye çıktı.
+func TestTraceChainPromptLogsParagraph(t *testing.T) {
+	p := SystemPromptTraceChain()
+	for _, want := range []string{"LOGLAR: <tek paragraf, 3-5 cümle", "TÜM log satırlarını", "yalnız loglardan öğrenilen", "LOGLAR (3-5 cümle, tüm loglar istekle birlikte)"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("istemde yok: %q", want)
+		}
+	}
+	if strings.Contains(p, "LOGLAR: <1-2 cümle") {
+		t.Error("eski 1-2 cümle kuralı duruyor")
+	}
+	// Örnek cevabın LOGLAR paragrafı kuralı gösterir: 3-5 cümle, 40-80 kelime.
+	i := strings.Index(p, "ÖRNEK")
+	ex := p[i:]
+	a := strings.Index(ex, "\nLOGLAR: ")
+	b := strings.Index(ex, "\nBelirleyici satır:")
+	if a < 0 || b < a {
+		t.Fatal("örnekte LOGLAR paragrafı bulunamadı")
+	}
+	logs := ex[a+len("\nLOGLAR: ") : b]
+	if n := len(strings.Fields(logs)); n < 40 || n > 80 {
+		t.Errorf("örnek LOGLAR %d kelime (40-80)", n)
+	}
+	if n := strings.Count(logs, ". ") + 1; n < 3 || n > 5 {
+		t.Errorf("örnek LOGLAR %d cümle (3-5)", n)
+	}
+}
