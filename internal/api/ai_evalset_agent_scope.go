@@ -72,7 +72,7 @@ func evalScopeHarnessGap(c evalCase, st evalAgentStats) string {
 	case st.Scope == nil:
 		return "kullanıcı kapsamı çözülmedi (v2 döngüsü koşmadı)"
 	case st.Scope.Unscoped:
-		return fmt.Sprintf("fikstür takımı %q kapsam vermedi (%s) — kurulumun kataloğunda servis sahibi değil", c.UserTeam, st.Scope.Reason)
+		return fmt.Sprintf("takım %q kapsam vermedi (%s) — kurulumun kataloğunda servis sahibi değil", c.UserTeam, st.Scope.Reason)
 	}
 	return ""
 }

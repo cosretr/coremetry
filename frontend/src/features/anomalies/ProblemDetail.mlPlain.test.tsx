@@ -53,6 +53,7 @@ vi.mock('./ProblemNotifyPanel', () => ({ ProblemNotifyPanel: () => null }));
 vi.mock('@/components/ProblemRunbookPanel', () => ({ ProblemRunbookPanel: () => null }));
 vi.mock('@/components/ai/AIExplainButton', () => ({ AIExplainButton: () => null }));
 vi.mock('@/components/ShareButton', () => ({ ShareButton: () => null }));
+vi.mock('./ProblemRedRow', () => ({ default: () => <div data-testid="pd-red-row-mock" /> }));
 vi.mock('@/components/coremetry/anomalies/MLEventCourse', () => ({
   MLEventCourse: ({ id }: { id: string }) => <div data-testid="ml-event-course" data-id={id} />,
 }));
@@ -129,6 +130,7 @@ async function mount(p: Problem): Promise<HTMLElement> {
 
 const box = (el: HTMLElement) => el.querySelector('[data-testid="box-what"]')?.textContent ?? '';
 const details = (el: HTMLElement) => el.querySelector<HTMLDetailsElement>('[data-testid="box-what-details"]');
+const d0 = (el: HTMLElement) => el.querySelector('[data-testid="box-what-details"]')?.textContent ?? '';
 const who = (el: HTMLElement) => el.querySelector('[data-testid="box-who"]')?.textContent ?? '';
 // Belge sırasında önce mi (Node.DOCUMENT_POSITION_FOLLOWING = 4).
 const before = (a: Element | null, b: Element | null) => !!a && !!b && !!(a.compareDocumentPosition(b) & 4);
@@ -146,14 +148,14 @@ const CASES = [
     en: 'Consumer on topic orders-events is 7,419 messages behind; normally about 0. Started 10:06, ongoing 15 min.',
     tr: "orders-events topic'indeki consumer 7.419 mesaj geride; normalde yaklaşık 0. Başlangıç 10:06, 15 dk sürüyor.",
     whoEn: 'orders (consumer of topic orders-events) · cluster: cl-a, cl-b.',
-    detailWords: ['Lag etki kuralının', 'Priority reason: critical.'],
+    detailWords: ['Lag etki kuralının', 'Priority reason: critical.', 'ML · anomaly group — orders: consumer lag (messages) 7,419, threshold 1.'],
   },
   {
     name: 'servis yanıt süresi (anomaly-auto:svc:*)', p: rtProblem, std: rtStd, events: rtEvents, lead: 'ev-rt-1',
     en: 'POST /pay: median response time is 1.25 s; normally 375 ms (3.3× slower). Started 10:12, ongoing 10 min.',
     tr: 'POST /pay: medyan yanıt süresi 1,25 s; normalde 375 ms (3,3× daha yavaş). Başlangıç 10:12, 10 dk sürüyor.',
     whoEn: 'payments is affected · cluster: cl-a.',
-    detailWords: ['ML · service anomaly — payments: p50_ms', 'sürdürme koşulunu', 'Priority reason: critical, 3.3× the threshold.'],
+    detailWords: ['ML · service anomaly — payments: median response time 1.25 s, threshold 375 ms.', 'sürdürme koşulunu', 'Priority reason: critical, 3.3× the threshold.'],
   },
 ] as const;
 
@@ -172,6 +174,7 @@ describe.each(CASES)('ML Problem detayı — $name', (c) => {
     const el = await mount(c.p);
     expect(box(el)).toBe(c.en);
     expect(box(el)).not.toMatch(/ML ·|p50_ms|threshold|VictoriaMetrics|Priority|sustain|\d+\.\dx/);
+    expect(d0(el)).not.toMatch(/p50_ms|ml_group_lag|\d\.\d\d,|\d\.00\b/);
     const d = details(el)!;
     expect(d).not.toBeNull();
     expect(d.open).toBe(false);

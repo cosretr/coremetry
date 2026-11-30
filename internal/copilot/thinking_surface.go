@@ -388,6 +388,11 @@ func (s *Service) SaveThinkingModes(ctx context.Context, store SettingsStore, pa
 // v0.10.2505 — Derin kip (DeepAnswerFrom) KAYITSIZ ThinkTrace varsayılanını
 // "on"a çevirir; kayıtlı kip (off dahil) Derin'de de aynen uygulanır.
 func (s *Service) effectiveThinking(ctx context.Context, p ModelProfile) (thinking string, fromProfile bool) {
+	// v0.10.2513 — değerlendirme koşusunun açık seçimi (eval_thinking.go) basit
+	// tur kısaltmasından önce; üretim ctx'inde anahtar yok → aşağıdaki yol aynen.
+	if m, ok := evalThinkingFor(ctx, p); ok {
+		return ResolveSurfaceThinking(m, p.Thinking), false
+	}
 	// v0.10.2499 — basit tur (fast_thinking.go): anahtarı olan profilde düşünme
 	// kapalı; anahtarsız profil ve işaretsiz ctx aynen aşağıdaki yoldan geçer.
 	if fastThinkingFrom(ctx) && capsForProfile(p).ThinkingSwitch != "" {

@@ -50,7 +50,8 @@ export function measureLabel(rec: MLRecordView, t: (k: string) => string): strin
 // Eksenler 0'dan başlar (zeroBase): "trafik düşmedi, hata eklendi" doğru okunsun.
 // `frameless`: başka bir bölüm kartının içinde (Problem detayı) çerçevesiz.
 // v0.10.2510 — `extraRegions`: çağıranın ek bölgesi (Problem detayı: Problem penceresi, soluk).
-export function MLRecordChart({ rec, height = 200, frameless = false, extraRegions }: { rec: MLRecordView; height?: number; frameless?: boolean; extraRegions?: ChartTimeRegion[] }) {
+// v0.10.2512 — `extraLegend`: ek bölgenin açıklaması lejant satırında (etiket çizimin üstüne binmez).
+export function MLRecordChart({ rec, height = 200, frameless = false, extraRegions, extraLegend }: { rec: MLRecordView; height?: number; frameless?: boolean; extraRegions?: ChartTimeRegion[]; extraLegend?: string }) {
   const t = useT();
   const lang = useLang();
   const rq = useMemo(() => requestSeries(rec), [rec]);
@@ -117,6 +118,7 @@ export function MLRecordChart({ rec, height = 200, frameless = false, extraRegio
           <>
             <span>— {measure}</span>
             <span>▒ {tf('mlRecord.chart.band', lang, { band })}</span>
+            {extraLegend && <span data-testid="ml-record-chart-window">░ {extraLegend}</span>}
             {regions.length > 0 && <span className="text-[color:var(--err)]">▮ {t('mlRecord.chart.outside')}</span>}
             {b.n && (
               <Chip size="xs" active={showVol} data-testid="ml-record-chart-volume" onClick={() => setShowVol(x => !x)}>

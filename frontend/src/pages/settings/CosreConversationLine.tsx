@@ -75,16 +75,21 @@ export const CONVERSATION_STYLE_HINT =
   + 'örnek diyaloglarla meslektaş üslubu (özet kutusu, tablo ve kalıp madde yerine tam cümleler; sayılar yine yalnız araçlardan). Raporlar (servis raporu, kaynak incelemesi, trace açıklaması, rota incelemesi) bugünkü gibi kalır. '
   + 'Kapalıyken cevaplar bugünkü gibidir. Değerlendirme koşusunda kullanıcılara dokunmadan açık / kapalı denenebilir.';
 
-// v0.10.2480 (operatör-bildirimli) — trace açıklaması biçimi: anlatım (varsayılan) |
+// v0.10.2480 (operatör-bildirimli) — trace açıklaması biçimi: anlatım |
 // bölümlü (v0.10.2456 şablonu, geri dönüş). cosre_v2 kapısına bağlı değil.
+// v0.10.2511 (operatör onaylı) — zincir: yeni varsayılan.
 type TraceStyle = NonNullable<CosreConversationSettings['traceExplainStyle']>;
 const TRACE_STYLE_OPTIONS: ReadonlyArray<{ value: TraceStyle; label: string }> = [
+  { value: 'zincir', label: 'zincir' },
   { value: 'anlatim', label: 'anlatım' },
   { value: 'bolumlu', label: 'bölümlü' },
 ];
 
 export const TRACE_STYLE_HINT =
-  'Anlatım (varsayılan): CoSRE trace açıklamasında tür etiketi, 4-5 cümlelik karar ve sonraki adımı yazar; '
+  'Zincir (varsayılan): istek kimliği (operasyon, fonksiyon, kanal, hata kodu, sonuç), mavi kutuda iki paragraflık karar, '
+  + 'çağrı zinciri ve belirleyici log satırları veriden çizilir; model kararı, log özetini ve sonraki adımı yazar; '
+  + 'teknik ayrıntı kapalı bölümdedir. '
+  + 'Anlatım: CoSRE trace açıklamasında tür etiketi, 4-5 cümlelik karar ve sonraki adımı yazar; '
   + 'akış, log ve kanıt satırlarını ekran sunucunun hesapladığı veriden gösterir (model beklenmeden). '
   + 'Bölümlü: v0.10.2456 şablonu (Özet, Kritik Yol, Hata Kaynağı, Olası Neden, Önerilen Sonraki Adım). '
   + 'Anlatım biçiminde düşünme varsayılan kapalıdır (Thinking mode per surface kartından açılabilir).';
@@ -349,7 +354,7 @@ export function CosreConversationLine() {
   const statusLineOn = lm.isPending ? lm.variables === true : q.data.statusLine !== false;
   const interactionOn = im.isPending ? im.variables === true : q.data.interaction === 'on';
   const evidence: EvidenceMode = em.isPending && em.variables ? em.variables : (q.data.evidence ?? 'off');
-  const traceStyle: TraceStyle = tm.isPending && tm.variables ? tm.variables : (q.data.traceExplainStyle ?? 'anlatim');
+  const traceStyle: TraceStyle = tm.isPending && tm.variables ? tm.variables : (q.data.traceExplainStyle ?? 'zincir');
   const flow: FlowMode = fm.isPending && fm.variables ? fm.variables : (q.data.flow ?? 'inline');
   const toolDesc: ToolDescMode = dm.isPending && dm.variables ? dm.variables : (q.data.toolDescriptions ?? 'v2');
   const switchOn = (f: LoopSwitch) => (wm.isPending && wm.variables?.field === f ? wm.variables.on : (q.data[f] ?? LOOP_SWITCH_DEFAULT_ON.has(f)) === true);

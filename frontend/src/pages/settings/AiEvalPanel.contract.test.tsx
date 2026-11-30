@@ -67,6 +67,7 @@ const api = vi.hoisted(() => ({
   aiEvalsetCompare: vi.fn(async (..._a: unknown[]) => ({}) as unknown),
   aiEvalsetFluencyReport: vi.fn(async (..._a: unknown[]) => undefined),
   aiEvalsetLoopFirstScorecard: vi.fn(async (..._a: unknown[]) => undefined),
+  copilotScopeNames: vi.fn(async (..._a: unknown[]) => ({ names: [] as string[], services: [] as number[] })),
 }));
 vi.mock('@/lib/api', () => ({ api }));
 
@@ -263,6 +264,28 @@ describe('AiEvalPanel', () => {
     const body = history.querySelector('tbody')!.textContent!;
     expect(body).toContain('basit (açık)');
     expect(body).toContain('tam');
+  });
+
+  // v0.10.2513 — koşu seçimleri: takım (sunucu aramalı seçici, boş = otomatik),
+  // düşünme (canlı / açık / kapalı) ve v0.10.2510 klasik yol Koş gövdesine; seçimsiz
+  // koşunun çağrısı eskisi gibi. Özet satırı takımı ve düşünmeyi yazar.
+  it('koşu seçimleri: düşünme + klasik yol Koş gövdesine; takım seçicisi önden katalog çekmez', async () => {
+    api.aiEvalsetCatalog.mockResolvedValue(CATALOG);
+    api.aiEvalsetRuns.mockResolvedValue({ runs: [run('ev-new', { team: 'team-alpha', teamAuto: true, thinking: 'off' })] });
+    api.aiEvalsetRun.mockResolvedValue({ run: run('ev-new', { team: 'team-alpha', teamAuto: true, thinking: 'off' }), cases: [] });
+    api.aiEvalsetStartRun.mockResolvedValue({ run: run('ev-3', { status: 'running', done: 0, finishedAt: '' }) });
+    const el = render(<AiEvalPanel />, '/settings/ai?tab=eval');
+    await tick();
+    const opts = el.querySelector('[data-evs-run-options]')!;
+    expect(opts.textContent).toContain('Servislerim takımı');
+    expect(api.copilotScopeNames).not.toHaveBeenCalled(); // eager seçenek listesi yok
+    expect(el.textContent).toContain('takım team-alpha (otomatik)');
+    expect(el.textContent).toContain('düşünme kapalı');
+    act(() => { button(opts.querySelector('[role="radiogroup"][aria-label="Düşünme"]')!, 'Kapalı')!.click(); });
+    act(() => { (opts.querySelector('[role="checkbox"]') as HTMLElement).click(); });
+    act(() => { button(el, 'Koş')!.click(); });
+    await tick();
+    expect(api.aiEvalsetStartRun).toHaveBeenCalledWith([], '', [], undefined, undefined, undefined, { team: '', thinking: 'off', classicPath: true });
   });
 
   it('döngü yüzeyi olmayan katalogda araç seti seçicisi yok', async () => {

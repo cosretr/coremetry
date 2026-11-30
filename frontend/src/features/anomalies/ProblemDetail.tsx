@@ -67,7 +67,9 @@ import { exceptionOpenForLine, problemWhenLine } from './detailSummary';
 import { problemDetailTitle } from './problemTitle'; // v0.10.2487 — liste + detay tek çift; v0.10.2510 detay kırpılmaz
 import { ProblemTitleText } from './ProblemTitleText';
 import { ProblemMeasureSection } from './ProblemMeasureSection'; // v0.10.2510
-import { alertWhoText, alertCause, alertPlainWhat, alertDetailLines, alertWhatPlainText, alertWhoPlainText } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
+import { problemRedScope } from './problemRedScope'; // v0.10.2512
+import { panelWindow } from '@/components/coremetry/anomalies/mlSourcePanel';
+import { alertWhoText, alertCause, isMLAnomalyProblem, alertPlainWhat, alertDetailLines, alertWhatPlainText, alertWhoPlainText } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
 import { AlertMetricChartSection } from './AlertMetricChartSection'; // v0.10.1064
 import { PromotedLogPatternCount, PromotedPatternLogsLink } from './PromotedPatternSection'; // v0.10.1106
 import { ProblemNewLogTemplates } from './ProblemNewLogTemplates'; // v0.10.1113
@@ -104,6 +106,8 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // v0.10.2388 — "Hata nerede" bölümü ayrı yüklenir: yalnız hata oranı
 // Problem'inin detayında gerekir (ProblemRequestsSection'ın grafiği emsali).
 const ProblemBreakdownSection = lazy(() => import('./ProblemBreakdownSection'));
+// v0.10.2512 — yan istek grafikleri (servis / uç nokta RED kancaları) ayrı parça.
+const ProblemRedRow = lazy(() => import('./ProblemRedRow'));
 
 const STATE_LABEL: Record<ExceptionGroupState, string> = {
   // v0.10.922 (sade palet adım 1) — 'new' artık NEW basıyor. v0.8.382'nin
@@ -1144,6 +1148,16 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
   // v0.10.2510 — ölçüm grafiğindeki soluk bölge: Problem'in KENDİ penceresi (başlangıç → bitiş / şimdi).
   const chartWindow = useMemo(() => ({ fromNs: problem.startedAt, toNs: problem.resolvedAt || Date.now() * 1e6 }),
     [problem.startedAt, problem.resolvedAt]);
+  // v0.10.2512 — düz cümle (istatistik + saklı normal) ve yan satırın kapsamı / penceresi (canlı panelle aynı kural).
+  const plainTop = alertPlainWhat(problem, std, lang);
+  const redScope = problemRedScope(problem, std, plainTop);
+  // ML Problem'inde ana grafik aralığını bildirene dek (ya da grafik yok diyene dek) satır beklenir: tek istek.
+  const [mainRange, setMainRange] = useState<{ fromNs: number; toNs: number } | null | undefined>(undefined);
+  useEffect(() => { setMainRange(undefined); }, [problem.id]);
+  const waitMain = isMLAnomalyProblem(problem.ruleId) && mainRange === undefined;
+  const liveNow = isProblemLive(problem);
+  const redWindow = useMemo(() => mainRange ?? panelWindow(chartWindow.fromNs, chartWindow.toNs, liveNow, Date.now() * 1e6),
+    [mainRange, chartWindow.fromNs, chartWindow.toNs, liveNow]);
   const probWindow = eventLifespanWindow(problem)
     ?? { fromNs: endNs - 60 * 60 * 1e9, toNs: endNs + 10 * 60 * 1e9 };
   // v0.9.1348 — el-yapımı log linki logsHref üreticisine indi; v0.9.1356 —
@@ -1231,7 +1245,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
         {/* v0.10.2487 (dilim 3) — liste satırıyla AYNI saf çift (problemTitle);
             EN'de manşet anahtardan, serbest metin özgün dil işaretiyle. */}
         {/* v0.10.2510 — detay başlığı kırpılmaz (iki satıra sarar); liste satırı problemTitle + tek satır ellipsis. */}
-        <ProblemTitleText title={problemDetailTitle({ ...problem, std }, lang, alertPlainWhat(problem, std, lang)?.sentence)} />
+        <ProblemTitleText title={problemDetailTitle({ ...problem, std }, lang, plainTop?.sentence)} />
         {/* v0.10.2281 (S3) — nötr "sık tekrar eden" gölge çipi; sık değilse yok. */}
         <ProblemFrequentChip problemId={problem.id} />
       </DetailTitle>
@@ -1260,7 +1274,15 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
       {hasAlertMetricChart(problem) && <AlertMetricChartSection problem={problem} />}
       <ProblemRequestsSection problemId={problem.id} />
       <PromotedLogPatternCount problem={problem} />
-      <ProblemMeasureSection problem={problem} window={chartWindow} live={isProblemLive(problem)} />
+      <ProblemMeasureSection problem={problem} window={chartWindow} live={isProblemLive(problem)} stat={plainTop?.stat} normalMs={plainTop?.normalMs} onRange={setMainRange} />
+      {/* v0.10.2512 — yan satır: servisin (ya da uç noktanın) yanıt süresi · hata oranı ·
+          istek hızı; ana grafiğin sinyali tekrar çizilmez. Öznesi servis olmayan
+          Problem'de mount edilmez (istek yok). */}
+      {redScope && !waitMain && (
+        <Suspense fallback={null}>
+          <ProblemRedRow scope={redScope} window={redWindow} problemFromNs={chartWindow.fromNs} problemToNs={chartWindow.toNs} std={std} />
+        </Suspense>
+      )}
 
       <div className="pd-cols pd-cols-15">
         <div className="pd-col">

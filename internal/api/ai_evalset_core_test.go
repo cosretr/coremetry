@@ -35,6 +35,7 @@ func TestEvalsetProductionLabelTable(t *testing.T) {
 		"GeneralChat": "chat-general", "Chat": "chat", "IntentClassify": "chat-intent",
 		"OffTopicGeneral": "chat-offtopic-general", // v0.10.1476
 		"TraceNarrative":  "explain-trace",         // v0.10.2482 — anlatım biçimi, aynı üretim yüzeyi
+		"TraceChain":      "explain-trace",         // v0.10.2511 — zincir biçimi, aynı üretim yüzeyi
 	}
 	if len(evalProductionLabels) != len(want) {
 		t.Fatalf("tablo %d girdi, pin %d", len(evalProductionLabels), len(want))
@@ -52,7 +53,7 @@ func TestEvalsetProductionLabelTable(t *testing.T) {
 		// v0.10.2482 — ikinci bilinçli istisna TraceNarrative: Trace ile AYNI
 		// üretim etiketi (biçim ayarı istemi seçer); export satırı ham prompt
 		// taşıdığı için Trace'e düşmesi puanlamayı değiştirmez.
-		if surface != "SlowQuery" && surface != "TraceNarrative" && evalSurfaceFromLabel(label) != surface {
+		if surface != "SlowQuery" && surface != "TraceNarrative" && surface != "TraceChain" && evalSurfaceFromLabel(label) != surface {
 			t.Errorf("%s: evalSurfaceFromLabel(%q) = %q — export ve panel ayrıştı", surface, label, evalSurfaceFromLabel(label))
 		}
 	}

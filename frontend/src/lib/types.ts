@@ -3689,6 +3689,25 @@ export interface EvalRunSummary {
   path?: EvalRunPath;
   /** v0.10.2110 — worker'ın günlük koşusu (started_by system:daily). */
   daily?: boolean;
+  /** v0.10.2513 — "servislerim" vakalarının takımı; teamAuto: kurulumdan otomatik
+   *  seçildi; teamNote: takım seçilemediyse neden (vakalar atlandı). */
+  team?: string;
+  teamAuto?: boolean;
+  teamNote?: string;
+  /** v0.10.2513 — sohbet döngüsü vakalarının düşünme seçimi (yok = canlı davranış). */
+  thinking?: EvalThinking;
+}
+
+/** v0.10.2513 — koşu başına düşünme seçimi ('' = canlı davranış). */
+export type EvalThinking = '' | 'on' | 'off';
+
+/** v0.10.2513 — koşu isteğinin ek seçimleri (yalnız dolu alanlar gövdeye girer). */
+export interface EvalRunOptions {
+  /** "Servislerim" vakalarının takımı; boş = otomatik. */
+  team?: string;
+  thinking?: EvalThinking;
+  /** v0.10.2510 — bütün vakalar klasik yoldan. */
+  classicPath?: boolean;
 }
 
 /** v0.10.2111 (kalite döngüsü D6) — gece kalite işinin önerdiği aday vaka
@@ -8662,7 +8681,18 @@ export interface TraceEvidenceHop {
   failed: boolean; durMs: number; p50Ms?: number;
 }
 /** v0.10.2483 — modele giden log deseninin künyesi (UI çizmez; KARAR saat eşleşmesi). */
-export interface TraceEvidenceLogRef { tsNs: number; lastTsNs?: number; service: string; level: string; key: string }
+export interface TraceEvidenceLogRef { tsNs: number; lastTsNs?: number; service: string; level: string; key: string; /** v0.10.2511 — zincir biçiminde kanıttaki satır kimliği ("L3") */ id?: string }
+/** v0.10.2511 — zincir kartının İSTEK KİMLİĞİ (Go traceIdentity). */
+export interface TraceEvidenceIdentity {
+  operation?: string; otherOps?: number; functionCodes?: string[]; channelCodes?: string[];
+  errorCode?: string; errorMsg?: string; errorSource?: string;
+  failed: boolean; http?: number; durMs?: number; env?: string; endpoint?: string; service?: string; version?: string;
+}
+/** v0.10.2511 — NE OLDU satırı (Go traceEvFlow): çağıran → çağrılan, çağrı sırasıyla. */
+export interface TraceEvidenceFlow {
+  spanId: string; from?: string; to?: string; op: string; result: string; failed: boolean; durMs: number;
+  errOrigin?: boolean; skip?: number; sharePct?: number;
+}
 /** v0.10.2483 — kritik yol satırı (en büyük paylı adım önce, kök son). */
 export interface TraceEvidenceStep {
   spanId: string; service: string; kind?: string; call: string; status?: number; durMs: number;
@@ -8690,6 +8720,11 @@ export interface TraceEvidenceView {
   others?: TraceEvidenceHop[]; othersMore?: number;
   rootMs?: number;
   fallback: string;
+  /** v0.10.2511 — "zincir" ise zincir kartı çizilir (TraceChainBody). */
+  style?: 'zincir';
+  identity?: TraceEvidenceIdentity;
+  flow?: TraceEvidenceFlow[];
+  slowest?: TraceEvidenceFlow & { sharePct: number };
   // Kod İÇERİĞİ alanı yok (v0.9.1254): kod turunun künyesi ChatExplainMeta.code (dosya/satır/link).
 }
 
@@ -9584,8 +9619,8 @@ export interface CosreConversationSettings {
   evidence?: 'off' | 'shadow' | 'on';
   /** v0.10.2473 — araç turu ara durum cümlesi (style'dan ayrı; varsayılan açık, eski sunucu alanı göndermez). */
   statusLine?: boolean;
-  /** v0.10.2480 — trace açıklaması biçimi: anlatim (varsayılan) | bolumlu (v0.10.2456 şablonu). */
-  traceExplainStyle?: 'anlatim' | 'bolumlu';
+  /** v0.10.2480 — trace açıklaması biçimi: anlatim | bolumlu (v0.10.2456 şablonu); v0.10.2511 — zincir (varsayılan). */
+  traceExplainStyle?: 'zincir' | 'anlatim' | 'bolumlu';
   /** v0.10.2491 — sohbet akışı: inline (varsayılan; araç grupları cevabın içinde) | block (tek adım bloğu). */
   flow?: 'inline' | 'block';
   /** v0.10.2493 (yakınsama audit'i C3) — araç açıklaması: v1 | v2 ("ne zaman / ne zaman değil"); v0.10.2494: yok = v2. */

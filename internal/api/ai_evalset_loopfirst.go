@@ -339,6 +339,7 @@ func evalLoopFirstScorecard(run evalRunSummary, cases []evalCaseResult) string {
 	fmt.Fprintf(&b, "# CoSRE döngü-önce karnesi — %s\n\n", date)
 	fmt.Fprintf(&b, "- Koşu: `%s` · durum %s · başlatan %s\n", run.ID, run.Status, evalMdCell(run.StartedBy))
 	fmt.Fprintf(&b, "- Uygulama %s · prompt %s · yol %s\n", evalMdCell(run.AppVersion), evalMdCell(run.PromptVersion), evalMdCell(run.Path))
+	b.WriteString(evalRunSetupLines(run, false)) // v0.10.2513 — düşünme seçimi (konuşma turları)
 	// v0.10.2506 — düzenek satırı sabit metin değil: turları hangi yolun
 	// cevapladığı koşudan sayılır (profil başına), karışık koşu görünür.
 	turnPaths := map[string]*evalPathCounts{}

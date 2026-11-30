@@ -4,6 +4,7 @@ import { chatErrorText } from './chatErrorText';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { chartBlocks, mergeBlockLinks, traceListBlocks, operationBlocks, operationDeltaTexts, serviceReportBlocks, topologyBlocks, evidenceBlocksByRef, chartsSignalsBlock, logSpikeBlock, metricPanelBlock, traceEvidenceBlock, type EvidenceBlockView } from '@/lib/chatBlocks';
 import { TraceNarrativeBody } from './TraceNarrativeBody'; // v0.10.2480 — trace açıklaması anlatım biçimi
+import { TraceChainBody } from './TraceChainBody'; // v0.10.2511 — trace açıklaması zincir biçimi
 import { ChatTraceList } from './ChatTraceList'; // v0.10.688 — trace_list bloğu
 import { evidenceBlocks } from '@/lib/chatEvidence'; // v0.10.558
 import { EvidenceCard } from './EvidenceCard';
@@ -1180,6 +1181,9 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
             {ex && (() => {
               // v0.10.2480 — trace anlatım biçimi: kanıt bloğu (modelden ÖNCE gelir) ya da künye kipi.
               const tev = ex.kind === 'trace' ? traceEvidenceBlock(turn.blocks) : null;
+              if (ex.kind === 'trace' && tev?.style === 'zincir') { // v0.10.2511 — zincir biçimi (varsayılan)
+                return <TraceChainBody text={turn.text} busy={!!turn.pending} view={tev} traceId={ex.id} code={turn.pending ? null : ex.code} />;
+              }
               if (ex.kind === 'trace' && (tev || ex.renderer === 'trace-narrative')) {
                 return <TraceNarrativeBody text={turn.text} busy={!!turn.pending} view={tev} traceId={ex.id} code={turn.pending ? null : ex.code} />;
               }

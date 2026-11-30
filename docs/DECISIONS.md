@@ -16520,3 +16520,13 @@ Operatör: "Trace explain ederken logs sayfasında gelen tüm içeriği de göz 
 - Log deposu yok / hata / zaman aşımı davranışı değişmedi (tek yokluk satırı).
 - **Ölçülmedi:** gerçek modelle cevap kalitesi ve prod ES'te 500 satırlık okumanın süresi ölçülmedi; ES doküman alanlarının satır başına kaç öznitelik ürettiği koddan çıkarım.
 
+
+## 2026-11-30 — v0.10.2511 — Trace açıklaması: zincir biçimi (istek kimliği, mavi karar, olay zinciri, ayrıntı kapalı) (Operator-reported)
+
+- **Bildirim:** "Trace açıklaması cosre ilk halinde daha fazla yazı vardı … Log trace göre yorumla, gereksiz fazla bilgi verme ama önemli noktaları söylesin istiyorum. Kanal kodu, operation name gibi bilgiler de önemli." Prod `bolumlu` biçimini gösteriyordu (saklı değer), log satırı saati UTC (09:11) iken pencere 12:11 Europe/Istanbul.
+- **Onaylı düzen (operatör):** "Öneri 1 güzel, sadece karar kısmını öneri 2'deki gibi biraz daha uzun tutup arkasını da eski yapıdaki gibi mavi background yapabiliriz." Yeni biçim `cosre_conversation.traceExplainStyle = zincir`, kod varsayılanı. Kart: İSTEK KİMLİĞİ (kod; operasyon, fonksiyon, kanal, hata kodu, sonuç) → mavi KARAR (model, iki paragraf ~90–130 kelime, TÜR hapı) → NE OLDU (kod; ≤5 çağıran → çağrılan satırı, hatanın kaynağı işaretli) → LOGLAR NE DİYOR (model özeti + kanıttaki `[Ln]` kimliğiyle seçilen ≤2 satır, UI satırı veriden basar) → Sonraki adım (≤2 madde) → KAPALI "Kanıt ve teknik ayrıntı".
+- **Tek seferlik kuşak:** `traceExplainStyleRev` (emsal `cosreDefaultsRev`, v0.10.2503). Kuşağı eski blobdaki `anlatim` / `bolumlu` bir kez `zincir` okunur; kayıt kuşağı damgalar, sonraki yönetici seçimi kalır. `anlatim` ve `bolumlu` seçilebilir, istem metinleri bayt bayt aynı.
+- **Her biçimde:** İSTEK KİMLİĞİ bloğu kanıtın başında (yalnız iş değeri varsa; ≤600 B, 24 KB bütçenin içinde) ve LOGLAR saatleri izleyicinin diliminde (v0.10.2483'ün "bölümlü UTC kalır" kuralı geri alındı).
+- **Kod → ad sözlüğü yok:** RAG sözlük okuması tüm `rag_chunks`'ı tarar ve ad değil serbest satır döner; kodlar aynen gösterilir.
+- **Geri aldığı kararlar:** varsayılan biçim `anlatim` (v0.10.2480), bölümlü biçimde UTC log saati (v0.10.2483).
+- **Ölçülmedi:** gerçek modelle (Qwen / Gemma) cevap kalitesi yerelde ölçülemedi.

@@ -27,6 +27,7 @@ import { metricRedSeries, metricRedUnit } from '@/components/cosreChartSpec';
 import { kafkaPanelLink } from '@/lib/kafkaMetrics'; // v0.10.2489 — lag grafiği Metrics açılışı
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — grafiğe tık → Metrics
 import type { MLEvent, MLSourceSeries, SpanMetricSeries } from '@/lib/types';
+import type { Threshold } from '@/lib/chart/thresholdLines';
 import { highlightColors, liveGapLine, sourceGapReason, type ServiceRedAgg, thanosSourceText, panelWindow, peakInRange, sourcePanelFor, topContributors, type Contributors, type SourcePanel } from './mlSourcePanel';
 
 const hm = (ns: number) => fmtClock(new Date(ns / 1e6)).slice(0, 5);
@@ -53,6 +54,12 @@ export interface SourceChartProps {
   direction?: string;
   /** v0.10.2480 — canlı grafiğin sorgusu ve adımı (Teknik ayrıntılar); kaynak serisi yolu dışında çağrılmaz. */
   onQuery?: (q: ChartQueryInfo) => void;
+  /** v0.10.2512 — Problem detayı: saklı normal değer (ms) çizgisi; yalnız ms birimli panelde çizilir. */
+  normalMs?: { value: number; label: string };
+  /** v0.10.2512 — servis RED panelinin istatistiği (cümle medyanı söylüyorsa p50). */
+  redAgg?: { agg: ServiceRedAgg; label: string };
+  /** v0.10.2512 — işaret satırına ek not (ör. grafiğin gösterdiği istatistik). */
+  note?: string;
 }
 
 /** v0.10.2480 — canlı grafiğin denenen sorgusu: ifade, adım, etiketlerin
@@ -81,17 +88,22 @@ function Frame({ title, source, marks, link, children }: {
   );
 }
 
-export function MLSourceChart({ lead, open, fallback, onContributors, logsLink, onPeak, direction, onQuery }: SourceChartProps) {
+export function MLSourceChart({ lead, open, fallback, onContributors, logsLink, onPeak, direction, onQuery, normalMs, redAgg, note }: SourceChartProps) {
   const lang = useLang();
   const panel = useMemo(() => sourcePanelFor(lead, 1, logsLink, lang), [lead, logsLink, lang]);
   // Pencere bir kez (sayfa açılışı) sabitlenir: her render'da now() oynarsa sorgu anahtarı değişirdi.
   const [win] = useState(() => panelWindow(lead.startedAt, lead.lastSeen, open, Date.now() * 1e6));
-  const marks = marksText(open, lead.startedAt, lead.lastSeen, lang);
+  const marks = marksText(open, lead.startedAt, lead.lastSeen, lang) + (note ? ` · ${note}` : '');
+  const normalLine = normalMs ? [{ value: normalMs.value, label: normalMs.label }] : undefined;
   if (panel.kind === 'kafka-lag') return <KafkaLag panel={panel} win={win} lead={lead} marks={marks} fallback={fallback} onContributors={onContributors} onPeak={onPeak} direction={direction} />;
   if (panel.kind === 'traces') return <TracesStrip panel={panel} win={win} marks={marks} fallback={fallback} />;
-  if (panel.kind === 'metric') return <MetricSeries panel={panel} win={win} lead={lead} marks={marks} fallback={fallback} onPeak={onPeak} direction={direction} onQuery={onQuery} />;
+  if (panel.kind === 'metric') return <MetricSeries panel={panel} win={win} lead={lead} marks={marks} fallback={fallback} onPeak={onPeak} direction={direction} onQuery={onQuery} normalLine={normalLine} />;
   if (panel.kind === 'logs') return <LogsChart panel={panel} win={win} lead={lead} marks={marks} fallback={fallback} />;
-  if (panel.kind === 'service-red') return <ServiceRedChart service={panel.service} agg={panel.agg} label={panel.label} startedAt={lead.startedAt} lastSeen={lead.lastSeen} open={open} fallback={fallback} />;
+  if (panel.kind === 'service-red') {
+    const r = redAgg ?? { agg: panel.agg, label: panel.label };
+    return <ServiceRedChart service={panel.service} agg={r.agg} label={r.label} startedAt={lead.startedAt} lastSeen={lead.lastSeen} open={open} fallback={fallback}
+      thresholds={r.agg === 'p50' || r.agg === 'p99' ? normalLine : undefined} note={note} />;
+  }
   // v0.10.2061 — metrik olayında kayıtlı görüntüye düşüş nedeniyle söylenir.
   if (lead.signal === 'metric') return <Gap reason={panel.reason}>{fallback}</Gap>;
   return <>{fallback}</>;
@@ -215,10 +227,11 @@ function LogsChart({ panel, win, lead, marks, fallback }: {
 /** v0.10.2036 — metrik / bağımlılık olayı: dedektörün kendi ifadesi, servis
  *  kapsamlı (VM) ya da servisin pod'ları (Thanos, pod başına); Messaging
  *  paneliyle aynı bileşen. Hata ya da boş → kayıtlı görüntü. */
-function MetricSeries({ panel, win, lead, marks, fallback, onPeak, direction, onQuery }: {
+function MetricSeries({ panel, win, lead, marks, fallback, onPeak, direction, onQuery, normalLine }: {
   panel: Extract<SourcePanel, { kind: 'metric' }>; win: { fromNs: number; toNs: number };
   lead: SourceChartProps['lead']; marks: string; fallback: ReactNode; onPeak?: (p: number | null) => void; direction?: string;
   onQuery?: (q: ChartQueryInfo) => void;
+  normalLine?: Threshold[];
 }) {
   const [data, setData] = useState<MLSourceSeries | null | undefined>(undefined);
   // v0.10.2480 — isteğin kendi hatası (HTTP durumu / zaman aşımı); eskiden yutulup "kaynak okunamadı" deniyordu.
@@ -276,7 +289,8 @@ function MetricSeries({ panel, win, lead, marks, fallback, onPeak, direction, on
     <Frame source={source} marks={marks} link={link}>
       <HttpChartPanel title={title} series={data?.series ?? []} unit={chartUnit(q?.unit)} stepSec={step} loading={data === undefined}
         syncKey="ml-source" legendKey={`ml-source:${panel.detector}`} legendOpen={byPod} regions={regions}
-        seriesColors={colors} note={note} onExpandClick={thanos ? undefined : expand(q?.expr ? { code: q.expr } : null)} />
+        seriesColors={colors} note={note} onExpandClick={thanos ? undefined : expand(q?.expr ? { code: q.expr } : null)}
+        thresholds={chartUnit(q?.unit) === 'ms' ? normalLine : undefined} />
     </Frame>
   );
 }
@@ -315,8 +329,11 @@ export function LegacyLogChart({ service, search, pattern, startedAt, lastSeen, 
  *  yoksa giriş span'leri (server + consumer; Overview'ın span kipi). Olayı
  *  çevreleyen pencerede bir kez çekilir (yoklama yok). En çok 2 istek; ikisi
  *  de boşsa çağıranın eski grafiği (fallback), nedeni tek satırda. */
-export function ServiceRedChart({ service, agg, label, startedAt, lastSeen, open, fallback }: {
+export function ServiceRedChart({ service, agg, label, startedAt, lastSeen, open, fallback, thresholds, note }: {
   service: string; agg: ServiceRedAgg; label: string; startedAt: number; lastSeen: number; open: boolean; fallback: ReactNode;
+  /** v0.10.2512 — saklı normal çizgisi (yalnız ms birimli gecikme serisinde). */
+  thresholds?: Threshold[];
+  note?: string;
 }) {
   const [win] = useState(() => panelWindow(startedAt, lastSeen, open, Date.now() * 1e6));
   const [data, setData] = useState<{ series: SpanMetricSeries[]; unit: string; metric: boolean } | null | undefined>(undefined);
@@ -329,7 +346,7 @@ export function ServiceRedChart({ service, agg, label, startedAt, lastSeen, open
       if (ms.some(s => (s.points ?? []).length)) return { series: ms, unit: metricRedUnit(resp, agg), metric: true };
       const d = await api.spanMetricBatch({
         from: win.fromNs, to: win.toNs, maxDataPoints: 120, rateWindow: RATE_WINDOW_FLOOR_S, dsl: entryLatencyDSL(service),
-        aggs: [{ name: 'v', agg, ...(agg === 'p99' ? { field: 'duration_ms' } : {}) }],
+        aggs: [{ name: 'v', agg, ...(agg === 'p99' || agg === 'p50' ? { field: 'duration_ms' } : {}) }],
       }, ctl.signal);
       return { series: d.series?.v ?? [], unit: metricRedUnit(null, agg), metric: false };
     };
@@ -341,14 +358,16 @@ export function ServiceRedChart({ service, agg, label, startedAt, lastSeen, open
     [startedAt, lastSeen, lang]);
   if (data === null) return <Gap>{fallback}</Gap>;
   if (data && !data.series.some(s => (s.points ?? []).length)) return <Gap reason={tl('mlx.reason.noRed', lang)}>{fallback}</Gap>;
-  const marks = marksText(open, startedAt, lastSeen, lang);
+  const marks = marksText(open, startedAt, lastSeen, lang) + (note ? ` · ${note}` : '');
   const range = { preset: 'custom' as const, fromMs: Math.floor(win.fromNs / 1e6), toMs: Math.ceil(win.toNs / 1e6) };
   const source = tl(data?.metric ? 'mlx.src.redMetric' : 'mlx.src.redSpans', lang);
+  const unitOf = data?.unit ?? '';
   const named = (data?.series ?? []).map(s => (s.groupKey.some(Boolean) ? s : { ...s, groupKey: [label] }));
   return (
     <Frame source={source} marks={marks} link={{ label: tl('mlx.link.overview', lang), href: serviceHref(service, { range }) }}>
       <HttpChartPanel title={`${service} · ${label}`} series={named} unit={data?.unit ?? ''} stepSec={60} loading={data === undefined}
-        syncKey="ml-source" legendKey={`ml-source:svc-red:${agg}`} legendOpen={false} regions={regions} />
+        syncKey="ml-source" legendKey={`ml-source:svc-red:${agg}`} legendOpen={false} regions={regions}
+        thresholds={unitOf === 'ms' ? thresholds : undefined} />
     </Frame>
   );
 }

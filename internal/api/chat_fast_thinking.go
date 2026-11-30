@@ -51,6 +51,12 @@ type fastThinkTurnKey struct{}
 // chatFastThinking — tur kararı: basitse ctx işaretlenir ve künyeye yazılır.
 // Ayar kapalıyken ya da tur basit değilken ctx AYNEN döner (kayıt yok).
 func (s *Server) chatFastThinking(ctx context.Context, x *chatExchange, in fastThinkIn) context.Context {
+	// v0.10.2513 — değerlendirme koşusu düşünmeyi açıkça seçtiyse basit tur
+	// kısaltması uygulanmaz (seçim kazanır, künye yanlış "1" yazmaz). Üretim
+	// ctx'inde seçim yok: aşağıdaki yol aynen.
+	if copilot.EvalThinkingFrom(ctx) != "" {
+		return ctx
+	}
 	if !fastThinkingTurn(chstore.CurrentCosreConversation().FastThinking, in) {
 		return ctx
 	}

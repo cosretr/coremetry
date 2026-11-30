@@ -206,18 +206,44 @@ func TestCosreConversationExternalApproval(t *testing.T) {
 }
 
 // TestCosreConversationTraceExplainStyle — v0.10.2480: blob yok / alan yok /
-// bilinmeyen değer = anlatim; bolumlu korunur.
+// bilinmeyen değer = varsayılan (v0.10.2511: zincir). v0.10.2511 — tek seferlik
+// kuşak: traceExplainStyleRev'siz (eski) blobdaki anlatim / bolumlu BİR KEZ
+// zincire geçer; kuşağı damgalı blobdaki açık seçim (bolumlu dahil) korunur.
 func TestCosreConversationTraceExplainStyle(t *testing.T) {
 	for raw, want := range map[string]string{
-		``:                                TraceExplainNarrative,
-		`{"state":true}`:                  TraceExplainNarrative,
-		`{"traceExplainStyle":"bolumlu"}`: TraceExplainSections,
-		`{"traceExplainStyle":"x"}`:       TraceExplainNarrative,
+		``:                                TraceExplainChain,
+		`{"state":true}`:                  TraceExplainChain,
+		`{"traceExplainStyle":"bolumlu"}`: TraceExplainChain, // prod: eski kuşak → bir kez zincir
+		`{"traceExplainStyle":"anlatim"}`: TraceExplainChain,
+		`{"traceExplainStyle":"bolumlu","traceExplainStyleRev":1}`: TraceExplainSections,
+		`{"traceExplainStyle":"anlatim","traceExplainStyleRev":1}`: TraceExplainNarrative,
+		`{"traceExplainStyle":"zincir","traceExplainStyleRev":1}`:  TraceExplainChain,
+		`{"traceExplainStyle":"x","traceExplainStyleRev":1}`:       TraceExplainChain,
 	} {
 		c, ok := parseCosreConversation([]byte(raw))
 		if !ok || c.TraceExplainStyle != want {
 			t.Errorf("%q → %q (ok=%v), want %q", raw, c.TraceExplainStyle, ok, want)
 		}
+	}
+}
+
+// TestCosreConversationTraceStyleRevOnce — v0.10.2511: eski blob bir kez
+// zincir okunur; yönetici sonra bolumlu kaydederse (kayıt kuşağı damgalar)
+// bolumlu kalır.
+func TestCosreConversationTraceStyleRevOnce(t *testing.T) {
+	old, ok := parseCosreConversation([]byte(`{"state":true,"traceExplainStyle":"bolumlu","defaultsRev":2}`))
+	if !ok || old.TraceExplainStyle != TraceExplainChain {
+		t.Fatalf("eski kuşak: %+v", old)
+	}
+	old.TraceExplainStyle = TraceExplainSections
+	old.TraceStyleRev = traceStyleRev // kaydın yazdığı kuşak
+	raw, err := json.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, ok := parseCosreConversation(raw)
+	if !ok || again.TraceExplainStyle != TraceExplainSections {
+		t.Fatalf("açık seçim korunmalı: %s → %q", raw, again.TraceExplainStyle)
 	}
 }
 

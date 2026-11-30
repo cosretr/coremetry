@@ -20,7 +20,8 @@ import { problemSummary } from './problemTitle';
 import { showRootCauseInSummary } from './anomalyDetail';
 import { t, tf, type Lang } from '@/lib/i18n'; // v0.10.2284 — metinler arayüz dilinde (varsayılan 'tr')
 import { stdImpactView, prioReasonView, detailPrioReasonMsg, stdHeadlineView, fmtStdClock, fmtStdDuration } from '@/lib/problemStandardView'; // v0.10.2299 — etki EN anahtardan (TR aynı); v0.10.2300 gerekçe
-import { count, multiplier } from '@/lib/format/number';
+import { count, decimal, multiplier } from '@/lib/format/number';
+import { percent } from '@/lib/format/percent';
 import { duration } from '@/lib/format/duration';
 
 type BoxProblem = Pick<Problem, 'ruleName' | 'metric' | 'value' | 'threshold' | 'service' | 'ruleId'
@@ -92,7 +93,15 @@ export interface PlainWhat {
   /** Normal ≈ 0 (oran yazılmaz — öncelik gerekçesinde de). */
   nearZero: boolean;
   lag: boolean;
+  /** Cümlenin ölçtüğü istek sinyali (yan grafik satırı bunu iki kez çizmez). */
+  signal: PlainSignal;
+  /** Gecikme cümlesinin istatistiği (grafik aynı istatistiği çizer ya da başlıkta söyler). */
+  stat?: 'p50' | 'p90' | 'p99';
+  /** Saklı normal değer (ms) — canlı grafiğe düşülünce normal çizgisi. */
+  normalMs?: number;
 }
+
+export type PlainSignal = 'latency' | 'errors' | 'rate' | 'lag';
 
 type PlainProblem = Pick<Problem, 'metric' | 'value' | 'threshold' | 'startedAt' | 'resolvedAt' | 'status'>;
 
@@ -115,20 +124,67 @@ export function alertPlainWhat(p: PlainProblem, std: ProblemStandard | null | un
     const l = std.lag;
     const vars = { t: l.topic ?? '', v: count(l.observed, lang), n: count(l.baseline, lang), more: l.more ?? 0 };
     const key = !l.topic ? 'pd.plain.lag' : (l.more ?? 0) > 0 ? 'pd.plain.lagTM' : 'pd.plain.lagT';
-    return { sentence: tf(key, lang, vars), when, nearZero: !(l.baseline >= 1), lag: true };
+    return { sentence: tf(key, lang, vars), when, nearZero: !(l.baseline >= 1), lag: true, signal: 'lag' };
   }
-  const m = RT_KEY.exec(std.headlineMsg?.k ?? '');
-  const v = p.value, n = p.threshold;
-  if (!m || !(p.metric ?? '').endsWith('_ms') || !Number.isFinite(v) || !Number.isFinite(n)) return null;
-  const slow = m[2] === 'Slow';
-  const opArg = std.headlineMsg?.a?.op;
-  const op = (typeof opArg === 'string' && opArg) || std.operation || '';
-  const r = ratioShown(v, n);
-  const vars = {
-    op, m: t(slow ? 'pd.plain.m.slow' : 'pd.plain.m.med', lang), M: t(slow ? 'pd.plain.M.slow' : 'pd.plain.M.med', lang),
-    v: duration(v, lang), n: duration(n, lang), x: r ? tf('pd.plain.slower', lang, { x: multiplier(r, lang) }) : '',
-  };
-  return { sentence: tf(op ? 'pd.plain.rtOp' : 'pd.plain.rt', lang, vars), when, nearZero: !(n > 0), lag: false };
+  const k = std.headlineMsg?.k ?? '';
+  const a = std.headlineMsg?.a ?? {};
+  const str = (x: unknown) => (typeof x === 'string' ? x : '');
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : NaN);
+  const op = str(a.op) || std.operation || '';
+  const subj = op || std.subject || '';
+  // ML yanıt süresi (servis / uç nokta): sayılar Problem'in değer / normal çiftinden (ms).
+  const m = RT_KEY.exec(k);
+  if (m) {
+    const v = p.value, n = p.threshold;
+    if (!(p.metric ?? '').endsWith('_ms') || !Number.isFinite(v) || !Number.isFinite(n)) return null;
+    const slow = m[2] === 'Slow';
+    const r = ratioShown(v, n);
+    const vars = {
+      op, m: t(slow ? 'pd.plain.m.slow' : 'pd.plain.m.med', lang), M: t(slow ? 'pd.plain.M.slow' : 'pd.plain.M.med', lang),
+      v: duration(v, lang), n: duration(n, lang), x: r ? tf('pd.plain.slower', lang, { x: multiplier(r, lang) }) : '',
+    };
+    return { sentence: tf(op ? 'pd.plain.rtOp' : 'pd.plain.rt', lang, vars), when, nearZero: !(n > 0), lag: false,
+      signal: 'latency', stat: slow ? 'p90' : 'p50', normalMs: n > 0 ? n : undefined };
+  }
+  // Kural / anomali p99 artışı ve yaygın yavaşlama (sunucu ham ms argümanı).
+  if ((k === 'h.p99Up' || k === 'h.slowdown') && subj) {
+    const v = num(a.vMs), n = num(a.nMs);
+    if (!Number.isFinite(v)) return null;
+    const r = Number.isFinite(n) ? ratioShown(v, n) : null;
+    const key = Number.isFinite(n) ? 'pd.plain.rtOp' : 'pd.plain.rtOpNoN';
+    const vars = { op: subj, m: t('pd.plain.m.p99', lang), v: duration(v, lang), n: duration(n, lang), x: r ? tf('pd.plain.slower', lang, { x: multiplier(r, lang) }) : '' };
+    return { sentence: tf(key, lang, vars), when, nearZero: !(n > 0), lag: false, signal: 'latency', stat: 'p99', normalMs: n > 0 ? n : undefined };
+  }
+  // Hata oranı: ML (biçimli "6.8%" argümanı) ya da kural / anomali (ham yüzde).
+  const ml = /^h\.ml(Ep)?Err(Flat|Zero)?$/.exec(k);
+  if ((ml || k === 'h.errUp' || k === 'h.errRamp') && subj) {
+    const pct = (x: unknown) => { const v = parseFloat(str(x).replace(/[%,\s]/g, '')); return Number.isFinite(v) ? v : NaN; };
+    const v = ml ? pct(a.v) : num(a.vPct);
+    const n = ml ? (ml[2] === 'Zero' ? 0 : pct(a.n)) : num(a.nPct);
+    if (!Number.isFinite(v)) return null;
+    const near = !(n > 0);
+    let sentence = tf(near ? 'pd.plain.errZero' : 'pd.plain.err', lang, { s: subj, v: percent(v, lang, { from: 'pct' }), n: percent(n, lang, { from: 'pct' }) });
+    const rq = std.impact?.requests;
+    if (rq && rq.failedPerMin >= 0 && rq.okPerMin >= 0 && rq.failedPerMin + rq.okPerMin > 0) {
+      sentence += tf('pd.plain.errReq', lang, { f: count(rq.failedPerMin, lang), n: count(rq.failedPerMin + rq.okPerMin, lang) });
+    }
+    return { sentence, when, nearZero: near, lag: false, signal: 'errors' };
+  }
+  // İstek hızı düşüşü / artışı / sessizlik.
+  if ((k === 'h.rateDrop' || k === 'h.rateUp' || k === 'h.rateDropPct' || k === 'h.silent') && subj) {
+    if (k === 'h.silent') return { sentence: tf('pd.plain.silent', lang, { s: subj }), when, nearZero: true, lag: false, signal: 'rate' };
+    const v = num(a.vNum);
+    if (!Number.isFinite(v)) return null;
+    if (k === 'h.rateDropPct') {
+      const d = num(a.dPct);
+      if (!Number.isFinite(d)) return null;
+      return { sentence: tf('pd.plain.rateDropPct', lang, { s: subj, d: percent(d, lang, { from: 'pct' }), v: decimal(v, lang) }), when, nearZero: false, lag: false, signal: 'rate' };
+    }
+    const n = num(a.nNum);
+    const key = n > 0 ? 'pd.plain.rate' : 'pd.plain.rateNoN';
+    return { sentence: tf(key, lang, { s: subj, v: decimal(v, lang), n: decimal(n, lang) }), when, nearZero: !(n > 0), lag: false, signal: 'rate' };
+  }
+  return null;
 }
 
 const BREACH = /^(critical|warning) \+ ([0-9]+(?:\.[0-9]+)?)x threshold$/;
@@ -143,12 +199,44 @@ export function detailPrioText(reason: string | null | undefined, std: ProblemSt
   return tf('pd.plain.prioBreach', lang, { sev: m[1], x: multiplier(r, lang) });
 }
 
+const MNAME_KEYS = new Set(['error_rate', 'error_count', 'request_rate', 'ml_group_lag', 'ml_group_signals']);
+
+/** SAF: ölçü adının okunur hâli (ham anahtar yazılmaz); tanınmayan ad alt çizgisiz. */
+export function readableMetric(metric: string, lang: Lang = 'tr'): string {
+  const m = metric.trim();
+  const lat = /(?:^|_)(p50|p90|p95|p99|avg)_ms$/.exec(m);
+  if (lat) return t(`pd.mname.${lat[1]}`, lang);
+  if (MNAME_KEYS.has(m)) return t(`pd.mname.${m}`, lang);
+  return m.replace(/_/g, ' ');
+}
+
+/** SAF: Ayrıntılar'daki ölçü satırı — okunur ölçü adı, değer ve normal / eşik
+ *  lib/format ile (ms → süre, hata oranı → yüzde; ML'de 0–1 kesir). Değer yoksa null. */
+export function detailMeasureLine(p: Pick<Problem, 'metric' | 'value' | 'threshold' | 'service' | 'ruleId' | 'ruleName'>, ruleNameView: string, lang: Lang = 'tr'): string | null {
+  const metric = (p.metric ?? '').trim();
+  if (!metric || !Number.isFinite(p.value)) return null;
+  const id = p.ruleId ?? '';
+  const ml = id.startsWith('anomaly-auto:');
+  const fmt = (v: number) => {
+    if (/_ms$/.test(metric)) return duration(v, lang);
+    if (metric === 'error_rate') return percent(v, lang, { from: ml ? 'ratio' : 'pct' });
+    if (metric === 'ml_group_lag' || metric === 'error_count') return count(v, lang);
+    return decimal(v, lang);
+  };
+  const name = (ruleNameView || p.ruleName || '').trim();
+  const head = p.service ? (name ? `${name} — ${subjectLabel(p.service)}` : subjectLabel(p.service)) : name;
+  const vars = { head, metric: readableMetric(metric, lang), v: fmt(p.value), t: Number.isFinite(p.threshold) ? fmt(p.threshold) : '',
+    word: t(id.startsWith('anomaly:') && !id.startsWith('anomaly:ext:') ? 'pd.plain.word.normal' : 'pd.plain.word.thr', lang) }; // alertProblemSummary ile aynı kelime kuralı
+  return tf(Number.isFinite(p.threshold) ? 'pd.plain.measure' : 'pd.plain.measureV', lang, vars);
+}
+
 /** "Ayrıntılar" satırları: ölçü cümlesi (ML kural adı arayüz dilinde), kanıt,
  *  öncelik gerekçesi, ölçülen etki — eski kutunun metninin TAMAMI. */
 export function alertDetailLines(p: BoxProblem, std: ProblemStandard | null | undefined, ruleNameView: string, plain: PlainWhat | null, lang: Lang = 'tr'): string[] {
   const out: string[] = [];
-  out.push(std?.lag ? stdHeadlineView(std, lang).text : alertProblemSummary({ ...p, ruleName: ruleNameView || p.ruleName }, lang));
-  if (std?.lag) out.push(alertProblemSummary({ ...p, ruleName: ruleNameView || p.ruleName }, lang));
+  const measured = detailMeasureLine(p, ruleNameView, lang);
+  if (std?.lag) out.push(stdHeadlineView(std, lang).text);
+  if (measured) out.push(measured);
   const ev = problemSummary({ std }, lang)?.text.trim();
   if (ev) out.push(ev);
   const why = detailPrioText(p.priorityReason, std, !!plain?.nearZero, lang);

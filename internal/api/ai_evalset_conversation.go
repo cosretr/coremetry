@@ -510,6 +510,7 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 	cctx = auth.ContextWithClaims(cctx, &auth.Claims{UserID: job.userID, Email: job.userEmail, Role: job.userRole})
 	cctx = withChatEvalMode(cctx, em)
 	cctx = withCosreV2Loop(cctx)
+	cctx = copilot.WithEvalThinking(cctx, job.thinking) // v0.10.2513 — "" = canlı davranış (ctx aynen)
 	cctx, cancel := context.WithTimeout(cctx, evalAgentCaseMax(s.copilot.ClientTimeout()))
 	defer cancel()
 	var req chatRequest

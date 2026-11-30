@@ -86,14 +86,17 @@ var skillsByIntent = map[guidedIntent][]string{
 // tablo: skill → kök (token ÖNEKİ; Türkçe ekleri emer) Türkçe + İngilizce.
 var skillCueStems = map[string][]string{
 	mcptools.SkillHealth: {"hata", "error", "5xx", "500", "endpoint", "operasyon", "operation", "slo", "sla",
-		"istek", "request", "rps", "throughput", "trafik", "servislerim", "takım", "team", "sağl", "health",
+		"istek", "request", "rps", "throughput", "trafi", "servislerim", "takım", "team", "sağl", "health",
 		"yavaş", "slow", "gecikme", "latency", "p99", "p95"},
 	mcptools.SkillTraces: {"trace", "span", "çağrı", "istek", "request", "url", "sipariş", "siparis", "müşteri", "customer"},
-	mcptools.SkillMetrics: {"metrik", "metric", "cpu", "memory", "bellek", "ram", "disk", "heap", "jvm", "gc",
-		"grafik", "chart", "kaynak", "resource", "restart", "network", "kubernetes", "k8s", "namespace", "node"},
+	// v0.10.2513 — Türkçe ünsüz yumuşaması: "grafik" kökü "grafiğini"yi, "metrik" kökü "metriğini"yi,
+	// "bellek" kökü "belleği"ni tutmuyordu ("p95 grafiğini göster" yalnız health seçiyor, grafik aracı
+	// kataloğa girmiyordu). Kök, yumuşayan ünsüzden ÖNCE kesilir.
+	mcptools.SkillMetrics: {"metri", "metric", "cpu", "memory", "belle", "ram", "disk", "heap", "jvm", "gc",
+		"grafi", "chart", "çiz", "kaynak", "resource", "restart", "network", "kubernetes", "k8s", "namespace", "node"},
 	mcptools.SkillChanges: {"değiş", "degis", "change", "versiyon", "version", "commit", "dünle", "dün", "yesterday"},
 	mcptools.SkillTopology: {"bağımlı", "bagimli", "dependen", "topoloj", "topolog", "çağırıyor", "çağıran", "upstream",
-		"downstream", "caller", "callee", "etkilen", "affect", "impact", "consumer", "producer", "lag", "kuyruk", "queue"},
+		"downstream", "caller", "callee", "etkilen", "affect", "impact", "consumer", "producer", "lag", "kuyru", "queue"},
 	mcptools.SkillProblems: {"anomal", "anormal", "olağan", "unusual", "olay", "event", "kök", "root"},
 	mcptools.SkillKnowledge: {"runbook", "doküman", "dokuman", "document", "wiki", "nedir", "kod", "code", "stack",
 		"satır", "line", "repo", "rehber", "guide"},

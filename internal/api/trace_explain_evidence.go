@@ -38,9 +38,9 @@ import (
 // Görünüm tavanları.
 const (
 	traceEvChainMax    = 8
-	traceEvCritMax     = 8  // kritik yol satırı (en büyük pay + çağıranlar)
-	traceEvLogIndexMax = 40 // LogIndex tavanı (modele giden desen ≤30 × ölçek)
-	traceEvLogKeyRunes = 60
+	traceEvCritMax     = 8   // kritik yol satırı (en büyük pay + çağıranlar)
+	traceEvLogIndexMax = 40  // LogIndex tavanı (modele giden desen ≤30 × ölçek)
+	traceEvLogKeyRunes = 120 // v0.10.2511 — 60 → 120: zincir kartı belirleyici satırın mesajını buradan basar
 	traceEvOracleMax   = 3
 	traceEvOthersMax   = 3
 	traceEvFieldsMax   = 4
@@ -74,6 +74,14 @@ type traceEvidenceView struct {
 	OthersMore   int                  `json:"othersMore,omitempty"`
 	RootMs       float64              `json:"rootMs,omitempty"`
 	Fallback     string               `json:"fallback"`
+	// v0.10.2511 (zincir biçimi; operatör onaylı düzen): Style "zincir" ise UI
+	// zincir kartını çizer. Identity — İSTEK KİMLİĞİ satırları; Flow — NE OLDU
+	// (çağıran → çağrılan, çağrı sırasıyla, ≤5); Slowest — en büyük paylı adım
+	// (UI yalnız yavaşlık / zaman aşımında ya da pay ≥%50 iken gösterir).
+	Style    string          `json:"style,omitempty"`
+	Identity *traceIdentity  `json:"identity,omitempty"`
+	Flow     []traceEvFlow   `json:"flow,omitempty"`
+	Slowest  *traceEvSlowest `json:"slowest,omitempty"`
 	// Kod İÇERİĞİ alanı YOK (v0.9.1254 kuralı, v0.10.2482'de teyit): kod
 	// turunun künyesi answer.explain.code'da (dosya/satır/link, içeriksiz).
 }
@@ -117,6 +125,7 @@ type traceEvStep struct {
 
 // traceEvLogRef — modele giden bir log deseninin künyesi (FE TraceEvidenceLogRef).
 type traceEvLogRef struct {
+	ID       string `json:"id,omitempty"` // v0.10.2511 — kanıttaki satır kimliği ("L3"; zincir biçimi)
 	TsNs     int64  `json:"tsNs"`
 	LastTsNs int64  `json:"lastTsNs,omitempty"` // desen ×N ise son kaydın saati
 	Service  string `json:"service"`
@@ -313,7 +322,7 @@ func traceEvLogIndex(refs []traceLogRef) []traceEvLogRef {
 		if r.FirstTs <= 0 {
 			continue
 		}
-		e := traceEvLogRef{TsNs: r.FirstTs, Service: r.Service, Level: r.Level, Key: truncRunesN(r.Key, traceEvLogKeyRunes)}
+		e := traceEvLogRef{ID: r.ID, TsNs: r.FirstTs, Service: r.Service, Level: r.Level, Key: truncRunesN(r.Key, traceEvLogKeyRunes)}
 		if r.Count > 1 && r.LastTs > r.FirstTs {
 			e.LastTsNs = r.LastTs
 		}

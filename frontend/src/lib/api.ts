@@ -1399,11 +1399,14 @@ export const api = {
   // v0.10.2331 — style: konuşma turlarında üslup anahtarını yalnız bu koşu için zorlar (undefined = canlı ayar).
   // v0.10.2468 — concurrency: gerçek sorular koşusunda 1..3 eşzamanlı vaka (undefined = gövdeye girmez).
   // v0.10.2496 — conversationSet: 'loopfirst' = döngü-önce ölçüm seti (undefined = gövdeye girmez).
-  aiEvalsetStartRun: (surfaces: string[], toolset: import('./types').AIToolset = '', profiles: string[] = [], style?: boolean, concurrency?: number, conversationSet?: string) =>
+  // v0.10.2513 — opts: team ('' = otomatik), thinking ('' = canlı), classicPath; yalnız dolu alanlar gövdeye.
+  aiEvalsetStartRun: (surfaces: string[], toolset: import('./types').AIToolset = '', profiles: string[] = [], style?: boolean, concurrency?: number, conversationSet?: string, opts?: import('./types').EvalRunOptions) =>
     request<{ run: import('./types').EvalRunSummary }>(`/api/ai/evalset/runs`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ surfaces, toolset, ...(profiles.length ? { profiles } : {}), ...(style === undefined ? {} : { style }),
-        ...(concurrency === undefined ? {} : { concurrency }), ...(conversationSet ? { conversationSet } : {}) }), timeoutMs: 30_000,
+        ...(concurrency === undefined ? {} : { concurrency }), ...(conversationSet ? { conversationSet } : {}),
+        ...(opts?.team ? { team: opts.team } : {}), ...(opts?.thinking ? { thinking: opts.thinking } : {}),
+        ...(opts?.classicPath ? { classicPath: true } : {}) }), timeoutMs: 30_000,
     }),
   // v0.10.2468 — koşunun vaka metrikli Markdown raporu + önceki koşuyla kıyas (ek dosya).
   aiEvalsetRunReport: (id: string) =>
@@ -1477,8 +1480,8 @@ export const api = {
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ style }),
     }),
-  // v0.10.2480 — trace açıklaması biçimi (anlatim varsayılan | bolumlu).
-  putCosreConversationTraceStyle: (traceExplainStyle: 'anlatim' | 'bolumlu') =>
+  // v0.10.2480 — trace açıklaması biçimi (anlatim | bolumlu); v0.10.2511 — zincir (varsayılan).
+  putCosreConversationTraceStyle: (traceExplainStyle: 'zincir' | 'anlatim' | 'bolumlu') =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ traceExplainStyle }),
     }),

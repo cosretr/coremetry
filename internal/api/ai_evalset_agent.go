@@ -439,8 +439,14 @@ func (s *Server) evalsetServerAgent(job *evalJob) evalAgentFn {
 		}
 		// v0.10.1476 — sentetik servis canlı katalogda yoksa koşunun TEK
 		// hedefine bağlanır (koşu başına bir MV okuması).
-		boundTo := ""
-		if c.BindService != "" {
+		boundTo, runTeam := "", ""
+		if evalTeamCase(c) { // v0.10.2513 — "servislerim" vakası koşunun gerçek takımıyla
+			mapped, bt, skip := evalTeamMapCase(c, job.team)
+			if skip != "" {
+				return evalAgentOutcome{}, evalAgentStats{}, &evalAgentSkipError{reason: skip}
+			}
+			c, boundTo, runTeam = mapped, bt, job.team.Team
+		} else if c.BindService != "" {
 			if live := s.guidedServiceNames(ctx); !evalNameIn(c.BindService, live) {
 				bindOnce.Do(func() { bindTarget = evalBindTargetSeam(ctx, s, live) })
 				if bindTarget == "" {
@@ -462,7 +468,8 @@ func (s *Server) evalsetServerAgent(job *evalJob) evalAgentFn {
 		cctx := copilot.WithRecordSurfacePrefix(ctx, evalsetSurfacePrefix)
 		cctx = auth.ContextWithClaims(cctx, &auth.Claims{UserID: job.userID, Email: job.userEmail, Role: job.userRole})
 		cctx = withChatEvalMode(cctx, em)
-		cctx = withCosreV2Loop(cctx) // v0.10.2106 — koşucu v2 yolunda (kapsam, v2 araçları, v2 alt kümesi)
+		cctx = withCosreV2Loop(cctx)                        // v0.10.2106 — koşucu v2 yolunda (kapsam, v2 araçları, v2 alt kümesi)
+		cctx = copilot.WithEvalThinking(cctx, job.thinking) // v0.10.2513 — "" = canlı davranış (ctx aynen)
 		cctx, cancel := context.WithTimeout(cctx, evalAgentCaseMax(s.copilot.ClientTimeout()))
 		defer cancel()
 		body, err := json.Marshal(evalAgentRequest(c))
@@ -476,7 +483,7 @@ func (s *Server) evalsetServerAgent(job *evalJob) evalAgentFn {
 		w := newEvalDiscardResponse()
 		s.copilotChatWith(w, req, evalV2SinkFactory(col.parts))
 		o, st, ok := col.result()
-		o.BoundTo = boundTo
+		o.BoundTo, o.RunTeam = boundTo, runTeam
 		if !ok {
 			return o, st, fmt.Errorf("sohbet handler'ı sonuç bildirmedi (HTTP %d)", w.status())
 		}
@@ -497,6 +504,9 @@ func runEvalAgentCase(ctx context.Context, agent evalAgentFn, c evalCase, toolse
 	var skip *evalAgentSkipError
 	if errors.As(err, &skip) { // v0.10.1476 — model çağrılmadı
 		return evalCaseOutcome{Skipped: true, SkipReason: skip.reason, User: c.User, Toolset: toolset, Mode: evalModeAgent}
+	}
+	if o.RunTeam != "" { // v0.10.2513 — koşu takımına bağlanan vaka AYNI eşlemeyle puanlanır (takım önce, servis sonra)
+		c = evalTeamBindCase(c, o.RunTeam)
 	}
 	if o.BoundTo != "" { // v0.10.1476 — koşucunun bağladığı adla AYNI vaka puanlanır
 		c = evalBindCase(c, c.BindService, o.BoundTo)

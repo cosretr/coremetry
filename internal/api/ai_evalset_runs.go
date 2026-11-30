@@ -138,6 +138,11 @@ type evalJob struct {
 	classicPath bool
 	// skillMode — v0.10.2501: koşunun skill kipi zorlaması ("" = canlı ayar).
 	skillMode string
+	// thinking — v0.10.2513: sohbet döngüsü vakalarının düşünme seçimi
+	// ("" = canlı davranış | on | off; copilot.WithEvalThinking).
+	thinking string
+	// team — v0.10.2513: "servislerim" vakalarının takımı (ai_evalset_team.go).
+	team evalRunTeam
 	// researchProfile — v0.10.2365 (S6): konuşma kipi turlarında profil ayrımının
 	// araştırma profili ("" = ayrım yok). Yalnız değerlendirmede okunur.
 	researchProfile string
@@ -176,6 +181,7 @@ func (j *evalJob) summaryLocked() evalRunSummary {
 	sum.Toolset, sum.ToolsetPinned = j.toolset, j.toolsetPinned()
 	sum.Infra = evalInfraTotal(sum.BySurface)   // v0.10.1476
 	sum.LoopPaths = evalCasePathCounts(j.cases) // v0.10.2506
+	sum.evalRunSetup = j.setup()                // v0.10.2513
 	return sum
 }
 
@@ -187,7 +193,7 @@ func (j *evalJob) toolsetPinned() bool { return j.toolsetOverride != "" && j.too
 func (j *evalJob) rowLocked(withCases bool) chstore.EvalRun {
 	row := j.row
 	blob, _ := json.Marshal(evalRunSummaryBlob{BySurface: evalSurfaceSummaries(j.plan, j.cases), Toolset: j.toolset, ToolsetPinned: j.toolsetPinned(), // v0.10.1311
-		LoopPaths: evalCasePathCounts(j.cases)}) // v0.10.2506
+		LoopPaths: evalCasePathCounts(j.cases), evalRunSetup: j.setup()}) // v0.10.2506, v0.10.2513
 	row.Summary = string(blob)
 	row.Cases = ""
 	if withCases {
@@ -367,6 +373,14 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		// turun skill kipini (off | server | model) YALNIZ bu koşu için zorlar;
 		// boş = canlı ayar. "loopFirst": true olmadan gelen değer 400.
 		SkillMode string `json:"skillMode"`
+		// Team — v0.10.2513: "servislerim" vakalarının (userTeam +
+		// servicesInScope) kullanıcı takımı; boş = kurulumdan otomatik seçim
+		// (ai_evalset_team.go). Canlı ayara ve kullanıcılara dokunmaz.
+		Team string `json:"team"`
+		// Thinking — v0.10.2513: sohbet döngüsü vakalarının (tek turlu ajan
+		// vakası, konuşma turu) düşünme seçimi: "" canlı davranış | on | off.
+		// Açıklama / niyet vakaları üretim yüzeyinin kipinde kalır.
+		Thinking string `json:"thinking"`
 		// Concurrency — v0.10.2468: 1..3 eşzamanlı vaka (0 = 1, ardışık).
 		Concurrency int `json:"concurrency"`
 		// ConversationSet — v0.10.2496: konuşma kümesinin seti. "" = mevcut
@@ -386,6 +400,16 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ClassicPath && in.LoopFirst { // v0.10.2510
 		writeJSONError(w, http.StatusBadRequest, `classicPath ile loopFirst birlikte verilemez`)
+		return
+	}
+	in.Thinking = strings.TrimSpace(in.Thinking)
+	if in.Thinking != "" && in.Thinking != copilot.ThinkModeOn && in.Thinking != copilot.ThinkModeOff { // v0.10.2513
+		writeJSONError(w, http.StatusBadRequest, `thinking boş, "on" ya da "off" olmalı`)
+		return
+	}
+	in.Team = strings.TrimSpace(in.Team)
+	if len(in.Team) > requestUserTeamMax { // v0.10.2513 — "Takımını seç" ile aynı tavan
+		writeJSONError(w, http.StatusBadRequest, "team çok uzun")
 		return
 	}
 	in.Verification = strings.TrimSpace(in.Verification)
@@ -513,6 +537,12 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// v0.10.2513 — "servislerim" vakalarının takımı (yalnız planda varsa okunur).
+	var team evalRunTeam
+	if evalTeamCaseCount(cases) > 0 {
+		team = s.evalResolveRunTeam(r.Context(), in.Team)
+	}
+
 	// Aynı süreçte eşzamanlı iki POST: CH okuması sırasında öteki kaydolmuş
 	// olabilir — kontrol-ve-kayıt tek kilit altında.
 	evalJobs.mu.Lock()
@@ -532,6 +562,8 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	job.loopFirst = in.LoopFirst             // v0.10.2497
 	job.classicPath = in.ClassicPath         // v0.10.2510
 	job.skillMode = in.SkillMode             // v0.10.2501
+	job.thinking = in.Thinking               // v0.10.2513
+	job.team = team                          // v0.10.2513
 	job.researchProfile = in.ResearchProfile // v0.10.2365
 	job.concurrency = concurrency            // v0.10.2468
 	evalJobs.running = job
@@ -568,6 +600,12 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ClassicPath { // v0.10.2510 — koşuya özel klasik yol zorlaması
 		details += " classicPath=true"
+	}
+	if in.Thinking != "" { // v0.10.2513 — koşuya özel düşünme seçimi
+		details += " thinking=" + in.Thinking
+	}
+	if team.Team != "" { // v0.10.2513
+		details += fmt.Sprintf(" team=%q(%s)", team.Team, team.source())
 	}
 	if in.Verification != "" { // v0.10.2339 — koşuya özel doğrulama zorlaması
 		details += " verification=" + in.Verification

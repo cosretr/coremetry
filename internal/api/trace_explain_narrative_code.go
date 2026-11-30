@@ -33,8 +33,15 @@ func traceCodePromptAndKeyFor(narrative bool, cc devops.CodeContext, se schemaEv
 	if !narrative {
 		return system, keyExtra
 	}
+	chain := traceExplainChainOn() // v0.10.2511 — zincir biçimi: aynı kod ekleri, zincir çıktı sırası
 	if cc.Source == devops.CodeSourceOperation && !cc.Empty() && cc.OperationSource == devops.OperationSourceFunctionCode {
+		if chain {
+			return copilot.SystemPromptTraceChainWithCandidate(), keyExtra
+		}
 		return copilot.SystemPromptTraceNarrativeWithCandidate(), keyExtra
+	}
+	if chain {
+		return copilot.SystemPromptTraceChainWithCode(), keyExtra
 	}
 	return copilot.SystemPromptTraceNarrativeWithCode(), keyExtra
 }

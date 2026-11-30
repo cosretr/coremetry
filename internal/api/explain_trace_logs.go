@@ -220,9 +220,11 @@ type traceLogLimits struct {
 	// traceExplainLogAttrBytes). Near — yakınlık sırasının çapası (sıfır = yok).
 	AttrBytes int
 	Near      traceLogAnchor
-	// Loc — v0.10.2483: satır saatlerinin dilimi (nil = UTC, bölümlü biçim
-	// bayt bayt). Anlatımda izleyicinin dilimi (traceLogLocFor).
+	// Loc — v0.10.2483: satır saatlerinin dilimi (nil = UTC). v0.10.2511: her
+	// biçimde izleyicinin dilimi (traceLogLocFor).
 	Loc *time.Location
+	// IDs — v0.10.2511: satır başında kısa kimlik ("[L3]"; zincir biçimi).
+	IDs bool
 }
 
 // traceLogSelection — seçimin sonucu: blok + kod çekicinin ham stack'i.
@@ -243,6 +245,7 @@ type traceLogSelection struct {
 
 // traceLogRef — modele giden bir log deseninin künyesi (sınırlı).
 type traceLogRef struct {
+	ID              string // v0.10.2511 — zincir biçiminde "L3" (satırın kanıttaki kimliği); diğerlerinde ""
 	FirstTs, LastTs int64
 	Service, Level  string
 	Key             string // gövdenin kısa başı
@@ -448,7 +451,13 @@ func selectTraceLogs(logs []*logstore.LogRecord, focus map[string]bool, lim trac
 			break
 		}
 		l := g.first
-		line := "\n- " + traceLogClockIn(g.firstTs, lim.Loc) + " " + traceLogLevel(l) + " " + l.ServiceName
+		refID := ""
+		line := "\n- "
+		if lim.IDs {
+			refID = fmt.Sprintf("L%d", shown+1)
+			line += "[" + refID + "] "
+		}
+		line += traceLogClockIn(g.firstTs, lim.Loc) + " " + traceLogLevel(l) + " " + l.ServiceName
 		if p := traceLogPod(l); p != "" && g.count == 1 {
 			line += " pod=" + p
 		}
@@ -512,7 +521,7 @@ func selectTraceLogs(logs []*logstore.LogRecord, focus map[string]bool, lim trac
 		shown++
 		shownRecs += g.count
 		shownSet[g] = true
-		sel.Refs = append(sel.Refs, traceLogRef{FirstTs: g.firstTs, LastTs: g.lastTs, Service: l.ServiceName,
+		sel.Refs = append(sel.Refs, traceLogRef{ID: refID, FirstTs: g.firstTs, LastTs: g.lastTs, Service: l.ServiceName,
 			Level: traceLogLevel(l), Key: truncRunesN(logOneLine(firstLineOf(body)), traceEvLogKeyRunes), Count: g.count})
 	}
 	sel.Shown, sel.ShownRecords = shown, shownRecs
@@ -656,7 +665,8 @@ func (s *Server) traceExplainLogs(ctx context.Context, id string, spans []chstor
 		return out
 	}
 	focus, errSvcs := traceLogFocus(spans, originSpan, topSpan)
-	loc := traceLogLocFrom(ctx) // v0.10.2483 — nil = UTC (bölümlü bayt bayt)
+	loc := traceLogLocFrom(ctx)     // v0.10.2483; v0.10.2511 — her biçimde izleyici dilimi (nil = UTC yalnız testte)
+	withIDs := traceLogIDsFrom(ctx) // v0.10.2511 — zincir biçimi
 	from := time.Unix(0, minT).Add(-time.Minute)
 	to := time.Unix(0, maxT).Add(time.Minute)
 	lctx, cancel := context.WithTimeout(ctx, 6*time.Second)
@@ -698,6 +708,9 @@ func (s *Server) traceExplainLogs(ctx context.Context, id string, spans []chstor
 		return out
 	}
 	header := traceLogsHeader(traceRows, traceTotal, reqRows, reqID, loc)
+	if withIDs {
+		header = strings.Replace(header, "Biçim: saat", "Biçim: [satır kimliği] saat", 1)
+	}
 	// v0.10.2506 — yakınlık çapası: hata kaynağı, yoksa en büyük paylı adım.
 	near := traceLogAnchorOf(spans, originSpan, topSpan)
 	sel := selectTraceLogs(logs, focus, traceLogLimits{
@@ -709,9 +722,10 @@ func (s *Server) traceExplainLogs(ctx context.Context, id string, spans []chstor
 		AttrBytes:  scaleCap(traceExplainLogAttrBytes, evScale),
 		Near:       near,
 		Loc:        loc,
+		IDs:        withIDs,
 	}, header)
 	out.Reselect = func(lim traceLogLimits) traceLogSelection {
-		lim.Loc, lim.Near = loc, near
+		lim.Loc, lim.Near, lim.IDs = loc, near, withIDs
 		return selectTraceLogs(logs, focus, lim, header)
 	}
 	out.Block += sel.Block

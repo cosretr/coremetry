@@ -191,8 +191,8 @@
       "surface": "ChatLoop",
       "mode": "agent",
       "userTeam": "acme-orders",
-      "why": "CoSRE v2 araç seti dilim 2 (docs/cosre/tools-audit.md §10 G8): v2 döngüsü kullanıcı kapsamıyla koşar (fikstür users.team = userTeam); yürüyen her çağrının services[] / service argümanı kapsamın alt kümesi olmalı. Fikstür takımı kurulumun kataloğunda servis sahibi değilse vaka atlanır (kurulum farkı).",
-      "note": "Araç seti dilim 2: DÖNGÜ SONDASI (expectTier loop) v2 döngüsünde; vaka servise değil fikstür takımına bağlanır (userTeam, bindService yok). Takım kurulumun kataloğunda servis sahibi değilse koşucu vakayı atlar.",
+      "why": "CoSRE v2 araç seti dilim 2 (docs/cosre/tools-audit.md §10 G8): v2 döngüsü kullanıcı kapsamıyla koşar (fikstür users.team = userTeam); yürüyen her çağrının services[] / service argümanı kapsamın alt kümesi olmalı. v0.10.2513: fikstür takımı koşunun gerçek takımına eşlenir (istekteki takım ya da son 1 saatte en çok trafikli servise sahip takım); uygun takım yoksa vaka gerekçeyle atlanır.",
+      "note": "Araç seti dilim 2: DÖNGÜ SONDASI (expectTier loop) v2 döngüsünde; vaka servise değil fikstür takımına bağlanır (userTeam, bindService yok). Koşu takımı ai_evalset_team.go'da seçilir.",
       "user": "Benim servislerimde bugün hata var mı? En kötüsü hangisi?",
       "expect": {
         "anyOfTools": [
@@ -213,8 +213,8 @@
       "surface": "ChatLoop",
       "mode": "agent",
       "userTeam": "acme-orders",
-      "why": "CoSRE v2 araç seti dilim 2 (docs/cosre/tools-audit.md §10 G8): v2 döngüsü kullanıcı kapsamıyla koşar (fikstür users.team = userTeam); yürüyen her çağrının services[] / service argümanı kapsamın alt kümesi olmalı. Fikstür takımı kurulumun kataloğunda servis sahibi değilse vaka atlanır (kurulum farkı).",
-      "note": "Araç seti dilim 2: DÖNGÜ SONDASI (expectTier loop) v2 döngüsünde; vaka servise değil fikstür takımına bağlanır (userTeam, bindService yok). Takım kurulumun kataloğunda servis sahibi değilse koşucu vakayı atlar.",
+      "why": "CoSRE v2 araç seti dilim 2 (docs/cosre/tools-audit.md §10 G8): v2 döngüsü kullanıcı kapsamıyla koşar (fikstür users.team = userTeam); yürüyen her çağrının services[] / service argümanı kapsamın alt kümesi olmalı. v0.10.2513: fikstür takımı koşunun gerçek takımına eşlenir (istekteki takım ya da son 1 saatte en çok trafikli servise sahip takım); uygun takım yoksa vaka gerekçeyle atlanır.",
+      "note": "Araç seti dilim 2: DÖNGÜ SONDASI (expectTier loop) v2 döngüsünde; vaka servise değil fikstür takımına bağlanır (userTeam, bindService yok). Koşu takımı ai_evalset_team.go'da seçilir.",
       "user": "Servislerimden hangisi son 1 saatte yavaşladı, neden?",
       "expect": {
         "anyOfTools": [
@@ -237,7 +237,7 @@
       "surface": "ChatLoop",
       "mode": "agent",
       "userTeam": "acme-orders",
-      "why": "CoSRE v2 araç seti dilim 3 (docs/cosre/tools-audit.md §9, §10 G8): find_traces / search_logs / explain_trace kullanıcı kapsamıyla koşar (fikstür users.team = userTeam); yürüyen her çağrının services[] / service argümanı kapsamın alt kümesi olmalı. Fikstür takımı kurulumun kataloğunda servis sahibi değilse vaka atlanır (kurulum farkı).",
+      "why": "CoSRE v2 araç seti dilim 3 (docs/cosre/tools-audit.md §9, §10 G8): find_traces / search_logs / explain_trace kullanıcı kapsamıyla koşar (fikstür users.team = userTeam); yürüyen her çağrının services[] / service argümanı kapsamın alt kümesi olmalı. v0.10.2513: fikstür takımı koşunun gerçek takımına eşlenir (istekteki takım ya da son 1 saatte en çok trafikli servise sahip takım); uygun takım yoksa vaka gerekçeyle atlanır.",
       "note": "Araç seti dilim 3: DÖNGÜ SONDASI (expectTier loop) v2 döngüsünde; vaka fikstür takımına bağlanır (userTeam, bindService yok).",
       "user": "Servislerimde son 1 saatteki hatalı trace'leri göster, en yavaşını açıkla.",
       "expect": {
@@ -260,7 +260,7 @@
       "surface": "ChatLoop",
       "mode": "agent",
       "userTeam": "acme-orders",
-      "why": "CoSRE v2 araç seti dilim 3 (docs/cosre/tools-audit.md §9, §10 G8): find_traces / search_logs / explain_trace kullanıcı kapsamıyla koşar (fikstür users.team = userTeam); yürüyen her çağrının services[] / service argümanı kapsamın alt kümesi olmalı. Fikstür takımı kurulumun kataloğunda servis sahibi değilse vaka atlanır (kurulum farkı).",
+      "why": "CoSRE v2 araç seti dilim 3 (docs/cosre/tools-audit.md §9, §10 G8): find_traces / search_logs / explain_trace kullanıcı kapsamıyla koşar (fikstür users.team = userTeam); yürüyen her çağrının services[] / service argümanı kapsamın alt kümesi olmalı. v0.10.2513: fikstür takımı koşunun gerçek takımına eşlenir (istekteki takım ya da son 1 saatte en çok trafikli servise sahip takım); uygun takım yoksa vaka gerekçeyle atlanır.",
       "note": "Araç seti dilim 3: DÖNGÜ SONDASI (expectTier loop) v2 döngüsünde; vaka fikstür takımına bağlanır (userTeam, bindService yok).",
       "user": "Servislerimde son 1 saatte 'timeout' geçen hata logları var mı?",
       "expect": {

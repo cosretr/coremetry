@@ -149,3 +149,15 @@ etiketi `explain-trace`, düşünme/tavan üretimle aynı). Hakem modelsiz
 `maxSentences` (KARAR, varsayılan 3–6), `maxCodeTokens` (KARAR + Sonraki
 adım'da kod biçimli sözcük tavanı, varsayılan 6; alıntılar sayılmaz), Sonraki
 adım zorunlu. Bölümlü `Trace` yüzeyi ve vakaları değişmedi.
+
+## Trace zincir biçimi (v0.10.2511, varsayılan)
+
+`trace_chain.json`: `surface: "TraceChain"` (zincir istemi, üretim etiketi
+`explain-trace`, düşünme/tavan anlatımla aynı). Hakem modelsiz `expect.chain`
+(`internal/api/ai_evalset_chain.go`): `label`, `quotes` (birebir), `identity`
+(İSTEK KİMLİĞİ değerleri KARAR'da birebir; kanıtta blok olmalı), `noCodes`
+(blok yokken KARAR "fonksiyon kodu" / "kanal kodu" yazmaz), `kararAnyOf` (her
+grup için KARAR'da gruptan bir ifade). Sabit ölçüler: KARAR 1–2 paragraf ve
+70–150 kelime, kanıtta `[Ln]` varsa en az bir geçerli satır kimliği (bilinmeyen
+kimlik kırmızı), log yoksa cevap bunu söyler, Sonraki adım var, kod biçimli
+sözcük ≤ 8.

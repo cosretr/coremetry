@@ -69,6 +69,9 @@ vi.mock('@/components/ProblemRunbookPanel', () => ({
 }));
 vi.mock('@/components/ai/AIExplainButton', () => ({ AIExplainButton: () => null }));
 vi.mock('@/components/ShareButton', () => ({ ShareButton: () => null }));
+// v0.10.2513 — yan sinyal satırı tembel bir grafik parçası (kendi testleri: ProblemRedRow.test,
+// ProblemDetail.redRow.test); yerleşim testi onu çizmez — jsdom'da uPlot / ResizeObserver yok.
+vi.mock('./ProblemRedRow', () => ({ default: () => <div data-redrow /> }));
 vi.mock('./AlertMetricChartSection', () => ({
   AlertMetricChartSection: ({ problem }: { problem: Problem }) => <div data-alert-chart={problem.metric} />,
 }));
@@ -447,7 +450,8 @@ describe('AlertProblemDetail — dört kutu + Teknik kanıt kapalı (v0.10.2127,
   const titles = (el: HTMLElement) => sects(el).map(s => (s.querySelector(':scope > .h')?.textContent ?? '').replace(/^[▸▾]\s*/, ''));
   it('varsayılan: Ne oluyor · Kimi etkiliyor · Ne yapılabilir; Olası neden YOK (hipotez yok); Teknik kanıt kapalı', async () => {
     const el = await mount();
-    const t = titles(el);
+    // v0.10.2512 — gövdenin başındaki yan istek satırı (yanıt süresi · istek hızı) kutulardan önce gelir.
+    const t = titles(el).filter(x => !/^(Yanıt süresi|Hata oranı|İstek hızı)/.test(x));
     expect(t.slice(0, 3)).toEqual(['Ne oluyor', 'Kimi etkiliyor', 'Ne yapılabilir']);
     expect(t.some(x => x.startsWith('Olası neden'))).toBe(false);
     expect(el.querySelector('[data-testid="box-what"]')?.textContent).toContain('error_rate değeri 12.40, eşik 5.00.');

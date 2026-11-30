@@ -60,6 +60,7 @@ func TestTraceFollowUpPromptNarrative(t *testing.T) {
 
 // Kod dalı: bölümlü istem bayt bayt eski; anlatımda anlatım kod istemleri.
 func TestTraceCodePromptAndKeyFor(t *testing.T) {
+	forceTraceExplainStyle(t, chstore.TraceExplainNarrative) // v0.10.2511 — anlatım pini (zincir: trace_explain_chain_test.go)
 	stack := devops.CodeContext{Windows: []devops.CodeWindow{{Path: "a.java", Line: 3, FromLine: 1, ToLine: 5, Content: "1| a\n2| b\n>>> 3| c\n4| d\n5| e"}}}
 	cand := devops.CodeContext{Source: devops.CodeSourceOperation, OperationSource: devops.OperationSourceFunctionCode, Windows: stack.Windows}
 	for _, cc := range []devops.CodeContext{stack, cand, {}} {
@@ -110,6 +111,7 @@ func TestTraceEvidenceCarriesNoCodeContent(t *testing.T) {
 // Odaklı soru (anlatım): kanıt bloğu modelden ÖNCE, künye anlatım kipinde,
 // önbelleğe girmez. Kod turu (anlatım): blok + anlatım kod istemi + kod künyesi.
 func TestNarrativeFocusedAndCodeTurns(t *testing.T) {
+	forceTraceExplainStyle(t, chstore.TraceExplainNarrative) // v0.10.2511 — anlatım pini (zincir: trace_explain_chain_test.go)
 	p := newDefProvider(t, "Yavaşlık\nKARAR: x.\nSonraki adım: y.")
 	s := defServer(t, p)
 	var evs []xtEvent

@@ -6,7 +6,7 @@
 // Hata oranı Problem'inde istek grafiği (ProblemRequestsSection) zaten aynı
 // kaydı çizer: o durumda bu bölüm çizilmez (iki grafik yok).
 // Durumlar (yükleniyor · okunamadı · ölçüm yok) beyaz kartın İÇİNDE.
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Empty, Spinner } from '@/components/Spinner';
 import { useProblemEvents } from '@/lib/queries/problems';
 import { t, tf, useLang } from '@/lib/i18n';
@@ -19,23 +19,30 @@ import { isMLAnomalyProblem } from './alertDetailBoxes';
 // Grafik parçası ayrı yüklenir (MLRecordChart / MLSourceChart zinciri).
 const MLEventCourse = lazy(() => import('@/components/coremetry/anomalies/MLEventCourse').then(m => ({ default: m.MLEventCourse })));
 
-export function ProblemMeasureSection({ problem, window: win, live }: {
+export function ProblemMeasureSection({ problem, window: win, live, stat, normalMs, onRange }: {
+  /** v0.10.2512 — ana grafiğin aralığı (yan istek satırı aynı aralığı çizer); bölüm grafik çizmeyecekse null. */
+  onRange?: (r: { fromNs: number; toNs: number } | null) => void;
   problem: Pick<Problem, 'id' | 'ruleId'>;
   window: { fromNs: number; toNs: number };
   live: boolean;
+  /** v0.10.2512 — cümlenin istatistiği ve saklı normal değeri (canlı panele düşülünce). */
+  stat?: 'p50' | 'p90' | 'p99';
+  normalMs?: number;
 }) {
   const ml = isMLAnomalyProblem(problem.ruleId);
   const q = useProblemEvents(problem.id, ml);
   const lang = useLang();
-  if (!ml) return null;
   const items = q.data?.items;
-  if (items?.some(it => requestsCapable(it.record))) return null;
+  const skip = items?.some(it => requestsCapable(it.record)) ?? false;
+  const noChart = !ml || skip || q.isError || (!q.isPending && !problemChartLead(items)?.eventId);
+  useEffect(() => { if (noChart) onRange?.(null); }, [noChart, onRange]);
+  if (!ml || skip) return null;
   const lead = problemChartLead(items);
   let body;
   if (q.isPending) body = <Spinner />;
   else if (q.isError) body = <Empty compact icon="⚠" title={tf('pd.chart.gap', lang, { r: t('mlx.gap.noSource', lang) })} />;
   else if (!lead?.eventId) body = <Empty compact icon="∅" title={t('pd.chart.none', lang)} />;
-  else body = <Suspense fallback={<Spinner />}><MLEventCourse id={lead.eventId} open={live} window={win} /></Suspense>;
+  else body = <Suspense fallback={<Spinner />}><MLEventCourse id={lead.eventId} open={live} window={win} stat={stat} normalMs={normalMs} onRange={onRange} /></Suspense>;
   return (
     <div data-testid="pd-measure-chart">
       <Sect title={t('pd.chart.title', lang)}>{body}</Sect>

@@ -3,6 +3,7 @@ package chstore
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -132,4 +133,32 @@ func businessBreakdownSQL(expr string) string {
 		ORDER BY errors DESC, calls DESC
 		LIMIT ?
 		SETTINGS max_execution_time = 5`, expr, expr)
+}
+
+// Terfi kolonları — iş boyutunun KAVRAMI (yazımlar promotedAttrs'ta).
+const (
+	BusinessChannelCol  = "attr_channel_code"
+	BusinessFunctionCol = "attr_function_code"
+)
+
+// BusinessAttrValue — SAF (v0.10.2511): bellekteki bir span'in attribute
+// haritasından iş boyutu değerini, terfi kolonunun KABUL ETTİĞİ yazımlar
+// sırasıyla okur (kolonun coalesce'i gibi ilk boş olmayan; prod küçük harf
+// yazar). Yazım listesi tek yerde kalır: trace açıklamasının İSTEK KİMLİĞİ
+// bloğu yeni yazım eklemeden bunu kullanır. Bilinmeyen kolon → "".
+func BusinessAttrValue(attrs map[string]string, col string) string {
+	if len(attrs) == 0 {
+		return ""
+	}
+	for _, a := range promotedAttrs {
+		if a.col != col || a.res {
+			continue
+		}
+		for _, k := range a.keys {
+			if v := strings.TrimSpace(attrs[k]); v != "" {
+				return v
+			}
+		}
+	}
+	return ""
 }

@@ -50,7 +50,7 @@ function callLine(x: { service: string; kind?: string; call: string; status?: nu
   );
 }
 
-function PrevalenceLine({ p }: { p: TraceEvidencePrevalence }) {
+export function PrevalenceLine({ p }: { p: TraceEvidencePrevalence }) {
   const tr = useT();
   const lang = useLang();
   const key = tracePrevalenceKey(p);
@@ -73,7 +73,7 @@ function PrevalenceLine({ p }: { p: TraceEvidencePrevalence }) {
   );
 }
 
-function ChainBlock({ view }: { view: TraceEvidenceView }) {
+export function ChainBlock({ view }: { view: TraceEvidenceView }) {
   const tr = useT();
   const chain = view.chain ?? [];
   const skipAt = view.chainSkipped ? chain.length - 1 : -1;
@@ -105,7 +105,7 @@ function ChainBlock({ view }: { view: TraceEvidenceView }) {
   );
 }
 
-function CriticalBlock({ steps }: { steps: TraceEvidenceStep[] }) {
+export function CriticalBlock({ steps }: { steps: TraceEvidenceStep[] }) {
   const tr = useT();
   return (
     <div className="cx-evidence" data-tn-critpath="">
@@ -127,6 +127,34 @@ function CriticalBlock({ steps }: { steps: TraceEvidenceStep[] }) {
         })}
       </ol>
     </div>
+  );
+}
+
+/**
+ * TraceOtherEvidenceRows — "Diğer kanıt" satırları (stack, iş verisi, kritik yol, Oracle, diğer hatalı
+ * çağrılar) + kod turunun KAYNAK künyesi. v0.10.2511: zincir kartının kapalı ayrıntısı da bunu çizer.
+ */
+export function TraceOtherEvidenceRows({ view, code, critical }: { view: TraceEvidenceView; code?: AICodeContext | null; critical: boolean }) {
+  const tr = useT();
+  const codeFiles = code?.files?.length ?? 0;
+  return (
+    <>
+      <KeyValue labelWidth="wide">
+        {view.frame && <KeyValueRow k={tr('ai.tn.ev.stack')} mono v={`${view.frame.exType ? `${view.frame.exType} · ` : ''}${view.frame.frame}`} />}
+        {view.fields?.map(f => <KeyValueRow key={`f${f.k}`} k={`${tr('ai.tn.ev.fields')} · ${f.k}`} mono v={f.v} />)}
+        {critical && view.critical && (
+          <KeyValueRow k={tr('ai.tn.ev.critical')} v={`${view.critical.service} · ${view.critical.target} · ${fmtTraceMs(view.critical.durMs)} · ${fill(tr('ai.tn.ev.share'), { n: view.critical.sharePct })}`} />
+        )}
+        {view.oracle?.map((o, i) => (
+          <KeyValueRow key={`o${i}`} k={`${tr('ai.tn.ev.oracle')}${o.operation ? ` · ${o.operation}` : ''}`}
+            v={<>{formatTraceClock(o.tsNs)?.time ?? ''} {o.errorCode ? <span className={errCls(true)}>{o.errorCode}</span> : null} {o.message}{o.count && o.count > 1 ? ` ×${o.count}` : ''}</>} />
+        ))}
+        {view.others?.map((h, i) => <KeyValueRow key={`x${h.spanId}${i}`} k={`${tr('ai.tn.ev.others')} · ${h.service}`} v={callLine(h)} />)}
+      </KeyValue>
+      {/* v0.10.2482 — kod turunun KAYNAK künyesi (dosya, satır aralığı, işaretli satır, depo, DevOps
+          linki — mevcut CodeSourceFooter). Kod İÇERİĞİ yok (v0.9.1254 kuralı). */}
+      {codeFiles > 0 && code && <div data-tn-codesource=""><CodeSourceFooter code={code} /></div>}
+    </>
   );
 }
 
@@ -201,23 +229,7 @@ export function TraceNarrativeBody({ text, busy, view, traceId, code }: {
       {view && other && hasOtherEvidence(other, codeFiles) && (
         <details className="cm-md-details" data-tn-evidence="">
           <summary>{tr('ai.tn.other')}{otherSum ? ` · ${otherSum}` : ''}</summary>
-          <div className="cm-md-details__b">
-            <KeyValue labelWidth="wide">
-              {view.frame && <KeyValueRow k={tr('ai.tn.ev.stack')} mono v={`${view.frame.exType ? `${view.frame.exType} · ` : ''}${view.frame.frame}`} />}
-              {view.fields?.map(f => <KeyValueRow key={`f${f.k}`} k={`${tr('ai.tn.ev.fields')} · ${f.k}`} mono v={f.v} />)}
-              {other.critical && view.critical && (
-                <KeyValueRow k={tr('ai.tn.ev.critical')} v={`${view.critical.service} · ${view.critical.target} · ${fmtTraceMs(view.critical.durMs)} · ${fill(tr('ai.tn.ev.share'), { n: view.critical.sharePct })}`} />
-              )}
-              {view.oracle?.map((o, i) => (
-                <KeyValueRow key={`o${i}`} k={`${tr('ai.tn.ev.oracle')}${o.operation ? ` · ${o.operation}` : ''}`}
-                  v={<>{formatTraceClock(o.tsNs)?.time ?? ''} {o.errorCode ? <span className={errCls(true)}>{o.errorCode}</span> : null} {o.message}{o.count && o.count > 1 ? ` ×${o.count}` : ''}</>} />
-              ))}
-              {view.others?.map((h, i) => <KeyValueRow key={`x${h.spanId}${i}`} k={`${tr('ai.tn.ev.others')} · ${h.service}`} v={callLine(h)} />)}
-            </KeyValue>
-            {/* v0.10.2482 — kod turunun KAYNAK künyesi (dosya, satır aralığı, işaretli satır, depo, DevOps
-                linki — mevcut CodeSourceFooter). Kod İÇERİĞİ yok (v0.9.1254 kuralı). */}
-            {codeFiles > 0 && code && <div data-tn-codesource=""><CodeSourceFooter code={code} /></div>}
-          </div>
+          <div className="cm-md-details__b"><TraceOtherEvidenceRows view={view} code={code} critical={other.critical} /></div>
         </details>
       )}
       {!busy && <div className="field-hint" data-tn-footer="">{tr('ai.tn.footer')}</div>}

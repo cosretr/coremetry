@@ -28,7 +28,8 @@ import { Button } from '@/components/shadcn/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/shadcn/toggle-group';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
-import { SelectField } from '@/components/coremetry/Field';
+import { SelectField, CheckboxField } from '@/components/coremetry/Field';
+import { TeamPicker } from '@/components/TeamPicker';
 import { KeyValue } from '@/components/coremetry/KeyValue';
 import { SectionHead } from '@/components/coremetry/SectionHead';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/coremetry/overlay';
@@ -36,7 +37,7 @@ import { DataTable, type ColumnDef, type DataTableStateInput } from '@/component
 import { Sparkline } from '@/components/Sparkline';
 import { AiEvalCandidates } from './AiEvalCandidates';
 import { useEvalsetCatalog, useEvalRuns, useEvalRun, useEvalCompare, useStartEvalRun, useCancelEvalRun } from '@/lib/queries';
-import type { AIToolset, EvalCaseResult, EvalCompare, EvalRunSummary, EvalSurfaceSummary, EvalsetConversation, EvalsetReal } from '@/lib/types';
+import type { AIToolset, EvalRunOptions, EvalThinking, EvalCaseResult, EvalCompare, EvalRunSummary, EvalSurfaceSummary, EvalsetConversation, EvalsetReal } from '@/lib/types';
 import { api } from '@/lib/api';
 import { FlashBox, humanize } from './shared';
 import {
@@ -119,6 +120,12 @@ export function AiEvalPanel() {
   // v0.10.1311 — bir sonraki koşunun araç seti ('' = otomatik: üretim
   // profilinin araç seti, canlı serbest döngüyle aynı çözüm). Form alanı.
   const [toolset, setToolset] = useState<AIToolset>('');
+  // v0.10.2513 — "servislerim" vakalarının takımı ('' = otomatik, sunucu seçer),
+  // sohbet döngüsü vakalarının düşünme seçimi ('' = canlı) ve v0.10.2510 klasik yol.
+  const [team, setTeam] = useState('');
+  const [thinking, setThinking] = useState<EvalThinking>('');
+  const [classicPath, setClassicPath] = useState(false);
+  const runOpts: EvalRunOptions = { team: team.trim(), thinking, classicPath };
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const catalog = catalogQ.data;
@@ -205,7 +212,7 @@ export function AiEvalPanel() {
 
   const start = () => {
     setFlash(null);
-    startM.mutate({ surfaces: picked, toolset }, {
+    startM.mutate({ surfaces: picked, toolset, opts: runOpts }, {
       // Yeni koşu seçili olsun: açık ?run= / ?case= / ?cmp= eski koşuya aitti.
       onSuccess: () => setParams({ run: null, case: null, cmp: null }),
       onError: e => setFlash({ kind: 'err', text: humanize(e) }),
@@ -330,6 +337,29 @@ export function AiEvalPanel() {
                 <span className="field-hint mt-0">Serbest döngü yüzeylerine uygulanır: tek çağrılı vakada (ChatCodeResolve) prompt varyantı, ajan vakasında (ChatLoop) modele giden araç kataloğu da değişir.</span>
               </div>
             )}
+            {/* v0.10.2513 — koşu seçimleri: canlı ayara ve kullanıcılara dokunmaz. Takım
+                seçicisi sunucu araması (TeamPicker, /api/copilot/scope-names); boş = otomatik. */}
+            <div className={ROW} data-evs-run-options="">
+              {/* i18n-exempt: Settings yönetim ekranı çevrilmez */}
+              <span className="field-hint mt-0">Servislerim takımı</span>
+              {/* i18n-exempt: Settings yönetim ekranı çevrilmez */}
+              <TeamPicker value={team} onChange={setTeam} width={220} placeholder="Otomatik" title="Boş: kurulumda son 1 saatte en çok trafikli servise sahip takım" />
+              {/* i18n-exempt: Settings yönetim ekranı çevrilmez */}
+              <span className="field-hint mt-0">Düşünme</span>
+              {/* i18n-exempt: Settings yönetim ekranı çevrilmez */}
+              <SegmentedControl<'live' | 'on' | 'off'> size="sm" aria-label="Düşünme" value={thinking || 'live'}
+                onChange={v => setThinking(v === 'live' ? '' : v)}
+                options={[
+                  { value: 'live', label: 'Canlı', title: 'Yüzeyin canlı düşünme ayarı ve basit tur kısaltması' },
+                  { value: 'on', label: 'Açık' },
+                  { value: 'off', label: 'Kapalı' },
+                ]} />
+              {/* i18n-exempt: Settings yönetim ekranı çevrilmez */}
+              <CheckboxField label="Klasik yol" checked={classicPath} onCheckedChange={setClassicPath}
+                hint="Bütün vakalar döngü-önce ayarı ne olursa olsun klasik yoldan" />
+              {/* i18n-exempt: Settings yönetim ekranı çevrilmez */}
+              <span className="field-hint mt-0">Düşünme yalnız sohbet döngüsü vakalarına (ChatLoop, konuşma turları) uygulanır; açıklama ve niyet vakaları üretim kipinde kalır.</span>
+            </div>
           </>
         )}
         <div className={ROW}>
@@ -348,7 +378,7 @@ export function AiEvalPanel() {
             disabledReason={!catalog.ready || active ? blockReason : ''} pending={startM.isPending}
             onStart={(profiles, style) => {
               setFlash(null);
-              startM.mutate({ surfaces: [catalog.conversation?.surface ?? 'ChatConversation'], toolset, profiles, style }, {
+              startM.mutate({ surfaces: [catalog.conversation?.surface ?? 'ChatConversation'], toolset, profiles, style, opts: runOpts }, {
                 onSuccess: () => setParams({ run: null, case: null, cmp: null }),
                 onError: e => setFlash({ kind: 'err', text: humanize(e) }),
               });
@@ -361,7 +391,7 @@ export function AiEvalPanel() {
             disabledReason={!catalog.ready || active ? blockReason : ''} pending={startM.isPending}
             onStart={(profiles, style) => {
               setFlash(null);
-              startM.mutate({ surfaces: [catalog.loopFirst?.surface ?? 'ChatConversation'], toolset, profiles, style, conversationSet: catalog.loopFirst?.set }, {
+              startM.mutate({ surfaces: [catalog.loopFirst?.surface ?? 'ChatConversation'], toolset, profiles, style, conversationSet: catalog.loopFirst?.set, opts: runOpts }, {
                 onSuccess: () => setParams({ run: null, case: null, cmp: null }),
                 onError: e => setFlash({ kind: 'err', text: humanize(e) }),
               });
@@ -372,7 +402,7 @@ export function AiEvalPanel() {
             disabledReason={!catalog.ready || active ? blockReason : ''} pending={startM.isPending}
             onStart={(profiles, concurrency) => {
               setFlash(null);
-              startM.mutate({ surfaces: [catalog.real?.surface ?? 'RealQuestions'], toolset, profiles, concurrency }, {
+              startM.mutate({ surfaces: [catalog.real?.surface ?? 'RealQuestions'], toolset, profiles, concurrency, opts: runOpts }, {
                 onSuccess: () => setParams({ run: null, case: null, cmp: null }),
                 onError: e => setFlash({ kind: 'err', text: humanize(e) }),
               });
@@ -639,6 +669,9 @@ function runMeta(r: EvalRunSummary): string {
   if (ts) parts.push(`araç seti ${ts}`);
   if (r.rubricMean > 0) parts.push(`rubrik ${fmtDec2(r.rubricMean)}`);
   if (r.infra) parts.push(`${r.infra} altyapı hatası (puanlanmadı)`); // v0.10.1476
+  if (r.team) parts.push(`takım ${r.team}${r.teamAuto ? ' (otomatik)' : ''}`); // v0.10.2513
+  else if (r.teamNote) parts.push('takım yok');
+  if (r.thinking) parts.push(`düşünme ${r.thinking === 'on' ? 'açık' : 'kapalı'}`);
   return parts.join(' · ');
 }
 

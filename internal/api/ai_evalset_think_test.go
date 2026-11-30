@@ -25,6 +25,7 @@ func TestEvalThinkSurfaceMatchesProduction(t *testing.T) {
 		"ServiceHealth":   copilot.ThinkExplain,
 		"Trace":           copilot.ThinkTrace,
 		"TraceNarrative":  copilot.ThinkTraceNarrative,
+		"TraceChain":      copilot.ThinkTraceNarrative, // v0.10.2511
 		"RCAVerdict":      copilot.ThinkInvestigation,
 		"ChatLoop":        copilot.ThinkInvestigation,
 		"ChatCodeResolve": copilot.ThinkInvestigation,
@@ -39,7 +40,7 @@ func TestEvalThinkSurfaceMatchesProduction(t *testing.T) {
 	}
 	// Tablodaki her yüzey üretim etiketinin sınıfını alır (anlatım hariç: açık bildirim).
 	for surface, label := range evalProductionLabels {
-		if surface == "TraceNarrative" {
+		if surface == "TraceNarrative" || surface == "TraceChain" {
 			continue
 		}
 		if got, w := evalThinkSurface(surface), copilot.ClassifyThinkSurface(label); got != w {

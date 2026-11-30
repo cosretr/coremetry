@@ -111,10 +111,21 @@ func ValidCosreInteraction(v string) bool {
 }
 
 // Trace açıklaması biçimleri (v0.10.2480): kapalı küme.
+// v0.10.2511 (operatör onaylı, 2026-11-30): zincir — İSTEK KİMLİĞİ + mavi
+// KARAR + kodun çizdiği olay zinciri + model log özeti + kapalı ayrıntı;
+// varsayılan. anlatim ve bolumlu seçilebilir kalır.
 const (
 	TraceExplainNarrative = "anlatim"
 	TraceExplainSections  = "bolumlu"
+	TraceExplainChain     = "zincir"
 )
+
+// traceStyleRev — trace açıklaması biçiminin varsayılan kuşağı (emsal
+// cosreVerifyRev). 0 = v0.10.2510 ve öncesi (anlatim / bolumlu saklı olabilir),
+// 1 = v0.10.2511: kuşağı eski blobdaki biçim BİR KEZ yeni varsayılana (zincir)
+// geçer — operatör: prod elle ayar gerektirmesin. Kayıt kuşağı damgalar;
+// sonraki yönetici seçimi (anlatim / bolumlu dahil) saklanır ve okunur.
+const traceStyleRev = 1
 
 // Sohbet akışı kipleri (v0.10.2491): inline = araç grupları cevabın içinde
 // (sunucu anlatım satırı + "N araç çalıştı"); block = bugünkü tek adım bloğu.
@@ -241,7 +252,7 @@ func clipLoopFirstTeams(in []string) []string {
 
 // ValidTraceExplainStyle — SAF: kapalı küme.
 func ValidTraceExplainStyle(v string) bool {
-	return v == TraceExplainNarrative || v == TraceExplainSections
+	return v == TraceExplainNarrative || v == TraceExplainSections || v == TraceExplainChain
 }
 
 // Kanıt kipleri (v0.10.2355, karar 25): off | shadow | on.
@@ -353,9 +364,12 @@ type CosreConversation struct {
 	// DefaultsRev — v0.10.2497: döngü ayarları varsayılanlarının kuşağı
 	// (cosreDefaultsRev). SaveCosreConversation her yazımda yazar; daha eski
 	// kuşaktaki blob yeni varsayılanları BİR KEZ alır (parseCosreConversation).
-	DefaultsRev int       `json:"defaultsRev,omitempty"`
-	UpdatedBy   string    `json:"updatedBy,omitempty"`
-	UpdatedAt   time.Time `json:"updatedAt,omitzero"`
+	DefaultsRev int `json:"defaultsRev,omitempty"`
+	// TraceStyleRev — v0.10.2511: trace açıklaması biçiminin kuşağı
+	// (traceStyleRev); SaveCosreConversation her yazımda yazar.
+	TraceStyleRev int       `json:"traceExplainStyleRev,omitempty"`
+	UpdatedBy     string    `json:"updatedBy,omitempty"`
+	UpdatedAt     time.Time `json:"updatedAt,omitzero"`
 }
 
 // Kalıp ifadesi tavanları (v0.10.2338, D).
@@ -511,7 +525,7 @@ var cosreDefaultsRevFields = []string{
 // (parseCosreConversation işaretçi alanları; SaveCosreConversation her alanı
 // açık değeriyle yazar).
 func DefaultCosreConversation() CosreConversation {
-	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainNarrative, Flow: CosreFlowInline,
+	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainChain, TraceStyleRev: traceStyleRev, Flow: CosreFlowInline,
 		ToolDescriptions: CosreToolDescV2, EvidenceRules: true, StuckHint: true, StoredResults: true, ParallelTools: true,
 		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV2,
 		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev, // v0.10.2497 — varsayılan açık
@@ -548,7 +562,7 @@ func SetCosreConversation(c CosreConversation) {
 		c.Evidence = CosreEvidenceOff
 	}
 	if !ValidTraceExplainStyle(c.TraceExplainStyle) {
-		c.TraceExplainStyle = TraceExplainNarrative // v0.10.2480
+		c.TraceExplainStyle = TraceExplainChain // v0.10.2480; v0.10.2511 — varsayılan zincir
 	}
 	if !ValidCosreFlow(c.Flow) {
 		c.Flow = CosreFlowInline // v0.10.2491
@@ -610,7 +624,8 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		SkillMode     string    `json:"skillMode"`             // v0.10.2503 — yoksa / bilinmeyense varsayılan (server)
 		FollowUps     *bool     `json:"followUps"`             // v0.10.2503 — yoksa varsayılan (açık)
 		VerifyRev     int       `json:"verificationRev"`
-		DefaultsRev   int       `json:"defaultsRev"` // v0.10.2497 — yoksa 0 (eski kuşak)
+		DefaultsRev   int       `json:"defaultsRev"`          // v0.10.2497 — yoksa 0 (eski kuşak)
+		TraceStyleRev int       `json:"traceExplainStyleRev"` // v0.10.2511 — yoksa 0 (eski kuşak)
 		UpdatedBy     string    `json:"updatedBy"`
 		UpdatedAt     time.Time `json:"updatedAt"`
 	}
@@ -665,7 +680,8 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	if ValidCosreEvidence(in.Evidence) { // v0.10.2355 — bilinmeyen / boş kip varsayılan (off)
 		out.Evidence = in.Evidence
 	}
-	if ValidTraceExplainStyle(in.TraceStyle) {
+	// v0.10.2511 — eski kuşak blobun biçimi okunmaz: bir kez varsayılan (zincir).
+	if in.TraceStyleRev >= traceStyleRev && ValidTraceExplainStyle(in.TraceStyle) {
 		out.TraceExplainStyle = in.TraceStyle
 	}
 	if ValidCosreFlow(in.Flow) {
@@ -717,6 +733,7 @@ func (s *Store) SaveCosreConversation(ctx context.Context, c CosreConversation) 
 	c.UpdatedBy = strings.TrimSpace(c.UpdatedBy)
 	c.VerificationRev = cosreVerifyRev // v0.10.2439 — yazılan kip operatörün seçimi
 	c.DefaultsRev = cosreDefaultsRev   // v0.10.2497 — bundan sonra saklı değerler operatörün seçimi
+	c.TraceStyleRev = traceStyleRev    // v0.10.2511 — yazılan biçim operatörün seçimi
 	raw, err := json.Marshal(c)
 	if err != nil {
 		return CosreConversation{}, err

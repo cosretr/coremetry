@@ -49,6 +49,9 @@ func promptRegistry() map[string]promptClass {
 		"TraceNarrative":              classDirective, // v0.10.2480 — anlatım biçimi (TÜR + KARAR + Sonraki adım)
 		"TraceNarrativeWithCode":      classDirective, // v0.10.2482 — anlatım + Kod bulgusu
 		"TraceNarrativeWithCandidate": classDirective, // v0.10.2482 — anlatım + aday operasyon kodu
+		"TraceChain":                  classDirective, // v0.10.2511 — zincir biçimi (varsayılan)
+		"TraceChainWithCode":          classDirective, // v0.10.2511 — zincir + Kod bulgusu
+		"TraceChainWithCandidate":     classDirective, // v0.10.2511 — zincir + aday operasyon kodu
 		"TraceWithCode":               classDirective,
 		"Span":                        classDirective,
 		"Problem":                     classDirective,
@@ -138,6 +141,7 @@ func promptTexts() map[string]string {
 		"Trace": SystemPromptTrace(), "TraceWithCode": SystemPromptTraceWithCode(),
 		"TraceNarrative":         SystemPromptTraceNarrative(),                                                                                   // v0.10.2480
 		"TraceNarrativeWithCode": SystemPromptTraceNarrativeWithCode(), "TraceNarrativeWithCandidate": SystemPromptTraceNarrativeWithCandidate(), // v0.10.2482
+		"TraceChain": SystemPromptTraceChain(), "TraceChainWithCode": SystemPromptTraceChainWithCode(), "TraceChainWithCandidate": SystemPromptTraceChainWithCandidate(), // v0.10.2511
 		"Span": SystemPromptSpan(), "Problem": SystemPromptProblem(),
 		"Exception": SystemPromptException(), "ExceptionWithCode": SystemPromptExceptionWithCode(),
 		"Incident": SystemPromptIncident(), "Anomaly": SystemPromptAnomaly(),

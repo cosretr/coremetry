@@ -1,7 +1,7 @@
 // alertDetailBoxes — v0.10.2127 (Problems sadeleştirme S7). Dört kutunun
 // metni deterministik; alan yoksa kutu gizli (null), uydurma dolgu yok.
 import { describe, it, expect } from 'vitest';
-import { alertWhatText, alertWhoText, alertCause, ratioShown, detailPrioText } from './alertDetailBoxes';
+import { alertWhatText, alertWhoText, alertCause, ratioShown, detailPrioText, detailMeasureLine, alertPlainWhat } from './alertDetailBoxes';
 import type { Problem, ProblemStandard } from '@/lib/types';
 
 const base = {
@@ -113,5 +113,42 @@ describe('ratioShown / detailPrioText (v0.10.2510)', () => {
   });
   it('başka gerekçe aynen', () => {
     expect(detailPrioText('kullanıcı trafiği etkileniyor', null, false, 'tr')).toBe('kullanıcı trafiği etkileniyor');
+  });
+});
+
+// v0.10.2512 — Ayrıntılar'daki ölçü satırı okunur ad + lib/format; diğer istek türlerinin düz cümlesi.
+describe('detailMeasureLine (v0.10.2512)', () => {
+  it.each([
+    ['ML gecikme', { ruleId: 'anomaly-auto:svc:payments', ruleName: 'x', service: 'payments', metric: 'p50_ms', value: 1250, threshold: 375 }, 'ML · service anomaly', 'en',
+      'ML · service anomaly — payments: median response time 1.25 s, threshold 375 ms.'],
+    ['ML hata oranı (0–1 kesir)', { ruleId: 'anomaly-auto:svc:payments', ruleName: 'x', service: 'payments', metric: 'error_rate', value: 0.042, threshold: 0.003 }, 'ML · service anomaly', 'en',
+      'ML · service anomaly — payments: failure rate 4.2%, threshold 0.3%.'],
+    ['kural hata oranı (yüzde)', { ruleId: 'builtin:error_rate', ruleName: 'High error rate', service: 'checkout', metric: 'error_rate', value: 12.4, threshold: 5 }, '', 'tr',
+      'High error rate — checkout: hata oranı %12,4, eşik %5.'],
+    ['z-skor anomali: normal', { ruleId: 'anomaly:checkout:http_p99_ms', ruleName: 'Anomaly', service: 'checkout', metric: 'http_p99_ms', value: 900, threshold: 300 }, '', 'en',
+      'Anomaly — checkout: p99 response time 900 ms, normal 300 ms.'],
+  ] as const)('%s', (_n, p, name, lang, want) => {
+    expect(detailMeasureLine(p as never, name, lang)).toBe(want);
+  });
+});
+
+describe('alertPlainWhat — diğer istek türleri (v0.10.2512)', () => {
+  const mk = (k: string, a: Record<string, unknown>) => std({ subject: 'checkout', headlineMsg: { k, a }, since: { startedAt: 0, durationSec: 300, ongoing: true } } as never);
+  const p = { metric: 'x', value: NaN, threshold: NaN, startedAt: 0, status: 'open' } as never;
+  it.each([
+    ['p99 artışı', 'h.p99Up', { sp: 'checkout: ', vMs: 1450, nMs: 320 }, 'checkout: p99 response time is 1.45 s; normally 320 ms (4.5× slower).'],
+    ['kural hata artışı', 'h.errUp', { sp: 'checkout: ', vPct: 3.25, nPct: 0.4 }, 'checkout: failure rate is 3.25%; normally 0.4%.'],
+    ['normal ≈ 0 hata', 'h.mlErrZero', { svc: 'checkout', v: '6.8%' }, 'checkout: failure rate is 6.8%; normally about 0.'],
+    ['trafik düşüşü', 'h.rateDrop', { sp: 'checkout: ', vNum: 3.5, nNum: 40 }, 'checkout: request rate is 3.5 requests/s; normally 40.'],
+    ['trafik düşüşü %', 'h.rateDropPct', { sp: 'checkout: ', vNum: 3.5, dPct: 91.25 }, 'checkout: request rate dropped by 91.3%, now 3.5 requests/s.'],
+    ['sessizlik', 'h.silent', { sp: 'checkout: ' }, 'checkout: no requests in recent minutes.'],
+  ] as const)('%s', (_n, k, a, want) => {
+    const r = alertPlainWhat(p, mk(k, a), 'en');
+    expect(r?.sentence).toBe(want);
+    expect(r?.sentence).not.toMatch(/\d+\.\dx/);
+  });
+  it('OOM / exception: düz cümle yok (değer çifti yok)', () => {
+    expect(alertPlainWhat(p, mk('h.mlOom', { wl: 'w', n: 2 }), 'en')).toBeNull();
+    expect(alertPlainWhat(p, mk('h.ex.generic', { sp: 'a: ', t: 'NPE' }), 'en')).toBeNull();
   });
 });

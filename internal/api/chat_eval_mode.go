@@ -121,6 +121,9 @@ type evalAgentOutcome struct {
 	// BoundTo — v0.10.1476: koşucunun vakayı bağladığı canlı servis (handler
 	// doldurmaz; evalsetServerAgent yazar).
 	BoundTo string
+	// RunTeam — v0.10.2513: "servislerim" vakasının bağlandığı koşu takımı
+	// (handler doldurmaz; evalsetServerAgent yazar, puanlama aynı eşlemeyi kurar).
+	RunTeam string
 	// Verify — v0.10.2327 (E1): turun gölge doğrulama sonucu; nil = anlatım
 	// yok ya da doğrulama kapalı.
 	Verify *verifyResult

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { AIToolset, EvalRunSummary, PromoteTurnRequest } from '@/lib/types';
+import type { AIToolset, EvalRunOptions, EvalRunSummary, PromoteTurnRequest } from '@/lib/types';
 
 // queries/aiEval.ts — v0.10.940 (Settings › CoSRE › Değerlendirme). Evalset
 // panelinin okuma + yazma kancaları.
@@ -86,6 +86,11 @@ export function useEvalCompare(base: string | null, head: string | null) {
  *  (409 "zaten sürüyor" dahil) liste tazelenir — başka sekmenin / pod'un
  *  başlattığı koşu böylece ekrana düşer ve yoklama başlar. Hatada katalog
  *  da tazelenir: 503 = `ready` değişti (AI kapandı), Koş'un sebebi yazsın. */
+/** v0.10.2513 — seçimlerden en az biri dolu mu (boş takım = otomatik, '' düşünme = canlı). */
+export function hasRunOptions(o?: EvalRunOptions): o is EvalRunOptions {
+  return !!o && (!!o.team?.trim() || !!o.thinking || !!o.classicPath);
+}
+
 export function useStartEvalRun() {
   const qc = useQueryClient();
   return useMutation({
@@ -94,8 +99,10 @@ export function useStartEvalRun() {
     // v0.10.2331 — style yalnız akıcılık koşusunda (undefined = canlı ayar).
     // v0.10.2468 — concurrency yalnız gerçek sorular koşusunda.
     // v0.10.2496 — conversationSet yalnız döngü-önce seti koşusunda ('loopfirst').
-    mutationFn: ({ surfaces, toolset, profiles, style, concurrency, conversationSet }: { surfaces: string[]; toolset: AIToolset; profiles?: string[]; style?: boolean; concurrency?: number; conversationSet?: string }) =>
-      conversationSet ? api.aiEvalsetStartRun(surfaces, toolset, profiles ?? [], style, undefined, conversationSet)
+    // v0.10.2513 — opts (takım / düşünme / klasik yol) yalnız dolu alan varsa; yoksa çağrı eskisi gibi.
+    mutationFn: ({ surfaces, toolset, profiles, style, concurrency, conversationSet, opts }: { surfaces: string[]; toolset: AIToolset; profiles?: string[]; style?: boolean; concurrency?: number; conversationSet?: string; opts?: EvalRunOptions }) =>
+      hasRunOptions(opts) ? api.aiEvalsetStartRun(surfaces, toolset, profiles ?? [], style, concurrency, conversationSet, opts)
+        : conversationSet ? api.aiEvalsetStartRun(surfaces, toolset, profiles ?? [], style, undefined, conversationSet)
         : concurrency !== undefined ? api.aiEvalsetStartRun(surfaces, toolset, profiles ?? [], style, concurrency)
         : style !== undefined ? api.aiEvalsetStartRun(surfaces, toolset, profiles ?? [], style)
         : profiles?.length ? api.aiEvalsetStartRun(surfaces, toolset, profiles) : api.aiEvalsetStartRun(surfaces, toolset),

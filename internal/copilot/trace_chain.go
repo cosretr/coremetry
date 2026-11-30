@@ -1,0 +1,181 @@
+package copilot
+
+// trace_chain.go — v0.10.2511: zincir biçimi (SystemPromptTraceChain) çıktısının
+// ayrıştırıcısı (FE frontend/src/lib/traceChain.ts parseTraceChain ikizi).
+// Model: TÜR satırı, KARAR (iki paragraf), LOGLAR (1-2 cümle), Belirleyici
+// satır (kanıttaki "[L3]" kimlikleri), [Kod bulgusu], Sonraki adım (maddeler).
+// Belirleyici satırın metnini model YAZMAZ: UI kimliği kanıt künyesinden
+// (traceEvidenceView.logIndex) çözer; bilinmeyen kimlik atılır.
+
+import (
+	"regexp"
+	"strings"
+)
+
+// TraceChain — ayrıştırılmış zincir cevabı.
+type TraceChain struct {
+	Label   string
+	Karar   string   // 1–2 paragraf, aralarında "\n\n"
+	Logs    string   // LOGLAR cümleleri
+	LogRefs []string // ["L2", "L1"] — tekil, ≤ TraceChainLogRefsMax, yazıldığı sırayla
+	Code    string
+	Next    []string // maddeler, ≤ TraceChainNextMax
+}
+
+// Zincir cevabının tavanları (istemle aynı sayılar).
+const (
+	TraceChainLogRefsMax = 2
+	TraceChainNextMax    = 2
+)
+
+var (
+	tcLogsRe    = regexp.MustCompile(`(?im)^[ \t]*(?:[*_#>-]+[ \t]*)*loglar(?:[ \t]+ne[ \t]+diyor)?[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?`)
+	tcRefsRe    = regexp.MustCompile(`(?im)^[ \t]*(?:[*_#>-]+[ \t]*)*belirleyici[ \t]+satır(?:lar)?(?:ı)?[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?`)
+	tcRefIDRe   = regexp.MustCompile(`\b[Ll](\d{1,3})\b`)
+	tcBulletRe  = regexp.MustCompile(`^\s*(?:[-*•]|\d+[.)])\s+`)
+	tcSectionRe = []*regexp.Regexp{tnKararRe, tcLogsRe, tcRefsRe, tnCodeRe, tnNextRe}
+)
+
+// ParseTraceChain — SAF: model çıktısı → parçalar. Sıra dışı yazılmış
+// bölümler de bulunur (her başlık kendi satırının başında).
+func ParseTraceChain(text string) TraceChain {
+	var lines []string
+	for _, l := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
+		if !tnWaitRe.MatchString(l) {
+			lines = append(lines, l)
+		}
+	}
+	i := 0
+	for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
+		i++
+	}
+	var out TraceChain
+	if i < len(lines) {
+		if out.Label = MatchTraceNarrativeLabel(lines[i]); out.Label != "" {
+			i++
+		}
+	}
+	rest := strings.Join(lines[i:], "\n")
+	type cut struct{ at, body, idx int }
+	var cuts []cut
+	for k, re := range tcSectionRe {
+		if m := re.FindStringIndex(rest); m != nil {
+			cuts = append(cuts, cut{m[0], m[1], k})
+		}
+	}
+	// başlıklar metindeki sırasıyla; ilk başlıktan önceki metin KARAR'dır.
+	for a := 0; a < len(cuts); a++ {
+		for b := a + 1; b < len(cuts); b++ {
+			if cuts[b].at < cuts[a].at {
+				cuts[a], cuts[b] = cuts[b], cuts[a]
+			}
+		}
+	}
+	part := func(k int) (string, bool) {
+		for j, c := range cuts {
+			if c.idx != k {
+				continue
+			}
+			end := len(rest)
+			if j+1 < len(cuts) {
+				end = cuts[j+1].at
+			}
+			return rest[c.body:end], true
+		}
+		return "", false
+	}
+	if karar, ok := part(0); ok {
+		out.Karar = tcParas(karar)
+	} else if len(cuts) > 0 {
+		out.Karar = tcParas(rest[:cuts[0].at])
+	} else {
+		out.Karar = tcParas(rest)
+	}
+	if s, ok := part(1); ok {
+		out.Logs = tnFlat(s)
+	}
+	if s, ok := part(2); ok {
+		out.LogRefs = ParseTraceChainRefs(s)
+	}
+	if s, ok := part(3); ok {
+		out.Code = tnFlat(s)
+	}
+	if s, ok := part(4); ok {
+		out.Next = tcBullets(s)
+	}
+	return out
+}
+
+// tcParas — KARAR en çok iki paragraf; fazlası ikinciye katılır.
+func tcParas(s string) string { return tnParas(s) }
+
+// ParseTraceChainRefs — SAF: "L2, L5" → ["L2","L5"] (tekil, ≤2). "yok" → nil.
+func ParseTraceChainRefs(s string) []string {
+	var out []string
+	for _, m := range tcRefIDRe.FindAllStringSubmatch(s, -1) {
+		id := "L" + strings.TrimLeft(m[1], "0")
+		if id == "L" || containsString(out, id) {
+			continue
+		}
+		out = append(out, id)
+		if len(out) >= TraceChainLogRefsMax {
+			break
+		}
+	}
+	return out
+}
+
+// tcBullets — SAF: Sonraki adım maddeleri (madde işareti yoksa tek madde).
+func tcBullets(s string) []string {
+	var out []string
+	for _, ln := range strings.Split(s, "\n") {
+		t := strings.TrimSpace(ln)
+		if t == "" {
+			continue
+		}
+		if tcBulletRe.MatchString(t) || len(out) == 0 {
+			if p := tnPlain(tcBulletRe.ReplaceAllString(t, "")); p != "" {
+				out = append(out, p)
+			}
+			continue
+		}
+		out[len(out)-1] += " " + tnPlain(t) // madde devamı
+	}
+	if len(out) > TraceChainNextMax {
+		out = out[:TraceChainNextMax]
+	}
+	return out
+}
+
+func containsString(xs []string, s string) bool {
+	for _, x := range xs {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// PlainText — zincir cevabının düz metin hâli (MCP / eval).
+func (c TraceChain) PlainText() string {
+	var b strings.Builder
+	if c.Label != "" {
+		b.WriteString(c.Label + "\n")
+	}
+	if c.Karar != "" {
+		b.WriteString("KARAR: " + c.Karar + "\n")
+	}
+	if c.Logs != "" {
+		b.WriteString("LOGLAR: " + c.Logs + "\n")
+	}
+	if len(c.LogRefs) > 0 {
+		b.WriteString("Belirleyici satır: " + strings.Join(c.LogRefs, ", ") + "\n")
+	}
+	if c.Code != "" {
+		b.WriteString("Kod bulgusu: " + c.Code + "\n")
+	}
+	if len(c.Next) > 0 {
+		b.WriteString("Sonraki adım:\n- " + strings.Join(c.Next, "\n- ") + "\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}

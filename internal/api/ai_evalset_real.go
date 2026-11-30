@@ -314,6 +314,7 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 	fmt.Fprintf(&b, "- Başlangıç: %s · durum %s · başlatan %s\n", run.StartedAt, run.Status, evalMdCell(run.StartedBy))
 	fmt.Fprintf(&b, "- Uygulama %s · prompt %s · model %s · profil %s\n", run.AppVersion, run.PromptVersion, evalMdCell(run.Model), evalMdCell(run.ProfileID))
 	fmt.Fprintf(&b, "- Yüzeyler: %s · geçti %d / %d (atlanan %d)\n", strings.Join(append([]string{}, run.Surfaces...), ", "), run.Pass, run.Total, run.Skipped)
+	b.WriteString(evalRunSetupLines(run, true))                                 // v0.10.2513 — servislerim takımı + düşünme seçimi
 	if line := evalPathSummary(evalCasePathCounts(cases), "vaka"); line != "" { // v0.10.2506
 		fmt.Fprintf(&b, "- Cevaplayan yol: %s\n", line)
 	}

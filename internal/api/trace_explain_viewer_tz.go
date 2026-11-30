@@ -33,16 +33,28 @@ func viewerLocFrom(ctx context.Context) *time.Location {
 	return loc
 }
 
-// traceLogLocFor — SAF: LOGLAR saatlerinin dilimi. Bölümlü → nil (UTC);
-// anlatım → izleyici, yoksa uygulamanın gösterim dilimi.
-func traceLogLocFor(narrative bool, viewer *time.Location) *time.Location {
-	if !narrative {
-		return nil
-	}
+// traceLogLocFor — SAF: LOGLAR saatlerinin dilimi: izleyici, yoksa
+// uygulamanın gösterim dilimi. v0.10.2511 (operatör-bildirimli: log satırında
+// 09:11, pencerede 12:11) — HER biçimde; bölümlü biçim de artık UTC değil.
+func traceLogLocFor(viewer *time.Location) *time.Location {
 	if viewer != nil {
 		return viewer
 	}
 	return tzdefault.Location()
+}
+
+type traceLogIDsKey struct{}
+
+// withTraceLogIDs / traceLogIDsFrom — v0.10.2511 (zincir biçimi): LOGLAR
+// satırları kısa kimlik taşır ("[L3] …"); model belirleyici satırı kimlikle
+// seçer, UI satırı gerçek veriden basar. Diğer biçimlerde kanıt bayt bayt aynı.
+func withTraceLogIDs(ctx context.Context) context.Context {
+	return context.WithValue(ctx, traceLogIDsKey{}, true)
+}
+
+func traceLogIDsFrom(ctx context.Context) bool {
+	on, _ := ctx.Value(traceLogIDsKey{}).(bool)
+	return on
 }
 
 // withTraceLogLoc / traceLogLocFrom — kurucunun seçtiği dilim log okumasına.

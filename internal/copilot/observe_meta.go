@@ -32,6 +32,9 @@ var promptVersionRegistry = map[string]string{
 	"traceFollowUpNarrativeTail":    traceFollowUpNarrativeTail,  // v0.10.2482 — anlatım takip cevabı
 	"traceFollowUpSectionsMarker":   traceFollowUpSectionsMarker, // v0.10.2482 — bölümlü şablonun başı
 	"traceNarrativeCodeAddendum":    traceNarrativeCodeAddendum,  // v0.10.2482 — anlatım kod dalı
+	"systemTraceChainBody":          systemTraceChainBody,        // v0.10.2511 — zincir biçimi (varsayılan)
+	"traceNarrativeCodeOrder":       traceNarrativeCodeOrder,     // v0.10.2511 — anlatım kod dalının ÇIKTI sırası
+	"traceChainCodeOrder":           traceChainCodeOrder,         // v0.10.2511 — zincir kod dalının ÇIKTI sırası
 	"systemSpan":                    systemSpan,
 	"systemProblem":                 systemProblem,
 	"systemExceptionBody":           systemExceptionBody,   // v0.10.1370 — örnek trace logları; v0.10.1379 — HATA ZİNCİRİ kuralı

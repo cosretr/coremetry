@@ -7,6 +7,7 @@
 // Renkler tema token'larından (globals.css); sabit hex yok.
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Sparkline } from '@/components/Sparkline';
+import type { Threshold } from '@/lib/chart/thresholdLines';
 import { Badge, Button, Card, PanelTitle } from '@/components/ui';
 import { httpEnvScopeNote, type HttpEnvScopeView } from '@/lib/httpEnvScopeNote';
 import { Spinner } from '@/components/Spinner';
@@ -191,8 +192,10 @@ const cssToken = (t: string) => getComputedStyle(document.documentElement).getPr
  * altında tek satır soluk açıklama (field-hint).
  */
 export function HttpChartPanel({
-  title, series, unit, stepSec, loading, syncKey, legendKey, right, note, regions, onZoom, onZoomReset, legendOpen = true, seriesColors, onExpandClick,
+  title, series, unit, stepSec, loading, syncKey, legendKey, right, note, regions, onZoom, onZoomReset, legendOpen = true, seriesColors, onExpandClick, thresholds,
 }: {
+  /** v0.10.2512 — yatay çizgiler (Problem detayı: saklı normal değer). */
+  thresholds?: Threshold[];
   /** v0.10.2055 — seri renkleri (ad → çözülmüş renk); verilirse panelin kod paletinin yerine (anomali detayı: sapan pod). */
   seriesColors?: ReadonlyMap<string, string>;
   title: string; series: SpanMetricSeries[]; unit: string;
@@ -216,7 +219,7 @@ export function HttpChartPanel({
       {loading ? <Spinner /> : series.length === 0
         ? <div className="field-hint">{t('hm.noData', lang)}</div>
         : <MultiLineChart series={drawn} unit={unit} height={220} syncKey={syncKey} legendStorageKey={legendKey}
-            maxSeries={60} legendDefaultOpen={legendOpen} regions={regions} onZoom={onZoom} onZoomReset={onZoomReset}
+            maxSeries={60} legendDefaultOpen={legendOpen} regions={regions} thresholds={thresholds} onZoom={onZoom} onZoomReset={onZoomReset}
             zeroBase={httpPanelZeroBase(unit)} onExpandClick={onExpandClick}
             seriesColors={seriesColors?.size ? seriesColors : httpSeriesColors(series.map(x => x.groupKey[0] ?? ''), cssToken)} />}
       {note && <div className="field-hint">{note}</div>}

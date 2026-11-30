@@ -315,9 +315,10 @@ func TestExplainTraceCodePathStillClassicWithCode(t *testing.T) {
 	}
 }
 
-// v0.10.2482 — anlatım biçiminde (varsayılan) kod dalı anlatım kod istemiyle
+// v0.10.2482 — anlatım biçiminde kod dalı anlatım kod istemiyle
 // koşar ve answer çerçevesi kanıt görünümünü taşır.
 func TestExplainTraceCodePathNarrative(t *testing.T) {
+	forceTraceExplainStyle(t, chstore.TraceExplainNarrative) // v0.10.2511 — varsayılan zincir; anlatım pini
 	p := newDefProvider(t, defAnswerA+defAnswerB)
 	s := defServer(t, p)
 	ans, _ := defAnswer(t, defCall(s, "?stream=1", `{"includeCode":true}`))

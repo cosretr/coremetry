@@ -415,9 +415,13 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	if crit.OK && crit.Top >= 0 && crit.Top < len(crit.Steps) {
 		topSpan = crit.Steps[crit.Top].SpanID
 	}
-	// v0.10.2483 — LOGLAR saatleri: anlatımda izleyicinin dilimi (yoksa
-	// uygulamanın gösterim dilimi), bölümlüde UTC (trace_explain_viewer_tz.go).
-	lctx := withTraceLogLoc(ctx, traceLogLocFor(narrative, viewerLocFrom(ctx)))
+	// v0.10.2483 — LOGLAR saatleri izleyicinin diliminde (yoksa uygulamanın
+	// gösterim dilimi; trace_explain_viewer_tz.go). v0.10.2511 — bölümlü dahil
+	// her biçimde (önce bölümlü UTC idi); zincir biçiminde satır kimliği.
+	lctx := withTraceLogLoc(ctx, traceLogLocFor(viewerLocFrom(ctx)))
+	if traceExplainChainOn() {
+		lctx = withTraceLogIDs(lctx)
+	}
 	tl := s.traceExplainLogs(lctx, id, allSpans, minT, maxT, evScale, chain.Origin.Span.SpanID, topSpan)
 	logsBlock, logsRead, logOutcome := tl.Block, tl.Read, tl.Outcome
 	if tl.RawStack != "" {
@@ -455,12 +459,17 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 		tail += tracePrevalenceLine(prevalence) // v0.10.2483 — yalnız okuma başarılıysa
 	}
 	mainOp, otherOps, opSource := pickMainOperation(oracleRowsRead, allSpans, logsRead)
+	rootVersion := anomaly.StackServiceVersion(allSpans, rootService)
+	// v0.10.2511 — İSTEK KİMLİĞİ (explain_trace_identity.go): kanıtın EN BAŞI,
+	// iki biçimde de veri; iş değeri yoksa nil ve kanıt bayt bayt eski.
+	identity := buildTraceIdentity(traceIdentitySrc{Spans: allSpans, Chain: chain, MainOp: mainOp, OtherOps: otherOps,
+		RootVersion: rootVersion, Oracle: oracleRowsRead, Logs: logsRead})
 	critHead, critTop := traceCriticalHead(crit)
 	// v0.10.2505 — kanıt bayt bütçesi (trace_explain_budget.go): toplam
 	// traceExplainEvidenceBudgetBytes'ı aşarsa span listesi, loglar, event ve
 	// Oracle blokları sığdırılır; zincir ve kritik yol AYNEN. Altındaysa
 	// kanıt bayt bayt eskisi (fitTraceEvidence dokunmaz).
-	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, ChainBlock: chainBlock, CritHead: critHead,
+	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, Identity: identity.Block(), ChainBlock: chainBlock, CritHead: critHead,
 		Spans: spans, Keep: traceBudgetKeep(allSpans, chain, crit),
 		Events: evd.Block(), LogsPrefix: tl.Prefix, Logs: logsBlock, Reselect: tl.Reselect, Oracle: oracleBlock}
 	if narrative {
@@ -500,6 +509,12 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 		CritP50Ms: critBaseP50, LogRefs: tl.Refs, LogsSent: tl.ShownRecords, Prevalence: prevalence,
 		LogOutcome: logOutcome, RawStack: rawStack, StackSvc: stackService, StackType: stackType,
 		Oracle: oracleRowsRead, MainOp: mainOp})
+	// v0.10.2511 — zincir kartının kod-çizimli parçaları (model metninden değil).
+	view.Identity = identity
+	view.Flow, view.Slowest = buildTraceFlow(allSpans, chain, crit)
+	if traceExplainChainOn() {
+		view.Style = chstore.TraceExplainChain
+	}
 	return traceExplainInput{
 		View:            view,
 		User:            user,                                              // v0.10.1371 — zincir başta; v0.10.1627 — kritik yol ikinci; v0.10.2505 — bayt bütçesi
@@ -518,11 +533,11 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 		RootService:     rootService,
 		DBStatements:    dbStmts,
 		ErrorText:       truncRunesN(strings.Join(errTexts, "\n")+"\n"+rawStack, 2000),
-		// v0.10.1329 — dikiş: henüz prompt'a girmez.
+		// v0.10.1329 — dikiş; v0.10.2511 — İSTEK KİMLİĞİ bloğuyla prompt'a girer.
 		MainOperation:   mainOp,
 		OtherOperations: otherOps,
 		OperationSource: opSource,
-		RootVersion:     anomaly.StackServiceVersion(allSpans, rootService),
+		RootVersion:     rootVersion,
 		FunctionCodes:   traceFunctionCodes(allSpans), // v0.10.1349
 	}, nil
 }

@@ -49,6 +49,9 @@ func traceExplainNarrativeOn() bool {
 // biçimde de aynı tam kanıt.
 func traceExplainPromptFor(narrative bool, in traceExplainInput) (system, user string) {
 	if narrative {
+		if traceExplainChainOn() { // v0.10.2511 — zincir biçimi (varsayılan)
+			return copilot.SystemPromptTraceChain(), in.User
+		}
 		return copilot.SystemPromptTraceNarrative(), in.User
 	}
 	return copilot.SystemPromptTrace(), in.User
@@ -74,3 +77,11 @@ func traceNarrativeStyleFrom(ctx context.Context) bool {
 const explainRendererTraceNarrative = "trace-narrative"
 
 func init() { explainRenderers[explainRendererTraceNarrative] = true } // arşiv sanitize beyaz listesi
+
+// traceExplainChainOn — v0.10.2511: yürürlükteki biçim zincir mi (varsayılan).
+// Zincir anlatımın akışını paylaşır (traceExplainNarrativeOn true: kanıt bloğu
+// modelden önce, izleyici dilimi, YAYGINLIK, düşünme yüzeyi ve tavan, anlatım
+// takibi); farkı istem, LOGLAR satır kimlikleri ve UI kartıdır.
+func traceExplainChainOn() bool {
+	return chstore.CurrentCosreConversation().TraceExplainStyle == chstore.TraceExplainChain
+}

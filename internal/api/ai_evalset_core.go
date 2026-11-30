@@ -98,6 +98,9 @@ type evalExpect struct {
 	// Narrative — v0.10.2482: trace açıklamasının anlatım biçimi (yalnız
 	// TraceNarrative yüzeyi; ai_evalset_narrative.go). Hakem modelsiz.
 	Narrative *evalNarrativeExpect `json:"narrative,omitempty"`
+	// Chain — v0.10.2511: trace açıklamasının zincir biçimi (yalnız TraceChain
+	// yüzeyi; ai_evalset_chain.go). Hakem modelsiz.
+	Chain *evalChainExpect `json:"chain,omitempty"`
 }
 
 type evalCase struct {
@@ -346,6 +349,8 @@ func evalSystemPromptFor(surface string, simple bool) (string, bool) {
 		return copilot.SystemPromptTrace(), true
 	case evalSurfaceTraceNarrative: // v0.10.2482 — anlatım biçimi
 		return copilot.SystemPromptTraceNarrative(), true
+	case evalSurfaceTraceChain: // v0.10.2511 — zincir biçimi (varsayılan)
+		return copilot.SystemPromptTraceChain(), true
 	case "Span":
 		return copilot.SystemPromptSpan(), true
 	case "Problem":
@@ -420,6 +425,7 @@ func scoreEvalCase(c evalCase, system, answer string, err error) (fails []string
 	}
 	fails = evalTextGateFails(c, answer)                                                // v0.10.1316 — ajan kipiyle ortak
 	fails = append(fails, evalNarrativeFailsFor(c.Expect.Narrative, c.User, answer)...) // v0.10.2482 — anlatım biçimi; v0.10.2483 log ölçüsü
+	fails = append(fails, evalChainFails(c.Expect.Chain, c.User, answer)...)            // v0.10.2511 — zincir biçimi
 	sys, user := evalCaseInput(c, system)
 	names := evalUnknownNames(c.Expect.KnownEntities, sys+"\n"+user, answer)
 	unknown = len(names)
@@ -595,6 +601,7 @@ const evalsetSurfacePrefix = chstore.AICallEvalsetSurfacePrefix
 var evalProductionLabels = map[string]string{
 	"Trace":           "explain-trace",
 	"TraceNarrative":  "explain-trace", // v0.10.2482 — aynı üretim yüzeyi, anlatım istemi
+	"TraceChain":      "explain-trace", // v0.10.2511 — aynı üretim yüzeyi, zincir istemi (varsayılan)
 	"Span":            "explain-span",
 	"Problem":         "explain-problem",
 	"Exception":       "explain-exception",
@@ -636,7 +643,7 @@ func evalProfileLabel(surface string) string {
 // ölçülen gecikme ve cevap üretimin değildi. Üretim etiketi yoksa "" (sınıflama
 // aynen). İçerideki açık bildirim (anlatım, doğrulayıcı, guided) yine kazanır.
 func evalThinkSurface(surface string) copilot.ThinkSurface {
-	if surface == "TraceNarrative" { // üretim: trace_explain_narrative.go açıkça bildirir
+	if surface == "TraceNarrative" || surface == evalSurfaceTraceChain { // üretim: trace_explain_narrative.go açıkça bildirir
 		return copilot.ThinkTraceNarrative
 	}
 	if l := evalProfileLabel(surface); l != "" {
@@ -764,7 +771,7 @@ func runEvalsetCase(ctx context.Context, call evalCallFn, agent evalAgentFn, c e
 	if evalAgentCase(c) { // v0.10.1316 — canlı ajan döngüsü
 		return evalMarkInfra(runEvalAgentCase(ctx, agent, c, toolset)) // v0.10.1476
 	}
-	if c.Surface == evalSurfaceTraceNarrative {
+	if c.Surface == evalSurfaceTraceNarrative || c.Surface == evalSurfaceTraceChain {
 		ctx = traceNarrativeCtx(ctx) // v0.10.2482 — üretim eşitliği: düşünme yüzeyi + cevap tavanı
 	}
 	system, ok := evalSystemPromptFor(c.Surface, simple)
@@ -812,7 +819,7 @@ func evalServerCompose(surface, user, answer string) string {
 		return sloAnswerWithBurnVerdict(user, answer)
 	case "Trace": // v0.10.1630 — dış bağımlılık satırı; v0.10.2505 — bölümlü biçimin mekanik toparlaması (trace_explain_tidy.go)
 		return tidyTraceSectionsAnswer(traceAnswerWithLatencyOwner(user, answer))
-	case evalSurfaceTraceNarrative: // v0.10.1630 — trace_explain_latency_owner.go — dış bağımlılık satırı (anlatımda da üretim ekler; ayrıştırıcı atar)
+	case evalSurfaceTraceNarrative, evalSurfaceTraceChain: // v0.10.1630 — trace_explain_latency_owner.go — dış bağımlılık satırı (anlatımda da üretim ekler; ayrıştırıcı atar)
 		return traceAnswerWithLatencyOwner(user, answer)
 	}
 	return answer
@@ -962,6 +969,9 @@ type evalRunSummary struct {
 	// LoopPaths — v0.10.2506: sohbet yolundan koşan vakaların yol sayımı
 	// (döngü-önce / klasik / karışık); nil = öyle vaka yok ya da eski koşu.
 	LoopPaths *evalPathCounts `json:"loopPaths,omitempty"`
+	// v0.10.2513 — "servislerim" takımı (team / teamAuto / teamNote) ve
+	// sohbet döngüsü vakalarının düşünme seçimi (thinking).
+	evalRunSetup
 }
 
 type evalCaseResult struct {
@@ -1053,6 +1063,7 @@ type evalRunSummaryBlob struct {
 	Toolset       string               `json:"toolset,omitempty"`
 	ToolsetPinned bool                 `json:"toolsetPinned,omitempty"`
 	LoopPaths     *evalPathCounts      `json:"loopPaths,omitempty"` // v0.10.2506
+	evalRunSetup                       // v0.10.2513 — takım + düşünme seçimi
 }
 
 // evalBlobFromRow — SAF: summary kolonu → blob; boş/bozuk → sıfır değer.
@@ -1257,10 +1268,11 @@ func evalSummaryFromRow(r chstore.EvalRun, now time.Time, ownedHere bool) evalRu
 		Total: int(r.Total), Done: int(r.Done), Pass: int(r.Pass), Fail: int(r.Fail), Skipped: int(r.Skipped),
 		RubricMean: r.RubricMean, Error: r.Error, BySurface: blob.BySurface,
 		Toolset: blob.Toolset, ToolsetPinned: blob.ToolsetPinned, // v0.10.1311
-		Infra:     evalInfraTotal(blob.BySurface),                  // v0.10.1476
-		Path:      evalRunPath(r.Path),                             // v0.10.2106
-		Daily:     r.StartedBy == cosrelearn.EvalsetDailyStartedBy, // v0.10.2110
-		LoopPaths: blob.LoopPaths,                                  // v0.10.2506
+		Infra:        evalInfraTotal(blob.BySurface),                  // v0.10.1476
+		Path:         evalRunPath(r.Path),                             // v0.10.2106
+		Daily:        r.StartedBy == cosrelearn.EvalsetDailyStartedBy, // v0.10.2110
+		LoopPaths:    blob.LoopPaths,                                  // v0.10.2506
+		evalRunSetup: blob.evalRunSetup,                               // v0.10.2513
 	}
 }
 

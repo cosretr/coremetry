@@ -58,6 +58,9 @@ type traceEvidenceParts struct {
 	ID         string
 	TotalSpans int
 	Scale      int
+	// Identity — v0.10.2511: İSTEK KİMLİĞİ bloğu (explain_trace_identity.go;
+	// ≤600 bayt, AYNEN kalır; "" = iş kimliği yok, kanıt bayt bayt eski).
+	Identity   string
 	ChainBlock string // AYNEN kalır
 	CritHead   string // AYNEN kalır
 	Spans      []chstore.SpanRow
@@ -90,7 +93,7 @@ type traceEvidenceFit struct {
 
 // traceEvidenceUser — SAF: kanıt metninin tek montajı (bütçeli ve bütçesiz).
 func traceEvidenceUser(p traceEvidenceParts, analyzed int, payload, tail string) string {
-	return p.ChainBlock + p.CritHead + traceExplainUser(p.ID, analyzed, p.TotalSpans, payload, tail)
+	return p.Identity + p.ChainBlock + p.CritHead + traceExplainUser(p.ID, analyzed, p.TotalSpans, payload, tail)
 }
 
 // traceEvidenceBudget — yürürlükteki bütçe. TEST DİKİŞİ: prod'da hep
@@ -113,7 +116,7 @@ func fitTraceEvidence(p traceEvidenceParts, current string, budget int) (traceEv
 		oracle = p.OracleBase()
 	}
 	// Sabit kısım: zincir + kritik yol + başlık / çit + event + Oracle + kuyruk + not.
-	fixed := len(p.ChainBlock) + len(p.CritHead) + len(events) + len(oracle) + len(p.Tail) + len(traceBudgetNoteFmt) + 320
+	fixed := len(p.Identity) + len(p.ChainBlock) + len(p.CritHead) + len(events) + len(oracle) + len(p.Tail) + len(traceBudgetNoteFmt) + 320
 	rest := max(budget-fixed, traceBudgetMinSpanBytes)
 	out := traceEvidenceFit{}
 	logs := p.Logs

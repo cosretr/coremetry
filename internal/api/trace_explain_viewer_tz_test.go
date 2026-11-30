@@ -10,19 +10,17 @@ import (
 	"github.com/cilcenk/coremetry/internal/tzdefault"
 )
 
-// TestTraceLogTimesInViewerZone — v0.10.2483: anlatımda LOGLAR saatleri
-// izleyicinin diliminde ve UI'ın biçiminde (SS:DD:ss.mmm); bölümlü biçim UTC
-// (bayt bayt). Künye dilimi adıyla söyler; UTC künyesi eskisinin aynısı.
+// TestTraceLogTimesInViewerZone — v0.10.2483: LOGLAR saatleri izleyicinin
+// diliminde ve UI'ın biçiminde (SS:DD:ss.mmm); v0.10.2511: her biçimde.
+// Künye dilimi adıyla söyler; UTC künyesi (yalnız dilim yoksa) eskisinin aynısı.
 func TestTraceLogTimesInViewerZone(t *testing.T) {
 	ist, err := time.LoadLocation("Europe/Istanbul")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if traceLogLocFor(false, ist) != nil {
-		t.Fatal("bölümlü → UTC (nil)")
-	}
-	if traceLogLocFor(true, ist) != ist || traceLogLocFor(true, nil) != tzdefault.Location() {
-		t.Fatal("anlatım → izleyici, yoksa uygulamanın gösterim dilimi")
+	// v0.10.2511 — biçimden bağımsız: izleyici, yoksa uygulamanın gösterim dilimi.
+	if traceLogLocFor(ist) != ist || traceLogLocFor(nil) != tzdefault.Location() {
+		t.Fatal("izleyici, yoksa uygulamanın gösterim dilimi")
 	}
 	ts := time.Date(2026, 11, 26, 17, 37, 2, 44e6, time.UTC).UnixNano()
 	logs := []*logstore.LogRecord{{Timestamp: ts, Severity: 17, SeverityText: "ERROR", ServiceName: "orders-bff", Body: "customerNo=0 rejected"}}

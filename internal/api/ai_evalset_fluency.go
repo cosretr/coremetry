@@ -264,6 +264,7 @@ func evalFluencyReport(run evalRunSummary, cases []evalCaseResult) string {
 	fmt.Fprintf(&b, "# CoSRE akıcılık raporu — %s\n\n", date)
 	fmt.Fprintf(&b, "- Koşu: `%s` · durum %s · başlatan %s\n", run.ID, run.Status, evalMdCell(run.StartedBy))
 	fmt.Fprintf(&b, "- Uygulama %s · prompt %s · yol %s\n", evalMdCell(run.AppVersion), evalMdCell(run.PromptVersion), evalMdCell(run.Path))
+	b.WriteString(evalRunSetupLines(run, false)) // v0.10.2513 — düşünme seçimi (konuşma turları)
 	for i, p := range profiles {
 		fmt.Fprintf(&b, "- Profil %c: %s\n", 'A'+rune(i), head(p))
 	}

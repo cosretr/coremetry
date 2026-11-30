@@ -19,7 +19,7 @@ package api
 // genişleten ≤40 ifade, her biri ≤80 bayt; tam liste yazılır (boş liste = ek yok).
 // v0.10.2353 — `interaction` off | on (I5 onaylı aksiyon kartı, cosre_actions.go; varsayılan off).
 // v0.10.2473 — `statusLine` (araç turu ara durum cümlesi; style'dan ayrıldı, varsayılan açık).
-// v0.10.2480 — `traceExplainStyle` anlatim | bolumlu (trace açıklaması biçimi;
+// v0.10.2480 — `traceExplainStyle` anlatim | bolumlu (v0.10.2511: | zincir, varsayılan) (trace açıklaması biçimi;
 // varsayılan anlatim, trace_explain_narrative.go).
 // v0.10.2493 — `toolDescriptions` v1 | v2 (audit C3; araç açıklamasına
 // "ne zaman / ne zaman değil"; varsayılan v1 = istek bayt aynı).
@@ -114,7 +114,7 @@ type cosreConversationPut struct {
 	Interaction          *string   `json:"interaction"`           // v0.10.2353 — I5
 	Evidence             *string   `json:"evidence"`              // v0.10.2355 — S1
 	StatusLine           *bool     `json:"statusLine"`            // v0.10.2473 — ara durum cümlesi
-	TraceStyle           *string   `json:"traceExplainStyle"`     // v0.10.2480 — anlatim | bolumlu
+	TraceStyle           *string   `json:"traceExplainStyle"`     // v0.10.2480 — anlatim | bolumlu; v0.10.2511 — | zincir
 	Flow                 *string   `json:"flow"`                  // v0.10.2491 — inline | block
 	EvidenceRules        *bool     `json:"evidenceRules"`         // v0.10.2493 — C8 kanıt disiplini eki
 	ToolDesc             *string   `json:"toolDescriptions"`      // v0.10.2493 — v1 | v2
@@ -179,7 +179,7 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 	}
 	if in.TraceStyle != nil { // v0.10.2480
 		if !chstore.ValidTraceExplainStyle(*in.TraceStyle) {
-			return cur, fmt.Errorf("traceExplainStyle: anlatim | bolumlu")
+			return cur, fmt.Errorf("traceExplainStyle: zincir | anlatim | bolumlu")
 		}
 		out.TraceExplainStyle = *in.TraceStyle
 	}

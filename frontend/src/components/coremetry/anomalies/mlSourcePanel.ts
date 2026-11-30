@@ -114,7 +114,7 @@ export function parseLogsLink(href?: string): URL | null {
 }
 
 /** v0.10.2062 — servis düzeyi RED olayının Overview serisi. */
-export type ServiceRedAgg = 'error_rate' | 'p99' | 'rate';
+export type ServiceRedAgg = 'error_rate' | 'p99' | 'p50' | 'rate'; // v0.10.2512 — p50: Problem cümlesi medyanı söylüyorsa
 
 /** SAF (v0.10.2062): eski servis düzeyi RED olayları (davranış değişimi: hata
  *  oranı / p99 / istek hızı; takvim günü düşüşü: istek hızı) → servis
