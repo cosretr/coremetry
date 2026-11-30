@@ -2603,11 +2603,14 @@ export const api = {
       `&ns=${encodeURIComponent(ns)}&deploy=${encodeURIComponent(deploy)}`),
   // Keşfedilen bir JMX metriğinin trendi (metric = ham jvm_*/jboss_* ad).
   // pod dolu ise (Grafana $pod, v0.9.149) sorgu o tek pod'a daralır.
-  clusterJmxTrend: (cluster: string, ns: string, deploy: string, metric: string, byPod: boolean, fromNs: number, toNs: number, pod = '') =>
+  // v0.10.2517 — filter: tek etiket süzgeci (runtimesig kaynağının tanımı, ör. area=heap).
+  clusterJmxTrend: (cluster: string, ns: string, deploy: string, metric: string, byPod: boolean, fromNs: number, toNs: number, pod = '',
+    filter?: { k: string; v: string }) =>
     get<ClusterJMXTrendResponse>(`/api/clusters/jmx-trend?cluster=${encodeURIComponent(cluster)}` +
       `&ns=${encodeURIComponent(ns)}&deploy=${encodeURIComponent(deploy)}` +
       `&metric=${encodeURIComponent(metric)}&byPod=${byPod ? 1 : 0}&from=${fromNs}&to=${toNs}` +
-      (pod ? `&pod=${encodeURIComponent(pod)}` : '')),
+      (pod ? `&pod=${encodeURIComponent(pod)}` : '') +
+      (filter?.k ? `&lk=${encodeURIComponent(filter.k)}&lv=${encodeURIComponent(filter.v)}` : '')),
   clusterNetworkTrend: (cluster: string, fromNs: number, toNs: number) =>
     get<ClusterNetworkTrendResponse>(`/api/clusters/network-trend?cluster=${encodeURIComponent(cluster)}` +
       `&from=${fromNs}&to=${toNs}`),

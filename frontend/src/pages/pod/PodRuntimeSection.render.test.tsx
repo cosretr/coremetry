@@ -41,7 +41,8 @@ vi.mock('@/components/viz/TimeSeriesPanel', () => ({
 }));
 
 import { Route, Routes, useLocation } from 'react-router';
-import PodRuntimeSection, { podRuntimeLink } from './PodRuntimeSection';
+import PodRuntimeSection from './PodRuntimeSection';
+import { podRuntimeLink } from './podRuntimeCards';
 import { metricsLinkHref } from '@/lib/metricsLink';
 import { decodeMx } from '@/lib/metricsExplorer/model';
 import { compileMxQuery, substituteIntervals } from '@/lib/metricsExplorer/compile';

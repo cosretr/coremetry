@@ -34,3 +34,17 @@ export const TRACE_POD_COLS: ColumnDef<TraceMetricsRow>[] = [
   { id: 'mem', label: 'Bellek', width: 116, minWidth: 116, align: 'right' },
   { id: 'actions', label: 'Eylemler', width: 36, kind: 'actions' },
 ];
+
+/** v0.10.2516 — "Runtime" görünümü: CPU / Bellek yerine Heap · GC · DB havuzu
+ *  (aynı genişlik ve taban, 116 px). Kolon kümesi farklı olduğu için tablo
+ *  bu görünümde AYRI storageKey kullanır (TRACE_POD_RT_STORAGE_KEY); Kaynak
+ *  görünümünün kayıtlı genişlikleri (`trace-metrics-pods`) aynen kalır. */
+export const TRACE_POD_RT_COLS: ColumnDef<TraceMetricsRow>[] = TRACE_POD_COLS.flatMap(c => (c.id === 'cpu'
+  ? [
+    { id: 'heap', label: 'Heap', width: 116, minWidth: 116, align: 'right' as const },
+    { id: 'gc', label: 'GC', width: 116, minWidth: 116, align: 'right' as const },
+    { id: 'db', label: 'DB', width: 116, minWidth: 116, align: 'right' as const },
+  ]
+  : c.id === 'mem' ? [] : [c]));
+export const TRACE_POD_STORAGE_KEY = 'trace-metrics-pods';
+export const TRACE_POD_RT_STORAGE_KEY = 'trace-metrics-pods-rt';

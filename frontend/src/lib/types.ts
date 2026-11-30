@@ -2769,6 +2769,9 @@ export interface ClusterJMXMetricsResponse {
   namespace: string;
   deployment: string;
   metrics: string[];
+  /** v0.10.2517 — keşfedilen adların runtimesig RuntimeJVM eşlemesiyle çözülen
+   *  heap_used / heap_limit / gc_time kaynakları (runtimesig.ResolveJMX). */
+  resolved?: RuntimeResolvedSignal[];
 }
 export interface ClusterJMXTrendResponse {
   cluster: string;

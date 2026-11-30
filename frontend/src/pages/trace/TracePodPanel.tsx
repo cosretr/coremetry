@@ -92,6 +92,7 @@ import { fmtClockNs, fmtDurNs, fmtPct } from './traceMetricsFmt';
 import { traceMetricsPodHref } from './traceMetrics';
 import { TraceJvmPanel } from './TraceJvmPanel';
 import { PodChart } from './TracePodCharts';
+import { TraceRuntimeCharts } from './TraceRuntimeCharts';
 import { t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2316 — panel metni arayüz dilinde (tpp.*; TR aynı)
 import { podChartsCaption, usePodChartBuilds } from './usePodChartBuilds';
 import {
@@ -398,9 +399,18 @@ function TechFold({ children }: { children: ReactNode }) {
  *  başlığında. Bölge (aria-label "<pod> ayrıntısı") ve odak TracePodTable'da;
  *  burası içerik. */
 export function TracePodPanel(props: TracePodPanelProps) {
-  const { model, selected: p, metrics, window: w, onClose, onShowSpans, onOpenSpan, onRetry, announce } = props;
+  const { model, selected: p, metrics, window: w, onClose, onShowSpans, onOpenSpan, onRetry, announce, runtime } = props;
   const lang = useLang();
   const state = metrics(p.pod);
+  // v0.10.2516 — ClickHouse (metric_points) JVM paneli yalnız profil heap / GC
+  // için hiçbir şey çözmediğinde (profil okunurken bekler): aynı sinyal iki
+  // kaynaktan çizilmez. Runtime verisi verilmeyen çağıranda eski davranış.
+  const showChJvm = !runtime || (!runtime.pending && !runtime.heapGcResolved);
+  const rtCluster = clusterNameOf(state);
+  const rtPodHref = rtCluster ? traceMetricsPodHref(
+    { pod: p.pod, cluster: rtCluster, namespace: (state.kind === 'ok' ? state.data.namespace : '') || p.namespace, service: p.service },
+    { from: w.fromNs, to: w.toNs, startNs: w.startNs },
+  ) : null;
   const sub = subLine(p, state);
   const builds = usePodChartBuilds({ model, selected: p, metrics, window: w });
   const ok = state.kind === 'ok';
@@ -419,6 +429,13 @@ export function TracePodPanel(props: TracePodPanelProps) {
         {sub.map((s, i) => <span key={i}>{i > 0 ? '· ' : ''}{s}</span>)}
         <PodBadges p={p} />
       </div>
+      {/* v0.10.2516 — runtime profili (ya da JMX datasource) çözülen pod'da İLK blok:
+          Heap · GC · DB havuzu (en çok üç); CPU / bellek aşağıda aynen. */}
+      {runtime && (
+        <TraceRuntimeCharts charts={runtime.charts} pending={runtime.pending} height={DETAIL_CHART_H}
+          xRange={builds.xRange} traceStartNs={w.startNs} traceEndNs={w.endNs} syncKey={`trace-rt-${p.service}`}
+          podHref={rtPodHref} />
+      )}
       {/* v0.10.916 (operator-reported) — bellek önce, CPU sonra; ikisi de zeroBase. */}
       <div className="tpp-chart-row">
         {state.kind === 'ok' ? (
@@ -431,7 +448,8 @@ export function TracePodPanel(props: TracePodPanelProps) {
         ) : (
           <StateBlock state={state} pod={p.pod} onRetry={onRetry} height={80} />
         )}
-        <JvmSection model={model} p={p} window={w} onNote={setJvmNote} />
+        {/* v0.10.2516 — tek kaynak: profil heap / GC çözdüyse ClickHouse JVM grafikleri çizilmez. */}
+        {showChJvm && <JvmSection model={model} p={p} window={w} onNote={setJvmNote} />}
       </div>
       <PodFactsRow model={model} p={p} state={state} onOpenSpan={onOpenSpan} />
       <TechFold>

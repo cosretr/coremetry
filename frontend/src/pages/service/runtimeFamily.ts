@@ -45,13 +45,18 @@ export function useRuntimeScope(): { env: string; cluster: string } {
 /** Runtime profili + sinyaller (sunucu 60 s önbellekli). Kapsam çözümü
  *  sunucuda: yanıtın scopeFilters'ı grafik sorgularına aynen eklenir. */
 export function useRuntimeProfile(service: string, enabled = true) {
-  const { env, cluster } = useRuntimeScope();
-  return useQuery({
-    queryKey: ['svc-runtime-signals', service, env, cluster],
-    queryFn: () => api.serviceRuntimeSignals(service, { env, cluster }),
-    enabled: !!service && enabled,
+  const scope = useRuntimeScope();
+  return useQuery({ ...runtimeProfileQuery(service, scope), enabled: !!service && enabled });
+}
+
+/** v0.10.2516 — profil sorgusunun anahtarı + çekicisi TEK yerden: Trace ›
+ *  Metrics servis başına useQueries ile okur, önbelleği bu kancayla paylaşır. */
+export function runtimeProfileQuery(service: string, scope: { env: string; cluster: string }) {
+  return {
+    queryKey: ['svc-runtime-signals', service, scope.env, scope.cluster] as const,
+    queryFn: () => api.serviceRuntimeSignals(service, scope),
     staleTime: 60_000,
-  });
+  };
 }
 
 /** Servisin runtime ailesi. Dil biliniyorsa profil isteği YOK. */

@@ -207,7 +207,10 @@ var mappings = map[Runtime]map[SignalKey][]Source{
 			// Micrometer / client_java eski adı: area=heap, havuz etiketi id.
 			src(KindGauge, 1, "", "jvm_memory_bytes_used").withFilter("area", "heap").withGen("id")},
 		SigHeapCommitted: {src(KindGauge, 1, "", "jvm.memory.committed", "jvm_memory_committed_bytes").withFilter("jvm.memory.type", "heap").withGen("jvm.memory.pool.name")},
-		SigHeapLimit:     {src(KindGauge, 1, "", "jvm.memory.limit", "jvm_memory_limit_bytes").withFilter("jvm.memory.type", "heap").withGen("jvm.memory.pool.name")},
+		SigHeapLimit: {src(KindGauge, 1, "", "jvm.memory.limit", "jvm_memory_limit_bytes").withFilter("jvm.memory.type", "heap").withGen("jvm.memory.pool.name"),
+			// v0.10.2517 — client_java / JMX exporter: jvm_memory_bytes_used'ın (yukarıda tanınıyor) aynı
+			// etiketli eşi; JBoss pod'larında heap payı (kullanım / limit) bununla çıkar.
+			src(KindGauge, 1, "", "jvm_memory_bytes_max").withFilter("area", "heap").withGen("id")},
 		// jvm.gc.duration histogramdır: VM'de _sum / _count parçaları sayaç.
 		// ClickHouse'ta histogramın rate'i tanımsız → yalnız Prom adları.
 		// v0.10.2514 — yedekler: Micrometer (jvm_gc_pause_seconds_*) ve Prometheus

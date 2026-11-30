@@ -12,52 +12,15 @@ import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { panelMaxDataPoints } from '@/lib/chartStep';
 import { Spinner } from '@/components/Spinner';
-import { TimeSeriesPanel, type TSSeries } from '@/components/viz/TimeSeriesPanel';
-import type { RuntimeResolvedSignal, SpanMetricSeries, TimeRange } from '@/lib/types';
-import type { MetricsLinkSpec } from '@/lib/metricsLink';
-import type { MxFilter } from '@/lib/metricsExplorer/model';
-import { promLabel } from '@/lib/metricsExplorer/legacy';
+import { TimeSeriesPanel } from '@/components/viz/TimeSeriesPanel';
+import type { SpanMetricSeries, TimeRange } from '@/lib/types';
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2490 — grafiğe tık → Metrics
 import { useRuntimeProfile } from '@/pages/service/runtimeFamily';
 import { RuntimeSignalList } from '@/pages/service/DotnetRuntimePanel';
 import { runtimeSourceBadge, runtimeSourceTip } from '@/pages/service/runtimeSource';
-
-const MB = 1 / (1024 * 1024);
-
-// Pod düzeyi kartlar: sinyal → (başlık anahtarı, ölçek, birim).
-const POD_CARDS: { signal: string; titleKey: string; scale: number; unit: string }[] = [
-  { signal: 'gc_time', titleKey: 'rt.card.gcShare', scale: 100, unit: '%' },
-  { signal: 'heap_used', titleKey: 'rt.pod.heap', scale: MB, unit: 'MB' },
-  { signal: 'pool_queue', titleKey: 'rt.line.queue', scale: 1, unit: '' },
-  { signal: 'http_pending', titleKey: 'rt.sig.http-pool-saturation', scale: 1, unit: '' },
-  { signal: 'working_set', titleKey: 'rt.card.workingSet', scale: MB, unit: 'MB' },
-  { signal: 'memory_rss', titleKey: 'rt.card.rss', scale: MB, unit: 'MB' },
-  // Follow-up 2026-11-21 — HikariCP (seri service_name taşımaz → pod süzgeci yeter).
-  { signal: 'db_pool_active', titleKey: 'rt.card.dbPool', scale: 1, unit: '' },
-  { signal: 'db_pool_pending', titleKey: 'rt.line.dbPending', scale: 1, unit: '' },
-];
-
-/** SAF — pod'un çizilecek kartları (profilde çözülenler). */
-export function podRuntimeCards(resolved: RuntimeResolvedSignal[]) {
-  const by = new Map(resolved.map(r => [r.signal, r]));
-  return POD_CARDS.flatMap(c => {
-    const res = by.get(c.signal);
-    return res ? [{ ...c, res }] : [];
-  });
-}
-
-/**
- * SAF — v0.10.2490: kartın sorgusunun Metrics karşılığı (grafiğe tık → /metrics).
- * Eşleme birebir (docs/frontend/chart-open-in-metrics.md): ad katalog yazımı
- * (VM: Prom adı), servis → service_name (podScoped'da yok), resource.host.name →
- * host_name, filterKey → promLabel, agg avg/rate → legacy agg, genLabel → by.
- * Panelin ölçeği (MB, %) yalnız gösterim; Metrics ham değeri çizer.
- */
-export function podRuntimeLink(res: RuntimeResolvedSignal, pod: string): MetricsLinkSpec {
-  const filters: MxFilter[] = [{ k: 'host_name', op: '=', v: pod }];
-  if (res.filterKey) filters.push({ k: promLabel(res.filterKey), op: '=', v: res.filterValue ?? '' });
-  return { queries: [{ metric: res.metric, agg: res.agg, ...(res.genLabel ? { by: res.genLabel } : {}), filters }] };
-}
+// v0.10.2516 — kart listesi, sorgu ve Metrics bağlantısı SAF ortak modülde
+// (Trace › Metrics seçili pod paneli de aynısını kullanır).
+import { podRuntimeCards, podRuntimeLink, podRuntimeQuery, podRuntimeSeries } from './podRuntimeCards';
 
 export default function PodRuntimeSection({ service, pod, from, to, range, rangeParam }: {
   service: string; pod: string; from: number; to: number;
@@ -74,15 +37,8 @@ export default function PodRuntimeSection({ service, pod, from, to, range, range
   const queries = useQueries({
     queries: cards.map(c => ({
       queryKey: ['pod-runtime-metric', service, pod, c.res.metric, from, to],
-      queryFn: () => api.metricQuery({
-        name: c.res.metric, service: c.res.podScoped ? undefined : service, agg: c.res.agg,
-        filters: JSON.stringify([
-          { k: 'resource.host.name', op: '=', v: [pod] },
-          ...(c.res.filterKey ? [{ k: c.res.filterKey, op: '=', v: [c.res.filterValue ?? ''] }] : []),
-        ]),
-        groupBy: c.res.genLabel || undefined,
-        from, to, step: 0, maxDataPoints: panelMaxDataPoints(2),
-      }).then(r => r ?? []),
+      queryFn: () => api.metricQuery(podRuntimeQuery(c.res, { service, pods: [pod], from, to, maxDataPoints: panelMaxDataPoints(2) }))
+        .then(r => r ?? []),
       staleTime: 60_000,
     })),
   });
@@ -95,11 +51,7 @@ export default function PodRuntimeSection({ service, pod, from, to, range, range
       {cards.length === 0 && <div className="pod-cap">{tr('rt.pod.none')}</div>}
       {cards.map((c, i) => {
         const data = (queries[i]?.data ?? []) as SpanMetricSeries[];
-        const series: TSSeries[] = data.map(s => ({
-          label: s.groupKey.filter(Boolean).join('/') || tr(c.titleKey),
-          unit: c.unit,
-          points: s.points.map(p => ({ time: p.time, value: p.value == null ? null : p.value * c.res.scale * c.scale })),
-        }));
+        const series = podRuntimeSeries(data, c, tr(c.titleKey));
         return (
           <div key={c.signal} className="card" data-testid={`pod-rt-${c.signal}`}>
             <div className="ov-card-h"><h3 title={`${runtimeSourceTip([c.res.metric], tr('rt.src.tip'))} · host.name = ${pod}`}>{tr(c.titleKey)}</h3>

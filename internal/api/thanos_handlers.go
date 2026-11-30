@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/runtimesig"
 	"github.com/cilcenk/coremetry/internal/secretref"
 	"github.com/cilcenk/coremetry/internal/thanos"
 )
@@ -555,6 +556,9 @@ func (s *Server) getClusterHaproxyTrend(w http.ResponseWriter, r *http.Request) 
 // deploy=Z (v0.9.144, auto-discovery). Servisin o cluster'da taşıdığı
 // jvm_/jboss_ metrik ADLARINI döner (boş = JMX yok). Service→Infrastructure
 // sekmesi bununla panel listesini keşfeder.
+// v0.10.2517 — wildfly_ adları da; `resolved`: keşfedilen adların runtimesig
+// RuntimeJVM eşlemesiyle çözülen heap / heap limiti / GC kaynakları
+// (runtimesig.ResolveJMX; bilinmeyen ad eşlenmez). Trace › Metrics okur.
 func (s *Server) getClusterJMXMetrics(w http.ResponseWriter, r *http.Request) {
 	if s.thanos == nil || !s.thanos.HasEnabledClusters() {
 		http.Error(w, "no thanos clusters configured", http.StatusNotFound)
@@ -581,12 +585,13 @@ func (s *Server) getClusterJMXMetrics(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"cluster": name, "namespace": ns, "deployment": deploy, "metrics": names}, nil
+		return map[string]any{"cluster": name, "namespace": ns, "deployment": deploy, "metrics": names,
+			"resolved": runtimesig.ResolveJMX(names)}, nil
 	})
 }
 
 // getClusterJMXTrend — GET /api/clusters/jmx-trend?cluster=X&ns=Y&deploy=Z&
-// metric=<jvm_*|jboss_*>&byPod=0|1&from=&to= (v0.9.140, auto-discovery
+// metric=<jvm_*|jboss_*|wildfly_*>&byPod=0|1&from=&to=[&lk=&lv=] (v0.9.140, auto-discovery
 // v0.9.144). Keşfedilen bir JMX metriğinin trendi; metric HAM ad ama
 // ValidJMXMetric (^(jvm|jboss)_[a-z0-9_]+$) ile enjeksiyona karşı kapılı.
 func (s *Server) getClusterJMXTrend(w http.ResponseWriter, r *http.Request) {
@@ -611,6 +616,13 @@ func (s *Server) getClusterJMXTrend(w http.ResponseWriter, r *http.Request) {
 	// ?pod= — Grafana $pod (v0.9.149): dolu ise sorgu o tek pod'a daralır
 	// (label değeri jmxTrendQuery'de escapeLabelValue ile kaçışlanır).
 	pod := strings.TrimSpace(q.Get("pod"))
+	// v0.10.2517 — ?lk=&lv= tek etiket süzgeci (runtimesig kaynağının tanımı,
+	// ör. area=heap). Anahtar Prometheus yazımına çevrilip kalkandan geçer.
+	lf := thanos.JMXLabelFilter{Key: thanos.PromLabelKey(strings.TrimSpace(q.Get("lk"))), Value: q.Get("lv")}
+	if lf.Key != "" && !thanos.ValidJMXLabel(lf.Key) {
+		http.Error(w, "invalid label filter", http.StatusBadRequest)
+		return
+	}
 	cfg, ok := s.thanos.ClusterByRef(name)
 	if !ok {
 		http.Error(w, "unknown or disabled cluster", http.StatusNotFound)
@@ -618,12 +630,12 @@ func (s *Server) getClusterJMXTrend(w http.ResponseWriter, r *http.Request) {
 	}
 	from, to := parseFromTo(r, time.Hour)
 	from, to, _ = clampThanosWindow(from, to)
-	key := fmt.Sprintf("cluster-jmx-trend:%s:%s:%s:%s:%t:%s:%s:%s",
-		name, ns, deploy, metric, byPod, pod, clusterCfgDigest(cfg), cacheBucket(from, to))
+	key := fmt.Sprintf("cluster-jmx-trend:%s:%s:%s:%s:%t:%s:%s=%s:%s:%s",
+		name, ns, deploy, metric, byPod, pod, lf.Key, lf.Value, clusterCfgDigest(cfg), cacheBucket(from, to))
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		qctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		series, total, err := s.thanos.JMXTrend(qctx, cfg, ns, deploy, metric, byPod, pod, from, to)
+		series, total, err := s.thanos.JMXTrend(qctx, cfg, ns, deploy, metric, byPod, pod, lf, from, to)
 		if err != nil {
 			return nil, err
 		}

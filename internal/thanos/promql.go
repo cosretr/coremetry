@@ -610,10 +610,28 @@ func haproxyTrendQuery(namespace, kind string) string {
 // pod=~"<deploy>-.*". Ham metrik adı DIŞARIDAN gelir → jmxMetricNameRe ile
 // doğrulanır (PromQL enjeksiyonuna karşı; yalnız jvm_/jboss_ + [a-z0-9_]).
 
-var jmxMetricNameRe = regexp.MustCompile(`^(jvm|jboss)_[a-z0-9_]+$`)
+// v0.10.2517 — wildfly_ öneki de (WildFly'ın yerleşik /metrics'i;
+// jboss_ds.go datasource okuyucusu iki yazımı zaten tanıyordu, keşif ve
+// trend uçları tanımıyordu). [a-z0-9_] kalkanı aynen.
+var jmxMetricNameRe = regexp.MustCompile(`^(jvm|jboss|wildfly)_[a-z0-9_]+$`)
 
 // ValidJMXMetric — ham metrik adının güvenli JMX adı olup olmadığı.
 func ValidJMXMetric(m string) bool { return jmxMetricNameRe.MatchString(m) }
+
+// JMXLabelFilter — v0.10.2517: trend sorgusuna tek eşitlik süzgeci
+// (runtimesig kaynağının tanımı: area="heap", jvm_memory_type="heap"). Boş
+// Key = süzgeç yok. Anahtar noktalıysa Prometheus yazımına çevrilir
+// (jvm.memory.type → jvm_memory_type); ValidJMXLabel kalkanından geçer,
+// değer escapeLabelValue ile kaçışlanır.
+type JMXLabelFilter struct{ Key, Value string }
+
+var jmxLabelRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,63}$`)
+
+// PromLabelKey — noktalı OTel öznitelik anahtarının Prometheus etiket yazımı.
+func PromLabelKey(k string) string { return strings.ReplaceAll(k, ".", "_") }
+
+// ValidJMXLabel — süzgeç anahtarı güvenli Prometheus etiket adı mı (enjeksiyon kalkanı).
+func ValidJMXLabel(k string) bool { return jmxLabelRe.MatchString(k) }
 
 // jmxSelector — servisin JMX serilerinin cAdvisor-düzlem selector'ı.
 func jmxSelector(namespace, deploy string) string {
@@ -624,7 +642,7 @@ func jmxSelector(namespace, deploy string) string {
 // jmxDiscoveryQuery — servisin taşıdığı jvm_/jboss_ metrik ADLARINI say
 // (count by (__name__)). Boş dönerse cluster'da servisin JMX'i yok.
 func jmxDiscoveryQuery(namespace, deploy string) string {
-	return fmt.Sprintf(`count by (__name__) ({__name__=~"(jvm|jboss)_.*",%s})`,
+	return fmt.Sprintf(`count by (__name__) ({__name__=~"(jvm|jboss|wildfly)_.*",%s})`,
 		jmxSelector(namespace, deploy))
 }
 
@@ -640,7 +658,7 @@ func jmxDiscoveryQuery(namespace, deploy string) string {
 //
 // byClause boş = total (sum). nameLabels boş = tek toplam seri.
 func jmxGrouping(metric string, byPod bool) (byClause string, nameLabels []string) {
-	if strings.HasPrefix(metric, "jboss_") {
+	if strings.HasPrefix(metric, "jboss_") || strings.HasPrefix(metric, "wildfly_") { // v0.10.2517 — iki yazım
 		// WildFly regular datasource'u `data_source`, XA datasource'u
 		// `xa_data_source` label'ında taşır (operatör: XA'lar bulunmuyordu,
 		// sadece SQL geliyordu). İKİSİNİ birden grupla; ad non-empty olanı
@@ -661,10 +679,24 @@ func jmxGrouping(metric string, byPod bool) (byClause string, nameLabels []strin
 // ise (Grafana $pod, v0.9.149) selector deploy-prefix yerine o tek pod'a
 // daralır — panel seçili pod'un JMX'ini gösterir.
 func jmxTrendQuery(namespace, deploy, metric string, byPod bool, podFilter string) string {
+	return jmxTrendQueryF(namespace, deploy, metric, byPod, podFilter, JMXLabelFilter{})
+}
+
+// jmxTrendQueryF — jmxTrendQuery + tek etiket süzgeci (v0.10.2517). Geçersiz
+// anahtar süzgeci DÜŞÜRMEZ, sorguyu boşa çıkarır: çağıran (handler) zaten
+// ValidJMXLabel ile 400 döner; burası ikinci kalkan.
+func jmxTrendQueryF(namespace, deploy, metric string, byPod bool, podFilter string, lf JMXLabelFilter) string {
 	sel := jmxSelector(namespace, deploy)
 	if podFilter != "" {
 		sel = fmt.Sprintf(`container=~".*",namespace="%s",pod="%s"`,
 			escapeLabelValue(namespace), escapeLabelValue(podFilter))
+	}
+	if lf.Key != "" {
+		k := PromLabelKey(lf.Key)
+		if !ValidJMXLabel(k) {
+			k, lf.Value = "__coremetry_invalid_label__", "x"
+		}
+		sel += fmt.Sprintf(`,%s="%s"`, k, escapeLabelValue(lf.Value))
 	}
 	var expr string
 	if strings.HasSuffix(metric, "_total") || strings.HasSuffix(metric, "_sum") {

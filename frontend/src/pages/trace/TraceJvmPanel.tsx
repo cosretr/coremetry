@@ -7,6 +7,8 @@ import { MultiLineChart, type DeployMarker } from '@/components/MultiLineChart';
 import { Skeleton } from '@/components/Skeleton';
 import { familyOf } from '@/pages/service/RuntimeCharts';
 import { jvmPodSeries } from './traceMetrics';
+// v0.10.2516 — başlık ipucu kaynağı söyler (ClickHouse metric_points, OTel adları).
+import { RUNTIME_SOURCE_LABEL } from '@/pages/service/runtimeSource';
 import { t as tl, useLang } from '@/lib/i18n'; // v0.10.2316 — başlık ve not arayüz dilinde (TR aynı)
 
 // TraceJvmPanel — v0.10.923 (operatör, v0.10.913 sonrası: "sonra jvm gc
@@ -120,14 +122,14 @@ export function TraceJvmPanel({
     <>
       {heap.length > 0 && (
         <div className="tpp-chart">
-          <div className="tpp-sec-title"><span>{heapTitle}</span></div>
+          <div className="tpp-sec-title"><span title={RUNTIME_SOURCE_LABEL.otel}>{heapTitle}</span></div>
           <MultiLineChart series={heap} height={chartHeight ?? 180} syncKey={syncKey} unit="bytes" deploys={deploys} xRange={xRange} zeroBase
             seriesColors={seriesColors} />
         </div>
       )}
       {gc.length > 0 && (
         <div className="tpp-chart">
-          <div className="tpp-sec-title"><span>{tl('tpp.jvm.gc', lang)}</span></div>
+          <div className="tpp-sec-title"><span title={RUNTIME_SOURCE_LABEL.otel}>{tl('tpp.jvm.gc', lang)}</span></div>
           <MultiLineChart series={gc} height={chartHeight ?? 160} syncKey={syncKey} unit="ms" deploys={deploys} xRange={xRange} zeroBase
             seriesColors={seriesColors} />
         </div>

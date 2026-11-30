@@ -1906,10 +1906,12 @@ func (s *Service) JMXMetricNames(ctx context.Context, c ClusterConfig, namespace
 // N burada döner — sekmenin var olma sebebi "hangi pod'un heap'i dolu"
 // sorusuyken en DÜŞÜK ortalamalı pod'ların sessizce düşmesi, pencere
 // sonunda OOM'a tırmanan pod'u da düşürebiliyordu (ortalaması düşük).
-func (s *Service) JMXTrend(ctx context.Context, c ClusterConfig, namespace, deploy, metric string, byPod bool, podFilter string, from, to time.Time) ([]NamedSeries, int, error) {
+// v0.10.2517 — lf: runtimesig kaynağının etiket süzgeci (Trace › Metrics heap
+// area="heap"); boş = süzgeç yok (Service › Infrastructure, pod sayfası).
+func (s *Service) JMXTrend(ctx context.Context, c ClusterConfig, namespace, deploy, metric string, byPod bool, podFilter string, lf JMXLabelFilter, from, to time.Time) ([]NamedSeries, int, error) {
 	step := stepForWindow(from, to)
 	params := url.Values{
-		"query": {jmxTrendQuery(namespace, deploy, metric, byPod, podFilter)},
+		"query": {jmxTrendQueryF(namespace, deploy, metric, byPod, podFilter, lf)},
 		"start": {fmt.Sprintf("%d", from.Unix())},
 		"end":   {fmt.Sprintf("%d", to.Unix())},
 		"step":  {fmt.Sprintf("%d", step)},

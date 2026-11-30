@@ -15,8 +15,18 @@ import {
   TRACE_METRICS_DEFAULT_WINDOW, TRACE_METRICS_URL_PARAMS, TRACE_METRICS_WINDOWS,
   type TraceMetricsFilter, type TraceMetricsGrouping, type TraceMetricsWindow,
 } from './traceMetricsModel';
+import { readUrlParams, urlSpec, writeUrlParams, z, zParam, type UrlSchema } from '@/lib/urlSchema';
+import type { TraceMetricsView } from './traceRuntime';
 
 export { TRACE_METRICS_URL_PARAMS };
+
+// v0.10.2516 — pod tablosunun görünümü (Runtime | Kaynak) lib/urlSchema ile:
+// varsayılan 'runtime' yazılmaz; `mset=res` Kaynak. Runtime yalnız en az bir
+// pod'un sinyali çözülünce geçerli (traceRuntime.effectiveView).
+const VIEWS: readonly TraceMetricsView[] = ['runtime', 'res'];
+const zView: UrlSchema<TraceMetricsView> = z.pipe(z.string(), z.transform(s => s as TraceMetricsView))
+  .check(z.refine(v => VIEWS.includes(v)));
+export const TRACE_METRICS_VIEW_SPEC = urlSpec({ mset: zParam<TraceMetricsView>(zView, 'runtime') });
 
 const FILTERS: readonly TraceMetricsFilter[] = ['err', 'crit', 'slow'];
 
@@ -31,6 +41,8 @@ export interface TraceMetricsUrlState {
   filter: TraceMetricsFilter;
   query: string;
   grouping: TraceMetricsGrouping;
+  /** v0.10.2516 — istenen tablo görünümü (çözülen sinyal yoksa Kaynak'a düşer). */
+  view: TraceMetricsView;
 }
 
 /** v0.10.968 — `mpod` doğrulaması: bilinmeyen ad → varsayılan; `-` kapalı;
@@ -64,6 +76,7 @@ export function parseTraceMetricsUrl(
     filter,
     query: sp.get('mq') ?? '',
     grouping: sp.get('mgrp') === 'flat' ? 'flat' : 'service',
+    view: readUrlParams(sp, TRACE_METRICS_VIEW_SPEC).mset,
   };
 }
 
@@ -74,6 +87,7 @@ export interface TraceMetricsUrlPatch {
   filter?: TraceMetricsFilter;
   query?: string;
   grouping?: TraceMetricsGrouping;
+  view?: TraceMetricsView;
 }
 
 /** v0.10.968 — yazıcı: ÜST KÜME aramadan (window.location.search) yama
@@ -87,6 +101,7 @@ export function applyTraceMetricsPatch(search: string, patch: TraceMetricsUrlPat
   if (patch.filter !== undefined) put('mf', patch.filter === 'all' ? null : patch.filter);
   if (patch.query !== undefined) put('mq', patch.query.trim() ? patch.query : null);
   if (patch.grouping !== undefined) put('mgrp', patch.grouping === 'flat' ? 'flat' : null);
+  if (patch.view !== undefined) return writeUrlParams(next, TRACE_METRICS_VIEW_SPEC, { mset: patch.view });
   return next;
 }
 

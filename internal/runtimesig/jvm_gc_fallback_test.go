@@ -32,3 +32,20 @@ func TestJVMGCFallbackNames(t *testing.T) {
 		}
 	}
 }
+
+// v0.10.2517 — client_java / JMX exporter heap limiti: jvm_memory_bytes_max{area="heap"}.
+func TestJVMHeapLimitClientJava(t *testing.T) {
+	p := Resolve(RuntimeJVM, []string{"jvm_memory_bytes_used", "jvm_memory_bytes_max"})
+	u, ok := p.Get(SigHeapUsed)
+	if !ok || u.Metric != "jvm_memory_bytes_used" || u.FilterKey != "area" || u.FilterValue != "heap" {
+		t.Fatalf("heap kullanım: %+v ok=%v", u, ok)
+	}
+	l, ok := p.Get(SigHeapLimit)
+	if !ok || l.Metric != "jvm_memory_bytes_max" || l.FilterKey != "area" || l.FilterValue != "heap" {
+		t.Fatalf("heap limit: %+v ok=%v", l, ok)
+	}
+	// OTel adı varsa o önce.
+	if l, _ := Resolve(RuntimeJVM, []string{"jvm_memory_bytes_max", "jvm_memory_limit_bytes"}).Get(SigHeapLimit); l.Metric != "jvm_memory_limit_bytes" {
+		t.Errorf("OTel limit adı önce gelmeli, gelen %q", l.Metric)
+	}
+}

@@ -73,7 +73,10 @@ import {
   useDataTable, DataTableColgroup, DataTableHead, DataTableState, MiddleEllipsis,
   type CellTone, type ColumnModel,
 } from '@/components/ui/DataTable';
-import { rowErrors, TRACE_POD_COLS } from './tracePodCols';
+import { rowErrors, TRACE_POD_COLS, TRACE_POD_RT_COLS, TRACE_POD_RT_STORAGE_KEY, TRACE_POD_STORAGE_KEY } from './tracePodCols';
+import { TraceRuntimeCell } from './TraceRuntimeCell';
+import { RT_CELLS, type RtCell, type RtCellState, type TraceMetricsView } from './traceRuntime';
+import { t as tl, useLang } from '@/lib/i18n';
 import { Badge, IconButton, MenuItem, Popover, PopoverLinkItem, Tooltip } from '@/components/ui';
 import { copyToClipboard } from '@/lib/clipboard';
 import { serviceHref } from '@/lib/serviceHref';
@@ -90,6 +93,27 @@ import type { PodMetricSeries, PodMetricState, TraceMetricsModel, TraceMetricsWi
 // 116 px orada çivili (tracePodTable.cols.test.ts).
 const COLS = TRACE_POD_COLS;
 const METRIC_HIDDEN: ColumnModel = { v: 1, order: COLS.map(c => c.id), hidden: ['cpu', 'mem'], sig: 'trace-metrics-off' };
+// v0.10.2516 — Runtime görünümü: hiçbir pod'da datasource havuzu çözülmediyse
+// DB kolonu her satırda boş durmak yerine gizlenir.
+const RT_NO_DB: ColumnModel = { v: 1, order: TRACE_POD_RT_COLS.map(c => c.id), hidden: ['db'], sig: 'trace-rt-nodb' };
+const RT_IDS: ReadonlySet<string> = new Set(RT_CELLS);
+
+/** v0.10.2516 — grup satırının runtime hücresi: en yüksek değerli pod
+ *  (limit / max biliniyorsa oranla); hiç ok yoksa bekleyen, sonra ilk. */
+function groupRuntime(pods: string[], cell: (pod: string, w: RtCell) => RtCellState, which: RtCell): RtCellState {
+  let best: { st: RtCellState; score: number } | null = null;
+  let loading = false;
+  for (const p of pods) {
+    const st = cell(p, which);
+    if (st.kind === 'loading') loading = true;
+    if (st.kind !== 'ok') continue;
+    const score = st.ref && st.ref > 0 ? st.value / st.ref : st.value;
+    if (!best || score > best.score) best = { st, score };
+  }
+  if (best) return best.st;
+  if (loading) return { kind: 'loading' };
+  return pods.length ? cell(pods[0], which) : { kind: 'none' };
+}
 
 const TONE_CLASS: Record<CellTone, string> = { err: 'cell-err', warn: 'cell-warn', muted: 'cell-muted', faint: 'cell-faint' };
 const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(' ') || undefined;
@@ -153,17 +177,28 @@ export interface TracePodTableProps {
   /** v0.10.976 — seçim URL'den AÇIKÇA geldi (mpod dolu); varsayılan seçim false.
    *  Yalnız ilk bağlanmadaki kaydırma kararında okunur (derin link görünsün). */
   detailFromUrl?: boolean;
+  /** v0.10.2516 — 'runtime': CPU / Bellek yerine Heap · GC · DB havuzu (ayrı
+   *  storageKey; kabuk görünüm değişince tabloyu yeniden bağlar). Verilmezse Kaynak. */
+  view?: TraceMetricsView;
+  runtimeCell?: (pod: string, which: RtCell) => RtCellState;
+  /** v0.10.2516 — en az bir pod'da DB havuzu çözüldü (yoksa DB kolonu gizli). */
+  runtimeDb?: boolean;
 }
 
 export function TracePodTable(props: TracePodTableProps) {
   const {
     model, rows, selected, metrics, hideMetrics, window: w,
     onSelectPod, onToggleGroup, onExpandMore, onToggleNoPod, onShowPodSpans, onRetryService, onClearFilters, announce,
-    focusRow, detail = null, detailFromUrl = false,
+    focusRow, detail = null, detailFromUrl = false, view = 'res', runtimeCell, runtimeDb = false,
   } = props;
-  const columnModel = useMemo(() => ({ value: hideMetrics ? METRIC_HIDDEN : null }), [hideMetrics]);
+  const rt = view === 'runtime' && !!runtimeCell;
+  const lang = useLang();
+  const columnModel = useMemo(() => ({
+    value: rt ? (runtimeDb ? null : RT_NO_DB) : hideMetrics ? METRIC_HIDDEN : null,
+  }), [hideMetrics, rt, runtimeDb]);
   const dt = useDataTable<TraceMetricsRow>({
-    storageKey: 'trace-metrics-pods', columns: COLS, rows, persistSort: false, columnModel,
+    storageKey: rt ? TRACE_POD_RT_STORAGE_KEY : TRACE_POD_STORAGE_KEY, columns: rt ? TRACE_POD_RT_COLS : COLS,
+    rows, persistSort: false, columnModel,
   });
   const visible = dt.visibleColumns;
   const many = rows.length > 100;
@@ -421,6 +456,18 @@ export function TracePodTable(props: TracePodTableProps) {
         if (r.kind === 'group') return metricTd(which, hottestPodState(r.pods.map(p => p.pod), metrics, which), which);
         return noPodMetricTd(which);
       }
+      case 'heap': case 'gc': case 'db': {
+        const which = c.id;
+        if (!runtimeCell || (r.kind !== 'pod' && r.kind !== 'group')) return noPodMetricTd(which);
+        const st = r.kind === 'pod' ? runtimeCell(r.pod.pod, which) : groupRuntime(r.pods.map(p => p.pod), runtimeCell, which);
+        const lv = st.kind === 'ok' ? st.level : 'none';
+        return (
+          <td key={which} className={cls('tpm-mtd', st.kind !== 'ok' && st.kind !== 'loading' && 'cell-faint',
+            lv === 'err' && 'cell-err tpm-strong', lv === 'warn' && 'cell-warn')}>
+            <TraceRuntimeCell state={st} which={which} />
+          </td>
+        );
+      }
       case 'actions': {
         const a = dt.cellProps(r, 'actions');
         if (r.kind === 'pod') return <td key="actions" {...a}>{menuButton(r, `${r.pod.pod} için eylemler`, stop)}</td>;
@@ -541,6 +588,14 @@ export function TracePodTable(props: TracePodTableProps) {
       <table {...dt.tableProps} role="treegrid" aria-label="Bu trace'teki pod'lar">
         <DataTableColgroup dt={dt} />
         <DataTableHead dt={dt} renderLabel={c => {
+          if (RT_IDS.has(c.id)) {
+            const k = c.id as RtCell;
+            return (
+              <Tooltip content={tl(`trm.th.${k}`, lang)}>
+                <span className="tpm-th">{tl(`trm.col.${k}`, lang)}</span>
+              </Tooltip>
+            );
+          }
           const tip = headTip(c.id, w.stepSec);
           const label = c.id === 'cpu' || c.id === 'mem'
             ? <>{c.label} <span className="tpm-th-note">(trace anı)</span></>

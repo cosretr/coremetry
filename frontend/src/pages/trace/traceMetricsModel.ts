@@ -5,6 +5,7 @@
 // Go tarafı (internal/thanos/trace_pods.go) TRACE_POD_CHUNK_MAX ve
 // TRACE_POD_CHUNK_REGEX_MAX değerlerini bu dosyadan pinler (route_pins emsali).
 import type { SpanRow } from '@/lib/types';
+import type { RtChart } from './useTraceRuntime';
 
 export const TRACE_METRICS_WINDOWS = [5, 15, 60] as const;
 export type TraceMetricsWindow = (typeof TRACE_METRICS_WINDOWS)[number];
@@ -19,7 +20,7 @@ export const TRACE_POD_CHUNK_MAX = 64;
 export const TRACE_POD_CHUNK_REGEX_MAX = 4000;
 export const TRACE_POD_AUTO_CHUNKS = 4;
 export const TRACE_POD_MAX_INFLIGHT = 4;
-export const TRACE_METRICS_URL_PARAMS = ['mpod', 'mwin', 'mf', 'mq', 'mgrp'] as const; // v0.10.2207 — msib / mview kalktı
+export const TRACE_METRICS_URL_PARAMS = ['mpod', 'mwin', 'mf', 'mq', 'mgrp', 'mset'] as const; // v0.10.2207 — msib / mview kalktı; v0.10.2516 — mset (Runtime | Kaynak)
 
 export type MetricLevel = 'none' | 'warn' | 'err';
 export type TraceMetricsFilter = 'all' | 'err' | 'crit' | 'slow';
@@ -134,4 +135,6 @@ export interface TracePodPanelProps {
   onOpenSpan: (spanId: string) => void;
   onRetry: (pod: string) => void;              // refetch or enable the chunk holding this pod
   announce: (msg: string) => void;             // polite live region owned by the shell
+  /** v0.10.2516 — seçili pod'un runtime grafikleri (heap, GC, DB havuzu; useTraceRuntime.panel). */
+  runtime?: { pending: boolean; heapGcResolved: boolean; charts: RtChart[] };
 }

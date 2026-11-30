@@ -64,6 +64,9 @@ import { Button, SearchField, SegmentedControl, Tooltip } from '@/components/ui'
 import { TracePodTable } from './TracePodTable';
 import { TracePodPanel } from './TracePodPanel';
 import { TraceMetricsCoverage } from './TraceMetricsCoverage';
+import { useTraceRuntime } from './useTraceRuntime';
+import { effectiveView, type TraceMetricsView } from './traceRuntime';
+import { t as tl, useLang } from '@/lib/i18n';
 import {
   buildRows, buildTraceMetricsModel, coverageSummary, defaultOpenGroups, defaultTracePod, podMetricState,
   traceWindowNs, tracePodChunks,
@@ -89,6 +92,7 @@ const EMPTY_SET: ReadonlySet<string> = new Set();
 
 export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, spanCapped, onShowPodSpans, onOpenSpan }: TraceMetricsPanelProps) {
   const [sp, setSp] = useSearchParams();
+  const lang = useLang();
   const model = useMemo(
     () => buildTraceMetricsModel(spans, analysis, criticalPath, spanCapped),
     [spans, analysis, criticalPath, spanCapped]);
@@ -302,6 +306,15 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
 
   const coverage = useMemo(() => coverageSummary(model, metrics), [model, metrics]);
 
+  // v0.10.2516 — Runtime görünümü (operatör 2026-11-30: JVM pod'larında heap,
+  // GC ve datasource havuzu CPU / bellekten önce). Varsayılan Runtime, ama
+  // yalnız en az bir pod'un sinyali çözülünce; yoksa Kaynak ve denetim gizli.
+  const rtQ = useTraceRuntime(model, metrics, {
+    fromNs: baseWin.fromNs, toNs: baseWin.toNs, openWindow: baseWin.openWindow,
+    view: url.view, selectedPod, active: model.pods.length > 0,
+  });
+  const view = effectiveView(url.view, rtQ.resolvedAny);
+
   if (model.pods.length === 0) {
     return (
       <div className="tpm">
@@ -328,6 +341,7 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
     onOpenSpan,
     onRetry,
     announce,
+    runtime: rtQ.panel(selectedInfo),
   } : null;
   // v0.10.2207 — kapsam yalnız eksikken (n < m; sonuç beklenirken yazılmaz).
   const coverageGap = coverage.mapped < coverage.total && !coverage.pending;
@@ -383,6 +397,11 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
             else e.currentTarget.blur();
           }} />
         <span className="tpm-toolbar-right">
+          {rtQ.resolvedAny && (
+            <SegmentedControl<TraceMetricsView> size="sm" aria-label={tl('trm.view.aria', lang)} value={view}
+              onChange={v => write({ view: v })}
+              options={[{ value: 'runtime', label: tl('trm.view.runtime', lang) }, { value: 'res', label: tl('trm.view.res', lang) }]} />
+          )}
           <Tooltip content="Önce hatanın kaynağı olan servis, sonra hatalı pod'u olan servisler; ardından kritik yol payı, en büyük öz süre, span sayısı. Metrikler sırayı değiştirmez.">
             <span className="tpm-order" tabIndex={0}>Sıra: trace ilgisi ⓘ</span>
           </Tooltip>
@@ -403,8 +422,9 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
 
     {/* v0.10.976 — tek sütun: ayrıntı tablonun içinde, seçili satırın altında. */}
       <section aria-label="Pod tablosu" className="tpm-main">
-        <TracePodTable model={model} rows={rows} selected={selectedPod} metrics={metrics}
+        <TracePodTable key={view} model={model} rows={rows} selected={selectedPod} metrics={metrics}
           hideMetrics={thanosOff} window={windowInfo}
+          {...(view === 'runtime' ? { view, runtimeCell: rtQ.cell, runtimeDb: rtQ.dbAny } : {})}
           onSelectPod={onSelectRow} onToggleGroup={onToggleGroup} onExpandMore={onExpandMore}
           onToggleNoPod={setNoPodOpen} onShowPodSpans={onShowPodSpans} onRetryService={onRetryService}
           onClearFilters={clearFilters} announce={announce} focusRow={focusReq}

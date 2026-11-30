@@ -218,7 +218,7 @@ func TestJMXTrendQuery(t *testing.T) {
 	}
 	// Discovery sorgusu __name__ filtresi + selector taşır.
 	if d := jmxDiscoveryQuery("prod", "app"); !strings.Contains(d, `count by (__name__)`) ||
-		!strings.Contains(d, `__name__=~"(jvm|jboss)_.*"`) || !strings.Contains(d, `pod=~"app-.*"`) {
+		!strings.Contains(d, `__name__=~"(jvm|jboss|wildfly)_.*"`) || !strings.Contains(d, `pod=~"app-.*"`) {
 		t.Errorf("jmxDiscoveryQuery yanlış: %q", d)
 	}
 	// ValidJMXMetric: yalnız jvm_/jboss_ + [a-z0-9_]; enjeksiyon reddedilir.

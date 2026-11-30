@@ -29,7 +29,7 @@ describe('parseMpod (v0.10.2207 — tek pod)', () => {
 describe('parseTraceMetricsUrl', () => {
   it('varsayılanlar', () => {
     expect(parseTraceMetricsUrl(sp(''), BY, F(0))).toEqual({
-      pod: F(0), closed: false, isDefault: true, win: 15, filter: 'all', query: '', grouping: 'service',
+      pod: F(0), closed: false, isDefault: true, win: 15, filter: 'all', query: '', grouping: 'service', view: 'runtime',
     });
   });
   it('mwin basamakları; bilinmeyen → 15', () => {
@@ -40,7 +40,7 @@ describe('parseTraceMetricsUrl', () => {
   it('mf / mq / mgrp=flat; eski msib / mview yok sayılır', () => {
     const u = parseTraceMetricsUrl(sp('mf=crit&mq=audit&mgrp=flat&msib=0&mview=pod'), BY, '');
     expect([u.filter, u.query, u.grouping]).toEqual(['crit', 'audit', 'flat']);
-    expect(Object.keys(u).sort()).toEqual(['closed', 'filter', 'grouping', 'isDefault', 'pod', 'query', 'win']);
+    expect(Object.keys(u).sort()).toEqual(['closed', 'filter', 'grouping', 'isDefault', 'pod', 'query', 'view', 'win']);
     expect(parseTraceMetricsUrl(sp('mf=weird'), BY, '').filter).toBe('all');
   });
   it('kapalı panel: pod boş', () => {
@@ -67,10 +67,24 @@ describe('applyTraceMetricsPatch — üst kümeden yazar', () => {
     const w = applyTraceMetricsPatch('', { win: 60, filter: 'slow', query: 'fraud', grouping: 'flat' });
     expect(w.toString()).toBe('mwin=60&mf=slow&mq=fraud&mgrp=flat');
   });
-  it('TRACE_METRICS_URL_PARAMS beşini listeler; temizleyici hepsini siler, yabancıya dokunmaz', () => {
-    expect([...TRACE_METRICS_URL_PARAMS]).toEqual(['mpod', 'mwin', 'mf', 'mq', 'mgrp']);
-    const s = sp(`${SEARCH}&mpod=-&mwin=5&mf=err&mq=x&mgrp=flat`);
+  it('TRACE_METRICS_URL_PARAMS altısını listeler (v0.10.2516 mset); temizleyici hepsini siler, yabancıya dokunmaz', () => {
+    expect([...TRACE_METRICS_URL_PARAMS]).toEqual(['mpod', 'mwin', 'mf', 'mq', 'mgrp', 'mset']);
+    const s = sp(`${SEARCH}&mpod=-&mwin=5&mf=err&mq=x&mgrp=flat&mset=res`);
     clearTraceMetricsParams(s);
     expect(s.toString()).toBe('id=4f1c9e2a7b3d8e60&span=00ab&tab=metrics&xn=1&range=1h');
+  });
+});
+
+// v0.10.2516 — tablo görünümü (Runtime | Kaynak) lib/urlSchema ile.
+describe('mset — tablo görünümü', () => {
+  it('yok / bozuk → runtime; res okunur', () => {
+    expect(parseTraceMetricsUrl(sp(''), BY, '').view).toBe('runtime');
+    expect(parseTraceMetricsUrl(sp('mset=weird'), BY, '').view).toBe('runtime');
+    expect(parseTraceMetricsUrl(sp('mset=res'), BY, '').view).toBe('res');
+  });
+  it('yazım: res yazılır, varsayılan runtime silinir; yabancı paramlar kalır', () => {
+    const n = applyTraceMetricsPatch('?id=t1&tab=metrics&mpod=-', { view: 'res' });
+    expect(n.toString()).toBe('id=t1&tab=metrics&mpod=-&mset=res');
+    expect(applyTraceMetricsPatch(n.toString(), { view: 'runtime' }).toString()).toBe('id=t1&tab=metrics&mpod=-');
   });
 });

@@ -5626,6 +5626,7 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
    göremiyordu). v0.10.1096 — ızgara tam genişlik ve panelin en üstünde; 2–4
    hücre (JVM servisinde heap + GC da), viewport kuralı artık yok. */
 .tpp-chart-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--sp-5); min-width: 0; align-items: start; }
+.tpp-rt-more { text-align: right; font-size: var(--fs-xs); }
 /* v0.10.1096 — tek satır grafik başlığı ("Bellek 9,03 GiB · limit 16 GiB"):
    .tpp-sec-title'ın 600 ağırlığını değer taşır, etiket normal. */
 .tpp-chart-head { font-weight: 400; color: var(--text2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
