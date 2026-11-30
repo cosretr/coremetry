@@ -628,6 +628,23 @@ func evalProfileLabel(surface string) string {
 	return evalProductionLabel(surface)
 }
 
+// evalThinkSurface — v0.10.2509 (prod koşusu 2026-11-30: hemen her yüzey önceki
+// koşuya göre 5–20 kat yavaş). Vaka, ÜRETİMDEKİ yüzeyinin düşünme kipiyle koşar.
+// Koşucu çağrıyı "evalset-<Yüzey>" diye etiketler; etiket sınıflaması bu adı
+// tanımaz ve her vaka "other" yüzeyine düşerdi (varsayılan: düşünme AÇIK).
+// Üretimde aynı istem explain / intent / trace yüzeyinde düşünmeden koşar:
+// ölçülen gecikme ve cevap üretimin değildi. Üretim etiketi yoksa "" (sınıflama
+// aynen). İçerideki açık bildirim (anlatım, doğrulayıcı, guided) yine kazanır.
+func evalThinkSurface(surface string) copilot.ThinkSurface {
+	if surface == "TraceNarrative" { // üretim: trace_explain_narrative.go açıkça bildirir
+		return copilot.ThinkTraceNarrative
+	}
+	if l := evalProfileLabel(surface); l != "" {
+		return copilot.ClassifyThinkSurface(l)
+	}
+	return ""
+}
+
 // evalSurfaceSchema — v0.10.940 (JSON eşitliği): üretimin bu yüzeyde
 // gönderdiği şema. Önceden CLI yalnız IntentClassify'a şema veriyordu;
 // NLToQuery ve CHQueryOptimize üretimde şemalı çağrılırken evalset'te düz

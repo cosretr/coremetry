@@ -781,6 +781,7 @@ func (s *Server) runEvalPlanCase(ctx context.Context, job *evalJob, st evalRunSt
 		if pid != "" {
 			cctx = copilot.WithProfile(cctx, pid)
 		}
+		cctx = copilot.WithThinkingSurface(cctx, evalThinkSurface(c.Surface)) // v0.10.2509 — üretim yüzeyinin düşünme kipi
 		// v0.10.1311 — araç seti canlı serbest döngüdeki gibi: çözülen profil →
 		// ToolsetFor (açık seçim kazanır), YÜRÜTME bağlamına mcptools.WithToolset
 		// (copilot_chat.go'nun aynısı); runEvalsetCase prompt varyantını bu
