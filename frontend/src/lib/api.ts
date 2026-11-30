@@ -2244,6 +2244,9 @@ export const api = {
     request<AIProfilesPayload>(`/api/settings/ai/profiles/${encodeURIComponent(id)}/default`, { method: 'POST' }),
   testAIProfile: (id: string) =>
     request<AIProfileTestResult>(`/api/settings/ai/profiles/${encodeURIComponent(id)}/test`, { method: 'POST', timeoutMs: 30_000 }),
+  // v0.10.2504 — araç çağrısı sınaması: üç model isteği (sıralı), her çağrı audit satırı. React Query'e sarılmaz.
+  toolCheckAIProfile: (id: string) =>
+    request<import('./types').AIToolCheckResult>(`/api/settings/ai/profiles/${encodeURIComponent(id)}/tool-check`, { method: 'POST', cache: 'no-store', timeoutMs: 150_000 }),
   // v0.10.2496 — kayıtlı API anahtarını isteğe bağlı getirir (admin; her çağrı audit satırı).
   // React Query'e SARILMAZ: yanıt yalnız çağıranın yerel durumunda yaşar (AiKeyField).
   revealAIKey: (t: AIKeyRevealTarget) =>

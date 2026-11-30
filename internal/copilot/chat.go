@@ -61,6 +61,8 @@ type ChatTurn struct {
 	ToolCallsFromText bool
 	// FinishReason — v0.10.2495: bkz. provider.ChatResponse.FinishReason.
 	FinishReason string
+	// ReasoningLen — v0.10.2504: bkz. provider.ChatResponse.ReasoningLen (ölçüm).
+	ReasoningLen int
 	// Degenerated — v0.10.1324: bkz. provider.ChatResponse.Degenerated. Döngü
 	// bunu kullanılamaz cevap sayar (api/chat_answer_degen.go).
 	Degenerated bool
@@ -335,6 +337,7 @@ func chatTurnFrom(r aiprov.ChatResponse) ChatTurn {
 		CachedTokens:      clampTokens(r.CachedTokens), // v0.10.807
 		ToolCallsFromText: r.ToolCallsFromText,
 		FinishReason:      r.FinishReason, // v0.10.2495
+		ReasoningLen:      r.ReasoningLen, // v0.10.2504
 		Degenerated:       r.Degenerated,  // v0.10.1324
 		RawContent:        r.RawContent,
 	}

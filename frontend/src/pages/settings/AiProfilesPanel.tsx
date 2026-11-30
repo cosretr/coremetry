@@ -16,6 +16,7 @@ import { api } from '@/lib/api';
 import type { AIModelProfile, AIModelProfileInput, AIProfilesPayload, AIProvider, AIProfileTestResult, AITextToolCalls, AIThinking, AIToolset, Role } from '@/lib/types';
 import { FlashBox } from './shared';
 import { AiKeyField } from './AiKeyField';
+import { AiToolCheck, TOOL_CHECK_BUTTON, TOOL_CHECK_BUTTON_HINT, type ToolCheckState } from './AiToolCheck';
 import { slugifyProfileId, PROFILE_ID_RE, tuningSummary, endpointLabel, profileUsable, PROFILE_ROLES, rolesSummary, toggleRole, defaultRolesWarning, DEFAULT_ROLES_WARNING, formatHeaderLines, parseHeaderLines } from './aiProfiles';
 
 // v0.10.1139 — varsayılan profilin rol kısıtı uyarısı (FlashBox'ın uyarı tonu).
@@ -39,7 +40,7 @@ const COLS: ColumnDef<AIModelProfile>[] = [
   { id: 'endpoint', label: 'Endpoint',  sortValue: p => endpointLabel(p.provider, p.baseUrl), naturalDir: 'asc', width: 210, mono: true, tone: () => 'muted' },
   { id: 'key',      label: 'Anahtar',   sortValue: p => (p.hasKey ? 1 : 0),             width: 90 },
   { id: 'tuning',   label: 'Tuning',    sortValue: p => tuningSummary(p),                width: 130, tone: () => 'muted' },
-  { id: 'actions',  label: 'Eylemler',  kind: 'actions', width: 340, minWidth: 340 },
+  { id: 'actions',  label: 'Eylemler',  kind: 'actions', width: 470, minWidth: 470 }, // v0.10.2504 — 340 + "Araç çağrısını sına"
 ];
 
 // v0.10.2495 — profil textToolCalls (yönetim ekranı, çevrilmez; metin sabitte).
@@ -74,6 +75,9 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const defaultWarn = defaultRolesWarning(payload.profiles); // v0.10.1139
   const [tests, setTests] = useState<Record<string, AIProfileTestResult | 'pending'>>({});
+  // v0.10.2504 — araç çağrısı sınaması: son sınanan profilin sonucu tablonun altında.
+  const [toolCheck, setToolCheck] = useState<ToolCheckState | null>(null);
+  const [toolChecking, setToolChecking] = useState('');
   const [surface, setSurface] = useState({ intent: payload.surfaceMap.intent ?? '', background: payload.surfaceMap.background ?? '', research: payload.surfaceMap.research ?? '' });
   // silme/varsayılan sonrası sunucunun haritası yeniden yüklenir (bayat kimlik 400 verirdi, inceleme #4)
   useEffect(() => { setSurface({ intent: payload.surfaceMap.intent ?? '', background: payload.surfaceMap.background ?? '', research: payload.surfaceMap.research ?? '' }); }, [payload.surfaceMap.intent, payload.surfaceMap.background, payload.surfaceMap.research]);
@@ -116,6 +120,12 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
     try { const r = await api.testAIProfile(id); setTests(t => ({ ...t, [id]: r })); }
     catch (e) { setTests(t => ({ ...t, [id]: { ok: false, ms: 0, profile: id, error: e instanceof Error ? e.message : String(e) } })); }
   };
+  const runToolCheck = async (id: string) => {
+    setToolChecking(id); setToolCheck(null);
+    try { setToolCheck(await api.toolCheckAIProfile(id)); }
+    catch (e) { setToolCheck({ profile: id, failed: e instanceof Error ? e.message : String(e) }); }
+    finally { setToolChecking(''); }
+  };
   const saveSurface = () => run(() => api.putAISurfaceMap({ intent: surface.intent, background: surface.background, research: surface.research }), 'Yüzey eşlemesi kaydedildi');
   const options = payload.profiles.map(p => <option key={p.id} value={p.id}>{p.label || p.id}</option>);
   const draftHasKey = !!draft && !isNew && payload.profiles.some(p => p.id === draft.id && p.hasKey); // v0.10.2496
@@ -154,6 +164,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
               <Button variant="ghost" size="xs" onClick={() => { setIsNew(false); setDraft(draftOf(p)); }}>Düzenle</Button>
               {!p.default && <Button variant="ghost" size="xs" disabled={busy} onClick={() => run(() => api.defaultAIProfile(p.id), `Varsayılan: ${p.id}`)}>Varsayılan yap</Button>}
               <Button variant="ghost" size="xs" loading={t === 'pending'} onClick={() => test(p.id)}>Bağlantıyı dene</Button>
+              <Button variant="ghost" size="xs" title={TOOL_CHECK_BUTTON_HINT} loading={toolChecking === p.id} disabled={toolChecking !== '' && toolChecking !== p.id} onClick={() => runToolCheck(p.id)}>{TOOL_CHECK_BUTTON}</Button>
               {!p.default && <Button variant="ghost-danger" size="xs" disabled={busy} onClick={async () => {
                 if (!await confirm({ title: 'Profil silinsin mi?', body: <><b>{p.label || p.id}</b> silinecek; bu profile eşlenmiş yüzeyler varsayılana döner.</>, confirmLabel: 'Sil', danger: true })) return;
                 await run(() => api.deleteAIProfile(p.id), `Silindi: ${p.id}`);
@@ -190,6 +201,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
           sort={{ initial: { id: 'label', dir: 'asc' } }} getRowKey={p => p.id}
           state={{ kind: 'empty', message: 'Profil yok' }} renderCell={renderCell} />
       </div>
+      {toolCheck && <AiToolCheck result={toolCheck} label={payload.profiles.find(p => p.id === toolCheck.profile)?.label || toolCheck.profile} />}
 
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <SelectField className="w-auto min-w-[200px] flex-1" label="Niyet sınıflandırıcısı (chat-intent)" value={surface.intent} onChange={e => setSurface(s => ({ ...s, intent: e.target.value }))} hint="Serbest soru sınıflandırma çağrısı için profil; boş = varsayılan (küçük yerel model önerilir). Eşleşmeyen sorunun genel bilgi cevabı (chat-general) VARSAYILAN profilden gelir — sınıflandırıcıya seçilen küçük model genel cevap yazmaz.">

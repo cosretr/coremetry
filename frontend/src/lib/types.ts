@@ -1539,6 +1539,26 @@ export interface AIThinkingProfile { id: string; label?: string; model?: string;
 export interface AIThinkingPayload { surfaces: AIThinkingSurface[]; stats: AIThinkingStat[]; profiles: AIThinkingProfile[] }
 export interface AIProfilesPayload { profiles: AIModelProfile[]; defaultProfile: string; surfaceMap: AISurfaceMap }
 export interface AIProfileTestResult { ok: boolean; ms: number; profile: string; error?: string; sample?: string }
+// v0.10.2504 — POST /api/settings/ai/profiles/{id}/tool-check (ai_settings_tool_check.go).
+// Yanıt anahtar ya da uç adresi taşımaz; `detail` sunucu hata gövdesinin temizlenmiş özetidir.
+export type AIToolCheckVerdict = 'works' | 'tools_rejected' | 'tools_dropped' | 'text_embedded' | 'thinking_budget' | 'plain_text' | 'bad_args' | 'error';
+export interface AIToolCheckProbe {
+  id: 'single' | 'parallel' | 'low_budget';
+  status: number; // HTTP durumu; 0 = cevap yok
+  ms: number;
+  finishReason: string;
+  source: 'struct' | 'text' | 'none';
+  calls: number;
+  argsValid: boolean;
+  reasoningLen: number; // bayt
+  textLen: number;
+  promptTokens: number;
+  completionTokens: number;
+  error?: 'http' | 'timeout' | 'request';
+  detail?: string;
+  skipped?: boolean;
+}
+export interface AIToolCheckResult { profile: string; probes: AIToolCheckProbe[]; verdict: AIToolCheckVerdict; instruction: string }
 // v0.10.2496 — POST /api/settings/ai/key-reveal gövdesi ve yanıtı (ai_settings_key_reveal.go).
 // Kayıtlı anahtar YALNIZ bu uçtan, admin isteyince gelir; AISettings / AIModelProfile taşımaz.
 export type AIKeyRevealTarget = { scope: 'global' } | { scope: 'profile'; profile: string };

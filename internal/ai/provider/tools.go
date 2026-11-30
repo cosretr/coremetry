@@ -133,6 +133,11 @@ type ChatResponse struct {
 	// Anthropic stop_reason aynı adlara çevrilir). Boş = sunucu yazmadı ya da
 	// akış muhafızı kesti. Ölçüm (loop_stop length_rounds) ve toolTransport=v2.
 	FinishReason string
+	// ReasoningLen — v0.10.2504 (araç çağrısı sınaması): sunucunun AYRI
+	// düşünme alanının (`reasoning` / `reasoning_content`) ve satır içi
+	// düşünce bloğunun bayt boyu. Yalnız tamponlu openai-uyumlu yol doldurur;
+	// 0 = düşünme yok ya da ölçülmedi. Yalnız ölçüm.
+	ReasoningLen int
 	// Degenerated — v0.10.1324: akan tur yineleme muhafızınca kesildi
 	// (degen_guard.go); Text yinelemeden önceki temiz önektir.
 	Degenerated  bool
@@ -597,6 +602,10 @@ func parseOpenAIToolsChatOpts(respBody []byte, label string, offered []string, l
 	msg := parsed.Choices[0].Message
 	out.FinishReason = parsed.Choices[0].FinishReason
 	out.Text = msg.Content
+	out.ReasoningLen = len(msg.ReasoningContent) + len(msg.Reasoning) // v0.10.2504 — yalnız ölçüm
+	if hasThinkTag(msg.Content) {
+		out.ReasoningLen += len(ThinkingContent(msg.Content))
+	}
 	// salvaged — metin modelin DÜŞÜNCESİNDEN geliyor; sonda işaretlenir
 	// (salvage.go v0.10.66: explain yolunun SalvageAnswer'ıyla aynı kural).
 	salvaged := false
