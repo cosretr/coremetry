@@ -16,7 +16,7 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // tabloları çoktan primitifteydi, bu kalmıştı. Kolon genişlikleri elle
 // yazılmış <th style={{width}}>'lerden AYNEN alındı; Error kolonu esner.
 const FAILING_TRACE_COLS: DataTableColumn<EndpointFailingTrace>[] = [
-  { id: 'time',     label: 'Time',     sortValue: t => t.timeNs,     width: 96 },
+  { id: 'time',     label: 'Time',     sortValue: t => t.timeNs,     width: 150 }, // v0.10.2512 — tam tarih 96 px'e sığmıyordu
   { id: 'trace',    label: 'Trace',    sortValue: t => t.traceId,    naturalDir: 'asc', width: 150 },
   { id: 'error',    label: 'Error',    sortValue: t => t.statusMsg || t.spanName, naturalDir: 'asc', flex: true },
   { id: 'duration', label: 'Duration', sortValue: t => t.durationMs, numeric: true, width: 92 },

@@ -10,7 +10,7 @@ import { SearchField } from '@/components/ui';
 import { Spinner } from '@/components/Spinner';
 import { useLang } from '@/lib/i18n';
 import { Time } from '@/lib/format/TimeLabel';
-import { absTime, clock } from '@/lib/format/time';
+import { absTime, clock, tsCompact } from '@/lib/format/time';
 import { count } from '@/lib/format/number';
 import { traceHref } from '@/lib/traceHref';
 import type { AnnotationItem, LogRow, Problem, TraceRow } from '@/lib/types';
@@ -76,7 +76,8 @@ export function TracesTab({ nav, scope, from, to, podPage }: { nav: TrioNav; sco
   const q = mode === 'err' ? errQ : allQ;
   const rows: TraceRow[] = q.data?.traces ?? [];
   const cols: ColumnDef<TraceRow>[] = [
-    { id: 'time', label: s('col.time'), width: 120, sortValue: r => r.startTime },
+    // v0.10.2512 (operatör: "traces tabında gün tarih de yok") — saat tek başına hangi gün olduğunu söylemiyordu: gün.ay + saat.
+    { id: 'time', label: s('col.time'), width: 150, sortValue: r => r.startTime },
     { id: 'id', label: s('col.trace'), width: 150, mono: true },
     { id: 'svc', label: s('col.service'), width: 160, sortValue: r => r.serviceName },
     { id: 'op', label: s('col.op'), width: 280, mono: true, truncate: 'middle', sortValue: r => r.rootName },
@@ -100,7 +101,7 @@ export function TracesTab({ nav, scope, from, to, podPage }: { nav: TrioNav; sco
         openRow={{ isOpen: r => state.panel === `trace:${r.traceId}`, onActivate: r => nav.go(nav.href({ panel: `trace:${r.traceId}` }), true) }}
         renderCell={(r, c) => {
           switch (c.id) {
-            case 'time': return <time title={absTime(r.startTime)}>{clock(r.startTime / 1e6)}</time>;
+            case 'time': return <time title={absTime(r.startTime)}>{tsCompact(r.startTime)}</time>;
             case 'id': return <RowLink to={nav.href({ panel: `trace:${r.traceId}` })} replace className="mono" title={r.traceId}>{r.traceId.slice(0, 12)}…</RowLink>;
             case 'svc': return r.serviceName;
             case 'op': return r.rootName;
@@ -143,7 +144,7 @@ function TracePanelBody({ nav, id, podName }: { nav: TrioNav; id: string; podNam
         { k: s('f.service'), v: root.serviceName },
         { k: s('f.op'), v: root.name, mono: true },
         { k: s('col.pod'), v: pod || null, mono: true },
-        { k: s('f.start'), v: <time title={absTime(t0)}>{clock(t0 / 1e6)}</time> },
+        { k: s('f.start'), v: <time title={absTime(t0)}>{tsCompact(t0)}</time> },
         { k: s('col.dur'), v: durText(total / 1e6, lang) },
         { k: s('col.spans'), v: count(spans.length, lang) },
         // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
@@ -202,7 +203,7 @@ export function LogsTab({ nav, scope, from, to }: { nav: TrioNav; scope: LogScop
     return Math.abs(near.timestamp - c) <= 60e9 ? String(near.id) : '';
   }, [rows, state.t]);
   const cols: ColumnDef<LogRow>[] = [
-    { id: 'time', label: s('col.time'), width: 110, sortValue: r => r.timestamp },
+    { id: 'time', label: s('col.time'), width: 150, sortValue: r => r.timestamp }, // v0.10.2512 — gün.ay + saat
     { id: 'lv', label: s('col.level'), width: 80, sortValue: r => r.severity },
     { id: 'ctr', label: s('col.container'), width: 140, mono: true },
     { id: 'msg', label: s('col.msg'), width: 520, truncate: 'wrap' },
@@ -230,7 +231,7 @@ export function LogsTab({ nav, scope, from, to }: { nav: TrioNav; scope: LogScop
         openRow={{ isOpen: r => String(r.id) === hl || state.panel === `log:${r.id}`, onActivate: r => nav.go(nav.href({ panel: `log:${r.id}` }), true) }}
         renderCell={(r, c) => {
           switch (c.id) {
-            case 'time': return <time title={absTime(r.timestamp)}>{String(r.id) === hl && <span className="sr-only">{s('lg.selected')}</span>}{clock(r.timestamp / 1e6)}</time>;
+            case 'time': return <time title={absTime(r.timestamp)}>{String(r.id) === hl && <span className="sr-only">{s('lg.selected')}</span>}{tsCompact(r.timestamp)}</time>;
             case 'lv': return <span className={`trio-lv trio-lv--${(r.severityText || '').toLowerCase()}`}>{r.severityText || '—'}</span>;
             case 'ctr': return r.resourceAttributes?.['k8s.container.name'] ?? '—';
             case 'msg': return r.body;
