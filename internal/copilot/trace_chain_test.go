@@ -103,3 +103,32 @@ func TestTraceChainPromptDoesNotNameEvidenceBlocks(t *testing.T) {
 		}
 	}
 }
+
+// v0.10.2519 — prod (küçük model): "arıza değil, bağımlılık hatası" çelişkisi;
+// çağıranın 422'si HTTP 200 dönen alt çağrıya yüklendi; blokta olmayan kanal
+// kodu kanıtın başka yerinden yazıldı. Üç kural istemde; kural sayısı 9 kalır.
+func TestTraceChainPromptChildOkCallerFailed(t *testing.T) {
+	p := SystemPromptTraceChain()
+	for _, must := range []string{
+		"Durum kodunu her span için\n   zincirde göründüğü gibi yaz; çağıranın kodunu çağrılana yükleme.",
+		"\"ALT ÇAĞRI BAŞARILI, ÜST İSTEK HATALI\" satırı varsa: alt çağrı başarılı\n   yanıt verdi ama yanıtı hatayı taşıyordu",
+		"çağıran bunu kendi durum koduna çevirdi",
+		"\"Arıza değil\" yalnız TÜR Business hata ya da\nBaşarılı iken; öbür türlerde ne tür bir arıza olduğunu söyle.",
+		"Blok ya da değer yoksa o kodu yazma (kanıtın başka\n   yerinde geçse bile)",
+	} {
+		if !strings.Contains(p, must) {
+			t.Errorf("istem %q taşımalı", must)
+		}
+	}
+	if strings.Contains(p, "\n10. ") || !strings.Contains(p, "\n9. ") {
+		t.Error("kural sayısı 9 kalmalı")
+	}
+	if strings.Contains(p, "arıza mı business hata mı") {
+		t.Error("eski 2. paragraf cümlesi kalmamalı")
+	}
+	// ÖRNEK Business hata etiketli: "arıza değil" orada serbest.
+	ex := p[strings.Index(p, "ÖRNEK"):]
+	if !strings.Contains(ex, "\nBusiness hata\n") {
+		t.Error("örnek Business hata etiketli olmalı")
+	}
+}

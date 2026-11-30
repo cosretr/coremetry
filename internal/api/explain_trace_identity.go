@@ -29,6 +29,16 @@ package api
 // kanal / fonksiyon kodunun adı sözlükte VARSA blok satırı "MOB (Mobil)" olur
 // ve `identity` alanı adları kodlarla aynı sırada taşır (channelNames /
 // functionNames; ad yoksa ""). Sözlükte hiçbir ad yoksa çıktı bayt bayt eski.
+//
+// v0.10.2519 (operatör-bildirimli, prod: blokta Kanal satırı yoktu, model
+// kanal kodunu kanıtın başka yerinden yazdı): fonksiyon / kanal kodu span
+// attribute'unda yoksa YEDEK kaynaklar, güven sırasıyla ve yalnız BU trace'in
+// verisinden — (1) span (bugünkü sıra), (2) bu trace'in Oracle hata satırları
+// (channel_code kolonu; fonksiyon kodu satırın attribute'unda), (3) bu
+// trace'in log attribute'ları (terfi kolonunun yazımları + Oracle satırının
+// noktalı yazımı channel.code / function.code; çıplak "channel" yok). Yedek
+// kaynakta birden çok değer → en sık önce, en çok 3. Kaynak functionSource /
+// channelSource alanında (FE göstermez).
 
 import (
 	"fmt"
@@ -58,6 +68,20 @@ const (
 // gibi belirsiz adlar alınmaz).
 var traceErrorCodeKeys = []string{"error.code", "error_code", "errorCode", "ERROR_CODE"}
 
+// Fonksiyon / kanal kodunun kaynağı (v0.10.2519; raporlanır, FE göstermez).
+const (
+	traceCodeSrcSpan   = "span"
+	traceCodeSrcOracle = "oracle"
+	traceCodeSrcLog    = "log"
+)
+
+// traceBizDottedKey — Oracle satırının log görünümündeki noktalı yazım
+// (oracleLogRowFromStore "channel.code" basar); terfi kolonunun yazımlarına ek.
+var traceBizDottedKey = map[string]string{
+	chstore.BusinessChannelCol:  "channel.code",
+	chstore.BusinessFunctionCol: "function.code",
+}
+
 // Hata kodunun kaynağı (raporlanır; FE göstermez).
 const (
 	traceErrSrcOracle = "oracle"
@@ -76,9 +100,12 @@ type traceIdentity struct {
 	// yoksa alan yok.
 	FunctionNames []string `json:"functionNames,omitempty"`
 	ChannelNames  []string `json:"channelNames,omitempty"`
-	ErrorCode     string   `json:"errorCode,omitempty"`
-	ErrorMsg      string   `json:"errorMsg,omitempty"` // kısa mesaj (exception ya da iş mesajı)
-	ErrorSrc      string   `json:"errorSource,omitempty"`
+	// v0.10.2519 — kodun kaynağı: span | oracle | log.
+	FunctionSrc string `json:"functionSource,omitempty"`
+	ChannelSrc  string `json:"channelSource,omitempty"`
+	ErrorCode   string `json:"errorCode,omitempty"`
+	ErrorMsg    string `json:"errorMsg,omitempty"` // kısa mesaj (exception ya da iş mesajı)
+	ErrorSrc    string `json:"errorSource,omitempty"`
 	// Sonuç: kök span.
 	Failed   bool    `json:"failed"`
 	HTTP     int     `json:"http,omitempty"`
@@ -124,6 +151,116 @@ func traceIdentityCodes(root chstore.SpanRow, ordered []chstore.SpanRow, failing
 		add(chstore.BusinessAttrValue(failing.Attributes, col))
 	}
 	return out
+}
+
+// traceBizAttr — SAF: attribute haritasında iş kodu (terfi kolonunun
+// yazımları, sonra noktalı yazım).
+func traceBizAttr(attrs map[string]string, col string) string {
+	if v := chstore.BusinessAttrValue(attrs, col); v != "" {
+		return v
+	}
+	if k := traceBizDottedKey[col]; k != "" {
+		return strings.TrimSpace(attrs[k])
+	}
+	return ""
+}
+
+// traceCodeTally — değer sayımı; top: en sık önce (eşitlikte en erken, sonra
+// değer), tekil, ≤ traceIdentityCodesMax, kırpılmış.
+type traceCodeTally struct {
+	n     map[string]int
+	first map[string]int64
+}
+
+func (t *traceCodeTally) add(v string, ts int64) {
+	v = tracechain.OneLine(v, traceIdentityCodeRunes)
+	if v == "" {
+		return
+	}
+	if t.n == nil {
+		t.n, t.first = map[string]int{}, map[string]int64{}
+	}
+	if f, ok := t.first[v]; !ok || ts < f {
+		t.first[v] = ts
+	}
+	t.n[v]++
+}
+
+func (t *traceCodeTally) top() []string {
+	if len(t.n) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(t.n))
+	for v := range t.n {
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if t.n[a] != t.n[b] {
+			return t.n[a] > t.n[b]
+		}
+		if t.first[a] != t.first[b] {
+			return t.first[a] < t.first[b]
+		}
+		return a < b
+	})
+	if len(out) > traceIdentityCodesMax {
+		out = out[:traceIdentityCodesMax]
+	}
+	return out
+}
+
+// traceOracleBizCode — SAF: Oracle satırının iş kodu (kanal: kolon önce;
+// ikisi de satırın attribute'larından).
+func traceOracleBizCode(r chstore.OracleErrorRow, col string) string {
+	if col == chstore.BusinessChannelCol {
+		if v := strings.TrimSpace(r.ChannelCode); v != "" {
+			return v
+		}
+	}
+	if len(r.AttrKeys) == 0 {
+		return ""
+	}
+	attrs := make(map[string]string, len(r.AttrKeys))
+	for i, k := range r.AttrKeys {
+		if i < len(r.AttrValues) {
+			attrs[k] = r.AttrValues[i]
+		}
+	}
+	return traceBizAttr(attrs, col)
+}
+
+// traceIdentityCodesFrom — SAF (v0.10.2519): kodlar + kaynak. Span'de varsa
+// bugünkü sonuç (kaynak span); yoksa bu trace'in Oracle satırları, o da
+// yoksa log attribute'ları (en sık önce, ≤3). Kökün trace kimliği biliniyorsa
+// başka trace'e ait satır / kayıt sayılmaz.
+func traceIdentityCodesFrom(root chstore.SpanRow, ordered []chstore.SpanRow, failing *chstore.SpanRow, col string,
+	rows []chstore.OracleErrorRow, logs []*logstore.LogRecord) ([]string, string) {
+	if out := traceIdentityCodes(root, ordered, failing, col); len(out) > 0 {
+		return out, traceCodeSrcSpan
+	}
+	tid := root.TraceID
+	var ot traceCodeTally
+	for _, r := range rows {
+		if tid != "" && r.TraceID != "" && r.TraceID != tid {
+			continue
+		}
+		ot.add(traceOracleBizCode(r, col), r.Time.UnixNano())
+	}
+	if out := ot.top(); len(out) > 0 {
+		return out, traceCodeSrcOracle
+	}
+	var lt traceCodeTally
+	for _, l := range logs {
+		if l == nil || (tid != "" && l.TraceID != "" && l.TraceID != tid) {
+			continue
+		}
+		lt.add(traceBizAttr(l.Attributes, col), l.Timestamp)
+	}
+	if out := lt.top(); len(out) > 0 {
+		return out, traceCodeSrcLog
+	}
+	return nil, ""
 }
 
 // traceEntryEndpoint — SAF: kök span'in ucu (metot + route; yoksa span adı).
@@ -216,7 +353,7 @@ func traceIdentityErr(rows []chstore.OracleErrorRow, failing *chstore.SpanRow, c
 	if best != nil {
 		m := exMsg
 		if m == "" {
-			m = short(firstLineOf(best.Body))
+			m = short(firstLineOf(logBodyMessage(best.Body)))
 		}
 		return tracechain.OneLine(bestCode, traceIdentityCodeRunes), m, traceErrSrcLog
 	}
@@ -292,8 +429,6 @@ func buildTraceIdentity(src traceIdentitySrc) *traceIdentity {
 	rf := tracechain.SpanFailure(root)
 	id := &traceIdentity{
 		Operation: tracechain.OneLine(strings.TrimSpace(src.MainOp), traceIdentityOpRunes),
-		Functions: traceIdentityCodes(root, ordered, failing, chstore.BusinessFunctionCol),
-		Channels:  traceIdentityCodes(root, ordered, failing, chstore.BusinessChannelCol),
 		Failed:    root.StatusCode == "error" || rf.HTTPCode >= 500,
 		HTTP:      rf.HTTPCode,
 		DurMs:     float64(tracechain.SpanDurNs(root)) / 1e6,
@@ -302,6 +437,8 @@ func buildTraceIdentity(src traceIdentitySrc) *traceIdentity {
 		Service:   tracechain.OneLine(root.ServiceName, traceIdentitySvcRunes),
 		Version:   tracechain.OneLine(strings.TrimSpace(src.RootVersion), traceIdentityCodeRunes),
 	}
+	id.Functions, id.FunctionSrc = traceIdentityCodesFrom(root, ordered, failing, chstore.BusinessFunctionCol, src.Oracle, src.Logs)
+	id.Channels, id.ChannelSrc = traceIdentityCodesFrom(root, ordered, failing, chstore.BusinessChannelCol, src.Oracle, src.Logs)
 	if id.Operation != "" {
 		id.OtherOps = len(src.OtherOps)
 	}

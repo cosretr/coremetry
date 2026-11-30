@@ -16,6 +16,12 @@ package api
 //     (uydurma kod yok);
 //   - kararAnyOf: her grup için KARAR'da gruptan en az bir ifade (harf
 //     duyarsız) — ör. kök başarılı döndü ama alt çağrı düştü;
+//   - kararNoClause (v0.10.2519): her grubun TÜM ifadeleri KARAR'ın aynı
+//     yan cümlesinde geçmez (ör. alt çağrının adı + çağıranın 422'si —
+//     çağıranın kodu çağrılana yüklenmez); yan cümle = nokta, virgül, noktalı
+//     virgül, iki nokta ya da "ama / ancak / fakat / but" ile ayrılan parça;
+//   - "arıza değil" (v0.10.2519, her vakada): yalnız TÜR Business hata ya da
+//     Başarılı iken yazılabilir;
 //   - log kimlikleri: fikstürün LOGLAR'ında "[Ln]" varsa cevap en az bir
 //     kimlik verir ve verdiği her kimlik fikstürde vardır; LOGLAR log
 //     olmadığını söylüyorsa cevap da söyler;
@@ -47,7 +53,15 @@ type evalChainExpect struct {
 	Identity   []string   `json:"identity,omitempty"`
 	NoCodes    bool       `json:"noCodes,omitempty"`
 	KararAnyOf [][]string `json:"kararAnyOf,omitempty"`
+	// KararNoClause — v0.10.2519: aynı yan cümlede birlikte geçmeyecek ifadeler.
+	KararNoClause [][]string `json:"kararNoClause,omitempty"`
 }
+
+// evalChainClauseSplit — yan cümle ayırıcıları (küçük harfli metinde).
+var evalChainClauseSplit = regexp.MustCompile(`[.,;:]\s|\s(?:ama|ancak|fakat|but)\s`)
+
+// evalChainFaultDenialOK — "arıza değil" diyebilen TÜR'ler.
+var evalChainFaultDenialOK = []string{"Business hata", "Başarılı"}
 
 // evalChainFixtureRefs — SAF: fikstür LOGLAR satırlarının kimlikleri.
 func evalChainFixtureRefs(user string) []string {
@@ -110,6 +124,24 @@ func evalChainFails(e *evalChainExpect, user, answer string) []string {
 			fails = append(fails, "chain: KARAR must say one of "+strings.Join(grp, " | "))
 		}
 	}
+	for _, grp := range e.KararNoClause {
+		for _, cl := range evalChainClauseSplit.Split(low, -1) {
+			all := len(grp) > 0
+			for _, g := range grp {
+				if !strings.Contains(cl, strings.ToLower(g)) {
+					all = false
+					break
+				}
+			}
+			if all {
+				fails = append(fails, "chain: KARAR puts together in one clause: "+strings.Join(grp, " + "))
+				break
+			}
+		}
+	}
+	if c.Label != "" && !slices.Contains(evalChainFaultDenialOK, c.Label) && strings.Contains(low, "arıza değil") {
+		fails = append(fails, `chain: "arıza değil" under label `+c.Label)
+	}
 	if refs := evalChainFixtureRefs(user); len(refs) > 0 {
 		if len(c.LogRefs) == 0 {
 			fails = append(fails, "chain: no decisive log row id")
@@ -149,6 +181,13 @@ func evalChainFixtureErr(c evalCase) string {
 		return "chain.identity için kanıtta İSTEK KİMLİĞİ bloğu olmalı"
 	case e.NoCodes && strings.Contains(c.User, "İSTEK KİMLİĞİ"):
 		return "chain.noCodes yalnız İSTEK KİMLİĞİ olmayan kanıtta"
+	}
+	for _, grp := range e.KararNoClause {
+		for _, g := range grp {
+			if !strings.Contains(c.User, g) {
+				return "chain.kararNoClause değeri kanıtta (user) birebir geçmeli: " + g
+			}
+		}
 	}
 	for _, q := range append(append([]string(nil), e.Quotes...), e.Identity...) {
 		if !strings.Contains(c.User, q) {

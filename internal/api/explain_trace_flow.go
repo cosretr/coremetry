@@ -12,6 +12,18 @@ package api
 // kritik yolun kökten en büyük paylı adıma kadarki span'leridir. En büyük paylı
 // adım ayrıca Slowest'ta; UI onu yalnız yavaşlık / zaman aşımında ya da pay
 // ≥%50 iken gösterir.
+//
+// v0.10.2519 (operatör-bildirimli, prod'un ilk gerçek cevapları):
+//   - Satır metni: çağrılan BİR kez (çözülmüş servis adı, yoksa host); işlem
+//     metot + TAM yol (host yok, ok yok). Sunucu normal uzunlukta kesmez (kart
+//     sarar); yalnız traceFlowOpRunes'u aşan metin ORTADAN kesilir ki yolun
+//     sonu okunsun. Giriş satırı ve en yavaş adım satırı da aynı kural.
+//   - İstek başarısızken (kök hata ya da HTTP ≥ 400) hata zinciri yoksa
+//     (çocuk span'lerin hiçbiri hatalı değil) kritik yoldaki en derin
+//     BAŞARISIZ span hatanın kaynağı olarak işaretlenir; onun kritik yoldaki
+//     tek baskın (süresinin ≥ yarısı) çağrısı başarılıysa o satıra
+//     okUnderFail notu düşer ve modelin kanıtına tek satır girer
+//     (traceOkUnderFailLine).
 
 import (
 	"fmt"
@@ -23,7 +35,7 @@ import (
 
 const (
 	traceFlowMax      = 5
-	traceFlowOpRunes  = 80
+	traceFlowOpRunes  = 160 // v0.10.2519 — 80 → 160; aşan metin ortadan kesilir
 	traceFlowSvcRunes = 48
 )
 
@@ -38,6 +50,9 @@ type traceEvFlow struct {
 	DurMs     float64 `json:"durMs"`
 	ErrOrigin bool    `json:"errOrigin,omitempty"` // hatanın kaynağı
 	Skip      int     `json:"skip,omitempty"`      // bu satırdan önce atlanan ara satır
+	// OkUnderFail — v0.10.2519: bu çağrı başarılı döndü ama onu yapan istek
+	// (ErrOrigin satırı) hata döndü; UI satıra sessiz not düşer.
+	OkUnderFail bool `json:"okUnderFail,omitempty"`
 }
 
 // traceEvSlowest — en büyük paylı adım.
@@ -63,9 +78,74 @@ func traceFlowResult(sp chstore.SpanRow) (string, bool) {
 	return "OK", false
 }
 
+// traceSpanReqFailed — SAF (v0.10.2519): istek anlamında başarısız mı
+// (durum hata ya da HTTP ≥ 400).
+func traceSpanReqFailed(sp chstore.SpanRow) bool {
+	return sp.StatusCode == "error" || tracechain.SpanFailure(sp).HTTPCode >= 400
+}
+
+// traceFlowPath — SAF: span'in TAM yolu (url.full → url.path → http.target
+// sorgusuz → route); yoksa "".
+func traceFlowPath(sp chstore.SpanRow) string {
+	if _, p := tracechain.URLHostPath(tracechain.SpanAttr(sp, "url.full", "http.url")); p != "" {
+		return p
+	}
+	if p := tracechain.SpanAttr(sp, "url.path"); p != "" {
+		return p
+	}
+	if t := tracechain.SpanAttr(sp, "http.target"); t != "" {
+		if i := strings.IndexAny(t, "?#"); i >= 0 {
+			t = t[:i]
+		}
+		if t != "" {
+			return t
+		}
+	}
+	return strings.TrimSpace(sp.HTTPRoute)
+}
+
+// traceFlowOp — SAF (v0.10.2519): satırın işlem metni — metot + TAM yol;
+// yol yoksa span adı, içinden çağrılanın adı / host'u soyulmuş (çağrılan
+// satırda bir kez, To'da yazılır).
+func traceFlowOp(sp chstore.SpanRow, strip ...string) string {
+	method := strings.TrimSpace(sp.HTTPMethod)
+	if method == "" {
+		method = tracechain.SpanAttr(sp, "http.request.method", "http.method")
+	}
+	if p := traceFlowPath(sp); p != "" {
+		if method != "" {
+			return method + " " + p
+		}
+		return p
+	}
+	name := strings.TrimSpace(sp.Name)
+	for _, s := range strip {
+		if s = strings.TrimSpace(s); s != "" && strings.Contains(name, s) {
+			if n := strings.Join(strings.Fields(strings.ReplaceAll(name, s, " ")), " "); n != "" {
+				name = n
+			}
+		}
+	}
+	return name
+}
+
+// traceFlowMid — SAF: tek satır; max rune'u aşarsa ORTADAN kesilir (baş ⅓,
+// son ⅔ kalır — yolun sonu okunur).
+func traceFlowMid(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	r := []rune(s)
+	if len(r) <= max || max < 3 {
+		return s
+	}
+	head := max / 3
+	tail := max - head - 1
+	return string(r[:head]) + "…" + string(r[len(r)-tail:])
+}
+
 // traceFlowRows — SAF: çağrı sırasındaki span'lerden satırlar. sourceID =
-// hatanın kaynağı span'i ("" = yok).
-func traceFlowRows(path []chstore.SpanRow, byID map[string]chstore.SpanRow, sourceID string) []traceEvFlow {
+// hatanın kaynağı span'i ("" = yok); okUnderID = başarılı dönen baskın
+// alt çağrı (v0.10.2519; "" = yok).
+func traceFlowRows(path []chstore.SpanRow, byID map[string]chstore.SpanRow, sourceID, okUnderID string) []traceEvFlow {
 	var rows []traceEvFlow
 	for i := 0; i < len(path); i++ {
 		sp := path[i]
@@ -75,10 +155,15 @@ func traceFlowRows(path []chstore.SpanRow, byID map[string]chstore.SpanRow, sour
 		switch kind {
 		case "client", "producer":
 			row.From = sp.ServiceName
+			p := tracechain.PeerOf(sp)
 			if i+1 < len(path) && path[i+1].ParentSpanID == sp.SpanID && isEntrySpanKind(path[i+1].Kind) {
 				// çağrılan tarafın giriş span'i aynı satıra katılır
 				callee := path[i+1]
-				row.To, row.Op = callee.ServiceName, tracechain.HopLabel(tracechain.Hop{Span: callee})
+				row.To = callee.ServiceName
+				row.Op = traceFlowOp(callee)
+				if traceFlowPath(callee) == "" && traceFlowPath(sp) != "" { // çağrılan yol taşımıyorsa çağıranın metot + yolu
+					row.Op = traceFlowOp(sp)
+				}
 				res, failed := traceFlowResult(callee)
 				cres, cfailed := traceFlowResult(sp)
 				if !failed && cfailed { // çağrılan cevap vermeden düştü (timeout, bağlantı)
@@ -86,6 +171,7 @@ func traceFlowRows(path []chstore.SpanRow, byID map[string]chstore.SpanRow, sour
 				}
 				row.Result, row.Failed = res, failed
 				row.ErrOrigin = callee.SpanID == sourceID || sp.SpanID == sourceID
+				row.OkUnderFail = okUnderID != "" && (callee.SpanID == okUnderID || sp.SpanID == okUnderID)
 				if callee.SpanID == sourceID {
 					row.SpanID = callee.SpanID
 				}
@@ -93,27 +179,30 @@ func traceFlowRows(path []chstore.SpanRow, byID map[string]chstore.SpanRow, sour
 				rows = append(rows, row)
 				continue
 			}
-			p := tracechain.PeerOf(sp)
 			row.To = p.Target
-			row.Op = tracechain.HopLabel(tracechain.Hop{Span: sp, Peer: p})
+			row.Op = traceFlowOp(sp, p.Target)
 		case "server", "consumer":
 			if par, ok := byID[sp.ParentSpanID]; ok && par.ServiceName != sp.ServiceName {
 				row.From = par.ServiceName
 			}
 			row.To = sp.ServiceName
-			row.Op = tracechain.HopLabel(tracechain.Hop{Span: sp})
+			row.Op = traceFlowOp(sp)
 		default:
 			row.From = sp.ServiceName
-			row.Op = tracechain.OneLine(sp.Name, traceFlowOpRunes)
+			row.Op = sp.Name
 		}
 		row.Result, row.Failed = traceFlowResult(target)
 		row.ErrOrigin = sp.SpanID == sourceID
+		row.OkUnderFail = okUnderID != "" && sp.SpanID == okUnderID
 		rows = append(rows, row)
 	}
 	for i := range rows {
 		rows[i].From = tracechain.OneLine(rows[i].From, traceFlowSvcRunes)
 		rows[i].To = tracechain.OneLine(rows[i].To, traceFlowSvcRunes)
-		rows[i].Op = tracechain.OneLine(rows[i].Op, traceFlowOpRunes)
+		rows[i].Op = traceFlowMid(rows[i].Op, traceFlowOpRunes)
+		if rows[i].ErrOrigin {
+			rows[i].Failed = true // kaynak tanım gereği başarısız (ör. kök HTTP 422)
+		}
 	}
 	return rows
 }
@@ -130,6 +219,31 @@ func traceFlowCap(rows []traceEvFlow) []traceEvFlow {
 	return out
 }
 
+// traceOkUnderChild — SAF (v0.10.2519): path[fi]'nin kritik yoldaki tek
+// baskın çağrısı (aynı servisin iç adımlarından geçerek ilk CLIENT /
+// PRODUCER span'i; süresi path[fi]'nin ≥ yarısı) başarılıysa indeksi, yoksa -1.
+// Çağrılanın giriş span'i yolda hemen ardındaysa o da başarılı olmalı.
+func traceOkUnderChild(path []chstore.SpanRow, fi int) int {
+	f := path[fi]
+	for j := fi + 1; j < len(path); j++ {
+		sp := path[j]
+		if tracechain.KindRank(sp.Kind) == 0 {
+			if sp.ServiceName == f.ServiceName && !isEntrySpanKind(sp.Kind) {
+				continue
+			}
+			return -1
+		}
+		if traceSpanReqFailed(sp) || 2*tracechain.SpanDurNs(sp) < tracechain.SpanDurNs(f) {
+			return -1
+		}
+		if j+1 < len(path) && path[j+1].ParentSpanID == sp.SpanID && isEntrySpanKind(path[j+1].Kind) && traceSpanReqFailed(path[j+1]) {
+			return -1
+		}
+		return j
+	}
+	return -1
+}
+
 // buildTraceFlow — SAF: NE OLDU satırları + en büyük paylı adım.
 func buildTraceFlow(spans []chstore.SpanRow, chain tracechain.Chain, crit tracechain.CriticalPath) ([]traceEvFlow, *traceEvSlowest) {
 	if len(spans) == 0 {
@@ -139,36 +253,94 @@ func buildTraceFlow(spans []chstore.SpanRow, chain tracechain.Chain, crit tracec
 	for _, sp := range spans {
 		byID[sp.SpanID] = sp
 	}
+	root := traceRootSpan(spans)
+	reqFailed := traceSpanReqFailed(root)
 	var path []chstore.SpanRow
-	sourceID := ""
+	sourceID, okUnderID := "", ""
 	if chain.OK && len(chain.Hops) > 0 {
 		for i := len(chain.Hops) - 1; i >= 0; i-- { // kök → kaynak
 			path = append(path, chain.Hops[i].Span)
 		}
 		sourceID = chain.Origin.Span.SpanID
 	} else if crit.OK && len(crit.Steps) > 0 {
-		last := len(crit.Steps) - 1
-		if crit.Top >= 0 && crit.Top < len(crit.Steps) {
-			last = crit.Top
-		}
-		for i := 0; i <= last; i++ {
-			if sp, ok := byID[crit.Steps[i].SpanID]; ok {
-				path = append(path, sp)
+		var full []chstore.SpanRow
+		for _, st := range crit.Steps {
+			if sp, ok := byID[st.SpanID]; ok {
+				full = append(full, sp)
 			}
 		}
-	} else {
-		path = []chstore.SpanRow{traceRootSpan(spans)}
+		last := len(full) - 1
+		if crit.Top >= 0 && crit.Top < len(crit.Steps) {
+			last = min(crit.Top, last)
+		}
+		if reqFailed { // v0.10.2519 — zincir yok ama istek başarısız
+			fi := -1
+			for i, sp := range full {
+				if traceSpanReqFailed(sp) {
+					fi = i
+				}
+			}
+			if fi >= 0 {
+				sourceID = full[fi].SpanID
+				last = max(last, fi)
+				if ci := traceOkUnderChild(full, fi); ci >= 0 {
+					okUnderID = full[ci].SpanID
+					end := ci
+					if ci+1 < len(full) && full[ci+1].ParentSpanID == full[ci].SpanID && isEntrySpanKind(full[ci+1].Kind) {
+						end = ci + 1
+					}
+					last = max(last, end)
+				}
+			}
+		}
+		if last >= 0 {
+			path = full[:last+1]
+		}
 	}
-	rows := traceFlowCap(traceFlowRows(path, byID, sourceID))
+	if len(path) == 0 {
+		path = []chstore.SpanRow{root}
+		if reqFailed && sourceID == "" {
+			sourceID = root.SpanID
+		}
+	}
+	rows := traceFlowCap(traceFlowRows(path, byID, sourceID, okUnderID))
 	var slow *traceEvSlowest
 	if top, ok := crit.TopStep(); ok && len(crit.Steps) >= traceCritMinSteps {
 		if sp, ok := byID[top.SpanID]; ok {
-			r := traceFlowRows([]chstore.SpanRow{sp}, byID, sourceID)
+			r := traceFlowRows([]chstore.SpanRow{sp}, byID, sourceID, "")
 			if len(r) == 1 {
-				r[0].Op = tracechain.OneLine(top.TargetLabel(), traceFlowOpRunes)
 				slow = &traceEvSlowest{traceEvFlow: r[0], SharePct: int(top.Share*100 + 0.5)}
 			}
 		}
 	}
 	return rows, slow
+}
+
+// traceOkUnderFailHead — modelin kanıtına giren satırın sabit başı.
+const traceOkUnderFailHead = "ALT ÇAĞRI BAŞARILI, ÜST İSTEK HATALI:"
+
+// traceOkUnderFailLine — SAF (v0.10.2519): okUnderFail satırı varsa modelin
+// kanıtına giren tek satır ("\n\n" ile biter); yoksa "".
+// "ALT ÇAĞRI BAŞARILI, ÜST İSTEK HATALI: core-api POST /x HTTP 200 · bff POST /y HTTP 422"
+func traceOkUnderFailLine(rows []traceEvFlow) string {
+	var child, origin *traceEvFlow
+	for i := range rows {
+		switch {
+		case rows[i].OkUnderFail && child == nil:
+			child = &rows[i]
+		case rows[i].ErrOrigin && origin == nil:
+			origin = &rows[i]
+		}
+	}
+	if child == nil || origin == nil {
+		return ""
+	}
+	who := func(r *traceEvFlow) string {
+		s := r.To
+		if s == "" {
+			s = r.From
+		}
+		return strings.TrimSpace(strings.Join(strings.Fields(s+" "+r.Op+" "+r.Result), " "))
+	}
+	return traceOkUnderFailHead + " " + who(child) + " · " + who(origin) + "\n\n"
 }

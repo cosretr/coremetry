@@ -27,4 +27,18 @@ describe('TraceChainBody (TR)', () => {
       expect(h).toContain(s);
     }
   });
+
+  it('v0.10.2519 — alt çağrı başarılı notu TR', () => {
+    const view: TraceEvidenceView = {
+      ...VIEW,
+      identity: { channelCodes: ['0417'], failed: false, http: 422, durMs: 1920 },
+      flow: [
+        { spanId: 'r1', to: 'transfer-bff', op: 'POST /mobile/v2/transfer/updateTransfer/execute', result: 'HTTP 422', failed: true, durMs: 1920, errOrigin: true },
+        { spanId: 'r2', from: 'transfer-bff', to: 'core-host.example.net', op: 'POST /CORE/rest/transfer/updateTransferExecute', result: 'HTTP 200', failed: false, durMs: 1820, okUnderFail: true },
+      ],
+    };
+    const h = renderToStaticMarkup(<MemoryRouter><TraceChainBody text={'Bağımlılık hatası\nKARAR: a.'} busy={false} view={view} traceId="t" /></MemoryRouter>);
+    expect(h).toContain('yanıt başarılı (HTTP 200) ama üstteki istek hata döndü');
+    expect(h).toMatch(/data-tc-id="channel"><span class="mono ">0417/);
+  });
 });

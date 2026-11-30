@@ -35,6 +35,15 @@ Belirleyici satır: yok
 Sonraki adım:
 - notify-api'nin kuyruk bağlantısına ve o anki durumuna bakın.
 - transfer-api'de bildirim hatasını kaydedip yeniden deneme kuyruğuna alın.`,
+	"trace-chain-child-ok-root-4xx": `Bağımlılık hatası
+KARAR: TRANSFER_UPDATE_EXECUTE işlemi (fonksiyon kodu FN7310, kanal 0417), transfer-bff'nin transfer güncelleme isteği olarak 1.92 s sonra HTTP 422 ile bitti. transfer-bff'nin core-host.example.net çağrısı 1.82 s sürdü ve HTTP 200 ile başarılı yanıt verdi; ancak yanıt TRX-2207 hata kodunu ve "posting engine unavailable" mesajını taşıyordu. transfer-bff bu yanıtı kendi 422 koduna çevirdi.
+
+Bu bir bağımlılık arızası: çekirdek taraftaki kayıt motoru o an kullanılamıyordu ve hata HTTP düzeyinde değil yanıtın içinde döndü. transfer-bff'nin kendi işlemesi yalnız 100 ms sürdü; sürenin büyük kısmı bu çağrıyı beklemekle geçti, yani sorun transfer-bff'nin kendisinde değil.
+LOGLAR: 2 satır var: transfer-bff hata kodunu ve mesajını ERROR olarak yazıyor; diğer satır isteğin girişi.
+Belirleyici satır: L1
+Sonraki adım:
+- Çekirdek servisteki kayıt motorunun o anki durumuna bakın.
+- transfer-bff'de bu hata kodunu ayrıca izleyip kullanıcıya anlaşılır bir mesaj dönün.`,
 }
 
 // TestTraceChainFixturesGradeIdealAnswers — v0.10.2511: her zincir
@@ -63,8 +72,8 @@ func TestTraceChainFixturesGradeIdealAnswers(t *testing.T) {
 			t.Errorf("%s: bölümlü / etiketsiz cevap geçmemeli", c.ID)
 		}
 	}
-	if n != 3 {
-		t.Fatalf("3 zincir fikstürü bekleniyor, %d", n)
+	if n != 4 {
+		t.Fatalf("4 zincir fikstürü bekleniyor, %d", n)
 	}
 }
 
@@ -78,6 +87,7 @@ func TestEvalChainFails(t *testing.T) {
 		byID[c.ID] = c
 	}
 	idc, noc, okc := byID["trace-chain-business-identity"], byID["trace-chain-no-identity"], byID["trace-chain-root-ok-child-failed"]
+	c4 := byID["trace-chain-child-ok-root-4xx"] // v0.10.2519
 	for name, x := range map[string]struct {
 		c         evalCase
 		ans, want string
@@ -92,6 +102,9 @@ func TestEvalChainFails(t *testing.T) {
 		"üç paragraf":       {noc, strings.Replace(chainIdeal[noc.ID], "Çağrı 42 ms", "\n\nÇağrı 42 ms", 1), "paragraphs"},
 		"sonraki adım yok":  {noc, chainIdeal[noc.ID][:strings.Index(chainIdeal[noc.ID], "\nSonraki adım")], "next step missing"},
 		"yanlış etiket":     {noc, strings.Replace(chainIdeal[noc.ID], "Bağımlılık hatası\n", "Business hata\n", 1), "label"},
+		// v0.10.2519 — çağıranın 422'si alt çağrıya yüklenmez; iş dışı TÜR'de "arıza değil" yok.
+		"422 alt çağrıda":       {c4, strings.Replace(chainIdeal[c4.ID], "HTTP 200 ile başarılı yanıt verdi", "HTTP 422 döndürdü", 1), "one clause: core-host.example.net + 422"},
+		"çelişkili arıza değil": {c4, strings.Replace(chainIdeal[c4.ID], "Bu bir bağımlılık arızası:", "Bu bir arıza değil, bağımlılık hatası:", 1), `"arıza değil" under label Bağımlılık hatası`},
 	} {
 		f := strings.Join(evalChainFails(x.c.Expect.Chain, x.c.User, x.ans), " | ")
 		if !strings.Contains(f, x.want) {

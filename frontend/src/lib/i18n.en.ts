@@ -1241,6 +1241,7 @@ export const EN: Record<string, string> = {
   'ai.tc.id.result': 'Result',
   'ai.tc.flow': 'What happened',
   'ai.tc.flow.origin': 'error source',
+  'ai.tc.flow.okUnderFail': 'response was successful ({result}) but the caller failed',
   'ai.tc.flow.client': 'client',
   'ai.tc.flow.skipped': '… {n} more steps',
   'ai.tc.flow.slowest': 'slowest step · {n}% of root duration',

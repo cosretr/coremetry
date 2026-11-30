@@ -34,6 +34,9 @@ const LIST = { margin: '4px 0 0', paddingLeft: 20 } as const;
 // yazısının fontunda") — bölüm gövdeleri .cx-evidence'ın küçük (fs-xs, soluk) yazısını değil, karar
 // metninin boyutunu ve rengini kullanır. Bölüm etiketi küçük kalır.
 const SECTION = { fontSize: 'inherit', color: 'inherit' } as const;
+// v0.10.2519 (operatör: satır "core-host… → /APP/rest/for…" diye kesiliyordu) — sunucu tam yolu verir
+// (yalnız ≥160 karakterde ortadan keser); boşluksuz uzun yol kartta sarar.
+const OP = { overflowWrap: 'anywhere' } as const;
 
 function FlowRow({ r, tag }: { r: TraceEvidenceFlow; tag?: string }) {
   const tr = useT();
@@ -43,9 +46,10 @@ function FlowRow({ r, tag }: { r: TraceEvidenceFlow; tag?: string }) {
       {tag && <><span className="chip">{tag}</span>{' '}</>}
       <b>{r.from || tr('ai.tc.flow.client')}</b>
       {r.to && r.to !== r.from ? <> → <b>{r.to}</b></> : null}
-      {' · '}<span className="mono">{r.op}</span>
+      {' · '}<span className="mono" style={OP}>{r.op}</span>
       {' · '}<span className={errCls(r.failed)}>{r.result}</span>
       {' · '}{fmtTraceMs(r.durMs)}
+      {r.okUnderFail && <div className="field-hint" data-tc-okunder="">{fill(tr('ai.tc.flow.okUnderFail'), { result: r.result })}</div>}
     </>
   );
 }

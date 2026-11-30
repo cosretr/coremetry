@@ -26,6 +26,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"sort"
@@ -36,6 +37,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/logstore"
 	"github.com/cilcenk/coremetry/internal/promptfmt"
 	"github.com/cilcenk/coremetry/internal/stackparse"
+	"github.com/cilcenk/coremetry/internal/templater"
 )
 
 const (
@@ -480,9 +482,9 @@ func selectTraceLogs(logs []*logstore.LogRecord, focus map[string]bool, lim trac
 		if kf != "" {
 			line += " | " + kf
 		}
-		body := l.Body
+		body := logBodyMessage(l.Body) // v0.10.2519 — JSON zarfı yerine mesaj (kart satırı ve LOGLAR)
 		if g.stackFromBdy {
-			body = stackparse.MessageHead(l.Body)
+			body = stackparse.MessageHead(body)
 		}
 		line += " | " + logOneLine(truncate(body, lim.BodyBytes))
 		stackPart := ""
@@ -618,6 +620,43 @@ func diversifyByService(in []*traceLogGroup) []*traceLogGroup {
 		i = j
 	}
 	return out
+}
+
+// logBodyMessage — SAF (v0.10.2519, operatör-bildirimli: belirleyici satır
+// `{ "@timestamp" : …, "@version":"1", "message":"Error Code: …` zarfını
+// basıyor, mesaj kesimde kayboluyordu). Gövde bir JSON NESNESİ ise mesaj
+// alanı: message / msg / log (templater.TemplateSource — desen ekranının
+// aynı okuması), yoksa error.message (düz anahtar ya da iç içe "error"
+// nesnesi). Mesaj alanı yoksa ya da gövde JSON değilse gövde AYNEN.
+func logBodyMessage(body string) string {
+	if m := templater.TemplateSource(body); m != body {
+		return m
+	}
+	t := strings.TrimSpace(body)
+	if len(t) < 2 || t[0] != '{' || t[len(t)-1] != '}' {
+		return body
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal([]byte(t), &obj) != nil {
+		return body
+	}
+	str := func(raw json.RawMessage) string {
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			return strings.TrimSpace(s)
+		}
+		return ""
+	}
+	if s := str(obj["error.message"]); s != "" {
+		return s
+	}
+	var inner map[string]json.RawMessage
+	if json.Unmarshal(obj["error"], &inner) == nil {
+		if s := str(inner["message"]); s != "" {
+			return s
+		}
+	}
+	return body
 }
 
 func firstLineOf(s string) string {

@@ -465,11 +465,14 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	identity := buildTraceIdentity(traceIdentitySrc{Spans: allSpans, Chain: chain, MainOp: mainOp, OtherOps: otherOps,
 		RootVersion: rootVersion, Oracle: oracleRowsRead, Logs: logsRead, Names: bizCodesSvc.Name})
 	critHead, critTop := traceCriticalHead(crit)
+	// v0.10.2519 — NE OLDU satırları kanıttan ÖNCE: alt çağrı başarılı / üst
+	// istek hatalı ise model bunu çıkarsamak zorunda kalmasın (tek satır).
+	flow, slowest := buildTraceFlow(allSpans, chain, crit)
 	// v0.10.2505 — kanıt bayt bütçesi (trace_explain_budget.go): toplam
 	// traceExplainEvidenceBudgetBytes'ı aşarsa span listesi, loglar, event ve
 	// Oracle blokları sığdırılır; zincir ve kritik yol AYNEN. Altındaysa
 	// kanıt bayt bayt eskisi (fitTraceEvidence dokunmaz).
-	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, Identity: identity.Block(), ChainBlock: chainBlock, CritHead: critHead,
+	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, Identity: identity.Block(), ChainBlock: chainBlock, OkUnderFail: traceOkUnderFailLine(flow), CritHead: critHead,
 		Spans: spans, Keep: traceBudgetKeep(allSpans, chain, crit),
 		Events: evd.Block(), LogsPrefix: tl.Prefix, Logs: logsBlock, Reselect: tl.Reselect, Oracle: oracleBlock}
 	if narrative {
@@ -511,7 +514,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 		Oracle: oracleRowsRead, MainOp: mainOp})
 	// v0.10.2511 — zincir kartının kod-çizimli parçaları (model metninden değil).
 	view.Identity = identity
-	view.Flow, view.Slowest = buildTraceFlow(allSpans, chain, crit)
+	view.Flow, view.Slowest = flow, slowest
 	if traceExplainChainOn() {
 		view.Style = chstore.TraceExplainChain
 	}

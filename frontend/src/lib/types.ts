@@ -8690,6 +8690,8 @@ export interface TraceEvidenceIdentity {
   operation?: string; otherOps?: number; functionCodes?: string[]; channelCodes?: string[];
   /** v0.10.2514 — iş kodları sözlüğü adları, kodlarla aynı sıra ("" = ad yok); hiç ad yoksa alan yok. */
   functionNames?: string[]; channelNames?: string[];
+  /** v0.10.2519 — kodun kaynağı (span | oracle | log); UI göstermez. */
+  functionSource?: string; channelSource?: string;
   errorCode?: string; errorMsg?: string; errorSource?: string;
   failed: boolean; http?: number; durMs?: number; env?: string; endpoint?: string; service?: string; version?: string;
 }
@@ -8697,6 +8699,8 @@ export interface TraceEvidenceIdentity {
 export interface TraceEvidenceFlow {
   spanId: string; from?: string; to?: string; op: string; result: string; failed: boolean; durMs: number;
   errOrigin?: boolean; skip?: number; sharePct?: number;
+  /** v0.10.2519 — bu çağrı başarılı döndü ama onu yapan istek (errOrigin satırı) hata döndü. */
+  okUnderFail?: boolean;
 }
 /** v0.10.2483 — kritik yol satırı (en büyük paylı adım önce, kök son). */
 export interface TraceEvidenceStep {

@@ -62,8 +62,11 @@ type traceEvidenceParts struct {
 	// ≤600 bayt, AYNEN kalır; "" = iş kimliği yok, kanıt bayt bayt eski).
 	Identity   string
 	ChainBlock string // AYNEN kalır
-	CritHead   string // AYNEN kalır
-	Spans      []chstore.SpanRow
+	// OkUnderFail — v0.10.2519: "ALT ÇAĞRI BAŞARILI, ÜST İSTEK HATALI" satırı
+	// (explain_trace_flow.go; "" = yok). Zincir bloğunun altında, AYNEN kalır.
+	OkUnderFail string
+	CritHead    string // AYNEN kalır
+	Spans       []chstore.SpanRow
 	// Keep — her durumda yazılan span kimlikleri (kök, zincir halkaları,
 	// kritik yol adımları).
 	Keep map[string]bool
@@ -93,7 +96,7 @@ type traceEvidenceFit struct {
 
 // traceEvidenceUser — SAF: kanıt metninin tek montajı (bütçeli ve bütçesiz).
 func traceEvidenceUser(p traceEvidenceParts, analyzed int, payload, tail string) string {
-	return p.Identity + p.ChainBlock + p.CritHead + traceExplainUser(p.ID, analyzed, p.TotalSpans, payload, tail)
+	return p.Identity + p.ChainBlock + p.OkUnderFail + p.CritHead + traceExplainUser(p.ID, analyzed, p.TotalSpans, payload, tail)
 }
 
 // traceEvidenceBudget — yürürlükteki bütçe. TEST DİKİŞİ: prod'da hep
@@ -116,7 +119,7 @@ func fitTraceEvidence(p traceEvidenceParts, current string, budget int) (traceEv
 		oracle = p.OracleBase()
 	}
 	// Sabit kısım: zincir + kritik yol + başlık / çit + event + Oracle + kuyruk + not.
-	fixed := len(p.Identity) + len(p.ChainBlock) + len(p.CritHead) + len(events) + len(oracle) + len(p.Tail) + len(traceBudgetNoteFmt) + 320
+	fixed := len(p.Identity) + len(p.ChainBlock) + len(p.OkUnderFail) + len(p.CritHead) + len(events) + len(oracle) + len(p.Tail) + len(traceBudgetNoteFmt) + 320
 	rest := max(budget-fixed, traceBudgetMinSpanBytes)
 	out := traceEvidenceFit{}
 	logs := p.Logs

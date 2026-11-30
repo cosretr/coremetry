@@ -155,4 +155,33 @@ describe('traceChain', () => {
     // Log okunduysa modelin cümlesi durur.
     expect(html(TEXT, VIEW)).toContain('4 satır tek akışı gösteriyor');
   });
+
+  // v0.10.2519 (operatör-bildirimli, prod): BFF 422, tek alt çağrı HTTP 200 ama yanıtı hata kodu taşıyor.
+  it('alt çağrı 200, üst istek 422: kanal satırı, kaynak kök, alt çağrı notu, tam yol, log mesajı', () => {
+    const h = html('Bağımlılık hatası\nKARAR: a.\nLOGLAR: b.\nBelirleyici satır: L1\nSonraki adım:\n- c.', CHILD_OK);
+    expect(h).toMatch(/data-tc-id="channel"><span class="mono ">0417/);
+    expect(h).toMatch(/data-tc-id="function"><span class="mono ">FN7310/);
+    expect(h).toMatch(/data-tc-flowrow="1"><span class="chip" data-tc-origin="">error source<\/span>/);
+    expect(h).toContain('response was successful (HTTP 200) but the caller failed');
+    expect(h.match(/data-tc-okunder/g)).toHaveLength(1);
+    expect(h).toContain('POST /CORE/rest/transfer/updateTransferExecute');
+    expect(h.match(/core-host\.example\.net/g)).toHaveLength(1); // çağrılan bir kez
+    expect(h).toContain(`POST ${LONG_PATH}`); // kesilmez
+    expect(h).toMatch(/<ul[^>]*data-tc-decisive=""><li>.*ERROR<\/span> · Error Code: <code[^>]*>TRX-2207<\/code> – Error Message: posting engine rejected the transfer update<\/li>/);
+    expect(h).not.toContain('@timestamp');
+  });
 });
+
+const LONG_PATH = '/mobile/v2/transfer/updateTransfer/execute';
+const CHILD_OK: TraceEvidenceView = {
+  style: 'zincir', spans: 2, totalSpans: 2, logRows: 1, logState: 'rows', oracleRows: 1, rootMs: 1920, fallback: 'x',
+  identity: { operation: 'TRANSFER_UPDATE_EXECUTE', functionCodes: ['FN7310'], channelCodes: ['0417'], functionSource: 'log', channelSource: 'oracle',
+    errorCode: 'TRX-2207', errorMsg: 'posting engine rejected the transfer update', failed: false, http: 422, durMs: 1920, env: 'prod',
+    endpoint: `POST ${LONG_PATH}`, service: 'transfer-bff', version: '3.8.1' },
+  flow: [
+    { spanId: 'r1', to: 'transfer-bff', op: `POST ${LONG_PATH}`, result: 'HTTP 422', failed: true, durMs: 1920, errOrigin: true },
+    { spanId: 'r2', from: 'transfer-bff', to: 'core-host.example.net', op: 'POST /CORE/rest/transfer/updateTransferExecute', result: 'HTTP 200', failed: false, durMs: 1820, okUnderFail: true },
+  ],
+  logIndex: [{ id: 'L1', tsNs: TS, service: 'transfer-bff', level: 'ERROR', key: 'Error Code: TRX-2207 – Error Message: posting engine rejected the transfer update' }],
+  logsReviewed: { total: 1, sent: 1 },
+};
