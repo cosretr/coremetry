@@ -130,6 +130,41 @@ describe('useStickToBottomState (kap yeniden kurulunca ve içerik geç oturunca)
     a.el.remove();
   });
 
+  // v0.10.2507 — operatör: ikinci trace açıklamasında sohbet en aşağıda açılmıyor.
+  it('pin() sonrası: içerik büyürken gelen "yukarı" ara konum yapışmayı kapatmaz, dibe inilir', () => {
+    const a = box(1000);
+    const ref = { current: a.el as HTMLElement | null };
+    const h = renderHook(ref, { initialProps: { d: 0 } });
+    a.el.scrollTop = 0; // kullanıcı uzun cevabı baştan okuyor
+    scroll(a.el);
+    expect(h.result.current.atBottom).toBe(false);
+    act(() => { h.result.current.pin(); }); // yeni soru gönderildi: uzak mesafe → anlık iniş
+    expect(a.el.scrollTop).toBe(900);
+    a.grow(1600); // yeni tur çizildi
+    h.rerender({ d: 1 });
+    expect(a.el.scrollTop).toBe(1500);
+    a.el.scrollTop = 900; // eski hedefe giden animasyonun ara konumu
+    scroll(a.el);
+    expect(a.el.scrollTop).toBe(1500);
+    expect(h.result.current.atBottom).toBe(true);
+    a.el.remove();
+  });
+
+  it('pin() koruması kullanıcının kendi girdisiyle biter: tekerlekle yukarı kaydıran yerinde kalır', () => {
+    const a = box(1000);
+    const ref = { current: a.el as HTMLElement | null };
+    const h = renderHook(ref, { initialProps: { d: 0 } });
+    act(() => { h.result.current.pin(); });
+    act(() => { a.el.dispatchEvent(new Event('wheel')); });
+    a.el.scrollTop = 300;
+    scroll(a.el);
+    expect(h.result.current.atBottom).toBe(false);
+    a.grow(1400);
+    h.rerender({ d: 1 });
+    expect(a.el.scrollTop).toBe(300);
+    a.el.remove();
+  });
+
   it('kap yeniden kurulunca (çekmece kapatılıp açıldı) yukarı kaydırılmış eski durum taşınmaz: dipten başlar', () => {
     const a = box(1000);
     const ref = { current: a.el as HTMLElement | null };

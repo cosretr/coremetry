@@ -233,7 +233,9 @@ describe('↓ En alta', () => {
     const jump = button(document.body, 'En alta in')!;
     expect(jump).toBeTruthy();
     await act(async () => { jump.click(); });
-    expect(scrollTo).toHaveBeenCalled();
+    // v0.10.2507 — bir ekran boyundan uzun iniş anlık (smooth animasyon içerik büyümesiyle yarışıyordu).
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(log.scrollTop).toBe(2000);
     expect(button(document.body, 'En alta in')).toBeUndefined();
   });
 });

@@ -20,6 +20,17 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 // yeniden açıldı) konumunu zaten yitirmiştir, dipten başlar; yapışıkken
 // içerik boyu değişirse (ResizeObserver) dibe yeniden inilir.
 
+// v0.10.2507 (operatör: "bir trace açıkladım, başka bir trace'i açıklayınca
+// sohbet en aşağıda açılmıyor") — pin() koruması. Uzun bir cevabı yukarıdan
+// okuyan kullanıcı yeni soru gönderince pin() uzun bir smooth iniş başlatıyordu;
+// iniş sürerken yeni tur çizilip içerik büyüyor, animasyonun eski hedefe giden
+// ara konumu "yukarı hareket" okunup yapışmayı kapatıyordu: sohbet eski dipte
+// kalıyor, yeni cevap görünmüyordu. Artık (1) bir ekran boyundan uzun iniş
+// ANLIK, (2) pin()'den sonraki kısa pencerede yukarı hareket yapışmayı
+// kapatmaz, dibe yeniden inilir; pencereyi yalnız kullanıcının kendi girdisi
+// (tekerlek, dokunma, tuş, işaretçi) erken bitirir.
+export const PIN_GUARD_MS = 1500;
+
 /** Dibe bu kadar px yakınsa "dipte" sayılır (son satırın yarısı payı). */
 export const STICK_THRESHOLD_PX = 48;
 
@@ -85,6 +96,7 @@ export function useStickToBottomState(ref: RefObject<HTMLElement | null>, deps: 
   // öğrenilmiyordu (yukarı kaydıran operatör yine dibe fırlatılırdı).
   const unbindRef = useRef<(() => void) | null>(null);
   const lastTop = useRef(0);
+  const pinGuardUntil = useRef(0);
   const bind = useCallback((el: HTMLElement | null) => {
     if (el === elRef.current) return;
     unbindRef.current?.();
@@ -96,11 +108,22 @@ export function useStickToBottomState(ref: RefObject<HTMLElement | null>, deps: 
     setAtBottom(true);
     lastTop.current = el.scrollTop;
     const onScroll = () => {
-      stuck.current = nextStuck(stuck.current, lastTop.current, el);
+      const next = nextStuck(stuck.current, lastTop.current, el);
+      if (!next && stuck.current && Date.now() < pinGuardUntil.current) {
+        // pin() koruması: programatik inişin ara konumu; dibe yeniden in.
+        el.scrollTop = el.scrollHeight;
+        lastTop.current = el.scrollTop;
+        return;
+      }
+      stuck.current = next;
       lastTop.current = el.scrollTop;
       setAtBottom(stuck.current);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
+    // Kullanıcının kendi girdisi korumayı hemen bitirir (yukarı kaydırma niyeti).
+    const endGuard = () => { pinGuardUntil.current = 0; };
+    const INTENT = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+    for (const ev of INTENT) el.addEventListener(ev, endGuard, { passive: true });
     // Yapışıkken içerik boyu değişirse (geç oturan yükseklik, akan cevap) dibe in.
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver === 'function') {
@@ -112,7 +135,11 @@ export function useStickToBottomState(ref: RefObject<HTMLElement | null>, deps: 
       ro.observe(el);
       for (const c of Array.from(el.children)) ro.observe(c);
     }
-    unbindRef.current = () => { el.removeEventListener('scroll', onScroll); ro?.disconnect(); };
+    unbindRef.current = () => {
+      el.removeEventListener('scroll', onScroll);
+      for (const ev of INTENT) el.removeEventListener(ev, endGuard);
+      ro?.disconnect();
+    };
   }, []);
   useEffect(() => () => { unbindRef.current?.(); unbindRef.current = null; elRef.current = null; }, []);
 
@@ -133,8 +160,12 @@ export function useStickToBottomState(ref: RefObject<HTMLElement | null>, deps: 
     if (!el) return;
     const reduce = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
+    pinGuardUntil.current = Date.now() + PIN_GUARD_MS;
+    // Bir ekran boyundan uzun iniş anlık: uzun smooth animasyon içerik büyümesiyle yarışır.
+    const far = el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight;
+    if (!far && !reduce && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     else el.scrollTop = el.scrollHeight;
+    lastTop.current = el.scrollTop;
   }, [ref]);
 
   return { pin, atBottom };
