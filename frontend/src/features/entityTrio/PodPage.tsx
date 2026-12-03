@@ -44,6 +44,9 @@ import { PodJmxInline } from '@/pages/service/PodJmxInline';
 import { PromQLList } from '@/pages/clusters/PromQLList';
 import { promQuote } from '@/pages/clusters/promQuote';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
+import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
+import { PodRouteCards } from './PodRouteCards';
+import type { RedRoutes } from './frame';
 import type { ClusterPodRow } from '@/lib/types';
 
 const PodRuntimeSection = lazy(() => import('@/pages/pod/PodRuntimeSection'));
@@ -136,6 +139,16 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
     key, services, servicesPending: seenQ.isPending, ep: epKey, forced: state.src, seen: seenQ,
     unapplied: epScope ? [`${s('kindl.endpoint')} ${epLabel(epScope)}`] : undefined,
   }, w);
+  // v0.10.2530 (operatör: pod grafiklerinde host_name, "Response, request grafikler") — pod VM'den
+  // çözülünce (metrik kaynağı + pod etiketi) şeritte servis Overview'unun by-route kartları; endpoint
+  // çipiyle ya da span yedeğinde şerit v0.10.2529 ile aynı.
+  const routeSvc = services.length === 1 ? services[0] : '';
+  const redRoutes: RedRoutes | undefined = red.source === 'vm' && red.src?.value === 'metric' && !epScope && routeSvc
+    ? {
+      cards: ctx => <PodRouteCards service={routeSvc} pod={key.pod} w={w} rangeParam={nav.keep.range} ctx={ctx} />,
+      bar: <InfraRoutesToggle />,
+    }
+    : undefined;
   const noSpans = !seenQ.isPending && !seenQ.isError && (seenQ.data?.services ?? []).length === 0;
   const lastSpan = (seenQ.data?.services ?? []).reduce((a, x) => Math.max(a, Date.parse(x.lastSeen) || 0), 0);
   const firstSpan = (seenQ.data?.services ?? []).reduce((a, x) => Math.min(a, Date.parse(x.firstSeen) || Infinity), Infinity);
@@ -257,7 +270,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
       case 'problem': return <ProblemsTab health={health} kind="pod" />;
       case 'trace': return <TracesTab nav={nav} podPage from={w.from} to={w.to}
         scope={{ cluster: key.cluster, pod: key.pod, service: services.length === 1 ? services[0] : undefined, route: epScope ? parseEpId(epScope)?.path : undefined }} />;
-      case 'log': return <LogsTab nav={nav} from={w.from} to={w.to} scope={{ entity: `pod:${cid || key.cluster}/${key.namespace}/${key.pod}`, podPage: true }} />;
+      case 'log': return <LogsTab nav={nav} from={w.from} to={w.to} scope={{ entity: `pod:${cid || key.cluster}/${key.namespace}/${key.pod}`, podPage: true, pod: key.pod }} />;
       case 'metrik': return <PodMetrics nav={nav} podKey={key} service={svcParam || services[0] || ''} w={w} res={resolved} pending={thanosPending}
         regions={regions} deploy={workload?.name ?? deployParam} cFrom={cFrom} cTo={cTo} />;
       case 'iliski': return (
@@ -304,7 +317,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   const panel = (p: string): PanelView | null => {
     const i = p.indexOf(':');
     const k = p.slice(0, i), v = p.slice(i + 1);
-    if (k === 'log') return logPanel(nav, v, s('col.msg'));
+    if (k === 'log') return logPanel(nav, v, s('col.msg'), key.pod);
     if (k === 'svc') { const r = svcRows.find(x => x.id === v); return r ? redPanel(nav, 'service', r, w.windowSec, s('kind.service')) : null; }
     if (k === 'pod') { const r = siblings.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
     return null;
@@ -325,13 +338,13 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
         // Logs / Traces sayfası düğmeleri, pod'a tam eşleşmeyle süzülü, sayfa aralığı + ortam. Log pod alanı
         // ES aday listesinin ilki (lib/logPod POD_FIELDS = Go esPodFields; klasik pod sayfasıyla aynı pil).
         // Geri bağlantısı (servis · Pods / Infrastructure) düz bağlantı olarak kalır.
-        tracesHref: podTracesHref({ window: w.range, service: services.length === 1 ? services[0] : undefined, cluster: key.cluster, pod: key.pod }),
+        tracesHref: podTracesHref({ window: w.range, service: services.length === 1 ? services[0] : undefined, cluster: key.cluster, env: w.env, pod: key.pod }),
         logsHref: entityLogsHref({ window: w.range, service: svcParam || undefined, cluster: key.cluster, env: w.env, pod: key.pod }),
         extraLinks: [
           ...(svcParam ? [{ label: `← ${svcParam} · ${backTab === 'pods' ? 'Pods' : 'Infrastructure'}`, href: serviceHref(svcParam, { range: w.range, tab: backTab }) }] : []),
         ],
       }}
-      onZoom={w.handleZoom} onZoomReset={w.handleZoomReset}
+      onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} redRoutes={redRoutes}
       tabBody={tabBody} panel={panel} problemCount={health.state === 'open' ? health.problems.length : 0} />
   );
 }

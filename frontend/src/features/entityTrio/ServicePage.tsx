@@ -199,7 +199,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
       case 'log': return !podKey && !ep && state.t == null
         ? <Card title={s('card.classicLogs')}><ServiceLogsTab service={service} range={w.range} windowNs={{ from: w.from, to: w.to }} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} /></Card>
         : <LogsTab nav={nav} from={w.from} to={w.to}
-          scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}` } : { service, ...(ep ? { note: s('lg.svcNote') } : {}) }} />;
+          scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}`, pod: podKey.pod } : { service, ...(ep ? { note: s('lg.svcNote') } : {}) }} />;
       case 'metrik': return (
         <>
           <RedMetricPanels nav={nav} red={red} regions={regions} onRegionClick={bands.onRegionClick} syncKey={`trio:service:${service}`} xRange={w.xRange} emptyText={s('e.nometric')} />
@@ -242,7 +242,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   const panel = (p: string): PanelView | null => {
     const i = p.indexOf(':');
     const k = p.slice(0, i), v = p.slice(i + 1);
-    if (k === 'log') return logPanel(nav, v, s('col.msg'));
+    if (k === 'log') return logPanel(nav, v, s('col.msg'), podKey?.pod);
     if (k === 'pod') { const r = podRowsAll.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
     if (k === 'ep') { const r = epRows.find(x => x.id === v); return r ? redPanel(nav, 'endpoint', r, w.windowSec, s('kind.endpoint')) : null; }
     return null;
@@ -257,6 +257,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   const tracesHref = tracesPivotHref({
     window: state.t != null ? { fromNs: mw.from, toNs: mw.to } : w.range, service, view: 'list',
     ...(linkCluster ? { cluster: linkCluster } : {}),
+    ...(w.env ? { env: w.env } : {}), // v0.10.2530 — Topbar ortam kapsamı (endpoint düğmesiyle aynı)
     ...(ep || podKey ? { filters: encodeFilters([
       ...(podKey ? [{ k: 'k8s.pod.name', op: '=' as const, v: [podKey.pod] }] : []),
       ...(ep ? [{ k: 'http.route', op: '=' as const, v: [ep.path] }] : []),

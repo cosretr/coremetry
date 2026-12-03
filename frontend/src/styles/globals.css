@@ -2297,6 +2297,9 @@ a.dep-prob-mark:hover { text-decoration: none; }
 .wf-row.wf-dim:hover { opacity: 0.7; }
 .wf-row.wf-match { background: color-mix(in srgb, var(--warn) 12%, transparent); }
 .wf-row.wf-match.wf-sel { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+/* v0.10.2530 — /trace?pod=: bağlantının açıldığı pod'un span'leri; kaldırılan
+   varlık çekmecesinin "bu pod" zemini (aynı token). Seçim ve süzgeç üstte kalır. */
+.wf-row.wf-here:not(.wf-sel):not(.wf-match) { background: var(--accent-bg); }
 
 /* Per-service self-time breakdown strip above the waterfall —
    Jaeger trace-summary pattern. Segment width ∝ self-time share. */

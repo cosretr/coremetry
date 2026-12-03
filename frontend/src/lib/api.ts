@@ -541,7 +541,7 @@ export const api = {
       + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
       + (opts?.family ? `&family=${opts.family}` : '') + (opts?.infra ? '&infra=1' : ''))),
   // v0.10.1429 — breakdown 'rpc_method' + family 'grpc': gRPC ailesinin route kırılımı.
-  serviceMetricThroughput: (svc: string, fromNs: number, toNs: number, metric?: string, mdp?: number, opts?: { breakdown?: 'route' | 'rpc_method'; rateWindow?: number; env?: string; family?: 'grpc' | 'http_legacy'; infra?: boolean }) =>
+  serviceMetricThroughput: (svc: string, fromNs: number, toNs: number, metric?: string, mdp?: number, opts?: { breakdown?: 'route' | 'rpc_method'; rateWindow?: number; env?: string; family?: 'grpc' | 'http_legacy'; infra?: boolean; pod?: string }) =>
     get<import('./types').ServiceMetricThroughput>(
       `/api/services/${encodeURIComponent(svc)}/metric-throughput?from=${fromNs}&to=${toNs}`
       + (metric ? `&metric=${encodeURIComponent(metric)}` : '')
@@ -554,7 +554,9 @@ export const api = {
       + (opts?.rateWindow ? `&rateWindow=${opts.rateWindow}` : '')
       // env (v0.9.1041, env(a)) — deployment.environment conjunct so the
       // metric-derived Throughput tile+chart narrow with the span RED.
-      + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')),
+      + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
+      // v0.10.2530 — pod kapsamı (yeni görünüm pod Overview'u); yoksa URL aynı.
+      + (opts?.pod ? `&pod=${encodeURIComponent(opts.pod)}` : '')),
   // Coremetry meta-observability snapshot — drives /admin/stats.
   systemStats: () =>
     get<import('./types').SystemStats>('/api/admin/system-stats'),

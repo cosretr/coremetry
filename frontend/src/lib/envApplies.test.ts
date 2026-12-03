@@ -189,7 +189,7 @@ describe('envApplies — §4.3 (b) dürüstlük sözleşmesi', () => {
     // env'siz kalırsa manşet tile all-env görünürken span RED daralır.
     const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
     const service = read('pages/Service.tsx');
-    const overview = read('pages/service/Overview.tsx');
+    const overview = read('pages/service/Overview.tsx') + read('pages/service/RouteMetricCards.tsx'); // v0.10.2530 — by-route kartlar
 
     // Service.tsx env'i çocuklara ve bundle'a GEÇİRİR.
     expect(service, 'Service <Topbar envApplies/> vermeli').toMatch(/envApplies/);

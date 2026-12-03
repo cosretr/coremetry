@@ -24,6 +24,7 @@ import { TraceLogsPanel } from './trace/TraceLogsPanel'; // v0.10.675 — kiosk 
 import { traceJumps, type TraceJumps } from '@/lib/traceJumps'; // v0.10.1953 — hızlı atlama hedefleri
 import { TraceMetricsPanel } from './trace/TraceMetricsPanel'; // v0.10.913 — pod metrikleri sekmesi
 import { tracePods } from './trace/traceMetrics';
+import { readTracePod, podSpanIds } from './trace/tracePodParam'; // v0.10.2530 — ?pod= vurgusu
 import { TRACE_METRICS_URL_PARAMS } from './trace/traceMetricsModel'; // v0.10.968 — sekmeden çıkınca silinecek parametreler
 import { toggleSpanSelection } from './trace/kioskModel'; // v0.10.693
 import { TraceKiosk } from './TraceKiosk'; // v0.10.675 — ?kiosk=1 dalı
@@ -107,6 +108,10 @@ function TraceDetailInner() {
   });
   const linkIndex = useMemo(() => indexSpanLinks(id, linksQuery.data), [id, linksQuery.data]);
   const linkedIds = useMemo(() => linkedSpanIds(linkIndex), [linkIndex]);
+  // v0.10.2530 — ?pod= (pod sayfasından açılan trace): o pod'un span'leri şelalede vurgulu.
+  // Yüklü span'lerin resource özniteliklerinden; parametre yoksa undefined (şelale aynen).
+  const fromPod = useMemo(() => readTracePod(searchParams), [searchParams]);
+  const hereIds = useMemo(() => podSpanIds(spans, fromPod), [spans, fromPod]);
   // v0.9.477 — kanıt artık AppShell'deki AI çekmecesinden window köprüsüyle
   // geliyor (eski onEvidence prop'unun yerine); kutulama sözleşmesi aynı.
   // v0.10.1033 — çekmecedeki "Kanıt span'leri" listesi (ve satır tıklamasının
@@ -814,7 +819,7 @@ function TraceDetailInner() {
                       zoom={wfZoom} onZoom={setWfZoom}
                       focusIds={critFocus && critSet ? critSet
                         : svcFocusInfo.ids.size > 0 ? svcFocusInfo.ids : undefined}
-                      linkedSpanIds={linkedIds} analysis={analysis}
+                      linkedSpanIds={linkedIds} analysis={analysis} hereIds={hereIds}
                       revealSpanId={jumpId ?? svcFocusInfo.first ?? (svcTouched ? null : revealSpanId)}
                       logSignals={logSignals} onLogsClick={() => setTab('logs')}
                       /* v0.10.691 (operatör: "inline gösterim trace'te iyiymiş, Coremetry

@@ -99,7 +99,7 @@ export function TracesTab({ nav, scope, from, to, podPage }: { nav: TrioNav; sco
           : { kind: 'empty', message: `${s(podPage ? 'tr.emptyPod' : 'tr.empty')} — ${s('tr.emptyBody')}` }}
         // v0.10.2529 (operatör: "trace başında drawer açılmasın, gitsin o trace doğrudan") —
         // satır = gerçek /trace bağlantısı (tablo standardı T7); orta tık / ⌘-tık yeni sekme.
-        getRowHref={r => traceHref(r.traceId)}
+        getRowHref={r => traceHref(r.traceId, { pod: scope.pod })} // v0.10.2530 — ?pod=: trace sayfası bu pod'un span'lerini vurgular
         renderCell={(r, c) => {
           switch (c.id) {
             case 'time': return <time title={absTime(r.startTime)}>{tsCompact(r.startTime)}</time>;
@@ -117,7 +117,7 @@ export function TracesTab({ nav, scope, from, to, podPage }: { nav: TrioNav; sco
 }
 
 // ── Log ──
-export interface LogScope { entity?: string; service?: string; note?: string; podPage?: boolean }
+export interface LogScope { entity?: string; service?: string; note?: string; podPage?: boolean; /** v0.10.2530 — pod kapsamı: trace bağlantısı ?pod= taşır */ pod?: string }
 const LV_SEV: Record<string, number> = { error: 17, warn: 13 };
 
 export function LogsTab({ nav, scope, from, to }: { nav: TrioNav; scope: LogScope; from: number; to: number }) {
@@ -175,7 +175,7 @@ export function LogsTab({ nav, scope, from, to }: { nav: TrioNav; scope: LogScop
             case 'lv': return <span className={`trio-lv trio-lv--${(r.severityText || '').toLowerCase()}`}>{r.severityText || '—'}</span>;
             case 'ctr': return r.resourceAttributes?.['k8s.container.name'] ?? '—';
             case 'msg': return r.body;
-            default: return r.traceId ? <RowLink to={traceHref(r.traceId)} className="mono" title={r.traceId}>{r.traceId.slice(0, 12)}…</RowLink> : '—';
+            default: return r.traceId ? <RowLink to={traceHref(r.traceId, { pod: scope.pod })} className="mono" title={r.traceId}>{r.traceId.slice(0, 12)}…</RowLink> : '—';
           }
         }} />
       {rows.length > 0 && <div className="trio-foot">{s('lg.count', { n: rows.length })}</div>}
@@ -184,10 +184,10 @@ export function LogsTab({ nav, scope, from, to }: { nav: TrioNav; scope: LogScop
 }
 
 /** Log satırı paneli (Log sekmesinin önbellekteki satırlarından). */
-export function logPanel(nav: TrioNav, id: string, label: string): PanelView {
-  return { kind: label, title: label, body: <LogPanelBody nav={nav} id={id} /> };
+export function logPanel(nav: TrioNav, id: string, label: string, pod?: string): PanelView {
+  return { kind: label, title: label, body: <LogPanelBody nav={nav} id={id} pod={pod} /> };
 }
-function LogPanelBody({ nav, id }: { nav: TrioNav; id: string }) {
+function LogPanelBody({ nav, id, pod }: { nav: TrioNav; id: string; pod?: string }) {
   const s = useS();
   const qc = useQueryClient();
   const l = qc.getQueriesData<{ logs?: LogRow[] }>({ queryKey: ['trio-logs'] })
@@ -202,7 +202,7 @@ function LogPanelBody({ nav, id }: { nav: TrioNav; id: string }) {
           { k: s('col.level'), v: l.severityText },
           { k: s('col.container'), v: l.resourceAttributes?.['k8s.container.name'] ?? null, mono: true },
           { k: s('col.pod'), v: l.resourceAttributes?.['k8s.pod.name'] ?? null, mono: true },
-          { k: s('col.trace'), v: l.traceId ? <Link to={traceHref(l.traceId)} className="mono">{l.traceId}</Link> : null },
+          { k: s('col.trace'), v: l.traceId ? <Link to={traceHref(l.traceId, { pod })} className="mono">{l.traceId}</Link> : null },
         ]} />
         <div className="trio-links"><Link to={nav.href({ t: Math.round(l.timestamp / 1e9), tab: 'metrik', panel: '' })}>{s('lg.metrics')}</Link></div>
       </>

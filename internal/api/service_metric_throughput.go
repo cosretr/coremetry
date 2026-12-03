@@ -25,9 +25,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/infraroutes"
+	"github.com/cilcenk/coremetry/internal/runtimesig"
 )
 
 // throughputMetricSettingKey — ayarlanabilir metrik adı. Her kurulumun
@@ -190,6 +192,66 @@ func withInfraRouteRate(rate metricRateFn, off bool) metricRateFn {
 	}
 }
 
+// podScopeMax — ?pod= üst sınırı (k8s ad sınırı; entity_trio.go ile aynı).
+const podScopeMax = 253
+
+// parsePodScope — v0.10.2530: ?pod= (yeni görünüm pod Overview'u). Boş = kapsam
+// yok, uç bayt bayt eski. Kontrol karakteri ve 253'ten uzun değer reddedilir;
+// değer PromQL'e quotePromString ile, CH'ye parametre olarak gider.
+func parsePodScope(raw string) (string, bool) {
+	pod := strings.TrimSpace(raw)
+	if len(pod) > podScopeMax || strings.IndexFunc(pod, unicode.IsControl) >= 0 {
+		return "", false
+	}
+	return pod, true
+}
+
+// podScopeKeySuffix — pod anahtarda (hash-all-inputs); kapsamsızken "" →
+// anahtar v0.10.2529 ile aynı.
+func podScopeKeySuffix(pod string) string {
+	if pod == "" {
+		return ""
+	}
+	return ":pod=" + fnvStr(pod)
+}
+
+// withPodScopeRate — v0.10.2530 (operatör: pod grafiklerinde host_name). Pod
+// kimliği Go'nun tek sırasıyla (runtimesig.PodGroupBy: host.name →
+// k8s.pod.name → service.instance.id) çözülür: her okuma adayları sırayla
+// `= pod` eşleyicisiyle dener, seri döndüren İLK aday kazanır ve *label'a
+// yazılır. Namespace / cluster eşleyicisi yok (prod HTTP serileri k8s_*
+// taşımaz). pod "" → okuyucu aynen.
+func withPodScopeRate(rate metricRateFn, pod string, label *string) metricRateFn {
+	if pod == "" {
+		return rate
+	}
+	return func(ctx context.Context, f chstore.MetricQueryFilter, mode string) ([]chstore.SpanMetricSeries, error) {
+		var firstErr error
+		failed := 0
+		for _, k := range runtimesig.PodGroupBy {
+			g := f
+			g.Filters = append(append([]chstore.FilterExpr(nil), f.Filters...),
+				chstore.FilterExpr{Key: k, Op: "=", Values: []string{pod}})
+			ser, err := rate(ctx, g, mode)
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				failed++
+				continue
+			}
+			if len(ser) > 0 {
+				*label = k
+				return ser, nil
+			}
+		}
+		if failed == len(runtimesig.PodGroupBy) {
+			return nil, firstErr
+		}
+		return nil, nil
+	}
+}
+
 func withEnvFilter(f chstore.MetricQueryFilter, env string, src metricSource) chstore.MetricQueryFilter {
 	expr, ok := src.EnvFilterExpr(env)
 	if !ok {
@@ -264,6 +326,12 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 	// binding — operator directive); the conjunct itself is never stored,
 	// only layered at query time.
 	env := strings.TrimSpace(r.URL.Query().Get("env"))
+	// v0.10.2530 — isteğe bağlı pod kapsamı (yeni görünüm pod Overview'u).
+	pod, podOK := parsePodScope(r.URL.Query().Get("pod"))
+	if !podOK {
+		writeJSONError(w, http.StatusBadRequest, "pod parametresi geçersiz")
+		return
+	}
 
 	// v0.9.1268 — HANGİ DEPO. Bu satır olmadan aşağıdaki her okuma
 	// ClickHouse'a gidiyordu; operatörün prod'unda metrik VM'de yaşıyor.
@@ -303,7 +371,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 	// v0.10.2434 (operatör onaylı) — tesisat rotaları (health / scrape / ping)
 	// varsayılan dışlanır (?infra=1 dahil eder); gRPC kırılımında rota yok.
 	infraOff := r.URL.Query().Get("infra") != "1" && breakdown != "rpc_method"
-	key := metricThroughputCacheKey(name, metric, jobLabel, from, to, mdp, breakdown, rateWin, mx, env, src.Name()) + fmt.Sprintf(":infraOff=%t", infraOff)
+	key := metricThroughputCacheKey(name, metric, jobLabel, from, to, mdp, breakdown, rateWin, mx, env, src.Name()) + fmt.Sprintf(":infraOff=%t", infraOff) + podScopeKeySuffix(pod)
 	pattern := chstore.JobServiceRegex(name)
 	// envApplied: kaynak env kısıtını İFADE EDEBİLİYOR mu (VM edemiyor).
 	// Edemiyorsa cevap daha GENİŞ olur, daha dar değil — ve bunu söylemek
@@ -327,6 +395,17 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			// parametre yankılanmıyordu, etkisi doğrulanamıyordu).
 			"rateWindow": rateWin,
 			"breakdown":  breakdown,
+		}
+		// v0.10.2530 — pod kapsamı yalnız istenince zarfta (kapsamsız gövde aynı);
+		// podLabel = seri döndüren pod etiketi (Response time kartı aynı anahtarla süzer).
+		var podLabel string
+		if pod != "" {
+			out["pod"] = pod
+			defer func() {
+				if podLabel != "" {
+					out["podLabel"] = podLabel
+				}
+			}()
 		}
 
 		// 0) BAĞ HIZLI YOLU (v0.9.719). Daha önce çözülmüş kimlik varsa
@@ -355,7 +434,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 					if b.Instrument == "histogram" {
 						rate = src.QueryMetricCountRate
 					}
-					rate = withInfraRouteRate(rate, infraOff)
+					rate = withInfraRouteRate(withPodScopeRate(rate, pod, &podLabel), infraOff)
 					if ser, err := rate(ctx, withEnvFilter(f, env, src), "rate"); err == nil && len(ser) > 0 {
 						out["metric"] = b.Metric
 						out["rtMetric"] = src.LatencyMetricName(b.Metric)
@@ -389,7 +468,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			// v0.9.719 — negatif bağ: tanılama zarfı 10 dk saklanır,
 			// metriksiz servis her yüklemede keşif koşturmaz. Elle
 			// ?metric= ezmesi bağa YAZILMAZ (keşif zaten istenmişti).
-			if metric == "" && jobLabel == "" {
+			if metric == "" && jobLabel == "" && pod == "" {
 				if diag, err := json.Marshal(out); err == nil {
 					s.storeTputBinding(ctx, name, env, src.Name(), tputBinding{None: true, Diag: diag})
 				}
@@ -442,7 +521,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			out["unsupportedInstrument"] = true
 			return out, nil
 		}
-		rate = withInfraRouteRate(rate, infraOff)
+		rate = withInfraRouteRate(withPodScopeRate(rate, pod, &podLabel), infraOff)
 		out["infraExcluded"] = infraOff
 
 		// 3) KİMLİK ETİKETİNİ ARA.
@@ -554,7 +633,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 		if envWiderThanAsked {
 			out["envAmbiguous"] = true
 		}
-		if matched == nil && metric == "" && jobLabel == "" {
+		if matched == nil && metric == "" && jobLabel == "" && pod == "" {
 			// v0.9.719 — kimlik bulunamadı: negatif bağ (10 dk).
 			if diag, err := json.Marshal(out); err == nil {
 				s.storeTputBinding(ctx, name, env, src.Name(), tputBinding{None: true, Diag: diag})

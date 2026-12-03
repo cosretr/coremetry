@@ -495,7 +495,8 @@ const CEIL: Record<string, number> = {
   'pages/service/KafkaTopicPicker.tsx': 3,
   'pages/service/MetricThroughputNote.tsx': 3,
   'pages/service/OperationsTable.tsx': 20,
-  'pages/service/Overview.tsx': 6,
+  'pages/service/Overview.tsx': 4,
+  'pages/service/RouteMetricCards.tsx': 2, // v0.10.2530 — Overview'dan taşınan iki panel başlığı
   'pages/service/OverviewTables.tsx': 2,
   'pages/service/PodInlineResourceCharts.tsx': 6,
   'pages/service/PodJmxInline.tsx': 6,

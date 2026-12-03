@@ -92,6 +92,12 @@ export interface TraceHrefOpts {
    * pencerede açılmak için üretilir; okuyucu Trace.tsx varsayılan export'u.
    */
   kiosk?: boolean;
+  /**
+   * v0.10.2530 — bağlantının açıldığı pod (`?pod=`, k8s.pod.name). Trace
+   * sayfası şelalede o pod'da koşan span'leri hafifçe vurgular (kaldırılan
+   * varlık çekmecesinin "bu pod" işareti); okuyucu pages/trace/tracePodParam.
+   */
+  pod?: string | null;
 }
 
 /**
@@ -130,6 +136,7 @@ export function traceHref(id: string, opts: TraceHrefOpts = {}): string {
   if (opts.tab === 'logs') q.set('tab', 'logs');
   if (opts.groupSimilar) q.set('xn', '1');
   if (opts.kiosk) q.set('kiosk', '1');
+  if (opts.pod) q.set('pod', opts.pod);
   if (opts.pageRange) {
     const enc = pageRangeParam(opts.pageRange);
     if (enc) q.set('range', enc);

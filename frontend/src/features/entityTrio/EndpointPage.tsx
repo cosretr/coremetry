@@ -195,7 +195,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
         </>
       );
       case 'log': return <LogsTab nav={nav} from={w.from} to={w.to}
-        scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}`, note: s('lg.svcNote') } : { service, note: s('lg.svcNote') }} />;
+        scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}`, pod: podKey.pod, note: s('lg.svcNote') } : { service, note: s('lg.svcNote') }} />;
       case 'metrik': return metricMode ? (
         <>
           <Card title={s('mt.redWin')}>
@@ -221,7 +221,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
   const panel = (p: string): PanelView | null => {
     const i = p.indexOf(':');
     const k = p.slice(0, i), v = p.slice(i + 1);
-    if (k === 'log') return logPanel(nav, v, s('col.msg'));
+    if (k === 'log') return logPanel(nav, v, s('col.msg'), podKey?.pod);
     if (k === 'pod') { const r = podRowsAll.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
     if (k === 'svc') return redPanel(nav, 'service', svcRow, w.windowSec, s('kind.service'));
     return null;

@@ -11,13 +11,15 @@ const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8').repl
 
 describe('anomali bantları ?bands= kablolaması (v0.10.170/171)', () => {
   it('Service Overview', () => {
-    const src = read('../pages/service/Overview.tsx');
+    const src = read('../pages/service/Overview.tsx') + read('../pages/service/RouteMetricCards.tsx'); // v0.10.2530
     expect(src).toMatch(/const a = bandsOn \? anomalyRegions\(/);
     expect(src).toMatch(/\[\.\.\.\(deployRegions \?\? \[\]\), \.\.\.a\]/);
     expect(src).toMatch(/writeBandsParam\(prev, !bandsOn, window\.location\.search\)/);
     expect(src).toMatch(/<LinkButton[^>]*aria-pressed=\{bandsOn\}/);
     // v0.10.180 — üç panelde banda tık → openAnomaly
-    expect((src.match(/regions=\{chartRegions\} onRegionClick=\{onRegionClick\}/g) ?? []).length).toBe(3);
+    // v0.10.2530 — Failure rate Overview'da; iki by-route kart RouteMetricCards'a chartRegions'ı geçirir.
+    expect((src.match(/regions=\{chartRegions\} onRegionClick=\{onRegionClick\}/g) ?? []).length).toBe(2);
+    expect((src.match(/regions=\{p\.regions\} onRegionClick=\{p\.onRegionClick\}/g) ?? []).length).toBe(2);
     expect(src).toMatch(/if \(rg\.id\) openAnomaly\(rg\.id\)/);
   });
 });

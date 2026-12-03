@@ -205,7 +205,7 @@ export function TraceWaterfall({
   spans, selectedId, onSelect, defaultCollapsed, groupSimilar = false,
   onGroupSimilarChange,
   criticalPathIds, matchIds, focusIds, evidenceIds, logSignals, onLogsClick, linkedSpanIds, analysis, revealSpanId,
-  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom,
+  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds,
 }: {
   spans: SpanRow[];
   selectedId: string | null;
@@ -252,6 +252,9 @@ export function TraceWaterfall({
   evidenceIds?: Set<string>;
   // v0.10.274 (Dilim 1a) — OTel span link'i olan span'ler; satırda ⛓ rozeti.
   linkedSpanIds?: ReadonlySet<string>;
+  // v0.10.2530 — trace pod sayfasından açıldıysa (/trace?pod=) o pod'da koşan
+  // span'ler: satır .wf-here (kaldırılan çekmecenin "bu pod" zemini). Yok = aynen.
+  hereIds?: ReadonlySet<string>;
   // v0.10.276 (Dilim 1c) — sunucu analizi (chstore.BuildTraceAnalysis):
   // bar içinde öz-süre payı, katlanmış satırda alt ağaç özeti. Yoksa eski görünüm.
   analysis?: TraceAnalysis;
@@ -786,8 +789,9 @@ export function TraceWaterfall({
         //     kod olduğu için hiç görülmemiş bir kırık).
         const realIds = memberIds ?? [s.spanId];
         const pickId = repSpanId ?? s.spanId;
-        const anyId = (set: Set<string> | undefined) =>
+        const anyId = (set: ReadonlySet<string> | undefined) =>
           set !== undefined && realIds.some(id => set.has(id));
+        const here = anyId(hereIds); // v0.10.2530
         const color = colorFor(s);
         const ink = inkOn(color); // v0.10.920 — etiket ve öz-süre gölgesi bu mürekkebe göre
         const cat = categoryOf(s);
@@ -836,6 +840,7 @@ export function TraceWaterfall({
           logRows?.get(pickId)?.length ? 'wf-has-logs' : '', // v0.10.1889
           onCritical ? 'wf-critical' : '',
           anyId(evidenceIds) ? 'wf-evidence' : '',
+          here ? 'wf-here' : '',
           filterActive && onMatch ? 'wf-match' : '',
           dimmed ? 'wf-dim' : '',
         ].filter(Boolean).join(' ');
@@ -939,6 +944,7 @@ export function TraceWaterfall({
                     {rootCluster}
                   </span>
                 )}
+                {here && <span className="sr-only">{tt('trace.thisPod')}</span>}
                 {linkedSpanIds?.has(s.spanId) && (
                   /* v0.10.274 — span link rozeti; detay panelinde Links bölümü. */
                   <span className="wf-link" title="Bu span OTel span link taşıyor (giden ya da gelen) — detay panelinde Links">⛓</span>

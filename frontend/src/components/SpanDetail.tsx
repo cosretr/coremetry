@@ -10,6 +10,7 @@ import { selfTimeMs } from '@/lib/selfTime';
 import { tsLong, tsShort, fmtNs, sevName, sevClass, displaySpanName } from '@/lib/utils';
 import { getRaw, setRaw } from '@/lib/storage';
 import { logsRangeParam, logsHref } from '@/lib/logsUrl';
+import { momentLogsHref } from '@/lib/momentLogs'; // v0.10.2530
 import { serviceHref } from '@/lib/serviceHref';
 import { spanAttrHref, spanEndpointHref, type SpanLinkCtx } from './spanEntityLinks';
 import {
@@ -213,6 +214,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
   // v0.10.1822 — span değişince / çekmece kapanınca uçuştaki istek iptal
   // (2026-11-21: RQ signal'i; useTracePanelLogs).
   const spanLogsQ = useTracePanelLogs(span.traceId, logsFromBound, logsToBound);
+  const momentHref = serviceLinks ? momentLogsHref({ atNs: span.startTime, pod: k8sHint.pod || undefined, service: span.serviceName || undefined }) : '';
   const spanLogs: LogRow[] = (span.traceId && !spanLogsQ.isError && spanLogsQ.data?.logs) || [];
   const spanLogsMeta: { degraded?: string; failed?: boolean; total?: number } = !span.traceId ? {}
     : spanLogsQ.isError ? { failed: true }
@@ -524,6 +526,15 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
               style={{ marginLeft: 8, fontSize: 10, fontWeight: 400, color: 'var(--accent2)' }}>
               bu span'in logları ↗
             </Link>
+            {/* v0.10.2530 — "Bu anın logları": span'in pod'unun (pod yoksa servisinin) logları,
+                başlangıç ±5 dk, Logs sayfasında. Kaldırılan varlık çekmecesinin işlevi
+                (lib/momentLogs). Public trace'te (serviceLinks kapalı) yok. */}
+            {momentHref && (
+              <Link to={momentHref} data-testid="span-moment-logs" title={tr('trace.momentLogs.tip')}
+                style={{ marginLeft: 8, fontSize: 10, fontWeight: 400, color: 'var(--accent2)' }}>
+                {tr('trace.momentLogs')}
+              </Link>
+            )}
           </>
         }>
           {spanLogs.length === 0 ? (

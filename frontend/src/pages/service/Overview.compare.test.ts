@@ -7,19 +7,21 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const src = readFileSync(resolve(__dirname, 'Overview.tsx'), 'utf8');
+// v0.10.2530 — Overview'un iki by-route kartı RouteMetricCards.tsx'e çıkarıldı; tarama ikisini birlikte okur.
+const src = readFileSync(resolve(__dirname, 'Overview.tsx'), 'utf8') + readFileSync(resolve(__dirname, 'RouteMetricCards.tsx'), 'utf8');
 
 describe('Overview önceki-dönem hayaleti', () => {
   it('üç grafik de ghostItems alır', () => {
     expect(src.split('ghostItems={').length - 1).toBe(3);
-    const rt = src.indexOf('ghostItems={metricGhosts.rt}');
-    const tp = src.indexOf('ghostItems={metricGhosts.tput}');
+    // v0.10.2530 — Response time + Throughput RouteMetricCards'ta; Overview hayaletleri karta geçirir.
+    expect(src).toContain('ghosts={metricGhosts}');
+    const rt = src.indexOf('ghostItems={p.ghosts?.rt}');
+    const tp = src.indexOf('ghostItems={p.ghosts?.tput}');
     const fr = src.indexOf('ghostItems={showHttpStatus ? metricGhosts.err5xx : failureGhost}');
-    expect(rt).toBeGreaterThan(src.indexOf('storageKey="ov-response-time-metric-v2"'));
-    expect(tp).toBeGreaterThan(src.indexOf('storageKey="ov-throughput-metric-v2"'));
-    expect(fr).toBeGreaterThan(src.indexOf("'ov-throughput-failure-v2'"));
+    expect(rt).toBeGreaterThan(src.indexOf('storageKey={`ov-response-time-metric-v2${sfx}`}'));
+    expect(tp).toBeGreaterThan(src.indexOf('storageKey={`ov-throughput-metric-v2${sfx}`}'));
+    expect(fr).toBeGreaterThan(0);
     expect(rt).toBeLessThan(tp);
-    expect(tp).toBeLessThan(fr);
   });
   it('metrik hayaletleri yalnız compare açıkken; kapalıyken {} (prop geçmez)', () => {
     expect(src).toContain('metricMode && ghostEnabled\n      ? overviewMetricGhosts(metricRedGhostQ.data?.series, compareOff, rtUnit, compareGhostLabel(compare, lang), {');

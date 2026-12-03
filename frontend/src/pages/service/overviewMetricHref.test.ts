@@ -19,7 +19,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const src = readFileSync(resolve(__dirname, './Overview.tsx'), 'utf8')
+// v0.10.2530 — Overview'un iki by-route kartı RouteMetricCards.tsx'e çıkarıldı; tarama ikisini birlikte okur.
+const src = (readFileSync(resolve(__dirname, './Overview.tsx'), 'utf8') + readFileSync(resolve(__dirname, './RouteMetricCards.tsx'), 'utf8'))
   .replace(/\/\/.*$/gm, '');
 // v0.10.2346 — URL yazımı paylaşılan üreticiye taşındı (lib/metricsLink.ts);
 // URL satırlarının pinleri oraya bakar, çağrı yeri pinleri Overview'da kalır.
@@ -35,8 +36,9 @@ describe('Overview → Metrics tık hedefi (v0.9.794 + v0.10.370)', () => {
   it('Response time paneli route kırılımlı, rtMetric + avg ile açılır', () => {
     const i = src.indexOf('ov-response-time-metric-v2');
     expect(i).toBeGreaterThan(0);
-    const near = src.slice(i, i + 400);
-    expect(near).toMatch(/onExpandClick=\{\(\) => navigate\(rtExploreHref\(\)\)\}/);
+    // v0.10.2530 — Overview hedefi karta verir, kart Response time paneline bağlar.
+    expect(src).toMatch(/onRtExpand=\{\(\) => navigate\(rtExploreHref\(\)\)\}/);
+    expect(src.slice(i, i + 200)).toMatch(/onExpandClick=\{p\.onRtExpand\}/);
     // v0.10.512 — kapı RED'in bildiği birimi de taşır (unit:); by/metric/agg değişmez.
     // v0.10.1429 — kırılım aileden: HTTP http.route, gRPC rpc.method (routeDim).
     expect(src).toMatch(/const routeDim = famGrpc \? 'rpc\.method' : 'http\.route';/);
@@ -50,7 +52,8 @@ describe('Overview → Metrics tık hedefi (v0.9.794 + v0.10.370)', () => {
   // (v0.9.1274 dersinin kapı hâli).
   it('🔴 Throughput paneli _count adını RATE ile açar, avg ile değil', () => {
     expect(src).toMatch(/const tputExploreHref = \(\) => metricsHref\(\{ by: routeDim, metric: metricTputQ\.data\?\.metric \?\? '', agg: 'rate' \}\);/);
-    expect(src).toMatch(/onExpandClick=\{\(\) => navigate\(tputExploreHref\(\)\)\}/);
+    expect(src).toMatch(/onTputExpand=\{\(\) => navigate\(tputExploreHref\(\)\)\}/);
+    expect(src).toMatch(/onExpandClick=\{p\.onTputExpand\}/); // v0.10.2530
   });
 
   // v0.10.1887 — operator-reported: "grafiğe tıkladığımda yeni Metrics

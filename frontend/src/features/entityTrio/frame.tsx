@@ -26,6 +26,7 @@ import { refName, TABS_BY_KIND, type Kind, type Ref, type TrioTab } from './mode
 import type { TrioNav } from './nav';
 import type { Health } from './health';
 import type { RedSeries } from './data';
+import type { RouteCardsCtx } from './PodRouteCards';
 import { INFO, type InfoRow, type InfoState } from './info';
 import { durText, pctText, rateText } from './tables';
 import { useS, type TrioKey } from './i18n';
@@ -293,7 +294,7 @@ export function momentRegions(regions: ChartTimeRegion[], t: number | null, labe
   return t == null ? regions : [...regions, { fromSec: t, toSec: t + 1, color: 'var(--accent)', label }];
 }
 
-export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom, onZoomReset, onRegionClick }: { nav: TrioNav; red: RedSeries; regions: ChartTimeRegion[]; syncKey: string; emptyText: string; xRange: { from: number; to: number }; onZoom?: (a: number, b: number) => void; onZoomReset?: () => void; onRegionClick?: (r: ChartTimeRegion) => void }) {
+export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom, onZoomReset, onRegionClick, routes }: { nav: TrioNav; red: RedSeries; regions: ChartTimeRegion[]; syncKey: string; emptyText: string; xRange: { from: number; to: number }; onZoom?: (a: number, b: number) => void; onZoomReset?: () => void; onRegionClick?: (r: ChartTimeRegion) => void; routes?: RedRoutes }) {
   const s = useS();
   const lang = useLang();
   const t = nav.state.t;
@@ -309,14 +310,18 @@ export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom
     { key: 'dur', title: `${s('s.dur')}  ${durText(red.win.p95Ms ?? red.win.avgMs, lang)}`, unit: 'ms',
       items: noP95 && isPod ? [{ series: red.p50, name: s('l.avg') }] : [{ series: red.p95, name: s('l.p95') }, { series: red.p50, name: s('l.p50'), role: 'muted' }] },
   ];
+  // v0.10.2530 — pod VM'den çözülünce İstek / Süre yerine servis Overview'unun by-route kartları
+  // (aynı bileşen); Hata kartı kalır. Yoksa şerit v0.10.2529 ile aynı.
+  const shown = routes ? panels.filter(p => p.key === 'err') : panels;
   return (
     <>
-      {red.src && <SourceBar nav={nav} red={red} />}
+      {red.src && <SourceBar nav={nav} red={red} extra={routes?.bar} />}
       <div className="trio-redrow">
+        {routes?.cards({ regions: regs, syncKey, xRange, onZoom, onZoomReset, onRegionClick })}
         <Suspense fallback={<Spinner />}>
-          {panels.map(p => (
+          {shown.map(p => (
             <div key={p.key} className="trio-redrow__cell" {...pick.wrap}>
-              <CorePanelMulti title={p.title} storageKey={`trio-red-${p.key}`} height={130} unit={p.unit} syncKey={syncKey} xRange={xRange}
+              <CorePanelMulti title={p.title} storageKey={`trio-red-${p.key}`} height={routes ? 200 : 130} unit={p.unit} syncKey={syncKey} xRange={xRange}
                 items={p.items} loading={loading} emptyReason={empty} regions={regs} onCursorTime={pick.onCursorTime} hideLegend={p.key !== 'dur'}
                 onZoom={onZoom} onZoomReset={onZoomReset} onRegionClick={onRegionClick} />
             </div>
@@ -358,8 +363,11 @@ export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText,
   );
 }
 
+/** v0.10.2530 — şeridin by-route kartları (pod Overview'u) + kaynak satırına eklenen denetim (tesisat rotaları). */
+export interface RedRoutes { cards: (ctx: RouteCardsCtx) => ReactNode; bar?: ReactNode }
+
 /** Klasik kaynak seçicisi (EndpointDetail "Kaynak", Overview ?src=): otomatik / span / metrik + seçimin nedeni. */
-function SourceBar({ nav, red }: { nav: TrioNav; red: RedSeries }) {
+function SourceBar({ nav, red, extra }: { nav: TrioNav; red: RedSeries; extra?: ReactNode }) {
   const s = useS();
   const src = red.src!;
   if (src.why === 'rpc') return <Note>{s('src.rpc')}</Note>;
@@ -372,6 +380,7 @@ function SourceBar({ nav, red }: { nav: TrioNav; red: RedSeries }) {
       {/* v0.10.2529 — etkin kaynak rozeti + denenen pod etiketi ipucunda (açıklama cümlesi yok). */}
       <span className="badge b-gray" title={src.podSel ? s('src.podSel', { sel: src.podSel }) : undefined}>{s(red.source === 'vm' ? 'src.metric' : 'src.span')}</span>
       <span className="trio-faint" title={src.podSel ? s('src.podSel', { sel: src.podSel }) : undefined}>{s(`src.why.${src.why}` as TrioKey)}</span>
+      {extra}
     </div>
   );
 }
@@ -431,6 +440,8 @@ export interface FrameProps {
   onZoomReset?: () => void;
   /** Banda tık (klasik Overview: anomali bandı → olay; rollout işareti kimliksiz, no-op). */
   onRegionClick?: (r: ChartTimeRegion) => void;
+  /** v0.10.2530 — şeritte İstek / Süre yerine by-route kartları (pod VM'den çözülünce). */
+  redRoutes?: RedRoutes;
 }
 
 /** Gövdesi kartsız (çıplak tablo) sekmeler: sayfa grisi üstünde kalmasın diye
@@ -480,7 +491,7 @@ export function TrioFrame(p: FrameProps) {
           <div className={SURFACE_TABS.has(state.tab) ? 'trio-tb trio-tb--surface' : 'trio-tb'} role="tabpanel">
             {state.tab === 'genel' && !p.hideRedStrip && (
               <section className="trio-card">
-                <RedStrip nav={nav} red={p.red} regions={p.regions} syncKey={`trio:${state.kind}:${state.id}`} emptyText={p.redEmpty} xRange={p.xRange} onZoom={p.onZoom} onZoomReset={p.onZoomReset} onRegionClick={p.onRegionClick} />
+                <RedStrip nav={nav} red={p.red} regions={p.regions} syncKey={`trio:${state.kind}:${state.id}`} emptyText={p.redEmpty} xRange={p.xRange} onZoom={p.onZoom} onZoomReset={p.onZoomReset} onRegionClick={p.onRegionClick} routes={p.redRoutes} />
               </section>
             )}
             {p.tabBody(state.tab)}

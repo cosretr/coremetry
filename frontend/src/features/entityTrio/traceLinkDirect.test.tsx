@@ -56,15 +56,15 @@ afterEach(() => {
   host?.remove(); host = null; root = null; where.path = '';
 });
 
-function Traces({ kind }: { kind: Kind }) {
+function Traces({ kind, pod }: { kind: Kind; pod?: string }) {
   const nav = useTrioNav(kind);
-  return nav ? <TracesTab nav={nav} scope={{ service: 'svc-alpha' }} from={NOW - 3.6e12} to={NOW} podPage={kind === 'pod'} /> : null;
+  return nav ? <TracesTab nav={nav} scope={{ service: 'svc-alpha', pod }} from={NOW - 3.6e12} to={NOW} podPage={kind === 'pod'} /> : null;
 }
-function Logs({ kind }: { kind: Kind }) {
+function Logs({ kind, pod }: { kind: Kind; pod?: string }) {
   const nav = useTrioNav(kind);
   return nav ? <>
-    <LogsTab nav={nav} scope={{ service: 'svc-alpha' }} from={NOW - 3.6e12} to={NOW} />
-    {nav.state.panel.startsWith('log:') && <aside>{logPanel(nav, nav.state.panel.slice(4), 'log').body}</aside>}
+    <LogsTab nav={nav} scope={{ service: 'svc-alpha', pod }} from={NOW - 3.6e12} to={NOW} />
+    {nav.state.panel.startsWith('log:') && <aside>{logPanel(nav, nav.state.panel.slice(4), 'log', pod).body}</aside>}
   </> : null;
 }
 
@@ -103,5 +103,24 @@ describe('yeni görünüm: trace tıkı doğrudan /trace', () => {
     const h = await mount(`${URLS.pod}&panel=log:7`, <EntityTrioPage kind="pod" />);
     expect(where.path.startsWith('/pod?')).toBe(true);
     expect(h.querySelector('[data-page="pod"]')?.textContent).toBe('log:7');
+  });
+});
+
+// v0.10.2530 — pod kapsamında (pod sayfası / pod çipi) trace bağlantısı ?pod= taşır: trace sayfası
+// o pod'un span'lerini vurgular (kaldırılan çekmecenin "bu pod" işareti). Kapsamsızda yok (yukarıda).
+describe('pod kapsamı: trace bağlantısı ?pod= taşır', () => {
+  it('Traces sekmesi', async () => {
+    const h = await mount(`${URLS.pod}&tab=traces`, <Traces kind="pod" pod="pod-test-1" />);
+    const as = traceAnchors(h);
+    expect(as.length).toBeGreaterThan(0);
+    for (const a of as) expect(a.getAttribute('href')).toBe(traceHref(TID, { pod: 'pod-test-1' }));
+  });
+  it('Log sekmesi ve log paneli', async () => {
+    const h = await mount(`${URLS.pod}&tab=logs`, <Logs kind="pod" pod="pod-test-1" />);
+    expect(traceAnchors(h).map(a => a.getAttribute('href'))).toEqual([traceHref(TID, { pod: 'pod-test-1' })]);
+    const row = [...h.querySelectorAll('tbody tr')].find(tr => tr.textContent?.includes('boom')) as HTMLElement;
+    await act(async () => { row.click(); });
+    const inPanel = [...h.querySelectorAll('aside a')].filter(a => (a.getAttribute('href') ?? '').includes(TID));
+    expect(inPanel.map(a => a.getAttribute('href'))).toEqual([traceHref(TID, { pod: 'pod-test-1' })]);
   });
 });

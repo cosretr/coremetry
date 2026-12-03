@@ -29,6 +29,12 @@ export type TracesPivot = {
    * elle kurduğu URL'de aynı anahtarı yazıyordu.
    */
   cluster?: string;
+  /**
+   * v0.10.2530 — Topbar ortam kapsamı (/traces `?env=`, useUrlEnv). Varlık
+   * başlığının servis / pod "Traces" düğmeleri bunu taşımıyordu; endpoint
+   * düğmesi (pages/endpoints/links tracesLink) taşıyordu. Boş = yazılmaz.
+   */
+  env?: string;
   /** Pre-encoded FilterExpr[] JSON, as produced by encodeFilters(). */
   filters?: string;
   /**
@@ -98,6 +104,7 @@ export function tracesPivotHref(p: TracesPivot): string {
   else if (p.service) q.set('service', p.service);
   if (p.search) q.set('search', p.search);
   if (p.cluster) q.set('cluster', p.cluster);
+  if (p.env) q.set('env', p.env);
   // Mutually exclusive by /traces' contract — never emit both.
   if (p.filterGroup) q.set('filterGroup', p.filterGroup);
   else if (p.filters) q.set('filters', p.filters);

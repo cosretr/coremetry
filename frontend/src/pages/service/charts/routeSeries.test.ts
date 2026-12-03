@@ -169,9 +169,9 @@ describe('metricAvgToMs', () => {
 // karışık kaynak, operatörün "hangisine bakayım" sorusunu geri getirir.
 // ---------------------------------------------------------------------------
 describe('Service Overview — Toplam çizgisi ve karo kaynak birliği (v0.9.799)', () => {
-  const src = readFileSync(
-    resolve(__dirname, '../Overview.tsx'), 'utf8',
-  ).replace(/\/\/.*$/gm, '');
+  // v0.10.2530 — by-route kartlar RouteMetricCards.tsx'te; ikisi birlikte taranır.
+  const src = (readFileSync(resolve(__dirname, '../Overview.tsx'), 'utf8')
+    + readFileSync(resolve(__dirname, '../RouteMetricCards.tsx'), 'utf8')).replace(/\/\/.*$/gm, '');
 
   it('büyük paneller SAF route kırılımı — Toplam item\'ı ve vurgu YOK', () => {
     expect(src).not.toMatch(/\bemphasis\b/);

@@ -10,6 +10,9 @@ import { entityLogsHref, podTracesHref } from './headLinks';
 import { Header, type HeadInfo } from './frame';
 import { trioNavFrom } from './nav';
 import { tracesLink } from '@/pages/endpoints/links';
+import { tracesPivotHref } from '@/lib/pivotHref';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { TimeRange } from '@/lib/types';
 
 const R: TimeRange = { preset: '1h' } as TimeRange;
@@ -39,6 +42,26 @@ describe('başlık bağlantıları (saf)', () => {
     const q = qs(h);
     expect(JSON.parse(q.get('filters')!)).toEqual([{ k: 'k8s.pod.name', op: '=', v: ['pod-alpha-7f9c'] }]);
     expect([q.get('service'), q.get('cluster'), q.get('range')]).toEqual(['svc-alpha', 'c-test', '1h']);
+  });
+  // v0.10.2530 — üç Traces düğmesi de Topbar ortam (+ cluster) kapsamını taşır.
+  it('pod Traces: ortam kapsamı taşınır; ortamsızda env yok', () => {
+    expect(qs(podTracesHref({ window: R, cluster: 'c-test', env: 'env-a', pod: 'pod-alpha-7f9c' })).get('env')).toBe('env-a');
+    expect(qs(podTracesHref({ window: R, pod: 'pod-alpha-7f9c' })).get('env')).toBeNull();
+  });
+  it('servis Traces (tracesPivotHref): ortam + cluster kapsamı', () => {
+    const q = qs(tracesPivotHref({ window: R, service: 'svc-alpha', view: 'list', cluster: 'c-test', env: 'env-a' }));
+    expect([q.get('service'), q.get('cluster'), q.get('env'), q.get('range')]).toEqual(['svc-alpha', 'c-test', 'env-a', '1h']);
+    expect(qs(tracesPivotHref({ window: R, service: 'svc-alpha' })).get('env')).toBeNull();
+  });
+  it('servis / pod sayfası düğmeye sayfanın ortamını verir', () => {
+    const svc = readFileSync(resolve(__dirname, 'ServicePage.tsx'), 'utf8');
+    expect(svc).toMatch(/const tracesHref = tracesPivotHref\(\{[\s\S]{0,400}\.\.\.\(w\.env \? \{ env: w\.env \} : \{\}\)/);
+    const pod = readFileSync(resolve(__dirname, 'PodPage.tsx'), 'utf8');
+    expect(pod).toContain('tracesHref: podTracesHref({ window: w.range, service: services.length === 1 ? services[0] : undefined, cluster: key.cluster, env: w.env, pod: key.pod })');
+  });
+  it('endpoint Traces: ortam + cluster kapsamı (önceden de vardı)', () => {
+    const q = qs(tracesLink({ service: 'svc-alpha', path: '/v1/items' }, R, 'env-a', 'c-test'));
+    expect([q.get('env'), q.get('cluster')]).toEqual(['env-a', 'c-test']);
   });
   it('endpoint Traces: endpoint kimliğiyle süzülü /traces (önceki "Traces page" aynen)', () => {
     const h = tracesLink({ service: 'svc-alpha', path: '/v1/items' }, R, 'env-a', 'c-test');

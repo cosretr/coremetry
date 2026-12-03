@@ -18,8 +18,7 @@ import type { Service, TimeRange, SpanMetricSeries, OperationSummary, AnomalyEve
 import { timeRangeToNs, rangeToSince } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { entryLatencyDSL, envDSL } from '@/lib/entrySpans';
-import { panelMaxDataPoints, stepForWidth } from '@/lib/chartStep';
-import { encodeFilters } from '@/lib/urlState';
+import { panelMaxDataPoints } from '@/lib/chartStep';
 import { useServiceDeploys, useAnomalyEvents, useAnomalySilences, useCreateAnomalySilence, usePutAnomalyVerdict } from '@/lib/queries';
 import { windowAnomalies, anomalyRegions, silencedSet } from '@/lib/anomalyRegions';
 import { isMLAnomaly, mlEventHref } from '@/lib/anomalyHref';
@@ -46,7 +45,7 @@ import { okErrorPoints } from '@/lib/chart/redBands';
 import { compareGhostLabel, liveGrid, overviewMetricGhosts, priorWindowEmpty } from './overviewCompareGhost';
 import { scopedChartTitle, scopeTitleTip } from './charts/scopeTitle';
 import { sumSeries } from './charts/throughputTotal';
-import { MetricThroughputNote } from './MetricThroughputNote';
+import { RouteMetricCards, useRouteMetrics } from './RouteMetricCards';
 // v0.9.708 — CorePanel LAZY: @grafana/* vendor ağırlığı (~126 KB gzip)
 // yalnız panel gerçekten çizilirken iner. Statik import her sayfanın
 // vendor chunk'ını 35 KB→1 MB yapıyordu — ölçüldü.
@@ -55,7 +54,7 @@ import { Spinner } from '@/components/Spinner';
 const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 import {
-  topRoutesByArea, metricUnitToGrafana, ROUTE_TOP_N, metricAvgToMs,
+  metricAvgToMs,
 } from './charts/routeSeries';
 import { OpsCard, DbCard } from './OverviewTables';
 import type { DataTableStateProps } from '@/components/ui/DataTable';
@@ -418,32 +417,14 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // Ek istek YOK: `kind` filtresi MV fast-path'ini zaten devre dışı bırakıyor
   // (service_summary_5m'de kind boyutu yok), yani bu sorgu hâlihazırda ham
   // span okuyordu. Aynı sorguya iki agg eklemek ek round-trip getirmiyor.
-  // v0.9.665 (operatör isteği) — throughput'u METRİKTEN de oku.
-  //
-  // Overview'ın throughput'u SPAN türevli (giriş-span ilkesi). Bu sorgu
-  // ikinci bir kaynak getiriyor: Prometheus biçimli sayaç metriği, servis
-  // kimliği `job` etiketinin son bölümünde ("<namespace>/<servis>").
-  //
-  // Amaç KIYASLAMA: iki çizgi yan yana durunca span sayımı ile metrik
-  // sayımının aynı şeyi söyleyip söylemediği görülüyor. Ayrışıyorlarsa
-  // bu başlı başına bir bulgu (örnekleme, giriş-span kapsamı, ya da
-  // metriğin farklı bir yüzeyi ölçmesi).
-  const metricTputQ = useQuery({
-    // v0.9.706 — redMdp anahtarda VE istekte: metrik paneli artık kardeş
-    // RED grafikleriyle aynı nokta bütçesini geçiyor (px pilotu). Sunucu
-    // desteği v0.9.105'ten beri hazırdı; geçiren ilk yüzey bu.
-    // v0.9.718 — route kırılımı + 180s rate penceresi (Grafana
-    // by(http_route) + [3m] referansı).
-    // v0.9.844 — bayrak anahtardan çıktı, breakdown='route' sabitlendi.
-    // v0.10.1429 — gRPC ailesinde kimlik ?family=grpc, kırılım rpc.method (aile çözülene dek bekler).
-    queryKey: ['service-metric-throughput', service, from, to, redMdp, env, family.id, showInfra],
-    queryFn: () => api.serviceMetricThroughput(service, from, to, undefined, redMdp,
-      { breakdown: famGrpc ? 'rpc_method' : 'route', rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, ...famOpt }),
-    enabled: !wantMetric || fam.ready,
-    staleTime: 30_000,
+  // v0.9.665 (operatör isteği) — throughput METRİKTEN; Overview'un ikinci kaynağı
+  // (Prometheus biçimli sayaç / histogram _count). v0.10.2530 — sorgu, Response time
+  // route sorgusu ve iki kart RouteMetricCards'ta (pod Overview'u aynı bileşen).
+  const routeM = useRouteMetrics({ service }, {
+    from, to, redMdp, env, familyId: family.id, famGrpc, famOpt, showInfra,
+    enabled: !wantMetric || fam.ready, lang,
   });
-  // Route eşdeğeri boyutu: HTTP http.route, gRPC rpc.method (Response time / Throughput panelleri + Explore linkleri).
-  const routeDim = famGrpc ? 'rpc.method' : 'http.route';
+  const { metricTputQ, routeDim, metricName, rtStep, rtFilters, rtAvgQ, rtUnit } = routeM;
 
   const latencyQ = useQuery({
     queryKey: ['service-overview-entry-red', service, from, to, redMdp, env],
@@ -709,11 +690,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     ], compareOff);
   }, [latGhost, compareOff]);
 
-  // v0.9.844 — `metricTputLine` (metrik türevli tek ChartLine) SİLİNDİ: eski
-  // motorun alt kartını besliyordu. Tanılama tarafı YAŞIYOR — aşağıdaki
-  // MetricThroughputNote artık serinin BOŞ olup olmadığına doğrudan bakıyor
-  // (aynı koşul: `!d.series?.length`), çizim tipine değil.
-  const metricTputEmpty = (metricTputQ.data?.series?.length ?? 0) === 0;
+  // v0.10.2530 — metricTputEmpty (MetricThroughputNote koşulu) RouteMetricCards içinde.
 
   // v0.9.798 — metrik throughput'un toplamı: route serilerinin İSTEMCİ
   // tarafında toplamı. EK SORGU YOK ve gerekmiyor — rate TOPLANABİLİR
@@ -730,74 +707,9 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     return ser.length > 0 ? sumSeries(ser) : null;
   }, [metricTputQ.data]);
 
-  // ── Response time · metrik (v0.9.774, operatör-bildirimi: prod'da bu
-  // panel boş) ─────────────────────────────────────────────────────────
-  //
-  // KÖK NEDEN: panelin KENDİNE ÖZEL bir veri yolu vardı —
-  // /metric-throughput → attachMetricLatency → histogram KOVALARINDAN
-  // P50/P95/P99. Prod'daki metric_points satırları bucket_counts taşıyıp
-  // bucket_bounds taşımıyor, sınırsız kovadan yüzdelik hesaplanamıyor,
-  // yol sessizce boş dönüyordu (sunucu teşhisi: "histYol times=0
-  // bounds=0"). Aynı sayfadaki "Response time · P99" KAROSU farklı
-  // zincirden (dar rollup tDigest) beslendiği için çalışıyordu — panel
-  // boşken karo dolu, en kötü kombinasyon.
-  //
-  // ÇÖZÜM: panele özel yolu silip Explore'un ÇALIŞAN yoluna bağlamak.
-  // Explore aynı metriği ham metric_points üzerinden avgOrNull(value)
-  // ile okuyor ve prod'da çalışıyor. Panel artık AYNI ucu, AYNI
-  // parametre şekliyle çağırıyor: iki yüzey ayrışamaz, çünkü tek yol var.
-  //
-  // Metrik ADI hardcode DEĞİL: throughput ucunun keşfettiği ad kullanılır
-  // (prod'da http.server.request.duration, lokalde http.server.duration).
-  //
-  // v0.9.1274 (operatör-bildirimi) — ama `metric` DEĞİL, `rtMetric`. Throughput
-  // ucu THROUGHPUT için seri çözüyor ve VictoriaMetrics kurulumunda bu meşru
-  // olarak `…_seconds_count` oluyor (histogramın hızı `rate(_count)`). Aşağıdaki
-  // İKİ panel ise DEĞER okuyor (agg='avg'): aynı adı taşımak kümülatif bir
-  // sayacın ham ortalamasını çizdi ve `_seconds` yüzünden eksen "14.2 weeks"
-  // dedi. Uç artık iki adı ayrı veriyor; burası aile adını okur.
-  //
-  // `||`, `??` DEĞİL: alan eski cache gövdelerinde YOK ve boş string de eski
-  // alana düşmeli — `??` boş stringi geçerli sayıp paneli adsız bırakırdı.
-  const metricName = metricTputQ.data?.rtMetric || metricTputQ.data?.metric || '';
-  // Adım: Explore paritesi (stepForWidth). Genişlik kaynağı kardeş RED
-  // panelleriyle AYNI (redMdp = quantizeWidth(içerik/3)/2 nokta), yani
-  // px ≈ redMdp×2 — deterministik, rung'a snap'li, cache-key kardinalitesi
-  // sınırlı (v0.8.270). mdp GÖNDERİLMİYOR: metricQueryFull'un sabit 1500
-  // varsayılanı Explore ile bayt-aynı istek üretir.
-  const rtStep = useMemo(
-    () => stepForWidth(Math.max(1, (to - from) / 1e9), redMdp * 2),
-    [from, to, redMdp]);
-  // env(a), v0.9.1041 — the metric Response time panels read metric_points
-  // via /api/metrics/query, whose filter compiler resolves
-  // deployment.environment through metricEnvExpr (coalescing the ≥1.27 and
-  // legacy spellings from res_keys). Adding the conjunct here narrows the
-  // metric avg to one env so the Response time tile+chart agree with the
-  // env-scoped span RED — no schema change.
-  const rtFilters = useMemo(
-    () => encodeFilters([
-      { k: 'service.name', op: '=', v: [service] },
-      ...(env ? [{ k: 'deployment.environment', op: '=' as const, v: [env] }] : []),
-    ]),
-    [service, env]);
-  const rtAvgQ = useQuery({
-    queryKey: ['service-rt-avg-route', service, metricName, from, to, rtStep, env, routeDim],
-    enabled: !!metricName,
-    staleTime: 30_000,
-    queryFn: ({ signal }) => api.metricQueryFull({
-      name: metricName,
-      agg: 'avg',
-      groupBy: routeDim, // v0.10.1429 — gRPC: rpc.method
-      filters: rtFilters,
-      from, to,
-      step: rtStep,
-    }, signal),
-  });
-  // Sunucu top-N YOK bu yolda (grup başına seri, 50k satır tavanına dek):
-  // kırpma istemcide, ve SÖYLENİYOR.
-  const rtView = useMemo(
-    () => topRoutesByArea(rtAvgQ.data?.series, ROUTE_TOP_N, rtAvgQ.data?.rowsCapped, lang),
-    [rtAvgQ.data, lang]);
+  // ── Response time · metrik (v0.9.774) — metrik adı (rtMetric), adım, süzgeç,
+  // route kırılımlı avg sorgusu ve kırpma v0.10.2530'dan beri
+  // RouteMetricCards.useRouteMetrics içinde (gerekçe yorumları orada).
 
   // ── Grupsuz (servis geneli) ortalama — KPI KAROSU için (v0.9.798) ────
   //
@@ -834,16 +746,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // Grupsuz sorgu tek seri döndürür; boşsa karo span türevli P99'a düşer.
   const rtTotalSeries = rtTotalQ.data?.series?.[0];
 
-  const rtUnit = metricUnitToGrafana(metricTputQ.data?.metricUnit);
-  const rtNote = [
-    // v0.9.799 — not yine SADE: "10 seri · +N daha". v0.9.798'in
-    // "Toplam + " öneki, panelde kırpmanın dışında duran bir çizgi
-    // olduğu için vardı; o çizgi kalkınca önek yalan olurdu.
-    rtView.note,
-    // v1 dürüstlük deseni: tanınmayan birimde eksen ham sayı çizer ve
-    // bunu SÖYLER — sessizce "ms" yazmak yanlış sayıya güven üretir.
-    rtUnit ? null : tl('ov.rt.unitUnknown', lang),
-  ].filter(Boolean).join(' · ') || null;
+  // v0.10.2530 — rtUnit / rtNote RouteMetricCards.useRouteMetrics içinde.
 
   // v0.10.2490 — metrik kipinin üç hayaleti (RT avg / toplam hız / 5xx hızı)
   // kaydırılmış /metric-red yanıtından; compare kapalıyken {} (prop geçmez).
@@ -1146,168 +1049,12 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         {metricMode && <HttpEnvScopeBand view={envScope} />}
       </div>
       <div className="ov-grid ov-charts-3 ov-mb">
-        {/* v0.9.1163 (operatör-raporlu: "çift ⋯") — suppressMenu + fonksiyon
-            çocuk: kapı eylemleri (⤢/✎/⟨⟩/⧉) panelin KENDİ ⋯ menüsüne
-            menuExtra ile iniyor. Tipi ayrık birleşim tutuyor: bastırıp
-            devretmeyi unutan bir çağrı derlenmez (MetricPanel gerekçesi). */}
-        <MetricPanel compact menuOnly suppressMenu title="Response time" metricQuery={mkMetricResponseTime()}>
-          {(doorway) => (<>
-          {/* v0.9.484 — TEK kart, iki görünüm. Başlık/kapsam tooltip'i
-              (v0.9.483) ve deploy ▼ / eşik / zoom / sync kablolaması ikisinde
-              de AYNI; değişen yalnız çizgiler, durum ve lejant anahtarı.
-              legendStorageKey AYRI olmak ZORUNDA: "P95" etiketi iki görünümde
-              de var, ortak anahtarla toplam görünümde gizlenen bir çizgi
-              kırılımda da gizli gelirdi (lejant seçimi çapraz zehirlenmesi).
-              key= de şart: aynı konumda aynı bileşen tipi olduğu için React
-              örneği YENİDEN KULLANIRDI ve uPlot örneği bir görünümün seri
-              kümesiyle kurulmuşken diğerinin verisini alırdı (lejant
-              görünürlüğü afterBuild'de okunuyor). Ayrı key = temiz kurulum. */}
-          {(
-            /* v0.9.736 (operatör düzeni): yalnız METRİK response time —
-               span türevli rt-agg/rt-ops panelleri kalktı ("sadece metric
-               olan chart kalsın"). Alt karttaki metrik paneli BURAYA
-               taşınmıştı; v0.9.844'te eski motor sökülünce bu tek yol
-               kaldı. */
-            <Suspense key="rt-metric-v2-main" fallback={<Spinner />}>
-              <CorePanelMultiLazy
-                // v0.9.774 — başlıkta AGG YAZILI. Panel P50/P95/P99
-                // çizdiğini iddia ediyordu ve boş geliyordu; artık ne
-                // çizdiğini söylüyor: route kırılımlı ORTALAMA.
-                // v0.9.1274 (operatör): METRİK ADI BAŞLIKTA YAZMAZ. Ad zaten
-                // ⋯ → "Sorguyu göster" metninde ve boş-durum ipucunda duruyor,
-                // yani keşfedilebilirlik kaybolmuyor — başlık ise panelin NE
-                // çizdiğini söylemeli, hangi seriden okuduğunu değil.
-                title={`Response time · avg (by ${famGrpc ? 'method' : 'route'})`}
-                // storageKey AYNEN: kullanıcının lejant/görünürlük tercihi
-                // panel yeniden bağlandı diye sıfırlanmasın.
-                // v0.9.794 (operatör bulgusu) — tık hedefi panelin ÇİZDİĞİ
-                // kırılımı taşır. v0.9.774'te panel avg BY http.route'a
-                // geçti ama tık `by`siz kaldı: Metrics sayfası tek toplam
-                // çizgi açıyor, operatör "eskiden route grafiğini
-                // gösteriyordu" diyordu. Throughput paneli (:723) doğru
-                // deseni zaten taşıyordu.
-                menuExtra={doorway}
-                storageKey="ov-response-time-metric-v2" height={200} onExpandClick={() => navigate(rtExploreHref())}
-                ghostItems={metricGhosts.rt}
-                loading={metricTputQ.isLoading || rtAvgQ.isLoading}
-                // Birim SUNUCUDAN gelen OTLP birimine göre; tanınmazsa
-                // undefined (ham sayı) ve not bunu söyler.
-                unit={rtUnit}
-                xRange={xRange}
-                // v0.9.799 — SAF route kırılımı (v0.9.796 görünümü).
-                // v0.9.798'in "Toplam" çizgisi kalktı: operatörün istediği
-                // toplam ÜSTTEKİ karodaydı, panelde kalın bir çizgi
-                // kırılımı okunmaz hâle getiriyordu.
-                items={rtView.items}
-                // defaultHidden YOK: tek agg var, gizlenecek P50/P95 de.
-                note={rtNote}
-                // Hata ve boşluk AYRI: birincisi sorgu patladı, ikincisi
-                // sorgu çalıştı ama bu filtrede veri yok. Aynı ekranı
-                // göstermek yanlış eyleme yönlendirir.
-                error={rtAvgQ.isError
-                  ? (rtAvgQ.error instanceof Error ? rtAvgQ.error.message : tl('ov.metricQueryFail', lang))
-                  : undefined}
-                emptyReason={!rtAvgQ.isError && !rtAvgQ.isLoading && rtView.items.length === 0
-                  ? tl(metricName ? 'ov.noData' : 'ov.noSvcMetric', lang)
-                  : undefined}
-                emptyHint={metricName ? `${metricName} · service.name = ${service}` : undefined}
-                // Geliştirici detayı — mevcut ⋯ → "Sorguyu göster". Grupsuz
-                // sorgu burada YAZILMAZ (v0.9.799): panel onu çizmiyor,
-                // yalnız üstteki karo okuyor.
-                queryText={`avg(${metricName || '?'}) by (${routeDim}), service.name="${service}", step=${rtStep}s`
-                  + (rtAvgQ.isError ? tf('ov.qErr', lang, { e: String(rtAvgQ.error) }) : '')}
-                regions={chartRegions} onRegionClick={onRegionClick}
-                onZoom={onZoom} onZoomReset={onZoomReset} syncKey={chartSync}
-              />
-            </Suspense>
-          )}
-          {/* v0.9.844 — SPAN TÜREVLİ İKİ PANEL BİLİNÇLİ OLARAK GİTTİ:
-              "Toplam" (avg/P50/P95/P99) ve "Operasyonlar" (giriş
-              operasyonu başına P95) görünümleri + onları seçen ?rtops
-              parametresi. Karar v0.9.736'nın operatör düzeniydi ("sadece
-              metric olan chart kalsın"); o gün eski motor kaçış kapısı
-              olarak yaşadığı için kod duruyordu, bugün o kapı da yok.
-              Kuyruk görünürlüğü kaybolmadı: span P99 üstteki karonun
-              ikincil satırında (v0.9.798). */}
-          </>)}
-        </MetricPanel>
-        <MetricPanel compact menuOnly suppressMenu title="Throughput" metricQuery={mkThroughput('line')}>
-          {(doorway) => (<>
-          {/* v0.9.253 — status ve seri artık ENTRY sorgusundan. Kart üstündeki
-              KPI giriş span'lerini sayarken altındaki grafiğin tüm span'leri
-              çizmesi, aynı kartta iki farklı servisi üst üste koymak olurdu. */}
-          {(
-            /* v0.9.736 (operatör düzeni): orta slot artık METRİK throughput
-               (route kırılımı) — alt karttan buraya taşındı. Span OK/Errors
-               paneli 3. slota ("Throughput / Failure rate") geçti. */
-            <Suspense key="tput-metric-v2-main" fallback={<Spinner />}>
-              <CorePanelMultiLazy
-                // v0.9.1274 — ad başlıktan çıktı (kardeş RT paneliyle aynı
-                // karar). Çözülen seri ⋯ → "Sorguyu göster" metninde: orada
-                // instrument ve eşleşme etiketiyle BİRLİKTE duruyor, yani
-                // tanılama için daha iyi bir yer.
-                title={tl('login.http.throughput', lang)}
-                menuExtra={doorway}
-                storageKey="ov-throughput-metric-v2"
-                loading={metricTputQ.isLoading}
-                height={200} xRange={xRange} onExpandClick={() => navigate(tputExploreHref())}
-                ghostItems={metricGhosts.tput}
-                unit="reqps"
-                // v0.9.799 — SAF route kırılımı (v0.9.796 görünümü).
-                // v0.9.798'in istemci-toplamı "Toplam" çizgisi kalktı:
-                // toplam ÜSTTEKİ karoda yaşıyor (aynı sumSeries çıktısı),
-                // grafikte kalın bir çizgi olarak kırılımı bastırıyordu.
-                items={(metricTputQ.data?.series ?? []).map((s0) => ({
-                  series: [s0],
-                  // v0.10.369 — route kırılımında BOŞ anahtar (http.route
-                  // etiketsiz gözlemler) Response time grafiğiyle aynı adı
-                  // alır; eskiden '' basıp lejantta görünmez satır bırakıyordu.
-                  name: s0.groupKey?.some(k => k) ? s0.groupKey.filter(k => k).join(' · ')
-                    : s0.groupKey?.length ? tl('ov.route.unlabelled', lang)
-                    : tf('ov.tputSeries', lang, { by: metricTputQ.data?.matchedBy ?? 'job' }),
-                  role: 'data' as const,
-                }))}
-                regions={chartRegions} onRegionClick={onRegionClick}
-                onZoom={onZoom} onZoomReset={onZoomReset}
-                syncKey={chartSync}
-                queryText={`metric=${metricTputQ.data?.metric ?? '?'} · instrument=${metricTputQ.data?.instrument ?? '?'} · ${tl('ov.match', lang)}=${metricTputQ.data?.matchedBy ?? '?'} · mdp=${redMdp}`}
-              />
-            </Suspense>
-          )}
-          {/* v0.9.665 — TANILAMA. Boş bir grafik "metrik yok" ile "desen
-              tutmadı"yı aynı gösterir; ikisi bambaşka eylem gerektiriyor
-              (collector'ı düzelt / deseni düzelt). Bu yüzden neden
-              yazılıyor, gerçek `job` değerleriyle birlikte. */}
-          {/* v0.9.844 — v0.9.675'in "Throughput · metrik" ALT KARTI gitti.
-              İçeriği v0.9.736'da zaten ÜSTTEKİ slota taşınmıştı; alt kart
-              yalnız eski motorun kaçış kapısında çiziliyordu, yani
-              varsayılan görünümde bir yılı aşkın süredir görünmüyordu. */}
-          {/* v0.9.683 — HATA DURUMU. Burada yalnız `data` varsa çizim
-              vardı: uç 500 dönünce data undefined kalıyor ve HİÇBİR ŞEY
-              çizilmiyordu — operatörün gördüğü "panel gelmiyor" tam
-              buydu, üstelik sebepsiz. Sessiz başarısızlık, bugün altı
-              kez düzelttiğim sınıfın kendi hata yolumdaki hâli. */}
-          {metricTputQ.isError && (
-            <div style={{
-              marginTop: 8, padding: '8px 10px', borderRadius: 6,
-              background: 'var(--bg2)', border: '1px solid var(--border)',
-              fontSize: 11.5, lineHeight: 1.5, color: 'var(--text2)',
-            }}>
-              <b>{tl('ov.tputErr', lang)}</b>
-              <div style={{ color: 'var(--text3)', marginTop: 4 }}>
-                {metricTputQ.error instanceof Error
-                  ? metricTputQ.error.message : tl('ov.unknownErr', lang)}
-              </div>
-            </div>
-          )}
-          {metricTputQ.data && metricTputEmpty && (
-            <details>
-              <summary>{tl('ov.whyEmpty', lang)}</summary>
-              <MetricThroughputNote d={metricTputQ.data} />
-            </details>
-          )}
-          </>)}
-        </MetricPanel>
+        {/* v0.10.2530 — Response time · avg (by route) + Throughput (by route) kartları
+            RouteMetricCards'a çıkarıldı (yeni görünümün pod Overview'u da kullanır); çizim aynı. */}
+        <RouteMetricCards m={routeM} lang={lang} redMdp={redMdp} famGrpc={famGrpc} xRange={xRange}
+          regions={chartRegions} onRegionClick={onRegionClick} onZoom={onZoom} onZoomReset={onZoomReset} syncKey={chartSync}
+          ghosts={metricGhosts} rtQuery={mkMetricResponseTime()} tputQuery={mkThroughput('line')}
+          onRtExpand={() => navigate(rtExploreHref())} onTputExpand={() => navigate(tputExploreHref())} />
         <MetricPanel compact menuOnly suppressMenu title="Failure rate" metricQuery={mkFailureRate('line')}>
           {(doorway) => (
             /* v0.9.739 (operatör netleştirmesi): GRAFİK 736'daki birleşik

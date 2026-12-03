@@ -5048,6 +5048,11 @@ export interface ServiceMetricThroughput {
   // İkinci bir yazım açmak, iki alanın aynı backend'i farklı adlandırdığı
   // bir gelecek demekti.
   source?: MetricSourceKind;
+  // v0.10.2530 — yalnız ?pod= ile: istenen pod ve seri döndüren pod etiketi
+  // (Go runtimesig.PodGroupBy sırası; ör. resource.host.name). Kapsamsız
+  // istekte ikisi de yok.
+  pod?: string;
+  podLabel?: string;
 }
 
 export interface SpanMetricSeries {

@@ -1,0 +1,229 @@
+// RouteMetricCards — v0.10.2530 (operatör: pod sayfasında "Response, request
+// grafikler" servis Overview'unkiler gibi; "host_name kullanabilirsin pod
+// bazlı grafiklerde"). Servis Overview'unun iki by-route kartı —
+// "Response time · avg (by route)" ve "Throughput" — Overview.tsx'ten AYNEN
+// buraya çıkarıldı; servis Overview'u ve yeni görünümün pod Overview'u aynı
+// kancayı + bileşeni kullanır. Kapsam: servis, isteğe bağlı pod.
+//
+// Pod kapsamı sunucuda çözülür: /metric-throughput ?pod= pod'u Go'nun tek
+// sırasıyla (runtimesig.PodGroupBy: host.name → k8s.pod.name →
+// service.instance.id) seçer ve seri döndüren etiketi `podLabel` olarak
+// yazar; Response time sorgusu aynı anahtarla süzülür. Etiket çözülmeden
+// Response time sorgusu GİTMEZ (süzgeçsiz sorgu servis geneli olurdu).
+// Kapsamsız (servis) çağrıda sorgu anahtarları, istekler ve çizim v0.10.2529
+// ile bayt bayt aynı (RouteMetricCards.parity.test.tsx).
+import { lazy, Suspense, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { RATE_WINDOW_FLOOR_S } from '@/lib/httpMetrics';
+import { stepForWidth } from '@/lib/chartStep';
+import { encodeFilters } from '@/lib/urlState';
+import { t as tl, tf, type Lang } from '@/lib/i18n';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
+import type { MetricQuery } from '@/lib/metricQuery';
+import { Spinner } from '@/components/Spinner';
+import { MetricPanel } from '@/components/MetricPanel';
+import { topRoutesByArea, metricUnitToGrafana, ROUTE_TOP_N } from './charts/routeSeries';
+import { MetricThroughputNote } from './MetricThroughputNote';
+import type { OverviewMetricGhosts } from './overviewCompareGhost';
+
+const CorePanelMultiLazy = lazy(() =>
+  import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
+
+/** Kartların kapsamı: servis, isteğe bağlı pod (yeni görünüm pod Overview'u). */
+export interface RouteScope { service: string; pod?: string }
+
+export interface RouteMetricsOpts {
+  from: number; to: number; redMdp: number; env: string;
+  /** RED ailesi (pickFamilySection(fam).family) — kimlik + gRPC kırılımı. */
+  familyId: string; famGrpc: boolean;
+  /** /metric-throughput ailesi + tesisat seçeneği (Overview famOpt). */
+  famOpt: { family?: 'grpc' | 'http_legacy'; infra?: boolean };
+  showInfra: boolean;
+  enabled: boolean;
+  lang: Lang;
+}
+
+export function useRouteMetrics(scope: RouteScope, o: RouteMetricsOpts) {
+  const { service, pod } = scope;
+  const { from, to, redMdp, env, famGrpc, lang } = o;
+  // v0.9.665 (operatör isteği) — throughput METRİKTEN; v0.9.706 redMdp anahtarda
+  // VE istekte; v0.9.718 route kırılımı + 180s rate penceresi; v0.9.844
+  // breakdown='route' sabit; v0.10.1429 gRPC ailesinde ?family=grpc, kırılım
+  // rpc.method (aile çözülene dek bekler). v0.10.2530 — pod yalnız varsa anahtarda.
+  const metricTputQ = useQuery({
+    queryKey: ['service-metric-throughput', service, from, to, redMdp, env, o.familyId, o.showInfra, ...(pod ? [pod] : [])],
+    queryFn: () => api.serviceMetricThroughput(service, from, to, undefined, redMdp,
+      { breakdown: famGrpc ? 'rpc_method' : 'route', rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, ...o.famOpt, ...(pod ? { pod } : {}) }),
+    enabled: o.enabled,
+    staleTime: 30_000,
+  });
+  // Route eşdeğeri boyutu: HTTP http.route, gRPC rpc.method (Response time / Throughput panelleri + Explore linkleri).
+  const routeDim = famGrpc ? 'rpc.method' : 'http.route';
+  // v0.9.1274 — `metric` DEĞİL `rtMetric`: throughput ucu VM'de `…_seconds_count`
+  // çözer; DEĞER okuyan paneller aile adını ister. `||`: alan eski gövdelerde yok.
+  const metricName = metricTputQ.data?.rtMetric || metricTputQ.data?.metric || '';
+  // Adım: Explore paritesi (stepForWidth), genişlik kardeş RED panelleriyle aynı.
+  const rtStep = useMemo(
+    () => stepForWidth(Math.max(1, (to - from) / 1e9), redMdp * 2),
+    [from, to, redMdp]);
+  // v0.10.2530 — pod kapsamında sunucunun çözdüğü pod etiketi.
+  const podLabel = pod ? metricTputQ.data?.podLabel || '' : '';
+  // env(a), v0.9.1041 — metrik avg ortam süzgeciyle span RED ile aynı ortama daralır.
+  const rtFilters = useMemo(
+    () => encodeFilters([
+      { k: 'service.name', op: '=', v: [service] },
+      ...(env ? [{ k: 'deployment.environment', op: '=' as const, v: [env] }] : []),
+      ...(pod && podLabel ? [{ k: podLabel, op: '=' as const, v: [pod] }] : []),
+    ]),
+    [service, env, pod, podLabel]);
+  const rtAvgQ = useQuery({
+    queryKey: ['service-rt-avg-route', service, metricName, from, to, rtStep, env, routeDim, ...(pod ? [pod, podLabel] : [])],
+    enabled: !!metricName && (!pod || !!podLabel),
+    staleTime: 30_000,
+    queryFn: ({ signal }) => api.metricQueryFull({
+      name: metricName,
+      agg: 'avg',
+      groupBy: routeDim, // v0.10.1429 — gRPC: rpc.method
+      filters: rtFilters,
+      from, to,
+      step: rtStep,
+    }, signal),
+  });
+  // Sunucu top-N YOK bu yolda: kırpma istemcide, ve SÖYLENİYOR.
+  const rtView = useMemo(
+    () => topRoutesByArea(rtAvgQ.data?.series, ROUTE_TOP_N, rtAvgQ.data?.rowsCapped, lang),
+    [rtAvgQ.data, lang]);
+  const rtUnit = metricUnitToGrafana(metricTputQ.data?.metricUnit);
+  const rtNote = [
+    // v0.9.799 — not SADE: "10 seri · +N daha".
+    rtView.note,
+    // Tanınmayan birimde eksen ham sayı çizer ve bunu SÖYLER.
+    rtUnit ? null : tl('ov.rt.unitUnknown', lang),
+  ].filter(Boolean).join(' · ') || null;
+  return { scope, metricTputQ, routeDim, metricName, rtStep, rtFilters, rtAvgQ, rtView, rtUnit, rtNote, podLabel };
+}
+
+export type RouteMetrics = ReturnType<typeof useRouteMetrics>;
+
+export interface RouteMetricCardsProps {
+  m: RouteMetrics;
+  lang: Lang;
+  redMdp: number;
+  famGrpc: boolean;
+  xRange?: { from: number; to: number } | null;
+  regions?: ChartTimeRegion[];
+  onRegionClick?: (r: ChartTimeRegion) => void;
+  onZoom?: (fromSec: number, toSec: number) => void;
+  onZoomReset?: () => void;
+  syncKey: string;
+  /** Compare to hayaletleri (yalnız servis Overview'u; pod'da yok). */
+  ghosts?: Pick<OverviewMetricGhosts, 'rt' | 'tput'>;
+  /** MetricPanel kapı tanımlayıcıları. */
+  rtQuery: MetricQuery;
+  tputQuery: MetricQuery;
+  onRtExpand: () => void;
+  onTputExpand: () => void;
+  /** Lejant tercih anahtarı eki (servis ''; pod kendi anahtarını taşır). */
+  storageSuffix?: string;
+}
+
+/** İki kart (Response time · avg by route, Throughput by route) — ızgaranın iki hücresi (sarmalayıcı yok). */
+export function RouteMetricCards(p: RouteMetricCardsProps) {
+  const { m, lang, famGrpc } = p;
+  const { metricTputQ, rtAvgQ, rtView, rtUnit, rtNote, metricName, routeDim, rtStep, podLabel } = m;
+  const { service, pod } = m.scope;
+  const sfx = p.storageSuffix ?? '';
+  // v0.10.2530 — pod kapsamı ipucu/sorgu metninde (servis metni aynı).
+  const podPart = pod ? ` · ${podLabel || '?'} = ${pod}` : '';
+  const metricTputEmpty = (metricTputQ.data?.series?.length ?? 0) === 0;
+  return (
+    <>
+      {/* v0.9.1163 (operatör-raporlu: "çift ⋯") — suppressMenu + fonksiyon
+          çocuk: kapı eylemleri panelin KENDİ ⋯ menüsüne menuExtra ile iner. */}
+      <MetricPanel compact menuOnly suppressMenu title="Response time" metricQuery={p.rtQuery}>
+        {(doorway) => (
+          /* v0.9.736 (operatör düzeni): yalnız METRİK response time. */
+          <Suspense key="rt-metric-v2-main" fallback={<Spinner />}>
+            <CorePanelMultiLazy
+              // v0.9.774 — başlıkta AGG YAZILI; v0.9.1274 metrik adı başlıkta yazmaz
+              // (⋯ → "Sorguyu göster" ve boş-durum ipucunda).
+              title={`Response time · avg (by ${famGrpc ? 'method' : 'route'})`}
+              menuExtra={doorway}
+              storageKey={`ov-response-time-metric-v2${sfx}`} height={200} onExpandClick={p.onRtExpand}
+              ghostItems={p.ghosts?.rt}
+              loading={metricTputQ.isLoading || rtAvgQ.isLoading}
+              // Birim SUNUCUDAN gelen OTLP birimine göre; tanınmazsa ham sayı + not.
+              unit={rtUnit}
+              xRange={p.xRange}
+              // v0.9.799 — SAF route kırılımı.
+              items={rtView.items}
+              note={rtNote}
+              // Hata ve boşluk AYRI: biri sorgu patladı, öteki bu süzgeçte veri yok.
+              error={rtAvgQ.isError
+                ? (rtAvgQ.error instanceof Error ? rtAvgQ.error.message : tl('ov.metricQueryFail', lang))
+                : undefined}
+              emptyReason={!rtAvgQ.isError && !rtAvgQ.isLoading && rtView.items.length === 0
+                ? tl(metricName ? 'ov.noData' : 'ov.noSvcMetric', lang)
+                : undefined}
+              emptyHint={metricName ? `${metricName} · service.name = ${service}${podPart}` : undefined}
+              queryText={`avg(${metricName || '?'}) by (${routeDim}), service.name="${service}"${pod ? `, ${podLabel || '?'}="${pod}"` : ''}, step=${rtStep}s`
+                + (rtAvgQ.isError ? tf('ov.qErr', lang, { e: String(rtAvgQ.error) }) : '')}
+              regions={p.regions} onRegionClick={p.onRegionClick}
+              onZoom={p.onZoom} onZoomReset={p.onZoomReset} syncKey={p.syncKey}
+            />
+          </Suspense>
+        )}
+      </MetricPanel>
+      <MetricPanel compact menuOnly suppressMenu title="Throughput" metricQuery={p.tputQuery}>
+        {(doorway) => (<>
+          {/* v0.9.736 (operatör düzeni): METRİK throughput (route kırılımı). */}
+          <Suspense key="tput-metric-v2-main" fallback={<Spinner />}>
+            <CorePanelMultiLazy
+              title={tl('login.http.throughput', lang)}
+              menuExtra={doorway}
+              storageKey={`ov-throughput-metric-v2${sfx}`}
+              loading={metricTputQ.isLoading}
+              height={200} xRange={p.xRange} onExpandClick={p.onTputExpand}
+              ghostItems={p.ghosts?.tput}
+              unit="reqps"
+              items={(metricTputQ.data?.series ?? []).map((s0) => ({
+                series: [s0],
+                // v0.10.369 — BOŞ route anahtarı Response time grafiğiyle aynı adı alır.
+                name: s0.groupKey?.some(k => k) ? s0.groupKey.filter(k => k).join(' · ')
+                  : s0.groupKey?.length ? tl('ov.route.unlabelled', lang)
+                  : tf('ov.tputSeries', lang, { by: metricTputQ.data?.matchedBy ?? 'job' }),
+                role: 'data' as const,
+              }))}
+              regions={p.regions} onRegionClick={p.onRegionClick}
+              onZoom={p.onZoom} onZoomReset={p.onZoomReset}
+              syncKey={p.syncKey}
+              queryText={`metric=${metricTputQ.data?.metric ?? '?'} · instrument=${metricTputQ.data?.instrument ?? '?'} · ${tl('ov.match', lang)}=${metricTputQ.data?.matchedBy ?? '?'}${podPart} · mdp=${p.redMdp}`}
+            />
+          </Suspense>
+          {/* v0.9.683 — HATA DURUMU: uç 500 dönünce sebep yazılır. */}
+          {metricTputQ.isError && (
+            <div style={{
+              marginTop: 8, padding: '8px 10px', borderRadius: 6,
+              background: 'var(--bg2)', border: '1px solid var(--border)',
+              fontSize: 11.5, lineHeight: 1.5, color: 'var(--text2)',
+            }}>
+              <b>{tl('ov.tputErr', lang)}</b>
+              <div style={{ color: 'var(--text3)', marginTop: 4 }}>
+                {metricTputQ.error instanceof Error
+                  ? metricTputQ.error.message : tl('ov.unknownErr', lang)}
+              </div>
+            </div>
+          )}
+          {/* v0.9.665 — TANILAMA: "metrik yok" ile "desen tutmadı" ayrı. */}
+          {metricTputQ.data && metricTputEmpty && (
+            <details>
+              <summary>{tl('ov.whyEmpty', lang)}</summary>
+              <MetricThroughputNote d={metricTputQ.data} />
+            </details>
+          )}
+        </>)}
+      </MetricPanel>
+    </>
+  );
+}

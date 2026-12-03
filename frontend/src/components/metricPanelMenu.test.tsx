@@ -186,9 +186,9 @@ describe('Overview çağrı yerleri (v0.9.1163)', () => {
   // Yorumları SOY: bu sürümün açıklama blokları `suppressMenu` kelimesini
   // geçiriyor ve sayım onları eylem sanardı. Sıra önemli: JSX yorumları
   // {/* … */} blok formunda, önce onlar.
-  const body = readFileSync(
-    resolve(__dirname, '../pages/service/Overview.tsx'), 'utf8',
-  ).replace(/\/\*[\s\S]*?\*\//g, '')
+  // v0.10.2530 — iki grafik paneli RouteMetricCards.tsx'te (Overview onu çizer); tarama ikisini birlikte okur.
+  const body = (readFileSync(resolve(__dirname, '../pages/service/Overview.tsx'), 'utf8')
+    + readFileSync(resolve(__dirname, '../pages/service/RouteMetricCards.tsx'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
     .split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n');
 
   const tags = body.split('<MetricPanel ').slice(1);
