@@ -16,7 +16,11 @@ package api
 // kabul; PUT yerel memo'yu anında günceller. Redis `config:` yayını (diğer
 // podlara anında) bilinçli olarak YOK — açık soru, ayrı karar.
 //
-// Store yok / okuma hatası / anahtar yok → KAPALI (varsayılan kapalı).
+// v0.10.2534 (operatör kararı 2026-12-03): varsayılan AÇIK. Anahtar hiç
+// yazılmamışsa ya da blob bozuksa v2 açık; yazılı {"enabled":false} korunur
+// (operatörün elle kapattığı kurulum kapalı kalır, geçiş yok). Okuma hatasında
+// son bilinen değer, o da yoksa varsayılan. Store'suz sunucu KAPALI (v2
+// kalıcılık ister).
 // Memo Server alanı değil (api.go büyümez): *Server anahtarlı sync.Map.
 
 import (
@@ -46,13 +50,19 @@ type cosreV2Flag struct {
 	Enabled bool `json:"enabled"`
 }
 
-// parseCosreV2Flag — SAF: bozuk / boş blob kapalı.
+// cosreV2Default — bayrak hiç yazılmamış kurulumdaki değer (v0.10.2534: açık).
+const cosreV2Default = true
+
+// parseCosreV2Flag — SAF: boş / bozuk blob ya da enabled alanı yok →
+// varsayılan (açık); yazılı değer aynen.
 func parseCosreV2Flag(raw []byte) bool {
-	var f cosreV2Flag
-	if len(raw) == 0 || json.Unmarshal(raw, &f) != nil {
-		return false
+	var f struct {
+		Enabled *bool `json:"enabled"`
 	}
-	return f.Enabled
+	if len(raw) == 0 || json.Unmarshal(raw, &f) != nil || f.Enabled == nil {
+		return cosreV2Default
+	}
+	return *f.Enabled
 }
 
 func marshalCosreV2Flag(on bool) []byte {
@@ -79,7 +89,12 @@ func (m *cosreV2Memo) get(ctx context.Context) bool {
 	}
 	v, err := m.load(ctx)
 	if err != nil {
-		v = false
+		// Okuma hatası: son bilinen değer (elle kapatılmış kurulum hata anında
+		// açılmasın); hiç okunmadıysa varsayılan.
+		v = cosreV2Default
+		if m.valid {
+			v = m.val
+		}
 	}
 	m.val, m.at, m.valid = v, now, true
 	return v
@@ -112,7 +127,7 @@ func (s *Server) loadCosreV2Flag(ctx context.Context) (bool, error) {
 	return parseCosreV2Flag(raw), nil
 }
 
-// cosreV2Enabled — v2 sohbeti açık mı (memo'lu; varsayılan kapalı).
+// cosreV2Enabled — v2 sohbeti açık mı (memo'lu; varsayılan açık, store'suz kapalı).
 func (s *Server) cosreV2Enabled(ctx context.Context) bool {
 	return s.cosreV2Memo().get(ctx)
 }

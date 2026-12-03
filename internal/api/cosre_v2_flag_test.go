@@ -24,9 +24,11 @@ func TestCosreV2FlagBlobRoundTrip(t *testing.T) {
 	}{
 		{`{"enabled":true}`, true},
 		{`{"enabled":false}`, false},
-		{``, false},
-		{`bozuk`, false},
-		{`{"enabled":"evet"}`, false},
+		// v0.10.2534 — varsayılan açık: yazılmamış / bozuk / alansız blob açık.
+		{``, true},
+		{`bozuk`, true},
+		{`{"enabled":"evet"}`, true},
+		{`{}`, true},
 	}
 	for _, c := range cases {
 		if got := parseCosreV2Flag([]byte(c.raw)); got != c.want {
@@ -60,11 +62,16 @@ func TestCosreV2MemoTTLAndDefaultClosed(t *testing.T) {
 	if m.get(ctx) || loads != 2 {
 		t.Fatalf("TTL sonrası tazelenmedi: loads=%d", loads)
 	}
-	// Hata → kapalı.
+	// Hata → son bilinen değer (kapalı okunmuştu; hata anında açılmaz).
 	val, err = true, errors.New("ch down")
 	now = now.Add(cosreV2MemoTTL + time.Second)
 	if m.get(ctx) {
-		t.Fatal("okuma hatasında bayrak açık")
+		t.Fatal("okuma hatasında elle kapalı bayrak açıldı")
+	}
+	// Hiç okunmamış memo + hata → varsayılan (açık).
+	cold := &cosreV2Memo{now: func() time.Time { return now }, load: func(context.Context) (bool, error) { return false, errors.New("ch down") }}
+	if !cold.get(ctx) {
+		t.Fatal("ilk okuma hatasında varsayılan (açık) dönmedi")
 	}
 	// set memo'yu anında günceller (PUT yerel memo'yu sıfırlar).
 	m.set(true)

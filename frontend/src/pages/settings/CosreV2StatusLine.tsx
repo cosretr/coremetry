@@ -35,7 +35,7 @@ export function CosreV2StatusLine() {
           </span>
         ) : (
           <CheckboxField
-            label="CoSRE v2 sohbeti (önizleme)"
+            label="CoSRE v2 sohbeti (varsayılan açık)"
             hint="Değişiklik yeni sayfa yüklemesinde görünür. Kapatınca v1 sohbeti aynı konuşmalarla döner."
             checked={m.isPending ? m.variables === true : q.data.enabled}
             disabled={m.isPending}

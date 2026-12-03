@@ -256,6 +256,9 @@ işaretli.
 7. **Öneri:** `skillShadow` kaldırılır; alt-soru planı dilim 1 sayısını bekler; `bannedPhrases` karar 5'e bağlı.
 8. **Şimdi değil.** Paylaşım linki düz markdown kalır.
 
+Karar 1 güncellemesi (operatör, 2026-12-03, "CoSRE v2 default yap"): `cosre_v2` varsayılanı dilim 2 sayıları
+beklenmeden v0.10.2534'te açıldı (dilim 11 P1). Yazılı "kapalı" değeri korunur. v1 kabuğunun sökümü (P2) ayrı.
+
 Ek kararlar (operatör, 2026-12-03, v0.10.2532 sonrası): `/ai` kenar çubuğunda viewer'a görünmez (sayfa ve
 döngü sağlığı ucu viewer'a okunur kalır); kullanıcının iptal ettiği tur başarısız tur kuyruğuna girmez.
 

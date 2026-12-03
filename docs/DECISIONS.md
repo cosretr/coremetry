@@ -16602,3 +16602,16 @@ Denetim: `docs/cosre/chat-improvement-audit.md` (12 dilim; operatör kararları 
   `on` ve `style` kararı sayıyla.
 - Yeni üç ayarın (`toolRetry`, `deadlineSummary`, `linkCheck`) Ayarlar ekranında yeri yok; yalnız API ile değişir.
 - Ek operatör kararları: `/ai` kenar çubuğunda viewer'a görünmez; kullanıcı iptali başarısız tur sayılmaz.
+
+## 2026-12-03 — v0.10.2534 — CoSRE v2 sohbeti varsayılan açık (operatör; chat-improvement dilim 11 P1)
+
+Operatör kararı ("CoSRE v2 default yap"): `cosre_v2` bayrağının varsayılanı kapalı → açık. Denetimdeki öneri
+günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
+
+- Anahtar hiç yazılmamışsa ya da blob bozuksa v2 açık. Yazılı `{"enabled":false}` korunur: bayrağı elle
+  kapatmış kurulum kapalı kalır, geçiş yok; açmak için Ayarlar'daki "CoSRE v2 sohbeti" kutusu.
+- Okuma hatasında son bilinen değer, hiç okunmadıysa varsayılan (önceden: kapalı). Store'suz sunucu kapalı.
+- Etkisi: durum, döngü-önce, skill kipi, doğrulayıcı, argüman doldurma, süre özeti, link doğrulama ve
+  v0.10.2533 arayüz dayanıklılığı yalnız v2'de çalışır; bu sürümle varsayılan kurulumda hepsi devreye girer.
+- v1 kabuğu duruyor (kapatınca v1 aynı konuşmalarla döner). Sökümü (P2) ayrı karar ve ayrı sürüm.
+- Gerçek modelle ölçülmedi.
