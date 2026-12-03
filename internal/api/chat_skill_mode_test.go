@@ -472,9 +472,10 @@ func TestLoopStopDetailSkillMode(t *testing.T) {
 	if got := cosrelearn.ParseLoopStopDetail(d); got != l {
 		t.Fatalf("gidiş-dönüş: %+v", got)
 	}
-	// Kip kapalı: gölge alanları (v0.10.2532 sırasıyla), kip anahtarı yok.
-	off := cosrelearn.LoopShape{Stop: "stop", Rounds: 1, Skills: "logs", WouldTools: 20, WouldBytes: 100, Route: "fast", Misses: "get_trace", LoopFirst: true}
-	if got := cosrelearn.LoopStopDetail(off); got != "stop=stop rounds=1 calls=0 tools=0 schema_bytes=0 loop_first=1 would_tools=20 would_bytes=100 route=fast skills=logs misses=get_trace" {
+	// Kip kapalı: kip anahtarı ve sayaçları yok; listeler aynı sırada.
+	// v0.10.2535 — gölge sayaçları (would_tools would_bytes route) kalktı.
+	off := cosrelearn.LoopShape{Stop: "stop", Rounds: 1, Skills: "logs", Misses: "get_trace", LoopFirst: true}
+	if got := cosrelearn.LoopStopDetail(off); got != "stop=stop rounds=1 calls=0 tools=0 schema_bytes=0 loop_first=1 skills=logs misses=get_trace" {
 		t.Fatalf("kip kapalı künye değişti: %q", got)
 	}
 	if got := cosrelearn.LoopStopDetail(cosrelearn.LoopShape{Stop: "stop", SkillMode: "off", Loads: 3}); strings.Contains(got, "skill_mode") || strings.Contains(got, "loads") {

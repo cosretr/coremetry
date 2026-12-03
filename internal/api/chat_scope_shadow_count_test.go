@@ -1,6 +1,6 @@
 package api
 
-// chat_scope_shadow_count_test.go — v0.10.2537 (chat-improvement dilim 12a,
+// chat_scope_shadow_count_test.go — v0.10.2533 (chat-improvement dilim 12a,
 // karar 5: evidence varsayılanı shadow). Gölge kip yalnız kayıt üretir:
 // araç yürür, modele giden metin aynı kalır; kapsam kararının sayacı tur
 // başına tek scope_check satırına (eval / out) yazılır ve /ai "Döngü

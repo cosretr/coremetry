@@ -232,7 +232,7 @@ slice, gated by the operator's PAT/service-account decision there. No new tool n
 
 ## 9. Proposed tool list (mapped to the brief)
 
-All twelve are thin wrappers over existing handlers (`mcptools` Deps closures) registered as
+(v0.10.2535 note: the twelve-tool set was built in v0.10.2497 as the loop-first catalog, `mcptools.LoopFirstOrder`.) All twelve are thin wrappers over existing handlers (`mcptools` Deps closures) registered as
 `mcp.Tool` values with `MinRole:""`; `user_scope` is injected by the loop (§3), so the tools stay
 identity-free and MCP-safe. Every result = `{summary ≤ 2 KB, rows ≤ N, page_url, source}` and is
 also emitted as `data-tool-result{id:"s<i>", data:{tool, kind, rows, page_url}}` (new part, §10).

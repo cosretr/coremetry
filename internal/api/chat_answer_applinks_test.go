@@ -1,6 +1,6 @@
 package api
 
-// chat_answer_applinks_test.go — v0.10.2535 (chat-improvement dilim 6): cevaptaki
+// chat_answer_applinks_test.go — v0.10.2533 (chat-improvement dilim 6): cevaptaki
 // uygulama içi link denetiminin karar tablosu, yanlış pozitif vakaları, App.tsx
 // rota eşitliği, verify eki gidiş-dönüşü ve GERÇEK v2 handler'ında uçtan uca
 // (açık: uydurma link sökülür, sayaç verify kolonunda; kapalı: cevap bayt aynı).

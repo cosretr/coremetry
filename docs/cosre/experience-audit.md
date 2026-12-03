@@ -11,7 +11,7 @@ ile seçenekli soru kartı çelişebilir; §8 S2 bunu sorar.
 
 ## 1. Bugünkü durum (kanıt)
 
-Kademe sırası `api/copilot_chat.go`: clarify-reply :487-504 → wiki/doc/entity :506-604 → v2
+Kademe sırası `api/copilot_chat.go` (v0.10.2535 notu: satır numaraları bu belgenin tabanına aittir): clarify-reply :487-504 → wiki/doc/entity :506-604 → v2
 route-turn :617-627 → endpoint-pick :628-642 → guided :643-653 → source-ask :692 → drawer :700
 → RAG :711 → LLM niyet :727-733 → serbest araç döngüsü. Sıra `chat_tier_order_test.go:60` ile
 pinli; her yeni kademe bu testi günceller.
@@ -19,7 +19,7 @@ pinli; her yeni kademe bu testi günceller.
 | Konu | Durum | Kanıt |
 |---|---|---|
 | Niyet, deterministik | Regex/jeton yönlendirici `routeGuidedIntentExt`; sabitler `guidedIntent*` | `api/copilot_guided.go:1223`, `:61-192` |
-| Niyet, LLM | Tek katı-JSON çağrı; beyaz liste 26 niyet + `none`; güven eşiği YOK (sunucu doğrular); mod `off/on_no_loop/on` | `api/copilot_intent.go:46-82`, `:91`, `:381-382`, `:456-500` |
+| Niyet, LLM | Tek katı-JSON çağrı; beyaz liste 26 niyet + `none`; güven eşiği YOK (sunucu doğrular); mod `off/on_no_loop/on` (v0.10.2535 notu: dördüncü kip `on_loop`, v0.10.2472'den beri varsayılan) | `api/copilot_intent.go:46-82`, `:91`, `:381-382`, `:456-500` |
 | `anchored_ask` / `product_ask` | Kodda YOK (`internal/` grep boş); bellek notuyla uyumlu | — |
 | `off_topic` | v0.10.1458'den beri modele gider (araçsız tek çağrı, v1+v2 ortak; anahtar `ai.generalQuestions.allow`, varsayılan açık). Sınır metni yalnız: zararlı liste (`offTopicIsHarmful`), anahtar kapalı, model hata/boş. `offTopicVeto` servis/takım/telemetri sözcüğü varsa off_topic'i iptal eder. Düzeltme 2026-11-13: önceki "LLM'siz sınır" ifadesi yanlıştı | `chat_offtopic_general.go:91`, `copilot_offtopic.go:53`, `copilot_intent.go:433` |
 | Guided cevap şekli | `delta` markdown + `emit("answer",{text,suggestions,links,followups})`; sonuna `"\n\nKaynak: "` eki | `copilot_guided.go:2442`, `:2468-2472` |

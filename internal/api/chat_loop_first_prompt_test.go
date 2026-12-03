@@ -240,7 +240,7 @@ func TestLoopFirstDialogueOffersAreDetected(t *testing.T) {
 		lines := strings.Split(d.Text, "\n")
 		last := strings.TrimPrefix(lines[len(lines)-1], "C: ")
 		kind := ""
-		if o := detectOffer(last, "checkout", time.Now()); o != nil {
+		if o := detectOffer(last, "checkout", time.Now(), false); o != nil {
 			kind = o.Kind
 		}
 		if w, ok := want[d.ID]; !ok || kind != w {

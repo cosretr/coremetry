@@ -1,4 +1,4 @@
-// ChatNotices — v0.10.2536 (chat-improvement dilim 7): composer'ın üstünde
+// ChatNotices — v0.10.2533 (chat-improvement dilim 7): composer'ın üstünde
 // engellemeyen iki uyarı — çevrimdışı ve konuşma kaydı hatası (+ Yeniden
 // kaydet). Hiçbiri yoksa hiçbir şey çizmez. Metinler sohbetin dilinde.
 import '@/styles/cosreChat.css';

@@ -8,8 +8,8 @@ package api
 // yönlendiricisine uğramadan araç döngüsüne iner ve katalog audit tablosunun
 // 12 aracıdır (chat_loopfirst_tools.go).
 //
-// Ayar `cosre_conversation.loopFirst` = off | admin | team | all, varsayılan
-// off. Kitle TEK işlevde çözülür (loopFirstInScope). Kip yalnız v2 yolunda ve
+// Ayar `cosre_conversation.loopFirst` = off | admin | team | all; v0.10.2497'den
+// beri varsayılan all (chstore.DefaultCosreConversation). Kitle TEK işlevde çözülür (loopFirstInScope). Kip yalnız v2 yolunda ve
 // konuşma durumu açıkken uygulanır. Derin kip, kod turu ve yapışkan kod
 // konuşması, panel / çekmece takibi (trace takibi dahil), yapısal açıklama,
 // onay devamı, çip ve yönlendirme alışverişleri bugünkü kataloğu ve

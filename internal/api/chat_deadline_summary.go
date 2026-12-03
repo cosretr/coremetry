@@ -1,6 +1,6 @@
 package api
 
-// chat_deadline_summary.go — v0.10.2534 (chat-improvement dilim 5, operatör
+// chat_deadline_summary.go — v0.10.2533 (chat-improvement dilim 5, operatör
 // kararı 4): alışveriş süre tavanı dolunca modelsiz kanıt özeti.
 //
 // Bugüne dek süre dolunca model yeniden çağrılmıyor ve kullanıcı yalnız

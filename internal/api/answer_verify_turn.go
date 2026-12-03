@@ -71,8 +71,12 @@ type answerVerifyTurn struct {
 	draft   []string
 	enforce string
 	first   *verifyResult
-	// links — v0.10.2535: cevap dikişinin uygulama içi link denetimi sayaçları.
+	// links — v0.10.2533: cevap dikişinin uygulama içi link denetimi sayaçları.
 	links appLinkStats
+	// v0.10.2535 (dilim 4) — olumsuz iddia denetimi: kip (açılışta okunur)
+	// ve turun araç sonuçlarının kaynak durumları (chat_answer_negclaim.go).
+	negMode string
+	negSrcs []negSource
 }
 
 // Zorla kipinin kayıt değerleri (verify kolonu "enforce=…").
@@ -107,7 +111,8 @@ func (s *Server) newAnswerVerifyTurn(ctx context.Context, req *chatRequest) *ans
 	if !verifyShadowOn(ctx) && (evalConvFrom(ctx) == nil || !cosreV2Marked(ctx)) {
 		return nil
 	}
-	v := &answerVerifyTurn{loc: chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin), catalog: s.verifyCatalog(ctx)}
+	v := &answerVerifyTurn{loc: chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin), catalog: s.verifyCatalog(ctx),
+		negMode: negClaimModeOf(chstore.CurrentCosreConversation().NegativeClaim)}
 	v.times = append(v.times, time.Now())
 	v.addText(traceFollowUpEvidenceSeed(nil, req.Messages)) // yalnız operatör turları
 	return v
@@ -219,6 +224,38 @@ func (v *answerVerifyTurn) addTool(name string, args json.RawMessage, content st
 		return
 	}
 	v.addText(string(args), chatFollowUpEvidence(name, content))
+	v.noteSources(negSourcesOf(name, content, false))
+}
+
+// noteSources — v0.10.2535: araç sonucunun kaynak durumları (tavanlı).
+func (v *answerVerifyTurn) noteSources(srcs []negSource) {
+	if v == nil || len(srcs) == 0 {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for _, x := range srcs {
+		if len(v.negSrcs) >= negSourcesMax {
+			return
+		}
+		v.negSrcs = append(v.negSrcs, x)
+	}
+}
+
+// negVerdict — v0.10.2535: döngü kademesinin model metninde olumsuz iddia
+// ve kaynak durumu kararı; kip off ya da başka kademe → boş karar.
+func (v *answerVerifyTurn) negVerdict() negVerdict {
+	if v == nil {
+		return negVerdict{}
+	}
+	v.mu.Lock()
+	mode, tier, answer := v.negMode, v.tier, v.answer
+	srcs := append([]negSource(nil), v.negSrcs...)
+	v.mu.Unlock()
+	if mode == chstore.CosreNegClaimOff || tier != verifyTierLoop {
+		return negVerdict{}
+	}
+	return negClaimJudge(negClaimFind(answer), srcs)
 }
 
 // addConversation — döngü konuşmasındaki araç argümanları ve sonuçları (ön-getirme tohumları dahil).
@@ -234,6 +271,7 @@ func (v *answerVerifyTurn) addConversation(conv []copilot.ChatMessage) {
 			if !tr.IsError {
 				v.addText(chatFollowUpEvidence(tr.Name, tr.Content))
 			}
+			v.noteSources(negSourcesOf(tr.Name, tr.Content, tr.IsError)) // v0.10.2535 — hata sonucu da (kaynak erişilemedi)
 		}
 	}
 }
@@ -314,7 +352,7 @@ func (v *answerVerifyTurn) draftPasses(tier, sentence string) bool {
 	return true
 }
 
-// evidenceTexts — v0.10.2535: link denetiminin kanıtı (kayıt kanıtı + taslak
+// evidenceTexts — v0.10.2533: link denetiminin kanıtı (kayıt kanıtı + taslak
 // kanıtı; kopya).
 func (v *answerVerifyTurn) evidenceTexts() []string {
 	if v == nil {
@@ -325,7 +363,7 @@ func (v *answerVerifyTurn) evidenceTexts() []string {
 	return append(append([]string(nil), v.texts...), v.draft...)
 }
 
-// noteLinks — v0.10.2535: link denetiminin sayaçları (son yazan kazanır).
+// noteLinks — v0.10.2533: link denetiminin sayaçları (son yazan kazanır).
 func (v *answerVerifyTurn) noteLinks(st appLinkStats) {
 	if v == nil {
 		return
@@ -492,6 +530,7 @@ func (v *answerVerifyTurn) finish() (verifyOutcome, bool) {
 	if mode != "" { // v0.10.2339 — zorla kipi: işaretlendi / yeniden üretildi
 		c += " enforce=" + mode
 	}
-	c += links.compact() // v0.10.2535 — " links=denetlenen/değişen/sökülen/çıplak"; denetlenen yoksa ""
+	c += links.compact()          // v0.10.2535 — " links=denetlenen/değişen/sökülen/çıplak"; denetlenen yoksa ""
+	c += v.negVerdict().compact() // v0.10.2535 — " neg=ok" | " neg=flag:<tür>:<neden>"; iddia yoksa ""
 	return verifyOutcome{Compact: c, Result: r, Truncated: tr, First: first}, true
 }

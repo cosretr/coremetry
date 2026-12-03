@@ -5,8 +5,8 @@ package api
 // SKILL KİPİ. Ayar `cosre_conversation.skillMode` = off | server | model,
 // varsayılan server.
 //
-// Sorun: 85 araçlık katalogla model 3–6 çağrı beklenen yerde 10–14 çağrı
-// yaptı. Çözüm: araçlar ERİŞİLEBİLİR olsun, ama model aynı anda çoğunu
+// Sorun (kip öncesi): eski sohbet kataloğunun tamamı sunulunca model 3–6
+// çağrı beklenen yerde 10–14 çağrı yaptı. Çözüm: araçlar ERİŞİLEBİLİR olsun, ama model aynı anda çoğunu
 // GÖRMESİN. Evren büyür (12 döngü-önce aracı + skill'lerin uzman salt-okur
 // araçları, mcptools.SkillExtras), tur başına sunulan liste küçük kalır:
 // çekirdek ikili + yardımcılar + etkin skill'lerin araçları, en çok 16 araç

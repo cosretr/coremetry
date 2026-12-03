@@ -33,6 +33,13 @@ export function linkFixShare(v: LoopHealthVerify | null | undefined): number | n
   return (l.replaced + l.dropped) / l.checked;
 }
 
+/** Dayanaksız "yok" iddiası payı (işaretlenen / olumsuz iddia taşıyan tur); iddia yoksa null. */
+export function negClaimShare(v: LoopHealthVerify | null | undefined): number | null {
+  const n = v?.negClaim;
+  if (!n || n.turns <= 0) return null;
+  return n.flagged / n.turns;
+}
+
 /** Kapsam dışı çağrı payı (out / eval; gölgede "açık olsaydı reddedilirdi"); payda yoksa null. */
 export function scopeShare(sc: LoopHealthScope | null | undefined): number | null {
   if (!sc || sc.eval <= 0) return null;
@@ -58,7 +65,7 @@ export function dailySeries(r: LoopHealthReport, names: { turns: string; cap: st
 /** Bayrak / tek değerli kategoriler: "kategori=anahtar" satırları. */
 export function flagRows(r: LoopHealthReport): LoopHealthCount[] {
   const out: LoopHealthCount[] = [];
-  for (const cat of ['overflow', 'skill_mode', 'route', 'sel', 'fast_thinking', 'loop_first', 'cue_fallback']) {
+  for (const cat of ['overflow', 'skill_mode', 'sel', 'fast_thinking', 'loop_first', 'cue_fallback']) {
     for (const c of r.cats?.[cat] ?? []) out.push({ key: `${cat}=${c.key}`, count: c.count });
   }
   return out;
@@ -67,5 +74,5 @@ export function flagRows(r: LoopHealthReport): LoopHealthCount[] {
 /** Sayaç toplamları: sabit sıra (künye yazım sırası). */
 export const SUM_KEYS = ['free', 'struct_rounds', 'text_rounds', 'nocall_rounds', 'length_rounds', 'loads', 'load_rounds', 'load_err', 'widen'] as const;
 /** Boy ölçüleri: sabit sıra; bayt olanlar ayrı biçimlenir. */
-export const SIZE_KEYS = ['tools', 'schema_bytes', 'would_tools', 'would_bytes', 'peak_tools', 'peak_bytes', 'doc_bytes'] as const;
+export const SIZE_KEYS = ['tools', 'schema_bytes', 'peak_tools', 'peak_bytes', 'doc_bytes'] as const; // v0.10.2535 — gölge would_* kalktı
 export const isByteKey = (k: string) => k.endsWith('_bytes');

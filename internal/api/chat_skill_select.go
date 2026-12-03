@@ -1,20 +1,25 @@
 package api
 
-// chat_skill_select.go — v0.10.2494 (cosre-convergence-audit dilim C9 GÖLGE,
+// chat_skill_select.go — v0.10.2494 (cosre-convergence-audit dilim C9,
 // kararlar K1 a ve K13 a): iki SAF, deterministik sınıflandırıcı. Model çağrısı
-// yok; hiçbiri bugün yönlendirmez ya da kataloğu daraltmaz — yalnız
-// chat_skill_shadow.go kaydeder.
+// yok. İkisi de bugün davranış sürer:
 //
-//  1. selectChatSkills — soru + ekran bağlamı + guided niyeti → sıralı skill
-//     listesi (mcptools.Skills adları). Önce var olan deterministik sinyaller:
-//     guided niyet yönlendiricisi (routeGuidedIntent, servis listesi olmadan)
-//     ve onun token sinyalleri (hasLogSignal, hasDeploySignal, …); eksik kalan
-//     yerde tek tablo (skillCueStems) Türkçe + İngilizce kök. Sinyal yoksa
-//     TÜM skill'ler (daraltma yok).
+//  1. rankChatSkills — soru + ekran bağlamı + guided niyeti → öncelik sıralı
+//     skill listesi (mcptools.Skills adları). Önce var olan deterministik
+//     sinyaller: guided niyet yönlendiricisi (routeGuidedIntent, servis
+//     listesi olmadan) ve onun token sinyalleri (hasLogSignal,
+//     hasDeploySignal, …); eksik kalan yerde tek tablo (skillCueStems) Türkçe
+//     + İngilizce kök. Sinyal yoksa boş. Döngü-önce turun skill kipi
+//     (chat_skill_mode.go, `server`) etkin kümeyi bununla seçer.
 //  2. chatWouldRoute — basit soru (tek metrik / durum / liste / selam) mı,
 //     araştırma mı (neden / kıyas / kök neden / ne zaman başladı / ne
 //     değişti / hangi servisler etkilendi / bu trace'i incele / bu hatayı
-//     açıkla / olağan dışı): fast | investigation. Yalnız kayıt (K13 a).
+//     açıkla / olağan dışı): fast | investigation. Basit turda kısa düşünme
+//     kararı okur (chat_fast_thinking.go).
+//
+// v0.10.2535 (chat-improvement dilim 10, operatör kararı 7): gölge kaydı
+// (chat_skill_shadow.go, `skillShadow` ayarı) ve onun tek okuyucusu
+// selectChatSkills kaldırıldı; seçim + ıska kaydını skill kipi yazar.
 
 import (
 	"strings"
@@ -168,22 +173,6 @@ var skillsByPage = map[string][]string{
 	"runbooks": {mcptools.SkillKnowledge}, "runbook": {mcptools.SkillKnowledge},
 }
 
-// selectChatSkills — SAF: sıralı (kayıt sırası) skill listesi; sinyal yoksa
-// tüm skill'ler (gölge ölçümün tanımı; skill kipi rankChatSkills okur).
-func selectChatSkills(in skillSelectIn) []string {
-	ranked := rankChatSkills(in)
-	if len(ranked) == 0 {
-		return mcptools.SkillNames()
-	}
-	out := make([]string, 0, len(ranked))
-	for _, n := range mcptools.SkillNames() {
-		if containsStr(ranked, n) {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
 // rankChatSkills — SAF (v0.10.2501, loop-first-spec 1.3 madde 3 ve 6): sorunun
 // KENDİ sinyalinden gelen skill'ler, ÖNCELİK sırasıyla: guided niyeti, sinyal
 // işlevleri, kök tablosu, sayfa; eşitlikte kayıt sırası. Sinyal yoksa boş
@@ -246,7 +235,7 @@ func rankChatSkillsWith(in skillSelectIn, slotCues map[string][]string) []string
 	return out
 }
 
-// Gölge yönlendirme değerleri (K13 a; kapalı küme).
+// Yönlendirme sınıfı değerleri (K13 a; kapalı küme).
 const (
 	wouldRouteFast          = "fast"
 	wouldRouteInvestigation = "investigation"

@@ -220,7 +220,7 @@ func TestShrinkNeverOrphansToolResults(t *testing.T) {
 	}
 }
 
-// v0.10.2534 (chat-improvement dilim 5) — taşma yeniden denemesinde
+// v0.10.2533 (chat-improvement dilim 5) — taşma yeniden denemesinde
 // kullanıcının SON sorusu korunur. Döngü soruyu konuşmanın ortasına bırakır
 // ve ardına araç çağrısı + sonuç çiftleri ekler; yarıya indirme yalnız
 // soneki tutunca birkaç turdan sonra soru düşüyordu ve model cevaplayacağı

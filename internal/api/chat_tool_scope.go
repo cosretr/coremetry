@@ -85,6 +85,9 @@ type toolScreenScope struct {
 	ArgFill    bool
 	Pod        string
 	PodService string
+	// WindowSlot — dilim 8: bu turda sorudan çözülen pencerenin etiketi;
+	// yalnız görünürlük (warnings / fills "window"), enjeksiyonu değiştirmez.
+	WindowSlot string
 }
 
 // serviceDetailPages — servis enjeksiyonunun izinli olduğu sayfalar.

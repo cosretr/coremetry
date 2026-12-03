@@ -20,7 +20,7 @@ import (
 // cosreLoopDefaultsOn — on bir alanın hepsi yeni varsayılanda mı.
 func cosreLoopDefaultsOn(c CosreConversation) bool {
 	return c.ToolDescriptions == CosreToolDescV2 && c.EvidenceRules && c.StuckHint && c.StoredResults && c.ParallelTools &&
-		c.ToolResultFence && c.SkillShadow && c.ErrorSignalHint &&
+		c.ToolResultFence && c.ErrorSignalHint &&
 		c.ToolTransport == CosreToolTransportV2 && c.LoopFirst == CosreLoopFirstAll && c.LoopPrompt == CosreLoopPromptV2
 }
 
@@ -28,7 +28,7 @@ func cosreLoopDefaultsOn(c CosreConversation) bool {
 func cosreLoopAllOff(c CosreConversation) CosreConversation {
 	c.ToolDescriptions = CosreToolDescV1
 	c.EvidenceRules, c.StuckHint, c.StoredResults, c.ParallelTools = false, false, false, false
-	c.ToolResultFence, c.SkillShadow, c.ErrorSignalHint = false, false, false
+	c.ToolResultFence, c.ErrorSignalHint = false, false
 	c.ToolTransport, c.LoopFirst, c.LoopPrompt = CosreToolTransportV1, CosreLoopFirstOff, CosreLoopPromptV1
 	return c
 }
@@ -40,7 +40,8 @@ func TestCosreDefaultsRev(t *testing.T) {
 	}
 
 	// v0.10.2496'nın yazdığı blob: her alan AÇIKÇA kapalı, kuşak yok; dış araç
-	// onayı ve kuşak dışı alanlar operatörün yazdığı gibi.
+	// onayı ve kuşak dışı alanlar operatörün yazdığı gibi. v0.10.2535 — blobdaki
+	// kaldırılmış "skillShadow" alanı hata vermez, yok sayılır.
 	old := `{"state":false,"style":true,"verification":"off","verificationRev":1,"statusLine":false,` +
 		`"toolDescriptions":"v1","evidenceRules":false,"stuckHint":false,"storedResults":false,"parallelTools":false,` +
 		`"toolResultFence":false,"skillShadow":false,"errorSignalHint":false,"toolTransport":"v1","loopFirst":"off","loopPrompt":"v1",` +
@@ -64,7 +65,7 @@ func TestCosreDefaultsRev(t *testing.T) {
 // cosreLoopIsAllOff — on bir alanın hepsi kapalı mı.
 func cosreLoopIsAllOff(c CosreConversation) bool {
 	return c.ToolDescriptions == CosreToolDescV1 && !c.EvidenceRules && !c.StuckHint && !c.StoredResults && !c.ParallelTools &&
-		!c.ToolResultFence && !c.SkillShadow && !c.ErrorSignalHint &&
+		!c.ToolResultFence && !c.ErrorSignalHint &&
 		c.ToolTransport == CosreToolTransportV1 && c.LoopFirst == CosreLoopFirstOff && c.LoopPrompt == CosreLoopPromptV1
 }
 

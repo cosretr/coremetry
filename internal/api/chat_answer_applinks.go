@@ -1,6 +1,6 @@
 package api
 
-// chat_answer_applinks.go — v0.10.2535 (docs/cosre/chat-improvement-audit.md
+// chat_answer_applinks.go — v0.10.2533 (docs/cosre/chat-improvement-audit.md
 // §3 "Link", dilim 6): modelin final cevaba yazdığı UYGULAMA İÇİ linkler.
 //
 // sanitizeAnswerLinks (chat_answer_links.go) yalnız mutlak linklere bakar;

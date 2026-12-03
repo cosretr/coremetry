@@ -51,7 +51,7 @@ Sonuç: onay **akış içinde duraklatma değil, yeni istek turudur** (v5'te tek
 
 | Katman | file:line | Not |
 |---|---|---|
-| Kayıt defteri | `mcptools/tools.go:373` `ToolList`; sohbet görünümü `:589` `ChatToolList` → `:628` `ChatToolListFor` | 74 araç; `externalOnlyTools` (`bubble_up`) `:582`; `simpleHiddenTools` `:617` |
+| Kayıt defteri | `mcptools/tools.go:373` `ToolList`; sohbet görünümü `:589` `ChatToolList` → `:628` `ChatToolListFor` | 74 araç (v0.10.2535 notu: bugün v1 sohbet kataloğu 81, v2 görünümü 85 araç; `mcptools/catalog_size_test.go` pinleri); `externalOnlyTools` (`bubble_up`) `:582`; `simpleHiddenTools` `:617` |
 | Rol süzgeci | `api/mcp_gate.go:96` `toolsForRole` (MinRole) | viewer tabanı |
 | Yürütme | `ai/agent/tools/executor.go:118-165` `Call`: iptal → bilinmeyen → tekrar → kapsam/şema → span → 20 s → audit | iki site: `copilot_chat.go:1039`, `chat_exception_followup.go:299` |
 | Audit | `Hooks.Audit` → `s.audit(r,"mcp.tool.call","mcp_tool",…)` `copilot_chat.go:1026-1031`; `s.audit` `anomaly_extra.go:317` | yürütülen her çağrı |

@@ -1335,6 +1335,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if chatArgFillOn(ctx) { // chat_slots.go — pod yuvası araçlara, niyet yuvaları istemde öneri (kapalıyken hiçbiri)
 		toolScope.ArgFill = true
 		toolScope.Pod, toolScope.PodService = scopePod(stt, pageCtx, pinnedCtx)
+		toolScope.WindowSlot = stt.windowSlot() // dilim 8 — sorudan çözülen pencere fills / warnings'te
 		stt.setSlotLine(chatSlotLineTR(extractChatSlots(lastUserText(req.Messages)), schemaHasFn(toolSchemas)))
 	}
 	// v0.10.1289 — operatör kuralları (cosre_rules_prompt.go): bağlama uyan ≤5
@@ -1502,7 +1503,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	argObs, argScope := applyChatToolArgScope(&execHooks, toolSchemas)
 	exec := agenttools.NewExecutor(byName, extNames, execHooks).WithSchemas(toolSchemas) // v0.10.2201 — sayı-metin düzeltmesi
 	exec.WithBudget(longWaitToolBudget(ctx))                                             // v0.10.2466 — evet'li turda okuma bütçesi + pay; 0 = aynen
-	exec.WithRetryOnce(chatToolRetryOn())                                                // v0.10.2534 — dilim 5: yeniden denenebilir hatada tek tekrar (v1 + v2)
+	exec.WithRetryOnce(chatToolRetryOn())                                                // v0.10.2533 — dilim 5: yeniden denenebilir hatada tek tekrar (v1 + v2)
 	if argScope != nil {
 		exec.WithScope(argScope)
 	}
@@ -1510,7 +1511,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	emit = errSig.wrapEmit(emit)                 // stuck sarmalayıcısının İÇİNDE: "stuck" listesine ekler, tıkanma nedenini ezmez
 	stuck := newChatStuckHint(ctx, cspan)        // v0.10.2493 — C4 tıkanma ipucu; kapalıyken nil (chat_stuck_hint.go)
 	emit = stuck.wrapEmit(emit)                  // v0.10.2493 — "stop" olayına "stuck"; nil → emit aynen
-	dsum := newChatDeadlineDigest(ctx)           // v0.10.2534 — dilim 5: süre özeti; kapalıyken nil (chat_deadline_summary.go)
+	dsum := newChatDeadlineDigest(ctx)           // v0.10.2533 — dilim 5: süre özeti; kapalıyken nil (chat_deadline_summary.go)
 	emit = dsum.wrapEmit(emit)                   // yalnız step-result gözler; olay baytı aynen
 	// deadlineOut — süre / iptal çıkışı: süre tavanı dolduysa ve araç koştuysa
 	// modelsiz kanıt özeti cevap olur; aksi hâlde bugünkü hata cümlesi.
@@ -1522,15 +1523,12 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		}
 		emit("error", map[string]string{"error": msg})
 	}
-	// v0.10.2494 — C9 gölge skill kaydı (chat_skill_shadow.go); kapalıyken nil, katalog her durumda aynen.
-	skShadow := newChatSkillShadow(ctx, cspan, xch, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx, Intent: guidedEsc.intentOrNone()}, specs)
-	emit = skShadow.wrapEmit(emit)
 
 	// v0.10.1280 (CoSRE adım 8) — döngünün TEK ai_calls satırı cevaptan SONRA
 	// yazılır (RecordUsage, aşağıda); cevap olayının callId'si o satırla
 	// eşleşsin diye kimlik ŞİMDİ basılır ve iki yere de aynı değer gider.
 	loopCallID := copilot.NewCallID()
-	// v0.10.1150 — tavanlar deepMode'dan: kapalıyken chatMaxToolCalls/Rounds.
+	// v0.10.1150 — tavanlar deepMode'dan: kapalıyken ölçekli taban (loopBudgetFor, chat_deep.go).
 	maxCalls, maxRounds := dm.toolCalls(), dm.toolRounds()
 	v2Plan := v2LoopPlanFrom(ctx)
 	if v2Plan != nil {
@@ -1697,7 +1695,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				msg = chatOverflowMessageTR(overflowRetried)
 				xch.noteOverflow(true) // CoSRE ölçüm
 			}
-			deadlineOut(msg) // v0.10.2534 — süre dolduysa kanıt özeti
+			deadlineOut(msg) // v0.10.2533 — süre dolduysa kanıt özeti
 			exitReason = ctxExitReason(dctx.Err(), stopModelError)
 			break
 		}
@@ -1831,7 +1829,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// v0.10.2493 — C6: eşzamanlı turda ön-yürütmenin baytı (nil → aynen).
 			cargs, scopeApplied = pt.argsFor(k, cargs, scopeApplied)
 			if toolScope.ArgFill {
-				xch.noteArgFills(tc.Name, scopeApplied) // chat_slots.go — loop_stop `fills`
+				xch.noteArgFills(tc.Name, scopeApplied, toolScope.WindowSlot) // chat_slots.go — loop_stop `fills`
 			}
 			stepN = emitStepChipInput(emit, tc.Name, string(cargs), "", cargs) // v0.10.1594 — argsJson (v2)
 			// v0.10.948 — İPTAL her çağrıdan ÖNCE denetlenir: Executor.Call ilk iş
@@ -1949,7 +1947,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				tr.Content = annotateEnvBlind(tr.Content, scopeApplied.EnvNotApplied, scopeApplied.ScreenEnv)
 			}
 			if !tr.IsError && toolScope.ArgFill {
-				tr.Content = annotateArgFill(tc.Name, tr.Content, scopeApplied) // chat_slots.go — doldurma warnings'e
+				tr.Content = annotateArgFill(tc.Name, tr.Content, scopeApplied, toolScope.WindowSlot) // chat_slots.go — doldurma warnings'e
 			}
 			// v0.10.944 — kaynak durumu çıktının TAMAMINDAN (önizleme 4 KB'ta
 			// kırpılır; rozet oradan okunamayabilir). chat_step_sources.go.
@@ -2080,7 +2078,6 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			tr.Content = srs.clampForLoop(v2Plan, tc.Name, tr.Content, evScale)                    // dilim 4 — v2 bayt tavanı; v0.10.2378 — kanıt ölçeği; v0.10.2493 — C5 saklanan sonuç (kapalı → aynen)
 			tr.Content = stuck.annotate(tc.Name, cargs, oc.Content, oc.IsError, tr.Content)        // v0.10.2493 — C4: tıkanma ipucu tavandan sonra (kırpılmaz)
 			tr.Content = errSig.annotate(tc.Name, oc.Content, oc.IsError, tr.Content)              // v0.10.2494 — K14 a: hata sinyali ipucu (nil → aynen)
-			skShadow.noteCall(tc.Name)                                                             // v0.10.2494 — C9 gölge: seçim dışı çağrı = ıska (nil → yok)
 			results = append(results, tr)
 		}
 		pt.close() // v0.10.2493 — C6
@@ -2123,7 +2120,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// alışveriş tavanı doldu; ikinci bir LLM çağrısı boşa bütçe yakar.
 			// ctx turun SON çağrısında bittiyse de (skipped yok) aynı son.
 			lastErr = ctx.Err()
-			deadlineOut(chatCancelledMessageTR(lastErr, exchangeMax)) // v0.10.2534 — süre dolduysa kanıt özeti; iptal aynen
+			deadlineOut(chatCancelledMessageTR(lastErr, exchangeMax)) // v0.10.2533 — süre dolduysa kanıt özeti; iptal aynen
 			exitReason = ctxExitReason(lastErr, stopCancelled)
 			break
 		}
@@ -2192,7 +2189,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 					msg = chatOverflowMessageTR(overflowRetried)
 					xch.noteOverflow(true) // CoSRE ölçüm
 				}
-				deadlineOut(msg) // v0.10.2534 — süre dolduysa kanıt özeti
+				deadlineOut(msg) // v0.10.2533 — süre dolduysa kanıt özeti
 			} else {
 				// v0.10.61 — KAYNAK KÜNYESİ BURADA DA.
 				//

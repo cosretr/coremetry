@@ -22,11 +22,13 @@ package cosrelearn
 //           same_result ve/veya empty_streak, "+" ile (kapalı küme). Yoksa
 //           yazılmaz. v0.10.2494: error_signal_unread (hata sinyali okunmadan
 //           ipucu, K14 a) aynı listede.
-// skills    v0.10.2494 (yakınsama audit'i C9, GÖLGE): skill seçicisinin
-//           seçtiği skill'ler "+" ile (kapalı küme); would_tools / would_bytes
-//           daraltma açık olsaydı katalog; route fast|investigation (K13 a);
-//           misses seçim dışında kalan yürütülmüş yerli çağrılar (en çok
-//           loopMissesMax ad). Yalnız cosre_conversation.skillShadow açıkken.
+// skills    v0.10.2501: döngü-önce turun skill kipinin (api/chat_skill_mode.go)
+//           son etkin skill'leri "+" ile (kapalı küme); misses o tur
+//           sunulmadan çağrılan araçlar (en çok loopMissesMax ad). Yalnız kip
+//           etkin turda. v0.10.2494–2535 arası C9 gölge kaydı (skillShadow)
+//           aynı anahtarlara ek olarak would_tools, would_bytes ve route
+//           yazıyordu; v0.10.2535'da kalktı (operatör kararı 7), eski
+//           satırlardaki bu üç anahtar okunmaz.
 // struct_rounds text_rounds nocall_rounds length_rounds
 //           v0.10.2495 (loop-first audit dilim 1): model turlarının araç
 //           çağrısı kaynağı — yapılandırılmış tool_calls / metinden ayrıştırılan
@@ -42,8 +44,8 @@ package cosrelearn
 // (api/cosre_quality.go). Sabit boylu alanlar önce — stop rounds calls tools
 // schema_bytes overflow free tier cue_fallback struct/text/nocall/length_rounds
 // loop_first fast_thinking fills, sonra kip sayaçları (skill_mode loads
-// load_rounds load_err widen peak_tools peak_bytes doc_bytes) ya da gölge
-// sayaçları (would_tools would_bytes route) — değişken boylu listeler EN SONDA:
+// load_rounds load_err widen peak_tools peak_bytes doc_bytes) — değişken boylu
+// listeler EN SONDA:
 // stuck skills sel misses. Kırpılırsa yalnız liste kuyruğu düşer. Okuyucular
 // anahtar=değer okur (sıra bağımsız); S4'ün extract / position ifadeleri aynı
 // değerleri verir. Panel: GET /api/ai/loop-health (api/ai_loop_health.go).
@@ -97,13 +99,10 @@ type LoopShape struct {
 	// Stuck — v0.10.2493: tıkanma ipucu nedenleri, "+" ile (same_result |
 	// empty_streak); metin, LoopShape karşılaştırılabilir kalsın.
 	Stuck string
-	// v0.10.2494 — C9 gölge skill kaydı (api/chat_skill_shadow.go); Skills
-	// boşsa hiçbiri yazılmaz.
-	Skills     string
-	WouldTools int
-	WouldBytes int
-	Route      string
-	Misses     string
+	// Skills / Misses — skill kipinin etkin kümesi ve ıskaları (aşağıda,
+	// SkillMode); Skills boşsa ikisi de yazılmaz.
+	Skills string
+	Misses string
 	// v0.10.2495 — model turu sayaçları (araç çağrısı kaynağı + kesilme).
 	StructRounds int
 	TextRounds   int
@@ -113,9 +112,9 @@ type LoopShape struct {
 	// koştu. Yalnız doğruyken `loop_first=1` yazılır.
 	LoopFirst bool
 	// v0.10.2501 — döngü-önce turun skill kipi (api/chat_skill_mode.go;
-	// loop-first-spec 1.6). SkillMode boşsa hiçbiri yazılmaz. Kip etkin turda
-	// gölge çalışmaz: Skills (son etkin küme) ve Misses (sunulmadan çağrılan
-	// araçlar) alanları bu kaydı taşır, would_* ve route yazılmaz.
+	// loop-first-spec 1.6). SkillMode boşsa hiçbiri yazılmaz. Skills (son
+	// etkin küme) ve Misses (sunulmadan çağrılan araçlar) alanları bu kaydı
+	// taşır.
 	SkillMode  string // server | model
 	SkillSel   string // signal+state+offer+default (server kipinin seçim kaynağı)
 	Loads      int    // load_skill ile açılan yeni skill
@@ -131,13 +130,13 @@ type LoopShape struct {
 	// "" = karar yok (ayar kapalı ya da tur basit değil) → anahtar yazılmaz.
 	FastThinking string
 	// Fills — sunucunun kapsamdan doldurduğu argüman türleri, "+" ile
-	// (pod | service | env; api/chat_slots.go, cosre_conversation.argFill).
+	// (pod | service | env | window; api/chat_slots.go, cosre_conversation.argFill).
 	// Boşsa yazılmaz; fast_thinking'ten sonra `fills=…`.
 	Fills string
 }
 
 // loopFillsKnown — fills değerlerinin kapalı kümesi (yazım sırası).
-var loopFillsKnown = []string{"pod", "service", "env"}
+var loopFillsKnown = []string{"pod", "service", "env", "window"}
 
 // writeLoopFills — SAF: bilinen doldurma türleri, sabit sırayla; boşsa hiç.
 func writeLoopFills(b *strings.Builder, raw string) {
@@ -159,9 +158,6 @@ func writeLoopFills(b *strings.Builder, raw string) {
 // loopSkillsKnown — skills değerlerinin kapalı kümesi (mcptools.Skills aynası; api testi pinler).
 var loopSkillsKnown = map[string]bool{"health": true, "traces": true, "logs": true, "metrics": true,
 	"changes": true, "topology": true, "problems": true, "knowledge": true}
-
-// loopRoutes — route değerinin kapalı kümesi.
-var loopRoutes = map[string]bool{"fast": true, "investigation": true}
 
 // loopMissesMax — misses'e yazılan en çok ad.
 const loopMissesMax = 6
@@ -247,13 +243,11 @@ func LoopStopDetail(l LoopShape) string {
 	mode := loopSkillModes[l.SkillMode]
 	if mode {
 		writeLoopSkillModeCounters(&b, l) // v0.10.2501 — yalnız kip etkin turda
-	} else if len(skills) > 0 {
-		writeLoopSkillShadowCounters(&b, l) // C9 gölge; kip etkin turda yazılmaz
 	}
 	if st := loopJoinKnown(l.Stuck, func(s string) bool { return loopStuckKnown[s] }, len(loopStuckKnown)); len(st) > 0 {
 		b.WriteString(" stuck=" + strings.Join(st, "+"))
 	}
-	if !mode && len(skills) == 0 { // gölge seçimi yok, kip yok → liste yok (bayt aynı)
+	if !mode && len(skills) == 0 { // seçim yok, kip yok → liste yok (bayt aynı)
 		return b.String()
 	}
 	if len(skills) > 0 {
@@ -302,12 +296,6 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.Stuck = v
 		case "skills":
 			l.Skills = v
-		case "would_tools":
-			l.WouldTools = n
-		case "would_bytes":
-			l.WouldBytes = n
-		case "route":
-			l.Route = v
 		case "misses":
 			l.Misses = v
 		case "struct_rounds":
@@ -407,13 +395,5 @@ func writeLoopSkillModeCounters(b *strings.Builder, l LoopShape) {
 		if kv.v > 0 {
 			b.WriteString(" " + kv.k + "=" + strconv.Itoa(kv.v))
 		}
-	}
-}
-
-// writeLoopSkillShadowCounters — C9 gölge sabit alanları (seçim varken).
-func writeLoopSkillShadowCounters(b *strings.Builder, l LoopShape) {
-	b.WriteString(" would_tools=" + strconv.Itoa(max(l.WouldTools, 0)) + " would_bytes=" + strconv.Itoa(max(l.WouldBytes, 0)))
-	if loopRoutes[l.Route] {
-		b.WriteString(" route=" + l.Route)
 	}
 }

@@ -2,7 +2,7 @@ package chstore
 
 import "testing"
 
-// v0.10.2535 (chat-improvement dilim 6) — linkCheck: alan yok / boş /
+// v0.10.2533 (chat-improvement dilim 6) — linkCheck: alan yok / boş /
 // bilinmeyen = on; yazılı off her kuşakta okunur; SetCosreConversation boş
 // değeri varsayılana çeker.
 func TestCosreLinkCheckParse(t *testing.T) {

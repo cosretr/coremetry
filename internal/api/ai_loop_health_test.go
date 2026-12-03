@@ -16,7 +16,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/cosrelearn"
 )
 
-// loopHealthMaxShape — her alanı dolu, listeleri en uzun künye (iki kip).
+// loopHealthMaxShape — her alanı dolu, listeleri en uzun künye (skill kipi).
 func loopHealthMaxShapes() []cosrelearn.LoopShape {
 	long := strings.Repeat("x", 60)
 	misses := strings.Join([]string{long + "_a", long + "_b", long + "_c", long + "_d", long + "_e", long + "_f"}, "+")
@@ -28,9 +28,7 @@ func loopHealthMaxShapes() []cosrelearn.LoopShape {
 	mode := common
 	mode.SkillMode, mode.SkillSel = "server", "signal+state+offer+default"
 	mode.Loads, mode.LoadRounds, mode.LoadErr, mode.Widen, mode.PeakTools, mode.PeakBytes, mode.DocBytes = 99, 99, 99, 99, 999, 9999999, 999999
-	shadow := common
-	shadow.WouldTools, shadow.WouldBytes, shadow.Route = 999, 9999999, "investigation"
-	return []cosrelearn.LoopShape{mode, shadow}
+	return []cosrelearn.LoopShape{mode}
 }
 
 // TestLoopStopClipKeepsCriticalFields — 512 B kırpmasında yalnız en sondaki

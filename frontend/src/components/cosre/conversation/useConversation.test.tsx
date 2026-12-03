@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// useConversation.test — v0.10.2536 (chat-improvement dilim 7): kayıt hatası
+// useConversation.test — v0.10.2533 (chat-improvement dilim 7): kayıt hatası
 // artık yutulmaz — saveFailed kalkar, retrySave yeniden yazar, başarılı yazım
 // ve yeni konuşma uyarıyı indirir.
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';

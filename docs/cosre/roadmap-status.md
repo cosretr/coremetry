@@ -1,6 +1,6 @@
 # CoSRE yol haritası durumu — Faz 0 audit
 
-Tarih 2026-11-13. Salt okunur; kod değişmedi. En son etiket `v0.10.2098` (`.git/refs/tags`).
+Tarih 2026-11-13. Salt okunur; kod değişmedi. En son etiket `v0.10.2098` (`.git/refs/tags`; v0.10.2535 notu: belgenin eklendiği commit'te, 2026-11-13 14:03, doğruydu; v0.10.2105 aynı gün 17:18'de etiketlendi, sonraki "→ 2105" düzeltmeleri bu yüzden geçersiz).
 Yöntem sınırı: bu oturumda `git log` koşulamadı. Sürüm kanıtı = etiket dosyaları
 (`.git/packed-refs`, `.git/refs/tags`), `docs/frontend/migration-log.md`, `docs/DECISIONS.md`
 başlıkları ve yerel reflog. "çıkarım" yazan satırlar koddan okunmadı.

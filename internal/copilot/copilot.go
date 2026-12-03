@@ -130,7 +130,7 @@ type Service struct {
 	thinkState
 	// autoExplain — v0.9.1138 (bkz. SetAutoExplain). nil ⇒ açık.
 	autoExplain *bool
-	// intentClassify — v0.10.172 (bkz. SetIntentClassify). "" ⇒ IntentOnNoLoop.
+	// intentClassify — v0.10.172 (bkz. SetIntentClassify). "" ⇒ IntentOnLoop (v0.10.2472; önce IntentOnNoLoop).
 	intentClassify string
 
 	// v0.10.175 — model profilleri (profiles.go). Düz alanlar varsayılanın aynası.

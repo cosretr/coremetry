@@ -29,7 +29,7 @@
 //     anomaly} → balonun altında tembel kanıt kartları (evidence/parts).
 //   • v0.10.2472: her bitmiş cevapta "Yeniden üret" (aynı kullanıcı turu, bu
 //     cevabın yerine), son kullanıcı mesajında "Düzenle" (MessageTurnActions).
-//   • v0.10.2536 (chat-improvement dilim 7): hata satırı chatFailure ile (kopma /
+//   • v0.10.2533 (chat-improvement dilim 7): hata satırı chatFailure ile (kopma /
 //     çevrimdışı cümlesi, tanınmayan hata genel metin + ayrıntı ipucu; ham metin
 //     basılmaz); bitmiş ama metinsiz turda boş balon yerine not + Yeniden üret;
 //     tur / çağrı / bağlam bütçesiyle duran son cevapta "Devam et" çipi (takip
@@ -78,7 +78,7 @@ import { useOnline } from '@/lib/cosre/useOnline';
 import { cosreFailure, failureClassOf } from './chatFailure';
 import type { CosreStopReason } from '@/lib/types';
 
-/** v0.10.2536 — "Devam et" çipinin çıktığı durma nedenleri (tur / çağrı / bağlam bütçesi). */
+/** v0.10.2533 — "Devam et" çipinin çıktığı durma nedenleri (tur / çağrı / bağlam bütçesi). */
 const CONTINUE_STOPS: ReadonlySet<CosreStopReason> = new Set<CosreStopReason>(['round_cap', 'call_cap', 'token_budget']);
 
 /** useChat durumu (ai ChatStatus ile aynı küme; tip importu katalogdan bağımsız). */
@@ -201,9 +201,9 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
   onStopSummarize?: MessageListProps['onStopSummarize'];
   /** v0.10.2472 — bu cevabı yeniden üret (bitmiş, akış yokken). */
   onRegenerate?: () => void;
-  /** v0.10.2536 — tarayıcı çevrimiçi mi (hata metni: kopma / çevrimdışı). */
+  /** v0.10.2533 — tarayıcı çevrimiçi mi (hata metni: kopma / çevrimdışı). */
   online: boolean;
-  /** v0.10.2536 — son, bitmiş cevap: "Devam et" takip sorusunu gönderir. */
+  /** v0.10.2533 — son, bitmiş cevap: "Devam et" takip sorusunu gönderir. */
   onContinue?: (text: string, opts?: ChatSendOpts) => void;
 }) {
   const actionCard = useMemo(() => { // v0.10.2353
@@ -235,7 +235,7 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
   const bubbleTurn = useMemo(() => (showCard ? bubbleTurnForCard(turn, linkCard) : turn), [showCard, turn, linkCard]);
   const xid = live ? undefined : turn.exchangeId;
   const failCls = useMemo(() => failureClassOf(m.parts as readonly { type: string; data?: unknown }[]), [m.parts]);
-  // v0.10.2536 — bitmiş, hatasız, metinsiz ve kartsız tur: boş balon yerine not.
+  // v0.10.2533 — bitmiş, hatasız, metinsiz ve kartsız tur: boş balon yerine not.
   const empty = !live && !turn.error && !turn.stopped && !turn.text?.trim() && !turn.explain && !turn.blocks?.length
     && !approvals.length && !actionCard && !question && !linkCard && !evParts.length
     && !showEndpointPick(epPick) && !showTeamPick(scopeOf(m.parts)) && steps.stop?.reason !== 'approval_pending';
@@ -262,7 +262,7 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
   const showFu = !!followups && !turn.error && !!turn.text;
   // v0.10.2364 (I3) — sunucunun öneri çipleri varsa takip çiplerinin yerine geçer.
   const showSg = !!suggestions && !!onSuggest && !turn.error && !!turn.text;
-  // v0.10.2536 — bütçeyle duran son cevap: "Devam et" (kaldığı yerden sürdürmesini isteyen takip sorusu).
+  // v0.10.2533 — bütçeyle duran son cevap: "Devam et" (kaldığı yerden sürdürmesini isteyen takip sorusu).
   const showContinue = !!onContinue && !live && !turn.error && !!steps.stop && CONTINUE_STOPS.has(steps.stop.reason);
   // Açıklama turu baştan ExplainBody çizer (v1: bekleyen künye, kendi yükleniyor'u).
   if (live && !turn.text && !turn.steps?.length && !turn.explain) {
@@ -331,7 +331,7 @@ function ErrorLine({ message, online, onRetry }: { message: string; online: bool
   );
 }
 
-/** v0.10.2536 — v2 hata cümlesi; ham metin yalnız ayrıntı ipucunda (HelpTip). */
+/** v0.10.2533 — v2 hata cümlesi; ham metin yalnız ayrıntı ipucunda (HelpTip). */
 function FailureText({ view }: { view: ReturnType<typeof cosreFailure> }) {
   return (
     <span className="inline-flex items-start gap-1 text-destructive" role="alert" data-cosre-failure={view.kind}>

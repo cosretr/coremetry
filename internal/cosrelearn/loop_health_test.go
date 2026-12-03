@@ -21,8 +21,10 @@ func TestParseLoopStopDetailOldOrder(t *testing.T) {
 			LoopShape{Stop: "stop", Rounds: 3, Calls: 2, LoopFirst: true, FastThinking: "1",
 				SkillMode: "server", Skills: "logs+health", SkillSel: "signal+state", Loads: 1, LoadRounds: 1, LoadErr: 2, Widen: 1,
 				Misses: "search_logs", PeakTools: 14, PeakBytes: 15021, DocBytes: 648}},
+		// v0.10.2535 — eski gölge kaydı (skillShadow): would_tools, would_bytes
+		// ve route anahtarları okunmaz, kalan alanlar aynı.
 		{"stop=stop rounds=1 calls=0 tools=0 schema_bytes=0 skills=logs would_tools=20 would_bytes=100 route=fast misses=get_trace loop_first=1",
-			LoopShape{Stop: "stop", Rounds: 1, Skills: "logs", WouldTools: 20, WouldBytes: 100, Route: "fast", Misses: "get_trace", LoopFirst: true}},
+			LoopShape{Stop: "stop", Rounds: 1, Skills: "logs", Misses: "get_trace", LoopFirst: true}},
 		{"stop=stop rounds=3 calls=2 tools=30 schema_bytes=900 free=1 tier=medium stuck=same_result struct_rounds=1 text_rounds=1 nocall_rounds=1 length_rounds=1",
 			LoopShape{Stop: "stop", Rounds: 3, Calls: 2, Tools: 30, SchemaBytes: 900, Free: 1, Tier: "medium", Stuck: "same_result",
 				StructRounds: 1, TextRounds: 1, NocallRounds: 1, LengthRounds: 1}},
@@ -46,8 +48,8 @@ func TestParseLoopStopDetailOldOrder(t *testing.T) {
 	}
 }
 
-// loopRatchetBases — iki kip: skill kipi etkin (kip sayaçları yazılır) ve
-// gölge (would_* / route yazılır). Her alan en az birinde yazılır.
+// loopRatchetBases — skill kipi etkin taban (kip sayaçları ve listeler
+// yazılır). Her alan tabanda yazılır.
 func loopRatchetBases() []LoopShape {
 	common := LoopShape{Stop: "stop", Rounds: 3, Calls: 2, Tools: 30, SchemaBytes: 900, Overflow: OverflowRetried,
 		Free: 1, Tier: "medium", Stuck: "same_result", StructRounds: 1, TextRounds: 1, NocallRounds: 1, LengthRounds: 1,
@@ -55,9 +57,7 @@ func loopRatchetBases() []LoopShape {
 	mode := common
 	mode.SkillMode, mode.Skills, mode.SkillSel, mode.Misses = "server", "logs", "signal", "get_trace"
 	mode.Loads, mode.LoadRounds, mode.LoadErr, mode.Widen, mode.PeakTools, mode.PeakBytes, mode.DocBytes = 1, 1, 1, 1, 10, 1000, 100
-	shadow := common
-	shadow.Skills, shadow.WouldTools, shadow.WouldBytes, shadow.Route, shadow.Misses = "logs", 12, 1200, "fast", "get_trace"
-	return []LoopShape{mode, shadow}
+	return []LoopShape{mode}
 }
 
 // loopRatchetAlt — alanın İKİNCİ geçerli değeri (kapalı kümeden). Yeni bir
@@ -65,8 +65,7 @@ func loopRatchetBases() []LoopShape {
 var loopRatchetAlt = map[string]any{
 	"Stop": "round_cap", "Rounds": 5, "Calls": 7, "Tools": 40, "SchemaBytes": 2000, "Overflow": OverflowFailed,
 	"Free": 3, "Tier": "complex", "CueFallback": true, "Stuck": "empty_streak", "Skills": "logs+traces",
-	"WouldTools": 20, "WouldBytes": 3000, "Route": "investigation", "Misses": "get_trace+search_logs",
-	"StructRounds": 2, "TextRounds": 2, "NocallRounds": 2, "LengthRounds": 2, "LoopFirst": true,
+	"Misses": "get_trace+search_logs", "StructRounds": 2, "TextRounds": 2, "NocallRounds": 2, "LengthRounds": 2, "LoopFirst": true,
 	"SkillMode": "model", "SkillSel": "state", "Loads": 2, "LoadRounds": 2, "LoadErr": 2, "Widen": 2,
 	"PeakTools": 20, "PeakBytes": 2000, "DocBytes": 300, "FastThinking": "1", "Fills": "service",
 }
@@ -106,9 +105,6 @@ func TestLoopHealthReadsEveryField(t *testing.T) {
 		}
 		read := false
 		for _, base := range loopRatchetBases() {
-			if name == "SkillMode" && base.SkillMode == "" {
-				continue // kipi gölge tabanında açmak gölge alanlarını bilerek susturur
-			}
 			l := base
 			reflect.ValueOf(&l).Elem().Field(i).Set(reflect.ValueOf(alt))
 			if LoopStopDetail(l) == LoopStopDetail(base) {

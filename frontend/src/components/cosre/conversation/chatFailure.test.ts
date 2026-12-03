@@ -1,4 +1,4 @@
-// chatFailure.test — v0.10.2536 (chat-improvement dilim 7): v2 hata metni tablosu.
+// chatFailure.test — v0.10.2533 (chat-improvement dilim 7): v2 hata metni tablosu.
 import { describe, it, expect } from 'vitest';
 import { cosreFailure, failureClassOf, isNetworkFailure } from './chatFailure';
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// resilience.test — v0.10.2536 (chat-improvement dilim 7). Sohbet arayüzünün
+// resilience.test — v0.10.2533 (chat-improvement dilim 7). Sohbet arayüzünün
 // eksik durumları, GERÇEK AI SDK (createCosreChat + sahte fetch) üstünden:
 //   • akış ortasında kopma → kopma cümlesi + Yeniden dene (otomatik gönderim yok)
 //   • çevrimdışı → çevrimdışı cümlesi + Yeniden dene; çevrimdışı notu

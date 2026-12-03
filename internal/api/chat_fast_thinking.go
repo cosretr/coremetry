@@ -15,7 +15,7 @@ package api
 //
 //   - karmaşıklık kademesi (chat_complexity.go resolveLoopComplexity: niyet
 //     sınıflandırıcısının kaydı, yoksa deterministik döngü işareti) = basit;
-//   - gölge yönlendirme (chat_skill_select.go chatWouldRoute, K13 a) = fast
+//   - yönlendirme sınıfı (chat_skill_select.go chatWouldRoute, K13 a) = fast
 //     (investigation = araştırma sınıfı: neden / kıyas / kök neden / trace …).
 //
 // Derin kip ve Problem kapsamı (araştırma) basit sayılmaz. Araştırma sınıfı ve

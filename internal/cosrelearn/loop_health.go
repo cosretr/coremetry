@@ -59,13 +59,13 @@ type LoopHealth struct {
 	Rounds      []LoopHealthCount `json:"rounds"`
 	Calls       []LoopHealthCount `json:"calls"`
 	// Cats — kapalı küme alanları: stop, overflow, tier, cue_fallback, stuck,
-	// route, skill_mode, sel, skills, misses, fills, fast_thinking, loop_first.
+	// skill_mode, sel, skills, misses, fills, fast_thinking, loop_first.
 	Cats map[string][]LoopHealthCount `json:"cats"`
 	// Sums — sayaç toplamları: free, struct_rounds, text_rounds,
 	// nocall_rounds, length_rounds, loads, load_rounds, load_err, widen.
 	Sums map[string]int `json:"sums"`
-	// Sizes — boy ölçüleri: tools, schema_bytes, would_tools, would_bytes,
-	// peak_tools, peak_bytes, doc_bytes.
+	// Sizes — boy ölçüleri: tools, schema_bytes, peak_tools, peak_bytes,
+	// doc_bytes.
 	Sizes map[string]LoopHealthSize `json:"sizes"`
 	Daily []LoopHealthDay           `json:"daily"`
 }
@@ -149,7 +149,6 @@ func AggregateLoopHealth(recs []LoopStopRecord, clipAt int) LoopHealth {
 			inc("cue_fallback", "1")
 		}
 		incList("stuck", l.Stuck)
-		inc("route", l.Route)
 		inc("skill_mode", l.SkillMode)
 		incList("sel", l.SkillSel)
 		incList("skills", l.Skills)
@@ -168,8 +167,6 @@ func AggregateLoopHealth(recs []LoopStopRecord, clipAt int) LoopHealth {
 		}
 		size("tools", l.Tools)
 		size("schema_bytes", l.SchemaBytes)
-		size("would_tools", l.WouldTools)
-		size("would_bytes", l.WouldBytes)
 		size("peak_tools", l.PeakTools)
 		size("peak_bytes", l.PeakBytes)
 		size("doc_bytes", l.DocBytes)

@@ -16615,3 +16615,25 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   v0.10.2533 arayüz dayanıklılığı yalnız v2'de çalışır; bu sürümle varsayılan kurulumda hepsi devreye girer.
 - v1 kabuğu duruyor (kapatınca v1 aynı konuşmalarla döner). Sökümü (P2) ayrı karar ve ayrı sürüm.
 - Gerçek modelle ölçülmedi.
+
+## 2026-12-03 — v0.10.2535 — CoSRE sohbeti: olumsuz iddia denetimi (gölge), sorudan bağlam, temizlik (chat-improvement dilim 4, 8, 10)
+
+- **Olumsuz iddia denetimi (dilim 4, operatör kararı 3).** Döngü cevabındaki "hata / sorun / log yok" iddiası
+  turun araç sonuçlarının kaynak durumuyla karşılaştırılır (hata ya da erişilemedi, kısmi, limite takıldı,
+  süzgeçsiz yoklamada kapsam boş, hiç okunmadı); ilgili kaynaktan bir tam sonuç varsa iddia dayanaklıdır. Ayar
+  `cosre_conversation.negativeClaim` off | shadow | on, varsayılan shadow: cevap bayt aynı, yalnız verify
+  kolonuna ` neg=…` eki. `on` kipi cevabın sonuna tek cümlelik not yazar; açma kararı panelde "Dayanaksız 'yok'
+  iddiası" payına bakılarak verilecek. Guided ve genel cevap kademeleri denetlenmez.
+- **Sorudan bağlam (dilim 8).** `argFill` açıkken üç deterministik ek: (1) göreli gün ifadeleri ("geçen salı" =
+  en yakın geçmiş salı, "N gün önce" = o günün tamamı, "önceki gün", "hafta sonu", gün dilimiyle) durum
+  penceresine yazılır; bulanık ifade ve tırnak içi metin yuva üretmez; (2) sorudaki pod adı adayı entity
+  modelinden doğrulanırsa pod yuvası olur, ekran pod'unu yener, modelin argümanını ezmez, tur başına en çok bir
+  çözümleme; (3) soru biçimli öneri kayıtlı asistan cevabından okunur, süreli öneri kabul edilince önceki soru
+  o pencereyle yürür. Davranış değişikliği: "3 gün önce" artık "son 3 gün" değil. Kapalıyken bayt aynı.
+- **Temizlik (dilim 10, operatör kararı 7).** `skillShadow` ayarı, gölge kaydı ve künyenin `would_tools` /
+  `would_bytes` / `route` alanları kaldırıldı; `skills` / `misses` yalnız skill kipinden gelir. Eski blob ve
+  künyedeki alanlar okunurken yok sayılır, şim yok. Kayıp: döngü-önce olmayan v2 turlarında "daraltma olsaydı"
+  ölçüsü ve route dağılımı. Ayarlar › CoSRE sohbet'e `argFill`, `toolRetry`, `deadlineSummary`, `linkCheck`
+  anahtarları eklendi. Bayat yorum ve belge satırları düzeltildi.
+- v0.10.2533 ile gelen satırlardaki sürüm etiketleri (ajan dalı numaraları) gerçek sürüme çekildi.
+- `negativeClaim` için Ayarlar düğmesi yok; açma kararıyla birlikte eklenecek.

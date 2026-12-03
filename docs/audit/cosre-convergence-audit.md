@@ -32,7 +32,7 @@ ayarla varsayılan kapalı ve Qwen3.8 Flash + gemma4 eval'iyle açılır.
 | "ne zaman / değil" içeren araç açıklaması | 81'de 2 / 3 (v2'nin 8'inde 5 / 1) | `ChatDescription` küçük harfte `when\|ne zaman\|kullan` ve `not \|kullanma\|değil` alt dizesi (kaba, üst sınır) |
 | Sonuç kırpma | var: 6.000 rune × kanıt ölçeği | `chat_tool_budget.go:46,72`; ölçek = pencere/32768, [1,8] `evidence_scale.go:13-16` |
 | Bağlam penceresi | Qwen3.8 Flash Next **262.144** (max çıktı 131.072, varsayılan 32.768); gemma 27b/31b 131.072, diğer gemma 8.192; düz qwen3 32.768 | `ai/modelcaps/tuning.go:35-41`, `contextwindow.go:32-45`; sunucudan okunan pencere önceliklidir `chat_round_budget.go:19-21` |
-| Döngü tavanları | taban 6 çağrı / 5 tur; ölçekli taban 8 çağrı; Derin tavanı 14 / 8 | `copilot_chat.go:63-68`, `chat_deep.go:37-39,66,84-99` |
+| Döngü tavanları | taban 6 çağrı / 5 tur (v0.10.2535 notu: v0.10.2480'den beri ölçek 1 tabanı 8 çağrı / 5 tur, `chat_deep.go` loopBaseToolCalls; 6 yalnız `chatMaxToolCalls` sabitinde); ölçekli taban 8 çağrı; Derin tavanı 14 / 8 | `copilot_chat.go:63-68`, `chat_deep.go:37-39,66,84-99` |
 | `sourcestate` kullanan mcptools dosyası | 14 / 94 | `grep -l "sourcestate\." internal/mcptools/*.go` (test hariç) |
 
 Geçici ölçüm testleri koşturulup silindi; ağaçta kalmadı.

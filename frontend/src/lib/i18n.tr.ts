@@ -373,6 +373,7 @@ export const TR: Record<string, string> = {
   'loopH.mismatch': 'Uyuşmazlık',
   'loopH.scope': 'Kapsam reddi',
   'loopH.links': 'Düzeltilen link',
+  'loopH.negClaim': "Dayanaksız 'yok' iddiası",
   'loopH.f.stop': 'Durma nedeni',
   'loopH.f.rounds': 'Model turu',
   'loopH.f.calls': 'Araç çağrısı',
@@ -1512,7 +1513,7 @@ export const TR: Record<string, string> = {
   'cosre.msg.correct':          '✎ Düzelt',
   'cosre.msg.correct.title':    'Cevaptaki yanlış bilgiyi düzelt — ekip notu olarak saklanır, bu kapsamdaki sonraki cevaplara veri olarak eklenir',
   'cosre.msg.correct.aria':     'Cevabı düzelt',
-  // v0.10.2536 (chat-improvement dilim 7) — sohbet dayanıklılığı: kopma, çevrimdışı, boş tur, kayıt, devam.
+  // v0.10.2533 (chat-improvement dilim 7) — sohbet dayanıklılığı: kopma, çevrimdışı, boş tur, kayıt, devam.
   'cosre.fail.offline':         'Bağlantı yok: cihaz çevrimdışı görünüyor. Bağlantı gelince soruyu yeniden gönderebilirsiniz.',
   'cosre.fail.disconnect':      'Sunucuyla bağlantı koptu; cevap yarım kalmış olabilir. Soru sunucuda işlenmiş olabilir, bu yüzden kendiliğinden yeniden gönderilmedi.',
   'cosre.fail.generic':         'CoSRE bu cevabı tamamlayamadı. Soruyu yeniden gönderebilirsiniz.',

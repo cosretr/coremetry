@@ -24,7 +24,7 @@ func setDeadlineSummary(t *testing.T, v string) {
 	t.Cleanup(func() { chstore.SetCosreConversation(prev) })
 }
 
-// v0.10.2534 (chat-improvement dilim 5) — süre özeti metni: araç başına tek
+// v0.10.2533 (chat-improvement dilim 5) — süre özeti metni: araç başına tek
 // satır (sonuç / hata sınıfı / kanıt linki) + dürüst tek cümle; yorum yok.
 func TestChatDeadlineSummaryText(t *testing.T) {
 	steps := []chatDeadlineStep{

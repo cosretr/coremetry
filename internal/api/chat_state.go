@@ -57,6 +57,9 @@ type chatOffer struct {
 	Service string `json:"service,omitempty"`
 	Label   string `json:"label,omitempty"`
 	At      int64  `json:"at"` // unix ms
+	// RangeS — dilim 8 (yalnız argFill açıkken): öneri cümlesindeki pencere
+	// ("son 24 saate bakayım mı"); kabulde turun penceresi olur.
+	RangeS int64 `json:"rangeS,omitempty"`
 }
 
 // chatFact — kanıt defterinin bir satırı.
@@ -118,7 +121,12 @@ var offerKindRes = []struct {
 
 // detectOffer — SAF: cevabın SON paragrafında öneri dili + TEK öneri türü.
 // Birden çok tür (belirsiz) ya da öneri dili yoksa nil — "bak" tahmin etmez.
-func detectOffer(answer, service string, now time.Time) *chatOffer {
+// ext — dilim 8 (argFill açık): soru biçimli öneri (chat_slots_context.go
+// detectOfferExt); kapalıyken bu gövde bayt bayt eski.
+func detectOffer(answer, service string, now time.Time, ext bool) *chatOffer {
+	if ext {
+		return detectOfferExt(answer, service, now)
+	}
 	t := normalizeGuidedMsg(strings.TrimSpace(answer)) // "İstersen": (?i) İ'yi katlamaz
 	if i := strings.LastIndex(t, "\n\n"); i >= 0 {
 		t = t[i+2:]
@@ -194,6 +202,9 @@ type chatStateTurn struct {
 	// slotLine — chat_slots.go: sorudan çıkan niyet yuvalarının öneri satırı
 	// (yalnız argFill açıkken; promptLine'ın sonuna). "" = yok.
 	slotLine string
+	// argFill — dilim 8: cosre_conversation.argFill açık (sorudan pod, göreli
+	// gün, soru biçimli öneri). Kapalıyken bu alanların hiçbiri okunmaz.
+	argFill bool
 }
 
 // beginChatStateTurn — çözücüyü koşar ve isteği kapsamla günceller. Kapalıyken nil.
@@ -228,8 +239,14 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	rin := stateResolveIn{Question: req.Messages[last].Text, Prev: st.ctx, Now: now, Loc: loc, Services: svcs, Envs: envs,
 		HasPrior: hasPrior, Aliases: stt.aliases}
 	if chatArgFillOn(ctx) { // chat_slots.go — pod yuvası (kapalıyken girdi aynı)
-		rin.ArgFill = true
+		rin.ArgFill, stt.argFill = true, true
 		rin.PagePod, rin.PagePodService = pagePod(req.Context.Page, req.Context.PinnedPage)
+		// dilim 8 — soruda pod adı biçiminde tek aday: entity modelinden doğrula (tur başına ≤ 1 çözümleme)
+		if cand := questionPodCandidate(req.Messages[last].Text, svcs); cand != "" {
+			if ok, owner := chatQuestionPodVerify(ctx, s, cand); ok {
+				rin.AskedPod, rin.AskedPodService = cand, owner
+			}
+		}
 	}
 	res := resolveChatState(rin)
 	stt.noteCorrection(&res, prevState, req.Messages, svcs, envs, hasPrior)
@@ -244,6 +261,11 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	if res.Offer != nil {
 		if p := offerPrompt(*res.Offer); p != "" {
 			req.Messages[last].Text = p
+			emit("step", map[string]string{"label": "öneri yürütülüyor: " + res.Offer.Label})
+		} else if res.Offer.Kind == offerKindWindow && stt.argFill { // dilim 8 — önceki soru önerinin penceresiyle
+			if q := prevUserText(req.Messages); q != "" && !isOfferAccept(normalizeGuidedMsg(q)) && !isOfferAcceptExt(normalizeGuidedMsg(q)) {
+				req.Messages[last].Text = q
+			}
 			emit("step", map[string]string{"label": "öneri yürütülüyor: " + res.Offer.Label})
 		}
 	}
@@ -550,7 +572,7 @@ func (t *chatStateTurn) wrapEmit(emit func(string, any)) func(string, any) {
 		case "answer":
 			t.answered = true
 			if text := stripEnforceNote(stateAnswerText(payload)); text != "" { // v0.10.2439 — sunucu notu modelin önerisini örtmez
-				t.offer = detectOffer(text, t.st.ctx.Service, chatStateNow())
+				t.offer = detectOffer(text, t.st.ctx.Service, chatStateNow(), t.argFill)
 			}
 		case "done":
 			t.finalize()
@@ -713,6 +735,15 @@ func (t *chatStateTurn) toolPod() (pod, service string) {
 		return "", ""
 	}
 	return t.st.ctx.Pod, t.st.ctx.PodService
+}
+
+// windowSlot — dilim 8: bu turda sorudan (ya da kabul edilen öneriden)
+// çözülen pencerenin etiketi; argFill kapalıyken "".
+func (t *chatStateTurn) windowSlot() string {
+	if t == nil || !t.argFill || !t.res.WindowSet {
+		return ""
+	}
+	return t.st.ctx.WinLabel
 }
 
 // setSlotLine — chat_slots.go: niyet yuvalarının öneri satırı (nil-güvenli).

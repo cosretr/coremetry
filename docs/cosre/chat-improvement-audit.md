@@ -266,6 +266,13 @@ döngü sağlığı ucu viewer'a okunur kalır); kullanıcının iptal ettiği t
 
 Kodla çelişen yorum ve belge satırları (kaynaklar düzeltilmedi; dilim 10):
 
+**v0.10.2535'da düzeltildi** (dilim 10): aşağıdaki her satır ve `loop-first-audit.md` listesi kodla
+yeniden doğrulanıp kaynağında düzeltildi; tarihli belgelere "v0.10.2535 notu" düşüldü.
+`api/chat_skill_shadow.go` dosyası `skillShadow` ile birlikte kaldırıldı. İki satırda bu liste
+yanılıyordu: `roadmap-status.md:3` "v0.10.2098" belgenin eklendiği commit'te doğruydu (v0.10.2105
+aynı gün daha sonra etiketlendi); `tools-audit.md:235` için "12 araçlık alt küme kurulmadı" düzeltmesi
+v0.10.2497'den beri geçersiz (döngü-önce kataloğu, `mcptools.LoopFirstOrder`).
+
 - `ch/cosre_conversation_settings.go:~58-62` "toolResultFence / storedResults / parallelTools varsayılan
   kapalı" → `:545-553` üçü de açık. `:641` "toolTransport yoksa v1" → varsayılan v2.
 - `api/cosre_conversation_settings.go:36` "evidenceRules varsayılan kapalı" ve `:140` "ayrılmış alanlar

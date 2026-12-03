@@ -2,7 +2,7 @@ package chstore
 
 import "testing"
 
-// v0.10.2534 (chat-improvement dilim 5) — toolRetry / deadlineSummary: alan
+// v0.10.2533 (chat-improvement dilim 5) — toolRetry / deadlineSummary: alan
 // yok, boş ya da bilinmeyen = on; yazılı "off" saklanır ve kapalı okunur.
 func TestCosreConversationResilienceFields(t *testing.T) {
 	for _, tc := range []struct {

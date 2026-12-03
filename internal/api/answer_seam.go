@@ -40,7 +40,7 @@ package api
 //     cevap gelince taslak zaten geri alınır. Yani kanıtta olmayan değer
 //     taslakta hiçbir an görünmez.
 //
-// Link denetimi (v0.10.2535, `cosre_conversation.linkCheck` = on; varsayılan):
+// Link denetimi (v0.10.2533, `cosre_conversation.linkCheck` = on; varsayılan):
 //   - cevap: modelin metnindeki uygulama içi linkler (chat_answer_applinks.go)
 //     doğrulayıcının kanıtı + cevap olayının sunucu linkleriyle denetlenir;
 //     doğrulanmayan link doğrulanmış eşiyle değişir ya da sökülür (etiket
@@ -48,6 +48,11 @@ package api
 //   - taslak: zorla kipinde kanıtla doğrulanamayan link taşıyan cümle taslağı
 //     dondurur (iddia emsali); zorla kapalıyken taslak aynen akar ve otoriter
 //     `answer` onu geri alıp düzeltilmiş metni yazar.
+//
+// Olumsuz iddia (v0.10.2535, `cosre_conversation.negativeClaim`; varsayılan
+// shadow — chat_answer_negclaim.go): yalnız `on` kipinde dayanaksız "yok"
+// iddiası taşıyan cevabın sonuna tek dipnot; shadow / off cevaba dokunmaz
+// (sayaç verify kolonunda). Taslak hiç etkilenmez.
 //
 // Anahtarlar kapalıyken (ya da v1'de) sarıcı HİÇ kurulmaz: emit aynen.
 
@@ -90,7 +95,8 @@ type answerSeam struct {
 	emit    func(string, any)
 	style   bool // D (üslup)
 	enforce bool // E2 (doğrulama = zorla)
-	links   bool // v0.10.2535 — uygulama içi link denetimi
+	links   bool // v0.10.2533 — uygulama içi link denetimi
+	neg     bool // v0.10.2535 — olumsuz iddia dipnotu (negativeClaim = on)
 	banned  seamBanned
 
 	mu           sync.Mutex
@@ -109,10 +115,11 @@ func newAnswerSeam(ctx context.Context, t *answerStyleTurn, emit func(string, an
 	}
 	enforce := verifyEnforceOn(ctx)
 	links := appLinkCheckOn(ctx)
-	if !t.on && !enforce && !links {
+	neg := negClaimOn(ctx)
+	if !t.on && !enforce && !links && !neg {
 		return nil
 	}
-	return &answerSeam{ctx: ctx, t: t, emit: emit, style: t.on, enforce: enforce, links: links,
+	return &answerSeam{ctx: ctx, t: t, emit: emit, style: t.on, enforce: enforce, links: links, neg: neg,
 		banned: seamBannedLists(chstore.CurrentCosreConversation().BannedPhrases)}
 }
 
@@ -247,7 +254,7 @@ func (g *answerSeam) drainLocked(final bool) string {
 }
 
 // draftPasses — E2: taslak cümlesi o anki kanıtla tam doğrulanıyor mu.
-// v0.10.2535 — link denetimi açıksa cümledeki uygulama içi linkler de (a)/(b)
+// v0.10.2533 — link denetimi açıksa cümledeki uygulama içi linkler de (a)/(b)
 // ile geçmeli; (c)/(d) kararı otoriter cevaba kalır, taslak donar.
 func (g *answerSeam) draftPasses(sentence string) bool {
 	v := verifyTurnFrom(g.ctx)
@@ -302,12 +309,15 @@ func (g *answerSeam) answer(payload any) any {
 			if region, n := seamFilter(model, g.banned, g.carriesFinding); n > 0 {
 				t.conv.noteSeamDropped(n)
 				text = text[:i] + region + text[i+len(model):]
-				model = region // v0.10.2535 — link denetimi süzülmüş bölgeyi arar
+				model = region // v0.10.2533 — link denetimi süzülmüş bölgeyi arar
 			}
 		}
 	}
-	if g.links && model != "" { // v0.10.2535 — dilim 6: uygulama içi linkler
+	if g.links && model != "" { // v0.10.2533 — dilim 6: uygulama içi linkler
 		text = g.checkLinks(text, model, m)
+	}
+	if g.neg { // v0.10.2535 — dilim 4: dayanaksız "yok" iddiasına tek dipnot (zorla dipnotundan önce)
+		text = withNegClaimNote(text, verifyTurnFrom(g.ctx).negVerdict())
 	}
 	if len(left) > 0 { // v0.10.2439 — işaretli cevap sessiz kalmaz: not + takip çipi; v0.10.2480 — not = tek dipnot satırı
 		text = seamWithEnforceNote(text, left)
@@ -326,7 +336,7 @@ func (g *answerSeam) answer(payload any) any {
 	return withAssumeClause(payload, clause)
 }
 
-// checkLinks — v0.10.2535: modelin bölgesindeki (bulunamazsa bütün metindeki)
+// checkLinks — v0.10.2533: modelin bölgesindeki (bulunamazsa bütün metindeki)
 // uygulama içi linkler denetlenir; sayaç doğrulayıcının kaydına. Kanıt
 // toplayıcısı yoksa (verification=off) metin aynen.
 func (g *answerSeam) checkLinks(text, model string, m map[string]any) string {

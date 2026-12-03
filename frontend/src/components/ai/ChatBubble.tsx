@@ -113,10 +113,10 @@ export interface ChatBubbleSlots {
    *  sabit Türkçe (COSRE_LANG); yoksa arayüz dili. Operatör ekranında "Copy",
    *  "Regenerate", "AI-generated" Türkçe sohbette İngilizce çıkıyordu. */
   lang?: Lang;
-  /** v0.10.2536 (chat dilim 7) — v2: hata satırının yerine çizilir (kopma /
+  /** v0.10.2533 (chat dilim 7) — v2: hata satırının yerine çizilir (kopma /
    *  çevrimdışı metni, ham ayrıntı ipucu arkasında). Yoksa v1 ChatErrorLine. */
   errorView?: (error: string) => ReactNode;
-  /** v0.10.2536 — v2: bitmiş, hatasız ama metinsiz turda gövdenin yerine. */
+  /** v0.10.2533 — v2: bitmiş, hatasız ama metinsiz turda gövdenin yerine. */
   emptyNote?: ReactNode;
 }
 export const ChatBubbleSlotsContext = createContext<ChatBubbleSlots>({});

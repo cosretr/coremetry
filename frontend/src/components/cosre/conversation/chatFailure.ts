@@ -1,4 +1,4 @@
-// chatFailure — v0.10.2536 (chat-improvement dilim 7). v2 sohbet hatasının
+// chatFailure — v0.10.2533 (chat-improvement dilim 7). v2 sohbet hatasının
 // gösterilecek hâli. v1'in chatErrorText'i bilinmeyen hatayı HAM basar; v2'de:
 //   • çevrimdışı / bağlantı kopması → anlaşılır cümle (yeniden dene çağıranda;
 //     otomatik sessiz yeniden gönderim YOK: tur sunucuda koşmuş olabilir);

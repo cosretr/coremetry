@@ -112,7 +112,7 @@ func (x *chatExchange) noteModelRound(turn copilot.ChatTurn, err error) {
 	}
 }
 
-// noteScope — v0.10.2537 (chat-improvement dilim 12a): kapsam kararı koşan
+// noteScope — v0.10.2533 (chat-improvement dilim 12a): kapsam kararı koşan
 // çağrı; outside = kapsam dışı (shadow: açık olsaydı reddedilirdi). Yalnız
 // sayaç: hiçbir karar bunu okumaz. Künyeye değil ayrı scope_check satırına
 // gider (cosrelearn/scope_check.go: künyenin 512 B payı yetmiyor).

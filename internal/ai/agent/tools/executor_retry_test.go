@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// v0.10.2534 (chat-improvement dilim 5) — yeniden denenebilir hatadan
+// v0.10.2533 (chat-improvement dilim 5) — yeniden denenebilir hatadan
 // sonra özdeş çağrıya BİR yürütme hakkı. Hata ipucu (backend_unavailable)
 // modele "BİR kez daha dene" diyor; muhafız ise işareti yürütmeden önce
 // koyduğu için bu tekrar repeated_call alıyordu (sohbette "önbellekten").

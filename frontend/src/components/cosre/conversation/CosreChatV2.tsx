@@ -124,7 +124,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   // v1 ile ORTAK kancalar (ai/cosreAsk): bağlam, composer girdisi, karşılama.
   const ask = useCosreAskContext();
   const conv = useConversation();
-  const online = useOnline(); // v0.10.2536 (chat dilim 7) — çevrimdışı uyarısı
+  const online = useOnline(); // v0.10.2533 (chat dilim 7) — çevrimdışı uyarısı
   const { messages, status, error, sendMessage, stop, setMessages, regenerate, visibleParts, answerApproval, statusLine } = useCosreChat({ onPersist: conv.persist });
   const busy = status === 'submitted' || status === 'streaming';
   const busyRef = useRef(busy);

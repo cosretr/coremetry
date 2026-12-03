@@ -5,6 +5,7 @@ import { Spinner } from '@/components/Spinner';
 import { CheckboxField, TextareaField } from '@/components/coremetry/Field';
 import { Button } from '@/components/shadcn/button';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
+import { HelpTip } from '@/components/coremetry/HelpTip';
 import { useAuthRole } from '@/components/AuthProvider';
 import { api } from '@/lib/api';
 import type { CosreConversationSettings } from '@/lib/types';
@@ -124,7 +125,7 @@ const MEASURE_NOTE = ' Açmadan önce iki modelle ölçün.';
 const DEFAULT_ON_NOTE = ' Varsayılan açık; gerçek bir modelle henüz ölçülmedi.';
 export const CONVERSATION_TOOL_DESC_HINT =
   'v2: her yerli aracın açıklamasına "ne zaman kullan / ne zaman kullanma" satırları eklenir (v1 = önceki açıklama). Varsayılan v2; gerçek bir modelle henüz ölçülmedi.';
-type LoopSwitch = 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint' | 'fastThinking' | 'followUps';
+type LoopSwitch = 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'errorSignalHint' | 'fastThinking' | 'followUps';
 export const LOOP_SWITCHES: ReadonlyArray<{ field: LoopSwitch; label: string; hint: string }> = [
   { field: 'evidenceRules', label: 'Kanıt disiplini (CoSRE v2: istem eki)',
     hint: 'Döngü istemine kanıt kuralları eklenir: her iddia o turda okunan veriye dayanır.' + DEFAULT_ON_NOTE },
@@ -148,14 +149,25 @@ export const LOOP_SWITCHES: ReadonlyArray<{ field: LoopSwitch; label: string; hi
   { field: 'followUps', label: 'Cevabın altında sonraki adım çipleri',
     hint: 'Döngü-önce cevabın altında en çok üç tıklanabilir takip sorusu çıkar (ör. servis sağlığından sonra: dünle kıyasla, hatalı trace\'leri göster, bağımlılıklara bak). '
       + 'Çipleri sunucu, çağrılan araçlardan ve konuşma durumundan kuralla üretir; ek model çağrısı yoktur. Tık, soruyu bir sonraki tur olarak gönderir.' + DEFAULT_ON_NOTE },
-  // v0.10.2494 (yakınsama audit'i C9) — gölge: davranış değişmez; varsayılan açık.
-  { field: 'skillShadow', label: 'Skill seçimi gölge kaydı (katalog değişmez)',
-    hint: 'Her CoSRE v2 turunda sorudan seçilecek skill\'leri, daraltılmış kataloğun boyunu, basit / araştırma ayrımını ve seçim dışında kalan çağrıları span ve loop_stop kaydına yazar. Modelin gördüğü araçlar değişmez. Varsayılan açık.' },
 ];
 // v0.10.2494 — sunucu alanı göndermezse ekranın gösterdiği varsayılan (chstore.DefaultCosreConversation ile aynı).
 // Tek istisna dış araç onayı (izleyici rolünü engelleyebilir; varsayılan kapalı).
 const LOOP_SWITCH_DEFAULT_ON: ReadonlySet<LoopSwitch> = new Set(
   LOOP_SWITCHES.map(s => s.field).filter(f => f !== 'externalToolApproval'));
+
+// v0.10.2535 (chat-improvement dilim 10) — off | on alanları; sunucu varsayılanı on (alan yok = on).
+// Kısa etiket, açıklama ipucu balonunda. Yönetim ekranı (çevrilmez).
+type OnOffField = 'argFill' | 'toolRetry' | 'deadlineSummary' | 'linkCheck';
+export const ON_OFF_SWITCHES: ReadonlyArray<{ field: OnOffField; label: string; tip: string }> = [
+  { field: 'argFill', label: 'Argüman doldurma',
+    tip: 'Model vermediyse ekrandaki ya da konuşmadaki pod sorgu araçlarına argüman olarak eklenir; sorudan çıkan süzgeçler isteme yalnız öneri olarak girer.' },
+  { field: 'toolRetry', label: 'Araç hatasında tek tekrar',
+    tip: 'Yeniden denenebilir hatayla dönen araç çağrısı aynı argümanlarla bir kez daha çalışır; ikinci tekrar reddedilir.' },
+  { field: 'deadlineSummary', label: 'Süre dolunca kanıt özeti',
+    tip: 'Tur süresi dolunca hata cümlesi yerine o ana dek okunan araç sonuçlarından model çağırmadan özet cevap gösterilir.' },
+  { field: 'linkCheck', label: 'Link denetimi',
+    tip: 'Cevaptaki uygulama içi linkler turun araç sonuçlarıyla denetlenir; doğrulanamayan link doğrulanmış eşiyle değişir ya da yalnız metni kalır.' },
+];
 
 // v0.10.2473 — ara durum cümlesi: varsayılan AÇIK, üsluptan bağımsız.
 export const CONVERSATION_STATUS_LINE_HINT =
@@ -339,6 +351,10 @@ export function CosreConversationLine() {
     mutationFn: (c: { field: LoopSwitch; on: boolean }) => api.putCosreConversationSwitch(c.field, c.on),
     onSuccess: (d: CosreConversationSettings) => qc.setQueryData(KEY, d),
   });
+  const om = useMutation({ // v0.10.2535 — off | on alanları
+    mutationFn: (c: { field: OnOffField; on: boolean }) => api.putCosreConversationOnOff(c.field, c.on ? 'on' : 'off'),
+    onSuccess: (d: CosreConversationSettings) => qc.setQueryData(KEY, d),
+  });
   if (q.isPending) return <div className="mb-2"><Spinner label="Konuşma durumu ayarı okunuyor…" /></div>;
   if (q.isError) {
     return (
@@ -358,7 +374,8 @@ export function CosreConversationLine() {
   const flow: FlowMode = fm.isPending && fm.variables ? fm.variables : (q.data.flow ?? 'inline');
   const toolDesc: ToolDescMode = dm.isPending && dm.variables ? dm.variables : (q.data.toolDescriptions ?? 'v2');
   const switchOn = (f: LoopSwitch) => (wm.isPending && wm.variables?.field === f ? wm.variables.on : (q.data[f] ?? LOOP_SWITCH_DEFAULT_ON.has(f)) === true);
-  const saveErr = m.error ?? sm.error ?? im.error ?? em.error ?? lm.error ?? tm.error ?? fm.error ?? dm.error ?? wm.error;
+  const onOff = (f: OnOffField) => (om.isPending && om.variables?.field === f ? om.variables.on : (q.data[f] ?? 'on') === 'on');
+  const saveErr = m.error ?? sm.error ?? im.error ?? em.error ?? lm.error ?? tm.error ?? fm.error ?? dm.error ?? wm.error ?? om.error;
   return (
     <div className="mb-2 flex flex-col gap-2" data-testid="cosre-conversation-line">
       <div className="flex flex-wrap items-center gap-3">
@@ -454,9 +471,19 @@ export function CosreConversationLine() {
             disabled={!canEdit || wm.isPending}
             onCheckedChange={v => wm.mutate({ field: s.field, on: v })} />
         ))}
+        {ON_OFF_SWITCHES.map(s => (
+          <div key={s.field} className="flex items-center gap-1" data-testid={`cosre-onoff-${s.field}`}>
+            <CheckboxField
+              label={s.label}
+              checked={onOff(s.field)}
+              disabled={!canEdit || om.isPending}
+              onCheckedChange={v => om.mutate({ field: s.field, on: v })} />
+            <HelpTip text={s.tip} />
+          </div>
+        ))}
         {!canEdit && <span className="field-hint">Yalnız admin değiştirebilir.</span>}
-        {(m.isPending || sm.isPending || im.isPending || em.isPending || lm.isPending || tm.isPending || fm.isPending || dm.isPending || wm.isPending) && <Spinner label="Kaydediliyor…" />}
-        {(m.isError || sm.isError || im.isError || em.isError || lm.isError || tm.isError || fm.isError || dm.isError || wm.isError) && (
+        {(m.isPending || sm.isPending || im.isPending || em.isPending || lm.isPending || tm.isPending || fm.isPending || dm.isPending || wm.isPending || om.isPending) && <Spinner label="Kaydediliyor…" />}
+        {(m.isError || sm.isError || im.isError || em.isError || lm.isError || tm.isError || fm.isError || dm.isError || wm.isError || om.isError) && (
           <span role="alert" className="text-[length:var(--fs-sm)] text-(--err)">
             Kaydedilemedi{saveErr instanceof Error && saveErr.message ? `: ${saveErr.message}` : ''}
           </span>

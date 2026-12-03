@@ -8,8 +8,9 @@ package api
 //   - KAPSAM yuvası (pod): ekran bir pod / entity sayfasıysa onun pod'u
 //     (PageContext.Pod; pin önce). Konuşma durumunda servis / ortam ile aynı
 //     devralma kuralı (chat_state_resolve.go resolvePodSlot); servis değişince
-//     düşer. Sorudaki metinden pod ÇIKARILMAZ: turda entity modeline bağlı bir
-//     pod listesi yok, ad biçiminden tahmin yasak. Sunucu bu yuvayı
+//     düşer. Dilim 8: soruda pod adı biçiminde TEK jeton varsa entity
+//     modelinden (Resolver.PodsNamed) doğrulanır; doğrulanan pod ekranınkini
+//     yener, doğrulanamayan aday yuva olmaz (chat_slots_context.go). Sunucu bu yuvayı
 //     query_logs / query_traces / query_metrics'e, aracın şemasında `pod`
 //     varsa ve model vermediyse argüman olarak koyar (applyScreenContext).
 //     Modelin yazdığı servis pod'un servisinden farklıysa doldurmaz. Servis ve
@@ -89,6 +90,12 @@ func scopePod(stt *chatStateTurn, page, pinned *agentctx.PageContext) (string, s
 // servis değişince ya da devam değilse düşer.
 func resolvePodSlot(out *stateResolveOut, in stateResolveIn, prev ChatContext, scoped, follow bool) {
 	n := &out.Next
+	// Dilim 8 — soruda anılan, entity modelinden doğrulanmış pod: açık ifade
+	// ekranı yener. Açık servis pod'un bilinen servisi değilse yazılmaz.
+	if in.AskedPod != "" && (!out.ServiceSet || (in.AskedPodService != "" && strings.EqualFold(n.Service, in.AskedPodService))) {
+		n.Pod, n.PodService, out.PodSet = in.AskedPod, in.AskedPodService, true
+		return
+	}
 	if in.PagePod != "" && scoped && (!out.ServiceSet || (in.PagePodService != "" && strings.EqualFold(n.Service, in.PagePodService))) {
 		n.Pod, n.PodService, out.PodSet = in.PagePod, in.PagePodService, true
 		return
@@ -335,12 +342,18 @@ func chatSlotLineTR(s chatSlots, has func(tool, prop, val string) bool) string {
 // ── doldurmanın görünürlüğü ─────────────────────────────────────────────
 
 // argFillKeys — SAF: bir çağrıda kapsamdan doldurulan argüman türleri
-// (cosrelearn fills sırası) ve değerleri.
-func argFillKeys(tool string, a mcptools.ScopeApplied) (keys, vals []string) {
+// (cosrelearn fills sırası) ve değerleri. win — dilim 8: bu turda sorudan
+// çözülen pencerenin etiketi ("" = yok); pencere argümana sunucuca
+// konduysa "window" olarak görünür.
+func argFillKeys(tool string, a mcptools.ScopeApplied, win string) (keys, vals []string) {
 	if !argFillTools[tool] {
 		return nil, nil
 	}
-	for _, kv := range [][2]string{{"pod", a.Pod}, {"service", a.Service}, {"env", a.Env}} {
+	w := ""
+	if a.RangeS > 0 {
+		w = win
+	}
+	for _, kv := range [][2]string{{"pod", a.Pod}, {"service", a.Service}, {"env", a.Env}, {"window", w}} {
 		if kv[1] != "" {
 			keys, vals = append(keys, kv[0]), append(vals, kv[1])
 		}
@@ -352,8 +365,8 @@ func argFillKeys(tool string, a mcptools.ScopeApplied) (keys, vals []string) {
 // sonucunun `warnings` dizisine ("pod kapsamdan dolduruldu: …"). Alan
 // sırası korunur; warnings yoksa `request`ten önce (yoksa sona) eklenir.
 // Nesne değilse ya da doldurma yoksa aynen.
-func annotateArgFill(tool, content string, a mcptools.ScopeApplied) string {
-	keys, vals := argFillKeys(tool, a)
+func annotateArgFill(tool, content string, a mcptools.ScopeApplied, win string) string {
+	keys, vals := argFillKeys(tool, a, win)
 	if len(keys) == 0 {
 		return content
 	}
@@ -435,8 +448,8 @@ func appendJSONWarnings(content string, ws []string) (string, bool) {
 
 // noteArgFills — alışverişin doldurma kaydı (loop_stop künyesi `fills`).
 // nil-güvenli; tür kümesi birikir.
-func (x *chatExchange) noteArgFills(tool string, a mcptools.ScopeApplied) {
-	keys, _ := argFillKeys(tool, a)
+func (x *chatExchange) noteArgFills(tool string, a mcptools.ScopeApplied, win string) {
+	keys, _ := argFillKeys(tool, a, win)
 	if x == nil || len(keys) == 0 {
 		return
 	}

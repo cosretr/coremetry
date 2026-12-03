@@ -37,11 +37,11 @@ func TestEnforceNotePure(t *testing.T) {
 		t.Fatal("stripEnforceNote")
 	}
 	// Not öneri dili taşımaz; modelin kendi önerisi notla örtülmez.
-	if detectOffer(verifyFootnoteTR(mm), "checkout", time.Now()) != nil {
+	if detectOffer(verifyFootnoteTR(mm), "checkout", time.Now(), false) != nil {
 		t.Fatal("not öneri sayıldı")
 	}
 	withOffer := "checkout p95 yükselmiş.\n\nİstersen loglarına bakayım."
-	if o := detectOffer(stripEnforceNote(seamWithEnforceNote(withOffer, mm)), "checkout", time.Now()); o == nil || o.Kind != "logs" {
+	if o := detectOffer(stripEnforceNote(seamWithEnforceNote(withOffer, mm)), "checkout", time.Now(), false); o == nil || o.Kind != "logs" {
 		t.Fatalf("modelin önerisi kayboldu: %+v", o)
 	}
 }

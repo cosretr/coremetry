@@ -1525,9 +1525,14 @@ export const api = {
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skillMode }),
     }),
-  putCosreConversationSwitch: (field: 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'skillShadow' | 'errorSignalHint' | 'fastThinking' | 'followUps', on: boolean) =>
+  putCosreConversationSwitch: (field: 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'errorSignalHint' | 'fastThinking' | 'followUps', on: boolean) =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }),
+    }),
+  // v0.10.2535 — off | on alanları (argFill, toolRetry, deadlineSummary, linkCheck); tek alanlık PUT.
+  putCosreConversationOnOff: (field: 'argFill' | 'toolRetry' | 'deadlineSummary' | 'linkCheck', value: 'off' | 'on') =>
+    request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: value }),
     }),
   // v0.10.2473 — araç turu ara durum cümlesi (style'dan ayrı; varsayılan açık).
   putCosreConversationStatusLine: (statusLine: boolean) =>

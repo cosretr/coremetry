@@ -45,7 +45,7 @@ func (s *Store) CosreLoopStopDetails(ctx context.Context, from, to time.Time, li
 	return out, rows.Err()
 }
 
-// cosreScopeCheckDetailsSQL — v0.10.2537: tur başına kapsam sayacı
+// cosreScopeCheckDetailsSQL — v0.10.2533: tur başına kapsam sayacı
 // (scope_check; cosrelearn/scope_check.go). bind: from, to, limit.
 const cosreScopeCheckDetailsSQL = `SELECT created_at, detail
 		FROM cosre_signals

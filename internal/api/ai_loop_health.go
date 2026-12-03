@@ -13,7 +13,7 @@ package api
 // sonuçları hiçbir uçta yoktu. Bu uç ikisini okur, /ai "Döngü sağlığı"
 // paneli çizer. YALNIZ okuma: tur davranışına dokunmaz.
 //
-// v0.10.2537 (dilim 12a): üçüncü okuma scope_check satırları (kapsam kararı
+// v0.10.2533 (dilim 12a): üçüncü okuma scope_check satırları (kapsam kararı
 // sayacı; evidence shadow iken "açık olsaydı reddedilecek çağrı payı").
 //
 // Neden yeni tablo / MV YOK: tur başına tek satır; iki sınırlı okuma
@@ -68,9 +68,19 @@ type LoopHealthVerify struct {
 	Kinds         []LoopHealthVerifyKind       `json:"kinds"`
 	Tiers         []cosrelearn.LoopHealthCount `json:"tiers"`
 	Enforce       []cosrelearn.LoopHealthCount `json:"enforce"`
-	// Links — v0.10.2535 (chat-improvement dilim 6): cevaptaki uygulama içi
+	// Links — v0.10.2533 (chat-improvement dilim 6): cevaptaki uygulama içi
 	// link denetimi (verify kolonunun " links=…" eki).
 	Links LoopHealthVerifyLinks `json:"links"`
+	// NegClaim — v0.10.2535 (chat-improvement dilim 4): olumsuz iddia
+	// denetimi (verify kolonunun " neg=…" eki). Pay = Flagged / Turns.
+	NegClaim LoopHealthVerifyNeg `json:"negClaim"`
+}
+
+// LoopHealthVerifyNeg — Turns = olumsuz iddia taşıyan tur; Flagged = iddiası
+// dayanaksız (kaynak hatalı / kısmi / kırpık / okunmamış) işaretlenen tur.
+type LoopHealthVerifyNeg struct {
+	Turns   int `json:"turns"`
+	Flagged int `json:"flagged"`
 }
 
 // LoopHealthVerifyLinks — link denetimi toplamları; Turns = denetimin link
@@ -90,13 +100,13 @@ type LoopHealthReport struct {
 	cosrelearn.LoopHealth
 	// Verify — nil: verify kolonu yok (iki-boot) ya da okuma başarısız.
 	Verify *LoopHealthVerify `json:"verify"`
-	// Scope — v0.10.2537 (dilim 12a): kapsam kararı (scope_check); nil =
+	// Scope — v0.10.2533 (dilim 12a): kapsam kararı (scope_check); nil =
 	// okuma başarısız. Pay = out / eval (gölgede "açık olsaydı reddedilirdi").
 	Scope       *cosrelearn.ScopeCheckHealth `json:"scope"`
 	GeneratedAt int64                        `json:"generatedAt"`
 }
 
-func loopHealthKey(days int) string { return fmt.Sprintf("ai:loop-health:v2:d=%d", days) } // v2: scope alanı
+func loopHealthKey(days int) string { return fmt.Sprintf("ai:loop-health:v3:d=%d", days) } // v2: scope alanı; v3: verify.negClaim
 
 func (s *Server) aiLoopHealth(w http.ResponseWriter, r *http.Request) {
 	days := routingReportDays(r.URL.Query().Get("days")) // aynı sabit basamaklar: 1 | 7 | 30
@@ -153,7 +163,7 @@ func parseVerifyCompact(c string) (tier string, kinds []LoopHealthVerifyKind, tr
 			tier = v
 		case "enforce":
 			enforce = v
-		case "links": // v0.10.2535 — tür değil (parseVerifyLinks)
+		case "links", "neg": // v0.10.2535 / v0.10.2535 — tür değil (parseVerifyLinks / parseVerifyNeg)
 			continue
 		default:
 			p := strings.Split(v, "/")
@@ -203,6 +213,25 @@ func parseVerifyLinks(c string) (appLinkStats, bool) {
 	return appLinkStats{}, false
 }
 
+// parseVerifyNeg — SAF: " neg=ok" | " neg=flag:<tür>:<neden>" eki
+// (negVerdict.compact); yoksa ya da tanınmazsa claim=false.
+func parseVerifyNeg(c string) (claim, flagged bool) {
+	for _, tok := range strings.Fields(c) {
+		v, has := strings.CutPrefix(tok, "neg=")
+		if !has {
+			continue
+		}
+		switch {
+		case v == "ok":
+			return true, false
+		case strings.HasPrefix(v, "flag:"):
+			return true, true
+		}
+		return false, false
+	}
+	return false, false
+}
+
 // aggregateVerifyCompacts — SAF: verify değerleri → özet (tür sırası verifyKinds).
 func aggregateVerifyCompacts(cs []string) LoopHealthVerify {
 	var out LoopHealthVerify
@@ -223,12 +252,18 @@ func aggregateVerifyCompacts(cs []string) LoopHealthVerify {
 		if tr {
 			out.Truncated++
 		}
-		if ls, ok := parseVerifyLinks(c); ok { // v0.10.2535
+		if ls, ok := parseVerifyLinks(c); ok { // v0.10.2533
 			out.Links.Turns++
 			out.Links.Checked += ls.Checked
 			out.Links.Replaced += ls.Replaced
 			out.Links.Dropped += ls.Dropped
 			out.Links.Bare += ls.Bare
+		}
+		if claim, flagged := parseVerifyNeg(c); claim { // v0.10.2535
+			out.NegClaim.Turns++
+			if flagged {
+				out.NegClaim.Flagged++
+			}
 		}
 		mm := false
 		for _, k := range kinds {

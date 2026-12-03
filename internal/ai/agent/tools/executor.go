@@ -129,7 +129,7 @@ type Executor struct {
 	// schemas — v0.10.2201: araç adı → InputSchema; sayı-metin düzeltmesi
 	// (mcp.CoerceNumericArgs) doğrulama kipinden BAĞIMSIZ uygulanır.
 	schemas map[string]map[string]any
-	// retryOnce — v0.10.2534 (chat-improvement dilim 5): son yürütmesi
+	// retryOnce — v0.10.2533 (chat-improvement dilim 5): son yürütmesi
 	// yeniden denenebilir hata (ToolError.Retryable) olan özdeş çağrı BİR
 	// kez daha yürür. false = bugünkü muhafız (her tekrar reddedilir).
 	retryOnce bool
@@ -139,7 +139,7 @@ type Executor struct {
 	retryOK, retried map[string]bool
 }
 
-// WithRetryOnce — v0.10.2534: yeniden denenebilir hatadan sonra özdeş
+// WithRetryOnce — v0.10.2533: yeniden denenebilir hatadan sonra özdeş
 // çağrıya tek yürütme hakkı (cosre_conversation.toolRetry).
 func (x *Executor) WithRetryOnce(on bool) *Executor {
 	x.retryOnce = on
@@ -220,7 +220,7 @@ func (x *Executor) Call(ctx context.Context, name string, args json.RawMessage) 
 	}
 	// v0.10.88 — aynı (tool, kanonik argüman) çiftinin ikinci kopyası
 	// YÜRÜTÜLMEZ; model ToolErrorJSON alanlarıyla yönlendirilir.
-	// v0.10.2534 — yeniden denenebilir hatanın ardından özdeş çağrı bir kez
+	// v0.10.2533 — yeniden denenebilir hatanın ardından özdeş çağrı bir kez
 	// yürür (hak burada harcanır); ikinci tekrar yine reddedilir.
 	key := RepeatCallKey(name, args)
 	if MarkRepeatedCall(x.seen, name, args) {
@@ -272,7 +272,7 @@ func (x *Executor) Call(ctx context.Context, name string, args json.RawMessage) 
 	return oc
 }
 
-// noteRetryable — v0.10.2534: yürüyen çağrı yeniden denenebilir hatayla
+// noteRetryable — v0.10.2533: yürüyen çağrı yeniden denenebilir hatayla
 // döndüyse ve anahtar hakkını kullanmadıysa bir sonraki özdeş çağrıya hak.
 func (x *Executor) noteRetryable(key string, herr error) {
 	if !x.retryOnce || x.retried[key] || !mcp.ClassifyToolError(herr).Retryable {

@@ -42,6 +42,16 @@ type slotCase struct {
 	skills []string
 	want   chatSlots
 	pod    string
+	// Dilim 8 (bağlam; slotTestNow sabit saatinde, argFill açık):
+	// win — sorudan çözülen pencere etiketi ("" = denetlenmez; olumsuz
+	// tarih satırında boş olmalı); qpod — sorudan entity'yle doğrulanan pod;
+	// prev — önceki asistan cevabı, offer — q kabulüyle yürüyen öneri türü.
+	win   string
+	qpod  string
+	prev  string
+	offer string
+	// neg — olumsuz satırın parçası: "tarih" | "pod" | "öneri".
+	neg string
 }
 
 var slotDetailCases = []slotCase{
@@ -78,6 +88,40 @@ var slotDetailCases = []slotCase{
 	{q: "son 5xx'ler", page: podPage("pod", "kasa-api"), skills: []string{mcptools.SkillTraces}, want: chatSlots{HTTPStatus: "5xx"}, pod: slotTestPod},
 	{q: "thread durumu nasıl", page: podPage("entity", ""), skills: []string{mcptools.SkillMetrics}, want: chatSlots{Family: "jvm_threads"}, pod: slotTestPod},
 	{q: "which pod has the most pool waits", skills: []string{mcptools.SkillMetrics}, want: chatSlots{Family: "db_pool"}},
+	// dilim 8 — göreli tarih (slotTestNow: perşembe 03.12.2026 15:30, UTC+3)
+	{q: "dün gece kasa-api'de hata var mıydı", win: "dün gece (22:00–06:00)"},
+	{q: "bu sabah sepet-svc yavaş mıydı", win: "bu sabah (06:00–12:00)"},
+	{q: "odeme-gw son 2 saatte ne oldu", win: "son 2 saat"},
+	{q: "saat 14 ile 16 arası kasa-api", win: "03/12 14:00–16:00"},
+	{q: "geçen hafta sepet-svc'de deploy var mıydı", win: "geçen hafta"},
+	{q: "geçen salı odeme-gw'de sorun var mıydı", win: "geçen salı (01.12)"},
+	{q: "3 gün önce kasa-api nasıldı", win: "3 gün önce (30.11)"},
+	{q: "geçen hafta sonu sepet-svc trafiği", win: "geçen hafta sonu (28.11–29.11)"},
+	{q: "hafta sonu kasa-api'de bir şey oldu mu", win: "hafta sonu (28.11–29.11)"},
+	{q: "önceki gün odeme-gw yavaş mıydı", win: "önceki gün (01.12)"},
+	{q: "2 gün önce sabah kasa-api", win: "2 gün önce sabah (01.12 06:00–12:00)"},
+	{q: "geçen cuma akşam sepet-svc", win: "geçen cuma akşam (27.11 18:00–00:00)"},
+	{q: "geçen pazartesi kasa-api deploy'u", win: "geçen pazartesi (30.11)"},
+	{q: "iki gün önceki odeme-gw hataları", win: "2 gün önce (01.12)"},
+	// dilim 8 — sorudan pod (uydurma entity kaydı slotTestEntityPods)
+	{q: "kasa-api-7d9f8-x2k4p pod'unda ne oluyor", qpod: "kasa-api-7d9f8-x2k4p"},
+	{q: "sepet-svc-5c6b7d8f9-q2w4z yavaş mı", qpod: "sepet-svc-5c6b7d8f9-q2w4z"},
+	{q: "odeme-gw-0 pod'u neden yeniden başladı", qpod: "odeme-gw-0"},
+	{q: "log-ajani-b7x2q pod'unun durumu", qpod: "log-ajani-b7x2q"},
+	{q: "KASA-API-7D9F8-X2K4P nasıl", qpod: "kasa-api-7d9f8-x2k4p"},
+	{q: "son durum ne, kasa-api-7d9f8-x2k4p.", qpod: "kasa-api-7d9f8-x2k4p"},
+	{q: "show pod sepet-svc-5c6b7d8f9-q2w4z", qpod: "sepet-svc-5c6b7d8f9-q2w4z"},
+	{q: "sepet-svc-5c6b7d8f9-q2w4z'de bellek ne durumda", qpod: "sepet-svc-5c6b7d8f9-q2w4z"},
+	// dilim 8 — soru biçimli öneri + kısa onay
+	{q: "evet", prev: "sepet-svc'de son 1 saatte timeout yok; servis istek alıyor. Son 24 saate bakayım mı?", offer: offerKindWindow},
+	{q: "olur", prev: "Bu pencerede bir deploy var: 14:40. O sürümün farkına bakayım mı?", offer: "deploys"},
+	{q: "bak", prev: "Hata oranı %1,1. Hata loglarına bakayım mı?", offer: "logs"},
+	{q: "tamam", prev: "CPU normal. Pod'ların durumuna bakalım mı?", offer: "pods"},
+	{q: "evet", prev: "p95 2.840 ms. Yavaş trace'lere de bakmamı ister misin?", offer: "traces"},
+	{q: "evet lütfen", prev: "Exception'lara bakmamı ister misiniz?", offer: "errors"},
+	{q: "evet göster", prev: "Deploy geçmişini göstereyim mi?", offer: "deploys"},
+	{q: "olur", prev: "Son 1 saatte kayıt yok. Son 7 güne genişleteyim mi?", offer: offerKindWindow},
+	{q: "evet", prev: "Deploy yok.\n\nİstersen loglarına bakayım.", offer: "logs"},
 }
 
 // slotNegativeCases — yuva ÇIKMAMASI gereken sorular (sayı, süre, adet,
@@ -103,6 +147,82 @@ var slotNegativeCases = []slotCase{
 	{q: "sürüm 4.0.1 ne zaman çıktı"},
 	{q: "kasa-api 450 ms gecikme"},
 	{q: "about 500 errors yesterday"},
+	// dilim 8 — göreli tarih yanlış pozitifleri: pencere çıkmaz
+	{q: "dünya-api servisinin logları", neg: "tarih"},
+	{q: "loglarda dün kelimesi geçen satırlar", neg: "tarih"},
+	{q: "geçenlerde bir sorun vardı", neg: "tarih"},
+	{q: "bir ara yavaşlamıştı", neg: "tarih"},
+	{q: "birkaç gün önce deploy oldu mu", neg: "tarih"},
+	{q: "bir önceki gün ile kıyasla", neg: "tarih"},
+	{q: "salı-api servisinin logları", neg: "tarih"},
+	{q: "geçen pazarlama kampanyasında trafik", neg: "tarih"},
+	// dilim 8 — pod'a benzeyen ama entity'de olmayan / belirsiz adlar
+	{q: "kasa-api-6f5d4-b8n9m pod'unun logları", neg: "pod"},
+	{q: "odeme-gw-2 sürümü", neg: "pod"},
+	{q: "odeme-gw-0 sürümü", neg: "pod"},
+	{q: "sepet-svc logları", neg: "pod"},
+	{q: "kasa-api-7d9f8-x2k4p ile sepet-svc-5c6b7d8f9-q2w4z karşılaştır", neg: "pod"},
+	{q: "pod 2026-12-01 tarihinde", neg: "pod"},
+	{q: "build-4711 nerede", neg: "pod"},
+	{q: "trace 4bf92f3577b34da6a3ce929d0e0e4736", neg: "pod"},
+	// dilim 8 — öneri olmayan soru cümlesine "evet"
+	{q: "evet", prev: "Hata oranı %2. Bu beklenen bir değer mi?", neg: "öneri"},
+	{q: "evet", prev: "İki aday var: sepet-svc mi, sepet namespace'inin tamamı mı?", neg: "öneri"},
+	{q: "evet", prev: "Loglara mı trace'lere mi bakayım?", neg: "öneri"},
+	{q: "evet ama sadece hataları", prev: "Son 24 saate bakayım mı?", neg: "öneri"},
+	{q: "tamam", prev: "Loglarda hata yok.", neg: "öneri"},
+	{q: "evet", prev: "Deploy'dan sonra mı başladı, hatırlıyor musun?", neg: "öneri"},
+	{q: "olur", prev: "Servis adını yazar mısın?", neg: "öneri"},
+	{q: "evet", prev: "İstersen bana servis adını yaz.", neg: "öneri"},
+}
+
+// Dilim 8 sabitleri: sabit saat (gerçek saate bağlı test yok), uydurma
+// servis kataloğu ve entity kaydı (pod → sahibi servis; "" = sahipsiz).
+var (
+	slotTestLoc      = time.FixedZone("UTC+3", 3*3600)
+	slotTestNow      = time.Date(2026, 12, 3, 15, 30, 0, 0, slotTestLoc) // perşembe
+	slotTestServices = []string{"kasa-api", "sepet-svc", "odeme-gw"}
+	slotTestEntity   = map[string]string{
+		"kasa-api-7d9f8-x2k4p":      "kasa-api",
+		"sepet-svc-5c6b7d8f9-q2w4z": "sepet-svc",
+		"odeme-gw-0":                "odeme-gw",
+		"log-ajani-b7x2q":           "",
+	}
+)
+
+func slotTestVerify(pod string) (bool, string) {
+	svc, ok := slotTestEntity[pod]
+	return ok, svc
+}
+
+// slotContextOf — dilim 8'in üç parçası bir satır için: pencere etiketi,
+// doğrulanmış soru pod'u ve kabul edilen öneri türü. ext=false bu dilimden
+// önceki davranıştır (pod çıkarılmaz; eski pencere ve öneri algılayıcısı).
+func slotContextOf(c slotCase, ext bool) (win, qpod, offer string) {
+	in := stateResolveIn{Question: c.q, Now: slotTestNow, Loc: slotTestLoc, Services: slotTestServices, ArgFill: ext}
+	if ext {
+		if cand := questionPodCandidate(c.q, slotTestServices); cand != "" {
+			if ok, owner := slotTestVerify(cand); ok {
+				in.AskedPod, in.AskedPodService = cand, owner
+			}
+		}
+	}
+	r := resolveChatState(in)
+	if r.WindowSet {
+		win = r.Next.WinLabel
+	}
+	if r.PodSet {
+		qpod = r.Next.Pod
+	}
+	if c.prev != "" {
+		o := detectOffer(c.prev, "sepet-svc", slotTestNow.Add(-time.Minute), ext)
+		in = stateResolveIn{Question: c.q, Now: slotTestNow, Loc: slotTestLoc, Services: slotTestServices, ArgFill: ext, HasPrior: true,
+			Prev: ChatContext{Service: "sepet-svc", Offer: o, UpdatedAt: slotTestNow.Add(-time.Minute).UnixNano()}}
+		if r := resolveChatState(in); r.Offer != nil {
+			offer = r.Offer.Kind
+		}
+	}
+	return win, qpod, offer
 }
 
 func TestExtractChatSlotsTable(t *testing.T) {
@@ -116,11 +236,27 @@ func TestExtractChatSlotsTable(t *testing.T) {
 	}
 }
 
-// TestSlotOfflineMeasurement — ölçüm: önce (yuva sinyali ve çıkarıcı yok) /
-// sonra isabetleri. Skill isabeti: beklenen küme seçimin alt kümesi. Yuva
-// isabeti: niyet yuvaları + ekran pod'u tam eşit. Pinli.
+// slotPart — ölçüm satırının parçası (dilim 8 kırılımı).
+func slotPart(c slotCase) string {
+	switch {
+	case c.win != "":
+		return "tarih"
+	case c.qpod != "":
+		return "pod"
+	case c.prev != "":
+		return "öneri"
+	}
+	return "niyet"
+}
+
+// TestSlotOfflineMeasurement — ölçüm: önce (yuva sinyali ve çıkarıcı yok;
+// dilim 8 parçaları için o dilimden önceki çözücü) / sonra isabetleri. Skill
+// isabeti: beklenen küme seçimin alt kümesi. Yuva isabeti: niyet yuvaları +
+// ekran pod'u + (dilim 8) pencere, sorudan pod, kabul edilen öneri tam eşit.
+// Pinli, parça kırılımı dahil.
 func TestSlotOfflineMeasurement(t *testing.T) {
 	type score struct{ skills, slots, both int }
+	parts := map[string]*[3]int{} // parça → {satır, önce yuva, sonra yuva}
 	measure := func(after bool) (score, []string) {
 		var s score
 		var miss []string
@@ -132,22 +268,36 @@ func TestSlotOfflineMeasurement(t *testing.T) {
 				got = extractChatSlots(c.q)
 				pod, _ = pagePod(c.page, nil)
 			}
+			win, qpod, offer := slotContextOf(c, after)
 			sel := rankChatSkillsWith(skillSelectIn{Question: c.q, Page: c.page}, cues)
 			skOK := true
 			for _, w := range c.skills {
 				skOK = skOK && containsStr(sel, w)
 			}
-			slOK := got == c.want && pod == c.pod
+			slOK := got == c.want && pod == c.pod && (c.win == "" || win == c.win) && qpod == c.qpod && offer == c.offer
 			if skOK {
 				s.skills++
 			}
 			if slOK {
 				s.slots++
 			}
+			p := parts[slotPart(c)]
+			if p == nil {
+				p = &[3]int{}
+				parts[slotPart(c)] = p
+			}
+			if !after {
+				p[0]++
+			}
+			if slOK && after {
+				p[2]++
+			} else if slOK {
+				p[1]++
+			}
 			if skOK && slOK {
 				s.both++
 			} else if after {
-				miss = append(miss, fmt.Sprintf("%q sel=%v slots=%+v pod=%q", c.q, sel, got, pod))
+				miss = append(miss, fmt.Sprintf("%q sel=%v slots=%+v pod=%q win=%q qpod=%q offer=%q", c.q, sel, got, pod, win, qpod, offer))
 			}
 		}
 		return s, miss
@@ -160,7 +310,17 @@ func TestSlotOfflineMeasurement(t *testing.T) {
 	if n < 30 {
 		t.Fatalf("en az 30 detay sorusu gerekli: %d", n)
 	}
-	if want := (score{skills: 20, slots: 0, both: 0}); before != want {
+	var br []string
+	for _, k := range []string{"niyet", "tarih", "pod", "öneri"} {
+		p := parts[k]
+		br = append(br, fmt.Sprintf("%s %d satır: önce %d → sonra %d", k, p[0], p[1], p[2]))
+	}
+	t.Logf("parça kırılımı (yuva isabeti): %s", strings.Join(br, " · "))
+	if got, want := strings.Join(br, " · "), "niyet 33 satır: önce 0 → sonra 33 · tarih 14 satır: önce 5 → sonra 14 · pod 8 satır: önce 0 → sonra 8 · öneri 9 satır: önce 1 → sonra 9"; got != want {
+		t.Errorf("parça kırılımı pinden kaydı:\n got %s\nwant %s", got, want)
+	}
+	// önce: 20 niyet satırının skill isabeti + dilim 8'in skill beklentisiz 31 satırı.
+	if want := (score{skills: 51, slots: 6, both: 6}); before != want {
 		t.Errorf("önce ölçümü pinden kaydı: %+v (pin %+v)", before, want)
 	}
 	if want := (score{skills: n, slots: n, both: n}); after != want {
@@ -179,6 +339,16 @@ func TestSlotNegativesAddNothing(t *testing.T) {
 		after := rankChatSkillsWith(skillSelectIn{Question: c.q, Page: c.page}, skillCueStemsSlots)
 		if strings.Join(before, "+") != strings.Join(after, "+") {
 			t.Errorf("%q: yuva tablosu skill eklememeli: %v → %v", c.q, before, after)
+		}
+		// dilim 8 — argFill açıkken bile parçasının yuvası çıkmaz.
+		win, qpod, offer := slotContextOf(c, true)
+		switch {
+		case c.neg == "tarih" && win != "":
+			t.Errorf("%q: pencere çıkmamalı: %q", c.q, win)
+		case c.neg == "pod" && qpod != "":
+			t.Errorf("%q: pod yuvası çıkmamalı: %q", c.q, qpod)
+		case c.neg == "öneri" && offer != "":
+			t.Errorf("%q: öneri yürümemeli: %q", c.q, offer)
 		}
 	}
 }
@@ -273,40 +443,47 @@ func TestPodFillAllowed(t *testing.T) {
 
 func TestAnnotateArgFill(t *testing.T) {
 	in := `{"tool":"query_logs","ok":true,"request":{"service":"kasa-api"},"data":[1]}`
-	got := annotateArgFill("query_logs", in, mcptools.ScopeApplied{Pod: slotTestPod, Env: "prod"})
+	got := annotateArgFill("query_logs", in, mcptools.ScopeApplied{Pod: slotTestPod, Env: "prod"}, "")
 	want := `{"tool":"query_logs","ok":true,"warnings":["pod kapsamdan dolduruldu: ` + slotTestPod + `","env kapsamdan dolduruldu: prod"],"request":{"service":"kasa-api"},"data":[1]}`
 	if got != want {
 		t.Fatalf("\n got %s\nwant %s", got, want)
 	}
 	in2 := `{"tool":"query_traces","ok":true,"warnings":["önceki"],"request":{}}`
-	if got := annotateArgFill("query_traces", in2, mcptools.ScopeApplied{Service: "kasa-api"}); got != `{"tool":"query_traces","ok":true,"warnings":["önceki","service kapsamdan dolduruldu: kasa-api"],"request":{}}` {
+	if got := annotateArgFill("query_traces", in2, mcptools.ScopeApplied{Service: "kasa-api"}, ""); got != `{"tool":"query_traces","ok":true,"warnings":["önceki","service kapsamdan dolduruldu: kasa-api"],"request":{}}` {
 		t.Fatalf("var olan warnings'e eklenmeli: %s", got)
 	}
 	for _, c := range []struct{ tool, content string }{
 		{"query_logs", "düz metin"}, {"get_trace", in}, {"query_logs", `{"a":`},
 	} {
-		if got := annotateArgFill(c.tool, c.content, mcptools.ScopeApplied{Pod: "x"}); got != c.content {
+		if got := annotateArgFill(c.tool, c.content, mcptools.ScopeApplied{Pod: "x"}, ""); got != c.content {
 			t.Errorf("%s %q aynen kalmalı: %s", c.tool, c.content, got)
 		}
 	}
-	if got := annotateArgFill("query_logs", in, mcptools.ScopeApplied{}); got != in {
+	if got := annotateArgFill("query_logs", in, mcptools.ScopeApplied{}, "geçen salı (01.12)"); got != in {
 		t.Error("doldurma yokken aynen")
+	}
+	// dilim 8 — sorudan çözülen pencere argümana kondu: warnings'te "window".
+	if got := annotateArgFill("query_logs", in, mcptools.ScopeApplied{RangeS: 86400}, "geçen salı (01.12)"); !strings.Contains(got, `"window kapsamdan dolduruldu: geçen salı (01.12)"`) {
+		t.Errorf("pencere doldurması görünmeli: %s", got)
+	}
+	if got := annotateArgFill("query_logs", in, mcptools.ScopeApplied{RangeS: 86400}, ""); got != in {
+		t.Error("ekran penceresi (sorudan değil) dilim 8 notu almaz")
 	}
 }
 
 func TestNoteArgFillsRecordsLoopStop(t *testing.T) {
 	x := &chatExchange{}
-	x.noteArgFills("query_logs", mcptools.ScopeApplied{Pod: "p", Service: "s"})
-	x.noteArgFills("query_traces", mcptools.ScopeApplied{Env: "prod"})
-	x.noteArgFills("get_trace", mcptools.ScopeApplied{Pod: "p"})
-	if x.loopShape.Fills != "env+pod+service" {
+	x.noteArgFills("query_logs", mcptools.ScopeApplied{Pod: "p", Service: "s"}, "")
+	x.noteArgFills("query_traces", mcptools.ScopeApplied{Env: "prod", RangeS: 86400}, "geçen salı (01.12)")
+	x.noteArgFills("get_trace", mcptools.ScopeApplied{Pod: "p"}, "")
+	if x.loopShape.Fills != "env+pod+service+window" {
 		t.Fatalf("fills: %q", x.loopShape.Fills)
 	}
 	d := cosrelearn.LoopStopDetail(x.loopShape)
-	if !strings.Contains(d, " fills=pod+service+env") {
+	if !strings.Contains(d, " fills=pod+service+env+window") {
 		t.Fatalf("künye: %s", d)
 	}
-	if cosrelearn.ParseLoopStopDetail(d).Fills != "pod+service+env" {
+	if cosrelearn.ParseLoopStopDetail(d).Fills != "pod+service+env+window" {
 		t.Fatalf("ayrıştırma: %s", d)
 	}
 	if strings.Contains(cosrelearn.LoopStopDetail(cosrelearn.LoopShape{}), "fills") {

@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	agenttools "github.com/cilcenk/coremetry/internal/ai/agent/tools"
-	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/mcp"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
@@ -101,26 +100,6 @@ func TestLoopFirstEmptyResultIsStructurallyEmpty(t *testing.T) {
 	got := d.Observe(mcptools.LFServiceHealthName, json.RawMessage(`{"service":"checkout","range_s":86400}`), empty, false)
 	if !containsString(got, agenttools.StuckSameResult) || !containsString(got, agenttools.StuckEmptyStreak) {
 		t.Errorf("iki boş çağrı tıkanma nedenlerini üretmeliydi: %v", got)
-	}
-}
-
-// Skill gölgesi döngü-önce turda kapalıdır (skill listeleri eski kataloğun
-// adları); eski turda aynen sürer.
-func TestLoopFirstTurnSwitchesSkillShadowOff(t *testing.T) {
-	prev := chstore.CurrentCosreConversation()
-	c := prev
-	c.SkillShadow = true
-	chstore.SetCosreConversation(c)
-	t.Cleanup(func() { chstore.SetCosreConversation(prev) })
-	ctx := withCosreV2Loop(context.Background())
-	if !skillShadowOn(ctx) {
-		t.Fatal("eski turda gölge açık kalmalı")
-	}
-	if skillShadowOn(withLFTurn(ctx, &lfTurn{})) {
-		t.Error("döngü-önce turda gölge kapalı olmalı")
-	}
-	if h := newChatSkillShadow(withLFTurn(ctx, &lfTurn{}), nil, nil, skillSelectIn{Question: "checkout logları"}, nil); h != nil {
-		t.Error("döngü-önce turda gölge kaydı kurulmamalı")
 	}
 }
 

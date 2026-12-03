@@ -13,7 +13,7 @@ import (
 // v0.10.2493'ün yazdığı true açık kalır. externalToolApproval kapalı kalır.
 func TestCosreConversationDefaultsOnThreeState(t *testing.T) {
 	d := DefaultCosreConversation()
-	if !d.EvidenceRules || !d.StuckHint || !d.StoredResults || !d.ParallelTools || !d.ToolResultFence || !d.SkillShadow || !d.ErrorSignalHint || d.ToolDescriptions != CosreToolDescV2 {
+	if !d.EvidenceRules || !d.StuckHint || !d.StoredResults || !d.ParallelTools || !d.ToolResultFence || !d.ErrorSignalHint || d.ToolDescriptions != CosreToolDescV2 {
 		t.Fatalf("varsayılan açık değil: %+v", d)
 	}
 	if d.ExternalToolApproval {
@@ -21,7 +21,7 @@ func TestCosreConversationDefaultsOnThreeState(t *testing.T) {
 	}
 	// v0.10.2492 biçimi: yeni alanların hiçbiri yok → hepsi varsayılan.
 	old, ok := parseCosreConversation([]byte(`{"state":true,"style":false,"verification":"enforce","interaction":"off","evidence":"off","statusLine":true,"traceExplainStyle":"anlatim","flow":"inline","verificationRev":1}`))
-	if !ok || !old.EvidenceRules || !old.StuckHint || !old.StoredResults || !old.ParallelTools || !old.ToolResultFence || !old.SkillShadow || !old.ErrorSignalHint || old.ToolDescriptions != CosreToolDescV2 || old.ExternalToolApproval {
+	if !ok || !old.EvidenceRules || !old.StuckHint || !old.StoredResults || !old.ParallelTools || !old.ToolResultFence || !old.ErrorSignalHint || old.ToolDescriptions != CosreToolDescV2 || old.ExternalToolApproval {
 		t.Fatalf("alan yok → varsayılan: %+v", old)
 	}
 	// v0.10.2493'ün yazdığı açık değerler açık kalır.
@@ -32,16 +32,19 @@ func TestCosreConversationDefaultsOnThreeState(t *testing.T) {
 	// Açık kapalı: yazım → okuma turunda kapalı kalır (alanlar omitempty değil).
 	off := d
 	off.EvidenceRules, off.StuckHint, off.StoredResults, off.ParallelTools = false, false, false, false
-	off.ToolResultFence, off.SkillShadow, off.ErrorSignalHint = false, false, false
+	off.ToolResultFence, off.ErrorSignalHint = false, false
 	off.ToolDescriptions = CosreToolDescV1
 	b, _ := json.Marshal(off)
-	for _, f := range []string{`"evidenceRules":false`, `"stuckHint":false`, `"storedResults":false`, `"parallelTools":false`, `"toolResultFence":false`, `"skillShadow":false`, `"errorSignalHint":false`, `"toolDescriptions":"v1"`} {
+	for _, f := range []string{`"evidenceRules":false`, `"stuckHint":false`, `"storedResults":false`, `"parallelTools":false`, `"toolResultFence":false`, `"errorSignalHint":false`, `"toolDescriptions":"v1"`} {
 		if !strings.Contains(string(b), f) {
 			t.Fatalf("yazılan blobda %s yok: %s", f, b)
 		}
 	}
+	if strings.Contains(string(b), "skillShadow") { // v0.10.2535 — kaldırıldı (operatör kararı 7)
+		t.Fatalf("kaldırılan skillShadow alanı yazıldı: %s", b)
+	}
 	r, _ := parseCosreConversation(b)
-	if r.EvidenceRules || r.StuckHint || r.StoredResults || r.ParallelTools || r.ToolResultFence || r.SkillShadow || r.ErrorSignalHint || r.ToolDescriptions != CosreToolDescV1 {
+	if r.EvidenceRules || r.StuckHint || r.StoredResults || r.ParallelTools || r.ToolResultFence || r.ErrorSignalHint || r.ToolDescriptions != CosreToolDescV1 {
 		t.Fatalf("açık kapalı geri okunamadı: %+v", r)
 	}
 }
@@ -356,7 +359,7 @@ func TestCosreBannedPhrases(t *testing.T) {
 	}
 }
 
-// v0.10.2355 (S1, karar 25) — evidence: off | shadow | on. v0.10.2537
+// v0.10.2355 (S1, karar 25) — evidence: off | shadow | on. v0.10.2533
 // (chat-improvement dilim 12a, karar 5): varsayılan PİNİ shadow; alan yok /
 // bilinmeyen kip okuma yolunda shadow'a düşer (SetCosreConversation'ın yayın
 // koruması off'ta kalır; kayıt yolu parse'tan geçer); saklı "off" (operatör

@@ -48,7 +48,7 @@ func TestChatLoopEnforcesCallBudget(t *testing.T) {
 		"splitByChargedBudget(turn.ToolCalls, callsLeft, freeCall)",
 		"callsLeft -= len(run) - countTrue(freeAt)",
 		"for k, tc := range run {",
-		// v0.10.1150 — tavanlar deepMode'dan (kapalıyken chatMaxToolCalls/Rounds, chat_deep_test.go).
+		// v0.10.1150 — tavanlar deepMode'dan (kapalıyken ölçekli taban loopBudgetFor, chat_deep_test.go).
 		"maxCalls, maxRounds := dm.toolCalls(), dm.toolRounds()",
 		"callsLeft := maxCalls",
 		// agent-core S1 — karar chat_stop.go defaultStop'ta (≡ eski ifade:

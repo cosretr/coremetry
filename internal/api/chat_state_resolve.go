@@ -24,8 +24,10 @@ package api
 //   - bekleyen öneri (offer): çıplak kabul ("bak", "evet", "devam", "olur",
 //     "tamam", …) ve taze öneri → öneri yürütülür.
 //
-// Bilerek TANIMADIKLARI: tarihli göreli ifadeler ("geçen salı", "3 gün önce
-// sabah"), "dün"den başka gün kaydırma ("önceki gün"), birden çok pencere
+// Dilim 8 (yalnız argFill açıkken, chat_slots_context.go relativeDayWindow):
+// "geçen salı", "N gün önce", "önceki gün", "hafta sonu" (+ gün dilimi);
+// tırnak içi metin pencere sayılmaz. Bilerek TANIMADIKLARI: bulanık
+// ifadeler ("geçenlerde", "bir ara", "birkaç gün önce"), birden çok pencere
 // (kıyas guided'ın window_compare'inde kalır), bulanık servis adı (tek tam ad
 // jetonu değilse çözücü aday listesine gider, durum DEĞİŞMEZ), takım adı.
 //
@@ -85,6 +87,11 @@ type stateResolveIn struct {
 	ArgFill        bool
 	PagePod        string
 	PagePodService string
+	// AskedPod / AskedPodService — dilim 8 (chat_slots_context.go): soruda
+	// geçen ve entity modelinden DOĞRULANMIŞ pod ile sahibi servis ("" =
+	// bilinmiyor). Çağıran yalnız ArgFill açıkken ve doğrulamadan sonra koyar.
+	AskedPod        string
+	AskedPodService string
 }
 
 // stateResolveOut — çözücü çıktısı. Next = bu turun durumu (kalıcı alanlar
@@ -144,7 +151,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	out.Next.Address = resolveAddress(toks, prev.Address)
 
 	// Öneri: çıplak kabul + taze öneri → yürüt; başka her soru öneriyi siler.
-	if o := prev.Offer; o != nil && in.HasPrior && isOfferAccept(norm) && offerFresh(*o, in.Now) {
+	if o := prev.Offer; o != nil && in.HasPrior && (isOfferAccept(norm) || (in.ArgFill && isOfferAcceptExt(norm))) && offerFresh(*o, in.Now) {
 		acc := *o
 		out.Offer = &acc
 		out.Next.Offer = nil
@@ -153,11 +160,27 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.InheritWindow = prev.RangeExplicit && prev.RangeS > 0
 		out.InheritPod = in.ArgFill && prev.Pod != ""
 		out.Follow = true
+		if in.ArgFill && acc.RangeS > 0 { // dilim 8 — önerinin penceresi ("son 24 saate bakayım mı")
+			out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = acc.RangeS, 0, fmtRangeTR(acc.RangeS), true
+			out.WindowSet, out.InheritWindow = true, false
+		}
 		return out
 	}
 	out.Next.Offer = nil
 
-	if w, ok := resolveTurnWindow(norm, toks, prev, in.Now, in.Loc); ok {
+	wNorm, wToks := norm, toks
+	if in.ArgFill { // dilim 8 — tırnak içi metin pencere değildir; göreli gün ifadeleri önce
+		wNorm = quotedTextRe.ReplaceAllString(norm, " ")
+		wToks = dropMentionedWords(guidedTokens(wNorm))
+	}
+	w, ok := stateWindow{}, false
+	if in.ArgFill {
+		w, ok = relativeDayWindow(wToks, in.Now, in.Loc)
+	}
+	if !ok {
+		w, ok = resolveTurnWindow(wNorm, wToks, prev, in.Now, in.Loc)
+	}
+	if ok {
 		out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = w.RangeS, w.ToMs, w.Label, true
 		out.WindowSet = true
 	}
@@ -287,7 +310,7 @@ func isOfferAccept(norm string) bool {
 }
 
 func offerFresh(o chatOffer, now time.Time) bool {
-	return o.At > 0 && now.Sub(time.UnixMilli(o.At)) <= chatOfferTTL && offerKinds[o.Kind] != ""
+	return o.At > 0 && now.Sub(time.UnixMilli(o.At)) <= chatOfferTTL && (offerKinds[o.Kind] != "" || (o.Kind == offerKindWindow && o.RangeS > 0))
 }
 
 // ── pencere ───────────────────────────────────────────────────────────────

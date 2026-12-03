@@ -88,7 +88,7 @@ func shrinkConvForRetry(conv []copilot.ChatMessage) ([]copilot.ChatMessage, bool
 	if start >= len(conv) {
 		return conv, false
 	}
-	// v0.10.2534 (chat-improvement dilim 5) — SON KULLANICI SORUSU KORUNUR.
+	// v0.10.2533 (chat-improvement dilim 5) — SON KULLANICI SORUSU KORUNUR.
 	// Döngü soruyu ortaya bırakıp ardına araç çağrısı + sonuç çiftleri
 	// ekliyor; iki çiftten sonra sonek kesimi soruyu düşürüyordu ve yeniden
 	// deneme cevaplanacak soru olmadan gidiyordu. Soru kesimin dışında

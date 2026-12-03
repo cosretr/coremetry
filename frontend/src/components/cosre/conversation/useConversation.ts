@@ -5,7 +5,7 @@
 //   • persist(msgs): useCosreChat onFinish'ten (reset temizliği SONRASI
 //     chat.messages; durdurulan tur partial, hatalı tur hiç çağırmaz) TEK yazım.
 //     Kimliği SUNUCU basar; yanıttan devralınır, sonraki yazımlar taşır.
-//     Ateşle-ve-unut; v0.10.2536 (chat dilim 7): hata artık yutulmaz —
+//     Ateşle-ve-unut; v0.10.2533 (chat dilim 7): hata artık yutulmaz —
 //     `saveFailed` kalkar (engellemeyen uyarı), `retrySave` son mesajları
 //     yeniden yazar; başarılı her yazım (sonraki tur dahil) uyarıyı indirir.
 //   • load(id): arşiv → fromPersistMessages → setMessages; akış sürerken
@@ -32,11 +32,11 @@ export interface CosreConversation {
   save(msgs: ChatMessage[]): Promise<string | null>;
   load(id: string, busy: () => boolean, setMessages: (m: CosreUIMessage[]) => void): Promise<boolean>;
   clear(): void;
-  /** v0.10.2536 — son persist yazımı başarısız (engellemeyen uyarı). */
+  /** v0.10.2533 — son persist yazımı başarısız (engellemeyen uyarı). */
   saveFailed: boolean;
-  /** v0.10.2536 — başarısız son persist'i yeniden yazar (uçuşta değilse). */
+  /** v0.10.2533 — başarısız son persist'i yeniden yazar (uçuşta değilse). */
   retrySave(): void;
-  /** v0.10.2536 — retrySave sürüyor. */
+  /** v0.10.2533 — retrySave sürüyor. */
   saving: boolean;
 }
 

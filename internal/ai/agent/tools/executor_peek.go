@@ -27,7 +27,7 @@ func (x *Executor) NormalizeArgs(name string, args json.RawMessage) json.RawMess
 }
 
 // WouldRepeat — bu (ad, argüman) çifti tekrar muhafızına takılır mı;
-// muhafıza KAYIT YAZMAZ. v0.10.2534 — bekleyen yeniden deneme hakkı olan
+// muhafıza KAYIT YAZMAZ. v0.10.2533 — bekleyen yeniden deneme hakkı olan
 // çağrı takılmaz (Call onu yürütür).
 func (x *Executor) WouldRepeat(name string, args json.RawMessage) bool {
 	key := RepeatCallKey(name, x.NormalizeArgs(name, args))

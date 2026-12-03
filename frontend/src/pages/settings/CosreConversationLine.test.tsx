@@ -21,6 +21,7 @@ const m = vi.hoisted(() => ({
   putToolDesc: vi.fn((toolDescriptions: string) => Promise.resolve({ state: true, style: false, verification: 'shadow', toolDescriptions })),
   putSwitch: vi.fn((field: string, on: boolean) => Promise.resolve({ state: true, style: false, verification: 'shadow', [field]: on })),
   putExtRO: vi.fn((externalReadOnlyTools: string[]) => Promise.resolve({ state: true, style: false, verification: 'shadow', externalReadOnlyTools })),
+  putOnOff: vi.fn((field: string, value: string) => Promise.resolve({ state: true, style: false, verification: 'shadow', [field]: value })),
 }));
 vi.mock('@/lib/api', () => ({
   api: {
@@ -36,11 +37,12 @@ vi.mock('@/lib/api', () => ({
     putCosreConversationToolDescriptions: (v: string) => m.putToolDesc(v),
     putCosreConversationSwitch: (f: string, on: boolean) => m.putSwitch(f, on),
     putCosreConversationExternalReadOnlyTools: (l: string[]) => m.putExtRO(l),
+    putCosreConversationOnOff: (f: string, v: string) => m.putOnOff(f, v),
   },
 }));
 vi.mock('@/components/AuthProvider', () => ({ useAuthRole: () => m.role }));
 
-import { CosreConversationLine, LOOP_SWITCHES, CONVERSATION_TOOL_DESC_HINT, CONVERSATION_STYLE_HINT, CONVERSATION_STATUS_LINE_HINT, parseBannedPhrases, bannedPhrasesError, parseExternalReadOnlyTools, externalReadOnlyToolsError } from './CosreConversationLine';
+import { CosreConversationLine, LOOP_SWITCHES, ON_OFF_SWITCHES, CONVERSATION_TOOL_DESC_HINT, CONVERSATION_STYLE_HINT, CONVERSATION_STATUS_LINE_HINT, parseBannedPhrases, bannedPhrasesError, parseExternalReadOnlyTools, externalReadOnlyToolsError } from './CosreConversationLine';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 beforeAll(() => {
@@ -73,6 +75,42 @@ const evidenceRadio = (el: HTMLElement, label: string) =>
   [...el.querySelectorAll<HTMLButtonElement>('[data-testid="cosre-evidence-mode"] [role="radio"]')].find(b => b.textContent === label)!;
 
 describe('CosreConversationLine', () => {
+  it('v0.10.2535 — dört off | on anahtarı: alan yokken açık, tık off yazar; yazılı off kapalı görünür; ipucu balonda', async () => {
+    expect(ON_OFF_SWITCHES.map(s => s.field)).toEqual(['argFill', 'toolRetry', 'deadlineSummary', 'linkCheck']);
+    const el = await render();
+    for (const s of ON_OFF_SWITCHES) {
+      const row = el.querySelector<HTMLElement>(`[data-testid="cosre-onoff-${s.field}"]`)!;
+      expect(row.textContent).toBe(s.label);
+      expect(row.querySelector(`button[aria-label="${s.tip}"]`)).not.toBeNull();
+      const cb = box(row)!;
+      expect(cb.getAttribute('aria-checked')).toBe('true');
+      await act(async () => { cb.click(); });
+      await tick();
+      expect(m.putOnOff).toHaveBeenLastCalledWith(s.field, 'off');
+    }
+    expect(m.putOnOff).toHaveBeenCalledTimes(ON_OFF_SWITCHES.length);
+    m.putOnOff.mockClear();
+    act(() => root?.unmount()); host?.remove();
+    const prevGet = m.get;
+    const offState = { state: true, style: false, verification: 'shadow',
+      ...Object.fromEntries(ON_OFF_SWITCHES.map(s => [s.field, 'off'])) as Record<string, string> };
+    m.get = () => Promise.resolve(offState);
+    m.putOnOff.mockImplementation((field: string, value: string) => Promise.resolve({ ...offState, [field]: value }));
+    try {
+      const off = await render();
+      const cbOf = (f: string) => box(off.querySelector<HTMLElement>(`[data-testid="cosre-onoff-${f}"]`)!)!;
+      for (const s of ON_OFF_SWITCHES) expect(cbOf(s.field).getAttribute('aria-checked')).toBe('false');
+      for (const s of ON_OFF_SWITCHES) {
+        const cb = cbOf(s.field);
+        await act(async () => { cb.click(); });
+        await tick();
+        expect(m.putOnOff).toHaveBeenLastCalledWith(s.field, 'on');
+      }
+    } finally {
+      m.get = prevGet; m.putOnOff.mockReset();
+      m.putOnOff.mockImplementation((field: string, value: string) => Promise.resolve({ state: true, style: false, verification: 'shadow', [field]: value }));
+    }
+  });
   it('v0.10.2494 — alan yokken etkin varsayılan görünür: araç açıklaması v2, döngü anahtarları açık (dış araç onayı kapalı); tık karşıt değeri yazar', async () => {
     const el = await render();
     const radio = (label: string) => [...el.querySelectorAll<HTMLButtonElement>('[data-testid="cosre-tool-descriptions"] [role="radio"]')].find(b => b.textContent === label)!;
@@ -216,6 +254,9 @@ describe('CosreConversationLine', () => {
     expect(box(el)?.disabled).toBe(true);
     expect(verifyRadio(el, 'zorla').disabled).toBe(true);
     expect(el.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')[1]?.disabled).toBe(true);
+    for (const s of ON_OFF_SWITCHES) { // v0.10.2535 — viewer görür, değiştiremez
+      expect(box(el.querySelector<HTMLElement>(`[data-testid="cosre-onoff-${s.field}"]`)!)?.disabled).toBe(true);
+    }
     expect(el.textContent).toContain('Yalnız admin');
   });
   it('okuma hatası boş değil', async () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { LoopHealthReport } from '@/lib/types';
-import { capTurns, catCount, catTotal, dailySeries, flagRows, linkFixShare, mismatchShare, scopeDailySeries, scopeShare } from './loopHealthView';
+import { capTurns, catCount, catTotal, dailySeries, flagRows, linkFixShare, mismatchShare, negClaimShare, scopeDailySeries, scopeShare } from './loopHealthView';
 
 // v0.10.2532 — döngü sağlığı paneli: uç cevabından karo / çizgi / bayrak satırları.
 const rep: LoopHealthReport = {
@@ -40,7 +40,14 @@ describe('loopHealthView', () => {
     expect(linkFixShare(rep.verify)).toBeNull();
     expect(linkFixShare(null)).toBeNull();
   });
-  it('kapsam reddi payı + günlük çizgi (v0.10.2537)', () => {
+  it('dayanaksız "yok" iddiası payı: işaretlenen / iddia taşıyan tur (v0.10.2535)', () => {
+    const v = { ...rep.verify!, negClaim: { turns: 8, flagged: 2 } };
+    expect(negClaimShare(v)).toBe(0.25);
+    expect(negClaimShare({ ...rep.verify!, negClaim: { turns: 0, flagged: 0 } })).toBeNull();
+    expect(negClaimShare(rep.verify)).toBeNull();
+    expect(negClaimShare(null)).toBeNull();
+  });
+  it('kapsam reddi payı + günlük çizgi (v0.10.2533)', () => {
     expect(scopeShare(rep.scope)).toBe(0.15);
     expect(scopeShare(null)).toBeNull();
     expect(scopeShare({ turns: 0, eval: 0, out: 0, daily: [] })).toBeNull();

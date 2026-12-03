@@ -17,8 +17,38 @@ import (
 	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot/evalset"
+	"github.com/cilcenk/coremetry/internal/cosrelearn"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
+
+// selectChatSkills — rankChatSkills çıktısı kayıt sırasıyla; sinyal yoksa
+// tüm skill'ler. v0.10.2535 — gölge kaydıyla birlikte üretim kodundan
+// kalktı; seçici tablosu bu biçimle pinli kaldı.
+func selectChatSkills(in skillSelectIn) []string {
+	ranked := rankChatSkills(in)
+	if len(ranked) == 0 {
+		return mcptools.SkillNames()
+	}
+	out := make([]string, 0, len(ranked))
+	for _, n := range mcptools.SkillNames() {
+		if containsStr(ranked, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// loop_stop'un kapalı skill kümesi mcptools kaydının aynası (v0.10.2535 —
+// chat_skill_shadow_test.go'dan taşındı).
+func TestLoopSkillsKnownMirrorsRegistry(t *testing.T) {
+	want := map[string]bool{}
+	for _, n := range mcptools.SkillNames() {
+		want[n] = true
+	}
+	if got := cosrelearn.LoopSkillsKnown(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("cosrelearn.loopSkillsKnown %v ≠ mcptools.Skills %v", got, want)
+	}
+}
 
 func TestSelectChatSkillsTable(t *testing.T) {
 	all := mcptools.SkillNames()

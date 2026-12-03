@@ -101,7 +101,7 @@ type chatExchange struct {
 	// döngünün künyesi; yalnız döngü koştuysa loop_stop sinyali yazılır.
 	loopShape cosrelearn.LoopShape
 	loopRan   bool
-	// scopeEval / scopeOut — v0.10.2537 (chat_loop_shape.go noteScope):
+	// scopeEval / scopeOut — v0.10.2533 (chat_loop_shape.go noteScope):
 	// kapsam kararının koştuğu / kapsam dışı bulduğu çağrı; scope_check.
 	scopeEval, scopeOut int
 }
@@ -584,7 +584,7 @@ func (s *Server) recordChatExchange(ctx context.Context, x *chatExchange, cs *ch
 	}
 	s.enqueueCosreInteraction(row)
 	s.writeSystemSignals(ctx, x.root, loopStopSignals(x))   // CoSRE ölçüm — round_cap / context_overflow + katalog boyu
-	s.writeSystemSignals(ctx, x.root, scopeCheckSignals(x)) // v0.10.2537 — gölge kapsam sayacı (eval=0: yok)
+	s.writeSystemSignals(ctx, x.root, scopeCheckSignals(x)) // v0.10.2533 — gölge kapsam sayacı (eval=0: yok)
 }
 
 // buildCosreInteraction — SAF (x kilidi altında okur): turun etkileşim satırı.

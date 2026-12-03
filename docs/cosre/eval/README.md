@@ -59,7 +59,7 @@ için aynı profil(ler)le iki koşu (kapalı, açık) yapıp iki raporu yan yana
 
 ## Beklenen model yükü
 
-- Profil başına 49 sohbet turu, iki profilde yaklaşık 100 tur. Her tur gerçek
+- Profil başına 55 sohbet turu, iki profilde 110 tur. Her tur gerçek
   sohbet gibi bir ya da birkaç model çağrısı yapar (niyet sınıflandırıcı,
   guided anlatım ya da araç döngüsü turları).
 - Koşu sıralıdır (aynı anda tek tur), üretim sohbetiyle aynı model uç
@@ -107,7 +107,7 @@ için aynı profil(ler)le iki koşu (kapalı, açık) yapıp iki raporu yan yana
 
 ## Döngü-önce ölçüm seti ve karne (v0.10.2496)
 
-`docs/cosre/loop-first-audit.md` Bölüm 6, dilim 2. 30 çok turlu konuşma, 85
+`docs/cosre/loop-first-audit.md` Bölüm 6, dilim 2. 30 çok turlu konuşma, 86
 tur (`internal/copilot/evalset/conversation/loopfirst.json`; okunur liste
 `loop-first-set.md`). Her vaka bir kullanım alanı taşır: servis sağlığı 6,
 kök neden 5, trace ve log arama 6, takip sorusu 6, bilgi getirme 4, belirsiz
@@ -153,8 +153,10 @@ Karne ve koşu raporu, vaka ve özet düzeyinde cevaplayan yolu yazar:
 döngü-önce (rota `loop_first`), klasik (guided, niyet, klasik döngü ve
 döngünün önündeki kademeler) ya da karışık. İki yol birden varsa özet satırı
 "KARIŞIK koşu" der; o koşunun sayıları tek düzeneğin sayısı değildir. Tek
-turlu ajan vakaları (`ChatLoop`, gerçek sorular) bugün döngü-önce koşmaz ve
-her zaman klasik görünür.
+turlu ajan vakaları (`ChatLoop`, gerçek sorular) v0.10.2510'dan beri canlı
+`loopFirst` ayarını okur (kullanıcının turu hangi yoldan giderse vaka da
+oradan; `api/ai_evalset_lfmap.go`); koşu isteğindeki `"classicPath": true`
+hepsini klasik yola sabitler.
 
 Fikstürlerin araç beklentileri klasik adları taşır. Tur döngü-önce yoldan
 cevaplandıysa beklenen klasik ad, eşleme tablosundaki karşılığıyla da

@@ -4,11 +4,12 @@ package mcptools
 // kararlar K1 a ve K13 a; GÖLGE): sohbet kataloğunu GÖREVE göre bölen skill
 // kaydı. Şema yok, ayar tablosu yok: kayıt bu dosyadaki Go değeridir.
 //
-// Skill = {ad, açıklama, araçlar, talimat, kaynak}. Bugün YALNIZ ölçüm için
-// okunur: api/chat_skill_select.go sorudan skill seçer ve seçimin kataloğu ne
-// kadar küçülteceğini + modelin seçim dışına çıkan çağrılarını (ıska) kaydeder
-// (cosre_conversation.skillShadow). Modelin gördüğü katalog DEĞİŞMEZ;
-// Instructions isteme yüklenmez (sonraki dilim, operatör kararı).
+// Skill = {ad, açıklama, araçlar, talimat, kaynak}. v0.10.2501'den beri
+// döngü-önce turun skill kipi (api/chat_skill_mode.go) bu kayıtla katalog
+// daraltır; api/chat_skill_select.go sorudan skill sıralar. İlk sürümdeki
+// gölge ölçüm kaydı (cosre_conversation.skillShadow) v0.10.2535'da kalktı;
+// SkillToolSet / SkillKeeps bugün yalnız çevrimdışı ölçüm testlerinde
+// okunur (api/chat_skill_select_test.go).
 //
 // Toolset'ten (toolset.go) farkı: toolset bir veri KAYNAĞIDIR ve her araç
 // tam bir sette durur (operatör aç/kapa birimi); skill bir GÖREVDİR ve bir

@@ -1,6 +1,6 @@
 package cosrelearn
 
-// scope_check.go — v0.10.2537 (chat-improvement audit dilim 12a, operatör
+// scope_check.go — v0.10.2533 (chat-improvement audit dilim 12a, operatör
 // kararı 5: evidence varsayılanı shadow). Kapsam kararının (api/
 // chat_scope_decision.go) TUR başına sayacı:
 //

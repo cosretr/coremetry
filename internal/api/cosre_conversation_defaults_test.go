@@ -26,7 +26,7 @@ func loopSettingsOff() chstore.CosreConversation {
 	c.ToolDescriptions = chstore.CosreToolDescV1
 	c.ToolTransport, c.LoopFirst, c.LoopPrompt = chstore.CosreToolTransportV1, chstore.CosreLoopFirstOff, chstore.CosreLoopPromptV1
 	c.EvidenceRules, c.StuckHint, c.StoredResults, c.ParallelTools = false, false, false, false
-	c.ToolResultFence, c.SkillShadow, c.ErrorSignalHint, c.ExternalToolApproval = false, false, false, false
+	c.ToolResultFence, c.ErrorSignalHint, c.ExternalToolApproval = false, false, false
 	c.FastThinking = false                                      // v0.10.2499 — basit turda kısa düşünme de kapalı
 	c.SkillMode, c.FollowUps = chstore.CosreSkillModeOff, false // v0.10.2501 — skill kipi ve sonraki adım çipleri de kapalı
 	c.ArgFill = chstore.CosreArgFillOff                         // chat_slots.go — yuva çıkarma + kapsamdan doldurma da kapalı
@@ -82,23 +82,23 @@ func TestCosreConversationDefaultsOnExplicitOffPersists(t *testing.T) {
 		return got
 	}
 	got := read(rulesDo(mux, "GET", "/api/ai/cosre-conversation", "", auth.RoleViewer, ""))
-	if !got.StuckHint || !got.StoredResults || !got.ParallelTools || !got.EvidenceRules || !got.ErrorSignalHint || !got.SkillShadow || !got.ToolResultFence || got.ToolDescriptions != chstore.CosreToolDescV2 || got.ExternalToolApproval {
+	if !got.StuckHint || !got.StoredResults || !got.ParallelTools || !got.EvidenceRules || !got.ErrorSignalHint || !got.ToolResultFence || got.ToolDescriptions != chstore.CosreToolDescV2 || got.ExternalToolApproval {
 		t.Fatalf("GET varsayılan açık değil: %+v", got)
 	}
 
-	body := `{"stuckHint":false,"storedResults":false,"parallelTools":false,"evidenceRules":false,"errorSignalHint":false,"skillShadow":false,"toolResultFence":false,"toolDescriptions":"v1"}`
+	body := `{"stuckHint":false,"storedResults":false,"parallelTools":false,"evidenceRules":false,"errorSignalHint":false,"toolResultFence":false,"toolDescriptions":"v1"}`
 	read(rulesDo(mux, "PUT", "/api/ai/cosre-conversation", body, auth.RoleAdmin, ""))
 	_ = nextAudit(t, s)
 	saved := st.saved
 	saved.VerificationRev = 1 // SaveCosreConversation'ın yazdığı biçim
 	raw, _ := json.Marshal(saved)
-	for _, f := range []string{`"stuckHint":false`, `"storedResults":false`, `"parallelTools":false`, `"evidenceRules":false`, `"errorSignalHint":false`, `"skillShadow":false`, `"toolResultFence":false`, `"toolDescriptions":"v1"`} {
+	for _, f := range []string{`"stuckHint":false`, `"storedResults":false`, `"parallelTools":false`, `"evidenceRules":false`, `"errorSignalHint":false`, `"toolResultFence":false`, `"toolDescriptions":"v1"`} {
 		if !strings.Contains(string(raw), f) {
 			t.Fatalf("saklı blobda %s yok: %s", f, raw)
 		}
 	}
 	off := func(c chstore.CosreConversation) bool {
-		return !c.StuckHint && !c.StoredResults && !c.ParallelTools && !c.EvidenceRules && !c.ErrorSignalHint && !c.SkillShadow && !c.ToolResultFence && c.ToolDescriptions == chstore.CosreToolDescV1
+		return !c.StuckHint && !c.StoredResults && !c.ParallelTools && !c.EvidenceRules && !c.ErrorSignalHint && !c.ToolResultFence && c.ToolDescriptions == chstore.CosreToolDescV1
 	}
 	if got := read(rulesDo(mux, "GET", "/api/ai/cosre-conversation", "", auth.RoleViewer, "")); !off(got) {
 		t.Fatalf("GET açık kapalıyı geri vermedi: %+v", got)
@@ -119,5 +119,45 @@ func TestCosreConversationDefaultsOnExplicitOffPersists(t *testing.T) {
 	}
 	if cur := chstore.CurrentCosreConversation(); !cur.StuckHint || !cur.ToolResultFence || !cur.ErrorSignalHint || cur.ToolDescriptions != chstore.CosreToolDescV2 {
 		t.Fatalf("alan yok → açık beklenirdi: %+v", cur)
+	}
+}
+
+// v0.10.2535 (chat-improvement dilim 10) — Ayarlar'a gelen dört off | on
+// anahtarı: her PUT ortak audit satırını VE alanın kendi önce / sonra satırını
+// yazar; eski istemcinin gönderdiği kaldırılmış skillShadow alanı yok sayılır.
+func TestCosreConversationOnOffSwitchesAudit(t *testing.T) {
+	c, _ := cache.NewNoop()
+	s := &Server{cache: c, l1: newL1Cache(16), stats: newCacheStats(), auditQ: make(chan chstore.AuditEntry, 16)}
+	st := &conversationFakeStore{}
+	prevStore := cosreConversationStoreOf
+	cosreConversationStoreOf = func(*Server) cosreConversationStore { return st }
+	t.Cleanup(func() { cosreConversationStoreOf = prevStore })
+	prev := chstore.CurrentCosreConversation()
+	t.Cleanup(func() { chstore.SetCosreConversation(prev) })
+	chstore.SetCosreConversation(chstore.DefaultCosreConversation())
+	mux := http.NewServeMux()
+	s.registerCosreConversationRoutes(mux)
+
+	for _, tc := range []struct{ body, detail string }{
+		{`{"argFill":"off"}`, `{"before":{"argFill":"on"},"after":{"argFill":"off"}}`},
+		{`{"toolRetry":"off"}`, `{"before":{"toolRetry":"on","deadlineSummary":"on"},"after":{"toolRetry":"off","deadlineSummary":"on"}}`},
+		{`{"deadlineSummary":"off"}`, `{"before":{"toolRetry":"off","deadlineSummary":"on"},"after":{"toolRetry":"off","deadlineSummary":"off"}}`},
+		{`{"linkCheck":"off"}`, `{"before":{"linkCheck":"on"},"after":{"linkCheck":"off"}}`},
+	} {
+		if w := rulesDo(mux, "PUT", "/api/ai/cosre-conversation", tc.body, auth.RoleAdmin, ""); w.Code != http.StatusOK {
+			t.Fatalf("%s → %d: %s", tc.body, w.Code, w.Body)
+		}
+		if a := nextAudit(t, s); a.Action != "settings.cosre_conversation.update" {
+			t.Fatalf("%s: ortak audit satırı yok: %+v", tc.body, a)
+		}
+		if a := nextAudit(t, s); a.Details != tc.detail {
+			t.Fatalf("%s: alan audit satırı %q, beklenen %q", tc.body, a.Details, tc.detail)
+		}
+	}
+	if w := rulesDo(mux, "PUT", "/api/ai/cosre-conversation", `{"skillShadow":false}`, auth.RoleAdmin, ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("yalnız kaldırılmış alan → %d (alan yok sayılır, istek boş sayılmalı)", w.Code)
+	}
+	if w := rulesDo(mux, "PUT", "/api/ai/cosre-conversation", `{"linkCheck":"on","skillShadow":false}`, auth.RoleAdmin, ""); w.Code != http.StatusOK {
+		t.Fatalf("kaldırılmış alanla gelen geçerli istek → %d: %s", w.Code, w.Body)
 	}
 }

@@ -1,4 +1,4 @@
-// useOnline — v0.10.2536 (chat-improvement dilim 7): tarayıcının çevrimiçi
+// useOnline — v0.10.2533 (chat-improvement dilim 7): tarayıcının çevrimiçi
 // durumu (navigator.onLine + online / offline olayları). Navigator yoksa
 // (SSR / test) çevrimiçi sayılır.
 import { useSyncExternalStore } from 'react';

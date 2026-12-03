@@ -9678,8 +9678,6 @@ export interface CosreConversationSettings {
   /** v0.10.2494 (C7) — dış MCP aracı salt-okur değilse onaya bağlı; yok = KAPALI. Liste: salt-okur sayılan önekli adlar. */
   externalToolApproval?: boolean;
   externalReadOnlyTools?: string[];
-  /** v0.10.2494 (C9) — skill seçimi gölge kaydı; katalog değişmez; v0.10.2494: yok = AÇIK. */
-  skillShadow?: boolean;
   /** v0.10.2494 (K14 a) — hata sinyali okunmadan neden söylenmesin ipucu (v0.10.2494: yok = AÇIK) ve eşiği (0..1, varsayılan 0.10). */
   errorSignalHint?: boolean;
   errorSignalThreshold?: number;
@@ -9696,6 +9694,13 @@ export interface CosreConversationSettings {
   skillMode?: 'off' | 'server' | 'model';
   /** v0.10.2503 — döngü-önce cevabın altında sunucunun kuralla ürettiği en çok üç "sonraki adım" çipi; yok = AÇIK. */
   followUps?: boolean;
+  /** v0.10.2535 — off | on anahtarları (Go chstore.CosreConversation; sunucu her zaman yazar, yok = on):
+   *  argFill yuva çıkarma + kapsamdan doldurma, toolRetry yeniden denenebilir hatada tek tekrar,
+   *  deadlineSummary süre dolunca modelsiz kanıt özeti, linkCheck cevaptaki uygulama içi link denetimi. */
+  argFill?: 'off' | 'on';
+  toolRetry?: 'off' | 'on';
+  deadlineSummary?: 'off' | 'on';
+  linkCheck?: 'off' | 'on';
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -14060,8 +14065,10 @@ export interface LoopHealthVerify {
   kinds: LoopHealthVerifyKind[]; tiers: LoopHealthCount[]; enforce: LoopHealthCount[];
   /** v0.10.2533 — cevaptaki uygulama içi link denetimi toplamları. */
   links?: { turns: number; checked: number; replaced: number; dropped: number; bare: number };
+  /** v0.10.2535 — olumsuz iddia denetimi: turns = "yok" iddiası taşıyan tur, flagged = dayanaksız. */
+  negClaim?: { turns: number; flagged: number };
 }
-/** v0.10.2537 — kapsam kararı (scope_check): eval = kararın koştuğu çağrı, out = kapsam dışı. */
+/** v0.10.2533 — kapsam kararı (scope_check): eval = kararın koştuğu çağrı, out = kapsam dışı. */
 export interface LoopHealthScopeDay { day: string; eval: number; out: number }
 export interface LoopHealthScope { turns: number; eval: number; out: number; daily: LoopHealthScopeDay[] }
 export interface LoopHealthReport {

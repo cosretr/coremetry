@@ -89,7 +89,7 @@ Sıra (`chat.go`): kod-yapışkan `:419` → açıklama `:442` → kapsam `:463`
 | açıklama turu, servis raporu, kaynak incelemesi, rota incelemesi | model, sabit bölümlü istem | bilerek rapor ("KARAR kutusu", altı bölüm) | **hayır** — istenmiş rapor, ölçütlerin dışında tutulur |
 | kapsam, hafıza, netleştirme, yol tarifi, belge satırı, keşif, operasyon seçimi | sunucu şablonu | sabit cümle | hayır (deterministik; sayı koddan gelir) |
 
-Sonuç: B–E en az üç yere uygulanmalı (guided anlatım, genel cevap, döngü). `on_no_loop` kipinde sınıflandırıcı `none` derse döngüye hiç girilmez (`api/copilot_intent.go:458`); kademe dağılımı §4 S1 ile ölçülmeden hangi istemin ağırlık taşıdığı bilinemez.
+Sonuç: B–E en az üç yere uygulanmalı (guided anlatım, genel cevap, döngü). `on_no_loop` kipinde sınıflandırıcı `none` derse döngüye hiç girilmez (`api/copilot_intent.go:458`; v0.10.2535 notu: v0.10.2472'den beri boş ayar `on_loop` okunur, `none` serbest araç döngüsüne iner — `copilot.IntentClassifyMode`); kademe dağılımı §4 S1 ile ölçülmeden hangi istemin ağırlık taşıdığı bilinemez.
 
 ## 4. Örnekleme sorguları (operatör koşar)
 

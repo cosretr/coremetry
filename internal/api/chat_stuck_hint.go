@@ -6,8 +6,8 @@ package api
 // boş sonuç); burada yalnız ayar kapısı, modele giden sonuca ekleme, span
 // özniteliği ve "stop" olayı alanı.
 //
-// Kapı: cosre_v2 işaretli istek VE cosre_conversation.stuckHint (varsayılan
-// kapalı). Kapalıyken yardımcı nil: içerik ve olay haritası aynen döner
+// Kapı: cosre_v2 işaretli istek VE cosre_conversation.stuckHint (v0.10.2494'ten
+// beri varsayılan açık). Kapalıyken yardımcı nil: içerik ve olay haritası aynen döner
 // (istek baytı ve olaylar değişmez). Yeni durma koşulu yok; tavanlar aynı
 // (K17). Kayıt: ai.chat span'ında coremetry.ai.chat.stuck_hints (tetiklenen
 // nedenler), "stop" olayında "stuck" ve oradan loop_stop künyesinde
