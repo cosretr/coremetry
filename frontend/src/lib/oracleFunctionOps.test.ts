@@ -1,33 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { traceFunctionCodes, traceOracleOperations, oracleOperationTitle, functionCodeLabel, functionCodeTitle, pickTraceOperation, exactTraceOperation, exactOperationTitle, traceEntryCodes, dictionaryOperationHint, type TraceOperationPick, type OracleOpRow } from './oracleFunctionOps';
+import { traceOracleOperations, oracleOperationTitle, functionCodeLabel, functionCodeTitle, pickTraceOperation, exactTraceOperation, exactOperationTitle, dictionaryOperationHint, functionCodeOpSuffix, businessCodeKindOfKey, pageBusinessCodes, type TraceOperationPick, type OracleOpRow } from './oracleFunctionOps';
 import type { OracleFunctionCodesResponse, SpanRow } from './types';
 
 // v0.10.1003 — trace sayfasında Oracle operasyon adı: span'lerdeki FUNCTION_CODE
 // → sözlük (GET /api/oracle/function-codes) → ad. Ad uydurulmaz; anahtar yazımı
 // span'de görüldüğü gibi taşınır (Traces süzgeci harf duyarlı).
-
-const span = (attributes: Record<string, string>) => ({ attributes });
-
-describe('traceFunctionCodes', () => {
-  it('iki yazımı da okur, tekilleştirir, span sırasını ve yazımı korur', () => {
-    const codes = traceFunctionCodes([
-      span({ 'http.method': 'POST' }),
-      span({ function_code: ' CLM0001 ' }),
-      span({ FUNCTION_CODE: 'INVLD02' }),
-      span({ function_code: 'CLM0001' }),
-      span({ function_code: '' }),
-    ]);
-    expect(codes).toEqual([{ key: 'function_code', code: 'CLM0001' }, { key: 'FUNCTION_CODE', code: 'INVLD02' }]);
-  });
-  it('tavan ve boş girdi', () => {
-    expect(traceFunctionCodes(null)).toEqual([]);
-    const many = Array.from({ length: 9 }, (_, i) => span({ FUNCTION_CODE: `F${i}` }));
-    expect(traceFunctionCodes(many)).toHaveLength(5);
-    expect(traceFunctionCodes(many, 2).map(c => c.code)).toEqual(['F0', 'F1']);
-  });
-});
 
 describe('traceOracleOperations', () => {
   const dict: OracleFunctionCodesResponse = {
@@ -83,7 +62,11 @@ describe('functionCodeLabel / functionCodeTitle (endpoint kırılımı)', () => 
 describe('Trace sayfası kablosu', () => {
   it('çip özet şeridinde; sözlük yalnız trace kod taşıyorsa ve 5 dk tazelikle çekilir', () => {
     const page = readFileSync(resolve(__dirname, '../pages/Trace.tsx'), 'utf8');
-    expect(page).toContain('<OracleOperationChip spans={spans} pageRange={range} oracleRows={chipOracleRows} />');
+    expect(page).toContain('<OracleOperationChip spans={spans} headerCodes={headerCodes} pageRange={range} oracleRows={chipOracleRows} />');
+    // v0.10.2525 — kodlar sunucudan; önyüzde kod biçimi kuralı (bizCode) yok.
+    expect(page).toContain('setHeaderCodes(d.headerCodes);');
+    const lib = readFileSync(resolve(__dirname, 'oracleFunctionOps.ts'), 'utf8');
+    expect(lib).not.toMatch(/export function (bizCode|traceEntryCodes|traceFunctionCodes)\b/);
     const chip = readFileSync(resolve(__dirname, '../components/traces/OracleOperationChip.tsx'), 'utf8');
     // v0.10.1329 — sözlük yalnız kesin kaynak (Oracle satırı / span attribute'u) yoksa.
     expect(chip).toContain('useOracleFunctionCodes(codes.length > 0 && exact === null)');
@@ -123,6 +106,10 @@ describe('pickTraceOperation', () => {
   const dict: OracleFunctionCodesResponse = {
     enabled: true, codes: { LNX01: { ops: [INQ, TRX, INQ2], total: 16 } },
   };
+  // v0.10.2525 — fonksiyon kodları sunucudan (headerCodes.functionCodes); fikstür
+  // span'leri LNX01'i FUNCTION_CODE ile taşır.
+  const LNX = [{ key: 'FUNCTION_CODE', code: 'LNX01' }];
+  const codesOf = (ss: SpanRow[]) => (ss.some(x => x.attributes.FUNCTION_CODE === 'LNX01') ? LNX : []);
   const cases: { name: string; rows: OracleOpRow[] | null; spans: SpanRow[]; want: TraceOperationPick | null }[] = [
     { name: 'tek Oracle satırı → o operasyon, +0 (sözlük adayı ne derse desin)',
       rows: [row(TRX, '', 10)], spans,
@@ -152,15 +139,15 @@ describe('pickTraceOperation', () => {
   ];
   for (const c of cases) {
     it(c.name, () => {
-      expect(pickTraceOperation(c.rows, c.spans, dict)).toEqual(c.want);
+      expect(pickTraceOperation(c.rows, c.spans, codesOf(c.spans), dict)).toEqual(c.want);
     });
   }
   it('sözlük kapalıyken kesin kaynak yine çalışır; yedek hiçbir şey üretmez', () => {
-    expect(pickTraceOperation([row(TRX, '', 1)], spans, undefined)?.source).toBe('oracle');
-    expect(pickTraceOperation([], spans, { enabled: false, codes: {} })).toBeNull();
+    expect(pickTraceOperation([row(TRX, '', 1)], spans, LNX, undefined)?.source).toBe('oracle');
+    expect(pickTraceOperation([], spans, LNX, { enabled: false, codes: {} })).toBeNull();
   });
   it('v0.10.1514 — sözlük adayının ipucu hücresi kısa: "tahmin · N aday"', () => {
-    const p = pickTraceOperation([], spans, dict);
+    const p = pickTraceOperation([], spans, LNX, dict);
     expect(p?.source).toBe('dictionary');
     if (p?.source !== 'dictionary') return;
     expect(dictionaryOperationHint(p.candidates[0])).toBe('tahmin · 16 aday');
@@ -176,29 +163,43 @@ describe('pickTraceOperation', () => {
   });
 });
 
-// v0.10.1497 (operatör) — trace başlığındaki fonksiyon/kanal kodu: kök önce,
-// sonra giriş span'i, sonra herhangi biri; anahtar yazımı korunur.
-describe('traceEntryCodes', () => {
-  const s = (o: { parentSpanId?: string; startTime: number; kind?: string; attributes?: Record<string, string> }) =>
-    ({ parentSpanId: '', kind: 'internal', attributes: {}, ...o });
-  it('kök span kazanır; kanal kodu ayrı aranır', () => {
-    const r = traceEntryCodes([
-      s({ parentSpanId: 'r', startTime: 2, kind: 'producer', attributes: { function_code: 'CHILD1', channel_code: '060201' } }),
-      s({ startTime: 1, kind: 'server', attributes: { FUNCTION_CODE: 'ROOT1' } }),
-    ]);
-    expect(r).toEqual({ functionCode: { key: 'FUNCTION_CODE', code: 'ROOT1' }, channelCode: { key: 'channel_code', code: '060201' } });
+describe('functionCodeOpSuffix', () => {
+  it('Oracle adı kodun ardına; yoksa boş', () => {
+    const dict = { enabled: true, codes: { FNX1: { ops: ['OP_A', 'OP_B'], total: 3 } } } as unknown as OracleFunctionCodesResponse;
+    expect(functionCodeOpSuffix('FNX1', dict)).toBe(' · OP_A (+2)');
+    expect(functionCodeOpSuffix('NONE', dict)).toBe('');
+    expect(functionCodeOpSuffix('FNX1', undefined)).toBe('');
   });
-  it('giriş span\'i iç span\'den önce', () => {
-    const r = traceEntryCodes([
-      s({ startTime: 1, kind: 'server' }),
-      s({ parentSpanId: 'a', startTime: 2, kind: 'internal', attributes: { function_code: 'INNER' } }),
-      s({ parentSpanId: 'a', startTime: 3, kind: 'consumer', attributes: { function_code: 'ENTRY', 'channel.code': ' 0602 ' } }),
-    ]);
-    expect(r.functionCode).toEqual({ key: 'function_code', code: 'ENTRY' });
-    expect(r.channelCode).toEqual({ key: 'channel.code', code: '0602' });
+});
+
+// v0.10.2525 — Traces listesi iş kodu kolonları: anahtar ürünün listelerinden
+// (FUNCTION_CODE_KEYS / CHANNEL_CODE_KEYS), sayfadaki tekil kodlar tek listede.
+describe('businessCodeKindOfKey / pageBusinessCodes', () => {
+  it('yalnız iş kodu yazımları tanınır', () => {
+    expect(businessCodeKindOfKey('function_code')).toBe('function');
+    expect(businessCodeKindOfKey('FUNCTION_CODE')).toBe('function');
+    expect(businessCodeKindOfKey('channel_code')).toBe('channel');
+    expect(businessCodeKindOfKey('channel.code')).toBe('channel');
+    expect(businessCodeKindOfKey('function_id')).toBeNull();
+    expect(businessCodeKindOfKey('http.route')).toBeNull();
   });
-  it('kod yoksa ikisi de null', () => {
-    expect(traceEntryCodes([s({ startTime: 1 })])).toEqual({ functionCode: null, channelCode: null });
-    expect(traceEntryCodes(undefined)).toEqual({ functionCode: null, channelCode: null });
+  it('sayfadaki tekil kodlar tür başına, ilk görülme sırasıyla; diğer kolonlar ve boşlar yok', () => {
+    const rows: { extras?: Record<string, string> }[] = [
+      { extras: { function_code: 'FNX1', channel_code: 'MOB', 'http.route': '/a' } },
+      { extras: { function_code: ' FNX1 ', channel_code: 'WEB' } },
+      { extras: { function_code: 'FNX2', channel_code: '' } },
+      { extras: undefined },
+      { extras: { FUNCTION_CODE: 'FNX3' } },
+    ];
+    expect(pageBusinessCodes(rows, ['function_code', 'channel_code', 'http.route', 'FUNCTION_CODE']))
+      .toEqual({ function: ['FNX1', 'FNX2', 'FNX3'], channel: ['MOB', 'WEB'] });
+    expect(pageBusinessCodes(rows, ['http.route'])).toEqual({ function: [], channel: [] });
+  });
+  it('Traces hücresi: ad sunum; sayfa başına tek toplu çözüm', () => {
+    const page = readFileSync(resolve(__dirname, '../pages/Traces.tsx'), 'utf8');
+    expect(page).toContain('pageBusinessCodes(displayRows, extraCols)');
+    expect(page).toContain("useBusinessCodeLabels('function', pageBiz.function)");
+    expect(page).toContain("useBusinessCodeLabels('channel', pageBiz.channel)");
+    expect(page).toContain('renderTraceCell(id, t, visibleMax, k8sOn, filter.op, serviceScoped, lang, bizName(id, t.extras?.[id]))');
   });
 });

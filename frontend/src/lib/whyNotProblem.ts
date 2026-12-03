@@ -57,9 +57,29 @@ export function whyNotText(w: WhyNotProblem | undefined, lang: Lang, nowMs = Dat
   return `${tf(w.running ? 'signals.why.running' : 'signals.why.ended_prefix', lang)} · ${body}`;
 }
 
+/** Sunucunun sinyal nedeni (ml pod_mem_leak leakSig*) → kod (Go leakWhyReason). */
+const LEAK_REASON: Record<string, WhyNotProblem['reason']> = { 'limit yok': 'no_limit', 'limite uzak': 'far', 'tavan': 'cap' };
+
+/** SAF (v0.10.2525): pod_mem_leak olay kanıtının kodlu alanları → durum
+ *  (Go ml.leakWhy ile aynı eşleme). Gerekli alan yoksa null. */
+export function leakWhyFromEvidence(ev: Record<string, unknown>): WhyNotProblem | null {
+  if (ev.problem === true) return null;
+  const reason = typeof ev.signalReason === 'string' ? LEAK_REASON[ev.signalReason] : undefined;
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+  if (typeof ev.mode !== 'string') return null;
+  if (ev.mode !== 'problem' && ev.wouldProblem === true) {
+    const usedPct = num(ev.usedPct), etaH = num(ev.etaH);
+    if (typeof ev.wouldPriority !== 'string' || !ev.wouldPriority || usedPct == null || etaH == null) return null;
+    return { code: 'leak_signal_mode', running: false, wouldBe: 'problem', priority: ev.wouldPriority, usedPct, etaH };
+  }
+  if (!reason) return null;
+  return { code: ev.mode === 'problem' ? 'leak_signal' : 'leak_signal_mode', running: false, reason,
+    ...(ev.mode === 'problem' ? {} : { wouldBe: 'signal' as const }) };
+}
+
 /** SAF (v0.10.2517): bellek sızıntısı yalnız-sinyal satırı. Sinyal kipinde
  *  Sinyal kipinde ne olurdu (Problem olurdu Pn ya da sinyal kalırdı + neden). */
-function leakWhyText(w: WhyNotProblem, lang: Lang): string {
+export function leakWhyText(w: WhyNotProblem, lang: Lang): string {
   const why = t(`signals.why.leak.${w.reason ?? 'far'}`, lang);
   if (w.code === 'leak_signal') return tf('signals.why.leak_signal', lang, { why });
   if (w.wouldBe === 'problem') {

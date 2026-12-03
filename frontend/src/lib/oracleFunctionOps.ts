@@ -8,65 +8,48 @@
 // operasyonun diğer trace'leri" linki span'in gerçekten taşıdığı anahtarla
 // kurulmalı.
 
-import type { LogRow, OracleFunctionCodesResponse, SpanRow } from '@/lib/types';
+import type { BusinessCodeKind, LogRow, OracleFunctionCodesResponse, SpanRow, TraceHeaderCode } from '@/lib/types';
 import { ENTRY_SPAN_KINDS } from '@/lib/entrySpans';
+
+// v0.10.2525 — fonksiyon / kanal kodlarının span'lerden seçimi (kod biçimi
+// denetimi, kök → giriş → kalan sıra) SUNUCUDA: GET /api/traces/{id}
+// headerCodes (Go trace_header_codes.go, traceBizCode). Önyüzde kopya kural yok.
 
 /** Span attribute'unda fonksiyon kodunu taşıyan anahtar yazımları (terfi kolonuyla aynı ikili). */
 export const FUNCTION_CODE_KEYS = ['FUNCTION_CODE', 'function_code'] as const;
 
-export interface TraceFunctionCode {
-  /** Span'de görülen anahtar yazımı. */
-  key: string;
-  code: string;
-}
-
-/** Trace'in span'lerindeki tekil fonksiyon kodları — span sırasıyla, ≤ max. */
-export function traceFunctionCodes(spans: Pick<SpanRow, 'attributes'>[] | null | undefined, max = 5): TraceFunctionCode[] {
-  const out: TraceFunctionCode[] = [];
-  const seen = new Set<string>();
-  for (const s of spans ?? []) {
-    for (const key of FUNCTION_CODE_KEYS) {
-      const code = (s.attributes?.[key] ?? '').trim();
-      if (!code || seen.has(code)) continue;
-      seen.add(code);
-      out.push({ key, code });
-      if (out.length >= max) return out;
-    }
-  }
-  return out;
-}
-
 /** v0.10.1497 — kanal kodu anahtar yazımları (span'de görüldüğü gibi). */
 export const CHANNEL_CODE_KEYS = ['CHANNEL_CODE', 'channel_code', 'channel.code'] as const;
 
-export interface TraceEntryCode { key: string; code: string }
+/** v0.10.2525 — attribute anahtarı bir iş kodu (fonksiyon / kanal) yazımı mı; değilse null. */
+export function businessCodeKindOfKey(key: string): BusinessCodeKind | null {
+  if ((FUNCTION_CODE_KEYS as readonly string[]).includes(key)) return 'function';
+  if ((CHANNEL_CODE_KEYS as readonly string[]).includes(key)) return 'channel';
+  return null;
+}
 
 /**
- * v0.10.1497 (operatör: "function code / channel code yukarıda operasyonun
- * yanında yazsın") — trace başlığında gösterilecek fonksiyon + kanal kodu.
- * Öncelik: kök span → giriş (server/consumer) span'leri → herhangi bir span
- * (zaman sırasıyla); her tür için İLK bulunan, anahtar yazımı korunur.
+ * v0.10.2525 — Traces listesi: görünen SAYFADAKİ iş kodu kolonlarının tekil
+ * değerleri (tür başına, ilk görülme sırasıyla). Sözlük adları bu listeyle
+ * tek toplu çözümde istenir; satır başına istek yok.
  */
-export function traceEntryCodes(
-  spans: Pick<SpanRow, 'parentSpanId' | 'startTime' | 'kind' | 'attributes'>[] | null | undefined,
-): { functionCode: TraceEntryCode | null; channelCode: TraceEntryCode | null } {
-  const sp = [...(spans ?? [])].sort((a, b) => a.startTime - b.startTime);
-  const root = sp.find(s => !s.parentSpanId) ?? sp[0];
-  const ordered = [
-    ...(root ? [root] : []),
-    ...sp.filter(s => s !== root && isEntryKind(s.kind)),
-    ...sp.filter(s => s !== root && !isEntryKind(s.kind)),
-  ];
-  const first = (keys: readonly string[]): TraceEntryCode | null => {
-    for (const s of ordered) {
-      for (const key of keys) {
-        const code = (s.attributes?.[key] ?? '').trim();
-        if (code) return { key, code };
-      }
+export function pageBusinessCodes(
+  rows: readonly { extras?: Record<string, string> | null }[],
+  cols: readonly string[],
+): Record<BusinessCodeKind, string[]> {
+  const out: Record<BusinessCodeKind, string[]> = { function: [], channel: [] };
+  const seen = new Set<string>();
+  const biz = cols.map(c => [c, businessCodeKindOfKey(c)] as const).filter(([, k]) => k !== null);
+  if (biz.length === 0) return out;
+  for (const r of rows) {
+    for (const [col, kind] of biz) {
+      const v = (r.extras?.[col] ?? '').trim();
+      if (!v || seen.has(`${kind}\u0000${v}`)) continue;
+      seen.add(`${kind}\u0000${v}`);
+      out[kind!].push(v);
     }
-    return null;
-  };
-  return { functionCode: first(FUNCTION_CODE_KEYS), channelCode: first(CHANNEL_CODE_KEYS) };
+  }
+  return out;
 }
 
 export interface TraceOracleOperation {
@@ -81,7 +64,7 @@ export interface TraceOracleOperation {
 }
 
 /** Kodları sözlükten ada çevirir; sözlükte olmayan kod sonuç ÜRETMEZ (uydurma ad yok). */
-export function traceOracleOperations(codes: TraceFunctionCode[], dict: OracleFunctionCodesResponse | null | undefined): TraceOracleOperation[] {
+export function traceOracleOperations(codes: readonly TraceHeaderCode[], dict: OracleFunctionCodesResponse | null | undefined): TraceOracleOperation[] {
   if (!dict?.enabled) return [];
   const out: TraceOracleOperation[] = [];
   for (const c of codes) {
@@ -108,9 +91,14 @@ export function oracleOperationTitle(o: TraceOracleOperation): string {
 // Sözlük yoksa (başka boyut, kaynak yok) ya da kod sözlükte değilse değer
 // AYNEN döner — ad uydurulmaz.
 export function functionCodeLabel(value: string, dict: OracleFunctionCodesResponse | null | undefined): string {
+  return value + functionCodeOpSuffix(value, dict);
+}
+/** v0.10.2525 — functionCodeLabel'ın kod SONRASI kısmı (" · OP (+N)"; yoksa ''):
+ *  kod iş kodları sözlüğü adıyla (BusinessCode) çizilirken Oracle adı ardına eklenir. */
+export function functionCodeOpSuffix(value: string, dict: OracleFunctionCodesResponse | null | undefined): string {
   const e = dict?.enabled ? dict.codes?.[value] : undefined;
-  if (!e?.ops?.length) return value;
-  return `${value} · ${e.ops[0]}${e.total > 1 ? ` (+${e.total - 1})` : ''}`;
+  if (!e?.ops?.length) return '';
+  return ` · ${e.ops[0]}${e.total > 1 ? ` (+${e.total - 1})` : ''}`;
 }
 export function functionCodeTitle(value: string, dict: OracleFunctionCodesResponse | null | undefined): string {
   const e = dict?.enabled ? dict.codes?.[value] : undefined;
@@ -222,11 +210,12 @@ export function exactTraceOperation(
 export function pickTraceOperation(
   oracleRows: OracleOpRow[] | null | undefined,
   spans: OpSpan[] | null | undefined,
+  functionCodes: readonly TraceHeaderCode[] | null | undefined, // v0.10.2525 — sunucu headerCodes.functionCodes
   dict: OracleFunctionCodesResponse | null | undefined,
 ): TraceOperationPick | null {
   const exact = exactTraceOperation(oracleRows, spans);
   if (exact) return exact;
-  const candidates = traceOracleOperations(traceFunctionCodes(spans), dict);
+  const candidates = traceOracleOperations(functionCodes ?? [], dict);
   return candidates.length > 0 ? { source: 'dictionary', candidates } : null;
 }
 

@@ -23,6 +23,11 @@ describe('convState', () => {
     expect(withStateEcho({ a: 1 }, null)).toEqual({ a: 1 });
     expect(withStateEcho(undefined, { service: 'payments', updatedAt: 9 })).toEqual({ state: { service: 'payments', updatedAt: 9 } });
   });
+  it('v0.10.2525 — kanal / fonksiyon kodunun sözlük adı; ad yoksa kod aynen', () => {
+    const st = { service: 'orders', channelCode: 'CHX', functionCode: 'FNX1', updatedAt: 1 };
+    expect(convStateLine(st, { channel: 'Mobil' })).toBe('orders · kanal CHX · Mobil · fonksiyon FNX1');
+    expect(convStateLine(st)).toBe('orders · kanal CHX · fonksiyon FNX1');
+  });
   it('v0.10.2356 — istemci IP yuvası satırda', () => {
     expect(convStateLine({ service: 'orders', clientIp: '198.51.100.7', updatedAt: 1 })).toBe('orders · istemci 198.51.100.7');
   });

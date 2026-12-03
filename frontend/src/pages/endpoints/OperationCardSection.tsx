@@ -16,6 +16,7 @@ import {
   opCallTreeCols, targetLabel, kindGlyph, errBadgeClass, indentPx, windowEdgesLine,
 } from './opCallTreeCols';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { BusinessCode } from '@/components/coremetry/BusinessCode';
 
 // OperationCardSection — v0.10.1491 (plan-operation-card §2.3.1 + §6, R3):
 // /endpoint sayfasının "Kod ve çağrılar" bölümü. Trace yarısı: son ≤200
@@ -98,7 +99,10 @@ export function OperationCardSection({ refObj, entry, from, to, env, cluster }: 
             {tree.codes.map(c => (
               <Badge key={`${c.kind}:${c.code}`}
                 title={`${c.kind === 'function_code' ? 'FUNCTION_CODE' : 'CHANNEL_CODE'} · ${fmtNum(c.count)}`}>
-                <span className="mono">{c.code}</span>
+                {/* v0.10.2525 — iş kodları sözlüğü: "FN1 · Ad"; ad yoksa kod aynen */}
+                {c.kind === 'function_code' || c.kind === 'channel_code'
+                  ? <BusinessCode kind={c.kind === 'function_code' ? 'function' : 'channel'} code={c.code} />
+                  : <span className="mono">{c.code}</span>}
               </Badge>
             ))}
           </div>

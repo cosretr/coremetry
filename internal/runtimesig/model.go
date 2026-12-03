@@ -101,7 +101,15 @@ type Source struct {
 	// Agg — toplama zorlaması ("" = tür varsayılanı: gauge avg, sayaç rate);
 	// ör. Kafka records_lag_max için "max".
 	Agg string
+	// Alts — AYNI metrik adının başka etiket şemaları (JVM heap: OTel
+	// jvm.memory.type, Micrometer area, eski semconv type). Katalog yalnız ad
+	// taşır; hangisinin geçerli olduğu okuma anında seriden çözülür
+	// (resolveFilterVariants).
+	Alts []FilterAlt
 }
+
+// FilterAlt — Source.Filter'ın eş anlamlısı: süzgeç + o şemanın havuz etiketi.
+type FilterAlt struct{ Key, Value, GenLabel string }
 
 const (
 	GenInstrumentation = "instrumentation"
@@ -116,6 +124,20 @@ func (s Source) withGen(label string) Source { s.GenLabel = label; return s }
 func (s Source) withFilter(k, v string) Source {
 	s.FilterKey, s.FilterValue = k, v
 	return s
+}
+func (s Source) withAlt(k, v, gen string) Source {
+	s.Alts = append(append([]FilterAlt{}, s.Alts...), FilterAlt{Key: k, Value: v, GenLabel: gen})
+	return s
+}
+
+// jvmHeap — jvm.memory.* adayına heap süzgeci + eş şemalar. Aynı Prometheus
+// adı (jvm_memory_used_bytes) üç şemayla gelir: OTel Java agent
+// jvm_memory_type / jvm_memory_pool_name, Micrometer area / id, eski semconv
+// type / pool. Yalnız ilki tanınırken Micrometer ile ölçülen servislerde heap
+// sorgusu boş dönüyordu.
+func jvmHeap(s Source) Source {
+	return s.withFilter("jvm.memory.type", "heap").withGen("jvm.memory.pool.name").
+		withAlt("area", "heap", "id").withAlt("type", "heap", "pool")
 }
 
 const (
@@ -203,11 +225,13 @@ var mappings = map[Runtime]map[SignalKey][]Source{
 		},
 	},
 	RuntimeJVM: {
-		SigHeapUsed: {src(KindGauge, 1, "", "jvm.memory.used", "jvm_memory_used_bytes").withFilter("jvm.memory.type", "heap").withGen("jvm.memory.pool.name"),
+		SigHeapUsed: {jvmHeap(src(KindGauge, 1, "", "jvm.memory.used", "jvm_memory_used_bytes")),
 			// Micrometer / client_java eski adı: area=heap, havuz etiketi id.
 			src(KindGauge, 1, "", "jvm_memory_bytes_used").withFilter("area", "heap").withGen("id")},
-		SigHeapCommitted: {src(KindGauge, 1, "", "jvm.memory.committed", "jvm_memory_committed_bytes").withFilter("jvm.memory.type", "heap").withGen("jvm.memory.pool.name")},
-		SigHeapLimit: {src(KindGauge, 1, "", "jvm.memory.limit", "jvm_memory_limit_bytes").withFilter("jvm.memory.type", "heap").withGen("jvm.memory.pool.name"),
+		SigHeapCommitted: {jvmHeap(src(KindGauge, 1, "", "jvm.memory.committed", "jvm_memory_committed_bytes"))},
+		SigHeapLimit: {jvmHeap(src(KindGauge, 1, "", "jvm.memory.limit", "jvm_memory_limit_bytes")),
+			// Micrometer: limit ayrı adla gelir (jvm.memory.max), etiketi area / id.
+			src(KindGauge, 1, "", "jvm.memory.max", "jvm_memory_max_bytes").withFilter("area", "heap").withGen("id"),
 			// v0.10.2517 — client_java / JMX exporter: jvm_memory_bytes_used'ın (yukarıda tanınıyor) aynı
 			// etiketli eşi; JBoss pod'larında heap payı (kullanım / limit) bununla çıkar.
 			src(KindGauge, 1, "", "jvm_memory_bytes_max").withFilter("area", "heap").withGen("id")},
@@ -334,6 +358,8 @@ type Resolved struct {
 	// PodScoped — follow-up 2026-11-21: seri service_name TAŞIMAZ (HikariCP);
 	// servis süzgeci yerine servisin varlık pod'larıyla (host_name) sorulur.
 	PodScoped bool `json:"podScoped,omitempty"`
+	// alts — adayın eş etiket şemaları (Source.Alts); yanıta yazılmaz.
+	alts []FilterAlt
 }
 
 // Profile — servisin runtime'ı + çözülmüş sinyaller.
@@ -405,7 +431,7 @@ func ResolveGen(rt Runtime, catalog []string, gen string) Profile {
 				agg = s.Agg
 			}
 			p.Signals = append(p.Signals, Resolved{Signal: k, Metric: hit, Kind: s.Kind, Agg: agg, Scale: s.Scale,
-				GenLabel: s.GenLabel, FilterKey: s.FilterKey, FilterValue: s.FilterValue, Gen: s.Gen})
+				GenLabel: s.GenLabel, FilterKey: s.FilterKey, FilterValue: s.FilterValue, Gen: s.Gen, alts: s.Alts})
 			if s.Gen != "" && k != SigWorkingSet {
 				gens[s.Gen] = true
 			}

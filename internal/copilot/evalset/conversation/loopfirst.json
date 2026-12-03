@@ -98,40 +98,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -333,40 +377,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -585,40 +673,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -819,40 +951,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -1065,40 +1241,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -1307,40 +1527,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -1569,40 +1833,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -1691,18 +1999,32 @@
         "find_traces": {
           "traces": [
             {
-              "duration_ms": 2400,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4740",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 2400.0,
+              "spans": 12,
+              "error": false
             },
             {
-              "duration_ms": 2100,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4741",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 2100.0,
+              "spans": 12,
+              "error": false
             },
             {
-              "duration_ms": 1900,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4742",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 1900.0,
+              "spans": 12,
+              "error": false
             }
-          ]
+          ],
+          "count": 3,
+          "has_more": false
         },
         "query_traces": {
           "traces": [
@@ -1874,40 +2196,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -2144,40 +2510,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -2282,18 +2692,32 @@
         "find_traces": {
           "traces": [
             {
-              "duration_ms": 2400,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4740",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 2400.0,
+              "spans": 12,
+              "error": false
             },
             {
-              "duration_ms": 2100,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4741",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 2100.0,
+              "spans": 12,
+              "error": false
             },
             {
-              "duration_ms": 1900,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4742",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 1900.0,
+              "spans": 12,
+              "error": false
             }
-          ]
+          ],
+          "count": 3,
+          "has_more": false
         },
         "query_traces": {
           "traces": [
@@ -2462,40 +2886,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -2752,40 +3220,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -3032,40 +3544,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -3380,40 +3936,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -3688,40 +4288,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -3869,7 +4513,10 @@
           },
           "stubs": {
             "search_logs": {
-              "window": "dün",
+              "window": {
+                "from_ms": 1794813600000,
+                "to_ms": 1794900000000
+              },
               "total": 2,
               "rows": [
                 {
@@ -3994,40 +4641,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -4269,40 +4960,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -4584,40 +5319,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -4917,40 +5696,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -5343,40 +6166,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -5655,40 +6522,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -5993,40 +6904,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -6273,40 +7228,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -6558,40 +7557,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -6827,40 +7870,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -6922,13 +8009,15 @@
           "changes": []
         },
         "search_knowledge": {
-          "hits": [
+          "rows": [
             {
+              "source": "document",
               "title": "Deploy geri alma prosedürü",
-              "source": "wiki",
               "snippet": "Geri alma, önceki sürüm etiketiyle yeniden dağıtımdır; önce trafik yeni sürümden çekilir, sonra önceki sürüm açılır ve hata oranı izlenir."
             }
-          ]
+          ],
+          "count": 1,
+          "total": 1
         },
         "get_runbook": {
           "title": "Deploy geri alma prosedürü",
@@ -6981,13 +8070,15 @@
           },
           "stubs": {
             "search_knowledge": {
-              "hits": [
+              "rows": [
                 {
+                  "source": "document",
                   "title": "checkout işletim kılavuzu",
-                  "source": "wiki",
                   "snippet": "checkout için ödeme adımı zaman aşımında önce payments sağlığına bakılır."
                 }
-              ]
+              ],
+              "count": 1,
+              "total": 1
             },
             "get_runbook": {
               "title": "checkout işletim kılavuzu",
@@ -7097,40 +8188,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -7310,40 +8445,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -7405,13 +8584,15 @@
           "changes": []
         },
         "search_knowledge": {
-          "hits": [
+          "rows": [
             {
-              "title": "payments zaman aşımı alarmı",
               "source": "runbook",
+              "title": "payments zaman aşımı alarmı",
               "snippet": "İlk adım: banka bağlantı havuzunun doluluğuna bak. İkinci adım: son deploy'u kontrol et."
             }
-          ]
+          ],
+          "count": 1,
+          "total": 1
         },
         "get_runbook": {
           "title": "payments zaman aşımı alarmı",
@@ -7552,40 +8733,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -7647,7 +8872,9 @@
           "changes": []
         },
         "search_knowledge": {
-          "hits": []
+          "rows": [],
+          "count": 0,
+          "total": 0
         },
         "get_runbook": {
           "found": false
@@ -7788,40 +9015,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -7910,18 +9181,32 @@
         "find_traces": {
           "traces": [
             {
-              "duration_ms": 2400,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4740",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 2400.0,
+              "spans": 12,
+              "error": false
             },
             {
-              "duration_ms": 2100,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4741",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 2100.0,
+              "spans": 12,
+              "error": false
             },
             {
-              "duration_ms": 1900,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4742",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 1900.0,
+              "spans": 12,
+              "error": false
             }
-          ]
+          ],
+          "count": 3,
+          "has_more": false
         },
         "query_traces": {
           "traces": [
@@ -8123,40 +9408,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
@@ -8245,18 +9574,32 @@
         "find_traces": {
           "traces": [
             {
-              "duration_ms": 2400,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4740",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 2400.0,
+              "spans": 12,
+              "error": false
             },
             {
-              "duration_ms": 2100,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4741",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 2100.0,
+              "spans": 12,
+              "error": false
             },
             {
-              "duration_ms": 1900,
-              "longest_span": "db.query"
+              "id": "4bf92f3577b34da6a3ce929d0e0e4742",
+              "root_op": "POST /api/payments",
+              "entry_svc": "payments",
+              "ms": 1900.0,
+              "spans": 12,
+              "error": false
             }
-          ]
+          ],
+          "count": 3,
+          "has_more": false
         },
         "query_traces": {
           "traces": [
@@ -8445,40 +9788,84 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },

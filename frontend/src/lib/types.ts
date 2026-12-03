@@ -4232,9 +4232,26 @@ export interface TraceAnalysis {
   rootSpanId: string; orphanCount: number; truncated: boolean;
 }
 
+/** v0.10.2525 — kod + span'de görülen anahtar yazımı (Go traceHeaderCode). */
+export interface TraceHeaderCode { key: string; code: string }
+
+/**
+ * v0.10.2525 — trace başlığı çiplerinin kodları, SUNUCUDA seçilir (Go
+ * trace_header_codes.go; kod biçimi kuralı traceBizCode, trace açıklamasıyla
+ * tek tanım). function / channel: kök → giriş → kalan span'lerdeki ilk kod;
+ * functionCodes: span sırasıyla tekil fonksiyon kodları (≤5).
+ */
+export interface TraceHeaderCodes {
+  function?: TraceHeaderCode;
+  channel?: TraceHeaderCode;
+  functionCodes: TraceHeaderCode[];
+}
+
 export interface TraceDetailResponse {
   traceId: string;
   spans: SpanRow[];
+  /** v0.10.2525 — span'li gövdelerde; mv_only / boş gövdede yok. */
+  headerCodes?: TraceHeaderCodes;
   // v0.9.457 (dürüstlük A2) — 50k span tavanı doldu; spanTotal MV
   // stub'ından gerçek sayı (best-effort, yoksa yalnız capped bilinir).
   spanCapped?: boolean;

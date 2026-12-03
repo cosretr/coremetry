@@ -22,7 +22,10 @@ import { MLEventCourse } from './MLEventCourse';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const T = new Date(2026, 10, 30, 10, 12).getTime() * 1e6;
+// Bugünün 10:12'si: etiket aynı günde yalnız saat basar; sabit tarih ertesi gün
+// "30.11 10:12" olup testi düşürüyordu.
+const D0 = new Date();
+const T = new Date(D0.getFullYear(), D0.getMonth(), D0.getDate(), 10, 12).getTime() * 1e6;
 const snap = { detector: 'svc_response_time', signal: 'metric', service: 'payments', part: 'p50', detectedAt: T, lastSeen: T + 600e9, bucketSec: 300, evidence: '{}' };
 
 let host: HTMLDivElement | null = null;

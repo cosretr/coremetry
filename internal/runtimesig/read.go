@@ -288,6 +288,57 @@ type AnalyzeOpts struct {
 	ScopeFor func(ctx context.Context, probe string) (filters []chstore.FilterExpr, note string)
 }
 
+// filterProbeWindow — etiket şeması yoklamasının penceresi (kısa: yalnız
+// "hangi etiket dolu" sorusu).
+const filterProbeWindow = 15 * time.Minute
+
+// resolveFilterVariants — eş etiket şeması olan sinyallerde (JVM heap) geçerli
+// şemayı SERİDEN seçer: sinyal başına tek küçük okuma, tüm adayların süzgeç
+// etiketleriyle gruplanır; sırayla (önce OTel) değeri taşıyan ilk şema
+// kazanır. Veri yoksa ya da okuma düşerse profil olduğu gibi kalır.
+func resolveFilterVariants(ctx context.Context, r MetricReader, service string, p Profile, now time.Time, scope []chstore.FilterExpr) Profile {
+	for i, res := range p.Signals {
+		if len(res.alts) == 0 || res.FilterKey == "" {
+			continue
+		}
+		cands := append([]FilterAlt{{Key: res.FilterKey, Value: res.FilterValue, GenLabel: res.GenLabel}}, res.alts...)
+		gb := make([]string, 0, len(cands))
+		for _, c := range cands {
+			gb = append(gb, c.Key)
+		}
+		f := chstore.MetricQueryFilter{
+			Name: res.Metric, Service: service, GroupBy: gb, Aggregation: res.Agg,
+			From: now.Add(-filterProbeWindow), To: now, StepSeconds: 300, MaxDataPoints: 4,
+			PlainSeries: true,
+		}
+		if len(scope) > 0 {
+			f.Filters = append([]chstore.FilterExpr{}, scope...)
+		}
+		series, err := r.QueryMetric(ctx, f)
+		if err != nil {
+			continue
+		}
+		for ci, c := range cands {
+			if !seriesCarry(series, ci, c.Value) {
+				continue
+			}
+			p.Signals[i].FilterKey, p.Signals[i].FilterValue, p.Signals[i].GenLabel = c.Key, c.Value, c.GenLabel
+			break
+		}
+	}
+	return p
+}
+
+// seriesCarry — SAF: grup anahtarının idx'inci alanı value olan, noktası dolu seri var mı.
+func seriesCarry(series []chstore.SpanMetricSeries, idx int, value string) bool {
+	for _, s := range series {
+		if idx < len(s.GroupKey) && s.GroupKey[idx] == value && len(s.Points) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // AnalyzeWith — Analyze + pod kapsamlı HikariCP + ortam kapsamı.
 func AnalyzeWith(ctx context.Context, r MetricReader, service, language, runtimeName string, th Thresholds, now time.Time, o AnalyzeOpts) (Report, error) {
 	rep := Report{Service: service, Mode: th.Mode, Signals: []Signal{}, AtNs: now.UnixNano()}
@@ -307,6 +358,7 @@ func AnalyzeWith(ctx context.Context, r MetricReader, service, language, runtime
 			o.Filters = append(append([]chstore.FilterExpr{}, o.Filters...), fs...)
 		}
 	}
+	rep.Profile = resolveFilterVariants(ctx, r, service, rep.Profile, now, o.Filters)
 	// HikariCP: katalogda servis süzgeciyle görünmez; varlık pod'larıyla
 	// çözülür + okunur (kip off'ta yalnız çözüm — grafikler çizer).
 	var hikariPods []PodData

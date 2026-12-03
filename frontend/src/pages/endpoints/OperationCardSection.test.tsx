@@ -27,6 +27,11 @@ vi.mock('@/lib/queries', async (importOriginal) => {
   };
 });
 
+// v0.10.2525 — iş kodu rozeti sözlük adıyla (BusinessCode); burada ad yok → kod aynen.
+vi.mock('@/components/coremetry/BusinessCode', () => ({
+  BusinessCode: ({ kind, code }: { kind: string; code: string }) => <span className="mono" data-business-code={kind}>{code}</span>,
+}));
+
 import { OperationCardSection } from './OperationCardSection';
 
 const REF = { service: 'orders-api', path: '/orders/{id}/approve', sig: false };
@@ -134,6 +139,8 @@ describe('OperationCardSection — dolu', () => {
     expect(el.textContent).toMatch(/ORDER_APPROVE/);
     expect(el.textContent).toMatch(/ORD0042/);
     expect(el.textContent).toMatch(/MOBILE/);
+    expect(el.querySelector('[data-business-code="function"]')?.textContent).toBe('ORD0042');
+    expect(el.querySelector('[data-business-code="channel"]')?.textContent).toBe('MOBILE');
     expect(el.textContent).toMatch(/v1\.42\.0/);
     expect(el.querySelector('[data-testid="opcard-window"]')?.textContent).toMatch(/payments-api/);
     expect(el.textContent).toMatch(/\+4/);

@@ -106,7 +106,8 @@ describe('v0.10.2213 — endpoint cevabı sırası', () => {
 
   it('cümle yoksa (kartın head\'i headline=false) Çağrı / Hata oranı / p99 satırı kalır', async () => {
     await act(async () => {
-      root.render(<MemoryRouter><OperationCard op={OP as unknown as ChatOperationPayload} part="head" /></MemoryRouter>);
+      // v0.10.2525 — kart iş kodları sözlüğünü (React Query) okur.
+      root.render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><OperationCard op={OP as unknown as ChatOperationPayload} part="head" /></QueryClientProvider></MemoryRouter>);
     });
     expect(host.textContent).toContain('Hata oranı');
   });

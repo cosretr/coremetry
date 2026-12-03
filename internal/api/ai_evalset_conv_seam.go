@@ -247,7 +247,9 @@ func evalConvStubHandler(t *evalConvTurn, name string) mcp.ToolHandler {
 		// sahtesi (ai_evalset_lfstubs.go); vaka sahtesi her zaman kazanır.
 		def := evalLFDefaultStub(name)
 		t.note(evalConvCall{Name: name, Origin: "loop", Args: append(json.RawMessage(nil), args...), Stub: ok || def != nil})
-		if !ok && def != nil {
+		// v0.10.2525 — döngü-önce aracının vaka sahtesi düz METİNse (guided paket
+		// metni) gerçek gövde (lfResult) varsayılan sahteden kurulur, metin kanıt olur.
+		if def != nil && (!ok || evalStubIsText(res)) {
 			return def(t, args)
 		}
 		if !ok {

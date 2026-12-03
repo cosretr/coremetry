@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { BusinessCodeEntry, BusinessCodeImportInput, BusinessCodeKind, BusinessCodeResolved } from '@/lib/types';
 
@@ -51,16 +51,25 @@ const NAME_KEY = 'business-code-name';
 const LIST_KEY = 'business-codes';
 
 /** Kodun sözlük adı; kod boşsa istek yok. data.found false = sözlükte yok. */
-export function useBusinessCodeName(kind: BusinessCodeKind, code: string | null | undefined) {
+function nameQuery(kind: BusinessCodeKind, code: string | null | undefined) {
   const c = (code ?? '').trim();
-  return useQuery({
+  return {
     queryKey: [NAME_KEY, kind, c.toLowerCase()],
     queryFn: () => loadBusinessCodeName(kind, c),
     enabled: c !== '',
     staleTime: 5 * 60_000,
     gcTime: 30 * 60_000,
     retry: false,
-  });
+  };
+}
+
+export function useBusinessCodeName(kind: BusinessCodeKind, code: string | null | undefined) {
+  return useQuery(nameQuery(kind, code));
+}
+
+/** v0.10.2525 — kod listesi için aynı çözüm (aynı anahtar, aynı toplu istek); kodlarla aynı sırada. */
+export function useBusinessCodeNames(kind: BusinessCodeKind, codes: readonly string[] | null | undefined) {
+  return useQueries({ queries: (codes ?? []).map(c => nameQuery(kind, c)) });
 }
 
 /** Admin listesi: sunucu araması + sayfalama (önceki sayfa yeni gelene dek kalır). */

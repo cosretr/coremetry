@@ -9,6 +9,7 @@ import { serviceHref } from '@/lib/serviceHref';
 import { fmtClock, fmtDateTime } from '@/lib/utils';
 import type { MLRecordContext, MLRecordEvidence, MLRecordGate, MLRecordView } from '@/lib/types';
 import { fmtRecordNum, fmtRecordValue, peakAtSec, recordWindow, sourceLabel } from './mlRecord';
+import { leakWhyFromEvidence, leakWhyText } from '@/lib/whyNotProblem';
 
 const hm = (ns: number) => fmtClock(new Date(ns / 1e6)).slice(0, 5);
 const hmSec = (sec: number) => fmtClock(new Date(sec * 1000)).slice(0, 5);
@@ -158,10 +159,29 @@ export function gateThresholdText(g: MLRecordGate, r: MLRecordView, lang: Lang):
   }
 }
 
+/** SAF (v0.10.2525): pod_mem_leak durum satırı UI dilinde. TR = sunucu
+ *  cümlesi aynen; öteki dilde olay kanıtının kodlu alanlarından (Sinyaller
+ *  satırıyla aynı cümle). Kanıt yalnız statusLine'ı bu satırla AYNI olan
+ *  sürümden okunur (eski / farklı sürüm → null, sunucu metni kalır). */
+export function leakStatusText(summary: string, eventEvidence: readonly (string | undefined)[], lang: Lang): string | null {
+  if (lang === 'tr') return null;
+  for (const raw of eventEvidence) {
+    if (!raw) continue;
+    let ev: unknown;
+    try { ev = JSON.parse(raw); } catch { continue; }
+    if (!ev || typeof ev !== 'object' || (ev as Record<string, unknown>).statusLine !== summary) continue;
+    const w = leakWhyFromEvidence(ev as Record<string, unknown>);
+    if (w) return leakWhyText(w, lang);
+  }
+  return null;
+}
+
 /** SAF: kanıt satırının metni + bağlantısı — kayıt alanlarından, dile göre
  * (sunucu özeti Türkçe serbest metin; yalnız bilinmeyen türde aynen gösterilir).
- * Bağlantı süzülmüş sayfaya: servis / rollouts / öteki olay. */
-export function evidenceText(e: MLRecordEvidence, r: MLRecordView, measure: string, lang: Lang): { text: string; href?: string } {
+ * Bağlantı süzülmüş sayfaya: servis / rollouts / öteki olay.
+ * eventEvidence (v0.10.2525): olayın ham kanıt JSON'ları (pod_mem_leak durum satırı). */
+export function evidenceText(e: MLRecordEvidence, r: MLRecordView, measure: string, lang: Lang,
+  eventEvidence: readonly (string | undefined)[] = []): { text: string; href?: string } {
   const svc = r.subject.service;
   const tail = e.summary.includes(': ') ? e.summary.slice(e.summary.lastIndexOf(': ') + 2).trim() : '';
   const num = /(\d+)/.exec(e.summary)?.[1];
@@ -174,6 +194,11 @@ export function evidenceText(e: MLRecordEvidence, r: MLRecordView, measure: stri
       return { text: tf('mlRecord.ev.rollout', lang, { n: num ?? '?' }), href: serviceHref(svc, { tab: 'gitops' }) };
     case 'pods':
       return { text: tf('mlRecord.ev.pods', lang, { n: num ?? '?' }) };
+    case 'status': {
+      const s = r.detector === 'pod_mem_leak' ? leakStatusText(e.summary, eventEvidence, lang) : null;
+      if (s) return { text: s, href: e.link };
+      break;
+    }
     case 'member':
       return { text: tf('mlRecord.ev.member', lang, { op: tail || '—' }) };
     case 'error_rate':

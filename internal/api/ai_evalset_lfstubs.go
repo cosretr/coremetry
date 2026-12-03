@@ -38,6 +38,24 @@ var evalLFDefaultStubs = map[string]evalLFStubFunc{
 	mcptools.LFMetricChartName:    evalLFStub(mcptools.LFMetricChartName, lfPlanMetricChart, evalLFMetricEvidence),
 	mcptools.LFCompareWindowsName: evalLFStub(mcptools.LFCompareWindowsName, lfPlanCompareWindows, evalLFCompareEvidence),
 	mcptools.LFDependenciesName:   evalLFStub(mcptools.LFDependenciesName, lfPlanDependencies, evalLFDepsEvidence),
+	// v0.10.2525 — service_health ve problems vakalarda guided paket METNİYLE
+	// (niyet adı aracın adıyla aynı) sahteleniyordu: döngü aracı gerçek
+	// lfResult gövdesi yerine çıplak JSON dizgisi dönüyordu. Metin artık
+	// gövdenin kanıtıdır (evalConvStubHandler).
+	mcptools.LFServiceHealthName: evalLFStub(mcptools.LFServiceHealthName, lfPlanServiceHealth, evalLFRouteEvidence),
+	mcptools.LFProblemsName:      evalLFStub(mcptools.LFProblemsName, lfPlanProblems, evalLFRouteEvidence),
+}
+
+// evalLFRouteEvidence — gerçek yürütücünün konuşma kipindeki kanıtı: rotanın
+// guided paketi niyet adıyla sahtelenir (evalGuidedStubBundle); aynı ad burada.
+func evalLFRouteEvidence(t *evalConvTurn, c lfCall, args json.RawMessage) string {
+	return evalLFReuse(t, args, string(c.Route.Intent))
+}
+
+// evalStubIsText — SAF: sahte bir JSON dizgisi mi (guided paket metni).
+func evalStubIsText(raw json.RawMessage) bool {
+	var s string
+	return json.Unmarshal(raw, &s) == nil
 }
 
 // evalLFStub — gerçek yürütücünün (lfHandler) argüman çözümü ve planlayıcısı +

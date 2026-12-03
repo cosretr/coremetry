@@ -41,7 +41,9 @@ func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 	// v0.10.275 — analysis alanı eklendi; eski gövde yeni FE'ye servis edilmesin.
 	// v0.10.1525 — v4: DB span'leri Databases kimliğiyle damgalı (dbInstance /
 	// dbName / dbStmtHash); v3 gövdesi linksiz span'ler servis ederdi.
-	key := "trace:v4:" + id
+	// v0.10.2525 — v5: gövdede headerCodes (başlık çipleri sunucuda seçilir);
+	// v4 gövdesi alansız olurdu ve çipler boş çizilirdi.
+	key := "trace:v5:" + id
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		out, _, err := s.traceDetailPayload(ctx, id, time.Time{})
 		return out, err
@@ -150,6 +152,7 @@ func (s *Server) traceDetailPayload(ctx context.Context, id string, hint time.Ti
 		chstore.StampDBSpanIdentity(rows)
 		out := map[string]any{"traceId": id, "spans": rows, "source": traceSourceAllReplicas, "replicaMiss": true}
 		out["analysis"] = chstore.BuildTraceAnalysis(rows, false)
+		out["headerCodes"] = buildTraceHeaderCodes(rows) // v0.10.2525
 		return out, rows, nil
 	}
 	if spans, src := res.Spans, res.Source; len(spans) > 0 {
@@ -169,6 +172,7 @@ func (s *Server) traceDetailPayload(ctx context.Context, id string, hint time.Ti
 		}
 		// v0.10.275 (Dilim 1b) — ağaç + kritik yol + öz süre + servis özeti Go'da.
 		out["analysis"] = chstore.BuildTraceAnalysis(spans, capped)
+		out["headerCodes"] = buildTraceHeaderCodes(spans) // v0.10.2525
 		return out, spans, nil
 	}
 	if res.Stub != nil {

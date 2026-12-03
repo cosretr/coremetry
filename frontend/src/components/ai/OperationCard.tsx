@@ -19,6 +19,8 @@ import {
   deltaLabel, errRate, fmtMs, opAlternativesLine, opEndpointExceptionRows, opEndpointExceptionsNote, opEndpointHref,
   opEndpointLabel, opExceptionRows, opExceptionsNote, worse,
 } from './operationCardView';
+import { useBusinessCodeLabels } from '@/components/coremetry/BusinessCode'; // v0.10.2525 — iş kodları sözlüğü
+import { codesWithNames } from '@/lib/traceChain';
 
 export function OperationCard({ op, part, headline = false }: {
   op: ChatOperationPayload;
@@ -40,6 +42,9 @@ export function OperationCard({ op, part, headline = false }: {
   const epNote = opEndpointExceptionsNote(op);
   const altLine = opAlternativesLine(op);
   const excHref = epRows.find(r => r.href)?.href ?? excRows.find(r => r.href)?.href;
+  // v0.10.2525 — "kod FN1 · Ad": ad yalnız başlık parçasında çözülür; yoksa kod aynen.
+  const fnCodes = part === 'head' ? op.functionCodes ?? [] : [];
+  const fnNames = useBusinessCodeLabels('function', fnCodes);
   if (part === 'links') {
     return (
       <div className="cm-trace-list__more" data-opcard="links">
@@ -63,7 +68,7 @@ export function OperationCard({ op, part, headline = false }: {
         <div style={{ fontSize: 12, marginBottom: 6 }}>
           <b className="mono">{op.operation}</b>
           {(op.services ?? []).length > 0 && <span style={{ color: 'var(--text3)' }}> · {(op.services ?? []).join(', ')}</span>}
-          {(op.functionCodes ?? []).length > 0 && <span style={{ color: 'var(--text3)' }}> · kod {(op.functionCodes ?? []).join(', ')}</span>}
+          {(op.functionCodes ?? []).length > 0 && <span style={{ color: 'var(--text3)' }}> · kod {codesWithNames(fnCodes, fnNames)}</span>}
         </div>
       )}
       {headline ? null : c.measured ? (

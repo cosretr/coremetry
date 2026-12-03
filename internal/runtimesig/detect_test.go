@@ -2,6 +2,7 @@ package runtimesig
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +143,13 @@ func TestMemoryLeakTrend(t *testing.T) {
 	s := only(t, EvaluatePod(d, fixNow, th()), CheckMemoryLeak)
 	if s.Level != LevelWarning || s.Extra["r2"] < 0.99 {
 		t.Fatalf("got %+v", s)
+	}
+	// v0.10.2525 — değer, taban ve eşik AYNI birimde (MB): eşik, tetiklenme
+	// boyutu = max(taban × (1 + yüzde), taban + MB tabanı); yüzde yazılmaz.
+	c := th()
+	want := math.Max(s.Baseline*(1+c.LeakMinGrowthPct/100), s.Baseline+c.LeakMinMB)
+	if s.Unit != "MB" || math.Abs(s.Threshold-want) > 0.1 || s.Threshold <= s.Baseline || s.Value < s.Threshold {
+		t.Fatalf("eşik MB olmalı: değer %.1f taban %.1f eşik %.1f (beklenen %.1f) birim %s", s.Value, s.Baseline, s.Threshold, want, s.Unit)
 	}
 	// Testere dişi (GC) ama düz ortalama → yok.
 	d.Series[SigHeapUsed] = series(func(i int) float64 { return float64(400+(i%5)*40) * mb })

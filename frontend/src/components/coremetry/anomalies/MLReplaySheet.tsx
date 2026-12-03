@@ -214,6 +214,7 @@ export function MLReplayContent({ id, autoPlay = false, group = null }: { id: st
     return (
       <div data-testid="ml-replay" className="flex flex-col">
         <MLRecordCard rec={rec} groupMembers={group?.members} leadId={id} decision={dec}
+          eventEvidence={[group?.lead.evidence, ...(group?.members ?? []).map(m => m.evidence), snap?.evidence]}
           decisionChip={dec.chip && <span data-testid="ml-group-problem"><Chip link={dec.chip} /></span>}
           chart={<RecordCourse rec={rec} lead={group?.lead ?? null} snap={snap}
             open={detailStatus(group, { open: card.header.open && !rec.endedAt, status: card.header.status }, Date.now() * 1e6, lang).running}
@@ -236,7 +237,7 @@ export function MLReplayContent({ id, autoPlay = false, group = null }: { id: st
   const lead = group?.lead ?? null;
   const op = h.subject?.label || headerOperation(lead);
   // v0.10.2475 — başlık + grafik işareti sayfanın olayıyla tutarlı (cümle de ondan).
-  const { text: status, running } = detailStatus(group, { open: h.open, status: h.status }, Date.now() * 1e6);
+  const { text: status, running } = detailStatus(group, { open: h.open, status: h.status }, Date.now() * 1e6, lang); // v0.10.2525: UI dili
   const members = group?.members ?? [];
   const sample = snap ? replaySamples(snap).find(x => x.traceId) : undefined;
   const shadow = latestGroupDecision(members);

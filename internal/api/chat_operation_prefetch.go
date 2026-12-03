@@ -27,6 +27,7 @@ import (
 	"unicode"
 
 	"github.com/cilcenk/coremetry/internal/ai/agent/blocks"
+	"github.com/cilcenk/coremetry/internal/bizcodes"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/mcptools"
@@ -285,6 +286,9 @@ type opPrefetch struct {
 	// varken cevabı sohbet içinde Exceptions açıklamasından üretir
 	// (chat_operation_exception_explain.go). JSON'a girmez.
 	errorAsk bool
+	// codeNames — v0.10.2525: Codes'un iş kodları sözlüğü adları (aynı sıra;
+	// nil = hiç ad yok → özet bayt bayt eski). JSON'a girmez.
+	codeNames []string
 	// explainPool — v0.10.1411: hata-neden sorusunda kapsamın AÇIK grupları
 	// (gösterilen 5'in dışındakiler dahil; chat_operation_exception_explain.go
 	// collectExplainPool). nil = okunmadı / okunamadı → seçim gösterilenden
@@ -383,8 +387,21 @@ func (p *opPrefetch) summary() string {
 	if len(p.Services) > 0 {
 		fmt.Fprintf(&b, "Servis: %s\n", strings.Join(p.Services, ", "))
 	}
-	if len(p.Codes) > 0 {
-		fmt.Fprintf(&b, "Oracle fonksiyon kodu: %s\n", strings.Join(p.Codes, ", "))
+	// v0.10.2525 — iş kodları sözlüğü: "FN1 (Ad)" (trace açıklamasıyla aynı biçim); ad yoksa kod aynen.
+	// Değer trace açıklamasının kod biçimi denetiminden (traceBizCode) geçer: kod alanına yazılmış
+	// istek kimliği ya da serbest metin modele fonksiyon kodu diye gitmez; geçen yoksa satır yazılmaz.
+	var codes, names []string
+	for i, c := range p.Codes {
+		if c = traceBizCode(c); c == "" {
+			continue
+		}
+		codes = append(codes, c)
+		if len(p.codeNames) == len(p.Codes) {
+			names = append(names, p.codeNames[i])
+		}
+	}
+	if len(codes) > 0 {
+		fmt.Fprintf(&b, "Oracle fonksiyon kodu: %s\n", codesWithNames(codes, names))
 	}
 	if p.endpoint { // v0.10.1343
 		route := p.Route
@@ -743,6 +760,7 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	sc := s.oracleOpScope()
 	p := &opPrefetch{Operation: t.Name, MatchKind: kind, Services: t.Services, Codes: t.Codes, RangeS: rangeS, From: from, To: to,
 		Route: t.Route, Method: t.Method, Alternatives: t.Alternatives, endpoint: t.Endpoint, errorAsk: t.ErrorAsk} // v0.10.1399 errorAsk
+	p.codeNames = traceIdentityNames(t.Codes, bizcodes.Function, bizCodesSvc.Name) // v0.10.2525 — iş kodları sözlüğü
 	argm := map[string]any{"operation": t.Name, "match": kind, "range_s": rangeS}
 	if t.HasRoute {
 		argm["route"] = t.Route

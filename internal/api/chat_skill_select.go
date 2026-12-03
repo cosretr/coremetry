@@ -98,7 +98,11 @@ var skillCueStems = map[string][]string{
 	mcptools.SkillTopology: {"bağımlı", "bagimli", "dependen", "topoloj", "topolog", "çağırıyor", "çağıran", "upstream",
 		"downstream", "caller", "callee", "etkilen", "affect", "impact", "consumer", "producer", "lag", "kuyru", "queue"},
 	mcptools.SkillProblems: {"anomal", "anormal", "olağan", "unusual", "olay", "event", "kök", "root"},
-	mcptools.SkillKnowledge: {"runbook", "doküman", "dokuman", "document", "wiki", "nedir", "kod", "code", "stack",
+	// v0.10.2525 — belge arayan sözcük ("… için belge var mı?") sinyal vermiyordu: canlı kip varsayılan
+	// kümeye (health + problems) düşüyor, belge arama aracı kataloğa girmiyordu. "document" kökü
+	// "documentation"ı tutar; "docs" ayrı ("doc" kökü "docker"ı da tutardı).
+	mcptools.SkillKnowledge: {"runbook", "doküman", "dokuman", "döküman", "belge", "kılavuz", "kilavuz", "yönerge",
+		"yonerge", "prosedür", "prosedur", "procedure", "document", "docs", "wiki", "nedir", "kod", "code", "stack",
 		"satır", "line", "repo", "rehber", "guide"},
 }
 

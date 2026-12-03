@@ -69,8 +69,9 @@ const (
 // traceBundleKey — SAF: id + iki limit + ipucu dakikası. Limit cevabın
 // uzunluğunu değiştirir; eksik bırakılsaydı 500'lük cevap 1000 isteyene
 // servis edilirdi. v0.10.1889 — v3: ipucu (0 = yok) anahtarda.
+// v0.10.2525 — v4: gövdede headerCodes (traceDetailPayload).
 func traceBundleKey(id string, logLimit, oracleLimit int, hintMin int64) string {
-	return fmt.Sprintf("trace-bundle:v3:%s:ll=%d:ol=%d:h=%d", id, logLimit, oracleLimit, hintMin)
+	return fmt.Sprintf("trace-bundle:v4:%s:ll=%d:ol=%d:h=%d", id, logLimit, oracleLimit, hintMin)
 }
 
 // parseBundleHint — SAF: `hint` unix saniye → dakikaya yuvarlı zaman.

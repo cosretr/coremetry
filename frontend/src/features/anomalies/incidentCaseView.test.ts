@@ -16,6 +16,12 @@ describe('incidentCaseView (CoSRE öğrenme Faz 3)', () => {
       'Pencerede deploy: 2.3',
     ]);
   });
+  it('v0.10.2525 — iş kodları sözlüğü adı kodun yanında; ad yoksa kod aynen', () => {
+    const c = { ...base, functionCodes: ['FNX1', 'FNX2'], channelCodes: ['CHX'] } as IncidentCase;
+    const lines = caseSignalLines(c, 'tr', { fn: ['Sipariş', ''], ch: [] });
+    expect(lines).toContain('Hata veren function code: FNX1 · Sipariş, FNX2');
+    expect(lines).toContain('Kanal: CHX');
+  });
   it('etiketler', () => {
     expect(categoryLabel('code_bug')).toBe('Kod hatası');
     expect(categoryLabel('x')).toBe('x');

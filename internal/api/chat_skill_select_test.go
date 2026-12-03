@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot/evalset"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
@@ -33,6 +34,9 @@ func TestSelectChatSkillsTable(t *testing.T) {
 		{"kafka", skillSelectIn{Question: "en çok lag olan kafka consumer group hangisi"}, []string{mcptools.SkillTopology}},
 		{"pod bellek", skillSelectIn{Question: "hangi pod en çok memory kullanıyor"}, []string{mcptools.SkillMetrics}},
 		{"runbook", skillSelectIn{Question: "bu alarmın runbook'u nerede"}, []string{mcptools.SkillProblems, mcptools.SkillKnowledge}},
+		{"belge (v0.10.2525)", skillSelectIn{Question: "inventory stok senkronizasyonu için belge var mı?"}, []string{mcptools.SkillKnowledge}},
+		{"kılavuz büyük harf", skillSelectIn{Question: "ORDERS KILAVUZU nerede"}, []string{mcptools.SkillKnowledge}},
+		{"english docs", skillSelectIn{Question: "are there docs for the refund flow?"}, []string{mcptools.SkillKnowledge}},
 		{"trace id", skillSelectIn{Question: "4bf92f3577b34da6a3ce929d0e0e4736 neden yavaş"}, []string{mcptools.SkillHealth, mcptools.SkillTraces}},
 		{"english logs", skillSelectIn{Question: "show error logs for checkout"}, []string{mcptools.SkillHealth, mcptools.SkillLogs}},
 		{"guided devri kazanır + sinyal", skillSelectIn{Question: "bunu incele", Intent: guidedDeployImpact}, []string{mcptools.SkillHealth, mcptools.SkillChanges}},
@@ -95,6 +99,11 @@ type skillEvalCase struct {
 	Question string
 	Expected []string // her biri katalogda kalmalı
 	AnyOf    []string // en az biri kalmalı
+	// v0.10.2525 — konuşma turu: aynı vakanın önceki kullanıcı turları ve
+	// kümenin varlık kataloğu (beklenen entity'ler); ölçüm durumu bunlarla
+	// yeniden oynatır (loop-first-spec Bölüm 1: "durum girdisiyle").
+	Prior    []string
+	Services []string
 }
 
 // loadSkillEvalSets — sohbet sorusu taşıyan kümeler: set adı → vakalar.
@@ -126,6 +135,7 @@ func loadSkillEvalSets(t *testing.T) map[string][]skillEvalCase {
 						User   string `json:"user"`
 						Expect struct {
 							AnyOfCalls []string `json:"anyOfCalls"`
+							Entity     string   `json:"entity"`
 						} `json:"expect"`
 					} `json:"turns"`
 				} `json:"cases"`
@@ -134,11 +144,22 @@ func loadSkillEvalSets(t *testing.T) map[string][]skillEvalCase {
 				t.Fatalf("%s: %v", f, err)
 			}
 			set := prefix + strings.TrimSuffix(path.Base(f), ".json")
+			var services []string
+			for _, c := range doc.Cases {
+				for _, tr := range c.Turns {
+					if e := tr.Expect.Entity; e != "" && !containsStr(services, e) {
+						services = append(services, e)
+					}
+				}
+			}
 			for _, c := range doc.Cases {
 				if len(c.Turns) > 0 {
+					var prior []string
 					for i, tr := range c.Turns {
 						if strings.TrimSpace(tr.User) != "" {
-							out[set] = append(out[set], skillEvalCase{ID: fmt.Sprintf("%s#%d", c.ID, i), Question: tr.User, AnyOf: tr.Expect.AnyOfCalls})
+							out[set] = append(out[set], skillEvalCase{ID: fmt.Sprintf("%s#%d", c.ID, i), Question: tr.User, AnyOf: tr.Expect.AnyOfCalls,
+								Prior: append([]string(nil), prior...), Services: services})
+							prior = append(prior, tr.User)
 						}
 					}
 					continue
@@ -154,6 +175,28 @@ func loadSkillEvalSets(t *testing.T) map[string][]skillEvalCase {
 	read(evalset.ConversationFS, "conversation", "conversation/")
 	read(evalset.RealFS, "real", "real/")
 	return out
+}
+
+// skillEvalInherited — v0.10.2525: konuşma turunun devraldığı skill kümesi.
+// Önceki turlar canlı yolla oynatılır (resolveChatState → planSkillTurn
+// server → stateSkills); son tur skillInherited ile okunur. Önceki turu
+// olmayan soru için nil (ölçüm değişmez).
+func skillEvalInherited(c skillEvalCase) []string {
+	if len(c.Prior) == 0 {
+		return nil
+	}
+	now := chatStateNow()
+	var prev ChatContext
+	for i, q := range append(append([]string(nil), c.Prior...), c.Question) {
+		res := resolveChatState(stateResolveIn{Question: q, Prev: prev, HasPrior: i > 0, Now: now, Services: c.Services})
+		if i == len(c.Prior) {
+			return skillInherited(res)
+		}
+		st := planSkillTurn(skillPlanIn{Mode: chstore.CosreSkillModeServer, Select: skillSelectIn{Question: q}, State: res})
+		prev = res.Next
+		prev.Skills, prev.UpdatedAt = st.stateSkills(), now.UnixNano()
+	}
+	return nil
 }
 
 // skillEvalRow — bir kümenin özeti.
@@ -174,26 +217,29 @@ func (r skillEvalRow) String() string {
 	return fmt.Sprintf("%-28s cases=%3d zero_miss=%-12s avg_bytes=%6d today=%6d (%2d%%)", r.Set, r.Cases, share, r.AvgBytes, r.TodayBytes, r.AvgBytes*100/max(r.TodayBytes, 1))
 }
 
-// Pinli tablo (v0.10.2494). Seçici, kayıt, araç açıklaması ya da vaka
+// Pinli tablo (v0.10.2494; v0.10.2525 konuşma turları durumla: takip turu
+// önceki turun skill kümesini devralır, loopfirst 61/64 → 64/64). Seçici, kayıt, araç açıklaması ya da vaka
 // değişince kayar: yeni satırları testin çıktısından al, farkı commit
-// gövdesine yaz.
+// gövdesine yaz. v0.10.2525: sinyalsiz tur "hepsi" yerine canlı varsayılan
+// kümeyle (health + problems) ölçülür; belge sorusu ıskası artık görünür
+// (loopfirst lf-know-no-document#1 servis değiştiği için devralmaz).
 var skillEvalPins = []string{
 	"agent_loop                   cases= 11 zero_miss=11/11 100%   avg_bytes= 31868 today= 69731 (45%)",
 	"agent_search                 cases=  1 zero_miss=1/1 100%     avg_bytes= 36782 today= 69731 (52%)",
 	"business_code                cases=  6 zero_miss=5/6  83%     avg_bytes= 39284 today= 69731 (56%)",
-	"conversation/evidence        cases=  6 zero_miss=4/4 100%     avg_bytes= 23872 today= 69731 (34%)",
-	"conversation/evidence_rules  cases=  6 zero_miss=4/4 100%     avg_bytes= 45838 today= 69731 (65%)",
-	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 43131 today= 69731 (61%)",
-	"conversation/investigate     cases=  6 zero_miss=2/2 100%     avg_bytes= 43042 today= 69731 (61%)",
-	"conversation/learning        cases=  5 zero_miss=5/5 100%     avg_bytes= 62071 today= 69731 (89%)",
-	"conversation/loopfirst       cases= 86 zero_miss=61/64  95%   avg_bytes= 40289 today= 69731 (57%)",
-	"conversation/seam            cases=  4 zero_miss=4/4 100%     avg_bytes= 46230 today= 69731 (66%)",
-	"conversation/search          cases=  7 zero_miss=5/7  71%     avg_bytes= 35780 today= 69731 (51%)",
-	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 55482 today= 69731 (79%)",
-	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 61968 today= 69731 (88%)",
-	"intent                       cases= 33 zero_miss=-            avg_bytes= 45267 today= 69731 (64%)",
+	"conversation/evidence        cases=  6 zero_miss=4/4 100%     avg_bytes= 29695 today= 69731 (42%)",
+	"conversation/evidence_rules  cases=  6 zero_miss=4/4 100%     avg_bytes= 26575 today= 69731 (38%)",
+	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 27984 today= 69731 (40%)",
+	"conversation/investigate     cases=  6 zero_miss=2/2 100%     avg_bytes= 33777 today= 69731 (48%)",
+	"conversation/learning        cases=  5 zero_miss=5/5 100%     avg_bytes= 31435 today= 69731 (45%)",
+	"conversation/loopfirst       cases= 86 zero_miss=63/64  98%   avg_bytes= 29852 today= 69731 (42%)",
+	"conversation/seam            cases=  4 zero_miss=4/4 100%     avg_bytes= 27082 today= 69731 (38%)",
+	"conversation/search          cases=  7 zero_miss=7/7 100%     avg_bytes= 40035 today= 69731 (57%)",
+	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 33573 today= 69731 (48%)",
+	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 31331 today= 69731 (44%)",
+	"intent                       cases= 33 zero_miss=-            avg_bytes= 27859 today= 69731 (39%)",
 	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28682 today= 69731 (41%)",
-	"TOPLAM                       cases=263 zero_miss=160/166  96% avg_bytes= 40828 today= 69731 (58%)",
+	"TOPLAM                       cases=263 zero_miss=164/166  98% avg_bytes= 29786 today= 69731 (42%)",
 }
 
 func TestSkillShadowOfflineMeasurement(t *testing.T) {
@@ -222,7 +268,15 @@ func TestSkillShadowOfflineMeasurement(t *testing.T) {
 		r := skillEvalRow{Set: n, TodayBytes: todayBytes}
 		sum := 0
 		for _, c := range sets[n] {
-			sel := selectChatSkills(skillSelectIn{Question: c.Question})
+			sel := rankChatSkills(skillSelectIn{Question: c.Question})
+			for _, n := range skillEvalInherited(c) { // takip turu önceki kümeyi devralır
+				if !containsStr(sel, n) {
+					sel = append(sel, n)
+				}
+			}
+			if len(sel) == 0 { // v0.10.2525 — canlı kip gibi: sinyalsiz tur varsayılan küme, "hepsi" değil
+				sel = append(sel, mcptools.SkillDefault...)
+			}
 			set := mcptools.SkillToolSet(sel)
 			r.Cases++
 			sum += size(set)

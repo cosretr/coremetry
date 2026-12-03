@@ -1,6 +1,7 @@
 // incidentCaseView — CoSRE öğrenme Faz 3: vaka kartının saf yardımcıları.
 import type { IncidentCase } from '@/lib/types';
 import { t, tf, type Lang } from '@/lib/i18n'; // v0.10.2285 — metinler lang alır (varsayılan 'tr')
+import { codesWithNames } from '@/lib/traceChain';
 
 // v0.10.2285 — etiketler katalogda (case.cat.<k>); bilinmeyen kategori olduğu gibi.
 const CATEGORIES = new Set(['deploy', 'config', 'capacity', 'dependency', 'code_bug', 'infra', 'data', 'external', 'noise', 'other']);
@@ -22,14 +23,15 @@ const pct = (v: number, lang: Lang) => {
 const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
 
 /** Ölçülen sinyaller düz cümle; ölçülmeyen (0/boş) satır yazılmaz. */
-export function caseSignalLines(c: IncidentCase, lang: Lang = 'tr'): string[] {
+// v0.10.2525 — names: iş kodları sözlüğü adları (kodlarla aynı sırada; '' = ad yok) → "FN1 · Ad".
+export function caseSignalLines(c: IncidentCase, lang: Lang = 'tr', names?: { fn?: string[]; ch?: string[] }): string[] {
   const out: string[] = [];
   const codes = c.errorCodes ?? [];
   if (codes.length) out.push(tf('case.sig.codes', lang, { v: codes.join(', ') }));
   const fn = c.functionCodes ?? [];
-  if (fn.length) out.push(tf('case.sig.fn', lang, { v: fn.join(', ') }));
+  if (fn.length) out.push(tf('case.sig.fn', lang, { v: codesWithNames(fn, names?.fn) }));
   const ch = c.channelCodes ?? [];
-  if (ch.length) out.push(tf('case.sig.channel', lang, { v: ch.join(', ') }));
+  if (ch.length) out.push(tf('case.sig.channel', lang, { v: codesWithNames(ch, names?.ch) }));
   if (c.errRateBefore > 0 || c.errRateDuring > 0) out.push(tf('case.sig.errRate', lang, { a: pct(c.errRateBefore, lang), b: pct(c.errRateDuring, lang) }));
   if (c.p99BeforeMs > 0 || c.p99DuringMs > 0) out.push(`p99 ${ms(c.p99BeforeMs)} → ${ms(c.p99DuringMs)}`);
   out.push(c.deployInWindow ? tf('case.sig.deploy', lang, { v: c.deployVersion || t('case.sig.yes', lang) }) : t('case.sig.noDeploy', lang));

@@ -99,6 +99,8 @@ import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useEntityEnabled, useTraceRootDef } from '@/lib/queries';
 import { isTraceK8sCol, withK8sColumns, canAddK8sColumns } from '@/lib/traceK8sLinks';
+import { businessCodeKindOfKey, pageBusinessCodes } from '@/lib/oracleFunctionOps'; // v0.10.2525
+import { useBusinessCodeLabels } from '@/components/coremetry/BusinessCode'; // v0.10.2525
 
 // v0.9.304 (operatör) — 'relations' kaldırıldı. Yapısal self-join
 // sorgusu ham spans üzerinde koşuyordu, yani sayfadaki en pahalı okuma
@@ -1071,6 +1073,20 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // görüntülenen satırlar artık her zaman sunucunun döndürdükleri.
   const displayRows = traces;
   const visibleMax = useMemo(() => displayRows.reduce((m, t) => Math.max(m, t.durationMs), 0), [displayRows]);
+  // v0.10.2525 — iş kodu kolonları (function_code / channel_code yazımları,
+  // oracleFunctionOps anahtar listeleri) sözlük adıyla: "KOD · Ad". Sayfadaki
+  // TEKİL kodlar tek toplu çözümde (businessCodes batcher, aynı sorgu anahtarı;
+  // önbellekteki kod yeniden istenmez). Ad yalnız sunum: sıralama / süzgeç
+  // değeri çıplak kod; ad yoksa ya da gelmediyse hücre bugünkü gibi.
+  const pageBiz = useMemo(() => pageBusinessCodes(displayRows, extraCols), [displayRows, extraCols]);
+  const fnNames = useBusinessCodeLabels('function', pageBiz.function);
+  const chNames = useBusinessCodeLabels('channel', pageBiz.channel);
+  const bizName = (col: string, v: string | undefined): string => {
+    const kind = businessCodeKindOfKey(col);
+    if (!kind || !v) return '';
+    const i = pageBiz[kind].indexOf(v.trim());
+    return i < 0 ? '' : (kind === 'function' ? fnNames : chNames)[i] ?? '';
+  };
   // v0.10.1807 — tek servis süzgeci: sunucu rootName'e o servisin giriş span'ini yazar.
   const serviceScoped = !!filter.service && filter.requireServices.length === 0;
 
@@ -1802,7 +1818,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                       // v0.10.330 — K8s hücreleri artık düz metin (kendi <a>'sı yok) → satır
                       // linkine diğer hücreler gibi sarılır; ölü hücre kalmaz (her hücre
                       // satır linkli; sabit "kendi linki yok" dalı React Compiler için söküldü).
-                      const cell = renderTraceCell(id, t, visibleMax, k8sOn, filter.op, serviceScoped, lang);
+                      const cell = renderTraceCell(id, t, visibleMax, k8sOn, filter.op, serviceScoped, lang, bizName(id, t.extras?.[id]));
                       // v0.10.723 — sola sabit hücre: sınıf + kümülatif left (Endpoints deseni).
                       const stickyL = leftOffs[id];
                       return (
@@ -1998,7 +2014,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
 // Per-column cell content for a trace row. k8s: v0.10.143 — entity katmanı
 // açıkken Kubernetes kolonları entity sayfalarına link (traceK8sLinks).
 // op (v0.10.752) — seçili operasyon; Name hücresi onu yazar (opPick.ts).
-function renderTraceCell(id: string, t: TraceRow, visibleMax: number, k8s = false, op = '', serviceScoped = false, lang: Lang = 'tr') {
+// bizName (v0.10.2525) — iş kodu kolonunda sözlük adı ('' = yok).
+function renderTraceCell(id: string, t: TraceRow, visibleMax: number, k8s = false, op = '', serviceScoped = false, lang: Lang = 'tr', bizName = '') {
   if (k8s && isTraceK8sCol(id)) {
     const v = t.extras?.[id] ?? '';
     if (!v) return <span className="mono trl-c3">—</span>;
@@ -2033,6 +2050,15 @@ function renderTraceCell(id: string, t: TraceRow, visibleMax: number, k8s = fals
       // inline fontSize:11 was the only thing making these cells odd.
       // v0.10.1519 — http.status_code: durumsuz span (0 / boş) "—" + ipucu.
       const c = httpStatusCell(id, t.extras?.[id], lang);
+      // v0.10.2525 — iş kodu: ad kodun SAĞINA eklenir (BusinessCode görünümü);
+      // kod yerinde kalır, hücre genişliği kolonun (taşan üç nokta).
+      if (bizName && !c.missing) {
+        return (
+          <span className="mono trl-c2" title={`${c.text} · ${bizName}`} data-business-code-cell="">
+            {c.text}<span className="trl-c3" data-business-code-name="">{` · ${bizName}`}</span>
+          </span>
+        );
+      }
       return <span className={c.missing ? 'mono trl-c3' : 'mono trl-c2'} title={c.title}>{c.text}</span>;
     }
   }

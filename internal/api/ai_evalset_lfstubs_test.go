@@ -52,7 +52,8 @@ func TestLoopFirstCatalogEveryToolHasEvalStub(t *testing.T) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	want := []string{mcptools.LFCompareWindowsName, mcptools.LFDependenciesName, mcptools.LFMetricChartName, mcptools.LFTeamOverviewName, mcptools.LFTopErrorsName}
+	want := []string{mcptools.LFCompareWindowsName, mcptools.LFDependenciesName, mcptools.LFMetricChartName, mcptools.LFTeamOverviewName, mcptools.LFTopErrorsName,
+		mcptools.LFServiceHealthName, mcptools.LFProblemsName}
 	sort.Strings(want)
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("varsayılan sahteli araçlar %v, %v bekleniyor", names, want)
@@ -188,6 +189,43 @@ func TestEvalLFDefaultStubsCaseFirstAndReuse(t *testing.T) {
 	v, err = lfStubCall(t, &evalConvTurn{}, "find_traces", `{}`)
 	if err != nil || string(v.(json.RawMessage)) != evalConvNoStub {
 		t.Errorf("sahtesiz araç: %v %v", v, err)
+	}
+}
+
+// v0.10.2525 — vakanın guided paket METNİ (service_health / problems niyet
+// adıyla) döngü aracında çıplak dizgi değil, gerçek gövde (lfResult) olur;
+// metin kanıttır. Setin her döngü-önce sahtesi aynı kuralla gövde döner.
+func TestEvalLFTextStubBecomesRealBody(t *testing.T) {
+	turn := &evalConvTurn{Stubs: map[string]json.RawMessage{
+		"service_health": json.RawMessage(`{"$byService":{"payments":"payments (son 1 saat): hata oranı %2,6.","*":"Servis için özet yok."}}`),
+		"problems":       json.RawMessage(`"payments: 1 açık problem."`),
+		"root_cause":     json.RawMessage(`"payments: kök neden adayı bağlantı havuzu."`),
+	}}
+	if r := lfStubResult(t, turn, mcptools.LFServiceHealthName, `{"service":"payments"}`); r.Tool != mcptools.LFServiceHealthName || r.View != "general" || r.Service != "payments" || r.Evidence != "payments (son 1 saat): hata oranı %2,6." {
+		t.Errorf("service_health: %+v", r)
+	}
+	if r := lfStubResult(t, turn, mcptools.LFProblemsName, `{}`); r.View != "open" || r.Evidence != "payments: 1 açık problem." {
+		t.Errorf("problems: %+v", r)
+	}
+	if r := lfStubResult(t, turn, mcptools.LFProblemsName, `{"service":"payments","view":"root_cause"}`); r.Evidence != "payments: kök neden adayı bağlantı havuzu." {
+		t.Errorf("problems root_cause: %+v", r)
+	}
+	for _, c := range loopFirstSet(t) {
+		all := []map[string]json.RawMessage{c.Stubs}
+		for _, tr := range c.Turns {
+			all = append(all, tr.Stubs)
+		}
+		for _, stubs := range all {
+			for name := range stubs {
+				if !mcptools.IsLoopFirstTool(name) || evalLFDefaultStub(name) == nil {
+					continue
+				}
+				v, err := lfStubCall(t, &evalConvTurn{Stubs: stubs}, name, `{"service":"payments","metric":"cpu"}`)
+				if raw, isRaw := v.(json.RawMessage); err == nil && isRaw && evalStubIsText(raw) {
+					t.Errorf("%s / %s: döngü aracı çıplak metin döndü", c.ID, name)
+				}
+			}
+		}
 	}
 }
 

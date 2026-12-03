@@ -309,7 +309,13 @@ func EvaluatePod(d PodData, now int64, th Thresholds) []Signal {
 				if leakKey == SigWorkingSet {
 					what = "working set"
 				}
-				s := mk(CheckMemoryLeak, LevelWarning, end/(1024*1024), start/(1024*1024), th.LeakMinGrowthPct, "MB",
+				// v0.10.2525 — eşik de MB: denetimin tetiklendiği pencere sonu boyutu
+				// (yüzde ve MB tabanının büyüğü). Eskiden eşik alanına büyüme YÜZDESİ
+				// yazılıyordu; değer MB olduğu için panel "eşik 20MB" basıyor, Problem
+				// ve bildirim karışık birim taşıyordu. Tetiklenme koşulu aynı.
+				startMB := start / (1024 * 1024)
+				thrMB := math.Max(startMB*(1+th.LeakMinGrowthPct/100), startMB+th.LeakMinMB)
+				s := mk(CheckMemoryLeak, LevelWarning, end/(1024*1024), startMB, r1(thrMB), "MB",
 					fmt.Sprintf("Bellek sızıntısı eğilimi: %s %s 60 dk'da %.0f MB → %.0f MB (+%%%.0f, R² %.2f)", where, what, start/(1024*1024), end/(1024*1024), growthPct, r2))
 				s.Rising = true
 				s.Extra = map[string]float64{"growthPct": r1(growthPct), "r2": math.Round(r2*100) / 100, "growthMB": r1(growthMB)}

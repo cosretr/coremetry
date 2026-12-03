@@ -9,7 +9,8 @@ import { useEndpointSplit, useEndpointDownstream, useEndpointCallers, useOracleF
 import { fmtNum, tsLong } from '@/lib/utils';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { EndpointDetail, EndpointSplitValue, EndpointCaller, EndpointFailingTrace } from '@/lib/types';
-import { functionCodeLabel, functionCodeTitle } from '@/lib/oracleFunctionOps';
+import { functionCodeOpSuffix, functionCodeTitle } from '@/lib/oracleFunctionOps';
+import { BusinessCode } from '@/components/coremetry/BusinessCode'; // v0.10.2525 — iş kodları sözlüğü
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 // v0.9.874 (tutarlılık denetimi BT10) — aynı dosyadaki Split ve Callers
@@ -437,7 +438,10 @@ export function SplitSection({ refObj, from, to, env, cluster }: {
                           o ortama daraltır (?env=, Topbar ortam seçicisiyle aynı süzgeç). */}
                       {by === 'deployment.environment' && r.value
                         ? <Link to={withEnvParam(loc.search, r.value)} title={tf('ep.narrowEnv', lang, { v: r.value })}>{r.value}</Link>
-                        : functionCodeLabel(r.value, fnDict)}
+                        : by === 'function_code' && r.value
+                          // v0.10.2525 — "FN1 · Sözlük adı" + Oracle operasyon adı (varsa)
+                          ? <><BusinessCode kind="function" code={r.value} />{functionCodeOpSuffix(r.value, fnDict)}</>
+                          : r.value}
                     </td>
                     <td className="num">{fmtNum(r.calls)}</td>
                     <td className="num">{fmtNum(r.errors)}</td>

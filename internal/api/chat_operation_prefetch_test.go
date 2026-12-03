@@ -90,6 +90,24 @@ func TestOpPrefetchSummaryAndSeed(t *testing.T) {
 	if got := nilP.seed(msgs); len(got) != 1 {
 		t.Error("eşleşme yoksa mesajlar aynen")
 	}
+	if !strings.Contains(sum, "Oracle fonksiyon kodu: SAMP01\n") {
+		t.Errorf("ad yoksa kod aynen:\n%s", sum)
+	}
+	// v0.10.2525 — iş kodları sözlüğü adı kodun yanında (trace açıklamasıyla aynı biçim).
+	p.Codes, p.codeNames = []string{"SAMP01", "SAMP02"}, []string{"Örnek İşlem", ""}
+	if sum := p.summary(); !strings.Contains(sum, "Oracle fonksiyon kodu: SAMP01 (Örnek İşlem), SAMP02\n") {
+		t.Errorf("sözlük adı özette yok:\n%s", sum)
+	}
+	// v0.10.2525 — kod biçimi denetimi (traceBizCode): istek kimliği / serbest metin düşer, ad hizası korunur.
+	p.Codes = []string{"req-7f3a9c2e-41b8-4d1e-9a7b-0c5d", "SAMP02", "iki kelime"}
+	p.codeNames = []string{"Yanlış", "Örnek İki", "Boş"}
+	if sum := p.summary(); !strings.Contains(sum, "Oracle fonksiyon kodu: SAMP02 (Örnek İki)\n") || strings.Contains(sum, "req-7f3a") || strings.Contains(sum, "iki kelime") {
+		t.Errorf("kod biçimine uymayan değer özete girdi:\n%s", sum)
+	}
+	p.Codes, p.codeNames = []string{"req-7f3a9c2e-41b8-4d1e-9a7b-0c5d"}, nil
+	if sum := p.summary(); strings.Contains(sum, "Oracle fonksiyon kodu") {
+		t.Errorf("geçen kod yoksa satır yazılmaz:\n%s", sum)
+	}
 }
 
 func TestMergeErrorsFirst(t *testing.T) {

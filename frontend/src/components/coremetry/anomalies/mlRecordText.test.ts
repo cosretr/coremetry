@@ -118,3 +118,35 @@ describe('kayıt: veri gelmedi', () => {
     expect(recordTimeline(lat(), 'tr')).toContain('banda döndü');
   });
 });
+
+// v0.10.2525 — pod_mem_leak durum satırı UI dilinde: TR sunucu cümlesi aynen,
+// EN olay kanıtının kodlu alanlarından; eşleşen kanıt yoksa sunucu metni.
+describe('kayıt: bellek sızıntısı durum satırı', () => {
+  const would = 'Sinyal kipinde: Problem açılmaz — Problem olurdu (P2: bellek bu hızla limite yaklaşık 2 saatte ulaşır (limitin %91\'i dolu))';
+  const stay = 'Sinyal kipinde: Problem açılmaz — sinyal kalırdı (limit yok: bellek limiti tanımlı değil)';
+  const cap = 'Problem değil, yalnız sinyal — tavan: bu değerlendirmede cluster\'ın Problem kotası doldu';
+  const leak = (summary: string) => lat({ detector: 'pod_mem_leak', evidence: [{ kind: 'status', source: 'pod_mem_leak', summary, independent: false }] });
+  const evOf = (statusLine: string, over: Record<string, unknown>) => JSON.stringify({ statusLine, problem: false, ...over });
+  it.each([
+    ['Problem olurdu', would, { mode: 'signal', wouldProblem: true, wouldPriority: 'P2', usedPct: 91, etaH: 1.7, signalReason: '' },
+      'Signal mode: no Problem is opened — would be a Problem (P2; 91% of the limit used, about 1.7 h to the limit)'],
+    ['sinyal kalırdı', stay, { mode: 'signal', wouldProblem: false, signalReason: 'limit yok' },
+      'Signal mode: no Problem is opened — would stay a signal (no limit)'],
+    ['problem kipinde tavan', cap, { mode: 'problem', wouldProblem: true, wouldPriority: 'P3', signalReason: 'tavan' },
+      'Not a Problem, signal only (cap reached)'],
+  ])('%s: TR aynen, EN kodlu alanlardan', (_n, summary, over, en) => {
+    const r = leak(summary);
+    const evs = [undefined, evOf(summary, over)];
+    expect(evidenceText(r.evidence![0], r, 'x', 'tr', evs).text).toBe(summary);
+    expect(evidenceText(r.evidence![0], r, 'x', 'en', evs).text).toBe(en);
+  });
+  it('eşleşen / tam kanıt yoksa sunucu metni kalır', () => {
+    const r = leak(stay);
+    expect(evidenceText(r.evidence![0], r, 'x', 'en').text).toBe(stay);
+    expect(evidenceText(r.evidence![0], r, 'x', 'en', [evOf('başka sürüm', { mode: 'signal', signalReason: 'limit yok' })]).text).toBe(stay);
+    expect(evidenceText(r.evidence![0], r, 'x', 'en', [evOf(stay, { signalReason: 'limit yok' })]).text).toBe(stay); // mode yok (eski kayıt)
+    expect(evidenceText(r.evidence![0], r, 'x', 'en', ['{bozuk']).text).toBe(stay);
+    const o = lat({ evidence: [{ kind: 'status', source: 'x', summary: stay, independent: false }] });
+    expect(evidenceText(o.evidence![0], o, 'x', 'en', [evOf(stay, { mode: 'signal', signalReason: 'limit yok' })]).text).toBe(stay);
+  });
+});

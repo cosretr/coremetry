@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const api = vi.hoisted(() => ({ resolveBusinessCodes: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ items: [] })) }));
 vi.mock('@/lib/api', () => ({ api }));
 
-import { BusinessCode } from './BusinessCode';
+import { BusinessCode, useBusinessCodeLabels } from './BusinessCode';
 import { codesWithNames } from '@/lib/traceChain';
 
 let host: HTMLDivElement | null = null; let root: Root | null = null;
@@ -54,5 +54,18 @@ describe('BusinessCode', () => {
   it('zincir kartı kodları adlarla yazar (traceChain.codesWithNames)', () => {
     expect(codesWithNames(['MOB', 'WEB'], ['Mobil', ''])).toBe('MOB · Mobil, WEB');
     expect(codesWithNames(['FN1024'])).toBe('FN1024');
+  });
+
+  it('v0.10.2525 — kod listesi: aynı toplu istek, kodlarla aynı sırada adlar ("" = ad yok)', async () => {
+    api.resolveBusinessCodes.mockResolvedValueOnce({ items: [{ kind: 'function', code: 'FNX1', found: true, name: 'Sipariş', stored: 'FNX1' }] });
+    function Line() {
+      const codes = ['FNX1', 'FNX2'];
+      return <span>{codesWithNames(codes, useBusinessCodeLabels('function', codes))}</span>;
+    }
+    const el = render(<Line />);
+    expect(el.textContent).toBe('FNX1, FNX2');
+    await tick();
+    expect(api.resolveBusinessCodes).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toBe('FNX1 · Sipariş, FNX2');
   });
 });

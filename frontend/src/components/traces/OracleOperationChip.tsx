@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import { IdentityChip } from '@/components/ui/IdentityChip'; // v0.10.1514
 import { useOracleFunctionCodes } from '@/lib/queries';
-import type { LogRow, SpanRow, TimeRange } from '@/lib/types';
+import type { LogRow, SpanRow, TimeRange, TraceHeaderCodes } from '@/lib/types';
 import { functionCodeTracesHref } from '@/lib/pivotHref';
 import { useBusinessCodeLabel } from '@/components/coremetry/BusinessCode'; // v0.10.2514 — iş kodları sözlüğü
 import {
-  traceFunctionCodes, exactTraceOperation, pickTraceOperation, oracleOperationTitle,
-  exactOperationTitle, dictionaryOperationHint, traceEntryCodes,
+  exactTraceOperation, pickTraceOperation, oracleOperationTitle,
+  exactOperationTitle, dictionaryOperationHint,
 } from '@/lib/oracleFunctionOps';
 
 // OracleOperationChip — v0.10.1003 (kuyruk: "operasyon adını trace sayfasında
@@ -24,19 +24,25 @@ import {
 // bekler — önce sözlük tahmini çizip sonra kesin ada atlamak, yanlış adı bir
 // an göstermek demek. İstek disiplini: sözlük (kod → ad) TEK paylaşılan istek,
 // 5 dk taze, YALNIZ trace bir fonksiyon kodu taşıyor VE kesin kaynak yoksa.
-export function OracleOperationChip({ spans, pageRange, oracleRows }: {
+//
+// v0.10.2525 — fonksiyon kodları sunucudan (headerCodes.functionCodes; kod
+// biçimi kuralı Go traceBizCode, trace açıklamasıyla tek tanım).
+const NO_CODES: TraceHeaderCodes['functionCodes'] = [];
+
+export function OracleOperationChip({ spans, headerCodes, pageRange, oracleRows }: {
   spans: SpanRow[];
+  headerCodes: TraceHeaderCodes | undefined;
   pageRange: TimeRange;
   oracleRows: LogRow[] | undefined;
 }) {
-  const codes = useMemo(() => traceFunctionCodes(spans), [spans]);
+  const codes = headerCodes?.functionCodes ?? NO_CODES;
   const exact = useMemo(
     () => (oracleRows === undefined ? undefined : exactTraceOperation(oracleRows, spans)),
     [oracleRows, spans]);
   const q = useOracleFunctionCodes(codes.length > 0 && exact === null);
   const pick = useMemo(
-    () => (oracleRows === undefined ? null : pickTraceOperation(oracleRows, spans, q.data)),
-    [oracleRows, spans, q.data]);
+    () => (oracleRows === undefined ? null : pickTraceOperation(oracleRows, spans, codes, q.data)),
+    [oracleRows, spans, codes, q.data]);
   if (!pick) return null;
 
   // v0.10.1514 (trace başlığı A) — her aday/kaynak TEK kimlik çipi (ui/IdentityChip):
@@ -89,8 +95,12 @@ export function OracleOperationChip({ spans, pageRange, oracleRows }: {
 // v0.10.2514 — iş kodları sözlüğü: kodun adı sözlükte varsa çipin nötr ipucu
 // hücresinde ("FN1024 · Sipariş Oluşturma" görünümü); kod hemen çizilir, ad
 // gelince eklenir, yoksa çip bugünkü gibi.
-export function TraceEntryCodes({ spans, pageRange }: { spans: SpanRow[]; pageRange: TimeRange }) {
-  const { functionCode: fc, channelCode: cc } = useMemo(() => traceEntryCodes(spans), [spans]);
+//
+// v0.10.2525 — kodlar sunucuda seçilir (headerCodes; Go trace_header_codes.go,
+// traceBizCode): önyüzde ikinci kural tanımı yok, aynı sıra (kök → giriş → kalan).
+export function TraceEntryCodes({ headerCodes, pageRange }: { headerCodes: TraceHeaderCodes | undefined; pageRange: TimeRange }) {
+  const fc = headerCodes?.function;
+  const cc = headerCodes?.channel;
   const fcName = useBusinessCodeLabel('function', fc?.code);
   const ccName = useBusinessCodeLabel('channel', cc?.code);
   if (!fc && !cc) return null;

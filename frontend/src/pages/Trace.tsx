@@ -44,14 +44,13 @@ import { useCorrelatedLogs, useOracleTraceLogs, spanHasError, traceLogWindow } f
 import { fmtNs, tsLong, tsRel, displaySpanName } from '@/lib/utils';
 import { traceBackHref } from '@/lib/traceBackHref';
 import { SvcBadge } from '@/components/traces/shared';
-import type { ExternalLink, LogRow, SpanRow, TimeRange, TraceAnalysis, TraceLinkCandidate } from '@/lib/types';
+import type { ExternalLink, LogRow, SpanRow, TimeRange, TraceAnalysis, TraceHeaderCodes, TraceLinkCandidate } from '@/lib/types';
 import { TraceWaterfall, TraceServiceBreakdown } from '@/components/TraceWaterfall';
 import { serviceFocus } from '@/lib/traceServiceFocus'; // v0.10.1556
 import { SpanDetail } from '@/components/SpanDetail';
 import { TraceHonesty } from '@/components/traces/TraceHonesty';
 import { OracleOperationChip, TraceEntryCodes } from '@/components/traces/OracleOperationChip';
 import { TraceMeasures } from '@/components/traces/TraceMeasures'; // v0.10.1514
-import { traceFunctionCodes } from '@/lib/oracleFunctionOps';
 // v0.8.550 — this file used to OWN the strongest of the three hand-rolled
 // clipboard copies (it alone fell back when writeText rejected). That
 // version is now lib/clipboard, and the two local functions are gone.
@@ -77,6 +76,7 @@ function TraceDetailInner() {
   const [spans, setSpans] = useState<SpanRow[] | null | undefined>(undefined);
   // v0.10.276 (Dilim 1c) — sunucu analizi (ağaç/kritik yol/öz süre/servis özeti).
   const [analysis, setAnalysis] = useState<TraceAnalysis | undefined>(undefined);
+  const [headerCodes, setHeaderCodes] = useState<TraceHeaderCodes | undefined>(undefined); // v0.10.2525
   // v0.5.208 — "clickhouse" when the trace lives in Coremetry's
   // store, "tempo" when getTrace fell back to the external Tempo
   // backend (Coremetry sampled it out). Drives the small banner
@@ -184,7 +184,7 @@ function TraceDetailInner() {
   // satır, sunucu 30 s önbellek (+ aynı staleTime), CH tarafında trace_id bloom
   // indeksi + LIMIT + max_execution_time; Oracle kaynağı kapalıysa CH'ye hiç
   // gidilmez. Kod taşımayan trace bugünkü gibi yalnız Logs sekmesinde çeker.
-  const traceHasFunctionCodes = useMemo(() => traceFunctionCodes(spans).length > 0, [spans]);
+  const traceHasFunctionCodes = (headerCodes?.functionCodes.length ?? 0) > 0; // v0.10.2525 — sunucu headerCodes
   const oracleWanted = tab === 'logs' || traceHasFunctionCodes;
   const oracleQuery = useOracleTraceLogs(oracleWanted ? id : undefined, { from: logWin?.from, to: logWin?.to, enabled: oracleWanted });
   const oracleRows = useMemo(() => oracleQuery.data?.logs ?? [], [oracleQuery.data]);
@@ -221,6 +221,7 @@ function TraceDetailInner() {
     setSource(undefined);
     setStub(undefined);
     setAnalysis(undefined);
+    setHeaderCodes(undefined);
     const g = raceGuard();
     api.trace(id, g.signal)
       .then(d => {
@@ -231,6 +232,7 @@ function TraceDetailInner() {
         setStub(d.stub);
         setStubReason(d.stubReason);
         setAnalysis(d.analysis);
+        setHeaderCodes(d.headerCodes);
         setSpanCap({ capped: d.spanCapped ?? false, total: d.spanTotal });
       })
       // İptal de reject eder: guard'sız catch, operatörün kendi
@@ -645,8 +647,8 @@ function TraceDetailInner() {
                 sözlüğü etiketli yedek; hiçbiri yoksa hiçbir şey çizilmez (:empty
                 gizler). v0.10.1497 — fonksiyon/kanal kodu çipleri yanında. */}
             <div className="trace-summary__ops" role="list" aria-label={tr('trace.hdr.identity')}>
-              <OracleOperationChip spans={spans} pageRange={range} oracleRows={chipOracleRows} />
-              <TraceEntryCodes spans={spans} pageRange={range} />{/* v0.10.1497 */}
+              <OracleOperationChip spans={spans} headerCodes={headerCodes} pageRange={range} oracleRows={chipOracleRows} />
+              <TraceEntryCodes headerCodes={headerCodes} pageRange={range} />{/* v0.10.1497 */}
             </div>
               <div className="trace-hdr__actrow" data-testid="trace-hdr-actions">
                 <div className="trace-hdr__ask">

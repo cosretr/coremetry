@@ -19,6 +19,7 @@ import { toast } from '@/lib/toast';
 import type { IncidentCase } from '@/lib/types';
 import { Sect } from './detailSections';
 import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2285 — metinler arayüz dilinde (TR aynı)
+import { useBusinessCodeLabels } from '@/components/coremetry/BusinessCode'; // v0.10.2525 — iş kodları sözlüğü
 import { caseSignalLines, categoryLabel, correctnessLabel, defaultCaseCategory, independenceNote } from './incidentCaseView';
 
 export function IncidentCaseCard({ source, sourceId }: { source: 'problem' | 'exception'; sourceId: string }) {
@@ -45,7 +46,9 @@ export function IncidentCaseCard({ source, sourceId }: { source: 'problem' | 'ex
 
 export function CaseSignals({ c }: { c: IncidentCase }) {
   const lang = useLang();
-  const lines = caseSignalLines(c, lang);
+  const fn = useBusinessCodeLabels('function', c.functionCodes);
+  const ch = useBusinessCodeLabels('channel', c.channelCodes);
+  const lines = caseSignalLines(c, lang, { fn, ch });
   if (lines.length === 0) return null;
   return (
     <ul style={{ margin: '0 0 10px', paddingLeft: 18, fontSize: 13, color: 'var(--text2)' }}>

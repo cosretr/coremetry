@@ -28,15 +28,16 @@ export function latestConvState(messages: readonly CosreUIMessage[]): CosreConvS
 }
 
 /** Satır metni: servis · pencere · ortam (+ kodlar / problem). Boşsa ''. */
-export function convStateLine(s: CosreConvState | null): string {
+// v0.10.2525 — names: iş kodları sözlüğü adları ("kanal MOB · Mobil"); yoksa kod aynen.
+export function convStateLine(s: CosreConvState | null, names?: { channel?: string; function?: string }): string {
   if (!s) return '';
   const parts: string[] = [];
   const svc = s.services && s.services.length > 1 ? s.services.join(', ') : s.service;
   if (svc) parts.push(svc);
   if (s.window?.label) parts.push(s.window.label);
   if (s.env) parts.push(s.env);
-  if (s.channelCode) parts.push(`kanal ${s.channelCode}`);
-  if (s.functionCode) parts.push(`fonksiyon ${s.functionCode}`);
+  if (s.channelCode) parts.push(`kanal ${s.channelCode}${names?.channel ? ` · ${names.channel}` : ''}`);
+  if (s.functionCode) parts.push(`fonksiyon ${s.functionCode}${names?.function ? ` · ${names.function}` : ''}`);
   if (s.problem) parts.push(`problem ${s.problem}`);
   if (s.clientIp) parts.push(`istemci ${s.clientIp}`); // v0.10.2356 — S2
   return parts.join(' · ');

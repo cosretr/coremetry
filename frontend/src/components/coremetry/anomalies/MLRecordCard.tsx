@@ -81,7 +81,8 @@ function GroupMembers({ members, leadId }: { members: MLEvent[]; leadId: string 
 
 // v0.10.2371 — `decision`: Problem kapısının gerçek kararı (mlGroupDetail.recordDecision).
 // Kart kanıt sayısından Problem kararı çıkarmaz; karar yalnız kapı damgasından gelir.
-export function MLRecordCard({ rec, actions, groupMembers, leadId = '', chart, decision, decisionChip }: { rec: MLRecordView; actions: ReactNode; groupMembers?: MLEvent[]; leadId?: string; chart?: ReactNode; decision?: RecordDecision; decisionChip?: ReactNode }) {
+// v0.10.2525 — `eventEvidence`: olayın ham kanıt JSON'ları (pod_mem_leak durum satırı UI dilinde).
+export function MLRecordCard({ rec, actions, groupMembers, leadId = '', chart, decision, decisionChip, eventEvidence }: { rec: MLRecordView; actions: ReactNode; groupMembers?: MLEvent[]; leadId?: string; chart?: ReactNode; decision?: RecordDecision; decisionChip?: ReactNode; eventEvidence?: readonly (string | undefined)[] }) {
   const t = useT();
   const lang = useLang();
   const measure = measureLabel(rec, t);
@@ -140,7 +141,7 @@ export function MLRecordCard({ rec, actions, groupMembers, leadId = '', chart, d
         ))}
         {ev.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{t('mlRecord.card.noEvidence')}</p> : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="ml-evidence-rows">
-            {ev.map((e, i) => { const x = evidenceText(e, rec, measure, lang); return (
+            {ev.map((e, i) => { const x = evidenceText(e, rec, measure, lang, eventEvidence); return (
               <li key={`${e.kind}:${i}`} className="flex flex-wrap items-baseline gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm">
                 <Badge variant="outline">{t(KIND_KEY[e.kind] ?? 'mlRecord.kind.other')}</Badge>
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{x.text}</span>

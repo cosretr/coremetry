@@ -273,6 +273,46 @@ func TestSelectSkillsWithState(t *testing.T) {
 	}
 }
 
+// v0.10.2525 — çok turlu zincir (çözücü → plan → durum yazımı): sinyalsiz
+// ara tur ("kaç tane?") devralınan kümeyi aynen yazar, bu yüzden üçüncü
+// turdaki "peki dün?" ilk turun logs kümesini hâlâ taşır; "hatalı olanlar?"
+// kendi sinyaline (problems, health) önceki turun traces kümesini ekler.
+// Başka servise geçen takip devralmaz.
+func TestSkillInheritedAcrossTurns(t *testing.T) {
+	svcs := []string{"basket", "ledger"}
+	chain := func(qs ...string) *skillTurn {
+		now := chatStateNow()
+		var prev ChatContext
+		var st *skillTurn
+		for i, q := range qs {
+			res := resolveChatState(stateResolveIn{Question: q, Prev: prev, HasPrior: i > 0, Now: now, Services: svcs})
+			st = planSkillTurn(skillPlanIn{Mode: "server", Select: skillSelectIn{Question: q}, State: res})
+			prev = res.Next
+			prev.Skills, prev.UpdatedAt = st.stateSkills(), now.UnixNano()
+		}
+		return st
+	}
+	for _, tc := range []struct {
+		name string
+		qs   []string
+		want string
+		inh  bool
+	}{
+		{"ara tur sinyalsiz", []string{"basket loglarında son 1 saatte timeout geçen satırları bul", "kaç tane?", "peki dün?"}, mcptools.SkillLogs, true},
+		{"hatalı olanlar: arama", []string{"ledger'da tenant.tier = gold olan istekleri göster", "hatalı olanlar?"}, mcptools.SkillTraces, true},
+		{"hatalı olanlar: trace listesi", []string{"basket'te son 1 saatteki trace'leri göster", "hatalı olanlar?"}, mcptools.SkillTraces, true},
+		{"başka servis", []string{"basket loglarında timeout geçen satırları bul", "ya ledger?"}, mcptools.SkillLogs, false},
+	} {
+		st := chain(tc.qs...)
+		if got := containsStr(st.Inherited, tc.want); got != tc.inh {
+			t.Errorf("%s: devralınan %v, %s beklenen=%v", tc.name, st.Inherited, tc.want, tc.inh)
+		}
+		if tc.inh && !containsStr(st.Active, tc.want) {
+			t.Errorf("%s: etkin küme %v, %s içermeli", tc.name, st.Active, tc.want)
+		}
+	}
+}
+
 func skillLoad(st *skillTurn, skill string, last bool) map[string]any {
 	content, _, _ := st.serveLoad(copilot.ToolCall{Name: mcptools.LoadSkillToolName, Input: json.RawMessage(`{"skill":"` + skill + `"}`)}, last)
 	var m map[string]any

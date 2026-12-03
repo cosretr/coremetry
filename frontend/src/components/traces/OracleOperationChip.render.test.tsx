@@ -23,7 +23,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
-import type { LogRow, OracleFunctionCodesResponse, SpanRow } from '@/lib/types';
+import type { LogRow, OracleFunctionCodesResponse, SpanRow, TraceHeaderCodes } from '@/lib/types';
 
 const TRX = 'LEND_PERSONAL_WEB_APPLICATIONTRX_EXPRESS_ORDER_PRE_VALIDATE_REST';
 const INQ = 'LEND_PERSONAL_WEB_APPLICATIONINQ_CREDIT_PRODUCT_INFORMATION_REST';
@@ -69,8 +69,10 @@ async function mountNode(node: React.ReactNode): Promise<HTMLElement> {
   });
   return host;
 }
-const mount = (oracleRows: LogRow[] | undefined, sps: SpanRow[] = spans) =>
-  mountNode(<OracleOperationChip spans={sps} pageRange={{ preset: '1h' }} oracleRows={oracleRows} />);
+// v0.10.2525 — fonksiyon kodları sunucudan (GET /api/traces/{id} headerCodes).
+const LNX01: TraceHeaderCodes = { functionCodes: [{ key: 'FUNCTION_CODE', code: 'LNX01' }] };
+const mount = (oracleRows: LogRow[] | undefined, sps: SpanRow[] = spans, hc: TraceHeaderCodes | undefined = LNX01) =>
+  mountNode(<OracleOperationChip spans={sps} headerCodes={hc} pageRange={{ preset: '1h' }} oracleRows={oracleRows} />);
 const cell = (chip: Element, cls: string) => chip.querySelector(`.idchip__${cls}`) as HTMLElement | null;
 
 beforeEach(() => { dictHook.mockClear(); });
@@ -135,7 +137,7 @@ describe('OracleOperationChip (v0.10.1329)', () => {
 
   it("v0.10.1514 — kesin kaynak, fonksiyon kodu yok: ad düz metin (bağlantı yok), kaynak sr-only notta, +N yoksa ipucu hücresi yok", async () => {
     const plain = [sp({ spanId: 'r', attributes: { 'operation.code': TRX } })];
-    const h = await mount([], plain);
+    const h = await mount([], plain, { functionCodes: [] });
     const chip = h.querySelector('[data-op-source]') as HTMLElement;
     expect(chip.dataset.opSource).toBe('span');
     expect(chip.querySelector('a')).toBeNull();
@@ -148,7 +150,7 @@ describe('OracleOperationChip (v0.10.1329)', () => {
     const two = [sp({ spanId: 'r', attributes: { FUNCTION_CODE: 'LNX01', function_code: 'LNX02' } })];
     dict.codes.LNX02 = { ops: ['SECOND_REST'], total: 1 };
     try {
-      const h = await mount([], two);
+      const h = await mount([], two, { functionCodes: [{ key: 'FUNCTION_CODE', code: 'LNX01' }, { key: 'function_code', code: 'LNX02' }] });
       const chips = [...h.querySelectorAll('[data-op-source="dictionary"]')];
       expect(chips.map(c => c.querySelector('.idchip__val')!.textContent)).toEqual([INQ, 'SECOND_REST']);
       expect(chips.every(c => c.getAttribute('role') === 'listitem')).toBe(true);
@@ -158,9 +160,9 @@ describe('OracleOperationChip (v0.10.1329)', () => {
 });
 
 describe('TraceEntryCodes (v0.10.1497; v0.10.1514 kimlik çipi)', () => {
-  const coded = [sp({ spanId: 'r', attributes: { FUNCTION_CODE: 'SXQ0112', channel_code: '060203' } })];
+  const coded: TraceHeaderCodes = { function: { key: 'FUNCTION_CODE', code: 'SXQ0112' }, channel: { key: 'channel_code', code: '060203' }, functionCodes: [] };
   it('FUNCTION bağlantılı (aynı kodun trace\'leri), CHANNEL çip — ikisi de kopyalanır, anahtar yazımı ipucunda', async () => {
-    const h = await mountNode(<TraceEntryCodes spans={coded} pageRange={{ preset: '1h' }} />);
+    const h = await mountNode(<TraceEntryCodes headerCodes={coded} pageRange={{ preset: '1h' }} />);
     const fn = h.querySelector('[data-trace-codes="function"]') as HTMLElement;
     const ch = h.querySelector('[data-trace-codes="channel"]') as HTMLElement;
     expect(fn.textContent).toBe('FUNCTIONSXQ0112⧉');
@@ -178,7 +180,7 @@ describe('TraceEntryCodes (v0.10.1497; v0.10.1514 kimlik çipi)', () => {
   it('v0.10.2514 — sözlükte ad varsa çipin ipucu hücresinde; kod aynen', async () => {
     bizNames.map = { 'function:SXQ0112': 'Sipariş Oluşturma', 'channel:060203': 'Mobil' };
     try {
-      const h = await mountNode(<TraceEntryCodes spans={coded} pageRange={{ preset: '1h' }} />);
+      const h = await mountNode(<TraceEntryCodes headerCodes={coded} pageRange={{ preset: '1h' }} />);
       const fn = h.querySelector('[data-trace-codes="function"]') as HTMLElement;
       const ch = h.querySelector('[data-trace-codes="channel"]') as HTMLElement;
       expect(fn.querySelector('.idchip__val')!.textContent).toBe('SXQ0112');
@@ -186,8 +188,18 @@ describe('TraceEntryCodes (v0.10.1497; v0.10.1514 kimlik çipi)', () => {
       expect(ch.querySelector('.idchip__hint')!.textContent).toBe('Mobil');
     } finally { bizNames.map = {}; }
   });
+  // v0.10.2525 — kod seçimi (biçim denetimi, sıra) sunucuda (Go
+  // trace_header_codes_test.go); çip yalnız sunucunun verdiğini çizer.
+  it('yalnız sunucunun seçtiği kod çizilir; kanal yoksa kanal çipi yok', async () => {
+    const h = await mountNode(<TraceEntryCodes headerCodes={{ function: { key: 'function_code', code: 'FNX1001' }, functionCodes: [] }} pageRange={{ preset: '1h' }} />);
+    expect(h.querySelector('[data-trace-codes="function"] .idchip__val')!.textContent).toBe('FNX1001');
+    expect(h.querySelector('[data-trace-codes="function"]')!.getAttribute('title')).toBe('function_code: FNX1001');
+    expect(h.querySelector('[data-trace-codes="channel"]')).toBeNull();
+  });
   it('kod yoksa hiçbir şey çizilmez', async () => {
-    const h = await mountNode(<TraceEntryCodes spans={[sp({ spanId: 'x' })]} pageRange={{ preset: '1h' }} />);
+    const h = await mountNode(<TraceEntryCodes headerCodes={{ functionCodes: [] }} pageRange={{ preset: '1h' }} />);
     expect(h.textContent).toBe('');
+    const h2 = await mountNode(<TraceEntryCodes headerCodes={undefined} pageRange={{ preset: '1h' }} />);
+    expect(h2.textContent).toBe('');
   });
 });

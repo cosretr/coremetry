@@ -93,6 +93,9 @@ describe('EntityLink', () => {
   });
 
   it('hover kartı 400 ms sonra açılır; hover boyunca ağ isteği 0', async () => {
+    // Kart `lazy`: parça önceden yüklenir, yoksa tam koşuda (tüm işçiler dolu)
+    // dinamik import bekleme payını aşıp testi zamanlamayla düşürüyordu.
+    await import('./EntityHoverCard');
     const fetchSpy = vi.fn(() => Promise.reject(new Error('no network in hover')));
     vi.stubGlobal('fetch', fetchSpy);
     const xhrOpen = vi.spyOn(XMLHttpRequest.prototype, 'open');

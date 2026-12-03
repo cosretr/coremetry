@@ -88,6 +88,7 @@ import type { BriefingLineRef } from './BriefingFeed';
 import { Button } from '@/components/shadcn/button';
 import { Badge } from '@/components/shadcn/badge';
 import { convStateLine, latestConvState, withStateEcho } from './convState';
+import { useBusinessCodeLabel } from '@/components/coremetry/BusinessCode';
 import { CosreSheet } from './CosreSheet';
 import { CosrePageLayout } from '../page/CosrePageLayout';
 import { MessageList } from './MessageList';
@@ -130,7 +131,9 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   const scope = useMemo(() => latestScope(messages), [messages]);
   // v0.10.2325 — konuşma durumu (data-state): salt okunur tek satır + Redis'siz yankı.
   const convState = useMemo(() => latestConvState(messages), [messages]);
-  const stateLine = convStateLine(convState);
+  const stateChName = useBusinessCodeLabel('channel', convState?.channelCode); // v0.10.2525 — iş kodları sözlüğü
+  const stateFnName = useBusinessCodeLabel('function', convState?.functionCode);
+  const stateLine = convStateLine(convState, { channel: stateChName, function: stateFnName });
   // v0.10.1664 (B6) — taslak konuşmanın yuvasında (v1 ile aynı anahtar).
   const composer = useCosreComposerInput(conv.conversationId, ask.page, ask.chipTrace);
   // v2 karşılaması (mockup B, 2026-10-31): hata hapı yok → selam isteği de yok; takım tek kapsam.
