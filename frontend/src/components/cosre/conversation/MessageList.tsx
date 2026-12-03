@@ -36,6 +36,7 @@ import '@/styles/cosreChat.css';
 import { ChatBubble, ChatBubbleSlotsContext, type ChatBubbleSlots } from '@/components/ai/ChatBubble';
 import { MessageNote } from '@/components/ai/EvidenceRelevance';
 import { CosreCorrectButton } from '@/components/ai/CosreCorrectButton'; // CoSRE Faz E
+import { COSRE_LANG } from '@/components/ai/capabilityHints';
 import { AiThinking } from '@/components/ai/AiThinking';
 import { FollowupChips } from '@/components/ai/FollowupChips';
 import type { ChatSendOpts } from '@/components/ai/useChatThread';
@@ -215,6 +216,8 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
   const xid = live ? undefined : turn.exchangeId;
   const slots = useMemo<ChatBubbleSlots>(() => ({
     hideSteps: true,
+    // v0.10.2529 — balonun eylem satırı + AI etiketi sohbetin dilinde (sabit TR).
+    lang: COSRE_LANG,
     // CoSRE Faz E — "Düzelt": açık düzeltme → ekip notu (tık-only kayıt).
     actionsExtra: <>
       {onRegenerate && !live && <RegenerateButton onRegenerate={onRegenerate} />}

@@ -1928,15 +1928,7 @@ func (s *Service) JMXTrend(ctx context.Context, c ClusterConfig, namespace, depl
 	}
 	all := make([]acc, 0, len(series))
 	for _, ser := range series {
-		// Ad = nameLabels'ın DOLU değerleri " · " ile (coalesce: regular DS
-		// data_source, XA DS xa_data_source, pod eklenirse sonuna).
-		var parts []string
-		for _, l := range nameLabels {
-			if v := ser.Metric[l]; v != "" {
-				parts = append(parts, v)
-			}
-		}
-		name := strings.Join(parts, " · ")
+		name := jmxSeriesName(ser.Metric, nameLabels)
 		pts := make([]ValuePoint, 0, len(ser.Values))
 		sum := 0.0
 		for _, pair := range ser.Values {
@@ -1966,6 +1958,20 @@ func (s *Service) JMXTrend(ctx context.Context, c ClusterConfig, namespace, depl
 		out = append(out, NamedSeries{Name: a.name, Points: a.pts})
 	}
 	return out, total, nil
+}
+
+// jmxSeriesName — SAF: JMX trend serisinin adı = nameLabels'ın DOLU
+// değerleri " · " ile (coalesce: regular DS data_source, XA DS
+// xa_data_source, pod eklenirse sonuna). Trace › Metrics DB havuzu hücresi
+// datasource'u bu adla tanır (v0.10.2529 testi: regular / XA / ikisi / yok).
+func jmxSeriesName(labels map[string]string, nameLabels []string) string {
+	var parts []string
+	for _, l := range nameLabels {
+		if v := labels[l]; v != "" {
+			parts = append(parts, v)
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 // NetworkTrend — cluster toplam ağ hızının dakika-bucket trendi

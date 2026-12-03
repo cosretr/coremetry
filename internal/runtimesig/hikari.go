@@ -126,7 +126,34 @@ func readHikari(ctx context.Context, r MetricReader, service string, pods []stri
 	}
 	data, notes, err := readPodsWith(ctx, r, service, p, now, readOpts{keys: keys, noServiceFilter: true,
 		filters: append(append([]chstore.FilterExpr{}, extra...), pf)})
-	return res, data, notes, err
+	if err != nil {
+		// Okunamadı: servisin pod'larında aile var mı bilinmiyor — katalog
+		// çözümü korunur (geçici hata Hikari servisinin grafiklerini düşürmez).
+		return res, data, notes, err
+	}
+	if res = hikariOnPods(res, data); res == nil {
+		return nil, nil, notes, nil
+	}
+	return res, data, notes, nil
+}
+
+// hikariOnPods — SAF (v0.10.2529, operator-reported): Hikari ailesi servise
+// YALNIZ servisin kendi pod'larından en az biri bir hikaricp_ serisi
+// taşıyorsa çözülür. Katalog okuması servis süzgeçsizdir (ListMetricNames
+// service=""): VM'de herhangi bir serviste (ör. Micrometer'lı BFF) Hikari
+// adı varsa her servisin profili db_pool_* "çözüyordu". JBoss / WildFly
+// servisinde bu, Trace › Metrics DB havuzunu VM'ye bağlıyor (boş seri, "—")
+// ve havuzun gerçek kaynağı JMX datasource ailesini (jboss_datasources_
+// pool_*) hiç denemiyordu. Seri yoksa nil: aile bu servis için çözülmedi.
+func hikariOnPods(res []Resolved, data []PodData) []Resolved {
+	for _, d := range data {
+		for _, k := range hikariSignals {
+			if len(d.Series[k]) > 0 {
+				return res
+			}
+		}
+	}
+	return nil
 }
 
 // readHikariFor — Analyze kancası: read=false (kip off) → yalnız katalog
@@ -144,7 +171,20 @@ func readHikariFor(ctx context.Context, r MetricReader, service string, o Analyz
 		for _, m := range infos {
 			cat = append(cat, m.Name)
 		}
-		return ResolveHikari(cat), nil, nil, nil
+		res := ResolveHikari(cat)
+		if len(res) == 0 {
+			return nil, nil, nil, nil
+		}
+		// Kip off'ta da aile servisin pod'larında doğrulanır (hikariOnPods):
+		// TEK sinyal (ilk çözülen, sırada db_pool_active), pod süzgeçli, aynı
+		// 60 dk pencere — serinin kendisi kullanılmaz.
+		pf, _ := HikariPodFilter(o.Pods)
+		data, _, err := readPodsWith(ctx, r, service, Profile{Signals: res}, now, readOpts{keys: []SignalKey{res[0].Signal},
+			noServiceFilter: true, filters: []chstore.FilterExpr{pf}})
+		if err != nil {
+			return res, nil, nil, err
+		}
+		return hikariOnPods(res, data), nil, nil, nil
 	}
 	// Ortam kapsamı Hikari'ye UYGULANMAZ: kapsam runtime metriğinin etiketiyle
 	// çözülür, Hikari serileri o etiketi taşımayabilir (boş grafik olurdu);

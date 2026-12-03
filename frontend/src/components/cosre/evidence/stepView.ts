@@ -128,6 +128,30 @@ export function stepsHeaderLabel(v: StepsView): string {
   return parts.join(' · ');
 }
 
+/** v0.10.2529 — inline akışın TEK özet satırı (neden hariç):
+ *  "7 araç · bütçeden 1 çağrı (+1 bütçe dışı) · 1 kayıttan · 3 tur · 11,3 sn".
+ *  Eskiden başlık sayaçları + stopLine yan yana yazılıyordu; çağrı ve süre iki
+ *  kez çıkıyordu. Üstelik "N çağrı" = data-stop `calls` = modelin araç
+ *  BÜTÇESİNDEN düşen hak (copilot_chat.go maxCalls-callsLeft): sunucunun ön
+ *  topladığı adımlar, öneri / yapıştırılan kimlik turu (birden çok araç, tek
+ *  hak) ve kayıttan / önbellekten karşılananlar düşmez → araç satırındaki
+ *  toplamla tutmuyordu (7 araç / "1 çağrı"). Artık ilk sayı araç satırıyla
+ *  AYNI toplam (görünen adım), bütçe kullanımı adıyla ayrı. */
+export function summaryLine(v: StepsView): string {
+  const c = stepCounts(v);
+  const s = v.stop;
+  const free = s?.free ? ` (${tf('cosre.steps.free', COSRE_LANG, { n: s.free })})` : '';
+  const parts = [tf('cosre.steps.tools', COSRE_LANG, { n: v.steps.length })];
+  if (s) parts.push(`${tf('cosre.steps.budgetCalls', COSRE_LANG, { n: s.calls })}${free}`);
+  if (c.record) parts.push(tf('cosre.steps.fromRecord', COSRE_LANG, { n: c.record }));
+  if (c.cache) parts.push(tf('cosre.steps.fromCache', COSRE_LANG, { n: c.cache }));
+  if (c.skipped) parts.push(tf('cosre.steps.skipped', COSRE_LANG, { n: c.skipped }));
+  if (s) parts.push(T.rounds(s.rounds));
+  const elapsed = s?.elapsed_ms ?? v.totalMs;
+  if (elapsed > 0) parts.push(fmtMsTR(elapsed));
+  return parts.join(' · ');
+}
+
 /** v0.10.1710 — args nesnesi → `k=v · k=v` (string olduğu gibi, gerisi JSON); yoksa argsText. */
 export function inputsLine(args: Rec, argsText: string | undefined): string | undefined {
   const keys = Object.keys(args);

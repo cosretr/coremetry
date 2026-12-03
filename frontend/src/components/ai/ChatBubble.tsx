@@ -57,6 +57,7 @@ import { AiThinking } from './AiThinking'; // v0.10.1384 — tek tip "düşünü
 import { useTypewriter } from './useTypewriter'; // v0.10.1384 — büyük parçada hızlı yazma efekti
 import { ExplainBody } from './ExplainBody'; // v0.10.1400 — açıklama turu ✨ Explain anatomisiyle
 import { AiGeneratedMark } from './AiGeneratedMark'; // wave 3 — AI içeriği etiketi
+import { chatLinkLabel } from './chatLinkLabel'; // v0.10.2529 — çipteki sekme adı arayüzdekiyle aynı
 import { EvidenceRow } from './EvidenceRow'; // v0.10.1400 — kanıt trace satırları
 import { explainEvidence, explainRenderer } from './explainTurn';
 import { ChartsSignalsCard } from './ChartsSignalsCard'; // v0.10.1407 — charts açıklama turu kartı
@@ -65,7 +66,7 @@ import { MetricPanelCard } from './MetricPanelCard'; // v0.10.1435 — panel aç
 import { CodeStatusNote } from '../CodeStatusNote'; // v0.10.1406 — kod turunun durum satırı (✨ düğmesiyle aynı)
 import { CodeSourceFooter } from './CodeSourceFooter'; // v0.10.1406 — kod turunun kaynak satırı
 import { emitAiEvidence, scrollToAttr } from './aiEvents';
-import { t, tf, useLang, useT, currentLang, agoLang } from '@/lib/i18n'; // dilim 2 — balon metni arayüz dilinde (chatB.*); arşiv notu agoLang
+import { t, tf, useLang, useT, currentLang, agoLang, type Lang } from '@/lib/i18n'; // dilim 2 — balon metni arayüz dilinde (chatB.*); arşiv notu agoLang
 
 // ChatBubble — bir sohbet turunun ÇİZİMİ. v0.9.479'da CopilotChat.tsx'ten
 // buraya taşındı: AI çekmecesi içindeki sohbet (AIDrawer) aynı balonu
@@ -108,6 +109,10 @@ export interface ChatBubbleSlots {
   hideSteps?: boolean;
   /** Tamamlanmış cevabın eylem satırı (Kopyala'nın yanı). */
   actionsExtra?: ReactNode;
+  /** v0.10.2529 — balonun dili (eylem satırı, AI etiketi). CoSRE v2 sohbeti
+   *  sabit Türkçe (COSRE_LANG); yoksa arayüz dili. Operatör ekranında "Copy",
+   *  "Regenerate", "AI-generated" Türkçe sohbette İngilizce çıkıyordu. */
+  lang?: Lang;
 }
 export const ChatBubbleSlotsContext = createContext<ChatBubbleSlots>({});
 
@@ -1018,7 +1023,9 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
   const isUser = turn.role === 'user';
   const navigate = useNavigate();
   const loc = useLocation(); // v0.10.542 — aksiyon görünürlüğü/uygulaması açık sayfaya göre
-  const lang = useLang();
+  const { actionsExtra, hideSteps, lang: slotLang } = useContext(ChatBubbleSlotsContext); // v0.10.1659 · v0.10.1710 · v0.10.2529
+  const uiLang = useLang();
+  const lang = slotLang ?? uiLang;
   const [copied, setCopied] = useState(false);
   // v0.10.161 — açık kanıt kimliği (d.i): çip şeridi ve şeffaflık paneli paylaşır.
   const [evId, setEvId] = useState<number | null>(null);
@@ -1031,7 +1038,6 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
   // CoSRE öğrenme Faz 2 — örtük olumlu sinyal (kopya, link, kanıt, not);
   // balon başına tür başına bir kez (tekrar tık ağırlığı şişirmesin).
   const signal = useCosreSignal(turn.exchangeId);
-  const { actionsExtra, hideSteps } = useContext(ChatBubbleSlotsContext); // v0.10.1659 · v0.10.1710
   // v0.10.1384 — yazma efekti: yalnız canlı turun BÜYÜK parçası (arrivedAt;
   // arşiv/geri yükleme taşımaz). Kartlar, kopya, takip çipleri TAM metinle
   // (turn.*) hemen çizilir; yalnız gövde metni açılır. Dibe yapışma: balon.
@@ -1135,7 +1141,7 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
             {/* i18n-exempt: product name */}
             <img src="/favicon.svg" width={14} height={14} alt="" draggable={false} /> CoSRE
           </span>
-          <AiGeneratedMark />{/* wave 3 — AI içeriği etiketi (tek bileşen) */}
+          <AiGeneratedMark lang={lang} />{/* wave 3 — AI içeriği etiketi (tek bileşen) */}
         </div>
       )}
       <div onClick={onBodyClick} className="cm-msg-ai" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
@@ -1321,11 +1327,11 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
           {effLinks.map((l, i) => (
             /^https?:/i.test(l.href) ? (
               <a key={i} href={l.href} target="_blank" rel="noopener noreferrer" className="ai-link" title={l.href}>
-                🔗 {l.label}
+                🔗 {chatLinkLabel(l.label, lang)}
               </a>
             ) : (
               <Link key={i} to={l.href} className="ai-link" title={l.href} {...linkProps}>
-                ↗ {l.label}
+                ↗ {chatLinkLabel(l.label, lang)}
               </Link>
             )
           ))}

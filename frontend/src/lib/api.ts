@@ -3730,6 +3730,11 @@ export const api = {
   // sonuna kadar okunduğunu söyler (dürüst-boş).
   exceptionGroupSamples: (fingerprint: string, limit = 10) =>
     get<{ samples: ExceptionSample[]; scanned: number; scanCapped: boolean; windowExhausted?: boolean } | null>(`/api/exception-groups/${fingerprint}/samples?limit=${limit}`),
+  // v0.10.2529 — tam oluşum listesi (sayfalı, en yeni önce; imleç before + beforeId).
+  exceptionGroupSamplePage: (fingerprint: string, p: { before?: number; beforeId?: string; limit?: number; traced: boolean }, signal?: AbortSignal) =>
+    get<import('./types').ExceptionSamplePage>(`/api/exception-groups/${encodeURIComponent(fingerprint)}/samples-page?${qs({
+      before: p.before ? String(p.before) : undefined, beforeId: p.beforeId, limit: p.limit ? String(p.limit) : undefined, traced: p.traced ? '1' : '0',
+    })}`, signal),
   // v0.10.138 — hata grubunun pod/node dağılımı (entity katmanı; 404 disabled → panel gizli).
   exceptionGroupPods: (fingerprint: string, signal?: AbortSignal) =>
     get<import('./types').ExceptionPodsResponse>(`/api/exception-groups/${encodeURIComponent(fingerprint)}/pods`, signal),

@@ -34,8 +34,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
     },
   };
 });
-vi.mock('@/components/viz/TimeSeriesPanel', () => ({
-  TimeSeriesPanel: ({ onExpandClick }: { onExpandClick?: () => void }) => (
+// v0.10.2529 — kartlar Overview primitifi CorePanelMulti ile çizilir.
+vi.mock('@/components/chart/corePanelEntry', () => ({
+  CorePanelMulti: ({ onExpandClick }: { onExpandClick?: () => void }) => (
     <div data-testid="tsp" data-expand={onExpandClick ? '1' : '0'} onClick={onExpandClick} />
   ),
 }));

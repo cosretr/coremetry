@@ -39,16 +39,17 @@ import {
 import { OperationCardSection } from '@/pages/endpoints/OperationCardSection';
 import { MetricREDStrip, MetricCharts } from '@/pages/endpoints/MetricModeSections';
 import { Spinner } from '@/components/Spinner';
-import { epLabel, parseEpId, parsePodId, scopeIds, type TrioTab } from './model';
+import { epLabel, parseEpId, parsePodId, scopedClusters, scopeIds, type TrioTab } from './model';
 import type { TrioNav } from './nav';
 import { useClusterRef, useEndpointSplit, useOpenProblems, useServiceMeta, useServicePods, useTrioWindow, useEndpointRed, useServiceRed } from './data';
 import { healthFromProblems } from './health';
 import type { PodRowT, RedRowT } from './columns';
 import { podPanel, podRowsFromSplit, redPanel } from './rows';
 import { Card, Note, RedMetricPanels, StackList, TrioFrame, type PanelView, type StackLine } from './frame';
-import { ChangesTab, LogsTab, ProblemsTab, TracesTab, logPanel, rolloutRegions, tracePanel, useAnnotations } from './tabs';
+import { ChangesTab, LogsTab, ProblemsTab, TracesTab, logPanel, rolloutRegions, useAnnotations } from './tabs';
 import { durText, pctText, rateText, PodTable, RedTable } from './tables';
 import { useS } from './i18n';
+import { entityLogsHref } from './headLinks';
 
 // Klasik EndpointDetail'in adres parametreleri (yeni görünümde de adreste; paylaşılan bağlantı aynı kapsamı açar).
 const EP_SPEC = urlSpec({
@@ -121,7 +122,9 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
   const podRowsAll: PodRowT[] = useMemo(() => podRowsFromSplit(split.data?.values ?? [], svcPods.data?.pods ?? [], w.windowSec), [split.data, svcPods.data, w.windowSec]);
   const podRows = podKey ? podRowsAll.filter(r => r.name === podKey.pod) : podRowsAll;
   const svcRow: RedRowT = { id: service, name: service, rps: svcRed.win.rps, errPct: svcRed.win.errPct, avgMs: svcRed.win.avgMs, p95Ms: svcRed.win.p95Ms, trend: svcRed.p95[0]?.points.map(p => p.value) ?? svcRed.p50[0]?.points.map(p => p.value) ?? null };
-  const cluster = svcPods.data?.pods?.[0]?.cluster ?? null;
+  // v0.10.2529 — başlık meta satırı: cluster çiplerinin kaynağı (servisin pencerede görülen cluster'ları);
+  // ?cluster= / pod çipi tek cluster'a daraltır. Önceden ilk pod'un cluster'ı tek başına yazılıyordu.
+  const headClusters = scopedClusters(clusterOptions.length ? clusterOptions : (svcPods.data?.pods ?? []).map(p => p.cluster), [podKey?.cluster, scopeCluster]);
   const name = epLabel(state.id);
 
   const aiSubject = useMemo<AISubject | null>(() => {
@@ -179,8 +182,9 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
       );
       case 'problem': return (
         <>
-          <ProblemsTab health={health} kind="endpoint" />
+          {/* v0.10.2529 — servis sayfasıyla aynı sıra: exception'lar en üstte. */}
           {detail && <ExceptionsSection detail={detail} />}
+          <ProblemsTab health={health} kind="endpoint" />
         </>
       );
       case 'trace': return (
@@ -217,7 +221,6 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
   const panel = (p: string): PanelView | null => {
     const i = p.indexOf(':');
     const k = p.slice(0, i), v = p.slice(i + 1);
-    if (k === 'trace') return tracePanel(nav, v, s('col.trace'), podKey?.pod);
     if (k === 'log') return logPanel(nav, v, s('col.msg'));
     if (k === 'pod') { const r = podRowsAll.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
     if (k === 'svc') return redPanel(nav, 'service', svcRow, w.windowSec, s('kind.service'));
@@ -229,7 +232,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
       <TrioFrame nav={nav} range={w.range} xRange={w.xRange} setRange={w.setRange} env={w.env} red={red} regions={regions}
         redEmpty={s('e.nometric')}
         head={{
-          name, health, owner: meta.data?.ownerTeam, cluster,
+          name, health, owner: meta.data?.ownerTeam, clusters: headClusters,
           kpis: [
             { label: s('m.req'), value: rateText(red.win.rps, lang) },
             { label: s('m.err'), value: pctText(red.win.errPct, lang), tone: errorTone(red.win.errPct) },
@@ -252,8 +255,11 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
               )}
             </>
           ),
+          // v0.10.2529 — Logs / Traces sayfası düğmeleri. Loglarda route alanı yok: Logs servis (+ ortam /
+          // cluster, pod çipi varsa pod) kapsamlı; Traces endpoint kimliğiyle süzülü (önceki "Traces page").
+          tracesHref: tracesLink({ ...refObj, entry: key.entry }, w.range, w.env, scopeCluster),
+          logsHref: entityLogsHref({ window: w.range, service, cluster: podKey?.cluster || scopeCluster, env: w.env, pod: podKey?.pod }),
           extraLinks: [
-            { label: s('ln.traces'), href: tracesLink({ ...refObj, entry: key.entry }, w.range, w.env, scopeCluster) },
             { label: s('ln.service'), href: serviceHref(service, { range: w.range, env: w.env }) },
           ],
         }}

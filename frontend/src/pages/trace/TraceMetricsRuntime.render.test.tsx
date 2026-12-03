@@ -41,6 +41,8 @@ const m = vi.hoisted(() => ({
   resolved: {} as Record<string, RuntimeResolvedSignal[]>,
   wl: {} as Record<string, string>,
   unmapped: new Set<string>(),
+  /** v0.10.2529 — datasource başına (kullanımdaki, available); null = varsayılan iki havuz. */
+  ds: null as null | { name: string; use: number; avail: number }[],
   calls: { prof: [] as string[], mq: [] as string[], jmxMetrics: [] as string[], jmxTrend: [] as string[], paths: [] as number[] },
 }));
 const stubs = vi.hoisted(() => ({ panel: null as null | Record<string, unknown> }));
@@ -109,6 +111,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
         const series = metric === 'jvm_memory_bytes_used' ? one(256 * MiB)
           : metric === 'jvm_memory_limit_bytes' ? one(1 * GiB)
           : metric === 'jvm_gc_collection_seconds_sum' ? one(0.03)
+          : m.ds ? m.ds.map(d => ({ name: d.name, points: sec(metric.includes('available') ? d.avail : d.use) }))
           : metric.includes('in_use')
             ? [{ name: 'OrdersDS', points: sec(7) }, { name: 'AuditDS', points: sec(2) }]
             : [{ name: 'OrdersDS', points: sec(3) }, { name: 'AuditDS', points: sec(8) }];
@@ -212,7 +215,7 @@ afterEach(() => {
   act(() => { root?.unmount(); });
   host?.remove();
   root = null; host = null;
-  m.profiles = {}; m.jmx = {}; m.resolved = {}; m.wl = {}; m.unmapped = new Set();
+  m.profiles = {}; m.jmx = {}; m.resolved = {}; m.wl = {}; m.unmapped = new Set(); m.ds = null;
   for (const k of Object.keys(m.calls) as (keyof typeof m.calls)[]) m.calls[k].length = 0;
   stubs.panel = null;
   __resetEscLayers();
@@ -391,5 +394,42 @@ describe('Trace › Metrics — JBoss / JMX ailesi (v0.10.2517)', () => {
     const el = await mount('?id=tr-rt&tab=metrics&mpod=-', SPANS2);
     expect(m.calls.jmxMetrics).toEqual(['zone-a/shop/ledger-core']);
     expect(cells(el, P_STS)).toEqual(['—', '—', '—']);
+  });
+});
+
+// v0.10.2529 — operator-reported: JBoss pod'unda birden çok (regular + XA)
+// datasource; başlık en meşgul havuzun kullanımı (in_use / (in_use +
+// available), servis sağlık kontrolüyle aynı tanım), grafik datasource
+// başına çizgi (en çok 5), havuzlar toplanmaz. Seri yoksa dürüst boş durum.
+describe('Trace › Metrics — JBoss datasource havuzu (v0.10.2529)', () => {
+  it('çok datasource: başlık en yüksek kullanım oranlı havuz, çizgiler oran sırasıyla en çok 5', async () => {
+    jbossFixture();
+    m.ds = [
+      { name: 'BigPoolDS', use: 5, avail: 45 },     // %10 — adet en büyük
+      { name: 'PaymentsXADS', use: 3, avail: 1 },   // %75 — en meşgul
+      { name: 'AuditDS', use: 0, avail: 10 },
+      { name: 'ReportsXADS', use: 1, avail: 3 },    // %25
+      { name: 'CacheDS', use: 2, avail: 2 },        // %50
+      { name: 'ArchiveXADS', use: 0, avail: 4 },
+      { name: 'BatchDS', use: 1, avail: 9 },        // %10
+    ];
+    const el = await mount(`?id=tr-rt&tab=metrics&mpod=${P_CORE}`, SPANS2);
+    expect(cells(el, P_CORE)[2]).toBe('3/4');
+    const rt = stubs.panel?.runtime as { charts: { id: string; cell: { kind: string; label?: string }; lines: { label: string }[]; ref: number | null }[] };
+    const db = rt.charts.find(c => c.id === 'db')!;
+    expect(db.cell.label).toBe('PaymentsXADS');
+    expect(db.lines.map(l => l.label)).toEqual(['PaymentsXADS', 'CacheDS', 'ReportsXADS', 'BigPoolDS', 'BatchDS']);
+    expect(db.ref).toBeNull(); // çok çizgide tek "max" çizgisi yok
+  });
+
+  it('datasource serisi yoksa hücre "—", grafik çizgisiz (boş durum), sıfır uydurulmaz', async () => {
+    jbossFixture();
+    m.ds = [];
+    const el = await mount(`?id=tr-rt&tab=metrics&mpod=${P_CORE}`, SPANS2);
+    expect(cells(el, P_CORE)).toEqual(['%25', '%3', '—']);
+    const rt = stubs.panel?.runtime as { charts: { id: string; cell: { kind: string }; lines: unknown[] }[] };
+    const db = rt.charts.find(c => c.id === 'db')!;
+    expect(db.cell.kind).toBe('nodata');
+    expect(db.lines).toEqual([]);
   });
 });

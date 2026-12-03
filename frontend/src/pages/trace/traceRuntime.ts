@@ -78,6 +78,18 @@ export function jmxDsPick(names: string[] | null | undefined): { use?: string; a
   return { use: find('in_use_count') ?? find('active_count'), avail: find('available_count') };
 }
 
+/** JMX datasource satırı: kullanımdaki (in_use, yoksa active) seri + trace anı değeri + tavan (kullanımdaki + available). */
+export interface JmxDsRow { name: string; series: RtSeries; v: number | null; max: number | null; peak: number }
+
+/** SAF — v0.10.2529: datasource'lar en meşgulden: kullanım oranı
+ *  in_use / (in_use + available) — mcptools DatasourcePoolsFrom (servis
+ *  sağlık kontrolü) ile AYNI tanım; oran yoksa (available serisi yok) adet,
+ *  sonra pencere tepesi. Havuzlar TOPLANMAZ (her havuzun tavanı ayrı). */
+export function jmxDsRank(rows: JmxDsRow[]): JmxDsRow[] {
+  const ratio = (r: JmxDsRow) => (r.v != null && r.max != null && r.max > 0 ? r.v / r.max : -1);
+  return [...rows].sort((a, b) => ratio(b) - ratio(a) || (b.v ?? -1) - (a.v ?? -1) || b.peak - a.peak);
+}
+
 /** SAF — YEDEK: pod'un JMX iş yükü (Deployment = ReplicaSet adı − son hash
  *  parçası; ReplicaSet k8s.replicaset.name'den ya da pod adının hash
  *  biçiminden). v0.10.2517 — önce varlık katmanının iş yükü (`wl:` ebeveyni,

@@ -13,13 +13,13 @@ import { endpointScope, httpQueries, windowQueries, scalarOf, seriesLabels, famO
 import { useHttpPromql, useRedFamily, sectionEnvScope, useRouteExclusions } from '@/lib/queries/httpMetrics';
 import { httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { pickFamilySection, metricRedFamilyParam, type RedFamilyView } from '@/lib/redFamily';
-import type { RedFamilyId, RedFamilySpec } from '@/lib/redFamily';
 import { redHasServiceSeries } from '@/lib/metricRedSeries';
 import { entryLatencyDSL, envDSL } from '@/lib/entrySpans';
 import { bucketsToSeries } from '@/pages/endpoints/series';
 import { endpointSearchHint } from '@/pages/endpoints/endpointParam';
 import type { EndpointRow, EntityClusterInfo, EntityTrioPodResponse, Problem, ServicePodRow, SpanMetricSeries, TimeRange } from '@/lib/types';
 import { useEntityEnabled } from '@/lib/queries';
+import { POD_METRIC_LABELS } from '@/lib/podIdentity';
 import { epId, podId, type EndpointKey, type PodKey } from './model';
 
 // ── pencere ──
@@ -83,27 +83,44 @@ export interface RedSeries {
   win: RedWindow;
   source: 'vm' | 'pod-seen' | 'span';
   /** Klasik kaynak seçiminin sonucu ve nedeni (ⓘ / kaynak seçici). */
-  src?: { value: RedSrc; why: RedSrcWhy; forced: boolean };
+  src?: { value: RedSrc; why: RedSrcWhy; forced: boolean; podSel?: string };
   /** Şeridin uygulayamadığı kapsam (ör. pod sayfasında endpoint çipi). */
   unapplied?: string[];
 }
 const scale = (ss: SpanMetricSeries[] | null | undefined, k: number): SpanMetricSeries[] =>
   (ss ?? []).map(s => ({ ...s, points: s.points.map(p => ({ time: p.time, value: p.value * k })) }));
 
-export function useVmRed(p: { service: string; route?: string; method?: string; family?: 'grpc'; extraSel?: string; enabled: boolean }, w: { from: number; to: number; env: string; windowSec: number }): RedSeries {
+/** Pod kimlik adayı: metrik etiketi + eşleyici (lib/podIdentity sırası). */
+export interface PodSelCandidate { label: string; sel: string }
+const NO_CANDS: readonly PodSelCandidate[] = [];
+
+export function useVmRed(p: { service: string; route?: string; method?: string; family?: 'grpc'; extraSel?: string; podCandidates?: readonly PodSelCandidate[]; enabled: boolean }, w: { from: number; to: number; env: string; windowSec: number }): RedSeries & { podLabel?: { label: string | null; pending: boolean } } {
   const fam = useRedFamily(p.service, w.env, '', w.to, p.enabled && !!p.service);
   const routeExclude = useRouteExclusions();
   // Klasik EndpointDetail: ?family=grpc → gRPC ailesi; yoksa servisin birincil ailesi.
   const sec = pickFamilySection(fam, p.family);
   const envScope = sectionEnvScope(sec, fam, w.env, '');
-  const items = useMemo(() => {
-    if (!p.service) return [];
-    // Ek eşleyici (pod kimliği) ortam eşleyicisinin yanına girer: lib/httpMetrics'e (giriş
-    // paketinin önyükleme haritası) dokunmadan aynı üreticiler; yoksa sorgu bayt bayt eski.
-    const envSel = [envScope.envSel, p.extraSel].filter(Boolean).join(', ') || undefined;
-    const sc: HttpScope = p.route !== undefined
+  // Ek eşleyici (pod kimliği) ortam eşleyicisinin yanına girer: lib/httpMetrics'e (giriş
+  // paketinin önyükleme haritası) dokunmadan aynı üreticiler; yoksa sorgu bayt bayt eski.
+  const scOf = useMemo(() => (extra?: string): HttpScope => {
+    const envSel = [envScope.envSel, extra].filter(Boolean).join(', ') || undefined;
+    return p.route !== undefined
       ? endpointScope({ service: p.service, route: p.route, method: p.method, envSel, family: sec.family })
       : { app: p.service, envSel, family: sec.family, routeExclude };
+  }, [p.service, p.route, p.method, envScope.envSel, sec.family, routeExclude]);
+  const on = p.enabled && fam.ready && httpEnvScopeReady(envScope);
+  // v0.10.2529 — pod kimlik etiketi YOKLAMASI: adaylar (host_name → k8s_pod_name →
+  // service_instance_id) pencere toplamıyla paralel sorulur; seri döndüren İLK aday seçilir.
+  const cands = p.podCandidates ?? NO_CANDS;
+  const probeItems = useMemo(() => cands.map((c, i) => ({ id: `probe${i}`, expr: windowQueries(scOf(c.sel), w.windowSec).total, instant: true })), [cands, scOf, w.windowSec]);
+  const probe = useHttpPromql(probeItems, { from: w.from, to: w.to }, on && cands.length > 0);
+  const probePending = cands.length > 0 && (!on || cands.some((_, i) => probe.pending(`probe${i}`)));
+  const chosen = cands.length === 0 ? -1 : probePending ? -1 : cands.findIndex((_, i) => (scalarOf(probe.data[`probe${i}`]) ?? 0) > 0);
+  const extra = cands.length ? (chosen >= 0 ? cands[chosen].sel : undefined) : p.extraSel;
+  const noPodSeries = cands.length > 0 && !probePending && chosen < 0;
+  const items = useMemo(() => {
+    if (!p.service) return [];
+    const sc = scOf(extra);
     const tab = httpQueries(sc, w.windowSec);
     const wq = windowQueries(sc, w.windowSec);
     return [
@@ -116,21 +133,21 @@ export function useVmRed(p: { service: string; route?: string; method?: string; 
       { id: 'wP95', expr: wq.p95, instant: true },
       { id: 'wAvg', expr: wq.avg, instant: true },
     ];
-  }, [p.service, p.route, p.method, p.extraSel, envScope.envSel, sec.family, routeExclude, w.windowSec]);
-  const on = p.enabled && fam.ready && httpEnvScopeReady(envScope);
-  const res = useHttpPromql(items, { from: w.from, to: w.to }, on);
+  }, [p.service, scOf, extra, w.windowSec]);
+  const res = useHttpPromql(items, { from: w.from, to: w.to }, on && !probePending && !noPodSeries);
   const total = scalarOf(res.data.wTotal);
   const errs = scalarOf(res.data.wErr5);
   const p95 = scalarOf(res.data.wP95);
   const avg = scalarOf(res.data.wAvg);
   const fin = (v: number | null) => (v != null && Number.isFinite(v) ? v : null);
-  const pending = !p.enabled ? false : (!fam.ready || ['rps', 'wTotal'].some(id => res.pending(id)));
+  const pending = !p.enabled ? false : (!fam.ready || probePending || (!noPodSeries && ['rps', 'wTotal'].some(id => res.pending(id))));
   const error = !!res.error('rps');
   const rps = res.data.rps ?? [];
-  const state: RedSeries['state'] = pending ? 'pending' : error ? 'error'
+  const state: RedSeries['state'] = pending ? 'pending' : noPodSeries ? 'nometric' : error ? 'error'
     : (fam.state === 'unknown' || (rps.length === 0 && (total == null || total === 0))) ? 'nometric' : 'ok';
   return {
     state, source: 'vm',
+    ...(cands.length ? { podLabel: { label: chosen >= 0 ? cands[chosen].label : null, pending: probePending } } : {}),
     rps, errPct: scale(res.data.err5, 100), p95: scale(res.data.p95, 1000), p50: scale(res.data.p50, 1000),
     win: {
       rps: total != null ? total / w.windowSec : null,
@@ -219,16 +236,7 @@ export function useServiceRed(service: string, forced: '' | 'span' | 'metric', w
   // Klasik Overview kipi: aile 'spans' olsa da önce /metric-red'e bakar; seri yoksa span.
   const pick = pickRedSrc({ forced, fam: fam.state === 'known' ? { state: 'known', source: 'http' as const } : fam, metricEmpty: forced ? false : metricEmpty });
   const vmWin = useVmRed({ service, enabled: enabled && pick.value === 'metric' }, w);
-  const spanQ = useQuery({
-    queryKey: ['trio-svc-entry-red', service, w.from, w.to, w.env],
-    queryFn: () => api.spanMetricBatch({
-      from: w.from, to: w.to, maxDataPoints: 300, rateWindow: 180,
-      dsl: entryLatencyDSL(service) + envDSL(w.env),
-      aggs: [{ name: 'rate', agg: 'rate' }, { name: 'error_rate', agg: 'error_rate' }, { name: 'p95', agg: 'p95', field: 'duration_ms' }, { name: 'p50', agg: 'p50', field: 'duration_ms' }, { name: 'avg', agg: 'avg', field: 'duration_ms' }],
-    }),
-    select: (d: { series: Record<string, SpanMetricSeries[] | null> }) => d.series,
-    enabled: enabled && pick.value === 'span', staleTime: 30_000,
-  });
+  const spanRed = useEntrySpanRed(entryLatencyDSL(service) + envDSL(w.env), enabled && pick.value === 'span', w);
   const src = { value: pick.value, why: pick.why, forced: !!forced };
   const empty: RedSeries = { state: 'pending', source: 'vm', rps: [], errPct: [], p95: [], p50: [], win: { rps: null, errPct: null, p95Ms: null, avgMs: null }, src };
   if (pick.value === 'pending') return empty;
@@ -237,6 +245,27 @@ export function useServiceRed(service: string, forced: '' | 'span' | 'metric', w
     return { ...vmWin, src, state: metricQ.isPending ? 'pending' : vmWin.state === 'pending' ? 'ok' : vmWin.state,
       rps: ser.rate ?? [], errPct: ser.error_rate ?? [], p95: ser.p95 ?? [], p50: ser.p50 ?? [] };
   }
+  return { ...spanRed, src };
+}
+
+/** SAF — giriş span RED isteği: servis Overview'un span kaynaklı grafikleriyle AYNI bütçe
+ *  (300 nokta, 180 sn kayan hız penceresi; adım sunucuda pencereden). v0.10.2529: pod yedeği de bunu kullanır. */
+export function entrySpanBatchParams(dsl: string, w: { from: number; to: number }) {
+  return {
+    from: w.from, to: w.to, maxDataPoints: 300, rateWindow: 180, dsl,
+    aggs: [{ name: 'rate', agg: 'rate' as const }, { name: 'error_rate', agg: 'error_rate' as const }, { name: 'p95', agg: 'p95' as const, field: 'duration_ms' }, { name: 'p50', agg: 'p50' as const, field: 'duration_ms' }, { name: 'avg', agg: 'avg' as const, field: 'duration_ms' }],
+  };
+}
+
+/** Giriş span RED'i (servis Overview span kipi; v0.10.2529'dan beri pod yedeği de). Hızlar örneklenmiş
+ *  span'lerden, düzeltmesiz. */
+export function useEntrySpanRed(dsl: string, enabled: boolean, w: { from: number; to: number }): RedSeries {
+  const spanQ = useQuery({
+    queryKey: ['trio-entry-red', dsl, w.from, w.to],
+    queryFn: () => api.spanMetricBatch(entrySpanBatchParams(dsl, w)),
+    select: (d: { series: Record<string, SpanMetricSeries[] | null> }) => d.series,
+    enabled, staleTime: 30_000,
+  });
   const ser = spanQ.data ?? {};
   const rate = ser.rate ?? [], er = ser.error_rate ?? [], avg = ser.avg ?? [];
   // Pencere değerleri serilerden: istek = ortalama hız; hata = hız ağırlıklı; süre = hız ağırlıklı ORTALAMA (yüzdelik değil).
@@ -246,7 +275,7 @@ export function useServiceRed(service: string, forced: '' | 'span' | 'metric', w
   const errW = wsum ? rp.reduce((a, p) => a + p.value * (at(ep, p.time) ?? 0), 0) / wsum : null;
   const avgW = wsum ? rp.reduce((a, p) => a + p.value * (at(ap, p.time) ?? 0), 0) / wsum : meanOf(avg);
   return {
-    state: spanQ.isPending ? 'pending' : spanQ.isError ? 'error' : rp.length ? 'ok' : 'nometric', source: 'span', src,
+    state: spanQ.isPending ? 'pending' : spanQ.isError ? 'error' : rp.length ? 'ok' : 'nometric', source: 'span',
     rps: rate, errPct: er, p95: ser.p95 ?? [], p50: ser.p50 ?? [],
     win: { rps: meanOf(rate), errPct: errW, p95Ms: null, avgMs: avgW },
   };
@@ -264,9 +293,11 @@ export function usePodSeen(k: PodKey | null, service: string, w: { from: number;
 }
 
 /** Pod serisi → şerit (istek/sn, hata %, ortalama ms). Süre YÜZDELİK DEĞİL: MV ortalama taşır. */
-export function podSeenRed(d: PodSeenResp | undefined, pending: boolean, error: boolean, unapplied?: string[]): RedSeries {
-  const b = d?.buckets ?? [];
+export function podSeenRed(d: PodSeenResp | undefined, pending: boolean, error: boolean, unapplied?: string[], toNs?: number): RedSeries {
   const step = d?.stepSec || 300;
+  // v0.10.2529 — dolmamış son kova (başı + adım > pencere sonu) çizilmez: 5 dk'lık kovanın
+  // 1 dk'sı geçmişken span/sn 5'e bölünür ve çizgi sıfıra çakılmış gibi görünürdü.
+  const b = (d?.buckets ?? []).filter(x => toNs == null || Date.parse(x.t) * 1e6 + step * 1e9 <= toNs);
   const pts = (f: (x: PodSeenResp['buckets'][number]) => number | null) =>
     [{ groupKey: [''], points: b.flatMap(x => { const v = f(x); return v == null ? [] : [{ time: Date.parse(x.t) * 1e6, value: v }]; }) }];
   const spans = b.reduce((a, x) => a + x.spans, 0);
@@ -284,25 +315,21 @@ export function podSeenRed(d: PodSeenResp | undefined, pending: boolean, error: 
 
 // ── pod RED: VM (pod etiketli HTTP serisi) → yedek span özeti ──
 /**
- * Pod kimlik etiketleri aile başına. OTel kaynak öznitelikleri (k8s.pod.name …)
- * promLabel ile VM etiketine iner; aile kataloğu (lib/redFamily, Go ile pinli)
- * bunları taşımadığı için tablo burada, aile kimliğine bağlı. Tanımsız aile →
- * pod süzgeci kurulamaz → span özeti. spanmetrics connector'ı kaynak
- * özniteliklerini yalnız yapılandırılmışsa boyut yapar → tanımsız.
+ * v0.10.2529 (operatör: "Grafikler kötü çıkıyor; sanırım span, VictoriaMetrics değil") —
+ * pod kimlik adayları ORTAK tanımdan (lib/podIdentity = Go runtimesig PodGroupBy sırası:
+ * host_name → k8s_pod_name → service_instance_id). Öncesi aile başına sabit
+ * k8s_pod_name + k8s_namespace_name + k8s_cluster_name idi: prod serileri pod adını
+ * host_name'de taşıyor, namespace / cluster etiketi yok → seri dönmüyor → span yedeği.
+ * Namespace / cluster eşleyicisi eklenmez (runtime kartları gibi; ortam kapsamı
+ * sectionEnvScope'tan, metriğin kendi etiket değerlerinden).
  */
-const K8S_LABELS = { pod: 'k8s_pod_name', namespace: 'k8s_namespace_name', cluster: 'k8s_cluster_name' } as const;
-export const POD_LABELS: Partial<Record<RedFamilyId, { pod: string; namespace?: string; cluster?: string }>> = {
-  http: K8S_LABELS, http_legacy: K8S_LABELS, grpc_legacy: K8S_LABELS, grpc_stable: K8S_LABELS,
-};
+/** SAF — pod span yedeğinin DSL'i: servisin giriş span'leri + pod (Traces sekmesiyle aynı k8s.pod.name) + ortam. */
+export function podSpanDSL(service: string, pod: string, env: string): string {
+  return `${entryLatencyDSL(service)} AND k8s.pod.name = "${pod.replace(/"/g, '\\"')}"${envDSL(env)}`;
+}
 
-/** SAF — ailenin pod etiketleriyle eşleyici; ailede pod etiketi yoksa null. Boş namespace/cluster eklenmez. */
-export function podMatcher(F: Pick<RedFamilySpec, 'id'>, k: PodKey): string | null {
-  const L = POD_LABELS[F.id];
-  if (!L || !k.pod) return null;
-  const parts = [`${L.pod}=${promStr(k.pod)}`];
-  if (L.namespace && k.namespace) parts.push(`${L.namespace}=${promStr(k.namespace)}`);
-  if (L.cluster && k.cluster) parts.push(`${L.cluster}=${promStr(k.cluster)}`);
-  return parts.join(', ');
+export function podSelCandidates(pod: string): PodSelCandidate[] {
+  return pod ? POD_METRIC_LABELS.map(l => ({ label: l, sel: `${l}=${promStr(pod)}` })) : [];
 }
 
 /**
@@ -317,20 +344,28 @@ export function usePodRed(p: {
   const service = p.ep?.service ?? (p.services.length === 1 ? p.services[0] : '');
   const famWanted = !!service && p.forced !== 'span' && !p.ep?.entry;
   const fam = useRedFamily(service, w.env, '', w.to, famWanted);
-  const sec = pickFamilySection(fam, p.ep?.family);
-  const sel = fam.ready ? podMatcher(sec.family, p.key) : '';
-  const noScope = p.forced === 'span' || (p.servicesPending && !p.ep) ? undefined : !service ? 'pod-svc' as const : sel === null ? 'no-pod-label' as const : undefined;
-  const metricWanted = famWanted && fam.ready && fam.state === 'known' && !!sel;
-  const vm = useVmRed({ service, ...(p.ep ? { route: p.ep.path, method: p.ep.method || undefined, family: p.ep.family } : {}), extraSel: sel || undefined, enabled: metricWanted }, w);
+  const cands = useMemo(() => podSelCandidates(p.key.pod), [p.key.pod]);
+  const metricWanted = famWanted && fam.ready && fam.state === 'known' && cands.length > 0;
+  const vm = useVmRed({ service, ...(p.ep ? { route: p.ep.path, method: p.ep.method || undefined, family: p.ep.family } : {}), podCandidates: cands, enabled: metricWanted }, w);
+  // Hiçbir aday seri döndürmediyse bu depoda pod etiketi yok → span yedeği (?src=metric bile).
+  const noLabel = metricWanted && vm.podLabel != null && !vm.podLabel.pending && vm.podLabel.label == null;
+  const noScope = p.forced === 'span' || (p.servicesPending && !p.ep) ? undefined : !service ? 'pod-svc' as const : noLabel ? 'no-pod-label' as const : undefined;
   const metricEmpty = !metricWanted ? null : vm.state === 'pending' ? null : vm.state !== 'ok';
   // Overview kipi: aile bilinince pod süzgeçli seriyi yokla; boşsa span.
   const pick = p.servicesPending && !p.ep && !p.forced
     ? { value: 'pending' as const, why: 'family-pending' as const }
     : pickRedSrc({ entry: p.ep?.entry, forced: p.forced, noScope, fam: fam.state === 'known' ? { state: 'known', source: 'http' as const } : fam, metricEmpty: p.forced ? false : metricEmpty });
-  const src = { value: pick.value, why: pick.why, forced: !!p.forced };
+  const spanService = p.ep ? '' : service;
+  const spanRed = useEntrySpanRed(spanService ? podSpanDSL(spanService, p.key.pod, w.env) : '', !!spanService && pick.value === 'span', w);
+  // Denenen / seçilen pod etiketi kaynak satırının ipucunda (açıklama cümlesi değil).
+  const podSel = vm.podLabel?.label ? `${vm.podLabel.label} = ${p.key.pod}` : cands.length ? `${cands.map(c => c.label).join(' | ')} = ${p.key.pod}` : '';
+  const src = { value: pick.value, why: pick.why, forced: !!p.forced, ...(podSel ? { podSel } : {}) };
   if (pick.value === 'pending') return { state: 'pending', source: 'vm', rps: [], errPct: [], p95: [], p50: [], win: { rps: null, errPct: null, p95Ms: null, avgMs: null }, src };
   if (pick.value === 'metric') return { ...vm, src };
-  return { ...podSeenRed(p.seen.data, p.seen.isPending, p.seen.isError, p.unapplied), src };
+  // Span yedeği: pod'un tek servisi biliniyorsa servis Overview'un span grafikleriyle AYNI istek
+  // (giriş span'leri, 300 nokta, 180 sn hız penceresi) + pod süzgeci; yoksa entity_seen_5m özeti.
+  if (spanService) return { ...spanRed, unapplied: p.unapplied, src };
+  return { ...podSeenRed(p.seen.data, p.seen.isPending, p.seen.isError, p.unapplied, w.to), src };
 }
 
 // ── servis pod'ları (entity_seen_5m + Thanos durum, mevcut uç) ──

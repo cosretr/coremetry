@@ -1,9 +1,10 @@
-import { useEffect, useState, FormEvent } from 'react';
+import { useEffect, useRef, useState, FormEvent } from 'react';
 import { Button } from './ui/Button';
 // v0.10.831 — konum metni saf çekirdekte (lib/pagerPosition.ts): bileşen
 // modülünden export etmek uyarı tabanını büyütürdü, ve kural zaten sayfadan
 // bağımsız.
 import { pagePositionLabel } from '@/lib/pagerPosition';
+import { shouldAutoLoad } from '@/lib/pagerAutoLoad'; // v0.10.2529 — saf kural bileşen dışında (uyarı tabanı büyümesin)
 import { t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2317 — şerit metni arayüz dilinde (pg.*; TR aynı)
 
 // Pager — depodaki TEK "daha fazla satır nasıl gelir" yüzeyi.
@@ -117,6 +118,15 @@ interface CursorOnly {
   loaded?: number;
   moreLabel?: string;
   doneLabel?: React.ReactNode;
+  // v0.10.2529 (operatör: "kullanıcı zaten en aşağıya geldiyse otomatik
+  // yüklesin; 1000 satıra kadar, sonra 'daha fazla' desin") — opt-in:
+  // şerit görünür olunca (liste dibi) sıradaki sayfa kendiliğinden istenir,
+  // `loaded` autoLoadUntil'e varana dek. Tavandan sonra yalnız düğme.
+  // Aynı istek, aynı imleç: yeni bir sorgu yolu değil.
+  autoLoad?: boolean;
+  autoLoadUntil?: number;
+  // Düğme ve ilerleme metni ortada (varsayılan: solda).
+  centered?: boolean;
 }
 
 export type PagerProps = PagerCommon & CountDecl & (OffsetOnly | CursorOnly);
@@ -164,38 +174,58 @@ export function cursorProgress(
 }
 
 export function Pager(props: PagerProps) {
-  const lang = useLang();
-  const { count, total, extras } = props;
+  const { count, total } = props;
   const cls = 'pager';
   const label = countLabel(count, total);
 
   if (props.mode === 'cursor') {
-    const { hasMore, onMore, loading, loaded, moreLabel, doneLabel } = props;
-    const progress = cursorProgress(loaded, count, total);
-    return (
-      <div className={cls} data-pager-mode="cursor">
-        {hasMore ? (
-          <>
-            <Button variant="primary" size="sm" onClick={onMore} loading={loading}>
-              {moreLabel ?? '↓ Load more'}
-            </Button>
-            {progress && <span style={{ color: 'var(--text2)' }}>{progress}</span>}
-          </>
-        ) : (
-          // Biten listede ilerleme cümlesi TEKRAR olurdu — dürüst son
-          // sayıyı zaten taşıyor.
-          <span style={{ color: 'var(--text3)' }}>
-            {doneLabel ?? (loaded !== undefined
-              ? tf('pg.allLoadedN', lang, { n: loaded.toLocaleString() })
-              : tl('pg.allLoaded', lang))}
-          </span>
-        )}
-        {extras && <span style={{ color: 'var(--text2)' }}>· {extras}</span>}
-      </div>
-    );
+    return <CursorPager {...props} cls={cls} />;
   }
 
   return <OffsetPager {...props} cls={cls} label={label} />;
+}
+
+function CursorPager(props: PagerCommon & CountDecl & CursorOnly & { cls: string }) {
+  const lang = useLang();
+  const { count, total, extras, cls, hasMore, onMore, loading, loaded, moreLabel, doneLabel, autoLoad, autoLoadUntil, centered } = props;
+  const progress = cursorProgress(loaded, count, total);
+  // Dip nöbetçisi: şerit görünür olunca sıradaki sayfa. Gözlemci her yükten
+  // sonra yeniden kurulur (observe() anlık durumu bildirir): şerit hâlâ
+  // görünürse zincir sürer, tavanda ya da sekme gizliyken durur.
+  const ref = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef(onMore);
+  moreRef.current = onMore;
+  const auto = shouldAutoLoad({ autoLoad, autoLoadUntil, hasMore, loading, loaded });
+  useEffect(() => {
+    const el = ref.current;
+    if (!auto || !el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some(e => e.isIntersecting) && !document.hidden) moreRef.current();
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [auto, loaded]);
+  return (
+    <div className={cls} data-pager-mode="cursor" ref={ref} style={centered ? { justifyContent: 'center' } : undefined}>
+      {hasMore ? (
+        <>
+          <Button variant="primary" size="sm" onClick={onMore} loading={loading}>
+            {moreLabel ?? '↓ Load more'}
+          </Button>
+          {progress && <span style={{ color: 'var(--text2)' }}>{progress}</span>}
+        </>
+      ) : (
+        // Biten listede ilerleme cümlesi TEKRAR olurdu — dürüst son
+        // sayıyı zaten taşıyor.
+        <span style={{ color: 'var(--text3)' }}>
+          {doneLabel ?? (loaded !== undefined
+            ? tf('pg.allLoadedN', lang, { n: loaded.toLocaleString() })
+            : tl('pg.allLoaded', lang))}
+        </span>
+      )}
+      {extras && <span style={{ color: 'var(--text2)' }}>· {extras}</span>}
+    </div>
+  );
 }
 
 function OffsetPager({

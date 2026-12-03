@@ -10,23 +10,30 @@ import type { RuntimeResolvedSignal, SpanMetricSeries } from '@/lib/types';
 import type { MetricsLinkSpec } from '@/lib/metricsLink';
 import type { MxFilter } from '@/lib/metricsExplorer/model';
 import { promLabel } from '@/lib/metricsExplorer/legacy';
-import type { TSSeries } from '@/components/viz/TimeSeriesPanel';
+import type { CorePanelMultiItem } from '@/components/chart/corePanelEntry';
+import { bytes } from '@/lib/format/bytes';
+import { percent } from '@/lib/format/percent';
+import { decimal } from '@/lib/format/number';
+import type { Lang } from '@/lib/i18n';
+import { POD_RESOURCE_KEYS } from '@/lib/podIdentity';
 
-const MB = 1 / (1024 * 1024);
+/** v0.10.2529 — `unit` CorePanel (Grafana) birim kimliği: 'bytes' IEC
+ *  (MiB / GiB), 'percent' 0..100, 'short' adet. Ham bayt çizilir (MB ölçeği
+ *  kalktı); eksen ve ipucu birimi CorePanel'den, başlık değeri lib/format'tan. */
+export type PodRuntimeUnit = 'bytes' | 'percent' | 'short';
+export interface PodRuntimeCardSpec { signal: string; titleKey: string; scale: number; unit: PodRuntimeUnit }
 
-export interface PodRuntimeCardSpec { signal: string; titleKey: string; scale: number; unit: string }
-
-// Pod düzeyi kartlar: sinyal → (başlık anahtarı, ölçek, birim).
+// Pod düzeyi kartlar: sinyal → (kısa başlık anahtarı, ölçek, birim).
 export const POD_CARDS: PodRuntimeCardSpec[] = [
-  { signal: 'gc_time', titleKey: 'rt.card.gcShare', scale: 100, unit: '%' },
-  { signal: 'heap_used', titleKey: 'rt.pod.heap', scale: MB, unit: 'MB' },
-  { signal: 'pool_queue', titleKey: 'rt.line.queue', scale: 1, unit: '' },
-  { signal: 'http_pending', titleKey: 'rt.sig.http-pool-saturation', scale: 1, unit: '' },
-  { signal: 'working_set', titleKey: 'rt.card.workingSet', scale: MB, unit: 'MB' },
-  { signal: 'memory_rss', titleKey: 'rt.card.rss', scale: MB, unit: 'MB' },
+  { signal: 'gc_time', titleKey: 'rt.pod.gc', scale: 100, unit: 'percent' },
+  { signal: 'heap_used', titleKey: 'rt.pod.heap', scale: 1, unit: 'bytes' },
+  { signal: 'pool_queue', titleKey: 'rt.line.queue', scale: 1, unit: 'short' },
+  { signal: 'http_pending', titleKey: 'rt.sig.http-pool-saturation', scale: 1, unit: 'short' },
+  { signal: 'working_set', titleKey: 'rt.pod.workingSet', scale: 1, unit: 'bytes' },
+  { signal: 'memory_rss', titleKey: 'rt.pod.rss', scale: 1, unit: 'bytes' },
   // Follow-up 2026-11-21 — HikariCP (seri service_name taşımaz → pod süzgeci yeter).
-  { signal: 'db_pool_active', titleKey: 'rt.card.dbPool', scale: 1, unit: '' },
-  { signal: 'db_pool_pending', titleKey: 'rt.line.dbPending', scale: 1, unit: '' },
+  { signal: 'db_pool_active', titleKey: 'rt.card.dbPool', scale: 1, unit: 'short' },
+  { signal: 'db_pool_pending', titleKey: 'rt.line.dbPending', scale: 1, unit: 'short' },
 ];
 
 /** SAF — pod'un çizilecek kartları (profilde çözülenler). */
@@ -58,11 +65,13 @@ export function podRuntimeQuery(res: RuntimeResolvedSignal, o: {
   service: string; pods: string[]; from: number; to: number; maxDataPoints: number; byPod?: boolean;
 }): MetricQueryParams {
   const one = o.pods.length === 1 && !o.byPod;
-  const group = [o.byPod ? 'resource.host.name' : '', res.genLabel ?? ''].filter(Boolean).join(',');
+  // v0.10.2529 — pod anahtarı ortak tanımdan (lib/podIdentity; Go PodGroupBy sırasının ilki).
+  const POD = POD_RESOURCE_KEYS[0];
+  const group = [o.byPod ? POD : '', res.genLabel ?? ''].filter(Boolean).join(',');
   return {
     name: res.metric, service: res.podScoped ? undefined : o.service, agg: res.agg,
     filters: JSON.stringify([
-      { k: 'resource.host.name', op: one ? '=' : 'IN', v: o.pods },
+      { k: POD, op: one ? '=' : 'IN', v: o.pods },
       ...(res.filterKey ? [{ k: res.filterKey, op: '=', v: [res.filterValue ?? ''] }] : []),
     ]),
     groupBy: group || undefined,
@@ -70,11 +79,37 @@ export function podRuntimeQuery(res: RuntimeResolvedSignal, o: {
   };
 }
 
-/** SAF — kart serileri (profil ölçeği × kart ölçeği). */
-export function podRuntimeSeries(data: SpanMetricSeries[], card: { scale: number; unit: string; res: RuntimeResolvedSignal }, fallbackLabel: string): TSSeries[] {
-  return data.map(s => ({
-    label: s.groupKey.filter(Boolean).join('/') || fallbackLabel,
-    unit: card.unit,
-    points: s.points.map(p => ({ time: p.time, value: p.value == null ? null : p.value * card.res.scale * card.scale })),
-  }));
+/** SAF — v0.10.2529: kart serileri CorePanelMulti öğeleri olarak (profil
+ *  ölçeği × kart ölçeği; seri başına bir öğe, ad = grup anahtarı — nesil /
+ *  havuz — yoksa kart başlığı). null nokta boşluk kalır (sıfır uydurulmaz). */
+export function podRuntimeItems(data: SpanMetricSeries[], card: { scale: number; res: RuntimeResolvedSignal }, fallbackLabel: string): CorePanelMultiItem[] {
+  return data.map(s => {
+    const name = s.groupKey.filter(Boolean).join('/') || fallbackLabel;
+    return {
+      name,
+      series: [{
+        groupKey: [name],
+        points: s.points.map(p => ({ time: p.time, value: p.value == null ? NaN : p.value * card.res.scale * card.scale })),
+      }],
+    };
+  });
+}
+
+/** SAF — v0.10.2529: kart başlığının değeri — her serinin SON sonlu değeri
+ *  toplanır (nesil başına heap → pod heap'i; tek seride kendisi). Birim
+ *  lib/format'tan (bayt IEC, yüzde dile göre). Değer yoksa ''. */
+export function podRuntimeHead(items: CorePanelMultiItem[], unit: PodRuntimeUnit, lang: Lang): string {
+  let sum = 0;
+  let any = false;
+  for (const it of items) {
+    const pts = it.series[0]?.points ?? [];
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const v = pts[i].value;
+      if (v != null && Number.isFinite(v)) { sum += v; any = true; break; }
+    }
+  }
+  if (!any) return '';
+  if (unit === 'bytes') return bytes(sum, lang);
+  if (unit === 'percent') return percent(sum, lang, { from: 'pct' });
+  return decimal(sum, lang);
 }

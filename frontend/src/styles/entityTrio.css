@@ -103,17 +103,6 @@
 .trio-vstack__v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trio-vstack__cur .trio-vstack__v { font-weight: 650; }
 
-/* trace şelalesi */
-.trio-wf { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-.trio-wf__r { display: grid; grid-template-columns: 150px minmax(0, 1fr) 70px; gap: 8px; align-items: center; padding: 3px 8px; border-bottom: 1px solid var(--divider); font-size: var(--fs-sm); }
-.trio-wf__r:last-child { border-bottom: 0; }
-.trio-wf__r--me { background: var(--accent-bg); }
-.trio-wf__n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trio-wf__me { color: var(--accent2); }
-.trio-wf__t { position: relative; height: 10px; background: var(--bg2); border-radius: 3px; }
-.trio-wf__b { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; }
-.trio-wf__b--e { background: var(--err); }
-.trio-wf__d { text-align: right; font-variant-numeric: tabular-nums; }
 .trio-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .trio-links a { color: var(--accent2); }
 .trio-msg { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; padding: 8px 10px; background: var(--bg2); border-radius: var(--radius-sm); font-size: var(--fs-sm); }

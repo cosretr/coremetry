@@ -28,7 +28,7 @@ import { workloadOf } from '@/pages/service/podsMerge';
 import { clusterNameOf } from './tracePodPanelModel';
 import { stateCellText } from './traceMetrics';
 import {
-  boundedEnable, jmxDsPick, markIndex, namedSeries, pickResolved, pickSignals, podSeriesFrom, podWorkload, profilePick, scaleSeries,
+  boundedEnable, jmxDsPick, jmxDsRank, markIndex, namedSeries, pickResolved, pickSignals, podSeriesFrom, podWorkload, profilePick, scaleSeries,
   rtLevel, rtMoment, rtSource, JMX_DS_CHART_MAX,
   type ProfilePick, type QueryPhase, type RtCell, type RtCellState, type RtSeries, type TraceMetricsView,
 } from './traceRuntime';
@@ -304,14 +304,14 @@ export function useTraceRuntime(model: TraceMetricsModel, metrics: (pod: string)
       if (useQ.pending) return LOAD([ds.use]);
       const use = useQ.series;
       const avail = ds.avail ? trendOf(w, ds.avail, p.pod).series : [];
-      const rows = use.map(s => {
+      const rows = jmxDsRank(use.map(s => {
         const series = namedSeries(s);
         const v = rtMoment(series, trace.s, trace.e);
         const a = avail.find(x => x.name === s.name);
         const av = a ? rtMoment(namedSeries(a), trace.s, trace.e) : null;
         const peak = Math.max(0, ...series.values.map(x => x ?? 0));
         return { name: s.name, series, v, max: v != null && av != null ? v + av : null, peak };
-      }).sort((a, b) => (b.v ?? -1) - (a.v ?? -1) || b.peak - a.peak);
+      }));
       const metricsUsed = [ds.use, ...(ds.avail ? [ds.avail] : [])];
       const lines = rows.slice(0, JMX_DS_CHART_MAX).map(r => ({ label: r.name || 'datasource', series: r.series }));
       const top = rows[0];

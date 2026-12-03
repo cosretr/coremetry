@@ -3,8 +3,8 @@
 // inlineFlow.test — v0.10.2491 (CoSRE sohbet dilim 1). Kayıtlı olay dizisi
 // (testdata/cosre/ui-stream-v1-narration, Go çeviricisinin altını) GERÇEK AI
 // SDK üstünden sürülür ve MessageList ile çizilir:
-//   • sıra: bağlam cümlesi → anlatım → "2 araç çalıştı ›" → anlatım →
-//     "1 araç çalıştı ›" → özet satırı → cevap;
+//   • sıra: bağlam cümlesi → TEK "3 araç çalıştı ›" (v0.10.2529: bütün turlar
+//     tek satır; anlatımlar açılırda) → özet satırı → cevap;
 //   • grup açılınca araç başına ad + amaç satırı (toolPurpose);
 //   • arşiv gidiş-dönüşü aynı sırayı geri getirir;
 //   • anlatımsız akış (block kipi) bugünkü StepList'i çizer, grup yok.
@@ -70,10 +70,7 @@ async function narrationChat() {
 
 const WANT = [
   'ctx:checkout servis sayfasındasınız, son 1 saate bakıyorsunuz.',
-  'say:Servisin durumuna bakıyorum…',
-  'group:2 araç çalıştı',
-  'say:Loglara bakıyorum…',
-  'group:1 araç çalıştı',
+  'group:3 araç çalıştı', // v0.10.2529 — bütün turlar tek satır
   'summary',
   'answer',
 ];
@@ -86,16 +83,17 @@ describe('inline akış (data-narration)', () => {
     // Özet satırı "Nasıl cevapladım" bilgisini taşır: çağrı sayısı + durma satırı.
     const sum = el.querySelector('[data-cosre-flow-summary]')!;
     expect(sum.getAttribute('data-cosre-stop')).toBe('stop');
-    expect(sum.textContent).toContain('3 çağrı');
+    expect(sum.textContent).toContain('3 araç · bütçeden 3 çağrı');
     // Katlı: amaç satırı kapalıyken yok, açılınca araç başına bir.
     expect(el.querySelectorAll('[data-cosre-step-purpose]')).toHaveLength(0);
     const toggles = [...el.querySelectorAll<HTMLButtonElement>('[data-cosre-flow-toggle]')];
     await act(async () => { toggles.forEach(b => b.click()); });
-    const purposes = [...el.querySelectorAll('[data-cosre-step-purpose]')].map(n => n.textContent);
+    expect([...el.querySelectorAll('[data-cosre-narration]')].map(n => n.textContent)).toEqual(['Servisin durumuna bakıyorum…', 'Loglara bakıyorum…']);
+    const purposes =[...el.querySelectorAll('[data-cosre-step-purpose]')].map(n => n.textContent);
     expect(purposes).toEqual(['checkout sağlığı okunuyor', "Açık Problem'lere bakılıyor", 'checkout logları aranıyor']);
   });
 
-  it('akarken çalışan grup "çalışıyor…" der', async () => {
+  it('akarken tek satır son turun anlatımını + sayımı söyler', async () => {
     const msgs = await narrationChat();
     const last = msgs[msgs.length - 1];
     // Son aracın sonucu henüz gelmemiş hâl: s3'ün çıktı parçaları atılır.
@@ -108,7 +106,8 @@ describe('inline akış (data-narration)', () => {
     const el = await draw([...msgs.slice(0, -1), { ...last, parts }], 'streaming');
     const running = el.querySelectorAll('[data-cosre-flow-running]');
     expect(running).toHaveLength(1);
-    expect(running[0].closest('[data-cosre-flow-group]')?.getAttribute('data-cosre-flow-group')).toBe('n2');
+    expect(running[0].textContent).toBe('Loglara bakıyorum… (3)');
+    expect(el.querySelectorAll('[data-cosre-flow-toggle]')).toHaveLength(1);
   });
 
   it('arşiv gidiş-dönüşü aynı sırayı geri getirir', async () => {

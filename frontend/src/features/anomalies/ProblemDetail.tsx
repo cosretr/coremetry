@@ -45,6 +45,7 @@ import { breakdownCapable } from '@/lib/problemBreakdown'; // v0.10.2388 — "Ha
 import { ProblemGraphSection, ProblemOriginLine, ProblemFrequentChip, ProblemRepeatSection } from './ProblemGraphSection'; // v0.10.2275 — entity grafı gölge bağları; v0.10.2279 köken satırı
 import type { ExceptionGroup, ExceptionGroupState, Problem, ProblemStandard, RolloutEvidence } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
+import { LinkButton } from '@/components/ui'; // v0.10.2529 — "tümü ▸" (ExceptionPodsPanel deseni)
 import { DataTableState, type DataTableStateStaticProps } from '@/components/ui/DataTable'; // v0.10.977 (T12, P-2)
 import { PriorityBadge } from '@/components/ui/PriorityBadge'; // v0.10.922 (sade palet adım 1)
 import { TriageStatusBadge, ProblemStatusBadge } from './statusTone'; // v0.10.929 (K5) — hafif yaprak
@@ -108,6 +109,8 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 const ProblemBreakdownSection = lazy(() => import('./ProblemBreakdownSection'));
 // v0.10.2512 — yan istek grafikleri (servis / uç nokta RED kancaları) ayrı parça.
 const ProblemRedRow = lazy(() => import('./ProblemRedRow'));
+// v0.10.2529 — "Sample traces" kartının "tümü ▸" çekmecesi (tam oluşum listesi) ayrı parça.
+const ExceptionSamplesSheet = lazy(() => import('./ExceptionSamplesSheet'));
 
 const STATE_LABEL: Record<ExceptionGroupState, string> = {
   // v0.10.922 (sade palet adım 1) — 'new' artık NEW basıyor. v0.8.382'nin
@@ -408,6 +411,11 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
   // satırları kutulanır (Explain trace'in waterfall kutulaması gibi).
   const [evTraces, setEvTraces] = useState<string[]>([]);
   useEffect(() => { setEvTraces([]); }, [group.fingerprint]);
+  // v0.10.2529 (operatör: "İsterse tüm traceleri görebilmeli kullanıcı") —
+  // kartın "tümü ▸" çekmecesi; kart 14 satırıyla aynen kalır.
+  // allMounted: ilk açılıştan sonra bağlı kalır (kapanış animasyonu + parça bir kez).
+  const [allOpen, setAllOpen] = useState(false);
+  const [allMounted, setAllMounted] = useState(false);
   useEscBack(onBack);
 
   const samplesQ = useQuery({
@@ -841,7 +849,14 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
         {!ora && <ExceptionPodsPanel fingerprint={group.fingerprint} service={group.service} groupOccurrences={group.occurrences} />}
         {/* Sample traces */}
         <div className="card" style={{ minWidth: 0 }}>
-          <div className="ov-card-h"><h3>{tl('probD.samples', lang)}</h3>{samples.length > 0 && <span className="ov-sub">{Math.min(samples.length, 14)}{samples.length > 14 ? ` / ${samples.length}` : ''}</span>}</div>
+          <div className="ov-card-h"><h3>{tl('probD.samples', lang)}</h3>{samples.length > 0 && <span className="ov-sub">{Math.min(samples.length, 14)}{samples.length > 14 ? ` / ${samples.length}` : ''}</span>}
+            <span className="ov-right"><LinkButton onClick={() => { setAllMounted(true); setAllOpen(true); }} title={tl('excAll.openTitle', lang)}>{tl('excAll.open', lang)}</LinkButton></span>
+          </div>
+          {allMounted && (
+            <Suspense fallback={null}>
+              <ExceptionSamplesSheet fingerprint={group.fingerprint} open={allOpen} onOpenChange={setAllOpen} />
+            </Suspense>
+          )}
           <div className="table-wrap">
             {/* v0.10.945 — statik tablo (T1): başlıksız kompakt örnek listesi, en çok 14 satır,
                 sıra sunucunun; DataTable'a göç başlık satırı ekler (görsel), bu dilimde değil.

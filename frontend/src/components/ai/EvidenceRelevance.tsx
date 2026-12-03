@@ -15,6 +15,7 @@ import { api } from '@/lib/api';
 import { noteDetail } from '@/lib/cosre/signalDetail';
 import { Button } from '@/components/shadcn/button';
 import { TextareaField } from '@/components/coremetry/Field';
+import { tCosre } from './capabilityHints';
 
 export type Relevance = 'relevant' | 'irrelevant';
 
@@ -41,11 +42,11 @@ export function MessageNote({ exchangeId }: { exchangeId?: string }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [sent, setSent] = useState(false);
-  if (sent) return <span className="cell-hint" data-cosre-note-sent="">✓ Not kaydedildi</span>;
+  if (sent) return <span className="cell-hint" data-cosre-note-sent="">{tCosre('cosre.msg.note.sent')}</span>;
   if (!open) {
     return (
       <Button variant="ghost" size="xs" disabled={!exchangeId} onClick={() => setOpen(true)}
-        title="Bu cevap hakkında not bırak (CoSRE öğrenmesine gider)" aria-label="Cevaba not ekle">✎ Not</Button>
+        title={tCosre('cosre.msg.note.title')} aria-label={tCosre('cosre.msg.note.aria')}>{tCosre('cosre.msg.note')}</Button>
     );
   }
   const detail = noteDetail(text);
@@ -56,11 +57,11 @@ export function MessageNote({ exchangeId }: { exchangeId?: string }) {
   };
   return (
     <form className="cm-msg-note-form" data-cosre-note="" onSubmit={e => { e.preventDefault(); submit(); }}>
-      <TextareaField label="Not" rows={2} value={text} autoFocus maxLength={2000}
-        hint="En çok 512 bayt gönderilir." onChange={e => setText(e.target.value)} />
+      <TextareaField label={tCosre('cosre.msg.note.label')} rows={2} value={text} autoFocus maxLength={2000}
+        hint={tCosre('cosre.msg.note.hint')} onChange={e => setText(e.target.value)} />
       <div className="cm-msg-note-form__row">
-        <Button variant="secondary" size="xs" type="button" onClick={() => { setOpen(false); setText(''); }}>Vazgeç</Button>
-        <Button variant="default" size="xs" type="submit" disabled={!detail}>Kaydet</Button>
+        <Button variant="secondary" size="xs" type="button" onClick={() => { setOpen(false); setText(''); }}>{tCosre('cosre.msg.note.cancel')}</Button>
+        <Button variant="default" size="xs" type="submit" disabled={!detail}>{tCosre('cosre.msg.note.save')}</Button>
       </div>
     </form>
   );

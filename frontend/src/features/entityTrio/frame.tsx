@@ -2,7 +2,7 @@
 // iz yolu → başlık (tür ikonu, ad, sağlık noktası, 3 ölçü, Yığın, Şurada aç,
 // ⓘ) + sahip / ortam / cluster satırı + kapsam çipleri → tek satır Problem
 // şeridi → İstek · Hata · Süre şeridi (ortak imleç) → sabit sıralı sekmeler →
-// sekme gövdesi → yan panel (satır ayrıntısı, trace, veri kaynakları).
+// sekme gövdesi → yan panel (satır ayrıntısı, veri kaynakları; trace → /trace).
 import { lazy, Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Topbar } from '@/components/Topbar';
@@ -96,8 +96,11 @@ export interface HeadInfo {
   name: string;
   kpis: Kpi[];
   owner?: string | null;
-  cluster?: string | null;
-  namespace?: string | null;
+  /** v0.10.2529 — sahip düzenlenebilir çipte (servis: ServiceCatalogPill) görünüyorsa meta satırı tekrarlamaz. */
+  ownerInChip?: boolean;
+  /** Varlığın seçili kapsamda koştuğu TÜM cluster'lar (varlık modeli; kapsam tek cluster'a daraltırsa o). */
+  clusters?: string[];
+  namespaces?: string[];
   status?: string | null;
   health: Health;
   stack: StackLine[];
@@ -109,7 +112,10 @@ export interface HeadInfo {
   actions?: ReactNode;
   /** v0.10.2501 — grubun EN SAĞINDA duran eylem (servis: "⋮ Traces", Open in'in yanında). */
   actionsEnd?: ReactNode;
-  /** "Şurada aç" menüsüne klasik pivotlar (Traces / Logs / Backtrace / Explore …). */
+  /** v0.10.2529 — başlık düğmeleri: Logs / Traces SAYFASI bu varlığa süzülü, sayfa aralığıyla (gerçek <a href>). */
+  logsHref?: string;
+  tracesHref?: string;
+  /** Diğer sayfa bağlantıları: ≤ 2 ise düz bağlantı düğmesi, fazlası tek "Şurada aç ▾" menüsünde. */
   extraLinks?: { label: string; href: string }[];
 }
 
@@ -151,12 +157,13 @@ function Chips({ nav, fixed }: { nav: TrioNav; fixed?: Ref }) {
   );
 }
 
-function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: string }) {
+export function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: string }) {
   const s = useS();
   const k = nav.state.kind;
-  // Sayfada olmayan sekmeye pivot yok (servis: Trace → "Open in" içindeki klasik Traces bağlantısı).
-  const pivots = ([['trace', 'open.trace'], ['log', 'open.log'], ['metrik', 'open.metrik'], ['iliski', 'open.iliski']] as [TrioTab, TrioKey][])
-    .filter(([t]) => TABS_BY_KIND[k].includes(t));
+  // v0.10.2529 (operatör: "Logs page, Traces page gelsin; diğer tab'lara gerek yok") — başlıktan
+  // sekmeye geçiş yok (sekme şeridi zaten yapar); Logs / Traces sayfaları düğme, kalan sayfa
+  // bağlantıları ≤ 2 ise düz bağlantı, fazlası tek menü.
+  const extra = head.extraLinks ?? [];
   return (
     <header className="trio-eh">
       <div className="trio-eh__r1">
@@ -180,23 +187,46 @@ function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: string 
             onClick={() => nav.go(nav.href({ panel: nav.state.panel === 'info' ? '' : 'info' }), true)}>ⓘ</Button>
           {/* v0.10.2501 — operatör: gezinme menüleri grubun sağ ucunda, Traces en sağda. */}
           <Menu label={`${s('h.stack')} ▾`} wide><StackList lines={head.stack} /></Menu>
-          <Menu label={`${s('h.openIn')} ▾`}>
-              {pivots.map(([tab, key]) => (
-                <DropdownMenuItem key={tab} asChild><Link to={nav.href({ tab, panel: '' })}>{s(key)}</Link></DropdownMenuItem>
-              ))}
-              {(head.extraLinks ?? []).map(l => <DropdownMenuItem key={l.href} asChild><Link to={l.href}>{l.label}</Link></DropdownMenuItem>)}
-          </Menu>
+          {head.logsHref && <Button asChild variant="outline" size="sm"><Link to={head.logsHref} data-head="logs">{s('h.logs')}</Link></Button>}
+          {head.tracesHref && <Button asChild variant="outline" size="sm"><Link to={head.tracesHref} data-head="traces">{s('h.traces')}</Link></Button>}
+          {extra.length > 2 ? (
+            <Menu label={`${s('h.openIn')} ▾`}>
+              {extra.map(l => <DropdownMenuItem key={l.href} asChild><Link to={l.href}>{l.label}</Link></DropdownMenuItem>)}
+            </Menu>
+          ) : extra.map(l => <Button key={l.href} asChild variant="ghost" size="sm"><Link to={l.href}>{l.label}</Link></Button>)}
           {head.actionsEnd}
         </div>
       </div>
-      <div className="trio-eh__r2">
-        <span><b>{s('h.owner')}</b>{head.owner || '—'}</span>
-        <span><b>{s('h.env')}</b>{env || s('h.allEnv')}</span>
-        {head.cluster && <span><b>{s('h.cluster')}</b><span className="mono">{head.cluster}{head.namespace ? ` · ${head.namespace}` : ''}</span></span>}
-        {head.status && <span><b>{s('h.status')}</b>{head.status}</span>}
-        <Chips nav={nav} fixed={head.fixedChip} />
-      </div>
+      <HeadMeta nav={nav} head={head} env={env} />
     </header>
+  );
+}
+
+/** Başlığın ikinci satırı: sahip · ortam · cluster · namespace · durum + kapsam çipleri.
+ *  v0.10.2529 (operatör: "Owner iki defa gözüküyor") — her olgu bir kez, her değer etiketli. */
+export function HeadMeta({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: string }) {
+  const s = useS();
+  return (
+    <div className="trio-eh__r2">
+      {!head.ownerInChip && <span><b>{s('h.owner')}</b>{head.owner || '—'}</span>}
+      <span><b>{s('h.env')}</b>{env || s('h.allEnv')}</span>
+      {!!head.clusters?.length && <span><b>{s('h.cluster')}</b><CappedList items={head.clusters} href={c => `/clusters?cluster=${encodeURIComponent(c)}`} /></span>}
+      {!!head.namespaces?.length && <span><b>{s('f.ns')}</b><CappedList items={head.namespaces} /></span>}
+      {head.status && <span><b>{s('h.status')}</b>{head.status}</span>}
+      <Chips nav={nav} fixed={head.fixedChip} />
+    </div>
+  );
+}
+
+/** v0.10.2529 — başlık meta satırında çok değerli alan: ilk iki değer + "+N"; tam liste ipucunda. */
+export function CappedList({ items, href, max = 2 }: { items: string[]; href?: (v: string) => string; max?: number }) {
+  const shown = items.slice(0, max);
+  const rest = items.length - shown.length;
+  return (
+    <span className="mono" title={items.length > 1 ? items.join(', ') : undefined}>
+      {shown.map((v, i) => <span key={v}>{i > 0 && ', '}{href ? <Link to={href(v)}>{v}</Link> : v}</span>)}
+      {rest > 0 && <span className="trio-faint">{` +${rest}`}</span>}
+    </span>
   );
 }
 
@@ -339,7 +369,9 @@ function SourceBar({ nav, red }: { nav: TrioNav; red: RedSeries }) {
       <SegmentedControl<'' | 'span' | 'metric'> aria-label={s('src.label')} size="sm" value={nav.state.src}
         options={[{ value: '', label: s('src.auto') }, { value: 'metric', label: s('src.metric') }, { value: 'span', label: s('src.span') }]}
         onChange={v => nav.go(nav.href({ src: v }), true)} />
-      <span className="trio-faint">{s(`src.why.${src.why}` as TrioKey)}</span>
+      {/* v0.10.2529 — etkin kaynak rozeti + denenen pod etiketi ipucunda (açıklama cümlesi yok). */}
+      <span className="badge b-gray" title={src.podSel ? s('src.podSel', { sel: src.podSel }) : undefined}>{s(red.source === 'vm' ? 'src.metric' : 'src.span')}</span>
+      <span className="trio-faint" title={src.podSel ? s('src.podSel', { sel: src.podSel }) : undefined}>{s(`src.why.${src.why}` as TrioKey)}</span>
     </div>
   );
 }

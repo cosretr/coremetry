@@ -6317,6 +6317,18 @@ export interface ExceptionSample {
   traceSource?: 'tempo';
 }
 
+// v0.10.2529 — GET /api/exception-groups/{fp}/samples-page (Go
+// chstore.ExceptionSamplePage): grubun oluşumları en yeni önce, keyset imleci
+// (nextBefore unix ns + nextBeforeId: span_id ya da Oracle row_id).
+export interface ExceptionSamplePage {
+  samples: ExceptionSample[];
+  scanned: number;
+  scanCapped: boolean;
+  hasMore: boolean;
+  nextBefore?: number;
+  nextBeforeId?: string;
+}
+
 // One time-bucket of the "occurrences over time" histogram on the
 // problem detail page — a real server-side, gap-filled COUNT (v0.8.309),
 // not derived from sampled timestamps.

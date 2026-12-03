@@ -1,5 +1,5 @@
 // entityTrio/tabs — üç sayfanın paylaştığı sekme gövdeleri ve yan panel
-// içerikleri: Problemler, Trace (+ trace paneli), Log, Değişiklikler.
+// içerikleri: Problemler, Trace, Log, Değişiklikler (trace tıkı doğrudan /trace).
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,14 +7,13 @@ import { api } from '@/lib/api';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { SearchField } from '@/components/ui';
-import { Spinner } from '@/components/Spinner';
 import { useLang } from '@/lib/i18n';
 import { Time } from '@/lib/format/TimeLabel';
 import { absTime, clock, tsCompact } from '@/lib/format/time';
 import { count } from '@/lib/format/number';
 import { traceHref } from '@/lib/traceHref';
 import type { AnnotationItem, LogRow, Problem, TraceRow } from '@/lib/types';
-import { epId, podId, type Kind } from './model';
+import type { Kind } from './model';
 import type { TrioNav } from './nav';
 import type { Health } from './health';
 import { momentWindow } from './data';
@@ -98,11 +97,13 @@ export function TracesTab({ nav, scope, from, to, podPage }: { nav: TrioNav; sco
         sort={{ initial: { id: 'time', dir: 'desc' } }}
         state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', message: String(q.error) }
           : { kind: 'empty', message: `${s(podPage ? 'tr.emptyPod' : 'tr.empty')} — ${s('tr.emptyBody')}` }}
-        openRow={{ isOpen: r => state.panel === `trace:${r.traceId}`, onActivate: r => nav.go(nav.href({ panel: `trace:${r.traceId}` }), true) }}
+        // v0.10.2529 (operatör: "trace başında drawer açılmasın, gitsin o trace doğrudan") —
+        // satır = gerçek /trace bağlantısı (tablo standardı T7); orta tık / ⌘-tık yeni sekme.
+        getRowHref={r => traceHref(r.traceId)}
         renderCell={(r, c) => {
           switch (c.id) {
             case 'time': return <time title={absTime(r.startTime)}>{tsCompact(r.startTime)}</time>;
-            case 'id': return <RowLink to={nav.href({ panel: `trace:${r.traceId}` })} replace className="mono" title={r.traceId}>{r.traceId.slice(0, 12)}…</RowLink>;
+            case 'id': return <span title={r.traceId}>{r.traceId.slice(0, 12)}…</span>;
             case 'svc': return r.serviceName;
             case 'op': return r.rootName;
             case 'dur': return <span className={r.hasError ? 'cell-err' : undefined}>{durText(r.durationMs, lang)}</span>;
@@ -113,67 +114,6 @@ export function TracesTab({ nav, scope, from, to, podPage }: { nav: TrioNav; sco
       <div className="trio-foot">{s('tr.count', { n: rows.length })}</div>
     </>
   );
-}
-
-/** Trace yan paneli: özet + ilk 14 span'lık şelale + geçişler. */
-export function tracePanel(nav: TrioNav, id: string, label: string, podName?: string): PanelView {
-  // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-  return { kind: label, title: <span className="mono">{id}</span>, body: <TracePanelBody nav={nav} id={id} podName={podName} />, pageHref: traceHref(id) };
-}
-function TracePanelBody({ nav, id, podName }: { nav: TrioNav; id: string; podName?: string }) {
-  const s = useS();
-  const lang = useLang();
-  const q = useQuery({ queryKey: ['trio-trace', id], queryFn: ({ signal }) => api.trace(id, signal), enabled: !!id, staleTime: 60_000, retry: 1 });
-  const spans = q.data?.spans ?? [];
-  // Odak span: bu pod'un ilk span'i (pod sayfası / pod çipi), yoksa kök.
-  const mine = podName ? spans.filter(x => x.resourceAttributes?.['k8s.pod.name'] === podName).sort((a, b) => a.startTime - b.startTime) : [];
-  const root = mine[0] ?? spans.find(x => !x.parentSpanId) ?? spans[0];
-  const t0 = spans.length ? Math.min(...spans.map(x => x.startTime)) : 0;
-  const t1 = spans.length ? Math.max(...spans.map(x => x.endTime)) : 0;
-  const total = Math.max(1, t1 - t0);
-  const shown = [...spans].sort((a, b) => a.startTime - b.startTime).slice(0, 14);
-  const pod = root?.resourceAttributes?.['k8s.pod.name'] ?? '';
-  const cluster = root?.resourceAttributes?.['k8s.cluster.name'] ?? '';
-  const ns = root?.resourceAttributes?.['k8s.namespace.name'] ?? '';
-  const route = root?.httpRoute ?? root?.attributes?.['http.route'] ?? '';
-  const method = root?.httpMethod ?? root?.attributes?.['http.request.method'] ?? '';
-  // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-  const body = q.isPending ? <Spinner /> : !root ? <Note>{s('e.nodata')}</Note> : (
-    <>
-      <Facts items={[
-        { k: s('f.service'), v: root.serviceName },
-        { k: s('f.op'), v: root.name, mono: true },
-        { k: s('col.pod'), v: pod || null, mono: true },
-        { k: s('f.start'), v: <time title={absTime(t0)}>{tsCompact(t0)}</time> },
-        { k: s('col.dur'), v: durText(total / 1e6, lang) },
-        { k: s('col.spans'), v: count(spans.length, lang) },
-        // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-        { k: s('col.status'), v: spans.some(x => x.statusCode === 'error') ? <span className="badge b-err">{s('tr.err')}</span> : s('tr.ok') },
-      ]} />
-      <h3 className="trio-h3">{s('tr.selected')} <span className="trio-faint">{s('tr.spansOf', { n: shown.length, total: spans.length })}</span></h3>
-      <div className="trio-wf" role="img" aria-label={s('tr.selected')}>
-        {shown.map(x => {
-          const me = !!podName && x.resourceAttributes?.['k8s.pod.name'] === podName;
-          return (
-            <div key={x.spanId} className={me ? 'trio-wf__r trio-wf__r--me' : 'trio-wf__r'}>
-              <span className="trio-wf__n" title={`${x.serviceName} · ${x.name}`}>{x.serviceName}{me && <span className="trio-wf__me"> {s('tr.thisPod')}</span>}</span>
-              <span className="trio-wf__t"><i className={x.statusCode === 'error' ? 'trio-wf__b trio-wf__b--e' : 'trio-wf__b'}
-                style={{ left: `${((x.startTime - t0) / total) * 100}%`, width: `${Math.max(0.5, ((x.endTime - x.startTime) / total) * 100)}%` }} /></span>
-              <span className="trio-wf__d">{durText(x.durationMs, lang)}</span>
-            </div>
-          );
-        })}
-      </div>
-      <h3 className="trio-h3">{s('panel.openIn')}</h3>
-      <div className="trio-links">
-        {route && <Link to={nav.hopHref('endpoint', epId({ service: root.serviceName, method, path: route }))}>{s('panel.page', { kind: s('kind.endpoint') })}</Link>}
-        {pod && cluster && <Link to={nav.hopHref('pod', podId({ cluster, namespace: ns, pod }))}>{s('panel.page', { kind: s('kind.pod') })}</Link>}
-        <Link to={nav.href({ tab: 'log', t: Math.round(t0 / 1e9), panel: '' })}>{s('mt.toLog')}</Link>
-        <Link to={traceHref(id)}>{s('tr.openFull')}</Link>
-      </div>
-    </>
-  );
-  return body;
 }
 
 // ── Log ──
@@ -235,7 +175,7 @@ export function LogsTab({ nav, scope, from, to }: { nav: TrioNav; scope: LogScop
             case 'lv': return <span className={`trio-lv trio-lv--${(r.severityText || '').toLowerCase()}`}>{r.severityText || '—'}</span>;
             case 'ctr': return r.resourceAttributes?.['k8s.container.name'] ?? '—';
             case 'msg': return r.body;
-            default: return r.traceId ? <RowLink to={nav.href({ panel: `trace:${r.traceId}` })} replace className="mono" title={r.traceId}>{r.traceId.slice(0, 12)}…</RowLink> : '—';
+            default: return r.traceId ? <RowLink to={traceHref(r.traceId)} className="mono" title={r.traceId}>{r.traceId.slice(0, 12)}…</RowLink> : '—';
           }
         }} />
       {rows.length > 0 && <div className="trio-foot">{s('lg.count', { n: rows.length })}</div>}
@@ -262,7 +202,7 @@ function LogPanelBody({ nav, id }: { nav: TrioNav; id: string }) {
           { k: s('col.level'), v: l.severityText },
           { k: s('col.container'), v: l.resourceAttributes?.['k8s.container.name'] ?? null, mono: true },
           { k: s('col.pod'), v: l.resourceAttributes?.['k8s.pod.name'] ?? null, mono: true },
-          { k: s('col.trace'), v: l.traceId ? <Link to={nav.href({ panel: `trace:${l.traceId}` })} replace className="mono">{l.traceId}</Link> : null },
+          { k: s('col.trace'), v: l.traceId ? <Link to={traceHref(l.traceId)} className="mono">{l.traceId}</Link> : null },
         ]} />
         <div className="trio-links"><Link to={nav.href({ t: Math.round(l.timestamp / 1e9), tab: 'metrik', panel: '' })}>{s('lg.metrics')}</Link></div>
       </>

@@ -35,6 +35,7 @@ const HEAVY: { file: string; hooks: string[] }[] = [
   // o istek kesilmezse, kimsenin bakmayacağı bir cevap için dış
   // sisteme yük binmeye devam eder.
   { file: 'devops.ts', hooks: ['api.stackFrameLinks('] },
+  { file: 'exceptionSamplePage.ts', hooks: ['api.exceptionGroupSamplePage('] }, // v0.10.2529 — tam oluşum listesi (ham span sayfası); çekmece kapanınca iptal
   { file: 'cases.ts', hooks: ['api.pendingCases('] }, // v0.10.1475 — onay bekleyen vakalar (sayfa ≤100 satır) panel kapanınca iptal
   { file: 'sreEval.ts', hooks: ['api.sreEvalRuns(', 'api.sreEvalRun(', 'api.sreEvalReview(', 'api.sreEvalCompare('] }, // v0.10.1301 — değerlendirme koşuları (≤50 satır + uzlaştırma) panel kapanınca iptal
   { file: 'sreReplay.ts', hooks: ['api.sreReplayReports(', 'api.sreReplayReport(', 'api.sreReplayCompare('] }, // CoSRE replay notlama raporları panel kapanınca iptal
@@ -128,7 +129,9 @@ describe('pahalı okumalar iptal edilebilir', () => {
     it(`${file}: queryFn signal'i DESTRUCTURE ediyor`, () => {
       // React Query signal'i queryFn'in context'inde verir; almadan
       // iletmek mümkün değil.
-      expect(src).toContain('({ signal })');
+      // v0.10.2529 — sonsuz sorgu (useInfiniteQuery) imleci de destructure
+      // eder: `({ pageParam, signal })` aynı sözleşme.
+      expect(src).toMatch(/\(\{ (pageParam, )?signal \}\)/);
     });
   }
 });

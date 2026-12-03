@@ -5,6 +5,7 @@
 import { Suspense, lazy, useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { useAuthRole } from '@/components/AuthProvider';
+import { tCosre } from './capabilityHints';
 
 const CosreCorrectForm = lazy(() => import('./CosreMemoryConfirm').then(m => ({ default: m.CosreCorrectForm })));
 
@@ -14,8 +15,7 @@ export function CosreCorrectButton({ exchangeId }: { exchangeId?: string }) {
   if (!open) {
     return (
       <Button variant="ghost" size="xs" disabled={!exchangeId} onClick={() => setOpen(true)}
-        title="Cevaptaki yanlış bilgiyi düzelt — ekip notu olarak saklanır, bu kapsamdaki sonraki cevaplara veri olarak eklenir"
-        aria-label="Cevabı düzelt">✎ Düzelt</Button>
+        title={tCosre('cosre.msg.correct.title')} aria-label={tCosre('cosre.msg.correct.aria')}>{tCosre('cosre.msg.correct')}</Button>
     );
   }
   return (

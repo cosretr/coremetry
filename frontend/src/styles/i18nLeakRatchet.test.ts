@@ -187,8 +187,8 @@ describe('topbarTitleRatchet (denetim M10, hedef 0)', () => {
 // TR 948 + EN 1562; Topbar sabit başlık ürün 53 + yönetim 9. (Denetimin 2103/1138
 // TR/EN ayrımı dosya toplamlarıyla tutuyor ama dil sınıfı ters düşmüş — ör.
 // PanelEditor 93'ün ~85'i İngilizce; bu test sınıfı yeniden ölçtü.)
-const TOTAL_TR = 824; // v0.10.2486 dilim 2: 954 → 825; v0.10.2498 Healthcheck düğmesi 825 → 824
-const TOTAL_EN = 1795; // v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795
+const TOTAL_TR = 819; // v0.10.2486 dilim 2: 954 → 825; v0.10.2498 Healthcheck düğmesi 825 → 824; v0.10.2529 CoSRE Not/Düzelt 824 → 819
+const TOTAL_EN = 1789; // v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
 const TOTAL_ADMIN_TR = 962; // + 2 = v0.10.2498 Ayarlar › Branding "yeni görünüm" kutusu (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 948 + 8 = aynı sürümdeki gölge kuralı ayar ekranı (Settings › ML, yönetim ekranı çevrilmez); + 3 = v0.10.2493 Settings › AI SRE errorDetailRead / shadowVerdict anahtarları; + 1 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi
 const TOTAL_ADMIN_EN = 1570; // hedef dışı (yönetim), yalnız aşağı; 1562 + 6 = aynı sürümdeki gölge kuralı ayar ekranı; + 2 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi (yer tutucu ad)
 const TOTAL_TOPBAR_ADMIN = 9; // hedef dışı (Settings 2, System 1, Users 2, settings/UserDetail 4)
@@ -259,7 +259,6 @@ const CEIL: Record<string, number> = {
   'components/ai/ChatTraceList.tsx': 10,
   'components/ai/CodeSourceFooter.tsx': 1,
   'components/ai/CosreCapabilities.tsx': 1,
-  'components/ai/CosreCorrectButton.tsx': 3,
   'components/ai/CosreMemoryConfirm.tsx': 13,
   'components/ai/CosreMemoryPanel.tsx': 1,
   'components/ai/CosreRuleConfirm.tsx': 4,
@@ -267,7 +266,7 @@ const CEIL: Record<string, number> = {
   'components/ai/CosreSidebar.tsx': 13,
   'components/ai/EvidenceCard.tsx': 1,
   'components/ai/EvidenceChips.tsx': 5,
-  'components/ai/EvidenceRelevance.tsx': 10,
+  'components/ai/EvidenceRelevance.tsx': 3, // v0.10.2529 Not düğmesi kataloğa 10 → 3
   'components/ai/ExplainBody.tsx': 1,
   'components/ai/FollowupChips.tsx': 3,
   'components/ai/InsightCard.tsx': 25,
@@ -482,7 +481,6 @@ const CEIL: Record<string, number> = {
   'pages/pod/PodContextTables.tsx': 13,
   'pages/pod/PodIdentityLine.tsx': 5,
   'pages/pod/PodMetaRow.tsx': 1,
-  'pages/pod/PodRuntimeSection.tsx': 1,
   'pages/pod/PodServicesTable.tsx': 2,
   'pages/pod/PodTracesTable.tsx': 6,
   'pages/search/FacetRail.tsx': 1,

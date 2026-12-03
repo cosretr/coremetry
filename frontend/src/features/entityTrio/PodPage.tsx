@@ -8,9 +8,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { urlSpec, zParam, zInt, useUrlParams } from '@/lib/urlSchema';
 import { serviceHref } from '@/lib/serviceHref';
-import { tracesPivotHref } from '@/lib/pivotHref';
-import { logsHref } from '@/lib/logsUrl';
-import { encodeFiltersParam } from '@/lib/logFilters';
+import { entityLogsHref, podTracesHref } from './headLinks';
 import { api } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -30,7 +28,7 @@ import { healthFromProblems } from './health';
 import { siblingRatio, type PodRowT, type RedRowT } from './columns';
 import { podRowsFromService, podPanel, redPanel, redRowFromEndpoint } from './rows';
 import { Card, Facts, Note, StackList, TrioFrame, VerifyEmpty, type PanelView, type StackLine } from './frame';
-import { ChangesTab, LogsTab, ProblemsTab, TracesTab, logPanel, rolloutRegions, tracePanel, useAnnotations } from './tabs';
+import { ChangesTab, LogsTab, ProblemsTab, TracesTab, logPanel, rolloutRegions, useAnnotations } from './tabs';
 import { bytesText, PodTable, RedTable } from './tables';
 import { useS } from './i18n';
 
@@ -306,7 +304,6 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   const panel = (p: string): PanelView | null => {
     const i = p.indexOf(':');
     const k = p.slice(0, i), v = p.slice(i + 1);
-    if (k === 'trace') return tracePanel(nav, v, s('col.trace'), key.pod);
     if (k === 'log') return logPanel(nav, v, s('col.msg'));
     if (k === 'svc') { const r = svcRows.find(x => x.id === v); return r ? redPanel(nav, 'service', r, w.windowSec, s('kind.service')) : null; }
     if (k === 'pod') { const r = siblings.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
@@ -317,18 +314,21 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
     <TrioFrame nav={nav} range={w.range} xRange={w.xRange} setRange={w.setRange} env={w.env} red={red} regions={regions}
       redEmpty={red.source === 'pod-seen' ? s('e.podNoSpan') : s('e.nometric')}
       head={{
-        name: key.pod, health, owner: meta.data?.ownerTeam, cluster: key.cluster, namespace: key.namespace, status,
+        name: key.pod, health, owner: meta.data?.ownerTeam, clusters: [key.cluster].filter(Boolean), namespaces: [key.namespace].filter(Boolean), status,
         kpis: [
           { label: s('m.cpu'), value: cpu != null ? `${decimal(cpu, lang)} ${s('u.cores')}` : '—' },
           { label: s('m.mem'), value: mem ? bytesText(mem, lang) : '—' },
           { label: s('m.restart'), value: restartsN != null ? count(restartsN, lang) : '—', tone: restartsN ? 'err' : undefined },
         ],
         stack,
-        // Klasik Pod pivotları: geri (servis · Infrastructure / Pods), servis sayfası, Traces (k8s.pod.name), Logs (pod süzgeci).
+        // v0.10.2529 (operatör: "Open in Logs dediğim zaman da Logs sayfasında o pod'a göre filtreli açsın") —
+        // Logs / Traces sayfası düğmeleri, pod'a tam eşleşmeyle süzülü, sayfa aralığı + ortam. Log pod alanı
+        // ES aday listesinin ilki (lib/logPod POD_FIELDS = Go esPodFields; klasik pod sayfasıyla aynı pil).
+        // Geri bağlantısı (servis · Pods / Infrastructure) düz bağlantı olarak kalır.
+        tracesHref: podTracesHref({ window: w.range, service: services.length === 1 ? services[0] : undefined, cluster: key.cluster, pod: key.pod }),
+        logsHref: entityLogsHref({ window: w.range, service: svcParam || undefined, cluster: key.cluster, env: w.env, pod: key.pod }),
         extraLinks: [
           ...(svcParam ? [{ label: `← ${svcParam} · ${backTab === 'pods' ? 'Pods' : 'Infrastructure'}`, href: serviceHref(svcParam, { range: w.range, tab: backTab }) }] : []),
-          { label: s('ln.traces'), href: tracesPivotHref({ window: w.range, service: services.length === 1 ? services[0] : undefined, cluster: key.cluster || undefined, filters: JSON.stringify([{ k: 'k8s.pod.name', op: '=', v: [key.pod] }]) }) },
-          { label: s('ln.logs'), href: logsHref({ window: w.range, service: svcParam || undefined, cluster: key.cluster || undefined, filters: encodeFiltersParam([{ key: 'kubernetes.pod_name', value: key.pod, negated: false, disabled: false }]) }) },
         ],
       }}
       onZoom={w.handleZoom} onZoomReset={w.handleZoomReset}

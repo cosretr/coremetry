@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useT } from '@/lib/i18n';
+import { t, useT, type Lang } from '@/lib/i18n';
 
 // AiGeneratedMark — wave 3 (Dynatrace "AI presence" ilkesi): modelin ürettiği
 // HER içerik aynı küçük etiketi taşır — CoSRE cevabı, ✨ açıklama blokları,
@@ -14,11 +14,13 @@ const BASE: CSSProperties = {
   textTransform: 'none', color: 'var(--text3)', whiteSpace: 'nowrap', verticalAlign: 'middle',
 };
 
-export function AiGeneratedMark({ style }: { style?: CSSProperties }) {
-  const t = useT();
+/** v0.10.2529 — `lang` verilirse (CoSRE sohbeti sabit Türkçe) arayüz dili yerine o. */
+export function AiGeneratedMark({ style, lang }: { style?: CSSProperties; lang?: Lang }) {
+  const ui = useT();
+  const tr = (key: string) => (lang ? t(key, lang) : ui(key));
   return (
-    <span data-ai-generated="" title={t('ai.generated.title')} style={style ? { ...BASE, ...style } : BASE}>
-      <span aria-hidden="true">✨</span>{t('ai.generated')}
+    <span data-ai-generated="" title={tr('ai.generated.title')} style={style ? { ...BASE, ...style } : BASE}>
+      <span aria-hidden="true">✨</span>{tr('ai.generated')}
     </span>
   );
 }

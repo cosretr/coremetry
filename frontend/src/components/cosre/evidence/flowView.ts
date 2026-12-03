@@ -55,3 +55,38 @@ export function flowView(parts: readonly Part[], view: StepsView): FlowView | nu
   return { ...(s.context ? { context: s.context } : {}), groups };
 }
 
+/** v0.10.2529 — sunucunun ailesiz tur cümlesi (api chat_narration.go
+ *  chatNarrationFallback ile AYNI metin). Bilgi taşımaz: tek satırda ve açılır
+ *  listede gösterilmez. */
+export const NARRATION_FALLBACK = 'Araçları çalıştırıyorum…';
+
+/** Özgül (genel cümle olmayan) anlatım; genel cümle / boş → undefined. */
+export function specificNarration(text: string | undefined): string | undefined {
+  return text && text !== NARRATION_FALLBACK ? text : undefined;
+}
+
+export interface FlowLine {
+  /** Bütün turlardaki adım sayısı. */
+  total: number;
+  /** Hatalı biten adım sayısı. */
+  errors: number;
+  /** Herhangi bir turda çalışan adım var mı. */
+  running: boolean;
+  /** Son turun özgül anlatımı (çalışırken genel cümlenin yerine). */
+  latest?: string;
+}
+
+/** v0.10.2529 (operatör: "araç çağrılarını satır satır göstermene gerek yok") —
+ *  bir cevabın BÜTÜN araç turları tek satır: sayım + hata + son özgül anlatım. */
+export function flowLine(flow: FlowView): FlowLine {
+  let total = 0, errors = 0, running = false;
+  for (const g of flow.groups) {
+    total += g.steps.length;
+    errors += g.steps.filter(s => s.kind === 'error').length;
+    running = running || g.running;
+  }
+  const lastText = [...flow.groups].reverse().find(g => g.text)?.text;
+  const latest = specificNarration(lastText);
+  return { total, errors, running, ...(latest ? { latest } : {}) };
+}
+

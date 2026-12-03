@@ -10,7 +10,7 @@ import { api } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import type { NeighborStat } from '@/lib/types';
-import { epId, epLabel, parseEpId, parsePodId, scopeIds, type TrioTab } from './model';
+import { epId, epLabel, parseEpId, parsePodId, scopedClusters, scopeIds, type TrioTab } from './model';
 import type { TrioNav } from './nav';
 import {
   podSeenRed, useClusterRef, useEndpointRows, useEndpointSplit, useOpenProblems, usePodSeen, useServiceMeta, useServicePods, useTrioWindow, momentWindow, useEndpointRed, useServiceRed,
@@ -19,7 +19,7 @@ import { healthFromProblems } from './health';
 import type { PodRowT, RedRowT } from './columns';
 import { podPanel, podRowsFromService, podRowsFromSplit, redPanel, redRowFromEndpoint } from './rows';
 import { Card, Facts, Note, RedMetricPanels, StackList, TrioFrame, momentRegions, type PanelView, type StackLine } from './frame';
-import { ChangesTab, LogsTab, ProblemsTab, logPanel, rolloutRegions, tracePanel, useAnnotations } from './tabs';
+import { ChangesTab, LogsTab, ProblemsTab, logPanel, rolloutRegions, useAnnotations } from './tabs';
 import { durText, pctText, rateText, PodTable, RedTable } from './tables';
 import { useS } from './i18n';
 import { ServiceTopologyTab } from '@/pages/service/ServiceSignalTabs';
@@ -40,21 +40,17 @@ import { Button } from '@/components/shadcn/button';
 import { heatmapFilters } from '@/pages/service/heatmapFilters';
 import { isServicePinned, recordServiceVisit, toggleServicePin } from '@/lib/recentServices';
 import { tracesPivotHref } from '@/lib/pivotHref';
-import { logsHref } from '@/lib/logsUrl';
+import { entityLogsHref } from './headLinks';
 import { ServiceMetricsBody, ServiceAnomalies, ServiceSlos, ServiceNoTraces, ServiceOpsClassic, ServiceExceptions, useServiceAnomalyBands, useServiceBundle } from './ServiceClassic';
 import { encodeFilters } from '@/lib/urlState';
-import { DrillButton } from '@/components/DrillButton';
 import { LanguageIcon } from '@/components/RuntimeIcons';
 import { formatRuntime } from '@/components/ServiceRuntimeBadge';
-import type { PivotDim } from '@/lib/pivotContext';
 import { NEIGHBORS_CAP_S, ServiceOverview } from '@/pages/service/Overview';
 import { ServiceNeighbors } from '@/components/ServiceNeighbors';
 import { rangeToSince } from '@/lib/utils';
 import { clock } from '@/lib/format/time';
 import { errorTone } from '@/lib/format/tone';
 
-// Klasik Service.tsx SERVICE_PIVOT_CARRY ile aynı (başlık pivotları env + cluster taşır).
-const SERVICE_PIVOT_CARRY: readonly PivotDim[] = ['env', 'cluster'];
 // LanguageIcon'un IconGeneric'e düşmediği diller (components/RuntimeIcons.tsx switch'i).
 const KNOWN_LANGS: ReadonlySet<string> = new Set(['java', 'kotlin', 'dotnet', 'csharp', 'go', 'nodejs', 'javascript', 'webjs', 'python', 'ruby', 'php', 'rust']);
 
@@ -80,7 +76,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   const vm = ep ? epRed : svcRed;
   const seen = usePodSeen(podKey, service, w, !!podKey && !podRef.loading);
   const red = podKey
-    ? podSeenRed(seen.data, seen.isPending, seen.isError, ep ? [`${s('kindl.endpoint')} ${epLabel(epScope!)}`] : undefined)
+    ? podSeenRed(seen.data, seen.isPending, seen.isError, ep ? [`${s('kindl.endpoint')} ${epLabel(epScope!)}`] : undefined, w.to)
     : vm;
   const eps = useEndpointRows(service, w);
   const pods = useServicePods(service, w);
@@ -120,8 +116,6 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
     : podRowsFromService(pods.data?.pods ?? [], w.windowSec), [ep, split.data, pods.data, w.windowSec]);
   const podRows = podKey ? podRowsAll.filter(r => r.name === podKey.pod) : podRowsAll;
   const podsPending = ep ? split.isPending : pods.isPending;
-  const cluster = pods.data?.pods?.[0]?.cluster ?? null;
-  const namespace = pods.data?.pods?.[0]?.namespace ?? null;
   const isPodSrc = red.source === 'pod-seen';
 
   // Servisin cluster'ları: sayfanın zaten okuduğu pod listesi (entity_seen_5m, pod → cluster); ad eşleştirme yok.
@@ -193,10 +187,11 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
       case 'problem': return (
         <>
           <ServiceAttentionStrip service={service} fallbackProblems={problems.items} />
+          {/* v0.10.2529 (operatör: "Problems sekmesinde exceptions en yukarıda olsun") — dikkat şeridinin hemen altı. */}
+          <ServiceExceptions service={service} env={w.env} />
           <ProblemsTab health={health} kind="service" />
           <ServiceAnomalies service={service} from={w.from} to={w.to} />
           <ServiceSlos service={service} />
-          <ServiceExceptions service={service} env={w.env} />
         </>
       );
       // Kapsam / an yokken klasik log sekmesi AYNEN (histogram + desenler + arama);
@@ -247,7 +242,6 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   const panel = (p: string): PanelView | null => {
     const i = p.indexOf(':');
     const k = p.slice(0, i), v = p.slice(i + 1);
-    if (k === 'trace') return tracePanel(nav, v, s('col.trace'), podKey?.pod);
     if (k === 'log') return logPanel(nav, v, s('col.msg'));
     if (k === 'pod') { const r = podRowsAll.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
     if (k === 'ep') { const r = epRows.find(x => x.id === v); return r ? redPanel(nav, 'endpoint', r, w.windowSec, s('kind.endpoint')) : null; }
@@ -257,9 +251,12 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   // Servis sayfasında Trace sekmesi yok: Traces bağlantısı klasik /traces'e, aynı kapsam
   // (endpoint → http.route, pod → k8s.pod.name + cluster) ve pencere (sabit an → ±5 dk).
   const mw = momentWindow(state.t, w.from, w.to);
+  const [rawSp] = useSearchParams();
+  // v0.10.2529 — Traces / Logs düğmeleri ?cluster= kapsamını da taşır (eski "⋮ Traces" DrillButton'ı gibi).
+  const linkCluster = podKey?.cluster || (rawSp.get('cluster') ?? '');
   const tracesHref = tracesPivotHref({
     window: state.t != null ? { fromNs: mw.from, toNs: mw.to } : w.range, service, view: 'list',
-    ...(w.env ? { env: w.env } : {}), ...(podKey?.cluster ? { cluster: podKey.cluster } : {}),
+    ...(linkCluster ? { cluster: linkCluster } : {}),
     ...(ep || podKey ? { filters: encodeFilters([
       ...(podKey ? [{ k: 'k8s.pod.name', op: '=' as const, v: [podKey.pod] }] : []),
       ...(ep ? [{ k: 'http.route', op: '=' as const, v: [ep.path] }] : []),
@@ -267,7 +264,6 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   });
   // Klasik Service.tsx v0.9.212: yer imindeki ?tab=traces sessizce Genel'e düşmez, servis
   // kapsamlı /traces'e gider (aynı pencere / ortam). Ham parametre: sekme codec'i onu tanımaz.
-  const [rawSp] = useSearchParams();
   const legacyTraces = rawSp.get('tab') === 'traces';
   // Klasik v0.10.2436: eski ?tab=details&op=X derin bağlantısı Operations sekmesine, o operasyona süzülü açılır.
   const opOnMetrics = state.tab === 'metrik' && !!rawSp.get('op');
@@ -275,6 +271,12 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   useEffect(() => { if (opOnMetrics) nav.go(opHref, true); }, [opOnMetrics, nav, opHref]);
   // Klasik ?cluster= kapsamı (Topbar cluster seçimi): BrushCompare, DB, rollout'lar, HTTP sekmesi.
   const scopeCluster = rawSp.get('cluster') ?? '';
+  // v0.10.2529 (operatör: "Cluster kısmında bir cluster yazıyor") — başlık meta satırı: ilk pod'un
+  // cluster'ı değil, kapsamdaki TÜM cluster'lar (sayfanın okuduğu pod listesi = varlık modeli);
+  // pod çipi / ?cluster= kapsamı tek cluster'a daraltır. Namespace etiketli, aynı kapsamdan.
+  const headClusters = scopedClusters(clusters, [podKey?.cluster, scopeCluster]);
+  const headNamespaces = podKey ? [podKey.namespace].filter(Boolean)
+    : [...new Set((pods.data?.pods ?? []).filter(p => !scopeCluster || p.cluster === scopeCluster).map(p => p.namespace).filter(Boolean))].sort();
   useEffect(() => { if (legacyTraces) nav.go(tracesHref, true); }, [legacyTraces, nav, tracesHref]);
   const noTraces = <ServiceNoTraces service={service} from={w.from} to={w.to} env={w.env} />;
   const brush = <BrushCompare range={w.range} zoomBase={w.zoomDepth > 0 ? w.zoomBase : null} baseline={heatmapFilters(service, scopeCluster || undefined, undefined, false, w.env || undefined)} />;
@@ -282,7 +284,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
     <TrioFrame nav={nav} range={w.range} xRange={w.xRange} setRange={w.setRange} env={w.env} red={red} regions={regions} onRegionClick={bands.onRegionClick}
       redEmpty={isPodSrc ? s('e.podNoSpan') : s('e.nometric')}
       head={{
-        name: service, icon: langIcon, health, owner: meta.data?.ownerTeam, cluster, namespace,
+        name: service, icon: langIcon, health, owner: meta.data?.ownerTeam, ownerInChip: !!meta.data?.ownerTeam, clusters: headClusters, namespaces: headNamespaces,
         // Klasik blok varken başlık sayıları yok: karolar aynı bilgiyi tek sorgudan verir (iki doğru olmasın).
         kpis: classicGolden ? [] : [
           { label: s('m.req'), value: rateText(red.win.rps, lang) },
@@ -298,16 +300,12 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
             <ServiceHealthcheckButton service={service} env={w.env} />
           </>
         ),
-        // Klasik başlığın "⋮ Traces" düğmesi AYNEN (aynı DrillButton, aynı hedef / range / env + cluster taşıma);
-        // v0.10.2501: grubun en sağında, Open in'in yanında.
-        actionsEnd: (
-          <DrillButton to="/traces" params={{ service }} range={w.range} carry={SERVICE_PIVOT_CARRY} variant="subtle"
-            title={tl('svc.drill.tracesTip')} label={`⋮ ${tl('nav.traces')}`} />
-        ),
+        // v0.10.2529 (operatör: "Logs page, Traces page gelsin") — Logs / Traces sayfası düğmeleri; eski
+        // "⋮ Traces" DrillButton'ı ve menüdeki "Traces page" / "Logs page" bunların kopyasıydı, kalktı.
+        tracesHref,
+        logsHref: entityLogsHref({ window: w.range, service, cluster: linkCluster, env: w.env, pod: podKey?.pod }),
         extraLinks: [
           { label: s('ln.backtrace'), href: `/service/backtrace?name=${encodeURIComponent(service)}${nav.keepQs ? `&${nav.keepQs}` : ''}` },
-          { label: s('ln.traces'), href: tracesHref },
-          { label: s('ln.logs'), href: logsHref({ window: w.range, service }) },
           { label: s('ln.endpoints'), href: `/endpoints?service=${encodeURIComponent(service)}${nav.keepQs ? `&${nav.keepQs}` : ''}` },
           // Klasik başlık (v0.10.2486): Problems → /inbox?service=, Signals → /inbox?tab=signals.
           { label: s('ln.problems'), href: `/inbox?service=${encodeURIComponent(service)}` },

@@ -10,10 +10,11 @@ import { useState, type ReactNode } from 'react';
 import '@/styles/cosreChat.css';
 import { Button } from '@/components/shadcn/button';
 import { Textarea } from '@/components/shadcn/textarea';
-import { useT } from '@/lib/i18n';
+import { tCosre as t } from '@/components/ai/capabilityHints';
 
+// v0.10.2529 — metinler sohbetin dilinde (COSRE_LANG, sabit Türkçe), arayüz
+// dilinde değil: EN arayüzde Türkçe sohbetin eylem satırı "Regenerate" diyordu.
 export function RegenerateButton({ onRegenerate, disabled }: { onRegenerate: () => void; disabled?: boolean }) {
-  const t = useT();
   return (
     <Button variant="ghost" size="xs" onClick={onRegenerate} disabled={disabled} data-cosre-regenerate=""
       title={t('cosre.msg.regenerate.title')}>
@@ -25,7 +26,6 @@ export function RegenerateButton({ onRegenerate, disabled }: { onRegenerate: () 
 export function EditableUserMessage({ text, onEdit, disabled, children }: {
   text: string; onEdit: (text: string) => void; disabled?: boolean; children: ReactNode;
 }) {
-  const t = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   if (editing) {

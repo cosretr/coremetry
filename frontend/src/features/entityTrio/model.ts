@@ -33,7 +33,8 @@ export interface TrioState {
   tab: TrioTab;
   /** Sabitlenen an (unix saniye) ya da null. */
   t: number | null;
-  /** Yan panel: 'info' | 'trace:<id>' | 'pod:<id>' | 'ep:<id>' | 'svc:<id>' | 'log:<n>' | ''. */
+  /** Yan panel: 'info' | 'pod:<id>' | 'ep:<id>' | 'svc:<id>' | 'log:<n>' | ''.
+   *  'trace:<id>' yalnız eski adres: index.tsx /trace'e yönlendirir (v0.10.2529). */
   panel: string;
   /** Pod sayfasında yerinde açılan servis satırı. */
   open: string;
@@ -278,4 +279,11 @@ export function trioHref(s: TrioState, keep: { range?: string | null; env?: stri
   put('bands', keep.bands === '1' ? '1' : '');
   put('trail', encodeTrail(s.trail));
   return `${ROUTE[s.kind]}?${q.toString()}`;
+}
+
+/** v0.10.2529 — başlık meta satırının cluster listesi: kapsamı daraltan ilk değer (pod çipi,
+ *  ?cluster=) varsa yalnız o; yoksa varlığın görüldüğü TÜM cluster'lar (tekil, sıralı). */
+export function scopedClusters(all: readonly string[], narrow: readonly (string | null | undefined)[]): string[] {
+  const one = narrow.find(Boolean);
+  return one ? [one] : [...new Set(all.filter(Boolean))].sort();
 }

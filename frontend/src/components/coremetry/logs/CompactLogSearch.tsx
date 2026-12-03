@@ -295,7 +295,9 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
             onToggleExpand={toggleRow} />
           {showRows && (
             <Pager mode="cursor" count="skip" hasMore={!pagingDone} onMore={loadMore} loading={pagingBusy}
-              loaded={logs.length} moreLabel="200 satır daha" />
+              loaded={logs.length} moreLabel="200 satır daha"
+              /* v0.10.2529 (operatör): düğme ortada; dibe gelince kendiliğinden yükler, 1000 satırdan sonra yalnız düğme. */
+              autoLoad autoLoadUntil={1000} centered />
           )}
         </div>
       </div>

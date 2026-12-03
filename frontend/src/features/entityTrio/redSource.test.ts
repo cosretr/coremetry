@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { pickRedSrc, podMatcher } from './data';
-import { RED_FAMILIES } from '@/lib/redFamily';
-import { serverSel } from '@/lib/httpMetrics';
+import { pickRedSrc, podSelCandidates } from './data';
+import { httpQueries, serverSel, windowQueries } from '@/lib/httpMetrics';
 
 // Endpoint "No RED metric in VM" kök nedeni (2026-11-28): yeni görünüm her
 // endpoint'i VM'den okuyordu; klasik sayfa RPC girişinde, aile kaynağı
@@ -29,20 +28,26 @@ describe('pickRedSrc — klasik kaynak seçimi (tablo)', () => {
   }
 });
 
-describe('podMatcher — pod etiketi aileden', () => {
-  const k = { cluster: 'prod-eu-west', namespace: 'channels', pod: 'gw-prod-1-r6898' };
-  const cases: [string, string, string | null][] = [
-    ['http', 'http', 'k8s_pod_name="gw-prod-1-r6898", k8s_namespace_name="channels", k8s_cluster_name="prod-eu-west"'],
-    ['http_legacy', 'http_legacy', 'k8s_pod_name="gw-prod-1-r6898", k8s_namespace_name="channels", k8s_cluster_name="prod-eu-west"'],
-    ['grpc_stable', 'grpc_stable', 'k8s_pod_name="gw-prod-1-r6898", k8s_namespace_name="channels", k8s_cluster_name="prod-eu-west"'],
-    ['spanmetrics: pod etiketi tanımsız', 'spanmetrics', null],
-  ];
-  for (const [name, id, want] of cases) {
-    it(name, () => expect(podMatcher(RED_FAMILIES.find(f => f.id === id)!, k)).toBe(want));
-  }
-  it('boş namespace / cluster eklenmez', () => expect(podMatcher({ id: 'http' }, { cluster: '', namespace: '', pod: 'p' })).toBe('k8s_pod_name="p"'));
-  it('pod eşleyicisi ortam eşleyicisinin yanında seçiciye girer', () => {
-    const sel = podMatcher({ id: 'http' }, k)!;
-    expect(serverSel({ app: 'api-gateway', route: '/x', envSel: sel })).toBe(`{service_name="api-gateway", ${sel}, http_route="/x"}`);
+// v0.10.2529 (operatör: "Grafikler kötü çıkıyor; sanırım span, VictoriaMetrics değil") — pod
+// eşleyicisi ortak tanımdan (lib/podIdentity = Go PodGroupBy sırası); prod serisi şekli
+// {service_name, http_route, http_request_method, host_name=<pod>}: namespace / cluster yok.
+describe('podSelCandidates — pod etiketi adayları', () => {
+  it('sıra host_name → k8s_pod_name → service_instance_id; namespace / cluster eşleyicisi yok', () => {
+    expect(podSelCandidates('pod-alpha-7f9c')).toEqual([
+      { label: 'host_name', sel: 'host_name="pod-alpha-7f9c"' },
+      { label: 'k8s_pod_name', sel: 'k8s_pod_name="pod-alpha-7f9c"' },
+      { label: 'service_instance_id', sel: 'service_instance_id="pod-alpha-7f9c"' },
+    ]);
+    expect(podSelCandidates('')).toEqual([]);
+  });
+  it('prod şekli: ilk aday servis eşleyicisiyle aynı seçiciye girer (host_name, namespace / cluster yok)', () => {
+    const sel = podSelCandidates('pod-alpha-7f9c')[0].sel;
+    expect(serverSel({ app: 'svc-alpha', envSel: sel })).toBe('{service_name="svc-alpha", host_name="pod-alpha-7f9c"}');
+    const q = httpQueries({ app: 'svc-alpha', envSel: sel }, 1800);
+    for (const id of ['rps', 'err5', 'p95', 'p50']) {
+      expect(q[id]).toContain('host_name="pod-alpha-7f9c"');
+      expect(q[id]).not.toMatch(/k8s_namespace_name|k8s_cluster_name/);
+    }
+    expect(windowQueries({ app: 'svc-alpha', envSel: sel }, 1800).total).toContain('service_name="svc-alpha", host_name="pod-alpha-7f9c"');
   });
 });
