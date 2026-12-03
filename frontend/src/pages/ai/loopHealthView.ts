@@ -1,6 +1,6 @@
 // loopHealthView — v0.10.2532 (chat-improvement dilim 1): /ai "Döngü
 // sağlığı" panelinin SAF yardımcıları (GET /api/ai/loop-health).
-import type { LoopHealthCount, LoopHealthReport, LoopHealthVerify, SpanMetricSeries } from '@/lib/types';
+import type { LoopHealthCount, LoopHealthReport, LoopHealthScope, LoopHealthVerify, SpanMetricSeries } from '@/lib/types';
 
 /** Tavan durma nedenleri (cosrelearn loopCapStops aynası). */
 export const CAP_STOPS = ['round_cap', 'call_cap', 'token_budget'] as const;
@@ -24,6 +24,25 @@ export function capTurns(r: LoopHealthReport): number {
 export function mismatchShare(v: LoopHealthVerify | null | undefined): number | null {
   if (!v || v.checked <= 0) return null;
   return v.mismatch / v.checked;
+}
+
+/** Düzeltilen link payı ((değişen + sökülen) / denetlenen); denetlenen link yoksa null. */
+export function linkFixShare(v: LoopHealthVerify | null | undefined): number | null {
+  const l = v?.links;
+  if (!l || l.checked <= 0) return null;
+  return (l.replaced + l.dropped) / l.checked;
+}
+
+/** Kapsam dışı çağrı payı (out / eval; gölgede "açık olsaydı reddedilirdi"); payda yoksa null. */
+export function scopeShare(sc: LoopHealthScope | null | undefined): number | null {
+  if (!sc || sc.eval <= 0) return null;
+  return sc.out / sc.eval;
+}
+
+/** Günlük kapsam reddi payı (yüzde); kararın koşmadığı gün atlanır. */
+export function scopeDailySeries(sc: LoopHealthScope | null | undefined, name: string): SpanMetricSeries[] {
+  const days = (sc?.daily ?? []).filter(d => d.eval > 0);
+  return [{ groupKey: [name], points: days.map(d => ({ time: Date.parse(`${d.day}T00:00:00Z`) * 1e6, value: (100 * d.out) / d.eval })) }];
 }
 
 /** Günlük çizgi: tur, tavan, kesik, boş (zaman = UTC gün başı, ns). */

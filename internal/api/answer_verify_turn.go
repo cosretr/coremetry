@@ -71,6 +71,8 @@ type answerVerifyTurn struct {
 	draft   []string
 	enforce string
 	first   *verifyResult
+	// links — v0.10.2535: cevap dikişinin uygulama içi link denetimi sayaçları.
+	links appLinkStats
 }
 
 // Zorla kipinin kayıt değerleri (verify kolonu "enforce=…").
@@ -312,6 +314,27 @@ func (v *answerVerifyTurn) draftPasses(tier, sentence string) bool {
 	return true
 }
 
+// evidenceTexts — v0.10.2535: link denetiminin kanıtı (kayıt kanıtı + taslak
+// kanıtı; kopya).
+func (v *answerVerifyTurn) evidenceTexts() []string {
+	if v == nil {
+		return nil
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return append(append([]string(nil), v.texts...), v.draft...)
+}
+
+// noteLinks — v0.10.2535: link denetiminin sayaçları (son yazan kazanır).
+func (v *answerVerifyTurn) noteLinks(st appLinkStats) {
+	if v == nil {
+		return
+	}
+	v.mu.Lock()
+	v.links = st
+	v.mu.Unlock()
+}
+
 // answerText — anlatımın doğrulanan model metni.
 func (v *answerVerifyTurn) answerText() string {
 	if v == nil {
@@ -455,7 +478,7 @@ func (v *answerVerifyTurn) finish() (verifyOutcome, bool) {
 		return verifyOutcome{}, false
 	}
 	v.mu.Lock()
-	tr, mode, first := v.truncated, v.enforce, v.first
+	tr, mode, first, links := v.truncated, v.enforce, v.first, v.links
 	v.mu.Unlock()
 	c := r.compact()
 	if _, by := r.totals(); by[verifyKindQuote].Checked > 0 { // v0.10.2461 — alıntı denetimi öz-gözlemi
@@ -469,5 +492,6 @@ func (v *answerVerifyTurn) finish() (verifyOutcome, bool) {
 	if mode != "" { // v0.10.2339 — zorla kipi: işaretlendi / yeniden üretildi
 		c += " enforce=" + mode
 	}
+	c += links.compact() // v0.10.2535 — " links=denetlenen/değişen/sökülen/çıplak"; denetlenen yoksa ""
 	return verifyOutcome{Compact: c, Result: r, Truncated: tr, First: first}, true
 }

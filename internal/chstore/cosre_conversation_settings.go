@@ -212,6 +212,24 @@ func ValidCosreArgFill(v string) bool {
 	return v == CosreArgFillOff || v == CosreArgFillOn
 }
 
+// Cevaptaki uygulama içi link denetimi (api/chat_answer_applinks.go;
+// chat-improvement dilim 6).
+const (
+	CosreLinkCheckOff = "off"
+	CosreLinkCheckOn  = "on"
+)
+
+// ValidCosreLinkCheck — SAF: kapalı küme.
+func ValidCosreLinkCheck(v string) bool {
+	return v == CosreLinkCheckOff || v == CosreLinkCheckOn
+}
+
+// v0.10.2534 (chat-improvement dilim 5) — döngü dayanıklılığı anahtarları;
+// ikisi de off | on, ArgFill sabitleriyle aynı küme (ValidCosreArgFill).
+// toolRetry: yeniden denenebilir hatadan sonra özdeş çağrıya bir yürütme
+// (ai/agent/tools Executor.WithRetryOnce). deadlineSummary: alışveriş süre
+// tavanı dolunca modelsiz kanıt özeti cevap olur (api/chat_deadline_summary.go).
+
 // Döngü-önce takım listesi tavanları.
 const (
 	LoopFirstTeamsMax     = 32
@@ -267,6 +285,11 @@ func ValidTraceExplainStyle(v string) bool {
 }
 
 // Kanıt kipleri (v0.10.2355, karar 25): off | shadow | on.
+// v0.10.2537 (chat-improvement dilim 12a, operatör kararı 5): varsayılan
+// shadow — yalnız kayıt (scope_would_refuse + tur başına scope_check
+// sinyali, evidence_policy ölçüm adımı); cevap, araç
+// çağrıları ve modele giden metin off ile bayt aynı. Saklı blobdaki yazılı
+// "off" korunur (evidence cosreDefaultsRevFields'te DEĞİL).
 const (
 	CosreEvidenceOff    = "off"
 	CosreEvidenceShadow = "shadow"
@@ -376,6 +399,22 @@ type CosreConversation struct {
 	// varsa), doldurma sonucun warnings alanına yazılır; sorudan çıkan niyet
 	// yuvaları istemde yalnız öneri satırıdır. off: istek baytı aynı.
 	ArgFill string `json:"argFill"`
+	// ToolRetry — v0.10.2534: off | on, varsayılan on (alan yok, boş ya da
+	// bilinmeyen = on). on: son yürütmesi yeniden denenebilir hata olan özdeş
+	// araç çağrısı bir kez daha yürür; ikinci tekrar reddedilir. Ortak
+	// yürütücüde: v1 ve v2 sohbet yolu.
+	ToolRetry string `json:"toolRetry"`
+	// DeadlineSummary — v0.10.2534: off | on, varsayılan on. on: v2 turunda
+	// süre tavanı dolunca (kullanıcı iptali değil) turda koşan araçların
+	// sonucundan deterministik özet cevap olur; model çağrılmaz. Araç
+	// sonucu yoksa ya da off: bugünkü hata cümlesi.
+	DeadlineSummary string `json:"deadlineSummary"`
+	// LinkCheck — v0.10.2535 (chat-improvement dilim 6): modelin cevaba
+	// yazdığı uygulama içi linkler (markdown ve çıplak kök-göreli yol) turun
+	// araç sonuçlarına göre denetlenir; doğrulanmayan link doğrulanmış eşiyle
+	// değişir ya da sökülür (metni kalır). off | on; varsayılan on (alan yok,
+	// boş ya da bilinmeyen = on). off: cevap olayı bayt aynı.
+	LinkCheck string `json:"linkCheck"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
 	VerificationRev int `json:"verificationRev,omitempty"`
@@ -543,14 +582,17 @@ var cosreDefaultsRevFields = []string{
 // (parseCosreConversation işaretçi alanları; SaveCosreConversation her alanı
 // açık değeriyle yazar).
 func DefaultCosreConversation() CosreConversation {
-	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceOff, StatusLine: true, TraceExplainStyle: TraceExplainChain, TraceStyleRev: traceStyleRev, Flow: CosreFlowInline,
+	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceShadow, StatusLine: true, TraceExplainStyle: TraceExplainChain, TraceStyleRev: traceStyleRev, Flow: CosreFlowInline,
 		ToolDescriptions: CosreToolDescV2, EvidenceRules: true, StuckHint: true, StoredResults: true, ParallelTools: true,
 		ToolResultFence: true, SkillShadow: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV2,
 		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev, // v0.10.2497 — varsayılan açık
-		FastThinking: true,                 // v0.10.2499 — varsayılan açık
-		SkillMode:    CosreSkillModeServer, // v0.10.2503 — varsayılan açık (operatör kararı; gerçek modelle ölçülmedi)
-		FollowUps:    true,                 // v0.10.2503 — sonraki adım çipleri varsayılan açık
-		ArgFill:      CosreArgFillOn}       // yuva çıkarma + kapsamdan doldurma varsayılan açık
+		FastThinking:    true,                 // v0.10.2499 — varsayılan açık
+		SkillMode:       CosreSkillModeServer, // v0.10.2503 — varsayılan açık (operatör kararı; gerçek modelle ölçülmedi)
+		FollowUps:       true,                 // v0.10.2503 — sonraki adım çipleri varsayılan açık
+		ArgFill:         CosreArgFillOn,       // yuva çıkarma + kapsamdan doldurma varsayılan açık
+		ToolRetry:       CosreArgFillOn,       // v0.10.2534 — dilim 5, varsayılan açık
+		DeadlineSummary: CosreArgFillOn,       // v0.10.2534 — dilim 5, varsayılan açık
+		LinkCheck:       CosreLinkCheckOn}     // v0.10.2535 — cevaptaki uygulama içi link denetimi varsayılan açık
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -607,6 +649,15 @@ func SetCosreConversation(c CosreConversation) {
 	if !ValidCosreArgFill(c.ArgFill) {
 		c.ArgFill = CosreArgFillOn // boş / geçersiz = varsayılan (on)
 	}
+	if !ValidCosreArgFill(c.ToolRetry) {
+		c.ToolRetry = CosreArgFillOn // v0.10.2534 — boş / geçersiz = varsayılan (on)
+	}
+	if !ValidCosreArgFill(c.DeadlineSummary) {
+		c.DeadlineSummary = CosreArgFillOn // v0.10.2534 — boş / geçersiz = varsayılan (on)
+	}
+	if !ValidCosreLinkCheck(c.LinkCheck) {
+		c.LinkCheck = CosreLinkCheckOn // v0.10.2535 — boş / geçersiz = varsayılan (on)
+	}
 	cosreConversationCur.Store(&c)
 }
 
@@ -646,6 +697,9 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		SkillMode     string    `json:"skillMode"`             // v0.10.2503 — yoksa / bilinmeyense varsayılan (server)
 		FollowUps     *bool     `json:"followUps"`             // v0.10.2503 — yoksa varsayılan (açık)
 		ArgFill       string    `json:"argFill"`               // yoksa / bilinmeyense varsayılan (on)
+		ToolRetry     string    `json:"toolRetry"`             // v0.10.2534 — yoksa / bilinmeyense varsayılan (on)
+		DeadlineSum   string    `json:"deadlineSummary"`       // v0.10.2534 — yoksa / bilinmeyense varsayılan (on)
+		LinkCheck     string    `json:"linkCheck"`             // v0.10.2535 — yoksa / bilinmeyense varsayılan (on)
 		VerifyRev     int       `json:"verificationRev"`
 		DefaultsRev   int       `json:"defaultsRev"`          // v0.10.2497 — yoksa 0 (eski kuşak)
 		TraceStyleRev int       `json:"traceExplainStyleRev"` // v0.10.2511 — yoksa 0 (eski kuşak)
@@ -700,7 +754,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	if ValidCosreInteraction(in.Interaction) {
 		out.Interaction = in.Interaction
 	}
-	if ValidCosreEvidence(in.Evidence) { // v0.10.2355 — bilinmeyen / boş kip varsayılan (off)
+	if ValidCosreEvidence(in.Evidence) { // v0.10.2355; v0.10.2537 — bilinmeyen / boş kip varsayılan (shadow); yazılı "off" kazanır
 		out.Evidence = in.Evidence
 	}
 	// v0.10.2511 — eski kuşak blobun biçimi okunmaz: bir kez varsayılan (zincir).
@@ -739,6 +793,15 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	setBool(&out.FollowUps, in.FollowUps) // v0.10.2503 — üç durum: yok = açık
 	if ValidCosreArgFill(in.ArgFill) {
 		out.ArgFill = in.ArgFill // yok / geçersiz = varsayılan (on)
+	}
+	if ValidCosreArgFill(in.ToolRetry) {
+		out.ToolRetry = in.ToolRetry // v0.10.2534 — yok / geçersiz = varsayılan (on)
+	}
+	if ValidCosreArgFill(in.DeadlineSum) {
+		out.DeadlineSummary = in.DeadlineSum // v0.10.2534 — yok / geçersiz = varsayılan (on)
+	}
+	if ValidCosreLinkCheck(in.LinkCheck) {
+		out.LinkCheck = in.LinkCheck // v0.10.2535 — yok / geçersiz = varsayılan (on)
 	}
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt

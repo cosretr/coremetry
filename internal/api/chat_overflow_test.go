@@ -219,3 +219,55 @@ func TestShrinkNeverOrphansToolResults(t *testing.T) {
 		}
 	}
 }
+
+// v0.10.2534 (chat-improvement dilim 5) — taşma yeniden denemesinde
+// kullanıcının SON sorusu korunur. Döngü soruyu konuşmanın ortasına bırakır
+// ve ardına araç çağrısı + sonuç çiftleri ekler; yarıya indirme yalnız
+// soneki tutunca birkaç turdan sonra soru düşüyordu ve model cevaplayacağı
+// soruyu görmüyordu.
+func TestShrinkConvKeepsLastUserQuestion(t *testing.T) {
+	const q = "svc-a son bir saatte neden yavaş?"
+	mkCall := func(id string) copilot.ChatMessage {
+		return copilot.ChatMessage{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: id, Name: "query_traces"}}}
+	}
+	mkResult := func(id string) copilot.ChatMessage {
+		return copilot.ChatMessage{Role: "user", ToolResults: []provider.ToolResult{{CallID: id, Name: "query_traces", Content: "{}"}}}
+	}
+	for hist := 0; hist <= 4; hist += 2 {
+		for pairs := 1; pairs <= 8; pairs++ {
+			var conv []copilot.ChatMessage
+			for i := 0; i < hist; i += 2 {
+				conv = append(conv, copilot.ChatMessage{Role: "user", Text: fmt.Sprintf("eski soru %d", i)},
+					copilot.ChatMessage{Role: "assistant", Text: "eski cevap"})
+			}
+			conv = append(conv, copilot.ChatMessage{Role: "user", Text: q})
+			for i := 0; i < pairs; i++ {
+				id := fmt.Sprintf("c%d", i)
+				conv = append(conv, mkCall(id), mkResult(id))
+			}
+			got, ok := shrinkConvForRetry(conv)
+			if !ok {
+				continue
+			}
+			if len(got) >= len(conv) {
+				t.Errorf("hist=%d pairs=%d: küçültmedi (%d → %d)", hist, pairs, len(conv), len(got))
+			}
+			if len(got[0].ToolResults) > 0 {
+				t.Errorf("hist=%d pairs=%d: ilk mesaj öksüz tool sonucu", hist, pairs)
+			}
+			found := false
+			for _, m := range got {
+				if m.Role == "user" && m.Text == q {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("hist=%d pairs=%d: son kullanıcı sorusu düştü (%d → %d mesaj)", hist, pairs, len(conv), len(got))
+			}
+			// Son kanıt korunur: son mesaj aynı kalır.
+			if got[len(got)-1].ToolResults == nil || got[len(got)-1].ToolResults[0].CallID != conv[len(conv)-1].ToolResults[0].CallID {
+				t.Errorf("hist=%d pairs=%d: son kanıt düştü", hist, pairs)
+			}
+		}
+	}
+}

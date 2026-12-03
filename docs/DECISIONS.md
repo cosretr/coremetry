@@ -16576,3 +16576,29 @@ Denetim: `docs/cosre/chat-improvement-audit.md` (12 dilim; operatör kararları 
   etmez (v0.10.1280: kullanıcı iptali arıza değil). Terfi yalnız kayıt; cevap ve `status` değişmez. v1 yolunda
   kesik final künyede görünmez.
 - **Döngü-önce karnesi** uygulanamaz diye paydadan düşen vaka ve tur sayısını ayrı satırda gösterir.
+
+## 2026-12-03 — v0.10.2533 — CoSRE sohbeti: döngü dayanıklılığı, link doğrulama, arayüz dayanıklılığı, evidence gölge (chat-improvement dilim 5, 6, 7, 12a)
+
+- **Tekrar izni (dilim 5).** Yeniden denenebilir araç hatasından sonra özdeş çağrıya bir yürütme hakkı;
+  ikinci tekrar reddedilir, başarının tekrarı aynen. Hata testle yeniden üretildi: tekrar koşmuyor, "önbellekten"
+  görünüyordu. Ortak yürütücü, v1 + v2. Ayar `cosre_conversation.toolRetry` (off | on, varsayılan on).
+- **Süre özeti (dilim 5, operatör kararı 4).** v2'de alışveriş süre tavanı dolunca turda koşan araçların
+  sonucundan modelsiz, deterministik kanıt özeti cevap olur; kullanıcı iptali ve araçsız tur bugünkü gibi.
+  `stop=deadline` ve `ai_calls.status=error` aynen kalır (ölçüm dürüst kalsın). Ayar `deadlineSummary` (varsayılan on).
+- **Taşma düzeltmesi (dilim 5).** Bağlam küçültmesi kullanıcının son sorusunu düşürebiliyordu; artık korunur
+  (düzeltme, ayarsız).
+- **Link doğrulama (dilim 6).** Modelin cevaba yazdığı uygulama içi link cevap dikişinde doğrulayıcının kanıtıyla
+  denetlenir: kanonik eş ya da rotası ve kimlikleri kanıtta olan kalır; aynı kimlikli doğrulanmış link varsa onunla
+  değişir; aksi halde sökülür, etiket kalır. Şüphede link kalır. Çıplak yol tıklanmadığı için yalnız sayılır. Ayar
+  `linkCheck` (varsayılan on); `verification=off` iken koşmaz. Sayaç verify kolonunda ` links=d/r/s/b` eki ve
+  döngü sağlığı panelinde "Düzeltilen link".
+- **Arayüz dayanıklılığı (dilim 7).** v2'de kopma ve çevrimdışı için ayrı cümle + Yeniden dene (otomatik
+  yeniden gönderim yok: tur sunucuda koşmuş olabilir); tanınmayan hata ham basılmaz; metinsiz tur için not;
+  konuşma kaydı hatası görünür + Yeniden kaydet; tur / çağrı / token tavanında "Devam et" çipi. v1 ve arka uç
+  değişmedi.
+- **evidence gölge (dilim 12a, operatör kararı 5).** `cosre_conversation.evidence` varsayılanı off → shadow;
+  gölge yalnız kayıt (cevap, araç çağrıları, model metni bayt aynı). Saklı blobdaki yazılı "off" korunur, geçiş
+  yok; operatör Ayarlar'da "Kanıt" = gölge seçer. Tur başına `scope_check` sinyali; panelde "Kapsam reddi" payı.
+  `on` ve `style` kararı sayıyla.
+- Yeni üç ayarın (`toolRetry`, `deadlineSummary`, `linkCheck`) Ayarlar ekranında yeri yok; yalnız API ile değişir.
+- Ek operatör kararları: `/ai` kenar çubuğunda viewer'a görünmez; kullanıcı iptali başarısız tur sayılmaz.

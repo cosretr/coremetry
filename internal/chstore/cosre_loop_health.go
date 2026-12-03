@@ -45,6 +45,36 @@ func (s *Store) CosreLoopStopDetails(ctx context.Context, from, to time.Time, li
 	return out, rows.Err()
 }
 
+// cosreScopeCheckDetailsSQL — v0.10.2537: tur başına kapsam sayacı
+// (scope_check; cosrelearn/scope_check.go). bind: from, to, limit.
+const cosreScopeCheckDetailsSQL = `SELECT created_at, detail
+		FROM cosre_signals
+		WHERE created_at >= toDateTime64(?, 3, 'UTC')
+		  AND created_at <  toDateTime64(?, 3, 'UTC')
+		  AND kind = 'scope_check'
+		ORDER BY created_at DESC
+		LIMIT ?
+		SETTINGS max_execution_time = 15`
+
+// CosreScopeCheckDetails — penceredeki scope_check satırları (en yeni önce).
+func (s *Store) CosreScopeCheckDetails(ctx context.Context, from, to time.Time, limit int) ([]CosreSignal, error) {
+	rows, err := s.conn.Query(ctx, cosreScopeCheckDetailsSQL, chDateTime64Arg(from), chDateTime64Arg(to), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CosreSignal
+	for rows.Next() {
+		var g CosreSignal
+		if err := rows.Scan(&g.CreatedAt, &g.Detail); err != nil {
+			return nil, err
+		}
+		g.Kind = "scope_check"
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
 // cosreVerifyCountsSQL — pencerenin tur sayısı ve doğrulayıcının koştuğu tur.
 const cosreVerifyCountsSQL = `SELECT count(), countIf(verify != '')
 		FROM cosre_interactions

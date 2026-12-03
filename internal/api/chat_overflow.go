@@ -1,6 +1,8 @@
 package api
 
 import (
+	"strings"
+
 	"github.com/cilcenk/coremetry/internal/copilot"
 )
 
@@ -86,7 +88,32 @@ func shrinkConvForRetry(conv []copilot.ChatMessage) ([]copilot.ChatMessage, bool
 	if start >= len(conv) {
 		return conv, false
 	}
+	// v0.10.2534 (chat-improvement dilim 5) — SON KULLANICI SORUSU KORUNUR.
+	// Döngü soruyu ortaya bırakıp ardına araç çağrısı + sonuç çiftleri
+	// ekliyor; iki çiftten sonra sonek kesimi soruyu düşürüyordu ve yeniden
+	// deneme cevaplanacak soru olmadan gidiyordu. Soru kesimin dışında
+	// kaldıysa sonekin önüne tek başına eklenir (ardından gelen ilk mesaj
+	// tool sonucu değil: çift bölünmez).
+	if q := lastUserQuestionIdx(conv); q >= 0 && q < start {
+		out := make([]copilot.ChatMessage, 0, len(conv)-start+1)
+		out = append(append(out, conv[q]), conv[start:]...)
+		if len(out) >= len(conv) {
+			return conv, false
+		}
+		return out, true
+	}
 	return conv[start:], true
+}
+
+// lastUserQuestionIdx — SAF: araç sonucu taşımayan, metinli son kullanıcı
+// mesajının indeksi; yoksa -1.
+func lastUserQuestionIdx(conv []copilot.ChatMessage) int {
+	for i := len(conv) - 1; i >= 0; i-- {
+		if m := conv[i]; m.Role == "user" && len(m.ToolResults) == 0 && strings.TrimSpace(m.Text) != "" {
+			return i
+		}
+	}
+	return -1
 }
 
 // chatOverflowMessageTR — taşma operatöre nasıl anlatılıyor.

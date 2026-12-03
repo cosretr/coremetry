@@ -29,6 +29,11 @@
 //     anomaly} → balonun altında tembel kanıt kartları (evidence/parts).
 //   • v0.10.2472: her bitmiş cevapta "Yeniden üret" (aynı kullanıcı turu, bu
 //     cevabın yerine), son kullanıcı mesajında "Düzenle" (MessageTurnActions).
+//   • v0.10.2536 (chat-improvement dilim 7): hata satırı chatFailure ile (kopma /
+//     çevrimdışı cümlesi, tanınmayan hata genel metin + ayrıntı ipucu; ham metin
+//     basılmaz); bitmiş ama metinsiz turda boş balon yerine not + Yeniden üret;
+//     tur / çağrı / bağlam bütçesiyle duran son cevapta "Devam et" çipi (takip
+//     sorusu; data-stop reason'dan).
 //   • Bilinmeyen parça çizilmez (çökmez).
 // Sunumsal: Chat örneği yok (katalog ve testler statik mesajla da çizer).
 import { useMemo } from 'react';
@@ -42,7 +47,7 @@ import { FollowupChips } from '@/components/ai/FollowupChips';
 import type { ChatSendOpts } from '@/components/ai/useChatThread';
 import { FOLLOWUPS } from '@/components/ai/drawerChat';
 import { Button } from '@/components/shadcn/button';
-import { chatErrorText } from '@/components/ai/chatErrorText';
+import { tf } from '@/lib/i18n';
 import { toChatTurn, userTurn } from '@/lib/cosre/toChatTurn';
 import type { CosreUIMessage } from '@/lib/cosre/resetReducer';
 import type { ChatExplainAsk, ChatTurn, CosreApprovalAnswer, CosreEndpointPick, CosreQuestion, CosreSuggestion } from '@/lib/types';
@@ -66,6 +71,15 @@ import { SuggestionChips } from './SuggestionChips';
 import { evidencePartsOf } from '@/lib/cosre/evidenceParts';
 import { EvidenceParts } from '../evidence/parts/EvidenceParts';
 import { EditableUserMessage, RegenerateButton } from './MessageTurnActions';
+import { Chip } from '@/components/ui';
+import { HelpTip } from '@/components/coremetry/HelpTip';
+import { tCosre } from '@/components/ai/capabilityHints';
+import { useOnline } from '@/lib/cosre/useOnline';
+import { cosreFailure, failureClassOf } from './chatFailure';
+import type { CosreStopReason } from '@/lib/types';
+
+/** v0.10.2536 — "Devam et" çipinin çıktığı durma nedenleri (tur / çağrı / bağlam bütçesi). */
+const CONTINUE_STOPS: ReadonlySet<CosreStopReason> = new Set<CosreStopReason>(['round_cap', 'call_cap', 'token_budget']);
 
 /** useChat durumu (ai ChatStatus ile aynı küme; tip importu katalogdan bağımsız). */
 export type CosreChatStatus = 'submitted' | 'streaming' | 'ready' | 'error';
@@ -115,6 +129,7 @@ export function MessageList({ messages, visibleParts, status, error, onAsk, onRe
   // araç seti dilim 5 — kapsam önceki cevaptan farklıysa mesajın üstünde tek satır.
   const scopeNotes = useMemo(() => scopeChangeNotes(messages), [messages]);
   const lastUserId = useMemo(() => messages.findLast(m => m.role === 'user')?.id, [messages]);
+  const online = useOnline();
   return (
     <>
       {messages.map((m, i) => {
@@ -141,7 +156,8 @@ export function MessageList({ messages, visibleParts, status, error, onAsk, onRe
           statusLine={isLast && busy ? statusLine : undefined} action={action}
           onSuggest={isLast && status === 'ready' ? onSuggest : undefined}
           onStepRedirect={!busy ? onStepRedirect : undefined} onStopSummarize={isLast && busy ? onStopSummarize : undefined}
-          onRegenerate={!busy && !(isLast && errText) && onRegenerate ? () => onRegenerate(m.id) : undefined} />;
+          onRegenerate={!busy && !(isLast && errText) && onRegenerate ? () => onRegenerate(m.id) : undefined}
+          online={online} onContinue={isLast && status === 'ready' ? onAsk : undefined} />;
       })}
       {/* İlk parça gelmeden (yalnız soru gitti): v1 bekleyiş göstergesi. */}
       {busy && last?.role !== 'assistant' && (last?.metadata?.explainAsk
@@ -150,7 +166,7 @@ export function MessageList({ messages, visibleParts, status, error, onAsk, onRe
         : <div className="cm-msg cm-msg--ai cm-wait-row" data-cosre-thinking=""><AiThinking /></div>
       )}
       {/* Asistan mesajı oluşmadan gelen hata: balon yok, v1 dilinde satır. */}
-      {errText && last?.role !== 'assistant' && <ErrorLine message={errText} onRetry={onRetry} />}
+      {errText && last?.role !== 'assistant' && <ErrorLine message={errText} online={online} onRetry={onRetry} />}
     </>
   );
 }
@@ -160,7 +176,7 @@ function UserMessage({ m }: { m: CosreUIMessage }) {
   return <ChatBubble turn={turn} />;
 }
 
-function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, explainAsk, onApproval, scopeNote, teamPick, endpointPick, compactSteps, onQuestion, next, statusLine, action, onSuggest, onStepRedirect, onStopSummarize, onRegenerate }: {
+function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, explainAsk, onApproval, scopeNote, teamPick, endpointPick, compactSteps, onQuestion, next, statusLine, action, onSuggest, onStepRedirect, onStopSummarize, onRegenerate, online, onContinue }: {
   m: CosreUIMessage; visibleParts: (m: CosreUIMessage) => Part[]; live: boolean; error?: string;
   /** araç seti dilim 5 — kapsam değişimi notu (önceki cevaptan farklıysa). */
   scopeNote?: string;
@@ -185,6 +201,10 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
   onStopSummarize?: MessageListProps['onStopSummarize'];
   /** v0.10.2472 — bu cevabı yeniden üret (bitmiş, akış yokken). */
   onRegenerate?: () => void;
+  /** v0.10.2536 — tarayıcı çevrimiçi mi (hata metni: kopma / çevrimdışı). */
+  online: boolean;
+  /** v0.10.2536 — son, bitmiş cevap: "Devam et" takip sorusunu gönderir. */
+  onContinue?: (text: string, opts?: ChatSendOpts) => void;
 }) {
   const actionCard = useMemo(() => { // v0.10.2353
     const p = m.parts.findLast(x => x.type === 'data-action');
@@ -214,6 +234,11 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
   const showCard = !!linkCard && !live && !turn.error;
   const bubbleTurn = useMemo(() => (showCard ? bubbleTurnForCard(turn, linkCard) : turn), [showCard, turn, linkCard]);
   const xid = live ? undefined : turn.exchangeId;
+  const failCls = useMemo(() => failureClassOf(m.parts as readonly { type: string; data?: unknown }[]), [m.parts]);
+  // v0.10.2536 — bitmiş, hatasız, metinsiz ve kartsız tur: boş balon yerine not.
+  const empty = !live && !turn.error && !turn.stopped && !turn.text?.trim() && !turn.explain && !turn.blocks?.length
+    && !approvals.length && !actionCard && !question && !linkCard && !evParts.length
+    && !showEndpointPick(epPick) && !showTeamPick(scopeOf(m.parts)) && steps.stop?.reason !== 'approval_pending';
   const slots = useMemo<ChatBubbleSlots>(() => ({
     hideSteps: true,
     // v0.10.2529 — balonun eylem satırı + AI etiketi sohbetin dilinde (sabit TR).
@@ -223,13 +248,22 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
       {onRegenerate && !live && <RegenerateButton onRegenerate={onRegenerate} />}
       <MessageNote exchangeId={xid} /><CosreCorrectButton exchangeId={xid} />
     </>,
-  }), [xid, onRegenerate, live]);
+    errorView: e => <FailureText view={cosreFailure(e, { online, cls: failCls })} />,
+    emptyNote: empty ? (
+      <div className="flex flex-wrap items-center gap-1.5" data-cosre-empty="">
+        <span className="cm-msg-note">{tCosre('cosre.empty.answer')}</span>
+        {onRegenerate && <RegenerateButton onRegenerate={onRegenerate} />}
+      </div>
+    ) : undefined,
+  }), [xid, onRegenerate, live, online, failCls, empty]);
   const badges = useMemo(() => stopBadges(turn, steps.stop), [turn, steps.stop]);
   const sumToken = live && onStopSummarize ? summarizeToken(steps) : undefined; // v0.10.2368 — I2
   // v1 showFollowups: bitmiş, hatasız, metinli son cevap.
   const showFu = !!followups && !turn.error && !!turn.text;
   // v0.10.2364 (I3) — sunucunun öneri çipleri varsa takip çiplerinin yerine geçer.
   const showSg = !!suggestions && !!onSuggest && !turn.error && !!turn.text;
+  // v0.10.2536 — bütçeyle duran son cevap: "Devam et" (kaldığı yerden sürdürmesini isteyen takip sorusu).
+  const showContinue = !!onContinue && !live && !turn.error && !!steps.stop && CONTINUE_STOPS.has(steps.stop.reason);
   // Açıklama turu baştan ExplainBody çizer (v1: bekleyen künye, kendi yükleniyor'u).
   if (live && !turn.text && !turn.steps?.length && !turn.explain) {
     return <div className="cm-msg cm-msg--ai cm-wait-row" data-cosre-thinking=""><AiThinking label={turn.statusLine} /></div>;
@@ -270,6 +304,13 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
       {endpointPick && showEndpointPick(epPick) && (
         <EndpointPickCard pick={epPick} onInspect={route => endpointPick.onInspect(epPick, route)} onSummarize={endpointPick.onSummarize} />
       )}
+      {showContinue && (
+        <div className="cm-followups" data-cosre-continue="">
+          <Chip pill title={tCosre('cosre.continue.title')} onClick={() => onContinue?.(tCosre('cosre.continue.ask'))}>
+            ↳ {tCosre('cosre.continue')}
+          </Chip>
+        </div>
+      )}
       {showSg && suggestions && <SuggestionChips suggestions={suggestions} onSuggest={onSuggest} />}
       {showFu && !showSg && (
         <div className="cm-followups" data-cosre-followups="">
@@ -281,12 +322,21 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
   );
 }
 
-function ErrorLine({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  const ev = chatErrorText(message);
+function ErrorLine({ message, online, onRetry }: { message: string; online: boolean; onRetry?: () => void }) {
   return (
     <>
-      <div className="cm-msg-note text-destructive" role="alert" title={ev.raw ?? undefined}>⚠ {ev.text}</div>
-      {onRetry && <Button variant="secondary" size="sm" onClick={onRetry}>↺ Yeniden dene</Button>}
+      <div className="cm-msg-note text-destructive"><FailureText view={cosreFailure(message, { online })} /></div>
+      {onRetry && <Button variant="secondary" size="sm" onClick={onRetry}>{tCosre('chatB.retryBtn')}</Button>}
     </>
+  );
+}
+
+/** v0.10.2536 — v2 hata cümlesi; ham metin yalnız ayrıntı ipucunda (HelpTip). */
+function FailureText({ view }: { view: ReturnType<typeof cosreFailure> }) {
+  return (
+    <span className="inline-flex items-start gap-1 text-destructive" role="alert" data-cosre-failure={view.kind}>
+      <span>⚠ {view.text}</span>
+      {view.raw && <HelpTip text={tf('cosre.fail.detail', COSRE_LANG, { raw: view.raw })} testId="cosre-failure-detail" />}
+    </span>
   );
 }

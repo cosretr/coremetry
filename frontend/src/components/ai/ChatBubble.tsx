@@ -113,6 +113,11 @@ export interface ChatBubbleSlots {
    *  sabit Türkçe (COSRE_LANG); yoksa arayüz dili. Operatör ekranında "Copy",
    *  "Regenerate", "AI-generated" Türkçe sohbette İngilizce çıkıyordu. */
   lang?: Lang;
+  /** v0.10.2536 (chat dilim 7) — v2: hata satırının yerine çizilir (kopma /
+   *  çevrimdışı metni, ham ayrıntı ipucu arkasında). Yoksa v1 ChatErrorLine. */
+  errorView?: (error: string) => ReactNode;
+  /** v0.10.2536 — v2: bitmiş, hatasız ama metinsiz turda gövdenin yerine. */
+  emptyNote?: ReactNode;
 }
 export const ChatBubbleSlotsContext = createContext<ChatBubbleSlots>({});
 
@@ -1023,7 +1028,7 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
   const isUser = turn.role === 'user';
   const navigate = useNavigate();
   const loc = useLocation(); // v0.10.542 — aksiyon görünürlüğü/uygulaması açık sayfaya göre
-  const { actionsExtra, hideSteps, lang: slotLang } = useContext(ChatBubbleSlotsContext); // v0.10.1659 · v0.10.1710 · v0.10.2529
+  const { actionsExtra, hideSteps, lang: slotLang, errorView, emptyNote } = useContext(ChatBubbleSlotsContext); // v0.10.1659 · v0.10.1710 · v0.10.2529
   const uiLang = useLang();
   const lang = slotLang ?? uiLang;
   const [copied, setCopied] = useState(false);
@@ -1297,10 +1302,10 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
               </div>
             )}
           </>
-        ) : null}
+        ) : (!turn.pending && !turn.error ? emptyNote ?? null : null)}
         {/* v0.10.649 — akış ortası `error` AKAN METNİ GİZLEMEZ; ⚠ altına iner. */}
         {turn.error && (
-          <div style={{ marginTop: turn.text ? 6 : 0 }}><ChatErrorLine error={turn.error} isUser={false} /></div>
+          <div style={{ marginTop: turn.text ? 6 : 0 }}>{errorView ? errorView(turn.error) : <ChatErrorLine error={turn.error} isUser={false} />}</div>
         )}
         {/* v0.10.650 — hata sonrası soru kaybolmasın: yalnız son hatalı turda (kap geçirir). */}
         {turn.error && !turn.pending && onRetry && (

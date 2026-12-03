@@ -14058,7 +14058,12 @@ export interface LoopHealthVerify {
   turns: number; ran: number; read: number; mismatchTurns: number; truncated: number;
   checked: number; verified: number; derived: number; mismatch: number;
   kinds: LoopHealthVerifyKind[]; tiers: LoopHealthCount[]; enforce: LoopHealthCount[];
+  /** v0.10.2533 — cevaptaki uygulama içi link denetimi toplamları. */
+  links?: { turns: number; checked: number; replaced: number; dropped: number; bare: number };
 }
+/** v0.10.2537 — kapsam kararı (scope_check): eval = kararın koştuğu çağrı, out = kapsam dışı. */
+export interface LoopHealthScopeDay { day: string; eval: number; out: number }
+export interface LoopHealthScope { turns: number; eval: number; out: number; daily: LoopHealthScopeDay[] }
 export interface LoopHealthReport {
   days: number;
   truncated: boolean;
@@ -14074,5 +14079,7 @@ export interface LoopHealthReport {
   daily: LoopHealthDay[];
   /** null: verify kolonu yok ya da okunamadı. */
   verify: LoopHealthVerify | null;
+  /** null: scope_check okunamadı. */
+  scope: LoopHealthScope | null;
   generatedAt: number;
 }

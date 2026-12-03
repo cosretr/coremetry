@@ -112,6 +112,38 @@ func (x *chatExchange) noteModelRound(turn copilot.ChatTurn, err error) {
 	}
 }
 
+// noteScope — v0.10.2537 (chat-improvement dilim 12a): kapsam kararı koşan
+// çağrı; outside = kapsam dışı (shadow: açık olsaydı reddedilirdi). Yalnız
+// sayaç: hiçbir karar bunu okumaz. Künyeye değil ayrı scope_check satırına
+// gider (cosrelearn/scope_check.go: künyenin 512 B payı yetmiyor).
+func (x *chatExchange) noteScope(outside bool) {
+	if x == nil {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.scopeEval++
+	if outside {
+		x.scopeOut++
+	}
+}
+
+// scopeCheckSignals — SAF (x kilidi altında okur): turun scope_check satırı
+// (karar hiç koşmadıysa — off, kapsamsız, trace takibi — yok).
+func scopeCheckSignals(x *chatExchange) []chstore.CosreSignal {
+	if x == nil {
+		return nil
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	d := cosrelearn.ScopeCheckDetail(x.scopeEval, x.scopeOut)
+	if d == "" || x.root == "" {
+		return nil
+	}
+	return []chstore.CosreSignal{{ExchangeID: x.root, Kind: cosrelearn.SigScopeCheck,
+		UserEmail: cosrelearn.SystemSignalActor, Detail: d}}
+}
+
 // loopStopSignals — SAF (x kilidi altında okur): turun loop_stop satırı
 // (döngü koşmadıysa yok).
 func loopStopSignals(x *chatExchange) []chstore.CosreSignal {

@@ -40,6 +40,15 @@ package api
 //     cevap gelince taslak zaten geri alınır. Yani kanıtta olmayan değer
 //     taslakta hiçbir an görünmez.
 //
+// Link denetimi (v0.10.2535, `cosre_conversation.linkCheck` = on; varsayılan):
+//   - cevap: modelin metnindeki uygulama içi linkler (chat_answer_applinks.go)
+//     doğrulayıcının kanıtı + cevap olayının sunucu linkleriyle denetlenir;
+//     doğrulanmayan link doğrulanmış eşiyle değişir ya da sökülür (etiket
+//     kalır). Sayaç verify kolonuna " links=…" olarak düşer.
+//   - taslak: zorla kipinde kanıtla doğrulanamayan link taşıyan cümle taslağı
+//     dondurur (iddia emsali); zorla kapalıyken taslak aynen akar ve otoriter
+//     `answer` onu geri alıp düzeltilmiş metni yazar.
+//
 // Anahtarlar kapalıyken (ya da v1'de) sarıcı HİÇ kurulmaz: emit aynen.
 
 import (
@@ -81,6 +90,7 @@ type answerSeam struct {
 	emit    func(string, any)
 	style   bool // D (üslup)
 	enforce bool // E2 (doğrulama = zorla)
+	links   bool // v0.10.2535 — uygulama içi link denetimi
 	banned  seamBanned
 
 	mu           sync.Mutex
@@ -98,10 +108,11 @@ func newAnswerSeam(ctx context.Context, t *answerStyleTurn, emit func(string, an
 		return nil
 	}
 	enforce := verifyEnforceOn(ctx)
-	if !t.on && !enforce {
+	links := appLinkCheckOn(ctx)
+	if !t.on && !enforce && !links {
 		return nil
 	}
-	return &answerSeam{ctx: ctx, t: t, emit: emit, style: t.on, enforce: enforce,
+	return &answerSeam{ctx: ctx, t: t, emit: emit, style: t.on, enforce: enforce, links: links,
 		banned: seamBannedLists(chstore.CurrentCosreConversation().BannedPhrases)}
 }
 
@@ -143,7 +154,7 @@ func seamDeltaFields(payload any) (text string, reset, ok bool) {
 // delta — true = dikiş olayı kendisi yayınladı (ya da tuttu).
 func (g *answerSeam) delta(payload any) bool {
 	text, reset, ok := seamDeltaFields(payload)
-	if !ok || !g.t.isNarrating() {
+	if !ok || (!g.style && !g.enforce) || !g.t.isNarrating() { // yalnız link denetimi: taslak aynen
 		return false
 	}
 	g.mu.Lock()
@@ -236,8 +247,18 @@ func (g *answerSeam) drainLocked(final bool) string {
 }
 
 // draftPasses — E2: taslak cümlesi o anki kanıtla tam doğrulanıyor mu.
+// v0.10.2535 — link denetimi açıksa cümledeki uygulama içi linkler de (a)/(b)
+// ile geçmeli; (c)/(d) kararı otoriter cevaba kalır, taslak donar.
 func (g *answerSeam) draftPasses(sentence string) bool {
-	return verifyTurnFrom(g.ctx).draftPasses(g.t.streamTier(), sentence)
+	v := verifyTurnFrom(g.ctx)
+	if !v.draftPasses(g.t.streamTier(), sentence) {
+		return false
+	}
+	if g.links && strings.Contains(sentence, "](/") {
+		_, st := checkAnswerAppLinks(sentence, newAppLinkEvidence(v.evidenceTexts(), nil))
+		return st.Replaced == 0 && st.Dropped == 0
+	}
+	return true
 }
 
 // flush — `answer`sız biten akış (hata / done): tutulan taslak bırakılır.
@@ -281,8 +302,12 @@ func (g *answerSeam) answer(payload any) any {
 			if region, n := seamFilter(model, g.banned, g.carriesFinding); n > 0 {
 				t.conv.noteSeamDropped(n)
 				text = text[:i] + region + text[i+len(model):]
+				model = region // v0.10.2535 — link denetimi süzülmüş bölgeyi arar
 			}
 		}
+	}
+	if g.links && model != "" { // v0.10.2535 — dilim 6: uygulama içi linkler
+		text = g.checkLinks(text, model, m)
 	}
 	if len(left) > 0 { // v0.10.2439 — işaretli cevap sessiz kalmaz: not + takip çipi; v0.10.2480 — not = tek dipnot satırı
 		text = seamWithEnforceNote(text, left)
@@ -299,6 +324,25 @@ func (g *answerSeam) answer(payload any) any {
 		payload = out
 	}
 	return withAssumeClause(payload, clause)
+}
+
+// checkLinks — v0.10.2535: modelin bölgesindeki (bulunamazsa bütün metindeki)
+// uygulama içi linkler denetlenir; sayaç doğrulayıcının kaydına. Kanıt
+// toplayıcısı yoksa (verification=off) metin aynen.
+func (g *answerSeam) checkLinks(text, model string, m map[string]any) string {
+	v := verifyTurnFrom(g.ctx)
+	if v == nil || !hasAppLinkCandidate(text) { // kanıt taraması (≤2 MiB) yalnız aday varsa
+		return text
+	}
+	ev := newAppLinkEvidence(v.evidenceTexts(), answerPayloadHrefs(m))
+	if i := strings.Index(text, model); i >= 0 {
+		region, st := checkAnswerAppLinks(model, ev)
+		v.noteLinks(st)
+		return text[:i] + region + text[i+len(model):]
+	}
+	out, st := checkAnswerAppLinks(text, ev)
+	v.noteLinks(st)
+	return out
 }
 
 // enforceText — E2: doğrulayıcı modelin son metninde; uyuşmazlık varsa

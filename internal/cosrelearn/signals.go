@@ -108,6 +108,7 @@ var SystemSignalKinds = map[string]bool{SigPrefixApplied: true, SigPrefixCorrect
 	SigVerifyMismatch: true,                        // v0.10.2327
 	SigActionConfirm:  true, SigActionCancel: true, // v0.10.2353
 	SigScopeWouldRefuse: true,                         // v0.10.2355
+	SigScopeCheck:       true,                         // v0.10.2537 — tur başına kapsam sayacı (scope_check.go)
 	SigStepRedirect:     true, SigStepSummarize: true, // v0.10.2364
 	SigLoopStop:   true, // CoSRE ölçüm — döngü künyesi (loop_stop.go)
 	SigFailedTurn: true} // v0.10.2468 — inceleme kuyruğu, etiket değil (failed_turns.go)

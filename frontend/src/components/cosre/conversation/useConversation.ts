@@ -5,7 +5,9 @@
 //   • persist(msgs): useCosreChat onFinish'ten (reset temizliği SONRASI
 //     chat.messages; durdurulan tur partial, hatalı tur hiç çağırmaz) TEK yazım.
 //     Kimliği SUNUCU basar; yanıttan devralınır, sonraki yazımlar taşır.
-//     Ateşle-ve-unut: hata yutulur (sonraki tur tüm geçmişi yeniden yazar).
+//     Ateşle-ve-unut; v0.10.2536 (chat dilim 7): hata artık yutulmaz —
+//     `saveFailed` kalkar (engellemeyen uyarı), `retrySave` son mesajları
+//     yeniden yazar; başarılı her yazım (sonraki tur dahil) uyarıyı indirir.
 //   • load(id): arşiv → fromPersistMessages → setMessages; akış sürerken
 //     yüklemez (yarım cevabın üstüne başka konuşma basılmaz).
 //   • clear(): yeni konuşma — kimlik düşer.
@@ -30,6 +32,12 @@ export interface CosreConversation {
   save(msgs: ChatMessage[]): Promise<string | null>;
   load(id: string, busy: () => boolean, setMessages: (m: CosreUIMessage[]) => void): Promise<boolean>;
   clear(): void;
+  /** v0.10.2536 — son persist yazımı başarısız (engellemeyen uyarı). */
+  saveFailed: boolean;
+  /** v0.10.2536 — başarısız son persist'i yeniden yazar (uçuşta değilse). */
+  retrySave(): void;
+  /** v0.10.2536 — retrySave sürüyor. */
+  saving: boolean;
 }
 
 export function useConversation(): CosreConversation {
@@ -38,6 +46,9 @@ export function useConversation(): CosreConversation {
   const gen = useRef(0);
 
   const inflight = useRef<Promise<unknown>>(Promise.resolve());
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const failedMsgs = useRef<ChatMessage[] | null>(null);
 
   const write = useCallback((msgs: ChatMessage[]): Promise<string | null> => {
     const g = gen.current;
@@ -55,14 +66,37 @@ export function useConversation(): CosreConversation {
   }, []);
 
   const persist = useCallback((msgs: ChatMessage[]) => {
-    write(msgs).catch(() => { /* sessiz — sonraki tur yeniden dener (v1 schedulePersist) */ });
+    const g = gen.current;
+    write(msgs).then(() => {
+      if (g !== gen.current) return;
+      failedMsgs.current = null;
+      setSaveFailed(false);
+    }, () => {
+      if (g !== gen.current) return;
+      failedMsgs.current = msgs;
+      setSaveFailed(true);
+    });
   }, [write]);
+
+  const retrySave = useCallback(() => {
+    const msgs = failedMsgs.current;
+    if (!msgs || saving) return;
+    const g = gen.current;
+    setSaving(true);
+    write(msgs).then(() => {
+      if (g !== gen.current) return;
+      failedMsgs.current = null;
+      setSaveFailed(false);
+    }, () => { /* uyarı kalır */ }).finally(() => setSaving(false));
+  }, [write, saving]);
 
   const load = useCallback(async (id: string, busy: () => boolean, setMessages: (m: CosreUIMessage[]) => void) => {
     if (busy()) return false;
     const c = await api.aiConversation(id);
     if (busy()) return false;
     gen.current++;
+    failedMsgs.current = null;
+    setSaveFailed(false);
     setMessages(fromPersistMessages(c.messages, c.id));
     idRef.current = c.id;
     setConversationId(c.id);
@@ -71,9 +105,11 @@ export function useConversation(): CosreConversation {
 
   const clear = useCallback(() => {
     gen.current++;
+    failedMsgs.current = null;
+    setSaveFailed(false);
     idRef.current = null;
     setConversationId(null);
   }, []);
 
-  return { conversationId, idRef, persist, save: write, load, clear };
+  return { conversationId, idRef, persist, save: write, load, clear, saveFailed, retrySave, saving };
 }

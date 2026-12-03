@@ -13,6 +13,9 @@ package api
 // sonuçları hiçbir uçta yoktu. Bu uç ikisini okur, /ai "Döngü sağlığı"
 // paneli çizer. YALNIZ okuma: tur davranışına dokunmaz.
 //
+// v0.10.2537 (dilim 12a): üçüncü okuma scope_check satırları (kapsam kararı
+// sayacı; evidence shadow iken "açık olsaydı reddedilecek çağrı payı").
+//
 // Neden yeni tablo / MV YOK: tur başına tek satır; iki sınırlı okuma
 // (chstore/cosre_loop_health.go: zaman + LIMIT + max_execution_time) ve
 // 5 dk serveCached (routing-report emsali). Künye Go'da ayrıştırılır
@@ -65,6 +68,19 @@ type LoopHealthVerify struct {
 	Kinds         []LoopHealthVerifyKind       `json:"kinds"`
 	Tiers         []cosrelearn.LoopHealthCount `json:"tiers"`
 	Enforce       []cosrelearn.LoopHealthCount `json:"enforce"`
+	// Links — v0.10.2535 (chat-improvement dilim 6): cevaptaki uygulama içi
+	// link denetimi (verify kolonunun " links=…" eki).
+	Links LoopHealthVerifyLinks `json:"links"`
+}
+
+// LoopHealthVerifyLinks — link denetimi toplamları; Turns = denetimin link
+// bulduğu tur.
+type LoopHealthVerifyLinks struct {
+	Turns    int `json:"turns"`
+	Checked  int `json:"checked"`
+	Replaced int `json:"replaced"`
+	Dropped  int `json:"dropped"`
+	Bare     int `json:"bare"`
 }
 
 // LoopHealthReport — ucun cevabı.
@@ -73,11 +89,14 @@ type LoopHealthReport struct {
 	Truncated bool `json:"truncated"`
 	cosrelearn.LoopHealth
 	// Verify — nil: verify kolonu yok (iki-boot) ya da okuma başarısız.
-	Verify      *LoopHealthVerify `json:"verify"`
-	GeneratedAt int64             `json:"generatedAt"`
+	Verify *LoopHealthVerify `json:"verify"`
+	// Scope — v0.10.2537 (dilim 12a): kapsam kararı (scope_check); nil =
+	// okuma başarısız. Pay = out / eval (gölgede "açık olsaydı reddedilirdi").
+	Scope       *cosrelearn.ScopeCheckHealth `json:"scope"`
+	GeneratedAt int64                        `json:"generatedAt"`
 }
 
-func loopHealthKey(days int) string { return fmt.Sprintf("ai:loop-health:v1:d=%d", days) }
+func loopHealthKey(days int) string { return fmt.Sprintf("ai:loop-health:v2:d=%d", days) } // v2: scope alanı
 
 func (s *Server) aiLoopHealth(w http.ResponseWriter, r *http.Request) {
 	days := routingReportDays(r.URL.Query().Get("days")) // aynı sabit basamaklar: 1 | 7 | 30
@@ -99,6 +118,14 @@ func (s *Server) aiLoopHealth(w http.ResponseWriter, r *http.Request) {
 			v := aggregateVerifyCompacts(compacts)
 			v.Turns, v.Ran = int(turns), int(ran)
 			rep.Verify = &v
+		}
+		if sc, serr := s.store.CosreScopeCheckDetails(ctx, from, to, loopHealthRowLimit); serr == nil {
+			scr := make([]cosrelearn.LoopStopRecord, len(sc))
+			for i, g := range sc {
+				scr[i] = cosrelearn.LoopStopRecord{At: g.CreatedAt, Detail: g.Detail}
+			}
+			agg := cosrelearn.AggregateScopeChecks(scr)
+			rep.Scope = &agg
 		}
 		return rep, nil
 	})
@@ -126,6 +153,8 @@ func parseVerifyCompact(c string) (tier string, kinds []LoopHealthVerifyKind, tr
 			tier = v
 		case "enforce":
 			enforce = v
+		case "links": // v0.10.2535 — tür değil (parseVerifyLinks)
+			continue
 		default:
 			p := strings.Split(v, "/")
 			if len(p) != 4 {
@@ -149,6 +178,31 @@ func parseVerifyCompact(c string) (tier string, kinds []LoopHealthVerifyKind, tr
 	return tier, kinds, truncated, enforce, true
 }
 
+// parseVerifyLinks — SAF: " links=denetlenen/değişen/sökülen/çıplak" eki
+// (appLinkStats.compact); yoksa ok=false.
+func parseVerifyLinks(c string) (appLinkStats, bool) {
+	for _, tok := range strings.Fields(c) {
+		v, has := strings.CutPrefix(tok, "links=")
+		if !has {
+			continue
+		}
+		p := strings.Split(v, "/")
+		if len(p) != 4 {
+			return appLinkStats{}, false
+		}
+		var n [4]int
+		for i := range p {
+			x, err := strconv.Atoi(p[i])
+			if err != nil || x < 0 {
+				return appLinkStats{}, false
+			}
+			n[i] = x
+		}
+		return appLinkStats{Checked: n[0], Replaced: n[1], Dropped: n[2], Bare: n[3]}, true
+	}
+	return appLinkStats{}, false
+}
+
 // aggregateVerifyCompacts — SAF: verify değerleri → özet (tür sırası verifyKinds).
 func aggregateVerifyCompacts(cs []string) LoopHealthVerify {
 	var out LoopHealthVerify
@@ -168,6 +222,13 @@ func aggregateVerifyCompacts(cs []string) LoopHealthVerify {
 		}
 		if tr {
 			out.Truncated++
+		}
+		if ls, ok := parseVerifyLinks(c); ok { // v0.10.2535
+			out.Links.Turns++
+			out.Links.Checked += ls.Checked
+			out.Links.Replaced += ls.Replaced
+			out.Links.Dropped += ls.Dropped
+			out.Links.Bare += ls.Bare
 		}
 		mm := false
 		for _, k := range kinds {

@@ -129,6 +129,26 @@ type Executor struct {
 	// schemas — v0.10.2201: araç adı → InputSchema; sayı-metin düzeltmesi
 	// (mcp.CoerceNumericArgs) doğrulama kipinden BAĞIMSIZ uygulanır.
 	schemas map[string]map[string]any
+	// retryOnce — v0.10.2534 (chat-improvement dilim 5): son yürütmesi
+	// yeniden denenebilir hata (ToolError.Retryable) olan özdeş çağrı BİR
+	// kez daha yürür. false = bugünkü muhafız (her tekrar reddedilir).
+	retryOnce bool
+	// retryOK — tekrar anahtarı → bir sonraki özdeş çağrı yürüyebilir;
+	// kullanılınca silinir. retried — hakkını kullanmış anahtarlar (ikinci
+	// yeniden denenebilir hata yeni hak açmaz).
+	retryOK, retried map[string]bool
+}
+
+// WithRetryOnce — v0.10.2534: yeniden denenebilir hatadan sonra özdeş
+// çağrıya tek yürütme hakkı (cosre_conversation.toolRetry).
+func (x *Executor) WithRetryOnce(on bool) *Executor {
+	x.retryOnce = on
+	return x
+}
+
+// retryAllowed — muhafız anahtarının bekleyen yeniden deneme hakkı var mı.
+func (x *Executor) retryAllowed(key string) bool {
+	return x.retryOnce && x.retryOK[key]
 }
 
 // WithSchemas — v0.10.2201: yerli araçların şemaları (dış MCP aracı yok).
@@ -200,8 +220,15 @@ func (x *Executor) Call(ctx context.Context, name string, args json.RawMessage) 
 	}
 	// v0.10.88 — aynı (tool, kanonik argüman) çiftinin ikinci kopyası
 	// YÜRÜTÜLMEZ; model ToolErrorJSON alanlarıyla yönlendirilir.
+	// v0.10.2534 — yeniden denenebilir hatanın ardından özdeş çağrı bir kez
+	// yürür (hak burada harcanır); ikinci tekrar yine reddedilir.
+	key := RepeatCallKey(name, args)
 	if MarkRepeatedCall(x.seen, name, args) {
-		return Outcome{Content: RepeatedCallJSON, IsError: true, Kind: KindRepeated}
+		if !x.retryAllowed(key) {
+			return Outcome{Content: RepeatedCallJSON, IsError: true, Kind: KindRepeated}
+		}
+		delete(x.retryOK, key)
+		x.retried[key] = true
 	}
 	cargs, serr := x.scope.Constrain(ctx, name, args)
 	if serr != nil {
@@ -234,6 +261,7 @@ func (x *Executor) Call(ctx context.Context, name string, args json.RawMessage) 
 		// v0.9.1234 — MCP telinin gördüğü sözleşmenin AYNISI (sınıf +
 		// tekrar denenebilirlik + Türkçe ipucu + kırpılmış ham metin).
 		oc.Content, oc.IsError, oc.Kind = mcp.ToolErrorJSON(herr), true, KindError
+		x.noteRetryable(key, herr)
 	} else {
 		oc.Content = out
 	}
@@ -242,6 +270,18 @@ func (x *Executor) Call(ctx context.Context, name string, args json.RawMessage) 
 		x.hooks.Audit(name, cargs, dur, herr, len(oc.Content))
 	}
 	return oc
+}
+
+// noteRetryable — v0.10.2534: yürüyen çağrı yeniden denenebilir hatayla
+// döndüyse ve anahtar hakkını kullanmadıysa bir sonraki özdeş çağrıya hak.
+func (x *Executor) noteRetryable(key string, herr error) {
+	if !x.retryOnce || x.retried[key] || !mcp.ClassifyToolError(herr).Retryable {
+		return
+	}
+	if x.retryOK == nil {
+		x.retryOK, x.retried = map[string]bool{}, map[string]bool{}
+	}
+	x.retryOK[key] = true
 }
 
 // runTool — bütçeli yürütme + JSON'lama (v0.10.401: telle aynı bütçe).

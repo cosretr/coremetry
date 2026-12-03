@@ -25,8 +25,8 @@ package api
 // "ne zaman / ne zaman değil"; varsayılan v1 = istek bayt aynı).
 // v0.10.2493 — `storedResults` (yakınsama audit'i C5): kırpılan araç sonucu
 // read_stored_result ile geri okunur (chat_stored_results.go; varsayılan kapalı).
-// v0.10.2355 — `evidence` off | shadow | on (investigation-design karar 25, S1;
-// varsayılan off): kapsam kararı chat_scope_decision.go.
+// v0.10.2355 — `evidence` off | shadow | on (investigation-design karar 25, S1):
+// kapsam kararı chat_scope_decision.go. v0.10.2537 — varsayılan shadow (karar 5).
 // v0.10.2494 — `errorSignalHint` + `errorSignalThreshold` (K14 a): hata sinyali
 // okunmadan neden söylenmesin ipucu (chat_error_signal_hint.go); varsayılan
 // kapalı, eşik (0,1] pay, varsayılan 0.10.
@@ -135,13 +135,16 @@ type cosreConversationPut struct {
 	FollowUps            *bool     `json:"followUps"`             // v0.10.2501 — sonraki adım çipleri (chat_next_steps.go)
 	FastThinking         *bool     `json:"fastThinking"`          // v0.10.2499 — basit turda düşünme kapalı
 	ArgFill              *string   `json:"argFill"`               // off | on — yuva çıkarma + kapsamdan doldurma (chat_slots.go)
+	ToolRetry            *string   `json:"toolRetry"`             // v0.10.2534 — off | on, yeniden denenebilir hatada tek tekrar
+	DeadlineSummary      *string   `json:"deadlineSummary"`       // v0.10.2534 — off | on, süre dolunca modelsiz kanıt özeti
+	LinkCheck            *string   `json:"linkCheck"`             // v0.10.2535 — off | on — cevaptaki uygulama içi link denetimi (chat_answer_applinks.go)
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; ayrılmış
 // alanlar bu sürümde yalnız kapalı değerlerini alabilir.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil && in.SkillMode == nil && in.FollowUps == nil && in.ArgFill == nil {
-		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt, fastThinking, skillMode, followUps ya da argFill alanı zorunlu")
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil && in.SkillMode == nil && in.FollowUps == nil && in.ArgFill == nil && in.ToolRetry == nil && in.DeadlineSummary == nil && in.LinkCheck == nil {
+		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt, fastThinking, skillMode, followUps, argFill, toolRetry, deadlineSummary ya da linkCheck alanı zorunlu")
 	}
 	out := cur
 	if in.State != nil {
@@ -276,6 +279,24 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 		}
 		out.ArgFill = *in.ArgFill
 	}
+	if in.ToolRetry != nil { // v0.10.2534 — dilim 5
+		if !chstore.ValidCosreArgFill(*in.ToolRetry) {
+			return cur, fmt.Errorf("toolRetry: off | on")
+		}
+		out.ToolRetry = *in.ToolRetry
+	}
+	if in.DeadlineSummary != nil { // v0.10.2534 — dilim 5
+		if !chstore.ValidCosreArgFill(*in.DeadlineSummary) {
+			return cur, fmt.Errorf("deadlineSummary: off | on")
+		}
+		out.DeadlineSummary = *in.DeadlineSummary
+	}
+	if in.LinkCheck != nil { // v0.10.2535
+		if !chstore.ValidCosreLinkCheck(*in.LinkCheck) {
+			return cur, fmt.Errorf("linkCheck: off | on")
+		}
+		out.LinkCheck = *in.LinkCheck
+	}
 	return out, nil
 }
 
@@ -340,6 +361,14 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 	if prev.ArgFill != saved.ArgFill { // ayrı audit satırı (ortak satır değişmez)
 		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
 			fmt.Sprintf(`{"before":{"argFill":%q},"after":{"argFill":%q}}`, prev.ArgFill, saved.ArgFill))
+	}
+	if prev.ToolRetry != saved.ToolRetry || prev.DeadlineSummary != saved.DeadlineSummary { // v0.10.2534 — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"toolRetry":%q,"deadlineSummary":%q},"after":{"toolRetry":%q,"deadlineSummary":%q}}`, prev.ToolRetry, prev.DeadlineSummary, saved.ToolRetry, saved.DeadlineSummary))
+	}
+	if prev.LinkCheck != saved.LinkCheck { // v0.10.2535 — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"linkCheck":%q},"after":{"linkCheck":%q}}`, prev.LinkCheck, saved.LinkCheck))
 	}
 	writeJSON(w, saved)
 }

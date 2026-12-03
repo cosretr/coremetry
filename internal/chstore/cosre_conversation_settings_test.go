@@ -356,24 +356,36 @@ func TestCosreBannedPhrases(t *testing.T) {
 	}
 }
 
-// v0.10.2355 (S1, karar 25) — evidence: off | shadow | on, varsayılan off;
-// bilinmeyen kip okuma yolunda off'a düşer, yazımda da off'a normalleşir.
+// v0.10.2355 (S1, karar 25) — evidence: off | shadow | on. v0.10.2537
+// (chat-improvement dilim 12a, karar 5): varsayılan PİNİ shadow; alan yok /
+// bilinmeyen kip okuma yolunda shadow'a düşer (SetCosreConversation'ın yayın
+// koruması off'ta kalır; kayıt yolu parse'tan geçer); saklı "off" (operatör
+// seçimi ya da eski kaydın yazdığı değer) korunur — geçiş yok.
 func TestCosreConversationEvidence(t *testing.T) {
-	if d := DefaultCosreConversation(); d.Evidence != CosreEvidenceOff {
-		t.Fatalf("varsayılan kanıt %q", d.Evidence)
+	if d := DefaultCosreConversation(); d.Evidence != CosreEvidenceShadow {
+		t.Fatalf("varsayılan kanıt %q (pin: shadow)", d.Evidence)
 	}
 	for raw, want := range map[string]string{
-		"":                                CosreEvidenceOff,
-		`{}`:                              CosreEvidenceOff,
+		"":                                CosreEvidenceShadow,
+		`{}`:                              CosreEvidenceShadow,
 		`{"evidence":"shadow"}`:           CosreEvidenceShadow,
 		`{"evidence":"on"}`:               CosreEvidenceOn,
-		`{"evidence":"enforce"}`:          CosreEvidenceOff,
+		`{"evidence":"enforce"}`:          CosreEvidenceShadow,
 		`{"evidence":"off"}`:              CosreEvidenceOff,
 		`{"state":false,"evidence":"on"}`: CosreEvidenceOn,
+		// Eski kuşak blob (defaultsRev yok): evidence kuşak listesinde değil,
+		// yazılı off aynen okunur.
+		`{"state":true,"evidence":"off","loopFirst":"off"}`:                   CosreEvidenceOff,
+		`{"state":true,"evidence":"off","defaultsRev":2,"verificationRev":1}`: CosreEvidenceOff,
 	} {
 		got, ok := parseCosreConversation([]byte(raw))
 		if !ok || got.Evidence != want {
 			t.Fatalf("%q → %q (ok=%v), beklenen %q", raw, got.Evidence, ok, want)
+		}
+	}
+	for _, f := range cosreDefaultsRevFields {
+		if f == "evidence" {
+			t.Fatal("evidence kuşak listesine girmemeli: saklı off ezilir")
 		}
 	}
 	prev := CurrentCosreConversation()
@@ -381,6 +393,13 @@ func TestCosreConversationEvidence(t *testing.T) {
 	SetCosreConversation(CosreConversation{State: true, Verification: CosreVerifyShadow, Evidence: "loud"})
 	if c := CurrentCosreConversation(); c.Evidence != CosreEvidenceOff {
 		t.Fatalf("geçersiz kip yayınlandı: %q", c.Evidence)
+	}
+	// Yazım → okuma: yönetici off seçtiyse off kalır.
+	c := DefaultCosreConversation()
+	c.Evidence = CosreEvidenceOff
+	raw, _ := json.Marshal(c)
+	if got, ok := parseCosreConversation(raw); !ok || got.Evidence != CosreEvidenceOff {
+		t.Fatalf("saklı off okunmadı: %+v", got)
 	}
 }
 

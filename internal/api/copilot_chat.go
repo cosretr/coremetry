@@ -1502,6 +1502,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	argObs, argScope := applyChatToolArgScope(&execHooks, toolSchemas)
 	exec := agenttools.NewExecutor(byName, extNames, execHooks).WithSchemas(toolSchemas) // v0.10.2201 — sayı-metin düzeltmesi
 	exec.WithBudget(longWaitToolBudget(ctx))                                             // v0.10.2466 — evet'li turda okuma bütçesi + pay; 0 = aynen
+	exec.WithRetryOnce(chatToolRetryOn())                                                // v0.10.2534 — dilim 5: yeniden denenebilir hatada tek tekrar (v1 + v2)
 	if argScope != nil {
 		exec.WithScope(argScope)
 	}
@@ -1509,6 +1510,18 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	emit = errSig.wrapEmit(emit)                 // stuck sarmalayıcısının İÇİNDE: "stuck" listesine ekler, tıkanma nedenini ezmez
 	stuck := newChatStuckHint(ctx, cspan)        // v0.10.2493 — C4 tıkanma ipucu; kapalıyken nil (chat_stuck_hint.go)
 	emit = stuck.wrapEmit(emit)                  // v0.10.2493 — "stop" olayına "stuck"; nil → emit aynen
+	dsum := newChatDeadlineDigest(ctx)           // v0.10.2534 — dilim 5: süre özeti; kapalıyken nil (chat_deadline_summary.go)
+	emit = dsum.wrapEmit(emit)                   // yalnız step-result gözler; olay baytı aynen
+	// deadlineOut — süre / iptal çıkışı: süre tavanı dolduysa ve araç koştuysa
+	// modelsiz kanıt özeti cevap olur; aksi hâlde bugünkü hata cümlesi.
+	deadlineOut := func(msg string) {
+		if txt, ok := dsum.answer(dctx.Err(), exchangeMax); ok {
+			finalText = txt
+			emit("answer", chatAnswerEvent(txt, exchangeID, loopLinks, ""))
+			return
+		}
+		emit("error", map[string]string{"error": msg})
+	}
 	// v0.10.2494 — C9 gölge skill kaydı (chat_skill_shadow.go); kapalıyken nil, katalog her durumda aynen.
 	skShadow := newChatSkillShadow(ctx, cspan, xch, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx, Intent: guidedEsc.intentOrNone()}, specs)
 	emit = skShadow.wrapEmit(emit)
@@ -1684,7 +1697,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				msg = chatOverflowMessageTR(overflowRetried)
 				xch.noteOverflow(true) // CoSRE ölçüm
 			}
-			emit("error", map[string]string{"error": msg})
+			deadlineOut(msg) // v0.10.2534 — süre dolduysa kanıt özeti
 			exitReason = ctxExitReason(dctx.Err(), stopModelError)
 			break
 		}
@@ -2110,7 +2123,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// alışveriş tavanı doldu; ikinci bir LLM çağrısı boşa bütçe yakar.
 			// ctx turun SON çağrısında bittiyse de (skipped yok) aynı son.
 			lastErr = ctx.Err()
-			emit("error", map[string]string{"error": chatCancelledMessageTR(lastErr, exchangeMax)})
+			deadlineOut(chatCancelledMessageTR(lastErr, exchangeMax)) // v0.10.2534 — süre dolduysa kanıt özeti; iptal aynen
 			exitReason = ctxExitReason(lastErr, stopCancelled)
 			break
 		}
@@ -2179,7 +2192,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 					msg = chatOverflowMessageTR(overflowRetried)
 					xch.noteOverflow(true) // CoSRE ölçüm
 				}
-				emit("error", map[string]string{"error": msg})
+				deadlineOut(msg) // v0.10.2534 — süre dolduysa kanıt özeti
 			} else {
 				// v0.10.61 — KAYNAK KÜNYESİ BURADA DA.
 				//

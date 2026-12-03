@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { LoopHealthReport } from '@/lib/types';
-import { capTurns, catCount, catTotal, dailySeries, flagRows, mismatchShare } from './loopHealthView';
+import { capTurns, catCount, catTotal, dailySeries, flagRows, linkFixShare, mismatchShare, scopeDailySeries, scopeShare } from './loopHealthView';
 
 // v0.10.2532 — döngü sağlığı paneli: uç cevabından karo / çizgi / bayrak satırları.
 const rep: LoopHealthReport = {
@@ -14,6 +14,7 @@ const rep: LoopHealthReport = {
   sums: { free: 2 }, sizes: { tools: { turns: 6, avg: 12, max: 20 } },
   daily: [{ day: '2026-12-01', turns: 4, cap: 2, truncated: 0, empty: 1 }, { day: '2026-12-02', turns: 2, cap: 1, truncated: 0, empty: 0 }],
   verify: { turns: 10, ran: 6, read: 6, mismatchTurns: 1, truncated: 0, checked: 40, verified: 30, derived: 8, mismatch: 2, kinds: [], tiers: [], enforce: [] },
+  scope: { turns: 5, eval: 20, out: 3, daily: [{ day: '2026-12-01', eval: 10, out: 1 }, { day: '2026-12-02', eval: 0, out: 0 }, { day: '2026-12-03', eval: 10, out: 2 }] },
   generatedAt: 0,
 };
 
@@ -32,6 +33,20 @@ describe('loopHealthView', () => {
     expect(s.map(x => x.groupKey[0])).toEqual(['T', 'C', 'K', 'B']);
     expect(s[0].points[0]).toEqual({ time: Date.UTC(2026, 11, 1) * 1e6, value: 4 });
     expect(s[1].points.map(p => p.value)).toEqual([2, 1]);
+  });
+  it('düzeltilen link payı: (değişen + sökülen) / denetlenen', () => {
+    const v = { ...rep.verify!, links: { turns: 3, checked: 20, replaced: 1, dropped: 2, bare: 4 } };
+    expect(linkFixShare(v)).toBe(0.15);
+    expect(linkFixShare(rep.verify)).toBeNull();
+    expect(linkFixShare(null)).toBeNull();
+  });
+  it('kapsam reddi payı + günlük çizgi (v0.10.2537)', () => {
+    expect(scopeShare(rep.scope)).toBe(0.15);
+    expect(scopeShare(null)).toBeNull();
+    expect(scopeShare({ turns: 0, eval: 0, out: 0, daily: [] })).toBeNull();
+    const s = scopeDailySeries(rep.scope, 'R');
+    expect(s).toHaveLength(1);
+    expect(s[0].points).toEqual([{ time: Date.UTC(2026, 11, 1) * 1e6, value: 10 }, { time: Date.UTC(2026, 11, 3) * 1e6, value: 20 }]);
   });
   it('bayrak satırları kategori=anahtar', () => {
     expect(flagRows(rep)).toEqual([{ key: 'skill_mode=server', count: 4 }, { key: 'loop_first=1', count: 5 }]);

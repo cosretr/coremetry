@@ -19,7 +19,9 @@ package api
 //     zaten kapsamdadır.
 //   - değilse (modelin ÇIKARDIĞI kapsam dışı servis): shadow → çağrı koşar,
 //     çağrı başına tek `scope_would_refuse` sistem sinyali (ayrıntı tool +
-//     servisler; değerlendirme koşusunda yazılmaz); on → araç koşmaz, sonuç
+//     servisler; değerlendirme koşusunda yazılmaz). v0.10.2537: kararın
+//     koştuğu her çağrı sayılır; tur sonunda tek `scope_check` satırı
+//     (eval=… out=…; cosrelearn/scope_check.go → /ai "Döngü sağlığı"); on → araç koşmaz, sonuç
 //     mcp.ToolError biçiminde `out_of_scope` (adım çipi skipped, neden scope).
 //
 // İşleyicilere dokunulmaz; sınıflandırma mcptools/scope_ctx.go.
@@ -109,6 +111,9 @@ type scopeGate struct {
 	allowed []string
 	// signal — gölge sinyalinin yazıcısı (nil = yazılmaz: değerlendirme koşusu).
 	signal func(tool string, outside []string)
+	// note — v0.10.2537: kararın koştuğu her çağrı (scope_check satırı;
+	// nil = sayılmaz).
+	note func(outside bool)
 }
 
 // scopeGateIn — kapının alışveriş girdileri.
@@ -146,6 +151,9 @@ func (g *scopeGate) check(tool string, args json.RawMessage) (agenttools.Outcome
 		return agenttools.Outcome{}, false
 	}
 	d := decideScope(scopeDecisionIn{Mode: g.mode, Tool: tool, Args: args, Allowed: g.allowed})
+	if d.Evaluated && g.note != nil {
+		g.note(len(d.Outside) > 0)
+	}
 	switch {
 	case d.Refuse:
 		return agenttools.Outcome{Content: outOfScopeContent(d.Outside), IsError: true, Kind: agenttools.KindScope}, true
@@ -183,6 +191,9 @@ func (s *Server) newScopeGate(ctx context.Context, us userScope, question string
 	}
 	in.Named = explicitStateServices(question, s.guidedServiceNames(ctx))
 	g := buildScopeGate(in)
+	if x := chatExchangeFrom(ctx); x != nil {
+		g.note = x.noteScope // v0.10.2537 — panelin paydası ve payı
+	}
 	if chatEvalModeFrom(ctx) == nil {
 		g.signal = func(tool string, outside []string) {
 			s.writeSystemSignals(ctx, xid, []chstore.CosreSignal{{ExchangeID: xid, Kind: cosrelearn.SigScopeWouldRefuse,

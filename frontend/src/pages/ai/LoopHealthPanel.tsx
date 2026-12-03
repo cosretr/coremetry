@@ -15,7 +15,7 @@ import { count, fixed } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { bytes } from '@/lib/format/bytes';
 import type { LoopHealthCount, LoopHealthReport } from '@/lib/types';
-import { capTurns, catCount, catTotal, dailySeries, flagRows, isByteKey, mismatchShare, SIZE_KEYS, SUM_KEYS } from './loopHealthView';
+import { capTurns, catCount, catTotal, dailySeries, flagRows, isByteKey, linkFixShare, mismatchShare, scopeDailySeries, scopeShare, SIZE_KEYS, SUM_KEYS } from './loopHealthView';
 
 function Facet({ title, rows }: { title: string; rows: { k: string; v: string }[] }) {
   if (rows.length === 0) return null;
@@ -38,6 +38,9 @@ export function LoopHealthPanel() {
   }) : []), [data, tn]);
   const cnt = (cs: LoopHealthCount[] | undefined) => (cs ?? []).map(c => ({ k: c.key, v: count(c.count, lang) }));
   const share = mismatchShare(data?.verify);
+  const linkFix = linkFixShare(data?.verify); // cevapta düzeltilen link payı
+  const scope = scopeShare(data?.scope); // v0.10.2537 — gölge kapsam reddi payı
+  const scopeSeries = useMemo(() => scopeDailySeries(data?.scope, tn('loopH.scope')), [data, tn]);
   const tip = data
     ? tf('loopH.tip', lang, { n: count(data.clipped, lang), r: data.verify ? count(data.verify.ran, lang) : '—', t: data.verify ? count(data.verify.turns, lang) : '—' })
       + (data.truncated ? ` ${tn('loopH.limit')}` : '')
@@ -72,10 +75,21 @@ export function LoopHealthPanel() {
                 <StatTile label={tn('loopH.mismatch')} tone={share != null && share > 0 ? 'warn' : undefined}>
                   {share == null ? '—' : percent(share, lang, { from: 'ratio', digits: 1 })}
                 </StatTile>
+                <StatTile label={tn('loopH.links')} tone={linkFix != null && linkFix > 0 ? 'warn' : undefined}>
+                  {linkFix == null ? '—' : percent(linkFix, lang, { from: 'ratio', digits: 1 })}
+                </StatTile>
+                <StatTile label={tn('loopH.scope')} tone={scope != null && scope > 0 ? 'warn' : undefined}>
+                  {scope == null ? '—' : percent(scope, lang, { from: 'ratio', digits: 1 })}
+                </StatTile>
               </div>
               {series[0].points.length > 1 && (
                 <div style={{ marginBottom: 12 }}>
                   <MultiLineChart series={series} height={160} legendStorageKey="ai-loop-health" />
+                </div>
+              )}
+              {scopeSeries[0].points.length > 1 && (
+                <div style={{ marginBottom: 12 }} data-loop-health-scope="">
+                  <MultiLineChart series={scopeSeries} unit="percent" height={120} legendStorageKey="ai-loop-health-scope" />
                 </div>
               )}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
