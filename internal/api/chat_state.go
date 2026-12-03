@@ -191,6 +191,9 @@ type chatStateTurn struct {
 	// skills — v0.10.2501 (chat_skill_mode.go): skill kipi etkin turda duruma
 	// yazılacak küme; nil = kip kapalı (alan yazılmaz).
 	skills func() []string
+	// slotLine — chat_slots.go: sorudan çıkan niyet yuvalarının öneri satırı
+	// (yalnız argFill açıkken; promptLine'ın sonuna). "" = yok.
+	slotLine string
 }
 
 // beginChatStateTurn — çözücüyü koşar ve isteği kapsamla günceller. Kapalıyken nil.
@@ -222,8 +225,13 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	last := len(req.Messages) - 1
 	hasPrior := chatUserTurns(req.Messages) > 1
 	prevState, _ := freshChatState(st.ctx, now)
-	res := resolveChatState(stateResolveIn{Question: req.Messages[last].Text, Prev: st.ctx, Now: now, Loc: loc, Services: svcs, Envs: envs,
-		HasPrior: hasPrior, Aliases: stt.aliases})
+	rin := stateResolveIn{Question: req.Messages[last].Text, Prev: st.ctx, Now: now, Loc: loc, Services: svcs, Envs: envs,
+		HasPrior: hasPrior, Aliases: stt.aliases}
+	if chatArgFillOn(ctx) { // chat_slots.go — pod yuvası (kapalıyken girdi aynı)
+		rin.ArgFill = true
+		rin.PagePod, rin.PagePodService = pagePod(req.Context.Page, req.Context.PinnedPage)
+	}
+	res := resolveChatState(rin)
 	stt.noteCorrection(&res, prevState, req.Messages, svcs, envs, hasPrior)
 	if label := stt.applyRowPick(&res, prevState, req, hasPrior); label != "" { // v0.10.2472 — "ikincisini aç"
 		emit("step", map[string]string{"label": label})
@@ -301,6 +309,9 @@ func searchSlotLabels(res stateResolveOut, c ChatContext) []string {
 	}
 	if res.InheritClientIP {
 		out = append(out, "istemci IP "+c.ClientIP)
+	}
+	if res.InheritPod { // chat_slots.go — yalnız argFill açıkken
+		out = append(out, "pod "+c.Pod)
 	}
 	if res.InheritFilters {
 		out = append(out, fmt.Sprintf("%d süzgeç", len(c.Filters)))
@@ -692,7 +703,23 @@ func (t *chatStateTurn) promptLine() string {
 	if t == nil {
 		return ""
 	}
-	return chatStateLineTR(t.st.ctx)
+	return chatStateLineTR(t.st.ctx) + t.slotLine
+}
+
+// toolPod — chat_slots.go: araç kapsamına inen pod yuvası ve servisi (bu
+// turda ekrandan yazılan ya da devralınan); argFill kapalıyken "".
+func (t *chatStateTurn) toolPod() (pod, service string) {
+	if t == nil || !(t.res.PodSet || t.res.InheritPod) {
+		return "", ""
+	}
+	return t.st.ctx.Pod, t.st.ctx.PodService
+}
+
+// setSlotLine — chat_slots.go: niyet yuvalarının öneri satırı (nil-güvenli).
+func (t *chatStateTurn) setSlotLine(line string) {
+	if t != nil {
+		t.slotLine = line
+	}
 }
 
 // chatStateIntentLine — niyet sınıflandırıcısının girdisine eklenen tek satır

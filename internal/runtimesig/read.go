@@ -77,22 +77,33 @@ type readOpts struct {
 	keys            []SignalKey
 	filters         []chstore.FilterExpr
 	noServiceFilter bool
+	// from / to / maxPoints — ReadRange (CoSRE query_metrics): serbest pencere,
+	// adım pencere / maxPoints (≥ 60 s). Sıfır = bugünkü 60 dk / 60 s okuma.
+	from, to  time.Time
+	maxPoints int
+	// splitGen — nesil / havuz etiketi TOPLANMAZ: her değer ayrı PodData
+	// (Group alanı; HikariCP havuz adı). Dedektör yolu kullanmaz.
+	splitGen bool
 }
 
 func readPodsWith(ctx context.Context, r MetricReader, service string, p Profile, now time.Time, o readOpts) ([]PodData, []string, error) {
 	from := now.Add(-time.Duration(AnalysisWindowNs))
+	step, mdp := 60, int(AnalysisWindowNs/60e9)+2
+	if !o.from.IsZero() && o.to.After(o.from) {
+		from, now = o.from, o.to
+		step, mdp = rangeStep(o.to.Sub(o.from), o.maxPoints)
+	}
 	keys := o.keys
 	if keys == nil {
 		keys = detectSignalsFor(p.Runtime)
 	}
-	type pk struct{ svc, pod string }
+	type pk struct{ svc, pod, grp string }
 	pods := map[pk]*PodData{}
-	get := func(svc, pod string) *PodData {
-		k := pk{svc, pod}
+	get := func(k pk) *PodData {
 		if d, ok := pods[k]; ok {
 			return d
 		}
-		d := &PodData{Service: svc, Pod: pod, Series: map[SignalKey][]Point{}}
+		d := &PodData{Service: k.svc, Pod: k.pod, Group: k.grp, Series: map[SignalKey][]Point{}}
 		pods[k] = d
 		return d
 	}
@@ -117,7 +128,7 @@ func readPodsWith(ctx context.Context, r MetricReader, service string, p Profile
 		}
 		f := chstore.MetricQueryFilter{
 			Name: res.Metric, Service: service, GroupBy: gb, Aggregation: res.Agg,
-			From: from, To: now, StepSeconds: 60, MaxDataPoints: int(AnalysisWindowNs/60e9) + 2,
+			From: from, To: now, StepSeconds: step, MaxDataPoints: mdp,
 			PlainSeries: true,
 		}
 		if o.noServiceFilter {
@@ -157,7 +168,10 @@ func readPodsWith(ctx context.Context, r MetricReader, service string, p Profile
 			if svc == "" {
 				continue
 			}
-			k := pk{svc, pod}
+			k := pk{svc: svc, pod: pod}
+			if o.splitGen && genIdx >= 0 && genIdx < len(s.GroupKey) {
+				k.grp = s.GroupKey[genIdx]
+			}
 			isGen2 := genIdx >= 0 && genIdx < len(s.GroupKey) && s.GroupKey[genIdx] == "gen2"
 			for _, pt := range s.Points {
 				v := pt.Value * res.Scale
@@ -198,7 +212,7 @@ func readPodsWith(ctx context.Context, r MetricReader, service string, p Profile
 						if service == "" && len(s.GroupKey) > 0 {
 							svc = s.GroupKey[0]
 						}
-						k := pk{svc, podOf(s.GroupKey, off)}
+						k := pk{svc: svc, pod: podOf(s.GroupKey, off)}
 						if cnt[k] == nil {
 							cnt[k] = map[int64]float64{}
 						}
@@ -222,10 +236,10 @@ func readPodsWith(ctx context.Context, r MetricReader, service string, p Profile
 			}
 		}
 		for k, a := range sum {
-			get(k.svc, k.pod).Series[key] = toPts(a)
+			get(k).Series[key] = toPts(a)
 		}
 		for k, a := range gen2 {
-			get(k.svc, k.pod).Gen2 = toPts(a)
+			get(k).Gen2 = toPts(a)
 		}
 	}
 	if tried > 0 && failed == tried {
@@ -239,9 +253,50 @@ func readPodsWith(ctx context.Context, r MetricReader, service string, p Profile
 		if out[i].Service != out[j].Service {
 			return out[i].Service < out[j].Service
 		}
-		return out[i].Pod < out[j].Pod
+		if out[i].Pod != out[j].Pod {
+			return out[i].Pod < out[j].Pod
+		}
+		return out[i].Group < out[j].Group
 	})
 	return out, notes, nil
+}
+
+// RangeOpts — ReadRange kapsamı (CoSRE query_metrics: jvm_threads, db_pool).
+type RangeOpts struct {
+	// Keys — okunacak sinyaller (profilde çözülmemiş olan atlanır).
+	Keys []SignalKey
+	// Filters — her sorguya eklenen süzgeçler (ortam kapsamı, HikariPodFilter).
+	Filters []chstore.FilterExpr
+	// PodScoped — seri service_name taşımaz (HikariCP): servis süzgeci yok,
+	// pod kümesi Filters'taki varlık pod süzgecinden.
+	PodScoped bool
+	// From / To — pencere; MaxPoints — seri başına nokta tavanı (adım ≥ 60 s).
+	From, To  time.Time
+	MaxPoints int
+	// SplitGen — havuz / nesil etiketi toplanmaz (PodData.Group).
+	SplitGen bool
+}
+
+// ReadRange — çözülmüş profilden (AnalyzeWith'in ürettiği; ikinci çözüm yok)
+// pod başına seriler, serbest pencereyle. ReadPods ile AYNI okuma
+// (readPodsWith): pod kimliği PodGroupBy sırasıyla, sinyal başına tek sorgu.
+func ReadRange(ctx context.Context, r MetricReader, service string, p Profile, o RangeOpts) ([]PodData, []string, error) {
+	return readPodsWith(ctx, r, service, p, o.To, readOpts{keys: o.Keys, filters: o.Filters, noServiceFilter: o.PodScoped,
+		from: o.From, to: o.To, maxPoints: o.MaxPoints, splitGen: o.SplitGen})
+}
+
+// rangeStep — SAF: pencere + nokta tavanı → (adım sn, MaxDataPoints). Adım
+// ≥ 60 s ve pencere / maxPoints'e yukarı yuvarlanır.
+func rangeStep(window time.Duration, maxPoints int) (int, int) {
+	if maxPoints <= 0 {
+		maxPoints = 120
+	}
+	secs := int(window / time.Second)
+	step := (secs + maxPoints - 1) / maxPoints
+	if step < 60 {
+		step = 60
+	}
+	return step, maxPoints + 2
 }
 
 // Report — servisin runtime görünümü (API + CoSRE ortak gövde).
@@ -262,6 +317,9 @@ type Report struct {
 	// istendi ama uygulanamadı (tüm ortamlar okundu).
 	ScopeFilters []chstore.FilterExpr `json:"scopeFilters,omitempty"`
 	ScopeNote    string               `json:"scopeNote,omitempty"`
+	// PodNames — servisin varlık pod'ları (AnalyzeOpts.Pods; HikariCP host_name
+	// süzgecinin kaynağı). Yanıta yazılmaz; CoSRE query_metrics db_pool okur.
+	PodNames []string `json:"-"`
 	// RuntimeAlerts — v0.10.2443: operatörün runtime_alerts eşikleri
 	// (zero-patch'li GetRuntimeAlerts). Yalnız HTTP yanıtı doldurur: UI'nin
 	// "eşik üstü pod" seçimi varsayılanı değil ayarı okusun. CoSRE yolunda nil.
@@ -341,7 +399,7 @@ func seriesCarry(series []chstore.SpanMetricSeries, idx int, value string) bool 
 
 // AnalyzeWith — Analyze + pod kapsamlı HikariCP + ortam kapsamı.
 func AnalyzeWith(ctx context.Context, r MetricReader, service, language, runtimeName string, th Thresholds, now time.Time, o AnalyzeOpts) (Report, error) {
-	rep := Report{Service: service, Mode: th.Mode, Signals: []Signal{}, AtNs: now.UnixNano()}
+	rep := Report{Service: service, Mode: th.Mode, Signals: []Signal{}, AtNs: now.UnixNano(), PodNames: o.Pods}
 	cat, err := Catalog(ctx, r, service)
 	if err != nil {
 		return rep, err

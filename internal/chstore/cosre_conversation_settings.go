@@ -201,6 +201,17 @@ func ValidCosreSkillMode(v string) bool {
 	return v == CosreSkillModeOff || v == CosreSkillModeServer || v == CosreSkillModeModel
 }
 
+// Sohbetin eksik argüman doldurması (api/chat_slots.go).
+const (
+	CosreArgFillOff = "off"
+	CosreArgFillOn  = "on"
+)
+
+// ValidCosreArgFill — SAF: kapalı küme.
+func ValidCosreArgFill(v string) bool {
+	return v == CosreArgFillOff || v == CosreArgFillOn
+}
+
 // Döngü-önce takım listesi tavanları.
 const (
 	LoopFirstTeamsMax     = 32
@@ -358,6 +369,13 @@ type CosreConversation struct {
 	// = kapalı. Kapalıyken cevap olayı ve akış bayt aynı. v0.10.2503 — kuşak 2
 	// listesinde: eski kuşak blobdaki false okunmaz (bir kez açık).
 	FollowUps bool `json:"followUps"`
+	// ArgFill — sorudan yuva çıkarma ve eksik argümanı kapsamdan doldurma
+	// (api/chat_slots.go), off | on; varsayılan on (alan yok, boş ya da
+	// bilinmeyen değer = on). on: ekran / durum pod'u query_logs,
+	// query_traces, query_metrics'te model vermediyse argümana iner (şemada
+	// varsa), doldurma sonucun warnings alanına yazılır; sorudan çıkan niyet
+	// yuvaları istemde yalnız öneri satırıdır. off: istek baytı aynı.
+	ArgFill string `json:"argFill"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
 	VerificationRev int `json:"verificationRev,omitempty"`
@@ -531,7 +549,8 @@ func DefaultCosreConversation() CosreConversation {
 		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev, // v0.10.2497 — varsayılan açık
 		FastThinking: true,                 // v0.10.2499 — varsayılan açık
 		SkillMode:    CosreSkillModeServer, // v0.10.2503 — varsayılan açık (operatör kararı; gerçek modelle ölçülmedi)
-		FollowUps:    true}                 // v0.10.2503 — sonraki adım çipleri varsayılan açık
+		FollowUps:    true,                 // v0.10.2503 — sonraki adım çipleri varsayılan açık
+		ArgFill:      CosreArgFillOn}       // yuva çıkarma + kapsamdan doldurma varsayılan açık
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -585,6 +604,9 @@ func SetCosreConversation(c CosreConversation) {
 	if !ValidCosreSkillMode(c.SkillMode) {
 		c.SkillMode = CosreSkillModeServer // v0.10.2503 — boş / geçersiz = varsayılan (server)
 	}
+	if !ValidCosreArgFill(c.ArgFill) {
+		c.ArgFill = CosreArgFillOn // boş / geçersiz = varsayılan (on)
+	}
 	cosreConversationCur.Store(&c)
 }
 
@@ -623,6 +645,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		FastThinking  *bool     `json:"fastThinking"`          // v0.10.2499 — yoksa varsayılan (açık)
 		SkillMode     string    `json:"skillMode"`             // v0.10.2503 — yoksa / bilinmeyense varsayılan (server)
 		FollowUps     *bool     `json:"followUps"`             // v0.10.2503 — yoksa varsayılan (açık)
+		ArgFill       string    `json:"argFill"`               // yoksa / bilinmeyense varsayılan (on)
 		VerifyRev     int       `json:"verificationRev"`
 		DefaultsRev   int       `json:"defaultsRev"`          // v0.10.2497 — yoksa 0 (eski kuşak)
 		TraceStyleRev int       `json:"traceExplainStyleRev"` // v0.10.2511 — yoksa 0 (eski kuşak)
@@ -714,6 +737,9 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		out.SkillMode = in.SkillMode // v0.10.2503 — üç durum: yok / geçersiz = varsayılan (server)
 	}
 	setBool(&out.FollowUps, in.FollowUps) // v0.10.2503 — üç durum: yok = açık
+	if ValidCosreArgFill(in.ArgFill) {
+		out.ArgFill = in.ArgFill // yok / geçersiz = varsayılan (on)
+	}
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt
 	return out, true

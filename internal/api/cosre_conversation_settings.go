@@ -134,13 +134,14 @@ type cosreConversationPut struct {
 	SkillMode            *string   `json:"skillMode"`             // v0.10.2501 — off | server | model (loop-first-spec Bölüm 1)
 	FollowUps            *bool     `json:"followUps"`             // v0.10.2501 — sonraki adım çipleri (chat_next_steps.go)
 	FastThinking         *bool     `json:"fastThinking"`          // v0.10.2499 — basit turda düşünme kapalı
+	ArgFill              *string   `json:"argFill"`               // off | on — yuva çıkarma + kapsamdan doldurma (chat_slots.go)
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; ayrılmış
 // alanlar bu sürümde yalnız kapalı değerlerini alabilir.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil && in.SkillMode == nil && in.FollowUps == nil {
-		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt, fastThinking, skillMode ya da followUps alanı zorunlu")
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.SkillShadow == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil && in.SkillMode == nil && in.FollowUps == nil && in.ArgFill == nil {
+		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, skillShadow, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt, fastThinking, skillMode, followUps ya da argFill alanı zorunlu")
 	}
 	out := cur
 	if in.State != nil {
@@ -269,6 +270,12 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 	if in.FollowUps != nil { // v0.10.2501
 		out.FollowUps = *in.FollowUps
 	}
+	if in.ArgFill != nil {
+		if !chstore.ValidCosreArgFill(*in.ArgFill) {
+			return cur, fmt.Errorf("argFill: off | on")
+		}
+		out.ArgFill = *in.ArgFill
+	}
 	return out, nil
 }
 
@@ -329,6 +336,10 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 	if prev.FollowUps != saved.FollowUps { // v0.10.2501 — ayrı audit satırı (ortak satır değişmez)
 		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
 			fmt.Sprintf(`{"before":{"followUps":%v},"after":{"followUps":%v}}`, prev.FollowUps, saved.FollowUps))
+	}
+	if prev.ArgFill != saved.ArgFill { // ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"argFill":%q},"after":{"argFill":%q}}`, prev.ArgFill, saved.ArgFill))
 	}
 	writeJSON(w, saved)
 }

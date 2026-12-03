@@ -272,6 +272,7 @@ func (s *Server) mcpServiceJBossDS(ctx context.Context, c thanos.ClusterConfig, 
 		return append(queries, cq, pq)
 	}
 	cl.DS = mcptools.DatasourcePoolsFrom(cur, prev, perr == nil)
+	cl.DSSamples = cur // query_metrics db_pool: pod × datasource satırları
 	return append(queries, cq, pq)
 }
 

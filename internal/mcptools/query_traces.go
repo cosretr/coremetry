@@ -12,12 +12,23 @@ package mcptools
 //     search_traces'in pencere kapısından (applySearchGate) geçer.
 //
 // Tavanlar: limit ≤20, pencere ≤24 saat (spanScanMaxRangeS), bütçe 10 s.
+//
+// CoSRE araç derinleştirme: simple araç setinde (search_traces gizli) bu araç
+// küçük modelin tek trace arama yüzü. Yapısal süzgeçler eklendi — pod
+// (k8s.pod.name terfi kolonu, yedeği host_name), tek attr_key=attr_value ve
+// http_status (kod ya da sınıf; tipli http_status kolonu). Hepsi FilterExpr
+// olarak search_traces'in kapısından (applySearchGate) geçer; ham SQL metni
+// birleştirilmez. Boş sonuçta: servis toplamı varsa "N span var ama süzgece
+// uyan yok" / "hiç trace yok" ayrımı; servis katalogda yoksa ya da operasyon
+// adı servisin kataloğunda yoksa ≤5 aday (ön-toplam kataloglarından, NearNames)
+// — yalnız öneri, yeniden sorgu yok.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,6 +47,16 @@ const (
 	qtStatusAny         = "any"
 	qtStatusError       = "error"
 	qtEvidenceQueryJoin = "\n"
+	// qtMaxCandidates — boş sonuçta "şunu mu demek istedin" aday tavanı.
+	qtMaxCandidates = 5
+	// qtOpCatalogMax — operasyon adayları için okunan katalog sayfası
+	// (list_operations'ın ön-toplamı; ham spans yok).
+	qtOpCatalogMax = 500
+	// qtPodKey — pod kimliği: terfi kolonu k8s_pod (resource k8s.pod.name,
+	// yoksa host_name yedeği — promoted_attr.go); trace sayfasının pod çipi.
+	qtPodKey = "k8s.pod.name"
+	// qtHTTPStatusKey — tipli http_status kolonuna düşen anahtar (filterexpr.go wellKnown).
+	qtHTTPStatusKey = "http.status_code"
 )
 
 var qtStatusEnum = []string{qtStatusAny, qtStatusError}
@@ -60,6 +81,10 @@ type qtBackends struct {
 	// oracleOps — v0.10.1297: operation bir Oracle operasyon adıysa (span'lerde
 	// yok) fonksiyon kodu süzgecine çevirir; nil = çeviri yok.
 	oracleOps OracleOpSource
+	// services / opNames — boş sonuçta aday önerisi (servis kataloğu ve
+	// list_operations'ın operation_summary_5m kataloğu); nil = aday yok.
+	services func(ctx context.Context) ([]string, error)
+	opNames  func(ctx context.Context, service string) ([]string, error)
 }
 
 func qtBackendsFrom(d Deps) qtBackends {
@@ -74,6 +99,11 @@ func qtBackendsFrom(d Deps) qtBackends {
 			return st.ServiceWindowRED(ctx, service, from, to)
 		}
 		b.envCovers = st.EnvSummaryCovers
+		b.services = func(ctx context.Context) ([]string, error) { return serviceCatalogue(ctx, d) }
+		b.opNames = func(ctx context.Context, service string) ([]string, error) {
+			names, _, err := st.ListOperationNames(ctx, service, "", qtOpCatalogMax, 0)
+			return names, err
+		}
 	}
 	b.oracleOps = d.OracleOps
 	return b
@@ -103,9 +133,9 @@ type qtSummary struct {
 func queryTracesTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "query_traces",
-		ShortDescription: "Servisin trace örnekleri + toplamı: status any|error, sort_by slowest|recent, ≤20.⟦ Metin/attribute araması: search_traces.| Attribute süzgeçli sayım: trace_stats.⟧",
-		WhenToUse:        "Sample trace ids and window totals for one service, slowest or recent.",
-		WhenNot:          "Attribute or text filters; use traces_search.", // v0.10.1302 — ⟦full|simple⟧
+		ShortDescription: "Servisin trace örnekleri + toplamı: status, sort_by, pod, attr_key=attr_value, http_status (500|5xx), ≤20.⟦ Metin: search_traces.| Gruplu sayım: trace_stats.⟧",
+		WhenToUse:        "Trace ids + totals for one service; pod, attr, HTTP status.",
+		WhenNot:          "Free text or multi-attribute filters; use traces_search.", // v0.10.1302 — ⟦full|simple⟧
 		Description: "Structured trace sampling for ONE service — no query syntax. Returns trace ids with a summary " +
 			"(root operation, start, duration ms, span count, error flag) plus the service's window totals " +
 			"(spans, errors, error %, avg/p50/p95/p99 ms) read from the 5-minute service summary pre-aggregate " +
@@ -113,24 +143,31 @@ func queryTracesTool(d Deps) mcp.Tool {
 			"(trace-summary pre-aggregate when eligible, else LIMIT + time-bounded raw scan). " +
 			"Args: service (required unless operation is an Oracle operation name that resolves to function codes — then the search runs fleet-wide on the code filter), " +
 			"operation (exact span/operation name, optional), status any|error, " +
+			"pod (exact pod name: k8s.pod.name, else host.name), attr_key + attr_value (ONE exact attribute match; key from describe_attributes), " +
+			"http_status (exact code like 500 or class 4xx/5xx), " +
 			"min_duration_ms, sort_by slowest|recent, limit (default 10, max 20), window 15m|1h|6h|24h (default 1h, max 24h) " +
-			"or from_ms+to_ms, env. An operation filter narrows the window (≤6h, ≤1h with slowest) and drops the totals. " +
+			"or from_ms+to_ms, env. Any filter (operation, pod, attribute, http_status) narrows the window (≤6h; ≤1h with slowest or a non-indexed key); an operation filter also drops the totals. " +
 			"Unknown enum values fall back to defaults with a `warnings` note. `evidence` carries the executed SQL / reader summary; " +
-			"empty=true + 'veri yok: …' means no trace matched. Next step: get_trace with a returned traceId. " +
-			"For free-text / attribute filters use search_traces; for grouped stats trace_stats.",
+			"empty=true + 'veri yok: …' means no trace matched; the message says whether the service had spans in the window, " +
+			"and data.candidates lists ≤5 close service / operation names when the given name is not in the catalogue (suggestions only — not re-queried). " +
+			"Next step: get_trace with a returned traceId. For free text or several attribute filters use search_traces; for grouped stats trace_stats.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"service":         map[string]any{"type": "string", "description": "Exact service name (list_services). Required unless operation is an Oracle operation name."}, // v0.10.1302
-				"operation":       map[string]any{"type": "string", "description": "Exact operation/span name (list_operations), or an Oracle operation name (UPPER_CASE_WITH_UNDERSCORES) — translated to its FUNCTION_CODE filter. Optional."},
-				"status":          map[string]any{"type": "string", "enum": qtStatusEnum, "description": "error = only traces with an error span. Default any."},
-				"min_duration_ms": map[string]any{"type": "number", "minimum": 0, "description": "Only traces at least this slow (ms)."},
-				"sort_by":         map[string]any{"type": "string", "enum": qtSortEnum, "description": "slowest first or most recent first. Default recent."},
-				"limit":           map[string]any{"type": "integer", "minimum": 1, "maximum": qtMaxLimit, "description": "Default 10, max 20."},
-				"window":          map[string]any{"type": "string", "enum": []string{"15m", "1h", "6h", "24h"}, "description": "Lookback ending at the chat anchor. Default 1h."},
-				"from_ms":         map[string]any{"type": "integer", "description": "Absolute start, unix ms (with to_ms)."},
-				"to_ms":           map[string]any{"type": "integer", "description": "Absolute end, unix ms (with from_ms)."},
-				"env":             map[string]any{"type": "string", "description": "Deployment environment (e.g. prod, uat, int, prep)."},
+				"service":         map[string]any{"type": "string", "description": "Exact name (list_services); optional for an Oracle operation name."}, // v0.10.1302
+				"operation":       map[string]any{"type": "string", "description": "Exact span name (list_operations) or Oracle operation name."},
+				"status":          map[string]any{"type": "string", "enum": qtStatusEnum, "description": "error = traces with an error span. Default any."},
+				"min_duration_ms": map[string]any{"type": "number", "minimum": 0, "description": "Minimum ms."},
+				"sort_by":         map[string]any{"type": "string", "enum": qtSortEnum, "description": "Default recent."},
+				"limit":           map[string]any{"type": "integer", "minimum": 1, "maximum": qtMaxLimit, "description": "Default 10."},
+				"window":          map[string]any{"type": "string", "enum": []string{"15m", "1h", "6h", "24h"}, "description": "Default 1h."},
+				"from_ms":         map[string]any{"type": "integer", "description": "Unix ms."},
+				"to_ms":           map[string]any{"type": "integer", "description": "Unix ms."},
+				"env":             map[string]any{"type": "string", "description": "e.g. prod, uat."},
+				"pod":             map[string]any{"type": "string", "description": "Exact pod name (k8s.pod.name, else host.name)."},
+				"attr_key":        map[string]any{"type": "string", "description": "Key from describe_attributes; needs attr_value."},
+				"attr_value":      map[string]any{"type": "string", "description": "Exact value."},
+				"http_status":     map[string]any{"type": "string", "description": "Code (500) or class (4xx, 5xx)."},
 			},
 			"required": []string{"service"},
 		},
@@ -190,6 +227,11 @@ func runQueryTraces(ctx context.Context, b qtBackends, raw json.RawMessage) (cos
 	if env != "" {
 		req["env"] = env
 	}
+	// Yapısal süzgeçler (pod, tek attribute, HTTP durumu) — hepsi isteğe bağlı;
+	// verilmezse süzgeç listesi ve istek eskisiyle bayt-bayt aynı.
+	sf, sw := qtParseStructFilters(a)
+	warnings = append(warnings, sw...)
+	sf.echo(req)
 	// v0.10.1302 — Oracle operasyon adı fonksiyon koduna çevrilirse servis
 	// gerekmez: kod süzgeci terfi etmiş tek kolona iner (search_traces kapısının
 	// "kapsam çipi" sayımı, isBusinessCodeScopeFilter) — simple araç setinde
@@ -215,6 +257,7 @@ func runQueryTraces(ctx context.Context, b qtBackends, raw json.RawMessage) (cos
 	} else if operation != "" {
 		filters = append(filters, chstore.FilterExpr{Key: "name", Op: "=", Values: []string{operation}})
 	}
+	filters = append(filters, sf.filters()...)
 	gate, err := applySearchGate(int(to.Sub(from)/time.Second), limit, filters, true, sortBy == qtSortSlowest, chstore.AttrIndexAvailable())
 	if err != nil {
 		return cosreFail(queryTracesName, req, warnings, cosreErrBadArgs, err.Error()), nil
@@ -304,7 +347,18 @@ func runQueryTraces(ctx context.Context, b qtBackends, raw json.RawMessage) (cos
 			minTxt = fmt.Sprintf("%.0f ms+", minMs)
 		}
 		out.Message = "veri yok: " + scopeTR([2]string{"servis", service}, [2]string{"operasyon", operation}, [2]string{"durum", st},
-			[2]string{"süre", minTxt}, [2]string{"env", env}) + " için " + windowTR(from, to) + " penceresinde trace bulunamadı (ClickHouse)"
+			[2]string{"süre", minTxt}, [2]string{"env", env}, [2]string{"pod", sf.Pod}, [2]string{"attr", sf.attrText()},
+			[2]string{"http", sf.HTTPStatus}) + " için " + windowTR(from, to) + " penceresinde trace bulunamadı (ClickHouse)"
+		// Boş sonucun nedeni: servis toplamı (zaten okundu) + katalog adayları.
+		eh := qtExplainEmpty(rctx, b, service, operation, translated, summary)
+		out.Message += eh.hint
+		if len(eh.candidates) > 0 {
+			data["candidates"] = eh.candidates
+			data["candidatesFor"] = eh.candidatesFor
+		}
+		for _, q := range eh.queries {
+			ev.Query += qtEvidenceQueryJoin + q
+		}
 	}
 	out.Data = data
 	return out, nil
@@ -353,3 +407,185 @@ func qtListQueryText(f chstore.TraceFilter) string {
 // qtCodeFilterKey — normalize istekte çevrilmiş operasyonun kod süzgeci
 // (EvidenceHref name süzgeci yerine bunu yazar).
 const qtCodeFilterKey = "code_filter"
+
+// ── yapısal süzgeçler (pod, tek attribute, HTTP durumu) ─────────────────
+
+// qtStructFilters — normalize edilmiş yapısal süzgeç girdisi. Boş alan =
+// süzgeç yok.
+type qtStructFilters struct {
+	Pod        string
+	AttrKey    string
+	AttrValue  string
+	HTTPStatus string // normalize: "500" ya da "5xx"
+}
+
+// qtParseStructFilters — SAF: argümanlardan pod / attr_key+attr_value /
+// http_status. Geçersiz ya da yarım girdi süzgece dönüşmez, uyarıya yazılır.
+func qtParseStructFilters(a cosreArgs) (qtStructFilters, []string) {
+	var s qtStructFilters
+	var warnings []string
+	s.Pod = truncateRunes(a.str("pod", "pod_name", "k8s_pod"), qtMaxNameRunes)
+	key := truncateRunes(a.str("attr_key", "attribute_key"), qtMaxNameRunes)
+	val := truncateRunes(a.str("attr_value", "attribute_value"), qtMaxNameRunes)
+	switch {
+	case key != "" && val != "":
+		if err := chstore.ValidateFilters([]chstore.FilterExpr{{Key: key, Op: "=", Values: []string{val}}}); err != nil {
+			warnings = append(warnings, fmt.Sprintf("attr_key %q geçersiz (%v) — yok sayıldı", key, err))
+		} else {
+			s.AttrKey, s.AttrValue = key, val
+		}
+	case key != "" || val != "":
+		warnings = append(warnings, "attr_key ve attr_value birlikte verilmeli — attribute süzgeci yok sayıldı")
+	}
+	if raw := a.str("http_status", "http_status_code", "http_code"); raw != "" {
+		if norm, ok := qtNormHTTPStatus(raw); ok {
+			s.HTTPStatus = norm
+		} else {
+			warnings = append(warnings, fmt.Sprintf("http_status %q geçersiz (ör. 500, 4xx, 5xx) — yok sayıldı", raw))
+		}
+	}
+	return s, warnings
+}
+
+// qtNormHTTPStatus — SAF: "500" → "500"; "5xx"/"5XX"/"5**" → "5xx".
+// Kod 100..599, sınıf 1..5.
+func qtNormHTTPStatus(raw string) (string, bool) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	if len(v) != 3 || v[0] < '1' || v[0] > '5' {
+		return "", false
+	}
+	if tail := v[1:]; tail == "xx" || tail == "**" {
+		return v[:1] + "xx", true
+	}
+	if v[1] < '0' || v[1] > '9' || v[2] < '0' || v[2] > '9' {
+		return "", false
+	}
+	return v, true
+}
+
+// qtHTTPStatusFilters — SAF: normalize değer → tipli http_status kolonu
+// süzgeci (tam kod: eşitlik; sınıf: [N00, N+1 00) aralığı).
+func qtHTTPStatusFilters(norm string) []chstore.FilterExpr {
+	if norm == "" {
+		return nil
+	}
+	if strings.HasSuffix(norm, "xx") {
+		lo := int(norm[0]-'0') * 100
+		return []chstore.FilterExpr{
+			{Key: qtHTTPStatusKey, Op: ">=", Values: []string{strconv.Itoa(lo)}},
+			{Key: qtHTTPStatusKey, Op: "<", Values: []string{strconv.Itoa(lo + 100)}},
+		}
+	}
+	return []chstore.FilterExpr{{Key: qtHTTPStatusKey, Op: "=", Values: []string{norm}}}
+}
+
+// filters — SAF: sabit sıra pod → attribute → HTTP durumu. Boş girdi = nil
+// (parametresiz çağrının süzgeç listesi değişmez).
+func (s qtStructFilters) filters() []chstore.FilterExpr {
+	var out []chstore.FilterExpr
+	if s.Pod != "" {
+		out = append(out, chstore.FilterExpr{Key: qtPodKey, Op: "=", Values: []string{s.Pod}})
+	}
+	if s.AttrKey != "" && s.AttrValue != "" {
+		out = append(out, chstore.FilterExpr{Key: s.AttrKey, Op: "=", Values: []string{s.AttrValue}})
+	}
+	return append(out, qtHTTPStatusFilters(s.HTTPStatus)...)
+}
+
+// echo — normalize isteğe yalnız dolu alanları yazar (kanıt href'i bunları okur).
+func (s qtStructFilters) echo(req map[string]any) {
+	if s.Pod != "" {
+		req["pod"] = s.Pod
+	}
+	if s.AttrKey != "" {
+		req["attr_key"], req["attr_value"] = s.AttrKey, s.AttrValue
+	}
+	if s.HTTPStatus != "" {
+		req["http_status"] = s.HTTPStatus
+	}
+}
+
+func (s qtStructFilters) attrText() string {
+	if s.AttrKey == "" {
+		return ""
+	}
+	return s.AttrKey + "=" + s.AttrValue
+}
+
+// qtReqStructFilters — normalize istekten süzgeçler (EvidenceHref: link
+// aracın uyguladığı süzgecin AYNISINI taşır).
+func qtReqStructFilters(req map[string]any) []chstore.FilterExpr {
+	s := qtStructFilters{Pod: reqString(req, "pod")}
+	if k, v := reqString(req, "attr_key"), reqString(req, "attr_value"); k != "" && v != "" {
+		s.AttrKey, s.AttrValue = k, v
+	}
+	if norm, ok := qtNormHTTPStatus(reqString(req, "http_status")); ok {
+		s.HTTPStatus = norm
+	}
+	return s.filters()
+}
+
+// ── boş sonuç açıklaması ───────────────────────────────────────────────
+
+type qtEmptyExplain struct {
+	hint          string
+	candidates    []string
+	candidatesFor string // "service" | "operation"
+	queries       []string
+}
+
+// qtExplainEmpty — boş sonucun nedeni. Servis toplamı zaten okunduysa
+// "N span var ama süzgece uyan yok" / "hiç trace yok" ayrımı (ek sorgu yok).
+// Ad katalogda yoksa ≤5 aday: servis kataloğu (service_summary_5m ∪ metrik
+// servis adları) ve list_operations'ın operation_summary_5m kataloğu. Aday
+// yalnız önerilir; yeniden sorgu atılmaz. Katalog tavanı doluysa (ad sayfanın
+// dışında kalmış olabilir) "katalogda yok" denmez.
+func qtExplainEmpty(ctx context.Context, b qtBackends, service, operation string, translated bool, summary *qtSummary) qtEmptyExplain {
+	var e qtEmptyExplain
+	if service == "" {
+		return e
+	}
+	if (summary == nil || summary.Spans == 0) && b.services != nil {
+		names, err := b.services(ctx)
+		e.queries = append(e.queries, fmt.Sprintf("-- adaylar: ListServiceNames[service_summary_5m] + metrik servis adları LIMIT %d", serviceCatalogueMax))
+		if err == nil && len(names) > 0 && len(names) < serviceCatalogueMax && !qtHasExact(names, service) {
+			e.candidates = NearNames(service, names, qtMaxCandidates)
+			if len(e.candidates) == 0 {
+				e.hint = "; servis adı katalogda yok (list_services ile tam adı bul)"
+				return e
+			}
+			e.candidatesFor = "service"
+			e.hint = "; servis adı katalogda yok — şunu mu demek istedin: " + strings.Join(e.candidates, ", ") + " (yeniden sorgulanmadı)"
+			return e
+		}
+	}
+	if summary != nil {
+		if summary.Spans > 0 {
+			e.hint = fmt.Sprintf("; serviste bu pencerede %d span var ama süzgece uyan trace yok", summary.Spans)
+		} else {
+			e.hint = "; serviste bu pencerede hiç trace yok"
+		}
+	}
+	if operation == "" || translated || b.opNames == nil {
+		return e
+	}
+	ops, err := b.opNames(ctx, service)
+	e.queries = append(e.queries, fmt.Sprintf("-- adaylar: ListOperationNames[operation_summary_5m] WHERE service_name = %s ORDER BY name LIMIT %d", sqlQuote(service), qtOpCatalogMax))
+	if err != nil || qtHasExact(ops, operation) {
+		return e
+	}
+	if c := NearNames(operation, ops, qtMaxCandidates); len(c) > 0 {
+		e.candidates, e.candidatesFor = c, "operation"
+		e.hint += "; operasyon adı bu serviste yok — şunu mu demek istedin: " + strings.Join(c, ", ") + " (yeniden sorgulanmadı)"
+	}
+	return e
+}
+
+func qtHasExact(names []string, n string) bool {
+	for _, x := range names {
+		if x == n {
+			return true
+		}
+	}
+	return false
+}

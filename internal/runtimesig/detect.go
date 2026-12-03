@@ -54,7 +54,9 @@ type Point struct {
 // PodData — bir pod'un okunmuş serileri.
 type PodData struct {
 	Service, Pod string
-	Series       map[SignalKey][]Point
+	// Group — ReadRange(SplitGen): havuz / nesil etiketinin değeri; aksi boş.
+	Group  string
+	Series map[SignalKey][]Point
 	// Gen2 — gen2 koleksiyon/sn (nesil etiketi çözülebildiyse).
 	Gen2 []Point
 }

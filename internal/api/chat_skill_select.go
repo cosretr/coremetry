@@ -106,6 +106,31 @@ var skillCueStems = map[string][]string{
 		"satır", "line", "repo", "rehber", "guide"},
 }
 
+// skillCueStemsSlots — chat_slots.go yuvalarının skill'i: query_traces
+// http_status, query_logs order=oldest, query_metrics havuz / thread ailesi.
+// Boşluk taşıyan kök İFADEDİR (containsPhrase, normalize metinde); boşluksuz
+// kök token önekidir. Ayrı tablo: skillCueStems'in mevcut sonuçları değişmez.
+var skillCueStemsSlots = map[string][]string{
+	mcptools.SkillTraces: {"5xx", "4xx", "http status", "status code", "durum kodu", "http kodu"},
+	mcptools.SkillLogs: {"ilk hata", "ilk ne zaman", "first error", "en eski", "earliest", "oldest", "ilk kez görül",
+		"first seen"},
+	mcptools.SkillMetrics: {"havuz", "pool", "datasource", "hikari", "thread", "hangi pod", "which pod", "bağlantı havuzu"},
+}
+
+// cueHit — SAF: kök tablosu satırı soruya uyuyor mu (ifade ya da token öneki).
+func cueHit(msg string, toks []string, stems []string) bool {
+	for _, s := range stems {
+		if strings.Contains(s, " ") {
+			if containsPhrase(msg, s) {
+				return true
+			}
+		} else if tokenHasPrefix(toks, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // skillCueSignals — yönlendiricinin SAF token sinyalleri → skill (yeniden
 // kullanım; anlamları copilot_guided.go'da tanımlı ve testli).
 var skillCueSignals = []struct {
@@ -164,6 +189,13 @@ func selectChatSkills(in skillSelectIn) []string {
 // işlevleri, kök tablosu, sayfa; eşitlikte kayıt sırası. Sinyal yoksa boş
 // ("hepsi" dalı yok).
 func rankChatSkills(in skillSelectIn) []string {
+	return rankChatSkillsWith(in, skillCueStemsSlots)
+}
+
+// rankChatSkillsWith — rankChatSkills gövdesi; slotCues nil = yuva sinyalleri
+// yok (chat_slots_test.go önce / sonra ölçümü). Yuva sinyali: sorudan HTTP
+// durumu çıkarsa traces, order=oldest çıkarsa logs, aile çıkarsa metrics.
+func rankChatSkillsWith(in skillSelectIn, slotCues map[string][]string) []string {
 	msg := normalizeGuidedMsg(in.Question)
 	toks := guidedTokens(msg)
 	hit := map[string]bool{}
@@ -187,8 +219,19 @@ func rankChatSkills(in skillSelectIn) []string {
 		}
 	}
 	for _, skill := range mcptools.SkillNames() {
-		if tokenHasPrefix(toks, skillCueStems[skill]...) {
+		if tokenHasPrefix(toks, skillCueStems[skill]...) || cueHit(msg, toks, slotCues[skill]) {
 			add(skill)
+		}
+	}
+	if slotCues != nil {
+		sl := extractChatSlots(in.Question)
+		for _, c := range []struct {
+			on    bool
+			skill string
+		}{{sl.HTTPStatus != "", mcptools.SkillTraces}, {sl.Order != "", mcptools.SkillLogs}, {sl.Family != "", mcptools.SkillMetrics}} {
+			if c.on {
+				add(c.skill)
+			}
 		}
 	}
 	if p := in.Page; p != nil {

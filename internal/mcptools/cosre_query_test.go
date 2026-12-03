@@ -651,7 +651,7 @@ func TestQueryLogs(t *testing.T) {
 			if f.To.Sub(f.From) != time.Hour {
 				t.Errorf("default window = %v", f.To.Sub(f.From))
 			}
-			rows := r.Data.(map[string]any)["logs"].([]qlRow)
+			rows := r.Data.(qlData).Logs
 			if len(rows) != qlMaxLimit || len([]rune(rows[0].Body)) > qlBodyMaxRunes+1 {
 				t.Errorf("rows = %d body=%d", len(rows), len([]rune(rows[0].Body)))
 			}
@@ -666,7 +666,7 @@ func TestQueryLogs(t *testing.T) {
 			if f.SeverityMin != qlOTelWarnFloor || r.Evidence.Source != evSourceES {
 				t.Errorf("sev=%d source=%s", f.SeverityMin, r.Evidence.Source)
 			}
-			un, _ := r.Data.(map[string]any)["unapplied"].([]string)
+			un := r.Data.(qlData).Unapplied
 			if strings.Join(un, ",") != "env,severity" && !strings.HasPrefix(strings.Join(un, ","), "env,severity") {
 				t.Errorf("unapplied = %v", un)
 			}

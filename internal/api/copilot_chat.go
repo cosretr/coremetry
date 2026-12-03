@@ -1332,6 +1332,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	toolScope.StateService, toolScope.StateAvoid = stt.toolService(), stt.toolAvoid() // v0.10.2324 durum servisi; v0.10.2334 düzeltilen servis (kapalıyken "")
 	// v0.10.2356 — S2 arama yuvaları (istemci IP'si, uç nokta, süzgeçler; kapalıyken boş)
 	toolScope.StateClientIP, toolScope.StateOperation, toolScope.StateFilters = stt.searchSlots()
+	if chatArgFillOn(ctx) { // chat_slots.go — pod yuvası araçlara, niyet yuvaları istemde öneri (kapalıyken hiçbiri)
+		toolScope.ArgFill = true
+		toolScope.Pod, toolScope.PodService = scopePod(stt, pageCtx, pinnedCtx)
+		stt.setSlotLine(chatSlotLineTR(extractChatSlots(lastUserText(req.Messages)), schemaHasFn(toolSchemas)))
+	}
 	// v0.10.1289 — operatör kuralları (cosre_rules_prompt.go): bağlama uyan ≤5
 	// kural çitli veri bloğu + ek olarak sohbet bağlamı önsözünün ARKASINA;
 	// araç argümanlarına / router'a girmez. Kural yoksa prompt bayt bayt eski.
@@ -1812,6 +1817,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			}
 			// v0.10.2493 — C6: eşzamanlı turda ön-yürütmenin baytı (nil → aynen).
 			cargs, scopeApplied = pt.argsFor(k, cargs, scopeApplied)
+			if toolScope.ArgFill {
+				xch.noteArgFills(tc.Name, scopeApplied) // chat_slots.go — loop_stop `fills`
+			}
 			stepN = emitStepChipInput(emit, tc.Name, string(cargs), "", cargs) // v0.10.1594 — argsJson (v2)
 			// v0.10.948 — İPTAL her çağrıdan ÖNCE denetlenir: Executor.Call ilk iş
 			// ctx'e bakar (Kind cancelled, handler çağrılmaz); turun kalanları da
@@ -1926,6 +1934,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			if !tr.IsError && scopeApplied.EnvNotApplied != "" {
 				// v0.10.1274 — env-kör araç: model sonucu ekran env'ine daraltılmış sanmasın.
 				tr.Content = annotateEnvBlind(tr.Content, scopeApplied.EnvNotApplied, scopeApplied.ScreenEnv)
+			}
+			if !tr.IsError && toolScope.ArgFill {
+				tr.Content = annotateArgFill(tc.Name, tr.Content, scopeApplied) // chat_slots.go — doldurma warnings'e
 			}
 			// v0.10.944 — kaynak durumu çıktının TAMAMINDAN (önizleme 4 KB'ta
 			// kırpılır; rozet oradan okunamayabilir). chat_step_sources.go.

@@ -49,6 +49,8 @@ func (s *Server) mcpDeps() mcptools.Deps {
 		// ile AYNI çözümleyici (tek karar noktası).
 		MetricRouter:     router,
 		ServiceMetricRED: s.mcpServiceMetricRED, // v0.10.1271 — Overview metrik kipi RED
+		// query_metrics pod= / group_by=route — aynı okuma, plan Pod / ByRoute.
+		ServiceMetricREDScoped: s.mcpServiceMetricREDScoped,
 		// dilim 3b — endpoint_metrics (copilot_endpoint_metrics.go; VM, servis RED çözümü).
 		EndpointMetricRED: s.mcpEndpointMetricRED,
 		// v0.10.2454 — get_service_health raporunun Kafka aile yoklaması (service_kafka_family.go).
@@ -287,6 +289,13 @@ func (s *Server) mcpServiceREDFamily(ctx context.Context, src metricSource, serv
 }
 
 func (s *Server) mcpServiceMetricRED(ctx context.Context, service, env string, from, to time.Time, mdp int) (mcptools.MetricREDResult, error) {
+	return s.mcpServiceMetricREDScoped(ctx, service, env, from, to, mdp, mcptools.MetricREDOpts{})
+}
+
+// mcpServiceMetricREDScoped — mcpServiceMetricRED + query_metrics'in pod
+// kapsamı / route kırılımı (serviceMetricREDPlan.Pod / ByRoute). Sıfır opts =
+// mcpServiceMetricRED ile bayt bayt aynı okuma.
+func (s *Server) mcpServiceMetricREDScoped(ctx context.Context, service, env string, from, to time.Time, mdp int, o mcptools.MetricREDOpts) (mcptools.MetricREDResult, error) {
 	src := s.metricSource()
 	rec := &vmetrics.QueryRecorder{}
 	ctx = vmetrics.WithQueryRecorder(ctx, rec)
@@ -300,7 +309,8 @@ func (s *Server) mcpServiceMetricRED(ctx context.Context, service, env string, f
 		out.Queries = rec.Queries()
 		return out, nil
 	}
-	p := serviceMetricREDPlan{Service: service, From: from, To: to, Mdp: mdp, RateWin: 180, Env: env, Family: family}
+	p := serviceMetricREDPlan{Service: service, From: from, To: to, Mdp: mdp, RateWin: 180, Env: env, Family: family,
+		Pod: o.Pod, ByRoute: o.GroupBy == "route"}
 	if id.Family != nil {
 		p.EnvScope = s.serviceMetricREDEnvScopeFor(ctx, src, env, to, id.Family.Probe)
 	} else {
@@ -319,5 +329,6 @@ func (s *Server) mcpServiceMetricRED(ctx context.Context, service, env string, f
 	out.InfraExcluded = resp.InfraExcluded
 	out.EnvApplied = env == "" || !resp.EnvAmbiguous
 	out.Partial = resp.Partial
+	out.PodLabel, out.PodUnresolved, out.GroupedBy = resp.PodLabel, resp.PodUnresolved, resp.GroupedBy
 	return out, nil
 }

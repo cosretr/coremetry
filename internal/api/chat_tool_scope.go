@@ -79,6 +79,12 @@ type toolScreenScope struct {
 	StateClientIP  string
 	StateOperation string
 	StateFilters   []chstore.FilterExpr
+	// ArgFill / Pod / PodService — cosre_conversation.argFill (chat_slots.go):
+	// kapsamın pod'u ve bağlı olduğu servis ("" = bilinmiyor). Yalnız
+	// argFillTools'a, şemada pod varsa ve model vermediyse iner; kapalıyken boş.
+	ArgFill    bool
+	Pod        string
+	PodService string
 }
 
 // serviceDetailPages — servis enjeksiyonunun izinli olduğu sayfalar.
@@ -172,6 +178,7 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 	}
 	changed := false
 	has := func(k string) bool { _, ok := props[k]; return ok }
+	modelSvc := argStr(m, "service") // modelin yazdığı servis (doldurmadan önce)
 
 	// trace_id önce: kimlik taşıyan çağrı diğer enjeksiyonları kapatır.
 	if sc.TraceID != "" && traceInjectTools[tool] && has("trace_id") &&
@@ -218,6 +225,13 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 	if sc.StateService != "" && !hasTrace && has("service") && argStr(m, "service") == "" {
 		m["service"] = sc.StateService
 		applied.Service = sc.StateService
+		changed = true
+	}
+
+	if sc.Pod != "" && !hasTrace && argFillTools[tool] && has("pod") && argStr(m, "pod") == "" &&
+		podFillAllowed(modelSvc, argStr(m, "service"), sc.PodService) {
+		m["pod"] = sc.Pod
+		applied.Pod = sc.Pod
 		changed = true
 	}
 

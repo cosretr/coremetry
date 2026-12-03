@@ -283,6 +283,9 @@ type Deps struct {
 	// query_metrics red/latency/throughput/errors aileleri metricsrc VM derken
 	// bunu okur; nil = yok → ClickHouse span RED.
 	ServiceMetricRED ServiceMetricREDReader
+	// ServiceMetricREDScoped — AYNI okuma + pod kapsamı / route kırılımı
+	// (query_metrics pod= / group_by=route). nil → o istekler span RED'e düşer.
+	ServiceMetricREDScoped ServiceMetricREDScopedReader
 	// dilim 3b (CoSRE v2) — endpoint_metrics okuması (api/copilot_endpoint_metrics.go;
 	// servis RED çözümü + v0.10.1481 rota sorguları). nil = VM yok → araç skipped.
 	EndpointMetricRED EndpointMetricREDReader

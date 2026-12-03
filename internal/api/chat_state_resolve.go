@@ -79,6 +79,12 @@ type stateResolveIn struct {
 	// Aliases — v0.10.2334 (G): konuşmanın düzeltmeleri + kullanıcının eş
 	// adları (öncelik sırasıyla); açık ad yoksa katalogdan ÖNCE uygulanır.
 	Aliases []mcptools.EntityAlias
+	// ArgFill — cosre_conversation.argFill açık (chat_slots.go): pod yuvası
+	// çözülür. Kapalıyken Pod / PodService hiç okunmaz ve yazılmaz.
+	// PagePod / PagePodService — ekranın (pod / entity sayfası) pod'u ve servisi.
+	ArgFill        bool
+	PagePod        string
+	PagePodService string
 }
 
 // stateResolveOut — çözücü çıktısı. Next = bu turun durumu (kalıcı alanlar
@@ -110,6 +116,10 @@ type stateResolveOut struct {
 	InheritOperation bool
 	InheritFilters   bool
 	SearchCleared    bool
+	// PodSet / InheritPod — pod yuvası bu turda ekrandan yazıldı / önceki
+	// turdan devralınır (yalnız ArgFill açıkken; chat_slots.go resolvePodSlot).
+	PodSet     bool
+	InheritPod bool
 }
 
 // freshChatState — SAF: TTL'i geçmiş durumun kapsamı düşer (kalıcı işaretler
@@ -141,6 +151,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.InheritService = prev.Service != ""
 		out.InheritEnv = prev.Env != ""
 		out.InheritWindow = prev.RangeExplicit && prev.RangeS > 0
+		out.InheritPod = in.ArgFill && prev.Pod != ""
 		out.Follow = true
 		return out
 	}
@@ -183,7 +194,8 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	if v := codeAfter(problemRefRe, in.Question); v != "" && chatProblemIDRe.MatchString(v) {
 		out.Next.Problem = v
 	}
-	follow := in.HasPrior && inheritsScope(in.Question, norm, toks)
+	scoped := inheritsScope(in.Question, norm, toks)
+	follow := in.HasPrior && scoped
 	out.Follow = follow
 	out.InheritService = follow && !out.ServiceSet && prev.Service != ""
 	out.InheritEnv = follow && !out.EnvSet && prev.Env != ""
@@ -192,6 +204,9 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	// soru yeni bir arama tarif ediyor olabilir ("aynı endpoint" ayrıca devralır).
 	short := follow && utf8.RuneCountInString(norm) <= followUpMaxRunes
 	resolveSearchSlots(&out, in.Question, norm, toks, short, in.HasPrior)
+	if in.ArgFill {
+		resolvePodSlot(&out, in, prev, scoped, follow)
+	}
 	return out
 }
 

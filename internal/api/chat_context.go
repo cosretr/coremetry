@@ -37,6 +37,10 @@ type ChatContext struct {
 	Workload  string `json:"workload,omitempty"`
 	Service   string `json:"service,omitempty"`
 	Pod       string `json:"pod,omitempty"`
+	// PodService — pod yuvasının bağlı olduğu servis ("" = bilinmiyor);
+	// yalnız cosre_conversation.argFill açıkken durum çözücüsü yazar
+	// (chat_slots.go resolvePodSlot) → kapalıyken JSON bayt bayt eski.
+	PodService string `json:"podService,omitempty"`
 	// RangeS — pencere (saniye); RangeExplicit: operatör/tool açıkça koydu
 	// (ekran aralığını ezer). Rotadan gelen pencere explicit DEĞİLDİR.
 	RangeS        int64 `json:"rangeS,omitempty"`
@@ -368,7 +372,7 @@ func clearContextFields(c ChatContext, fields []string) (ChatContext, error) {
 		case "service":
 			c.Service = ""
 		case "pod":
-			c.Pod = ""
+			c.Pod, c.PodService = "", ""
 		case "range_s", "range":
 			c.RangeS, c.RangeExplicit = 0, false
 		case "errors_only":

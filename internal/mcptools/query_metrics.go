@@ -32,6 +32,24 @@ package mcptools
 //	      kubeletstats'a (FamilyOTelInfra) düşmez; cluster çözülemezse yapısal
 //	      needs_cluster hatası döner.
 //
+//	jvm_threads | db_pool (query_metrics_runtime.go)
+//	    → runtimesig profili (Deps.RuntimeSignals — /runtime-signals ve
+//	      Trace › Metrics ile TEK çözüm). jvm_threads: çözülen thread (+ .NET
+//	      thread-pool kuyruğu) sinyali, pod başına (runtimesig.ReadRange).
+//	      db_pool: profil HikariCP çözdüyse (yalnız servisin kendi pod'ları
+//	      hikaricp_ serisi taşıyorsa) o seriler pod × havuz; çözmediyse JBoss /
+//	      WildFly datasource JMX serileri küme Thanos'undan (servis sağlık
+//	      taramasının okuyucusu Deps.ServicePods JBossDS). Seçim profile göre,
+//	      metrik adına göre değil.
+//
+// pod (2026-12-03): tek pod'a daraltır. VM HTTP RED'de pod etiketi
+// /metric-throughput ?pod= ile AYNI çözümle (withPodScopeRate, PodGroupBy);
+// span yolunda host.name süzgeci; jvm_* / jvm_threads / db_pool'da pod satırı;
+// pod_* Thanos'ta servisin entity pod seçicisiyle doğrulanan tam ad. group_by=
+// route VM'de de route ekseninde okunur (Overview route kartlarının
+// breakdownGroupBy seçimi). Her seri `stats` {min, avg, max, last, peakAtMs,
+// trendPct} taşır (ek sorgu yok).
+//
 // TAVANLAR: ≤20 seri / satır (mtMaxSeries), ≤120 nokta (mtMaxPoints), pencere
 // ≤7 g, okuma bütçesi ≤10 s.
 
@@ -40,20 +58,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/mcp"
 	"github.com/cilcenk/coremetry/internal/metricsrc"
+	"github.com/cilcenk/coremetry/internal/runtimesig"
 	"github.com/cilcenk/coremetry/internal/thanos"
 )
 
 const queryMetricsName = "query_metrics"
 
 // qmFamilies — enum (şema ve doğrulama aynı listeden).
-var qmFamilies = []string{"red", "latency", "throughput", "errors", "jvm_heap", "jvm_gc", "pod_cpu", "pod_memory", "pod_restarts"}
+var qmFamilies = []string{"red", "latency", "throughput", "errors", "jvm_heap", "jvm_gc", "jvm_threads", "db_pool", "pod_cpu", "pod_memory", "pod_restarts"}
 
 var qmFamilySynonyms = map[string]string{
 	"rate": "throughput", "rps": "throughput", "trafik": "throughput", "istek": "throughput", "requests": "throughput",
@@ -63,6 +85,8 @@ var qmFamilySynonyms = map[string]string{
 	"cpu": "pod_cpu", "memory": "pod_memory", "mem": "pod_memory", "bellek": "pod_memory", "ram": "pod_memory",
 	"restart": "pod_restarts", "restarts": "pod_restarts", "oom": "pod_restarts",
 	"health": "red", "sağlık": "red",
+	"threads": "jvm_threads", "thread": "jvm_threads", "thread_pool": "jvm_threads",
+	"datasource": "db_pool", "connection_pool": "db_pool", "havuz": "db_pool", "hikari": "db_pool",
 }
 
 var qmGroupBy = []string{"none", "pod", "route"}
@@ -79,12 +103,18 @@ const (
 	qmSpans qmKind = iota
 	qmRuntime
 	qmPod
+	qmThreads
+	qmDBPool
 )
 
 func qmKindOf(family string) qmKind {
 	switch family {
 	case "jvm_heap", "jvm_gc":
 		return qmRuntime
+	case "jvm_threads":
+		return qmThreads
+	case "db_pool":
+		return qmDBPool
 	case "pod_cpu", "pod_memory", "pod_restarts":
 		return qmPod
 	}
@@ -132,10 +162,26 @@ type MetricREDResult struct {
 	Partial          []string
 	Queries          []string // çalışan MetricsQL (vmetrics.QueryRecorder)
 	Tried            []string
+	// PodLabel — opts.Pod verildiyse seri döndüren pod etiketi (host.name |
+	// k8s.pod.name | service.instance.id); PodUnresolved = hiçbiri tutmadı.
+	PodLabel      string
+	PodUnresolved bool
+	// GroupedBy — opts.GroupBy=route: route ekseni (http.route | rpc.method);
+	// seriler GroupKey=[route] taşır.
+	GroupedBy string
 }
 
 // ServiceMetricREDReader — api'nin Overview metrik kipi adaptörü.
 type ServiceMetricREDReader func(ctx context.Context, service, env string, from, to time.Time, mdp int) (MetricREDResult, error)
+
+// MetricREDOpts — kapsamlı okuma: Pod (tek pod) ve GroupBy ("" | "route").
+type MetricREDOpts struct {
+	Pod     string
+	GroupBy string
+}
+
+// ServiceMetricREDScopedReader — ServiceMetricREDReader + MetricREDOpts.
+type ServiceMetricREDScopedReader func(ctx context.Context, service, env string, from, to time.Time, mdp int, o MetricREDOpts) (MetricREDResult, error)
 
 // qmBackends — okuma dikişleri (testte sahte).
 type qmBackends struct {
@@ -147,10 +193,22 @@ type qmBackends struct {
 	// podSelector — v0.10.2239 (Entity S4): servisin o cluster'daki pod
 	// seçicisi (resolver komşuları, tam adlar); "" = bilinmiyor.
 	podSelector func(ctx context.Context, service, clusterID string, at time.Time) string
+	// 2026-12-03 — pod / route kapsamlı VM RED; runtimesig profili (jvm_threads,
+	// db_pool), profil sinyallerinin okuyucusu, JBoss datasource okuyucusu.
+	metricREDScoped ServiceMetricREDScopedReader
+	runtimeReport   RuntimeSignalsFunc
+	metrics         MetricSource
+	servicePods     ServicePodsFunc
 }
 
 func qmBackendsFrom(d Deps) qmBackends {
-	b := qmBackends{router: d.MetricRouter, runtime: d.RuntimePods, metricRED: d.ServiceMetricRED}
+	b := qmBackends{router: d.MetricRouter, runtime: d.RuntimePods, metricRED: d.ServiceMetricRED,
+		metricREDScoped: d.ServiceMetricREDScoped, runtimeReport: d.RuntimeSignals, servicePods: d.ServicePods}
+	if d.Metrics != nil {
+		b.metrics = d.Metrics
+	} else if d.Store != nil {
+		b.metrics = d.Store
+	}
 	if d.Store != nil {
 		st := d.Store
 		b.spanRED = st.QuerySpanMetricMulti
@@ -185,10 +243,17 @@ type qmPoint struct {
 	V float64 `json:"v"`
 }
 
+// qmStats — seri özeti (TAM seri üzerinden; model 120 noktayı okumasın).
+// min / peakAtMs (en yüksek değerin anı, unix ms) / trendPct (ikinci yarı
+// ortalamasının ilk yarıya göre % değişimi; < 4 nokta ya da ilk yarı 0 iken
+// yok) 2026-12-03'te eklendi — avg / max / last aynı.
 type qmStats struct {
-	Avg  float64 `json:"avg"`
-	Max  float64 `json:"max"`
-	Last float64 `json:"last"`
+	Avg      float64  `json:"avg"`
+	Max      float64  `json:"max"`
+	Last     float64  `json:"last"`
+	Min      float64  `json:"min"`
+	PeakAtMs int64    `json:"peakAtMs,omitempty"`
+	TrendPct *float64 `json:"trendPct,omitempty"`
 }
 
 type qmSeries struct {
@@ -210,6 +275,7 @@ type qmRow struct {
 // qmReq — çözülmüş istek (zarfın `request` alanı).
 type qmReq struct {
 	service, family, groupBy, env, cluster, window string
+	pod                                            string
 	from, to                                       time.Time
 }
 
@@ -225,39 +291,62 @@ func (q qmReq) echo() map[string]any {
 	if q.cluster != "" {
 		m["cluster"] = q.cluster
 	}
+	if q.pod != "" {
+		m["pod"] = q.pod
+	}
 	return m
+}
+
+// qmPodMax — pod argümanı üst sınırı (k8s ad sınırı; api podScopeMax ile aynı).
+const qmPodMax = 253
+
+// qmParsePod — SAF: pod argümanı. Boş = kapsam yok; kontrol karakteri ya da
+// 253'ten uzun değer reddedilir. Değer sorguya yalnız etiket DEĞERİ olarak
+// (kaçışlanarak) girer.
+func qmParsePod(raw string) (string, bool) {
+	pod := strings.TrimSpace(raw)
+	if len(pod) > qmPodMax || strings.IndexFunc(pod, unicode.IsControl) >= 0 {
+		return "", false
+	}
+	return pod, true
 }
 
 func queryMetricsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "query_metrics",
-		ShortDescription: "Aile ile metrik, PromQL yok: red/latency/throughput/errors, jvm_heap/jvm_gc, pod_cpu/pod_memory/pod_restarts (Thanos).⟦ Adla metrik: query_metric.|⟧",
-		WhenToUse:        "Metric trends by family (RED, JVM, pod CPU/memory/restarts) without PromQL.",
+		ShortDescription: "Aile ile metrik, PromQL yok: red/latency/throughput/errors, jvm_heap/gc/threads, db_pool (datasource), pod_cpu/memory/restarts (Thanos); pod= tek pod.⟦ Adla metrik: query_metric.|⟧",
+		WhenToUse:        "Metric trends by family (RED, JVM, DB pool, pod CPU/memory) without PromQL.",
 		WhenNot:          "Listing metric names; use list_metric_names.", // v0.10.1302 — ⟦full|simple⟧
 		Description: "Family-based metric read — NO PromQL, NO metric names. Pick `family` and the server builds the query " +
 			"from a fixed template and routes it: red|latency|throughput|errors → the service Overview's HTTP metric RED from " +
 			"VictoriaMetrics when it is the metric store (falls back to span-derived RED from ClickHouse, with a warning, when VM " +
 			"has no HTTP metric for the service; error rate is reported unavailable when the metric has no status label), else " +
 			"span-derived RED from ClickHouse; jvm_heap|jvm_gc → OTel JVM runtime (VictoriaMetrics when configured, else ClickHouse), " +
-			"one row per pod; pod_cpu|pod_memory|pod_restarts → Thanos cAdvisor/kube-state-metrics, cluster-scoped (cluster is resolved " +
+			"one row per pod; jvm_threads → the service's resolved runtime thread signal (+ .NET thread-pool queue) per pod; " +
+			"db_pool (datasource, connection_pool, hikari) → connection pool per pod × datasource (active, available, max, pending, utilPct): " +
+			"HikariCP when the service's own pods carry it, else JBoss/WildFly datasource JMX from the cluster Thanos; " +
+			"pod_cpu|pod_memory|pod_restarts → Thanos cAdvisor/kube-state-metrics, cluster-scoped (cluster is resolved " +
 			"from the service's spans when omitted; if it cannot be resolved the result is error.code=needs_cluster with candidates — ask " +
-			"the operator, never guess). service is required except for pod_* with a cluster. group_by: none|pod|route (route = http.route, span families only). " +
+			"the operator, never guess). service is required except for pod_* with a cluster. pod: narrow to one pod (exact name). " +
+			"group_by: none|pod|route (route = http.route; VictoriaMetrics too, ≤20 series, cut count in warnings). " +
 			"window: 15m|1h|6h|24h|7d (default 1h) or from_ms+to_ms (unix ms). Caps: ≤20 series/rows, ≤120 points, ≤7 days, 10 s. " +
+			"Every series has stats {min, avg, max, last, peakAtMs, trendPct = second-half vs first-half mean %} — read these, not points. " +
 			"Unknown enum values are coerced to the default and reported in `warnings`. Every result carries `evidence` " +
 			"{source, query (the executed PromQL / SQL / reader summary), window, env, cluster, rows|series, durationMs}; " +
-			"empty=true + message 'veri yok: …' means nothing matched — not 'no problem'. Errors are structured {code, message}. " +
+			"empty=true + message 'veri yok: …' means nothing matched (the message names what was probed) — not 'no problem'. Errors are structured {code, message}. " +
 			"For an arbitrary metric by name use query_metric; for trace samples query_traces; for logs query_logs.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"service":  map[string]any{"type": "string", "description": "Exact service name (list_services)."},
-				"family":   map[string]any{"type": "string", "enum": qmFamilies, "description": "What to read. Default red (rate + error_rate + p99)."},
-				"window":   map[string]any{"type": "string", "enum": cosreWindowEnum, "description": "Lookback ending at the chat anchor. Default 1h."},
-				"from_ms":  map[string]any{"type": "integer", "description": "Absolute start, unix ms (with to_ms). Overrides window."},
-				"to_ms":    map[string]any{"type": "integer", "description": "Absolute end, unix ms (with from_ms)."},
-				"env":      map[string]any{"type": "string", "description": "Deployment environment (e.g. prod, uat, int, prep)."},
-				"cluster":  map[string]any{"type": "string", "description": "Cluster id or name (list_clusters). Required by pod_* unless resolvable from the service."},
-				"group_by": map[string]any{"type": "string", "enum": qmGroupBy, "description": "none (default for span families) | pod (default for jvm_*/pod_*) | route."},
+				"family":   map[string]any{"type": "string", "enum": qmFamilies, "description": "Default red (rate, error_rate, p99); db_pool = connection pools."},
+				"window":   map[string]any{"type": "string", "enum": cosreWindowEnum, "description": "Default 1h."},
+				"from_ms":  map[string]any{"type": "integer", "description": "Start, unix ms (with to_ms); overrides window."},
+				"to_ms":    map[string]any{"type": "integer", "description": "End, unix ms."},
+				"env":      map[string]any{"type": "string", "description": "Environment (e.g. prod, uat, int)."},
+				"cluster":  map[string]any{"type": "string", "description": "Cluster id or name (list_clusters); pod_* need it unless resolvable."},
+				"pod":      map[string]any{"type": "string", "description": "One pod, exact name (list via group_by=pod)."},
+				"group_by": map[string]any{"type": "string", "enum": qmGroupBy, "description": "Default: none (RED) or pod."},
 			},
 		},
 		Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -294,10 +383,15 @@ func runQueryMetrics(ctx context.Context, d Deps, b qmBackends, raw json.RawMess
 	q.service = a.str("service", "service_name", "servis")
 	q.env = a.str("env", "environment", "ortam")
 	q.cluster = a.str("cluster")
+	pod, podOK := qmParsePod(a.str("pod", "pod_name"))
+	q.pod = pod
 	var ww []string
 	q.from, q.to, q.window, ww = cosreWindow(ctx, a, int(mtMaxWindow/time.Second), "1h")
 	warnings = append(warnings, ww...)
 
+	if !podOK {
+		return cosreFail(queryMetricsName, q.echo(), warnings, cosreErrBadArgs, fmt.Sprintf("pod geçersiz (kontrol karakteri ya da %d karakterden uzun)", qmPodMax)), nil
+	}
 	if q.service == "" && !(kind == qmPod && q.cluster != "") {
 		r := cosreFail(queryMetricsName, q.echo(), warnings, cosreErrBadArgs, "service gerekli (list_services ile tam adı bul); yalnız pod_* aileleri cluster ile servissiz çalışır")
 		r.Error.Need = []string{"service"}
@@ -308,6 +402,10 @@ func runQueryMetrics(ctx context.Context, d Deps, b qmBackends, raw json.RawMess
 		return qmRunRuntime(ctx, b, q, warnings)
 	case qmPod:
 		return qmRunPod(ctx, d, b, q, warnings)
+	case qmThreads:
+		return qmRunThreads(ctx, b, q, warnings)
+	case qmDBPool:
+		return qmRunDBPool(ctx, b, q, warnings)
 	}
 	return qmRunApp(ctx, d, b, q, warnings)
 }
@@ -335,19 +433,30 @@ func qmHasPoints(ser []chstore.SpanMetricSeries) bool {
 }
 
 func qmRunApp(ctx context.Context, d Deps, b qmBackends, q qmReq, warnings []string) (cosreResult, error) {
-	useVM := b.router != nil && b.metricRED != nil &&
+	useVM := b.router != nil && (b.metricRED != nil || b.metricREDScoped != nil) &&
 		b.router.Resolve(metricsrc.FamilyApp, metricsrc.Scope{Service: q.service, Env: q.env}).Backend == metricsrc.BackendVM
 	if !useVM {
 		return qmRunSpans(ctx, d, b, q, warnings)
 	}
-	if q.groupBy != "none" || q.cluster != "" {
+	opts := MetricREDOpts{Pod: q.pod}
+	if q.groupBy == "route" {
+		opts.GroupBy = "route"
+	}
+	scoped := opts != (MetricREDOpts{})
+	if q.groupBy == "pod" || q.cluster != "" || (scoped && b.metricREDScoped == nil) {
 		warnings = append(warnings, "VictoriaMetrics metrik kipi servis düzeyindedir (Overview ile aynı); group_by/cluster için ClickHouse span RED okundu")
 		return qmRunSpans(ctx, d, b, q, warnings)
 	}
 	ev := &cosreEvidence{Source: evSourceVM, QueryKind: evKindPromQL, Window: evWin(q.from, q.to), Env: q.env}
 	elapsed := stopwatch()
 	rctx, cancel := context.WithTimeout(ctx, cosreBudget)
-	res, err := b.metricRED(rctx, q.service, q.env, q.from, q.to, mtStepBudget)
+	var res MetricREDResult
+	var err error
+	if scoped || b.metricRED == nil {
+		res, err = b.metricREDScoped(rctx, q.service, q.env, q.from, q.to, mtStepBudget, opts)
+	} else {
+		res, err = b.metricRED(rctx, q.service, q.env, q.from, q.to, mtStepBudget)
+	}
 	cancel()
 	ev.DurationMs = elapsed()
 	ev.Query = strings.Join(res.Queries, "\n")
@@ -361,6 +470,11 @@ func qmRunApp(ctx context.Context, d Deps, b qmBackends, q qmReq, warnings []str
 	}
 	if res.Source != "" && res.Source != "vm" {
 		// Seam VM dışını seçti (ayar çağrı arasında değişti) — span yolu.
+		return qmRunSpans(ctx, d, b, q, warnings)
+	}
+	if res.PodUnresolved {
+		warnings = append(warnings, fmt.Sprintf("kaynak VictoriaMetrics → ClickHouse span RED'e geçti: %s metriğinde pod %q için seri yok (denenen pod etiketleri: %s); span'lerde host.name = pod süzüldü",
+			res.Metric, q.pod, strings.Join(runtimesig.PodGroupBy, ", ")))
 		return qmRunSpans(ctx, d, b, q, warnings)
 	}
 	if !res.Found || !qmHasPoints(res.Series["rate"]) {
@@ -406,6 +520,12 @@ func qmRunApp(ctx context.Context, d Deps, b qmBackends, q qmReq, warnings []str
 	ev.Series = intPtr(len(series))
 	out := cosreResult{Tool: queryMetricsName, OK: true, Request: q.echo(), Warnings: warnings, Evidence: ev}
 	data := map[string]any{"metric": res.Metric, "series": series}
+	if res.PodLabel != "" {
+		data["podLabel"] = res.PodLabel
+	}
+	if res.GroupedBy != "" {
+		data["groupedBy"] = res.GroupedBy
+	}
 	if len(unavailable) > 0 {
 		data["unavailable"] = unavailable
 	}
@@ -434,6 +554,10 @@ func qmRunSpans(ctx context.Context, d Deps, b qmBackends, q qmReq, warnings []s
 		if cw != "" {
 			warnings = append(warnings, cw)
 		}
+	}
+	if q.pod != "" {
+		// group_by=pod ile AYNI pod ifadesi (span host.name).
+		filters = append(filters, chstore.FilterExpr{Key: "host.name", Op: "=", Values: []string{q.pod}})
 	}
 	var groupBy []string
 	switch q.groupBy {
@@ -471,8 +595,11 @@ func qmRunSpans(ctx context.Context, d Deps, b qmBackends, q qmReq, warnings []s
 	out := cosreResult{Tool: queryMetricsName, OK: true, Request: q.echo(), Warnings: warnings, Evidence: ev}
 	if len(series) == 0 {
 		out.Empty = true
-		out.Message = "veri yok: " + scopeTR([2]string{"servis", q.service}, [2]string{"aile", q.family}, [2]string{"env", q.env}, [2]string{"cluster", clusterName}) +
+		out.Message = "veri yok: " + scopeTR([2]string{"servis", q.service}, [2]string{"aile", q.family}, [2]string{"env", q.env}, [2]string{"cluster", clusterName}, [2]string{"pod", q.pod}) +
 			" için " + windowTR(q.from, q.to) + " penceresinde span bulunamadı (ClickHouse)"
+		if q.pod != "" {
+			out.Message += "; pod süzgeci span host.name etiketinde (" + filtersSummary(filters) + ")"
+		}
 		return out, nil
 	}
 	out.Data = map[string]any{"stepSeconds": step, "series": series}
@@ -557,14 +684,46 @@ func qmSeriesStats(pts []chstore.SpanMetricPoint) qmStats {
 	if len(pts) == 0 {
 		return qmStats{}
 	}
-	sum, mx := 0.0, pts[0].Value
+	sum, mx, mn, peakAt := 0.0, pts[0].Value, pts[0].Value, pts[0].Time
 	for _, p := range pts {
 		sum += p.Value
 		if p.Value > mx {
-			mx = p.Value
+			mx, peakAt = p.Value, p.Time
+		}
+		if p.Value < mn {
+			mn = p.Value
 		}
 	}
-	return qmStats{Avg: round4(sum / float64(len(pts))), Max: round4(mx), Last: round4(pts[len(pts)-1].Value)}
+	return qmStats{Avg: round4(sum / float64(len(pts))), Max: round4(mx), Last: round4(pts[len(pts)-1].Value),
+		Min: round4(mn), PeakAtMs: peakAt / 1e6, TrendPct: qmTrendPct(pts)}
+}
+
+// qmTrendPct — SAF: pencerenin ikinci yarısı ortalamasının ilk yarıya göre %
+// değişimi. < 4 nokta → nil; ilk yarı 0 → ikinci yarı da 0 ise 0, değilse nil
+// (sonsuz artış bir sayı değildir).
+func qmTrendPct(pts []chstore.SpanMetricPoint) *float64 {
+	n := len(pts)
+	if n < 4 {
+		return nil
+	}
+	avg := func(ps []chstore.SpanMetricPoint) float64 {
+		s := 0.0
+		for _, p := range ps {
+			s += p.Value
+		}
+		return s / float64(len(ps))
+	}
+	a, b := avg(pts[:n/2]), avg(pts[n/2:])
+	var v float64
+	switch {
+	case a == 0 && b == 0:
+		v = 0
+	case a == 0:
+		return nil
+	default:
+		v = round4((b - a) / math.Abs(a) * 100)
+	}
+	return &v
 }
 
 // ── JVM runtime aileleri (VM / CH) ──────────────────────────────────────
@@ -610,6 +769,18 @@ func qmRunRuntime(ctx context.Context, b qmBackends, q qmReq, warnings []string)
 		r.Evidence = ev
 		return r, nil
 	}
+	if q.pod != "" {
+		// Okuyucu filo geneli pod satırı döndürür; pod satırın kendi pod
+		// alanıyla (Subkey) süzülür — ek sorgu yok.
+		kept := samples[:0:0]
+		for _, s := range samples {
+			if s.Subkey == q.pod {
+				kept = append(kept, s)
+			}
+		}
+		samples = kept
+		ev.Query += " | pod = " + sqlQuote(q.pod) + " (satır süzgeci)"
+	}
 	rows, total := qmRuntimeRows(samples, q.service, q.family, mtMaxSeries)
 	if total > len(rows) {
 		warnings = append(warnings, fmt.Sprintf("%d pod'dan en yüksek %d'i döndü", total, len(rows)))
@@ -618,8 +789,11 @@ func qmRunRuntime(ctx context.Context, b qmBackends, q qmReq, warnings []string)
 	out := cosreResult{Tool: queryMetricsName, OK: true, Request: q.echo(), Warnings: warnings, Evidence: ev}
 	if len(rows) == 0 {
 		out.Empty = true
-		out.Message = "veri yok: " + scopeTR([2]string{"servis", q.service}, [2]string{"aile", q.family}) + " için " +
+		out.Message = "veri yok: " + scopeTR([2]string{"servis", q.service}, [2]string{"aile", q.family}, [2]string{"pod", q.pod}) + " için " +
 			windowTR(q.from, q.to) + " penceresinde JVM pod metriği bulunamadı (" + source + ") — servis OTel JVM metriği göndermiyor olabilir"
+		if q.pod != "" {
+			out.Message += "; ya da pod adı okuyucunun pod etiketinde (servis × pod satırları) yok"
+		}
 		return out, nil
 	}
 	out.Data = map[string]any{"pods": total, "summary": qmRowsSummary(rows), "rows": rows}
@@ -803,6 +977,18 @@ func qmRunPod(ctx context.Context, d Deps, b qmBackends, q qmReq, warnings []str
 					" cluster'ında pod'u yok (span ya da Kubernetes eşlemesi yok) — Thanos sorgulanmadı"}, nil
 		}
 	}
+	if q.pod != "" {
+		// Pod servise entity seçicisiyle bağlanır (ad eşlemesi yok): seçicinin
+		// kapsamadığı pod sorgulanmaz. Sorguya tam ad (QuoteMeta, ^(…)$) girer.
+		if podRe != "" {
+			if re, rerr := regexp.Compile(podRe); rerr != nil || !re.MatchString(q.pod) {
+				return cosreResult{Tool: queryMetricsName, OK: true, Empty: true, Request: q.echo(), Warnings: warnings,
+					Message: "veri yok: pod " + q.pod + ", entity deposunda " + q.service + " servisinin " + route.Cluster.Name +
+						" cluster'ındaki pod'ları arasında değil — Thanos sorgulanmadı"}, nil
+			}
+		}
+		podRe, _ = thanos.PodNamesRegex([]string{q.pod})
+	}
 	var offset time.Duration
 	if now := wallNow(); now.Sub(q.to) >= time.Minute {
 		offset = now.Sub(q.to).Truncate(time.Second)
@@ -832,7 +1018,7 @@ func qmRunPod(ctx context.Context, d Deps, b qmBackends, q qmReq, warnings []str
 	out := cosreResult{Tool: queryMetricsName, OK: true, Request: q.echo(), Warnings: warnings, Evidence: ev}
 	if len(rows) == 0 {
 		out.Empty = true
-		out.Message = "veri yok: " + scopeTR([2]string{"servis", q.service}, [2]string{"aile", q.family}, [2]string{"cluster", route.Cluster.Name}) +
+		out.Message = "veri yok: " + scopeTR([2]string{"servis", q.service}, [2]string{"aile", q.family}, [2]string{"cluster", route.Cluster.Name}, [2]string{"pod", q.pod}) +
 			" için " + windowTR(q.from, q.to) + " penceresinde Thanos serisi bulunamadı"
 		return out, nil
 	}

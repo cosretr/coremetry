@@ -198,6 +198,8 @@ func EvidenceHref(tool string, ev cosreEvidence, req map[string]any) string {
 			// query_traces'in uyguladığı süzgecin AYNISI (name = operation).
 			f.Filters = []chstore.FilterExpr{{Key: "name", Op: "=", Values: []string{op}}}
 		}
+		// Yapısal süzgeçler (pod, attribute, HTTP durumu) — araçla aynı sıra.
+		f.Filters = append(f.Filters, qtReqStructFilters(req)...)
 		return TracesDeepLink(f, from, to)
 	case queryLogsName:
 		traceID := reqString(req, "trace_id")

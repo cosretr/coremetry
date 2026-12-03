@@ -164,6 +164,9 @@ type ServicePodsCluster struct {
 	Truncated     bool
 	Err           string // okunamadıysa neden
 	DurationMs    int64
+	// DSSamples — JBossDS şimdiki değer sorgusunun ham örnekleri (__name__,
+	// pod, data_source | xa_data_source); query_metrics db_pool pod satırları.
+	DSSamples []thanos.Sample
 }
 
 // ServicePodsResult — adaptörün cevabı.

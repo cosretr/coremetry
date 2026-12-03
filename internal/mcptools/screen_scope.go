@@ -36,6 +36,9 @@ type ScopeApplied struct {
 	Service string `json:"service,omitempty"`
 	RangeS  int    `json:"rangeS,omitempty"`
 	TraceID string `json:"traceId,omitempty"`
+	// Pod — sohbet kapsamının pod'u (api/chat_slots.go; cosre_conversation.
+	// argFill açıkken, yalnız query_logs / query_traces / query_metrics).
+	Pod string `json:"pod,omitempty"`
 	// Model ekrandakinden FARKLI bir değeri açıkça verdi: modelinki kaldı
 	// (operatör başka ortamı sormuş olabilir), ekrandaki burada kayıtlı.
 	EnvKept     string `json:"envKept,omitempty"`

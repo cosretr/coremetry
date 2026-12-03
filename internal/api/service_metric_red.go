@@ -67,6 +67,13 @@ type serviceMetricREDPlan struct {
 	// ShowInfra — v0.10.2434: true = tesisat rotaları (health / scrape / ping)
 	// DAHİL (?infra=1); varsayılan false = HTTP ailelerinde dışlanır.
 	ShowInfra bool
+	// Pod / ByRoute — CoSRE query_metrics (mcpServiceMetricREDScoped). HTTP
+	// ucu bunları DOLDURMAZ: önbellek anahtarı ve gövde bayt bayt aynı.
+	// Pod: tek pod'a daralt — etiket /metric-throughput ?pod= ile AYNI yolla
+	// (withPodScopeRate, runtimesig.PodGroupBy sırası) çözülür. ByRoute: rate /
+	// error_rate / yüzdelikler route ekseninde (breakdownGroupBy).
+	Pod     string
+	ByRoute bool
 }
 
 // infraRouteFilter — SAF (v0.10.2434): HTTP türü ailede tesisat rotası süzgeci
@@ -159,6 +166,11 @@ type serviceMetricREDResponse struct {
 	RouteLabel string `json:"routeLabel,omitempty"`
 	// InfraExcluded — v0.10.2434: tesisat rotası süzgeci uygulandı.
 	InfraExcluded bool `json:"infraExcluded,omitempty"`
+	// PodLabel / PodUnresolved / GroupedBy — yalnız plan Pod / ByRoute
+	// taşıyınca (CoSRE); HTTP ucunda hep boş (omitempty → gövde aynı).
+	PodLabel      string `json:"podLabel,omitempty"`
+	PodUnresolved bool   `json:"podUnresolved,omitempty"`
+	GroupedBy     string `json:"groupedBy,omitempty"`
 }
 
 // seriesStep — noktalar arası en küçük pozitif aralık (sn); tek nokta → 0.
@@ -432,6 +444,21 @@ func buildServiceMetricRED(ctx context.Context, src metricSource, id httpMetricI
 	if id.Instrument == "histogram" {
 		rate = src.QueryMetricCountRate
 	}
+	if p.Pod != "" {
+		// Pod etiketi /metric-throughput ?pod= ile AYNI çözümle (tek okuma);
+		// kazanan etiket sonraki her sorgunun eşleyicisi olur.
+		label := ""
+		if _, err := withPodScopeRate(rate, p.Pod, &label)(ctx, base, "rate"); err != nil {
+			return resp, err
+		}
+		if label == "" {
+			resp.PodUnresolved = true
+			resp.Note = serviceMetricREDNote(resp)
+			return resp, nil
+		}
+		resp.PodLabel = label
+		base.Filters = append(append([]chstore.FilterExpr(nil), base.Filters...), metricREDPodFilter(label, p.Pod))
+	}
 	// v0.10.1350 — veri güdümlü durum yoklaması (http_labels.go): rate
 	// sorgusu durum adayıyla gruplanır; rate = durumların toplamı, hata =
 	// 5xx serileri. Ayrı 5xx sorgusu ve 7 günlük etiket taraması yok.
@@ -465,11 +492,32 @@ func buildServiceMetricRED(ctx context.Context, src metricSource, id httpMetricI
 		}
 		resp.Series["error_rate"] = errorRatePercent(rateSer, errSer)
 	}
+	var routeGB []string
+	if p.ByRoute {
+		routeGB = metricREDRouteGroupBy(fam)
+		gb := routeGB
+		if probe.State == statusLabelPresent {
+			gb = append(append([]string(nil), routeGB...), probe.Key)
+		}
+		rf := base
+		rf.GroupBy = gb
+		ser, err := rate(ctx, rf, "rate")
+		if err != nil {
+			return resp, err
+		}
+		resp.GroupedBy = routeGB[0]
+		rates, errs := splitRouteStatus(ser, fam, probe.State == statusLabelPresent)
+		resp.Series["rate"] = rates
+		if probe.State == statusLabelPresent {
+			resp.Series["error_rate"] = errs
+		}
+	}
 	if unitKnown {
 		for _, ag := range []string{"p50", "p95", "p99", "avg"} {
 			vf := base
 			vf.Name = id.RTMetric
 			vf.Aggregation = ag
+			vf.GroupBy = routeGB
 			ser, verr := src.QueryMetric(ctx, vf)
 			if verr != nil {
 				resp.Partial = append(resp.Partial, ag+": "+verr.Error())
@@ -480,6 +528,58 @@ func buildServiceMetricRED(ctx context.Context, src metricSource, id httpMetricI
 	}
 	resp.Note = serviceMetricREDNote(resp)
 	return resp, nil
+}
+
+// metricREDPodFilter — SAF: çözülen pod etiketi + değer → eşitlik süzgeci
+// (değer PromQL'e kaynağın kaçışıyla, CH'ye parametre olarak gider).
+func metricREDPodFilter(label, pod string) chstore.FilterExpr {
+	return chstore.FilterExpr{Key: label, Op: "=", Values: []string{pod}}
+}
+
+// metricREDRouteGroupBy — SAF: ailenin route ekseni, Overview route
+// kırılımının AYNI seçimiyle (breakdownGroupBy: HTTP → http.route, gRPC →
+// rpc.method).
+func metricREDRouteGroupBy(fam redFamily) []string {
+	if fam.Kind == redKindGRPC {
+		return breakdownGroupBy("rpc_method")
+	}
+	return breakdownGroupBy("route")
+}
+
+// splitRouteStatus — SAF: (route[, durum]) kırılımlı rate serileri → route
+// başına rate (durumların toplamı) ve, durum etiketi varsa, route başına
+// hata yüzdesi (ailenin 5xx kümesi). GroupKey = [route]; route'a göre sıralı.
+func splitRouteStatus(ser []chstore.SpanMetricSeries, fam redFamily, withStatus bool) ([]chstore.SpanMetricSeries, []chstore.SpanMetricSeries) {
+	byRoute := map[string][]chstore.SpanMetricSeries{}
+	errBy := map[string][]chstore.SpanMetricSeries{}
+	for _, s := range ser {
+		route := ""
+		if len(s.GroupKey) > 0 {
+			route = s.GroupKey[0]
+		}
+		byRoute[route] = append(byRoute[route], s)
+		if withStatus && len(s.GroupKey) > 1 && fam.IsServerError(s.GroupKey[1]) {
+			errBy[route] = append(errBy[route], s)
+		}
+	}
+	routes := make([]string, 0, len(byRoute))
+	for r := range byRoute {
+		routes = append(routes, r)
+	}
+	sort.Strings(routes)
+	rates := make([]chstore.SpanMetricSeries, 0, len(routes))
+	errs := make([]chstore.SpanMetricSeries, 0, len(routes))
+	for _, r := range routes {
+		rs := sumSeriesByTime(byRoute[r])
+		rs[0].GroupKey = []string{r}
+		rates = append(rates, rs[0])
+		if withStatus {
+			es := errorRatePercent(rs, errBy[r])
+			es[0].GroupKey = []string{r}
+			errs = append(errs, es[0])
+		}
+	}
+	return rates, errs
 }
 
 // serviceMetricREDNote — kapsam rozeti + tooltip metni.

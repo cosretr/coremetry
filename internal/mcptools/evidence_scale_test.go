@@ -131,7 +131,7 @@ func TestKanitOlcegiQueryLogs(t *testing.T) {
 		if err != nil || !res.OK {
 			t.Fatalf("query_logs: %v %+v", err, res.Error)
 		}
-		return esJSON(t, res.Data), res.Data.(map[string]any)["logs"].([]qlRow)
+		return esJSON(t, res.Data), res.Data.(qlData).Logs
 	}
 	baseJSON, base := run(context.Background())
 	if one, _ := run(WithEvidenceScale(context.Background(), 1)); one != baseJSON {

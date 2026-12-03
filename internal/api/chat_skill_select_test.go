@@ -227,22 +227,22 @@ func (r skillEvalRow) String() string {
 // madde 5); lf-know-no-document#1 artık belge aracını görür, loopfirst
 // 63/64 → 64/64, TOPLAM 164/166 → 165/166; başka satır değişmedi.
 var skillEvalPins = []string{
-	"agent_loop                   cases= 11 zero_miss=11/11 100%   avg_bytes= 31868 today= 69731 (45%)",
+	"agent_loop                   cases= 11 zero_miss=11/11 100%   avg_bytes= 33146 today= 69731 (47%)",
 	"agent_search                 cases=  1 zero_miss=1/1 100%     avg_bytes= 36782 today= 69731 (52%)",
 	"business_code                cases=  6 zero_miss=5/6  83%     avg_bytes= 39284 today= 69731 (56%)",
 	"conversation/evidence        cases=  6 zero_miss=4/4 100%     avg_bytes= 29695 today= 69731 (42%)",
 	"conversation/evidence_rules  cases=  6 zero_miss=4/4 100%     avg_bytes= 26575 today= 69731 (38%)",
-	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 27984 today= 69731 (40%)",
-	"conversation/investigate     cases=  6 zero_miss=2/2 100%     avg_bytes= 33777 today= 69731 (48%)",
+	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 28495 today= 69731 (40%)",
+	"conversation/investigate     cases=  6 zero_miss=2/2 100%     avg_bytes= 36119 today= 69731 (51%)",
 	"conversation/learning        cases=  5 zero_miss=5/5 100%     avg_bytes= 31435 today= 69731 (45%)",
-	"conversation/loopfirst       cases= 86 zero_miss=64/64 100%   avg_bytes= 29711 today= 69731 (42%)",
+	"conversation/loopfirst       cases= 86 zero_miss=64/64 100%   avg_bytes= 30202 today= 69731 (43%)",
 	"conversation/seam            cases=  4 zero_miss=4/4 100%     avg_bytes= 27082 today= 69731 (38%)",
 	"conversation/search          cases=  7 zero_miss=7/7 100%     avg_bytes= 40035 today= 69731 (57%)",
 	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 33573 today= 69731 (48%)",
 	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 31331 today= 69731 (44%)",
 	"intent                       cases= 33 zero_miss=-            avg_bytes= 27859 today= 69731 (39%)",
 	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28682 today= 69731 (41%)",
-	"TOPLAM                       cases=263 zero_miss=165/166  99% avg_bytes= 29740 today= 69731 (42%)",
+	"TOPLAM                       cases=263 zero_miss=165/166  99% avg_bytes= 30114 today= 69731 (43%)",
 }
 
 func TestSkillShadowOfflineMeasurement(t *testing.T) {

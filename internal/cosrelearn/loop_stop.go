@@ -115,6 +115,30 @@ type LoopShape struct {
 	// "" = karar yok (ayar kapalı ya da tur basit değil) → anahtar yazılmaz.
 	// Künyenin EN SONUNA `fast_thinking=…`.
 	FastThinking string
+	// Fills — sunucunun kapsamdan doldurduğu argüman türleri, "+" ile
+	// (pod | service | env; api/chat_slots.go, cosre_conversation.argFill).
+	// Boşsa yazılmaz; fast_thinking'ten önce `fills=…`.
+	Fills string
+}
+
+// loopFillsKnown — fills değerlerinin kapalı kümesi (yazım sırası).
+var loopFillsKnown = []string{"pod", "service", "env"}
+
+// writeLoopFills — SAF: bilinen doldurma türleri, sabit sırayla; boşsa hiç.
+func writeLoopFills(b *strings.Builder, raw string) {
+	got := strings.Split(raw, "+")
+	var out []string
+	for _, k := range loopFillsKnown {
+		for _, g := range got {
+			if g == k {
+				out = append(out, k)
+				break
+			}
+		}
+	}
+	if len(out) > 0 {
+		b.WriteString(" fills=" + strings.Join(out, "+"))
+	}
 }
 
 // loopSkillsKnown — skills değerlerinin kapalı kümesi (mcptools.Skills aynası; api testi pinler).
@@ -206,7 +230,8 @@ func LoopStopDetail(l LoopShape) string {
 	if l.LoopFirst {
 		b.WriteString(" loop_first=1")
 	}
-	writeLoopSkillMode(&b, l)                           // v0.10.2501 — yalnız kip etkin turda
+	writeLoopSkillMode(&b, l) // v0.10.2501 — yalnız kip etkin turda
+	writeLoopFills(&b, l.Fills)
 	if l.FastThinking == "1" || l.FastThinking == "0" { // v0.10.2499 — hep en sonda
 		b.WriteString(" fast_thinking=" + l.FastThinking)
 	}
@@ -283,6 +308,8 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.PeakBytes = n
 		case "doc_bytes":
 			l.DocBytes = n
+		case "fills":
+			l.Fills = v
 		case "fast_thinking":
 			if v == "1" || v == "0" {
 				l.FastThinking = v
