@@ -10,12 +10,10 @@
 # yeniden değerlendir. 2026-07-19.
 CVE-2026-39883
 
-# GHSA-fc5q-39xc-vjpf — picomatch ReDoS (tek dallı yinelenen extglob).
-# Yayındaki TÜM sürümleri kapsıyor, düzeltilmiş sürüm yok; desen girdisi
-# derleme araçlarından geliyor, kullanıcı girdisinden değil. npm audit
-# adımındaki süreli istisnanın ikizi (ci.yml, operatör onayı 2026-11-17);
-# tarih geçince Trivy yeniden işaretler.
-GHSA-fc5q-39xc-vjpf exp:2026-12-01
-# CVE-2026-112366 — aynı picomatch ReDoS duyurusunun CVE kimliği (GHSA-fc5q-39xc-vjpf
-# ile aynı istisna, aynı süre; operatör onayı 2026-11-17).
-CVE-2026-112366 exp:2026-12-01
+# GHSA-x8j4-g9rr-8j87 / CVE-2026-139998 — react-router ReDoS (matchPath /
+# matchRoutes). Etkilenen kopya @grafana/ui'nin iç bağımlılığı (react-router
+# 6.30.6); 6.x için düzeltilmiş sürüm yok, uygulamanın kendi react-router'ı
+# etkilenmiyor. npm audit adımındaki süreli istisnanın ikizi (ci.yml, operatör
+# onayı 2026-12-03); tarih geçince Trivy yeniden işaretler.
+GHSA-x8j4-g9rr-8j87 exp:2027-01-02
+CVE-2026-139998 exp:2027-01-02
