@@ -1414,6 +1414,9 @@ export const api = {
   aiEvalsetRunReport: (id: string) =>
     downloadFile(`/api/ai/evalset/runs/${encodeURIComponent(id)}/report`, 'cosre-eval.md'),
   // v0.10.2468 — başarısız tur inceleme kuyruğu (admin) + gerçek soruya terfi (admin, audit).
+  // v0.10.2532 — /ai "Döngü sağlığı" (Go: api/ai_loop_health.go LoopHealthReport).
+  aiLoopHealth: (days: 1 | 7 | 30 = 7, signal?: AbortSignal) =>
+    get<import('./types').LoopHealthReport>(`/api/ai/loop-health?days=${days}`, signal),
   aiFailedTurns: (days: 1 | 7 | 30 = 7, signal?: AbortSignal) =>
     get<import('./types').FailedTurnsView>(`/api/ai/failed-turns?days=${days}`, signal),
   aiPromoteTurn: (body: import('./types').PromoteTurnRequest) =>

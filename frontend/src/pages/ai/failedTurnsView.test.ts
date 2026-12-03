@@ -8,6 +8,10 @@ describe('failedTurnsView', () => {
     expect(reasonsText(['reask', 'verify_mismatch', 'x'])).toBe('Yeniden soruldu, Doğrulayıcı uyuşmazlığı, x');
   });
 
+  it('v0.10.2533 künye gerekçeleri etiketli (kesik, metinsiz, süre)', () => {
+    expect(reasonsText(['truncated', 'empty_turn', 'deadline'])).toBe('Kesik cevap, Metinsiz tur, Süre doldu');
+  });
+
   it('tur bağlantısı Sorular çekmecesini pencere ve soru süzgeciyle açar', () => {
     const href = new URL(turnHref(turn, 30), 'http://x');
     expect(href.pathname).toBe('/ai');

@@ -156,6 +156,15 @@ export function useFailedTurns(days: 1 | 7 | 30) {
   });
 }
 
+/** v0.10.2532 — /ai "Döngü sağlığı" (sunucu 5 dk önbellekli; yoklama yok). */
+export function useLoopHealth(days: 1 | 7 | 30) {
+  return useQuery({
+    queryKey: [...EVAL_KEY, 'loop-health', days] as const,
+    queryFn: ({ signal }) => api.aiLoopHealth(days, signal),
+    staleTime: 300_000,
+  });
+}
+
 /** v0.10.2468 — turu gerçek sorulara terfi et; aday listesi ve katalog (vaka sayısı) tazelenir. */
 export function usePromoteTurn() {
   const qc = useQueryClient();

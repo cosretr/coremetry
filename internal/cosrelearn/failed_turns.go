@@ -25,6 +25,12 @@ package cosrelearn
 //	error              başka tur hatası
 //	empty_answer       boş cevap
 //	clarify_only       tur yalnız netleştirme sorusu sordu (router boşluğu)
+//	truncated          v0.10.2533: final cevap uzunluk sınırında kesildi
+//	                   (loop_stop stop=truncated; tur status=ok kalır)
+//	empty_turn         v0.10.2533: model metinsiz bitirdi, kullanıcıya dürüst
+//	                   cümle gitti (loop_stop stop=empty; cevap boş değil)
+//	deadline           v0.10.2533: alışveriş süre tavanı doldu (loop_stop
+//	                   stop=deadline; tavan turu cevabı yayınlandıysa da)
 //
 // Kümeler: haftalık (ISO hafta), normalleştirilmiş kelime kümesi üzerinde
 // açgözlü, DETERMİNİSTİK tek geçiş (sıra: zaman, exchange_id).
@@ -62,11 +68,14 @@ const (
 	FailError          = "error"
 	FailEmpty          = "empty_answer"
 	FailClarifyOnly    = "clarify_only"
+	FailTruncated      = "truncated"  // v0.10.2533 — loop_stop stop=truncated
+	FailEmptyTurn      = "empty_turn" // v0.10.2533 — loop_stop stop=empty
+	FailDeadline       = "deadline"   // v0.10.2533 — loop_stop stop=deadline
 )
 
 // FailReasons — kapalı küme (API süzgeci ve FE etiketi bu sırayla).
 var FailReasons = []string{FailReask, FailComplaint, FailToolError, FailTimeout, FailRoundCap, FailCtxOverflow, FailVerifyMismatch,
-	FailProviderError, FailError, FailEmpty, FailClarifyOnly}
+	FailProviderError, FailError, FailEmpty, FailClarifyOnly, FailTruncated, FailEmptyTurn, FailDeadline}
 
 const (
 	// ReaskWindow — önceki turun bitişinden sonraki soruya kadar.

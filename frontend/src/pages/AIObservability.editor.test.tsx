@@ -13,6 +13,7 @@ import { resolve } from 'node:path';
 const m = vi.hoisted(() => ({ role: 'editor' as string | undefined, calls: [] as string[] }));
 vi.mock('@/components/AuthProvider', () => ({ useAuthRole: () => m.role }));
 vi.mock('./ai/RoutingReportPanel', () => ({ RoutingReportPanel: () => <div data-testid="routing-report">RR</div> }));
+vi.mock('./ai/LoopHealthPanel', () => ({ LoopHealthPanel: () => <div data-testid="loop-health">LH</div> })); // v0.10.2532
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock('@/lib/api', () => ({
   api: new Proxy({}, { get: (_t, k: string) => () => { m.calls.push(k); return new Promise(() => {}); } }),
@@ -37,6 +38,18 @@ describe('AIObservability editör görünümü (v0.10.1484)', () => {
     act(() => root!.render(<MemoryRouter><AIObservabilityPage /></MemoryRouter>));
     expect(host.querySelector('[data-testid="routing-report"]')).not.toBeNull();
     expect(host.textContent).toContain('Editor view') // v0.10.2486 — metin katalogda (EN arayüz; TR 'Editör görünümü');
+    expect(m.calls).toEqual([]);
+  });
+
+  // v0.10.2532 — viewer salt okur: yalnız döngü sağlığı (uç yalnız sayı taşır), admin okuması yok.
+  it('viewer yalnız döngü sağlığını görür, admin okumaları atılmaz', async () => {
+    m.role = 'viewer';
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<MemoryRouter><AIObservabilityPage /></MemoryRouter>));
+    expect(host.querySelector('[data-testid="loop-health"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="routing-report"]')).toBeNull();
     expect(m.calls).toEqual([]);
   });
 

@@ -79,7 +79,7 @@ const HEAVY: { file: string; hooks: string[] }[] = [
   { file: 'anomalies.ts', hooks: ['api.anomalyLogPatternSeries(', 'api.anomaliesUnified(', 'api.anomalyUnifiedRow('] },
   // v0.10.1064 — alarm metriği dizisi: MV ya da ham spans (≤6 sa) okuması; detay kapanınca kesilmeli.
   { file: 'alerts.ts', hooks: ['api.alertRuleSeries('] },
-  { file: 'aiEval.ts', hooks: ['api.aiEvalsetCatalog(', 'api.aiEvalsetRuns(', 'api.aiEvalsetRun(', 'api.aiEvalsetCompare('] },
+  { file: 'aiEval.ts', hooks: ['api.aiEvalsetCatalog(', 'api.aiEvalsetRuns(', 'api.aiEvalsetRun(', 'api.aiEvalsetCompare(', 'api.aiLoopHealth('] },
 ];
 
 // stripComments — kaynağı YORUMSUZ okur.

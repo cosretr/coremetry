@@ -468,6 +468,28 @@ func TestEvalReportsStatePath(t *testing.T) {
 	}
 }
 
+// TestEvalLFSkippedLine — v0.10.2533 (chat-improvement dilim 3): döngü-önce
+// yolda uygulanamaz diye paydadan düşen vaka ve tur karnede ayrı satırdır;
+// başka nedenle atlanan vaka sayılmaz; sıfırken de yazılır.
+func TestEvalLFSkippedLine(t *testing.T) {
+	na := evalCaseResult{ID: "vaka-na", Skipped: true, LoopPath: evalPathLoopFirst,
+		SkipReason: evalLFNotApplicable(evalPathLoopFirst, []string{"resolve_business_code"}, nil)}
+	infra := evalCaseResult{ID: "vaka-altyapi", Skipped: true, SkipReason: "CoSRE yapılandırılmamış"}
+	lfTurn := scoreTurn("servis-a sağlıklı.", 400, 2000, &evalConvScore{Tool: bp(true)}, nil)
+	lfTurn.Tier, lfTurn.Route = "loop", loopFirstRoute
+	naTurn := lfTurn
+	naTurn.NotApplicable = evalLFNAPrefix + "resolve_business_code"
+	lf := lfCase("lf-b", "kok_neden", "profil-hizli", lfTurn, naTurn, naTurn)
+	const head = "- Uygulanamaz (döngü-önce yolda karşılığı yok, paydaya girmez): "
+	sc := evalLoopFirstScorecard(evalRunSummary{ID: "ev"}, []evalCaseResult{na, infra, lf})
+	if want := head + "1 vaka atlandı · 2 tur okuma beklentisi\n"; !strings.Contains(sc, want) {
+		t.Errorf("karnede yok: %q\n---\n%s", want, sc)
+	}
+	if got := evalLFSkippedLine(nil, nil); got != head+"0 vaka atlandı · 0 tur okuma beklentisi\n" {
+		t.Errorf("boş koşu: %q", got)
+	}
+}
+
 // Uçtan uca (sahte model): döngü-önce zorlanan koşuda klasik okuma beklentisi
 // 12 araçtaki karşılığıyla karşılanır; tur, vaka ve koşu özeti yolu taşır.
 // Zorlamasız koşu (canlı ayar off) aynı vakayı klasik yoldan geçirir.

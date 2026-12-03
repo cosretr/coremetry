@@ -86,6 +86,7 @@ export {
   aiEvalKeys, useEvalsetCatalog, useEvalRuns, useEvalRun, useEvalCompare, useStartEvalRun, useCancelEvalRun,
   useEvalCandidates, useAcceptEvalCandidate, // v0.10.2111 — aday vakalar (kalite döngüsü D6)
   useFailedTurns, usePromoteTurn, // v0.10.2468 — başarısız tur kuyruğu + gerçek soruya terfi
+  useLoopHealth, // v0.10.2532 — /ai döngü sağlığı
 } from './aiEval'; // v0.10.940 — Settings › CoSRE › Değerlendirme (evalset paneli)
 export { useOracleFunctionCodes } from './oracleFunctionCodes'; // v0.10.1003 — fonksiyon kodu → Oracle operasyon adı sözlüğü
 export { useBusinessCodeName, useBusinessCodeList, useSaveBusinessCode, useDeleteBusinessCode, useImportBusinessCodes } from './businessCodes'; // v0.10.2514 — iş kodları sözlüğü

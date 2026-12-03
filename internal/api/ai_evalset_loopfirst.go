@@ -365,6 +365,7 @@ func evalLoopFirstScorecard(run evalRunSummary, cases []evalCaseResult) string {
 	}
 	b.WriteString(evalFluencyStyleLine(lf))
 	b.WriteString(evalFluencyVerifyLine(lf))
+	b.WriteString(evalLFSkippedLine(cases, lf)) // v0.10.2533 — paydadan düşenler ayrı satır
 	b.WriteString("- Küme: `internal/copilot/evalset/conversation/loopfirst.json` (okunur liste `docs/cosre/eval/loop-first-set.md`); veri sahte, model çağrıları gerçek. Hücreler bu koşudan sayılır; \"—\" = ölçülmedi.\n\n")
 	b.WriteString("| Kullanım alanı | Profil | Tur | Doğru araç | Argüman | Takip | Gereksiz soru | Tek netleştirme sorusu | Uydurma sayı (doğrulayıcı) | Ort. cümle | p50 ilk olay / ilk metin (ms) | Model çağrısı / tur | Token / tur (giriş / çıkış) |\n")
 	b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
@@ -409,6 +410,28 @@ func evalLoopFirstScorecard(run evalRunSummary, cases []evalCaseResult) string {
 		"Döngü-önce turda klasik okuma adı eşleme tablosundaki karşılığıyla karşılanır ya da ihlal edilir (ai_evalset_lfmap.go); karşılığı olmayan beklenti uygulanamaz sayılır ve paydaya girmez. Okuma sayısı tavanı (maxCalls) iki yolda aynıdır. " +
 		"Denetimler yapısal ihlal listesiyle aynı kuraldır (scoreEvalConvTurn); oy ve geri bildirim girdi değildir.\n")
 	return b.String()
+}
+
+// evalLFSkippedLine — SAF, v0.10.2533 (chat-improvement dilim 3): döngü-önce
+// yolda karşılığı olmadığı için paydadan düşenler. Vaka = ajan kipinde
+// uygulanamaz diye atlanan vaka (evalLFNAPrefix); tur = karne vakalarında
+// okuma beklentisi uygulanamayan tur. Sıfırken de yazılır (ölçüldü, yok).
+func evalLFSkippedLine(cases, lf []evalCaseResult) string {
+	skipped := 0
+	for _, c := range cases {
+		if c.Skipped && strings.HasPrefix(c.SkipReason, evalLFNAPrefix) {
+			skipped++
+		}
+	}
+	turns := 0
+	for _, c := range lf {
+		for _, t := range c.Turns {
+			if t.NotApplicable != "" {
+				turns++
+			}
+		}
+	}
+	return fmt.Sprintf("- Uygulanamaz (döngü-önce yolda karşılığı yok, paydaya girmez): %d vaka atlandı · %d tur okuma beklentisi\n", skipped, turns)
 }
 
 func (s *Server) getAIEvalsetLoopFirstScorecard(w http.ResponseWriter, r *http.Request) {

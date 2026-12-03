@@ -32,15 +32,25 @@ package cosrelearn
 //           çağrısı kaynağı — yapılandırılmış tool_calls / metinden ayrıştırılan
 //           (provider/toolcall_text.go) / çağrısız — ve finish_reason=length
 //           ile kesilen tur sayısı. Dördü birlikte, en az bir tur sayıldıysa
-//           yazılır; hep SONDA (eski okuyucular ve S4 sorgusu değişmez).
+//           yazılır.
 // fast_thinking
 //           v0.10.2499: basit sınıflanan turda düşünme kararı — 1 = model
 //           turları düşünme kapalı gitti, 0 = profilin anahtarı yok (istek
 //           değişmedi). Ayar kapalıyken ya da tur basit değilken yazılmaz.
-//           Künyenin EN SON anahtarı.
 //
-// Başarısız tur dedektörü bu sinyalden iki gerekçe okur (failed_turns.go):
-// round_cap (tur / çağrı / token tavanı) ve context_overflow. Etiket DEĞİL —
+// SIRA (v0.10.2532, chat-improvement dilim 1): ayrıntı 512 B'ta kırpılır
+// (api/cosre_quality.go). Sabit boylu alanlar önce — stop rounds calls tools
+// schema_bytes overflow free tier cue_fallback struct/text/nocall/length_rounds
+// loop_first fast_thinking fills, sonra kip sayaçları (skill_mode loads
+// load_rounds load_err widen peak_tools peak_bytes doc_bytes) ya da gölge
+// sayaçları (would_tools would_bytes route) — değişken boylu listeler EN SONDA:
+// stuck skills sel misses. Kırpılırsa yalnız liste kuyruğu düşer. Okuyucular
+// anahtar=değer okur (sıra bağımsız); S4'ün extract / position ifadeleri aynı
+// değerleri verir. Panel: GET /api/ai/loop-health (api/ai_loop_health.go).
+//
+// Başarısız tur dedektörü bu sinyalden gerekçe okur (failed_turns.go,
+// loopStopFail tablosu): round_cap (tur / çağrı / token tavanı),
+// context_overflow; v0.10.2533: truncated, empty_turn, deadline. Etiket DEĞİL —
 // inceleme kuyruğu; ağırlığı yok (Weight'te değil), gece puanına girmez.
 
 import (
@@ -58,8 +68,14 @@ var loopStopKnown = map[string]bool{
 	"truncated": true, "empty": true, // v0.10.2495 — toolTransport v2 (api/chat_tool_transport.go)
 }
 
-// loopCapStops — round_cap gerekçesini doğuran durma nedenleri.
-var loopCapStops = map[string]bool{"round_cap": true, "call_cap": true, "token_budget": true}
+// loopStopFail — durma nedeni → başarısız tur gerekçesi (kapalı tablo).
+// stop (cevap), cancelled (kullanıcı ayrıldı; v0.10.1280 "aborted" arıza
+// değil), error (etkileşim satırından okunur), approval_pending gerekçe
+// doğurmaz. v0.10.2533: truncated / empty / deadline kuyruğa terfi eder.
+var loopStopFail = map[string]string{
+	"round_cap": FailRoundCap, "call_cap": FailRoundCap, "token_budget": FailRoundCap,
+	"truncated": FailTruncated, "empty": FailEmptyTurn, "deadline": FailDeadline,
+}
 
 // Bağlam taşması durumları.
 const (
@@ -94,7 +110,7 @@ type LoopShape struct {
 	NocallRounds int
 	LengthRounds int
 	// LoopFirst — v0.10.2497 (loop-first audit dilim 3): tur döngü-önce kipinde
-	// koştu. Yalnız doğruyken, künyenin SONUNA `loop_first=1` yazılır.
+	// koştu. Yalnız doğruyken `loop_first=1` yazılır.
 	LoopFirst bool
 	// v0.10.2501 — döngü-önce turun skill kipi (api/chat_skill_mode.go;
 	// loop-first-spec 1.6). SkillMode boşsa hiçbiri yazılmaz. Kip etkin turda
@@ -113,11 +129,10 @@ type LoopShape struct {
 	// fastThinking açık + tur basit sınıflandı). "1" = model turları düşünme
 	// kapalı gitti, "0" = profilin düşünme anahtarı yok, istek değişmedi;
 	// "" = karar yok (ayar kapalı ya da tur basit değil) → anahtar yazılmaz.
-	// Künyenin EN SONUNA `fast_thinking=…`.
 	FastThinking string
 	// Fills — sunucunun kapsamdan doldurduğu argüman türleri, "+" ile
 	// (pod | service | env; api/chat_slots.go, cosre_conversation.argFill).
-	// Boşsa yazılmaz; fast_thinking'ten önce `fills=…`.
+	// Boşsa yazılmaz; fast_thinking'ten sonra `fills=…`.
 	Fills string
 }
 
@@ -207,18 +222,12 @@ func LoopStopDetail(l LoopShape) string {
 			b.WriteString(" cue_fallback=1")
 		}
 	}
-	var stuck []string
-	for _, r := range strings.Split(l.Stuck, "+") {
-		if loopStuckKnown[r] {
-			stuck = append(stuck, r)
-		}
-	}
-	if len(stuck) > 0 {
-		b.WriteString(" stuck=" + strings.Join(stuck, "+"))
-	}
-	if !loopSkillModes[l.SkillMode] { // kip etkin turda gölge anahtarları yazılmaz
-		writeLoopSkillShadow(&b, l)
-	}
+	// v0.10.2532 (chat-improvement dilim 1) — SIRA: sabit boylu sayaçlar ve
+	// kapalı küme bayrakları ÖNCE, değişken boylu listeler (stuck, skills,
+	// sel, misses) EN SONDA. Ayrıntı 512 B'ta kırpılır (api/cosre_quality.go
+	// cosreSignalDetailMax); kırpılırsa yalnız liste kuyruğu (çoğunlukla
+	// misses) düşer. Ayrıştırıcı anahtar=değer okur: eski sırayla yazılmış
+	// kayıt aynı değerleri verir (TestParseLoopStopDetailOldOrder).
 	if l.StructRounds > 0 || l.TextRounds > 0 || l.NocallRounds > 0 || l.LengthRounds > 0 {
 		for _, kv := range []struct {
 			k string
@@ -230,10 +239,33 @@ func LoopStopDetail(l LoopShape) string {
 	if l.LoopFirst {
 		b.WriteString(" loop_first=1")
 	}
-	writeLoopSkillMode(&b, l) // v0.10.2501 — yalnız kip etkin turda
-	writeLoopFills(&b, l.Fills)
-	if l.FastThinking == "1" || l.FastThinking == "0" { // v0.10.2499 — hep en sonda
+	if l.FastThinking == "1" || l.FastThinking == "0" { // v0.10.2499
 		b.WriteString(" fast_thinking=" + l.FastThinking)
+	}
+	writeLoopFills(&b, l.Fills)
+	skills := loopJoinKnown(l.Skills, func(s string) bool { return loopSkillsKnown[s] }, len(loopSkillsKnown))
+	mode := loopSkillModes[l.SkillMode]
+	if mode {
+		writeLoopSkillModeCounters(&b, l) // v0.10.2501 — yalnız kip etkin turda
+	} else if len(skills) > 0 {
+		writeLoopSkillShadowCounters(&b, l) // C9 gölge; kip etkin turda yazılmaz
+	}
+	if st := loopJoinKnown(l.Stuck, func(s string) bool { return loopStuckKnown[s] }, len(loopStuckKnown)); len(st) > 0 {
+		b.WriteString(" stuck=" + strings.Join(st, "+"))
+	}
+	if !mode && len(skills) == 0 { // gölge seçimi yok, kip yok → liste yok (bayt aynı)
+		return b.String()
+	}
+	if len(skills) > 0 {
+		b.WriteString(" skills=" + strings.Join(skills, "+"))
+	}
+	if mode {
+		if sel := loopJoinKnown(l.SkillSel, func(s string) bool { return loopSkillSel[s] }, len(loopSkillSel)); len(sel) > 0 {
+			b.WriteString(" sel=" + strings.Join(sel, "+"))
+		}
+	}
+	if ms := loopJoinKnown(l.Misses, loopToolName, loopMissesMax); len(ms) > 0 {
+		b.WriteString(" misses=" + strings.Join(ms, "+")) // hep EN SON (kırpılırsa düşen tek alan)
 	}
 	return b.String()
 }
@@ -323,8 +355,8 @@ func ParseLoopStopDetail(d string) LoopShape {
 func LoopStopReasons(d string) []string {
 	l := ParseLoopStopDetail(d)
 	var out []string
-	if loopCapStops[l.Stop] {
-		out = append(out, FailRoundCap)
+	if k := loopStopFail[l.Stop]; k != "" {
+		out = append(out, k)
 	}
 	if l.Overflow == OverflowRetried || l.Overflow == OverflowFailed {
 		out = append(out, FailCtxOverflow)
@@ -351,68 +383,37 @@ var loopSkillModes = map[string]bool{"server": true, "model": true}
 // loopSkillSel — sel değerlerinin kapalı kümesi.
 var loopSkillSel = map[string]bool{"signal": true, "state": true, "offer": true, "default": true}
 
-// writeLoopSkillMode — v0.10.2501: skill kipi alanları, sabit sırayla; kip
-// etkin değilse hiçbiri (bayt aynı). Sıfır sayaç yazılmaz.
-func writeLoopSkillMode(b *strings.Builder, l LoopShape) {
-	if !loopSkillModes[l.SkillMode] {
-		return
+// loopJoinKnown — SAF: "+" listesinden geçerli değerler, yazım sırasıyla, en çok limit.
+func loopJoinKnown(raw string, ok func(string) bool, limit int) []string {
+	var out []string
+	for _, s := range strings.Split(raw, "+") {
+		if ok(s) && len(out) < limit {
+			out = append(out, s)
+		}
 	}
+	return out
+}
+
+// writeLoopSkillModeCounters — v0.10.2501: skill kipinin sabit boylu alanları
+// (kip adı + sıfırdan büyük sayaçlar); listeleri (skills, sel, misses)
+// LoopStopDetail sonda yazar.
+func writeLoopSkillModeCounters(b *strings.Builder, l LoopShape) {
 	b.WriteString(" skill_mode=" + l.SkillMode)
-	join := func(key, raw string, ok func(string) bool, limit int) {
-		var out []string
-		for _, s := range strings.Split(raw, "+") {
-			if ok(s) && len(out) < limit {
-				out = append(out, s)
-			}
-		}
-		if len(out) > 0 {
-			b.WriteString(" " + key + "=" + strings.Join(out, "+"))
-		}
-	}
-	join("skills", l.Skills, func(s string) bool { return loopSkillsKnown[s] }, len(loopSkillsKnown))
-	join("sel", l.SkillSel, func(s string) bool { return loopSkillSel[s] }, len(loopSkillSel))
 	for _, kv := range []struct {
 		k string
 		v int
-	}{{"loads", l.Loads}, {"load_rounds", l.LoadRounds}, {"load_err", l.LoadErr}, {"widen", l.Widen}} {
-		if kv.v > 0 {
-			b.WriteString(" " + kv.k + "=" + strconv.Itoa(kv.v))
-		}
-	}
-	join("misses", l.Misses, loopToolName, loopMissesMax)
-	for _, kv := range []struct {
-		k string
-		v int
-	}{{"peak_tools", l.PeakTools}, {"peak_bytes", l.PeakBytes}, {"doc_bytes", l.DocBytes}} {
+	}{{"loads", l.Loads}, {"load_rounds", l.LoadRounds}, {"load_err", l.LoadErr}, {"widen", l.Widen},
+		{"peak_tools", l.PeakTools}, {"peak_bytes", l.PeakBytes}, {"doc_bytes", l.DocBytes}} {
 		if kv.v > 0 {
 			b.WriteString(" " + kv.k + "=" + strconv.Itoa(kv.v))
 		}
 	}
 }
 
-// writeLoopSkillShadow — C9 gölge alanları; seçim yoksa hiçbiri (bayt aynı).
-func writeLoopSkillShadow(b *strings.Builder, l LoopShape) {
-	var skills []string
-	for _, s := range strings.Split(l.Skills, "+") {
-		if loopSkillsKnown[s] {
-			skills = append(skills, s)
-		}
-	}
-	if len(skills) == 0 {
-		return
-	}
-	b.WriteString(" skills=" + strings.Join(skills, "+"))
+// writeLoopSkillShadowCounters — C9 gölge sabit alanları (seçim varken).
+func writeLoopSkillShadowCounters(b *strings.Builder, l LoopShape) {
 	b.WriteString(" would_tools=" + strconv.Itoa(max(l.WouldTools, 0)) + " would_bytes=" + strconv.Itoa(max(l.WouldBytes, 0)))
 	if loopRoutes[l.Route] {
 		b.WriteString(" route=" + l.Route)
-	}
-	var misses []string
-	for _, m := range strings.Split(l.Misses, "+") {
-		if loopToolName(m) && len(misses) < loopMissesMax {
-			misses = append(misses, m)
-		}
-	}
-	if len(misses) > 0 {
-		b.WriteString(" misses=" + strings.Join(misses, "+"))
 	}
 }

@@ -14046,3 +14046,33 @@ export interface BusinessCodeImportResult {
 }
 /** Go bizImportInput. */
 export interface BusinessCodeImportInput { text: string; mode?: 'merge' | 'replace'; confirmReplace?: boolean; skipInvalid?: boolean; dryRun?: boolean }
+
+// LoopHealthReport — v0.10.2532 (chat-improvement dilim 1): GET
+// /api/ai/loop-health. Go aynası: api/ai_loop_health.go LoopHealthReport +
+// gömülü cosrelearn.LoopHealth (loop_health.go). Anahtarlar kapalı kümeler.
+export interface LoopHealthCount { key: string; count: number }
+export interface LoopHealthSize { turns: number; avg: number; max: number }
+export interface LoopHealthDay { day: string; turns: number; cap: number; truncated: number; empty: number }
+export interface LoopHealthVerifyKind { kind: string; checked: number; verified: number; derived: number; mismatch: number }
+export interface LoopHealthVerify {
+  turns: number; ran: number; read: number; mismatchTurns: number; truncated: number;
+  checked: number; verified: number; derived: number; mismatch: number;
+  kinds: LoopHealthVerifyKind[]; tiers: LoopHealthCount[]; enforce: LoopHealthCount[];
+}
+export interface LoopHealthReport {
+  days: number;
+  truncated: boolean;
+  turns: number;
+  clipped: number;
+  lengthTurns: number;
+  noCallTurns: number;
+  rounds: LoopHealthCount[];
+  calls: LoopHealthCount[];
+  cats: Record<string, LoopHealthCount[]>;
+  sums: Record<string, number>;
+  sizes: Record<string, LoopHealthSize>;
+  daily: LoopHealthDay[];
+  /** null: verify kolonu yok ya da okunamadı. */
+  verify: LoopHealthVerify | null;
+  generatedAt: number;
+}

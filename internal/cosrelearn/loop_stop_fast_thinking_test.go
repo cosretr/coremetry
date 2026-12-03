@@ -1,6 +1,7 @@
 package cosrelearn
 
-// v0.10.2499 — fast_thinking künyenin EN SON anahtarı; yalnız karar varken.
+// v0.10.2499 — fast_thinking yalnız karar varken. v0.10.2532: listesiz
+// künyede son anahtar; listeler (stuck skills sel misses) ondan sonra gelir.
 
 import (
 	"strings"

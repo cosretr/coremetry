@@ -122,7 +122,8 @@ func TestSkillShadowGateRecordAndOff(t *testing.T) {
 	}
 	x.noteStopEvent(ev)
 	d := loopStopSignals(x)[0].Detail
-	if !strings.HasPrefix(d, offDetail+" skills=logs would_tools=3 ") || !strings.HasSuffix(d, " route=fast misses=get_trace") {
+	// v0.10.2532 — sıra: gölge sayaçları önce, listeler (skills misses) sonda.
+	if !strings.HasPrefix(d, offDetail+" would_tools=3 ") || !strings.HasSuffix(d, " route=fast skills=logs misses=get_trace") {
 		t.Fatalf("künye: %s", d)
 	}
 	got := cosrelearn.ParseLoopStopDetail(d)

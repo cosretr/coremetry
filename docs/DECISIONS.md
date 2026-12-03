@@ -16560,3 +16560,19 @@ Operatör: "Trace explain ederken logs sayfasında gelen tüm içeriği de göz 
 - **Ayar:** `cosre_conversation.argFill` off|on, varsayılan on; kapalıyken istek baytı aynı (`TestArgFillOffByteIdentical`, `TestArgFillOffWire`).
 - **Ölçüm:** `TestSlotOfflineMeasurement` 33 detay sorusu — skill isabeti 20 → 33, yuva isabeti 0 → 33; 20 yanlış pozitif sorusunda yuva çıkmıyor. Tablo yalnız kural katmanını sınar.
 - **Doğrulanmayan:** yeni sorgu yollarının hiçbiri gerçek ClickHouse / Elasticsearch / VictoriaMetrics / Thanos'ta ve gerçek modelle koşmadı.
+
+## 2026-12-03 — v0.10.2532 — CoSRE sohbeti: döngü sağlığı okunuyor, başarısız tur kapsamı genişledi (chat-improvement dilim 1 ve 3)
+
+Denetim: `docs/cosre/chat-improvement-audit.md` (12 dilim; operatör kararları belgenin "Kararlar" bölümünde).
+
+- **Döngü sağlığı.** `loop_stop` künyesi ve `cosre_interactions.verify` artık `GET /api/ai/loop-health` ve `/ai`
+  "Döngü sağlığı" panelinde okunuyor. Yeni tablo yok; okuma zaman sınırlı, LIMIT'li, 5 dk önbellekli. Cevap
+  yalnız sayı ve kapalı küme anahtarı taşıdığı için viewer da görür.
+- **Künye sırası değişti:** sabit boylu alanlar önce, listeler (`stuck`, `skills`, `sel`, `misses`) sonda;
+  512 B kırpmasında yalnız `misses` düşer. Ayrıştırıcı sıradan bağımsız, eski kayıtlar aynı okunur. Ratchet:
+  her `LoopShape` alanı panel özetinde okunmalı (taban 0).
+- **Başarısız tur kuyruğu** künyenin `stop` değerinden üç yeni gerekçe okur: `truncated` (kesik final,
+  `status=ok` kalır), `empty_turn` (metinsiz tur), `deadline` (alışveriş süre tavanı). `cancelled` terfi
+  etmez (v0.10.1280: kullanıcı iptali arıza değil). Terfi yalnız kayıt; cevap ve `status` değişmez. v1 yolunda
+  kesik final künyede görünmez.
+- **Döngü-önce karnesi** uygulanamaz diye paydadan düşen vaka ve tur sayısını ayrı satırda gösterir.

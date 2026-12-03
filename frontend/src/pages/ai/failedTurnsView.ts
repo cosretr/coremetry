@@ -14,6 +14,9 @@ export const FAIL_REASON_LABEL: Record<string, string> = {
   error: 'Hata',
   empty_answer: 'Boş cevap',
   clarify_only: 'Yalnız netleştirme',
+  truncated: 'Kesik cevap',
+  empty_turn: 'Metinsiz tur',
+  deadline: 'Süre doldu',
 };
 
 export function reasonLabel(r: string): string {

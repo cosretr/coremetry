@@ -98,6 +98,8 @@ func (s *Server) registerAIRoutes(mux *http.ServeMux) {
 	s.registerCosreQualityRoutes(mux) // CoSRE öğrenme Faz 2 — örtük sinyal + kalite görünümü, cosre_quality.go
 	// v0.10.1464 — haftalık yanlış-yönlendirme raporu (ai_routing_report.go).
 	s.registerAIRoutingReportRoutes(mux)
+	// v0.10.2532 — CoSRE döngü sağlığı (ai_loop_health.go): yalnız sayı, viewer görür.
+	mux.HandleFunc("GET /api/ai/loop-health", s.aiLoopHealth)
 
 	// ── AI ayarları (Settings→AI sekmesi) ──
 	mux.HandleFunc("GET /api/settings/ai", auth.RequireRole(auth.RoleAdmin, s.getAISettings))

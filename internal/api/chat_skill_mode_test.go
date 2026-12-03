@@ -463,17 +463,18 @@ func TestLoopStopDetailSkillMode(t *testing.T) {
 		SkillMode: "server", Skills: "logs+health", SkillSel: "signal+state", Loads: 1, LoadRounds: 1, LoadErr: 2, Widen: 1,
 		Misses: "search_logs", PeakTools: 14, PeakBytes: 15021, DocBytes: 648}
 	d := cosrelearn.LoopStopDetail(l)
-	const want = "stop=stop rounds=3 calls=2 tools=0 schema_bytes=0 loop_first=1 skill_mode=server skills=logs+health sel=signal+state " +
-		"loads=1 load_rounds=1 load_err=2 widen=1 misses=search_logs peak_tools=14 peak_bytes=15021 doc_bytes=648 fast_thinking=1"
+	// v0.10.2532 — sıra: sabit boylu alanlar önce, listeler (skills sel misses) sonda.
+	const want = "stop=stop rounds=3 calls=2 tools=0 schema_bytes=0 loop_first=1 fast_thinking=1 skill_mode=server " +
+		"loads=1 load_rounds=1 load_err=2 widen=1 peak_tools=14 peak_bytes=15021 doc_bytes=648 skills=logs+health sel=signal+state misses=search_logs"
 	if d != want {
 		t.Fatalf("künye:\n got %q\nwant %q", d, want)
 	}
 	if got := cosrelearn.ParseLoopStopDetail(d); got != l {
 		t.Fatalf("gidiş-dönüş: %+v", got)
 	}
-	// Kip kapalı: gölge alanları bugünkü gibi, yeni anahtar yok.
+	// Kip kapalı: gölge alanları (v0.10.2532 sırasıyla), kip anahtarı yok.
 	off := cosrelearn.LoopShape{Stop: "stop", Rounds: 1, Skills: "logs", WouldTools: 20, WouldBytes: 100, Route: "fast", Misses: "get_trace", LoopFirst: true}
-	if got := cosrelearn.LoopStopDetail(off); got != "stop=stop rounds=1 calls=0 tools=0 schema_bytes=0 skills=logs would_tools=20 would_bytes=100 route=fast misses=get_trace loop_first=1" {
+	if got := cosrelearn.LoopStopDetail(off); got != "stop=stop rounds=1 calls=0 tools=0 schema_bytes=0 loop_first=1 would_tools=20 would_bytes=100 route=fast skills=logs misses=get_trace" {
 		t.Fatalf("kip kapalı künye değişti: %q", got)
 	}
 	if got := cosrelearn.LoopStopDetail(cosrelearn.LoopShape{Stop: "stop", SkillMode: "off", Loads: 3}); strings.Contains(got, "skill_mode") || strings.Contains(got, "loads") {

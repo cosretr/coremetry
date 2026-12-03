@@ -13,6 +13,8 @@ import { PendingCasesPanel } from './ai/PendingCasesPanel'; // v0.10.1475 — ev
 // CoSRE doğruluk ölçümü A2 — replay notlaması; admin bölümü tembel chunk (paket bütçesi).
 const SREReplayPanel = lazy(() => import('./ai/SREReplayPanel').then(m => ({ default: m.SREReplayPanel })));
 // v0.10.2468 — başarısız tur inceleme kuyruğu + eval'e terfi (admin; tembel chunk).
+// v0.10.2532 — döngü sağlığı (chat-improvement dilim 1): admin, editör, viewer.
+const LoopHealthPanel = lazy(() => import('./ai/LoopHealthPanel').then(m => ({ default: m.LoopHealthPanel })));
 const FailedTurnsPanel = lazy(() => import('@/components/coremetry/ai/FailedTurnsPanel').then(m => ({ default: m.FailedTurnsPanel })));
 import { useUrlRange } from '@/lib/useUrlRange';
 import { rcaPctText, rcaEngineTone, rcaSatisfactionText, rcaBucketLabel, rcaBucketSatisfaction, rcaCalibrationNote } from './ai/rcaQualityView';
@@ -56,7 +58,25 @@ import { count, fixed } from '@/lib/format/number';
 export default function AIObservabilityPage() {
   const role = useAuthRole();
   if (role === 'editor') return <EditorAIObservabilityPage />;
+  if (role === 'viewer') return <ViewerAIObservabilityPage />; // v0.10.2532 — viewer salt okur: yalnız döngü sağlığı
   return <AdminAIObservabilityPage />;
+}
+
+// ViewerAIObservabilityPage — v0.10.2532: viewer /ai'de yalnız döngü sağlığını
+// görür (uç yalnız sayı taşır); admin okumaları viewer'a hiç atılmaz.
+export function ViewerAIObservabilityPage() {
+  const tn = useT();
+  return (
+    <>
+      <Topbar title={tn('nav.ai')} />
+      <PageShell>
+        <div style={{ color: 'var(--text2)', fontSize: 12, marginBottom: 12 }}>
+          {tn('aiObs.viewerIntro')}
+        </div>
+        <Suspense fallback={null}><LoopHealthPanel /></Suspense>
+      </PageShell>
+    </>
+  );
 }
 
 // EditorAIObservabilityPage — v0.10.1484: editörün /ai görünümü.
@@ -70,6 +90,7 @@ export function EditorAIObservabilityPage() {
           {tn('aiObs.editorIntro')}
         </div>
         <RoutingReportPanel />
+        <Suspense fallback={null}><LoopHealthPanel /></Suspense>
       </PageShell>
     </>
   );
@@ -453,6 +474,7 @@ function AdminAIObservabilityPage() {
             bakan tek yer. */}
         <RCAQualityPanel range={range} />
         <RouterGapsPanel />
+        <Suspense fallback={null}><LoopHealthPanel /></Suspense>
         <Suspense fallback={null}><FailedTurnsPanel /></Suspense>
         <RoutingReportPanel />
         <NegativeFeedbackPanel />

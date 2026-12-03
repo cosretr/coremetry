@@ -97,13 +97,14 @@ func TestLoopStopDetailFreeAndTier(t *testing.T) {
 	}
 }
 
-// v0.10.2495 — model turu sayaçları SONDA; eski anahtarlar ve sıraları aynı,
-// S4'ün extract / position ifadeleri aynı değerleri okur.
+// v0.10.2495 — model turu sayaçları; S4'ün extract / position ifadeleri aynı
+// değerleri okur. v0.10.2532: değişken boylu stuck listesi sayaçlardan SONRA
+// (kırpma tavanında sayaçlar kalsın; loop_health_test.go).
 func TestLoopStopDetailRoundSourceKeys(t *testing.T) {
 	l := LoopShape{Stop: "stop", Rounds: 3, Calls: 2, Tools: 30, SchemaBytes: 900, Free: 1, Tier: "medium", Stuck: "same_result",
 		StructRounds: 1, TextRounds: 1, NocallRounds: 1, LengthRounds: 1}
 	d := LoopStopDetail(l)
-	want := "stop=stop rounds=3 calls=2 tools=30 schema_bytes=900 free=1 tier=medium stuck=same_result struct_rounds=1 text_rounds=1 nocall_rounds=1 length_rounds=1"
+	want := "stop=stop rounds=3 calls=2 tools=30 schema_bytes=900 free=1 tier=medium struct_rounds=1 text_rounds=1 nocall_rounds=1 length_rounds=1 stuck=same_result"
 	if d != want {
 		t.Fatalf("ayrıntı:\n got %q\nwant %q", d, want)
 	}
@@ -111,7 +112,7 @@ func TestLoopStopDetailRoundSourceKeys(t *testing.T) {
 		t.Fatalf("geri okuma: %+v", got)
 	}
 	// S4 ifadelerinin Go karşılığı: stop=([a-z_]+) ilk eşleşme, " calls=" ve " stuck=".
-	if !strings.HasPrefix(d, "stop=stop ") || !strings.Contains(d, " calls=2 ") || !strings.Contains(d, " stuck=") {
+	if !strings.HasPrefix(d, "stop=stop ") || !strings.Contains(d, " calls=2 ") || !strings.Contains(d, " stuck=same_result") {
 		t.Fatalf("S4 okuyucusu bozuldu: %q", d)
 	}
 	for _, k := range []string{" struct_rounds=1", " text_rounds=1", " nocall_rounds=1", " length_rounds=1"} {

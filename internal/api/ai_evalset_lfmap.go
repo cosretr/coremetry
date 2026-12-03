@@ -423,6 +423,10 @@ func evalLFWantSuffix(lf bool, legacy string) string {
 	return " (döngü-önce yol)"
 }
 
+// evalLFNAPrefix — uygulanamaz gerekçesinin sabit başı; karne atlanan vakaları
+// bununla sayar (v0.10.2533, evalLFSkippedLine).
+const evalLFNAPrefix = "döngü-önce yolda uygulanamaz: beklenen aracın karşılığı yok: "
+
 // evalLFNotApplicable — SAF: beklenti döngü-önce yolda karşılanamıyorsa neden
 // metni ("" = uygulanabilir). expected'ın HER adı, anyOf'un EN AZ BİR adı
 // karşılanabilir olmalıdır. Yol döngü-önce değilse her zaman "".
@@ -450,7 +454,7 @@ func evalLFNotApplicable(path string, expected, anyOf []string) string {
 	if len(missing) == 0 {
 		return ""
 	}
-	return "döngü-önce yolda uygulanamaz: beklenen aracın karşılığı yok: " + strings.Join(missing, "; ")
+	return evalLFNAPrefix + strings.Join(missing, "; ")
 }
 
 // evalLFHarnessGap — evalAgentHarnessGap'in döngü-önce hâli (SAF): beklenen
