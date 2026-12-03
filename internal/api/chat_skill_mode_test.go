@@ -199,6 +199,45 @@ func TestSkillDocToolsAreInFirstWindow(t *testing.T) {
 	}
 }
 
+// Servis değişiminde yalnız belge skill'i (knowledge) devralınır, önceki
+// kümede varsa; telemetri skill'leri devralınmaz. Aynı serviste küme aynen
+// devralınır; bayat durum ve devam olmayan tur hiçbir şey devralmaz.
+func TestSkillInheritedServiceSwitch(t *testing.T) {
+	sw := func(skills ...string) stateResolveOut {
+		return stateResolveOut{Follow: true, ServiceSet: true, PrevService: "stock-svc",
+			Next: ChatContext{Service: "order-svc", Skills: skills}}
+	}
+	same := func(skills ...string) stateResolveOut {
+		return stateResolveOut{Follow: true, PrevService: "stock-svc",
+			Next: ChatContext{Service: "stock-svc", Skills: skills}}
+	}
+	for _, tc := range []struct {
+		name string
+		in   stateResolveOut
+		want []string
+	}{
+		{"değişim: knowledge kalır", sw(mcptools.SkillKnowledge), []string{mcptools.SkillKnowledge}},
+		{"değişim: knowledge + logs → yalnız knowledge", sw(mcptools.SkillLogs, mcptools.SkillKnowledge), []string{mcptools.SkillKnowledge}},
+		{"değişim: health düşer", sw(mcptools.SkillHealth), nil},
+		{"değişim: traces düşer", sw(mcptools.SkillTraces), nil},
+		{"değişim: logs düşer", sw(mcptools.SkillLogs), nil},
+		{"değişim: health + traces düşer", sw(mcptools.SkillHealth, mcptools.SkillTraces), nil},
+		{"aynı servis: küme aynen", same(mcptools.SkillLogs, mcptools.SkillKnowledge), []string{mcptools.SkillLogs, mcptools.SkillKnowledge}},
+		{"değişim + bayat: hiçbiri", func() stateResolveOut { s := sw(mcptools.SkillKnowledge); s.Stale = true; return s }(), nil},
+		{"değişim + devam değil: hiçbiri", func() stateResolveOut { s := sw(mcptools.SkillKnowledge); s.Follow = false; return s }(), nil},
+	} {
+		if got := skillInherited(tc.in); !reflect.DeepEqual(got, tc.want) && len(got)+len(tc.want) > 0 {
+			t.Errorf("%s: %v, beklenen %v", tc.name, got, tc.want)
+		}
+	}
+	// Sorunun kendi sinyali yine önce gelir; devralınan knowledge yanına eklenir.
+	st := planSkillTurn(skillPlanIn{Mode: "server", Select: skillSelectIn{Question: "order-svc loglarında hata var mı"},
+		State: sw(mcptools.SkillKnowledge, mcptools.SkillHealth)})
+	if st == nil || len(st.Active) == 0 || st.Active[0] != mcptools.SkillLogs || !containsStr(st.Active, mcptools.SkillKnowledge) || containsStr(st.Inherited, mcptools.SkillHealth) {
+		t.Errorf("sinyal + değişim: %+v", st)
+	}
+}
+
 // Seçim: sorunun sinyali, devralma ("peki dün?", "hatalı olanlar?"), kabul
 // edilen öneri, servis değişimi, bayat durum ve sinyalsiz varsayılan.
 func TestSelectSkillsWithState(t *testing.T) {

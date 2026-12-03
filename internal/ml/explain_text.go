@@ -249,12 +249,18 @@ func durationTR(d time.Duration) (plain, since string) {
 	return s, s + "dür"
 }
 
-// durationShortTR — SAF: başlık çipi kısaltması ("14 dk", "1 sa 30 dk", "3 g").
-func durationShortTR(d time.Duration) string {
+// shortDurMin — SAF (v0.10.2528): durationShortTR'nin dakikası (yuvarlanmış, en az 1).
+func shortDurMin(d time.Duration) int64 {
 	m := int64(math.Round(d.Minutes()))
 	if m < 1 {
 		m = 1
 	}
+	return m
+}
+
+// durationShortTR — SAF: başlık çipi kısaltması ("14 dk", "1 sa 30 dk", "3 g").
+func durationShortTR(d time.Duration) string {
+	m := shortDurMin(d)
 	if m < 60 {
 		return fmt.Sprintf("%d dk", m)
 	}

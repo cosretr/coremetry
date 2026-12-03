@@ -13505,6 +13505,8 @@ export interface MLSvcShadow {
   wouldOpen: boolean; owner?: boolean; rule: string; joinsRule?: string;
   priority?: string; priorityReason?: string; value: number; threshold: number; reason: string; at: number;
   live?: boolean; problemId?: string;
+  /** v0.10.2528 — reason'ın metin anahtarı (Go chstore.StdMsg); TR arayüz reason'ı aynen çizer, yoksa reason. */
+  reasonMsg?: StdMsg;
 }
 /** v0.10.2089 — ml.SvcCompareRow aynası: eski servis düzeyi Problem ↔ yeni gölge kararı. diff: matched | missed | extra | late. */
 export interface MLSvcCompareRow {
@@ -13583,6 +13585,8 @@ export interface MLGroupDecision {
   singleWouldOpen?: boolean; singleEvent?: string;
   /** v0.10.2476 — consumer lag beklenen günlük desen (P3): gün sayısı + cümle (TR, sunucu). */
   patternDays?: number; pattern?: string;
+  /** v0.10.2528 — reason'ın metin anahtarı (Go chstore.StdMsg); TR arayüz reason'ı aynen çizer, yoksa reason. */
+  reasonMsg?: StdMsg;
 }
 /** v0.10.1843 — ml.ExplainCard aynası (internal/ml/explain_card.go). Boş impact = satır yok. */
 export interface ExplainLink { label: string; href?: string }
@@ -13595,6 +13599,8 @@ export interface ExplainValue { text: string; measured: string; unit?: string; d
 export interface ExplainHeader {
   kind: 'metric' | 'trace' | 'log' | string; detector: string; service: string; serviceHref: string; open: boolean; status: string;
   profile: string; profileLabel?: string; subject?: ExplainLink;
+  /** v0.10.2528 — status cümlesinin kodu + süresi (dk); TR arayüz status'u aynen çizer, yoksa status. */
+  statusCode?: 'chronic' | 'promoted' | 'running' | 'noData' | 'done' | string; statusMin?: number;
 }
 /** v0.10.1846 — ml.ExplainPlay (internal/ml/explain_play.go): adımlar + kova başına cümle (sunucuda kurulur). */
 export interface PlayStep { key: 'first' | 'detect' | 'peak' | 'end' | 'open' | string; label: string; t: number }

@@ -18,39 +18,47 @@
         "get_service_health": {
           "$byService": {
             "checkout": {
-              "service": "checkout",
               "found": true,
-              "rps": 42.5,
-              "error_rate_pct": 0.8,
-              "p95_ms": 310,
-              "p99_ms": 540,
+              "summary": {
+                "name": "checkout",
+                "spanCount": 153000,
+                "errorCount": 1224,
+                "errorRate": 0.8,
+                "p99DurationMs": 540
+              },
               "open_problems": 0
             },
             "orders": {
-              "service": "orders",
               "found": true,
-              "rps": 18.2,
-              "error_rate_pct": 0.3,
-              "p95_ms": 220,
-              "p99_ms": 410,
+              "summary": {
+                "name": "orders",
+                "spanCount": 65520,
+                "errorCount": 197,
+                "errorRate": 0.3,
+                "p99DurationMs": 410
+              },
               "open_problems": 0
             },
             "payments": {
-              "service": "payments",
               "found": true,
-              "rps": 11.4,
-              "error_rate_pct": 2.6,
-              "p95_ms": 870,
-              "p99_ms": 1430,
+              "summary": {
+                "name": "payments",
+                "spanCount": 41040,
+                "errorCount": 1067,
+                "errorRate": 2.6,
+                "p99DurationMs": 1430
+              },
               "open_problems": 1
             },
             "inventory": {
-              "service": "inventory",
               "found": true,
-              "rps": 27.9,
-              "error_rate_pct": 0.1,
-              "p95_ms": 95,
-              "p99_ms": 180,
+              "summary": {
+                "name": "inventory",
+                "spanCount": 100440,
+                "errorCount": 100,
+                "errorRate": 0.1,
+                "p99DurationMs": 180
+              },
               "open_problems": 0
             }
           }
@@ -58,66 +66,133 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
         "list_services": {
           "services": [
-            "checkout",
-            "orders",
-            "payments",
-            "inventory"
-          ]
+            {
+              "name": "checkout"
+            },
+            {
+              "name": "orders"
+            },
+            {
+              "name": "payments"
+            },
+            {
+              "name": "inventory"
+            }
+          ],
+          "count": 4,
+          "has_more": false
         },
         "list_my_services": {
           "team": "takim-a",
           "services": [
-            "checkout",
-            "orders",
-            "payments",
-            "inventory"
-          ]
+            {
+              "service": "checkout"
+            },
+            {
+              "service": "orders"
+            },
+            {
+              "service": "payments"
+            },
+            {
+              "service": "inventory"
+            }
+          ],
+          "count": 4
         },
         "problems": "Açık problem yok.",
         "list_problems": {
-          "problems": []
+          "problems": [],
+          "count": 0,
+          "has_more": false
         },
         "open_problems": {
-          "problems": []
+          "items": [],
+          "count": 0,
+          "total_open": 0
         }
       },
       "turns": [
@@ -173,39 +248,47 @@
         "get_service_health": {
           "$byService": {
             "checkout": {
-              "service": "checkout",
               "found": true,
-              "rps": 42.5,
-              "error_rate_pct": 0.8,
-              "p95_ms": 310,
-              "p99_ms": 540,
+              "summary": {
+                "name": "checkout",
+                "spanCount": 153000,
+                "errorCount": 1224,
+                "errorRate": 0.8,
+                "p99DurationMs": 540
+              },
               "open_problems": 0
             },
             "orders": {
-              "service": "orders",
               "found": true,
-              "rps": 18.2,
-              "error_rate_pct": 0.3,
-              "p95_ms": 220,
-              "p99_ms": 410,
+              "summary": {
+                "name": "orders",
+                "spanCount": 65520,
+                "errorCount": 197,
+                "errorRate": 0.3,
+                "p99DurationMs": 410
+              },
               "open_problems": 0
             },
             "payments": {
-              "service": "payments",
               "found": true,
-              "rps": 11.4,
-              "error_rate_pct": 2.6,
-              "p95_ms": 870,
-              "p99_ms": 1430,
+              "summary": {
+                "name": "payments",
+                "spanCount": 41040,
+                "errorCount": 1067,
+                "errorRate": 2.6,
+                "p99DurationMs": 1430
+              },
               "open_problems": 1
             },
             "inventory": {
-              "service": "inventory",
               "found": true,
-              "rps": 27.9,
-              "error_rate_pct": 0.1,
-              "p95_ms": 95,
-              "p99_ms": 180,
+              "summary": {
+                "name": "inventory",
+                "spanCount": 100440,
+                "errorCount": 100,
+                "errorRate": 0.1,
+                "p99DurationMs": 180
+              },
               "open_problems": 0
             }
           }
@@ -213,66 +296,133 @@
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
         "list_services": {
           "services": [
-            "checkout",
-            "orders",
-            "payments",
-            "inventory"
-          ]
+            {
+              "name": "checkout"
+            },
+            {
+              "name": "orders"
+            },
+            {
+              "name": "payments"
+            },
+            {
+              "name": "inventory"
+            }
+          ],
+          "count": 4,
+          "has_more": false
         },
         "list_my_services": {
           "team": "takim-a",
           "services": [
-            "checkout",
-            "orders",
-            "payments",
-            "inventory"
-          ]
+            {
+              "service": "checkout"
+            },
+            {
+              "service": "orders"
+            },
+            {
+              "service": "payments"
+            },
+            {
+              "service": "inventory"
+            }
+          ],
+          "count": 4
         },
         "problems": "Açık problem yok.",
         "list_problems": {
-          "problems": []
+          "problems": [],
+          "count": 0,
+          "has_more": false
         },
         "open_problems": {
-          "problems": []
+          "items": [],
+          "count": 0,
+          "total_open": 0
         }
       },
       "turns": [

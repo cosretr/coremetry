@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,15 +79,19 @@ type GroupGateInput struct {
 
 // GroupDecision — grup terfi kararı (gölge kaydı; canlıda Live/ProblemID dolu).
 type GroupDecision struct {
-	Group     string   `json:"group"`
-	WouldOpen bool     `json:"wouldOpen"`
-	RuleID    string   `json:"rule"`
-	Severity  string   `json:"severity,omitempty"`
-	Priority  string   `json:"priority,omitempty"`
-	Reason    string   `json:"reason"`
-	Detectors []string `json:"detectors"`
-	Signals   []string `json:"signals,omitempty"` // v0.10.2052: batch sonrası farklı sinyaller
-	At        int64    `json:"at"`                // unix sn
+	Group     string `json:"group"`
+	WouldOpen bool   `json:"wouldOpen"`
+	RuleID    string `json:"rule"`
+	Severity  string `json:"severity,omitempty"`
+	Priority  string `json:"priority,omitempty"`
+	Reason    string `json:"reason"`
+	// ReasonMsg — v0.10.2528: Reason'ın metin anahtarı + sayıları
+	// (chstore.StdMsg). EK alan: TR arayüz Reason'ı aynen çizer, öteki dil
+	// anahtardan; eski kayıtta yok → Reason.
+	ReasonMsg *chstore.StdMsg `json:"reasonMsg,omitempty"`
+	Detectors []string        `json:"detectors"`
+	Signals   []string        `json:"signals,omitempty"` // v0.10.2052: batch sonrası farklı sinyaller
+	At        int64           `json:"at"`                // unix sn
 	// Finished — koşusu açık üyesi kalmadı (canlı Problem bu grupla kapanır).
 	Finished bool `json:"finished,omitempty"`
 	// Live — v0.10.2052 (D4): canlı kip bu grubun Problem'ini açtı ya da
@@ -185,11 +190,14 @@ func DecideGroupPromotion(g MLGroup, members []chstore.MLEvent, in GroupGateInpu
 	case open == 0:
 		d.Finished = true
 		d.Reason = "açmazdı: grup bitti (açık olay kalmadı)"
+		d.ReasonMsg = chstore.NewStdMsg("mlGate.finished")
 	case kept == 0 && cut > 0:
 		d.Reason = "açmazdı: batch servisi, yalnız yük sinyali (batch kuralı)"
+		d.ReasonMsg = chstore.NewStdMsg("mlGate.batch")
 	case len(sigs) < groupMinSignals:
 		d.Reason = fmt.Sprintf("açmazdı: tek sinyal (%s), başka sinyal teyit etmedi", strings.Join(d.Signals, ", "))
-		if why, id, ok := singleSignalShadow(members, inGroup, in, now); ok {
+		d.ReasonMsg = chstore.NewStdMsg("mlGate.single", "sigs", strings.Join(d.Signals, ", "))
+		if why, whyMsg, id, ok := singleSignalShadow(members, inGroup, in, now); ok {
 			// v0.10.2092 — tek sinyal kolu CANLI (operatör kararı 2026-11-13):
 			// ≥ 2 sinyal kolunun aynı şiddeti / önceliği (Value = Threshold =
 			// sinyal sayısı → computePriority P2; 4 sa açık critical → P1).
@@ -203,6 +211,7 @@ func DecideGroupPromotion(g MLGroup, members []chstore.MLEvent, in GroupGateInpu
 				d.Priority, d.Value, d.Threshold = "P1", v, th
 			}
 			d.Reason = fmt.Sprintf("açardı: tek güçlü sinyal (%s) — %s", strings.Join(d.Signals, ", "), why)
+			d.ReasonMsg = chstore.NewStdMsg("mlGate.singleOpen", "sigs", strings.Join(d.Signals, ", "), "whyM", whyMsg)
 			if days, ok := lagDailyPattern(members, id, in.LagHistory); ok {
 				// v0.10.2476: beklenen günlük desen → P3 (warning; ölçü desen
 				// satırı, computePriority dalı). Bastırma yok.
@@ -210,6 +219,8 @@ func DecideGroupPromotion(g MLGroup, members []chstore.MLEvent, in GroupGateInpu
 				d.Value, d.Threshold = float64(days), chstore.LagPatternWindowDays
 				d.PatternDays, d.Pattern = days, chstore.LagDailyPatternText(days)
 				d.Reason += " · " + d.Pattern
+				d.ReasonMsg = chstore.NewStdMsg("mlGate.withPattern", "baseM", d.ReasonMsg,
+					"patM", chstore.NewStdMsg("prio.lagPattern", "d", strconv.Itoa(days)))
 			}
 		}
 	default:
@@ -217,6 +228,7 @@ func DecideGroupPromotion(g MLGroup, members []chstore.MLEvent, in GroupGateInpu
 		d.Severity = "critical"
 		d.Priority = "P2"
 		d.Reason = fmt.Sprintf("açardı: %d farklı sinyal teyit etti (%s), en büyük sapma %.1f kat", len(sigs), strings.Join(d.Signals, ", "), peak)
+		d.ReasonMsg = chstore.NewStdMsg("mlGate.multi", "n", strconv.Itoa(len(sigs)), "sigs", strings.Join(d.Signals, ", "), "r", fmt.Sprintf("%.1f", peak))
 	}
 	return d
 }
@@ -290,8 +302,10 @@ func singleWorsening(e chstore.MLEvent) (worse, count bool) {
 // kötüleşme yönü, batch) aynen. v0.10.2473: K10 (≥ 2 bağımsız kanıt) hiçbir
 // kipte aranmaz — tek etki olayı Problem açar (operatör kararı 2026-11-19).
 // Üye şartı singleArmCheck'te (v0.10.2482; Sinyaller durumu da onu okur).
-func singleSignalShadow(members []chstore.MLEvent, inGroup map[string]bool, in GroupGateInput, now time.Time) (string, string, bool) {
+// v0.10.2528: cümlenin metin anahtarı (WhyMsg) da döner.
+func singleSignalShadow(members []chstore.MLEvent, inGroup map[string]bool, in GroupGateInput, now time.Time) (string, *chstore.StdMsg, string, bool) {
 	best, bestID, bestR := "", "", 0.0
+	var bestMsg *chstore.StdMsg
 	for _, e := range members {
 		if !inGroup[e.ID] {
 			continue
@@ -301,10 +315,10 @@ func singleSignalShadow(members []chstore.MLEvent, inGroup map[string]bool, in G
 			continue
 		}
 		if best == "" || c.Ratio > bestR {
-			best, bestID, bestR = c.Why, e.ID, c.Ratio
+			best, bestMsg, bestID, bestR = c.Why, c.WhyMsg, e.ID, c.Ratio
 		}
 	}
-	return best, bestID, best != ""
+	return best, bestMsg, bestID, best != ""
 }
 
 // Tek sinyal kolunun üye başına karşılanmayan şartları (v0.10.2482). Kod
@@ -325,10 +339,11 @@ const (
 // Ratio dolu). Unmet SingleUnmetShort → diğer BÜTÜN şartlar şimdi
 // karşılanıyor; Wait = sürdürme penceresi − geçen süre (> 0).
 type singleArm struct {
-	Unmet string
-	Why   string
-	Ratio float64
-	Wait  time.Duration
+	Unmet  string
+	Why    string
+	WhyMsg *chstore.StdMsg // v0.10.2528: Why'ın metin anahtarı + sayıları
+	Ratio  float64
+	Wait   time.Duration
 }
 
 // singleArmCheck — SAF (v0.10.2482'de singleSignalShadow'dan ayrıldı; karar
@@ -362,8 +377,8 @@ func singleArmCheck(e chstore.MLEvent, in GroupGateInput, now time.Time) singleA
 	// penceresi sürdürmedir, eşiği zaten göreli + mutlak tabanı içerir;
 	// uzatma tikinde (en yeni dakika eşiğin altında) karar değişmez.
 	if m, ok := impactMarkOf(e.Evidence); ok {
-		why, r := impactSingleWhy(e, m)
-		return singleArm{Why: why, Ratio: r}
+		why, whyMsg, r := impactSingleWhy(e, m)
+		return singleArm{Why: why, WhyMsg: whyMsg, Ratio: r}
 	}
 	dur := now.Sub(time.Unix(0, e.StartedAt))
 	var r float64
@@ -382,9 +397,11 @@ func singleArmCheck(e chstore.MLEvent, in GroupGateInput, now time.Time) singleA
 		return singleArm{Unmet: SingleUnmetShort, Wait: singleMinSustained - dur}
 	}
 	if e.Baseline <= 0 {
-		return singleArm{Why: fmt.Sprintf("%s %d dk sürdü, normalde hiç yokken %.0f", e.Detector, int(dur.Minutes()), e.Observed), Ratio: r}
+		return singleArm{Why: fmt.Sprintf("%s %d dk sürdü, normalde hiç yokken %.0f", e.Detector, int(dur.Minutes()), e.Observed),
+			WhyMsg: chstore.NewStdMsg("mlGate.why.count", "det", e.Detector, "min", strconv.Itoa(int(dur.Minutes())), "obs", fmt.Sprintf("%.0f", e.Observed)), Ratio: r}
 	}
-	return singleArm{Why: fmt.Sprintf("%s %d dk sürdü, normalin %.1f katı (kötüleşme)", e.Detector, int(dur.Minutes()), r), Ratio: r}
+	return singleArm{Why: fmt.Sprintf("%s %d dk sürdü, normalin %.1f katı (kötüleşme)", e.Detector, int(dur.Minutes()), r),
+		WhyMsg: chstore.NewStdMsg("mlGate.why.ratio", "det", e.Detector, "min", strconv.Itoa(int(dur.Minutes())), "r", fmt.Sprintf("%.1f", r)), Ratio: r}
 }
 
 // impactLagBigBreach — SAF (v0.10.2396, operatör kararı 2026-11-20): tek
@@ -439,16 +456,23 @@ func lagDailyPattern(members []chstore.MLEvent, id string, hist map[string][]int
 // impactSingleWhy — SAF: etki kuralıyla açılmış üyenin tek sinyal kolu
 // cümlesi ve gücü (gözlenen / taban; taban 0 → sonsuz). Cümle kuralı söyler,
 // süre iddia etmez ("10 dk sürdü" değil).
-func impactSingleWhy(e chstore.MLEvent, m impactMark) (string, float64) {
+// v0.10.2528: cümlenin metin anahtarı da döner (sayılar cümledeki biçimiyle).
+func impactSingleWhy(e chstore.MLEvent, m impactMark) (string, *chstore.StdMsg, float64) {
 	r, normal := math.Inf(1), "normalde hiç yok"
+	normalMsg := chstore.NewStdMsg("mlGate.why.normalNone")
 	if e.Baseline > 0 {
 		r, normal = e.Observed/e.Baseline, "normalde "+fmtNum(e.Baseline)
+		normalMsg = chstore.NewStdMsg("mlGate.why.normal", "base", fmtNum(e.Baseline))
 	}
 	tail := fmt.Sprintf("eşik %s, şimdi %s (%s)", fmtNum(m.Threshold), fmtNum(e.Observed), normal)
 	if !m.Fired {
-		return fmt.Sprintf("%s etki kuralıyla açık: pencerede %d ihlal sürüyor, %s", e.Detector, m.Violations, tail), r
+		return fmt.Sprintf("%s etki kuralıyla açık: pencerede %d ihlal sürüyor, %s", e.Detector, m.Violations, tail),
+			chstore.NewStdMsg("mlGate.why.impactOpen", "det", e.Detector, "v", strconv.Itoa(m.Violations),
+				"thr", fmtNum(m.Threshold), "obs", fmtNum(e.Observed), "normalM", normalMsg), r
 	}
-	return fmt.Sprintf("%s etki kuralı: son %d dakikada %d ihlal, %s", e.Detector, m.Window, m.Violations, tail), r
+	return fmt.Sprintf("%s etki kuralı: son %d dakikada %d ihlal, %s", e.Detector, m.Window, m.Violations, tail),
+		chstore.NewStdMsg("mlGate.why.impact", "det", e.Detector, "win", strconv.Itoa(m.Window), "v", strconv.Itoa(m.Violations),
+			"thr", fmtNum(m.Threshold), "obs", fmtNum(e.Observed), "normalM", normalMsg), r
 }
 
 // memberSignal — SAF: olayın sinyali (eski satırda dedektörden).

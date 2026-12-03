@@ -56,12 +56,18 @@ type ExplainTechnical struct {
 
 // ExplainHeader — başlık çipleri (sinyal türü, servis, durum + süre, profil).
 type ExplainHeader struct {
-	Kind         string       `json:"kind"` // metric | trace | log
-	Detector     string       `json:"detector"`
-	Service      string       `json:"service"`
-	ServiceHref  string       `json:"serviceHref"`
-	Open         bool         `json:"open"`
-	Status       string       `json:"status"` // "Sürüyor · 14 dk" / "Bitti · 30 dk sürdü"
+	Kind        string `json:"kind"` // metric | trace | log
+	Detector    string `json:"detector"`
+	Service     string `json:"service"`
+	ServiceHref string `json:"serviceHref"`
+	Open        bool   `json:"open"`
+	Status      string `json:"status"` // "Sürüyor · 14 dk" / "Bitti · 30 dk sürdü"
+	// StatusCode / StatusMin — v0.10.2528: Status cümlesinin kodu (chronic |
+	// promoted | running | noData | done) ve süresi (dakika, Status'taki
+	// yuvarlamayla). EK alan: TR arayüz Status'u aynen çizer, öteki dil
+	// bunlardan kurar; alan yoksa Status gösterilir.
+	StatusCode   string       `json:"statusCode,omitempty"`
+	StatusMin    int64        `json:"statusMin,omitempty"`
 	Profile      string       `json:"profile"`
 	ProfileLabel string       `json:"profileLabel,omitempty"`
 	Subject      *ExplainLink `json:"subject,omitempty"` // endpoint / pod / bağımlılık
@@ -909,6 +915,21 @@ func statusOf(in CardInput, open bool, end time.Time) string {
 	return "Bitti · " + d + " sürdü"
 }
 
+// statusCodeOf — SAF (v0.10.2528): statusOf'un dalının kodu (aynı sıra).
+func statusCodeOf(in CardInput, open bool) string {
+	switch {
+	case in.Stage == chstore.MLStageChronic:
+		return "chronic"
+	case in.Stage == chstore.MLStagePromote:
+		return "promoted"
+	case open:
+		return "running"
+	case in.EndNoData:
+		return "noData"
+	}
+	return "done"
+}
+
 // ExplainSummary — SAF: tek satır özet (liste satırı, kart başlığı). Kartla
 // AYNI işlev; liste yalnız bunu çağırır.
 func ExplainSummary(in CardInput) string {
@@ -933,7 +954,7 @@ func BuildExplainCard(in CardInput) ExplainCard {
 		WhereToLook:  whereToLookOf(in, links),
 		Technical:    technicalOf(in, sp),
 		Header: ExplainHeader{Kind: in.Signal, Detector: in.Detector, Service: in.Service, ServiceHref: links.service, Open: open,
-			Status: statusOf(in, open, end), Profile: in.Profile, ProfileLabel: profileLabelsTR[in.Profile], Subject: links.subject},
+			Status: statusOf(in, open, end), StatusCode: statusCodeOf(in, open), StatusMin: shortDurMin(end.Sub(in.StartedAt)), Profile: in.Profile, ProfileLabel: profileLabelsTR[in.Profile], Subject: links.subject},
 	}
 	if c.Header.Profile == "" {
 		c.Header.Profile = ProfileUnknown

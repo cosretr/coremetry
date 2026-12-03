@@ -1660,6 +1660,11 @@ export const EN: Record<string, string> = {
   'anomalies.status.doneSingle': 'Ended {end} · single measurement',
   'anomalies.status.done': 'Ended {end} · lasted {d}',
   'anomalies.status.noData': 'No data, could not be tracked · {end}',
+  // v0.10.2528 — event card status chip (Go ml statusOf)
+  'anomalies.status.chronic': 'Chronic pattern · {d}',
+  'anomalies.status.promoted': 'Moved to Problem · {d}',
+  'anomalies.status.noDataFor': 'No data, could not be tracked · tracked {d}',
+  'anomalies.status.lasted': 'Ended · lasted {d}',
   'anomalies.dur.m': '{m} min',
   'anomalies.dur.hm': '{h} h {m} min',
   // v0.10.2272 — Service Overview «Anomalies · this window» table (AnomalyWindowTable).

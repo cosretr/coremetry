@@ -68,7 +68,10 @@ type SvcShadow struct {
 	Value          float64 `json:"value"`
 	Threshold      float64 `json:"threshold"`
 	Reason         string  `json:"reason"`
-	At             int64   `json:"at"`
+	// ReasonMsg — v0.10.2528: Reason'ın metin anahtarı + sayıları (EK alan;
+	// TR arayüz Reason'ı aynen çizer, eski kayıtta yok → Reason).
+	ReasonMsg *chstore.StdMsg `json:"reasonMsg,omitempty"`
+	At        int64           `json:"at"`
 	// Live / ProblemID — v0.10.2130: canlı kip bu kararla Problem açtı ya da
 	// tazeledi (servisin ML Problem'i; grup sahipliğinde grup Problem'i).
 	Live      bool   `json:"live,omitempty"`
@@ -152,13 +155,14 @@ func decideSvcShadow(kept []chstore.MLEvent, open map[string]bool, groups []deci
 		rule := MLSvcRulePrefix + svc
 		// servisin önceliği = üyelerin en yükseği (yalnız yükselir)
 		best, bestReason, bestV, bestT := "", "", 0.0, 0.0
+		var bestMsg *chstore.StdMsg            // v0.10.2528: gerekçenin metin anahtarı
 		for _, e := range svcLeadEvents(evs) { // v0.10.2474: uç nokta olayı servis olayı varken yalnız üye
 			v, th := svcValueThreshold(e)
 			// v0.10.2476: ölçü + cümle de (OOM önceliği kendi dalında, manşetten)
-			p, why := chstore.PreviewProblemPriority(chstore.Problem{RuleID: rule, Severity: "critical", Service: svc, Value: v, Threshold: th,
+			p, why, whyMsg := chstore.PreviewProblemPriorityMsg(chstore.Problem{RuleID: rule, Severity: "critical", Service: svc, Value: v, Threshold: th,
 				Metric: svcMetric(e), Description: svcEventSentence(e), Status: "open", StartedAt: evs[0].StartedAt}, now.UnixNano(), prio)
 			if prioRank[p] > prioRank[best] {
-				best, bestReason, bestV, bestT = p, why, v, th
+				best, bestReason, bestMsg, bestV, bestT = p, why, whyMsg, v, th
 			}
 		}
 		for i, e := range evs {
@@ -168,10 +172,15 @@ func decideSvcShadow(kept []chstore.MLEvent, open map[string]bool, groups []deci
 				d.Owner = false
 				d.JoinsRule = groupRule[svc]
 				d.Reason = fmt.Sprintf("servisin grup Problem'i (%s) var — ona üye, öncelik %s", groupRule[svc], best)
+				d.ReasonMsg = chstore.NewStdMsg("mlGate.svc.joinGroup", "rule", groupRule[svc], "prio", best)
 			case i == 0:
 				d.Reason = fmt.Sprintf("kapıdan geçti: %s, öncelik %s (%s)", rule, best, bestReason)
+				if bestMsg != nil { // gerekçe anahtarsızsa cümle de anahtarsız (TR metin kalır)
+					d.ReasonMsg = chstore.NewStdMsg("mlGate.svc.passed", "rule", rule, "prio", best, "whyM", bestMsg)
+				}
 			default:
 				d.Reason = fmt.Sprintf("aynı servisin svc Problem'ine (%s) üye, öncelik %s", rule, best)
+				d.ReasonMsg = chstore.NewStdMsg("mlGate.svc.member", "rule", rule, "prio", best)
 			}
 			out[e.ID] = d
 		}

@@ -113,9 +113,23 @@ export function groupStatus(members: MLEvent[], nowNs = Date.now() * 1e6): MLGro
  * başlık, grafik işareti ve cümle aynı şeyi söyler: bitti.
  */
 export function detailStatus(group: Pick<MLGroupRow, 'status' | 'start' | 'end' | 'noData'> | null,
-  lead: { open: boolean; status: string }, nowNs: number, lang: Lang = 'tr'): { running: boolean; text: string } {
-  if (!group || !lead.open) return { running: lead.open, text: lead.status };
+  lead: { open: boolean; status: string; statusCode?: string; statusMin?: number }, nowNs: number, lang: Lang = 'tr'): { running: boolean; text: string } {
+  if (!group || !lead.open) return { running: lead.open, text: cardStatusText(lead, lang) };
   return { running: group.status === 'running' || group.status === 'watching', text: groupStatusText(group, nowNs, lang) };
+}
+
+const CARD_STATUS_KEY: Record<string, string> = {
+  chronic: 'anomalies.status.chronic', promoted: 'anomalies.status.promoted', running: 'anomalies.status.running',
+  noData: 'anomalies.status.noDataFor', done: 'anomalies.status.lasted',
+};
+
+/** SAF (v0.10.2528): sunucu kartının durum çipi UI dilinde. TR = sunucu
+ *  cümlesi aynen; öteki dilde kod + süreden (Go ml statusOf). Kod ya da süre
+ *  yoksa (eski yanıt) sunucu cümlesi. */
+export function cardStatusText(lead: { status: string; statusCode?: string; statusMin?: number }, lang: Lang = 'tr'): string {
+  const key = lead.statusCode ? CARD_STATUS_KEY[lead.statusCode] : undefined;
+  if (lang === 'tr' || !key || typeof lead.statusMin !== 'number' || !(lead.statusMin > 0)) return lead.status;
+  return tf(key, lang, { d: dur(lead.statusMin * 60e9, lang) });
 }
 
 /** SAF: süre (ns) → kısa metin. */

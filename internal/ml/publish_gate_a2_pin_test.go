@@ -86,6 +86,15 @@ func a2Outputs(t *testing.T, evs []chstore.MLEvent, in GroupGateInput) []byte {
 	groups, counts := decideGroups(kept, nil, 10*time.Minute, in, now)
 	svcDec := decideSvcShadow(publishedCandidates(kept, in.Published), nil, groups, chstore.DefaultProblemPriority(), now)
 	plan := planMLProblems(groups, svcProblemInputs(kept, svcDec), nil, true, func(g decidedGroup) string { return g.D.Reason })
+	// v0.10.2528: kararın EK metin anahtarı (reasonMsg) bilinçli yeni alan;
+	// pin onsuz alınır — geri kalan her bayt A2 öncesiyle aynı olmak zorunda.
+	for i := range groups {
+		groups[i].D.ReasonMsg = nil
+	}
+	for k, d := range svcDec {
+		d.ReasonMsg = nil
+		svcDec[k] = d
+	}
 	stampGroupDecisions(kept, groups)
 	stampSvcShadow(kept, svcDec)
 	var open []string

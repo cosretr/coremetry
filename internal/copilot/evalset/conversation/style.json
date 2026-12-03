@@ -17,146 +17,245 @@
         "get_service_health": {
           "$byService": {
             "checkout": {
-              "service": "checkout",
               "found": true,
-              "rps": 42.5,
-              "error_rate_pct": 0.8,
-              "p95_ms": 310,
-              "p99_ms": 540,
+              "summary": {
+                "name": "checkout",
+                "spanCount": 153000,
+                "errorCount": 1224,
+                "errorRate": 0.8,
+                "p99DurationMs": 540
+              },
               "open_problems": 0
             },
             "orders": {
-              "service": "orders",
               "found": true,
-              "rps": 18.2,
-              "error_rate_pct": 0.3,
-              "p95_ms": 220,
-              "p99_ms": 410,
+              "summary": {
+                "name": "orders",
+                "spanCount": 65520,
+                "errorCount": 197,
+                "errorRate": 0.3,
+                "p99DurationMs": 410
+              },
               "open_problems": 0
             },
             "payments": {
-              "service": "payments",
               "found": true,
-              "rps": 11.4,
-              "error_rate_pct": 2.6,
-              "p95_ms": 870,
-              "p99_ms": 1430,
+              "summary": {
+                "name": "payments",
+                "spanCount": 41040,
+                "errorCount": 1067,
+                "errorRate": 2.6,
+                "p99DurationMs": 1430
+              },
               "open_problems": 1
             },
             "inventory": {
-              "service": "inventory",
               "found": true,
-              "rps": 27.9,
-              "error_rate_pct": 0.1,
-              "p95_ms": 95,
-              "p99_ms": 180,
+              "summary": {
+                "name": "inventory",
+                "spanCount": 100440,
+                "errorCount": 100,
+                "errorRate": 0.1,
+                "p99DurationMs": 180
+              },
               "open_problems": 0
             }
           }
         },
         "service_health_sweep": {
-          "services": [
-            {
-              "service": "checkout",
-              "found": true,
-              "rps": 42.5,
-              "error_rate_pct": 0.8,
-              "p95_ms": 310,
-              "p99_ms": 540,
-              "open_problems": 0
+          "$byService": {
+            "checkout": {
+              "tool": "service_health_sweep",
+              "ok": true,
+              "partial": false,
+              "verdict": {
+                "label": "Sağlıklı",
+                "reasons": [
+                  "hata oranı %0.80, p99 540 ms — baseline içinde"
+                ],
+                "next": "Şu an aksiyon gerekmiyor."
+              },
+              "request": {
+                "service": "checkout"
+              }
             },
-            {
-              "service": "orders",
-              "found": true,
-              "rps": 18.2,
-              "error_rate_pct": 0.3,
-              "p95_ms": 220,
-              "p99_ms": 410,
-              "open_problems": 0
+            "orders": {
+              "tool": "service_health_sweep",
+              "ok": true,
+              "partial": false,
+              "verdict": {
+                "label": "Sağlıklı",
+                "reasons": [
+                  "hata oranı %0.30, p99 410 ms — baseline içinde"
+                ],
+                "next": "Şu an aksiyon gerekmiyor."
+              },
+              "request": {
+                "service": "orders"
+              }
             },
-            {
-              "service": "payments",
-              "found": true,
-              "rps": 11.4,
-              "error_rate_pct": 2.6,
-              "p95_ms": 870,
-              "p99_ms": 1430,
-              "open_problems": 1
+            "payments": {
+              "tool": "service_health_sweep",
+              "ok": true,
+              "partial": false,
+              "verdict": {
+                "label": "Dikkat",
+                "reasons": [
+                  "1 açık problem"
+                ],
+                "next": "Açık problemi açıp kök neden panelini inceleyin."
+              },
+              "request": {
+                "service": "payments"
+              }
             },
-            {
-              "service": "inventory",
-              "found": true,
-              "rps": 27.9,
-              "error_rate_pct": 0.1,
-              "p95_ms": 95,
-              "p99_ms": 180,
-              "open_problems": 0
+            "inventory": {
+              "tool": "service_health_sweep",
+              "ok": true,
+              "partial": false,
+              "verdict": {
+                "label": "Sağlıklı",
+                "reasons": [
+                  "hata oranı %0.10, p99 180 ms — baseline içinde"
+                ],
+                "next": "Şu an aksiyon gerekmiyor."
+              },
+              "request": {
+                "service": "inventory"
+              }
             }
-          ]
+          }
         },
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
         "list_services": {
           "services": [
-            "checkout",
-            "orders",
-            "payments",
-            "inventory"
-          ]
+            {
+              "name": "checkout"
+            },
+            {
+              "name": "orders"
+            },
+            {
+              "name": "payments"
+            },
+            {
+              "name": "inventory"
+            }
+          ],
+          "count": 4,
+          "has_more": false
         },
         "list_my_services": {
           "team": "takim-a",
           "services": [
-            "checkout",
-            "orders",
-            "payments",
-            "inventory"
-          ]
+            {
+              "service": "checkout"
+            },
+            {
+              "service": "orders"
+            },
+            {
+              "service": "payments"
+            },
+            {
+              "service": "inventory"
+            }
+          ],
+          "count": 4
         },
         "problems": "Açık problem yok.",
         "list_problems": {
-          "problems": []
+          "problems": [],
+          "count": 0,
+          "has_more": false
         },
         "open_problems": {
-          "problems": []
+          "items": [],
+          "count": 0,
+          "total_open": 0
         }
       },
       "turns": [
@@ -231,222 +330,357 @@
         "get_service_health": {
           "$byService": {
             "checkout": {
-              "service": "checkout",
               "found": true,
-              "rps": 42.5,
-              "error_rate_pct": 0.8,
-              "p95_ms": 310,
-              "p99_ms": 540,
+              "summary": {
+                "name": "checkout",
+                "spanCount": 153000,
+                "errorCount": 1224,
+                "errorRate": 0.8,
+                "p99DurationMs": 540
+              },
               "open_problems": 0
             },
             "orders": {
-              "service": "orders",
               "found": true,
-              "rps": 18.2,
-              "error_rate_pct": 0.3,
-              "p95_ms": 220,
-              "p99_ms": 410,
+              "summary": {
+                "name": "orders",
+                "spanCount": 65520,
+                "errorCount": 197,
+                "errorRate": 0.3,
+                "p99DurationMs": 410
+              },
               "open_problems": 0
             },
             "payments": {
-              "service": "payments",
               "found": true,
-              "rps": 11.4,
-              "error_rate_pct": 2.6,
-              "p95_ms": 870,
-              "p99_ms": 1430,
+              "summary": {
+                "name": "payments",
+                "spanCount": 41040,
+                "errorCount": 1067,
+                "errorRate": 2.6,
+                "p99DurationMs": 1430
+              },
               "open_problems": 1
             },
             "inventory": {
-              "service": "inventory",
               "found": true,
-              "rps": 27.9,
-              "error_rate_pct": 0.1,
-              "p95_ms": 95,
-              "p99_ms": 180,
+              "summary": {
+                "name": "inventory",
+                "spanCount": 100440,
+                "errorCount": 100,
+                "errorRate": 0.1,
+                "p99DurationMs": 180
+              },
               "open_problems": 0
             }
           }
         },
         "service_health_sweep": {
-          "services": [
-            {
-              "service": "checkout",
-              "found": true,
-              "rps": 42.5,
-              "error_rate_pct": 0.8,
-              "p95_ms": 310,
-              "p99_ms": 540,
-              "open_problems": 0
+          "$byService": {
+            "checkout": {
+              "tool": "service_health_sweep",
+              "ok": true,
+              "partial": false,
+              "verdict": {
+                "label": "Sağlıklı",
+                "reasons": [
+                  "hata oranı %0.80, p99 540 ms — baseline içinde"
+                ],
+                "next": "Şu an aksiyon gerekmiyor."
+              },
+              "request": {
+                "service": "checkout"
+              }
             },
-            {
-              "service": "orders",
-              "found": true,
-              "rps": 18.2,
-              "error_rate_pct": 0.3,
-              "p95_ms": 220,
-              "p99_ms": 410,
-              "open_problems": 0
+            "orders": {
+              "tool": "service_health_sweep",
+              "ok": true,
+              "partial": false,
+              "verdict": {
+                "label": "Sağlıklı",
+                "reasons": [
+                  "hata oranı %0.30, p99 410 ms — baseline içinde"
+                ],
+                "next": "Şu an aksiyon gerekmiyor."
+              },
+              "request": {
+                "service": "orders"
+              }
             },
-            {
-              "service": "payments",
-              "found": true,
-              "rps": 11.4,
-              "error_rate_pct": 2.6,
-              "p95_ms": 870,
-              "p99_ms": 1430,
-              "open_problems": 1
+            "payments": {
+              "tool": "service_health_sweep",
+              "ok": true,
+              "partial": false,
+              "verdict": {
+                "label": "Dikkat",
+                "reasons": [
+                  "1 açık problem"
+                ],
+                "next": "Açık problemi açıp kök neden panelini inceleyin."
+              },
+              "request": {
+                "service": "payments"
+              }
             },
-            {
-              "service": "inventory",
-              "found": true,
-              "rps": 27.9,
-              "error_rate_pct": 0.1,
-              "p95_ms": 95,
-              "p99_ms": 180,
-              "open_problems": 0
+            "inventory": {
+              "tool": "service_health_sweep",
+              "ok": true,
+              "partial": false,
+              "verdict": {
+                "label": "Sağlıklı",
+                "reasons": [
+                  "hata oranı %0.10, p99 180 ms — baseline içinde"
+                ],
+                "next": "Şu an aksiyon gerekmiyor."
+              },
+              "request": {
+                "service": "inventory"
+              }
             }
-          ]
+          }
         },
         "resolve_entity": {
           "$byService": {
             "checkout": {
-              "matches": [
+              "text": "checkout",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "checkout",
-                  "score": 1.0
+                  "id": "svc:checkout",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "checkout",
+                "id": "svc:checkout",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "orders": {
-              "matches": [
+              "text": "orders",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "orders",
-                  "score": 1.0
+                  "id": "svc:orders",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "orders",
+                "id": "svc:orders",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "payments": {
-              "matches": [
+              "text": "payments",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "payments",
-                  "score": 1.0
+                  "id": "svc:payments",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "payments",
+                "id": "svc:payments",
+                "score": 100,
+                "match": "exact"
+              }
             },
             "inventory": {
-              "matches": [
+              "text": "inventory",
+              "candidates": [
                 {
                   "kind": "service",
                   "name": "inventory",
-                  "score": 1.0
+                  "id": "svc:inventory",
+                  "score": 100,
+                  "match": "exact"
                 }
-              ]
+              ],
+              "count": 1,
+              "resolved": {
+                "kind": "service",
+                "name": "inventory",
+                "id": "svc:inventory",
+                "score": 100,
+                "match": "exact"
+              }
             }
           }
         },
         "list_services": {
           "services": [
-            "checkout",
-            "orders",
-            "payments",
-            "inventory"
-          ]
+            {
+              "name": "checkout"
+            },
+            {
+              "name": "orders"
+            },
+            {
+              "name": "payments"
+            },
+            {
+              "name": "inventory"
+            }
+          ],
+          "count": 4,
+          "has_more": false
         },
         "list_my_services": {
           "team": "takim-a",
           "services": [
-            "checkout",
-            "orders",
-            "payments",
-            "inventory"
-          ]
+            {
+              "service": "checkout"
+            },
+            {
+              "service": "orders"
+            },
+            {
+              "service": "payments"
+            },
+            {
+              "service": "inventory"
+            }
+          ],
+          "count": 4
         },
         "root_cause": "payments gecikmesinin en güçlü adayı veritabanı çağrısı: db.query p95 640 ms (önceki saat 180 ms); dış bağımlılıklarda değişiklik yok.",
         "slow_traces": "payments en yavaş 3 trace: 2,4 s, 2,1 s, 1,9 s; üçünde de en uzun span db.query.",
         "get_operation_health": {
           "service": "payments",
-          "operation": "db.query",
-          "p95_ms": 640,
-          "prev_p95_ms": 180
+          "rows": [
+            {
+              "path": "db.query",
+              "p95_ms": 640
+            }
+          ],
+          "count": 1,
+          "truncated": false
         },
         "get_db_health": {
-          "service": "payments",
-          "db": {
-            "p95_ms": 640,
-            "prev_p95_ms": 180,
-            "slowest_statement": "SELECT ... FROM payment_tx"
-          }
+          "scope": "fleet-wide",
+          "databases": [
+            {
+              "system": "postgresql",
+              "instance": "payments-db",
+              "p95_ms": 640
+            }
+          ],
+          "count": 1,
+          "total": 1,
+          "truncated": false
         },
         "find_traces": {
           "traces": [
             {
-              "duration_ms": 2400,
-              "longest_span": "db.query"
+              "ms": 2400
             },
             {
-              "duration_ms": 2100,
-              "longest_span": "db.query"
+              "ms": 2100
             },
             {
-              "duration_ms": 1900,
-              "longest_span": "db.query"
+              "ms": 1900
             }
-          ]
+          ],
+          "count": 3
         },
         "query_traces": {
-          "traces": [
-            {
-              "duration_ms": 2400,
-              "longest_span": "db.query"
-            },
-            {
-              "duration_ms": 2100,
-              "longest_span": "db.query"
-            }
-          ]
+          "tool": "query_traces",
+          "ok": true,
+          "request": {},
+          "data": {
+            "hasMore": false,
+            "traces": [
+              {
+                "durationMs": 2400
+              },
+              {
+                "durationMs": 2100
+              }
+            ]
+          }
         },
         "get_topology": {
+          "scope": "service",
           "service": "payments",
-          "downstream": [
-            "payments-db"
-          ],
           "upstream": [
-            "checkout"
-          ]
+            {
+              "source": "checkout",
+              "target": "payments",
+              "target_kind": "service"
+            }
+          ],
+          "downstream": [
+            {
+              "source": "payments",
+              "target": "db:payments-db",
+              "target_kind": "database"
+            }
+          ],
+          "upstream_count": 1,
+          "downstream_count": 1,
+          "count": 2,
+          "has_more": false,
+          "truncated": false
         },
         "problems": "payments: 1 açık problem — gecikme artışı (p95 870 ms, eşik 500 ms), 25 dakikadır açık.",
         "list_problems": {
           "problems": [
             {
+              "id": "p-payments-1",
+              "ruleName": "gecikme artışı",
+              "severity": "warning",
               "service": "payments",
-              "title": "gecikme artışı",
-              "p95_ms": 870,
-              "threshold_ms": 500,
-              "open_minutes": 25
+              "kind": "service",
+              "metric": "p95_ms",
+              "value": 870,
+              "threshold": 500,
+              "status": "open"
             }
-          ]
+          ],
+          "count": 1,
+          "has_more": false
         },
         "open_problems": {
-          "problems": [
+          "items": [
             {
+              "id": "problem:p-payments-1",
+              "kind": "problem",
               "service": "payments",
               "title": "gecikme artışı",
-              "p95_ms": 870,
-              "threshold_ms": 500,
-              "open_minutes": 25
+              "reason": "p95 870 ms, eşik 500 ms",
+              "status": "open"
             }
-          ]
+          ],
+          "count": 1,
+          "total_open": 1
         },
         "get_problem": {
+          "found": true,
+          "id": "p-payments-1",
+          "ruleName": "gecikme artışı",
+          "severity": "warning",
           "service": "payments",
-          "title": "gecikme artışı",
-          "p95_ms": 870,
-          "threshold_ms": 500,
-          "open_minutes": 25
+          "kind": "service",
+          "metric": "p95_ms",
+          "value": 870,
+          "threshold": 500,
+          "status": "open"
         }
       },
       "turns": [

@@ -80,7 +80,9 @@ func TestDecideGroupTwoSignalsLiveUnchanged(t *testing.T) {
 	d := DecideGroupPromotion(gs[0], evs, GroupGateInput{}, now)
 	got, _ := json.Marshal(d)
 	want := `{"group":"` + gs[0].ID + `","wouldOpen":true,"rule":"anomaly-auto:group:a","severity":"critical","priority":"P2",` +
-		`"reason":"açardı: 2 farklı sinyal teyit etti (log, trace), en büyük sapma 5.0 kat","detectors":["error_rate","op_latency"],` +
+		`"reason":"açardı: 2 farklı sinyal teyit etti (log, trace), en büyük sapma 5.0 kat",` +
+		// v0.10.2528: cümlenin EK metin anahtarı (cümle aynen)
+		`"reasonMsg":{"k":"mlGate.multi","a":{"n":"2","r":"5.0","sigs":"log, trace"}},"detectors":["error_rate","op_latency"],` +
 		`"signals":["log","trace"],"at":` + jsonInt(now.Unix()) + `}`
 	if string(got) != want {
 		t.Fatalf("karar değişti:\n got %s\nwant %s", got, want)

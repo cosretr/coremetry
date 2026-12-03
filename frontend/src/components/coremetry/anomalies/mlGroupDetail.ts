@@ -7,6 +7,7 @@ import type { MLEvent, MLGroupDecision, MLSvcShadow } from '@/lib/types';
 import { parseObj } from '@/lib/mlReplay';
 import { groupRows, type MLGroupRow } from './mlGroupRows';
 import { t, type Lang } from '@/lib/i18n'; // v0.10.2291 — görünen metin isteğe bağlı lang (varsayılan 'tr')
+import { stdMsgView } from '@/lib/problemStandardView'; // v0.10.2528 — kapı nedeni UI dilinde
 
 /** SAF: açılan olay kimliğinin grubu (liste satırlarında yoksa null — tek olay görünümü). */
 export function findGroup(events: MLEvent[] | undefined, id: string): MLGroupRow | null {
@@ -60,15 +61,16 @@ export function latestSvcShadow(members: Pick<MLEvent, 'svcShadow'>[]): MLSvcSha
 export function svcGateLine(d: MLSvcShadow, lang: Lang = 'tr'): string {
   const verb = t(d.live ? (d.problemId && d.problemId !== d.rule ? 'mlx.gate.svcMember' : 'mlx.gate.opened')
     : !d.wouldOpen ? 'mlx.gate.wouldNot' : d.joinsRule ? 'mlx.gate.wouldJoin' : 'mlx.gate.wouldShadow', lang);
-  return `${verb}${d.priority ? ` · ${d.priority}` : ''} — ${d.reason}`;
+  return `${verb}${d.priority ? ` · ${d.priority}` : ''} — ${stdMsgView(d.reasonMsg, d.reason, lang).text}`;
 }
 
-/** v0.10.2053 (D4) — SAF: teknik ayrıntıdaki "Problem kapısı" satırı. */
+/** v0.10.2053 (D4) — SAF: teknik ayrıntıdaki "Problem kapısı" satırı.
+ *  v0.10.2528: neden TR'de sunucu cümlesi aynen; öteki dilde reasonMsg'den, yoksa sunucu cümlesi. */
 export function groupGateLine(d: MLGroupDecision | undefined, lang: Lang = 'tr'): string {
   if (!d) return t('mlx.gate.none', lang);
   // v0.10.2092: tek sinyal kolu canlı — "açtı" / "açardı" ortak; kol yalnız ekte.
   const verb = t(d.live ? 'mlx.gate.opened' : d.wouldOpen ? 'mlx.gate.would' : 'mlx.gate.wouldNot', lang) + (d.singleWouldOpen && d.wouldOpen ? t('mlx.gate.single', lang) : '');
-  return `${verb}${d.priority ? ` · ${d.priority}` : ''} — ${d.reason}`;
+  return `${verb}${d.priority ? ` · ${d.priority}` : ''} — ${stdMsgView(d.reasonMsg, d.reason, lang).text}`;
 }
 
 /** v0.10.2371 — Problem kapısının GERÇEK kararı, kayıtlı olay kartı için:

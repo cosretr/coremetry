@@ -1691,6 +1691,11 @@ export const TR: Record<string, string> = {
   'anomalies.status.doneSingle': 'Bitti {end} · tek ölçüm',
   'anomalies.status.done': 'Bitti {end} · {d} sürdü',
   'anomalies.status.noData': 'Veri gelmedi, izlenemedi · {end}',
+  // v0.10.2528 — olay kartı durum çipi (Go ml statusOf; TR arayüz sunucu metnini aynen çizer)
+  'anomalies.status.chronic': 'Kronik desen · {d}',
+  'anomalies.status.promoted': "Problem'e taşındı · {d}",
+  'anomalies.status.noDataFor': 'Veri gelmedi, izlenemedi · {d} izlendi',
+  'anomalies.status.lasted': 'Bitti · {d} sürdü',
   'anomalies.dur.m': '{m} dk',
   'anomalies.dur.hm': '{h} sa {m} dk',
   // v0.10.2272 — AnomalyWindowTable (metin v0.10.2269'daki ile aynı).

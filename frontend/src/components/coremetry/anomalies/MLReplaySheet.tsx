@@ -237,7 +237,7 @@ export function MLReplayContent({ id, autoPlay = false, group = null }: { id: st
   const lead = group?.lead ?? null;
   const op = h.subject?.label || headerOperation(lead);
   // v0.10.2475 — başlık + grafik işareti sayfanın olayıyla tutarlı (cümle de ondan).
-  const { text: status, running } = detailStatus(group, { open: h.open, status: h.status }, Date.now() * 1e6, lang); // v0.10.2525: UI dili
+  const { text: status, running } = detailStatus(group, { open: h.open, status: h.status, statusCode: h.statusCode, statusMin: h.statusMin }, Date.now() * 1e6, lang); // v0.10.2525: UI dili; v0.10.2528: kodlu durum
   const members = group?.members ?? [];
   const sample = snap ? replaySamples(snap).find(x => x.traceId) : undefined;
   const shadow = latestGroupDecision(members);

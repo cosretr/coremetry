@@ -46,3 +46,9 @@ func (s *Store) ListServiceLevelProblems(ctx context.Context, since time.Time) (
 func PreviewProblemPriority(p Problem, nowNs int64, cfg ProblemPriorityConfig) (string, string) {
 	return computePriority(p, nowNs, cfg)
 }
+
+// PreviewProblemPriorityMsg — v0.10.2528: PreviewProblemPriority + gerekçenin
+// metin anahtarı (aynı hesap; ml servis kapısı cümlesinin anahtarı).
+func PreviewProblemPriorityMsg(p Problem, nowNs int64, cfg ProblemPriorityConfig) (string, string, *StdMsg) {
+	return computePriorityMsg(p, nowNs, cfg)
+}

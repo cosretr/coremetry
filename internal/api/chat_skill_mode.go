@@ -103,15 +103,19 @@ type skillPlanIn struct {
 
 // skillInherited — SAF (spec 1.2 madde 5): önceki alışverişin kümesi
 // devralınır mı: devam sorusu, durum bayat değil, tur başka servise geçmiyor.
+// Tur başka servise geçiyorsa yalnız belge skill'i (knowledge) devralınır,
+// önceki kümede varsa: telemetri skill'leri seçildikleri servise bağlıdır,
+// belge sorusu değildir.
 func skillInherited(st stateResolveOut) []string {
 	if !st.Follow || st.Stale {
 		return nil
 	}
-	if st.ServiceSet && st.PrevService != "" && st.Next.Service != st.PrevService {
-		return nil
-	}
+	switched := st.ServiceSet && st.PrevService != "" && st.Next.Service != st.PrevService
 	var out []string
 	for _, n := range st.Next.Skills {
+		if switched && n != mcptools.SkillKnowledge {
+			continue
+		}
 		if mcptools.IsSkillName(n) && !containsStr(out, n) {
 			out = append(out, n)
 		}
