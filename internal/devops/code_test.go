@@ -382,6 +382,10 @@ type fakeTFS struct {
 	// harf farkını çoğu zaman tolere eder, ama testin işi toleransa
 	// yaslanmak değil kaçış kapısının gerçekten açıldığını görmek.
 	repos []string
+	// collectionRepos — koleksiyon kapsamlı liste ({koleksiyon}/_apis/git/repositories,
+	// proje segmenti yok) için (depo, proje) çiftleri (v0.10.2538). nil = eski
+	// şekil: yalnız adlar, proje alanı yok.
+	collectionRepos []collectionRepo
 	// hits — uç başına istek sayısı (cache pini için).
 	hits map[string]int
 	// searchFilters — v0.10.1885: gelen her arama isteğinin `filters` gövdesi.
@@ -492,6 +496,25 @@ func newFakeTFS(t *testing.T) *fakeTFS {
 				Value []struct {
 					Name string `json:"name"`
 				} `json:"value"`
+			}
+			// v0.10.2538 — koleksiyon kökü: her depo sahibi olan projenin adıyla.
+			if f.collectionRepos != nil && strings.Count(strings.TrimSuffix(p, "/_apis/git/repositories"), "/") == 1 {
+				type row struct {
+					Name    string `json:"name"`
+					Project struct {
+						Name string `json:"name"`
+					} `json:"project"`
+				}
+				rows := struct {
+					Value []row `json:"value"`
+				}{}
+				for _, cr := range f.collectionRepos {
+					rw := row{Name: cr.Name}
+					rw.Project.Name = cr.Project
+					rows.Value = append(rows.Value, rw)
+				}
+				_ = json.NewEncoder(w).Encode(rows)
+				return
 			}
 			for _, r := range f.repos {
 				out.Value = append(out.Value, struct {
@@ -1151,9 +1174,13 @@ func TestProjectDeadEndNamesAllThree(t *testing.T) {
 			t.Errorf("Reason=%q, %q içermeliydi", cc.Reason, want)
 		}
 	}
-	// Sunucuya tek istek bile çıkmamalı: proje yoksa URL kurulamaz.
-	if len(f.seen) != 0 {
-		t.Errorf("proje çıkmazında istek çıktı: %v", f.seen)
+	// v0.10.2538 — çıkmazda TEK istek çıkar: koleksiyonun depo listesi
+	// (project_lookup.go). Proje kapsamlı hiçbir URL kurulmaz.
+	if len(f.seen) != 1 || f.seen[0] != "/DefaultCollection/_apis/git/repositories" {
+		t.Errorf("proje çıkmazında beklenmeyen istek: %v", f.seen)
+	}
+	if !strings.Contains(cc.Reason, "koleksiyonun depo listesinde 'pushconfirm-legacy' adlı depo yok") {
+		t.Errorf("Reason=%q, koleksiyon aramasının sonucunu söylemeliydi", cc.Reason)
 	}
 }
 

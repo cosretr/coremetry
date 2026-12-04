@@ -326,7 +326,7 @@ func (s *Service) fetchOperationCard(ctx context.Context, req OperationCardReque
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, s.operationDeadline())
 	defer cancel()
-	project, _, dead := pickProject(cfg, req.Hint)
+	project, _, dead := s.resolveProject(ctx, s.clientFor(cfg.InsecureSkipVerify), cfg, req.Hint, out.Repo)
 	if dead != "" {
 		out.Outcome, out.Reason = CodeProjectDeadEnd, dead
 		return out

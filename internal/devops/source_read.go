@@ -647,7 +647,7 @@ func (s *Service) ReadSource(ctx context.Context, req SourceRequest) SourceRead 
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, s.fetchDeadline())
 	defer cancel()
-	project, _, dead := pickProject(cfg, req.Hint)
+	project, _, dead := s.resolveProject(ctx, s.clientFor(cfg.InsecureSkipVerify), cfg, req.Hint, out.Repo)
 	if dead != "" {
 		out.Outcome, out.Reason = SourceProjectDeadEnd, dead
 		return out

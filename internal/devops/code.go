@@ -400,6 +400,9 @@ type codeCache struct {
 	// bakılmamış bir bölge var).
 	scoped map[string]treeEntry
 	repos  map[string]repoListEntry
+	// collection — koleksiyon kapsamlı (depo, proje) listesi (v0.10.2538,
+	// project_lookup.go); yalnız proje çıkmazında okunur.
+	collection map[string]collectionRepoEntry
 	// recency — (proje/depo) → son commit tarihi (v0.10.226); başarısız
 	// istek de kısa süre negatif-cache'lenir ki her arama N istek üretmesin.
 	recency map[string]recencyEntry
@@ -705,7 +708,9 @@ func (s *Service) FetchCodeAt(ctx context.Context, repo string, hint ProjectHint
 	// sırada SONRA durduğu için hiç koşamıyordu. Arama açıksa (proje,
 	// depo) stacktrace'ten aranır; kapalıysa çıkmaz cümlesi dördüncü
 	// çareyi söyler.
-	project, _, dead := pickProject(cfg, hint)
+	// v0.10.2538 — üç kaynak boşsa önce koleksiyonun depo listesi (ada göre,
+	// deterministik); o da sonuç vermezse aşağıdaki organizasyon araması.
+	project, _, dead := s.resolveProject(ctx, cli, cfg, hint, repo)
 	var searchNote string
 	if dead != "" {
 		if !cfg.CodeSearch {

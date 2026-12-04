@@ -133,6 +133,8 @@ func sourceLabel(src string) string {
 		return "konvansiyon"
 	case ProjectSourceSettings:
 		return "Ayarlar"
+	case ProjectSourceCollection:
+		return "koleksiyon depo listesi"
 	}
 	return src
 }
@@ -201,7 +203,9 @@ func (s *Service) ResolveDryRun(ctx context.Context, service string, pin PinRead
 	// Sınamanın işi gerçeği söylemek: açıksa "açıklama sırasında
 	// denenecek", kapalıysa FetchCode'un basacağı çareyi aynen göster
 	// (searchOffRemedyTR TEK yazım; iki elde iki cümle sessizce ayrışırdı).
-	project, psrc, dead := pickProject(cfg, res.Project)
+	// v0.10.2538 — üç kaynak boşsa koleksiyonun depo listesi (project_lookup.go);
+	// canlı çekimle AYNI çağrı, yani ekranda görülen proje canlıda kullanılandır.
+	project, psrc, dead := s.resolveProject(ctx, s.clientFor(cfg.InsecureSkipVerify), cfg, res.Project, res.Repo)
 	if dead != "" {
 		if cfg.CodeSearch {
 			dead += " — kod araması açık: açıklama sırasında depo/proje organizasyon " +

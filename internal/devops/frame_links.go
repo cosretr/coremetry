@@ -234,7 +234,7 @@ func (s *Service) ResolveFrameLinks(ctx context.Context, service string, pin Pin
 	}
 	out.Repo, out.RepoSource = res.Repo, res.Source
 
-	project, _, dead := pickProject(cfg, res.Project)
+	project, _, dead := s.resolveProject(ctx, s.clientFor(cfg.InsecureSkipVerify), cfg, res.Project, res.Repo)
 	if dead != "" {
 		failEligible(out.Links, dead)
 		return out

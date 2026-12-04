@@ -16656,3 +16656,22 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   işaretli; tam 1 günlük pencere çipte de "Son 24 saat" yazar (önce "Son 1 gün").
 - Doğrulama: yerel yığında tarayıcıyla, iki temada, tam sayfa ve çekmecede (menü aç / seç / Esc / dışarı tık,
   istekteki `rangeS` ve `env`). Gerçek modelle cevap görülmedi: yerelde geçerli model anahtarı yok.
+
+## 2026-12-04 — v0.10.2538 — Kod entegrasyonu: proje adı koleksiyonun depo listesinden (operatör-raporlu)
+
+- **Sorun.** Proje adı üç kaynaktan çözülüyordu: Ayarlar'daki Project, katalog pininin proje bileşeni, servis
+  önekinden türetim. Servisleri bir koleksiyonda birden çok DevOps projesine dağılmış kurulumda, adı proje
+  anlatan önek taşımayan servislerde üçü de boş kalıyor; depo adı doğru türetildiği hâlde zincir "proje adı
+  çözülemedi" adımında duruyordu. Ayarlar'a tek Project yazmak öbür projelerdeki servisleri bozar, servis
+  başına pin ise el işi.
+- **Karar.** Dördüncü kaynak: yalnız bu çıkmazda koleksiyon kapsamlı depo listesi bir kez çekilir
+  (`{koleksiyon}/_apis/git/repositories`, 10 dk cache, 32 MB / 30000 depo tavanı) ve türetilmiş depo adı
+  aranır (birebir > harf yazımı > ayraç soyulmuş). Depo tek projede bulunursa proje odur. Aynı adlı depo
+  birden çok projedeyse seçim yapılmaz; cümle projeleri sayar ve pini proje bileşeniyle yazdırır.
+- **Sıra:** Ayarlar > pin bileşeni > önek > koleksiyon listesi > (kod araması açıksa) stacktrace'ten
+  organizasyon araması. Öbür kaynaklardan biri doluyken liste hiç çekilmez; çalışan kurulumda davranış aynı.
+- **Kapsam:** canlı kod çekimi, "Çözümü dene" sınaması, frame linkleri, operasyon kartı, operasyon kodu,
+  kaynak okuma. Sohbetteki kod araması (`EffectiveProject`) ağ istemeden çalıştığı için değişmedi: proje boşsa
+  süzgeçsiz arar.
+- Doğrulama: sahte DevOps sunucusuyla testler. Gerçek sunucuda denenmedi; PAT koleksiyon düzeyinde depo
+  listeleyemiyorsa çıkmaz cümlesi "koleksiyon depo listesi okunamadı" diye nedenini söyler.
