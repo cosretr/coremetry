@@ -106,9 +106,11 @@ func (goldenOracle) ResolveOracleOperation(context.Context, string) (OracleOpRes
 func goldenConditionalDeps() Deps {
 	return Deps{
 		SourceCode: func(context.Context, SourceCodeRequest) (SourceCodeRead, error) { return SourceCodeRead{}, nil },
-		CodeSearch: func(context.Context, string, string, int) (CodeSearchResult, error) { return CodeSearchResult{}, nil },
-		Wiki:       goldenWiki{},
-		OracleOps:  goldenOracle{},
+		// v0.10.2540 — repo_overview (koşullu, yalnız sohbet).
+		RepoOverview: func(context.Context, string) (RepoOverviewRead, error) { return RepoOverviewRead{}, nil },
+		CodeSearch:   func(context.Context, string, string, int) (CodeSearchResult, error) { return CodeSearchResult{}, nil },
+		Wiki:         goldenWiki{},
+		OracleOps:    goldenOracle{},
 	}
 }
 

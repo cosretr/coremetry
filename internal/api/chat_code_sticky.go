@@ -120,7 +120,7 @@ func (s *Server) chatProfileLabel(ctx context.Context) string {
 
 // isCodeReadTool — SAF: sonucu kaynak kod taşıyan araç.
 func isCodeReadTool(name string) bool {
-	return name == mcptools.SourceCodeToolName || name == mcptools.SearchCodeToolName
+	return name == mcptools.SourceCodeToolName || name == mcptools.SearchCodeToolName || name == mcptools.RepoOverviewToolName // v0.10.2540
 }
 
 // wrapCodeReadHandlers — kod araçlarının handler'ları: BAŞARILI dönüş

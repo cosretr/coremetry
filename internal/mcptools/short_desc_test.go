@@ -104,7 +104,10 @@ const shortCatalogSimpleMaxBytes = 11500
 // (yalnız wiki bilgisi açık + DevOps bağlı kurulumda ödenir).
 // v0.10.1133 — + resolve_oracle_operation (~170 B; yalnız etkin Oracle kaynağı olan
 // kurulumda ödenir) → ~795 B, tavan 820 B. Koşulsuz katalog 9.1 KB'ta kaldı.
-const shortCatalogConditionalMaxBytes = 820
+// v0.10.2540 — + repo_overview (88 B; read_source_code ile aynı kurulumda,
+// yalnız kod turu / panel trace takibinde ödenir; taban 60 B olduğundan eski
+// tavana sığamazdı) → ~850 B, tavan 860 B.
+const shortCatalogConditionalMaxBytes = 860
 
 // TAMLIK — her tool'un kompakt metni olmalı. Yeni bir tool kompakt
 // açıklamasız gemiye giremez (mcp.Tool.ChatDescription() tam metne

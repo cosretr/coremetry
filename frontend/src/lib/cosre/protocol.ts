@@ -233,7 +233,7 @@ export function parseDataStatus(p: UIStreamPart): { text: string } | null {
 }
 
 /** v0.10.2102 — data-question kind kapalı kümesi (Go uistream.QuestionKinds). */
-export const QUESTION_KINDS = ['source', 'doc_or_entity', 'trace_synth', 'entity_pick', 'slot'] as const satisfies readonly CosreQuestionKind[];
+export const QUESTION_KINDS = ['source', 'doc_or_entity', 'trace_synth', 'entity_pick', 'slot', 'code_offer'] as const satisfies readonly CosreQuestionKind[];
 /** v0.10.2102 — seçenek tavanı (Go uistream.QuestionMaxOptions). */
 export const QUESTION_MAX_OPTIONS = 3;
 /** v0.10.2332 — `slot` (eksik tek alan) seçenek tavanı (Go uistream.QuestionSlotMaxOptions). */
@@ -263,8 +263,10 @@ export function parseDataQuestion(p: { type: string; data?: unknown }): CosreQue
     out.push({ id: o.id, label: o.label });
   }
   const chosen = p.data.chosen; // v0.10.2104 (D5) — arşivden; seçenek dışıysa yok sayılır
+  const subject = p.data.subject; // v0.10.2540 — code_offer servisi
   return { kind: kind as CosreQuestionKind, text, options: out, allowFree: allowFree === true,
-    ...(typeof chosen === 'string' && out.some(x => x.id === chosen) ? { chosen } : {}) };
+    ...(typeof chosen === 'string' && out.some(x => x.id === chosen) ? { chosen } : {}),
+    ...(typeof subject === 'string' && subject.trim() ? { subject: subject.trim() } : {}) };
 }
 
 /** v0.10.2101 — kart linkinin üst sınırı (api summaryCardMaxLinks). */

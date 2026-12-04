@@ -8,7 +8,7 @@ import { useConfirm } from '@/components/coremetry/Confirm';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { api } from '@/lib/api';
 import type { NotifyPolicy, NotifyReplayFamily, NotifyReplayReport, NotifyDigestItem } from '@/lib/types';
-import { enforceReadiness, holdLabel, parseDigestTimes, reductionPct } from '@/lib/notifyPolicyForm';
+import { enforceReadiness, holdLabel, parseDigestTimes, questionUrlError, reductionPct } from '@/lib/notifyPolicyForm';
 import { tsCompact } from '@/lib/utils';
 import { FlashBox, SettingsSection, humanize, useSettingsLoad, SettingsLoadError } from './shared';
 import { ProblemGraphMergeSection } from './ProblemGraphMergeSection';
@@ -107,9 +107,11 @@ export function NotifyPolicyTab() {
     setPol({ ...pol, impactFloors: { ...pol.impactFloors, [k]: Number(v) } });
   const parsedDigest = parseDigestTimes(digestRaw);
   const ready = enforceReadiness(replay);
+  const questionErr = questionUrlError(pol.questionChannelUrl ?? '');
 
   const save = async () => {
     if (parsedDigest.error) { setMsg({ kind: 'err', text: `Özet saatleri: ${parsedDigest.error}` }); return; }
+    if (questionErr) { setMsg({ kind: 'err', text: `Soru kanalı linki: ${questionErr}` }); return; }
     if (pol.mode === 'enforce') {
       const ok = await confirm({
         title: 'Enforce kipine geçilsin mi?',
@@ -126,7 +128,7 @@ export function NotifyPolicyTab() {
     }
     setBusy(true); setMsg(null);
     try {
-      const saved = await api.putNotifyPolicy({ ...pol, digestTimes: parsedDigest.times });
+      const saved = await api.putNotifyPolicy({ ...pol, digestTimes: parsedDigest.times, questionChannelUrl: (pol.questionChannelUrl ?? '').trim() });
       setPol(saved);
       setDigestRaw(saved.digestTimes.join(', '));
       setMsg({ kind: 'ok', text: `Kaydedildi — kip: ${saved.mode}. Tüm pod'lara ≤ 30 sn içinde yayılır.` });
@@ -182,6 +184,10 @@ export function NotifyPolicyTab() {
             'D3: aynı imza bu süre tekrar gitmez; öncelik yükselir, etki ≥ 2× ya da yüksek güvenli P1 ise gider.')}
           {num('“Problem değil” susturması (sa)', pol.noiseMuteHours, v => set('noiseMuteHours', Number(v)),
             'D5: işaret bildirimi bu süre susturur (varsayılan 168 = 7 gün); kalıcı gizleme yönetici işaretinde.')}
+          {/* v0.10.2540 — Problem bildirimlerinin sonunda "Sorularınız için Zoom kanalı" linki. */}
+          <Field label="Soru kanalı linki" type="url" value={pol.questionChannelUrl ?? ''} placeholder="https://…"
+            error={questionErr} hint="Problem bildirimlerinin sonuna “Sorularınız için Zoom kanalı” olarak eklenir; boşsa eklenmez."
+            onChange={e => set('questionChannelUrl', e.target.value)} />
         </div>
         <h3 className="mt-4 mb-2 text-[length:var(--fs-md)] font-semibold">Etki tabanları (D6 — “asla yalnız yüzde”)</h3>
         <div className={GRID}>

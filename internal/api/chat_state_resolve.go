@@ -135,7 +135,7 @@ func freshChatState(c ChatContext, now time.Time) (ChatContext, bool) {
 	if c.UpdatedAt <= 0 || now.Sub(time.Unix(0, c.UpdatedAt)) <= chatStateTTL {
 		return c, false
 	}
-	return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, Address: c.Address}, true
+	return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, Address: c.Address, CodeOffer: c.CodeOffer}, true
 }
 
 // resolveChatState — SAF çözücü.

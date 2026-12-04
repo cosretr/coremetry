@@ -104,7 +104,7 @@ var Toolsets = []Toolset{
 	{Name: ToolsetOracle, Source: "Oracle error log copy", Health: healthOracle,
 		Tools: []string{OracleOperationToolName}},
 	{Name: ToolsetDevOpsCode, Source: "Azure DevOps code search / repositories", Health: healthDevOpsCode,
-		Tools: []string{SearchCodeToolName, SourceCodeToolName}},
+		Tools: []string{SearchCodeToolName, SourceCodeToolName, RepoOverviewToolName}},
 	{Name: ToolsetDevOpsWiki, Source: "Azure DevOps wiki", Health: healthDevOpsWiki,
 		Tools: []string{WikiSearchToolName, WikiReadToolName}},
 	{Name: ToolsetKnowledge, Source: "runbooks / document RAG / static product guide", Health: healthKnowledge,

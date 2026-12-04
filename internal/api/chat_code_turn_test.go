@@ -140,7 +140,8 @@ func TestStandaloneWithoutCodePillHasNoCodeTools(t *testing.T) {
 		for _, mode := range []int{1, 2} {
 			got := run(mode, ext)
 			names := llmToolNames(got)
-			if hasToolName(names, mcptools.SourceCodeToolName) || hasToolName(names, mcptools.SearchCodeToolName) {
+			if hasToolName(names, mcptools.SourceCodeToolName) || hasToolName(names, mcptools.SearchCodeToolName) ||
+				hasToolName(names, mcptools.RepoOverviewToolName) { // v0.10.2540 — repo_overview aynı kapı
 				t.Fatalf("dış=%v devops=%d: hap kapalıyken kod aracı sunuldu: %v", ext, mode, names)
 			}
 			if llmSystem(got) != llmSystem(base) {
@@ -427,7 +428,8 @@ func TestCodeTurnToolsetFollowsLocalProfile(t *testing.T) {
 }
 
 // TestCodeTurnPromptDiffIsOnlyAddenda — hap açık / kapalı sistem mesajı farkı
-// YALNIZ iki ektir (read_source_code eki + kod turu eki).
+// YALNIZ eklerdir (read_source_code eki + v0.10.2540 repo_overview eki + kod
+// turu eki).
 func TestCodeTurnPromptDiffIsOnlyAddenda(t *testing.T) {
 	run := func(code bool) string {
 		llm := newLoopLLM(t, func(int, map[string]any) map[string]any { return answerMsg("tamam") })
@@ -438,9 +440,9 @@ func TestCodeTurnPromptDiffIsOnlyAddenda(t *testing.T) {
 		return llmSystem(llm.calls()[0])
 	}
 	off, on := run(false), run(true)
-	add := copilot.SourceCodeChatAddendum() + "\n\n" + copilot.CodeTurnAddendum() + "\n\n"
+	add := copilot.SourceCodeChatAddendum() + "\n\n" + copilot.RepoOverviewAddendum() + "\n\n" + copilot.CodeTurnAddendum() + "\n\n"
 	if strings.Count(on, add) != 1 || strings.Replace(on, add, "", 1) != off {
-		t.Fatal("hap açıkken sistem mesajındaki TEK fark iki ek olmalı (bayt kimliği)")
+		t.Fatal("hap açıkken sistem mesajındaki TEK fark üç ek olmalı (bayt kimliği)")
 	}
 	if !strings.HasSuffix(on, copilot.DataNotInstruction) {
 		t.Fatal("DataNotInstruction sonda kalmalı")

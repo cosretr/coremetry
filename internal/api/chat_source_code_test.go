@@ -369,21 +369,22 @@ func TestReadSourceCodeOfferedOnlyWithDevOpsAndPromptByteIdentical(t *testing.T)
 	if hasToolName(offNames, mcptools.SourceCodeToolName) || !hasToolName(onNames, mcptools.SourceCodeToolName) {
 		t.Fatalf("araç yalnız DevOps varken sunulmalı: off=%v", hasToolName(offNames, mcptools.SourceCodeToolName))
 	}
-	if len(onNames) != len(offNames)+1 {
-		t.Fatalf("DevOps varken tek ek araç bekleniyordu: %d vs %d", len(onNames), len(offNames))
+	// v0.10.2540 — repo_overview read_source_code ile AYNI kapıdan: iki ek araç.
+	if len(onNames) != len(offNames)+2 || !hasToolName(onNames, mcptools.RepoOverviewToolName) || hasToolName(offNames, mcptools.RepoOverviewToolName) {
+		t.Fatalf("DevOps varken iki ek araç (read_source_code + repo_overview) bekleniyordu: %d vs %d", len(onNames), len(offNames))
 	}
 	sysOff, sysOn := llmSystem(off), llmSystem(on)
 	if strings.Contains(sysOff, "read_source_code") {
 		t.Fatal("araç sunulmazken prompt eki var")
 	}
-	add := copilot.SourceCodeChatAddendum() + "\n\n"
+	add := copilot.SourceCodeChatAddendum() + "\n\n" + copilot.RepoOverviewAddendum() + "\n\n" // v0.10.2540
 	if strings.Count(sysOn, add) != 1 || strings.Replace(sysOn, add, "", 1) != sysOff {
 		t.Fatal("araç sunulunca sistem mesajındaki TEK fark ek olmalı (bayt-kimliği)")
 	}
 	if !strings.HasSuffix(sysOn, copilot.DataNotInstruction) || strings.Index(sysOn, add) > strings.Index(sysOn, strings.TrimSpace(copilot.SystemPromptChat())[:40]) {
 		t.Fatal("ek sohbet çekirdeğinin ÖNÜNDE, DataNotInstruction sonda olmalı")
 	}
-	onTools, _ := json.Marshal(dropTool(on["tools"].([]any), mcptools.SourceCodeToolName))
+	onTools, _ := json.Marshal(dropTool(dropTool(on["tools"].([]any), mcptools.SourceCodeToolName), mcptools.RepoOverviewToolName))
 	offTools, _ := json.Marshal(off["tools"])
 	if string(onTools) != string(offTools) {
 		t.Fatal("DevOps varken diğer araçların spec'i değişti")

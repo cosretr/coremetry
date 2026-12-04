@@ -101,7 +101,7 @@ var traceFollowUpKeepTools = map[string]bool{
 	"query_logs": true, "search_logs": true, "list_log_fields": true, "get_log_histogram": true,
 	"explain_log_spike": true, "find_trace_by_request_id": true, "log_patterns": true, "get_logs_for_trace": true,
 	// oracle / kod / wiki
-	mcptools.OracleOperationToolName: true, mcptools.SearchCodeToolName: true, mcptools.SourceCodeToolName: true,
+	mcptools.OracleOperationToolName: true, mcptools.SearchCodeToolName: true, mcptools.SourceCodeToolName: true, mcptools.RepoOverviewToolName: true,
 	mcptools.WikiSearchToolName: true, mcptools.WikiReadToolName: true,
 	// v2
 	"find_traces": true, "explain_trace": true, "endpoint_metrics": true, "get_log_anomalies": true,

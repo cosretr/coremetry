@@ -104,3 +104,33 @@ func TestNotifyViewPriorityMatchesInbox(t *testing.T) {
 		}
 	}
 }
+
+// TestNotifyPolicyQuestionChannelURLPut — v0.10.2540: soru kanalı linki aynı
+// admin ucundan yazılır (rol kapısı TestNotifyPolicyRoutesAdminGated); gövde
+// kayıtlının üstüne biner, kapı geçersiz şemayı reddeder, alan gönderilmezse
+// kayıtlı link korunur, audit satırı linki taşır.
+func TestNotifyPolicyQuestionChannelURLPut(t *testing.T) {
+	stored := chstore.DefaultNotifyPolicy()
+	got, err := decodeNotifyPolicyPut(stored, []byte(`{"questionChannelUrl":"https://zoom.example.test/j/1"}`))
+	if err != nil || chstore.ValidateNotifyPolicy(got) != nil || got.QuestionChannelURL != "https://zoom.example.test/j/1" {
+		t.Fatalf("geçerli link: %+v %v", got.QuestionChannelURL, err)
+	}
+	kept, err := decodeNotifyPolicyPut(got, []byte(`{"mode":"off"}`))
+	if err != nil || kept.QuestionChannelURL != "https://zoom.example.test/j/1" {
+		t.Fatalf("alan gönderilmeyince kayıtlı link korunmalı: %q", kept.QuestionChannelURL)
+	}
+	cleared, _ := decodeNotifyPolicyPut(got, []byte(`{"questionChannelUrl":""}`))
+	if cleared.QuestionChannelURL != "" || chstore.ValidateNotifyPolicy(cleared) != nil {
+		t.Fatalf("boş link silmeli: %q", cleared.QuestionChannelURL)
+	}
+	for _, bad := range []string{"javascript:alert(1)", "data:text/html,x", "zoom.example.test/j/1"} {
+		b, _ := decodeNotifyPolicyPut(stored, []byte(`{"questionChannelUrl":"`+bad+`"}`))
+		if chstore.ValidateNotifyPolicy(b) == nil {
+			t.Errorf("%q kabul edildi", bad)
+		}
+	}
+	src := readAPISourceNoComments(t, "notify_policy.go")
+	if !strings.Contains(src, `"questionChannelUrl":%q`) || !strings.Contains(src, "saved.QuestionChannelURL") {
+		t.Error("audit ayrıntısı soru kanalı linkini taşımalı")
+	}
+}

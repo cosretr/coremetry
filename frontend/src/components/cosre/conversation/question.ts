@@ -8,6 +8,7 @@
 //     metin, v0.10.2104 D5).
 import type { CosreQuestion } from '@/lib/types';
 import { parseDataQuestion } from '@/lib/cosre/protocol';
+import { t, type Lang } from '@/lib/i18n';
 
 type Part = { type: string; data?: unknown };
 
@@ -23,4 +24,24 @@ export function questionOf(parts: readonly Part[]): CosreQuestion | null {
 /** Kart tıkının bağlamı: son katman olarak clarifyOption. */
 export function withClarifyOption(base: Record<string, unknown> | undefined, id: string): Record<string, unknown> {
   return { ...(base ?? {}), clarifyOption: id };
+}
+
+/** v0.10.2540 — kod inceleme teklifinin (code_offer) arayüz dilindeki metni. */
+export interface CodeOfferText {
+  title: string;
+  detail: string;
+  /** Seçenek kimliği → görünen etiket (yes / no). */
+  labels: Record<string, string>;
+}
+
+/** SAF: code_offer kartının başlığı, açıklaması ve düğme etiketleri katalogdan
+ *  (`cosre.codeOffer.*`, "{service}" kartın öznesinden). Başka tür, öznesiz kart
+ *  ya da yüklenmemiş katalog → null (kart sunucunun metniyle çizilir). */
+export function codeOfferText(q: CosreQuestion, lang: Lang): CodeOfferText | null {
+  if (q.kind !== 'code_offer' || !q.subject) return null;
+  const keys = ['title', 'detail', 'yes', 'no'].map(k => `cosre.codeOffer.${k}`);
+  const vals = keys.map(k => t(k, lang));
+  if (vals.some((v, i) => v === keys[i])) return null;
+  const [title, detail, yes, no] = vals;
+  return { title, detail: detail.split('{service}').join(q.subject), labels: { yes, no } };
 }

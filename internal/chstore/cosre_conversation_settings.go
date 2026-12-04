@@ -223,6 +223,17 @@ func ValidCosreLinkCheck(v string) bool {
 	return v == CosreLinkCheckOff || v == CosreLinkCheckOn
 }
 
+// Kod inceleme teklifi (api/chat_code_offer.go; v0.10.2540).
+const (
+	CosreCodeOfferOff = "off"
+	CosreCodeOfferOn  = "on"
+)
+
+// ValidCosreCodeOffer — SAF: kapalı küme.
+func ValidCosreCodeOffer(v string) bool {
+	return v == CosreCodeOfferOff || v == CosreCodeOfferOn
+}
+
 // Olumsuz iddia denetimi (api/chat_answer_negclaim.go; chat-improvement
 // dilim 4, operatör kararı 3: önce yalnız kayıt).
 const (
@@ -425,6 +436,11 @@ type CosreConversation struct {
 	// değişir ya da sökülür (metni kalır). off | on; varsayılan on (alan yok,
 	// boş ya da bilinmeyen = on). off: cevap olayı bayt aynı.
 	LinkCheck string `json:"linkCheck"`
+	// CodeOffer — v0.10.2540 (operatör onayı 2026-12-04): bağımsız v2
+	// sohbetinde kural tabanlı "Kodu da inceleyeyim mi?" teklifi (api
+	// chat_code_offer.go). off | on; varsayılan on (alan yok, boş ya da
+	// bilinmeyen = on). off: teklif yok, akış bayt aynı.
+	CodeOffer string `json:"codeOffer"`
 	// NegativeClaim — v0.10.2535 (chat-improvement dilim 4): cevaptaki
 	// "hata / sorun / log yok" iddiası turun araç sonuçlarının kaynak
 	// durumuyla (boş, kısmi, kırpık, erişilemedi, hiç okunmadı) denetlenir.
@@ -610,6 +626,7 @@ func DefaultCosreConversation() CosreConversation {
 		ToolRetry:       CosreArgFillOn,       // v0.10.2533 — dilim 5, varsayılan açık
 		DeadlineSummary: CosreArgFillOn,       // v0.10.2533 — dilim 5, varsayılan açık
 		LinkCheck:       CosreLinkCheckOn,     // v0.10.2535 — cevaptaki uygulama içi link denetimi varsayılan açık
+		CodeOffer:       CosreCodeOfferOn,     // v0.10.2540 — kod inceleme teklifi varsayılan açık
 		NegativeClaim:   CosreNegClaimShadow}  // v0.10.2535 — dilim 4: önce yalnız kayıt (karar 3)
 }
 
@@ -676,6 +693,9 @@ func SetCosreConversation(c CosreConversation) {
 	if !ValidCosreLinkCheck(c.LinkCheck) {
 		c.LinkCheck = CosreLinkCheckOn // v0.10.2533 — boş / geçersiz = varsayılan (on)
 	}
+	if !ValidCosreCodeOffer(c.CodeOffer) {
+		c.CodeOffer = CosreCodeOfferOn // v0.10.2540 — boş / geçersiz = varsayılan (on)
+	}
 	if !ValidCosreNegClaim(c.NegativeClaim) {
 		c.NegativeClaim = CosreNegClaimShadow // v0.10.2535 — boş / geçersiz = varsayılan (shadow)
 	}
@@ -720,6 +740,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		ToolRetry     string    `json:"toolRetry"`             // v0.10.2533 — yoksa / bilinmeyense varsayılan (on)
 		DeadlineSum   string    `json:"deadlineSummary"`       // v0.10.2533 — yoksa / bilinmeyense varsayılan (on)
 		LinkCheck     string    `json:"linkCheck"`             // v0.10.2533 — yoksa / bilinmeyense varsayılan (on)
+		CodeOffer     string    `json:"codeOffer"`             // v0.10.2540 — yoksa / bilinmeyense varsayılan (on)
 		NegClaim      string    `json:"negativeClaim"`         // v0.10.2535 — yoksa / bilinmeyense varsayılan (shadow)
 		VerifyRev     int       `json:"verificationRev"`
 		DefaultsRev   int       `json:"defaultsRev"`          // v0.10.2497 — yoksa 0 (eski kuşak)
@@ -822,6 +843,9 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	}
 	if ValidCosreLinkCheck(in.LinkCheck) {
 		out.LinkCheck = in.LinkCheck // v0.10.2533 — yok / geçersiz = varsayılan (on)
+	}
+	if ValidCosreCodeOffer(in.CodeOffer) {
+		out.CodeOffer = in.CodeOffer // v0.10.2540 — yok / geçersiz = varsayılan (on)
 	}
 	if ValidCosreNegClaim(in.NegClaim) {
 		out.NegativeClaim = in.NegClaim // v0.10.2535 — yok / geçersiz = varsayılan (shadow)

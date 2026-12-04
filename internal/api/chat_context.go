@@ -64,6 +64,10 @@ type ChatContext struct {
 	// kümesi DEĞİLDİR: Empty / çip / önsöz / get_context görmez, clear_context
 	// silmez; yalnız yeni konuşma (yeni kimlik) sıfırlar.
 	CodeSticky bool `json:"codeSticky,omitempty"`
+	// CodeOffer — v0.10.2540 (chat_code_offer.go): kod inceleme teklifi bu
+	// konuşmada çıktı mı / kabul edildi mi. CodeSticky gibi çalışma kümesi
+	// DEĞİL; clear_context ve durum TTL'i silmez, yalnız yeni konuşma sıfırlar.
+	CodeOffer *codeOfferMark `json:"codeOffer,omitempty"`
 	// Pending — v0.10.1571 (chat_clarify.go): CoSRE'nin düz metinle sorduğu ve
 	// cevabını bir SONRAKİ serbest metin turunda beklediği netleştirme sorusu.
 	// CodeSticky gibi çalışma kümesi DEĞİLDİR (Empty / çip / önsöz görmez);
@@ -359,7 +363,7 @@ func applyContextPatch(c ChatContext, patch map[string]any) (ChatContext, error)
 // clearContextFields — SAF: alan listesi boşsa hepsi.
 func clearContextFields(c ChatContext, fields []string) (ChatContext, error) {
 	if len(fields) == 0 {
-		return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending}, nil // v0.10.1465 — yapışkan kod işareti çalışma kümesi değil; v0.10.1571 — bekleyen soru da
+		return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, CodeOffer: c.CodeOffer}, nil // v0.10.1465 — yapışkan kod işareti çalışma kümesi değil; v0.10.1571 — bekleyen soru da
 	}
 	for _, f := range fields {
 		switch strings.TrimSpace(f) {

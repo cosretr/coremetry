@@ -1,7 +1,7 @@
 {
   "conditional/chat": {
-    "count": 81,
-    "sha256": "b97c187db8f19db2be1ab5470710ec214cf4f4e4fea322e8ad85450d8fafb8b1",
+    "count": 82,
+    "sha256": "a75bd9dd4bdab380a706f127f2519737d3e54a6ef21e1d78a8c6721d0b265fd5",
     "names": [
       "list_services",
       "list_teams",
@@ -54,6 +54,7 @@
       "get_exception_samples",
       "search_code",
       "read_source_code",
+      "repo_overview",
       "repo_lookup",
       "compare_baseline",
       "get_correlated_changes",
@@ -87,8 +88,8 @@
     ]
   },
   "conditional/chat_auto": {
-    "count": 81,
-    "sha256": "b97c187db8f19db2be1ab5470710ec214cf4f4e4fea322e8ad85450d8fafb8b1",
+    "count": 82,
+    "sha256": "a75bd9dd4bdab380a706f127f2519737d3e54a6ef21e1d78a8c6721d0b265fd5",
     "names": [
       "list_services",
       "list_teams",
@@ -141,6 +142,7 @@
       "get_exception_samples",
       "search_code",
       "read_source_code",
+      "repo_overview",
       "repo_lookup",
       "compare_baseline",
       "get_correlated_changes",
@@ -174,8 +176,8 @@
     ]
   },
   "conditional/chat_full": {
-    "count": 81,
-    "sha256": "b97c187db8f19db2be1ab5470710ec214cf4f4e4fea322e8ad85450d8fafb8b1",
+    "count": 82,
+    "sha256": "a75bd9dd4bdab380a706f127f2519737d3e54a6ef21e1d78a8c6721d0b265fd5",
     "names": [
       "list_services",
       "list_teams",
@@ -228,6 +230,7 @@
       "get_exception_samples",
       "search_code",
       "read_source_code",
+      "repo_overview",
       "repo_lookup",
       "compare_baseline",
       "get_correlated_changes",
@@ -261,8 +264,8 @@
     ]
   },
   "conditional/chat_simple": {
-    "count": 77,
-    "sha256": "ed24cd33457cf2d800ead9a856833c565a61654cb8dea59030c537e100b86ee4",
+    "count": 78,
+    "sha256": "a4ecc1af4a49064ac7c3b45f766e7089fdd08c4a8fa285dd255615e8e1b904c0",
     "names": [
       "list_services",
       "list_teams",
@@ -311,6 +314,7 @@
       "get_exception_samples",
       "search_code",
       "read_source_code",
+      "repo_overview",
       "repo_lookup",
       "compare_baseline",
       "get_correlated_changes",
@@ -349,8 +353,8 @@
     "names": null
   },
   "conditional/tool_list": {
-    "count": 82,
-    "sha256": "ce381f983a3e535e915719e91359aaef5c6d3c6d89d5ff5ed056f57f8f37f95d",
+    "count": 83,
+    "sha256": "c4c0a0ea18c72d84534e3e0a85715a7bfd62d7371fff50c810349d2c4b8366c0",
     "names": [
       "list_services",
       "list_teams",
@@ -403,6 +407,7 @@
       "get_exception_samples",
       "search_code",
       "read_source_code",
+      "repo_overview",
       "repo_lookup",
       "compare_baseline",
       "get_correlated_changes",
@@ -437,8 +442,8 @@
     ]
   },
   "conditional/v2": {
-    "count": 85,
-    "sha256": "f6d534f48b7b364a3c8d8ae5b732edc65282152b981209b1c4b0431b539b705c",
+    "count": 86,
+    "sha256": "a0c07c85f234320066888b5fd1d5ebf43218324f6ccb7e7aa9e9b292479d371b",
     "names": [
       "list_services",
       "list_teams",
@@ -488,6 +493,7 @@
       "get_exception_samples",
       "search_code",
       "read_source_code",
+      "repo_overview",
       "repo_lookup",
       "compare_baseline",
       "get_correlated_changes",
@@ -857,8 +863,8 @@
     "names": null
   },
   "zero/tool_list": {
-    "count": 82,
-    "sha256": "ce381f983a3e535e915719e91359aaef5c6d3c6d89d5ff5ed056f57f8f37f95d",
+    "count": 83,
+    "sha256": "c4c0a0ea18c72d84534e3e0a85715a7bfd62d7371fff50c810349d2c4b8366c0",
     "names": [
       "list_services",
       "list_teams",
@@ -911,6 +917,7 @@
       "get_exception_samples",
       "search_code",
       "read_source_code",
+      "repo_overview",
       "repo_lookup",
       "compare_baseline",
       "get_correlated_changes",

@@ -108,7 +108,7 @@ var v2ScopeExempt = map[string]string{
 	"get_db_health": scopeWhyFleet, "get_messaging_health": scopeWhyFleet, "get_correlated_changes": scopeWhyFleet,
 	"cluster_metric": scopeWhyFleet,
 
-	"search_code": scopeWhyKnowledge, "read_source_code": scopeWhyKnowledge, "search_knowledge": scopeWhyKnowledge,
+	"search_code": scopeWhyKnowledge, "read_source_code": scopeWhyKnowledge, RepoOverviewToolName: scopeWhyKnowledge, "search_knowledge": scopeWhyKnowledge,
 	"search_wiki": scopeWhyKnowledge, "read_wiki_page": scopeWhyKnowledge, "get_runbook": scopeWhyKnowledge,
 	"product_guide": scopeWhyKnowledge,
 

@@ -576,7 +576,8 @@ func TestDiscoveryToolsGroupedNearConsumers(t *testing.T) {
 	// v0.10.2449 — 75 → 80: endpoint_lookup / trace_where / repo_lookup / messaging_flow / downstream_calls (CoSRE endpoint, trace-nerede, repo, Kafka, aşağı bağımlılık soruları; salt okuma, REST eşi yok → MinRole ""; sohbet + dış MCP).
 	// v0.10.2453 — 80 → 81: dependency_path (çok-atlamalı bağımlılık yolu, taban kıyası, olası kaynak, etki alanı; salt okuma, REST eşi yok → MinRole ""; sohbet + dış MCP).
 	// v0.10.2465 — 81 → 82: traces_search (çıplak değer → cluster/env/namespace çözümü + Traces toplamları + deep link; salt okuma, REST eşi yok → MinRole ""; sohbet + dış MCP).
-	if len(tools) != 82 { // v0.10.944 — 57 → 60: list_log_fields / list_metric_labels / compare_periods (CoSRE araştırma asistanı; üçü de viewer, REST eşleri /api/logs/fields, /api/metrics label okumaları ve servis RED kıyası kapısız)
+	// v0.10.2540 — 82 → 83: repo_overview (kod turunun depo özeti; koşullu + YALNIZ sohbet — dış MCP'de kayıtlı değil, chatOnlyTools; salt okuma).
+	if len(tools) != 83 { // v0.10.944 — 57 → 60: list_log_fields / list_metric_labels / compare_periods (CoSRE araştırma asistanı; üçü de viewer, REST eşleri /api/logs/fields, /api/metrics label okumaları ve servis RED kıyası kapısız)
 		t.Errorf("katalog %d tool — sayı değiştiyse tools.go başlığındaki sayım yorumunu, "+
 			"api/mcp_authz_test.go'daki duruş notunu ve docs/runbooks/mcp-claude-code.md'yi de güncelle", len(tools))
 	}

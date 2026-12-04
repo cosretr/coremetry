@@ -59,4 +59,32 @@ describe('NotifyPolicyTab', () => {
     expect(dlg?.textContent).toContain('Replay sonucu yok');
     expect(m.put).not.toHaveBeenCalled();
   });
+
+  // v0.10.2540 — soru kanalı linki: tek alan, geçersiz şema kaydı durdurur,
+  // geçerli link PUT gövdesinde (kırpılmış) gider.
+  it('soru kanalı linki alanı doğrular ve kaydeder', async () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => { root!.render(<MemoryRouter><ConfirmGate><NotifyPolicyTab /></ConfirmGate></MemoryRouter>); });
+    await settle();
+    const label = [...host.querySelectorAll('label')].find(l => l.textContent?.includes('Soru kanalı linki'));
+    expect(label).toBeTruthy();
+    const input = host.querySelector('input[type="url"]') as HTMLInputElement;
+    expect(input.value).toBe('');
+    const type = async (v: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const save = () => [...host!.querySelectorAll('button')].find(b => b.textContent === 'Kaydet')!;
+    await type('javascript:alert(1)');
+    expect(host.textContent).toContain('http:// ya da https:// ile başlayan tam adres olmalı');
+    await act(async () => { save().click(); });
+    expect(m.put).not.toHaveBeenCalled();
+    await type(' https://zoom.example.test/j/1 ');
+    await act(async () => { save().click(); });
+    await settle();
+    expect(m.put).toHaveBeenCalledTimes(1);
+    expect((m.put.mock.calls[0][0] as NotifyPolicy).questionChannelUrl).toBe('https://zoom.example.test/j/1');
+  });
 });

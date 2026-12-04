@@ -100,7 +100,7 @@ func (s *Server) routeSensitiveStep(ctx context.Context, kind copilot.SensitiveK
 // gövdesi taşır mı (read_source_code, search_code parçaları, search_wiki
 // parçaları, read_wiki_page).
 func isSensitiveChatTool(name string) bool {
-	return name == mcptools.SourceCodeToolName || name == mcptools.SearchCodeToolName || isWikiTool(name)
+	return name == mcptools.SourceCodeToolName || name == mcptools.SearchCodeToolName || name == mcptools.RepoOverviewToolName || isWikiTool(name)
 }
 
 // sensitiveChatKind — SAF: katalogdaki hassas araçların türü ("" = yok).
@@ -108,7 +108,7 @@ func sensitiveChatKind(tools []mcp.Tool) copilot.SensitiveKind {
 	var k copilot.SensitiveKind
 	for _, t := range tools {
 		switch {
-		case t.Name == mcptools.SourceCodeToolName || t.Name == mcptools.SearchCodeToolName:
+		case t.Name == mcptools.SourceCodeToolName || t.Name == mcptools.SearchCodeToolName || t.Name == mcptools.RepoOverviewToolName:
 			if k == "" {
 				k = copilot.SensitiveCode
 			} else if k == copilot.SensitiveWiki {

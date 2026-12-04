@@ -445,6 +445,24 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if chip := chatContextChipTR(cst.ctx); chip != "" {
 		emit("step", map[string]string{"label": chip})
 	}
+	// v0.10.2540 — kod inceleme teklifinin cevabı (chat_code_offer.go), her
+	// kademeden ÖNCE: "Hayır" LLM'siz biter; "Evet" önceki soruyu context.code
+	// ile yeniden yürütür. Onaylı konuşmanın her turu hap açık gibi koşar —
+	// karar yine decideCodeTurn'den geçer (yeni gevşek yol yok).
+	if evm == nil && !apCont.on {
+		if cr := s.chatCodeOfferReply(ctx, emit, &req, cst); cr.handled {
+			cspan.tier("clarify", true)
+			emit("done", map[string]bool{"ok": true})
+			return
+		}
+		if !req.Context.Code && codeOfferOptIn(cst) {
+			req.Context.Code = true
+			ct = s.chatCodeTurn(ctx, req, c, false)
+			if label := ct.stepLabel(false); !ct.On && label != "" {
+				emit("step", map[string]string{"label": label})
+			}
+		}
+	}
 	// v0.10.2324 — konuşma durumu (chat_state.go): yalnız v2 + cosre_conversation.state;
 	// kapalıyken nil ve aşağıdaki her kanca no-op (bayt aynı).
 	var stt *chatStateTurn
@@ -483,6 +501,17 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		cspan.tier("step-redirect", rok)
 		emit("done", map[string]bool{"ok": rok})
 		return
+	}
+	// v0.10.2540 — kod inceleme teklifi (chat_code_offer.go): açık kod isteği +
+	// tek ekran servisi → LLM'siz teklif; yoksa cevabın ardından kural tabanlı
+	// teklif. Ayar kapalıyken / koşul tutmazken emit ve ctx aynen.
+	if !apCont.on {
+		if s.chatCodeOfferExplicit(ctx, emit, &req, c, cst, evm != nil, codeSticky) {
+			cspan.tier("clarify", true)
+			emit("done", map[string]bool{"ok": true})
+			return
+		}
+		emit, ctx = s.beginCodeOfferTurn(ctx, emit, &req, c, cst, xch, evm != nil, codeSticky)
 	}
 	// v0.10.2497 — döngü-önce tur kipi kararı (chat_loop_first.go): ayar kapalıyken
 	// sıfır değer, hiçbir okuma yok, akış aynen. Derin, kod turu, yapışkan kod,
@@ -1477,6 +1506,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	evm.stubLoopHandlers(byName)
 	// v0.10.2493 — C6: kapalı → nil, byName aynen (chat_parallel_tools.go).
 	ptools := newParallelTools(parallelToolsOn(evm), byName, toolSchemas, extNames, apGated)
+	wrapCodeOfferScope(ctx, byName)   // v0.10.2540 — teklifin servis toplayıcısı (chat_code_offer.go); yoksa dokunmaz
 	wrapTraceSearchScope(ctx, byName) // v0.10.2294 — trace takibi: YALNIZ search_code besler (dikişin üstünde: testin sahte sonucu da)
 	// v0.10.1465 — başarılı kod okuması konuşmayı yapışkan yapar (trace takibi dahil).
 	wrapCodeReadHandlers(byName, func() { noteCodeRead(cst, emit) })

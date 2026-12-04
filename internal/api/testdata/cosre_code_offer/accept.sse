@@ -1,0 +1,70 @@
+data: {"messageId":"<messageId>","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"dynamic":true,"toolCallId":"s1","toolName":"clarify_reply","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"argsText":"{\"kind\":\"code_offer\",\"reply\":\"yes\"}"},"toolCallId":"s1","toolName":"clarify_reply","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":131,"ok":true,"preview":"bekleyen soru (code_offer): orders-api neden yavaş?\ncevap: yes — özgün soru kod turu olarak yeniden cevaplanıyor (orders-api)","truncated":false},"toolCallId":"s1","type":"tool-output-available"}
+
+data: {"data":{"bytes":131,"kind":"text","ok":true,"text":"bekleyen soru (code_offer): orders-api neden yavaş?\ncevap: yes — özgün soru kod turu olarak yeniden cevaplanıyor (orders-api)","tool":"clarify_reply"},"id":"s1","type":"data-tool-result"}
+
+data: {"data":{"i":2,"label":"Kod okuma: default"},"id":"s2","type":"data-step"}
+
+data: {"data":{"locked":true},"id":"code-lock","type":"data-code-lock"}
+
+data: {"data":{"i":3,"label":"ekran bağlamı: orders-api"},"id":"s3","type":"data-step"}
+
+data: {"data":{"count":0,"reason":"no_identity","unscoped":true},"id":"scope","type":"data-scope"}
+
+data: {"data":{"i":4,"label":"araştırma bütçesi: 8 araç · 5 tur"},"id":"s4","type":"data-step"}
+
+data: {"data":{"executed":0,"exhausted":false,"maxCalls":8,"maxRounds":5,"roundsUsed":0,"skipped":0,"slotsUsed":0},"id":"budget","type":"data-budget"}
+
+data: {"data":{"text":"Araçları çalıştırıyorum…"},"id":"n1","type":"data-narration"}
+
+data: {"dynamic":true,"toolCallId":"s5","toolName":"repo_overview","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"args":{"service":"orders-api"},"argsText":"{\"service\":\"orders-api\"}"},"toolCallId":"s5","toolName":"repo_overview","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":802,"durationMs":0,"ok":true,"preview":"depo özeti: orders-api · release (dal) · 2 kaynak dosya · servis: orders-api\nözet yalnız modele gider — tarayıcıya gönderilmez","sources":[{"detail":"orders-api · release (dal) · 2 kaynak dosya","source":"code","state":"ok"}],"truncated":false},"toolCallId":"s5","type":"tool-output-available"}
+
+data: {"data":{"bytes":802,"duration_ms":0,"kind":"text","ok":true,"text":"depo özeti: orders-api · release (dal) · 2 kaynak dosya · servis: orders-api\nözet yalnız modele gider — tarayıcıya gönderilmez","tool":"repo_overview"},"id":"s5","type":"data-tool-result"}
+
+data: {"data":{"text":"Araçları çalıştırıyorum…"},"id":"n2","type":"data-narration"}
+
+data: {"dynamic":true,"toolCallId":"s6","toolName":"read_source_code","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"args":{"context_lines":5,"file":"ChargeHandler.java","line":120,"service":"orders-api"},"argsText":"{\"service\":\"orders-api\",\"file\":\"ChargeHandler.java\",\"line\":120,\"context_lines\":5}"},"toolCallId":"s6","toolName":"read_source_code","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":1348,"durationMs":0,"ok":true,"preview":"src/main/java/com/example/cards/ChargeHandler.java:115-125 · release (dal)\ndepo: orders-api · servis: orders-api · 300 satır · dal — çalışan sürüm bilinmiyor\nkod içeriği yalnız modele gider — tarayıcıya gönderilmez","sources":[{"detail":"src/main/java/com/example/cards/ChargeHandler.java:115-125 · release (dal)","source":"code","state":"ok"}],"truncated":false},"toolCallId":"s6","type":"tool-output-available"}
+
+data: {"data":{"bytes":1348,"duration_ms":0,"kind":"text","ok":true,"text":"src/main/java/com/example/cards/ChargeHandler.java:115-125 · release (dal)\ndepo: orders-api · servis: orders-api · 300 satır · dal — çalışan sürüm bilinmiyor\nkod içeriği yalnız modele gider — tarayıcıya gönderilmez","tool":"read_source_code"},"id":"s6","type":"data-tool-result"}
+
+data: {"id":"t1","type":"text-start"}
+
+data: {"delta":"ChargeHandler ödeme defterine yazarken zaman aşımı koymuyor (src/main/java/com/example/cards/ChargeHandler.java:120).","id":"t1","type":"text-delta"}
+
+data: {"data":{"i":7,"label":"Kaynak: repo_overview, read_source_code (2 araç)"},"id":"s7","type":"data-step"}
+
+data: {"id":"t1","type":"text-end"}
+
+data: {"data":{"textId":"t1"},"transient":true,"type":"data-reset"}
+
+data: {"id":"t2","type":"text-start"}
+
+data: {"delta":"ChargeHandler ödeme defterine yazarken zaman aşımı koymuyor (src/main/java/com/example/cards/ChargeHandler.java:120).","id":"t2","type":"text-delta"}
+
+data: {"id":"t2","type":"text-end"}
+
+data: {"messageMetadata":{"callId":"<callId>","exchangeId":"<exchangeId>"},"type":"message-metadata"}
+
+data: {"data":{"calls":2,"elapsed_ms":0,"reason":"stop","rounds":3},"id":"stop","type":"data-stop"}
+
+data: {"type":"finish-step"}
+
+data: {"finishReason":"stop","type":"finish"}
+
+data: [DONE]
+

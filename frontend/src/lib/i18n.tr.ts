@@ -1349,6 +1349,11 @@ export const TR: Record<string, string> = {
   'cosre.next.top_errors.ask': 'en çok hata veren servisler hangileri?',
   'cosre.next.trace_logs': 'Bu trace\'in logları',
   'cosre.next.trace_logs.ask': '{subject} trace\'inin loglarını göster',
+  // v0.10.2540 — kod inceleme teklifi (api chat_code_offer.go; QuestionCard code_offer)
+  'cosre.codeOffer.title': 'Kodu da inceleyeyim mi?',
+  'cosre.codeOffer.detail': '{service} deposunu okurum; bu konuşma yerel modelde kalır',
+  'cosre.codeOffer.yes': 'Evet, incele',
+  'cosre.codeOffer.no': 'Hayır',
   'cosre.cap.aria':             'CoSRE neler yapabilir',
   'cosre.cap.tryHint':          'Kutuya örnek bir soru yazar — düzenleyip gönder',
   // v0.10.1368 (operatör: "wiki cache refresh nasıl yapılır var ama düzgün çalışmıyor") — örnek

@@ -12,7 +12,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QUESTION_KINDS, parseDataQuestion } from '@/lib/cosre/protocol';
 import type { CosreQuestion } from '@/lib/types';
 import { QuestionCard } from './QuestionCard';
-import { questionOf, withClarifyOption } from './question';
+import { codeOfferText, questionOf, withClarifyOption } from './question';
+import { expectNoAxeViolations } from '@/test/axe';
 
 const Q: CosreQuestion = { kind: 'source', text: 'Coremetry mi wiki mi?', allowFree: true, options: [
   { id: 'telemetri', label: 'Telemetri' }, { id: 'wiki', label: 'Wiki' },
@@ -102,5 +103,56 @@ describe('QuestionCard', () => {
     const btns = [...el.querySelectorAll<HTMLButtonElement>('[data-question-option]')];
     expect(btns.every(b => b.disabled)).toBe(true);
     expect(btns.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  });
+});
+
+// v0.10.2540 — kod inceleme teklifi (api chat_code_offer.go): soru cevabın
+// metninde değil, yalnız kartta; başlık / açıklama / düğmeler katalogdan.
+const OFFER: CosreQuestion = { kind: 'code_offer', subject: 'orders-api', allowFree: true,
+  text: 'Kodu da inceleyeyim mi? orders-api deposunu okurum; bu konuşma yerel modelde kalır.',
+  options: [{ id: 'yes', label: 'Evet, incele' }, { id: 'no', label: 'Hayır' }] };
+
+describe('code_offer', () => {
+  it('parseDataQuestion öznesini taşır', () => {
+    expect(parseDataQuestion({ type: 'data-question', data: { ...OFFER } })).toEqual(OFFER);
+    const { subject: _s, ...noSubject } = OFFER;
+    expect(parseDataQuestion({ type: 'data-question', data: { ...noSubject, subject: 7 } })).toEqual(noSubject);
+  });
+  it('codeOfferText: TR + EN katalog, özne yer tutucusu; öznesiz / başka tür null', () => {
+    expect(codeOfferText(OFFER, 'tr')).toEqual({ title: 'Kodu da inceleyeyim mi?',
+      detail: 'orders-api deposunu okurum; bu konuşma yerel modelde kalır', labels: { yes: 'Evet, incele', no: 'Hayır' } });
+    const en = codeOfferText(OFFER, 'en');
+    expect(en?.title).toBe('Shall I review the code too?');
+    expect(en?.detail).toContain('orders-api');
+    expect(en?.labels).toEqual({ yes: 'Yes, review it', no: 'No' });
+    expect(codeOfferText({ ...OFFER, subject: undefined }, 'tr')).toBeNull();
+    expect(codeOfferText(Q, 'tr')).toBeNull();
+  });
+  it('kart görünür: başlık + açıklama + Evet / Hayır; tık görünen etiketi verir; axe temiz', async () => {
+    const onAnswer = vi.fn();
+    const el = await draw(<QuestionCard question={OFFER} onAnswer={onAnswer} />);
+    expect(el.querySelector('[data-cosre-question="code_offer"]')).not.toBeNull();
+    // Sohbet yüzeyinin sabit dili (COSRE_LANG = tr): arayüz dili EN olsa da kart, çevresindeki
+    // Türkçe adım / düğme metinleriyle aynı dilde çizilir (tarayıcıda EN çıktığı görüldü, v0.10.2540).
+    const shown = codeOfferText(OFFER, 'tr')!;
+    expect(el.textContent).toContain(shown.title);
+    expect(el.textContent).not.toContain(codeOfferText(OFFER, 'en')!.title);
+    expect(el.textContent).toContain(shown.detail);
+    expect(el.textContent).not.toContain(OFFER.text);
+    const btns = [...el.querySelectorAll<HTMLButtonElement>('[data-question-option]')];
+    expect(btns.map(b => b.dataset.questionOption)).toEqual(['yes', 'no']);
+    expect(btns.map(b => b.textContent)).toEqual([shown!.labels.yes, shown!.labels.no]);
+    await act(async () => { btns[0].click(); });
+    expect(onAnswer).toHaveBeenCalledWith({ id: 'yes', label: btns[0].textContent });
+    await act(async () => { btns[1].click(); });
+    expect(onAnswer).toHaveBeenLastCalledWith({ id: 'no', label: btns[1].textContent });
+    await expectNoAxeViolations(el);
+  });
+  it('cevaplanmış teklif pasif (konuşma başına bir kez: yeniden tıklanamaz)', async () => {
+    const el = await draw(<QuestionCard question={OFFER} chosen="no" />);
+    const btns = [...el.querySelectorAll<HTMLButtonElement>('[data-question-option]')];
+    expect(btns.every(b => b.disabled)).toBe(true);
+    expect(btns.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    await expectNoAxeViolations(el);
   });
 });

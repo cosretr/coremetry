@@ -26,6 +26,9 @@ type questionPayload struct {
 	Text      string           `json:"text"`
 	Options   []questionOption `json:"options"`
 	AllowFree bool             `json:"allowFree"`
+	// Subject — v0.10.2540: kartın öznesi (code_offer: servis adı); önyüz
+	// katalog metnindeki {service} yer tutucusunu bununla doldurur.
+	Subject string `json:"subject,omitempty"`
 }
 
 // clarifyQuestion — SAF (v0.10.2102, D2): bekleyen soru türünün kartı. text

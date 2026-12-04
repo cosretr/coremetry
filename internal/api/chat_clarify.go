@@ -84,6 +84,10 @@ func pendingAskValid(p *chatPendingAsk, now time.Time) bool {
 		if strings.TrimSpace(p.TraceID) == "" || strings.TrimSpace(p.Fingerprint) == "" {
 			return false
 		}
+	case pendingKindCodeOffer: // v0.10.2540 (chat_code_offer.go) — özgün soru + servis
+		if strings.TrimSpace(p.Question) == "" || strings.TrimSpace(p.Entity) == "" {
+			return false
+		}
 	case pendingKindSlot: // v0.10.2332 (chat_answer_slot.go)
 		if strings.TrimSpace(p.Question) == "" || len(p.Options) < 2 || len(p.Options) > 4 {
 			return false

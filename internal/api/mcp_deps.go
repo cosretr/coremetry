@@ -84,7 +84,9 @@ func (s *Server) mcpDeps() mcptools.Deps {
 		// v0.10.1050 — read_source_code (chat_source_code.go); DevOps yoksa nil →
 		// araç sohbete sunulmaz. Dış MCP'de araç hiç kayıtlı değil (chatOnlyTools).
 		SourceCode: s.sourceCodeReaderOrNil(),
-		CodeSearch: s.codeSearcherOrNil(), // v0.10.1208 — search_code
+		// v0.10.2540 — repo_overview: read_source_code ile aynı koşul (chat_repo_overview.go).
+		RepoOverview: s.repoOverviewReaderOrNil(),
+		CodeSearch:   s.codeSearcherOrNil(), // v0.10.1208 — search_code
 		// v0.10.2482 — explain_trace anlatım eki (mcp_trace_narrative.go; bolumlu → gövde aynen).
 		TraceNarrative: mcpTraceNarrativeSource{s},
 		// v0.10.1122 — search_wiki / read_wiki_page (chat_wiki.go); wiki kapalı ya

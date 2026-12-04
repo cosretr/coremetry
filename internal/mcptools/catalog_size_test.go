@@ -35,8 +35,11 @@ import (
 const (
 	// chatCatalogFullTools / Bytes — v1 sohbet kataloğu, koşullu bağımlılıklar
 	// dolu (kod, kod arama, wiki, Oracle), araç seti full.
-	chatCatalogFullTools = 81
-	chatCatalogFullBytes = 67353
+	// v0.10.2540 — + repo_overview (81 → 82 araç, +296 B): yalnız açık kod
+	// turunda / panel trace takibinde sunulur (sourceCodeToolsFor), bağımsız
+	// sohbetin hapsız turunda katalogda YOK.
+	chatCatalogFullTools = 82
+	chatCatalogFullBytes = 67649
 	// chatCatalogV2ExtraTools / Bytes — v2 döngüsünün eklediği araçlar (7 yeni
 	// + search_logs'un yerine geçen 1).
 	chatCatalogV2ExtraTools = 8
@@ -46,14 +49,14 @@ const (
 	// aracı (search_traces, query_metric, list_metric_labels) = 85; açıklama
 	// 13.215 + şema 56.516 B. Audit'in "≈88 araç / ≈76 KB" satırı gizlenenleri
 	// ve yerine geçen search_logs'u düşmeden toplamıştı.
-	chatCatalogV2ViewTools = 85
-	chatCatalogV2ViewBytes = 69731
+	chatCatalogV2ViewTools = 86    // v0.10.2540 — + repo_overview
+	chatCatalogV2ViewBytes = 70027 // v0.10.2540 — +296 B
 	// chatCatalogGuided* — v0.10.2493 (audit C3): aynı kataloglar
 	// toolDescriptions=v2 açıklamasıyla (ChatCatalogSizeGuided). Yalnız ayar
 	// açıkken modele gider; v1 pinleri yukarıda DEĞİŞMEDEN kalır. Büyüme =
 	// araç başına "\nUse when: …\nNot for: …" iki satırı.
-	chatCatalogGuidedFullBytes   = 78530
-	chatCatalogGuidedV2ViewBytes = 81418
+	chatCatalogGuidedFullBytes   = 78975 // v0.10.2540 — + repo_overview (+445 B)
+	chatCatalogGuidedV2ViewBytes = 81863 // v0.10.2540 — + repo_overview (+445 B)
 )
 
 func TestChatCatalogSizeRatchet(t *testing.T) {

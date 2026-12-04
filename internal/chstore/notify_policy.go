@@ -110,8 +110,12 @@ type NotifyPolicy struct {
 	// Template — v0.10.1532 (R4, D9): "tr" | "legacy"; "" = varsayılan (tr).
 	Template     string             `json:"template,omitempty"`
 	ImpactFloors NotifyImpactFloors `json:"impactFloors"`
-	UpdatedBy    string             `json:"updatedBy,omitempty"`
-	UpdatedAt    int64              `json:"updatedAt,omitempty"`
+	// QuestionChannelURL — v0.10.2540 (operatör 2026-12-04): Problem
+	// bildirimlerinin sonuna "Sorularınız için Zoom kanalı" katılım linki.
+	// "" = satır yok (bildirimler bayt bayt eski). Sır değil.
+	QuestionChannelURL string `json:"questionChannelUrl,omitempty"`
+	UpdatedBy          string `json:"updatedBy,omitempty"`
+	UpdatedAt          int64  `json:"updatedAt,omitempty"`
 }
 
 // DefaultNotifyPolicy — varsayılan: GÖLGE.
@@ -202,6 +206,9 @@ func ValidateNotifyPolicy(p NotifyPolicy) error {
 	if f.TrafficDropPct < 0 || f.TrafficDropPct > 100 {
 		return fmt.Errorf("impactFloors.trafficDropPct must be between 0 and 100")
 	}
+	if err := ValidateQuestionChannelURL(p.QuestionChannelURL); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -247,6 +254,10 @@ func NormalizeNotifyPolicy(p NotifyPolicy) NotifyPolicy {
 	}
 	if p.ImpactFloors == (NotifyImpactFloors{}) {
 		p.ImpactFloors = d.ImpactFloors
+	}
+	p.QuestionChannelURL = strings.TrimSpace(p.QuestionChannelURL)
+	if ValidateQuestionChannelURL(p.QuestionChannelURL) != nil {
+		p.QuestionChannelURL = "" // bozuk kayıt satır üretmez
 	}
 	return p
 }

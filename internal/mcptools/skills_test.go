@@ -88,7 +88,7 @@ var skillSizePins = map[string][2]int{
 	"core+changes":   {17, 14360},
 	"core+topology":  {22, 16085},
 	"core+problems":  {24, 17548},
-	"core+knowledge": {20, 14075},
+	"core+knowledge": {21, 14371}, // v0.10.2540 — + repo_overview
 }
 
 func skillSetSize(u map[string]mcp.Tool, set map[string]bool) CatalogSize {

@@ -9525,7 +9525,7 @@ export interface CosreEndpointPick {
 }
 
 /** v0.10.2102 — data-question kind kapalı kümesi (Go uistream.QuestionKinds). */
-export type CosreQuestionKind = 'source' | 'doc_or_entity' | 'trace_synth' | 'entity_pick' | 'slot'; // v0.10.2139 entity_pick; v0.10.2332 slot
+export type CosreQuestionKind = 'source' | 'doc_or_entity' | 'trace_synth' | 'entity_pick' | 'slot' | 'code_offer'; // v0.10.2139 entity_pick; v0.10.2332 slot; v0.10.2540 code_offer
 
 /** v0.10.2102 — CoSRE v2 kapalı netleştirme sorusu (data-question; api chat_question.go).
  *  text = akıştaki düz metin sorunun aynısı; options ≤3, id = sunucunun cevap sınıfı. */
@@ -9536,6 +9536,8 @@ export interface CosreQuestion {
   allowFree: boolean;
   /** v0.10.2104 (D5) — arşivden: seçilen seçeneğin kimliği (pasif kartın işareti). */
   chosen?: string;
+  /** v0.10.2540 — kartın öznesi (code_offer: servis adı; katalogdaki {service}). */
+  subject?: string;
 }
 
 /** v0.10.2101 — CoSRE v2 kısa özet + link kartı: data-links'in opsiyonel
@@ -9701,6 +9703,8 @@ export interface CosreConversationSettings {
   toolRetry?: 'off' | 'on';
   deadlineSummary?: 'off' | 'on';
   linkCheck?: 'off' | 'on';
+  /** v0.10.2540 — kod inceleme teklifi (api chat_code_offer.go); yok = on. */
+  codeOffer?: 'off' | 'on';
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -13469,6 +13473,8 @@ export interface NotifyPolicy {
   noiseMuteHours: number;
   template?: 'tr' | 'legacy';
   impactFloors: NotifyImpactFloors;
+  /** v0.10.2540 — Problem bildirimlerinin sonundaki soru kanalı linki; boş = satır yok. */
+  questionChannelUrl?: string;
   updatedBy?: string;
   updatedAt?: number;
 }

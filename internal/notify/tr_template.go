@@ -318,6 +318,11 @@ func trTechLine(p chstore.Problem) string {
 
 // buildEmailBodyTR — düz metin parça (Türkçe standart).
 func (n *Notifier) buildEmailBodyTR(v *alertView, p chstore.Problem, rc *chstore.RootCauseHypothesis, ignore string) string {
+	return n.buildEmailBodyTRQ(v, p, rc, ignore, "")
+}
+
+// buildEmailBodyTRQ — v0.10.2540: q = soru kanalı linki (boş = satır yok).
+func (n *Notifier) buildEmailBodyTRQ(v *alertView, p chstore.Problem, rc *chstore.RootCauseHypothesis, ignore, q string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n%s\n\n", trHeadLine(v, p), v.Std.Headline)
 	for _, f := range n.trFields(v, p) {
@@ -341,6 +346,9 @@ func (n *Notifier) buildEmailBodyTR(v *alertView, p chstore.Problem, rc *chstore
 		fmt.Fprintf(&b, "Dedektör notu: %s\n", d)
 	}
 	b.WriteString(n.kindFooterText(chstore.ProblemNotifyKind(p)))
+	if q != "" { // v0.10.2540
+		b.WriteString(questionLineText(q) + "\n")
+	}
 	if sum := strings.TrimSpace(p.AISummary); sum != "" {
 		fmt.Fprintf(&b, "\nAI kök-sebep yorumu:\n%s\n", sum)
 	}
@@ -370,6 +378,11 @@ func lifeColor(v *alertView, p chstore.Problem) string {
 // ile aynı: iç içe tablolar, dolgu <td>'de, <a> yalnız renk taşır, her dinamik
 // alan kaçışlı.
 func (n *Notifier) buildEmailHTMLTR(v *alertView, p chstore.Problem, rc *chstore.RootCauseHypothesis, ignore string) string {
+	return n.buildEmailHTMLTRQ(v, p, rc, ignore, "")
+}
+
+// buildEmailHTMLTRQ — v0.10.2540: q = soru kanalı linki (boş = satır yok).
+func (n *Notifier) buildEmailHTMLTRQ(v *alertView, p chstore.Problem, rc *chstore.RootCauseHypothesis, ignore, q string) string {
 	esc := html.EscapeString
 	const font = `font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif`
 	row := func(label, value string) string {
@@ -446,7 +459,8 @@ func (n *Notifier) buildEmailHTMLTR(v *alertView, p chstore.Problem, rc *chstore
 	}
 	b.WriteString(`</td></tr></table>`)
 	b.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="` + font + `;padding:12px 0 0;font-size:11px;color:#9ca3af" align="center">Coremetry problem bildirimi · öneriler bilgi içindir, sistem hiçbir şeyi değiştirmez</td></tr>` +
-		`<tr><td style="` + font + `;padding:4px 0 0;font-size:11px;color:#9ca3af" align="center">` + n.kindFooterHTML(chstore.ProblemNotifyKind(p), font) + `</td></tr></table>`)
+		`<tr><td style="` + font + `;padding:4px 0 0;font-size:11px;color:#9ca3af" align="center">` + n.kindFooterHTML(chstore.ProblemNotifyKind(p), font) + `</td></tr>` +
+		questionRowHTML(q, font) + `</table>`)
 	b.WriteString(`</td></tr></table></body></html>`)
 	return b.String()
 }

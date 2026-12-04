@@ -1,0 +1,50 @@
+data: {"messageId":"<messageId>","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"data":{"i":1,"label":"ekran bağlamı: orders-api"},"id":"s1","type":"data-step"}
+
+data: {"data":{"count":0,"reason":"no_identity","unscoped":true},"id":"scope","type":"data-scope"}
+
+data: {"data":{"i":2,"label":"araştırma bütçesi: 8 araç · 5 tur"},"id":"s2","type":"data-step"}
+
+data: {"data":{"executed":0,"exhausted":false,"maxCalls":8,"maxRounds":5,"roundsUsed":0,"skipped":0,"slotsUsed":0},"id":"budget","type":"data-budget"}
+
+data: {"data":{"text":"Trace'lere bakıyorum…"},"id":"n1","type":"data-narration"}
+
+data: {"dynamic":true,"toolCallId":"s3","toolName":"find_traces","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"args":{"service":"orders-api"},"argsText":"{\"service\":\"orders-api\"}"},"toolCallId":"s3","toolName":"find_traces","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":114,"durationMs":0,"ok":true,"preview":"{\"traces\":[{\"durationMs\":2140,\"error\":false,\"service\":\"orders-api\",\"traceId\":\"0af7651916cd43dd8448eb211c80319c\"}]}","sources":[],"truncated":false},"toolCallId":"s3","type":"tool-output-available"}
+
+data: {"data":{"bytes":114,"duration_ms":0,"kind":"text","ok":true,"text":"{\"traces\":[{\"durationMs\":2140,\"error\":false,\"service\":\"orders-api\",\"traceId\":\"0af7651916cd43dd8448eb211c80319c\"}]}","tool":"find_traces"},"id":"s3","type":"data-tool-result"}
+
+data: {"id":"t1","type":"text-start"}
+
+data: {"delta":"orders-api yavaşlığı ödeme çağrısında bekleyen trace'lerde görünüyor.","id":"t1","type":"text-delta"}
+
+data: {"data":{"i":4,"label":"Kaynak: find_traces (1 araç)"},"id":"s4","type":"data-step"}
+
+data: {"id":"t1","type":"text-end"}
+
+data: {"data":{"textId":"t1"},"transient":true,"type":"data-reset"}
+
+data: {"id":"t2","type":"text-start"}
+
+data: {"delta":"orders-api yavaşlığı ödeme çağrısında bekleyen trace'lerde görünüyor.","id":"t2","type":"text-delta"}
+
+data: {"id":"t2","type":"text-end"}
+
+data: {"messageMetadata":{"callId":"<callId>","exchangeId":"<exchangeId>"},"type":"message-metadata"}
+
+data: {"data":{"allowFree":true,"kind":"code_offer","options":[{"id":"yes","label":"Evet, incele"},{"id":"no","label":"Hayır"}],"subject":"orders-api","text":"Kodu da inceleyeyim mi? orders-api deposunu okurum; bu konuşma yerel modelde kalır."},"id":"question","type":"data-question"}
+
+data: {"data":{"calls":1,"elapsed_ms":0,"reason":"stop","rounds":2},"id":"stop","type":"data-stop"}
+
+data: {"type":"finish-step"}
+
+data: {"finishReason":"stop","type":"finish"}
+
+data: [DONE]
+

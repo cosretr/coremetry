@@ -59,7 +59,7 @@
 //     doğru çağrının koşulu, orada kazanılan bayt yanlış argümanla
 //     harcanan bir tura değmez.
 //
-// Tool catalogue (82 tools · 12 toolsets — v0.10.2465 — 81 → 82: traces_search.go (çıplak değer → cluster/env/namespace çözümü + Traces toplamları + deep link; salt okuma, sohbet + MCP); v0.10.2453 — 80 → 81: dependency_path.go (çok-atlamalı bağımlılık yolu, taban kıyası, olası kaynak; salt okuma, sohbet + MCP); v0.10.2449 — 75 → 80: endpoint_lookup.go, trace_where.go, repo_lookup.go, flow_tools.go messaging_flow + downstream_calls (endpoint / trace-nerede / repo / Kafka / aşağı bağımlılık soruları; salt okuma, sohbet + MCP); CoSRE faz D — 74 → 75: compare_baseline.go (yalnız-MV taban kıyası + grafik bloğu; salt okuma, sohbet + MCP); v0.10.1434: kaynak bazlı gruplama + operatör aç/kapa
+// Tool catalogue (83 tools · 12 toolsets — v0.10.2540 — 82 → 83: repo_overview.go (kod turunun depo özeti; koşullu, YALNIZ sohbet — dış MCP'de yok); v0.10.2465 — 81 → 82: traces_search.go (çıplak değer → cluster/env/namespace çözümü + Traces toplamları + deep link; salt okuma, sohbet + MCP); v0.10.2453 — 80 → 81: dependency_path.go (çok-atlamalı bağımlılık yolu, taban kıyası, olası kaynak; salt okuma, sohbet + MCP); v0.10.2449 — 75 → 80: endpoint_lookup.go, trace_where.go, repo_lookup.go, flow_tools.go messaging_flow + downstream_calls (endpoint / trace-nerede / repo / Kafka / aşağı bağımlılık soruları; salt okuma, sohbet + MCP); CoSRE faz D — 74 → 75: compare_baseline.go (yalnız-MV taban kıyası + grafik bloğu; salt okuma, sohbet + MCP); v0.10.1434: kaynak bazlı gruplama + operatör aç/kapa
 // toolset.go'da, sayı DEĞİŞMEDİ; v0.10.1284 — 73 → 74: log_spike.go explain_log_spike (AI SRE Faz 1a,
 // log artışını ne açıklıyor: tepe tespiti + önceki pencereyle pod / seviye / desen payı kıyası; salt okuma, sohbet + MCP);
 // v0.10.1276 — 72 → 73: service_sweep.go service_health_sweep (CoSRE adım 7,
@@ -264,6 +264,9 @@ type Deps struct {
 	// v0.10.1050 — read_source_code okuyucusu (source_code.go; api/chat_source_code.go
 	// doldurur). nil = DevOps bağlantısı yok → ChatToolList aracı HİÇ sunmaz.
 	SourceCode SourceCodeReader
+	// v0.10.2540 — repo_overview okuyucusu (repo_overview.go; api/chat_repo_overview.go
+	// doldurur). nil = DevOps bağlantısı yok → ChatToolList aracı HİÇ sunmaz.
+	RepoOverview RepoOverviewReader
 	// TraceNarrative — v0.10.2482: explain_trace'in anlatım eki
 	// (explain_trace_narrative.go; api/mcp_trace_narrative.go). nil = ek yok.
 	TraceNarrative TraceNarrativeSource
@@ -576,6 +579,7 @@ func ToolList(d Deps) []mcp.Tool {
 		// da görsün.
 		searchCodeTool(d), // v0.10.1208 — Code Search (koşullu, yalnız sohbet)
 		readSourceCodeTool(d),
+		repoOverviewTool(d), // v0.10.2540 — depo özeti (koşullu, yalnız sohbet)
 		// v0.10.2449 — "reponun linki": servis / pod → depo URL'i (repo_lookup.go);
 		// kod okuyucularının yanında, KOŞULSUZ (DevOps yoksa dürüst unknown).
 		repoLookupTool(d),
@@ -649,7 +653,8 @@ func ToolList(d Deps) []mcp.Tool {
 // onayladığı kapsamın dışında ("kod tarayıcıya gitmez" sözleşmesi sohbet içi).
 // v0.10.1122 — search_wiki / read_wiki_page: wiki içeriği MCP üzerinden dışarı çıkmaz.
 var chatOnlyTools = map[string]bool{"set_context": true, "get_context": true, "clear_context": true, SourceCodeToolName: true, SearchCodeToolName: true,
-	WikiSearchToolName: true, WikiReadToolName: true}
+	RepoOverviewToolName: true, // v0.10.2540 — depo özeti de sohbet-yalnız
+	WikiSearchToolName:   true, WikiReadToolName: true}
 
 // chatOffered — v0.10.1050 — KOŞULLU sohbet araçları: bağımlılığı
 // yapılandırılmadıkça sohbete SUNULMAZ (şema bedeli yok, ölü araç yok).
@@ -658,6 +663,8 @@ func chatOffered(d Deps, name string) bool {
 	switch name {
 	case SourceCodeToolName:
 		return d.SourceCode != nil
+	case RepoOverviewToolName: // v0.10.2540
+		return d.RepoOverview != nil
 	case SearchCodeToolName:
 		return d.CodeSearch != nil
 	case WikiSearchToolName, WikiReadToolName:

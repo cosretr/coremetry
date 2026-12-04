@@ -194,7 +194,7 @@ var Skills = []Skill{
 		Source:       SkillSourceBuiltin,
 		Tools: []string{
 			"get_runbook", "search_knowledge", "product_guide", WikiSearchToolName, WikiReadToolName, SearchCodeToolName,
-			SourceCodeToolName, "resolve_business_code", RepoLookupName,
+			SourceCodeToolName, RepoOverviewToolName, "resolve_business_code", RepoLookupName,
 		},
 	},
 }

@@ -45,3 +45,16 @@ export function reductionPct(before: number, after: number): number | null {
   if (before <= 0) return null;
   return Math.round(((before - after) / before) * 100);
 }
+
+/** v0.10.2540 — soru kanalı linki (Go chstore.ValidateQuestionChannelURL aynası):
+ *  boş geçer; aksi halde http(s) şemalı mutlak URL, ≤ 512 karakter, boşluk ve
+ *  <>"`{}|\^ yok. Sunucu yine doğrular; bu yalnız anında ipucu. */
+export function questionUrlError(raw: string): string | undefined {
+  const s = raw.trim();
+  if (!s) return undefined;
+  if (s.length > 512) return 'En çok 512 karakter';
+  const ctrl = [...s].some(c => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f);
+  if (ctrl || /[\s<>"`{}|\\^]/.test(s)) return 'Geçersiz karakter';
+  if (!/^https?:\/\/[^/?#]+/i.test(s)) return 'http:// ya da https:// ile başlayan tam adres olmalı';
+  return undefined;
+}

@@ -76,7 +76,7 @@ const evidenceRadio = (el: HTMLElement, label: string) =>
 
 describe('CosreConversationLine', () => {
   it('v0.10.2535 — dört off | on anahtarı: alan yokken açık, tık off yazar; yazılı off kapalı görünür; ipucu balonda', async () => {
-    expect(ON_OFF_SWITCHES.map(s => s.field)).toEqual(['argFill', 'toolRetry', 'deadlineSummary', 'linkCheck']);
+    expect(ON_OFF_SWITCHES.map(s => s.field)).toEqual(['argFill', 'toolRetry', 'deadlineSummary', 'linkCheck', 'codeOffer']);
     const el = await render();
     for (const s of ON_OFF_SWITCHES) {
       const row = el.querySelector<HTMLElement>(`[data-testid="cosre-onoff-${s.field}"]`)!;

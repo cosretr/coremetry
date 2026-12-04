@@ -134,7 +134,8 @@ func sourceCodeToolsFor(tools []mcp.Tool, panelFollowUp bool, c *auth.Claims, re
 	}
 	out := make([]mcp.Tool, 0, len(tools))
 	for _, t := range tools {
-		if t.Name != mcptools.SourceCodeToolName {
+		// v0.10.2540 — repo_overview read_source_code'un kapısını AYNEN paylaşır.
+		if t.Name != mcptools.SourceCodeToolName && t.Name != mcptools.RepoOverviewToolName {
 			out = append(out, t)
 		}
 	}
@@ -150,22 +151,45 @@ func (s *Server) readSourceCode(ctx context.Context, req mcptools.SourceCodeRequ
 		out.Outcome, out.Reason = devops.SourceUnconfigured, "kod entegrasyonu yapılandırılmamış"
 		return out, nil
 	}
-	svc := req.Service
-	if !mcptools.ValidSourceService(svc) { // biçim kapısı — istekten ÖNCE (savunma; araç da uygular)
+	if !mcptools.ValidSourceService(req.Service) { // biçim kapısı — istekten ÖNCE (savunma; araç da uygular)
 		return out, errors.New("service geçersiz (harf/rakamla başlar; yalnız harf, rakam, . _ -)")
 	}
+	v := s.sourceScopeFor(ctx, req.Service)
+	if v.err != nil {
+		return out, v.err
+	}
+	if v.miss != "" {
+		out.Outcome, out.Reason = v.miss, v.reason
+		return out, nil
+	}
+	return s.readScopedSource(ctx, req, v.version, v.basis), nil
+}
+
+// sourceScopeVerdict — kod kapsamı kararı (read_source_code ve v0.10.2540
+// repo_overview AYNI kararı okur). miss doluysa anlatılabilir ıska; err
+// argüman sınıfı (kapsam dışı servis).
+type sourceScopeVerdict struct {
+	version, basis string
+	miss           devops.SourceOutcome
+	reason         string
+	err            error
+}
+
+// sourceScopeFor — servis bu alışverişin kod kapsamında mı (exception
+// öznesi, kod turu kapsamı, trace öznesi + çağırdığı + search_code)?
+// Gövde v0.10.2538'in readSourceCode'undan aynen taşındı.
+func (s *Server) sourceScopeFor(ctx context.Context, svc string) sourceScopeVerdict {
 	// v0.10.1053 — exception öznesi (chat_exception_followup.go): kapsam ve
 	// sürüm explain girdisinden; trace dalına hiç girilmez.
 	if ex, _ := ctx.Value(sourceExceptionKey{}).(*sourceExceptionScope); ex != nil {
 		version, miss, reason, err := ex.decide(svc)
 		if err != nil {
-			return out, err
+			return sourceScopeVerdict{err: err}
 		}
 		if miss != "" {
-			out.Outcome, out.Reason = miss, reason
-			return out, nil
+			return sourceScopeVerdict{miss: miss, reason: reason}
 		}
-		return s.readScopedSource(ctx, req, version, "sohbet öznesi (exception örneği)"), nil
+		return sourceScopeVerdict{version: version, basis: "sohbet öznesi (exception örneği)"}
 	}
 	// KAPSAM: servis sohbetin trace öznesinde geçmeli, trace onu birebir
 	// peer.service ile çağırmalı (v0.10.2293) ya da bu alışverişte search_code
@@ -176,36 +200,33 @@ func (s *Server) readSourceCode(ctx context.Context, req mcptools.SourceCodeRequ
 		// sonucunun döndürdüğü servis (chat_resolved_code_scope.go).
 		if rs := resolvedCodeScopeFrom(ctx); rs != nil {
 			if rs.has(svc) {
-				return s.readScopedSource(ctx, req, "", "kod turu: ekrandaki ya da araç sonucuyla çözülen servis (dal ucu)"), nil
+				return sourceScopeVerdict{basis: "kod turu: ekrandaki ya da araç sonucuyla çözülen servis (dal ucu)"}
 			}
-			out.Outcome, out.Reason = devops.SourceOutOfScope, "servis bu turda çözülmedi — servis adını ekrandan ya da list_services / resolve_entity / search_code sonucundan alın"
-			return out, nil
+			return sourceScopeVerdict{miss: devops.SourceOutOfScope, reason: "servis bu turda çözülmedi — servis adını ekrandan ya da list_services / resolve_entity / search_code sonucundan alın"}
 		}
-		out.Outcome, out.Reason = devops.SourceOutOfScope, "kod yalnız panelde incelenen trace'in servisleri için okunur — bu sohbette trace öznesi yok"
-		return out, nil
+		return sourceScopeVerdict{miss: devops.SourceOutOfScope, reason: "kod yalnız panelde incelenen trace'in servisleri için okunur — bu sohbette trace öznesi yok"}
 	}
 	spans := s.subjectSpans(ctx, sub)
 	if len(spans) == 0 {
-		out.Outcome, out.Reason = devops.SourceTraceUnreadable, "trace okunamadı — servis doğrulanamadığı için kod okunmadı"
-		return out, nil
+		return sourceScopeVerdict{miss: devops.SourceTraceUnreadable, reason: "trace okunamadı — servis doğrulanamadığı için kod okunmadı"}
 	}
 	names := traceServiceNames(spans)
 	if containsString(names, svc) {
 		// Sürüm SUNUCUDA: öznenin span'lerinden (model ref seçemez); yoksa dal.
-		return s.readScopedSource(ctx, req, subjectServiceVersion(spans, svc, sub.spanID), "sohbet öznesi (trace)"), nil
+		return sourceScopeVerdict{version: subjectServiceVersion(spans, svc, sub.spanID), basis: "sohbet öznesi (trace)"}
 	}
 	// v0.10.2293 — trace'in ÇAĞIRDIĞI servis (birebir peer.service hedefi):
 	// trace'te span'i yok, sürüm bilinmez → dal ucu.
 	called := traceCalledServices(spans, names)
 	if containsString(called, svc) {
-		return s.readScopedSource(ctx, req, "", "trace'in çağırdığı servis (dal ucu)"), nil
+		return sourceScopeVerdict{basis: "trace'in çağırdığı servis (dal ucu)"}
 	}
 	// v0.10.2294 — bu alışverişte search_code deposunu çözdüyse (ok / no_hits;
 	// chat_resolved_code_scope.go): sürüm bilinmez → dal ucu.
 	if ts := traceSearchScopeFrom(ctx); ts != nil && ts.has(svc) {
-		return s.readScopedSource(ctx, req, "", "search_code ile çözülen servis (dal ucu)"), nil
+		return sourceScopeVerdict{basis: "search_code ile çözülen servis (dal ucu)"}
 	}
-	return out, fmt.Errorf("service %q bu trace'te bulunamadı — kod yalnız trace'teki, trace'in çağırdığı ya da önce search_code ile deposu bulunan servis için okunur: %s", svc, sourceScopeList(names, called))
+	return sourceScopeVerdict{err: fmt.Errorf("service %q bu trace'te bulunamadı — kod yalnız trace'teki, trace'in çağırdığı ya da önce search_code ile deposu bulunan servis için okunur: %s", svc, sourceScopeList(names, called))}
 }
 
 // sourceScopeList — SAF: ret mesajının okunabilir servis listesi; toplam
@@ -253,30 +274,10 @@ func traceCalledServices(spans []chstore.SpanRow, own []string) []string {
 func (s *Server) readScopedSource(ctx context.Context, req mcptools.SourceCodeRequest, version, basis string) mcptools.SourceCodeRead {
 	var out mcptools.SourceCodeRead
 	svc := req.Service
-	pin := ""
-	if s.store != nil {
-		// Katalog pini — buildCodeContext ile AYNI karar (fail-closed: pin
-		// okunamazsa konvansiyona düşülmez, yanlış depodan kod okunmaz).
-		md, err := s.store.GetServiceMetadataStrict(ctx, svc)
-		mdRepo := ""
-		if md != nil {
-			mdRepo = md.Repository
-		}
-		p, abort := pinReadDecision(mdRepo, md != nil, err)
-		if abort != "" {
-			out.Outcome, out.Reason = devops.SourceCatalogError, abort
-			return out
-		}
-		pin = p
-	}
-	res := devops.ResolveRepo(svc, pin, s.devops.ResolveConfig())
+	res, miss, why := s.sourceRepoFor(ctx, svc)
 	out.RepoSource = res.Source
-	if res.Repo == "" {
-		reason := res.Reason
-		if reason == "" {
-			reason = "servis için depo çözülemedi"
-		}
-		out.Outcome, out.Reason = devops.SourceRepoUnresolved, reason
+	if miss != "" {
+		out.Outcome, out.Reason = miss, why
 		return out
 	}
 	// v0.10.1563 — kullanıcı başına git çağrı sınırı (chat_source_rate.go);
@@ -293,6 +294,35 @@ func (s *Server) readScopedSource(ctx context.Context, req mcptools.SourceCodeRe
 		out.VersionBasis = basis
 	}
 	return out
+}
+
+// sourceRepoFor — kapsamdan GEÇMİŞ servisin deposu: katalog pini
+// (buildCodeContext ile AYNI karar; fail-closed: pin okunamazsa konvansiyona
+// düşülmez, yanlış depodan kod okunmaz) → ResolveRepo. Ağ yok. miss doluysa
+// depo yok (catalog_error | repo_unresolved) ve why gerekçe.
+func (s *Server) sourceRepoFor(ctx context.Context, svc string) (devops.RepoResolution, devops.SourceOutcome, string) {
+	pin := ""
+	if s.store != nil {
+		md, err := s.store.GetServiceMetadataStrict(ctx, svc)
+		mdRepo := ""
+		if md != nil {
+			mdRepo = md.Repository
+		}
+		p, abort := pinReadDecision(mdRepo, md != nil, err)
+		if abort != "" {
+			return devops.RepoResolution{}, devops.SourceCatalogError, abort
+		}
+		pin = p
+	}
+	res := devops.ResolveRepo(svc, pin, s.devops.ResolveConfig())
+	if res.Repo == "" {
+		reason := res.Reason
+		if reason == "" {
+			reason = "servis için depo çözülemedi"
+		}
+		return res, devops.SourceRepoUnresolved, reason
+	}
+	return res, "", ""
 }
 
 // traceServiceNames — SAF: span'lerdeki servis adları (tekil, sıralı).
@@ -377,12 +407,13 @@ func subjectServiceVersion(spans []chstore.SpanRow, service, spanID string) stri
 // chatSourceCodePromptTR — read_source_code bu turun kataloğundaysa döngü
 // prompt'una giren kısa ek; değilse "" ve döngü prompt'u bayt bayt eskisi.
 func chatSourceCodePromptTR(tools []mcp.Tool) string {
-	for _, t := range tools {
-		if t.Name == mcptools.SourceCodeToolName {
-			return copilot.SourceCodeChatAddendum() + "\n\n"
-		}
+	if !hasTool(tools, mcptools.SourceCodeToolName) {
+		return ""
 	}
-	return ""
+	if hasTool(tools, mcptools.RepoOverviewToolName) { // v0.10.2540 — yoksa ek bayt bayt eski
+		return copilot.SourceCodeChatAddendum() + "\n\n" + copilot.RepoOverviewAddendum() + "\n\n"
+	}
+	return copilot.SourceCodeChatAddendum() + "\n\n"
 }
 
 // chatStepPreview — step-result önizlemesi. read_source_code'un başarılı
@@ -394,6 +425,10 @@ func chatStepPreview(tool, content string, isErr bool) (string, bool) {
 		ref, _ := clipStepPreview(mcptools.SourceCodeReference(content))
 		return ref, false
 	}
+	if tool == mcptools.RepoOverviewToolName && !isErr { // v0.10.2540 — yalnız künye
+		ref, _ := clipStepPreview(mcptools.RepoOverviewReference(content))
+		return ref, false
+	}
 	return clipStepPreview(content)
 }
 
@@ -403,6 +438,9 @@ func chatStepPreview(tool, content string, isErr bool) (string, bool) {
 func chatFollowUpEvidence(tool, content string) string {
 	if tool == mcptools.SourceCodeToolName {
 		return mcptools.SourceCodeRefLine(content)
+	}
+	if tool == mcptools.RepoOverviewToolName { // v0.10.2540 — sayılar kanıt olmasın: yalnız künye
+		return mcptools.RepoOverviewRefLine(content)
 	}
 	return content
 }

@@ -2963,6 +2963,24 @@ search_code sonucundan al; servis adı uydurma. Kodu dosya:satır ile alıntıla
 // CodeTurnAddendum — kod turu açıkken serbest döngü eki.
 func CodeTurnAddendum() string { return codeTurnAddendum }
 
+// RepoOverviewReadsMax — v0.10.2540: genel incelemede repo_overview'dan sonra
+// en çok bu kadar hedefli read_source_code. Döngü tavanı (deepMode taban: 8
+// çağrı / 5 tur) içinde özet + 3 okuma + birkaç telemetri / search_code
+// çağrısına yer kalır.
+const RepoOverviewReadsMax = 3
+
+// repoOverviewAddendum — v0.10.2540 (kod inceleme teklifi): repo_overview
+// kataloğa GİRDİĞİNDE (read_source_code ile aynı kapı) kod ekinin arkasına
+// gelir; sunulmuyorken yok ve prompt bayt bayt eski (api chatSourceCodePromptTR).
+// Aile-nötr ve kısa: küçük ve büyük modelde aynı metin.
+var repoOverviewAddendum = fmt.Sprintf(`DEPO ÖZETİ: genel kod incelemesi ya da "servis nasıl çalışıyor" istenirse önce
+repo_overview(service) çağır, sonra özetteki yollardan en çok %d hedefli
+read_source_code yap. Her yorumu dosya:satır alıntısıyla ver; okumadığın dosya
+hakkında yorum yapma.`, RepoOverviewReadsMax)
+
+// RepoOverviewAddendum — repo_overview sunulduğunda serbest döngü eki.
+func RepoOverviewAddendum() string { return repoOverviewAddendum }
+
 // wikiChatAddendum — v0.10.1122 ("karma"): search_wiki / read_wiki_page araç
 // kataloğunda SUNULUYORSA (wiki bilgisi açık + DevOps bağlı) serbest döngünün
 // sistem mesajına eklenir; sunulmuyorsa döngü prompt'u bayt bayt eskisi

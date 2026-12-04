@@ -16687,3 +16687,32 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   durumunda yaşar, 30 saniye sonra kendiliğinden gizlenir ve formun taslağına yazılmaz: gösterimden sonra
   "Kaydet" PAT'i geri göndermez.
 - Başka hiçbir sırrın (bildirim kanalı, Tempo, Elasticsearch, profil başlıkları) gösterim yolu yok.
+
+## 2026-12-04 — v0.10.2540 — CoSRE sohbeti: kod inceleme teklifi ve depo özeti; bildirimlerde soru kanalı linki
+
+- **Kod inceleme teklifi (operatör onayı 2026-12-04).** Bağımsız v2 sohbetinde hata / yavaşlık sorusunun
+  cevabından sonra, ya da kullanıcı açıkça kod isteyip Kod hapı kapalıyken, "Kodu da inceleyeyim mi?" kartı
+  çıkar. Karar sunucu kuralıdır (model çağrısı yok): ayar açık, hap kapalı, konuşma kod-kilitli değil,
+  konuşmada bir kez, turda tek servis, kod turu mümkün, depo ağsız çözülüyor. **"Evet" o konuşma için Kod
+  hapıyla eşdeğer onaydır** ve aynı `decideCodeTurn` kararından geçer: yalnız yerel profil, dış MCP araçları
+  kurulmaz, token / kimliksiz çağıran dışarıda, tur başına audit, yapışkan kod kilidi. Onay sunucudaki bekleyen
+  soruya bağlıdır; istemci bekleyen teklif olmadan "evet" gönderemez. Kalıcı hap tercihi değişmez. Ayar
+  `cosre_conversation.codeOffer` off | on, varsayılan on; kapalıyken akış bayt aynı.
+- **Depo özeti (`repo_overview`).** Sohbet-yalnız araç, yalnız kod turunda; dış MCP sunucusunda yok. Sunucu depo
+  ağacından dilleri, paketleri, giriş noktalarını, test sayısını ve bağımlılıkları deterministik çıkarır (zarf
+  1900 B). **Bağımlılık dosyaları (pom.xml, build.gradle(.kts), package.json, go.mod) yalnız sunucuda
+  ayrıştırılır; modele ham içerik gitmez, yalnız ad + sürüm.** Uygulama yapılandırması ve kimlik kokulu yollar
+  okunmaz; `read_source_code` ret listesi değişmedi. Kapsam, depo çözümü ve hız sınırı `read_source_code` ile
+  ortak. Genel incelemede en çok 3 hedefli dosya okuması.
+- **Kapsam kararı:** servisin yapısı + soruyla ilgili kod yolu. Arka planda koşan tüm-repo incelemesi yok.
+  Bilinen sınırlar: teklif turunda servis yalnız araç sonucundan geldiyse "Evet" turuna taşınmaz (turlar arası
+  kapsam gevşetilmedi); teklif için Redis gerekir; kart sohbetin sabit dilinde (Türkçe) çizilir.
+- **Bildirimlerde soru kanalı linki (operatör isteği 2026-12-04).** Bildirimi alan ekipler tıklayıp bir Zoom
+  sohbet kanalına katılabilsin diye Problem bildirimlerinin sonuna tek satır: "Sorularınız için Zoom kanalı" +
+  link (metin operatör seçimi). Link Ayarlar › Bildirim politikası › "Soru kanalı linki" alanından
+  (`notify_policy.questionChannelUrl`; boş ya da http(s) mutlak URL, en çok 512 karakter). **Boşken hiçbir
+  bildirim değişmez (bayt aynı).** Kanallar: e-posta (düz + HTML, klasik + TR, ekip maili), Slack, Teams, Zoom
+  chat, WhatsApp. Taşımayanlar: webhook gövdesi, incident bildirimi, exception P1 anonsu, P3 özeti, CoSRE takip
+  mesajı, runbook bildirimi, kanal test mesajı (operatöre soruldu, karar bekliyor).
+- Doğrulama: kapılar + tarayıcıda teklif kartı ve "Evet" akışı gerçek sunucunun ürettiği örnek akışla (iki
+  tema), Ayarlar alanı ekran görüntüsüyle. Gerçek modelle ve gerçek DevOps / bildirim kanalıyla denenmedi.

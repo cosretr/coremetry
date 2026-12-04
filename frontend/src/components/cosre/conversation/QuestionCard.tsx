@@ -4,11 +4,16 @@
 // istemci aynısını görür), kart onu tekrar yazmaz; yalnız ≤3 düğme. Serbest
 // metin cevabı aynen geçerli. Cevaplanmış (eski) kart pasif ve görünür,
 // seçilen dolu düğme + işaret.
+// v0.10.2540 — code_offer ("Kodu da inceleyeyim mi?"): soru cevabın metninde
+// DEĞİL, yalnız kartta; başlık, açıklama ve düğmeler arayüz dilinde
+// katalogdan (question.ts codeOfferText). Tık görünen etiketi gönderir.
 import { Check } from 'lucide-react';
+import { COSRE_LANG } from '@/components/ai/capabilityHints';
 import '@/styles/cosreChat.css';
 import { Button } from '@/components/shadcn/button';
 import type { CosreQuestion } from '@/lib/types';
 import { COSRE_V2_STRINGS as T } from './strings';
+import { codeOfferText } from './question';
 
 export interface QuestionCardProps {
   question: CosreQuestion;
@@ -20,17 +25,27 @@ export interface QuestionCardProps {
 
 export function QuestionCard({ question, onAnswer, chosen }: QuestionCardProps) {
   const disabled = !onAnswer;
+  // Sohbet yüzeyinin dili sabit (COSRE_LANG): kart, çevresindeki adım ve düğme metinleriyle aynı
+  // dilde çizilir; arayüz dili burada okunmaz.
+  const offer = codeOfferText(question, COSRE_LANG);
   return (
     <div className="cm-msg cm-msg--ai" data-cosre-question={question.kind}>
-      <div className="flex flex-wrap gap-2" role="group" aria-label={question.text}>
+      {question.kind === 'code_offer' && (
+        <div className="mb-2">
+          <span className="block font-medium">{offer?.title ?? question.text}</span>
+          {offer && <span className="block text-xs text-muted-foreground">{offer.detail}</span>}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2" role="group" aria-label={offer?.title ?? question.text}>
         {question.options.map(o => {
           const picked = chosen === o.id;
+          const label = offer?.labels[o.id] ?? o.label;
           return (
             <Button key={o.id} size="sm" variant="secondary" disabled={disabled}
               aria-pressed={disabled ? picked : undefined} data-question-option={o.id}
-              onClick={onAnswer ? () => onAnswer(o) : undefined}>
+              onClick={onAnswer ? () => onAnswer({ ...o, label }) : undefined}>
               {picked && <Check aria-hidden="true" />}
-              {o.label}
+              {label}
               {picked && <span className="sr-only">{` (${T.questionChosen})`}</span>}
             </Button>
           );

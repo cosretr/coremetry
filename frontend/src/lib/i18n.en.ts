@@ -1323,6 +1323,11 @@ export const EN: Record<string, string> = {
   'cosre.next.top_errors.ask': 'Which services have the most errors?',
   'cosre.next.trace_logs': 'Logs of this trace',
   'cosre.next.trace_logs.ask': 'Show the logs of trace {subject}',
+  // v0.10.2540 — code review offer (api chat_code_offer.go; QuestionCard code_offer)
+  'cosre.codeOffer.title': 'Shall I review the code too?',
+  'cosre.codeOffer.detail': 'I will read the {service} repository; this conversation stays on the local model',
+  'cosre.codeOffer.yes': 'Yes, review it',
+  'cosre.codeOffer.no': 'No',
   'cosre.cap.aria':             'What CoSRE can do',
   'cosre.cap.tryHint':          'Fills the box with an example — edit it, then send',
   'cosre.cap.wiki':             'I can search the company wiki — e.g. “@wiki payments cache refresh most common errors”', // v0.10.1368

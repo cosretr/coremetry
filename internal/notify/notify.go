@@ -554,6 +554,8 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	// (lifecycle.go / tr_template.go): kanallar ve ekip maili ctx'ten okur.
 	// `notify_policy.template: legacy` iken no-op (eski biçim bayt bayt).
 	ctx = n.prepareAlertView(ctx, p)
+	// v0.10.2540 — soru kanalı linki (question_link.go); ayar boşsa no-op.
+	ctx = withQuestionLink(ctx, p)
 	// Service catalog row — shared by the team-routing mail below AND
 	// the per-channel match predicates, so it loads before either.
 	var md *chstore.ServiceMetadata
@@ -1251,11 +1253,12 @@ func (n *Notifier) sendEmail(ctx context.Context, c chstore.NotificationChannel,
 	// v0.10.749 — "Sustur" bağlantısı alıcıya ÖZEL (jeton alıcının adresini
 	// taşır → audit "kim susturdu"), o yüzden imzalayıcı varsa her alıcıya
 	// AYRI mail. İmzalayıcı/public URL yoksa eski tek-mail yolu bayt-bayt.
+	q := questionURLOf(ctx) // v0.10.2540 — soru kanalı linki ("" = gövde bayt bayt eski)
 	bodies := func(ignore string) (string, string) {
 		if view != nil {
-			return n.withSREEmail(ctx, n.buildEmailBodyTR(view, p, rc, ignore), n.buildEmailHTMLTR(view, p, rc, ignore))
+			return n.withSREEmail(ctx, n.buildEmailBodyTRQ(view, p, rc, ignore, q), n.buildEmailHTMLTRQ(view, p, rc, ignore, q))
 		}
-		return n.withSREEmail(ctx, n.buildEmailBodyWith(p, rc, ignore), n.buildEmailHTMLWith(p, rc, ignore))
+		return n.withSREEmail(ctx, n.buildEmailBodyQ(p, rc, ignore, q), n.buildEmailHTMLQ(p, rc, ignore, q))
 	}
 	if n.ignoreURL(p, ec.Recipients[0]) == "" {
 		plain, htm := bodies("")
@@ -1390,6 +1393,11 @@ func (n *Notifier) buildEmailBody(p chstore.Problem, rc *chstore.RootCauseHypoth
 // buildEmailBodyWith — v0.10.749: alıcıya özel "Sustur" bağlantısı
 // (boş = satır basılmaz, gövde bayt-bayt eski).
 func (n *Notifier) buildEmailBodyWith(p chstore.Problem, rc *chstore.RootCauseHypothesis, ignore string) string {
+	return n.buildEmailBodyQ(p, rc, ignore, "")
+}
+
+// buildEmailBodyQ — v0.10.2540: q = soru kanalı linki (boş = satır yok).
+func (n *Notifier) buildEmailBodyQ(p chstore.Problem, rc *chstore.RootCauseHypothesis, ignore, q string) string {
 	t := notifyStamp(p.StartedAt) // v0.10.758 — sunucu diliminde, etiketli (stamp.go)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n", p.Description)
@@ -1425,6 +1433,9 @@ func (n *Notifier) buildEmailBodyWith(p chstore.Problem, rc *chstore.RootCauseHy
 	// v0.10.814 — olay türü + nereden kapatılır (operatör: "anomali maillerini
 	// kapatabilmeliyim" — anahtar vardı, mailde adresi yoktu).
 	b.WriteString(n.kindFooterText(chstore.ProblemNotifyKind(p)))
+	if q != "" { // v0.10.2540
+		b.WriteString(questionLineText(q) + "\n")
+	}
 	// v0.9.513 — AI kök-sebep özeti. Boşsa hiçbir şey basılmaz (mevcut
 	// mail biçimi birebir korunur). "AI" etiketi BİLEREK duruyor: özet
 	// bir modelin yorumu, ölçülmüş bir gerçek değil — okuyan ekip farkı
@@ -1477,6 +1488,11 @@ func (n *Notifier) buildEmailHTML(p chstore.Problem, rc *chstore.RootCauseHypoth
 
 // buildEmailHTMLWith — v0.10.749: "Bu alarmı sustur" düğmesi (boş = yok).
 func (n *Notifier) buildEmailHTMLWith(p chstore.Problem, rc *chstore.RootCauseHypothesis, ignore string) string {
+	return n.buildEmailHTMLQ(p, rc, ignore, "")
+}
+
+// buildEmailHTMLQ — v0.10.2540: q = soru kanalı linki (boş = satır yok).
+func (n *Notifier) buildEmailHTMLQ(p chstore.Problem, rc *chstore.RootCauseHypothesis, ignore, q string) string {
 	esc := html.EscapeString
 	sev := strings.ToUpper(p.Severity)
 	t := notifyStamp(p.StartedAt) // v0.10.758 — sunucu diliminde, etiketli (stamp.go)
@@ -1586,7 +1602,8 @@ func (n *Notifier) buildEmailHTMLWith(p chstore.Problem, rc *chstore.RootCauseHy
 	// v0.10.814 — ikinci altbilgi satırı: olay türü + kapatma bağlantıları
 	// (Outlook: iç içe tablo satırı, <div>/<p> yok, <a> stilinde padding yok).
 	b.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="` + font + `;padding:12px 0 0;font-size:11px;color:#9ca3af" align="center">Coremetry problem alert</td></tr>` +
-		`<tr><td style="` + font + `;padding:4px 0 0;font-size:11px;color:#9ca3af" align="center">` + n.kindFooterHTML(chstore.ProblemNotifyKind(p), font) + `</td></tr></table>`)
+		`<tr><td style="` + font + `;padding:4px 0 0;font-size:11px;color:#9ca3af" align="center">` + n.kindFooterHTML(chstore.ProblemNotifyKind(p), font) + `</td></tr>` +
+		questionRowHTML(q, font) + `</table>`)
 	b.WriteString(`</td></tr></table></body></html>`)
 	return b.String()
 }
@@ -1701,7 +1718,7 @@ func (n *Notifier) sendSlack(ctx context.Context, c chstore.NotificationChannel,
 		return errors.New("channel has no webhook URL")
 	}
 	if v := alertViewOf(ctx); v != nil { // v0.10.1532 — Türkçe standart
-		return postJSON(ctx, sc.WebhookURL, n.withSRESlack(ctx, n.slackBodyTR(v, c, p)))
+		return postJSON(ctx, sc.WebhookURL, n.withSRESlack(ctx, withQuestionSlack(n.slackBodyTR(v, c, p), questionURLOf(ctx))))
 	}
 	color := severityColor(p.Severity)
 	t := notifyStamp(p.StartedAt) // v0.10.758 — sunucu diliminde, etiketli (stamp.go)
@@ -1755,7 +1772,7 @@ func (n *Notifier) sendSlack(ctx context.Context, c chstore.NotificationChannel,
 			"footer": "Coremetry",
 		}},
 	}
-	return postJSON(ctx, sc.WebhookURL, n.withSRESlack(ctx, body))
+	return postJSON(ctx, sc.WebhookURL, n.withSRESlack(ctx, withQuestionSlack(body, questionURLOf(ctx))))
 }
 
 // ── Microsoft Teams backend (Office-365 Connector card) ────────────────────
@@ -1773,7 +1790,7 @@ func (n *Notifier) sendTeams(ctx context.Context, c chstore.NotificationChannel,
 		return errors.New("channel has no webhook URL")
 	}
 	if v := alertViewOf(ctx); v != nil { // v0.10.1532 — Türkçe standart
-		return postJSON(ctx, tc.WebhookURL, n.withSRETeams(ctx, n.teamsBodyTR(v, c, p)))
+		return postJSON(ctx, tc.WebhookURL, n.withSRETeams(ctx, withQuestionTeams(n.teamsBodyTR(v, c, p), questionURLOf(ctx))))
 	}
 	colour := strings.TrimPrefix(severityColor(p.Severity), "#")
 	t := notifyStamp(p.StartedAt) // v0.10.758 — sunucu diliminde, etiketli (stamp.go)
@@ -1837,7 +1854,7 @@ func (n *Notifier) sendTeams(ctx context.Context, c chstore.NotificationChannel,
 	if len(actions) > 0 {
 		body["potentialAction"] = actions
 	}
-	return postJSON(ctx, tc.WebhookURL, n.withSRETeams(ctx, body))
+	return postJSON(ctx, tc.WebhookURL, n.withSRETeams(ctx, withQuestionTeams(body, questionURLOf(ctx))))
 }
 
 // ── Zoom Chat backend (Server-to-Server OAuth) ─────────────────────────────
@@ -1965,7 +1982,8 @@ func (n *Notifier) sendZoomChat(ctx context.Context, c chstore.NotificationChann
 	if v := alertViewOf(ctx); v != nil { // v0.10.1532 — Türkçe standart
 		msg = n.zoomTextTR(v, c, p)
 	}
-	msg = n.withSREText(ctx, msg) // CoSRE Faz C1
+	msg = withQuestionText(msg, questionURLOf(ctx)) // v0.10.2540
+	msg = n.withSREText(ctx, msg)                   // CoSRE Faz C1
 
 	payload := map[string]any{"message": msg}
 	if zc.ChannelID != "" {
@@ -2367,7 +2385,8 @@ func (n *Notifier) sendWhatsApp(ctx context.Context, c chstore.NotificationChann
 	if v := alertViewOf(ctx); v != nil { // v0.10.1532 — Türkçe standart
 		bodyText = n.buildWhatsAppTextTR(v, p)
 	}
-	bodyText = n.withSREText(ctx, bodyText) // CoSRE Faz C1
+	bodyText = withQuestionText(bodyText, questionURLOf(ctx)) // v0.10.2540
+	bodyText = n.withSREText(ctx, bodyText)                   // CoSRE Faz C1
 
 	cli := &http.Client{Timeout: 10 * time.Second}
 	for _, to := range wc.To {

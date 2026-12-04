@@ -1,6 +1,6 @@
 // v0.10.1533 (Problem standardı R5) — bildirim politikası ekranının saf çekirdeği.
 import { describe, it, expect } from 'vitest';
-import { holdLabel, enforceReadiness, parseDigestTimes, reductionPct } from './notifyPolicyForm';
+import { holdLabel, enforceReadiness, parseDigestTimes, reductionPct, questionUrlError } from './notifyPolicyForm';
 import type { NotifyReplayReport } from './types';
 
 const rep = (checked: number, held: number) => ({ recall: { checked, held, pass: held === 0, cases: [], outOfFunnel: 0, notFound: 0 } }) as unknown as NotifyReplayReport;
@@ -33,4 +33,15 @@ describe('parseDigestTimes', () => {
 it('reductionPct', () => {
   expect(reductionPct(100, 30)).toBe(70);
   expect(reductionPct(0, 0)).toBeNull();
+});
+
+// v0.10.2540 — soru kanalı linki (Go ValidateQuestionChannelURL tablosunun aynası).
+describe('questionUrlError', () => {
+  it.each(['', '  ', 'https://zoom.example.test/j/1', 'HTTP://zoom.example.test/j/1?a=1&b=2'])('geçer: %s', u => {
+    expect(questionUrlError(u)).toBeUndefined();
+  });
+  it.each(['javascript:alert(1)', 'data:text/html,x', 'zoom.example.test/j/1', 'https://', 'https://zoom.example.test/a b',
+    'https://zoom.example.test/<x>', 'https://zoom.example.test/a|b', `https://zoom.example.test/${'a'.repeat(520)}`])('reddedilir: %s', u => {
+    expect(questionUrlError(u)).toBeTruthy();
+  });
 });

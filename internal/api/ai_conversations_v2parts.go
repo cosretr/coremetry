@@ -115,6 +115,7 @@ type aiChatQuestion struct {
 	Options   []questionOption `json:"options"`
 	AllowFree bool             `json:"allowFree"`
 	Chosen    string           `json:"chosen,omitempty"`
+	Subject   string           `json:"subject,omitempty"` // v0.10.2540 — code_offer servisi
 }
 
 const (
@@ -181,7 +182,7 @@ func sanitizeChatQuestion(in *aiChatQuestion) *aiChatQuestion {
 	if text == "" || len(in.Options) == 0 || len(in.Options) > uistream.QuestionMaxOptionsFor(in.Kind) { // v0.10.2332 — slot ≤4
 		return nil
 	}
-	out := &aiChatQuestion{Kind: in.Kind, Text: text, AllowFree: in.AllowFree}
+	out := &aiChatQuestion{Kind: in.Kind, Text: text, AllowFree: in.AllowFree, Subject: clampChatRunes(in.Subject, aiChatQuestionOptLblMax)}
 	for _, o := range in.Options {
 		id, label := clampChatRunes(o.ID, aiChatQuestionOptIDMax), clampChatRunes(o.Label, aiChatQuestionOptLblMax)
 		if id == "" || label == "" || slices.ContainsFunc(out.Options, func(x questionOption) bool { return x.ID == id }) {
