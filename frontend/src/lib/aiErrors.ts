@@ -6,6 +6,12 @@ export function aiErrorHint(msg: string): string | null {
   if (/429|quota|rate.?limit|resource_exhausted|too many requests/i.test(msg)) {
     return 'AI sağlayıcı kotası/hız limiti aşıldı (429). Arka plan AI işleri 1 saat duraklatıldı — birazdan tekrar deneyin; free-tier kotaları genellikle günlük sıfırlanır.';
   }
+  // v0.10.2543 — kimlik doğrulama reddi (401 / 403): geçersiz ya da yetkisiz anahtar. Öncesinde
+  // bilinmeyen hata sayılıyor, sohbet yalnız "cevabı tamamlayamadı" diyordu; operatör neyi
+  // düzelteceğini göremiyordu. Anahtarın hiçbir parçası metne girmez (ham hata ayrıntıda).
+  if (/\b40[13]\b|authentication_error|invalid x-api-key|invalid api key|incorrect api key|unauthorized|permission_denied/i.test(msg)) {
+    return 'AI sağlayıcı isteği reddetti: API anahtarı geçersiz, süresi dolmuş ya da yetkisiz (401 / 403). Yöneticinin Settings → CoSRE’de model anahtarını kontrol etmesi gerekir; yeniden denemek sonucu değiştirmez.';
+  }
   if (/deadline exceeded|timed? ?out|context canceled/i.test(msg)) {
     return 'AI modeli zaman aşımına uğradı — model yavaş yanıt veriyor ya da erişilemiyor. Tekrar deneyin; sürerse Settings → AI Copilot uç noktasını kontrol edin.';
   }

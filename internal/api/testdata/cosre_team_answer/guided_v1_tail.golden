@@ -1,0 +1,34 @@
+--- tail ---
+
+
+**team-orion takımının servisleri** — 25 servis, hata oranına göre (son 30dk):
+
+| Servis | Hata oranı | Hata | Span | p99 |
+| --- | ---: | ---: | ---: | ---: |
+| a-svc | %20.00 | 20 | 2,857 | 840 ms |
+| b-svc | %19.00 | 19 | 2,857 | 840 ms |
+| c-svc | %18.00 | 18 | 2,857 | 840 ms |
+| d-svc | %17.00 | 17 | 2,857 | 840 ms |
+| e-svc | %16.00 | 16 | 2,857 | 840 ms |
+| f-svc | %15.00 | 15 | 2,857 | 840 ms |
+| g-svc | %14.00 | 14 | 2,857 | 840 ms |
+| h-svc | %13.00 | 13 | 2,857 | 840 ms |
+| i-svc | %12.00 | 12 | 2,857 | 840 ms |
+| j-svc | %11.00 | 11 | 2,857 | 840 ms |
+| k-svc | %10.00 | 10 | 2,857 | 840 ms |
+| l-svc | %9.00 | 9 | 2,857 | 840 ms |
+| m-svc | %8.00 | 8 | 2,857 | 840 ms |
+| n-svc | %7.00 | 7 | 2,857 | 840 ms |
+| o-svc | %6.00 | 6 | 2,857 | 840 ms |
+
++10 servis daha (3 tanesi daha düşük hata oranlı, 4 tanesi bu pencerede span üretmedi, 3 tanesi okunmadı (tavan 100)). Tümü: [Servisler · team-orion](/services?ownerTeam=team-orion)
+
+**Son exception grupları** — Exceptions/Errors, açık gruplar, son 1gün, en son görülen önce:
+1. `java.lang.IllegalStateException` · svc-alpha · son görülme 4dk önce · 1,240 oluşum · **P2** · [detay](/problems?exc=fp-a1)
+2. `java.net.SocketTimeoutException` · svc-bravo, svc-charlie (+1) · son görülme 40dk önce · 87 oluşum · [detay](/problems?exc=fp-b2)
+(+2 grup daha — tümü Exceptions/Errors'ta)
+[Exceptions/Errors'ta aç · team-orion](/problems?owner=team-orion&s_exception-inbox-v2=lastSeen.desc)
+
+**Özellikle kontrol etmek istediğin bir servis var mı?** Alttaki servis çiplerinden birini seç ya da servis adını yaz.
+--- evidence note ---
+SUNUCU EKİ (cevabın ALTINA deterministik eklenir, sen YAZMA): 15 servislik tablo (toplam 25, hata oranına göre), son exception grupları (2 grup) ve kapanış sorusu "Özellikle kontrol etmek istediğin bir servis var mı?". Tabloyu, exception listesini ve bu soruyu TEKRAR YAZMA; exception bölümü OKUNAMADI ise "exception yok" DEME.

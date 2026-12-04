@@ -81,6 +81,9 @@ type answerVerifyTurn struct {
 	// ve turun araç sonuçlarının kaynak durumları (chat_answer_negclaim.go).
 	negMode string
 	negSrcs []negSource
+	// serverTail — v0.10.2543: döngü-önce cevabın sunucu eki (chat_loopfirst_tail.go);
+	// dikiş onu modelin metninden ayırır (işaretlenmez, süzülmez).
+	serverTail string
 }
 
 // Zorla kipinin kayıt değerleri (verify kolonu "enforce=…").

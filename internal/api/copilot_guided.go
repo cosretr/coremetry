@@ -333,6 +333,13 @@ type guidedRoute struct {
 	// Model onu düşüremez/değiştiremez (takım servis listesi + son exception
 	// grupları + "hangi servis?" sorusu, copilot_team_overview.go). JSON'a girmez.
 	AnswerTail string `json:"-"`
+	// TailBrief — v0.10.2543: AnswerTail'in döngü-önce turda modele giden kısa
+	// hâli (sunucunun hesapladığı olgular + kanıttaki "tekrar yazma" KURAL'ı).
+	// Ekin kendisi modele gitmez, kullanıcıya sunucu yazımıyla gider
+	// (chat_loopfirst_tail.go). Guided yol okumaz. tailEvNote: kanıttaki aynı
+	// not (döngü-önce gövdesinde TailBrief'e taşınır, iki kez gitmez).
+	TailBrief  string `json:"-"`
+	tailEvNote string
 	// ProblemsRootCause — v0.10.2135 (router boşlukları D2, yalnız v2): servissiz
 	// problem + neden sorusu ("Açık problemlerin kök nedeni?" çipi). Rota yine
 	// problems (linkler, çipler, özet kartı aynı); demet hipotez çerçevesi ekler,
@@ -3681,7 +3688,8 @@ func (s *Server) guidedTeamServicesBundle(ctx context.Context, emit func(string,
 		return "", "", guidedSummaryFacts{}, errors.New("team_services: takım adı boş")
 	}
 	nResolve := emitGuidedStep(emit, "resolve_team_services", `{"team":`+jsonStr(team)+`}`)
-	svcs, trimmed, merr := mcptools.ReadTeamServiceNames(ctx, s.mcpDeps(), team)
+	reads := s.teamReads() // v0.10.2543 — depo okumaları tek yüzden (testte sahte)
+	svcs, trimmed, merr := reads.Names(ctx, team)
 	if merr != nil {
 		emitGuidedStepResult(emit, nResolve, "resolve_team_services", "", merr)
 		return "", "", guidedSummaryFacts{}, merr
@@ -3706,7 +3714,7 @@ func (s *Server) guidedTeamServicesBundle(ctx context.Context, emit func(string,
 	// v0.9.1244 — okuma + hata-oranı sırası ortak katmanda
 	// (get_team_services AYNI çağrıyı yapıyor): "en kötü servis" iddiası
 	// iki yüzeyde de aynı satırı göstersin.
-	rows, err := mcptools.ReadTeamServicesRED(ctx, s.mcpDeps(), svcs, from, to)
+	rows, err := reads.RED(ctx, svcs, from, to)
 	if err != nil {
 		emitGuidedStepResult(emit, nRED, "team_services_red", "", err)
 		return "", "", guidedSummaryFacts{}, err
@@ -3741,11 +3749,13 @@ func (s *Server) guidedTeamServicesBundle(ctx context.Context, emit func(string,
 	// v0.10.1397 — my_services da bu gövdeden geçiyor; onun özet çipleri
 	// eskisi gibi P1 → açık problem sırasıyla (rerank), team_services RED sırası.
 	// v0.10.1515 — özet servis çipi yazmaz (iki genel seçici çipi teamOverviewBlock'ta).
-	b.WriteString(s.teamSummaryBlock(ctx, emit, route, team, svcs, from, to, rangeS))
+	sumBlk, sum := s.teamSummaryBlock(ctx, emit, route, team, svcs, from, to, rangeS)
+	b.WriteString(sumBlk)
 	// v0.10.1397 — deterministik servis listesi + son exception grupları +
 	// "Özellikle kontrol etmek istediğin bir servis var mı?" (route.AnswerTail)
 	// ve servis başına çipler; özet çiplerinden SONRA (onları öne ekler).
-	b.WriteString(s.teamOverviewBlock(ctx, emit, route, teamOverviewInput{Team: team, Services: svcs, Trimmed: trimmed, Rows: rows, Names: names}, from, to, rangeS))
+	// v0.10.2543 — özetin problem sayıları ekin hüküm satırına (yalnız v2).
+	b.WriteString(s.teamOverviewBlock(ctx, emit, route, teamOverviewInput{Team: team, Services: svcs, Trimmed: trimmed, Rows: rows, Names: names, Summary: sum}, from, to, rangeS))
 	// v0.10.1473 — "Son loglar (takım)" bölümü + kanıt çipi (kapalıysa "").
 	b.WriteString(s.teamLogsBlock(emit, team, teamLogs))
 	// En kötü servisin canlı error_rate kartı (aile bundle'ının emsali).

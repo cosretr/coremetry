@@ -31,6 +31,8 @@ export interface CopilotChatContextFields {
   longWait?: boolean;
   /** v0.10.2480 (E) — Problem penceresi çipi açık; sunucu pencereyi Problem satırından kurar. */
   problemWindow?: boolean;
+  /** v0.10.2543 — rangeS şeritteki aralık seçicisinden; önceki turun açık penceresi bunu ezmez. */
+  rangePicked?: boolean;
 }
 
 /** `context` gövdesi; hiçbir alan yoksa (ve dilim UTC + IANA adı yoksa) undefined. */
@@ -66,6 +68,7 @@ export function buildCopilotChatContext(f: CopilotChatContextFields, now?: Date)
         ...(f.codeLocked ? { codeLocked: true } : {}),
         ...(f.longWait ? { longWait: true } : {}),
         ...(f.problemWindow ? { problemWindow: true } : {}),
+        ...(f.rangePicked && f.rangeS ? { rangePicked: true } : {}),
       }
     : undefined;
 }

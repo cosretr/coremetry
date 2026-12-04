@@ -380,12 +380,23 @@ func TestGuidedTeamPathUsesSharedLayer(t *testing.T) {
 	if j := strings.Index(body[1:], "\nfunc "); j >= 0 {
 		body = body[:j]
 	}
-	for _, want := range []string{
-		"mcptools.ReadTeamServiceNames(",
-		"mcptools.ReadTeamServicesRED(",
-	} {
+	// v0.10.2543 — demet okumaları teamReads() yüzünden alır (testte sahte);
+	// üretim yüzü ortak katmanı çağırır (copilot_team_overview.go).
+	for _, want := range []string{"reads.Names(", "reads.RED("} {
 		if !strings.Contains(body, want) {
-			t.Errorf("guided takım bundle'ı ortak katmandan beslenmiyor — bekleniyor: %s", want)
+			t.Errorf("guided takım bundle'ı okuma yüzünden beslenmiyor — bekleniyor: %s", want)
+		}
+	}
+	ov := guidedSharedSource(t, "copilot_team_overview.go")
+	k := strings.Index(ov, "func (s *Server) teamReads()")
+	if k < 0 {
+		t.Fatal("teamReads bulunamadı")
+	}
+	rd := ov[k:]
+	rd = rd[:strings.Index(rd, "\n}\n")]
+	for _, want := range []string{"mcptools.ReadTeamServiceNames(", "mcptools.ReadTeamServicesRED("} {
+		if !strings.Contains(rd, want) {
+			t.Errorf("takım okuma yüzü ortak katmandan beslenmiyor — bekleniyor: %s", want)
 		}
 	}
 	if strings.Contains(body, "GetServicesAggFilteredIn(") {

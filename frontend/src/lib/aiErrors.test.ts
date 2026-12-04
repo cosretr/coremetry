@@ -15,4 +15,12 @@ describe('aiErrorHint', () => {
   it('returns null for unknown errors (caller shows raw)', () => {
     expect(aiErrorHint('parse error: unexpected token')).toBeNull();
   });
+  // v0.10.2543 — kimlik doğrulama reddi: genel "tamamlayamadı" yerine neyin düzeltileceği.
+  it('maps auth rejection (401 / 403)', () => {
+    for (const raw of [
+      'anthropic 401: {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}',
+      'openai-compat 403: permission_denied', 'provider returned Unauthorized', 'Incorrect API key provided',
+    ]) expect(aiErrorHint(raw), raw).toMatch(/API anahtarı geçersiz/);
+    expect(aiErrorHint('trace 4011 spans read')).toBeNull(); // sayı içinde 401 eşleşmez
+  });
 });

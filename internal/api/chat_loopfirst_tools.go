@@ -495,6 +495,9 @@ type lfOut struct {
 	route guidedRoute
 	facts guidedSummaryFacts
 	ask   bool
+	// tail — v0.10.2543: rotanın sunucu eki (route.AnswerTail); cevaba sunucu
+	// yazımıyla girer (chat_loopfirst_tail.go). tailKey yinelemeyi düşürür.
+	tail, tailKey string
 }
 
 // lfTurn — alışverişin toplayıcısı. Araçlar eşzamanlı koşabilir (C6) → mutex.
@@ -506,6 +509,11 @@ type lfTurn struct {
 	// next — v0.10.2501 (chat_next_steps.go): sonraki adım çipleri; nil = ayar
 	// kapalı (cevap olayı aynen). Yalnız tur gorutini yazar ve okur.
 	next *nextSteps
+	// tails — v0.10.2543 (chat_loopfirst_tail.go): akışa yazılmış rota
+	// paylarının sunucu ekleri (yinelemesiz, tavanlı); yalnız tur gorutini.
+	// verify: dikişin eki model metninden ayırması için (nil = doğrulama kapalı).
+	tails  lfTails
+	verify *answerVerifyTurn
 }
 
 type lfTurnKey struct{}
@@ -549,6 +557,7 @@ func (t *lfTurn) drainTo(emit func(string, any), stt *chatStateTurn) (charts []s
 			stt.noteRouteRows(o.route)
 			t.outs = append(t.outs, o)
 		}
+		t.tails.add(o) // v0.10.2543 — sunucu eki (yoksa no-op)
 	}
 	return charts, links
 }
@@ -583,6 +592,7 @@ func (t *lfTurn) decorate(ans map[string]any, asked []string) {
 		loop, _ := ans["followups"].([]chatFollowup)
 		withAnswerFollowups(ans, withRouteChips(chips, loop))
 	}
+	t.appendTails(ans) // v0.10.2543 — sunucu ekleri cevabın arkasına (yoksa aynen)
 }
 
 // wrapAnswer — turun emit'i: "answer" olayı decorate'ten geçer; diğerleri aynen.
@@ -635,9 +645,12 @@ type lfResult struct {
 	Returned *int   `json:"returned,omitempty"`
 	Note     string `json:"note,omitempty"`
 	// Ask — demet netleştirme istedi (ör. takım bilinmiyor): kullanıcıya sorulacak metin.
-	Ask      string `json:"ask,omitempty"`
-	Sources  string `json:"sources,omitempty"`
-	Evidence string `json:"evidence"`
+	Ask     string `json:"ask,omitempty"`
+	Sources string `json:"sources,omitempty"`
+	// ServerTail — v0.10.2543: rotanın sunucu ekinin kısa hâli (olgular + "tekrar
+	// yazma, soruyu sen sorma" KURAL'ı). Ekin kendisi kullanıcıya ayrıca gider.
+	ServerTail string `json:"server_tail,omitempty"`
+	Evidence   string `json:"evidence"`
 }
 
 const (
@@ -716,9 +729,17 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 		res.Team = route.Team
 	}
 	// AnswerTail — guided cevabın sunucu yazımı eki (takım tablosu, exception
-	// örnekleri, kök neden eki): guided'da kullanıcıya aynen gider; burada veri
-	// olarak modele, kanıtın SONUNDA (tavan önce onu keser).
-	text, charts := lfSplitCharts(evidence + route.AnswerTail)
+	// örnekleri, kök neden eki). v0.10.2543: modele GİTMEZ; guided'daki gibi
+	// kullanıcıya sunucu yazımıyla, cevabın arkasında gider (lfTurn.appendTails).
+	// Modele kısa hâli (TailBrief: olgular + kanıttaki aynı KURAL notu)
+	// kanıttan ÖNCE gider — araç sonucu tavanı onu kesmez.
+	text, charts := lfSplitCharts(evidence)
+	if route.AnswerTail != "" && route.TailBrief != "" {
+		res.ServerTail = route.TailBrief
+		if route.tailEvNote != "" {
+			text = strings.Replace(text, route.tailEvNote, "", 1)
+		}
+	}
 	res.Evidence, res.Sources = strings.TrimSpace(text), sources
 	if route.Service != "" && len(route.Family) == 0 && evalGuidedBundleIntent(ctx, route.Intent) != guidedEvalStub {
 		res.Telemetry = s.lfServiceTelemetry(ctx, route.Service, from, to)
@@ -736,10 +757,11 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 		res.ErrorRatePct = &facts.ErrorRatePct
 	}
 	links = dedupLinksByHref(links)
-	if len(links) > lfMaxLinks {
+	if len(links) > lfMaxLinks && route.AnswerTail == "" { // v0.10.2543 — ekli rota guided'daki bütün linklerini taşır
 		links = links[:lfMaxLinks]
 	}
-	lfTurnFrom(ctx).add(lfOut{charts: charts, links: links, events: rec.events, route: route, facts: facts, ask: res.Ask != ""})
+	lfTurnFrom(ctx).add(lfOut{charts: charts, links: links, events: rec.events, route: route, facts: facts, ask: res.Ask != "",
+		tail: route.AnswerTail, tailKey: lfTailKey(c, route)})
 	return res, nil
 }
 

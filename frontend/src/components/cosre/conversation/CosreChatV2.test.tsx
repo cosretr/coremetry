@@ -503,6 +503,22 @@ describe('CosreChatV2 × v1 paylaşılan karşılama + composer (plan §10)', ()
     expect(calls[1].body.messages).toEqual(calls[0].body.messages);
   });
 
+  // v0.10.2543 — hatayla biten turda kart çizilmez: takım seçmek model / bağlantı hatasını gidermez;
+  // "Yeniden dene" ile yan yana iki ayrı çare gibi duruyordu (tarayıcı gezintisinde görüldü).
+  it('teamPick işaretli tur hatayla bittiyse kart çizilmez; hata metni neyin düzeltileceğini söyler', async () => {
+    v2Body = [
+      'data: {"messageId":"m-err","type":"start"}', 'data: {"type":"start-step"}',
+      `data: {"data":${PICK_SCOPE},"id":"scope","type":"data-scope"}`,
+      'data: {"data":{"class":"unknown","raw":"provider 401: unauthorized"},"id":"error","type":"data-error"}',
+      'data: {"errorText":"provider 401: unauthorized","type":"error"}',
+      'data: {"type":"finish-step"}', 'data: {"finishReason":"error","type":"finish"}', 'data: [DONE]', '',
+    ].join('\n\n');
+    await render({ defaultOpen: true }, '/');
+    await typeAndSend('servislerim nasıl?');
+    await vi.waitFor(() => expect(sheet()!.textContent).toContain('API anahtarı geçersiz'));
+    expect(sheet()!.querySelector('[data-cosre-teampick]')).toBeNull();
+  });
+
   it('teamPick işareti yoksa (çapalı soru / kapsamlı) kart çizilmez', async () => {
     await render({ defaultOpen: true }, '/');
     v2Body = cosreFixture('ui-stream-v1');

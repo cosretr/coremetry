@@ -56,6 +56,23 @@ package api
 //
 // Kanıta da kısa bir not girer: model tabloyu/listeyi tekrar yazmasın, soruyu
 // sormasın (renderTeamServicesEvidenceTR KURAL'ı ile aynı söz).
+//
+// v0.10.2543 (operatör 2026-12-04, "Takımımın servisleri nasıl?" yeniden ele
+// alındı) — v0.10.2534'ten beri cosre_v2 açık ve soru döngü-önce yoldan
+// team_overview aracıyla geliyor; ek orada modele VERİ olarak, kanıtın sonunda
+// gidiyordu (araç sonucu tavanı önce onu kesiyor, model tabloyu yeniden
+// anlatıyordu). Şimdi:
+//   - ek döngü-önce turda da SUNUCU YAZIMIYLA cevabın arkasına girer, modele
+//     yalnız kısa hâli (route.TailBrief) gider — chat_loopfirst_tail.go;
+//   - v2'de ekin başına sunucunun hesapladığı tek satırlık hüküm: servis
+//     sayısı, hata oranı sapma eşiğini (FE lib/format/tone.ts errorTone ≥ %1)
+//     aşan servis sayısı, takımın açık Problem'leri (öncelik kırılımı) ve hata
+//     / gecikme ailesinden açık Problem'i olan servis sayısı (Problem
+//     standardının ailesi, chstore.StandardizeProblem). Okunamayan bölüm için
+//     parça yazılmaz;
+//   - v2'de tabloda yalnız sapan değer vurgulanır: errorTone eşiğini aşan hata
+//     oranı ve gecikme ailesinden açık Problem'i olan servisin p99'u.
+// cosre_v2 kapalıyken (v1) ek ve kanıt notu bayt aynı (golden testli).
 
 import (
 	"context"
@@ -66,6 +83,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/safelink"
 )
 
@@ -96,7 +114,41 @@ const (
 	servicesPageOwnerParam = "ownerTeam"
 	servicesPageSREParam   = "sreTeam"
 	teamOverviewExcLineRun = 80
+	// teamErrTonePct — v0.10.2543: hata oranı sapma eşiği (yüzde). Ürünün TEK
+	// tanımı FE lib/format/tone.ts errorTone ('warn' ≥ 1; kaynak-pin testli).
+	teamErrTonePct = 1.0
 )
+
+// teamBundleReads — v0.10.2543: takım servis cevabının depo okumaları tek
+// yüzde. Üretimde depo okuyucuları (aşağıda); testte teamBundleReadsSeam
+// (gerçek handler sahte veriyle koşar — gösterim fikstürü).
+type teamBundleReads struct {
+	Names      func(ctx context.Context, team string) ([]string, int, error)
+	RED        func(ctx context.Context, svcs []string, from, to time.Time) ([]chstore.ServiceSummary, error)
+	Summary    func(ctx context.Context, team string, svcs []string, env string, from, to time.Time) teamSummary
+	Axis       func(ctx context.Context, team string) string
+	Exceptions func(ctx context.Context, env string, in teamExcInput, from, to time.Time, max int) teamExcView
+}
+
+// teamBundleReadsSeam — yalnız test; nil = depo.
+var teamBundleReadsSeam *teamBundleReads
+
+func (s *Server) teamReads() teamBundleReads {
+	if teamBundleReadsSeam != nil {
+		return *teamBundleReadsSeam
+	}
+	return teamBundleReads{
+		Names: func(ctx context.Context, team string) ([]string, int, error) {
+			return mcptools.ReadTeamServiceNames(ctx, s.mcpDeps(), team)
+		},
+		RED: func(ctx context.Context, svcs []string, from, to time.Time) ([]chstore.ServiceSummary, error) {
+			return mcptools.ReadTeamServicesRED(ctx, s.mcpDeps(), svcs, from, to)
+		},
+		Summary:    s.readTeamSummary,
+		Axis:       s.teamAxisOf,
+		Exceptions: s.readTeamExceptions,
+	}
+}
 
 // teamOverviewInput — teamOverviewBlock girdisi (bundle'ın zaten okudukları).
 type teamOverviewInput struct {
@@ -105,6 +157,7 @@ type teamOverviewInput struct {
 	Trimmed  int                      // tavana takılıp okunmayan
 	Rows     []chstore.ServiceSummary // RED, hata oranı azalan
 	Names    []string                 // çip sırası (Rows boşsa alfabetik katalog)
+	Summary  *teamSummary             // v0.10.2543 — takım özeti (hüküm satırı); nil = okunmadı
 }
 
 // teamOverviewView — renderTeamOverviewTR girdisi (saf).
@@ -119,6 +172,10 @@ type teamOverviewView struct {
 	Env          string
 	ServicesHref string
 	Exc          teamExcView
+	// v0.10.2543 — Emph: v2 (hüküm satırı + sapan değer vurgusu); false = v1
+	// baytı. Sum: takım özeti (nil ya da ProblemsOK=false → problem parçası yok).
+	Emph bool
+	Sum  *teamSummary
 }
 
 // teamOverviewBlock — takım servis cevabının sunucu eki: son exception
@@ -130,7 +187,8 @@ func (s *Server) teamOverviewBlock(ctx context.Context, emit func(string, any), 
 	if team == "" || len(in.Services) == 0 {
 		return ""
 	}
-	axis := s.teamAxisOf(ctx, team)
+	reads := s.teamReads()
+	axis := reads.Axis(ctx, team)
 	route.ExcAxis = axis
 	// Exceptions sayfası "en son görülen" kutusu: pencere en az 24 sa
 	// (team_exceptions varsayılanı); sohbetin daha geniş penceresi kazanır.
@@ -140,7 +198,7 @@ func (s *Server) teamOverviewBlock(ctx context.Context, emit func(string, any), 
 	}
 	n := emitGuidedStep(emit, "team_latest_exceptions", fmt.Sprintf(`{"team":%s,"services":%d,"state":"open","sort":"lastSeen","limit":%d}`,
 		jsonStr(team), len(in.Services), teamOverviewExcMax))
-	exc := s.readTeamExceptions(ctx, route.Env, teamExcInput{Team: team, Services: in.Services, Axis: axis},
+	exc := reads.Exceptions(ctx, route.Env, teamExcInput{Team: team, Services: in.Services, Axis: axis},
 		to.Add(-time.Duration(excRangeS)*time.Second), to, teamOverviewExcMax)
 	var stepErr error
 	if exc.Ev.Err != "" {
@@ -150,11 +208,70 @@ func (s *Server) teamOverviewBlock(ctx context.Context, emit func(string, any), 
 	v := teamOverviewView{
 		Team: team, Total: len(in.Services) + in.Trimmed, ReadSvcs: len(in.Services), Trimmed: in.Trimmed,
 		Rows: in.Rows, Names: in.Names, RangeS: rangeS, Env: route.Env, Exc: exc,
+		Emph: cosreV2Marked(ctx), Sum: in.Summary, // v0.10.2543 — v1'de ikisi de etkisiz
 	}
 	v.ServicesHref, _ = teamServicesPageHref(team, axis)
 	route.AnswerTail = renderTeamOverviewTR(v)
 	route.TeamFollowups = teamServicePickChips(in.Names, route.Env) // v0.10.1515 — servis başına çip yok
-	return teamOverviewEvidenceTR(v)
+	note := teamOverviewEvidenceTR(v)
+	// v0.10.2543 — döngü-önce gövdesinin kısa hâli: hüküm olguları + aynı not.
+	route.TailBrief, route.tailEvNote = teamOverviewBriefTR(v)+note, note
+	return note
+}
+
+// teamOverviewVerdictParts — SAF: hüküm satırının parçaları (v2). Elde
+// olmayan veri için parça yok: RED satırı yoksa sapma sayısı, özet okunmadıysa
+// Problem parçaları yazılmaz.
+func teamOverviewVerdictParts(v teamOverviewView) []string {
+	parts := []string{fmt.Sprintf("%d servis", v.Total)}
+	if len(v.Rows) > 0 {
+		n := 0
+		for _, r := range v.Rows {
+			if r.ErrorRate >= teamErrTonePct {
+				n++
+			}
+		}
+		parts = append(parts, fmt.Sprintf("hata oranı %%%g ve üstü olan: %d", teamErrTonePct, n))
+	}
+	if t := v.Sum; t != nil && t.ProblemsOK {
+		total := t.P1 + t.P2 + t.P3
+		if total == 0 {
+			parts = append(parts, "açık Problem yok")
+		} else {
+			atLeast := ""
+			if t.ProblemsCapped {
+				atLeast = "en az "
+			}
+			p := fmt.Sprintf("açık Problem: %s%d (P1: %d, P2: %d, P3: %d)", atLeast, total, t.P1, t.P2, t.P3)
+			if v.Env != "" {
+				p += fmt.Sprintf(" — %q ortamı", v.Env)
+			}
+			parts = append(parts, p)
+			if n := len(t.ErrBySvc); n > 0 {
+				parts = append(parts, fmt.Sprintf("hata Problem'i olan servis: %d", n))
+			}
+			if n := len(t.SlowBySvc); n > 0 {
+				parts = append(parts, fmt.Sprintf("yavaşlık Problem'i olan servis: %d", n))
+			}
+		}
+	}
+	return parts
+}
+
+// teamOverviewBriefTR — SAF: modele giden hüküm satırı (düz metin; v1'de "").
+func teamOverviewBriefTR(v teamOverviewView) string {
+	if !v.Emph {
+		return ""
+	}
+	return "Özet (sunucu hesabı): " + strings.Join(teamOverviewVerdictParts(v), " · ") + ".\n"
+}
+
+// teamOverviewEmph — SAF: sapan değer vurgusu (v2; markdown kalın).
+func teamOverviewEmph(on bool, cell string) string {
+	if !on {
+		return cell
+	}
+	return "**" + cell + "**"
 }
 
 // teamAxisOf — takımın katalogdaki ekseni (owner|sre|both); katalog okunamazsa
@@ -252,6 +369,9 @@ func mdCell(s string) string {
 func renderTeamOverviewTR(v teamOverviewView) string {
 	var b strings.Builder
 	b.WriteString("\n\n")
+	if v.Emph { // v0.10.2543 — hüküm satırı ekin başında
+		b.WriteString("**Özet:** " + strings.Join(teamOverviewVerdictParts(v), " · ") + "\n\n")
+	}
 	shown := 0
 	if len(v.Rows) > 0 {
 		fmt.Fprintf(&b, "**%s takımının servisleri** — %d servis, hata oranına göre (son %s):\n\n", mdCell(v.Team), v.Total, fmtAgoTR(v.RangeS))
@@ -260,7 +380,12 @@ func renderTeamOverviewTR(v teamOverviewView) string {
 			if shown >= teamOverviewListMax {
 				break
 			}
-			fmt.Fprintf(&b, "| %s | %%%.2f | %s | %s | %.0f ms |\n", mdCell(r.Name), r.ErrorRate, fmtThousands(r.ErrorCount), fmtThousands(r.SpanCount), r.P99Ms)
+			rate, p99 := fmt.Sprintf("%%%.2f", r.ErrorRate), fmt.Sprintf("%.0f ms", r.P99Ms)
+			if v.Emph { // v0.10.2543 — yalnız sapan değer: errorTone eşiği / gecikme ailesinden açık Problem
+				rate = teamOverviewEmph(r.ErrorRate >= teamErrTonePct, rate)
+				p99 = teamOverviewEmph(v.Sum != nil && v.Sum.SlowBySvc[r.Name] > 0, p99)
+			}
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", mdCell(r.Name), rate, fmtThousands(r.ErrorCount), fmtThousands(r.SpanCount), p99)
 			shown++
 		}
 		b.WriteString("\n")

@@ -27,7 +27,7 @@ package api
 // der. İkisi ASLA karışmaz: okunamayan veri "sorun yok" diye anlatılırsa
 // operatör yanlış güvene kapılır. Okumalar sınırlı (problem taraması
 // ProblemScanLimit, deploy 200, exception 5) ve MV/state tablolarından; ES
-// yok. Sonuç 60 s Redis'te (copilot:teamsum:v1:<fnv>, girdilerin TAMAMI
+// yok. Sonuç 60 s Redis'te (copilot:teamsum:v2:<fnv>, girdilerin TAMAMI
 // özetlenir); bir bölüm okunamadıysa önbelleğe YAZILMAZ (geçici hata 60 s
 // boyunca "OKUNAMADI" olarak donmasın).
 
@@ -72,19 +72,24 @@ type teamSumException struct {
 
 // teamSummary — üç okumanın sonucu. *OK=false → o bölüm OKUNAMADI.
 type teamSummary struct {
-	ProblemsOK     bool                        `json:"problemsOk"`
-	P1             int                         `json:"p1"`
-	P2             int                         `json:"p2"`
-	P3             int                         `json:"p3"`
-	ProblemsCapped bool                        `json:"problemsCapped,omitempty"` // tarama tavanına dayandı → "en az"
-	P1Top          []teamSumProblem            `json:"p1Top,omitempty"`
-	OpenBySvc      map[string]int              `json:"openBySvc,omitempty"`
-	P1BySvc        map[string]int              `json:"p1BySvc,omitempty"`
-	DeploysOK      bool                        `json:"deploysOk"`
-	DeploysCapped  bool                        `json:"deploysCapped,omitempty"` // filo listesi tavanda kesildi
-	Deploys        []chstore.RecentDeployEntry `json:"deploys,omitempty"`
-	ExceptionsOK   bool                        `json:"exceptionsOk"`
-	Exceptions     []teamSumException          `json:"exceptions,omitempty"`
+	ProblemsOK     bool             `json:"problemsOk"`
+	P1             int              `json:"p1"`
+	P2             int              `json:"p2"`
+	P3             int              `json:"p3"`
+	ProblemsCapped bool             `json:"problemsCapped,omitempty"` // tarama tavanına dayandı → "en az"
+	P1Top          []teamSumProblem `json:"p1Top,omitempty"`
+	OpenBySvc      map[string]int   `json:"openBySvc,omitempty"`
+	P1BySvc        map[string]int   `json:"p1BySvc,omitempty"`
+	// ErrBySvc / SlowBySvc — v0.10.2543: servis başına açık Problem'lerin
+	// hata / gecikme ailesinden olanları (chstore.StandardizeProblem ailesi —
+	// Problem standardının TEK sınıflandırması; eşik yeniden yazılmaz).
+	ErrBySvc      map[string]int              `json:"errBySvc,omitempty"`
+	SlowBySvc     map[string]int              `json:"slowBySvc,omitempty"`
+	DeploysOK     bool                        `json:"deploysOk"`
+	DeploysCapped bool                        `json:"deploysCapped,omitempty"` // filo listesi tavanda kesildi
+	Deploys       []chstore.RecentDeployEntry `json:"deploys,omitempty"`
+	ExceptionsOK  bool                        `json:"exceptionsOk"`
+	Exceptions    []teamSumException          `json:"exceptions,omitempty"`
 }
 
 func (t teamSummary) allOK() bool { return t.ProblemsOK && t.DeploysOK && t.ExceptionsOK }
@@ -100,7 +105,7 @@ func teamSummaryKey(team string, svcs []string, env string, from, to time.Time) 
 		strconv.FormatInt(int64(to.Sub(from)/time.Second), 10),
 		strconv.FormatInt(to.Unix()/60, 10),
 	}, sorted...)
-	return "copilot:teamsum:v1:" + fnvStr(parts...)
+	return "copilot:teamsum:v2:" + fnvStr(parts...) // v0.10.2543 — v2: aile alanları (eski kayıt alansız okunmasın)
 }
 
 // teamSummaryFromProblems — SAF: zenginleştirilmiş (öncelik hesaplı) açık
@@ -108,11 +113,18 @@ func teamSummaryKey(team string, svcs []string, env string, from, to time.Time) 
 func teamSummaryFromProblems(t *teamSummary, probs []chstore.Problem, capped bool) {
 	t.ProblemsOK, t.ProblemsCapped = true, capped
 	t.OpenBySvc, t.P1BySvc = map[string]int{}, map[string]int{}
+	t.ErrBySvc, t.SlowBySvc = map[string]int{}, map[string]int{}
 	seenP1 := map[string]bool{}
 	for _, p := range probs {
 		svc := strings.TrimSpace(p.Service)
 		if svc != "" {
 			t.OpenBySvc[svc]++
+			switch chstore.StandardizeProblem(p, chstore.StdFacts{}).Family { // v0.10.2543
+			case chstore.StdFamilyError:
+				t.ErrBySvc[svc]++
+			case chstore.StdFamilyLatency:
+				t.SlowBySvc[svc]++
+			}
 		}
 		switch p.Priority {
 		case "P1":
@@ -318,14 +330,15 @@ func (s *Server) readTeamSummary(ctx context.Context, team string, svcs []string
 
 // teamSummaryBlock — guided takım bundle'larının ortak kancası: okur, ⚙
 // adımını emit eder, kanıt bloğunu döndürür. v0.10.1515 — servis çipi
-// yazmaz (takım cevabının çipleri teamOverviewBlock'ta).
-func (s *Server) teamSummaryBlock(ctx context.Context, emit func(string, any), route *guidedRoute, team string, svcs []string, from, to time.Time, rangeS int64) string {
+// yazmaz (takım cevabının çipleri teamOverviewBlock'ta). v0.10.2543 — okunan
+// özet de döner (ekin hüküm satırı; servis yoksa nil).
+func (s *Server) teamSummaryBlock(ctx context.Context, emit func(string, any), route *guidedRoute, team string, svcs []string, from, to time.Time, rangeS int64) (string, *teamSummary) {
 	if len(svcs) == 0 {
-		return ""
+		return "", nil
 	}
 	n := emitGuidedStep(emit, "team_summary", fmt.Sprintf(`{"team":%s,"services":%d}`, jsonStr(team), len(svcs)))
-	t := s.readTeamSummary(ctx, team, svcs, route.Env, from, to)
+	t := s.teamReads().Summary(ctx, team, svcs, route.Env, from, to)
 	blk := renderTeamSummaryTR(team, len(svcs), t, rangeS, route.Env, time.Now())
 	emitGuidedStepResult(emit, n, "team_summary", blk, nil)
-	return blk
+	return blk, &t
 }

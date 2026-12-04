@@ -369,7 +369,7 @@ func TestTeamServicesBundleWiresTeamLogs(t *testing.T) {
 	body := s[i:]
 	body = body[:strings.Index(body, "\n}\n")]
 	start := strings.Index(body, "s.startTeamLogs(ctx, team")
-	red := strings.Index(body, "mcptools.ReadTeamServicesRED(")
+	red := strings.Index(body, "reads.RED(") // v0.10.2543 — ortak okuma teamReads() yüzünden (copilot_team_overview.go)
 	ov := strings.Index(body, "s.teamOverviewBlock(")
 	blk := strings.Index(body, "s.teamLogsBlock(emit, team, teamLogs)")
 	if start < 0 || red < 0 || ov < 0 || blk < 0 || !(start < red && ov < blk) {

@@ -299,7 +299,10 @@ func (g *answerSeam) answer(payload any) any {
 		return payload
 	}
 	orig, _ := m["text"].(string)
-	text := orig
+	// v0.10.2543 — döngü-önce turun sunucu eki (chat_loopfirst_tail.go) modelin
+	// metni değil: işaret, süzgeç ve dipnot yalnız baştaki bölgeye; ekin
+	// linkleri aşağıda ayrıca denetlenir. Ek yoksa head = bütün metin.
+	text, tail, post := splitServerTail(orig, verifyTurnFrom(g.ctx).serverTailText())
 	var left []verifyClaim
 	if g.enforce {
 		text, model, left = g.enforceText(text, model)
@@ -321,6 +324,12 @@ func (g *answerSeam) answer(payload any) any {
 	}
 	if len(left) > 0 { // v0.10.2439 — işaretli cevap sessiz kalmaz: not + takip çipi; v0.10.2480 — not = tek dipnot satırı
 		text = seamWithEnforceNote(text, left)
+	}
+	if tail != "" {
+		if g.links {
+			tail = g.checkTailLinks(tail, m)
+		}
+		text += tail + post
 	}
 	if text != orig {
 		out := make(map[string]any, len(m))
@@ -352,6 +361,18 @@ func (g *answerSeam) checkLinks(text, model string, m map[string]any) string {
 	}
 	out, st := checkAnswerAppLinks(text, ev)
 	v.noteLinks(st)
+	return out
+}
+
+// checkTailLinks — v0.10.2543: sunucu ekinin uygulama içi linkleri mevcut
+// denetimden geçer; ekin kendi link hedefleri sunucu linki sayılır (cevap
+// olayının çip href'leri gibi). Sayaç modelin bölgesinin kaydını ezmez.
+func (g *answerSeam) checkTailLinks(tail string, m map[string]any) string {
+	v := verifyTurnFrom(g.ctx)
+	if v == nil || !hasAppLinkCandidate(tail) {
+		return tail
+	}
+	out, _ := checkAnswerAppLinks(tail, newAppLinkEvidence(v.evidenceTexts(), append(answerPayloadHrefs(m), serverTailHrefs(tail)...)))
 	return out
 }
 

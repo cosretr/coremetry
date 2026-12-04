@@ -37,6 +37,8 @@ export interface ChatRequestContext {
   pinnedPage?: PageContext;
   /** v0.10.2480 (E) — Problem penceresi çipi açık (sunucuya `problemWindow:true`). */
   problemWindow?: boolean;
+  /** v0.10.2543 — rangeS şeritteki aralık seçicisinden (sunucuya `rangePicked:true`: önceki turun penceresi ezmez). */
+  rangePicked?: boolean;
 }
 
 /** rangeLabel — "Son 1 saat" / "Son 30 dakika"; mutlak pencere "… (14:00'te biter)". */
@@ -98,6 +100,7 @@ export function applyContextExclusions(c: ChatRequestContext, ex: ReadonlySet<Co
     operation: ex.has('service') ? '' : c.operation,
     env: ex.has('env') ? '' : c.env,
     rangeS: ex.has('range') ? undefined : c.rangeS,
+    rangePicked: ex.has('range') ? undefined : c.rangePicked,
     toMs: ex.has('range') ? undefined : c.toMs,
     trace: ex.has('trace') ? '' : c.trace,
     problemWindow: ex.has('problem') ? false : c.problemWindow,
@@ -160,7 +163,7 @@ export function applyContextOverride(c: ChatRequestContext, ov: ChatContextOverr
   const clean: ChatContextOverride = { range: hasRange ? ov.range : undefined, env: ov.env };
   return {
     ...c,
-    ...(hasRange ? { rangeS: rs, toMs: undefined, problemWindow: false } : {}),
+    ...(hasRange ? { rangeS: rs, toMs: undefined, problemWindow: false, rangePicked: true } : {}),
     ...(hasEnv ? { env: ov.env } : {}),
     page: overridePage(c.page, clean),
     pinnedPage: overridePage(c.pinnedPage, clean),

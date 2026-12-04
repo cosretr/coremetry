@@ -166,7 +166,7 @@ func TestTeamSummaryKeyHashesAllInputs(t *testing.T) {
 	to := time.Date(2026, 10, 19, 12, 0, 30, 0, time.UTC)
 	from := to.Add(-time.Hour)
 	k := teamSummaryKey("platform", []string{"orders-api", "checkout-service"}, "", from, to)
-	if !strings.HasPrefix(k, "copilot:teamsum:v1:") {
+	if !strings.HasPrefix(k, "copilot:teamsum:v2:") {
 		t.Fatalf("önek: %s", k)
 	}
 	// Servis sırası anahtarı değiştirmez.

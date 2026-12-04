@@ -13,6 +13,7 @@ describe('cosreFailure', () => {
     ['Bu alışveriş 3 dakika tavanına dayandı ve durduruldu.', true, 'deadline', 'server'],
     ['Soru bağlam penceresine sığmadı.', true, undefined, 'server'],
     ['provider 429: Too Many Requests', true, 'quota', 'hint'],
+    ['anthropic 401: {"type":"error","error":{"type":"authentication_error"}}', true, 'unknown', 'hint'], // v0.10.2543
     ['AI copilot not configured', true, undefined, 'hint'],
     ['internal: unexpected token at offset 12', true, 'unknown', 'unknown'],
     ['', true, undefined, 'unknown'],

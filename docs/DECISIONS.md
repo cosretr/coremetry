@@ -16761,3 +16761,34 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   "Code" yazıyordu (operatör: CoSRE Türkçe konuşsun).
 - Doğrulama: kapılar + tarayıcıda seçim kartı ve "Olası hata" cevabı, gerçek handler'ın ürettiği örnek akışla
   (iki tema). Gerçek modelle ve gerçek DevOps ile denenmedi; küçük modelin bulgu kalitesi ölçülmedi.
+
+## 2026-12-04 — v0.10.2543 — CoSRE: sunucu yazımı cevap ekleri döngü-önce yolda; üç sohbet hata düzeltmesi
+
+- **Gerileme (v0.10.2534'ten beri).** `cosre_v2` varsayılan açık olunca sorular döngü-önce yola gitti ve guided
+  yolun sunucu yazdığı cevap ekleri (`route.AnswerTail`) kullanıcıya değil modele veri olarak, kanıtın sonunda
+  gitmeye başladı; araç sonucu tavanı (~2 KB) eki kesiyordu. "Takımımın servisleri nasıl?" cevabında tablo,
+  exception grupları, kapanış sorusu ve linkler modelin yeniden anlatımına kaldı (operatörün v0.10.1397
+  isteğinin kaybı). Aynı kayıp servis exception örnek tablosunda ve Problems kök neden satırında da vardı.
+  v2'yi varsayılan yaparken işlev dökümü yapılmamıştı.
+- **Karar: ek kullanıcıya sunucu yazımıyla gider.** Döngü-önce turda bir araç ek ürettiyse ek modele gönderilmez;
+  cevabın arkasına aynen eklenir (rota başına bir kez, en çok 3 ek / 16 KB, sığmayan sayılır). Modele ekin
+  yerine kısa olgular ve "tabloyu tekrar yazma" notu gider (takım rotasında 527 B). Doğrulayıcı işareti, üslup
+  süzgeci ve olumsuz iddia dipnotu yalnız modelin metnine uygulanır; ekin linkleri sunucu linki sayılır. Ekli
+  rotada 3 link tavanı kalktı. `cosre_v2` kapalıyken (guided) cevap bayt aynı.
+- **Dayanıklılık.** Model hata verir ya da süre dolarsa (kullanıcı iptali hariç) ve turda ek okunduysa, hata
+  cümlesi yerine "Model bu turda cevabı tamamlayamadı; aşağıdaki bölümler okunan veriden sunucu tarafından
+  yazıldı" notu ve ek çıkar. `stop` künyesi ve ai_calls durumu değişmez.
+- **Takım cevabının başına sunucu hükmü (yalnız v2):** servis sayısı · hata oranı %1 ve üstü olan servis sayısı
+  · açık Problem (P1/P2/P3) · hata / yavaşlık Problem'i olan servis sayısı. %1 eşiği arayüzün hata oranı uyarı
+  eşiğiyle aynı; Problem ailesi mevcut standartlaştırıcıdan. Tabloda yalnız sapan değer kalın. Servis başına
+  çip yok (v0.10.1515 kararı geçerli). Yeni sorgu yok.
+- **Üç hata düzeltmesi (tarayıcı gezintisinden):** (1) sağlayıcı 401 / 403 dönünce sohbet "API anahtarı
+  geçersiz, süresi dolmuş ya da yetkisiz" der (öncesi: genel "tamamlayamadı"); (2) hatayla biten turda
+  "Takımını seç" kartı çizilmez; (3) bağlam şeridinde seçilen aralık (`context.rangePicked`) takip sorusunda
+  önceki turun açık penceresi tarafından ezilmez. Öncelik: sorudaki tarih > turun penceresi > seçici > önceki
+  turdan devralma > ekran.
+- Bilinen, dokunulmayan: `lfSplitCharts` sunucunun grafik çitini kanıttan sökerken modele "model burada grafik
+  çizmeye çalıştı" notu yazıyor (yanlış bilgi); kuyruğa alındı. Döngü-önce evalset'ine takım vakası eklenmedi
+  (set pinli, sahteler ek üretmiyor).
+- Doğrulama: kapılar ve gerçek handler'dan üretilen akış fikstürleri. **Tarayıcıda görülmedi** (yerel Docker
+  disk olayından sonra kapalıydı); gerçek modelle denenmedi.

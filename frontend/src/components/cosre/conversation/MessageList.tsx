@@ -298,7 +298,9 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
         <ActionCard card={actionCard} result={actionResult} conversationId={action?.conversationId}
           onResult={action ? part => action.onResult(m.id, part) : undefined} />
       )}
-      {teamPick && showTeamPick(scopeOf(m.parts)) && (
+      {/* v0.10.2543 — hatayla biten turda kart çizilmez: "Yeniden dene" ile "Seç ve yeniden sor" yan
+          yana iki ayrı çare gibi duruyordu, oysa takım seçmek model / bağlantı hatasını gidermez. */}
+      {teamPick && !turn.error && showTeamPick(scopeOf(m.parts)) && (
         <TeamPickCard initial={teamPick.initial} onPick={teamPick.onPick} onUnscoped={teamPick.onUnscoped} />
       )}
       {endpointPick && showEndpointPick(epPick) && (

@@ -132,6 +132,10 @@ type chatRequest struct {
 		// açık: pencere sayfa aralığı yerine Problem'in kendi penceresi
 		// (sunucu istek anında kurar; chat_problem_scope.go).
 		ProblemWindow bool `json:"problemWindow,omitempty"`
+		// RangePicked — v0.10.2543: RangeS kullanıcının bağlam şeridindeki aralık seçicisinden
+		// geliyor (ekran aralığı değil). Önceki turun açık penceresi bunu EZMEZ (chat_state.go);
+		// sorudaki açık tarih ifadesi yine kazanır.
+		RangePicked bool `json:"rangePicked,omitempty"`
 		// Env (v0.9.1259) — Topbar'daki global env seçimi. Soru AÇIK bir
 		// env adı taşımıyorsa guided router bunu varsayılan alır: ekran
 		// uat gösterirken cevabın sessizce başka env'i kapsaması (CoSRE
@@ -1195,7 +1199,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	var lfc *lfTurn
 	if lf.On {
 		xch.noteLoopFirst()
-		lfc = &lfTurn{next: newNextSteps(stt)} // v0.10.2501 — sonraki adım çipleri (followUps kapalıyken nil)
+		lfc = &lfTurn{next: newNextSteps(stt), verify: xch.verify} // v0.10.2501 — sonraki adım çipleri (followUps kapalıyken nil); v0.10.2543 — sunucu eki dikişe
 		ctx = withLFTurn(ctx, lfc)
 		emit = lfc.wrapAnswer(emit, chatUserTexts(req.Messages))
 	}
@@ -1565,6 +1569,13 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// modelsiz kanıt özeti cevap olur; aksi hâlde bugünkü hata cümlesi.
 	deadlineOut := func(msg string) {
 		if txt, ok := dsum.answer(dctx.Err(), exchangeMax); ok {
+			finalText = txt
+			emit("answer", chatAnswerEvent(txt, exchangeID, loopLinks, ""))
+			return
+		}
+		// v0.10.2543 — döngü-önce turda okunmuş sunucu eki varsa hata cümlesi
+		// yerine tek satırlık not + ek (decorate ekler); yoksa bugünkü hata.
+		if txt, ok := lfc.failAnswer(dctx.Err()); ok {
 			finalText = txt
 			emit("answer", chatAnswerEvent(txt, exchangeID, loopLinks, ""))
 			return

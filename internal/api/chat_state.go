@@ -285,6 +285,12 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 			inherited = append(inherited, c.Env)
 		}
 	}
+	// v0.10.2543 — şeritte seçili aralık gönderimden ÖNCE kullanıcıya gösterilen değerdir; takip
+	// sorusunda önceki turun açık penceresi onu sessizce ezmez. Öncelik: sorudaki tarih (WindowSet)
+	// > turun kendi penceresi > seçici > önceki turdan devralma > ekran.
+	if pickerKeepsWindow(res.WindowSet, res.InheritWindow, req.Context.RangePicked, req.Context.RangeS) {
+		res.InheritWindow, stt.res.InheritWindow = false, false
+	}
 	if res.WindowSet || res.InheritWindow {
 		req.Context.RangeS, req.Context.ToMs = c.RangeS, c.WinToMs
 		if res.InheritWindow {
@@ -1002,4 +1008,10 @@ func (t *chatStateTurn) noteCorrection(res *stateResolveOut, prev ChatContext, m
 			t.avoid = svcIDName(a.Not)
 		}
 	}
+}
+
+// pickerKeepsWindow — SAF (v0.10.2543): devralınacak pencere seçicinin aralığına yol verir mi.
+// Yalnız devralma varken, soruda açık pencere yokken ve seçici gerçekten bir aralık gönderdiyse.
+func pickerKeepsWindow(windowSet, inheritWindow, rangePicked bool, rangeS int64) bool {
+	return inheritWindow && !windowSet && rangePicked && rangeS > 0
 }
