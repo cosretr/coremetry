@@ -230,6 +230,8 @@ func opTargetFor(name string, cands []chstore.CatalogOperation) opTarget {
 
 // opPrefetch — getirilen paket (modele özet + Faz 3 kartı).
 type opPrefetch struct {
+	// loc — v0.10.2553: sohbetin dilimi (viewerLocFrom); nil = UTC (bugünkü bayt). JSON'a girmez.
+	loc        *time.Location
 	Operation  string                     `json:"operation"`
 	MatchKind  string                     `json:"matchKind"`
 	Services   []string                   `json:"services,omitempty"`
@@ -382,8 +384,8 @@ func (p *opPrefetch) seededTools() []string {
 // summary — SAF: modele giden kompakt özet (ham trace değil).
 func (p *opPrefetch) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Operasyon %s otomatik getirildi (eşleşme: %s; pencere son %s, %s – %s UTC).\n",
-		p.Operation, p.MatchKind, fmtAgoTR(p.RangeS), p.From.UTC().Format("15:04"), p.To.UTC().Format("15:04"))
+	fmt.Fprintf(&b, "Operasyon %s otomatik getirildi (eşleşme: %s; pencere son %s, %s – %s%s).\n",
+		p.Operation, p.MatchKind, fmtAgoTR(p.RangeS), stampIn(p.From, "15:04", p.loc), stampIn(p.To, "15:04", p.loc), zoneTagTR(p.loc)) // v0.10.2553
 	if len(p.Services) > 0 {
 		fmt.Fprintf(&b, "Servis: %s\n", strings.Join(p.Services, ", "))
 	}
@@ -457,7 +459,7 @@ func (p *opPrefetch) summary() string {
 		b.WriteString(renderExceptionGroupsTR(p.Operation+" operasyonu", *p.Exceptions))
 	}
 	if p.EndpointExceptionsChecked { // v0.10.1343
-		b.WriteString(renderEndpointExceptionsTR(p.EndpointExceptions, p.EndpointExceptionsErr))
+		b.WriteString(renderEndpointExceptionsTR(p.EndpointExceptions, p.EndpointExceptionsErr, p.loc))
 	}
 	return b.String()
 }
@@ -758,7 +760,7 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	}
 	prevFrom := from.Add(-time.Duration(rangeS) * time.Second)
 	sc := s.oracleOpScope()
-	p := &opPrefetch{Operation: t.Name, MatchKind: kind, Services: t.Services, Codes: t.Codes, RangeS: rangeS, From: from, To: to,
+	p := &opPrefetch{loc: v2Loc(pctx), Operation: t.Name, MatchKind: kind, Services: t.Services, Codes: t.Codes, RangeS: rangeS, From: from, To: to,
 		Route: t.Route, Method: t.Method, Alternatives: t.Alternatives, endpoint: t.Endpoint, errorAsk: t.ErrorAsk} // v0.10.1399 errorAsk
 	p.codeNames = traceIdentityNames(t.Codes, bizcodes.Function, bizCodesSvc.Name) // v0.10.2525 — iş kodları sözlüğü
 	argm := map[string]any{"operation": t.Name, "match": kind, "range_s": rangeS}
@@ -1035,7 +1037,7 @@ func (s *Server) endpointDrillPhase(pctx context.Context, emit func(string, any)
 	} else {
 		p.EndpointExceptions = opEndpointExceptionsFrom(r.rows)
 	}
-	emitGuidedStepResult(emit, en, opEndpointExTool, renderEndpointExceptionsTR(p.EndpointExceptions, p.EndpointExceptionsErr), r.err)
+	emitGuidedStepResult(emit, en, opEndpointExTool, renderEndpointExceptionsTR(p.EndpointExceptions, p.EndpointExceptionsErr, p.loc), r.err)
 }
 
 // opMatchSubjectTR — SAF (v0.10.2550): çok eşleşme cümlesinin öznesi, konuşmanın hitabıyla.

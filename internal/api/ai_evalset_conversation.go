@@ -138,6 +138,10 @@ type evalConvExpect struct {
 	// gerekmez — anyOfCalls ile birlikte verilemez). Sayım akıcılık sayacıyla
 	// (evalrubric.FluencyOf EndsWithQuestion + Questions). "" = denetlenmez.
 	Clarify string `json:"clarify,omitempty"`
+	// Abstain — v0.10.2553 (yalnız conversation/abstain.json): çekimserlik
+	// beklentisi unreachable | not_connected | healthy | answerable |
+	// ambiguous (ai_evalset_abstain.go).
+	Abstain string `json:"abstain,omitempty"`
 }
 
 // evalConvEvidenceExpect — v0.10.2360: cevapta olması gereken blok tipleri
@@ -323,6 +327,9 @@ func loadEvalConversationFS(fsys fs.FS) ([]evalCase, error) {
 			if err := evalValidateLoopFirst(c); err != nil { // v0.10.2496
 				return nil, fmt.Errorf("%s/%s: %v", f, c.ID, err)
 			}
+			if err := evalValidateAbstain(c); err != nil { // v0.10.2553
+				return nil, fmt.Errorf("%s/%s: %v", f, c.ID, err)
+			}
 			exp := make([]evalConvExpect, len(c.Turns))
 			for j, t := range c.Turns {
 				exp[j] = t.Expect
@@ -434,7 +441,7 @@ func (s *Server) runEvalConvCase(ctx context.Context, job *evalJob, c evalCase) 
 		tr.Fails = append(tr.Fails, scoreEvalConvTurn(ft.Expect, tr, evidence.String(), time.Now(), evalConvLoc())...)
 		tr.NotApplicable = evalConvToolNA(ft.Expect, tr) // v0.10.2506
 		tr.OK = len(tr.Fails) == 0
-		if c.UseCase != "" { // v0.10.2496 — döngü-önce karnesinin tur kararları
+		if c.UseCase != "" || ft.Expect.Abstain != "" { // v0.10.2496 — döngü-önce karnesinin tur kararları; v0.10.2553 çekimserlik
 			tr.Score = evalConvScoreOf(ft.Expect, tr, time.Now(), evalConvLoc())
 		}
 		if err != nil && firstErr == nil {
@@ -740,6 +747,10 @@ func scoreEvalConvTurn(e evalConvExpect, tr evalConvTurnResult, evidence string,
 	}
 	// v0.10.2496 — netleştirme beklentisi (akıcılık sayacı: soruyla bitiş + soru sayısı).
 	if f := evalConvClarifyFail(e.Clarify, answer); f != "" {
+		fails = append(fails, f)
+	}
+	// v0.10.2553 — çekimserlik / gereksiz soru (ai_evalset_abstain.go).
+	if f := evalConvAbstainFail(e.Abstain, answer); f != "" {
 		fails = append(fails, f)
 	}
 	// v0.10.2338 (D) — üslup açıkken kalıp açılış/kapanış kalmamalı.

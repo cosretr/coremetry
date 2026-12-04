@@ -388,7 +388,11 @@ func exceptionsSourceMarkdown(term string, ev exceptionGroupsEvidence) string {
 	esc := func(s string) string { return strings.ReplaceAll(oneLine(s), "|", "\\|") }
 	var b strings.Builder
 	fmt.Fprintf(&b, "Exceptions'ta son %s içinde **%s** için %d grup (en yeni önce):\n\n", fmtAgoTR(ev.LookbackS), term, len(ev.Groups))
-	b.WriteString("| Exception | Servis | Durum | Öncelik | Toplam | Son görülme (UTC) |\n|---|---|---|---|---:|---|\n")
+	lastHead := "Son görülme (UTC)" // v0.10.2553 — kullanıcıya görünen: dilim biliniyorsa yerel saat, etiketsiz
+	if ev.loc != nil {
+		lastHead = "Son görülme"
+	}
+	b.WriteString("| Exception | Servis | Durum | Öncelik | Toplam | " + lastHead + " |\n|---|---|---|---|---:|---|\n")
 	for _, l := range ev.Groups {
 		head := l.Type
 		if l.Oracle {
@@ -396,7 +400,7 @@ func exceptionsSourceMarkdown(term string, ev exceptionGroupsEvidence) string {
 		}
 		last := ""
 		if l.LastSeen > 0 {
-			last = time.Unix(0, l.LastSeen).UTC().Format("01-02 15:04")
+			last = stampIn(time.Unix(0, l.LastSeen), "01-02 15:04", ev.loc)
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", esc(clipRunes(head, exGroupOpRunes)), esc(l.Service), l.State, l.Priority,
 			fmtThousands(l.Occurrences), last)

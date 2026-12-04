@@ -1556,6 +1556,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// off → nil, Executor bugünkü yol; warn → çağrı aynen koşar, modelin gördüğü
 	// değişmez (log + metrik + span özniteliği + ai_calls notu).
 	argObs, argScope := applyChatToolArgScope(&execHooks, toolSchemas)
+	// v0.10.2553 — geçersiz argüman oranı loop_stop künyesine (arg_checked / arg_bad).
+	argObs.attach(xch)
 	exec := agenttools.NewExecutor(byName, extNames, execHooks).WithSchemas(toolSchemas) // v0.10.2201 — sayı-metin düzeltmesi
 	exec.WithBudget(longWaitToolBudget(ctx))                                             // v0.10.2466 — evet'li turda okuma bütçesi + pay; 0 = aynen
 	exec.WithRetryOnce(chatToolRetryOn())                                                // v0.10.2533 — dilim 5: yeniden denenebilir hatada tek tekrar (v1 + v2)

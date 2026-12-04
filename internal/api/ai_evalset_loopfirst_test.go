@@ -168,12 +168,12 @@ func TestLoopFirstNotInAllDailyOrFluency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(fluency) == 0 || len(fluency)+30 != len(conv) {
+	if len(fluency) == 0 || len(fluency)+30+10 != len(conv) { // v0.10.2553 — + 10 çekimserlik vakası (abstain.json)
 		t.Errorf("akıcılık kümesi %d, toplam %d", len(fluency), len(conv))
 	}
 	for _, c := range fluency {
-		if c.file == evalLoopFirstFile {
-			t.Errorf("akıcılık koşusu döngü-önce vakası içeriyor: %s", c.ID)
+		if c.file == evalLoopFirstFile || c.file == evalAbstainFile {
+			t.Errorf("akıcılık koşusu döngü-önce / çekimserlik vakası içeriyor: %s", c.ID)
 		}
 	}
 	if _, err := evalConvFilterSet(conv, "loopFirst"); err == nil {

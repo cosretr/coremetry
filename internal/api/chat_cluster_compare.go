@@ -78,6 +78,8 @@ type clusterEnvEvidence struct {
 
 // clusterCompareEvidence — küme kıyası paketi (opPrefetch.ClusterCompare).
 type clusterCompareEvidence struct {
+	// loc — v0.10.2553: sohbetin dilimi; nil = UTC (bugünkü bayt).
+	loc     *time.Location
 	Label   string    `json:"label"`
 	Service string    `json:"service,omitempty"`
 	RangeS  int64     `json:"rangeS"`
@@ -359,8 +361,8 @@ func renderClusterCompareTR(ev clusterCompareEvidence) string {
 	if svc == "" {
 		svc = "servis belirsiz"
 	}
-	fmt.Fprintf(&b, "KÜME KIYASI — %s · %s · son %s (%s – %s UTC)", ev.Label, svc, fmtAgoTR(ev.RangeS),
-		ev.From.UTC().Format("15:04"), ev.To.UTC().Format("15:04"))
+	fmt.Fprintf(&b, "KÜME KIYASI — %s · %s · son %s (%s – %s%s)", ev.Label, svc, fmtAgoTR(ev.RangeS),
+		stampIn(ev.From, "15:04", ev.loc), stampIn(ev.To, "15:04", ev.loc), zoneTagTR(ev.loc)) // v0.10.2553
 	if ev.Clamped {
 		b.WriteString(" — sohbet penceresi 6 sa ile sınırlandı")
 	}
@@ -492,7 +494,7 @@ func (run *clusterCompareRun) finish(emit func(string, any), p *opPrefetch) {
 // kırılımı paralel; hepsi clusterCompareBudget içinde.
 func (s *Server) clusterCompareEvidence(ctx context.Context, t opTarget, svc string, from, to time.Time) *clusterCompareEvidence {
 	cfrom, clamped := clusterWindow(from, to)
-	ev := &clusterCompareEvidence{Label: clusterLabel(t), Service: svc, RangeS: int64(to.Sub(cfrom) / time.Second), Clamped: clamped, From: cfrom, To: to}
+	ev := &clusterCompareEvidence{loc: v2Loc(ctx), Label: clusterLabel(t), Service: svc, RangeS: int64(to.Sub(cfrom) / time.Second), Clamped: clamped, From: cfrom, To: to}
 	ev.Envs = make([]clusterEnvEvidence, len(t.Envs))
 	for i, e := range t.Envs {
 		ev.Envs[i].Env = e

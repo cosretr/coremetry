@@ -60,3 +60,40 @@ func withZoneTR(label string, loc *time.Location) string {
 	}
 	return label + " (" + chatLocOr(loc).String() + ")"
 }
+
+// v0.10.2553 — kalan UTC etiketli model girdileri. Kural v0.10.2550 ile aynı;
+// dilim bilinmiyorsa (loc nil: sohbet dışı çağıran, saf test) bayt aynı.
+
+// stampIn — SAF: saat damgası; loc nil → UTC (bugünkü bayt), verilince yerel (etiketsiz).
+func stampIn(t time.Time, layout string, loc *time.Location) string {
+	if loc == nil {
+		return t.UTC().Format(layout)
+	}
+	return t.In(loc).Format(layout)
+}
+
+// zoneTagTR — SAF: damganın dilim eki: loc nil → " UTC" (bugünkü bayt), verilince " (Europe/Istanbul)".
+func zoneTagTR(loc *time.Location) string {
+	if loc == nil {
+		return " UTC"
+	}
+	return " (" + loc.String() + ")"
+}
+
+// zoneNoteTR — SAF: etiketsiz satır damgaları için bölüm notu ("" = loc nil: bayt aynı).
+func zoneNoteTR(loc *time.Location) string {
+	if loc == nil {
+		return ""
+	}
+	return "Saatler " + loc.String() + " diliminde.\n"
+}
+
+// v2Loc — v0.10.2553: kalan model girdilerinin dilimi; YALNIZ v2 sohbetinde
+// (cosreV2Marked) turun dilimi, aksi hâlde nil → UTC etiketli bugünkü bayt
+// (cosre_v2 kapalı yol ve ✨ Explain uçları bayt aynı).
+func v2Loc(ctx context.Context) *time.Location {
+	if !cosreV2Marked(ctx) {
+		return nil
+	}
+	return viewerLocFrom(ctx)
+}

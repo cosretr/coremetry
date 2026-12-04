@@ -46,3 +46,15 @@ describe('cosreFailure', () => {
     expect(failureClassOf([{ type: 'text' }])).toBeUndefined();
   });
 });
+
+// v0.10.2553 — sohbet hata metinleri varsayılan "sen" hitabıyla (istemin 1. kuralı; durum hitabı statik katalogda yok).
+describe('hata metinleri — hitap', () => {
+  it('"siz" eki yok', async () => {
+    const { t } = await import('@/lib/i18n');
+    for (const k of ['cosre.fail.offline', 'cosre.fail.generic', 'cosre.empty.answer']) {
+      const s = t(k, 'tr');
+      expect(s).toMatch(/bilirsin\.$/);
+      expect(s).not.toMatch(/siniz|sınız/);
+    }
+  });
+});

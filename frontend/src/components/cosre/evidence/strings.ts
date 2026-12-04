@@ -26,6 +26,8 @@ export const EVIDENCE_STRINGS = {
   more: (n: number, open: boolean) => (open ? `+${n} satır · satıra tıkla → sayfada aç` : `+${n} satır`),
   moreUnknown: 'daha fazlası sayfada',
   stopPrefix: 'Durdu:',
+  // v0.10.2553 — tavana dayanılan turun görünen eki (bütçe ayrıntısı ipucunda).
+  capNear: 'sınıra yaklaşıldı',
   inputsPrefix: 'Girdiler:',
   rawToggle: 'Ham çıktı',
   relevancePrompt: 'Bu kanıt cevap için:',

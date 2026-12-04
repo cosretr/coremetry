@@ -156,6 +156,8 @@ func TestRunDailyEvalsetWorkerShutdownCancels(t *testing.T) {
 	}
 }
 
+// v0.10.2533 — taban 30 dk kalır; ajan / konuşma vakası taşıyan planın
+// tavanı evalDailyBudgetFor'da (TestEvalDailyBudgetFor).
 func TestRunDailyEvalsetBudgetIsThirtyMinutes(t *testing.T) {
 	if evalDailyBudget != 30*time.Minute {
 		t.Fatalf("günlük koşu tavanı %s, operatör kararı 30 dk", evalDailyBudget)

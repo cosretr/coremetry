@@ -46,6 +46,33 @@ func (x *chatExchange) setToolCatalog(specs []copilot.ToolSpec) {
 	x.loopShape.Tools, x.loopShape.SchemaBytes = len(specs), b
 }
 
+// noteToolArgCheck — v0.10.2553: araç argümanı şema doğrulaması bir çağrıyı
+// denetledi (sohbet kipi warn | enforce; ai_toolarg_settings.go). bad = şema
+// uyarısı aldı; ad, uyarı alan araçların listesine bir kez girer. Yalnız
+// ölçüm: loopRan'ı açmaz (künye döngü koştuysa yazılır).
+func (x *chatExchange) noteToolArgCheck(name string, bad bool) {
+	if x == nil {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.loopShape.ArgChecked++
+	if !bad {
+		return
+	}
+	x.loopShape.ArgBad++
+	for _, n := range strings.Split(x.loopShape.ArgBadTools, "+") {
+		if n == name {
+			return
+		}
+	}
+	if x.loopShape.ArgBadTools == "" {
+		x.loopShape.ArgBadTools = name
+	} else {
+		x.loopShape.ArgBadTools += "+" + name
+	}
+}
+
 // noteOverflow — bağlam taştı: final=false geçmiş küçültülüp yeniden
 // deneniyor, final=true yine sığmadı (son durum kazanır).
 func (x *chatExchange) noteOverflow(final bool) {

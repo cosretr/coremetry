@@ -89,17 +89,26 @@ func evalValidateLoopFirst(c evalCase) error {
 	return nil
 }
 
+// evalConvSetFiles — v0.10.2553: adlı setlerin gömülü dosyaları.
+var evalConvSetFiles = map[string]string{evalConvSetLoopFirst: evalLoopFirstFile, evalConvSetAbstain: evalAbstainFile}
+
 // evalConvFilterSet — SAF: konuşma kümesinin seçilen seti. "" = mevcut
-// konuşma kümesi (loopfirst.json HARİÇ — akıcılık koşusu değişmez);
-// "loopfirst" = yalnız döngü-önce seti.
+// konuşma kümesi (adlı setlerin dosyaları HARİÇ — akıcılık koşusu
+// değişmez); "loopfirst" = yalnız döngü-önce seti; "abstain" (v0.10.2553)
+// = yalnız çekimserlik seti.
 func evalConvFilterSet(conv []evalCase, set string) ([]evalCase, error) {
 	set = strings.TrimSpace(set)
-	if set != "" && set != evalConvSetLoopFirst {
-		return nil, fmt.Errorf("conversationSet boş ya da %q olmalı", evalConvSetLoopFirst)
+	want, named := evalConvSetFiles[set]
+	if set != "" && !named {
+		return nil, fmt.Errorf("conversationSet boş, %q ya da %q olmalı", evalConvSetLoopFirst, evalConvSetAbstain)
 	}
 	var out []evalCase
 	for _, c := range conv {
-		if (c.file == evalLoopFirstFile) == (set == evalConvSetLoopFirst) {
+		inNamed := false
+		for _, f := range evalConvSetFiles {
+			inNamed = inNamed || c.file == f
+		}
+		if (set == "" && !inNamed) || (set != "" && c.file == want) {
 			out = append(out, c)
 		}
 	}
@@ -136,6 +145,10 @@ type evalConvScore struct {
 	// (cevap boşsa nil).
 	Clarify   string `json:"clarify,omitempty"`
 	ClarifyOK *bool  `json:"clarifyOk,omitempty"`
+	// Abstain / AbstainOK — v0.10.2553: çekimserlik beklentisi ve tutup
+	// tutmadığı (cevap boşsa nil; ai_evalset_abstain.go).
+	Abstain   string `json:"abstain,omitempty"`
+	AbstainOK *bool  `json:"abstainOk,omitempty"`
 }
 
 // evalConvScoreOf — SAF: tur kararları. Denetimler scoreEvalConvTurn'ün
@@ -167,6 +180,10 @@ func evalConvScoreOf(e evalConvExpect, tr evalConvTurnResult, now time.Time, loc
 	if e.Clarify != "" && strings.TrimSpace(tr.Answer) != "" {
 		ok := evalConvClarifyFail(e.Clarify, tr.Answer) == ""
 		sc.ClarifyOK = &ok
+	}
+	if e.Abstain != "" && strings.TrimSpace(tr.Answer) != "" { // v0.10.2553
+		ok := evalConvAbstainFail(e.Abstain, tr.Answer) == ""
+		sc.Abstain, sc.AbstainOK = e.Abstain, &ok
 	}
 	return sc
 }

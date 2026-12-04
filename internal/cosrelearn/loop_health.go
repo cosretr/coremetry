@@ -59,10 +59,12 @@ type LoopHealth struct {
 	Rounds      []LoopHealthCount `json:"rounds"`
 	Calls       []LoopHealthCount `json:"calls"`
 	// Cats — kapalı küme alanları: stop, overflow, tier, cue_fallback, stuck,
-	// skill_mode, sel, skills, misses, fills, fast_thinking, loop_first.
+	// skill_mode, sel, skills, misses, fills, fast_thinking, loop_first,
+	// arg_bad_tools (v0.10.2553; şema uyarısı alan araç → tur sayısı).
 	Cats map[string][]LoopHealthCount `json:"cats"`
 	// Sums — sayaç toplamları: free, struct_rounds, text_rounds,
-	// nocall_rounds, length_rounds, loads, load_rounds, load_err, widen.
+	// nocall_rounds, length_rounds, loads, load_rounds, load_err, widen,
+	// arg_checked, arg_bad (v0.10.2553; doğrulanan / şema uyarısı alan çağrı).
 	Sums map[string]int `json:"sums"`
 	// Sizes — boy ölçüleri: tools, schema_bytes, peak_tools, peak_bytes,
 	// doc_bytes.
@@ -154,13 +156,17 @@ func AggregateLoopHealth(recs []LoopStopRecord, clipAt int) LoopHealth {
 		incList("skills", l.Skills)
 		incList("misses", l.Misses)
 		incList("fills", l.Fills)
+		if l.ArgBad > 0 { // v0.10.2553 — uyarı alan araç (tur sayısı)
+			incList("arg_bad_tools", l.ArgBadTools)
+		}
 		inc("fast_thinking", l.FastThinking)
 		if l.LoopFirst {
 			inc("loop_first", "1")
 		}
 		for k, v := range map[string]int{"free": l.Free, "struct_rounds": l.StructRounds, "text_rounds": l.TextRounds,
 			"nocall_rounds": l.NocallRounds, "length_rounds": l.LengthRounds, "loads": l.Loads,
-			"load_rounds": l.LoadRounds, "load_err": l.LoadErr, "widen": l.Widen} {
+			"load_rounds": l.LoadRounds, "load_err": l.LoadErr, "widen": l.Widen,
+			"arg_checked": l.ArgChecked, "arg_bad": l.ArgBad} { // v0.10.2553
 			if v > 0 {
 				sums[k] += v
 			}
@@ -192,7 +198,7 @@ func AggregateLoopHealth(recs []LoopStopRecord, clipAt int) LoopHealth {
 	h.Cats = make(map[string][]LoopHealthCount, len(cats))
 	for c, m := range cats {
 		lim := 0
-		if c == "misses" {
+		if c == "misses" || c == "arg_bad_tools" {
 			lim = loopHealthTopMisses
 		}
 		h.Cats[c] = loopHealthSorted(m, lim)

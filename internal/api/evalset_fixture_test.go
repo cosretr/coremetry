@@ -87,7 +87,7 @@ func TestEvalsetFixturesValid(t *testing.T) {
 		if msg := evalChainFixtureErr(c); msg != "" { // v0.10.2511
 			t.Errorf("%s/%s: %s", c.file, c.ID, msg)
 		}
-		if len(e.MustContain) == 0 && len(e.MustNotContain) == 0 && e.MaxUnknownEntities == nil && e.Intent == "" && len(e.Verdicts) == 0 && e.Narrative == nil && e.Chain == nil {
+		if len(e.MustContain) == 0 && len(e.MustNotContain) == 0 && e.MaxUnknownEntities == nil && e.Intent == "" && len(e.Verdicts) == 0 && e.Narrative == nil && e.Chain == nil && len(e.ExpectArgs) == 0 { // v0.10.2533 — expectArgs da beklenti
 			t.Errorf("%s/%s: en az bir beklenti gerekli", c.file, c.ID)
 		}
 		if (c.Surface == "IntentClassify") != (e.Intent != "") {
@@ -125,8 +125,13 @@ func checkAgentFixture(t *testing.T, c evalCase, knownTools map[string]bool) {
 		t.Errorf("%s/%s: deep yalnız ajan kipiyle", c.file, c.ID)
 	}
 	// v0.10.1476 — bindService yalnız ajan kipinde ve sorunun içinde (sınırlı).
-	if c.BindService != "" && (!agent || !regexp.MustCompile(`\b`+regexp.QuoteMeta(c.BindService)+`\b`).MatchString(c.User)) {
-		t.Errorf("%s/%s: bindService %q yalnız ajan kipinde ve soruda geçmeli", c.file, c.ID, c.BindService)
+	// v0.10.2533 — ya da vakanın ekranında (page.service) duruyor olmalı.
+	onPage := c.Page != nil && strings.EqualFold(c.Page.Service, c.BindService)
+	if c.BindService != "" && (!agent || (!onPage && !regexp.MustCompile(`\b`+regexp.QuoteMeta(c.BindService)+`\b`).MatchString(c.User))) {
+		t.Errorf("%s/%s: bindService %q yalnız ajan kipinde ve soruda (ya da page.service'te) geçmeli", c.file, c.ID, c.BindService)
+	}
+	if (c.Page != nil || len(c.Expect.ExpectArgs) > 0) && !agent { // v0.10.2533
+		t.Errorf("%s/%s: page / expectArgs yalnız ajan kipinde", c.file, c.ID)
 	}
 	agentOnly := len(e.AnyOfTools) > 0 || len(e.ForbiddenTools) > 0 || e.MaxToolCalls != nil || e.ExpectTier != "" || e.MaxTokens > 0 || e.RequireEvidence
 	if agentOnly && !agent {

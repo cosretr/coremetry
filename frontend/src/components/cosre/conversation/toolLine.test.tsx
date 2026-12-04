@@ -133,13 +133,15 @@ describe('araç satırı — bir cevap, tek satır', () => {
   });
 });
 
-describe('özet satırı — tekrarsız', () => {
-  it('araç · bütçeden çağrı (+bütçe dışı) · tur · süre · neden, her biri bir kez', async () => {
+describe('özet satırı — sade (v0.10.2553), ayrıntı ipucunda ve listede', () => {
+  it('görünen "N araç · süre"; olağan bitişte durma eki yok; ipucu ve liste altı eski satırın tamamı', async () => {
     const el = await list([user, answer(FOUR_GENERIC.slice(0, 3), { stop: true, text: 'x' })]);
     const sum = el.querySelector('[data-cosre-flow-summary]')!;
-    expect(sum.textContent).toBe('Adımlar · 3 araç · bütçeden 3 çağrı (+1 bütçe dışı) · 5 tur · 4,7 sn· Durdu: cevap tamamlandı');
-    expect(sum.textContent!.match(/çağrı/g)).toHaveLength(1);
-    expect(sum.textContent!.match(/4,7 sn/g)).toHaveLength(1);
+    expect(sum.textContent).toBe('Adımlar · 3 araç · 4,7 sn');
+    const detail = 'Adımlar · 3 araç · bütçeden 3 çağrı (+1 bütçe dışı) · 5 tur · 4,7 sn · Durdu: cevap tamamlandı'.replace('Adımlar · ', '');
+    expect(sum.getAttribute('title')).toBe(detail);
+    await act(async () => { el.querySelector<HTMLButtonElement>('[data-cosre-flow-toggle]')!.click(); });
+    expect(el.querySelector('[data-cosre-flow-detail]')!.textContent).toBe(detail);
   });
 
   it('ilk sayı araç satırının toplamıyla aynı; bütçe hakkı adıyla ayrı (7 araç, 1 hak)', async () => {
@@ -149,8 +151,16 @@ describe('özet satırı — tekrarsız', () => {
     ];
     const el = await list([user, answer(rounds, { stop: { calls: 1, free: 1, rounds: 3, elapsed_ms: 11300 }, text: 'x' })]);
     expect(lineText(el)).toBe('7 araç çalıştı');
-    expect(el.querySelector('[data-cosre-flow-summary]')!.textContent)
-      .toBe('Adımlar · 7 araç · bütçeden 1 çağrı (+1 bütçe dışı) · 3 tur · 11,3 sn· Durdu: cevap tamamlandı');
+    expect(el.querySelector('[data-cosre-flow-summary]')!.textContent).toBe('Adımlar · 7 araç · 11,3 sn');
+    expect(el.querySelector('[data-cosre-flow-summary]')!.getAttribute('title'))
+      .toBe('7 araç · bütçeden 1 çağrı (+1 bütçe dışı) · 3 tur · 11,3 sn · Durdu: cevap tamamlandı');
+  });
+
+  it('tavanda "sınıra yaklaşıldı", süre / iptal / hatada "Durdu: …"', async () => {
+    const cap = await list([user, answer(FOUR_GENERIC.slice(0, 2), { stop: { reason: 'call_cap', calls: 8, free: 2, rounds: 5, elapsed_ms: 9000 }, text: 'x' })]);
+    expect(cap.querySelector('[data-cosre-flow-summary]')!.textContent).toBe('Adımlar · 2 araç · 9 sn· sınıra yaklaşıldı (araç bütçesi doldu)');
+    const dl = await list([user, answer(FOUR_GENERIC.slice(0, 2), { stop: { reason: 'deadline', calls: 2, rounds: 2, elapsed_ms: 60000 }, text: 'x' })]);
+    expect(dl.querySelector('[data-cosre-stop-notice]')!.textContent).toBe('· Durdu: süre doldu');
   });
 });
 

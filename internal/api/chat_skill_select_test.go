@@ -260,6 +260,7 @@ var skillEvalPins = []string{
 	"agent_loop                   cases= 11 zero_miss=11/11 100%   avg_bytes= 33146 today= 69731 (47%)",
 	"agent_search                 cases=  1 zero_miss=1/1 100%     avg_bytes= 36782 today= 69731 (52%)",
 	"business_code                cases=  6 zero_miss=5/6  83%     avg_bytes= 39284 today= 69731 (56%)",
+	"conversation/abstain         cases= 10 zero_miss=8/8 100%     avg_bytes= 28637 today= 69731 (41%)", // v0.10.2553
 	"conversation/evidence        cases=  6 zero_miss=4/4 100%     avg_bytes= 29695 today= 69731 (42%)",
 	"conversation/evidence_rules  cases=  6 zero_miss=4/4 100%     avg_bytes= 26575 today= 69731 (38%)",
 	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 28495 today= 69731 (40%)",
@@ -272,7 +273,7 @@ var skillEvalPins = []string{
 	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 31331 today= 69731 (44%)",
 	"intent                       cases= 33 zero_miss=-            avg_bytes= 27859 today= 69731 (39%)",
 	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28682 today= 69731 (41%)",
-	"TOPLAM                       cases=263 zero_miss=165/166  99% avg_bytes= 30114 today= 69731 (43%)",
+	"TOPLAM                       cases=273 zero_miss=173/174  99% avg_bytes= 30060 today= 69731 (43%)",
 }
 
 func TestSkillShadowOfflineMeasurement(t *testing.T) {

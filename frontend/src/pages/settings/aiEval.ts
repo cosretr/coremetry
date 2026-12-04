@@ -11,8 +11,9 @@
 // aktaran dosya istediği için ayrı modülde (aiTuning.ts / aiBudget.ts
 // emsali).
 import type {
-  AIToolset, EvalAgentTrail, EvalCaseResult, EvalCompare, EvalExpect, EvalRunStatus, EvalRunSummary, EvalsetCatalog, EvalsetCatalogSurface,
+  AIToolset, EvalAgentTrail, EvalCaseResult, EvalCompare, EvalExpect, EvalPathScore, EvalRunStatus, EvalRunSummary, EvalsetCatalog, EvalsetCatalogSurface,
 } from '@/lib/types';
+import { percent } from '@/lib/format/percent';
 import { fmtDateTime } from '@/lib/utils';
 
 /** Değerlendirme sekmesinin URL'de sahip olduğu parametreler. v0.10.940 —
@@ -314,6 +315,11 @@ export function expectLines(e: EvalExpect | null | undefined): string[] {
   // expectedTools yalnız bilgi — sunucu onu ajan kipinde sınar).
   if (e.expectedTools?.length) out.push(`Koşması gereken araçlar: ${e.expectedTools.join(', ')}`);
   if (e.anyOfTools?.length) out.push(`Araçlardan en az biri: ${e.anyOfTools.join(' / ')}`);
+  // v0.10.2533 — beklenen argümanlar (anahtar sıralı).
+  for (const a of e.expectArgs ?? []) {
+    const kv = Object.keys(a.args).sort().map(k => `${k}=${a.args[k]}`).join(' ');
+    out.push(`Beklenen argüman: ${a.tools.join(' / ')} ${kv}`);
+  }
   if (e.forbiddenTools?.length) out.push(`Denenmemesi gereken araçlar: ${e.forbiddenTools.join(', ')}`);
   if (e.maxToolCalls !== undefined && e.maxToolCalls !== null) out.push(`Araç çağrısı üst sınırı: ${e.maxToolCalls}`);
   if (e.expectTier) out.push(`Beklenen kademe: ${tierLabel(e.expectTier)} (${e.expectTier})`);
@@ -534,4 +540,63 @@ export function candidateSentence(rows: readonly { accepted: boolean }[], ttlDay
     + `Adaylar CI kapısına girmez.`;
   if (rows.length === 0) return base;
   return `${base} Şu an ${pending} aday bekliyor, ${accepted} kabul edilmiş.`;
+}
+
+/** v0.10.2533 (chat-improvement dilim 2) — SAF: pay / payda → oran; payda 0 = null. */
+export function pathRatio(ok: number, n: number): number | null {
+  return n > 0 ? ok / n : null;
+}
+
+/** v0.10.2533 — koşunun döngü-önce geçme, doğru araç ve argüman oranları (yok = null). */
+export interface PathScoreView {
+  loopFirst: number | null;
+  tool: number | null;
+  args: number | null;
+  /** v0.10.2553 — çekimserlik seti geçme oranı. */
+  abstain: number | null;
+}
+
+export function pathScoreView(ps: EvalPathScore | undefined): PathScoreView {
+  if (!ps) return { loopFirst: null, tool: null, args: null, abstain: null };
+  return {
+    loopFirst: pathRatio(ps.loopFirstPass, ps.loopFirstN),
+    tool: pathRatio(ps.toolOk, ps.toolN),
+    args: pathRatio(ps.argsOk, ps.argsN),
+    abstain: pathRatio(ps.abstainOk ?? 0, ps.abstainN ?? 0),
+  };
+}
+
+/** v0.10.2533 — yüzde hücresi ("%83"); null → null (soluk "—"). Yönetim ekranı: TR. */
+export function pathPct(v: number | null): string | null {
+  return v === null ? null : percent(v, 'tr', { from: 'ratio', digits: 0 });
+}
+
+/** v0.10.2533 — koşu geçmişinin "Doğru araç" hücresi: "%80 · arg %60". */
+export function toolCellText(ps: EvalPathScore | undefined): string | null {
+  const v = pathScoreView(ps);
+  const tool = pathPct(v.tool);
+  const args = pathPct(v.args);
+  if (!tool && !args) return null;
+  return [tool, args ? `arg ${args}` : null].filter(Boolean).join(' · ');
+}
+
+/** v0.10.2533 — günlük koşuların döngü-önce ve doğru araç çizgisi (bitmiş,
+ *  ölçülmüş koşular; eskiden yeniye) ve son değerler. */
+export interface DailyPathView {
+  loopFirst: number[];
+  tool: number[];
+  abstain: number[];
+  last: PathScoreView;
+}
+
+export function dailyPathView(runs: readonly EvalRunSummary[]): DailyPathView {
+  const done = runs.filter(r => r.daily && r.status === 'done' && r.pathScore)
+    .slice().sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
+    .map(r => pathScoreView(r.pathScore));
+  return {
+    loopFirst: done.flatMap(v => (v.loopFirst === null ? [] : [v.loopFirst])),
+    tool: done.flatMap(v => (v.tool === null ? [] : [v.tool])),
+    abstain: done.flatMap(v => (v.abstain === null ? [] : [v.abstain])),
+    last: done.length ? done[done.length - 1] : { loopFirst: null, tool: null, args: null, abstain: null },
+  };
 }

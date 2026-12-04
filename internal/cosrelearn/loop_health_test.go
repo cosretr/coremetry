@@ -6,6 +6,7 @@ package cosrelearn
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,7 +54,7 @@ func TestParseLoopStopDetailOldOrder(t *testing.T) {
 func loopRatchetBases() []LoopShape {
 	common := LoopShape{Stop: "stop", Rounds: 3, Calls: 2, Tools: 30, SchemaBytes: 900, Overflow: OverflowRetried,
 		Free: 1, Tier: "medium", Stuck: "same_result", StructRounds: 1, TextRounds: 1, NocallRounds: 1, LengthRounds: 1,
-		FastThinking: "0", Fills: "pod"}
+		FastThinking: "0", Fills: "pod", ArgChecked: 4, ArgBad: 1, ArgBadTools: "query_logs"}
 	mode := common
 	mode.SkillMode, mode.Skills, mode.SkillSel, mode.Misses = "server", "logs", "signal", "get_trace"
 	mode.Loads, mode.LoadRounds, mode.LoadErr, mode.Widen, mode.PeakTools, mode.PeakBytes, mode.DocBytes = 1, 1, 1, 1, 10, 1000, 100
@@ -68,6 +69,7 @@ var loopRatchetAlt = map[string]any{
 	"Misses": "get_trace+search_logs", "StructRounds": 2, "TextRounds": 2, "NocallRounds": 2, "LengthRounds": 2, "LoopFirst": true,
 	"SkillMode": "model", "SkillSel": "state", "Loads": 2, "LoadRounds": 2, "LoadErr": 2, "Widen": 2,
 	"PeakTools": 20, "PeakBytes": 2000, "DocBytes": 300, "FastThinking": "1", "Fills": "service",
+	"ArgChecked": 6, "ArgBad": 2, "ArgBadTools": "query_logs+query_traces",
 }
 
 // loopHealthUnread — RATCHET tabanı: künyede yazılıp panel özetine düşmeyen
@@ -161,5 +163,33 @@ func TestAggregateLoopHealthClipped(t *testing.T) {
 	h := AggregateLoopHealth([]LoopStopRecord{{Detail: cut}}, len(cut))
 	if h.Clipped != 1 || h.Turns != 1 || len(h.Cats["misses"]) != 0 {
 		t.Fatalf("%+v", h)
+	}
+}
+
+// v0.10.2553 — şema uyarısı sayaçları: sabit alanlar listelerden önce,
+// kip kapalıyken (ArgChecked 0) bayt aynı; panel toplamı ve araç sayımı.
+func TestLoopStopArgFields(t *testing.T) {
+	base := LoopShape{Stop: "stop", Rounds: 2, Calls: 3, Stuck: "same_result", Misses: "get_trace", Skills: "logs", SkillMode: "server"}
+	off := LoopStopDetail(base)
+	l := base
+	l.ArgChecked, l.ArgBad, l.ArgBadTools = 3, 2, "query_logs+query_traces+bad name"
+	d := LoopStopDetail(l)
+	if !strings.Contains(d, " arg_checked=3 arg_bad=2 ") || len(d)-len(off) > 26+len(" arg_bad_tools=query_logs+query_traces") {
+		t.Fatalf("künye: %q", d)
+	}
+	if strings.Index(d, "arg_checked=") > strings.Index(d, "stuck=") || strings.Index(d, "arg_bad_tools=") > strings.Index(d, "misses=") {
+		t.Fatalf("sıra: %q", d)
+	}
+	clean := base
+	clean.ArgChecked = 3
+	if strings.Contains(LoopStopDetail(clean), "arg_bad_tools") {
+		t.Fatal("uyarısız turda araç listesi yazıldı")
+	}
+	h := AggregateLoopHealth([]LoopStopRecord{{Detail: d}, {Detail: LoopStopDetail(clean)}, {Detail: off}}, 512)
+	if h.Sums["arg_checked"] != 6 || h.Sums["arg_bad"] != 2 {
+		t.Fatalf("toplam %+v", h.Sums)
+	}
+	if !reflect.DeepEqual(h.Cats["arg_bad_tools"], []LoopHealthCount{{"query_logs", 1}, {"query_traces", 1}}) {
+		t.Fatalf("araçlar %+v", h.Cats["arg_bad_tools"])
 	}
 }

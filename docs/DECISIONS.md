@@ -17016,3 +17016,36 @@ kullanıcı, ekranda dünden kalma 4 saatlik aralık). Operatör onayı 2026-12-
   kapalıysa yol aynı.
 - Doğrulama: birim testleri + kapılar. Gerçek bir Tempo'ya karşı denenmedi; prod'da trace yeniden açılıp
   `[trace] … Tempo yalnız N span döndürdü` satırına bakılmalı.
+
+## 2026-12-04 — v0.10.2553 — Trace: dala özel örnekler ve yetim grubu; sohbet: sade adım özeti, kalan "siz" / UTC; CoSRE ölçüm
+
+Operatör "önerini yapalım" (2026-12-04) ile onaylanan üç dilim tek sürümde.
+
+- **Trace, gruplu şelale (yalnız kısmi trace).** "Örnekler" artık dala özel: yeni uç
+  `GET /api/traces/{id}/groups/samples?path=…` grubun kendi span kümesinden en yavaş 50 ve hatalı 50 span'i
+  verir (eskiden aynı ad iki dalda geçince yanıltıyordu). Ebeveyni trace'te olmayan span'ler kök düzeyde ayrı
+  bir "Yetimler" düğümünde; ağacın toplamı adım özetine her durumda eşit. Bedel (1 M span'lik sentetik trace):
+  yetim tespiti 177–560 ms ve ~160 MiB, dala özel örnekler 46–53 ms. Adım özeti sekmesinin örnekleri aynı.
+- **Sohbet, adım özeti.** Görünen satır "Adımlar · 4 araç · 7 sn". Bütçe / tur / kayıttan / önbellekten
+  ayrıntısı ve durma nedeni ipucunda ve açılır listenin altında durur (hiçbir bilgi düşmedi). Olağan bitişte
+  "Durdu: …" yazılmaz; bütçe tavanında "sınıra yaklaşıldı", süre / iptal / hata / onayda "Durdu: …" kalır.
+- **Sohbet, hitap.** Kalan "siz" metinleri (çevrimdışı / genel hata, boş cevap, tur sınırı, yönlendirici,
+  PromQL doğrudan cevabı) "sen"; durum taşıyan yerlerde hitap ayarına bağlı. Canlı bildirim metinlerine
+  dokunulmadı.
+- **Sohbet, saat.** Modele giden kalan UTC damgaları (uç nokta / operasyon ön-getirme, küme kıyası, kaynak
+  keşfi, log açıklama, log artışı, trace kanıt satırları) bakanın diliminde; yalnız v2 sohbetinde, dilim yoksa
+  çıktı bayt aynı. Log gövdesindeki damgalar ve araçların RFC3339 alanları aynen. Servis raporu ve ✨ log
+  açıklama uçları dilim taşımadığı için UTC kaldı.
+- **Ölçüm, gece koşusu.** Varsayılan (döngü-önce) yol kümeleri gece koşusuna girdi: 100 → 209 vaka, gecelik
+  model çağrısı 96 → 261, tavan her gece 180 dk (operatör kararı). Süre gerçek modelle ölçülmedi; tahmin
+  +55–110 dk.
+- **Ölçüm, geçersiz argüman oranı.** `warn` kipi aynen; künyeye `arg_checked` / `arg_bad` / `arg_bad_tools`
+  eklendi, Döngü sağlığı'nda "Geçersiz argümanlı çağrı" kutusu ve araç listesi. Onarım / red kararı oran
+  birikince verilecek.
+- **Ölçüm, çekimserlik.** 10 vaka (erişilemedi, bağlı değil, sağlıklı, cevaplanabilir, belirsiz); değerlendirme
+  panelinde "Çekimserlik" sütunu. Gece koşusuna girer, akıcılık koşusuna girmez.
+- Açık: 3 tekrarlı gece koşusu (180 dk tavanını aşar), dilim 8 yuva satırlarının detay kümesine alınması,
+  çekimserlik seti için elle koşu düğmesi.
+- Doğrulama: kapılar; dala özel örnekler yerel yığında tarayıcıyla (eşik 10 / N 5, 32 span'lik trace, console 0).
+  Yetim düğümü tarayıcıda görülmedi (yerelde yetimli trace yok; sentetik trace'te ClickHouse'ta ve testle
+  doğrulandı). Sohbet metinleri gerçek modelle denenmedi.

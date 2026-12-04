@@ -33,9 +33,12 @@ func TestChatTurnLimitHourAndDay(t *testing.T) {
 	if !v.Limited || v.Window != "hour" || v.Limit != 3 || v.Wait <= 0 || v.Wait > time.Hour {
 		t.Fatalf("saatlik sınır: %+v", v)
 	}
-	txt := turnLimitText(v)
-	if !strings.Contains(txt, "saatlik soru sınırına") || !strings.Contains(txt, "sonra sıfırlanır") {
-		t.Fatalf("metin: %s", txt)
+	txt := turnLimitText(v, false)
+	if !strings.Contains(txt, "saatlik soru sınırına ulaştın (") || !strings.Contains(txt, "sonra sıfırlanır") || !strings.HasSuffix(txt, "yöneticiye başvur.") {
+		t.Fatalf("metin (varsayılan sen): %s", txt)
+	}
+	if siz := turnLimitText(v, true); !strings.Contains(siz, "ulaştınız (") || !strings.HasSuffix(siz, "başvurun.") {
+		t.Fatalf("siz tercihi: %s", siz)
 	}
 	// Başka kullanıcı etkilenmez; muaf admin sayılmaz.
 	if decideTurnLimit(ctx, a.sharedRateAllow, cfg, &auth.Claims{UserID: "u2"}, now).Limited {

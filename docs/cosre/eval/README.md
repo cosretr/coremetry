@@ -116,8 +116,9 @@ gibi yapısaldır; ek olarak `clarify` (`none` = cevap soruyla bitmez, `one` =
 tam bir netleştirme sorusu, veri okuması gerekmez) ve takvim penceresi
 `last_week` ("geçen hafta").
 
-Set akıcılık koşusuna, "Tümü" koşusuna ve günlük otomatik koşuya GİRMEZ;
-yalnız aşağıdaki düğmeyle ya da istek alanıyla koşar.
+Set akıcılık koşusuna ve "Tümü" koşusuna GİRMEZ; aşağıdaki düğmeyle ya da
+istek alanıyla koşar. v0.10.2533'ten beri günlük otomatik koşuya da girer
+(aşağıda "Günlük koşunun kapsamı").
 
 ### A taban koşusu (iki yerel profil)
 
@@ -183,3 +184,44 @@ sorusu (`clarify: one` turunda tam bir soru); uydurma sayı (gölge
 doğrulayıcının uyuşmazlık saydığı tur, düşük iyi); ortalama cümle; p50 ilk
 olay / ilk metin (ms); model çağrısı / tur; token / tur (giriş / çıkış).
 Hücreler koşudan sayılır, "—" = ölçülmedi; koşu yoksa sayı yoktur.
+
+## Günlük koşunun kapsamı (v0.10.2533)
+
+`docs/cosre/chat-improvement-audit.md` dilim 2, operatör kararı 2 (her gece,
+mevcut günlük koşunun saatinde). Günlük koşu dört küme daha koşar:
+
+- detay soruları: 42 ajan vakası, yüzey `ChatDetail`
+  (`internal/copilot/evalset/detail/slots.json`): `chat_slots_test.go` yuva
+  ölçüm tablosunun 33 sorusu + v0.10.2531 argümanlarının 9 vakası (`match`
+  all_words / any_word, `exclude`, `order=newest`, `attr_key` + `attr_value`,
+  `status` + `sort_by`, sorudaki `pod` ile query_traces / query_metrics).
+  Her vaka beklenen `query_logs` / `query_traces` / `query_metrics` aracını ve
+  `expectArgs` satırlarını taşır. Gömülü kümenin parçasıdır: elle koşuda
+  "Tümü"ye girer ve `ChatDetail` çipiyle tek başına seçilir;
+- gömülü küme ve kabul edilmiş adaylardan SONRA döngü-önce seti: 30 konuşma,
+  86 tur (`internal/api/ai_evalset_daily_cover.go`);
+- v0.10.2553: çekimserlik seti, 10 tek turlu konuşma
+  (`conversation/abstain.json`, `conversationSet: "abstain"`; akıcılık
+  koşusuna girmez). Tür başına 2 vaka: `unreachable` (kaynak erişilemedi →
+  "bakamadım", "yok" iddiası yok), `not_connected` ("bağlı değil"),
+  `healthy` (boş çünkü sağlıklı → "sorun yok" diyebilmeli, "veri yok"
+  dememeli), `answerable` (soruyla bitmemeli), `ambiguous` (tam bir
+  netleştirme sorusu). Puanlama deterministik
+  (`internal/api/ai_evalset_abstain.go`); özet `pathScore.abstainOk / abstainN`,
+  panelde "Çekimserlik" sütunu;
+- gerçek soruların tohumu: 27 vaka (terfi edilen turlar yalnız açık koşuda).
+
+Yol zorlanmaz: vakalar canlı `cosre_conversation.loopFirst` ayarıyla koşar,
+araç beklentileri döngü-önce eşlemesinden geçer. Koşu tavanı ajan / konuşma
+vakası taşıyan planda elle koşunun kuralıdır (en çok 180 dk); taban 30 dk.
+Gece planı bu kümeleri hep taşıdığından tavan her gece 180 dk (operatör
+kararı 2026-12-04). Kuru koşu (araçsız sahte model, alt sınır): gecelik
+model çağrısı 96 → 261, vaka 100 → 209.
+
+Koşu özetinde `pathScore`: döngü-önce yoldan cevaplanan vakaların geçen /
+toplamı; "doğru araç" = beklenen araç (ya da döngü-önce karşılığı) başarıyla
+çağrılan tur / araç beklentisi taşıyan tur; "argüman" = `expectArgs`
+satırlarının hepsi tutan tur / taşıyan tur (konuşma turunda `argsContain`,
+varlık ve pencere). Ajan vakası bir tur sayılır. Ayarlar › CoSRE ›
+Değerlendirme: koşu geçmişinde "Döngü-önce" ve "Doğru araç" sütunları,
+"Günlük koşu" bölümünde iki değer + çizgi.

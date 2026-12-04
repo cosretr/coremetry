@@ -144,7 +144,7 @@ func (s *Server) buildLogSpikeExplain(ctx context.Context, body logSpikeExplainB
 	if res.Error != nil {
 		b.Unexplained = "Log artışının kanıtı okunamadı — " + res.Error.Message + ". Anlatılacak ölçüm olmadığı için açıklama üretilmedi."
 	} else {
-		b = newExplainBuilt(copilot.SystemPromptLogSpike(), renderLogSpikeTR(res))
+		b = newExplainBuilt(copilot.SystemPromptLogSpike(), renderLogSpikeTR(res, v2Loc(ctx)))
 	}
 	b.Service, b.Renderer = req.Service, explainRendererLogSpike
 	b.Label = req.Service
@@ -168,7 +168,7 @@ func (s *Server) buildLogSpikeExplain(ctx context.Context, body logSpikeExplainB
 
 // renderLogSpikeTR — SAF: çekirdek sonucu → modelin kanıt paketi (≤4 KB,
 // rune sınırında kesilir). Sıra = sunucunun katkı sırası.
-func renderLogSpikeTR(res mcptools.LogSpikeResult) string {
+func renderLogSpikeTR(res mcptools.LogSpikeResult, loc *time.Location) string {
 	var b strings.Builder
 	scope := []string{}
 	if v, _ := res.Request["service"].(string); v != "" {
@@ -188,11 +188,12 @@ func renderLogSpikeTR(res mcptools.LogSpikeResult) string {
 		scope = append(scope, "seviye=tümü")
 	}
 	b.WriteString("KAPSAM: " + strings.Join(scope, " · ") + "\n")
-	hm := func(ms int64) string { return time.UnixMilli(ms).UTC().Format("15:04") }
+	hm2 := func(ms int64) string { return stampIn(time.UnixMilli(ms), "15:04:05", loc) }
+	hm := func(ms int64) string { return stampIn(time.UnixMilli(ms), "15:04", loc) } // v0.10.2553 — sohbetin dilimi
 	if sp := res.Spike; sp != nil {
 		src := map[string]string{"given": "operatörün seçtiği aralık", "detected": "otomatik tespit", "level_shift": "seviye değişimi"}[sp.Source]
-		fmt.Fprintf(&b, "ARTIŞ: %s–%s UTC (%d dk, %s) — dakikada %s satır; taban %s–%s dakikada %s",
-			hm(sp.FromMs), hm(sp.ToMs), (sp.ToMs-sp.FromMs)/60000, src, trNum(sp.RatePerMinSpike), hm(sp.BaseFromMs), hm(sp.BaseToMs), trNum(sp.RatePerMinBase))
+		fmt.Fprintf(&b, "ARTIŞ: %s–%s%s (%d dk, %s) — dakikada %s satır; taban %s–%s dakikada %s",
+			hm(sp.FromMs), hm(sp.ToMs), zoneTagTR(loc), (sp.ToMs-sp.FromMs)/60000, src, trNum(sp.RatePerMinSpike), hm(sp.BaseFromMs), hm(sp.BaseToMs), trNum(sp.RatePerMinBase))
 		if sp.Factor > 0 {
 			fmt.Fprintf(&b, " → ×%s", trNum(sp.Factor))
 		}
@@ -241,7 +242,7 @@ func renderLogSpikeTR(res mcptools.LogSpikeResult) string {
 			if src == "" {
 				src = l.Service
 			}
-			fmt.Fprintf(&b, "- %s %s %s: %s\n", time.UnixMilli(l.TsMs).UTC().Format("15:04:05"), l.Severity, src, oneLineSample(l.Body, 160))
+			fmt.Fprintf(&b, "- %s %s %s: %s\n", hm2(l.TsMs), l.Severity, src, oneLineSample(l.Body, 160))
 		}
 	}
 	return capBytesRunes(b.String(), logSpikeExplainMaxBytes)

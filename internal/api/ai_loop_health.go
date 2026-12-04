@@ -35,6 +35,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/cosrelearn"
 )
 
@@ -102,11 +103,16 @@ type LoopHealthReport struct {
 	Verify *LoopHealthVerify `json:"verify"`
 	// Scope — v0.10.2533 (dilim 12a): kapsam kararı (scope_check); nil =
 	// okuma başarısız. Pay = out / eval (gölgede "açık olsaydı reddedilirdi").
-	Scope       *cosrelearn.ScopeCheckHealth `json:"scope"`
-	GeneratedAt int64                        `json:"generatedAt"`
+	Scope *cosrelearn.ScopeCheckHealth `json:"scope"`
+	// ArgMode — v0.10.2553: sohbetin bugünkü araç argümanı doğrulama kipi
+	// (off | warn | enforce; ai.toolArgValidation.chat). Sayaçlar
+	// (sums.arg_checked / arg_bad, cats.arg_bad_tools) yalnız kip off
+	// değilken yazılır; off'ta panel "—" gösterir.
+	ArgMode     string `json:"argMode"`
+	GeneratedAt int64  `json:"generatedAt"`
 }
 
-func loopHealthKey(days int) string { return fmt.Sprintf("ai:loop-health:v3:d=%d", days) } // v2: scope alanı; v3: verify.negClaim
+func loopHealthKey(days int) string { return fmt.Sprintf("ai:loop-health:v4:d=%d", days) } // v2: scope alanı; v3: verify.negClaim; v4: argMode + arg_* sayaçları
 
 func (s *Server) aiLoopHealth(w http.ResponseWriter, r *http.Request) {
 	days := routingReportDays(r.URL.Query().Get("days")) // aynı sabit basamaklar: 1 | 7 | 30
@@ -122,7 +128,8 @@ func (s *Server) aiLoopHealth(w http.ResponseWriter, r *http.Request) {
 			recs[i] = cosrelearn.LoopStopRecord{At: g.CreatedAt, Detail: g.Detail}
 		}
 		rep := LoopHealthReport{Days: days, Truncated: len(sigs) >= loopHealthRowLimit,
-			LoopHealth: cosrelearn.AggregateLoopHealth(recs, cosreSignalDetailMax), GeneratedAt: to.Unix()}
+			LoopHealth: cosrelearn.AggregateLoopHealth(recs, cosreSignalDetailMax), GeneratedAt: to.Unix(),
+			ArgMode: chstore.CurrentAIToolArgValidation().Chat} // v0.10.2553
 		turns, ran, compacts, ok, verr := s.store.CosreVerifyCompacts(ctx, from, to, loopHealthVerifyRows)
 		if verr == nil && ok {
 			v := aggregateVerifyCompacts(compacts)

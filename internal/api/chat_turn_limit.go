@@ -83,14 +83,19 @@ func decideTurnLimit(ctx context.Context, count turnCountFn, cfg chstore.AITurnL
 	return turnLimitVerdict{}
 }
 
-// turnLimitText — SAF: sınır cevabı (model çağrısı yok).
-func turnLimitText(v turnLimitVerdict) string {
+// turnLimitText — SAF: sınır cevabı (model çağrısı yok). v0.10.2553 — siz:
+// konuşmanın hitabı (varsayılan "sen"; durum turu yoksa "sen").
+func turnLimitText(v turnLimitVerdict, siz bool) string {
 	win := "saatlik"
 	if v.Window == "day" {
 		win = "24 saatlik"
 	}
-	return fmt.Sprintf("CoSRE %s soru sınırına ulaştınız (%d tur). Paylaşılan modeli korumak için bu tur yanıtlanmadı; sınır %s sonra sıfırlanır. Acil bir durumda bir yöneticiye başvurun.",
-		win, v.Limit, waitTR(v.Wait))
+	reach, ask := "ulaştın", "başvur"
+	if siz {
+		reach, ask = "ulaştınız", "başvurun"
+	}
+	return fmt.Sprintf("CoSRE %s soru sınırına %s (%d tur). Paylaşılan modeli korumak için bu tur yanıtlanmadı; sınır %s sonra sıfırlanır. Acil bir durumda bir yöneticiye %s.",
+		win, reach, v.Limit, waitTR(v.Wait), ask)
 }
 
 // waitTR — SAF: "45 dk" / "3 sa 10 dk" / "1 dk" (yukarı yuvarlı dakika).
@@ -115,7 +120,7 @@ func (s *Server) chatTurnLimited(ctx context.Context, emit func(string, any), c 
 	if !v.Limited {
 		return false
 	}
-	emit("answer", map[string]any{"text": turnLimitText(v), "exchangeId": copilot.MetaFromContext(ctx).ExchangeID,
+	emit("answer", map[string]any{"text": turnLimitText(v, stateTurnFrom(ctx).addressSiz()), "exchangeId": copilot.MetaFromContext(ctx).ExchangeID,
 		"sources": []any{}, "links": []guidedAnswerLink{}, "allowedLinks": []string{},
 		"turnLimit": map[string]any{"window": v.Window, "limit": v.Limit, "resetInSec": int64((v.Wait + time.Second - 1) / time.Second)}})
 	return true

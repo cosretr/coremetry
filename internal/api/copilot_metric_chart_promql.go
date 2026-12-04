@@ -411,7 +411,7 @@ func promqlDirectAnswerTR(lead, reason string, metricsQL bool, href string) stri
 	var b strings.Builder
 	b.WriteString(lead + ": " + reason + ".")
 	if metricsQL {
-		b.WriteString(" Sohbet yalnız güvenli bir PromQL alt kümesini çalıştırır; MetricsQL sorgusunu PromQL editöründe VictoriaMetrics'e karşı koşabilirsiniz.")
+		b.WriteString(" Sohbet yalnız güvenli bir PromQL alt kümesini çalıştırır; MetricsQL sorgusunu PromQL editöründe VictoriaMetrics'e karşı koşabilirsin.") // v0.10.2553 — varsayılan hitap "sen" (saf; çağıranların çoğu durum taşımıyor)
 	}
 	if href != "" && strings.HasPrefix(href, "/") && !strings.HasPrefix(href, "//") {
 		b.WriteString("\n\n[Metrics'te aç](" + href + ") — sorgu PromQL editöründe aynı pencereyle açılır.")
@@ -445,7 +445,7 @@ func (s *Server) metricChartRunPromQL(ctx context.Context, emit func(string, any
 		emitGuidedStepResult(emit, n, "metric_chart", text, nil)
 		return text, "metric_chart (" + srcTag + ")", nil
 	}
-	const leadReject = "Yapıştırdığınız sorguyu sohbette çalıştırmadım"
+	const leadReject = "Yapıştırdığın sorguyu sohbette çalıştırmadım" // v0.10.2553 — varsayılan hitap "sen"
 	if !isVM || rd == nil {
 		return direct(leadReject, "vm", "VictoriaMetrics yapılandırılmamış — yapıştırılan PromQL yalnız VictoriaMetrics'e karşı çalışır", false, "VM yok")
 	}

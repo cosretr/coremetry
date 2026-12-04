@@ -349,6 +349,11 @@ func evalBindCase(c evalCase, from, to string) evalCase {
 	c.Expect.MustContain = swap(c.Expect.MustContain)
 	c.Expect.KeyFacts = swap(c.Expect.KeyFacts)
 	c.Expect.KnownEntities = swap(c.Expect.KnownEntities)
+	if c.Page != nil && strings.EqualFold(c.Page.Service, from) { // v0.10.2533 — ekranın servisi de bağlanır
+		pg := *c.Page
+		pg.Service = to
+		c.Page = &pg
+	}
 	if !evalNameIn(to, c.Expect.KnownEntities) {
 		c.Expect.KnownEntities = append(c.Expect.KnownEntities, to)
 	}
@@ -416,6 +421,10 @@ func evalAgentRequest(c evalCase) chatRequest {
 	var req chatRequest
 	req.Messages = []copilot.ChatMessage{{Role: "user", Text: c.User}}
 	req.Context.Deep = c.Deep
+	if c.Page != nil { // v0.10.2533 — detay vakasının ekranı (pod sayfası)
+		pg := *c.Page
+		req.Context.Page = &pg
+	}
 	return req
 }
 
@@ -542,6 +551,9 @@ func runEvalAgentCase(ctx context.Context, agent evalAgentFn, c evalCase, toolse
 		out.Fails = append(out.Fails, evalScopeFails(c, st)...) // araç seti dilim 2 (G8)
 	}
 	out.Unknown = unknown
+	if err == nil {
+		out.ToolScore = evalAgentToolScore(c, o) // v0.10.2533 — "doğru araç" / "argüman"
+	}
 	trail := evalAgentTrailFrom(c, o, st, out.LatencyMs)
 	out.Agent = &trail
 	in := evalRubricInput(c, o.Answer, out.Err, unknown, false)
@@ -637,6 +649,8 @@ func scoreEvalAgentCase(c evalCase, o evalAgentOutcome, st evalAgentStats, fullT
 			fails = append(fails, fmt.Sprintf("missing any of tools: %v", c.Expect.AnyOfTools)+evalLFPathSuffix(lf))
 		}
 	}
+	// v0.10.2533 — beklenen argüman satırları (ai_evalset_daily_cover.go).
+	fails = append(fails, evalArgExpectFails(c.Expect.ExpectArgs, triedCalls, lf)...)
 	if c.Expect.RequireEvidence && len(okNames) == 0 { // v0.10.2111 (D6)
 		fails = append(fails, "no evidence: hiçbir araç başarıyla yürümedi")
 	}

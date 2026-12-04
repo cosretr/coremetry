@@ -51,6 +51,9 @@ func evalSetToolNames(t *testing.T) map[string]bool {
 	}
 	for _, c := range append(append(single, seed...), conv...) {
 		add(c.Expect.ExpectedTools, c.Expect.AnyOfTools, c.Expect.ForbiddenTools)
+		for _, a := range c.Expect.ExpectArgs { // v0.10.2533 — detay soruları gömülü kümede
+			add(a.Tools)
+		}
 		for _, tr := range c.Turns {
 			add(tr.Expect.AnyOfCalls, tr.Expect.ForbiddenCalls)
 		}

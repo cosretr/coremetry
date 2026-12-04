@@ -145,7 +145,7 @@ func TestRenderExplainLogsTR(t *testing.T) {
 	d := digestFixture()
 	f := logstore.Filter{Service: "checkout", Env: "prod", SeverityMin: 17}
 	sel := []explainLogsRow{{TsNs: "1762941971204000000", Severity: "ERROR", Service: "checkout", Body: "boom", TraceID: "0af7651916cd43dd8448eb211c80319c"}}
-	out := renderExplainLogsTR(f, d, sel, true, 3)
+	out := renderExplainLogsTR(f, d, sel, true, 3, nil)
 	for _, w := range []string{"KAPSAM: servis=checkout · env=prod · seviye≥17", "SEÇİLEN SATIRLAR (operatörün açtığı 1 satır",
 		"trace=0af7651916cd43dd8448eb211c80319c: boom", "(+3 seçili satır daha"} {
 		if !strings.Contains(out, w) {
@@ -156,7 +156,7 @@ func TestRenderExplainLogsTR(t *testing.T) {
 	if len(rep) != 2 || rep[0].Body != "pool timeout 30000" || rep[0].Service != "checkout" {
 		t.Fatalf("temsili: %+v", rep)
 	}
-	if out := renderExplainLogsTR(logstore.Filter{}, d, rep, false, 0); !strings.Contains(out, "TEMSİLİ SATIRLAR (ilk 2 desenin") ||
+	if out := renderExplainLogsTR(logstore.Filter{}, d, rep, false, 0, nil); !strings.Contains(out, "TEMSİLİ SATIRLAR (ilk 2 desenin") ||
 		!strings.Contains(out, "KAPSAM: süzgeç yok") {
 		t.Errorf("temsili paket:\n%s", out)
 	}
@@ -165,7 +165,7 @@ func TestRenderExplainLogsTR(t *testing.T) {
 	for i := 0; i < explainLogsMaxRows; i++ {
 		many = append(many, explainLogsRow{Body: strings.Repeat("x", explainLogsBodyRunes)})
 	}
-	if out := renderExplainLogsTR(f, d, many, true, 0); len(out) > explainLogsInputMax+8 {
+	if out := renderExplainLogsTR(f, d, many, true, 0, nil); len(out) > explainLogsInputMax+8 {
 		t.Errorf("paket tavanı aşıldı: %d", len(out))
 	}
 	if rep := representativeRows(logDigest{CurErr: errors.New("x")}, 6); rep != nil {

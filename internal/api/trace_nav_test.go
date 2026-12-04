@@ -130,7 +130,7 @@ func TestParseTraceGroupPath(t *testing.T) {
 	a := traceGroupsKey("t", []chstore.TraceGroupKey{{Service: "a", Name: "bc"}})
 	b := traceGroupsKey("t", []chstore.TraceGroupKey{{Service: "ab", Name: "c"}})
 	c := traceGroupsKey("t", nil)
-	if a == b || a == c || !strings.HasPrefix(c, "trace-groups:v1:t:0:") {
+	if a == b || a == c || !strings.HasPrefix(c, "trace-groups:v2:t:0:") {
 		t.Errorf("anahtar: %s %s %s", a, b, c)
 	}
 	r := httptest.NewRequest("GET", "/api/traces/ab/groups?path=x", nil)
@@ -142,6 +142,35 @@ func TestParseTraceGroupPath(t *testing.T) {
 	}
 	src, _ := os.ReadFile("trace_nav.go")
 	if !strings.Contains(string(src), `/api/traces/{id}/groups", s.getTraceGroups)`) {
+		t.Error("route")
+	}
+}
+
+// v0.10.2553 — yetim işareti ve dala özel örnek ucu.
+func TestTraceGroupOrphanPathAndSamples(t *testing.T) {
+	p, err := parseTraceGroupPath(`[{"orphan":true},{"service":"batch-job","name":"iteration"}]`)
+	if err != nil || !p[0].Orphan || p[1].Name != "iteration" {
+		t.Fatalf("%v %v", p, err)
+	}
+	for _, bad := range []string{`[{"service":"a","name":"b"},{"orphan":true}]`, `[{"orphan":true,"service":"x"}]`} {
+		if _, err := parseTraceGroupPath(bad); err == nil {
+			t.Errorf("%q reddedilmeli", bad)
+		}
+	}
+	if traceGroupsKey("t", []chstore.TraceGroupKey{{Orphan: true}}) == traceGroupsKey("t", []chstore.TraceGroupKey{{}}) {
+		t.Error("yetim anahtarda")
+	}
+	for _, u := range []string{"/api/traces/ab/groups/samples", `/api/traces/ab/groups/samples?path=[{"orphan":true}]`, "/api/traces/ab/groups/samples?path=x"} {
+		r := httptest.NewRequest("GET", u, nil)
+		r.SetPathValue("id", "ab")
+		w := httptest.NewRecorder()
+		(&Server{}).getTraceGroupSamples(w, r)
+		if w.Code != 400 {
+			t.Errorf("%s → %d", u, w.Code)
+		}
+	}
+	src, _ := os.ReadFile("trace_nav.go")
+	if !strings.Contains(string(src), `/api/traces/{id}/groups/samples", s.getTraceGroupSamples)`) {
 		t.Error("route")
 	}
 }

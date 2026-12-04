@@ -36,6 +36,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+
 	"github.com/cilcenk/coremetry/internal/servertiming"
 )
 
@@ -663,18 +665,7 @@ func (s *Store) TraceStepSamples(ctx context.Context, id, service, name string) 
 			return nil, err
 		}
 		defer rows.Close()
-		out := []TraceStepSample{}
-		for rows.Next() {
-			var sm TraceStepSample
-			var t time.Time
-			var status string
-			if err := rows.Scan(&sm.SpanID, &t, &sm.DurationNs, &status); err != nil {
-				return nil, err
-			}
-			sm.TimeNs, sm.Error = t.UnixNano(), status == "error"
-			out = append(out, sm)
-		}
-		return out, rows.Err()
+		return scanStepSamples(rows)
 	}
 	slow, err := read(false)
 	if err != nil {
@@ -686,4 +677,21 @@ func (s *Store) TraceStepSamples(ctx context.Context, id, service, name string) 
 	}
 	servertiming.Add(ctx, TraceTimingSamples, time.Since(t0))
 	return TraceStepSamples{Slowest: slow, Errors: errs}, nil
+}
+
+// scanStepSamples — örnek satırları (span_id, time, duration, status_code);
+// adım özeti ve gruplu şelalenin dala özel örnekleri ORTAK.
+func scanStepSamples(rows driver.Rows) ([]TraceStepSample, error) {
+	out := []TraceStepSample{}
+	for rows.Next() {
+		var sm TraceStepSample
+		var t time.Time
+		var status string
+		if err := rows.Scan(&sm.SpanID, &t, &sm.DurationNs, &status); err != nil {
+			return nil, err
+		}
+		sm.TimeNs, sm.Error = t.UnixNano(), status == "error"
+		out = append(out, sm)
+	}
+	return out, rows.Err()
 }

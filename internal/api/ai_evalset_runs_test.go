@@ -189,6 +189,11 @@ func newEvalHarness(t *testing.T, block bool, cases []evalCase) *evalHarness {
 	prevStore, prevLoader, prevDeadline, prevWaits := evalRunStoreFor, evalsetCasesLoader, evalRunDeadline, evalFinalSaveWaits
 	evalRunStoreFor = func(*Server) evalRunStore { return h.store }
 	evalsetCasesLoader = func() ([]evalCase, error) { return cases, nil }
+	// v0.10.2533 — günlük koşunun varsayılan yol kümeleri harness'ta boş
+	// (gömülü kümeler gerçek sohbet yolundan koşmasın; kendi testi açar).
+	prevCover := evalDailyCoverLoader
+	evalDailyCoverLoader = func() ([]evalCase, error) { return nil, nil }
+	t.Cleanup(func() { evalDailyCoverLoader = prevCover })
 	// Son yazım denemeleri: sayı üretimdeki gibi 4, aralık milisaniye.
 	evalFinalSaveWaits = []time.Duration{0, time.Millisecond, time.Millisecond, time.Millisecond}
 	evalJobs.mu.Lock()

@@ -293,7 +293,7 @@ func TestRenderEndpointExceptionsTR(t *testing.T) {
 		rows = append(rows, opEndpointException{Type: "java.io.IOException", Message: strings.Repeat("ş", 400), Count: uint64(10 - i),
 			LastSeenNs: at.Add(-time.Duration(i) * time.Minute).UnixNano(), Href: "/problems?exc=abc"})
 	}
-	got := renderEndpointExceptionsTR(rows, "")
+	got := renderEndpointExceptionsTR(rows, "", nil)
 	if !strings.HasPrefix(got, "Endpoint teknik hataları") {
 		t.Fatalf("başlık:\n%s", got)
 	}
@@ -311,10 +311,10 @@ func TestRenderEndpointExceptionsTR(t *testing.T) {
 	if !strings.Contains(got, "+2 tip daha") {
 		t.Errorf("fazlası söylenmeli:\n%s", got)
 	}
-	if got := renderEndpointExceptionsTR(nil, "timeout"); !strings.Contains(got, "OKUNAMADI") || strings.Contains(got, "yok") {
+	if got := renderEndpointExceptionsTR(nil, "timeout", nil); !strings.Contains(got, "OKUNAMADI") || strings.Contains(got, "yok") {
 		t.Errorf("okunamadı ≠ yok: %s", got)
 	}
-	if got := renderEndpointExceptionsTR(nil, ""); !strings.Contains(got, "exception yok") {
+	if got := renderEndpointExceptionsTR(nil, "", nil); !strings.Contains(got, "exception yok") {
 		t.Errorf("boş: %s", got)
 	}
 	alt := renderEndpointAlternativesTR([]opAlternative{{Service: "acmweb-gw", Op: epACM, Calls: 100}}, "acmweb")

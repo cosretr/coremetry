@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { LoopHealthReport } from '@/lib/types';
-import { capTurns, catCount, catTotal, dailySeries, flagRows, linkFixShare, mismatchShare, negClaimShare, scopeDailySeries, scopeShare } from './loopHealthView';
+import { argBadShare, argBadTopTools, capTurns, catCount, catTotal, dailySeries, flagRows, linkFixShare, mismatchShare, negClaimShare, scopeDailySeries, scopeShare } from './loopHealthView';
 
 // v0.10.2532 — döngü sağlığı paneli: uç cevabından karo / çizgi / bayrak satırları.
 const rep: LoopHealthReport = {
@@ -57,5 +57,12 @@ describe('loopHealthView', () => {
   });
   it('bayrak satırları kategori=anahtar', () => {
     expect(flagRows(rep)).toEqual([{ key: 'skill_mode=server', count: 4 }, { key: 'loop_first=1', count: 5 }]);
+  });
+  it('v0.10.2553 — geçersiz argüman payı ve ilk 5 araç', () => {
+    expect(argBadShare(rep)).toBeNull();
+    const r = { ...rep, sums: { arg_checked: 40, arg_bad: 6 }, cats: { ...rep.cats, arg_bad_tools: ['a', 'b', 'c', 'd', 'e', 'f'].map((key, i) => ({ key, count: 6 - i })) } };
+    expect(argBadShare(r)).toBe(0.15);
+    expect(argBadTopTools(r).map(c => c.key)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(argBadTopTools(null)).toEqual([]);
   });
 });

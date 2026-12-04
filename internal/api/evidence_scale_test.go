@@ -498,14 +498,14 @@ func TestTraceDrillLogBudgetScales(t *testing.T) {
 	if traceDrillLogsPerTrace != 8 || traceDrillLogsLimit != 60 || traceDrillLogBodyRunes != 200 {
 		t.Fatal("taban sabitler değişti")
 	}
-	o1 := renderTraceDrillLogsScaledTR(false, mk(20), nil, ids, traceDrillLogBodyRunes, 0, 1)
+	o1 := renderTraceDrillLogsScaledTR(false, mk(20), nil, ids, traceDrillLogBodyRunes, 0, 1, nil)
 	if o1 != renderTraceDrillLogsBudgetTR(false, mk(20), nil, ids, traceDrillLogBodyRunes, 0) || o1 != renderTraceDrillLogsTR(false, mk(20), nil, ids) {
 		t.Fatal("ölçek 1 = bugünkü fonksiyon")
 	}
 	if n := strings.Count(o1, "KANIT: log "); n != 8 {
 		t.Errorf("ölçek 1: trace başına 8 satır (%d)", n)
 	}
-	o8 := renderTraceDrillLogsScaledTR(false, mk(20), nil, ids, scaleCap(traceDrillLogBodyRunes, 8), 0, 8)
+	o8 := renderTraceDrillLogsScaledTR(false, mk(20), nil, ids, scaleCap(traceDrillLogBodyRunes, 8), 0, 8, nil)
 	if n := strings.Count(o8, "KANIT: log "); n != 20 || strings.Contains(o8, "tavanına ulaştı") {
 		t.Errorf("ölçek 8: 20 satırın hepsi, notsuz (%d)", n)
 	}
@@ -513,10 +513,10 @@ func TestTraceDrillLogBudgetScales(t *testing.T) {
 		t.Error("ölçek 8: gövde 1600 rune'a kadar tam")
 	}
 	// tavan notu gerçek sayılarla
-	if o := renderTraceDrillLogsScaledTR(false, mk(60), nil, ids, 200, 0, 1); !strings.Contains(o, "log okuması 60 kayıt tavanına ulaştı; trace başına en çok 8 satır gösterildi.") {
+	if o := renderTraceDrillLogsScaledTR(false, mk(60), nil, ids, 200, 0, 1, nil); !strings.Contains(o, "log okuması 60 kayıt tavanına ulaştı; trace başına en çok 8 satır gösterildi.") {
 		t.Error("ölçek 1 tavan notu")
 	}
-	if o := renderTraceDrillLogsScaledTR(false, mk(480), nil, ids, 1600, 0, 8); !strings.Contains(o, "log okuması 480 kayıt tavanına ulaştı; trace başına en çok 64 satır gösterildi.") ||
+	if o := renderTraceDrillLogsScaledTR(false, mk(480), nil, ids, 1600, 0, 8, nil); !strings.Contains(o, "log okuması 480 kayıt tavanına ulaştı; trace başına en çok 64 satır gösterildi.") ||
 		strings.Count(o, "KANIT: log ") != 64 {
 		t.Error("ölçek 8 tavan notu gerçek sayıları basmalı (480 / 64)")
 	}

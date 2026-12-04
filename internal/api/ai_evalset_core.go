@@ -33,6 +33,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
 	"github.com/cilcenk/coremetry/internal/ai/evalrubric"
 	"github.com/cilcenk/coremetry/internal/ai/modelcaps"
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -101,6 +102,11 @@ type evalExpect struct {
 	// Chain — v0.10.2511: trace açıklamasının zincir biçimi (yalnız TraceChain
 	// yüzeyi; ai_evalset_chain.go). Hakem modelsiz.
 	Chain *evalChainExpect `json:"chain,omitempty"`
+	// ExpectArgs — v0.10.2533 (chat-improvement dilim 2; yalnız ajan kipi):
+	// beklenen argümanlar. Her satır tutmalı: satırın araçlarından biri (ya
+	// da aynı argüman adını taşıyan döngü-önce karşılığı) bu argümanlarla
+	// çağrılmalı. ai_evalset_daily_cover.go.
+	ExpectArgs []evalArgExpect `json:"expectArgs,omitempty"`
 }
 
 type evalCase struct {
@@ -135,6 +141,9 @@ type evalCase struct {
 	// için döngü resolve_entity'de "bulunamadı" ile DOĞRU biçimde durur ve
 	// araç seçimi hiç ölçülmezdi.
 	BindService string `json:"bindService,omitempty"`
+	// Page — v0.10.2533 (yalnız ajan kipi): vakanın ekran bağlamı (pod
+	// sayfası vb.); canlı istekteki context.page'in aynısı.
+	Page *agentctx.PageContext `json:"page,omitempty"`
 	// UserTeam — CoSRE v2 araç seti dilim 2 (yalnız ajan kipi): fikstür
 	// users.team. Doluysa vaka v2 döngüsünden koşar ve kullanıcı kapsamı bu
 	// takımdan çözülür (chatEvalMode.UserTeam).
@@ -306,6 +315,7 @@ func evalSystemPrompt(surface string) (string, bool) { return evalSystemPromptFo
 // koşan evalset yüzeyi. Araç seti yalnız bunlara uygulanır.
 func evalLoopSurface(surface string) bool {
 	return surface == "ChatCodeResolve" || surface == evalAgentLoopSurface || // v0.10.1316
+		surface == evalDetailSurface || // v0.10.2533
 		surface == evalOpExceptionsSurface || // v0.10.1331
 		surface == evalOpClusterCompareSurface // v0.10.1374
 }
@@ -322,6 +332,11 @@ const evalOpClusterCompareSurface = "ChatOperationClusterCompare"
 // (agent_loop.json). ai_calls etiketi evalset-ChatLoop (D5); üretim profili
 // serbest döngününki ("chat", evalProfileLabel).
 const evalAgentLoopSurface = "ChatLoop"
+
+// evalDetailSurface — v0.10.2533 (chat-improvement dilim 2): detay soruları
+// (evalset/detail/slots.json). ChatLoop'un aynısı (serbest döngü, aynı istem
+// ve profil); ayrı ad yalnız panelde ayrı seçilebilsin diye.
+const evalDetailSurface = "ChatDetail"
 
 // evalCaseToolset — SAF: vakanın araç seti. Döngü dışı yüzey "" ; açık
 // seçim (simple|full) kazanır; değilse çözülen değer (ToolsetFor), boş ya
@@ -399,7 +414,7 @@ func evalSystemPromptFor(surface string, simple bool) (string, bool) {
 		return copilot.SystemPromptChatAgentLoopFor(simple) + copilot.OperationExceptionsAddendum() + "\n\n" + copilot.SystemPromptChat(), true
 	case evalOpClusterCompareSurface: // v0.10.1374 — copilot_chat.go loopPrompt'undaki ek sırası
 		return copilot.SystemPromptChatAgentLoopFor(simple) + copilot.OperationClusterCompareAddendum() + "\n\n" + copilot.SystemPromptChat(), true
-	case evalAgentLoopSurface: // v0.10.1316 — serbest döngü çekirdeği + sohbet çekirdeği (ekran/sayfa önsözsüz)
+	case evalAgentLoopSurface, evalDetailSurface: // v0.10.1316 — serbest döngü çekirdeği + sohbet çekirdeği (ekran/sayfa önsözsüz); v0.10.2533 detay
 		return copilot.SystemPromptChatAgentLoopFor(simple) + "\n\n" + copilot.SystemPromptChat(), true
 	}
 	return "", false
@@ -531,7 +546,23 @@ func evalRubricInput(c evalCase, answer string, err error, unknown int, rca bool
 
 // loadEvalsetCases — v0.10.940: GÖMÜLÜ fikstürler (internal/copilot/evalset
 // FS). Panel, CLI ve TestEvalsetFixturesValid aynı kümeyi okur.
-func loadEvalsetCases() ([]evalCase, error) { return loadEvalsetFS(evalset.FS) }
+func loadEvalsetCases() ([]evalCase, error) {
+	out, err := loadEvalsetFS(evalset.FS)
+	if err != nil {
+		return nil, err
+	}
+	// v0.10.2533 — detay soruları (ChatDetail yüzeyi) "Tümü"de ve tek başına
+	// seçilebilir; günlük koşu da bu yoldan alır.
+	sub, err := fs.Sub(evalset.DetailFS, "detail")
+	if err != nil {
+		return nil, err
+	}
+	detail, err := loadEvalsetFS(sub)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, detail...), nil
+}
 
 // loadEvalsetFS — dosya adı sıralı; doğrulama hataları eski disk
 // yükleyicisinin metniyle aynı ("<dosya>: schema %q, want %q"), yalnız
@@ -629,7 +660,7 @@ func evalProductionLabel(surface string) string { return evalProductionLabels[su
 // serbest sohbet döngüsünün ("chat") ekidir, aynı profille koşar. Etiket
 // tablosunda DEĞİL (👎 export geri dönüşümü Chat'e düşmeli).
 func evalProfileLabel(surface string) string {
-	if surface == "ChatCodeResolve" || surface == evalAgentLoopSurface || surface == evalConversationSurface || surface == evalOpExceptionsSurface || surface == evalOpClusterCompareSurface { // v0.10.1316 — ChatLoop da serbest döngü; v0.10.1331; v0.10.1374
+	if surface == "ChatCodeResolve" || surface == evalAgentLoopSurface || surface == evalDetailSurface || surface == evalConversationSurface || surface == evalOpExceptionsSurface || surface == evalOpClusterCompareSurface { // v0.10.1316 — ChatLoop da serbest döngü; v0.10.1331; v0.10.1374; v0.10.2533
 		return evalProductionLabel("Chat")
 	}
 	return evalProductionLabel(surface)
@@ -705,6 +736,8 @@ type evalCaseOutcome struct {
 	// LoopPath — v0.10.2506: vakayı cevaplayan yol (loop_first | legacy | mixed;
 	// "" = sohbet yolu koşmadı). ai_evalset_lfmap.go.
 	LoopPath string
+	// ToolScore — v0.10.2533: ajan vakasının araç / argüman kararı.
+	ToolScore *evalConvScore
 }
 
 // evalInfraClass — SAF, v0.10.1476: hata modelin değil altyapının mı
@@ -969,6 +1002,9 @@ type evalRunSummary struct {
 	// LoopPaths — v0.10.2506: sohbet yolundan koşan vakaların yol sayımı
 	// (döngü-önce / klasik / karışık); nil = öyle vaka yok ya da eski koşu.
 	LoopPaths *evalPathCounts `json:"loopPaths,omitempty"`
+	// PathScore — v0.10.2533: döngü-önce geçme oranı ve "doğru araç" /
+	// "argüman" sayımı (nil = ölçülen yok ya da eski koşu).
+	PathScore *evalPathScore `json:"pathScore,omitempty"`
 	// v0.10.2513 — "servislerim" takımı (team / teamAuto / teamNote) ve
 	// sohbet döngüsü vakalarının düşünme seçimi (thinking).
 	evalRunSetup
@@ -1011,6 +1047,9 @@ type evalCaseResult struct {
 	// Thinking — v0.10.2468: ajan vakasının anlatım düşünme yüzeyi ve koşu
 	// anındaki kipi ("guided=off"); ajan dışı vakada "".
 	Thinking string `json:"thinking,omitempty"`
+	// ToolScore — v0.10.2533: ajan vakasının "doğru araç" (tool) ve
+	// "argüman" (args) kararı; nil alan = vakada o beklenti yok.
+	ToolScore *evalConvScore `json:"toolScore,omitempty"`
 }
 
 type evalCompareSide struct {
@@ -1063,6 +1102,7 @@ type evalRunSummaryBlob struct {
 	Toolset       string               `json:"toolset,omitempty"`
 	ToolsetPinned bool                 `json:"toolsetPinned,omitempty"`
 	LoopPaths     *evalPathCounts      `json:"loopPaths,omitempty"` // v0.10.2506
+	PathScore     *evalPathScore       `json:"pathScore,omitempty"` // v0.10.2533
 	evalRunSetup                       // v0.10.2513 — takım + düşünme seçimi
 }
 
@@ -1130,6 +1170,7 @@ func evalCaseResultFrom(c evalCase, o evalCaseOutcome, profileID, model string) 
 		Turns:      o.Turns,   // v0.10.2322
 		UseCase:    c.UseCase, // v0.10.2496
 		LoopPath:   o.LoopPath,
+		ToolScore:  o.ToolScore, // v0.10.2533
 	}
 	if o.Err != nil {
 		res.Error = o.Err.Error()
@@ -1272,6 +1313,7 @@ func evalSummaryFromRow(r chstore.EvalRun, now time.Time, ownedHere bool) evalRu
 		Path:         evalRunPath(r.Path),                             // v0.10.2106
 		Daily:        r.StartedBy == cosrelearn.EvalsetDailyStartedBy, // v0.10.2110
 		LoopPaths:    blob.LoopPaths,                                  // v0.10.2506
+		PathScore:    blob.PathScore,                                  // v0.10.2533
 		evalRunSetup: blob.evalRunSetup,                               // v0.10.2513
 	}
 }

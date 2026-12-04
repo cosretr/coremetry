@@ -40,6 +40,18 @@ export function negClaimShare(v: LoopHealthVerify | null | undefined): number | 
   return n.flagged / n.turns;
 }
 
+/** v0.10.2553 — şema uyarısı alan çağrı payı (arg_bad / arg_checked); doğrulanan çağrı yoksa null. */
+export function argBadShare(r: LoopHealthReport | null | undefined): number | null {
+  const checked = r?.sums?.arg_checked ?? 0;
+  if (checked <= 0) return null;
+  return (r?.sums?.arg_bad ?? 0) / checked;
+}
+
+/** v0.10.2553 — şema uyarısının yoğunlaştığı ilk 5 araç (tur sayısı). */
+export function argBadTopTools(r: LoopHealthReport | null | undefined): LoopHealthCount[] {
+  return (r?.cats?.arg_bad_tools ?? []).slice(0, 5);
+}
+
 /** Kapsam dışı çağrı payı (out / eval; gölgede "açık olsaydı reddedilirdi"); payda yoksa null. */
 export function scopeShare(sc: LoopHealthScope | null | undefined): number | null {
   if (!sc || sc.eval <= 0) return null;

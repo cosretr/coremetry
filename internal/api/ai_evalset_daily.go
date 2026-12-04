@@ -11,8 +11,11 @@ package api
 // path=v2), aynı ai_calls etiketi ("evalset-<Yüzey>"). Farklar:
 //   - started_by = "system:daily", kimlik "system" (rol admin: elle koşuyu
 //     başlatan admin'in gördüğü araç kataloğuyla aynı ölçüm);
-//   - tavan 30 dk (operatör kararı; ajan vakası payı yok — tavanı aşan
-//     koşu "failed: koşu tavanı aşıldı" yazar, panel görür);
+//   - tavan 30 dk (operatör kararı); v0.10.2533'ten beri plan ajan vakası
+//     ya da konuşma turu taşıyınca elle koşunun kuralı (evalDailyBudgetFor,
+//     en çok 180 dk). Gece planı varsayılan yol kümelerini hep taşıdığı için
+//     tavan HER GECE 180 dk (operatör kararı 2026-12-04) — tavanı aşan koşu
+//     "failed: koşu tavanı aşıldı" yazar;
 //   - CH log_comment / ES sayacı yüzeyi "worker:cosre-evalset-daily";
 //   - worker kapanırsa koşu "cancelled" biter (yarım "done" değil).
 //
@@ -42,6 +45,12 @@ const evalDailyQueryTag = "worker:cosre-evalset-daily"
 
 // evalDailyBudget — test dikişi (üretimde cosrelearn.EvalsetDailyBudget).
 var evalDailyBudget = cosrelearn.EvalsetDailyBudget
+
+// evalDailyCoverLoader — test dikişi (v0.10.2533): varsayılan yol kümeleri.
+var evalDailyCoverLoader = evalDailyCoverCases
+
+// evalDailyPlanHook — test dikişi (v0.10.2533): koşu başlamadan planı görür.
+var evalDailyPlanHook func(*evalJob)
 
 // evalDailyNonLocalProfiles — SAF: koşunun ulaşabileceği profillerden
 // yerel işaretli OLMAYANLARIN kimlikleri (sıralı). Boş = koşabilir.
@@ -78,6 +87,18 @@ func evalDailyNonLocalProfiles(profiles []copilot.ModelProfile, defaultID string
 	return bad
 }
 
+// evalDailyBudgetFor — SAF, v0.10.2533: günlük koşunun tavanı. Taban
+// operatör kararı 30 dk (evalDailyBudget); plan ajan vakası ya da konuşma
+// turu taşıyorsa elle koşunun kuralı (evalRunDeadlineFor: vaka / tur başına
+// pay, evalRunDeadlineCap tavanı) — varsayılan yolun kümeleri 30 dk'ya
+// sığmaz. Tur başı süre sınırları ve eşzamanlılık değişmez.
+func evalDailyBudgetFor(plan []evalCase) time.Duration {
+	if evalAgentCaseCount(plan) == 0 && evalConvCaseCount(plan) == 0 {
+		return evalDailyBudget
+	}
+	return max(evalDailyBudget, evalRunDeadlineFor(plan))
+}
+
 // evalPlanHasDeep — SAF: planda Derin vaka var mı.
 func evalPlanHasDeep(plan []evalCase) bool {
 	for _, c := range plan {
@@ -99,6 +120,13 @@ func (s *Server) RunDailyEvalset(ctx context.Context) (bool, string, error) {
 	}
 	// v0.10.2111 (D6) — kabul edilmiş aday vakalar gömülü kümenin ardına.
 	cases := append(append([]evalCase{}, embedded...), s.evalDailyCandidateCases(ctx)...)
+	// v0.10.2533 (chat-improvement dilim 2) — varsayılan yolun kümeleri en
+	// sona: tavan dolarsa kesilen onlar olur, eski kümenin trendi bozulmaz.
+	cover, err := evalDailyCoverLoader()
+	if err != nil {
+		return false, "", fmt.Errorf("fikstür yüklenemedi: %w", err)
+	}
+	cases = append(cases, cover...)
 	profiles, defaultID, surface := s.copilot.ProfilesSnapshot()
 	if bad := evalDailyNonLocalProfiles(profiles, defaultID, surface, evalPlanHasDeep(cases)); len(bad) > 0 {
 		return false, "yerel (self-hosted) işaretli olmayan profil: " + strings.Join(bad, ", "), nil
@@ -135,8 +163,9 @@ func (s *Server) RunDailyEvalset(ctx context.Context) (bool, string, error) {
 	}
 	base := context.WithoutCancel(chstoreTagged(ctx))
 	runCtx, cancel := context.WithCancel(base)
-	runCtx, release := context.WithTimeout(runCtx, evalDailyBudget)
-	job := &evalJob{row: row, plan: cases, cancel: cancel, deadline: evalDailyBudget,
+	budget := evalDailyBudgetFor(cases) // v0.10.2533
+	runCtx, release := context.WithTimeout(runCtx, budget)
+	job := &evalJob{row: row, plan: cases, cancel: cancel, deadline: budget,
 		userID: claims.UserID, userRole: claims.Role, toolset: s.evalRunToolset(cases, "")}
 	evalJobs.running = job
 	first := job.rowLocked(false)
@@ -152,12 +181,18 @@ func (s *Server) RunDailyEvalset(ctx context.Context) (bool, string, error) {
 	defer stop()
 
 	_ = s.persistEvalRun(st, first)
+	if evalDailyPlanHook != nil {
+		evalDailyPlanHook(job)
+	}
 	details := fmt.Sprintf("surfaces=all cases=%d daily=1", len(cases))
 	if n := evalAgentCaseCount(cases); n > 0 {
 		details += fmt.Sprintf(" agent=%d", n)
 	}
+	if n := evalConvCaseCount(cases); n > 0 { // v0.10.2533
+		details += fmt.Sprintf(" conversation=%d", n)
+	}
 	s.auditAs(claims, "", "ai.evalset.run", "ai_evalset", row.ID, details)
-	log.Printf("[cosre-evalset-daily] koşu %s başladı: %d vaka, tavan %s", row.ID, len(cases), evalDailyBudget)
+	log.Printf("[cosre-evalset-daily] koşu %s başladı: %d vaka, tavan %s", row.ID, len(cases), budget)
 	s.runEvalJob(runCtx, func() { release(); cancel() }, job, st)
 	return true, "", nil
 }

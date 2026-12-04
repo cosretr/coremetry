@@ -41,7 +41,7 @@ import type { AIToolset, EvalRunOptions, EvalThinking, EvalCaseResult, EvalCompa
 import { api } from '@/lib/api';
 import { FlashBox, humanize } from './shared';
 import {
-  activeRun, agentMetaLine, dailyEvalView, caseBadgeLabel, caseReason, compareCandidates, compareGroups, compareSummary, evalHref, expectLines, failingCases,
+  activeRun, agentMetaLine, dailyEvalView, dailyPathView, pathPct, pathScoreView, toolCellText, caseBadgeLabel, caseReason, compareCandidates, compareGroups, compareSummary, evalHref, expectLines, failingCases,
   fmtAvg1, fmtDec2, fmtRunTime, fmtSec1, fmtSignedInt, fmtTokensK, isFinished, passDeltas, pickDefaultProfile, pickDefaultRunId,
   progressPct, progressText, routingHint, RUN_STATUS_VIEW, runStatusView, runToolsetView, selectionCaseCount, toggleSurface, toolsetLabel,
   trailRows, withEvalParams,
@@ -86,6 +86,12 @@ const RUN_COLS: ColumnDef<RunRow>[] = [
   // v0.10.1311 — serbest döngü yüzeylerinin araç seti (full ↔ simple kıyası); sonda —
   // döngü yüzeyi olmayan / eski koşu soluk "—".
   { id: 'toolset', label: 'Araç seti', sortValue: r => r.toolset ?? '', naturalDir: 'asc', width: 110 },
+  // v0.10.2533 (chat-improvement dilim 2) — döngü-önce geçme oranı ve doğru araç
+  // (beklenen araç; "arg" beklenen argüman). Ölçülmemiş koşu soluk "—".
+  { id: 'loopFirst', label: 'Döngü-önce', sortValue: r => pathScoreView(r.pathScore).loopFirst ?? -1, numeric: true, width: 110 },
+  { id: 'tool',      label: 'Doğru araç', sortValue: r => pathScoreView(r.pathScore).tool ?? -1, numeric: true, width: 150 },
+  // v0.10.2553 — çekimserlik seti (bakamadım / bağlı değil / sorun yok / gereksiz soru / tek soru).
+  { id: 'abstain',   label: 'Çekimserlik', sortValue: r => pathScoreView(r.pathScore).abstain ?? -1, numeric: true, width: 110 },
 ];
 
 type TableStateView = DataTableStateInput<unknown>;
@@ -134,6 +140,8 @@ export function AiEvalPanel() {
   const active = activeRun(runs);
   // v0.10.2110 (kalite döngüsü D5) — günlük koşu: düz cümle + trend + eşik altı rozeti.
   const daily = useMemo(() => dailyEvalView(runs, catalog?.rubricThreshold), [runs, catalog?.rubricThreshold]);
+  // v0.10.2533 — günlük koşunun döngü-önce ve doğru araç çizgisi.
+  const dailyPath = useMemo(() => dailyPathView(runs), [runs]);
 
   const runParam = searchParams.get('run');
   const caseParam = searchParams.get('case');
@@ -287,6 +295,21 @@ export function AiEvalPanel() {
       case 'pass': return `${r.pass} / ${r.total}`;
       case 'delta': return r.delta === null ? undefined : fmtSignedInt(r.delta);
       case 'toolset': { const v = runToolsetView(r); return v.text ? <span title={v.title}>{v.text}</span> : undefined; }
+      case 'loopFirst': {
+        const ps = r.pathScore;
+        const txt = pathPct(pathScoreView(ps).loopFirst);
+        return txt && ps ? <span title={`${ps.loopFirstPass} / ${ps.loopFirstN}`}>{txt}</span> : undefined;
+      }
+      case 'tool': {
+        const ps = r.pathScore;
+        const txt = toolCellText(ps);
+        return txt && ps ? <span title={`araç ${ps.toolOk} / ${ps.toolN} · argüman ${ps.argsOk} / ${ps.argsN}`}>{txt}</span> : undefined;
+      }
+      case 'abstain': {
+        const ps = r.pathScore;
+        const txt = pathPct(pathScoreView(ps).abstain);
+        return txt && ps ? <span title={`${ps.abstainOk ?? 0} / ${ps.abstainN ?? 0} tur`}>{txt}</span> : undefined;
+      }
       default: return undefined;
     }
   };
@@ -433,6 +456,22 @@ export function AiEvalPanel() {
             </>
           )}
       </div>
+      {/* v0.10.2533 (chat-improvement dilim 2) — kısa başlık, değer, çizgi. */}
+      {(dailyPath.loopFirst.length > 0 || dailyPath.tool.length > 0 || dailyPath.abstain.length > 0) && (
+        <div data-evs-daily-path="" className="mt-2 flex flex-wrap items-center gap-6 text-[length:var(--fs-sm)]">
+          {([
+            ['loopFirst', 'Döngü-önce', dailyPath.last.loopFirst, dailyPath.loopFirst],
+            ['tool', 'Doğru araç', dailyPath.last.tool, dailyPath.tool],
+            ['abstain', 'Çekimserlik', dailyPath.last.abstain, dailyPath.abstain],
+          ] as const).map(([key, label, value, trend]) => (
+            <span key={key} data-evs-daily-metric={key} className="inline-flex items-center gap-2">
+              <span className="text-(--text2)">{label}</span>
+              <span className="font-semibold tabular-nums">{pathPct(value) ?? '—'}</span>
+              {trend.length >= 2 && <Sparkline values={[...trend]} width={120} height={22} domainMax={1} title={label} />}
+            </span>
+          ))}
+        </div>
+      )}
 
       <SectionHead title={`${runParam ? 'Seçili koşu' : 'Son koşu'} · yüzey özeti`}
         meta={selectedRun ? runMeta(selectedRun) : undefined} />

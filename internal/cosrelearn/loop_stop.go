@@ -39,14 +39,21 @@ package cosrelearn
 //           v0.10.2499: basit sınıflanan turda düşünme kararı — 1 = model
 //           turları düşünme kapalı gitti, 0 = profilin anahtarı yok (istek
 //           değişmedi). Ayar kapalıyken ya da tur basit değilken yazılmaz.
+// arg_checked arg_bad arg_bad_tools
+//           v0.10.2553: araç argümanı şema doğrulaması (ai.toolArgValidation
+//           chat=warn|enforce; agent/tools/schema_scope.go) — doğrulanan çağrı,
+//           şema uyarısı alan çağrı ve uyarı alan araç adları ("+" ile, en
+//           çok loopArgBadToolsMax). Sayaçlar sabit boylu (loop_first ile
+//           fast_thinking arasında), ad listesi listelerin arasında misses'ten önce. Kip off
+//           ya da doğrulanan çağrı yoksa hiçbiri yazılmaz.
 //
 // SIRA (v0.10.2532, chat-improvement dilim 1): ayrıntı 512 B'ta kırpılır
 // (api/cosre_quality.go). Sabit boylu alanlar önce — stop rounds calls tools
 // schema_bytes overflow free tier cue_fallback struct/text/nocall/length_rounds
 // loop_first fast_thinking fills, sonra kip sayaçları (skill_mode loads
 // load_rounds load_err widen peak_tools peak_bytes doc_bytes) — değişken boylu
-// listeler EN SONDA:
-// stuck skills sel misses. Kırpılırsa yalnız liste kuyruğu düşer. Okuyucular
+// listeler EN SONDA (v0.10.2553: arg_checked arg_bad loop_first ile fast_thinking arasında):
+// stuck arg_bad_tools skills sel misses. Kırpılırsa yalnız liste kuyruğu düşer. Okuyucular
 // anahtar=değer okur (sıra bağımsız); S4'ün extract / position ifadeleri aynı
 // değerleri verir. Panel: GET /api/ai/loop-health (api/ai_loop_health.go).
 //
@@ -129,6 +136,13 @@ type LoopShape struct {
 	// kapalı gitti, "0" = profilin düşünme anahtarı yok, istek değişmedi;
 	// "" = karar yok (ayar kapalı ya da tur basit değil) → anahtar yazılmaz.
 	FastThinking string
+	// v0.10.2553 — araç argümanı şema doğrulaması (warn kipi ölçümü):
+	// ArgChecked doğrulanan çağrı, ArgBad şema uyarısı alan çağrı,
+	// ArgBadTools uyarı alan araç adları "+" ile. ArgChecked 0 ise üçü de
+	// yazılmaz.
+	ArgChecked  int
+	ArgBad      int
+	ArgBadTools string
 	// Fills — sunucunun kapsamdan doldurduğu argüman türleri, "+" ile
 	// (pod | service | env | window; api/chat_slots.go, cosre_conversation.argFill).
 	// Boşsa yazılmaz; fast_thinking'ten sonra `fills=…`.
@@ -161,6 +175,9 @@ var loopSkillsKnown = map[string]bool{"health": true, "traces": true, "logs": tr
 
 // loopMissesMax — misses'e yazılan en çok ad.
 const loopMissesMax = 6
+
+// loopArgBadToolsMax — arg_bad_tools'a yazılan en çok ad (v0.10.2553).
+const loopArgBadToolsMax = 4
 
 // loopToolName — araç adı biçimi ([a-z0-9_], ≤64); başka biçim yazılmaz.
 func loopToolName(s string) bool {
@@ -235,6 +252,9 @@ func LoopStopDetail(l LoopShape) string {
 	if l.LoopFirst {
 		b.WriteString(" loop_first=1")
 	}
+	if l.ArgChecked > 0 { // v0.10.2553 — sabit boylu (~26 B)
+		b.WriteString(" arg_checked=" + strconv.Itoa(l.ArgChecked) + " arg_bad=" + strconv.Itoa(max(l.ArgBad, 0)))
+	}
 	if l.FastThinking == "1" || l.FastThinking == "0" { // v0.10.2499
 		b.WriteString(" fast_thinking=" + l.FastThinking)
 	}
@@ -246,6 +266,11 @@ func LoopStopDetail(l LoopShape) string {
 	}
 	if st := loopJoinKnown(l.Stuck, func(s string) bool { return loopStuckKnown[s] }, len(loopStuckKnown)); len(st) > 0 {
 		b.WriteString(" stuck=" + strings.Join(st, "+"))
+	}
+	if l.ArgChecked > 0 && l.ArgBad > 0 { // v0.10.2553 — liste; misses'ten önce
+		if bt := loopJoinKnown(l.ArgBadTools, loopToolName, loopArgBadToolsMax); len(bt) > 0 {
+			b.WriteString(" arg_bad_tools=" + strings.Join(bt, "+"))
+		}
 	}
 	if !mode && len(skills) == 0 { // seçim yok, kip yok → liste yok (bayt aynı)
 		return b.String()
@@ -330,6 +355,12 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.DocBytes = n
 		case "fills":
 			l.Fills = v
+		case "arg_checked":
+			l.ArgChecked = n
+		case "arg_bad":
+			l.ArgBad = n
+		case "arg_bad_tools":
+			l.ArgBadTools = v
 		case "fast_thinking":
 			if v == "1" || v == "0" {
 				l.FastThinking = v

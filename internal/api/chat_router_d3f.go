@@ -162,7 +162,8 @@ func opNearNames(op string, cands []chstore.CatalogOperation, max int) []string 
 }
 
 // opNotFoundAnswerTR — SAF: modelsiz cevap + öneri çipleri (soru, ad değişmiş).
-func opNotFoundAnswerTR(op, question string, near []string) (string, []string) {
+// v0.10.2553 — siz: konuşmanın hitabı (varsayılan "sen").
+func opNotFoundAnswerTR(op, question string, near []string, siz bool) (string, []string) {
 	exact := len(near) > 0 && strings.EqualFold(near[0], op)
 	sugg := make([]string, 0, len(near))
 	for _, n := range near {
@@ -174,7 +175,11 @@ func opNotFoundAnswerTR(op, question string, near []string) (string, []string) {
 	}
 	switch {
 	case exact:
-		return fmt.Sprintf("%s operasyon kataloğunda var; aşağıdaki çiple aynı soruyu o operasyon için sorabilirsiniz.", near[0]), sugg
+		verb := "sorabilirsin"
+		if siz {
+			verb = "sorabilirsiniz"
+		}
+		return fmt.Sprintf("%s operasyon kataloğunda var; aşağıdaki çiple aynı soruyu o operasyon için %s.", near[0], verb), sugg
 	case len(near) == 0:
 		return fmt.Sprintf("Operasyon bulunamadı: %s operasyon kataloğunda (son 24 sa) yok ve yakın bir ad da bulunamadı. Adı kontrol edin ya da servis adıyla sorun.", op), nil
 	}
@@ -254,7 +259,7 @@ func (s *Server) guidedD3FAnswer(ctx context.Context, emit func(string, any), ro
 			emit("answer", map[string]any{"text": "Operasyon kataloğu okunamadı; " + route.OpNotFound + " adını şu an doğrulayamıyorum."})
 			return true, false
 		}
-		text, sugg := opNotFoundAnswerTR(route.OpNotFound, question, opNearNames(route.OpNotFound, cands, opNearMax))
+		text, sugg := opNotFoundAnswerTR(route.OpNotFound, question, opNearNames(route.OpNotFound, cands, opNearMax), stateTurnFrom(ctx).addressSiz())
 		emit("answer", map[string]any{"text": text, "suggestions": sugg})
 		return true, true
 	case guidedBusinessCodeRoute:

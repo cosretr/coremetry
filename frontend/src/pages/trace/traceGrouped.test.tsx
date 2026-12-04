@@ -65,13 +65,15 @@ describe('render', () => {
   it('kök kendiliğinden açılır, çocuklar tembel, örnekten dilime atlama', async () => {
     const levels = new Map<string, TraceGroups>([
       ['[]', { path: [], groups: [grp('job.run', 1, { hasChildren: true })], total: 1, groupsCapped: false, traceTotal: 842617 }],
+      ['["orphan"]', { path: [], groups: [grp('iteration', 500)], total: 1, groupsCapped: false, traceTotal: 842617 }],
       ['["job.run"]', { path: [], groups: [grp('iteration', 10000, { hasChildren: true, errors: 4 }), grp('cleanup', 1)], total: 5, groupsCapped: false, traceTotal: 842617 }],
       ['["job.run","iteration"]', { path: [], groups: [grp('SELECT ITEMS', 100000)], total: 1, groupsCapped: false, traceTotal: 842617 }],
     ]);
     const groupsSpy = vi.spyOn(api, 'traceGroups').mockImplementation(async (_id: string, path: TraceGroupKey[]) =>
-      levels.get(JSON.stringify(path.map(p => p.name)))!);
+      levels.get(JSON.stringify(path.map(p => (p.orphan ? 'orphan' : p.name))))!);
     vi.spyOn(api, 'traceSteps').mockResolvedValue({ steps: [], groups: 10, groupsCapped: false, total: 842617 });
-    vi.spyOn(api, 'traceStepSamples').mockResolvedValue({ slowest: [{ spanId: 'aa01', timeNs: T0 + 7 * S, durationNs: 9_000_000, error: false }], errors: [] });
+    const stepSpy = vi.spyOn(api, 'traceStepSamples');
+    const groupSampleSpy = vi.spyOn(api, 'traceGroupSamples').mockResolvedValue({ slowest: [{ spanId: 'aa01', timeNs: T0 + 7 * S, durationNs: 9_000_000, error: false }], errors: [] });
     const onJump = vi.fn();
     const onOff = vi.fn();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -103,6 +105,11 @@ describe('render', () => {
     await flush();
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="trace-step-slowest"] button')!.click());
     expect(onJump).toHaveBeenCalledWith(sampleCursor(T0 + 7 * S), 'aa01');
+    // v0.10.2553 — dala özel örnek: grubun YOLU (kökten), yolsuz uç çağrılmaz.
+    expect(groupSampleSpy).toHaveBeenCalledWith('abc', [
+      { service: 'batch-job', name: 'job.run' }, { service: 'batch-job', name: 'iteration' }, { service: 'batch-job', name: 'SELECT ITEMS' },
+    ], expect.anything());
+    expect(stepSpy).not.toHaveBeenCalled();
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="trace-grouped-toggle"]')!.click());
     expect(onOff).toHaveBeenCalled();
     await expectNoAxeViolations(host);
@@ -118,5 +125,40 @@ describe('Trace.tsx kaynak pini', () => {
     expect(src).toContain('groupSimilar={groupSimilar && !canNavigatePartial(partial)}');
     // Dilime atlama / şerit gruplamayı kapatır: sayfalı görünüm döner.
     expect(src).toContain('onCursor={c => { setCur({ id, c }); setGroupSimilar(false); }}');
+  });
+});
+
+describe('yetim düğümü', () => {
+  it('kök düzeyde ayrı düğüm; açılınca yetim dalı, örnek düğmesi yok', async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    setUserLang('tr');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const orphan = grp('', 500, { hasChildren: true, orphan: true });
+    const spy = vi.spyOn(api, 'traceGroups').mockImplementation(async (_id: string, path: TraceGroupKey[]) =>
+      path.length === 0
+        ? { path: [], groups: [grp('job.run', 1, { hasChildren: true }), orphan], total: 2, groupsCapped: false, traceTotal: 842617 }
+        : { path, groups: [grp('iteration', 500)], total: 1, groupsCapped: false, traceTotal: 842617 });
+    vi.spyOn(api, 'traceSteps').mockResolvedValue({ steps: [], groups: 3, groupsCapped: false, total: 842617 });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => {
+      root.render(<QueryClientProvider client={qc}><MemoryRouter>
+        <TraceGroupedWaterfall traceId="abc" partial={PARTIAL} onGroupOff={vi.fn()} onJump={vi.fn()} />
+      </MemoryRouter></QueryClientProvider>);
+    });
+    for (let i = 0; i < 4; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    const o = host.querySelector('[data-testid="trace-grouped-orphans"]')!;
+    expect(o.textContent).toBe('Yetimler');
+    const row = o.closest('[data-testid="trace-grouped-row"]')!;
+    expect([...row.querySelectorAll('button')].some(b => b.textContent === t('traceD.groups.samples', 'tr'))).toBe(false);
+    await act(async () => { row.querySelector<HTMLButtonElement>('.tgw-toggle')!.click(); });
+    for (let i = 0; i < 4; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(spy).toHaveBeenLastCalledWith('abc', [{ service: '', name: '', orphan: true }], expect.anything());
+    expect(host.textContent).toContain('×500');
+    act(() => root.unmount());
+    host.remove();
+    vi.restoreAllMocks();
+    setUserLang(null);
   });
 });

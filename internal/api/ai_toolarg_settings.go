@@ -166,6 +166,19 @@ type chatToolArgObserver struct {
 	pending map[string]bool // ad → args_valid (span açılınca tüketilir)
 	invalid []string        // "tool(alan:kural,…)" — not için, sıralı benzersiz
 	seen    map[string]bool
+	// x — v0.10.2553: turun alışverişi; her doğrulanan çağrı loop_stop
+	// künyesine sayılır (arg_checked / arg_bad / arg_bad_tools). nil = yok.
+	x *chatExchange
+}
+
+// attach — v0.10.2553: gözlemleri turun künyesine de bağlar (nil güvenli).
+func (o *chatToolArgObserver) attach(x *chatExchange) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.x = x
+	o.mu.Unlock()
 }
 
 func (o *chatToolArgObserver) observe(name, _ string, issues []mcp.ArgIssue) {
@@ -175,6 +188,7 @@ func (o *chatToolArgObserver) observe(name, _ string, issues []mcp.ArgIssue) {
 		o.pending, o.seen = map[string]bool{}, map[string]bool{}
 	}
 	o.pending[name] = len(issues) == 0
+	o.x.noteToolArgCheck(name, len(issues) > 0) // v0.10.2553 — x kilidi ayrı; sıra hep o → x
 	if len(issues) == 0 {
 		return
 	}

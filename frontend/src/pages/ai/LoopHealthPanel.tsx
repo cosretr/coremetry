@@ -15,7 +15,7 @@ import { count, fixed } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { bytes } from '@/lib/format/bytes';
 import type { LoopHealthCount, LoopHealthReport } from '@/lib/types';
-import { capTurns, catCount, catTotal, dailySeries, flagRows, isByteKey, linkFixShare, mismatchShare, negClaimShare, scopeDailySeries, scopeShare, SIZE_KEYS, SUM_KEYS } from './loopHealthView';
+import { argBadShare, argBadTopTools, capTurns, catCount, catTotal, dailySeries, flagRows, isByteKey, linkFixShare, mismatchShare, negClaimShare, scopeDailySeries, scopeShare, SIZE_KEYS, SUM_KEYS } from './loopHealthView';
 
 function Facet({ title, rows }: { title: string; rows: { k: string; v: string }[] }) {
   if (rows.length === 0) return null;
@@ -41,9 +41,11 @@ export function LoopHealthPanel() {
   const linkFix = linkFixShare(data?.verify); // cevapta düzeltilen link payı
   const negClaim = negClaimShare(data?.verify); // v0.10.2535 — dayanaksız "yok" iddiası payı
   const scope = scopeShare(data?.scope); // v0.10.2533 — gölge kapsam reddi payı
+  const argBad = argBadShare(data); // v0.10.2553 — şema uyarısı alan çağrı payı
   const scopeSeries = useMemo(() => scopeDailySeries(data?.scope, tn('loopH.scope')), [data, tn]);
   const tip = data
     ? tf('loopH.tip', lang, { n: count(data.clipped, lang), r: data.verify ? count(data.verify.ran, lang) : '—', t: data.verify ? count(data.verify.turns, lang) : '—' })
+      + ` ${tf('loopH.argTip', lang, { m: data.argMode || 'off' })}`
       + (data.truncated ? ` ${tn('loopH.limit')}` : '')
     : tn('loopH.title');
 
@@ -85,6 +87,11 @@ export function LoopHealthPanel() {
                 <StatTile label={tn('loopH.scope')} tone={scope != null && scope > 0 ? 'warn' : undefined}>
                   {scope == null ? '—' : percent(scope, lang, { from: 'ratio', digits: 1 })}
                 </StatTile>
+                <StatTile label={tn('loopH.argBad')} tone={argBad != null && argBad > 0 ? 'warn' : undefined}>
+                  <span data-loop-health-argbad="">
+                    {argBad == null ? '—' : `${percent(argBad, lang, { from: 'ratio', digits: 1 })} · ${count(data.sums?.arg_bad ?? 0, lang)}`}
+                  </span>
+                </StatTile>
               </div>
               {series[0].points.length > 1 && (
                 <div style={{ marginBottom: 12 }}>
@@ -104,6 +111,7 @@ export function LoopHealthPanel() {
                 <Facet title={tn('loopH.f.skills')} rows={cnt(data.cats?.skills)} />
                 <Facet title={tn('loopH.f.fills')} rows={cnt(data.cats?.fills)} />
                 <Facet title={tn('loopH.f.stuck')} rows={cnt(data.cats?.stuck)} />
+                <Facet title={tn('loopH.f.argBad')} rows={cnt(argBadTopTools(data))} />
                 <Facet title={tn('loopH.f.tier')} rows={cnt(data.cats?.tier)} />
                 <Facet title={tn('loopH.f.flags')} rows={cnt(flagRows(data))} />
                 <Facet title={tn('loopH.f.sums')} rows={SUM_KEYS.filter(k => (data.sums?.[k] ?? 0) > 0).map(k => ({ k, v: count(data.sums[k], lang) }))} />

@@ -5,6 +5,7 @@ import {
   passDeltas, pickDefaultProfile, pickDefaultRunId, progressPct, progressText, routingHint, runElapsedMs,
   runStatusView, runToolsetView, selectionCaseCount, toggleSurface, toolsetLabel, withEvalParams,
   agentMetaLine, caseBadgeLabel, candidateSentence, dailyEvalView, fmtAvg1, fmtTokensK, tierLabel, trailRows,
+  dailyPathView, pathPct, pathScoreView, toolCellText,
 } from './aiEval';
 import type { EvalAgentTrail, EvalCaseResult, EvalCompare, EvalRunSummary, EvalsetCatalogSurface } from '@/lib/types';
 
@@ -409,5 +410,40 @@ describe('candidateSentence', () => {
     expect(candidateSentence([], 14)).toContain('kabul edilmeyen 14 gün sonra');
     expect(candidateSentence([], 14)).not.toContain('Şu an');
     expect(candidateSentence([{ accepted: true }, { accepted: false }, { accepted: false }], 14)).toContain('Şu an 2 aday bekliyor, 1 kabul edilmiş.');
+  });
+});
+
+// v0.10.2533 (chat-improvement dilim 2) — döngü-önce geçme ve doğru araç.
+describe('pathScore', () => {
+  const ps = { loopFirstPass: 5, loopFirstN: 6, toolOk: 8, toolN: 10, argsOk: 3, argsN: 5 };
+  it('oranlar; payda 0 ölçülmedi', () => {
+    expect(pathScoreView(ps)).toEqual({ loopFirst: 5 / 6, tool: 0.8, args: 0.6, abstain: null });
+    expect(pathScoreView({ ...ps, abstainOk: 3, abstainN: 4 }).abstain).toBe(0.75);
+    expect(pathScoreView({ ...ps, argsN: 0, argsOk: 0 }).args).toBeNull();
+    expect(pathScoreView(undefined)).toEqual({ loopFirst: null, tool: null, args: null, abstain: null });
+  });
+  it('hücre metni', () => {
+    expect(pathPct(5 / 6)).toBe('%83');
+    expect(pathPct(null)).toBeNull();
+    expect(toolCellText(ps)).toBe('%80 · arg %60');
+    expect(toolCellText({ ...ps, argsN: 0, argsOk: 0 })).toBe('%80');
+    expect(toolCellText(undefined)).toBeNull();
+  });
+  it('günlük çizgi: yalnız bitmiş günlük ve ölçülmüş koşular, eskiden yeniye', () => {
+    const v = dailyPathView([
+      run('c', { daily: true, startedAt: '2026-12-03T02:00:00Z', pathScore: { ...ps, loopFirstPass: 6 } }),
+      run('a', { daily: true, startedAt: '2026-12-01T02:00:00Z', pathScore: { ...ps, loopFirstPass: 3 } }),
+      run('m', { daily: false, startedAt: '2026-12-02T02:00:00Z', pathScore: ps }),
+      run('r', { daily: true, status: 'running', startedAt: '2026-12-04T02:00:00Z', pathScore: ps }),
+      run('o', { daily: true, startedAt: '2026-11-30T02:00:00Z' }),
+    ]);
+    expect(v.loopFirst).toEqual([0.5, 1]);
+    expect(v.tool).toEqual([0.8, 0.8]);
+    expect(v.last.loopFirst).toBe(1);
+    expect(dailyPathView([]).last).toEqual({ loopFirst: null, tool: null, args: null, abstain: null });
+  });
+  it('beklenen argüman satırı', () => {
+    expect(expectLines({ expectArgs: [{ tools: ['query_logs'], args: { severity: 'error', order: 'oldest' } }] }))
+      .toContain('Beklenen argüman: query_logs order=oldest severity=error');
   });
 });

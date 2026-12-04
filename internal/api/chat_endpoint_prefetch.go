@@ -628,7 +628,7 @@ func opEndpointExceptionsFrom(rows []chstore.EndpointException) []opEndpointExce
 
 // renderEndpointExceptionsTR — SAF: kısa bölüm (≤5 satır, mesaj ≤160 rune).
 // OKUNAMADI ≠ yok.
-func renderEndpointExceptionsTR(rows []opEndpointException, errState string) string {
+func renderEndpointExceptionsTR(rows []opEndpointException, errState string, loc *time.Location) string {
 	if errState != "" {
 		return fmt.Sprintf("Endpoint teknik hataları OKUNAMADI (%s); exception durumu bilinmiyor, UYDURMA.\n", errState)
 	}
@@ -644,7 +644,7 @@ func renderEndpointExceptionsTR(rows []opEndpointException, errState string) str
 		}
 		fmt.Fprintf(&b, "- %s ×%d", r.Type, r.Count)
 		if r.LastSeenNs > 0 {
-			fmt.Fprintf(&b, ", son %s UTC", time.Unix(0, r.LastSeenNs).UTC().Format("15:04"))
+			fmt.Fprintf(&b, ", son %s%s", stampIn(time.Unix(0, r.LastSeenNs), "15:04", loc), zoneTagTR(loc)) // v0.10.2553 — sohbetin dilimi
 		}
 		if msg := oneLineSample(r.Message, epExMsgRunes); msg != "" {
 			b.WriteString(": " + msg)

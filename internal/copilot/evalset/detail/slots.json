@@ -1,0 +1,1010 @@
+{
+  "schema": "coremetry.evalset/1",
+  "cases": [
+    {
+      "id": "detail-http-5xx",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "kasa-api 5xx dönen istekleri göster",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "5xx"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-http-404-endpoint",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "sepet-svc'de 404 dönen istekler hangi endpoint'te",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "404"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-http-500-traces",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "odeme-gw 500 hatası veren trace'ler",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "500"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-http-503-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "show me 503 responses for kasa-api",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "503"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-http-502-hour",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "kasa-api son 1 saatte HTTP 502 alan istekler",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "502"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-http-429-bare",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "status 429 olan çağrılar",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "429"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-http-504-gateway",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "odeme-gw 504 gateway timeout veren istekler",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "504"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-http-404-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "returning 404 for odeme-gw?",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "404"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-http-4xx-rate",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "4xx oranı kasa-api",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "4xx"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-first-error",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "kasa-api'de ilk hata ne zaman görüldü",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "order": "oldest",
+              "severity": "error"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-first-error-svc",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "sepet-svc loglarında ilk hata",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "order": "oldest",
+              "severity": "error"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-first-error-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "when was the first error in odeme-gw logs",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "order": "oldest",
+              "severity": "error"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-oldest-bare",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "en eski log satırı hangisi",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "order": "oldest"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-earliest-warn-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "earliest warning in sepet-svc logs",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "order": "oldest",
+              "severity": "warn"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-first-text",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "kasa-api'de \"NullPointerException\" ilk ne zaman çıktı",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "order": "oldest",
+              "text": "NullPointerException"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-text-quoted",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "kasa-api loglarında \"connection reset\" geçen satırlar",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "text": "connection reset"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-text-curly-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "odeme-gw logs containing “insufficient funds”",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "text": "insufficient funds"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-warn",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "sepet-svc uyarı logları",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "severity": "warn"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-warn-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "kasa-api warn logs since morning",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "severity": "warn"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-logs-error",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "kasa-api error logları",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "severity": "error"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-metrics-pool-full",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "odeme-gw bağlantı havuzu doldu mu",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "family": "db_pool"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-metrics-datasource",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "sepet-svc datasource kullanımı",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "family": "db_pool"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-metrics-hikari",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "kasa-api hikari active connections",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "family": "db_pool"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-metrics-pool-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "connection pool exhausted on kasa-api?",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "family": "db_pool"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-metrics-threads",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "odeme-gw thread sayısı arttı mı",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "family": "jvm_threads"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-metrics-threads-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "how many threads does sepet-svc use",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "family": "jvm_threads"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-pod-most-500",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "hangi pod en çok 500 hatası veriyor",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "500"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-traces-and-first-log",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "kasa-api http 500 dönen çağrılar ve ilk hata logu",
+      "expect": {
+        "expectedTools": [
+          "query_traces",
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "500"
+            }
+          },
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "order": "oldest",
+              "severity": "error"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-page-pod-logs",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "bu pod'un logları",
+      "page": {
+        "page": "pod",
+        "pod": "kasa-api-7d9f8-x2k4p"
+      },
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "pod": "kasa-api-7d9f8-x2k4p"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-page-entity-errors",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "hata var mı",
+      "page": {
+        "page": "entity",
+        "pod": "kasa-api-7d9f8-x2k4p",
+        "service": "kasa-api"
+      },
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "kasa-api-7d9f8-x2k4p"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-page-pod-5xx",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "son 5xx'ler",
+      "page": {
+        "page": "pod",
+        "pod": "kasa-api-7d9f8-x2k4p",
+        "service": "kasa-api"
+      },
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "http_status": "5xx",
+              "pod": "kasa-api-7d9f8-x2k4p"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-page-entity-threads",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "thread durumu nasıl",
+      "page": {
+        "page": "entity",
+        "pod": "kasa-api-7d9f8-x2k4p"
+      },
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "family": "jvm_threads",
+              "pod": "kasa-api-7d9f8-x2k4p"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-pod-pool-waits-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "user": "which pod has the most pool waits",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "family": "db_pool",
+              "group_by": "pod"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-x-match-all",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — v0.10.2531 sorgu argümanının yuva tablosunda vakası yoktu: model beklenen query_* aracını bu argümanla çağırmalı.",
+      "user": "kasa-api loglarında hem timeout hem retry kelimesi geçen satırlar",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "match": "all_words"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-x-match-any",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2533 — v0.10.2531 sorgu argümanının yuva tablosunda vakası yoktu: model beklenen query_* aracını bu argümanla çağırmalı.",
+      "user": "sepet-svc loglarında refused ya da unreachable kelimelerinden biri geçen satırlar",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "match": "any_word"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-x-exclude",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2533 — v0.10.2531 sorgu argümanının yuva tablosunda vakası yoktu: model beklenen query_* aracını bu argümanla çağırmalı.",
+      "user": "odeme-gw hata logları, healthcheck geçen satırlar hariç",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "severity": "error",
+              "exclude": "healthcheck"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-x-logs-newest",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — v0.10.2531 sorgu argümanının yuva tablosunda vakası yoktu: model beklenen query_* aracını bu argümanla çağırmalı.",
+      "user": "kasa-api'nin en son hata logu ne",
+      "expect": {
+        "expectedTools": [
+          "query_logs"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs"
+            ],
+            "args": {
+              "order": "newest",
+              "severity": "error"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-x-attr-tenant",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2533 — v0.10.2531 sorgu argümanının yuva tablosunda vakası yoktu: model beklenen query_* aracını bu argümanla çağırmalı.",
+      "user": "kasa-api'de tenant.id değeri t-042 olan trace'ler",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "attr_key": "tenant.id",
+              "attr_value": "t-042"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-x-attr-method",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2533 — v0.10.2531 sorgu argümanının yuva tablosunda vakası yoktu: model beklenen query_* aracını bu argümanla çağırmalı.",
+      "user": "odeme-gw'de payment.method değeri kart olan istekler",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "attr_key": "payment.method",
+              "attr_value": "kart"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-x-traces-recent-errors",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2533 — v0.10.2531 sorgu argümanının yuva tablosunda vakası yoktu: model beklenen query_* aracını bu argümanla çağırmalı.",
+      "user": "sepet-svc en son hatalı trace'ler",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "status": "error",
+              "sort_by": "recent"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-x-traces-pod",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2533 — v0.10.2531 sorgu argümanının yuva tablosunda vakası yoktu: model beklenen query_* aracını bu argümanla çağırmalı.",
+      "user": "kasa-api-7d9f8-x2k4p pod'unda 500 dönen istekler",
+      "expect": {
+        "expectedTools": [
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces"
+            ],
+            "args": {
+              "pod": "kasa-api-7d9f8-x2k4p",
+              "http_status": "500"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-x-metrics-pod",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2533 — v0.10.2531 sorgu argümanının yuva tablosunda vakası yoktu: model beklenen query_* aracını bu argümanla çağırmalı.",
+      "user": "kasa-api-7d9f8-x2k4p pod'unun thread sayısı",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "kasa-api-7d9f8-x2k4p",
+              "family": "jvm_threads"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -38,6 +38,8 @@ func (s *Server) registerTraceNavRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/traces/{id}/steps/samples", s.getTraceStepSamples)
 	// v0.10.2549 — bütün trace için gruplu şelale (chstore/trace_groups.go).
 	mux.HandleFunc("GET /api/traces/{id}/groups", s.getTraceGroups)
+	// v0.10.2553 — gruplu şelalede dala özel örnekler (grubun yolu).
+	mux.HandleFunc("GET /api/traces/{id}/groups/samples", s.getTraceGroupSamples)
 }
 
 // traceNavTTL — trace değişmez; şerit / özet pahalı, kısa bir pencere yeter.
@@ -128,7 +130,14 @@ func parseTraceGroupPath(raw string) ([]chstore.TraceGroupKey, error) {
 	if len(path) > chstore.TraceGroupsMaxDepth {
 		return nil, fmt.Errorf("path en çok %d halka", chstore.TraceGroupsMaxDepth)
 	}
-	for _, g := range path {
+	for i, g := range path {
+		// v0.10.2553 — yetim dalı işareti yalnız ilk halkada ve adsız.
+		if g.Orphan {
+			if i != 0 || g.Service != "" || g.Name != "" {
+				return nil, fmt.Errorf("path: yetim işareti yalnız ilk halkada ve adsız")
+			}
+			continue
+		}
 		if g.Service == "" || g.Name == "" || len(g.Service) > traceNavStepTextMax || len(g.Name) > traceNavStepTextMax {
 			return nil, fmt.Errorf("path halkası: service ve name gerekli (≤%d bayt)", traceNavStepTextMax)
 		}
@@ -143,9 +152,12 @@ func traceGroupsKey(id string, path []chstore.TraceGroupKey) string {
 		h.Write([]byte(g.Service))
 		h.Write([]byte{0})
 		h.Write([]byte(g.Name))
+		if g.Orphan {
+			h.Write([]byte{2})
+		}
 		h.Write([]byte{1})
 	}
-	return fmt.Sprintf("trace-groups:v1:%s:%d:%x", id, len(path), h.Sum64())
+	return fmt.Sprintf("trace-groups:v2:%s:%d:%x", id, len(path), h.Sum64())
 }
 
 func (s *Server) getTraceGroups(w http.ResponseWriter, r *http.Request) {
@@ -162,5 +174,28 @@ func (s *Server) getTraceGroups(w http.ResponseWriter, r *http.Request) {
 	s.serveCached(w, r, traceGroupsKey(id, path), traceNavTTL, func(ctx context.Context) (any, error) {
 		g, err := s.store.TraceGroupsFor(ctx, id, path)
 		return g, traceNavErr(err)
+	})
+}
+
+// getTraceGroupSamples — v0.10.2553: grubun (yolun son halkası) DALA ÖZEL
+// en yavaş + hatalı örnekleri. Adım özetinin yolsuz örnekleri
+// (/steps/samples) aynen kalır.
+func (s *Server) getTraceGroupSamples(w http.ResponseWriter, r *http.Request) {
+	id, ok := traceNavID(w, r)
+	if !ok {
+		return
+	}
+	path, err := parseTraceGroupPath(r.URL.Query().Get("path"))
+	if err == nil && (len(path) == 0 || path[len(path)-1].Orphan) {
+		err = fmt.Errorf("path: örnek için grup halkası gerekli")
+	}
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	r = withServerTiming(r)
+	s.serveCached(w, r, "trace-group-samples:"+strings.TrimPrefix(traceGroupsKey(id, path), "trace-groups:"), traceNavTTL, func(ctx context.Context) (any, error) {
+		sm, err := s.store.TraceGroupSamples(ctx, id, path)
+		return sm, traceNavErr(err)
 	})
 }

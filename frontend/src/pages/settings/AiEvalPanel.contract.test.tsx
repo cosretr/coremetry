@@ -516,6 +516,37 @@ describe('AiEvalPanel günlük koşu', () => {
     expect(el.textContent).toContain('son 2 bitmiş günlük koşu');
   });
 
+  // v0.10.2533 (chat-improvement dilim 2) — döngü-önce ve doğru araç: kısa
+  // başlık, değer, çizgi; koşu geçmişinde iki sütun.
+  it('döngü-önce ve doğru araç: değer + çizgi, geçmişte sütun', async () => {
+    idle();
+    api.aiEvalsetCatalog.mockResolvedValue({ ...CATALOG, rubricThreshold: 0.8 });
+    const ps = { loopFirstPass: 5, loopFirstN: 6, toolOk: 8, toolN: 10, argsOk: 3, argsN: 5 };
+    api.aiEvalsetRuns.mockResolvedValue({ runs: [
+      run('ev-d2', { daily: true, startedBy: 'system:daily', startedAt: '2026-12-03T02:15:00Z', pathScore: ps }),
+      run('ev-d1', { daily: true, startedBy: 'system:daily', startedAt: '2026-12-02T02:15:00Z', pathScore: { ...ps, loopFirstPass: 3 } }),
+    ] });
+    const el = render(<AiEvalPanel />);
+    await tick();
+    const lf = el.querySelector('[data-evs-daily-metric="loopFirst"]')!;
+    expect(lf.textContent).toContain('Döngü-önce');
+    expect(lf.textContent).toContain('%83');
+    expect(lf.querySelector('svg')).not.toBeNull();
+    expect(el.querySelector('[data-evs-daily-metric="tool"]')!.textContent).toContain('%80');
+    expect(el.textContent).toContain('%80 · arg %60');
+    const heads = Array.from(el.querySelectorAll('thead th')).map(th => th.textContent);
+    expect(heads).toEqual(expect.arrayContaining([expect.stringContaining('Döngü-önce'), expect.stringContaining('Doğru araç')]));
+  });
+
+  it('ölçülmemiş koşularda döngü-önce satırı yok', async () => {
+    idle();
+    api.aiEvalsetCatalog.mockResolvedValue({ ...CATALOG, rubricThreshold: 0.8 });
+    api.aiEvalsetRuns.mockResolvedValue({ runs: [run('ev-d1', { daily: true, startedBy: 'system:daily', rubricMean: 0.86 })] });
+    const el = render(<AiEvalPanel />);
+    await tick();
+    expect(el.querySelector('[data-evs-daily-path]')).toBeNull();
+  });
+
   it('son günlük koşu eşiğin üstünde → rozet yok', async () => {
     idle();
     api.aiEvalsetCatalog.mockResolvedValue({ ...CATALOG, rubricThreshold: 0.8 });

@@ -282,7 +282,8 @@ func TestEvalAgentLoopProbeDecision(t *testing.T) {
 	}
 	for _, c := range loadEvalset(t) {
 		// araç seti dilim 2 — userTeam vakası servise değil fikstür TAKIMINA bağlanır.
-		if evalAgentCase(c) && (!evalAgentLoopProbe(c) || (c.BindService == "" && c.UserTeam == "") || strings.TrimSpace(c.Note) == "") {
+		// v0.10.2533 — detay soruları (ChatDetail) bilinçli olarak sonda değil: varsayılan yolu ölçer.
+		if evalAgentCase(c) && c.Surface != evalDetailSurface && (!evalAgentLoopProbe(c) || (c.BindService == "" && c.UserTeam == "") || strings.TrimSpace(c.Note) == "") {
 			t.Errorf("%s: agent_loop.json vakaları etiketli döngü sondası (expectTier loop + bindService|userTeam + note)", c.ID)
 		}
 	}

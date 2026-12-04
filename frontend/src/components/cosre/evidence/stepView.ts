@@ -152,6 +152,39 @@ export function summaryLine(v: StepsView): string {
   return parts.join(' · ');
 }
 
+/** v0.10.2553 — tavan nedenleri: bütçe ayrıntısı görünür satırda yalnız bunlarda ("sınıra yaklaşıldı"). */
+const CAP_REASONS: ReadonlySet<CosreStopReason> = new Set<CosreStopReason>(['call_cap', 'round_cap', 'token_budget']);
+
+/**
+ * summaryShort — v0.10.2553 (operatör onayı 2026-12-04): özet satırının
+ * GÖRÜNEN hâli "4 araç · 7 sn". Bütçe, tur, kayıttan / önbellekten / atlanan
+ * sayıları ve durma nedeni ipucunda (summaryDetail) ve açılır listenin
+ * altında; künye (data-stop) ve /ai Döngü sağlığı aynen.
+ */
+export function summaryShort(v: StepsView): string {
+  const parts = [tf('cosre.steps.tools', COSRE_LANG, { n: v.steps.length })];
+  const elapsed = v.stop?.elapsed_ms ?? v.totalMs;
+  if (elapsed > 0) parts.push(fmtMsTR(elapsed));
+  return parts.join(' · ');
+}
+
+/** summaryDetail — eski satırın TAMAMI + durma nedeni (ipucu ve liste altı; bilgi kaybı yok). */
+export function summaryDetail(v: StepsView): string {
+  const line = summaryLine(v);
+  return v.stop ? `${line} · ${T.stopPrefix} ${STOP_LABELS[v.stop.reason]}` : line;
+}
+
+/**
+ * stopNotice — görünen satırın durma eki: olağan bitişte ("cevap tamamlandı")
+ * YOK; tavanda "sınıra yaklaşıldı (araç bütçesi doldu)"; süre / iptal / hata /
+ * onay "Durdu: …".
+ */
+export function stopNotice(s: CosreStop | undefined): string {
+  if (!s || s.reason === 'stop') return '';
+  if (CAP_REASONS.has(s.reason)) return `${T.capNear} (${STOP_LABELS[s.reason]})`;
+  return `${T.stopPrefix} ${STOP_LABELS[s.reason]}`;
+}
+
 /** v0.10.1710 — args nesnesi → `k=v · k=v` (string olduğu gibi, gerisi JSON); yoksa argsText. */
 export function inputsLine(args: Rec, argsText: string | undefined): string | undefined {
   const keys = Object.keys(args);

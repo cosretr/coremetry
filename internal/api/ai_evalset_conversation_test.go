@@ -73,7 +73,8 @@ func TestEvalConvFixtureValid(t *testing.T) {
 		if strings.TrimSpace(c.Why) == "" || c.Surface != evalConversationSurface || !evalConvCase(c) {
 			t.Errorf("%s: why / surface / mode", c.ID)
 		}
-		if len(c.Turns) < 2 || len(c.Turns) > 3 {
+		abstain := c.file == evalAbstainFile // v0.10.2553 — çekimserlik seti tek turlu, ayrı sayılır (TestEvalAbstainSetValid)
+		if !abstain && (len(c.Turns) < 2 || len(c.Turns) > 3) {
 			t.Errorf("%s: 2–3 tur bekleniyor, %d", c.ID, len(c.Turns))
 		}
 		for name := range c.Stubs {
@@ -81,7 +82,7 @@ func TestEvalConvFixtureValid(t *testing.T) {
 				t.Errorf("%s: bilinmeyen sahte adı %q", c.ID, name)
 			}
 		}
-		loopFirst := c.file == evalLoopFirstFile // v0.10.2496 — döngü-önce seti ayrı sayılır (TestLoopFirstSetValid)
+		loopFirst := c.file == evalLoopFirstFile || abstain // v0.10.2496 — döngü-önce seti ayrı sayılır (TestLoopFirstSetValid)
 		for i, tr := range c.Turns {
 			if !loopFirst {
 				turns++

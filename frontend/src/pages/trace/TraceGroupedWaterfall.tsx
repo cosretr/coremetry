@@ -72,7 +72,7 @@ function GroupLevel({ traceId, path, depth, scale, onJump }: {
   return (
     <>
       {groups.map(g => (
-        <GroupRow key={`${g.service}\u0000${g.name}`} traceId={traceId} path={path} group={g} depth={depth}
+        <GroupRow key={g.orphan ? '\u0001orphans' : `${g.service}\u0000${g.name}`} traceId={traceId} path={path} group={g} depth={depth}
           // Tek kök grubu kendiliğinden açılır (trace'in asıl gövdesi onun altında).
           defaultOpen={depth === 0 && groups.length === 1} scale={scale} onJump={onJump} />
       ))}
@@ -97,7 +97,10 @@ function GroupRow({ traceId, path, group: g, depth, defaultOpen, scale, onJump }
   const [open, setOpen] = useState(defaultOpen);
   const [samples, setSamples] = useState(false);
   const bar = groupBar(g, scale);
-  const label = `${g.service} · ${g.name}`;
+  // v0.10.2553 — yetim düğümü (ebeveyni trace'te olmayan span'ler): adsız,
+  // altı yetim dalı; örnek düğmesi yok (gruplar genişletilince kendi örnekleri).
+  const label = g.orphan ? tr('traceD.groups.orphans') : `${g.service} · ${g.name}`;
+  const key: TraceGroupKey = g.orphan ? { service: '', name: '', orphan: true } : { service: g.service, name: g.name };
   return (
     <>
       <div className="tgw-row" data-testid="trace-grouped-row">
@@ -108,16 +111,19 @@ function GroupRow({ traceId, path, group: g, depth, defaultOpen, scale, onJump }
                 aria-label={tr(open ? 'traceD.groups.collapse' : 'traceD.groups.expand').replace('{name}', label)}
                 onClick={() => setOpen(v => !v)}>{open ? '▾' : '▸'}</Button>
             : <span className="tgw-toggle-spacer" aria-hidden="true" />}
-          <SvcBadge name={g.service} />
-          <span className="tgw-op mono" title={g.name}>{g.name}</span>
+          {g.orphan
+            ? <span className="tgw-op" title={tr('traceD.groups.orphansTip')} data-testid="trace-grouped-orphans">{label}</span>
+            : <><SvcBadge name={g.service} /><span className="tgw-op mono" title={g.name}>{g.name}</span></>}
           <span className="tgw-count">×{count(g.calls, lang)}</span>
           {g.errors > 0 && <span className="tgw-err">{tr('traceD.groups.errors').replace('{n}', count(g.errors, lang))}</span>}
           <span className="tgw-dur" title={tr('traceD.groups.avg').replace('{v}', durationNs(g.avgNs, lang))}>
             {durationNs(g.totalNs, lang)}
           </span>
-          <Button variant="ghost" size="xs" aria-expanded={samples} onClick={() => setSamples(v => !v)}>
-            {tr('traceD.groups.samples')}
-          </Button>
+          {!g.orphan && (
+            <Button variant="ghost" size="xs" aria-expanded={samples} onClick={() => setSamples(v => !v)}>
+              {tr('traceD.groups.samples')}
+            </Button>
+          )}
         </div>
         <div className="tgw-bar" title={tr('traceD.groups.barTip')}>
           <svg viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
@@ -126,10 +132,10 @@ function GroupRow({ traceId, path, group: g, depth, defaultOpen, scale, onJump }
         </div>
       </div>
       {samples && (
-        <div className="tgw-samples"><Indent depth={depth + 1} /><StepSamples traceId={traceId} step={g} onJump={onJump} /></div>
+        <div className="tgw-samples"><Indent depth={depth + 1} /><StepSamples traceId={traceId} step={g} path={[...path, key]} onJump={onJump} /></div>
       )}
       {open && g.hasChildren && (
-        <GroupLevel traceId={traceId} path={[...path, { service: g.service, name: g.name }]} depth={depth + 1} scale={scale} onJump={onJump} />
+        <GroupLevel traceId={traceId} path={[...path, key]} depth={depth + 1} scale={scale} onJump={onJump} />
       )}
     </>
   );

@@ -413,14 +413,15 @@ func renderTraceLogLineTR(lg *logstore.LogRecord) string {
 // renderTraceLogLineBodyTR — SAF (v0.10.1343): gövde tavanı parametreli hâl
 // (operasyon/endpoint ön-getirmesinin kırılımı model tavanına sığsın diye).
 func renderTraceLogLineBodyTR(lg *logstore.LogRecord, bodyRunes int) string {
-	return renderTraceLogLineBudgetTR(lg, bodyRunes, traceDrillRecordsBodyRunes)
+	return renderTraceLogLineBudgetTR(lg, bodyRunes, traceDrillRecordsBodyRunes, nil)
 }
 
 // renderTraceLogLineBudgetTR — v0.10.1988/1990 (operatör: "traceRecords uzun bir JSON olabilir ama
 // anlamlı; CoSRE'ye giderken gerekirse uzun prompt olsun, modelin context'i ayarlasın") — gövdesi
 // traceRecords dizisinden kurulan kayıtta (istek / yanıt / müşteri / cihaz satırları) tavan
 // recordsRunes: modelin bağlam penceresinden türer (traceRecordsPerLog).
-func renderTraceLogLineBudgetTR(lg *logstore.LogRecord, bodyRunes, recordsRunes int) string {
+// v0.10.2553 — loc: sohbetin dilimi (satır damgası; gövdedeki damga aynen); nil = UTC, bayt aynı.
+func renderTraceLogLineBudgetTR(lg *logstore.LogRecord, bodyRunes, recordsRunes int, loc *time.Location) string {
 	if _, ok := lg.Attributes["traceRecords"]; ok && bodyRunes < recordsRunes {
 		bodyRunes = recordsRunes
 	}
@@ -429,7 +430,7 @@ func renderTraceLogLineBudgetTR(lg *logstore.LogRecord, bodyRunes, recordsRunes 
 		body += " [exception.type=" + et + "]"
 	}
 	return fmt.Sprintf("KANIT: log %s %s %s %s (trace %s)",
-		time.Unix(0, lg.Timestamp).UTC().Format("15:04:05"), drillSevTR(lg), lg.ServiceName, body, drillTraceID12(lg.TraceID))
+		stampIn(time.Unix(0, lg.Timestamp), "15:04:05", loc), drillSevTR(lg), lg.ServiceName, body, drillTraceID12(lg.TraceID))
 }
 
 // renderTraceDrillLogsTR — SAF: log bölümü. Depo yok / okunamadı / boş ayrı
@@ -463,13 +464,13 @@ func traceRecordsPerLog(recordsTotal, n int) int {
 
 // renderTraceDrillLogsBudgetTR — renderTraceDrillLogsBodyTR + traceRecords toplam bütçesi.
 func renderTraceDrillLogsBudgetTR(noStore bool, page *logstore.Page, err error, traceIDs []string, bodyRunes, recordsTotal int) string {
-	return renderTraceDrillLogsScaledTR(noStore, page, err, traceIDs, bodyRunes, recordsTotal, 1)
+	return renderTraceDrillLogsScaledTR(noStore, page, err, traceIDs, bodyRunes, recordsTotal, 1, nil)
 }
 
 // renderTraceDrillLogsScaledTR — v0.10.2378: trace başına satır ve okuma tavanı
 // kanıt ölçeğiyle (evidence_scale.go; bodyRunes'u çağıran ölçekler). Ölçek 1
 // bayt bayt eski; tavan notu gerçek sayıları basar.
-func renderTraceDrillLogsScaledTR(noStore bool, page *logstore.Page, err error, traceIDs []string, bodyRunes, recordsTotal, scale int) string {
+func renderTraceDrillLogsScaledTR(noStore bool, page *logstore.Page, err error, traceIDs []string, bodyRunes, recordsTotal, scale int, loc *time.Location) string {
 	perTrace, limit := scaleCap(traceDrillLogsPerTrace, scale), scaleCap(traceDrillLogsLimit, scale)
 	switch {
 	case len(traceIDs) == 0:
@@ -485,6 +486,7 @@ func renderTraceDrillLogsScaledTR(noStore bool, page *logstore.Page, err error, 
 	}
 	var b strings.Builder
 	b.WriteString("O TRACE'LERİN LOGLARI (yalnız bu trace id'leri, trace zarfı ±1 dk):\n")
+	b.WriteString(zoneNoteTR(loc)) // v0.10.2553 — satır damgaları sohbetin diliminde (nil: bayt aynı)
 	groups := groupTraceLogs(logs, traceIDs, perTrace)
 	nRec := 0
 	for _, g := range groups {
@@ -501,7 +503,7 @@ func renderTraceDrillLogsScaledTR(noStore bool, page *logstore.Page, err error, 
 			continue
 		}
 		for _, lg := range g {
-			b.WriteString(renderTraceLogLineBudgetTR(lg, bodyRunes, recRunes) + "\n")
+			b.WriteString(renderTraceLogLineBudgetTR(lg, bodyRunes, recRunes, loc) + "\n")
 		}
 	}
 	if len(logs) >= limit {
@@ -765,7 +767,7 @@ func (s *Server) traceDrillEvidenceBody(ctx context.Context, emit func(string, a
 	largs, _ := json.Marshal(map[string]any{"trace_ids": ids, "limit": logsLimit})
 	nLog := emitGuidedStep(emit, "trace_drill_logs", string(largs))
 	page, lerr := s.readDrillLogsLimit(dctx, ids, minNs, maxNs, from, to, logsLimit)
-	logText := renderTraceDrillLogsScaledTR(s.logs == nil, page, lerr, ids, bodyRunes, s.traceRecordsBudget(ctx), evScale)
+	logText := renderTraceDrillLogsScaledTR(s.logs == nil, page, lerr, ids, bodyRunes, s.traceRecordsBudget(ctx), evScale, v2Loc(ctx))
 	emitGuidedStepResult(emit, nLog, "trace_drill_logs", logText, lerr)
 	rows := make([]chstore.TraceRow, 0, len(cands))
 	for _, c := range cands {

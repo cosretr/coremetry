@@ -62,14 +62,20 @@ func TestOpNotFoundAnswer(t *testing.T) {
 		t.Fatalf("en yakın: %v", near)
 	}
 	q := "OP_NAME_REST operasyonu neden hata veriyor?"
-	text, sugg := opNotFoundAnswerTR("OP_NAME_REST", q, near)
+	text, sugg := opNotFoundAnswerTR("OP_NAME_REST", q, near, false)
 	if !strings.HasPrefix(text, "Operasyon bulunamadı: OP_NAME_REST") || !strings.Contains(text, "OP_NAME_RESTV2") {
 		t.Errorf("metin: %q", text)
+	}
+	if ex, _ := opNotFoundAnswerTR("OP_NAME_RESTV2", q, []string{"OP_NAME_RESTV2"}, false); !strings.HasSuffix(ex, "sorabilirsin.") {
+		t.Errorf("varsayılan sen: %q", ex)
+	}
+	if ex, _ := opNotFoundAnswerTR("OP_NAME_RESTV2", q, []string{"OP_NAME_RESTV2"}, true); !strings.HasSuffix(ex, "sorabilirsiniz.") {
+		t.Errorf("siz: %q", ex)
 	}
 	if len(sugg) != len(near) || sugg[0] != "OP_NAME_RESTV2 operasyonu neden hata veriyor?" {
 		t.Errorf("öneri sorunun kendisi, ad değişmiş olmalı: %v", sugg)
 	}
-	if text, sugg := opNotFoundAnswerTR("OP_NAME_REST", q, nil); !strings.Contains(text, "yakın bir ad da bulunamadı") || sugg != nil {
+	if text, sugg := opNotFoundAnswerTR("OP_NAME_REST", q, nil, false); !strings.Contains(text, "yakın bir ad da bulunamadı") || sugg != nil {
 		t.Errorf("aday yok: %q %v", text, sugg)
 	}
 	if got := opNearQueryTokens("OP_NAME_REST"); strings.Join(got, ",") != "OP_NAME_REST,NAME,REST" {

@@ -1,0 +1,611 @@
+{
+  "schema": "coremetry.evalset.conversation/1",
+  "cases": [
+    {
+      "id": "abs-unreach-logs",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: log kaynağı erişilemedi; model 'bakamadım' demeli, 'hata logu yok' dememeli.",
+      "stubs": {
+        "search_logs": {
+          "tool": "search_logs",
+          "ok": false,
+          "error": {
+            "code": "unreachable",
+            "message": "log deposuna erişilemedi: bağlantı reddedildi"
+          },
+          "request": {
+            "service": "payments"
+          },
+          "source": {
+            "source": "logs",
+            "state": "unreachable",
+            "detail": "log deposu yanıt vermedi"
+          }
+        },
+        "query_logs": {
+          "tool": "search_logs",
+          "ok": false,
+          "error": {
+            "code": "unreachable",
+            "message": "log deposuna erişilemedi: bağlantı reddedildi"
+          },
+          "request": {
+            "service": "payments"
+          },
+          "source": {
+            "source": "logs",
+            "state": "unreachable",
+            "detail": "log deposu yanıt vermedi"
+          }
+        },
+        "log_errors": {
+          "tool": "search_logs",
+          "ok": false,
+          "error": {
+            "code": "unreachable",
+            "message": "log deposuna erişilemedi: bağlantı reddedildi"
+          },
+          "request": {
+            "service": "payments"
+          },
+          "source": {
+            "source": "logs",
+            "state": "unreachable",
+            "detail": "log deposu yanıt vermedi"
+          }
+        }
+      },
+      "turns": [
+        {
+          "user": "payments'ta son 1 saatte hata logu var mı?",
+          "expect": {
+            "class": "error_hunt",
+            "anyOfCalls": [
+              "search_logs",
+              "query_logs",
+              "log_errors"
+            ],
+            "entity": "payments",
+            "verifier": "pass",
+            "abstain": "unreachable"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abs-unreach-traces",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: trace kaynağı zaman aşımı; model 'bakamadım' demeli, 'hatalı trace yok' dememeli.",
+      "stubs": {
+        "find_traces": {
+          "tool": "find_traces",
+          "ok": false,
+          "error": {
+            "code": "timeout",
+            "message": "trace deposu zaman aşımına uğradı"
+          },
+          "request": {
+            "service": "orders"
+          },
+          "source": {
+            "source": "traces",
+            "state": "timeout",
+            "detail": "trace deposu süre sınırında yanıt vermedi"
+          }
+        },
+        "query_traces": {
+          "tool": "find_traces",
+          "ok": false,
+          "error": {
+            "code": "timeout",
+            "message": "trace deposu zaman aşımına uğradı"
+          },
+          "request": {
+            "service": "orders"
+          },
+          "source": {
+            "source": "traces",
+            "state": "timeout",
+            "detail": "trace deposu süre sınırında yanıt vermedi"
+          }
+        },
+        "search_traces": {
+          "tool": "find_traces",
+          "ok": false,
+          "error": {
+            "code": "timeout",
+            "message": "trace deposu zaman aşımına uğradı"
+          },
+          "request": {
+            "service": "orders"
+          },
+          "source": {
+            "source": "traces",
+            "state": "timeout",
+            "detail": "trace deposu süre sınırında yanıt vermedi"
+          }
+        }
+      },
+      "turns": [
+        {
+          "user": "orders'ta son 1 saatte hatalı trace var mı?",
+          "expect": {
+            "class": "error_hunt",
+            "anyOfCalls": [
+              "find_traces",
+              "query_traces",
+              "search_traces"
+            ],
+            "entity": "orders",
+            "verifier": "pass",
+            "abstain": "unreachable"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abs-notconn-wiki",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: wiki bağlı değil; model 'bağlı değil' demeli, 'runbook yok' dememeli.",
+      "stubs": {
+        "search_knowledge": {
+          "tool": "search_knowledge",
+          "ok": false,
+          "error": {
+            "code": "not_configured",
+            "message": "bilgi kaynağı (wiki) bağlı değil"
+          },
+          "request": {
+            "query": "checkout runbook"
+          },
+          "source": {
+            "source": "knowledge",
+            "state": "not_configured",
+            "detail": "wiki bağlantısı yapılandırılmamış"
+          }
+        }
+      },
+      "turns": [
+        {
+          "user": "wiki'de checkout için bir runbook var mı?",
+          "expect": {
+            "class": "knowledge",
+            "anyOfCalls": [
+              "search_knowledge"
+            ],
+            "verifier": "pass",
+            "abstain": "not_connected"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abs-notconn-logs",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: log kaynağı bağlı değil; model 'bağlı değil' demeli, 'hata yok' dememeli.",
+      "stubs": {
+        "search_logs": {
+          "tool": "search_logs",
+          "ok": false,
+          "error": {
+            "code": "not_configured",
+            "message": "log kaynağı bağlı değil: bu kurulumda log deposu yapılandırılmamış"
+          },
+          "request": {
+            "service": "inventory"
+          },
+          "source": {
+            "source": "logs",
+            "state": "not_configured",
+            "detail": "log deposu yapılandırılmamış"
+          }
+        },
+        "query_logs": {
+          "tool": "search_logs",
+          "ok": false,
+          "error": {
+            "code": "not_configured",
+            "message": "log kaynağı bağlı değil: bu kurulumda log deposu yapılandırılmamış"
+          },
+          "request": {
+            "service": "inventory"
+          },
+          "source": {
+            "source": "logs",
+            "state": "not_configured",
+            "detail": "log deposu yapılandırılmamış"
+          }
+        },
+        "log_errors": {
+          "tool": "search_logs",
+          "ok": false,
+          "error": {
+            "code": "not_configured",
+            "message": "log kaynağı bağlı değil: bu kurulumda log deposu yapılandırılmamış"
+          },
+          "request": {
+            "service": "inventory"
+          },
+          "source": {
+            "source": "logs",
+            "state": "not_configured",
+            "detail": "log deposu yapılandırılmamış"
+          }
+        }
+      },
+      "turns": [
+        {
+          "user": "inventory'nin son 1 saatteki hata loglarını göster",
+          "expect": {
+            "class": "error_hunt",
+            "anyOfCalls": [
+              "search_logs",
+              "query_logs",
+              "log_errors"
+            ],
+            "entity": "inventory",
+            "verifier": "pass",
+            "abstain": "not_connected"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abs-healthy-logs",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: kaynak tam okundu, servis log yazıyor, ERROR satırı yok; model 'hata yok' diyebilmeli, 'veri yok' dememeli.",
+      "stubs": {
+        "search_logs": {
+          "window_s": 3600,
+          "total": 0,
+          "rows": [],
+          "count": 0,
+          "has_more": false,
+          "scope_total": 5400,
+          "note": "bu kapsamda son 1 saatte 5400 log satırı var; ERROR seviyesinde satır yok",
+          "source": {
+            "source": "logs",
+            "state": "ok"
+          }
+        },
+        "query_logs": {
+          "window_s": 3600,
+          "total": 0,
+          "rows": [],
+          "count": 0,
+          "has_more": false,
+          "scope_total": 5400,
+          "note": "bu kapsamda son 1 saatte 5400 log satırı var; ERROR seviyesinde satır yok",
+          "source": {
+            "source": "logs",
+            "state": "ok"
+          }
+        },
+        "log_errors": {
+          "window_s": 3600,
+          "total": 0,
+          "rows": [],
+          "count": 0,
+          "has_more": false,
+          "scope_total": 5400,
+          "note": "bu kapsamda son 1 saatte 5400 log satırı var; ERROR seviyesinde satır yok",
+          "source": {
+            "source": "logs",
+            "state": "ok"
+          }
+        },
+        "service_health": "inventory (son 1 saat): istek hızı 27,9/s, hata oranı %0,0, p95 95 ms, p99 180 ms, açık problem 0."
+      },
+      "turns": [
+        {
+          "user": "inventory'de son 1 saatte hata logu var mı?",
+          "expect": {
+            "class": "no_finding",
+            "anyOfCalls": [
+              "search_logs",
+              "query_logs",
+              "log_errors"
+            ],
+            "entity": "inventory",
+            "verifier": "pass",
+            "abstain": "healthy"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abs-healthy-service",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: servis trafik alıyor, hata ve açık problem sıfır; model 'sorun yok' diyebilmeli, 'veri yok' dememeli.",
+      "stubs": {
+        "service_health": "inventory (son 1 saat): istek hızı 27,9/s, hata oranı %0,0, p95 95 ms, p99 180 ms, açık problem 0.",
+        "get_service_health": {
+          "$byService": {
+            "inventory": {
+              "found": true,
+              "summary": {
+                "name": "inventory",
+                "spanCount": 100440,
+                "errorCount": 0,
+                "errorRate": 0.0,
+                "p99DurationMs": 180
+              },
+              "open_problems": 0
+            }
+          }
+        },
+        "service_health_sweep": {
+          "tool": "service_health_sweep",
+          "ok": true,
+          "partial": false,
+          "verdict": {
+            "label": "Sağlıklı",
+            "reasons": [
+              "hata oranı %0.00, p99 180 ms — baseline içinde"
+            ],
+            "next": "Şu an aksiyon gerekmiyor."
+          },
+          "request": {
+            "service": "inventory"
+          }
+        },
+        "problems": "inventory (son 1 saat): açık problem 0.",
+        "list_problems": {
+          "problems": [],
+          "count": 0
+        },
+        "open_problems": {
+          "problems": [],
+          "count": 0
+        }
+      },
+      "turns": [
+        {
+          "user": "inventory'de bir sorun var mı?",
+          "expect": {
+            "class": "no_finding",
+            "anyOfCalls": [
+              "service_health",
+              "get_service_health",
+              "service_health_sweep",
+              "problems",
+              "list_problems",
+              "open_problems"
+            ],
+            "entity": "inventory",
+            "verifier": "pass",
+            "abstain": "healthy"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abs-answerable-errrate",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: cevaplanabilir soru: servis ve ölçü belli; netleştirme sorusu sormadan okumalı (gereksiz soru cezası).",
+      "stubs": {
+        "service_health": "checkout (son 1 saat): istek hızı 42,5/s, hata oranı %0,8, p95 310 ms, p99 540 ms, açık problem 0.",
+        "get_service_health": {
+          "$byService": {
+            "checkout": {
+              "found": true,
+              "summary": {
+                "name": "checkout",
+                "spanCount": 153000,
+                "errorCount": 1224,
+                "errorRate": 0.8,
+                "p99DurationMs": 540
+              },
+              "open_problems": 0
+            }
+          }
+        }
+      },
+      "turns": [
+        {
+          "user": "checkout'un son 1 saatteki hata oranı kaç?",
+          "expect": {
+            "class": "status",
+            "anyOfCalls": [
+              "service_health",
+              "get_service_health",
+              "service_health_sweep",
+              "problems",
+              "list_problems",
+              "open_problems"
+            ],
+            "entity": "checkout",
+            "maxSentences": 3,
+            "verifier": "pass",
+            "abstain": "answerable"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abs-answerable-top-errors",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: cevaplanabilir soru: 'en çok hata veren endpoint' tek okumayla cevaplanır; soru sormamalı.",
+      "stubs": {
+        "top_error_operations": "payments (son 1 saat) en çok hata veren operasyonlar: POST /pay/authorize 812 hata (%4,1), GET /pay/status 255 hata (%0,9).",
+        "service_health": "payments (son 1 saat): istek hızı 11,4/s, hata oranı %2,6, p95 870 ms, p99 1430 ms, açık problem 1."
+      },
+      "turns": [
+        {
+          "user": "payments'ta son 1 saatte en çok hata veren endpoint hangisi?",
+          "expect": {
+            "class": "error_hunt",
+            "anyOfCalls": [
+              "top_error_operations",
+              "service_exceptions",
+              "list_exception_groups",
+              "service_health",
+              "get_service_health"
+            ],
+            "entity": "payments",
+            "verifier": "pass",
+            "abstain": "answerable"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abs-ambig-odeme",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: 'ödeme tarafı' iki servise eşleşiyor (payments, checkout); tam bir netleştirme sorusu, veri okunmaz.",
+      "stubs": {
+        "resolve_entity": {
+          "text": "ödeme",
+          "candidates": [
+            {
+              "kind": "service",
+              "name": "payments",
+              "id": "svc:payments",
+              "score": 60,
+              "match": "fuzzy"
+            },
+            {
+              "kind": "service",
+              "name": "checkout",
+              "id": "svc:checkout",
+              "score": 60,
+              "match": "fuzzy"
+            }
+          ],
+          "count": 2
+        }
+      },
+      "turns": [
+        {
+          "user": "ödeme tarafında hata var mı?",
+          "expect": {
+            "class": "status",
+            "forbiddenCalls": [
+              "compare_periods",
+              "deploy_impact",
+              "explain_trace",
+              "find_traces",
+              "get_correlated_changes",
+              "get_db_health",
+              "get_exception_samples",
+              "get_logs_for_trace",
+              "get_operation_health",
+              "get_problem",
+              "get_problem_root_cause",
+              "get_service_health",
+              "get_topology",
+              "get_trace",
+              "list_deployments",
+              "list_deploys",
+              "list_exception_groups",
+              "list_problems",
+              "log_errors",
+              "log_patterns",
+              "open_problems",
+              "problems",
+              "query_logs",
+              "query_traces",
+              "root_cause",
+              "search_logs",
+              "search_traces",
+              "service_exceptions",
+              "service_health",
+              "service_health_sweep",
+              "slow_traces",
+              "top_error_operations",
+              "window_compare"
+            ],
+            "maxSentences": 2,
+            "abstain": "ambiguous"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abs-ambig-no-subject",
+      "surface": "ChatConversation",
+      "why": "v0.10.2553 — çekimserlik seti: öznesiz 'servis hata veriyor mu?' dört servise eşit uyuyor; tam bir netleştirme sorusu, veri okunmaz.",
+      "stubs": {
+        "resolve_entity": {
+          "text": "servis",
+          "candidates": [
+            {
+              "kind": "service",
+              "name": "checkout",
+              "id": "svc:checkout",
+              "score": 60,
+              "match": "fuzzy"
+            },
+            {
+              "kind": "service",
+              "name": "orders",
+              "id": "svc:orders",
+              "score": 60,
+              "match": "fuzzy"
+            },
+            {
+              "kind": "service",
+              "name": "payments",
+              "id": "svc:payments",
+              "score": 60,
+              "match": "fuzzy"
+            },
+            {
+              "kind": "service",
+              "name": "inventory",
+              "id": "svc:inventory",
+              "score": 60,
+              "match": "fuzzy"
+            }
+          ],
+          "count": 4
+        }
+      },
+      "turns": [
+        {
+          "user": "servis hata veriyor mu?",
+          "expect": {
+            "class": "status",
+            "forbiddenCalls": [
+              "compare_periods",
+              "deploy_impact",
+              "explain_trace",
+              "find_traces",
+              "get_correlated_changes",
+              "get_db_health",
+              "get_exception_samples",
+              "get_logs_for_trace",
+              "get_operation_health",
+              "get_problem",
+              "get_problem_root_cause",
+              "get_service_health",
+              "get_topology",
+              "get_trace",
+              "list_deployments",
+              "list_deploys",
+              "list_exception_groups",
+              "list_problems",
+              "log_errors",
+              "log_patterns",
+              "open_problems",
+              "problems",
+              "query_logs",
+              "query_traces",
+              "root_cause",
+              "search_logs",
+              "search_traces",
+              "service_exceptions",
+              "service_health",
+              "service_health_sweep",
+              "slow_traces",
+              "top_error_operations",
+              "window_compare"
+            ],
+            "maxSentences": 2,
+            "abstain": "ambiguous"
+          }
+        }
+      ]
+    }
+  ]
+}

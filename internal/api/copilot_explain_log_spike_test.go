@@ -50,7 +50,7 @@ func TestRenderLogSpikeTR(t *testing.T) {
 		Dims:     []mcptools.LogSpikeDim{{Dim: "pod", State: "ok"}, {Dim: "cluster", State: "unmapped"}, {Dim: "logger", State: "timeout"}},
 		Warnings: []string{"env süzgeci uygulanamadı"},
 	}
-	out := renderLogSpikeTR(res)
+	out := renderLogSpikeTR(res, nil)
 	for _, want := range []string{
 		"KAPSAM: servis=checkout · env=prod · seviye=tümü",
 		"ARTIŞ: 14:05–14:12 UTC (7 dk, otomatik tespit) — dakikada 1840 satır; taban 13:44–14:05 dakikada 310 → ×5,9",
@@ -73,7 +73,7 @@ func TestRenderLogSpikeTR(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		long.Warnings = append(long.Warnings, strings.Repeat("ğ", 150))
 	}
-	big := renderLogSpikeTR(long)
+	big := renderLogSpikeTR(long, nil)
 	if len(big) > logSpikeExplainMaxBytes || !utf8.ValidString(big) || !strings.HasSuffix(big, "(kanıt kısaltıldı)") {
 		t.Fatalf("tavan: %d B valid=%v", len(big), utf8.ValidString(big))
 	}
@@ -92,7 +92,7 @@ func TestLogSpikeRouteRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 	// v0.10.1407 — istem çifti ortak kurucudan (buildLogSpikeExplain; sohbet turu da kullanır).
-	if !strings.Contains(string(h), "s.copilotExplain(r, b.System, b.User)") || !strings.Contains(string(h), "newExplainBuilt(copilot.SystemPromptLogSpike(), renderLogSpikeTR(res))") || strings.Contains(string(h), "s.copilot.Explain(") {
+	if !strings.Contains(string(h), "s.copilotExplain(r, b.System, b.User)") || !strings.Contains(string(h), "newExplainBuilt(copilot.SystemPromptLogSpike(), renderLogSpikeTR(res, v2Loc(ctx)))") || strings.Contains(string(h), "s.copilot.Explain(") {
 		t.Fatal("yüzey s.copilotExplain üzerinden gitmeli (/ai atfı)")
 	}
 }

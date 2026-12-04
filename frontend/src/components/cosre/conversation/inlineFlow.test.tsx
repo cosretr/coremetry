@@ -83,7 +83,9 @@ describe('inline akış (data-narration)', () => {
     // Özet satırı "Nasıl cevapladım" bilgisini taşır: çağrı sayısı + durma satırı.
     const sum = el.querySelector('[data-cosre-flow-summary]')!;
     expect(sum.getAttribute('data-cosre-stop')).toBe('stop');
-    expect(sum.textContent).toContain('3 araç · bütçeden 3 çağrı');
+    // v0.10.2553 — görünen satır sade; bütçe / tur ipucunda.
+    expect(sum.textContent).not.toContain('bütçeden');
+    expect(sum.getAttribute('title')).toContain('3 araç · bütçeden 3 çağrı');
     // Katlı: amaç satırı kapalıyken yok, açılınca araç başına bir.
     expect(el.querySelectorAll('[data-cosre-step-purpose]')).toHaveLength(0);
     const toggles = [...el.querySelectorAll<HTMLButtonElement>('[data-cosre-flow-toggle]')];

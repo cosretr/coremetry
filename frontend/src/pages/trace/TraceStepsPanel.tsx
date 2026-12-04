@@ -18,7 +18,7 @@ import { useT, useLang, t, type Lang } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 import { durationNs } from '@/lib/format/duration';
 import { tsShort } from '@/lib/format/time';
-import type { TraceStep, TraceStepSample } from '@/lib/types';
+import type { TraceGroupKey, TraceStep, TraceStepSample } from '@/lib/types';
 import { sampleCursor } from './tracePartial';
 
 const stepKey = (r: TraceStep) => `${r.service}\u0000${r.name}`;
@@ -98,14 +98,20 @@ export default function TraceStepsPanel({ traceId, onJump }: {
   );
 }
 
-export function StepSamples({ traceId, step, onJump }: {
-  traceId: string; step: TraceStep; onJump: (cursor: string, spanId: string) => void;
+export function StepSamples({ traceId, step, path, onJump }: {
+  traceId: string; step: TraceStep;
+  /** v0.10.2553 — gruplu şelaleden: grubun YOLU (dala özel örnekler,
+   *  /groups/samples). Yoksa adım özetinin yolsuz örnekleri (/steps/samples). */
+  path?: TraceGroupKey[];
+  onJump: (cursor: string, spanId: string) => void;
 }) {
   const tr = useT();
   const lang = useLang();
   const q = useQuery({
-    queryKey: ['trace-step-samples', traceId, step.service, step.name],
-    queryFn: ({ signal }) => api.traceStepSamples(traceId, step.service, step.name, signal),
+    queryKey: path ? ['trace-group-samples', traceId, path] : ['trace-step-samples', traceId, step.service, step.name],
+    queryFn: ({ signal }) => (path
+      ? api.traceGroupSamples(traceId, path, signal)
+      : api.traceStepSamples(traceId, step.service, step.name, signal)),
     staleTime: 60_000,
   });
   if (q.isPending) return <span className="trace-nav__note">…</span>;

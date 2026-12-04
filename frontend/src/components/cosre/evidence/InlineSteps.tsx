@@ -9,7 +9,10 @@
 // Sıra: ekran bağlamı cümlesi → araç satırı → özet satırı.
 // StepList'in ("Nasıl cevapladım" eşi) bilgileri kaybolmaz: sayaçlar (çağrı +
 // bütçe dışı · kayıttan · önbellekten · atlandı · tur · süre) + durma nedeni +
-// rozetler (ön-yükleme / niyet / zaman tavanı) tek özet satırında, tekrarsız.
+// rozetler (ön-yükleme / niyet / zaman tavanı).
+// v0.10.2553 (operatör onayı) — görünen özet "N araç · süre"; tam sayaç satırı
+// özetin ipucunda (title) ve açılır listenin altında; "Durdu: …" yalnız olağan
+// dışı durmada, tavanda "sınıra yaklaşıldı".
 import { useState } from 'react';
 import '@/styles/cosreChat.css';
 import { ChevronRight } from 'lucide-react';
@@ -20,13 +23,15 @@ import { cn } from '@/lib/cn';
 import { tf } from '@/lib/i18n';
 import { COSRE_LANG } from '@/components/ai/capabilityHints';
 import type { CosreStepDirective } from '@/lib/types';
-import { EVIDENCE_STRINGS as T, STOP_LABELS } from './strings';
-import { summaryLine, type StepView, type StepsView, type StopBadge } from './stepView';
+import { EVIDENCE_STRINGS as T } from './strings';
+import { stopNotice, summaryDetail, summaryShort, type StepView, type StepsView, type StopBadge } from './stepView';
 import { StepCard } from './StepCard';
 import { flowLine, specificNarration, type FlowView } from './flowView';
 
-function ToolLine({ flow, live, exchangeId, onRedirect }: {
+function ToolLine({ flow, live, exchangeId, onRedirect, detail }: {
   flow: FlowView; live: boolean; exchangeId?: string;
+  /** v0.10.2553 — listenin altındaki ayrıntı satırı (sayaçlar + durma nedeni). */
+  detail?: string;
   onRedirect?: (step: StepView, d: CosreStepDirective) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -67,6 +72,7 @@ function ToolLine({ flow, live, exchangeId, onRedirect }: {
             );
           })}
         </div>
+        {detail && <div className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground tabular-nums" data-cosre-flow-detail="">{detail}</div>}
       </CollapsibleContent>
     </Collapsible>
   );
@@ -81,12 +87,12 @@ export function InlineSteps({ flow, view, live, exchangeId, badges = [], onRedir
   return (
     <>
       {flow.context && <div className="cm-msg-note text-muted-foreground" data-cosre-flow-context="">{flow.context}</div>}
-      <ToolLine flow={flow} live={live} exchangeId={exchangeId} onRedirect={onRedirect} />
+      <ToolLine flow={flow} live={live} exchangeId={exchangeId} onRedirect={onRedirect} detail={live ? undefined : summaryDetail(view)} />
       {(view.steps.length > 0 || view.stop || badges.length > 0) && !live && (
         <div className="cm-msg cm-msg--ai flex-row flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums" role="status"
-          data-cosre-flow-summary="" data-cosre-stop={view.stop?.reason ?? ''}>
-          <span>{T.stepsTitle} · {summaryLine(view)}</span>
-          {view.stop && <span>· {T.stopPrefix} {STOP_LABELS[view.stop.reason]}</span>}
+          data-cosre-flow-summary="" data-cosre-stop={view.stop?.reason ?? ''} title={summaryDetail(view)}>
+          <span>{T.stepsTitle} · {summaryShort(view)}</span>
+          {stopNotice(view.stop) && <span data-cosre-stop-notice="">· {stopNotice(view.stop)}</span>}
           {badges.map(b => (
             <Badge key={b.label} variant="outline" title={b.title} data-cosre-stop-badge=""
               className={cn('font-normal text-muted-foreground', b.warn && 'border-status-warn-border text-status-warn')}>{b.label}</Badge>

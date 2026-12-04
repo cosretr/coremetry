@@ -15,7 +15,7 @@ import (
 func TestLogDigestSharedBySurfaces(t *testing.T) {
 	d := digestFixture()
 	shared := renderLogDigestTR(d)
-	explain := renderExplainLogsTR(logstore.Filter{Service: "checkout"}, d, nil, false, 0)
+	explain := renderExplainLogsTR(logstore.Filter{Service: "checkout"}, d, nil, false, 0, nil)
 	summary := renderServiceLogSummaryTR("checkout", d)
 	if !strings.Contains(explain, shared) || !strings.Contains(summary, shared) {
 		t.Fatalf("iki yüzey ortak kanıt bölümünü birebir taşımalı\nexplain:\n%s\nsummary:\n%s", explain, summary)

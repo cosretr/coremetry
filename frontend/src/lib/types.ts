@@ -3699,6 +3699,21 @@ export interface EvalRunSummary {
   teamNote?: string;
   /** v0.10.2513 — sohbet döngüsü vakalarının düşünme seçimi (yok = canlı davranış). */
   thinking?: EvalThinking;
+  /** v0.10.2533 — döngü-önce geçme ve "doğru araç" / argüman sayımı (yok = ölçülmedi). */
+  pathScore?: EvalPathScore;
+}
+
+/** v0.10.2533 — koşu özetinin döngü-önce ve araç sayımı (pay / payda). */
+export interface EvalPathScore {
+  loopFirstPass: number;
+  loopFirstN: number;
+  toolOk: number;
+  toolN: number;
+  argsOk: number;
+  argsN: number;
+  /** v0.10.2553 — çekimserlik seti: beklentisi tutan tur / taşıyan tur (yok = ölçülmedi). */
+  abstainOk?: number;
+  abstainN?: number;
 }
 
 /** v0.10.2513 — koşu başına düşünme seçimi ('' = canlı davranış). */
@@ -3776,6 +3791,8 @@ export interface EvalExpect {
   /** v0.10.1476 — intent'e ek kabul edilen niyetler; cevap uzunluk tavanı (rune). */
   intentAnyOf?: string[];
   maxAnswerRunes?: number;
+  /** v0.10.2533 — beklenen argümanlar: satırın araçlarından biri bu argümanlarla çağrılmalı. */
+  expectArgs?: { tools: string[]; args: Record<string, string> }[];
 }
 
 /** v0.10.1316 — ajan vakası izinin bir adımı (Go evalAgentStep). Argüman
@@ -4266,8 +4283,8 @@ export interface TraceStepSamples { slowest: TraceStepSample[]; errors: TraceSte
 
 /** v0.10.2549 — GET /api/traces/{id}/groups (Go chstore.TraceGroups): yolun
  *  çocuk grupları. Grup = adım özetinin satırı (ORTAK tip) + çubuk aralığı. */
-export interface TraceGroupKey { service: string; name: string }
-export interface TraceGroup extends TraceStep { firstNs: number; lastEndNs: number; hasChildren: boolean }
+export interface TraceGroupKey { service: string; name: string; /** v0.10.2553 — yalnız ilk halka: yetim dalı. */ orphan?: boolean }
+export interface TraceGroup extends TraceStep { firstNs: number; lastEndNs: number; hasChildren: boolean; /** v0.10.2553 — kök düzeyin yetim düğümü. */ orphan?: boolean }
 export interface TraceGroups { path: TraceGroupKey[]; groups: TraceGroup[]; total: number; groupsCapped: boolean; traceTotal: number }
 
 /** v0.10.2525 — kod + span'de görülen anahtar yazımı (Go traceHeaderCode). */
@@ -14139,5 +14156,7 @@ export interface LoopHealthReport {
   verify: LoopHealthVerify | null;
   /** null: scope_check okunamadı. */
   scope: LoopHealthScope | null;
+  /** v0.10.2553 — sohbetin araç argümanı doğrulama kipi (off | warn | enforce). */
+  argMode?: string;
   generatedAt: number;
 }
