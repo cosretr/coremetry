@@ -52,6 +52,16 @@ export function clusterBadge(
   return spanService === parentService ? undefined : spanCluster;
 }
 
+// v0.10.2557 (operatör: "servis ismi sadece ilk span'de yazsa ama renkler
+// kalsa, yani Tempo gibi") — SERVİS GİRİŞİ: kök, yetim (ebeveyni trace'te
+// yok → parentService undefined) ya da ebeveyninden farklı servisteki span.
+// Servis adı yalnız bu satırlarda yazılır; aynı servisin iç span'lerinde
+// yalnız işlem adı (renk alt çizgide kalır). clusterBadge ile aynı kural.
+export function isServiceEntry(spanService: string, parentService: string | undefined, hasParent: boolean): boolean {
+  if (!hasParent) return true;
+  return spanService !== parentService;
+}
+
 // "group:<parentSpanId>:<i>:<key>" → "<parentSpanId>"; null for a real
 // span id. Synthetic group rows encode their real parent, which is what
 // lets Alt+expand clear the group rows inside a subtree without a second

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // traceWaterfallLinks.test.tsx — v0.10.274 (Dilim 1a): linkedSpanIds verilen
 // span satırında ⛓ rozeti çizilir, diğerlerinde çizilmez; prop yoksa hiç yok.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
@@ -40,7 +42,7 @@ describe('TraceWaterfall × span link rozeti', () => {
 // kategori sapma değil, sınıf. Dört etiketin HEPSİ aynı nötr tonu taşır;
 // ayrımı kelime yapar (renk tek başına bilgi taşımaz).
 describe('TraceWaterfall × kategori etiketi nötr', () => {
-  it('DB/MQ/RPC/HTTP: metin --text2, çizgi --border; kategori rengi yok', () => {
+  it('DB/MQ/RPC/HTTP: kategori rengi yok; ton sınıfta (v0.10.2557: kutusuz, sönük)', () => {
     const cats = [
       span({ spanId: 'root', name: 'GET /x', startTime: 0, endTime: 100_000_000, attributes: { 'http.request.method': 'GET' } }),
       span({ spanId: 'db', parentSpanId: 'root', name: 'SELECT', attributes: { 'db.system': 'postgresql' } }),
@@ -50,9 +52,11 @@ describe('TraceWaterfall × kategori etiketi nötr', () => {
     act(() => { root.render(<TraceWaterfall spans={cats} selectedId={null} onSelect={() => {}} />); });
     const tags = Array.from(host.querySelectorAll<HTMLElement>('.wf-cat'));
     expect(tags.map(t => t.textContent).sort()).toEqual(['DB', 'HTTP', 'MQ', 'RPC']);
-    for (const t of tags) {
-      expect(t.style.color).toBe('var(--text2)');
-      expect(t.style.borderColor).toBe('var(--border)');
-    }
+    // Satır içi renk / çerçeve yok: nötr ton tek yerde, globals.css .wf-cat.
+    for (const t of tags) expect(t.getAttribute('style')).toBeNull();
+    const css = readFileSync(resolve(__dirname, '..', 'styles', 'globals.css'), 'utf8');
+    const rule = css.slice(css.indexOf('.wf-cat {'), css.indexOf('}', css.indexOf('.wf-cat {')));
+    expect(rule).toContain('color: var(--text3);');
+    expect(rule).toContain('border: 0;');
   });
 });

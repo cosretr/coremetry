@@ -9,7 +9,7 @@
 //     "group:<parent>:<i>:<key>" row id, which is how Alt+expand clears
 //     group rows inside a subtree without a second index.
 import { describe, it, expect } from 'vitest';
-import { collectSubtreeIds, groupParentOf, clusterBadge } from './traceWaterfall.tree';
+import { collectSubtreeIds, groupParentOf, clusterBadge, isServiceEntry } from './traceWaterfall.tree';
 
 type Kid = { spanId: string; startTime: number };
 
@@ -131,5 +131,17 @@ describe('clusterBadge', () => {
     // parentSpanId set but the parent span was never ingested (upstream not
     // sampled). Treating it as "same service as parent" would be a guess.
     expect(clusterBadge('prod-eu-west', 'payment-svc', undefined, true)).toBe('prod-eu-west');
+  });
+});
+
+// v0.10.2557 — servis adı yalnız servis girişinde yazılır (Tempo).
+describe('isServiceEntry', () => {
+  it.each([
+    ['kök', 'gateway', undefined, false, true],
+    ['yetim (ebeveyni trace\'te yok)', 'orders', undefined, true, true],
+    ['ebeveyninden farklı servis', 'orders', 'gateway', true, true],
+    ['aynı servisin iç span\'i', 'orders', 'orders', true, false],
+  ] as const)('%s', (_n, svc, parent, hasParent, want) => {
+    expect(isServiceEntry(svc, parent, hasParent)).toBe(want);
   });
 });

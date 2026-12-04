@@ -5,7 +5,7 @@ import { findScrollParent, offsetWithinScrollParent } from '@/lib/scrollParent';
 import { Chip } from './ui/Chip';
 import { DisclosureButton } from './ui/DisclosureButton';
 import type { LogRow, SpanRow, TraceAnalysis, TraceNode, TraceServiceSummary } from '@/lib/types';
-import { collectSubtreeIds, groupParentOf, clusterBadge, ancestorChain, expandForReveal, findRevealRow } from './traceWaterfall.tree';
+import { collectSubtreeIds, groupParentOf, clusterBadge, isServiceEntry, ancestorChain, expandForReveal, findRevealRow } from './traceWaterfall.tree';
 import { resolveResource } from '@/lib/otel/semconv';
 import { fmtNs, displaySpanName, sevClass, sevName } from '@/lib/utils';
 import { inkOn } from '@/lib/chartFmt';
@@ -833,12 +833,10 @@ export function TraceWaterfall({
         // Resolved off the tree's per-span cache — recomputing
         // resolveResource() for a row AND its parent would run it twice per
         // row on traces that can be thousands of spans deep.
-        const rootCluster = clusterBadge(
-          tree.clusterById.get(s.spanId),
-          s.serviceName,
-          s.parentSpanId ? tree.map.get(s.parentSpanId)?.serviceName : undefined,
-          !!s.parentSpanId,
-        );
+        const parentSvc = s.parentSpanId ? tree.map.get(s.parentSpanId)?.serviceName : undefined;
+        const rootCluster = clusterBadge(tree.clusterById.get(s.spanId), s.serviceName, parentSvc, !!s.parentSpanId);
+        // v0.10.2557 — servis adı yalnız servis girişinde (Tempo); iç span'de yalnız işlem adı.
+        const svcEntry = isServiceEntry(s.serviceName, parentSvc, !!s.parentSpanId);
         // Dalga 3 — çubuk görünür pencereye kırpılır; pencere dışıysa çubuk yok.
         const clip = clipBar(s.startTime, s.endTime, viewMin, viewTotal);
         const clipped = !!clip && (clip.s > s.startTime || clip.e < s.endTime);
@@ -953,16 +951,18 @@ export function TraceWaterfall({
                             title={isCol ? 'Expand · ⌥/Alt+click for whole subtree'
                                          : 'Collapse · ⌥/Alt+click for whole subtree'} />
                   : <div className="wf-leaf" />}
-                {/* Servis adı düz, sönük metin; renk alt çizgide (wf-svc-line). */}
-                <span className="wf-svc"
-                      title={`service.name: ${s.serviceName}`}>
-                  {s.serviceName}
-                </span>
+                {/* Servis adı düz, sönük metin; renk alt çizgide (wf-svc-line).
+                    Yalnız servis girişinde yazılır; iç span'de ad ipucunda. */}
+                {svcEntry && (
+                  <span className="wf-svc"
+                        title={`service.name: ${s.serviceName}`}>
+                    {s.serviceName}
+                  </span>
+                )}
                 {/* v0.10.922 (sade palet adım 1) — kategori başına renk yok;
-                    nötr ton globals.css .wf-cat'te; satır-içi stil yalnız onu yansıtır. */}
+                    v0.10.2557 — kutusuz sönük yazı, ton globals.css .wf-cat'te. */}
                 {cat && (
-                  <span className="wf-cat" title={`Category: ${cat.tag}`}
-                        style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
+                  <span className="wf-cat" title={`Category: ${cat.tag}`}>
                     {cat.tag}
                   </span>
                 )}
@@ -985,7 +985,8 @@ export function TraceWaterfall({
                     ▸ {node.subtreeCount - 1} · {fmtNs(node.subtreeNs)}{node.subtreeErrors ? ` · ${node.subtreeErrors} err` : ''}
                   </span>
                 )}
-                <span className="wf-name" title={s.name === displayName ? s.name : `raw: ${s.name}`}>
+                <span className="wf-name"
+                      title={(svcEntry ? '' : `${s.serviceName} · `) + (s.name === displayName ? s.name : `raw: ${s.name}`)}>
                   {displayName}
                 </span>
                 {/* Group multiplier — only when this row collapses

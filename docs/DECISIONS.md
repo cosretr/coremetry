@@ -17123,3 +17123,25 @@ Operatör (2026-12-04): "Bizde provenance 'trace complete' yazmasına gerek yok.
 - Aynı sürümde belge: `docs/frontend/mockups/trace-filter-pills.html` (öznitelik hapları mockup'ı; karar bekliyor).
 - Doğrulama: kapılar; bileşen testi (sağlıklı trace'te boş çıktı); yerel yığında tarayıcıyla iki temada
   (26 span'lik trace: alt çizgi, Provenance satırı yok, console 0).
+
+## 2026-12-04 — v0.10.2557 — Trace: şelalede Tempo sadeliği (servis adı girişte, kalın ad, yuvarlak çubuk)
+
+Operatör (2026-12-04, 2556'nın alt çizgisine bakarak): "Çok renkli oldu sanki. Belki servis ismi sadece ilk
+span'de yazsa ama renkler kalsa, yani Tempo gibi."
+
+- Şelale satırında servis adı yalnız SERVİS GİRİŞİNDE yazılır: kök, yetim (ebeveyni trace'te yok) ya da
+  ebeveyninden farklı servisteki span. Aynı servisin iç span'lerinde yalnız işlem adı; servis adı işlem adının
+  ipucunda. Kural cluster çipiyle aynı (`isServiceEntry`, `traceWaterfall.tree.ts`).
+- Renkler aynen: alt çizgi her satırda, sol şerit, çubuk. Kategori (RPC / DB / MQ) ve cluster çipleri aynen.
+- **Tempo sadeliği** (operatör, Grafana ekran görüntüsüyle: "Tempo daha iyi duruyor nedense"; deneme
+  görüntüsüne "şu an iyi oldu"). Fark renk değil, satır başına süs:
+  - metin hiyerarşisi ters çevrildi: servis adı kalın ve parlak, işlem adı sönük;
+  - RPC / DB / MQ ve cluster etiketleri kutusuz, sönük yazı (bilgi duruyor);
+  - satır ayırıcı çizgi kalktı (alt çizgi zaten var), sol şerit yalnız seçili satırda;
+  - çubuk uçları yuvarlak; süre etiketi önce çubuğun DIŞINDA (sağ, sığmazsa sol; iki yanda da yer yoksa
+    içinde), 12px sans (eskiden 10px mono, çoğu kez çubuğun içinde);
+  - satır 22 → 28px.
+- Dokunulmayan: servis renk paleti, kesikli ağaç çizgileri, kritik yol gösterimi, hata satırı rengi.
+- Şelaleyi kullanan her yüzeyde geçerli (trace, gruplu görünüm, kiosk, karşılaştırma).
+- Doğrulama: kapılar; kural ve etiket yerleşimi testleri; yerel yığında tarayıcıyla iki temada (26 span,
+  9 servis: ad 10 satırda, console 0). Kiosk ve karşılaştırma ekranı tarayıcıda ayrıca görülmedi.

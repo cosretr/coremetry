@@ -37,13 +37,15 @@ describe('wf zaman ölçeği sağ boşluğu', () => {
 
 describe('wfLabelPlacement', () => {
   const cases: Array<[string, Parameters<typeof wfLabelPlacement>[0], ReturnType<typeof wfLabelPlacement>]> = [
-    ['long bar fits label', { barAreaPx: 800, startPct: 10, widthPct: 50, label: '2.26ms' }, 'inside'],
+    // v0.10.2557 — etiket önce DIŞARIDA: sağda yer varsa sağ, yoksa sol; iki yan da doluysa içeride.
+    ['long bar, room on the right → right (outside first)', { barAreaPx: 800, startPct: 10, widthPct: 50, label: '2.26ms' }, 'right'],
+    ['bar ends at track end, room on the left → left', { barAreaPx: 800, startPct: 50, widthPct: 50, label: '2.26ms' }, 'left'],
     // 6.5% of 600px = 39px < 6 mono chars + padding → was "inside" (>6%), clipped.
     ['narrow-but-over-6% bar goes outside', { barAreaPx: 600, startPct: 10, widthPct: 6.5, label: '2.26ms' }, 'right'],
     ['tiny bar → right', { barAreaPx: 800, startPct: 10, widthPct: 0.1, label: '385µs' }, 'right'],
     ['tiny bar at track end → left', { barAreaPx: 800, startPct: 99.5, widthPct: 0.1, label: '385µs' }, 'left'],
     ['tiny bar at track start, no room either side → right', { barAreaPx: 40, startPct: 0, widthPct: 1, label: '385µs' }, 'right'],
-    ['full-width bar → inside', { barAreaPx: 800, startPct: 0, widthPct: 99.9, label: '1.20s' }, 'inside'],
+    ['full-width bar, no room either side → inside', { barAreaPx: 800, startPct: 0, widthPct: 99.9, label: '1.20s' }, 'inside'],
     ['unmeasured container keeps % rule (inside)', { barAreaPx: 0, startPct: 0, widthPct: 50, label: '2.26ms' }, 'inside'],
     ['unmeasured container keeps % rule (right)', { barAreaPx: 0, startPct: 95, widthPct: 1, label: '2.26ms' }, 'right'],
   ];

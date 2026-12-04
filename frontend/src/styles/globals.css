@@ -2239,8 +2239,9 @@ a.dep-prob-mark:hover { text-decoration: none; }
    ~22px so a 200-span trace fits in a screen without scrolling.
    The previous 26px felt heavier than the rest of the app. */
 .wf-row {
-  display: flex; align-items: stretch; min-height: 22px;
-  border-bottom: 1px solid var(--divider);
+  /* v0.10.2557 (operatör: Tempo daha iyi duruyor) — satır 28px; ayırıcı çizgi
+     yok (ad hücresinde servis renginde alt çizgi var, çift çizgi olmasın). */
+  display: flex; align-items: stretch; min-height: 28px;
   cursor: pointer; transition: background .07s; position: relative;
   /* content-visibility: auto lets the browser skip rendering
      waterfall rows that are off-screen (v0.5.183). Traces with
@@ -2250,7 +2251,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
      contain-intrinsic-size hint reserves a placeholder so the
      scrollbar stays accurate before measurement. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 22px;
+  contain-intrinsic-size: auto 28px;
 }
 .wf-row:last-child { border-bottom: none; }
 .wf-row:hover { background: var(--bg2); }
@@ -2326,7 +2327,8 @@ a.dep-prob-mark:hover { text-decoration: none; }
    without competing with the new service-underline. The selected
    row pumps it back up to 3px @ 95% (see .wf-sel above) for a
    clear focused-row signal. */
-.wf-stripe { flex-shrink: 0; width: 2px; opacity: 0.55; transition: width .07s, opacity .07s, filter .07s; }
+/* v0.10.2557 — sol şerit yalnız seçili satırda görünür (renk alt çizgide). */
+.wf-stripe { flex-shrink: 0; width: 2px; opacity: 0; transition: width .07s, opacity .07s, filter .07s; }
 
 .wf-row-name { flex-shrink: 0; position: relative; display: flex; align-items: center; border-right: 1px solid var(--divider); overflow: hidden; }
 .wf-row-name-inner { display: flex; align-items: center; gap: 2px; flex: 1; padding-right: 8px; min-width: 0; }
@@ -2336,7 +2338,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
 .btn-disclose.wf-toggle:hover:not(:disabled) { background: var(--bg3); }
 .btn-disclose.wf-toggle:hover .dsc-glyph { color: var(--text); }
 .wf-leaf { width: 16px; flex-shrink: 0; }
-.wf-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); margin-left: 3px; min-width: 0; }
+.wf-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); margin-left: 3px; min-width: 0; }
 /* Service badge — leading chip in every waterfall row. Background
    is set inline to the per-service hash colour (matches the row's
    left stripe + bar). The eye scans down the leftmost column and
@@ -2351,8 +2353,8 @@ a.dep-prob-mark:hover { text-decoration: none; }
    çizgisi kalktı (kısa adda kayboluyordu; bu çizgi hücre boyunca). */
 .wf-svc {
   font-size: 12px;
-  font-weight: 500;
-  color: var(--text2);
+  font-weight: 600;
+  color: var(--text);
   font-family: var(--font-sans);
   flex-shrink: 0;
   max-width: 160px;
@@ -2412,9 +2414,11 @@ a.dep-prob-mark:hover { text-decoration: none; }
   text-transform: uppercase;
   font-family: var(--font-sans);
   background: transparent;
-  /* v0.10.922 (sade palet adım 1) — kategori renk almaz: DB/MQ/RPC/HTTP nötr. */
-  border: 1px solid var(--border);
-  color: var(--text2);
+  /* v0.10.922 (sade palet adım 1) — kategori renk almaz: DB/MQ/RPC/HTTP nötr.
+     v0.10.2557 — kutusuz, sönük yazı (Tempo sadeliği). */
+  border: 0;
+  padding: 0;
+  color: var(--text3);
   line-height: 1.4;
 }
 
@@ -2470,9 +2474,10 @@ a.dep-prob-mark:hover { text-decoration: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  color: var(--text2);
-  background: color-mix(in srgb, var(--text2) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text2) 30%, transparent);
+  color: var(--text3);
+  background: transparent;
+  border: 0;
+  padding: 0;
   line-height: 1.4;
 }
 
@@ -2499,7 +2504,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
    flat bars (no shadow, no outline on selected) so the chart reads as
    a clean band of colour rather than a ladder of cards. */
 .wf-row-bar { flex: 1; position: relative; }
-.wf-bar { position: absolute; top: 50%; transform: translateY(-50%); height: 12px; border-radius: 2px; min-width: 2px; display: flex; align-items: center; overflow: hidden; padding: 0 5px; transition: filter .1s; }
+.wf-bar { position: absolute; top: 50%; transform: translateY(-50%); height: 12px; border-radius: 999px; min-width: 2px; display: flex; align-items: center; overflow: hidden; padding: 0 5px; transition: filter .1s; }
 .wf-row:hover .wf-bar { filter: brightness(1.15); }
 /* v0.8.536 — min-width:0 + text-overflow together, and neither works
    alone: .wf-bar is a flex container, so this label is a flex item whose
@@ -2511,7 +2516,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
    ÜSTÜNE boyanıyordu, süre yazısı sönük kalıyordu. Etiket katman olarak gölgenin
    üstünde ve tam beyaz: konum relative + z-index, renk --on-accent. */
 .wf-bar-label { position: relative; z-index: 1; font-size: 10px; color: var(--on-accent); white-space: nowrap; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; min-width: 0; pointer-events: none; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
-.wf-bar-label-outside { position: absolute; top: 50%; transform: translateY(-50%); font-size: 10px; color: var(--text2); font-family: var(--font-mono); pointer-events: none; white-space: nowrap; }
+.wf-bar-label-outside { position: absolute; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--text2); font-family: var(--font-sans); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
 /* v0.8.536 — flips the outside label to the bar's LEFT for spans that sit
    near the end of the trace (the common "last short operation" shape),
    where the right-hand label lands outside #wf-outer's overflow:hidden and
