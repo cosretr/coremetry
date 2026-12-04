@@ -130,7 +130,7 @@ const traceTotalsSQL = `
 		SELECT countMerge(span_count_state), countMerge(error_count_state),
 		       toUnixTimestamp64Nano(minMerge(trace_start_state)), toInt64(maxMerge(trace_end_state))
 		FROM trace_summary_5m
-		WHERE trace_id = ? AND time_bucket >= ? AND time_bucket <= ?
+		WHERE trace_id = ? AND time_bucket >= toDateTime(?, 'UTC') AND time_bucket <= toDateTime(?, 'UTC')
 		SETTINGS max_execution_time = 3`
 
 // traceNarrowCols — DAR okuma kolonları: geniş dizi / events YOK.
@@ -154,7 +154,7 @@ func (s *Store) spansSource() traceSource {
 func traceNarrowFirstSQL(src traceSource) string {
 	return `SELECT ` + traceNarrowCols + `
 		FROM ` + src.from + `
-		WHERE trace_id = ? AND time >= ? AND time <= ?
+		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		ORDER BY time ASC
 		LIMIT ` + fmt.Sprint(TracePartialFirstN) + `
 		SETTINGS max_execution_time = 10` + src.settings
@@ -166,7 +166,7 @@ func traceNarrowFirstSQL(src traceSource) string {
 func traceNarrowExtraSQL(src traceSource) string {
 	return `SELECT ` + traceNarrowCols + `
 		FROM ` + src.from + `
-		WHERE trace_id = ? AND time >= ? AND time <= ?
+		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		  AND (parent_id = '' OR status_code = 'error')
 		ORDER BY parent_id != '' ASC, time ASC
 		LIMIT ` + fmt.Sprint(traceNarrowExtraLimit) + `
@@ -181,7 +181,7 @@ const traceNarrowExtraLimit = TracePartialFirstN + TracePartialMaxErrors + Trace
 func traceWideFirstSQL(src traceSource) string {
 	return `SELECT ` + traceSpanCols + `
 		FROM ` + src.from + `
-		WHERE trace_id = ? AND time >= ? AND time <= ?
+		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		ORDER BY time ASC
 		LIMIT ` + fmt.Sprint(TracePartialFirstN) + `
 		SETTINGS max_execution_time = 20` + src.settings
@@ -193,12 +193,21 @@ func traceWideFirstSQL(src traceSource) string {
 func traceWideExtraSQL(src traceSource) string {
 	return `SELECT ` + traceSpanCols + `
 		FROM ` + src.from + `
-		WHERE trace_id = ? AND time >= ? AND time <= ?
+		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		  AND span_id IN (?)
 		ORDER BY time ASC
 		LIMIT ` + fmt.Sprint(TracePartialMaxErrors+TracePartialMaxRoots) + `
 		SETTINGS max_execution_time = 20` + src.settings
 }
+
+// SAAT DİLİMİ (v0.10.2545, operator-reported): zaman sınırları metin olarak
+// bağlanır (chDateTime64Arg / chDateTimeArg, UTC biçimli). spans.time
+// `DateTime64(9)` ve trace_summary_5m.time_bucket `DateTime` saat dilimsiz
+// tanımlı; çıplak metin sabiti SUNUCUNUN saat dilimiyle yorumlanır. Sunucu
+// UTC değilse pencere saat farkı kadar kayar ve okuma 0 satır döner (v0.10.2544
+// prod'da kısmi trace'i "bulunamadı" gösterdi). Bu yüzden her sınır açık
+// `toDateTime64(?, 9, 'UTC')` / `toDateTime(?, 'UTC')` ile sarılır (chtime.go
+// sözleşmesi: chDateTime64Arg yalnız bu sarmalayıcının argümanıdır).
 
 // ── saf seçim ───────────────────────────────────────────────────────────
 
@@ -479,6 +488,11 @@ func (s *Store) readTracePartial(ctx context.Context, src traceSource, id string
 		// Kök/hata adayları best-effort: ilk N yine açılır.
 		log.Printf("[trace] %s kısmi kök/hata adayları okunamadı: %v", id, err)
 		extra = nil
+	}
+	if len(first) == 0 {
+		// Toplam büyük / tam okuma düştü ama dar okuma hiç satır bulmadı: pencere yanlış demektir.
+		// Sessiz 0 span "trace bulunamadı"ya çevriliyordu; operatör nedeni göremiyordu.
+		log.Printf("[trace] %s kısmi dar okuma 0 span döndü: pencere %s → %s (UTC)", id, chDateTime64Arg(lo), chDateTime64Arg(hi))
 	}
 	sel := selectPartial(first, extra, TracePartialFirstN, TracePartialMaxErrors, TracePartialMaxRoots)
 	var wideFirst, wideExtra []SpanRow

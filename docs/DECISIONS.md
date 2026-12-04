@@ -16818,3 +16818,22 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   süre ve gövde boyutu ölçülmedi. Asıl kanıt prod'da. Açık: kökün doğrudan çocuklarını seçime eklemek; sayfalı
   "sonraki 5.000" gezintisi; kısmi başlıktaki hata sayısı yalnız status=error sayar (tam trace'te exception
   event'leri de sayılıyordu).
+
+## 2026-12-04 — v0.10.2545 — Trace kısmi okuma: zaman sınırları açık UTC (operatör-raporlu)
+
+- **Belirti.** v0.10.2544 prod'a alınınca ~814 bin span'lik trace "Failed to load trace" yerine "trace not
+  found" göstermeye başladı.
+- **Olası kök neden (prod logu görülmedi).** Kısmi okumanın yeni sorguları zaman sınırlarını UTC biçimli metin
+  olarak, sarmalayıcısız bağlıyordu (`time >= ?`). `spans.time` (`DateTime64(9)`) ve
+  `trace_summary_5m.time_bucket` (`DateTime`) saat dilimsiz tanımlı; çıplak metin sabiti sunucunun saat
+  dilimiyle yorumlanır. Sunucu UTC değilse pencere saat farkı kadar kayar: toplam probu 0 döner, tam okuma
+  eskisi gibi düşer, kısmi okuma hatasız 0 span döner ve sayfa trace'i bulunamadı sayar. Eski tam okuma
+  `time.Time` bağladığı için etkilenmiyordu. `chDateTime64Arg` sözleşmesi zaten "yalnız
+  `toDateTime64(?, 9, 'UTC')` argümanı" diyordu; ajan sarmalayıcıyı atlamış, yerel ClickHouse kapalı olduğu
+  için canlı denenememişti.
+- **Karar.** Beş yeni sorgunun her zaman sınırı açık `toDateTime64(?, 9, 'UTC')` / `toDateTime(?, 'UTC')` ile
+  sarıldı; çıplak sınır kalmadığı testle pinli. Dar okuma 0 span dönerse pencere loglanır
+  (`[trace] <id> kısmi dar okuma 0 span döndü: pencere … → … (UTC)`).
+- Bilinen, dokunulmayan: depoda başka yerlerde de saat dilimsiz kolona çıplak metin sınırı bağlanıyor (ör.
+  pencere probları, `getTraceIn`'in son çare tabanı). Sunucu UTC değilse onlar da kayıyordur; ayrı tarama işi.
+- Doğrulanmadı: gerçek ClickHouse'ta koşmadı; prod sunucusunun saat dilimi bilinmiyor.

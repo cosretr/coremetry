@@ -240,7 +240,7 @@ func TestPartialSQLPins(t *testing.T) {
 		"wideExtra":   traceWideExtraSQL(src),
 	}
 	for name, q := range all {
-		for _, want := range []string{"FROM spans", "trace_id = ?", "time >= ? AND time <= ?", "LIMIT ", "SETTINGS max_execution_time = ", "max_memory_usage = "} {
+		for _, want := range []string{"FROM spans", "trace_id = ?", "time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')", "LIMIT ", "SETTINGS max_execution_time = ", "max_memory_usage = "} {
 			if !strings.Contains(q, want) {
 				t.Errorf("%s %q taşımalı:\n%s", name, want, q)
 			}
@@ -262,8 +262,29 @@ func TestPartialSQLPins(t *testing.T) {
 	if !strings.Contains(all["wideExtra"], "span_id IN (?)") {
 		t.Error("geniş ek okuma açık span_id listesiyle")
 	}
-	if !strings.Contains(traceTotalsSQL, "FROM trace_summary_5m") || !strings.Contains(traceTotalsSQL, "time_bucket >= ? AND time_bucket <= ?") || !strings.Contains(traceTotalsSQL, "max_execution_time = 3") {
+	if !strings.Contains(traceTotalsSQL, "FROM trace_summary_5m") || !strings.Contains(traceTotalsSQL, "time_bucket >= toDateTime(?, 'UTC') AND time_bucket <= toDateTime(?, 'UTC')") || !strings.Contains(traceTotalsSQL, "max_execution_time = 3") {
 		t.Error("toplam MV'den, pencereyle sınırlı")
+	}
+}
+
+// v0.10.2545 — operator-reported: v0.10.2544 prod'da kısmi trace'i "bulunamadı" gösterdi. Zaman
+// sınırları UTC biçimli METİN olarak bağlanıyor; saat dilimsiz kolonla çıplak karşılaştırmada
+// sunucunun saat dilimiyle yorumlanır ve pencere kayar. Her sınır açık UTC sarmalayıcısı taşımalı;
+// çıplak `time >= ?` / `time_bucket >= ?` yeni sorgularda hiç kalmamalı.
+func TestPartialSQLTimeBoundsAreExplicitUTC(t *testing.T) {
+	src := traceSource{from: "spans"}
+	for name, q := range map[string]string{
+		"narrowFirst": traceNarrowFirstSQL(src), "narrowExtra": traceNarrowExtraSQL(src),
+		"wideFirst": traceWideFirstSQL(src), "wideExtra": traceWideExtraSQL(src), "totals": traceTotalsSQL,
+	} {
+		for _, bare := range []string{"time >= ?", "time <= ?", "time_bucket >= ?", "time_bucket <= ?"} {
+			if strings.Contains(q, bare) {
+				t.Errorf("%s çıplak zaman sınırı taşıyor (%q): sunucu saat dilimine bağlı kalır\n%s", name, bare, q)
+			}
+		}
+		if n := strings.Count(q, ", 'UTC')"); n != 2 {
+			t.Errorf("%s iki uçlu açık UTC sınırı taşımalı, %d bulundu", name, n)
+		}
 	}
 }
 
