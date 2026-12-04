@@ -2344,13 +2344,11 @@ a.dep-prob-mark:hover { text-decoration: none; }
    gRPC spans often display their `rpc.service` (e.g. "Greeter") as
    the operation name, which used to crowd out the actual
    service.name in the row. */
-/* Service name — Tempo (Grafana 11+) style. A small filled
-   circle in the per-service hash colour precedes the name;
-   the name itself renders as plain muted text. The dot is the
-   scan-down-the-column "this is service X" signal — replaces
-   the previous bottom-border underline which competed
-   visually with the operation name and didn't survive on
-   short service names. */
+/* Service name — plain muted text. v0.10.2557 (operatör): servis rengi
+   nokta değil ALT ÇİZGİ, Tempo / Grafana gibi: ad hücresinin altında,
+   satırın girintisinden kolonun sonuna (.wf-svc-line; `left` ve renk
+   satır içi). Eski nokta ve ondan önceki "yalnız servis adının altı"
+   çizgisi kalktı (kısa adda kayboluyordu; bu çizgi hücre boyunca). */
 .wf-svc {
   font-size: 12px;
   font-weight: 500;
@@ -2367,13 +2365,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
   align-items: center;
   gap: 6px;
 }
-.wf-svc-dot {
-  display: inline-block;
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  /* Background colour set inline to the per-service hash colour. */
-}
+.wf-svc-line { position: absolute; right: 0; bottom: 0; height: 2px; pointer-events: none; }
 
 /* v0.9.1277 — şelale başlığındaki "×N grupla" anahtarı. Gövdesi `.facet`
    (tek tasarım dili: kritik-yol odak çipiyle aynı chip); burada YALNIZ

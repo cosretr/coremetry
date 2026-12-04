@@ -17106,3 +17106,20 @@ daha iyi gibi"; önerilen A + B + C dilimleri "önerini yapalım" ile onaylandı
 - Doğrulama: kapılar; yerel yığında tarayıcıyla (26 span'lik hatalı trace): Yavaşlar 3 / 26, oklar ileri /
   geri, yalnız eşleşenler 3 satır, "İlk hata" atlaması anahtarı kapattı, metin adrese indi, console 0;
   `?sfk=eo` bağlantısı iki temada aynı süzgeçle açıldı.
+
+## 2026-12-04 — v0.10.2556 — Trace: "tracecontext: complete" çipi yok; servis rengi alt çizgi
+
+Operatör (2026-12-04): "Bizde provenance 'trace complete' yazmasına gerek yok."
+
+- Tek kök + orphan yok hâli sessiz: çip çizilmez; başka çip de yoksa Provenance satırı hiç çizilmez.
+  v0.10.922'nin "sağlıklı hâl nötr ama söylenir" kararını bu madde için tersine çevirir.
+- Kalanlar aynen: kök yok / çok kök, orphan, dropped sayıları, örnekleme kaydı, kaynak çipleri
+  ("source: Tempo fallback" dahil), kesik bildirimi.
+- **Servis rengi alt çizgi** (operatör: "renkler nokta değil de alt çizgi olsa, Tempo / Grafana'daki gibi").
+  Şelale satırında servis adının önündeki renkli nokta kalktı; renk ad hücresinin altında, satırın girintisinden
+  kolonun sonuna 2px çizgi. Nokta kararını (ve ondan önceki "yalnız servis adının altı" çizgisini) tersine çevirir.
+  Sol şerit, çubuk rengi ve servis lejantının kare işaretleri aynen. Şelaleyi kullanan her yüzeyde (trace, gruplu
+  görünüm, kiosk, karşılaştırma) geçerli.
+- Aynı sürümde belge: `docs/frontend/mockups/trace-filter-pills.html` (öznitelik hapları mockup'ı; karar bekliyor).
+- Doğrulama: kapılar; bileşen testi (sağlıklı trace'te boş çıktı); yerel yığında tarayıcıyla iki temada
+  (26 span'lik trace: alt çizgi, Provenance satırı yok, console 0).

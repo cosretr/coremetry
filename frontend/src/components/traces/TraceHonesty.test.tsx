@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-// TraceHonesty.test.tsx — v0.10.922 (sade palet adım 1). K5: sağlıklı hâl
-// NÖTR, ama söylenir. Tek kök + orphan yok → "W3C tracecontext: complete"
-// yeşil değil nötr çip (bilgi renge/yokluğa bırakılmaz); orphan varken
-// "complete" DENMEZ (eski yeşil çip derdi). Sapma çipleri (kök yok, orphan,
-// Tempo fallback) kalır; örnekleme bilgisi nötr çip olarak görünür.
+// TraceHonesty.test.tsx — v0.10.922 (sade palet adım 1), v0.10.2556: sağlıklı
+// hâl (tek kök + orphan yok) SESSİZ: çip yok, başka çip de yoksa Provenance
+// satırı çizilmez (operatör: "trace complete yazmasına gerek yok"). Sapma
+// çipleri (kök yok, orphan, Tempo fallback) kalır; örnekleme bilgisi nötr çip.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
@@ -21,13 +20,14 @@ function span(p: Partial<SpanRow> & { spanId: string }): SpanRow {
 const HEALTHY = [span({ spanId: 'r' }), span({ spanId: 'c', parentSpanId: 'r' })];
 
 describe('TraceHonesty × sade palet', () => {
-  it('sağlıklı trace → nötr "complete" çipi (yeşil değil)', () => {
+  it('sağlıklı trace → çip yok, Provenance satırı çizilmez (v0.10.2556)', () => {
     act(() => { root.render(<TraceHonesty spans={HEALTHY} source="clickhouse" />); });
-    const chip = Array.from(host.querySelectorAll<HTMLElement>('span[title]'))
-      .find(el => el.textContent === 'W3C tracecontext: complete');
-    expect(chip).toBeDefined();
-    expect(chip!.style.color).toBe('var(--text2)');
-    expect(chip!.outerHTML).not.toContain('--ok');
+    expect(host.textContent).toBe('');
+  });
+  it('sağlıklı trace + örnekleme kaydı → satır çizilir, "complete" yazmaz', () => {
+    const spans = [span({ spanId: 'r', attributes: { 'sampling.priority': '1' } }), span({ spanId: 'c', parentSpanId: 'r' })];
+    act(() => { root.render(<TraceHonesty spans={spans} source="clickhouse" />); });
+    expect(host.textContent).not.toContain('complete');
   });
   it('orphan → Provenance satırı + uyarı çipi; "complete" yine yok', () => {
     const spans = [...HEALTHY, span({ spanId: 'o', parentSpanId: 'gone' })];

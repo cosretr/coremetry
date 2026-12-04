@@ -937,6 +937,10 @@ export function TraceWaterfall({
                       style={{ left: (depth - 1) * INDENT_PX + 4 }} />
               )}
 
+              {/* v0.10.2557 (operatör: "renkler nokta değil alt çizgi olsa, Tempo /
+                  Grafana'daki gibi") — servis rengi ad hücresinin ALTINDA, satırın
+                  girintisinden kolonun sonuna kadar 2px çizgi; nokta kalktı. */}
+              <span className="wf-svc-line" aria-hidden="true" style={{ left: depth * INDENT_PX + 8, background: color }} />
               <div className="wf-row-name-inner" style={{ paddingLeft: depth * INDENT_PX + 8 }}>
                 {/* v0.10.924 — buton bütünlüğü Faz 2: DisclosureButton
                     (aria-expanded + tek glif çifti ▸/▾). `wf-toggle` yalnız
@@ -949,15 +953,9 @@ export function TraceWaterfall({
                             title={isCol ? 'Expand · ⌥/Alt+click for whole subtree'
                                          : 'Collapse · ⌥/Alt+click for whole subtree'} />
                   : <div className="wf-leaf" />}
-                {/* Service identifier — Tempo-style soft underline.
-                    The service name reads as plain text with a 2px
-                    underline in the per-service hash colour, so the
-                    scan-down-the-column "this is service X" signal
-                    survives without a high-contrast filled chip
-                    competing with the operation name. */}
+                {/* Servis adı düz, sönük metin; renk alt çizgide (wf-svc-line). */}
                 <span className="wf-svc"
                       title={`service.name: ${s.serviceName}`}>
-                  <span className="wf-svc-dot" style={{ background: color }} />
                   {s.serviceName}
                 </span>
                 {/* v0.10.922 (sade palet adım 1) — kategori başına renk yok;

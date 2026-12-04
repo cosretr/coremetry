@@ -15,9 +15,10 @@
 // present. Pure derivation from the span list; no fetch.
 //
 // v0.10.922 (sade palet adım 1) — K5: sağlıklı/normal hâl NÖTR ve sessiz.
-// Yeşil "W3C tracecontext: complete" çipi söküldü; şerit yalnız sapmayı
-// (kesik, kök yok / çok kök, orphan, dropped, fallback kaynak) ve nötr
-// örnekleme bilgisini söyler. Hiç çip kalmazsa Provenance satırı çizilmez.
+// v0.10.2556 — "W3C tracecontext: complete" çipi tümüyle kalktı (operatör);
+// şerit yalnız sapmayı (kesik, kök yok / çok kök, orphan, dropped, fallback
+// kaynak) ve nötr örnekleme bilgisini söyler. Hiç çip kalmazsa Provenance
+// satırı çizilmez.
 
 import { useMemo } from 'react';
 import type { SpanRow } from '@/lib/types';
@@ -87,13 +88,10 @@ export function TraceHonesty({
   }
 
   // tracecontext integrity
-  // v0.10.922 (sade palet adım 1) — tek kök + orphan yok sağlıklı hâldir:
-  // yeşil değil NÖTR çip (bilgi renge/yokluğa bırakılmaz). Eski yeşil
-  // "complete" çipi orphan varken bile "complete" diyordu; artık yalnız
-  // zincir gerçekten tamsa söylenir.
-  if (facts.roots === 1 && facts.orphans === 0) {
-    chips.push({ label: 'W3C tracecontext: complete', tone: 'neutral', title: 'A single root span landed and every other span links to a present parent.' });
-  } else if (facts.roots === 0) {
+  // v0.10.2556 (operatör: "trace complete yazmasına gerek yok") — tek kök +
+  // orphan yok sağlıklı hâldir ve SESSİZDİR: çip yok. Başka çip de yoksa
+  // Provenance satırı hiç çizilmez; şerit yalnız sapmayı ve kaydı söyler.
+  if (facts.roots === 0) {
     chips.push({ label: 'No root span', tone: 'warn', title: 'No span without a parent — the trace root never landed in storage (sampled out or dropped). The waterfall shows fragments.' });
   } else if (facts.roots > 1) {
     chips.push({ label: `${facts.roots} roots`, tone: 'warn', title: 'More than one root — context wasn\'t propagated as a single chain, or multiple entry points merged under one trace id.' });
