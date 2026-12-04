@@ -708,3 +708,50 @@ describe('CoSRE panel overlay varsayılanı (v0.10.2459)', () => {
     expect(docked()).toBe(true);
   });
 });
+
+// v0.10.2536 (chat audit §5) — bağlam şeridinde aralık / ortam seçicisi:
+// v2 kabuğunda uçtan uca istek bağlamı + tam sayfa kipinde şerit.
+describe('bağlam şeridi seçicisi (v0.10.2536)', () => {
+  const SVC = '/service?name=orders-api&env=env-a&range=3h';
+  const bar = () => document.querySelector<HTMLElement>('.cm-context-bar');
+  const pickChip = (k: string) => bar()!.querySelector<HTMLButtonElement>(`button[data-ctx-pick="${k}"]`);
+
+  it('aralık seçilir → v2 isteği rangeS + sayfa ikizi; ✕ sonrası ekleme çipi; Temizle seçimi düşürür', async () => {
+    await render({ defaultOpen: true }, SVC);
+    expect(bar()!.textContent).toContain('Son 3 saat');
+    await act(async () => { pickChip('range')!.click(); });
+    const item = document.querySelector<HTMLButtonElement>('[role="menu"] [data-range="1h"]')!;
+    await act(async () => { item.click(); });
+    expect(bar()!.textContent).toContain('Son 1 saat');
+    await typeAndSend('neden yavaş?');
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const ctx = calls[0].body.context!;
+    expect(calls[0].url).toBe('/api/cosre/v2/chat');
+    expect(ctx.rangeS).toBe(3600);
+    expect(ctx.toMs).toBeUndefined();
+    expect((ctx.page as { timeRange?: unknown }).timeRange).toEqual({ preset: '1h' });
+    expect(ctx.env).toBe('env-a');
+
+    const x = bar()!.querySelector<HTMLButtonElement>('button[aria-label="Son 1 saat bağlamını bu konuşmadan çıkar"]')!;
+    await act(async () => { x.click(); });
+    expect(bar()!.querySelector('[data-ctx-add][data-ctx-pick="range"]')).not.toBeNull();
+    await typeAndSend('ya şimdi?');
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1].body.context!.rangeS).toBeUndefined();
+
+    const clear = [...sheet()!.querySelectorAll('button')].find(b => b.textContent === 'Temizle')!;
+    await act(async () => { clear.click(); });
+    expect(bar()!.textContent).toContain('Son 3 saat');
+  });
+
+  it('tam sayfa kipi: şerit seçici çiplerle çizilir; aralık çıkarılınca "+ Zaman aralığı"', async () => {
+    await mount(<CosreChatV2 variant="page" />, '/cosre?range=6h&env=env-b');
+    expect(bar()).not.toBeNull();
+    expect(bar()!.textContent).toContain('Son 6 saat');
+    expect(bar()!.textContent).toContain('Env: env-b');
+    expect(pickChip('range')).not.toBeNull();
+    const x = bar()!.querySelector<HTMLButtonElement>('button[aria-label="Son 6 saat bağlamını bu konuşmadan çıkar"]')!;
+    await act(async () => { x.click(); });
+    expect(bar()!.querySelector('[data-ctx-add][data-ctx-pick="range"]')?.textContent).toContain('+ Zaman aralığı');
+  });
+});

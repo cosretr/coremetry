@@ -16637,3 +16637,22 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   anahtarları eklendi. Bayat yorum ve belge satırları düzeltildi.
 - v0.10.2533 ile gelen satırlardaki sürüm etiketleri (ajan dalı numaraları) gerçek sürüme çekildi.
 - `negativeClaim` için Ayarlar düğmesi yok; açma kararıyla birlikte eklenecek.
+
+## 2026-12-04 — v0.10.2536 — CoSRE sohbeti: bağlam şeridinde zaman aralığı ve ortam seçicisi (chat-improvement §5)
+
+- **Seçici.** Bağlam şeridindeki aralık çipi (ve Problem penceresi çipi) ile ortam çipi tıklanınca menü açar;
+  bağlamda pencere ya da ortam yokken "+ Zaman aralığı" / "+ Ortam" ekleme çipi çıkar. Aralık seçenekleri genel
+  zaman seçicisinin önayarlarından altısı (15 dk, 1 sa, 3 sa, 6 sa, 24 sa, 7 gün; 3 saat tam sayfa sohbetin
+  varsayılanı olduğu için listede). Ortam seçenekleri üst çubuktaki ortam seçicisinin uç ve önbelleğinden; tek
+  ortamda menü yok. Seçim konuşmaya bağlıdır, URL'ye yazılmaz, ✕ ve Temizle ile düşer.
+- **Öncelik değişmedi, testle sabit:** sorudan çıkarılan pencere (sunucu) > turun kendi penceresi > seçici >
+  ekran. Sunucu kodu değişmedi. Bilinen sınır: takip sorusunda sunucu önceki turun açık penceresini devralırsa
+  seçicinin aralığını yine ezer; açıklama-trace takip turunda trace penceresi seçicinin üstüne biner.
+- **Kromsuz kabukta Esc.** Tek keydown dinleyicisi yalnız `useShortcuts` içinde kuruluyordu; `/cosre` kabuğu
+  hiçbir kısayol bileşeni mount etmediği için orada Esc hiçbir Popover / Modal katmanını kapatmıyordu (model
+  seçicisi dahil, v0.10.1125'ten beri). `useKeyChannel` kabukta her dalda dinleyiciyi kurar; kısayol kaydı
+  eklenmez. jsdom testleri bunu yakalamıyordu, tarayıcı gezintisinde çıktı.
+- **Görünüm.** Sayfa kipinde şerit okuma kolonuyla (composer kartı) aynı hizada; menüde seçili satır ✓ ile
+  işaretli; tam 1 günlük pencere çipte de "Son 24 saat" yazar (önce "Son 1 gün").
+- Doğrulama: yerel yığında tarayıcıyla, iki temada, tam sayfa ve çekmecede (menü aç / seç / Esc / dışarı tık,
+  istekteki `rangeS` ve `env`). Gerçek modelle cevap görülmedi: yerelde geçerli model anahtarı yok.

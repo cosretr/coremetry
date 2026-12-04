@@ -1351,6 +1351,16 @@ export const EN: Record<string, string> = {
   // v0.10.2480 — Problem window chip (E) + steps header (D).
   'cosre.ctx.problemWindow': 'Problem window',
   'cosre.ctx.problemWindowTitle': 'Tools read the Problem\'s own window: 15 min before it started → its end (now while open). ✕ returns to the page range.',
+  // v0.10.2536 — range / environment picker in the context bar.
+  'cosre.ctx.rangeMenu': 'Time range',
+  'cosre.ctx.envMenu': 'Environment',
+  'cosre.ctx.changeRange': 'click to change this conversation\'s range',
+  'cosre.ctx.changeEnv': 'click to change this conversation\'s environment',
+  'cosre.ctx.addRange': '+ Time range',
+  'cosre.ctx.addEnv': '+ Environment',
+  'cosre.ctx.addRangeTitle': 'Add a time range to this conversation; tools without a window read it',
+  'cosre.ctx.addEnvTitle': 'Add an environment to this conversation; applied to tools without one',
+  'cosre.ctx.envMore': '+{n} more environments — search in the top bar environment picker',
   'cosre.steps.calls': '{n} calls', 'cosre.steps.calls_one': '{n} call',
   'cosre.steps.fromRecord': '{n} from saved record',
   'cosre.steps.fromCache': '{n} cached',

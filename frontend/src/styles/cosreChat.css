@@ -19,7 +19,7 @@
 .cm-thread { padding: var(--sp-7); scroll-behavior: auto; }
 .cm-thread__col { display: flex; flex-direction: column; gap: var(--sp-7); width: 100%; margin: 0 auto; min-width: 0; }
 .cosre-page .cm-thread__col { max-width: 760px; }
-.cosre-page .cm-followups, .cosre-page .cm-composer__box { max-width: 760px; margin-left: auto; margin-right: auto; }
+.cosre-page .cm-followups, .cosre-page .cm-composer__box, .cosre-page .cm-context-bar { max-width: 760px; margin-left: auto; margin-right: auto; }
 .cm-msg { display: flex; flex-direction: column; min-width: 0; }
 .cm-msg--user { flex-direction: row; justify-content: flex-end; }
 .cm-msg-user {
@@ -113,6 +113,11 @@
 .cm-scope-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1) var(--sp-3) 0; }
 /* v0.10.1274 — aktif bağlam şeridi (ChatContextBar): kapsam çipleriyle aynı ritim. */
 .cm-context-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-3) 0; }
+/* v0.10.2536 — şeritteki aralık / ortam menüsü: çip içi ▾ ve kırpık liste notu. */
+.cm-context-bar__caret { margin-left: 4px; opacity: .75; font-size: 1.2em; line-height: 1; }
+.cm-context-bar__more { padding: var(--sp-1) var(--sp-2); }
+/* Sayfa kipi: şerit okuma kolonuyla (composer kartı) aynı hizada; kolon kuralları aşağıda. */
+.cosre-page .cm-context-bar { padding-left: 0; padding-right: 0; }
 /* v0.10.1389 — sohbette ilk token öncesi bekleyiş: ortalı, marka etiketi yok. */
 .cm-wait-center { display: flex; justify-content: center; padding: var(--sp-4) 0; }
 .cm-msg-ai .cm-ai-cursor { height: 1em; vertical-align: -0.15em; }
@@ -502,6 +507,7 @@
 [data-cosre-v2].cosre-root--page .cm-thread__col,
 [data-cosre-v2].cosre-root--page .cm-followups,
 [data-cosre-v2].cosre-root--page .cm-composer__box,
+[data-cosre-v2].cosre-root--page .cm-context-bar,
 [data-cosre-v2].cosre-root--page .cm-composer__scope {
   max-width: var(--cosre-page-col); margin-left: auto; margin-right: auto;
 }

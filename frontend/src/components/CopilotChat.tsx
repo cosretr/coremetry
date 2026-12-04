@@ -31,6 +31,7 @@ import { NameCompletionPopup } from './ai/NameCompletionPopup';
 import { ModelPicker } from './ai/ModelPicker'; // v0.10.1138 — kompakt "model ▾" menüsü
 import { removeToken } from './ai/chatScope'; // v0.10.1138 — @/ kapsamı
 import { ChatContextBar } from './ai/ChatContextBar'; // v0.10.1274 — aktif bağlam şeridi
+import { useChatEnvOptions } from './ai/useChatEnvOptions'; // v0.10.2536
 import { type ContextBarItem, type ContextKey } from './ai/chatContextScope';
 import { answerVersion, canRegenerate, lastUserIndex } from './ai/chatRegenerate'; // v0.10.1138
 import { cosreFullPageHref } from './ai/drawerFullPage'; // v0.10.1138 — "Tam sayfada aç"
@@ -107,7 +108,7 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
   const {
     enabled, user, profile, setProfile, deep, code,
     page, pinned, setPinned, sp, setSp, ctxStarter,
-    currentService, env, ctxExcluded, setCtxExcluded, reqCtx, baseCtxItems, chipTrace, wikiOn,
+    currentService, env, ctxExcluded, setCtxExcluded, ctxOverride, setCtxOverride, reqCtx, baseCtxItems, chipTrace, wikiOn,
   } = askCtx;
   // v0.10.1599 — defaultOpen: kabuk kapısı (CopilotChatGate) sohbeti FAB tıklamasıyla
   // İLK kez yüklediğinde açık başlar; başka her mount'ta eskisi gibi kapalı.
@@ -178,7 +179,7 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
   const dashCtx = useMemo(() => ({ conversationId }), [conversationId]); // v0.10.1443 — sohbetten dashboard
   // v0.10.1672 — etkin açıklama turu, trace bağlamı, bağlam çipi, ✕ ve konuşma
   // geçişinde sıfırlama ai/useExplainContext'te (v2 Sheet ile ortak).
-  const explainCtx = useExplainContext({ turns, ctxExcluded, setCtxExcluded, baseCtxItems, conversationId });
+  const explainCtx = useExplainContext({ turns, ctxExcluded, setCtxExcluded, baseCtxItems, conversationId, ctxOverride, setCtxOverride });
   explainResolveRef.current = explainCtx.resolve;
   const { activeExplain, liveTraceCtx, ctxItems, removeCtx } = explainCtx;
   // v0.10.1648 — composer girdisi (taslak, ad tamamlama, @/ kapsam) ai/cosreAsk.ts'te.
@@ -730,7 +731,8 @@ export function CosreWelcome({ firstName, env, data, wiki: wikiOn, ctxStarter, o
 
 export interface CosreComposerFormProps {
   input: CosreComposerInput;
-  ask: Pick<CosreAskContext, 'profiles' | 'defaultProfile' | 'profile' | 'setProfile' | 'activeModel' | 'deep' | 'setDeep' | 'codePill' | 'setCodePill' | 'codeRead'>;
+  ask: Pick<CosreAskContext, 'profiles' | 'defaultProfile' | 'profile' | 'setProfile' | 'activeModel' | 'deep' | 'setDeep' | 'codePill' | 'setCodePill' | 'codeRead'
+    | 'reqCtx' | 'pickCtxRange' | 'pickCtxEnv'>;
   busy: boolean;
   stop: () => void;
   codeLocked: boolean;
@@ -748,6 +750,8 @@ export interface CosreComposerFormProps {
 export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked, ctxItems, onRemoveCtx, submit, scopeRow, segmented }: CosreComposerFormProps) {
   const { input, setInput, setCaret, textareaRef, completion, composerChips, acceptCompletion } = composer;
   const { profiles, defaultProfile, profile, setProfile, activeModel, deep, setDeep, codePill, setCodePill, codeRead } = ask;
+  // v0.10.2536 — şeritteki ortam menüsü: Topbar ortam seçicisiyle aynı kaynak (useChatEnvOptions).
+  const envOpts = useChatEnvOptions(ask.reqCtx.env);
   return (
     <form className="cm-composer" data-tour="cosre-composer"
       onSubmit={e => { e.preventDefault(); submit(input); }}>
@@ -816,8 +820,11 @@ export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked
       )}
         </>} />
       {/* v0.10.1274 — aktif bağlam şeridi: sunucu bu kapsamı araçlara uygular; ✕ bu konuşmadan çıkarır. */}
+      {/* v0.10.2536 — aralık / ortam çipi menü açar; yoksa "+ Zaman aralığı" / "+ Ortam". */}
       <ChatContextBar items={ctxItems}
-        onRemove={onRemoveCtx} />
+        onRemove={onRemoveCtx}
+        picker={{ current: ask.reqCtx, envOptions: envOpts.options, envTruncated: envOpts.truncated,
+          onPickRange: ask.pickCtxRange, onPickEnv: ask.pickCtxEnv }} />
       {/* v0.10.1138 — yapısal kapsam çipleri: gönderimde context.scope/command olarak gider. */}
       {composerChips.length > 0 && (
         <div className="cm-scope-chips" aria-label="Mesaj kapsamı">

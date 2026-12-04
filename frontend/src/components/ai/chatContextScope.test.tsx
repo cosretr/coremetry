@@ -39,6 +39,8 @@ describe('contextBarItems', () => {
   });
   it('rangeLabel birimleri', () => {
     expect(rangeLabel(21600)).toBe('Son 6 saat');
+    expect(rangeLabel(86400)).toBe('Son 24 saat'); // menüdeki adla aynı (v0.10.2536)
+    expect(rangeLabel(604800)).toBe('Son 7 gün');
     expect(rangeLabel(1800)).toBe('Son 30 dakika');
     expect(rangeLabel(172800)).toBe('Son 2 gün');
     expect(rangeLabel(3600, Date.UTC(2026, 9, 16, 4, 0))).toMatch(/^1 saat · \d\d:\d\d'de biter$/);
@@ -169,7 +171,7 @@ describe('global env seçicisi → sohbet', () => {
     const src = (readFileSync(resolve(__dirname, '../CopilotChat.tsx'), 'utf8') + readFileSync(resolve(__dirname, './cosreAsk.ts'), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
     expect(src).toContain('const [env] = useUrlEnv();');
     expect(src).toMatch(/env: pinnedLegacy \? \(pinnedLegacy\.env \?\? ''\) : env,/);
-    expect(src).toContain('const reqCtx = useMemo(() => applyContextExclusions(screenReqCtx, ctxExcluded)');
+    expect(src).toContain('const reqCtx = useMemo(() => applyContextExclusions(applyContextOverride(screenReqCtx, ctxOverride), ctxExcluded)'); // v0.10.2536 — önce seçim, sonra çıkarma
     expect(src).toContain('const baseCtxItems = useMemo(() => contextBarItems(reqCtx), [reqCtx]);'); // v0.10.1400 — + açıklama öğesi (ctxItems)
     expect(src).toMatch(/useChatThread\(\{\s*\.\.\.reqCtx,/);
     expect(src).toContain('<ChatContextBar items={ctxItems}');

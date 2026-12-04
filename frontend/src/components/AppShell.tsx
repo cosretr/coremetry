@@ -14,6 +14,7 @@ import { useEventStream } from '@/lib/queries/eventStream';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import { isPublicPath } from '@/lib/auth-paths';
 import { isKioskBare } from '@/lib/kioskMode';
+import { useKeyChannel } from '@/lib/keyboard';
 import { isCosrePage } from '@/lib/cosrePage';
 import { isSreReportPage } from '@/pages/sre/sreReportView';
 import { useBranding } from '@/lib/branding';
@@ -125,6 +126,8 @@ export function AppShell() {
   // 5 s + inbox 30 s poll'ları), CopilotChat, kısayollar, Toaster mount
   // edilmez. Dashboard'un ?kiosk=1'i (v0.9.779, salt CSS) buraya GİRMEZ.
   const kioskBare = isKioskBare(pathname, search);
+  // v0.10.2536 — Esc katmanı kanalı her dalda (kromsuz /cosre dahil; lib/keyboard).
+  useKeyChannel();
   // v0.10.1125 — /cosre: kimlikli, kromsuz sohbet sayfası (lib/cosrePage.ts).
   // Kiosk gibi krom/akış bileşeni mount edilmez; farkı 401'de: normal /login
   // akışı + derin bağlantı dönüşü (oturum kartı yok).

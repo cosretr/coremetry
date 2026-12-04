@@ -1,4 +1,6 @@
 import type { PageContext } from '@/lib/types';
+import { PRESET_SECONDS } from '@/lib/utils';
+import { QUICK_PRESETS } from '@/lib/rangePicker';
 import { tCosre } from './capabilityHints';
 
 // chatContextScope — v0.10.1274 (CoSRE adım 5): composer'ın üstündeki AKTİF
@@ -40,7 +42,9 @@ export interface ChatRequestContext {
 /** rangeLabel — "Son 1 saat" / "Son 30 dakika"; mutlak pencere "… (14:00'te biter)". */
 export function rangeLabel(rangeS: number, toMs?: number): string {
   let base: string;
-  if (rangeS >= 86400 && rangeS % 86400 === 0) base = `Son ${rangeS / 86400} gün`;
+  // v0.10.2536 — tam 1 gün menüdeki ve genel seçicideki adla ("Son 24 saat") yazılır.
+  if (rangeS === 86400) base = 'Son 24 saat';
+  else if (rangeS >= 86400 && rangeS % 86400 === 0) base = `Son ${rangeS / 86400} gün`;
   else if (rangeS >= 3600 && rangeS % 3600 === 0) base = `Son ${rangeS / 3600} saat`;
   else if (rangeS >= 60) base = `Son ${Math.round(rangeS / 60)} dakika`;
   else base = `Son ${rangeS} saniye`;
@@ -109,4 +113,105 @@ export function applyContextExclusions(c: ChatRequestContext, ex: ReadonlySet<Co
  */
 export function shouldResetExclusions(prev: string | null | undefined, next: string | null | undefined): boolean {
   return !!prev && prev !== next;
+}
+
+// ── v0.10.2536 — şeritte aralık / ortam seçicisi (chat audit §5) ──────────
+// Seçim konuşmaya bağlı bir GEÇERSİZ KILMA: çıkarmalarla aynı yaşam döngüsü
+// (shouldResetExclusions), URL'ye yazılmaz. Öncelik (düşükten yükseğe):
+// ekran < seçici < turun kendi penceresi (so.window, requestContext) <
+// sorudan çıkarılan pencere (sunucu, chat_state_resolve / chat_slots_context).
+// Sunucu araç penceresini düz `rangeS` / `toMs`, ortamı düz `env` alanından
+// okur (copilot_chat.go ChatScreenContext); sayfa ikizi (`page.timeRange` /
+// `page.env`) yalnız önsöz metnidir — ikisi aynı değere çekilir, çelişmez.
+
+/** Konuşmaya bağlı seçim: `range` = PRESET_SECONDS önayarı; `env` = somut ortam. */
+export interface ChatContextOverride {
+  range?: string;
+  env?: string;
+}
+
+/** Şeritteki aralık menüsünün önayarları — genel zaman seçicisinin (QUICK_PRESETS) alt kümesi, onun sırasıyla. */
+export const CHAT_RANGE_PRESETS: readonly string[] = QUICK_PRESETS.filter(p => ['15m', '1h', '3h', '6h', '24h', '7d'].includes(p));
+
+/** Menü satırı etiketi: genel seçicinin katalog anahtarı (range.*), sohbetin diliyle. */
+export function rangePresetLabel(preset: string): string {
+  return tCosre(`range.${preset}`);
+}
+
+function overridePage(p: PageContext | undefined, ov: ChatContextOverride): PageContext | undefined {
+  if (!p) return p;
+  const q: PageContext = { ...p };
+  if (ov.range) q.timeRange = { preset: ov.range } as PageContext['timeRange'];
+  if (ov.env !== undefined) q.env = ov.env;
+  return q;
+}
+
+/**
+ * applyContextOverride — seçilen aralık / ortamı ekran kapsamının üstüne
+ * koyar: göreli pencere (`toMs` temizlenir), Problem penceresi gitmez
+ * (turun kendi penceresiyle aynı kural), sayfa ikizleri aynı değere çekilir.
+ * Seçim yoksa aynı nesne döner. Çıkarmalardan ÖNCE uygulanır.
+ */
+export function applyContextOverride(c: ChatRequestContext, ov: ChatContextOverride): ChatRequestContext {
+  const rs = ov.range ? PRESET_SECONDS[ov.range] : undefined;
+  const hasRange = !!rs;
+  const hasEnv = ov.env !== undefined;
+  if (!hasRange && !hasEnv) return c;
+  const clean: ChatContextOverride = { range: hasRange ? ov.range : undefined, env: ov.env };
+  return {
+    ...c,
+    ...(hasRange ? { rangeS: rs, toMs: undefined, problemWindow: false } : {}),
+    ...(hasEnv ? { env: ov.env } : {}),
+    page: overridePage(c.page, clean),
+    pinnedPage: overridePage(c.pinnedPage, clean),
+  };
+}
+
+/** Menüde işaretli aralık: göreli, Problem penceresi kapalı ve süre eşit. */
+export function rangePresetChecked(c: ChatRequestContext, preset: string): boolean {
+  return !c.problemWindow && !c.toMs && !!c.rangeS && c.rangeS === PRESET_SECONDS[preset];
+}
+
+/** Ekleme çipleri: bağlamda pencere (aralık ya da Problem) / ortam yoksa; ortam için en az bir seçenek gerekir. */
+export function contextAddKeys(items: readonly ContextBarItem[], envOptionCount: number): Array<'range' | 'env'> {
+  const has = (k: ContextKey) => items.some(i => i.key === k);
+  const out: Array<'range' | 'env'> = [];
+  if (!has('range') && !has('problem')) out.push('range');
+  if (!has('env') && envOptionCount > 0) out.push('env');
+  return out;
+}
+
+function without(ex: ReadonlySet<ContextKey>, keys: readonly ContextKey[]): ReadonlySet<ContextKey> {
+  if (!keys.some(k => ex.has(k))) return ex;
+  const n = new Set(ex);
+  for (const k of keys) n.delete(k);
+  return n;
+}
+
+export interface ContextEdit {
+  excluded: ReadonlySet<ContextKey>;
+  override: ChatContextOverride;
+}
+
+/** pickContextRange — aralık seçimi: çıkarılmış aralık geri gelir, seçim geçersiz kılmaya yazılır. */
+export function pickContextRange(e: ContextEdit, preset: string): ContextEdit {
+  return { excluded: without(e.excluded, ['range']), override: { ...e.override, range: preset } };
+}
+
+/** pickContextEnv — ortam seçimi: çıkarılmış ortam geri gelir. */
+export function pickContextEnv(e: ContextEdit, env: string): ContextEdit {
+  return { excluded: without(e.excluded, ['env']), override: { ...e.override, env } };
+}
+
+/**
+ * removeContextKey — ✕: öğe bu konuşmadan çıkar (bugünkü davranış) ve o
+ * öğenin seçimi de düşer. Seçilmiş bir aralık ✕ ile kalkınca Problem
+ * penceresi de geri gelmez (pencere tümüyle çıkar; "+ Zaman aralığı" görünür).
+ */
+export function removeContextKey(e: ContextEdit, k: ContextKey): ContextEdit {
+  const ex = new Set(e.excluded).add(k);
+  const ov = { ...e.override };
+  if (k === 'range' && ov.range) { delete ov.range; ex.add('problem'); }
+  if (k === 'env') delete ov.env;
+  return { excluded: ex, override: ov };
 }

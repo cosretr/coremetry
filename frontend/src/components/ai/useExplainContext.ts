@@ -12,7 +12,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatTurn } from '@/lib/types';
 import { traceChatWindow, traceContextToPage, useTraceAiContext, type TraceAiContext } from '@/lib/traceAiContext';
-import { applyContextExclusions, shouldResetExclusions, type ChatRequestContext, type ContextBarItem, type ContextKey } from './chatContextScope';
+import {
+  applyContextExclusions, removeContextKey, shouldResetExclusions,
+  type ChatContextOverride, type ChatRequestContext, type ContextBarItem, type ContextKey,
+} from './chatContextScope';
 import { activeExplainFrom, explainContextLabel, explainFollowupContext } from './explainTurn';
 
 export interface ExplainContextInput {
@@ -21,9 +24,12 @@ export interface ExplainContextInput {
   setCtxExcluded: (fn: (prev: ReadonlySet<ContextKey>) => ReadonlySet<ContextKey>) => void;
   baseCtxItems: ContextBarItem[];
   conversationId: string | null;
+  /** v0.10.2536 — şeritteki aralık / ortam seçimi (cosreAsk); ✕ ve konuşma geçişi onu da düşürür. */
+  ctxOverride?: ChatContextOverride;
+  setCtxOverride?: (ov: ChatContextOverride) => void;
 }
 
-export function useExplainContext({ turns, ctxExcluded, setCtxExcluded, baseCtxItems, conversationId }: ExplainContextInput) {
+export function useExplainContext({ turns, ctxExcluded, setCtxExcluded, baseCtxItems, conversationId, ctxOverride, setCtxOverride }: ExplainContextInput) {
   const [explainOff, setExplainOff] = useState('');
   const traceCtxRef = useRef<TraceAiContext | null>(null);
   // Gönderim ANINDA turlardan çözülür (bayat closure yok: güncel değerler ref'te).
@@ -55,13 +61,17 @@ export function useExplainContext({ turns, ctxExcluded, setCtxExcluded, baseCtxI
     ? [{ key: 'explain' as const, label: explainContextLabel(activeExplain.meta),
         title: 'Takip soruları bu açıklamaya bağlanır (aynı kanıt) — ✕ ile bu konuşmadan çıkar' }, ...baseCtxItems]
     : baseCtxItems), [activeExplain, baseCtxItems]);
-  const removeCtx = (k: ContextKey) => (k === 'explain'
-    ? setExplainOff(activeExplain?.key ?? '')
-    : setCtxExcluded(prev => new Set(prev).add(k)));
+  const removeCtx = (k: ContextKey) => {
+    if (k === 'explain') { setExplainOff(activeExplain?.key ?? ''); return; }
+    if (!setCtxOverride) { setCtxExcluded(prev => new Set(prev).add(k)); return; }
+    const e = removeContextKey({ excluded: ctxExcluded, override: ctxOverride ?? {} }, k);
+    setCtxExcluded(() => e.excluded);
+    setCtxOverride(e.override);
+  };
   const prevConvRef = useRef(conversationId);
   useEffect(() => {
-    if (shouldResetExclusions(prevConvRef.current, conversationId)) { setCtxExcluded(() => new Set()); setExplainOff(''); }
+    if (shouldResetExclusions(prevConvRef.current, conversationId)) { setCtxExcluded(() => new Set()); setCtxOverride?.({}); setExplainOff(''); }
     prevConvRef.current = conversationId;
-  }, [conversationId, setCtxExcluded]);
+  }, [conversationId, setCtxExcluded, setCtxOverride]);
   return { resolve, activeExplain, liveTraceCtx, ctxItems, removeCtx };
 }

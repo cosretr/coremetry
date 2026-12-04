@@ -161,6 +161,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   const explainCtx = useExplainContext({
     turns, ctxExcluded: ask.ctxExcluded, setCtxExcluded: ask.setCtxExcluded,
     baseCtxItems: ask.baseCtxItems, conversationId: conv.conversationId,
+    ctxOverride: ask.ctxOverride, setCtxOverride: ask.setCtxOverride, // v0.10.2536
   });
   const ignoredSent = useRef(new Set<string>()); // v0.10.2364 (I4) — suggestion_ignored alışveriş başına bir kez
   const live = useRef({ ask, codeLocked, busy, sendMessage, stop, pinBottom, prefill: composer.prefill, turns, explainCtx, conv, teamScope, convState });
@@ -362,6 +363,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
     conv.clear();
     ask.setPinned(null);
     ask.setCtxExcluded(new Set());
+    ask.setCtxOverride({}); // v0.10.2536 — şerit seçimi de konuşmaya bağlı
     composer.expectDraft(null);
   };
 

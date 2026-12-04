@@ -1384,6 +1384,16 @@ export const TR: Record<string, string> = {
   // v0.10.2480 — Problem penceresi çipi (E) + adımlar başlığı (D).
   'cosre.ctx.problemWindow': 'Problem penceresi',
   'cosre.ctx.problemWindowTitle': 'Araçlar Problem\'in penceresini okur: başlangıçtan 15 dk önce → bitiş (açıksa şimdi). ✕ ile sayfanın aralığına dön.',
+  // v0.10.2536 — bağlam şeridinde aralık / ortam seçicisi.
+  'cosre.ctx.rangeMenu': 'Zaman aralığı',
+  'cosre.ctx.envMenu': 'Ortam',
+  'cosre.ctx.changeRange': 'tıkla: bu konuşmanın aralığını değiştir',
+  'cosre.ctx.changeEnv': 'tıkla: bu konuşmanın ortamını değiştir',
+  'cosre.ctx.addRange': '+ Zaman aralığı',
+  'cosre.ctx.addEnv': '+ Ortam',
+  'cosre.ctx.addRangeTitle': 'Bu konuşmaya bir zaman aralığı ekle; pencere verilmeyen araçlar onu okur',
+  'cosre.ctx.addEnvTitle': 'Bu konuşmaya bir ortam ekle; ortam verilmeyen araçlara uygulanır',
+  'cosre.ctx.envMore': '+{n} ortam daha — üst çubuktaki ortam seçicisinden ara',
   'cosre.steps.calls': '{n} çağrı',
   'cosre.steps.fromRecord': '{n} kayıttan',
   'cosre.steps.fromCache': '{n} önbellekten',

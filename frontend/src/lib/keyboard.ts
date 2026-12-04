@@ -286,6 +286,16 @@ function clearPrefix(): void {
   }
 }
 
+// useKeyChannel — v0.10.2536. Tek keydown dinleyicisini kısayol kaydı OLMADAN
+// kurar. Esc katmanları (lib/escLayer: Popover, Modal, Drawer) bu dinleyiciye
+// bağlı; dinleyici yalnız useShortcuts içinde kurulduğu için hiçbir kısayol
+// bileşeni mount etmeyen kromsuz kabukta (/cosre) Esc hiçbir menüyü
+// kapatmıyordu. Kabuk (AppShell) her dalda bunu çağırır; kayıt defteri boşsa
+// dinleyici yalnız Esc katmanını ve etkileşim takibini yürütür.
+export function useKeyChannel(): void {
+  useEffect(() => { installListener(); }, []);
+}
+
 // useShortcuts registers a list of shortcuts for the lifetime
 // of the calling component. Return value is unused — the hook
 // installs/removes listeners via the registry on mount/unmount.

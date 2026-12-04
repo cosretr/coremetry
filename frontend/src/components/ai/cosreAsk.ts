@@ -25,7 +25,10 @@ import { useChatProfile } from './chatProfileStore'; // v0.10.1138 — kullanıc
 import { useDeepThink } from './deepThink'; // v0.10.1150 — "Derin düşün"
 import { useCodeRead } from './codeRead'; // v0.10.1461 — "Kod" hapı (bağımsız sohbet kod turu)
 import { hasDrawerContext, parseChatInput, scopeChips, scopeForRequest } from './chatScope'; // v0.10.1138 — @/ kapsamı
-import { applyContextExclusions, contextBarItems, type ChatRequestContext, type ContextKey } from './chatContextScope';
+import {
+  applyContextExclusions, applyContextOverride, contextBarItems, pickContextEnv, pickContextRange,
+  type ChatContextOverride, type ChatRequestContext, type ContextKey,
+} from './chatContextScope';
 import { useCopilotConfig } from './useCopilotEnabled'; // v0.10.483
 import { greetErrors, greetTooltip } from './greeting';
 
@@ -141,7 +144,20 @@ export function useCosreAskContext() {
     // v0.10.2480 (E) — Problem sayfası: pencere Problem'in kendi penceresi (pin varken pin kazanır).
     problemWindow: !pinnedLegacy && !!page.problemId,
   }), [pinnedLegacy, currentService, currentOp, rangeS, toMs, currentTrace, env, page, pinned]);
-  const reqCtx = useMemo(() => applyContextExclusions(screenReqCtx, ctxExcluded), [screenReqCtx, ctxExcluded]);
+  // v0.10.2536 — şeritteki aralık / ortam seçimi: konuşmaya bağlı geçersiz kılma
+  // (çıkarmalarla aynı yaşam döngüsü; useExplainContext sıfırlar). Önce seçim, sonra çıkarma.
+  const [ctxOverride, setCtxOverride] = useState<ChatContextOverride>(() => ({}));
+  const live = useRef({ ctxExcluded, ctxOverride });
+  live.current = { ctxExcluded, ctxOverride };
+  const pickCtxRange = useCallback((preset: string) => {
+    const e = pickContextRange({ excluded: live.current.ctxExcluded, override: live.current.ctxOverride }, preset);
+    setCtxExcluded(e.excluded); setCtxOverride(e.override);
+  }, []);
+  const pickCtxEnv = useCallback((v: string) => {
+    const e = pickContextEnv({ excluded: live.current.ctxExcluded, override: live.current.ctxOverride }, v);
+    setCtxExcluded(e.excluded); setCtxOverride(e.override);
+  }, []);
+  const reqCtx = useMemo(() => applyContextExclusions(applyContextOverride(screenReqCtx, ctxOverride), ctxExcluded), [screenReqCtx, ctxOverride, ctxExcluded]);
   const baseCtxItems = useMemo(() => contextBarItems(reqCtx), [reqCtx]);
   // v0.10.1139 — kapsam çipleri gönderilecek hâli gösterir: trace bağlamında
   // @-kapsamı düşer (useChatThread aynı kuralı uygular), açık /komut kalır.
@@ -155,7 +171,8 @@ export function useCosreAskContext() {
     deep, setDeep, codePill, setCodePill, codeRead, code,
     loc, page, pinned, setPinned, pinnedLegacy, sp, setSp, ctxStarter,
     currentService, currentTrace, env,
-    ctxExcluded, setCtxExcluded, reqCtx, baseCtxItems, chipTrace, wikiOn,
+    ctxExcluded, setCtxExcluded, ctxOverride, setCtxOverride, pickCtxRange, pickCtxEnv,
+    reqCtx, baseCtxItems, chipTrace, wikiOn,
   };
 }
 export type CosreAskContext = ReturnType<typeof useCosreAskContext>;
