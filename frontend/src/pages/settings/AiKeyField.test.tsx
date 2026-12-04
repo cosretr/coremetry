@@ -153,4 +153,25 @@ describe('AiKeyField — kayıtlı anahtar göster / kopyala', () => {
     expect(input().value).toBe('');
     expect(m.revealAIKey).toHaveBeenCalledTimes(1);
   });
+  // v0.10.2539 — aynı alan başka bir kayıtlı sır için (DevOps PAT'i): fetcher + labels.
+  it('fetcher verilirse değeri ondan getirir, düğmeler verilen adları taşır; revealAIKey çağrılmaz', async () => {
+    const fetcher = vi.fn(async () => 'Vq3z-FAKE-not-a-real-pat');
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
+    act(() => {
+      root!.render(<AiKeyField label="PAT" stored value="" onChange={() => {}} fetcher={fetcher}
+        labels={{ show: 'Kayıtlı PAT’i göster', hide: 'PAT’i gizle', copy: 'Kayıtlı PAT’i kopyala' }} />);
+    });
+    expect(btn(SHOW)).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+    click(btn('Kayıtlı PAT’i göster'));
+    await settleUntil(() => input().type === 'text', 'PAT gösterildi');
+    expect(input().value).toBe('Vq3z-FAKE-not-a-real-pat');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(m.revealAIKey).not.toHaveBeenCalled();
+    click(btn('PAT’i gizle'));
+    expect(input().type).toBe('password');
+    expect(document.body.innerHTML).not.toContain('Vq3z-FAKE');
+    expect(btn('Kayıtlı PAT’i kopyala')).not.toBeNull();
+  });
 });

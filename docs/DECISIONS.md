@@ -16675,3 +16675,15 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   süzgeçsiz arar.
 - Doğrulama: sahte DevOps sunucusuyla testler. Gerçek sunucuda denenmedi; PAT koleksiyon düzeyinde depo
   listeleyemiyorsa çıkmaz cümlesi "koleksiyon depo listesi okunamadı" diye nedenini söyler.
+
+## 2026-12-04 — v0.10.2539 — Ayarlar: kayıtlı DevOps PAT'i isteğe bağlı gösterilir / kopyalanır (operatör isteği)
+
+- **Karar (operatör, 2026-12-04).** "Secrets in Settings" kuralının ikinci dar istisnası: Ayarlar › Kod
+  entegrasyonu'ndaki kayıtlı PAT, CoSRE API anahtarlarıyla (2026-11-29) aynı sözleşmeyle admin isteyince
+  gösterilir ve kopyalanır.
+- **Sözleşme.** `POST /api/settings/devops/pat-reveal`, yalnız admin, `Cache-Control: no-store`, her çağrı bir
+  audit satırı (`settings.devops.pat_reveal`; PAT'in hiçbir parçası, uzunluğu ya da kullanıcı adı yazılmaz).
+  `GET /api/settings/devops` PAT'i yine taşımaz (yalnız `hasPat`). Arayüzde değer yalnız alanın yerel
+  durumunda yaşar, 30 saniye sonra kendiliğinden gizlenir ve formun taslağına yazılmaz: gösterimden sonra
+  "Kaydet" PAT'i geri göndermez.
+- Başka hiçbir sırrın (bildirim kanalı, Tempo, Elasticsearch, profil başlıkları) gösterim yolu yok.

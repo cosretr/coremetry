@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { useSettingsLoad, SettingsLoadError, ConfigStatusBanner } from './shared';
 import { fmtDateTime } from '@/lib/utils';
 import { FunctionCodeShapePanel } from './FunctionCodeShapePanel';
+import { AiKeyField } from './AiKeyField'; // v0.10.2539 — kayıtlı PAT'i göster / kopyala
 import type { DevOpsFlavor, DevOpsResolveDryRun, DevOpsTestResult, SchemaCatalogSummary } from '@/lib/types';
 
 // DevOpsTab — Azure DevOps Server / TFS bağlantısı (v0.9.829),
@@ -299,13 +300,17 @@ export function DevOpsTab() {
           placeholder="PAT kullanıyorsanız boş bırakın"
           hint="PAT’ta kullanıcı adı boş olağandır; eski TFS/NTLM kurulumları hesap adı isteyebilir." />
 
-        <Field label="Personal Access Token (PAT)"
+        {/* v0.10.2539 — kayıtlı PAT admin isteyince gösterilir / kopyalanır (AiKeyField; her
+            gösterim audit satırı). Ayar yanıtı PAT'i yine TAŞIMAZ; alan boş başlar. */}
+        <AiKeyField label="Personal Access Token (PAT)"
           labelAside={hasPat ? <span className="text-[length:var(--fs-sm)] text-(--text3)">· kayıtlı</span> : undefined}
-          type="password" value={pat}
+          stored={hasPat} fetcher={async () => (await api.revealDevOpsPat())?.pat}
+          labels={{ show: 'Kayıtlı PAT’i göster', hide: 'PAT’i gizle', copy: 'Kayıtlı PAT’i kopyala' }}
+          value={pat}
           onChange={e => setPat(e.target.value)}
           placeholder={hasPat ? '(boş bırak = saklı değer korunur)' : 'PAT yapıştır…'}
-          hint={<>Yeterli yetki: <strong>Code (Read)</strong>. Token hiçbir zaman geri
-            gösterilmez; değiştirmek için yenisini yapıştırın.</>} />
+          hint={<>Yeterli yetki: <strong>Code (Read)</strong>. Kayıtlı token yalnız göz ya da kopyala
+            düğmesiyle, admin isteyince gösterilir; değiştirmek için yenisini yapıştırın.</>} />
 
         <SelectField label="Sürüm (flavor)" value={flavor}
           onChange={e => setFlavor(e.target.value as DevOpsFlavor)}

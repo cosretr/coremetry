@@ -2266,6 +2266,10 @@ export const api = {
     request<AIKeyRevealResult>('/api/settings/ai/key-reveal', {
       method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(t),
     }),
+  // v0.10.2539 — kayıtlı DevOps PAT'ini isteğe bağlı getirir (admin; her çağrı audit satırı).
+  // revealAIKey gibi React Query'e SARILMAZ.
+  revealDevOpsPat: () =>
+    request<{ pat: string }>('/api/settings/devops/pat-reveal', { method: 'POST', cache: 'no-store' }),
   putAISurfaceMap: (m: AISurfaceMap) =>
     request<AIProfilesPayload>('/api/settings/ai/surface-map', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m),

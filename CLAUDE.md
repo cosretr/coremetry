@@ -40,7 +40,7 @@ OpenTelemetry-native APM. Single Go binary + ClickHouse + Redis + optional exter
 ## Code patterns
 - **Ship checklist** (11 items, every new operator-facing surface; `s.copilotExplain` rule) → `/release`.
 - Frontend patterns (buttons/fields, URL state, themes, ES-cost UI, shapes) → `/frontend-design-system`; Logstore plurality + Triage (P1/P2/P3) → `/aiops`.
-- **Secrets in Settings:** never echoed in a settings / list / config response; "stored" indicator; empty input preserves stored value. One exception (operator, 2026-11-29): CoSRE API keys — admin-only on-demand reveal via `POST /api/settings/ai/key-reveal`, one audit entry per reveal (`settings.ai.key_reveal`, no part of the key), `no-store`, never cached. No other secret has a reveal path.
+- **Secrets in Settings:** never echoed in a settings / list / config response; "stored" indicator; empty input preserves stored value. Two exceptions, same contract (admin-only on-demand reveal, one audit entry per reveal with no part of the secret, `no-store`, never cached): CoSRE API keys (operator, 2026-11-29; `POST /api/settings/ai/key-reveal`, `settings.ai.key_reveal`) and the DevOps PAT (operator, 2026-12-04; `POST /api/settings/devops/pat-reveal`, `settings.devops.pat_reveal`). No other secret has a reveal path.
 
 ## Workflow
 

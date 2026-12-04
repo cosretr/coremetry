@@ -12,6 +12,9 @@
 //
 // Kopyala ekranda göstermeden çalışır (getir → lib/clipboard: writeText, reddederse execCommand).
 // İkisi de olmazsa (izin, odak, güvensiz bağlam) anahtar alanda gösterilip SEÇİLİR.
+//
+// v0.10.2539 (operatör, 2026-12-04) — aynı alan DevOps PAT'i için de kullanılır (`fetcher` +
+// `labels`; Settings › Kod entegrasyonu, POST /api/settings/devops/pat-reveal). Davranış aynı.
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
@@ -26,13 +29,17 @@ export const KEY_AUTO_HIDE_MS = 30_000;
 export interface AiKeyFieldProps extends Omit<FieldProps, 'type' | 'readOnly' | 'ref' | 'value'> {
   /** Formun taslağı (yeni anahtar); gösterim bunu DEĞİŞTİRMEZ. */
   value: string;
-  /** Hangi kayıtlı anahtar: küresel sağlayıcı anahtarı ya da tek profil. */
-  target: AIKeyRevealTarget;
+  /** Hangi kayıtlı anahtar: küresel sağlayıcı anahtarı ya da tek profil (`fetcher` yoksa zorunlu). */
+  target?: AIKeyRevealTarget;
+  /** v0.10.2539 — başka bir kayıtlı sır (DevOps PAT'i): değeri getiren çağrı. Verilirse `target` okunmaz. */
+  fetcher?: () => Promise<string | undefined>;
+  /** v0.10.2539 — düğme adları (varsayılan: "anahtar" metinleri). */
+  labels?: { show: string; hide: string; copy: string };
   /** Sunucuda kayıtlı anahtar var mı (hasKey). */
   stored: boolean;
 }
 
-export function AiKeyField({ target, stored, value, labelAside, error, ...field }: AiKeyFieldProps) {
+export function AiKeyField({ target, fetcher, labels, stored, value, labelAside, error, ...field }: AiKeyFieldProps) {
   const admin = useAuthRole() === 'admin';
   const canReveal = stored && admin;
   const [shown, setShown] = useState<string | null>(null);
@@ -64,10 +71,10 @@ export function AiKeyField({ target, stored, value, labelAside, error, ...field 
   const fetchKey = async (): Promise<string | null> => {
     setBusy(true);
     try {
-      const r = await api.revealAIKey(target);
       // JSON olmayan 200 (eski pod → SPA catch-all) request()'ten undefined döner.
-      if (!r?.apiKey) throw new Error('Sunucu anahtar döndürmedi.');
-      return alive.current ? r.apiKey : null;
+      const key = fetcher ? await fetcher() : target ? (await api.revealAIKey(target))?.apiKey : undefined;
+      if (!key) throw new Error('Sunucu anahtar döndürmedi.');
+      return alive.current ? key : null;
     } catch (e) {
       if (alive.current) setErr(e instanceof Error ? e.message : String(e));
       return null;
@@ -98,8 +105,8 @@ export function AiKeyField({ target, stored, value, labelAside, error, ...field 
     setErr('Panoya yazılamadı; anahtar alanda seçildi — Ctrl/⌘+C ile kopyalayın.');
   };
 
-  const revealLabel = shown !== null ? 'Anahtarı gizle' : 'Kayıtlı anahtarı göster';
-  const copyLabel = copied ? 'Kopyalandı' : 'Kayıtlı anahtarı kopyala';
+  const revealLabel = shown !== null ? (labels?.hide ?? 'Anahtarı gizle') : (labels?.show ?? 'Kayıtlı anahtarı göster');
+  const copyLabel = copied ? 'Kopyalandı' : (labels?.copy ?? 'Kayıtlı anahtarı kopyala');
   const buttons = canReveal ? (
     <span className="inline-flex items-center gap-0.5 self-center">
       <Button variant="ghost" size="icon-xs" aria-label={revealLabel} title={revealLabel} aria-pressed={shown !== null}
