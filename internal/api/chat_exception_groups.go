@@ -103,6 +103,17 @@ type exceptionGroupsEvidence struct {
 	Err       string        `json:"error,omitempty"`
 	LookbackS int64         `json:"lookbackS"`
 	at        time.Time     // "şimdi" (sc.To) — göreli yaş metni için
+	// loc — v0.10.2550: sohbetin dilimi (viewerLocFrom); nil = UTC (bugünkü bayt).
+	loc *time.Location
+}
+
+// exGroupStampTR — SAF (v0.10.2550): grup zaman damgası. loc nil → "01-02 15:04
+// UTC" (bugünkü bayt); loc verilince yerel saat ve dilim adı ("… (Europe/Istanbul)").
+func exGroupStampTR(ns int64, loc *time.Location) string {
+	if loc == nil {
+		return time.Unix(0, ns).UTC().Format("01-02 15:04") + " UTC"
+	}
+	return time.Unix(0, ns).In(loc).Format("01-02 15:04") + " (" + loc.String() + ")"
 }
 
 // exGroupsReader — okuma yüzü (*chstore.Store; testte sahte).
@@ -121,7 +132,7 @@ type exGroupHooks struct {
 // exceptionGroupsEvidence — sunucunun gerçek okuyucusu ve kancalarıyla.
 func (s *Server) exceptionGroupsEvidence(ctx context.Context, sc exScope) exceptionGroupsEvidence {
 	if s == nil || s.store == nil {
-		return exceptionGroupsEvidence{Err: "exception deposu yok", LookbackS: lookbackSeconds(sc), at: sc.To}
+		return exceptionGroupsEvidence{Err: "exception deposu yok", LookbackS: lookbackSeconds(sc), at: sc.To, loc: viewerLocFrom(ctx)}
 	}
 	// v0.10.1369 — örnekler Tempo kararından geçer (exception_sample_tempo.go):
 	// CH'de olmayıp Tempo'da bulunan id artık "Coremetry'de yok" sayılmaz.
@@ -150,7 +161,7 @@ func lookbackSeconds(sc exScope) int64 {
 
 // collectExceptionGroups — okuma + kompaktlama (sahte okuyucuyla test edilir).
 func collectExceptionGroups(ctx context.Context, rd exGroupsReader, sc exScope, h exGroupHooks) exceptionGroupsEvidence {
-	ev := exceptionGroupsEvidence{Groups: []exGroupLine{}, LookbackS: lookbackSeconds(sc), at: sc.To}
+	ev := exceptionGroupsEvidence{Groups: []exGroupLine{}, LookbackS: lookbackSeconds(sc), at: sc.To, loc: viewerLocFrom(ctx)}
 	if len(sc.Messages) == 0 && strings.TrimSpace(sc.Service) == "" && len(sc.Services) == 0 && strings.TrimSpace(sc.Search) == "" {
 		ev.Err = "kapsam yok"
 		return ev
@@ -322,13 +333,13 @@ func renderExceptionGroupsTR(title string, ev exceptionGroupsEvidence) string {
 		if l.LastSeen > 0 {
 			ls := time.Unix(0, l.LastSeen).UTC()
 			if !ev.at.IsZero() {
-				fmt.Fprintf(&b, " · son görülme %s önce (%s UTC)", fmtAgoTR(int64(ev.at.Sub(ls)/time.Second)), ls.Format("01-02 15:04"))
+				fmt.Fprintf(&b, " · son görülme %s önce (%s)", fmtAgoTR(int64(ev.at.Sub(ls)/time.Second)), exGroupStampTR(l.LastSeen, ev.loc))
 			} else {
-				fmt.Fprintf(&b, " · son görülme %s UTC", ls.Format("01-02 15:04"))
+				fmt.Fprintf(&b, " · son görülme %s", exGroupStampTR(l.LastSeen, ev.loc))
 			}
 		}
 		if l.FirstSeen > 0 && detailed {
-			fmt.Fprintf(&b, " · ilk %s UTC", time.Unix(0, l.FirstSeen).UTC().Format("01-02 15:04"))
+			fmt.Fprintf(&b, " · ilk %s", exGroupStampTR(l.FirstSeen, ev.loc))
 		}
 		fmt.Fprintf(&b, " · toplam %s", fmtThousands(l.Occurrences))
 		if !detailed {

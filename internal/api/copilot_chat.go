@@ -446,7 +446,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		defer fcancel()
 		s.flushChatContext(fctx, cst)
 	}()
-	if chip := chatContextChipTR(cst.ctx); chip != "" {
+	if chip := chatContextChipTR(cst.ctx, chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin)); chip != "" {
 		emit("step", map[string]string{"label": chip})
 	}
 	// v0.10.2540 — kod inceleme teklifinin cevabı (chat_code_offer.go), her
@@ -537,7 +537,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		// Çıpa sessizce uygulanmamalı: operatör cevabın GEÇMİŞ bir
 		// pencereden geldiğini görebilmeli.
 		emit("step", map[string]string{
-			"label": "pencere: " + anchorTo.UTC().Format("2006-01-02 15:04 UTC") + "'de bitiyor",
+			"label": "pencere: " + clockStampTR(anchorTo, time.Now(), chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin)) + "'de bitiyor", // v0.10.2550 — yerel saat (chat_local_time.go)
 		})
 	}
 
@@ -1202,6 +1202,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		lfc = &lfTurn{next: newNextSteps(stt), verify: xch.verify} // v0.10.2501 — sonraki adım çipleri (followUps kapalıyken nil); v0.10.2543 — sunucu eki dikişe
 		ctx = withLFTurn(ctx, lfc)
 		emit = lfc.wrapAnswer(emit, chatUserTexts(req.Messages))
+		stt.setTailSource(lfc.tails.text) // v0.10.2550 — öneri algısı eki okumaz (chat_offer_chip.go)
 	}
 
 	// CoSRE Faz-2 — render_chart server-side emission: the model PICKS
@@ -1324,6 +1325,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		RangeS:    req.Context.RangeS,
 		AnchorTo:  anchorTo,
 		Anchored:  anchored,
+		Loc:       chatLoc(ctx), // v0.10.2550 — kullanıcının dilimi (chat_local_time.go)
 	}
 	// v0.10.50 — ÇIPA ARAÇLARA DA GEÇER.
 	//
@@ -1405,7 +1407,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	ctx = withToolResultFence(ctx, fenceOn)             // loopTurnOne modele giden kopyayı çitler (chat_tool_fence.go)
 	loopPrompt := chatAgentLoopCore(ctx, simpleTools) + // v0.10.482 — telemetri ajanı çekirdek döngüsü (Ek A); v0.10.1302 — araç setine göre; v0.10.2326 — v2 durum açıkken bağlam aracı cümlesiz
 		screenContextPreambleTR(screenCtx) +
-		agentctx.PreambleTR(pageCtx, pinnedCtx) + // v0.10.539 — sayfa bağlamı (pin önce)
+		agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc) + // v0.10.539 — sayfa bağlamı (pin önce)
 		chatContextPreambleFor(ctx, cst.ctx) + // v0.10.478 — aktif sohbet bağlamı (Ek A ACTIVE_CONTEXT)
 		cosreRulesLoopPromptTR(rulesBlock) + // v0.10.1289 — kural yoksa ""
 		traceFollowUpPromptTR(traceFU, req.Context.Explain) + // v0.10.948 — boşsa ""
@@ -1427,7 +1429,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		s.loopFirstSelfMetaLine(ctx, lf) + // v0.10.2497 — self_meta: sunucunun yazdığı kimlik satırı (kip kapalıyken "")
 		stt.promptLine() // v0.10.2324 — konuşma durumu SONDA (değişken blok; kapalıyken "")
 	if lf.promptV2() { // v0.10.2497 — dilim 4: döngü-önce istem varyantı (statik kısım önde, değişken bloklar sonda; chat_loop_first.go)
-		loopPrompt = loopFirstPromptV2(addressee, screenContextPreambleTR(screenCtx), agentctx.PreambleTR(pageCtx, pinnedCtx), chatContextPreambleFor(ctx, cst.ctx), cosreRulesLoopPromptTR(rulesBlock),
+		loopPrompt = loopFirstPromptV2(addressee, screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, cst.ctx), cosreRulesLoopPromptTR(rulesBlock),
 			opPre.loopFirstAddenda(), planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
 	}
 	// v0.10.2507 — bölümlü trace takibinde sohbet çekirdeğinin "**Özet:**" kuralı
@@ -1480,6 +1482,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		}
 		v2p.Gate = s.newScopeGate(ctx, us, lastUserText(req.Messages), []string{req.Context.Service, toolScope.Service}, cst.ctx, isTraceFollowUp, exchangeID) // v0.10.2355 — S1 kapsam kararı (evidence off: nil)
 		v2p.Evidence = newEvidenceTurn(ctx, lastUserText(req.Messages))                                                                                        // v0.10.2360 — S3 kanıt blokları (off: nil)
+		v2p.FleetAsked = clearsServiceSet(normalizeGuidedMsg(lastUserText(req.Messages)))                                                                      // v0.10.2550 — sıralama takım kapsamında kalır mı (chat_rank_tail.go)
 		v2p.LoopFirst = lf.step(extNames, sk)                                                                                                                  // v0.10.2497 — döngü-önce turun listesi prepareStep'te (kapalı: nil)
 		ctx = withV2LoopPlan(ctx, v2p)
 		xch.verify.addText(v2p.Addendum) // v0.10.2327 — kapsam eki (takım servisleri) kanıta
@@ -1487,14 +1490,14 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if line := stt.promptLine(); line != "" { // v0.10.2324 — durum bloğunun yankısı da süzülür
 		echoPhrases = append(echoPhrases, chatEchoPhrases(line)...)
 	}
-	xch.verify.addLoopContext(cst, []string{screenContextPreambleTR(screenCtx), agentctx.PreambleTR(pageCtx, pinnedCtx), // v0.10.2327 — döngü önsözleri kanıta
+	xch.verify.addLoopContext(cst, []string{screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), // v0.10.2327 — döngü önsözleri kanıta
 		cosreRulesLoopPromptTR(rulesBlock), traceFollowUpPromptTR(traceFU, "")}, chatContextPreambleFor(ctx, cst.ctx), stt.promptLine())
 	if isTraceFollowUp {
 		// v0.10.948 — sayı denetiminin tohumu: açıklamasız AKTİF BAĞLAM + ekran ve
 		// sayfa önsözleri + operatör turları. Önceki açıklama YOK (ilk cevabın sayı uyarısı
 		// tam da işaretlediği sayıları temellendirirdi).
 		fuEvidence.WriteString(traceFollowUpEvidenceSeed([]string{
-			traceFollowUpPromptTR(traceFU, ""), screenContextPreambleTR(screenCtx), agentctx.PreambleTR(pageCtx, pinnedCtx),
+			traceFollowUpPromptTR(traceFU, ""), screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc),
 		}, req.Messages))
 	}
 
@@ -1690,7 +1693,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	} else {
 		conv = s.applyRedirect(ctx, emit, apCont.rd, conv, exchangeID) // v0.10.2368 — I2 (nil → aynen)
 	}
-	ctx = withChatNarrator(ctx, pageContextLineTR(pageCtx))                                                                                                                       // v0.10.2491 — inline anlatım + ekran bağlamı cümlesi (chat_narration.go)
+	ctx = withChatNarrator(ctx, pageContextLineTR(pageCtx, time.Now(), chatLoc(ctx), stt.addressSiz()))                                                                           // v0.10.2491 — inline anlatım + ekran bağlamı cümlesi (chat_narration.go)
 	conv, calledTools = s.chatInvestigate(ctx, emit, investigateTurn{Question: lastUserText(req.Messages), State: cst.ctx, Service: investigateService(stt, req.Context.Service), // v0.10.2361 — S4 kanıt paketi
 		Blocked: rtPlan != nil || isTraceFollowUp || req.Context.Explain != "" || dm.On || ct.On || lf.On || apCont.on || opPre != nil || guidedEsc != nil, RangeS: int64(req.Context.RangeS), To: anchorTo}, conv, calledTools)
 	var apPending *pendingApproval // bu turda onay isteyen çağrı (tur sonunda jeton basılır)

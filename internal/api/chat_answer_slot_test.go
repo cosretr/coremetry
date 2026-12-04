@@ -30,8 +30,8 @@ func TestAssumeClauseTR(t *testing.T) {
 			t.Errorf("(%q,%q) → %q, beklenen %q", c.svc, c.win, got, c.want)
 		}
 	}
-	if assumedWindowPhrase(ChatContext{RangeS: 3600, WinLabel: "son 1 saat"}) != "son 1 saate" ||
-		assumedWindowPhrase(ChatContext{RangeS: 86400, WinToMs: 1, WinLabel: "dün"}) != "dün penceresine" {
+	if assumedWindowPhrase(ChatContext{RangeS: 3600, WinLabel: "son 1 saat"}, nil) != "son 1 saate" ||
+		assumedWindowPhrase(ChatContext{RangeS: 86400, WinToMs: 1, WinLabel: "dün"}, nil) != "dün penceresine" {
 		t.Fatal("devralınan pencere ifadesi")
 	}
 	if windowDativeTR(7*86400) != "son 7 güne" || windowDativeTR(6*3600) != "son 6 saate" || windowDativeTR(0) != "" {

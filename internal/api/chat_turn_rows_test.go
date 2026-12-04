@@ -179,7 +179,7 @@ func TestFinalRowsAndPromptBlock(t *testing.T) {
 	if got := finalRows(rows, rows[:1], 2); len(got) != 1 {
 		t.Fatal("yeni liste eskisinin yerine geçer")
 	}
-	line := chatStateLineTR(ChatContext{Rows: rows, Steps: []string{"find_traces · ok · 3 trace"}})
+	line := chatStateLineTR(ChatContext{Rows: rows, Steps: []string{"find_traces · ok · 3 trace"}}, nil)
 	for _, want := range []string{"ÖNCEKİ TURUN SATIRLARI", "- 2. endpoint checkout POST /api/pay", "ÖNCEKİ TURUN ADIMLARI", "- find_traces · ok"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("blokta %q yok:\n%s", want, line)

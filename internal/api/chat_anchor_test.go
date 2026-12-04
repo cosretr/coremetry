@@ -189,7 +189,7 @@ func TestFreeLoopAppliesTheAnchorNotJustDeclaresIt(t *testing.T) {
 	}
 	// İlan ile uygulama AYNI değere dayanmalı: çip anchorTo'yu basıyorsa
 	// araçlara giden de anchorTo olmalı, başka bir değişken değil.
-	if !strings.Contains(src, `"pencere: " + anchorTo.UTC()`) {
+	if !strings.Contains(src, `"pencere: " + clockStampTR(anchorTo,`) {
 		t.Error("operatöre basılan çip artık anchorTo'dan gelmiyor — ilan ve " +
 			"uygulama ayrışmış olabilir")
 	}

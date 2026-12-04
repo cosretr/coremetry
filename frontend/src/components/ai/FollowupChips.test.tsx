@@ -57,6 +57,19 @@ const FU: ChatFollowup[] = [
 ];
 
 describe('FollowupChips — takip çipi tıkı kapsamı taşır', () => {
+  it('v0.10.2550 — öneri kabul çipi: öneri / statik listenin ÖNÜNDE, tık "evet" gönderir, toplam 3 çip', async () => {
+    const onAsk = vi.fn();
+    const offer: ChatFollowup = { text: 'evet', label: 'Evet, svc-a hatalarına bak', kind: 'offer' };
+    await mount(<FollowupChips followups={[offer]} suggestions={['s1', 's2', 's3']} fallback={['statik']} exchangeId="x1" onAsk={onAsk} />);
+    expect(chips().map(b => b.textContent)).toEqual(['↳ Evet, svc-a hatalarına bak', '↳ s1', '↳ s2']);
+    await act(async () => { chips()[0].click(); });
+    expect(onAsk).toHaveBeenCalledWith('evet', undefined);
+    expect(aiSignal).toHaveBeenCalledWith('x1', 'followup_click', 'offer');
+  });
+  it('v0.10.2550 — öneri çipi yokken statik liste aynen', async () => {
+    await mount(<FollowupChips fallback={['a', 'b', 'c']} onAsk={vi.fn()} />);
+    expect(chips().map(b => b.textContent)).toEqual(['↳ a', '↳ b', '↳ c']);
+  });
   it('followups: metin + {parsed:{scope}} gönderilir, followup_click sinyali', async () => {
     const onAsk = vi.fn();
     await mount(<FollowupChips followups={FU} suggestions={['eski öneri']} fallback={['statik']} exchangeId="x1" onAsk={onAsk} />);

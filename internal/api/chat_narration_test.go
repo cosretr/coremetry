@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -131,7 +132,7 @@ func TestChatNarrationPerRoundWithContext(t *testing.T) {
 			t.Errorf("%d: bağlam cümlesi yalnız ilk anlatımda olmalı: %+v", k, p)
 		}
 	}
-	if c := np[0].Data["context"]; c != "checkout servis sayfasındasınız, son 1 saate bakıyorsunuz." {
+	if c := np[0].Data["context"]; c != "checkout servis sayfasındasın, son 1 saate bakıyorsun." {
 		t.Fatalf("bağlam cümlesi %q", c)
 	}
 	// Sıra: her anlatımın ardından (bir sonraki anlatımdan önce) araç parçası var.
@@ -200,23 +201,38 @@ func TestChatNarratorGate(t *testing.T) {
 }
 
 func TestPageContextLineTR(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	from, to := time.Date(2026, 12, 3, 15, 37, 0, 0, time.UTC).UnixMilli(), time.Date(2026, 12, 3, 19, 37, 0, 0, time.UTC).UnixMilli()
+	ist, err := time.LoadLocation("Europe/Istanbul")
+	if err != nil {
+		t.Fatal(err)
+	}
+	custom := &agentctx.PageRange{Preset: "custom", FromMs: from, ToMs: to}
 	for _, c := range []struct {
 		in   *agentctx.PageContext
+		loc  *time.Location
+		siz  bool
 		want string
 	}{
-		{nil, ""},
-		{&agentctx.PageContext{Page: "service"}, ""},                                            // boyutsuz
-		{&agentctx.PageContext{Page: "cosre", Service: "checkout"}, ""},                         // genel sayfa
-		{&agentctx.PageContext{Page: "home", TimeRange: &agentctx.PageRange{Preset: "1h"}}, ""}, // genel sayfa
-		{&agentctx.PageContext{Page: "service", Service: "checkout", TimeRange: &agentctx.PageRange{Preset: "1h"}}, "checkout servis sayfasındasınız, son 1 saate bakıyorsunuz."},
-		{&agentctx.PageContext{Page: "pod", Pod: "web-7f9c", TimeRange: &agentctx.PageRange{Preset: "15m"}}, "web-7f9c pod sayfasındasınız, son 15 dakikaya bakıyorsunuz."},
-		{&agentctx.PageContext{Page: "logs", Service: "orders", TimeRange: &agentctx.PageRange{Preset: "24h"}}, "Loglar sayfasındasınız (servis: orders), son 24 saate bakıyorsunuz."},
-		{&agentctx.PageContext{Page: "trace", TraceID: "0123456789abcdef"}, "01234567… trace sayfasındasınız."},
-		{&agentctx.PageContext{Page: "problems", ProblemID: "p-42", TimeRange: &agentctx.PageRange{Preset: "7d"}}, "Problem'ler sayfasındasınız (Problem: p-42), son 7 güne bakıyorsunuz."},
-		{&agentctx.PageContext{Page: "metrics", TimeRange: &agentctx.PageRange{Preset: "custom", FromMs: 1_700_000_000_000, ToMs: 1_700_003_600_000}}, "Metrikler sayfasındasınız, 2023-11-14 22:13 → 2023-11-14 23:13 UTC aralığına bakıyorsunuz."},
-		{&agentctx.PageContext{Page: "service", Service: "checkout", Operation: "GET /pay"}, "checkout · GET /pay servis sayfasındasınız."},
+		{nil, nil, false, ""},
+		{&agentctx.PageContext{Page: "service"}, nil, false, ""},                                            // boyutsuz
+		{&agentctx.PageContext{Page: "cosre", Service: "checkout"}, nil, false, ""},                         // genel sayfa
+		{&agentctx.PageContext{Page: "home", TimeRange: &agentctx.PageRange{Preset: "1h"}}, nil, false, ""}, // genel sayfa
+		// v0.10.2550 — varsayılan hitap "sen"
+		{&agentctx.PageContext{Page: "service", Service: "checkout", TimeRange: &agentctx.PageRange{Preset: "1h"}}, nil, false, "checkout servis sayfasındasın, son 1 saate bakıyorsun."},
+		{&agentctx.PageContext{Page: "pod", Pod: "web-7f9c", TimeRange: &agentctx.PageRange{Preset: "15m"}}, nil, false, "web-7f9c pod sayfasındasın, son 15 dakikaya bakıyorsun."},
+		{&agentctx.PageContext{Page: "logs", Service: "orders", TimeRange: &agentctx.PageRange{Preset: "24h"}}, nil, false, "Loglar sayfasındasın (servis: orders), son 24 saate bakıyorsun."},
+		{&agentctx.PageContext{Page: "trace", TraceID: "0123456789abcdef"}, nil, false, "01234567… trace sayfasındasın."},
+		{&agentctx.PageContext{Page: "problems", ProblemID: "p-42", TimeRange: &agentctx.PageRange{Preset: "7d"}}, nil, false, "Problem'ler sayfasındasın (Problem: p-42), son 7 güne bakıyorsun."},
+		{&agentctx.PageContext{Page: "service", Service: "checkout", Operation: "GET /pay"}, nil, false, "checkout · GET /pay servis sayfasındasın."},
+		// siz tercihi
+		{&agentctx.PageContext{Page: "service", Service: "checkout", TimeRange: &agentctx.PageRange{Preset: "1h"}}, nil, true, "checkout servis sayfasındasınız, son 1 saate bakıyorsunuz."},
+		{&agentctx.PageContext{Page: "trace", TraceID: "0123456789abcdef"}, nil, true, "01234567… trace sayfasındasınız."},
+		// v0.10.2550 — aynı an, iki dilim: yerel saat, dilim adı kullanıcı metninde yok
+		{&agentctx.PageContext{Page: "services", TimeRange: custom}, time.UTC, false, "Servisler sayfasındasın, 03.12 15:37 → 03.12 19:37 aralığına bakıyorsun."},
+		{&agentctx.PageContext{Page: "services", TimeRange: custom}, ist, false, "Servisler sayfasındasın, 03.12 18:37 → 03.12 22:37 aralığına bakıyorsun."},
 	} {
-		if got := pageContextLineTR(c.in); got != c.want {
+		if got := pageContextLineTR(c.in, now, c.loc, c.siz); got != c.want {
 			t.Errorf("%+v → %q, beklenen %q", c.in, got, c.want)
 		}
 	}

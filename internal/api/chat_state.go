@@ -46,7 +46,6 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/mcptools"
-	"github.com/cilcenk/coremetry/internal/tzdefault"
 )
 
 // chatOffer — sunucunun/asistanın önerdiği sonraki adım. Kind kapalı küme
@@ -205,6 +204,28 @@ type chatStateTurn struct {
 	// argFill — dilim 8: cosre_conversation.argFill açık (sorudan pod, göreli
 	// gün, soru biçimli öneri). Kapalıyken bu alanların hiçbiri okunmaz.
 	argFill bool
+	// tail — v0.10.2550: turun sunucu eki (döngü-önce; nil = yok). Öneri
+	// algısı yalnız modelin metnini okur.
+	tail func() string
+}
+
+// setTailSource — v0.10.2550: sunucu ekinin kaynağı (nil-güvenli).
+func (t *chatStateTurn) setTailSource(f func() string) {
+	if t != nil {
+		t.tail = f
+	}
+}
+
+// modelText — cevap metninden sunucu eki çıkarılmış hâli (ek yoksa aynen).
+func (t *chatStateTurn) modelText(text string) string {
+	if t.tail == nil {
+		return text
+	}
+	head, tl, _ := splitServerTail(text, t.tail())
+	if tl == "" {
+		return text
+	}
+	return head
 }
 
 // beginChatStateTurn — çözücüyü koşar ve isteği kapsamla günceller. Kapalıyken nil.
@@ -294,8 +315,8 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	if res.WindowSet || res.InheritWindow {
 		req.Context.RangeS, req.Context.ToMs = c.RangeS, c.WinToMs
 		if res.InheritWindow {
-			inherited = append(inherited, stateWindowLabel(c))
-			stt.assumedWin = assumedWindowPhrase(c) // v0.10.2332
+			inherited = append(inherited, stateWindowLabel(c, loc))
+			stt.assumedWin = assumedWindowPhrase(c, loc) // v0.10.2332
 		}
 	}
 	inherited = append(inherited, searchSlotLabels(res, c)...) // v0.10.2356 — S2 arama yuvaları
@@ -303,7 +324,7 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 		emit("step", map[string]string{"label": "bağlam (önceki turdan): " + strings.Join(inherited, " · ")})
 	}
 	if res.WindowSet {
-		emit("step", map[string]string{"label": "pencere: " + stateWindowLabel(c)})
+		emit("step", map[string]string{"label": "pencere: " + stateWindowLabel(c, loc)})
 	}
 	return stt
 }
@@ -447,7 +468,7 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 		t.st.ctx, t.st.dirty = c, true
 	}
 	scope := strings.Trim(argStr(m, "service")+" "+concreteEnv(argStr(m, "env")), " ")
-	for _, f := range ledgerFacts(name, scope, stateWindowLabel(c), content) {
+	for _, f := range ledgerFacts(name, scope, stateWindowLabel(c, t.loc), content) {
 		if len(t.facts) >= chatLedgerMax {
 			break
 		}
@@ -578,12 +599,21 @@ func (t *chatStateTurn) wrapEmit(emit func(string, any)) func(string, any) {
 		case "answer":
 			t.answered = true
 			if text := stripEnforceNote(stateAnswerText(payload)); text != "" { // v0.10.2439 — sunucu notu modelin önerisini örtmez
+				text = t.modelText(text) // v0.10.2550 — sunucu eki öneri sanılmaz
 				t.offer = detectOffer(text, t.st.ctx.Service, chatStateNow(), t.argFill)
+				if t.offer != nil && t.offer.Service == "" { // v0.10.2550 — öneri cümlesindeki tek servis adı özne
+					if svc := offerNamedService(text, t.svcNames); svc != "" {
+						t.offer.Service, t.offer.Label = svc, svc+" "+t.offer.Label
+					}
+				}
+				if m, ok := payload.(map[string]any); ok { // v0.10.2550 — tanınan öneri tıklanabilir çip (chat_offer_chip.go)
+					withOfferChip(m, t.offer)
+				}
 			}
 		case "done":
 			t.finalize()
 			// v0.10.2325 — data-state: turun çözülmüş kapsamı (defter değerleri yok), "done"dan hemen önce.
-			if w := chatStateWireOf(t.st.ctx, chatStateNow()); !stateWireEmpty(w) {
+			if w := chatStateWireOf(t.st.ctx, chatStateNow(), t.loc); !stateWireEmpty(w) {
 				emit(chatStateEventKind, w)
 			}
 			emit(kind, payload)
@@ -658,26 +688,27 @@ func (t *chatStateTurn) finalize() {
 	}
 }
 
-// stateWindowLabel — SAF: durum penceresinin insan etiketi.
-func stateWindowLabel(c ChatContext) string {
+// stateWindowLabel — SAF: durum penceresinin insan etiketi. v0.10.2550 — loc:
+// turun dilimi (kullanıcının; nil = kurulum varsayılanı); önceden hep kurulum dilimi.
+func stateWindowLabel(c ChatContext, loc *time.Location) string {
 	// v0.10.2480 (E) — bitişi geçmişte olan pencere "son N dakika" diye
 	// yazılmaz (operatör: 19:37'de biten 15 dk 21:07'de "son 15 dakika" görünüyordu).
 	if c.WinLabel != "" && (c.WinToMs <= 0 || !strings.HasPrefix(c.WinLabel, "son ")) {
 		return c.WinLabel
 	}
 	if c.RangeS > 0 {
-		return pastWindowLabelTR(c.RangeS, c.WinToMs, chatStateNow(), tzdefault.Location())
+		return pastWindowLabelTR(c.RangeS, c.WinToMs, chatStateNow(), chatLocOr(loc))
 	}
 	return c.WinLabel
 }
 
 // chatStateLineTR — döngü isteminin SONUNA giden durum bloğu (değişken
 // bloklar sonda — §6.0). AKTİF SOHBET BAĞLAMI önsözünde olmayan alanlar +
-// defter. Boşsa "".
-func chatStateLineTR(c ChatContext) string {
+// defter. Boşsa "". v0.10.2550 — pencerenin saatleri turun diliminde, dilim adı açık.
+func chatStateLineTR(c ChatContext, loc *time.Location) string {
 	var lines []string
-	if w := stateWindowLabel(c); w != "" && c.RangeExplicit {
-		lines = append(lines, "- pencere: "+w)
+	if w := stateWindowLabel(c, loc); w != "" && c.RangeExplicit {
+		lines = append(lines, "- pencere: "+withZoneTR(w, loc))
 	}
 	if c.Env != "" {
 		lines = append(lines, "- ortam: "+c.Env)
@@ -731,7 +762,7 @@ func (t *chatStateTurn) promptLine() string {
 	if t == nil {
 		return ""
 	}
-	return chatStateLineTR(t.st.ctx) + t.slotLine
+	return chatStateLineTR(t.st.ctx, t.loc) + t.slotLine
 }
 
 // toolPod — chat_slots.go: araç kapsamına inen pod yuvası ve servisi (bu
@@ -761,13 +792,13 @@ func (t *chatStateTurn) setSlotLine(line string) {
 
 // chatStateIntentLine — niyet sınıflandırıcısının girdisine eklenen tek satır
 // (D5 notu: sınıflandırıcı bağlamı görmüyordu). Boşsa "".
-func chatStateIntentLine(c ChatContext) string {
+func chatStateIntentLine(c ChatContext, loc *time.Location) string {
 	var parts []string
 	if c.Service != "" {
 		parts = append(parts, "servis "+c.Service)
 	}
-	if w := stateWindowLabel(c); w != "" && c.RangeExplicit {
-		parts = append(parts, "pencere "+w)
+	if w := stateWindowLabel(c, loc); w != "" && c.RangeExplicit {
+		parts = append(parts, "pencere "+withZoneTR(w, loc))
 	}
 	if c.Env != "" {
 		parts = append(parts, "ortam "+c.Env)
@@ -899,12 +930,12 @@ func mergeStateEcho(c ChatContext, e chatStateWire) ChatContext {
 }
 
 // chatStateWireOf — SAF: durumun tel görünümü (data-state; defter yok).
-func chatStateWireOf(c ChatContext, now time.Time) chatStateWire {
+func chatStateWireOf(c ChatContext, now time.Time, loc *time.Location) chatStateWire {
 	w := chatStateWire{Service: c.Service, Services: c.Services, Env: c.Env, Cluster: c.Cluster,
 		ChannelCode: c.ChannelCode, FunctionCode: c.FunctionCode, Problem: c.Problem, Trace: c.Trace,
 		Operation: c.Operation, Address: c.Address, UpdatedAt: now.UnixMilli(), ClientIP: c.ClientIP}
 	if c.RangeS > 0 {
-		w.Window = &chatStateWireWin{RangeS: c.RangeS, ToMs: c.WinToMs, Label: stateWindowLabel(c), Explicit: c.RangeExplicit}
+		w.Window = &chatStateWireWin{RangeS: c.RangeS, ToMs: c.WinToMs, Label: stateWindowLabel(c, loc), Explicit: c.RangeExplicit}
 	}
 	if o := c.Offer; o != nil {
 		w.Offer = &chatStateWireOff{Kind: o.Kind, Label: o.Label, At: o.At}

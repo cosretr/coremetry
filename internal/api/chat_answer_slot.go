@@ -299,13 +299,13 @@ func evalAssumeEvidence(answer string) string {
 
 // assumedWindowPhrase — SAF: devralınan pencerenin yönelme hâli: şimdiden
 // geriye pencere "son 1 saate", mutlak pencere "<etiket> penceresine".
-func assumedWindowPhrase(c ChatContext) string {
+func assumedWindowPhrase(c ChatContext, loc *time.Location) string {
 	if c.WinToMs == 0 {
 		if w := windowDativeTR(c.RangeS); w != "" {
 			return w
 		}
 	}
-	if l := stateWindowLabel(c); l != "" {
+	if l := stateWindowLabel(c, loc); l != "" {
 		return l + " penceresine"
 	}
 	return ""

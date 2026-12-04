@@ -219,7 +219,7 @@ func (t *chatActionTurn) card(ctx context.Context) map[string]any {
 	}
 	var service, window, cluster, namespace string
 	if st := stateTurnFrom(ctx); st != nil {
-		w := chatStateWireOf(st.st.ctx, chatStateNow())
+		w := chatStateWireOf(st.st.ctx, chatStateNow(), st.loc)
 		service, cluster = w.Service, w.Cluster
 		if w.Window != nil {
 			window = w.Window.Label

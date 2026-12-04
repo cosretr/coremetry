@@ -368,7 +368,7 @@ func TestWrapCodeReadHandlers(t *testing.T) {
 // yazar (TTL tazelenir); code-lock tur başına bir kez; ipucu yalnız sıkılaştırır.
 func TestCodeStickyContextState(t *testing.T) {
 	c := ChatContext{CodeSticky: true}
-	if !c.Empty() || chatContextChipTR(c) != "" || chatContextPreambleTR(c) != "" || len(contextToolView(c)) != 0 {
+	if !c.Empty() || chatContextChipTR(c, nil) != "" || chatContextPreambleTR(c) != "" || len(contextToolView(c)) != 0 {
 		t.Fatal("yapışkan işaret çalışma kümesi gibi görünüyor")
 	}
 	cl, err := clearContextFields(ChatContext{Service: "payments", CodeSticky: true}, nil)

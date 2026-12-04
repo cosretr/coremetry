@@ -168,7 +168,7 @@ func (s *Server) chatInvestigate(ctx context.Context, emit func(string, any), in
 		}{in.Service, pack.WallMs, len(digest), pack.Steps})
 		x.noteStep(map[string]any{"tool": evidencePackTool, "args": string(pa), "i": -1}, time.Now())
 	}
-	stateTurnFrom(ctx).noteFacts(investigateFacts(in.Service, stateWindowLabel(in.State), pack.Digest.RED))
+	stateTurnFrom(ctx).noteFacts(investigateFacts(in.Service, stateWindowLabel(in.State, chatLoc(ctx)), pack.Digest.RED))
 	evalConvFrom(ctx).notePack(pack.Steps, digest)
 	return conv, append(tools, evidencePackTool)
 }

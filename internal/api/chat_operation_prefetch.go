@@ -723,7 +723,7 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 				sugg[i] = op + " operasyonuna bak"
 			}
 			emit("answer", map[string]any{
-				"text":        fmt.Sprintf("Mesajınız %d operasyonla eşleşti; hangisine bakayım?", len(m.Ops)),
+				"text":        fmt.Sprintf("%s %d operasyonla eşleşti; hangisine bakayım?", opMatchSubjectTR(stateTurnFrom(ctx).addressSiz()), len(m.Ops)), // v0.10.2550 — hitap
 				"exchangeId":  copilot.MetaFromContext(ctx).ExchangeID,
 				"suggestions": sugg,
 			})
@@ -1036,4 +1036,12 @@ func (s *Server) endpointDrillPhase(pctx context.Context, emit func(string, any)
 		p.EndpointExceptions = opEndpointExceptionsFrom(r.rows)
 	}
 	emitGuidedStepResult(emit, en, opEndpointExTool, renderEndpointExceptionsTR(p.EndpointExceptions, p.EndpointExceptionsErr), r.err)
+}
+
+// opMatchSubjectTR — SAF (v0.10.2550): çok eşleşme cümlesinin öznesi, konuşmanın hitabıyla.
+func opMatchSubjectTR(siz bool) string {
+	if siz {
+		return "Mesajınız"
+	}
+	return "Mesajın"
 }

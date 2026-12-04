@@ -326,7 +326,7 @@ func guidedSuggestions(route guidedRoute) []string {
 		return nil
 	case guidedTopErrorServices, guidedMyTopErrors, guidedTeamTopErrors: // v0.10.1256 — ikinci adım: operasyonlar (v0.10.1402: adı geçen takım)
 		if out := topErrorFollowups(route.TeamServices); len(out) > 0 {
-			return out
+			return rankSuggestions(route, out) // v0.10.2550 — takım kapsamı varsayılansa önce "Tüm filoda…"
 		}
 		if t := strings.TrimSpace(route.Team); route.Intent == guidedTeamTopErrors && t != "" {
 			return []string{t + " takımının exception'ları?"} // v0.10.1402 — aynı takımda kal

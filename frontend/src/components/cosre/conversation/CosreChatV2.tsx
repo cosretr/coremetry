@@ -86,8 +86,8 @@ import { briefingView } from './briefingView';
 import { useOpenTeamServices } from './useOpenTeamServices';
 import type { BriefingLineRef } from './BriefingFeed';
 import { Button } from '@/components/shadcn/button';
-import { Badge } from '@/components/shadcn/badge';
-import { convStateLine, latestConvState, withStateEcho } from './convState';
+import { convStateLine, convWindow, latestConvState, withStateEcho, withWindowDrop } from './convState';
+import { withConversationItems, type ContextKey } from '@/components/ai/chatContextScope';
 import { useBusinessCodeLabel } from '@/components/coremetry/BusinessCode';
 import { CosreSheet } from './CosreSheet';
 import { CosrePageLayout } from '../page/CosrePageLayout';
@@ -136,7 +136,13 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   const convState = useMemo(() => latestConvState(messages), [messages]);
   const stateChName = useBusinessCodeLabel('channel', convState?.channelCode); // v0.10.2525 — iş kodları sözlüğü
   const stateFnName = useBusinessCodeLabel('function', convState?.functionCode);
-  const stateLine = convStateLine(convState, { channel: stateChName, function: stateFnName });
+  // v0.10.2550 — tek pencere göstergesi: konuşmanın açık penceresi ve kapsamı bağlam şeridinde
+  // (eski ayrı "Konuşma bağlamı" satırı kalktı). ✕ ile düşen pencere: sonraki istek statePatch taşır.
+  const scopeLine = convStateLine(convState, { channel: stateChName, function: stateFnName }, { noWindow: true });
+  const convWin = convWindow(convState);
+  const [convWinOff, setConvWinOff] = useState<string | null>(null);
+  const convWinShown = convWin && convWin.key !== convWinOff ? convWin : null;
+  const dropWindow = !!convWin && convWin.key === convWinOff;
   // v0.10.1664 (B6) — taslak konuşmanın yuvasında (v1 ile aynı anahtar).
   const composer = useCosreComposerInput(conv.conversationId, ask.page, ask.chipTrace);
   // v2 karşılaması (mockup B, 2026-10-31): hata hapı yok → selam isteği de yok; takım tek kapsam.
@@ -164,16 +170,16 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
     ctxOverride: ask.ctxOverride, setCtxOverride: ask.setCtxOverride, // v0.10.2536
   });
   const ignoredSent = useRef(new Set<string>()); // v0.10.2364 (I4) — suggestion_ignored alışveriş başına bir kez
-  const live = useRef({ ask, codeLocked, busy, sendMessage, stop, pinBottom, prefill: composer.prefill, turns, explainCtx, conv, teamScope, convState });
-  live.current = { ask, codeLocked, busy, sendMessage, stop, pinBottom, prefill: composer.prefill, turns, explainCtx, conv, teamScope, convState };
+  const live = useRef({ ask, codeLocked, busy, sendMessage, stop, pinBottom, prefill: composer.prefill, turns, explainCtx, conv, teamScope, convState, dropWindow });
+  live.current = { ask, codeLocked, busy, sendMessage, stop, pinBottom, prefill: composer.prefill, turns, explainCtx, conv, teamScope, convState, dropWindow };
   /** Gönderimin `context`i — v1 useChatThread.send ile aynı katmanlar. */
   const contextFor = (q: string, so: ChatSendOpts | undefined, base: readonly ChatTurn[]) => {
     const c = live.current;
     const { explain, subject, ...scope } = c.explainCtx.resolve(base);
     // v0.10.1725 — bu tarayıcıda seçilen takım (karşılama / "Takımını seç" deposu) sunucu kapsamını çözer.
     const picked = c.teamScope.picked;
-    return withStateEcho(withTeamPick(cosreRequestContext({ ...c.ask.reqCtx, ...scope }, { profile: c.ask.profile, deep: c.ask.deep, code: c.ask.code }, q, so, c.codeLocked,
-      { conversation: c.conv.idRef.current, wikiRefs: prevWikiRefs(base), explain, subject }), picked ? { userTeam: picked } : undefined), c.convState);
+    return withWindowDrop(withStateEcho(withTeamPick(cosreRequestContext({ ...c.ask.reqCtx, ...scope }, { profile: c.ask.profile, deep: c.ask.deep, code: c.ask.code }, q, so, c.codeLocked,
+      { conversation: c.conv.idRef.current, wikiRefs: prevWikiRefs(base), explain, subject }), picked ? { userTeam: picked } : undefined), c.convState), c.dropWindow);
   };
   // v0.10.1716 (brifing dilim 7) — "Sor" satırının ref'i; YALNIZ sonraki
   // gönderim taşır (context.briefingId + briefingLine), sonra düşer.
@@ -512,6 +518,13 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   const starters = useMemo(() => buildPageStarters(ask.page, tCosre), [ask.page]);
 
   // v0.10.1785 — gövde TEK yerde; Sheet ve /cosre sayfası aynı düğümleri sarar.
+  // v0.10.2550 — bağlam şeridi: konuşma penceresi + kapsam + etiketli ekran aralığı (chatContextScope.withConversationItems).
+  const stripItems = withConversationItems(explainCtx.ctxItems, ask.reqCtx,
+    messages.length > 0 ? { windowLabel: convWinShown?.label ?? '', scopeLine } : null, Date.now());
+  const removeStripItem = (k: ContextKey) => {
+    if (k === 'conv') { setConvWinOff(convWin?.key ?? null); return; }
+    explainCtx.removeCtx(k);
+  };
   const bodyNode = (<>
       {/* v0.10.1672 (B7) — etkin açıklama turu bir trace ve sayfa canlı bağlamını
           yayınlıyorsa şerit (v1 ile aynı yer: başlığın altı). */}
@@ -546,14 +559,8 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
       </div>
       <ChatNotices online={online} saveFailed={conv.saveFailed} saving={conv.saving} onRetrySave={conv.retrySave} />
       <CosreComposerForm input={composer} ask={ask} busy={busy} stop={() => void stop()} codeLocked={codeLocked}
-        ctxItems={explainCtx.ctxItems} onRemoveCtx={explainCtx.removeCtx} submit={submit} segmented
-        scopeRow={messages.length === 0 ? <CosreTeamScopeChip scope={teamScope} />
-          : stateLine ? (
-            <Badge variant="secondary" className="h-6 max-w-full gap-1 px-2 font-normal" data-cosre-state="" title={T.stateLineTitle}>
-              <span className="text-muted-foreground">{T.stateLineLabel}:</span>
-              <span className="truncate">{stateLine}</span>
-            </Badge>
-          ) : undefined} />
+        ctxItems={stripItems} onRemoveCtx={removeStripItem} submit={submit} segmented
+        scopeRow={messages.length === 0 ? <CosreTeamScopeChip scope={teamScope} /> : undefined} />
   </>);
 
   if (isPage) {

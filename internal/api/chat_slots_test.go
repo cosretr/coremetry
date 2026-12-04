@@ -560,7 +560,7 @@ func TestArgFillOffByteIdentical(t *testing.T) {
 		t.Fatal("durumsuz tur istem satırı yazmaz")
 	}
 	st := &chatStateTurn{st: &chatContextState{ctx: prev}}
-	if st.promptLine() != chatStateLineTR(prev) {
+	if st.promptLine() != chatStateLineTR(prev, st.loc) {
 		t.Fatal("slotLine boşken istem satırı eskisiyle aynı")
 	}
 	// Kapı: ayar off → kapalı; v2 işaretsiz → kapalı; varsayılan → açık.

@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
-	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 const topErrorRows = 10
@@ -61,7 +60,7 @@ func renderTopErrorsTR(title string, rows []chstore.ErrorRank, rangeS int64, nou
 
 func (s *Server) guidedTopErrorServicesFleet(ctx context.Context, emit func(string, any), from, to time.Time) (string, string, []chstore.ErrorRank, error) {
 	n := emitGuidedStep(emit, "top_error_services", `{"scope":"fleet"}`)
-	rows, err := s.store.TopErrorServices(ctx, from, to, nil, topErrorRows)
+	rows, err := s.topErrorRows(ctx, from, to, nil, topErrorRows)
 	ev := ""
 	if err == nil {
 		ev = renderTopErrorsTR("Filoda en hatalı servisler", rows, int64(to.Sub(from).Seconds()), "servis")
@@ -95,7 +94,7 @@ func (s *Server) guidedTeamTopErrorsBundle(ctx context.Context, emit func(string
 		return "", "", errors.New("team_top_errors: takım adı boş")
 	}
 	nResolve := emitGuidedStep(emit, "resolve_team_services", `{"team":`+jsonStr(team)+`}`)
-	svcs, _, err := mcptools.ReadTeamServiceNames(ctx, s.mcpDeps(), team)
+	svcs, _, err := s.teamReads().Names(ctx, team) // v0.10.2550 — okuma yüzü (üretimde mcptools.ReadTeamServiceNames; testte sahte)
 	if err != nil {
 		emitGuidedStepResult(emit, nResolve, "resolve_team_services", "", err)
 		return "", "", err
@@ -109,7 +108,7 @@ func (s *Server) guidedTeamTopErrorsBundle(ctx context.Context, emit func(string
 	emitGuidedStepResult(emit, nResolve, "resolve_team_services",
 		fmt.Sprintf("%q takımına eşleşen servisler (%d):\n- %s\n", team, len(svcs), strings.Join(svcs, "\n- ")), nil)
 	n := emitGuidedStep(emit, "top_error_services", fmt.Sprintf(`{"team":%s,"teamServices":%d}`, jsonStr(team), len(svcs)))
-	rows, err := s.store.TopErrorServices(ctx, from, to, svcs, topErrorRows)
+	rows, err := s.topErrorRows(ctx, from, to, svcs, topErrorRows)
 	if err != nil {
 		emitGuidedStepResult(emit, n, "top_error_services", "", err)
 		return "", "", err
@@ -117,6 +116,10 @@ func (s *Server) guidedTeamTopErrorsBundle(ctx context.Context, emit func(string
 	ev := renderTopErrorsTR(team+" takımının en hatalı servisleri", rows, rangeS, "servis")
 	emitGuidedStepResult(emit, n, "top_error_services", ev, nil)
 	route.TeamServices = errorRankNames(rows) // takip çipleri için sıralı
+	if route.TeamDefault {                    // v0.10.2550 — kapsam kullanıcının takımından: model bunu söylesin
+		ev = fmt.Sprintf("Kapsam: kullanıcının takım kapsamı (%s); soru filoyu açıkça istemedi. Filo geneli ayrı bir sonraki adım.\n", team) + ev
+	}
+	ev += s.rankTail(ctx, route, rows, team, from, to, rangeS) // v0.10.2550 — v2 sıralama tablosu (v1: "")
 	return ev, fmt.Sprintf("takım: %s — servis hata sıralaması (service_summary_5m)", team), nil
 }
 

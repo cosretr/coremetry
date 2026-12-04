@@ -1,0 +1,60 @@
+data: {"messageId":"<messageId>","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"data":{"i":1,"label":"pencere: 03.12 22:37'de bitiyor"},"id":"s1","type":"data-step"}
+
+data: {"data":{"i":2,"label":"ekran bağlamı: 03.12 18:37 → 03.12 22:37"},"id":"s2","type":"data-step"}
+
+data: {"data":{"count":8,"reason":"team","services":["svc-01","svc-02","svc-03","svc-04","svc-05","svc-06","svc-07","svc-08"],"team":"team-orion","unscoped":false},"id":"scope","type":"data-scope"}
+
+data: {"data":{"i":3,"label":"araştırma bütçesi: 8 araç · 5 tur"},"id":"s3","type":"data-step"}
+
+data: {"data":{"executed":0,"exhausted":false,"maxCalls":8,"maxRounds":5,"roundsUsed":0,"skipped":0,"slotsUsed":0},"id":"budget","type":"data-budget"}
+
+data: {"data":{"context":"Servisler sayfasındasın, 03.12 18:37 → 03.12 22:37 aralığına bakıyorsun.","text":"Araçları çalıştırıyorum…"},"id":"n1","type":"data-narration"}
+
+data: {"dynamic":true,"toolCallId":"s4","toolName":"top_errors","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"args":{"breakdown":"services","range_s":14400},"argsText":"{\"breakdown\":\"services\",\"range_s\":14400}"},"toolCallId":"s4","toolName":"top_errors","type":"tool-input-available"}
+
+data: {"dynamic":true,"toolCallId":"s5","toolName":"resolve_team_services","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"argsText":"{\"team\":\"team-orion\"}"},"toolCallId":"s5","toolName":"resolve_team_services","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":121,"ok":true,"preview":"\"team-orion\" takımına eşleşen servisler (8):\n- svc-01\n- svc-02\n- svc-03\n- svc-04\n- svc-05\n- svc-06\n- svc-07\n- svc-08\n","truncated":false},"toolCallId":"s5","type":"tool-output-available"}
+
+data: {"data":{"bytes":121,"kind":"text","ok":true,"text":"\"team-orion\" takımına eşleşen servisler (8):\n- svc-01\n- svc-02\n- svc-03\n- svc-04\n- svc-05\n- svc-06\n- svc-07\n- svc-08\n","tool":"resolve_team_services"},"id":"s5","type":"data-tool-result"}
+
+data: {"dynamic":true,"toolCallId":"s6","toolName":"top_error_services","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"argsText":"{\"team\":\"team-orion\",\"teamServices\":8}"},"toolCallId":"s6","toolName":"top_error_services","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":446,"ok":true,"preview":"team-orion takımının en hatalı servisleri (son 4sa, hata sayısına göre, ilk 8 servis):\n- svc-01: 60000 hata / 200000 istek (%30.00)\n- svc-02: 30000 hata / 100000 istek (%30.00)\n- svc-03: 20000 hata / 66666 istek (%30.00)\n- svc-04: 15000 hata / 50000 istek (%30.00)\n- svc-05: 12000 hata / 24000 istek (%50.00)\n- svc-06: 10000 hata / 33333 istek (%30.00)\n- svc-07: 8571 hata / 28571 istek (%30.00)\n- svc-08: 7500 hata / 25000 istek (%30.00)\n","truncated":false},"toolCallId":"s6","type":"tool-output-available"}
+
+data: {"data":{"bytes":446,"kind":"text","ok":true,"text":"team-orion takımının en hatalı servisleri (son 4sa, hata sayısına göre, ilk 8 servis):\n- svc-01: 60000 hata / 200000 istek (%30.00)\n- svc-02: 30000 hata / 100000 istek (%30.00)\n- svc-03: 20000 hata / 66666 istek (%30.00)\n- svc-04: 15000 hata / 50000 istek (%30.00)\n- svc-05: 12000 hata / 24000 istek (%50.00)\n- svc-06: 10000 hata / 33333 istek (%30.00)\n- svc-07: 8571 hata / 28571 istek (%30.00)\n- svc-08: 7500 hata / 25000 istek (%30.00)\n","tool":"top_error_services"},"id":"s6","type":"data-tool-result"}
+
+data: {"dynamic":true,"output":{"bytes":1371,"ctxApplied":{"rangeS":14400},"durationMs":0,"ok":true,"preview":"{\"tool\":\"top_errors\",\"view\":\"services\",\"team\":\"team-orion\",\"window_s\":14400,\"sources\":\"takım: team-orion — servis hata sıralaması (service_summary_5m)\",\"server_tail\":\"Sıralama (sunucu hesabı): kapsam: team-orion takımının servisleri (takım kapsamın) · pencere: 03.12 18:37 → 03.12 22:37 (Europe/Istanbul) · oranca en kötü: svc-05 %50.00 (12,000 hata / 24,000 istek) · hata sayısında ilk: svc-01 60,000 hata (%30.00).\\nSUNUCU EKİ (cevabın ALTINA deterministik eklenir, sen YAZMA): team-orion takımının servisleri (takım kapsamın) için sıralama tablosu (servis · hata oranı · hata · istek · p99). Tabloyu ve satırlarını TEKRAR YAZMA; yalnız 1–2 cümle yorum yaz ve kapsamı (team-orion takımının servisleri (takım kapsamın)) söyle.\\n\",\"evidence\":\"Kapsam: kullanıcının takım kapsamı (team-orion); soru filoyu açıkça istemedi. Filo geneli ayrı bir sonraki adım.\\nteam-orion takımının en hatalı servisleri (son 4sa, hata sayısına göre, ilk 8 servis):\\n- svc-01: 60000 hata / 200000 istek (%30.00)\\n- svc-02: 30000 hata / 100000 istek (%30.00)\\n- svc-03: 20000 hata / 66666 istek (%30.00)\\n- svc-04: 15000 hata / 50000 istek (%30.00)\\n- svc-05: 12000 hata / 24000 istek (%50.00)\\n- svc-06: 10000 hata / 33333 istek (%30.00)\\n- svc-07: 8571 hata / 28571 istek (%30.00)\\n- svc-08: 7500 hata / 25000 istek (%30.00)\"}","truncated":false},"toolCallId":"s4","type":"tool-output-available"}
+
+data: {"data":{"bytes":1371,"duration_ms":0,"kind":"text","ok":true,"text":"{\"tool\":\"top_errors\",\"view\":\"services\",\"team\":\"team-orion\",\"window_s\":14400,\"sources\":\"takım: team-orion — servis hata sıralaması (service_summary_5m)\",\"server_tail\":\"Sıralama (sunucu hesabı): kapsam: team-orion takımının servisleri (takım kapsamın) · pencere: 03.12 18:37 → 03.12 22:37 (Europe/Istanbul) · oranca en kötü: svc-05 %50.00 (12,000 hata / 24,000 istek) · hata sayısında ilk: svc-01 60,000 hata (%30.00).\\nSUNUCU EKİ (cevabın ALTINA deterministik eklenir, sen YAZMA): team-orion takımının servisleri (takım kapsamın) için sıralama tablosu (servis · hata oranı · hata · istek · p99). Tabloyu ve satırlarını TEKRAR YAZMA; yalnız 1–2 cümle yorum yaz ve kapsamı (team-orion takımının servisleri (takım kapsamın)) söyle.\\n\",\"evidence\":\"Kapsam: kullanıcının takım kapsamı (team-orion); soru filoyu açıkça istemedi. Filo geneli ayrı bir sonraki adım.\\nteam-orion takımının en hatalı servisleri (son 4sa, hata sayısına göre, ilk 8 servis):\\n- svc-01: 60000 hata / 200000 istek (%30.00)\\n- svc-02: 30000 hata / 100000 istek (%30.00)\\n- svc-03: 20000 hata / 66666 istek (%30.00)\\n- svc-04: 15000 hata / 50000 istek (%30.00)\\n- svc-05: 12000 hata / 24000 istek (%50.00)\\n- svc-06: 10000 hata / 33333 istek (%30.00)\\n- svc-07: 8571 hata / 28571 istek (%30.00)\\n- svc-08: 7500 hata / 25000 istek (%30.00)\"}","tool":"top_errors"},"id":"s4","type":"data-tool-result"}
+
+data: {"id":"t1","type":"text-start"}
+
+data: {"delta":"Model bu turda cevabı tamamlayamadı; aşağıdaki bölümler okunan veriden sunucu tarafından yazıldı (model yorumu yok).\n\n**En çok hata veren servisler** — team-orion takımının servisleri (takım kapsamın), 03.12 18:37 → 03.12 22:37; hata sayısına göre ilk 8 servis içinde hata oranına göre:\n\n| Servis | Hata oranı | Hata | İstek | p99 |\n| --- | ---: | ---: | ---: | ---: |\n| svc-05 | **%50.00** | 12,000 | 24,000 | 600 ms |\n| svc-03 | **%30.00** | 20,000 | 66,666 | 400 ms |\n| svc-06 | **%30.00** | 10,000 | 33,333 | 700 ms |\n| svc-01 | **%30.00** | **60,000** | 200,000 | 200 ms |\n| svc-02 | **%30.00** | 30,000 | 100,000 | 300 ms |\n\n+3 servis daha bu sıralamada. Tümü: [Servisler · team-orion](/services?ownerTeam=team-orion)","id":"t1","type":"text-delta"}
+
+data: {"id":"t1","type":"text-end"}
+
+data: {"data":{"suggestions":["Tüm filoda en hatalı servisler?","svc-01 en hatalı operasyonları?","svc-02 en hatalı operasyonları?"]},"id":"followups","type":"data-followups"}
+
+data: {"messageMetadata":{"exchangeId":"<exchangeId>"},"type":"message-metadata"}
+
+data: {"data":{"calls":1,"elapsed_ms":0,"reason":"error","rounds":2},"id":"stop","type":"data-stop"}
+
+data: {"data":{"address":"sen","updatedAt":0,"window":{"label":"son 4 saat","rangeS":14400}},"id":"state","type":"data-state"}
+
+data: {"type":"finish-step"}
+
+data: {"finishReason":"error","type":"finish"}
+
+data: [DONE]
+

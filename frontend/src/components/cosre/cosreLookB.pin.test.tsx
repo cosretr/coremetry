@@ -91,7 +91,7 @@ describe('CoSRE v2 görünüm turu B (1730)', () => {
   });
 
   it('v2 composer segmented verir; bağlam çipleri composer altında (ChatContextBar)', () => {
-    expect(read('components/cosre/conversation/CosreChatV2.tsx')).toMatch(/onRemoveCtx=\{explainCtx\.removeCtx\} submit=\{submit\} segmented/);
+    expect(read('components/cosre/conversation/CosreChatV2.tsx')).toMatch(/onRemoveCtx=\{removeStripItem\} submit=\{submit\} segmented/); // v0.10.2550 — şerit: konuşma penceresi + açıklama bağlamı (removeStripItem → explainCtx.removeCtx)
     const form = read('components/CopilotChat.tsx');
     const f = form.slice(form.indexOf('export function CosreComposerForm'));
     expect(f.indexOf('<ChatContextBar')).toBeGreaterThan(f.indexOf('<ChatComposer'));

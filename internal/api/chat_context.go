@@ -443,7 +443,7 @@ func chatContextPreambleTR(c ChatContext) string {
 }
 
 // chatContextChipTR — operatöre görünen özet.
-func chatContextChipTR(c ChatContext) string {
+func chatContextChipTR(c ChatContext, loc *time.Location) string {
 	if c.Empty() {
 		return ""
 	}
@@ -454,7 +454,7 @@ func chatContextChipTR(c ChatContext) string {
 		}
 	}
 	if c.RangeS > 0 {
-		parts = append(parts, stateWindowLabel(c)) // v0.10.2480 (E) — geçmişte biten pencere "son N" değil
+		parts = append(parts, stateWindowLabel(c, loc)) // v0.10.2480 (E) — geçmişte biten pencere "son N" değil
 	}
 	if c.ErrorsOnly {
 		parts = append(parts, "yalnız hatalı")

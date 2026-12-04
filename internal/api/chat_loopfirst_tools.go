@@ -692,6 +692,9 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 		loc = time.UTC
 	}
 	route := c.Route
+	if p := v2LoopPlanFrom(ctx); p != nil && c.Tool == mcptools.LFTopErrorsName { // v0.10.2550 — takım kapsamı sıralamaya (chat_rank_tail.go)
+		route = rankScopeRoute(route, p.Scope, p.FleetAsked)
+	}
 	if c.Baseline != "" {
 		route.Windows = lfCompareWindows(c.Baseline, from, to, c.RangeS, loc)
 	}

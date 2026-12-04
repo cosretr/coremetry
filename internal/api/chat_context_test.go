@@ -54,7 +54,7 @@ func TestApplyAndClearContextPatch(t *testing.T) {
 }
 
 func TestContextPreambleChipKey(t *testing.T) {
-	if chatContextPreambleTR(ChatContext{}) != "" || chatContextChipTR(ChatContext{}) != "" {
+	if chatContextPreambleTR(ChatContext{}) != "" || chatContextChipTR(ChatContext{}, nil) != "" {
 		t.Fatal("boş bağlam boş dize")
 	}
 	c := ChatContext{Namespace: "shop", Service: "checkout", RangeS: 3600, ErrorsOnly: true, SearchText: "gw", Filters: []chstore.FilterExpr{{Key: "server.address", Op: "=", Values: []string{"gw"}}}}
@@ -64,7 +64,7 @@ func TestContextPreambleChipKey(t *testing.T) {
 			t.Errorf("önsöz %q yok", want)
 		}
 	}
-	if chip := chatContextChipTR(c); !strings.Contains(chip, "shop · checkout") || !strings.Contains(chip, "yalnız hatalı") {
+	if chip := chatContextChipTR(c, nil); !strings.Contains(chip, "shop · checkout") || !strings.Contains(chip, "yalnız hatalı") {
 		t.Errorf("çip: %s", chip)
 	}
 	if chatContextKey("u1", "") != "copilot:ctx:u1:_" || chatContextKey("u1", "c9") != "copilot:ctx:u1:c9" {

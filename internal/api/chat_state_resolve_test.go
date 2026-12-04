@@ -209,13 +209,13 @@ func TestLedgerFacts(t *testing.T) {
 	if len(got) != 3 || got[0].Name != "error_rate" || got[1].Name != "p99_ms" || got[1].Unit != "ms" || got[2].Name != "red.rps" {
 		t.Fatalf("olgular: %+v", got)
 	}
-	line := chatStateLineTR(ChatContext{RangeS: 3600, RangeExplicit: true, WinLabel: "bu sabah", Env: "prod", Address: addressSiz, Ledger: got})
+	line := chatStateLineTR(ChatContext{RangeS: 3600, RangeExplicit: true, WinLabel: "bu sabah", Env: "prod", Address: addressSiz, Ledger: got}, nil)
 	for _, want := range []string{"KONUŞMA DURUMU", "- pencere: bu sabah", "- ortam: prod", "hitap: siz", "p99_ms=812 ms", "ÖNCEKİ TURUN OLGULARI"} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("durum satırında %q yok:\n%s", want, line)
 		}
 	}
-	if chatStateLineTR(ChatContext{Service: "checkout"}) != "" {
+	if chatStateLineTR(ChatContext{Service: "checkout"}, nil) != "" {
 		t.Fatal("yalnız servis (önsözde zaten var) blok üretmemeli")
 	}
 }

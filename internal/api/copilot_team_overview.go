@@ -128,6 +128,8 @@ type teamBundleReads struct {
 	Summary    func(ctx context.Context, team string, svcs []string, env string, from, to time.Time) teamSummary
 	Axis       func(ctx context.Context, team string) string
 	Exceptions func(ctx context.Context, env string, in teamExcInput, from, to time.Time, max int) teamExcView
+	// Top — v0.10.2550: hata sıralaması (yalnız seam; nil = depo, topErrorRows).
+	Top func(ctx context.Context, from, to time.Time, svcs []string, limit int) ([]chstore.ErrorRank, error)
 }
 
 // teamBundleReadsSeam — yalnız test; nil = depo.

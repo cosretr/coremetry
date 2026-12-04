@@ -80,7 +80,8 @@ func TestEntityPickQuestion(t *testing.T) {
 	if _, ok := entityPickQuestion("soru", nil); ok {
 		t.Error("seçeneksiz kart olmamalı")
 	}
-	if !strings.Contains(entityNearAskTR("ordrs-api", []string{"orders-api"}), "orders-api servisini mi") {
+	if !strings.Contains(entityNearAskTR("ordrs-api", []string{"orders-api"}, false), "orders-api servisini mi kastettin?") ||
+		!strings.Contains(entityNearAskTR("ordrs-api", nil, true), "birini mi kastettiniz?") {
 		t.Error("tek aday cümlesi")
 	}
 }

@@ -159,9 +159,19 @@ func (s *Server) readUserScopeTeam(ctx context.Context, in *userScopeInput, uid 
 	}
 }
 
+// userScopeServicesSeam — yalnız test: takım → sahip olunan servisler (nil = depo).
+var userScopeServicesSeam func(team string) []string
+
 // readUserScopeServices — takım → sahip olunan servisler (ownerTeam VEYA sreTeam).
 func (s *Server) readUserScopeServices(ctx context.Context, in *userScopeInput) {
-	if in.UserID == "" || in.LookupErr != nil || strings.TrimSpace(in.Team) == "" || s.store == nil {
+	if in.UserID == "" || in.LookupErr != nil || strings.TrimSpace(in.Team) == "" {
+		return
+	}
+	if userScopeServicesSeam != nil { // v0.10.2550 — yalnız test (gerçek handler, depo yok)
+		in.TeamServices = userScopeServicesSeam(strings.TrimSpace(in.Team))
+		return
+	}
+	if s.store == nil {
 		return
 	}
 	mds, err := s.store.ListServiceMetadata(ctx)
@@ -236,6 +246,10 @@ type v2LoopPlan struct {
 	// LoopFirst — v0.10.2497 (loop-first audit dilim 3, chat_loop_first.go):
 	// döngü-önce turun plan işareti; nil = kip kapalı (zincir bayt aynı).
 	LoopFirst *loopFirstStep
+	// FleetAsked — v0.10.2550 (chat_rank_tail.go): soru kapsamı açıkça bırakıyor
+	// ("tüm servisler", "tüm filo", "filo geneli" — setClearPhrases); sıralama
+	// aracı takım kapsamına çevrilmez.
+	FleetAsked bool
 }
 
 func withV2LoopPlan(ctx context.Context, p *v2LoopPlan) context.Context {

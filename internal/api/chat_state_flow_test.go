@@ -224,7 +224,7 @@ func hasLabel(labels []string, sub string) bool {
 }
 
 func anchorChip(ms int64) string {
-	return "pencere: " + time.UnixMilli(ms).UTC().Format("2006-01-02 15:04 UTC") + "'de bitiyor"
+	return "pencere: " + clockStampTR(time.UnixMilli(ms), time.Now(), chatLocationNamed("Europe/Istanbul", 0)) + "'de bitiyor" // v0.10.2550 — yerel saat (isteğin dilimi: referansCtx tz)
 }
 
 // referansLoop — kabul diyaloğunun sahte modeli: her soru için önce bir

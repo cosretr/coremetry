@@ -59,9 +59,6 @@ export const COSRE_V2_STRINGS = {
   endpointPickSummarize: 'Hepsini özetle',
   endpointPickSubmit: 'İncele',
   endpointPickSelected: '(seçili)',
-  // v0.10.2325 — konuşma bağlamı satırı (data-state; salt okunur).
-  stateLineLabel: 'Konuşma bağlamı',
-  stateLineTitle: 'CoSRE devam sorularında bu kapsamı kullanır; soruda başka servis ya da zaman yazarsan o geçerli olur.',
   // v0.10.2353 — onaylı aksiyon kartı (ActionCard; interaction-audit I5).
   actionNoteTitle: 'Probleme not ekle',
   actionShareTitle: 'Paylaşım bağlantısı',

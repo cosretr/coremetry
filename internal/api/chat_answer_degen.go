@@ -74,8 +74,8 @@ const (
 func chatLoopPreambles(screen ChatScreenContext, page, pinned *agentctx.PageContext, cc ChatContext) []string {
 	return []string{
 		screenContextPreambleTR(screen),
-		agentctx.PreambleTR(page, pinned), // v0.10.539 — sayfa bağlamı (pin önce)
-		chatContextPreambleTR(cc),         // v0.10.478 — aktif sohbet bağlamı
+		agentctx.PreambleTRIn(page, pinned, screen.Loc), // v0.10.539 — sayfa bağlamı (pin önce); v0.10.2550 — kullanıcının dilimi
+		chatContextPreambleTR(cc),                       // v0.10.478 — aktif sohbet bağlamı
 	}
 }
 

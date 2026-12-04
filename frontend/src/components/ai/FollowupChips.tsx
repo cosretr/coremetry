@@ -36,6 +36,9 @@ import { useNavigate } from 'react-router';
 import { safeAppPath } from '@/lib/safeAppPath';
 import { useChatLinkNewTab } from './chatLinkTarget';
 
+/** Cevap başına en çok soru çipi (sunucu nextStepMax ile aynı). */
+const FOLLOWUP_MAX = 3;
+
 export interface FollowupChipsProps {
   followups?: ChatFollowup[];
   suggestions?: string[];
@@ -137,7 +140,10 @@ export function FollowupChips({ followups, suggestions, fallback, exchangeId, di
   // v0.10.1406 — "Kodu da incele" (kind 'code') EK çiptir: açıklama turunun özne
   // çiplerinin ("Bu neden oluyor?" …) yerine geçmez, önlerine eklenir. Yalnız
   // kod çipi varsa aşağıdaki öneri/statik listesi de çizilir.
-  const extra = followups?.filter(f => f.kind === 'code') ?? [];
+  // v0.10.2550 — öneri kabul çipi (kind 'offer', sunucu chat_offer_chip.go) de EK çiptir: modelin
+  // önerisini "evet" diye kabul eder; öneri / statik listenin ÖNÜNE çizilir, toplam 3 soru çipi.
+  const extra = followups?.filter(f => f.kind === 'code' || f.kind === 'offer') ?? [];
+  const offers = extra.filter(f => f.kind === 'offer').length;
   if (followups?.length && extra.length < followups.length) {
     const picked = followups.find(f => f.pick && f.kind === openPick && isServicePick(f));
     return (
@@ -157,7 +163,7 @@ export function FollowupChips({ followups, suggestions, fallback, exchangeId, di
   return (
     <>
       {extra.map(chip)}
-      {(server ? suggestions ?? [] : fallback).map(q => (
+      {(server ? suggestions ?? [] : fallback).slice(0, offers > 0 ? Math.max(0, FOLLOWUP_MAX - offers) : undefined).map(q => (
         <Chip key={q} pill disabled={disabled} onClick={() => { if (server) signal('guided'); onAsk(q); }}>↳ {q}</Chip>
       ))}
     </>

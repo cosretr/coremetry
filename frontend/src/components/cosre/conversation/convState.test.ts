@@ -1,7 +1,7 @@
 // convState.test.ts — v0.10.2325: konuşma bağlamı satırı ve yankı (SAF).
 import { describe, it, expect } from 'vitest';
 import type { CosreUIMessage } from '@/lib/cosre/resetReducer';
-import { convStateLine, latestConvState, withStateEcho } from './convState';
+import { convStateLine, convWindow, latestConvState, withStateEcho, withWindowDrop } from './convState';
 
 const msg = (role: 'user' | 'assistant', parts: unknown[]): CosreUIMessage => ({ id: Math.random().toString(36), role, parts } as unknown as CosreUIMessage);
 const st = (data: Record<string, unknown>) => ({ type: 'data-state', id: 'state', data });
@@ -30,5 +30,17 @@ describe('convState', () => {
   });
   it('v0.10.2356 — istemci IP yuvası satırda', () => {
     expect(convStateLine({ service: 'orders', clientIp: '198.51.100.7', updatedAt: 1 })).toBe('orders · istemci 198.51.100.7');
+  });
+});
+
+describe('v0.10.2550 — konuşmanın açık penceresi', () => {
+  it('yalnız explicit pencere çip olur; kapsam satırı pencere taşımaz', () => {
+    expect(convWindow({ window: { rangeS: 3600, label: 'son 1 saat' }, updatedAt: 1 })).toBeNull();
+    expect(convWindow({ window: { rangeS: 3600, label: 'son 1 saat', explicit: true }, updatedAt: 1 })).toEqual({ key: '3600:0:son 1 saat', label: 'son 1 saat' });
+    expect(convStateLine({ service: 'svc-a', env: 'prod', window: { rangeS: 3600, label: 'son 1 saat' }, updatedAt: 1 }, undefined, { noWindow: true })).toBe('svc-a · prod');
+  });
+  it('✕ ile düşen pencere: istek statePatch clear window taşır', () => {
+    expect(withWindowDrop({ a: 1 }, false)).toEqual({ a: 1 });
+    expect(withWindowDrop({ a: 1 }, true)).toEqual({ a: 1, statePatch: { clear: ['window'] } });
   });
 });

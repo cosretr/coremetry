@@ -263,7 +263,7 @@ func renderTeamExceptionsTR(v teamExcView) string {
 		b.WriteString(".\n")
 	default:
 		for i, l := range v.Ev.Groups {
-			b.WriteString(teamExcLineTR(i+1, l, v.Ev.at))
+			b.WriteString(teamExcLineTR(i+1, l, v.Ev.at, v.Ev.loc))
 		}
 		if v.Ev.More > 0 {
 			more := fmt.Sprintf("%d", v.Ev.More)
@@ -291,7 +291,7 @@ func renderTeamExceptionsTR(v teamExcView) string {
 }
 
 // teamExcLineTR — SAF: tek grup satırı (+ ilk iki grupta örnek mesaj).
-func teamExcLineTR(n int, l exGroupLine, at time.Time) string {
+func teamExcLineTR(n int, l exGroupLine, at time.Time, loc *time.Location) string {
 	var b strings.Builder
 	if l.Oracle {
 		fmt.Fprintf(&b, "%d. [teknik hata · Oracle] %s · %s", n, clipRunes(l.Code, exGroupCodeRunes), clipRunes(l.Operation, teamExcOpRunes))
@@ -311,9 +311,9 @@ func teamExcLineTR(n int, l exGroupLine, at time.Time) string {
 	if l.LastSeen > 0 {
 		ls := time.Unix(0, l.LastSeen).UTC()
 		if !at.IsZero() {
-			fmt.Fprintf(&b, " · son görülme %s önce (%s UTC)", fmtAgoTR(int64(at.Sub(ls)/time.Second)), ls.Format("01-02 15:04"))
+			fmt.Fprintf(&b, " · son görülme %s önce (%s)", fmtAgoTR(int64(at.Sub(ls)/time.Second)), exGroupStampTR(l.LastSeen, loc))
 		} else {
-			fmt.Fprintf(&b, " · son görülme %s UTC", ls.Format("01-02 15:04"))
+			fmt.Fprintf(&b, " · son görülme %s", exGroupStampTR(l.LastSeen, loc))
 		}
 	}
 	if l.Oracle && l.HourKnown {
@@ -397,7 +397,7 @@ func (s *Server) readTeamExceptions(ctx context.Context, env string, in teamExcI
 		view.PageHref = h
 	}
 	if len(svcs) == 0 {
-		view.Ev = exceptionGroupsEvidence{Groups: []exGroupLine{}, LookbackS: int64(to.Sub(from) / time.Second), at: to}
+		view.Ev = exceptionGroupsEvidence{Groups: []exGroupLine{}, LookbackS: int64(to.Sub(from) / time.Second), at: to, loc: viewerLocFrom(ctx)}
 		return view
 	}
 	floor := effectiveDefaultFloor(currentExceptionTriage())

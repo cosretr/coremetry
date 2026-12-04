@@ -748,7 +748,8 @@ describe('bağlam şeridi seçicisi (v0.10.2536)', () => {
     expect((ctx.page as { timeRange?: unknown }).timeRange).toEqual({ preset: '1h' });
     expect(ctx.env).toBe('env-a');
 
-    const x = bar()!.querySelector<HTMLButtonElement>('button[aria-label="Son 1 saat bağlamını bu konuşmadan çıkar"]')!;
+    // v0.10.2550 — konuşma başlayınca ekran aralığı "Ekran:" etiketli (tek pencere göstergesi).
+    const x = bar()!.querySelector<HTMLButtonElement>('button[aria-label="Ekran: Son 1 saat bağlamını bu konuşmadan çıkar"]')!;
     await act(async () => { x.click(); });
     expect(bar()!.querySelector('[data-ctx-add][data-ctx-pick="range"]')).not.toBeNull();
     await typeAndSend('ya şimdi?');
@@ -758,6 +759,27 @@ describe('bağlam şeridi seçicisi (v0.10.2536)', () => {
     const clear = [...sheet()!.querySelectorAll('button')].find(b => b.textContent === 'Temizle')!;
     await act(async () => { clear.click(); });
     expect(bar()!.textContent).toContain('Son 3 saat');
+  });
+
+  // v0.10.2550 — tek pencere göstergesi: konuşmanın açık penceresi şeritte ("Konuşma: …"),
+  // ayrı "Konuşma bağlamı" satırı yok; ✕ → sonraki istek statePatch clear window taşır.
+  it('konuşma penceresi şeritte; ✕ ile düşer, sonraki istek pencereyi durumdan siler', async () => {
+    const STATE = 'data: {"data":{"service":"orders-api","env":"env-a","window":{"rangeS":3600,"label":"son 1 saat","explicit":true},"updatedAt":1},"id":"state","type":"data-state"}\n\n';
+    v2Body = cosreFixture('ui-stream-v1').replace('data: {"finishReason":"stop","type":"finish"}', STATE + 'data: {"finishReason":"stop","type":"finish"}');
+    await render({ defaultOpen: true }, SVC);
+    await typeAndSend('neden yavaş?');
+    await vi.waitFor(() => expect(bar()!.textContent).toContain('Konuşma: son 1 saat'));
+    expect(bar()!.textContent).toContain('Konuşma kapsamı: orders-api · env-a');
+    expect(bar()!.textContent).toContain('Ekran: Son 3 saat');
+    expect(document.querySelector('[data-cosre-state]')).toBeNull();
+    const x = bar()!.querySelector<HTMLButtonElement>('button[aria-label="Konuşma: son 1 saat bağlamını bu konuşmadan çıkar"]')!;
+    await act(async () => { x.click(); });
+    expect(bar()!.textContent).not.toContain('Konuşma: son 1 saat');
+    await typeAndSend('peki şimdi?');
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[0].body.context!.statePatch).toBeUndefined();
+    expect(calls[1].body.context!.statePatch).toEqual({ clear: ['window'] });
+    expect(calls[1].body.context!.rangeS).toBe(10800);
   });
 
   it('tam sayfa kipi: şerit seçici çiplerle çizilir; aralık çıkarılınca "+ Zaman aralığı"', async () => {

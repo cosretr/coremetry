@@ -22,8 +22,8 @@ import (
 // tek genel cümle alır — grup satırsız kalmasın.
 //
 // Alışverişin İLK anlatımı ekran bağlamı cümlesini (`context`) taşır: sayfa
-// bağlamından deterministik ("<x> servis sayfasındasınız, son 1 saate
-// bakıyorsunuz."). Bağlamsız / genel sayfada alan yazılmaz. Araçsız tur
+// bağlamından deterministik ("<x> servis sayfasındasın, son 1 saate
+// bakıyorsun."; v0.10.2550: hitap ve yerel saat). Bağlamsız / genel sayfada alan yazılmaz. Araçsız tur
 // (selamlaşma) anlatım üretmez, dolayısıyla bağlam satırı da çıkmaz.
 //
 // inline kipte geçici `status` YAZILMAZ (aynı cümle iki kez görünmesin);
@@ -129,12 +129,15 @@ func pageSubjectTR(p *agentctx.PageContext) (kind, name string) {
 }
 
 // rangeDativeTR — SAF: zaman aralığı → "son 1 saate" / "… aralığına"; yoksa "".
-func rangeDativeTR(r *agentctx.PageRange) string {
+// v0.10.2550 — mutlak aralık KULLANICININ diliminde (loc; chat_local_time.go):
+// bitişi şimdiye yakınsa "son N saat", geçmişte bitiyorsa yerel damgalar
+// ("03.12 18:37 → 03.12 22:37"; bugünse yalnız saat). Önceden her zaman UTC.
+func rangeDativeTR(r *agentctx.PageRange, now time.Time, loc *time.Location) string {
 	if r == nil {
 		return ""
 	}
 	if r.Preset == "custom" && r.FromMs > 0 && r.ToMs > r.FromMs {
-		return fmt.Sprintf("%s → %s UTC aralığına", time.UnixMilli(r.FromMs).UTC().Format("2006-01-02 15:04"), time.UnixMilli(r.ToMs).UTC().Format("2006-01-02 15:04"))
+		return pastWindowLabelTR((r.ToMs-r.FromMs)/1000, r.ToMs, now, chatLocOr(loc)) + " aralığına"
 	}
 	p := strings.TrimSpace(r.Preset)
 	if len(p) < 2 {
@@ -153,7 +156,9 @@ func rangeDativeTR(r *agentctx.PageRange) string {
 
 // pageContextLineTR — SAF: ekran bağlamı cümlesi. Bağlamsız ya da yalnız genel
 // sayfa (adı tabloda olmayan: ana sayfa, CoSRE, ayarlar) → "".
-func pageContextLineTR(p *agentctx.PageContext) string {
+// v0.10.2550 — hitap konuşmanın hitabıyla (varsayılan "sen"; siz=true →
+// "sayfasındasınız … bakıyorsunuz"); saat kullanıcının diliminde.
+func pageContextLineTR(p *agentctx.PageContext, now time.Time, loc *time.Location, siz bool) string {
 	if p == nil || p.Empty() {
 		return ""
 	}
@@ -161,19 +166,30 @@ func pageContextLineTR(p *agentctx.PageContext) string {
 	if !ok {
 		return ""
 	}
+	at, look := "sayfasındasın", "bakıyorsun"
+	if siz {
+		at, look = "sayfasındasınız", "bakıyorsunuz"
+	}
 	kind, name := pageSubjectTR(p)
 	var b strings.Builder
 	switch {
 	case name != "" && kind == label: // öznenin kendi sayfası: "<ad> servis sayfası"
-		fmt.Fprintf(&b, "%s %s sayfasındasınız", name, label)
+		fmt.Fprintf(&b, "%s %s %s", name, label, at)
 	case name != "":
-		fmt.Fprintf(&b, "%s sayfasındasınız (%s: %s)", label, kind, name)
+		fmt.Fprintf(&b, "%s %s (%s: %s)", label, at, kind, name)
 	default:
-		fmt.Fprintf(&b, "%s sayfasındasınız", label)
+		fmt.Fprintf(&b, "%s %s", label, at)
 	}
-	if rg := rangeDativeTR(p.TimeRange); rg != "" {
-		fmt.Fprintf(&b, ", %s bakıyorsunuz", rg)
+	if rg := rangeDativeTR(p.TimeRange, now, loc); rg != "" {
+		fmt.Fprintf(&b, ", %s %s", rg, look)
 	}
 	b.WriteString(".")
 	return b.String()
+}
+
+// addressSiz — v0.10.2550: konuşmanın hitabı "siz" mi (nil-güvenli; durum
+// kapalıyken ya da hitap boşken varsayılan "sen" → false). Hitap istemin 1.
+// kuralı ve kullanıcının kaydı (prefs.Addr) ile aynı alandan okunur.
+func (t *chatStateTurn) addressSiz() bool {
+	return t != nil && t.st != nil && t.st.ctx.Address == addressSiz
 }

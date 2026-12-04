@@ -35,7 +35,8 @@ export interface ContextBarPicker {
 
 type MenuKind = 'range' | 'env';
 
-function MenuChip({ kind, label, title, removeLabel, onRemove, picker, add }: {
+function MenuChip({ kind, label, title, removeLabel, onRemove, picker, add, stale }: {
+  stale?: boolean;
   kind: MenuKind;
   label: ReactNode;
   title: string;
@@ -56,6 +57,7 @@ function MenuChip({ kind, label, title, removeLabel, onRemove, picker, add }: {
     <>
       <Chip ref={ref} pill size="sm" title={title} onClick={() => setOpen(o => !o)} onKeyDown={onKeyDown}
         aria-haspopup="menu" aria-expanded={open} data-ctx-pick={kind} data-ctx-add={add ? '' : undefined}
+        data-ctx-stale={stale ? '' : undefined}
         onRemove={onRemove} removeLabel={removeLabel}>
         {label}<span className="cm-context-bar__caret" aria-hidden="true">▾</span>
       </Chip>
@@ -106,10 +108,13 @@ export function ChatContextBar({ items, onRemove, picker }: {
             : it.key === 'env' && envCount > 1 ? 'env' : null;
         if (picker && kind) {
           return (
-            <MenuChip key={it.key} kind={kind} label={it.label} picker={picker}
+            <MenuChip key={it.key} kind={kind} label={it.label} picker={picker} stale={it.stale}
               title={`${it.title} — ${tCosre(kind === 'range' ? 'cosre.ctx.changeRange' : 'cosre.ctx.changeEnv')}`}
               onRemove={() => onRemove(it.key)} removeLabel={removeLabel(it)} />
           );
+        }
+        if (it.fixed) { // v0.10.2550 — salt okunur (konuşma kapsamı)
+          return <Chip key={it.key} pill size="sm" title={it.title} data-ctx-key={it.key}>{it.label}</Chip>;
         }
         return (
           <Chip key={it.key} pill size="sm" title={it.title} onRemove={() => onRemove(it.key)}

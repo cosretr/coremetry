@@ -105,11 +105,16 @@ func entityPickQuestion(text string, names []string) (questionPayload, bool) {
 }
 
 // entityNearAskTR — SAF: düz metin soru (kartın Text'i ile aynı cümle).
-func entityNearAskTR(q string, near []string) string {
-	if len(near) == 1 {
-		return "“" + clipRunes(q, 60) + "” adında bir servis bulamadım; " + near[0] + " servisini mi kastettiniz?"
+// v0.10.2550 — hitap konuşmanın hitabıyla (varsayılan "sen"; siz=true → "kastettiniz").
+func entityNearAskTR(q string, near []string, siz bool) string {
+	verb := "kastettin"
+	if siz {
+		verb = "kastettiniz"
 	}
-	return "“" + clipRunes(q, 60) + "” adında bir servis bulamadım; şunlardan birini mi kastettiniz?"
+	if len(near) == 1 {
+		return "“" + clipRunes(q, 60) + "” adında bir servis bulamadım; " + near[0] + " servisini mi " + verb + "?"
+	}
+	return "“" + clipRunes(q, 60) + "” adında bir servis bulamadım; şunlardan birini mi " + verb + "?"
 }
 
 // v2EntityNearAsk — tarama adaysızken bulanık en yakın servisler. false →
@@ -126,7 +131,7 @@ func (s *Server) v2EntityNearAsk(ctx context.Context, emit func(string, any), ra
 	if len(near) == 0 {
 		return false
 	}
-	text := entityNearAskTR(q, near)
+	text := entityNearAskTR(q, near, stateTurnFrom(ctx).addressSiz())
 	chatExchangeFrom(ctx).noteRoute(string(guidedAskService))
 	emit("answer", map[string]any{"text": text, "suggestions": near})
 	if qp, ok := entityPickQuestion(text, near); ok {

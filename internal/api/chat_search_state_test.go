@@ -134,7 +134,7 @@ func TestNoteSearchTool(t *testing.T) {
 // data-state ve yankı clientIp taşır; yankı IP biçimine doğrulanır; durum satırı ≈60 B.
 func TestChatStateWireClientIP(t *testing.T) {
 	now := time.Date(2026, 11, 18, 14, 30, 0, 0, time.UTC)
-	w := chatStateWireOf(ChatContext{Service: "orders", ClientIP: "198.51.100.7"}, now)
+	w := chatStateWireOf(ChatContext{Service: "orders", ClientIP: "198.51.100.7"}, now, nil)
 	if w.ClientIP != "198.51.100.7" || stateWireEmpty(chatStateWire{ClientIP: "198.51.100.7"}) {
 		t.Fatalf("tel: %+v", w)
 	}
@@ -144,7 +144,7 @@ func TestChatStateWireClientIP(t *testing.T) {
 			t.Errorf("yankı %q → %q", in, e.ClientIP)
 		}
 	}
-	line := chatStateLineTR(ChatContext{ClientIP: "198.51.100.7"})
+	line := chatStateLineTR(ChatContext{ClientIP: "198.51.100.7"}, nil)
 	if !strings.Contains(line, "- istemci IP: 198.51.100.7") || len("\n- istemci IP: 198.51.100.7") > 60 {
 		t.Fatalf("durum satırı: %q", line)
 	}

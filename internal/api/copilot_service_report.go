@@ -546,7 +546,7 @@ func renderReportExceptionsTR(ex exceptionGroupsEvidence, env string) string {
 		fmt.Fprintf(&b, " · durum %s · %s", g.State, when)
 		if g.LastSeen > 0 && !ex.at.IsZero() {
 			ls := time.Unix(0, g.LastSeen).UTC()
-			fmt.Fprintf(&b, " · son görülme %s önce (%s UTC)", fmtAgoTR(int64(ex.at.Sub(ls)/time.Second)), ls.Format("01-02 15:04"))
+			fmt.Fprintf(&b, " · son görülme %s önce (%s)", fmtAgoTR(int64(ex.at.Sub(ls)/time.Second)), exGroupStampTR(g.LastSeen, ex.loc))
 		}
 		fmt.Fprintf(&b, " · toplam %s · %s · Exceptions: %s\n", fmtThousands(g.Occurrences), exGroupTrendTR(g), g.Href)
 		if i >= exGroupSampleGroups {

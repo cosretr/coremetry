@@ -178,20 +178,30 @@ func clipRunes(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-// brushTR — v0.10.1435: brush aralığı (UTC, saniyesiz).
-func brushTR(b *PageBrush) string {
+// spanTR — SAF: mutlak aralık, saniyesiz. loc nil → UTC ("… UTC", bugünkü
+// bayt); loc verilince o dilimde ve dilim adı açık ("… (Europe/Istanbul)",
+// v0.10.2550: modelin saatleri kullanıcının diliminde söylemesi için).
+func spanTR(fromMs, toMs int64, loc *time.Location) string {
+	if loc == nil {
+		return fmt.Sprintf("%s → %s UTC", time.UnixMilli(fromMs).UTC().Format("2006-01-02 15:04"), time.UnixMilli(toMs).UTC().Format("2006-01-02 15:04"))
+	}
+	return fmt.Sprintf("%s → %s (%s)", time.UnixMilli(fromMs).In(loc).Format("2006-01-02 15:04"), time.UnixMilli(toMs).In(loc).Format("2006-01-02 15:04"), loc.String())
+}
+
+// brushTR — v0.10.1435: brush aralığı (saniyesiz; dilim spanTR'de).
+func brushTR(b *PageBrush, loc *time.Location) string {
 	if b == nil {
 		return ""
 	}
-	return fmt.Sprintf("%s → %s UTC", time.UnixMilli(b.FromMs).UTC().Format("2006-01-02 15:04"), time.UnixMilli(b.ToMs).UTC().Format("2006-01-02 15:04"))
+	return spanTR(b.FromMs, b.ToMs, loc)
 }
 
-func rangeTR(r *PageRange) string {
+func rangeTR(r *PageRange, loc *time.Location) string {
 	if r == nil {
 		return ""
 	}
 	if r.Preset == "custom" && r.FromMs > 0 && r.ToMs > 0 {
-		return fmt.Sprintf("%s → %s UTC", time.UnixMilli(r.FromMs).UTC().Format("2006-01-02 15:04"), time.UnixMilli(r.ToMs).UTC().Format("2006-01-02 15:04"))
+		return spanTR(r.FromMs, r.ToMs, loc)
 	}
 	return r.Preset
 }
@@ -206,7 +216,7 @@ func filtersTR(fs []PageFilter) string {
 
 // lines — bir bağlamın satırları. full=false: servis/operation/env/aralık
 // yazılmaz (eski ekran bağlamı önsözü zaten yazıyor); full=true (pin) hepsi.
-func lines(b *strings.Builder, p *PageContext, full bool) {
+func lines(b *strings.Builder, p *PageContext, full bool, loc *time.Location) {
 	fmt.Fprintf(b, "- sayfa: %s", p.Page)
 	if p.Path != "" {
 		fmt.Fprintf(b, " (%s)", p.Path)
@@ -223,7 +233,7 @@ func lines(b *strings.Builder, p *PageContext, full bool) {
 		w("servis", p.Service)
 		w("operation", p.Operation)
 		w("ortam", p.Env)
-		w("zaman aralığı", rangeTR(p.TimeRange))
+		w("zaman aralığı", rangeTR(p.TimeRange, loc))
 	}
 	w("workload", p.Workload)
 	w("pod", p.Pod)
@@ -234,21 +244,26 @@ func lines(b *strings.Builder, p *PageContext, full bool) {
 	w("arama", p.Search)
 	w("filtreler", filtersTR(p.Filters))
 	// v0.10.1435 — grafikteki seçimler ("bu tepe", "seçili seri" soruları).
-	w("seçili aralık", brushTR(p.Brush))
+	w("seçili aralık", brushTR(p.Brush, loc))
 	w("seçili seri", strings.Join(p.SelectedSeries, ", "))
 }
 
 // PreambleTR — pin (varsa) ÖNCE, açık sayfa sonra. İkisi de boşsa "".
-func PreambleTR(cur, pinned *PageContext) string {
+// Saatler UTC (PreambleTRIn(cur, pinned, nil)).
+func PreambleTR(cur, pinned *PageContext) string { return PreambleTRIn(cur, pinned, nil) }
+
+// PreambleTRIn — v0.10.2550: PreambleTR, mutlak aralık / brush saatleri loc
+// diliminde ve dilim adıyla (sohbet: kullanıcının dilimi). loc nil → UTC.
+func PreambleTRIn(cur, pinned *PageContext, loc *time.Location) string {
 	var b strings.Builder
 	if pinned != nil && (pinned.Page != "" || !pinned.Empty()) {
 		b.WriteString("SABİTLENMİŞ BAĞLAM — operatör bu özneyi sohbete sabitledi; sayfa değişse de sorular bununla ilgilidir:\n")
-		lines(&b, pinned, true)
+		lines(&b, pinned, true, loc)
 		b.WriteString("\n")
 	}
 	if cur != nil && cur.Page != "" && !cur.Empty() {
 		b.WriteString("AÇIK SAYFA — operatör şu an burada (servis/aralık yukarıdaki ekran bağlamında):\n")
-		lines(&b, cur, false)
+		lines(&b, cur, false, loc)
 		// v0.10.1324 (operatör-bildirimi) — "Soru AKSİNİ SÖYLEMEDİKÇE bu boyutları
 		// … tool argümanlarında kullan." emri kalktı: ekran önsözünün tek olgusal
 		// kapsam satırına katlandı (api/chat_screen_context.go screenScopeLineTR).

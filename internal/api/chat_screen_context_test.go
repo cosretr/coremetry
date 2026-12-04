@@ -166,7 +166,7 @@ func TestChatWiresScreenContext(t *testing.T) {
 		"screenContextChipTR(screenCtx)",
 		// v0.10.944 — servis context.service'ten, yoksa (pin yokken) page.service'ten.
 		"Service:   freeLoopScreenService(req.Context.Service, pageCtx, pinnedCtx)",
-		"agentctx.PreambleTR(pageCtx, pinnedCtx)",
+		"agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc)", // v0.10.2550 — kullanıcının dilimi
 		"RangeS:    req.Context.RangeS",
 	} {
 		if !strings.Contains(src, must) {

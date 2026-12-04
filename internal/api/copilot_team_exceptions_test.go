@@ -168,7 +168,7 @@ func TestRenderTeamExceptionsTR(t *testing.T) {
 	// Güvensiz detay linki yazılmaz.
 	bad := teSpanLine()
 	bad.Href = "javascript:alert(1)"
-	if out := teamExcLineTR(1, bad, teNow); strings.Contains(out, "javascript") {
+	if out := teamExcLineTR(1, bad, teNow, nil); strings.Contains(out, "javascript") {
 		t.Errorf("güvensiz href yazıldı: %q", out)
 	}
 }

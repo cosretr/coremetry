@@ -61,10 +61,10 @@ func TestProblemWindowLabels(t *testing.T) {
 	}
 	// Durum etiketi: geçmişte biten pencerenin "son N" etiketi düzeltilir; özel etiket kalır.
 	past := ChatContext{RangeS: 900, WinToMs: time.Now().Add(-90 * time.Minute).UnixMilli(), WinLabel: "son 15 dakika"}
-	if got := stateWindowLabel(past); strings.HasPrefix(got, "son ") || !strings.Contains(got, "→") {
+	if got := stateWindowLabel(past, nil); strings.HasPrefix(got, "son ") || !strings.Contains(got, "→") {
 		t.Fatalf("durum etiketi: %q", got)
 	}
-	if got := stateWindowLabel(ChatContext{RangeS: 900, WinToMs: past.WinToMs, WinLabel: "dün aynı saatte"}); got != "dün aynı saatte" {
+	if got := stateWindowLabel(ChatContext{RangeS: 900, WinToMs: past.WinToMs, WinLabel: "dün aynı saatte"}, nil); got != "dün aynı saatte" {
 		t.Fatal(got)
 	}
 }

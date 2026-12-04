@@ -18,12 +18,18 @@ import { tCosre } from './capabilityHints';
 // explainTurn.ts). Düz alanı yok — çıkarma CopilotChat'te tura bağlı tutulur.
 // v0.10.2480 (E) — 'problem': Problem sayfasında pencere Problem'in kendi
 // penceresi (sunucu istek anında kurar); ✕ → sayfanın aralığı geri gelir.
-export type ContextKey = 'service' | 'env' | 'range' | 'trace' | 'explain' | 'problem';
+// v0.10.2550 — 'conv': konuşmanın açık penceresi (✕ → sunucuya statePatch clear window);
+// 'convScope': konuşmanın kapsamı (servis · ortam · kodlar; salt okunur, ✕ yok).
+export type ContextKey = 'service' | 'env' | 'range' | 'trace' | 'explain' | 'problem' | 'conv' | 'convScope';
 
 export interface ContextBarItem {
   key: ContextKey;
   label: string;
   title: string;
+  /** v0.10.2550 — salt okunur öğe (✕ yok). */
+  fixed?: boolean;
+  /** v0.10.2550 — ekran aralığı geçmişte bitti (çipte belli edilir). */
+  stale?: boolean;
 }
 
 export interface ChatRequestContext {
@@ -41,8 +47,19 @@ export interface ChatRequestContext {
   rangePicked?: boolean;
 }
 
-/** rangeLabel — "Son 1 saat" / "Son 30 dakika"; mutlak pencere "… (14:00'te biter)". */
-export function rangeLabel(rangeS: number, toMs?: number): string {
+/** STALE_MS — bitişi şimdiden bu kadar eski mutlak aralık "geçmişte bitti" sayılır (sunucunun pastWindowLabelTR eşiği). */
+export const STALE_MS = 2 * 60 * 1000;
+
+/** rangeIsStale — mutlak aralığın bitişi şimdiden eski mi. */
+export function rangeIsStale(toMs: number | undefined, nowMs: number): boolean {
+  return !!toMs && nowMs - toMs > STALE_MS;
+}
+
+/**
+ * rangeLabel — "Son 1 saat" / "Son 30 dakika"; mutlak pencere "… · 14:00'te biter".
+ * v0.10.2550 — nowMs verilirse ve bitiş geçmişteyse "… · 03.12 22:37'de bitti" (başka gün tarihli).
+ */
+export function rangeLabel(rangeS: number, toMs?: number, nowMs?: number): string {
   let base: string;
   // v0.10.2536 — tam 1 gün menüdeki ve genel seçicideki adla ("Son 24 saat") yazılır.
   if (rangeS === 86400) base = 'Son 24 saat';
@@ -54,7 +71,56 @@ export function rangeLabel(rangeS: number, toMs?: number): string {
   const d = new Date(toMs);
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
+  if (nowMs !== undefined && rangeIsStale(toMs, nowMs)) {
+    const n = new Date(nowMs);
+    const sameDay = n.getFullYear() === d.getFullYear() && n.getMonth() === d.getMonth() && n.getDate() === d.getDate();
+    const day = sameDay ? '' : `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')} `;
+    return `${base.replace(/^Son /, '')} · ${day}${hh}:${mm}'de bitti`;
+  }
   return `${base.replace(/^Son /, '')} · ${hh}:${mm}'de biter`;
+}
+
+/** Konuşmanın şeride giden hâli (v0.10.2550; convState.ts kurar). */
+export interface ConvStripInput {
+  /** Açık pencerenin etiketi (sunucu yazar, kullanıcının diliminde); yoksa ''. */
+  windowLabel: string;
+  /** Servis · ortam · kodlar · problem · istemci (pencere hariç); yoksa ''. */
+  scopeLine: string;
+}
+
+/**
+ * withConversationItems — v0.10.2550 (tek pencere göstergesi): konuşmanın
+ * açık penceresi ŞERİTTE ilk çip ("Konuşma: son 1 saat", ✕ ile düşer), kapsam
+ * satırı salt okunur çip, ekran aralığı ikincil ve etiketli ("Ekran: 4 saat ·
+ * 22:37'de biter"); geçmişte biten ekran aralığı "… 'de bitti" yazar. Kural
+ * (soru > tur penceresi > seçici > devralma > ekran) değişmez; ipucu tek
+ * cümle. Konuşma yoksa (karşılama) önek yok; geçmişte biten aralık yine "bitti" yazar.
+ */
+export function withConversationItems(base: readonly ContextBarItem[], c: ChatRequestContext, conv: ConvStripInput | null, nowMs: number): ContextBarItem[] {
+  const rule = tCosre('cosre.ctx.rule');
+  const out: ContextBarItem[] = [];
+  if (conv?.windowLabel) {
+    out.push({ key: 'conv', label: tCosre('cosre.ctx.conv').replace('{w}', conv.windowLabel), title: `${rule} ${tCosre('cosre.ctx.convDrop')}` });
+  }
+  if (conv?.scopeLine) {
+    out.push({ key: 'convScope', label: `${tCosre('cosre.ctx.scope')}: ${conv.scopeLine}`, title: tCosre('cosre.ctx.scopeTitle'), fixed: true });
+  }
+  for (const it of base) {
+    if (it.key === 'range' && c.rangeS) {
+      const stale = rangeIsStale(c.toMs, nowMs);
+      const lbl = rangeLabel(c.rangeS, c.toMs, nowMs);
+      out.push({
+        ...it,
+        // Konuşma başlamadan (karşılama) yalnız bir pencere var: "Ekran:" öneki yok.
+        label: conv ? tCosre('cosre.ctx.screen').replace('{w}', lbl) : lbl,
+        title: stale ? `${tCosre('cosre.ctx.screenStale')} ${rule}` : `${it.title}. ${rule}`,
+        stale: stale || undefined,
+      });
+    } else {
+      out.push(it);
+    }
+  }
+  return out;
 }
 
 /** contextBarItems — gönderilecek bağlamın öğeleri (boş alan öğe üretmez). */

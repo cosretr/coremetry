@@ -6,7 +6,6 @@ import (
 	"time"
 
 	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
-	"github.com/cilcenk/coremetry/internal/tzdefault"
 )
 
 // chat_screen_context.go — serbest tool döngüsüne EKRAN BAĞLAMI
@@ -63,6 +62,10 @@ type ChatScreenContext struct {
 	// mutlakmış gibi yazmak yeni bir yanlış olurdu.
 	AnchorTo time.Time
 	Anchored bool
+	// Loc — v0.10.2550: kullanıcının dilimi (chat_local_time.go). Çıpanın saati
+	// modele bu dilimde ve dilim adıyla, çipe yerel saatle yazılır. nil =
+	// kurulumun gösterim dilimi (COREMETRY_TZ).
+	Loc *time.Location
 }
 
 // Empty — ilan edilecek hiçbir şey yok mu.
@@ -118,9 +121,11 @@ func screenContextPreambleTR(c ChatScreenContext) string {
 	}
 	if c.Anchored {
 		// ⚠ v0.10.33 — MUTLAK PENCERE: cevap "şimdi"yi değil o pencereyi anlatır.
+		// v0.10.2550 — saat kullanıcının diliminde, dilim adı açık (önceden UTC).
+		loc := chatLocOr(c.Loc)
 		fmt.Fprintf(&b, "- ⚠ pencere GEÇMİŞE sabitlenmiş: %s'de BİTİYOR, "+
-			"\"şimdi\" DEĞİL. Cevabı o ana göre yaz.\n",
-			c.AnchorTo.UTC().Format("2006-01-02 15:04 UTC"))
+			"\"şimdi\" DEĞİL. Cevabı o ana göre yaz; saatleri bu dilimde söyle.\n",
+			c.AnchorTo.In(loc).Format("2006-01-02 15:04")+" ("+loc.String()+")")
 	}
 	// v0.10.1324 (operatör-bildirimi) — eski "Soru AKSİNİ SÖYLEMEDİKÇE …
 	// argümanda açıkça yaz" emri kalktı: kapsamı v0.10.1274'ten beri SUNUCU
@@ -153,7 +158,7 @@ func screenContextChipTR(c ChatScreenContext) string {
 	}
 	if c.RangeS > 0 {
 		if c.Anchored { // v0.10.2480 (E) — geçmişte biten pencere "son N" değil
-			parts = append(parts, pastWindowLabelTR(c.RangeS, c.AnchorTo.UnixMilli(), time.Now(), tzdefault.Location()))
+			parts = append(parts, pastWindowLabelTR(c.RangeS, c.AnchorTo.UnixMilli(), time.Now(), chatLocOr(c.Loc)))
 		} else {
 			parts = append(parts, fmtRangeTR(c.RangeS))
 		}

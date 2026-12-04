@@ -340,6 +340,10 @@ type guidedRoute struct {
 	// not (döngü-önce gövdesinde TailBrief'e taşınır, iki kez gitmez).
 	TailBrief  string `json:"-"`
 	tailEvNote string
+	// TeamDefault — v0.10.2550 (chat_rank_tail.go): takım, kullanıcının takım
+	// kapsamından geldi (soru takım demedi; döngü-önce top_errors). Cevap bunu
+	// söyler ve ilk öneri filo olur. JSON'a girmez.
+	TeamDefault bool `json:"-"`
 	// ProblemsRootCause — v0.10.2135 (router boşlukları D2, yalnız v2): servissiz
 	// problem + neden sorusu ("Açık problemlerin kök nedeni?" çipi). Rota yine
 	// problems (linkler, çipler, özet kartı aynı); demet hipotez çerçevesi ekler,
@@ -2610,6 +2614,9 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 		var rows []chstore.ErrorRank
 		evidence, sources, rows, err = s.guidedTopErrorServicesFleet(ctx, emit, from, to)
 		route.TeamServices = errorRankNames(rows)
+		if err == nil {
+			evidence += s.rankTail(ctx, &route, rows, "", from, to, rangeS) // v0.10.2550 — v2 sıralama tablosu (v1: "")
+		}
 	case guidedMyTopErrors:
 		evidence, sources, _, err = s.guidedMyTeamBundle(ctx, emit, "top_errors", &route, from, to, rangeS)
 	case guidedTeamTopErrors: // v0.10.1402
@@ -3514,14 +3521,15 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 	}
 	if mode == "top_errors" { // v0.10.1256
 		n := emitGuidedStep(emit, "top_error_services", fmt.Sprintf(`{"teamServices":%d}`, len(svcs)))
-		rows, terr := s.store.TopErrorServices(ctx, from, to, svcs, topErrorRows)
+		rows, terr := s.topErrorRows(ctx, from, to, svcs, topErrorRows)
 		if terr != nil {
 			emitGuidedStepResult(emit, n, "top_error_services", "", terr)
 			return "", "", guidedSummaryFacts{}, terr
 		}
 		ev := renderTopErrorsTR("Takımın en hatalı servisleri", rows, rangeS, "servis")
 		emitGuidedStepResult(emit, n, "top_error_services", ev, nil)
-		route.TeamServices = errorRankNames(rows) // takip çipleri için sıralı
+		route.TeamServices = errorRankNames(rows)                        // takip çipleri için sıralı
+		ev += s.rankTail(ctx, route, rows, route.Team, from, to, rangeS) // v0.10.2550 — v2 sıralama tablosu (v1: "")
 		return header + ev, fmt.Sprintf("takım: %s — servis hata sıralaması (service_summary_5m)", u.Team), guidedSummaryFacts{}, nil
 	}
 	if mode == "exceptions" {

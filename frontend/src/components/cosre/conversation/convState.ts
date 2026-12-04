@@ -29,12 +29,13 @@ export function latestConvState(messages: readonly CosreUIMessage[]): CosreConvS
 
 /** Satır metni: servis · pencere · ortam (+ kodlar / problem). Boşsa ''. */
 // v0.10.2525 — names: iş kodları sözlüğü adları ("kanal MOB · Mobil"); yoksa kod aynen.
-export function convStateLine(s: CosreConvState | null, names?: { channel?: string; function?: string }): string {
+// v0.10.2550 — opts.noWindow: şeridin kapsam çipi (pencere ayrı çipte).
+export function convStateLine(s: CosreConvState | null, names?: { channel?: string; function?: string }, opts?: { noWindow?: boolean }): string {
   if (!s) return '';
   const parts: string[] = [];
   const svc = s.services && s.services.length > 1 ? s.services.join(', ') : s.service;
   if (svc) parts.push(svc);
-  if (s.window?.label) parts.push(s.window.label);
+  if (s.window?.label && !opts?.noWindow) parts.push(s.window.label);
   if (s.env) parts.push(s.env);
   if (s.channelCode) parts.push(`kanal ${s.channelCode}${names?.channel ? ` · ${names.channel}` : ''}`);
   if (s.functionCode) parts.push(`fonksiyon ${s.functionCode}${names?.function ? ` · ${names.function}` : ''}`);
@@ -47,4 +48,22 @@ export function convStateLine(s: CosreConvState | null, names?: { channel?: stri
 export function withStateEcho(ctx: Record<string, unknown> | undefined, s: CosreConvState | null): Record<string, unknown> | undefined {
   if (!s) return ctx;
   return { ...(ctx ?? {}), state: s };
+}
+
+/**
+ * convWindow — v0.10.2550: konuşmanın AÇIK penceresi (takip sorusu bununla
+ * yürür: sunucu yalnız explicit pencereyi devralır). Aracın kendi okuduğu
+ * pencere (explicit değil) gösterilmez — bir sonraki soruda geçerli değildir.
+ * key: ✕ ile düşürülen pencerenin kimliği (aynı pencere gizli kalır).
+ */
+export function convWindow(s: CosreConvState | null): { key: string; label: string } | null {
+  const w = s?.window;
+  if (!w || !w.explicit || !w.label) return null;
+  return { key: `${w.rangeS}:${w.toMs ?? 0}:${w.label}`, label: w.label };
+}
+
+/** withWindowDrop — ✕ ile düşürülen pencere: sonraki istek durumdan siler (statePatch clear window). */
+export function withWindowDrop(ctx: Record<string, unknown> | undefined, drop: boolean): Record<string, unknown> | undefined {
+  if (!drop) return ctx;
+  return { ...(ctx ?? {}), statePatch: { clear: ['window'] } };
 }

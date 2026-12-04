@@ -425,7 +425,7 @@ func (s *Server) copilotChatIntent(ctx context.Context, emit func(string, any), 
 	cq := q
 	if chatStateOn(ctx) { // v0.10.2324 — sınıflandırıcı konuşma durumunu görür (D5 notu; chat_state.go)
 		if st := chatContextFromCtx(ctx); st != nil {
-			cq += chatStateIntentLine(st.ctx)
+			cq += chatStateIntentLine(st.ctx, chatLoc(ctx))
 		}
 	}
 	raw, err := s.copilotExplainJSONSurface(cctx, "chat-intent", copilot.SystemPromptIntentClassify(), cq, intentClassifySchema())

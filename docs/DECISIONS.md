@@ -16949,3 +16949,38 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   bundle) en çok 60 sn bayat trace görebilir; bellek tavanı tahmine dayanıyor.
 - Doğrulama: kapılar + yerel yığında tarayıcıyla (eşik 10 / N 5): gruplu şelale, genişletme, örnekler; istekler
   200 ve Server-Timing'li, console 0; link-identity ikinci çağrıda çözüm adımı 0 ms. Prod süreleri ölçülmedi.
+
+## 2026-12-04 — v0.10.2550 — CoSRE sohbeti: yerel saat, hitap, takım kapsamı, tek pencere göstergesi, öneri çipi, sıralama tablosu
+
+Kaynak: prod'da gerçek modelle görülen bir cevap ("Şu an en sorunlu servisler hangileri?", takım kapsamlı
+kullanıcı, ekranda dünden kalma 4 saatlik aralık). Operatör onayı 2026-12-04.
+
+- **Yerel saat.** Sohbette kullanıcıya görünen saatler turun saat diliminde (tarayıcının IANA adı > ofset >
+  kurulum varsayılanı; yeni kaynak yok); modele giden bağlamda yerel saat ve dilim adı açık yazılır ki model de
+  yerel saatle konuşsun. Öncesinde anlatım satırı UTC, bağlam çipi yerel, model dilimsiz yazıyordu. ClickHouse
+  sınırları, loglar, kimlikler ve araç sonuçlarının makine biçimi (RFC3339 Z) değişmedi. Hâlâ açık UTC etiketli
+  kalan model girdileri: endpoint / operasyon ön-getirmesi, küme karşılaştırma, kaynak keşfi, trace inceleme,
+  log açıklamaları (ayrı tesisat ister).
+- **Hitap.** Sunucunun yazdığı anlatım satırı ve iki benzeri konuşmanın hitap tercihine uyar (varsayılan "sen").
+  Bağlanmayanlar listede: tur sınırı ve yönlendirme metinleri, önyüzün üç hata metni.
+- **Takım kapsamı.** Kök neden: `top_errors` aracı takım / servis listesi almıyor ve servis sıralaması süzgeçsiz
+  filo sorgusuydu; sunucunun kapsamı koyacağı yer yoktu (model atlamadı). Karar: kullanıcının kapsamı takım iken
+  servissiz sıralama sorusu takım rotasına çevrilir ve cevap bunu söyler ("takım kapsamın"); filo geneli ilk
+  öneri olur. Kullanıcı "tüm filo / tüm servisler" derse filo kalır. Yeni sorgu ve şema yok.
+- **Tek pencere göstergesi.** Composer üstündeki "Konuşma bağlamı:" satırı kalktı; içeriği bağlam şeridine
+  taşındı: salt okunur "Konuşma kapsamı: …" çipi ve yalnız AÇIK pencere için "Konuşma: <pencere>" çipi (✕ ile
+  düşer, ekran aralığı geçerli olur). Konuşma başlayınca ekran aralığı "Ekran: …" etiketli; geçmişte bitiyorsa
+  "…'de bitti". Davranış farkı: aracın kendi okuduğu, açık olmayan pencere artık gösterilmez (sunucu onu zaten
+  devralmıyordu; prod'daki karışıklık buydu). Öncelik kuralı değişmedi.
+- **Öneri çipi.** Modelin cevabın sonundaki tanınan önerisi (log, deploy, trace, pod, hata, pencere) çiplerin
+  başına "Evet, …" çipi olarak çıkar; tık yazıyla "evet" demekle aynı yoldur. Tanınmayan öneriye çip yok.
+  Kural tabanlı `next_*` çipleri servissiz filo cevabında aday üretemiyordu (kural değişmedi).
+- **Sıralama tablosu.** "En sorunlu / en hatalı servisler" cevabında sayıları sunucu yazar (v0.10.2543 ek
+  mekanizması): servis · hata oranı · hata · istek · p99; orana göre ilk 5 ve hata sayısında öne çıkanlar;
+  yalnız sapan değer kalın; "+N servis daha" ve Servisler linki. Model yalnız yorum yazar; model hata verse de
+  tablo çıkar. `cosre_v2` kapalı yol bayt aynı.
+- **Açık kararlar (operatöre soruldu):** kalan UTC model girdileri; kapsamın servis adı kalıbına uygulanması;
+  önyüzün üç hata metninin "sen"e çevrilmesi; adım özetindeki "bütçeden N çağrı (+M bütçe dışı)" ifadesinin
+  "4 araç · 7 sn" diye sadeleştirilmesi.
+- Doğrulama: kapılar + yerel yığında tarayıcıyla, gerçek handler'dan üretilen örnek akışla (İstanbul dilimi,
+  geçmişte biten ekran aralığı). Gerçek modelle denenmedi.

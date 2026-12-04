@@ -21,7 +21,7 @@ import { resolveEnv } from '@/lib/useUrlEnv';
 import { useChatThread } from './useChatThread';
 import { ChatContextBar } from './ChatContextBar';
 import {
-  applyContextExclusions, contextBarItems, rangeLabel, shouldResetExclusions,
+  applyContextExclusions, contextBarItems, rangeLabel, shouldResetExclusions, withConversationItems,
   type ChatRequestContext, type ContextKey,
 } from './chatContextScope';
 import { ctxAppliedLabel, evidenceChipText } from './evidenceChip';
@@ -187,5 +187,55 @@ describe('ctxApplied künyesi', () => {
     const base = { tool: 'query_logs', source: 'ClickHouse', query: 'q', queryKind: 'summary', window: { fromMs: 0, toMs: 0 }, durationMs: 5 };
     expect(evidenceChipText(base)).not.toContain('ekrandan');
     expect(evidenceChipText({ ...base, ctxApplied: { env: 'prod' } })).toContain('ekrandan: env prod');
+  });
+});
+
+// v0.10.2550 — tek pencere göstergesi: konuşmanın penceresi şeritte, ekran aralığı etiketli ve ikincil.
+describe('withConversationItems', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+  const now = new Date(2026, 11, 4, 10, 0).getTime();
+  const to = new Date(2026, 11, 3, 22, 37).getTime();
+  it('konuşma penceresi ilk çip, kapsam salt okunur, ekran aralığı "Ekran:" etiketli', () => {
+    const c = { rangeS: 3600 };
+    const out = withConversationItems(contextBarItems(c), c, { windowLabel: 'son 1 saat', scopeLine: 'svc-a · prod' }, now);
+    expect(out.map(i => [i.key, i.label, !!i.fixed])).toEqual([
+      ['conv', 'Konuşma: son 1 saat', false],
+      ['convScope', 'Konuşma kapsamı: svc-a · prod', true],
+      ['range', 'Ekran: Son 1 saat', false],
+    ]);
+    expect(out[0].title).toContain('Takip sorusu konuşmanın penceresiyle, yeni konu ekran aralığıyla yürür.');
+  });
+  it('geçmişte biten mutlak ekran aralığı "bitti" yazar ve işaretlenir', () => {
+    const c = { rangeS: 14400, toMs: to };
+    const [it0] = withConversationItems(contextBarItems(c), c, null, now);
+    expect(it0.label).toBe("4 saat · 03.12 22:37'de bitti"); // karşılama: önek yok
+    expect(withConversationItems(contextBarItems(c), c, { windowLabel: '', scopeLine: '' }, now)[0].label).toBe("Ekran: 4 saat · 03.12 22:37'de bitti");
+    expect(it0.stale).toBe(true);
+    const fresh = withConversationItems(contextBarItems({ rangeS: 14400, toMs: now - 60_000 }), { rangeS: 14400, toMs: now - 60_000 }, { windowLabel: '', scopeLine: '' }, now)[0];
+    expect(fresh.label).toBe("Ekran: 4 saat · 09:59'de biter");
+    expect(fresh.stale).toBeUndefined();
+  });
+  it('konuşma penceresi yoksa çip yok; ✕ çipi bar üzerinden conv anahtarıyla döner', async () => {
+    const c = { rangeS: 3600 };
+    const items = withConversationItems(contextBarItems(c), c, { windowLabel: 'son 1 saat', scopeLine: '' }, now);
+    const onRemove = vi.fn();
+    await act(async () => { root.render(<ChatContextBar items={items} onRemove={onRemove} />); });
+    expect(host.textContent).toContain('Konuşma: son 1 saat');
+    const x = host.querySelector<HTMLElement>('[aria-label="Konuşma: son 1 saat bağlamını bu konuşmadan çıkar"]');
+    expect(x).not.toBeNull();
+    await act(async () => { x!.click(); });
+    expect(onRemove).toHaveBeenCalledWith('conv');
+    expect(withConversationItems(contextBarItems(c), c, { windowLabel: '', scopeLine: '' }, now).map(i => i.key)).toEqual(['range']);
   });
 });
