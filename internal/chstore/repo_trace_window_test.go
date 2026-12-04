@@ -17,7 +17,8 @@ func TestGetTraceUsesTraceWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(src)
-	g := strings.Index(s, "func (s *Store) GetTrace(")
+	// v0.10.2544 — gövde GetTraceRead'e taşındı (GetTrace ince sarmalayıcı).
+	g := strings.Index(s, "func (s *Store) GetTraceRead(")
 	end := strings.Index(s[g:], "\n}\n")
 	body := s[g : g+end]
 	if !strings.Contains(body, "s.TraceWindow(ctx, traceID)") {

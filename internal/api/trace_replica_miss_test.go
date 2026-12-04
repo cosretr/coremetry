@@ -19,21 +19,26 @@ type fakeTraceDetailDeps struct {
 	replicasErr error
 	hints       []time.Time
 	allCalls    int
+	partial     *chstore.TraceDetailPartial // v0.10.2544 — birincil okumanın künyesi
+	stub        chstore.TraceAggregateStub  // sıfır → {1,2,3}
 }
 
 func (f *fakeTraceDetailDeps) deps() traceDetailDeps {
 	return traceDetailDeps{
-		Primary: func(_ context.Context, _ string, hint time.Time) ([]chstore.SpanRow, string, error) {
+		Primary: func(_ context.Context, _ string, hint time.Time) (chstore.TraceRead, string, error) {
 			f.hints = append(f.hints, hint)
-			return f.primary, traceSourceCH, f.primaryErr
+			return chstore.TraceRead{Spans: f.primary, Partial: f.partial}, traceSourceCH, f.primaryErr
 		},
 		Stub: func(context.Context, string) (chstore.TraceAggregateStub, bool) {
+			if f.stub.SpanCount > 0 {
+				return f.stub, f.stubOK
+			}
 			return chstore.TraceAggregateStub{StartTimeNs: 1, EndTimeNs: 2, SpanCount: 3}, f.stubOK
 		},
 		AgedOut: func(context.Context, int64) bool { return f.agedOut },
-		AllReplicas: func(context.Context, string, int64, int64) ([]chstore.SpanRow, error) {
+		AllReplicas: func(context.Context, string, chstore.TraceAggregateStub) (chstore.TraceRead, error) {
 			f.allCalls++
-			return f.replicas, f.replicasErr
+			return chstore.TraceRead{Spans: f.replicas}, f.replicasErr
 		},
 	}
 }

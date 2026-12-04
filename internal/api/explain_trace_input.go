@@ -272,6 +272,11 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	// hataları + en yavaşları garantiler, kalanı kronolojik doldurur ve
 	// seçimi zaman sırasına geri koyar (model akışı sırayla okur).
 	totalSpans := len(spans)
+	// v0.10.2544 — kısmi trace: toplam MV'den (kırpılmış kümeden değil) ve
+	// modele girdinin kısmi olduğu tek satırla söylenir.
+	if p := res.Partial; p != nil && p.Total > uint64(totalSpans) {
+		totalSpans = int(p.Total)
+	}
 	// v0.10.1044 — çalışan sürüm seçimi TÜM span'lerden (100'lük prompt
 	// kesiminden önce): sayım ne kadar çok örnekse o kadar sağlam.
 	allSpans := spans
@@ -474,7 +479,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	// traceExplainEvidenceBudgetBytes'ı aşarsa span listesi, loglar, event ve
 	// Oracle blokları sığdırılır; zincir ve kritik yol AYNEN. Altındaysa
 	// kanıt bayt bayt eskisi (fitTraceEvidence dokunmaz).
-	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, Identity: identity.Block(), ChainBlock: chainBlock, OkUnderFail: traceOkUnderFailLine(flow), CritHead: critHead,
+	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, Identity: identity.Block(), ChainBlock: traceExplainPartialLine(res.Partial) + chainBlock, OkUnderFail: traceOkUnderFailLine(flow), CritHead: critHead,
 		Spans: spans, Keep: traceBudgetKeep(allSpans, chain, crit),
 		Events: evd.Block(), LogsPrefix: tl.Prefix, Logs: logsBlock, Reselect: tl.Reselect, Oracle: oracleBlock}
 	if narrative {
@@ -603,4 +608,18 @@ func truncRunesN(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
+}
+
+// traceExplainPartialLine — v0.10.2544, SAF: kısmi trace'te açıklama
+// girdisinin başına tek satır (nil → "", kanıt bayt bayt eski). Model
+// eksik span'lerin "yok" olmadığını, okunmadığını bilir.
+func traceExplainPartialLine(p *chstore.TraceDetailPartial) string {
+	if p == nil {
+		return ""
+	}
+	total := "bilinmiyor"
+	if p.Total > 0 {
+		total = fmt.Sprint(p.Total)
+	}
+	return fmt.Sprintf("KISMİ TRACE: toplam %s span; yalnız zamana göre ilk %d span + kök/hata span'leri okundu (%d span, %d hata). Okunmayan span'ler hakkında sonuç çıkarma.\n\n", total, p.FirstN, p.Shown, p.ErrorsShown)
 }

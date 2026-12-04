@@ -5055,18 +5055,32 @@ func (s *Store) traceWindowNear(ctx context.Context, traceID string, hint time.T
 
 // GetTraceNear — v0.10.1889: GetTrace + log zamanı ipucu (sıfır = GetTrace).
 func (s *Store) GetTraceNear(ctx context.Context, traceID string, hint time.Time) ([]SpanRow, error) {
+	r, err := s.GetTraceNearRead(ctx, traceID, hint)
+	return r.Spans, err
+}
+
+// GetTraceNearRead — v0.10.2544: GetTraceNear + kısmi künye (çok büyük
+// trace, trace_detail_partial.go). Sayfa / bundle / açıklama bunu okur.
+func (s *Store) GetTraceNearRead(ctx context.Context, traceID string, hint time.Time) (TraceRead, error) {
 	// 2026-11-21 — trace_id_ts isabeti ipucu probundan da ucuz (PK araması);
 	// ıskada GetTrace aynı aramayı bir kez daha yapar (0 satır, ~1 ms).
 	if lo, hi, ok := s.traceWindowFromIDTs(ctx, traceID); ok {
-		return s.getTraceIn(ctx, traceID, lo, hi, true)
+		return s.readTrace(ctx, traceID, lo, hi, true)
 	}
 	if lo, hi, ok := s.traceWindowNear(ctx, traceID, hint); ok {
-		return s.getTraceIn(ctx, traceID, lo, hi, true)
+		return s.readTrace(ctx, traceID, lo, hi, true)
 	}
-	return s.GetTrace(ctx, traceID)
+	return s.GetTraceRead(ctx, traceID)
 }
 
 func (s *Store) GetTrace(ctx context.Context, traceID string) ([]SpanRow, error) {
+	r, err := s.GetTraceRead(ctx, traceID)
+	return r.Spans, err
+}
+
+// GetTraceRead — GetTrace + kısmi künye (v0.10.2544). 50.000 span tavanını
+// aşan trace kısmi okunur; diğer çağıranlar (GetTrace) yalnız span'leri alır.
+func (s *Store) GetTraceRead(ctx context.Context, traceID string) (TraceRead, error) {
 	// v0.8.210 — derive the trace's time window from trace_summary_5m (the
 	// aggregate, far smaller than raw spans) so the spans scan is time-bounded
 	// to ~1-2 partitions instead of a 30-partition fan-out. Best-effort: any
@@ -5103,7 +5117,7 @@ func (s *Store) GetTrace(ctx context.Context, traceID string) ([]SpanRow, error)
 	// v0.10.690 — pencere probe'u TraceWindow'a ayrıldı: /api/logs/search'ün
 	// penceresiz trace araması da aynı sınırlı yolu kullanır.
 	lo, hi, ok := s.TraceWindow(ctx, traceID)
-	return s.getTraceIn(ctx, traceID, lo, hi, ok)
+	return s.readTrace(ctx, traceID, lo, hi, ok)
 }
 
 // getTraceIn — GetTrace'in spans okuması (v0.10.1889: GetTraceNear ile

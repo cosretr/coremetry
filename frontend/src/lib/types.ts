@@ -4230,6 +4230,19 @@ export interface TraceAnalysis {
   criticalNs: number; criticalIds: string[];
   services: TraceServiceSummary[];
   rootSpanId: string; orphanCount: number; truncated: boolean;
+  /** v0.10.2544 — kısmi trace'te toplamlar MV'den (tam trace'te yok). */
+  totals?: TraceTotals;
+}
+
+/** v0.10.2544 — trace toplamları toplu kaynaktan (trace_summary_5m). */
+export interface TraceTotals { spans: number; errors: number; startNs: number; endNs: number; durationMs: number }
+
+/** v0.10.2544 — çok büyük trace kısmi açıldı (Go chstore.TraceDetailPartial).
+ *  total 0 = toplam bilinmiyor (kısmi kip okuma hatasından geldi). */
+export interface TraceDetailPartial {
+  total: number; shown: number; errorsShown: number; firstN: number;
+  reason: 'too_large' | 'read_timeout' | 'read_memory' | 'read_failed' | 'trimmed';
+  totals?: TraceTotals;
 }
 
 /** v0.10.2525 — kod + span'de görülen anahtar yazımı (Go traceHeaderCode). */
@@ -4256,6 +4269,8 @@ export interface TraceDetailResponse {
   // stub'ından gerçek sayı (best-effort, yoksa yalnız capped bilinir).
   spanCapped?: boolean;
   spanTotal?: number;
+  /** v0.10.2544 — çok büyük trace kısmi (ilk N + kök/hata span'leri). */
+  partial?: TraceDetailPartial;
   // v0.5.208 — "clickhouse" when the trace was resolved from
   // Coremetry's own store, "tempo" when it came from the
   // external Tempo backend fallback (Coremetry sampled it out).

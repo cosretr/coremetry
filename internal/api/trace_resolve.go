@@ -86,6 +86,15 @@ func (s *Server) resolveTraceSpans(ctx context.Context, id string) ([]chstore.Sp
 // aramasından önce ±1 sa dener (chstore.GetTraceNear). Tempo yolu ipucunu
 // kullanmaz.
 func (s *Server) resolveTraceSpansNear(ctx context.Context, id string, hint time.Time) ([]chstore.SpanRow, string, error) {
+	r, src, err := s.resolveTraceReadNear(ctx, id, hint)
+	return r.Spans, src, err
+}
+
+// resolveTraceReadNear — v0.10.2544: aynı sıra + kısmi künye. CH yolu çok
+// büyük trace'i kısmi okur (chstore.GetTraceNearRead); Tempo tam trace
+// döndürürse kırpma okuma SONRASI yapılır (chstore.TrimTraceSpans) —
+// en azından gövde ve analiz sınırlı kalır.
+func (s *Server) resolveTraceReadNear(ctx context.Context, id string, hint time.Time) (chstore.TraceRead, string, error) {
 	if s.tempo != nil && s.tempo.Configured() {
 		tctx, cancel := context.WithTimeout(ctx, tempoFirstBudget)
 		tspans, terr := s.tempo.LookupTrace(tctx, id)
@@ -95,12 +104,16 @@ func (s *Server) resolveTraceSpansNear(ctx context.Context, id string, hint time
 			// Bütçe aşımı da buraya düşer — ClickHouse'a devam.
 			log.Printf("[tempo] lookup %q: %v — ClickHouse'a düşülüyor", id, terr)
 		case len(tspans) > 0:
-			return tspans, traceSourceTempo, nil
+			spans, partial := chstore.TrimTraceSpans(tspans)
+			if partial != nil {
+				log.Printf("[trace] %s Tempo'dan %d span — kısmi kırpıldı (%d gösteriliyor)", id, partial.Total, partial.Shown)
+			}
+			return chstore.TraceRead{Spans: spans, Partial: partial}, traceSourceTempo, nil
 		}
 	}
-	spans, err := s.store.GetTraceNear(ctx, id, hint)
+	r, err := s.store.GetTraceNearRead(ctx, id, hint)
 	if err != nil {
-		return nil, "", err
+		return chstore.TraceRead{}, "", err
 	}
-	return spans, traceSourceCH, nil
+	return r, traceSourceCH, nil
 }

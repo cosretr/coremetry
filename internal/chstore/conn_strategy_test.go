@@ -213,9 +213,10 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// GROUP BY taraması + aynı tabloya GLOBAL join). endpoints_detail.go
 		// ile aynı kaynak, aynı havuz; bağlantı seçimi repeats_conn_test.go
 		// ile POZİTİF olarak da pinli (bu liste yalnız tek yönlü kapı).
-		"repeats.go":     true, // spans
-		"trace_count.go": true, // trace_summary_5m / trace_service_index_5m — tavanlı sayım (v0.9.638)
-		"trace_id_ts.go": true, // SAF telemetri: trace_id_ts MV nokta araması; kapsama probu sourceCovers'ta (s.conn)
+		"repeats.go":              true, // spans
+		"trace_count.go":          true, // trace_summary_5m / trace_service_index_5m — tavanlı sayım (v0.9.638)
+		"trace_detail_partial.go": true, // v0.10.2544 SAF telemetri: spans dar/geniş okuma + trace_summary_5m toplamı
+		"trace_id_ts.go":          true, // SAF telemetri: trace_id_ts MV nokta araması; kapsama probu sourceCovers'ta (s.conn)
 		// v0.9.814 — SAF telemetri: iki FROM'u messaging_summary_5m ve
 		// messaging_caller_summary_5m (ikisi de AggregatingMergeTree
 		// telemetri MV'si, state tablosu DEĞİL). dependencies.go'daki

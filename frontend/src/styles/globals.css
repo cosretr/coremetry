@@ -6266,6 +6266,12 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
 .trace-hdr__ask-label { margin-left: var(--sp-2); }
 .trace-extlinks { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-3); min-width: 0; max-width: 100%; }
 .trace-hdr__actrow > .trace-extlinks { margin-left: auto; }
+/* v0.10.2544 — çok büyük trace kısmi açıldı: başlığın altında tek satır bildirim
+   (Trace + kiosk). Uyarı kenarı, metin nötr. */
+.trace-partial-banner {
+  margin: var(--sp-2) 0; padding: 6px 10px; font-size: var(--fs-sm); color: var(--text);
+  background: var(--bg2); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--radius-sm);
+}
 .trace-extlinks:empty { display: none; }
 /* Kimlik çipi — etiket · değer · ipucu · kopyala hücreleri tek çerçevede. */
 .idchip { display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0; min-height: calc(var(--hit-min) + var(--sp-1)); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg1); font-size: var(--fs-sm); }

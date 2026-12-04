@@ -16792,3 +16792,29 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   (set pinli, sahteler ek üretmiyor).
 - Doğrulama: kapılar ve gerçek handler'dan üretilen akış fikstürleri. **Tarayıcıda görülmedi** (yerel Docker
   disk olayından sonra kapalıydı); gerçek modelle denenmedi.
+
+## 2026-12-04 — v0.10.2544 — Trace: çok büyük trace kısmi açılır (operatör-raporlu)
+
+- **Belirti (prod).** Bir toplu iş servisinin tek trace'i ~814 bin span ve ~2 saat; Traces listesinde satır
+  görünüyor, trace sayfası ~2 saniyede "Failed to load trace" veriyor. İstek: "en azından açabildiği kadarını
+  açsın".
+- **Olası kök neden (doğrulanmadı; prod yanıt gövdesi görülmedi).** Trace okuması geniş kolonları (öznitelik
+  dizileri, events) `ORDER BY time LIMIT 50000` ile okuyor; spans `(service_name, time)` sıralı ve trace_id
+  yalnız bloom indeksli olduğu için sıralama geniş kolonları trace'in bütün satırlarından açıyor. 2 saniyelik
+  hızlı düşüş zaman aşımına (20 sn) değil ClickHouse bellek sınırına (kod 241) uyuyor.
+- **Karar.** (1) Toplam span sayısı geniş okumadan önce `trace_summary_5m`'den okunur. (2) Toplam 50.000'i
+  aşarsa tam okuma hiç denenmez, trace **kısmi** açılır: kök span'ler (≤ 20) + zamana göre ilk 5.000 span +
+  en çok 500 hata span'i. 5.000, isteği yapanın andığı Elastic APM tavanının emsali. (3) Tam okuma herhangi bir
+  hatayla düşerse de kısmi kipe geçilir. (4) Kısmi okuma önce dar kolonlarla seçer, geniş kolonları yalnız
+  seçilen span'ler için ve üst zaman sınırı N'inci span'e çekilerek okur; her sorgu LIMIT, max_execution_time,
+  iki uçlu zaman ve açık bellek ayarı taşır. (5) Tempo'dan gelen dev trace okunduktan sonra kırpılır.
+- **Yanıt ve arayüz.** Gövdede `partial {total, shown, errorsShown, reason}`; başlıktaki süre, span ve hata
+  sayıları kırpılmış kümeden değil MV toplamından. Sayfada tek satır bildirim. Yükleme hatasında ham metin
+  yerine neden. CoSRE trace açıklamasına "KISMİ TRACE" satırı girer. Cache anahtarları yenilendi.
+- **50.000 ve altı:** spans sorgusu bayt aynı (pinli); tek fark önündeki ≤ 3 sn'lik MV sayım probu.
+- **Log:** `[trace] <id> tam okuma başarısız (bellek|zaman aşımı|diğer) — kısmi kipe geçildi` ve
+  `[trace] <id> kısmi açıldı: neden=… toplam=… gösterilen=… hata=…`.
+- **Doğrulanmadı:** yeni sorgular gerçek ClickHouse'ta koşmadı (yerel Docker kapalıydı): EXPLAIN, okunan satır,
+  süre ve gövde boyutu ölçülmedi. Asıl kanıt prod'da. Açık: kökün doğrudan çocuklarını seçime eklemek; sayfalı
+  "sonraki 5.000" gezintisi; kısmi başlıktaki hata sayısı yalnız status=error sayar (tam trace'te exception
+  event'leri de sayılıyordu).

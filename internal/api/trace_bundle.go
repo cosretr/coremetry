@@ -71,7 +71,7 @@ const (
 // servis edilirdi. v0.10.1889 — v3: ipucu (0 = yok) anahtarda.
 // v0.10.2525 — v4: gövdede headerCodes (traceDetailPayload).
 func traceBundleKey(id string, logLimit, oracleLimit int, hintMin int64) string {
-	return fmt.Sprintf("trace-bundle:v4:%s:ll=%d:ol=%d:h=%d", id, logLimit, oracleLimit, hintMin)
+	return fmt.Sprintf("trace-bundle:v5:%s:ll=%d:ol=%d:h=%d", id, logLimit, oracleLimit, hintMin)
 }
 
 // parseBundleHint — SAF: `hint` unix saniye → dakikaya yuvarlı zaman.

@@ -58,9 +58,10 @@ func TestTraceWindowNearBounded(t *testing.T) {
 			t.Errorf("traceWindowNear %q taşımalı", want)
 		}
 	}
-	g := strings.Index(s, "func (s *Store) GetTraceNear(")
+	// v0.10.2544 — gövde GetTraceNearRead'e taşındı (kısmi künye).
+	g := strings.Index(s, "func (s *Store) GetTraceNearRead(")
 	gb := s[g : g+strings.Index(s[g:], "\n}\n")]
-	if !strings.Contains(gb, "return s.GetTrace(ctx, traceID)") {
+	if !strings.Contains(gb, "return s.GetTraceRead(ctx, traceID)") {
 		t.Error("GetTraceNear ıskada GetTrace'e düşmeli")
 	}
 }

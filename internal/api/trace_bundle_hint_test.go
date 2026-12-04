@@ -40,11 +40,11 @@ func TestBundleHintReachesResolver(t *testing.T) {
 		t.Error("bundle ipucunu traceDetailPayload'a geçirmeli")
 	}
 	r, _ := os.ReadFile("trace_routes.go")
-	if !strings.Contains(string(r), "s.resolveTraceSpansNear(ctx, id, hint)") {
-		t.Error("traceDetailPayload ipucunu resolveTraceSpansNear'a geçirmeli")
+	if !strings.Contains(string(r), "s.resolveTraceReadNear(ctx, id, hint)") {
+		t.Error("traceDetailPayload ipucunu resolveTraceReadNear'a geçirmeli")
 	}
 	z, _ := os.ReadFile("trace_resolve.go")
-	if !strings.Contains(string(z), "s.store.GetTraceNear(ctx, id, hint)") {
-		t.Error("resolveTraceSpansNear CH yolunda GetTraceNear çağırmalı")
+	if !strings.Contains(string(z), "s.store.GetTraceNearRead(ctx, id, hint)") {
+		t.Error("resolveTraceReadNear CH yolunda GetTraceNearRead çağırmalı")
 	}
 }

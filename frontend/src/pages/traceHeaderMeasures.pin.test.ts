@@ -87,7 +87,7 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
     expect(trace).toContain('<h2 className="trace-hdr__title" title={root ? displaySpanName(root) : id}>');
     // Ölçüler sayfanın elindeki veriden: kritik yol kök duvar süresi, span/servis sayısı.
     const m = trace.slice(meas, trace.indexOf('/>', meas));
-    for (const n of ['criticalPath.rootWallNs', 'criticalPath?.spanCount', 'spanCount={spans.length}', 'svcCount={svcCount}', 'startNs={root?.startTime}']) {
+    for (const n of ['criticalPath.rootWallNs', 'criticalPath?.spanCount', 'spanCount={hdrTotals.spanCount}' /* v0.10.2544 — kısmi trace'te MV toplamı */, 'svcCount={svcCount}', 'startNs={root?.startTime}']) {
       expect(m).toContain(n);
     }
     // Satır 2: kimlik çipleri → eylem satırı (solda CoSRE, kart çipi, gateway;

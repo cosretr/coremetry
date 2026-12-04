@@ -130,3 +130,51 @@ func dedupSpanRows(in []SpanRow) []SpanRow {
 	}
 	return out
 }
+
+// traceAllReplicasSource — v0.10.2544: kısmi okumanın (trace_detail_partial.go)
+// tüm-replika FROM ifadesi; ad doğrulaması traceAllReplicasSQL ile aynı.
+func (s *Store) traceAllReplicasSource() (traceSource, error) {
+	db := s.cfg.Database
+	if !chObjRe.MatchString(db) {
+		return traceSource{}, fmt.Errorf("geçersiz veritabanı adı %q — clusterAllReplicas argümanına eklenmedi", db)
+	}
+	return traceSource{
+		from:     "clusterAllReplicas('" + s.cfg.ClusterName + "', `" + db + "`.`spans_local`)",
+		settings: ", skip_unavailable_shards = 1, " + s.queryMemSetting(defaultQueryMemory),
+	}, nil
+}
+
+// GetTraceAllReplicasRead — v0.10.2544: GetTraceAllReplicas + kısmi kip.
+// Toplam stub'tan (MV) gelir: > TraceFullReadMax ise tam okuma hiç
+// denenmez; tam okuma düşerse de kısmi okumaya geçilir. Küme kipi
+// dışında boş.
+func (s *Store) GetTraceAllReplicasRead(ctx context.Context, traceID string, stub TraceAggregateStub) (TraceRead, error) {
+	if s.cfg.ClusterName == "" || traceID == "" {
+		return TraceRead{}, nil
+	}
+	lo, hi := traceReplicaWindow(stub.StartTimeNs, stub.EndTimeNs)
+	return readTraceWith(ctx, traceReadDeps{
+		Totals: func(context.Context, string, time.Time, time.Time) (TraceTotals, bool) {
+			return traceTotalsOfStub(stub)
+		},
+		Full: func(ctx context.Context, id string, _, _ time.Time, _ bool) ([]SpanRow, error) {
+			return s.GetTraceAllReplicas(ctx, id, stub.StartTimeNs, stub.EndTimeNs)
+		},
+		Partial: func(ctx context.Context, id string, lo, hi time.Time) ([]SpanRow, error) {
+			src, err := s.traceAllReplicasSource()
+			if err != nil {
+				return nil, err
+			}
+			rows, err := s.readTracePartial(ctx, src, id, lo, hi)
+			return dedupSpanRows(rows), err
+		},
+	}, traceID, lo, hi, true)
+}
+
+// traceTotalsOfStub — SAF: MV stub'ı → toplamlar (SpanCount 0 = bilinmiyor).
+func traceTotalsOfStub(st TraceAggregateStub) (TraceTotals, bool) {
+	if st.SpanCount == 0 {
+		return TraceTotals{}, false
+	}
+	return TraceTotals{Spans: st.SpanCount, Errors: st.ErrorCount, StartNs: st.StartTimeNs, EndNs: st.EndTimeNs, DurationMs: st.DurationMs}, true
+}

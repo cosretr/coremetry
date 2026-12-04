@@ -53,6 +53,9 @@ type TraceAnalysis struct {
 	RootSpanID  string                `json:"rootSpanId"`
 	OrphanCount uint32                `json:"orphanCount"`
 	Truncated   bool                  `json:"truncated"`
+	// Totals — v0.10.2544: kısmi trace'te toplam span / hata / süre TOPLU
+	// kaynaktan (trace_summary_5m); tam trace'te yok (gövde bayt aynı).
+	Totals *TraceTotals `json:"totals,omitempty"`
 }
 
 // v0.10.944 — 1 → 2: CriticalNs'in ANLAMI değişti (zincir toplamı → kök süresi).

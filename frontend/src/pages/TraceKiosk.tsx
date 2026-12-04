@@ -19,7 +19,8 @@ import { spanHasError } from '@/lib/otel';
 import { fmtNs, tsLong, displaySpanName } from '@/lib/utils';
 import { logsHref } from '@/lib/logsUrl';
 import { useBranding } from '@/lib/branding';
-import { useT } from '@/lib/i18n';
+import { useT, useLang } from '@/lib/i18n';
+import { partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY } from './trace/tracePartial'; // v0.10.2544
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
 import { TelescopeIcon } from '@/components/TelescopeIcon';
 import { Wordmark } from '@/components/Wordmark';
@@ -46,6 +47,7 @@ export function TraceKiosk() {
   // ile aynı öğeler).
   const brand = useBranding();
   const tr = useT();
+  const lang = useLang();
   const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('span'));
   const [revealSpanId] = useState<string | null>(() => searchParams.get('span'));
   // "Daha fazla" = limit 500 → 1000 (sunucu tavanı); anahtar değişir, eski
@@ -100,7 +102,8 @@ export function TraceKiosk() {
 
   if (!id) return <Empty icon="?" title="Trace id yok" />;
   if (bundleQ.isLoading) return <Spinner />;
-  if (bundleQ.isError || !bundle) return <Empty icon="⚠" title="Failed to load trace" />;
+  // v0.10.2544 — ham "yüklenemedi" yerine neden (zaman aşımı / çok büyük).
+  if (bundleQ.isError || !bundle) return <Empty icon="⚠" title={tr(TRACE_LOAD_FAILURE_KEY[traceLoadFailureKind(bundleQ.error)])} />;
   if (spans.length === 0) {
     return bundle.source === 'mv_only'
       ? <Empty icon="≡" title="Trace aged out of raw spans">Ham span'ler saklama süresini aştı; yalnız 5 dk özet kaldı.</Empty>
@@ -114,9 +117,13 @@ export function TraceKiosk() {
     if (s.startTime > 0 && s.startTime < minT) minT = s.startTime;
     if (s.endTime > maxT) maxT = s.endTime;
   }
-  const totalNs = Number.isFinite(minT) && Number.isFinite(maxT) ? Math.max(0, maxT - minT) : 0;
+  // v0.10.2544 — kısmi trace'te süre / span / hata MV toplamından (Trace.tsx ile tek kural).
+  const partial = bundle.partial;
+  const hdr = partial ? traceHeaderTotals(spans, partial) : null;
+  const totalNs = hdr ? hdr.totalNs : Number.isFinite(minT) && Number.isFinite(maxT) ? Math.max(0, maxT - minT) : 0;
   const hasErr = spans.some(s => spanHasError(s));
-  const errSpans = spans.filter(s => spanHasError(s)).length;
+  const errSpans = hdr ? hdr.errSpans : spans.filter(s => spanHasError(s)).length;
+  const spanCount = hdr ? hdr.spanCount : spans.length;
   const svcCount = new Set(spans.map(s => s.serviceName)).size;
   const traceServices = [...new Set(spans.map(s => s.serviceName).filter(Boolean))];
   const canMore = bundle.truncated.logs && logLimit < KIOSK_LOG_LIMIT_MAX;
@@ -171,10 +178,15 @@ export function TraceKiosk() {
         {/* v0.10.1347 — /trace özet şeridiyle aynı: ölçüler sağa dayalı küme. */}
         <span className="trace-summary__measures">
           <span className="trace-summary__dur" title="Trace toplam süresi: ilk span başlangıcından son span bitişine">⏱ {fmtNs(totalNs)}</span>
-          <span>{spans.length} spans · {svcCount} service{svcCount === 1 ? '' : 's'}</span>
+          <span>{spanCount} spans · {svcCount} service{svcCount === 1 ? '' : 's'}</span>
           {root && <span title="Trace başlangıcı (kök span)">{tsLong(root.startTime)}</span>}
         </span>
       </div>
+      {partial && (
+        <div className="trace-partial-banner" role="status" data-testid="trace-partial-banner">
+          {partialBannerText(partial, tr, lang)}
+        </div>
+      )}
       <TraceWaterfall
         spans={spans}
         selectedId={selectedId}

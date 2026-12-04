@@ -43,7 +43,9 @@ func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 	// dbName / dbStmtHash); v3 gövdesi linksiz span'ler servis ederdi.
 	// v0.10.2525 — v5: gövdede headerCodes (başlık çipleri sunucuda seçilir);
 	// v4 gövdesi alansız olurdu ve çipler boş çizilirdi.
-	key := "trace:v5:" + id
+	// v0.10.2544 — v6: çok büyük trace kısmi (partial künyesi + analysis.totals);
+	// v5 gövdesi kısmi trace'i bilmezdi.
+	key := "trace:v6:" + id
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		out, _, err := s.traceDetailPayload(ctx, id, time.Time{})
 		return out, err
@@ -62,6 +64,8 @@ func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 type traceDetailResolution struct {
 	Spans  []chstore.SpanRow
 	Source string
+	// Partial — v0.10.2544: çok büyük trace kısmi okundu (nil = tam).
+	Partial *chstore.TraceDetailPartial
 	// Stub — span okunamadı ama MV trace'i biliyor (StubReason dolu).
 	Stub       *chstore.TraceAggregateStub
 	StubReason string // "" | traceStubReplicaMiss | traceStubAgedOut
@@ -75,10 +79,10 @@ const (
 // traceDetailDeps — çözümün dört okuması. Prod'da Server'ın kendisi;
 // testte traceDetailDepsSeam ("sayfa bulur, açıklama bulamaz" yeniden üretimi).
 type traceDetailDeps struct {
-	Primary     func(ctx context.Context, id string, hint time.Time) ([]chstore.SpanRow, string, error)
+	Primary     func(ctx context.Context, id string, hint time.Time) (chstore.TraceRead, string, error)
 	Stub        func(ctx context.Context, id string) (chstore.TraceAggregateStub, bool)
 	AgedOut     func(ctx context.Context, startNs int64) bool
-	AllReplicas func(ctx context.Context, id string, startNs, endNs int64) ([]chstore.SpanRow, error)
+	AllReplicas func(ctx context.Context, id string, stub chstore.TraceAggregateStub) (chstore.TraceRead, error)
 }
 
 // traceDetailDepsSeam — TEST DİKİŞİ (prod'da nil).
@@ -89,12 +93,12 @@ func (s *Server) traceDetailDeps() traceDetailDeps {
 		return traceDetailDepsSeam()
 	}
 	return traceDetailDeps{
-		Primary: func(ctx context.Context, id string, hint time.Time) ([]chstore.SpanRow, string, error) {
-			return s.resolveTraceSpansNear(ctx, id, hint)
+		Primary: func(ctx context.Context, id string, hint time.Time) (chstore.TraceRead, string, error) {
+			return s.resolveTraceReadNear(ctx, id, hint)
 		},
 		Stub:        s.store.GetTraceAggregateStub,
 		AgedOut:     s.traceAgedOut,
-		AllReplicas: s.store.GetTraceAllReplicas,
+		AllReplicas: s.store.GetTraceAllReplicasRead, // v0.10.2544 — kısmi kip
 	}
 }
 
@@ -109,12 +113,12 @@ func resolveTraceDetailWith(ctx context.Context, d traceDetailDeps, id string, h
 	// v0.9.632 — çözümleme TEK yerde (trace_resolve.go) ve sırası
 	// operatör kararıyla ÖNCE TEMPO; Tempo yapılandırılmamışsa / bütçeyi
 	// aşarsa / bulamazsa ClickHouse'a düşülür.
-	spans, src, err := d.Primary(ctx, id, hint)
+	read, src, err := d.Primary(ctx, id, hint)
 	if err != nil {
 		return traceDetailResolution{}, err
 	}
-	if len(spans) > 0 {
-		return traceDetailResolution{Spans: spans, Source: src}, nil
+	if len(read.Spans) > 0 {
+		return traceDetailResolution{Spans: read.Spans, Source: src, Partial: read.Partial}, nil
 	}
 	// v0.6.34 — trace_summary_5m'in TTL'i ham spans'tan uzun: MV trace'i
 	// biliyorsa dürüst "aged out" künyesi. v0.10.810 — TTL içindeyse
@@ -126,10 +130,10 @@ func resolveTraceDetailWith(ctx context.Context, d traceDetailDeps, id string, h
 	if d.AgedOut(ctx, stub.StartTimeNs) {
 		return traceDetailResolution{Stub: &stub, StubReason: traceStubAgedOut}, nil
 	}
-	rows, rerr := d.AllReplicas(ctx, id, stub.StartTimeNs, stub.EndTimeNs)
-	if rerr == nil && len(rows) > 0 {
-		log.Printf("[trace] %s: Distributed okuma 0 span, tüm replikalardan %d span — replika ıraksaması (Admin → Replika tutarlılığı)", id, len(rows))
-		return traceDetailResolution{Spans: rows, Source: traceSourceAllReplicas}, nil
+	rr, rerr := d.AllReplicas(ctx, id, stub)
+	if rerr == nil && len(rr.Spans) > 0 {
+		log.Printf("[trace] %s: Distributed okuma 0 span, tüm replikalardan %d span — replika ıraksaması (Admin → Replika tutarlılığı)", id, len(rr.Spans))
+		return traceDetailResolution{Spans: rr.Spans, Source: traceSourceAllReplicas, Partial: rr.Partial}, nil
 	}
 	if rerr != nil {
 		log.Printf("[trace] %s: tüm-replika yedek okuması başarısız: %v", id, rerr)
@@ -143,35 +147,45 @@ func resolveTraceDetailWith(ctx context.Context, d traceDetailDeps, id string, h
 // (sıfır = yok): bundle'ın log zamanı ipucu, yalnız CH pencere aramasını
 // hızlandırır. v0.10.2201 — çözüm resolveTraceDetail'de (açıklamayla ortak).
 func (s *Server) traceDetailPayload(ctx context.Context, id string, hint time.Time) (map[string]any, []chstore.SpanRow, error) {
-	res, err := s.resolveTraceDetail(ctx, id, hint)
+	d := s.traceDetailDeps()
+	res, err := resolveTraceDetailWith(ctx, d, id, hint)
 	if err != nil {
 		return nil, nil, err
-	}
-	if res.Source == traceSourceAllReplicas {
-		rows := res.Spans
-		chstore.StampDBSpanIdentity(rows)
-		out := map[string]any{"traceId": id, "spans": rows, "source": traceSourceAllReplicas, "replicaMiss": true}
-		out["analysis"] = chstore.BuildTraceAnalysis(rows, false)
-		out["headerCodes"] = buildTraceHeaderCodes(rows) // v0.10.2525
-		return out, rows, nil
 	}
 	if spans, src := res.Spans, res.Source; len(spans) > 0 {
 		// v0.10.1525 — DB span → Databases / ifade detayı linkleri için kimlik
 		// sunucuda, MV kurallarıyla (chstore/db_span_identity.go).
 		chstore.StampDBSpanIdentity(spans)
 		out := map[string]any{"traceId": id, "spans": spans, "source": src}
+		if src == traceSourceAllReplicas {
+			out["replicaMiss"] = true
+		}
 		// v0.9.457 (dürüstlük A2) — 50k tavanına çarpan trace "tam"
 		// diye render ediliyordu; tavan dolunca söyle, gerçek span sayısı
 		// MV stub'ından (best-effort). Tavan yalnız ClickHouse yolunda.
-		capped := src == traceSourceCH && len(spans) >= 50000
+		capped := src == traceSourceCH && res.Partial == nil && len(spans) >= chstore.TraceFullReadMax
 		if capped {
 			out["spanCapped"] = true
-			if stub, ok := s.store.GetTraceAggregateStub(ctx, id); ok {
+			if stub, ok := d.Stub(ctx, id); ok {
 				out["spanTotal"] = stub.SpanCount
 			}
 		}
+		// v0.10.2544 — kısmi trace: künye + bayrak (bundle truncated.spans ve
+		// FE dürüstlük çipi spanCapped'i okur). Toplamlar MV'den.
+		if p := res.Partial; p != nil {
+			capped = true
+			out["partial"] = p
+			out["spanCapped"] = true
+			if p.Total > 0 {
+				out["spanTotal"] = p.Total
+			}
+		}
 		// v0.10.275 (Dilim 1b) — ağaç + kritik yol + öz süre + servis özeti Go'da.
-		out["analysis"] = chstore.BuildTraceAnalysis(spans, capped)
+		an := chstore.BuildTraceAnalysis(spans, capped)
+		if res.Partial != nil {
+			an.Totals = res.Partial.Totals // kırpılmış kümeden HESAPLANMAZ
+		}
+		out["analysis"] = an
 		out["headerCodes"] = buildTraceHeaderCodes(spans) // v0.10.2525
 		return out, spans, nil
 	}

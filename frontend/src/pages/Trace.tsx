@@ -45,7 +45,7 @@ import { useCorrelatedLogs, useOracleTraceLogs, spanHasError, traceLogWindow } f
 import { fmtNs, tsLong, tsRel, displaySpanName } from '@/lib/utils';
 import { traceBackHref } from '@/lib/traceBackHref';
 import { SvcBadge } from '@/components/traces/shared';
-import type { ExternalLink, LogRow, SpanRow, TimeRange, TraceAnalysis, TraceHeaderCodes, TraceLinkCandidate } from '@/lib/types';
+import type { ExternalLink, LogRow, SpanRow, TimeRange, TraceAnalysis, TraceDetailPartial, TraceHeaderCodes, TraceLinkCandidate } from '@/lib/types';
 import { TraceWaterfall, TraceServiceBreakdown } from '@/components/TraceWaterfall';
 import { serviceFocus } from '@/lib/traceServiceFocus'; // v0.10.1556
 import { SpanDetail } from '@/components/SpanDetail';
@@ -60,7 +60,8 @@ import { indexSpanLinks, linkedSpanIds } from '@/lib/spanLinks';
 import { traceHref } from '@/lib/traceHref';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { useT } from '@/lib/i18n';
+import { useT, useLang } from '@/lib/i18n';
+import { partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY, type TraceLoadFailure } from './trace/tracePartial'; // v0.10.2544
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
 
 function TraceDetailInner() {
@@ -72,6 +73,7 @@ function TraceDetailInner() {
   const [searchParams] = useSearchParams();
   const id = searchParams.get('id') ?? '';
   const tr = useT();
+  const lang = useLang(); // v0.10.2544 — kısmi bildirim sayıları
 
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
   const [spans, setSpans] = useState<SpanRow[] | null | undefined>(undefined);
@@ -87,6 +89,9 @@ function TraceDetailInner() {
   // v0.10.810 — mv_only sebebi: aged_out (TTL dışı) | replica_miss (TTL içinde, replika ıraksaması).
   const [stubReason, setStubReason] = useState<'aged_out' | 'replica_miss' | undefined>(undefined);
   const [spanCap, setSpanCap] = useState<{ capped: boolean; total?: number }>({ capped: false });
+  // v0.10.2544 — çok büyük trace kısmi açıldı (ilk N + kök/hata span'leri) + yükleme hatasının nedeni.
+  const [partial, setPartial] = useState<TraceDetailPartial | undefined>(undefined);
+  const [loadFailure, setLoadFailure] = useState<TraceLoadFailure>('other');
   // v0.6.34 — aged-out stub: present only when source === 'mv_only'.
   // Carries the aggregate stats trace_summary_5m still holds for
   // traces whose raw spans have aged past the 30-day TTL.
@@ -227,6 +232,7 @@ function TraceDetailInner() {
     setStub(undefined);
     setAnalysis(undefined);
     setHeaderCodes(undefined);
+    setPartial(undefined);
     const g = raceGuard();
     api.trace(id, g.signal)
       .then(d => {
@@ -239,10 +245,11 @@ function TraceDetailInner() {
         setAnalysis(d.analysis);
         setHeaderCodes(d.headerCodes);
         setSpanCap({ capped: d.spanCapped ?? false, total: d.spanTotal });
+        setPartial(d.partial);
       })
       // İptal de reject eder: guard'sız catch, operatörün kendi
       // gezinmesini hata durumuna çevirirdi.
-      .catch(() => { if (g.ok()) setSpans(null); });
+      .catch(e => { if (g.ok()) { setLoadFailure(traceLoadFailureKind(e)); setSpans(null); } });
     return g.cancel;
   }, [id]);
 
@@ -512,16 +519,17 @@ function TraceDetailInner() {
   // proxy ise arkasındaki İLK İÇ servis (SAF: endpoints/traceOpCardPick.ts).
   const opCardPick = pickTraceOpCard(spans);
   const opCardRef = opCardPick?.ref ?? null;
-  const minT = spans && spans.length ? Math.min(...spans.map(s => s.startTime)) : 0;
-  const maxT = spans && spans.length ? Math.max(...spans.map(s => s.endTime)) : 0;
-  const totalNs = maxT - minT;
+  // v0.10.2544 — süre / span / hata sayısı: kısmi trace'te MV toplamından
+  // (kırpılmış listeden değil); döngüyle (50k span'de spread yığını taşırmaz).
+  const hdrTotals = traceHeaderTotals(spans ?? [], partial);
+  const totalNs = hdrTotals.totalNs;
   // spanHasError is the honest "is this a failure" — error status OR a recorded
   // exception event (matches the waterfall tint + the trace-level badge).
   const hasErr = spans?.some(s => spanHasError(s)) ?? false;
   // v0.10.219 (D4 özet şeridi) — servis sayısı + hatalı span sayısı; ikisi de
   // yüklü span listesinden türer, ek istek yok.
   const svcCount = spans ? new Set(spans.map(s => s.serviceName)).size : 0;
-  const errSpans = spans ? spans.filter(s => spanHasError(s)).length : 0;
+  const errSpans = hdrTotals.errSpans;
 
 
   // v0.10.360 (operatör: "en yukarı koy demedim") — Compare / Logs / Share /
@@ -638,7 +646,7 @@ function TraceDetailInner() {
               <TraceMeasures totalNs={totalNs}
                 criticalNs={criticalPath && criticalPath.spanCount > 0 ? criticalPath.rootWallNs : null}
                 criticalSpans={criticalPath?.spanCount ?? 0}
-                spanCount={spans.length} svcCount={svcCount} startNs={root?.startTime} />
+                spanCount={hdrTotals.spanCount} svcCount={svcCount} startNs={root?.startTime} />
             )}
           </div>
           {spans && spans.length > 0 && (
@@ -702,7 +710,12 @@ function TraceDetailInner() {
         </section>
 
         {spans === undefined && <Spinner />}
-        {spans === null && <Empty icon="⚠" title={tr('traceD.loadFailed')} />}
+        {spans === null && <Empty icon="⚠" title={tr(TRACE_LOAD_FAILURE_KEY[loadFailure])} />}
+        {spans && spans.length > 0 && partial && (
+          <div className="trace-partial-banner" role="status" data-testid="trace-partial-banner">
+            {partialBannerText(partial, tr, lang)}
+          </div>
+        )}
         {spans && spans.length === 0 && source === 'mv_only' && stub && (
           // v0.6.34 — aged-out stub. trace_summary_5m still has
           // the aggregates but raw spans dropped past the 30-day
