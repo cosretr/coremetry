@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="tr" data-theme="redhat">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup — Trace süzgecinde öznitelik hapları</title>
+<style>
+/* Statik mockup; ürün kodu değildir. Belirteç DEĞERLERİ frontend/src/styles/globals.css (dark ve redhat
+   blokları) ile tokens.css'ten (seri paleti) kopyalandı; yeni renk ya da yazı tipi yok. Yazı tipi yığınları
+   uygulamanın --font-sans / --font-mono belirteçleri; dış yükleme olmadığı için yedek yığına düşer.
+   En küçük yazı 12px. Tüm adlar ve değerler uydurmadır. */
+:root,[data-theme="dark"]{
+  --bg0:#09090b;--bg1:#18181b;--bg2:#212125;--bg3:#27272a;--field-bg:var(--bg2);
+  --border:#3f3f46;--divider:#2c2c31;--border-strong:#71717a;--border-control:#52525b;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --brand:#E30613;
+  --accent:#2d73d8;--accent2:#6ba6fb;--accent-hover:#1d65c9;--focus:#6ba6fb;--on-accent:#ffffff;
+  --accent-soft:color-mix(in srgb,var(--accent) 16%,transparent);--accent-bg:#253040;--accent-border:#294d82;
+  --ok:#4db96b;--err:#fe7f73;--warn:#f3b94c;--warn-solid:#f3b94c;--info:#6ba6fb;--err-solid:#cc4740;
+  --ok-bg:#293933;--warn-bg:#3d392f;--err-bg:#3e3234;--info-bg:#253040;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.25);--shadow-pop:0 8px 24px rgba(0,0,0,.45);--backdrop:rgba(0,0,0,.55);
+  --radius-xs:4px;--radius-sm:6px;--radius:8px;--radius-lg:12px;
+  --series-1:#288dd4;--series-2:#06d8d9;
+  --fs-sm:12px;--fs-md:13px;--fs-lg:14px;--fs-xl:18px;--row-h:36px;--hit-min:24px;
+  --font-mono-fallback:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --font-mono:'JetBrains Mono Variable',var(--font-mono-fallback);
+  --font-sans:'Inter Variable','Inter Fallback',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  color-scheme:dark;
+}
+[data-theme="redhat"]{
+  --bg0:#f4f4f5;--bg1:#ffffff;--bg2:#fafafa;--bg3:#ececee;--field-bg:var(--bg1);
+  --border:#e4e4e7;--divider:#ebebed;--border-strong:#71717a;--border-control:#a1a1aa;
+  --text:#09090b;--text2:#52525b;--text3:#63636b;--text-faint:#8b8b93;
+  --brand:#ee0000;
+  --accent:#0066cc;--accent2:#0066cc;--accent-hover:#004080;--focus:#0066cc;--on-accent:#ffffff;
+  --accent-soft:rgba(0,102,204,.08);--accent-bg:#e7f1fa;--accent-border:#bee1f4;
+  --ok:#317928;--err:#c9190b;--warn:#795600;--warn-solid:#b08307;--info:#0066cc;--err-solid:#c9190b;
+  --ok-bg:#eef4ed;--warn-bg:#fdf5e0;--err-bg:#fbefee;--info-bg:#e7f1fa;
+  --shadow-sm:0 1px 2px rgba(21,21,21,.08);--shadow-pop:0 8px 24px rgba(21,21,21,.16);--backdrop:rgba(0,0,0,.55);
+  --radius-xs:3px;--radius-sm:4px;--radius:6px;--radius-lg:8px;
+  --series-1:#045c93;--series-2:#0c9999;
+  color-scheme:light;
+}
+/* redhat temasında kenar çubuğu koyu kalır (uygulamadaki kapsamlı belirteç eşlemesi). */
+[data-theme="redhat"] #sidebar{
+  --bg1:#18181b;--bg2:#212125;--bg3:#27272a;--border:#3f3f46;--divider:#2c2c31;--border-control:#52525b;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --accent-soft:rgba(115,188,247,.14);--accent2:#73bcf7;--focus:#73bcf7;
+  background:var(--bg1);color:var(--text);color-scheme:dark;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg0);color:var(--text);font:13px/1.5 var(--font-sans)}
+a{color:var(--accent2);text-decoration:none}
+a:hover{text-decoration:underline}
+.mono{font-family:var(--font-mono);font-size:12px}
+button{font-family:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--radius-xs)}
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.muted{color:var(--text3)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grow{flex:1 1 20px}
+.s12{font-size:12px}
+
+/* —— mockup çerçevesi (ürün arayüzü değil) —— */
+.mk{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 16px;min-height:44px;background:var(--bg1);border-bottom:1px dashed var(--border-strong)}
+.mk-tag{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--warn);border:1px dashed var(--warn);border-radius:var(--radius-xs);padding:0 6px;white-space:nowrap}
+.mk-note{margin:0 0 12px;padding:6px 10px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);color:var(--text2);font-size:12px;background:var(--bg1);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mkbox{margin:0 20px 20px;padding:14px 16px;background:var(--bg1);border:1px dashed var(--border-strong);border-radius:var(--radius)}
+.mkbox h2{font-size:14px;font-weight:600;margin:8px 0 2px}
+.mkbox ol{margin:10px 0 0 20px;display:grid;gap:10px}
+.mkbox .opt{color:var(--text2)}
+.mkbox .rec b{color:var(--accent2)}
+.mkbox td{white-space:normal;max-width:none;height:auto;vertical-align:top}
+
+/* —— segment / düğme / alan —— */
+.segmented{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;background:var(--bg2)}
+.segmented>button{background:transparent;border:0;border-right:1px solid var(--border);color:var(--text2);font-size:12px;font-weight:500;padding:2px 9px;min-height:var(--hit-min);cursor:pointer;white-space:nowrap}
+.segmented>button:last-child{border-right:0}
+.segmented>button:hover{color:var(--text);background:var(--bg3)}
+.segmented>button[aria-pressed="true"],.segmented>button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent2);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--bg1);color:var(--text);border:1px solid var(--border-control);border-radius:var(--radius-sm);padding:3px 10px;font-size:12px;min-height:26px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--bg2);text-decoration:none}
+.btn-icon{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;background:transparent;border:1px solid transparent;border-radius:var(--radius-sm);color:var(--text2);cursor:pointer;font-size:13px}
+.btn-icon:hover,.btn-icon[aria-expanded="true"]{background:var(--bg2);color:var(--text);border-color:var(--border)}
+.field{background:var(--field-bg);border:1px solid var(--border-control);border-radius:var(--radius-sm);color:var(--text);padding:3px 9px;font:12px var(--font-sans);min-height:26px}
+.field:focus{border-color:var(--focus);outline:none}
+.switch{display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;color:var(--text2);font-size:12px;cursor:pointer;padding:2px}
+.switch i{width:26px;height:14px;border-radius:7px;background:var(--bg3);border:1px solid var(--border-control);position:relative}
+.switch i::after{content:"";position:absolute;top:1px;left:1px;width:10px;height:10px;border-radius:50%;background:var(--text3)}
+.row-link{background:none;border:0;padding:0;color:var(--accent2);font:inherit;cursor:pointer;text-align:left}
+.row-link:hover{text-decoration:underline}
+.row-link[aria-expanded]::before{content:"";display:inline-block;border-left:6px solid var(--text2);border-top:4px solid transparent;border-bottom:4px solid transparent;margin:0 8px 1px 2px;transition:transform .12s}
+.row-link[aria-expanded="true"]::before{transform:rotate(90deg)}
+
+/* —— kabuk —— */
+#app{display:flex;align-items:stretch;min-height:calc(100vh - 44px)}
+#sidebar{width:228px;flex-shrink:0;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;position:sticky;top:44px;align-self:flex-start;height:calc(100vh - 44px);overflow-y:auto}
+#sidebar-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+#sidebar-header .title{font-weight:800;font-size:15px;letter-spacing:.02em;color:var(--text)}
+#sidebar-header .title b{color:var(--brand);font-weight:800}
+#nav{padding:6px 0}
+#nav h2{font-size:12px;font-weight:700;letter-spacing:.05em;color:var(--text3);padding:12px 16px 4px}
+#nav a{display:flex;align-items:center;gap:10px;padding:7px 16px;color:var(--text2);font-size:13px;border-left:2px solid transparent;white-space:nowrap}
+#nav a:hover{background:var(--bg2);color:var(--text);text-decoration:none}
+#nav a[aria-current="page"]{background:var(--bg2);color:var(--accent2);border-left-color:var(--accent)}
+#nav a::before{content:"";width:12px;height:12px;border:1.5px solid currentColor;border-radius:3px;opacity:.7;flex-shrink:0}
+#main{flex:1;min-width:0;display:flex;flex-direction:column}
+#topbar{padding:9px 20px;border-bottom:1px solid var(--border);background:var(--bg1);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.crumbs{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0;flex-wrap:wrap}
+.crumbs .sep{color:var(--text3)}
+.crumbs .cur{font-weight:600}
+.tb-search{flex:1 1 220px;max-width:420px;display:flex;align-items:center;gap:8px;background:var(--field-bg);border:1px solid var(--border-control);border-radius:var(--radius-sm);color:var(--text3);padding:4px 10px;font-size:12px;cursor:pointer;text-align:left}
+.tb-search kbd{margin-left:auto;font:12px var(--font-sans);border:1px solid var(--border);border-radius:var(--radius-xs);padding:0 4px}
+#content{padding:14px 20px 28px;min-width:0}
+
+/* —— bu mockup: süzgeç alanı + şelale satırları —— */
+.card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
+.hdr{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline}
+.hdr h1{font-size:14px;font-weight:600}
+.hdr .kv{font-size:12px;color:var(--text2)}.hdr .kv b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.flt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;position:relative}
+.pillbox{flex:1 1 380px;min-width:260px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--field-bg);border:1px solid var(--border-control);border-radius:var(--radius-sm);padding:3px 6px;min-height:30px}
+.pillbox.is-focus{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
+.pill{display:inline-flex;align-items:center;gap:5px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:0 4px 0 8px;font-size:12px;min-height:22px;white-space:nowrap}
+.pill .k{font-family:var(--font-mono);color:var(--text)}.pill .o{color:var(--text3)}.pill .v{font-family:var(--font-mono);color:var(--accent2);font-weight:600}
+.pill button{background:none;border:0;color:var(--text3);cursor:pointer;font-size:13px;line-height:1;padding:0 3px}
+.pill.is-open{border-color:var(--focus)}
+.ph{color:var(--text3);font-size:12px;padding:0 4px}
+.caret{display:inline-block;width:1px;height:14px;background:var(--text)}
+.chip{display:inline-flex;align-items:center;gap:5px;background:var(--bg1);color:var(--text2);border:1px solid var(--border-control);border-radius:999px;padding:1px 10px;font-size:12px;min-height:24px;cursor:pointer;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent2);border-color:var(--accent-border);font-weight:600}
+.cnt{font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.menu{position:absolute;top:34px;left:0;z-index:5;min-width:320px;background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-pop);padding:4px 0}
+.menu.at-pill{left:6px}
+.menu h3{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--text3);padding:6px 12px 2px}
+.menu div{display:flex;gap:10px;align-items:baseline;padding:4px 12px;font-size:12px;cursor:default}
+.menu div.on{background:var(--accent-soft)}
+.menu div .n{margin-left:auto;color:var(--text3);font-variant-numeric:tabular-nums}
+.menu div .d{color:var(--text3)}
+.wf{border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;background:var(--bg1)}
+.wf-h,.wf-r{display:grid;grid-template-columns:minmax(300px,42%) 1fr;align-items:center;min-height:26px;border-bottom:1px solid var(--divider);font-size:12px}
+.wf-h{background:var(--bg2);color:var(--text2);font-weight:600}
+.wf-h>div,.wf-r>div{padding:0 10px}
+.wf-r:last-child{border-bottom:0}
+.wf-r .nm{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden}
+.wf-r .dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px}
+.wf-r .svc{color:var(--text2)}
+.wf-r .trk{position:relative;height:26px}
+.wf-r .bar{position:absolute;top:8px;height:10px;border-radius:2px}
+.wf-r .lbl{position:absolute;top:5px;font-family:var(--font-mono);font-size:12px;color:var(--text2)}
+.wf-r.dim{opacity:.38}
+.wf-r.hit{background:var(--accent-soft)}
+.wf-r.err .nm span:last-child{color:var(--err)}
+.i1{padding-left:16px}.i2{padding-left:32px}.i3{padding-left:48px}
+
+</style>
+</head>
+<body>
+<div class="mk" role="region" aria-label="Mockup gezinme">
+  <span class="mk-tag" title="Yalnız sekmeler ve tema çalışır; diğer denetimler görseldir.">Mockup · ürün arayüzü değil</span>
+  <div class="segmented" role="tablist" aria-label="Gösterilen durum">
+    <button role="tab" id="vt-empty" aria-controls="v-empty" aria-selected="true">Boş</button>
+    <button role="tab" id="vt-key" aria-controls="v-key" aria-selected="false" tabindex="-1">1 · Ad seçimi</button>
+    <button role="tab" id="vt-val" aria-controls="v-val" aria-selected="false" tabindex="-1">2 · Değer seçimi</button>
+    <button role="tab" id="vt-res" aria-controls="v-res" aria-selected="false" tabindex="-1">3 · Sonuç</button>
+  </div>
+  <a href="#kararlar">Açık kararlar ↓</a>
+  <span class="grow"></span>
+  <span class="muted" id="thlbl">Tema</span>
+  <div class="segmented" role="group" aria-labelledby="thlbl">
+    <button data-th="redhat" aria-pressed="true">Açık (redhat)</button>
+    <button data-th="dark" aria-pressed="false">Koyu (dark)</button>
+  </div>
+</div>
+<div id="app">
+  <aside id="sidebar" aria-label="Ürün menüsü">
+    <div id="sidebar-header">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="var(--brand)"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="var(--on-accent)" stroke-width="2.2"/><circle cx="12" cy="12" r="1.9" fill="var(--on-accent)"/></svg>
+      <span class="title"><b>Core</b>metry</span>
+    </div>
+    <nav id="nav" aria-label="Ana gezinme">
+      <h2>TRİYAJ</h2>
+      <a href="#!">Problemler</a><a href="#!">Hatalar</a><a href="#!">Dağıtımlar</a>
+      <h2>SERVİSLER</h2>
+      <a href="#!">Servisler</a><a href="#!">Endpoint'ler</a><a href="#!">Cluster'lar</a><a href="#!">Veritabanları</a><a href="#!">Mesajlaşma</a><a href="#!">Topoloji</a>
+      <h2>SİNYALLER</h2>
+      <a href="#!" aria-current="page">Trace'ler</a><a href="#!">Loglar</a><a href="#!">Metrikler</a>
+    </nav>
+  </aside>
+  <div id="main">
+    <header id="topbar">
+      <nav class="crumbs" aria-label="İz yolu"><a href="#!">Trace'ler</a><span class="sep">›</span><span class="cur">trace</span></nav>
+      <button class="tb-search" type="button"><span>Servis, trace kimliği ya da sayfa ara…</span><kbd>⌘K</kbd></button>
+      <span class="grow"></span>
+      <button class="btn" type="button" aria-haspopup="dialog">Son 3 saat ▾</button>
+    </header>
+    <div id="content">
+<section id="v-empty" role="tabpanel" aria-labelledby="vt-empty">
+<p class="mk-note">Boş durum. Alan bugünkü metin kutusunun yerinde; çipler v0.10.2555’teki gibi.</p>
+<div class="card"><div class="hdr"><h1><span class="mono">gateway</span> POST /checkout</h1><span class="kv">Süre <b>412 ms</b></span><span class="kv">Span <b>9</b></span><span class="kv">Servis <b>3</b></span><span class="kv">Başlangıç <b>04.12.2026 22:36:14</b></span></div></div>
+<div class="card">
+<div class="flt"><div class="pillbox"><span class="ph">Öznitelik ya da metinle süz…</span></div><span class="cnt">9 span</span><button class="chip" type="button" aria-pressed="false">Hatalar <span class="mono">0</span></button><button class="chip" type="button" aria-pressed="false">Yavaşlar</button><button class="chip" type="button" aria-pressed="false">Kritik yol</button></div>
+<div class="wf"><div class="wf-h"><div>Span</div><div>0 ms · 103 ms · 206 ms · 309 ms · 412 ms</div></div>
+<div class="wf-r "><div class="nm "><span class="dot" style="background:var(--series-1)"></span><span class="svc">gateway</span><span>POST /checkout</span></div><div class="trk"><span class="bar" style="left:0%;width:88%;background:var(--series-1)"></span><span class="lbl" style="left:89%">412 ms</span></div></div>
+<div class="wf-r "><div class="nm i1"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>OrderService.Create</span></div><div class="trk"><span class="bar" style="left:2%;width:84%;background:var(--series-2)"></span><span class="lbl" style="left:87%">388 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>SELECT cart_items</span></div><div class="trk"><span class="bar" style="left:4%;width:9%;background:var(--series-2)"></span><span class="lbl" style="left:14%">38 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>INSERT orders</span></div><div class="trk"><span class="bar" style="left:14%;width:16%;background:var(--series-2)"></span><span class="lbl" style="left:31%">66 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>PaymentService.Charge</span></div><div class="trk"><span class="bar" style="left:31%;width:44%;background:var(--accent)"></span><span class="lbl" style="left:76%">181 ms</span></div></div>
+<div class="wf-r "><div class="nm i3"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>SELECT card_tokens</span></div><div class="trk"><span class="bar" style="left:33%;width:21%;background:var(--accent)"></span><span class="lbl" style="left:55%">88 ms</span></div></div>
+<div class="wf-r "><div class="nm i3"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>POST /v1/authorize</span></div><div class="trk"><span class="bar" style="left:55%;width:18%;background:var(--accent)"></span><span class="lbl" style="left:74%">74 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>redis.SET order:{id}</span></div><div class="trk"><span class="bar" style="left:77%;width:3%;background:var(--series-2)"></span><span class="lbl" style="left:81%">11 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>UPDATE inventory</span></div><div class="trk"><span class="bar" style="left:81%;width:10%;background:var(--series-2)"></span><span class="lbl" style="left:92%">42 ms</span></div></div>
+</div>
+</div>
+</section>
+<section id="v-key" role="tabpanel" aria-labelledby="vt-key" hidden>
+<p class="mk-note">1. adım: yazdıkça öneriler. En üstte düz metin araması (Enter = bugünkü davranış); altında yalnız bu trace’te gerçekten bulunan öznitelik adları, kaç span’de geçtiğiyle.</p>
+<div class="card"><div class="hdr"><h1><span class="mono">gateway</span> POST /checkout</h1><span class="kv">Süre <b>412 ms</b></span><span class="kv">Span <b>9</b></span><span class="kv">Servis <b>3</b></span><span class="kv">Başlangıç <b>04.12.2026 22:36:14</b></span></div></div>
+<div class="card">
+<div class="flt"><div class="pillbox is-focus"><span class="mono">db</span><span class="caret"></span></div><span class="cnt">9 span</span><button class="chip" type="button" aria-pressed="false">Hatalar <span class="mono">0</span></button><button class="chip" type="button" aria-pressed="false">Yavaşlar</button><button class="chip" type="button" aria-pressed="false">Kritik yol</button><div class="menu" role="listbox" aria-label="Öznitelik adı"><h3>METİN</h3><div class="on"><span>“db” geçen span’ler</span><span class="d">ad, servis, öznitelik değeri</span><span class="n">5</span></div><h3>BU TRACE’TEKİ ÖZNİTELİKLER</h3><div><span class="mono">db.system</span><span class="n">5 span</span></div><div><span class="mono">db.statement</span><span class="n">4 span</span></div><div><span class="mono">db.name</span><span class="n">4 span</span></div><h3>HER ZAMAN</h3><div><span class="mono">süre</span><span class="d">≥ / ≤</span></div><div><span class="mono">durum</span><span class="d">hata / tamam</span></div><div><span class="mono">servis</span></div></div></div>
+<div class="wf"><div class="wf-h"><div>Span</div><div>0 ms · 103 ms · 206 ms · 309 ms · 412 ms</div></div>
+<div class="wf-r "><div class="nm "><span class="dot" style="background:var(--series-1)"></span><span class="svc">gateway</span><span>POST /checkout</span></div><div class="trk"><span class="bar" style="left:0%;width:88%;background:var(--series-1)"></span><span class="lbl" style="left:89%">412 ms</span></div></div>
+<div class="wf-r "><div class="nm i1"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>OrderService.Create</span></div><div class="trk"><span class="bar" style="left:2%;width:84%;background:var(--series-2)"></span><span class="lbl" style="left:87%">388 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>SELECT cart_items</span></div><div class="trk"><span class="bar" style="left:4%;width:9%;background:var(--series-2)"></span><span class="lbl" style="left:14%">38 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>INSERT orders</span></div><div class="trk"><span class="bar" style="left:14%;width:16%;background:var(--series-2)"></span><span class="lbl" style="left:31%">66 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>PaymentService.Charge</span></div><div class="trk"><span class="bar" style="left:31%;width:44%;background:var(--accent)"></span><span class="lbl" style="left:76%">181 ms</span></div></div>
+<div class="wf-r "><div class="nm i3"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>SELECT card_tokens</span></div><div class="trk"><span class="bar" style="left:33%;width:21%;background:var(--accent)"></span><span class="lbl" style="left:55%">88 ms</span></div></div>
+<div class="wf-r "><div class="nm i3"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>POST /v1/authorize</span></div><div class="trk"><span class="bar" style="left:55%;width:18%;background:var(--accent)"></span><span class="lbl" style="left:74%">74 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>redis.SET order:{id}</span></div><div class="trk"><span class="bar" style="left:77%;width:3%;background:var(--series-2)"></span><span class="lbl" style="left:81%">11 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>UPDATE inventory</span></div><div class="trk"><span class="bar" style="left:81%;width:10%;background:var(--series-2)"></span><span class="lbl" style="left:92%">42 ms</span></div></div>
+</div>
+</div>
+</section>
+<section id="v-val" role="tabpanel" aria-labelledby="vt-val" hidden>
+<p class="mk-note">2. adım: ad seçilince işleç ve o trace’teki gerçek değerler (sayılarıyla). Değer elle de yazılabilir.</p>
+<div class="card"><div class="hdr"><h1><span class="mono">gateway</span> POST /checkout</h1><span class="kv">Süre <b>412 ms</b></span><span class="kv">Span <b>9</b></span><span class="kv">Servis <b>3</b></span><span class="kv">Başlangıç <b>04.12.2026 22:36:14</b></span></div></div>
+<div class="card">
+<div class="flt"><div class="pillbox is-focus"><span class="pill is-open"><span class="k">db.system</span><span class="o">=</span><span class="caret"></span></span></div><span class="cnt">9 span</span><button class="chip" type="button" aria-pressed="false">Hatalar <span class="mono">0</span></button><button class="chip" type="button" aria-pressed="false">Yavaşlar</button><button class="chip" type="button" aria-pressed="false">Kritik yol</button><div class="menu at-pill" role="listbox" aria-label="Değer"><h3>İŞLEÇ</h3><div class="on"><span class="mono">=</span><span class="d">eşit</span></div><div><span class="mono">≠</span><span class="d">eşit değil</span></div><div><span class="mono">içerir</span></div><h3>BU TRACE’TEKİ DEĞERLER</h3><div class="on"><span class="mono">postgresql</span><span class="n">4 span</span></div><div><span class="mono">redis</span><span class="n">1 span</span></div></div></div>
+<div class="wf"><div class="wf-h"><div>Span</div><div>0 ms · 103 ms · 206 ms · 309 ms · 412 ms</div></div>
+<div class="wf-r "><div class="nm "><span class="dot" style="background:var(--series-1)"></span><span class="svc">gateway</span><span>POST /checkout</span></div><div class="trk"><span class="bar" style="left:0%;width:88%;background:var(--series-1)"></span><span class="lbl" style="left:89%">412 ms</span></div></div>
+<div class="wf-r "><div class="nm i1"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>OrderService.Create</span></div><div class="trk"><span class="bar" style="left:2%;width:84%;background:var(--series-2)"></span><span class="lbl" style="left:87%">388 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>SELECT cart_items</span></div><div class="trk"><span class="bar" style="left:4%;width:9%;background:var(--series-2)"></span><span class="lbl" style="left:14%">38 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>INSERT orders</span></div><div class="trk"><span class="bar" style="left:14%;width:16%;background:var(--series-2)"></span><span class="lbl" style="left:31%">66 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>PaymentService.Charge</span></div><div class="trk"><span class="bar" style="left:31%;width:44%;background:var(--accent)"></span><span class="lbl" style="left:76%">181 ms</span></div></div>
+<div class="wf-r "><div class="nm i3"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>SELECT card_tokens</span></div><div class="trk"><span class="bar" style="left:33%;width:21%;background:var(--accent)"></span><span class="lbl" style="left:55%">88 ms</span></div></div>
+<div class="wf-r "><div class="nm i3"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>POST /v1/authorize</span></div><div class="trk"><span class="bar" style="left:55%;width:18%;background:var(--accent)"></span><span class="lbl" style="left:74%">74 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>redis.SET order:{id}</span></div><div class="trk"><span class="bar" style="left:77%;width:3%;background:var(--series-2)"></span><span class="lbl" style="left:81%">11 ms</span></div></div>
+<div class="wf-r "><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>UPDATE inventory</span></div><div class="trk"><span class="bar" style="left:81%;width:10%;background:var(--series-2)"></span><span class="lbl" style="left:92%">42 ms</span></div></div>
+</div>
+</div>
+</section>
+<section id="v-res" role="tabpanel" aria-labelledby="vt-res" hidden>
+<p class="mk-note">Sonuç: koşullar VE ile birleşir. “Yalnız eşleşenler” açık: iki eşleşen satır atalarıyla (atalar soluk). Adres koşulları taşır.</p>
+<div class="card"><div class="hdr"><h1><span class="mono">gateway</span> POST /checkout</h1><span class="kv">Süre <b>412 ms</b></span><span class="kv">Span <b>9</b></span><span class="kv">Servis <b>3</b></span><span class="kv">Başlangıç <b>04.12.2026 22:36:14</b></span></div></div>
+<div class="card">
+<div class="flt"><div class="pillbox"><span class="pill"><span class="k">db.system</span><span class="o">=</span><span class="v">postgresql</span><button type="button" aria-label="db.system koşulunu kaldır">×</button></span><span class="pill"><span class="k">süre</span><span class="o">≥</span><span class="v">50 ms</span><button type="button" aria-label="süre koşulunu kaldır">×</button></span><span class="ph">Koşul ekle…</span></div><span class="cnt">2 / 9 eşleşen</span><button class="chip" type="button" aria-label="Önceki eşleşme">↑</button><button class="chip" type="button" aria-label="Sonraki eşleşme">↓</button><button class="chip" type="button" aria-pressed="true">Yalnız eşleşenler</button><button class="chip" type="button" aria-pressed="false">Hatalar <span class="mono">0</span></button><button class="chip" type="button" aria-pressed="false">Yavaşlar</button><button class="chip" type="button" aria-pressed="false">Kritik yol</button></div>
+<div class="wf"><div class="wf-h"><div>Span</div><div>0 ms · 103 ms · 206 ms · 309 ms · 412 ms</div></div>
+<div class="wf-r dim"><div class="nm "><span class="dot" style="background:var(--series-1)"></span><span class="svc">gateway</span><span>POST /checkout</span></div><div class="trk"><span class="bar" style="left:0%;width:88%;background:var(--series-1)"></span><span class="lbl" style="left:89%">412 ms</span></div></div>
+<div class="wf-r dim"><div class="nm i1"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>OrderService.Create</span></div><div class="trk"><span class="bar" style="left:2%;width:84%;background:var(--series-2)"></span><span class="lbl" style="left:87%">388 ms</span></div></div>
+<div class="wf-r hit"><div class="nm i2"><span class="dot" style="background:var(--series-2)"></span><span class="svc">orders</span><span>INSERT orders</span></div><div class="trk"><span class="bar" style="left:14%;width:16%;background:var(--series-2)"></span><span class="lbl" style="left:31%">66 ms</span></div></div>
+<div class="wf-r dim"><div class="nm i2"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>PaymentService.Charge</span></div><div class="trk"><span class="bar" style="left:31%;width:44%;background:var(--accent)"></span><span class="lbl" style="left:76%">181 ms</span></div></div>
+<div class="wf-r hit"><div class="nm i3"><span class="dot" style="background:var(--accent)"></span><span class="svc">payments</span><span>SELECT card_tokens</span></div><div class="trk"><span class="bar" style="left:33%;width:21%;background:var(--accent)"></span><span class="lbl" style="left:55%">88 ms</span></div></div>
+</div>
+</div>
+</section>
+    </div>
+    <div class="mkbox" id="kararlar">
+      <span class="mk-tag">Açık kararlar</span>
+      <ol>
+        <li><b>Düz metin araması aynı alanda kalsın mı?</b> <span class="opt rec"><b>Öneri: evet.</b> Ad seçmeden Enter = bugünkü alt dizgi araması; hiçbir alışkanlık bozulmaz.</span></li>
+        <li><b>İşleçler.</b> <span class="opt rec"><b>Öneri:</b> <span class="mono">=</span>, <span class="mono">≠</span>, <span class="mono">içerir</span>; süre için <span class="mono">≥</span> / <span class="mono">≤</span>. Düzenli ifade (Grafana’daki <span class="mono">=~</span>) yok.</span></li>
+        <li><b>“Hatalar” ve “Yavaşlar” çipleri alana hap mı yazsın?</b> <span class="opt rec"><b>Öneri: evet</b> (<span class="mono">durum = hata</span>, <span class="mono">süre ≥ p90</span>): bütün koşullar tek yerde görünür. Seçenek: bugünkü gibi ayrı anahtar kalsınlar.</span></li>
+        <li><b>Kritik yol üç çip mi, tek anahtar mı?</b> <span class="opt">Tek anahtar “odak” (soldurma) kipini kaldırır. Karar senin; mockup tek çip gösteriyor.</span></li>
+        <li><b>Değer listesi tavanı.</b> <span class="opt rec"><b>Öneri:</b> en sık 50 değer + yazarak daraltma; liste yüklü span’lerden hesaplanır (istek yok).</span></li>
+        <li><b>Dev trace (kısmi kip).</b> <span class="opt">Süzgeç yalnız yüklü dilimde çalışır; bütün trace’te süzme ayrı iş (sunucu sorgusu).</span></li>
+      </ol>
+    </div>
+  </div>
+</div>
+<script>
+/* Yalnız: tema, sekmeler, panel aç-kapa. Veri, istek ya da grafik çizimi yok. */
+(function(){
+  function selectTab(tab){
+    var list=tab.closest('[role="tablist"]');
+    list.querySelectorAll('[role="tab"]').forEach(function(b){
+      var on=b===tab,p=document.getElementById(b.getAttribute('aria-controls'));
+      b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;if(p){p.hidden=!on;}
+    });
+  }
+  function toggle(sel){
+    var el=document.querySelector(sel);if(!el){return;}
+    el.hidden=!el.hidden;
+    document.querySelectorAll('[data-toggle="'+sel+'"][aria-expanded]').forEach(function(b){
+      b.setAttribute('aria-expanded',String(!el.hidden));
+      var row=b.closest('tr');if(row&&el.tagName==='TR'){row.classList.toggle('is-open',!el.hidden);}
+    });
+  }
+  document.addEventListener('click',function(e){
+    var th=e.target.closest('[data-th]');
+    if(th){document.documentElement.setAttribute('data-theme',th.dataset.th);
+      document.querySelectorAll('[data-th]').forEach(function(b){b.setAttribute('aria-pressed',String(b===th));});return;}
+    var go=e.target.closest('[data-goto]');
+    if(go){var t=document.getElementById(go.dataset.goto);if(t){e.preventDefault();selectTab(t);t.focus();}return;}
+    var tab=e.target.closest('[role="tab"]');
+    if(tab){selectTab(tab);return;}
+    var tg=e.target.closest('[data-toggle]');
+    if(tg){e.preventDefault();toggle(tg.dataset.toggle);return;}
+    var w=e.target.closest('[data-wide]');
+    if(w){var p=document.querySelector(w.dataset.wide);if(p){w.setAttribute('aria-pressed',String(p.classList.toggle('wide')));}return;}
+    var row=e.target.closest('tr[data-row]');
+    if(row&&!e.target.closest('a,button')){var rl=row.querySelector('.row-link[data-toggle]');if(rl){toggle(rl.dataset.toggle);}}
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){var info=document.getElementById('info');if(info&&!info.hidden){toggle('#info');}return;}
+    var tab=e.target.closest&&e.target.closest('[role="tab"]');
+    if(!tab){return;}
+    var tabs=[].slice.call(tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]')),i=tabs.indexOf(tab),n=-1;
+    if(e.key==='ArrowRight'){n=(i+1)%tabs.length;}else if(e.key==='ArrowLeft'){n=(i-1+tabs.length)%tabs.length;}
+    else if(e.key==='Home'){n=0;}else if(e.key==='End'){n=tabs.length-1;}
+    if(n>=0){e.preventDefault();selectTab(tabs[n]);tabs[n].focus();}
+  });
+})();
+</script>
+</body>
+</html>
