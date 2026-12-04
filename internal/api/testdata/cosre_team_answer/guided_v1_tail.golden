@@ -29,6 +29,6 @@
 (+2 grup daha — tümü Exceptions/Errors'ta)
 [Exceptions/Errors'ta aç · team-orion](/problems?owner=team-orion&s_exception-inbox-v2=lastSeen.desc)
 
-**Özellikle kontrol etmek istediğin bir servis var mı?** Alttaki servis çiplerinden birini seç ya da servis adını yaz.
+**Özellikle kontrol etmek istediğin bir servis var mı?** Alttaki seçicilerden bir servis seç ya da servis adını yaz.
 --- evidence note ---
 SUNUCU EKİ (cevabın ALTINA deterministik eklenir, sen YAZMA): 15 servislik tablo (toplam 25, hata oranına göre), son exception grupları (2 grup) ve kapanış sorusu "Özellikle kontrol etmek istediğin bir servis var mı?". Tabloyu, exception listesini ve bu soruyu TEKRAR YAZMA; exception bölümü OKUNAMADI ise "exception yok" DEME.

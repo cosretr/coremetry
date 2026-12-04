@@ -22,6 +22,6 @@ function render(lang: 'tr' | 'en') {
 
 describe('TraceHonesty kesik çipi', () => {
   afterEach(() => setUserLang(null));
-  it('EN', () => { expect(render('en')).toContain('Truncated: first 3 / 842,617 spans'); });
-  it('TR', () => { expect(render('tr')).toContain('Kesik: ilk 3 / 842.617 span'); });
+  it('EN', () => { expect(render('en')).toContain('Truncated: showing 3 of 842,617 spans'); });
+  it('TR', () => { expect(render('tr')).toContain('Kesik: 842.617 span’in 3 tanesi gösteriliyor'); });
 });

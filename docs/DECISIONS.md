@@ -16890,3 +16890,34 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
 - Doğrulama: değişen 64 sorgu yerel ClickHouse'ta (26.2, salt okuma) hatasız koştu; sarmalayıcılar İstanbul
   saatli geçici sunucuda üç kolon türünde doğru pencereyi verdi; kapılar; yerel yığında uç ve sayfa duman
   testi, uygulama logunda ClickHouse hatası yok. Küme (Distributed / `spans_local`) üzerinde koşmadı.
+
+## 2026-12-04 — v0.10.2548 — Trace: dev trace'te zaman şeridi, dilime atlama, adım özeti; sohbet çipleri Türkçe
+
+- **Soru (operatör).** "Geri kalan span'leri de gösterebilir miyiz, çok mu yüklü olur?" Karar: hepsini yükleme,
+  hepsine ulaştır. ~843 bin span'in öznitelikli gövdesi ~1 GB sınıfında; tek seferde ne ClickHouse ne tarayıcı
+  kaldırır. Yalnız kısmi açılan trace'te üç araç eklendi; 50.000 ve altındaki trace'te istek ve ekran aynı.
+- **Zaman şeridi.** `GET /api/traces/{id}/timeline`: trace'in bütün süresi boyunca kova başına span ve hata
+  sayısı (~96–240 kova; 2 saatlik trace'te 30 sn). Ham `spans` üzerinde dar bir GROUP BY: MV-first kuralına
+  bilinçli istisna (tek trace, iki uçlu zaman sınırı, yalnız dar kolonlar, LIMIT + süre + bellek ayarı,
+  `trace_summary_5m` bu çözünürlüğü vermez, yalnız kısmi trace'te okunur).
+- **Dilime atlama ve sayfalama.** Trace ucu `?cursor=` alır: `f:<ns>` (o andan itibaren), `a:<ns>:<span>`
+  (sonrası), `b:<ns>:<span>` (öncesi). Sıra anahtarı (time, span_id): eşit zamanlı span'lerde kayıp / tekrar
+  yok. Kök span her dilimde. Şeritte kovaya tıklamak o ana atlar; "Önceki / Sonraki 5.000" ve "Başa dön".
+  URL'de `?tp=` (paylaşılan link aynı dilimi açar). Künye "5.001–10.000 / toplam · saat aralığı".
+- **Adım özeti.** `GET /api/traces/{id}/steps`: servis + span adına göre çağrı sayısı, toplam, ortalama, p95, en
+  uzun, hata; toplam süreye göre ilk 100 grup (GROUP BY 100.000 grupta kesilir ve bunu söyler). Satır, grubun en
+  yavaş 50 ve hatalı 50 örneğini açar (`/steps/samples`); örnek o dilime atlar.
+- **Ölçüm (sentetik 1 milyon span'lik trace, geçici ClickHouse 26.2, İstanbul saati):** yeni sorgular 9–101 ms;
+  eski geniş sorgu aynı veride 2,1 sn ve 3,12 GiB bellekle prod belirtisini yeniden üretti. Prod süreleri
+  ölçülmedi.
+- **Yalnız yerel doğrulama:** `COREMETRY_TRACE_FULL_MAX` (1..50000) ve `COREMETRY_TRACE_PARTIAL_N` (1..5000)
+  eşiği yalnız aşağı çeker; ayarsızken sorgular bayt aynı. Prod'da ayarlanmaz.
+- **Kesik çipi** nötr yazıldı ("N span'in M tanesi gösteriliyor"): ikinci sayfada "ilk" demek yanlıştı.
+- **Sohbet dili (operatör: "CoSRE Türkçe sorsun").** Cevap altındaki "sonraki adım" çipleri ve gönderdikleri
+  soru sohbetin sabit dilinde; v0.10.2501'in "arayüz dilinde" seçimi geri alındı. Takım cevabının kapanış
+  cümlesi iki seçici çipe uyduruldu ("Alttaki seçicilerden bir servis seç…"; servis başına çipler v0.10.1515'te
+  kaldırılmıştı).
+- **Açık:** imleçli dilimde hata tavanı yalnız dilimin penceresinde; kiosk yalnız ilk dilimi gösterir; Tempo
+  kırpmasıyla gelen trace'te gezinme kapalı; başlıktaki servis sayısı dilime göre.
+- Doğrulama: kapılar + yerel yığında tarayıcıyla (eşik 10 / N 5, 39 span'lik trace): bildirim, şerit ve kovaya
+  atlama, Önceki / Sonraki, adım özeti ve örnekler; bütün istekler 200 ve Server-Timing'li, console 0.

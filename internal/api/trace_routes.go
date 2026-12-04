@@ -51,16 +51,35 @@ func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 	// v0.10.2544 — v6: çok büyük trace kısmi (partial künyesi + analysis.totals);
 	// v5 gövdesi kısmi trace'i bilmezdi.
 	// v0.10.2546 — v7: kaynak öznitelikleri tekilleştirildi (resources + resIdx).
-	key := "trace:v7:" + id
+	// v0.10.2548 — v8: kısmi künyede dilim (partial.page); `cursor` (yalnız
+	// kısmi trace'te önyüz gönderir) anahtarda — küçük trace'in isteği aynı.
+	var cur *chstore.TraceCursor
+	if raw := r.URL.Query().Get("cursor"); raw != "" {
+		c, err := chstore.ParseTraceCursor(raw)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		cur = &c
+	}
+	key := traceDetailKey(id, cur)
 	// v0.10.2546 — Server-Timing (pencere / toplam / dar / geniş / analiz /
 	// json) + kısmi trace'te adım süreleri tek log satırında.
 	r = withServerTiming(r)
 	start := time.Now()
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		out, _, err := s.traceDetailPayload(ctx, id, time.Time{})
+		out, _, err := s.traceDetailPayloadCursor(ctx, id, time.Time{}, cur)
 		return out, err
 	})
 	logTraceTimings(r.Context(), id, time.Since(start))
+}
+
+// traceDetailKey — SAF: id + imleç (girdinin tamamı; imleç doğrulanmış biçim).
+func traceDetailKey(id string, cur *chstore.TraceCursor) string {
+	if cur == nil {
+		return "trace:v8:" + id
+	}
+	return "trace:v8:" + id + ":c=" + cur.String()
 }
 
 // logTraceTimings — kaydedicide kısmi okuma adımı varsa (bu istek kısmi
@@ -109,6 +128,8 @@ type traceDetailDeps struct {
 	Stub        func(ctx context.Context, id string) (chstore.TraceAggregateStub, bool)
 	AgedOut     func(ctx context.Context, startNs int64) bool
 	AllReplicas func(ctx context.Context, id string, stub chstore.TraceAggregateStub) (chstore.TraceRead, error)
+	// Page — v0.10.2548: imleçli okuma (yalnız CH; Tempo kırpmasında gezinme yok).
+	Page func(ctx context.Context, id string, cur chstore.TraceCursor) (chstore.TraceRead, error)
 }
 
 // traceDetailDepsSeam — TEST DİKİŞİ (prod'da nil).
@@ -125,6 +146,7 @@ func (s *Server) traceDetailDeps() traceDetailDeps {
 		Stub:        s.store.GetTraceAggregateStub,
 		AgedOut:     s.traceAgedOut,
 		AllReplicas: s.store.GetTraceAllReplicasRead, // v0.10.2544 — kısmi kip
+		Page:        s.store.GetTracePage,            // v0.10.2548 — dilim
 	}
 }
 
@@ -173,12 +195,27 @@ func resolveTraceDetailWith(ctx context.Context, d traceDetailDeps, id string, h
 // (sıfır = yok): bundle'ın log zamanı ipucu, yalnız CH pencere aramasını
 // hızlandırır. v0.10.2201 — çözüm resolveTraceDetail'de (açıklamayla ortak).
 func (s *Server) traceDetailPayload(ctx context.Context, id string, hint time.Time) (map[string]any, []chstore.SpanRow, error) {
+	return s.traceDetailPayloadCursor(ctx, id, hint, nil)
+}
+
+// traceDetailPayloadCursor — v0.10.2548: imleçli dilim (cur nil = bugünkü
+// çözüm, bayt aynı). İmleçli okuma doğrudan CH'den (Tempo-önce yok); dilim
+// boşsa (son sayfanın ötesi) gövde yine künyeyi taşır.
+func (s *Server) traceDetailPayloadCursor(ctx context.Context, id string, hint time.Time, cur *chstore.TraceCursor) (map[string]any, []chstore.SpanRow, error) {
 	d := s.traceDetailDeps()
-	res, err := resolveTraceDetailWith(ctx, d, id, hint)
+	var res traceDetailResolution
+	var err error
+	if cur != nil && d.Page != nil {
+		var read chstore.TraceRead
+		read, err = d.Page(ctx, id, *cur)
+		res = traceDetailResolution{Spans: read.Spans, Source: traceSourceCH, Partial: read.Partial}
+	} else {
+		res, err = resolveTraceDetailWith(ctx, d, id, hint)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if spans, src := res.Spans, res.Source; len(spans) > 0 {
+	if spans, src := res.Spans, res.Source; len(spans) > 0 || res.Partial != nil {
 		// v0.10.1525 — DB span → Databases / ifade detayı linkleri için kimlik
 		// sunucuda, MV kurallarıyla (chstore/db_span_identity.go).
 		at := time.Now()

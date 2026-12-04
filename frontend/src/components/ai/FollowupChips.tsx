@@ -28,7 +28,7 @@ import type { ChatFollowup } from '@/lib/types';
 import type { ChatSendOpts } from './useChatThread';
 import { followupSendOpts } from './followupSend';
 import { nextStepText } from './nextStepChip';
-import { useLang } from '@/lib/i18n';
+import { COSRE_LANG } from './capabilityHints';
 import { fillPickTemplate, isServicePick, pickSendOpts } from './followupPick';
 import { useSREHypothesisVerify } from './sreHypothesisVerify';
 import { parseSREHypothesisAction, type SREHypothesisAction } from '@/lib/pageActions';
@@ -95,7 +95,9 @@ function PickPanel({ f, disabled, onPick }: { f: ChatFollowup; disabled?: boolea
 
 export function FollowupChips({ followups, suggestions, fallback, exchangeId, disabled, onAsk }: FollowupChipsProps) {
   const [openPick, setOpenPick] = useState<string | null>(null); // v0.10.1515 — açık seçici çipinin türü
-  const lang = useLang(); // v0.10.2501 — sonraki adım çipleri arayüz dilinde (nextStepChip.ts)
+  // v0.10.2548 — sonraki adım çipleri sohbetin sabit dilinde (COSRE_LANG): çip CoSRE'ye gönderilen bir
+  // sorudur; operatör kararı 2026-12-04 "CoSRE Türkçe sorsun" (v0.10.2501'in arayüz dili seçimi geri alındı).
+  const lang = COSRE_LANG;
   const signal = (detail: string) => { if (exchangeId) api.aiSignal(exchangeId, 'followup_click', detail); };
   const chip = (f: ChatFollowup) => {
     if (f.pick) {

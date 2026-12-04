@@ -103,6 +103,9 @@ type TraceDetailPartial struct {
 	Reason      string       `json:"reason"`
 	FirstN      int          `json:"firstN"`
 	Totals      *TraceTotals `json:"totals,omitempty"`
+	// Page — v0.10.2548: gösterilen dilimin sırası / aralığı ve gezinme
+	// imleçleri (trace_nav.go). Tempo kırpmasında yok (gezinme CH'den).
+	Page *TracePage `json:"page,omitempty"`
 }
 
 // TraceRead — span'ler + (kısmiyse) künye.
@@ -112,7 +115,7 @@ type TraceRead struct {
 }
 
 // TraceNeedsPartial — SAF eşik kararı: toplam tam okuma tavanını aşıyor mu.
-func TraceNeedsPartial(total uint64) bool { return total > TraceFullReadMax }
+func TraceNeedsPartial(total uint64) bool { return total > uint64(traceLim.FullMax) }
 
 // tracePartialReasonFor — SAF: tam okuma hatasından kısmi kip nedeni.
 // Operatör kanıtı (prod, 2026-12-04): istek ~2 sn'de düşüyor — 20 sn
@@ -178,7 +181,7 @@ func traceNarrowFirstSQL(src traceSource) string {
 		FROM ` + src.from + `
 		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		ORDER BY time ASC
-		LIMIT ` + fmt.Sprint(TracePartialFirstN) + `
+		LIMIT ` + fmt.Sprint(traceLim.N) + `
 		SETTINGS max_execution_time = 10` + src.settings
 }
 
@@ -191,12 +194,12 @@ func traceNarrowExtraSQL(src traceSource) string {
 		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		  AND (parent_id = '' OR status_code = 'error')
 		ORDER BY parent_id != '' ASC, time ASC
-		LIMIT ` + fmt.Sprint(traceNarrowExtraLimit) + `
+		LIMIT ` + fmt.Sprint(traceNarrowExtraLimit()) + `
 		SETTINGS max_execution_time = 10` + src.settings
 }
 
 // traceNarrowExtraLimit — ilk N'deki aday payı + iki tavan.
-const traceNarrowExtraLimit = TracePartialFirstN + TracePartialMaxErrors + TracePartialMaxRoots
+func traceNarrowExtraLimit() int { return traceLim.N + TracePartialMaxErrors + TracePartialMaxRoots }
 
 // traceWideFirstSQL — geniş kolonlar, üst sınır N'inci span'in zamanı:
 // koşul ~N satıra iner, geniş kolonlar 800 bin satırdan açılmaz.
@@ -205,7 +208,7 @@ func traceWideFirstSQL(src traceSource) string {
 		FROM ` + src.from + `
 		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		ORDER BY time ASC
-		LIMIT ` + fmt.Sprint(TracePartialFirstN) + `
+		LIMIT ` + fmt.Sprint(traceLim.N) + `
 		SETTINGS max_execution_time = 20` + src.settings
 }
 
@@ -333,7 +336,7 @@ func mergePartialSpans(first, extra []SpanRow) []SpanRow {
 // tam listeyi getirdiğinde). len ≤ TraceFullReadMax → aynen, nil künye.
 // Toplam = okunan liste (o kaynakta toplu kaynak budur).
 func TrimTraceSpans(spans []SpanRow) ([]SpanRow, *TraceDetailPartial) {
-	if len(spans) <= TraceFullReadMax {
+	if len(spans) <= traceLim.FullMax {
 		return spans, nil
 	}
 	cands := make([]partialCand, len(spans))
@@ -358,7 +361,7 @@ func TrimTraceSpans(spans []SpanRow) ([]SpanRow, *TraceDetailPartial) {
 			hi = sp.EndTime
 		}
 	}
-	sel := selectPartial(cands, cands, TracePartialFirstN, TracePartialMaxErrors, TracePartialMaxRoots)
+	sel := selectPartial(cands, cands, traceLim.N, TracePartialMaxErrors, TracePartialMaxRoots)
 	pick := func(cs []partialCand) []SpanRow {
 		out := make([]SpanRow, 0, len(cs))
 		for _, c := range cs {
@@ -375,7 +378,7 @@ func TrimTraceSpans(spans []SpanRow) ([]SpanRow, *TraceDetailPartial) {
 	}
 	return out, &TraceDetailPartial{
 		Total: uint64(len(spans)), Shown: len(out), ErrorsShown: countErrorSpans(out),
-		Reason: TracePartialTrimmedRead, FirstN: TracePartialFirstN, Totals: tot,
+		Reason: TracePartialTrimmedRead, FirstN: traceLim.N, Totals: tot,
 	}
 }
 
@@ -385,7 +388,7 @@ func TrimTraceSpans(spans []SpanRow) ([]SpanRow, *TraceDetailPartial) {
 type traceReadDeps struct {
 	Totals  func(ctx context.Context, id string, lo, hi time.Time) (TraceTotals, bool)
 	Full    func(ctx context.Context, id string, lo, hi time.Time, bounded bool) ([]SpanRow, error)
-	Partial func(ctx context.Context, id string, lo, hi time.Time) ([]SpanRow, error)
+	Partial func(ctx context.Context, id string, lo, hi time.Time) ([]SpanRow, *TracePage, error)
 }
 
 // readTraceWith — SAF orkestrasyon (okuyucular enjekte):
@@ -416,18 +419,18 @@ func readTraceWith(ctx context.Context, d traceReadDeps, id string, lo, hi time.
 		reason = tracePartialReasonFor(err)
 		log.Printf("[trace] %s tam okuma başarısız (%s) — kısmi kipe geçildi: %v", id, tracePartialReasonLabel(reason), err)
 		plo, phi := fallbackWindow(lo, hi, bounded)
-		spans, perr := d.Partial(ctx, id, plo, phi)
+		spans, pg, perr := d.Partial(ctx, id, plo, phi)
 		if perr != nil {
 			log.Printf("[trace] %s kısmi okuma da başarısız: %v", id, perr)
 			return TraceRead{}, err
 		}
-		return TraceRead{Spans: spans, Partial: newTraceDetailPartial(ctx, id, spans, reason, tot, totOK)}, nil
+		return TraceRead{Spans: spans, Partial: newTraceDetailPartial(ctx, id, spans, pg, reason, tot, totOK)}, nil
 	}
-	spans, err := d.Partial(ctx, id, lo, hi)
+	spans, pg, err := d.Partial(ctx, id, lo, hi)
 	if err != nil {
 		return TraceRead{}, err
 	}
-	return TraceRead{Spans: spans, Partial: newTraceDetailPartial(ctx, id, spans, reason, tot, totOK)}, nil
+	return TraceRead{Spans: spans, Partial: newTraceDetailPartial(ctx, id, spans, pg, reason, tot, totOK)}, nil
 }
 
 // fallbackWindow — pencere bilinmiyorsa retention tabanı (getTraceIn'in
@@ -442,12 +445,13 @@ func fallbackWindow(lo, hi time.Time, bounded bool) (time.Time, time.Time) {
 
 // newTraceDetailPartial — künye; toplamlar yalnız MV probundan (kırpılmış
 // kümeden hesaplanmaz; prob yoksa Total 0 = bilinmiyor).
-func newTraceDetailPartial(ctx context.Context, id string, spans []SpanRow, reason string, tot TraceTotals, totOK bool) *TraceDetailPartial {
-	p := &TraceDetailPartial{Shown: len(spans), ErrorsShown: countErrorSpans(spans), Reason: reason, FirstN: TracePartialFirstN}
+func newTraceDetailPartial(ctx context.Context, id string, spans []SpanRow, pg *TracePage, reason string, tot TraceTotals, totOK bool) *TraceDetailPartial {
+	p := &TraceDetailPartial{Shown: len(spans), ErrorsShown: countErrorSpans(spans), Reason: reason, FirstN: traceLim.N}
 	if totOK {
 		t := tot
 		p.Total, p.Totals = tot.Spans, &t
 	}
+	p.Page = finishTracePage(pg, p.Total, traceLim.N)
 	// v0.10.2546 — adım süreleri (window / totals / full / narrow / wide) aynı satırda.
 	log.Printf("[trace] %s kısmi açıldı: neden=%s toplam=%d gösterilen=%d hata=%d %s", id, reason, p.Total, p.Shown, p.ErrorsShown,
 		servertiming.FormatMs(servertiming.From(ctx).Durations()))
@@ -459,7 +463,7 @@ func (s *Store) readTrace(ctx context.Context, id string, lo, hi time.Time, boun
 	return readTraceWith(ctx, traceReadDeps{
 		Totals: s.traceTotalsIn,
 		Full:   s.getTraceIn,
-		Partial: func(ctx context.Context, id string, lo, hi time.Time) ([]SpanRow, error) {
+		Partial: func(ctx context.Context, id string, lo, hi time.Time) ([]SpanRow, *TracePage, error) {
 			return s.readTracePartial(ctx, s.spansSource(), id, lo, hi)
 		},
 	}, id, lo, hi, bounded)
@@ -485,34 +489,15 @@ func (s *Store) traceTotalsIn(ctx context.Context, id string, lo, hi time.Time) 
 }
 
 // readTracePartial — dar seçim → iki geniş okuma. Her sorgu LIMIT +
-// max_execution_time + iki uçlu zaman sınırı taşır.
-func (s *Store) readTracePartial(ctx context.Context, src traceSource, id string, lo, hi time.Time) ([]SpanRow, error) {
-	conn := s.telemetryReadConn()
-	narrow := func(q string) ([]partialCand, error) {
-		rows, err := conn.Query(ctx, q, id, chDateTime64Arg(lo), chDateTime64Arg(hi))
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []partialCand
-		for rows.Next() {
-			var c partialCand
-			var t time.Time
-			var status string
-			if err := rows.Scan(&c.SpanID, &c.ParentID, &t, &status); err != nil {
-				return nil, err
-			}
-			c.TimeNs, c.Error = t.UnixNano(), status == "error"
-			out = append(out, c)
-		}
-		return out, rows.Err()
-	}
+// max_execution_time + iki uçlu zaman sınırı taşır. v0.10.2548 — ilk
+// dilimin künyesi (1..N, zaman aralığı, "sonraki" imleci) de döner.
+func (s *Store) readTracePartial(ctx context.Context, src traceSource, id string, lo, hi time.Time) ([]SpanRow, *TracePage, error) {
 	t0 := time.Now()
-	first, err := narrow(traceNarrowFirstSQL(src))
+	first, err := s.scanNarrow(ctx, traceNarrowFirstSQL(src), id, chDateTime64Arg(lo), chDateTime64Arg(hi))
 	if err != nil {
-		return nil, fmt.Errorf("trace partial narrow: %w", err)
+		return nil, nil, fmt.Errorf("trace partial narrow: %w", err)
 	}
-	extra, err := narrow(traceNarrowExtraSQL(src))
+	extra, err := s.scanNarrow(ctx, traceNarrowExtraSQL(src), id, chDateTime64Arg(lo), chDateTime64Arg(hi))
 	servertiming.Add(ctx, TraceTimingNarrow, time.Since(t0))
 	if err != nil {
 		// Kök/hata adayları best-effort: ilk N yine açılır.
@@ -524,37 +509,70 @@ func (s *Store) readTracePartial(ctx context.Context, src traceSource, id string
 		// Sessiz 0 span "trace bulunamadı"ya çevriliyordu; operatör nedeni göremiyordu.
 		log.Printf("[trace] %s kısmi dar okuma 0 span döndü: pencere %s → %s (UTC)", id, chDateTime64Arg(lo), chDateTime64Arg(hi))
 	}
-	sel := selectPartial(first, extra, TracePartialFirstN, TracePartialMaxErrors, TracePartialMaxRoots)
+	sel := selectPartial(first, extra, traceLim.N, TracePartialMaxErrors, TracePartialMaxRoots)
 	var wideFirst, wideExtra []SpanRow
 	t1 := time.Now()
 	defer func() { servertiming.Add(ctx, TraceTimingWide, time.Since(t1)) }()
 	if len(sel.First) > 0 {
-		rows, err := conn.Query(ctx, traceWideFirstSQL(src), id, chDateTime64Arg(lo), chDateTime64Arg(time.Unix(0, sel.CutoffNs)))
+		rows, err := s.telemetryReadConn().Query(ctx, traceWideFirstSQL(src), id, chDateTime64Arg(lo), chDateTime64Arg(time.Unix(0, sel.CutoffNs)))
 		if err != nil {
-			return nil, fmt.Errorf("trace partial wide: %w", err)
+			return nil, nil, fmt.Errorf("trace partial wide: %w", err)
 		}
 		wideFirst, err = scanSpanRows(rows)
 		rows.Close()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if len(sel.Extra) > 0 {
-		ids := make([]string, len(sel.Extra))
-		for i, c := range sel.Extra {
-			ids[i] = c.SpanID
-		}
-		xlo, xhi := time.Unix(0, sel.Extra[0].TimeNs), time.Unix(0, sel.Extra[len(sel.Extra)-1].TimeNs)
-		rows, err := conn.Query(ctx, traceWideExtraSQL(src), id, chDateTime64Arg(xlo), chDateTime64Arg(xhi), ids)
+		wideExtra, err = s.readWideIDs(ctx, traceWideExtraSQL(src), id, sel.Extra)
 		if err != nil {
 			log.Printf("[trace] %s kısmi kök/hata geniş okuması başarısız: %v", id, err)
-		} else {
-			wideExtra, err = scanSpanRows(rows)
-			rows.Close()
-			if err != nil {
-				wideExtra = nil
-			}
+			wideExtra = nil
 		}
 	}
-	return mergePartialSpans(wideFirst, wideExtra), nil
+	return mergePartialSpans(wideFirst, wideExtra), firstPageOf(sel.First), nil
+}
+
+// scanNarrow — dar okuma satırları (traceNarrowCols sırası).
+func (s *Store) scanNarrow(ctx context.Context, q string, args ...any) ([]partialCand, error) {
+	rows, err := s.telemetryReadConn().Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []partialCand
+	for rows.Next() {
+		var c partialCand
+		var t time.Time
+		var status string
+		if err := rows.Scan(&c.SpanID, &c.ParentID, &t, &status); err != nil {
+			return nil, err
+		}
+		c.TimeNs, c.Error = t.UnixNano(), status == "error"
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// readWideIDs — geniş kolonlar yalnız verilen span'ler için; zaman sınırı
+// adayların kendi [min, max] aralığı (cands zamana göre sıralı).
+func (s *Store) readWideIDs(ctx context.Context, q, id string, cands []partialCand) ([]SpanRow, error) {
+	ids := make([]string, len(cands))
+	lo, hi := cands[0].TimeNs, cands[0].TimeNs
+	for i, c := range cands {
+		ids[i] = c.SpanID
+		if c.TimeNs < lo {
+			lo = c.TimeNs
+		}
+		if c.TimeNs > hi {
+			hi = c.TimeNs
+		}
+	}
+	rows, err := s.telemetryReadConn().Query(ctx, q, id, chDateTime64Arg(time.Unix(0, lo)), chDateTime64Arg(time.Unix(0, hi)), ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanSpanRows(rows)
 }

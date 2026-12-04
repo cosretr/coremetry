@@ -6272,6 +6272,25 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
   margin: var(--sp-2) 0; padding: 6px 10px; font-size: var(--fs-sm); color: var(--text);
   background: var(--bg2); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--radius-sm);
 }
+/* v0.10.2548 — kısmi trace gezinmesi: zaman şeridi (kova = ghost xs düğme,
+   içinde SVG çubuk) + dilim düğmeleri; adım özeti örnekleri. */
+.trace-nav { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.trace-nav__strip { display: flex; align-items: flex-end; gap: 1px; height: 44px; }
+.trace-nav__strip .trace-nav__bucket { flex: 1 1 0; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.trace-nav__strip .trace-nav__bucket.is-active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.trace-nav__strip .trace-nav__bucket svg { display: block; width: 100%; height: 100%; }
+.trace-nav__bar { fill: var(--text3); }
+.trace-nav__bucket.is-active .trace-nav__bar { fill: var(--accent); }
+.trace-nav__err { fill: var(--err); }
+.trace-nav__pager { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-2); }
+.trace-nav__range { font-size: var(--fs-sm); color: var(--text2); font-variant-numeric: tabular-nums; }
+.trace-nav__note { font-size: var(--fs-sm); color: var(--text3); }
+.trace-steps__more { display: flex; gap: var(--sp-3); margin-bottom: var(--sp-2); font-size: var(--fs-sm); color: var(--text3); }
+.trace-steps__drill { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) 0; }
+.trace-steps__samples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.trace-steps__samples-title { font-size: var(--fs-sm); font-weight: 600; color: var(--text2); margin-right: var(--sp-2); }
+.trace-steps__sample { font-variant-numeric: tabular-nums; }
+.trace-steps__sample.is-err { color: var(--err); }
 .trace-extlinks:empty { display: none; }
 /* Kimlik çipi — etiket · değer · ipucu · kopyala hücreleri tek çerçevede. */
 .idchip { display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0; min-height: calc(var(--hit-min) + var(--sp-1)); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg1); font-size: var(--fs-sm); }

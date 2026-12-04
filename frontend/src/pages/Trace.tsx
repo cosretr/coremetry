@@ -1,7 +1,7 @@
 import { absoluteShareHref } from '@/lib/shareUrl';
 import { appLinkKind } from '@/lib/safeAppPath';
 import { rememberTraceStart } from '@/lib/traceStartHint';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.457 (D5 dilim B)
 import { useEscLayer } from '@/lib/escLayer';
 import { Link, useLocation, useSearchParams } from 'react-router';
@@ -61,7 +61,11 @@ import { traceHref } from '@/lib/traceHref';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useT, useLang } from '@/lib/i18n';
-import { partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY, type TraceLoadFailure } from './trace/tracePartial'; // v0.10.2544
+import { partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY, canNavigatePartial, type TraceLoadFailure } from './trace/tracePartial'; // v0.10.2544
+import { traceCursorCodec } from '@/lib/traceCursor'; // v0.10.2548 — ?tp= dilim imleci
+// v0.10.2548 — kısmi dev trace gezinmesi: yalnız kısmi trace'te mount edilir (tembel parça).
+const TracePartialNav = lazy(() => import('./trace/TracePartialNav'));
+const TraceStepsPanel = lazy(() => import('./trace/TraceStepsPanel'));
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
 
 function TraceDetailInner() {
@@ -92,6 +96,10 @@ function TraceDetailInner() {
   // v0.10.2544 — çok büyük trace kısmi açıldı (ilk N + kök/hata span'leri) + yükleme hatasının nedeni.
   const [partial, setPartial] = useState<TraceDetailPartial | undefined>(undefined);
   const [loadFailure, setLoadFailure] = useState<TraceLoadFailure>('other');
+  // v0.10.2548 — kısmi trace'te dilim imleci (URL ?tp=, lib/traceCursor). Trace
+  // id'sine bağlı: başka trace'e geçince ilk dilim.
+  const [cur, setCur] = useState<{ id: string; c: string }>(() => ({ id, c: traceCursorCodec.decode(searchParams.get('tp')) }));
+  const cursor = cur.id === id ? cur.c : '';
   // v0.6.34 — aged-out stub: present only when source === 'mv_only'.
   // Carries the aggregate stats trace_summary_5m still holds for
   // traces whose raw spans have aged past the 30-day TTL.
@@ -128,8 +136,8 @@ function TraceDetailInner() {
   // on first tab click so the trace page stays fast for users who
   // never need them.
   // v0.10.913 — 'metrics': trace'in geçtiği pod'ların CPU/bellek grafikleri.
-  const [tab, setTab] = useState<'trace' | 'logs' | 'metrics'>(
-    () => { const t = searchParams.get('tab'); return t === 'logs' || t === 'metrics' ? t : 'trace'; });
+  const [tab, setTab] = useState<'trace' | 'logs' | 'metrics' | 'steps'>(
+    () => { const t = searchParams.get('tab'); return t === 'logs' || t === 'metrics' || t === 'steps' ? t : 'trace'; });
   // v0.9.1277 (Dynatrace-parite #6) — ×N gruplama. URL'de yaşıyor (?xn=1)
   // çünkü paylaşılan bir trace linki "şu N+1 desenine bak" demek zorunda:
   // gruplama kapalı gelen bir link, göndereni ikna eden görüntüyü ALMAZ.
@@ -234,7 +242,7 @@ function TraceDetailInner() {
     setHeaderCodes(undefined);
     setPartial(undefined);
     const g = raceGuard();
-    api.trace(id, g.signal)
+    api.trace(id, g.signal, cursor || undefined)
       .then(d => {
         if (!g.ok()) return;
         setSpans(d.spans ?? []);
@@ -246,12 +254,13 @@ function TraceDetailInner() {
         setHeaderCodes(d.headerCodes);
         setSpanCap({ capped: d.spanCapped ?? false, total: d.spanTotal });
         setPartial(d.partial);
+        if (!canNavigatePartial(d.partial)) setTab(t => (t === 'steps' ? 'trace' : t)); // v0.10.2548
       })
       // İptal de reject eder: guard'sız catch, operatörün kendi
       // gezinmesini hata durumuna çevirirdi.
       .catch(e => { if (g.ok()) { setLoadFailure(traceLoadFailureKind(e)); setSpans(null); } });
     return g.cancel;
-  }, [id]);
+  }, [id, cursor]);
 
   // Mirror selectedId + tab to the URL via replaceState so the Share
   // button captures the current view exactly. We don't push history
@@ -269,7 +278,7 @@ function TraceDetailInner() {
     const url = new URL(window.location.href);
     if (selectedId) url.searchParams.set('span', selectedId);
     else url.searchParams.delete('span');
-    if (tab === 'logs' || tab === 'metrics') url.searchParams.set('tab', tab);
+    if (tab === 'logs' || tab === 'metrics' || tab === 'steps') url.searchParams.set('tab', tab);
     else url.searchParams.delete('tab');
     // v0.10.968 — Metrics sekmesinin BÜTÜN parametreleri (mpod, mwin, mf, mq,
     // mgrp; v0.10.2207 — msib / mview kalktı) sekmeden çıkınca düşer; liste
@@ -282,8 +291,11 @@ function TraceDetailInner() {
     const wz = traceZoomCodec.encode(wfZoom); // dalga 3
     if (wz) url.searchParams.set('wz', wz);
     else url.searchParams.delete('wz');
+    const tp = traceCursorCodec.encode(cursor); // v0.10.2548 — paylaşılan link aynı dilimi açar
+    if (tp) url.searchParams.set('tp', tp);
+    else url.searchParams.delete('tp');
     window.history.replaceState({}, '', url.toString());
-  }, [selectedId, tab, id, groupSimilar, svcFocus, wfZoom]);
+  }, [selectedId, tab, id, groupSimilar, svcFocus, wfZoom, cursor]);
 
   // v0.10.944 (CoSRE Faz A) — CoSRE çekmecesinin "Bağlam" şeridi + her
   // takip turunun page/env/pencere alanları: yüklü span'lerden ve seçili
@@ -716,6 +728,11 @@ function TraceDetailInner() {
             {partialBannerText(partial, tr, lang)}
           </div>
         )}
+        {spans && canNavigatePartial(partial) && (
+          <Suspense fallback={null}>
+            <TracePartialNav traceId={id} partial={partial} onCursor={c => setCur({ id, c })} />
+          </Suspense>
+        )}
         {spans && spans.length === 0 && source === 'mv_only' && stub && (
           // v0.6.34 — aged-out stub. trace_summary_5m still has
           // the aggregates but raw spans dropped past the 30-day
@@ -802,6 +819,8 @@ function TraceDetailInner() {
                   : null}</> },
               // v0.10.913 — pod sayısı span'lardan (ek sorgu yok); pod'suz trace'te "—".
               { key: 'metrics', label: <>{tn('tab.metrics')} <span style={{ color: 'var(--text3)', marginLeft: 4 }}>{tracePodCount > 0 ? `${tracePodCount} pod` : '—'}</span></> },
+              // v0.10.2548 — yalnız kısmi dev trace'te: bütün trace için adım özeti.
+              ...(canNavigatePartial(partial) ? [{ key: 'steps' as const, label: tr('traceD.steps.tab') }] : []),
             ]} />
 
             {tab === 'trace' && (
@@ -851,6 +870,14 @@ function TraceDetailInner() {
 
             {/* v0.10.968 — gruplu pod tablosu + seçili pod paneli; analiz, kritik yol ve
                 kırpılma bayrağı sayfadan (yeniden hesaplanmaz). */}
+            {tab === 'steps' && canNavigatePartial(partial) && (
+              <Suspense fallback={<Spinner />}>
+                <TraceStepsPanel traceId={id} onJump={(c, sid) => {
+                  setCur({ id, c }); setSelectedId(sid); setJumpId(sid); setTab('trace');
+                }} />
+              </Suspense>
+            )}
+
             {tab === 'metrics' && (
               <TraceMetricsPanel traceId={id} spans={spans} analysis={analysis} criticalPath={criticalPath}
                 spanCapped={spanCap.capped || !!analysis?.truncated}

@@ -160,13 +160,13 @@ func (s *Store) GetTraceAllReplicasRead(ctx context.Context, traceID string, stu
 		Full: func(ctx context.Context, id string, _, _ time.Time, _ bool) ([]SpanRow, error) {
 			return s.GetTraceAllReplicas(ctx, id, stub.StartTimeNs, stub.EndTimeNs)
 		},
-		Partial: func(ctx context.Context, id string, lo, hi time.Time) ([]SpanRow, error) {
+		Partial: func(ctx context.Context, id string, lo, hi time.Time) ([]SpanRow, *TracePage, error) {
 			src, err := s.traceAllReplicasSource()
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			rows, err := s.readTracePartial(ctx, src, id, lo, hi)
-			return dedupSpanRows(rows), err
+			rows, pg, err := s.readTracePartial(ctx, src, id, lo, hi)
+			return dedupSpanRows(rows), pg, err
 		},
 	}, traceID, lo, hi, true)
 }

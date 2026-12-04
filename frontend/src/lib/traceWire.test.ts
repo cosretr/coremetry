@@ -25,7 +25,7 @@ describe('expandTraceResources', () => {
   });
   it('api.trace ve api.traceBundle çözücüden geçer', () => {
     const src = readFileSync(resolve(__dirname, 'api.ts'), 'utf8');
-    expect(src).toContain('get<TraceDetailResponse>(`/api/traces/${id}`, signal).then(expandTraceResources)');
+    expect(src).toContain("get<TraceDetailResponse>(`/api/traces/${id}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, signal).then(expandTraceResources)");
     expect(src).toContain(".then(expandTraceResources);");
   });
 });

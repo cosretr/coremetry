@@ -4243,7 +4243,24 @@ export interface TraceDetailPartial {
   total: number; shown: number; errorsShown: number; firstN: number;
   reason: 'too_large' | 'read_timeout' | 'read_memory' | 'read_failed' | 'trimmed';
   totals?: TraceTotals;
+  /** v0.10.2548 — gösterilen dilim (Go chstore.TracePage); Tempo kırpmasında yok. */
+  page?: TracePage;
 }
+
+/** v0.10.2548 — dilim künyesi: 1 tabanlı sıra (zaman, span_id), zaman aralığı,
+ *  gezinme imleçleri ("b:<ns>:<span>" / "a:<ns>:<span>"). */
+export interface TracePage { from: number; to: number; startNs: number; endNs: number; prev?: string; next?: string; cursor?: string }
+
+/** v0.10.2548 — GET /api/traces/{id}/timeline (Go chstore.TraceTimeline). */
+export interface TraceTimelineBucket { startNs: number; spans: number; errors: number }
+export interface TraceTimeline { startNs: number; endNs: number; bucketNs: number; total: number; errors: number; buckets: TraceTimelineBucket[] }
+
+/** v0.10.2548 — GET /api/traces/{id}/steps (Go chstore.TraceSteps). */
+export interface TraceStep { service: string; name: string; calls: number; totalNs: number; avgNs: number; p95Ns: number; maxNs: number; errors: number }
+export interface TraceSteps { steps: TraceStep[]; groups: number; groupsCapped: boolean; total: number }
+/** v0.10.2548 — GET /api/traces/{id}/steps/samples (Go chstore.TraceStepSamples). */
+export interface TraceStepSample { spanId: string; timeNs: number; durationNs: number; error: boolean }
+export interface TraceStepSamples { slowest: TraceStepSample[]; errors: TraceStepSample[] }
 
 /** v0.10.2525 — kod + span'de görülen anahtar yazımı (Go traceHeaderCode). */
 export interface TraceHeaderCode { key: string; code: string }

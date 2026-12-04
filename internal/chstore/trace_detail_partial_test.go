@@ -111,10 +111,10 @@ func (f *fakeTraceReader) deps() traceReadDeps {
 			f.fullCalls++
 			return f.full, f.fullErr
 		},
-		Partial: func(_ context.Context, _ string, lo, _ time.Time) ([]SpanRow, error) {
+		Partial: func(_ context.Context, _ string, lo, _ time.Time) ([]SpanRow, *TracePage, error) {
 			f.partCalls++
 			f.partLo = lo
-			return f.part, f.partErr
+			return f.part, nil, f.partErr
 		},
 	}
 }

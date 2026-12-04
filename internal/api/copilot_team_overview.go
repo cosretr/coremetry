@@ -430,7 +430,7 @@ func renderTeamOverviewTR(v teamOverviewView) string {
 	}
 	b.WriteString("\n")
 	b.WriteString(renderTeamOverviewExcTR(v.Exc))
-	b.WriteString("\n**" + teamOverviewClosingQ + "** Alttaki servis çiplerinden birini seç ya da servis adını yaz.")
+	b.WriteString("\n**" + teamOverviewClosingQ + "** Alttaki seçicilerden bir servis seç ya da servis adını yaz.")
 	return b.String()
 }
 

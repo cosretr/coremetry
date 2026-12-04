@@ -79,7 +79,7 @@ func TestTraceDetailPayloadFullUnchanged(t *testing.T) {
 // Cache anahtarları sürüm atladı: eski gövde kısmi trace'i bilmezdi.
 func TestTraceCacheKeysBumped(t *testing.T) {
 	r, _ := os.ReadFile("trace_routes.go")
-	if !strings.Contains(string(r), `key := "trace:v7:" + id`) {
+	if !strings.Contains(string(r), `return "trace:v8:" + id`) {
 		t.Error("trace detay anahtarı v7")
 	}
 	if !strings.HasPrefix(traceBundleKey("x", 1, 1, 0), "trace-bundle:v6:") {

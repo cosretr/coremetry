@@ -124,7 +124,7 @@ func TestRenderTeamOverviewServicesList(t *testing.T) {
 	if !strings.Contains(out, "+10 servis daha (5 tanesi daha düşük hata oranlı, 2 tanesi bu pencerede span üretmedi, 3 tanesi okunmadı (tavan 100)). Tümü: [Servisler · platform](/services?ownerTeam=platform)") {
 		t.Errorf("+N daha satırı / Servisler linki:\n%s", out)
 	}
-	if !strings.HasSuffix(out, "**"+teamOverviewClosingQ+"** Alttaki servis çiplerinden birini seç ya da servis adını yaz.") {
+	if !strings.HasSuffix(out, "**"+teamOverviewClosingQ+"** Alttaki seçicilerden bir servis seç ya da servis adını yaz.") {
 		t.Errorf("kapanış sorusu sonda değil:\n%s", out)
 	}
 	// Model ekinin ve exception bölümünün sırası: tablo → exception → soru.

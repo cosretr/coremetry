@@ -73,7 +73,9 @@ describe('nextStepChip', () => {
       }
     }
   });
-  it('çip tıklanınca soru bir sonraki tur olarak gider (arayüz dilinde)', () => {
+  // v0.10.2548 — çipler sohbetin sabit dilinde (Türkçe): arayüz dili EN olsa da etiket ve gönderilen
+  // soru Türkçedir (operatör 2026-12-04: "CoSRE Türkçe sorsun"; v0.10.2501'in arayüz dili seçimi geri alındı).
+  it('çip tıklanınca soru bir sonraki tur olarak gider (sohbetin dilinde, arayüz dili EN olsa da)', () => {
     const asked: string[] = [];
     setUserLang('tr');
     let el = render(q => asked.push(q), SERVER);
@@ -83,8 +85,10 @@ describe('nextStepChip', () => {
     act(() => root?.unmount()); host?.remove();
     setUserLang('en');
     el = render(q => asked.push(q), SERVER);
-    expect(chips(el)[1].textContent).toContain('Show failing traces');
+    expect(chips(el).map(b => b.textContent?.replace(/^↳\s*/, ''))).toEqual(SERVER.map(f => f.label));
+    expect(chips(el)[1].textContent).not.toContain('Show failing traces');
     act(() => { chips(el)[1].click(); });
-    expect(asked[1]).toBe('Show the failing traces of checkout');
+    expect(asked[1]).not.toMatch(/^Show /);
+    expect(asked[1]).toContain('checkout');
   });
 });

@@ -850,7 +850,16 @@ export const api = {
   // gerçekten iptal edilsin (yanıtı atmak yetmez; süperseded sorgu CH'de
   // max_execution_time'a kadar koşuyordu).
   // v0.10.2546 — kaynak öznitelikleri tekil gelir; tek noktada açılır (lib/traceWire.ts).
-  trace:     (id: string, signal?: AbortSignal) => get<TraceDetailResponse>(`/api/traces/${id}`, signal).then(expandTraceResources),
+  // v0.10.2548 — `cursor` (yalnız kısmi trace'te; lib/traceCursor) dilimi seçer.
+  trace:     (id: string, signal?: AbortSignal, cursor?: string) =>
+    get<TraceDetailResponse>(`/api/traces/${id}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, signal).then(expandTraceResources),
+  // v0.10.2548 — kısmi trace gezinmesi (internal/api/trace_nav.go).
+  traceTimeline: (id: string, signal?: AbortSignal) =>
+    get<import('./types').TraceTimeline>(`/api/traces/${encodeURIComponent(id)}/timeline`, signal),
+  traceSteps: (id: string, signal?: AbortSignal) =>
+    get<import('./types').TraceSteps>(`/api/traces/${encodeURIComponent(id)}/steps`, signal),
+  traceStepSamples: (id: string, service: string, name: string, signal?: AbortSignal) =>
+    get<import('./types').TraceStepSamples>(`/api/traces/${encodeURIComponent(id)}/steps/samples?${qs({ service, name })}`, signal),
   // v0.10.672 — kiosk modu: span + log + Oracle tek istekte (trace_bundle.go).
   // logLimit varsayılan 500, tavan 1000 (sunucu clamp'ler); qs() boşları atar.
   traceBundle: (id: string, opts: { logLimit?: number; oracleLimit?: number; hint?: number } = {}, signal?: AbortSignal) => {

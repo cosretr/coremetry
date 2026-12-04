@@ -9,14 +9,53 @@ import { count } from '@/lib/format/number';
 import type { Lang } from '@/lib/format/lang';
 import type { TraceDetailPartial, SpanRow } from '@/lib/types';
 import { spanHasError } from '@/lib/otel';
+import { tsShort } from '@/lib/format/time';
+import { cursorFrom } from '@/lib/traceCursor';
 
 /** Kısmi trace bildirimi (tek satır). Toplam bilinmiyorsa (MV probu yok,
  *  kısmi kip okuma hatasından geldi) ayrı metin. */
 export function partialBannerText(p: TraceDetailPartial, tr: (k: string) => string, lang: Lang): string {
+  // v0.10.2548 — ilk dilim dışında (imleçle gezinilmiş) dilimin sırası söylenir.
+  if (p.page && p.page.from > 1 && p.total > 0) {
+    return tr('traceD.partial.bannerPage')
+      .replace('{total}', count(p.total, lang))
+      .replace('{from}', count(p.page.from, lang))
+      .replace('{to}', count(p.page.to, lang));
+  }
   const key = p.total > 0 ? 'traceD.partial.banner' : 'traceD.partial.bannerNoTotal';
   return tr(key)
     .replace('{total}', count(p.total, lang))
     .replace('{n}', count(p.firstN, lang));
+}
+
+/** v0.10.2548 — gezinme (şerit / sayfa / adım özeti) yalnız CH'den okunan
+ *  kısmi trace'te: Tempo kırpmasında (reason "trimmed") dilim CH'de olmayabilir. */
+export function canNavigatePartial(p?: TraceDetailPartial): p is TraceDetailPartial & { page: NonNullable<TraceDetailPartial['page']> } {
+  return !!p && p.reason !== 'trimmed' && !!p.page;
+}
+
+/** v0.10.2548 — dilim künyesi: "5.001–10.000 / 842.617 · 09:00:00.003–09:00:35.395". */
+export function pageRangeText(p: TraceDetailPartial, tr: (k: string) => string, lang: Lang): string {
+  const pg = p.page;
+  if (!pg) return '';
+  return tr('traceD.nav.range')
+    .replace('{from}', count(pg.from, lang))
+    .replace('{to}', count(pg.to, lang))
+    .replace('{total}', p.total > 0 ? count(p.total, lang) : '?')
+    .replace('{start}', tsShort(pg.startNs))
+    .replace('{end}', tsShort(pg.endNs));
+}
+
+/** v0.10.2548 — şeritte dilimin kapsadığı kovalar (vurgu). */
+export function bucketInPage(bucketStartNs: number, bucketNs: number, page?: { startNs: number; endNs: number }): boolean {
+  if (!page) return false;
+  return bucketStartNs <= page.endNs && bucketStartNs + bucketNs > page.startNs;
+}
+
+/** v0.10.2548 — örnek span'e atlama imleci: JS sayısı ns'yi ~±128 ns
+ *  yuvarlar; 1 µs geri çekilir ki örnek dilimin İÇİNDE kalsın. */
+export function sampleCursor(timeNs: number): string {
+  return cursorFrom(timeNs - 1_000);
 }
 
 export interface TraceHeaderTotals { totalNs: number; spanCount: number; errSpans: number }

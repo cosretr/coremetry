@@ -29,7 +29,7 @@ func TestTraceRouteLivesInRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := string(src)
-	for _, want := range []string{`"GET /api/traces/{id}"`, `key := "trace:v7:" + id`, `chstore.StampDBSpanIdentity(spans)`, `an := chstore.BuildTraceAnalysis(spans, capped)`, `out["analysis"] = an`} {
+	for _, want := range []string{`"GET /api/traces/{id}"`, `return "trace:v8:" + id`, `chstore.StampDBSpanIdentity(spans)`, `an := chstore.BuildTraceAnalysis(spans, capped)`, `out["analysis"] = an`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("trace_routes.go eksik: %q", want)
 		}
