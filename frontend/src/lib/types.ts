@@ -3557,6 +3557,8 @@ export interface EvalsetCatalog {
   conversation?: EvalsetConversation;
   /** v0.10.2496 — döngü-önce ölçüm seti; yalnız conversationSet "loopfirst" ile koşar. */
   loopFirst?: EvalsetConversation;
+  /** Çekimserlik seti; gece koşusunun parçası, elle yalnız conversationSet "abstain" ile tek başına koşar. */
+  abstain?: EvalsetConversation;
   /** v0.10.2468 — gerçek sorular (tohum + terfi edilen turlar); yalnız açık seçimle. */
   real?: EvalsetReal;
 }

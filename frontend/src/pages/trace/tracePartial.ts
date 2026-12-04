@@ -7,7 +7,7 @@
 
 import { count } from '@/lib/format/number';
 import type { Lang } from '@/lib/format/lang';
-import type { TraceDetailPartial, SpanRow } from '@/lib/types';
+import type { TraceDetailPartial, SpanRow, TraceGroup, TraceGroupKey } from '@/lib/types';
 import { spanHasError } from '@/lib/otel';
 import { tsShort } from '@/lib/format/time';
 import { cursorFrom } from '@/lib/traceCursor';
@@ -67,16 +67,27 @@ export function traceTabCounter(loaded: number, p: TraceDetailPartial | undefine
   return `${count(loaded, lang)} / ${count(p.total, lang)}`;
 }
 
-/** v0.10.2549 — gruplu şelale çubuğu: grubun [ilk başlangıç, son bitiş]
- *  aralığı trace ölçeğinde 0..1000 birim (SVG viewBox); en az 2 birim görünür. */
-export function groupBar(g: { firstNs: number; lastEndNs: number }, scale: { startNs: number; endNs: number }): { x: number; w: number } {
-  const dur = scale.endNs - scale.startNs;
-  if (dur <= 0) return { x: 0, w: 1000 };
-  const clamp = (v: number) => Math.min(1000, Math.max(0, v));
-  const x = clamp(((g.firstNs - scale.startNs) / dur) * 1000);
-  const end = clamp(((g.lastEndNs - scale.startNs) / dur) * 1000);
-  const w = Math.max(2, end - x);
-  return { x: Math.min(x, 1000 - w), w };
+/** v0.10.2554 — sunucu grubunun yol halkası (yetim düğümü adsızdır). */
+export function groupRowKey(g: { service: string; name: string; orphan?: boolean }): TraceGroupKey {
+  return g.orphan ? { service: '', name: '', orphan: true } : { service: g.service, name: g.name };
+}
+
+/** v0.10.2554 — yolun satır kimliği (şelalede düğüm anahtarı). Ayırıcılar
+ *  servis / span adında bulunmayan denetim karakterleri. */
+export function groupPathId(path: TraceGroupKey[]): string {
+  return ['g', ...path.map(k => (k.orphan ? '\u0001' : `${k.service}\u0000${k.name}`))].join('\u0002');
+}
+
+/** v0.10.2554 — sunucu grubu → klasik şelalenin satırı (sentetik SpanRow):
+ *  çubuk grubun ilk başlangıcı – son bitişi; hata varsa satır hatalı. */
+export function groupSpanRow(traceId: string, id: string, parentId: string, g: TraceGroup, orphanLabel: string): SpanRow {
+  return {
+    traceId, spanId: id, parentSpanId: parentId,
+    name: g.orphan ? orphanLabel : g.name, kind: '', serviceName: g.service, hostName: '',
+    startTime: g.firstNs, endTime: Math.max(g.lastEndNs, g.firstNs), durationMs: Math.max(0, g.lastEndNs - g.firstNs) / 1e6,
+    statusCode: g.errors > 0 ? 'error' : 'unset', statusMessage: '',
+    attributes: {}, resourceAttributes: {}, events: null, scopeName: '',
+  };
 }
 
 /** v0.10.2549 — gruplu kipte bildirim: bütün trace gösteriliyor, kaç grupta. */

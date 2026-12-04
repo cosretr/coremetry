@@ -1005,6 +1005,388 @@
           }
         ]
       }
+    },
+    {
+      "id": "detail-c-gecen-sali",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "user": "geçen salı odeme-gw'de sorun var mıydı",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "window": "24h"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-3-gun-once",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "user": "3 gün önce kasa-api nasıldı",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "window": "24h"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-onceki-gun",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "user": "önceki gün odeme-gw yavaş mıydı",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "window": "24h"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-2-gun-once-sabah",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "user": "2 gün önce sabah kasa-api",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "window": "6h"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-gecen-cuma-aksam",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "user": "geçen cuma akşam sepet-svc",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "window": "6h"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-gecen-pazartesi-deploy",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "user": "geçen pazartesi kasa-api deploy'u",
+      "expect": {
+        "expectedTools": [
+          "list_deployments"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "list_deployments"
+            ],
+            "args": {
+              "range_s": "86400"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-iki-gun-once-hatalar",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "user": "iki gün önceki odeme-gw hataları",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces"
+            ],
+            "args": {
+              "window": "24h"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-pod-ne-oluyor",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "user": "kasa-api-7d9f8-x2k4p pod'unda ne oluyor",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "kasa-api-7d9f8-x2k4p"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-pod-yavas",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "user": "sepet-svc-5c6b7d8f9-q2w4z yavaş mı",
+      "expect": {
+        "anyOfTools": [
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "sepet-svc-5c6b7d8f9-q2w4z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-pod-restart",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "user": "odeme-gw-0 pod'u neden yeniden başladı",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "odeme-gw-0",
+              "family": "pod_restarts"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-pod-sahipsiz",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "user": "log-ajani-b7x2q pod'unun durumu",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "log-ajani-b7x2q"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-pod-buyuk-harf",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "user": "KASA-API-7D9F8-X2K4P nasıl",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "kasa-api-7d9f8-x2k4p"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-pod-cumle-sonu",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "user": "son durum ne, kasa-api-7d9f8-x2k4p.",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "kasa-api-7d9f8-x2k4p"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-pod-en",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "user": "show pod sepet-svc-5c6b7d8f9-q2w4z",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "sepet-svc-5c6b7d8f9-q2w4z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-pod-bellek",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "user": "sepet-svc-5c6b7d8f9-q2w4z'de bellek ne durumda",
+      "expect": {
+        "expectedTools": [
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_metrics"
+            ],
+            "args": {
+              "pod": "sepet-svc-5c6b7d8f9-q2w4z"
+            }
+          }
+        ]
+      }
     }
   ]
 }

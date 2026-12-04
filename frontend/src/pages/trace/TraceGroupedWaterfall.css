@@ -1,19 +1,9 @@
 /* TraceGroupedWaterfall.css — v0.10.2549: bileşenin kendi dosyası; görünüm
-   tembel parça olduğu için ilk yük CSS bütçesine girmez. */
-.tgw { margin-top: var(--sp-2); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--sp-2); }
-.tgw-head { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0; }
-.tgw-head__title { font-weight: 600; font-size: var(--fs-sm); color: var(--text2); }
-.tgw-row { display: grid; grid-template-columns: minmax(320px, 45%) 1fr; align-items: center; gap: var(--sp-2); min-height: 26px; border-bottom: 1px solid var(--border); }
-.tgw-name { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-sm); }
-.tgw-indent { display: inline-block; flex: 0 0 14px; width: 14px; }
-.tgw-toggle { flex: 0 0 22px; min-width: 22px; padding: 0; }
-.tgw-toggle-spacer { display: inline-block; flex: 0 0 22px; width: 22px; }
-.tgw-op { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tgw-count { color: var(--text2); font-variant-numeric: tabular-nums; }
-.tgw-err { color: var(--err); font-variant-numeric: tabular-nums; }
-.tgw-dur { color: var(--text2); font-variant-numeric: tabular-nums; }
-.tgw-bar svg { display: block; width: 100%; height: 10px; }
-.tgw-bar__rect { fill: var(--accent); }
-.tgw-bar__rect.is-err { fill: var(--err); }
-.tgw-samples { display: flex; padding: var(--sp-1) 0; }
-.tgw-note { display: flex; align-items: center; padding: var(--sp-1) 0; font-size: var(--fs-sm); color: var(--text3); }
+   tembel parça olduğu için ilk yük CSS bütçesine girmez. v0.10.2554 — satırlar
+   klasik şelalenin (.wf-*); burada yalnız not ve satır içi grup özeti. */
+.tgw { margin-top: var(--sp-2); }
+.tgw-note { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; font-size: var(--fs-sm); color: var(--text3); }
+.tgw-detail { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.tgw-stats { display: flex; flex-wrap: wrap; gap: var(--sp-4); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.tgw-stat__k { color: var(--text3); }
+.tgw-err { color: var(--err); }

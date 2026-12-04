@@ -173,6 +173,33 @@ describe('AiEvalPanel', () => {
     expect(api.aiEvalsetLoopFirstScorecard).toHaveBeenCalledWith(IDLE_RUNS[0].id);
   });
 
+  // Çekimserlik seti: aynı satır bileşeni, gövdede conversationSet 'abstain'; yoksa satır yok.
+  it('çekimserlik seti: Koş gövdesine conversationSet abstain; katalogda yoksa satır çizilmez', async () => {
+    const profiles = [{ id: 'profil-hizli', label: 'Hızlı', model: 'm1' }];
+    api.aiEvalsetCatalog.mockResolvedValue({ ...CATALOG, defaultProfileId: 'profil-hizli',
+      loopFirst: { surface: 'ChatConversation', set: 'loopfirst', cases: 30, turns: 85, profiles },
+      abstain: { surface: 'ChatConversation', set: 'abstain', cases: 10, turns: 10, profiles } });
+    api.aiEvalsetRuns.mockResolvedValue({ runs: IDLE_RUNS });
+    api.aiEvalsetRun.mockResolvedValue(DETAIL);
+    api.aiEvalsetStartRun.mockResolvedValue({ run: run('ev-4', { status: 'running', done: 0, finishedAt: '' }) });
+    const el = render(<AiEvalPanel />);
+    await tick();
+    const box = el.querySelector('[data-evs-abstain]')!;
+    expect(box.textContent).toContain('Çekimserlik seti (konuşma)');
+    expect(box.textContent).toContain('10 tek turlu konuşma');
+    expect(box.textContent).toContain('10 sohbet turu · sırayla koşar');
+    act(() => { button(box, 'Tek profille koş')!.click(); });
+    await tick();
+    expect(api.aiEvalsetStartRun).toHaveBeenCalledWith(['ChatConversation'], '', ['profil-hizli'], undefined, undefined, 'abstain');
+    // Döngü-önce satırı ayrı kalır.
+    expect(el.querySelector('[data-evs-loopfirst]')).not.toBeNull();
+
+    api.aiEvalsetCatalog.mockResolvedValue({ ...CATALOG, defaultProfileId: 'profil-hizli' });
+    const el2 = render(<AiEvalPanel />);
+    await tick();
+    expect(el2.querySelector('[data-evs-abstain]')).toBeNull();
+  });
+
   it('başlık: varsayılan profil kataloğun defaultProfileId\'sinden; ayrılan yüzey tek satırda; /ai linki kaynaklı', async () => {
     idle();
     const el = render(<AiEvalPanel />);

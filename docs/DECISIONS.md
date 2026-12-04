@@ -17049,3 +17049,38 @@ Operatör "önerini yapalım" (2026-12-04) ile onaylanan üç dilim tek sürümd
 - Doğrulama: kapılar; dala özel örnekler yerel yığında tarayıcıyla (eşik 10 / N 5, 32 span'lik trace, console 0).
   Yetim düğümü tarayıcıda görülmedi (yerelde yetimli trace yok; sentetik trace'te ClickHouse'ta ve testle
   doğrulandı). Sohbet metinleri gerçek modelle denenmedi.
+
+## 2026-12-04 — v0.10.2554 — Trace: gruplu görünüm klasik satır içi ×N; zaman şeridi taşması; ölçüm: yuva satırları, çekimserlik elle koşu
+
+Operatör bildirimi (2026-12-04): "×N grupla dediğimde 'Samples' yazıyor; ben daha çok eski satır içi ×N
+şeklinde gösterimi istemiştim."
+
+- **Trace, gruplu şelale (yalnız kısmi trace).** Sunucu grupları artık klasik şelalenin kendisiyle çizilir
+  (`components/TraceWaterfall`, yeni isteğe bağlı `serverGroups`): aynı satır, aynı çubuk, aynı ×N rozeti,
+  aynı "×N grupla" çipi. Her grup sentetik bir satırdır (çubuk = grubun ilk başlangıcı – son bitişi);
+  genişletme tembel, yüklenen düzey bellekte kalır. Sayılar ve yol tabanlı kesin gruplama aynen (arka uç
+  değişmedi).
+- **İşlev eşlemesi.** "Örnekler" düğmesi her satırdan kalktı: satıra tıklayınca satırın ALTINDA grubun özeti
+  (çağrı, toplam, ortalama, en uzun, hata sayısı) ve en yavaş + hatalı örnekler açılır; örnek o span'in
+  dilimine atlar (aynen). Satırdaki "N hata" yazısı → satırın hata rengi + ayrıntıdaki sayı. Satırdaki toplam
+  süre → ×N ipucu ve ayrıntı; çubuk etiketi klasikteki gibi grubun duvar saati aralığı. Sıra: toplam süreye
+  göre değil, klasikteki gibi başlangıç zamanına göre. Ayrı "Tüm trace · gruplu" başlığı ve düğmesi → klasik
+  çip. "+N grup daha" notu şelalenin üstünde, ebeveyn adıyla. Yetimler düğümünün açıklaması tıklanınca.
+- **Zaman şeridi taşması (mevcut hata, 2548'den beri).** Kova düğmesi çocuğunu bir span'e sardığı için svg'nin
+  yüzde yüksekliği çözülmüyor, çubuklar viewBox oranıyla uzayıp karttan taşarak sayfalama satırının ve
+  sekmelerin üstüne biniyordu (kova sayısı azaldıkça daha çok). Yükseklik açık yazıldı.
+- Örnek listesinde anahtar sırayla: aynı span iki kez yazılmışsa React anahtar uyarısı veriyordu.
+- **Ölçüm, dilim 8 yuva satırları (operatör "önerin", 2026-12-04).** Detay kümesi 42 → 57 vaka: 7 göreli
+  tarih satırı (geçmiş tam gün ya da gün dilimi; beklenen pencere UZUNLUĞU, tarih değil: koşucuda sabit saat
+  yok) ve sorudaki pod adının 8 satırı. Dışarıda kalan: koşu saatine bağlı 7 tarih satırı ("dün gece", "son 2
+  saat", "bu sabah", "geçen hafta", "hafta sonu" …) ve önceki asistan turu isteyen 9 teklif-kabul satırı.
+  Kuru koşu: gecelik model çağrısı 261 → 276, vaka 209 → 224.
+- **Ölçüm, çekimserlik seti elle koşu (operatör "önerin").** Ayarlar › CoSRE › Değerlendirme'de üçüncü satır
+  "Çekimserlik seti (konuşma)"; döngü-önce satırıyla aynı denetim, aynı uç (`conversationSet: "abstain"`).
+  Yalnız 10 vaka koşar; tavan 160 dk (60 + tur başına 10). Yeni uç, tablo ya da ayar yok.
+- Doğrulama: kapılar; gruplu görünüm ve şerit yerel yığında tarayıcıyla iki temada (eşik 10 / N 5, 184
+  span'lik trace: satır açma, satıra tıklama, console 0). Gerçek dev trace'te ve gerçek ClickHouse yükünde
+  denenmedi. Çekimserlik satırı tarayıcıda görülmedi (yalnız sözleşme testi); yeni vakalar gerçek modelle
+  koşmadı.
+- Açık: koşu saatine bağlı 7 tarih satırı (koşucuya sabit saat dikişi ister); yaz saati uygulayan sunucu
+  diliminde "24h" beklentisi geçiş günlerinde tutmaz (UTC ve İstanbul'da sorun yok); 3 tekrarlı gece koşusu.

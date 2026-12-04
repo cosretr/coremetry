@@ -1417,7 +1417,7 @@ export const api = {
   // v0.10.2323 — profiles: en çok iki profil, sırayla (akıcılık koşusu); boş = gövdeye girmez.
   // v0.10.2331 — style: konuşma turlarında üslup anahtarını yalnız bu koşu için zorlar (undefined = canlı ayar).
   // v0.10.2468 — concurrency: gerçek sorular koşusunda 1..3 eşzamanlı vaka (undefined = gövdeye girmez).
-  // v0.10.2496 — conversationSet: 'loopfirst' = döngü-önce ölçüm seti (undefined = gövdeye girmez).
+  // v0.10.2496 — conversationSet: 'loopfirst' = döngü-önce ölçüm seti, 'abstain' = çekimserlik seti (undefined = gövdeye girmez).
   // v0.10.2513 — opts: team ('' = otomatik), thinking ('' = canlı), classicPath; yalnız dolu alanlar gövdeye.
   aiEvalsetStartRun: (surfaces: string[], toolset: import('./types').AIToolset = '', profiles: string[] = [], style?: boolean, concurrency?: number, conversationSet?: string, opts?: import('./types').EvalRunOptions) =>
     request<{ run: import('./types').EvalRunSummary }>(`/api/ai/evalset/runs`, {

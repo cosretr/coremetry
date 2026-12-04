@@ -13,7 +13,8 @@ import { wfBarAreaPx, wfLabelPlacement, wfOutsideRightLeft } from './traceWaterf
 import { nameColWidth, NAME_MIN, NAME_MAX, INDENT_PX } from '@/lib/traceNameCol';
 import type { CriticalSegments } from '@/lib/criticalSegments';
 import { clampTraceZoom, clipBar, type TraceZoom } from '@/lib/traceZoom';
-import { useT } from '@/lib/i18n';
+import { useT, useLang } from '@/lib/i18n';
+import { count } from '@/lib/format/number';
 
 // v0.10.278 — sanal satır eşiği ve harita eşiği (ölçüm: 1000-1500 satır arası
 // content-visibility ile açık basılıyordu, audit §1.3).
@@ -201,9 +202,25 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
   );
 }
 
+/** v0.10.2554 (operatör: dev trace'te gruplu görünüm klasik satır içi ×N
+ *  gibi olsun) — satırlar SUNUCU gruplarıdır (çağıran her grup için sentetik
+ *  bir SpanRow verir). `info`: satır kimliği → grup özeti (×N rozeti ve ipucu);
+ *  `lazy`: çocukları henüz yüklenmemiş satırlar (▸ çizilir, açılınca
+ *  `onExpand`); `loading`: yüklenmekte olanlar. Verilmezse bileşen aynen. */
+export interface WfServerGroups {
+  info: ReadonlyMap<string, { count: number; totalNs: number; avgNs: number; maxNs: number; errors: number }>;
+  lazy: ReadonlySet<string>;
+  loading?: ReadonlySet<string>;
+  onExpand: (id: string) => void;
+}
+
+// Sunucu grubu kipinde katlama durumu satır listesi büyüdükçe SIFIRLANMAZ
+// (tembel yükleme her düzeyde `spans`i değiştirir); sabit boş başlangıç.
+const NO_COLLAPSE: Set<string> = new Set();
+
 export function TraceWaterfall({
   spans, selectedId, onSelect, defaultCollapsed, groupSimilar = false,
-  onGroupSimilarChange,
+  onGroupSimilarChange, serverGroups,
   criticalPathIds, matchIds, focusIds, evidenceIds, logSignals, onLogsClick, linkedSpanIds, analysis, revealSpanId,
   renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds,
 }: {
@@ -240,6 +257,7 @@ export function TraceWaterfall({
   // no toggle rendered, which is how the service-structure view keeps its
   // header clean while forcing grouping on.
   onGroupSimilarChange?: (v: boolean) => void;
+  serverGroups?: WfServerGroups;
   // Optional set of span IDs on the trace's critical path. Rows
   // matching these get the .wf-critical class — left-edge red
   // accent stripe — so the operator sees at a glance which
@@ -293,6 +311,8 @@ export function TraceWaterfall({
   onZoom?: (z: TraceZoom) => void;
 }) {
   const tt = useT();
+  const lang = useLang();
+  const serverMode = serverGroups !== undefined;
   // Memoise the parents-of-something set keyed by the spans array
   // identity. When defaultCollapsed is on, that set becomes the
   // initial collapsed Set; otherwise we start with an empty Set.
@@ -306,11 +326,12 @@ export function TraceWaterfall({
   // is too much, so collapse the parent subtrees and let the operator expand in.
   const initialCollapsed = useMemo(() => {
     const LARGE_TRACE = 1500;
+    if (serverMode) return NO_COLLAPSE;
     if (!defaultCollapsed && spans.length <= LARGE_TRACE) return new Set<string>();
     const parents = new Set<string>();
     for (const s of spans) if (s.parentSpanId) parents.add(s.parentSpanId);
     return parents;
-  }, [spans, defaultCollapsed]);
+  }, [spans, defaultCollapsed, serverMode]);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(initialCollapsed);
   // Re-sync when spans flip (a fresh trace replaces the previous
@@ -447,7 +468,11 @@ export function TraceWaterfall({
     const dfs = (id: string, depth: number, isLast: boolean, ancestorContinues: boolean[]) => {
       const s = map.get(id); if (!s) return;
       const kids = kidsOf(id);
-      out.push({ span: s, depth, hasChildren: kids.length > 0, ancestorContinues, isLastSibling: isLast });
+      const sg = serverGroups?.info.get(id);
+      out.push({
+        span: s, depth, hasChildren: kids.length > 0 || !!serverGroups?.lazy.has(id), ancestorContinues, isLastSibling: isLast,
+        ...(sg ? { groupCount: sg.count, groupTotalDur: sg.totalNs, groupAvgDur: sg.avgNs, groupMaxDur: sg.maxNs, hasError: sg.errors > 0 } : null),
+      });
       if (collapsed.has(id)) return;
       const entries = groupChildren(kids);
       entries.forEach((entry, i) => {
@@ -499,7 +524,7 @@ export function TraceWaterfall({
 
     const maxDepth = out.reduce((m, r) => Math.max(m, r.depth), 0);
     return { rows: out, maxDepth };
-  }, [tree, collapsed, groupSimilar, onlyIds]);
+  }, [tree, collapsed, groupSimilar, onlyIds, serverGroups]);
 
   // v0.9.983 (denetim B1) — hesap `lib/traceNameCol.ts`e SAF fonksiyon
   // olarak çıkarıldı ve tablo-güdümlü test aldı. Eski hâlde `depthMin`
@@ -566,6 +591,12 @@ export function TraceWaterfall({
   const toggle = (id: string, e: React.MouseEvent, repSpanId?: string) => {
     e.stopPropagation();
     const next = new Set(collapsed);
+    // v0.10.2554 — çocukları yüklenmemiş sunucu grubu: açmak = yüklemek.
+    if (serverGroups?.lazy.has(id)) {
+      serverGroups.onExpand(id);
+      if (next.delete(id)) setCollapsed(next);
+      return;
+    }
     const isCol = next.has(id);
     if (!e.altKey) {
       if (isCol) next.delete(id); else next.add(id);
@@ -818,7 +849,7 @@ export function TraceWaterfall({
         // with a richer label derived from rpc.* / peer.service attrs.
         const displayName = displaySpanName(s);
         const durMs = dur / 1e6;
-        const isCol = collapsed.has(s.spanId);
+        const isCol = collapsed.has(s.spanId) || !!serverGroups?.lazy.has(s.spanId);
         const node = nodeById.get(s.spanId);
         const sel = selectedId !== null && realIds.includes(selectedId);
         const onCritical = anyId(criticalPathIds);
@@ -969,12 +1000,13 @@ export function TraceWaterfall({
                           `${groupCount}× ${displayName}\n` +
                           `total: ${fmtNs(groupTotalDur ?? 0)}\n` +
                           `avg:   ${fmtNs(groupAvgDur ?? 0)}\n` +
-                          `max:   ${fmtNs(groupMaxDur ?? 0)}\n` +
-                          `representative subtree shown — click to drill into the actual trace`
+                          `max:   ${fmtNs(groupMaxDur ?? 0)}` +
+                          (serverMode ? '' : `\nrepresentative subtree shown — click to drill into the actual trace`)
                         }>
-                    ×{groupCount}
+                    ×{count(groupCount, lang)}
                   </span>
                 )}
+                {serverGroups?.loading?.has(s.spanId) && <span className="wf-sub" aria-hidden="true">…</span>}
                 {/* v0.9.217 — the red error dot is gone: the row already
                     carries the error twice (the .wf-err row tint and the red
                     bar), so this was a third encoding of the same fact. */}

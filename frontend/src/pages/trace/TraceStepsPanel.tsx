@@ -121,8 +121,9 @@ export function StepSamples({ traceId, step, path, onJump }: {
       <span className="trace-steps__samples-title">{title}</span>
       {items.length === 0
         ? <span className="trace-nav__note">{tr('traceD.steps.noSamples')}</span>
-        : items.map(sm => (
-          <Button key={sm.spanId} variant="ghost" size="xs" className={sm.error ? 'trace-steps__sample is-err' : 'trace-steps__sample'}
+        // Anahtar sıra ile: aynı span iki kez yazılmışsa (yinelenen satır) kimlik tekil değildir.
+        : items.map((sm, i) => (
+          <Button key={`${sm.spanId}:${i}`} variant="ghost" size="xs" className={sm.error ? 'trace-steps__sample is-err' : 'trace-steps__sample'}
             title={tr('traceD.steps.jump')} onClick={() => onJump(sampleCursor(sm.timeNs), sm.spanId)}>
             {tsShort(sm.timeNs)} · {durationNs(sm.durationNs, lang)}
           </Button>

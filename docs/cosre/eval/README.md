@@ -190,13 +190,24 @@ Hücreler koşudan sayılır, "—" = ölçülmedi; koşu yoksa sayı yoktur.
 `docs/cosre/chat-improvement-audit.md` dilim 2, operatör kararı 2 (her gece,
 mevcut günlük koşunun saatinde). Günlük koşu dört küme daha koşar:
 
-- detay soruları: 42 ajan vakası, yüzey `ChatDetail`
+- detay soruları: 57 ajan vakası, yüzey `ChatDetail`
   (`internal/copilot/evalset/detail/slots.json`): `chat_slots_test.go` yuva
-  ölçüm tablosunun 33 sorusu + v0.10.2531 argümanlarının 9 vakası (`match`
-  all_words / any_word, `exclude`, `order=newest`, `attr_key` + `attr_value`,
-  `status` + `sort_by`, sorudaki `pod` ile query_traces / query_metrics).
-  Her vaka beklenen `query_logs` / `query_traces` / `query_metrics` aracını ve
-  `expectArgs` satırlarını taşır. Gömülü kümenin parçasıdır: elle koşuda
+  ölçüm tablosunun 33 araç sorusu + v0.10.2531 argümanlarının 9 vakası
+  (`match` all_words / any_word, `exclude`, `order=newest`, `attr_key` +
+  `attr_value`, `status` + `sort_by`, sorudaki `pod` ile query_traces /
+  query_metrics) + dilim 8 (v0.10.2535) bağlam satırlarından 15 vaka
+  (`detail-c-`): 7 göreli tarih (tamamı geçmişte kalan gün ya da gün dilimi;
+  beklenen `window` 24h / 6h, deploy sorusunda `list_deployments`
+  `range_s=86400`) ve sorudaki 8 pod adı (`pod`). Tablonun öteki 7 tarih
+  satırı ("dün gece", "bu sabah", "son 2 saat", "saat 14 ile 16 arası",
+  "geçen hafta", "hafta sonu", "geçen hafta sonu") girmez: pencereleri enum
+  dışı (mutlak `from_ms` / `to_ms`, koşu saatine bağlı) ya da koşu saatine
+  göre kırpılır. 9 öneri kabulü satırı önceki asistan turu ister; tek turlu
+  ajan vakası taşıyamaz. Gün çıpası argümanda değil bağlamda taşındığından
+  ölçülen pencere boyudur. Fikstür pod'ları entity modelinde yoktur:
+  doğrulama tutmaz, `pod` argümanını model vermelidir.
+  Her vaka beklenen aracı (çoğunlukla `query_logs` / `query_traces` /
+  `query_metrics`) ve `expectArgs` satırlarını taşır. Gömülü kümenin parçasıdır: elle koşuda
   "Tümü"ye girer ve `ChatDetail` çipiyle tek başına seçilir;
 - gömülü küme ve kabul edilmiş adaylardan SONRA döngü-önce seti: 30 konuşma,
   86 tur (`internal/api/ai_evalset_daily_cover.go`);
@@ -208,7 +219,10 @@ mevcut günlük koşunun saatinde). Günlük koşu dört küme daha koşar:
   dememeli), `answerable` (soruyla bitmemeli), `ambiguous` (tam bir
   netleştirme sorusu). Puanlama deterministik
   (`internal/api/ai_evalset_abstain.go`); özet `pathScore.abstainOk / abstainN`,
-  panelde "Çekimserlik" sütunu;
+  panelde "Çekimserlik" sütunu. Elle tek başına: Değerlendirme panelindeki
+  "Çekimserlik seti (konuşma)" satırı (`conversationSet: "abstain"`,
+  `ChatConversation` yüzeyiyle; katalogda `abstain`). Tavan elle koşunun
+  kuralı: 60 dk taban + tur başına 10 dk, 10 tur → 160 dk;
 - gerçek soruların tohumu: 27 vaka (terfi edilen turlar yalnız açık koşuda).
 
 Yol zorlanmaz: vakalar canlı `cosre_conversation.loopFirst` ayarıyla koşar,
@@ -216,7 +230,7 @@ araç beklentileri döngü-önce eşlemesinden geçer. Koşu tavanı ajan / konu
 vakası taşıyan planda elle koşunun kuralıdır (en çok 180 dk); taban 30 dk.
 Gece planı bu kümeleri hep taşıdığından tavan her gece 180 dk (operatör
 kararı 2026-12-04). Kuru koşu (araçsız sahte model, alt sınır): gecelik
-model çağrısı 96 → 261, vaka 100 → 209.
+model çağrısı 96 → 276, vaka 100 → 224.
 
 Koşu özetinde `pathScore`: döngü-önce yoldan cevaplanan vakaların geçen /
 toplamı; "doğru araç" = beklenen araç (ya da döngü-önce karşılığı) başarıyla

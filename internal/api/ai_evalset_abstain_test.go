@@ -7,9 +7,13 @@ package api
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/cilcenk/coremetry/internal/auth"
+	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/copilot/evalset"
 )
 
@@ -139,5 +143,59 @@ func TestEvalPathScoreAbstain(t *testing.T) {
 	ps := evalPathScoreOf(cases)
 	if ps == nil || ps.AbstainOK != 1 || ps.AbstainN != 2 {
 		t.Fatalf("%+v", ps)
+	}
+}
+
+// Elle koşu: katalog çekimserlik setini ayrı satır olarak verir; conversationSet
+// "abstain" yalnız o seti planlar (döngü-önce / akıcılık turu girmez), tavan
+// tur başına ajan payıyla 180 dk'nın altında kalır, özet abstainN taşır.
+func TestEvalAbstainManualRun(t *testing.T) {
+	h, llm, _ := newAgentEvalHarness(t, func(int, map[string]any) map[string]any {
+		return map[string]any{"role": "assistant", "content": "Kaynağa ulaşamadım; bu yüzden bir şey söyleyemem."}
+	}, []evalCase{{ID: "single", Surface: "Problem", Why: "w", User: "x", Expect: evalExpect{MustContain: []string{"x"}}}})
+	h.s.copilot.SetProfiles([]copilot.ModelProfile{
+		{ID: "profil-hizli", Label: "Hızlı", Provider: copilot.ProviderOpenAI, BaseURL: llm.srv.URL, APIKey: "k", Model: "model-1", LocalOnly: true},
+	}, "profil-hizli", nil)
+	set := loadAbstainSet(t)
+
+	cat := decodeEval[evalCatalog](t, h.do(t, http.MethodGet, "/api/ai/evalset/catalog", "", auth.RoleAdmin))
+	if cat.Abstain == nil || cat.Abstain.Set != evalConvSetAbstain || cat.Abstain.Cases != len(set) || cat.Abstain.Turns != len(set) ||
+		cat.Abstain.Surface != evalConversationSurface {
+		t.Fatalf("katalog çekimserlik satırı: %+v", cat.Abstain)
+	}
+	if cat.LoopFirst == nil || cat.LoopFirst.Set != evalConvSetLoopFirst {
+		t.Fatalf("döngü-önce satırı kayboldu: %+v", cat.LoopFirst)
+	}
+
+	for _, tc := range []struct {
+		name, body, role string
+		code             int
+	}{
+		{"yüzeysiz set", `{"surfaces":[],"conversationSet":"abstain"}`, auth.RoleAdmin, http.StatusBadRequest},
+		{"konuşma dışı yüzey", `{"surfaces":["Problem"],"conversationSet":"abstain"}`, auth.RoleAdmin, http.StatusBadRequest},
+		{"viewer başlatamaz", `{"surfaces":["ChatConversation"],"conversationSet":"abstain"}`, auth.RoleViewer, http.StatusForbidden},
+	} {
+		if w := h.do(t, http.MethodPost, "/api/ai/evalset/runs", tc.body, tc.role); w.Code != tc.code {
+			t.Errorf("%s: %d, beklenen %d: %s", tc.name, w.Code, tc.code, w.Body.String())
+		}
+	}
+
+	// Tavan: taban + tur başına ajan payı (10 tek turlu konuşma), 180 dk tavanının altında.
+	want := evalRunDeadline + time.Duration(len(set))*evalRunAgentAllowance
+	if got := evalRunDeadlineFor(set); got != want || got > evalRunDeadlineCap {
+		t.Errorf("çekimserlik koşusu tavanı %s, beklenen %s (≤ %s)", got, want, evalRunDeadlineCap)
+	}
+
+	run, cases := runAgentEval(t, h, `{"surfaces":["ChatConversation"],"conversationSet":"abstain"}`)
+	if int(run.Total) != len(set) || len(cases) != len(set) {
+		t.Fatalf("koşu %d vaka, sonuç %d, set %d", run.Total, len(cases), len(set))
+	}
+	for _, c := range cases {
+		if !strings.HasPrefix(c.ID, "abs-") {
+			t.Errorf("çekimserlik dışı vaka planda: %s", c.ID)
+		}
+	}
+	if run.PathScore == nil || run.PathScore.AbstainN != len(set) {
+		t.Errorf("özet abstainN: %+v", run.PathScore)
 	}
 }

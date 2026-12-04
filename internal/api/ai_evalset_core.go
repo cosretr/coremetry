@@ -917,6 +917,10 @@ type evalCatalog struct {
 	// LoopFirst — v0.10.2496: döngü-önce ölçüm seti (yalnız conversationSet
 	// "loopfirst" ile koşar; Conversation'ın sayılarına girmez). nil = küme yok.
 	LoopFirst *evalCatalogConversation `json:"loopFirst,omitempty"`
+	// Abstain — çekimserlik seti (conversation/abstain.json; gece koşusunun
+	// parçası, elle yalnız conversationSet "abstain" ile tek başına koşar).
+	// nil = küme yok.
+	Abstain *evalCatalogConversation `json:"abstain,omitempty"`
 	// Real — v0.10.2468: gerçek sorular kümesi (yalnız açık seçimle; Total'e
 	// girmez). Katalog ucu doldurur (terfi edilen turlar ctx'li okuma).
 	Real *evalCatalogReal `json:"real,omitempty"`
@@ -1598,6 +1602,7 @@ func (s *Server) evalsetCatalog() (evalCatalog, error) {
 		}
 		cat.Conversation = mk("")
 		cat.LoopFirst = mk(evalConvSetLoopFirst)
+		cat.Abstain = mk(evalConvSetAbstain)
 	}
 	return cat, nil
 }

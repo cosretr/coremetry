@@ -386,8 +386,9 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		// Concurrency — v0.10.2468: 1..3 eşzamanlı vaka (0 = 1, ardışık).
 		Concurrency int `json:"concurrency"`
 		// ConversationSet — v0.10.2496: konuşma kümesinin seti. "" = mevcut
-		// konuşma kümesi (döngü-önce seti hariç); "loopfirst" = yalnız
-		// döngü-önce ölçüm seti (ChatConversation seçimiyle birlikte).
+		// konuşma kümesi (adlı setler hariç); "loopfirst" = yalnız
+		// döngü-önce ölçüm seti; "abstain" = yalnız çekimserlik seti
+		// (ChatConversation seçimiyle birlikte).
 		ConversationSet string `json:"conversationSet"`
 	}
 	// Boş gövde = tümü (FE düğmesi seçim yokken gövdesiz gönderebilir).

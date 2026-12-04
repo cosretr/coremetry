@@ -410,11 +410,23 @@ export function AiEvalPanel() {
         {/* v0.10.2468 — gerçek sorular: tohum + /ai'dan terfi edilen turlar; yalnız bu tıklamayla. */}
         {/* v0.10.2496 — döngü-önce ölçüm seti: aynı satır bileşeni, conversationSet 'loopfirst'. */}
         {catalog?.loopFirst && (
-          <FluencyRunControls kind="loopfirst" title="Döngü-önce ölçüm seti (konuşma)" conv={catalog.loopFirst} defaultProfile={catalog.defaultProfileId}
+          <FluencyRunControls kind="loopfirst" conv={catalog.loopFirst} defaultProfile={catalog.defaultProfileId}
             disabledReason={!catalog.ready || active ? blockReason : ''} pending={startM.isPending}
             onStart={(profiles, style) => {
               setFlash(null);
               startM.mutate({ surfaces: [catalog.loopFirst?.surface ?? 'ChatConversation'], toolset, profiles, style, conversationSet: catalog.loopFirst?.set, opts: runOpts }, {
+                onSuccess: () => setParams({ run: null, case: null, cmp: null }),
+                onError: e => setFlash({ kind: 'err', text: humanize(e) }),
+              });
+            }} />
+        )}
+        {/* Çekimserlik seti: gece koşusunun parçası; burada aynı satırla tek başına, conversationSet 'abstain'. */}
+        {catalog?.abstain && (
+          <FluencyRunControls kind="abstain" conv={catalog.abstain} defaultProfile={catalog.defaultProfileId}
+            disabledReason={!catalog.ready || active ? blockReason : ''} pending={startM.isPending}
+            onStart={(profiles, style) => {
+              setFlash(null);
+              startM.mutate({ surfaces: [catalog.abstain?.surface ?? 'ChatConversation'], toolset, profiles, style, conversationSet: catalog.abstain?.set, opts: runOpts }, {
                 onSuccess: () => setParams({ run: null, case: null, cmp: null }),
                 onError: e => setFlash({ kind: 'err', text: humanize(e) }),
               });
@@ -590,11 +602,16 @@ const CONV_REPORTS: ConvReport[] = [
 
 /** v0.10.2323 (H1) — akıcılık seti satırı: iki profil seç, sırayla koş.
  *  Aynı profil iki kez seçilemez; ikinci boş bırakılırsa tek profil koşar. */
-function FluencyRunControls({ conv, defaultProfile, disabledReason, pending, onStart, kind = 'fluency', title = 'Akıcılık seti (konuşma)' }: {
+/** Konuşma seti satırının başlığı (kind başına). */
+const CONV_SET_TITLE = {
+  fluency: 'Akıcılık seti (konuşma)', loopfirst: 'Döngü-önce ölçüm seti (konuşma)', abstain: 'Çekimserlik seti (konuşma)',
+} as const;
+
+function FluencyRunControls({ conv, defaultProfile, disabledReason, pending, onStart, kind = 'fluency' }: {
   conv: EvalsetConversation; defaultProfile: string; disabledReason: string; pending: boolean;
   onStart: (profiles: string[], style?: boolean) => void;
-  /** v0.10.2496 — aynı satır döngü-önce ölçüm seti için de kullanılır. */
-  kind?: 'fluency' | 'loopfirst'; title?: string;
+  /** v0.10.2496 — aynı satır döngü-önce ölçüm seti ve çekimserlik seti için de kullanılır. */
+  kind?: keyof typeof CONV_SET_TITLE;
 }) {
   const profiles = conv.profiles ?? [];
   const [a, setA] = useState(defaultProfile);
@@ -604,12 +621,19 @@ function FluencyRunControls({ conv, defaultProfile, disabledReason, pending, onS
   const label = (p: { id: string; label: string; model: string }) => `${p.label || p.id}${p.model ? ` · ${p.model}` : ''}`;
   const reason = disabledReason || (picked.length === 0 ? 'En az bir profil seç.' : '');
   return (
-    <div {...(kind === 'loopfirst' ? { 'data-evs-loopfirst': '' } : { 'data-evs-fluency': '' })} className="mt-3 border-t border-(--divider) pt-3">
-      <div className="text-[length:var(--fs-sm)] font-semibold">{title}</div>
-      <p className="mb-2 mt-1 text-[length:var(--fs-xs)] text-(--text2)">
-        {conv.cases} çok turlu konuşma, profil başına {conv.turns} sohbet turu; veri sahte, model gerçek.
-        Profiller sırayla koşar. Tümü ve günlük koşuya girmez.
-      </p>
+    <div {...{ [`data-evs-${kind}`]: '' }} className="mt-3 border-t border-(--divider) pt-3">
+      <div className="text-[length:var(--fs-sm)] font-semibold">{CONV_SET_TITLE[kind]}</div>
+      {kind === 'abstain' ? (
+        <p className="mb-2 mt-1 text-[length:var(--fs-xs)] text-(--text2)">
+          {conv.cases} tek turlu konuşma: erişilemeyen ya da bağlı olmayan kaynak, sağlıklı boş sonuç, cevaplanabilir ve belirsiz soru; veri sahte, model gerçek.
+          Profiller sırayla koşar. Günlük koşunun parçası; burada yalnız bu set koşar.
+        </p>
+      ) : (
+        <p className="mb-2 mt-1 text-[length:var(--fs-xs)] text-(--text2)">
+          {conv.cases} çok turlu konuşma, profil başına {conv.turns} sohbet turu; veri sahte, model gerçek.
+          Profiller sırayla koşar. Tümü ve günlük koşuya girmez.
+        </p>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[220px]">
           <SelectField label="Profil A" value={a} onChange={e => setA(e.target.value)}>

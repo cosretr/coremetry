@@ -41,9 +41,9 @@ var ConversationFS embed.FS
 var RealFS embed.FS
 
 // DetailFS — v0.10.2533 (chat-improvement dilim 2): detay soruları
-// (detail/*.json; chat_slots_test.go'nun 33 sorusundan ajan vakaları,
-// v0.10.2531 argümanlarının vakalarıyla; beklenen query_* aracı ve
-// argümanıyla). Ayrı dizin, ama api loadEvalsetCases gömülü kümeye ekler:
+// (detail/*.json; chat_slots_test.go'nun 33 araç sorusundan ve dilim 8
+// bağlam satırlarından ajan vakaları, v0.10.2531 argümanlarının vakalarıyla;
+// beklenen araç ve argümanıyla). Ayrı dizin, ama api loadEvalsetCases gömülü kümeye ekler:
 // "Tümü"de, ChatDetail yüzeyi olarak tek başına ve günlük koşuda koşar.
 //
 //go:embed detail/*.json

@@ -3,6 +3,8 @@
 // v0.10.2549 — kısmi dev trace'te sunucu gruplu şelale: render, tembel
 // genişletme, örneklere inme ve dilime atlama, düğme; Trace.tsx'te tam
 // trace'in istemci ×N'i ve düğme kapalıyken sayfalı görünüm değişmedi (pin).
+// v0.10.2554 — gruplar klasik şelalenin satırları (.wf-row, satır içi ×N);
+// örnekler satıra tıklayınca satırın altında.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
@@ -14,8 +16,11 @@ import { setUserLang, t } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { expectNoAxeViolations } from '@/test/axe';
 import type { TraceDetailPartial, TraceGroup, TraceGroupKey, TraceGroups } from '@/lib/types';
-import { groupBar, groupedBannerText, sampleCursor } from './tracePartial';
+import { groupedBannerText, groupPathId, groupSpanRow, sampleCursor } from './tracePartial';
 import TraceGroupedWaterfall from './TraceGroupedWaterfall';
+
+class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopResizeObserver;
 
 const T0 = 1_796_371_200_000_000_000;
 const S = 1_000_000_000;
@@ -31,12 +36,13 @@ const grp = (name: string, calls: number, extra: Partial<TraceGroup> = {}): Trac
 });
 
 describe('saf', () => {
-  it('çubuk: trace ölçeğinde, sınırlı, en az 2 birim', () => {
-    const sc = { startNs: T0, endNs: T0 + 1000 * S };
-    expect(groupBar({ firstNs: T0 + 100 * S, lastEndNs: T0 + 300 * S }, sc)).toEqual({ x: 100, w: 200 });
-    expect(groupBar({ firstNs: T0 + 500 * S, lastEndNs: T0 + 500 * S }, sc).w).toBe(2);
-    expect(groupBar({ firstNs: T0 - 5 * S, lastEndNs: T0 + 2000 * S }, sc)).toEqual({ x: 0, w: 1000 });
-    expect(groupBar({ firstNs: 1, lastEndNs: 2 }, { startNs: 0, endNs: 0 })).toEqual({ x: 0, w: 1000 });
+  it('grup → şelale satırı: yol kimliği tekil, çubuk ilk başlangıç – son bitiş, hata satıra taşınır', () => {
+    const a = groupPathId([{ service: 'a', name: 'x' }, { service: 'b', name: 'y' }]);
+    expect(a).not.toBe(groupPathId([{ service: 'a', name: 'x' }, { service: 'b', name: 'z' }]));
+    expect(groupPathId([{ service: '', name: '', orphan: true }])).not.toBe(groupPathId([{ service: '', name: '' }]));
+    const row = groupSpanRow('abc', a, 'g', grp('iteration', 10, { errors: 2, firstNs: T0 + S, lastEndNs: T0 + 3 * S }), 'Yetimler');
+    expect(row).toMatchObject({ spanId: a, parentSpanId: 'g', serviceName: 'batch-job', name: 'iteration', startTime: T0 + S, endTime: T0 + 3 * S, statusCode: 'error' });
+    expect(groupSpanRow('abc', 'o', '', grp('', 5, { orphan: true }), 'Yetimler').name).toBe('Yetimler');
   });
   it('bildirim: bütün trace, grup sayısı (TR + EN, lib/format)', () => {
     expect(groupedBannerText(842617, 10, k => t(k, 'tr'), 'tr')).toBe('Bu trace 842.617 span içeriyor; tümü 10 grupta gösteriliyor.');
@@ -85,24 +91,29 @@ describe('render', () => {
     await flush();
     expect(host.querySelector('[data-testid="trace-grouped-banner"]')!.textContent).toBe('Bu trace 842.617 span içeriyor; tümü 10 grupta gösteriliyor.');
     // kök + (kendiliğinden açılan) iki çocuk grubu; torunlar henüz istenmedi
-    expect(host.querySelectorAll('[data-testid="trace-grouped-row"]').length).toBe(3);
+    const rowOf = (text: string) => [...host.querySelectorAll<HTMLElement>('.wf-row')].find(r => r.querySelector('.wf-name')?.textContent === text)!;
+    expect(host.querySelectorAll('.wf-row').length).toBe(3);
     expect(groupsSpy).toHaveBeenCalledTimes(2);
     expect(host.textContent).toContain('×10.000');
-    expect(host.textContent).toContain('4 hata');
+    // klasik satır içi rozet; hata satır rengiyle (.wf-err), satırda "Örnekler" düğmesi yok
+    expect(rowOf('iteration').querySelector('.wf-group')!.textContent).toBe('×10.000');
+    expect(rowOf('iteration').classList.contains('wf-err')).toBe(true);
+    expect(host.textContent).not.toContain('Örnekler');
     expect(host.querySelector('[data-testid="trace-grouped-more"]')!.textContent).toContain('+3 grup daha');
     // tembel genişletme
-    const iterToggle = [...host.querySelectorAll<HTMLButtonElement>('.tgw-toggle')].find(b => b.getAttribute('aria-label')?.includes('iteration'))!;
+    expect(rowOf('cleanup').querySelector('button.wf-toggle')).toBeNull();
+    const iterToggle = rowOf('iteration').querySelector<HTMLButtonElement>('button.wf-toggle')!;
     expect(iterToggle.getAttribute('aria-expanded')).toBe('false');
     await act(async () => { iterToggle.click(); });
     await flush();
     expect(groupsSpy).toHaveBeenLastCalledWith('abc', [{ service: 'batch-job', name: 'job.run' }, { service: 'batch-job', name: 'iteration' }], expect.anything());
     expect(host.textContent).toContain('×100.000');
-    // örnekler → dilime atlama
-    const rows = [...host.querySelectorAll('[data-testid="trace-grouped-row"]')];
-    const selRow = rows.find(r => r.textContent?.includes('SELECT ITEMS'))!;
-    const samplesBtn = [...selRow.querySelectorAll('button')].find(b => b.textContent === t('traceD.groups.samples', 'tr'))!;
-    await act(async () => { samplesBtn.click(); });
+    expect(rowOf('iteration').querySelector('button.wf-toggle')!.getAttribute('aria-expanded')).toBe('true');
+    // satıra tık → satırın altında grup özeti + örnekler → dilime atlama
+    await act(async () => { rowOf('SELECT ITEMS').click(); });
     await flush();
+    const detail = rowOf('SELECT ITEMS').querySelector('[data-testid="trace-grouped-detail"]')!;
+    expect(detail.textContent).toContain('Çağrı 100.000');
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="trace-step-slowest"] button')!.click());
     expect(onJump).toHaveBeenCalledWith(sampleCursor(T0 + 7 * S), 'aa01');
     // v0.10.2553 — dala özel örnek: grubun YOLU (kökten), yolsuz uç çağrılmaz.
@@ -110,7 +121,15 @@ describe('render', () => {
       { service: 'batch-job', name: 'job.run' }, { service: 'batch-job', name: 'iteration' }, { service: 'batch-job', name: 'SELECT ITEMS' },
     ], expect.anything());
     expect(stepSpy).not.toHaveBeenCalled();
-    act(() => host.querySelector<HTMLButtonElement>('[data-testid="trace-grouped-toggle"]')!.click());
+    // katlayıp yeniden açmak yeni istek atmaz (düzey bellekte)
+    const calls = groupsSpy.mock.calls.length;
+    await act(async () => { rowOf('iteration').querySelector<HTMLButtonElement>('button.wf-toggle')!.click(); });
+    expect(rowOf('SELECT ITEMS')).toBeUndefined();
+    await act(async () => { rowOf('iteration').querySelector<HTMLButtonElement>('button.wf-toggle')!.click(); });
+    expect(rowOf('SELECT ITEMS')).toBeDefined();
+    expect(groupsSpy.mock.calls.length).toBe(calls);
+    // klasik "×N grupla" çipi gruplamayı kapatır
+    act(() => host.querySelector<HTMLButtonElement>('.wf-grp-toggle')!.click());
     expect(onOff).toHaveBeenCalled();
     await expectNoAxeViolations(host);
   });
@@ -129,7 +148,7 @@ describe('Trace.tsx kaynak pini', () => {
 });
 
 describe('yetim düğümü', () => {
-  it('kök düzeyde ayrı düğüm; açılınca yetim dalı, örnek düğmesi yok', async () => {
+  it('kök düzeyde ayrı düğüm; açılınca yetim dalı, örnek listesi yok', async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     setUserLang('tr');
     const host = document.createElement('div');
@@ -148,11 +167,12 @@ describe('yetim düğümü', () => {
       </MemoryRouter></QueryClientProvider>);
     });
     for (let i = 0; i < 4; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)); });
-    const o = host.querySelector('[data-testid="trace-grouped-orphans"]')!;
-    expect(o.textContent).toBe('Yetimler');
-    const row = o.closest('[data-testid="trace-grouped-row"]')!;
-    expect([...row.querySelectorAll('button')].some(b => b.textContent === t('traceD.groups.samples', 'tr'))).toBe(false);
-    await act(async () => { row.querySelector<HTMLButtonElement>('.tgw-toggle')!.click(); });
+    const row = [...host.querySelectorAll<HTMLElement>('.wf-row')].find(r => r.querySelector('.wf-name')?.textContent === 'Yetimler')!;
+    const sampleSpy = vi.spyOn(api, 'traceGroupSamples');
+    await act(async () => { row.click(); });
+    expect(row.querySelector('[data-testid="trace-grouped-detail"]')!.textContent).toContain('Çağrı 500');
+    expect(sampleSpy).not.toHaveBeenCalled();
+    await act(async () => { row.querySelector<HTMLButtonElement>('button.wf-toggle')!.click(); });
     for (let i = 0; i < 4; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     expect(spy).toHaveBeenLastCalledWith('abc', [{ service: '', name: '', orphan: true }], expect.anything());
     expect(host.textContent).toContain('×500');

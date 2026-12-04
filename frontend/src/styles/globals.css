@@ -6276,9 +6276,12 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
    içinde SVG çubuk) + dilim düğmeleri; adım özeti örnekleri. */
 .trace-nav { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .trace-nav__strip { display: flex; align-items: flex-end; gap: 1px; height: 44px; }
-.trace-nav__strip .trace-nav__bucket { flex: 1 1 0; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.trace-nav__strip .trace-nav__bucket { flex: 1 1 0; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 0; background: transparent; overflow: hidden; }
+/* v0.10.2554 — Button çocuğu bir span'e sarar: yüzde yükseklik çözülmez, svg viewBox oranına
+   göre uzayıp karttan taşıyordu (sekmelerin üstüne). Yükseklik açık yazılır; span tam genişlik. */
+.trace-nav__strip .trace-nav__bucket > span { display: block; width: 100%; }
 .trace-nav__strip .trace-nav__bucket.is-active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.trace-nav__strip .trace-nav__bucket svg { display: block; width: 100%; height: 100%; }
+.trace-nav__strip .trace-nav__bucket svg { display: block; width: 100%; height: 40px; }
 .trace-nav__bar { fill: var(--text3); }
 .trace-nav__bucket.is-active .trace-nav__bar { fill: var(--accent); }
 .trace-nav__err { fill: var(--err); }

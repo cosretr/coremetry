@@ -20,12 +20,26 @@ import (
 )
 
 // slotToolCases — yuva tablosunun araç seçimi satırları (skills dolu). Dilim
-// 8 satırları (göreli tarih, sorudan pod, öneri kabulü) araç / argüman
-// değil pencere ve bağlam çözümünü ölçer; detay kümesine girmez.
+// 8 satırları (göreli tarih, sorudan pod, öneri kabulü) slotContextCases'te.
 func slotToolCases() []slotCase {
 	var out []slotCase
 	for _, c := range slotDetailCases {
 		if len(c.skills) > 0 {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// slotContextCases — yuva tablosunun dilim 8 satırları (pencere ya da sorudan
+// pod beklentisi). Detay kümesine detail-c- önekiyle yalnız argümanı
+// çalıştırma saatinden bağımsız olanlar girer (docs/cosre/eval/README.md);
+// öneri kabulü satırları önceki asistan turu ister, tek turlu ajan vakası
+// taşıyamaz.
+func slotContextCases() []slotCase {
+	var out []slotCase
+	for _, c := range slotDetailCases {
+		if c.win != "" || c.qpod != "" {
 			out = append(out, c)
 		}
 	}
@@ -47,9 +61,12 @@ func TestEvalDetailFixturesSchema(t *testing.T) {
 	}
 	known := evalFixtureToolNames(t)
 	seen := map[string]bool{}
-	slotQs := map[string]bool{}
+	slotQs, ctxQs := map[string]bool{}, map[string]bool{}
 	for _, c := range slotToolCases() {
 		slotQs[c.q] = true
+	}
+	for _, c := range slotContextCases() {
+		ctxQs[c.q] = true
 	}
 	for _, c := range cases {
 		if seen[c.ID] || !strings.HasPrefix(c.ID, "detail-") {
@@ -60,9 +77,19 @@ func TestEvalDetailFixturesSchema(t *testing.T) {
 		if c.file != "slots.json" || !evalAgentCase(c) || strings.TrimSpace(c.Why) == "" {
 			t.Errorf("%s: detail/slots.json ajan vakası ve why zorunlu", c.ID)
 		}
-		// Yuva tablosu soruları + v0.10.2531 argümanlarının ek vakaları (detail-x-).
-		if extra := strings.HasPrefix(c.ID, "detail-x-"); extra == slotQs[c.User] {
-			t.Errorf("%s: soru yuva tablosundaysa detail-, değilse detail-x- öneki: %q", c.ID, c.User)
+		// Yuva tablosu soruları + dilim 8 satırları (detail-c-) + v0.10.2531
+		// argümanlarının ek vakaları (detail-x-).
+		switch {
+		case strings.HasPrefix(c.ID, "detail-c-"):
+			if !ctxQs[c.User] {
+				t.Errorf("%s: detail-c- sorusu yuva tablosunun dilim 8 satırı değil: %q", c.ID, c.User)
+			}
+		case strings.HasPrefix(c.ID, "detail-x-"):
+			if slotQs[c.User] || ctxQs[c.User] {
+				t.Errorf("%s: soru yuva tablosunda, detail-x- öneki yanlış: %q", c.ID, c.User)
+			}
+		case !slotQs[c.User]:
+			t.Errorf("%s: detail- sorusu yuva tablosunun araç satırı değil: %q", c.ID, c.User)
 		}
 		if c.BindService != "" && !evalDetailSyntheticServices[c.BindService] {
 			t.Errorf("%s: bindService %q uydurma ad listesinde değil", c.ID, c.BindService)
@@ -71,7 +98,7 @@ func TestEvalDetailFixturesSchema(t *testing.T) {
 			t.Errorf("%s: page.pod %q", c.ID, c.Page.Pod)
 		}
 		for _, a := range c.Expect.ExpectArgs {
-			if p, ok := a.Args["pod"]; ok && p != slotTestPod {
+			if p, ok := a.Args["pod"]; ok && !evalDetailPodKnown(p) {
 				t.Errorf("%s: pod %q uydurma pod değil", c.ID, p)
 			}
 		}
@@ -111,10 +138,17 @@ func TestEvalDetailFixturesSchema(t *testing.T) {
 	}
 }
 
+// evalDetailPodKnown — beklenen pod yuva tablosunun uydurma pod'larından biri.
+func evalDetailPodKnown(p string) bool {
+	_, ok := slotTestEntity[p]
+	return ok
+}
+
 // Küme sayısı pini: döngü-önce 30 konuşma / 86 tur, gerçek tohum 27, detay
-// 42 (yuva tablosunun 33 sorusu + 9 argüman vakası, gömülü kümede ChatDetail).
-// Günlük koşuya eklenen toplam 99 vaka (86 + 27 + 42 = 155 tur); v0.10.2553
-// + 10 çekimserlik konuşması (tek tur) → 109 vaka / 165 tur.
+// 57 (yuva tablosunun 33 araç sorusu + 15 dilim 8 satırı + 9 argüman vakası,
+// gömülü kümede ChatDetail). Günlük koşuya eklenen toplam 114 vaka (86 + 27 +
+// 57 = 170 tur); v0.10.2553 + 10 çekimserlik konuşması (tek tur) → 124 vaka /
+// 180 tur.
 func TestEvalDailyCoverCountsPinned(t *testing.T) {
 	cover, err := evalDailyCoverCases()
 	if err != nil {
@@ -125,14 +159,20 @@ func TestEvalDailyCoverCountsPinned(t *testing.T) {
 		t.Fatal(err)
 	}
 	detailCases := evalDetailCases(all)
-	extra := 0
+	extra, ctx := 0, 0
 	for _, c := range detailCases {
-		if strings.HasPrefix(c.ID, "detail-x-") {
+		switch {
+		case strings.HasPrefix(c.ID, "detail-x-"):
 			extra++
+		case strings.HasPrefix(c.ID, "detail-c-"):
+			ctx++
 		}
 	}
-	if len(detailCases) != 42 || extra != 9 || len(detailCases)-extra != len(slotToolCases()) {
-		t.Fatalf("detay kümesi pinden kaydı: %d vaka, %d ek (yuva tablosu %d)", len(detailCases), extra, len(slotToolCases()))
+	// Dilim 8: 22 satırdan 15'i (7 göreli tarih + 8 sorudan pod); dışarıda
+	// kalan 7 tarih satırının argümanı çalıştırma saatine bağlı.
+	if len(detailCases) != 57 || extra != 9 || ctx != 15 || len(slotContextCases()) != 22 ||
+		len(detailCases)-extra-ctx != len(slotToolCases()) {
+		t.Fatalf("detay kümesi pinden kaydı: %d vaka, %d ek, %d dilim 8 (yuva tablosu %d)", len(detailCases), extra, ctx, len(slotToolCases()))
 	}
 	if n := len(all) - len(detailCases); n != 100 {
 		t.Fatalf("üst düzey küme %d, beklenen 100", n)
@@ -400,9 +440,9 @@ func TestEvalDailyDryRunCalls(t *testing.T) {
 	bc, bt, bd := measure(false)
 	ac, at, ad := measure(true)
 	t.Logf("kuru koşu model çağrısı: önce %d (vaka %d/%d) · sonra %d (vaka %d/%d) · ek %d", bc, bd, bt, ac, ad, at, ac-bc)
-	// Araçsız sahte modelde ek yük tur başına bir çağrı: 86 konuşma turu + 27 + 42;
+	// Araçsız sahte modelde ek yük tur başına bir çağrı: 86 konuşma turu + 27 + 57;
 	// v0.10.2553 + 10 çekimserlik turu.
-	if at != bt+109 || ac-bc != 165 {
-		t.Fatalf("+109 vaka ve +165 çağrı bekleniyordu: vaka %d→%d, çağrı %d→%d", bt, at, bc, ac)
+	if at != bt+124 || ac-bc != 180 {
+		t.Fatalf("+124 vaka ve +180 çağrı bekleniyordu: vaka %d→%d, çağrı %d→%d", bt, at, bc, ac)
 	}
 }

@@ -2,24 +2,79 @@
 // 2026-12-04): kısmi açılan dev trace'te "×N grupla" açıkken şelale SUNUCU
 // gruplarından çizilir — bütün trace (GET /api/traces/{id}/groups, kesin
 // yol tabanlı gruplama). Grup = aynı ebeveyn grubunun altında aynı (servis,
-// span adı). Satır: servis rozeti, ad, ×sayı, toplam (ortalama) süre, hata;
-// çubuk grubun ilk başlangıç–son bitiş aralığı (trace ölçeğinde). Genişletme
-// tembel (yolun çocuk grupları istenince); "Örnekler" en yavaş + hatalı
-// span'leri açar, örnek o span'in dilimine atlar (v0.10.2548 imleci).
-// İstemci ×N (yüklü 5.000 span üzerinde) kısmi trace'te sayıları yanıltıyordu;
-// tam trace'te istemci gruplaması aynen kalır (Trace.tsx). Tembel yüklenir.
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+// span adı). Genişletme tembel (yolun çocuk grupları istenince).
+//
+// v0.10.2554 (operatör: "daha çok eski satır içi ×N şeklinde gösterimi
+// istemiştim") — gruplar artık KLASİK şelalenin kendisiyle çizilir
+// (components/TraceWaterfall, `serverGroups`): aynı satır, aynı çubuk, aynı
+// ×N rozeti, aynı "×N grupla" çipi. Her grup sentetik bir SpanRow'dur (çubuk
+// = grubun ilk başlangıç–son bitiş aralığı). "Örnekler" düğmesi her satırdan
+// kalktı: satıra tıklayınca grubun özeti ile en yavaş + hatalı örnekler
+// satırın ALTINDA açılır (klasik satır içi ayrıntı); örnek o span'in dilimine
+// atlar (v0.10.2548 imleci). Tam trace'te istemci gruplaması aynen
+// (Trace.tsx). Tembel yüklenir.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { Button } from '@/components/ui/Button';
-import { SvcBadge } from '@/components/traces/shared';
+import { TraceWaterfall, type WfServerGroups } from '@/components/TraceWaterfall';
 import { useT, useLang } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 import { durationNs } from '@/lib/format/duration';
-import type { TraceDetailPartial, TraceGroup, TraceGroupKey } from '@/lib/types';
+import type { SpanRow, TraceDetailPartial, TraceGroup, TraceGroupKey, TraceGroups } from '@/lib/types';
 import { StepSamples } from './TraceStepsPanel';
-import { groupBar, groupedBannerText } from './tracePartial';
+import { groupedBannerText, groupPathId, groupRowKey, groupSpanRow } from './tracePartial';
 import './TraceGroupedWaterfall.css';
+
+interface Levels { data: (TraceGroups | undefined)[]; status: UseQueryResult['status'][] }
+// Modül düzeyinde: useQueries sonucu değişmedikçe aynı nesne döner (memo anahtarı).
+const combineLevels = (rs: UseQueryResult<TraceGroups>[]): Levels => ({ data: rs.map(r => r.data), status: rs.map(r => r.status) });
+
+interface Model {
+  spans: SpanRow[];
+  groups: Map<string, { group: TraceGroup; path: TraceGroupKey[] }>;
+  server: Omit<WfServerGroups, 'onExpand'>;
+  /** Tavanlı düzeyler: "+N grup daha" notu (ebeveyn etiketiyle). */
+  more: { id: string; label: string; hidden: number; capped: number }[];
+  failed: Set<string>;
+}
+
+function buildModel(traceId: string, open: TraceGroupKey[][], levels: Levels, orphanLabel: string): Model {
+  const m: Model = {
+    spans: [], groups: new Map(), more: [], failed: new Set(),
+    server: { info: new Map(), lazy: new Set(), loading: new Set() },
+  };
+  const info = new Map<string, { count: number; totalNs: number; avgNs: number; maxNs: number; errors: number }>();
+  const loaded = new Set<string>();
+  const loading = new Set<string>();
+  open.forEach((path, i) => {
+    const pid = groupPathId(path);
+    const d = levels.data[i];
+    if (!d) {
+      if (levels.status[i] === 'error') m.failed.add(pid); else loading.add(pid);
+      return;
+    }
+    loaded.add(pid);
+    for (const g of d.groups) {
+      const cp = [...path, groupRowKey(g)];
+      const id = groupPathId(cp);
+      m.groups.set(id, { group: g, path: cp });
+      m.spans.push(groupSpanRow(traceId, id, path.length > 0 ? pid : '', g, orphanLabel));
+      info.set(id, { count: g.calls, totalNs: g.totalNs, avgNs: g.avgNs, maxNs: g.maxNs, errors: g.errors });
+    }
+    const hidden = d.total - d.groups.length;
+    if (hidden > 0 || d.groupsCapped) {
+      const parent = m.groups.get(pid)?.group;
+      m.more.push({
+        id: pid, hidden, capped: d.groupsCapped ? d.total : 0,
+        label: !parent ? '' : parent.orphan ? orphanLabel : `${parent.service} · ${parent.name}`,
+      });
+    }
+  });
+  const lazy = new Set<string>();
+  m.groups.forEach((v, id) => { if (v.group.hasChildren && !loaded.has(id)) lazy.add(id); });
+  m.server = { info, lazy, loading };
+  return m;
+}
 
 export default function TraceGroupedWaterfall({ traceId, partial, onGroupOff, onJump }: {
   traceId: string;
@@ -29,118 +84,87 @@ export default function TraceGroupedWaterfall({ traceId, partial, onGroupOff, on
 }) {
   const tr = useT();
   const lang = useLang();
+  const qc = useQueryClient();
   // Bildirimin grup sayısı adım özetiyle AYNI okuma (önbellekte paylaşılır).
   const steps = useQuery({
     queryKey: ['trace-steps', traceId],
     queryFn: ({ signal }) => api.traceSteps(traceId, signal),
     staleTime: 60_000,
   });
-  const t = partial.totals;
-  const scale = { startNs: t?.startNs ?? 0, endNs: t?.endNs ?? 0 };
+  // Açılmış yollar; kök ([]) her zaman. Katlama şelalenin kendi durumudur
+  // (yüklenen düzey bellekte kalır, yeniden açınca istek gitmez).
+  const [open, setOpen] = useState<TraceGroupKey[][]>([[]]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const levels = useQueries({
+    queries: open.map(path => ({
+      queryKey: ['trace-groups', traceId, path],
+      queryFn: ({ signal }: { signal: AbortSignal }) => api.traceGroups(traceId, path, signal),
+      staleTime: 60_000,
+    })),
+    combine: combineLevels,
+  });
+  const orphanLabel = tr('traceD.groups.orphans');
+  const model = useMemo(() => buildModel(traceId, open, levels, orphanLabel), [traceId, open, levels, orphanLabel]);
+
+  // Tek kök grubu kendiliğinden açılır (trace'in asıl gövdesi onun altında).
+  const root = levels.data[0];
+  useEffect(() => {
+    if (!root || root.groups.length !== 1 || !root.groups[0].hasChildren) return;
+    setOpen(o => (o.length === 1 ? [[], [groupRowKey(root.groups[0])]] : o));
+  }, [root]);
+
+  const onExpand = useCallback((id: string) => {
+    const hit = model.groups.get(id);
+    if (!hit) return;
+    // Yüklenemeyen düzey: yeniden tıklamak yeniden dener.
+    if (model.failed.has(id)) void qc.refetchQueries({ queryKey: ['trace-groups', traceId, hit.path], exact: true });
+    setOpen(o => (o.some(p => groupPathId(p) === id) ? o : [...o, hit.path]));
+  }, [model, qc, traceId]);
+  const server = useMemo<WfServerGroups>(() => ({ ...model.server, onExpand }), [model, onExpand]);
+
+  const renderDetail = (id: string) => {
+    const hit = model.groups.get(id);
+    if (!hit) return null;
+    const g = hit.group;
+    const stat = (k: string, v: string) => <span><span className="tgw-stat__k">{tr(k)}</span> {v}</span>;
+    return (
+      <div className="tgw-detail" data-testid="trace-grouped-detail">
+        <div className="tgw-stats">
+          {stat('traceD.steps.col.calls', count(g.calls, lang))}
+          {stat('traceD.steps.col.total', durationNs(g.totalNs, lang))}
+          {stat('traceD.steps.col.avg', durationNs(g.avgNs, lang))}
+          {stat('traceD.steps.col.max', durationNs(g.maxNs, lang))}
+          {g.errors > 0 && <span className="tgw-err">{tr('traceD.groups.errors').replace('{n}', count(g.errors, lang))}</span>}
+        </div>
+        {/* Yetim düğümü adsızdır: örnekleri altındaki gruplar açılınca. */}
+        {g.orphan
+          ? <span className="trace-nav__note">{tr('traceD.groups.orphansTip')}</span>
+          : <StepSamples traceId={traceId} step={g} path={hit.path} onJump={onJump} />}
+      </div>
+    );
+  };
+
   return (
     <div className="tgw" data-testid="trace-grouped">
       <div className="trace-partial-banner" role="status" data-testid="trace-grouped-banner">
         {groupedBannerText(partial.total, steps.data?.groups, tr, lang)}
       </div>
-      <div className="tgw-head">
-        <span className="tgw-head__title">{tr('traceD.groups.title')}</span>
-        <Button variant="secondary" size="xs" active title={tr('traceD.groups.toggleOff')} onClick={onGroupOff} data-testid="trace-grouped-toggle">
-          {tr('traceD.groups.toggle')}
-        </Button>
-      </div>
-      <GroupLevel traceId={traceId} path={[]} depth={0} scale={scale} onJump={onJump} />
+      {model.more.map(n => (
+        <div key={n.id} className="tgw-note" data-testid="trace-grouped-more">
+          {n.label && <span className="mono">{n.label}:</span>}
+          {n.hidden > 0 && <span>{tr('traceD.steps.more').replace('{n}', count(n.hidden, lang))}</span>}
+          {n.capped > 0 && <span>{tr('traceD.steps.capped').replace('{n}', count(n.capped, lang))}</span>}
+        </div>
+      ))}
+      {model.failed.size > 0 && <div className="tgw-note" role="alert">{tr('traceD.groups.error')}</div>}
+      {model.spans.length === 0
+        ? (model.failed.size === 0 && <div className="tgw-note">…</div>)
+        : (
+          <TraceWaterfall spans={model.spans} selectedId={selected}
+            onSelect={id => setSelected(prev => (prev === id ? null : id))}
+            groupSimilar onGroupSimilarChange={on => { if (!on) onGroupOff(); }}
+            serverGroups={server} renderDetail={renderDetail} />
+        )}
     </div>
   );
-}
-
-function GroupLevel({ traceId, path, depth, scale, onJump }: {
-  traceId: string; path: TraceGroupKey[]; depth: number;
-  scale: { startNs: number; endNs: number };
-  onJump: (cursor: string, spanId: string) => void;
-}) {
-  const tr = useT();
-  const lang = useLang();
-  const q = useQuery({
-    queryKey: ['trace-groups', traceId, path],
-    queryFn: ({ signal }) => api.traceGroups(traceId, path, signal),
-    staleTime: 60_000,
-  });
-  if (q.isPending) return <div className="tgw-note"><Indent depth={depth} />…</div>;
-  if (q.isError) return <div className="tgw-note"><Indent depth={depth} />{tr('traceD.groups.error')}</div>;
-  const groups = q.data.groups;
-  const hidden = q.data.total - groups.length;
-  return (
-    <>
-      {groups.map(g => (
-        <GroupRow key={g.orphan ? '\u0001orphans' : `${g.service}\u0000${g.name}`} traceId={traceId} path={path} group={g} depth={depth}
-          // Tek kök grubu kendiliğinden açılır (trace'in asıl gövdesi onun altında).
-          defaultOpen={depth === 0 && groups.length === 1} scale={scale} onJump={onJump} />
-      ))}
-      {(hidden > 0 || q.data.groupsCapped) && (
-        <div className="tgw-note" data-testid="trace-grouped-more">
-          <Indent depth={depth} />
-          {hidden > 0 && tr('traceD.steps.more').replace('{n}', count(hidden, lang))}
-          {q.data.groupsCapped && <> · {tr('traceD.steps.capped').replace('{n}', count(q.data.total, lang))}</>}
-        </div>
-      )}
-    </>
-  );
-}
-
-function GroupRow({ traceId, path, group: g, depth, defaultOpen, scale, onJump }: {
-  traceId: string; path: TraceGroupKey[]; group: TraceGroup; depth: number; defaultOpen: boolean;
-  scale: { startNs: number; endNs: number };
-  onJump: (cursor: string, spanId: string) => void;
-}) {
-  const tr = useT();
-  const lang = useLang();
-  const [open, setOpen] = useState(defaultOpen);
-  const [samples, setSamples] = useState(false);
-  const bar = groupBar(g, scale);
-  // v0.10.2553 — yetim düğümü (ebeveyni trace'te olmayan span'ler): adsız,
-  // altı yetim dalı; örnek düğmesi yok (gruplar genişletilince kendi örnekleri).
-  const label = g.orphan ? tr('traceD.groups.orphans') : `${g.service} · ${g.name}`;
-  const key: TraceGroupKey = g.orphan ? { service: '', name: '', orphan: true } : { service: g.service, name: g.name };
-  return (
-    <>
-      <div className="tgw-row" data-testid="trace-grouped-row">
-        <div className="tgw-name">
-          <Indent depth={depth} />
-          {g.hasChildren
-            ? <Button variant="ghost" size="xs" className="tgw-toggle" aria-expanded={open}
-                aria-label={tr(open ? 'traceD.groups.collapse' : 'traceD.groups.expand').replace('{name}', label)}
-                onClick={() => setOpen(v => !v)}>{open ? '▾' : '▸'}</Button>
-            : <span className="tgw-toggle-spacer" aria-hidden="true" />}
-          {g.orphan
-            ? <span className="tgw-op" title={tr('traceD.groups.orphansTip')} data-testid="trace-grouped-orphans">{label}</span>
-            : <><SvcBadge name={g.service} /><span className="tgw-op mono" title={g.name}>{g.name}</span></>}
-          <span className="tgw-count">×{count(g.calls, lang)}</span>
-          {g.errors > 0 && <span className="tgw-err">{tr('traceD.groups.errors').replace('{n}', count(g.errors, lang))}</span>}
-          <span className="tgw-dur" title={tr('traceD.groups.avg').replace('{v}', durationNs(g.avgNs, lang))}>
-            {durationNs(g.totalNs, lang)}
-          </span>
-          {!g.orphan && (
-            <Button variant="ghost" size="xs" aria-expanded={samples} onClick={() => setSamples(v => !v)}>
-              {tr('traceD.groups.samples')}
-            </Button>
-          )}
-        </div>
-        <div className="tgw-bar" title={tr('traceD.groups.barTip')}>
-          <svg viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-            <rect className={g.errors > 0 ? 'tgw-bar__rect is-err' : 'tgw-bar__rect'} x={bar.x} y="2" width={bar.w} height="6" />
-          </svg>
-        </div>
-      </div>
-      {samples && (
-        <div className="tgw-samples"><Indent depth={depth + 1} /><StepSamples traceId={traceId} step={g} path={[...path, key]} onJump={onJump} /></div>
-      )}
-      {open && g.hasChildren && (
-        <GroupLevel traceId={traceId} path={[...path, key]} depth={depth + 1} scale={scale} onJump={onJump} />
-      )}
-    </>
-  );
-}
-
-function Indent({ depth }: { depth: number }) {
-  return <>{Array.from({ length: depth }, (_, i) => <span key={i} className="tgw-indent" aria-hidden="true" />)}</>;
 }
