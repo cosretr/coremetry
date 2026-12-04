@@ -504,12 +504,24 @@ type TraceSteps struct {
 	Total        uint64      `json:"total"`        // MV toplamı (0 = bilinmiyor)
 }
 
+// traceStepAggCols — adım özeti ve gruplu şelalenin (trace_groups.go) ORTAK
+// toplamları: iki görünümün sayıları aynı tanımdan (scanTraceStep sırası).
+const traceStepAggCols = `count() AS calls, sum(duration) AS total_ns,
+		       quantile(0.95)(duration) AS p95_ns, max(duration) AS max_ns,
+		       countIf(status_code = 'error') AS errors`
+
+// finishTraceStep — SAF: türetilen alan (ortalama) tek yerde.
+func finishTraceStep(st *TraceStep) {
+	st.AvgNs = 0
+	if st.Calls > 0 {
+		st.AvgNs = float64(st.TotalNs) / float64(st.Calls)
+	}
+}
+
 // traceStepsSQL — dar kolonlar (service_name, name, duration, status_code).
 // `count() OVER ()` LIMIT'ten önceki grup sayısı. Argümanlar: id, lo, hi.
 func (s *Store) traceStepsSQL() string {
-	return `SELECT service_name, name, count() AS calls, sum(duration) AS total_ns,
-		       quantile(0.95)(duration) AS p95_ns, max(duration) AS max_ns,
-		       countIf(status_code = 'error') AS errors, count() OVER () AS groups
+	return `SELECT service_name, name, ` + traceStepAggCols + `, count() OVER () AS groups
 		FROM spans
 		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		GROUP BY service_name, name
@@ -557,9 +569,7 @@ func (s *Store) TraceSteps(ctx context.Context, id string) (TraceSteps, error) {
 		if err := rows.Scan(&st.Service, &st.Name, &st.Calls, &st.TotalNs, &st.P95Ns, &st.MaxNs, &st.Errors, &out.Groups); err != nil {
 			return TraceSteps{}, err
 		}
-		if st.Calls > 0 {
-			st.AvgNs = float64(st.TotalNs) / float64(st.Calls)
-		}
+		finishTraceStep(&st)
 		out.Steps = append(out.Steps, st)
 	}
 	if err := rows.Err(); err != nil {

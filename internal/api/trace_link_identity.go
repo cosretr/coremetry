@@ -38,14 +38,17 @@ package api
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/logstore"
 	"github.com/cilcenk/coremetry/internal/reqid"
+	"github.com/cilcenk/coremetry/internal/servertiming"
 )
 
 func init() { registerRoutesExtra("trace-link-identity", (*Server).registerTraceLinkIdentityRoutes) }
@@ -83,6 +86,29 @@ const (
 	linkIdentityKeysMax = 5
 	// linkIdentityKeyLenMax — tek bir anahtar adı için bayt tavanı.
 	linkIdentityKeyLenMax = 64
+	// linkIdentitySpanParallel — v0.10.2549: span başına log sorgularının
+	// eşzamanlılık tavanı. Sorgu sayısı zaten linkIdentitySpanProbe ile
+	// sınırlı; tavan ona eşit → toplam süre en yavaş sorgu kadar.
+	linkIdentitySpanParallel = linkIdentitySpanProbe
+)
+
+// v0.10.2549 — log adımının süre kuralları (testte kısaltılabilir).
+var (
+	// linkIdentityLogBudget — BÜTÜN log adımı (trace-geneli geçiş + span
+	// sorguları) için üst süre. Aşılırsa eldeki sonuçla + notla dönülür.
+	linkIdentityLogBudget = 4 * time.Second
+	// linkIdentitySpanHedge — öncelikli İLK span sorgusu tek başına gider;
+	// bu süre içinde kimliği bulursa kalan sorgular HİÇ atılmaz (ES maliyeti
+	// eskisi gibi). Bulamazsa ya da süre dolarsa kalanlar paralel başlar.
+	linkIdentitySpanHedge = 250 * time.Millisecond
+)
+
+// Server-Timing / log adım adları (v0.10.2549).
+const (
+	linkIdentityTimingResolve   = "resolve"        // trace çözümü (paylaşılan çözümleyici + bellek)
+	linkIdentityTimingLogsTrace = "logs_trace"     // trace-geneli log geçişi
+	linkIdentityTimingLogsSpan  = "logs_span"      // span başına sorgu (her biri; "N req")
+	linkIdentityTimingSpanWall  = "logs_span_wall" // span sorgularının duvar saati süresi
 )
 
 // Rol değerleri — adayın trace'teki YERİ (orderTraceSpans basamakları).
@@ -289,13 +315,37 @@ func (s *Server) getTraceLinkIdentity(w http.ResponseWriter, r *http.Request) {
 	if s.store != nil {
 		tz = s.reqidTZSetting(r.Context())
 	}
+	// v0.10.2549 — Server-Timing (resolve / logs_trace / logs_span) + tek
+	// `[trace] <id> link-identity: …ms` log satırı (yalnız gerçekten
+	// hesaplanan istekte; önbellek isabetinde satır yok).
+	r = withServerTiming(r)
 	s.serveCached(w, r, traceLinkIdentityCacheKey(id, span, tz, keys), 30*time.Second, func(ctx context.Context) (any, error) {
+		start := time.Now()
 		spans, err := s.traceLinkSpans(ctx, id)
+		servertiming.Add(ctx, linkIdentityTimingResolve, time.Since(start))
 		if err != nil {
 			return nil, err
 		}
-		return s.resolveTraceLinkIdentity(ctx, id, span, spans, tz, keys), nil
+		ctx, rec := linkIdentityTimer(ctx)
+		out := s.resolveTraceLinkIdentity(ctx, id, span, spans, tz, keys)
+		logLinkIdentityTimings(id, len(spans), rec, time.Since(start))
+		return out, nil
 	})
+}
+
+// linkIdentityTimer — bağlamda kaydedici yoksa (SWR tazelemesi) yerel bir
+// tane bağlar: log satırı adım sürelerini her yoldan taşır.
+func linkIdentityTimer(ctx context.Context) (context.Context, *servertiming.Recorder) {
+	if rec := servertiming.From(ctx); rec != nil {
+		return ctx, rec
+	}
+	return servertiming.With(ctx)
+}
+
+// logLinkIdentityTimings — tek satır: `[trace] <id> link-identity: 812ms
+// (logs_span=… logs_trace=… resolve=… …) spans=N`.
+func logLinkIdentityTimings(id string, spans int, rec *servertiming.Recorder, total time.Duration) {
+	log.Printf("[trace] %s link-identity: %dms (%s) spans=%d", id, total.Milliseconds(), servertiming.FormatMs(rec.Durations()), spans)
 }
 
 // traceLinkSpans — trace'in span'leri PAYLAŞILAN çözümleyiciden
@@ -851,30 +901,67 @@ func (s *Server) resolveTraceLinkIdentity(ctx context.Context, traceID, selected
 		out.Note = "log okuması başarısız (" + err.Error() + ") — kimlik span attribute'larından"
 		return finish(out)
 	}
-	page, err := logstore.LogsForTrace(ctx, s.logs, traceID, from, to, linkIdentityLogsPerTrace)
+	// v0.10.2549 — BÜTÜN log adımı tek bütçede (linkIdentityLogBudget).
+	lctx, lcancel := context.WithTimeout(ctx, linkIdentityLogBudget)
+	defer lcancel()
+	at := time.Now()
+	page, err := logstore.LogsForTrace(lctx, s.logs, traceID, from, to, linkIdentityLogsPerTrace)
+	servertiming.Add(ctx, linkIdentityTimingLogsTrace, time.Since(at))
 	if err != nil {
 		return logFail(err)
 	}
 	complete := page == nil || len(page.Logs) < linkIdentityLogsPerTrace
+	var probeIDs []string
 	for _, sp := range probe {
-		if sp.SpanID == "" {
-			continue
+		if sp.SpanID != "" {
+			probeIDs = append(probeIDs, sp.SpanID)
 		}
-		var spPage *logstore.Page
-		if complete {
-			spPage = linkIdentitySpanPage(page, sp.SpanID)
-		} else {
-			spPage, err = logstore.LogsForSpan(ctx, s.logs, traceID, sp.SpanID, from, to, linkIdentityLogsPerSpan)
-			if err != nil {
-				return logFail(err)
-			}
+	}
+	// visit — span sonuçları ÖNCELİK SIRASIYLA buraya gelir (tamamlanma
+	// sırasıyla değil): eski sıralı döngünün AYNISI — hata → logFail, ilk
+	// bulan kazanır. true = dur.
+	var done *traceLinkIdentity
+	visit := func(i int, spPage *logstore.Page, err error) bool {
+		if err != nil {
+			o := logFail(err)
+			done = &o
+			return true
 		}
-		if id, spanID, ok := scan(spPage, sp.SpanID); ok {
+		if id, spanID, ok := scan(spPage, probeIDs[i]); ok {
 			out.RequestID, out.SpanID, out.Source = id, spanID, linkIdentitySourceLog
 			out.DistinctRequestIDs = len(hits)
 			out.Note = linkIdentityNote(out, len(ordered))
-			return finish(out)
+			o := finish(out)
+			done = &o
+			return true
 		}
+		return false
+	}
+	timedOut, visited := false, 0
+	if complete {
+		for i, spID := range probeIDs {
+			visited = i + 1
+			if visit(i, linkIdentitySpanPage(page, spID), nil) {
+				break
+			}
+		}
+	} else {
+		at := time.Now()
+		fetch := func(fctx context.Context, spanID string) (*logstore.Page, error) {
+			t0 := time.Now()
+			p, ferr := logstore.LogsForSpan(fctx, s.logs, traceID, spanID, from, to, linkIdentityLogsPerSpan)
+			servertiming.Add(ctx, linkIdentityTimingLogsSpan, time.Since(t0))
+			return p, ferr
+		}
+		visited, timedOut = fetchSpanPagesOrdered(lctx, probeIDs, linkIdentitySpanHedge, linkIdentitySpanParallel, fetch, visit)
+		servertiming.Add(ctx, linkIdentityTimingSpanWall, time.Since(at))
+		if timedOut && ctx.Err() != nil {
+			// İstemci gitti (bütçe değil): eski davranış — çağrı hatası.
+			return logFail(ctx.Err())
+		}
+	}
+	if done != nil {
+		return *done
 	}
 	// span_id taşımayan loglar: aynı trace-geneli sayfa (ek tur yok).
 	if id, spanID, ok := scan(page, ""); ok {
@@ -889,7 +976,109 @@ func (s *Server) resolveTraceLinkIdentity(ctx context.Context, traceID, selected
 	}
 	out.DistinctRequestIDs = len(hits)
 	out.Note = linkIdentityNote(out, len(ordered))
+	if timedOut {
+		// "Bulamadım" ile "bakmaya vaktim yetmedi" AYRI: kısmi işaretlenir.
+		out.Partial = true
+		out.Note += fmt.Sprintf("; log adımı %s sınırına çarptı — %d/%d span sorgusu değerlendirildi", linkIdentityLogBudget, visited, len(probeIDs))
+	}
 	return finish(out)
+}
+
+// fetchSpanPagesOrdered — v0.10.2549: span başına log sorgularını paralel
+// koşar, sonuçları ÖNCELİK SIRASIYLA visit'e verir (tamamlanma sırasıyla
+// değil) — kazanan seçimi eski sıralı döngüyle bayt aynı.
+//
+//   - İlk (en öncelikli) sorgu tek başına başlar. Kalanlar `hedge` dolunca
+//     ya da ilk sonuç "kazanan yok" diye değerlendirilince başlar; ilk
+//     sorgu hedge içinde kazanırsa ek sorgu atılmaz (ES maliyeti eskisi gibi).
+//   - En çok `parallel` sorgu aynı anda uçar.
+//   - visit true dönünce (kazanan ya da hata) kalan sorgular iptal edilir.
+//   - ctx biterse (log bütçesi) eldeki ÖNEK değerlendirilmiş olarak döner:
+//     timedOut = true. Daha düşük öncelikli tamamlanmış sonuç, önündeki
+//     bilinmeden KULLANILMAZ (deterministik kural).
+//
+// Dönüş: visit'e verilen sonuç sayısı, süre doldu mu. Dönmeden önce bütün
+// goroutine'ler biter (sızıntı yok).
+func fetchSpanPagesOrdered(ctx context.Context, ids []string, hedge time.Duration, parallel int,
+	fetch func(context.Context, string) (*logstore.Page, error),
+	visit func(i int, page *logstore.Page, err error) bool) (int, bool) {
+	n := len(ids)
+	if n == 0 {
+		return 0, false
+	}
+	if parallel < 1 {
+		parallel = 1
+	}
+	type result struct {
+		i    int
+		page *logstore.Page
+		err  error
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	results := make(chan result, n)
+	sem := make(chan struct{}, parallel)
+	var wg sync.WaitGroup
+	defer func() {
+		cancel()
+		wg.Wait()
+	}()
+	launched := 0
+	launch := func() {
+		i := launched
+		launched++
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-cctx.Done():
+				results <- result{i: i, err: cctx.Err()}
+				return
+			}
+			defer func() { <-sem }()
+			p, err := fetch(cctx, ids[i])
+			results <- result{i: i, page: p, err: err}
+		}()
+	}
+	launchRest := func() {
+		for launched < n {
+			launch()
+		}
+	}
+	launch()
+	var hedgeC <-chan time.Time
+	if n > 1 {
+		t := time.NewTimer(hedge)
+		defer t.Stop()
+		hedgeC = t.C
+	}
+	got := make([]*result, n)
+	cursor := 0
+	for cursor < n {
+		select {
+		case <-ctx.Done():
+			return cursor, true
+		case <-hedgeC:
+			hedgeC = nil
+			launchRest()
+		case r := <-results:
+			if ctx.Err() != nil {
+				return cursor, true // bütçe dolarken gelen hata bütçenin hatasıdır
+			}
+			got[r.i] = &r
+			for cursor < n && got[cursor] != nil {
+				c := got[cursor]
+				cursor++
+				if visit(c.i, c.page, c.err) {
+					return cursor, false
+				}
+			}
+			if cursor > 0 {
+				launchRest()
+			}
+		}
+	}
+	return cursor, false
 }
 
 // linkIdentityNote — SAF: operatöre "neden bu kimlik" cevabı.

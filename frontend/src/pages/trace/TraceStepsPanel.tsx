@@ -98,7 +98,7 @@ export default function TraceStepsPanel({ traceId, onJump }: {
   );
 }
 
-function StepSamples({ traceId, step, onJump }: {
+export function StepSamples({ traceId, step, onJump }: {
   traceId: string; step: TraceStep; onJump: (cursor: string, spanId: string) => void;
 }) {
   const tr = useT();

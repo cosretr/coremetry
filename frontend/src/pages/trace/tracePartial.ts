@@ -52,6 +52,24 @@ export function bucketInPage(bucketStartNs: number, bucketNs: number, page?: { s
   return bucketStartNs <= page.endNs && bucketStartNs + bucketNs > page.startNs;
 }
 
+/** v0.10.2549 — gruplu şelale çubuğu: grubun [ilk başlangıç, son bitiş]
+ *  aralığı trace ölçeğinde 0..1000 birim (SVG viewBox); en az 2 birim görünür. */
+export function groupBar(g: { firstNs: number; lastEndNs: number }, scale: { startNs: number; endNs: number }): { x: number; w: number } {
+  const dur = scale.endNs - scale.startNs;
+  if (dur <= 0) return { x: 0, w: 1000 };
+  const clamp = (v: number) => Math.min(1000, Math.max(0, v));
+  const x = clamp(((g.firstNs - scale.startNs) / dur) * 1000);
+  const end = clamp(((g.lastEndNs - scale.startNs) / dur) * 1000);
+  const w = Math.max(2, end - x);
+  return { x: Math.min(x, 1000 - w), w };
+}
+
+/** v0.10.2549 — gruplu kipte bildirim: bütün trace gösteriliyor, kaç grupta. */
+export function groupedBannerText(total: number, groups: number | undefined, tr: (k: string) => string, lang: Lang): string {
+  if (groups === undefined) return tr('traceD.groups.bannerNoGroups').replace('{total}', count(total, lang));
+  return tr('traceD.groups.banner').replace('{total}', count(total, lang)).replace('{g}', count(groups, lang));
+}
+
 /** v0.10.2548 — örnek span'e atlama imleci: JS sayısı ns'yi ~±128 ns
  *  yuvarlar; 1 µs geri çekilir ki örnek dilimin İÇİNDE kalsın. */
 export function sampleCursor(timeNs: number): string {

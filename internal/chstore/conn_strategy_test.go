@@ -215,6 +215,7 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// ile POZİTİF olarak da pinli (bu liste yalnız tek yönlü kapı).
 		"repeats.go":              true, // spans
 		"trace_count.go":          true, // trace_summary_5m / trace_service_index_5m — tavanlı sayım (v0.9.638)
+		"trace_groups.go":         true, // v0.10.2549 SAF telemetri: gruplu şelale (spans dar okuma)
 		"trace_nav.go":            true, // v0.10.2548 SAF telemetri: sayfa / şerit / adım özeti (spans + trace_summary_5m)
 		"trace_detail_partial.go": true, // v0.10.2544 SAF telemetri: spans dar/geniş okuma + trace_summary_5m toplamı
 		"trace_id_ts.go":          true, // SAF telemetri: trace_id_ts MV nokta araması; kapsama probu sourceCovers'ta (s.conn)

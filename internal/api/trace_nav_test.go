@@ -113,3 +113,35 @@ func TestTraceDetailPayloadCursor(t *testing.T) {
 		t.Errorf("imleçsiz birincil: %v %d", err, len(f.hints))
 	}
 }
+
+func TestParseTraceGroupPath(t *testing.T) {
+	if p, err := parseTraceGroupPath(""); err != nil || len(p) != 0 {
+		t.Fatal("boş = kökler")
+	}
+	p, err := parseTraceGroupPath(`[{"service":"batch-job","name":"job.run"},{"service":"batch-job","name":"iteration"}]`)
+	if err != nil || len(p) != 2 || p[1].Name != "iteration" {
+		t.Fatalf("%v %v", p, err)
+	}
+	for _, bad := range []string{"x", `[{"service":"a"}]`, `[{"service":"","name":"b"}]`, "[" + strings.Repeat(`{"service":"a","name":"b"},`, 16) + `{"service":"a","name":"b"}]`} {
+		if _, err := parseTraceGroupPath(bad); err == nil {
+			t.Errorf("%q reddedilmeli", bad)
+		}
+	}
+	a := traceGroupsKey("t", []chstore.TraceGroupKey{{Service: "a", Name: "bc"}})
+	b := traceGroupsKey("t", []chstore.TraceGroupKey{{Service: "ab", Name: "c"}})
+	c := traceGroupsKey("t", nil)
+	if a == b || a == c || !strings.HasPrefix(c, "trace-groups:v1:t:0:") {
+		t.Errorf("anahtar: %s %s %s", a, b, c)
+	}
+	r := httptest.NewRequest("GET", "/api/traces/ab/groups?path=x", nil)
+	r.SetPathValue("id", "ab")
+	w := httptest.NewRecorder()
+	(&Server{}).getTraceGroups(w, r)
+	if w.Code != 400 {
+		t.Errorf("bozuk yol 400: %d", w.Code)
+	}
+	src, _ := os.ReadFile("trace_nav.go")
+	if !strings.Contains(string(src), `/api/traces/{id}/groups", s.getTraceGroups)`) {
+		t.Error("route")
+	}
+}

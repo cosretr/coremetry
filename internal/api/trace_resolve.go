@@ -94,7 +94,25 @@ func (s *Server) resolveTraceSpansNear(ctx context.Context, id string, hint time
 // büyük trace'i kısmi okur (chstore.GetTraceNearRead); Tempo tam trace
 // döndürürse kırpma okuma SONRASI yapılır (chstore.TrimTraceSpans) —
 // en azından gövde ve analiz sınırlı kalır.
+//
+// v0.10.2549 — aynı süreçte aynı trace için eşzamanlı çağrılar TEK okumaya
+// birleşir ve sonuç kısa süre bellekte tutulur (trace_read_memo.go). Sıra
+// (Tempo → CH) değişmez; okumanın kendisi resolveTraceReadNearUncached.
 func (s *Server) resolveTraceReadNear(ctx context.Context, id string, hint time.Time) (chstore.TraceRead, string, error) {
+	return s.traceReadMemo().get(ctx, id, func(rctx context.Context) (chstore.TraceRead, string, error) {
+		return s.resolveTraceReadNearUncached(rctx, id, hint)
+	})
+}
+
+// traceReadNearSeam — TEST DİKİŞİ (prod'da nil): Tempo/CH okumasının yerine
+// sayaçlı sahte okuyucu (trace_read_memo_test.go).
+var traceReadNearSeam func(ctx context.Context, id string, hint time.Time) (chstore.TraceRead, string, error)
+
+// resolveTraceReadNearUncached — Tempo-önce okumanın kendisi (bellek yok).
+func (s *Server) resolveTraceReadNearUncached(ctx context.Context, id string, hint time.Time) (chstore.TraceRead, string, error) {
+	if traceReadNearSeam != nil {
+		return traceReadNearSeam(ctx, id, hint)
+	}
 	if s.tempo != nil && s.tempo.Configured() {
 		tctx, cancel := context.WithTimeout(ctx, tempoFirstBudget)
 		tspans, terr := s.tempo.LookupTrace(tctx, id)

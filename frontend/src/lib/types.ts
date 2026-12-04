@@ -4262,6 +4262,12 @@ export interface TraceSteps { steps: TraceStep[]; groups: number; groupsCapped: 
 export interface TraceStepSample { spanId: string; timeNs: number; durationNs: number; error: boolean }
 export interface TraceStepSamples { slowest: TraceStepSample[]; errors: TraceStepSample[] }
 
+/** v0.10.2549 — GET /api/traces/{id}/groups (Go chstore.TraceGroups): yolun
+ *  çocuk grupları. Grup = adım özetinin satırı (ORTAK tip) + çubuk aralığı. */
+export interface TraceGroupKey { service: string; name: string }
+export interface TraceGroup extends TraceStep { firstNs: number; lastEndNs: number; hasChildren: boolean }
+export interface TraceGroups { path: TraceGroupKey[]; groups: TraceGroup[]; total: number; groupsCapped: boolean; traceTotal: number }
+
 /** v0.10.2525 — kod + span'de görülen anahtar yazımı (Go traceHeaderCode). */
 export interface TraceHeaderCode { key: string; code: string }
 

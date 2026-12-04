@@ -66,6 +66,8 @@ import { traceCursorCodec } from '@/lib/traceCursor'; // v0.10.2548 — ?tp= dil
 // v0.10.2548 — kısmi dev trace gezinmesi: yalnız kısmi trace'te mount edilir (tembel parça).
 const TracePartialNav = lazy(() => import('./trace/TracePartialNav'));
 const TraceStepsPanel = lazy(() => import('./trace/TraceStepsPanel'));
+// v0.10.2549 — kısmi dev trace'te ×N açıkken bütün trace için sunucu gruplu şelale.
+const TraceGroupedWaterfall = lazy(() => import('./trace/TraceGroupedWaterfall'));
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
 
 function TraceDetailInner() {
@@ -534,6 +536,8 @@ function TraceDetailInner() {
   // v0.10.2544 — süre / span / hata sayısı: kısmi trace'te MV toplamından
   // (kırpılmış listeden değil); döngüyle (50k span'de spread yığını taşırmaz).
   const hdrTotals = traceHeaderTotals(spans ?? [], partial);
+  // v0.10.2549 — kısmi (gezinilebilir) trace'te ×N = bütün trace için sunucu grupları.
+  const serverGrouped = groupSimilar && canNavigatePartial(partial);
   const totalNs = hdrTotals.totalNs;
   // spanHasError is the honest "is this a failure" — error status OR a recorded
   // exception event (matches the waterfall tint + the trace-level badge).
@@ -723,14 +727,14 @@ function TraceDetailInner() {
 
         {spans === undefined && <Spinner />}
         {spans === null && <Empty icon="⚠" title={tr(TRACE_LOAD_FAILURE_KEY[loadFailure])} />}
-        {spans && spans.length > 0 && partial && (
+        {spans && spans.length > 0 && partial && !serverGrouped && (
           <div className="trace-partial-banner" role="status" data-testid="trace-partial-banner">
             {partialBannerText(partial, tr, lang)}
           </div>
         )}
         {spans && canNavigatePartial(partial) && (
           <Suspense fallback={null}>
-            <TracePartialNav traceId={id} partial={partial} onCursor={c => setCur({ id, c })} />
+            <TracePartialNav traceId={id} partial={partial} onCursor={c => { setCur({ id, c }); setGroupSimilar(false); }} />
           </Suspense>
         )}
         {spans && spans.length === 0 && source === 'mv_only' && stub && (
@@ -828,7 +832,7 @@ function TraceDetailInner() {
                 {/* Honest OTel provenance: W3C tracecontext linkage + sampling +
                     dropped-span counts so the operator never mistakes a partial
                     trace for a complete one. */}
-                <TraceHonesty spans={spans} source={source} capped={spanCap.capped} totalSpans={spanCap.total} />
+                <TraceHonesty spans={spans} source={source} capped={!serverGrouped && spanCap.capped} totalSpans={spanCap.total} />
                 <div ref={spanAreaRef} style={{ display: 'flex', alignItems: 'stretch', gap: 10, minHeight: 240 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <TraceServiceBreakdown spans={spans} services={analysis?.services}
@@ -841,10 +845,18 @@ function TraceDetailInner() {
                       repeatGroups={repeatGroups}
                       onRepeatChip={g => { setSpanFilter(g.name); setGroupSimilar(true); }}
                       jumps={jumpTargets} onJump={jumpTo} />
+                    {serverGrouped && partial ? (
+                      <Suspense fallback={<Spinner />}>
+                        <TraceGroupedWaterfall traceId={id} partial={partial} onGroupOff={() => setGroupSimilar(false)}
+                          onJump={(c, sid) => { setGroupSimilar(false); setCur({ id, c }); setSelectedId(sid); setJumpId(sid); }} />
+                      </Suspense>
+                    ) : (
                     <TraceWaterfall spans={spans} selectedId={selectedId}
                       onSelect={id => setSelectedId(prev => toggleSpanSelection(prev, id))} // v0.10.693 — tekrar tık kapatır (kiosk 685)
                       evidenceIds={evidenceIds}
-                      groupSimilar={groupSimilar}
+                      // v0.10.2549 — kısmi trace'te istemci ×N (yüklü dilim üzerinde) yanıltıcı:
+                      // orada ×N sunucu gruplarını açar (serverGrouped); tam trace'te aynen.
+                      groupSimilar={groupSimilar && !canNavigatePartial(partial)}
                       onGroupSimilarChange={setGroupSimilar}
                       criticalPathIds={critView.criticalPathIds} matchIds={spanMatchIds}
                       criticalSegments={critView.criticalSegments} onlyIds={critOnlyIds}
@@ -863,6 +875,7 @@ function TraceDetailInner() {
                           logsFrom={logWin?.from} logsTo={logWin?.to} pageRange={range}
                           links={linkIndex.get(sel.spanId)} onSelectSpan={setSelectedId} />
                       ) : null)} />
+                    )}
                   </div>
                 </div>
               </>

@@ -858,6 +858,9 @@ export const api = {
     get<import('./types').TraceTimeline>(`/api/traces/${encodeURIComponent(id)}/timeline`, signal),
   traceSteps: (id: string, signal?: AbortSignal) =>
     get<import('./types').TraceSteps>(`/api/traces/${encodeURIComponent(id)}/steps`, signal),
+  // v0.10.2549 — gruplu şelale: yolun çocuk grupları (boş yol = kökler).
+  traceGroups: (id: string, path: import('./types').TraceGroupKey[], signal?: AbortSignal) =>
+    get<import('./types').TraceGroups>(`/api/traces/${encodeURIComponent(id)}/groups${path.length ? `?path=${encodeURIComponent(JSON.stringify(path))}` : ''}`, signal),
   traceStepSamples: (id: string, service: string, name: string, signal?: AbortSignal) =>
     get<import('./types').TraceStepSamples>(`/api/traces/${encodeURIComponent(id)}/steps/samples?${qs({ service, name })}`, signal),
   // v0.10.672 — kiosk modu: span + log + Oracle tek istekte (trace_bundle.go).

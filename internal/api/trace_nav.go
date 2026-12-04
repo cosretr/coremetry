@@ -7,6 +7,8 @@ package api
 //   GET /api/traces/{id}/timeline              — zaman şeridi (kova başına span / hata)
 //   GET /api/traces/{id}/steps                 — adım özeti (servis + span adı)
 //   GET /api/traces/{id}/steps/samples?service=&name=  — grubun en yavaş + hatalı örnekleri
+//   GET /api/traces/{id}/groups?path=[{service,name}…]  — v0.10.2549: yolun çocuk grupları
+//                                                          (gruplu şelale; path boş = kökler)
 //
 // Neden ayrı uçlar, trace gövdesinin alanı DEĞİL: gövde imleçle her dilimde
 // yeniden okunur; şerit ve özet trace başına bir kez, 60 sn önbellekli. Okuma
@@ -17,6 +19,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -33,6 +36,8 @@ func (s *Server) registerTraceNavRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/traces/{id}/timeline", s.getTraceTimeline)
 	mux.HandleFunc("GET /api/traces/{id}/steps", s.getTraceSteps)
 	mux.HandleFunc("GET /api/traces/{id}/steps/samples", s.getTraceStepSamples)
+	// v0.10.2549 — bütün trace için gruplu şelale (chstore/trace_groups.go).
+	mux.HandleFunc("GET /api/traces/{id}/groups", s.getTraceGroups)
 }
 
 // traceNavTTL — trace değişmez; şerit / özet pahalı, kısa bir pencere yeter.
@@ -107,5 +112,55 @@ func (s *Server) getTraceStepSamples(w http.ResponseWriter, r *http.Request) {
 	s.serveCached(w, r, traceStepSamplesKey(id, service, name), traceNavTTL, func(ctx context.Context) (any, error) {
 		sm, err := s.store.TraceStepSamples(ctx, id, service, name)
 		return sm, traceNavErr(err)
+	})
+}
+
+// parseTraceGroupPath — SAF: `path` JSON dizisi [{service, name}, …]; boş =
+// kökler. Derinlik ve alan uzunluğu sınırlı (cache anahtarı kardinalitesi).
+func parseTraceGroupPath(raw string) ([]chstore.TraceGroupKey, error) {
+	if strings.TrimSpace(raw) == "" {
+		return []chstore.TraceGroupKey{}, nil
+	}
+	var path []chstore.TraceGroupKey
+	if err := json.Unmarshal([]byte(raw), &path); err != nil {
+		return nil, fmt.Errorf("path: JSON [{service,name}] bekleniyor: %v", err)
+	}
+	if len(path) > chstore.TraceGroupsMaxDepth {
+		return nil, fmt.Errorf("path en çok %d halka", chstore.TraceGroupsMaxDepth)
+	}
+	for _, g := range path {
+		if g.Service == "" || g.Name == "" || len(g.Service) > traceNavStepTextMax || len(g.Name) > traceNavStepTextMax {
+			return nil, fmt.Errorf("path halkası: service ve name gerekli (≤%d bayt)", traceNavStepTextMax)
+		}
+	}
+	return path, nil
+}
+
+// traceGroupsKey — SAF: id + yolun tamamının özeti (girdinin hepsi).
+func traceGroupsKey(id string, path []chstore.TraceGroupKey) string {
+	h := fnv.New64a()
+	for _, g := range path {
+		h.Write([]byte(g.Service))
+		h.Write([]byte{0})
+		h.Write([]byte(g.Name))
+		h.Write([]byte{1})
+	}
+	return fmt.Sprintf("trace-groups:v1:%s:%d:%x", id, len(path), h.Sum64())
+}
+
+func (s *Server) getTraceGroups(w http.ResponseWriter, r *http.Request) {
+	id, ok := traceNavID(w, r)
+	if !ok {
+		return
+	}
+	path, err := parseTraceGroupPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	r = withServerTiming(r)
+	s.serveCached(w, r, traceGroupsKey(id, path), traceNavTTL, func(ctx context.Context) (any, error) {
+		g, err := s.store.TraceGroupsFor(ctx, id, path)
+		return g, traceNavErr(err)
 	})
 }

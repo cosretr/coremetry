@@ -16921,3 +16921,31 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   kırpmasıyla gelen trace'te gezinme kapalı; başlıktaki servis sayısı dilime göre.
 - Doğrulama: kapılar + yerel yığında tarayıcıyla (eşik 10 / N 5, 39 span'lik trace): bildirim, şerit ve kovaya
   atlama, Önceki / Sonraki, adım özeti ve örnekler; bütün istekler 200 ve Server-Timing'li, console 0.
+
+## 2026-12-04 — v0.10.2549 — Trace: bütün trace için gruplu şelale; link-identity trace'i ikinci kez okumaz
+
+- **Gruplu şelale (operatör önerisi).** Kısmi açılan trace'te "×N grupla" açıkken şelale artık bütün trace'in
+  sunucu gruplarından çizilir. Öncesinde gruplama tarayıcıda, yalnız yüklü 5.000 span üzerinde çalışıyor ve ×N
+  sayıları bütün trace'in sayısı gibi görünüyordu (yanıltıcı). Grup = aynı ebeveyn grubunun altında aynı
+  (servis, span adı). `GET /api/traces/{id}/groups?path=[…]`: düzey düzey, tembel; alanlar çağrı sayısı, toplam,
+  ortalama, p95, en uzun, hata, ilk başlangıç–son bitiş (çubuk), çocuğu var mı.
+- **Yöntem: yol tabanlı, kesin.** Grubun span kümesi iç içe dar okumalarla bulunur (derinlik k için k+2 dar
+  tarama). Kenar tabanlı tek geçiş elendi: aynı adı farklı ataların altında birleştirir, operatör ×N sayısına
+  güveniyor. Sentetik 1 milyon span'lik trace'te düzey başına 37–80 ms. Tavanlar: düzey başına 200 grup
+  ("+N grup daha"), GROUP BY 100.000 grupta kesilir ve söylenir, yol derinliği 16.
+- **Adım özetiyle tek sayım:** iki görünüm aynı toplam kolonlarını ve sıralamayı kullanır; sentetik veride
+  birebir tuttu. İstisna: yetim span'ler ağaçta görünmez, adım özetinde görünür.
+- **Örnekler** yoldan bağımsız, bütün trace'teki aynı (servis, ad) span'lerinden gelir (mevcut uç); örnek ya da
+  şerit tıklaması ×N'i kapatıp o dilimi sayfalı görünümde açar. Gruplu kipte "Kesik" çipi gizlenir.
+- **50.000 ve altındaki trace'te** istemci tarafı ×N ve ekran aynen.
+- **link-identity (operatör-raporlu, 5,3 sn).** Uç trace'i sayfadan bağımsız ikinci kez çözüyor (sayfanın
+  ClickHouse bedelinin tamamı; span seçimi değişince yeniden) ve ardından sıralı en çok 6 log sorgusu
+  yapıyordu. Paylaşılan çözümleyiciye tek-uçuş + kısa ömürlü süreç içi bellek eklendi (60 sn, 8 giriş, 120 bin
+  span, ~192 MiB tavan; hata ve boş sonuç tutulmaz; her çağıran kendi sığ kopyasını alır). Tempo-önce sırası
+  ve pin testleri aynen. Span başına log sorguları sınırlı eşzamanlılıkla paralel; sonuçlar öncelik sırasıyla
+  birleştirilir (kimlik seçimi deterministik); bütün log adımı ≤ 4 sn, aşılırsa notla döner. Server-Timing ve
+  `[trace] … link-identity` log satırı. Bellek süreç içi: kazanç yalnız aynı pod'a düşen isteklerde.
+- **Bilinen:** paylaşılan okuma istemci kopsa da biter ve belleğe yazılır; diğer trace yüzeyleri (açıklama,
+  bundle) en çok 60 sn bayat trace görebilir; bellek tavanı tahmine dayanıyor.
+- Doğrulama: kapılar + yerel yığında tarayıcıyla (eşik 10 / N 5): gruplu şelale, genişletme, örnekler; istekler
+  200 ve Server-Timing'li, console 0; link-identity ikinci çağrıda çözüm adımı 0 ms. Prod süreleri ölçülmedi.
