@@ -2416,6 +2416,7 @@ export const TR: Record<string, string> = {
   'trace.critOnly':  'Yalnız kritik yol',
   'trace.critOnly.tip': 'Yalnız kritik yol üstündeki span satırlarını göster (Grafana kesit tanımı: her seviyede bekletilen çağrıların hepsi); j/k yalnız bunlarda gezer.',
   'trace.critShow': 'Kritik yol',
+  'trace.wf.durAvgMax': 'ortalama | en uzun',
   'trace.critShow.tip': 'Kritik yolu çubuklarda göster (şerit + kesit gölgesi) ve odak / süzgeç çiplerini aç. Varsayılan kapalı.',
   'trace.momentLogs': 'Bu anın logları ↗',
   'trace.momentLogs.tip': "Bu span'in pod'unun (pod yoksa servisinin) logları, span başlangıcının ±5 dk çevresi, Logs sayfasında",

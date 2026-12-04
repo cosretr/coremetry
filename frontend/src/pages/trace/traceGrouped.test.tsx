@@ -91,7 +91,7 @@ describe('render', () => {
     await flush();
     expect(host.querySelector('[data-testid="trace-grouped-banner"]')!.textContent).toBe('Bu trace 842.617 span içeriyor; tümü 10 grupta gösteriliyor.');
     // kök + (kendiliğinden açılan) iki çocuk grubu; torunlar henüz istenmedi
-    const rowOf = (text: string) => [...host.querySelectorAll<HTMLElement>('.wf-row')].find(r => r.querySelector('.wf-name')?.textContent === text)!;
+    const rowOf = (text: string) => [...host.querySelectorAll<HTMLElement>('.wf-row')].find(r => r.querySelector('.wf-name')?.firstChild?.textContent === text)!;
     expect(host.querySelectorAll('.wf-row').length).toBe(3);
     expect(groupsSpy).toHaveBeenCalledTimes(2);
     expect(host.textContent).toContain('×10.000');
@@ -167,7 +167,7 @@ describe('yetim düğümü', () => {
       </MemoryRouter></QueryClientProvider>);
     });
     for (let i = 0; i < 4; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)); });
-    const row = [...host.querySelectorAll<HTMLElement>('.wf-row')].find(r => r.querySelector('.wf-name')?.textContent === 'Yetimler')!;
+    const row = [...host.querySelectorAll<HTMLElement>('.wf-row')].find(r => r.querySelector('.wf-name')?.firstChild?.textContent === 'Yetimler')!;
     const sampleSpy = vi.spyOn(api, 'traceGroupSamples');
     await act(async () => { row.click(); });
     expect(row.querySelector('[data-testid="trace-grouped-detail"]')!.textContent).toContain('Çağrı 500');

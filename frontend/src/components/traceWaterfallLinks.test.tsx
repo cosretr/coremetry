@@ -60,3 +60,18 @@ describe('TraceWaterfall × kategori etiketi nötr', () => {
     expect(rule).toContain('border: 0;');
   });
 });
+
+// v0.10.2558 (operatör: "Tempo'da span parantez içinde süre de yazıyordu").
+describe('TraceWaterfall × adın yanında süre', () => {
+  it('tek span: (süre); ×N satırı: (ortalama | en uzun)', () => {
+    const spans = [
+      span({ spanId: 'root', name: 'GET /x', startTime: 0, endTime: 100_000_000 }),
+      span({ spanId: 'a', parentSpanId: 'root', name: 'SELECT', startTime: 0, endTime: 10_000_000 }),
+      span({ spanId: 'b', parentSpanId: 'root', name: 'SELECT', startTime: 20_000_000, endTime: 50_000_000 }),
+    ];
+    act(() => { root.render(<TraceWaterfall spans={spans} selectedId={null} onSelect={() => {}} groupSimilar />); });
+    const durs = Array.from(host.querySelectorAll('.wf-name-dur')).map(e => e.textContent);
+    expect(durs).toEqual(['(100 ms)', '(20 ms | 30 ms)']);
+    expect(host.querySelector('.wf-name')!.textContent).toBe('GET /x(100 ms)');
+  });
+});

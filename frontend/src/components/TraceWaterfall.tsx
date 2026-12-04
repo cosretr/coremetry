@@ -988,6 +988,12 @@ export function TraceWaterfall({
                 <span className="wf-name"
                       title={(svcEntry ? '' : `${s.serviceName} · `) + (s.name === displayName ? s.name : `raw: ${s.name}`)}>
                   {displayName}
+                  {/* v0.10.2558 (operatör: "Tempo'da span parantez içinde süre de
+                      yazıyordu") — adın yanında süre; ×N satırında ortalama | en uzun
+                      (çubuk etiketi grubun duvar saati aralığıdır, tek çağrıyı anlatmaz). */}
+                  {groupCount && groupCount > 1
+                    ? <span className="wf-name-dur" title={tt('trace.wf.durAvgMax')}>({fmtNs(groupAvgDur ?? 0)} | {fmtNs(groupMaxDur ?? 0)})</span>
+                    : <span className="wf-name-dur">({durLabel})</span>}
                 </span>
                 {/* Group multiplier — only when this row collapses
                     N>1 sibling spans. Tooltip carries total / avg /

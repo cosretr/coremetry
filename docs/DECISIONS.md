@@ -17145,3 +17145,16 @@ span'de yazsa ama renkler kalsa, yani Tempo gibi."
 - Şelaleyi kullanan her yüzeyde geçerli (trace, gruplu görünüm, kiosk, karşılaştırma).
 - Doğrulama: kapılar; kural ve etiket yerleşimi testleri; yerel yığında tarayıcıyla iki temada (26 span,
   9 servis: ad 10 satırda, console 0). Kiosk ve karşılaştırma ekranı tarayıcıda ayrıca görülmedi.
+
+## 2026-12-04 — v0.10.2558 — Trace: span adının yanında parantez içinde süre
+
+Operatör (2026-12-04): "Tempo'da span parantez içinde süre de yazıyordu."
+
+- Şelale satırında işlem adının hemen yanında sönük `(süre)`; çubuğun yanındaki süre etiketi aynen (Tempo'da
+  da ikisi birlikte). Ad kolona sığmazsa süre adla birlikte kırpılır; çubuk etiketi her zaman görünür.
+- ×N satırında parantez `(ortalama | en uzun)`: çubuk etiketi grubun duvar saati aralığıdır ve tek çağrıyı
+  anlatmaz (Tempo özet satırında en kısa | en uzun yazar; bizde en kısa hesaplanmıyor). İpucu ikiliyi adlandırır.
+- **Satır başı hizası** (operatör: "RPC yazısı bir tık daha içeride gibi Tempo'da"). Aynı derinlikteki satırlar
+  farklı yerden başlıyordu: servis adıyla başlayan satır 4px içeriden, etiketle (RPC / DB / MQ) ya da adla
+  başlayan iç span satırı 0–3px'ten. Artık satırın ilk öğesi her türde aynı hizada (ölçüldü: 9 satırda aynı ofset).
+- Doğrulama: kapılar; render testi (tek span ve ×N satırı); yerel yığında tarayıcıyla açık temada (console 0; hiza ölçümü).

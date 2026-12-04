@@ -2400,6 +2400,7 @@ export const EN: Record<string, string> = {
   'trace.critOnly':  'Critical path only',
   'trace.critOnly.tip': 'Show only spans on the critical path (Grafana segment definition: every call the parent waited on, at every level); j/k steps through these only.',
   'trace.critShow': 'Critical path',
+  'trace.wf.durAvgMax': 'average | longest',
   'trace.critShow.tip': 'Paint the critical path on the bars (stripe + segment shade) and show the focus / filter chips. Off by default.',
   'trace.momentLogs': 'Logs at this moment ↗',
   'trace.momentLogs.tip': "Logs of this span's pod (its service when it has no pod), ±5 min around the span start, on the Logs page",
