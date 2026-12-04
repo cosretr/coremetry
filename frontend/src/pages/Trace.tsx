@@ -61,8 +61,13 @@ import { traceHref } from '@/lib/traceHref';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useT, useLang } from '@/lib/i18n';
+import { count } from '@/lib/format/number';
 import { traceHeaderServices, traceTabCounter, partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY, canNavigatePartial, type TraceLoadFailure } from './trace/tracePartial'; // v0.10.2544
 import { traceCursorCodec } from '@/lib/traceCursor'; // v0.10.2548 — ?tp= dilim imleci
+import {
+  intersectOnly, slowThresholdNs, spanFilterFlagsCodec, spanFilterMatchIds, spanFilterTextCodec, stepMatch, withAncestors,
+  type SpanFilterFlags,
+} from './trace/traceSpanFilter'; // v0.10.2555 — süzgeç mantığı + ?sf= / ?sfk=
 // v0.10.2548 — kısmi dev trace gezinmesi: yalnız kısmi trace'te mount edilir (tembel parça).
 const TracePartialNav = lazy(() => import('./trace/TracePartialNav'));
 const TraceStepsPanel = lazy(() => import('./trace/TraceStepsPanel'));
@@ -146,6 +151,9 @@ function TraceDetailInner() {
   // Aşağıdaki span/tab yazıcısıyla AYNI efektte URL'e iniyor.
   const [groupSimilar, setGroupSimilar] = useState(
     () => searchParams.get('xn') === '1');
+  // v0.10.2555 — span süzgeci (?sf= metin, ?sfk= bayraklar); mantığı aşağıda.
+  const [spanFilter, setSpanFilter] = useState(() => spanFilterTextCodec.decode(searchParams.get('sf')));
+  const [fltFlags, setFltFlags] = useState(() => spanFilterFlagsCodec.decode(searchParams.get('sfk')));
   // v0.10.1556 — servis odağı (?svc=); ayrıntı aşağıda svcFocusInfo'da.
   const [svcFocus, setSvcFocus] = useState<string | null>(() => searchParams.get('svc'));
   // Dalga 3 (Grafana 13 minimap) — şelale zaman yakınlaştırması; ?wz= (ns ofset,
@@ -305,8 +313,14 @@ function TraceDetailInner() {
     const tp = traceCursorCodec.encode(cursor); // v0.10.2548 — paylaşılan link aynı dilimi açar
     if (tp) url.searchParams.set('tp', tp);
     else url.searchParams.delete('tp');
+    const sf = spanFilterTextCodec.encode(spanFilter); // v0.10.2555 — paylaşılan link aynı süzgeci açar
+    if (sf) url.searchParams.set('sf', sf);
+    else url.searchParams.delete('sf');
+    const sfk = spanFilterFlagsCodec.encode(fltFlags);
+    if (sfk) url.searchParams.set('sfk', sfk);
+    else url.searchParams.delete('sfk');
     window.history.replaceState({}, '', url.toString());
-  }, [selectedId, tab, id, groupSimilar, svcFocus, wfZoom, cursor]);
+  }, [selectedId, tab, id, groupSimilar, svcFocus, wfZoom, cursor, spanFilter, fltFlags]);
 
   // v0.10.944 (CoSRE Faz A) — CoSRE çekmecesinin "Bağlam" şeridi + her
   // takip turunun page/env/pencere alanları: yüklü span'lerden ve seçili
@@ -391,8 +405,30 @@ function TraceDetailInner() {
     [critSegments, criticalPath]);
   const [critOnly, setCritOnly] = useState(false);
   const critView = traceCritView(showCritical, critSet, critSegments, critOnly);
-  const critOnlyIds = critView.onlyIds;
-  // Dalga 3 — "Yalnız kritik yol" açıkken j/k yalnız görünen satırlarda gezer.
+  // v0.5.383 — span filter within ONE trace: substring across span name,
+  // service, displayed name and attribute values; the waterfall highlights
+  // matches and dims the rest (tree shape intact).
+  // v0.10.2555 (operatör: Grafana'nın süzgeç alanı daha iyi) — koşullar VE
+  // ile: metin + "Hatalar" + "Yavaşlar" (en uzun %10); "Yalnız eşleşenler"
+  // eşleşenleri atalarıyla bırakır; durum adreste (?sf=, ?sfk=).
+  const spanMatchIds = useMemo(
+    () => spanFilterMatchIds(spans, { q: spanFilter, errors: fltFlags.errors, slow: fltFlags.slow }),
+    [spans, spanFilter, fltFlags.errors, fltFlags.slow]);
+  const matchOnlyIds = useMemo(
+    () => (fltFlags.only && spanMatchIds && spans ? withAncestors(spanMatchIds, spans) : undefined),
+    [fltFlags.only, spanMatchIds, spans]);
+  // "Yalnız kritik yol" ile "Yalnız eşleşenler" birlikteyse kesişim.
+  const critOnlyIds = useMemo(() => intersectOnly(critView.onlyIds, matchOnlyIds), [critView.onlyIds, matchOnlyIds]);
+  // Eşleşmeler şelale sırasıyla (önceki / sonraki okları).
+  const matchOrder = useMemo(
+    () => (spanMatchIds ? orderedSpanIds.filter(sid => spanMatchIds.has(sid)) : []),
+    [orderedSpanIds, spanMatchIds]);
+  const fltCounts = useMemo(() => {
+    let errors = 0;
+    for (const sp of spans ?? []) if (spanHasError(sp)) errors++;
+    return { errors, slowNs: spans ? slowThresholdNs(spans) : null };
+  }, [spans]);
+  // Dalga 3 — "Yalnız …" açıkken j/k yalnız görünen satırlarda gezer.
   const navIds = useMemo(
     () => (critOnlyIds ? orderedSpanIds.filter(sid => critOnlyIds.has(sid)) : orderedSpanIds),
     [orderedSpanIds, critOnlyIds]);
@@ -437,14 +473,6 @@ function TraceDetailInner() {
   ], [navIds, selectedId]);
 
 
-  // v0.5.383 — span filter within ONE trace. Operator searches
-  // by substring across span name, service, displayed name,
-  // and attribute values. Returns the set of matching span IDs
-  // which TraceWaterfall dims non-matches and highlights matches
-  // by. No tree restructure — keeps parent/child shape intact
-  // so the operator can still read the call hierarchy around
-  // each match.
-  const [spanFilter, setSpanFilter] = useState('');
   // Critical-path FOCUS mode (distinct from the stripe show/hide
   // checkbox): when on, every row off the critical path dims so
   // the dominant latency chain reads as the only bright thing on
@@ -468,15 +496,6 @@ function TraceDetailInner() {
     () => traceRepeatGroups(spans ?? []), [spans]);
   // v0.10.1953 — hızlı atlama hedefleri (saf). v0.10.1954: düz cümle özeti kaldırıldı (operatör).
   const jumpTargets = useMemo(() => (spans && spans.length > 0 ? traceJumps(spans) : null), [spans]);
-  const spanMatchIds = useMemo<Set<string> | undefined>(() => {
-    const q = spanFilter.trim().toLowerCase();
-    if (!q || !spans) return undefined;
-    const hits = new Set<string>();
-    for (const s of spans) {
-      if (spanMatchesQuery(s, q)) hits.add(s.spanId);
-    }
-    return hits;
-  }, [spans, spanFilter]);
 
   // v0.8.332 (pivot Phase 3) — log→trace deep-link scroll. selectedId is
   // already URL-seeded from ?span= (the wf-sel row style applies through the
@@ -491,6 +510,8 @@ function TraceDetailInner() {
   const [jumpId, setJumpId] = useState<string | null>(null);
   const jumpTo = (id: string) => {
     setSelectedId(id); setSvcFocus(null); setCritFocus(false); setJumpId(null);
+    // v0.10.2555 — hedef "Yalnız eşleşenler"in dışındaysa süzgeç satırı gizlemesin.
+    if (matchOnlyIds && !matchOnlyIds.has(id)) setFltFlags(f => ({ ...f, only: false }));
     requestAnimationFrame(() => setJumpId(id));
   };
   useEffect(() => {
@@ -856,6 +877,9 @@ function TraceDetailInner() {
                     {!serverGrouped && <TraceServiceBreakdown spans={spans} services={analysis?.services}
                       active={svcFocusInfo.ids.size > 0 ? svcFocus : null} onPick={pickSvcFocus} />}
                     {!serverGrouped && <SpanFilterBar spans={spans} value={spanFilter} onChange={setSpanFilter}
+                      matchCount={spanMatchIds ? spanMatchIds.size : null}
+                      flags={fltFlags} onFlags={setFltFlags} errorCount={fltCounts.errors} slowNs={fltCounts.slowNs}
+                      onStep={dir => { const next = stepMatch(matchOrder, selectedId, dir); if (next) jumpTo(next); }}
                       critCount={critSet?.size ?? 0}
                       critShow={showCritical} onCritShow={pickCritShow}
                       critFocus={critFocus} onCritFocus={pickCritFocus}
@@ -939,36 +963,7 @@ function TraceDetailInner() {
 // intact so the call hierarchy around each match remains
 // readable. Also hosts the critical-path focus chip so the
 // waterfall's two dimming modes live on one toolbar row.
-// One matcher for both the page's match-set memo and the filter
-// bar's counter so the two can't drift. Substring across span
-// name, service, display name, attribute values, AND the category
-// tag (DB / HTTP / RPC / MQ) — "db" lights up every database span
-// the way the waterfall's category chips classify them.
-function spanCategoryTag(s: SpanRow): string {
-  const a = s.attributes ?? {};
-  if (a['db.system'])        return 'db';
-  if (a['messaging.system']) return 'mq';
-  if (a['rpc.system'])       return 'rpc';
-  if (a['http.method'] || a['http.request.method']) return 'http';
-  return '';
-}
-
-function spanMatchesQuery(s: SpanRow, q: string): boolean {
-  // v0.10.968 — pod adı (resource önce, sonra span özniteliği): Metrics
-  // sekmesinin "Span'ları Trace'te göster"i süzgece pod adını yazar.
-  const pod = s.resourceAttributes?.['k8s.pod.name'] || s.attributes?.['k8s.pod.name'];
-  if (pod && pod.toLowerCase().includes(q)) return true;
-  if (s.name.toLowerCase().includes(q)
-    || s.serviceName.toLowerCase().includes(q)
-    || displaySpanName(s).toLowerCase().includes(q)
-    || spanCategoryTag(s).includes(q)) {
-    return true;
-  }
-  for (const v of Object.values(s.attributes ?? {})) {
-    if (String(v).toLowerCase().includes(q)) return true;
-  }
-  return false;
-}
+// Eşleşme mantığı ve sayaç tek yerde: ./trace/traceSpanFilter (v0.10.2555).
 
 // Uzun bir işlem adını çipe sığdır. Tam ad her zaman `title`da.
 function shortName(n: string, max = 38): string {
@@ -981,11 +976,22 @@ function repeatTotalLabel(totalMs: number): string {
   return fmtNs(totalMs * 1e6);
 }
 
-function SpanFilterBar({ spans, value, onChange, critCount, critShow, onCritShow, critFocus, onCritFocus, critOnly, onCritOnly,
+function SpanFilterBar({ spans, value, onChange, matchCount, flags, onFlags, errorCount, slowNs, onStep,
+  critCount, critShow, onCritShow, critFocus, onCritFocus, critOnly, onCritOnly,
   repeatGroups, onRepeatChip, jumps, onJump }: {
   spans: SpanRow[];
   value: string;
   onChange: (v: string) => void;
+  // v0.10.2555 — eşleşen span sayısı (null = süzgeç yok); sayım sayfanın
+  // eşleşme kümesinden gelir (tek eşleştirici, ./trace/traceSpanFilter).
+  matchCount: number | null;
+  flags: SpanFilterFlags;
+  onFlags: (f: SpanFilterFlags) => void;
+  errorCount: number;
+  /** "Yavaşlar" eşiği (p90, ns); null = az span, çip çizilmez. */
+  slowNs: number | null;
+  /** Sonraki (1) / önceki (-1) eşleşmeye git. */
+  onStep: (dir: 1 | -1) => void;
   critCount?: number;
   // v0.10.2459 — "Kritik yol" anahtarı; kapalıyken odak/süzgeç çipleri gizli.
   critShow?: boolean;
@@ -1006,15 +1012,7 @@ function SpanFilterBar({ spans, value, onChange, critCount, critShow, onCritShow
   onJump?: (spanId: string) => void;
 }) {
   const t = useT();
-  const matches = useMemo(() => {
-    const q = value.trim().toLowerCase();
-    if (!q) return 0;
-    let n = 0;
-    for (const s of spans) {
-      if (spanMatchesQuery(s, q)) n++;
-    }
-    return n;
-  }, [spans, value]);
+  const lang = useLang();
   return (
     // v0.9.1277 — flexWrap: bu satır artık ÜÇ çip taşıyabiliyor (sayaç +
     // kritik yol + N+1) ve tekrar çipi bir işlem adı taşıyor. Sarmasız
@@ -1028,10 +1026,41 @@ function SpanFilterBar({ spans, value, onChange, critCount, critShow, onCritShow
                  background: 'var(--field-bg)', color: 'var(--text)',
                  border: '1px solid var(--border)', borderRadius: 4 }} />
       <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-        {value.trim()
-          ? t('traceD.filter.matching').replace('{m}', String(matches)).replace('{n}', String(spans.length))
-          : t(spans.length === 1 ? 'traceD.filter.span' : 'traceD.filter.spans').replace('{n}', String(spans.length))}
+        {matchCount !== null
+          ? t('traceD.filter.matching').replace('{m}', count(matchCount, lang)).replace('{n}', count(spans.length, lang))
+          : t(spans.length === 1 ? 'traceD.filter.span' : 'traceD.filter.spans').replace('{n}', count(spans.length, lang))}
       </span>
+      {/* v0.10.2555 — eşleşmeler arası gezinme (şelale sırasıyla, uçta sarar) ve
+          "Yalnız eşleşenler": eşleşenler atalarıyla kalır. Yalnız süzgeç varken. */}
+      {matchCount !== null && matchCount > 0 && (
+        <>
+          <Chip pill size="xs" data-testid="trace-match-prev" aria-label={t('traceD.filter.prev')} title={t('traceD.filter.prev')}
+            onClick={() => onStep(-1)}>↑</Chip>
+          <Chip pill size="xs" data-testid="trace-match-next" aria-label={t('traceD.filter.next')} title={t('traceD.filter.next')}
+            onClick={() => onStep(1)}>↓</Chip>
+        </>
+      )}
+      {matchCount !== null && (
+        <Chip pill active={flags.only} data-testid="trace-match-only" title={t('traceD.filter.only.tip')}
+          onClick={() => onFlags({ ...flags, only: !flags.only })}>
+          {t('traceD.filter.only')}
+        </Chip>
+      )}
+      {/* Hızlı süzgeçler (metinle VE): hatalı span'ler; en uzun %10. Çip yalnız
+          karşılığı varsa çizilir (hatasız trace'te "Hatalar 0" taşınmaz). */}
+      {(errorCount > 0 || flags.errors) && (
+        <Chip pill active={flags.errors} data-testid="trace-flt-errors" title={t('traceD.filter.errors.tip')}
+          onClick={() => onFlags({ ...flags, errors: !flags.errors })}>
+          {t('traceD.filter.errors')} <span className="mono">{count(errorCount, lang)}</span>
+        </Chip>
+      )}
+      {(slowNs !== null || flags.slow) && (
+        <Chip pill active={flags.slow} data-testid="trace-flt-slow"
+          title={slowNs !== null ? t('traceD.filter.slow.tip').replace('{d}', fmtNs(slowNs)) : undefined}
+          onClick={() => onFlags({ ...flags, slow: !flags.slow })}>
+          {t('traceD.filter.slow')}
+        </Chip>
+      )}
       {/* v0.10.924 — buton bütünlüğü Faz 2: `.facet` + role=button
           taklidi yerine gerçek düğme (Chip); Enter/Space'i tarayıcı verir,
           `active` aria-pressed basar. */}

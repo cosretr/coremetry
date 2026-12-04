@@ -17084,3 +17084,25 @@ Operatör bildirimi (2026-12-04): "×N grupla dediğimde 'Samples' yazıyor; ben
   koşmadı.
 - Açık: koşu saatine bağlı 7 tarih satırı (koşucuya sabit saat dikişi ister); yaz saati uygulayan sunucu
   diliminde "24h" beklentisi geçiş günlerinde tutmaz (UTC ve İstanbul'da sorun yok); 3 tekrarlı gece koşusu.
+
+## 2026-12-04 — v0.10.2555 — Trace: span süzgeci (eşleşme gezinmesi, yalnız eşleşenler, Hatalar / Yavaşlar, adreste)
+
+Operatör (2026-12-04, Grafana Explore trace görünümüne bakarak): "Filters, critical path ve filter search
+daha iyi gibi"; önerilen A + B + C dilimleri "önerini yapalım" ile onaylandı.
+
+- **Eşleşme gezinmesi.** Süzgeç varken sayaç yanında önceki / sonraki okları: eşleşmeler şelale sırasıyla
+  gezilir, uçta sarar; hedef span seçilir ve satıra kayılır (hızlı atlama çipleriyle aynı yol).
+- **Yalnız eşleşenler.** Eşleşen satırlar ATALARIYLA kalır (atalar soluk; ağaç bozulmaz). "Yalnız kritik
+  yol" ile birlikteyse kesişim. Hızlı atlama hedefi kümenin dışındaysa anahtar kendiliğinden kapanır.
+- **Hızlı süzgeçler (metinle VE).** "Hatalar N" (hatalı span; hata yoksa çip çizilmez) ve "Yavaşlar" (yüklü
+  span'lerin en uzun %10'u, p90 eşiği ipucunda; 10 span'in altında çizilmez).
+- **Adreste.** `?sf=` (metin, en çok 200 karakter) ve `?sfk=` (`e` hatalar, `s` yavaşlar, `o` yalnız
+  eşleşenler); sayfanın tek URL yazıcısından. Paylaşılan bağlantı aynı süzgeci açar.
+- Eşleştirici tek yerde (`pages/trace/traceSpanFilter.ts`); çubuğun sayacı sayfanın eşleşme kümesinden.
+- **Dokunulmayan:** kritik yolun üç çipi (göster → odak → yalnız) aynen. Tek anahtara indirmek "odak" kipini
+  kaldırır; operatör kararı bekliyor. "İlk hata", "En yavaş çağrı" ve N+1 çipleri aynen.
+- **Sınır:** kısmi dev trace'te süzgeç bugünkü gibi yalnız yüklü dilimde çalışır.
+- Bekleyen: öznitelik hapları (ad → işleç → değer; önce mockup).
+- Doğrulama: kapılar; yerel yığında tarayıcıyla (26 span'lik hatalı trace): Yavaşlar 3 / 26, oklar ileri /
+  geri, yalnız eşleşenler 3 satır, "İlk hata" atlaması anahtarı kapattı, metin adrese indi, console 0;
+  `?sfk=eo` bağlantısı iki temada aynı süzgeçle açıldı.
