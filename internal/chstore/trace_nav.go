@@ -369,13 +369,46 @@ type TraceTimeline struct {
 	Total    uint64                `json:"total"`
 	Errors   uint64                `json:"errors"`
 	Buckets  []TraceTimelineBucket `json:"buckets"`
+	// Services — v0.10.2551: bütün trace'in servis sayısı (başlık); kova
+	// başına en çok traceTimelineSvcPerBucket ad, Go'da birleşir.
+	// ServicesCapped: bir kova tavana çarptı ya da birleşim tavanı aştı
+	// → sayı alt sınır ("N+").
+	Services       int  `json:"services"`
+	ServicesCapped bool `json:"servicesCapped"`
+}
+
+const (
+	// traceTimelineSvcPerBucket — kova başına servis adı tavanı (groupUniqArray).
+	traceTimelineSvcPerBucket = 64
+	// traceTimelineSvcMax — birleşik servis sayısı tavanı.
+	traceTimelineSvcMax = 500
+)
+
+// mergeTimelineServices — SAF: kova servis kümelerinin birleşimi; bir kova
+// tavana çarptıysa ya da birleşim tavanı aştıysa capped.
+func mergeTimelineServices(perBucket [][]string) (int, bool) {
+	seen := map[string]struct{}{}
+	capped := false
+	for _, names := range perBucket {
+		if len(names) >= traceTimelineSvcPerBucket {
+			capped = true
+		}
+		for _, n := range names {
+			if len(seen) >= traceTimelineSvcMax {
+				return len(seen), true
+			}
+			seen[n] = struct{}{}
+		}
+	}
+	return len(seen), capped
 }
 
 // traceTimelineSQL — kova dizini = (time_ns − başlangıç) / genişlik; dar
 // kolon (time, status_code). Argümanlar: start, width, id, lo, hi.
 // toStartOfInterval kullanılmaz (CHECK 9; kova trace başlangıcına hizalı).
 func (s *Store) traceTimelineSQL() string {
-	return `SELECT intDiv(toUnixTimestamp64Nano(time) - ?, ?) AS b, count(), countIf(status_code = 'error')
+	return `SELECT intDiv(toUnixTimestamp64Nano(time) - ?, ?) AS b, count(), countIf(status_code = 'error'),
+		       groupUniqArray(` + fmt.Sprint(traceTimelineSvcPerBucket) + `)(service_name)
 		FROM spans
 		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		GROUP BY b
@@ -437,10 +470,12 @@ func (s *Store) TraceTimeline(ctx context.Context, id string) (TraceTimeline, er
 	defer rows.Close()
 	sparse := map[int64][2]uint64{}
 	var total, errs uint64
+	var svcSets [][]string
 	for rows.Next() {
 		var b int64
 		var n, e uint64
-		if err := rows.Scan(&b, &n, &e); err != nil {
+		var svcs []string
+		if err := rows.Scan(&b, &n, &e, &svcs); err != nil {
 			return TraceTimeline{}, err
 		}
 		if b < 0 {
@@ -450,6 +485,7 @@ func (s *Store) TraceTimeline(ctx context.Context, id string) (TraceTimeline, er
 		sparse[b] = [2]uint64{v[0] + n, v[1] + e}
 		total += n
 		errs += e
+		svcSets = append(svcSets, svcs)
 		if b*width+start > end {
 			end = b*width + start
 		}
@@ -459,8 +495,9 @@ func (s *Store) TraceTimeline(ctx context.Context, id string) (TraceTimeline, er
 	}
 	servertiming.Add(ctx, TraceTimingTimeline, time.Since(t0))
 	log.Printf("[trace] %s şerit: %s", id, servertiming.FormatMs(servertiming.From(ctx).Durations()))
+	svcN, svcCapped := mergeTimelineServices(svcSets)
 	return TraceTimeline{StartNs: start, EndNs: end, BucketNs: width, Total: total, Errors: errs,
-		Buckets: denseTimeline(start, end, width, sparse)}, nil
+		Buckets: denseTimeline(start, end, width, sparse), Services: svcN, ServicesCapped: svcCapped}, nil
 }
 
 // ── adım özeti ────────────────────────────────────────────────────────────

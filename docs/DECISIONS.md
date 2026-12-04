@@ -16984,3 +16984,20 @@ kullanıcı, ekranda dünden kalma 4 saatlik aralık). Operatör onayı 2026-12-
   "4 araç · 7 sn" diye sadeleştirilmesi.
 - Doğrulama: kapılar + yerel yığında tarayıcıyla, gerçek handler'dan üretilen örnek akışla (İstanbul dilimi,
   geçmişte biten ekran aralığı). Gerçek modelle denenmedi.
+
+## 2026-12-04 — v0.10.2551 — Trace: kısmi trace'te başlık ve sayaçlar bütün trace'e göre; sohbette sunucu grafiği notu
+
+- **Başlık.** Kısmi açılan trace'te başlıktaki servis sayısı yalnız yüklü dilimin servislerini sayıyordu (prod:
+  "842617 · 3 services"). Artık bütün trace'ten: zaten çağrılan şerit sorgusuna kova başına
+  `groupUniqArray(64)(service_name)` eklendi, kümeler Go'da birleşir (ayrı sorgu yok; birleşim tavanı 500,
+  çarparsa "N+"). Sentetik 1 milyon span'de ek bedel ~4 MiB okuma / bellek, süre farkı gürültü içinde.
+- **Sekme sayacı.** Sayfalı kipte "5.000 / 842.617", gruplu kipte bütün trace'in toplamı.
+- **Gruplu kip.** Dilime özgü servis şeridi ve süzgeç / atlama çubuğu ("5 spans", en yavaş çağrı, kritik yol)
+  gizlenir; sayfalı kipe dönünce aynen gelir. Sayfalı kipte tek satır "servis payları, süzgeç ve kritik yol bu
+  dilime göre" notu.
+- **50.000 ve altındaki trace:** ekran ve istekler aynı (pinli).
+- **Sohbet.** `lfSplitCharts` kanıttaki SUNUCU grafik çitini sökerken modele "model burada grafik çizmeye
+  çalıştı" notunu bırakıyordu (model öyle bir şey yapmadı). Yerine tarafsız not: "Bu noktadaki grafik
+  kullanıcıya ayrıca gösteriliyor; grafik yazma." Modelin kendi yazdığı çit için eski not aynen.
+- Doğrulama: kapılar + yerel yığında tarayıcıyla (eşik 10 / N 5, 40 span / 5 servisli trace): başlık ClickHouse
+  sayımıyla aynı, sekme sayaçları iki kipte doğru, console 0.

@@ -61,7 +61,7 @@ import { traceHref } from '@/lib/traceHref';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useT, useLang } from '@/lib/i18n';
-import { partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY, canNavigatePartial, type TraceLoadFailure } from './trace/tracePartial'; // v0.10.2544
+import { traceHeaderServices, traceTabCounter, partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY, canNavigatePartial, type TraceLoadFailure } from './trace/tracePartial'; // v0.10.2544
 import { traceCursorCodec } from '@/lib/traceCursor'; // v0.10.2548 — ?tp= dilim imleci
 // v0.10.2548 — kısmi dev trace gezinmesi: yalnız kısmi trace'te mount edilir (tembel parça).
 const TracePartialNav = lazy(() => import('./trace/TracePartialNav'));
@@ -166,6 +166,15 @@ function TraceDetailInner() {
   const eventRows = useMemo(() => spanEventLogRows(spans ?? []), [spans]);
   // v0.10.913 — Metrics sekmesi etiketi: trace'in geçtiği pod sayısı (span'lardan).
   const tracePodCount = useMemo(() => tracePods(spans ?? []).length, [spans]);
+  // v0.10.2551 — kısmi (gezinilebilir) trace'te başlığın servis sayısı bütün
+  // trace'ten: şerit ucu zaten çağrılıyor (TracePartialNav ile aynı anahtar,
+  // tek istek). 50.000 altı trace'te kapalı.
+  const navTimeline = useQuery({
+    queryKey: ['trace-timeline', id],
+    queryFn: ({ signal }) => api.traceTimeline(id, signal),
+    staleTime: 60_000,
+    enabled: !!id && canNavigatePartial(partial),
+  });
 
   // v0.10.577 — gRPC per-message event'leri (SENT/RECEIVED) Logs sekmesinde
   // VARSAYILAN GİZLİ. Operatörün getirdiği trace'te 253 tanesi 11 gerçek log
@@ -545,6 +554,10 @@ function TraceDetailInner() {
   // v0.10.219 (D4 özet şeridi) — servis sayısı + hatalı span sayısı; ikisi de
   // yüklü span listesinden türer, ek istek yok.
   const svcCount = spans ? new Set(spans.map(s => s.serviceName)).size : 0;
+  // v0.10.2551 — başlık: kısmi trace'te bütün trace'in servis sayısı (tavanlıysa "N+").
+  const hdrSvc = traceHeaderServices(svcCount, canNavigatePartial(partial) ? navTimeline.data : undefined);
+  // Sekme sayacı: kısmi trace'te "5.000 / 842.617", gruplu kipte toplam; tam trace'te aynen.
+  const traceTabCount = traceTabCounter(spans?.length ?? 0, partial, serverGrouped, lang);
   const errSpans = hdrTotals.errSpans;
 
 
@@ -660,9 +673,9 @@ function TraceDetailInner() {
                 v0.10.1514 — büyük mono sayılar, kritik yol (kök duvar süresi) dahil. */}
             {spans && spans.length > 0 && (
               <TraceMeasures totalNs={totalNs}
-                criticalNs={criticalPath && criticalPath.spanCount > 0 ? criticalPath.rootWallNs : null}
+                criticalNs={!serverGrouped && criticalPath && criticalPath.spanCount > 0 ? criticalPath.rootWallNs : null}
                 criticalSpans={criticalPath?.spanCount ?? 0}
-                spanCount={hdrTotals.spanCount} svcCount={svcCount} startNs={root?.startTime} />
+                spanCount={hdrTotals.spanCount} svcCount={hdrSvc.n} svcCapped={hdrSvc.capped} startNs={root?.startTime} />
             )}
           </div>
           {spans && spans.length > 0 && (
@@ -811,7 +824,7 @@ function TraceDetailInner() {
                 .tab-strip pattern so it visually matches Settings,
                 Exceptions inbox, and Status Page admin tabs. */}
             <TabStrip ariaLabel={tr('traceD.tabsAria')} value={tab} onChange={setTab} style={{ marginBottom: 10 }} tabs={[
-              { key: 'trace', label: <>{tn('tab.trace')} <span style={{ color: 'var(--text3)', marginLeft: 4 }}>{spans.length}</span></> },
+              { key: 'trace', label: <>{tn('tab.trace')} <span style={{ color: 'var(--text3)', marginLeft: 4 }} data-testid="trace-tab-count">{traceTabCount}</span></> },
               // v0.8.407 — count covers ES logs + span-event rows once fetched;
               // before the lazy ES fetch a ● hints that the trace already
               // carries log-like span events (zero-cost signal — no ES query
@@ -835,16 +848,21 @@ function TraceDetailInner() {
                 <TraceHonesty spans={spans} source={source} capped={!serverGrouped && spanCap.capped} totalSpans={spanCap.total} />
                 <div ref={spanAreaRef} style={{ display: 'flex', alignItems: 'stretch', gap: 10, minHeight: 240 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <TraceServiceBreakdown spans={spans} services={analysis?.services}
-                      active={svcFocusInfo.ids.size > 0 ? svcFocus : null} onPick={pickSvcFocus} />
-                    <SpanFilterBar spans={spans} value={spanFilter} onChange={setSpanFilter}
+                    {/* v0.10.2551 — gruplu kipte dilime özgü şerit / süzgeç / atlama / kritik yol
+                        gizli (bütün trace'i anlatmıyorlar); sayfalı kipte hepsi aynen. */}
+                    {!serverGrouped && partial && canNavigatePartial(partial) && (
+                      <span className="cell-hint" data-testid="trace-slice-scope">{tr('traceD.slice.scope')}</span>
+                    )}
+                    {!serverGrouped && <TraceServiceBreakdown spans={spans} services={analysis?.services}
+                      active={svcFocusInfo.ids.size > 0 ? svcFocus : null} onPick={pickSvcFocus} />}
+                    {!serverGrouped && <SpanFilterBar spans={spans} value={spanFilter} onChange={setSpanFilter}
                       critCount={critSet?.size ?? 0}
                       critShow={showCritical} onCritShow={pickCritShow}
                       critFocus={critFocus} onCritFocus={pickCritFocus}
                       critOnly={critOnly} onCritOnly={critSegments ? setCritOnly : undefined}
                       repeatGroups={repeatGroups}
                       onRepeatChip={g => { setSpanFilter(g.name); setGroupSimilar(true); }}
-                      jumps={jumpTargets} onJump={jumpTo} />
+                      jumps={jumpTargets} onJump={jumpTo} />}
                     {serverGrouped && partial ? (
                       <Suspense fallback={<Spinner />}>
                         <TraceGroupedWaterfall traceId={id} partial={partial} onGroupOff={() => setGroupSimilar(false)}

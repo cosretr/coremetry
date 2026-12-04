@@ -52,6 +52,21 @@ export function bucketInPage(bucketStartNs: number, bucketNs: number, page?: { s
   return bucketStartNs <= page.endNs && bucketStartNs + bucketNs > page.startNs;
 }
 
+/** v0.10.2551 — başlığın servis sayısı: kısmi trace'te şeridin bütün-trace
+ *  sayısı (tavanlıysa capped → "N+"); yoksa yüklü listeden (bugünkü). */
+export function traceHeaderServices(local: number, tl?: { services?: number; servicesCapped?: boolean }): { n: number; capped: boolean } {
+  if (!tl || !tl.services) return { n: local, capped: false };
+  return { n: tl.services, capped: !!tl.servicesCapped };
+}
+
+/** v0.10.2551 — "Trace" sekme sayacı. Tam trace: yüklü span sayısı (bugünkü,
+ *  ham sayı). Kısmi: "5.000 / 842.617"; gruplu kipte bütün trace (toplam). */
+export function traceTabCounter(loaded: number, p: TraceDetailPartial | undefined, grouped: boolean, lang: Lang): string {
+  if (!p || p.total <= 0) return String(loaded);
+  if (grouped) return count(p.total, lang);
+  return `${count(loaded, lang)} / ${count(p.total, lang)}`;
+}
+
 /** v0.10.2549 — gruplu şelale çubuğu: grubun [ilk başlangıç, son bitiş]
  *  aralığı trace ölçeğinde 0..1000 birim (SVG viewBox); en az 2 birim görünür. */
 export function groupBar(g: { firstNs: number; lastEndNs: number }, scale: { startNs: number; endNs: number }): { x: number; w: number } {

@@ -582,6 +582,7 @@ export const EN: Record<string, string> = {
   'traceD.loadFailedTooLarge': 'Failed to load trace: the trace is too large',
   'traceD.partial.banner': 'This trace has {total} spans; showing the first {n} spans by time plus error spans.',
   'traceD.partial.bannerNoTotal': 'This trace could not be read in full; showing the first {n} spans by time plus error spans.',
+  'traceD.slice.scope': 'Service shares, filter and critical path reflect this slice',
   'traceD.groups.banner': 'This trace has {total} spans; all of them shown in {g} groups.',
   'traceD.groups.bannerNoGroups': 'This trace has {total} spans; all of them shown grouped.',
   'traceD.groups.title': 'Whole trace · grouped',

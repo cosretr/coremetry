@@ -70,7 +70,7 @@ func (s *Server) getTraceTimeline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = withServerTiming(r)
-	s.serveCached(w, r, "trace-timeline:v1:"+id, traceNavTTL, func(ctx context.Context) (any, error) {
+	s.serveCached(w, r, "trace-timeline:v2:"+id, traceNavTTL, func(ctx context.Context) (any, error) {
 		tl, err := s.store.TraceTimeline(ctx, id)
 		return tl, traceNavErr(err)
 	})

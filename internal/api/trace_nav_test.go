@@ -63,7 +63,7 @@ func TestTraceNavRoutesRegistered(t *testing.T) {
 	}
 	src := string(b)
 	for _, want := range []string{`/api/traces/{id}/timeline", s.getTraceTimeline)`, `/api/traces/{id}/steps", s.getTraceSteps)`,
-		`/api/traces/{id}/steps/samples", s.getTraceStepSamples)`, `"trace-timeline:v1:"+id`, `"trace-steps:v1:"+id`, "withServerTiming(r)"} {
+		`/api/traces/{id}/steps/samples", s.getTraceStepSamples)`, `"trace-timeline:v2:"+id`, `"trace-steps:v1:"+id`, "withServerTiming(r)"} {
 		if !strings.Contains(src, want) {
 			t.Errorf("trace_nav.go %q taşımalı", want)
 		}

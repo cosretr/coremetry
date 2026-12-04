@@ -616,8 +616,14 @@ func lfSplitCharts(evidence string) (text string, charts []string) {
 		}
 	})
 	text, _ = stripModelChartFences(evidence)
+	// v0.10.2551 — bu çitleri MODEL değil sunucu yazdı; stripModelChartFences'in "model burada grafik
+	// çizmeye çalıştı" notu modele kendi yapmadığı bir şeyi söylüyordu. Yerine tarafsız bir not.
+	text = strings.ReplaceAll(text, modelChartFenceNoteTR, lfServerChartNoteTR)
 	return text, charts
 }
+
+// lfServerChartNoteTR — kanıttan sökülen SUNUCU grafiğinin yerine modele giden not.
+const lfServerChartNoteTR = "(Bu noktadaki grafik kullanıcıya ayrıca gösteriliyor; grafik yazma.)"
 
 func lfNoEmit(string, any) {}
 

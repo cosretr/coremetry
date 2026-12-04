@@ -4253,7 +4253,9 @@ export interface TracePage { from: number; to: number; startNs: number; endNs: n
 
 /** v0.10.2548 — GET /api/traces/{id}/timeline (Go chstore.TraceTimeline). */
 export interface TraceTimelineBucket { startNs: number; spans: number; errors: number }
-export interface TraceTimeline { startNs: number; endNs: number; bucketNs: number; total: number; errors: number; buckets: TraceTimelineBucket[] }
+export interface TraceTimeline { startNs: number; endNs: number; bucketNs: number; total: number; errors: number; buckets: TraceTimelineBucket[];
+  /** v0.10.2551 — bütün trace'in servis sayısı; servicesCapped → alt sınır. */
+  services?: number; servicesCapped?: boolean }
 
 /** v0.10.2548 — GET /api/traces/{id}/steps (Go chstore.TraceSteps). */
 export interface TraceStep { service: string; name: string; calls: number; totalNs: number; avgNs: number; p95Ns: number; maxNs: number; errors: number }

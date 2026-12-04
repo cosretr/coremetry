@@ -21,17 +21,19 @@ function Num({ text }: { text: string }) {
   return <>{n}{u && <span className="trace-measures__unit"> {u}</span>}</>;
 }
 
-export function TraceMeasures({ totalNs, criticalNs, criticalSpans, spanCount, svcCount, startNs }: {
+export function TraceMeasures({ totalNs, criticalNs, criticalSpans, spanCount, svcCount, svcCapped, startNs }: {
   totalNs: number;
   /** Kritik yolun kök duvar süresi; yol yoksa null. */
   criticalNs: number | null;
   criticalSpans: number;
   spanCount: number;
   svcCount: number;
+  /** v0.10.2551 — servis sayısı alt sınır (kısmi trace'te tavana çarptı) → "N+". */
+  svcCapped?: boolean;
   startNs: number | undefined;
 }) {
   const tr = useT();
-  const svcLabel = tr(svcCount === 1 ? 'trace.hdr.serviceOne' : 'trace.hdr.serviceMany').replace('{n}', String(svcCount));
+  const svcLabel = tr(svcCount === 1 ? 'trace.hdr.serviceOne' : 'trace.hdr.serviceMany').replace('{n}', svcCapped ? `${svcCount}+` : String(svcCount));
   return (
     <dl className="trace-measures" aria-label={tr('trace.hdr.measures')} data-testid="trace-measures">
       <div className="trace-measures__item">

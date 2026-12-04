@@ -1,6 +1,7 @@
 package chstore
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -160,5 +161,32 @@ func TestTraceNavSQLPins(t *testing.T) {
 	}
 	if !strings.Contains(all["steps"], "group_by_overflow_mode = 'any'") || !strings.Contains(all["steps"], "LIMIT 100\n") {
 		t.Error("grup tavanı")
+	}
+}
+
+// v0.10.2551 — başlığın servis sayısı: kova kümelerinin birleşimi + tavan.
+func TestMergeTimelineServices(t *testing.T) {
+	if n, c := mergeTimelineServices([][]string{{"a", "b"}, {"b", "c"}, nil}); n != 3 || c {
+		t.Errorf("birleşim %d %v", n, c)
+	}
+	full := make([]string, traceTimelineSvcPerBucket)
+	for i := range full {
+		full[i] = fmt.Sprint("s", i)
+	}
+	if n, c := mergeTimelineServices([][]string{full}); n != traceTimelineSvcPerBucket || !c {
+		t.Errorf("kova tavanı → alt sınır: %d %v", n, c)
+	}
+	many := make([][]string, 20)
+	for i := range many {
+		many[i] = make([]string, 40)
+		for j := range many[i] {
+			many[i][j] = fmt.Sprint(i, "-", j)
+		}
+	}
+	if n, c := mergeTimelineServices(many); n != traceTimelineSvcMax || !c {
+		t.Errorf("birleşim tavanı: %d %v", n, c)
+	}
+	if !strings.Contains((&Store{}).traceTimelineSQL(), "groupUniqArray(64)(service_name)") {
+		t.Error("şerit sorgusu kova başına sınırlı servis kümesi")
 	}
 }

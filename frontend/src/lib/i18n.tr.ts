@@ -616,6 +616,7 @@ export const TR: Record<string, string> = {
   'traceD.loadFailedTooLarge': 'Trace yüklenemedi: trace çok büyük',
   'traceD.partial.banner': 'Bu trace {total} span içeriyor; zamana göre ilk {n} span ve hata span\'leri gösteriliyor.',
   'traceD.partial.bannerNoTotal': 'Bu trace tam okunamadı; zamana göre ilk {n} span ve hata span\'leri gösteriliyor.',
+  'traceD.slice.scope': 'Servis payları, süzgeç ve kritik yol bu dilime göre',
   'traceD.groups.banner': 'Bu trace {total} span içeriyor; tümü {g} grupta gösteriliyor.',
   'traceD.groups.bannerNoGroups': 'Bu trace {total} span içeriyor; tümü gruplu gösteriliyor.',
   'traceD.groups.title': 'Tüm trace · gruplu',
