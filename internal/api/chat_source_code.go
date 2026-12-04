@@ -301,6 +301,12 @@ func (s *Server) readScopedSource(ctx context.Context, req mcptools.SourceCodeRe
 // düşülmez, yanlış depodan kod okunmaz) → ResolveRepo. Ağ yok. miss doluysa
 // depo yok (catalog_error | repo_unresolved) ve why gerekçe.
 func (s *Server) sourceRepoFor(ctx context.Context, svc string) (devops.RepoResolution, devops.SourceOutcome, string) {
+	// v0.10.2542 — kod turunun sunucu-çözümlü hedefi (chat_code_target.go):
+	// kod araması adayında depo + proje doğrudan (pin / konvansiyon yok).
+	tgt := codeTargetFor(ctx, svc)
+	if tgt != nil && tgt.Repo != "" && tgt.Service == "" {
+		return codeTargetResolution(tgt, devops.RepoResolution{}), "", ""
+	}
 	pin := ""
 	if s.store != nil {
 		md, err := s.store.GetServiceMetadataStrict(ctx, svc)
@@ -322,7 +328,7 @@ func (s *Server) sourceRepoFor(ctx context.Context, svc string) (devops.RepoReso
 		}
 		return res, devops.SourceRepoUnresolved, reason
 	}
-	return res, "", ""
+	return codeTargetResolution(tgt, res), "", "" // v0.10.2542 — seçilen proje (yalnız bu konuşma)
 }
 
 // traceServiceNames — SAF: span'lerdeki servis adları (tekil, sıralı).

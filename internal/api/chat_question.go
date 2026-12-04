@@ -29,6 +29,8 @@ type questionPayload struct {
 	// Subject — v0.10.2540: kartın öznesi (code_offer: servis adı); önyüz
 	// katalog metnindeki {service} yer tutucusunu bununla doldurur.
 	Subject string `json:"subject,omitempty"`
+	// More — v0.10.2542 (code_target): kartta gösterilmeyen aday sayısı.
+	More int `json:"more,omitempty"`
 }
 
 // clarifyQuestion — SAF (v0.10.2102, D2): bekleyen soru türünün kartı. text

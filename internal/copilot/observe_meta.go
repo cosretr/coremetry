@@ -106,6 +106,7 @@ var promptVersionRegistry = map[string]string{
 	"chatToolResultFenceAddendum":        chatToolResultFenceAddendum,        // v0.10.2494 — C7 araç sonucu çiti (ayarla)
 	"sourceCodeChatAddendum":             sourceCodeChatAddendum,
 	"codeTurnAddendum":                   codeTurnAddendum,        // v0.10.1461 — R2 kod turu
+	"codeReviewAddendum":                 codeReviewAddendum,      // v0.10.2542 — kod turunda hata bulma
 	"codeResolveChatAddendum":            codeResolveChatAddendum, // v0.10.1210
 	"codeSearchChatAddendum":             codeSearchChatAddendum,  // v0.10.1210     // v0.10.1050 — read_source_code sunulunca
 	"wikiChatAddendum":                   wikiChatAddendum,        // v0.10.1122 — search_wiki / read_wiki_page sunulunca

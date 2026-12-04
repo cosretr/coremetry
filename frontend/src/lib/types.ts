@@ -9525,7 +9525,7 @@ export interface CosreEndpointPick {
 }
 
 /** v0.10.2102 — data-question kind kapalı kümesi (Go uistream.QuestionKinds). */
-export type CosreQuestionKind = 'source' | 'doc_or_entity' | 'trace_synth' | 'entity_pick' | 'slot' | 'code_offer'; // v0.10.2139 entity_pick; v0.10.2332 slot; v0.10.2540 code_offer
+export type CosreQuestionKind = 'source' | 'doc_or_entity' | 'trace_synth' | 'entity_pick' | 'slot' | 'code_offer' | 'code_target'; // v0.10.2139 entity_pick; v0.10.2332 slot; v0.10.2540 code_offer; v0.10.2542 code_target
 
 /** v0.10.2102 — CoSRE v2 kapalı netleştirme sorusu (data-question; api chat_question.go).
  *  text = akıştaki düz metin sorunun aynısı; options ≤3, id = sunucunun cevap sınıfı. */
@@ -9538,6 +9538,8 @@ export interface CosreQuestion {
   chosen?: string;
   /** v0.10.2540 — kartın öznesi (code_offer: servis adı; katalogdaki {service}). */
   subject?: string;
+  /** v0.10.2542 — code_target: kartta gösterilmeyen aday sayısı ("+N daha"). */
+  more?: number;
 }
 
 /** v0.10.2101 — CoSRE v2 kısa özet + link kartı: data-links'in opsiyonel

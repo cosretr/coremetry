@@ -90,11 +90,15 @@ type verifyClaim struct {
 
 // verifyEvidence — turun kanıtı (çağıran toplar).
 type verifyEvidence struct {
-	Texts   []string    // araç argümanı + TAM çıktı, guided kanıt bloğu, önsözler, operatör metni
-	Numbers []float64   // ek sayılar: defter değerleri, pencere saniyesi
-	Names   []string    // durum adları (servis, operasyon, trace …)
-	Times   []time.Time // pencere başı / sonu, turun anı
-	Loc     *time.Location
+	Texts   []string  // araç argümanı + TAM çıktı, guided kanıt bloğu, önsözler, operatör metni
+	Numbers []float64 // ek sayılar: defter değerleri, pencere saniyesi
+	Names   []string  // durum adları (servis, operasyon, trace …)
+	// QuoteTexts — v0.10.2542: YALNIZ alıntı denetiminin kanıtı (okunan kodun
+	// satırları); sayı ve ad denetimine girmez (koddaki sabit uydurulmuş bir
+	// sayıyı temellendirmesin).
+	QuoteTexts []string
+	Times      []time.Time // pencere başı / sonu, turun anı
+	Loc        *time.Location
 }
 
 // verifyCounts — tür başına sayaç.

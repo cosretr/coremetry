@@ -16731,3 +16731,33 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   tutamaz; pod'un neden Redis'e ulaşamadığına bakılmalı.
 - Sınır: Redis'siz bir pod öbür pod'ların kullanıcılarını hiçbir yoldan bilemez; o pod'a düşen istek yine eksik
   sayı gösterir, ama artık log bunu söyler.
+
+## 2026-12-04 — v0.10.2542 — CoSRE kod turu: endpoint'ten depo, depo seçim kartı, kod hatası bulma
+
+- **Operatör isteği (2026-12-04):** "Kodda yapılan hataları da bulabilsin; gerekirse servis ismi yerine REST
+  endpoint method adresinden de bulsun; birden fazla repo çıkarsa kullanıcıya hangi repoya bakması gerektiğini
+  sorabilir."
+- **Endpoint'ten depo.** Yalnız açık kod turunda (Kod hapı ya da teklif onayı) ve yalnız kullanıcının KENDİ
+  son mesajındaki endpoint'ten (metot + yol). Sunucu çözer: önce telemetri (operasyon kataloğu, şablon
+  eşleşmesi), orada yoksa ve kod araması açıksa yolun literal öneki organizasyon kod aramasıyla. Tek aday kod
+  kapsamına girer. **Kapsamın genişlediği tek yol budur**; model metni, araç sonucu ve log satırındaki endpoint
+  ya da servis adı kapsam açmaz (enjeksiyon pini). Model yine depo adı seçemez.
+- **Seçim kartı.** Birden çok aday (aynı yolu sunan servisler, kod aramasında birkaç depo, ya da aynı adlı
+  deponun birden çok projede olması) → "Hangi depoya bakayım?" kartı, en çok 4 seçenek. Seçim sunucudaki
+  bekleyen soruya ve sunucunun kapalı seçenek kümesine bağlıdır, konuşmada hatırlanır (en çok 8), katalog
+  pinine yazılmaz. Baskın servis kendiliğinden seçilmez (geçit / BFF tuzağı); ekran servisi adaylardaysa
+  sorulmadan o seçilir.
+- **Kod hatası bulma.** Kod turu istemine 539 baytlık ek: yalnız bu turda okunan satırlarda yutulan exception,
+  eksik zaman aşımı / retry, null kontrolü, yanlış durum kodu, kapatılmayan kaynak, döngü içinde uzak çağrı,
+  yanlış log seviyesi aranır; her bulgu "Olası hata — dosya:satır: alıntı; ne yanlış; neden; öneri"
+  biçimindedir; bulgu yoksa öyle yazılır. Kod turu yokken istem bayt aynı.
+- **Doğrulayıcı.** Okunan kod satırları alıntı kanıtına, okunan pencerenin satır numaraları sayı kanıtına girer:
+  pencere içindeki dosya:satır ve birebir alıntı geçer, pencere dışı satır ve okunmamış "alıntı" işaretlenir.
+  Öncesinde doğru kod alıntısı da "bu turun verisinde bulunamadı" diye işaretleniyordu. Bilinen dar gevşeme:
+  pencere aralığındaki uydurma bir tamsayı da sayı kanıtı sayılabilir.
+- **Kapatma:** ayrı anahtar yok. `codeOffer` yalnız teklifi kapatır; hapı kendi açan kullanıcıda endpoint
+  çözümü ve kart çalışır.
+- **Sohbet dili.** Composer'daki "Kod" hapı da sohbetin sabit diline (Türkçe) bağlandı; arayüz dili EN iken
+  "Code" yazıyordu (operatör: CoSRE Türkçe konuşsun).
+- Doğrulama: kapılar + tarayıcıda seçim kartı ve "Olası hata" cevabı, gerçek handler'ın ürettiği örnek akışla
+  (iki tema). Gerçek modelle ve gerçek DevOps ile denenmedi; küçük modelin bulgu kalitesi ölçülmedi.

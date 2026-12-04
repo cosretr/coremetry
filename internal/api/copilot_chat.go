@@ -450,6 +450,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// ile yeniden yürütür. Onaylı konuşmanın her turu hap açık gibi koşar —
 	// karar yine decideCodeTurn'den geçer (yeni gevşek yol yok).
 	if evm == nil && !apCont.on {
+		s.chatCodeTargetReply(ctx, emit, &req, cst) // v0.10.2542 — "Hangi depoya bakayım?" seçimi (chat_code_target.go)
 		if cr := s.chatCodeOfferReply(ctx, emit, &req, cst); cr.handled {
 			cspan.tier("clarify", true)
 			emit("done", map[string]bool{"ok": true})
@@ -997,6 +998,22 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			noteCodeRead(cst, emit) // v0.10.1465 — kod turu konuşmayı yapışkan yapar
 		}
 	}
+	// v0.10.2542 — kod turunun hedefi (chat_code_target.go): kullanıcının
+	// sorusundaki endpoint → servis / depo; birden çok aday ya da proje → LLM'siz
+	// soru kartı. Hap kapalıyken / panel takibinde hiç koşmaz.
+	var codeTgt *codeTarget
+	if ct.On && !isTraceFollowUp {
+		tt := s.chatCodeTargetTier(ctx, emit, &req, cst)
+		if tt.Asked {
+			cspan.tier("clarify", true)
+			emit("done", map[string]bool{"ok": true})
+			return
+		}
+		if tt.Target != nil {
+			codeTgt = tt.Target
+			ctx = withCodeTarget(ctx, *codeTgt)
+		}
+	}
 	psplit := s.planProfileSplit(ctx, &req, evm, cst.ctx, dm.On, isTraceFollowUp, ct.On, rtPlan != nil || req.Context.Explain != "") // v0.10.2365 — S6 (chat_profile_split.go); eşleme yoksa nil
 	ctx = withProfileSplit(ctx, psplit)
 	toolset := s.copilot.ToolsetFor(ctx)
@@ -1390,6 +1407,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		traceFollowUpPromptTR(traceFU, req.Context.Explain) + // v0.10.948 — boşsa ""
 		chatSourceCodePromptTR(tools) + // v0.10.1050 — read_source_code sunulmuyorsa ""
 		chatCodeTurnPromptTR(ct.On && hasTool(tools, mcptools.SourceCodeToolName)) + // v0.10.1461 — kod turu yoksa ""
+		codeTargetPromptTR(codeTargetIf(ct.On && hasTool(tools, mcptools.SourceCodeToolName), codeTgt)) + // v0.10.2542 — hedef yoksa ""
 		chatWikiPromptTR(tools) + // v0.10.1122 — wiki araçları sunulmuyorsa ""
 		chatCodeResolvePromptTR(tools) + // v0.10.1210 — iş kodu / kod arama eki
 		opPre.exceptionsPromptTR() + // v0.10.1331 — operasyonun Exceptions grubu yoksa ""
@@ -1491,7 +1509,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		}
 		// v0.10.1461 (R2) — tohum: ekrandaki servis (istek / sayfa bağlamı) +
 		// turun audit satırı (kod yok; araç çağrıları ayrıca mcp.tool.call).
-		seeds := codeTurnSeeds(screenCtx.Service, toolScope.Service)
+		seeds := codeTurnSeeds(screenCtx.Service, toolScope.Service, codeTargetKeyOf(codeTgt)) // v0.10.2542 — endpoint'ten çözülen hedef
 		rs.add(seeds...)
 		extServers, extDropped := s.externalToolsCached()
 		s.audit(r, "copilot.code_turn", "chat", exchangeID,

@@ -440,7 +440,8 @@ func TestCodeTurnPromptDiffIsOnlyAddenda(t *testing.T) {
 		return llmSystem(llm.calls()[0])
 	}
 	off, on := run(false), run(true)
-	add := copilot.SourceCodeChatAddendum() + "\n\n" + copilot.RepoOverviewAddendum() + "\n\n" + copilot.CodeTurnAddendum() + "\n\n"
+	add := copilot.SourceCodeChatAddendum() + "\n\n" + copilot.RepoOverviewAddendum() + "\n\n" + copilot.CodeTurnAddendum() + "\n\n" +
+		copilot.CodeReviewAddendum() + "\n\n" // v0.10.2542 — hata bulma eki
 	if strings.Count(on, add) != 1 || strings.Replace(on, add, "", 1) != off {
 		t.Fatal("hap açıkken sistem mesajındaki TEK fark üç ek olmalı (bayt kimliği)")
 	}

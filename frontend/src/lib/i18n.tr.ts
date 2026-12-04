@@ -1354,6 +1354,10 @@ export const TR: Record<string, string> = {
   'cosre.codeOffer.detail': '{service} deposunu okurum; bu konuşma yerel modelde kalır',
   'cosre.codeOffer.yes': 'Evet, incele',
   'cosre.codeOffer.no': 'Hayır',
+  // v0.10.2542 — kod hedefi seçimi (api chat_code_target.go; QuestionCard code_target)
+  'cosre.codeTarget.title': 'Hangi depoya bakayım?',
+  'cosre.codeTarget.detail': '{subject} için aday depolar',
+  'cosre.codeTarget.more': '+{n} daha — soruyu daraltabilirsin',
   'cosre.cap.aria':             'CoSRE neler yapabilir',
   'cosre.cap.tryHint':          'Kutuya örnek bir soru yazar — düzenleyip gönder',
   // v0.10.1368 (operatör: "wiki cache refresh nasıl yapılır var ama düzgün çalışmıyor") — örnek

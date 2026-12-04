@@ -45,3 +45,24 @@ export function codeOfferText(q: CosreQuestion, lang: Lang): CodeOfferText | nul
   const [title, detail, yes, no] = vals;
   return { title, detail: detail.split('{service}').join(q.subject), labels: { yes, no } };
 }
+
+/** v0.10.2542 — kod hedefi seçiminin (code_target) başlığı ve açıklaması. */
+export interface CodeTargetText {
+  title: string;
+  detail: string;
+  /** "+N daha" satırı; gösterilmeyen aday yoksa ''. */
+  more: string;
+}
+
+/** SAF: code_target kartının metni katalogdan (`cosre.codeTarget.*`; "{subject}"
+ *  endpoint ya da depo). Seçenek etiketleri ad (servis / proje / depo) olduğundan
+ *  çevrilmez. Başka tür, öznesiz kart ya da yüklenmemiş katalog → null. */
+export function codeTargetText(q: CosreQuestion, lang: Lang): CodeTargetText | null {
+  if (q.kind !== 'code_target' || !q.subject) return null;
+  const keys = ['title', 'detail', 'more'].map(k => `cosre.codeTarget.${k}`);
+  const vals = keys.map(k => t(k, lang));
+  if (vals.some((v, i) => v === keys[i])) return null;
+  const [title, detail, more] = vals;
+  return { title, detail: detail.split('{subject}').join(q.subject),
+    more: q.more && q.more > 0 ? more.split('{n}').join(String(q.more)) : '' };
+}

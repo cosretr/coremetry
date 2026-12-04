@@ -67,6 +67,9 @@ type chatPendingAsk struct {
 	// Options — v0.10.2332 slot sorusunun seçenekleri (≤4; cevap bunlara doğrulanır).
 	// v0.10.2381 — kaynak sorusunda SUNULAN kaynak türleri (pendingSourceOptions).
 	Options []string `json:"options,omitempty"`
+	// Targets — v0.10.2542 (chat_code_target.go): code_target sorusunun
+	// adayları, Options ile aynı sırada (kimlik t1…tN → aday).
+	Targets []codeTarget `json:"targets,omitempty"`
 }
 
 // pendingAskValid — SAF: soru tanınan türde, öznesi dolu ve TTL içinde mi.
@@ -82,6 +85,10 @@ func pendingAskValid(p *chatPendingAsk, now time.Time) bool {
 		}
 	case pendingKindTraceSynth:
 		if strings.TrimSpace(p.TraceID) == "" || strings.TrimSpace(p.Fingerprint) == "" {
+			return false
+		}
+	case pendingKindCodeTarget: // v0.10.2542 (chat_code_target.go) — özgün soru + kapalı aday kümesi
+		if strings.TrimSpace(p.Question) == "" || len(p.Options) < 2 || len(p.Options) > codeTargetOptionsMax || len(p.Targets) != len(p.Options) {
 			return false
 		}
 	case pendingKindCodeOffer: // v0.10.2540 (chat_code_offer.go) — özgün soru + servis

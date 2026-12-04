@@ -1,0 +1,32 @@
+data: {"messageId":"<messageId>","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"dynamic":true,"toolCallId":"s1","toolName":"operation_catalog","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"argsText":"{\"tokens\":[\"/api/orders/{id}/cancel\",\"/api/orders/\"]}"},"toolCallId":"s1","toolName":"operation_catalog","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":6,"ok":true,"preview":"2 aday","truncated":false},"toolCallId":"s1","type":"tool-output-available"}
+
+data: {"data":{"bytes":6,"kind":"text","ok":true,"text":"2 aday","tool":"operation_catalog"},"id":"s1","type":"data-tool-result"}
+
+data: {"data":{"i":2,"label":"Kod okuma: default"},"id":"s2","type":"data-step"}
+
+data: {"data":{"locked":true},"id":"code-lock","type":"data-code-lock"}
+
+data: {"id":"t1","type":"text-start"}
+
+data: {"delta":"POST /api/orders/{id}/cancel için 2 aday buldum.","id":"t1","type":"text-delta"}
+
+data: {"id":"t1","type":"text-end"}
+
+data: {"messageMetadata":{"allowedLinks":[],"turnId":"<turnId>"},"type":"message-metadata"}
+
+data: {"data":{"allowFree":true,"kind":"code_target","options":[{"id":"t1","label":"edge-gateway"},{"id":"t2","label":"orders-api"}],"subject":"POST /api/orders/{id}/cancel","text":"POST /api/orders/{id}/cancel için 2 aday buldum; hangi depoya bakayım?"},"id":"question","type":"data-question"}
+
+data: {"type":"finish-step"}
+
+data: {"finishReason":"stop","type":"finish"}
+
+data: [DONE]
+

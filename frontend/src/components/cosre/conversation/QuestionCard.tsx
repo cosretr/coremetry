@@ -13,7 +13,7 @@ import '@/styles/cosreChat.css';
 import { Button } from '@/components/shadcn/button';
 import type { CosreQuestion } from '@/lib/types';
 import { COSRE_V2_STRINGS as T } from './strings';
-import { codeOfferText } from './question';
+import { codeOfferText, codeTargetText } from './question';
 
 export interface QuestionCardProps {
   question: CosreQuestion;
@@ -28,6 +28,8 @@ export function QuestionCard({ question, onAnswer, chosen }: QuestionCardProps) 
   // Sohbet yüzeyinin dili sabit (COSRE_LANG): kart, çevresindeki adım ve düğme metinleriyle aynı
   // dilde çizilir; arayüz dili burada okunmaz.
   const offer = codeOfferText(question, COSRE_LANG);
+  // v0.10.2542 — code_target ("Hangi depoya bakayım?"): başlık + özne + "+N daha".
+  const target = codeTargetText(question, COSRE_LANG);
   return (
     <div className="cm-msg cm-msg--ai" data-cosre-question={question.kind}>
       {question.kind === 'code_offer' && (
@@ -36,7 +38,14 @@ export function QuestionCard({ question, onAnswer, chosen }: QuestionCardProps) 
           {offer && <span className="block text-xs text-muted-foreground">{offer.detail}</span>}
         </div>
       )}
-      <div className="flex flex-wrap gap-2" role="group" aria-label={offer?.title ?? question.text}>
+      {question.kind === 'code_target' && (
+        <div className="mb-2">
+          <span className="block font-medium">{target?.title ?? question.text}</span>
+          {target && <span className="block text-xs text-muted-foreground">{target.detail}</span>}
+          {target?.more && <span className="block text-xs text-muted-foreground" data-question-more="">{target.more}</span>}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2" role="group" aria-label={offer?.title ?? target?.title ?? question.text}>
         {question.options.map(o => {
           const picked = chosen === o.id;
           const label = offer?.labels[o.id] ?? o.label;

@@ -48,6 +48,9 @@ func (s *Server) searchServiceCode(ctx context.Context, service, query string, l
 		pin = p
 	}
 	res := devops.ResolveRepo(service, pin, s.devops.ResolveConfig())
+	if t := codeTargetFor(ctx, service); t != nil { // v0.10.2542 — kod turunun sunucu-çözümlü hedefi
+		res = codeTargetResolution(t, res)
+	}
 	out.Repo, out.RepoSource = res.Repo, res.Source
 	if res.Repo == "" {
 		out.Outcome, out.Hint = "no_repo", strings.TrimSpace("servisin deposu çözülemedi: "+res.Reason)

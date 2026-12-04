@@ -39,6 +39,8 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/cosrelearn"
+	"github.com/cilcenk/coremetry/internal/devops"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/selfobs"
 )
 
@@ -54,17 +56,19 @@ const (
 
 // answerVerifyTurn — bir turun doğrulayıcı toplayıcısı; nil = kapalı (yöntemler nil-güvenli).
 type answerVerifyTurn struct {
-	mu        sync.Mutex
-	loc       *time.Location
-	catalog   []string
-	texts     []string
-	size      int
-	truncated bool
-	numbers   []float64
-	names     []string
-	times     []time.Time
-	tier      string
-	answer    string
+	mu      sync.Mutex
+	loc     *time.Location
+	catalog []string
+	texts   []string
+	// quoteTexts — v0.10.2542: okunan kodun satırları (yalnız alıntı denetimi).
+	quoteTexts []string
+	size       int
+	truncated  bool
+	numbers    []float64
+	names      []string
+	times      []time.Time
+	tier       string
+	answer     string
 	// v0.10.2339 (E2) — zorla kipi: taslak cümlesinin ek kanıtı (guided kanıt
 	// bloğu anlatımdan ÖNCE; kayıt kanıtına girmez), dikişin kararı ve
 	// yeniden üretim öncesi sonuç (sinyal için).
@@ -224,6 +228,7 @@ func (v *answerVerifyTurn) addTool(name string, args json.RawMessage, content st
 		return
 	}
 	v.addText(string(args), chatFollowUpEvidence(name, content))
+	v.addCodeEvidence(name, content)
 	v.noteSources(negSourcesOf(name, content, false))
 }
 
@@ -270,6 +275,7 @@ func (v *answerVerifyTurn) addConversation(conv []copilot.ChatMessage) {
 		for _, tr := range m.ToolResults {
 			if !tr.IsError {
 				v.addText(chatFollowUpEvidence(tr.Name, tr.Content))
+				v.addCodeEvidence(tr.Name, tr.Content) // v0.10.2542
 			}
 			v.noteSources(negSourcesOf(tr.Name, tr.Content, tr.IsError)) // v0.10.2535 — hata sonucu da (kaynak erişilemedi)
 		}
@@ -341,7 +347,7 @@ func (v *answerVerifyTurn) draftPasses(tier, sentence string) bool {
 	v.mu.Lock()
 	ev := verifyEvidence{Texts: append(append([]string(nil), v.texts...), v.draft...),
 		Numbers: append([]float64(nil), v.numbers...), Names: append([]string(nil), v.names...),
-		Times: append([]time.Time(nil), v.times...), Loc: v.loc}
+		Times: append([]time.Time(nil), v.times...), Loc: v.loc, QuoteTexts: append([]string(nil), v.quoteTexts...)}
 	catalog := v.catalog
 	v.mu.Unlock()
 	for _, c := range verifyAnswer(tier, sentence, ev, catalog).Claims {
@@ -414,7 +420,7 @@ func (v *answerVerifyTurn) run() (verifyResult, bool) {
 	if v.tier == "" || strings.TrimSpace(v.answer) == "" {
 		return verifyResult{}, false
 	}
-	ev := verifyEvidence{Texts: v.texts, Numbers: v.numbers, Names: v.names, Times: v.times, Loc: v.loc}
+	ev := verifyEvidence{Texts: v.texts, Numbers: v.numbers, Names: v.names, Times: v.times, Loc: v.loc, QuoteTexts: v.quoteTexts}
 	return verifyAnswer(v.tier, v.answer, ev, v.catalog), true
 }
 
@@ -533,4 +539,26 @@ func (v *answerVerifyTurn) finish() (verifyOutcome, bool) {
 	c += links.compact()          // v0.10.2535 — " links=denetlenen/değişen/sökülen/çıplak"; denetlenen yoksa ""
 	c += v.negVerdict().compact() // v0.10.2535 — " neg=ok" | " neg=flag:<tür>:<neden>"; iddia yoksa ""
 	return verifyOutcome{Compact: c, Result: r, Truncated: tr, First: first}, true
+}
+
+// addCodeEvidence — v0.10.2542: read_source_code'un başarılı sonucu → okunan
+// satırlar YALNIZ alıntı kanıtına, pencerenin satır numaraları sayı kanıtına
+// (dosya:satır referansı pencere içindeyse doğrulanır, dışındaysa işaretlenir).
+// Koddaki sabitler sayı kanıtı OLMAZ.
+func (v *answerVerifyTurn) addCodeEvidence(name, content string) {
+	if v == nil || name != mcptools.SourceCodeToolName {
+		return
+	}
+	code, from, to := mcptools.SourceCodeVerifyEvidence(content)
+	if code == "" {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.quoteTexts = append(v.quoteTexts, code)
+	if from > 0 && to >= from && to-from <= 2*devops.SourceContextMax {
+		for n := from; n <= to; n++ {
+			v.numbers = append(v.numbers, float64(n))
+		}
+	}
 }

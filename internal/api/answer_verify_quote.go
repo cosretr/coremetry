@@ -173,5 +173,9 @@ func verifyNormEvidence(ev verifyEvidence) string {
 		b.WriteString(n)
 		b.WriteByte('\n')
 	}
+	for _, q := range ev.QuoteTexts { // v0.10.2542 — okunan kod (yalnız alıntı)
+		b.WriteString(q)
+		b.WriteByte('\n')
+	}
 	return quoteNorm(b.String())
 }

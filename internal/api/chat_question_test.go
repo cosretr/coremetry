@@ -51,7 +51,7 @@ func TestQuestionEventIsV2Only(t *testing.T) {
 }
 
 func TestQuestionKindsClosedSet(t *testing.T) {
-	want := []string{"source", "doc_or_entity", "trace_synth", "entity_pick", "slot", "code_offer"} // v0.10.2139 — entity_pick (chat_bare_entity.go); v0.10.2332 slot; v0.10.2540 code_offer
+	want := []string{"source", "doc_or_entity", "trace_synth", "entity_pick", "slot", "code_offer", "code_target"} // v0.10.2139 — entity_pick (chat_bare_entity.go); v0.10.2332 slot; v0.10.2540 code_offer; v0.10.2542 code_target
 	if strings.Join(uistream.QuestionKinds, ",") != strings.Join(want, ",") {
 		t.Fatalf("QuestionKinds %v, beklenen %v", uistream.QuestionKinds, want)
 	}

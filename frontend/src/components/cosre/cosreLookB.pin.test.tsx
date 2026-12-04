@@ -57,13 +57,13 @@ function Harness({ segmented, onDeep }: { segmented?: boolean; onDeep: (on: bool
 }
 
 describe('CoSRE v2 görünüm turu B (1730)', () => {
-  it('segmented: tek kart sınıfı + Aa/Derin/Code tek ToggleGroup; Derin aynı çağrı', async () => {
+  it('segmented: tek kart sınıfı + Aa/Derin/Kod tek ToggleGroup; Derin aynı çağrı', async () => {
     const onDeep = vi.fn();
     act(() => root.render(<Harness segmented onDeep={onDeep} />));
     expect(host.querySelector('.cm-composer__box')?.classList.contains('cm-composer__box--card')).toBe(true);
     const group = host.querySelector('.cm-mode-group[data-slot="toggle-group"]')!;
     expect(group).toBeTruthy();
-    expect([...group.querySelectorAll('[data-slot="toggle-group-item"]')].map(b => b.textContent?.trim())).toEqual(['Aa', 'Derin', 'Code']);
+    expect([...group.querySelectorAll('[data-slot="toggle-group-item"]')].map(b => b.textContent?.trim())).toEqual(['Aa', 'Derin', 'Kod']); // v0.10.2542: sohbetin sabit dili (arayüz dili EN olsa da "Kod")
     const deep = group.querySelector<HTMLButtonElement>('.cm-deep-pill:not(.cm-code-pill)')!;
     expect(deep.getAttribute('data-state')).toBe('off');
     await act(async () => { deep.click(); });

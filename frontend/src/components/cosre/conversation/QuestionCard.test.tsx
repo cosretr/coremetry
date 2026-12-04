@@ -12,7 +12,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QUESTION_KINDS, parseDataQuestion } from '@/lib/cosre/protocol';
 import type { CosreQuestion } from '@/lib/types';
 import { QuestionCard } from './QuestionCard';
-import { codeOfferText, questionOf, withClarifyOption } from './question';
+import { codeOfferText, codeTargetText, questionOf, withClarifyOption } from './question';
+import { COSRE_LANG } from '@/components/ai/capabilityHints';
 import { expectNoAxeViolations } from '@/test/axe';
 
 const Q: CosreQuestion = { kind: 'source', text: 'Coremetry mi wiki mi?', allowFree: true, options: [
@@ -57,6 +58,7 @@ describe('parseDataQuestion', () => {
     expect(part).toMatch(/QuestionMaxOptions = 3\b/);
     expect(part).toMatch(/QuestionSlotMaxOptions = 4\b/); // v0.10.2332
     expect(part).toMatch(/QuestionSourceMaxOptions = 5\b/); // v0.10.2381
+    expect(part).toMatch(/QuestionCodeTargetMaxOptions = 4\b/); // v0.10.2542
   });
 });
 
@@ -154,5 +156,50 @@ describe('code_offer', () => {
     expect(btns.every(b => b.disabled)).toBe(true);
     expect(btns.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
     await expectNoAxeViolations(el);
+  });
+});
+
+// v0.10.2542 — kod hedefi seçimi (api chat_code_target.go): "Hangi depoya
+// bakayım?" — başlık / açıklama / "+N daha" sohbetin sabit dilinde (COSRE_LANG),
+// seçenek etiketleri ad olduğundan sunucunun yazdığı gibi.
+const TARGET: CosreQuestion = { kind: 'code_target', subject: 'POST /api/orders/{id}/cancel', allowFree: true, more: 2,
+  text: 'POST /api/orders/{id}/cancel için 6 aday buldum; hangi depoya bakayım? (+2 daha — soruyu daraltabilirsin)',
+  options: [{ id: 't1', label: 'edge-gateway' }, { id: 't2', label: 'orders-api' }, { id: 't3', label: 'Team A / cart-svc' }, { id: 't4', label: 'Team B / cart-bff' }] };
+
+describe('code_target', () => {
+  it('parseDataQuestion: ≤4 seçenek, more ve özne taşınır; 5 seçenek ya da geçersiz more düşer', () => {
+    expect(parseDataQuestion({ type: 'data-question', data: { ...TARGET } })).toEqual(TARGET);
+    expect(parseDataQuestion({ type: 'data-question', data: { ...TARGET, options: [...TARGET.options, { id: 't5', label: 'x' }] } })).toBeNull();
+    const { more: _m, ...noMore } = TARGET;
+    expect(parseDataQuestion({ type: 'data-question', data: { ...TARGET, more: -1 } })).toEqual(noMore);
+    expect(parseDataQuestion({ type: 'data-question', data: { ...TARGET, more: '2' } })).toEqual(noMore);
+  });
+  it('codeTargetText: TR + EN katalog; öznesiz ya da başka tür null', () => {
+    expect(codeTargetText(TARGET, 'tr')).toEqual({ title: 'Hangi depoya bakayım?',
+      detail: 'POST /api/orders/{id}/cancel için aday depolar', more: '+2 daha — soruyu daraltabilirsin' });
+    expect(codeTargetText(TARGET, 'en')?.title).toBe('Which repository should I look at?');
+    expect(codeTargetText({ ...TARGET, more: undefined }, 'tr')?.more).toBe('');
+    expect(codeTargetText({ ...TARGET, subject: undefined }, 'tr')).toBeNull();
+    expect(codeTargetText(OFFER, 'tr')).toBeNull();
+  });
+  it('kart COSRE_LANG ile çizilir; tık seçenek kimliğini verir; axe temiz', async () => {
+    const onAnswer = vi.fn();
+    const el = await draw(<QuestionCard question={TARGET} onAnswer={onAnswer} />);
+    const want = codeTargetText(TARGET, COSRE_LANG)!;
+    expect(el.querySelector('[data-cosre-question="code_target"]')).not.toBeNull();
+    expect(el.textContent).toContain(want.title);
+    expect(el.textContent).toContain(want.detail);
+    expect(el.querySelector('[data-question-more]')!.textContent).toBe(want.more);
+    const btns = [...el.querySelectorAll<HTMLButtonElement>('[data-question-option]')];
+    expect(btns.map(b => b.textContent)).toEqual(TARGET.options.map(o => o.label));
+    await act(async () => { btns[1].click(); });
+    expect(onAnswer).toHaveBeenCalledWith(TARGET.options[1]);
+    await expectNoAxeViolations(el);
+  });
+  it('cevaplanmış kart pasif', async () => {
+    const el = await draw(<QuestionCard question={TARGET} chosen="t2" />);
+    const btns = [...el.querySelectorAll<HTMLButtonElement>('[data-question-option]')];
+    expect(btns.every(b => b.disabled)).toBe(true);
+    expect(btns.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false']);
   });
 });

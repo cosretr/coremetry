@@ -83,7 +83,7 @@ func ActionResultPart(m map[string]any) Part {
 // QuestionKinds — data-question `kind` kapalı kümesi (api chat_question.go;
 // ilk üçü chat_clarify Pending türleriyle aynı adlar; entity_pick bekleyen
 // soru yazmaz — seçenek etiketi kendi başına yönlenen servis adıdır).
-var QuestionKinds = []string{"source", "doc_or_entity", "trace_synth", "entity_pick", "slot", "code_offer"} // v0.10.2139 entity_pick (api chat_bare_entity.go); v0.10.2332 slot (api chat_answer_slot.go); v0.10.2540 code_offer (api chat_code_offer.go)
+var QuestionKinds = []string{"source", "doc_or_entity", "trace_synth", "entity_pick", "slot", "code_offer", "code_target"} // v0.10.2139 entity_pick (api chat_bare_entity.go); v0.10.2332 slot (api chat_answer_slot.go); v0.10.2540 code_offer (api chat_code_offer.go)
 
 // QuestionMaxOptions — data-question seçenek tavanı (kapalı küçük soru;
 // katalogdan çok öğeli seçim data-pick'tir).
@@ -97,6 +97,10 @@ const QuestionSlotMaxOptions = 4
 // (telemetri, wiki, envanter, exceptions, genel bilgi — yalnız var olanlar).
 const QuestionSourceMaxOptions = 5
 
+// QuestionCodeTargetMaxOptions — v0.10.2542: `code_target` ("Hangi depoya
+// bakayım?") seçenek tavanı; fazlası kartın more sayısında.
+const QuestionCodeTargetMaxOptions = 4
+
 // QuestionMaxOptionsFor — türün seçenek tavanı.
 func QuestionMaxOptionsFor(kind string) int {
 	switch kind {
@@ -104,6 +108,8 @@ func QuestionMaxOptionsFor(kind string) int {
 		return QuestionSlotMaxOptions
 	case "source":
 		return QuestionSourceMaxOptions
+	case "code_target":
+		return QuestionCodeTargetMaxOptions
 	}
 	return QuestionMaxOptions
 }

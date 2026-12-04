@@ -202,7 +202,7 @@ func chatCodeTurnPromptTR(on bool) string {
 	if !on {
 		return ""
 	}
-	return copilot.CodeTurnAddendum() + "\n\n"
+	return copilot.CodeTurnAddendum() + "\n\n" + copilot.CodeReviewAddendum() + "\n\n" // v0.10.2542 — hata bulma eki
 }
 
 // externalToolsCached — kod turunda KURULMAYAN dış araçların sayısı (audit).

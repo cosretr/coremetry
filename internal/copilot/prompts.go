@@ -2963,6 +2963,29 @@ search_code sonucundan al; servis adı uydurma. Kodu dosya:satır ile alıntıla
 // CodeTurnAddendum — kod turu açıkken serbest döngü eki.
 func CodeTurnAddendum() string { return codeTurnAddendum }
 
+// codeReviewAddendum — v0.10.2542 (operatör: "kodda yapılan hataları da
+// bulabilsin"): açık kod turunda kod turu ekinin ARKASINA gelir (api
+// chatCodeTurnPromptTR); kod turu yoksa yok ve istem bayt bayt eski. Kısa
+// kontrol listesi küçük model için; aile-nötr. Kurallar: yalnız bu turda
+// okunan satırlar, her bulgu "olası", bulgu yoksa açıkça söyle.
+const codeReviewAddendum = `KOD HATASI: kullanıcı hata ya da inceleme isterse YALNIZ bu turda okuduğun
+satırlarda olası hataları ara: yutulan exception, eksik zaman aşımı / retry,
+eksik null kontrolü, yanlış HTTP durum kodu eşlemesi, kapatılmayan kaynak,
+döngü içinde uzak çağrı / sorgu, yanlış log seviyesi. Her bulguyu ayrı madde
+yaz: "Olası hata — dosya:satır: alıntı; ne yanlış; neden (varsa telemetrideki
+belirtiyle bağı); öneri". Okumadığın kod hakkında hüküm verme; bulgu yoksa
+"Okuduğum bölümde hata görmedim." yaz.`
+
+// CodeReviewAddendum — kod turu açıkken hata bulma eki.
+func CodeReviewAddendum() string { return codeReviewAddendum }
+
+// CodeTargetLine — v0.10.2542: sunucunun kullanıcının endpoint'inden
+// çözdüğü (ya da kullanıcının seçtiği) kod hedefi; döngü isteminin tek
+// satırı. Model servis / depo seçemez: kod araçlarına bu service değerini verir.
+func CodeTargetLine(key, label string) string {
+	return "KOD HEDEFİ (sunucu çözdü): " + label + " — read_source_code / repo_overview / search_code çağrılarında service=\"" + key + "\" ver."
+}
+
 // RepoOverviewReadsMax — v0.10.2540: genel incelemede repo_overview'dan sonra
 // en çok bu kadar hedefli read_source_code. Döngü tavanı (deepMode taban: 8
 // çağrı / 5 tur) içinde özet + 3 okuma + birkaç telemetri / search_code

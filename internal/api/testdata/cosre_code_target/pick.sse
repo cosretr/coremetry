@@ -1,0 +1,70 @@
+data: {"messageId":"<messageId>","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"dynamic":true,"toolCallId":"s1","toolName":"clarify_reply","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"argsText":"{\"kind\":\"code_target\",\"reply\":\"t2\"}"},"toolCallId":"s1","toolName":"clarify_reply","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":166,"ok":true,"preview":"bekleyen soru (code_target): POST /api/orders/{id}/cancel neden 500 dönüyor, kodda hata var mı?\ncevap: orders-api — özgün soru bu hedefle yeniden cevaplanıyor","truncated":false},"toolCallId":"s1","type":"tool-output-available"}
+
+data: {"data":{"bytes":166,"kind":"text","ok":true,"text":"bekleyen soru (code_target): POST /api/orders/{id}/cancel neden 500 dönüyor, kodda hata var mı?\ncevap: orders-api — özgün soru bu hedefle yeniden cevaplanıyor","tool":"clarify_reply"},"id":"s1","type":"data-tool-result"}
+
+data: {"data":{"locked":true},"id":"code-lock","type":"data-code-lock"}
+
+data: {"data":{"i":2,"label":"Kod okunan konuşma: default · konuşma yerel modelde, dış araçlar kapalı"},"id":"s2","type":"data-step"}
+
+data: {"dynamic":true,"toolCallId":"s3","toolName":"operation_catalog","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"argsText":"{\"tokens\":[\"/api/orders/{id}/cancel\",\"/api/orders/\"]}"},"toolCallId":"s3","toolName":"operation_catalog","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":6,"ok":true,"preview":"2 aday","truncated":false},"toolCallId":"s3","type":"tool-output-available"}
+
+data: {"data":{"bytes":6,"kind":"text","ok":true,"text":"2 aday","tool":"operation_catalog"},"id":"s3","type":"data-tool-result"}
+
+data: {"data":{"i":4,"label":"Kod okuma: default"},"id":"s4","type":"data-step"}
+
+data: {"data":{"i":5,"label":"Kod hedefi: POST /api/orders/{id}/cancel → orders-api (konuşmadaki seçim)"},"id":"s5","type":"data-step"}
+
+data: {"data":{"count":0,"reason":"no_identity","unscoped":true},"id":"scope","type":"data-scope"}
+
+data: {"data":{"i":6,"label":"araştırma bütçesi: 8 araç · 5 tur"},"id":"s6","type":"data-step"}
+
+data: {"data":{"executed":0,"exhausted":false,"maxCalls":8,"maxRounds":5,"roundsUsed":0,"skipped":0,"slotsUsed":0},"id":"budget","type":"data-budget"}
+
+data: {"data":{"text":"Araçları çalıştırıyorum…"},"id":"n1","type":"data-narration"}
+
+data: {"dynamic":true,"toolCallId":"s7","toolName":"read_source_code","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"args":{"context_lines":5,"file":"ChargeHandler.java","line":120,"service":"orders-api"},"argsText":"{\"service\":\"orders-api\",\"file\":\"ChargeHandler.java\",\"line\":120,\"context_lines\":5}"},"toolCallId":"s7","toolName":"read_source_code","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"bytes":1348,"durationMs":0,"ok":true,"preview":"src/main/java/com/example/cards/ChargeHandler.java:115-125 · release (dal)\ndepo: orders-api · servis: orders-api · 300 satır · dal — çalışan sürüm bilinmiyor\nkod içeriği yalnız modele gider — tarayıcıya gönderilmez","sources":[{"detail":"src/main/java/com/example/cards/ChargeHandler.java:115-125 · release (dal)","source":"code","state":"ok"}],"truncated":false},"toolCallId":"s7","type":"tool-output-available"}
+
+data: {"data":{"bytes":1348,"duration_ms":0,"kind":"text","ok":true,"text":"src/main/java/com/example/cards/ChargeHandler.java:115-125 · release (dal)\ndepo: orders-api · servis: orders-api · 300 satır · dal — çalışan sürüm bilinmiyor\nkod içeriği yalnız modele gider — tarayıcıya gönderilmez","tool":"read_source_code"},"id":"s7","type":"data-tool-result"}
+
+data: {"id":"t1","type":"text-start"}
+
+data: {"delta":"Olası hata — src/main/java/com/example/cards/ChargeHandler.java:120: `ledger.post(card, 4711);` çağrısı zaman aşımı olmadan yapılıyor; uzak defter yavaşlarsa istek askıda kalır ve geçit 500 döner. Öneri: çağrıya zaman aşımı ve sınırlı retry ekle.","id":"t1","type":"text-delta"}
+
+data: {"data":{"i":8,"label":"Kaynak: read_source_code (1 araç)"},"id":"s8","type":"data-step"}
+
+data: {"id":"t1","type":"text-end"}
+
+data: {"data":{"textId":"t1"},"transient":true,"type":"data-reset"}
+
+data: {"id":"t2","type":"text-start"}
+
+data: {"delta":"Olası hata — src/main/java/com/example/cards/ChargeHandler.java:120: `ledger.post(card, 4711);` çağrısı zaman aşımı olmadan yapılıyor; uzak defter yavaşlarsa istek askıda kalır ve geçit 500 döner. Öneri: çağrıya zaman aşımı ve sınırlı retry ekle.","id":"t2","type":"text-delta"}
+
+data: {"id":"t2","type":"text-end"}
+
+data: {"messageMetadata":{"callId":"<callId>","exchangeId":"<exchangeId>"},"type":"message-metadata"}
+
+data: {"data":{"calls":1,"elapsed_ms":0,"reason":"stop","rounds":2},"id":"stop","type":"data-stop"}
+
+data: {"type":"finish-step"}
+
+data: {"finishReason":"stop","type":"finish"}
+
+data: [DONE]
+

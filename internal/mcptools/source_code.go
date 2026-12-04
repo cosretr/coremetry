@@ -484,3 +484,34 @@ func SourceCodeLogSummary(content string) string {
 	}
 	return s + "]"
 }
+
+// SourceCodeVerifyEvidence — SAF (v0.10.2542): read_source_code'un başarılı
+// sonucundan doğrulayıcının ALINTI kanıtı (satır numarası önekleri atılmış kod
+// + çevreleyen imza) ve okunan pencerenin satır aralığı. Bu metin yalnız
+// alıntı denetimine girer (sayı / ad kanıtı DEĞİL); satır aralığı dosya:satır
+// referansının pencerede olup olmadığını denetletir. Başarısız sonuç → boş.
+func SourceCodeVerifyEvidence(content string) (code string, from, to int) {
+	var v struct {
+		Outcome   string `json:"outcome"`
+		FromLine  int    `json:"from_line"`
+		ToLine    int    `json:"to_line"`
+		Code      string `json:"code"`
+		Signature string `json:"enclosing_signature"`
+	}
+	if json.Unmarshal([]byte(content), &v) != nil || devops.SourceOutcome(v.Outcome) != devops.SourceOK || v.Code == "" {
+		return "", 0, 0
+	}
+	var b strings.Builder
+	if v.Signature != "" {
+		b.WriteString(v.Signature)
+		b.WriteByte('\n')
+	}
+	for _, ln := range strings.Split(v.Code, "\n") {
+		if i := strings.Index(ln, "| "); i > 0 && strings.Trim(ln[:i], "0123456789") == "" {
+			ln = ln[i+2:]
+		}
+		b.WriteString(ln)
+		b.WriteByte('\n')
+	}
+	return b.String(), v.FromLine, v.ToLine
+}

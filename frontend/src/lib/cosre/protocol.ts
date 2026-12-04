@@ -233,7 +233,7 @@ export function parseDataStatus(p: UIStreamPart): { text: string } | null {
 }
 
 /** v0.10.2102 — data-question kind kapalı kümesi (Go uistream.QuestionKinds). */
-export const QUESTION_KINDS = ['source', 'doc_or_entity', 'trace_synth', 'entity_pick', 'slot', 'code_offer'] as const satisfies readonly CosreQuestionKind[];
+export const QUESTION_KINDS = ['source', 'doc_or_entity', 'trace_synth', 'entity_pick', 'slot', 'code_offer', 'code_target'] as const satisfies readonly CosreQuestionKind[];
 /** v0.10.2102 — seçenek tavanı (Go uistream.QuestionMaxOptions). */
 export const QUESTION_MAX_OPTIONS = 3;
 /** v0.10.2332 — `slot` (eksik tek alan) seçenek tavanı (Go uistream.QuestionSlotMaxOptions). */
@@ -241,10 +241,13 @@ export const QUESTION_SLOT_MAX_OPTIONS = 4;
 /** v0.10.2381 — `source` (tek kaynak sorusu: telemetri, wiki, envanter, exceptions,
  *  genel bilgi — yalnız var olanlar) seçenek tavanı (Go uistream.QuestionSourceMaxOptions). */
 export const QUESTION_SOURCE_MAX_OPTIONS = 5;
+/** v0.10.2542 — `code_target` ("Hangi depoya bakayım?") seçenek tavanı (Go uistream.QuestionCodeTargetMaxOptions). */
+export const QUESTION_CODE_TARGET_MAX_OPTIONS = 4;
 /** Türün seçenek tavanı (Go uistream.QuestionMaxOptionsFor). */
 export function questionMaxOptionsFor(kind: unknown): number {
   if (kind === 'slot') return QUESTION_SLOT_MAX_OPTIONS;
   if (kind === 'source') return QUESTION_SOURCE_MAX_OPTIONS;
+  if (kind === 'code_target') return QUESTION_CODE_TARGET_MAX_OPTIONS;
   return QUESTION_MAX_OPTIONS;
 }
 
@@ -264,9 +267,11 @@ export function parseDataQuestion(p: { type: string; data?: unknown }): CosreQue
   }
   const chosen = p.data.chosen; // v0.10.2104 (D5) — arşivden; seçenek dışıysa yok sayılır
   const subject = p.data.subject; // v0.10.2540 — code_offer servisi
+  const more = p.data.more; // v0.10.2542 — code_target gösterilmeyen aday sayısı
   return { kind: kind as CosreQuestionKind, text, options: out, allowFree: allowFree === true,
     ...(typeof chosen === 'string' && out.some(x => x.id === chosen) ? { chosen } : {}),
-    ...(typeof subject === 'string' && subject.trim() ? { subject: subject.trim() } : {}) };
+    ...(typeof subject === 'string' && subject.trim() ? { subject: subject.trim() } : {}),
+    ...(typeof more === 'number' && Number.isInteger(more) && more > 0 ? { more } : {}) };
 }
 
 /** v0.10.2101 — kart linkinin üst sınırı (api summaryCardMaxLinks). */

@@ -16,7 +16,7 @@ import { actionEdit, ariaShortcut, composerShortcut, isMacPlatform, shortcutLabe
 import { planPaste } from './composerPaste';
 import { readToolsOpen, writeToolsOpen } from './composerDraft';
 import { DEEP_THINK_TOOLTIP } from './deepThink';
-import { useT } from '@/lib/i18n';
+import { tCosre } from './capabilityHints';
 
 // ChatComposer — v0.10.1145 (operatör: "rich text editör"): CoSRE sohbetinin
 // composer'ı — çekmece, /cosre sayfası ve ✨ Explain sohbeti AYNI bileşen.
@@ -419,7 +419,9 @@ function ModeGroup({ toolsOn, toggleTools, deep, onDeepChange, deepDisabled, cod
   deep?: boolean; onDeepChange?: (on: boolean) => void; deepDisabled?: boolean;
   code?: boolean; onCodeChange?: (on: boolean) => void; codeDisabled?: boolean; codeReason?: string; codeLocked?: boolean;
 }) {
-  const tr = useT();
+  // v0.10.2542 — sohbet yüzeyinin sabit dili (COSRE_LANG): "Kod" hapı, yanındaki "Derin" gibi
+  // arayüz dilinden bağımsız Türkçe (operatör 2026-12-04: CoSRE Türkçe konuşsun).
+  const tr = tCosre;
   const codeClosed = !!codeReason;
   const codeOn = !!codeLocked || (!!code && !codeClosed);
   const value = [toolsOn && 'aa', deep && 'deep', codeOn && 'code'].filter((v): v is string => !!v);
@@ -454,12 +456,13 @@ function ModeGroup({ toolsOn, toggleTools, deep, onDeepChange, deepDisabled, cod
 }
 
 /**
- * v0.10.1461 — "Kod" hapı (Derin'in ikizi). Ayrı bileşen: useT yalnız hap
- * çizildiğinde çağrılır. Gerekçe varken (sunucu kod okuyamıyor) devre dışı ve
+ * v0.10.1461 — "Kod" hapı (Derin'in ikizi). Ayrı bileşen. Gerekçe varken (sunucu kod okuyamıyor) devre dışı ve
  * basılı görünmez; tooltip gerekçeyi söyler.
  */
 function CodePill({ on, onChange, disabled, reason, locked }: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean; reason?: string; locked?: boolean }) {
-  const tr = useT();
+  // v0.10.2542 — sohbet yüzeyinin sabit dili (COSRE_LANG): "Kod" hapı, yanındaki "Derin" gibi
+  // arayüz dilinden bağımsız Türkçe (operatör 2026-12-04: CoSRE Türkçe konuşsun).
+  const tr = tCosre;
   const closed = !!reason;
   // v0.10.1465 — kilitli konuşma: hap açık + değiştirilemez; tooltip kilidi söyler
   // (yerel profil de yoksa gerekçe eklenir — sunucu turu dürüstçe kapatır).
