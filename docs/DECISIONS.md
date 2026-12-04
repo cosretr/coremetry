@@ -16716,3 +16716,18 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
   mesajı, runbook bildirimi, kanal test mesajı (operatöre soruldu, karar bekliyor).
 - Doğrulama: kapılar + tarayıcıda teklif kartı ve "Evet" akışı gerçek sunucunun ürettiği örnek akışla (iki
   tema), Ayarlar alanı ekran görüntüsüyle. Gerçek modelle ve gerçek DevOps / bildirim kanalıyla denenmedi.
+
+## 2026-12-04 — v0.10.2541 — Kullanıcı varlığı: Redis okuması düşünce sayı pod-yerel alt kümeye inmesin (operatör-raporlu)
+
+- **Belirti.** Users sayfasında çevrimiçi sayısı aynı dakika içinde 7 ile 40 arasında oynuyordu.
+- **Mekanizma.** Çevrimiçi bilgisi Redis'teki damgalardan okunur (bütün pod'ların ortak görüşü). Okuma hata
+  verince ya da pod Redis'siz (Noop) çalışıyorsa sessizce o pod'un kendi gördüğü kullanıcılara düşülüyordu
+  (v0.10.1735 geri-düşmesi). Çok pod'lu kurulumda bu, isteğe cevap veren pod'a göre değişen bir sayı demek.
+  Prod'da hangisinin olduğu doğrulanmadı (prod erişimi yok).
+- **Karar.** (1) Başarısız MGET parçası bir kez yeniden denenir. (2) Yine başarısızsa o pod'un son başarılı
+  okuması kullanılır (en çok 2 dakikalık; "damga yok" da saklanır, çıkan kullanıcı geri gelmez). (3) Bozulmuş
+  okuma dakikada en çok bir log satırı yazar: `[presence] Redis okuması başarısız …` ya da `[presence] bu pod
+  Redis'siz çalışıyor …`. İkinci satır yalnız bir görüntü sorunu değildir: Redis'siz pod dağıtık kilidi de
+  tutamaz; pod'un neden Redis'e ulaşamadığına bakılmalı.
+- Sınır: Redis'siz bir pod öbür pod'ların kullanıcılarını hiçbir yoldan bilemez; o pod'a düşen istek yine eksik
+  sayı gösterir, ama artık log bunu söyler.

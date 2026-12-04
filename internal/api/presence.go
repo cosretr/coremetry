@@ -33,6 +33,7 @@ package api
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"strconv"
 	"sync"
@@ -65,6 +66,12 @@ const (
 	// only costs one extra stamp per user — self-healing, never grows
 	// unbounded on a long-lived pod.
 	presenceMaxTracked = 8192
+	// presenceGoodMaxAge — v0.10.2541: Redis okuması başarısızken son BAŞARILI
+	// okumanın damgaları bu yaşa kadar kullanılır. Çevrimiçi penceresinden
+	// (5 dk) kısa: bayat bir "çevrimiçi" en çok bu kadar yaşar.
+	presenceGoodMaxAge = 2 * time.Minute
+	// presenceWarnEvery — bozulmuş okuma log satırının en sık aralığı.
+	presenceWarnEvery = time.Minute
 )
 
 // presenceTracker owns the throttle state + cache handle. One per
@@ -75,6 +82,15 @@ type presenceTracker struct {
 
 	mu   sync.Mutex
 	last map[string]time.Time // userID → last Redis stamp (this pod)
+
+	// v0.10.2541 (operatör-raporlu: "online user bazen 7 bazen 40, aynı dakika
+	// içinde") — Redis okuması düşünce sayı sessizce "yalnız bu pod'a gelen
+	// kullanıcılar"a iniyordu. good: son başarılı MGET'lerin damgaları
+	// (userID → unix ns; 0 = "damga yok" da bir cevaptır); goodAt: o okumanın
+	// zamanı; warnAt: son uyarı satırı.
+	good   map[string]int64
+	goodAt time.Time
+	warnAt time.Time
 }
 
 func newPresenceTracker(c cache.Cache) *presenceTracker {
@@ -141,10 +157,15 @@ func (p *presenceTracker) middleware(next http.Handler) http.Handler {
 
 // lastSeen batch-reads the presence stamps for userIDs. One MGET per
 // 256-key chunk. Returns userID → stamp unix-ns; users without a live
-// stamp are simply absent. Best-effort: any Redis error drops that
-// chunk silently (presence unavailable ≠ users page broken).
+// stamp are simply absent. Best-effort (presence unavailable ≠ users page
+// broken), but no longer silent — v0.10.2541: a failed chunk is retried
+// once, then filled from this pod's last successful read (≤ 2 min old), and
+// the degraded read is logged at most once a minute.
 func (p *presenceTracker) lastSeen(ctx context.Context, userIDs []string) map[string]int64 {
 	out := make(map[string]int64, len(userIDs))
+	now := p.now()
+	var failed int
+	var firstErr error
 	for start := 0; start < len(userIDs); start += presenceMGetChunk {
 		chunk := userIDs[start:min(start+presenceMGetChunk, len(userIDs))]
 		keys := make([]string, len(chunk))
@@ -152,19 +173,94 @@ func (p *presenceTracker) lastSeen(ctx context.Context, userIDs []string) map[st
 			keys[i] = presenceKeyPrefix + id
 		}
 		vals, err := p.cache.MGet(ctx, keys)
+		if (err != nil || len(vals) != len(keys)) && ctx.Err() == nil {
+			// v0.10.2541 — tek yeniden deneme: MGET idempotent, geçici bir
+			// zaman aşımı sayıyı pod-yerel alt kümeye düşürmesin.
+			vals, err = p.cache.MGet(ctx, keys)
+		}
 		if err != nil || len(vals) != len(keys) {
+			failed++
+			if firstErr == nil {
+				firstErr = err
+			}
+			p.fillFromGood(out, chunk, now)
 			continue
 		}
+		fresh := make(map[string]int64, len(chunk))
 		for i, v := range vals {
+			fresh[chunk[i]] = 0
 			if len(v) == 0 {
 				continue
 			}
 			if ns, perr := strconv.ParseInt(string(v), 10, 64); perr == nil && ns > 0 {
 				out[chunk[i]] = ns
+				fresh[chunk[i]] = ns
 			}
 		}
+		p.rememberGood(fresh, now)
 	}
-	return mergePresence(out, p.localStamps(userIDs), p.now().UnixNano())
+	p.warnDegraded(failed, firstErr, now)
+	return mergePresence(out, p.localStamps(userIDs), now.UnixNano())
+}
+
+// rememberGood — başarılı bir MGET parçasının damgalarını saklar (v0.10.2541).
+// Tavan presenceMaxTracked; aşılırsa harita sıfırlanır (kendi kendini onarır).
+// Redis'siz pod'da (Noop: her şey boş döner) saklanmaz: o cevap bir okuma değil.
+func (p *presenceTracker) rememberGood(fresh map[string]int64, now time.Time) {
+	if cache.IsNoop(p.cache) {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.good == nil || len(p.good)+len(fresh) > presenceMaxTracked {
+		p.good = make(map[string]int64, len(fresh))
+	}
+	for id, ns := range fresh {
+		p.good[id] = ns
+	}
+	p.goodAt = now
+}
+
+// fillFromGood — okunamayan parçanın kullanıcılarını son başarılı okumadan
+// doldurur; o okuma presenceGoodMaxAge'den eskiyse hiçbir şey yazmaz (yerel
+// damgalar yine mergePresence ile eklenir).
+func (p *presenceTracker) fillFromGood(out map[string]int64, ids []string, now time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.good == nil || now.Sub(p.goodAt) > presenceGoodMaxAge {
+		return
+	}
+	for _, id := range ids {
+		if ns := p.good[id]; ns > 0 {
+			out[id] = ns
+		}
+	}
+}
+
+// warnDegraded — varlık okuması bu pod'da eksikse dakikada en çok BİR satır.
+// Sessiz geri-düşme, operatörün "sayı neden oynuyor" sorusunu cevapsız
+// bırakıyordu: (a) Redis okuması hata verdi / zaman aşımına düştü, (b) pod
+// Redis'siz (Noop) çalışıyor ve yalnız kendi gördüğü kullanıcıları biliyor.
+func (p *presenceTracker) warnDegraded(failed int, err error, now time.Time) {
+	noop := cache.IsNoop(p.cache)
+	if failed == 0 && !noop {
+		return
+	}
+	p.mu.Lock()
+	due := now.Sub(p.warnAt) >= presenceWarnEvery
+	if due {
+		p.warnAt = now
+	}
+	p.mu.Unlock()
+	if !due {
+		return
+	}
+	if noop {
+		log.Printf("[presence] bu pod Redis'siz çalışıyor: çevrimiçi listesi yalnız BU pod'a gelen kullanıcıları gösterir (öbür pod'lardakiler görünmez)")
+		return
+	}
+	log.Printf("[presence] Redis okuması başarısız (%d parça, yeniden denemeden sonra): %v — son başarılı okuma (≤%s) + bu pod'un yerel damgaları kullanıldı",
+		failed, err, presenceGoodMaxAge)
 }
 
 // localStamps — bu pod'un throttle haritasındaki son damgalar (v0.10.1735).
