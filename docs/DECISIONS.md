@@ -17001,3 +17001,18 @@ kullanıcı, ekranda dünden kalma 4 saatlik aralık). Operatör onayı 2026-12-
   kullanıcıya ayrıca gösteriliyor; grafik yazma." Modelin kendi yazdığı çit için eski not aynen.
 - Doğrulama: kapılar + yerel yığında tarayıcıyla (eşik 10 / N 5, 40 span / 5 servisli trace): başlık ClickHouse
   sayımıyla aynı, sekme sayaçları iki kipte doğru, console 0.
+
+## 2026-12-04 — v0.10.2552 — Trace: Tempo eksik döndürürse ClickHouse okunur
+
+- **Sorun (operatör bildirdi).** ClickHouse'un ~843 bin span bildiği trace, v0.10.2551'de "kaynak: Tempo" ile
+  yalnız 4 span gösterdi. Ortak çözücü boş olmayan her Tempo cevabını koşulsuz önce alıyordu; Tempo o trace'in
+  yalnız küçük bir parçasını tutuyordu.
+- **Kural inceltildi.** "Tempo önce" kalır; ama Tempo span döndürdüğünde ClickHouse özet toplamı
+  (`trace_summary_5m`) okunur. ClickHouse daha çok span biliyorsa trace ClickHouse'tan okunur (büyük trace'te
+  kısmi okuma, sayfalama ve gruplu görünüm dahil).
+- **Geri düşüş.** Özet okunamazsa, ClickHouse okuması hata verirse ya da Tempo'dan fazlasını getirmezse eski
+  davranış: Tempo sonucu kullanılır. Karar `[trace]` log satırına yazılır.
+- **Bedel.** Tempo'nun span döndürdüğü her açılışta bir özet okuması (tek satır, MV). Tempo boşsa ya da
+  kapalıysa yol aynı.
+- Doğrulama: birim testleri + kapılar. Gerçek bir Tempo'ya karşı denenmedi; prod'da trace yeniden açılıp
+  `[trace] … Tempo yalnız N span döndürdü` satırına bakılmalı.

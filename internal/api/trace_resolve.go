@@ -122,6 +122,15 @@ func (s *Server) resolveTraceReadNearUncached(ctx context.Context, id string, hi
 			// Bütçe aşımı da buraya düşer — ClickHouse'a devam.
 			log.Printf("[tempo] lookup %q: %v — ClickHouse'a düşülüyor", id, terr)
 		case len(tspans) > 0:
+			// v0.10.2552 (operator-reported) — Tempo boş değil ama EKSİK olabilir: prod'da ~843 bin
+			// span'lik trace için Tempo 4 span döndürdü ve sayfa o 4 span'i gösterdi (ClickHouse
+			// toplamı biliyordu). "Önce Tempo" kuralının gerekçesi eksiksizlikti (ClickHouse
+			// örnekler, Tempo tam saklar); Tempo ClickHouse'un bildiğinden AZ span getirdiyse
+			// gerekçe tersine döner ve ClickHouse okunur. ClickHouse okuması düşerse ya da daha
+			// azını getirirse Tempo sonucu aynen kullanılır.
+			if r, ok := s.clickHouseIfMoreComplete(ctx, id, hint, len(tspans)); ok {
+				return r, traceSourceCH, nil
+			}
 			spans, partial := chstore.TrimTraceSpans(tspans)
 			if partial != nil {
 				log.Printf("[trace] %s Tempo'dan %d span — kısmi kırpıldı (%d gösteriliyor)", id, partial.Total, partial.Shown)
@@ -134,4 +143,43 @@ func (s *Server) resolveTraceReadNearUncached(ctx context.Context, id string, hi
 		return chstore.TraceRead{}, "", err
 	}
 	return r, traceSourceCH, nil
+}
+
+// clickHouseIfMoreComplete — Tempo `tempoN` span getirdi; ClickHouse daha fazlasını biliyorsa
+// (trace_summary_5m toplamı) ve okuyabiliyorsa onun okumasını döndürür. Ek bedel: Tempo'dan
+// gelen her trace'te tek MV toplam okuması (pencere sınırlı, saniyenin altında).
+func (s *Server) clickHouseIfMoreComplete(ctx context.Context, id string, hint time.Time, tempoN int) (chstore.TraceRead, bool) {
+	if s == nil || s.store == nil {
+		return chstore.TraceRead{}, false
+	}
+	st, ok := s.store.GetTraceAggregateStub(ctx, id)
+	if !ok || !tempoLooksIncomplete(tempoN, st.SpanCount) {
+		return chstore.TraceRead{}, false
+	}
+	r, err := s.store.GetTraceNearRead(ctx, id, hint)
+	if err != nil {
+		log.Printf("[trace] %s Tempo %d span, ClickHouse toplamı %d ama ClickHouse okunamadı (%v) — Tempo sonucu kullanıldı", id, tempoN, st.SpanCount, err)
+		return chstore.TraceRead{}, false
+	}
+	if known := traceReadKnownSpans(r); known <= uint64(tempoN) {
+		log.Printf("[trace] %s Tempo %d span, ClickHouse toplamı %d ama okunan %d — Tempo sonucu kullanıldı", id, tempoN, st.SpanCount, known)
+		return chstore.TraceRead{}, false
+	}
+	log.Printf("[trace] %s Tempo yalnız %d span döndürdü, ClickHouse toplamı %d — ClickHouse kullanıldı", id, tempoN, st.SpanCount)
+	return r, true
+}
+
+// tempoLooksIncomplete — SAF: ClickHouse'un bildiği toplam Tempo'nun getirdiğinden fazla mı.
+func tempoLooksIncomplete(tempoN int, chTotal uint64) bool {
+	return tempoN >= 0 && chTotal > uint64(tempoN)
+}
+
+// traceReadKnownSpans — SAF: okumanın temsil ettiği span sayısı (kısmi okumada toplam, yoksa
+// okunan span sayısı).
+func traceReadKnownSpans(r chstore.TraceRead) uint64 {
+	n := uint64(len(r.Spans))
+	if r.Partial != nil && r.Partial.Total > n {
+		n = r.Partial.Total
+	}
+	return n
 }
