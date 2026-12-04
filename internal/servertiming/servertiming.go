@@ -118,3 +118,32 @@ func (t *timingRT) RoundTrip(req *http.Request) (*http.Response, error) {
 	Add(req.Context(), t.name, time.Since(start))
 	return res, err
 }
+
+// Durations — v0.10.2546: kaydedicideki adım sürelerinin kopyası (nil-güvenli);
+// trace ucu kısmi okumanın adımlarını log satırına da yazar.
+func (r *Recorder) Durations() map[string]time.Duration {
+	out := map[string]time.Duration{}
+	if r == nil {
+		return out
+	}
+	r.mu.Lock()
+	for k, v := range r.dur {
+		out[k] = v
+	}
+	r.mu.Unlock()
+	return out
+}
+
+// FormatMs — SAF: "a=12ms b=3ms" (ada göre sıralı, tam milisaniye).
+func FormatMs(d map[string]time.Duration) string {
+	names := make([]string, 0, len(d))
+	for k := range d {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	parts := make([]string, len(names))
+	for i, k := range names {
+		parts[i] = fmt.Sprintf("%s=%dms", k, d[k].Milliseconds())
+	}
+	return strings.Join(parts, " ")
+}

@@ -31,6 +31,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/cilcenk/coremetry/internal/servertiming"
 )
 
 // Kısmi kip sabitleri — TEK yer.
@@ -52,6 +54,26 @@ const (
 	// (kırık bağlam) trace'te sınırsız kalmasın.
 	TracePartialMaxRoots = 20
 )
+
+// Server-Timing / log adım adları (v0.10.2546). Trace ucu ayrıca
+// "analysis" ve "json" ekler (internal/api).
+const (
+	TraceTimingWindow = "window" // pencere araması (trace_id_ts / trace_summary_5m kademesi)
+	TraceTimingTotals = "totals" // MV toplam probu
+	TraceTimingFull   = "full"   // tam okuma (≤ 50.000 span ya da düşen deneme)
+	TraceTimingNarrow = "narrow" // kısmi kip: iki dar okuma
+	TraceTimingWide   = "wide"   // kısmi kip: iki geniş okuma
+)
+
+// withTraceTimer — bağlamda kaydedici yoksa (CoSRE açıklama, MCP) yerel bir
+// kaydedici bağlar: kısmi trace'in log satırı adım sürelerini her yoldan taşır.
+func withTraceTimer(ctx context.Context) context.Context {
+	if servertiming.From(ctx) != nil {
+		return ctx
+	}
+	ctx, _ = servertiming.With(ctx)
+	return ctx
+}
 
 // Kısmi kip nedenleri (yanıt `partial.reason`; FE metni seçer).
 const (
@@ -374,13 +396,17 @@ func readTraceWith(ctx context.Context, d traceReadDeps, id string, lo, hi time.
 	var tot TraceTotals
 	totOK := false
 	if bounded && d.Totals != nil {
+		t0 := time.Now()
 		tot, totOK = d.Totals(ctx, id, lo, hi)
+		servertiming.Add(ctx, TraceTimingTotals, time.Since(t0))
 	}
 	reason := ""
 	if totOK && TraceNeedsPartial(tot.Spans) {
 		reason = TracePartialTooLarge
 	} else {
+		t0 := time.Now()
 		spans, err := d.Full(ctx, id, lo, hi, bounded)
+		servertiming.Add(ctx, TraceTimingFull, time.Since(t0))
 		if err == nil {
 			return TraceRead{Spans: spans}, nil
 		}
@@ -395,13 +421,13 @@ func readTraceWith(ctx context.Context, d traceReadDeps, id string, lo, hi time.
 			log.Printf("[trace] %s kısmi okuma da başarısız: %v", id, perr)
 			return TraceRead{}, err
 		}
-		return TraceRead{Spans: spans, Partial: newTraceDetailPartial(id, spans, reason, tot, totOK)}, nil
+		return TraceRead{Spans: spans, Partial: newTraceDetailPartial(ctx, id, spans, reason, tot, totOK)}, nil
 	}
 	spans, err := d.Partial(ctx, id, lo, hi)
 	if err != nil {
 		return TraceRead{}, err
 	}
-	return TraceRead{Spans: spans, Partial: newTraceDetailPartial(id, spans, reason, tot, totOK)}, nil
+	return TraceRead{Spans: spans, Partial: newTraceDetailPartial(ctx, id, spans, reason, tot, totOK)}, nil
 }
 
 // fallbackWindow — pencere bilinmiyorsa retention tabanı (getTraceIn'in
@@ -416,13 +442,15 @@ func fallbackWindow(lo, hi time.Time, bounded bool) (time.Time, time.Time) {
 
 // newTraceDetailPartial — künye; toplamlar yalnız MV probundan (kırpılmış
 // kümeden hesaplanmaz; prob yoksa Total 0 = bilinmiyor).
-func newTraceDetailPartial(id string, spans []SpanRow, reason string, tot TraceTotals, totOK bool) *TraceDetailPartial {
+func newTraceDetailPartial(ctx context.Context, id string, spans []SpanRow, reason string, tot TraceTotals, totOK bool) *TraceDetailPartial {
 	p := &TraceDetailPartial{Shown: len(spans), ErrorsShown: countErrorSpans(spans), Reason: reason, FirstN: TracePartialFirstN}
 	if totOK {
 		t := tot
 		p.Total, p.Totals = tot.Spans, &t
 	}
-	log.Printf("[trace] %s kısmi açıldı: neden=%s toplam=%d gösterilen=%d hata=%d", id, reason, p.Total, p.Shown, p.ErrorsShown)
+	// v0.10.2546 — adım süreleri (window / totals / full / narrow / wide) aynı satırda.
+	log.Printf("[trace] %s kısmi açıldı: neden=%s toplam=%d gösterilen=%d hata=%d %s", id, reason, p.Total, p.Shown, p.ErrorsShown,
+		servertiming.FormatMs(servertiming.From(ctx).Durations()))
 	return p
 }
 
@@ -479,11 +507,13 @@ func (s *Store) readTracePartial(ctx context.Context, src traceSource, id string
 		}
 		return out, rows.Err()
 	}
+	t0 := time.Now()
 	first, err := narrow(traceNarrowFirstSQL(src))
 	if err != nil {
 		return nil, fmt.Errorf("trace partial narrow: %w", err)
 	}
 	extra, err := narrow(traceNarrowExtraSQL(src))
+	servertiming.Add(ctx, TraceTimingNarrow, time.Since(t0))
 	if err != nil {
 		// Kök/hata adayları best-effort: ilk N yine açılır.
 		log.Printf("[trace] %s kısmi kök/hata adayları okunamadı: %v", id, err)
@@ -496,6 +526,8 @@ func (s *Store) readTracePartial(ctx context.Context, src traceSource, id string
 	}
 	sel := selectPartial(first, extra, TracePartialFirstN, TracePartialMaxErrors, TracePartialMaxRoots)
 	var wideFirst, wideExtra []SpanRow
+	t1 := time.Now()
+	defer func() { servertiming.Add(ctx, TraceTimingWide, time.Since(t1)) }()
 	if len(sel.First) > 0 {
 		rows, err := conn.Query(ctx, traceWideFirstSQL(src), id, chDateTime64Arg(lo), chDateTime64Arg(time.Unix(0, sel.CutoffNs)))
 		if err != nil {

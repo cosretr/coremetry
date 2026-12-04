@@ -197,7 +197,6 @@ const CEIL_RAW: Record<string, number> = {
   'components/traces/ServiceTimeline.tsx': 1,
   'components/traces/ShapesView.tsx': 2,
   'components/traces/shared.tsx': 2,
-  'components/traces/TraceHonesty.tsx': 3,
   'components/traces/TraceLogList.tsx': 2,
   'components/traces/volumeSeries.ts': 2,
   'components/TraceWaterfall.tsx': 7,

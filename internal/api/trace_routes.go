@@ -19,7 +19,12 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/servertiming"
 )
+
+// traceTimingAnalysis — Server-Timing adı: kimlik damgası + tel dönüşümü +
+// ağaç analizi + başlık kodları (CH okuması sonrası, JSON öncesi Go işi).
+const traceTimingAnalysis = "analysis"
 
 func init() { registerRoutesExtra("trace", (*Server).registerTraceRoutes) }
 
@@ -45,11 +50,32 @@ func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 	// v4 gövdesi alansız olurdu ve çipler boş çizilirdi.
 	// v0.10.2544 — v6: çok büyük trace kısmi (partial künyesi + analysis.totals);
 	// v5 gövdesi kısmi trace'i bilmezdi.
-	key := "trace:v6:" + id
+	// v0.10.2546 — v7: kaynak öznitelikleri tekilleştirildi (resources + resIdx).
+	key := "trace:v7:" + id
+	// v0.10.2546 — Server-Timing (pencere / toplam / dar / geniş / analiz /
+	// json) + kısmi trace'te adım süreleri tek log satırında.
+	r = withServerTiming(r)
+	start := time.Now()
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		out, _, err := s.traceDetailPayload(ctx, id, time.Time{})
 		return out, err
 	})
+	logTraceTimings(r.Context(), id, time.Since(start))
+}
+
+// logTraceTimings — kaydedicide kısmi okuma adımı varsa (bu istek kısmi
+// trace'i GERÇEKTEN okudu; önbellek isabeti değil) tek satır:
+// `[trace] <id> kısmi yanıt adımları: window=…ms totals=…ms … total=…ms`.
+func logTraceTimings(ctx context.Context, id string, total time.Duration) {
+	rec := servertiming.From(ctx)
+	if rec == nil {
+		return
+	}
+	d := rec.Durations()
+	if _, partial := d[chstore.TraceTimingNarrow]; !partial {
+		return
+	}
+	log.Printf("[trace] %s kısmi yanıt adımları: %s total=%dms", id, servertiming.FormatMs(d), total.Milliseconds())
 }
 
 // traceDetailResolution — v0.10.2201: trace DETAY çözümünün sonucu. Sayfa
@@ -155,8 +181,10 @@ func (s *Server) traceDetailPayload(ctx context.Context, id string, hint time.Ti
 	if spans, src := res.Spans, res.Source; len(spans) > 0 {
 		// v0.10.1525 — DB span → Databases / ifade detayı linkleri için kimlik
 		// sunucuda, MV kurallarıyla (chstore/db_span_identity.go).
+		at := time.Now()
 		chstore.StampDBSpanIdentity(spans)
-		out := map[string]any{"traceId": id, "spans": spans, "source": src}
+		out := map[string]any{"traceId": id, "source": src}
+		setTraceWireSpans(out, spans) // v0.10.2546 — kaynak öznitelikleri tekil (trace_wire.go)
 		if src == traceSourceAllReplicas {
 			out["replicaMiss"] = true
 		}
@@ -187,6 +215,7 @@ func (s *Server) traceDetailPayload(ctx context.Context, id string, hint time.Ti
 		}
 		out["analysis"] = an
 		out["headerCodes"] = buildTraceHeaderCodes(spans) // v0.10.2525
+		servertiming.Add(ctx, traceTimingAnalysis, time.Since(at))
 		return out, spans, nil
 	}
 	if res.Stub != nil {

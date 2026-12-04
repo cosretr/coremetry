@@ -70,8 +70,9 @@ const (
 // uzunluğunu değiştirir; eksik bırakılsaydı 500'lük cevap 1000 isteyene
 // servis edilirdi. v0.10.1889 — v3: ipucu (0 = yok) anahtarda.
 // v0.10.2525 — v4: gövdede headerCodes (traceDetailPayload).
+// v0.10.2546 — v6: kaynak öznitelikleri tekil (trace_wire.go).
 func traceBundleKey(id string, logLimit, oracleLimit int, hintMin int64) string {
-	return fmt.Sprintf("trace-bundle:v5:%s:ll=%d:ol=%d:h=%d", id, logLimit, oracleLimit, hintMin)
+	return fmt.Sprintf("trace-bundle:v6:%s:ll=%d:ol=%d:h=%d", id, logLimit, oracleLimit, hintMin)
 }
 
 // parseBundleHint — SAF: `hint` unix saniye → dakikaya yuvarlı zaman.
@@ -173,6 +174,7 @@ func (s *Server) getTraceBundle(w http.ResponseWriter, r *http.Request) {
 		hintMin = hint.Unix() / 60
 	}
 	key := traceBundleKey(id, logLimit, oracleLimit, hintMin)
+	r = withServerTiming(r) // v0.10.2546 — trace adımları + json (server_timing.go)
 	s.serveCached(w, r, key, traceBundleTTL, func(ctx context.Context) (any, error) {
 		out, spans, err := s.traceDetailPayload(ctx, id, hint)
 		if err != nil {

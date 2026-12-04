@@ -70,7 +70,8 @@ func TestOtelServerHandlerJoinsIncomingTraceparent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(src), "handler := otelServerHandler(s.cors.middleware(") {
+	// v0.10.2546 — gzip otel ile cors arasında (http_gzip.go).
+	if !strings.Contains(string(src), "handler := otelServerHandler(gzipHandler(s.cors.middleware(") {
 		t.Fatal("listen otelServerHandler'dan geçmiyor")
 	}
 }

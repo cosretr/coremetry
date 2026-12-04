@@ -16837,3 +16837,26 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
 - Bilinen, dokunulmayan: depoda başka yerlerde de saat dilimsiz kolona çıplak metin sınırı bağlanıyor (ör.
   pencere probları, `getTraceIn`'in son çare tabanı). Sunucu UTC değilse onlar da kayıyordur; ayrı tarama işi.
 - Doğrulanmadı: gerçek ClickHouse'ta koşmadı; prod sunucusunun saat dilimi bilinmiyor.
+
+## 2026-12-04 — v0.10.2546 — API yanıtları gzip; trace gövdesinde kaynak tekilleştirme; trace Server-Timing
+
+- **Ölçüm (prod, operatör).** v0.10.2545 ile ~843 bin span'lik trace kısmi açıldı ama `GET /api/traces/{id}`
+  8,2 sn sürdü ve gövde ~67 MB'tı (5.000 span); yanıt sıkıştırılmıyordu (aktarılan ≈ kaynak boyutu). API'de
+  sıkıştırma katmanı hiç yoktu.
+- **gzip ara katmanı.** `Accept-Encoding: gzip` gönderen istemciye, sıkıştırılabilir türde (JSON, JS, CSS, HTML,
+  düz metin, SVG) ve en az 1400 B gövdede; stdlib, hız öncelikli düzey. **Dışarıda:** `text/event-stream`
+  (olay akışı, sohbet, CoSRE v2 akışı, MCP, canlı log), CSV dışa aktarımı, ikili türler, zaten kodlanmış
+  yanıtlar, Upgrade, Range, HEAD, 1xx / 204 / 206 / 304. Önbellek sıkıştırılmamış gövdeyi tutmaya devam eder.
+  Kapatma: `COREMETRY_HTTP_GZIP=off`. Zincirdeki yer: otel → gzip → cors → auth → presence → mux.
+- **Kaynak tekilleştirme (her trace).** Trace gövdesinde kaynak öznitelikleri span başına tekrar edilmez: gövdede
+  `resources` dizisi, span'de `resIdx`; önyüz alırken tek noktada geri açar (mevcut okuyucular değişmez).
+  Değer kırpılmaz. Cache anahtarları `trace:v7`, `trace-bundle:v6`. Jenerik fikstürde (5.000 span) gövde
+  14,97 MB → 6,28 MB, gzip ile 265 KB. Prod'daki gerçek oran ölçülmedi.
+- **Server-Timing.** Trace ucu pencere, toplam probu, tam / dar / geniş okuma, analiz ve JSON kodlama sürelerini
+  başlıkta ve `[trace] … kısmi açıldı` log satırında verir.
+- **Dil.** "Kesik: ilk N / toplam span" çipi TR + EN katalogda.
+- **Bulgu (düzeltilmedi):** `link-identity` ucu trace'i sayfadan bağımsız ikinci kez çözüyor ve ardından 1–6
+  sıralı ES sorgusu yapıyor; prod'daki 5,3 sn'nin olası nedeni. Ayrı iş.
+- Doğrulama: kapılar + yerel yığında tarayıcıyla (JSON ve gömülü JS sıkışıyor, küçük gövde sıkışmıyor, sohbet ve
+  `/api/events` akışı sıkışmadan çalışıyor, trace sayfası yeni tel biçimiyle çiziliyor, console 0). Vekil
+  arkasındaki prod davranışı ve gerçek süreler prod'da görülecek.

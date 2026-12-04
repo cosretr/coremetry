@@ -7,6 +7,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/cache"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/selfobs"
+	"github.com/cilcenk/coremetry/internal/servertiming"
 	"log"
 	"net/http"
 	"sort"
@@ -500,11 +501,14 @@ func (s *Server) computeBodyStore(ctx context.Context, key, gen string, mode dsf
 		if ns, ok := val.(noStoreResult); ok {
 			val, noStore = ns.v, true
 		}
+		jt := time.Now()
 		sanitizeFloats(val)
 		b, err := json.Marshal(val)
 		if err != nil {
 			return nil, err
 		}
+		// v0.10.2546 — kodlama süresi (yalnız kaydedicili uçlarda başlığa girer).
+		servertiming.Add(ctx, "json", time.Since(jt))
 		if noStore && claimed {
 			s.dsfRelease(key)
 		}

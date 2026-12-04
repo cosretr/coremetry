@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cilcenk/coremetry/internal/servertiming"
 )
 
 func cand(id, parent string, t int64, isErr bool) partialCand {
@@ -326,5 +328,26 @@ func TestTraceTotalsOfStub(t *testing.T) {
 	tt, ok := traceTotalsOfStub(TraceAggregateStub{SpanCount: 60000, ErrorCount: 3, StartTimeNs: 5, EndTimeNs: 9, DurationMs: 4e-6})
 	if !ok || tt.Spans != 60000 || tt.Errors != 3 || !TraceNeedsPartial(tt.Spans) {
 		t.Errorf("%+v", tt)
+	}
+}
+
+// v0.10.2546 — adım süreleri kaydediciye yazılır (Server-Timing + log).
+func TestReadTraceWithRecordsTimings(t *testing.T) {
+	ctx, rec := servertiming.With(context.Background())
+	f := &fakeTraceReader{tot: TraceTotals{Spans: 1}, totOK: true, full: []SpanRow{{SpanID: "a"}}}
+	if _, err := readTraceWith(ctx, f.deps(), "t", time.Unix(1, 0), time.Unix(2, 0), true); err != nil {
+		t.Fatal(err)
+	}
+	d := rec.Durations()
+	for _, k := range []string{TraceTimingTotals, TraceTimingFull} {
+		if _, ok := d[k]; !ok {
+			t.Errorf("%s kaydedilmeli: %v", k, d)
+		}
+	}
+	if withTraceTimer(ctx) != ctx {
+		t.Error("var olan kaydedici korunmalı")
+	}
+	if servertiming.From(withTraceTimer(context.Background())) == nil {
+		t.Error("kaydedicisiz bağlama yerel kaydedici")
 	}
 }

@@ -1,3 +1,4 @@
+import { expandTraceResources } from './traceWire'; // v0.10.2546
 import type {
   LogRow, LogsSearchSettings, LogsBusinessField, DisplayPref, // v0.10.1831 / v0.10.1832 / v0.10.1853
   NativeDetectorsView, ShellFeatures,
@@ -848,12 +849,13 @@ export const api = {
   // v0.9.857 (UX denetimi K7) — signal: hızlı trace geçişinde eski istek
   // gerçekten iptal edilsin (yanıtı atmak yetmez; süperseded sorgu CH'de
   // max_execution_time'a kadar koşuyordu).
-  trace:     (id: string, signal?: AbortSignal) => get<TraceDetailResponse>(`/api/traces/${id}`, signal),
+  // v0.10.2546 — kaynak öznitelikleri tekil gelir; tek noktada açılır (lib/traceWire.ts).
+  trace:     (id: string, signal?: AbortSignal) => get<TraceDetailResponse>(`/api/traces/${id}`, signal).then(expandTraceResources),
   // v0.10.672 — kiosk modu: span + log + Oracle tek istekte (trace_bundle.go).
   // logLimit varsayılan 500, tavan 1000 (sunucu clamp'ler); qs() boşları atar.
   traceBundle: (id: string, opts: { logLimit?: number; oracleLimit?: number; hint?: number } = {}, signal?: AbortSignal) => {
     const q = qs(opts);
-    return get<TraceBundleResponse>(`/api/traces/${id}/bundle${q ? '?' + q : ''}`, signal);
+    return get<TraceBundleResponse>(`/api/traces/${id}/bundle${q ? '?' + q : ''}`, signal).then(expandTraceResources);
   },
   // v0.10.968 — Trace › Metrics toplu ucu (internal/api/trace_pod_metrics.go):
   // bir span-cluster değeri + ≤64 pod'luk dilim için TEK istek (Thanos'ta 2

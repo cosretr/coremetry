@@ -21,6 +21,8 @@
 
 import { useMemo } from 'react';
 import type { SpanRow } from '@/lib/types';
+import { useT, useLang } from '@/lib/i18n';
+import { count } from '@/lib/format/number';
 
 export function TraceHonesty({
   spans, source, capped, totalSpans,
@@ -33,6 +35,8 @@ export function TraceHonesty({
   capped?: boolean;
   totalSpans?: number;
 }) {
+  const tr = useT();
+  const lang = useLang();
   const facts = useMemo(() => {
     const ids = new Set(spans.map(s => s.spanId));
     let roots = 0;
@@ -71,12 +75,14 @@ export function TraceHonesty({
   // istatistikleri kısmi listeden türetilir; kesikte instrumentation
   // suçlaması gibi okunmasınlar.
   if (capped) {
+    // v0.10.2546 — ürün metni TR + EN katalogda, sayılar lib/format (arayüz
+    // İngilizceyken de Türkçe çıkıyordu).
     chips.push({
       label: totalSpans && totalSpans > spans.length
-        ? `Kesik: ilk ${spans.length.toLocaleString()} / ${totalSpans.toLocaleString()} span`
-        : `Kesik: ilk ${spans.length.toLocaleString()} span`,
+        ? tr('traceD.honesty.capped').replace('{n}', count(spans.length, lang)).replace('{total}', count(totalSpans, lang))
+        : tr('traceD.honesty.cappedNoTotal').replace('{n}', count(spans.length, lang)),
       tone: 'err',
-      title: 'Yükleme tavanı doldu — bu trace daha büyük. Orphan/root ve dropped sayıları yüklenen kısımdan türetilmiştir; eksik parent\'lar kesikten kaynaklanabilir, instrumentation hatası kanıtı değildir. Export da yalnız yüklenen span\'ları içerir.',
+      title: tr('traceD.honesty.cappedTip'),
     });
   }
 

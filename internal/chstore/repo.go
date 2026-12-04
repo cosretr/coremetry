@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/cilcenk/coremetry/internal/servertiming"
 )
 
 // safeF returns the dereferenced float64, treating nil, NaN, and
@@ -5062,14 +5063,19 @@ func (s *Store) GetTraceNear(ctx context.Context, traceID string, hint time.Time
 // GetTraceNearRead — v0.10.2544: GetTraceNear + kısmi künye (çok büyük
 // trace, trace_detail_partial.go). Sayfa / bundle / açıklama bunu okur.
 func (s *Store) GetTraceNearRead(ctx context.Context, traceID string, hint time.Time) (TraceRead, error) {
+	ctx = withTraceTimer(ctx) // v0.10.2546 — adım süreleri (Server-Timing + log)
 	// 2026-11-21 — trace_id_ts isabeti ipucu probundan da ucuz (PK araması);
 	// ıskada GetTrace aynı aramayı bir kez daha yapar (0 satır, ~1 ms).
+	t0 := time.Now()
 	if lo, hi, ok := s.traceWindowFromIDTs(ctx, traceID); ok {
+		servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
 		return s.readTrace(ctx, traceID, lo, hi, true)
 	}
 	if lo, hi, ok := s.traceWindowNear(ctx, traceID, hint); ok {
+		servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
 		return s.readTrace(ctx, traceID, lo, hi, true)
 	}
+	servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
 	return s.GetTraceRead(ctx, traceID)
 }
 
@@ -5116,7 +5122,10 @@ func (s *Store) GetTraceRead(ctx context.Context, traceID string) (TraceRead, er
 	// bedeli yalnız o istekte ödenir.
 	// v0.10.690 — pencere probe'u TraceWindow'a ayrıldı: /api/logs/search'ün
 	// penceresiz trace araması da aynı sınırlı yolu kullanır.
+	ctx = withTraceTimer(ctx) // v0.10.2546
+	t0 := time.Now()
 	lo, hi, ok := s.TraceWindow(ctx, traceID)
+	servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
 	return s.readTrace(ctx, traceID, lo, hi, ok)
 }
 

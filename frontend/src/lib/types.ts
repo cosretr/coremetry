@@ -4271,6 +4271,9 @@ export interface TraceDetailResponse {
   spanTotal?: number;
   /** v0.10.2544 — çok büyük trace kısmi (ilk N + kök/hata span'leri). */
   partial?: TraceDetailPartial;
+  /** v0.10.2546 — tel biçimi: tekil kaynak sözlükleri (span.resIdx). api.trace /
+   *  api.traceBundle çözer (lib/traceWire.ts); çözülmüş gövdede YOK. */
+  resources?: Array<Record<string, string>>;
   // v0.5.208 — "clickhouse" when the trace was resolved from
   // Coremetry's own store, "tempo" when it came from the
   // external Tempo backend fallback (Coremetry sampled it out).
