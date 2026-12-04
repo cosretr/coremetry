@@ -4947,7 +4947,7 @@ func (s *Store) FindTraceIDBySpan(ctx context.Context, spanID string, from, to t
 	err := s.telemetryReadConn().QueryRow(ctx, `
 		SELECT trace_id
 		FROM spans
-		WHERE span_id = ? AND time >= ? AND time <= ?
+		WHERE span_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		LIMIT 1
 		SETTINGS max_execution_time = 8`,
 		spanID, chDateTime64Arg(from), chDateTime64Arg(to)).Scan(&traceID)
@@ -4981,7 +4981,7 @@ func (s *Store) TraceWindow(ctx context.Context, traceID string) (lo, hi time.Ti
 		err := s.telemetryReadConn().QueryRow(ctx, `
 			SELECT minMerge(trace_start_state), toInt64(maxMerge(trace_end_state))
 			FROM trace_summary_5m
-			WHERE trace_id = ? AND time_bucket >= ?
+			WHERE trace_id = ? AND time_bucket >= toDateTime(?, 'UTC')
 			SETTINGS max_execution_time = 3`,
 			// time_bucket DateTime (DateTime64 DEĞİL): toStartOfInterval
 			// saniye grenli INTERVAL ile düz DateTime üretiyor. Nanosaniyeli
@@ -5045,7 +5045,7 @@ func (s *Store) traceWindowNear(ctx context.Context, traceID string, hint time.T
 	err := s.telemetryReadConn().QueryRow(ctx, `
 		SELECT minMerge(trace_start_state), toInt64(maxMerge(trace_end_state))
 		FROM trace_summary_5m
-		WHERE trace_id = ? AND time_bucket >= ? AND time_bucket < ?
+		WHERE trace_id = ? AND time_bucket >= toDateTime(?, 'UTC') AND time_bucket < toDateTime(?, 'UTC')
 		SETTINGS max_execution_time = 3`,
 		traceID, chDateTimeArg(qLo), chDateTimeArg(qHi)).Scan(&winStart, &winEndNanos)
 	if err != nil {
@@ -5142,7 +5142,7 @@ func (s *Store) getTraceIn(ctx context.Context, traceID string, lo, hi time.Time
 		// taramasının sınırsız kalması kabul edilemez: retention
 		// tavanı en azından niyeti koda yazıyor ve TTL uzarsa sorgu
 		// sessizce büyümez.
-		where += " AND time >= ?"
+		where += " AND time >= toDateTime64(?, 9, 'UTC')"
 		args = append(args, chDateTime64Arg(time.Now().Add(-traceScanFloor)))
 		log.Printf("[trace] %s penceresi çözülemedi — tarama %s ile sınırlandı", traceID, traceScanFloor)
 	}

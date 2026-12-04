@@ -176,7 +176,7 @@ func notifyReplaySendsSQL(from, to time.Time) (string, []any) {
 		       argMin(subject, sent_at)        AS first_subject,
 		       toUnixTimestamp64Nano(min(sent_at)) AS first_at
 		FROM notification_log
-		WHERE sent_at >= ? AND sent_at < ?
+		WHERE sent_at >= toDateTime64(?, 9, 'UTC') AND sent_at < toDateTime64(?, 9, 'UTC')
 		  AND channel_kind NOT IN ('none', 'ignore', 'policy')
 		  AND related_kind IN ('problem', 'exception', 'incident', 'watcher')
 		GROUP BY related_kind, related_id
@@ -211,7 +211,7 @@ func notifyReplayShadowSQL(from, to time.Time) (string, []any) {
 	return `
 		SELECT error AS code, count() AS n
 		FROM notification_log
-		WHERE sent_at >= ? AND sent_at < ?
+		WHERE sent_at >= toDateTime64(?, 9, 'UTC') AND sent_at < toDateTime64(?, 9, 'UTC')
 		  AND channel_kind = 'policy'
 		GROUP BY code
 		ORDER BY n DESC
@@ -245,7 +245,7 @@ func notifyReplayProblemsSQL(selectExpr string, from, to time.Time) (string, []a
 	return `
 		SELECT ` + selectExpr + `
 		FROM problems FINAL
-		WHERE started_at >= ? AND started_at < ?
+		WHERE started_at >= toDateTime64(?, 9, 'UTC') AND started_at < toDateTime64(?, 9, 'UTC')
 		ORDER BY started_at ASC
 		LIMIT ?
 		SETTINGS max_execution_time = 20`,

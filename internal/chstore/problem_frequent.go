@@ -211,7 +211,7 @@ func frequentHistorySQL(selectExpr string) string {
 	return `
 		SELECT ` + selectExpr + `
 		FROM problems FINAL
-		WHERE started_at >= ? AND service IN (?) AND status = 'resolved'
+		WHERE started_at >= toDateTime64(?, 9, 'UTC') AND service IN (?) AND status = 'resolved'
 		LIMIT ` + fmt.Sprint(FrequentHistoryLimit) + `
 		SETTINGS max_execution_time = 5, max_rows_to_read = ` + fmt.Sprint(FrequentHistoryMaxRead) + `, read_overflow_mode = 'break'`
 }

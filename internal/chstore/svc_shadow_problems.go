@@ -20,7 +20,7 @@ func (s *Store) ListServiceLevelProblems(ctx context.Context, since time.Time) (
 	rows, err := s.conn.Query(ctx, `
 		SELECT `+s.problemSelectExpr()+`
 		FROM problems FINAL
-		WHERE started_at >= ?
+		WHERE started_at >= toDateTime64(?, 9, 'UTC')
 		  AND (startsWith(rule_id, 'svc-slowdown:') OR (startsWith(rule_id, 'anomaly:') AND endsWith(rule_id, ':error_rate')))
 		ORDER BY started_at DESC
 		LIMIT ?

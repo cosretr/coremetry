@@ -143,7 +143,7 @@ const mlEventProblemIDExpr = `multiIf(
 const problemEventRefsSQL = `
 		SELECT service, detector, started_at, last_seen, ` + mlEventProblemIDExpr + ` AS problem_ref
 		FROM ml_events FINAL
-		WHERE last_seen >= ? AND service IN ?
+		WHERE last_seen >= toDateTime64(?, 9, 'UTC') AND service IN ?
 		  AND (position(evidence, 'problem_id') > 0 OR position(evidence, 'problemId') > 0)
 		  AND problem_ref != ''
 		ORDER BY last_seen DESC

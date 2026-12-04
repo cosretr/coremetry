@@ -233,7 +233,7 @@ func (s *Store) RevisionFirstSpans(ctx context.Context, refs []WorkloadRevisionR
 	rows, err := s.conn.Query(ctx, `
 		SELECT cluster, k8s_namespace, workload, revision, minMerge(first_seen_state) AS first
 		FROM workload_revision_activity_1m
-		WHERE bucket >= ? AND bucket < ? AND workload IN (?) AND revision IN (?)
+		WHERE bucket >= toDateTime(?, 'UTC') AND bucket < toDateTime(?, 'UTC') AND workload IN (?) AND revision IN (?)
 		GROUP BY cluster, k8s_namespace, workload, revision
 		LIMIT 5000
 		SETTINGS max_execution_time = 10`, chDateTimeArg(from), chDateTimeArg(to), wls, revs) // v0.10.1419 — bucket DateTime: kesirli bağlama code 53

@@ -16860,3 +16860,33 @@ günlük koşu sayılarını beklemekti; operatör beklemeden açtı.
 - Doğrulama: kapılar + yerel yığında tarayıcıyla (JSON ve gömülü JS sıkışıyor, küçük gövde sıkışmıyor, sohbet ve
   `/api/events` akışı sıkışmadan çalışıyor, trace sayfası yeni tel biçimiyle çiziliyor, console 0). Vekil
   arkasındaki prod davranışı ve gerçek süreler prod'da görülecek.
+
+## 2026-12-04 — v0.10.2547 — ClickHouse zaman sınırları açık UTC (58 sorgu)
+
+- **Kök neden (kanıtlı).** Bütün DateTime / DateTime64 kolonları saat dilimsiz tanımlı ve hiçbir bağlantı
+  `session_timezone` ayarlamıyor. `chDateTime64Arg` / `chDateTimeArg` UTC biçimli metin döndürür; bu metin çıplak
+  yer tutucuya (`time >= ?`) bağlanınca ClickHouse onu sunucunun saat dilimiyle yorumlar. `TZ=Europe/Istanbul`
+  ile açılan geçici bir ClickHouse'ta yeniden üretildi: UTC 13:30 satırı çıplak 13:00–14:00 penceresinde 0,
+  açık UTC sarmalayıcıyla 1. (`session_timezone` bunu yeniden üretmez; sunucunun kendi saat dilimi belirler.)
+  Prod sunucusu UTC'de değil: v0.10.2544 → v0.10.2545 farkı bunu gösterdi.
+- **Kapsam.** `internal/chstore` altında 30 dosyada 58 güvensiz çağrı yeri. Etki: yalnız alt sınırı olan
+  sorgularda pencere UTC farkı kadar genişliyordu; iki uçlu pencerelerde son saatler görünmüyordu (span'den trace
+  bulma, trace pencere probu ve özeti, tüm-replika okuma, korelasyon örnekleme, ML çağrı noktaları, Problem
+  kaynak dökümü, bildirim politikası replay'i, rollout kanıtı, sunucu giriş türleri, vaka listesi, CoSRE kalite
+  ve dayanak gece işleri).
+- **Karar (operatör onayı).** Her yer tutucu tek tek açık UTC'ye sarıldı: DateTime64(9) → `toDateTime64(?, 9,
+  'UTC')`, DateTime64(3) → `toDateTime64(?, 3, 'UTC')`, DateTime → `toDateTime(?, 'UTC')`; hassasiyet DDL'den.
+  Argüman sayısı ve sırası değişmedi. **Bağlantıya `session_timezone` EKLENMEDİ**: sorgulardaki gün / saat
+  hesaplarını da değiştirirdi ve ClickHouse 23.6+ ister.
+- **Ratchet.** `chtime_utc_ratchet_test.go`: iki yardımcıyı çağıran dosyalarda zaman adlı kolonun çıplak `?` ile
+  karşılaştırması izin listesini (yalnız `time.Time` bağlayan 59 karşılaştırma) geçemez; `'UTC'` argümansız
+  sarmalayıcı yasak. Sınırları: SQL'i başka dosyada duran sorgu, kalıba uymayan kolon adı, hassasiyet uyumu.
+- **Beklenen prod etkisi:** bu sorguların baktığı pencere doğru yere gelir; bazı ekranlarda sayılar değişir (son
+  saatlerin verisi görünür olur). Bu bir düzeltmedir, gerileme değil.
+- **Açık (ayrı karar):** sorgu içinde sunucu saat dilimine bağlı gün / saat hesapları (`toDate(time)`,
+  `toStartOfDay`, `today()`): durum sayfası gün çubukları, SLO günlük kovaları, giriş özeti "bugün" sayımı,
+  rollout günlük sayıları, chmigrate gün kopyası. `time.Time` bağlayan 59 karşılaştırma güvenli ama saniyeye
+  yuvarlanır.
+- Doğrulama: değişen 64 sorgu yerel ClickHouse'ta (26.2, salt okuma) hatasız koştu; sarmalayıcılar İstanbul
+  saatli geçici sunucuda üç kolon türünde doğru pencereyi verdi; kapılar; yerel yığında uç ve sayfa duman
+  testi, uygulama logunda ClickHouse hatası yok. Küme (Distributed / `spans_local`) üzerinde koşmadı.

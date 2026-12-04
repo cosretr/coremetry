@@ -59,7 +59,7 @@ func TestProblemBreakdownSQLBounded(t *testing.T) {
 		{"tür başına en yeni grup", exceptionGroupsByTypeSQL(), []string{"FROM exception_groups FINAL", "service = ?", "ex_type IN (?)", "last_seen >= toDateTime64(?, 9, 'UTC')",
 			NotOracleGroupSQL, "argMax(fingerprint, last_seen)", "LIMIT ?", "max_execution_time = 5"}, nil},
 		{"bağımlılık olayları", serviceDependencyEventsSQL(), []string{"FROM ml_events FINAL", "service = ?", "'dependency_error_rate'", "'dependency_latency'",
-			"last_seen >= ?", "started_at <= ?", "LIMIT ?", "max_execution_time = 5"}, []string{"evidence", "record"}},
+			"last_seen >= toDateTime64(?, 9, 'UTC')", "started_at <= toDateTime64(?, 9, 'UTC')", "LIMIT ?", "max_execution_time = 5"}, []string{"evidence", "record"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

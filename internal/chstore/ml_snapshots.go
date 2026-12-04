@@ -97,7 +97,7 @@ func (s *Store) ListMLSnapshotsForService(ctx context.Context, service string, f
 	rows, err := s.conn.Query(ctx, `
 		SELECT event_id, detector, signal, part, detected_at, last_seen, baseline_med
 		FROM ml_event_snapshots FINAL
-		WHERE service = ? AND detected_at <= ? AND last_seen >= ?
+		WHERE service = ? AND detected_at <= toDateTime64(?, 9, 'UTC') AND last_seen >= toDateTime64(?, 9, 'UTC')
 		ORDER BY detected_at
 		LIMIT 50
 		SETTINGS max_execution_time = 5`, service, chDateTime64Arg(to), chDateTime64Arg(from))
@@ -166,7 +166,7 @@ func (s *Store) MLCallPoints(ctx context.Context, service, route string, from, t
 		limit = MLCallPointsLimit
 	}
 	q := `SELECT toUnixTimestamp64Milli(time), toFloat64(duration) / 1e6, toUInt8(status_code = 'error'), trace_id FROM spans
-		WHERE service_name = ? AND time >= ? AND time < ? AND kind IN ('server', 'consumer')`
+		WHERE service_name = ? AND time >= toDateTime64(?, 9, 'UTC') AND time < toDateTime64(?, 9, 'UTC') AND kind IN ('server', 'consumer')`
 	args := []any{service, chDateTime64Arg(from), chDateTime64Arg(to)}
 	if route != "" {
 		q += ` AND http_route = ?`
@@ -197,7 +197,7 @@ func (s *Store) MLCallPoints(ctx context.Context, service, route string, from, t
 // toplam değil örnek: LIMIT + zaman sınırı + max_execution_time.
 func (s *Store) MLSampleTraces(ctx context.Context, service, route string, from, to time.Time, errorsOnly bool) ([]MLSample, error) {
 	q := `SELECT trace_id, toUnixTimestamp64Nano(time) FROM spans
-		WHERE service_name = ? AND time >= ? AND time < ?`
+		WHERE service_name = ? AND time >= toDateTime64(?, 9, 'UTC') AND time < toDateTime64(?, 9, 'UTC')`
 	args := []any{service, chDateTime64Arg(from), chDateTime64Arg(to)}
 	if route != "" {
 		q += ` AND http_route = ?`

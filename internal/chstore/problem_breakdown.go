@@ -313,7 +313,7 @@ func serviceDependencyEventsSQL() string {
 		WHERE service = ?
 		  AND detector IN ('` + MLDetDependencyErrorRate + `', '` + MLDetDependencyLatency + `')
 		  AND direction = 'up'
-		  AND last_seen >= ? AND started_at <= ?
+		  AND last_seen >= toDateTime64(?, 9, 'UTC') AND started_at <= toDateTime64(?, 9, 'UTC')
 		ORDER BY last_seen DESC, id
 		LIMIT ?
 		SETTINGS max_execution_time = 5`

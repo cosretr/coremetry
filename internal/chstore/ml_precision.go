@@ -120,7 +120,7 @@ func mlScorecardSQL(withReason, withOrigin bool) string {
 		    SELECT substring(event_id, 4) AS eid, toString(verdict) AS verdict, ` + reason + ` AS reason,
 		           created_by, created_at, ` + origin + ` AS origin
 		    FROM anomaly_verdicts FINAL
-		    WHERE startsWith(event_id, 'ml:') AND created_at >= ?
+		    WHERE startsWith(event_id, 'ml:') AND created_at >= toDateTime64(?, 9, 'UTC')
 		  ),
 		  cs AS (` + problemCaseLabelSQL + `),
 		  pl AS (
@@ -129,7 +129,7 @@ func mlScorecardSQL(withReason, withOrigin bool) string {
 		        AND dateDiff('second', p.started_at, assumeNotNull(p.resolved_at)) < 900
 		        AND (position(p.description, 'auto-resolved:') > 0 OR position(p.description, 'kendiliğinden kapandı') > 0)) AS short_auto
 		    FROM (SELECT id, rule_id, service, started_at, resolved_at, description
-		          FROM problems FINAL WHERE started_at >= ?) AS p
+		          FROM problems FINAL WHERE started_at >= toDateTime64(?, 9, 'UTC')) AS p
 		    LEFT JOIN cs AS c ON c.source_id = p.id
 		    LEFT JOIN (
 		        SELECT substring(id, 4) AS sig, name FROM saved_views FINAL
@@ -152,7 +152,7 @@ func mlScorecardSQL(withReason, withOrigin bool) string {
 		             l.triage = 'real', 1, l.triage = 'noise', 0, -1)) AS ok
 		    FROM (SELECT id, detector, service, started_at, ` + mlEventProblemIDExpr + ` AS problem_ref
 		          FROM ml_events FINAL
-		          WHERE started_at >= ? AND detector NOT IN (` + mlMemberDetectorsSQL() + `)) AS m
+		          WHERE started_at >= toDateTime64(?, 9, 'UTC') AND detector NOT IN (` + mlMemberDetectorsSQL() + `)) AS m
 		    LEFT JOIN ev AS e ON e.eid = m.id
 		    LEFT JOIN pl AS l ON l.problem_id = m.problem_ref
 		  ),

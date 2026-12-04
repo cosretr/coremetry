@@ -9,7 +9,7 @@ import (
 )
 
 func TestMLGroupRowsSQLBounded(t *testing.T) {
-	for _, want := range []string{"FROM ml_events FINAL", "last_seen >= ?", "service IN ?", "LIMIT ?", "max_execution_time"} {
+	for _, want := range []string{"FROM ml_events FINAL", "last_seen >= toDateTime64(?, 9, 'UTC')", "service IN ?", "LIMIT ?", "max_execution_time"} {
 		if !strings.Contains(mlGroupRowsSQL, want) {
 			t.Errorf("SQL %q içermeli", want)
 		}

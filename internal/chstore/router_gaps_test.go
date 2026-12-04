@@ -113,7 +113,7 @@ func TestRouterGapClarifyTurns(t *testing.T) {
 // değil, zaman sınırlı alt sorgu.
 func TestRouterGapTurnsSkipRegenerate(t *testing.T) {
 	sql := routerGapTurnsSQL()
-	for _, want := range []string{"HAVING turn_key GLOBAL NOT IN (", "SELECT exchange_id FROM cosre_interactions", "attempt = 'regenerate'", "created_at >= ?)"} {
+	for _, want := range []string{"HAVING turn_key GLOBAL NOT IN (", "SELECT exchange_id FROM cosre_interactions", "attempt = 'regenerate'", "created_at >= toDateTime64(?, 3, 'UTC'))"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("routerGapTurnsSQL %q içermiyor", want)
 		}

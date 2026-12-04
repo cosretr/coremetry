@@ -113,7 +113,7 @@ func TestLagDailyPatternSetting(t *testing.T) {
 }
 
 func TestMLLagHistorySQLBounded(t *testing.T) {
-	for _, want := range []string{"LIMIT", "max_execution_time", "started_at >= ?", "started_at < ?", "detector = 'metric_kafka'"} {
+	for _, want := range []string{"LIMIT", "max_execution_time", "started_at >= toDateTime64(?, 9, 'UTC')", "started_at < toDateTime64(?, 9, 'UTC')", "detector = 'metric_kafka'"} {
 		if !strings.Contains(mlLagHistorySQL, want) {
 			t.Errorf("sorguda %q yok", want)
 		}

@@ -32,7 +32,7 @@ func TestNotifyReplaySQLBounds(t *testing.T) {
 		}
 	}
 	for _, b := range []built{{"sends", sends, sargs}, {"shadow", shadow, shargs}} {
-		if !strings.Contains(b.sql, "sent_at >= ? AND sent_at < ?") || strings.Contains(b.sql, "FINAL") {
+		if !strings.Contains(b.sql, "sent_at >= toDateTime64(?, 9, 'UTC') AND sent_at < toDateTime64(?, 9, 'UTC')") || strings.Contains(b.sql, "FINAL") {
 			t.Errorf("%s: notification_log zaman sınırı / FINAL'siz okuma\n%s", b.name, b.sql)
 		}
 		if b.args[0] != chDateTime64Arg(from) || b.args[1] != chDateTime64Arg(to) {
@@ -45,7 +45,7 @@ func TestNotifyReplaySQLBounds(t *testing.T) {
 	if !strings.Contains(shadow, "channel_kind = 'policy'") {
 		t.Errorf("gölge sayımı yalnız policy:\n%s", shadow)
 	}
-	if !strings.Contains(probs, "FROM problems FINAL") || !strings.Contains(probs, "started_at >= ? AND started_at < ?") {
+	if !strings.Contains(probs, "FROM problems FINAL") || !strings.Contains(probs, "started_at >= toDateTime64(?, 9, 'UTC') AND started_at < toDateTime64(?, 9, 'UTC')") {
 		t.Errorf("problems okuması:\n%s", probs)
 	}
 	if pargs[len(pargs)-1] != notifyReplayProblemsLimit || sargs[len(sargs)-1] != notifyReplaySendsLimit {

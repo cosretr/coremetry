@@ -86,7 +86,7 @@ func lagPatternOf(p Problem, l StdLag) StdLag {
 
 const mlLagHistorySQL = `
 		SELECT service, code, started_at FROM ml_events FINAL
-		WHERE detector = 'metric_kafka' AND started_at >= ? AND started_at < ? AND service IN ? AND code IN ?
+		WHERE detector = 'metric_kafka' AND started_at >= toDateTime64(?, 9, 'UTC') AND started_at < toDateTime64(?, 9, 'UTC') AND service IN ? AND code IN ?
 		LIMIT 5000
 		SETTINGS max_execution_time = 5`
 

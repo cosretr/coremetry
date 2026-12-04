@@ -284,7 +284,9 @@ func TestDateTime64BindScanResolvesConstSQL(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s not found — the scan's fixture moved", name)
 		}
-		if !dateTimeColCmp.MatchString(p.sqlText(e, 0)) {
+		// v0.10.2547 — sınır artık toDateTime(?, 'UTC') ile sarılı; çözücünün
+		// metni hâlâ gördüğünü sarılı biçimle sına.
+		if !strings.Contains(p.sqlText(e, 0), "time_bucket >= toDateTime(?, 'UTC')") {
 			t.Errorf("%s: resolver lost the time_bucket comparison", name)
 		}
 	}

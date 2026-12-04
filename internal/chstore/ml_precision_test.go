@@ -77,7 +77,7 @@ func TestFinishMLDetectorScore(t *testing.T) {
 func TestMLScorecardSQLBounded(t *testing.T) {
 	sql := mlScorecardSQL(true, true)
 	for _, want := range []string{
-		"FROM ml_events FINAL", "started_at >= ?", "LIMIT 500", "max_execution_time = 20",
+		"FROM ml_events FINAL", "started_at >= toDateTime64(?, 9, 'UTC')", "LIMIT 500", "max_execution_time = 20",
 		"GROUP BY detector, service", "GROUP BY detector\n",
 		mlEventProblemIDExpr,
 		"LEFT JOIN (" + problemCaseLabelSQL, // aynı vaka ifadesi (Döküm ile)
@@ -188,7 +188,7 @@ func queueIDs(xs []MLLabelQueueItem) string {
 
 func TestMLLabelQueueSQLBounded(t *testing.T) {
 	sql := mlLabelQueueSQL(true)
-	for _, want := range []string{"started_at >= ?", "LIMIT 60000", "max_execution_time = 10", "'metric_kafka'", "'svc_error_rate'",
+	for _, want := range []string{"started_at >= toDateTime64(?, 9, 'UTC')", "LIMIT 60000", "max_execution_time = 10", "'metric_kafka'", "'svc_error_rate'",
 		"publish_state NOT IN ('held', 'invalid')", "detector IN ('svc_volume_spike', 'svc_telemetry_volume')", "'svc_slowdown'"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("kuyruk SQL %q içermeli", want)

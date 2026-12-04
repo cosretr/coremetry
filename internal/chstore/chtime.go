@@ -3,7 +3,14 @@ package chstore
 import "time"
 
 // chDateTime64Arg formats t for binding into a `toDateTime64(?, 9, 'UTC')`
-// argument.
+// argument (DateTime64(3) kolonda `toDateTime64(?, 3, 'UTC')`).
+//
+// KURAL: dönen metin ÇIPLAK `?` yer tutucusuna bağlanmaz (`time >= ?`
+// YASAK). Kolonlar saat dilimsiz, bağlantı session_timezone ayarlamıyor:
+// çıplak metin SUNUCUNUN saat dilimiyle yorumlanır ve pencere UTC farkı
+// kadar sessizce kayar — hata yok, sonuç eksik ya da boş (v0.10.2545 prod:
+// sunucu UTC değil, kısmi trace okuması 0 span; v0.10.2547 58 sorgu
+// sarıldı). Ratchet: chtime_utc_ratchet_test.go.
 //
 // v0.8.197 — operator-reported PRODUCTION (code 6: "Cannot parse string
 // '2026-06-27T18:51:27.714Z' as DateTime64(9,'UTC'): syntax error at position
@@ -17,7 +24,10 @@ func chDateTime64Arg(t time.Time) string {
 }
 
 // chDateTimeArg formats t for binding against a plain `DateTime` column
-// (SECOND granularity, no fraction).
+// (SECOND granularity, no fraction), always as `toDateTime(?, 'UTC')`.
+//
+// KURAL: chDateTime64Arg ile aynı — çıplak `?`a bağlanmaz; metin aksi halde
+// sunucunun saat dilimiyle yorumlanır (v0.10.2547).
 //
 // v0.9.581 — operatör raporu, PROD (code 53: "Cannot convert string
 // '2026-08-02 08:26:15.176482289' to type DateTime: while executing

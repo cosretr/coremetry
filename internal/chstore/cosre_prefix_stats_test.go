@@ -12,7 +12,7 @@ import (
 
 func TestCosrePrefixStatsSQLBounded(t *testing.T) {
 	for _, want := range []string{
-		"WHERE created_at >= ?", "LIMIT 1", "SETTINGS max_execution_time = 10",
+		"WHERE created_at >= toDateTime64(?, 3, 'UTC')", "LIMIT 1", "SETTINGS max_execution_time = 10",
 		"kind = 'prefix_applied'", "kind = 'prefix_corrected'",
 		"startsWith(detail, 'action=added')", "startsWith(detail, 'action=corrected')",
 	} {

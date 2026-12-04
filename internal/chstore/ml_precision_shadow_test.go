@@ -60,7 +60,7 @@ func TestPruneMLPrecisionRecords(t *testing.T) {
 // Kuralın iki CH okuması: zaman sınırlı, LIMIT, süre tavanı; oy okumaz.
 func TestMLPrecisionShadowSQLBounded(t *testing.T) {
 	for name, sql := range map[string]string{"links": mlRecentProblemLinksSQL(), "fed": mlProblemsFedSQL()} {
-		for _, want := range []string{"FROM ml_events FINAL", ">= ?", "LIMIT ", "max_execution_time", mlEventProblemIDExpr} {
+		for _, want := range []string{"FROM ml_events FINAL", ">= toDateTime64(?, 9, 'UTC')", "LIMIT ", "max_execution_time", mlEventProblemIDExpr} {
 			if !strings.Contains(sql, want) {
 				t.Errorf("%s: %q içermeli", name, want)
 			}

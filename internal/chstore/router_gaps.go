@@ -105,11 +105,11 @@ func routerGapTurnsSQL() string {
 		       anyIf(user_email, user_email != '') AS email
 		FROM ai_calls
 		WHERE (surface IN (?) OR startsWith(surface, ?))
-		  AND created_at >= ?
+		  AND created_at >= toDateTime64(?, 9, 'UTC')
 		  AND prompt_sample != ''
 		GROUP BY turn_key
 		HAVING turn_key GLOBAL NOT IN (
-			SELECT exchange_id FROM cosre_interactions WHERE attempt = 'regenerate' AND created_at >= ?)`
+			SELECT exchange_id FROM cosre_interactions WHERE attempt = 'regenerate' AND created_at >= toDateTime64(?, 3, 'UTC'))`
 }
 
 // routerGapTurnsArgs — SAF: routerGapTurnsSQL'in bind sırası.

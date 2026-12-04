@@ -37,7 +37,7 @@ func mlImpactLeadSQL(services, detectors, ids []string, since time.Time) (string
 	q := fmt.Sprintf(`
 		SELECT %s
 		FROM ml_events FINAL
-		WHERE last_seen >= ? AND (%s)
+		WHERE last_seen >= toDateTime64(?, 9, 'UTC') AND (%s)
 		ORDER BY last_seen DESC
 		LIMIT ?
 		SETTINGS max_execution_time = 5`, strings.Join(mlEventBaseCols, ", "), strings.Join(ors, " OR "))

@@ -225,7 +225,7 @@ func (s *Store) LatestRCAVerdictForAnchor(ctx context.Context, anchorKind, ancho
 		       toUnixTimestamp64Nano(v.created_at) AS created_ns
 		FROM rca_verdicts AS v FINAL
 		WHERE v.anchor_kind = ? AND v.anchor_id = ?
-		  AND v.created_at >= ?
+		  AND v.created_at >= toDateTime64(?, 9, 'UTC')
 		ORDER BY v.created_at DESC
 		LIMIT 1
 		SETTINGS max_execution_time = 5`,
@@ -376,7 +376,7 @@ func (s *Store) RCAVerdictQualityStats(ctx context.Context, from, to time.Time) 
 		LEFT JOIN (
 			SELECT exchange_id, verdict FROM ai_feedback FINAL
 		) AS f ON f.exchange_id = v.exchange_id
-		WHERE v.created_at >= ? AND v.created_at <= ?
+		WHERE v.created_at >= toDateTime64(?, 9, 'UTC') AND v.created_at <= toDateTime64(?, 9, 'UTC')
 		SETTINGS max_execution_time = 10`,
 		chDateTime64Arg(from), chDateTime64Arg(to))
 
@@ -465,7 +465,7 @@ func (s *Store) ConfirmedRCASignatures(ctx context.Context, service string, now 
 		INNER JOIN (
 			SELECT exchange_id FROM ai_feedback FINAL WHERE verdict = 1
 		) AS f ON f.exchange_id = v.exchange_id
-		WHERE v.service = ? AND v.created_at >= ?
+		WHERE v.service = ? AND v.created_at >= toDateTime64(?, 9, 'UTC')
 		  AND v.rc_entity != '' AND v.verdict != 'insufficient_evidence'
 		GROUP BY v.service, v.rc_entity, v.rc_fail_mode
 		ORDER BY confirmations DESC, last_seen DESC

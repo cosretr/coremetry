@@ -41,7 +41,7 @@ func TestSREEvalSQL(t *testing.T) {
 func TestListIncidentCasesSQL(t *testing.T) {
 	from, to := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	q, args := listIncidentCasesSQL(IncidentCaseQuery{Status: CaseConfirmed, Source: "problem", From: from, To: to, Limit: 5000})
-	for _, want := range []string{"FROM incident_cases FINAL", "status = ?", "source = ?", "opened_at >= ? AND opened_at < ?", "ORDER BY opened_at DESC", "LIMIT ?", "max_execution_time = 5"} {
+	for _, want := range []string{"FROM incident_cases FINAL", "status = ?", "source = ?", "opened_at >= toDateTime64(?, 3, 'UTC') AND opened_at < toDateTime64(?, 3, 'UTC')", "ORDER BY opened_at DESC", "LIMIT ?", "max_execution_time = 5"} {
 		if !strings.Contains(q, want) {
 			t.Errorf("%q yok:\n%s", want, q)
 		}

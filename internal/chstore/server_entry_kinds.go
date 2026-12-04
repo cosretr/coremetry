@@ -25,7 +25,7 @@ const serverEntryKindsSQL = `
 	       countMergeIf(calls_state, http_route != '') AS http_calls,
 	       countMergeIf(calls_state, http_route = '')  AS other_calls
 	FROM %s
-	WHERE time_bucket >= ? AND time_bucket < ?
+	WHERE time_bucket >= toDateTime(?, 'UTC') AND time_bucket < toDateTime(?, 'UTC')
 	  AND service_name IN (?)
 	  AND kind = 'server'
 	GROUP BY service_name

@@ -274,7 +274,7 @@ func mlRecentProblemLinksSQL() string {
 		SELECT toString(detector) AS detector, problem_ref
 		FROM (SELECT detector, ` + mlEventProblemIDExpr + ` AS problem_ref
 		      FROM ml_events FINAL
-		      WHERE last_seen >= ?)
+		      WHERE last_seen >= toDateTime64(?, 9, 'UTC'))
 		WHERE problem_ref != ''
 		GROUP BY detector, problem_ref
 		LIMIT 5000
@@ -332,7 +332,7 @@ func mlProblemsFedSQL() string {
 		       toUInt64(uniqExactIf(m.problem_ref, c.source_id != '' AND c.case_cat != 'noise')) AS real_n
 		FROM (SELECT detector, ` + mlEventProblemIDExpr + ` AS problem_ref
 		      FROM ml_events FINAL
-		      WHERE started_at >= ?) AS m
+		      WHERE started_at >= toDateTime64(?, 9, 'UTC')) AS m
 		LEFT JOIN
 		  (` + problemCaseLabelSQL + `) AS c ON c.source_id = m.problem_ref
 		WHERE m.problem_ref != ''

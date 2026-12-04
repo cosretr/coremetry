@@ -86,7 +86,7 @@ func (s *Store) FindFatalExceptions(ctx context.Context, lookback time.Duration)
 		       toUnixTimestamp64Nano(max(last_seen))  AS last_ns,
 		       sum(occurrences)                       AS occ
 		FROM exception_groups FINAL
-		WHERE last_seen >= ? AND ex_type != ''
+		WHERE last_seen >= toDateTime64(?, 9, 'UTC') AND ex_type != ''
 		  -- v0.10.1092 — Oracle hata tablosu grupları (ora:) span exception'ı değil.
 		  AND `+NotOracleGroupSQL+`
 		  -- 'ignored' operatörün açık kararı: bu tipi görmek istemiyor.

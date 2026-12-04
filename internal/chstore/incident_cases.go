@@ -177,7 +177,7 @@ func listIncidentCasesSQL(q IncidentCaseQuery) (string, []any) {
 	}
 	return "SELECT " + strings.ReplaceAll(incidentCaseCols, "\n", " ") + `
 		FROM incident_cases FINAL
-		WHERE status = ? AND source = ? AND opened_at >= ? AND opened_at < ?
+		WHERE status = ? AND source = ? AND opened_at >= toDateTime64(?, 3, 'UTC') AND opened_at < toDateTime64(?, 3, 'UTC')
 		ORDER BY opened_at DESC
 		LIMIT ?
 		SETTINGS max_execution_time = 5`,
@@ -241,7 +241,7 @@ func pendingCasesSQL(q PendingCaseQuery) (string, []any) {
 	if offset > PendingCaseOffsetMax {
 		offset = PendingCaseOffsetMax
 	}
-	where := "status = ? AND opened_at >= ?"
+	where := "status = ? AND opened_at >= toDateTime64(?, 3, 'UTC')"
 	args := []any{CaseDraft, chDateTime64Arg(q.From)}
 	if q.Source != "" {
 		where += " AND source = ?"
@@ -287,7 +287,7 @@ type IncidentCaseCount struct {
 func incidentCaseCountsSQL(from time.Time) (string, []any) {
 	return `SELECT status, source, count() AS n
 		FROM incident_cases FINAL
-		WHERE opened_at >= ?
+		WHERE opened_at >= toDateTime64(?, 3, 'UTC')
 		GROUP BY status, source
 		ORDER BY status, source
 		LIMIT 50
@@ -348,7 +348,7 @@ func (s *Store) ListClosedProblemsForCases(ctx context.Context, from time.Time, 
 		SELECT id, rule_id, rule_name, severity, service, description, ai_summary,
 		       started_at, assumeNotNull(resolved_at)
 		FROM problems FINAL
-		WHERE status = 'resolved' AND resolved_at IS NOT NULL AND resolved_at >= ?
+		WHERE status = 'resolved' AND resolved_at IS NOT NULL AND resolved_at >= toDateTime64(?, 9, 'UTC')
 		ORDER BY resolved_at
 		LIMIT ?
 		SETTINGS max_execution_time = 15`, chDateTime64Arg(from), limit)
@@ -380,7 +380,7 @@ func (s *Store) ListResolvedExceptionsForCases(ctx context.Context, from time.Ti
 		SELECT fingerprint, ex_type, ex_message, service, notes, ai_summary,
 		       first_seen, last_seen, assumeNotNull(resolved_at), occurrences
 		FROM exception_groups FINAL
-		WHERE state = 'resolved' AND resolved_at IS NOT NULL AND resolved_at >= ?
+		WHERE state = 'resolved' AND resolved_at IS NOT NULL AND resolved_at >= toDateTime64(?, 9, 'UTC')
 		ORDER BY resolved_at
 		LIMIT ?
 		SETTINGS max_execution_time = 15`, chDateTime64Arg(from), limit)
@@ -405,7 +405,7 @@ func (s *Store) ListResolvedExceptionsForCases(ctx context.Context, from time.Ti
 func (s *Store) TopExceptionCodesForService(ctx context.Context, service string, from, to time.Time, limit int) ([]string, error) {
 	rows, err := s.conn.Query(ctx, `
 		SELECT ex_type FROM exception_groups FINAL
-		WHERE service = ? AND last_seen >= ? AND first_seen <= ? AND ex_type != ''
+		WHERE service = ? AND last_seen >= toDateTime64(?, 9, 'UTC') AND first_seen <= toDateTime64(?, 9, 'UTC') AND ex_type != ''
 		GROUP BY ex_type
 		ORDER BY sum(occurrences) DESC
 		LIMIT ?
@@ -452,7 +452,7 @@ func similarCasesSQL(service string, codes []string, from time.Time, limit int) 
 		       (service = ?) * %g + length(matched) * %g
 		         + exp(-dateDiff('second', closed_at, now64(3)) / 86400.0 / %g) AS score
 		FROM incident_cases FINAL
-		WHERE closed_at >= ? AND category != 'noise'
+		WHERE closed_at >= toDateTime64(?, 3, 'UTC') AND category != 'noise'
 		  AND (service = ? OR hasAny(arrayConcat(error_codes, function_codes, channel_codes), ?))
 		ORDER BY (status = 'confirmed') DESC, score DESC, closed_at DESC
 		LIMIT ?

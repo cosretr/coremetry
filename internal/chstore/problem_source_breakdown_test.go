@@ -80,7 +80,7 @@ func TestProblemSourceBreakdownSQLBounded(t *testing.T) {
 		// v0.10.2484 — Problem katmanı vaka etiketi: aynı taramada tek LEFT JOIN.
 		"LEFT JOIN (" + problemCaseLabelSQL + ") AS c ON c.source_id = p.id",
 		"toUInt64(countIf(has_case AND case_ok))     AS case_correct",
-		"WHERE started_at >= ? AND started_at < ?",
+		"WHERE started_at >= toDateTime64(?, 9, 'UTC') AND started_at < toDateTime64(?, 9, 'UTC')",
 		"LIMIT 100000",
 		"max_execution_time = 10",
 		"max_rows_to_read = 20000000",

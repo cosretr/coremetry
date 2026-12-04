@@ -47,7 +47,7 @@ func (s *Store) GetCosreBriefing(ctx context.Context, teamKey, env string, notBe
 	rows, err := s.conn.Query(ctx, `
 		SELECT team_key, env, team, briefing_id, scope_hash, window_s, generated_at, silence, payload
 		FROM cosre_briefings FINAL
-		WHERE team_key = ? AND env = ? AND generated_at >= ?
+		WHERE team_key = ? AND env = ? AND generated_at >= toDateTime64(?, 3, 'UTC')
 		LIMIT 1
 		SETTINGS max_execution_time = 3`, teamKey, env, chDateTime64Arg(notBefore))
 	if err != nil {

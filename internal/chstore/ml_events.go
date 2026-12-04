@@ -329,7 +329,7 @@ func mlHeldCond(f MLEventsFilter) []string {
 // mlEventsWhere — SAF: ListMLEvents süzgeci → WHERE gövdesi + argümanlar
 // (Limit hariç). Üye dedektörleri Members=false iken dışlanır.
 func mlEventsWhere(f MLEventsFilter) (string, []any) {
-	where := []string{"last_seen >= ?"}
+	where := []string{"last_seen >= toDateTime64(?, 9, 'UTC')"}
 	args := []any{chDateTime64Arg(f.Since)}
 	if f.ID != "" {
 		where = append(where, "id = ?")
@@ -448,7 +448,7 @@ func (s *Store) ListMLEvents(ctx context.Context, f MLEventsFilter) ([]MLEvent, 
 const mlGroupRowsSQL = `
 		SELECT id, detector, signal, stage, service, started_at, last_seen, baseline, observed, score, direction
 		FROM ml_events FINAL
-		WHERE last_seen >= ? AND service IN ? AND detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion')
+		WHERE last_seen >= toDateTime64(?, 9, 'UTC') AND service IN ? AND detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion')
 		ORDER BY last_seen DESC
 		LIMIT ?
 		SETTINGS max_execution_time = 5`
@@ -562,7 +562,7 @@ func (s *Store) MLTableReady(ctx context.Context) (bool, error) {
 func (s *Store) MLEpisodeCounts(ctx context.Context, detector string, since time.Time) (map[string]int, error) {
 	rows, err := s.conn.Query(ctx, `
 		SELECT service, code, count() FROM ml_events FINAL
-		WHERE detector = ? AND started_at >= ? AND stage != 'chronic'
+		WHERE detector = ? AND started_at >= toDateTime64(?, 9, 'UTC') AND stage != 'chronic'
 		GROUP BY service, code
 		LIMIT 20000
 		SETTINGS max_execution_time = 5`, detector, chDateTime64Arg(since))

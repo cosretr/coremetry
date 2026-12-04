@@ -68,7 +68,7 @@ func traceAllReplicasSQL(cluster, db string) (string, error) {
 	}
 	return `SELECT ` + traceSpanCols + `
 		FROM clusterAllReplicas('` + cluster + "', `" + db + "`.`spans_local`" + `)
-		WHERE trace_id = ? AND time >= ? AND time <= ?
+		WHERE trace_id = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		ORDER BY time ASC
 		LIMIT 50000
 		SETTINGS max_execution_time = 20, skip_unavailable_shards = 1`, nil

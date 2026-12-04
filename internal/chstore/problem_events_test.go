@@ -81,7 +81,7 @@ func TestEventCountCandidates(t *testing.T) {
 func TestProblemEventRefsSQL(t *testing.T) {
 	for _, frag := range []string{
 		"FROM ml_events FINAL",
-		"last_seen >= ?", "service IN ?", "problem_ref != ''", "position(evidence, 'problem_id') > 0", "position(evidence, 'problemId') > 0",
+		"last_seen >= toDateTime64(?, 9, 'UTC')", "service IN ?", "problem_ref != ''", "position(evidence, 'problem_id') > 0", "position(evidence, 'problemId') > 0",
 		"JSONExtractString(evidence, 'problem_id')",
 		"JSONExtractBool(evidence, 'svcShadow', 'live')", "JSONExtractString(evidence, 'svcShadow', 'problemId')",
 		"JSONExtractBool(evidence, 'groupShadow', 'live')", "JSONExtractString(evidence, 'groupShadow', 'problemId')",

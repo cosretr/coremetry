@@ -116,7 +116,7 @@ func TestMLImpactLeadSQL(t *testing.T) {
 	}
 	q, args, ok := mlImpactLeadSQL([]string{"a", "b"}, []string{"svc_error_rate"}, []string{"id1"}, since)
 	if !ok || !strings.Contains(q, "(service IN ? AND detector IN ?) OR id IN ?") || !strings.Contains(q, "LIMIT ?") ||
-		!strings.Contains(q, "max_execution_time") || !strings.Contains(q, "last_seen >= ?") || len(args) != 5 || args[4] != MLImpactLeadCap {
+		!strings.Contains(q, "max_execution_time") || !strings.Contains(q, "last_seen >= toDateTime64(?, 9, 'UTC')") || len(args) != 5 || args[4] != MLImpactLeadCap {
 		t.Errorf("sorgu: %s %v", q, args)
 	}
 	q, args, _ = mlImpactLeadSQL(nil, nil, []string{"id1"}, since)

@@ -88,7 +88,7 @@ func TestSameCauseMoved(t *testing.T) {
 func TestPendingCasesSQLBounds(t *testing.T) {
 	from := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	q, args := pendingCasesSQL(PendingCaseQuery{Source: "problem", From: from, Limit: 25, Offset: 50})
-	for _, want := range []string{"FROM incident_cases FINAL", "status = ? AND opened_at >= ? AND source = ?",
+	for _, want := range []string{"FROM incident_cases FINAL", "status = ? AND opened_at >= toDateTime64(?, 3, 'UTC') AND source = ?",
 		"ORDER BY opened_at DESC, case_id", "LIMIT ? OFFSET ?", "SETTINGS max_execution_time = 5"} {
 		if !strings.Contains(q, want) {
 			t.Errorf("sorgu %q içermiyor:\n%s", want, q)
@@ -119,7 +119,7 @@ func TestPendingCasesSQLBounds(t *testing.T) {
 
 func TestIncidentCaseCountsSQL(t *testing.T) {
 	q, args := incidentCaseCountsSQL(time.Unix(0, 0))
-	for _, want := range []string{"FROM incident_cases FINAL", "opened_at >= ?", "GROUP BY status, source", "LIMIT 50", "max_execution_time = 5"} {
+	for _, want := range []string{"FROM incident_cases FINAL", "opened_at >= toDateTime64(?, 3, 'UTC')", "GROUP BY status, source", "LIMIT 50", "max_execution_time = 5"} {
 		if !strings.Contains(q, want) {
 			t.Errorf("sayaç sorgusu %q içermiyor", want)
 		}

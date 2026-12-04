@@ -118,7 +118,7 @@ func (s *Store) SampleCorrelationIDs(ctx context.Context, service string, from, 
 	rows, err := s.telemetryReadConn().Query(ctx, `
 		SELECT attr_keys, attr_values
 		FROM spans
-		WHERE service_name = ? AND time >= ? AND time <= ?
+		WHERE service_name = ? AND time >= toDateTime64(?, 9, 'UTC') AND time <= toDateTime64(?, 9, 'UTC')
 		  AND status_code = 'error'
 		ORDER BY time DESC
 		LIMIT ?

@@ -69,7 +69,7 @@ func engineCompareMLSQL() string {
 	return `
 		SELECT id, detector, service, code, stage, direction, evidence, started_at, last_seen
 		FROM ml_events FINAL
-		WHERE last_seen >= ?
+		WHERE last_seen >= toDateTime64(?, 9, 'UTC')
 		  AND detector IN ?
 		  AND stage != 'chronic'
 		  AND dup_of = ''
@@ -90,7 +90,7 @@ func engineCompareProblemsSQL() string {
 	return `
 		SELECT id, service, rule_id, started_at, resolved_at
 		FROM problems FINAL
-		WHERE started_at >= ?
+		WHERE started_at >= toDateTime64(?, 9, 'UTC')
 		  AND ` + strings.Join(conds, "\n\t\t  AND ") + `
 		ORDER BY started_at DESC
 		LIMIT ?

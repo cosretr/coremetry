@@ -102,7 +102,7 @@ func (s *Store) FindSharedExceptionBursts(ctx context.Context, since time.Durati
 		    -- last_seen ile: son 24 saatte AKTİF olan her grup değerlendirmeye
 		    -- girer, ne zaman başladığından bağımsız. Kova hâlâ first_seen'den
 		    -- türüyor, yani patlamanın KİMLİĞİ değişmiyor.
-		    WHERE last_seen >= ?
+		    WHERE last_seen >= toDateTime64(?, 9, 'UTC')
 		      AND state != 'ignored'
 		      AND ex_type != ''
 		      -- v0.10.1092 — Oracle grupları (ora:) hariç: hacimleri baskın çıkar.

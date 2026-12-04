@@ -51,7 +51,7 @@ func MLLabelsFromRows(verdicts map[string]string, events map[string]MLEvent) []M
 func (s *Store) MLLabels(ctx context.Context, since time.Time) ([]MLLabel, error) {
 	vrows, err := s.conn.Query(ctx, `
 		SELECT event_id, verdict FROM anomaly_verdicts FINAL
-		WHERE event_id LIKE 'ml:%' AND created_at >= ?
+		WHERE event_id LIKE 'ml:%' AND created_at >= toDateTime64(?, 9, 'UTC')
 		LIMIT 10000
 		SETTINGS max_execution_time = 5`, chDateTime64Arg(since))
 	if err != nil {

@@ -29,7 +29,7 @@ func TestOperationCatalogSQL(t *testing.T) {
 // calls_state, error_state) — "ts" yazımı prod'da UNKNOWN_IDENTIFIER olurdu
 // ve endpoint ekseni sessizce boş kalırdı.
 func TestEndpointCatalogSQLColumns(t *testing.T) {
-	for _, want := range []string{"FROM spanmetrics_1m", "WHERE time_bucket >= ?", "max(time_bucket)", "countMerge(calls_state)", "countMerge(error_state)", "LIMIT", "max_execution_time"} {
+	for _, want := range []string{"FROM spanmetrics_1m", "WHERE time_bucket >= toDateTime(?, 'UTC')", "max(time_bucket)", "countMerge(calls_state)", "countMerge(error_state)", "LIMIT", "max_execution_time"} {
 		if !strings.Contains(endpointCatalogSQL, want) {
 			t.Errorf("endpointCatalogSQL %q içermiyor", want)
 		}

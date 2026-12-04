@@ -13,7 +13,7 @@ import (
 
 func TestMLEventsWhereA2(t *testing.T) {
 	since := time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
-	const base = "last_seen >= ? AND detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion')"
+	const base = "last_seen >= toDateTime64(?, 9, 'UTC') AND detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion')"
 	// v0.10.2476: servis görünümü yük / yapı ve invalid satırları da düşürür;
 	// invalid kayıt yalnız Elenenler'de.
 	const load = "detector IN ('throughput_drop', 'service_silent', 'log_volume', 'trace_pod_outlier', 'new_template')"
@@ -48,7 +48,7 @@ func TestMLEventsWhereA2(t *testing.T) {
 		}
 	}
 	// tutulan olay id ile okunur (kart, kanıt, MCP): HideHeld etkisiz
-	idWant := "last_seen >= ? AND id = ? AND detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion')"
+	idWant := "last_seen >= toDateTime64(?, 9, 'UTC') AND id = ? AND detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion')"
 	for _, hh := range []bool{false, true} {
 		if got, _ := mlEventsWhere(MLEventsFilter{Since: since, ID: "x", recCols: true, HideHeld: hh}); got != idWant {
 			t.Errorf("id okuması HideHeld=%v: %s", hh, got)

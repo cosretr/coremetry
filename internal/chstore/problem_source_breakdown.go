@@ -237,7 +237,7 @@ func problemSourceBreakdownSQL(bucketSec int64) string {
 				c.case_cat != 'noise' AS case_ok
 			FROM problems AS p FINAL
 			LEFT JOIN (` + problemCaseLabelSQL + `) AS c ON c.source_id = p.id
-			WHERE started_at >= ? AND started_at < ?
+			WHERE started_at >= toDateTime64(?, 9, 'UTC') AND started_at < toDateTime64(?, 9, 'UTC')
 		)
 		GROUP BY GROUPING SETS ((fam), (fam, m), (fam, svc), (bkt))
 		ORDER BY n DESC

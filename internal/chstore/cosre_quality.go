@@ -42,7 +42,7 @@ func (s *Store) ListCosreInteractionsForScoring(ctx context.Context, from, to ti
 		       problem_id, question, tool_name, tool_ok, tool_ms, tool_error,
 		       total_ms, status, error_msg, attempt, empty_answer, no_evidence
 		FROM cosre_interactions
-		WHERE created_at >= ? AND created_at < ?
+		WHERE created_at >= toDateTime64(?, 3, 'UTC') AND created_at < toDateTime64(?, 3, 'UTC')
 		ORDER BY created_at
 		LIMIT 200000
 		SETTINGS max_execution_time = 25`, chDateTime64Arg(from), chDateTime64Arg(to))
@@ -86,7 +86,7 @@ func (s *Store) ListCosreSignals(ctx context.Context, from, to time.Time) ([]Cos
 	rows, err := s.conn.Query(ctx, `
 		SELECT exchange_id, created_at, user_email, kind, detail
 		FROM cosre_signals
-		WHERE created_at >= ? AND created_at < ?
+		WHERE created_at >= toDateTime64(?, 3, 'UTC') AND created_at < toDateTime64(?, 3, 'UTC')
 		LIMIT 500000
 		SETTINGS max_execution_time = 25`, chDateTime64Arg(from), chDateTime64Arg(to))
 	if err != nil {
@@ -108,7 +108,7 @@ func (s *Store) ListCosreSignals(ctx context.Context, from, to time.Time) ([]Cos
 func (s *Store) AIFeedbackVerdictsSince(ctx context.Context, from time.Time) (map[string]int8, error) {
 	rows, err := s.conn.Query(ctx, `
 		SELECT exchange_id, verdict FROM ai_feedback FINAL
-		WHERE created_at >= ?
+		WHERE created_at >= toDateTime64(?, 9, 'UTC')
 		LIMIT 200000
 		SETTINGS max_execution_time = 15`, chDateTime64Arg(from))
 	if err != nil {
@@ -245,7 +245,7 @@ func (s *Store) WorstCosreAnswers(ctx context.Context, from time.Time, limit int
 	rows, err := s.conn.Query(ctx, `
 		SELECT exchange_id, created_at, tier, score, positives, negatives, reasons
 		FROM cosre_answer_quality FINAL
-		WHERE created_at >= ?
+		WHERE created_at >= toDateTime64(?, 3, 'UTC')
 		ORDER BY score ASC, negatives DESC, created_at DESC
 		LIMIT ?
 		SETTINGS max_execution_time = 10`, chDateTime64Arg(from), limit)
@@ -272,7 +272,7 @@ func (s *Store) WorstCosreAnswers(ctx context.Context, from time.Time, limit int
 	det, err := s.conn.Query(ctx, `
 		SELECT exchange_id, question, substring(answer, 1, 600), user_email, page, service, problem_id, model, tool_name
 		FROM cosre_interactions
-		WHERE created_at >= ? AND exchange_id IN (?)
+		WHERE created_at >= toDateTime64(?, 3, 'UTC') AND exchange_id IN (?)
 		LIMIT ?
 		SETTINGS max_execution_time = 10`, chDateTime64Arg(from.Add(-time.Hour)), ids, len(ids)*2)
 	if err != nil {
@@ -383,7 +383,7 @@ const cosrePrefixStatsSQL = `
 		       countIf(kind = 'prefix_applied' AND position(detail, 'style=anlatim') > 0),
 		       countIf(kind = 'prefix_corrected' AND startsWith(detail, 'action=added') AND position(detail, 'style=anlatim') > 0)
 		FROM cosre_signals
-		WHERE created_at >= ? AND kind IN ('prefix_applied', 'prefix_corrected')
+		WHERE created_at >= toDateTime64(?, 3, 'UTC') AND kind IN ('prefix_applied', 'prefix_corrected')
 		LIMIT 1
 		SETTINGS max_execution_time = 10`
 

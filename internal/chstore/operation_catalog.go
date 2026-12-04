@@ -18,7 +18,7 @@ const spanOperationCatalogSQL = `
 	INSERT INTO cosre_operation_catalog (operation, source, service, function_codes, last_seen, call_count, error_count)
 	SELECT name, 'span', service_name, [], max(time_bucket), countMerge(span_count_state), countMerge(error_count_state)
 	FROM operation_summary_5m
-	WHERE time_bucket >= ? AND name != ''
+	WHERE time_bucket >= toDateTime(?, 'UTC') AND name != ''
 	GROUP BY service_name, name
 	LIMIT 500000
 	SETTINGS max_execution_time = 25`
@@ -29,7 +29,7 @@ const endpointCatalogSQL = `
 	INSERT INTO cosre_operation_catalog (operation, source, service, function_codes, last_seen, call_count, error_count)
 	SELECT http_route, 'endpoint', service_name, [], max(time_bucket), countMerge(calls_state), countMerge(error_state)
 	FROM spanmetrics_1m
-	WHERE time_bucket >= ? AND http_route != ''
+	WHERE time_bucket >= toDateTime(?, 'UTC') AND http_route != ''
 	GROUP BY service_name, http_route
 	LIMIT 500000
 	SETTINGS max_execution_time = 25`
@@ -50,7 +50,7 @@ func oracleOperationCatalogSQL(nCodeSources int) string {
 	FROM (
 		SELECT operation_code, source_id, time, ` + fc + ` AS fc
 		FROM oracle_error_log
-		WHERE time >= ? AND operation_code != ''
+		WHERE time >= toDateTime64(?, 9, 'UTC') AND operation_code != ''
 	)
 	GROUP BY operation_code
 	LIMIT 200000

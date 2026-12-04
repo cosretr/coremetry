@@ -18,7 +18,7 @@ func TestEngineCompareSQLBounded(t *testing.T) {
 		}
 	}
 	ml := engineCompareMLSQL()
-	for _, want := range []string{"last_seen >= ?", "detector IN ?", "stage != 'chronic'", "dup_of = ''",
+	for _, want := range []string{"last_seen >= toDateTime64(?, 9, 'UTC')", "detector IN ?", "stage != 'chronic'", "dup_of = ''",
 		"startsWith(code, 'metric_kafka|consumer_lag')", "startsWith(code, 'messaging|')"} {
 		if !strings.Contains(ml, want) {
 			t.Errorf("ml SQL %q içermiyor", want)
@@ -28,7 +28,7 @@ func TestEngineCompareSQLBounded(t *testing.T) {
 		t.Error("ml SQL kanıtı elle çözüyor (GroupShadowOf / SvcShadowOf kullan)")
 	}
 	pq := engineCompareProblemsSQL()
-	for _, want := range []string{"started_at >= ?", "NOT startsWith(rule_id, 'anomaly-auto:')",
+	for _, want := range []string{"started_at >= toDateTime64(?, 9, 'UTC')", "NOT startsWith(rule_id, 'anomaly-auto:')",
 		"NOT startsWith(rule_id, 'anomaly:')", "NOT startsWith(rule_id, 'svc-slowdown:')"} {
 		if !strings.Contains(pq, want) {
 			t.Errorf("problems SQL %q içermiyor", want)

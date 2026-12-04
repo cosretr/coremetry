@@ -25,7 +25,7 @@ func (s *Store) ListCosreForGrounding(ctx context.Context, from, to time.Time, l
 	rows, err := s.conn.Query(ctx, `
 		SELECT exchange_id, created_at, question, answer, tool_name, tool_ok, tool_output
 		FROM cosre_interactions
-		WHERE created_at >= ? AND created_at < ?
+		WHERE created_at >= toDateTime64(?, 3, 'UTC') AND created_at < toDateTime64(?, 3, 'UTC')
 		  AND status = 'ok' AND empty_answer = 0 AND no_evidence = 0 AND answer_chars > 0
 		ORDER BY cityHash64(exchange_id)
 		LIMIT ?
@@ -92,7 +92,7 @@ func (s *Store) InsertCosreGrounding(ctx context.Context, rows []CosreGrounding)
 func (s *Store) UngroundedExchanges(ctx context.Context, from, to time.Time) (map[string]bool, error) {
 	rows, err := s.conn.Query(ctx, `
 		SELECT exchange_id FROM cosre_answer_grounding FINAL
-		WHERE created_at >= ? AND created_at < ? AND ungrounded > 0
+		WHERE created_at >= toDateTime64(?, 3, 'UTC') AND created_at < toDateTime64(?, 3, 'UTC') AND ungrounded > 0
 		LIMIT 100000
 		SETTINGS max_execution_time = 10`, chDateTime64Arg(from), chDateTime64Arg(to))
 	if err != nil {
@@ -119,7 +119,7 @@ func (s *Store) CosreGroundingByExchange(ctx context.Context, ids []string, from
 	rows, err := s.conn.Query(ctx, `
 		SELECT exchange_id, created_at, verdict, claims, grounded, ungrounded, no_evidence, details, model
 		FROM cosre_answer_grounding FINAL
-		WHERE created_at >= ? AND exchange_id IN (?)
+		WHERE created_at >= toDateTime64(?, 3, 'UTC') AND exchange_id IN (?)
 		LIMIT ?
 		SETTINGS max_execution_time = 10`, chDateTime64Arg(from), ids, len(ids))
 	if err != nil {
@@ -145,7 +145,7 @@ func (s *Store) CosreInteractionsForEval(ctx context.Context, ids []string, from
 	rows, err := s.conn.Query(ctx, `
 		SELECT exchange_id, question, answer, tier, page, service, tool_name, tool_ok
 		FROM cosre_interactions
-		WHERE created_at >= ? AND exchange_id IN (?)
+		WHERE created_at >= toDateTime64(?, 3, 'UTC') AND exchange_id IN (?)
 		LIMIT ?
 		SETTINGS max_execution_time = 10`, chDateTime64Arg(from), ids, len(ids)*2)
 	if err != nil {

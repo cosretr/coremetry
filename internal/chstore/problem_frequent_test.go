@@ -76,7 +76,7 @@ func TestFrequentShadowCodeOrder(t *testing.T) {
 
 func TestFrequentHistorySQLBounded(t *testing.T) {
 	q := frequentHistorySQL("id")
-	for _, want := range []string{"started_at >= ?", "service IN (?)", "status = 'resolved'", "LIMIT 2000", "max_execution_time = 5", "max_rows_to_read = 5000000", "read_overflow_mode = 'break'"} {
+	for _, want := range []string{"started_at >= toDateTime64(?, 9, 'UTC')", "service IN (?)", "status = 'resolved'", "LIMIT 2000", "max_execution_time = 5", "max_rows_to_read = 5000000", "read_overflow_mode = 'break'"} {
 		if !strings.Contains(q, want) {
 			t.Fatalf("history SQL missing %q:\n%s", want, q)
 		}

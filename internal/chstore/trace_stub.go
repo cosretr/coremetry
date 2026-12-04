@@ -62,7 +62,7 @@ func (s *Store) GetTraceAggregateStubErr(ctx context.Context, traceID string) (T
 	// (90 günlük FINAL taraması yerine 1-2 kova); ıskada eski sınırsız okuma.
 	where, args := "trace_id = ?", []any{traceID}
 	if lo, hi, ok := s.traceWindowFromIDTs(ctx, traceID); ok {
-		where += " AND time_bucket >= ? AND time_bucket <= ?"
+		where += " AND time_bucket >= toDateTime(?, 'UTC') AND time_bucket <= toDateTime(?, 'UTC')"
 		args = append(args, chDateTimeArg(lo.Truncate(5*time.Minute)), chDateTimeArg(hi))
 	}
 	row := s.conn.QueryRow(ctx, `

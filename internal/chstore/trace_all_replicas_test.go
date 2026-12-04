@@ -47,7 +47,7 @@ func TestTraceAllReplicasSQLBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"clusterAllReplicas('prod-eu', `coremetry`.`spans_local`)", "trace_id = ?", "time >= ?", "time <= ?", "LIMIT 50000", "max_execution_time = 20", "skip_unavailable_shards = 1", traceSpanCols} {
+	for _, want := range []string{"clusterAllReplicas('prod-eu', `coremetry`.`spans_local`)", "trace_id = ?", "time >= toDateTime64(?, 9, 'UTC')", "time <= toDateTime64(?, 9, 'UTC')", "LIMIT 50000", "max_execution_time = 20", "skip_unavailable_shards = 1", traceSpanCols} {
 		if !strings.Contains(q, want) {
 			t.Errorf("SQL eksik: %s", want)
 		}

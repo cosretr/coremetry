@@ -155,9 +155,9 @@ func mlLabelQueueSQL(recCols bool) string {
 	return `
 		SELECT id, toString(detector), toString(service), started_at,
 		       id GLOBAL IN (SELECT substring(event_id, 4) FROM anomaly_verdicts FINAL
-		              WHERE startsWith(event_id, 'ml:') AND created_at >= ?) AS labelled
+		              WHERE startsWith(event_id, 'ml:') AND created_at >= toDateTime64(?, 9, 'UTC')) AS labelled
 		FROM ml_events FINAL
-		WHERE started_at >= ? AND detector NOT IN (` + excl + `)
+		WHERE started_at >= toDateTime64(?, 9, 'UTC') AND detector NOT IN (` + excl + `)
 		  AND NOT ` + mlPlatformCond(recCols) + held + `
 		LIMIT ` + fmt.Sprint(mlLabelQueueCap) + `
 		SETTINGS max_execution_time = 10`
@@ -194,7 +194,7 @@ func (s *Store) MLQueueLabelsSince(ctx context.Context, since time.Time) (int, e
 	var n uint64
 	err := s.conn.QueryRow(ctx, `
 		SELECT count() FROM anomaly_verdicts FINAL
-		WHERE startsWith(event_id, 'ml:') AND origin = ? AND created_at >= ?
+		WHERE startsWith(event_id, 'ml:') AND origin = ? AND created_at >= toDateTime64(?, 9, 'UTC')
 		SETTINGS max_execution_time = 5`, VerdictOriginQueue, chDateTime64Arg(since)).Scan(&n)
 	return int(n), err
 }

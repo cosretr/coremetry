@@ -53,7 +53,7 @@ func TestTraceWindowNearBounded(t *testing.T) {
 	s := string(src)
 	w := strings.Index(s, "func (s *Store) traceWindowNear(")
 	body := s[w : w+strings.Index(s[w:], "\n}\n")]
-	for _, want := range []string{"time_bucket >= ? AND time_bucket < ?", "max_execution_time = 3", "hintedTraceBound("} {
+	for _, want := range []string{"time_bucket >= toDateTime(?, 'UTC') AND time_bucket < toDateTime(?, 'UTC')", "max_execution_time = 3", "hintedTraceBound("} {
 		if !strings.Contains(body, want) {
 			t.Errorf("traceWindowNear %q taşımalı", want)
 		}
