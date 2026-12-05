@@ -17158,3 +17158,13 @@ Operatör (2026-12-04): "Tempo'da span parantez içinde süre de yazıyordu."
   farklı yerden başlıyordu: servis adıyla başlayan satır 4px içeriden, etiketle (RPC / DB / MQ) ya da adla
   başlayan iç span satırı 0–3px'ten. Artık satırın ilk öğesi her türde aynı hizada (ölçüldü: 9 satırda aynı ofset).
 - Doğrulama: kapılar; render testi (tek span ve ×N satırı); yerel yığında tarayıcıyla açık temada (console 0; hiza ölçümü).
+
+## 2026-12-05 — v0.10.2559 — Trace: şelale satırı 28 → 24px
+
+Operatör (2026-12-05): "Yeni tempo trace görünümünde biraz span yazıları büyüdü mü" → iki ekran görüntüsünden
+"24 yapalım".
+
+- 2557'de 22 → 28px olan satır yüksekliği 24px. Yazı boyları değişmedi: span adı, servis adı ve çubuğun
+  yanındaki süre etiketi 12px (etiketi 11px'e indirme denemesi gösterildi; adla aynı boyda kalsın diye alınmadı).
+- 2557'deki "satır 28px" kararının yerine geçer; alt çizgi, kutusuz etiket ve yuvarlak çubuk aynen.
+- Doğrulama: kapılar; yerel yığında tarayıcıyla açık temada (23 span, 9 servis).
