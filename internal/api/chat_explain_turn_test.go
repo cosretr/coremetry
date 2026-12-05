@@ -385,3 +385,28 @@ func TestExplainNotFoundOutcomeNotError(t *testing.T) {
 		t.Errorf("aged_out metni %q", txt)
 	}
 }
+
+// v0.10.2573 — prod 30 günlük paket: açıklama turunun satırına 4 KiB tel
+// önizlemesi yazılıyordu; dayanak hakemi kırpılmış kanıtla hata mesajı / iş
+// verisi iddialarını "ungrounded" sayıyordu. Satır modelin gördüğü girdiyi taşır.
+func TestChatExplainTurnRecordsModelView(t *testing.T) {
+	forceTraceExplainStyle(t, chstore.TraceExplainSections)
+	p := newDefProvider(t, "**Kök neden:** ", "x.")
+	s := defServer(t, p)
+	big := strings.Repeat("span satırı MCA-00029 ", 600) // ~13 KB: önizlemeyi aşar, model tavanının altında
+	traceExplainInputSeam = func(context.Context, string) (traceExplainInput, error) {
+		return traceExplainInput{User: big, RootService: "orders-api"}, nil
+	}
+	t.Cleanup(func() { traceExplainInputSeam = nil })
+	x := newChatExchange("x-mv", "q", false, time.Now())
+	ctx := withChatExchange(copilot.WithMeta(context.Background(), copilot.CallMeta{ExchangeID: "x-mv"}), x)
+	var evs []xtEvent
+	emit := x.tap(withStepIDs(xtRecorder(&evs)))
+	if h, ok := s.chatExplainTurn(ctx, emit, &chatExplainAsk{Kind: "trace", ID: defTestTrace}, time.UTC); !h || !ok {
+		t.Fatalf("tur işlenmedi: %s", xtKinds(evs))
+	}
+	r := buildCosreInteraction(x, "explain", copilot.CallMeta{}, "ok", "", time.Now())
+	if len(r.Tools) != 1 || r.Tools[0].Output != big {
+		t.Fatalf("satır modelin gördüğü girdiyi taşımalı: %d araç, çıktı %d bayt (beklenen %d)", len(r.Tools), len(r.Tools[0].Output), len(big))
+	}
+}

@@ -340,7 +340,7 @@ func explainTurnNotFoundTR(a chatExplainAsk) string {
 		if a.agedOut {
 			return "Trace `" + a.ID + "` artık açıklanamıyor — özet kaydı duruyor ama ham span'ler saklama süresini aşmış."
 		}
-		return "Trace `" + a.ID + "` bulunamadı — ne Tempo'da ne ClickHouse'ta var (saklama süresi dolmuş ya da kimlik yanlış olabilir)."
+		return "Trace `" + a.ID + "` bulunamadı — ne Tempo'da ne ClickHouse'ta var. Trace örneklenmemiş olabilir (log satırındaki trace kimliği her zaman saklanmaz), saklama süresi dolmuş ya da kimlik yanlış olabilir."
 	case explainAskException:
 		return "Exception grubu `" + a.ID + "` bulunamadı — silinmiş ya da kimlik yanlış olabilir."
 	case explainAskSpan: // v0.10.1405
@@ -391,6 +391,7 @@ func (s *Server) chatExplainTraceTurn(ctx context.Context, emit func(string, any
 		return true, false
 	}
 	emitGuidedStepResult(emit, n, "trace", in.User, nil)
+	chatExchangeFrom(ctx).noteToolModelView(n, in.User) // v0.10.2573 — hakem modelin gördüğü kanıtı okusun (önizleme 4 KiB değil)
 	route := guidedRoute{Intent: guidedTraceByID, TraceID: ask.ID}
 	return s.emitTraceExplainTurn(ctx, emit, ask, in, route, guidedAnswerLinks(route, noLinkWindow()))
 }
@@ -475,6 +476,7 @@ func (s *Server) chatExplainExceptionTurn(ctx context.Context, emit func(string,
 		return true, true
 	}
 	emitGuidedStepResult(emit, n, opExceptionExplainTool, in.User, nil)
+	chatExchangeFrom(ctx).noteToolModelView(n, in.User) // v0.10.2573
 	// copilotExplainException ile AYNI anahtar (kod dalı kapalı).
 	// v0.10.1406 — ask.Code (yalnız span grubu; normalizeExplainAsk Oracle'da
 	// düşürür) → düğmenin kod dalı, AYNI kurucu (exceptionCodeExplainPrep).

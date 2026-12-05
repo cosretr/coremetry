@@ -327,6 +327,7 @@ func (s *Server) chatExplainRegistryTurn(ctx context.Context, emit func(string, 
 		emitGuidedStepResult(emit, n, k.Step, "", errors.New(b.Unexplained))
 	} else {
 		emitGuidedStepResult(emit, n, k.Step, b.User, nil)
+		chatExchangeFrom(ctx).noteToolModelView(n, b.User) // v0.10.2573
 	}
 	renderer := explainRendererBody
 	if b.Renderer != "" {

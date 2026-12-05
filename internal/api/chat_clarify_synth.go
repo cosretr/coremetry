@@ -275,6 +275,7 @@ func (s *Server) chatTraceSynthesisAnswer(ctx context.Context, emit func(string,
 	cancel()
 	if gok {
 		emitGuidedStepResult(emit, n, opExceptionExplainTool, in.User, nil)
+		chatExchangeFrom(ctx).noteToolModelView(n, in.User) // v0.10.2573
 	} else {
 		emitGuidedStepResult(emit, n, opExceptionExplainTool, "", errExceptionExplainInput)
 	}
