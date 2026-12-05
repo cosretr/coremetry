@@ -181,6 +181,9 @@ type evalCase struct {
 	// çekmecesi "Beklenti"yi gösterir; struct gidiş-dönüşü bilinmeyen
 	// anahtarı düşürürdü). Yükleyici doldurur; elle kurulan vakada boş.
 	expectRaw json.RawMessage
+	// replay — replay dilim 1: başarısız turun yeniden koşusu (yalnız
+	// cosre_failed_turn_replay.go kurar; fikstürden gelmez). nil = normal vaka.
+	replay *evalReplayMeta
 }
 
 type evalProvenance struct {
@@ -738,6 +741,8 @@ type evalCaseOutcome struct {
 	LoopPath string
 	// ToolScore — v0.10.2533: ajan vakasının araç / argüman kararı.
 	ToolScore *evalConvScore
+	// Replay — replay dilim 1: yeniden koşunun kararı (yalnız replay vakası).
+	Replay *evalReplayCase
 }
 
 // evalInfraClass — SAF, v0.10.1476: hata modelin değil altyapının mı
@@ -1009,6 +1014,9 @@ type evalRunSummary struct {
 	// PathScore — v0.10.2533: döngü-önce geçme oranı ve "doğru araç" /
 	// "argüman" sayımı (nil = ölçülen yok ya da eski koşu).
 	PathScore *evalPathScore `json:"pathScore,omitempty"`
+	// Replay — replay dilim 1: başarısız tur yeniden koşusunun özeti (pass /
+	// fail / derecelendirilemez, kayıplı tur, ayrışma); nil = replay koşusu değil.
+	Replay *evalReplaySummary `json:"replay,omitempty"`
 	// v0.10.2513 — "servislerim" takımı (team / teamAuto / teamNote) ve
 	// sohbet döngüsü vakalarının düşünme seçimi (thinking).
 	evalRunSetup
@@ -1054,6 +1062,8 @@ type evalCaseResult struct {
 	// ToolScore — v0.10.2533: ajan vakasının "doğru araç" (tool) ve
 	// "argüman" (args) kararı; nil alan = vakada o beklenti yok.
 	ToolScore *evalConvScore `json:"toolScore,omitempty"`
+	// Replay — replay dilim 1: başarısız turun yeniden koşusunun kararı.
+	Replay *evalReplayCase `json:"replay,omitempty"`
 }
 
 type evalCompareSide struct {
@@ -1107,6 +1117,7 @@ type evalRunSummaryBlob struct {
 	ToolsetPinned bool                 `json:"toolsetPinned,omitempty"`
 	LoopPaths     *evalPathCounts      `json:"loopPaths,omitempty"` // v0.10.2506
 	PathScore     *evalPathScore       `json:"pathScore,omitempty"` // v0.10.2533
+	Replay        *evalReplaySummary   `json:"replay,omitempty"`    // replay dilim 1
 	evalRunSetup                       // v0.10.2513 — takım + düşünme seçimi
 }
 
@@ -1175,6 +1186,7 @@ func evalCaseResultFrom(c evalCase, o evalCaseOutcome, profileID, model string) 
 		UseCase:    c.UseCase, // v0.10.2496
 		LoopPath:   o.LoopPath,
 		ToolScore:  o.ToolScore, // v0.10.2533
+		Replay:     o.Replay,    // replay dilim 1
 	}
 	if o.Err != nil {
 		res.Error = o.Err.Error()
@@ -1318,6 +1330,7 @@ func evalSummaryFromRow(r chstore.EvalRun, now time.Time, ownedHere bool) evalRu
 		Daily:        r.StartedBy == cosrelearn.EvalsetDailyStartedBy, // v0.10.2110
 		LoopPaths:    blob.LoopPaths,                                  // v0.10.2506
 		PathScore:    blob.PathScore,                                  // v0.10.2533
+		Replay:       blob.Replay,                                     // replay dilim 1
 		evalRunSetup: blob.evalRunSetup,                               // v0.10.2513
 	}
 }

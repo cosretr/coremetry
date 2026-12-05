@@ -76,6 +76,9 @@ type evalConvTurn struct {
 	// SkillMode — v0.10.2501: koşu isteğindeki "skillMode" (off | server |
 	// model; "" = canlı ayar). chatSkillMode okur.
 	SkillMode string
+	// Recorded — replay dilim 1: turun SIRALI kayıtlı çağrıları
+	// (ai_evalset_replay_stubs.go). nil = ad-anahtarlı sahte (eski yol, aynen).
+	Recorded *evalRecordedSet
 
 	mu      sync.Mutex
 	evMode  string   // v0.10.2360 — turun koştuğu kanıt kipi ("" = karar koşmadı)
@@ -242,6 +245,14 @@ func (em *chatEvalMode) stubLoopHandlers(byName map[string]mcp.ToolHandler) {
 
 func evalConvStubHandler(t *evalConvTurn, name string) mcp.ToolHandler {
 	return func(_ context.Context, args json.RawMessage) (any, error) {
+		if t.Recorded != nil { // replay dilim 1 — kayıt modu: yalnız o günün kaydı
+			rc, ok := t.Recorded.take(name, args)
+			t.note(evalConvCall{Name: name, Origin: "loop", Args: append(json.RawMessage(nil), args...), Stub: ok})
+			if !ok {
+				return json.RawMessage(evalReplayNoRecording), nil
+			}
+			return evalReplayResult(rc)
+		}
 		res, ok := evalStubFor(t.Stubs[name], args)
 		// v0.10.2507 — vaka sahtesi yoksa döngü-önce aracının varsayılan
 		// sahtesi (ai_evalset_lfstubs.go); vaka sahtesi her zaman kazanır.
@@ -283,6 +294,9 @@ func evalGuidedStubBundle(ctx context.Context, emit func(string, any), route gui
 		"from_ms": from.UnixMilli(), "to_ms": to.UnixMilli(),
 	})
 	res, ok := evalStubFor(t.Stubs[name], args)
+	if t.Recorded != nil { // replay dilim 1 — guided paketi niyet adıyla kaydedilmez: ayrışma, zincir sürer
+		res, ok = nil, false
+	}
 	t.note(evalConvCall{Name: name, Origin: "guided", Args: args, Stub: ok})
 	if !ok {
 		return "", "", errEvalConvNoStub

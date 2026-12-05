@@ -105,7 +105,7 @@ type chatEvalMode struct {
 type evalAgentOutcome struct {
 	Tier, Route, Status, ErrMsg, Answer, Model string
 	// Tools — turun araç çipleri, cosre_interactions ile AYNI kırpmayla
-	// (args 1 KiB, çıktı önizlemesi 4 KiB, hata 512 B); guided ön-yüklemesi
+	// (args 1 KiB, çıktı modelin gördüğü boyda — cosreToolOutputMax, hata 512 B); guided ön-yüklemesi
 	// Origin "guided", niyet sınıflandırıcısı Origin "intent".
 	Tools   []chstore.CosreTool
 	Deep    bool

@@ -182,6 +182,7 @@ func (j *evalJob) summaryLocked() evalRunSummary {
 	sum.Infra = evalInfraTotal(sum.BySurface)   // v0.10.1476
 	sum.LoopPaths = evalCasePathCounts(j.cases) // v0.10.2506
 	sum.PathScore = evalPathScoreOf(j.cases)    // v0.10.2533
+	sum.Replay = evalReplaySummaryOf(j.cases)   // replay dilim 1
 	sum.evalRunSetup = j.setup()                // v0.10.2513
 	return sum
 }
@@ -195,7 +196,8 @@ func (j *evalJob) rowLocked(withCases bool) chstore.EvalRun {
 	row := j.row
 	blob, _ := json.Marshal(evalRunSummaryBlob{BySurface: evalSurfaceSummaries(j.plan, j.cases), Toolset: j.toolset, ToolsetPinned: j.toolsetPinned(), // v0.10.1311
 		LoopPaths: evalCasePathCounts(j.cases), PathScore: evalPathScoreOf(j.cases), // v0.10.2506, v0.10.2533
-		evalRunSetup: j.setup()}) // v0.10.2513
+		Replay:       evalReplaySummaryOf(j.cases), // replay dilim 1
+		evalRunSetup: j.setup()})                   // v0.10.2513
 	row.Summary = string(blob)
 	row.Cases = ""
 	if withCases {
@@ -847,7 +849,9 @@ func (s *Server) runEvalPlanCase(ctx context.Context, job *evalJob, st evalRunSt
 			cctx = mcptools.WithToolset(cctx, ts)
 		}
 		var out evalCaseOutcome
-		if evalConvCase(c) { // v0.10.2322 — konuşma kipi (ai_evalset_conversation.go)
+		if c.replay != nil { // replay dilim 1 — başarısız turun yeniden koşusu (cosre_failed_turn_replay.go)
+			out = s.runEvalReplayCase(cctx, job, c)
+		} else if evalConvCase(c) { // v0.10.2322 — konuşma kipi (ai_evalset_conversation.go)
 			out = s.runEvalConvCase(cctx, job, c)
 		} else {
 			out = runEvalsetCase(cctx, s.evalsetServerCall, agent, c)

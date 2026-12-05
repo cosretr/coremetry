@@ -385,7 +385,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	xch := newChatExchange(exchangeID, explainRecordedQuestion(lastUserText(req.Messages), req.Context.ExplainAsk), dm.On, chatT0) // v0.10.1645 — tam kimlik
 	xch.setInteraction(req.Context.Conversation, chatUserTurns(req.Messages), req.Context.Attempt,
 		agentctx.Sanitize(req.Context.Page), req.Context.Service, req.Context.Trace) // Faz 1 — cosre_interactions
-	xch.setBlockCapture(blockCap) // v0.10.1444
+	xch.setScope(req.Context.Env, req.Context.RangeS, req.Context.ToMs) // replay dilim 1 — bağlam şeridinin ortam + aralığı
+	xch.setBlockCapture(blockCap)                                       // v0.10.1444
 	// v0.10.2327 — E1 gölge doğrulayıcı (answer_verify_turn.go); kapalıyken nil.
 	xch.verify = s.newAnswerVerifyTurn(r.Context(), &req)
 	ctx = withChatExchange(ctx, xch)
@@ -2142,6 +2143,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			tr.Content = srs.clampForLoop(v2Plan, tc.Name, tr.Content, evScale)                    // dilim 4 — v2 bayt tavanı; v0.10.2378 — kanıt ölçeği; v0.10.2493 — C5 saklanan sonuç (kapalı → aynen)
 			tr.Content = stuck.annotate(tc.Name, cargs, oc.Content, oc.IsError, tr.Content)        // v0.10.2493 — C4: tıkanma ipucu tavandan sonra (kırpılmaz)
 			tr.Content = errSig.annotate(tc.Name, oc.Content, oc.IsError, tr.Content)              // v0.10.2494 — K14 a: hata sinyali ipucu (nil → aynen)
+			xch.noteToolModelView(stepN, tr.Content)                                               // replay dilim 1 — satıra modelin gördüğü metin
 			results = append(results, tr)
 		}
 		pt.close() // v0.10.2493 — C6

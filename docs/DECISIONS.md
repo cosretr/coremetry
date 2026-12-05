@@ -17176,3 +17176,22 @@ Operatör (2026-12-05), 2559'un ardından: "bence 2558 iyimiş boşver".
 - Satır yüksekliği 2557 / 2558'deki gibi 28px. 2559'un tek değişikliği buydu; başka hiçbir şey değişmedi.
 - Bir üstteki 2559 kaydı geçersiz; kayıt silinmedi, sıra görünsün diye duruyor.
 - Doğrulama: kapılar; stil dosyası 2558 ile aynı (fark yok).
+
+## 2026-12-05 — v0.10.2561 — CoSRE: başarısız turu kayıtlı araç sonuçlarıyla yeniden koşma (replay dilim 1)
+
+Operatör spec'i onayladı (2026-12-05, "Onay"; beş açık soruda öneriler kabul): rakip raporundaki "prod sohbetinden
+gürültülü yeniden oynatma" işinin ilk dilimi. Gürültü ikinci dilim, ayrı sürüm.
+
+- **Kayıt.** Serbest döngü ve döngü-önce yolda araç sonucu artık modelin gördüğü metinle saklanır (tavan modelin
+  tavanından türetilir, ~25 KB; önceden 4 KiB önizleme). Öteki kademeler önizlemeyi saklamayı sürdürür.
+  `cosre_interactions`'a üç ekleyici kolon: `env`, `range_s`, `range_to_ms` (geri doldurma yok).
+- **Eski kayıtlar** "kayıplı" etiketiyle yeniden koşar (karar 2).
+- **Yeniden koşu.** `POST /api/ai/failed-turns/replay` (admin, audit). Araçlar canlı arka uca gitmez; ad + argüman
+  eşleşmesiyle kayıtlı sonucu döner (mutlak zaman argümanları eşleşmede yok sayılır). Kaydı olmayan çağrı "kayıt
+  yok" döner ve ayrışma sayılır. Tur başına 3 tekrar, her model profilinde, varsayılan önce.
+- **Yalnız yerel model.** Profillerden biri yerel işaretli değilse koşu reddedilir: kayıtlı sonuçlar üretim verisidir.
+- **Geçme kuralı** sabit kural, model hakem yok: kayıtlı makinece denetlenebilir gerekçe yinelenmiyorsa geçer.
+  Yalnız "yeniden sordu" / "şikâyet" gerekçeli tur derecelendirilemez (ayrı sayı). Oylar hiçbir şeyi etkilemez.
+- **Yalnız elle koşu** (karar 4): gece ölçüm planı ve 180 dk sınırı değişmedi. Sonuç `ai_eval_runs`'ta "replay" yüzeyi.
+- Doğrulama: kapılar + lint; yeni iki okuma ve üç ALTER yerel ClickHouse'un kopyasında koşturuldu; panel tarayıcıda
+  görüldü. Gerçek modelle koşu yapılmadı (yerel model anahtarı geçersiz).

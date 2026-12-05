@@ -3703,6 +3703,57 @@ export interface EvalRunSummary {
   thinking?: EvalThinking;
   /** v0.10.2533 — döngü-önce geçme ve "doğru araç" / argüman sayımı (yok = ölçülmedi). */
   pathScore?: EvalPathScore;
+  /** replay dilim 1 — başarısız tur yeniden koşusunun özeti (yok = replay koşusu değil). */
+  replay?: EvalReplaySummary;
+}
+
+/** replay dilim 1 — Go: api.evalReplayTurn (tur × profil, tekrarların toplamı). */
+export type EvalReplayVerdict = 'pass' | 'fail' | 'not_gradable';
+export interface EvalReplayTurn {
+  exchangeId: string;
+  profile: string;
+  verdict: EvalReplayVerdict;
+  runs: number;
+  pass: number;
+  fail: number;
+  notGradable: number;
+  lossy?: boolean;
+  calls: number;
+  divergences: number;
+}
+
+/** replay dilim 1 — Go: api.evalReplaySummary (sayaçlar koşu düzeyinde; lossy = tur). */
+export interface EvalReplaySummary {
+  pass: number;
+  fail: number;
+  notGradable: number;
+  lossy: number;
+  calls: number;
+  divergences: number;
+  divergenceRate: number;
+  turns: EvalReplayTurn[];
+}
+
+/** replay dilim 1 — Go: api.evalReplayCase (vakanın kararı). */
+export interface EvalReplayCase {
+  exchangeId: string;
+  repeat: number;
+  verdict: EvalReplayVerdict;
+  reasons: string[];
+  gradable: string[];
+  observed: string[];
+  recurred?: string[];
+  lossy?: boolean;
+  calls: number;
+  divergences: number;
+}
+
+/** replay dilim 1 — POST /api/ai/failed-turns/replay cevabı (202). */
+export interface ReplayStartResponse {
+  run: EvalRunSummary;
+  missing: string[];
+  lossy: number;
+  notGradable: number;
 }
 
 /** v0.10.2533 — koşu özetinin döngü-önce ve araç sayımı (pay / payda). */
@@ -3873,6 +3924,8 @@ export interface EvalCaseResult {
   thinking?: string;
   /** v0.10.2496 — döngü-önce setinin kullanım alanı (karne satırı); yok = setsiz vaka. */
   useCase?: string;
+  /** replay dilim 1 — başarısız tur yeniden koşusunun kararı. */
+  replay?: EvalReplayCase;
 }
 
 /** Karşılaştırmanın bir tarafı (koşu künyesi). */

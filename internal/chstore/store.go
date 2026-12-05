@@ -3128,7 +3128,9 @@ func canonicalTables(sd, ld, md int) []string {
 		// model, ttft, retry/boş/kanıtsız bayrakları) tek yerde yoktu.
 		// Örtük sinyal (Faz 2), vaka hafızası (Faz 3) ve çevrimdışı
 		// dayanak denetimi (Faz 4) bu satırı okur — tool_output, modelin
-		// gördüğü kanıtın 4 KB önizlemesi (clipStepPreview tavanı).
+		// gördüğü kanıtın 4 KB önizlemesi (clipStepPreview tavanı); replay
+		// dilim 1'den beri serbest döngüde modelin gördüğü metnin kendisi
+		// (api cosreToolOutputMax).
 		// Append-only telemetri → MergeTree; aylık partition (ai_calls
 		// emsali); exchange_id nokta-araması için bloom skip index.
 		// tool_* dizileri paralel (aynı uzunluk). 180 g TTL (operatör).
@@ -4887,6 +4889,16 @@ func (s *Store) migrate(ctx context.Context) error {
 		// MergeTree; aynı iki-boot sözleşmesi (probeCosreInteractionsColumns).
 		// Geri alma: DROP COLUMN.
 		`ALTER TABLE cosre_interactions ADD COLUMN IF NOT EXISTS anomaly_id String DEFAULT ''`,
+		// replay dilim 1 (operatör onayı 2026-12-05): turun bağlam şeridindeki
+		// ortam ve zaman aralığı seçimi — başarısız tur yeniden koşusu (replay)
+		// turu aynı kapsamla kurar. env serbest ad → String (C2-C3: ölçülmedi,
+		// LowCardinality değil); range_s saniye, range_to_ms mutlak bitiş (0 =
+		// göreli). Append-only MergeTree, ekleyici, geri doldurma yok; aynı
+		// iki-boot sözleşmesi (probeCosreInteractionsColumns, üçü tek bayrak).
+		// Geri alma: DROP COLUMN.
+		`ALTER TABLE cosre_interactions ADD COLUMN IF NOT EXISTS env String DEFAULT ''`,
+		`ALTER TABLE cosre_interactions ADD COLUMN IF NOT EXISTS range_s UInt32 DEFAULT 0`,
+		`ALTER TABLE cosre_interactions ADD COLUMN IF NOT EXISTS range_to_ms Int64 DEFAULT 0`,
 		// v0.8.20 — drop the dead topology-mute setting. The
 		// "Mute on topology" chip was removed from the service detail
 		// page in v0.8.19; this migration removes the now-orphaned

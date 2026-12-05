@@ -6,24 +6,31 @@
 // "Gerçek sorular" değerlendirme kümesine terfi ettirir (Ayarlar › AI ›
 // Değerlendirme; koşu yalnız oradaki düğmeyle). Anonimleştirme yalnız
 // operatör işaretlerse.
+// replay dilim 1 — "Yeniden koş": satır ya da listenin tamamı kayıtlı araç
+// sonuçlarıyla her yerel modelde yeniden koşar (yalnız admin); sonuç satırda
+// (geçti / kaldı / derecelendirilemez, kayıplı ve ayrışma çipleri) ve özet
+// satırında; koşu Değerlendirme ekranında da "replay" setiyle listelenir.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { SegmentedControl } from '@/components/ui';
+import { Badge, SegmentedControl } from '@/components/ui';
+import { Spinner } from '@/components/Spinner';
+import { useAuthRole } from '@/components/AuthProvider';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import { Button } from '@/components/shadcn/button';
 import { CheckboxField, Field, TextareaField } from '@/components/coremetry/Field';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/coremetry/overlay';
-import { useFailedTurns, usePromoteTurn } from '@/lib/queries';
+import { useEvalRuns, useFailedTurns, usePromoteTurn, useReplayFailedTurns } from '@/lib/queries';
 import { tsLong } from '@/lib/utils';
-import type { FailedCluster, FailedTurn, FailedTurnsView } from '@/lib/types';
-import { emptyPromoteForm, failedSummary, promoteBody, reasonLabel, reasonsText, turnHref, type PromoteForm } from '@/pages/ai/failedTurnsView';
+import type { EvalRunSummary, FailedCluster, FailedTurn, FailedTurnsView } from '@/lib/types';
+import { emptyPromoteForm, failedSummary, latestReplayRun, promoteBody, reasonLabel, reasonsText, REPLAY_TEXT, replayIds, replayRowLabel, replayRowsFor, replaySummaryText, turnHref, type PromoteForm } from '@/pages/ai/failedTurnsView';
 
 const TURN_COLS: ColumnDef<FailedTurn>[] = [
   { id: 'at',       label: 'Ne zaman', sortValue: t => t.at, width: 165, tone: () => 'faint' },
   { id: 'who',      label: 'Kim',      sortValue: t => t.userEmail ?? '', naturalDir: 'asc', width: 190, tone: () => 'faint' },
   { id: 'question', label: 'Soru',     sortValue: t => t.question, naturalDir: 'asc', flex: true },
   { id: 'reasons',  label: 'Gerekçe',  sortValue: t => reasonsText(t.reasons), naturalDir: 'asc', width: 240 },
-  { id: 'action',   label: '',         width: 150 },
+  { id: 'replay',   label: REPLAY_TEXT.colHeader, width: 200 },
+  { id: 'action',   label: '',         width: 250 },
 ];
 
 const CLUSTER_COLS: ColumnDef<FailedCluster>[] = [
@@ -50,6 +57,22 @@ export function FailedTurnsPanel() {
   const clusterState: Omit<DataTableStateProps<FailedCluster>, 'dt'> =
     data === undefined ? { kind: 'loading' } : data === null ? { kind: 'error' } : { kind: 'empty', message: 'Küme yok.' };
   const byReason = useMemo(() => (data?.byReason ?? []).map(r => `${reasonLabel(r.reason)} ${r.count}`).join(' · '), [data]);
+  // replay dilim 1 — en yeni replay koşusu (koşu sürerken liste 10 s'de bir tazelenir).
+  const isAdmin = useAuthRole() === 'admin';
+  const runs = useEvalRuns();
+  const replay = useReplayFailedTurns();
+  const replayRun: EvalRunSummary | undefined = latestReplayRun(runs.data);
+  const replayRunning = replay.isPending || replayRun?.status === 'running';
+  const replayLine = replaySummaryText(replayRun);
+  const multiProfile = new Set((replayRun?.replay?.turns ?? []).map(t => t.profile)).size > 1;
+  const startReplay = (ids: string[]) => {
+    setFlash(null);
+    replay.mutate(ids, {
+      onSuccess: r => { if (r.missing.length) setFlash(`Bulunamayan tur: ${r.missing.length}`); },
+      onError: e => setFlash(e instanceof Error ? e.message : String(e)),
+    });
+  };
+  const replayDisabledTitle = !isAdmin ? REPLAY_TEXT.adminOnly : undefined;
 
   return (
     <div className="card" style={{ marginTop: 16 }} data-failed-turns="">
@@ -58,7 +81,11 @@ export function FailedTurnsPanel() {
         <span className="ov-sub">
           örtük sinyallerle işaretlenen CoSRE turları — inceleme kuyruğu, etiket değil; oylar girdi değil
         </span>
-        <span style={{ marginLeft: 'auto' }}>
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+          <Button size="sm" variant="outline" disabled={!isAdmin || replayRunning || !data?.turns.length}
+            title={replayDisabledTitle ?? REPLAY_TEXT.rerunAllTitle} onClick={() => startReplay(replayIds(turnDt.sortedRows))}>
+            {REPLAY_TEXT.rerunAll}
+          </Button>
           <SegmentedControl size="sm" aria-label="Gün penceresi" value={String(days)}
             onChange={v => setDays(v === '30' ? 30 : v === '1' ? 1 : 7)}
             options={([1, 7, 30] as const).map(d => ({ value: String(d), label: `${d}g` }))} />
@@ -69,6 +96,11 @@ export function FailedTurnsPanel() {
           <div style={{ fontSize: 11.5, color: 'var(--text2)', marginBottom: 8 }}>
             {failedSummary(data.total, data.scanned, data.days, data.truncated)}
             {byReason && <> {byReason}.</>}
+          </div>
+        )}
+        {replayLine && (
+          <div role="status" style={{ fontSize: 11.5, color: 'var(--text2)', marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center' }}>
+            {replayRunning && <Spinner />}{replayLine}
           </div>
         )}
         {flash && <div className="field-hint" role="status" style={{ marginBottom: 8 }}>{flash}</div>}
@@ -86,8 +118,23 @@ export function FailedTurnsPanel() {
                     <Link to={turnHref(t, days)}>{t.question || '—'}</Link>
                   </DataTableCell>
                   <DataTableCell dt={turnDt} col="reasons" row={t} value={reasonsText(t.reasons)} />
+                  <DataTableCell dt={turnDt} col="replay" row={t} value={null}>
+                    {replayRowsFor(replayRun, t.exchangeId).map(rt => (
+                      <span key={rt.profile} style={{ display: 'inline-flex', gap: 4, alignItems: 'center', marginRight: 6 }}>
+                        {replayRowLabel(rt, multiProfile)}
+                        {rt.lossy && <Badge tone="warning" title={REPLAY_TEXT.lossyTitle}>{'kayıplı'}</Badge>}
+                        {rt.divergences > 0 && <Badge tone="neutral" title={REPLAY_TEXT.divergenceTitle}>{`ayrışma ${rt.divergences}`}</Badge>}
+                      </span>
+                    ))}
+                  </DataTableCell>
                   <DataTableCell dt={turnDt} col="action" row={t} value={null}>
-                    <Button size="sm" variant="outline" onClick={() => { setFlash(null); setOpen(t); }}>Eval'e ekle</Button>
+                    <span style={{ display: 'inline-flex', gap: 6 }}>
+                      <Button size="sm" variant="outline" disabled={!isAdmin || replayRunning}
+                        title={replayDisabledTitle ?? REPLAY_TEXT.rerunTitle} onClick={() => startReplay([t.exchangeId])}>
+                        {REPLAY_TEXT.rerun}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => { setFlash(null); setOpen(t); }}>Eval'e ekle</Button>
+                    </span>
                   </DataTableCell>
                 </tr>
               ))}

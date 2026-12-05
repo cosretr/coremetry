@@ -1436,6 +1436,12 @@ export const api = {
     get<import('./types').LoopHealthReport>(`/api/ai/loop-health?days=${days}`, signal),
   aiFailedTurns: (days: 1 | 7 | 30 = 7, signal?: AbortSignal) =>
     get<import('./types').FailedTurnsView>(`/api/ai/failed-turns?days=${days}`, signal),
+  // replay dilim 1 — turları kayıtlı araç sonuçlarıyla yeniden koş (admin, audit; 202 + koşu).
+  aiReplayFailedTurns: (exchangeIds: string[], repeats?: number) =>
+    request<import('./types').ReplayStartResponse>(`/api/ai/failed-turns/replay`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ exchangeIds, ...(repeats ? { repeats } : {}) }), timeoutMs: 30_000,
+    }),
   aiPromoteTurn: (body: import('./types').PromoteTurnRequest) =>
     request<{ candidate: import('./types').EvalsetCandidate; caseId: string }>(`/api/ai/failed-turns/promote`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), timeoutMs: 15_000,

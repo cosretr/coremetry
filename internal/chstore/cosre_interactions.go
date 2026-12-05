@@ -11,7 +11,9 @@ import (
 )
 
 // CosreTool — turda çalışan bir tool / kanıt okuması. Output, modelin
-// gördüğü metnin önizlemesi (çağıran kırpar); Bytes kırpılmamış boy.
+// gördüğü metin (serbest döngü; replay dilim 1'den beri modelin tavanından
+// türeyen boyda) ya da tel önizlemesi (diğer kademeler); çağıran kırpar.
+// Bytes kırpılmamış boy.
 type CosreTool struct {
 	Name   string
 	Origin string // "" = modelin çağrısı, "guided" = sunucu ön-yüklemesi
@@ -73,6 +75,13 @@ type CosreInteraction struct {
 	// anomali olayı sayfasının olay kimliği ('ml:<id>' ya da eski olay id'si).
 	// Kolon iki-boot sözleşmesiyle (probe).
 	AnomalyID string
+	// Env / RangeS / RangeToMs — replay dilim 1: turun bağlam şeridindeki
+	// ortam ve zaman aralığı seçimi (istek context.env / rangeS / toMs).
+	// RangeToMs 0 = göreli pencere (turun anına çapalı). Kolonlar iki-boot
+	// sözleşmesiyle (probe, tek bayrak: üçü birlikte eklenir).
+	Env       string
+	RangeS    uint32
+	RangeToMs int64
 }
 
 const cosreInteractionsBaseCols = `exchange_id, conversation_id, turn, created_at, user_id, user_email,
@@ -101,6 +110,14 @@ var cosreInteractionsVerifyCol atomic.Bool
 // cosreInteractionsAnomalyCol — v0.10.2484 anomaly_id kolonu (aynı sözleşme; yalnız INSERT).
 var cosreInteractionsAnomalyCol atomic.Bool
 
+// cosreInteractionsScopeCol — replay dilim 1: env / range_s / range_to_ms
+// kolonları (aynı sözleşme; INSERT + replay okuması). Üçü aynı göçle gelir,
+// bayrak üçü birden görülünce açılır.
+var cosreInteractionsScopeCol atomic.Bool
+
+// CosreInteractionsScopeCol — replay dilim 1 kolon bayrağı (yazım + replay okuması).
+func CosreInteractionsScopeCol() bool { return cosreInteractionsScopeCol.Load() }
+
 // CosreInteractionsEvidenceCol — kolon bayrağı (test/teşhis).
 func CosreInteractionsEvidenceCol() bool { return cosreInteractionsEvidenceCol.Load() }
 
@@ -114,7 +131,7 @@ func CosreInteractionsBlocksCol() bool { return cosreInteractionsBlocksCol.Load(
 func CosreInteractionsVerifyCol() bool { return cosreInteractionsVerifyCol.Load() }
 
 // cosreInteractionsOptionalCols — iki-boot sözleşmeli kolonlar (probe sırası).
-var cosreInteractionsOptionalCols = []string{"tool_evidence", "toolset", "blocks", "verify", "anomaly_id"}
+var cosreInteractionsOptionalCols = []string{"tool_evidence", "toolset", "blocks", "verify", "anomaly_id", "env", "range_s", "range_to_ms"}
 
 // probeCosreInteractionsColumns — INSERT hedefi cosre_interactions'ta (küme
 // kipinde Distributed) iki-boot kolonları var mı; v0.10.1302'den beri TEK
@@ -124,7 +141,7 @@ func (s *Store) probeCosreInteractionsColumns(ctx context.Context) {
 	have := map[string]bool{}
 	rows, err := s.conn.Query(ctx,
 		`SELECT name FROM system.columns
-		 WHERE database = currentDatabase() AND table = 'cosre_interactions' AND name IN ('tool_evidence', 'toolset', 'blocks', 'verify', 'anomaly_id')`)
+		 WHERE database = currentDatabase() AND table = 'cosre_interactions' AND name IN ('tool_evidence', 'toolset', 'blocks', 'verify', 'anomaly_id', 'env', 'range_s', 'range_to_ms')`)
 	if err == nil {
 		for rows.Next() {
 			var name string
@@ -139,9 +156,10 @@ func (s *Store) probeCosreInteractionsColumns(ctx context.Context) {
 	}
 	cosreInteractionsEvidenceCol.Store(have["tool_evidence"])
 	cosreInteractionsToolsetCol.Store(have["toolset"])
-	cosreInteractionsBlocksCol.Store(have["blocks"])      // v0.10.1444
-	cosreInteractionsVerifyCol.Store(have["verify"])      // v0.10.2327
-	cosreInteractionsAnomalyCol.Store(have["anomaly_id"]) // v0.10.2484
+	cosreInteractionsBlocksCol.Store(have["blocks"])                                       // v0.10.1444
+	cosreInteractionsVerifyCol.Store(have["verify"])                                       // v0.10.2327
+	cosreInteractionsAnomalyCol.Store(have["anomaly_id"])                                  // v0.10.2484
+	cosreInteractionsScopeCol.Store(have["env"] && have["range_s"] && have["range_to_ms"]) // replay dilim 1
 }
 
 // cosreInteractionCols — INSERT'in iki-boot kolon bayrakları.
@@ -151,11 +169,13 @@ type cosreInteractionCols struct {
 	Blocks   bool // v0.10.1444 blocks
 	Verify   bool // v0.10.2327 verify
 	Anomaly  bool // v0.10.2484 anomaly_id
+	Scope    bool // replay dilim 1 env, range_s, range_to_ms
 }
 
 func loadCosreInteractionCols() cosreInteractionCols {
 	return cosreInteractionCols{Evidence: cosreInteractionsEvidenceCol.Load(), Toolset: cosreInteractionsToolsetCol.Load(),
-		Blocks: cosreInteractionsBlocksCol.Load(), Verify: cosreInteractionsVerifyCol.Load(), Anomaly: cosreInteractionsAnomalyCol.Load()}
+		Blocks: cosreInteractionsBlocksCol.Load(), Verify: cosreInteractionsVerifyCol.Load(), Anomaly: cosreInteractionsAnomalyCol.Load(),
+		Scope: cosreInteractionsScopeCol.Load()}
 }
 
 // cosreInteractionsInsertSQL — SAF: kolon listesi bayraklara göre (sıra:
@@ -176,6 +196,9 @@ func cosreInteractionsInsertSQL(c cosreInteractionCols) string {
 	}
 	if c.Anomaly {
 		cols += ", anomaly_id"
+	}
+	if c.Scope {
+		cols += ", env, range_s, range_to_ms"
 	}
 	return "INSERT INTO cosre_interactions (\n\t" + cols + ")"
 }
@@ -232,6 +255,9 @@ func cosreInteractionArgs(r CosreInteraction, c cosreInteractionCols) []any {
 	}
 	if c.Anomaly {
 		out = append(out, r.AnomalyID)
+	}
+	if c.Scope {
+		out = append(out, r.Env, r.RangeS, r.RangeToMs)
 	}
 	return out
 }

@@ -1,6 +1,8 @@
 // failedTurnsView — v0.10.2468: /ai "Başarısız turlar" panelinin SAF
 // yardımcıları (gerekçe etiketleri, tur bağlantısı, terfi formu → istek).
-import type { FailedTurn, PromoteTurnRequest } from '@/lib/types';
+import type { EvalReplayTurn, EvalRunSummary, FailedTurn, PromoteTurnRequest } from '@/lib/types';
+import { count } from '@/lib/format/number';
+import { percent } from '@/lib/format/percent';
 
 export const FAIL_REASON_LABEL: Record<string, string> = {
   reask: 'Yeniden soruldu',
@@ -103,4 +105,58 @@ export function failedSummary(total: number, scanned: number, days: number, trun
   const pct = Math.round((100 * total) / scanned);
   return `Son ${days} günde ${scanned.toLocaleString('tr-TR')} turun ${total.toLocaleString('tr-TR')} tanesi (%${pct}) işaretlendi`
     + (truncated ? ' — en yeni 300 tanesi listelenir.' : '.');
+}
+
+// ── replay dilim 1 — "Yeniden koş" (POST /api/ai/failed-turns/replay) ────
+
+/** Sunucunun istek tavanı (replayTurnsMax). */
+export const REPLAY_TURNS_MAX = 50;
+
+/** Panel metinleri (yönetim ekranı: TR, katalog dışı — panelin kendi kuralı). */
+export const REPLAY_TEXT = {
+  rerun: 'Yeniden koş',
+  rerunAll: 'Listeleneni yeniden koş',
+  rerunTitle: 'Kayıtlı araç sonuçlarıyla, bugünkü yapı ve her yerel modelle 3 kez koşar',
+  rerunAllTitle: `Listelenen ilk ${REPLAY_TURNS_MAX} turu yeniden koşar`,
+  adminOnly: 'Yalnız admin yeniden koşturabilir',
+  lossyTitle: 'Kayıtlı sonuç modelin o gün gördüğünden kısa (eski 4 KiB kayıt)',
+  divergenceTitle: 'Kaydı olmayan araç çağrısı (yeniden koşuda yeni çağrı)',
+  colHeader: 'Yeniden koşu',
+} as const;
+
+const VERDICT_WORD: Record<string, string> = { pass: 'geçti', fail: 'kaldı', not_gradable: 'derecelendirilemez' };
+
+/** En yeni replay koşusu (liste en yeni önce; yüzey listesinde "replay"). */
+export function latestReplayRun(runs: readonly EvalRunSummary[] | undefined): EvalRunSummary | undefined {
+  return (runs ?? []).find(r => r.surfaces.includes('replay'));
+}
+
+/** Turun koşudaki satırları (profil başına bir). */
+export function replayRowsFor(run: EvalRunSummary | undefined, exchangeId: string): EvalReplayTurn[] {
+  return (run?.replay?.turns ?? []).filter(t => t.exchangeId === exchangeId);
+}
+
+/** Satır sonucu: "geçti 3/3" (çok profilde "pa: …"). */
+export function replayRowLabel(t: EvalReplayTurn, multiProfile: boolean): string {
+  const word = VERDICT_WORD[t.verdict] ?? t.verdict;
+  const n = t.verdict === 'not_gradable' ? '' : ` ${t.pass}/${t.runs}`;
+  return `${multiProfile ? `${t.profile}: ` : ''}${word}${n}`;
+}
+
+/** Yeniden koşulacak kimlikler: listenin ilk REPLAY_TURNS_MAX turu. */
+export function replayIds(turns: readonly { exchangeId: string }[]): string[] {
+  return turns.slice(0, REPLAY_TURNS_MAX).map(t => t.exchangeId);
+}
+
+/** Özet satırı ('' = gösterilecek koşu yok). */
+export function replaySummaryText(run: EvalRunSummary | undefined): string {
+  if (!run) return '';
+  if (run.status === 'running') return `Yeniden koşu sürüyor: ${count(run.done, 'tr')}/${count(run.total, 'tr')}`;
+  const r = run.replay;
+  if (!r) return run.error ? `Yeniden koşu: ${run.error}` : '';
+  const parts = [`${count(r.pass, 'tr')} geçti`, `${count(r.fail, 'tr')} kaldı`, `${count(r.notGradable, 'tr')} derecelendirilemez`];
+  if (r.lossy > 0) parts.push(`kayıplı tur ${count(r.lossy, 'tr')}`);
+  parts.push(`ayrışma ${count(r.divergences, 'tr')}/${count(r.calls, 'tr')}${r.calls > 0 ? ` (${percent(r.divergenceRate, 'tr', { from: 'ratio' })})` : ''}`);
+  const tail = run.status === 'done' ? '' : ` — ${run.status}${run.error ? `: ${run.error}` : ''}`;
+  return `Yeniden koşu: ${parts.join(' · ')}${tail}`;
 }

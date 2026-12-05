@@ -6,6 +6,8 @@ package api
 //
 //	GET  /api/ai/failed-turns?days=1|7|30     admin — bayraklı turlar + haftalık kümeler
 //	POST /api/ai/failed-turns/promote         admin + requireCopilot, audit evalset.turn.promote
+//	POST /api/ai/failed-turns/replay          admin + requireCopilot, audit ai.failed_turns.replay
+//	                                          (replay dilim 1, cosre_failed_turn_replay.go)
 //
 // Liste SAF dedektörü (cosrelearn.DetectFailedTurns) pencerenin turları ve
 // sinyalleri üzerinde koşturur; saatlik süpürmenin sakladığı failed_turn
@@ -41,6 +43,7 @@ func init() { registerRoutesExtra("cosre-failed-turns", (*Server).registerFailed
 func (s *Server) registerFailedTurnRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/failed-turns", auth.RequireRole(auth.RoleAdmin, s.listFailedTurns))
 	mux.HandleFunc("POST /api/ai/failed-turns/promote", auth.RequireRole(auth.RoleAdmin, s.requireCopilot(s.promoteFailedTurn)))
+	mux.HandleFunc("POST /api/ai/failed-turns/replay", auth.RequireRole(auth.RoleAdmin, s.requireCopilot(s.replayFailedTurns))) // replay dilim 1 — cosre_failed_turn_replay.go
 }
 
 const (

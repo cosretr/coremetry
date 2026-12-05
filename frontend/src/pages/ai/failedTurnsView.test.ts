@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyPromoteForm, failedSummary, parseAnon, parseList, promoteBody, reasonsText, turnHref } from './failedTurnsView';
+import type { EvalReplayTurn, EvalRunSummary } from '@/lib/types';
+import { emptyPromoteForm, failedSummary, latestReplayRun, parseAnon, parseList, promoteBody, reasonsText, REPLAY_TURNS_MAX, replayIds, replayRowLabel, replayRowsFor, replaySummaryText, turnHref } from './failedTurnsView';
 
 const turn = { exchangeId: 'ex-1', question: 'checkout kafka lag var mı', reasons: ['reask', 'verify_mismatch'], tier: 'guided' };
 
@@ -37,5 +38,37 @@ describe('failedTurnsView', () => {
   it('özet cümlesi', () => {
     expect(failedSummary(0, 0, 7, false)).toBe('Son 7 günde CoSRE turu yok.');
     expect(failedSummary(5, 50, 7, true)).toContain('(%10)');
+  });
+});
+
+describe('failedTurnsView — replay dilim 1', () => {
+  const base: EvalRunSummary = { id: 'ev-1', status: 'done', startedAt: '', updatedAt: '', finishedAt: '', startedBy: '', appVersion: '', promptVersion: '',
+    model: '', profileId: 'pa', surfaces: ['replay'], total: 6, done: 6, pass: 3, fail: 1, skipped: 2, rubricMean: 0, error: '', bySurface: [] };
+  const turnA: EvalReplayTurn = { exchangeId: 't1', profile: 'pa', verdict: 'fail', runs: 3, pass: 2, fail: 1, notGradable: 0, calls: 6, divergences: 1 };
+  const run: EvalRunSummary = { ...base, replay: { pass: 3, fail: 1, notGradable: 2, lossy: 1, calls: 20, divergences: 4, divergenceRate: 0.2,
+    turns: [turnA, { ...turnA, exchangeId: 't2', verdict: 'not_gradable', pass: 0, fail: 0, notGradable: 3, lossy: true }] } };
+
+  it('en yeni replay koşusu yüzey listesinden', () => {
+    expect(latestReplayRun([{ ...base, id: 'x', surfaces: [] }, run, { ...base, id: 'old' }])?.id).toBe('ev-1');
+    expect(latestReplayRun(undefined)).toBeUndefined();
+  });
+
+  it('satır sonucu: karar + geçen/koşu, çok profilde profil adı', () => {
+    expect(replayRowsFor(run, 't1')).toHaveLength(1);
+    expect(replayRowLabel(turnA, false)).toBe('kaldı 2/3');
+    expect(replayRowLabel(turnA, true)).toBe('pa: kaldı 2/3');
+    expect(replayRowLabel({ ...turnA, verdict: 'not_gradable' }, false)).toBe('derecelendirilemez');
+  });
+
+  it('özet: sayaçlar, kayıplı, ayrışma oranı; sürerken ilerleme', () => {
+    expect(replaySummaryText(run)).toBe('Yeniden koşu: 3 geçti · 1 kaldı · 2 derecelendirilemez · kayıplı tur 1 · ayrışma 4/20 (%20)');
+    expect(replaySummaryText({ ...run, status: 'running', done: 2 })).toBe('Yeniden koşu sürüyor: 2/6');
+    expect(replaySummaryText(undefined)).toBe('');
+  });
+
+  it('yeniden koşulacak kimlikler sunucu tavanında kesilir', () => {
+    const many = Array.from({ length: REPLAY_TURNS_MAX + 5 }, (_, i) => ({ exchangeId: `e${i}` }));
+    expect(replayIds(many)).toHaveLength(REPLAY_TURNS_MAX);
+    expect(replayIds(many)[0]).toBe('e0');
   });
 });

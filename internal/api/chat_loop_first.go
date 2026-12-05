@@ -405,6 +405,9 @@ func (s *Server) runLoopFirstPastedID(ctx context.Context, emit func(string, any
 	}
 	lfTurnFrom(ctx).drainTo(emit, stateTurnFrom(ctx)) // trace kanıt kartı: model başka araç çağırmazsa döngü boşaltmaz
 	content, _ = clampToolResultForLoopScaled(v2LoopPlanFrom(ctx), content, s.evidenceScale(ctx))
+	if oc.Executed && !isErr {
+		chatExchangeFrom(ctx).noteToolModelView(stepN, content) // replay dilim 1 — satıra modelin gördüğü metin
+	}
 	const callID = "loop-first-pasted-id"
 	out.conv = append(append([]copilot.ChatMessage(nil), conv...),
 		copilot.ChatMessage{Role: "assistant", ToolCalls: []copilot.ToolCall{{ID: callID, Name: tool, Input: args}}},

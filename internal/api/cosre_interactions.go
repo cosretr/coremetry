@@ -13,6 +13,10 @@ package api
 // v0.10.1444 — satır turun blok zarfını (≤256 KiB) taşıyabilir; 2048'lik
 // kanal 512 MiB'ı rehin tutamasın diye BAYT bütçesi (64 MiB): aşımda yalnız
 // Blocks boşalır (satır yine yazılır, sayaç + seyrek log).
+//
+// replay dilim 1 — araç sonucu modelin gördüğü boyda saklanır
+// (cosreToolOutputMax, chatExchange.noteToolModelView); bütçe çıktıların
+// önizlemeyi aşan kısmını da sayar, aşımda önce bloklar sonra çıktılar iner.
 
 import (
 	"context"
@@ -27,16 +31,32 @@ import (
 )
 
 const (
-	cosreQueueCap      = 2048
-	cosreFlushRows     = 64
-	cosreFlushEvery    = 2 * time.Second
-	cosreQuestionMax   = 4 << 10
-	cosreAnswerMax     = 8 << 10
-	cosreToolArgsMax   = 1 << 10
-	cosreToolErrMax    = 512
-	cosreToolOutputMax = 4 << 10
-	cosreQueueBytesCap = 64 << 20 // v0.10.1444 — kuyruktaki blok zarflarının toplam tavanı
+	cosreQueueCap    = 2048
+	cosreFlushRows   = 64
+	cosreFlushEvery  = 2 * time.Second
+	cosreQuestionMax = 4 << 10
+	cosreAnswerMax   = 8 << 10
+	cosreToolArgsMax = 1 << 10
+	cosreToolErrMax  = 512
+	// cosreToolOutputMax — replay dilim 1: saklanan araç sonucunun tavanı
+	// modelin GÖRDÜĞÜ tavandan türer (eskiden 4 KiB tel önizlemesiydi; kayıtlı
+	// sonuç yeniden koşuda modele aynen döner, kısası "kayıp" sayılırdı):
+	// chatToolResultMaxRunes rune'un en kötü UTF-8 boyu + kırpma / saklanan
+	// sonuç notlarına pay. Ölçek > 1 (geniş pencereli model) bunu aşabilir;
+	// o satır kırpılır ve replay onu kayıplı işaretler.
+	cosreToolOutputMax      = chatToolResultMaxRunes*utf8.UTFMax + cosreToolOutputNoteRoom
+	cosreToolOutputNoteRoom = 1 << 10
+	// cosreQueueBytesCap — v0.10.1444 blok zarfları; replay dilim 1'den beri
+	// araç çıktılarının tel önizlemesini AŞAN kısmı da bu tavana sayılır.
+	cosreQueueBytesCap = 64 << 20
+	// cosreEnvMax — tur kapsamının ortam adı tavanı (bayt).
+	cosreEnvMax = 128
 )
+
+// cosreModelTruncMarker — modelin kırpma notunun (chatToolResultTruncNote)
+// sabit başı: saklanan sonuç bunu taşıyorsa model de kırpılmış hâli gördü
+// (replay: kayıp değil).
+const cosreModelTruncMarker = "[kırpıldı: sonucun ilk "
 
 type cosreInteractionSink interface {
 	InsertCosreInteractions(ctx context.Context, rows []chstore.CosreInteraction) error
@@ -52,6 +72,9 @@ type cosreInteractionWriter struct {
 	bytesCap       int64
 	pendingBytes   atomic.Int64
 	blocksStripped atomic.Uint64
+	// outputsClipped — replay dilim 1: bütçe dolunca araç çıktıları tel
+	// önizlemesi boyuna inen satır sayısı.
+	outputsClipped atomic.Uint64
 }
 
 var (
@@ -68,16 +91,51 @@ func stripBlocksForBudget(pending, capBytes int64, n int) bool {
 	return n > 0 && pending+int64(n) > capBytes
 }
 
+// cosreRowBytes — SAF (replay dilim 1): satırın bayt bütçesine sayılan kısmı —
+// blok zarfı + her araç çıktısının tel önizlemesini (chatStepPreviewMax) aşan
+// kısmı. Önizleme boyu eski taban: kanalın satır tavanıyla zaten sınırlı.
+func cosreRowBytes(r chstore.CosreInteraction) int64 {
+	n := int64(len(r.Blocks))
+	for _, t := range r.Tools {
+		if extra := len(t.Output) - chatStepPreviewMax; extra > 0 {
+			n += int64(extra)
+		}
+	}
+	return n
+}
+
+// clipToolOutputsToPreview — satırın araç çıktılarını tel önizlemesi boyuna
+// indirir (kopya dilim: çağıranın satırı değişmez). Kırpıldıysa true.
+func clipToolOutputsToPreview(r *chstore.CosreInteraction) bool {
+	clipped := false
+	tools := append([]chstore.CosreTool(nil), r.Tools...)
+	for i := range tools {
+		if len(tools[i].Output) > chatStepPreviewMax {
+			tools[i].Output, _ = clipStepPreview(tools[i].Output)
+			clipped = true
+		}
+	}
+	r.Tools = tools
+	return clipped
+}
+
 // enqueue — bloklamaz; kuyruk doluysa satır düşer. v0.10.1444 — bayt
-// bütçesi aşılırsa yalnız Blocks düşer.
+// bütçesi aşılırsa önce Blocks düşer; replay dilim 1 — yine aşılıyorsa araç
+// çıktıları tel önizlemesi boyuna iner. Satırın geri kalanı her durumda yazılır.
 func (w *cosreInteractionWriter) enqueue(r chstore.CosreInteraction) bool {
-	if stripBlocksForBudget(w.pendingBytes.Load(), w.bytesCap, len(r.Blocks)) {
+	pending := w.pendingBytes.Load()
+	if outExtra := cosreRowBytes(r) - int64(len(r.Blocks)); stripBlocksForBudget(pending+outExtra, w.bytesCap, len(r.Blocks)) {
 		r.Blocks = ""
 		if n := w.blocksStripped.Add(1); n == 1 || n%1000 == 0 {
 			log.Printf("cosre_interactions: kuyruk bayt bütçesi dolu, %d satırın blokları düştü", n)
 		}
 	}
-	n := int64(len(r.Blocks))
+	if pending+cosreRowBytes(r) > w.bytesCap && clipToolOutputsToPreview(&r) {
+		if n := w.outputsClipped.Add(1); n == 1 || n%1000 == 0 {
+			log.Printf("cosre_interactions: kuyruk bayt bütçesi dolu, %d satırın araç çıktıları önizleme boyuna indi", n)
+		}
+	}
+	n := cosreRowBytes(r)
 	w.pendingBytes.Add(n) // gönderimden ÖNCE: yazıcı flush'ı iadeyi önce yapamasın
 	select {
 	case w.ch <- r:
@@ -101,7 +159,7 @@ func (w *cosreInteractionWriter) run() {
 		}
 		var held int64 // v0.10.1444 — tampon boşalınca bütçeye iade
 		for i := range buf {
-			held += int64(len(buf[i].Blocks))
+			held += cosreRowBytes(buf[i])
 		}
 		defer w.pendingBytes.Add(-held)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

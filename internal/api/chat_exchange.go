@@ -29,6 +29,7 @@ package api
 import (
 	"context"
 	"errors"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,14 +64,19 @@ type chatExchange struct {
 	page         *agentctx.PageContext
 	ctxService   string
 	ctxTrace     string
-	tools        []chstore.CosreTool
-	toolAt       map[int]int       // step i → tools indeksi
-	stepAt       map[int]time.Time // step i → çip zamanı (süre için)
-	firstOut     time.Time         // ilk görünür çıktı (delta/answer) → ttft
-	model        string
-	modelCalls   uint16
-	inTok        uint32
-	outTok       uint32
+	// env / rangeS / rangeToMs — replay dilim 1: turun bağlam şeridindeki
+	// ortam ve aralık seçimi (istek context.env / rangeS / toMs).
+	env        string
+	rangeS     uint32
+	rangeToMs  int64
+	tools      []chstore.CosreTool
+	toolAt     map[int]int       // step i → tools indeksi
+	stepAt     map[int]time.Time // step i → çip zamanı (süre için)
+	firstOut   time.Time         // ilk görünür çıktı (delta/answer) → ttft
+	model      string
+	modelCalls uint16
+	inTok      uint32
+	outTok     uint32
 	// loop / callTTFT — v0.10.2323 (H1): turun döngü telemetrisi (CallNote.Loop
 	// toplamı) ve son anlatım/döngü notunun ilk token'ı. YALNIZ değerlendirme
 	// koşucusu okur (evalOutcomeFromExchange); hiçbir satıra yazılmaz.
@@ -138,6 +144,36 @@ func (x *chatExchange) setInteraction(conversation string, turn int, attempt str
 	defer x.mu.Unlock()
 	x.conversation, x.turn, x.attempt, x.page = conversation, uint16(turn), normalizeChatAttempt(attempt), page
 	x.ctxService, x.ctxTrace = service, trace
+}
+
+// setScope — replay dilim 1: turun ortam / aralık seçimi (kırpılmış,
+// negatif → 0, aralık uint32'ye sıkışır).
+func (x *chatExchange) setScope(env string, rangeS, toMs int64) {
+	if x == nil {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.env = clipBytes(strings.TrimSpace(env), cosreEnvMax)
+	x.rangeS = uint32(min(max(rangeS, 0), math.MaxUint32))
+	x.rangeToMs = max(toMs, 0)
+}
+
+// noteToolModelView — replay dilim 1: i. adımın MODELE giden metni (tavan,
+// kanıt kipi, saklanan sonuç notu, ipuçları uygulandıktan sonra). Satıra
+// önizlemenin yerine bu yazılır (cosreToolOutputMax'a kırpılarak); hatalı ya
+// da atlanan adımda yazılmaz.
+func (x *chatExchange) noteToolModelView(i int, text string) {
+	if x == nil {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	idx, ok := x.toolAt[i]
+	if !ok || idx >= len(x.tools) || !x.tools[idx].OK {
+		return
+	}
+	x.tools[idx].Output = clipBytes(text, cosreToolOutputMax)
 }
 
 // chatUserTurns — SAF: istekteki kullanıcı mesajı sayısı (tur no, 1'den).
@@ -597,6 +633,7 @@ func buildCosreInteraction(x *chatExchange, tier string, m copilot.CallMeta, sta
 		CreatedAt: x.started, UserID: m.UserID, UserEmail: m.UserEmail,
 		Tier: tier, Surface: m.Surface,
 		Service: x.ctxService, TraceID: x.ctxTrace,
+		Env: x.env, RangeS: x.rangeS, RangeToMs: x.rangeToMs, // replay dilim 1
 		Question:    clipBytes(x.question, cosreQuestionMax),
 		Answer:      clipBytes(answer, cosreAnswerMax),
 		AnswerChars: uint32(len(answer)),

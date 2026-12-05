@@ -52,6 +52,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/copilot/evalset"
+	"github.com/cilcenk/coremetry/internal/cosrelearn"
 )
 
 // evalModeConversation — fikstürün `mode` değeri: konuşma kipi.
@@ -83,6 +84,19 @@ type evalConvFixtureTurn struct {
 	// Stubs — bu turun sahte veri dünyası (vakanınkini ad bazında ezer).
 	Stubs  map[string]json.RawMessage `json:"stubs,omitempty"`
 	Expect evalConvExpect             `json:"expect"`
+	// Recorded — replay dilim 1: turun SIRALI kayıtlı çağrıları (ad + argüman
+	// + sonuç). nil (alan yok) = ad-anahtarlı sahte, eski yol; boş liste dahil
+	// dolu = kayıt modu (ai_evalset_replay_stubs.go): her döngü aracı yalnız
+	// kayıttan döner, eşleşmeyen çağrı ayrışmadır.
+	Recorded []evalRecordedCall `json:"recorded,omitempty"`
+}
+
+// evalConvRecordedOf — SAF: turun kayıt kümesi (alan yoksa nil → eski yol).
+func evalConvRecordedOf(ft evalConvFixtureTurn) *evalRecordedSet {
+	if ft.Recorded == nil {
+		return nil
+	}
+	return newEvalRecordedSet(ft.Recorded)
 }
 
 // evalConvExpect — turun YAPISAL beklentisi (asla metin eşleşmesi değil).
@@ -270,6 +284,10 @@ type evalConvTurnResult struct {
 	// NotApplicable — v0.10.2506: turun bu yolda uygulanamayan okuma
 	// beklentisi (karşılığı olmayan araç); ihlal sayılmaz, karneye girmez.
 	NotApplicable string `json:"notApplicable,omitempty"`
+	// replay dilim 1 — kayıt modunda turun gözlenen gerekçeleri, veri okuması
+	// ve kaydı olmayan (ayrışan) okuma sayısı (kayıt modu değilse sıfır).
+	replayObserved          []string
+	replayCalls, replayMiss int
 }
 
 // evalConvCase — SAF: vaka konuşma kipinde mi.
@@ -435,6 +453,9 @@ func (s *Server) runEvalConvCase(ctx context.Context, job *evalJob, c evalCase) 
 		for k, v := range ft.Stubs {
 			evidence.WriteString(k + " " + evalStubText(v) + "\n")
 		}
+		for _, rc := range ft.Recorded { // replay dilim 1 — kayıtlı sonuçlar da kanıttır
+			evidence.WriteString(rc.Name + " " + rc.Result + "\n")
+		}
 		tr, err := s.runEvalConvTurn(ctx, job, c, i, ft, hist, &state, convID, catalog)
 		evidence.WriteString(tr.packDigest + "\n")          // v0.10.2361 — paket özeti sunucu kanıtıdır
 		evidence.WriteString(evalAssumeEvidence(tr.Answer)) // v0.10.2332 — sunucunun varsayım cümlesi kanıttır (model sayısı değil)
@@ -493,11 +514,12 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 		State:        &chatContextState{ctx: *state},
 		Stubs:        evalMergeStubs(c.Stubs, ft.Stubs),
 		Catalog:      catalog,
-		Style:        style,         // v0.10.2331 — yalnız bu koşu (nil = canlı ayar)
-		Verification: verif,         // v0.10.2339
-		Evidence:     c.Evidence,    // v0.10.2360
-		LoopFirst:    job.loopFirst, // v0.10.2497 — yalnız bu koşu (false = canlı ayar)
-		SkillMode:    job.skillMode, // v0.10.2501 — yalnız bu koşu ("" = canlı ayar)
+		Style:        style,                  // v0.10.2331 — yalnız bu koşu (nil = canlı ayar)
+		Verification: verif,                  // v0.10.2339
+		Evidence:     c.Evidence,             // v0.10.2360
+		LoopFirst:    job.loopFirst,          // v0.10.2497 — yalnız bu koşu (false = canlı ayar)
+		SkillMode:    job.skillMode,          // v0.10.2501 — yalnız bu koşu ("" = canlı ayar)
+		Recorded:     evalConvRecordedOf(ft), // replay dilim 1 — nil = ad-anahtarlı sahte
 	}
 	tr.Style, tr.StyleForced = evalStyleLabel(style)
 	tr.Verification, tr.VerificationForced = evalVerifyLabel(verif)
@@ -524,7 +546,11 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 	req.Messages = append(append([]copilot.ChatMessage{}, hist...), copilot.ChatMessage{Role: "user", Text: ft.User})
 	req.Context.Conversation = convID
 	req.Context.Profile = c.profile
-	req.Context.Tz = evalConvTZ // v0.10.2328 — "dün" / "bu sabah" deterministik
+	req.Context.Tz = evalConvTZ    // v0.10.2328 — "dün" / "bu sabah" deterministik
+	if rp := c.replay; rp != nil { // replay dilim 1 — turun kendi kapsamı
+		req.Context.Service, req.Context.Trace, req.Context.Env = rp.Service, rp.Trace, rp.Env
+		req.Context.RangeS, req.Context.ToMs, req.Context.Page = rp.RangeS, rp.ToMs, rp.Page
+	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		return tr, err
@@ -554,6 +580,24 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 	tr.Enforce = ct.enforceMode()                                   // v0.10.2339
 	tr.EvidenceMode, tr.EvidenceBlocks = ct.evidence()              // v0.10.2360
 	tr.Pack, tr.PackOK, tr.PackUnchecked, tr.packDigest = ct.pack() // v0.10.2361
+	if ct.Recorded != nil {                                         // replay dilim 1 — gözlem + ayrışma
+		all := ct.snapshot()
+		tr.replayCalls = len(all)
+		for _, cl := range all {
+			if !cl.Stub {
+				tr.replayMiss++
+			}
+		}
+		mismatch := 0
+		if tr.Verify != nil {
+			mismatch = tr.Verify.Mismatch
+		}
+		if ok {
+			tr.replayObserved = replayObservedReasons(o, mismatch)
+		} else {
+			tr.replayObserved = []string{cosrelearn.FailError}
+		}
+	}
 	if !ok {
 		err = fmt.Errorf("sohbet handler'ı sonuç bildirmedi (HTTP %d)", w.status())
 		tr.Error = err.Error()

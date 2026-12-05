@@ -165,6 +165,16 @@ export function useLoopHealth(days: 1 | 7 | 30) {
   });
 }
 
+/** replay dilim 1 — başarısız turları yeniden koş; koşu listesi tazelenir
+ *  (sonuç oradan, koşu sürerken 10 s yoklamayla). */
+export function useReplayFailedTurns() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (exchangeIds: string[]) => api.aiReplayFailedTurns(exchangeIds),
+    onSettled: () => qc.invalidateQueries({ queryKey: aiEvalKeys.runs() }),
+  });
+}
+
 /** v0.10.2468 — turu gerçek sorulara terfi et; aday listesi ve katalog (vaka sayısı) tazelenir. */
 export function usePromoteTurn() {
   const qc = useQueryClient();
