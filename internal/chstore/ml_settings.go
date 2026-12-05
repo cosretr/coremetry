@@ -42,7 +42,9 @@ var (
 	// Cluster kube-state-metrics; servisin tek Problem'ine üye). Sinyal metric.
 	// v0.10.2515: pod_mem_leak = belleği düzenli artan pod (container
 	// working set eğilimi; OOM'dan ÖNCE; ml/pod_mem_leak.go).
-	MLInfraDetectorNames = []string{MLDetPodOOM, MLDetPodMemLeak}
+	// pod_cpu_throttle = CPU limitine uzun süre takılan pod (cAdvisor CFS
+	// periyotları; dilim 1 yalnız sinyal; ml/pod_cpu_throttle.go).
+	MLInfraDetectorNames = []string{MLDetPodOOM, MLDetPodMemLeak, MLDetPodCPUThrottle}
 	MLDetectorNames      = append(append(append(append([]string{}, MLLogDetectorNames...), MLTraceDetectorNames...), MLMetricDetectorNames...), MLInfraDetectorNames...)
 )
 
@@ -67,7 +69,7 @@ func MLDetectorSignal(detector string) string {
 			return MLSignalMetric
 		}
 	}
-	if detector == MLDetPodOOM || detector == MLDetPodMemLeak { // v0.10.2476 / v0.10.2515: Remote Cluster kaynaklı
+	if detector == MLDetPodOOM || detector == MLDetPodMemLeak || detector == MLDetPodCPUThrottle { // v0.10.2476 / v0.10.2515 / CPU throttle: Remote Cluster kaynaklı
 		return MLSignalMetric
 	}
 	return MLSignalLog
@@ -266,6 +268,9 @@ type MLConfig struct {
 	// MemLeak — v0.10.2515: pod_mem_leak eşikleri (ml_mem_leak.go). Tespit
 	// ayarıdır: ConfigHash'e girer.
 	MemLeak MLMemLeakSettings `json:"memLeak"`
+	// CPUThrottle — pod_cpu_throttle ayarı (problem_standard_cputhrottle.go).
+	// Tespit ayarıdır: ConfigHash'e girer.
+	CPUThrottle MLCPUThrottleSettings `json:"cpuThrottle"`
 }
 
 // Gürültü kapısı kipleri (MLConfig.PublishGates). off: kapılar hiç
@@ -338,7 +343,8 @@ var mlDefaultOnDetectors = map[string]bool{"op_latency": true, "dependency_error
 	"svc_response_time":  true, // v0.10.2385: etki olayı (operatör kararı 2026-11-19: etki olayları varsayılan açık)
 	"endpoint_impact":    true, // v0.10.2474: uç nokta etki olayı (operatör 2026-11-26; kapatılabilir, deploy gerekmez)
 	MLDetPodOOM:          true, // v0.10.2476: OOMKilled pod → Problem (operatör 2026-11-26; Settings › ML'den kapatılır)
-	MLDetPodMemLeak:      true} // v0.10.2515: belleği düzenli artan pod (operatör 2026-11-30; Settings › ML'den kapatılır)
+	MLDetPodMemLeak:      true, // v0.10.2515: belleği düzenli artan pod (operatör 2026-11-30; Settings › ML'den kapatılır)
+	MLDetPodCPUThrottle:  true} // uzun süren CPU throttle (spec 2026-12-05: varsayılan signal kipi; Settings › ML'den kapatılır)
 
 // MLDetectorDefaultOn — SAF: dedektörün varsayılan durumu.
 func MLDetectorDefaultOn(name string) bool { return mlDefaultOnDetectors[name] }
@@ -355,6 +361,7 @@ func DefaultMLConfig() MLConfig {
 		BaselineDays: 21, MinBaselineRate: 5, DwellBuckets: 2, DailyEventCap: 200,
 		IngestLagSec: 120, BackfillTimeoutMs: 30000, BackfillIntervalMs: 2000, VMTargetCardinality: 20, VMServiceBatch: 50, SlowRequestSec: 1, MinAffectedRequests: 5, ChronicEpisodes: 5, MinBaselineSamples: 20, CriticalZ: 4, MetricFamilies: DefaultMLMetricFamilies(), Quality: DefaultMLQuality(),
 		MemLeak:     DefaultMLMemLeak(),
+		CPUThrottle: DefaultMLCPUThrottle(),
 		ErrorLevels: []string{"error", "err", "fatal", "critical", "severe", "emerg", "alert"}}
 }
 
@@ -389,6 +396,7 @@ func NormalizeMLConfig(c MLConfig) MLConfig {
 	c.MinBaselineSamples = clampInt(c.MinBaselineSamples, 5, 500, d.MinBaselineSamples)
 	c.Quality = NormalizeMLQuality(c.Quality)
 	c.MemLeak = NormalizeMLMemLeak(c.MemLeak)
+	c.CPUThrottle = NormalizeMLCPUThrottle(c.CPUThrottle)
 	if c.CriticalZ < 1 || c.CriticalZ > 20 {
 		c.CriticalZ = d.CriticalZ
 	}

@@ -219,6 +219,8 @@ var mlDetSpecs = map[string]detSpec{
 	detPodOOM: {label: "Pod bellek sınırında sonlandırıldı (OOMKilled; kube-state-metrics restart + son sonlanma nedeni)", fact: "{code} OOMKilled sayısı", what: "{svc} servisinin {code} iş yükünde pod'lar bellek sınırında sonlandırıldı (OOMKilled).", past: "pod'lar OOMKilled oldu", unit: unitCount, noun: "OOMKilled"},
 	// v0.10.2515 — belleği düzenli artan pod (cAdvisor working set eğilimi); code = iş yükü adı, taban / gözlenen MiB.
 	detPodMemLeak: {label: "Pod belleği düzenli artıyor (container working set eğilimi; limit ve limite kalan süre)", fact: "{code} pod belleği", what: "{svc} servisinin {code} iş yükünde pod belleği düzenli artıyor.", past: "pod belleği düzenli arttı", unit: unitMetric, measure: "Pod belleği (MiB)"},
+	// pod_cpu_throttle — CPU limitine uzun süre takılan pod (cAdvisor CFS); code = iş yükü adı, taban %50, gözlenen = şimdiki oran (%).
+	detPodCPUThrottle: {label: "Pod CPU limitine uzun süre takılıyor (cAdvisor CFS throttle oranı; son 30 dakikanın en az 25'inde %50 ve üstü)", fact: "{code} CPU throttle oranı", what: "{svc} servisinin {code} iş yükünde pod'lar CPU limitine uzun süredir takılıyor (throttle).", past: "pod'lar CPU limitine takıldı", unit: unitMetric, measure: "CPU throttle oranı (%)"},
 	// v0.10.2118 — evaluator yazar (chstore.MLDetSvcVolumeSpike; MLDetectorNames'te yok).
 	// v0.10.2242 (Dilim B) — ML hacim dedektörü; kart başlığı olay kaydından (RecordTitle).
 	chstore.MLDetSvcTelemetryVolume: {label: "Telemetri hacmi (istek başına span)", fact: "istek başına span", what: "{svc} servisinin istek başına yazdığı span sayısı değişti.", past: "telemetri hacmi değişti", unit: unitCount, noun: "span"},

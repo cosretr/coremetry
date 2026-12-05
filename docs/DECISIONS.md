@@ -17316,3 +17316,27 @@ Sorgu etiketi de okur; kural 2564'teki gibi: imaj tag'i biliniyorsa tag, yoksa p
 alınmamalı; yerine 2565.** Doğrulama: CI'ın koştuğu üç duman testi grubu tek kullanımlık ClickHouse 26.2 üzerinde yeşil;
 taze kurulumda `service_version_5m.image_tag` kolonu oluşuyor. Ders: `chsmoke` etiketli testler yerel kapıda koşmuyor;
 `chstore` okuma yolu değişen dilimde sürümden önce yerelde koşulur.
+
+## 2026-12-05 — v0.10.2566 — Uzun süren CPU throttling dedektörü, dilim 1 (yalnız sinyal)
+
+Operatör (2026-12-05, Grafana "CPU CFS Throttled / Total" paneli): "Thanos üzerinde uzun süren CPU throttling için de
+Problem üretelim." Spec onaylandı, beş karar:
+
+1. Kural: kısılan / toplam CFS periyodu ≥ %50, son 30 dakikanın en az 25'inde. Oran konteyner başına (boş `container`
+   etiketli pod cgroup serisi ve pause konteyneri hariç); pod'un değeri en kötü konteyneri. Periyodu olmayan dakika
+   ihlal değildir.
+2. ÖNCE SİNYAL: bu dilim Problem açmaz. Kip ayarı `problem` kaydedilirse `signal`'e çevrilir (dilim 2 kuracak).
+3. Kapsam: yalnız entity modeliyle bir servise bağlanan pod'lar. Sinyal iş yükü başınadır (bellek sızıntısı şablonu);
+   önde gelen pod, en kötü konteyner ve en çok 20 pod kanıtta.
+4. Öncelik (işlev yazıldı, dilim 2 kullanacak): P3; ≥ %90, son 120 dakikanın en az 100'ünde → P2; asla P1 (neden
+   sinyali, belirti değil).
+5. Kaynak: Remote Clusters'taki her Thanos (`container_cpu_cfs_throttled_periods_total`,
+   `container_cpu_cfs_periods_total`). Operatör metriklerin orada olduğunu doğruladı.
+
+- Sorgu: Thanos yalnız kurala takılanları döndürür (`topk(201, count_over_time((max by (namespace, pod) (R) >= 0.5)
+  [30m:1m]) >= 25)`), sonra en çok 200 pod için ayrıntı aralık sorgusu; kural Go'da yeniden sınanır. Cluster başına
+  üst sınır 200 pod / değerlendirme; bir cluster'ın hatası ötekileri durdurmaz. `rate` penceresi 5 dk (ajan 2 dk
+  yazmıştı; prod kazıma aralığı bilinmiyor, 1 dk ise 2 dk'lık pencerede iki örnek kalır).
+- Görünür olduğu yer: Signals / ML sekmesi ve Settings › ML'de yeni satır. Cümle (TR + EN anahtar) kanıtta saklı.
+- Doğrulanmayan: gerçek Thanos, tarayıcı, alt sorgunun 30 mu 31 mi nokta döndürdüğü.
+- Dilim 2 (operatör prod'daki sinyal sayısını gördükten sonra): Problem kipi, gecikme / hata Problem'ine üye bağlama.

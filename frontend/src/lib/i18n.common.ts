@@ -34,6 +34,7 @@ export const EN_EAGER: Record<string, string> = {
   'mlDetector.endpoint_impact': 'Endpoint impact',
   'mlDetector.pod_oom': 'OOMKilled pod',
   'mlDetector.pod_mem_leak': 'Pod memory rising steadily', // v0.10.2515
+  'mlDetector.pod_cpu_throttle': 'Pod CPU throttling (long-lasting)',
   'mlDetector.svc_volume_spike': 'Service volume spiked',
   'mlDetector.svc_telemetry_volume': 'Telemetry volume',
   'clusters.fleet.head_one': '1 cluster: ',
@@ -167,6 +168,9 @@ export const EN_EAGER: Record<string, string> = {
   // v0.10.2515 — pod belleği düzenli artıyor (Go chstore MLPodMemLeakSentence; whoM iç içe).
   'std.m.h.mlMemLeak': '{wl}: {whoM} rising steadily — {from} → {to} in {win} h (+{rate} per hour); at this rate it reaches the {lim} limit in about {etaSec}.',
   'std.m.h.mlMemLeakFull': '{wl}: {whoM} rising steadily — {from} → {to} in {win} h (+{rate} per hour); {usedPct} of the {lim} limit is used.',
+  // Uzun süren CPU throttle (Go chstore MLPodCPUThrottleSentence → mlCPUThrottleMsg).
+  'std.m.h.mlCPUThrottle': '{pod}: container {ctr} is throttled by its CPU limit — throttle ratio now {ratioPct}; at or above 50% in {n} of the last 30 minutes, ongoing for {durSec} (service {svc}, namespace {ns}, cluster {cl}).',
+  'std.m.h.mlCPUThrottleAtLeast': '{pod}: container {ctr} is throttled by its CPU limit — throttle ratio now {ratioPct}; at or above 50% in {n} of the last 30 minutes, ongoing for at least {durSec} (service {svc}, namespace {ns}, cluster {cl}).',
   'std.m.h.mlMemLeakNoLim': '{wl}: {whoM} rising steadily — {from} → {to} in {win} h (+{rate} per hour); no memory limit is set.',
   'std.m.memLeak.one': 'pod memory is', 'std.m.memLeak.many': 'memory in {n} of {tot} pods is',
   // v0.10.2475 — consumer lag Problem'i (Go chstore MLConsumerLagSentence / lagImpactText).
@@ -234,6 +238,9 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.prio.memLeakSoon': 'memory reaches the limit in about {etaSec} at this rate ({usedPct} used)',
   'std.m.prio.memLeakFull': '{usedPct} of the memory limit used and still rising',
   'std.m.prio.memLeak': 'memory rising steadily: {usedPct} of the limit used, about {etaSec} to the limit',
+  // Uzun süren CPU throttle (Go chstore CPUThrottlePriority; asla P1).
+  'std.m.prio.cpuThrottleHigh': 'throttle ratio at or above 90% in {n} of the last {win} minutes',
+  'std.m.prio.cpuThrottle': 'CPU throttle at or above 50% in at least {n} of the last {win} minutes',
   // v0.10.2564 — ML service latency row (D6): P1 needs ≥ 2× normal AND ≥ +300 ms AND (when known) ≥ 30 calls / 5 min
   'std.m.prio.latRatio': 'latency {ratio}x normal (P1 needs at least {thr}x and +300 ms)',
   'std.m.prio.latDelta': 'latency only +{d} ms above normal (P1 needs at least +300 ms)',

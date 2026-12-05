@@ -41,6 +41,14 @@ const (
 	RealContainerMatcher    = `container!="",container!="POD"`
 )
 
+// CPU throttle serilerinin TEK yazımı (pod_cpu_throttle dedektörü; cAdvisor
+// CFS sayaçları, etiketler namespace / pod / container — bellek serileriyle
+// aynı; RealContainerMatcher ile pod toplam satırı ve pause dışarıda).
+const (
+	MetricCPUCFSThrottledPeriods = "container_cpu_cfs_throttled_periods_total"
+	MetricCPUCFSPeriods          = "container_cpu_cfs_periods_total"
+)
+
 var servicePodEnvSuffixes = []string{"-prod", "-int", "-uat", "-prep"}
 
 // ServicePodRegex — v0.10.2239 (Entity S4): api / mcptools çağıranları

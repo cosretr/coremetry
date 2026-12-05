@@ -59,6 +59,7 @@ var mlRecommendExempt = map[string]string{
 	"svc_breadth":       "türetilmiş: op_latency olaylarından, kendi kaynak sorgusu yok",                                                      // v0.10.2086
 	MLDetPodOOM:         "kaynak Remote Cluster kube-state-metrics (restart sayacı + son sonlanma nedeni); VM RED ölçümü ilgisiz",             // v0.10.2476
 	MLDetPodMemLeak:     "kaynak Remote Cluster cAdvisor working set + kube-state-metrics (limit, restart, başlangıç); VM RED ölçümü ilgisiz", // v0.10.2515
+	MLDetPodCPUThrottle: "kaynak Remote Cluster cAdvisor CFS periyotları (kısılan / toplam); VM RED ölçümü ilgisiz",
 }
 
 // MLRecommendChange — önerinin bugünkü ayardan bir farkı. Key "enabled" (ana

@@ -149,6 +149,7 @@ export function detectorGroup(d: string): string {
     case 'svc_breadth': return 'svc_breadth'; // v0.10.2086: türetilmiş, kendi tik satırı
     case 'pod_oom': return 'metric_pod_oom'; // v0.10.2476: OOMKilled pod (kube-state-metrics)
     case 'pod_mem_leak': return 'metric_pod_mem_leak'; // v0.10.2515: belleği düzenli artan pod
+    case 'pod_cpu_throttle': return 'metric_pod_cpu_throttle'; // uzun süren CPU throttle
     default: return 'trace_pods';
   }
 }
