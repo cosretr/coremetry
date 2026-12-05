@@ -8,6 +8,7 @@ package mcptools
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -284,15 +285,31 @@ func TestPlanFindTracesHTTPStatus(t *testing.T) {
 	if err != nil || p.HTTPStatus != "500" {
 		t.Fatalf("500: %v %+v", err, p)
 	}
-	if !hasFilter(p.Filters, qtHTTPStatusKey, "=", "500") {
-		t.Errorf("500 süzgeci yok: %+v", p.Filters)
+	// Özel anahtar yokken tipli kolon düz AND yolunda.
+	f := p.traceFilter(time.Unix(0, 0), time.Unix(3600, 0))
+	if !hasFilter(f.Filters, qtHTTPStatusKey, "=", "500") || f.FilterRoot != nil {
+		t.Errorf("500 süzgeci yok: %+v / %+v", f.Filters, f.FilterRoot)
 	}
-	if findTracesApplied(p)["http_status"] != "500" {
+	if ap, _ := findTracesApplied(p)["http_status"].(map[string]any); ap["value"] != "500" {
 		t.Errorf("applied: %v", findTracesApplied(p))
 	}
 	p, err = planFindTraces(findTracesArgs{Service: "svc-a", HTTPStatus: "5XX"}, true)
-	if err != nil || p.HTTPStatus != "5xx" || !hasFilter(p.Filters, qtHTTPStatusKey, ">=", "500") || !hasFilter(p.Filters, qtHTTPStatusKey, "<", "600") {
-		t.Fatalf("5xx: %v %+v", err, p.Filters)
+	f = p.traceFilter(time.Unix(0, 0), time.Unix(3600, 0))
+	if err != nil || p.HTTPStatus != "5xx" || !hasFilter(f.Filters, qtHTTPStatusKey, ">=", "500") || !hasFilter(f.Filters, qtHTTPStatusKey, "<", "600") {
+		t.Fatalf("5xx: %v %+v", err, f.Filters)
+	}
+	// v0.10.2571 — özel anahtarlar: tipli kolon VEYA anahtar, düz OR grubu.
+	p.StatusKeys = []string{"http.code", "response.code"}
+	f = p.traceFilter(time.Unix(0, 0), time.Unix(3600, 0))
+	if f.FilterRoot == nil || len(f.FilterRoot.Groups) != 1 {
+		t.Fatalf("FilterRoot: %+v", f.FilterRoot)
+	}
+	sql, args := chstore.BuildFilterGroupSQL(*f.FilterRoot)
+	if strings.Count(sql, "match(") != 3 || !strings.Contains(sql, " OR ") {
+		t.Errorf("üç regex yaprağı OR ile beklenirdi: %s %v", sql, args)
+	}
+	if findTracesCacheKey(p, time.Unix(0, 0)) == func() string { q := p; q.StatusKeys = nil; return findTracesCacheKey(q, time.Unix(0, 0)) }() {
+		t.Error("önbellek anahtarı StatusKeys'i özetlemiyor")
 	}
 	if _, err := planFindTraces(findTracesArgs{Service: "svc-a", HTTPStatus: "abc"}, true); err == nil {
 		t.Error("geçersiz http_status hata vermeli")
@@ -306,4 +323,21 @@ func hasFilter(fs []chstore.FilterExpr, key, op, val string) bool {
 		}
 	}
 	return false
+}
+
+func TestHTTPStatusAttrKeys(t *testing.T) {
+	cat := []string{"http.response.status_code", "http.status_code", "http.code", "response.code", "responseCode",
+		"http_status_code", "resource.http.response_code", "http.status_text", "http.response.status_reason",
+		"rpc.grpc.status_code", "http.method", "status_code", "business.code", "response_time_ms", "http.code"}
+	got := httpStatusAttrKeys(cat)
+	want := []string{"http.code", "http_status_code", "resource.http.response_code", "response.code", "responseCode"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if l := httpStatusLeaf("x", "404"); l.Op != "=" || l.Values[0] != "404" {
+		t.Errorf("kod yaprağı: %+v", l)
+	}
+	if l := httpStatusLeaf("x", "5xx"); l.Op != "=~" || l.Values[0] != `5\d\d` {
+		t.Errorf("sınıf yaprağı: %+v", l)
+	}
 }

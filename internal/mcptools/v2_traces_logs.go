@@ -204,6 +204,10 @@ type findTracesPlan struct {
 	ClientIP    clientIPMatch
 	UserFilters []chstore.FilterExpr
 	HTTPStatus  string // normalize: "500" | "5xx" (applied)
+	// StatusKeys — v0.10.2571: tipli kolonun dışında HTTP kodunu taşıyan
+	// attribute anahtarları (servis kataloğundan; handler koyar). Kod tipli
+	// kolon VEYA bu anahtarlardan birinde eşleşir.
+	StatusKeys []string
 	// Entity — v0.10.2356: tek servisin kimliği (S1 ServiceRef; handler koyar).
 	Entity *ServiceRef
 }
@@ -246,8 +250,7 @@ func planFindTraces(a findTracesArgs, kvh bool) (findTracesPlan, error) {
 		if !ok {
 			return p, badSearchArgs("http_status %q geçersiz: kod (500) ya da sınıf (4xx, 5xx) ver", raw)
 		}
-		p.HTTPStatus = norm
-		p.Filters = append(p.Filters, qtHTTPStatusFilters(norm)...)
+		p.HTTPStatus = norm // süzgeç traceFilter'da: tipli kolon VEYA katalogdaki anahtarlar
 	}
 	if p.ClientIP, err = parseClientIP(a.ClientIP, true); err != nil {
 		return p, err
@@ -282,8 +285,11 @@ func planFindTraces(a findTracesArgs, kvh bool) (findTracesPlan, error) {
 	}
 	p.WindowS = v2Window(a.RangeS, ftDefaultRangeS, ftMaxRangeS)
 	gateFilters := p.Filters
+	if p.HTTPStatus != "" { // pencere daraltması eskisi gibi: süzgeçli arama
+		gateFilters = append(append([]chstore.FilterExpr(nil), p.Filters...), qtHTTPStatusFilters(p.HTTPStatus)...)
+	}
 	if p.ClientIP.Value != "" {
-		gateFilters = append(append([]chstore.FilterExpr(nil), p.Filters...), clientIPGroup(p.ClientIP).Filters...)
+		gateFilters = append(append([]chstore.FilterExpr(nil), gateFilters...), clientIPGroup(p.ClientIP).Filters...)
 	}
 	gate, err := applySearchGate(p.WindowS, p.Limit, gateFilters, true, p.Slowest, kvh)
 	if err != nil {
@@ -302,9 +308,10 @@ func planFindTraces(a findTracesArgs, kvh bool) (findTracesPlan, error) {
 // findTracesCacheKey — SAF: TÜM plan girdileri (sıralı küme FNV, süzgeçler JSON FNV, pencere sonu dakika).
 func findTracesCacheKey(p findTracesPlan, to time.Time) string {
 	fj, _ := json.Marshal(p.Filters)
-	return fmt.Sprintf("mcp:find_traces:v2:%s:%s:%s:%t:%t:%g:%s:%d:%d:%s:%t:%d",
+	return fmt.Sprintf("mcp:find_traces:v3:%s:%s:%s:%t:%t:%g:%s:%d:%d:%s:%t:%s:%s:%d",
 		fnvHex(p.Service), fnvHex(p.Services...), fnvHex(string(fj)), p.Errors, p.Slowest, p.MinMs,
-		fnvHex(p.Env), p.WindowS, p.Limit, fnvHex(p.ClientIP.Value), p.ClientIP.Prefix, to.Unix()/60)
+		fnvHex(p.Env), p.WindowS, p.Limit, fnvHex(p.ClientIP.Value), p.ClientIP.Prefix,
+		fnvHex(p.HTTPStatus), fnvHex(p.StatusKeys...), to.Unix()/60)
 }
 
 // traceFilter — plan → okuyucu süzgeci (SAF).
@@ -318,9 +325,19 @@ func (p findTracesPlan) traceFilter(from, to time.Time) chstore.TraceFilter {
 		Sort: sort, Order: "desc", Limit: p.Limit, CountMode: "skip",
 		Filters: p.Filters, Env: p.Env, MinMs: p.MinMs,
 	}
+	var groups []chstore.FilterGroup
 	if p.ClientIP.Value != "" { // v0.10.2356 — süzgeçler AND + aday anahtarlarda tek OR grubu
-		f.FilterRoot = &chstore.FilterGroup{Join: "AND", Filters: append([]chstore.FilterExpr(nil), p.Filters...),
-			Groups: []chstore.FilterGroup{clientIPGroup(p.ClientIP)}}
+		groups = append(groups, clientIPGroup(p.ClientIP))
+	}
+	if p.HTTPStatus != "" {
+		if len(p.StatusKeys) == 0 { // yalnız tipli kolon: düz AND yolu
+			f.Filters = append(append([]chstore.FilterExpr(nil), f.Filters...), qtHTTPStatusFilters(p.HTTPStatus)...)
+		} else {
+			groups = append(groups, httpStatusGroup(p.HTTPStatus, p.StatusKeys))
+		}
+	}
+	if len(groups) > 0 {
+		f.FilterRoot = &chstore.FilterGroup{Join: "AND", Filters: append([]chstore.FilterExpr(nil), f.Filters...), Groups: groups}
 	}
 	return f
 }
@@ -354,6 +371,9 @@ func findTracesQuery(p findTracesPlan, f chstore.TraceFilter) string {
 	}
 	if fs := filtersSummary(f.Filters); fs != "" {
 		w = append(w, fs)
+	}
+	if p.HTTPStatus != "" && len(p.StatusKeys) > 0 {
+		w = append(w, fmt.Sprintf("http_status = %s (column + %s, OR)", p.HTTPStatus, strings.Join(p.StatusKeys, ", ")))
 	}
 	if p.ClientIP.Value != "" {
 		op := "="
@@ -417,7 +437,7 @@ func findTracesApplied(p findTracesPlan) map[string]any {
 		ap["filters"] = p.UserFilters
 	}
 	if p.HTTPStatus != "" {
-		ap["http_status"] = p.HTTPStatus
+		ap["http_status"] = map[string]any{"value": p.HTTPStatus, "keys": append([]string{"http.response.status_code", "http.status_code"}, p.StatusKeys...)}
 	}
 	if len(ap) == 0 {
 		return nil
@@ -534,6 +554,11 @@ func findTracesTool(d Deps) mcp.Tool {
 			if len(p.UserFilters) > 0 { // v0.10.2356 — anahtar sunucuda doğrulanır (karar 4)
 				if err := validateFilterKeys(ctx, p.UserFilters, scopedAttrLookup(d, p, to)); err != nil {
 					return nil, err
+				}
+			}
+			if p.HTTPStatus != "" { // v0.10.2571 — kodu özel anahtarla yazan servisler (okunamazsa yalnız tipli kolon)
+				if cat, err := scopedAttrLookup(d, p, to).Catalog(ctx); err == nil {
+					p.StatusKeys = httpStatusAttrKeys(cat)
 				}
 			}
 			if p.Service != "" {
