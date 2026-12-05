@@ -2254,7 +2254,12 @@ a.dep-prob-mark:hover { text-decoration: none; }
   contain-intrinsic-size: auto 28px;
 }
 .wf-row:last-child { border-bottom: none; }
-.wf-row:hover { background: var(--bg2); }
+/* v0.10.2562 (operatör: "Tempo üzerine gelince span'i hafif parlatarak highlight
+   ediyor") — açık temada var(--bg2) beyaz üstünde seçilmiyordu (#fafafa). Tempo'nun
+   ölçülen değeri: yazı renginin %7'si; sönük yazılar (ad, süre, etiket) parlar. */
+.wf-row:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.wf-row:hover .wf-name, .wf-row:hover .wf-name-dur, .wf-row:hover .wf-cat,
+.wf-row:hover .wf-cluster, .wf-row:hover .wf-bar-label-outside { color: var(--text); }
 .wf-row.wf-sel { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .wf-row.wf-sel .wf-stripe { width: 3px; filter: brightness(1.25); opacity: 0.95; }
 /* v0.10.682 — satır-içi span detayı (TraceWaterfall renderDetail): seçili
@@ -2337,13 +2342,19 @@ a.dep-prob-mark:hover { text-decoration: none; }
    şeffaf yapıp bu kuralı yeniyordu → aynı özgüllük + sonra gelen sıra. */
 .btn-disclose.wf-toggle:hover:not(:disabled) { background: var(--bg3); }
 .btn-disclose.wf-toggle:hover .dsc-glyph { color: var(--text); }
-.wf-leaf { width: 16px; flex-shrink: 0; }
-.wf-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); margin-left: 3px; min-width: 0; }
+.wf-leaf { width: 16px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+/* v0.10.2562 — yaprak satırda "–" (Tempo): ok olmayan satır boş görünmesin. */
+.wf-leaf::before { content: '–'; color: var(--text3); font-size: 11px; line-height: 1; }
+/* v0.10.2562 — aç / kapa oku belirgin (9px glif nokta gibi görünüyordu). */
+.btn-disclose.wf-toggle .dsc-glyph { font-size: 13px; line-height: 1; color: var(--text2); }
+.wf-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); margin-left: 3px; min-width: 0; }
 /* v0.10.2558 (operatör: "RPC yazısı bir tık daha içeride gibi Tempo'da") — satırın İLK
    öğesi aynı derinlikte aynı hizada başlar: servis adı 4px içeriden başlıyordu, etiketle
    (RPC / DB / MQ) ya da adla başlayan iç span satırı 0–3px'ten; kardeş satırlar kayıktı. */
-.wf-toggle + .wf-cat, .wf-leaf + .wf-cat, .wf-toggle + .wf-link, .wf-leaf + .wf-link,
+.wf-toggle + .wf-link, .wf-leaf + .wf-link,
 .wf-toggle + .wf-name, .wf-leaf + .wf-name { margin-left: 4px; }
+/* v0.10.2562 — çağrı tipi ve cluster adın ARKASINDA; ad kırpılır, etiket kalır. */
+.wf-name ~ .wf-cat, .wf-name ~ .wf-cluster { margin: 0 0 0 8px; flex-shrink: 0; }
 /* v0.10.2558 — adın yanında parantez içinde süre (Tempo); hata satırında da sönük kalır. */
 .wf-name-dur { margin-left: 6px; color: var(--text3); font-variant-numeric: tabular-nums; }
 /* Service badge — leading chip in every waterfall row. Background
@@ -2493,17 +2504,9 @@ a.dep-prob-mark:hover { text-decoration: none; }
    uses lighter dashed guides so the connectors recede behind the
    actual content; previously these were solid 1px lines that read
    as a heavy ladder down the row name column. */
-.wf-tree-v { position: absolute; top: 0; bottom: 0; width: 1px; border-left: 1px dashed var(--border); pointer-events: none; opacity: 0.7; }
-.wf-tree-v-empty { display: none; }
-.wf-tree-elbow {
-  position: absolute; top: 0; height: 11px; width: 11px;
-  pointer-events: none;
-  border-left: 1px dashed var(--border);
-  border-bottom: 1px dashed var(--border);
-  border-bottom-left-radius: 4px;
-  opacity: 0.7;
-}
-.wf-tree-elbow-last {} /* last child: same elbow shape; no extension */
+/* v0.10.2562 — her ata düzeyi için düz, sönük kılavuz (Tempo); kesikli çizgi ve
+   dirsek kalktı. */
+.wf-tree-v { position: absolute; top: 0; bottom: 0; width: 1px; border-left: 1px solid var(--border); pointer-events: none; }
 
 /* Bar lane — single solid bar, no overlays. The wait time is implicit
    from the gap between parent and children's positions, exactly the

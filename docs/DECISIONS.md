@@ -17195,3 +17195,19 @@ gürültülü yeniden oynatma" işinin ilk dilimi. Gürültü ikinci dilim, ayr�
 - **Yalnız elle koşu** (karar 4): gece ölçüm planı ve 180 dk sınırı değişmedi. Sonuç `ai_eval_runs`'ta "replay" yüzeyi.
 - Doğrulama: kapılar + lint; yeni iki okuma ve üç ALTER yerel ClickHouse'un kopyasında koşturuldu; panel tarayıcıda
   görüldü. Gerçek modelle koşu yapılmadı (yerel model anahtarı geçersiz).
+
+## 2026-12-05 — v0.10.2562 — Trace şelalesi: üzerine gelince vurgu, girinti, çağrı tipi adın arkasında
+
+Operatör (2026-12-05, Tempo ile kıyas): "üzerine gelince span'i highlight ediyor hafif parlatarak; indentation daha
+iyi gibi". İki denemeden B'yi seçti ("Trial b daha iyi gibi; DB / HTTP sağda gözüküyor"), gerçek koddan çekime "Tamam".
+
+- **Vurgu.** Üzerine gelinen satır yazı renginin %7'siyle boyanır (Tempo'da ölçülen değer); sönük yazılar (ad, süre,
+  çağrı tipi, cluster, çubuk etiketi) parlar. Eski vurgu açık temada beyaz üstünde #fafafa idi, seçilmiyordu.
+- **Çağrı tipi (RPC / DB / HTTP / MQ) ve cluster adı adın ARKASINDA.** Satır her türde adla başlar; adlar aynı
+  derinlikte aynı hizadan okunur. 2557'deki "etiket adın önünde" yerleşiminin yerine geçer; 2558'deki satır başı
+  hizası kuralı etiket için gereksizleşti.
+- **Girinti işaretleri.** Aç / kapa oku belirgin (13px); yaprak satırda "–"; her ata düzeyi için düz, sönük kılavuz
+  çizgisi. Kesikli çizgi ve dirsek kalktı. Düzey adımı aynı (16px; Tempo 15px).
+- Öznitelik gösterimi (aynı kıyasın üçüncü maddesi) bu sürümde YOK; deneme çekimi operatörde, karar bekliyor.
+- Doğrulama: tsc, eslint, şelale / trace / stil testleri; yerel yığında tarayıcıyla açık temada (console 0). Koyu tema,
+  kiosk, karşılaştırma ve ×N satırı tarayıcıda görülmedi.

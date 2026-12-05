@@ -805,7 +805,7 @@ export function TraceWaterfall({
         </div>
       )}
       <div ref={listRef} className="wf-rows" style={virtual ? { position: 'relative', height: virtualizer.getTotalSize() } : undefined}>
-      {rendered.map(({ row: { span: s, depth, hasChildren, ancestorContinues, isLastSibling,
+      {rendered.map(({ row: { span: s, depth, hasChildren, ancestorContinues,
                     groupCount, groupTotalDur, groupAvgDur, groupMaxDur, repSpanId,
                     memberIds }, v }) => {
         // v0.9.1277 — id kimliği İKİ soruya ayrıldı.
@@ -922,18 +922,12 @@ export function TraceWaterfall({
             <div className="wf-stripe" style={{ background: color }} />
 
             <div className="wf-row-name" style={{ width: colWidth }}>
-              {/* Tree guide lines — one vertical line per ancestor that
-                  still has later siblings, plus an L-shape for the row
-                  itself. Indent comes from the lines, not padding, so
-                  the visualization is tight at every depth. */}
-              {ancestorContinues.map((cont, i) => (
-                <span key={i} className={`wf-tree-v${cont ? '' : ' wf-tree-v-empty'}`}
-                      style={{ left: i * INDENT_PX + 4 }} />
+              {/* Kılavuz çizgileri — v0.10.2562 (operatör: Tempo'da girinti daha iyi):
+                  her ata düzeyi için düz, sönük bir dikey çizgi (Tempo'nun
+                  indent guide'ı); kesikli çizgi ve dirsek kalktı. */}
+              {ancestorContinues.map((_, i) => (
+                <span key={i} className="wf-tree-v" style={{ left: i * INDENT_PX + 4 }} />
               ))}
-              {depth > 0 && (
-                <span className={`wf-tree-elbow${isLastSibling ? ' wf-tree-elbow-last' : ''}`}
-                      style={{ left: (depth - 1) * INDENT_PX + 4 }} />
-              )}
 
               {/* v0.10.2557 (operatör: "renkler nokta değil alt çizgi olsa, Tempo /
                   Grafana'daki gibi") — servis rengi ad hücresinin ALTINDA, satırın
@@ -957,20 +951,6 @@ export function TraceWaterfall({
                   <span className="wf-svc"
                         title={`service.name: ${s.serviceName}`}>
                     {s.serviceName}
-                  </span>
-                )}
-                {/* v0.10.922 (sade palet adım 1) — kategori başına renk yok;
-                    v0.10.2557 — kutusuz sönük yazı, ton globals.css .wf-cat'te. */}
-                {cat && (
-                  <span className="wf-cat" title={`Category: ${cat.tag}`}>
-                    {cat.tag}
-                  </span>
-                )}
-                {/* Silent when the resource carries no cluster attribute —
-                    '' is falsy, so no placeholder chip is rendered. */}
-                {rootCluster && (
-                  <span className="wf-cluster cluster-name" title={`Cluster: ${rootCluster}`}>
-                    {rootCluster}
                   </span>
                 )}
                 {here && <span className="sr-only">{tt('trace.thisPod')}</span>}
@@ -1009,6 +989,23 @@ export function TraceWaterfall({
                           (serverMode ? '' : `\nrepresentative subtree shown — click to drill into the actual trace`)
                         }>
                     ×{count(groupCount, lang)}
+                  </span>
+                )}
+                {/* v0.10.2562 (operatör: deneme B) — çağrı tipi (RPC / DB / HTTP) ve
+                    cluster adı ADIN ARKASINDA: satır her türde adla başlar, adlar
+                    aynı hizadan okunur (Tempo'da etiket yok; bizde sağda kalır). */}
+                {/* v0.10.922 (sade palet adım 1) — kategori başına renk yok;
+                    v0.10.2557 — kutusuz sönük yazı, ton globals.css .wf-cat'te. */}
+                {cat && (
+                  <span className="wf-cat" title={`Category: ${cat.tag}`}>
+                    {cat.tag}
+                  </span>
+                )}
+                {/* Silent when the resource carries no cluster attribute —
+                    '' is falsy, so no placeholder chip is rendered. */}
+                {rootCluster && (
+                  <span className="wf-cluster cluster-name" title={`Cluster: ${rootCluster}`}>
+                    {rootCluster}
                   </span>
                 )}
                 {serverGroups?.loading?.has(s.spanId) && <span className="wf-sub" aria-hidden="true">…</span>}
