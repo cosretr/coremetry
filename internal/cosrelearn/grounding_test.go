@@ -60,7 +60,12 @@ func TestBuildGroundingUser(t *testing.T) {
 	if u2 := BuildGroundingUser(chstore.CosreGroundingInput{Answer: "a"}); !strings.Contains(u2, "(none") {
 		t.Errorf("tool yoksa açıkça söylenir:\n%s", u2)
 	}
-	big := strings.Repeat("x", 5000)
+	// v0.10.2575 — trace açıklaması boyunda kanıt (≈13 KB, olgu sonda) hakeme bütün gider.
+	expl := strings.Repeat("span satırı ", 1200) + "MCA-00029"
+	if u4 := BuildGroundingUser(chstore.CosreGroundingInput{Answer: "a", Tools: []chstore.CosreTool{{Name: "trace", OK: true, Output: expl}}}); !strings.Contains(u4, "MCA-00029") {
+		t.Errorf("açıklama kanıtının sonu hakeme ulaşmalı (%d bayt)", len(u4))
+	}
+	big := strings.Repeat("x", 20000)
 	u3 := BuildGroundingUser(chstore.CosreGroundingInput{Tools: []chstore.CosreTool{{Name: "a", OK: true, Output: big}, {Name: "b", OK: true, Output: big},
 		{Name: "c", OK: true, Output: big}, {Name: "d", OK: true, Output: big}, {Name: "e", OK: true, Output: big}}})
 	if len(u3) > groundingTotalOutMax+1000 || !strings.Contains(u3, "omitted") {

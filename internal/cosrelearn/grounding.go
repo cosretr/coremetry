@@ -23,11 +23,17 @@ import (
 type Judge func(ctx context.Context, system, user string) (string, error)
 
 const (
-	groundingSample      = 40   // gün başına hakem çağrısı tavanı
-	groundingToolOutMax  = 2500 // tool başına hakeme giden çıktı
-	groundingTotalOutMax = 9000 // tur başına toplam
+	groundingSample = 40 // gün başına hakem çağrısı tavanı
+	// v0.10.2575 — prod 30 günlük paket: 2500 / 9000 hakeme modelin gördüğü
+	// kanıtın (trace açıklamasında 7-25 KB) yalnız başını veriyordu; cevaptaki
+	// hata mesajı / iş verisi iddiaları kesilen kısımda kalıp "ungrounded"
+	// sayılıyordu. Tavan modelin gördüğü araç sonucu tavanına (api
+	// cosreToolOutputMax ≈ 24 KiB) yaklaştırıldı; prod'da token maliyet değil
+	// (operatör 2026-11-30), çağrı günde groundingSample ile sınırlı.
+	groundingToolOutMax  = 24000 // tool başına hakeme giden çıktı
+	groundingTotalOutMax = 48000 // tur başına toplam
 	groundingAnswerMax   = 4000
-	groundingCallTimeout = 90 * time.Second
+	groundingCallTimeout = 150 * time.Second // daha uzun girdi: ön-doldurma süresi
 )
 
 // GroundingClaim — hakemin tek iddia kararı.
