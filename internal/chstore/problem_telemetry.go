@@ -137,7 +137,7 @@ func (s *Store) deployEventsForServices(ctx context.Context, services map[string
 	}
 	args = append(args, from, to)
 	rows, err := s.conn.Query(ctx, `
-		SELECT service, toUnixTimestamp64Nano(time)
+		SELECT service, label, toUnixTimestamp64Nano(time)
 		FROM events FINAL
 		WHERE kind = 'deploy'
 		  AND service IN (`+strings.Join(holders, ",")+`)
@@ -152,12 +152,13 @@ func (s *Store) deployEventsForServices(ctx context.Context, services map[string
 	var out []deployEvent
 	for rows.Next() {
 		var e deployEvent
-		if err := rows.Scan(&e.Service, &e.Ns); err != nil {
+		if err := rows.Scan(&e.Service, &e.Label, &e.Ns); err != nil {
 			return nil, err
 		}
 		if e.Service == "" {
 			continue
 		}
+		e.Label = strings.TrimSpace(e.Label) // v0.10.1582: etiket sürümdür (tag bilinmiyorsa)
 		out = append(out, e)
 	}
 	return out, rows.Err()

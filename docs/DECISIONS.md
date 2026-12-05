@@ -17306,3 +17306,13 @@ klasöründe en küçük istisna, DataTableState desenıyla), "Since started …
   göre puanlanır.
 - Değerlendirme raporu: vaka başına "Kademe · rota" sütunu ve klasik yolun kademe dökümü.
 - Gerçek modelle koşmadı.
+
+## 2026-12-05 — v0.10.2565 — Problem zenginleştirmesinde pipeline deploy etiketi (2564 CI düzeltmesi)
+
+v0.10.2564'ün CI'ı ClickHouse duman testinde kaldı (`TestEnrichProblemsSeesPipelineDeployEvents`: sürüm "", istenen
+"v7"). 2564'te pipeline deploy event'inin etiketi tekil okuma yolunda korunmuş, Problem / anomali TOPLU zenginleştirme
+yolunda (`deployEventsForServices`) okunmamıştı; Problem satırındaki deploy rozeti pipeline sürümünü göstermezdi.
+Sorgu etiketi de okur; kural 2564'teki gibi: imaj tag'i biliniyorsa tag, yoksa pipeline etiketi. **2564 prod'a
+alınmamalı; yerine 2565.** Doğrulama: CI'ın koştuğu üç duman testi grubu tek kullanımlık ClickHouse 26.2 üzerinde yeşil;
+taze kurulumda `service_version_5m.image_tag` kolonu oluşuyor. Ders: `chsmoke` etiketli testler yerel kapıda koşmuyor;
+`chstore` okuma yolu değişen dilimde sürümden önce yerelde koşulur.
