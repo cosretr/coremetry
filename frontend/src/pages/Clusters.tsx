@@ -32,7 +32,7 @@ import { parseOpenSections, serializeOpenSections } from '@/pages/clusters/openS
 import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
 import { ClusterCard } from '@/pages/clusters/ClusterCard';
-import { clusterState, fleetSentence, cpuUsageText, memUsageText, usageTone } from '@/pages/clusters/fleetSummary';
+import { clusterState, fleetSentence, cpuUsageText, memUsageText, usageTone, nodeSchedLine } from '@/pages/clusters/fleetSummary';
 import { api } from '@/lib/api';
 import { t, tf, fmtPctLang, useLang, type Lang, useT } from '@/lib/i18n';
 import { useClusters } from '@/lib/queries';
@@ -52,8 +52,9 @@ import { TableViewBar } from '@/components/coremetry/TableViewBar';
 import {
   NODE_COLS, NODE_COMPACT, NODE_SORT_IDS, nodeStatus, nodePodsText, nodeCpuText, nodeMemText, nodeCpuPct,
   nodeMemPct, nodeAllocText, nodeRequestText, nodeLimitsText, nodeVersionText, nodeVersionTitle,
-  nodeTaintText, nodeDiskText, nodeAgeText,
+  taintCell, nodeDiskText, nodeAgeText,
 } from '@/pages/clusters/nodeColumns';
+import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import type { ClusterPodRow, ClusterNodeRow, ClusterNamespaceRow, ClusterDeploymentRow, ClusterSummary, ClusterFleetSummary, TimeRange } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -227,6 +228,12 @@ export default function ClustersPage() {
     meta: LIVE_META,
   });
   const fleetStaleMin = fleetAgeMin(fleetQ.data);
+  // v0.10.2567 — filo genelinde cordon'lu / taint'li node toplamı.
+  const fleetSchedLine = useMemo(() => {
+    const sums = (fleetQ.data?.clusters ?? []).map(c => c.summary);
+    const add = (k: 'nodesCordoned' | 'nodesTainted') => sums.reduce((a, x) => a + (x?.[k] ?? 0), 0);
+    return nodeSchedLine(add('nodesCordoned'), add('nodesTainted'), lang);
+  }, [fleetQ.data, lang]);
   const summaryQs = useMemo(() => {
     const byName = new Map((fleetQ.data?.clusters ?? []).map(c => [c.name, c]));
     return sources.map(name => {
@@ -339,6 +346,9 @@ export default function ClustersPage() {
     enabled: isDetail,
     meta: LIVE_META,
   });
+
+  const detailSchedLine = detailSummaryQ.data
+    ? nodeSchedLine(detailSummaryQ.data.nodesCordoned, detailSummaryQ.data.nodesTainted, lang) : '';
 
   // v0.9.10 — Overview throughput grafiği: sayfa range'i penceresi
   // (audit §4 kararı — ?tw= drawer-yerel kalır), fetch yalnız
@@ -681,6 +691,9 @@ export default function ClustersPage() {
             <p className="cl-fleet" role="status">
               {fleetSentence(summaryQs.map(clusterState), lang)}
               {fleetStaleMin != null && <span className="cl-fleet__age"> · {tf('clusters.fleet.ago', lang, { n: fleetStaleMin })}</span>}
+              {/* v0.10.2567 — filo toplamı; birden çok cluster'ı
+                  kapsadığı için bağlantı değil (kart → detay → başlık satırı). */}
+              {fleetSchedLine && <span className="cl-fleet__age"> · {fleetSchedLine}</span>}
             </p>
             <div className="cl-cards">
               {sources.map((name, i) => {
@@ -712,6 +725,9 @@ export default function ClustersPage() {
                   );
                 }
                 const alerts = sum ? (sum.alertsCritical ?? 0) + (sum.alertsWarning ?? 0) : 0;
+                // v0.10.2567 — kartın kendisi detay bağlantısı; iç
+                // içe bağlantı olamayacağından satır düz metin.
+                const schedLine = sum ? nodeSchedLine(sum.nodesCordoned, sum.nodesTainted, lang) : '';
                 const cpuP = sum ? safePct(sum.cpuUsedCores, sum.cpuCapacityCores) : null;
                 const memP = sum ? safePct(sum.memUsedBytes, sum.memCapacityBytes) : null;
                 const usage = sum ? ([
@@ -762,6 +778,7 @@ export default function ClustersPage() {
                             })}
                           </div>
                         )}
+                        {schedLine && <div className="cl-card__note">{schedLine}</div>}
                       </div>
                     )}
                   </Link>
@@ -790,6 +807,13 @@ export default function ClustersPage() {
               {/* Clusters S7 (D2) — Overview'un düz cümlesi (bellek % + ETA + açık kritik). */}
               {section === 'overview' && !detailSummaryQ.isError && detailSummaryQ.data && (
                 <span className="cl-detail-sentence">{overviewSentence(detailSummaryQ.data, lang)}</span>
+              )}
+              {/* v0.10.2567 — cordon / taint satırı → Nodes bölümü.
+                  Tablonun bu kümeyi süzecek bir süzgeci yok (?q= yalnız ad);
+                  Status sıralaması cordon'luları zaten öne alır. */}
+              {!detailSummaryQ.isError && detailSchedLine && (
+                <Button variant="link" size="xs" title={t('clusters.sched.open', lang)}
+                  onClick={() => setSection('nodes')}>{detailSchedLine}</Button>
               )}
             </div>
 
@@ -1143,7 +1167,18 @@ function nodeCellContent(r: ClusterNodeRow, col: string, lang: Lang): ReactNode 
     case 'netIn': return dash(r.netInBps ? fmtBps(r.netInBps) : '');
     case 'netOut': return dash(r.netOutBps ? fmtBps(r.netOutBps) : '');
     case 'versions': return dash(nodeVersionText(r), nodeVersionTitle(r));
-    case 'taints': return dash(nodeTaintText(r));
+    case 'taints': {
+      // v0.10.2567 — etkiye göre renkli rozet (anahtarın kısa adı),
+      // en çok iki + "+N"; rutin control-plane rol taint'i yalnız ipucunda.
+      const cell = taintCell(r.taints);
+      if (cell.badges.length === 0) return <span className="cell-empty" title={cell.title || undefined}>—</span>;
+      return (
+        <span className="cl-card__tags" title={cell.title}>
+          {cell.badges.map(b => <StatusBadge key={b.raw} status={b.status} size="sm">{b.short}</StatusBadge>)}
+          {cell.more > 0 && <span className="cl-status">+{cell.more}</span>}
+        </span>
+      );
+    }
     case 'disk': return dash(nodeDiskText(r, lang), t('clusters.node.diskTitle', lang));
     case 'age': return dash(nodeAgeText(r, Date.now(), lang));
     default: return null;

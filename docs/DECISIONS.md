@@ -17340,3 +17340,20 @@ Problem üretelim." Spec onaylandı, beş karar:
 - Görünür olduğu yer: Signals / ML sekmesi ve Settings › ML'de yeni satır. Cümle (TR + EN anahtar) kanıtta saklı.
 - Doğrulanmayan: gerçek Thanos, tarayıcı, alt sorgunun 30 mu 31 mi nokta döndürdüğü.
 - Dilim 2 (operatör prod'daki sinyal sayısını gördükten sonra): Problem kipi, gecikme / hata Problem'ine üye bağlama.
+
+## 2026-12-05 — v0.10.2567 — Clusters: unschedulable ve taint'li node'lar görünür
+
+Operatör (2026-12-05): "Cluster sayfasında taint'li ya da schedulable olmayan node bilgisini metrikten alarak
+gösterelim." Taints kolonu varsayılan açık ("Açık olsun yap").
+
+- Kaynak: Thanos `kube_node_spec_unschedulable == 1` (yeni) ve mevcut `kube_node_spec_taint`. Kart / başlık sayıları:
+  `count(kube_node_spec_unschedulable == 1)`; taint'li sayısı rutin control-plane `NoSchedule` taint'ini saymaz.
+- Nodes tablosu: Status "Ready · unschedulable" / "NotReady · unschedulable" (iki dilde de kubectl terimi; operatör
+  Türkçe çeviriyi istemedi), unschedulable node dikkat sırasına girer. Taints kolonu rozetlerle; yalnız rutin rol
+  taint'i olan node "—".
+- Cluster kartı, filo satırı ve detay başlığı: "N node unschedulable · M node taint'li" (sıfırsa satır yok); başlıktaki
+  satır Nodes bölümünü açar (tabloda yalnız ad araması olduğu için süzmeden). Isı haritasında unschedulable node kesik
+  kenarlıklı (ilk yük CSS bütçesi dolu, satır içi stil).
+- Status kolonu 130 → 210 px: kolon düzeni imzası değişti, "clusternodes" tablosunun kayıtlı genişlikleri bir kez
+  varsayılana döner.
+- Doğrulanan: sahte veriyle tarayıcı (üç sayfa); gerçek Thanos'a karşı denenmedi.

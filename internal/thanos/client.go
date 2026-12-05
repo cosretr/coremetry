@@ -949,6 +949,10 @@ type ClusterSummary struct {
 	PodsFailed       int     `json:"podsFailed,omitempty"`
 	AlertsCritical   int     `json:"alertsCritical,omitempty"`
 	AlertsWarning    int     `json:"alertsWarning,omitempty"`
+	// v0.10.2567 — cordon'lu ve taint'li node sayısı (rutin
+	// control-plane rol taint'i hariç); best-effort, 0 = yok ya da seri yok.
+	NodesCordoned int `json:"nodesCordoned,omitempty"`
+	NodesTainted  int `json:"nodesTainted,omitempty"`
 }
 
 // Summary — kart başına sabit 4 skaler sorgu (topk'li vektör yok;
@@ -1010,6 +1014,12 @@ func (s *Service) Summary(ctx context.Context, c ClusterConfig) (ClusterSummary,
 	}
 	if v, ok := scalar(summaryAlertCountQuery("warning")); ok {
 		out.AlertsWarning = int(v)
+	}
+	if v, ok := scalar(summaryCordonedQuery); ok {
+		out.NodesCordoned = int(v)
+	}
+	if v, ok := scalar(summaryTaintedQuery); ok {
+		out.NodesTainted = int(v)
 	}
 	if okCount == 0 && lastErr != nil {
 		return ClusterSummary{}, lastErr
@@ -1427,6 +1437,9 @@ type NodeRow struct {
 	DiskUsedPct float64  `json:"diskUsedPct,omitempty"`
 	Taints      []string `json:"taints,omitempty"`
 	CreatedUnix int64    `json:"createdUnix,omitempty"`
+	// v0.10.2567 — cordon (kube_node_spec_unschedulable == 1);
+	// false = zamanlanabilir ya da seri yok.
+	Unschedulable bool `json:"unschedulable,omitempty"`
 }
 
 // instanceHost — "10.0.1.5:9100" → "10.0.1.5" (kube_node_info

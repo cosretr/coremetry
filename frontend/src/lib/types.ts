@@ -2622,6 +2622,8 @@ export interface ClusterNodeRow {
   /** "key=value:effect" */
   taints?: string[];
   createdUnix?: number;
+  /** v0.10.2566 — cordon (kube_node_spec_unschedulable == 1); yok = zamanlanabilir ya da seri yok. */
+  unschedulable?: boolean;
 }
 export interface ClusterNodesResponse {
   cluster: string;
@@ -2667,6 +2669,9 @@ export interface ClusterSummary {
   /** v0.10.912 (parite #6 dilim 4 Karar 2) — "kaç gün kaldı" (son 7 gün, Thanos). */
   cpuForecast?: CapacityForecastDays;
   memForecast?: CapacityForecastDays;
+  /** v0.10.2566 — cordon'lu / taint'li node sayısı (rutin control-plane rol taint'i hariç). */
+  nodesCordoned?: number;
+  nodesTainted?: number;
 }
 
 /** v0.10.2185 — /api/clusters/fleet-summary: tüm kartlar tek yanıtta (sunucu

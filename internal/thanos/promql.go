@@ -364,6 +364,14 @@ func summaryPodPhaseQuery(phase, nsFilter string) string {
 		escapeLabelValue(phase), nsMatcher(nsFilter))
 }
 
+// v0.10.2567 — kart satırı "N node zamanlamaya kapalı · M node
+// taint'li". Cordon: spec.unschedulable. Taint'li: rutin control-plane rol
+// taint'i (master / control-plane, NoSchedule) dışında en az bir taint'i
+// olan node; `unless` tam etiket kümesiyle eşler, yalnız o seriler düşer.
+// Ön yüzdeki sınıflandırma (nodeColumns.ts classifyTaints) aynı kural.
+const summaryCordonedQuery = `count(kube_node_spec_unschedulable == 1)`
+const summaryTaintedQuery = `count(count by (node) (kube_node_spec_taint unless kube_node_spec_taint{key=~"node-role.kubernetes.io/(master|control-plane)",effect="NoSchedule"}))`
+
 // Firing alert sayısı (banner + KPI): ALERTS metriği (cluster-wide).
 func summaryAlertCountQuery(severity string) string {
 	return fmt.Sprintf(`count(ALERTS{severity="%s",alertstate="firing"})`,

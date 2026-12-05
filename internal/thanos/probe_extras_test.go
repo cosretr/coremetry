@@ -84,3 +84,81 @@ func TestPodRestartMarkers(t *testing.T) {
 		t.Fatalf("markers: %v err=%v", got, err)
 	}
 }
+
+// v0.10.2567 — cordon: kube_node_spec_unschedulable == 1, taint
+// adımıyla aynı blokta. SÖZLEŞME: KSM `node` anahtarlı; sorgu hata verirse ya
+// da seri yoksa alan false kalır, node listesi ve öteki alanlar (taint dahil)
+// aynen gelir.
+func TestNodeUnschedulableQuery(t *testing.T) {
+	if q := nodeUnschedulableQuery(); q != `max by (node) (kube_node_spec_unschedulable == 1)` {
+		t.Fatalf("cordon: %s", q)
+	}
+	if got := withClusterMatcher(nodeUnschedulableQuery(), "cluster", "c1"); got != `max by (node) (kube_node_spec_unschedulable{cluster="c1"} == 1)` {
+		t.Fatalf("cluster matcher: %s", got)
+	}
+}
+
+func TestNodeMetricsUnschedulable(t *testing.T) {
+	const taint = `{"metric":{"node":"worker-1","key":"node.kubernetes.io/unschedulable","effect":"NoSchedule"},"value":[1784271068,"1"]}`
+	m := nodeCapFixture()
+	m["kube_node_spec_taint"] = vec(taint)
+	m["kube_node_spec_unschedulable"] = vec(`{"metric":{"node":"worker-1"},"value":[1784271068,"1"]}`)
+	if r := oneNodeRow(t, m); !r.Unschedulable || len(r.Taints) != 1 {
+		t.Fatalf("cordon okunmadı: unsched=%v taints=%v", r.Unschedulable, r.Taints)
+	}
+	for _, how := range []string{"boş", "hata"} {
+		m := nodeCapFixture()
+		m["kube_node_spec_taint"] = vec(taint)
+		if how == "hata" {
+			m["kube_node_spec_unschedulable"] = `{"status":"error","errorType":"execution","error":"nope"}`
+		}
+		r := oneNodeRow(t, m)
+		if r.Unschedulable {
+			t.Errorf("%s: cordon false kalmalıydı", how)
+		}
+		if r.Node != "worker-1" || len(r.Taints) != 1 || r.Ready != "true" || r.CPUCapacityCores != 16 || r.MemPct != 50 {
+			t.Errorf("%s: öteki alanlar etkilenmemeliydi: %+v", how, r)
+		}
+	}
+}
+
+// v0.10.2567 — kart sayıları: cordon'lu node ve taint'li node
+// (rutin control-plane rol taint'i NoSchedule HARİÇ; otomatik
+// unschedulable / not-ready taint'leri SAYILIR). Hafif uçta iki skaler.
+func TestSummaryNodeSchedQueries(t *testing.T) {
+	if q := summaryCordonedQuery; q != `count(kube_node_spec_unschedulable == 1)` {
+		t.Fatalf("cordon: %s", q)
+	}
+	want := `count(count by (node) (kube_node_spec_taint unless kube_node_spec_taint{key=~"node-role.kubernetes.io/(master|control-plane)",effect="NoSchedule"}))`
+	if summaryTaintedQuery != want {
+		t.Fatalf("taint: %s", summaryTaintedQuery)
+	}
+	got := withClusterMatcher(summaryTaintedQuery, "cluster", "c1")
+	if strings.Count(got, `cluster="c1"`) != 2 {
+		t.Fatalf("her iki seçici de matcher taşımalı: %s", got)
+	}
+}
+
+func TestSummaryNodeSchedCounts(t *testing.T) {
+	srv := fakeQuerier(t, "", map[string]string{
+		`mode="idle"`:                  scalarVec("6"),
+		"kube_node_spec_unschedulable": scalarVec("2"),
+		"kube_node_spec_taint":         scalarVec("3"),
+	})
+	defer srv.Close()
+	sum, err := New().Summary(context.Background(), ClusterConfig{Name: "c", URL: srv.URL, Enabled: true})
+	if err != nil || sum.NodesCordoned != 2 || sum.NodesTainted != 3 || sum.Nodes != 6 {
+		t.Fatalf("sum=%+v err=%v", sum, err)
+	}
+	// Hata: sayılar 0, kart yine gelir.
+	srv2 := fakeQuerier(t, "", map[string]string{
+		`mode="idle"`:                  scalarVec("6"),
+		"kube_node_spec_unschedulable": `{"status":"error","errorType":"execution","error":"nope"}`,
+		"kube_node_spec_taint":         `{"status":"error","errorType":"execution","error":"nope"}`,
+	})
+	defer srv2.Close()
+	sum, err = New().Summary(context.Background(), ClusterConfig{Name: "c", URL: srv2.URL, Enabled: true})
+	if err != nil || sum.NodesCordoned != 0 || sum.NodesTainted != 0 || sum.Nodes != 6 {
+		t.Fatalf("hata: sum=%+v err=%v", sum, err)
+	}
+}

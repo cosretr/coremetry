@@ -6,7 +6,7 @@
 //     kullanılan, kullanılan yoksa hiçbir şey (uydurma yok).
 import { describe, it, expect } from 'vitest';
 import {
-  clusterState, fleetSentence, cpuUsageText, memUsageText, usageTone, type ClusterState,
+  clusterState, fleetSentence, cpuUsageText, memUsageText, usageTone, nodeSchedLine, type ClusterState,
 } from './fleetSummary';
 
 const rep = (s: ClusterState, n: number): ClusterState[] => Array.from({ length: n }, () => s);
@@ -119,5 +119,23 @@ describe('fleetSentence — EN', () => {
     expect(fleetSentence(rep('healthy', 3), 'en')).toBe('3 clusters: all healthy.');
     expect(fleetSentence(['unreachable'], 'en')).toBe('1 cluster: not responding.');
     expect(cpuUsageText(148, 320, 'en')).toBe('148 / 320 cores · 46%');
+  });
+});
+
+// v0.10.2567 — kart / filo / detay başlığı satırı: iki sayı da
+// sıfırsa hiçbir şey; biri ya da ikisi varsa kısa satır.
+describe('nodeSchedLine', () => {
+  it('sıfır / yok → boş', () => {
+    expect(nodeSchedLine(0, 0)).toBe('');
+    expect(nodeSchedLine(undefined, undefined)).toBe('');
+  });
+  it('yalnız biri', () => {
+    expect(nodeSchedLine(3, 0)).toBe('3 node unschedulable');
+    expect(nodeSchedLine(undefined, 2)).toBe("2 node taint'li");
+    expect(nodeSchedLine(1, 0, 'en')).toBe('1 node unschedulable');
+  });
+  it('ikisi birden', () => {
+    expect(nodeSchedLine(3, 2)).toBe("3 node unschedulable · 2 node taint'li");
+    expect(nodeSchedLine(3, 1, 'en')).toBe('3 nodes unschedulable · 1 node tainted');
   });
 });

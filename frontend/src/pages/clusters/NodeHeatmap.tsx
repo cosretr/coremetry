@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { MiniBar } from './MiniBar';
 import type { ClusterNodeRow } from '@/lib/types';
+import { t, useLang } from '@/lib/i18n';
 
 // NodeHeatmap — node kullanım ısı-ızgarası (v0.9.32, design handoff
 // "Node utilization heatmap"). Full-width, auto-fill minmax(150px).
@@ -10,8 +11,15 @@ import type { ClusterNodeRow } from '@/lib/types';
 // Clusters S2 — statik stil `.cl-heat*` sınıflarında (globals.css); rol
 // noktasının rengi hesaplanan değer.
 const dotFill = (color: string): CSSProperties => ({ background: color });
+// v0.10.2566 — cordon kenarı. Gerekçe: sınıf olarak yazılınca ilk yük CSS
+// bütçesi (50 KB gz) aşılıyor; Tailwind border-dashed katmanlı olduğundan
+// .cl-heat__tile'ın border kısaltmasına yeniliyor.
+const CORDON_EDGE: CSSProperties = { borderStyle: 'dashed', borderColor: 'var(--status-warn-border)' };
 
+// v0.10.2567 — cordon'lu node karosu kesikli uyarı kenarlı;
+// ipucu "Cordon: bu node'a yeni pod yerleştirilmez".
 export function NodeHeatmap({ nodes }: { nodes: ClusterNodeRow[] }) {
+  const lang = useLang();
   if (nodes.length === 0) return null;
   return (
     <div className="cl-heat">
@@ -22,7 +30,9 @@ export function NodeHeatmap({ nodes }: { nodes: ClusterNodeRow[] }) {
             ? 'var(--teal)'
             : 'var(--text3)';
         return (
-          <div key={n.node} className="cl-heat__tile">
+          <div key={n.node} className="cl-heat__tile"
+            style={n.unschedulable ? CORDON_EDGE : undefined}
+            title={n.unschedulable ? `${n.node} — ${t('clusters.node.cordonTitle', lang)}` : undefined}>
             <div className="cl-heat__head">
               <span className="cl-heat__dot" style={dotFill(roleColor)}
                 title={n.role || 'node'} />

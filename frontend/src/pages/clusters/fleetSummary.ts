@@ -47,6 +47,16 @@ export function fleetSentence(states: readonly ClusterState[], lang: Lang = 'tr'
   return `${head}${parts.join(', ')}.`;
 }
 
+/** v0.10.2567 — "3 node unschedulable · 2 node taint'li";
+ *  ikisi de sıfır / yoksa ''. Sayılar /api/clusters/summary'den (nodesCordoned,
+ *  nodesTainted; rutin control-plane rol taint'i sayılmaz). */
+export function nodeSchedLine(cordoned: number | undefined, tainted: number | undefined, lang: Lang = 'tr'): string {
+  const parts: string[] = [];
+  if (cordoned) parts.push(tf('clusters.sched.cordonedN', lang, { n: cordoned }));
+  if (tainted) parts.push(tf('clusters.sched.taintedN', lang, { n: tainted }));
+  return parts.join(' · ');
+}
+
 // Çekirdek sayısı: 10'un altında bir ondalık (2.4), üstünde tam sayı (148).
 function fmtCoreCount(v: number): string {
   if (v >= 10) return String(Math.round(v));

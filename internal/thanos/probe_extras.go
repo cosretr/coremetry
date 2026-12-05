@@ -34,6 +34,12 @@ func nodeTaintQuery() string {
 	return `max by (node, key, value, effect) (kube_node_spec_taint)`
 }
 
+// nodeUnschedulableQuery — v0.10.2567: cordon'lu node'lar
+// (spec.unschedulable). KSM 0 değerli seri de basar; == 1 süzer.
+func nodeUnschedulableQuery() string {
+	return `max by (node) (kube_node_spec_unschedulable == 1)`
+}
+
 // nodeCreatedQuery — node oluşturulma anı (unix sn).
 func nodeCreatedQuery() string {
 	return `max by (node) (kube_node_created)`

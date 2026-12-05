@@ -3,7 +3,7 @@
 // SAF: girdi yalnız ClusterNodeRow (S3 alanları), ek sorgu yok.
 //
 // D3: varsayılan kolonlar Node · Role · Status · Pods (N / kapasite) · CPU ·
-// Memory ("kullanılan / kapasite · %" + çubuk). Ayrılabilir, istek / ayrılabilir
+// Memory · Taints (v0.10.2566) ("kullanılan / kapasite · %" + çubuk). Ayrılabilir, istek / ayrılabilir
 // %, limit toplamı, ağ, kubelet / OS / çekirdek ve Cluster "Tüm kolonlar"da.
 // Sıra: dikkat isteyenler önce, sonra bellek yüzdesi (Status kolonunun sıralama
 // değeri ikisini birden taşır). Kapasite yoksa hücre yalnız kullanılanı yazar.
@@ -12,6 +12,7 @@ import type { ColumnModel } from '@/lib/columnModel';
 
 type CellTone = NonNullable<ReturnType<NonNullable<ColumnDef<unknown>['tone']>>>;
 import type { ClusterNodeRow } from '@/lib/types';
+import type { Status } from '@/lib/statusTone';
 import { fmtBytes, fmtNum } from '@/lib/utils';
 import { cpuUsageText, memUsageText } from './fleetSummary';
 import { safePct } from './thresholds';
@@ -36,16 +37,98 @@ const PRESSURE_WORD: Record<string, string> = {
 // Birden çok baskı varsa sözcük bu sırayla seçilir; hepsi ipucunda.
 const PRESSURE_ORDER = ['MemoryPressure', 'DiskPressure', 'PIDPressure'];
 
-/** Ready koşulu + baskı koşullarından tek sözcük. Koşul serisi yoksa "—". */
-export function nodeStatus(r: Pick<ClusterNodeRow, 'ready' | 'pressure'>, lang: Lang = 'tr'): NodeStatus {
+/** Ready koşulu + baskı koşullarından tek sözcük. Koşul serisi yoksa "—".
+ *  v0.10.2567 — cordon (spec.unschedulable): NotReady / baskı /
+ *  Unknown sözcüğü önceliğini korur, " · unschedulable" eklenir; Ready
+ *  node "Ready · unschedulable" (warn) olur. Cordon dikkat ister. */
+export function nodeStatus(r: Pick<ClusterNodeRow, 'ready' | 'pressure' | 'unschedulable'>, lang: Lang = 'tr'): NodeStatus {
   const pressure = (r.pressure ?? []).filter(p => p in PRESSURE_WORD);
-  const title = pressure.length > 0 ? pressure.map(p => t(PRESSURE_WORD[p], lang)).join(', ') : undefined;
-  if (r.ready === 'false') return { word: 'NotReady', tone: 'err', attention: true, title };
-  const first = PRESSURE_ORDER.find(p => pressure.includes(p));
-  if (first) return { word: t(PRESSURE_WORD[first], lang), tone: 'warn', attention: true, title };
-  if (r.ready === 'unknown') return { word: 'Unknown', tone: 'warn', attention: true };
-  if (r.ready === 'true') return { word: 'Ready', tone: undefined, attention: false };
-  return { word: '', tone: undefined, attention: false };
+  const cordon = r.unschedulable === true;
+  const notes = [...pressure.map(p => t(PRESSURE_WORD[p], lang)), ...(cordon ? [t('clusters.node.cordonTitle', lang)] : [])];
+  const title = notes.length > 0 ? notes.join(', ') : undefined;
+  const base = ((): Omit<NodeStatus, 'title'> => {
+    if (r.ready === 'false') return { word: 'NotReady', tone: 'err', attention: true };
+    const first = PRESSURE_ORDER.find(p => pressure.includes(p));
+    if (first) return { word: t(PRESSURE_WORD[first], lang), tone: 'warn', attention: true };
+    if (r.ready === 'unknown') return { word: 'Unknown', tone: 'warn', attention: true };
+    if (r.ready === 'true') return { word: 'Ready', tone: undefined, attention: false };
+    return { word: '', tone: undefined, attention: false };
+  })();
+  if (!cordon) return { ...base, title };
+  return {
+    word: base.word ? `${base.word} · ${t('clusters.node.cordoned', lang)}` : t('clusters.node.cordonedWord', lang),
+    tone: base.tone ?? 'warn', attention: true, title,
+  };
+}
+
+// ── Taint sınıflandırması — v0.10.2566 (node-sched, operatör onayı 2026-12-05)
+// Rutin control-plane rol taint'i (master / control-plane, NoSchedule) rozet
+// değildir ve node'u "taint'li" yapmaz (ipucunda ve sıralama değerinde kalır);
+// gerisi — otomatik node.kubernetes.io/unschedulable ve not-ready dahil — sayar.
+// Arka uçtaki kart sayısı (internal/thanos summaryTaintedQuery) aynı kural.
+
+export interface ParsedTaint {
+  /** "key=value:effect" (kaynak biçim). */
+  raw: string;
+  key: string;
+  value: string;
+  effect: string;
+  /** Anahtarın son "/" sonrası (node.kubernetes.io/unschedulable → unschedulable). */
+  short: string;
+}
+
+const ROUTINE_ROLE_KEYS = new Set(['node-role.kubernetes.io/master', 'node-role.kubernetes.io/control-plane']);
+const EFFECTS = new Set(['NoSchedule', 'NoExecute', 'PreferNoSchedule']);
+// Rozet sırası: sert etki önce (ikiden fazlası "+N"e düşerken hafif olan düşer).
+const EFFECT_RANK: Record<string, number> = { NoExecute: 0, NoSchedule: 1, PreferNoSchedule: 2 };
+
+export function parseTaint(raw: string): ParsedTaint {
+  let rest = raw, effect = '';
+  const colon = raw.lastIndexOf(':');
+  if (colon >= 0 && EFFECTS.has(raw.slice(colon + 1))) {
+    effect = raw.slice(colon + 1);
+    rest = raw.slice(0, colon);
+  }
+  const eq = rest.indexOf('=');
+  const key = eq >= 0 ? rest.slice(0, eq) : rest;
+  const value = eq >= 0 ? rest.slice(eq + 1) : '';
+  return { raw, key, value, effect, short: key.slice(key.lastIndexOf('/') + 1) || key };
+}
+
+export const isRoutineTaint = (p: ParsedTaint): boolean => ROUTINE_ROLE_KEYS.has(p.key) && p.effect === 'NoSchedule';
+
+export interface TaintClass {
+  /** Rozet olarak çizilecekler (etki sırasıyla). */
+  shown: ParsedTaint[];
+  routine: ParsedTaint[];
+  /** En az bir rutin-dışı taint var. */
+  tainted: boolean;
+}
+
+export function classifyTaints(taints: readonly string[] | undefined): TaintClass {
+  const shown: ParsedTaint[] = [], routine: ParsedTaint[] = [];
+  for (const raw of taints ?? []) {
+    const p = parseTaint(raw);
+    (isRoutineTaint(p) ? routine : shown).push(p);
+  }
+  shown.sort((a, b) => (EFFECT_RANK[a.effect] ?? 3) - (EFFECT_RANK[b.effect] ?? 3) || a.key.localeCompare(b.key));
+  return { shown, routine, tainted: shown.length > 0 };
+}
+
+/** Etki → rozet durumu (statusTone): NoExecute hata, NoSchedule uyarı, gerisi nötr. */
+export const taintStatus = (effect: string): Status =>
+  effect === 'NoExecute' ? 'critical' : effect === 'NoSchedule' ? 'warn' : 'unknown';
+
+/** Taints hücresi: en çok `max` rozet + "+N"; ipucu tam "key=value:effect" listesi. */
+export function taintCell(taints: readonly string[] | undefined, max = 2): {
+  badges: (ParsedTaint & { status: Status })[]; more: number; title: string;
+} {
+  const { shown } = classifyTaints(taints);
+  return {
+    badges: shown.slice(0, max).map(p => ({ ...p, status: taintStatus(p.effect) })),
+    more: Math.max(0, shown.length - max),
+    title: (taints ?? []).join('\n'),
+  };
 }
 
 /** Yüzde: kapasite varsa kullanılan / kapasite, yoksa node_exporter yüzdesi. */
@@ -105,7 +188,7 @@ export const NODE_COLS: ColumnDef<ClusterNodeRow>[] = [
   { id: 'node',     label: 'Node',    sortValue: r => r.node, naturalDir: 'asc', flex: true, minWidth: 200, mono: true },
   { id: 'role',     label: 'Role',    sortValue: r => r.role ?? '', naturalDir: 'asc', width: 90 },
   // Varsayılan sıralama: dikkat isteyenler önce (+1000), sonra bellek %.
-  { id: 'status',   label: 'Status',  sortValue: r => (nodeStatus(r).attention ? 1000 : 0) + (nodeMemPct(r) ?? 0), width: 130, tone: r => nodeStatus(r).tone },
+  { id: 'status',   label: 'Status',  sortValue: r => (nodeStatus(r).attention ? 1000 : 0) + (nodeMemPct(r) ?? 0), width: 210, tone: r => nodeStatus(r).tone },
   // Bilinmeyen pod sayısı sıralamada en alta: -1.
   { id: 'pods',     label: 'Pods',    sortValue: r => r.pods ?? -1, numeric: true, width: 100 },
   { id: 'cpu',      label: 'CPU',     sortValue: r => nodeCpuPct(r) ?? -1, width: 190, tone: r => usageCellTone(nodeCpuPct(r)) },
@@ -125,7 +208,12 @@ export const NODE_COLS: ColumnDef<ClusterNodeRow>[] = [
 ];
 
 /** D3 varsayılanı: yalnız ilk altı kolon; gerisi "Tüm kolonlar". */
-export const NODE_DEFAULT_HIDDEN = ['cluster', 'alloc', 'reqPct', 'limits', 'netIn', 'netOut', 'versions', 'taints', 'disk', 'age'];
+// v0.10.2567 — Taints varsayılan görünür (operatör 2026-12-05).
+// Görünürlük kalıcı değil (oturum içi "Tüm kolonlar"); kalıcı düzen (genişlik,
+// "+N sütun"dan açılanlar) kolon tanımı imzasına bağlı ve bu değişiklik onu
+// DEĞİŞTİRMEZ — Taints kolonunun id/width/minWidth'i ve sırası aynı kalmalı
+// (nodeColumns.test.ts SIG_NOW).
+export const NODE_DEFAULT_HIDDEN = ['cluster', 'alloc', 'reqPct', 'limits', 'netIn', 'netOut', 'versions', 'disk', 'age'];
 
 /** Disk "%83" / taint listesi / yaş ("12 gün"); seri yoksa ''. */
 export const nodeDiskText = (r: ClusterNodeRow, lang: Lang = 'tr'): string => (r.diskUsedPct ? fmtPctLang(Math.round(r.diskUsedPct), lang) : '');

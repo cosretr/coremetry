@@ -93,6 +93,8 @@ func promqlTemplateTable() map[string]string {
 		"summaryMemCapacityQuery":   summaryMemCapacityQuery,
 		"summaryPodPhaseQuery":      summaryPodPhaseQuery("Running", ""),
 		"summaryAlertCountQuery":    summaryAlertCountQuery("critical"),
+		"summaryCordonedQuery":      summaryCordonedQuery,
+		"summaryTaintedQuery":       summaryTaintedQuery,
 		"nsCPUQuery":                nsCPUQuery(""),
 		"nsMemQuery":                nsMemQuery(""),
 		"nsPodCountQuery":           nsPodCountQuery(""),
@@ -130,6 +132,7 @@ func promqlTemplateTable() map[string]string {
 		"nodeDiskUsedQuery":      nodeDiskUsedQuery(),
 		"nodeTaintQuery":         nodeTaintQuery(),
 		"nodeCreatedQuery":       nodeCreatedQuery(),
+		"nodeUnschedulableQuery": nodeUnschedulableQuery(),
 		"podUnschedulableQuery":  podUnschedulableQuery("", ""),
 		"podRestartChangesQuery": podRestartChangesQuery("ns", "p", 60),
 		// v0.10.2245 — Ready kolonu.

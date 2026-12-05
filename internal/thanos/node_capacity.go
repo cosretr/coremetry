@@ -10,7 +10,7 @@ package thanos
 //   - Kaynak kube-state-metrics; anahtar KSM `node` etiketi (instance → ad
 //     eşlemesi gerekmez). Aile yoksa / sorgu hata verirse alan boş kalır,
 //     satır ve mevcut alanlar aynen gelir, NodeMetrics hata dönmez.
-//   - Sorgular mevcut düzenle aynı: cluster başına SIRALI, sabit sayıda (6),
+//   - Sorgular mevcut düzenle aynı: cluster başına SIRALI, sabit sayıda (9),
 //     node sayısından bağımsız, hepsi doQuery'den (cluster matcher
 //     enjeksiyonu; çok-cluster varsayımı korunur).
 //
@@ -43,6 +43,7 @@ type nodeExtra struct {
 	pressure                                []string
 	taints                                  []string // v0.10.2182 (S13) "key=value:effect"
 	created                                 int64    // v0.10.2182 (S13) kube_node_created (unix sn)
+	unschedulable                           bool     // v0.10.2566 kube_node_spec_unschedulable == 1
 }
 
 // nodeInfoLabels — kube_node_info'nun zaten çekilen etiketleri (0 ek sorgu).
@@ -174,6 +175,14 @@ func (s *Service) nodeExtras(ctx context.Context, c ClusterConfig) map[string]*n
 				get(node).taints = list
 			}
 		}},
+		// v0.10.2567 — cordon; hata / seri yok → false.
+		{nodeUnschedulableQuery(), func(series []promSeries) {
+			for _, ser := range series {
+				if node := ser.Metric["node"]; node != "" {
+					get(node).unschedulable = true
+				}
+			}
+		}},
 		{nodeCreatedQuery(), func(series []promSeries) {
 			for _, ser := range series {
 				if node := ser.Metric["node"]; node != "" {
@@ -219,4 +228,5 @@ func applyNodeExtra(row *NodeRow, e *nodeExtra, info nodeInfoLabels, neCores, ne
 	row.CPULimitCores, row.MemLimitBytes = e.limits.cpu, e.limits.mem
 	row.Ready, row.Pressure = e.ready, e.pressure
 	row.Taints, row.CreatedUnix = e.taints, e.created
+	row.Unschedulable = e.unschedulable
 }
