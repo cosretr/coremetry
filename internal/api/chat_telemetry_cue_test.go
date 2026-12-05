@@ -79,6 +79,11 @@ func TestExplicitTelemetryAsk(t *testing.T) {
 		{"Sık karşılaşılan cache refresh hataları nelerdir?", false},
 		{"ACM cache refresh hatası nasıl çözülür", false},
 		{"log saklama süresi ne kadar", false},
+		// v0.10.2572 — prod: sunucu künyesi soruları kaynak sorusunda kalır.
+		{"lckhsdbp02 sunucu bilgileri cpu memory nedir", false},
+		{"WCCO21VV sunucusu detayları", false},
+		{"xosdkawp02 sunucu backupı ne zaman alınıyor", false},
+		{"pp99 daki 9 saniyelik istekler neden görülmüyor", true},
 		{"", false},
 	} {
 		if got := explicitTelemetryAsk(c.q); got != c.want {

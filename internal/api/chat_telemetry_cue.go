@@ -111,6 +111,13 @@ var (
 // metrik, pod, göreli gün) adlandırıyor mu. Kaynağı adlandıran ve tanım /
 // nasıl-yapılır sorusu explicitTelemetryAsk'ta zaten elendi.
 func telemetrySignalAsk(norm string, toks []string) bool {
+	// v0.10.2572 — prod 30 günlük paket: "lckhsdbp02 sunucu bilgileri cpu
+	// memory nedir", "WCCO21VV sunucusu detayları" envanter (sunucu künyesi)
+	// sorusudur; yeni sinyal işaretleri (cpu / bellek…) bunları telemetriye
+	// zorlamasın — eskisi gibi kaynak sorulur.
+	if tokenHasPrefix(toks, "sunucu", "server", "host") {
+		return false
+	}
 	if hasErrorSignal(toks) || hasPodSignal(toks) || hasPodNameToken(toks) {
 		return true
 	}
