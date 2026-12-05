@@ -17168,3 +17168,11 @@ Operatör (2026-12-05): "Yeni tempo trace görünümünde biraz span yazıları 
   yanındaki süre etiketi 12px (etiketi 11px'e indirme denemesi gösterildi; adla aynı boyda kalsın diye alınmadı).
 - 2557'deki "satır 28px" kararının yerine geçer; alt çizgi, kutusuz etiket ve yuvarlak çubuk aynen.
 - Doğrulama: kapılar; yerel yığında tarayıcıyla açık temada (23 span, 9 servis).
+
+## 2026-12-05 — v0.10.2560 — Trace: şelale satırı yeniden 28px (2559 geri alındı)
+
+Operatör (2026-12-05), 2559'un ardından: "bence 2558 iyimiş boşver".
+
+- Satır yüksekliği 2557 / 2558'deki gibi 28px. 2559'un tek değişikliği buydu; başka hiçbir şey değişmedi.
+- Bir üstteki 2559 kaydı geçersiz; kayıt silinmedi, sıra görünsün diye duruyor.
+- Doğrulama: kapılar; stil dosyası 2558 ile aynı (fark yok).

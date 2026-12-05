@@ -2239,11 +2239,9 @@ a.dep-prob-mark:hover { text-decoration: none; }
    ~22px so a 200-span trace fits in a screen without scrolling.
    The previous 26px felt heavier than the rest of the app. */
 .wf-row {
-  /* v0.10.2557 (operatör: Tempo daha iyi duruyor) — ayırıcı çizgi yok (ad
-     hücresinde servis renginde alt çizgi var, çift çizgi olmasın).
-     v0.10.2559 (operatör: "yazılar büyüdü mü" → 24 yapalım) — satır 28 → 24px;
-     yazı boyları aynı (ad ve süre etiketi 12px). */
-  display: flex; align-items: stretch; min-height: 24px;
+  /* v0.10.2557 (operatör: Tempo daha iyi duruyor) — satır 28px; ayırıcı çizgi
+     yok (ad hücresinde servis renginde alt çizgi var, çift çizgi olmasın). */
+  display: flex; align-items: stretch; min-height: 28px;
   cursor: pointer; transition: background .07s; position: relative;
   /* content-visibility: auto lets the browser skip rendering
      waterfall rows that are off-screen (v0.5.183). Traces with
@@ -2253,7 +2251,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
      contain-intrinsic-size hint reserves a placeholder so the
      scrollbar stays accurate before measurement. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 24px;
+  contain-intrinsic-size: auto 28px;
 }
 .wf-row:last-child { border-bottom: none; }
 .wf-row:hover { background: var(--bg2); }
