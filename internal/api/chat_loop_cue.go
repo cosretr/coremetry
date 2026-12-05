@@ -37,7 +37,10 @@ var (
 	// loopCueRankPhrases — sıralama kalıbı (katlanmış, iki uçta boşluklu).
 	loopCueRankPhrases = []string{" en yavas ", " en hizli ", " en cok ", " en fazla ", " en yuksek ", " en dusuk ",
 		" en uzun ", " en agir ", " en yogun ", " slowest ", " fastest ", " most ", " highest ", " lowest ",
-		" busiest ", " top "}
+		" busiest ", " top ",
+		// v0.10.2574 — prod 30 günlük paket: "<servis> en hatalı operasyonları?"
+		// endpoint seçim kartı aldı; hata sıralaması da sıralamadır.
+		" en hatali ", " en sorunlu ", " en kotu ", " worst "}
 	// loopCueRankNouns — sıralanan varlık (jeton öneki). "trace" BİLEREK yok:
 	// "en yavaş trace'ler" slow_traces rotasının birebir cevabıdır.
 	loopCueRankNouns = []string{"endpoint", "operasyon", "operation", "rota", "route", "url",

@@ -8,9 +8,9 @@ data: {"data":{"i":2,"label":"ekran bağlamı: 03.12 18:37 → 03.12 22:37"},"id
 
 data: {"data":{"count":8,"reason":"team","services":["svc-01","svc-02","svc-03","svc-04","svc-05","svc-06","svc-07","svc-08"],"team":"team-orion","unscoped":false},"id":"scope","type":"data-scope"}
 
-data: {"data":{"i":3,"label":"araştırma bütçesi: 8 araç · 5 tur"},"id":"s3","type":"data-step"}
+data: {"data":{"i":3,"label":"araştırma bütçesi: 10 araç · 6 tur"},"id":"s3","type":"data-step"}
 
-data: {"data":{"executed":0,"exhausted":false,"maxCalls":8,"maxRounds":5,"roundsUsed":0,"skipped":0,"slotsUsed":0},"id":"budget","type":"data-budget"}
+data: {"data":{"executed":0,"exhausted":false,"maxCalls":10,"maxRounds":6,"roundsUsed":0,"skipped":0,"slotsUsed":0},"id":"budget","type":"data-budget"}
 
 data: {"data":{"context":"Servisler sayfasındasın, 03.12 18:37 → 03.12 22:37 aralığına bakıyorsun.","text":"Araçları çalıştırıyorum…"},"id":"n1","type":"data-narration"}
 

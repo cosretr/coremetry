@@ -10,6 +10,8 @@ func TestChatLoopCue(t *testing.T) {
 		want loopCueKind
 	}{
 		{"api-gateway en yavaş 5 endpoint hangisi", loopCueRank},
+		{"bsa-mobile-investment-prod en hatalı operasyonları?", loopCueRank}, // v0.10.2574 — prod
+		{"en sorunlu endpoint'ler hangileri", loopCueRank},
 		{"en yavaş 5 endpoint hangisi", loopCueRank},
 		{"hangi pod en çok memory kullanıyor", loopCueRank},
 		{"checkout servisinde en yavaş operasyonlar hangileri", loopCueRank},
@@ -77,6 +79,7 @@ func TestLoopCueEndpointPick(t *testing.T) {
 		want bool
 	}{
 		{"api-gateway en yavaş 5 endpoint hangisi", false},
+		{"svc-a en hatalı operasyonları?", false}, // v0.10.2574
 		{"api-gateway en çok hata veren endpointler", false},
 		{"api-gateway sağlığı nasıl?", false},
 		{"api-gateway endpointlerinin sağlığı nasıl", true},
