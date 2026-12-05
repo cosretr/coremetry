@@ -114,8 +114,15 @@ type NotifyPolicy struct {
 	// bildirimlerinin sonuna "Sorularınız için Zoom kanalı" katılım linki.
 	// "" = satır yok (bildirimler bayt bayt eski). Sır değil.
 	QuestionChannelURL string `json:"questionChannelUrl,omitempty"`
-	UpdatedBy          string `json:"updatedBy,omitempty"`
-	UpdatedAt          int64  `json:"updatedAt,omitempty"`
+	// OpenHold — açılış bekletmesinin kipi (notify_open_hold.go): off |
+	// shadow | enforce; varsayılan shadow (gönderim değişmez, yalnız ölçülür).
+	// Mode'dan bağımsız.
+	OpenHold string `json:"openHold"`
+	// OpenHoldSec — bekletme süresi (sn), 0–600; 0 = bekletme yok. Eski blob
+	// alanı taşımaz → decode varsayılandan (90) başlar.
+	OpenHoldSec int    `json:"openHoldSec"`
+	UpdatedBy   string `json:"updatedBy,omitempty"`
+	UpdatedAt   int64  `json:"updatedAt,omitempty"`
 }
 
 // DefaultNotifyPolicy — varsayılan: GÖLGE.
@@ -127,6 +134,8 @@ func DefaultNotifyPolicy() NotifyPolicy {
 		NoiseDedupeHours: 12,
 		NoiseMuteHours:   168,
 		Template:         NotifyTemplateTR,
+		OpenHold:         NotifyModeShadow,
+		OpenHoldSec:      NotifyOpenHoldSecDefault,
 		ImpactFloors: NotifyImpactFloors{
 			ErrorFailed5m:             30,
 			ErrorPct:                  1,
@@ -209,6 +218,14 @@ func ValidateNotifyPolicy(p NotifyPolicy) error {
 	if err := ValidateQuestionChannelURL(p.QuestionChannelURL); err != nil {
 		return err
 	}
+	switch p.OpenHold {
+	case "", NotifyModeOff, NotifyModeShadow, NotifyModeEnforce: // "" = varsayılan (alanı bilmeyen istemci)
+	default:
+		return fmt.Errorf("openHold must be off|shadow|enforce")
+	}
+	if p.OpenHoldSec < 0 || p.OpenHoldSec > NotifyOpenHoldSecMax {
+		return fmt.Errorf("openHoldSec must be between 0 and %d", NotifyOpenHoldSecMax)
+	}
 	return nil
 }
 
@@ -258,6 +275,14 @@ func NormalizeNotifyPolicy(p NotifyPolicy) NotifyPolicy {
 	p.QuestionChannelURL = strings.TrimSpace(p.QuestionChannelURL)
 	if ValidateQuestionChannelURL(p.QuestionChannelURL) != nil {
 		p.QuestionChannelURL = "" // bozuk kayıt satır üretmez
+	}
+	switch p.OpenHold {
+	case NotifyModeOff, NotifyModeShadow, NotifyModeEnforce:
+	default:
+		p.OpenHold = d.OpenHold
+	}
+	if p.OpenHoldSec < 0 || p.OpenHoldSec > NotifyOpenHoldSecMax {
+		p.OpenHoldSec = d.OpenHoldSec
 	}
 	return p
 }

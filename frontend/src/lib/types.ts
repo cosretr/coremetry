@@ -11285,8 +11285,8 @@ export interface ExceptionTriageConfig {
   stormWindowMinutes: number;
   stormMinServices: number;
   // v0.10.1092 — Oracle hata tablosu gruplarının (ora:) hacim P1 eşiği
-  // (p1MinOccurrences'ın Oracle ikizi). v0.10.1803: son 1 sa > eşik = P1;
-  // varsayılan 30 (önceden 5000 + patlama/yeni şartı).
+  // (p1MinOccurrences'ın Oracle ikizi). 2026-12-05: son 1 sa > eşik VE
+  // (≥ 3 × olağan saat ya da yeni grup) = P1, durgun akış P2; varsayılan 30.
   oracleP1MinOccurrences?: number;
 }
 
@@ -13592,8 +13592,20 @@ export interface NotifyPolicy {
   impactFloors: NotifyImpactFloors;
   /** v0.10.2540 — Problem bildirimlerinin sonundaki soru kanalı linki; boş = satır yok. */
   questionChannelUrl?: string;
+  /** Açılış bekletmesi: ilk açılış bildirimi openHoldSec bekletilir; içinde kapanan gitmez. Varsayılan shadow / 90. */
+  openHold?: NotifyPolicyMode;
+  openHoldSec?: number;
   updatedBy?: string;
   updatedAt?: number;
+}
+export interface NotifyReplayOpenHoldDrop {
+  id: string; ruleId: string; family: string; headline: string; priority: string; startedAt: number;
+  livedSec: number; reopened: boolean; reopenAfterSec?: number; escalated: boolean; real: boolean;
+}
+export interface NotifyReplayOpenHold {
+  mode: NotifyPolicyMode; holdSec: number; eligible: number; wouldDrop: number;
+  byPriority: Record<string, number>; byFamily: Record<string, number>;
+  p1Exempt: number; reopened: number; escalated: number; real: number; drops: NotifyReplayOpenHoldDrop[];
 }
 export interface NotifyReplayFamily {
   family: string; opened: number; sentBefore: number; sendRowsBefore: number; wouldSendAfter: number;
@@ -13610,6 +13622,7 @@ export interface NotifyReplayReport {
   shadow: Record<string, number>;
   truncated: { problems: boolean; sends: boolean; traffic: boolean };
   notes: string[];
+  openHold?: NotifyReplayOpenHold;
 }
 export interface NotifyDigestItem {
   signature: string; problemId: string; service: string; severity: string; priority: string; kind: string;

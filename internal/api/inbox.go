@@ -2387,7 +2387,7 @@ func exceptionPriorityMsg(g chstore.ExceptionGroup) (string, string, *chstore.St
 		// bildirimci aynı yoldan.
 		st, _ := oracleGroupStats(g)
 		// v0.10.1108 — gerekçedeki ad branding etiketi (chstore atomik, CH okuması yok).
-		return oraclePriorityAtMsg(g, currentExceptionTriage(), time.Now().Add(-st.Lag), st.LastHour, st.PrevHour, chstore.CurrentOracleGroupLabel())
+		return oraclePriorityAtMsg(g, currentExceptionTriage(), time.Now().Add(-st.Lag), oracleHoursFrom(st), chstore.CurrentOracleGroupLabel())
 	}
 	return exceptionPriorityAtMsg(g, currentExceptionTriage(), time.Now())
 }

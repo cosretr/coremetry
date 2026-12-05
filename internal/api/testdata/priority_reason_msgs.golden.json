@@ -147,10 +147,51 @@
   }
  },
  {
-  "name": "ora-p1",
-  "tr": "lbl-1: son 1 sa 120 > eşik 30 (önceki 1 sa 100)",
+  "name": "ora-burst-typical",
+  "tr": "lbl-1 patlaması: son 1 sa 1,000 > eşik 30 (olağan saat 10, ≥3×)",
   "msg": {
-   "k": "prio.ora.p1",
+   "k": "prio.ora.burstTyp",
+   "a": {
+    "f": "3",
+    "label": "lbl-1",
+    "last": "1,000",
+    "thr": "30",
+    "typ": "10"
+   }
+  }
+ },
+ {
+  "name": "ora-burst-typical-zero",
+  "tr": "lbl-1 patlaması: son 1 sa 120 > eşik 30 (olağan saat 0, ≥3×)",
+  "msg": {
+   "k": "prio.ora.burstTyp",
+   "a": {
+    "f": "3",
+    "label": "lbl-1",
+    "last": "120",
+    "thr": "30",
+    "typ": "0"
+   }
+  }
+ },
+ {
+  "name": "ora-ongoing",
+  "tr": "lbl-1: süregelen akış · son 1 sa 120 > eşik 30, olağan saat 110",
+  "msg": {
+   "k": "prio.ora.ongoing",
+   "a": {
+    "label": "lbl-1",
+    "last": "120",
+    "thr": "30",
+    "typ": "110"
+   }
+  }
+ },
+ {
+  "name": "ora-ongoing-fallback",
+  "tr": "lbl-1: süregelen akış · son 1 sa 120 > eşik 30, önceki 1 sa 100",
+  "msg": {
+   "k": "prio.ora.ongoingPrev",
    "a": {
     "label": "lbl-1",
     "last": "120",

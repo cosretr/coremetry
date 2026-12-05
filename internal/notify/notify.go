@@ -278,6 +278,9 @@ type Notifier struct {
 	// enf — v0.10.1533 (Problem standardı R5) enforce kipinin defteri (enforce.go).
 	enf enforceBook
 
+	// hold — açılış bekletmesi (open_hold.go); yalnız openHold=enforce iken dolar.
+	hold openHoldBook
+
 	// sreSum — CoSRE Faz C1 araştırma özeti (sre_summary.go).
 	sreSum sreSummary
 }
@@ -537,6 +540,12 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	// AÇIKSA (varsayılan kapalı) hiçbir fan-out yok. Ayrıntı: verdict_silence.go.
 	if sig := verdictSignature(p); n.verdictSilenced(ctx, sig, problemSilenceStd(p)) {
 		log.Printf("[notify] marked \"problem değil\" — skipping fan-out: %s · %s", sig, p.RuleName)
+		return
+	}
+	// Açılış bekletmesi (open_hold.go) — yalnız notify_policy.openHold=enforce
+	// iken bir Problem'in ilk açılış bildirimini bekletir (kalıcı işaret +
+	// lider döngüsü bırakır); off / shadow (varsayılan) kipinde no-op.
+	if !n.openHoldGate(ctx, p) {
 		return
 	}
 	// v0.10.1523 (Problem standardı R1) — yeni bildirim barının GÖLGE kararı

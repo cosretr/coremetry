@@ -134,3 +134,25 @@ func TestNotifyPolicyQuestionChannelURLPut(t *testing.T) {
 		t.Error("audit ayrıntısı soru kanalı linkini taşımalı")
 	}
 }
+
+// Açılış bekletmesi alanları: eksik gövde kayıtlı değeri korur, açık değer
+// yazılır, aralık dışı PUT kapısında 400; audit iki alanı taşır.
+func TestNotifyPolicyPutOpenHold(t *testing.T) {
+	stored := chstore.DefaultNotifyPolicy()
+	stored.OpenHold, stored.OpenHoldSec = chstore.NotifyModeEnforce, 120
+	kept, err := decodeNotifyPolicyPut(stored, []byte(`{"mode":"off"}`))
+	if err != nil || kept.OpenHold != chstore.NotifyModeEnforce || kept.OpenHoldSec != 120 {
+		t.Fatalf("eksik alan korunmadı: %+v %v", kept, err)
+	}
+	set, _ := decodeNotifyPolicyPut(stored, []byte(`{"openHold":"shadow","openHoldSec":0}`))
+	if set.OpenHold != chstore.NotifyModeShadow || set.OpenHoldSec != 0 || chstore.ValidateNotifyPolicy(set) != nil {
+		t.Fatalf("açık değer: %+v", set)
+	}
+	bad, _ := decodeNotifyPolicyPut(stored, []byte(`{"openHoldSec":601}`))
+	if chstore.ValidateNotifyPolicy(bad) == nil {
+		t.Fatal("601 kabul edildi")
+	}
+	if src := readAPISourceNoComments(t, "notify_policy.go"); !strings.Contains(src, `"openHold":%q,"openHoldSec":%d`) {
+		t.Fatal("audit açılış bekletmesi alanlarını taşımıyor")
+	}
+}

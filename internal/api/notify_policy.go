@@ -5,7 +5,8 @@ package api
 //
 //	GET /api/admin/notify-policy                 admin — kayıtlı notify_policy blobu
 //	PUT /api/admin/notify-policy                 admin — doğrula + kaydet + yayınla; audit notify.policy
-//	                                             (v0.10.2540: questionChannelUrl da bu blob'da + audit'te)
+//	                                             (v0.10.2540: questionChannelUrl da bu blob'da + audit'te;
+//	                                             açılış bekletmesi openHold / openHoldSec da)
 //	GET /api/admin/notify-digest                 admin — bekleyen P3 özet kalemleri (v0.10.1533, R5)
 //
 // Replay ucu (GET /api/admin/notify-policy/replay) kendi dosyasında:
@@ -119,8 +120,9 @@ func (s *Server) putNotifyPolicy(w http.ResponseWriter, r *http.Request) {
 	chstore.SetNotifyPolicy(c)
 	saved := chstore.CurrentNotifyPolicy()
 	s.audit(r, "notify.policy", "notify_policy", chstore.NotifyPolicyKey,
-		fmt.Sprintf(`{"mode":%q,"p3":%q,"digestTimes":%q,"noiseDedupeHours":%g,"noiseMuteHours":%g,"template":%q,"questionChannelUrl":%q}`,
-			saved.Mode, saved.P3, strings.Join(saved.DigestTimes, ","), saved.NoiseDedupeHours, saved.NoiseMuteHours, saved.Template, saved.QuestionChannelURL))
-	log.Printf("[settings] notify_policy: mode=%s p3=%s", saved.Mode, saved.P3)
+		fmt.Sprintf(`{"mode":%q,"p3":%q,"digestTimes":%q,"noiseDedupeHours":%g,"noiseMuteHours":%g,"template":%q,"questionChannelUrl":%q,"openHold":%q,"openHoldSec":%d}`,
+			saved.Mode, saved.P3, strings.Join(saved.DigestTimes, ","), saved.NoiseDedupeHours, saved.NoiseMuteHours, saved.Template, saved.QuestionChannelURL,
+			saved.OpenHold, saved.OpenHoldSec))
+	log.Printf("[settings] notify_policy: mode=%s p3=%s openHold=%s/%ds", saved.Mode, saved.P3, saved.OpenHold, saved.OpenHoldSec)
 	writeJSON(w, saved)
 }

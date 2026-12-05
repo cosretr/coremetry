@@ -282,8 +282,10 @@ düşüp liderlik değişmesi bir aralığı iki kez sayabilir (bilinçli kalan 
 bildirim yok; live = `ExceptionNotifier` kapısı (`oracle.GroupNotifyGate`; tazelik kapanmış dakika gecikmesi kadar
 geriden; takım anonsu yalnız merdiven P1'inde). **Öncelik AYRI kural** (`api.oraclePriorityAt`, koordinatör kararı —
 "kazanılmış P1 düşmez"den bilinçli sapma): yapışkan hacim P1'i ve regressed "açıldıktan sonra ≥N" P1'i Oracle'a
-UYGULANMAZ; P1 = son 1 sa ≥ `exception_triage.oracleP1MinOccurrences` (vars. 5000) VE ≥ 3× önceki 1 sa, ya da yeni
-grup + son 1 sa ≥ eşik; P2 = son 1 sa ≥ 100 ve taze/regressed; P3 "sürekli akış (Oracle)". Saatlik toplamlar +
+UYGULANMAZ; P1 = son 1 sa > `exception_triage.oracleP1MinOccurrences` (vars. 30) VE (≥ 3× olağan saat — son saat
+hariç önceki 24 saatin medyanı, `oracle.TypicalHour`, blob `hours` / `hoursFrom`; < 6 bilinen saatte önceki 1 sa — ya
+da yeni grup) (operatör 2026-12-05); eşiği aşan durgun akış P2 "süregelen akış"; P2 = son 1 sa ≥ 100 ve
+taze/regressed; P3 "sürekli akış (Oracle)". Saatlik toplamlar +
 gecikme `oracle.GroupStatsCache` üzerinden (main.go `api.SetOracleGroupStats`, her rol, 30 sn TTL) — /inbox,
 Exceptions ve bildirimci aynı sayı. Span-merkezli okuyucular (`RecentNewExceptionServices`,
 `FindSharedExceptionBursts`, `FindFatalExceptions`, yayılım, `MaxExceptionGroupLastSeen` boot tohumu) `ora:`'yı
@@ -337,7 +339,7 @@ değil. Golden pinler: `anomaly/prompt_golden_test.go`, `rootcause_prompt_test.g
 ## 11. Ayar deseni (sekiz anahtar)
 
 `anomaly_tracked` · `anomaly_sensitivity` · `anomaly_promotion` · `problem_priority`
-· `problem_escalation` · `exception_triage` (v0.10.1092 `oracleP1MinOccurrences`, 0/yok = 5000) · `self_health`
+· `problem_escalation` · `exception_triage` (v0.10.1092 `oracleP1MinOccurrences`, 0/yok/5000 = 30) · `self_health`
 · `notify_policy` (Problem standardı R1: `mode` off|shadow|enforce, varsayılan **shadow**; `p3` digest|off|immediate;
 `digestTimes` ["09:00","16:00"]; `quietHours` yalnız P2; `noiseDedupeHours` 12; `impactFloors` D6; admin GET/PUT
 `/api/admin/notify-policy`, audit `notify.policy`; R3 `noiseMuteHours` 168; R4 `template` tr|legacy; UI R5:

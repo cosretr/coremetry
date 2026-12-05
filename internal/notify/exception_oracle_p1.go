@@ -4,8 +4,9 @@ package notify
 // teknik hataları notifikasyon da gönderilmiş olur").
 //
 // Oracle grubunun P1'i (api.oraclePriorityAt) yapışkan değil, saatlik
-// toplamlardan doğan bir OLAY: v0.10.1803'ten beri son 1 sa > eşik (varsayılan
-// 30; önceden patlama ya da yeni grup + ≥ 5000). (kaynak, kod, operasyon) grupları kalıcı
+// toplamlardan doğan bir OLAY: 2026-12-05'ten beri son 1 sa > eşik (varsayılan
+// 30) VE (≥ 3 × olağan saat ya da yeni grup); durgun akış P2, hızlanınca yeniden
+// P1 (v0.10.1803..2026-12-05 eşik tek başına P1'di). (kaynak, kod, operasyon) grupları kalıcı
 // olduğundan patlama hemen her zaman günler önce doğmuş bir grupta olur; span
 // grubunun tazelik kapısı (`new` yalnız ilk 15 dk) onu hiç geçirmiyordu.
 //

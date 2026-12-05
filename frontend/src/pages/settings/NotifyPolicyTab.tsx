@@ -8,7 +8,7 @@ import { useConfirm } from '@/components/coremetry/Confirm';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { api } from '@/lib/api';
 import type { NotifyPolicy, NotifyReplayFamily, NotifyReplayReport, NotifyDigestItem } from '@/lib/types';
-import { enforceReadiness, holdLabel, parseDigestTimes, questionUrlError, reductionPct } from '@/lib/notifyPolicyForm';
+import { enforceReadiness, holdLabel, openHoldSummary, parseDigestTimes, questionUrlError, reductionPct } from '@/lib/notifyPolicyForm';
 import { tsCompact } from '@/lib/utils';
 import { FlashBox, SettingsSection, humanize, useSettingsLoad, SettingsLoadError } from './shared';
 import { ProblemGraphMergeSection } from './ProblemGraphMergeSection';
@@ -32,6 +32,18 @@ const MODE_HINT: Record<NotifyPolicy['mode'], string> = {
   shadow: 'Varsayılan. Bildirimler bugünkü gibi gider; yeni barın kararı yalnız ölçülür (replay + gölge satırları).',
   enforce: 'Yeni bar gönderimi yönetir: P3 özete düşer, düşük güven ve taban altı tutulur, tekrar 12 sa susar.',
 };
+
+const OPEN_HOLD_HINT: Record<NotifyPolicy['mode'], string> = {
+  off: 'Açılış bekletmesi ölçülmez; bildirimler bugünkü gibi gider.',
+  shadow: 'Varsayılan. Bildirimler bugünkü gibi gider; bekletmenin düşüreceği açılışlar replay’de sayılır.',
+  enforce: 'İlk açılış bildirimi süre boyunca bekletilir; bu sürede kapanan Problem bildirilmez. P1, yükselme ve yeniden başlama bekletilmez.',
+};
+
+const OPEN_HOLD_OPTIONS: Array<{ value: NotifyPolicy['mode']; label: string }> = [
+  { value: 'off', label: 'off — ölçme' },
+  { value: 'shadow', label: 'shadow — yalnız ölç (varsayılan)' },
+  { value: 'enforce', label: 'enforce — açılışı beklet' },
+];
 
 const FAMILY_TR: Record<string, string> = {
   error: 'Hata', latency: 'Gecikme', traffic: 'Trafik', availability: 'Erişilebilirlik', exception: 'Exception',
@@ -184,6 +196,12 @@ export function NotifyPolicyTab() {
             'D3: aynı imza bu süre tekrar gitmez; öncelik yükselir, etki ≥ 2× ya da yüksek güvenli P1 ise gider.')}
           {num('“Problem değil” susturması (sa)', pol.noiseMuteHours, v => set('noiseMuteHours', Number(v)),
             'D5: işaret bildirimi bu süre susturur (varsayılan 168 = 7 gün); kalıcı gizleme yönetici işaretinde.')}
+          <SelectField label="Açılış bekletmesi" value={pol.openHold ?? 'shadow'} hint={OPEN_HOLD_HINT[pol.openHold ?? 'shadow']}
+            onChange={e => set('openHold', e.target.value as NotifyPolicy['mode'])}>
+            {OPEN_HOLD_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </SelectField>
+          {num('Açılış bekletmesi (sn)', pol.openHoldSec ?? 90, v => set('openHoldSec', Number(v)),
+            '0–600; 0 = bekletme yok. Problem bu süre içinde kapanırsa açılış bildirimi gitmez.')}
           {/* v0.10.2540 — Problem bildirimlerinin sonunda "Sorularınız için Zoom kanalı" linki. */}
           <Field label="Soru kanalı linki" type="url" value={pol.questionChannelUrl ?? ''} placeholder="https://…"
             error={questionErr} hint="Problem bildirimlerinin sonuna “Sorularınız için Zoom kanalı” olarak eklenir; boşsa eklenmez."
@@ -237,6 +255,22 @@ export function NotifyPolicyTab() {
                     <li key={c.id}>{c.headline} — {c.priority} · {holdLabel(c.hold)}{c.reason === 'confirmed_case' ? ' · onaylı vaka' : ' · “Gerçek problem” işareti'}</li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {replay.openHold && (
+              <div className="mt-2.5 text-[length:var(--fs-sm)] text-(--text)">
+                {openHoldSummary(replay.openHold, replay.days)}
+                {replay.openHold.drops.length > 0 && (
+                  <ul className={LIST}>
+                    {replay.openHold.drops.slice(0, 20).map(d => (
+                      <li key={d.id}>
+                        {d.headline} — {d.priority} · {Math.round(d.livedSec)} sn
+                        {d.reopened ? ` · ${Math.round((d.reopenAfterSec ?? 0) / 60)} dk sonra yeniden açıldı` : ''}
+                        {d.escalated ? ' · yükseldi' : ''}{d.real ? ' · gerçek' : ''}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
             {replay.notes.length > 0 && <div className="field-hint">{replay.notes.join(' · ')}</div>}

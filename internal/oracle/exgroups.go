@@ -71,6 +71,11 @@ const (
 	exGroupSlot      = 10 * time.Minute
 	exGroupSlotKeep  = 2 * time.Hour
 	exGroupHourRange = time.Hour
+	// exGroupHoursKeep — saatlik toplamların (Hours) tutulduğu boy: olağan
+	// saat son saat HARİÇ önceki 24 saate bakar (kapanış ucundan 25 sa).
+	exGroupHoursKeep = 25 * time.Hour
+	// exGroupTypicalHours — olağan saatin baktığı geçmiş saat sayısı.
+	exGroupTypicalHours = 24
 )
 
 // ExGroupBreakdown — bir grubun kırılımı (Exceptions satırı + detay paneli +
@@ -81,15 +86,22 @@ type ExGroupBreakdown struct {
 	Channels map[string]uint64 `json:"channels,omitempty"` // kanal → ağırlık (kapanmış dakikalar)
 	Services map[string]uint64 `json:"services,omitempty"` // servis → trace/pod oyu (birikimli)
 	// Slots — 10 dk dilim başı (unix sn) → ağırlık, son 2 sa (HourStats okur).
-	Slots    map[int64]uint64 `json:"slots,omitempty"`
+	Slots map[int64]uint64 `json:"slots,omitempty"`
+	// Hours — operatör 2026-12-05 (Oracle P1 ani artış ister): saat
+	// başı (unix sn, UTC saat hizalı) → ağırlık, son 25 sa (TypicalHour okur).
+	// Eski blob'da yok → nil (olağan saat bilinmez, öncelik önceki saate düşer).
+	Hours    map[int64]uint64 `json:"hours,omitempty"`
 	LastSeen int64            `json:"lastSeen"` // unix ns
 }
 
 // ExGroupState — kaynak başına kalıcı blob: imleç + kırılımlar.
 type ExGroupState struct {
-	V         int                          `json:"v"`
-	CursorNs  int64                        `json:"cursorNs"` // ilk SAYILMAMIŞ dakika (yarı açık aralığın başı)
-	UpdatedAt int64                        `json:"updatedAt"`
+	V         int   `json:"v"`
+	CursorNs  int64 `json:"cursorNs"` // ilk SAYILMAMIŞ dakika (yarı açık aralığın başı)
+	UpdatedAt int64 `json:"updatedAt"`
+	// HoursFrom — saatlik toplamların kesintisiz kapsadığı ilk an (unix sn);
+	// bundan önce başlayan saat "bilinmez" (0 sayılmaz). 0 = eski blob.
+	HoursFrom int64                        `json:"hoursFrom,omitempty"`
 	Groups    map[string]*ExGroupBreakdown `json:"groups"`
 }
 
@@ -123,6 +135,52 @@ func HourStats(b *ExGroupBreakdown, endNs int64) (last, prev uint64) {
 		}
 	}
 	return last, prev
+}
+
+// TypicalHour — SAF: grubun olağan saati = son 1 sa HARİÇ önceki 24 saatin
+// (UTC saat hizalı, tamamı son saat penceresinden önce biten) saatlik
+// toplamlarının medyanı. Yalnız hoursFrom'dan sonra başlayan saatler bilinir;
+// bilinen ama değeri olmayan saat 0. known = bilinen saat sayısı (hoursFrom ≤ 0
+// → eski blob, 0). b nil → bilinen saatler 0.
+func TypicalHour(b *ExGroupBreakdown, hoursFrom, endNs int64) (typical uint64, known int) {
+	if hoursFrom <= 0 || endNs <= 0 {
+		return 0, 0
+	}
+	h := int64(time.Hour / time.Second)
+	lastStart := endNs/int64(time.Second) - h
+	first := lastStart - exGroupTypicalHours*h
+	if r := first % h; r != 0 {
+		first += h - r
+	}
+	var vals []uint64
+	for s := first; s+h <= lastStart; s += h {
+		if s < hoursFrom {
+			continue
+		}
+		var w uint64
+		if b != nil {
+			w = b.Hours[s]
+		}
+		vals = append(vals, w)
+	}
+	if len(vals) == 0 {
+		return 0, 0
+	}
+	sort.Slice(vals, func(i, j int) bool { return vals[i] < vals[j] })
+	n := len(vals)
+	if n%2 == 1 {
+		return vals[n/2], n
+	}
+	return (vals[n/2-1] + vals[n/2]) / 2, n
+}
+
+// markHoursCoverage — SAF: saatlik kapsamın başlangıcı. İlk tur (eski blob ya
+// da yeni kaynak) ve geriye bakış tavanının kırptığı kesinti kapsamı bu turun
+// başına taşır (kesintideki sayılmamış saatler 0 diye bilinmesin).
+func markHoursCoverage(st *ExGroupState, cursor, from time.Time) {
+	if st.HoursFrom == 0 || (!cursor.IsZero() && from.After(cursor)) {
+		st.HoursFrom = from.Unix()
+	}
 }
 
 // ExGroupStore — chstore.Store'un tazeleyicinin kullandığı yüzü.
@@ -259,6 +317,10 @@ func buildOracleGroups(src SourceConfig, aggs []chstore.OracleGroupAgg, ignore m
 			m = a.First
 		}
 		b.Slots[m.UTC().Truncate(exGroupSlot).Unix()] += a.Weight
+		if b.Hours == nil {
+			b.Hours = map[int64]uint64{}
+		}
+		b.Hours[m.UTC().Truncate(time.Hour).Unix()] += a.Weight
 	}
 	out := make([]chstore.ExceptionGroup, 0, len(order))
 	for _, fp := range order {
@@ -294,13 +356,20 @@ func buildOracleGroups(src SourceConfig, aggs []chstore.OracleGroupAgg, ignore m
 	return out
 }
 
-// pruneSlots — SAF: kapanış ucundan 2 sa + bir dilim eski dilimler düşer.
+// pruneSlots — SAF: kapanış ucundan 2 sa + bir dilim eski dilimler ve
+// 25 sa'ten eski saatlik toplamlar düşer.
 func pruneSlots(st *ExGroupState, end time.Time) {
 	cut := end.Add(-exGroupSlotKeep - exGroupSlot).Unix()
+	hcut := end.Add(-exGroupHoursKeep).Unix()
 	for _, b := range st.Groups {
 		for k := range b.Slots {
 			if k < cut {
 				delete(b.Slots, k)
+			}
+		}
+		for k := range b.Hours {
+			if k < hcut {
+				delete(b.Hours, k)
 			}
 		}
 	}
@@ -433,6 +502,7 @@ func (r *ExGroupRefresher) Refresh(ctx context.Context, src SourceConfig) (ExGro
 	if r.votes != nil {
 		votes = func(op, code string) map[string]int { return r.votes(ctx, src.ID, op, code) }
 	}
+	markHoursCoverage(work, cursor, from)
 	groups := buildOracleGroups(src, aggs, IgnoreSet(src), votes, work, to)
 	if len(groups) > 0 {
 		// TEK batch: ya bütün artımlar yazılır ya hiçbiri — imleç yalnız sonra ilerler.
@@ -457,7 +527,7 @@ func (r *ExGroupRefresher) Refresh(ctx context.Context, src SourceConfig) (ExGro
 }
 
 func cloneExGroupState(st *ExGroupState) *ExGroupState {
-	out := &ExGroupState{V: 1, CursorNs: st.CursorNs, UpdatedAt: st.UpdatedAt, Groups: make(map[string]*ExGroupBreakdown, len(st.Groups))}
+	out := &ExGroupState{V: 1, CursorNs: st.CursorNs, UpdatedAt: st.UpdatedAt, HoursFrom: st.HoursFrom, Groups: make(map[string]*ExGroupBreakdown, len(st.Groups))}
 	for fp, b := range st.Groups {
 		c := *b
 		c.Channels = cloneU64(b.Channels)
@@ -466,6 +536,12 @@ func cloneExGroupState(st *ExGroupState) *ExGroupState {
 			c.Slots = make(map[int64]uint64, len(b.Slots))
 			for k, v := range b.Slots {
 				c.Slots[k] = v
+			}
+		}
+		if b.Hours != nil {
+			c.Hours = make(map[int64]uint64, len(b.Hours))
+			for k, v := range b.Hours {
+				c.Hours[k] = v
 			}
 		}
 		out.Groups[fp] = &c
@@ -530,12 +606,16 @@ func GroupNotifies(cfg Settings, g chstore.ExceptionGroup) bool {
 
 // GroupStats — bir Oracle grubunun öncelik + satır bilgisi.
 type GroupStats struct {
-	Source    SourceConfig
-	Lag       time.Duration // GroupLag
-	LastHour  uint64        // son 1 sa ağırlık (kapanış ucundan geriye)
-	PrevHour  uint64        // önceki 1 sa
-	Breakdown *ExGroupBreakdown
-	BlobOK    bool // blob okundu (false: okunamadı — saatlik sayılar 0)
+	Source   SourceConfig
+	Lag      time.Duration // GroupLag
+	LastHour uint64        // son 1 sa ağırlık (kapanış ucundan geriye)
+	PrevHour uint64        // önceki 1 sa
+	// TypicalHour / TypicalKnown — olağan saat (TypicalHour: son saat hariç
+	// önceki 24 saatin medyanı) ve bilinen saat sayısı (api patlama kuralı).
+	TypicalHour  uint64
+	TypicalKnown int
+	Breakdown    *ExGroupBreakdown
+	BlobOK       bool // blob okundu (false: okunamadı — saatlik sayılar 0)
 }
 
 // GroupStatsCache — kaynak başına blob, TTL'li (varsayılan 30 sn). Öncelik
@@ -577,6 +657,7 @@ func (c *GroupStatsCache) Stats(g chstore.ExceptionGroup) (GroupStats, bool) {
 		out.BlobOK = true
 		out.Breakdown = blob.st.Groups[g.Fingerprint]
 		out.LastHour, out.PrevHour = HourStats(out.Breakdown, blob.st.CursorNs)
+		out.TypicalHour, out.TypicalKnown = TypicalHour(out.Breakdown, blob.st.HoursFrom, blob.st.CursorNs)
 	}
 	return out, true
 }

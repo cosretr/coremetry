@@ -1672,6 +1672,10 @@ func main() {
 		// özete düşen P3 bildirimleri günün özet saatlerinde tek mesajda gider
 		// (notify/digest.go). Lider kilitli; shadow/off kipinde kuyruk boş kalır.
 		go notifier.RunDigestLoop(ctx, lockImpl)
+		// Açılış bekletmesi (notify/open_hold.go): openHold=enforce iken
+		// bekletilen açılışları bırakır / düşürür. Lider kilitli; bekleyen küme
+		// notification_log işaretlerinden (kalıcı). shadow/off: işaret yok, no-op.
+		go notifier.RunOpenHoldLoop(ctx, lockImpl)
 		// CoSRE Faz C1 — bildirim anında bitmemiş araştırma bitince Zoom
 		// mesajını düzenler / konuya tek yanıt (notify/sre_followup.go).
 		go notifier.RunInvestigationFollowUpLoop(ctx, lockImpl)

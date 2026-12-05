@@ -79,21 +79,29 @@ func prioGoldenItems() []struct {
 	}
 	hi := cfg
 	hi.OracleP1MinOccurrences = 200
+	hp := func(last, prev uint64) oracleHourCounts { return oracleHourCounts{Last: last, Prev: prev} }
+	ht := func(last, prev, typ uint64) oracleHourCounts {
+		return oracleHourCounts{Last: last, Prev: prev, Typical: typ, Known: 24}
+	}
 	ora := []struct {
-		name       string
-		g          chstore.ExceptionGroup
-		cfg        chstore.ExceptionTriageConfig
-		last, prev uint64
+		name string
+		g    chstore.ExceptionGroup
+		cfg  chstore.ExceptionTriageConfig
+		h    oracleHourCounts
 	}{
-		{"ora-burst", og(10*24*time.Hour, time.Minute, "new"), cfg, 1200, 10},
-		{"ora-new", og(time.Hour, time.Minute, "new"), cfg, 120, 100},
-		{"ora-p1", og(10*24*time.Hour, time.Minute, "new"), cfg, 120, 100},
-		{"ora-regressed", og(10*24*time.Hour, 10*time.Hour, chstore.ExStateRegressed), hi, 150, 90},
-		{"ora-p2", og(10*24*time.Hour, time.Minute, "new"), hi, 150, 90},
-		{"ora-steady", og(10*24*time.Hour, time.Minute, "new"), cfg, 5, 4},
+		{"ora-burst", og(10*24*time.Hour, time.Minute, "new"), cfg, hp(1200, 10)},
+		{"ora-new", og(time.Hour, time.Minute, "new"), cfg, hp(120, 100)},
+		// 2026-12-05 — olağan saat (önceki 24 sa medyanı) ve süregelen akış P2.
+		{"ora-burst-typical", og(10*24*time.Hour, time.Minute, "new"), cfg, ht(1000, 1000, 10)},
+		{"ora-burst-typical-zero", og(10*24*time.Hour, time.Minute, "new"), cfg, ht(120, 0, 0)},
+		{"ora-ongoing", og(10*24*time.Hour, time.Minute, "new"), cfg, ht(120, 100, 110)},
+		{"ora-ongoing-fallback", og(10*24*time.Hour, time.Minute, "new"), cfg, oracleHourCounts{Last: 120, Prev: 100, Typical: 5, Known: 5}},
+		{"ora-regressed", og(10*24*time.Hour, 10*time.Hour, chstore.ExStateRegressed), hi, hp(150, 90)},
+		{"ora-p2", og(10*24*time.Hour, time.Minute, "new"), hi, hp(150, 90)},
+		{"ora-steady", og(10*24*time.Hour, time.Minute, "new"), cfg, hp(5, 4)},
 	}
 	for _, c := range ora {
-		p, r, m := oraclePriorityAtMsg(c.g, c.cfg, now, c.last, c.prev, "lbl-1")
+		p, r, m := oraclePriorityAtMsg(c.g, c.cfg, now, c.h, "lbl-1")
 		add(c.name, p, r, m)
 	}
 	an := []struct {

@@ -346,7 +346,64 @@ type NotifyReplayReport struct {
 	Shadow    map[string]int         `json:"shadow"`
 	Truncated NotifyReplayTruncation `json:"truncated"`
 	Notes     []string               `json:"notes"`
+	// OpenHold — açılış bekletmesinin ölçümü (notify_open_hold.go; okuma
+	// anında, problems + gerçek gönderimlerden).
+	OpenHold NotifyReplayOpenHold `json:"openHold"`
 }
+
+// NotifyReplayOpenHoldDrop — bekletmenin düşüreceği bir açılış bildirimi.
+type NotifyReplayOpenHoldDrop struct {
+	ID        string  `json:"id"`
+	RuleID    string  `json:"ruleId"`
+	Family    string  `json:"family"`
+	Headline  string  `json:"headline"`
+	Priority  string  `json:"priority"` // açılış bildiriminin (kaynak) önceliği
+	StartedAt int64   `json:"startedAt"`
+	LivedSec  float64 `json:"livedSec"` // kapanış − StartedAt (yoksa gönderimden sonrası)
+	// AfterSendSec — açılış gönderiminden kapanışa (< holdSec = düşerdi).
+	AfterSendSec float64 `json:"afterSendSec"`
+	// Reopened — aynı imza kapanıştan sonra ≤ 24 sa içinde yeniden açıldı.
+	Reopened       bool    `json:"reopened"`
+	ReopenAfterSec float64 `json:"reopenAfterSec,omitempty"`
+	// Escalated — kapanıştaki öncelik açılış bildiriminden yüksek.
+	Escalated bool `json:"escalated"`
+	// Real — "Gerçek problem" işareti ya da onaylı vaka.
+	Real bool `json:"real"`
+}
+
+// NotifyReplayOpenHold — "son N günde bekletme kaç açılış bildirimini
+// düşürürdü" cevabı.
+type NotifyReplayOpenHold struct {
+	Mode    string `json:"mode"`
+	HoldSec int    `json:"holdSec"`
+	// Eligible — kuralın uygulandığı gönderilmiş açılışlar (P1 / notify-only
+	// dışı, gönderim anı bilinen).
+	Eligible   int            `json:"eligible"`
+	WouldDrop  int            `json:"wouldDrop"`
+	ByPriority map[string]int `json:"byPriority"`
+	ByFamily   map[string]int `json:"byFamily"`
+	// P1Exempt — bekletme içinde kapanan ama P1 olduğu için kuralın
+	// DOKUNMADIĞI açılışlar (bilgi; düşürülmez).
+	P1Exempt int `json:"p1Exempt"`
+	// Unknown — açılışın gönderim anı bulunamadı (ne düşen ne kalan).
+	Unknown int `json:"unknown"`
+	// DetectorWait* — açılış gönderimi − StartedAt: dedektörün bildirimden
+	// önce zaten beklediği süre (sn; medyan / p90, örnek sayısı).
+	DetectorWaitP50Sec float64                    `json:"detectorWaitP50Sec"`
+	DetectorWaitP90Sec float64                    `json:"detectorWaitP90Sec"`
+	DetectorWaitN      int                        `json:"detectorWaitN"`
+	Reopened           int                        `json:"reopened"`
+	Escalated          int                        `json:"escalated"`
+	Real               int                        `json:"real"`
+	Drops              []NotifyReplayOpenHoldDrop `json:"drops"`
+}
+
+// notifyOpenHoldReopenWindow — "sonra yeniden açıldı" penceresi (yaşam
+// döngüsünün YENİDEN BAŞLADI penceresiyle aynı, 24 sa).
+const (
+	notifyOpenHoldReopenWindow = 24 * time.Hour
+	notifyOpenHoldDropListMax  = 200
+)
 
 // v0.10.1532 (R4) — Türkçe başlık "AÇILDI · [P1] <manşet>" da tanınır
 // (notify.trChatTitle); eski "[CRITICAL][P1] …" biçimi aynen.
@@ -447,6 +504,13 @@ func FoldNotifyReplay(in NotifyReplayInput) NotifyReplayReport {
 	// ── Problemler (kronolojik; imza başına yeni politikanın son gönderimi) ──
 	last := map[string]*NotifyRecord{}
 	lastResolved := map[string]int64{}
+	oh := &rep.OpenHold
+	oh.Mode, oh.HoldSec = pol.OpenHold, pol.OpenHoldSec
+	oh.ByPriority, oh.ByFamily = map[string]int{}, map[string]int{}
+	starts := map[string][]int64{} // imza anahtarı → açılışlar (eskiden yeniye)
+	var drops []NotifyReplayOpenHoldDrop
+	var dropKeys []string
+	var waits []int64 // açılış gönderimi − StartedAt (dedektörün zaten beklediği)
 	probs := append([]Problem(nil), in.Problems...)
 	sort.SliceStable(probs, func(i, j int) bool { return probs[i].StartedAt < probs[j].StartedAt })
 	for _, p := range probs {
@@ -505,6 +569,37 @@ func FoldNotifyReplay(in NotifyReplayInput) NotifyReplayReport {
 				f.Holds[dec.Hold]++
 			}
 		}
+		okey := sig
+		if okey == "" {
+			okey = "id:" + p.ID
+		}
+		starts[okey] = append(starts[okey], p.StartedAt)
+		if inWin && !OpenHoldNotifyOnly(p.RuleID, p.Kind) {
+			if sentOK && send.FirstAt > 0 && p.StartedAt > 0 && send.FirstAt >= p.StartedAt {
+				waits = append(waits, send.FirstAt-p.StartedAt)
+			}
+			if !sent && in.Truncated.Sends && pol.OpenHoldSec > 0 {
+				oh.Unknown++ // gönderim okuması tavana dayandı: açılışı bilinmiyor
+			}
+		}
+		if inWin && sentOK {
+			switch d, st := openHoldReplayDrop(p, send, srcPrio, std, pol.OpenHoldSec, in.Priority); {
+			case st == openHoldReplayUnknown:
+				oh.Unknown++
+			case st == openHoldReplayNA:
+			case d.Priority == "P1":
+				if st == openHoldReplayDropped {
+					oh.P1Exempt++
+				}
+			default:
+				oh.Eligible++
+				if st == openHoldReplayDropped {
+					d.Real = (real[sig] && sig != "") || confirmedProblem[p.ID] != ""
+					drops = append(drops, d)
+					dropKeys = append(dropKeys, okey)
+				}
+			}
+		}
 		reason, caseID := "", ""
 		if real[sig] && sig != "" {
 			reason = "real_mark"
@@ -523,6 +618,9 @@ func FoldNotifyReplay(in NotifyReplayInput) NotifyReplayReport {
 		}
 	}
 	recall.NotFound += len(confirmedProblem)
+	foldOpenHoldDrops(oh, drops, dropKeys, starts, in.Problems)
+	oh.DetectorWaitN = len(waits)
+	oh.DetectorWaitP50Sec, oh.DetectorWaitP90Sec = percentileSec(waits, 0.5), percentileSec(waits, 0.9)
 
 	// ── Exception / incident gönderimleri ──
 	ids := make([]string, 0, len(in.Sends))
@@ -684,4 +782,102 @@ func NotifyReplayTrafficPairs(probs []Problem) []ServiceBucket {
 		return out[i].Service < out[j].Service
 	})
 	return out
+}
+
+// Replay'de bir açılışın bekletme durumu.
+const (
+	openHoldReplayNA      = ""        // kural uygulanmazdı (notify-only, holdSec 0)
+	openHoldReplayUnknown = "unknown" // açılışın gönderim anı bulunamadı
+	openHoldReplayKept    = "kept"    // bekletme bırakırdı
+	openHoldReplayDropped = "drop"    // bekletme düşürürdü
+)
+
+// openHoldReplayDrop — SAF: gönderilmiş bir açılış için bekletme kararı.
+// Referans açılışın GERÇEK gönderim anı (send.FirstAt; enforce'ta bildirimcinin
+// ilk görülmesi), Problem'in StartedAt'i değil: kapanış < gönderim + holdSec
+// → düşerdi. Gönderim anı yoksa "unknown".
+func openHoldReplayDrop(p Problem, send ReplaySend, srcPrio string, std ProblemStandard, holdSec int, prioCfg ProblemPriorityConfig) (NotifyReplayOpenHoldDrop, string) {
+	if holdSec <= 0 || OpenHoldNotifyOnly(p.RuleID, p.Kind) {
+		return NotifyReplayOpenHoldDrop{}, openHoldReplayNA
+	}
+	if send.FirstAt <= 0 {
+		return NotifyReplayOpenHoldDrop{}, openHoldReplayUnknown
+	}
+	d := NotifyReplayOpenHoldDrop{ID: p.ID, RuleID: p.RuleID, Family: std.Family, Headline: std.Headline,
+		Priority: srcPrio, StartedAt: p.StartedAt}
+	in := OpenHoldInput{RuleID: p.RuleID, Kind: p.Kind, Priority: "P2", Opened: true, SeenAt: send.FirstAt, HoldSec: holdSec}
+	if p.ResolvedAt != nil {
+		in.ResolvedAt = *p.ResolvedAt
+	}
+	end := send.FirstAt + int64(holdSec)*int64(time.Second)
+	// Öncelik muafiyeti çağıranda (P1Exempt sayılır); karar önceliksiz,
+	// bekletme bitişindeki durum.
+	if OpenHoldVerdict(in, time.Unix(0, end)) != OpenHoldDrop {
+		return d, openHoldReplayKept
+	}
+	d.AfterSendSec = float64(in.ResolvedAt-send.FirstAt) / 1e9
+	d.LivedSec = d.AfterSendSec
+	if p.StartedAt > 0 && in.ResolvedAt >= p.StartedAt {
+		d.LivedSec = float64(in.ResolvedAt-p.StartedAt) / 1e9
+	}
+	if fin, _ := computePriority(p, in.ResolvedAt, prioCfg); prioRank(fin) > prioRank(srcPrio) {
+		d.Escalated = true
+	}
+	return d, openHoldReplayDropped
+}
+
+// percentileSec — SAF: sıralı olmayan ns süreleri → q (0..1) yüzdeliği, sn
+// (en yakın sıra). Boş → 0.
+func percentileSec(ns []int64, q float64) float64 {
+	if len(ns) == 0 {
+		return 0
+	}
+	c := append([]int64(nil), ns...)
+	sort.Slice(c, func(i, j int) bool { return c[i] < c[j] })
+	i := int(math.Ceil(q*float64(len(c)))) - 1
+	if i < 0 {
+		i = 0
+	}
+	return float64(c[i]) / 1e9
+}
+
+// foldOpenHoldDrops — SAF: düşecek açılışlara "sonra yeniden açıldı"
+// bilgisini ekler, sayaçları ve listeyi doldurur (yeniden eskiye, tavanlı).
+func foldOpenHoldDrops(oh *NotifyReplayOpenHold, drops []NotifyReplayOpenHoldDrop, keys []string, starts map[string][]int64, probs []Problem) {
+	resolvedAt := make(map[string]int64, len(drops))
+	for _, p := range probs {
+		if p.ResolvedAt != nil {
+			resolvedAt[p.ID] = *p.ResolvedAt
+		}
+	}
+	for i := range drops {
+		d := &drops[i]
+		r := resolvedAt[d.ID]
+		for _, st := range starts[keys[i]] {
+			if st > d.StartedAt && st >= r && time.Duration(st-r) <= notifyOpenHoldReopenWindow {
+				d.Reopened, d.ReopenAfterSec = true, float64(st-r)/1e9
+				break
+			}
+		}
+		oh.WouldDrop++
+		oh.ByPriority[firstNonEmpty(d.Priority, "?")]++
+		oh.ByFamily[d.Family]++
+		if d.Reopened {
+			oh.Reopened++
+		}
+		if d.Escalated {
+			oh.Escalated++
+		}
+		if d.Real {
+			oh.Real++
+		}
+	}
+	sort.SliceStable(drops, func(i, j int) bool { return drops[i].StartedAt > drops[j].StartedAt })
+	if len(drops) > notifyOpenHoldDropListMax {
+		drops = drops[:notifyOpenHoldDropListMax]
+	}
+	if drops == nil {
+		drops = []NotifyReplayOpenHoldDrop{}
+	}
+	oh.Drops = drops
 }

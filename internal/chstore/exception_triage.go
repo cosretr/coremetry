@@ -108,7 +108,9 @@ type ExceptionTriageConfig struct {
 	// binlerce); span merdiveninin yapışkan hacim P1'i (ömür boyu ≥500) ilk
 	// saatte her grubu kalıcı P1 yapardı. v0.10.1803 (operatör 2026-11-05:
 	// "30'dan fazla hata olursa P1 olsun"): Oracle grubunda P1 = son 1 sa >
-	// bu eşik — api.oraclePriorityAt. Varsayılan 30 (önceden 5000 + patlama/yeni şartı).
+	// bu eşik. Operatör 2026-12-05: eşik tek başına yetmez — P1 = son 1 sa >
+	// eşik VE (≥ 3 × olağan saat ya da yeni grup); durgun akış P2
+	// (api.oraclePriorityAt). Varsayılan 30 (önceden 5000).
 	OracleP1MinOccurrences int `json:"oracleP1MinOccurrences"`
 }
 

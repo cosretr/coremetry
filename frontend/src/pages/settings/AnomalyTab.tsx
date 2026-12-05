@@ -772,16 +772,19 @@ function ExceptionTriageSection() {
               </>} />
 
             {/* v0.10.1092 — Oracle hata tablosu gruplarının (Exceptions'taki
-                "Oracle" rozetli satırlar) AYRI hacim eşiği. v0.10.1803 (operatör
-                2026-11-05): son 1 saat eşiği AŞAN grup P1 — patlama şartı yok. */}
+                "Oracle" rozetli satırlar) AYRI hacim eşiği. Operatör 2026-12-05:
+                eşiği aşmak P1 için yetmez, ani artış da gerekir (v0.10.1803'ün
+                "eşiği aşan P1" kuralı geri alındı). */}
             <Num label="Oracle grubu P1 eşiği (son 1 saat, olay)" min={1} max={10000000} step={10}
               value={cfg.oracleP1MinOccurrences ?? 30}
               onChange={e => setCfg({ ...cfg, oracleP1MinOccurrences: Number(e.target.value) })}
               hint={<>
                 Oracle hata tablosu gruplarında (kod × operasyon) son 1 saatteki
-                hata sayısı bu eşiği AŞARSA grup P1 olur ve Problems varsayılan
-                görünümünde de listelenir; eşiğin altındakiler yalnız Exceptions&apos;ta
-                kalır. Yapışkan hacim P1&apos;i Oracle&apos;a uygulanmaz. Varsayılan 30.
+                hata sayısı bu eşiği aşan grup, ani bir artış varsa P1 olur ve
+                Problems varsayılan görünümünde de listelenir: son 1 saat, olağan
+                saatin (önceki 24 saatin ortancası) en az 3 katı ya da grup yeni.
+                Eşiği aşıp sabit hızla akan grup P2 (süregelen akış); hızlanınca
+                yeniden P1. Yapışkan hacim P1&apos;i Oracle&apos;a uygulanmaz. Varsayılan 30.
               </>} />
 
             {/* v0.9.1194 — FIRTINA. Tekil eşiklerin göremediği sinyal:

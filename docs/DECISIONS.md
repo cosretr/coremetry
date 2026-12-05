@@ -17211,3 +17211,37 @@ iyi gibi". İki denemeden B'yi seçti ("Trial b daha iyi gibi; DB / HTTP sağda 
 - Öznitelik gösterimi (aynı kıyasın üçüncü maddesi) bu sürümde YOK; deneme çekimi operatörde, karar bekliyor.
 - Doğrulama: tsc, eslint, şelale / trace / stil testleri; yerel yığında tarayıcıyla açık temada (console 0). Koyu tema,
   kiosk, karşılaştırma ve ×N satırı tarayıcıda görülmedi.
+
+## 2026-12-05 — v0.10.2563 — Oracle grubunda P1 ani artış ister; bildirimde açılış bekletmesi (ölçüm kipi)
+
+**1. Oracle exception grubu: P1 = eşik üstü VE ani artış (ya da yeni grup).** Operatör (2026-12-05, prod Problems
+listesi): 4 Ekim'den beri sabit hızda akan iki Oracle grubu 62 gündür P1. Öneri onaylandı ("önerini yapalım").
+
+- Eski kural (v0.10.1803, operatör 2026-11-05: "30'dan fazla hata olursa P1 olsun"): son 1 sa > eşik → P1; patlama
+  yalnız gerekçe metniydi. Bu karar DEĞİŞTİ.
+- Yeni kural: son 1 sa > eşik VE (son 1 sa ≥ 3 × olağan saat YA DA yeni grup) → P1. Eşik üstü ama artış yok → P2,
+  gerekçe "süregelen akış". Eşiğin altındaki P2 / P3 dalları aynı.
+- Olağan saat = önceki 24 saatin saatlik toplamlarının ortancası (son saat hariç). Neden önceki saat değil: saatte
+  10'dan 1.000'e çıkan hata bir saat sonra hâlâ 1.000 gelirken P2'ye düşerdi. 6 saatten az geçmiş biliniyorsa önceki
+  saate bakılır (sürümden sonraki ilk 6 saat). Olağan saat 0 ve son saat eşik üstü = artış.
+- Veri: grup kırılımına 25 saatlik saatlik toplamlar eklendi (blob'da isteğe bağlı alan; eski blob aynen yüklenir).
+- Bildirim: P1 anonsu grup başına 4 saatte bir (değişmedi). P1 → P2 → P1 dolaşan grup 4 saat içinde yeniden
+  bildirmez; 4 saatten sonra yeni P1 yeniden bildirir.
+- Yaşa göre düşürme YOK ("P1 zamanla inmez" kuralı duruyor); ölçüt hız değişimi.
+
+**2. Bildirimde açılış bekletmesi (open hold), varsayılan ölçüm.** Araştırma raporunun dördüncü adayı (Alertmanager
+`group_wait`): bir Problem'in ilk "açıldı" bildirimi kısa süre bekletilir, bu sürede kapanırsa hiç gitmez.
+
+- Ayar `notify_policy.openHold` = off | shadow | enforce (varsayılan shadow), `openHoldSec` (varsayılan 90, 0–600).
+- Shadow: GÖNDERİM DEĞİŞMEZ (sabitleyen test: `TestOpenHoldDefaultSendsUnchanged`). "Bekletme kaç bildirimi
+  düşürürdü" `GET /api/admin/notify-policy/replay` yanıtında okuma anında hesaplanır: açılış bildirimi gittikten sonra
+  `openHoldSec` içinde kapanan Problem'ler; gönderim anı bulunamayan satır ayrı sayılır. Dedektörlerin bildirimden
+  önce beklediği süre (ortanca, p90) da raporda.
+- Süre bildirimcinin açılışı İLK GÖRDÜĞÜ andan sayılır, Problem'in başlangıç saatinden değil: dedektörler başlangıcı
+  geriye çeker, başlangıca göre ölçülen bekletme çoğu zaman bildirim anında dolmuş olurdu.
+- Uygulanmaz: P1, yükselme, güncelleme, "YENİDEN BAŞLADI", incident ve exception bildirimleri.
+- Enforce: bekleyen küme `notification_log` işaretlerinden türetilir (yeni tablo yok); lider kilitli döngü 10 sn'de
+  bir bırakır / düşürür. Yeniden başlatma bildirim kaybettirmez; bedeli nadir çift gönderim.
+- Bulgu (ayrı karar bekliyor): dedektörlerin kapanış yolları bildirim çağırmıyor, "ÇÖZÜLDÜ" yalnız kapatılan
+  incident'ta gidiyor; bu yüzden aynı imzanın sonraki açılışları "GÜNCELLEME" etiketi alıyor.
+- Doğrulanmayan: gerçek ClickHouse, tarayıcı, çok pod. Enforce açılmadan önce prod'a yakın ortamda denenmeli.

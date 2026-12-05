@@ -1,6 +1,6 @@
 // v0.10.1533 (Problem standardı R5) — bildirim politikası ekranının saf çekirdeği.
 import { describe, it, expect } from 'vitest';
-import { holdLabel, enforceReadiness, parseDigestTimes, reductionPct, questionUrlError } from './notifyPolicyForm';
+import { holdLabel, enforceReadiness, parseDigestTimes, reductionPct, questionUrlError, openHoldSummary } from './notifyPolicyForm';
 import type { NotifyReplayReport } from './types';
 
 const rep = (checked: number, held: number) => ({ recall: { checked, held, pass: held === 0, cases: [], outOfFunnel: 0, notFound: 0 } }) as unknown as NotifyReplayReport;
@@ -43,5 +43,20 @@ describe('questionUrlError', () => {
   it.each(['javascript:alert(1)', 'data:text/html,x', 'zoom.example.test/j/1', 'https://', 'https://zoom.example.test/a b',
     'https://zoom.example.test/<x>', 'https://zoom.example.test/a|b', `https://zoom.example.test/${'a'.repeat(520)}`])('reddedilir: %s', u => {
     expect(questionUrlError(u)).toBeTruthy();
+  });
+});
+
+describe('openHoldSummary', () => {
+  it('summarises drops, P1 exemptions, reopen / escalation / real counts', () => {
+    const txt = openHoldSummary({
+      mode: 'shadow', holdSec: 90, eligible: 40, wouldDrop: 7, byPriority: { P3: 5, P2: 2 }, byFamily: { error: 7 },
+      p1Exempt: 1, reopened: 3, escalated: 0, real: 0, drops: [],
+    }, 7);
+    expect(txt).toBe('Açılış bekletmesi: son 7 günde 90 sn bekletme 40 açılıştan 7 bildirimi düşürürdü · P2 2 · P3 5 · P1 muaf (bekletmede kapandı, yine gider) 1 · sonra 24 sa içinde yeniden açılan 3 · yükselen 0 · “Gerçek problem” / onaylı vaka 0');
+  });
+  it('handles missing section and zero hold', () => {
+    expect(openHoldSummary(undefined, 14)).toBe('');
+    expect(openHoldSummary({ mode: 'off', holdSec: 0, eligible: 0, wouldDrop: 0, byPriority: {}, byFamily: {}, p1Exempt: 0, reopened: 0, escalated: 0, real: 0, drops: [] }, 14))
+      .toContain('0');
   });
 });

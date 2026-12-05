@@ -65,9 +65,24 @@
   "reason": "yeni lbl-1 grubu: son 1 sa 120 > eşik 30"
  },
  {
-  "name": "ora-p1",
+  "name": "ora-burst-typical",
   "prio": "P1",
-  "reason": "lbl-1: son 1 sa 120 > eşik 30 (önceki 1 sa 100)"
+  "reason": "lbl-1 patlaması: son 1 sa 1,000 > eşik 30 (olağan saat 10, ≥3×)"
+ },
+ {
+  "name": "ora-burst-typical-zero",
+  "prio": "P1",
+  "reason": "lbl-1 patlaması: son 1 sa 120 > eşik 30 (olağan saat 0, ≥3×)"
+ },
+ {
+  "name": "ora-ongoing",
+  "prio": "P2",
+  "reason": "lbl-1: süregelen akış · son 1 sa 120 > eşik 30, olağan saat 110"
+ },
+ {
+  "name": "ora-ongoing-fallback",
+  "prio": "P2",
+  "reason": "lbl-1: süregelen akış · son 1 sa 120 > eşik 30, önceki 1 sa 100"
  },
  {
   "name": "ora-regressed",

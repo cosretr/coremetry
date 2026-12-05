@@ -18,11 +18,12 @@ import (
 	"github.com/cilcenk/coremetry/internal/oracle"
 )
 
-// v0.10.1803 (operatör 2026-11-05: "Oracle P1 problemse Problems'a dönsün;
-// ama 30'dan fazla hata olursa P1 olsun") — eski kural P1'i patlama (≥3×
-// önceki saat) ya da yeni grup + son 1 sa ≥ 5000'e bağlıyordu: dakikada
-// onlarca hata akan grup hiç P1 olmuyordu. Yeni kural: son 1 sa > eşik
-// (varsayılan 30) tek başına P1; P2/P3 kolları aynen.
+// v0.10.1803 (operatör 2026-11-05: "30'dan fazla hata olursa P1 olsun")
+// kuralı son 1 sa > eşik'i tek başına P1 yapıyordu: 4 Ekim'den beri durgun
+// akan gruplar 62 gün P1 kaldı. Operatör 2026-12-05: P1 ani artış da ister —
+// son 1 sa > eşik VE (patlama ya da yeni grup). Patlama = son 1 sa ≥ 3 ×
+// olağan saat (önceki 24 saatin medyanı); < 6 bilinen saatte önceki saat.
+// Durgun uzun akış P2 ("süregelen akış"), hızlanınca yeniden P1.
 func TestOraclePriorityAt(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	cfg := chstore.DefaultExceptionTriage() // oracleP1MinOccurrences 30, P1 penceresi 4 sa
@@ -31,53 +32,69 @@ func TestOraclePriorityAt(t *testing.T) {
 		return chstore.ExceptionGroup{Fingerprint: ora, Type: "APP_ERR_001", Message: "OP_A", State: state,
 			Occurrences: occ, FirstSeen: now.Add(-firstAgo).UnixNano(), LastSeen: now.Add(-lastAgo).UnixNano()}
 	}
+	prevOnly := func(last, prev uint64) oracleHourCounts { return oracleHourCounts{Last: last, Prev: prev} }
+	typ := func(last, prev, typical uint64, known int) oracleHourCounts {
+		return oracleHourCounts{Last: last, Prev: prev, Typical: typical, Known: known}
+	}
 	old := 72 * time.Hour
 	cases := []struct {
-		name       string
-		g          chstore.ExceptionGroup
-		last, prev uint64
-		want, why  string
+		name      string
+		g         chstore.ExceptionGroup
+		h         oracleHourCounts
+		want, why string
 	}{
-		{"31 > 30 durgun akış → P1", mk("new", 900000, old, 0), 31, 31, "P1", "Teknik hata: son 1 sa 31 > eşik 30"},
-		{"30 = eşik → P1 DEĞİL (taze, < 100 → P3)", mk("new", 900000, old, 0), 30, 30, "P3", "sürekli akış (Teknik hata)"},
-		{"durgun büyük akış 9000 vs 8000 → P1 (patlama şartı yok)", mk("new", 900000, old, 0), 9000, 8000, "P1", "> eşik 30 (önceki 1 sa 8,000)"},
-		{"patlama bilgisi gerekçeye eklenir", mk("new", 900000, old, 0), 9000, 2000, "P1", "Teknik hata patlaması"},
-		{"yeni grup bilgisi gerekçeye eklenir", mk("new", 12000, 90*time.Minute, 0), 6000, 6000, "P1", "yeni Teknik hata grubu"},
-		{"regressed ama son 1 sa > eşik → P1", func() chstore.ExceptionGroup {
+		{"31 > 30 durgun akış (önceki saat) → P2 süregelen", mk("new", 900000, old, 0), prevOnly(31, 31), "P2", "Teknik hata: süregelen akış · son 1 sa 31 > eşik 30, önceki 1 sa 31"},
+		{"durgun 24 sa (olağan 8000) → P2 süregelen", mk("new", 900000, old, 0), typ(9000, 8000, 8000, 24), "P2", "süregelen akış · son 1 sa 9,000 > eşik 30, olağan saat 8,000"},
+		{"30 = eşik → P1 DEĞİL (taze, < 100 → P3)", mk("new", 900000, old, 0), prevOnly(30, 30), "P3", "sürekli akış (Teknik hata)"},
+		{"olağan saate göre patlama → P1", mk("new", 900000, old, 0), typ(9000, 8500, 2000, 24), "P1", "Teknik hata patlaması: son 1 sa 9,000 > eşik 30 (olağan saat 2,000, ≥3×)"},
+		{"10→1000 olayı bir saat sonra da P1 (önceki saat 1000)", mk("new", 900000, old, 0), typ(1000, 1000, 10, 24), "P1", "olağan saat 10"},
+		{"< 6 bilinen saat → önceki saate düşer (patlama)", mk("new", 900000, old, 0), typ(9000, 2000, 9000, 5), "P1", "Teknik hata patlaması: son 1 sa 9,000 > eşik 30 (önceki 1 sa 2,000, ≥3×)"},
+		{"< 6 bilinen saat → önceki saate düşer (durgun)", mk("new", 900000, old, 0), typ(9000, 8000, 10, 5), "P2", "önceki 1 sa 8,000"},
+		{"olağan saat 0 + son 1 sa > eşik → patlama", mk("new", 900000, old, 0), typ(31, 31, 0, 24), "P1", "olağan saat 0"},
+		{"yeni grup → P1 (patlama olmasa da)", mk("new", 12000, 90*time.Minute, 0), prevOnly(6000, 6000), "P1", "yeni Teknik hata grubu"},
+		{"regressed durgun son 1 sa > eşik → P2 süregelen", func() chstore.ExceptionGroup {
 			g := mk("regressed", 900000, old, 0)
 			g.OccurrencesAtResolve = 100
 			return g
-		}(), 300, 280, "P1", "> eşik 30"},
-		{"bayat (son görülme > 4 sa) + son 1 sa 0 → P3", mk("new", 50000, old, 6*time.Hour), 0, 0, "P3", "sürekli akış (Teknik hata)"},
-		{"taze ama son 1 sa ≤ eşik → P3", mk("acknowledged", 40000, old, 0), 20, 70, "P3", "sürekli akış (Teknik hata)"},
+		}(), typ(300, 280, 290, 24), "P2", "süregelen akış"},
+		{"bayat (son görülme > 4 sa) + son 1 sa 0 → P3", mk("new", 50000, old, 6*time.Hour), prevOnly(0, 0), "P3", "sürekli akış (Teknik hata)"},
+		{"taze ama son 1 sa ≤ eşik → P3", mk("acknowledged", 40000, old, 0), prevOnly(20, 70), "P3", "sürekli akış (Teknik hata)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, reason := oraclePriorityAt(c.g, cfg, now, c.last, c.prev, chstore.DefaultOracleGroupLabel)
+			got, reason := oraclePriorityAt(c.g, cfg, now, c.h, chstore.DefaultOracleGroupLabel)
 			if got != c.want || !strings.Contains(reason, c.why) {
 				t.Fatalf("öncelik %s (%q), beklenen %s (%q)", got, reason, c.want, c.why)
 			}
 		})
 	}
+	// P1 → P2 → P1: durgun akış P2; aynı grup hızlanınca P1.
+	g := mk("new", 900000, old, 0)
+	if p, _ := oraclePriorityAt(g, cfg, now, typ(500, 480, 500, 24), chstore.DefaultOracleGroupLabel); p != "P2" {
+		t.Fatalf("durgun: %s", p)
+	}
+	if p, _ := oraclePriorityAt(g, cfg, now, typ(1500, 500, 500, 24), chstore.DefaultOracleGroupLabel); p != "P1" {
+		t.Fatalf("hızlanan: %s", p)
+	}
 	// P2 kolu aynen: eşik ≥ 100 seçildiğinde 100 ≤ son 1 sa ≤ eşik + taze → P2.
 	hi := cfg
 	hi.OracleP1MinOccurrences = 7000
-	if got, reason := oraclePriorityAt(mk("new", 900000, old, 0), hi, now, 6000, 5000, chstore.DefaultOracleGroupLabel); got != "P2" || !strings.Contains(reason, "son 1 sa") {
-		t.Fatalf("P2 kolu: %s (%q)", got, reason)
+	if got, reason := oraclePriorityAt(mk("new", 900000, old, 0), hi, now, prevOnly(6000, 5000), chstore.DefaultOracleGroupLabel); got != "P2" || !strings.Contains(reason, "son 1 sa") {
+		t.Fatalf("P2 kolu: %s %q", got, reason)
 	}
-	if got, _ := oraclePriorityAt(mk("new", 900000, old, 0), hi, now, 7001, 7000, chstore.DefaultOracleGroupLabel); got != "P1" {
-		t.Fatalf("7001 > 7000: %s", got)
+	if got, _ := oraclePriorityAt(mk("new", 900000, old, 0), hi, now, prevOnly(7001, 2000), chstore.DefaultOracleGroupLabel); got != "P1" {
+		t.Fatalf("7001 > 7000 patlama: %s", got)
 	}
 	// Eşik migrasyonu: kayıtlı 5000 (eski kod varsayılanı) ve 0 → 30.
 	for _, thr := range []int{5000, 0} {
 		m := cfg
 		m.OracleP1MinOccurrences = thr
-		if got, _ := oraclePriorityAt(mk("new", 900000, old, 0), m, now, 31, 31, chstore.DefaultOracleGroupLabel); got != "P1" {
-			t.Errorf("eşik %d → 30 taşınmalı; 31 → %s", thr, got)
+		if got, _ := oraclePriorityAt(mk("new", 900000, old, 0), m, now, prevOnly(31, 10), chstore.DefaultOracleGroupLabel); got != "P1" {
+			t.Errorf("eşik %d → 30 taşınmalı; 31 (önceki 10) → %s", thr, got)
 		}
 	}
 	// v0.10.1108 — gerekçedeki ad branding etiketinden; "Oracle" kelimesi yok.
-	if _, reason := oraclePriorityAt(mk("new", 900000, old, 0), cfg, now, 9000, 2000, "DB hatası"); !strings.HasPrefix(reason, "DB hatası patlaması") || strings.Contains(reason, "Oracle") {
+	if _, reason := oraclePriorityAt(mk("new", 900000, old, 0), cfg, now, prevOnly(9000, 2000), "DB hatası"); !strings.HasPrefix(reason, "DB hatası patlaması") || strings.Contains(reason, "Oracle") {
 		t.Fatalf("özel etiket: %q", reason)
 	}
 }
@@ -89,10 +106,11 @@ func TestExceptionPriorityWrapperOracle(t *testing.T) {
 	ora := chstore.ExceptionGroup{Fingerprint: chstore.OracleGroupFingerprint("o-1", "APP_ERR_001", "OP_A"), Type: "APP_ERR_001", Message: "OP_A",
 		State: "new", Occurrences: 900000, FirstSeen: time.Now().Add(-72 * time.Hour).UnixNano(), LastSeen: time.Now().Add(-17 * time.Minute).UnixNano()}
 	SetOracleGroupStats(func(g chstore.ExceptionGroup) (oracle.GroupStats, bool) {
-		return oracle.GroupStats{Lag: 16 * time.Minute, LastHour: 400, PrevHour: 380, BlobOK: true}, true
+		return oracle.GroupStats{Lag: 16 * time.Minute, LastHour: 400, PrevHour: 380, TypicalHour: 100, TypicalKnown: 24, BlobOK: true}, true
 	})
-	// v0.10.1803 — 400 > varsayılan eşik 30 → P1 (eskiden P2).
-	if p, reason := exceptionPriority(ora); p != "P1" || !strings.Contains(reason, "son 1 sa 400") {
+	// 2026-12-05 — 400 > eşik 30 VE ≥ 3 × olağan saat 100 → P1; olağan saat
+	// istatistikten gelir (önceki saat 380 patlama demezdi).
+	if p, reason := exceptionPriority(ora); p != "P1" || !strings.Contains(reason, "olağan saat 100") {
 		t.Fatalf("Oracle sarmalayıcı: %s %q", p, reason)
 	}
 	// İstatistik yok → saatlik 0 → P3 (span merdivenine düşmez: 900K yapışkan P1 yok).

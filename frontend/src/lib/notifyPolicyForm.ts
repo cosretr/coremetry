@@ -2,7 +2,7 @@
 // ekranının SAF yardımcıları: enforce'a geçiş kapısının metni (D8: 7 günlük
 // gölge + "Gerçek problem" işaretleri ve onaylı vakalarda %100 recall), tutma
 // kodlarının Türkçe adları ve özet saatlerinin doğrulaması.
-import type { NotifyReplayReport } from './types';
+import type { NotifyReplayOpenHold, NotifyReplayReport } from './types';
 
 /** Tutma kodu → okunur ad (Go chstore NotifyHold*; gate:Gx dahil). */
 export function holdLabel(code: string): string {
@@ -57,4 +57,20 @@ export function questionUrlError(raw: string): string | undefined {
   if (ctrl || /[\s<>"`{}|\\^]/.test(s)) return 'Geçersiz karakter';
   if (!/^https?:\/\/[^/?#]+/i.test(s)) return 'http:// ya da https:// ile başlayan tam adres olmalı';
   return undefined;
+}
+
+/** Açılış bekletmesi replay özeti: "Açılış bekletmesi: son N günde … N açılış düşerdi · P2 a · P3 b · P1 muaf k · sonra yeniden açılan r · yükselen e · gerçek işaretli g". */
+export function openHoldSummary(oh: NotifyReplayOpenHold | null | undefined, days: number): string {
+  if (!oh) return '';
+  if (!oh.holdSec) return 'Açılış bekletmesi süresi 0 — ölçülmedi.';
+  const prios = Object.entries(oh.byPriority ?? {}).sort((a, b) => a[0].localeCompare(b[0])).map(([p, n]) => `${p} ${n}`);
+  const parts = [
+    `Açılış bekletmesi: son ${days} günde ${oh.holdSec} sn bekletme ${oh.eligible} açılıştan ${oh.wouldDrop} bildirimi düşürürdü`,
+    ...(prios.length ? [prios.join(' · ')] : []),
+    `P1 muaf (bekletmede kapandı, yine gider) ${oh.p1Exempt}`,
+    `sonra 24 sa içinde yeniden açılan ${oh.reopened}`,
+    `yükselen ${oh.escalated}`,
+    `“Gerçek problem” / onaylı vaka ${oh.real}`,
+  ];
+  return parts.join(' · ');
 }
