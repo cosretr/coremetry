@@ -81,12 +81,100 @@ func explicitTelemetryAsk(q string) bool {
 	if tokenHasPrefix(toks, telemetryStrongStems...) {
 		return true
 	}
+	if telemetrySignalAsk(norm, toks) {
+		return true
+	}
 	return tokenHasPrefix(toks, telemetryWeakStems...) && lookupURLFragment(toks) != ""
+}
+
+// v0.10.2569 — prod eval ev-mxaphl56-60a8 (2026-12-05): ChatDetail'in 34
+// vakası ("kasa-api 5xx dönen istekleri göster", "sepet-svc loglarında ilk
+// hata", "odeme-gw bağlantı havuzu doldu mu", "geçen salı odeme-gw'de sorun
+// var mıydı") hiç araç çağırmadan kaynak sorusuyla kapandı: prod'daki büyük
+// envanter sıradan sözcüklerle eşleşiyor ve tespit yalnız trace / çağrı /
+// gecikme / pencere işaretlerini tanıyordu. "Emin değilsen sor" kuralı
+// (2026-11-19) değişmez; bu sorular belirsiz değil.
+var (
+	// telemetryHTTPStatusRe — "5xx", "404", "http 502", "status 429".
+	telemetryHTTPStatusRe = regexp.MustCompile(`(^|[^0-9a-z])([1-5]xx|[45]\d\d)($|[^0-9a-z])`)
+	// telemetryRelDayRe — göreli gün ("3 gün önce", "önceki gün", "geçen salı",
+	// "since morning"); loopCueMomentPhrases dün / bugün / bu sabah'ı tutar.
+	telemetryRelDayRe = regexp.MustCompile(`(\d+|bir|iki|üç|dört|beş|altı|yedi)\s+gün\s+önce|önceki\s+gün|geçen\s+(pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar|hafta)|since\s+(morning|yesterday)|(\d+|two|three)\s+days?\s+ago|last\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday|week)`)
+	// telemetryMetricStems — sinyal sözcükleri (log / hata / pod kendi
+	// yardımcılarında). "db" / "sürüm" BİLEREK yok: envanter sorusu da olur.
+	telemetryMetricStems = []string{"metrik", "metric", "havuz", "pool", "hikari", "datasource", "thread",
+		"bellek", "memory", "cpu", "restart", "yavaş", "slow", "warn", "uyarı",
+		"istek", "request", "response", "deploy"}
+)
+
+// telemetrySignalAsk — SAF: soru bir telemetri sinyalini (log, hata, HTTP kodu,
+// metrik, pod, göreli gün) adlandırıyor mu. Kaynağı adlandıran ve tanım /
+// nasıl-yapılır sorusu explicitTelemetryAsk'ta zaten elendi.
+func telemetrySignalAsk(norm string, toks []string) bool {
+	if hasErrorSignal(toks) || hasPodSignal(toks) || hasPodNameToken(toks) {
+		return true
+	}
+	// "log" tek başına yetmez ("log saklama süresi ne kadar" ayar / bilgi
+	// sorusudur): satır, alıntılanan metin, içerme sözcüğü ya da servis adı
+	// biçimli belirteç ister.
+	if hasLogSignal(toks) && (tokenHasPrefix(toks, "satır", "line", "kelime", "word") ||
+		tokenHasPrefix(toks, telemetryContainsWords...) || strings.ContainsAny(norm, "\"“”") || hasHyphenToken(toks)) {
+		return true
+	}
+	if tokenHasPrefix(toks, telemetryMetricStems...) {
+		return true
+	}
+	if strings.Contains(norm, "yeniden başla") || telemetryHTTPStatusRe.MatchString(norm) || telemetryRelDayRe.MatchString(norm) {
+		return true
+	}
+	return loopCueContainsAny(" "+foldWords(norm)+" ", loopCueMomentPhrases)
+}
+
+// hasHyphenToken — SAF: servis adı biçimli belirteç ("kasa-api").
+func hasHyphenToken(toks []string) bool {
+	for _, t := range toks {
+		if strings.Count(strings.Trim(t, "-._"), "-") > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// hasPodNameToken — SAF: Kubernetes pod adı biçimi: en az üç parça, son parça
+// 5 karakter ve hem harf hem rakam ("kasa-api-7d9f8-x2k4p", "log-ajani-b7x2q").
+// Servis adları ("kasa-api", "orders-api-v2") bu biçime uymaz.
+func hasPodNameToken(toks []string) bool {
+	for _, t := range toks {
+		parts := strings.Split(strings.Trim(t, "._"), "-")
+		if len(parts) < 3 {
+			continue
+		}
+		last := parts[len(parts)-1]
+		if len(last) != 5 {
+			continue
+		}
+		var digit, letter bool
+		for _, r := range last {
+			switch {
+			case r >= '0' && r <= '9':
+				digit = true
+			case r >= 'a' && r <= 'z':
+				letter = true
+			}
+		}
+		if digit && letter {
+			return true
+		}
+	}
+	return false
 }
 
 // telemetryDefinitionShape — SAF: "X nedir / ne demek / what is" tanım sorusu.
 func telemetryDefinitionShape(norm string) bool {
-	for _, p := range []string{"nedir", "ne demek", "ne anlama", "ne işe yarar", "what is", "what are", "explain"} {
+	// v0.10.2569 — bilgi / sık sorun soruları da ("cache refresh hataları
+	// nelerdir", "X hatası nasıl çözülür"): wiki'nin işi, telemetri zorlanmaz.
+	for _, p := range []string{"nedir", "ne demek", "ne anlama", "ne işe yarar", "what is", "what are", "explain",
+		"nelerdir", "sık karşılaşılan", "nasıl çözülür", "nasıl giderilir", "nasıl düzeltilir", "common", "typical"} {
 		if strings.Contains(norm, p) {
 			return true
 		}

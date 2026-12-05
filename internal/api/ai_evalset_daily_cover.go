@@ -121,6 +121,19 @@ func evalArgCallMatches(want map[string]string, call evalLFCall) bool {
 	return true
 }
 
+// evalLFArgCallMatches — SAF: döngü-önce çağrısı satırın her argümanını
+// karşılığıyla taşıyor mu (ai_evalset_lfmap.go evalLFArgMatches).
+func evalLFArgCallMatches(want map[string]string, call evalLFCall) bool {
+	var m map[string]any
+	_ = json.Unmarshal([]byte(call.Args), &m)
+	for k, v := range want {
+		if !evalLFArgMatches(call.Name, k, v, m) {
+			return false
+		}
+	}
+	return true
+}
+
 // evalArgExpectFails — SAF: tutmayan argüman satırları (ihlal metni).
 // calls modelin denediği çağrılar (tavan yüzünden atlanan dahil: argümanı
 // model seçti).
@@ -130,7 +143,7 @@ func evalArgExpectFails(exps []evalArgExpect, calls []evalLFCall, lf bool) []str
 		cand := evalArgCandidates(e.Tools, lf)
 		hit := false
 		for _, c := range calls {
-			if cand[c.Name] && evalArgCallMatches(e.Args, c) {
+			if cand[c.Name] && (evalArgCallMatches(e.Args, c) || (lf && evalLFArgCallMatches(e.Args, c))) {
 				hit = true
 				break
 			}

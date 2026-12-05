@@ -509,3 +509,80 @@ func evalConvLFCalls(calls []evalConvCall) []evalLFCall {
 	}
 	return out
 }
+
+// v0.10.2569 — döngü-önce argüman karşılıkları (prod eval ev-mxaphl56-60a8:
+// detail-* vakaları klasik argüman adıyla puanlanıyordu; find_traces'i
+// varsayılan sort_by ile, ya da tenant.id'yi filters ile çağıran model
+// kalıyordu). Yalnız ANLAMCA AYNI olan eşlenir; karşılığı olmayan argüman
+// (http_status=5xx aralığı, logda pod / order / match / exclude) bilerek
+// kalır: bu bir araç boşluğudur, puanlama hatası değil.
+
+// evalLFArgDefaults — aracın şemadaki varsayılanı: model yazmasa da geçerli.
+var evalLFArgDefaults = map[string]map[string]string{
+	mcptools.FindTracesName: {"sort_by": "recent"},
+}
+
+// evalLFMetricFamily — klasik query_metrics family → metric_chart metric.
+var evalLFMetricFamily = map[string]string{"jvm_threads": "threads", "db_pool": "db_pool",
+	"jvm_heap": "jvm_heap", "jvm_gc": "jvm_gc", "cpu": "cpu", "memory": "memory"}
+
+// evalLFArgMatches — SAF: döngü-önce çağrısı tek bir klasik argümanı
+// karşılıyor mu. m çağrının ham argümanları.
+func evalLFArgMatches(tool, key, want string, m map[string]any) bool {
+	want = strings.TrimSpace(want)
+	got := evalArgValue(m[key])
+	if strings.EqualFold(got, want) {
+		return true
+	}
+	if got == "" && strings.EqualFold(evalLFArgDefaults[tool][key], want) {
+		return true
+	}
+	switch tool {
+	case mcptools.FindTracesName:
+		switch key {
+		case "attr_key":
+			return evalLFFilterHas(m, func(k, _ string) bool { return strings.EqualFold(k, want) })
+		case "attr_value":
+			return evalLFFilterHas(m, func(_, v string) bool { return strings.EqualFold(v, want) })
+		case "http_status": // yalnız tam kod: "5xx" aralığının karşılığı yok
+			return evalLFFilterHas(m, func(k, v string) bool { return strings.Contains(k, "status_code") && v == want })
+		case "pod":
+			return evalLFFilterHas(m, func(k, v string) bool { return strings.Contains(k, "pod") && strings.EqualFold(v, want) })
+		}
+	case mcptools.SearchLogsV2Name:
+		if key == "text" {
+			return want != "" && strings.Contains(strings.ToLower(evalArgValue(m["words"])), strings.ToLower(want))
+		}
+	case mcptools.LFMetricChartName:
+		switch key {
+		case "family":
+			f, ok := evalLFMetricFamily[want]
+			return ok && strings.EqualFold(evalArgValue(m["metric"]), f)
+		case "pod": // pod kırılımı o pod'u içerir
+			return strings.EqualFold(evalArgValue(m["group_by"]), "pod")
+		}
+	}
+	return false
+}
+
+// evalLFFilterHas — SAF: find_traces filters dizisinde koşulu tutan öğe var mı.
+func evalLFFilterHas(m map[string]any, ok func(key, value string) bool) bool {
+	arr, _ := m["filters"].([]any)
+	for _, it := range arr {
+		f, _ := it.(map[string]any)
+		if f == nil {
+			continue
+		}
+		k := strings.ToLower(evalArgValue(f["key"]))
+		if v := evalArgValue(f["value"]); ok(k, v) {
+			return true
+		}
+		vals, _ := f["values"].([]any)
+		for _, v := range vals {
+			if ok(k, evalArgValue(v)) {
+				return true
+			}
+		}
+	}
+	return false
+}
