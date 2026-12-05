@@ -22,7 +22,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -386,25 +385,12 @@ func (s *Store) readBaselineEdges(ctx context.Context, sql string, args []any) (
 // geriye bakışı kapsamıyorsa okunmaz → covered=false; ham spans yedeği YOK)
 // + deploy olay tablosu. Sonuç zamana göre artan.
 func (s *Store) BaselineDeploys(ctx context.Context, service string, from, to time.Time) (out []Deploy, covered bool, err error) {
-	var inferred []Deploy
+	var inferred []deployRow
 	if covered = s.deployMVCovers(ctx, from.Add(-deployLookback)); covered {
 		if inferred, err = s.serviceDeploysFromMV(ctx, service, from, to); err != nil {
 			return nil, covered, err
 		}
 	}
-	entries := make([]RecentDeployEntry, 0, len(inferred))
-	for _, d := range inferred {
-		entries = append(entries, RecentDeployEntry{Service: d.Service, Version: d.Version, FirstSeenNs: d.TimeUnixNs, SpanCount: uint64(d.SpanCount), Source: d.Source})
-	}
-	if evs := s.deployEventEntries(ctx, service, from, to); len(evs) > 0 {
-		entries = mergeDeployEntries(entries, evs, 0)
-	}
-	for _, e := range entries {
-		if strings.TrimSpace(e.Version) == "" {
-			continue
-		}
-		out = append(out, Deploy{Service: service, Version: e.Version, TimeUnixNs: e.FirstSeenNs, SpanCount: int(e.SpanCount), Source: e.Source})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].TimeUnixNs < out[j].TimeUnixNs })
-	return out, covered, nil
+	evs := s.deployEventEntries(ctx, service, from, to)
+	return entriesToDeploys(service, s.resolveDeploys(ctx, inferred, evs, []string{service}, false, from, to)), covered, nil
 }

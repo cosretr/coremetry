@@ -17245,3 +17245,64 @@ listesi): 4 Ekim'den beri sabit hızda akan iki Oracle grubu 62 gündür P1. Ön
 - Bulgu (ayrı karar bekliyor): dedektörlerin kapanış yolları bildirim çağırmıyor, "ÇÖZÜLDÜ" yalnız kapatılan
   incident'ta gidiyor; bu yüzden aynı imzanın sonraki açılışları "GÜNCELLEME" etiketi alıyor.
 - Doğrulanmayan: gerçek ClickHouse, tarayıcı, çok pod. Enforce açılmadan önce prod'a yakın ortamda denenmeli.
+
+## 2026-12-05 — v0.10.2564 — Prod Problem ekranı hataları: gecikme Problem'i kuralı, sürüm = imaj tag'i, detay sorusu devri
+
+Operatör (2026-12-05, prod fotoğrafları): açık P1 "normalde 61 ms, şimdi 56 ms"; grafik başlığın 10–700 katı; 4–6 saattir
+kapanmayan gecikme Problem'leri; dakikada 15–22 istekli servislerde P1; 11 P1, 0 P2; deploy rozetinde JBoss sürümü.
+"Hatalarını bul ve rapora göre düzenle" (rapor: `Anomali Problem Incident modeli`, 2026-12-05).
+
+**1. ML servis yanıt süresi Problem'i (`anomaly-auto:svc:*`, p50 / p90).** Etki kuralı I4'ün iki maddesi DEĞİŞTİ.
+
+- Açılış: 5 dakikanın 3'ü ihlal VE aynı 5 dakikanın HAVUZ yüzdeliği (bir dakikalık bucket vektörleri toplanıp bir kez
+  hesaplanır; yeni sorgu yok) eşiğin üstünde. Az trafikte birkaç yavaş istek artık Problem açmaz.
+- Uzama: açık koşu yalnız açılış koşuluyla sürer (eskiden 5 dakikanın 1'i yetiyordu). İstek tabanının altındaki yüksek
+  dakika ihlal sayılmaz, kapanışı engellemez. Kapanış beklemesi aynı (3 tik + 15 dk). Veri yokluğu tutması aynı.
+- Başlıktaki "şimdi" ve Problem değeri havuz değeri; değer aynı ölçü içinde yalnız yükselir. Açık Problem "şimdi <
+  normal" gösteremez (test bütün örnek birleşimlerini dener).
+- Öncelik: P1 = oran ≥ 2 VE fark ≥ +300 ms VE (çağrı biliniyorsa) ≥ 30 çağrı / 5 dk; yoksa P2. Onaylı D6'nın ("asla
+  yalnız yüzde") bu satırlara uygulanması; I4'teki "oran ≥ 2 → P1" bu aile için kalktı. Kök neden: taban ≤ 100 ms iken
+  eşik (taban + 100) zaten 2 katın üstünde, her ateşleme P1 doğuyordu. Bayat-critical (4 sa) kuralı bu satırları terfi
+  ettirmez (toparlanan koşu yaşla P1 oluyordu). Hata oranı ve öteki aileler aynı.
+- Bildirim politikası: D6 taban alanları (fark, 5 dk çağrı) bu satırlar için dolar; politika kipi değişmedi.
+- Kapsam: yalnız `svc_response_time`. `endpoint_impact` eski uzama kuralıyla kaldı (yüzdeliği VM hesaplar, havuz için
+  yeni sorgu gerekir); yeni P1 kuralı ona da uygulanır.
+- Bilinen sınır: "normalde tam 100 ms" kod hatası değil, histogram çözünürlüğü olabilir (isteklerin hemen hepsi en alt
+  kovadaysa p50 kovanın ortası çıkar). Prod kova sınırları doğrulanmadı; "taban ile eşik aynı kovada" koruması ayrı karar.
+
+**2. Problem ayrıntısı görünümü.** Servis yanıt süresi grafiği ms değerleri "s" birimiyle çiziyordu (38 ms → 38 s; normal
+çizgisi de bu yüzden gizliydi; CoSRE grafiğinde aynı hata). Yanıt süresi olayında grafik dedektörün kendi serisini çizer.
+Saat etiketleri kaynağını söyler ("Bu sinyal: başlangıç / tespit / tepe", "Problem … itibarıyla (servisin ilk sinyali)").
+"Ne oluyor" metni başlıkla aynı değeri ve ölçüyü kullanır.
+
+**3. Sürüm = konteyner imaj tag'i (operatör kuralı).** `service.version` hiçbir yüzeyde sürüm olarak GÖSTERİLMEZ (JBoss
+servislerinde çalışma zamanının sürümünü taşıyor: "2.1.6.Final-redhat-00001").
+
+- Sürüm zinciri (SQL, Go, önyüz): yalnız `container.image.tag` → `k8s.container.image.tag`. Helm / label halkaları kalktı.
+- Tek çözücü (`chstore/deploy_image_tag.go`): span imaj tag'i değişimi ∪ servisin iş yüklerinin `rollout_events` imaj
+  değişimi (yalnız entity modeli üzerinden) ∪ `events kind='deploy'`. Aynı servis + aynı tag 30 dk içinde tek satır.
+- Hiçbir kaynaktan tag'i bilinmeyen serviste `service.version` değişimi yalnız TESPİT tetikler; deploy sürümsüz görünür.
+- Pipeline deploy event'i (v0.10.1582 kararı: "event Label'ı olduğu gibi versiyondur") KORUNDU, tek farkla: eşleşen
+  görüşmenin imaj tag'i biliniyorsa tag gösterilir; tag yoksa etiket sürümdür. Zaman yine pipeline kaydından.
+- ClickHouse: `service_version_5m`'e `image_tag` kolonu YERİNDE eklenir (iç tabloya ADD COLUMN IF NOT EXISTS + MODIFY
+  QUERY; ingest kapısı yeni SELECT'i iç tabloyla karşılaştırır). Ham spans üstünde backfill yok, MV düşürülmez. Eski
+  satırların tag'i boş: o deploy'lar `rollout_events`'ten çözülür ya da sürümsüz görünür. Hata olursa eski sorgu kalır,
+  sonraki boot yeniden dener (log: `[deploys] service_version_5m.image_tag …`).
+- Doğrulanmayan: küme kipi (ON CLUSTER, sarmalayıcı), prod ClickHouse sürümü, gerçek Thanos / `rollout_events` verisi.
+
+**4. Problems listesi.** Deploy rozeti başlığı sıfıra sıkıştırıyordu (başlığa 12ch taban, rozete 18ch tavan + tam metin
+ipucunda). İngilizce arayüzde "yakın deploy:" (bağlam satırı ham sunucu metniydi), "+1 sütun" (`components/ui` dondurulmuş
+klasöründe en küçük istisna, DataTableState desenıyla), "Since started …" düzeltildi.
+
+**5. CoSRE: ayrıntılı soru hazır akışta cevaplanmaz.** Prod değerlendirmesi (v0.10.2562): detay kümesi 1 / 57.
+
+- Hazır akışın (guided) ya da niyet kademesinin karşılayamadığı ayrıntıyı (http durumu, uyarı düzeyi, "ilk", metrik ailesi,
+  tırnaklı metin, öznitelik, pod, sabitlenmemiş geçmiş gün) taşıyan soru araç döngüsüne devredilir. Karşılama tablosu
+  `detailHonoured`. Ayar `cosre_conversation.detailRoute` = off | on (varsayılan on; off = bugünkü yönlendirme, test
+  sabitler). Ayar ekranında yok, yalnız API. Devredilen turun rotası `detail_handover_<yuva>`.
+- Varsayılan ayarlarla 57 sorunun hepsi zaten döngü-önce yoluna gider; prod'daki 41 "klasik" vaka döngü-öncenin o koşuyu
+  kapsamadığını gösterir (prod `loopFirst` ayarı doğrulanmadı).
+- Servissiz `root_cause` → `ask_service` çevirmesi bilinçli karar, dokunulmadı; vaka sınıflandırıcının döndürdüğü niyete
+  göre puanlanır.
+- Değerlendirme raporu: vaka başına "Kademe · rota" sütunu ve klasik yolun kademe dökümü.
+- Gerçek modelle koşmadı.

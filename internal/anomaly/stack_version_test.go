@@ -16,7 +16,7 @@ import (
 func TestStackServiceVersion(t *testing.T) {
 	sp := func(svc, ver string, at int64) chstore.SpanRow {
 		return chstore.SpanRow{ServiceName: svc, StartTime: at,
-			ResourceAttributes: map[string]string{"service.version": ver}}
+			ResourceAttributes: map[string]string{"container.image.tag": ver}}
 	}
 	spans := []chstore.SpanRow{
 		sp("edge-gateway", "9.0.0", 1), sp("edge-gateway", "9.0.0", 2), sp("edge-gateway", "9.0.0", 3),
@@ -47,7 +47,7 @@ func TestStackServiceVersion(t *testing.T) {
 func TestStackVersionPrefersTheStackRecord(t *testing.T) {
 	span := func(id, ver string, at int64) chstore.SpanRow {
 		return chstore.SpanRow{SpanID: id, ServiceName: "card-service", StartTime: at,
-			ResourceAttributes: map[string]string{"service.version": ver}}
+			ResourceAttributes: map[string]string{"container.image.tag": ver}}
 	}
 	spans := []chstore.SpanRow{span("s-fail", "1.5.0", 100), span("s-retry1", "1.4.2", 200), span("s-retry2", "1.4.2", 300)}
 	if got := StackVersion(spans, "card-service", "s-fail", nil); got != "1.5.0" {
@@ -62,7 +62,7 @@ func TestStackVersionPrefersTheStackRecord(t *testing.T) {
 	}
 	// Logun span'i sürüm taşımıyorsa (yer tutucu) bir sonraki halka.
 	noVer := []chstore.SpanRow{span("s-fail", "latest", 100), span("s-retry1", "1.4.2", 200)}
-	if got := StackVersion(noVer, "card-service", "s-fail", map[string]string{"service.version": "1.5.0"}); got != "1.5.0" {
+	if got := StackVersion(noVer, "card-service", "s-fail", map[string]string{"container.image.tag": "1.5.0"}); got != "1.5.0" {
 		t.Fatalf("span sürümsüzse logun resource'u: %q", got)
 	}
 }
@@ -72,9 +72,9 @@ func TestStackVersionPrefersTheStackRecord(t *testing.T) {
 // asla bu stack'e yamanmaz.
 func TestExceptionStackVersionSameOccurrence(t *testing.T) {
 	spans := []chstore.SpanRow{
-		{SpanID: "a1", ServiceName: "card-service", ResourceAttributes: map[string]string{"service.version": "1.5.0"}},
-		{SpanID: "a2", ServiceName: "card-service", ResourceAttributes: map[string]string{"service.version": "1.4.2"}},
-		{SpanID: "a3", ServiceName: "card-service", ResourceAttributes: map[string]string{"service.version": "1.4.2"}},
+		{SpanID: "a1", ServiceName: "card-service", ResourceAttributes: map[string]string{"container.image.tag": "1.5.0"}},
+		{SpanID: "a2", ServiceName: "card-service", ResourceAttributes: map[string]string{"container.image.tag": "1.4.2"}},
+		{SpanID: "a3", ServiceName: "card-service", ResourceAttributes: map[string]string{"container.image.tag": "1.4.2"}},
 	}
 	samples := []chstore.ExceptionSample{
 		{TraceID: "trace-new", SpanID: "a1"},

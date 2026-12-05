@@ -49,12 +49,17 @@ describe('MLEventCourse — canlı kaynağa düşüş', () => {
     await mount('p50', 375);
     expect(m.props?.redAgg).toEqual({ agg: 'p50', label: 'Median response time' });
     expect(m.props?.normalMs).toEqual({ value: 375, label: 'normal 375 ms' });
-    expect(m.props?.note).toBe('Problem since 10:12');
+    expect(m.props?.note).toBe('Problem since 10:12 (first signal of the service)');
   });
   it('en yavaş %10: panel p99 çizer ve bunu söyler', async () => {
     await mount('p90', 500);
     expect(m.props?.redAgg).toBeUndefined();
-    expect(m.props?.note).toBe('Problem since 10:12 · chart shows p99');
+    expect(m.props?.note).toBe('Problem since 10:12 (first signal of the service) · chart shows p99');
+  });
+  it('v0.10.2564: en yavaş %10 ve dedektörün kendi serisi (kanıtta aile) → "p99 çiziliyor" notu yok', async () => {
+    m.replay = { snapshot: { ...snap, evidence: JSON.stringify({ redFamily: 'http', svcLabel: 'service_name', measure: 'svc_p90' }) }, related: [], card: {}, record: null };
+    await mount('p90', 500);
+    expect(m.props?.note).toBe('Problem since 10:12 (first signal of the service)');
   });
   it('kayıt varsa: bölge etiketsiz, açıklaması lejantta', async () => {
     m.replay = { snapshot: null, related: [], card: {}, record: {
@@ -63,6 +68,6 @@ describe('MLEventCourse — canlı kaynağa düşüş', () => {
     const regs = m.recProps?.extraRegions as { label?: string }[];
     expect(regs).toHaveLength(1);
     expect(regs[0].label).toBeUndefined();
-    expect(m.recProps?.extraLegend).toBe('Problem since 10:12');
+    expect(m.recProps?.extraLegend).toBe('Problem since 10:12 (first signal of the service)');
   });
 });

@@ -299,22 +299,22 @@ func TestRTDecide(t *testing.T) {
 		{"taban yok → sessiz", last3(rtBaseP50, 900, L), last3(rtBaseP90, 9000, L), rtBaseOf(repeat(rtBaseP50, 19), repeat(rtBaseP90, 19)), false, false, false, -1, [2]bool{}, "eksik veri: taban örneği az"},
 		{"yalnız medyanın tabanı var: p90 yargılanmaz", last3(rtBaseP50, 900, L), last3(rtBaseP90, 9000, L), rtBaseOf(repeat(rtBaseP50, 30), repeat(rtBaseP90, 5)), false, true, true, 0, [2]bool{true, false}, ""},
 		{"yalnız p90'ın tabanı var: medyan yargılanmaz", last3(rtBaseP50, 900, L), last3(rtBaseP90, 9000, L), rtBaseOf(repeat(rtBaseP50, 5), repeat(rtBaseP90, 30)), false, true, true, 1, [2]bool{false, true}, ""},
-		{"açık koşu: pencerede tek ihlal → uzar, ateşlemez", []impactSample{rtS(500, L), rtS(rtBaseP50, L), rtS(rtBaseP50, L), rtS(rtBaseP50, L), rtS(rtBaseP50, L)}, ok90, base, true, false, true, 0, [2]bool{}, ""},
+		{"açık koşu: pencerede tek ihlal → uzamaz (v0.10.2564: uzatma = açılış koşulu)", []impactSample{rtS(500, L), rtS(rtBaseP50, L), rtS(rtBaseP50, L), rtS(rtBaseP50, L), rtS(rtBaseP50, L)}, ok90, base, true, false, false, -1, [2]bool{}, ""},
 		{"açık koşu: pencere temiz → uzamaz", ok50, ok90, base, true, false, false, -1, [2]bool{}, "pencere temiz"},
 		{"ölçüm yok → sessiz", rtRep(impGap), rtRep(impGap), base, true, false, false, -1, [2]bool{}, "ölçüm yok"},
 	}
 	for _, c := range cases {
-		v := rtDecide([2][]impactSample{c.s50, c.s90}, c.base, 20, c.open)
+		v := rtDecideT([2][]impactSample{c.s50, c.s90}, c.base, 20, c.open)
 		if v.Fire != c.fire || v.Emit != c.emit || v.Lead != c.lead || v.Fired != c.fired || !strings.Contains(v.Reason, c.reason) {
 			t.Errorf("%s: fire=%v emit=%v lead=%d fired=%v reason=%q", c.name, v.Fire, v.Emit, v.Lead, v.Fired, v.Reason)
 		}
 	}
 	// eşikler: medyan max(× 1,5, + 100 ms), en yavaş %10 max(× 2, + 1000 ms)
-	v := rtDecide([2][]impactSample{ok50, ok90}, base, 20, false)
+	v := rtDecideT([2][]impactSample{ok50, ok90}, base, 20, false)
 	if !near(v.M[0].Threshold, rtBaseP50+100) || !near(v.M[1].Threshold, rtBaseP90+1000) {
 		t.Fatalf("eşikler: %v %v", v.M[0].Threshold, v.M[1].Threshold)
 	}
-	big := rtDecide([2][]impactSample{ok50, ok90}, rtBaseOf(repeat(400, 30), repeat(3000, 30)), 20, false)
+	big := rtDecideT([2][]impactSample{ok50, ok90}, rtBaseOf(repeat(400, 30), repeat(3000, 30)), 20, false)
 	if !near(big.M[0].Threshold, 600) || !near(big.M[1].Threshold, 6000) {
 		t.Fatalf("büyük tabanda göreli eşik: %v %v", big.M[0].Threshold, big.M[1].Threshold)
 	}
@@ -330,8 +330,8 @@ func TestRTEventFields(t *testing.T) {
 		{rtS(rtBaseP50, 600), impGap, rtS(406.25, 610), rtS(410, 620), rtS(420, 630)},
 		{rtS(rtBaseP90, 600), impGap, rtS(rtBaseP90, 610), rtS(rtBaseP90, 620), rtS(rtBaseP90, 630)},
 	}
-	v := rtDecide(s, base, 20, false)
-	ev := rtEvent("orders", s, v, end, 0, cfg, "weekday")
+	v := rtDecideT(s, base, 20, false)
+	ev := rtEventT("orders", s, v, end, 0, cfg, "weekday")
 	onset := end.Add(-3 * time.Minute)
 	if ev.ID != chstore.MLEventID(detSvcResponseTime, "orders", "") || ev.Detector != detSvcResponseTime || ev.Signal != chstore.MLSignalTrace ||
 		ev.Service != "orders" || ev.Code != "" || ev.Direction != "up" || ev.Stage != chstore.MLStageShadow {
@@ -395,7 +395,7 @@ func TestRTEventFields(t *testing.T) {
 		{rtS(rtBaseP50, 600), rtS(rtBaseP50, 600), rtS(406.25, 600), rtS(406.25, 600), rtS(406.25, 600)},
 		{rtS(rtBaseP90, 600), rtS(3750, 600), rtS(3750, 600), rtS(3750, 600), rtS(3750, 600)},
 	}
-	be := rtEvent("orders", both, rtDecide(both, base, 20, false), end, 0, cfg, "weekday")
+	be := rtEventT("orders", both, rtDecideT(both, base, 20, false), end, 0, cfg, "weekday")
 	bm := evidenceMap(be.Evidence)
 	if be.Observed != 3750 || be.Baseline != rtBaseP90 || bm["measure"] != svcMeasureP90 || fmt.Sprint(bm["firedMeasures"]) != "[median slow]" ||
 		be.StartedAt != end.Add(-4*time.Minute).UnixNano() {
@@ -403,7 +403,7 @@ func TestRTEventFields(t *testing.T) {
 	}
 	// açık koşunun yazılmış başlangıcı daha erkense o kalır
 	early := onset.Add(-7 * time.Minute).UnixNano()
-	if got := rtEvent("orders", s, v, end, early, cfg, "weekday").StartedAt; got != early {
+	if got := rtEventT("orders", s, v, end, early, cfg, "weekday").StartedAt; got != early {
 		t.Fatalf("açık koşunun başlangıcı korunmalı: %d", got)
 	}
 }
@@ -711,7 +711,7 @@ func TestRTSlidingWindowMinuteTicks(t *testing.T) {
 					if len(kept) != 0 {
 						t.Fatalf("k=%d erken olay: %+v", k, kept)
 					}
-				case k <= 26:
+				case k <= 24: // v0.10.2564: uzatma = açılış koşulu (≥ 3/5 VE havuz); önce k ≤ 26
 					if len(kept) != 1 {
 						t.Fatalf("k=%d olay bekleniyordu, %d geldi", k, len(kept))
 					}
@@ -724,11 +724,12 @@ func TestRTSlidingWindowMinuteTicks(t *testing.T) {
 					}
 					m := evidenceMap(e.Evidence)
 					fired, _ := m["fired"].(bool)
-					wantObs, wantFired := c.obs, c.firedM
+					wantFired := c.firedM
 					if k > 22 {
-						wantObs, wantFired = c.recoverObs, "[]"
+						wantFired = "[]"
 					}
-					if fired != (k <= 22) || !near(e.Observed, wantObs) || !near(e.Baseline, c.base) || m["measure"] != c.measure || fmt.Sprint(m["firedMeasures"]) != wantFired {
+					// gözlenen = 5 dk havuz değeri: normal ile kötü dakikanın arasında, tabanın üstünde
+					if fired != (k <= 22) || e.Observed > c.obs+1e-6 || e.Observed <= c.base || !near(e.Baseline, c.base) || m["measure"] != c.measure || fmt.Sprint(m["firedMeasures"]) != wantFired {
 						t.Fatalf("k=%d fired=%v observed=%v baseline=%v measure=%v firedMeasures=%v", k, fired, e.Observed, e.Baseline, m["measure"], m["firedMeasures"])
 					}
 					if wantLast := s.t0.Add(time.Duration(k-2) * time.Minute).UnixNano(); e.LastSeen != wantLast {
@@ -741,7 +742,7 @@ func TestRTSlidingWindowMinuteTicks(t *testing.T) {
 				}
 				for _, cl := range closing {
 					closed++
-					if k != 29 || cl.ID != id || cl.Stage != chstore.MLStageClosed || cl.StartedAt != onset {
+					if k != 27 || cl.ID != id || cl.Stage != chstore.MLStageClosed || cl.StartedAt != onset {
 						t.Fatalf("k=%d kapanış: %+v", k, cl)
 					}
 				}
@@ -758,8 +759,9 @@ func TestRTSlidingWindowMinuteTicks(t *testing.T) {
 }
 
 // 5 dakikalık tik: pencere tikten tike kayar (örtüşmez); başlangıç ilk ihlal
-// dakikasında kalır; dalgalı yavaşlama (pencerede tek ihlal) olayı kapatıp
-// yeniden açmaz; az yüklü dakika (yük kapısı) ve scrape boşluğu ihlal sayılmaz.
+// dakikasında kalır; dalgalı yavaşlama (pencerede tek ihlal) koşuyu tutmaz
+// (v0.10.2564: uzatma = açılış koşulu), 3 kaçırılan tikte kapanır; az yüklü
+// dakika (yük kapısı) ve scrape boşluğu ihlal sayılmaz.
 func TestRTSlidingWindowFiveMinuteTicks(t *testing.T) {
 	s := newRTSim(300)
 	s.service("orders", func(m int) (rtShape, float64, bool) {
@@ -788,7 +790,7 @@ func TestRTSlidingWindowFiveMinuteTicks(t *testing.T) {
 			if len(kept) != 0 {
 				t.Fatalf("k=%d erken olay", k)
 			}
-		case k <= 35:
+		case k <= 20: // v0.10.2564: dalgalı yavaşlama (pencerede ≤ 2 ihlal) koşuyu artık tutmaz
 			if len(kept) != 1 {
 				t.Fatalf("k=%d olay bekleniyordu, %d geldi", k, len(kept))
 			}
@@ -803,8 +805,8 @@ func TestRTSlidingWindowFiveMinuteTicks(t *testing.T) {
 				t.Fatalf("k=%d temiz pencerede olay", k)
 			}
 		}
-		if len(closing) > 0 && k != 50 {
-			t.Fatalf("k=%d beklenmeyen kapanış (3 kaçırılan tik: 40, 45, 50)", k)
+		if len(closing) > 0 && k != 35 {
+			t.Fatalf("k=%d beklenmeyen kapanış (3 kaçırılan tik: 25, 30, 35)", k)
 		}
 	}
 }
@@ -1043,7 +1045,7 @@ func rtProblemEv(id, svc string, startMin int, part string, base, obs float64) c
 func TestSvcResponseTimeProblemDecision(t *testing.T) {
 	now := time.Date(2026, 11, 13, 9, 30, 0, 0, time.UTC)
 	prio := chstore.DefaultProblemPriority()
-	// tek başına: medyan 1,6 × → P2; medyan ≥ 2 × → P1; en yavaş %10 (kural gereği ≥ 2 ×) → P1
+	// tek başına: medyan 1,6 × → P2; medyan ≥ 2 × ve ≥ +300 ms → P1; en yavaş %10 (kural gereği ≥ 2 ×) → P1
 	for _, c := range []struct {
 		name      string
 		ev        chstore.MLEvent
@@ -1052,7 +1054,8 @@ func TestSvcResponseTimeProblemDecision(t *testing.T) {
 	}{
 		{"medyan 1,6 × (taban 400 ms) → P2", rtProblemEv("r1", "orders", 0, svcMeasureP50, 400, 640), "P2", 640, 400},
 		{"medyan 2 × → P1", rtProblemEv("r1", "orders", 0, svcMeasureP50, 400, 800), "P1", 800, 400},
-		{"medyan taban 50 ms, eşik 150 ms (3 ×) → P1", rtProblemEv("r1", "orders", 0, svcMeasureP50, 50, 150), "P1", 150, 50},
+		{"medyan taban 50 ms, 150 ms (3 × ama +100 ms) → P2 (v0.10.2564 D6: +300 ms gerekir)", rtProblemEv("r1", "orders", 0, svcMeasureP50, 50, 150), "P2", 150, 50},
+		{"medyan taban 50 ms, 400 ms (8 ×, +350 ms) → P1", rtProblemEv("r1", "orders", 0, svcMeasureP50, 50, 400), "P1", 400, 50},
 		{"en yavaş %10 kuralın eşiğinde (2 ×) → P1", rtProblemEv("r1", "orders", 0, svcMeasureP90, 1500, 3000), "P1", 3000, 1500},
 	} {
 		d := decideSvcShadow([]chstore.MLEvent{c.ev}, nil, nil, prio, now)["r1"]
@@ -1273,7 +1276,7 @@ func TestSvcResponseTimeCard(t *testing.T) {
 	end := time.Date(2026, 11, 20, 12, 5, 0, 0, time.UTC)
 	mk := func(p50, p90 float64) chstore.MLEvent {
 		s := [2][]impactSample{rtRep(rtS(p50, 600)), rtRep(rtS(p90, 600))}
-		return rtEvent("orders", s, rtDecide(s, rtBaseOf(repeat(180, 30), repeat(800, 30)), 20, false), end, 0, cfg, "weekday")
+		return rtEventT("orders", s, rtDecideT(s, rtBaseOf(repeat(180, 30), repeat(800, 30)), 20, false), end, 0, cfg, "weekday")
 	}
 	in := CardInputFromEvent(mk(920, 800), end.Add(3*time.Minute), time.UTC)
 	if in.ImpactRule == nil || in.DwellBuckets != 0 || in.Part != tracePart(svcRoute, svcMeasureP50) {

@@ -95,9 +95,10 @@ type GateInput struct {
 	RelationClaimed  bool
 	RelationVerified *bool
 
-	RecentDeploy string
-	CalendarKind string
-	Batch        bool
+	RecentDeploy    string
+	HasRecentDeploy bool // v0.10.2564: deploy var, imaj tag'i bilinmiyor olabilir
+	CalendarKind    string
+	Batch           bool
 }
 
 // ComputeSignalGates — SAF: G1–G7, her zaman yedi satır, sırayla.
@@ -201,9 +202,13 @@ func gateTopology(in GateInput) SignalGate {
 
 func gateDeploy(in GateInput) SignalGate {
 	g := SignalGate{ID: "G5", Name: "deploy", Status: GateNA}
-	if in.RecentDeploy != "" {
+	switch {
+	case in.RecentDeploy != "":
 		g.Status, g.Note = GateContext, "yakın deploy: "+in.RecentDeploy
 		g.NoteMsg = stdM("gate.deploy", "name", in.RecentDeploy)
+	case in.HasRecentDeploy:
+		g.Status, g.Note = GateContext, "yakın deploy"
+		g.NoteMsg = stdM("gate.deployNoVer")
 	}
 	return g
 }

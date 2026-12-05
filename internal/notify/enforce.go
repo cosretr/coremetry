@@ -69,6 +69,7 @@ func (n *Notifier) enforceGate(ctx context.Context, p chstore.Problem) (bool, st
 	}
 	if p.RecentDeploy != nil {
 		facts.RecentDeploy = p.RecentDeploy.Version
+		facts.HasRecentDeploy = true // v0.10.2564: tag'siz deploy da bağlamdır, sürümsüz
 	}
 	std := chstore.StandardizeProblem(p, facts)
 	prio := chstore.NotifyViewPriority(p, chstore.CurrentProblemPriority().InboxKeepSourcePriorityList())

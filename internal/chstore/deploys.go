@@ -72,19 +72,32 @@ const placeholderVersionList = `(
     'null', 'none', 'n/a', 'NULL'
   )`
 
-// effectiveVersionExpr is the SQL fragment that picks a real
-// version per row.
+// effectiveVersionExpr is the SQL fragment that picks a service's VERSION
+// per row: its container image tag, nothing else.
 //
-// v0.9.66 (operator-reported) — ÖNCELİK TERSİNE DÖNDÜ: container
-// image tag'i artık service.version'ın ÖNÜNDE. Filoda service.version
-// placeholder DEĞİL ama SABİT ("hep aynı") — placeholder filtresi onu
-// elemediğinden zincir image tag'e hiç düşmüyor ve gerçek rollout'lar
-// (container.image.tag: release.20260707.1 → release.20260708.1)
-// görünmez kalıyordu. Image tag mevcutsa deployment gerçeğinin
-// kendisidir (tag değişimi ⇔ rollout); yoksa service.version, sonra
-// Helm/k8s label'ları (v0.5.283 zinciri) devrededir — image-tag'siz
-// kurulumlar (SDK-only) davranış değiştirmez.
+// v0.10.2564 (operatör kuralı) — bir servisin / deploy'un sürümü HER ZAMAN
+// konteyner imaj tag'idir. service.version sürüm DEĞİLDİR: prod'daki JBoss
+// servislerinde runtime'ın sürümünü taşır ("2.1.6.Final-redhat-00001") ve
+// Problems listesi "deploy 2.1.6.Final-redhat-00001" gösteriyordu. Helm /
+// k8s sürüm label'ları da zincirden çıktı. Span'de tag yoksa sürüm
+// rollout_events imajından çözülür (resolveDeploys, deploy_image_tag.go) ya
+// da HİÇ gösterilmez. Go ikizleri: effectiveVersionKeys (compare_periods.go),
+// devops.runningVersionKeys; önyüz ikizi lib/runningVersion.ts.
 const effectiveVersionExpr = `
+  multiIf(
+    res_values[indexOf(res_keys, 'container.image.tag')] NOT IN ` + placeholderVersionList + `,
+      res_values[indexOf(res_keys, 'container.image.tag')],
+    res_values[indexOf(res_keys, 'k8s.container.image.tag')] NOT IN ` + placeholderVersionList + `,
+      res_values[indexOf(res_keys, 'k8s.container.image.tag')],
+    ''
+  )`
+
+// deployKeyExpr — deploy TESPİT anahtarı (v0.10.2564): imaj tag'i, yoksa
+// service.version. Yalnız "bir şey değişti" tetikleyicisidir, ASLA
+// gösterilmez: tag'i hiçbir kaynaktan bilinmeyen servis için service.version
+// değişimi sürümsüz bir deploy olur (resolveDeploys). service_version_5m'in
+// `version` kolonu bu ifadedir; gösterilen sürüm `image_tag` kolonundan.
+const deployKeyExpr = `
   multiIf(
     res_values[indexOf(res_keys, 'container.image.tag')] NOT IN ` + placeholderVersionList + `,
       res_values[indexOf(res_keys, 'container.image.tag')],
@@ -92,16 +105,14 @@ const effectiveVersionExpr = `
       res_values[indexOf(res_keys, 'k8s.container.image.tag')],
     res_values[indexOf(res_keys, 'service.version')] NOT IN ` + placeholderVersionList + `,
       res_values[indexOf(res_keys, 'service.version')],
-    res_values[indexOf(res_keys, 'k8s.deployment.labels.app_kubernetes_io_version')] NOT IN ` + placeholderVersionList + `,
-      res_values[indexOf(res_keys, 'k8s.deployment.labels.app_kubernetes_io_version')],
-    res_values[indexOf(res_keys, 'k8s.pod.labels.app_kubernetes_io_version')] NOT IN ` + placeholderVersionList + `,
-      res_values[indexOf(res_keys, 'k8s.pod.labels.app_kubernetes_io_version')],
-    res_values[indexOf(res_keys, 'k8s.deployment.labels.version')] NOT IN ` + placeholderVersionList + `,
-      res_values[indexOf(res_keys, 'k8s.deployment.labels.version')],
-    res_values[indexOf(res_keys, 'helm.chart.version')] NOT IN ` + placeholderVersionList + `,
-      res_values[indexOf(res_keys, 'helm.chart.version')],
     ''
   )`
+
+// deployKeyWhere — deployKeyExpr'in dokunduğu anahtarlardan en az biri
+// (ham yolların ve MV'nin satır süzgeci).
+const deployKeyWhere = `(has(res_keys, 'container.image.tag')
+		    OR has(res_keys, 'k8s.container.image.tag')
+		    OR has(res_keys, 'service.version'))`
 
 // GetRecentDeploys returns service.version transitions
 // first-seen in the requested window, ordered most-recent
@@ -115,7 +126,7 @@ const effectiveVersionExpr = `
 // for hours doesn't dominate the result. Limit 20 caps the
 // banner footprint; SETTINGS max_execution_time = 5 keeps it
 // snappy enough to fire from a global 30s poll.
-func (s *Store) recentDeploysInferred(ctx context.Context, since time.Duration, limit int) ([]RecentDeployEntry, error) {
+func (s *Store) recentDeploysInferred(ctx context.Context, since time.Duration, limit int) ([]deployRow, error) {
 	if since <= 0 {
 		since = 30 * time.Minute
 	}
@@ -166,36 +177,37 @@ func (s *Store) recentDeploysInferred(ctx context.Context, since time.Duration, 
 	sql := fmt.Sprintf(`
 		SELECT
 		  service_name,
-		  `+effectiveVersionExpr+` AS version,
+		  `+deployKeyExpr+` AS version,
+		  max(`+effectiveVersionExpr+`) AS tag,
 		  toUnixTimestamp64Nano(min(time)) AS first_seen,
 		  count() AS span_count
 		FROM spans
 		WHERE time >= ?
-		  AND (has(res_keys, 'service.version')
-		    OR has(res_keys, 'container.image.tag')
-		    OR has(res_keys, 'k8s.container.image.tag')
-		    OR has(res_keys, 'k8s.deployment.labels.app_kubernetes_io_version')
-		    OR has(res_keys, 'k8s.pod.labels.app_kubernetes_io_version')
-		    OR has(res_keys, 'k8s.deployment.labels.version')
-		    OR has(res_keys, 'helm.chart.version'))
+		  AND `+deployKeyWhere+`
 		GROUP BY service_name, version
 		HAVING version != ''
 		   AND first_seen >= ?
 		ORDER BY first_seen DESC
 		LIMIT ?
 		SETTINGS max_execution_time = %d`, maxExecSec)
-	rows, err := s.telemetryReadConn().Query(ctx, sql, cutoff, cutoff.UnixNano(), limit)
+	return s.scanDeployRows(ctx, sql, cutoff, cutoff.UnixNano(), limit)
+}
+
+// scanDeployRows — filo okumalarının ortak yürütücüsü: (service, key, tag,
+// first_seen, span_count) satırları. Boş anahtar satır değildir.
+func (s *Store) scanDeployRows(ctx context.Context, sql string, args ...any) ([]deployRow, error) {
+	rows, err := s.telemetryReadConn().Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []RecentDeployEntry{}
+	out := []deployRow{}
 	for rows.Next() {
-		var r RecentDeployEntry
-		if err := rows.Scan(&r.Service, &r.Version, &r.FirstSeenNs, &r.SpanCount); err != nil {
+		var r deployRow
+		if err := rows.Scan(&r.Service, &r.Key, &r.Tag, &r.Ns, &r.Spans); err != nil {
 			return nil, err
 		}
-		if r.Version == "" {
+		if r.Key == "" {
 			continue
 		}
 		out = append(out, r)
@@ -350,19 +362,14 @@ const deployLookback = 48 * time.Hour
 // Arg sırası: service, scanFrom(=from-deployLookback), to, fromNs.
 const serviceDeploysSQL = `
 		SELECT
-			` + effectiveVersionExpr + `                     AS version,
+			` + deployKeyExpr + `                            AS version,
+			max(` + effectiveVersionExpr + `)                AS tag,
 			toUnixTimestamp64Nano(min(time))                 AS first_seen_ns,
 			count()                                          AS span_count
 		FROM spans
 		WHERE service_name = ?
 		  AND time >= ? AND time <= ?
-		  AND (has(res_keys, 'service.version')
-		    OR has(res_keys, 'container.image.tag')
-		    OR has(res_keys, 'k8s.container.image.tag')
-		    OR has(res_keys, 'k8s.deployment.labels.app_kubernetes_io_version')
-		    OR has(res_keys, 'k8s.pod.labels.app_kubernetes_io_version')
-		    OR has(res_keys, 'k8s.deployment.labels.version')
-		    OR has(res_keys, 'helm.chart.version'))
+		  AND ` + deployKeyWhere + `
 		GROUP BY version
 		HAVING version != ''
 		   AND first_seen_ns >= ?
@@ -373,7 +380,7 @@ const serviceDeploysSQL = `
 
 func (s *Store) serviceDeploysInferred(
 	ctx context.Context, service string, from, to time.Time,
-) ([]Deploy, error) {
+) ([]deployRow, error) {
 	// v0.5.278 — same placeholder filter + image-tag fallback
 	// as GetRecentDeploys. The service detail page's Deploy
 	// History panel was the loudest victim of the
@@ -403,22 +410,28 @@ func (s *Store) serviceDeploysInferred(
 	}
 
 	sql := serviceDeploysSQL + s.shardSkipSetting()
-	rows, err := s.telemetryReadConn().Query(ctx, sql, service, from.Add(-deployLookback), to, from.UnixNano())
+	out, err := s.scanServiceDeployRows(ctx, service, sql, service, from.Add(-deployLookback), to, from.UnixNano())
 	if err != nil {
 		return nil, fmt.Errorf("query deploys: %w", err)
 	}
-	defer rows.Close()
+	return out, nil
+}
 
-	out := []Deploy{}
+// scanServiceDeployRows — tek servis okumalarının yürütücüsü: (key, tag,
+// first_seen_ns, span_count) satırları.
+func (s *Store) scanServiceDeployRows(ctx context.Context, service, sql string, args ...any) ([]deployRow, error) {
+	rows, err := s.telemetryReadConn().Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []deployRow{}
 	for rows.Next() {
-		var d Deploy
-		var spanCnt uint64
-		if err := rows.Scan(&d.Version, &d.TimeUnixNs, &spanCnt); err != nil {
+		r := deployRow{Service: service}
+		if err := rows.Scan(&r.Key, &r.Tag, &r.Ns, &r.Spans); err != nil {
 			return nil, err
 		}
-		d.Service = service
-		d.SpanCount = int(spanCnt)
-		out = append(out, d)
+		out = append(out, r)
 	}
 	return out, rows.Err()
 }
@@ -520,14 +533,15 @@ func (s *Store) GetServiceRollouts(
 	ctx context.Context, service string, from, to time.Time,
 ) (*RolloutsResult, error) {
 	sql := `
-		SELECT cl, bucket, groupUniqArrayIf(iid, iid != '') AS pods, argMax(ver, t) AS version
+		SELECT cl, bucket, groupUniqArrayIf(iid, iid != '') AS pods, argMax(ver, t) AS version, argMax(tag, t) AS tag
 		FROM (
 			SELECT
 				` + s.clusterExpr() + `                    AS cl,
 				toStartOfInterval(time, INTERVAL 5 MINUTE) AS bucket,
 				time                                       AS t,
 				` + instanceIdExpr + `                     AS iid,
-				` + effectiveVersionExpr + `               AS ver
+				` + deployKeyExpr + `                      AS ver,
+				` + effectiveVersionExpr + `               AS tag
 			FROM spans
 			WHERE service_name = ? AND time >= ? AND time <= ?
 		)
@@ -550,7 +564,7 @@ func (s *Store) GetServiceRollouts(
 	for rows.Next() {
 		var cl string
 		var b rolloutBucket
-		if err := rows.Scan(&cl, &b.t, &b.pods, &b.version); err != nil {
+		if err := rows.Scan(&cl, &b.t, &b.pods, &b.version, &b.tag); err != nil {
 			return nil, err
 		}
 		if _, seen := byCl[cl]; !seen {
@@ -590,7 +604,8 @@ func analyzeRolloutsByCluster(service string, order []string, byCl map[string][]
 type rolloutBucket struct {
 	t       time.Time
 	pods    []string
-	version string
+	version string // tespit anahtarı (deployKeyExpr) — gösterilmez
+	tag     string // imaj tag'i (v0.10.2564: gösterilen sürüm)
 }
 
 // analyzeRollouts is the PURE pod-churn detection over the per-bucket
@@ -672,8 +687,11 @@ func analyzeRollouts(service string, buckets []rolloutBucket) *RolloutsResult {
 		}
 		r.Kind = "restart"
 		if buckets[i].version != "" && buckets[j].version != "" && buckets[i].version != buckets[j].version {
-			r.VersionBefore = buckets[j].version
-			r.VersionAfter = buckets[i].version
+			// v0.10.2564 — gösterilen sürüm imaj tag'i; tag yoksa sürümsüz.
+			if buckets[i].tag != "" && buckets[j].tag != "" {
+				r.VersionBefore = buckets[j].tag
+				r.VersionAfter = buckets[i].tag
+			}
 			r.Kind = "deploy"
 		}
 		// v0.9.451 (operator-reported: /deploys'ta olmamış restart —
@@ -816,6 +834,7 @@ func podSample(xs []string, n int) []string {
 // scanFrom(=from-deployLookback), to, fromNs.
 const serviceVersionMVSQL = `
 	SELECT version,
+	       ` + svTagSel + `                                  AS tag,
 	       toUnixTimestamp64Nano(minMerge(first_seen_state)) AS first_seen_ns,
 	       countMerge(span_count_state)                      AS span_count
 	FROM service_version_5m
@@ -830,26 +849,13 @@ const serviceVersionMVSQL = `
 
 func (s *Store) serviceDeploysFromMV(
 	ctx context.Context, service string, from, to time.Time,
-) ([]Deploy, error) {
-	rows, err := s.telemetryReadConn().Query(ctx, serviceVersionMVSQL+s.shardSkipSetting(),
+) ([]deployRow, error) {
+	out, err := s.scanServiceDeployRows(ctx, service, s.svTagSQL(serviceVersionMVSQL)+s.shardSkipSetting(),
 		service, from.Add(-deployLookback), to, from.UnixNano())
 	if err != nil {
 		return nil, fmt.Errorf("query service_version_5m: %w", err)
 	}
-	defer rows.Close()
-
-	out := []Deploy{}
-	for rows.Next() {
-		var d Deploy
-		var spanCnt uint64
-		if err := rows.Scan(&d.Version, &d.TimeUnixNs, &spanCnt); err != nil {
-			return nil, err
-		}
-		d.Service = service
-		d.SpanCount = int(spanCnt)
-		out = append(out, d)
-	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // deployMVCovers reports whether service_version_5m holds data going
@@ -989,6 +995,7 @@ const deploysWindowMVSQL = `
 	SELECT
 	  service_name,
 	  version,
+	  ` + svTagSel + ` AS tag,
 	  toUnixTimestamp64Nano(minMerge(first_seen_state)) AS first_seen,
 	  toUInt64(sumIf(finalizeAggregation(span_count_state),
 	                 time_bucket >= toStartOfInterval(?, INTERVAL 5 MINUTE))) AS span_count
@@ -1001,25 +1008,16 @@ const deploysWindowMVSQL = `
 	LIMIT ?
 	SETTINGS max_execution_time = 15, `
 
-func (s *Store) deploysInWindowFromMV(ctx context.Context, from, to time.Time, limit int) ([]RecentDeployEntry, error) {
-	rows, err := s.telemetryReadConn().Query(ctx, deploysWindowMVSQL+s.shardSkipSetting(),
+func (s *Store) deploysInWindowFromMV(ctx context.Context, from, to time.Time, limit int) ([]deployRow, error) {
+	out, err := s.scanDeployRows(ctx, s.svTagSQL(deploysWindowMVSQL)+s.shardSkipSetting(),
 		from, from.Add(-deployJudgmentLookback), to, from.UnixNano(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("query service_version_5m window: %w", err)
 	}
-	defer rows.Close()
-	out := []RecentDeployEntry{}
-	for rows.Next() {
-		var e RecentDeployEntry
-		if err := rows.Scan(&e.Service, &e.Version, &e.FirstSeenNs, &e.SpanCount); err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
+	return out, nil
 }
 
-func (s *Store) deploysInWindowInferred(ctx context.Context, from, to time.Time, limit int) ([]RecentDeployEntry, error) {
+func (s *Store) deploysInWindowInferred(ctx context.Context, from, to time.Time, limit int) ([]deployRow, error) {
 	if limit <= 0 || limit > 2000 {
 		limit = 200
 	}
@@ -1047,38 +1045,20 @@ func (s *Store) deploysInWindowInferred(ctx context.Context, from, to time.Time,
 	sql := fmt.Sprintf(`
 		SELECT
 		  service_name,
-		  `+effectiveVersionExpr+` AS version,
+		  `+deployKeyExpr+` AS version,
+		  max(`+effectiveVersionExpr+`) AS tag,
 		  toUnixTimestamp64Nano(min(time)) AS first_seen,
 		  countIf(time >= ?) AS span_count
 		FROM spans
 		WHERE time >= ? AND time <= ?
-		  AND (has(res_keys, 'service.version')
-		    OR has(res_keys, 'container.image.tag')
-		    OR has(res_keys, 'k8s.container.image.tag')
-		    OR has(res_keys, 'k8s.deployment.labels.app_kubernetes_io_version')
-		    OR has(res_keys, 'k8s.pod.labels.app_kubernetes_io_version')
-		    OR has(res_keys, 'k8s.deployment.labels.version')
-		    OR has(res_keys, 'helm.chart.version'))
+		  AND `+deployKeyWhere+`
 		GROUP BY service_name, version
 		HAVING version != ''
 		   AND first_seen >= ?
 		ORDER BY first_seen DESC
 		LIMIT ?
 		SETTINGS max_execution_time = %d`, maxExecSec)
-	rows, err := s.telemetryReadConn().Query(ctx, sql, from, scanFrom, to, from.UnixNano(), limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []RecentDeployEntry{}
-	for rows.Next() {
-		var e RecentDeployEntry
-		if err := rows.Scan(&e.Service, &e.Version, &e.FirstSeenNs, &e.SpanCount); err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
+	return s.scanDeployRows(ctx, sql, from, scanFrom, to, from.UnixNano(), limit)
 }
 
 // ── Deploy event'leri kaynağa terfi (v0.9.1204) ─────────────────────────────
@@ -1100,10 +1080,11 @@ func (s *Store) deploysInWindowInferred(ctx context.Context, from, to time.Time,
 // KAZANIR (pipeline kaydı gerçeğin kendisi); event okuması soft-fail —
 // events tablosu tökezlerse deploy listesi span çıkarımıyla yaşar.
 
-// deployEventEntries — events(kind='deploy') penceresini deploy
-// kayıtlarına çevirir. service="" = tüm servisler. Servissiz ya da
-// etiketsiz event deploy OLAMAZ (deploy bir servise olur) — atlanır.
-func (s *Store) deployEventEntries(ctx context.Context, service string, from, to time.Time) []RecentDeployEntry {
+// deployEventEntries — events(kind='deploy') penceresi. service="" = tüm
+// servisler. Servissiz olay deploy OLAMAZ (deploy bir servise olur) — atlanır.
+// v0.10.2564: imaj tag'i bilinen görüşmede sürüm tag'dir; tag yoksa olayın
+// etiketi sürümdür (v0.10.1582 kararı korunur; resolveDeploys).
+func (s *Store) deployEventEntries(ctx context.Context, service string, from, to time.Time) []deployEvent {
 	evs, err := s.ListEvents(ctx, EventFilter{
 		From: from, To: to, Service: service, Kind: "deploy", Limit: 1000,
 	})
@@ -1111,52 +1092,18 @@ func (s *Store) deployEventEntries(ctx context.Context, service string, from, to
 		log.Printf("[deploys] event kaynağı okunamadı: %v — yalnız span çıkarımı", err)
 		return nil
 	}
-	out := make([]RecentDeployEntry, 0, len(evs))
+	out := make([]deployEvent, 0, len(evs))
 	for _, e := range evs {
-		v := strings.TrimSpace(e.Label)
-		if e.Service == "" || v == "" {
+		if e.Service == "" {
 			continue
 		}
-		out = append(out, RecentDeployEntry{
-			Service: e.Service, Version: v, FirstSeenNs: e.Time, Source: "event",
-		})
+		out = append(out, deployEvent{Service: e.Service, Label: strings.TrimSpace(e.Label), Ns: e.Time})
 	}
 	return out
 }
 
-// mergeDeployEntries — SAF birleşim: (service, version) anahtarında
-// event kazanır; sonuç FirstSeenNs DESC (banner/pencere sözleşmesi),
-// limit'e kırpılır.
-func mergeDeployEntries(inferred, events []RecentDeployEntry, limit int) []RecentDeployEntry {
-	if len(events) == 0 {
-		return inferred
-	}
-	byKey := map[string]int{}
-	out := make([]RecentDeployEntry, 0, len(inferred)+len(events))
-	key := func(e RecentDeployEntry) string { return e.Service + "\x00" + e.Version }
-	for _, e := range inferred {
-		byKey[key(e)] = len(out)
-		out = append(out, e)
-	}
-	for _, e := range events {
-		if i, ok := byKey[key(e)]; ok {
-			// Event kazanır ama span sayısı çıkarımdan kalır — iki
-			// kaynağın bildiği birleşir, çelişen alan (zaman) event'ten.
-			e.SpanCount = out[i].SpanCount
-			out[i] = e
-			continue
-		}
-		byKey[key(e)] = len(out)
-		out = append(out, e)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].FirstSeenNs > out[j].FirstSeenNs })
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
-	}
-	return out
-}
-
-// GetRecentDeploys — banner hunisi: span çıkarımı ∪ deploy event'leri.
+// GetRecentDeploys — banner hunisi: span çıkarımı ∪ rollout imajları ∪
+// deploy event'leri (resolveDeploys).
 func (s *Store) GetRecentDeploys(ctx context.Context, since time.Duration, limit int) ([]RecentDeployEntry, error) {
 	if since <= 0 {
 		since = 30 * time.Minute
@@ -1168,8 +1115,10 @@ func (s *Store) GetRecentDeploys(ctx context.Context, since time.Duration, limit
 	if err != nil {
 		return nil, err
 	}
-	ev := s.deployEventEntries(ctx, "", time.Now().Add(-since), time.Now())
-	return mergeDeployEntries(inferred, ev, limit), nil
+	now := time.Now()
+	from := now.Add(-since)
+	ev := s.deployEventEntries(ctx, "", from, now)
+	return deploysDesc(s.resolveDeploys(ctx, inferred, ev, nil, true, from, now), limit), nil
 }
 
 // GetEvidenceDeploys — v0.10.1579: kök-neden işçisinin tik başına TEK
@@ -1182,7 +1131,8 @@ func (s *Store) GetRecentDeploys(ctx context.Context, since time.Duration, limit
 // Maliyet sözleşmesi: geniş çıkarım YALNIZ service_version_5m MV'si
 // pencereyi kapsıyorsa okunur; MV ısınırken (ya da hata verirse) çıkarım
 // bugünkü 30 dk banner okumasına iner — her 30 s'de 24 saatlik ham spans
-// taraması yok. Deploy event'leri (küçük tablo) her zaman tam pencere.
+// taraması yok. Deploy event'leri ve rollout imajları (küçük tablolar) her
+// zaman tam pencere.
 func (s *Store) GetEvidenceDeploys(ctx context.Context, since time.Duration, limit int) ([]RecentDeployEntry, error) {
 	const banner = 30 * time.Minute
 	if since <= banner {
@@ -1193,7 +1143,7 @@ func (s *Store) GetEvidenceDeploys(ctx context.Context, since time.Duration, lim
 	}
 	now := time.Now()
 	cutoff := now.Add(-since)
-	var inferred []RecentDeployEntry
+	var inferred []deployRow
 	var err error
 	wide := false
 	if s.deployMVCovers(ctx, cutoff.Add(-deployJudgmentLookback)) {
@@ -1209,10 +1159,11 @@ func (s *Store) GetEvidenceDeploys(ctx context.Context, since time.Duration, lim
 		}
 	}
 	ev := s.deployEventEntries(ctx, "", cutoff, now)
-	return mergeDeployEntries(inferred, ev, limit), nil
+	return deploysDesc(s.resolveDeploys(ctx, inferred, ev, nil, true, cutoff, now), limit), nil
 }
 
-// GetDeploysInWindow — pencere hunisi: span çıkarımı ∪ deploy event'leri.
+// GetDeploysInWindow — pencere hunisi: span çıkarımı ∪ rollout imajları ∪
+// deploy event'leri.
 func (s *Store) GetDeploysInWindow(ctx context.Context, from, to time.Time, limit int) ([]RecentDeployEntry, error) {
 	if limit <= 0 || limit > 2000 {
 		limit = 200
@@ -1222,12 +1173,12 @@ func (s *Store) GetDeploysInWindow(ctx context.Context, from, to time.Time, limi
 		return nil, err
 	}
 	ev := s.deployEventEntries(ctx, "", from, to)
-	return mergeDeployEntries(inferred, ev, limit), nil
+	return deploysDesc(s.resolveDeploys(ctx, inferred, ev, nil, true, from, to), limit), nil
 }
 
 // GetServiceDeploys — servis hunisi (grafik marker'ları + impact
-// panelleri): span çıkarımı ∪ deploy event'leri, zaman ASC
-// (PickDeploysAroundStart sözleşmesi).
+// panelleri): span çıkarımı ∪ rollout imajları ∪ deploy event'leri, zaman
+// ASC (PickDeploysAroundStart sözleşmesi).
 func (s *Store) GetServiceDeploys(
 	ctx context.Context, service string, from, to time.Time,
 ) ([]Deploy, error) {
@@ -1236,24 +1187,18 @@ func (s *Store) GetServiceDeploys(
 		return nil, err
 	}
 	evs := s.deployEventEntries(ctx, service, from, to)
-	if len(evs) == 0 {
-		return inferred, nil
-	}
-	entries := make([]RecentDeployEntry, 0, len(inferred))
-	for _, d := range inferred {
-		entries = append(entries, RecentDeployEntry{
-			Service: d.Service, Version: d.Version,
-			FirstSeenNs: d.TimeUnixNs, SpanCount: uint64(d.SpanCount), Source: d.Source,
-		})
-	}
-	merged := mergeDeployEntries(entries, evs, 0)
-	out := make([]Deploy, 0, len(merged))
-	for _, e := range merged {
+	return entriesToDeploys(service, s.resolveDeploys(ctx, inferred, evs, []string{service}, false, from, to)), nil
+}
+
+// entriesToDeploys — SAF: çözülmüş liste → grafik şekli (zaman ASC).
+func entriesToDeploys(service string, in []RecentDeployEntry) []Deploy {
+	out := make([]Deploy, 0, len(in))
+	for _, e := range in {
 		out = append(out, Deploy{
 			Service: service, Version: e.Version,
 			TimeUnixNs: e.FirstSeenNs, SpanCount: int(e.SpanCount), Source: e.Source,
 		})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].TimeUnixNs < out[j].TimeUnixNs })
-	return out, nil
+	sort.SliceStable(out, func(i, j int) bool { return out[i].TimeUnixNs < out[j].TimeUnixNs })
+	return out
 }

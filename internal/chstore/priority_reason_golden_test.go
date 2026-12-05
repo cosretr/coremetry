@@ -59,6 +59,22 @@ func prioGoldenCases() ([]prioGoldenCase, int64, ProblemPriorityConfig) {
 		{name: "warning-steady", p: pr("rule-x", "warning", 12, 10, ">", 0)},
 		{name: "warning-zero-threshold", p: pr("rule-x", "warning", 12, 0, ">", 0)},
 	}
+	// v0.10.2564 — ML servis gecikme satırı (D6): oran ≥ 2 VE +300 ms VE
+	// (biliniyorsa) ≥ 30 çağrı / 5 dk → P1; bayat-critical terfisi yok.
+	mlLat := func(metric string, v, th float64, age int64, desc string) *Problem {
+		p := pr("anomaly-auto:svc:svc-a", "critical", v, th, ">=", age)
+		p.Metric, p.Description = metric, desc
+		return p
+	}
+	cs = append(cs,
+		prioGoldenCase{name: "ml-lat-100-377", p: mlLat("p50_ms", 377, 100, 0, "Son 5 dakikada 900 istek.")},
+		prioGoldenCase{name: "ml-lat-100-550-load", p: mlLat("p50_ms", 550, 100, 0, "Son 5 dakikada 900 istek.")},
+		prioGoldenCase{name: "ml-lat-100-550-lowload", p: mlLat("p50_ms", 550, 100, 0, "Son 5 dakikada 20 istek.")},
+		prioGoldenCase{name: "ml-lat-100-550-calls-unknown", p: mlLat("p90_ms", 550, 100, 0, "")},
+		prioGoldenCase{name: "ml-lat-ratio-below", p: mlLat("p90_ms", 1500, 900, 0, "")},
+		prioGoldenCase{name: "ml-lat-stale-no-promotion", p: mlLat("p50_ms", 377, 100, 5*hour, "")},
+		prioGoldenCase{name: "ml-err-row-unchanged-stale", p: mlLat("error_rate", 0.012, 0.01, 5*hour, "")},
+	)
 	for _, c := range []struct{ name, sev, status string }{
 		{"inc-critical", "critical", "open"}, {"inc-warning", "warning", "open"}, {"inc-info", "info", "open"},
 		{"inc-critical-ack", "critical", "acknowledged"}, {"inc-warning-ack", "warning", "acknowledged"},

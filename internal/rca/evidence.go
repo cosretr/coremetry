@@ -165,9 +165,12 @@ func BuildEvidenceCatalog(h *chstore.RootCauseHypothesis) EvidenceCatalog {
 	// diyordu; asıl kanıt (deploy'dan sonra p99/hata NE OLDU) modelin
 	// gözünden kaçıyordu — tek cümlelik Reason'a gömülüydü. Aynı E
 	// satırı, Impact varken ölçümü de taşır (ID konumu değişmez).
-	if h.RecentDeploy != nil && h.RecentDeploy.Version != "" {
-		txt := fmt.Sprintf("deploy: %s sürümü, problem açılmadan %d sn önce",
-			h.RecentDeploy.Version, h.RecentDeploy.AgeSeconds)
+	if h.RecentDeploy != nil {
+		// v0.10.2564 — sürüm = imaj tag'i; tag'siz deploy da kanıttır, sürümsüz.
+		txt := fmt.Sprintf("deploy: problem açılmadan %d sn önce", h.RecentDeploy.AgeSeconds)
+		if v := h.RecentDeploy.Version; v != "" {
+			txt = fmt.Sprintf("deploy: %s sürümü, problem açılmadan %d sn önce", v, h.RecentDeploy.AgeSeconds)
+		}
 		if imp := h.RecentDeploy.Impact; imp != nil {
 			txt += fmt.Sprintf(" — etki (±%ddk): p99 %.0f→%.0fms (%+.0f%%), hata %%%.2f→%%%.2f, rps %.1f→%.1f",
 				imp.WindowSec/60,

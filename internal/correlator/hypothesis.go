@@ -365,7 +365,7 @@ func Synthesize(
 	demoted := in.Deploy != nil && in.DeployRecurring != nil && !deployImpactRegressed(in.DeployImpact)
 	if in.Deploy != nil && demoted {
 		ageMin := in.Deploy.AgeSeconds / 60
-		reason := fmt.Sprintf("%s (deploy %s %dm önce)", recurringDeployNote(in.DeployRecurring), in.Deploy.Version, ageMin)
+		reason := fmt.Sprintf("%s (deploy%s %dm önce)", recurringDeployNote(in.DeployRecurring), versionSuffix(in.Deploy.Version), ageMin)
 		if in.DeployImpact != nil {
 			reason += " — " + deployImpactSummary(in.DeployImpact)
 		}
@@ -388,8 +388,8 @@ func Synthesize(
 		}
 		score := deployBaseScore + deployFreshnessBonusMax*frac
 		ageMin := in.Deploy.AgeSeconds / 60
-		reason := fmt.Sprintf("deployed %s %dm before onset — prime 'what changed' suspect",
-			in.Deploy.Version, ageMin)
+		reason := fmt.Sprintf("deployed%s %dm before onset — prime 'what changed' suspect",
+			versionSuffix(in.Deploy.Version), ageMin)
 		// v0.9.1059 (Faz 1.4 / K8) — ölçülmüş etki gerekçeye iner:
 		// "deploy şüpheli" iddiası artık önce/sonra rakam taşır.
 		// Deterministik: aynı impact aynı cümleyi üretir (tablo-testli).
@@ -673,4 +673,13 @@ func deployMatchesTag(version, tag string) bool {
 		return version[i+1:] == tag
 	}
 	return false
+}
+
+// versionSuffix — SAF (v0.10.2564): " <imaj tag'i>" ya da tag bilinmiyorsa "".
+// Sürüm yalnız imaj tag'idir; gerekçe metni başka dizgi yazmaz.
+func versionSuffix(tag string) string {
+	if tag == "" {
+		return ""
+	}
+	return " " + tag
 }

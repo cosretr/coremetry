@@ -60,7 +60,7 @@ func scCalledServer(t *testing.T) (*Server, *scGit) {
 	git, dv := newSCGit(t)
 	git.tags["tags/1.4.2"] = scCommit
 	git.trees[scCommit] = []string{scPath}
-	tp := scTempoCalls(t, map[string]string{"service.name": "svc-a", "service.version": "1.4.2"}, []scCalledSpan{
+	tp := scTempoCalls(t, map[string]string{"service.name": "svc-a", "container.image.tag": "1.4.2"}, []scCalledSpan{
 		{id: tfSpan, attrs: map[string]string{"peer.service": "svc-b"}},
 		{id: "00f067aa0ba902c1", attrs: map[string]string{"server.address": "host-1.example"}},
 		{id: "00f067aa0ba902c2", attrs: map[string]string{"db.system": "svc-db", "db.name": "ns-1"}},

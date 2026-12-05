@@ -73,11 +73,11 @@ func TestImpactRuleFactsResponseTime(t *testing.T) {
 			[]string{"why.violMed", "why.thrMs", "why.load", "why.srcVM"}},
 	}
 	for _, c := range cases {
-		v := rtDecide(c.s, c.base, 20, false)
+		v := rtDecideT(c.s, c.base, 20, false)
 		if !v.Fire {
 			t.Fatalf("%s: ön koşul ateşleme: %+v", c.name, v)
 		}
-		ev := rtEvent("orders", c.s, v, factsEnd, 0, cfg, "weekday")
+		ev := rtEventT("orders", c.s, v, factsEnd, 0, cfg, "weekday")
 		f := ImpactRuleFacts(ev)
 		if f == nil || *f != c.want {
 			t.Fatalf("%s: gerçekler\n%+v\n%+v", c.name, f, c.want)
@@ -88,7 +88,7 @@ func TestImpactRuleFactsResponseTime(t *testing.T) {
 		}
 	}
 
-	ev := rtEvent("orders", cases[0].s, rtDecide(cases[0].s, base, 20, false), factsEnd, 0, cfg, "weekday")
+	ev := rtEventT("orders", cases[0].s, rtDecideT(cases[0].s, base, 20, false), factsEnd, 0, cfg, "weekday")
 	set := func(kv map[string]any) chstore.MLEvent {
 		e := ev
 		e.Evidence = mergeEvidence(e.Evidence, kv)

@@ -192,7 +192,7 @@ describe('DataTable: kolon önceliği — gizleme ve "+N sütun" (v0.10.1068)', 
     // detay satırı ızgaraya fazladan 'auto' kolon eklemesin.
     const slots = Array.from(el.querySelectorAll('col[data-dt-hidden-slot]')) as HTMLElement[];
     expect(slots.map(s => s.style.width)).toEqual(['0px', '0px']);
-    const trigger = Array.from(el.querySelectorAll('thead button')).find(b => /\+2 sütun/.test(b.textContent!))!;
+    const trigger = Array.from(el.querySelectorAll('thead button')).find(b => /\+2 columns/.test(b.textContent!))!;
     expect(trigger).toBeTruthy();
     // Gövde: sayfa üç hücreyi de basar; primitifin kuralı 2. ve 3.yü düşürür.
     const rule = hideRule();
@@ -206,11 +206,11 @@ describe('DataTable: kolon önceliği — gizleme ve "+N sütun" (v0.10.1068)', 
 
   it('"+N sütun" menüsünden geri açılan kolon görünür olur ve kalıcıdır; sıfırla otomatiğe bırakır', () => {
     const el = mount(250);
-    const trigger = () => Array.from(el.querySelectorAll('thead button')).find(b => /sütun/.test(b.textContent!)) as HTMLElement;
+    const trigger = () => Array.from(el.querySelectorAll('thead button')).find(b => /columns/.test(b.textContent!)) as HTMLElement;
     act(() => { trigger().click(); });
     const items = () => Array.from(document.querySelectorAll('[role="menuitem"]')) as HTMLElement[];
-    expect(items().map(i => i.textContent)).toEqual(['Göster: B', 'Göster: C', 'Kolonları sıfırla']);
-    act(() => { items().find(i => i.textContent === 'Göster: C')!.click(); });
+    expect(items().map(i => i.textContent)).toEqual(['Show: B', 'Show: C', 'Reset columns']);
+    act(() => { items().find(i => i.textContent === 'Show: C')!.click(); });
     // C zorla açık → yerine B düşer.
     expect(thLabels(el)).toEqual(['A', 'C']);
     expect(persisted().shown).toEqual(['c']);
@@ -222,9 +222,9 @@ describe('DataTable: kolon önceliği — gizleme ve "+N sütun" (v0.10.1068)', 
     const el2 = mount(250);
     expect(thLabels(el2)).toEqual(['A', 'C']);
     // Sıfırla → otomatik (C yine gizli).
-    const trig2 = Array.from(el2.querySelectorAll('thead button')).find(b => /sütun|seçenekleri/.test(b.getAttribute('aria-label') ?? '')) as HTMLElement;
+    const trig2 = Array.from(el2.querySelectorAll('thead button')).find(b => /columns|options/.test(b.getAttribute('aria-label') ?? '')) as HTMLElement;
     act(() => { trig2.click(); });
-    act(() => { (Array.from(document.querySelectorAll('[role="menuitem"]')) as HTMLElement[]).find(i => i.textContent === 'Kolonları sıfırla')!.click(); });
+    act(() => { (Array.from(document.querySelectorAll('[role="menuitem"]')) as HTMLElement[]).find(i => i.textContent === 'Reset columns')!.click(); });
     expect(thLabels(el2)).toEqual(['A']);
     expect(persisted().shown).toBeUndefined();
   });
@@ -237,6 +237,6 @@ describe('DataTable: kolon önceliği — gizleme ve "+N sütun" (v0.10.1068)', 
     const el2 = mount(900);
     expect(thLabels(el2)).toEqual(['A', 'B', 'C']);
     expect(hideRule()).toBe('');
-    expect(Array.from(el2.querySelectorAll('thead button')).some(b => /\+\d+ sütun/.test(b.textContent!))).toBe(false);
+    expect(Array.from(el2.querySelectorAll('thead button')).some(b => /\+\d+ columns/.test(b.textContent!))).toBe(false);
   });
 });

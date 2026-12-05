@@ -116,7 +116,7 @@ export function RowChips({ it, real, oraLabel, frequentEnforce }: { it: InboxIte
       {/* Exceptions satırıyla aynı işaret: son bir saatte ORTAYA ÇIKTI. */}
       {it.startedAt > 0 && Date.now() - it.startedAt / 1e6 < 60 * 60 * 1000 && (
         <span className="badge b-warn" style={{ fontSize: 9, padding: '0 5px' }}
-          title="First seen within the last hour — this did not exist before that.">
+          title={t('inbox.cell.newTitle', lang)}>
           &lt;1h
         </span>
       )}
@@ -142,17 +142,24 @@ export function RowChips({ it, real, oraLabel, frequentEnforce }: { it: InboxIte
         // v0.10.922 (sade palet adım 1) — üst veri: nötr.
         <SafeHref href={it.runbookUrl}
           onClick={e => e.stopPropagation()}
-          className="badge b-gray" title={t('inbox.cell.runbook', lang)}>📕 runbook</SafeHref>
+          className="badge b-gray" title={t('inbox.cell.runbook', lang)}>📕 {t('inbox.cell.runbookChip', lang)}</SafeHref>
       )}
       {/* v0.10.1055 (operatör: "Okdir") — ipucu "undefined v…" başlıyordu:
           deploy nesnesinde `service` yok (chstore.RecentDeploy), servis
           satırın kendisinde. */}
-      {it.recentDeploy && (
-        <span className="badge b-warn"
-          title={`${it.service} ${it.recentDeploy.version} — ${tsLong(it.recentDeploy.timeUnixNs)}`}>
-          ⟳ deploy {it.recentDeploy.version}
-        </span>
-      )}
+      {/* v0.10.2564 — sürüm = imaj tag'i; tag bilinmiyorsa çip yalnız "deploy"
+          (service.version asla). Uzun tag başlığı ezmesin: max-width + …, tam
+          metin title'da (.triage-deploy-chip). */}
+      {it.recentDeploy && (() => {
+        const ver = it.recentDeploy.version ?? '';
+        const label = ver ? tf('inbox.cell.deployVer', lang, { v: ver }) : t('inbox.cell.deploy', lang);
+        return (
+          <span className="badge b-warn triage-deploy-chip"
+            title={`${it.service}${ver ? ` ${ver}` : ''} — ${tsLong(it.recentDeploy.timeUnixNs)}`}>
+            ⟳ {label}
+          </span>
+        );
+      })()}
     </>
   );
 }

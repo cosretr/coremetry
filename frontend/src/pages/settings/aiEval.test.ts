@@ -5,7 +5,7 @@ import {
   passDeltas, pickDefaultProfile, pickDefaultRunId, progressPct, progressText, routingHint, runElapsedMs,
   runStatusView, runToolsetView, selectionCaseCount, toggleSurface, toolsetLabel, withEvalParams,
   agentMetaLine, caseBadgeLabel, candidateSentence, dailyEvalView, fmtAvg1, fmtTokensK, tierLabel, trailRows,
-  dailyPathView, pathPct, pathScoreView, toolCellText,
+  dailyPathView, pathPct, pathScoreView, toolCellText, caseTierRoute,
 } from './aiEval';
 import type { EvalAgentTrail, EvalCaseResult, EvalCompare, EvalRunSummary, EvalsetCatalogSurface } from '@/lib/types';
 
@@ -445,5 +445,21 @@ describe('pathScore', () => {
   it('beklenen argüman satırı', () => {
     expect(expectLines({ expectArgs: [{ tools: ['query_logs'], args: { severity: 'error', order: 'oldest' } }] }))
       .toContain('Beklenen argüman: query_logs order=oldest severity=error');
+  });
+});
+
+describe('caseTierRoute — "Kademe · rota" sütunu', () => {
+  const trail = (tier: string, route?: string) => ({ tier, route } as EvalAgentTrail);
+  it('eski koşu / tek çağrı boş', () => {
+    expect(caseTierRoute({})).toBe('');
+    expect(caseTierRoute({ turns: [{}, { tier: '' }] })).toBe('');
+  });
+  it('ajan izi kademe · rota', () => {
+    expect(caseTierRoute({ agent: trail('guided', 'service_health') })).toBe('guided · service_health');
+    expect(caseTierRoute({ agent: trail('intent') })).toBe('intent');
+  });
+  it('çok turlu: tekil değerler sırayla', () => {
+    expect(caseTierRoute({ turns: [{ tier: 'guided', route: 'service_health' }, { tier: 'loop', route: 'loop_first' },
+      { tier: 'guided', route: 'service_health' }] })).toBe('guided · service_health → loop · loop_first');
   });
 });

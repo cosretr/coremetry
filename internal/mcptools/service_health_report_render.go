@@ -240,7 +240,11 @@ func RenderServiceHealthReportTR(r ServiceHealthReport) string {
 		cp = append(cp, s)
 	}
 	if c.LastDeploy != nil {
-		cp = append(cp, fmt.Sprintf("son deploy %s (%s)", c.LastDeploy.Version, c.LastDeploy.At))
+		if c.LastDeploy.Version != "" {
+			cp = append(cp, fmt.Sprintf("son deploy %s (%s)", c.LastDeploy.Version, c.LastDeploy.At))
+		} else {
+			cp = append(cp, fmt.Sprintf("son deploy (%s)", c.LastDeploy.At))
+		}
 	} else {
 		cp = append(cp, "deploy: "+c.DeployStatus)
 	}

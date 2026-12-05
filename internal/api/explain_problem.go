@@ -55,8 +55,8 @@ func (s *Server) buildProblemExplain(ctx context.Context, id string) (explainBui
 	)
 	if p.RecentDeploy != nil {
 		user += fmt.Sprintf(
-			"\n\nRecent deploy: service.version=%q first seen %d seconds before this problem opened. Consider whether this regression coincides with that deploy.",
-			p.RecentDeploy.Version, p.RecentDeploy.AgeSeconds)
+			"\n\nRecent deploy%s first seen %d seconds before this problem opened. Consider whether this regression coincides with that deploy.",
+			deployImageClause(p.RecentDeploy.Version), p.RecentDeploy.AgeSeconds)
 	}
 	// v0.8.394 (AI audit A1) — fuse the persisted deterministic root-cause
 	// hypothesis (RootCauseSynthesizer) into the operator-clicked explain,
@@ -159,4 +159,13 @@ func topNeighborNames(ns []serviceNeighbor, n int) string {
 		parts = append(parts, neighbourEvidenceLabel(x, false))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// deployImageClause — SAF (v0.10.2564): istem metnindeki sürüm parçası.
+// Sürüm YALNIZ imaj tag'idir; bilinmiyorsa hiç yazılmaz.
+func deployImageClause(tag string) string {
+	if tag == "" {
+		return ""
+	}
+	return fmt.Sprintf(" (image tag %q)", tag)
 }

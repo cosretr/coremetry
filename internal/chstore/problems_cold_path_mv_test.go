@@ -36,7 +36,8 @@ func TestDeploysByServiceSQLShapes(t *testing.T) {
 		"FROM spans",
 		"service_name IN (?,?)",
 		"time >= ? AND time <= ?",
-		effectiveVersionExpr, // v0.9.66 — merkez sürüm zinciri
+		deployKeyExpr,                       // v0.10.2564 — tespit anahtarı
+		"max(" + effectiveVersionExpr + ")", // gösterilen sürüm = imaj tag'i
 		"LIMIT 50000",
 		"max_execution_time = 10",
 	} {
@@ -46,9 +47,9 @@ func TestDeploysByServiceSQLShapes(t *testing.T) {
 	}
 	// İki yol AYNI kolon sırasını döndürmeli (ortak yürütücü konumsal okur).
 	for name, q := range map[string]string{"mv": mv, "raw": raw} {
-		a, b, c := strings.Index(q, "service_name,"), strings.Index(q, "version"), strings.Index(q, "first_seen_ns")
-		if a < 0 || b < a || c < b {
-			t.Errorf("%s: kolon sırası service_name, version, first_seen_ns olmalı", name)
+		a, b, tg, c := strings.Index(q, "service_name,"), strings.Index(q, "version"), strings.Index(q, "AS tag"), strings.Index(q, "first_seen_ns")
+		if a < 0 || b < a || tg < b || c < tg {
+			t.Errorf("%s: kolon sırası service_name, version, tag, first_seen_ns olmalı", name)
 		}
 	}
 }
@@ -78,7 +79,7 @@ func TestProblemsColdPathIsMVFirst(t *testing.T) {
 	src := string(pt)
 	for _, w := range []string{
 		"if s.deployMVCovers(ctx, from) {",
-		"deploysByServiceMVSQL(len(services))+s.shardSkipSetting()",
+		"s.svTagSQL(deploysByServiceMVSQL(len(services)))+s.shardSkipSetting()",
 		"alignBucketStart(from), to)",
 		"deploysByServiceRawSQL(len(services)), services, from, to)",         // yedek yol
 		"byService, err := s.fetchDeploysByService(ctx, services, from, to)", // anomali ikizi ortak okuyucuda
@@ -88,7 +89,7 @@ func TestProblemsColdPathIsMVFirst(t *testing.T) {
 		}
 	}
 	// Deploy eşlemesinin ham spans sorgusu TEK kopya (deploysByServiceRawSQL).
-	if c := strings.Count(src, "has(res_keys, 'helm.chart.version')"); c != 1 {
+	if c := strings.Count(src, "deployKeyWhere"); c != 1 {
 		t.Errorf("ham deploy sorgusu tek kopya olmalı, %d bulundu", c)
 	}
 	rp, err := os.ReadFile("repo.go")

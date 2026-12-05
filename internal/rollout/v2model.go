@@ -77,7 +77,7 @@ type V2Event struct {
 	OldRevision        string    `ch:"old_revision"`
 	Images             []string  `ch:"images"`
 	PrevImages         []string  `ch:"prev_images"`
-	VersionTag         string    `ch:"version_tag"` // P5.1 doldurur; P2.1 taşır
+	VersionTag         string    `ch:"version_tag"` // P5.1 doldurur; P2.1 taşır — YALNIZ imaj tag'i (v0.10.2564)
 	StuckReason        string    `ch:"stuck_reason"`
 	SucceededAt        time.Time `ch:"succeeded_at"`
 	StuckAt            time.Time `ch:"stuck_at"`

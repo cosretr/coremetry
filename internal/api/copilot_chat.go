@@ -534,6 +534,14 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	}
 	invSkip := investigateSkipTiers(ctx, lastUserText(req.Messages), cst.ctx, investigateService(stt, req.Context.Service), dm.On || ct.On || apCont.on || req.Context.Explain != "" || req.Context.Subject != "")
 	invSkip = invSkip || lf.On // v0.10.2497 — döngü-önce tur guided, endpoint kartı ve genel sohbet devamını atlar (chat_loop_first.go)
+	// Ayrıntı devri (chat_detail_route.go): guided / niyet rotası sorunun ayrıntısını
+	// karşılamıyorsa cevaplamaz, tur araç döngüsüne iner. Kapalıyken ctx aynen.
+	if !lf.On && chatDetailRouteOn(ctx) {
+		dt := buildDetailTurn(detailTurnInput{Question: lastUserText(req.Messages),
+			Services: s.guidedServiceNames(ctx), StatePod: stt.turnPod(), Page: req.Context.Page, Pinned: req.Context.PinnedPage,
+			Anchored: anchored, Now: time.Now(), Loc: chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin)})
+		ctx = withDetailTurn(ctx, &dt)
+	}
 	if anchored {
 		// Çıpa sessizce uygulanmamalı: operatör cevabın GEÇMİŞ bir
 		// pencereden geldiğini görebilmeli.

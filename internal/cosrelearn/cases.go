@@ -181,8 +181,11 @@ func SuggestedCause(v *chstore.RCAVerdictRecord, h *chstore.RootCauseHypothesis,
 		if len(h.Candidates) > 0 && h.Candidates[0].Reason != "" {
 			t += " — " + h.Candidates[0].Reason
 		}
-		if h.RecentDeploy != nil && h.RecentDeploy.Version != "" {
-			t += " · deploy " + h.RecentDeploy.Version
+		if h.RecentDeploy != nil {
+			t += " · deploy"
+			if v := h.RecentDeploy.Version; v != "" {
+				t += " " + v
+			}
 		}
 		return clip(t, caseCauseMax), "hypothesis"
 	}

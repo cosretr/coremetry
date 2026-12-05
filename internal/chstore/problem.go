@@ -492,6 +492,11 @@ func computePriorityMsg(p Problem, nowNs int64, cfg ProblemPriorityConfig) (stri
 	if prio, why, m, ok := memLeakProblemPriority(p); ok {
 		return prio, why, m
 	}
+	// v0.10.2564 — ML servis gecikme satırı: D6 kuralı (oran ≥ 2 VE +300 ms VE
+	// biliniyorsa ≥ 30 çağrı / 5 dk → P1, yoksa P2); bayat-critical terfisi yok.
+	if prio, why, m, ok := mlLatencyProblemPriority(p, cfg); ok {
+		return prio, why, m
+	}
 
 	// v0.9.1194 — FIRTINA tanım gereği P1 (operatör-bildirimli + spec
 	// onayı). Genel merdiven burada YANLIŞ cevap verir: Value=9 servis /

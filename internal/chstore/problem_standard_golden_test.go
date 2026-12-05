@@ -135,6 +135,8 @@ func stdGoldenMatrix() []stdGoldenRow {
 	ep.Status = "resolved"
 	ap("rule-episode-ctx", ep, StdFacts{Now: now, CalendarKind: CalendarMonthEnd})
 	ap("rule-halfday", p("r-5", "Kural-5", "x", 1, 1, ""), StdFacts{Now: now, CalendarKind: CalendarHalfDay, RecentDeploy: "svc-a v3"})
+	// v0.10.2564 — imaj tag'i bilinmeyen deploy: bağlam ve G5 sürüm adı YAZMAZ.
+	ap("rule-deploy-notag", p("r-5b", "Kural-5b", "x", 1, 1, ""), StdFacts{Now: now, HasRecentDeploy: true})
 	long := p("r-6", "Çok uzun kural adı "+string(bytes.Repeat([]byte("ğ"), 120)), "x", 1, 1, "")
 	ap("rule-long-clip", long, StdFacts{Now: now})
 

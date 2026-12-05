@@ -395,6 +395,20 @@ export function agentMetaLine(tr: EvalAgentTrail): string {
   return parts.join(' · ');
 }
 
+/** Vakayı cevaplayan kademe · rota (rapordaki "Kademe · rota" sütunu):
+ *  ajan izi tek değer, konuşma vakası tur başına tekil değerler sırayla
+ *  "→" ile. Alan yoksa (tek çağrı / eski koşu) ''. */
+export function caseTierRoute(c: Pick<EvalCaseResult, 'agent' | 'turns'>): string {
+  const one = (tier?: string, route?: string) => [tier, route].filter(Boolean).join(' · ');
+  if (c.agent) return one(c.agent.tier, c.agent.route);
+  const out: string[] = [];
+  for (const t of c.turns ?? []) {
+    const v = one(t.tier, t.route);
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out.join(' → ');
+}
+
 export interface TrailRow {
   key: string;
   n: number;

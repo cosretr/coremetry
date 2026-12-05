@@ -123,6 +123,80 @@
   }
  },
  {
+  "name": "ml-lat-100-377",
+  "tr": "gecikme normalden yalnız +277 ms fazla (P1 için en az +300 ms gerekir)",
+  "msg": {
+   "k": "prio.latDelta",
+   "a": {
+    "d": "277"
+   }
+  }
+ },
+ {
+  "name": "ml-lat-100-550-load",
+  "tr": "gecikme normalin 5.5 katı, +450 ms fazla, son 5 dakikada 900 çağrı",
+  "msg": {
+   "k": "prio.latP1Calls",
+   "a": {
+    "d": "450",
+    "n": "900",
+    "ratio": "5.5"
+   }
+  }
+ },
+ {
+  "name": "ml-lat-100-550-lowload",
+  "tr": "son 5 dakikada yalnız 20 çağrı (P1 için en az 30 gerekir)",
+  "msg": {
+   "k": "prio.latCalls",
+   "a": {
+    "n": "20"
+   }
+  }
+ },
+ {
+  "name": "ml-lat-100-550-calls-unknown",
+  "tr": "gecikme normalin 5.5 katı ve +450 ms fazla",
+  "msg": {
+   "k": "prio.latP1",
+   "a": {
+    "d": "450",
+    "ratio": "5.5"
+   }
+  }
+ },
+ {
+  "name": "ml-lat-ratio-below",
+  "tr": "gecikme normalin 1.7 katı (P1 için en az 2.0 kat ve +300 ms gerekir)",
+  "msg": {
+   "k": "prio.latRatio",
+   "a": {
+    "ratio": "1.7",
+    "thr": "2.0"
+   }
+  }
+ },
+ {
+  "name": "ml-lat-stale-no-promotion",
+  "tr": "gecikme normalden yalnız +277 ms fazla (P1 için en az +300 ms gerekir)",
+  "msg": {
+   "k": "prio.latDelta",
+   "a": {
+    "d": "277"
+   }
+  }
+ },
+ {
+  "name": "ml-err-row-unchanged-stale",
+  "tr": "critical open 5.0h",
+  "msg": {
+   "k": "prio.stale",
+   "a": {
+    "h": "5.0"
+   }
+  }
+ },
+ {
   "name": "inc-critical",
   "tr": "Declared incident, critical",
   "msg": {

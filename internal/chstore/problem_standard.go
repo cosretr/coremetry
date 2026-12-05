@@ -238,9 +238,12 @@ type StdFacts struct {
 	// (küme, paylaşılan bağımlılık, incident bağı) G4. nil = doğrulanamadı.
 	RelationClaimed  bool
 	RelationVerified *bool
-	RecentDeploy     string // G5 — yalnız bağlam
-	CalendarKind     string // G6 — CalendarHoliday / CalendarHalfDay / CalendarMonthEnd
-	Batch            bool   // G7
+	RecentDeploy     string // G5 — yalnız bağlam; imaj tag'i ("" = sürümsüz)
+	// HasRecentDeploy — v0.10.2564: yakın deploy VAR (sürümü bilinmese de).
+	// Sürüm yalnız imaj tag'idir; tag'siz deploy "yakın deploy" diye görünür.
+	HasRecentDeploy bool
+	CalendarKind    string // G6 — CalendarHoliday / CalendarHalfDay / CalendarMonthEnd
+	Batch           bool   // G7
 	// SameServiceErrOrP99Open — runtime (GC) sinyalinde kullanıcı etkisi:
 	// aynı serviste açık error_rate / p99 problemi var mı.
 	SameServiceErrOrP99Open bool
@@ -605,6 +608,7 @@ func StandardizeProblem(p Problem, f StdFacts) ProblemStandard {
 		RelationClaimed:  k.relation || f.RelationClaimed,
 		RelationVerified: f.RelationVerified,
 		RecentDeploy:     f.RecentDeploy,
+		HasRecentDeploy:  f.HasRecentDeploy,
 		CalendarKind:     f.CalendarKind,
 		Batch:            f.Batch,
 	}
@@ -769,6 +773,10 @@ func problemImpact(p Problem, k stdKindInfo, f StdFacts, ratio float64) StdImpac
 			im.Floor.P99DeltaMs = f64(t.P99Ms - t.BaselineP99Ms)
 		}
 	}
+	// v0.10.2564 — ML servis gecikme satırı: D6 tabanı dedektörün kendi
+	// ölçüsünden (fark = 5 dk havuz değeri − taban, çağrı = havuzdaki istek);
+	// trafik okumasının p99 / çağrısının ÜSTÜNE yazılır.
+	mlLatencyFloor(p, &im.Floor)
 	return im
 }
 
@@ -1064,9 +1072,14 @@ func problemNextStep(p Problem, k stdKindInfo) StdNextStep {
 func stdContext(f StdFacts, episode uint32) ([]string, []StdMsg) {
 	var out []string
 	var msgs []StdMsg
-	if f.RecentDeploy != "" {
+	switch {
+	case f.RecentDeploy != "":
 		out = append(out, "yakın deploy: "+f.RecentDeploy)
 		msgs = append(msgs, *stdM("ctx.deploy", "name", f.RecentDeploy))
+	case f.HasRecentDeploy:
+		// v0.10.2564 — imaj tag'i bilinmeyen deploy: sürüm adı YOK.
+		out = append(out, "yakın deploy")
+		msgs = append(msgs, *stdM("ctx.deployNoVer"))
 	}
 	switch f.CalendarKind {
 	case CalendarHoliday:
@@ -1151,7 +1164,7 @@ func StandardizeException(g ExceptionGroup, f StdFacts) ProblemStandard {
 		Family: StdFamilyException, Dwell: "na", Source: src,
 		Occurrences: int64(g.Occurrences), OccurrencesKnown: true,
 		RelationClaimed: f.RelationClaimed, RelationVerified: f.RelationVerified,
-		RecentDeploy: f.RecentDeploy, CalendarKind: f.CalendarKind, Batch: f.Batch,
+		RecentDeploy: f.RecentDeploy, HasRecentDeploy: f.HasRecentDeploy, CalendarKind: f.CalendarKind, Batch: f.Batch,
 	})
 	std.Confidence = StdConfidence{Level: ConfidenceFromGates(gates, ConfidenceInput{Sampled: std.Evidence.Sampled, Ratio: exceptionMagnitude(g, f)}), Gates: gates}
 	std.NextStep = StdNextStep{Text: "Hata grubunu ve örnek trace'i incele", Href: "/exceptions", Msg: stdM("next.exGroup")}
@@ -1280,7 +1293,7 @@ func StandardizeAnomalyEvent(e AnomalyEvent, f StdFacts) ProblemStandard {
 	std.Evidence = StdEvidence{Sentence: "Anomali olayı (henüz problem değil).", Source: src, Sampled: true, Msg: stdM("ev.anomaly")}
 	gates := ComputeSignalGates(GateInput{Family: fam, Dwell: "unknown", Source: src,
 		RelationClaimed: f.RelationClaimed, RelationVerified: f.RelationVerified,
-		RecentDeploy: f.RecentDeploy, CalendarKind: f.CalendarKind, Batch: f.Batch})
+		RecentDeploy: f.RecentDeploy, HasRecentDeploy: f.HasRecentDeploy, CalendarKind: f.CalendarKind, Batch: f.Batch})
 	std.Confidence = StdConfidence{Level: ConfidenceFromGates(gates, ConfidenceInput{Sampled: true, Ratio: e.PeakRatio, BigBreach: f.bigBreach()}), Gates: gates}
 	std.NextStep = StdNextStep{Text: "Anomali detayını aç", Href: "/inbox?anomaly=" + url.QueryEscape(e.ID), Msg: stdM("next.anomaly")}
 	if isML {
@@ -1337,7 +1350,7 @@ func StandardizeIncident(inc Incident, f StdFacts) ProblemStandard {
 	std.Evidence = StdEvidence{Sentence: "Bağlı problemlerden oluşan olay.", Source: StdSourceRule, Sampled: true, Msg: stdM("ev.incident")}
 	gates := ComputeSignalGates(GateInput{Family: StdFamilyIncident, Dwell: "na", Source: StdSourceRule,
 		RelationClaimed: true, RelationVerified: f.RelationVerified,
-		RecentDeploy: f.RecentDeploy, CalendarKind: f.CalendarKind, Batch: f.Batch})
+		RecentDeploy: f.RecentDeploy, HasRecentDeploy: f.HasRecentDeploy, CalendarKind: f.CalendarKind, Batch: f.Batch})
 	ratio := 0.0
 	if inc.Severity == "critical" {
 		ratio = math.Inf(1)

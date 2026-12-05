@@ -565,8 +565,10 @@ func TestEffectiveVersionMirrorsSQL(t *testing.T) {
 		want string
 	}{
 		{map[string]string{"service.version": "2.1.0", "container.image.tag": "release.20260926.1"}, "release.20260926.1"},
-		{map[string]string{"service.version": "2.1.0", "container.image.tag": "latest"}, "2.1.0"},
-		{map[string]string{"service.version": "0.0.1-SNAPSHOT", "helm.chart.version": "3.2.1"}, "3.2.1"},
+		// v0.10.2564 — service.version / Helm sürüm değildir.
+		{map[string]string{"service.version": "2.1.0", "container.image.tag": "latest"}, ""},
+		{map[string]string{"service.version": "0.0.1-SNAPSHOT", "helm.chart.version": "3.2.1"}, ""},
+		{map[string]string{"service.version": "2.1.0", "k8s.container.image.tag": "r7"}, "r7"},
 		{map[string]string{"service.version": ""}, ""},
 		{nil, ""},
 	} {

@@ -8,6 +8,7 @@ import { MenuItem } from '../Menu';
 import { useEscLayer } from '@/lib/escLayer';
 import { useOutsideClose } from '@/lib/useOutsideClose';
 import { placeMenu } from './menuPlacement';
+import { t as tr, tf, useLang } from '@/lib/i18n'; // v0.10.2564 — metinler arayüz dilinde (DataTableState emsali)
 import type { DataTable } from './DataTable';
 
 // DataTableHeadMenu — v0.10.939 (tablo standardı S8, operatör cevabı:
@@ -73,6 +74,8 @@ export function DataTableHeadMenu<T>({ dt }: { dt: DataTable<T> }) {
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  const lang = useLang();
+  const t = (k: string) => tr(k, lang);
 
   const close = useCallback((refocus: boolean) => {
     setOpen(false);
@@ -86,16 +89,16 @@ export function DataTableHeadMenu<T>({ dt }: { dt: DataTable<T> }) {
   const forcedCols = dt.visibleColumns.filter(c => dt.forcedShown.has(c.id));
   const colName = (c: { id: string; label: string }) => c.label || c.id;
   const items: HeadMenuItem[] = [
-    ...hiddenCols.map(c => ({ key: `show-${c.id}`, label: `Göster: ${colName(c)}`, onSelect: () => dt.setColumnShown(c.id, true) })),
-    ...forcedCols.map(c => ({ key: `auto-${c.id}`, label: `Dar ekranda gizle: ${colName(c)}`, onSelect: () => dt.setColumnShown(c.id, false) })),
+    ...hiddenCols.map(c => ({ key: `show-${c.id}`, label: tf('dataTable.menu.show', lang, { c: colName(c) }), onSelect: () => dt.setColumnShown(c.id, true) })),
+    ...forcedCols.map(c => ({ key: `auto-${c.id}`, label: tf('dataTable.menu.autoHide', lang, { c: colName(c) }), onSelect: () => dt.setColumnShown(c.id, false) })),
     // v0.10.939 (tablo standardı S8) — kalıcı (sürüklenmiş) genişlikleri
     // temizler; kolon tanımının genişlikleri geri gelir. Sıralama
     // etkilenmez. v0.10.1068 — geri açılan kolonları da otomatiğe bırakır.
     // Kayıtlı bir şey yoksa devre dışı.
-    { key: 'reset', label: 'Kolonları sıfırla', onSelect: dt.resetLayout, disabled: Object.keys(dt.colWidths).length === 0 && forcedCols.length === 0 },
+    { key: 'reset', label: t('dataTable.menu.reset'), onSelect: dt.resetLayout, disabled: Object.keys(dt.colWidths).length === 0 && forcedCols.length === 0 },
     // v0.10.1516 — opt-in kolon sırası (`reorderable`): sıra ayrı sıfırlanır
     // (genişlik sıfırlaması sırayı, sıra sıfırlaması genişliği bozmaz).
-    ...(dt.reorder ? [{ key: 'reset-order', label: 'Sütun sırasını sıfırla', onSelect: dt.reorder.reset, disabled: dt.reorder.isDefault }] : []),
+    ...(dt.reorder ? [{ key: 'reset-order', label: t('dataTable.menu.resetOrder'), onSelect: dt.reorder.reset, disabled: dt.reorder.isDefault }] : []),
   ];
 
   useLayoutEffect(() => {
@@ -166,17 +169,17 @@ export function DataTableHeadMenu<T>({ dt }: { dt: DataTable<T> }) {
       {hiddenCols.length > 0 ? (
         // v0.10.1068 — gizlenen kolon sayısı tetiğin kendisi (hep görünür).
         <Button ref={btnRef} variant="ghost" size="xs" className="dt-hidden-cols"
-          aria-label={`${hiddenCols.length} sütun gizli — tablo seçenekleri`}
+          aria-label={tf('dataTable.menu.hiddenAria', lang, { n: hiddenCols.length })}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
           onClick={() => setOpen(o => !o)}
           onKeyDown={e => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}>
-          +{hiddenCols.length} sütun
+          {tf('dataTable.menu.hidden', lang, { n: hiddenCols.length })}
         </Button>
       ) : (
         <IconButton ref={btnRef} size="xs"
-          aria-label="Tablo seçenekleri"
+          aria-label={t('dataTable.menu.options')}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
@@ -185,7 +188,7 @@ export function DataTableHeadMenu<T>({ dt }: { dt: DataTable<T> }) {
           icon="⋯" />
       )}
       {open && (
-        <div ref={popRef} id={menuId} role="menu" aria-label="Tablo seçenekleri"
+        <div ref={popRef} id={menuId} role="menu" aria-label={t('dataTable.menu.options')}
           tabIndex={-1} className="dt-menu-pop" onKeyDown={onMenuKeyDown}>
           {items.map(it => (
             // aria-disabled (yerel disabled değil): öğe odak alır ve okunur —

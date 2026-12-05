@@ -370,7 +370,8 @@ func planMLProblemsWith(groups []decidedGroup, svcs []svcProblemIn, open []chsto
 			raise(id, newSvcProblem(in))
 		default:
 			q := row(id)
-			if q.Metric == chstore.MLGroupLagPatternMetric || mlProblemRatio(in.Value, in.Threshold) > mlProblemRatio(q.Value, q.Threshold) {
+			in := svcAlignLatencyMeasure(*q, in) // v0.10.2564: değer, ölçü ve manşet aynı gecikme ölçüsü
+			if q.Metric == chstore.MLGroupLagPatternMetric || in.measureSwitch || mlProblemRatio(in.Value, in.Threshold) > mlProblemRatio(q.Value, q.Threshold) {
 				// v0.10.2476: desen satırına servis düzeyi olay katıldı → servis
 				// ölçüsü ve şiddeti (desen yalnız tek lag olayını açıklar).
 				if q.Metric == chstore.MLGroupLagPatternMetric {

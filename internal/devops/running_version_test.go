@@ -24,11 +24,12 @@ func TestRunningVersionChain(t *testing.T) {
 	}{
 		{"image tag service.version'ı ezer", map[string]string{"service.version": "1.0.0", "container.image.tag": "release.20260817.1"}, "release.20260817.1"},
 		{"k8s image tag ikinci", map[string]string{"k8s.container.image.tag": "release.20260817.2", "service.version": "1.0.0"}, "release.20260817.2"},
-		{"yer tutucu tag atlanır", map[string]string{"container.image.tag": "latest", "service.version": "2.3.4"}, "2.3.4"},
-		{"SNAPSHOT tag atlanır", map[string]string{"container.image.tag": "1.0.0-SNAPSHOT", "service.version": "2.3.4"}, "2.3.4"},
-		{"master yer tutucu", map[string]string{"service.version": "master"}, ""},
-		{"yalnız yer tutucu", map[string]string{"service.version": "${project.version}"}, ""},
-		{"boşluk kırpılır", map[string]string{"service.version": " 1.4.2 "}, "1.4.2"},
+		// v0.10.2564 — sürüm YALNIZ imaj tag'i: service.version asla sürüm değil.
+		{"yer tutucu tag atlanır, service.version sürüm değil", map[string]string{"container.image.tag": "latest", "service.version": "2.3.4"}, ""},
+		{"SNAPSHOT tag atlanır", map[string]string{"container.image.tag": "1.0.0-SNAPSHOT", "k8s.container.image.tag": "2.3.4"}, "2.3.4"},
+		{"master yer tutucu", map[string]string{"container.image.tag": "master"}, ""},
+		{"yalnız service.version", map[string]string{"service.version": "2.1.6.Final-redhat-00001"}, ""},
+		{"boşluk kırpılır", map[string]string{"container.image.tag": " 1.4.2 "}, "1.4.2"},
 		{"nil", nil, ""},
 	}
 	for _, c := range cases {
@@ -40,7 +41,7 @@ func TestRunningVersionChain(t *testing.T) {
 
 func TestPickRunningVersion(t *testing.T) {
 	sv := func(v string, at int64) VersionSample {
-		return VersionSample{Resource: map[string]string{"service.version": v}, Start: at}
+		return VersionSample{Resource: map[string]string{"container.image.tag": v}, Start: at}
 	}
 	cases := []struct {
 		name string
@@ -55,8 +56,10 @@ func TestPickRunningVersion(t *testing.T) {
 		{"hiç çözülen yok", []VersionSample{sv("latest", 1), sv("", 2)}, ""},
 		{"image tag zinciri span başına", []VersionSample{
 			{Resource: map[string]string{"container.image.tag": "release.2", "service.version": "1.0.0"}, Start: 1},
-			{Resource: map[string]string{"container.image.tag": "release.2", "service.version": "1.0.0"}, Start: 2},
-			sv("1.0.0", 3),
+			{Resource: map[string]string{"k8s.container.image.tag": "release.2", "service.version": "1.0.0"}, Start: 2},
+			{Resource: map[string]string{"service.version": "1.0.0"}, Start: 3},
+			{Resource: map[string]string{"service.version": "1.0.0"}, Start: 4},
+			{Resource: map[string]string{"service.version": "1.0.0"}, Start: 5},
 		}, "release.2"},
 	}
 	for _, c := range cases {
@@ -104,8 +107,11 @@ func TestRunningVersionMatchesFrontendAndSQL(t *testing.T) {
 			break
 		}
 	}
+	if end := strings.Index(sql[ev:], ")`"); end < 0 || strings.Contains(sql[ev:ev+end], "'service.version'") {
+		t.Error("effectiveVersionExpr service.version taşımamalı (v0.10.2564: sürüm = imaj tag'i)")
+	}
 	if strings.Join(sqlKeys, ",") != strings.Join(runningVersionKeys, ",") {
-		t.Errorf("effectiveVersionExpr'in ilk halkaları ayrıştı: SQL %v, Go %v", sqlKeys, runningVersionKeys)
+		t.Errorf("effectiveVersionExpr'in halkaları ayrıştı: SQL %v, Go %v", sqlKeys, runningVersionKeys)
 	}
 
 	// ── yer tutucu listesi ──

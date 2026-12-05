@@ -556,7 +556,7 @@ func TestReadSourceCodeVersionFromTraceSubject(t *testing.T) {
 	git, dv := newSCGit(t)
 	git.tags["tags/1.4.2"] = scCommit
 	git.trees[scCommit] = []string{scPath}
-	s := &Server{devops: dv, tempo: scTempo(t, map[string]string{"service.name": "payments", "service.version": "1.4.2"})}
+	s := &Server{devops: dv, tempo: scTempo(t, map[string]string{"service.name": "payments", "container.image.tag": "1.4.2"})}
 	ctx := withSourceSubject(context.Background(), tfTrace, tfSpan)
 	sr, err := s.readSourceCode(ctx, mcptools.SourceCodeRequest{Service: "payments", File: "ChargeHandler.java", Line: 120, ContextLines: 5})
 	if err != nil {
@@ -565,7 +565,7 @@ func TestReadSourceCodeVersionFromTraceSubject(t *testing.T) {
 	if sr.Outcome != devops.SourceOK || sr.RefKind != "commit" || sr.Commit != scCommit || sr.VersionBasis != "sohbet öznesi (trace)" {
 		t.Fatalf("özne sürümünden commit'e okunmalı: %+v", sr)
 	}
-	s2 := &Server{devops: dv, tempo: scTempo(t, map[string]string{"service.name": "payments", "service.version": "9.9.9"})}
+	s2 := &Server{devops: dv, tempo: scTempo(t, map[string]string{"service.name": "payments", "container.image.tag": "9.9.9"})}
 	sr, _ = s2.readSourceCode(withSourceSubject(context.Background(), tfTrace, tfSpan), mcptools.SourceCodeRequest{Service: "payments", File: "ChargeHandler.java", Line: 120, ContextLines: 5})
 	if sr.RefKind != "branch" || sr.Version != "9.9.9" || !strings.Contains(sr.Reason, "9.9.9 depoda bulunamadı") {
 		t.Fatalf("tag yoksa dal + not: %+v", sr)
@@ -603,7 +603,7 @@ func TestReadSourceCodeTruncatedFileSaysSo(t *testing.T) {
 // span'i sürüm vermez.
 func TestSubjectServiceVersion(t *testing.T) {
 	sp := func(id, svc, ver string, start int64) chstore.SpanRow {
-		return chstore.SpanRow{SpanID: id, ServiceName: svc, StartTime: start, ResourceAttributes: map[string]string{"service.version": ver}}
+		return chstore.SpanRow{SpanID: id, ServiceName: svc, StartTime: start, ResourceAttributes: map[string]string{"container.image.tag": ver}}
 	}
 	spans := []chstore.SpanRow{
 		sp("a1", "payments", "1.5.0", 3), sp("a2", "payments", "1.4.2", 1), sp("a3", "payments", "1.4.2", 2),

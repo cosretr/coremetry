@@ -41,7 +41,7 @@ import type { AIToolset, EvalRunOptions, EvalThinking, EvalCaseResult, EvalCompa
 import { api } from '@/lib/api';
 import { FlashBox, humanize } from './shared';
 import {
-  activeRun, agentMetaLine, dailyEvalView, dailyPathView, pathPct, pathScoreView, toolCellText, caseBadgeLabel, caseReason, compareCandidates, compareGroups, compareSummary, evalHref, expectLines, failingCases,
+  activeRun, agentMetaLine, dailyEvalView, dailyPathView, pathPct, pathScoreView, toolCellText, caseBadgeLabel, caseReason, caseTierRoute, compareCandidates, compareGroups, compareSummary, evalHref, expectLines, failingCases,
   fmtAvg1, fmtDec2, fmtRunTime, fmtSec1, fmtSignedInt, fmtTokensK, isFinished, passDeltas, pickDefaultProfile, pickDefaultRunId,
   progressPct, progressText, routingHint, RUN_STATUS_VIEW, runStatusView, runToolsetView, selectionCaseCount, toggleSurface, toolsetLabel,
   trailRows, withEvalParams,
@@ -70,6 +70,7 @@ const SURFACE_COLS: ColumnDef<EvalSurfaceSummary>[] = [
 const CASE_COLS: ColumnDef<EvalCaseResult>[] = [
   { id: 'id',      label: 'Vaka',  sortValue: c => c.id, naturalDir: 'asc', mono: true, width: 320 },
   { id: 'surface', label: 'Yüzey', sortValue: c => c.surface, naturalDir: 'asc', width: 150 },
+  { id: 'tierRoute', label: 'Kademe · rota', sortValue: c => caseTierRoute(c), naturalDir: 'asc', mono: true, truncate: 'end', width: 200 },
   { id: 'reason',  label: 'Neden', sortValue: c => caseReason(c), naturalDir: 'asc', truncate: 'wrap', width: 360, flex: true },
 ];
 
@@ -282,6 +283,7 @@ export function AiEvalPanel() {
         </>
       );
       case 'surface': return c.surface;
+      case 'tierRoute': return shown(caseTierRoute(c));
       case 'reason': return shown(caseReason(c));
       default: return undefined;
     }

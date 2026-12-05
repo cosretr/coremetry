@@ -670,7 +670,7 @@ func getTraceAnalyzedTool(d Deps) mcp.Tool {
 			"When critical_path_top_external_wait is true, start the answer with the line `dış bağımlılık bekleme: <target> <self_on_path_ms>` — the time is spent waiting on an untraced downstream (DB, HTTP endpoint, broker), so the fix lives in that dependency, not in the calling service's code; when false, omit that prefix. " +
 			"NEVER add span durations or critical-path steps together: nested and parallel spans overlap in time, so sums overstate latency; quote wall_ms for the trace's duration. " +
 			"context[{service, env, cluster, namespace, pods, versions}] comes from resource attributes using the same keys ClickHouse derives its columns from " +
-			"(env = deployment.environment.name|deployment.environment, cluster = k8s.cluster.name|openshift.cluster.name|cluster, namespace = k8s.namespace.name, pod = k8s.pod.name else host.name, version = container image tag → service.version chain). " +
+			"(env = deployment.environment.name|deployment.environment, cluster = k8s.cluster.name|openshift.cluster.name|cluster, namespace = k8s.namespace.name, pod = k8s.pod.name else host.name, version = container image tag only). " +
 			"Span duration is NOT CPU time and there is no profiling data: method-level CPU/allocation cannot be inferred. " +
 			"`source` reports the read state (ok | empty | partial | truncated | timeout | unreachable …). When the Distributed read returns no spans the tool checks the trace_summary_5m stub: " +
 			"stub_reason=replica_miss (state partial — the stub exists inside raw retention but spans could not be read; or state ok with read_path=clickhouse_all_replicas when the spans were recovered from all replicas) or " +

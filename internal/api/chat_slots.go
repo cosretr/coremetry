@@ -16,7 +16,8 @@ package api
 //     Modelin yazdığı servis pod'un servisinden farklıysa doldurmaz. Servis ve
 //     ortam doldurması zaten vardı (chat_tool_scope.go); argFill açıkken bu üç
 //     araçta onların doldurması da sonucun warnings alanına yazılır.
-//   - NİYET yuvaları (http_status, severity, order, text, aile): sorudan
+//   - NİYET yuvaları (http_status, severity, order, text, aile; match,
+//     exclude, attr_key / attr_value — chat_detail_route.go): sorudan
 //     çıkar, istemin durum bloğuna YALNIZ ÖNERİ satırı olarak yazılır
 //     ("öneri: query_traces http_status=5xx"); argümana asla otomatik
 //     girmez. Öneri yalnız aracın şemasında o özellik (enum'sa o değer)
@@ -117,6 +118,12 @@ type chatSlots struct {
 	Order      string // oldest
 	Text       string // tırnak içindeki metin
 	Family     string // db_pool | jvm_threads
+	// Ayrıntı devri (chat_detail_route.go): kelime eşleşmesi, hariç tutulan
+	// sözcük, noktalı öznitelik anahtarı = değer. Hepsi deterministik.
+	Match     string // all_words | any_word ("hem A hem B kelimesi", "A ya da B kelimelerinden biri")
+	Exclude   string // "X geçen satırlar hariç"
+	AttrKey   string // "tenant.id değeri t-042"
+	AttrValue string
 }
 
 func (s chatSlots) empty() bool { return s == chatSlots{} }
@@ -268,6 +275,14 @@ func extractChatSlots(q string) chatSlots {
 			s.Severity = "error"
 		}
 	}
+	if m, txt := matchSlot(slotWords(norm)); m != "" {
+		s.Match = m
+		if s.Text == "" {
+			s.Text = txt
+		}
+	}
+	s.Exclude = excludeSlot(slotWords(norm))
+	s.AttrKey, s.AttrValue = attrSlot(q)
 	for _, f := range slotTable.families {
 		if tokenHasPrefix(toks, f.stems...) {
 			s.Family = f.family
@@ -312,6 +327,10 @@ func chatSlotLineTR(s chatSlots, has func(tool, prop, val string) bool) string {
 		{"query_logs", "severity", s.Severity},
 		{"query_logs", "order", s.Order},
 		{"query_logs", "text", s.Text},
+		{"query_logs", "match", s.Match},
+		{"query_logs", "exclude", s.Exclude},
+		{"query_traces", "attr_key", s.AttrKey},
+		{"query_traces", "attr_value", s.AttrValue},
 		{"query_metrics", "family", s.Family},
 	}
 	var order []string
@@ -321,7 +340,7 @@ func chatSlotLineTR(s chatSlots, has func(tool, prop, val string) bool) string {
 			continue
 		}
 		v := c.val
-		if c.prop == "text" {
+		if c.prop == "text" || c.prop == "exclude" || c.prop == "attr_value" {
 			v = fmt.Sprintf("%q", clipRunes(v, 60))
 		}
 		if _, ok := byTool[c.tool]; !ok {

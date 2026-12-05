@@ -352,8 +352,8 @@ func comparePeriodsPodsSQL(sc PeriodScope, cur, ref PeriodWindow, capS int) (str
 
 // comparePeriodsVersionsSQL — SAF: ham sürüm dağılımı (MV kapısı kapalıyken:
 // env/cluster/namespace/operation süzgeci ya da MV kapsamı yok). Sürüm
-// deploys.go'nun effectiveVersionExpr zinciri (image tag → service.version →
-// k8s/helm etiketleri; yer tutucular elenir). Pahalı ifade → en düşük tavan.
+// deploys.go'nun effectiveVersionExpr zinciri (yalnız imaj tag'i, v0.10.2564;
+// yer tutucular elenir). Pahalı ifade → en düşük tavan.
 func comparePeriodsVersionsSQL(sc PeriodScope, cur, ref PeriodWindow, capS int) (string, []any) {
 	with, args := periodWith("time", cur)
 	sw, sargs := periodScopeWhere(sc, true)
@@ -438,7 +438,7 @@ func comparePeriodsVersionsMVSQL(sc PeriodScope, cur, ref PeriodWindow, capS int
 	return with + `
 		SELECT period,
 		       'version'                               AS dim,
-		       version                                 AS value,
+		       image_tag                               AS value,
 		       countMerge(span_count_state)            AS c,
 		       count() OVER (PARTITION BY period)      AS distinct_n
 		FROM service_version_5m
@@ -611,7 +611,9 @@ func (s *Store) ReadComparePeriods(ctx context.Context, sc PeriodScope, cur, ref
 	// Sürüm: MV kapısı (kapsam + operasyonsuz + deployMVCovers) 5 dk
 	// ızgarasında; kapsama probu yalnız kapsam MV'de ifade edilebiliyorsa.
 	vcur, vref := periodGrid(rcur, periodBucket), periodGrid(rref, periodBucket)
-	versionsMV := periodScopeOnMV(sc) && sc.Operation == "" &&
+	// v0.10.2564 — sürüm = imaj tag'i: MV yolu image_tag kolonunu okur;
+	// kolon inmeden (göç) ham yol.
+	versionsMV := s.svImageTagReady.Load() && periodScopeOnMV(sc) && sc.Operation == "" &&
 		periodVersionsGate(sc, s.deployMVCovers(ctx, periodEarliest(vcur, vref)))
 	raw.VersionsSource = PeriodSourceSpans
 	if versionsMV {
@@ -962,11 +964,6 @@ func periodDelta(problem, reference float64, places int, noData bool) PeriodDelt
 var effectiveVersionKeys = []string{
 	"container.image.tag",
 	"k8s.container.image.tag",
-	"service.version",
-	"k8s.deployment.labels.app_kubernetes_io_version",
-	"k8s.pod.labels.app_kubernetes_io_version",
-	"k8s.deployment.labels.version",
-	"helm.chart.version",
 }
 
 // placeholderVersions — placeholderVersionList'in (deploys.go) Go ikizi; test

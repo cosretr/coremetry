@@ -619,6 +619,9 @@ func (s *Server) intentDispatch(ctx context.Context, emit func(string, any), rou
 			rangeS = 3600
 		}
 	}
+	if detailHandover(ctx, route) { // chat_detail_route.go — rota sorunun ayrıntısını karşılamıyor: araç döngüsüne
+		return false, false
+	}
 	handled, ok = s.runGuidedRoute(ctx, emit, route, rangeS, question, msgs, explain, ctxService, ctxOperation, "", anchorTo, chatLocationNamed(tzName, tzOffsetMin)) // v0.10.758
 	if handled {
 		s.noteChatContextRoute(ctx, route, rangeS, false) // v0.10.478 (F4-1)

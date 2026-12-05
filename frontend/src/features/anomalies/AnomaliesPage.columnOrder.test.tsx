@@ -147,9 +147,9 @@ describe('Exceptions kolon sırası (v0.10.2023)', () => {
     expect(bodyCells(el)[0].textContent).toContain('SocketTimeoutException');
     expect(bodyCells(el)[3].textContent).toContain('checkout');
     expect(JSON.parse(localStorage.getItem('exception-inbox-col-order') ?? 'null')?.[0]).toBe('type');
-    const menuBtn = table(el).querySelector('button[aria-label="Tablo seçenekleri"]') as HTMLButtonElement;
+    const menuBtn = table(el).querySelector('button[aria-label="Table options"]') as HTMLButtonElement;
     await act(async () => { menuBtn.click(); });
-    const reset = [...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent?.includes('Sütun sırasını sıfırla')) as HTMLElement;
+    const reset = [...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent?.includes('Reset column order')) as HTMLElement;
     expect(reset).toBeTruthy();
     await act(async () => { reset.click(); });
     await settle();

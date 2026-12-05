@@ -410,11 +410,11 @@ func renderEvidence(sb *strings.Builder, b EvidenceBundle) {
 			// v0.10.1054 — terfi Problem'i, düzenli yinelenen kaynak olay:
 			// deploy kanıt olarak KALIR ama ana şüpheli diye yazılmaz (sayfadaki
 			// hipotez bloğuyla çelişmesin).
-			fmt.Fprintf(sb, "- DEPLOY %s %s deployed %dm before onset — yinelenen anomali, deploy'dan önce de görülüyordu; ana şüpheli değil\n",
-				b.Deploy.Service, b.Deploy.Version, mins)
+			fmt.Fprintf(sb, "- DEPLOY %s deployed %dm before onset — yinelenen anomali, deploy'dan önce de görülüyordu; ana şüpheli değil\n",
+				deploySubject(b.Deploy.Service, b.Deploy.Version), mins)
 		} else {
-			fmt.Fprintf(sb, "- DEPLOY (prime 'what changed' suspect): %s %s deployed %dm before onset\n",
-				b.Deploy.Service, b.Deploy.Version, mins)
+			fmt.Fprintf(sb, "- DEPLOY (prime 'what changed' suspect): %s deployed %dm before onset\n",
+				deploySubject(b.Deploy.Service, b.Deploy.Version), mins)
 		}
 	}
 	if n := len(b.CoFiring); n > 0 {
@@ -500,4 +500,13 @@ func truncSampleRunes(s string, max int) string {
 		return string(r[:max]) + "…"
 	}
 	return s
+}
+
+// deploySubject — SAF (v0.10.2564): "servis tag" ya da tag bilinmiyorsa
+// yalnız servis — sürüm yalnız imaj tag'idir, başka dizgi yazılmaz.
+func deploySubject(service, version string) string {
+	if version == "" {
+		return service
+	}
+	return service + " " + version
 }

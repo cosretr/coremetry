@@ -243,11 +243,12 @@ describe('compare + metric kaynağı', () => {
     expect(shiftSeries(s, 500)).toEqual([{ groupKey: ['a'], points: [{ time: 1_500, value: 2 }, { time: 2_500, value: 3 }] }]);
     expect(shiftSeries(undefined, 5)).toEqual([]);
   });
-  it('metricRedSeries agg anahtarını okur; birim gecikmede yanıttan', () => {
+  it('metricRedSeries agg anahtarını okur; gecikme serisi her zaman ms (kaynak birimi s olsa da)', () => {
     const resp = { series: { p95: [{ groupKey: [], points: [{ time: 1, value: 9 }] }], rate: [] }, latencyUnitKnown: true, latencyUnit: 's' } as unknown as import('@/lib/types').ServiceMetricRED;
     expect(metricRedSeries(resp, 'p95').length).toBe(1);
     expect(metricRedSeries(resp, 'error_rate')).toEqual([]);
-    expect(metricRedUnit(resp, 'p95')).toBe('s');
+    // v0.10.2564 — sunucu seriyi ms'ye çevirir; kaynağın "s" birimi çizime geçmez (38 ms ≠ 38 sn).
+    expect(metricRedUnit(resp, 'p95')).toBe('ms');
     expect(metricRedUnit(resp, 'rate')).toBe('req/s');
     expect(metricRedUnit(undefined, 'p99')).toBe('ms');
   });

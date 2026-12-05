@@ -118,6 +118,13 @@ export function plainWhen(p: Pick<Problem, 'startedAt' | 'resolvedAt' | 'status'
   return tf(ongoing ? 'pd.plain.whenOn' : 'pd.plain.whenEnd', lang, vars);
 }
 
+/** SAF (v0.10.2564): manşet argümanı "1,234 ms" → 1234 (dilden bağımsız biçim: binlik virgül). */
+export function headMs(x: unknown): number {
+  if (typeof x !== 'string') return NaN;
+  const mm = /^\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*ms\s*$/.exec(x);
+  return mm ? Number(mm[1].replace(/,/g, '')) : NaN;
+}
+
 /** SAF: ML Problem'inin düz cümlesi (consumer lag · yanıt süresi); tanınmazsa null. */
 export function alertPlainWhat(p: PlainProblem, std: ProblemStandard | null | undefined, lang: Lang = 'tr', nowMs: number = Date.now()): PlainWhat | null {
   if (!std) return null;
@@ -149,11 +156,16 @@ export function alertPlainWhat(p: PlainProblem, std: ProblemStandard | null | un
     else tail = tf('pd.plain.memLeak.eta', lang, { lim: bytes(num(a.limB), lang), eta: duration(num(a.etaSec) * 1000, lang) });
     return { sentence: `${head} ${tail}`, when, nearZero: false, lag: false, signal: 'other' };
   }
-  // ML yanıt süresi (servis / uç nokta): sayılar Problem'in değer / normal çiftinden (ms).
+  // ML yanıt süresi (servis / uç nokta). v0.10.2564: sayılar MANŞETİN değer / normal çiftinden
+  // (başlıkla aynı değer, aynı ölçü; Problem Value'su tepe değeridir, başlık güncel 5 dk değeri);
+  // manşet argümanı okunamazsa Problem'in değer / normal çifti (ms).
   const m = RT_KEY.exec(k);
   if (m) {
-    const v = p.value, n = p.threshold;
-    if (!(p.metric ?? '').endsWith('_ms') || !Number.isFinite(v) || !Number.isFinite(n)) return null;
+    const hv = headMs(a.v), hn = headMs(a.n);
+    const fromHead = Number.isFinite(hv) && Number.isFinite(hn);
+    const v = fromHead ? hv : p.value, n = fromHead ? hn : p.threshold;
+    if (!fromHead && !(p.metric ?? '').endsWith('_ms')) return null;
+    if (!Number.isFinite(v) || !Number.isFinite(n)) return null;
     const slow = m[2] === 'Slow';
     const r = ratioShown(v, n);
     const vars = {

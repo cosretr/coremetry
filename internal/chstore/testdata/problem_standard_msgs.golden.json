@@ -1389,6 +1389,31 @@
  },
  {
   "field": "headline",
+  "tr": "svc-a: kural ihlali — Kural-5b",
+  "msg": {
+   "k": "h.rule",
+   "a": {
+    "name": "Kural-5b",
+    "sp": "svc-a: "
+   }
+  }
+ },
+ {
+  "field": "context",
+  "tr": "yakın deploy",
+  "msg": {
+   "k": "ctx.deployNoVer"
+  }
+ },
+ {
+  "field": "gate",
+  "tr": "yakın deploy",
+  "msg": {
+   "k": "gate.deployNoVer"
+  }
+ },
+ {
+  "field": "headline",
   "tr": "svc-a: kural ihlali — Çok uzun kural adı ğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğ…",
   "msg": {
    "k": "h.rule",

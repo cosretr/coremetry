@@ -429,9 +429,9 @@ func TestEvalReportsStatePath(t *testing.T) {
 	for _, want := range []string{
 		"- Cevaplayan yol: döngü-önce 2 · klasik 1 vaka — KARIŞIK koşu: sayılar iki yolun toplamıdır",
 		"| Yol (döngü-önce / klasik / karışık) |", "| 2 / 1 / 0 |",
-		"| Vaka | Profil | Yol | Sonuç |",
-		"| vaka-a | profil-hizli | döngü-önce | geçti |", "| vaka-b | profil-hizli | klasik | kaldı |",
-		"| vaka-c | profil-hizli | döngü-önce | atlandı |", "| tek-cagri | profil-hizli | — | geçti |",
+		"| Vaka | Profil | Yol | Kademe · rota | Sonuç |",
+		"| vaka-a | profil-hizli | döngü-önce | loop · loop_first | geçti |", "| vaka-b | profil-hizli | klasik | loop | kaldı |",
+		"| vaka-c | profil-hizli | döngü-önce | — | atlandı |", "| tek-cagri | profil-hizli | — | — | geçti |",
 		"döngü-önce yolda uygulanamaz: beklenen aracın karşılığı yok: resolve_business_code",
 	} {
 		if !strings.Contains(md, want) {

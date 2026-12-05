@@ -18,7 +18,7 @@ import (
 // Bugüne kadar cevaplanamıyordu: list_deploys SERVİS ister,
 // chstore.GetDeploysInWindow (deploys.go:1120) uçsuz/tool'suzdu, rollouts
 // katmanının MCP yüzeyi yoktu. Üç kaynak tek listede, her satır `source`
-// etiketli: inferred (span service.version geçişi, MV), event (operatör/
+// etiketli: inferred (span imaj tag geçişi, MV; v0.10.2564), event (operatör/
 // pipeline kaydı), rollout (K8s ReplicaSet, rollouts katmanı — bayrak
 // kapalıysa "unavailable" notu, satır yok).
 //
@@ -165,7 +165,7 @@ func listDeploymentsTool(d Deps) mcp.Tool {
 		ShortDescription: "Pencerede NE DEPLOY EDİLDİ (span + operatör olayı + K8s rollout, kaynak etiketli). 'Neden arttı' sorusunda hata penceresiyle çağır.",
 		WhenToUse:        "What was deployed or rolled out in a window, incl. K8s rollouts.",
 		WhenNot:          "Before/after impact of one deploy; use get_deploy_diff.",
-		Description: "List what changed in a time window: inferred deploys (service.version transitions), operator deploy events and Kubernetes rollouts, " +
+		Description: "List what changed in a time window: inferred deploys (container image tag changes; a service with no known image tag shows a version-less deploy), operator deploy events and Kubernetes rollouts, " +
 			"merged newest-first with a `source` tag. Narrow by cluster and/or namespace (rollouts carry them; inferred deploys do NOT, so a namespace-only " +
 			"question is answered from rollouts and the payload says so in `scope`/`notes`) or by exact service. This is the shortest path for " +
 			"'why did errors rise at 14:05' — call it with the same window as the trace/metric question and correlate by time; correlation is not causation, " +

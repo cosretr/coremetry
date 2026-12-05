@@ -188,9 +188,11 @@ export function metricRedSeries(resp: ServiceMetricRED | null | undefined, agg: 
   return resp?.series?.[agg] ?? [];
 }
 
-/** Metrik kaynağında gecikme birimi yanıttan (bilinmiyorsa AGG_UNIT). */
+/** /metric-red serilerinin çizim birimi. v0.10.2564 (operatör: 38 ms 38 sn çiziliyordu):
+ *  sunucu gecikme serilerini HER ZAMAN ms'ye çevirir (latencyScaleMs); `latencyUnit`
+ *  KAYNAK metriğin birimidir (Explore bağlantısı / not için), serinin birimi değil. */
 export function metricRedUnit(resp: ServiceMetricRED | null | undefined, agg: CosreChartSpec['agg']): string {
-  if ((agg === 'p50' || agg === 'p95' || agg === 'p99') && resp?.latencyUnitKnown && resp.latencyUnit) return resp.latencyUnit;
+  void resp;
   return AGG_UNIT[agg] ?? '';
 }
 

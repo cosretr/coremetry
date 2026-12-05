@@ -55,11 +55,11 @@ func IsPlaceholderVersion(v string) bool {
 
 // runningVersionKeys — v0.10.1044: "olay anında koşan sürüm"ün resource
 // attribute öncelik zinciri. frontend/src/lib/runningVersion.ts KEYS ile
-// BİREBİR ve chstore/deploys.go effectiveVersionExpr'in ilk üç halkasıyla
-// aynı sıra: image tag deployment gerçeğinin kendisi (tag değişimi ⇔
-// rollout), service.version filoda sabit kalabiliyor. Sıra
-// running_version_test.go'da iki kaynağa karşı pinli.
-var runningVersionKeys = []string{"container.image.tag", "k8s.container.image.tag", "service.version"}
+// BİREBİR ve chstore/deploys.go effectiveVersionExpr ile aynı sıra.
+// v0.10.2564 (operatör kuralı): sürüm YALNIZ konteyner imaj tag'idir —
+// service.version zincirden çıktı (JBoss'ta runtime sürümünü taşır).
+// Sıra running_version_test.go'da iki kaynağa karşı pinli.
+var runningVersionKeys = []string{"container.image.tag", "k8s.container.image.tag"}
 
 // RunningVersion — SAF: tek span'in resource attribute'larından koşan sürüm.
 // runningVersion.ts'in Go ikizi: zincirdeki ilk yer-tutucu-OLMAYAN değer;

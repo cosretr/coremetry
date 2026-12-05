@@ -94,7 +94,7 @@ describe('DataTableHead ⋯ menüsü — yer', () => {
     expect(ths[ths.length - 1].classList.contains('dt-menu-host')).toBe(true);
     expect(ths[ths.length - 1].querySelector('.dt-menu')).not.toBeNull();
     const btn = trigger(el);
-    expect(btn.getAttribute('aria-label')).toBe('Tablo seçenekleri');
+    expect(btn.getAttribute('aria-label')).toBe('Table options');
     expect(btn.getAttribute('aria-haspopup')).toBe('menu');
     expect(btn.getAttribute('aria-expanded')).toBe('false');
     expect(btn.tabIndex).toBe(0); // klavyeyle ulaşılır
@@ -125,15 +125,15 @@ describe('DataTableHead ⋯ menüsü — yer', () => {
   // v0.10.939 (tablo standardı S8) — ⋯ başlığın İÇİNDE; host th'ye ad
   // verilmezse columnheader adı içerikten hesaplanır ve tetiğin aria-label'ı
   // eklenir: ekran okuyucu son kolonu "N Tablo seçenekleri" diye okurdu.
-  it('host th\'nin erişilebilir adı kolon etiketi — "Tablo seçenekleri" içermez', () => {
+  it('host th\'nin erişilebilir adı kolon etiketi — "Table options" içermez', () => {
     const el = render(<Probe keyName="head-menu-name" />);
     const ths = [...el.querySelectorAll<HTMLElement>('thead th')];
     const host = ths[ths.length - 1];
     expect(host.classList.contains('dt-menu-host')).toBe(true);
     expect(accName(host)).toBe('N');
-    expect(accName(host)).not.toContain('Tablo seçenekleri');
+    expect(accName(host)).not.toContain('Table options');
     // Tetik kendi adıyla ayrı bir düğme olarak kalır.
-    expect(accName(trigger(el))).toBe('Tablo seçenekleri');
+    expect(accName(trigger(el))).toBe('Table options');
     // Host olmayan başlık dokunulmadı (ad içerikten).
     expect(ths[0].getAttribute('aria-label')).toBeNull();
   });
@@ -157,10 +157,10 @@ describe('DataTableHead ⋯ menüsü — davranış', () => {
     expect(last!.sort).toEqual(sortBefore);
     expect(trigger(el).getAttribute('aria-expanded')).toBe('true');
     const m = menu()!;
-    expect(m.getAttribute('aria-label')).toBe('Tablo seçenekleri');
+    expect(m.getAttribute('aria-label')).toBe('Table options');
     expect(trigger(el).getAttribute('aria-controls')).toBe(m.id);
     const items = [...m.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    expect(items.map(i => i.textContent)).toEqual(['Kolonları sıfırla']);
+    expect(items.map(i => i.textContent)).toEqual(['Reset columns']);
     expect(document.activeElement).toBe(items[0]); // açılışta ilk öğe odakta
     act(() => { items[0].click(); });
     expect(last!.colWidths).toEqual({});
@@ -223,7 +223,7 @@ describe('DataTableHead ⋯ menüsü — davranış', () => {
     expect(Object.keys(last!.colWidths)).toEqual([]);
     act(() => { trigger(el).click(); });
     const item = menu()!.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
-    expect(item.textContent).toBe('Kolonları sıfırla');
+    expect(item.textContent).toBe('Reset columns');
     // aria-disabled: öğe odak alır ve okunur, ama tık bir şey yapmaz.
     expect(item.getAttribute('aria-disabled')).toBe('true');
     expect(item.disabled).toBe(false);

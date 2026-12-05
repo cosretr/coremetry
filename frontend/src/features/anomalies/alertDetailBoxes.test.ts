@@ -1,7 +1,7 @@
 // alertDetailBoxes — v0.10.2127 (Problems sadeleştirme S7). Dört kutunun
 // metni deterministik; alan yoksa kutu gizli (null), uydurma dolgu yok.
 import { describe, it, expect } from 'vitest';
-import { alertWhatText, alertWhoText, alertCause, ratioShown, detailPrioText, detailMeasureLine, alertPlainWhat, alertWhatPlainText } from './alertDetailBoxes';
+import { alertWhatText, alertWhoText, alertCause, ratioShown, detailPrioText, detailMeasureLine, alertPlainWhat, alertWhatPlainText, headMs } from './alertDetailBoxes';
 import type { Problem, ProblemStandard } from '@/lib/types';
 
 const base = {
@@ -150,6 +150,33 @@ describe('alertPlainWhat — diğer istek türleri (v0.10.2512)', () => {
   it('OOM / exception: düz cümle yok (değer çifti yok)', () => {
     expect(alertPlainWhat(p, mk('h.mlOom', { wl: 'w', n: 2 }), 'en')).toBeNull();
     expect(alertPlainWhat(p, mk('h.ex.generic', { sp: 'a: ', t: 'NPE' }), 'en')).toBeNull();
+  });
+});
+
+// v0.10.2564 — "Ne oluyor" cümlesi başlıkla AYNI değeri ve ölçüyü söyler: Problem Value'su tepe
+// değeridir (yalnız yükselir), başlık güncel 5 dk değeri; sayı manşetten okunur.
+describe('alertPlainWhat — yanıt süresi başlıkla aynı (v0.10.2564)', () => {
+  const mk = (k: string, a: Record<string, unknown>) => std({ subject: 'checkout', headlineMsg: { k, a }, since: { startedAt: 0, durationSec: 300, ongoing: true } } as never);
+  const peak = { metric: 'p50_ms', value: 2400, threshold: 61, startedAt: 0, status: 'open' } as never;
+  it('değer başlıktan (tepe değil), ölçü başlıktan', () => {
+    const r = alertPlainWhat(peak, mk('h.mlRtMed', { svc: 'checkout', n: '61 ms', v: '1,250 ms', x: '20.5' }), 'en');
+    expect(r?.sentence).toContain('1.25 s');
+    expect(r?.sentence).toContain('61 ms');
+    expect(r?.sentence).not.toContain('2.4 s');
+    expect(r?.stat).toBe('p50');
+    const slow = alertPlainWhat(peak, mk('h.mlRtSlow', { svc: 'checkout', n: '90 ms', v: '1,500 ms', x: '16.7' }), 'en');
+    expect(slow?.stat).toBe('p90');
+    expect(slow?.normalMs).toBe(90);
+  });
+  it('manşet argümanı okunamazsa Problem değeri', () => {
+    const r = alertPlainWhat(peak, mk('h.mlRtMed', { svc: 'checkout' }), 'en');
+    expect(r?.sentence).toContain('2.4 s');
+  });
+  it('headMs biçimleri', () => {
+    expect(headMs('1,250 ms')).toBe(1250);
+    expect(headMs('61 ms')).toBe(61);
+    expect(headMs('x')).toBeNaN();
+    expect(headMs(5)).toBeNaN();
   });
 });
 

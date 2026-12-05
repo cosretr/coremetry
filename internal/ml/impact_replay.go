@@ -308,7 +308,7 @@ func replaySubjectRun(det string, sp replaySpec, s replaySubject, from, to int64
 				b = rtBaseOf(s.values[0].samples(dates, h), s.values[1].samples(dates, h))
 				rtMemo[key] = b
 			}
-			v := rtDecide(ws, b, minN, open)
+			v := rtDecide(ws, [2]impactPool{replayPool(ws[0]), replayPool(ws[1])}, b, minN, open)
 			d := replayDecision{emit: v.Emit, fire: v.Fire, baseShort: !b.ready(minN), onset: -1}
 			if v.Lead >= 0 {
 				m := v.M[v.Lead]
@@ -575,4 +575,23 @@ func replayTotals(eps []ImpactReplayEpisode) ImpactReplayTotals {
 		t.MedianSec = int64(math.Round(med))
 	}
 	return t
+}
+
+// replayPool — SAF (v0.10.2564): geri oynatmada havuz yüzdeliğinin
+// YAKLAŞIĞI. Canlı kural bir dakikalık bucket vektörlerini toplar; oynatma
+// bucket saklamaz, örnekleri zaten 5 dakikalık kova yüzdelikleridir (kova
+// içi havuz). Pencere en çok iki kovaya düşer → yük ağırlıklı ortalama.
+func replayPool(ws []impactSample) impactPool {
+	var sum, w float64
+	for _, x := range ws {
+		if !x.OK || math.IsNaN(x.Value) {
+			continue
+		}
+		l := math.Max(x.Load, 1)
+		sum, w = sum+x.Value*l, w+l
+	}
+	if w == 0 {
+		return impactPool{}
+	}
+	return impactPool{Value: sum / w, Calls: w, OK: true}
 }

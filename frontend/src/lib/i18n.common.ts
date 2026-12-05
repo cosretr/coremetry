@@ -209,7 +209,7 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.next.rootCause': 'Inspect the spread in the root cause panel',
   'std.m.next.rule': 'Open rule details',
   'std.m.next.anomaly': 'Open anomaly details',
-  'std.m.ctx.deploy': 'recent deploy: {name}', 'std.m.ctx.holiday': 'calendar: holiday', 'std.m.ctx.halfDay': 'calendar: half day',
+  'std.m.ctx.deploy': 'recent deploy: {name}', 'std.m.ctx.deployNoVer': 'recent deploy', 'std.m.ctx.holiday': 'calendar: holiday', 'std.m.ctx.halfDay': 'calendar: half day',
   'std.m.ctx.monthEnd': 'calendar: month end', 'std.m.ctx.batch': 'batch service', 'std.m.ctx.episode': 'repeat #{n}',
   'std.m.gate.occBelow': 'occurrences below the floor', 'std.m.gate.baseBelow': 'reference traffic below the floor',
   'std.m.gate.callsBelow': 'calls in 5 min below the floor', 'std.m.gate.trafficUnread': 'traffic not read',
@@ -217,7 +217,7 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.gate.dwellFail': 'not sustained', 'std.m.gate.dwellUnknown': 'sustain unknown',
   'std.m.gate.vmHold': 'VictoriaMetrics did not decide this round', 'std.m.gate.vmSpan': 'measured from spans (VM not used)',
   'std.m.gate.relUnknown': 'relation could not be verified', 'std.m.gate.relFail': 'claimed relation not in topology',
-  'std.m.gate.deploy': 'recent deploy: {name}', 'std.m.gate.calendar': 'special day: {cal}', 'std.m.gate.batch': 'batch service',
+  'std.m.gate.deploy': 'recent deploy: {name}', 'std.m.gate.deployNoVer': 'recent deploy', 'std.m.gate.calendar': 'special day: {cal}', 'std.m.gate.batch': 'batch service',
   'std.m.cal.holiday': 'holiday', 'std.m.cal.half-day': 'half day', 'std.m.cal.month-end-like': 'month end',
   // v0.10.2300 (sunucu metinleri S3) — öncelik gerekçesi anahtarları (Go chstore
   // computePriorityMsg / IncidentPriorityMsg, api exceptionPriorityAtMsg /
@@ -234,6 +234,12 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.prio.memLeakSoon': 'memory reaches the limit in about {etaSec} at this rate ({usedPct} used)',
   'std.m.prio.memLeakFull': '{usedPct} of the memory limit used and still rising',
   'std.m.prio.memLeak': 'memory rising steadily: {usedPct} of the limit used, about {etaSec} to the limit',
+  // v0.10.2564 — ML service latency row (D6): P1 needs ≥ 2× normal AND ≥ +300 ms AND (when known) ≥ 30 calls / 5 min
+  'std.m.prio.latRatio': 'latency {ratio}x normal (P1 needs at least {thr}x and +300 ms)',
+  'std.m.prio.latDelta': 'latency only +{d} ms above normal (P1 needs at least +300 ms)',
+  'std.m.prio.latCalls': 'only {n} calls in the last 5 minutes (P1 needs at least 30)',
+  'std.m.prio.latP1': 'latency {ratio}x normal and +{d} ms above it',
+  'std.m.prio.latP1Calls': 'latency {ratio}x normal, +{d} ms above it, {n} calls in the last 5 minutes',
   'std.m.imp.memLeak': 'memory at {usedPct} of the limit, about {etaSec} to the limit',
   'std.m.prio.stale': 'critical open {h}h', 'std.m.prio.critical': 'critical', 'std.m.prio.warnSteady': 'warning steady',
   'std.m.prio.inc.declared': 'Declared incident', 'std.m.prio.inc.critical': 'Declared incident, critical',

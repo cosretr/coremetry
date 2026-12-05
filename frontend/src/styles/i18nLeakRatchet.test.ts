@@ -187,8 +187,8 @@ describe('topbarTitleRatchet (denetim M10, hedef 0)', () => {
 // TR 948 + EN 1562; Topbar sabit başlık ürün 53 + yönetim 9. (Denetimin 2103/1138
 // TR/EN ayrımı dosya toplamlarıyla tutuyor ama dil sınıfı ters düşmüş — ör.
 // PanelEditor 93'ün ~85'i İngilizce; bu test sınıfı yeniden ölçtü.)
-const TOTAL_TR = 819; // v0.10.2486 dilim 2: 954 → 825; v0.10.2498 Healthcheck düğmesi 825 → 824; v0.10.2529 CoSRE Not/Düzelt 824 → 819
-const TOTAL_EN = 1787; // v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
+const TOTAL_TR = 817; // v0.10.2564 HeadMenu + Inbox çipleri 819 → 817; v0.10.2486 dilim 2: 954 → 825; v0.10.2498 Healthcheck düğmesi 825 → 824; v0.10.2529 CoSRE Not/Düzelt 824 → 819
+const TOTAL_EN = 1784; // v0.10.2564 HeadMenu + Inbox çipleri + deploy sürümü 1787 → 1784; v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
 const TOTAL_ADMIN_TR = 963; // + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı (yönetim ekranı çevrilmez); + 2 = v0.10.2498 Ayarlar › Branding "yeni görünüm" kutusu (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 948 + 8 = aynı sürümdeki gölge kuralı ayar ekranı (Settings › ML, yönetim ekranı çevrilmez); + 3 = v0.10.2493 Settings › AI SRE errorDetailRead / shadowVerdict anahtarları; + 1 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi
 const TOTAL_ADMIN_EN = 1572; // + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı yer tutucusu (yönetim ekranı çevrilmez); + 1 = v0.10.2539 Ayarlar › Kod entegrasyonu kayıtlı PAT göster / kopyala (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 1562 + 6 = aynı sürümdeki gölge kuralı ayar ekranı; + 2 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi (yer tutucu ad)
 const TOTAL_TOPBAR_ADMIN = 9; // hedef dışı (Settings 2, System 1, Users 2, settings/UserDetail 4)
@@ -349,7 +349,6 @@ const CEIL: Record<string, number> = {
   'components/ui/DataTable/BulkBar.tsx': 2,
   'components/ui/DataTable/DataTable.tsx': 5,
   'components/ui/DataTable/DataTableCell.tsx': 1,
-  'components/ui/DataTable/HeadMenu.tsx': 2,
   'components/ui/Drawer.tsx': 3,
   'components/ui/EnterHint.tsx': 1,
   'components/ui/Modal.tsx': 1,
@@ -358,7 +357,7 @@ const CEIL: Record<string, number> = {
   'components/ui/SearchField.tsx': 1,
   'components/viz/TimeSeriesPanel.tsx': 9,
   'features/anomalies/AnomaliesPage.tsx': 27,
-  'features/anomalies/AnomalyDetailDrawer.tsx': 5,
+  'features/anomalies/AnomalyDetailDrawer.tsx': 4,
   'features/anomalies/AnomalyEventDetail.tsx': 4,
   'features/anomalies/AnomalyStreamsPage.tsx': 1,
   'features/anomalies/AnomalyWindowTable.tsx': 3,
@@ -460,7 +459,7 @@ const CEIL: Record<string, number> = {
   'pages/explore/SplitByPicker.tsx': 2,
   'pages/explore/TracesResult.tsx': 6,
   'pages/explore/VizRail.tsx': 1,
-  'pages/inbox/InboxCells.tsx': 3,
+  'pages/inbox/InboxCells.tsx': 1,
   'pages/inbox/ProblemSignals.tsx': 2,
   'pages/login/LoginPage.tsx': 2,
   'pages/logs/LogsActionsMenus.tsx': 9,

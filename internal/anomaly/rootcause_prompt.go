@@ -65,8 +65,12 @@ func HypothesisPromptBlockTR(h *chstore.RootCauseHypothesis) string {
 
 	// Deploy correlation — the "what changed" signal the fuser weighted.
 	if h.RecentDeploy != nil {
-		fmt.Fprintf(&sb, "- Deploy korelasyonu: %s, problem açılmadan %s önce\n",
-			h.RecentDeploy.Version, fmtAgeTR(h.RecentDeploy.AgeSeconds))
+		// v0.10.2564 — sürüm = imaj tag'i; tag'siz deploy sürümsüz yazılır.
+		if v := h.RecentDeploy.Version; v != "" {
+			fmt.Fprintf(&sb, "- Deploy korelasyonu: %s, problem açılmadan %s önce\n", v, fmtAgeTR(h.RecentDeploy.AgeSeconds))
+		} else {
+			fmt.Fprintf(&sb, "- Deploy korelasyonu: deploy (sürüm bilinmiyor), problem açılmadan %s önce\n", fmtAgeTR(h.RecentDeploy.AgeSeconds))
+		}
 		// v0.9.1206 (Faz 6.2) — yapısal önce/sonra RED. Impact hipotezde
 		// v0.9.1059'dan beri saklıydı ama bu blok yalnız sürüm+yaş
 		// basıyordu; ölçüm tek cümlelik Reason'ın içinde kayboluyordu.

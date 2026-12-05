@@ -30,9 +30,11 @@ func TestSampleRunningVersionMatchesDevops(t *testing.T) {
 	}{
 		{"image tag service.version'ı ezer", map[string]string{"container.image.tag": "release.20261002.1", "service.version": "1.4.2"}, "release.20261002.1"},
 		{"k8s image tag ikinci", map[string]string{"k8s.container.image.tag": "release.20261002.2", "service.version": "1.4.2"}, "release.20261002.2"},
-		{"yer tutucu tag atlanır", map[string]string{"container.image.tag": "latest", "service.version": "1.4.2"}, "1.4.2"},
-		{"SNAPSHOT atlanır", map[string]string{"container.image.tag": "2.0.0-SNAPSHOT", "service.version": "1.4.2"}, "1.4.2"},
-		{"boşluk kırpılır", map[string]string{"service.version": " 1.4.2 "}, "1.4.2"},
+		// v0.10.2564 — sürüm YALNIZ imaj tag'i: service.version asla sürüm değil.
+		{"yer tutucu tag atlanır, service.version sürüm değil", map[string]string{"container.image.tag": "latest", "service.version": "1.4.2"}, ""},
+		{"SNAPSHOT atlanır", map[string]string{"container.image.tag": "2.0.0-SNAPSHOT", "k8s.container.image.tag": "1.4.2"}, "1.4.2"},
+		{"boşluk kırpılır", map[string]string{"container.image.tag": " 1.4.2 "}, "1.4.2"},
+		{"yalnız service.version → sürüm yok", map[string]string{"service.version": "2.1.6.Final-redhat-00001"}, ""},
 		{"zincir dışı anahtar sayılmaz", map[string]string{"helm.chart.version": "9.9.9", "k8s.pod.name": "card-service-7f9c"}, ""},
 		{"yalnız yer tutucu", map[string]string{"service.version": "master"}, ""},
 		{"attribute yok", nil, ""},
@@ -69,8 +71,7 @@ func TestSampleVersionKeysMatchDevopsChain(t *testing.T) {
 		t.Errorf("örnek anahtarları devops zincirinden ayrıştı: chstore %v, devops %v", exSampleVersionKeys, chain)
 	}
 	want := "res_values[indexOf(res_keys, 'container.image.tag')], " +
-		"res_values[indexOf(res_keys, 'k8s.container.image.tag')], " +
-		"res_values[indexOf(res_keys, 'service.version')]"
+		"res_values[indexOf(res_keys, 'k8s.container.image.tag')]"
 	if got := exSampleVersionCols(); got != want {
 		t.Errorf("SELECT ifadeleri:\n got %s\nwant %s", got, want)
 	}

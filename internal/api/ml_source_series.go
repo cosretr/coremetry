@@ -206,6 +206,27 @@ func (s *Server) getMLSourceSeries(w http.ResponseWriter, r *http.Request) {
 				Family: family, SvcLabel: svcL, RouteLabel: routeL, StatusLabel: statusL, BucketSec: cfg.BucketSec, SlowSec: cfg.SlowRequestSec},
 				from, to, step), nil
 		}
+		// v0.10.2564 — servis yanıt süresi: dedektörün kendi 1 dk serisi (aile + etiket kanıttan).
+		if det == "svc_response_time" {
+			if !vmOK {
+				return withReason(out, srcGapNoVM), nil
+			}
+			sq, ok := ml.SvcRTSourceQuery(family, svcL, svc, code)
+			if !ok {
+				return withReason(out, srcGapNoExpr), nil
+			}
+			out.Query, out.Labels = sq, "event"
+			cctx, cancel := context.WithTimeout(ctx, mlSourceSeriesTimeout)
+			defer cancel()
+			res, err := rd.QueryPromQLRange(cctx, sq.Expr, from, to, step, anomalyLogChartMaxBuckets+1)
+			if err != nil {
+				return withFailure(out, err), nil
+			}
+			if res != nil {
+				out.Series = res
+			}
+			return withReason(out, ""), nil
+		}
 		svcLabel := ""
 		if vmOK {
 			svcLabel = rd.MetricLabelMap().Normalized().Service

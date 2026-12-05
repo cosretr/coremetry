@@ -113,7 +113,7 @@ export function AnomalyDetailDrawer({ event, onClose }: {
               background: 'color-mix(in srgb, var(--warn) 10%, transparent)',
               border: '1px solid color-mix(in srgb, var(--warn) 35%, transparent)',
             }}>
-              ⬇ Deploy <b className="mono">{event.recentDeploy.version}</b> landed{' '}
+              ⬇ Deploy{event.recentDeploy.version && <> <b className="mono">{event.recentDeploy.version}</b></>} landed{' '}
               <b>{Math.max(1, Math.round(event.recentDeploy.ageSeconds / 60))}m before</b> the spike
               ({tsLong(event.recentDeploy.timeUnixNs)}) — likely-cause window ≤ 5m.
             </div>

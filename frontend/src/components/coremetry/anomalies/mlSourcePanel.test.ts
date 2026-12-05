@@ -71,6 +71,11 @@ describe('sourcePanelFor', () => {
     expect(sourcePanelFor(ev('svc_breadth', 'trace', ''))).toEqual({ kind: 'service-red', service: 'orders-consumer', agg: 'p99', label: 'p99 yanıt süresi' });
     // v0.10.2385 — servis yanıt süresi (etki olayı I4): aynı Overview p99 serisi.
     expect(sourcePanelFor(ev('svc_response_time', 'trace', ''))).toEqual({ kind: 'service-red', service: 'orders-consumer', agg: 'p99', label: 'p99 yanıt süresi' });
+    // v0.10.2564 — kanıtta aile + etiket varsa dedektörün kendi serisi (olayın ölçüsü).
+    const rt = (measure: string) => ({ ...ev('svc_response_time', 'trace', ''), evidence: JSON.stringify({ redFamily: 'http', svcLabel: 'service_name', measure }) });
+    expect(sourcePanelFor(rt('svc_p50'))).toEqual({ kind: 'metric', detector: 'svc_response_time', service: 'orders-consumer', code: 'svc_p50', cluster: '',
+      family: 'http', labels: { svc: 'service_name', route: '' } });
+    expect(sourcePanelFor(rt('svc_p90'))).toMatchObject({ kind: 'metric', code: 'svc_p90' });
     // v0.10.2128 (S8) — hacim sıçraması anlık görüntü yazmaz: istek hızı serisi, kayıtlı görüntü değil.
     expect(sourcePanelFor(ev('svc_volume_spike', 'trace', ''))).toEqual({ kind: 'service-red', service: 'orders-consumer', agg: 'rate', label: 'istek hızı' });
     expect(sourcePanelFor({ ...ev('svc_volume_spike', 'trace', ''), service: '' }).kind).toBe('snapshot');

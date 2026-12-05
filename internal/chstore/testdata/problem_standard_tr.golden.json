@@ -914,6 +914,26 @@
   ]
  },
  {
+  "name": "rule-deploy-notag",
+  "kind": "rule.user",
+  "headline": "svc-a: kural ihlali — Kural-5b",
+  "impact": "değer 1 (eşik 1)",
+  "evidence": "Kural eşiği aşıldı.",
+  "next": "Kural ayrıntısını aç",
+  "context": [
+   "yakın deploy"
+  ],
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme unknown sürdürme bilinmiyor",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy context yakın deploy",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
   "name": "rule-long-clip",
   "kind": "rule.user",
   "headline": "svc-a: kural ihlali — Çok uzun kural adı ğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğ…",

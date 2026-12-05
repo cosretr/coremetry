@@ -196,7 +196,9 @@ func ParseRequestSplit(desc string) (StdRequestSplit, bool) {
 
 // StripRequestSplit — SAF: açıklamadan işaret cümlesini atar (manşet: ML
 // Problem'inin manşeti açıklamanın kendisidir; sayılar Etki'de söylenir).
+// v0.10.2564: yanıt süresi yük işareti de (ml_latency_priority.go).
 func StripRequestSplit(desc string) string {
+	desc = stripMLRTLoad(desc)
 	loc := requestSplitRe.FindStringIndex(desc)
 	if loc == nil {
 		return desc

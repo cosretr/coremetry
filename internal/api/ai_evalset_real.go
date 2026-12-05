@@ -323,6 +323,9 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 			fmt.Fprintf(&b, "  - %s: %s\n", evalMdCell(ss.Surface), line)
 		}
 	}
+	if line := evalTierRouteBreakdown(cases); line != "" { // klasik yolu kademe · rotaya aç
+		fmt.Fprintf(&b, "- Klasik yol, kademe · rota: %s\n", evalMdCell(line))
+	}
 	b.WriteString("\n")
 
 	byProfile := map[string]*evalReportAgg{}
@@ -353,7 +356,7 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 	for _, c := range baseCases {
 		baseBy[c.ID+"\x00"+c.ProfileID] = c
 	}
-	b.WriteString("\n## Vakalar\n\n| Vaka | Profil | Yol | Sonuç | Rota | Araç | Doğrulayıcı | Alıntı | Gecikme | Token | Düşünme | Gerekçe |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("\n## Vakalar\n\n| Vaka | Profil | Yol | Kademe · rota | Sonuç | Rota | Araç | Doğrulayıcı | Alıntı | Gecikme | Token | Düşünme | Gerekçe |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for i, c := range cases {
 		m := metrics[i]
 		res := "geçti"
@@ -367,7 +370,7 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 		if c.Skipped {
 			reason = c.SkipReason
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %.1f s | %d | %s | %s |\n", evalMdCell(c.ID), evalMdCell(c.ProfileID), evalPathLabel(evalCasePath(c)), res,
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %.1f s | %d | %s | %s |\n", evalMdCell(c.ID), evalMdCell(c.ProfileID), evalPathLabel(evalCasePath(c)), evalMdCell(evalTierRouteCell(c)), res,
 			evalYesNo(m.RouteOK), evalYesNo(m.ToolsOK), evalYesNo(m.VerifyOK), evalYesNo(m.QuoteOK),
 			float64(m.LatencyMs)/1000, m.Tokens, evalMdCell(m.Thinking), evalMdCell(reason))
 	}
@@ -394,6 +397,7 @@ func evalRunReport(run evalRunSummary, cases []evalCaseResult, base *evalRunSumm
 	}
 	b.WriteString("\nTanımlar: Rota = beklenen kademe/rota (expectTier / expectRoute) tuttu; Araç = araç beklentisi (anyOfTools, expectedTools, forbiddenTools, requireEvidence) tuttu; Doğrulayıcı = gölge doğrulama uyuşmazlığı 0; Alıntı = tırnak içi metin kanıtta birebir geçti; \"—\" = ölçülmedi. Düşünme = turun anlatım yüzeyi ve koşu anındaki kipi. Atlanan vaka (altyapı hatası, bağlanacak servis yok, beklenen aracın o yolda karşılığı yok) puanlanmaz. " +
 		"Yol = vakayı cevaplayan sohbet yolu: döngü-önce = döngü-önce döngüsü (rota loop_first), klasik = guided, niyet, klasik döngü ve döngünün önündeki kademeler, karışık = konuşmanın turları iki yoldan; \"—\" = sohbet yolu koşmadı. " +
+		"Kademe · rota = cevaplayan kademe ve rota (ajan izi ya da konuşma turları; çok turlu vakada tekil değerler sırayla, \"—\" = sohbet yolu koşmadı ya da eski koşu kaydetmedi). " +
 		"Döngü-önce vakada klasik araç beklentisi eşleme tablosundaki karşılığıyla karşılanır (ai_evalset_lfmap.go); çağrı sayısı tavanı ve metin kapıları iki yolda aynıdır. Oy / geri bildirim girdi değildir.\n")
 	return b.String()
 }

@@ -73,8 +73,8 @@ func (s *Server) buildRunbookExplain(ctx context.Context, id string) (explainBui
 		p.Service, p.Metric, p.Value, problemMetricUnitTR(p.Metric), p.Threshold, problemMetricUnitTR(p.Metric), p.Severity, p.RuleName, p.Description)
 	if p.RecentDeploy != nil {
 		fmt.Fprintf(&sb,
-			"\nRecent deploy: service.version=%q first seen %d seconds before this problem opened — strong signal that step 1 should be \"check / roll back this deploy\".\n",
-			p.RecentDeploy.Version, p.RecentDeploy.AgeSeconds)
+			"\nRecent deploy%s first seen %d seconds before this problem opened — strong signal that step 1 should be \"check / roll back this deploy\".\n",
+			deployImageClause(p.RecentDeploy.Version), p.RecentDeploy.AgeSeconds)
 	}
 
 	if len(similar) > 0 {

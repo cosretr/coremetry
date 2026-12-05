@@ -160,7 +160,7 @@ func decideSvcShadow(kept []chstore.MLEvent, open map[string]bool, groups []deci
 			v, th := svcValueThreshold(e)
 			// v0.10.2476: ölçü + cümle de (OOM önceliği kendi dalında, manşetten)
 			p, why, whyMsg := chstore.PreviewProblemPriorityMsg(chstore.Problem{RuleID: rule, Severity: "critical", Service: svc, Value: v, Threshold: th,
-				Metric: svcMetric(e), Description: svcEventSentence(e), Status: "open", StartedAt: evs[0].StartedAt}, now.UnixNano(), prio)
+				Metric: svcMetric(e), Description: svcEventSentence(e) + rtLoadTail(e), Status: "open", StartedAt: evs[0].StartedAt}, now.UnixNano(), prio)
 			if prioRank[p] > prioRank[best] {
 				best, bestReason, bestMsg, bestV, bestT = p, why, whyMsg, v, th
 			}
@@ -240,6 +240,41 @@ type svcProblemIn struct {
 	StartedAt        int64
 	Desc             string
 	Events           []string // kararın olay kimlikleri (Live işareti)
+	// RTAlt — v0.10.2564: lider yanıt süresi olayının DİĞER ölçüsü de açık
+	// tutma koşulunu sağlıyorsa (hold) o ölçünün değer / taban / cümlesi
+	// (anahtar Metric: p50_ms | p90_ms). Açık satırın ölçüsü farklıysa manşet,
+	// değer ve ölçü satırın ölçüsünde kalır (svcAlignLatencyMeasure).
+	RTAlt map[string]svcRTAlt
+	// measureSwitch — svcAlignLatencyMeasure: satırın ölçüsü artık tutmuyor →
+	// değer / ölçü bu girdiye geçer (oran düşük olsa da).
+	measureSwitch bool
+}
+
+// svcRTAlt — bir yanıt süresi ölçüsünün Problem girdisi.
+type svcRTAlt struct {
+	Value, Threshold float64
+	Desc             string
+}
+
+// isLatencyMetric — SAF: ML servis gecikme ölçüsü mü.
+func isLatencyMetric(m string) bool { return m == "p50_ms" || m == "p90_ms" }
+
+// svcAlignLatencyMeasure — SAF (v0.10.2564): açık servis satırının gecikme
+// ölçüsü (q.Metric) bu tikin lider ölçüsünden farklıysa: satırın ölçüsü hâlâ
+// tutuyorsa (RTAlt) girdi o ölçüye çevrilir — Value / Metric / manşet aynı
+// ölçüyü söyler, Value yalnız aynı ölçü içinde yükselir; tutmuyorsa girdi
+// ölçüyü değiştirir (measureSwitch; manşetin ölçüsü ile değerin ölçüsü
+// ayrışmasın — değer düşebilir).
+func svcAlignLatencyMeasure(q chstore.Problem, in svcProblemIn) svcProblemIn {
+	if !chstore.IsMLSvcProblem(q.RuleID) || !isLatencyMetric(q.Metric) || !isLatencyMetric(in.Metric) || q.Metric == in.Metric {
+		return in
+	}
+	if a, ok := in.RTAlt[q.Metric]; ok {
+		in.Value, in.Threshold, in.Metric, in.Desc = a.Value, a.Threshold, q.Metric, a.Desc
+		return in
+	}
+	in.measureSwitch = true
+	return in
 }
 
 // svcEventSentence — SAF: Problem detayındaki düz cümle (spec Karar 5).
@@ -389,10 +424,64 @@ func svcProblemInputs(kept []chstore.MLEvent, ds map[string]SvcShadow) []svcProb
 			}
 			in.Events = append(in.Events, e.ID)
 		}
-		in.Desc = withSourceMarker(strings.Join(parts, " "), lead) // v0.10.2383
+		in.Desc = withSourceMarker(strings.Join(parts, " ")+rtLoadTail(lead), lead) // v0.10.2383
+		if lead.Detector == detSvcResponseTime {
+			in.RTAlt = svcRTAlts(lead, parts)
+		}
 		out = append(out, in)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Service < out[j].Service })
+	return out
+}
+
+// rtLoadTail — SAF (v0.10.2564): yanıt süresi olayında açıklamaya eklenen yük
+// işareti (" Son 5 dakikada N istek."; öncelik ve D6 tabanı geri okur). Başka
+// olay / kanıtta sayı yoksa "".
+func rtLoadTail(e chstore.MLEvent) string {
+	if e.Detector != detSvcResponseTime {
+		return ""
+	}
+	c, ok := evidenceMap(e.Evidence)["calls5m"].(float64)
+	if !ok {
+		return ""
+	}
+	if s := chstore.MLRTLoadSentence(c); s != "" {
+		return " " + s
+	}
+	return ""
+}
+
+// svcRTAlts — SAF (v0.10.2564): lider yanıt süresi olayının LİDER OLMAYAN,
+// açık tutma koşulunu sağlayan (kanıt hold) ölçüsünün girdisi. parts =
+// Problem cümleleri; liderin cümlesi o ölçünün cümlesiyle değiştirilir.
+func svcRTAlts(lead chstore.MLEvent, parts []string) map[string]svcRTAlt {
+	ev := evidenceMap(lead.Evidence)
+	own := svcEventSentence(lead)
+	out := map[string]svcRTAlt{}
+	for i, m := range rtMeasures {
+		if i == rtMeasureOfPart(rtMeasureOfEvent(lead).part) {
+			continue
+		}
+		d, _ := ev[m.key].(map[string]any)
+		hold, _ := d["hold"].(bool)
+		obs, ok1 := d["observed"].(float64)
+		base, ok2 := d["baseline"].(float64)
+		if !hold || !ok1 || !ok2 {
+			continue
+		}
+		th := base
+		if th < 1 {
+			th = 1
+		}
+		alt := make([]string, len(parts))
+		for k, p := range parts {
+			alt[k] = p
+			if p == own {
+				alt[k] = chstore.MLResponseTimeSentence(lead.Service, m.key, obs, base)
+			}
+		}
+		out[m.agg+"_ms"] = svcRTAlt{Value: obs, Threshold: th, Desc: withSourceMarker(strings.Join(alt, " ")+rtLoadTail(lead), lead)}
+	}
 	return out
 }
 

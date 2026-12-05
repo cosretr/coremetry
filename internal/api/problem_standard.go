@@ -125,6 +125,7 @@ func standardizeInboxSrc(src *inboxStdSrc, f chstore.StdFacts, incidentProblems 
 		p := *src.problem
 		if p.RecentDeploy != nil {
 			f.RecentDeploy = p.RecentDeploy.Version
+			f.HasRecentDeploy = true
 		}
 		f.ImpactRule = src.impactRule // v0.10.2383 — yalnız detay ucunda dolu
 		std = chstore.StandardizeProblem(p, f)

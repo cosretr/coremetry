@@ -2272,6 +2272,9 @@ func (s *Server) copilotChatGuided(ctx context.Context, emit func(string, any), 
 	// BUGÜNKÜ pencereyi cevaplıyordu. Sayılar gerçek olduğu için hata
 	// sessiz kalıyordu. anchorTo göreli aralıkta zaten `now()`dur
 	// (chat_anchor.go); mutlak seçimde operatörün penceresidir.
+	if detailHandover(ctx, route) { // chat_detail_route.go — rota sorunun ayrıntısını karşılamıyor: araç döngüsüne
+		return false, false
+	}
 	handled, ok = s.runGuidedRoute(ctx, emit, route, rangeS, question, msgs, explain, ctxService, ctxOperation, followBase, anchorTo, chatLocationNamed(tzName, tzOffsetMin))
 	if handled {
 		s.noteChatContextRoute(ctx, route, rangeS, explicitRange) // v0.10.478 (F4-1)

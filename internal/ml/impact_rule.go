@@ -90,6 +90,13 @@ type impactVerdict struct {
 	Observed   float64 // en son ölçülen örneğin değeri
 	Peak       float64 // penceredeki en büyük ihlal değeri
 	Onset      int     // samples içinde ilk ihlalin indisi (-1 = yok)
+	// v0.10.2564 — HAVUZ kuralı (yalnız impactDecidePooled; yanıt süresi):
+	// Pooled = Observed'ın kaynağı 5 dakikalık havuz yüzdeliği (Observed onu
+	// taşır), Latest = en yeni ölçülen TEK dakika, Hold = açılış koşulu
+	// (≥ 3/5 ihlal VE havuz eşiğin üstünde) — açık koşu yalnız bununla uzar.
+	Pooled bool
+	Latest float64
+	Hold   bool
 }
 
 // impactDecide — SAF: samples zaman sırasında (en eski → en yeni) bir
@@ -160,8 +167,44 @@ func impactMinuteOf(pointNs, end int64) (int64, bool) {
 
 // impactEmit — SAF: karar bu tik olay yazar mı: yeni ateşleme ya da AÇIK
 // koşunun uzatması (kural "temiz" demiyor ve pencerede en az bir ihlal var).
+// v0.10.2564 — havuz kuralında (yanıt süresi) uzatma açılışla aynı koşul:
+// Hold (≥ 3/5 ihlal VE havuz yüzdeliği eşiğin üstünde). Tek bir yüksek dakika
+// koşuyu artık tutmaz; yük kapısına takılan yüksek dakika ihlal sayılmaz.
 func impactEmit(v impactVerdict, open bool) bool {
+	if v.Pooled {
+		return v.Fire || (open && v.Hold)
+	}
 	return v.Fire || (open && !v.Clear && v.Violations > 0)
+}
+
+// impactPool — 5 dakikalık havuz değeri: pencerenin bir dakikalık bucket
+// vektörleri toplanıp yüzdelik bir kez hesaplanır (az trafikli dakikanın tek
+// yavaş isteği havuzda ağırlığı kadar sayılır). OK=false: hesaplanamadı.
+type impactPool struct {
+	Value float64
+	Calls float64 // havuzdaki istek (5 dk)
+	OK    bool
+}
+
+// impactDecidePooled — SAF (v0.10.2564, operatör fotoğrafları: "normalde
+// 61 ms, şimdi 56 ms" açık P1; 15–22 istek/dk servislerde P1): impactDecide
+// + HAVUZ koşulu. Ateşleme = 3/5 dakika ihlali (en yeni de ihlal) VE havuz
+// yüzdeliği eşiğin üstünde. Observed = havuz değeri (manşetin "şimdi"si ve
+// Problem Value'su), Latest = en yeni tek dakika (yalnız kanıt). Havuz
+// hesaplanamadıysa ateşleme de uzatma da yok.
+func impactDecidePooled(kind impactKind, samples []impactSample, base float64, pool impactPool) impactVerdict {
+	v := impactDecide(kind, samples, base)
+	v.Pooled, v.Latest = true, v.Observed
+	over := pool.OK && !math.IsNaN(pool.Value) && pool.Value >= v.Threshold
+	if pool.OK {
+		v.Observed = pool.Value
+	}
+	v.Hold = over && v.Violations >= impactViolations
+	if v.Fire && !over {
+		v.Fire = false
+		v.Reason = "5 dakikalık havuz değeri eşiğin altında"
+	}
+	return v
 }
 
 // impactRunStart — SAF: olayın başlangıcı (unix ns) = ilk ihlal dakikasının

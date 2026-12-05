@@ -374,8 +374,12 @@ func ProblemSignals(ev ProblemEvidence) (out []Signal, truncated bool) {
 		}
 	}
 
-	if d := ev.Deploy; d != nil && strings.TrimSpace(d.Version) != "" {
-		v := d.Version + " · " + FmtDurTR(d.AgeSec) + " önce"
+	if d := ev.Deploy; d != nil {
+		// v0.10.2564 — sürüm = imaj tag'i; tag'siz deploy sürümsüz satır.
+		v := FmtDurTR(d.AgeSec) + " önce"
+		if ver := strings.TrimSpace(d.Version); ver != "" {
+			v = ver + " · " + v
+		}
 		sev := SevWarn
 		if d.HasImpact && finite(d.P99DeltaPct) && finite(d.ErrDeltaPP) {
 			v += fmt.Sprintf(" · p99 %+.0f%% · hata %+.1fpp", d.P99DeltaPct, d.ErrDeltaPP)

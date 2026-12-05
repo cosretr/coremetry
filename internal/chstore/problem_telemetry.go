@@ -83,35 +83,38 @@ func (s *Store) fetchDeploysByService(ctx context.Context, services map[string]s
 	// döner ve sonuç önbelleğe girmediği için her hesap bedeli yeniden öder).
 	// service_version_5m (v0.9.249) aynı cevabı (servis, sürüm, 5 dk) satırlarından
 	// verir; MV pencereyi kapsamıyorsa (deployMVCovers) ham yol aynen durur.
-	var byService map[string][]spanDeploy
+	var rows []deployRow
 	if s.deployMVCovers(ctx, from) {
-		got, err := s.queryDeploysByService(ctx, deploysByServiceMVSQL(len(services))+s.shardSkipSetting(),
+		got, err := s.queryDeploysByService(ctx, s.svTagSQL(deploysByServiceMVSQL(len(services)))+s.shardSkipSetting(),
 			services, alignBucketStart(from), to)
 		if err == nil {
-			byService = got
+			rows = got
 		} else {
 			log.Printf("[deploys] service_version_5m toplu okuma düştü, ham yol: %v", err)
 		}
 	}
-	if byService == nil {
+	if rows == nil {
 		got, err := s.queryDeploysByService(ctx, deploysByServiceRawSQL(len(services)), services, from, to)
 		if err != nil {
 			return nil, err
 		}
-		byService = got
+		rows = got
 	}
 
-	// v0.10.1582 — pipeline deploy event'leri (events kind='deploy',
-	// POST /api/operator-events) da aynı listeye: GetRecentDeploys /
-	// GetDeploysInWindow / GetServiceDeploys v0.9.1204'ten beri birleştiriyor,
-	// bu toplu okuma birleştirmiyordu — hipotezin gördüğü pipeline deploy'u
-	// Problem çipinde / DeployBox'ında yoktu. Aynı servis kümesi + pencere,
-	// TEK sınırlı okuma; soft-fail (events okunamazsa span çıkarımı yaşar).
-	if evs, err := s.deployEventsForServices(ctx, services, from, to); err != nil {
+	// v0.10.1582 — pipeline deploy event'leri (events kind='deploy') aynı
+	// listeye; v0.10.2564 — rollout_events imajları da (resolveDeploys: TEK
+	// çözücü, sürüm = imaj tag'i). Soft-fail: events okunamazsa span
+	// çıkarımı + rollout yaşar.
+	evs, err := s.deployEventsForServices(ctx, services, from, to)
+	if err != nil {
 		log.Printf("[deploys] event kaynağı okunamadı (problem zenginleştirme): %v — yalnız span çıkarımı", err)
-	} else {
-		byService = mergeDeployEventsByService(byService, evs)
 	}
+	names := make([]string, 0, len(services))
+	for svc := range services {
+		names = append(names, svc)
+	}
+	sort.Strings(names)
+	byService := deploysByServiceMap(s.resolveDeploys(ctx, rows, evs, names, false, from, to))
 
 	s.storeDeploysCacheEntry(key, deploysCacheEntry{at: now, byService: byService}, now)
 	return byService, nil
@@ -122,7 +125,7 @@ func (s *Store) fetchDeploysByService(ctx context.Context, services map[string]s
 // max_execution_time. Servissiz (global) olaylar alınmaz: bir servise
 // bağlanmayan deploy hiçbir problemin RecentDeploy'u olamaz (deployEventEntries
 // ile aynı kural).
-func (s *Store) deployEventsForServices(ctx context.Context, services map[string]struct{}, from, to time.Time) ([]RecentDeployEntry, error) {
+func (s *Store) deployEventsForServices(ctx context.Context, services map[string]struct{}, from, to time.Time) ([]deployEvent, error) {
 	if len(services) == 0 {
 		return nil, nil
 	}
@@ -134,7 +137,7 @@ func (s *Store) deployEventsForServices(ctx context.Context, services map[string
 	}
 	args = append(args, from, to)
 	rows, err := s.conn.Query(ctx, `
-		SELECT service, label, toUnixTimestamp64Nano(time)
+		SELECT service, toUnixTimestamp64Nano(time)
 		FROM events FINAL
 		WHERE kind = 'deploy'
 		  AND service IN (`+strings.Join(holders, ",")+`)
@@ -146,56 +149,32 @@ func (s *Store) deployEventsForServices(ctx context.Context, services map[string
 		return nil, err
 	}
 	defer rows.Close()
-	var out []RecentDeployEntry
+	var out []deployEvent
 	for rows.Next() {
-		var e RecentDeployEntry
-		if err := rows.Scan(&e.Service, &e.Version, &e.FirstSeenNs); err != nil {
+		var e deployEvent
+		if err := rows.Scan(&e.Service, &e.Ns); err != nil {
 			return nil, err
 		}
-		e.Version = strings.TrimSpace(e.Version)
-		if e.Service == "" || e.Version == "" {
+		if e.Service == "" {
 			continue
 		}
-		e.Source = "event"
 		out = append(out, e)
 	}
 	return out, rows.Err()
 }
 
-// mergeDeployEventsByService — SAF (v0.10.1582): mergeDeployEntries'in
-// servis-haritası ikizi. (service, version) aynıysa EVENT KAZANIR (zaman
-// event'ten — pipeline kaydı gerçeğin kendisi, v0.9.1204 kararı); yeni
-// sürümler eklenir; her servis listesi zaman ASC kalır (pickProblemDeploy
-// sondan yürür). Girdi haritası yerinde güncellenir ve döner.
-func mergeDeployEventsByService(byService map[string][]spanDeploy, events []RecentDeployEntry) map[string][]spanDeploy {
-	if len(events) == 0 {
-		return byService
+// deploysByServiceMap — SAF: çözülmüş liste → servis başına zaman ASC
+// liste (pickProblemDeploy sondan yürür). version = imaj tag'i ya da "".
+func deploysByServiceMap(in []RecentDeployEntry) map[string][]spanDeploy {
+	out := map[string][]spanDeploy{}
+	for _, e := range in {
+		out[e.Service] = append(out[e.Service], spanDeploy{version: e.Version, ns: e.FirstSeenNs})
 	}
-	if byService == nil {
-		byService = map[string][]spanDeploy{}
-	}
-	touched := map[string]bool{}
-	for _, e := range events {
-		list := byService[e.Service]
-		replaced := false
-		for i := range list {
-			if list[i].version == e.Version {
-				list[i].ns = e.FirstSeenNs
-				replaced = true
-				break
-			}
-		}
-		if !replaced {
-			list = append(list, spanDeploy{version: e.Version, ns: e.FirstSeenNs})
-		}
-		byService[e.Service] = list
-		touched[e.Service] = true
-	}
-	for svc := range touched {
-		list := byService[svc]
+	for svc := range out {
+		list := out[svc]
 		sort.SliceStable(list, func(i, j int) bool { return list[i].ns < list[j].ns })
 	}
-	return byService
+	return out
 }
 
 // deploysByServiceRawSQL — SAF: ham spans yolu (MV pencereyi kapsamıyorsa).
@@ -207,18 +186,14 @@ func deploysByServiceRawSQL(n int) string {
 	// triage) hiç ateşlemiyordu. Artık merkez zincir (image-tag önde).
 	return `
 		SELECT service_name,
-		       ` + effectiveVersionExpr + ` AS version,
-		       toUnixTimestamp64Nano(min(time))                 AS first_seen_ns
+		       ` + deployKeyExpr + ` AS version,
+		       max(` + effectiveVersionExpr + `) AS tag,
+		       toUnixTimestamp64Nano(min(time))                 AS first_seen_ns,
+		       count()                                          AS span_count
 		FROM spans
 		WHERE service_name IN (` + chPlaceholders(n) + `)
 		  AND time >= ? AND time <= ?
-		  AND (has(res_keys, 'service.version')
-		    OR has(res_keys, 'container.image.tag')
-		    OR has(res_keys, 'k8s.container.image.tag')
-		    OR has(res_keys, 'k8s.deployment.labels.app_kubernetes_io_version')
-		    OR has(res_keys, 'k8s.pod.labels.app_kubernetes_io_version')
-		    OR has(res_keys, 'k8s.deployment.labels.version')
-		    OR has(res_keys, 'helm.chart.version'))
+		  AND ` + deployKeyWhere + `
 		GROUP BY service_name, version
 		HAVING version != ''
 		ORDER BY service_name, first_seen_ns ASC
@@ -234,7 +209,9 @@ func deploysByServiceMVSQL(n int) string {
 	return `
 		SELECT service_name,
 		       version,
-		       toUnixTimestamp64Nano(minMerge(first_seen_state)) AS first_seen_ns
+		       ` + svTagSel + ` AS tag,
+		       toUnixTimestamp64Nano(minMerge(first_seen_state)) AS first_seen_ns,
+		       countMerge(span_count_state)                      AS span_count
 		FROM service_version_5m
 		WHERE service_name IN (` + chPlaceholders(n) + `)
 		  AND time_bucket >= ? AND time_bucket <= ?
@@ -246,30 +223,13 @@ func deploysByServiceMVSQL(n int) string {
 }
 
 // queryDeploysByService — iki yolun ortak yürütücüsü.
-func (s *Store) queryDeploysByService(ctx context.Context, sql string, services map[string]struct{}, from, to time.Time) (map[string][]spanDeploy, error) {
+func (s *Store) queryDeploysByService(ctx context.Context, sql string, services map[string]struct{}, from, to time.Time) ([]deployRow, error) {
 	args := make([]any, 0, len(services)+2)
 	for svc := range services {
 		args = append(args, svc)
 	}
 	args = append(args, from, to)
-	rows, err := s.telemetryReadConn().Query(ctx, sql, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	byService := map[string][]spanDeploy{}
-	for rows.Next() {
-		var svc, ver string
-		var ns int64
-		if err := rows.Scan(&svc, &ver, &ns); err != nil {
-			return nil, err
-		}
-		byService[svc] = append(byService[svc], spanDeploy{ver, ns})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return byService, nil
+	return s.scanDeployRows(ctx, sql, args...)
 }
 
 // storeDeploysCacheEntry inserts one fetch result, keeping the cache

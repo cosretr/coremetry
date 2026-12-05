@@ -28,20 +28,22 @@ func TestComparedPriorBoundaryAndRound2(t *testing.T) {
 	}
 }
 
-// v0.9.66 (operator-reported) — deploy version zinciri image-tag-önde:
-// filoda service.version sabit (placeholder değil) olduğundan önde
-// olsaydı gerçek rollout'lar (container.image.tag: release.YYYYMMDD.N)
-// görünmez kalırdı. Sıra geri dönerse bu test kırılır.
+// v0.9.66 (operator-reported) — image tag önde. v0.10.2564 — sürüm
+// zinciri YALNIZ imaj tag'i (service.version sürüm değil); tespit anahtarı
+// imaj tag'i → service.version.
 func TestEffectiveVersionExprImageTagFirst(t *testing.T) {
 	iTag := strings.Index(effectiveVersionExpr, "'container.image.tag'")
 	iK8s := strings.Index(effectiveVersionExpr, "'k8s.container.image.tag'")
-	iSvc := strings.Index(effectiveVersionExpr, "'service.version'")
-	if iTag < 0 || iK8s < 0 || iSvc < 0 {
-		t.Fatalf("zincirde beklenen anahtarlar eksik: tag=%d k8s=%d svc=%d", iTag, iK8s, iSvc)
+	if iTag < 0 || iK8s < 0 || iTag > iK8s {
+		t.Fatalf("sürüm zinciri container.image.tag → k8s.container.image.tag olmalı: tag=%d k8s=%d", iTag, iK8s)
 	}
-	if !(iTag < iK8s && iK8s < iSvc) {
-		t.Fatalf("öncelik sırası bozuk: container.image.tag(%d) < k8s.container.image.tag(%d) < service.version(%d) olmalı",
-			iTag, iK8s, iSvc)
+	if strings.Contains(effectiveVersionExpr, "'service.version'") {
+		t.Fatal("service.version sürüm zincirinde olmamalı")
+	}
+	kTag := strings.Index(deployKeyExpr, "'k8s.container.image.tag'")
+	kSvc := strings.Index(deployKeyExpr, "'service.version'")
+	if kTag < 0 || kSvc < 0 || kTag > kSvc {
+		t.Fatalf("tespit anahtarı imaj tag'i → service.version olmalı")
 	}
 }
 

@@ -364,7 +364,8 @@ function AlertProblemMeta({ problem, window: win, endNs }: {
   if (owner) items.push({ k: tl('pd.meta.team', lang), v: <TeamLink team={owner} derived={!!via} title={teamTitle} /> });
   if (sre && sre !== owner) items.push({ k: tl(owner ? 'pd.meta.sre' : 'pd.meta.team', lang), v: <TeamLink team={sre} derived={!!via} title={teamTitle} /> });
   items.push({ k: tl('pd.meta.kind', lang), v: tl(isAnomalyProblem(problem.ruleId) ? 'pd.meta.anomaly' : 'pd.meta.alert', lang) });
-  items.push({ k: tl('pd.meta.since', lang), v: <span className="pd-meta__when">{problemWhenLine(problem, endNs, undefined, undefined, lang)}</span> });
+  // v0.10.2564 — EN "Since started …" yerine "When: Started … · 5.2h · ongoing".
+  items.push({ k: tl('pd.meta.when', lang), v: <span className="pd-meta__when">{problemWhenLine(problem, endNs, undefined, undefined, lang)}</span> });
   items.push({ k: tl('pd.meta.assignee', lang), v: problem.assignee
     ? <span className="mono">{problem.assignee}</span>
     : <span className="pd-meta__none">{tl('pd.meta.nobody', lang)}</span> });
@@ -1009,7 +1010,7 @@ function ProblemTimelineList({ problem, rollouts, limit, kind }: {
   if (problem.recentDeploy) {
     items.push(
       <li key="deploy" className="warn">
-        <b>{tl('probD.tl.deploy', lang)}</b> <code className="mono">{problem.recentDeploy.version}</code>
+        <b>{tl('probD.tl.deploy', lang)}</b>{problem.recentDeploy.version && <> <code className="mono">{problem.recentDeploy.version}</code></>}
         <span className="mono pd-tl-ts">{fmtStartedTs(problem.startedAt - problem.recentDeploy.ageSeconds * 1e9)}</span>
       </li>,
     );
@@ -1017,7 +1018,7 @@ function ProblemTimelineList({ problem, rollouts, limit, kind }: {
     // v0.10.1054 — yinelenen kuralın "olası neden" saymadığı deploy NÖTR kalır.
     items.push(
       <li key="prior-deploy" data-prior-deploy title={tl('pd.tl.priorDeploy', lang)}>
-        <b>{tl('probD.tl.deploy', lang)}</b> <code className="mono">{problem.priorDeploy.version}</code>
+        <b>{tl('probD.tl.deploy', lang)}</b>{problem.priorDeploy.version && <> <code className="mono">{problem.priorDeploy.version}</code></>}
         <span className="mono pd-tl-ts">{fmtStartedTs(problem.startedAt - problem.priorDeploy.ageSeconds * 1e9)}</span>
       </li>,
     );

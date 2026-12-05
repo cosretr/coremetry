@@ -67,6 +67,17 @@ export function sourcePanelFor(e: Pick<MLEvent, 'detector' | 'signal' | 'code' |
   // v0.10.2077 — servis hata oranı: Overview'ın hata oranı serisi (v0.10.2062 deseni).
   // v0.10.2086 — yaygın yavaşlama: Overview'ın p99 serisi (yavaş işlemler cümlede adıyla).
   // v0.10.2385 — servis yanıt süresi (medyan / en yavaş %10): aynı Overview p99 serisi (yargılanan seri olay kaydında).
+  // v0.10.2564 — servis yanıt süresi: dedektörün KENDİ serisi (kanıttaki aile + servis etiketi, olayın
+  // ölçüsü, 1 dk, ms; /api/ml/source-series). Overview p99'u başlıktaki medyanın 10–700 katı çiziyordu.
+  // Kanıtta aile / etiket yoksa (eski olay) Overview serisi.
+  if (e.detector === 'svc_response_time' && e.service) {
+    const ev = evidenceObj(e.evidence);
+    const family = str(ev.redFamily), svcL = str(ev.svcLabel);
+    if (family && svcL) {
+      return { kind: 'metric', detector: e.detector, service: e.service, code: str(ev.measure) === 'svc_p90' ? 'svc_p90' : 'svc_p50', cluster: '',
+        family, labels: { svc: svcL, route: '' } };
+    }
+  }
   if (e.detector === 'svc_breadth' || e.detector === 'svc_response_time') return e.service ? { kind: 'service-red', service: e.service, agg: 'p99', label: t('mlx.p99rt', lang) } : noSvc;
   if (e.detector === 'svc_error_rate') return e.service ? { kind: 'service-red', service: e.service, agg: 'error_rate', label: t('aed.metric.error_rate', lang) } : noSvc;
   // v0.10.2128 (Problems S8) — hacim sıçraması (evaluator yazar, anlık görüntü

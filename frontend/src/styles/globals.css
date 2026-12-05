@@ -2100,6 +2100,10 @@ tbody td.cell-wrap > .row-link { white-space: normal; overflow: visible; text-ov
   font-weight: 600; font-size: 11.5px; color: var(--text);
 }
 .triage-title--code { color: var(--err); }
+/* v0.10.2564 — başlık tabanı: satır içi çipler (uzun deploy tag'i) başlığı
+   sıfıra ezmesin. Deploy çipi 18ch'te "…" ile kesilir, tam metin title'da. */
+.triage-title > .dt-trunc { flex: 1 1 auto; min-width: 12ch; }
+.triage-deploy-chip { display: inline-block; max-width: 18ch; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .triage-sub {
   font-size: 10.5px; color: var(--text3); margin-top: 1px; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

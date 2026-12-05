@@ -59,7 +59,7 @@ describe('Kolonları sıfırla — tek yer: başlık ⋯ menüsü (v0.10.939)', 
     const head = code(resolve(SRC, PRIMITIVE_DIR, 'DataTable.tsx'));
     expect(head).toContain('<DataTableHeadMenu dt={dt} />');
     const menu = code(resolve(SRC, PRIMITIVE_DIR, 'HeadMenu.tsx'));
-    expect(menu).toContain("label: 'Kolonları sıfırla', onSelect: dt.resetLayout");
+    expect(menu).toContain("label: t('dataTable.menu.reset'), onSelect: dt.resetLayout"); // v0.10.2564 — i18n
   });
 
   it('paylaşılan başlığı kullanmayan tablo açığı SESLİ (yalnız azalır)', () => {

@@ -23,7 +23,7 @@ import { MLRecordChart } from './MLRecordChart';
 import { MLSourceChart } from './MLSourceChart';
 import { MLEventPlayer } from './MLEventPlayer';
 import { recordUsable } from './mlRecord';
-import { leadFromSnapshot, panelWindow, recordLead, snapNoneKey } from './mlSourcePanel';
+import { leadFromSnapshot, panelWindow, recordLead, snapNoneKey, sourcePanelFor } from './mlSourcePanel';
 
 export function MLEventCourse({ id, open, window: win, stat, normalMs, onRange }: {
   id: string;
@@ -79,7 +79,9 @@ export function MLEventCourse({ id, open, window: win, stat, normalMs, onRange }
   // v0.10.2512 — canlı panel: cümlenin istatistiği (medyan → p50) ve saklı normal çizgisi;
   // panel istatistiği değiştiremiyorsa (en yavaş %10 → p99) işaret satırı hangisini çizdiğini söyler.
   const redAgg = stat === 'p50' ? { agg: 'p50' as const, label: t('pd.plain.M.med', lang) } : stat === 'p99' ? { agg: 'p99' as const, label: t('mlx.p99rt', lang) } : undefined;
-  const note = [windowText, stat === 'p90' ? tf('pd.chart.stat', lang, { stat: 'p99' }) : ''].filter(Boolean).join(' · ');
+  // v0.10.2564 — yanıt süresi olayı dedektörün kendi serisini (olayın ölçüsü) çiziyorsa "p99 çiziliyor" notu yok.
+  const ownSeries = !!lead && sourcePanelFor(lead, 1, undefined, lang).kind === 'metric';
+  const note = [windowText, stat === 'p90' && !ownSeries ? tf('pd.chart.stat', lang, { stat: 'p99' }) : ''].filter(Boolean).join(' · ');
   const normal = normalMs && normalMs > 0 ? { value: normalMs, label: tf('pd.chart.normal', lang, { v: duration(normalMs, lang) }) } : undefined;
   return lead ? <MLSourceChart lead={lead} open={open} fallback={fallback} direction={q.data.card?.value?.direction} redAgg={redAgg} normalMs={normal} note={note} /> : none;
 }

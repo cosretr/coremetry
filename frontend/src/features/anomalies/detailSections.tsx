@@ -102,7 +102,8 @@ export function DeployBox({ version, ageSeconds, before = 'this problem opened' 
       <span style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <ArrowDownToLine size={13} strokeWidth={1.75} /> Deploy correlation
       </span>{' — '}
-      <code className="mono">{version}</code> landed{' '}
+      {/* v0.10.2564 — sürüm = imaj tag'i; tag bilinmiyorsa yalnız "deploy". */}
+      {version ? <code className="mono">{version}</code> : 'deploy'} landed{' '}
       <b>{Math.max(1, Math.round(ageSeconds / 60))}m before</b> {before}.
     </div>
   );

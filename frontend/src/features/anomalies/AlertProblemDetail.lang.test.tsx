@@ -132,7 +132,7 @@ describe('Problem detayı — İngilizce arayüz (v0.10.2284)', () => {
     expect(leaked(r), `Türkçe etiket İngilizce arayüzde: ${leaked(r).join(' | ')}`).toEqual([]);
     for (const en of [
       'Slow checkout — svc-a: p99_ms value 812.00, threshold 500.00.',
-      'Service', 'Team', 'SRE', 'Kind', 'Alert', 'Since', 'Assignee', 'started ', 'ongoing',
+      'Service', 'Team', 'SRE', 'Kind', 'Alert', 'When', 'Assignee', 'Started ', 'ongoing',
       "I'm on it", 'Assign to someone else…', 'Is this a real problem?', 'Real problem', 'Not a problem',
       'If the same thing comes again it falls into the same class; can be undone.',
       'What is happening', 'Priority reason: sustained 30 min.', 'Who is affected',
@@ -166,7 +166,7 @@ describe('Problem detayı — İngilizce arayüz (v0.10.2284)', () => {
     expect(alertWhoText(p, STD)).toBe('svc-a etkileniyor (p99 812 ms) · çağıran 2 servis: svc-c, svc-d · pod svc-a-7d9f · küme: cluster-1.');
     const fmt = () => '16.11 10:00';
     const rec = { ...p, ruleId: 'anomaly-auto:x', episodeCount: 3, firstStartedAt: NOW_NS - 86400e9, recentDeploy: undefined, priorDeploy: { version: 'v1', ageSeconds: 120 } } as Problem;
-    expect(problemWhenLine(rec, NOW_NS, fmt, fmt, 'en')).toMatch(/^started 16\.11 10:00 · .* · ongoing · recurring · occurrence 3 · first 16\.11 10:00 · deploy v1 2 min ago \(seen before it too\)$/);
+    expect(problemWhenLine(rec, NOW_NS, fmt, fmt, 'en')).toMatch(/^Started 16\.11 10:00 · .* · ongoing · recurring · occurrence 3 · first 16\.11 10:00 · deploy v1 2 min ago \(seen before it too\)$/);
     expect(problemWhenLine(rec, NOW_NS, fmt, fmt)).toMatch(/^16\.11 10:00 başladı · .* · sürüyor · yinelenen · bu 3\. kez · ilk kez 16\.11 10:00 · deploy v1 2 dk önce \(öncesinde de görülüyordu\)$/);
   });
 });

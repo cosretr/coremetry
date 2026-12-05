@@ -3926,6 +3926,9 @@ export interface EvalCaseResult {
   useCase?: string;
   /** replay dilim 1 — başarısız tur yeniden koşusunun kararı. */
   replay?: EvalReplayCase;
+  /** Konuşma vakasının turları (Go evalConvTurnResult); burada yalnız
+   *  cevaplayan kademe / rota okunur. Eski koşuda alanlar boş. */
+  turns?: { tier?: string; route?: string }[];
 }
 
 /** Karşılaştırmanın bir tarafı (koşu künyesi). */

@@ -165,7 +165,7 @@ export default function ShiftPage() {
                     <td title={p.rootCause?.topSuspect ?? ''}>
                       {p.rootCause?.topSuspect
                         ? `${p.rootCause.topSuspect} (%${Math.round((p.rootCause.confidence ?? 0) * 100)})`
-                        : p.recentDeploy ? `deploy ${p.recentDeploy.version}` : '—'}
+                        : p.recentDeploy ? `deploy${p.recentDeploy.version ? ` ${p.recentDeploy.version}` : ''}` : '—'}
                     </td>
                   </tr>
                 ))}

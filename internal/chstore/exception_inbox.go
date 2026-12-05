@@ -1074,9 +1074,9 @@ type ExceptionSample struct {
 // ve küme devops.runningVersionKeys ile birebir (exception_sample_version_
 // test.go kaynaktan pinler). Seçimi devops.RunningVersion yapar — sıra burada
 // yalnız SELECT'in kolon sırasıdır.
-var exSampleVersionKeys = [...]string{"container.image.tag", "k8s.container.image.tag", "service.version"}
+var exSampleVersionKeys = [...]string{"container.image.tag", "k8s.container.image.tag"}
 
-// exSampleVersionCols — örnek sorgusunun SELECT'ine giren üç ifade: AYNI
+// exSampleVersionCols — örnek sorgusunun SELECT'ine giren ifadeler: AYNI
 // satırların resource dizilerinden tek değer (anahtar yoksa indexOf 0 → boş dizgi).
 // Ek sorgu YOK; satır kümesi, WHERE, LIMIT ve max_execution_time aynı.
 func exSampleVersionCols() string {

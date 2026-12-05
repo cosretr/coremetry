@@ -201,6 +201,11 @@ type Store struct {
 	// reprobeSampleWeightCol after the deferred ALTER lands. false ⇒ the
 	// INSERT omits the column and rows read the DEFAULT 1 (= unweighted).
 	hasSampleWeightCol atomic.Bool
+	// svImageTagReady — service_version_5m.image_tag okunabilir (v0.10.2564,
+	// service_version_image_tag.go): taze kurulumda CREATE'ten, çalışan
+	// kurulumda yerinde göçten sonra true. false iken okumalar tag'i ''
+	// sayar (kolonsuz MV'de sorgu düşmesin).
+	svImageTagReady atomic.Bool
 	// v0.9.1077 — system.distribution_queue.last_exception_time probe'u
 	// (süreç ömründe bir kez; distribution_queue.go).
 	distQueueLastAtOnce sync.Once
@@ -1065,7 +1070,12 @@ func New(cfg config.CHConfig, ret config.RetentionConfig) (*Store, error) {
 	// (inner ADD COLUMN + MODIFY QUERY) + coverage marker. Background: boot
 	// never waits on cluster DDL. v0.10.2435 (operatör): yalnız mod shadow/on
 	// olunca — deploy kendiliğinden prod şemasını değiştirmez.
-	go s.weightedMVsWhenActive(30 * time.Second)
+	// v0.10.2564 — service_version_5m.image_tag yerinde (sürüm = imaj tag'i),
+	// ağırlıklı göçten ÖNCE: iki MODIFY QUERY aynı MV'de yarışmasın.
+	go func() {
+		s.applyServiceVersionImageTagOnce()
+		s.weightedMVsWhenActive(30 * time.Second)
+	}()
 	// v0.10.2438 — spanmetrics_*_5m (metric_points) connector names +
 	// source_family in place (spanmetrics_metric_mv.go). Background.
 	go s.applySpanmetricsMetricMVsOnce()
@@ -1643,6 +1653,11 @@ func canonicalMVs() []string {
 		// keeps exact placement — the bucket alone would round every
 		// rollout to a 5-minute grid.
 		//
+		// v0.10.2564 — `version` is the DETECTION key (deployKeyExpr: image
+		// tag, else service.version; never displayed) and `image_tag` the
+		// displayed version (image tag only). Running installs gain
+		// image_tag in place: service_version_image_tag.go.
+		//
 		// Registered in highVolumeTables + defaultShardPolicy +
 		// tablesWithoutTraceID day one (v0.5.426 / v0.8.375 lesson).
 		`CREATE MATERIALIZED VIEW IF NOT EXISTS service_version_5m
@@ -1653,18 +1668,13 @@ func canonicalMVs() []string {
 		 SETTINGS index_granularity = 8192
 		 AS SELECT
 		   service_name,
-		   ` + effectiveVersionExpr + `                 AS version,
+		   ` + deployKeyExpr + `                        AS version,
 		   toStartOfInterval(time, INTERVAL 5 MINUTE)    AS time_bucket,
 		   minState(time)                                AS first_seen_state,
-		   countState()                                  AS span_count_state
+		   countState()                                  AS span_count_state,
+		   maxSimpleState(` + effectiveVersionExpr + `) AS image_tag
 		 FROM spans
-		 WHERE (has(res_keys, 'service.version')
-		     OR has(res_keys, 'container.image.tag')
-		     OR has(res_keys, 'k8s.container.image.tag')
-		     OR has(res_keys, 'k8s.deployment.labels.app_kubernetes_io_version')
-		     OR has(res_keys, 'k8s.pod.labels.app_kubernetes_io_version')
-		     OR has(res_keys, 'k8s.deployment.labels.version')
-		     OR has(res_keys, 'helm.chart.version'))
+		 WHERE ` + deployKeyWhere + `
 		 GROUP BY service_name, version, time_bucket`,
 
 		// spanmetrics_calls_5m: per-(service, status_code, 5min)

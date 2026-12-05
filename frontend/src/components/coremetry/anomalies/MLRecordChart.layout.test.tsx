@@ -119,7 +119,7 @@ describe('sade kayıt grafiği', () => {
     expect(lastPanel().events ?? []).toEqual([]);
     expect(lastPanel().regions.length).toBe(1);
     const times = el.querySelector('[data-testid="ml-record-chart-times"]')!.textContent!;
-    expect(times).toContain('onset 08:10');
+    expect(times).toContain('This signal: onset 08:10');
     expect(times).toContain('detected 08:10');
     expect(times).toContain('Peak 08:10');
     expect(times).toContain('back in band 08:15');

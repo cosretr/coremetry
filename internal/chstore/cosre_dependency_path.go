@@ -176,7 +176,8 @@ type DepDeploy struct {
 
 // dependencyDeploysSQL — SAF. Bind: services, scanFrom, to, fromNs, toNs, limit.
 func dependencyDeploysSQL() string {
-	return `SELECT service_name, version, toUnixTimestamp64Nano(minMerge(first_seen_state)) AS first_seen
+	return `SELECT service_name, version, ` + svTagSel + ` AS tag, toUnixTimestamp64Nano(minMerge(first_seen_state)) AS first_seen,
+       countMerge(span_count_state) AS span_count
 FROM service_version_5m
 WHERE service_name IN ? AND time_bucket >= ? AND time_bucket < ?
 GROUP BY service_name, version
@@ -197,20 +198,20 @@ func (s *Store) DependencyDeploys(ctx context.Context, services []string, from, 
 	if !s.deployMVCovers(ctx, scanFrom) {
 		return out, false, nil
 	}
-	rows, err := s.telemetryReadConn().Query(ctx, dependencyDeploysSQL()+s.shardSkipSetting(),
+	rows, err := s.scanDeployRows(ctx, s.svTagSQL(dependencyDeploysSQL())+s.shardSkipSetting(),
 		services, scanFrom, to, from.UnixNano(), to.UnixNano(), depDeploysLimit)
 	if err != nil {
 		return nil, true, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var d DepDeploy
-		if err := rows.Scan(&d.Service, &d.Version, &d.FirstSeenNs); err != nil {
-			return nil, true, err
+	// v0.10.2564 — sürüm = imaj tag'i (resolveDeploys); tag'i bilinmeyen
+	// servisin deploy'u sürümsüz.
+	for _, e := range s.resolveDeploys(ctx, rows, nil, services, false, from, to) {
+		if e.FirstSeenNs < from.UnixNano() || e.FirstSeenNs >= to.UnixNano() {
+			continue
 		}
-		out = append(out, d)
+		out = append(out, DepDeploy{Service: e.Service, Version: e.Version, FirstSeenNs: e.FirstSeenNs})
 	}
-	return out, true, rows.Err()
+	return out, true, nil
 }
 
 // EdgeSampleQuery — "olası kaynak" kenarından geçen tek örnek trace.

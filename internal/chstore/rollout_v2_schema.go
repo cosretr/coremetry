@@ -108,6 +108,10 @@ const (
 // Azure DevOps / etki verisi KOPYALANMAZ (kendi tek-yazıcılı tablolarında,
 // okuma anında birleşir). started_at anahtarda DEĞİL: iki lider farklı
 // scrape'te görse de aynı satıra düşer, RMT son version'ı tutar.
+// v0.10.2564 — version_tag YALNIZ imaj tag'i taşır (operatör kuralı: sürüm =
+// konteyner imaj tag'i); DDL yorumundaki "yoksa span effectiveVersionExpr"
+// geri dönüşü kaldırıldı — yazıcı (P5.1) span zincirine düşmez. Yorum
+// migrations/0015 ile bayt eşliği için olduğu gibi kaldı.
 var rolloutEventsDDL = fmt.Sprintf(`CREATE TABLE IF NOT EXISTS rollout_events (
 	cluster_id           LowCardinality(String),        -- Remote Cluster EffectiveID(), span değeri DEĞİL
 	namespace            LowCardinality(String),        -- workload_rollouts emsali

@@ -456,6 +456,13 @@ func scoreEvalCase(c evalCase, system, answer string, err error) (fails []string
 		if matched {
 			got = string(route.Intent)
 		}
+		// Servissiz netleştirme: sunucu sınıflandırıcının niyetini (root_cause,
+		// service_health …) "hangi servis?" sorusuna çevirir (intentNeedsService,
+		// bilinçli). Puan sınıflandırıcıyı ölçer: sorulan niyet de kabul edilir
+		// (ask_service bekleyen vakalar aynen geçer).
+		if !evalIntentAccepted(c.Expect, got) && matched && route.Intent == guidedAskService && route.AskIntent != "" && evalIntentAccepted(c.Expect, string(route.AskIntent)) {
+			got = string(route.AskIntent)
+		}
 		if !evalIntentAccepted(c.Expect, got) {
 			fails = append(fails, fmt.Sprintf("intent %q, want %q (raw %s)", got, evalIntentWant(c.Expect), strings.TrimSpace(answer)))
 		} else if matched && c.Expect.IntentService != "" && evalIntentSlot(route) != c.Expect.IntentService {

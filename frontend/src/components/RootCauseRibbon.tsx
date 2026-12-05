@@ -204,7 +204,8 @@ function ExpandedBody({ rc, window: win }: {
         <div style={{ fontSize: 12, lineHeight: 1.5 }}>
           <Label>Recent deploy</Label>
           <div>
-            <code>service.version={rc.recentDeploy.version}</code> first seen{' '}
+            {/* v0.10.2564 — sürüm = imaj tag'i; tag yoksa sürüm yazılmaz. */}
+            {rc.recentDeploy.version ? <code>{rc.recentDeploy.version}</code> : null} first seen{' '}
             <b>{fmtDurShort(rc.recentDeploy.ageSeconds)}</b> before onset on{' '}
             <EntityLink to={{ kind: 'service', name: rc.service, opts: { range: win, hash: 'deploys' } }} style={{ fontWeight: 600 }}>
               {rc.service}

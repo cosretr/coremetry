@@ -472,7 +472,8 @@ function likelyCause(
   if (rc.recentDeploy) {
     return {
       ...deploy,
-      text: <>Coincides with a <b>deploy</b> — <code>service.version={rc.recentDeploy.version}</code> first
+      // v0.10.2564 — sürüm = imaj tag'i; tag bilinmiyorsa sürüm yazılmaz.
+      text: <>Coincides with a <b>deploy</b>{rc.recentDeploy.version ? <> — <code>{rc.recentDeploy.version}</code></> : null} first
         seen <b>{fmtDurShort(rc.recentDeploy.ageSeconds)}</b> before this problem opened.</>,
     };
   }

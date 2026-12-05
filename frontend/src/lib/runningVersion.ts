@@ -1,8 +1,8 @@
 // runningVersion.ts — v0.10.590. SAF: span resource attribute'larından
 // "olay anında koşan sürüm". Öncelik zinciri chstore.effectiveVersionExpr
-// (deploys.go:87) ile AYNI — image tag deployment gerçeğinin kendisidir
-// (tag değişimi ⇔ rollout), service.version filoda sabit kalabiliyor:
-//   container.image.tag → k8s.container.image.tag → service.version
+// (deploys.go) ile AYNI. v0.10.2564 (operatör kuralı): sürüm YALNIZ konteyner
+// imaj tag'idir — service.version sürüm değildir (JBoss'ta runtime sürümü):
+//   container.image.tag → k8s.container.image.tag
 // Yer tutucu değerler (boş, SNAPSHOT, ${version}, unknown, latest) sürüm
 // SAYILMAZ: yanlış bir tag'e bağlanmak bağlanmamaktan kötüdür.
 // v0.10.1044 — chstore placeholderVersionList ile eşitlendi (main/master/HEAD/
@@ -13,7 +13,7 @@ const PLACEHOLDERS = new Set([
   'main', 'master', 'HEAD', 'null', 'n/a', 'NULL',
 ]);
 
-const KEYS = ['container.image.tag', 'k8s.container.image.tag', 'service.version'] as const;
+const KEYS = ['container.image.tag', 'k8s.container.image.tag'] as const;
 
 export function runningVersion(res: Record<string, string> | null | undefined): string {
   if (!res) return '';

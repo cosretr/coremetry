@@ -129,3 +129,24 @@ func attachSvcRTRecords(ctx context.Context, deps Deps, cfg chstore.MLConfig, ev
 		evs[i] = ev
 	}
 }
+
+// SvcRTSourceQuery — SAF (v0.10.2564, operatör: kart grafiği başlıktan 10–700
+// kat farklı): servis yanıt süresi olayının canlı grafiği DEDEKTÖRÜN KENDİ
+// serisi — kanıttaki aile (redFamily) + servis etiketi (svcLabel), olayın
+// ölçüsü (svc_p50 | svc_p90), 1 dakikalık pencere, ms (kaydın ifadesiyle
+// aynı, rtSeriesQuery). Overview paneli (başka aile / 180 sn pencere / p99)
+// DEĞİL. ok=false: kanıtta aile ya da etiket yok (eski olay) → çağıran düşer.
+func SvcRTSourceQuery(family, svcLabel, service, measurePart string) (SourceQuery, bool) {
+	for _, pin := range anomaly.REDFamilyPins() {
+		if pin.ID != family {
+			continue
+		}
+		m := rtMeasures[rtMeasureOfPart(measurePart)]
+		s, ok := rtSeriesQuery(pin, svcLabel, service, m)
+		if !ok {
+			return SourceQuery{}, false
+		}
+		return SourceQuery{Expr: s.Query, Unit: "ms", Label: service + " · " + m.agg}, true
+	}
+	return SourceQuery{}, false
+}

@@ -50,9 +50,13 @@ func ProblemPromptUser(ev ProblemEvidence, hypBlock string) string {
 			FmtDurTR((ev.NowNs-ev.StartedNs)/1e9))
 	}
 
-	if d := ev.Deploy; d != nil && strings.TrimSpace(d.Version) != "" {
-		fmt.Fprintf(&b, "\nYAKIN DEPLOY: %s, problemden %s önce",
-			d.Version, FmtDurTR(d.AgeSec))
+	if d := ev.Deploy; d != nil {
+		// v0.10.2564 — sürüm = imaj tag'i; tag'siz deploy sürümsüz.
+		if ver := strings.TrimSpace(d.Version); ver != "" {
+			fmt.Fprintf(&b, "\nYAKIN DEPLOY: %s, problemden %s önce", ver, FmtDurTR(d.AgeSec))
+		} else {
+			fmt.Fprintf(&b, "\nYAKIN DEPLOY: problemden %s önce", FmtDurTR(d.AgeSec))
+		}
 		// finite kalkanı: "+Inf%" bir kanıt değil, modele verilecek bir
 		// halüsinasyon davetidir (bkz. signals.go finite gerekçesi).
 		if d.HasImpact && finite(d.P99DeltaPct) && finite(d.ErrDeltaPP) {

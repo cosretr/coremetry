@@ -22,7 +22,9 @@ package ml
 //	en yavaş %10 ≥ max(taban × 2,   taban + 1000 ms)  (impactResponseSlow)
 //
 // ikisi de: son 5 tam dakikanın en az 3'ünde ihlal, en son ölçülen dakika da
-// ihlal, ihlal dakikasında en az 10 istek. Olayın gözleneni / tabanı ateşleyen
+// ihlal, ihlal dakikasında en az 10 istek; v0.10.2564: VE aynı 5 dakikanın
+// HAVUZ yüzdeliği (bucket vektörleri toplanır) eşiğin üstünde. Açık koşu
+// yalnız aynı koşulla uzar (impactEmit, Hold); gözlenen = havuz değeri. Olayın gözleneni / tabanı ateşleyen
 // ölçününkidir (ikisi de ateşlerse oranı büyük olan): Problem önceliği
 // (oran ≥ 2 → P1) anlamlı kalsın. Kanıt hangi ölçü(ler)in ateşlediğini söyler.
 //
@@ -108,10 +110,13 @@ func rtMeasureOfPart(part string) int {
 }
 
 // rtPoint — servisin bir penceredeki (1 dk ya da 5 dk) özeti: Q[i] =
-// rtMeasures[i] yüzdeliği (ms), Load = penceredeki istek sayısı.
+// rtMeasures[i] yüzdeliği (ms), Load = penceredeki istek sayısı. B —
+// v0.10.2564: kümülatif bucket vektörü (le ms'ye çevrilmiş); 5 dakikalık
+// havuz yüzdeliği bunların toplamından hesaplanır (ek sorgu yok).
 type rtPoint struct {
 	Q    [2]float64
 	Load float64
+	B    []histBucket
 }
 
 // ── histogram → yüzdelik (SAF) ───────────────────────────────────────────
@@ -180,6 +185,10 @@ func rtFromBuckets(rows []chstore.SpanMetricSeries, svcLabel string, scale float
 		}
 		if ok {
 			p.Load = bs[len(bs)-1].n
+			p.B = make([]histBucket, len(bs))
+			for i, b := range bs {
+				p.B[i] = histBucket{le: b.le * scale, n: b.n}
+			}
 			out[svc] = p
 		}
 	}
@@ -366,6 +375,70 @@ func rtSamples(w rtWindow, svc string) (s [2][]impactSample, fam int) {
 	return s, fam
 }
 
+// histSum — SAF: kümülatif bucket vektörlerinin toplamı. le kümeleri farklı
+// olabilir: birleşik le'de her vektörün o sınıra kadarki sayımı (le' ≤ le
+// olan en büyük bucket'ı) eklenir. Girdiler le sırasında ve +Inf ile biter.
+func histSum(vs [][]histBucket) []histBucket {
+	set := map[float64]bool{}
+	for _, v := range vs {
+		for _, b := range v {
+			set[b.le] = true
+		}
+	}
+	les := make([]float64, 0, len(set))
+	for le := range set {
+		les = append(les, le)
+	}
+	sort.Float64s(les)
+	out := make([]histBucket, len(les))
+	for i, le := range les {
+		out[i].le = le
+	}
+	for _, v := range vs {
+		j := -1
+		for i, le := range les {
+			for j+1 < len(v) && v[j+1].le <= le {
+				j++
+			}
+			if j >= 0 {
+				out[i].n += v[j].n
+			}
+		}
+	}
+	return out
+}
+
+// rtPoolOf — SAF (v0.10.2564): servisin 5 dakikalık HAVUZ yüzdelikleri —
+// pencerenin ölçülmüş dakikalarının bucket vektörleri toplanır (yalnız en
+// yeni ölçülen dakikanın ailesinden: aileler karıştırılmaz), yüzdelik bir
+// kez hesaplanır. Calls = havuzdaki istek (yük kapısına takılan dakikalar
+// dahil: az trafikli dakika havuzda ağırlığı kadar sayılır).
+func rtPoolOf(w rtWindow, svc string) (out [2]impactPool) {
+	var vs [][]histBucket
+	fam := -1
+	for i := impactWindow - 1; i >= 0; i-- {
+		p, ok := w.min[w.end-int64(impactWindow-i)*impactStepSec][svc]
+		if !ok || len(p.B) == 0 {
+			continue
+		}
+		if fam < 0 {
+			fam = p.fam
+		}
+		if p.fam == fam {
+			vs = append(vs, p.B)
+		}
+	}
+	if len(vs) == 0 {
+		return out
+	}
+	bs := histSum(vs)
+	for k, m := range rtMeasures {
+		v, ok := histQuantile(m.q, bs)
+		out[k] = impactPool{Value: v, Calls: bs[len(bs)-1].n, OK: ok}
+	}
+	return out
+}
+
 // ── karar ────────────────────────────────────────────────────────────────
 
 // rtBase — servisin mevsimsel taban özeti, ölçü başına (yoklama CH okumadan
@@ -410,12 +483,13 @@ func rtRatio(val, base float64) float64 {
 }
 
 // rtDecide — SAF: samples[i] = rtMeasures[i] ölçüsünün son impactWindow
-// dakikası; open = olayın açık koşusu var. Tabanı yetersiz ölçü yargılanmaz;
+// dakikası, pool[i] = aynı pencerenin havuz yüzdeliği (v0.10.2564: ateşleme
+// ve uzatma havuzun da eşiği aşmasını ister, gözlenen = havuz değeri);
+// open = olayın açık koşusu var. Tabanı yetersiz ölçü yargılanmaz;
 // ikisi de yetersizse sessiz. Olayın ölçüsü (Lead): ateşleyenler önce, sonra
-// oranı (en yeni dakika / taban) büyük olan; hiçbiri ateşlemiyorsa (uzatma)
-// penceresinde ihlal kalan ölçülerden ihlali çok, sonra TEPE oranı büyük olan
-// (en yeni dakika tabana dönmüş olabilir: ölçü uzatma boyunca oynamasın).
-func rtDecide(samples [2][]impactSample, b rtBase, minSamples int, open bool) rtVerdict {
+// oranı (havuz değeri / taban) büyük olan; uzatmada da aynı (v0.10.2564:
+// uzayan ölçünün havuz değeri eşiğin üstünde olmak zorunda).
+func rtDecide(samples [2][]impactSample, pool [2]impactPool, b rtBase, minSamples int, open bool) rtVerdict {
 	v := rtVerdict{Lead: -1, Base: b}
 	for i := range v.M {
 		v.M[i].Onset = -1
@@ -428,13 +502,8 @@ func rtDecide(samples [2][]impactSample, b rtBase, minSamples int, open bool) rt
 		if v.Fired[i] != v.Fired[j] {
 			return v.Fired[i]
 		}
-		if v.Fire {
-			return rtRatio(v.M[i].Observed, b.Median[i]) > rtRatio(v.M[j].Observed, b.Median[j])
-		}
-		if v.M[i].Violations != v.M[j].Violations {
-			return v.M[i].Violations > v.M[j].Violations
-		}
-		return rtRatio(v.M[i].Peak, b.Median[i]) > rtRatio(v.M[j].Peak, b.Median[j])
+		// v0.10.2564: uzatmada da havuz değeri (güncel, eşiğin üstünde) — oranı büyük olan
+		return rtRatio(v.M[i].Observed, b.Median[i]) > rtRatio(v.M[j].Observed, b.Median[j])
 	}
 	var cand []int
 	for i, m := range rtMeasures {
@@ -443,7 +512,7 @@ func rtDecide(samples [2][]impactSample, b rtBase, minSamples int, open bool) rt
 			continue
 		}
 		v.Have[i] = true
-		v.M[i] = impactDecide(m.kind, samples[i], b.Median[i])
+		v.M[i] = impactDecidePooled(m.kind, samples[i], b.Median[i], pool[i])
 		v.Fired[i] = v.M[i].Fire
 		v.Fire = v.Fire || v.Fired[i]
 		if impactEmit(v.M[i], open) {
@@ -469,14 +538,16 @@ func rtDecide(samples [2][]impactSample, b rtBase, minSamples int, open bool) rt
 	return v
 }
 
-// rtEvent — SAF: kararın olayı. Gözlenen / taban = olayın ölçüsünün en yeni
-// ölçülen dakikası / mevsimsel medyanı (ms). StartedAt = ateşleyen ölçülerin
+// rtEvent — SAF: kararın olayı. Gözlenen / taban = olayın ölçüsünün 5
+// dakikalık HAVUZ değeri (v0.10.2564; önce en yeni tek dakikaydı) / mevsimsel
+// medyanı (ms). Tek dakika değerleri kanıtta kalır (latest, peak; p50s/p90s),
+// havuzdaki istek sayısı calls5m (Problem'in yük işareti ve D6 tabanı). StartedAt = ateşleyen ölçülerin
 // ilk ihlal dakikasının başı; açık koşunun yazılmış başlangıcı daha erkense
 // o kalır. LastSeen = pencere bitişi. WindowSec taban kovası (kart ve
 // oynatma 5 dk ml_series'e bakar); örnek adımı kanıtta. Kanıt kararı açıklar:
 // kural, olayın ölçüsü, ateşleyen ölçüler, eşik, ihlal, dakika dakika değer
 // (null = ölçülmedi) ve yük; ölçü başına ayrıntı kendi anahtarında.
-func rtEvent(svc string, samples [2][]impactSample, v rtVerdict, end time.Time, openStart int64, cfg chstore.MLConfig, class string) chstore.MLEvent {
+func rtEvent(svc string, samples [2][]impactSample, pool [2]impactPool, v rtVerdict, end time.Time, openStart int64, cfg chstore.MLConfig, class string) chstore.MLEvent {
 	n := impactWindow
 	first := end.Unix() - int64(n)*impactStepSec
 	lead := rtMeasures[v.Lead]
@@ -506,10 +577,14 @@ func rtEvent(svc string, samples [2][]impactSample, v rtVerdict, end time.Time, 
 			onset = mv.Onset
 		}
 		ev[m.key] = map[string]any{"baseline": v.Base.Median[i], "threshold": v.M[i].Threshold, "violations": v.M[i].Violations,
-			"observed": v.M[i].Observed, "fired": v.Fired[i]}
+			"observed": v.M[i].Observed, "fired": v.Fired[i], "hold": v.M[i].Hold, "latest": v.M[i].Latest, "peak": v.M[i].Peak}
 	}
 	z := (lv.Observed - v.Base.Median[v.Lead]) / effMAD(v.Base.Median[v.Lead], v.Base.MAD[v.Lead])
 	ev["z"], ev["firedMeasures"], ev["p50s"], ev["p90s"], ev["loads"] = z, fired, vals[0], vals[1], loads
+	ev["pooled"], ev["latest"], ev["peak"] = true, lv.Latest, lv.Peak
+	if pool[v.Lead].OK {
+		ev["calls5m"] = pool[v.Lead].Calls
+	}
 	raw, _ := json.Marshal(ev)
 	return chstore.MLEvent{
 		ID: chstore.MLEventID(detSvcResponseTime, svc, ""), Detector: detSvcResponseTime, Signal: chstore.MLSignalTrace, Stage: chstore.MLStageShadow,
@@ -553,11 +628,12 @@ func (d *TraceRED) rtEvents(deps Deps, w rtWindow, bases map[string]rtBase, end 
 	for _, svc := range rtEligible(bases, cfg.MinBaselineSamples) {
 		open := deps.extends(detSvcResponseTime, svc, "")
 		samples, fam := rtSamples(w, svc)
-		v := rtDecide(samples, bases[svc], cfg.MinBaselineSamples, open)
+		pool := rtPoolOf(w, svc)
+		v := rtDecide(samples, pool, bases[svc], cfg.MinBaselineSamples, open)
 		if !v.Emit || !(open || d.dayCap(detSvcResponseTime, cfg, now)) {
 			continue
 		}
-		out = append(out, rtEvent(svc, samples, v, end, deps.startedAt(detSvcResponseTime, svc, ""), cfg, class))
+		out = append(out, rtEvent(svc, samples, pool, v, end, deps.startedAt(detSvcResponseTime, svc, ""), cfg, class))
 		fams[svc] = fam
 	}
 	return out, fams
@@ -689,7 +765,7 @@ func (p svcRTProbe) probeImpact(ctx context.Context, deps Deps, cfg chstore.MLCo
 	var out []impactCandidate
 	for _, svc := range svcs {
 		samples, _ := rtSamples(w, svc)
-		if rtDecide(samples, bases[svc], cfg.MinBaselineSamples, false).Fire {
+		if rtDecide(samples, rtPoolOf(w, svc), bases[svc], cfg.MinBaselineSamples, false).Fire {
 			out = append(out, impactCandidate{BaseID: chstore.MLEventID(detSvcResponseTime, svc, ""), Service: svc})
 		}
 	}

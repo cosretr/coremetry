@@ -100,7 +100,8 @@ export function MLRecordChart({ rec, height = 200, frameless = false, extraRegio
         {' · '}{measure}{' · '}{tf('mlRecord.chart.step', lang, { step: stepText(b.bucketSec, lang) })}{span && ` · ${span}`}
       </p>
       <p className="m-0 mb-1.5 text-xs text-muted-foreground" data-testid="ml-record-chart-times">
-        {t('mlRecord.chart.onset')} {hm(rec.onsetAt / 1e9)} · {t('mlRecord.chart.detected')} {hm(rec.detectedAt / 1e9)}
+        {/* v0.10.2564 — bu satır olayın (bu sinyalin) zamanları; "Problem … itibarıyla" servisin ilk sinyali */}
+        {t('mlRecord.chart.thisSignal')} {t('mlRecord.chart.onset')} {hm(rec.onsetAt / 1e9)} · {t('mlRecord.chart.detected')} {hm(rec.detectedAt / 1e9)}
         {peak != null && ` · ${t('mlRecord.card.peakLabel')} ${hm(peak)}`}
         {rec.endedAt ? ` · ${t(rec.endReason === 'no_data' ? 'mlRecord.chart.noData' : 'mlRecord.chart.ended')} ${hm(rec.endedAt / 1e9)}` : ''}
       </p>

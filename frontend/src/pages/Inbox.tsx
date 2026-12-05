@@ -50,7 +50,7 @@ import { ProblemVerdictRow } from '@/components/ProblemVerdictActions';
 import { useVerdictRowContext } from '@/components/useVerdictRowContext'; // v0.10.1529 — satır Karar hücresi (D1); v0.10.1626 tek dizin
 import { NoiseReasonButton, type NoiseReasonChoice } from '@/components/NoiseReasonButton'; // v0.10.1531 — toplu triyaj
 import {
-  stdSourceChip, stdSourceName, stdSamplingNote, stdSinceLine, stdDurationLine, prioReasonView,
+  stdSourceChip, stdSourceName, stdSamplingNote, stdSinceLine, stdDurationLine, prioReasonView, stdContextView,
 } from '@/lib/problemStandardView'; // v0.10.1529 — Problem standardı R2; v0.10.2299 EN anahtardan
 import { OrigLang } from '@/features/anomalies/OrigLang'; // v0.10.2299 — çizilemeyen sunucu metni (EN)
 import { problemTitle, problemSummary } from '@/features/anomalies/problemTitle'; // v0.10.2487 — liste + detay tek çift
@@ -1232,7 +1232,11 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
                       {/* v0.10.2121 — özne Servis, ekip Ekip kolonunda; oluşum sayısı burada. */}
                       {occLine(it, lang) && <span className="ib-occ">{occLine(it, lang)}</span>}
                       {/* v0.10.2395 — v0.10.2380'in istek bölümlü etki kısa biçimi buradan Etki kolonuna taşındı. */}
-                      {it.std?.context?.map(c => <span key={c}>{c}</span>)}
+                      {/* v0.10.2564 — sunucunun TR bağlam metni EN arayüzde anahtardan (detay sayfasıyla aynı stdContextView). */}
+                      {it.std && (() => {
+                        const cv = stdContextView(it.std, lang);
+                        return cv.text ? <span>{cv.orig ? <OrigLang>{cv.text}</OrigLang> : cv.text}</span> : null;
+                      })()}
                       {/* v0.10.949 — aynı exception aynı anda N serviste. */}
                       {spread && (
                         <span title={spreadTitle(spread.n, spread.partners, spreadWin, lang)}

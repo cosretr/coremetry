@@ -75,6 +75,41 @@
   "reason": "warning steady"
  },
  {
+  "name": "ml-lat-100-377",
+  "prio": "P2",
+  "reason": "gecikme normalden yalnız +277 ms fazla (P1 için en az +300 ms gerekir)"
+ },
+ {
+  "name": "ml-lat-100-550-load",
+  "prio": "P1",
+  "reason": "gecikme normalin 5.5 katı, +450 ms fazla, son 5 dakikada 900 çağrı"
+ },
+ {
+  "name": "ml-lat-100-550-lowload",
+  "prio": "P2",
+  "reason": "son 5 dakikada yalnız 20 çağrı (P1 için en az 30 gerekir)"
+ },
+ {
+  "name": "ml-lat-100-550-calls-unknown",
+  "prio": "P1",
+  "reason": "gecikme normalin 5.5 katı ve +450 ms fazla"
+ },
+ {
+  "name": "ml-lat-ratio-below",
+  "prio": "P2",
+  "reason": "gecikme normalin 1.7 katı (P1 için en az 2.0 kat ve +300 ms gerekir)"
+ },
+ {
+  "name": "ml-lat-stale-no-promotion",
+  "prio": "P2",
+  "reason": "gecikme normalden yalnız +277 ms fazla (P1 için en az +300 ms gerekir)"
+ },
+ {
+  "name": "ml-err-row-unchanged-stale",
+  "prio": "P1",
+  "reason": "critical open 5.0h"
+ },
+ {
   "name": "inc-critical",
   "prio": "P1",
   "reason": "Declared incident, critical"

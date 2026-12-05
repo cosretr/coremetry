@@ -160,7 +160,7 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
                 </span>
                 {r.versionAfter && (
                   <span style={{ fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--font-mono)' }}
-                    title="service.version changed at this rollout">
+                    title="container image tag changed at this rollout">
                     {(r.versionBefore || '?')}→{r.versionAfter}
                   </span>
                 )}

@@ -121,8 +121,12 @@ func renderPostmortemEvidence(in pmEvidenceInput) string {
 		b.WriteString("\n")
 		if h, ok := in.Hyps[p.ID]; ok && h.TopSuspect != "" {
 			fmt.Fprintf(&b, "  Kök-neden hipotezi: şüpheli %s (güven %.2f)", h.TopSuspect, h.Confidence)
-			if h.RecentDeploy != nil && h.RecentDeploy.Version != "" {
-				fmt.Fprintf(&b, "; deploy %s @ %s", h.RecentDeploy.Version, pmTime(h.RecentDeploy.TimeUnixNs))
+			if h.RecentDeploy != nil {
+				if v := h.RecentDeploy.Version; v != "" {
+					fmt.Fprintf(&b, "; deploy %s @ %s", v, pmTime(h.RecentDeploy.TimeUnixNs))
+				} else {
+					fmt.Fprintf(&b, "; deploy @ %s", pmTime(h.RecentDeploy.TimeUnixNs))
+				}
 			}
 			b.WriteString("\n")
 		}

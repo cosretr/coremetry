@@ -58,6 +58,7 @@ func (n *Notifier) prepareAlertView(ctx context.Context, p chstore.Problem) cont
 	facts := chstore.StdFacts{Now: now, CalendarKind: sens.Calendar.SpecialKindOn(now), Batch: sens.IsBatchService(p.Service)}
 	if p.RecentDeploy != nil {
 		facts.RecentDeploy = p.RecentDeploy.Version
+		facts.HasRecentDeploy = true // v0.10.2564: tag'siz deploy da bağlamdır, sürümsüz
 	}
 	std := chstore.StandardizeProblem(p, facts)
 	life, th := n.advanceThread(ctx, p, std.Headline, now)
