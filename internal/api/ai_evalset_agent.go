@@ -661,7 +661,11 @@ func scoreEvalAgentCase(c evalCase, o evalAgentOutcome, st evalAgentStats, fullT
 			fails = append(fails, "forbidden tool: "+name+" (döngü-önce karşılığı "+alt.String()+")")
 		}
 	}
-	if c.Expect.MaxToolCalls != nil && executed > *c.Expect.MaxToolCalls {
+	// v0.10.2570 (operatör 2026-12-05: "doğru yolu bulabilmek için çağrı çok
+	// yapabilir") — döngü-önce yolda çağrı sayısı vakayı düşürmez; tavanlar
+	// klasik yolun tek atışlık planına göre yazıldı. Maliyet gecikme / token
+	// sütunlarında görünür kalır.
+	if !lf && c.Expect.MaxToolCalls != nil && executed > *c.Expect.MaxToolCalls {
 		fails = append(fails, fmt.Sprintf("tool calls %d > %d", executed, *c.Expect.MaxToolCalls))
 	}
 	if c.Expect.ExpectTier != "" && o.Tier != c.Expect.ExpectTier {

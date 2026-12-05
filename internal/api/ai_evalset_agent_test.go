@@ -271,7 +271,8 @@ func TestEvalAgentCapAndSkippedCounted(t *testing.T) {
 	if tr == nil || tr.Calls != n+1 || tr.Skipped < 2 || tr.Executed+tr.Skipped != n+1 || !tr.Capped || tr.Rounds != 2 {
 		t.Fatalf("iz: %+v", tr)
 	}
-	if !reflect.DeepEqual(out.Fails, []string{fmt.Sprintf("tool calls %d > 4", tr.Executed)}) {
+	// v0.10.2570 — döngü-önce yolda tavan vakayı düşürmez; sayım izde kalır.
+	if len(out.Fails) != 0 {
 		t.Fatalf("ihlaller: %v", out.Fails)
 	}
 	valid := false
@@ -556,6 +557,8 @@ func TestScoreEvalAgentCase(t *testing.T) {
 			evalAgentOutcome{Status: "ok", Answer: "x", Tools: []chstore.CosreTool{skipped}}, "", []string{"forbidden tool: compare_periods"}, 0},
 		{"çağrı tavanı yürütüleni sayar, niyet çipi araç değil", evalExpect{MaxToolCalls: intp(1)},
 			evalAgentOutcome{Status: "ok", Answer: "x", Tools: []chstore.CosreTool{intent, okTool("a", ""), skipped, failed}}, "", []string{"tool calls 2 > 1"}, 0},
+		{"döngü-önce yolda çağrı tavanı düşürmez (v0.10.2570)", evalExpect{MaxToolCalls: intp(1)},
+			evalAgentOutcome{Route: "loop_first", Status: "ok", Answer: "x", Tools: []chstore.CosreTool{okTool("a", ""), okTool("b", "")}}, "", nil, 0},
 		{"guided ön-yüklemesi araç yolunu karşılar", evalExpect{ExpectedTools: []string{"list_problems"}},
 			evalAgentOutcome{Tier: "guided", Status: "ok", Answer: "açık problem yok", Tools: []chstore.CosreTool{guided}}, "", nil, 0},
 		{"kademe", evalExpect{ExpectTier: "loop"},

@@ -168,11 +168,14 @@ type findTracesArgs struct {
 	ChannelCode  string   `json:"channel_code,omitempty"`
 	FunctionCode string   `json:"function_code,omitempty"`
 	Status       string   `json:"status,omitempty"`
-	MinMs        float64  `json:"min_duration_ms,omitempty"`
-	SortBy       string   `json:"sort_by,omitempty"`
-	Env          string   `json:"env,omitempty"`
-	RangeS       int      `json:"range_s,omitempty"`
-	Limit        int      `json:"limit,omitempty"`
+	// v0.10.2570 (operatör: "HTTP status 500 olan traceleri bulabilmeli") —
+	// kod (500) ya da sınıf (5xx); query_traces'in tipli http_status süzgeci.
+	HTTPStatus string  `json:"http_status,omitempty"`
+	MinMs      float64 `json:"min_duration_ms,omitempty"`
+	SortBy     string  `json:"sort_by,omitempty"`
+	Env        string  `json:"env,omitempty"`
+	RangeS     int     `json:"range_s,omitempty"`
+	Limit      int     `json:"limit,omitempty"`
 	// v0.10.2356 (investigation-design S2, §4.1) — uç nokta, istemci IP'si, kapalı süzgeçler.
 	Endpoint string         `json:"endpoint,omitempty"`
 	ClientIP string         `json:"client_ip,omitempty"`
@@ -200,6 +203,7 @@ type findTracesPlan struct {
 	EndpointArg string
 	ClientIP    clientIPMatch
 	UserFilters []chstore.FilterExpr
+	HTTPStatus  string // normalize: "500" | "5xx" (applied)
 	// Entity — v0.10.2356: tek servisin kimliği (S1 ServiceRef; handler koyar).
 	Entity *ServiceRef
 }
@@ -237,6 +241,14 @@ func planFindTraces(a findTracesArgs, kvh bool) (findTracesPlan, error) {
 	}
 	p.UserFilters = uf
 	p.Filters = append(p.Filters, uf...)
+	if raw := strings.TrimSpace(a.HTTPStatus); raw != "" {
+		norm, ok := qtNormHTTPStatus(raw)
+		if !ok {
+			return p, badSearchArgs("http_status %q geçersiz: kod (500) ya da sınıf (4xx, 5xx) ver", raw)
+		}
+		p.HTTPStatus = norm
+		p.Filters = append(p.Filters, qtHTTPStatusFilters(norm)...)
+	}
 	if p.ClientIP, err = parseClientIP(a.ClientIP, true); err != nil {
 		return p, err
 	}
@@ -404,6 +416,9 @@ func findTracesApplied(p findTracesPlan) map[string]any {
 	if len(p.UserFilters) > 0 {
 		ap["filters"] = p.UserFilters
 	}
+	if p.HTTPStatus != "" {
+		ap["http_status"] = p.HTTPStatus
+	}
 	if len(ap) == 0 {
 		return nil
 	}
@@ -457,11 +472,11 @@ func findTracesPayloadScaled(p findTracesPlan, f chstore.TraceFilter, rows []chs
 func findTracesTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             FindTracesName,
-		ShortDescription: "Trace ara: kullanıcının servisleri (sunucu koyar) ya da servis / channel_code / function_code; endpoint, client_ip, filters (≤3 attribute, anahtarı sunucu doğrular); status error, sort_by slowest, ≤10 satır + page_url. Sayım trace_stats.",
+		ShortDescription: "Trace ara: kullanıcının servisleri (sunucu koyar) ya da servis / channel_code / function_code; endpoint, client_ip, http_status (500|5xx), filters (≤3 attribute, anahtarı sunucu doğrular); status error, sort_by slowest, ≤10 satır + page_url. Sayım trace_stats.",
 		WhenToUse:        "Finding traces by service, endpoint, business code, client IP or filters.",
 		WhenNot:          "Counts and percentiles; use trace_stats.",
 		Description: "Find traces with CLOSED filters only — no query syntax. Scope: `services` is injected by the server with the user's own services (any of them); an explicit `service` overrides it; a channel_code / function_code equality works fleet-wide. " +
-			"Filters: operation (exact span name) OR endpoint (\"POST /api/orders\"; the server resolves it), client_ip (exact IPv4/IPv6, or IPv4 prefix \"192.0.2.\" / CIDR /8 /16 /24 with one service), filters (≤3 attribute conditions, AND; keys are checked server-side), channel_code, function_code (business codes, exact), status any|error, min_duration_ms, sort_by recent|slowest, env, range_s (default 1h, max 6h; filtered or slowest searches narrow automatically and say so in `narrowed`). " +
+			"Filters: operation (exact span name) OR endpoint (\"POST /api/orders\"; the server resolves it), client_ip (exact IPv4/IPv6, or IPv4 prefix \"192.0.2.\" / CIDR /8 /16 /24 with one service), filters (≤3 attribute conditions, AND; keys are checked server-side), channel_code, function_code (business codes, exact), http_status (500 or 4xx/5xx), status any|error, min_duration_ms, sort_by recent|slowest, env, range_s (default 1h, max 6h; filtered or slowest searches narrow automatically and say so in `narrowed`). " +
 			"Returns ≤10 traces {id, root_op, entry_svc, start_ms, ms, spans, error}, has_more, `applied`, `entity`, the reader summary in `query` and `page_url` (the same search on the Traces page). " +
 			"Errors unknown_attribute (use a `near` key), endpoint_ambiguous (ask which `candidates`), endpoint_not_found, bad_client_ip. Counts per group stay in trace_stats. " +
 			"Next step: explain_trace with a returned id. Empty traces = nothing matched in that window, not proof of health.",
@@ -484,6 +499,7 @@ func findTracesTool(d Deps) mcp.Tool {
 				"channel_code":    map[string]any{"type": "string", "description": "CHANNEL_CODE equality (e.g. KQL123)."},
 				"function_code":   map[string]any{"type": "string", "description": "FUNCTION_CODE equality (e.g. BQRZ001)."},
 				"status":          map[string]any{"type": "string", "enum": qtStatusEnum, "description": "error = only traces with an error span. Default any."},
+				"http_status":     map[string]any{"type": "string", "description": "HTTP response code (500) or class (5xx)."},
 				"min_duration_ms": map[string]any{"type": "number", "minimum": 0, "description": "Only traces at least this slow (ms)."},
 				"sort_by":         map[string]any{"type": "string", "enum": qtSortEnum, "description": "recent (default) or slowest."},
 				"env":             map[string]any{"type": "string", "description": "Deployment environment (e.g. prod)."},

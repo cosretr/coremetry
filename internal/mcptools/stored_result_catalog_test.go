@@ -58,7 +58,7 @@ func TestStoredResultCatalogRatchet(t *testing.T) {
 
 // chatCatalogDefaultViewBytes — v0.10.2494 varsayılan görünümün baytı
 // (rehberli v2 görünümü + read_stored_result).
-const chatCatalogDefaultViewBytes = 82303 // = chatCatalogGuidedV2ViewBytes (81.863; v0.10.2540 + repo_overview) + readStoredResultCatalogBytes (440)
+const chatCatalogDefaultViewBytes = 82415 // = chatCatalogGuidedV2ViewBytes (81.975; v0.10.2570 find_traces http_status) + readStoredResultCatalogBytes (440)
 
 // Yüzey: araç kayıt defterinde (ToolList) değil → dış MCP sunucusu (Register)
 // ve toolset bölüntüsü onu hiç görmez; sohbet kataloğu kurucuları da (ayar

@@ -276,3 +276,34 @@ func TestV2MergeAndPageURL(t *testing.T) {
 		}
 	}
 }
+
+// v0.10.2570 — find_traces http_status: kod ve sınıf tipli kolona iner,
+// geçersiz değer hatayla döner (model düzeltir), applied'da görünür.
+func TestPlanFindTracesHTTPStatus(t *testing.T) {
+	p, err := planFindTraces(findTracesArgs{Service: "svc-a", HTTPStatus: "500"}, true)
+	if err != nil || p.HTTPStatus != "500" {
+		t.Fatalf("500: %v %+v", err, p)
+	}
+	if !hasFilter(p.Filters, qtHTTPStatusKey, "=", "500") {
+		t.Errorf("500 süzgeci yok: %+v", p.Filters)
+	}
+	if findTracesApplied(p)["http_status"] != "500" {
+		t.Errorf("applied: %v", findTracesApplied(p))
+	}
+	p, err = planFindTraces(findTracesArgs{Service: "svc-a", HTTPStatus: "5XX"}, true)
+	if err != nil || p.HTTPStatus != "5xx" || !hasFilter(p.Filters, qtHTTPStatusKey, ">=", "500") || !hasFilter(p.Filters, qtHTTPStatusKey, "<", "600") {
+		t.Fatalf("5xx: %v %+v", err, p.Filters)
+	}
+	if _, err := planFindTraces(findTracesArgs{Service: "svc-a", HTTPStatus: "abc"}, true); err == nil {
+		t.Error("geçersiz http_status hata vermeli")
+	}
+}
+
+func hasFilter(fs []chstore.FilterExpr, key, op, val string) bool {
+	for _, f := range fs {
+		if f.Key == key && f.Op == op && len(f.Values) == 1 && f.Values[0] == val {
+			return true
+		}
+	}
+	return false
+}

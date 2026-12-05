@@ -443,7 +443,7 @@
   },
   "conditional/v2": {
     "count": 86,
-    "sha256": "0e45de09fa0a631a80d809e9c9830c5e84c33a39adb845a40b1a2010aaba5208",
+    "sha256": "e6af9120553430d063634f719e6d121a4d0d3ec5eeee75665a70f7295a0d1f83",
     "names": [
       "list_services",
       "list_teams",
@@ -953,7 +953,7 @@
   },
   "zero/v2": {
     "count": 80,
-    "sha256": "89f13a6b35881f9aa868a04de5de78a11624fc4f88227a7be3bf501ec5a55a98",
+    "sha256": "a1277cd7696cb3bd5b2a491b441880c760ff30c6fcff36284096994da8b41810",
     "names": [
       "list_services",
       "list_teams",

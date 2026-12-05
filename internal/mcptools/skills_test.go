@@ -82,7 +82,7 @@ func TestSkillRegistryCoversChatCatalog(t *testing.T) {
 var skillSizePins = map[string][2]int{
 	"core":           {11, 8843},
 	"core+health":    {23, 22730},
-	"core+traces":    {30, 26677},
+	"core+traces":    {30, 26789}, // v0.10.2570 — find_traces http_status
 	"core+logs":      {20, 17124},
 	"core+metrics":   {23, 21217},
 	"core+changes":   {17, 14360},

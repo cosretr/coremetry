@@ -248,8 +248,9 @@ func TestScoreEvalAgentCaseLoopFirstMapping(t *testing.T) {
 		{"yasak: karşılığı da yasak", evalExpect{ForbiddenTools: []string{"get_service_health"}},
 			[]chstore.CosreTool{lfStep(mcptools.LFServiceHealthName, `{"service":"checkout"}`)},
 			[]string{"forbidden tool: get_service_health (döngü-önce karşılığı service_health)"}, nil},
-		{"çağrı tavanı gevşemez", evalExpect{AnyOfTools: []string{"get_service_health"}, MaxToolCalls: intp(6)}, seven,
-			[]string{"tool calls 7 > 6"}, []string{"missing any of tools: [get_service_health]", "tool calls 7 > 6"}},
+		// v0.10.2570 (operatör 2026-12-05) — döngü-önce yolda çağrı tavanı düşürmez; klasik yolda düşürür.
+		{"çağrı tavanı yalnız klasik yolda", evalExpect{AnyOfTools: []string{"get_service_health"}, MaxToolCalls: intp(6)}, seven,
+			nil, []string{"missing any of tools: [get_service_health]", "tool calls 7 > 6"}},
 		{"servis adı kapısı gevşemez", evalExpect{AnyOfTools: []string{"get_service_health"}, MustContain: []string{"checkout"}},
 			[]chstore.CosreTool{lfStep(mcptools.LFServiceHealthName, `{"service":"checkout"}`)},
 			[]string{"missing: checkout"}, []string{"missing any of tools: [get_service_health]", "missing: checkout"}},
