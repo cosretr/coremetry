@@ -1391,6 +1391,15 @@ export const api = {
       `/api/ai/feedback/negative${rangeS ? `?rangeS=${rangeS}` : ''}`),
   // v0.10.423 — 👎 → evalset (JSON ek dosya; sunucu dosya yazmaz, operatör
   // indirir ve internal/copilot/evalset/ altına elle alır). exportConfig deseni.
+  // v0.10.2568 — AI dışa aktarım paketi (ZIP, admin, audit'li): tablolar +
+  // evalset'ler + manifest. Tarayıcının kendi indirmesine bırakılır: paket
+  // yüzlerce MB olabilir, blob'a almak sekmeyi şişirirdi.
+  aiExportBundle: (days: 7 | 30 | 90 = 30): void => {
+    const a = document.createElement('a');
+    a.href = `${API_BASE}/api/ai/export/bundle?days=${days}`;
+    a.download = '';
+    document.body.appendChild(a); a.click(); a.remove();
+  },
   aiEvalsetExport: async (rangeS?: number): Promise<void> =>
     downloadEvalset(`/api/ai/evalset/export${rangeS ? `?rangeS=${rangeS}` : ''}`),
   // CoSRE öğrenme Faz 4 — en kötü cevaplardan regresyon vakası dosyası.

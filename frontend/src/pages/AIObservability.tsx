@@ -414,6 +414,11 @@ function AdminAIObservabilityPage() {
               ↓ CSV
             </Button>
           )}
+          <Button variant="secondary" size="sm"
+            onClick={() => api.aiExportBundle(30)}
+            title={tn('aiObs.bundleTitle')}>
+            {tn('aiObs.bundle')}
+          </Button>
         </PageControls>
 
         {/* Recent calls table */}

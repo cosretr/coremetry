@@ -438,6 +438,8 @@ export const TR: Record<string, string> = {
   'aiObs.callCount': '{n} çağrı',
   'aiObs.callCount_one': '{n} çağrı',
   'aiObs.csvTitle': 'Süzülmüş çağrıları CSV olarak indir (hesaplanmış maliyetle)',
+  'aiObs.bundle': '↓ Tam paket (30 g)',
+  'aiObs.bundleTitle': "AI ve CoSRE verisinin tamamı (son 30 gün) tek ZIP: tablolar, evalset'ler, manifest",
   'aiObs.cachedTitle': '{count} giriş token\'ı önek önbelleğinden',
   'aiObs.capNote': 'son 200 çağrı gösteriliyor — tavana dayandı; daha fazlası için pencereyi daraltın',
   'aiObs.rca.title': 'Kök-neden hakem kalitesi',

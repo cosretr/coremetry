@@ -404,6 +404,8 @@ export const EN: Record<string, string> = {
   'aiObs.callCount': '{n} calls',
   'aiObs.callCount_one': '{n} call',
   'aiObs.csvTitle': 'Download the currently-filtered calls as a CSV (with computed cost)',
+  'aiObs.bundle': '↓ Full bundle (30 d)',
+  'aiObs.bundleTitle': "All AI and CoSRE data (last 30 days) as one ZIP: tables, evalsets, manifest",
   'aiObs.cachedTitle': '{count} input tokens from the prefix cache',
   'aiObs.capNote': 'showing the last 200 calls — hit the cap; narrow the window for more',
   'aiObs.rca.title': 'Root-cause judge quality',
