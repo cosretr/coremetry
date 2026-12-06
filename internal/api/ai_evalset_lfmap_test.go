@@ -545,3 +545,24 @@ func TestEvalConvRunLoopFirstMappingEndToEnd(t *testing.T) {
 		t.Fatalf("zorlamasız koşu klasik yoldan geçmeli: tur %q, vaka %q, özet %+v", c.Turns[0].LoopPath, c.LoopPath, sum.LoopPaths)
 	}
 }
+
+// v0.10.2591 — pencere ve log sırası döngü-önce karşılıklarıyla puanlanır.
+func TestEvalLFWindowAndOrderEquivalents(t *testing.T) {
+	call := func(name, args string) evalLFCall { return evalLFCall{Name: name, Args: args} }
+	if !evalLFArgCallMatches(map[string]string{"window": "24h"}, call(mcptools.FindTracesName, `{"range_s":86400}`)) {
+		t.Error("window=24h ↔ range_s=86400 tutmalı")
+	}
+	if evalLFArgCallMatches(map[string]string{"window": "24h"}, call(mcptools.FindTracesName, `{"range_s":3600}`)) {
+		t.Error("farklı süre tutmamalı")
+	}
+	abs := map[string]string{"from_ms": "1796295600000", "to_ms": "1796301000000"}
+	if !evalLFArgCallMatches(abs, call(mcptools.SearchLogsV2Name, `{"range_s":5400}`)) {
+		t.Error("from/to ↔ range_s süresi tutmalı")
+	}
+	if evalLFArgCallMatches(abs, call(mcptools.SearchLogsV2Name, `{}`)) {
+		t.Error("pencere yoksa tutmamalı")
+	}
+	if !evalLFArgCallMatches(map[string]string{"order": "newest", "severity": "error"}, call(mcptools.SearchLogsV2Name, `{"severity":"error"}`)) {
+		t.Error("search_logs order varsayılanı newest")
+	}
+}

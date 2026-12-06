@@ -1397,7 +1397,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		toolScope.ArgFill = true
 		toolScope.Pod, toolScope.PodService = scopePod(stt, pageCtx, pinnedCtx)
 		toolScope.WindowSlot = stt.windowSlot() // dilim 8 — sorudan çözülen pencere fills / warnings'te
-		stt.setSlotLine(chatSlotLineTR(extractChatSlots(lastUserText(req.Messages)), schemaHasFn(toolSchemas)))
+		stt.setSlotLine(chatSlotLineTR(lineSlots(lastUserText(req.Messages)), schemaHasFn(toolSchemas)))
 	}
 	// v0.10.1289 — operatör kuralları (cosre_rules_prompt.go): bağlama uyan ≤5
 	// kural çitli veri bloğu + ek olarak sohbet bağlamı önsözünün ARKASINA;

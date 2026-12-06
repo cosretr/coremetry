@@ -231,7 +231,7 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 		changed = true
 	}
 
-	if sc.Pod != "" && !hasTrace && argFillTools[tool] && has("pod") && argStr(m, "pod") == "" &&
+	if sc.Pod != "" && !hasTrace && podFillTools[tool] && has("pod") && argStr(m, "pod") == "" &&
 		podFillAllowed(modelSvc, argStr(m, "service"), sc.PodService) {
 		m["pod"] = sc.Pod
 		applied.Pod = sc.Pod
@@ -289,6 +289,12 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 }
 
 // searchSlotTools — v0.10.2356: durum arama yuvalarının eklendiği araçlar.
+// podFillTools — v0.10.2591: doğrulanan pod yuvasının argümana indiği
+// araçlar: klasik query_* (argFillTools) ve 2583'ten beri pod alan döngü-önce
+// find_traces / search_logs. Doldurmanın uyarı metni yalnız argFillTools'ta.
+var podFillTools = map[string]bool{"query_logs": true, "query_traces": true, "query_metrics": true,
+	mcptools.FindTracesName: true, mcptools.SearchLogsV2Name: true}
+
 var searchSlotTools = map[string]bool{mcptools.FindTracesName: true, mcptools.SearchLogsV2Name: true}
 
 // injectSearchSlots — SAF (v0.10.2356): model boş bıraktıysa durumun IP'si

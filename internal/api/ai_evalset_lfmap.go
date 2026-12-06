@@ -31,6 +31,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/cilcenk/coremetry/internal/mcptools"
@@ -513,13 +514,14 @@ func evalConvLFCalls(calls []evalConvCall) []evalLFCall {
 // v0.10.2569 — döngü-önce argüman karşılıkları (prod eval ev-mxaphl56-60a8:
 // detail-* vakaları klasik argüman adıyla puanlanıyordu; find_traces'i
 // varsayılan sort_by ile, ya da tenant.id'yi filters ile çağıran model
-// kalıyordu). Yalnız ANLAMCA AYNI olan eşlenir; karşılığı olmayan argüman
-// (http_status=5xx aralığı, logda pod / order / match / exclude) bilerek
-// kalır: bu bir araç boşluğudur, puanlama hatası değil.
+// kalıyordu). Yalnız ANLAMCA AYNI olan eşlenir. v0.10.2583'ten beri
+// find_traces http_status (sınıf dahil) / pod, search_logs pod / order /
+// match / exclude ADIYLA alır (doğrudan eşleşir).
 
 // evalLFArgDefaults — aracın şemadaki varsayılanı: model yazmasa da geçerli.
 var evalLFArgDefaults = map[string]map[string]string{
-	mcptools.FindTracesName: {"sort_by": "recent"},
+	mcptools.FindTracesName:   {"sort_by": "recent"},
+	mcptools.SearchLogsV2Name: {"order": "newest"}, // v0.10.2591 — şema: "Default newest."
 }
 
 // evalLFMetricFamily — klasik query_metrics family → metric_chart metric.
@@ -536,6 +538,12 @@ func evalLFArgMatches(tool, key, want string, m map[string]any) bool {
 	}
 	if got == "" && strings.EqualFold(evalLFArgDefaults[tool][key], want) {
 		return true
+	}
+	// v0.10.2591 — pencere: döngü-önce araçları göreli range_s alır, çıpa
+	// bağlamdadır (rangeWindow). Klasik window enum'u süresiyle karşılanır.
+	if key == "window" {
+		d, ok := parseWindowLabel(want)
+		return ok && evalArgValue(m["range_s"]) == strconv.FormatInt(int64(d.Seconds()), 10)
 	}
 	switch tool {
 	case mcptools.FindTracesName:

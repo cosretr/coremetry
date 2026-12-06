@@ -81,6 +81,14 @@ func explicitTelemetryAsk(q string) bool {
 	if tokenHasPrefix(toks, telemetryStrongStems...) {
 		return true
 	}
+	// v0.10.2591 — prod eval ev-mxbqr8i9-e2f4: "kasa-api'de "NullPointerException"
+	// ilk ne zaman çıktı" telemetri ↔ Exceptions başa başıyla kaynak sorusu
+	// alıyordu. Servis adı biçimli jeton + exception tipi (ham metin: büyük
+	// harf) = o servisin canlı verisi; servissiz exception sorusu eskisi gibi
+	// keşfe gider.
+	if hasHyphenToken(toks) && exceptionTermOf(q) != "" {
+		return true
+	}
 	if telemetrySignalAsk(norm, toks) {
 		return true
 	}
@@ -99,7 +107,7 @@ var (
 	telemetryHTTPStatusRe = regexp.MustCompile(`(^|[^0-9a-z])([1-5]xx|[45]\d\d)($|[^0-9a-z])`)
 	// telemetryRelDayRe — göreli gün ("3 gün önce", "önceki gün", "geçen salı",
 	// "since morning"); loopCueMomentPhrases dün / bugün / bu sabah'ı tutar.
-	telemetryRelDayRe = regexp.MustCompile(`(\d+|bir|iki|üç|dört|beş|altı|yedi)\s+gün\s+önce|önceki\s+gün|geçen\s+(pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar|hafta)|since\s+(morning|yesterday)|(\d+|two|three)\s+days?\s+ago|last\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday|week)`)
+	telemetryRelDayRe = regexp.MustCompile(`(\d+|bir|iki|üç|dört|beş|altı|yedi)\s+gün\s+önce|önceki\s+gün|geçen\s+(pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar|hafta)|hafta\s*sonu|saat\s+\d{1,2}(:\d\d)?\s*(ile|ve|-|–)\s*\d{1,2}|\d{1,2}:\d\d\s*(ile|-|–)\s*\d{1,2}:\d\d|since\s+(morning|yesterday)|(\d+|two|three)\s+days?\s+ago|last\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday|week)`)
 	// telemetryMetricStems — sinyal sözcükleri (log / hata / pod kendi
 	// yardımcılarında). "db" / "sürüm" BİLEREK yok: envanter sorusu da olur.
 	telemetryMetricStems = []string{"metrik", "metric", "havuz", "pool", "hikari", "datasource", "thread",
@@ -150,9 +158,13 @@ func hasHyphenToken(toks []string) bool {
 // hasPodNameToken — SAF: Kubernetes pod adı biçimi: en az üç parça, son parça
 // 5 karakter ve hem harf hem rakam ("kasa-api-7d9f8-x2k4p", "log-ajani-b7x2q").
 // Servis adları ("kasa-api", "orders-api-v2") bu biçime uymaz.
-func hasPodNameToken(toks []string) bool {
+func hasPodNameToken(toks []string) bool { return podNameToken(toks) != "" }
+
+// podNameToken — SAF: hasPodNameToken'ın bulduğu ilk jeton (küçük harf); yoksa "".
+func podNameToken(toks []string) string {
 	for _, t := range toks {
-		parts := strings.Split(strings.Trim(t, "._"), "-")
+		t = strings.ToLower(strings.Trim(t, "._"))
+		parts := strings.Split(t, "-")
 		if len(parts) < 3 {
 			continue
 		}
@@ -170,10 +182,10 @@ func hasPodNameToken(toks []string) bool {
 			}
 		}
 		if digit && letter {
-			return true
+			return t
 		}
 	}
-	return false
+	return ""
 }
 
 // telemetryDefinitionShape — SAF: "X nedir / ne demek / what is" tanım sorusu.

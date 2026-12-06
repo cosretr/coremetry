@@ -130,6 +130,22 @@ func evalArgCallMatches(want map[string]string, call evalLFCall) bool {
 func evalLFArgCallMatches(want map[string]string, call evalLFCall) bool {
 	var m map[string]any
 	_ = json.Unmarshal([]byte(call.Args), &m)
+	// v0.10.2591 — mutlak pencere (from_ms / to_ms) döngü-önce çağrıda range_s
+	// süresiyle karşılanır; çıpa bağlamda taşınır, burada ölçülmez (vaka notu).
+	if f, t := want["from_ms"], want["to_ms"]; f != "" && t != "" && evalArgValue(m["from_ms"]) == "" {
+		fi, e1 := strconv.ParseInt(f, 10, 64)
+		ti, e2 := strconv.ParseInt(t, 10, 64)
+		if e1 != nil || e2 != nil || evalArgValue(m["range_s"]) != strconv.FormatInt((ti-fi)/1000, 10) {
+			return false
+		}
+		rest := make(map[string]string, len(want))
+		for k, v := range want {
+			if k != "from_ms" && k != "to_ms" {
+				rest[k] = v
+			}
+		}
+		want = rest
+	}
 	for k, v := range want {
 		if !evalLFArgMatches(call.Name, k, v, m) {
 			return false

@@ -58,6 +58,13 @@ func TestExplicitTelemetryAsk(t *testing.T) {
 		{"son 5xx'ler", true},
 		{"thread durumu nasıl", true},
 		{"geçen salı odeme-gw'de sorun var mıydı", true},
+		// v0.10.2591 — prod eval ev-mxbqr8i9-e2f4: saat aralığı, hafta sonu,
+		// servis + exception tipi kaynak sorusuna düşüyordu.
+		{"saat 14 ile 16 arası kasa-api", true},
+		{"14:00-16:00 arası kasa-api", true},
+		{"hafta sonu kasa-api'de bir şey oldu mu", true},
+		{"kasa-api'de \"NullPointerException\" ilk ne zaman çıktı", true},
+		{"NullPointerException nedir", false},
 		{"3 gün önce kasa-api nasıldı", true},
 		{"önceki gün odeme-gw yavaş mıydı", true},
 		{"2 gün önce sabah kasa-api", true},

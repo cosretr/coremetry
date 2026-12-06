@@ -606,3 +606,38 @@ func TestArgFillOffWire(t *testing.T) {
 		t.Fatal("açık: öneri satırı istemde olmalı")
 	}
 }
+
+// v0.10.2591 — döngü-önce turda (query_* sunulmaz) öneri satırı find_traces /
+// search_logs / metric_chart adıyla yazılır; klasik araç sunulduysa yazılmaz.
+func TestChatSlotLineLoopFirstEquivalents(t *testing.T) {
+	sch := map[string]map[string]any{}
+	for _, tl := range mcptools.V2ToolList(tfuAllDeps(), "full") {
+		switch tl.Name {
+		case mcptools.FindTracesName, mcptools.SearchLogsV2Name:
+			sch[tl.Name] = tl.InputSchema
+		}
+	}
+	if len(sch) != 2 {
+		t.Fatalf("döngü-önce şemaları eksik: %d", len(sch))
+	}
+	has := schemaHasFn(sch)
+	for _, c := range []struct{ q, want string }{
+		{"status 429 olan çağrılar", "find_traces http_status=429"},
+		{"hangi pod en çok 500 hatası veriyor", "find_traces http_status=500"},
+		{"en eski log satırı hangisi", "search_logs order=oldest"},
+		{`kasa-api'de "NullPointerException" ilk ne zaman çıktı`, `search_logs order=oldest words="NullPointerException"`},
+		{"KASA-API-7D9F8-X2K4P nasıl", "search_logs pod=kasa-api-7d9f8-x2k4p"},
+		{"kasa-api'de tenant.id değeri t-042 olan trace'ler", `find_traces filters=[{"key":"tenant.id","value":"t-042"}]`},
+	} {
+		if got := chatSlotLineTR(lineSlots(c.q), has); !strings.Contains(got, c.want) {
+			t.Errorf("%q: %q yok: %s", c.q, c.want, got)
+		}
+	}
+	both := queryToolSchemas(t)
+	for k, v := range sch {
+		both[k] = v
+	}
+	if got := chatSlotLineTR(extractChatSlots("status 429 olan çağrılar"), schemaHasFn(both)); strings.Contains(got, "find_traces") {
+		t.Errorf("klasik araç sunulunca çift öneri: %s", got)
+	}
+}

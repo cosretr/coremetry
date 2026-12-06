@@ -124,7 +124,22 @@ type chatSlots struct {
 	Exclude   string // "X geçen satırlar hariç"
 	AttrKey   string // "tenant.id değeri t-042"
 	AttrValue string
+	// Pod — v0.10.2591: sorudaki pod adı biçimli jeton (küçük harf;
+	// lineSlots doldurur, extractChatSlots değil: niyet ölçümü değişmez).
+	// Yalnız döngü-önce öneri satırına girer; argümana sunucu doldurması ayrı
+	// kural (entity'de doğrulanan pod, chat_slots_context.go).
+	Pod string
 }
+
+// lineSlots — SAF: öneri satırının yuvaları = niyet yuvaları + sorudaki pod adı.
+func lineSlots(q string) chatSlots {
+	s := extractChatSlots(q)
+	s.Pod = podNameToken(guidedTokens(normalizeGuidedMsg(q)))
+	return s
+}
+
+// lfSlotMetric — klasik query_metrics family → metric_chart metric (öneri satırı).
+var lfSlotMetric = map[string]string{"db_pool": "db_pool", "jvm_threads": "threads"}
 
 func (s chatSlots) empty() bool { return s == chatSlots{} }
 
@@ -321,17 +336,41 @@ func chatSlotLineTR(s chatSlots, has func(tool, prop, val string) bool) string {
 	if s.empty() || has == nil {
 		return ""
 	}
-	type kv struct{ tool, prop, val string }
+	type kv struct{ tool, prop, val, show string }
 	cands := []kv{
-		{"query_traces", "http_status", s.HTTPStatus},
-		{"query_logs", "severity", s.Severity},
-		{"query_logs", "order", s.Order},
-		{"query_logs", "text", s.Text},
-		{"query_logs", "match", s.Match},
-		{"query_logs", "exclude", s.Exclude},
-		{"query_traces", "attr_key", s.AttrKey},
-		{"query_traces", "attr_value", s.AttrValue},
-		{"query_metrics", "family", s.Family},
+		{"query_traces", "http_status", s.HTTPStatus, ""},
+		{"query_logs", "severity", s.Severity, ""},
+		{"query_logs", "order", s.Order, ""},
+		{"query_logs", "text", s.Text, ""},
+		{"query_logs", "match", s.Match, ""},
+		{"query_logs", "exclude", s.Exclude, ""},
+		{"query_traces", "attr_key", s.AttrKey, ""},
+		{"query_traces", "attr_value", s.AttrValue, ""},
+		{"query_metrics", "family", s.Family, ""},
+	}
+	// v0.10.2591 — döngü-önce karşılıkları (prod eval ev-mxbqr8i9-e2f4: 2583'te
+	// find_traces / search_logs http_status, pod, order, severity aldı, ama
+	// öneri satırı yalnız query_* adlıydı; döngü-önce turda o araçlar sunulmaz →
+	// satır hiç yazılmıyor, model "status 429 olan çağrılar"da find_traces'i
+	// çağırmıyordu). Klasik araç sunulduysa onun satırı yeter (çift öneri yok).
+	if !has("query_traces", "service", "") && !has("query_logs", "service", "") {
+		cands = append(cands,
+			kv{mcptools.FindTracesName, "http_status", s.HTTPStatus, ""},
+			kv{mcptools.FindTracesName, "pod", s.Pod, ""},
+			kv{mcptools.SearchLogsV2Name, "severity", s.Severity, ""},
+			kv{mcptools.SearchLogsV2Name, "order", s.Order, ""},
+			kv{mcptools.SearchLogsV2Name, "words", s.Text, ""},
+			kv{mcptools.SearchLogsV2Name, "match", s.Match, ""},
+			kv{mcptools.SearchLogsV2Name, "exclude", s.Exclude, ""},
+			kv{mcptools.SearchLogsV2Name, "pod", s.Pod, ""},
+		)
+		if s.AttrKey != "" && s.AttrValue != "" {
+			b, _ := json.Marshal([]map[string]string{{"key": s.AttrKey, "value": clipRunes(s.AttrValue, 60)}})
+			cands = append(cands, kv{mcptools.FindTracesName, "filters", s.AttrKey, string(b)})
+		}
+		if f := lfSlotMetric[s.Family]; f != "" {
+			cands = append(cands, kv{mcptools.LFMetricChartName, "metric", f, ""})
+		}
 	}
 	var order []string
 	byTool := map[string][]string{}
@@ -340,7 +379,10 @@ func chatSlotLineTR(s chatSlots, has func(tool, prop, val string) bool) string {
 			continue
 		}
 		v := c.val
-		if c.prop == "text" || c.prop == "exclude" || c.prop == "attr_value" {
+		switch {
+		case c.show != "":
+			v = c.show
+		case c.prop == "text" || c.prop == "words" || c.prop == "exclude" || c.prop == "attr_value":
 			v = fmt.Sprintf("%q", clipRunes(v, 60))
 		}
 		if _, ok := byTool[c.tool]; !ok {
