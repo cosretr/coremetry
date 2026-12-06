@@ -37,10 +37,14 @@ const (
 	LFDependenciesName   = "dependencies"
 )
 
-// Katalog tavanı (audit Bölüm 3 ve "Dilim planı" satır 3).
+// Katalog tavanı (audit Bölüm 3 ve "Dilim planı" satır 3). v0.10.2583:
+// 12288 → 13312 B — search_logs pod / order / match / exclude ve
+// find_traces pod argümanları (prod eval detay soruları) 12 KiB'ı aştı; tavan
+// aşılınca loopFirstOffer araç DÜŞÜRÜR. Operatör: araçlar iyileşsin
+// (2026-12-06), prod'da token tek başına maliyet değil (2026-11-30).
 const (
 	LoopFirstMaxTools = 12
-	LoopFirstMaxBytes = 12288
+	LoopFirstMaxBytes = 13312
 )
 
 // Pencere sınırları: 5 dakikalık ön-toplam tabanı, 7 gün tavanı.

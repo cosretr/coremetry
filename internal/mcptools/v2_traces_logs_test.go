@@ -341,3 +341,43 @@ func TestHTTPStatusAttrKeys(t *testing.T) {
 		t.Errorf("sınıf yaprağı: %+v", l)
 	}
 }
+
+// v0.10.2583 — search_logs detay argümanları ve find_traces pod.
+func TestSearchLogsDetailArgs(t *testing.T) {
+	p, err := planSearchLogs(cosreSearchLogsArgs{Pod: "kasa-api-7d9f8-x2k4p"})
+	if err != nil || p.Pod != "kasa-api-7d9f8-x2k4p" {
+		t.Fatalf("pod tek başına kapsam olmalı: %v %+v", err, p)
+	}
+	f := p.filter(time.Unix(0, 0), time.Unix(3600, 0))
+	if f.Pod != p.Pod || f.Ascending {
+		t.Errorf("filtre: %+v", f)
+	}
+	p, _ = planSearchLogs(cosreSearchLogsArgs{Service: "svc-a", Words: "timeout retry", Match: "all_words", Exclude: "healthcheck", Order: "oldest"})
+	if !p.Ascending || p.Search != `"timeout" AND "retry" AND NOT "healthcheck"` {
+		t.Errorf("kelime kipi / hariç / sıra: asc=%v search=%q", p.Ascending, p.Search)
+	}
+	if q := searchLogsQuery("es", p); !strings.Contains(q, "ORDER BY time ASC") {
+		t.Errorf("özet: %s", q)
+	}
+	// Varsayılan: eski tırnaklı tek ifadenin aynısı.
+	p, _ = planSearchLogs(cosreSearchLogsArgs{Service: "svc-a", Words: "connection reset"})
+	if p.Search != `"connection reset"` || p.Ascending {
+		t.Errorf("varsayılan bayt aynı olmalı: %q", p.Search)
+	}
+	if a, b := searchLogsCacheKey("es", p, time.Unix(0, 0)), func() string { q := p; q.Pod = "x"; return searchLogsCacheKey("es", q, time.Unix(0, 0)) }(); a == b {
+		t.Error("önbellek anahtarı pod'u özetlemiyor")
+	}
+	if _, err := planSearchLogs(cosreSearchLogsArgs{}); err == nil {
+		t.Error("kapsamsız arama hata vermeli")
+	}
+}
+
+func TestPlanFindTracesPod(t *testing.T) {
+	p, err := planFindTraces(findTracesArgs{Pod: "kasa-api-7d9f8-x2k4p", HTTPStatus: "500"}, true)
+	if err != nil || p.Pod == "" || !hasFilter(p.Filters, qtPodKey, "=", "kasa-api-7d9f8-x2k4p") {
+		t.Fatalf("pod süzgeci ve kapsam: %v %+v", err, p.Filters)
+	}
+	if findTracesApplied(p)["pod"] != "kasa-api-7d9f8-x2k4p" {
+		t.Errorf("applied: %v", findTracesApplied(p))
+	}
+}

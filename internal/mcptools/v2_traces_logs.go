@@ -170,12 +170,14 @@ type findTracesArgs struct {
 	Status       string   `json:"status,omitempty"`
 	// v0.10.2570 (operatör: "HTTP status 500 olan traceleri bulabilmeli") —
 	// kod (500) ya da sınıf (5xx); query_traces'in tipli http_status süzgeci.
-	HTTPStatus string  `json:"http_status,omitempty"`
-	MinMs      float64 `json:"min_duration_ms,omitempty"`
-	SortBy     string  `json:"sort_by,omitempty"`
-	Env        string  `json:"env,omitempty"`
-	RangeS     int     `json:"range_s,omitempty"`
-	Limit      int     `json:"limit,omitempty"`
+	HTTPStatus string `json:"http_status,omitempty"`
+	// v0.10.2583 — pod adı (tipli k8s_pod kolonu; tek başına kapsamdır).
+	Pod    string  `json:"pod,omitempty"`
+	MinMs  float64 `json:"min_duration_ms,omitempty"`
+	SortBy string  `json:"sort_by,omitempty"`
+	Env    string  `json:"env,omitempty"`
+	RangeS int     `json:"range_s,omitempty"`
+	Limit  int     `json:"limit,omitempty"`
 	// v0.10.2356 (investigation-design S2, §4.1) — uç nokta, istemci IP'si, kapalı süzgeçler.
 	Endpoint string         `json:"endpoint,omitempty"`
 	ClientIP string         `json:"client_ip,omitempty"`
@@ -204,6 +206,7 @@ type findTracesPlan struct {
 	ClientIP    clientIPMatch
 	UserFilters []chstore.FilterExpr
 	HTTPStatus  string // normalize: "500" | "5xx" (applied)
+	Pod         string // v0.10.2583 — pod süzgeci (applied)
 	// StatusKeys — v0.10.2571: tipli kolonun dışında HTTP kodunu taşıyan
 	// attribute anahtarları (servis kataloğundan; handler koyar). Kod tipli
 	// kolon VEYA bu anahtarlardan birinde eşleşir.
@@ -264,7 +267,11 @@ func planFindTraces(a findTracesArgs, kvh bool) (findTracesPlan, error) {
 			p.Filters = append(p.Filters, OracleCodeFilter(c.key, []string{code}))
 		}
 	}
-	coded := false
+	if pod := truncateRunes(strings.TrimSpace(a.Pod), qtMaxNameRunes); pod != "" { // v0.10.2583
+		p.Filters = append(p.Filters, chstore.FilterExpr{Key: qtPodKey, Op: "=", Values: []string{pod}})
+		p.Pod = pod
+	}
+	coded := p.Pod != "" // pod adı tek başına kapsamdır
 	for _, f := range p.Filters {
 		if isBusinessCodeScopeFilter(f) {
 			coded = true
@@ -436,6 +443,9 @@ func findTracesApplied(p findTracesPlan) map[string]any {
 	if len(p.UserFilters) > 0 {
 		ap["filters"] = p.UserFilters
 	}
+	if p.Pod != "" {
+		ap["pod"] = p.Pod
+	}
 	if p.HTTPStatus != "" {
 		ap["http_status"] = map[string]any{"value": p.HTTPStatus, "keys": append([]string{"http.response.status_code", "http.status_code"}, p.StatusKeys...)}
 	}
@@ -520,6 +530,7 @@ func findTracesTool(d Deps) mcp.Tool {
 				"function_code":   map[string]any{"type": "string", "description": "FUNCTION_CODE equality (e.g. BQRZ001)."},
 				"status":          map[string]any{"type": "string", "enum": qtStatusEnum, "description": "error = only traces with an error span. Default any."},
 				"http_status":     map[string]any{"type": "string", "description": "HTTP response code (500) or class (5xx)."},
+				"pod":             map[string]any{"type": "string", "description": "Exact pod name (scopes alone)."},
 				"min_duration_ms": map[string]any{"type": "number", "minimum": 0, "description": "Only traces at least this slow (ms)."},
 				"sort_by":         map[string]any{"type": "string", "enum": qtSortEnum, "description": "recent (default) or slowest."},
 				"env":             map[string]any{"type": "string", "description": "Deployment environment (e.g. prod)."},
@@ -593,9 +604,16 @@ type cosreSearchLogsArgs struct {
 	RangeS   int      `json:"range_s,omitempty"`
 	Limit    int      `json:"limit,omitempty"`
 	ClientIP string   `json:"client_ip,omitempty"` // v0.10.2356 — S2: yalnız tam adres
+	// v0.10.2583 — prod eval detay soruları ("ilk hata", "bu pod'un logları",
+	// "timeout ve retry geçen", "healthcheck hariç"): klasik query_logs'un
+	// aynı argümanları, aynı uygulamayla (qlBuildSearch, Filter.Ascending / Pod).
+	Pod     string `json:"pod,omitempty"`
+	Order   string `json:"order,omitempty"`
+	Match   string `json:"match,omitempty"`
+	Exclude string `json:"exclude,omitempty"`
 }
 
-var errSearchLogsNoScope = errors.New("no scope: pass service, trace_id, or let the server inject the user's services; if the user has no team ask which service they mean — never guess one")
+var errSearchLogsNoScope = errors.New("no scope: pass service, pod, trace_id, or let the server inject the user's services; if the user has no team ask which service they mean — never guess one")
 
 type searchLogsPlan struct {
 	Service  string
@@ -612,6 +630,11 @@ type searchLogsPlan struct {
 	// v0.10.2356 — S2: istemci IP'si (tam adres) ve tek servisin kimliği.
 	ClientIP string
 	Entity   *ServiceRef
+	// v0.10.2583 — pod, en eskiden sıralama, kelime kipi, hariç ifade.
+	Pod       string
+	Ascending bool
+	Match     string
+	Exclude   string
 }
 
 // planSearchLogs — SAF.
@@ -627,10 +650,17 @@ func planSearchLogs(a cosreSearchLogsArgs) (searchLogsPlan, error) {
 	if p.TraceID == "" { // trace kapsam yapar: küme/servis uygulanmaz
 		p.Service, p.Services = v2Scope(a.Service, a.Services)
 	}
-	if p.TraceID == "" && p.Service == "" && len(p.Services) == 0 {
+	p.Pod = truncateRunes(strings.TrimSpace(a.Pod), qtMaxNameRunes)
+	if p.TraceID == "" && p.Service == "" && len(p.Services) == 0 && p.Pod == "" { // pod adı tek başına kapsamdır
 		return p, errSearchLogsNoScope
 	}
-	p.Search, p.Words = sanitizeLogText(a.Words)
+	ord, _ := coerceEnum("order", a.Order, qlOrderEnum, qlOrderSynonyms, qlOrderNewest)
+	p.Ascending = ord == qlOrderOldest
+	p.Match, _ = coerceEnum("match", a.Match, qlMatchEnum, qlMatchSynonyms, qlMatchPhrase)
+	_, p.Words = sanitizeLogText(a.Words)
+	_, p.Exclude = sanitizeLogText(a.Exclude)
+	// phrase + hariçsiz = eski tırnaklı tek ifadenin AYNISI (bayt bayt).
+	p.Search, _, _ = qlBuildSearch(p.Words, p.Match, p.Exclude)
 	// v0.10.2356 — istemci IP'si YENİ SORGU ŞEKLİ ÜRETMEZ: words'ün aynı tek
 	// gövde ifadesine tırnaklı ikinci ifade (ES query_string, default_operator
 	// AND; joker / toplama / yeni alan yok). Yalnız tam adres (karar 7).
@@ -658,15 +688,16 @@ func planSearchLogs(a cosreSearchLogsArgs) (searchLogsPlan, error) {
 
 // searchLogsCacheKey — SAF: TÜM girdiler.
 func searchLogsCacheKey(backend string, p searchLogsPlan, to time.Time) string {
-	return fmt.Sprintf("mcp:search_logs_v2:v1:%s:%s:%s:%s:%s:%s:%s:%d:%s:%d:%d:%d",
+	return fmt.Sprintf("mcp:search_logs_v2:v2:%s:%s:%s:%s:%s:%s:%s:%d:%s:%d:%d:%s:%t:%d",
 		backend, fnvHex(p.Service), fnvHex(p.Services...), fnvHex(p.Team), p.TraceID, fnvHex(p.Search), p.Severity, p.SevMin,
-		fnvHex(p.Env), p.WindowS, p.Limit, to.Unix()/60)
+		fnvHex(p.Env), p.WindowS, p.Limit, fnvHex(p.Pod), p.Ascending, to.Unix()/60)
 }
 
 func (p searchLogsPlan) filter(from, to time.Time) logstore.Filter {
 	return logstore.Filter{
 		Service: p.Service, Services: p.Services, Env: p.Env, TraceID: p.TraceID, Search: p.Search,
 		From: from, To: to, SeverityMin: p.SevMin, Limit: p.Limit,
+		Pod: p.Pod, Ascending: p.Ascending, // v0.10.2583
 		SoftTimeout: searchLogsTimeout - searchLogsSoftMargin,
 	}
 }
@@ -678,7 +709,7 @@ func SearchLogsPageURL(p searchLogsPlan, from, to time.Time) string {
 		q = p.Search
 	}
 	href := evidenceBuildLink(buildLinkArgs{
-		Page: "logs", Query: q, Service: p.Service, Severity: int(p.SevMin), TraceID: p.TraceID, Env: p.Env,
+		Page: "logs", Query: q, Service: p.Service, Severity: int(p.SevMin), TraceID: p.TraceID, Env: p.Env, Pod: p.Pod,
 	}, "", fmt.Sprintf("custom:%d-%d", from.UnixMilli(), to.UnixMilli()))
 	if href == "" {
 		href = "/logs"
@@ -701,8 +732,11 @@ func searchLogsQuery(backend string, p searchLogsPlan) string {
 		w = append(w, "trace_id="+sqlQuote(p.TraceID))
 	case p.Service != "":
 		w = append(w, "service="+sqlQuote(p.Service))
-	default:
+	case len(p.Services) > 0:
 		w = append(w, fmt.Sprintf("service IN (%d services)", len(p.Services)))
+	}
+	if p.Pod != "" {
+		w = append(w, "pod="+sqlQuote(p.Pod))
 	}
 	if p.Env != "" {
 		w = append(w, "env="+sqlQuote(p.Env))
@@ -714,7 +748,11 @@ func searchLogsQuery(backend string, p searchLogsPlan) string {
 		w = append(w, "body:"+p.Search)
 	}
 	w = append(w, fmt.Sprintf("last %ds", p.WindowS))
-	return fmt.Sprintf("logs[%s] WHERE %s ORDER BY time DESC LIMIT %d", backend, strings.Join(w, " AND "), p.Limit)
+	dir := "DESC"
+	if p.Ascending {
+		dir = "ASC"
+	}
+	return fmt.Sprintf("logs[%s] WHERE %s ORDER BY time %s LIMIT %d", backend, strings.Join(w, " AND "), dir, p.Limit)
 }
 
 type slRow struct {
@@ -837,6 +875,10 @@ func cosreSearchLogsTool(d Deps) mcp.Tool {
 				"team":      map[string]any{"type": "string", "description": "Team label, filled by the server; used only for the page link. Omit."},
 				"service":   map[string]any{"type": "string", "description": "Exact service name; overrides `services`."},
 				"severity":  map[string]any{"type": "string", "enum": qlSeverityEnum, "description": "Minimum severity. Default any."},
+				"pod":       map[string]any{"type": "string", "description": "Exact pod name (scopes alone)."},
+				"order":     map[string]any{"type": "string", "enum": qlOrderEnum, "description": "oldest = first occurrence. Default newest."},
+				"match":     map[string]any{"type": "string", "enum": qlMatchEnum, "description": "How words match. Default phrase."},
+				"exclude":   map[string]any{"type": "string", "description": "Drop lines containing this phrase."},
 				"trace_id":  map[string]any{"type": "string", "description": "32-hex trace id: the logs of that trace (services ignored)."},
 				"client_ip": map[string]any{"type": "string", "description": "Exact client IPv4/IPv6 written in the log body (no prefix)."},
 				"env":       map[string]any{"type": "string", "description": "Deployment environment (e.g. prod)."},

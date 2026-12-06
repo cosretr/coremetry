@@ -82,8 +82,8 @@ func TestSkillCatalogCeiling(t *testing.T) {
 	if mcptools.SkillMaxTools != 16 || mcptools.SkillMaxBytes != 16384 {
 		t.Fatalf("skill kipi tavanı 16 araç / 16.384 B olmalı: %d / %d", mcptools.SkillMaxTools, mcptools.SkillMaxBytes)
 	}
-	if mcptools.LoopFirstMaxTools != 12 || mcptools.LoopFirstMaxBytes != 12288 {
-		t.Fatalf("skill'siz tavan 12 araç / 12.288 B kalmalı: %d / %d", mcptools.LoopFirstMaxTools, mcptools.LoopFirstMaxBytes)
+	if mcptools.LoopFirstMaxTools != 12 || mcptools.LoopFirstMaxBytes != 13312 { // v0.10.2583 — 12288 → 13312
+		t.Fatalf("skill'siz tavan 12 araç / 13.312 B kalmalı: %d / %d", mcptools.LoopFirstMaxTools, mcptools.LoopFirstMaxBytes)
 	}
 	names := mcptools.SkillNames()
 	for _, guided := range []bool{false, true} {

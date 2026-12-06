@@ -43,20 +43,20 @@ const (
 	// chatCatalogV2ExtraTools / Bytes — v2 döngüsünün eklediği araçlar (7 yeni
 	// + search_logs'un yerine geçen 1).
 	chatCatalogV2ExtraTools = 8
-	chatCatalogV2ExtraBytes = 8776 // v0.10.2570 — find_traces http_status (+112 B)
+	chatCatalogV2ExtraBytes = 9225 // v0.10.2583 — search_logs pod/order/match/exclude + find_traces pod (+449 B); v0.10.2570 http_status (+112 B)
 	// chatCatalogV2ViewTools / Bytes — v2 modelinin turda GERÇEKTEN gördüğü
 	// katalog (V2ToolList): 81 + 7 yeni = 88, eksi v2'de gizlenen 3 genel sorgu
 	// aracı (search_traces, query_metric, list_metric_labels) = 85; açıklama
 	// 13.215 + şema 56.516 B. Audit'in "≈88 araç / ≈76 KB" satırı gizlenenleri
 	// ve yerine geçen search_logs'u düşmeden toplamıştı.
 	chatCatalogV2ViewTools = 86    // v0.10.2540 — + repo_overview
-	chatCatalogV2ViewBytes = 70139 // v0.10.2570 — find_traces http_status (+112 B)
+	chatCatalogV2ViewBytes = 70588 // v0.10.2583 — log / trace detay argümanları (+449 B); v0.10.2570 http_status (+112 B)
 	// chatCatalogGuided* — v0.10.2493 (audit C3): aynı kataloglar
 	// toolDescriptions=v2 açıklamasıyla (ChatCatalogSizeGuided). Yalnız ayar
 	// açıkken modele gider; v1 pinleri yukarıda DEĞİŞMEDEN kalır. Büyüme =
 	// araç başına "\nUse when: …\nNot for: …" iki satırı.
 	chatCatalogGuidedFullBytes   = 78975 // v0.10.2540 — + repo_overview (+445 B)
-	chatCatalogGuidedV2ViewBytes = 81975 // v0.10.2570 — find_traces http_status (+112 B)
+	chatCatalogGuidedV2ViewBytes = 82424 // v0.10.2583 — log / trace detay argümanları (+449 B); v0.10.2570 http_status (+112 B)
 )
 
 func TestChatCatalogSizeRatchet(t *testing.T) {

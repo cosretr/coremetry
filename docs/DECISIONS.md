@@ -17403,3 +17403,15 @@ Operatör onaylı spec'in (2026-12-05) ikinci dilimi; dilim 1 v0.10.2561.
   koşar. Özette üst sayaçlar gürültüsüz kol, `noise` gürültülü kol (geçme, ayrışma, parça sayısı). Panel: "Gürültülü
   kol da" seçimi, özet satırında iki kolun geçme oranı ve ayrışması, satırda gürültülü kol çipi.
 - **Yalnız elle** (karar 4): gece ölçüm planı ve 180 dk sınırı değişmedi. Yeni tablo yok, model hakem yok.
+
+## 2026-12-06 — v0.10.2583 — Döngü-önce araçlarına detay argümanları; katalog tavanı 13 KiB
+
+Operatör: "Mevcut toolları da iyileştirelim" (2026-12-06). Prod eval'in (2026-12-05) döngü-önce yolda karşılıksız
+kalan detay soruları için klasik araçların aynı argümanları, aynı uygulamayla:
+
+- `search_logs`: `pod` (tek başına kapsam), `order` newest | oldest ("ilk hata"), `match` phrase | all_words |
+  any_word, `exclude` (hariç ifade). Arama dizgesi klasik `qlBuildSearch` ile; varsayılan (phrase, hariçsiz) eski
+  tırnaklı ifadenin bayt bayt aynısı.
+- `find_traces`: `pod` (tipli `k8s_pod` kolonu; tek başına kapsam).
+- `LoopFirstMaxBytes` 12288 → 13312: tavan aşılınca `loopFirstOffer` araç düşürür; prod'da token tek başına maliyet
+  değil (2026-11-30). Eski karar (döngü-önce audit Bölüm 3, 12 KiB) bu gerekçeyle değişti.
