@@ -186,7 +186,7 @@ type findTracesArgs struct {
 	endpointRes *EndpointResolution
 }
 
-var errFindTracesNoScope = errors.New("no scope: pass service (exact name), a channel_code / function_code, or let the server inject the user's services; if the user has no team ask which service they mean — never guess one")
+var errFindTracesNoScope = errors.New("no scope: pass service (exact name), a channel_code / function_code, or let the server inject the user's services; if the user has no team, ask which team they are on (or which service they mean) — never search the whole fleet, never guess one") // v0.10.2603 — operatör 2026-12-07: takımsız kullanıcıda filo araması yok, takım sorulur
 
 // findTracesPlan — find_traces'in normalize girdisi (SAF; anahtar + okuma bundan).
 type findTracesPlan struct {
@@ -613,7 +613,7 @@ type cosreSearchLogsArgs struct {
 	Exclude string `json:"exclude,omitempty"`
 }
 
-var errSearchLogsNoScope = errors.New("no scope: pass service, pod, trace_id, or let the server inject the user's services; if the user has no team ask which service they mean — never guess one")
+var errSearchLogsNoScope = errors.New("no scope: pass service, pod, trace_id, or let the server inject the user's services; if the user has no team, ask which team they are on (or which service they mean) — never search the whole fleet, never guess one") // v0.10.2603 — operatör 2026-12-07: takımsız kullanıcıda filo araması yok, takım sorulur
 
 type searchLogsPlan struct {
 	Service  string
