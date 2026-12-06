@@ -86,3 +86,41 @@ func TestLabelDiscoveryCarriesIsPartial(t *testing.T) {
 		t.Fatalf("isPartial yokken kısmi: %v %v", p, err)
 	}
 }
+
+// v0.10.2592 — tam etiket kümesi düşerse (prod: filo çapı HTTP ailesi 5 sn'de
+// bitmiyor) örnek serilerden birleşim, kısmi işaretli; örnek de düşerse hata.
+func TestMetricLabelNamesInSampleFallback(t *testing.T) {
+	seriesOK := true
+	var limit string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/labels":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"status":"error","error":"deadline exceeded"}`))
+		case "/api/v1/series":
+			limit = r.URL.Query().Get("limit")
+			if !seriesOK {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = w.Write([]byte(`{"status":"success","data":[{"__name__":"up","job":"a","service_name":"x"},{"__name__":"up","job":"b","route":"/r"}]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	s := New()
+	s.Configure(Settings{BaseURL: srv.URL})
+	from := time.Unix(1700000000, 0)
+	names, p, err := s.MetricLabelNamesIn(context.Background(), "up", from, from.Add(time.Hour))
+	if err != nil || !p || strings.Join(names, ",") != "job,route,service_name" {
+		t.Fatalf("örnek yedeği: %v partial=%v err=%v", names, p, err)
+	}
+	if limit != "2000" {
+		t.Fatalf("örnek tavanı: %q", limit)
+	}
+	seriesOK = false
+	if _, _, err := s.MetricLabelNamesIn(context.Background(), "up", from, from.Add(time.Hour)); err == nil {
+		t.Fatal("iki yol da düşünce hata dönmeli")
+	}
+}

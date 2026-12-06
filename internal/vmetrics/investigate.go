@@ -17,6 +17,8 @@ package vmetrics
 
 import (
 	"context"
+	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -73,7 +75,50 @@ func (s *Service) MetricLabelNamesIn(ctx context.Context, metric string, from, t
 	if err != nil {
 		return nil, false, err
 	}
-	return s.labelNamesBetween(ctx, cfg, metric, "", from, to)
+	// v0.10.2592 — prod (Settings › ML "Yeniden ölç", 2026-12-06): HTTP
+	// ailesinin filo çapı /api/v1/labels'ı (≈ 230 bin _count serisi, 20,6 M
+	// aktif seri) 5 sn'de bitmiyor: "context deadline exceeded" → HTTP sunucu
+	// "ölçülemedi", etki kuralı kör. labels uç noktası eşleşen HER serinin
+	// adını yükler; series?limit= yalnız örneği. Tam küme önce, kısa bütçeyle;
+	// düşerse örnekten birleşim, KISMİ işaretli (çağıranlar kısmi kümede
+	// görülmeyen etiketi reddetmez — v0.10.944 sözleşmesi).
+	lctx, cancel := context.WithTimeout(ctx, labelNamesFullBudget)
+	names, partial, err := s.labelNamesBetween(lctx, cfg, metric, "", from, to)
+	cancel()
+	if err == nil || ctx.Err() != nil {
+		return names, partial, err
+	}
+	sample, _, serr := s.SeriesSample(ctx, "{"+nameMatcher(discoveryNameCandidates(metric))+"}", from, to, labelNamesSampleLimit)
+	if serr != nil {
+		return nil, false, fmt.Errorf("%w; örnek seri de okunamadı: %v", err, serr)
+	}
+	return labelNamesOfSample(sample), true, nil
+}
+
+const (
+	// labelNamesFullBudget — tam etiket kümesine ayrılan süre (çağıranın
+	// bütçesi daha kısaysa o geçerli). Kaynak yoklaması 5 sn: 3 + örnek sığar.
+	labelNamesFullBudget = 3 * time.Second
+	// labelNamesSampleLimit — yedek örneğin seri sayısı.
+	labelNamesSampleLimit = 2000
+)
+
+// labelNamesOfSample — SAF: örnek serilerin etiket adları birleşimi (sıralı, __name__ hariç).
+func labelNamesOfSample(sample []map[string]string) []string {
+	seen := map[string]bool{}
+	for _, m := range sample {
+		for k := range m {
+			if k != "" && k != "__name__" {
+				seen[k] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // MetricLabelNamesForServiceIn — v0.10.1574 (prod: /red-family HTTP ailesi
