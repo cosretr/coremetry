@@ -188,7 +188,7 @@ describe('topbarTitleRatchet (denetim M10, hedef 0)', () => {
 // TR/EN ayrımı dosya toplamlarıyla tutuyor ama dil sınıfı ters düşmüş — ör.
 // PanelEditor 93'ün ~85'i İngilizce; bu test sınıfı yeniden ölçtü.)
 const TOTAL_TR = 817; // v0.10.2564 HeadMenu + Inbox çipleri 819 → 817; v0.10.2486 dilim 2: 954 → 825; v0.10.2498 Healthcheck düğmesi 825 → 824; v0.10.2529 CoSRE Not/Düzelt 824 → 819
-const TOTAL_EN = 1784; // v0.10.2564 HeadMenu + Inbox çipleri + deploy sürümü 1787 → 1784; v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
+const TOTAL_EN = 1781; // v0.10.2609 Explore Configure view 1784 → 1781; v0.10.2564 HeadMenu + Inbox çipleri + deploy sürümü 1787 → 1784; v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
 const TOTAL_ADMIN_TR = 968; // + 1 = v0.10.2582 Ayarlar › CoSRE "Ayrıntı devri" anahtarı; + 4 = v0.10.2579 Ayarlar › Bildirim politikası "Varsayılan SLO" bölümü (yönetim ekranı çevrilmez); + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı (yönetim ekranı çevrilmez); + 2 = v0.10.2498 Ayarlar › Branding "yeni görünüm" kutusu (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 948 + 8 = aynı sürümdeki gölge kuralı ayar ekranı (Settings › ML, yönetim ekranı çevrilmez); + 3 = v0.10.2493 Settings › AI SRE errorDetailRead / shadowVerdict anahtarları; + 1 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi
 const TOTAL_ADMIN_EN = 1575; // + 3 = v0.10.2579 Ayarlar › Bildirim politikası "Varsayılan SLO" bölümü (yönetim ekranı çevrilmez); + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı yer tutucusu (yönetim ekranı çevrilmez); + 1 = v0.10.2539 Ayarlar › Kod entegrasyonu kayıtlı PAT göster / kopyala (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 1562 + 6 = aynı sürümdeki gölge kuralı ayar ekranı; + 2 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi (yer tutucu ad)
 const TOTAL_TOPBAR_ADMIN = 9; // hedef dışı (Settings 2, System 1, Users 2, settings/UserDetail 4)
@@ -453,7 +453,7 @@ const CEIL: Record<string, number> = {
   'pages/explore/NLQueryBox.tsx': 3,
   'pages/explore/PinToDashboardModal.tsx': 7,
   'pages/explore/QueryPanel.tsx': 5,
-  'pages/explore/QueryRow.tsx': 15,
+  'pages/explore/QueryRow.tsx': 12, // v0.10.2609 Configure view etiketleri katalogda 15 → 12
   'pages/explore/RecentQueries.tsx': 3,
   'pages/explore/RowsCappedNote.tsx': 1,
   'pages/explore/SplitByPicker.tsx': 2,

@@ -10,9 +10,22 @@ import { AGG_OPTIONS } from './presets';
 import { SplitByPicker } from './SplitByPicker';
 import {
   type BuilderQuery, type QuerySource,
-  spanNeedsField, blankQuery,
+  blankQuery,
 } from './model';
 import type { FilterGroup } from '@/lib/types';
+import { useT } from '@/lib/i18n';
+import { AGGS_BY_METRIC, SPAN_METRICS, applySpanMetric, spanMetricOf, type SpanMetric } from './spanMetric';
+
+// v0.10.2609 — Configure view alan etiketi (Dynatrace düzeni).
+const CFG_LABEL = 'field-label';
+function CfgField({ label, grow, children }: { label: string; grow?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={grow ? 'field row-grow' : 'field'}>
+      <span className={CFG_LABEL}>{label}</span>
+      {children}
+    </div>
+  );
+}
 
 // QueryRow — one builder query (explore-v2 Phase 2):
 //   [A◉] [Spans|Metric] [agg of field | metric-picker agg] [scope] [filters] [split] [×]
@@ -60,6 +73,8 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
       filterGroup: undefined,
     });
   const setGroup = (next: FilterGroup) => onChange({ ...q, filterGroup: next });
+  const tn = useT();
+  const metricKind = spanMetricOf(q);
 
   return (
     // v0.10.926 — kapalı sorgu soluklaşır ama opaklık ATAYA değil çocuklara
@@ -96,29 +111,76 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
           fnOptions={EXPLORE_FNS} aggOptions={EXPLORE_AGGS} fixedSumFns={EXPLORE_FIXED_SUM} showLegend={false}
           onDuplicate={canDuplicate ? onDuplicate : undefined} onRemove={canRemove ? onRemove : undefined} />
       ) : (
-        <>
-          <select value={q.agg} aria-label="Aggregation"
-            onChange={e => onChange({ ...q, agg: e.target.value })}>
-            {AGG_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
-          </select>
-          {spanNeedsField(q.agg) && (
-            <>
-              <span style={{ color: 'var(--text2)', fontSize: 12, alignSelf: 'center' }}>of</span>
-              <Combobox value={q.metric} onChange={m => onChange({ ...q, metric: m })}
-                options={['duration_ms', 'duration_s', 'http.status_code', '1']}
-                placeholder="duration_ms" width={150} />
-            </>
-          )}
-      <ServicePicker value={q.scope} onChange={s => onChange({ ...q, scope: s })}
-        placeholder="tüm servisler" width={170} />
+        // v0.10.2609 — "Configure view" düzeni (mockup explore-configure-view.html):
+        // etiketli alanlar Metric · Aggregation · (Field) · Service · Split by;
+        // altında "Filter requests" satırı. Model aynı (q.agg / q.metric); eşleme
+        // spanMetric.ts. Satır işlemleri, gruplu süzgeç, DSL ve split aynen.
+        <div className="stack gap-3 row-grow">
+          <div className="row row-wrap gap-3">
+            <CfgField label={tn('exploreP.cfg.metric')}>
+              <SegmentedControl aria-label={tn('exploreP.cfg.metric')} value={metricKind}
+                onChange={m => onChange(applySpanMetric(q, m as SpanMetric))}
+                options={SPAN_METRICS.map(m => ({ value: m, label: tn(`exploreP.cfg.m.${m}`) }))} />
+            </CfgField>
+            <CfgField label={tn('exploreP.cfg.aggregation')}>
+              <select value={q.agg} aria-label={tn('exploreP.cfg.aggregation')}
+                onChange={e => onChange({ ...q, agg: e.target.value })}>
+                {AGG_OPTIONS.filter(o => AGGS_BY_METRIC[metricKind].includes(o.v)).map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
+              </select>
+            </CfgField>
+            {metricKind === 'custom' && (
+              <CfgField label={tn('exploreP.cfg.field')}>
+                <Combobox value={q.metric} onChange={m => onChange({ ...q, metric: m })}
+                  options={['duration_s', 'http.status_code', '1']}
+                  placeholder="http.status_code" width={150} />
+              </CfgField>
+            )}
+            <CfgField label={tn('exploreP.cfg.service')}>
+              <ServicePicker value={q.scope} onChange={sv => onChange({ ...q, scope: sv })}
+                placeholder="tüm servisler" width={200} />
+            </CfgField>
+            <CfgField label={tn('exploreP.cfg.split')} grow>
+              <SplitByPicker value={q.splitBy} onChange={by => onChange({ ...q, splitBy: by })} />
+            </CfgField>
+            {/* v0.9.847 — ⧉ Çoğalt / × Sil (MetricQueryEditor ile tek dil). */}
+            <div className="row-actions">
+              <IconButton icon="⧉" onClick={onDuplicate} disabled={!canDuplicate}
+                aria-label="Sorguyu çoğalt"
+                tooltip={canDuplicate
+                  ? 'Sorguyu çoğalt — filtreler, scope, split ve DSL aynen kopyalanır'
+                  : undefined}
+                title={canDuplicate ? undefined : 'En fazla 4 sorgu (A–D)'} />
+              <IconButton icon="×" onClick={onRemove} disabled={!canRemove}
+                aria-label="Sorguyu sil"
+                tooltip={canRemove ? 'Sorguyu sil' : undefined}
+                title={canRemove ? undefined : 'Son sorgu silinemez'} />
+            </div>
+          </div>
 
-      <div style={{ flex: 1, minWidth: 220 }}>
-        {/* Span queries can switch the flat chip row to the grouped AND/OR
-            builder for (A OR B) AND C predicates (gap-2 → Explore). flat→grouped
-            seeds the group's top-level leaves from the current chips;
-            grouped→flat flattens back. The flat builder stays the DEFAULT. */}
-        {(
-          <div className="row gap-2" style={{ alignItems: 'center', justifyContent: 'flex-end', marginBottom: 4 }}>
+          <div className="row gap-2">
+            <span className={CFG_LABEL}>{tn('exploreP.cfg.filter')}</span>
+            <div className="row-grow">
+              {/* Span sorgusu düz çipleri gruplu AND/OR oluşturucuya çevirebilir
+                  ((A OR B) AND C, gap-2); düz oluşturucu VARSAYILAN. */}
+              {!grouped ? (
+                <FilterQueryBox value={q.filters} onChange={f => onChange({ ...q, filters: f })}
+                  recentKey="explore-recent-filters" />
+              ) : (
+                <FilterGroupBuilder value={q.filterGroup ?? { join: 'AND', filters: [] }}
+                  onChange={setGroup} />
+              )}
+              {q.dsl.trim() !== '' && (
+                <div className="row gap-1">
+                  <span className={CFG_LABEL}>DSL</span>
+                  <input value={q.dsl} spellCheck={false}
+                    onChange={e => onChange({ ...q, dsl: e.target.value })}
+                    style={{ flex: 1, fontFamily: 'var(--font-mono)', fontSize: 12 }}
+                    title="Gelişmiş DSL — chip filtreleriyle AND'lenir (eski derin linklerden gelir)" />
+                  <IconButton size="xs" icon="✕" aria-label="DSL'i kaldır"
+                    onClick={() => onChange({ ...q, dsl: '' })} />
+                </div>
+              )}
+            </div>
             {!grouped ? (
               <Button variant="ghost" size="sm"
                 title="Gruplu AND/OR oluşturucuya geç — (A OR B) AND C tarzı sorgular için"
@@ -133,55 +195,7 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
               </Button>
             )}
           </div>
-        )}
-        {!grouped ? (
-          /* v0.10.270 — tek satır sorgu kutusu; metrik kaynağında etiket uzayı. */
-          <FilterQueryBox value={q.filters} onChange={f => onChange({ ...q, filters: f })}
-            recentKey="explore-recent-filters" />
-        ) : (
-          <FilterGroupBuilder value={q.filterGroup ?? { join: 'AND', filters: [] }}
-            onChange={setGroup} />
-        )}
-        {q.dsl.trim() !== '' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-            <span style={{ fontSize: 10.5, color: 'var(--text3)', textTransform: 'uppercase',
-                           letterSpacing: '.4px', fontWeight: 700 }}>DSL</span>
-            <input value={q.dsl} spellCheck={false}
-              onChange={e => onChange({ ...q, dsl: e.target.value })}
-              style={{ flex: 1, fontFamily: 'var(--font-mono)', fontSize: 11.5 }}
-              title="Gelişmiş DSL — chip filtreleriyle AND'lenir (eski derin linklerden gelir)" />
-            <IconButton size="xs" icon="✕" aria-label="DSL'i kaldır"
-              onClick={() => onChange({ ...q, dsl: '' })} />
-          </div>
-        )}
-      </div>
-
-      <span style={{ color: 'var(--text2)', fontSize: 12, alignSelf: 'center' }}>Split:</span>
-      <SplitByPicker value={q.splitBy} onChange={by => onChange({ ...q, splitBy: by })} />
-
-      {/* v0.9.847 — ⧉ Çoğalt. Silme düğmesinin SOLUNDA ve aynı sessiz
-          dilde: ikinci sorgu pratikte hep "A'nın aynısı ama p50" ya da
-          "A'nın aynısı ama status=error"dur, ve o ana kadar operatör
-          scope + çipler + split'i elle bir kez daha kuruyordu. */}
-      {/* Kardeş sorgu editörüyle (MetricQueryEditor) TEK dil — MB8.
-          İkisi de aynı satır aksiyonlarını taşıyor; biri CSS'li ve
-          hover'lıydı, bu taraf `all: unset` ile hover'sız ve focus
-          halkasızdı. */}
-      <div className="row-actions">
-        <IconButton icon="⧉" onClick={onDuplicate} disabled={!canDuplicate}
-          aria-label="Sorguyu çoğalt"
-          // v0.10.926 — Tooltip pilotu: devre dışı hâlde metin eylem değil
-          // SEBEP → yerel title'da kalır; etkin hâlin ipucu Tooltip'e geçer.
-          tooltip={canDuplicate
-            ? 'Sorguyu çoğalt — filtreler, scope, split ve DSL aynen kopyalanır'
-            : undefined}
-          title={canDuplicate ? undefined : 'En fazla 4 sorgu (A–D)'} />
-        <IconButton icon="×" onClick={onRemove} disabled={!canRemove}
-          aria-label="Sorguyu sil"
-          tooltip={canRemove ? 'Sorguyu sil' : undefined}
-          title={canRemove ? undefined : 'Son sorgu silinemez'} />
-      </div>
-        </>
+        </div>
       )}
     </div>
   );

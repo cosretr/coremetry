@@ -837,11 +837,26 @@ export const TR: Record<string, string> = {
   'exploreP.top': 'İlk:',
   'exploreP.topTip': 'En çok alanı kaplayan ilk N seriyi göster (Uptrace top10) — kalan seriler \'+N more\' olarak gizlenir',
   'exploreP.logYTip': 'Logaritmik y-ekseni — on/off. Kademeler arası (ör. 5ms p50 ile 3s p99) serileri aynı panelde okunur kılar.',
+  'exploreP.cfg.source': 'Kaynak', // v0.10.2609
+  'exploreP.cfg.metric': 'Metric', // v0.10.2609
+  'exploreP.cfg.aggregation': 'Aggregation', // v0.10.2609
+  'exploreP.cfg.field': 'Alan', // v0.10.2609
+  'exploreP.cfg.service': 'Servis', // v0.10.2609
+  'exploreP.cfg.split': 'Split by dimension', // v0.10.2609
+  'exploreP.cfg.filter': 'Filter requests', // v0.10.2609
+  'exploreP.cfg.m.requests': 'Request count', // v0.10.2609
+  'exploreP.cfg.m.failures': 'Failures', // v0.10.2609
+  'exploreP.cfg.m.latency': 'Response time', // v0.10.2609
+  'exploreP.cfg.m.apdex': 'Apdex', // v0.10.2609
+  'exploreP.cfg.m.custom': 'Custom field', // v0.10.2609
   'exploreP.cmp.label': 'Karşılaştır:',
   'exploreP.cmp.aria': 'Karşılaştırma',
   'exploreP.cmp.off': 'Kapalı',
   'exploreP.cmp.offTip': 'Karşılaştırma kapalı — tek sorgu turu (varsayılan)',
-  'exploreP.cmp.prev': 'Önceki',
+  'exploreP.cmp.prev': 'Önceki pencere',
+  'exploreP.cmp.day': 'Önceki gün',
+  'exploreP.cmp.week': 'Önceki hafta',
+  'exploreP.cmp.month': 'Önceki ay',
   'exploreP.cmp.tip': '{label} ile karşılaştır — kesikli soluk hayalet çizgiler + Δ %. Sorgu maliyetini İKİYE KATLAR: her sorgu bir de kaydırılmış pencerede koşar.',
   'exploreP.zone.ask': 'Sor',
   'exploreP.zone.formula': 'Formül',

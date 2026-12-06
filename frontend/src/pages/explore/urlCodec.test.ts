@@ -400,7 +400,7 @@ describe('?q= codec — cmp (v0.9.824)', () => {
   });
 
   it('TANINMAYAN kip → kapalı (uydurulmuş bir pencere çizilmez)', () => {
-    for (const bogus of ['"30d"', '"off"', '1', 'null', '{}']) {
+    for (const bogus of ['"90d"', '"off"', '1', 'null', '{}']) {
       const st = decodeBuilder(`{"c":${bogus},"q":[{"l":"A"}]}`);
       expect(st!.cmp).toBeUndefined();
     }

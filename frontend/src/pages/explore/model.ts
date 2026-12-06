@@ -76,8 +76,9 @@ export interface BuilderQuery {
 // ServiceCharts'ın CompareMode'uyla aynı üç seçenek (v0.8 dili) ama 'off'
 // yok — yokluk zaten kapalı demek, ve iki temsili olan bir bayrak URL'de
 // er geç ayrışır.
-export type ExploreCompare = '24h' | '7d' | 'prev';
-export const EXPLORE_COMPARE: ExploreCompare[] = ['24h', '7d', 'prev'];
+// v0.10.2609 — '30d' (önceki ay, operatör 2026-12-07; sabit 30 gün, takvim ayı değil — aşağıdaki UTC gerekçesi).
+export type ExploreCompare = '24h' | '7d' | '30d' | 'prev';
+export const EXPLORE_COMPARE: ExploreCompare[] = ['24h', '7d', '30d', 'prev'];
 
 export interface BuilderState {
   queries: BuilderQuery[];
@@ -109,6 +110,7 @@ export function compareOffsetNs(
   switch (cmp) {
     case '24h': return 24 * 3600 * 1e9;
     case '7d':  return 7 * 24 * 3600 * 1e9;
+    case '30d': return 30 * 24 * 3600 * 1e9;
     case 'prev': return to > from ? to - from : 0;
     default:    return 0;
   }
@@ -119,6 +121,7 @@ export function compareLabel(cmp: ExploreCompare | undefined): string {
   switch (cmp) {
     case '24h': return '24 saat önce';
     case '7d':  return '7 gün önce';
+    case '30d': return '30 gün önce';
     case 'prev': return 'önceki pencere';
     default:    return '';
   }

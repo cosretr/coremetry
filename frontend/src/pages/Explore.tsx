@@ -850,7 +850,7 @@ function ExploreInner({ onSelfWrite }: {
                   <SegmentedControl aria-label={tn('exploreP.cmp.aria')} value={builder.cmp ?? 'off'}
                     onChange={v => setBuilder(b => ({ ...b, cmp: v === 'off' ? undefined : v }))} options={[
                       { value: 'off' as const, label: tn('exploreP.cmp.off'), title: tn('exploreP.cmp.offTip') },
-                      ...EXPLORE_COMPARE.map(m => ({ value: m, label: m === 'prev' ? tn('exploreP.cmp.prev') : m,
+                      ...EXPLORE_COMPARE.map(m => ({ value: m, label: tn(CMP_LABEL_KEY[m]), // v0.10.2609 — Önceki gün / hafta / ay / pencere
                         title: tn('exploreP.cmp.tip').replace('{label}', compareLabel(m)) })),
                     ]} />
                 </>)}
@@ -1369,6 +1369,11 @@ function legacyHistoryDesc(s: {
   }
   return `Traces · ${where}`;
 }
+
+// v0.10.2609 — karşılaştırma düğmelerinin adları (Dynatrace "Compare" dili).
+const CMP_LABEL_KEY: Record<'24h' | '7d' | '30d' | 'prev', string> = {
+  '24h': 'exploreP.cmp.day', '7d': 'exploreP.cmp.week', '30d': 'exploreP.cmp.month', prev: 'exploreP.cmp.prev',
+};
 
 export default function ExplorePage() {
   // v0.9.805 — anahtar artık yalnız giriş↔workspace SINIRINI değil, SORGUYU

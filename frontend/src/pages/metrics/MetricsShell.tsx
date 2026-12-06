@@ -79,7 +79,7 @@ export function MetricsShell() {
         <Tabs value={tab} onValueChange={setTab} className="gap-3">
           <TabsList variant="line" aria-label="Metrics bölümleri">
             <TabsTrigger value="query">Query</TabsTrigger>
-            <TabsTrigger value="discover">Explore</TabsTrigger>
+            <TabsTrigger value="discover">Discover</TabsTrigger>
           </TabsList>
           <TabsContent value="query">
             <QueryTab model={model} onModel={setModel} from={ctx.windowNs.from} to={ctx.windowNs.to}

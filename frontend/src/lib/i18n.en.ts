@@ -803,11 +803,26 @@ export const EN: Record<string, string> = {
   'exploreP.top': 'Top:',
   'exploreP.topTip': 'Show the top N series by area (Uptrace top10) — the remaining series are hidden as \'+N more\'',
   'exploreP.logYTip': 'Logarithmic y-axis — on/off. Makes series spanning orders of magnitude (e.g. 5ms p50 vs 3s p99) readable in the same panel.',
+  'exploreP.cfg.source': 'Source', // v0.10.2609
+  'exploreP.cfg.metric': 'Metric', // v0.10.2609
+  'exploreP.cfg.aggregation': 'Aggregation', // v0.10.2609
+  'exploreP.cfg.field': 'Field', // v0.10.2609
+  'exploreP.cfg.service': 'Service', // v0.10.2609
+  'exploreP.cfg.split': 'Split by dimension', // v0.10.2609
+  'exploreP.cfg.filter': 'Filter requests', // v0.10.2609
+  'exploreP.cfg.m.requests': 'Request count', // v0.10.2609
+  'exploreP.cfg.m.failures': 'Failures', // v0.10.2609
+  'exploreP.cfg.m.latency': 'Response time', // v0.10.2609
+  'exploreP.cfg.m.apdex': 'Apdex', // v0.10.2609
+  'exploreP.cfg.m.custom': 'Custom field', // v0.10.2609
   'exploreP.cmp.label': 'Compare:',
   'exploreP.cmp.aria': 'Comparison',
   'exploreP.cmp.off': 'Off',
   'exploreP.cmp.offTip': 'Comparison off — a single query round (default)',
-  'exploreP.cmp.prev': 'Previous',
+  'exploreP.cmp.prev': 'Previous period',
+  'exploreP.cmp.day': 'Previous day',
+  'exploreP.cmp.week': 'Previous week',
+  'exploreP.cmp.month': 'Previous month',
   'exploreP.cmp.tip': 'Compare with {label} — dashed faded ghost lines + Δ %. DOUBLES the query cost: every query also runs over the shifted window.',
   'exploreP.zone.ask': 'Ask',
   'exploreP.zone.formula': 'Formula',

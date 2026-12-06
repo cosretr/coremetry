@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="tr" data-theme="redhat">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explore — Configure view (mockup)</title>
+<style>
+/* Explore yeniden düzen mockup'ı (operatör 2026-12-07: "Dynatrace multidimensional
+   analysis gibi okunur olsun", "Compare: geçen gün / hafta / ay").
+   Belirteçler frontend/src/styles/tokens.css + globals.css'ten; statik, ağsız. */
+:root,[data-theme="redhat"]{
+  --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --bg0:#f4f6f8;--bg1:#ffffff;--bg2:#f0f3f6;--bg3:#e4e8ed;
+  --border:#dde2e9;--divider:#e6e9ef;--border-control:#b2b7be;
+  --text:#212429;--text2:#474c54;--text3:#62676f;--text-faint:#888e95;
+  --accent:#2572de;--accent2:#1263cd;--on-accent:#fff;--focus:#2572de;
+  --accent-bg:#ebf2fc;--accent-border:#b3cef3;
+  --ok:#047735;--err:#c42a28;--ok-bg:#e8f3ed;--err-bg:#faecec;
+  --s1:#2572de;--s2:#bc4c00;--s3:#137775;--s4:#8250df;
+  --shadow-sm:0 1px 2px rgba(20,30,45,.05);--radius-sm:6px;--radius:8px;
+  --nav:#151515;--nav-text:#e0e0e0;--logo:#ee0000;
+}
+[data-theme="dark"]{
+  --bg0:#09090b;--bg1:#18181b;--bg2:#212125;--bg3:#27272a;
+  --border:#3f3f46;--divider:#2c2c31;--border-control:#52525b;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --accent:#2d73d8;--accent2:#6ba6fb;--focus:#6ba6fb;--accent-bg:#253040;--accent-border:#294d82;
+  --ok:#4db96b;--err:#fe7f73;--ok-bg:#293933;--err-bg:#3e3234;
+  --s1:#6ba6fb;--s2:#f0903a;--s3:#39c5cf;--s4:#b48cf9;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.25);--nav:#0c0c0e;color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg0);color:var(--text);font:14px/1.5 var(--font-sans)}
+.shell{display:grid;grid-template-columns:200px 1fr;min-height:100vh}
+.side{background:var(--nav);color:var(--nav-text);padding:14px 12px;font-size:13px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;margin-bottom:18px}
+.logo i{width:18px;height:18px;border-radius:4px;background:var(--logo);display:inline-block;border:2px solid #fff}
+.side a{display:block;color:var(--nav-text);text-decoration:none;padding:5px 8px;border-radius:6px;opacity:.85}
+.side a.on{background:rgba(255,255,255,.1);opacity:1;font-weight:600}
+.side .sec{font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.55;margin:12px 0 4px 8px}
+main{padding:16px 22px;min-width:0}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.top h1{font-size:20px;margin:0 12px 0 0}
+.ctl{border:1px solid var(--border-control);background:var(--bg1);border-radius:var(--radius-sm);padding:5px 10px;font-size:13px;color:var(--text2);white-space:nowrap}
+.sp{flex:1}
+.btn{border:1px solid var(--border-control);background:var(--bg1);color:var(--text);border-radius:var(--radius-sm);padding:5px 12px;font-size:13px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:16px 18px;margin-bottom:14px;min-width:0}
+.card h2{font-size:15px;margin:0}
+.hrow{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.hrow .muted{font-size:12px;color:var(--text3)}
+.qhead{display:flex;align-items:center;gap:8px;margin:4px 0 8px}
+.qbadge{background:var(--accent);color:#fff;border-radius:5px;font-weight:700;font-size:12px;padding:1px 7px}
+.grid{display:grid;grid-template-columns:120px 190px 130px minmax(180px,1fr) minmax(200px,1.2fr);gap:12px;align-items:end}
+.f label{display:block;font-size:12px;color:var(--text3);margin-bottom:4px;font-weight:500}
+.sel{border:1px solid var(--border-control);border-radius:var(--radius-sm);padding:7px 10px;background:var(--bg1);display:flex;justify-content:space-between;gap:6px;font-size:14px;min-width:0}
+.sel span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sel b{font-weight:400;color:var(--text3)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--border-control);border-radius:var(--radius-sm);padding:4px 6px;min-height:36px}
+.chip{background:var(--accent-bg);border:1px solid var(--accent-border);color:var(--accent2);border-radius:999px;padding:1px 9px;font-size:13px;white-space:nowrap}
+.add{color:var(--accent2);font-size:13px;padding:2px 6px;cursor:pointer}
+.frow{display:flex;align-items:center;gap:8px;margin-top:12px}
+.frow .lbl{font-size:13px;color:var(--text3);white-space:nowrap}
+.frow .chips{flex:1}
+.cmp{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden}
+.seg button{border:0;background:var(--bg1);color:var(--text2);padding:5px 11px;font-size:13px;cursor:pointer;border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent-bg);color:var(--accent2);font-weight:600}
+.addq{margin-top:12px;display:flex;gap:14px;font-size:13px}
+.addq a{color:var(--accent2);cursor:pointer}
+.viewbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.chart{width:100%;height:240px;display:block}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--text2);margin:4px 0 2px;flex-wrap:wrap}
+.sw{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.sw.d{background:none;border-top:2px dashed var(--text3);height:0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-weight:600;color:var(--text3);font-size:12px;border-bottom:1px solid var(--divider);padding:6px 8px}
+td{border-bottom:1px solid var(--divider);padding:7px 8px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.up{color:var(--err);font-weight:600}.dn{color:var(--ok);font-weight:600}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--accent2);font-size:13px}
+.note{font-size:13px;color:var(--text2)}
+.note li{margin:3px 0}
+.dec{border-left:3px solid var(--accent);padding:6px 12px;background:var(--accent-bg);border-radius:0 6px 6px 0;font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="side" aria-label="Menü">
+    <div class="logo"><i></i>Coremetry</div>
+    <div class="sec">Services</div><a href="#">Services</a><a href="#">Endpoints</a><a href="#">Databases</a>
+    <div class="sec">Signals</div><a href="#" class="on">Explore</a><a href="#">Traces</a><a href="#">Logs</a><a href="#">Metrics</a>
+  </nav>
+  <main>
+    <div class="top">
+      <h1>Explore</h1>
+      <span class="ctl">Search services, trace IDs, pages…</span>
+      <span class="sp"></span>
+      <span class="ctl">All environments ▾</span>
+      <span class="ctl">Last 2 hours ▾</span>
+      <button class="btn" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'redhat':'dark'">Tema</button>
+    </div>
+
+    <section class="card" aria-label="Configure view">
+      <div class="hrow"><h2>Configure view</h2><span class="sp"></span>
+        <button class="btn">Reset</button><button class="btn">Share</button><button class="btn pri">Save view</button></div>
+
+      <div class="qhead"><span class="qbadge">A</span><span class="muted" style="font-size:12px;color:var(--text3)">Query A</span><span class="sp"></span>
+        <button class="btn" title="Kopyala">⧉</button><button class="btn" title="Sil">×</button></div>
+      <div class="grid">
+        <div class="f"><label>Source</label><div class="sel"><span>Spans</span><b>▾</b></div></div>
+        <div class="f"><label>Metric</label><div class="sel"><span>Response time</span><b>▾</b></div></div>
+        <div class="f"><label>Aggregation</label><div class="sel"><span>p95</span><b>▾</b></div></div>
+        <div class="f"><label>Service</label><div class="sel"><span>checkout-api</span><b>▾</b></div></div>
+        <div class="f"><label>Split by dimension</label><div class="chips"><span class="chip">http.route ×</span><span class="add">+ dimension</span></div></div>
+      </div>
+      <div class="frow"><span class="lbl">Filter requests</span>
+        <div class="chips"><span class="chip">http.request.method = POST ×</span><span class="chip">status = error ×</span><span class="add">+ filter</span></div>
+        <span class="lbl">AND ▾</span></div>
+      <div class="cmp"><span class="lbl" style="font-size:13px;color:var(--text3)">Compare</span>
+        <div class="seg" id="cmp">
+          <button>Off</button><button>Previous day</button><button class="on">Previous week</button><button>Previous month</button><button>Previous period</button>
+        </div></div>
+      <div class="addq"><a>+ Query</a><a>ƒ Formula</a><a>✦ Ask in natural language</a></div>
+    </section>
+
+    <section class="card" aria-label="View">
+      <div class="viewbar"><h2 style="margin-right:6px">View</h2>
+        <div class="seg"><button class="on">Line</button><button>Bar</button><button>Area</button><button>Stacked</button><button>Stat</button><button>Top list</button><button>Table</button><button>Heatmap</button></div>
+        <span class="sp"></span><span class="ctl">Step: Auto ▾</span><span class="ctl">Top: 10 ▾</span><span class="ctl">log y</span></div>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--s1)"></i>POST /api/orders</span>
+        <span><i class="sw" style="background:var(--s2)"></i>GET /api/orders/{id}</span>
+        <span><i class="sw" style="background:var(--s3)"></i>POST /api/cart</span>
+        <span><i class="sw d"></i>Previous week (same series, dashed)</span>
+      </div>
+      <svg class="chart" viewBox="0 0 900 240" preserveAspectRatio="none" role="img" aria-label="Örnek grafik">
+        <g stroke="var(--divider)" stroke-width="1">
+          <line x1="40" y1="30" x2="890" y2="30"/><line x1="40" y1="90" x2="890" y2="90"/><line x1="40" y1="150" x2="890" y2="150"/><line x1="40" y1="210" x2="890" y2="210"/></g>
+        <g fill="var(--text3)" font-size="11"><text x="4" y="34">600 ms</text><text x="4" y="94">400 ms</text><text x="4" y="154">200 ms</text><text x="12" y="214">0</text>
+          <text x="60" y="232">22:50</text><text x="260" y="232">23:20</text><text x="460" y="232">23:50</text><text x="660" y="232">00:20</text><text x="840" y="232">00:45</text></g>
+        <polyline fill="none" stroke="var(--s1)" stroke-width="1.6" points="40,120 100,118 160,122 220,116 280,119 340,117 400,121 460,118 520,70 580,64 640,68 700,62 760,66 820,63 890,65"/>
+        <polyline fill="none" stroke="var(--s1)" stroke-width="1.2" stroke-dasharray="5 4" opacity=".55" points="40,124 100,121 160,123 220,120 280,122 340,121 400,123 460,120 520,119 580,121 640,118 700,122 760,120 820,121 890,119"/>
+        <polyline fill="none" stroke="var(--s2)" stroke-width="1.6" points="40,160 100,158 160,161 220,157 280,159 340,156 400,160 460,158 520,157 580,159 640,156 700,158 760,157 820,159 890,158"/>
+        <polyline fill="none" stroke="var(--s3)" stroke-width="1.6" points="40,182 100,180 160,183 220,179 280,181 340,182 400,180 460,181 520,179 580,182 640,180 700,181 760,179 820,180 890,181"/>
+        <path d="M519 50 l6 6 -6 6 -6 -6z" fill="var(--err)"/>
+      </svg>
+
+      <h2 style="margin:14px 0 6px">Top dimensions</h2>
+      <table>
+        <thead><tr><th>http.route</th><th class="n">p95 now</th><th class="n">p95 previous week</th><th class="n">Change</th><th class="n">Requests</th><th class="n">Errors</th></tr></thead>
+        <tbody>
+          <tr><td><i class="sw" style="background:var(--s1)"></i>POST /api/orders</td><td class="n">472 ms</td><td class="n">268 ms</td><td class="n up">+76%</td><td class="n">18,240</td><td class="n">0.4%</td></tr>
+          <tr><td><i class="sw" style="background:var(--s2)"></i>GET /api/orders/{id}</td><td class="n">171 ms</td><td class="n">176 ms</td><td class="n dn">−3%</td><td class="n">96,310</td><td class="n">0.0%</td></tr>
+          <tr><td><i class="sw" style="background:var(--s3)"></i>POST /api/cart</td><td class="n">98 ms</td><td class="n">101 ms</td><td class="n dn">−3%</td><td class="n">41,002</td><td class="n">0.1%</td></tr>
+        </tbody>
+      </table>
+      <details><summary>Bilgi: veri kaynağı ve hesap</summary>
+        <p class="note">Spans kaynağı ClickHouse'tan örneklenmiş istekleri okur; Metric kaynağı VictoriaMetrics'ten örneklenmemiş metriği. Karşılaştırma aynı sorguyu seçilen dönem kadar geriye kaydırıp aynı adımla çizer. Sayılar örnektir.</p>
+      </details>
+    </section>
+
+    <section class="card" aria-label="Karar notları">
+      <h2>Mockup notları — işlev eşlemesi ve açık kararlar</h2>
+      <ul class="note">
+        <li><b>Bugünkü her işlev yerinde:</b> harf (A/B…), Spans / Metric kaynağı, toplama + alan, servis kapsamı, süzgeç grubu (AND/OR), split key, kopyala / sil, + Query, Formula, NL sorgu, görünüm türleri, Step, Top, log y, Compare, kayıtlı görünümler, paylaşım.</li>
+        <li><b>Metric</b> alanı insan diliyle (Request count · Response time · Failure rate · Throughput); <b>Aggregation</b> metriğe göre dolar (Response time → avg, p50–p99, max; Request count → count, rate). Alan (duration_ms) görünmez, metrikten çıkar.</li>
+        <li><b>Compare</b>'e "Previous month" eklenir; tabloda şimdi / önceki / değişim sütunları; önceki dönem aynı renkte kesikli.</li>
+        <li><b>Top dimensions</b> tablosu grafikle aynı renkler; satıra tık serinin trace'lerini açar (bugünkü davranış).</li>
+      </ul>
+      <div class="dec"><b>Açık karar 1:</b> Metric kaynağında (VictoriaMetrics) da aynı düzen mi? Önerim evet — Source: Metric seçilince Metric alanı metrik seçicisine, Split by etiket seçicisine döner.</div>
+      <div class="dec"><b>Açık karar 2:</b> Metrics sayfasındaki "Explore" sekmesinin adı "Discover" olsun mu (ana Explore ile karışmasın)?</div>
+      <div class="dec"><b>Açık karar 3:</b> Değişim sütununda eşik rengi: önerim yalnız ±%20'yi aşan değişim renkli (gürültü renklenmesin).</div>
+    </section>
+  </main>
+</div>
+<script>
+document.querySelectorAll('.seg').forEach(function(s){s.addEventListener('click',function(e){if(e.target.tagName!=='BUTTON')return;s.querySelectorAll('button').forEach(function(b){b.classList.remove('on')});e.target.classList.add('on')})});
+</script>
+</body>
+</html>
