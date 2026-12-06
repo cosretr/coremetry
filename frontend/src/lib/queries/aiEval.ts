@@ -170,7 +170,8 @@ export function useLoopHealth(days: 1 | 7 | 30) {
 export function useReplayFailedTurns() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (exchangeIds: string[]) => api.aiReplayFailedTurns(exchangeIds),
+    // replay dilim 2 (v0.10.2581) — noise: gürültülü kol da koşar.
+    mutationFn: ({ exchangeIds, noise }: { exchangeIds: string[]; noise?: boolean }) => api.aiReplayFailedTurns(exchangeIds, { noise }),
     onSettled: () => qc.invalidateQueries({ queryKey: aiEvalKeys.runs() }),
   });
 }

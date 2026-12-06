@@ -39,6 +39,10 @@ type evalRecordedCall struct {
 	Result string          `json:"result,omitempty"`
 	// Err — kayıtlı hata metni; doluysa çağrı hata döner.
 	Err string `json:"error,omitempty"`
+	// Noise — replay dilim 2 (v0.10.2581): bu çağrının sonucuna eklenen,
+	// BAŞKA turların kayıtlı sonuçları (cosre_failed_turn_noise.go). Boş =
+	// gürültüsüz; doluysa dönüş [Result, Noise...] dizisi.
+	Noise []string `json:"noise,omitempty"`
 }
 
 // evalRecordedSet — turun kayıtları + tüketim durumu (eşzamanlı güvenli).
@@ -49,6 +53,7 @@ type evalRecordedSet struct {
 	used  []bool
 	hit   int
 	miss  int
+	noise int // replay dilim 2 — modele giden gürültü parçası
 }
 
 func newEvalRecordedSet(calls []evalRecordedCall) *evalRecordedSet {
@@ -72,6 +77,7 @@ func (s *evalRecordedSet) take(name string, args json.RawMessage) (evalRecordedC
 		if !s.used[i] && c.Name == name && s.norm[i] == key {
 			s.used[i] = true
 			s.hit++
+			s.noise += len(c.Noise)
 			return c, true
 		}
 	}
@@ -87,6 +93,16 @@ func (s *evalRecordedSet) counts() (hit, miss int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.hit, s.miss
+}
+
+// noiseServed — replay dilim 2: modele giden gürültü parçası sayısı.
+func (s *evalRecordedSet) noiseServed() int {
+	if s == nil {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.noise
 }
 
 // evalReplayVolatileKeys — yeniden koşuda değişen mutlak zaman alanları.
@@ -148,6 +164,9 @@ func evalNormValue(v any) any {
 func evalReplayResult(c evalRecordedCall) (any, error) {
 	if c.Err != "" {
 		return nil, evalReplayToolError(c.Err)
+	}
+	if len(c.Noise) > 0 { // replay dilim 2 — kayıtlı sonuç ilk eleman, ardından gürültü
+		return replayNoiseCompose(c.Result, c.Noise), nil
 	}
 	if json.Valid([]byte(c.Result)) {
 		return json.RawMessage(c.Result), nil

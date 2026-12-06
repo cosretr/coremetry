@@ -148,3 +148,40 @@ func (s *Store) CosreReplayConversations(ctx context.Context, convIDs []string, 
 	}
 	return out, rows.Err()
 }
+
+// cosreReplayNoisePoolSQL — replay dilim 2 (v0.10.2581): gürültü havuzu —
+// penceredeki araç çağrılı turların kayıtlı sonuçları (yalnız ad, durum,
+// çıktı). Sıra toplam (created_at, exchange_id): aynı pencere aynı havuzu
+// verir, sabit tohumla seçim tekrarlanabilir. Bind: from, to, limit.
+const cosreReplayNoisePoolSQL = `SELECT exchange_id, conversation_id, created_at, tool_name, tool_ok, tool_error, tool_output
+		FROM cosre_interactions
+		WHERE created_at >= toDateTime64(?, 3, 'UTC')
+		  AND created_at <  toDateTime64(?, 3, 'UTC')
+		  AND notEmpty(tool_name)
+		ORDER BY created_at DESC, exchange_id
+		LIMIT ?
+		SETTINGS max_execution_time = 10`
+
+// CosreReplayNoisePool — gürültü havuzunun satırları (en yeni önce, ≤ limit).
+func (s *Store) CosreReplayNoisePool(ctx context.Context, from, to time.Time, limit int) ([]CosreInteraction, error) {
+	if s == nil || limit <= 0 || !to.After(from) {
+		return nil, nil
+	}
+	rows, err := s.conn.Query(ctx, cosreReplayNoisePoolSQL, chDateTime64Arg(from), chDateTime64Arg(to), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CosreInteraction
+	for rows.Next() {
+		var r CosreInteraction
+		var names, errs, outs []string
+		var oks []uint8
+		if err := rows.Scan(&r.ExchangeID, &r.ConversationID, &r.CreatedAt, &names, &oks, &errs, &outs); err != nil {
+			return nil, err
+		}
+		r.Tools = cosreReplayToolsOf(names, nil, nil, oks, errs, nil, outs)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

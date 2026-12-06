@@ -17387,3 +17387,19 @@ aynı konuşmaya, değilse normal mesaj; P3'e asla. Spec: `docs/notify/resolved-
 - Enforce: mevcut ÇÖZÜLDÜ şablonu, mevcut huni (değişmedi). Sonraki açılışın etiketi R4 kuralıyla YENİDEN BAŞLADI /
   AÇILDI olur; yeni metin yok. Sessiz konu kapatma, açık atıf satırı, Zoom konuya yanıt: spec §6 soruları.
 - Doğrulanmayan: gerçek ClickHouse, çok pod, gerçek kanal teslimi.
+## 2026-12-05 — v0.10.2581 — CoSRE replay dilim 2: gürültülü kol
+
+Operatör onaylı spec'in (2026-12-05) ikinci dilimi; dilim 1 v0.10.2561.
+
+- **Gürültü kaynağı** (karar 3): başka turların GERÇEK kayıtlı araç sonuçları — havuz hedef turlardan önceki 7
+  günün araçlı turları (`CosreReplayNoisePool`, ≤ 200 satır, toplam sıra). Hedef turun kendisi ve aynı konuşmanın
+  turları dışlanır (orası ilgili veri). Elle yazılmış satır yok.
+- **Seçim:** önce aynı araç, sonra diğerleri; sabit tohum (varsayılan 20261205, istekte `seed`) + tur + tekrar no
+  ile PCG — aynı tohum aynı gürültü. Tohum özete (`replay.noise.seed`) ve audit'e yazılır.
+- **Sınır:** çağrı başına ≤ 2, tur başına ≤ 6 parça; gürültülü sonucun tamamı modelin bir araç sonucu tavanını
+  (`chatToolResultMaxRunes`) aşmaz — sığmayan parça atlanır, kırpılmaz. Biçim `[kayıtlı sonuç, gürültü…]`; kayıtlı
+  sonuç hep ilk. Hatalı ve kaydı olmayan çağrı gürültü almaz.
+- **Koşu:** `POST /api/ai/failed-turns/replay` `noise: true` → her tur gürültüsüz ve gürültülü kolda aynı sayıda
+  koşar. Özette üst sayaçlar gürültüsüz kol, `noise` gürültülü kol (geçme, ayrışma, parça sayısı). Panel: "Gürültülü
+  kol da" seçimi, özet satırında iki kolun geçme oranı ve ayrışması, satırda gürültülü kol çipi.
+- **Yalnız elle** (karar 4): gece ölçüm planı ve 180 dk sınırı değişmedi. Yeni tablo yok, model hakem yok.

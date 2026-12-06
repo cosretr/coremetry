@@ -3725,6 +3725,33 @@ export interface EvalReplayTurn {
   lossy?: boolean;
   calls: number;
   divergences: number;
+  /** replay dilim 2 (v0.10.2581) — aynı tur × profilin gürültülü kolu (yok = gürültüsüz koşu). */
+  noise?: EvalReplayArm;
+}
+
+/** replay dilim 2 (v0.10.2581) — Go: api.evalReplayArm (gürültülü kol, tekrarların toplamı). */
+export interface EvalReplayArm {
+  verdict: EvalReplayVerdict;
+  runs: number;
+  pass: number;
+  fail: number;
+  notGradable: number;
+  calls: number;
+  divergences: number;
+  /** modele giden gürültü parçası */
+  noise: number;
+}
+
+/** replay dilim 2 (v0.10.2581) — Go: api.evalReplayNoiseSummary (gürültülü kol; seed koşunun tohumu). */
+export interface EvalReplayNoiseSummary {
+  seed: number;
+  pass: number;
+  fail: number;
+  notGradable: number;
+  calls: number;
+  divergences: number;
+  divergenceRate: number;
+  noise: number;
 }
 
 /** replay dilim 1 — Go: api.evalReplaySummary (sayaçlar koşu düzeyinde; lossy = tur). */
@@ -3737,6 +3764,8 @@ export interface EvalReplaySummary {
   divergences: number;
   divergenceRate: number;
   turns: EvalReplayTurn[];
+  /** replay dilim 2 (v0.10.2581) — gürültülü kol (yok = gürültü istenmedi); üst sayaçlar gürültüsüz kol. */
+  noise?: EvalReplayNoiseSummary;
 }
 
 /** replay dilim 1 — Go: api.evalReplayCase (vakanın kararı). */
@@ -3751,6 +3780,10 @@ export interface EvalReplayCase {
   lossy?: boolean;
   calls: number;
   divergences: number;
+  /** replay dilim 2 (v0.10.2581) — gürültülü kol, tohum, modele giden gürültü parçası. */
+  noisy?: boolean;
+  seed?: number;
+  noise?: number;
 }
 
 /** replay dilim 1 — POST /api/ai/failed-turns/replay cevabı (202). */
@@ -3759,6 +3792,8 @@ export interface ReplayStartResponse {
   missing: string[];
   lossy: number;
   notGradable: number;
+  /** replay dilim 2 (v0.10.2581) — noise=true isteğinde: tohum, havuz boyu, planlanan parça. */
+  noise?: { seed: number; pool: number; planned: number };
 }
 
 /** v0.10.2533 — koşu özetinin döngü-önce ve araç sayımı (pay / payda). */

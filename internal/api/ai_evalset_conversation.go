@@ -288,6 +288,7 @@ type evalConvTurnResult struct {
 	// ve kaydı olmayan (ayrışan) okuma sayısı (kayıt modu değilse sıfır).
 	replayObserved          []string
 	replayCalls, replayMiss int
+	replayNoise             int // replay dilim 2 — modele giden gürültü parçası
 }
 
 // evalConvCase — SAF: vaka konuşma kipinde mi.
@@ -583,6 +584,7 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 	if ct.Recorded != nil {                                         // replay dilim 1 — gözlem + ayrışma
 		all := ct.snapshot()
 		tr.replayCalls = len(all)
+		tr.replayNoise = ct.Recorded.noiseServed()
 		for _, cl := range all {
 			if !cl.Stub {
 				tr.replayMiss++

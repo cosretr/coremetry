@@ -5,7 +5,12 @@ package api
 // yeniden koşar; araçlar canlı arka uca değil o gün kaydedilen sonuca gider.
 //
 //	POST /api/ai/failed-turns/replay   admin + requireCopilot, audit ai.failed_turns.replay
-//	     {"exchangeIds": [...≤50], "repeats": 1..3 (varsayılan 3)}
+//	     {"exchangeIds": [...≤50], "repeats": 1..3 (varsayılan 3),
+//	      "noise": bool, "seed": ≥0 (0 = sabit varsayılan)}   // replay dilim 2 (v0.10.2581)
+//
+// noise=true: her tur gürültüsüz koluna ek olarak gürültülü kolda da aynı
+// sayıda koşar (cosre_failed_turn_noise.go); özet iki kolun geçme sayısını ve
+// ayrışmasını ayrı verir, tohum özete ve audit'e yazılır.
 //
 // Koşu mevcut değerlendirme koşusudur (ai_eval_runs, defter evalJobs, 409
 // kapısı, arka plan goroutine'i, ilerleme yazımı) — yüzey listesi ["replay"]:
@@ -76,6 +81,8 @@ const (
 type replayStore interface {
 	CosreReplayTurns(ctx context.Context, ids []string, from, to time.Time) ([]chstore.CosreInteraction, error)
 	CosreReplayConversations(ctx context.Context, convIDs []string, from, to time.Time) ([]chstore.CosreInteraction, error)
+	// CosreReplayNoisePool — replay dilim 2: gürültü havuzu (yalnız noise=true).
+	CosreReplayNoisePool(ctx context.Context, from, to time.Time, limit int) ([]chstore.CosreInteraction, error)
 	ListCosreSignals(ctx context.Context, from, to time.Time) ([]chstore.CosreSignal, error)
 }
 
@@ -98,6 +105,10 @@ type evalReplayMeta struct {
 	Service, Trace, Env string
 	RangeS, ToMs        int64
 	Page                *agentctx.PageContext
+	// Gürültü — replay dilim 2: gürültülü kol mu, tohum, planlanan parça.
+	Noisy     bool
+	NoiseSeed int64
+	NoisePlan int
 }
 
 // evalReplayCase — vakanın replay sonucu (ai_eval_runs.cases).
@@ -112,6 +123,35 @@ type evalReplayCase struct {
 	Lossy       bool     `json:"lossy,omitempty"`
 	Calls       int      `json:"calls"`
 	Divergences int      `json:"divergences"`
+	// replay dilim 2 — gürültülü kol: tohum ve modele giden gürültü parçası.
+	Noisy bool  `json:"noisy,omitempty"`
+	Seed  int64 `json:"seed,omitempty"`
+	Noise int   `json:"noise,omitempty"`
+}
+
+// evalReplayArm — replay dilim 2: tur × profil satırının gürültülü kolu.
+type evalReplayArm struct {
+	Verdict     string `json:"verdict"`
+	Runs        int    `json:"runs"`
+	Pass        int    `json:"pass"`
+	Fail        int    `json:"fail"`
+	NotGradable int    `json:"notGradable"`
+	Calls       int    `json:"calls"`
+	Divergences int    `json:"divergences"`
+	Noise       int    `json:"noise"`
+}
+
+// evalReplayNoiseSummary — replay dilim 2: koşunun gürültülü kolu (sayaçlar
+// koşu düzeyinde; Seed koşunun tohumu; Noise modele giden parça toplamı).
+type evalReplayNoiseSummary struct {
+	Seed           int64   `json:"seed"`
+	Pass           int     `json:"pass"`
+	Fail           int     `json:"fail"`
+	NotGradable    int     `json:"notGradable"`
+	Calls          int     `json:"calls"`
+	Divergences    int     `json:"divergences"`
+	DivergenceRate float64 `json:"divergenceRate"`
+	Noise          int     `json:"noise"`
 }
 
 // evalReplayTurn — tur × profil satırı (tekrarların toplamı).
@@ -126,10 +166,13 @@ type evalReplayTurn struct {
 	Lossy       bool   `json:"lossy,omitempty"`
 	Calls       int    `json:"calls"`
 	Divergences int    `json:"divergences"`
+	// Noise — replay dilim 2: aynı tur × profilin gürültülü kolu (nil = gürültüsüz koşu).
+	Noise *evalReplayArm `json:"noise,omitempty"`
 }
 
 // evalReplaySummary — koşunun replay özeti (ai_eval_runs.summary blob'u).
 // Sayaçlar KOŞU (tur × profil × tekrar) düzeyinde; Lossy farklı tur sayısı.
+// replay dilim 2: üst sayaçlar yalnız GÜRÜLTÜSÜZ kol; gürültülü kol Noise'ta.
 type evalReplaySummary struct {
 	Pass           int              `json:"pass"`
 	Fail           int              `json:"fail"`
@@ -139,6 +182,8 @@ type evalReplaySummary struct {
 	Divergences    int              `json:"divergences"`
 	DivergenceRate float64          `json:"divergenceRate"`
 	Turns          []evalReplayTurn `json:"turns"`
+	// Noise — replay dilim 2: gürültülü kol (nil = gürültü istenmedi).
+	Noise *evalReplayNoiseSummary `json:"noise,omitempty"`
 }
 
 // ── Saf parçalar ────────────────────────────────────────────────────────
@@ -171,6 +216,18 @@ func replayNormRequest(ids []string, repeats int) ([]string, int, error) {
 		return nil, 0, fmt.Errorf("en çok %d tur", replayTurnsMax)
 	}
 	return out, repeats, nil
+}
+
+// replayNoiseSeedOf — SAF (replay dilim 2): istek tohumu; 0 / yok = sabit
+// varsayılan, negatif reddedilir (tohum koşuya ve audit'e yazılır).
+func replayNoiseSeedOf(seed int64) (int64, error) {
+	if seed < 0 {
+		return 0, errors.New("seed ≥ 0 olmalı")
+	}
+	if seed == 0 {
+		return replayNoiseSeedDefault, nil
+	}
+	return seed, nil
 }
 
 // replayProfileOrder — SAF: bütün profiller, varsayılan önce, sonra
@@ -369,6 +426,21 @@ func replayCaseOf(r chstore.CosreInteraction, reasons []string, history []copilo
 	return c
 }
 
+// replayNoisyCaseOf — SAF (replay dilim 2): aynı turun gürültülü kolu —
+// kayıtlı çağrılara havuzdan, tohumla seçilmiş başka turların sonuçları.
+// Kimlik "<tur>#<tekrar>~noise" (gürültüsüz kolla çakışmaz).
+func replayNoisyCaseOf(r chstore.CosreInteraction, reasons []string, history []copilot.ChatMessage, repeat int, pool []replayNoiseItem, seed int64) evalCase {
+	c := replayCaseOf(r, reasons, history, repeat)
+	calls, n := replayNoiseFor(r, c.Turns[0].Recorded, pool, seed, repeat)
+	c.Turns = []evalConvFixtureTurn{{User: c.Turns[0].User, Recorded: calls}}
+	meta := *c.replay
+	meta.Noisy, meta.NoiseSeed, meta.NoisePlan = true, seed, n
+	c.replay = &meta
+	c.ID += "~noise"
+	c.Why += " (gürültülü)"
+	return c
+}
+
 // evalReplaySummaryOf — SAF: koşunun replay vakalarından özet (nil = yok).
 // Tur satırı: tur × profil, ilk görülme sırasıyla; karar herhangi bir tekrar
 // kaldıysa fail, hepsi geçtiyse pass, aksi not_gradable.
@@ -390,6 +462,10 @@ func evalReplaySummaryOf(cases []evalCaseResult) *evalReplaySummary {
 			i = len(s.Turns)
 			idx[key] = i
 			s.Turns = append(s.Turns, evalReplayTurn{ExchangeID: rp.ExchangeID, Profile: c.ProfileID})
+		}
+		if rp.Noisy { // replay dilim 2 — gürültülü kol ayrı sayılır
+			replayFoldNoisy(s, &s.Turns[i], rp)
+			continue
 		}
 		t := &s.Turns[i]
 		t.Runs++
@@ -420,18 +496,59 @@ func evalReplaySummaryOf(cases []evalCaseResult) *evalReplaySummary {
 	if s.Calls > 0 {
 		s.DivergenceRate = float64(s.Divergences) / float64(s.Calls)
 	}
+	if n := s.Noise; n != nil && n.Calls > 0 {
+		n.DivergenceRate = float64(n.Divergences) / float64(n.Calls)
+	}
 	for i := range s.Turns {
 		t := &s.Turns[i]
-		switch {
-		case t.Fail > 0:
-			t.Verdict = replayFail
-		case t.Pass > 0:
-			t.Verdict = replayPass
-		default:
-			t.Verdict = replayNotGradable
+		t.Verdict = replayArmVerdict(t.Pass, t.Fail)
+		if t.Noise != nil {
+			t.Noise.Verdict = replayArmVerdict(t.Noise.Pass, t.Noise.Fail)
 		}
 	}
 	return s
+}
+
+// replayArmVerdict — SAF: herhangi bir tekrar kaldıysa fail, hepsi geçtiyse
+// pass, aksi not_gradable.
+func replayArmVerdict(pass, fail int) string {
+	switch {
+	case fail > 0:
+		return replayFail
+	case pass > 0:
+		return replayPass
+	}
+	return replayNotGradable
+}
+
+// replayFoldNoisy — replay dilim 2: gürültülü vakayı özetin ve tur satırının
+// gürültülü koluna ekler.
+func replayFoldNoisy(s *evalReplaySummary, t *evalReplayTurn, rp *evalReplayCase) {
+	if s.Noise == nil {
+		s.Noise = &evalReplayNoiseSummary{Seed: rp.Seed}
+	}
+	if t.Noise == nil {
+		t.Noise = &evalReplayArm{}
+	}
+	n, a := s.Noise, t.Noise
+	a.Runs++
+	a.Calls += rp.Calls
+	a.Divergences += rp.Divergences
+	a.Noise += rp.Noise
+	n.Calls += rp.Calls
+	n.Divergences += rp.Divergences
+	n.Noise += rp.Noise
+	switch rp.Verdict {
+	case replayPass:
+		n.Pass++
+		a.Pass++
+	case replayFail:
+		n.Fail++
+		a.Fail++
+	default:
+		n.NotGradable++
+		a.NotGradable++
+	}
 }
 
 // ── Koşucu ──────────────────────────────────────────────────────────────
@@ -454,6 +571,9 @@ func (s *Server) runEvalReplayCase(ctx context.Context, job *evalJob, c evalCase
 		ExchangeID: c.replay.ExchangeID, Repeat: c.replay.Repeat, Verdict: verdict,
 		Reasons: c.replay.Reasons, Gradable: orEmpty(c.replay.Gradable), Observed: orEmpty(tr.replayObserved), Recurred: recurred,
 		Lossy: c.replay.Lossy, Calls: tr.replayCalls, Divergences: tr.replayMiss,
+	}
+	if c.replay.Noisy { // replay dilim 2
+		rp.Noisy, rp.Seed, rp.Noise = true, c.replay.NoiseSeed, tr.replayNoise
 	}
 	tr.Fails = []string{}
 	for _, r := range recurred {
@@ -528,12 +648,21 @@ func (s *Server) replayFailedTurns(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ExchangeIDs []string `json:"exchangeIds"`
 		Repeats     int      `json:"repeats"`
+		// replay dilim 2 — Noise: gürültüsüz koluna ek olarak gürültülü kol;
+		// Seed: 0 = sabit varsayılan.
+		Noise bool  `json:"noise"`
+		Seed  int64 `json:"seed"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "geçersiz JSON: "+err.Error())
 		return
 	}
 	ids, repeats, err := replayNormRequest(in.ExchangeIDs, in.Repeats)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	seed, err := replayNoiseSeedOf(in.Seed)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -610,13 +739,27 @@ func (s *Server) replayFailedTurns(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	var pool []replayNoiseItem
+	if in.Noise { // replay dilim 2 — havuz hedef turlardan ÖNCEKİ pencereden (sonradan gelen satır havuzu değiştirmez)
+		rows, perr := st.CosreReplayNoisePool(ctx, from.Add(-replayNoiseLookback), to, replayNoisePoolRows)
+		if perr != nil {
+			writeErr(w, perr)
+			return
+		}
+		pool = replayNoisePoolOf(rows)
+	}
 	var base []evalCase
-	lossy, notGradable := 0, 0
+	lossy, notGradable, noisePlan := 0, 0, 0
 	for _, t := range targets {
 		rs := reasons[t.ExchangeID]
 		hist := replayHistoryOf(t, conv)
 		for k := 1; k <= repeats; k++ {
 			base = append(base, replayCaseOf(t, rs, hist, k))
+		}
+		for k := 1; in.Noise && k <= repeats; k++ {
+			nc := replayNoisyCaseOf(t, rs, hist, k, pool, seed)
+			noisePlan += nc.replay.NoisePlan
+			base = append(base, nc)
 		}
 		if replayLossy(t.Tools) {
 			lossy++
@@ -670,12 +813,20 @@ func (s *Server) replayFailedTurns(w http.ResponseWriter, r *http.Request) {
 	evalJobs.mu.Unlock()
 
 	_ = s.persistEvalRun(est, first)
+	noiseNote := "noise=off"
+	if in.Noise {
+		noiseNote = fmt.Sprintf("noise=on seed=%d pool=%d planned=%d", seed, len(pool), noisePlan)
+	}
 	s.audit(r, "ai.failed_turns.replay", "ai_evalset", row.ID,
-		fmt.Sprintf("turns=%d repeats=%d profiles=%s cases=%d lossy=%d not_gradable=%d missing=%d",
-			len(targets), repeats, strings.Join(order, ","), len(cases), lossy, notGradable, len(missing)))
+		fmt.Sprintf("turns=%d repeats=%d profiles=%s cases=%d lossy=%d not_gradable=%d missing=%d %s",
+			len(targets), repeats, strings.Join(order, ","), len(cases), lossy, notGradable, len(missing), noiseNote))
 	go s.runEvalJob(runCtx, func() { release(); cancel() }, job, est)
 	if missing == nil {
 		missing = []string{}
 	}
-	writeEvalJSONStatus(w, http.StatusAccepted, map[string]any{"run": sum, "missing": missing, "lossy": lossy, "notGradable": notGradable})
+	resp := map[string]any{"run": sum, "missing": missing, "lossy": lossy, "notGradable": notGradable}
+	if in.Noise {
+		resp["noise"] = map[string]any{"seed": seed, "pool": len(pool), "planned": noisePlan}
+	}
+	writeEvalJSONStatus(w, http.StatusAccepted, resp)
 }

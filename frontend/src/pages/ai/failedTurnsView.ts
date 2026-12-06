@@ -122,6 +122,10 @@ export const REPLAY_TEXT = {
   lossyTitle: 'Kayıtlı sonuç modelin o gün gördüğünden kısa (eski 4 KiB kayıt)',
   divergenceTitle: 'Kaydı olmayan araç çağrısı (yeniden koşuda yeni çağrı)',
   colHeader: 'Yeniden koşu',
+  // replay dilim 2 (v0.10.2581)
+  noise: 'Gürültülü kol da',
+  noiseTitle: 'Her tur ayrıca başka turların gerçek kayıtlı araç sonuçları eklenerek, sabit tohumla aynı sayıda koşar',
+  noiseChipTitle: 'Gürültülü kol: başka turların kayıtlı sonuçları eklenerek koşu',
 } as const;
 
 const VERDICT_WORD: Record<string, string> = { pass: 'geçti', fail: 'kaldı', not_gradable: 'derecelendirilemez' };
@@ -143,6 +147,20 @@ export function replayRowLabel(t: EvalReplayTurn, multiProfile: boolean): string
   return `${multiProfile ? `${t.profile}: ` : ''}${word}${n}`;
 }
 
+/** replay dilim 2 — geçme oranı: geçen / (geçen + kalan); derecelendirilebilir koşu yoksa ''. */
+export function replayPassRate(pass: number, fail: number): string {
+  const n = pass + fail;
+  return n > 0 ? percent(pass / n, 'tr', { from: 'ratio' }) : '';
+}
+
+/** replay dilim 2 — satırın gürültülü kol etiketi ('' = gürültüsüz koşu): "gürültülü: kaldı 1/3". */
+export function replayNoiseRowLabel(t: EvalReplayTurn): string {
+  const a = t.noise;
+  if (!a) return '';
+  const word = VERDICT_WORD[a.verdict] ?? a.verdict;
+  return `gürültülü: ${word}${a.verdict === 'not_gradable' ? '' : ` ${a.pass}/${a.runs}`}`;
+}
+
 /** Yeniden koşulacak kimlikler: listenin ilk REPLAY_TURNS_MAX turu. */
 export function replayIds(turns: readonly { exchangeId: string }[]): string[] {
   return turns.slice(0, REPLAY_TURNS_MAX).map(t => t.exchangeId);
@@ -158,5 +176,14 @@ export function replaySummaryText(run: EvalRunSummary | undefined): string {
   if (r.lossy > 0) parts.push(`kayıplı tur ${count(r.lossy, 'tr')}`);
   parts.push(`ayrışma ${count(r.divergences, 'tr')}/${count(r.calls, 'tr')}${r.calls > 0 ? ` (${percent(r.divergenceRate, 'tr', { from: 'ratio' })})` : ''}`);
   const tail = run.status === 'done' ? '' : ` — ${run.status}${run.error ? `: ${run.error}` : ''}`;
-  return `Yeniden koşu: ${parts.join(' · ')}${tail}`;
+  const n = r.noise;
+  if (!n) return `Yeniden koşu: ${parts.join(' · ')}${tail}`;
+  // replay dilim 2 — iki kol: geçme oranı ve ayrışma yan yana; tohum koşuya yazılı.
+  const cleanRate = replayPassRate(r.pass, r.fail);
+  const noisyRate = replayPassRate(n.pass, n.fail);
+  const noisy = [`${count(n.pass, 'tr')} geçti`, `${count(n.fail, 'tr')} kaldı`, `${count(n.notGradable, 'tr')} derecelendirilemez`,
+    `ayrışma ${count(n.divergences, 'tr')}/${count(n.calls, 'tr')}${n.calls > 0 ? ` (${percent(n.divergenceRate, 'tr', { from: 'ratio' })})` : ''}`,
+    `gürültü parçası ${count(n.noise, 'tr')}`, `tohum ${n.seed}`];
+  return `Yeniden koşu — temiz${cleanRate ? ` geçme ${cleanRate}` : ''}: ${parts.join(' · ')}`
+    + ` | gürültülü${noisyRate ? ` geçme ${noisyRate}` : ''}: ${noisy.join(' · ')}${tail}`;
 }

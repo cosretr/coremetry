@@ -10,6 +10,9 @@
 // sonuçlarıyla her yerel modelde yeniden koşar (yalnız admin); sonuç satırda
 // (geçti / kaldı / derecelendirilemez, kayıplı ve ayrışma çipleri) ve özet
 // satırında; koşu Değerlendirme ekranında da "replay" setiyle listelenir.
+// replay dilim 2 (v0.10.2581) — "Gürültülü kol da" seçiliyse her tur ayrıca
+// başka turların gerçek kayıtlı sonuçları eklenerek koşar; özet iki kolun
+// geçme oranını ve ayrışmasını yan yana, satır gürültülü kol çipini gösterir.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Badge, SegmentedControl } from '@/components/ui';
@@ -22,14 +25,14 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/corem
 import { useEvalRuns, useFailedTurns, usePromoteTurn, useReplayFailedTurns } from '@/lib/queries';
 import { tsLong } from '@/lib/utils';
 import type { EvalRunSummary, FailedCluster, FailedTurn, FailedTurnsView } from '@/lib/types';
-import { emptyPromoteForm, failedSummary, latestReplayRun, promoteBody, reasonLabel, reasonsText, REPLAY_TEXT, replayIds, replayRowLabel, replayRowsFor, replaySummaryText, turnHref, type PromoteForm } from '@/pages/ai/failedTurnsView';
+import { emptyPromoteForm, failedSummary, latestReplayRun, promoteBody, reasonLabel, reasonsText, REPLAY_TEXT, replayIds, replayNoiseRowLabel, replayRowLabel, replayRowsFor, replaySummaryText, turnHref, type PromoteForm } from '@/pages/ai/failedTurnsView';
 
 const TURN_COLS: ColumnDef<FailedTurn>[] = [
   { id: 'at',       label: 'Ne zaman', sortValue: t => t.at, width: 165, tone: () => 'faint' },
   { id: 'who',      label: 'Kim',      sortValue: t => t.userEmail ?? '', naturalDir: 'asc', width: 190, tone: () => 'faint' },
   { id: 'question', label: 'Soru',     sortValue: t => t.question, naturalDir: 'asc', flex: true },
   { id: 'reasons',  label: 'Gerekçe',  sortValue: t => reasonsText(t.reasons), naturalDir: 'asc', width: 240 },
-  { id: 'replay',   label: REPLAY_TEXT.colHeader, width: 200 },
+  { id: 'replay',   label: REPLAY_TEXT.colHeader, width: 280 }, // v0.10.2581 — gürültülü kol çipi
   { id: 'action',   label: '',         width: 250 },
 ];
 
@@ -65,9 +68,10 @@ export function FailedTurnsPanel() {
   const replayRunning = replay.isPending || replayRun?.status === 'running';
   const replayLine = replaySummaryText(replayRun);
   const multiProfile = new Set((replayRun?.replay?.turns ?? []).map(t => t.profile)).size > 1;
+  const [noise, setNoise] = useState(false); // replay dilim 2 — gürültülü kol da
   const startReplay = (ids: string[]) => {
     setFlash(null);
-    replay.mutate(ids, {
+    replay.mutate({ exchangeIds: ids, noise }, {
       onSuccess: r => { if (r.missing.length) setFlash(`Bulunamayan tur: ${r.missing.length}`); },
       onError: e => setFlash(e instanceof Error ? e.message : String(e)),
     });
@@ -82,6 +86,9 @@ export function FailedTurnsPanel() {
           örtük sinyallerle işaretlenen CoSRE turları — inceleme kuyruğu, etiket değil; oylar girdi değil
         </span>
         <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+          <span title={REPLAY_TEXT.noiseTitle}>
+            <CheckboxField label={REPLAY_TEXT.noise} checked={noise} onCheckedChange={setNoise} disabled={!isAdmin || replayRunning} />
+          </span>
           <Button size="sm" variant="outline" disabled={!isAdmin || replayRunning || !data?.turns.length}
             title={replayDisabledTitle ?? REPLAY_TEXT.rerunAllTitle} onClick={() => startReplay(replayIds(turnDt.sortedRows))}>
             {REPLAY_TEXT.rerunAll}
@@ -124,6 +131,9 @@ export function FailedTurnsPanel() {
                         {replayRowLabel(rt, multiProfile)}
                         {rt.lossy && <Badge tone="warning" title={REPLAY_TEXT.lossyTitle}>{'kayıplı'}</Badge>}
                         {rt.divergences > 0 && <Badge tone="neutral" title={REPLAY_TEXT.divergenceTitle}>{`ayrışma ${rt.divergences}`}</Badge>}
+                        {rt.noise && <Badge tone={rt.noise.verdict === 'fail' ? 'warning' : 'neutral'} title={REPLAY_TEXT.noiseChipTitle}>
+                          {replayNoiseRowLabel(rt) + (rt.noise.divergences > 0 ? ` · ayrışma ${rt.noise.divergences}` : '')}
+                        </Badge>}
                       </span>
                     ))}
                   </DataTableCell>

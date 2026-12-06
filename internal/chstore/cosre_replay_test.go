@@ -107,3 +107,32 @@ func TestCosreReplayToolsOf(t *testing.T) {
 		t.Fatalf("ikinci araç: %+v", got[1])
 	}
 }
+
+// replay dilim 2 (v0.10.2581) — gürültü havuzu okuması sınırlı ve
+// deterministik: açık UTC sınırları, toplam sıra, LIMIT + max_execution_time,
+// alt sorgu yok; nil store / boş pencere / limit 0 okumaz.
+func TestCosreReplayNoisePoolSQL(t *testing.T) {
+	q := cosreReplayNoisePoolSQL
+	for _, want := range []string{
+		"FROM cosre_interactions",
+		"created_at >= toDateTime64(?, 3, 'UTC')",
+		"created_at <  toDateTime64(?, 3, 'UTC')",
+		"notEmpty(tool_name)",
+		"ORDER BY created_at DESC, exchange_id",
+		"LIMIT ?",
+		"max_execution_time",
+		"tool_output",
+	} {
+		if !strings.Contains(q, want) {
+			t.Errorf("%q yok:\n%s", want, q)
+		}
+	}
+	if strings.Contains(strings.ToUpper(q), "IN (SELECT") || strings.Count(q, "?") != 3 {
+		t.Errorf("alt sorgu yok, 3 bind: %s", q)
+	}
+	var nilStore *Store
+	from, to := time.Unix(0, 0), time.Unix(10, 0)
+	if rows, err := nilStore.CosreReplayNoisePool(context.Background(), from, to, 10); err != nil || len(rows) != 0 {
+		t.Errorf("nil store: %v %v", rows, err)
+	}
+}

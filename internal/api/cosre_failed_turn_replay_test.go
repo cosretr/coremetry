@@ -299,6 +299,11 @@ func TestFailedTurnReplayRefusesNonLocal(t *testing.T) {
 
 type fakeReplayStore struct {
 	turns []chstore.CosreInteraction
+	pool  []chstore.CosreInteraction // replay dilim 2 — gürültü havuzu
+}
+
+func (f *fakeReplayStore) CosreReplayNoisePool(context.Context, time.Time, time.Time, int) ([]chstore.CosreInteraction, error) {
+	return f.pool, nil
 }
 
 func (f *fakeReplayStore) CosreReplayTurns(_ context.Context, ids []string, _, _ time.Time) ([]chstore.CosreInteraction, error) {

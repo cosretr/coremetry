@@ -1446,10 +1446,12 @@ export const api = {
   aiFailedTurns: (days: 1 | 7 | 30 = 7, signal?: AbortSignal) =>
     get<import('./types').FailedTurnsView>(`/api/ai/failed-turns?days=${days}`, signal),
   // replay dilim 1 — turları kayıtlı araç sonuçlarıyla yeniden koş (admin, audit; 202 + koşu).
-  aiReplayFailedTurns: (exchangeIds: string[], repeats?: number) =>
+  // replay dilim 2 (v0.10.2581) — noise: gürültülü kol da koşar (seed yok = sunucunun sabit tohumu).
+  aiReplayFailedTurns: (exchangeIds: string[], opts: { repeats?: number; noise?: boolean; seed?: number } = {}) =>
     request<import('./types').ReplayStartResponse>(`/api/ai/failed-turns/replay`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ exchangeIds, ...(repeats ? { repeats } : {}) }), timeoutMs: 30_000,
+      body: JSON.stringify({ exchangeIds, ...(opts.repeats ? { repeats: opts.repeats } : {}), ...(opts.noise ? { noise: true } : {}),
+        ...(opts.seed ? { seed: opts.seed } : {}) }), timeoutMs: 30_000,
     }),
   aiPromoteTurn: (body: import('./types').PromoteTurnRequest) =>
     request<{ candidate: import('./types').EvalsetCandidate; caseId: string }>(`/api/ai/failed-turns/promote`, {
