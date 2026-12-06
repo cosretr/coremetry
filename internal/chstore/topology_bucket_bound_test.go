@@ -40,7 +40,7 @@ func topologyBucketReads(t *testing.T) []struct {
 		{"GetServiceGraphTopN (topology_edges_5m)",
 			funcBody(t, "repo.go", "func (s *Store) GetServiceGraphTopN(")},
 		// Saf builder — kaynak dilimlemeye gerek yok.
-		{"serviceCallersAggSQL (çağıranlar)", serviceCallersAggSQL(100)},
+		{"serviceCallersAggSQL (çağıranlar)", serviceCallersAggSQL(100, false)},
 		{"GetServiceBlastRadius (etki alanı)",
 			funcBody(t, "blast_radius.go", "func (s *Store) GetServiceBlastRadius(")},
 	}
@@ -148,7 +148,7 @@ func TestTopologyReadsAlignLowerBound(t *testing.T) {
 	// yüzden gövde-kapsamlı.
 	for _, src := range []string{
 		funcBody(t, "repo.go", "func (s *Store) GetServiceGraphTopN("),
-		serviceCallersAggSQL(100),
+		serviceCallersAggSQL(100, false),
 		funcBody(t, "blast_radius.go", "func (s *Store) GetServiceBlastRadius("),
 	} {
 		if n := strings.Count(src, "time_bucket <= ?"); n > 0 {

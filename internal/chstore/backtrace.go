@@ -3,8 +3,37 @@ package chstore
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"time"
 )
+
+// callersClusterCol — v0.10.2584: service_callers_5m.caller_cluster var mı
+// (ALTER küme kipinde ertelenebilir; yazma ve okuma buna göre şekillenir).
+var callersClusterCol atomic.Bool
+
+func (s *Store) probeCallersClusterColumn(ctx context.Context) bool {
+	var n uint64
+	err := s.conn.QueryRow(ctx,
+		`SELECT count() FROM system.columns
+		 WHERE database = currentDatabase() AND table = 'service_callers_5m' AND name = 'caller_cluster'`).Scan(&n)
+	ok := err == nil && n > 0
+	callersClusterCol.Store(ok)
+	return ok
+}
+
+// callersClusterExprs — SAF: (INSERT sütunu, SELECT ifadesi, alt sorgu
+// sütunu). Hedef kolon yoksa üçü de boş (sorgu bayt bayt eski). Çağıranın
+// cluster'ı span'in türetilmiş `cluster` kolonundan (yoksa ”).
+func callersClusterExprs(target, spansCluster bool) (ins, sel, sub string) {
+	if !target {
+		return "", "", ""
+	}
+	src := "''"
+	if spansCluster {
+		src = "cluster"
+	}
+	return ", caller_cluster", ",\n\t\t\tany(p.caller_cluster) AS caller_cluster", ", " + src + " AS caller_cluster"
+}
 
 // WriteServiceCallersBucket batch-aggregates the per-(receiver,
 // caller pod / client / UA) rollup for one 5-min slice. Called
@@ -19,12 +48,13 @@ import (
 // bounded.
 func (s *Store) WriteServiceCallersBucket(ctx context.Context, bucketStart time.Time) error {
 	end := bucketStart.Add(5 * time.Minute)
+	ins, sel, sub := callersClusterExprs(callersClusterCol.Load(), s.hasClusterCol) // v0.10.2584
 	return s.conn.Exec(ctx, `
 		INSERT INTO service_callers_5m
 			(time_bucket, service, caller_service, caller_host,
 			 caller_instance, client_address, user_agent,
 			 calls, errors, sum_duration_ns,
-			 p50_ms, p95_ms, p99_ms, last_seen_ns, version)
+			 p50_ms, p95_ms, p99_ms, last_seen_ns, version`+ins+`)
 		SELECT
 			toDateTime(?, 'UTC')                                        AS time_bucket,
 			c.service_name                                              AS service,
@@ -40,7 +70,7 @@ func (s *Store) WriteServiceCallersBucket(ctx context.Context, bucketStart time.
 			toFloat64(quantileExact(0.95)(c.duration)) / 1e6            AS p95_ms,
 			toFloat64(quantileExact(0.99)(c.duration)) / 1e6            AS p99_ms,
 			toUInt64(toUnixTimestamp64Nano(max(c.time)))                AS last_seen_ns,
-			toUInt64(?)                                                 AS version
+			toUInt64(?)                                                 AS version`+sel+`
 		FROM spans AS c
 		GLOBAL INNER JOIN (
 			-- v0.5.438 — pre-extract caller_instance inside the
@@ -53,7 +83,7 @@ func (s *Store) WriteServiceCallersBucket(ctx context.Context, bucketStart time.
 			-- caller_instance to a single string column here drops
 			-- the right-side row width by an order of magnitude.
 			SELECT trace_id, span_id, service_name, host_name,
-			       ifNull(res_values[indexOf(res_keys, 'service.instance.id')], '') AS caller_instance
+			       ifNull(res_values[indexOf(res_keys, 'service.instance.id')], '') AS caller_instance`+sub+`
 			FROM spans
 			WHERE time >= toDateTime(?, 'UTC') AND time < toDateTime(?, 'UTC')
 			  AND span_id != ''
@@ -87,7 +117,11 @@ func (s *Store) WriteServiceCallersBucket(ctx context.Context, bucketStart time.
 // nested-aggregate guard. Fix: alias the totals c_calls / c_errors so the
 // compound expressions still reference the raw columns. Scan stays positional,
 // so the alias rename is invisible to the Go side.
-func serviceCallersAggSQL(limit int) string {
+func serviceCallersAggSQL(limit int, cluster bool) string {
+	cl := "''" // v0.10.2584 — kolon yoksa boş
+	if cluster {
+		cl = "anyIf(caller_cluster, caller_cluster != '')"
+	}
 	return fmt.Sprintf(`
 		SELECT caller_service,
 		       caller_host,
@@ -101,7 +135,8 @@ func serviceCallersAggSQL(limit int) string {
 		       max(p50_ms)                                             AS p50_ms,
 		       max(p95_ms)                                             AS p95_ms,
 		       max(p99_ms)                                             AS p99_ms,
-		       toInt64(max(last_seen_ns))                              AS last_seen_ns
+		       toInt64(max(last_seen_ns))                              AS last_seen_ns,
+		       %s                                                      AS caller_cluster
 		FROM service_callers_5m FINAL
 		WHERE service = ?
 		  AND time_bucket >= ?
@@ -110,7 +145,7 @@ func serviceCallersAggSQL(limit int) string {
 		         client_address, user_agent
 		ORDER BY c_calls DESC
 		LIMIT %d
-		SETTINGS max_execution_time = 10`, limit)
+		SETTINGS max_execution_time = 10`, cl, limit)
 }
 
 // ReadServiceCallersAgg surfaces the same CallerRow shape from
@@ -131,7 +166,7 @@ func (s *Store) ReadServiceCallersAgg(
 		to = time.Now()
 	}
 	bucketStart := from.Truncate(5 * time.Minute)
-	rows, err := s.conn.Query(ctx, serviceCallersAggSQL(limit), service, bucketStart, to)
+	rows, err := s.conn.Query(ctx, serviceCallersAggSQL(limit, callersClusterCol.Load()), service, bucketStart, to)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +180,7 @@ func (s *Store) ReadServiceCallersAgg(
 			&r.ClientAddress, &r.UserAgent,
 			&r.Calls, &r.Errors, &errRate, &avgMs,
 			&p50, &p95, &p99,
-			&r.LastSeenNs,
+			&r.LastSeenNs, &r.CallerCluster,
 		); err != nil {
 			return nil, err
 		}
@@ -172,6 +207,7 @@ type CallerRow struct {
 	CallerService  string  `json:"callerService"`
 	CallerHost     string  `json:"callerHost"`
 	CallerInstance string  `json:"callerInstance"`
+	CallerCluster  string  `json:"callerCluster"` // v0.10.2584 — çağıran span'in cluster'ı ('' = bilinmiyor)
 	ClientAddress  string  `json:"clientAddress"`
 	UserAgent      string  `json:"userAgent"`
 	Calls          uint64  `json:"calls"`

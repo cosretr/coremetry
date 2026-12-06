@@ -3974,6 +3974,10 @@ func canonicalTables(sd, ld, md int) []string {
 		         caller_host, caller_instance,
 		         client_address, user_agent)
 		TTL toDate(time_bucket) + INTERVAL 14 DAY`,
+		// v0.10.2584 — Backtrace Cluster kolonu: çağıran span'in cluster'ı. Sıralama
+		// anahtarında DEĞİL (pod → cluster işlevsel); okuma anyIf ile, yazma/okuma
+		// AYRI probe (callersClusterCol) — küme kipinde ertelenen ALTER'da kırılmaz.
+		`ALTER TABLE service_callers_5m ADD COLUMN IF NOT EXISTS caller_cluster LowCardinality(String) DEFAULT ''`,
 
 		`CREATE TABLE IF NOT EXISTS topology_op_edges_5m (
 			time_bucket     DateTime CODEC(DoubleDelta, ZSTD(3)),
@@ -5551,6 +5555,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	s.probeAICallsRoundsColumns(ctx)     // v0.10.2297
 	s.probeAICallsTimingColumns(ctx)     // v0.10.2318
 	s.probeAICallsRetryColumn(ctx)       // v0.10.2321
+	s.probeCallersClusterColumn(ctx)     // v0.10.2584
 	s.probeAICallsCompactColumn(ctx)     // v0.10.2340
 	s.probeAICallsResearchColumn(ctx)    // v0.10.2365
 	s.probeAICallsShownColumns(ctx)      // v0.10.2492

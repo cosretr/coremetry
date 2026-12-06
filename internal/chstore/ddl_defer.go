@@ -175,6 +175,9 @@ func (s *Store) reprobePromotedAttrs() {
 		if !AICallsRetryCol() { // v0.10.2321
 			s.probeAICallsRetryColumn(ctx)
 		}
+		if !callersClusterCol.Load() { // v0.10.2584
+			s.probeCallersClusterColumn(ctx)
+		}
 		if !AICallsCompactCol() { // v0.10.2340
 			s.probeAICallsCompactColumn(ctx)
 		}

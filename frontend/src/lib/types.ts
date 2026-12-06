@@ -8210,6 +8210,8 @@ export interface CallerRow {
   callerService: string;
   callerHost: string;
   callerInstance: string;
+  /** v0.10.2584 — çağıranın cluster'ı ('' = bilinmiyor; eski sunucuda alan yok). */
+  callerCluster?: string;
   clientAddress: string;
   userAgent: string;
   calls: number;

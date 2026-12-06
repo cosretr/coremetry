@@ -6,7 +6,7 @@ import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui';
 import { useServiceBacktrace } from '@/lib/queries';
-import { fmtNum, tsLong, rangeToSince } from '@/lib/utils';
+import { fmtNum, tsLong, rangeToSince, timeRangeToNs } from '@/lib/utils';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps,
 } from '@/components/ui/DataTable';
@@ -34,6 +34,8 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 const BACKTRACE_COLS: DataTableColumn<CallerRow>[] = [
   { id: 'callerService', label: 'Caller service', sortValue: r => r.callerService, naturalDir: 'asc', width: 200 },
   { id: 'hostInstance',  label: 'Host / Instance', width: 180 },
+  // v0.10.2584 — çağıranın cluster'ı (operatör: Backtrace'te cluster kolonu)
+  { id: 'callerCluster', label: 'Cluster', sortValue: r => r.callerCluster ?? '', naturalDir: 'asc', width: 130 },
   { id: 'clientUa',      label: 'Client IP / User-Agent', flex: true },
   { id: 'calls',      label: 'Calls', sortValue: r => r.calls,      numeric: true, naturalDir: 'desc', width: 90 },
   { id: 'errorRate',  label: 'Err %', sortValue: r => r.errorRate,  numeric: true, naturalDir: 'desc', width: 90 },
@@ -76,10 +78,13 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
 
   // Keyed on (service, since) — the hook skips the fetch entirely
   // when svc is empty (the "Missing service name" branch below).
-  const btQ = useServiceBacktrace(svc, {
-    since: rangeToSince(range).since,
-    limit: 200,
-  });
+  // v0.10.2584 (operator-reported) — özel aralık mutlak from/to ile gider;
+  // eskiden süreye çevrilip "şimdiden geriye" okunuyordu (03:34–03:45 seçiliyken
+  // satırlar 10:29'u gösteriyordu). Hazır aralıklarda since aynen.
+  const btOpts = useMemo(() => range.preset === 'custom'
+    ? { ...timeRangeToNs(range), limit: 200 }
+    : { since: rangeToSince(range).since, limit: 200 }, [range]);
+  const btQ = useServiceBacktrace(svc, btOpts);
   // Memoized so the tri-state mapping keeps a stable identity for
   // the filtered/totals memos below.
   const data = useMemo<CallerRow[] | null | undefined>(
@@ -93,6 +98,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
       r.callerService.toLowerCase().includes(f) ||
       r.callerHost.toLowerCase().includes(f) ||
       r.callerInstance.toLowerCase().includes(f) ||
+      (r.callerCluster ?? '').toLowerCase().includes(f) ||
       r.clientAddress.toLowerCase().includes(f) ||
       r.userAgent.toLowerCase().includes(f)
     );
@@ -143,7 +149,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
         </div>
 
         <div className="controls" style={{ marginBottom: 8 }}>
-          <input ref={filterRef} placeholder="Filter by service / host / IP / user-agent…"
+          <input ref={filterRef} placeholder="Filter by service / host / cluster / IP / user-agent…"
             aria-label="Filter backtrace by service, host, IP, or user-agent"
             value={filter} onChange={e => setFilter(e.target.value)}
             style={{ flex: 1, minWidth: 280 }} />
@@ -182,6 +188,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
                         </div>
                       )}
                     </td>
+                    <td className="mono cell-muted">{r.callerCluster || <em style={{ color: 'var(--text3)' }}>—</em>}</td>
                     <td className="mono cell-muted">
                       <div>{r.clientAddress || <em style={{ color: 'var(--text3)' }}>—</em>}</div>
                       {r.userAgent && (
