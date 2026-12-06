@@ -685,11 +685,17 @@ func scoreEvalAgentCase(c evalCase, o evalAgentOutcome, st evalAgentStats, fullT
 	if !lf && c.Expect.MaxToolCalls != nil && executed > *c.Expect.MaxToolCalls {
 		fails = append(fails, fmt.Sprintf("tool calls %d > %d", executed, *c.Expect.MaxToolCalls))
 	}
-	if c.Expect.ExpectTier != "" && o.Tier != c.Expect.ExpectTier {
-		fails = append(fails, fmt.Sprintf("tier %q, want %q", o.Tier, c.Expect.ExpectTier))
-	}
-	if c.Expect.ExpectRoute != "" && o.Route != c.Expect.ExpectRoute { // v0.10.2468
-		fails = append(fails, fmt.Sprintf("route %q, want %q", o.Route, c.Expect.ExpectRoute))
+	if lf && c.Expect.ExpectTier == aisurface.TierGuided && o.Tier == aisurface.TierLoop {
+		// v0.10.2593 — döngü-önce varsayılan: guided kademe beklentisi o yolda
+		// tutamaz; rota, işini gören döngü-önce aracıyla karşılanır.
+		fails = append(fails, evalLFRouteFails(c.Expect.ExpectRoute, tried)...)
+	} else {
+		if c.Expect.ExpectTier != "" && o.Tier != c.Expect.ExpectTier {
+			fails = append(fails, fmt.Sprintf("tier %q, want %q", o.Tier, c.Expect.ExpectTier))
+		}
+		if c.Expect.ExpectRoute != "" && o.Route != c.Expect.ExpectRoute { // v0.10.2468
+			fails = append(fails, fmt.Sprintf("route %q, want %q", o.Route, c.Expect.ExpectRoute))
+		}
 	}
 	if answer == "" {
 		return fails, 0

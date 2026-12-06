@@ -594,3 +594,40 @@ func evalLFFilterHas(m map[string]any, ok func(key, value string) bool) bool {
 	}
 	return false
 }
+
+// evalLFRouteTools — v0.10.2593 (prod eval ev-mxbr8xqb-af94: Gerçek Sorular'ın
+// 14 vakası "tier loop, want guided" ile kalıyordu): guided rotanın işini gören
+// döngü-önce araçları. Biri çağrıldıysa rota beklentisi döngü-önce yolda tutar.
+var evalLFRouteTools = map[string][]string{
+	"service_health":      {mcptools.LFServiceHealthName},
+	"service_healthcheck": {mcptools.LFServiceHealthName},
+	"trace_search":        {mcptools.FindTracesName},
+	"family_traces":       {mcptools.FindTracesName},
+	"endpoint_candidates": {mcptools.LFServiceHealthName, mcptools.FindTracesName, mcptools.LFMetricChartName},
+	"log_errors":          {mcptools.SearchLogsV2Name, mcptools.LFTopErrorsName},
+	"service_exceptions":  {mcptools.LFTopErrorsName},
+	"root_cause":          {mcptools.LFDependenciesName, mcptools.LFServiceHealthName, mcptools.LFCompareWindowsName},
+	"service_topology":    {mcptools.LFDependenciesName},
+	"messaging_health":    {mcptools.LFDependenciesName, mcptools.LFMetricChartName, mcptools.LFServiceHealthName},
+	"deploy_impact":       {mcptools.LFCompareWindowsName, mcptools.LFServiceHealthName},
+	"problems":            {mcptools.LFProblemsName},
+}
+
+// evalLFRouteFails — SAF: döngü-önce turda guided rota beklentisinin ihlali.
+// Rota yoksa yalnız kademe beklentisiydi (yol yeter); tabloda olmayan rota
+// karşılıksızdır ve eskisi gibi kalır.
+func evalLFRouteFails(route string, tried map[string]bool) []string {
+	if route == "" {
+		return nil
+	}
+	alts, ok := evalLFRouteTools[route]
+	if !ok {
+		return []string{fmt.Sprintf("route %q: döngü-önce karşılığı yok", route)}
+	}
+	for _, a := range alts {
+		if tried[a] {
+			return nil
+		}
+	}
+	return []string{fmt.Sprintf("route %q: döngü-önce karşılığı (%s) çağrılmadı", route, strings.Join(alts, "|"))}
+}

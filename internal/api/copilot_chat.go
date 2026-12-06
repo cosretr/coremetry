@@ -688,7 +688,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// (doküman / keşif / satır / wiki kademeleri atlanır; chat_clarify_entity.go).
 	// v0.10.2465 (operator-reported) — telemetriyi açıkça soran soru (trace, çağrı,
 	// url'inde X içeren, son N saat; chat_telemetry_cue.go) da kaynak sorusu almaz.
-	if !skipDocs && forcedChatSource(ctx) == "" && (isServiceHealthAsk(lastUserText(req.Messages)) || explicitTelemetryAsk(lastUserText(req.Messages))) {
+	if !skipDocs && forcedChatSource(ctx) == "" && (isServiceHealthAsk(lastUserText(req.Messages)) || explicitTelemetryAsk(lastUserText(req.Messages)) ||
+		liveServiceTelemetryAsk(lastUserText(req.Messages), s.guidedServiceNames(ctx), s.guidedEnvNames(ctx))) { // v0.10.2593
 		ctx = withForcedChatSource(ctx, srcTelemetry)
 		skipDocs = true
 	}

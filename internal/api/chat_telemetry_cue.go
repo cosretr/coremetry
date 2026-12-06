@@ -112,7 +112,8 @@ var (
 	// yardımcılarında). "db" / "sürüm" BİLEREK yok: envanter sorusu da olur.
 	telemetryMetricStems = []string{"metrik", "metric", "havuz", "pool", "hikari", "datasource", "thread",
 		"bellek", "memory", "cpu", "restart", "yavaş", "slow", "warn", "uyarı",
-		"istek", "request", "response", "deploy"}
+		"istek", "request", "response", "deploy",
+		"lag"} // v0.10.2593 — "en çok lag olan kafka consumer group" keşfe düşüyordu
 )
 
 // telemetrySignalAsk — SAF: soru bir telemetri sinyalini (log, hata, HTTP kodu,
@@ -286,3 +287,37 @@ var lookupLocSuffix = map[string]bool{"de": true, "da": true, "te": true, "ta": 
 
 // lookupDimNouns — boyut adları: ekin taşıyıcısıysa değer bir önceki belirteç.
 var lookupDimNouns = map[string]bool{"cluster": true, "küme": true, "ortam": true, "env": true, "environment": true, "namespace": true, "ns": true}
+
+// liveServiceTelemetryAsk — SAF (v0.10.2593): soru katalogdaki CANLI bir
+// servisi adıyla anıyor ve bir telemetri işareti (sağlık, bağımlılık /
+// topoloji, mesajlaşma, dönem kıyası, deploy, hata) taşıyor mu. Prod eval
+// ev-mxbr8xqb-af94: "<servis> sağlığı nasıl?", "<servis> hangi bağımlılıkları
+// var?", "<servis> kafka kuyruğunda birikme var mı" — servis adı envanterde de
+// geçtiği için "doküman mı, varlık mı?" sorusu alıyordu; isServiceHealthAsk
+// "servis" sözcüğünü ister, explicitTelemetryAsk bu işaretleri tanımaz.
+// Kaynağı adıyla anan, tanım ve nasıl-yapılır sorusu girmez; çıplak ad
+// ("<servis>") eskisi gibi sorulur.
+func liveServiceTelemetryAsk(q string, services, envs []string) bool {
+	q = strings.TrimSpace(q)
+	if q == "" || len(services) == 0 || namedSourceKind(q) != "" {
+		return false
+	}
+	norm := normalizeGuidedMsg(q)
+	toks := guidedTokens(norm)
+	if len(toks) == 0 || hasHowToShape(toks) || telemetryDefinitionShape(norm) {
+		return false
+	}
+	for _, t := range strings.Fields(foldWords(norm)) {
+		for _, st := range telemetryDocCueStems {
+			if strings.HasPrefix(t, st) {
+				return false
+			}
+		}
+	}
+	if extractServiceEntity(norm, services, envs) == "" {
+		return false
+	}
+	return hasHealthSignal(toks) || hasTopologySignal(toks) || hasMessagingSignal(toks) ||
+		hasPeriodSignal(toks) || hasDeploySignal(toks) || hasErrorSignal(toks) ||
+		tokenHasPrefix(toks, "karşılaştır", "karsilastir", "kıyasla", "kiyasla", "compare")
+}

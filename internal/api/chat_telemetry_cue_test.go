@@ -65,6 +65,7 @@ func TestExplicitTelemetryAsk(t *testing.T) {
 		{"hafta sonu kasa-api'de bir şey oldu mu", true},
 		{"kasa-api'de \"NullPointerException\" ilk ne zaman çıktı", true},
 		{"NullPointerException nedir", false},
+		{"en çok lag olan kafka consumer group hangisi", true},
 		{"3 gün önce kasa-api nasıldı", true},
 		{"önceki gün odeme-gw yavaş mıydı", true},
 		{"2 gün önce sabah kasa-api", true},
@@ -129,5 +130,26 @@ func TestLookupAskValueAndURLFragment(t *testing.T) {
 	}
 	if hint := lookupLoopPromptTR(lookupAskFor("c1ocp içeren trace var mı")); !strings.Contains(hint, "traces_search(value=c1ocp)") {
 		t.Errorf("ipucu: %s", hint)
+	}
+}
+
+func TestLiveServiceTelemetryAsk(t *testing.T) {
+	svcs, envs := []string{"kasa-api", "sepet-svc"}, []string{"prod"}
+	for _, c := range []struct {
+		q    string
+		want bool
+	}{
+		{"kasa-api sağlığı nasıl?", true},
+		{"kasa-api hangi bağımlılıkları var?", true},
+		{"kasa-api kafka kuyruğunda birikme var mı", true},
+		{"kasa-api için aynı tabloyu dünle karşılaştır", true},
+		{"kasa-api", false},                      // çıplak ad: kaynak sorusu kalır
+		{"envanterde kasa-api sağlığı", false},   // kaynağı adıyla anan
+		{"kasa-api nedir", false},                // tanım
+		{"bilinmeyen-svc sağlığı nasıl?", false}, // katalogda yok
+	} {
+		if got := liveServiceTelemetryAsk(c.q, svcs, envs); got != c.want {
+			t.Errorf("%q: %v, beklenen %v", c.q, got, c.want)
+		}
 	}
 }

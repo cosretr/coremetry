@@ -566,3 +566,18 @@ func TestEvalLFWindowAndOrderEquivalents(t *testing.T) {
 		t.Error("search_logs order varsayılanı newest")
 	}
 }
+
+func TestEvalLFRouteFails(t *testing.T) {
+	if f := evalLFRouteFails("service_topology", map[string]bool{mcptools.LFDependenciesName: true}); f != nil {
+		t.Errorf("dependencies topoloji rotasını karşılamalı: %v", f)
+	}
+	if f := evalLFRouteFails("problems", map[string]bool{mcptools.FindTracesName: true}); len(f) != 1 {
+		t.Errorf("problems çağrılmadıysa ihlal: %v", f)
+	}
+	if f := evalLFRouteFails("", nil); f != nil {
+		t.Errorf("rotasız beklenti yol ile tutar: %v", f)
+	}
+	if f := evalLFRouteFails("yok_boyle", nil); len(f) != 1 {
+		t.Errorf("tablo dışı rota ihlal: %v", f)
+	}
+}
