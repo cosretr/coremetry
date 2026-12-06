@@ -18,3 +18,11 @@ export function metricSourceLabel(src: MLMetricSource | undefined, enabled: bool
     default: return 'kaynak: ölçülemedi (VictoriaMetrics deneniyor)';
   }
 }
+
+/** v0.10.2597 — gölge dedektörün karne satırı (endpoint_tail spec §6 dilim 3):
+ *  son N günde yazdığı olay sayısı; canlıda her biri Problem açar ya da var
+ *  olana katılırdı. Karne okunamadıysa '' (satır eklenmez). SAF (test). */
+export function shadowScoreLine(events: number | undefined, windowDays: number | undefined): string {
+  if (events === undefined || !windowDays) return '';
+  return `son ${windowDays} g: ${events} olay — canlıda Problem açardı`;
+}

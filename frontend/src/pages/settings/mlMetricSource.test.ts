@@ -1,6 +1,6 @@
 // v0.10.2019 — metrik ailesi kaynağı metni (salt-okunur).
 import { describe, it, expect } from 'vitest';
-import { metricSourceLabel } from './mlMetricSource';
+import { metricSourceLabel, shadowScoreLine } from './mlMetricSource';
 
 describe('metricSourceLabel', () => {
   it('kaynak türleri', () => {
@@ -10,5 +10,14 @@ describe('metricSourceLabel', () => {
     expect(metricSourceLabel({ source: '' }, true)).toContain('ölçülemedi');
     expect(metricSourceLabel(undefined, true)).toContain('henüz ölçülmedi');
     expect(metricSourceLabel({ source: 'vm' }, false)).toContain('kapalı');
+  });
+});
+
+describe('shadowScoreLine', () => {
+  it('karne okunduysa sayıyı yazar, okunamadıysa boş', () => {
+    expect(shadowScoreLine(4, 30)).toBe('son 30 g: 4 olay — canlıda Problem açardı');
+    expect(shadowScoreLine(0, 30)).toBe('son 30 g: 0 olay — canlıda Problem açardı');
+    expect(shadowScoreLine(undefined, 30)).toBe('');
+    expect(shadowScoreLine(3, 0)).toBe('');
   });
 });

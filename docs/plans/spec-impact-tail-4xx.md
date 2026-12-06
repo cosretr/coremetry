@@ -1,6 +1,6 @@
 # Spec — Etki kuralına "yavaş istek payı" ve "4xx patlaması" (gölge, varsayılan açık)
 
-Tarih: 2026-12-06 · Durum: **onaylandı (2026-12-06), dilim 1–2 uygulandı (v0.10.2590)** · Kapsam: `internal/ml` uç nokta etki kuralı
+Tarih: 2026-12-06 · Durum: **onaylandı (2026-12-06), dilim 1–2 uygulandı (v0.10.2590), dilim 3 (v0.10.2597)** · Kapsam: `internal/ml` uç nokta etki kuralı
 
 ## 1. Neden
 
@@ -62,6 +62,7 @@ Canlıya geçiş (servisin Problem'ine üyelik, öncelik) ayrı dilim ve operat�
 1. **Okuma + kayıt:** iki yeni sorgu, dakika toplayıcı, `<route>|4xx_ratio` 5 dk serisi; `ml.impactTail` ayarı (varsayılan shadow). Test: sorgu şekli, havuz, eksik etiket → ölçülemedi.
 2. **Karar + olay:** `impactKind` için iki tür, `epDecide` ölçü dizisi 3 → 5, olay kanıtı; gölge kipte Problem yolu kapalı. Test: §1 tablosundaki iki senaryo (login canlandırması) ateşler; normal gün ateşlemez.
 3. **Ekran:** Settings › ML'de kip seçici + karnede "gölgede açardı"; Anomaliler'de gölge rozeti. TR/EN yönetim ekranı (çevrilmez kuralı).
+   Uygulanan (v0.10.2597): kip seçici yok (ayrı dedektör, §3); dedektör satırında karne ucundan "son 30 g: N olay — canlıda Problem açardı"; rozet yerine dedektör adı her yüzde "(gölge)" taşır (v0.10.2590).
 4. **Replay:** `impact_replay.go` iki ölçüyü de oynatır (yavaş pay mevcut seriden; 4xx yalnız birikmiş tabandan sonra).
 5. **Canlı:** operatör kararıyla, ayrı sürüm.
 
