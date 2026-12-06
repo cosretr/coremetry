@@ -20,6 +20,7 @@ import { decidePinClick, decidePinGesture, applyPinStyle, clearPinStyle } from '
 import { toggleSeriesVisibility, isolateSeriesVisibility } from '@/lib/chart/legendVisibility';
 import { drawThresholds, drawTimeRegions, type ChartTimeRegion } from '@/lib/chart/overlays';
 import type { ChartAnnotation } from '@/lib/types';
+import { thinExemplars, peakThreshold } from './exemplarThin';
 
 // TimeSeriesPanel (v0.8 Phase 1A — Grafana-grade) — the single chart primitive
 // the redesigned Metrics surfaces draw on. Built directly on uPlot (the only
@@ -259,6 +260,9 @@ export function TimeSeriesPanel({
   // arrow of same-shape data rides setData; only exemplar/point VALUES flow live
   // through this ref.
   const seriesRef = useRef(series);
+  // v0.10.2604 — çizilen (seyreltilmiş) ◆'lar, seri başına; ipucu ve tık
+  // yalnız bunları görür (exemplarThin.ts). Çizim kancası her çizimde yazar.
+  const shownExRef = useRef<(TSSeries['exemplars'])[]>([]);
   seriesRef.current = series;
   // Theme tick — a data-theme flip must re-resolve the canvas CSS-var colours,
   // which only happens on a rebuild. So it's a BUILD dep (never the fast-path).
@@ -634,13 +638,17 @@ export function TimeSeriesPanel({
             // Read exemplars LIVE from the ref — the setData fast-path swaps them
             // without rebuilding this hook; series COUNT/axes are structural.
             const drawSeries = seriesRef.current;
+            shownExRef.current = [];
             for (let si = 0; si < drawSeries.length; si++) {
-              const exs = drawSeries[si].exemplars;
-              if (!exs || exs.length === 0 || !visibleRef.current[si]) continue;
+              const all = drawSeries[si].exemplars;
+              if (!all || all.length === 0 || !visibleRef.current[si]) continue;
               const sk = drawSeries[si].axis === 'right' ? 'yr' : 'y';
+              // v0.10.2604 — yalnız tepe dilimlerin işaretleri, ≥28 px aralıklı.
+              const inView = drawSeries[si].points.filter(p => p.time / 1e9 >= exMinX && p.time / 1e9 <= exMaxX).map(p => p.value);
+              const exs = thinExemplars(all, t => (t < exMinX || t > exMaxX ? NaN : u.valToPos(t, 'x')), peakThreshold(inView));
+              shownExRef.current[si] = exs;
               for (const ex of exs) {
                 const t = ex.time / 1e9;
-                if (t < exMinX || t > exMaxX) continue;
                 const x = u.valToPos(t, 'x', true);
                 const y = u.valToPos(ex.value, sk, true);
                 const col = resolveColor(
@@ -780,7 +788,7 @@ export function TimeSeriesPanel({
               let bd = 196; // 14px squared
               const hitSeries = seriesRef.current;
               for (let i = 0; i < hitSeries.length; i++) {
-                const exs = hitSeries[i].exemplars;
+                const exs = shownExRef.current[i]; // v0.10.2604 — yalnız çizilenler
                 if (!exs || !visibleRef.current[i]) continue;
                 const sk = hitSeries[i].axis === 'right' ? 'yr' : 'y';
                 for (const ex of exs) {
@@ -872,7 +880,7 @@ export function TimeSeriesPanel({
         let bestD = 100; // 10px squared tolerance
         const clickSeries = seriesRef.current;
         for (let si = 0; si < clickSeries.length; si++) {
-          const exs = clickSeries[si].exemplars;
+          const exs = shownExRef.current[si]; // v0.10.2604 — yalnız çizilenler
           if (!exs || !visibleRef.current[si]) continue;
           const sk = clickSeries[si].axis === 'right' ? 'yr' : 'y';
           for (const ex of exs) {
