@@ -436,9 +436,11 @@ func svcProblemInputs(kept []chstore.MLEvent, ds map[string]SvcShadow) []svcProb
 
 // rtLoadTail — SAF (v0.10.2564): yanıt süresi olayında açıklamaya eklenen yük
 // işareti (" Son 5 dakikada N istek."; öncelik ve D6 tabanı geri okur). Başka
-// olay / kanıtta sayı yoksa "".
+// olay / kanıtta sayı yoksa "". v0.10.2577: uç nokta yanıt süresi olayı da
+// (havuzdaki uç nokta isteği; hata oranı ölçüsünde işaret yok).
 func rtLoadTail(e chstore.MLEvent) string {
-	if e.Detector != detSvcResponseTime {
+	isEPRT := e.Detector == detEndpointImpact && epMeasureOfEvent(e).key != ""
+	if e.Detector != detSvcResponseTime && !isEPRT {
 		return ""
 	}
 	c, ok := evidenceMap(e.Evidence)["calls5m"].(float64)

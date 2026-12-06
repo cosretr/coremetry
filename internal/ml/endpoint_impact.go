@@ -50,6 +50,19 @@ package ml
 // hatası değil, "ölçülemedi" notu (Unmeasured). Sorgu düşerse o aile o
 // dakika ölçülmedi sayılır (alt aileler güvenilmez, svc_response_time kuralı).
 //
+// HAVUZ KURALI (v0.10.2577; servis yanıt süresinin v0.10.2564 kuralının
+// aynısı, impact_rule.go impactDecidePooled): medyan ve en yavaş %10 ancak
+// 5 dakikanın 3'ü ihlal (en yeni de) VE aynı 5 dakikanın HAVUZ yüzdeliği
+// eşiğin üstündeyse ateşler; açık koşu da yalnız bu koşulla uzar (tek yüksek
+// dakika tutmaz). Havuz = pencere bitişinde aile başına 1 anlık
+// histogram_quantiles sorgusu ([300s]; bitiş başına saklanır, yoklama ve tik
+// paylaşır); servis kuralı bucket vektörlerini toplar, burada yüzdeliği VM
+// hesapladığı için toplama sorguda. Olayın gözlenen değeri (manşetin "şimdi"si,
+// Problem Value) havuz değeri; havuzdaki istek (aynı ailenin dakikalık
+// sayımlarının toplamı) calls5m → Problem'in yük işareti ve D6 P1 tabanı
+// (chstore/ml_latency_priority.go). Havuz alınamazsa yanıt süresi ölçüsü o
+// tik ne ateşler ne uzar. Hata oranı ölçüsü değişmedi.
+//
 // PROBLEM: olay servis düzeyi kapısından (svc_shadow.go) servisin TEK
 // Problem'ine (`anomaly-auto:svc:<svc>`) üye olur; açık Problem yoksa açar,
 // manşet uç noktayı adlandırır. Servis düzeyi olay varken manşet ve değer
@@ -354,6 +367,9 @@ type epWindow struct {
 	end   int64
 	min   map[int64]map[epKey]epPick
 	blind bool // en az bir (dakika, aile) alınamadı
+	// pool — v0.10.2577: aile → uç nokta → pencerenin 5 dakikalık havuz
+	// yüzdelikleri [p50, p90] (ms); alınamayan aile yok.
+	pool map[int]map[epKey][2]float64
 }
 
 // epMinutes — pencerenin [end − 5 dk, end) dakikaları, yalnız want uç
@@ -429,14 +445,69 @@ func (d *TraceRED) epMinutes(ctx context.Context, deps Deps, fams []impFam, want
 		}
 		w.min[m] = epPickFirst(fams, have[m])
 	}
+	// v0.10.2577 — havuz yüzdeliği: aile başına pencere bitişinde 1 anlık
+	// sorgu ([end − 5 dk, end)); aynı bitiş için saklı sonuç yeniden sorulmaz.
+	w.pool = map[int]map[epKey][2]float64{}
+	d.mu.Lock()
+	if d.epPoolEnd == w.end {
+		for fi, byK := range d.epPool {
+			w.pool[fi] = byK
+		}
+	}
+	d.mu.Unlock()
+	for _, f := range fams {
+		if _, ok := w.pool[f.idx]; ok {
+			continue
+		}
+		if failed["count"+f.pin.ID] || failed["rt"+f.pin.ID] {
+			w.blind = true
+			continue
+		}
+		_, _, qq := epQueries(f, impactWindow*impactStepSec)
+		rows, skip, err := vmInstant(ctx, deps, epRTBackoff+f.pin.ID, qq, end, now)
+		if err != nil || skip {
+			w.blind = true
+			if err != nil && ferr == nil {
+				ferr = fmt.Errorf("vm %s/ep_rt_pool: %w", f.pin.ID, err)
+			}
+			continue
+		}
+		w.pool[f.idx] = epQuants(rows, f, want)
+	}
 	d.mu.Lock()
 	for m, byF := range have {
 		if len(byF) > 0 {
 			d.epMin[m] = byF
 		}
 	}
+	d.epPool, d.epPoolEnd = w.pool, w.end
 	d.mu.Unlock()
 	return w, ferr
+}
+
+// epPoolOf — SAF (v0.10.2577): uç noktanın 5 dakikalık havuzu, yanıt süresi
+// ölçüsü başına ([0] medyan, [1] en yavaş %10). fam = en yeni ölçülen
+// dakikanın ailesi (aileler karıştırılmaz, rtPoolOf ilkesi); Calls = o
+// ailenin penceredeki dakikalık istek sayımlarının toplamı (yük kapısına
+// takılan dakikalar dahil). Havuz satırı yoksa OK=false.
+func epPoolOf(w epWindow, k epKey, fam int) (out [2]impactPool) {
+	if fam < 0 {
+		return out
+	}
+	q, ok := w.pool[fam][k]
+	if !ok {
+		return out
+	}
+	calls := 0.0
+	for i := 0; i < impactWindow; i++ {
+		if p, ok := w.min[w.end-int64(impactWindow-i)*impactStepSec][k]; ok && p.fam == fam {
+			calls += p.count
+		}
+	}
+	for i := range out {
+		out[i] = impactPool{Value: q[i], Calls: calls, OK: true}
+	}
+	return out
 }
 
 // epPickFirst — SAF: "ilk aile kazanır" (pin sırası). Alınamayan ilk ailede
@@ -505,10 +576,11 @@ type epVerdict struct {
 }
 
 // epDecide — SAF: impactDecide'ı ölçü başına koşar (taban = mevsimsel
-// medyan). open = açık koşu var (uzatma). Olayın ölçüsü: ateşleyenler önce;
+// medyan); yanıt süresi ölçüleri (v0.10.2577) impactDecidePooled ile —
+// pool[i−1] = ölçünün 5 dakikalık havuzu (epPoolOf). open = açık koşu var (uzatma). Olayın ölçüsü: ateşleyenler önce;
 // ateşleyenler arasında hata oranı önce, sonra oran (gözlenen / taban) büyük
 // olan; uzatmada ihlali çok, sonra tepe oranı büyük olan.
-func epDecide(s [3][]impactSample, b epBase, minSamples int, open bool) epVerdict {
+func epDecide(s [3][]impactSample, pool [2]impactPool, b epBase, minSamples int, open bool) epVerdict {
 	v := epVerdict{Lead: -1}
 	for i := range v.M {
 		v.M[i].Onset = -1
@@ -523,7 +595,11 @@ func epDecide(s [3][]impactSample, b epBase, minSamples int, open bool) epVerdic
 			continue
 		}
 		v.Have[i] = true
-		v.M[i] = impactDecide(m.kind, s[i], b.Median[i])
+		if i == 0 {
+			v.M[i] = impactDecide(m.kind, s[i], b.Median[i])
+		} else {
+			v.M[i] = impactDecidePooled(m.kind, s[i], b.Median[i], pool[i-1])
+		}
 		v.Fired[i] = v.M[i].Fire
 		v.Fire = v.Fire || v.Fired[i]
 		if impactEmit(v.M[i], open) {
@@ -560,10 +636,12 @@ func epDecide(s [3][]impactSample, b epBase, minSamples int, open bool) epVerdic
 }
 
 // epEvent — SAF: kararın olayı (svcImpactEvent / rtEvent deseni). Gözlenen /
-// taban = olayın ölçüsünün en yeni ölçülen dakikası / mevsimsel medyanı.
+// taban = olayın ölçüsünün en yeni ölçülen dakikası / mevsimsel medyanı;
+// yanıt süresi ölçüsünde (v0.10.2577) 5 dakikalık HAVUZ değeri, tek dakika
+// kanıtta (latest, peak), havuzdaki istek calls5m (rtEvent'in alanları).
 // Kanıt: kural, ölçü, eşik, ihlal, dakika dakika oran / yüzdelik (null =
 // ölçülmedi) ve yük; ImpactRuleFacts aynı alanları okur.
-func epEvent(k epKey, s [3][]impactSample, v epVerdict, b epBase, end time.Time, openStart int64, cfg chstore.MLConfig, class string) chstore.MLEvent {
+func epEvent(k epKey, s [3][]impactSample, pool [2]impactPool, v epVerdict, b epBase, end time.Time, openStart int64, cfg chstore.MLConfig, class string) chstore.MLEvent {
 	n := impactWindow
 	first := end.Unix() - int64(n)*impactStepSec
 	lead := epMeasures[v.Lead]
@@ -601,6 +679,12 @@ func epEvent(k epKey, s [3][]impactSample, v epVerdict, b epBase, end time.Time,
 		"firedMeasures": fired, "threshold": lv.Threshold, "violations": lv.Violations, "window": impactWindow,
 		"minViolations": impactViolations, "minLoad": impactRules[lead.kind].MinLoad, "sampleSec": impactStepSec,
 		"minuteFrom": first, "ratios": vals[0], "p50s": vals[1], "p90s": vals[2], "loads": loads}
+	if v.Lead > 0 { // v0.10.2577: havuz kuralı
+		ev["pooled"], ev["latest"], ev["peak"] = true, lv.Latest, lv.Peak
+		if p := pool[v.Lead-1]; p.OK {
+			ev["calls5m"] = p.Calls
+		}
+	}
 	raw, _ := json.Marshal(ev)
 	return chstore.MLEvent{
 		ID: chstore.MLEventID(detEndpointImpact, k.svc, k.route), Detector: detEndpointImpact, Signal: chstore.MLSignalTrace, Stage: chstore.MLStageShadow,
@@ -650,11 +734,12 @@ func (d *TraceRED) epTick(ctx context.Context, deps Deps, fams []impFam, base ma
 	for _, k := range cands {
 		isOpen := open(k)
 		s, fam := epSamples(w, k)
-		v := epDecide(s, keep[k], cfg.MinBaselineSamples, isOpen)
+		pool := epPoolOf(w, k, fam)
+		v := epDecide(s, pool, keep[k], cfg.MinBaselineSamples, isOpen)
 		if !v.Emit || !(isOpen || d.dayCap(detEndpointImpact, cfg, now)) {
 			continue
 		}
-		ev := epEvent(k, s, v, keep[k], end, deps.startedAt(detEndpointImpact, k.svc, k.route), cfg, class)
+		ev := epEvent(k, s, pool, v, keep[k], end, deps.startedAt(detEndpointImpact, k.svc, k.route), cfg, class)
 		if src := famOf[fam]; src != nil {
 			ev.Evidence = mergeEvidence(ev.Evidence, src)
 		}
@@ -719,7 +804,7 @@ func (d *TraceRED) setEPNote(note string) {
 // clearEP — dedektör kapalı: saklı dakikalar, adaylar ve not silinir.
 func (d *TraceRED) clearEP() {
 	d.mu.Lock()
-	d.epMin, d.epCands, d.epNote = nil, nil, ""
+	d.epMin, d.epCands, d.epNote, d.epPool, d.epPoolEnd = nil, nil, "", nil, 0
 	d.mu.Unlock()
 }
 
@@ -780,8 +865,8 @@ func (p epProbe) probeImpact(ctx context.Context, deps Deps, cfg chstore.MLConfi
 	})
 	var out []impactCandidate
 	for _, k := range keys {
-		s, _ := epSamples(w, k)
-		if epDecide(s, cands[k], cfg.MinBaselineSamples, false).Fire {
+		s, fam := epSamples(w, k)
+		if epDecide(s, epPoolOf(w, k, fam), cands[k], cfg.MinBaselineSamples, false).Fire {
 			out = append(out, impactCandidate{BaseID: chstore.MLEventID(detEndpointImpact, k.svc, k.route), Service: k.svc})
 		}
 	}

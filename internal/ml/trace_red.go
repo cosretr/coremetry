@@ -95,6 +95,10 @@ type TraceRED struct {
 	epCands   map[epKey]epBase
 	epCandsAt time.Time
 	epNote    string
+	// v0.10.2577 — epPool = pencere bitişi (epPoolEnd) başına aile → uç nokta
+	// → 5 dakikalık HAVUZ yüzdelikleri [p50, p90] (ms); yalnız son bitiş saklanır.
+	epPool    map[int]map[epKey][2]float64
+	epPoolEnd int64
 }
 
 // famEmptyBuckets — keşfedilmiş ailenin count sorgusu art arda bu kadar KOVA

@@ -38,7 +38,7 @@ func TestEndpointImpactFiresWhereServiceRuleDoesNot(t *testing.T) {
 	if sv.Fire {
 		t.Fatalf("servis kuralı ateşlememeli (oran %.4f, eşik %.4f)", svcRatio, sv.Threshold)
 	}
-	v := epDecide(epSamples3(impS(0.14, payLoad), impS(120, payLoad), impS(300, payLoad)), epBaseOK(payLoad/60, 0.002, 110, 280), 20, false)
+	v := epDecideT(epSamples3(impS(0.14, payLoad), impS(120, payLoad), impS(300, payLoad)), epBaseOK(payLoad/60, 0.002, 110, 280), 20, false)
 	if !v.Fire || !v.Emit || v.Lead != 0 || !v.Fired[0] || v.Fired[1] || v.Fired[2] {
 		t.Fatalf("uç nokta hata oranıyla ateşlemeli: %+v", v)
 	}
@@ -46,12 +46,12 @@ func TestEndpointImpactFiresWhereServiceRuleDoesNot(t *testing.T) {
 		t.Fatalf("eşik servis kuralının aynısı olmalı: %v != %v", v.M[0].Threshold, want)
 	}
 	// yanıt süresi: medyan 100 → 400 ms (hata yok) → ölçü medyan
-	r := epDecide(epSamples3(impS(0.002, payLoad), impS(400, payLoad), impS(600, payLoad)), epBaseOK(payLoad/60, 0.002, 100, 500), 20, false)
+	r := epDecideT(epSamples3(impS(0.002, payLoad), impS(400, payLoad), impS(600, payLoad)), epBaseOK(payLoad/60, 0.002, 100, 500), 20, false)
 	if !r.Fire || r.Lead != 1 {
 		t.Fatalf("medyanla ateşlemeli: %+v", r)
 	}
 	// ikisi de ateşlerse hata oranı olayın ölçüsü
-	both := epDecide(epSamples3(impS(0.2, payLoad), impS(900, payLoad), impS(900, payLoad)), epBaseOK(payLoad/60, 0.002, 100, 200), 20, false)
+	both := epDecideT(epSamples3(impS(0.2, payLoad), impS(900, payLoad), impS(900, payLoad)), epBaseOK(payLoad/60, 0.002, 100, 200), 20, false)
 	if both.Lead != 0 || !both.Fired[1] {
 		t.Fatalf("hata oranı önce: %+v", both)
 	}
@@ -59,7 +59,7 @@ func TestEndpointImpactFiresWhereServiceRuleDoesNot(t *testing.T) {
 
 // Yük kapısı: dakikada 10 isteğin altı ihlal değildir (aday da değildir).
 func TestEndpointImpactLoadGate(t *testing.T) {
-	v := epDecide(epSamples3(impS(0.5, 9), impS(10, 9), impS(10, 9)), epBaseOK(1, 0.002, 10, 20), 20, false)
+	v := epDecideT(epSamples3(impS(0.5, 9), impS(10, 9), impS(10, 9)), epBaseOK(1, 0.002, 10, 20), 20, false)
 	if v.Fire {
 		t.Fatalf("dakikada 9 istekle ateşlememeli: %+v", v)
 	}
@@ -118,12 +118,12 @@ func TestEndpointImpactTopKAndCap(t *testing.T) {
 
 func epEvFor(t *testing.T, svc, route string, base epBase, s [3][]impactSample) chstore.MLEvent {
 	t.Helper()
-	v := epDecide(s, base, 20, false)
+	v := epDecideT(s, base, 20, false)
 	if !v.Emit {
 		t.Fatalf("olay yazılmalı: %+v", v)
 	}
 	end := time.Date(2026, 11, 26, 9, 20, 0, 0, time.UTC)
-	return epEvent(epKey{svc, route}, s, v, base, end, 0, chstore.DefaultMLConfig(), "weekday")
+	return epEvent(epKey{svc, route}, s, epLatestPool(s), v, base, end, 0, chstore.DefaultMLConfig(), "weekday")
 }
 
 // Servisin açık Problem'i (servis düzeyi olay) varken uç nokta olayı üyedir:
@@ -280,13 +280,24 @@ func TestEndpointImpactMinutesAndProbe(t *testing.T) {
 	if err != nil || w.blind {
 		t.Fatalf("pencere: %v blind=%v", err, w.blind)
 	}
-	if len(vm.queries) != 3*impactWindow {
-		t.Fatalf("soğuk başlangıç: dakika × 3 sorgu, alınan %d", len(vm.queries))
+	// v0.10.2577: + pencere bitişinde 1 havuz yüzdelik sorgusu ([300s])
+	if len(vm.queries) != 3*impactWindow+1 {
+		t.Fatalf("soğuk başlangıç: dakika × 3 sorgu + 1 havuz, alınan %d", len(vm.queries))
 	}
-	for _, q := range vm.queries {
-		if !strings.Contains(q, "sum by (service_name, http_route") || !strings.Contains(q, "[60s]") {
+	for i, q := range vm.queries {
+		win := "[60s]"
+		if i == len(vm.queries)-1 {
+			win = "[300s]"
+			if !strings.HasPrefix(q, "histogram_quantiles(") {
+				t.Fatalf("havuz sorgusu: %s", q)
+			}
+		}
+		if !strings.Contains(q, "sum by (service_name, http_route") || !strings.Contains(q, win) {
 			t.Fatalf("sorgu biçimi: %s", q)
 		}
+	}
+	if p := epPoolOf(w, pay, 0); !p[0].OK || p[0].Value != 120 || p[1].Value != 300 || p[0].Calls != 5*120 {
+		t.Fatalf("havuz: %+v", p)
 	}
 	s, fam := epSamples(w, pay)
 	if fam != 0 || !s[0][4].OK || s[0][4].Load != 120 || s[1][4].Value != 120 || s[2][4].Value != 300 {
@@ -306,7 +317,7 @@ func TestEndpointImpactMinutesAndProbe(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].BaseID != chstore.MLEventID(detEndpointImpact, "checkout", "POST /pay") {
 		t.Fatalf("yoklama: %+v %v", got, err)
 	}
-	if len(vm.queries) != 3 {
-		t.Fatalf("yoklama yalnız yeni dakikayı sorar: %d", len(vm.queries))
+	if len(vm.queries) != 3+1 {
+		t.Fatalf("yoklama yalnız yeni dakikayı + yeni bitişin havuzunu sorar: %d", len(vm.queries))
 	}
 }

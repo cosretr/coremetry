@@ -17357,3 +17357,19 @@ gösterelim." Taints kolonu varsayılan açık ("Açık olsun yap").
 - Status kolonu 130 → 210 px: kolon düzeni imzası değişti, "clusternodes" tablosunun kayıtlı genişlikleri bir kez
   varsayılana döner.
 - Doğrulanan: sahte veriyle tarayıcı (üç sayfa); gerçek Thanos'a karşı denenmedi.
+
+## 2026-12-05 — v0.10.2577 — Uç nokta yanıt süresi: servis havuz kuralı (2564'ün uç nokta karşılığı)
+
+v0.10.2564'te bilinçli kapsam dışı kalan `endpoint_impact` yanıt süresi ölçüleri (medyan, en yavaş %10) servis
+kuralına geçti. Aynı yardımcılar (`impactDecidePooled`, `impactEmit`, `rtLoadTail`, chstore D6 önceliği); kopya yok.
+
+- Açılış: 5 dakikanın 3'ü ihlal (en yeni de) VE 5 dakikalık HAVUZ yüzdeliği eşiğin üstünde.
+- Uzama: aynı koşul; tek yüksek dakika ya da yük kapısı altı yüksek dakika açık koşuyu tutmaz.
+- Havuz: yüzdeliği VM hesapladığı için pencere bitişinde aile başına 1 anlık `histogram_quantiles` sorgusu ([300s]),
+  bitiş başına saklanır (yoklama ve tik paylaşır). Kararlı durumda dakikada aile başına 3 → 4 sorgu. Havuz alınamazsa
+  o tik yanıt süresi ne açar ne uzar ("kısmen ölçülüyor" notu).
+- Başlıktaki "şimdi" ve Problem değeri havuz değeri; kanıtta latest / peak / calls5m (aynı ailenin dakikalık istek
+  sayımlarının toplamı). Uç nokta lider olduğunda açıklamaya yük işareti ("Son 5 dakikada N istek.") eklenir → D6 P1
+  kuralının çağrı tabanı artık bu satırlarda da uygulanır (önceden çağrı bilinmiyordu, taban atlanıyordu).
+- Hata oranı ölçüsü değişmedi. Servis dedektörü değişmedi.
+- Doğrulanmadı: prod verisi, prod VM'de [300s] `histogram_quantiles` maliyeti.
