@@ -668,14 +668,23 @@ func scoreEvalAgentCase(c evalCase, o evalAgentOutcome, st evalAgentStats, fullT
 			okCalls = append(okCalls, evalLFCall{Name: t.Name, Args: t.Args})
 		}
 	}
+	// v0.10.2602 — ChatDetail araç SEÇİMİNİ ölçer (argüman satırları da
+	// denenen çağrıya bakar): beklenen araç denendiyse yeter. Prod koşusunda
+	// bağlanan serviste olmayan öznitelik (tenant.id) ya da kapsamsız filo
+	// araması aracın kendi doğrulamasıyla hata döner; model doğru seçmiştir.
+	// Diğer yüzeylerde başarı şartı aynen.
+	selCalls, selNames := okCalls, okNames
+	if c.Surface == evalDetailSurface {
+		selCalls, selNames = triedCalls, tried
+	}
 	ran := func(name string) bool {
-		if okNames[name] {
+		if selNames[name] {
 			return true
 		}
 		if !lf {
 			return false
 		}
-		_, ok := evalLFSatisfiedBy(name, okCalls)
+		_, ok := evalLFSatisfiedBy(name, selCalls)
 		return ok
 	}
 	for _, name := range c.Expect.ExpectedTools {

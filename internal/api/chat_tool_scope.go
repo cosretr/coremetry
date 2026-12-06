@@ -278,6 +278,21 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 		}
 	}
 
+	// v0.10.2602 (prod eval ev-mxc5zt3d-e605, detail-c-saat-14-16): soru bu
+	// turda bir pencere söylediyse ("saat 14 ile 16 arası", "geçen salı") o
+	// pencere göreli range_s'e de iner — model kendi süresini yazmış olsa da.
+	// Çıpa bağlamdadır (rangeWindow); model "14–16"yı 7200 sn yazınca 15:30
+	// çıpasında 13:30–15:30 okunuyordu. Yalnız argFill açıkken (WindowSlot) ve
+	// brush değilken; trace kimliği taşıyan çağrıya dokunulmaz.
+	if sc.WindowSlot != "" && sc.RangeS > 0 && !sc.Brush && !hasTrace && has("range_s") {
+		want := clampSchemaInt(props["range_s"], int(sc.RangeS))
+		if got, ok := m["range_s"].(float64); !ok || int(got) != want {
+			m["range_s"] = want
+			applied.RangeS = want
+			changed = true
+		}
+	}
+
 	if !changed {
 		return args, applied
 	}
