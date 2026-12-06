@@ -26,6 +26,13 @@ func TestEndpointPrefixOf(t *testing.T) {
 		{"/api/x/.../y/** yavaş mı", "", "", false},  // elipsli önek bugünkü akışta
 		{"/a/** yavaş mı", "", "", false},            // geçerli önek değil
 		{"yavaş endpoint var mı", "", "", false},
+		// v0.10.2586 — prod: önek niyeti söyleyen ifade + yol (baştaki "/" yazılmamışsa da).
+		{"mobile-transfer-bff-prod içerisinde transfer/v1/bbkko/ ile çağırılan endpointlerde hata durumu", "", "/transfer/v1/bbkko", true},
+		{"transfer/v1/bbkko/ ile başlayan endpointleri incele", "", "/transfer/v1/bbkko", true},
+		{"/api/orders altındaki endpointler yavaş mı", "", "/api/orders", true},
+		{"POST /api/orders/ ile başlayan istekler", "POST", "/api/orders", true},
+		{"/api/orders/list ile ilgili hata var mı", "", "", false}, // niyet yok: tam yol akışı
+		{"/a ile başlayan endpointler", "", "", false},             // tek parçalı önek değil
 	}
 	for _, c := range cases {
 		m, p, ok := endpointPrefixOf(c.q)

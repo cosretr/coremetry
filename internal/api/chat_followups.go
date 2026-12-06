@@ -24,9 +24,15 @@ type contextMutation struct {
 
 var (
 	windowVerbs = []string{"genişlet", "genislet", "daralt", "çıkar", "cikar", "bak", "al", "yap", "büyüt", "buyut", "küçült", "kucult", "değiştir", "degistir", "widen", "extend", "narrow", "set", "expand"}
-	onlyWords   = []string{"sadece", "yalnız", "yalniz", "yalnızca", "yalnizca", "only", "just"}
-	logWords    = []string{"log", "logs", "loglar", "loglara", "logları", "loglari", "logunda", "loglarında", "loglarina"}
-	podWords    = []string{"pod", "pods", "podlar", "pod'lar", "podları", "podlari", "podlarını", "podlarini", "podlarına"}
+	// windowVerbStems — v0.10.2586 (prod: "Son 1 haftaya bakabilirsin" kip
+	// sayılmadı, endpoint seçim kartı aldı): çekimli pencere fiilleri kökten
+	// ("bakabilirsin", "bakar mısın", "genişletir misin", "uzatır mısın").
+	// Kısa ve belirsiz fiiller (al / yap / set) windowVerbs'te tam eşleşmede kalır.
+	windowVerbStems = []string{"bak", "genişlet", "genislet", "daralt", "büyüt", "buyut", "küçült", "kucult", "uzat",
+		"değiştir", "degistir", "widen", "extend", "expand", "narrow"}
+	onlyWords = []string{"sadece", "yalnız", "yalniz", "yalnızca", "yalnizca", "only", "just"}
+	logWords  = []string{"log", "logs", "loglar", "loglara", "logları", "loglari", "logunda", "loglarında", "loglarina"}
+	podWords  = []string{"pod", "pods", "podlar", "pod'lar", "podları", "podlari", "podlarını", "podlarini", "podlarına"}
 )
 
 // questionWords — v0.10.491 (Astra #8): bunlar varken "pod"/"log" sözcüğü bir
@@ -57,7 +63,7 @@ func detectContextMutation(norm string, toks []string, c ChatContext, explicitEn
 	}
 	// Pencere: açık aralık + pencere fiili ("son 1 saate genişlet", "24 saate bak",
 	// "pencereyi 6 saate çıkar"); "son 1 saatte hata var mı" değil (hata sinyali var).
-	if v, ok := guidedRangeSExplicit(norm); ok && anyToken(toks, windowVerbs...) &&
+	if v, ok := followupWindowS(norm, toks); ok && (anyToken(toks, windowVerbs...) || tokenHasPrefix(toks, windowVerbStems...)) &&
 		!hasErrorSignal(toks) && !hasLogSignal(toks) && !hasPodSignal(toks) && !hasSlowTraceSignal(norm) {
 		return contextMutation{Kind: "window", RangeS: v, Label: "pencere " + fmtRangeTR(v)}, true
 	}
@@ -146,4 +152,17 @@ func applyContextMutation(c ChatContext, m contextMutation) (guidedRoute, int64,
 		return r, rangeS, c, true
 	}
 	return guidedRoute{}, 0, c, false
+}
+
+// followupWindowS — SAF (v0.10.2586): takip mesajının pencere uzunluğu. Açık
+// aralık (guidedRangeSExplicit, ≤ 1 gün) önce; yoksa hafta ifadesi ("son 1
+// haftaya bak") v2OpPrefetchRangeS ile aynı kuralla guidedWeekRangeS.
+func followupWindowS(norm string, toks []string) (int64, bool) {
+	if v, ok := guidedRangeSExplicit(norm); ok {
+		return v, true
+	}
+	if hasWeekLookback(toks) {
+		return guidedWeekRangeS, true
+	}
+	return 0, false
 }

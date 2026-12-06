@@ -23,6 +23,9 @@ func TestDetectContextMutation(t *testing.T) {
 		{"son 1 saate genişlet", "window"},
 		{"pencereyi 6 saate çıkar", "window"},
 		{"24 saate bak", "window"},
+		{"Son 1 haftaya bakabilirsin", "window"}, // v0.10.2586 — prod
+		{"son 6 saate bakar mısın", "window"},
+		{"pencereyi 2 güne uzatır mısın", "window"},
 		{"sadece hatalı olanlar", "errors"},
 		{"yalnız hatalılar", "errors"},
 		{"bunun pod'larını göster", "pods"},

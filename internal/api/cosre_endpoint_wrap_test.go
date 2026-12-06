@@ -318,3 +318,24 @@ func TestTraceShapeNPlusOne(t *testing.T) {
 		t.Error("boş trace → şekil yok")
 	}
 }
+
+// v0.10.2586 — prod (30 günlük paket): önceki cevaba gönderme yol parçası
+// değildir; baştaki "/" yazılmamış yol tanınır; "and/or" yol değildir.
+func TestExtractEndpointRequestAnaphoraAndBarePath(t *testing.T) {
+	for _, c := range []struct {
+		q    string
+		want string
+		ok   bool
+	}{
+		{"yukarıda saydığın endpointlerin hepsine bak", "", false},
+		{"transfer/v1/bbkko/ ile başlayan endpointleri incele", "/transfer/v1/bbkko/", true},
+		{"mobile-transfer-bff-prod içerisinde transfer/v1/bbkko/ ile çağırılan endpointlerde hata durumu", "/transfer/v1/bbkko/", true},
+		{"and/or istekleri getir", "", false},
+	} {
+		norm := normalizeGuidedMsg(c.q)
+		got, _, ok := extractEndpointRequest(c.q, norm, guidedTokens(norm), nil, nil, "")
+		if got != c.want || ok != c.ok {
+			t.Errorf("%q: %q %v, want %q %v", c.q, got, ok, c.want, c.ok)
+		}
+	}
+}

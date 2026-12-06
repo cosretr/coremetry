@@ -61,14 +61,49 @@ func pathPrefixOf(path string) (string, bool) {
 func endpointPrefixOf(raw string) (method, prefix string, ok bool) {
 	raw = strings.ReplaceAll(raw, "…", "...")
 	m, path, wrapped, found := endpointMentionWrap(raw)
-	if !found || wrapped {
+	if found && wrapped {
 		return "", "", false
 	}
-	p, pok := pathPrefixOf(path)
-	if !pok {
+	if found {
+		if p, pok := pathPrefixOf(path); pok {
+			return m, p, true
+		}
+	}
+	// v0.10.2586 — prod (30 günlük paket): "transfer/v1/bbkko/ ile çağırılan
+	// endpointlerde hata" / "… ile başlayan endpointleri incele" önek demekti
+	// ama joker yoktu; soru "6 operasyonla eşleşti, hangisine bakayım?" aldı.
+	// Önek niyetini açıkça söyleyen ifade + yol (baştaki "/" yazılmamışsa da)
+	// → önek kipi.
+	if !endpointPrefixIntent(raw) {
+		return "", "", false
+	}
+	if !found {
+		bm := endpointBarePathRe.FindStringSubmatch(raw)
+		if bm == nil {
+			return "", "", false
+		}
+		path, m = "/"+bm[1], ""
+	}
+	p := strings.TrimRight(path, "/*")
+	if !validEndpointPath(p) || strings.Contains(p, "*") || strings.Contains(p, "...") || strings.Count(p, "/") < 2 {
 		return "", "", false
 	}
 	return m, p, true
+}
+
+// endpointPrefixIntentPhrases — önek niyeti (katlanmamış küçük harf).
+var endpointPrefixIntentPhrases = []string{"ile başlayan", "ile baslayan", "ile başlıyan", "ile çağırılan", "ile cagirilan",
+	"ile çağrılan", "ile cagrilan", "altındaki", "altindaki", "altında", "starting with", "prefix", "önekli", "onekli"}
+
+// endpointPrefixIntent — SAF (v0.10.2586): mesaj bir önek niyeti söylüyor mu.
+func endpointPrefixIntent(raw string) bool {
+	low := strings.ToLower(raw)
+	for _, p := range endpointPrefixIntentPhrases {
+		if strings.Contains(low, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // endpointPrefixRender — metin girdisi.

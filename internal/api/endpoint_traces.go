@@ -71,10 +71,24 @@ var endpointStopWords = map[string]bool{
 	"yavaş": true, "yavas": true, "trace": true, "traceler": true, "traceleri": true, "lerini": true, "leri": true, "ler": true,
 	"ile": true, "bir": true, "bu": true, "şu": true, "su": true, "veya": true, "and": true, "the": true, "with": true,
 	"gelenler": true, "gidenler": true, "geçen": true, "gecen": true, "içinde": true, "icinde": true,
+	// v0.10.2586 — prod (30 günlük paket): "yukarıda saydığın endpointlerin
+	// hepsine bak" → "yukarıda" yol parçası sanıldı ("yolunda yukarıda geçen
+	// endpoint yok"). Önceki cevaba gönderme ve çoğul endpoint çekimleri parça
+	// değildir; soru konuşma geçmişini okuyan yola iner.
+	"yukarıda": true, "yukarida": true, "yukarıdaki": true, "yukaridaki": true, "saydığın": true, "saydigin": true,
+	"saydıkların": true, "listelediğin": true, "önceki": true, "onceki": true, "hepsine": true, "hepsini": true,
+	"hepsinde": true, "bunların": true, "bunlarin": true, "bunlara": true, "bunlar": true, "onların": true, "onlara": true,
+	"endpointler": true, "endpointlerin": true, "endpointlerde": true, "endpointlere": true, "endpointlerine": true,
+	"endpointlerinde": true, "above": true, "these": true, "those": true, "all": true,
 }
 
 // v0.10.1373 — baştaki `*` (Markdown vurgusu "*/yol*") da yol başlangıcıdır.
 var endpointPathRe = regexp.MustCompile(`(?:^|\s|\*)(/[A-Za-z0-9._~%{}\-]+(?:/[A-Za-z0-9._~%{}\-]*)*)`)
+
+// endpointBarePathRe — v0.10.2586 (prod: "transfer/v1/bbkko/ ile başlayan
+// endpointleri incele" → parça "transfer"): baştaki "/" yazılmamış yol. En az
+// İKİ "/" ister ("and/or", "TR/EN" yol değildir); bulunan yolun başına "/" konur.
+var endpointBarePathRe = regexp.MustCompile(`(?:^|\s)([A-Za-z][A-Za-z0-9._~%{}\-]*/[A-Za-z0-9._~%{}\-]+/[A-Za-z0-9._~%{}\-/]*)`)
 
 func hasEndpointRequestSignal(toks []string) bool { return tokenHasPrefix(toks, endpointCueStems...) }
 
@@ -86,6 +100,11 @@ func hasEndpointRequestSignal(toks []string) bool { return tokenHasPrefix(toks, 
 // atmaz: yol dalı yine denenir (yolsuz mesajda kısa devre aynen).
 func extractEndpointRequest(raw, norm string, toks []string, services, envs []string, svc string) (query string, confirmed, ok bool) {
 	pathM := endpointPathRe.FindStringSubmatch(raw)
+	if pathM == nil { // v0.10.2586 — "transfer/v1/bbkko/" (baştaki / yazılmamış)
+		if m := endpointBarePathRe.FindStringSubmatch(raw); m != nil {
+			pathM = []string{m[0], "/" + m[1]}
+		}
+	}
 	if len(toks) == 0 || (pathM == nil && anyToken(toks, questionWords...)) {
 		return "", false, false
 	}
