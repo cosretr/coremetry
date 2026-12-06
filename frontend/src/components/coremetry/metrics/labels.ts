@@ -3,24 +3,27 @@
 // dosyaları yalnız bileşen dışa aktarsın diye ayrı (fast-refresh kuralı).
 import { MX_FNS, defaultFnFor, type MxAgg, type MxFn, type MxKind } from '@/lib/metricsExplorer/model';
 
+// v0.10.2607 (operatör 2026-12-07): tür, fonksiyon ve toplama adları İngilizce
+// teknik terim ("counter", "histogram", "average") — Prometheus / Grafana /
+// Dynatrace'teki adlarıyla tanınsınlar.
 export const KIND_LABEL: Record<MxKind, string> = {
-  counter: 'sayaç', gauge: 'gösterge', histogram: 'histogram', summary: 'özet', unknown: 'tür ?',
+  counter: 'counter', gauge: 'gauge', histogram: 'histogram', summary: 'summary', unknown: 'type ?',
 };
 
 export const FN_LABEL: Record<MxFn, { text: string; hint: string }> = {
-  rate: { text: 'rate', hint: 'saniyelik hız' },
-  increase: { text: 'increase', hint: 'aralıktaki artış' },
-  irate: { text: 'irate', hint: 'anlık hız' },
-  raw: { text: 'ham değer', hint: 'fonksiyon yok' },
-  p50: { text: 'p50', hint: 'medyan' },
-  p90: { text: 'p90', hint: '90. yüzdelik' },
-  p95: { text: 'p95', hint: '95. yüzdelik' },
-  p99: { text: 'p99', hint: '99. yüzdelik' },
-  mean: { text: 'ortalama', hint: 'toplam süre / gözlem sayısı' },
+  rate: { text: 'rate', hint: 'per-second rate' },
+  increase: { text: 'increase', hint: 'increase over the window' },
+  irate: { text: 'irate', hint: 'instant rate' },
+  raw: { text: 'raw', hint: 'no function' },
+  p50: { text: 'p50', hint: 'median' },
+  p90: { text: 'p90', hint: '90th percentile' },
+  p95: { text: 'p95', hint: '95th percentile' },
+  p99: { text: 'p99', hint: '99th percentile' },
+  mean: { text: 'average', hint: 'sum / count' },
 };
 
 export const AGG_LABEL: Record<MxAgg, string> = {
-  sum: 'sum', avg: 'avg', min: 'min', max: 'max', count: 'count', none: 'toplama yok',
+  sum: 'sum', avg: 'avg', min: 'min', max: 'max', count: 'count', none: 'no aggregation',
 };
 
 /** Türe göre anlamlı fonksiyonlar; bilinmeyen türde hepsi. */
@@ -34,8 +37,8 @@ export function fnsForKind(kind: MxKind | undefined): MxFn[] {
 }
 
 export function fnHint(fn: MxFn, kind: MxKind | undefined): string {
-  if (kind && kind !== 'unknown' && fn === defaultFnFor(kind)) return `${FN_LABEL[fn].hint} · önerilen`;
-  if (fn === 'raw' && kind === 'counter') return 'önerilmez: sayaç hep artar';
+  if (kind && kind !== 'unknown' && fn === defaultFnFor(kind)) return `${FN_LABEL[fn].hint} · recommended`;
+  if (fn === 'raw' && kind === 'counter') return 'not recommended: a counter only goes up';
   return FN_LABEL[fn].hint;
 }
 
@@ -52,11 +55,11 @@ export const LABEL_PICK_LIMIT = 50;
 
 /** Formül birim seçenekleri (Grafana birim kimliği; '' = birimsiz). */
 export const FORMULA_UNITS: { value: string; label: string }[] = [
-  { value: '', label: 'birimsiz' },
+  { value: '', label: 'none' },
   { value: 'percent', label: '%' },
-  { value: 'percentunit', label: 'oran (0–1)' },
-  { value: 's', label: 'sn' },
+  { value: 'percentunit', label: 'ratio (0–1)' },
+  { value: 's', label: 's' },
   { value: 'ms', label: 'ms' },
-  { value: 'bytes', label: 'bayt' },
-  { value: 'reqps', label: 'istek/sn' },
+  { value: 'bytes', label: 'bytes' },
+  { value: 'reqps', label: 'req/s' },
 ];

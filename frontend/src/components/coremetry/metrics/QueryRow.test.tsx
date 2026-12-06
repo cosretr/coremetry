@@ -62,7 +62,7 @@ describe('QueryRow', () => {
     expect(row.textContent).toContain('http_server_request_duration_seconds_count');
     expect(row.textContent).toContain('k8s_cluster_name = acme-prod-1');
     expect(row.textContent).toContain('http_route !~ /health.*');
-    expect(row.textContent).toContain('sayaç → rate · tahmini');
+    expect(row.textContent).toContain('counter → rate · tahmini'); // v0.10.2607 — tür adı İngilizce
     expect(row.textContent).toContain('service_name');
     expect(byLabel('Fonksiyon: rate')).not.toBeNull();
     expect(byLabel('Toplama: sum')).not.toBeNull();

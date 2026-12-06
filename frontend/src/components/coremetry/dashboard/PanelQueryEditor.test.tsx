@@ -57,9 +57,9 @@ describe('PanelQueryEditor', () => {
     expect(host.querySelector('[role="status"]')?.textContent ?? '').toMatch(/builder|Builder|İkili/);
   });
 
-  it('eski builder metric paneli: histogram türü ad zarfından, avg → ortalama', async () => {
+  it('eski builder metric paneli: histogram türü ad zarfından, avg → average', async () => {
     const { host } = await mount({ id: 'm', type: 'metric', title: '', width: 2, config: { metricName: 'http_server_request_duration_seconds', agg: 'avg' } });
     await wait();
-    expect(host.textContent).toContain('ortalama');
+    expect(host.textContent).toContain('average'); // v0.10.2607
   });
 });
