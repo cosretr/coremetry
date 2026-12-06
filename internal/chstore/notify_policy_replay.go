@@ -164,6 +164,9 @@ type ReplaySend struct {
 	OK           int
 	FirstSubject string
 	FirstAt      int64
+	// P1 / P2 / P3 — v0.10.2578: konu satırında "[Pn]" etiketli başarılı
+	// gönderim sayısı (ÇÖZÜLDÜ kuralı: gönderilen en yüksek öncelik).
+	P1, P2, P3 int
 }
 
 // notifyReplaySendsSQL — SAF: gerçek gönderimler (sentetik "kimseye
@@ -174,7 +177,10 @@ func notifyReplaySendsSQL(from, to time.Time) (string, []any) {
 		       count()                         AS rows_n,
 		       countIf(ok = 1)                 AS ok_n,
 		       argMin(subject, sent_at)        AS first_subject,
-		       toUnixTimestamp64Nano(min(sent_at)) AS first_at
+		       toUnixTimestamp64Nano(min(sent_at)) AS first_at,
+		       countIf(ok = 1 AND position(subject, '[P1]') > 0) AS p1_n,
+		       countIf(ok = 1 AND position(subject, '[P2]') > 0) AS p2_n,
+		       countIf(ok = 1 AND position(subject, '[P3]') > 0) AS p3_n
 		FROM notification_log
 		WHERE sent_at >= toDateTime64(?, 9, 'UTC') AND sent_at < toDateTime64(?, 9, 'UTC')
 		  AND channel_kind NOT IN ('none', 'ignore', 'policy')
@@ -196,12 +202,13 @@ func (s *Store) ReplayNotificationSends(ctx context.Context, from, to time.Time)
 	out := map[string]ReplaySend{}
 	for rows.Next() {
 		var kind, id, subj string
-		var n, ok uint64
+		var n, ok, p1, p2, p3 uint64
 		var first int64
-		if err := rows.Scan(&kind, &id, &n, &ok, &subj, &first); err != nil {
+		if err := rows.Scan(&kind, &id, &n, &ok, &subj, &first, &p1, &p2, &p3); err != nil {
 			return nil, false, err
 		}
-		out[id] = ReplaySend{RelatedKind: kind, Rows: int(n), OK: int(ok), FirstSubject: subj, FirstAt: first}
+		out[id] = ReplaySend{RelatedKind: kind, Rows: int(n), OK: int(ok), FirstSubject: subj, FirstAt: first,
+			P1: int(p1), P2: int(p2), P3: int(p3)}
 	}
 	return out, len(out) >= notifyReplaySendsLimit, rows.Err()
 }
@@ -349,6 +356,9 @@ type NotifyReplayReport struct {
 	// OpenHold — açılış bekletmesinin ölçümü (notify_open_hold.go; okuma
 	// anında, problems + gerçek gönderimlerden).
 	OpenHold NotifyReplayOpenHold `json:"openHold"`
+	// Resolved — v0.10.2578 ÇÖZÜLDÜ kuralının ölçümü (notify_resolved.go;
+	// okuma anında, problems + gerçek gönderimlerden).
+	Resolved NotifyReplayResolved `json:"resolved"`
 }
 
 // NotifyReplayOpenHoldDrop — bekletmenin düşüreceği bir açılış bildirimi.
@@ -619,6 +629,7 @@ func FoldNotifyReplay(in NotifyReplayInput) NotifyReplayReport {
 	}
 	recall.NotFound += len(confirmedProblem)
 	foldOpenHoldDrops(oh, drops, dropKeys, starts, in.Problems)
+	rep.Resolved = FoldResolvedReplay(in.Problems, in.Sends, pol, in.Priority, in.To)
 	oh.DetectorWaitN = len(waits)
 	oh.DetectorWaitP50Sec, oh.DetectorWaitP90Sec = percentileSec(waits, 0.5), percentileSec(waits, 0.9)
 

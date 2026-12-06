@@ -120,22 +120,31 @@ type NotifyPolicy struct {
 	OpenHold string `json:"openHold"`
 	// OpenHoldSec — bekletme süresi (sn), 0–600; 0 = bekletme yok. Eski blob
 	// alanı taşımaz → decode varsayılandan (90) başlar.
-	OpenHoldSec int    `json:"openHoldSec"`
-	UpdatedBy   string `json:"updatedBy,omitempty"`
-	UpdatedAt   int64  `json:"updatedAt,omitempty"`
+	OpenHoldSec int `json:"openHoldSec"`
+	// ResolvedNotify — v0.10.2578 "ÇÖZÜLDÜ" bildiriminin kipi
+	// (notify_resolved.go): off | shadow | enforce; varsayılan shadow
+	// (hiçbir şey gönderilmez, yalnız "gönderilirdi" kaydı). Mode'dan bağımsız.
+	ResolvedNotify string `json:"resolvedNotify"`
+	// ResolvedNotifyFlapMin — kapanıştan sonra bekleme (dk), 0–120: bu sürede
+	// aynı imza yeniden açılırsa ÇÖZÜLDÜ gitmez. Eski blob → varsayılan (15).
+	ResolvedNotifyFlapMin int    `json:"resolvedNotifyFlapMin"`
+	UpdatedBy             string `json:"updatedBy,omitempty"`
+	UpdatedAt             int64  `json:"updatedAt,omitempty"`
 }
 
 // DefaultNotifyPolicy — varsayılan: GÖLGE.
 func DefaultNotifyPolicy() NotifyPolicy {
 	return NotifyPolicy{
-		Mode:             NotifyModeShadow,
-		P3:               NotifyP3Digest,
-		DigestTimes:      []string{"09:00", "16:00"},
-		NoiseDedupeHours: 12,
-		NoiseMuteHours:   168,
-		Template:         NotifyTemplateTR,
-		OpenHold:         NotifyModeShadow,
-		OpenHoldSec:      NotifyOpenHoldSecDefault,
+		Mode:                  NotifyModeShadow,
+		P3:                    NotifyP3Digest,
+		DigestTimes:           []string{"09:00", "16:00"},
+		NoiseDedupeHours:      12,
+		NoiseMuteHours:        168,
+		Template:              NotifyTemplateTR,
+		OpenHold:              NotifyModeShadow,
+		OpenHoldSec:           NotifyOpenHoldSecDefault,
+		ResolvedNotify:        NotifyModeShadow,
+		ResolvedNotifyFlapMin: ResolvedNotifyFlapMinDefault,
 		ImpactFloors: NotifyImpactFloors{
 			ErrorFailed5m:             30,
 			ErrorPct:                  1,
@@ -226,6 +235,14 @@ func ValidateNotifyPolicy(p NotifyPolicy) error {
 	if p.OpenHoldSec < 0 || p.OpenHoldSec > NotifyOpenHoldSecMax {
 		return fmt.Errorf("openHoldSec must be between 0 and %d", NotifyOpenHoldSecMax)
 	}
+	switch p.ResolvedNotify {
+	case "", NotifyModeOff, NotifyModeShadow, NotifyModeEnforce: // "" = varsayılan (alanı bilmeyen istemci)
+	default:
+		return fmt.Errorf("resolvedNotify must be off|shadow|enforce")
+	}
+	if p.ResolvedNotifyFlapMin < 0 || p.ResolvedNotifyFlapMin > ResolvedNotifyFlapMinMax {
+		return fmt.Errorf("resolvedNotifyFlapMin must be between 0 and %d", ResolvedNotifyFlapMinMax)
+	}
 	return nil
 }
 
@@ -283,6 +300,14 @@ func NormalizeNotifyPolicy(p NotifyPolicy) NotifyPolicy {
 	}
 	if p.OpenHoldSec < 0 || p.OpenHoldSec > NotifyOpenHoldSecMax {
 		p.OpenHoldSec = d.OpenHoldSec
+	}
+	switch p.ResolvedNotify {
+	case NotifyModeOff, NotifyModeShadow, NotifyModeEnforce:
+	default:
+		p.ResolvedNotify = d.ResolvedNotify
+	}
+	if p.ResolvedNotifyFlapMin < 0 || p.ResolvedNotifyFlapMin > ResolvedNotifyFlapMinMax {
+		p.ResolvedNotifyFlapMin = d.ResolvedNotifyFlapMin
 	}
 	return p
 }

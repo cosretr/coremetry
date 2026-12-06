@@ -281,6 +281,9 @@ type Notifier struct {
 	// hold — açılış bekletmesi (open_hold.go); yalnız openHold=enforce iken dolar.
 	hold openHoldBook
 
+	// res — v0.10.2578 ÇÖZÜLDÜ döngüsü (resolved_notify.go); kip off iken boş.
+	res resolvedBook
+
 	// sreSum — CoSRE Faz C1 araştırma özeti (sre_summary.go).
 	sreSum sreSummary
 }

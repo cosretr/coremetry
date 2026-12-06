@@ -1676,6 +1676,10 @@ func main() {
 		// bekletilen açılışları bırakır / düşürür. Lider kilitli; bekleyen küme
 		// notification_log işaretlerinden (kalıcı). shadow/off: işaret yok, no-op.
 		go notifier.RunOpenHoldLoop(ctx, lockImpl)
+		// v0.10.2578 — ÇÖZÜLDÜ (notify/resolved_notify.go): açılışı gitmiş,
+		// P3 olmayan Problem'in kapanışı. Lider kilitli; resolvedNotify=shadow
+		// (varsayılan) hiçbir şey göndermez, yalnız karar işareti yazar.
+		go notifier.RunResolvedNotifyLoop(ctx, lockImpl)
 		// CoSRE Faz C1 — bildirim anında bitmemiş araştırma bitince Zoom
 		// mesajını düzenler / konuya tek yanıt (notify/sre_followup.go).
 		go notifier.RunInvestigationFollowUpLoop(ctx, lockImpl)

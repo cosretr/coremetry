@@ -17373,3 +17373,17 @@ kuralına geçti. Aynı yardımcılar (`impactDecidePooled`, `impactEmit`, `rtLo
   kuralının çağrı tabanı artık bu satırlarda da uygulanır (önceden çağrı bilinmiyordu, taban atlanıyordu).
 - Hata oranı ölçüsü değişmedi. Servis dedektörü değişmedi.
 - Doğrulanmadı: prod verisi, prod VM'de [300s] `histogram_quantiles` maliyeti.
+## 2026-12-05 — v0.10.2578 — ÇÖZÜLDÜ bildirimi: açılışı gitmiş Problem'e, ölçüm kipinde
+
+Operatör (2026-12-05, öneri onaylandı): ÇÖZÜLDÜ yalnız açılış bildirimi gerçekten gitmiş Problem'e; kanal destekliyorsa
+aynı konuşmaya, değilse normal mesaj; P3'e asla. Spec: `docs/notify/resolved-notify-spec.md`.
+
+- Kanca dedektörlerde değil: lider kilitli tek döngü (`notify/resolved_notify.go`) kapanmış satırları problems
+  tablosundan okur; bütün kapanış yolları aynı kurala girer. Kural SAF `chstore.ResolvedNotifyVerdict`.
+- Ayar `notify_policy.resolvedNotify` = off | shadow | enforce (varsayılan shadow), `resolvedNotifyFlapMin`
+  (varsayılan 15, 0–120): kapanıştan sonra bu sürede aynı imza yeniden açılırsa ÇÖZÜLDÜ gitmez.
+- Shadow: GÖNDERİM YOK (sabitleyen test `TestResolvedNotifyDefaultSendsUnchanged`); karar `notification_log`
+  işareti (`resolved_notify:*`, channel_kind='policy') + replay `resolved` bölümü.
+- Enforce: mevcut ÇÖZÜLDÜ şablonu, mevcut huni (değişmedi). Sonraki açılışın etiketi R4 kuralıyla YENİDEN BAŞLADI /
+  AÇILDI olur; yeni metin yok. Sessiz konu kapatma, açık atıf satırı, Zoom konuya yanıt: spec §6 soruları.
+- Doğrulanmayan: gerçek ClickHouse, çok pod, gerçek kanal teslimi.
