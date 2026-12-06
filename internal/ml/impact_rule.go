@@ -34,6 +34,8 @@ const (
 	impactFailureRate    impactKind = "failure_rate"    // hata oranı, 0..1
 	impactResponseMedian impactKind = "response_median" // medyan yanıt süresi, ms
 	impactResponseSlow   impactKind = "response_slow"   // en yavaş %10 (p90), ms
+	impactSlowShare      impactKind = "slow_share"      // v0.10.2590 — SlowRequestSec'i aşan istek payı, 0..1
+	impact4xxRatio       impactKind = "ratio_4xx"       // v0.10.2590 — 4xx (404 hariç) istek payı, 0..1
 	impactConsumerLag    impactKind = "consumer_lag"    // consumer lag, kayıt
 )
 
@@ -61,7 +63,11 @@ var impactRules = map[impactKind]impactRule{
 	impactFailureRate:    {Rel: 1.5, Abs: 0.01, Floor: 0.01, MinLoad: 10},
 	impactResponseMedian: {Rel: 1.5, Abs: 100, MinLoad: 10},
 	impactResponseSlow:   {Rel: 2.0, Abs: 1000, MinLoad: 10},
-	impactConsumerLag:    {Rel: 2.0, Floor: chstore.MLKafkaLagImpactFloor},
+	// v0.10.2590 (spec-impact-tail-4xx, operatör 2026-12-06): gölge ölçüler
+	// (endpoint_tail.go). Oranlar 0..1; Abs = puan.
+	impactSlowShare:   {Rel: 3, Abs: 0.02, Floor: 0.02, MinLoad: 10},
+	impact4xxRatio:    {Rel: 3, Abs: 0.05, Floor: 0.05, MinLoad: 10},
+	impactConsumerLag: {Rel: 2.0, Floor: chstore.MLKafkaLagImpactFloor},
 }
 
 // threshold — SAF: tabana göre ihlal eşiği. Negatif / NaN taban 0 sayılır.

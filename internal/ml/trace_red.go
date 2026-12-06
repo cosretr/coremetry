@@ -130,6 +130,8 @@ type TraceRED struct {
 	emptyNote map[string]string
 	// discErr — v0.10.2588: aile → son etiket keşfi hatası (yalnız hatalıyken).
 	discErr map[string]string
+	// tailNote — v0.10.2590: endpoint_tail gölge geçişinin son sorgu notu.
+	tailNote string
 	// v0.10.2474 — uç nokta etki olayı (endpoint_impact.go): epMin = alınmış 1 dk
 	// satırları (dakika başı → aile sırası → satırlar; yalnız adaylar);
 	// epCands = son tikin adayları + taban özeti (epCandsAt = o tikin anı);
@@ -251,7 +253,7 @@ func (d *TraceRED) setEmptyNote(seen map[string]bool, cfg chstore.MLConfig) {
 func (d *TraceRED) Unmeasured() map[string]string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.impactNote == "" && d.rtNote == "" && d.epNote == "" && len(d.emptyNote) == 0 && len(d.discErr) == 0 {
+	if d.impactNote == "" && d.rtNote == "" && d.epNote == "" && d.tailNote == "" && len(d.emptyNote) == 0 && len(d.discErr) == 0 {
 		return nil
 	}
 	out := map[string]string{}
@@ -278,6 +280,9 @@ func (d *TraceRED) Unmeasured() map[string]string {
 	}
 	if d.epNote != "" { // v0.10.2474
 		out[detEndpointImpact] = d.epNote
+	}
+	if d.tailNote != "" { // v0.10.2590
+		out[detEndpointTail] = d.tailNote
 	}
 	return out
 }
@@ -591,6 +596,11 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	} else {
 		d.clearEP()
 	}
+	if cfg.DetectorOn(detEndpointTail) { // v0.10.2590 — ratio_4xx tabanı (`<route>|4xx_ratio`)
+		if err := tail4xxSeries(ctx, deps, impFams, series, to, last.Unix(), cfg.BucketSec, rtSeries, now); err != nil {
+			log.Printf("[ml] endpoint_tail 4xx taban sorgusu düştü (bu kovanın 4xx taban örneği yok): %v", err)
+		}
+	}
 	minute := map[string]map[int64]float64{} // servis × dakika başı (I3)
 	svcFam := map[string]int{}               // servis → en yeni dakikanın ailesi (olay kaydı)
 	if cfg.DetectorOn(detSvcErrorRate) {
@@ -682,6 +692,13 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	// olayı tik sonunda düşer: dedupeEndpointOps).
 	if epOn {
 		evs = append(evs, d.epTick(ctx, deps, impFams, base, famOf, impEnd, cfg, class, now, epBaseErr)...)
+	}
+	if cfg.DetectorOn(detEndpointTail) { // v0.10.2590 — gölge (endpoint_tail.go); endpoint_impact'ten bağımsız
+		evs = append(evs, d.tailTick(ctx, deps, impFams, base, impEnd, cfg, class, now)...)
+	} else {
+		d.mu.Lock()
+		d.tailNote = ""
+		d.mu.Unlock()
 	}
 	for k := range series {
 		svc, part, _ := strings.Cut(k, "\x00")

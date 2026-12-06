@@ -28,6 +28,7 @@ func TestEventSourceMarkerPerDetector(t *testing.T) {
 		{detSvcErrorRate, "", vm}, {detOpErrorRate, "", vm}, {detOpLatency, "", vm}, {detThroughputDrop, "", vm},
 		{detSvcResponseTime, "", vm},  // v0.10.2385 (I4): aynı sunucu histogramının bucket'ları
 		{detEndpointImpact, "", vm},   // v0.10.2474: aynı sunucu RED ailesi
+		{detEndpointTail, "", vm},     // v0.10.2590: HTTP sunucu histogramı (gölge)
 		{detPodOOM, "", none},         // v0.10.2476: kube-state-metrics (RED işareti yok)
 		{detPodMemLeak, "", none},     // v0.10.2515: cAdvisor + KSM (RED işareti yok)
 		{detPodCPUThrottle, "", none}, // cAdvisor CFS (RED işareti yok)

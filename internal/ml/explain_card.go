@@ -214,6 +214,7 @@ var mlDetSpecs = map[string]detSpec{
 	// v0.10.2385 (I4) — ölçü olayın part'ında (svc_p50 | svc_p90; specFor).
 	"svc_response_time": {label: "Servis yanıt süresi (VM RED, sunucu istekleri; medyan ve en yavaş %10)", fact: "yanıt süresi", what: "{svc} servisinde isteklerin yanıt süresi uzadı.", past: "servis yanıt süresi uzadı", unit: unitMs, measure: "Yanıt süresi (medyan)"},
 	// v0.10.2474 — uç nokta etki olayı; ölçü olayın part'ında (err_ratio | ep_p50 | ep_p90; specFor).
+	detEndpointTail:   {label: "Uç nokta yavaş istek / 4xx (gölge; VM HTTP sunucu istekleri)", fact: "{code} etkilenen istek payı", what: "{svc} servisinin {code} uç noktasında yavaş isteklerin ya da 4xx (404 hariç) dönen isteklerin payı arttı (gölge: Problem açılmaz).", past: "uç nokta yavaş / 4xx payı arttı", unit: unitRatio},
 	detEndpointImpact: {label: "Uç nokta etkisi (VM RED, sunucu istekleri; hata oranı, medyan ve en yavaş %10)", fact: "{code} hata oranı", what: "{svc} servisinin {code} uç noktasında hata alan isteklerin oranı arttı.", past: "uç nokta hata oranı arttı", unit: unitRatio},
 	// v0.10.2476 — OOMKilled pod (kube-state-metrics); code = iş yükü adı, gözlenen = 15 dk kill sayısı.
 	detPodOOM: {label: "Pod bellek sınırında sonlandırıldı (OOMKilled; kube-state-metrics restart + son sonlanma nedeni)", fact: "{code} OOMKilled sayısı", what: "{svc} servisinin {code} iş yükünde pod'lar bellek sınırında sonlandırıldı (OOMKilled).", past: "pod'lar OOMKilled oldu", unit: unitCount, noun: "OOMKilled"},

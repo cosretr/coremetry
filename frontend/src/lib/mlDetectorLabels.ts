@@ -18,6 +18,7 @@ export const ML_DETECTOR_TR: Record<string, string> = {
   svc_breadth: 'Yaygın yavaşlama', // v0.10.2086 (dilim 2)
   svc_response_time: 'Servis yanıt süresi', // v0.10.2385 (etki olayı I4: medyan + en yavaş %10)
   endpoint_impact: 'Uç nokta etkisi', // v0.10.2474 (uç nokta hata oranı + yanıt süresi; etki kuralı)
+  endpoint_tail: 'Uç nokta yavaş istek / 4xx (gölge)', // v0.10.2590
   pod_oom: 'OOMKilled pod', // v0.10.2476 (kube-state-metrics; iş yükü başına, servisin Problem'ine üye)
   pod_mem_leak: 'Pod belleği düzenli artıyor', // v0.10.2515 (container working set eğilimi; OOM öncesi)
   pod_cpu_throttle: 'Pod CPU throttle (uzun süren)', // CPU limitine uzun süre takılan pod (cAdvisor CFS; dilim 1 yalnız sinyal)

@@ -28,7 +28,7 @@ export const SIGNAL_KINDS: Record<SignalKind, SignalKindSpec> = {
 // Dedektör → tür. Sunucu sözlüğünün (chstore.MLLogDetectorNames /
 // MLTraceDetectorNames / MLMetricDetectorNames) aynası; metric_* öneki
 // ailedir. Bilinmeyen dedektör sunucunun `signal` alanına düşer.
-const TRACE_DETECTORS = new Set(['op_latency', 'op_error_rate', 'throughput_drop', 'dependency_latency', 'trace_pod_outlier', 'trace_change_point', 'trace_error_count', 'dependency_error_rate', 'svc_error_rate', 'svc_breadth', 'svc_response_time', 'endpoint_impact', 'svc_volume_spike', 'svc_telemetry_volume']);
+const TRACE_DETECTORS = new Set(['op_latency', 'op_error_rate', 'throughput_drop', 'dependency_latency', 'trace_pod_outlier', 'trace_change_point', 'trace_error_count', 'dependency_error_rate', 'svc_error_rate', 'svc_breadth', 'svc_response_time', 'endpoint_impact', 'endpoint_tail', 'svc_volume_spike', 'svc_telemetry_volume']);
 // v0.10.2476 — öneksiz metrik kaynaklı tek olay (kube-state-metrics).
 const METRIC_DETECTORS = new Set(['pod_oom', 'pod_mem_leak', 'pod_cpu_throttle']); // pod_mem_leak: v0.10.2515; pod_cpu_throttle: cAdvisor CFS
 const LOG_DETECTORS = new Set(['log_volume', 'error_rate', 'service_silent', 'template_spike', 'rare_template', 'rare_error_code', 'pod_outlier', 'change_point', 'new_template']);

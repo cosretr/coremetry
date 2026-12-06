@@ -45,6 +45,7 @@ var mlDetectorSources = map[string][]string{
 	"svc_error_rate":     {MLSourceHTTPServer, MLSourceGRPCServer},
 	"svc_response_time":  {MLSourceHTTPServer, MLSourceGRPCServer}, // v0.10.2385: aynı sunucu histogramı
 	"endpoint_impact":    {MLSourceHTTPServer, MLSourceGRPCServer}, // v0.10.2474: aynı sunucu RED ailesi
+	"endpoint_tail":      {MLSourceHTTPServer},                     // v0.10.2590: yalnız HTTP (4xx / yavaş pay)
 	"metric_jvm":         {"metric_jvm"},
 	"metric_pool":        {"metric_pool"},
 	"metric_kafka":       {"metric_kafka"},

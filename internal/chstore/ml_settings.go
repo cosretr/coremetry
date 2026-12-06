@@ -34,7 +34,8 @@ var (
 		"svc_error_rate",        // v0.10.2077: servis düzeyi hata oranı (VM RED; spec-ml-service-level dilim 1)
 		"svc_breadth",           // v0.10.2086: yaygın yavaşlama, op_latency olaylarından türetilir (dilim 2)
 		"svc_response_time",     // v0.10.2385: servis yanıt süresi (medyan + en yavaş %10; etki olayı I4)
-		"endpoint_impact"}       // v0.10.2474: uç nokta hata oranı + yanıt süresi (etki kuralı; servisin tek Problem'ine üye)
+		"endpoint_impact",       // v0.10.2474: uç nokta hata oranı + yanıt süresi (etki kuralı; servisin tek Problem'ine üye)
+		"endpoint_tail"}         // v0.10.2590: uç nokta yavaş istek payı + 4xx patlaması (GÖLGE; spec-impact-tail-4xx)
 	// Metrik aileleri = dedektörler (M1): her aile ayrı anahtar + ayrı terfi.
 	MLMetricDetectorNames = []string{"metric_jvm", "metric_pool", "metric_kafka", "metric_http_client", "metric_k8s"}
 	// MLInfraDetectorNames — v0.10.2476: tek güçlü altyapı olayları (aile
@@ -342,6 +343,7 @@ var mlDefaultOnDetectors = map[string]bool{"op_latency": true, "dependency_error
 	"svc_breadth":        true, // v0.10.2086: eski svc-slowdown işinin ML karşılığı (birleşik yetenek)
 	"svc_response_time":  true, // v0.10.2385: etki olayı (operatör kararı 2026-11-19: etki olayları varsayılan açık)
 	"endpoint_impact":    true, // v0.10.2474: uç nokta etki olayı (operatör 2026-11-26; kapatılabilir, deploy gerekmez)
+	"endpoint_tail":      true, // v0.10.2590: gölge (operatör 2026-12-06 "varsayılan açık"; Problem açmaz)
 	MLDetPodOOM:          true, // v0.10.2476: OOMKilled pod → Problem (operatör 2026-11-26; Settings › ML'den kapatılır)
 	MLDetPodMemLeak:      true, // v0.10.2515: belleği düzenli artan pod (operatör 2026-11-30; Settings › ML'den kapatılır)
 	MLDetPodCPUThrottle:  true} // uzun süren CPU throttle (spec 2026-12-05: varsayılan signal kipi; Settings › ML'den kapatılır)

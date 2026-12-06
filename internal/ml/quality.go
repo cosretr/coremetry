@@ -61,7 +61,8 @@ func impactRuleRun(ev chstore.MLEvent) bool {
 	if ev.Detector == detSvcErrorRate || ev.Detector == detSvcResponseTime || ev.Detector == detEndpointImpact || // yanıt süresi: v0.10.2385 (I4); uç nokta: v0.10.2474
 		ev.Detector == detPodOOM || // v0.10.2476: tek güçlü altyapı olayı (OOMKilled), kapılardan muaf
 		ev.Detector == detPodMemLeak || // v0.10.2515: kendi eğilim kuralı (trend.Steady), kapılardan muaf
-		ev.Detector == detPodCPUThrottle { // kendi 25/30 kuralı (pod_cpu_throttle.go), kapılardan muaf
+		ev.Detector == detPodCPUThrottle || // kendi 25/30 kuralı (pod_cpu_throttle.go), kapılardan muaf
+		ev.Detector == detEndpointTail { // v0.10.2590: etki kuralı (gölge), kapılardan muaf
 		return true
 	}
 	if !isConsumerLagEvent(ev) {
