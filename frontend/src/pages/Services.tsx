@@ -21,7 +21,7 @@ import { useTableNav } from '@/lib/useTableNav';
 import { api } from '@/lib/api';
 import type { RangeParams, ServicesPageOpts } from '@/lib/api';
 import type { ServiceRedMetricRow, ServiceRedSparkRow, ServicesMetricRankPage } from '@/lib/types';
-import { servicesSortScope, servicesSortNote, resortByDisplayed, servicesAggregate, rowSpark, aggregateSpark, METRIC_SORT_COLS } from '@/lib/servicesMetricRed';
+import { servicesSortScope, servicesSortNote, resortByDisplayed, servicesAggregate, rowSpark, aggregateSpark, METRIC_SORT_COLS, sparkIsMetric } from '@/lib/servicesMetricRed';
 import type { ServicesRankInfo, ServicesSortNote } from '@/lib/servicesMetricRed';
 import { t, tf, useLang, useT } from '@/lib/i18n';
 import { fmtNum, fmtFixed, timeRangeToNs, rowClickHandlers, tsLong, fmtAgoNs } from '@/lib/utils';
@@ -609,6 +609,12 @@ export default function ServicesPage() {
     ]);
     navigate(`/explore?${q}`);
   };
+  // v0.10.2605 — mini-grafik metrikten çiziliyorsa servisin Overview'u (aynı
+  // kaynak, VM grafikleri); değilse bugünkü Explore (span) derinleşmesi.
+  const sparkClick = (svc: string, agg: 'rate' | 'error_rate' | 'avg' | 'p99') => {
+    if (sparkIsMetric(redSpark[svc], agg)) navigate(serviceHref(svc, { range }));
+    else goToExplore(svc, agg);
+  };
 
   return (
     <>
@@ -896,7 +902,7 @@ export default function ServicesPage() {
                                  spark={sp.count}
                                  color={SPARK_NEUTRAL}
                                  title={sp.metric ? `Requests per step for ${s.name} (unsampled metric)` : `Spans/5m for ${s.name} (sampled spans)`}
-                                 onClick={() => goToExplore(s.name, 'rate')} />
+                                 onClick={() => sparkClick(s.name, 'rate')} />
                     </td>
                     <td className="num">
                       <SparkCell value={<ErrRateValue pct={rm?.errorRate ?? s.errorRate} />}
@@ -904,21 +910,21 @@ export default function ServicesPage() {
                       color={errSparkColor(errSeries)}
                       title={`Error rate (%) for ${s.name}`}
                       // v0.9.499 — çizgi moduna geri (bkz. agg satırı).
-                      onClick={() => goToExplore(s.name, 'error_rate')} />
+                      onClick={() => sparkClick(s.name, 'error_rate')} />
                     </td>
                     <td className="num">
                       <SparkCell value={`${fmtFixed(rm?.avgMs ?? s.avgDurationMs, 1)}ms`}
                                  spark={sp.avg}
                                  color={SPARK_NEUTRAL}
                                  title={`Avg latency (ms) for ${s.name}`}
-                                 onClick={() => goToExplore(s.name, 'avg')} />
+                                 onClick={() => sparkClick(s.name, 'avg')} />
                     </td>
                     <td className="num">
                       <SparkCell value={`${fmtFixed(rm?.p99Ms ?? s.p99DurationMs, 1)}ms`}
                                  spark={sp.p99}
                                  color={SPARK_NEUTRAL}
                                  title={`P99 latency (ms) for ${s.name}`}
-                                 onClick={() => goToExplore(s.name, 'p99')} />
+                                 onClick={() => sparkClick(s.name, 'p99')} />
                     </td>
                     <td className="num">
                       {compare

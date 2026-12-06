@@ -180,3 +180,17 @@ export function aggregateSpark(
   if (allMetric) return { buckets: mergeBuckets(rows.map(r => metric[r.name].buckets)), metric: true };
   return { buckets: mergeBuckets(rows.map(r => span[r.name] ?? [])), metric: false };
 }
+
+/**
+ * v0.10.2605 — SAF: satırın bu sütundaki mini-grafiği örneklenmemiş metrikten
+ * mi çiziliyor (rowSpark ile aynı seçim). Operatör (2026-12-07): mini-grafik
+ * VictoriaMetrics eğrisini gösterirken tık Explore'da örneklenmiş span
+ * ortalamasını açıyordu — başka kaynak, gürültülü grafik. Metrikse tık servisin
+ * Overview'una (VM grafikleri) gider.
+ */
+export function sparkIsMetric(ms: ServiceRedSparkRow | undefined, agg: 'rate' | 'error_rate' | 'avg' | 'p99'): boolean {
+  if (!ms || ms.buckets.length === 0) return false;
+  if (agg === 'error_rate') return !!ms.hasErrors;
+  if (agg === 'avg' || agg === 'p99') return !!ms.hasLatency;
+  return true;
+}

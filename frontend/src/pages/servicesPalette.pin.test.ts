@@ -48,7 +48,7 @@ describe('/services sade palet (v0.10.922)', () => {
     expect(src).toContain("const SPARK_NEUTRAL = 'var(--text3)';");
     // Hücre sonu = onClick'in kapanışı (value içindeki `<ErrRateValue … />`
     // erken kesmesin).
-    const cells = src.match(/<SparkCell\b[\s\S]*?goToExplore\([^)]*\)\} \/>/g) ?? [];
+    const cells = src.match(/<SparkCell\b[\s\S]*?(?:goToExplore|sparkClick)\([^)]*\)\} \/>/g) ?? []; // v0.10.2605 — satır hücreleri sparkClick
     expect(cells.length).toBe(8); // 4 toplam + 4 satır
     for (const c of cells) {
       expect(c).not.toMatch(/color="var\(--(accent2?|warn)\)"/);
