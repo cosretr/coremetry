@@ -481,6 +481,31 @@ func (s *Server) evalsetServerAgent(job *evalJob) evalAgentFn {
 				c = evalBindCase(c, c.BindService, boundTo)
 			}
 		}
+		// v0.10.2593 — fikstür pod'u entity modelinde yoksa bağlanan servisin
+		// canlı pod'una (ai_evalset_pod_bind.go).
+		var podBinds map[string]string
+		if pods := evalCasePods(c); len(pods) > 0 {
+			var missing []string
+			for _, p := range pods {
+				if !evalPodLiveSeam(ctx, s, p) {
+					missing = append(missing, p)
+				}
+			}
+			if len(missing) > 0 {
+				svc := boundTo
+				if svc == "" && c.BindService != "" {
+					svc = c.BindService
+				}
+				if svc == "" {
+					live := s.guidedServiceNames(ctx)
+					bindOnce.Do(func() { bindTarget = evalBindTargetSeam(ctx, s, live) })
+					svc = bindTarget
+				}
+				// Canlı pod yoksa (entity modeli yok / yetersiz) vaka eskisi gibi koşar.
+				podBinds = evalBindPods(missing, evalLivePodsSeam(ctx, s, svc))
+				c = evalApplyPodBinds(c, podBinds)
+			}
+		}
 		col := &evalAgentCollector{parts: newEvalPartSink()}
 		em := &chatEvalMode{
 			Surface: evalsetSurfacePrefix + c.Surface, ExchangeID: job.row.ID + "/" + c.ID, Toolset: toolset,
@@ -509,7 +534,7 @@ func (s *Server) evalsetServerAgent(job *evalJob) evalAgentFn {
 		w := newEvalDiscardResponse()
 		s.copilotChatWith(w, req, evalV2SinkFactory(col.parts))
 		o, st, ok := col.result()
-		o.BoundTo, o.RunTeam = boundTo, runTeam
+		o.BoundTo, o.RunTeam, o.PodBinds = boundTo, runTeam, podBinds
 		if !ok {
 			return o, st, fmt.Errorf("sohbet handler'ı sonuç bildirmedi (HTTP %d)", w.status())
 		}
@@ -537,6 +562,7 @@ func runEvalAgentCase(ctx context.Context, agent evalAgentFn, c evalCase, toolse
 	if o.BoundTo != "" { // v0.10.1476 — koşucunun bağladığı adla AYNI vaka puanlanır
 		c = evalBindCase(c, c.BindService, o.BoundTo)
 	}
+	c = evalApplyPodBinds(c, o.PodBinds) // v0.10.2593 — pod eşlemesi de aynı
 	// v0.10.2506 — vakayı cevaplayan yol sonuçtan okunur (ai_evalset_lfmap.go);
 	// handler sonuç bildirmediyse ölçülmedi.
 	path := ""
@@ -774,6 +800,12 @@ func evalAgentTrailFrom(c evalCase, o evalAgentOutcome, st evalAgentStats, laten
 	}
 	if o.BoundTo != "" && c.BindService != "" {
 		tr.Bound = c.BindService + " → " + o.BoundTo
+	}
+	for _, from := range evalPodBindKeys(o.PodBinds) { // v0.10.2593
+		if tr.Bound != "" {
+			tr.Bound += " · "
+		}
+		tr.Bound += from + " → " + o.PodBinds[from]
 	}
 	if o.Verify != nil { // v0.10.2468
 		tr.Verify = evalConvVerifyOf(o.Verify)

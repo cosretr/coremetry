@@ -124,6 +124,9 @@ type evalAgentOutcome struct {
 	// RunTeam — v0.10.2513: "servislerim" vakasının bağlandığı koşu takımı
 	// (handler doldurmaz; evalsetServerAgent yazar, puanlama aynı eşlemeyi kurar).
 	RunTeam string
+	// PodBinds — v0.10.2593: fikstür pod → canlı pod (ai_evalset_pod_bind.go;
+	// handler doldurmaz, puanlama aynı eşlemeyi kurar).
+	PodBinds map[string]string
 	// Verify — v0.10.2327 (E1): turun gölge doğrulama sonucu; nil = anlatım
 	// yok ya da doğrulama kapalı.
 	Verify *verifyResult
