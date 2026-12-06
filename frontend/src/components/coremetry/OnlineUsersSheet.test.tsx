@@ -78,3 +78,18 @@ describe('Sidebar kim çevrimiçi kablolaması', () => {
     expect(src).toContain('usePresenceOnline(menuOpen || onlineOpen)');
   });
 });
+
+// v0.10.2601 — açık sayfa yalnız admin'de, bağlantı olarak; diğer rollerde hiç yok.
+describe('OnlineUsersBody açık sayfa', () => {
+  const pages = { u1: { page: '/service?name=orders%20api', at: (NOW - 30_000) * 1e6 } };
+  it('admin sayfayı çözülmüş yol olarak bağlantıyla görür', () => {
+    render({ isAdmin: true, pages });
+    const a = host.querySelector('[data-testid="online-page"]');
+    expect(a?.textContent).toBe('/service?name=orders api');
+    expect(a?.getAttribute('href')).toBe('/service?name=orders%20api');
+  });
+  it('admin olmayan rol sayfa görmez', () => {
+    render({ isAdmin: false, pages });
+    expect(host.querySelector('[data-testid="online-page"]')).toBeNull();
+  });
+});

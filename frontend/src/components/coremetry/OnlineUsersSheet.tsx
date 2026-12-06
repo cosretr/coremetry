@@ -8,9 +8,10 @@ import { Link } from 'react-router';
 import { Users } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from './overlay';
 import { Spinner, Empty } from '@/components/Spinner';
-import { usePresenceOnline } from '@/lib/queries';
+import { usePresenceOnline, usePresencePages } from '@/lib/queries';
 import { agoTR } from '@/lib/utils';
-import type { OnlineUser } from '@/lib/types';
+import type { OnlineUser, PresencePage } from '@/lib/types';
+import { decodePagePath } from '@/lib/presencePage';
 
 export const ONLINE_STRINGS = {
   title: 'Çevrimiçi',
@@ -26,6 +27,7 @@ export function OnlineUsersSheet({ open, onOpenChange, isAdmin }: {
   isAdmin: boolean;
 }) {
   const q = usePresenceOnline(open);
+  const pages = usePresencePages(open && isAdmin); // v0.10.2601 — yalnız admin: açık sayfa
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full gap-0 border-border bg-card p-0 sm:max-w-sm">
@@ -35,7 +37,7 @@ export function OnlineUsersSheet({ open, onOpenChange, isAdmin }: {
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <OnlineUsersBody isLoading={q.isLoading} isError={q.isError} rows={q.data} isAdmin={isAdmin}
-            onNavigate={() => onOpenChange(false)} />
+            pages={isAdmin ? pages.data : undefined} onNavigate={() => onOpenChange(false)} />
         </div>
       </SheetContent>
     </Sheet>
@@ -43,11 +45,13 @@ export function OnlineUsersSheet({ open, onOpenChange, isAdmin }: {
 }
 
 // Gövde ayrı: yükleniyor / hata / boş / liste durumları test edilebilir.
-export function OnlineUsersBody({ isLoading, isError, rows, isAdmin, onNavigate, nowMs = Date.now() }: {
+export function OnlineUsersBody({ isLoading, isError, rows, isAdmin, pages, onNavigate, nowMs = Date.now() }: {
   isLoading: boolean;
   isError: boolean;
   rows: OnlineUser[] | undefined;
   isAdmin: boolean;
+  /** v0.10.2601 — yalnız admin: kullanıcı → açık sayfa. */
+  pages?: Record<string, PresencePage>;
   onNavigate?: () => void;
   nowMs?: number;
 }) {
@@ -65,6 +69,10 @@ export function OnlineUsersBody({ isLoading, isError, rows, isAdmin, onNavigate,
               ? <Link to={`/users/${encodeURIComponent(u.id)}`} onClick={onNavigate} className="text-foreground hover:underline">{u.name}</Link>
               : <span className="text-foreground">{u.name}</span>}
             {u.team && <span className="text-muted-foreground"> · {u.team}</span>}
+            {isAdmin && pages?.[u.id] && (
+              <Link to={pages[u.id].page} onClick={onNavigate} data-testid="online-page"
+                className="block truncate font-mono text-xs text-muted-foreground hover:underline">{decodePagePath(pages[u.id].page)}</Link>
+            )}
           </span>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{agoTR(u.lastSeenAt, nowMs)}</span>
         </li>

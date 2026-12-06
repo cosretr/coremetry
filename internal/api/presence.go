@@ -82,6 +82,8 @@ type presenceTracker struct {
 
 	mu   sync.Mutex
 	last map[string]time.Time // userID → last Redis stamp (this pod)
+	// pages — v0.10.2601: kullanıcı başına son yazılan sayfa (presence_page.go); mu altında.
+	pages pageTracker
 
 	// v0.10.2541 (operatör-raporlu: "online user bazen 7 bazen 40, aynı dakika
 	// içinde") — Redis okuması düşünce sayı sessizce "yalnız bu pod'a gelen
@@ -150,6 +152,9 @@ func (p *presenceTracker) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if c := auth.FromContext(r.Context()); c != nil {
 			p.stamp(c.UserID)
+			if h := r.Header.Get(presencePageHeader); h != "" { // v0.10.2601 — açık sayfa (presence_page.go)
+				p.stampPage(c.UserID, h)
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

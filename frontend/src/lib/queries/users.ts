@@ -87,6 +87,17 @@ export function usePresenceOnline(enabled: boolean) {
   });
 }
 
+// v0.10.2601 — çevrimiçi kullanıcıların açık sayfası; yalnız admin ve liste
+// açıkken (uç admin dışına 403 döner).
+export function usePresencePages(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.users.onlinePages,
+    queryFn: async () => (await api.presencePages()) ?? {},
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
 // Custom-role catalog — drives the per-row picker on /users. Fetched
 // alongside the user list, refreshed on every change so a role added
 // in Settings → Roles appears here without a hard reload.

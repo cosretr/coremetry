@@ -314,6 +314,18 @@ function cosreRuleHeaders(rev?: number): Record<string, string> {
   return h;
 }
 
+/**
+ * v0.10.2601 — açık sayfanın yolu `X-Coremetry-Page` başlığında (sunucu
+ * presence_page.go; yalnız admin okur). location.pathname / search zaten
+ * yüzde kodlu (başlık ASCII kalır); 200 karakterde kesilir. Çağıranın
+ * başlığı varsa ezilmez.
+ */
+export function withPageHeader(h: HeadersInit | undefined, loc: Pick<Location, 'pathname' | 'search'> | undefined = typeof window === 'undefined' ? undefined : window.location): Headers {
+  const out = new Headers(h);
+  if (loc && !out.has('X-Coremetry-Page')) out.set('X-Coremetry-Page', (loc.pathname + loc.search).slice(0, 200));
+  return out;
+}
+
 async function request<T>(path: string, init?: RequestInit & { timeoutMs?: number; onServerTiming?: (header: string | null) => void }): Promise<T> {
   const timeoutMs = init?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   // v0.9.603 (traces D2) — çağıranın signal'i ile timeout BİRLİKTE çalışır.
@@ -337,7 +349,7 @@ async function request<T>(path: string, init?: RequestInit & { timeoutMs?: numbe
   }
   const signal = ctl.signal;
   try {
-    const r = await fetch(API_BASE + path, { credentials: 'include', ...init, signal });
+    const r = await fetch(API_BASE + path, { credentials: 'include', ...init, headers: withPageHeader(init?.headers), signal });
     if (r.status === 401) {
       onUnauthorized?.();
       throw new UnauthorizedError(await r.text().catch(() => 'unauthorized'));
@@ -4214,6 +4226,7 @@ export const api = {
     request<{ id: string; roleLocked: boolean }>(`/api/users/${encodeURIComponent(id)}/role-lock`, { method: 'DELETE' }),
   // v0.10.1736 — "Kim çevrimiçi" (her rol; 15 sn paylaşılan sunucu önbelleği).
   presenceOnline: () => get<import('./types').OnlineUser[] | null>('/api/presence/online'),
+  presencePages: () => get<Record<string, import('./types').PresencePage> | null>('/api/presence/pages'), // v0.10.2601 — yalnız admin
   // List active users whose team matches. Returns a slim
   // directory shape (no password hash, no auth provider) and
   // is open to any authenticated user (not admin-gated).

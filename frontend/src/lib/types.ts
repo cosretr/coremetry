@@ -7647,6 +7647,11 @@ export interface OnlineUser {
   team?: string;
   lastSeenAt: number;  // unix ns
 }
+/** v0.10.2601 — GET /api/presence/pages (yalnız admin): kullanıcı → son açık sayfa. */
+export interface PresencePage {
+  page: string;
+  at: number; // unix ns
+}
 // v0.10.1733 — GET /api/users/{id}/org (Organizasyon kartı).
 export interface UserOrgPerson {
   dn: string;

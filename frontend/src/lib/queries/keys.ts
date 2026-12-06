@@ -216,6 +216,7 @@ export const keys = {
     pages:       ['users', 'available-pages'] as const,
     // v0.10.1736 — kim çevrimiçi (her rol); users.all altında.
     online:      ['users', 'presence-online'] as const,
+    onlinePages: ['users', 'presence-pages'] as const, // v0.10.2601 — yalnız admin
   },
 
   // Explore v2 multi-query builder (Phase 2). `sig` is the stable

@@ -6,7 +6,8 @@ import { Empty } from '@/components/Spinner';
 import { readState } from '@/lib/readState';
 import { useAuth } from '@/components/AuthProvider';
 import { Button, Chip, Field, Modal, SelectField, Stack, useConfirm } from '@/components/ui';
-import { keys, useUsers, useCustomRoles } from '@/lib/queries';
+import { keys, useUsers, useCustomRoles, usePresencePages } from '@/lib/queries';
+import { decodePagePath } from '@/lib/presencePage';
 import { api, type UserRow, type CustomRole } from '@/lib/api';
 import type { Role } from '@/lib/types';
 import { tsLong, tsMinute, tsRel } from '@/lib/utils';
@@ -33,6 +34,8 @@ export default function UsersPage() {
   // without a hard reload.
   const usersQ = useUsers();
   const rolesQ = useCustomRoles();
+  // v0.10.2601 — online kullanıcının açık sayfası (yalnız admin; uç admin dışına 403).
+  const pagesQ = usePresencePages(me?.role === 'admin');
   // Memoized so the tri-state mapping keeps a stable identity for
   // the teamOptions / filteredUsers memos below.
   const users = useMemo<UserRow[] | null | undefined>(
@@ -289,6 +292,12 @@ export default function UsersPage() {
                               {tsRel(u.lastSeenAt)}
                             </div>
                           ) : null}
+                          {pagesQ.data?.[u.id] && (
+                            <Link to={pagesQ.data[u.id].page} data-testid="user-open-page"
+                              style={{ display: 'block', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text3)', marginTop: 2 }}>
+                              {decodePagePath(pagesQ.data[u.id].page)}
+                            </Link>
+                          )}
                         </span>
                       ) : u.lastSeenAt ? (
                         <span style={{ color: 'var(--text3)', fontSize: 12 }}
