@@ -9869,6 +9869,8 @@ export interface CosreConversationSettings {
   codeOffer?: 'off' | 'on';
   /** v0.10.2564 — ayrıntı devri (api chat_detail_route.go); yok = on. Ekranda v0.10.2582'ten beri. */
   detailRoute?: 'off' | 'on';
+  /** v0.10.2600 — trace takibi döngü-önce; alan yok = on. */
+  loopFirstTraceFollowUp?: 'off' | 'on';
   updatedBy?: string;
   updatedAt?: string;
 }

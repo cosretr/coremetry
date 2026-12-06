@@ -157,7 +157,7 @@ const LOOP_SWITCH_DEFAULT_ON: ReadonlySet<LoopSwitch> = new Set(
 
 // v0.10.2535 (chat-improvement dilim 10) — off | on alanları; sunucu varsayılanı on (alan yok = on).
 // Kısa etiket, açıklama ipucu balonunda. Yönetim ekranı (çevrilmez).
-type OnOffField = 'argFill' | 'toolRetry' | 'deadlineSummary' | 'linkCheck' | 'codeOffer' | 'detailRoute';
+type OnOffField = 'argFill' | 'toolRetry' | 'deadlineSummary' | 'linkCheck' | 'codeOffer' | 'detailRoute' | 'loopFirstTraceFollowUp';
 export const ON_OFF_SWITCHES: ReadonlyArray<{ field: OnOffField; label: string; tip: string }> = [
   { field: 'argFill', label: 'Argüman doldurma',
     tip: 'Model vermediyse ekrandaki ya da konuşmadaki pod sorgu araçlarına argüman olarak eklenir; sorudan çıkan süzgeçler isteme yalnız öneri olarak girer.' },
@@ -173,6 +173,9 @@ export const ON_OFF_SWITCHES: ReadonlyArray<{ field: OnOffField; label: string; 
   // v0.10.2582 — ayrıntı devri (api chat_detail_route.go; v0.10.2564'ten beri yalnız API'deydi).
   { field: 'detailRoute', label: 'Ayrıntı devri',
     tip: 'Soru hazır akışın karşılamadığı bir ayrıntı taşıyorsa (uyarı logları, ilk hata, 5xx, bu pod, geçen salı …) hazır akış cevaplamaz, tur araç döngüsüne iner. Yalnız CoSRE v2 turunda; model çağrısı eklemez.' },
+  // v0.10.2600 — trace takibi döngü-önce (api chat_trace_followup_lf.go).
+  { field: 'loopFirstTraceFollowUp', label: 'Trace takibi döngü-önce',
+    tip: 'Trace açıkken sorulan takip sorusu hazır akışlara (servis / pod sağlığı) gitmez; döngü-önce turunda model trace bağlamını ve önceki açıklamayı görür, aracını kendisi seçer (explain_trace, trace logları). Kapalıyken eski takip yolu.' },
 ];
 
 // v0.10.2473 — ara durum cümlesi: varsayılan AÇIK, üsluptan bağımsız.

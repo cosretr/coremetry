@@ -1566,7 +1566,7 @@ export const api = {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }),
     }),
   // v0.10.2535 — off | on alanları (argFill, toolRetry, deadlineSummary, linkCheck; v0.10.2540 codeOffer; v0.10.2582 detailRoute); tek alanlık PUT.
-  putCosreConversationOnOff: (field: 'argFill' | 'toolRetry' | 'deadlineSummary' | 'linkCheck' | 'codeOffer' | 'detailRoute', value: 'off' | 'on') =>
+  putCosreConversationOnOff: (field: 'argFill' | 'toolRetry' | 'deadlineSummary' | 'linkCheck' | 'codeOffer' | 'detailRoute' | 'loopFirstTraceFollowUp', value: 'off' | 'on') =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: value }),
     }),

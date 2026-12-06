@@ -108,42 +108,43 @@ type cosreConversationPut struct {
 	State                *bool     `json:"state"`
 	Style                *bool     `json:"style"`
 	Verification         *string   `json:"verification"`
-	BannedPhrases        *[]string `json:"bannedPhrases"`         // v0.10.2338 — D
-	Interaction          *string   `json:"interaction"`           // v0.10.2353 — I5
-	Evidence             *string   `json:"evidence"`              // v0.10.2355 — S1
-	StatusLine           *bool     `json:"statusLine"`            // v0.10.2473 — ara durum cümlesi
-	TraceStyle           *string   `json:"traceExplainStyle"`     // v0.10.2480 — anlatim | bolumlu; v0.10.2511 — | zincir
-	Flow                 *string   `json:"flow"`                  // v0.10.2491 — inline | block
-	EvidenceRules        *bool     `json:"evidenceRules"`         // v0.10.2493 — C8 kanıt disiplini eki
-	ToolDesc             *string   `json:"toolDescriptions"`      // v0.10.2493 — v1 | v2
-	StuckHint            *bool     `json:"stuckHint"`             // v0.10.2493 — tıkanma ipucu (C4)
-	StoredResults        *bool     `json:"storedResults"`         // v0.10.2493 — C5
-	ParallelTools        *bool     `json:"parallelTools"`         // v0.10.2493 — C6 eşzamanlı salt-okur araçlar
-	ToolFence            *bool     `json:"toolResultFence"`       // v0.10.2494 — C7 araç sonucu çiti
-	ExtApproval          *bool     `json:"externalToolApproval"`  // v0.10.2494 — C7 dış araç onayı
-	ExtReadOnly          *[]string `json:"externalReadOnlyTools"` // v0.10.2494 — C7 salt-okur dış araç listesi
-	ErrorSignalHint      *bool     `json:"errorSignalHint"`       // v0.10.2494 — K14 a
-	ErrorSignalThreshold *float64  `json:"errorSignalThreshold"`  // v0.10.2494 — (0,1]
-	ToolTransport        *string   `json:"toolTransport"`         // v0.10.2495 — v1 | v2 (loop-first dilim 1)
-	LoopFirst            *string   `json:"loopFirst"`             // v0.10.2497 — off | admin | team | all (loop-first dilim 3)
-	LoopFirstTeams       *[]string `json:"loopFirstTeams"`        // v0.10.2497 — `team` kitlesinin takım kimlikleri (tam liste)
-	LoopPrompt           *string   `json:"loopPrompt"`            // v0.10.2497 — v1 | v2 (loop-first dilim 4)
-	SkillMode            *string   `json:"skillMode"`             // v0.10.2501 — off | server | model (loop-first-spec Bölüm 1)
-	FollowUps            *bool     `json:"followUps"`             // v0.10.2501 — sonraki adım çipleri (chat_next_steps.go)
-	FastThinking         *bool     `json:"fastThinking"`          // v0.10.2499 — basit turda düşünme kapalı
-	ArgFill              *string   `json:"argFill"`               // off | on — yuva çıkarma + kapsamdan doldurma (chat_slots.go)
-	ToolRetry            *string   `json:"toolRetry"`             // v0.10.2533 — off | on, yeniden denenebilir hatada tek tekrar
-	DeadlineSummary      *string   `json:"deadlineSummary"`       // v0.10.2533 — off | on, süre dolunca modelsiz kanıt özeti
-	LinkCheck            *string   `json:"linkCheck"`             // v0.10.2533 — off | on — cevaptaki uygulama içi link denetimi (chat_answer_applinks.go)
-	CodeOffer            *string   `json:"codeOffer"`             // v0.10.2540 — off | on — kod inceleme teklifi (chat_code_offer.go)
-	DetailRoute          *string   `json:"detailRoute"`           // off | on — ayrıntılı soru ön kademeden döngüye (chat_detail_route.go)
-	NegativeClaim        *string   `json:"negativeClaim"`         // v0.10.2535 — off | shadow | on — olumsuz iddia denetimi (chat_answer_negclaim.go)
+	BannedPhrases        *[]string `json:"bannedPhrases"`          // v0.10.2338 — D
+	Interaction          *string   `json:"interaction"`            // v0.10.2353 — I5
+	Evidence             *string   `json:"evidence"`               // v0.10.2355 — S1
+	StatusLine           *bool     `json:"statusLine"`             // v0.10.2473 — ara durum cümlesi
+	TraceStyle           *string   `json:"traceExplainStyle"`      // v0.10.2480 — anlatim | bolumlu; v0.10.2511 — | zincir
+	Flow                 *string   `json:"flow"`                   // v0.10.2491 — inline | block
+	EvidenceRules        *bool     `json:"evidenceRules"`          // v0.10.2493 — C8 kanıt disiplini eki
+	ToolDesc             *string   `json:"toolDescriptions"`       // v0.10.2493 — v1 | v2
+	StuckHint            *bool     `json:"stuckHint"`              // v0.10.2493 — tıkanma ipucu (C4)
+	StoredResults        *bool     `json:"storedResults"`          // v0.10.2493 — C5
+	ParallelTools        *bool     `json:"parallelTools"`          // v0.10.2493 — C6 eşzamanlı salt-okur araçlar
+	ToolFence            *bool     `json:"toolResultFence"`        // v0.10.2494 — C7 araç sonucu çiti
+	ExtApproval          *bool     `json:"externalToolApproval"`   // v0.10.2494 — C7 dış araç onayı
+	ExtReadOnly          *[]string `json:"externalReadOnlyTools"`  // v0.10.2494 — C7 salt-okur dış araç listesi
+	ErrorSignalHint      *bool     `json:"errorSignalHint"`        // v0.10.2494 — K14 a
+	ErrorSignalThreshold *float64  `json:"errorSignalThreshold"`   // v0.10.2494 — (0,1]
+	ToolTransport        *string   `json:"toolTransport"`          // v0.10.2495 — v1 | v2 (loop-first dilim 1)
+	LoopFirst            *string   `json:"loopFirst"`              // v0.10.2497 — off | admin | team | all (loop-first dilim 3)
+	LoopFirstTeams       *[]string `json:"loopFirstTeams"`         // v0.10.2497 — `team` kitlesinin takım kimlikleri (tam liste)
+	LoopPrompt           *string   `json:"loopPrompt"`             // v0.10.2497 — v1 | v2 (loop-first dilim 4)
+	SkillMode            *string   `json:"skillMode"`              // v0.10.2501 — off | server | model (loop-first-spec Bölüm 1)
+	FollowUps            *bool     `json:"followUps"`              // v0.10.2501 — sonraki adım çipleri (chat_next_steps.go)
+	FastThinking         *bool     `json:"fastThinking"`           // v0.10.2499 — basit turda düşünme kapalı
+	ArgFill              *string   `json:"argFill"`                // off | on — yuva çıkarma + kapsamdan doldurma (chat_slots.go)
+	ToolRetry            *string   `json:"toolRetry"`              // v0.10.2533 — off | on, yeniden denenebilir hatada tek tekrar
+	DeadlineSummary      *string   `json:"deadlineSummary"`        // v0.10.2533 — off | on, süre dolunca modelsiz kanıt özeti
+	LinkCheck            *string   `json:"linkCheck"`              // v0.10.2533 — off | on — cevaptaki uygulama içi link denetimi (chat_answer_applinks.go)
+	CodeOffer            *string   `json:"codeOffer"`              // v0.10.2540 — off | on — kod inceleme teklifi (chat_code_offer.go)
+	DetailRoute          *string   `json:"detailRoute"`            // off | on — ayrıntılı soru ön kademeden döngüye (chat_detail_route.go)
+	LoopFirstTraceFU     *string   `json:"loopFirstTraceFollowUp"` // v0.10.2600 — off | on: trace takibi döngü-önce (chat_trace_followup_lf.go)
+	NegativeClaim        *string   `json:"negativeClaim"`          // v0.10.2535 — off | shadow | on — olumsuz iddia denetimi (chat_answer_negclaim.go)
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; yalnız
 // istekte gelen alanlar değişir, kapalı kümeli alanın bilinmeyen değeri hata.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil && in.SkillMode == nil && in.FollowUps == nil && in.ArgFill == nil && in.ToolRetry == nil && in.DeadlineSummary == nil && in.LinkCheck == nil && in.NegativeClaim == nil && in.CodeOffer == nil && in.DetailRoute == nil {
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil && in.SkillMode == nil && in.FollowUps == nil && in.ArgFill == nil && in.ToolRetry == nil && in.DeadlineSummary == nil && in.LinkCheck == nil && in.NegativeClaim == nil && in.CodeOffer == nil && in.DetailRoute == nil && in.LoopFirstTraceFU == nil {
 		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt, fastThinking, skillMode, followUps, argFill, toolRetry, deadlineSummary, linkCheck, negativeClaim, codeOffer ya da detailRoute alanı zorunlu")
 	}
 	out := cur
@@ -306,6 +307,12 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 		}
 		out.DetailRoute = *in.DetailRoute
 	}
+	if in.LoopFirstTraceFU != nil { // v0.10.2600
+		if !chstore.ValidCosreArgFill(*in.LoopFirstTraceFU) {
+			return cur, fmt.Errorf("loopFirstTraceFollowUp: off | on")
+		}
+		out.LoopFirstTraceFU = *in.LoopFirstTraceFU
+	}
 	if in.NegativeClaim != nil { // v0.10.2535
 		if !chstore.ValidCosreNegClaim(*in.NegativeClaim) {
 			return cur, fmt.Errorf("negativeClaim: off | shadow | on")
@@ -392,6 +399,10 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 	if prev.DetailRoute != saved.DetailRoute { // chat_detail_route.go — ayrı audit satırı (ortak satır değişmez)
 		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
 			fmt.Sprintf(`{"before":{"detailRoute":%q},"after":{"detailRoute":%q}}`, prev.DetailRoute, saved.DetailRoute))
+	}
+	if prev.LoopFirstTraceFU != saved.LoopFirstTraceFU { // v0.10.2600 — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"loopFirstTraceFollowUp":%q},"after":{"loopFirstTraceFollowUp":%q}}`, prev.LoopFirstTraceFU, saved.LoopFirstTraceFU))
 	}
 	if prev.NegativeClaim != saved.NegativeClaim { // v0.10.2535 — ayrı audit satırı (ortak satır değişmez)
 		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,

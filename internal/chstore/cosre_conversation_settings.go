@@ -448,6 +448,12 @@ type CosreConversation struct {
 	// döngüsüne iner. off | on (ArgFill kümesi); varsayılan on (alan yok, boş
 	// ya da bilinmeyen = on). off: yönlendirme ve istek bayt aynı.
 	DetailRoute string `json:"detailRoute"`
+	// LoopFirstTraceFU — v0.10.2600 (docs/plans/spec-trace-followup-loop-first.md,
+	// operatör 2026-12-06): trace açıkken sorulan takip sorusu (çekmece / panel
+	// özne trace|span) guided rotalarını atlayıp döngü-önce turuna gider; trace
+	// bağlamı ve önceki açıklama istemde aynen. off | on (ArgFill kümesi);
+	// varsayılan on (alan yok, boş ya da bilinmeyen = on). off: bugünkü akış.
+	LoopFirstTraceFU string `json:"loopFirstTraceFollowUp"`
 	// NegativeClaim — v0.10.2535 (chat-improvement dilim 4): cevaptaki
 	// "hata / sorun / log yok" iddiası turun araç sonuçlarının kaynak
 	// durumuyla (boş, kısmi, kırpık, erişilemedi, hiç okunmadı) denetlenir.
@@ -626,16 +632,17 @@ func DefaultCosreConversation() CosreConversation {
 		ToolDescriptions: CosreToolDescV2, EvidenceRules: true, StuckHint: true, StoredResults: true, ParallelTools: true,
 		ToolResultFence: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV2,
 		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev, // v0.10.2497 — varsayılan açık
-		FastThinking:    true,                 // v0.10.2499 — varsayılan açık
-		SkillMode:       CosreSkillModeServer, // v0.10.2503 — varsayılan açık (operatör kararı; gerçek modelle ölçülmedi)
-		FollowUps:       true,                 // v0.10.2503 — sonraki adım çipleri varsayılan açık
-		ArgFill:         CosreArgFillOn,       // yuva çıkarma + kapsamdan doldurma varsayılan açık
-		ToolRetry:       CosreArgFillOn,       // v0.10.2533 — dilim 5, varsayılan açık
-		DeadlineSummary: CosreArgFillOn,       // v0.10.2533 — dilim 5, varsayılan açık
-		LinkCheck:       CosreLinkCheckOn,     // v0.10.2535 — cevaptaki uygulama içi link denetimi varsayılan açık
-		CodeOffer:       CosreCodeOfferOn,     // v0.10.2540 — kod inceleme teklifi varsayılan açık
-		DetailRoute:     CosreArgFillOn,       // ayrıntılı soru ön kademeden araç döngüsüne varsayılan açık
-		NegativeClaim:   CosreNegClaimShadow}  // v0.10.2535 — dilim 4: önce yalnız kayıt (karar 3)
+		FastThinking:     true,                 // v0.10.2499 — varsayılan açık
+		SkillMode:        CosreSkillModeServer, // v0.10.2503 — varsayılan açık (operatör kararı; gerçek modelle ölçülmedi)
+		FollowUps:        true,                 // v0.10.2503 — sonraki adım çipleri varsayılan açık
+		ArgFill:          CosreArgFillOn,       // yuva çıkarma + kapsamdan doldurma varsayılan açık
+		ToolRetry:        CosreArgFillOn,       // v0.10.2533 — dilim 5, varsayılan açık
+		DeadlineSummary:  CosreArgFillOn,       // v0.10.2533 — dilim 5, varsayılan açık
+		LinkCheck:        CosreLinkCheckOn,     // v0.10.2535 — cevaptaki uygulama içi link denetimi varsayılan açık
+		CodeOffer:        CosreCodeOfferOn,     // v0.10.2540 — kod inceleme teklifi varsayılan açık
+		DetailRoute:      CosreArgFillOn,       // ayrıntılı soru ön kademeden araç döngüsüne varsayılan açık
+		LoopFirstTraceFU: CosreArgFillOn,       // v0.10.2600 — trace takibi döngü-önce, varsayılan açık
+		NegativeClaim:    CosreNegClaimShadow}  // v0.10.2535 — dilim 4: önce yalnız kayıt (karar 3)
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -707,6 +714,9 @@ func SetCosreConversation(c CosreConversation) {
 	if !ValidCosreArgFill(c.DetailRoute) {
 		c.DetailRoute = CosreArgFillOn // boş / geçersiz = varsayılan (on)
 	}
+	if !ValidCosreArgFill(c.LoopFirstTraceFU) {
+		c.LoopFirstTraceFU = CosreArgFillOn // v0.10.2600 — boş / geçersiz = varsayılan (on)
+	}
 	if !ValidCosreNegClaim(c.NegativeClaim) {
 		c.NegativeClaim = CosreNegClaimShadow // v0.10.2535 — boş / geçersiz = varsayılan (shadow)
 	}
@@ -727,33 +737,34 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		BannedPhrases []string  `json:"bannedPhrases"`
 		Interaction   string    `json:"interaction"`
 		Evidence      string    `json:"evidence"`
-		StatusLine    *bool     `json:"statusLine"`            // v0.10.2473 — yoksa varsayılan (açık)
-		TraceStyle    string    `json:"traceExplainStyle"`     // v0.10.2480 — yoksa varsayılan (v0.10.2511'den beri zincir)
-		Flow          string    `json:"flow"`                  // v0.10.2491 — yoksa varsayılan (inline)
-		EvidenceRules *bool     `json:"evidenceRules"`         // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
-		ToolDesc      string    `json:"toolDescriptions"`      // v0.10.2493; v0.10.2494 — yoksa varsayılan (v2)
-		StuckHint     *bool     `json:"stuckHint"`             // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
-		StoredResults *bool     `json:"storedResults"`         // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
-		ParallelTools *bool     `json:"parallelTools"`         // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
-		ToolFence     *bool     `json:"toolResultFence"`       // v0.10.2494 — yoksa varsayılan (açık)
-		ExtApproval   bool      `json:"externalToolApproval"`  // v0.10.2494 — yoksa kapalı
-		ExtReadOnly   []string  `json:"externalReadOnlyTools"` // v0.10.2494 — geçersiz ad atılır
-		ErrSigHint    *bool     `json:"errorSignalHint"`       // v0.10.2494 — yoksa varsayılan (açık)
-		ErrSigThresh  float64   `json:"errorSignalThreshold"`  // v0.10.2494 — yoksa / geçersizse 0.10
-		ToolTransport string    `json:"toolTransport"`         // v0.10.2495 — yoksa varsayılan (v2)
-		LoopFirst     string    `json:"loopFirst"`             // v0.10.2497 — yoksa / bilinmeyense varsayılan (all)
-		LoopFirstTeam []string  `json:"loopFirstTeams"`        // v0.10.2497 — geçersiz kimlik atılır
-		LoopPrompt    string    `json:"loopPrompt"`            // v0.10.2497 — yoksa / bilinmeyense varsayılan
-		FastThinking  *bool     `json:"fastThinking"`          // v0.10.2499 — yoksa varsayılan (açık)
-		SkillMode     string    `json:"skillMode"`             // v0.10.2503 — yoksa / bilinmeyense varsayılan (server)
-		FollowUps     *bool     `json:"followUps"`             // v0.10.2503 — yoksa varsayılan (açık)
-		ArgFill       string    `json:"argFill"`               // yoksa / bilinmeyense varsayılan (on)
-		ToolRetry     string    `json:"toolRetry"`             // v0.10.2533 — yoksa / bilinmeyense varsayılan (on)
-		DeadlineSum   string    `json:"deadlineSummary"`       // v0.10.2533 — yoksa / bilinmeyense varsayılan (on)
-		LinkCheck     string    `json:"linkCheck"`             // v0.10.2533 — yoksa / bilinmeyense varsayılan (on)
-		CodeOffer     string    `json:"codeOffer"`             // v0.10.2540 — yoksa / bilinmeyense varsayılan (on)
-		DetailRoute   string    `json:"detailRoute"`           // yoksa / bilinmeyense varsayılan (on)
-		NegClaim      string    `json:"negativeClaim"`         // v0.10.2535 — yoksa / bilinmeyense varsayılan (shadow)
+		StatusLine    *bool     `json:"statusLine"`             // v0.10.2473 — yoksa varsayılan (açık)
+		TraceStyle    string    `json:"traceExplainStyle"`      // v0.10.2480 — yoksa varsayılan (v0.10.2511'den beri zincir)
+		Flow          string    `json:"flow"`                   // v0.10.2491 — yoksa varsayılan (inline)
+		EvidenceRules *bool     `json:"evidenceRules"`          // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
+		ToolDesc      string    `json:"toolDescriptions"`       // v0.10.2493; v0.10.2494 — yoksa varsayılan (v2)
+		StuckHint     *bool     `json:"stuckHint"`              // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
+		StoredResults *bool     `json:"storedResults"`          // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
+		ParallelTools *bool     `json:"parallelTools"`          // v0.10.2493; v0.10.2494 — yoksa varsayılan (açık)
+		ToolFence     *bool     `json:"toolResultFence"`        // v0.10.2494 — yoksa varsayılan (açık)
+		ExtApproval   bool      `json:"externalToolApproval"`   // v0.10.2494 — yoksa kapalı
+		ExtReadOnly   []string  `json:"externalReadOnlyTools"`  // v0.10.2494 — geçersiz ad atılır
+		ErrSigHint    *bool     `json:"errorSignalHint"`        // v0.10.2494 — yoksa varsayılan (açık)
+		ErrSigThresh  float64   `json:"errorSignalThreshold"`   // v0.10.2494 — yoksa / geçersizse 0.10
+		ToolTransport string    `json:"toolTransport"`          // v0.10.2495 — yoksa varsayılan (v2)
+		LoopFirst     string    `json:"loopFirst"`              // v0.10.2497 — yoksa / bilinmeyense varsayılan (all)
+		LoopFirstTeam []string  `json:"loopFirstTeams"`         // v0.10.2497 — geçersiz kimlik atılır
+		LoopPrompt    string    `json:"loopPrompt"`             // v0.10.2497 — yoksa / bilinmeyense varsayılan
+		FastThinking  *bool     `json:"fastThinking"`           // v0.10.2499 — yoksa varsayılan (açık)
+		SkillMode     string    `json:"skillMode"`              // v0.10.2503 — yoksa / bilinmeyense varsayılan (server)
+		FollowUps     *bool     `json:"followUps"`              // v0.10.2503 — yoksa varsayılan (açık)
+		ArgFill       string    `json:"argFill"`                // yoksa / bilinmeyense varsayılan (on)
+		ToolRetry     string    `json:"toolRetry"`              // v0.10.2533 — yoksa / bilinmeyense varsayılan (on)
+		DeadlineSum   string    `json:"deadlineSummary"`        // v0.10.2533 — yoksa / bilinmeyense varsayılan (on)
+		LinkCheck     string    `json:"linkCheck"`              // v0.10.2533 — yoksa / bilinmeyense varsayılan (on)
+		CodeOffer     string    `json:"codeOffer"`              // v0.10.2540 — yoksa / bilinmeyense varsayılan (on)
+		DetailRoute   string    `json:"detailRoute"`            // yoksa / bilinmeyense varsayılan (on)
+		LoopFirstTrFU string    `json:"loopFirstTraceFollowUp"` // v0.10.2600 — yoksa / bilinmeyense varsayılan (on)
+		NegClaim      string    `json:"negativeClaim"`          // v0.10.2535 — yoksa / bilinmeyense varsayılan (shadow)
 		VerifyRev     int       `json:"verificationRev"`
 		DefaultsRev   int       `json:"defaultsRev"`          // v0.10.2497 — yoksa 0 (eski kuşak)
 		TraceStyleRev int       `json:"traceExplainStyleRev"` // v0.10.2511 — yoksa 0 (eski kuşak)
@@ -861,6 +872,9 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	}
 	if ValidCosreArgFill(in.DetailRoute) {
 		out.DetailRoute = in.DetailRoute // yok / geçersiz = varsayılan (on)
+	}
+	if ValidCosreArgFill(in.LoopFirstTrFU) {
+		out.LoopFirstTraceFU = in.LoopFirstTrFU // v0.10.2600 — yok / geçersiz = varsayılan (on)
 	}
 	if ValidCosreNegClaim(in.NegClaim) {
 		out.NegativeClaim = in.NegClaim // v0.10.2535 — yok / geçersiz = varsayılan (shadow)

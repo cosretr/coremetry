@@ -35,6 +35,11 @@ type skillSelectIn struct {
 	// Intent — guided kademesinin döngüye devrettiği niyet (varsa). Boşsa
 	// seçici yönlendiriciyi kendisi servis listesiz koşar.
 	Intent guidedIntent
+	// TraceFollowUp — v0.10.2600: döngü-önce trace takibi turu (panel öznesi
+	// trace / span). traces ve logs skill'leri sorunun sinyalinden ÖNCE gelir:
+	// explain_trace ve search_logs trace_id takibin ana okumasıdır; sinyal
+	// skill'leri (pod, problem, sağlık) arkadan eklenir.
+	TraceFollowUp bool
 }
 
 // skillsByIntent — guided niyeti → skill'ler. Listede olmayan niyet (selam,
@@ -196,6 +201,9 @@ func rankChatSkillsWith(in skillSelectIn, slotCues map[string][]string) []string
 				out = append(out, n)
 			}
 		}
+	}
+	if in.TraceFollowUp {
+		add(mcptools.SkillTraces, mcptools.SkillLogs)
 	}
 	intent := in.Intent
 	if intent == guidedNone && strings.TrimSpace(msg) != "" {

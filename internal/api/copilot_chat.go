@@ -522,7 +522,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.2497 — döngü-önce tur kipi kararı (chat_loop_first.go): ayar kapalıyken
 	// sıfır değer, hiçbir okuma yok, akış aynen. Derin, kod turu, yapışkan kod,
 	// panel takibi, yapısal açıklama ve onay / çip / yönlendirme devamı kipe girmez.
-	lf := s.chatLoopFirstTurn(ctx, c, evm, dm.On || ct.On || codeSticky || apCont.on || codeTurnPanelContext(req) || req.Context.ExplainAsk != nil)
+	// v0.10.2600 — trace takibi panel bağlamına rağmen döngü-önce (chat_trace_followup_lf.go).
+	lfTraceFU := lfTraceFollowUpTurn(lfTraceFollowUpOn(), req.Context.Explain, req.Context.Subject, req.Context.Page)
+	lf := s.chatLoopFirstTurn(ctx, c, evm, dm.On || ct.On || codeSticky || apCont.on || loopFirstPanelBlocked(codeTurnPanelContext(req), lfTraceFU) || req.Context.ExplainAsk != nil)
 	anchorTo, anchored := chatAnchorTime(req.Context.ToMs, chatClockNow(ctx, time.Now))                                     // v0.10.2582 — değerlendirme saati
 	ctx = withComplexityTurn(ctx)                                                                                           // v0.10.2480 (H) — niyet sınıflandırıcısı karmaşıklığı buraya yazar (chat_complexity.go)
 	xch.verify.addWindow(anchorTo.Add(-time.Duration(req.Context.RangeS)*time.Second), anchorTo, int64(req.Context.RangeS)) // v0.10.2327
@@ -976,7 +978,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 
 	// v0.10.2497 — döngü-önce tur: kaynak sorusu ve RAG döngünün ÖNÜNDE kalır
 	// (operatör kararı 6 a); aynı blokta duran çekmece ve niyet atlanır.
-	if lf.On && opPre == nil {
+	if lf.On && opPre == nil && !isTraceFollowUp { // v0.10.2600 — trace takibinde kaynak sorusu / RAG yok (bugünkü takip gibi)
 		var done bool
 		if ctx, emit, done = s.loopFirstFrontTiers(ctx, emit, cspan, &req, wikiTC, cst); done {
 			return
@@ -1044,7 +1046,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.1451 — yerli katalog kurucusu (araç setine göre); localOnly yerel
 	// profile geçerse o profilin araç setiyle bir kez daha çağrılır (aşağıda).
 	// v0.10.2501 — skill kipi (chat_skill_mode.go): alışveriş başına bir kez, model çağrısı yok; kapalıyken nil.
-	sk := chatSkillTurn(lf, evm, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx}, stt, xch)
+	sk := chatSkillTurn(lf, evm, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx, TraceFollowUp: lf.On && isTraceFollowUp}, stt, xch) // v0.10.2600
 	nativeTools := func(toolset string) ([]mcp.Tool, bool) {
 		tools := toolsForRole(mcptools.ChatToolListFor(s.mcpDeps(), toolset), role) // v0.10.993 — dış-yalnız araçlar (bubble_up) hariç
 		if cosreV2Marked(ctx) {
@@ -1440,6 +1442,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		stt.promptLine() // v0.10.2324 — konuşma durumu SONDA (değişken blok; kapalıyken "")
 	if lf.promptV2() { // v0.10.2497 — dilim 4: döngü-önce istem varyantı (statik kısım önde, değişken bloklar sonda; chat_loop_first.go)
 		loopPrompt = loopFirstPromptV2(addressee, screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, cst.ctx), cosreRulesLoopPromptTR(rulesBlock),
+			traceFollowUpPromptTR(traceFU, req.Context.Explain), chatSourceCodePromptTR(tools), // v0.10.2600 — trace takibi: AKTİF BAĞLAM + önceki açıklama, kaynak kod kuralı (takip değilse / araç yoksa "")
 			opPre.loopFirstAddenda(), planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
 	}
 	// v0.10.2507 — bölümlü trace takibinde sohbet çekirdeğinin "**Özet:**" kuralı

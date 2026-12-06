@@ -47,6 +47,7 @@ import (
 	"strings"
 	"time"
 
+	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
 	"github.com/cilcenk/coremetry/internal/ai/evalrubric"
 	"github.com/cilcenk/coremetry/internal/auth"
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -89,6 +90,16 @@ type evalConvFixtureTurn struct {
 	// dolu = kayıt modu (ai_evalset_replay_stubs.go): her döngü aracı yalnız
 	// kayıttan döner, eşleşmeyen çağrı ayrışmadır.
 	Recorded []evalRecordedCall `json:"recorded,omitempty"`
+	// Panel — v0.10.2600: turun panel bağlamı (trace takibi; önceki açıklama,
+	// özne, sayfa). nil = bağımsız sohbet (bugünkü vakalar aynen).
+	Panel *evalConvPanel `json:"panel,omitempty"`
+}
+
+// evalConvPanel — çekmece / panel takibinin istek alanları (chatRequest.Context).
+type evalConvPanel struct {
+	Explain string                `json:"explain"`
+	Subject string                `json:"subject"`
+	Page    *agentctx.PageContext `json:"page,omitempty"`
 }
 
 // evalConvRecordedOf — SAF: turun kayıt kümesi (alan yoksa nil → eski yol).
@@ -548,6 +559,9 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 	req.Context.Conversation = convID
 	req.Context.Profile = c.profile
 	req.Context.Tz = evalConvTZ    // v0.10.2328 — "dün" / "bu sabah" deterministik
+	if pn := ft.Panel; pn != nil { // v0.10.2600 — trace takibi turu
+		req.Context.Explain, req.Context.Subject, req.Context.Page = pn.Explain, pn.Subject, pn.Page
+	}
 	if rp := c.replay; rp != nil { // replay dilim 1 — turun kendi kapsamı
 		req.Context.Service, req.Context.Trace, req.Context.Env = rp.Service, rp.Trace, rp.Env
 		req.Context.RangeS, req.Context.ToMs, req.Context.Page = rp.RangeS, rp.ToMs, rp.Page

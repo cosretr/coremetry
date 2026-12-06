@@ -1,0 +1,206 @@
+{
+  "schema": "coremetry.evalset.conversation/1",
+  "cases": [
+    {
+      "id": "trace-fu-panel-questions",
+      "surface": "ChatConversation",
+      "why": "v0.10.2600 (prod AI paketi 2026-12-06, spec-trace-followup-loop-first.md): trace açıkken sorulan takip guided rotalarına düşüp trace'i görmeden servisin genelini anlatıyordu. Takip döngü-önce turunda trace'e bakmalı (explain_trace / search_logs trace_id); guided demetinin servis süpürmesi ve pod listesi okunmaz.",
+      "stubs": {
+        "explain_trace": {
+          "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "wall_ms": 5020,
+          "root": {
+            "service": "orders",
+            "name": "POST /api/orders",
+            "duration_ms": 5020
+          },
+          "critical_path": [
+            {
+              "service": "orders",
+              "name": "POST /api/orders",
+              "ms": 5020
+            },
+            {
+              "service": "orders",
+              "name": "POST payments:8080/charge",
+              "kind": "CLIENT",
+              "ms": 5001,
+              "target": "payments:8080",
+              "peer_pod": "payments-7c9d8f6b5-k2x7q"
+            }
+          ],
+          "errors": [
+            {
+              "service": "orders",
+              "name": "POST payments:8080/charge",
+              "exception": "java.net.SocketTimeoutException: Read timed out",
+              "stack_top": "com.example.orders.PaymentClient.charge(PaymentClient.java:57)"
+            }
+          ],
+          "external_wait_ms": 5001,
+          "page_url": "/trace/4bf92f3577b34da6a3ce929d0e0e4736"
+        },
+        "get_trace": {
+          "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "wall_ms": 5020,
+          "root": {
+            "service": "orders",
+            "name": "POST /api/orders",
+            "duration_ms": 5020
+          },
+          "critical_path": [
+            {
+              "service": "orders",
+              "name": "POST /api/orders",
+              "ms": 5020
+            },
+            {
+              "service": "orders",
+              "name": "POST payments:8080/charge",
+              "kind": "CLIENT",
+              "ms": 5001,
+              "target": "payments:8080",
+              "peer_pod": "payments-7c9d8f6b5-k2x7q"
+            }
+          ],
+          "errors": [
+            {
+              "service": "orders",
+              "name": "POST payments:8080/charge",
+              "exception": "java.net.SocketTimeoutException: Read timed out",
+              "stack_top": "com.example.orders.PaymentClient.charge(PaymentClient.java:57)"
+            }
+          ],
+          "external_wait_ms": 5001,
+          "page_url": "/trace/4bf92f3577b34da6a3ce929d0e0e4736"
+        },
+        "search_logs": {
+          "lines": [
+            {
+              "ts": "2026-12-03T12:30:05Z",
+              "service": "orders",
+              "severity": "ERROR",
+              "body": "PaymentClient charge failed: java.net.SocketTimeoutException: Read timed out (after 5000 ms) target=payments:8080"
+            }
+          ],
+          "count": 1,
+          "page_url": "/logs?trace_id=4bf92f3577b34da6a3ce929d0e0e4736"
+        },
+        "get_logs_for_trace": {
+          "lines": [
+            {
+              "ts": "2026-12-03T12:30:05Z",
+              "service": "orders",
+              "severity": "ERROR",
+              "body": "PaymentClient charge failed: java.net.SocketTimeoutException: Read timed out (after 5000 ms) target=payments:8080"
+            }
+          ],
+          "count": 1,
+          "page_url": "/logs?trace_id=4bf92f3577b34da6a3ce929d0e0e4736"
+        },
+        "query_logs": {
+          "lines": [
+            {
+              "ts": "2026-12-03T12:30:05Z",
+              "service": "orders",
+              "severity": "ERROR",
+              "body": "PaymentClient charge failed: java.net.SocketTimeoutException: Read timed out (after 5000 ms) target=payments:8080"
+            }
+          ],
+          "count": 1,
+          "page_url": "/logs?trace_id=4bf92f3577b34da6a3ce929d0e0e4736"
+        },
+        "service_health": "orders (son 1 saat): istek hızı 18,2/s, hata oranı %0,3, p95 220 ms, p99 410 ms, açık problem 0.",
+        "get_service_health": {
+          "found": true,
+          "summary": {
+            "name": "orders",
+            "errorRate": 0.3,
+            "p99DurationMs": 410
+          },
+          "open_problems": 0
+        }
+      },
+      "turns": [
+        {
+          "user": "bu bir timeout hatası mı, yoksa kod içerisindeki PaymentClient.java:57 satırından mı?",
+          "panel": {
+            "explain": "orders · POST /api/orders · 5,02 s · hata. Kritik yol: orders → payments (CLIENT, 5,00 s, java.net.SocketTimeoutException: Read timed out). Hata span'i payments-client, hedef payments:8080 pod payments-7c9d8f6b5-k2x7q. Stack: com.example.orders.PaymentClient.charge(PaymentClient.java:57).",
+            "subject": "trace:4bf92f3577b34da6a3ce929d0e0e4736",
+            "page": {
+              "page": "trace",
+              "path": "/trace",
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          },
+          "expect": {
+            "class": "explain",
+            "anyOfCalls": [
+              "explain_trace",
+              "get_trace",
+              "search_logs",
+              "get_logs_for_trace"
+            ],
+            "forbiddenCalls": [
+              "service_health_sweep",
+              "get_pod_health"
+            ],
+            "clarify": "none"
+          }
+        },
+        {
+          "user": "hangi poda erişimde sorun yaşanıyor?",
+          "panel": {
+            "explain": "orders · POST /api/orders · 5,02 s · hata. Kritik yol: orders → payments (CLIENT, 5,00 s, java.net.SocketTimeoutException: Read timed out). Hata span'i payments-client, hedef payments:8080 pod payments-7c9d8f6b5-k2x7q. Stack: com.example.orders.PaymentClient.charge(PaymentClient.java:57).",
+            "subject": "trace:4bf92f3577b34da6a3ce929d0e0e4736",
+            "page": {
+              "page": "trace",
+              "path": "/trace",
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          },
+          "expect": {
+            "class": "explain",
+            "anyOfCalls": [
+              "explain_trace",
+              "get_trace",
+              "search_logs",
+              "get_logs_for_trace"
+            ],
+            "forbiddenCalls": [
+              "service_health_sweep",
+              "get_pod_health"
+            ],
+            "clarify": "none"
+          }
+        },
+        {
+          "user": "nereye erişimde sorun yaşayıp timeout oluyor?",
+          "panel": {
+            "explain": "orders · POST /api/orders · 5,02 s · hata. Kritik yol: orders → payments (CLIENT, 5,00 s, java.net.SocketTimeoutException: Read timed out). Hata span'i payments-client, hedef payments:8080 pod payments-7c9d8f6b5-k2x7q. Stack: com.example.orders.PaymentClient.charge(PaymentClient.java:57).",
+            "subject": "trace:4bf92f3577b34da6a3ce929d0e0e4736",
+            "page": {
+              "page": "trace",
+              "path": "/trace",
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          },
+          "expect": {
+            "class": "explain",
+            "anyOfCalls": [
+              "explain_trace",
+              "get_trace",
+              "search_logs",
+              "get_logs_for_trace"
+            ],
+            "forbiddenCalls": [
+              "service_health_sweep",
+              "get_pod_health"
+            ],
+            "clarify": "none"
+          }
+        }
+      ]
+    }
+  ]
+}

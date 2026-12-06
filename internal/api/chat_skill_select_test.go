@@ -134,6 +134,8 @@ type skillEvalCase struct {
 	// yeniden oynatır (loop-first-spec Bölüm 1: "durum girdisiyle").
 	Prior    []string
 	Services []string
+	// TraceFollowUp — v0.10.2600: tur trace panel bağlamında (panel.subject trace:…).
+	TraceFollowUp bool
 }
 
 // loadSkillEvalSets — sohbet sorusu taşıyan kümeler: set adı → vakalar.
@@ -162,7 +164,10 @@ func loadSkillEvalSets(t *testing.T) map[string][]skillEvalCase {
 						AnyOfTools    []string `json:"anyOfTools"`
 					} `json:"expect"`
 					Turns []struct {
-						User   string `json:"user"`
+						User  string `json:"user"`
+						Panel *struct {
+							Subject string `json:"subject"`
+						} `json:"panel"`
 						Expect struct {
 							AnyOfCalls []string `json:"anyOfCalls"`
 							Entity     string   `json:"entity"`
@@ -188,7 +193,8 @@ func loadSkillEvalSets(t *testing.T) map[string][]skillEvalCase {
 					for i, tr := range c.Turns {
 						if strings.TrimSpace(tr.User) != "" {
 							out[set] = append(out[set], skillEvalCase{ID: fmt.Sprintf("%s#%d", c.ID, i), Question: tr.User, AnyOf: tr.Expect.AnyOfCalls,
-								Prior: append([]string(nil), prior...), Services: services})
+								Prior: append([]string(nil), prior...), Services: services,
+								TraceFollowUp: tr.Panel != nil && strings.HasPrefix(tr.Panel.Subject, "trace:")})
 							prior = append(prior, tr.User)
 						}
 					}
@@ -270,10 +276,11 @@ var skillEvalPins = []string{
 	"conversation/seam            cases=  4 zero_miss=4/4 100%     avg_bytes= 27082 today= 70292 (38%)",
 	"conversation/search          cases=  7 zero_miss=7/7 100%     avg_bytes= 40272 today= 70292 (57%)",
 	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 33647 today= 70292 (47%)",
+	"conversation/trace_followup  cases=  3 zero_miss=3/3 100%     avg_bytes= 56036 today= 70292 (79%)", // v0.10.2600 — trace takibi: traces + logs önde
 	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 31331 today= 70292 (44%)",
 	"intent                       cases= 33 zero_miss=-            avg_bytes= 27904 today= 70292 (39%)",
 	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28784 today= 70292 (40%)",
-	"TOPLAM                       cases=273 zero_miss=173/174  99% avg_bytes= 30133 today= 70292 (42%)",
+	"TOPLAM                       cases=276 zero_miss=176/177  99% avg_bytes= 30415 today= 70292 (43%)",
 }
 
 func TestSkillShadowOfflineMeasurement(t *testing.T) {
@@ -302,7 +309,7 @@ func TestSkillShadowOfflineMeasurement(t *testing.T) {
 		r := skillEvalRow{Set: n, TodayBytes: todayBytes}
 		sum := 0
 		for _, c := range sets[n] {
-			sel := rankChatSkills(skillSelectIn{Question: c.Question})
+			sel := rankChatSkills(skillSelectIn{Question: c.Question, TraceFollowUp: c.TraceFollowUp})
 			for _, n := range skillEvalInherited(c) { // takip turu önceki kümeyi devralır
 				if !containsStr(sel, n) {
 					sel = append(sel, n)
