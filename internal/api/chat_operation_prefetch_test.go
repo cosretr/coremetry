@@ -119,3 +119,14 @@ func TestMergeErrorsFirst(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// v0.10.2599 — protokol adı operasyon belirteci değil (seçim çipi üretmesin).
+func TestOpTokensSkipProtocolWords(t *testing.T) {
+	got := opTokens("kasa-api son 1 saatte HTTP 502 alan istekler, gRPC de")
+	for _, tok := range got {
+		switch strings.ToLower(tok) {
+		case "http", "https", "grpc":
+			t.Errorf("protokol adı belirteç oldu: %v", got)
+		}
+	}
+}

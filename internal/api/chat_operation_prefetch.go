@@ -78,7 +78,7 @@ func opTokens(msg string) []string {
 		p = strings.Trim(p, "-.:/")
 		// v0.10.1343 — HTTP fiili belirteç değil: "POST" identifierLike sayılmasa da
 		// katalog adaylarını (OR, LIMIT 60, çağrı sırası) her POST operasyonuyla doldururdu.
-		if len([]rune(p)) < opTokenMin || seen[p] || isHTTPVerb(p) {
+		if len([]rune(p)) < opTokenMin || seen[p] || isHTTPVerb(p) || opProtocolWords[strings.ToLower(p)] {
 			continue
 		}
 		seen[p] = true
@@ -89,6 +89,13 @@ func opTokens(msg string) []string {
 	}
 	return out
 }
+
+// opProtocolWords — v0.10.2599 (prod eval ev-mxc5zt3d-e605: "kasa-api son 1
+// saatte HTTP 502 alan istekler" model çağrılmadan operasyon seçim çipiyle
+// bitiyordu): protokol adı belirteç değil. "HTTP" iç büyük harfiyle
+// identifierLike sayılıyor, bulanık aşamada adında http geçen her operasyonla
+// eşleşip çoklu eşleşme (seçim çipi) üretiyordu.
+var opProtocolWords = map[string]bool{"http": true, "https": true, "grpc": true}
 
 // identifierLike — SAF: bulanık eşleşmeye aday mı (alt çizgi / rakam /
 // nokta / eğik çizgi ya da iç büyük harf taşıyan belirteç).

@@ -189,16 +189,18 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "kasa-api",
-      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol). v0.10.2599 (prod eval ev-mxc5zt3d-e605): sayım / oran sorusunun doğru okuması örneklenmemiş durum kodu kırılımıdır (top_errors breakdown=status, v0.10.2587); find_traces yalnız örnek trace verir.",
       "user": "4xx oranı kasa-api",
       "expect": {
-        "expectedTools": [
-          "query_traces"
+        "anyOfTools": [
+          "query_traces",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
-              "query_traces"
+              "query_traces",
+              "top_errors"
             ],
             "args": {
               "http_status": "4xx"
@@ -606,16 +608,18 @@
       "id": "detail-pod-most-500",
       "surface": "ChatDetail",
       "mode": "agent",
-      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol).",
+      "why": "v0.10.2533 — chat_slots_test.go detay sorusu: model beklenen query_* aracını beklenen argümanla çağırmalı (günlük koşu, varsayılan yol). v0.10.2599 (prod eval ev-mxc5zt3d-e605): sayım / oran sorusunun doğru okuması örneklenmemiş durum kodu kırılımıdır (top_errors breakdown=status, v0.10.2587); find_traces yalnız örnek trace verir.",
       "user": "hangi pod en çok 500 hatası veriyor",
       "expect": {
-        "expectedTools": [
-          "query_traces"
+        "anyOfTools": [
+          "query_traces",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
-              "query_traces"
+              "query_traces",
+              "top_errors"
             ],
             "args": {
               "http_status": "500"
@@ -1011,20 +1015,26 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "odeme-gw",
-      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "geçen salı odeme-gw'de sorun var mıydı",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "window": "24h"
@@ -1038,20 +1048,26 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "kasa-api",
-      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "3 gün önce kasa-api nasıldı",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "window": "24h"
@@ -1065,20 +1081,26 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "odeme-gw",
-      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "önceki gün odeme-gw yavaş mıydı",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "window": "24h"
@@ -1092,20 +1114,26 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "kasa-api",
-      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "2 gün önce sabah kasa-api",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "window": "6h"
@@ -1119,20 +1147,26 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "sepet-svc",
-      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "geçen cuma akşam sepet-svc",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "window": "6h"
@@ -1169,18 +1203,24 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "odeme-gw",
-      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez.",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go göreli tarih satırı: tamamı geçmişte kalan gün (dilimi), pencere boyu çalıştırma saatinden bağımsız; argFill açıkken sorudan çözülen pencere argümana iner (query_*: window enum'u, list_deployments: range_s). Gün çıpası argümanda değil bağlamda taşınır, burada ölçülmez. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "iki gün önceki odeme-gw hataları",
       "expect": {
         "anyOfTools": [
           "query_logs",
-          "query_traces"
+          "query_traces",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
-              "query_traces"
+              "query_traces",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "window": "24h"
@@ -1194,19 +1234,25 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "kasa-api",
-      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "dün gece kasa-api'de hata var mıydı",
       "clock": "2026-12-03T15:30:00+03:00",
       "expect": {
         "anyOfTools": [
           "query_logs",
-          "query_traces"
+          "query_traces",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
-              "query_traces"
+              "query_traces",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "from_ms": "1796238000000",
@@ -1221,19 +1267,25 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "sepet-svc",
-      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "bu sabah sepet-svc yavaş mıydı",
       "clock": "2026-12-03T15:30:00+03:00",
       "expect": {
         "anyOfTools": [
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "window": "6h"
@@ -1247,21 +1299,27 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "odeme-gw",
-      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "odeme-gw son 2 saatte ne oldu",
       "clock": "2026-12-03T15:30:00+03:00",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "from_ms": "1796293800000",
@@ -1276,21 +1334,27 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "kasa-api",
-      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "saat 14 ile 16 arası kasa-api",
       "clock": "2026-12-03T15:30:00+03:00",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "from_ms": "1796295600000",
@@ -1329,21 +1393,27 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "kasa-api",
-      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "hafta sonu kasa-api'de bir şey oldu mu",
       "clock": "2026-12-03T15:30:00+03:00",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "from_ms": "1795813200000",
@@ -1358,19 +1428,25 @@
       "surface": "ChatDetail",
       "mode": "agent",
       "bindService": "sepet-svc",
-      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar. v0.10.2599 (prod eval ev-mxc5zt3d-e605): genel pencere sorusunda (\"sorun var mıydı\", \"nasıldı\", \"ne oldu\") döngü-önce service_health / problems / top_errors da geçerli okumadır; pencere argümanı (range_s süresi) yine denetlenir.",
       "user": "geçen hafta sonu sepet-svc trafiği",
       "clock": "2026-12-03T15:30:00+03:00",
       "expect": {
         "anyOfTools": [
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "service_health",
+          "problems",
+          "top_errors"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "service_health",
+              "problems",
+              "top_errors"
             ],
             "args": {
               "from_ms": "1795813200000",

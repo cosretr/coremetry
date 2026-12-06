@@ -557,6 +557,12 @@ func evalLFArgMatches(tool, key, want string, m map[string]any) bool {
 		case "pod":
 			return evalLFFilterHas(m, func(k, v string) bool { return strings.Contains(k, "pod") && strings.EqualFold(v, want) })
 		}
+	case mcptools.LFTopErrorsName:
+		// v0.10.2599 — durum kodu kırılımı bütün kodları (sınıf dahil) sayar:
+		// sayım / oran sorusunda http_status beklentisini karşılar.
+		if key == "http_status" {
+			return strings.EqualFold(evalArgValue(m["breakdown"]), "status")
+		}
 	case mcptools.SearchLogsV2Name:
 		if key == "text" {
 			return want != "" && strings.Contains(strings.ToLower(evalArgValue(m["words"])), strings.ToLower(want))

@@ -158,7 +158,8 @@ func checkAgentFixture(t *testing.T, c evalCase, knownTools map[string]bool) {
 	}
 	for _, list := range [][]string{e.ExpectedTools, e.AnyOfTools, e.ForbiddenTools} {
 		for _, name := range list {
-			if !knownTools[name] && !evalV2CatalogNames()[name] { // v0.10.2106 — her ajan vakası v2 yolunda
+			// v0.10.2599 — döngü-önce araçları canlı varsayılan yolun kataloğu (ai_evalset_lfmap.go).
+			if !knownTools[name] && !evalV2CatalogNames()[name] && !mcptools.IsLoopFirstTool(name) { // v0.10.2106 — her ajan vakası v2 yolunda
 				t.Errorf("%s/%s: araç %q ne sohbet kataloğunda ne guided ön-yükleme çiplerinde", c.file, c.ID, name)
 			}
 		}

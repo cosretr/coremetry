@@ -56,9 +56,23 @@ var nonServiceHyphenated = map[string]bool{
 // her parça p<sayı>. Servis adı değildir (v0.10.431).
 var percentileRangeRe = regexp.MustCompile(`^p\d+(?:-p\d+)+$`)
 
-// genericHyphenated — beyaz liste ya da yüzdelik aralığı: sayılmaz.
+// adjectiveSuffixes — v0.10.2599 (prod eval ev-mxc5zt3d-e605:
+// rca-clear-deploy-suspect "deploy-induced" yüzünden kaldı): İngilizce bileşik
+// sıfatın son parçası ("deploy-induced", "cpu-bound", "load-related",
+// "event-driven"). İş yükü adı bu parçalarla bitmez; beyaz liste tek tek
+// büyümesin diye son parçaya bakılır.
+var adjectiveSuffixes = map[string]bool{
+	"induced": true, "related": true, "based": true, "driven": true, "caused": true,
+	"bound": true, "specific": true, "dependent": true, "aware": true,
+}
+
+// genericHyphenated — beyaz liste, yüzdelik aralığı ya da bileşik sıfat: sayılmaz.
 func genericHyphenated(tok string) bool {
-	return nonServiceHyphenated[tok] || percentileRangeRe.MatchString(tok)
+	if nonServiceHyphenated[tok] || percentileRangeRe.MatchString(tok) {
+		return true
+	}
+	i := strings.LastIndexByte(tok, '-')
+	return i > 0 && adjectiveSuffixes[tok[i+1:]]
 }
 
 // ScanUnknownEntities — verilen metinlerde, bilinen küme DIŞINDA kalan

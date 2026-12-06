@@ -87,6 +87,9 @@ func TestEvalClockedDetailArgsPinned(t *testing.T) {
 		dependsOnClock := false
 		for _, e := range c.Expect.ExpectArgs {
 			for _, tool := range e.Tools {
+				if mcptools.IsLoopFirstTool(tool) { // v0.10.2599 — range_s süresiyle anlamca puanlanır (TestEvalLFWindowAndOrderEquivalents)
+					continue
+				}
 				got := evalClockedArgs(t, c.User, tool, schemas[tool], now)
 				if !evalArgCallMatches(e.Args, evalLFCall{Name: tool, Args: got}) {
 					t.Errorf("%s: %s sabit saatte %s dolduruyor, beklenen %s", c.ID, tool, got, evalArgText(e.Args))

@@ -581,3 +581,14 @@ func TestEvalLFRouteFails(t *testing.T) {
 		t.Errorf("tablo dışı rota ihlal: %v", f)
 	}
 }
+
+// v0.10.2599 — sayım / oran sorusu: top_errors breakdown=status http_status'u karşılar.
+func TestEvalLFTopErrorsStatusMeetsHTTPStatus(t *testing.T) {
+	c := evalLFCall{Name: mcptools.LFTopErrorsName, Args: `{"breakdown":"status","service":"x"}`}
+	if !evalLFArgCallMatches(map[string]string{"http_status": "4xx"}, c) {
+		t.Error("breakdown=status http_status=4xx'i karşılamalı")
+	}
+	if evalLFArgCallMatches(map[string]string{"http_status": "500"}, evalLFCall{Name: mcptools.LFTopErrorsName, Args: `{"breakdown":"services"}`}) {
+		t.Error("başka kırılım karşılamamalı")
+	}
+}

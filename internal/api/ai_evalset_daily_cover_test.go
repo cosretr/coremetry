@@ -117,6 +117,11 @@ func TestEvalDetailFixturesSchema(t *testing.T) {
 				if !want[tool] {
 					t.Errorf("%s: expectArgs aracı %q expectedTools / anyOfTools'ta yok", c.ID, tool)
 				}
+				// v0.10.2599 — döngü-önce aracı: argüman ANLAMCA karşılanır
+				// (evalLFArgMatches: window ↔ range_s, http_status ↔ breakdown=status).
+				if mcptools.IsLoopFirstTool(tool) {
+					continue
+				}
 				sch, ok := schemas[tool]
 				if !ok {
 					t.Errorf("%s: %q v2 kataloğunda yok", c.ID, tool)
