@@ -2476,10 +2476,9 @@ func (s *Server) getServiceInstances(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "service name required", http.StatusBadRequest)
 		return
 	}
-	since := parseDuration(r.URL.Query().Get("since"), 15*time.Minute)
-	to := time.Now()
-	from := to.Add(-since)
-	key := fmt.Sprintf("svc-instances:svc=%s:since=%s", name, since)
+	since, end := sinceWindow(r, 15*time.Minute) // v0.10.2585 — özel aralık: mutlak bitiş (range_window.go)
+	from, to := spanOf(since, end)
+	key := fmt.Sprintf("svc-instances:svc=%s:since=%s:end=%d", name, since, end.Unix())
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		return s.store.ServiceInstances(ctx, name, from, to)
 	})
@@ -3093,7 +3092,7 @@ func parseFromTo(r *http.Request, defaultWindow time.Duration) (time.Time, time.
 }
 
 func (s *Server) getServiceMap(w http.ResponseWriter, r *http.Request) {
-	since := parseDuration(r.URL.Query().Get("since"), 15*time.Minute)
+	since, end := sinceWindow(r, 15*time.Minute) // v0.10.2585 — özel aralık: mutlak bitiş (range_window.go)
 	samples := parseInt(r.URL.Query().Get("samples"), 200)
 	// `?diff=24h` enables baseline-vs-current topology diffing. New
 	// services / dependencies show up flagged on the response and
@@ -3107,14 +3106,14 @@ func (s *Server) getServiceMap(w http.ResponseWriter, r *http.Request) {
 	topN := parseInt(r.URL.Query().Get("topN"), 0)
 
 	hidPats := s.topologyHiddenPatterns(r.Context())
-	key := fmt.Sprintf("service-map:since=%s:samples=%d:diff=%s:topN=%d:hid=%s", since, samples, diffStr, topN, hiddenDigest(hidPats))
+	key := fmt.Sprintf("service-map:since=%s:end=%d:samples=%d:diff=%s:topN=%d:hid=%s", since, end.Unix(), samples, diffStr, topN, hiddenDigest(hidPats))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		var m *chstore.ServiceMap
 		var err error
 		if diff > 0 {
-			m, err = s.store.GetServiceMapWithDiff(ctx, since, samples, diff, diffStr)
+			m, err = s.store.GetServiceMapWithDiffEnding(ctx, end, since, samples, diff, diffStr)
 		} else {
-			m, err = s.store.GetServiceMap(ctx, since, samples)
+			m, err = s.store.GetServiceMapEnding(ctx, end, since, samples)
 		}
 		if err != nil {
 			return nil, err

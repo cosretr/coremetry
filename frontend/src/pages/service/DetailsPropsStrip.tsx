@@ -7,7 +7,7 @@ import { imageRef } from '@/lib/rolloutRow';
 import { runtimeLabel, newestRollout } from './detailsProps';
 import { api } from '@/lib/api';
 import { LIVE_META } from '@/lib/autoRefresh';
-import { tsRel, rangeToSince, fmtDateTime } from '@/lib/utils';
+import { tsRel, rangeToSince, fmtDateTime, timeRangeToNs } from '@/lib/utils';
 import { serviceHref } from '@/lib/serviceHref';
 import type { TimeRange } from '@/lib/types';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
@@ -45,9 +45,11 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
   // picking a 7-day window quietly showed a quarter hour of instances. It also
   // never handled 'custom'. rangeToSince covers both and can only emit h/m/s.
   const instancesSince = rangeToSince(range).since;
+  // v0.10.2585 — özel aralık mutlak pencereyle (Backtrace ile aynı sınıf).
+  const instancesWin = useMemo(() => range.preset === 'custom' ? timeRangeToNs(range) : undefined, [range]);
   const instancesQ = useQuery({
-    queryKey: ['svc-instances-strip', service, instancesSince],
-    queryFn: () => api.serviceInstances(service, instancesSince),
+    queryKey: ['svc-instances-strip', service, instancesSince, instancesWin?.from ?? 0, instancesWin?.to ?? 0],
+    queryFn: () => api.serviceInstances(service, instancesSince, instancesWin),
     enabled: !!service, staleTime: STALE, retry: false,
     meta: LIVE_META, // v0.10.1430 — since anahtarlı; global tik'te tazelenir
   });

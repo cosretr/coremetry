@@ -218,6 +218,17 @@ func (s *Store) GetServiceMap(
 	return s.getServiceMapAt(ctx, end.Add(-since), end, sampleCount)
 }
 
+// GetServiceMapEnding — v0.10.2585: GetServiceMap'in bitişi verilen hâli
+// (sıfır = şimdi); özel aralık seçili sayfa "şimdiden geriye" okumasın.
+func (s *Store) GetServiceMapEnding(
+	ctx context.Context, end time.Time, since time.Duration, sampleCount int,
+) (*ServiceMap, error) {
+	if end.IsZero() {
+		end = time.Now()
+	}
+	return s.getServiceMapAt(ctx, end.Add(-since), end, sampleCount)
+}
+
 // GetServiceMapWithDiff returns the current map annotated against a
 // baseline window taken `baselineAgo` earlier. New nodes/edges (in the
 // current window but not the baseline) carry IsNew=true; nodes/edges
@@ -233,7 +244,17 @@ func (s *Store) GetServiceMapWithDiff(
 	ctx context.Context, since time.Duration, sampleCount int,
 	baselineAgo time.Duration, baselineLabel string,
 ) (*ServiceMap, error) {
-	end := time.Now()
+	return s.GetServiceMapWithDiffEnding(ctx, time.Time{}, since, sampleCount, baselineAgo, baselineLabel)
+}
+
+// GetServiceMapWithDiffEnding — v0.10.2585: bitişi verilen hâli (sıfır = şimdi).
+func (s *Store) GetServiceMapWithDiffEnding(
+	ctx context.Context, end time.Time, since time.Duration, sampleCount int,
+	baselineAgo time.Duration, baselineLabel string,
+) (*ServiceMap, error) {
+	if end.IsZero() {
+		end = time.Now()
+	}
 	cur, err := s.getServiceMapAt(ctx, end.Add(-since), end, sampleCount)
 	if err != nil {
 		return nil, err

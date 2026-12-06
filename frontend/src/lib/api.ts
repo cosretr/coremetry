@@ -585,9 +585,9 @@ export const api = {
 
   // Per-pod CPU/memory rows for the Overview "Instances" card — one row
   // per host_name emitting metrics for the service. 30s server-side cache.
-  serviceInstances: (svc: string, since: GoDuration = '15m') =>
+  serviceInstances: (svc: string, since: GoDuration = '15m', win?: { from: number; to: number }) =>
     get<import('./types').ServiceInstance[] | null>(
-      `/api/services/${encodeURIComponent(svc)}/instances?since=${since}`),
+      `/api/services/${encodeURIComponent(svc)}/instances?since=${since}${win ? `&from=${win.from}&to=${win.to}` : ''}`), // v0.10.2585
 
   // Technology fingerprint — language, SDK version, runtime
   // name + version, host, OS. Server-cached 5 min; UI shows a
@@ -619,7 +619,8 @@ export const api = {
   // Global service-level topology graph — nodes + directed edges
   // derived from sampled recent traces. Powers the /service-map
   // page; 30s server-side cache.
-  serviceMap: (since: GoDuration = '15m', samples = 200, diff?: string, topN = 0, signal?: AbortSignal) => {
+  // v0.10.2585 — win: özel aralığın mutlak penceresi (ns); sunucu since yerine onu okur.
+  serviceMap: (since: GoDuration = '15m', samples = 200, diff?: string, topN = 0, signal?: AbortSignal, win?: { from: number; to: number }) => {
     // diff is an optional "compare-to" duration (e.g. "24h"). When
     // set, the backend returns the current topology with new /
     // removed nodes/edges flagged against that baseline window.
@@ -627,7 +628,8 @@ export const api = {
     // 0 = the full sampled graph (default).
     const qs = `since=${since}&samples=${samples}`
       + (diff ? `&diff=${diff}` : '')
-      + (topN > 0 ? `&topN=${topN}` : '');
+      + (topN > 0 ? `&topN=${topN}` : '')
+      + (win ? `&from=${win.from}&to=${win.to}` : '');
     return get<import('./types').ServiceMap>(`/api/service-map?${qs}`, signal);
   },
 

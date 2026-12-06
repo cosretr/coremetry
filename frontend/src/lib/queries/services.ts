@@ -26,15 +26,15 @@ export function useServices(
 // çağrı tam kataloğu (200) 5 dk önbellekliyordu — yüklü tuzak. Picker'lar
 // ServicePicker (sunucu aramalı) kullanır; ad tamamlama useNameCompletion'da.
 
-export function useServiceMap(since: GoDuration, samples: number, diff?: string, topN = 0) {
+export function useServiceMap(since: GoDuration, samples: number, diff?: string, topN = 0, win?: { from: number; to: number }) {
   // `diff` (e.g. "24h", "1h") asks the backend to also return a
   // baseline-vs-current topology delta. Empty string / undefined
   // means "current snapshot only". Encoded as part of the
   // queryKey so different diff windows don't collide in the
   // React Query cache.
   return useQuery<ServiceMap>({
-    queryKey: keys.services.map(since, samples, diff, topN),
-    queryFn: ({ signal }) => api.serviceMap(since, samples, diff, topN, signal),
+    queryKey: keys.services.map(since, samples, diff, topN, win),
+    queryFn: ({ signal }) => api.serviceMap(since, samples, diff, topN, signal, win), // v0.10.2585 — özel aralık mutlak
     // v0.10.1430 — kendi 30 s poll'u yerine global tik: anahtar `since`
     // (GoDuration) olduğu için pencere kaydırmasıyla değişmez; LIVE_META
     // etiketi tik'te invalidate ettirir (useAutoRefresh.ts). Tek saat.

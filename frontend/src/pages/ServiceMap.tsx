@@ -112,8 +112,11 @@ export default function ServiceMapPage() {
   // ServiceBacktrace bu göçü v0.9.257'de yaptı (yorumu orada duruyor);
   // ServiceMap atlanmış.
   const since = rangeToSince(range).since;
+  // v0.10.2585 (Backtrace ile aynı sınıf) — özel aralık yalnız süreyle
+  // gidince sunucu "şimdiden geriye" okuyordu; mutlak pencere de gider.
+  const mapWin = useMemo(() => range.preset === 'custom' ? timeRangeToNs(range) : undefined, [range]);
 
-  const mapQ = useServiceMap(since, samples, diff || undefined, topN);
+  const mapQ = useServiceMap(since, samples, diff || undefined, topN, mapWin);
   // Single focus-commit path (v0.8.265, operator-reported "Focus
   // seçemiyorum"): state + ?focus= URL move together (replace:true)
   // so refresh / Copy link keep the selection — the v0.8.256
