@@ -30,12 +30,24 @@ func inboxOpenValues(q mcptools.InboxOpenQuery) url.Values {
 	return inboxOpenValuesFor(q, chstore.IncidentsEnabled())
 }
 
+// cosreInboxKinds — v0.10.2598: CoSRE "açık problemler" kümesi Problems
+// sayfasının varsayılanından AYRILDI. Sayfa tüm türleri varsayılan açtı
+// (operatör 2026-12-06); sohbetin "açık problemler" cevabı v0.10.2482'deki
+// gibi Problem (+ Incidents açıkken incident) okur — exception / anomali
+// satırları AllKinds ile gelir.
+func cosreInboxKinds(incidentsOn bool) []string {
+	if incidentsOn {
+		return []string{"problem", "incident"}
+	}
+	return []string{"problem"}
+}
+
 // inboxOpenValuesFor — SAF.
 func inboxOpenValuesFor(q mcptools.InboxOpenQuery, incidentsOn bool) url.Values {
 	v := url.Values{}
 	v.Set("status", "open")
 	if !q.AllKinds {
-		v.Set("kind", strings.Join(inboxKindsDefaultFor(incidentsOn), ","))
+		v.Set("kind", strings.Join(cosreInboxKinds(incidentsOn), ","))
 	}
 	limit := q.Limit
 	if limit <= 0 || limit > mcptools.InboxOpenScan {

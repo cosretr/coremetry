@@ -39,6 +39,8 @@ export function anomalyDetailHref(id: string): string {
 // yapışkan seçimi DİRİLTMEZ). status varsayılanı zaten open.
 // v0.10.1796 — Inbox tür varsayılanı artık problem+anomaly+incident (exception
 // kalabalığı); şerit exception'ları da sayar, link türleri de AÇIK yazar.
+// v0.10.2598 — Problems sayfası tüm türleri varsayılan açtı; şerit ve link
+// yalnız Problem (+ incident) sayar (açık konu), sayfa varsayılanından AYRI.
 // v0.10.2482 (DECISIONS 2026-11-27, "açık konu" sözleşmesi revizyonu) — şerit
 // ve link Problems listesinin / rozetinin varsayılan türlerini (pages/inbox/
 // inboxFilters KIND_DEFAULT / KIND_DEFAULT_RETIRED) sayar: anomali ve HTTP

@@ -47,11 +47,12 @@ function inboxScope(href: string, storedEnv: string | null, incidentsOn = true) 
 }
 
 // Şeridin isteği: api.inbox({ service, status: 'open', limit: 20, kind:
-// serviceStripKinds(incidentsOn) }) — v0.10.2482: Problems listesinin /
-// rozetinin varsayılan türleri; tüm öncelikler, env yok, varsayılan taban.
+// serviceStripKinds(incidentsOn) }) — v0.10.2482: "açık konu" = Problem
+// (+ incident); v0.10.2598'den beri Problems sayfasının varsayılanından AYRI
+// (sayfa tüm türleri açtı, şerit sayısı anomali / exception'la şişmez).
 const stripScope = (service: string, incidentsOn = true) => ({
   path: '/inbox', status: 'open', service,
-  prio: ['P1', 'P2', 'P3'], kind: [...(incidentsOn ? KIND_DEFAULT : KIND_DEFAULT_RETIRED)], env: '', q: '', since: '', minOcc: null,
+  prio: ['P1', 'P2', 'P3'], kind: serviceStripKinds(incidentsOn).split(','), env: '', q: '', since: '', minOcc: null,
 });
 
 describe('serviceInboxHref ↔ Inbox süzgeci gidiş-dönüşü', () => {
@@ -67,9 +68,10 @@ describe('serviceInboxHref ↔ Inbox süzgeci gidiş-dönüşü', () => {
     }
   });
 
-  it('v0.10.2482 — şeridin türleri Problems listesinin / rozetinin varsayılanı', () => {
-    expect(serviceStripKinds(true).split(',')).toEqual(KIND_DEFAULT);
-    expect(serviceStripKinds(false).split(',')).toEqual(KIND_DEFAULT_RETIRED);
+  it('v0.10.2598 — şerit yalnız Problem (+ incident) sayar; sayfa varsayılanının alt kümesi', () => {
+    expect(serviceStripKinds(true).split(',')).toEqual(['problem', 'incident']);
+    expect(serviceStripKinds(false).split(',')).toEqual(['problem']);
+    for (const k of serviceStripKinds(true).split(',')) expect(KIND_DEFAULT).toContain(k);
     expect(serviceSignalsHref('a b')).toBe('/inbox?tab=signals&service=a%20b');
   });
 
@@ -77,14 +79,14 @@ describe('serviceInboxHref ↔ Inbox süzgeci gidiş-dönüşü', () => {
     expect(serviceInboxHref('orders-api', false)).not.toContain('incident');
     expect(serviceInboxHref('orders-api', true)).toContain('incident');
     expect(inboxScope('/inbox?kind=incident', null, false).kind).toEqual(KIND_DEFAULT_RETIRED);
-    expect(KIND_DEFAULT_RETIRED).toEqual(['problem']); // v0.10.2479
+    expect(KIND_DEFAULT_RETIRED).toEqual(['problem', 'exception', 'httperror', 'anomaly']); // v0.10.2598
   });
 
   it('eski link (?service=&status=open) bu kapsamı VERMİYORDU — hata sınıfı pinli', () => {
     const old = `/inbox?service=orders-api&status=open`;
     const s = inboxScope(old, 'uat');
     expect(s.prio).toEqual(PRIO_DEFAULT); // v0.10.2196: varsayılan artık hepsi
-    expect(s.kind).toEqual(KIND_DEFAULT); // v0.10.1796: exception satırı düşer
+    expect(s.kind).toEqual(KIND_DEFAULT); // v0.10.2598: varsayılan tüm türler
     expect(s.env).toBe('uat');            // yapışkan env → servis elenir
   });
 

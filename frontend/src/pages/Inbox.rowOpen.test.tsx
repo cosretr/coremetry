@@ -342,33 +342,32 @@ describe('Problems varsayılan isteği', () => {
 // "Incidents" seçeneği yok.
 describe('Incidents emekliyken Problems türleri', () => {
   const last = () => m.calls[m.calls.length - 1];
-  it('parametresiz /inbox → kind=problem (v0.10.2479)', async () => {
+  it('parametresiz /inbox → tüm türler (v0.10.2598)', async () => {
     m.incidents = false;
     await mount('/inbox');
-    expect(last().kind).toBe('problem');
+    expect(last().kind).toBe('problem,exception,httperror,anomaly');
   });
   it('eski ?kind=incident linki hatasız varsayılana düşer', async () => {
     m.incidents = false;
     await mount('/inbox?kind=incident');
-    expect(last().kind).toBe('problem');
+    expect(last().kind).toBe('problem,exception,httperror,anomaly');
   });
-  it('açıkken varsayılan problem,incident (v0.10.2479)', async () => {
+  it('açıkken varsayılan tüm türler (v0.10.2598)', async () => {
     await mount('/inbox');
-    expect(last().kind).toBe('problem,incident');
+    expect(last().kind).toBe('problem,exception,httperror,anomaly,incident');
   });
 });
 
-// v0.10.2479 — operatör: "Çok fazla problem ürüyor, gerçek problemler olsun
-// isterim." Varsayılan yalnız Problem; gizlenen türler kaybolmaz: Tür
-// çipleri sunucunun sayılarıyla kalır (ör. "Anomalies 970") ve varsayılan
-// URL'e yazılmaz.
-describe('varsayılan yalnız Problem — gizli türler çipte görünür', () => {
+// v0.10.2598 — operatör: "Problems sayfasında tüm tipteki problemler
+// gözükmüyor" → varsayılan tüm türler (2479 geri alındı); varsayılan URL'e
+// yazılmaz, çipler sunucunun sayılarıyla kalır.
+describe('varsayılan tüm türler — çipler sayılarıyla', () => {
   it('parametresiz /inbox: URL temiz, anomali / HTTP hatası sayıları çipte', async () => {
     m.counts = { P1: 3, P2: 0, P3: 0, problem: 2, exception: 0, httperror: 41, anomaly: 970, incident: 1 };
     const el = await mount('/inbox');
     expect(loc(el)).toBe('/inbox');
     const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.startsWith('Tür:'));
-    expect(btn?.textContent).toContain('kapalı'); // gizlenen türler başlıkta söylenir
+    expect(btn?.textContent).toContain('tümü'); // hiçbir tür gizli değil
     act(() => { btn!.click(); });
     await settle();
     const txt = document.body.textContent ?? '';

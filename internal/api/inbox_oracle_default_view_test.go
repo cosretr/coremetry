@@ -71,11 +71,10 @@ func TestInboxDefaultViewKeepsOracleP1(t *testing.T) {
 	// türü için geri alındı: Exceptions varsayılanda kapalı. Oracle P1 yalnız
 	// "problem" kovasıyla (v0.10.1803) kalır; eşik altı Oracle grubu ve span
 	// exception'ı varsayılan görünümde YOK, Exceptions çipiyle gelir.
-	if _, ok := byID["exception:"+steady.Fingerprint]; ok {
-		t.Error("eşik altı Oracle grubu varsayılan görünümde olmamalı (exception kapalı)")
-	}
-	if _, ok := byID["exception:"+span.Fingerprint]; ok {
-		t.Error("span exception'ı varsayılan görünümde olmamalı (exception kapalı)")
+	// v0.10.2598 (operatör: tüm türler varsayılan açık) — exception yine
+	// varsayılanda: span exception'ı görünür.
+	if _, ok := byID["exception:"+span.Fingerprint]; !ok {
+		t.Error("span exception'ı varsayılan görünümde olmalı (tüm türler açık)")
 	}
 	// Exceptions çipi açıkken span P1 de görünür (kıyas), Oracle P1 tek kez.
 	q := inboxBadgeQuery("")

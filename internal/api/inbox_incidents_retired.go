@@ -16,7 +16,7 @@ package api
 var inboxKindsAllRetired = []string{"problem", "exception", "httperror", "anomaly"}
 
 // inboxKindsDefaultRetired — anahtar kapalıyken parametresiz açılış ve rozet.
-var inboxKindsDefaultRetired = []string{"problem"} // v0.10.2479: yalnız Problem (anomali / HTTP hatası çipte)
+var inboxKindsDefaultRetired = []string{"problem", "exception", "httperror", "anomaly"} // v0.10.2598 — operatör: tüm türler (2479 geri alındı)
 
 // inboxKindsAllFor — SAF: tür sözlüğü.
 func inboxKindsAllFor(incidentsOn bool) []string {

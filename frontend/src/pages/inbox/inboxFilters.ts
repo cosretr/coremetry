@@ -87,13 +87,15 @@ export const KIND_ALL: readonly InboxKind[] = ['problem', 'exception', 'httperro
 // yalnız Problem (+ incident). Anomali / HTTP hatası çipleri sayılarıyla
 // kalır, tek tıkla açılır; varsayılan URL'e yazılmaz. Sunucu ikizi
 // inbox.go inboxKindsDefault (rozet aynı kümeyi sayar).
-export const KIND_DEFAULT: readonly InboxKind[] = ['problem', 'incident'];
+// v0.10.2598 (operatör 2026-12-06: "Problems sayfasında tüm tipteki problemler
+// gözükmüyor" → tüm türler varsayılan açık; v0.10.2479 ve v0.10.2431 geri alındı).
+export const KIND_DEFAULT: readonly InboxKind[] = ['problem', 'exception', 'httperror', 'anomaly', 'incident'];
 // v0.10.1827 — Incidents emekliyken (kabuk bayrağı user.features.incidents
 // kapalı; operatör kararı 2026-11-05) `incident` türü sözlükten, çiplerden ve
 // varsayılandan çıkar; eski ?kind=incident linki codec'te varsayılana düşer.
 // Sunucu ikizi inbox_incidents_retired.go (rozet aynı kümeyi sayar).
 export const KIND_ALL_RETIRED: readonly InboxKind[] = ['problem', 'exception', 'httperror', 'anomaly'];
-export const KIND_DEFAULT_RETIRED: readonly InboxKind[] = ['problem']; // v0.10.2479
+export const KIND_DEFAULT_RETIRED: readonly InboxKind[] = ['problem', 'exception', 'httperror', 'anomaly']; // v0.10.2598 — tüm türler
 // v0.9.443 — 'httperror': error.type fallback'inin ürettiği çıplak
 // durum-kodu grupları ("404"). Varsayılan facet'te KAPALI (KIND_DEFAULT
 // değişmedi) — bankada beklenen istemci hataları triage'ı boğmasın;
