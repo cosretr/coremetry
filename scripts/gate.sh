@@ -60,7 +60,24 @@ gocheck() {
   # v0.10.2108 — adlı modelsiz CoSRE sözleşme alt kümesi, sonra GERİ KALANI
   # (check + rest = go test ./..., çift koşu yok; scripts/cosre-contracts.sh).
   step "cosre-contracts" f_gotest "$ROOT" scripts/cosre-contracts.sh check &&
-  step "go test"  f_gotest "$ROOT" scripts/cosre-contracts.sh rest
+  step "go test"  f_gotest "$ROOT" scripts/cosre-contracts.sh rest &&
+  chsmoke
+}
+# v0.10.2576 — CI'nın chsmoke seçimi (scripts/chsmoke.sh) atılabilir docker
+# CH'ye karşı. Yalnız taban etiketten beri ilgili yol değiştiyse koşar
+# (chstore/anomaly/logstore/config, migrations, go.mod, betik, ci.yml);
+# CHSMOKE=always zorlar, CHSMOKE=never atlar. Atlama ve docker yokluğu her
+# zaman AÇIK satırla yazılır — sessiz geçiş yok.
+chsmoke() {
+  local base
+  if [ "${CHSMOKE:-}" = never ]; then echo "chsmoke: koşmadı — CHSMOKE=never"; return 0; fi
+  if [ "${CHSMOKE:-}" != always ]; then
+    if ! base="$("$ROOT/scripts/chsmoke.sh" changed)"; then
+      echo "chsmoke: atlandı — $base etiketinden beri ilgili yol değişmedi (CHSMOKE=always zorlar)"; return 0
+    fi
+  fi
+  if ! docker info >/dev/null 2>&1; then echo "chsmoke: koşmadı — docker yok"; return 0; fi
+  step chsmoke f_gotest "$ROOT" "$ROOT/scripts/chsmoke.sh" local
 }
 
 case "${1:-all}" in

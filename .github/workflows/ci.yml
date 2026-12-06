@@ -172,10 +172,9 @@ jobs:
       - name: CH tip duman testi
         env:
           CH_SMOKE_ADDR: localhost:19000
-        run: |
-          go test -tags=chsmoke ./internal/chstore/ -run 'TestCHSmokeReads|TestAttachReopenedProblemSkipsResolvedIncident|TestAttachMatchesActiveLongRunningIncident|TestEnrichProblemsSeesPipelineDeployEvents|TestJoinOpenIncidentNeverCreates' -v
-          go test -tags=chsmoke ./internal/anomaly/ -run 'TestRootCauseDeployEvidenceSurvivesAge|TestRolloutCausesReadsConfiguredSource|TestTraceOpDwellQueryOnCH' -v
-          go test -tags=chsmoke ./internal/logstore/ -run 'TestCountPatternsPrevWindowBoundaries' -v
+        # v0.10.2576 — seçim scripts/chsmoke.sh'de tek yerde; yerel kapı
+        # (scripts/gate.sh) aynı listeyi atılabilir docker CH'ye karşı koşar.
+        run: scripts/chsmoke.sh run
 
       - name: ClickHouse durdur
         if: always()

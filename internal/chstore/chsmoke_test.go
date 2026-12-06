@@ -70,6 +70,7 @@ func smokeStore(t *testing.T) *Store {
 	if addr == "" {
 		t.Skip("CH_SMOKE_ADDR verilmedi — duman testi atlanıyor")
 	}
+	restoreCompilerGlobals(t)
 	st, err := New(config.CHConfig{
 		Addr:        addr,
 		Database:    "default",
@@ -79,6 +80,30 @@ func smokeStore(t *testing.T) *Store {
 		t.Fatalf("şema kurulamadı: %v", err)
 	}
 	return st
+}
+
+// restoreCompilerGlobals — v0.10.2576. New() boot problarının sonucunu
+// paket düzeyi atomiklere yayınlar (attr_kvh2 hash indeksi, `cluster` /
+// op_group / stmt_hash kolonları, terfi kolonu haritası). Süreçte tek Store
+// olan prod'da doğru; test ikilisinde ise smokeStore'dan SONRA koşan saf
+// SQL-şekli testleri (varsayılan durumu varsayar) kirlenmiş durumu görürdü.
+// Paket bütünü -tags chsmoke ile koşunca dört test bu yüzden düşüyordu
+// (TestFilterStaysOnArrayPathWhenNotProbed, TestSpansClusterFilterUsesDerive,
+// TestTraceExcludeSemanticsLiveEngine, TestChipsMoveToTraceLevelHavingWithSearch).
+// Duman testi bitince eski hâl geri yazılır.
+func restoreCompilerGlobals(t *testing.T) {
+	t.Helper()
+	idx := attrIndexMode.Load()
+	cluster, opGroup, stmtHash := clusterColReady.Load(), opGroupColReady.Load(), stmtHashColReady.Load()
+	promoted, facets := promotedColsPtr.Load(), facetPromotedPtr.Load()
+	t.Cleanup(func() {
+		attrIndexMode.Store(idx)
+		clusterColReady.Store(cluster)
+		opGroupColReady.Store(opGroup)
+		stmtHashColReady.Store(stmtHash)
+		promotedColsPtr.Store(promoted)
+		facetPromotedPtr.Store(facets)
+	})
 }
 
 // seedSmokeRows — TARAMA yollarını gerçekten çalıştırmak için tohum.
