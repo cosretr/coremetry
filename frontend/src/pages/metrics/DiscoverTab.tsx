@@ -114,8 +114,10 @@ export function DiscoverTab({ cluster, caps, canEdit }: DiscoverTabProps) {
   const source = caps?.source === 'clickhouse' ? 'ClickHouse' : 'VictoriaMetrics';
   const tq = topq.data && topq.data.supported ? (topq.data.queries.topByAvgDuration.length ? topq.data.queries.topByAvgDuration : topq.data.queries.topByCount) : [];
 
+  // v0.10.2589 (operator-reported) — gövde gri sayfa zemininde çıplak kalıyordu;
+  // Query sekmesindeki gibi beyaz kart yüzeyi (tab gövdesi beyaz yüzeyde kuralı).
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-3">
       <p className="text-sm">
         {stats ? (
           <>
@@ -157,6 +159,8 @@ export function DiscoverTab({ cluster, caps, canEdit }: DiscoverTabProps) {
             <span className="flex-1" />
             <span className="text-xs text-muted-foreground">{stats ? `Seri sayısına göre · ilk ${TOPN}` : `Ada göre · ilk ${TOPN}`}</span>
           </div>
+          {/* v0.10.2589 — dar ekranda sütunlar ızgara hücresini aşıp sağdaki etiket tablosunun üstüne biniyordu: kaydırma kabı. */}
+          <div className="min-w-0 overflow-x-auto">
           <DataTable<DiscoverMetricRow> storageKey="metrics-discover-metrics" columns={METRIC_COLS} rows={rows} ariaLabel="Metrikler, seri sayısına göre"
             getRowKey={r => r.name}
             getRowHref={r => `/metrics${openInExplorerSearch(sp, r)}`}
@@ -180,6 +184,7 @@ export function DiscoverTab({ cluster, caps, canEdit }: DiscoverTabProps) {
               }
               return null;
             }} />
+          </div>
         </div>
 
         <div className="flex min-w-0 flex-col gap-2">
