@@ -8,10 +8,11 @@ import { useConfirm } from '@/components/coremetry/Confirm';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { api } from '@/lib/api';
 import type { NotifyPolicy, NotifyReplayFamily, NotifyReplayReport, NotifyDigestItem } from '@/lib/types';
-import { enforceReadiness, holdLabel, openHoldSummary, parseDigestTimes, questionUrlError, reductionPct } from '@/lib/notifyPolicyForm';
+import { burnDefaultSummary, enforceReadiness, holdLabel, openHoldSummary, parseDigestTimes, questionUrlError, reductionPct } from '@/lib/notifyPolicyForm';
 import { tsCompact } from '@/lib/utils';
 import { FlashBox, SettingsSection, humanize, useSettingsLoad, SettingsLoadError } from './shared';
 import { ProblemGraphMergeSection } from './ProblemGraphMergeSection';
+import { SLODefaultSection } from './SLODefaultSection';
 
 // ── Bildirim politikası (v0.10.1533, Problem standardı R5) ──────────────────
 // Operatör kararları D2–D10 (docs/DECISIONS.md "Problem standardı + triage +
@@ -226,6 +227,9 @@ export function NotifyPolicyTab() {
       {/* v0.10.2473 — liste birleştirmesinin görünüm kipi (bildirimi değiştirmez; ayrı kayıt). */}
       <ProblemGraphMergeSection />
 
+      {/* v0.10.2579 — SLO'suz servisler için varsayılan SLO; yalnız replay gölgesi. */}
+      <SLODefaultSection />
+
       <SettingsSection title="Replay — son 14 gün"
         description="Geçmiş bildirimler yeni barla yeniden oynatılır: aile başına bugün giden ve yeni barla gidecek açılışlar, tutma nedenleri ve recall (D8).">
         <div className={`mb-2.5 ${ACTIONS}`}>
@@ -271,6 +275,11 @@ export function NotifyPolicyTab() {
                     ))}
                   </ul>
                 )}
+              </div>
+            )}
+            {replay.burnDefault && (
+              <div className="mt-2.5 text-[length:var(--fs-sm)] text-(--text)" data-testid="replay-burn-default">
+                {burnDefaultSummary(replay.burnDefault, replay.days)}
               </div>
             )}
             {replay.notes.length > 0 && <div className="field-hint">{replay.notes.join(' · ')}</div>}

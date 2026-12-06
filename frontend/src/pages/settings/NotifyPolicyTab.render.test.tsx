@@ -22,6 +22,8 @@ vi.mock('@/lib/api', () => ({
     notifyPolicyReplay: async () => null,
     problemGraphMerge: async () => ({ mode: 'on' }), // v0.10.2473 — aynı sekmedeki birleştirme kipi
     putProblemGraphMerge: async (mode: string) => ({ mode }),
+    sloDefault: async () => ({ mode: 'off', availabilityTarget: 0.995, latencyTarget: 0.99, latencyBaselineFactor: 2 }), // v0.10.2579 — varsayılan SLO bölümü
+    putSLODefault: async (b: unknown) => b,
   },
 }));
 

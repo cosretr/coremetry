@@ -359,6 +359,9 @@ type NotifyReplayReport struct {
 	// Resolved — v0.10.2578 ÇÖZÜLDÜ kuralının ölçümü (notify_resolved.go;
 	// okuma anında, problems + gerçek gönderimlerden).
 	Resolved NotifyReplayResolved `json:"resolved"`
+	// BurnDefault — v0.10.2579: SLO'suz servislerde VARSAYILAN hedefle burn
+	// ölçütünün gölgesi (slo_default.go). Kip off ise yok.
+	BurnDefault *NotifyReplayBurnDefault `json:"burnDefault,omitempty"`
 }
 
 // NotifyReplayOpenHoldDrop — bekletmenin düşüreceği bir açılış bildirimi.

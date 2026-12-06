@@ -2,7 +2,8 @@
 // ekranının SAF yardımcıları: enforce'a geçiş kapısının metni (D8: 7 günlük
 // gölge + "Gerçek problem" işaretleri ve onaylı vakalarda %100 recall), tutma
 // kodlarının Türkçe adları ve özet saatlerinin doğrulaması.
-import type { NotifyReplayOpenHold, NotifyReplayReport } from './types';
+import type { NotifyReplayBurnDefault, NotifyReplayOpenHold, NotifyReplayReport } from './types';
+import { percent } from './format/percent';
 
 /** Tutma kodu → okunur ad (Go chstore NotifyHold*; gate:Gx dahil). */
 export function holdLabel(code: string): string {
@@ -71,6 +72,24 @@ export function openHoldSummary(oh: NotifyReplayOpenHold | null | undefined, day
     `sonra 24 sa içinde yeniden açılan ${oh.reopened}`,
     `yükselen ${oh.escalated}`,
     `“Gerçek problem” / onaylı vaka ${oh.real}`,
+  ];
+  return parts.join(' · ');
+}
+
+/** v0.10.2579 — varsayılan SLO burn gölgesinin tek satırlık özeti. Kaynak
+ *  her zaman "varsayılan" yazılır (açık SLO'lu servisler sayılmaz). */
+export function burnDefaultSummary(b: NotifyReplayBurnDefault | null | undefined, days: number): string {
+  if (!b) return '';
+  const target = `${b.sloSource} SLO ${percent(b.availabilityTarget, 'tr', { from: 'ratio' })} / ${b.windowDays} gün`;
+  if (!b.evaluated) return `Burn ölçütü (${target}): hesaplanamadı${b.error ? ` — ${b.error}` : ''}.`;
+  const prios = Object.entries(b.fewerByPriority ?? {}).sort((x, y) => x[0].localeCompare(y[0])).map(([p, n]) => `${p} ${n}`);
+  const parts = [
+    `Burn ölçütü (${target}, gölge): son ${days} günde SLO’suz ${b.servicesMeasured} serviste ${b.episodes} ihlal bölümü`,
+    `tetikleyici olsaydı +${b.extra} bildirim (bugün gitmeyen bölüm)`,
+    `kapı olsaydı −${b.fewer} / ${b.sentMeasured} bildirim${prios.length ? ` (${prios.join(' · ')})` : ''}`,
+    `ölçülemeyen ${b.sentUnmeasured}`,
+    `kendi SLO’su olan ${b.servicesExplicit} servis dışarıda`,
+    ...(b.truncated ? ['okuma tavana dayandı'] : []),
   ];
   return parts.join(' · ');
 }

@@ -13631,6 +13631,28 @@ export interface NotifyReplayReport {
   truncated: { problems: boolean; sends: boolean; traffic: boolean };
   notes: string[];
   openHold?: NotifyReplayOpenHold;
+  /** v0.10.2579 — SLO'suz servislerde VARSAYILAN hedefle burn ölçütü gölgesi; kip off ise yok. */
+  burnDefault?: NotifyReplayBurnDefault;
+}
+export interface NotifyReplayBurnEpisode {
+  service: string; severity: string; startedAt: number; endedAt: number; hours: number;
+  fastRate: number; sloSource: string; notified: boolean;
+}
+export interface NotifyReplayBurnDefault {
+  sloSource: string; mode: SLODefaultSetting['mode']; availabilityTarget: number; windowDays: number;
+  evaluated: boolean; error?: string; servicesMeasured: number; servicesExplicit: number;
+  breachHours: number; episodes: number; episodesBySeverity: Record<string, number>; extra: number;
+  sentMeasured: number; fewer: number; fewerByPriority: Record<string, number>;
+  sentUnmeasured: number; sentExplicit: number; truncated: boolean; list: NotifyReplayBurnEpisode[];
+}
+/** v0.10.2579 — GET/PUT /api/admin/slo-default (yalnız gölge). */
+export interface SLODefaultSetting {
+  mode: 'off' | 'shadow';
+  availabilityTarget: number;
+  latencyTarget: number;
+  latencyBaselineFactor: number;
+  updatedBy?: string;
+  updatedAt?: number;
 }
 export interface NotifyDigestItem {
   signature: string; problemId: string; service: string; severity: string; priority: string; kind: string;

@@ -40,17 +40,27 @@ func TestNotifyReplayDaysAndKey(t *testing.T) {
 	}
 	now := time.Date(2026, 10, 24, 10, 15, 0, 0, time.UTC)
 	pol := chstore.DefaultNotifyPolicy()
-	k := notifyReplayKey(14, pol, now)
-	if k != notifyReplayKey(14, pol, now.Add(20*time.Minute)) {
+	k := notifyReplayKey(14, pol, chstore.DefaultSLODefault(), now)
+	if k != notifyReplayKey(14, pol, chstore.DefaultSLODefault(), now.Add(20*time.Minute)) {
 		t.Error("aynı saat kovası aynı anahtar")
 	}
-	if k == notifyReplayKey(7, pol, now) || k == notifyReplayKey(14, pol, now.Add(time.Hour)) {
+	if k == notifyReplayKey(7, pol, chstore.DefaultSLODefault(), now) || k == notifyReplayKey(14, pol, chstore.DefaultSLODefault(), now.Add(time.Hour)) {
 		t.Error("gün / saat anahtarı ayırmalı")
 	}
 	p2 := pol
 	p2.P3 = chstore.NotifyP3Off
-	if k == notifyReplayKey(14, p2, now) {
+	if k == notifyReplayKey(14, p2, chstore.DefaultSLODefault(), now) {
 		t.Error("politika değişimi anahtarı ayırmalı")
+	}
+	sd := chstore.DefaultSLODefault()
+	sd.AvailabilityTarget = 0.999
+	if k == notifyReplayKey(14, pol, sd, now) {
+		t.Error("varsayılan SLO hedefi anahtarı ayırmalı (v0.10.2579)")
+	}
+	sd2 := chstore.DefaultSLODefault()
+	sd2.UpdatedBy, sd2.UpdatedAt = "a", 1
+	if k != notifyReplayKey(14, pol, sd2, now) {
+		t.Error("güncelleyen / zaman anahtara girmemeli")
 	}
 }
 
@@ -154,5 +164,18 @@ func TestNotifyPolicyPutOpenHold(t *testing.T) {
 	}
 	if src := readAPISourceNoComments(t, "notify_policy.go"); !strings.Contains(src, `"openHold":%q,"openHoldSec":%d`) {
 		t.Fatal("audit açılış bekletmesi alanlarını taşımıyor")
+	}
+}
+
+func TestDecodeSLODefaultPut(t *testing.T) {
+	stored := chstore.DefaultSLODefault()
+	got, err := decodeSLODefaultPut(stored, []byte(`{"availabilityTarget":0.999}`))
+	if err != nil || got.AvailabilityTarget != 0.999 || got.Mode != chstore.SLODefaultShadow || got.LatencyBaselineFactor != 2 {
+		t.Fatalf("eksik alan kayıtlıyı korumalı: %+v %v", got, err)
+	}
+	for _, bad := range []string{`{"mode":"enforce"}`, `{"availabilityTarget":1}`, `{"latencyBaselineFactor":0}`, `{`} {
+		if _, err := decodeSLODefaultPut(stored, []byte(bad)); err == nil {
+			t.Errorf("%s reddedilmeli", bad)
+		}
 	}
 }

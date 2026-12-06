@@ -3110,6 +3110,12 @@ export const api = {
   notifyPolicyReplay: (days: number, signal?: AbortSignal) =>
     get<import('./types').NotifyReplayReport>(`/api/admin/notify-policy/replay?days=${days}`, signal),
   notifyDigest: () => get<{ items: import('./types').NotifyDigestItem[]; lastSlot: string }>('/api/admin/notify-digest'),
+  // v0.10.2579 — SLO'suz servisler için varsayılan SLO (yalnız replay gölgesi, admin).
+  sloDefault: () => get<import('./types').SLODefaultSetting>('/api/admin/slo-default'),
+  putSLODefault: (body: Partial<import('./types').SLODefaultSetting>) =>
+    request<import('./types').SLODefaultSetting>('/api/admin/slo-default', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
   // v0.10.2473 — servisler arası Problem birleştirmesinin görünüm kipi (admin).
   problemGraphMerge: () => get<import('./types').ProblemGraphMergeSetting>('/api/admin/problem-graph-merge'),
   putProblemGraphMerge: (mode: import('./types').ProblemGraphMergeSetting['mode']) =>

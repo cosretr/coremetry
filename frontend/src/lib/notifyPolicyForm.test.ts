@@ -1,6 +1,6 @@
 // v0.10.1533 (Problem standardı R5) — bildirim politikası ekranının saf çekirdeği.
 import { describe, it, expect } from 'vitest';
-import { holdLabel, enforceReadiness, parseDigestTimes, reductionPct, questionUrlError, openHoldSummary } from './notifyPolicyForm';
+import { holdLabel, enforceReadiness, parseDigestTimes, reductionPct, questionUrlError, openHoldSummary, burnDefaultSummary } from './notifyPolicyForm';
 import type { NotifyReplayReport } from './types';
 
 const rep = (checked: number, held: number) => ({ recall: { checked, held, pass: held === 0, cases: [], outOfFunnel: 0, notFound: 0 } }) as unknown as NotifyReplayReport;
@@ -58,5 +58,25 @@ describe('openHoldSummary', () => {
     expect(openHoldSummary(undefined, 14)).toBe('');
     expect(openHoldSummary({ mode: 'off', holdSec: 0, eligible: 0, wouldDrop: 0, byPriority: {}, byFamily: {}, p1Exempt: 0, reopened: 0, escalated: 0, real: 0, drops: [] }, 14))
       .toContain('0');
+  });
+});
+
+describe('burnDefaultSummary (v0.10.2579)', () => {
+  const base = {
+    sloSource: 'varsayılan', mode: 'shadow' as const, availabilityTarget: 0.995, windowDays: 30, evaluated: true,
+    servicesMeasured: 12, servicesExplicit: 3, breachHours: 9, episodes: 4, episodesBySeverity: { critical: 1, warning: 3 },
+    extra: 2, sentMeasured: 20, fewer: 15, fewerByPriority: { P2: 10, P1: 5 }, sentUnmeasured: 6, sentExplicit: 1,
+    truncated: false, list: [],
+  };
+  it('kaynağı "varsayılan" yazar; fazla / eksik sayıları', () => {
+    const txt = burnDefaultSummary(base, 14);
+    expect(txt).toContain('varsayılan SLO %99,5 / 30 gün');
+    expect(txt).toContain('+2 bildirim');
+    expect(txt).toContain('−15 / 20 bildirim (P1 5 · P2 10)');
+    expect(txt).toContain('kendi SLO’su olan 3 servis dışarıda');
+  });
+  it('hesaplanamadı / yok', () => {
+    expect(burnDefaultSummary({ ...base, evaluated: false, error: 'x' }, 14)).toContain('hesaplanamadı — x');
+    expect(burnDefaultSummary(undefined, 14)).toBe('');
   });
 });

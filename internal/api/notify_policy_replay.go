@@ -32,6 +32,7 @@ import (
 	"hash/fnv"
 	"log"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -60,10 +61,16 @@ func notifyReplayDays(q string) int {
 
 // notifyReplayKey — SAF: önbellek anahtarı (gün + politika parmak izi +
 // saat kovası).
-func notifyReplayKey(days int, pol chstore.NotifyPolicy, now time.Time) string {
+func notifyReplayKey(days int, pol chstore.NotifyPolicy, sd chstore.SLODefault, now time.Time) string {
 	raw, _ := json.Marshal(chstore.NormalizeNotifyPolicy(pol))
 	h := fnv.New64a()
 	_, _ = h.Write(raw)
+	// v0.10.2579 — varsayılan SLO ayarı da girdi (hedef / kip değişince eski
+	// gölge sayısı servis edilmesin); güncelleyen / zaman parmak izine girmez.
+	sd = chstore.NormalizeSLODefault(sd)
+	sd.UpdatedBy, sd.UpdatedAt = "", 0
+	raw2, _ := json.Marshal(sd)
+	_, _ = h.Write(raw2)
 	return fmt.Sprintf("notify-policy:replay:d=%d:pol=%x:h=%d", days, h.Sum64(), now.Unix()/3600)
 }
 
@@ -71,13 +78,28 @@ func (s *Server) getNotifyPolicyReplay(w http.ResponseWriter, r *http.Request) {
 	days := notifyReplayDays(r.URL.Query().Get("days"))
 	pol := chstore.CurrentNotifyPolicy()
 	now := time.Now()
-	s.serveCached(w, r, notifyReplayKey(days, pol, now), 5*time.Minute, func(ctx context.Context) (any, error) {
-		return s.computeNotifyReplay(ctx, days, pol, now)
+	sd, sdErr := s.store.ReadSLODefault(r.Context())
+	if sdErr != nil {
+		sd = chstore.DefaultSLODefault()
+	}
+	s.serveCached(w, r, notifyReplayKey(days, pol, sd, now), 5*time.Minute, func(ctx context.Context) (any, error) {
+		rep, err := s.computeNotifyReplay(ctx, days, pol, now)
+		if err != nil {
+			return nil, err
+		}
+		rep.BurnDefault = s.computeSLODefaultBurn(ctx, days, sd, sdErr, rep.Inputs, now)
+		return rep.NotifyReplayReport, nil
 	})
 }
 
+// notifyReplayResult — rapor + gölge hesapların yeniden kullandığı girdi.
+type notifyReplayResult struct {
+	chstore.NotifyReplayReport
+	Inputs chstore.NotifyReplayInput
+}
+
 // computeNotifyReplay — okumalar (her biri sınırlı) + SAF birleştirme.
-func (s *Server) computeNotifyReplay(ctx context.Context, days int, pol chstore.NotifyPolicy, now time.Time) (any, error) {
+func (s *Server) computeNotifyReplay(ctx context.Context, days int, pol chstore.NotifyPolicy, now time.Time) (*notifyReplayResult, error) {
 	to := now
 	from := now.Add(-time.Duration(days) * 24 * time.Hour)
 	in := chstore.NotifyReplayInput{From: from, To: to, Policy: pol,
@@ -177,5 +199,46 @@ func (s *Server) computeNotifyReplay(ctx context.Context, days int, pol chstore.
 			in.Groups = groups
 		}
 	}
-	return chstore.FoldNotifyReplay(in), nil
+	return &notifyReplayResult{NotifyReplayReport: chstore.FoldNotifyReplay(in), Inputs: in}, nil
+}
+
+// computeSLODefaultBurn — v0.10.2579: varsayılan SLO gölgesi. Kip off → nil
+// (bölüm yok). Okuma hatası replay'i düşürmez: bölüm Evaluated=false + hata.
+// Açık SLO'lu servisler sorguda dışlanır (kendi hedefleri kendi yolunda).
+func (s *Server) computeSLODefaultBurn(ctx context.Context, days int, sd chstore.SLODefault, sdErr error, in chstore.NotifyReplayInput, now time.Time) *chstore.NotifyReplayBurnDefault {
+	if sdErr == nil && sd.Mode == chstore.SLODefaultOff {
+		return nil
+	}
+	fail := func(err error) *chstore.NotifyReplayBurnDefault {
+		out := chstore.NewSLODefaultBurnReport(sd)
+		out.Error = err.Error()
+		log.Printf("[notify-replay] varsayılan SLO gölgesi: %v", err)
+		return &out
+	}
+	if sdErr != nil {
+		return fail(sdErr)
+	}
+	slos, err := s.store.ListSLOs(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	explicit := map[string]bool{}
+	for _, o := range slos {
+		if o.Service != "" {
+			explicit[o.Service] = true
+		}
+	}
+	names := make([]string, 0, len(explicit))
+	for n := range explicit {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	from := now.Add(-time.Duration(days) * 24 * time.Hour)
+	hours, measured, trunc, err := s.store.SLODefaultBurnHours(ctx, from, now, names, sd.AvailabilityTarget)
+	if err != nil {
+		return fail(err)
+	}
+	out := chstore.FoldSLODefaultBurn(chstore.SLODefaultBurnInput{From: from, To: now, Setting: sd,
+		Hours: hours, Measured: measured, Explicit: explicit, Problems: in.Problems, Sends: in.Sends, Truncated: trunc})
+	return &out
 }
