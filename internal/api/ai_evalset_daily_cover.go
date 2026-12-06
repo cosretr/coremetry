@@ -3,8 +3,9 @@ package api
 // ai_evalset_daily_cover.go — v0.10.2533 (docs/cosre/chat-improvement-audit.md
 // dilim 2, operatör kararı 2: her gece): günlük koşu bugünün varsayılan
 // yolunu da kapsar. Gömülü küme artık detay sorularını taşır (detail/slots.json,
-// ChatDetail yüzeyi, 57 ajan vakası: chat_slots_test.go yuva tablosunun 33
-// araç sorusu + dilim 8 bağlam satırlarından 15'i (detail-c-) + v0.10.2531
+// ChatDetail yüzeyi, 64 ajan vakası: chat_slots_test.go yuva tablosunun 33
+// araç sorusu + dilim 8 bağlam satırlarının 22'si (detail-c-; v0.10.2582'ten
+// beri saate bağlı 7 tarih satırı sabit saatle, evalCase.Clock) + v0.10.2531
 // argümanlarının 9 vakası; "Tümü"de ve tek başına seçilebilir). Gömülü kümenin ve kabul edilmiş adayların ARDINA iki küme:
 //
 //   - döngü-önce ölçüm seti (conversation/loopfirst.json, 30 konuşma);
@@ -25,6 +26,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -85,6 +87,8 @@ func evalArgValue(v any) string {
 		return ""
 	case string:
 		return strings.TrimSpace(x)
+	case float64: // v0.10.2582 — JSON sayısı: milisaniye zaman damgası üstel yazılmaz
+		return strconv.FormatFloat(x, 'f', -1, 64)
 	default:
 		return strings.TrimSpace(fmt.Sprint(x))
 	}

@@ -149,6 +149,12 @@ type evalCase struct {
 	// Page — v0.10.2533 (yalnız ajan kipi): vakanın ekran bağlamı (pod
 	// sayfası vb.); canlı istekteki context.page'in aynısı.
 	Page *agentctx.PageContext `json:"page,omitempty"`
+	// Clock — v0.10.2582 (yalnız ajan kipi): vakanın sabit "şimdi"si
+	// (RFC 3339). Doluysa koşucu bu saati sohbet yoluna (göreli tarih
+	// çözücüsü, çıpa, ekran kapsamı; chat_eval_clock.go) ve saat dilimini
+	// (evalConvTZ) isteğe koyar; göreli tarih vakasının beklenen argümanı
+	// koşu saatinden bağımsız olur. Boşsa canlı saat.
+	Clock string `json:"clock,omitempty"`
 	// UserTeam — CoSRE v2 araç seti dilim 2 (yalnız ajan kipi): fikstür
 	// users.team. Doluysa vaka v2 döngüsünden koşar ve kullanıcı kapsamı bu
 	// takımdan çözülür (chatEvalMode.UserTeam).

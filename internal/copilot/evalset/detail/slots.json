@@ -1190,6 +1190,197 @@
       }
     },
     {
+      "id": "detail-c-dun-gece",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "user": "dün gece kasa-api'de hata var mıydı",
+      "clock": "2026-12-03T15:30:00+03:00",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces"
+            ],
+            "args": {
+              "from_ms": "1796238000000",
+              "to_ms": "1796266800000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-bu-sabah",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "user": "bu sabah sepet-svc yavaş mıydı",
+      "clock": "2026-12-03T15:30:00+03:00",
+      "expect": {
+        "anyOfTools": [
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "window": "6h"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-son-2-saat",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "odeme-gw",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "user": "odeme-gw son 2 saatte ne oldu",
+      "clock": "2026-12-03T15:30:00+03:00",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "from_ms": "1796293800000",
+              "to_ms": "1796301000000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-saat-14-16",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "user": "saat 14 ile 16 arası kasa-api",
+      "clock": "2026-12-03T15:30:00+03:00",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "from_ms": "1796295600000",
+              "to_ms": "1796301000000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-gecen-hafta-deploy",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "user": "geçen hafta sepet-svc'de deploy var mıydı",
+      "clock": "2026-12-03T15:30:00+03:00",
+      "expect": {
+        "expectedTools": [
+          "list_deployments"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "list_deployments"
+            ],
+            "args": {
+              "range_s": "604800"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-hafta-sonu",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "kasa-api",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "user": "hafta sonu kasa-api'de bir şey oldu mu",
+      "clock": "2026-12-03T15:30:00+03:00",
+      "expect": {
+        "anyOfTools": [
+          "query_logs",
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_logs",
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "from_ms": "1795813200000",
+              "to_ms": "1795986000000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-c-gecen-hafta-sonu",
+      "surface": "ChatDetail",
+      "mode": "agent",
+      "bindService": "sepet-svc",
+      "why": "v0.10.2582 — chat_slots_test.go göreli tarih satırı, saate bağlı pencere: vaka sabit saatle (clock, perşembe 03.12.2026 15:30, Europe/Istanbul) koşar; çözücü, çıpa ve ekran kapsamı bu saati okur (chat_eval_clock.go). Beklenen argüman o saatte sunucunun doldurduğu pencere (enum dışı → mutlak from_ms / to_ms); TestEvalClockedDetailArgsPinned aynı saatle yeniden hesaplar.",
+      "user": "geçen hafta sonu sepet-svc trafiği",
+      "clock": "2026-12-03T15:30:00+03:00",
+      "expect": {
+        "anyOfTools": [
+          "query_traces",
+          "query_metrics"
+        ],
+        "expectArgs": [
+          {
+            "tools": [
+              "query_traces",
+              "query_metrics"
+            ],
+            "args": {
+              "from_ms": "1795813200000",
+              "to_ms": "1795986000000"
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "detail-c-pod-ne-oluyor",
       "surface": "ChatDetail",
       "mode": "agent",

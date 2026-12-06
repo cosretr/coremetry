@@ -9865,6 +9865,8 @@ export interface CosreConversationSettings {
   linkCheck?: 'off' | 'on';
   /** v0.10.2540 — kod inceleme teklifi (api chat_code_offer.go); yok = on. */
   codeOffer?: 'off' | 'on';
+  /** v0.10.2564 — ayrıntı devri (api chat_detail_route.go); yok = on. Ekranda v0.10.2582'ten beri. */
+  detailRoute?: 'off' | 'on';
   updatedBy?: string;
   updatedAt?: string;
 }

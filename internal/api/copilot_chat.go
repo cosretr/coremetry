@@ -523,7 +523,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// sıfır değer, hiçbir okuma yok, akış aynen. Derin, kod turu, yapışkan kod,
 	// panel takibi, yapısal açıklama ve onay / çip / yönlendirme devamı kipe girmez.
 	lf := s.chatLoopFirstTurn(ctx, c, evm, dm.On || ct.On || codeSticky || apCont.on || codeTurnPanelContext(req) || req.Context.ExplainAsk != nil)
-	anchorTo, anchored := chatAnchorTime(req.Context.ToMs, time.Now())
+	anchorTo, anchored := chatAnchorTime(req.Context.ToMs, chatClockNow(ctx, time.Now))                                     // v0.10.2582 — değerlendirme saati
 	ctx = withComplexityTurn(ctx)                                                                                           // v0.10.2480 (H) — niyet sınıflandırıcısı karmaşıklığı buraya yazar (chat_complexity.go)
 	xch.verify.addWindow(anchorTo.Add(-time.Duration(req.Context.RangeS)*time.Second), anchorTo, int64(req.Context.RangeS)) // v0.10.2327
 	// v0.10.2361 — S4: açık araştırma ipucu guided orta kademeleri atlar (chat_investigate.go)
@@ -539,7 +539,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if !lf.On && chatDetailRouteOn(ctx) {
 		dt := buildDetailTurn(detailTurnInput{Question: lastUserText(req.Messages),
 			Services: s.guidedServiceNames(ctx), StatePod: stt.turnPod(), Page: req.Context.Page, Pinned: req.Context.PinnedPage,
-			Anchored: anchored, Now: time.Now(), Loc: chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin)})
+			Anchored: anchored, Now: chatClockNow(ctx, time.Now), Loc: chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin)})
 		ctx = withDetailTurn(ctx, &dt)
 	}
 	if anchored {
@@ -1849,7 +1849,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		// v0.10.2493 — C6: salt-okur yerli çağrılar eşzamanlı başlar; nil → sıralı (bugünkü yol).
 		pt := ptools.start(mcptools.WithEvidenceScale(ctx, toolEvidenceScale(v2Plan, evScale)), parallelTurnIn{Run: run, Exec: exec,
 			ArgsOf: func(tc copilot.ToolCall) (json.RawMessage, mcptools.ScopeApplied) {
-				return loopToolArgs(tc, toolSchemas, toolScope, v2LoopPlanFrom(ctx), time.Now())
+				return loopToolArgs(tc, toolSchemas, toolScope, v2LoopPlanFrom(ctx), chatClockNow(ctx, time.Now))
 			},
 			Served: func(n string, a []byte) bool { _, ok := prRec.serve(n, a, time.Now()); return ok }, Blocked: apPending != nil || parallelBlockedByScope(v2LoopPlanFrom(ctx))})
 		for k, tc := range run {
@@ -1897,7 +1897,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// başarısız denemeler dâhil — o ayrı bir soru.
 			// v0.10.1274 — ekran kapsamı argümana (deterministik); çip GERÇEKTEN
 			// çalışan argümanı gösterir, tekrar muhafızı da onu anahtarlar.
-			cargs, scopeApplied := applyScreenContext(tc.Name, tc.Input, toolSchemas[tc.Name], toolScope, time.Now())
+			cargs, scopeApplied := applyScreenContext(tc.Name, tc.Input, toolSchemas[tc.Name], toolScope, chatClockNow(ctx, time.Now))
 			if v2p := v2LoopPlanFrom(ctx); v2p != nil {
 				cargs, _ = applyUserScope(tc.Name, cargs, toolSchemas[tc.Name], v2p.Scope) // araç seti dilim 2
 			}

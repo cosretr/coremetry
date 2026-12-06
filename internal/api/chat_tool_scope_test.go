@@ -329,7 +329,7 @@ func TestChatWiresToolScreenScope(t *testing.T) {
 	for _, must := range []string{
 		"toolSchemas[t.Name] = t.InputSchema",
 		"toolScope := buildToolScreenScope(screenCtx, pageCtx, pinnedCtx, scopeTrace, lastUserText(req.Messages))",
-		"cargs, scopeApplied := applyScreenContext(tc.Name, tc.Input, toolSchemas[tc.Name], toolScope, time.Now())",
+		"cargs, scopeApplied := applyScreenContext(tc.Name, tc.Input, toolSchemas[tc.Name], toolScope, chatClockNow(ctx, time.Now))", // v0.10.2582 — eval saati
 		"oc = exec.Call(ctx, tc.Name, cargs)", // v0.10.2355 — S1 kapsam kararından sonra (chat_scope_decision.go)
 		`stepEv["ctxApplied"] = scopeApplied`,
 		"annotateEnvBlind(tr.Content, scopeApplied.EnvNotApplied, scopeApplied.ScreenEnv)",

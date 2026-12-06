@@ -148,7 +148,8 @@ func evalDetailPodKnown(p string) bool {
 // 57 (yuva tablosunun 33 araç sorusu + 15 dilim 8 satırı + 9 argüman vakası,
 // gömülü kümede ChatDetail). Günlük koşuya eklenen toplam 114 vaka (86 + 27 +
 // 57 = 170 tur); v0.10.2553 + 10 çekimserlik konuşması (tek tur) → 124 vaka /
-// 180 tur.
+// 180 tur. v0.10.2582: saate bağlı 7 tarih satırı sabit saatle (clock) girer →
+// detay 64, dilim 8 satırlarının 22'si de kümede; 131 vaka / 187 tur.
 func TestEvalDailyCoverCountsPinned(t *testing.T) {
 	cover, err := evalDailyCoverCases()
 	if err != nil {
@@ -168,9 +169,9 @@ func TestEvalDailyCoverCountsPinned(t *testing.T) {
 			ctx++
 		}
 	}
-	// Dilim 8: 22 satırdan 15'i (7 göreli tarih + 8 sorudan pod); dışarıda
-	// kalan 7 tarih satırının argümanı çalıştırma saatine bağlı.
-	if len(detailCases) != 57 || extra != 9 || ctx != 15 || len(slotContextCases()) != 22 ||
+	// Dilim 8: 22 satırın 22'si (7 göreli tarih + 8 sorudan pod + v0.10.2582
+	// sabit saatle koşan 7 saate bağlı tarih satırı; chat_eval_clock.go).
+	if len(detailCases) != 64 || extra != 9 || ctx != 22 || len(slotContextCases()) != 22 ||
 		len(detailCases)-extra-ctx != len(slotToolCases()) {
 		t.Fatalf("detay kümesi pinden kaydı: %d vaka, %d ek, %d dilim 8 (yuva tablosu %d)", len(detailCases), extra, ctx, len(slotToolCases()))
 	}
@@ -440,9 +441,9 @@ func TestEvalDailyDryRunCalls(t *testing.T) {
 	bc, bt, bd := measure(false)
 	ac, at, ad := measure(true)
 	t.Logf("kuru koşu model çağrısı: önce %d (vaka %d/%d) · sonra %d (vaka %d/%d) · ek %d", bc, bd, bt, ac, ad, at, ac-bc)
-	// Araçsız sahte modelde ek yük tur başına bir çağrı: 86 konuşma turu + 27 + 57;
+	// Araçsız sahte modelde ek yük tur başına bir çağrı: 86 konuşma turu + 27 + 64;
 	// v0.10.2553 + 10 çekimserlik turu.
-	if at != bt+124 || ac-bc != 180 {
-		t.Fatalf("+124 vaka ve +180 çağrı bekleniyordu: vaka %d→%d, çağrı %d→%d", bt, at, bc, ac)
+	if at != bt+131 || ac-bc != 187 {
+		t.Fatalf("+131 vaka ve +187 çağrı bekleniyordu: vaka %d→%d, çağrı %d→%d", bt, at, bc, ac)
 	}
 }

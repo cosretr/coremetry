@@ -157,7 +157,7 @@ const LOOP_SWITCH_DEFAULT_ON: ReadonlySet<LoopSwitch> = new Set(
 
 // v0.10.2535 (chat-improvement dilim 10) — off | on alanları; sunucu varsayılanı on (alan yok = on).
 // Kısa etiket, açıklama ipucu balonunda. Yönetim ekranı (çevrilmez).
-type OnOffField = 'argFill' | 'toolRetry' | 'deadlineSummary' | 'linkCheck' | 'codeOffer';
+type OnOffField = 'argFill' | 'toolRetry' | 'deadlineSummary' | 'linkCheck' | 'codeOffer' | 'detailRoute';
 export const ON_OFF_SWITCHES: ReadonlyArray<{ field: OnOffField; label: string; tip: string }> = [
   { field: 'argFill', label: 'Argüman doldurma',
     tip: 'Model vermediyse ekrandaki ya da konuşmadaki pod sorgu araçlarına argüman olarak eklenir; sorudan çıkan süzgeçler isteme yalnız öneri olarak girer.' },
@@ -170,6 +170,9 @@ export const ON_OFF_SWITCHES: ReadonlyArray<{ field: OnOffField; label: string; 
   // v0.10.2540 — kod inceleme teklifi (api chat_code_offer.go).
   { field: 'codeOffer', label: 'Kod inceleme teklifi',
     tip: 'Hata ya da yavaşlık sorusunda tek servis çözülmüşse ve kod okunabiliyorsa cevabın altında «Kodu da inceleyeyim mi?» sorulur (konuşma başına bir kez). Evet, o konuşma için Kod hapıyla aynı onaydır; kod yalnız yerel modele gider.' },
+  // v0.10.2582 — ayrıntı devri (api chat_detail_route.go; v0.10.2564'ten beri yalnız API'deydi).
+  { field: 'detailRoute', label: 'Ayrıntı devri',
+    tip: 'Soru hazır akışın karşılamadığı bir ayrıntı taşıyorsa (uyarı logları, ilk hata, 5xx, bu pod, geçen salı …) hazır akış cevaplamaz, tur araç döngüsüne iner. Yalnız CoSRE v2 turunda; model çağrısı eklemez.' },
 ];
 
 // v0.10.2473 — ara durum cümlesi: varsayılan AÇIK, üsluptan bağımsız.

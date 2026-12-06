@@ -425,7 +425,23 @@ func evalAgentRequest(c evalCase) chatRequest {
 		pg := *c.Page
 		req.Context.Page = &pg
 	}
+	if c.Clock != "" { // v0.10.2582 — sabit saatli vaka: takvim dilimi de sabit
+		req.Context.Tz = evalConvTZ
+	}
 	return req
+}
+
+// evalCaseClock — SAF: vakanın sabit saati (Clock boş ya da bozuksa sıfır;
+// fikstür testi bozuk değeri yakalar).
+func evalCaseClock(c evalCase) time.Time {
+	if c.Clock == "" {
+		return time.Time{}
+	}
+	t, err := time.Parse(time.RFC3339, c.Clock)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }
 
 // evalsetServerAgent — sunucu koşucusunun evalAgentFn'i: sohbet gövdesi
@@ -479,6 +495,7 @@ func (s *Server) evalsetServerAgent(job *evalJob) evalAgentFn {
 		cctx = withChatEvalMode(cctx, em)
 		cctx = withCosreV2Loop(cctx)                        // v0.10.2106 — koşucu v2 yolunda (kapsam, v2 araçları, v2 alt kümesi)
 		cctx = copilot.WithEvalThinking(cctx, job.thinking) // v0.10.2513 — "" = canlı davranış (ctx aynen)
+		cctx = withEvalClock(cctx, evalCaseClock(c))        // v0.10.2582 — sabit saatli vaka (boşsa ctx aynen)
 		cctx, cancel := context.WithTimeout(cctx, evalAgentCaseMax(s.copilot.ClientTimeout()))
 		defer cancel()
 		body, err := json.Marshal(evalAgentRequest(c))

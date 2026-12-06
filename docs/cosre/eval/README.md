@@ -190,19 +190,26 @@ Hücreler koşudan sayılır, "—" = ölçülmedi; koşu yoksa sayı yoktur.
 `docs/cosre/chat-improvement-audit.md` dilim 2, operatör kararı 2 (her gece,
 mevcut günlük koşunun saatinde). Günlük koşu dört küme daha koşar:
 
-- detay soruları: 57 ajan vakası, yüzey `ChatDetail`
+- detay soruları: 64 ajan vakası, yüzey `ChatDetail`
   (`internal/copilot/evalset/detail/slots.json`): `chat_slots_test.go` yuva
   ölçüm tablosunun 33 araç sorusu + v0.10.2531 argümanlarının 9 vakası
   (`match` all_words / any_word, `exclude`, `order=newest`, `attr_key` +
   `attr_value`, `status` + `sort_by`, sorudaki `pod` ile query_traces /
-  query_metrics) + dilim 8 (v0.10.2535) bağlam satırlarından 15 vaka
+  query_metrics) + dilim 8 (v0.10.2535) bağlam satırlarından 22 vaka
   (`detail-c-`): 7 göreli tarih (tamamı geçmişte kalan gün ya da gün dilimi;
   beklenen `window` 24h / 6h, deploy sorusunda `list_deployments`
-  `range_s=86400`) ve sorudaki 8 pod adı (`pod`). Tablonun öteki 7 tarih
-  satırı ("dün gece", "bu sabah", "son 2 saat", "saat 14 ile 16 arası",
-  "geçen hafta", "hafta sonu", "geçen hafta sonu") girmez: pencereleri enum
-  dışı (mutlak `from_ms` / `to_ms`, koşu saatine bağlı) ya da koşu saatine
-  göre kırpılır. 9 öneri kabulü satırı önceki asistan turu ister; tek turlu
+  `range_s=86400`), sorudaki 8 pod adı (`pod`) ve v0.10.2582'ten beri
+  tablonun saate bağlı 7 tarih satırı ("dün gece", "bu sabah", "son 2 saat",
+  "saat 14 ile 16 arası", "geçen hafta", "hafta sonu", "geçen hafta sonu").
+  Bu yedisi vakanın sabit saatiyle koşar (`clock`, RFC 3339; perşembe
+  03.12.2026 15:30 Europe/Istanbul): koşucu saati yalnız o vakanın sohbet
+  yoluna (göreli tarih çözücüsü, çıpa, ekran kapsamı;
+  `internal/api/chat_eval_clock.go`) ve saat dilimini isteğe koyar; canlı
+  sohbet gerçek saatle kalır. Beklenen argüman o saatte sunucunun doldurduğu
+  penceredir (enum dışı → mutlak `from_ms` / `to_ms`);
+  `TestEvalClockedDetailArgsPinned` aynı saatle yeniden hesaplar. Araç
+  verisi canlıdan o geçmiş pencere için okunur; ölçülen yalnız argümandır.
+  9 öneri kabulü satırı önceki asistan turu ister; tek turlu
   ajan vakası taşıyamaz. Gün çıpası argümanda değil bağlamda taşındığından
   ölçülen pencere boyudur. Fikstür pod'ları entity modelinde yoktur:
   doğrulama tutmaz, `pod` argümanını model vermelidir.

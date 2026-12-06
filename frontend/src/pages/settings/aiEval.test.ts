@@ -166,7 +166,8 @@ describe('biçimler', () => {
     expect(fmtSigned2(x)).toBe(want);
   });
   it('fmtRunTime: dd.mm.yyyy HH:mm; boş/bozuk → —', () => {
-    expect(fmtRunTime('2026-09-26T18:40:05Z')).toBe('26.09.2026 18:40');
+    // Ofsetsiz ISO yerel saattir: beklenti çalıştıranın saat diliminden bağımsız.
+    expect(fmtRunTime('2026-09-26T18:40:05')).toBe('26.09.2026 18:40');
     expect(fmtRunTime('')).toBe('—');
     expect(fmtRunTime('dün')).toBe('—');
   });
@@ -221,7 +222,7 @@ describe('vakalar', () => {
 });
 
 describe('karşılaştırma', () => {
-  const side = (id: string, pass: number) => ({ id, startedAt: '2026-09-26T18:40:00Z', model: 'qwen', promptVersion: 'p', appVersion: `v-${id}`, pass, fail: 51 - pass, total: 51 });
+  const side = (id: string, pass: number) => ({ id, startedAt: '2026-09-26T18:40:00', model: 'qwen', promptVersion: 'p', appVersion: `v-${id}`, pass, fail: 51 - pass, total: 51 });
   const cmp: EvalCompare = {
     comparable: true, note: '', base: side('b', 46), head: side('h', 48), rubricMeanDelta: 0.02,
     newlyFailing: [{ id: 'x', surface: 'Problem' }], newlyPassing: [{ id: 'y', surface: 'SLOBurn' }, { id: 'z', surface: 'SLOBurn' }],
@@ -317,7 +318,7 @@ describe('ajan kipi (v0.10.1316)', () => {
     ]);
   });
   it('compareSummary: iki tarafta da ajan ortalaması varsa araç çağrısı değişimi', () => {
-    const side = (id: string, mean: number | null) => ({ id, startedAt: '2026-09-26T18:40:00Z', model: 'qwen', promptVersion: 'p', appVersion: `v-${id}`, pass: 5, fail: 1, total: 6, toolCallsMean: mean, tokensMean: null });
+    const side = (id: string, mean: number | null) => ({ id, startedAt: '2026-09-26T18:40:00', model: 'qwen', promptVersion: 'p', appVersion: `v-${id}`, pass: 5, fail: 1, total: 6, toolCallsMean: mean, tokensMean: null });
     const base: EvalCompare = { comparable: true, note: '', base: side('b', 2), head: side('h', 3.5), rubricMeanDelta: 0,
       newlyFailing: [], newlyPassing: [], regressed: [], improved: [], onlyInBase: [], onlyInHead: [] };
     expect(compareSummary(base)).toBe('26.09.2026 18:40 · v-b · 5 / 6 → 26.09.2026 18:40 · v-h · 5 / 6 · rubrik ortalaması 0,00 · araç çağrısı ort. 2,0 → 3,5');

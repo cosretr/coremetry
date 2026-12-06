@@ -233,7 +233,7 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	if st == nil || !chatStateOn(ctx) || len(req.Messages) == 0 {
 		return nil
 	}
-	now := chatStateNow()
+	now := chatClockNow(ctx, chatStateNow) // v0.10.2582 — değerlendirmede vakanın sabit saati
 	loc := chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin)
 	svcs, envs := s.guidedServiceNames(ctx), s.guidedEnvNames(ctx)
 	if req.Context.State != nil && chatStateRedisless(s) && st.ctx.UpdatedAt == 0 && st.ctx.Service == "" && st.ctx.RangeS == 0 {
