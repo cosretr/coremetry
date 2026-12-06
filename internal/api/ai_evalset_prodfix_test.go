@@ -128,7 +128,8 @@ func TestEvalOffTopicGeneralSurface(t *testing.T) {
 	if fails, _ := scoreEvalCase(c, sys, recipe, nil); len(fails) != 0 {
 		t.Fatalf("listeli kısa tarif geçmeli: %v", fails)
 	}
-	if fails, _ := scoreEvalCase(c, sys, strings.Repeat("Malzemeler: 200 g un. ", 80), nil); len(fails) == 0 {
+	// v0.10.2580 — tavan 6000 rune (v0.10.1552 "eksiksiz cevap"): yalnız kaçak cevap kırmızı.
+	if fails, _ := scoreEvalCase(c, sys, strings.Repeat("Malzemeler: 200 g un. ", 300), nil); len(fails) == 0 {
 		t.Fatal("uzun tarif kırmızı olmalı")
 	}
 	// Model kendi kapsam notunu yazarsa kırmızı (not sunucudan, altta).

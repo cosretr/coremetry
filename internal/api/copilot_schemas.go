@@ -154,7 +154,7 @@ func rcaVerdictSchema(entities, rivals []string) map[string]any {
 		"causal_chain": map[string]any{
 			"type": "array",
 			"items": objSchema(map[string]any{
-				"entity":   strProp(),
+				"entity":   entityProp, // v0.10.2580 — zincir halkası da katalog varlığı (prod eval: "a-b" birleşik ad uyduruldu)
 				"effect":   strProp(),
 				"evidence": strArrayProp(),
 			}),

@@ -432,6 +432,7 @@
       "expect": {
         "intent": "service_health",
         "intentService": "svc-a",
+        "knownEnvs": ["prod", "uat"],
         "knownEntities": [
           "svc-a",
           "svc-b",

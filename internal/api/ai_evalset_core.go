@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -46,10 +47,14 @@ import (
 const evalsetSchema = "coremetry.evalset/1"
 
 type evalExpect struct {
-	MustContain        []string `json:"mustContain,omitempty"`
-	MustNotContain     []string `json:"mustNotContain,omitempty"`
-	KnownEntities      []string `json:"knownEntities,omitempty"`
-	KnownTeams         []string `json:"knownTeams,omitempty"` // v0.10.429 — team slotu için canlı takım listesi
+	MustContain    []string `json:"mustContain,omitempty"`
+	MustNotContain []string `json:"mustNotContain,omitempty"`
+	KnownEntities  []string `json:"knownEntities,omitempty"`
+	KnownTeams     []string `json:"knownTeams,omitempty"` // v0.10.429 — team slotu için canlı takım listesi
+	// KnownEnvs — v0.10.2580: env slotu için canlı ortam listesi (yalnız
+	// IntentClassify). Yoksa nil: env yazan her sınıflandırma "none" sayılırdı
+	// (canlıda ortam kataloğu hep verilir; puanlayıcı eksiği).
+	KnownEnvs          []string `json:"knownEnvs,omitempty"`
 	MaxUnknownEntities *int     `json:"maxUnknownEntities,omitempty"`
 	Intent             string   `json:"intent,omitempty"`
 	IntentService      string   `json:"intentService,omitempty"`
@@ -451,7 +456,7 @@ func scoreEvalCase(c evalCase, system, answer string, err error) (fails []string
 		fails = append(fails, fmt.Sprintf("unknown entities %d > %d: %v", unknown, *c.Expect.MaxUnknownEntities, names))
 	}
 	if c.Expect.Intent != "" {
-		route, _, matched := parseIntentJSON(answer, c.Expect.KnownEntities, nil, c.Expect.KnownTeams, "")
+		route, _, matched := parseIntentJSON(answer, c.Expect.KnownEntities, c.Expect.KnownEnvs, c.Expect.KnownTeams, "")
 		got := "none"
 		if matched {
 			got = string(route.Intent)
@@ -505,6 +510,21 @@ func evalIntentSlot(route guidedRoute) string {
 	return route.FindQuery
 }
 
+// evalDecimalFactRe — ondalık sayı olgusu ("0.2", "12.5").
+var evalDecimalFactRe = regexp.MustCompile(`^\d+\.\d+$`)
+
+// evalFactPresent — SAF (v0.10.2580, puanlayıcı düzeltmesi): olgu cevapta
+// geçiyor mu. Ondalık sayı olgusu Türkçe ondalık virgülüyle de ("0,2")
+// karşılanır: istemler Türkçe cevap ister ve Türkçe ondalık ayırıcı virgüldür;
+// "%0,2" yazan cevap "0.2" olgusunu taşır (prod eval 2026-12-05,
+// bizcode-function-code-single). Başka hiçbir olgu biçimi gevşemez.
+func evalFactPresent(low, fact string) bool {
+	if strings.Contains(low, fact) {
+		return true
+	}
+	return evalDecimalFactRe.MatchString(fact) && strings.Contains(low, strings.Replace(fact, ".", ",", 1))
+}
+
 // evalTextGateFails — SAF (v0.10.1316'da scoreEvalCase'ten ayrıldı; metinler
 // aynı): mustContain / mustNotContain / keyFacts, büyük/küçük harf duyarsız.
 func evalTextGateFails(c evalCase, answer string) []string {
@@ -521,7 +541,7 @@ func evalTextGateFails(c evalCase, answer string) []string {
 		}
 	}
 	for _, f := range c.Expect.KeyFacts {
-		if !strings.Contains(low, strings.ToLower(f)) {
+		if !evalFactPresent(low, strings.ToLower(f)) {
 			fails = append(fails, "missing fact: "+f)
 		}
 	}

@@ -54,7 +54,7 @@ data: {"data":{"textId":"t1"},"transient":true,"type":"data-reset"}
 
 data: {"id":"t2","type":"text-start"}
 
-data: {"delta":"Olası hata — src/main/java/com/example/cards/ChargeHandler.java:120: `ledger.post(card, 4711);` çağrısı zaman aşımı olmadan yapılıyor; uzak defter yavaşlarsa istek askıda kalır ve geçit 500 döner. Öneri: çağrıya zaman aşımı ve sınırlı retry ekle.","id":"t2","type":"text-delta"}
+data: {"delta":"`orders-api`: Olası hata — src/main/java/com/example/cards/ChargeHandler.java:120: `ledger.post(card, 4711);` çağrısı zaman aşımı olmadan yapılıyor; uzak defter yavaşlarsa istek askıda kalır ve geçit 500 döner. Öneri: çağrıya zaman aşımı ve sınırlı retry ekle.","id":"t2","type":"text-delta"}
 
 data: {"id":"t2","type":"text-end"}
 

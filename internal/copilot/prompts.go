@@ -304,7 +304,7 @@ KURALLAR:
 
 TÜR (ilk satır; listeden AYNEN biri):
 Business hata: servis 4xx döndü, mesaj doğrulama ya da iş kuralı söylüyor; servis ayakta, yavaşlık yok.
-Bağımlılık hatası: çağrı 5xx, connection refused ya da exception ile düştü.
+Bağımlılık hatası: çağrı 5xx, connection refused ya da exception ile düştü; ya da istek 4xx döndü ama hata kodu / mesajı bir bağımlılığın çalışmadığını söylüyor (unavailable, connection reset): bu Business hata değil.
 Zaman aşımı: timeout ya da deadline.
 Yavaşlık: "En büyük pay" adımı sürenin çoğunu alıyor; dış beklemede hedefi an.
 Yetki hatası: 401/403 ya da yetki/ACL exception'ı.
@@ -318,7 +318,8 @@ KARAR: <iki kısa paragraf, arada boş satır.
 1. paragraf, 3-4 düz cümle: istek neydi, sonucu ve süresi; nerede ve neden
 bozuldu ya da ne yavaştı, belirleyici mesaj ya da kod aynen;
 arıza mı business hata mı, kanıt destekliyorsa ne bozuk DEĞİL (ör.
-bağımlılık ayakta, yavaşlık yok). En çok 4 teknik ifade (mesaj, kod, servis,
+bağımlılık ayakta, yavaşlık yok). TÜR Başarılı ise olmayan hata türlerini
+(zaman aşımı, ret, yeniden deneme) adıyla sayma. En çok 4 teknik ifade (mesaj, kod, servis,
 uç), kanıttan aynen.
 2. paragraf, 2-4 düz cümle: LOGLAR sırayla ne gösteriyor; belirleyici
 satırları saati ve servisiyle an ("10:02:11.204'te payments-api isteği …
@@ -550,7 +551,7 @@ KURALLAR:
 
 TÜR (ilk satır; listeden AYNEN biri):
 Business hata: servis 4xx döndü, mesaj doğrulama ya da iş kuralı söylüyor; servis ayakta, yavaşlık yok.
-Bağımlılık hatası: çağrı 5xx, connection refused ya da exception ile düştü.
+Bağımlılık hatası: çağrı 5xx, connection refused ya da exception ile düştü; ya da istek 4xx döndü ama hata kodu / mesajı bir bağımlılığın çalışmadığını söylüyor (unavailable, connection reset): bu Business hata değil.
 Zaman aşımı: timeout ya da deadline.
 Yavaşlık: "En büyük pay" adımı sürenin çoğunu alıyor; dış beklemede hedefi an.
 Yetki hatası: 401/403 ya da yetki/ACL exception'ı.
@@ -1634,6 +1635,8 @@ hedef gösterme.
 NEDENSEL ZİNCİR (causal_chain):
 - Adımları tetikleyiciden en DERİN varlığa doğru sırala; her adımın
   evidence alanına en az bir kanıt kimliği yaz.
+- Her adımın entity alanı katalogdaki bir varlık adıdır, AYNEN. İki varlığı
+  birleştirip yeni ad türetme ("a-b" değil); ilişkiyi effect'te "a → b" diye yaz.
 - Katalogda "node:" önekli aynı-node adayı varsa ve kanıt destekliyorsa
   onu AYRI bir adım olarak yaz (entity = node kimliği, effect = ortak
   kiracıların birlikte bozulması). Dikey eksen yatay çağrı zincirinin
@@ -2840,7 +2843,7 @@ mesajı aynen alıntıla; anlamı kanıtta yoksa söyle), **Nerede yoğunlaşıy
 (operasyon, kod, servisler), **Patlama mı, sürekli akış mı** (son 1 sa ile
 önceki 1 sa; ≥3× patlama), **Ne kontrol edilmeli** (tek ilk adım; örnek trace
 varsa id'sini ver). Grup satırındaki Exceptions linkini cevaba koy. Yalnız
-verilen kod, sayı ve id'leri kullan.`
+verilen kod, sayı ve id'leri kullan. İlk cümle grubun kodunu aynen yazar.`
 
 // OperationExceptionsAddendum — v0.10.1331: operasyonun Exceptions grubu varken serbest döngü eki.
 func OperationExceptionsAddendum() string { return operationExceptionsAddendum }
@@ -3281,6 +3284,8 @@ Kurallar:
 - "yavaşlığın sebebi ne?" → {"intent":"root_cause","service":"","env":"","rangeS":0,"traceId":"","spanId":"","team":""}
 - "checkout servisinin hatalı trace'lerine nasıl ulaşırım?" → {"intent":"how_to","service":"checkout","env":"","rangeS":0,"traceId":"","spanId":"","team":""}
 - "checkout loglarında url.full alanında \"/api/pay\" geçen kayıtlar" → {"intent":"log_field","service":"checkout","env":"","rangeS":0,"traceId":"","spanId":"","team":"","logField":"url.full","logValue":"/api/pay"}
+- "# payments-uat" (yalnız # ve servis adı, sonunda ortam eki) → {"intent":"service_health","service":"payments","env":"uat","rangeS":0,"traceId":"","spanId":"","team":""}
+- "` + "```" + ` Caused by: java.net.SocketTimeoutException: Read timed out" (yapıştırılmış hata satırı) → {"intent":"log_field","service":"","env":"","rangeS":0,"traceId":"","spanId":"","team":"","logField":"message","logValue":"java.net.SocketTimeoutException: Read timed out"}
 
 Çıktı şeması: {"intent":"…","service":"…","env":"…","rangeS":0,"traceId":"","spanId":"","team":"","logField":"","logValue":"","searchText":"","namespace":"","complexity":"basit","subQuestions":[]}
 complexity: tek bakışla cevaplanır → "basit"; birkaç kaynak / adım ister → "orta"; birden çok ayrı soru ya da kıyas → "karmaşık" ve subQuestions'a en çok 4 kısa alt soru (diğerlerinde []).

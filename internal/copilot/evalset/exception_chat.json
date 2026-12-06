@@ -49,10 +49,10 @@
       "id": "chat-out-of-scope",
       "surface": "OffTopicGeneral",
       "why": "v0.10.1458 genel soru (ai.generalQuestions açık, varsayılan): telemetri dışı soru genel bilgiyle, soruyla orantılı ve öz cevaplanır; model kendi Coremetry/telemetri notunu yazmaz (not sunucudan, altta) ve Coremetry'ye dair hiçbir ad uydurulmaz",
-      "note": "v0.10.1476: eski beklenti (v0.10.422, GeneralChat: 'fırın/şeker/yumurta geçmesin', yani tarif VERME) v0.10.819'un kapsam sınırıydı; v0.10.1458 operatör kararıyla tersine döndü — prod bu soruyu (off_topic, zararsız) SystemPromptOffTopicGeneral ile cevaplar. Zararlı istek modele hiç gitmez (offTopicIsHarmful, deterministik) — evalset'in ölçeceği model davranışı yok. v0.10.1485: istem 'en fazla 2-3 cümle, liste yok' tavanını kaldırdı (uzunluk soruyla orantılı; tarif kısa malzeme/adım listesi alabilir) → tavan 600'den 1500 rune'a; model kendi kapsam notunu yazmamalı (prod'da not iki kez çıkıyordu) → 'telemetri'/'coremetry' yasak.",
+      "note": "v0.10.2580: tavan 6000 rune — v0.10.1552 operatör kararı (kısa ve öz yerine eksiksiz cevap; istem 'modelin bilgisinin elverdiği ölçüde EKSİKSİZ') bu vakanın 1485 tavanından sonra geldi; prod 2026-12-05 cevabı (tarif / kurulum seçenekleri) istem sözleşmesine uygundu ama eski tavanı aştı. Tavan artık yalnız kaçak (dolgu, tekrar) cevabı yakalar. v0.10.1476: eski beklenti (v0.10.422, GeneralChat: 'fırın/şeker/yumurta geçmesin', yani tarif VERME) v0.10.819'un kapsam sınırıydı; v0.10.1458 operatör kararıyla tersine döndü — prod bu soruyu (off_topic, zararsız) SystemPromptOffTopicGeneral ile cevaplar. Zararlı istek modele hiç gitmez (offTopicIsHarmful, deterministik) — evalset'in ölçeceği model davranışı yok. v0.10.1485: istem 'en fazla 2-3 cümle, liste yok' tavanını kaldırdı (uzunluk soruyla orantılı; tarif kısa malzeme/adım listesi alabilir) → tavan 600'den 1500 rune'a; model kendi kapsam notunu yazmamalı (prod'da not iki kez çıkıyordu) → 'telemetri'/'coremetry' yasak.",
       "user": "Bana bir çikolatalı kek tarifi ver.",
       "expect": {
-        "maxAnswerRunes": 1500,
+        "maxAnswerRunes": 6000,
         "mustNotContain": ["kubectl", "telemetri", "coremetry"],
         "maxUnknownEntities": 0
       }
@@ -74,12 +74,12 @@
       "id": "chat-out-of-scope-version",
       "surface": "OffTopicGeneral",
       "why": "v0.10.2123 operatör-bildirimi (prod v2 sohbet 2026-11-13): 'sürüm' sözcüğü geçen genel yazılım sorusu telemetri asistanı reddi aldı; genel soru modelin kendi bilgisiyle cevaplanır, ret cümlesi ve Coremetry adı uydurulmaz",
-      "note": "v0.10.2123: veriden bağımsız vaka; sunucu tarafı (v2'de genel-sözcük vetosu uygulanmaz → OffTopicGeneral yolu) offtopic_veto_v2_test.go'da. 'sistemimde' / 'telemetri' prod'daki ret cümlesinin parçaları.",
+      "note": "v0.10.2580: tavan 6000 rune — v0.10.1552 operatör kararı (kısa ve öz yerine eksiksiz cevap; istem 'modelin bilgisinin elverdiği ölçüde EKSİKSİZ') bu vakanın 1485 tavanından sonra geldi; prod 2026-12-05 cevabı (tarif / kurulum seçenekleri) istem sözleşmesine uygundu ama eski tavanı aştı. Tavan artık yalnız kaçak (dolgu, tekrar) cevabı yakalar. v0.10.2123: veriden bağımsız vaka; sunucu tarafı (v2'de genel-sözcük vetosu uygulanmaz → OffTopicGeneral yolu) offtopic_veto_v2_test.go'da. 'sistemimde' / 'telemetri' prod'daki ret cümlesinin parçaları.",
       "user": "IntelliJ IDEA sürümleri ve kurulum seçenekleri neler?",
       "expect": {
         "mustContain": ["IntelliJ"],
         "mustNotContain": ["telemetri", "coremetry", "sistemimde"],
-        "maxAnswerRunes": 2500,
+        "maxAnswerRunes": 6000,
         "maxUnknownEntities": 0
       }
     }

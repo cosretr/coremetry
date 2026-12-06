@@ -33,6 +33,7 @@ func traceAnswerWithLatencyOwner(evidence, answer string) string {
 const (
 	prefixActionAdded     = "added"     // model satırı yazmadı → başa kondu
 	prefixActionCorrected = "corrected" // model yanlış değerle yazdı → düzeltildi
+	prefixActionRemoved   = "removed"   // v0.10.2580 — dış bekleme yokken model yazdı → düştü
 )
 
 // latencyOwnerEvent — v0.10.1637: bir kompozisyonun sayılabilir sonucu.
@@ -51,11 +52,46 @@ type latencyOwnerEvent struct {
 	Narrative bool
 }
 
+// externalWaitLineRE — modelin yazdığı mekanik satır (kalın / alıntı / başlık
+// işaretli de olabilir; anlatım ayrıştırıcısının tnWaitRe'siyle aynı biçim).
+var externalWaitLineRE = regexp.MustCompile(`(?i)^\s*[*_#>\s]*dış bağımlılık bekleme:`)
+
+// dropExternalWaitLines — SAF: mekanik satırları ve ardından gelen boş
+// satırları atar; satır yoksa ok=false (cevap aynen).
+func dropExternalWaitLines(answer string) (string, bool) {
+	lines := strings.Split(answer, "\n")
+	out := make([]string, 0, len(lines))
+	dropped, skipBlank := false, false
+	for _, l := range lines {
+		if externalWaitLineRE.MatchString(l) {
+			dropped, skipBlank = true, true
+			continue
+		}
+		if skipBlank && strings.TrimSpace(l) == "" {
+			continue
+		}
+		skipBlank = false
+		out = append(out, l)
+	}
+	if !dropped {
+		return answer, false
+	}
+	return strings.Join(out, "\n"), true
+}
+
 var traceIDInEvidenceRE = regexp.MustCompile(`(?m)^Trace (\S+) with \d+ spans`)
 
 // composeLatencyOwner — SAF: traceAnswerWithLatencyOwner'ın gövdesi + olay.
 func composeLatencyOwner(evidence, answer string) (string, latencyOwnerEvent) {
 	line := tracechain.ExternalWaitLineFromBlock(evidence)
+	if line == "" && strings.TrimSpace(answer) != "" && strings.Contains(evidence, "KRİTİK YOL") {
+		// v0.10.2580 (prod eval 2026-12-05) — blok var ve en büyük pay dış
+		// bekleme DEĞİL ("servis içi süre"): modelin kendiliğinden yazdığı
+		// mekanik satır yanlıştır, düşer. Başka hiçbir satıra dokunulmaz.
+		if out, ok := dropExternalWaitLines(answer); ok {
+			return out, latencyOwnerEvent{Action: prefixActionRemoved}
+		}
+	}
 	if line == "" || strings.TrimSpace(answer) == "" {
 		return answer, latencyOwnerEvent{}
 	}

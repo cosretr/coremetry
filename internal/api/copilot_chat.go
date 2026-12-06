@@ -1618,6 +1618,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.948 — hak ≠ iş: bilinmeyen/tekrar/kapsam reddi hak yer ama yürümez;
 	// bütçe notu yürütülen ve alışveriş boyunca yürütülmeyen çağrıyı ayrı sayar.
 	executedN, skippedN := 0, 0
+	var subj answerSubject // v0.10.2580 — cevabın anacağı çözülmüş servis
 	// v0.10.2480 (A/B) — bütçeden DÜŞMEYEN çağrılar: kayıttan karşılanan
 	// (prRec.serve) ve aynı turda aynı araç + argüman (önbellek / tekrar muhafızı).
 	freeN := 0
@@ -1809,6 +1810,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			}
 			// v0.10.2331 — B: sınıf tavanı dolduysa son tam cümlede biter (üslup kapalıyken aynen).
 			answerText = answerEndClean(ctx, answerText)
+			answerText = subj.ensureNamed(v2Plan != nil && honest == "", lastUserText(req.Messages), answerText)                                            // v0.10.2580 — cevap çözülmüş servisi anar (sunucunun dürüst cümlesine değil)
 			xch.verify.noteLoopAnswer(answerText, conv)                                                                                                     // v0.10.2327 — gölge: yalnız kayıt
 			srcNote, srcStep := splitSourceNoteV2(loopSourceNoteTR(fuHadExplain, opPre.seededTools(), calledTools, executedN+skippedN), cosreV2Marked(ctx)) // v0.10.2213
 			if srcStep != "" {
@@ -1970,6 +1972,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			executedN++
 			callsLeft = chargeFix(callsLeft, wasFree, false)     // v0.10.2480 — ücretsiz sanılan çağrı yürüdüyse hak düşer
 			stt.noteTool(tc.Name, cargs, oc.Content, oc.IsError) // v0.10.2324 — döngü durumu kendisi yazar
+			if !oc.IsError {
+				subj.note(cargs) // v0.10.2580 — araçla çözülmüş servis adı
+			}
 			if !oc.IsError {
 				xch.verify.addTool(tc.Name, cargs, oc.Content) // v0.10.2327 — TAM çıktı (kırpılmamış)
 			}
@@ -2275,11 +2280,13 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				// v0.10.1324 — iki çıkış tek sözleşme: süzgeç + düşüş burada da (tavan prompt'uyla).
 				// v0.10.2495 — v2: boş tavan cevabı yerine dürüst cümle (tur kalmadı, yeniden deneme yok).
 				answerText, _ := tt.emptyFinal(turn2, maxRounds, maxRounds)
-				if answerText == "" {
+				modelText := answerText == ""
+				if modelText {
 					answerText = finalAnswerText(turn2, capPrompt, round)
 				}
 				// v0.10.2331 — B: sınıf tavanı (üslup kapalıyken aynen).
 				answerText = answerEndClean(ctx, answerText)
+				answerText = subj.ensureNamed(v2Plan != nil && modelText, lastUserText(req.Messages), answerText)                                               // v0.10.2580
 				xch.verify.noteLoopAnswer(answerText, conv)                                                                                                     // v0.10.2327
 				srcNote, srcStep := splitSourceNoteV2(loopSourceNoteTR(fuHadExplain, opPre.seededTools(), calledTools, executedN+skippedN), cosreV2Marked(ctx)) // v0.10.2213
 				if srcStep != "" {
