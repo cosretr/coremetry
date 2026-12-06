@@ -83,7 +83,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
   const fetching = results.some(r => r.fetching);
   const errors = results.filter(r => r.error);
   const status = results.length
-    ? statusLine({ metas, seriesCount: rows.length, stepSec, auto: model.step === 0, sourceOverride: sourceOverride ?? results[0]?.sourceLabel })
+    ? statusLine({ metas, seriesCount: rows.length, stepSec, auto: model.step === 0, requestedStepSec: model.step, sourceOverride: sourceOverride ?? results[0]?.sourceLabel })
     : '';
   const mainUnit = main.length === 1 ? chartUnit(unitFor(main[0].item.id)) : undefined;
   const nextLimit = (MX_LIMITS.find(l => tr?.total != null && l >= tr.total) ?? MX_LIMITS[MX_LIMITS.length - 1]) as MxLimit;

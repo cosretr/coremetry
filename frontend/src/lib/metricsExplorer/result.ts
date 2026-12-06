@@ -85,11 +85,14 @@ export function rankText(r: MxRank | undefined, limit: number | undefined): stri
   return `Sıralama: ${RANK_TEXT[r ?? 'avg']} göre en yüksek ${limit ?? ''}`.trim();
 }
 
-/** Adım metni: "1 dk (otomatik)" / "15 sn (elle)". */
-export function stepText(stepSec: number, auto: boolean): string {
-  const t = stepSec >= 3600 && stepSec % 3600 === 0 ? `${stepSec / 3600} sa`
-    : stepSec >= 60 && stepSec % 60 === 0 ? `${stepSec / 60} dk` : `${stepSec} sn`;
-  return `${t} (${auto ? 'otomatik' : 'elle'})`;
+/** Adım metni: "1 dk (otomatik)" / "15 sn (elle)" / "7 dk (elle 1 dk, aralık için büyütüldü)". */
+export function stepText(stepSec: number, auto: boolean, requestedSec?: number): string {
+  const fmt = (s: number) => s >= 3600 && s % 3600 === 0 ? `${s / 3600} sa`
+    : s >= 60 && s % 60 === 0 ? `${s / 60} dk` : `${s} sn`;
+  if (!auto && requestedSec && requestedSec > 0 && stepSec > requestedSec) {
+    return `${fmt(stepSec)} (elle ${fmt(requestedSec)}, aralık için büyütüldü)`; // v0.10.2606
+  }
+  return `${fmt(stepSec)} (${auto ? 'otomatik' : 'elle'})`;
 }
 
 export function sourceLabel(src: 'vm' | 'clickhouse' | undefined): string {
@@ -99,12 +102,14 @@ export function sourceLabel(src: 'vm' | 'clickhouse' | undefined): string {
 /** Dürüstlük satırı. */
 export function statusLine(args: {
   metas: (MetricResultMeta | undefined)[]; seriesCount: number; stepSec: number; auto: boolean; sourceOverride?: string;
+  /** v0.10.2606 — elle seçilen adım (büyütüldüyse metinde söylenir). */
+  requestedStepSec?: number;
 }): string {
   const metas = args.metas.filter((m): m is MetricResultMeta => !!m);
   const tr = truncationOf(metas);
   const parts: string[] = [];
   parts.push(tr?.total != null && tr.total > args.seriesCount ? `${args.seriesCount} / ${tr.total} seri` : `${args.seriesCount} seri`);
-  parts.push(`adım ${stepText(metas.find(m => m.stepSec)?.stepSec ?? args.stepSec, args.auto)}`);
+  parts.push(`adım ${stepText(metas.find(m => m.stepSec)?.stepSec ?? args.stepSec, args.auto, args.requestedStepSec)}`);
   if (metas.length) parts.push(`${Math.max(...metas.map(m => m.tookMs))} ms`);
   parts.push(`Kaynak: ${args.sourceOverride ?? sourceLabel(metas[0]?.source)}`);
   return parts.join(' · ');

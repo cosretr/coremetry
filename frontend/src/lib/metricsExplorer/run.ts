@@ -11,8 +11,17 @@ import type { MxLimit, MxModel, MxQuery, MxRank, MxSrc } from './model';
 /** Otomatik adımın nokta bütçesi (grafik ~720 px / 3 px). */
 export const AUTO_POINTS = 240;
 
+/**
+ * v0.10.2606 — elle seçilen adımın nokta tavanı (24 sa × 1 dk). Operatör
+ * (2026-12-07): 24 saatte seçilen 1 dk adım 7 güne aynen taşınıyordu (seri
+ * başına ~10.000 nokta); birkaç dakikalık tepeler y eksenini ele geçirip
+ * grafiği düz çizgiye çeviriyordu. Tavanı aşan elle adım bu aralıkta büyütülür
+ * (model değişmez; kısa aralığa dönünce elle adım yine geçerli).
+ */
+export const MANUAL_MAX_POINTS = 1440;
+
 export function effectiveStepSec(model: Pick<MxModel, 'step'>, rangeSec: number): number {
-  return model.step > 0 ? model.step : stepForPoints(rangeSec, AUTO_POINTS);
+  return model.step > 0 ? Math.max(model.step, stepForPoints(rangeSec, MANUAL_MAX_POINTS)) : stepForPoints(rangeSec, AUTO_POINTS);
 }
 
 export interface RunItem {
