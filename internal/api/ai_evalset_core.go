@@ -890,8 +890,13 @@ func evalServerCompose(surface, user, answer string) string {
 		return sloAnswerWithBurnVerdict(user, answer)
 	case "Trace": // v0.10.1630 — dış bağımlılık satırı; v0.10.2505 — bölümlü biçimin mekanik toparlaması (trace_explain_tidy.go)
 		return tidyTraceSectionsAnswer(traceAnswerWithLatencyOwner(user, answer))
-	case evalSurfaceTraceNarrative, evalSurfaceTraceChain: // v0.10.1630 — trace_explain_latency_owner.go — dış bağımlılık satırı (anlatımda da üretim ekler; ayrıştırıcı atar)
+	case evalSurfaceTraceNarrative: // v0.10.1630 — trace_explain_latency_owner.go — dış bağımlılık satırı (anlatımda da üretim ekler; ayrıştırıcı atar)
 		return traceAnswerWithLatencyOwner(user, answer)
+	case evalSurfaceTraceChain:
+		// v0.10.2595 — üretim (composeAndRecordLatencyOwner) zincir biçiminde
+		// metne sızan satır kimliğini "<saat> <servis>" ile değiştirir; eval
+		// kullanıcının görmediği ham metni puanlıyordu (trace-chain-no-identity).
+		return copilot.TidyTraceChainLogIDs(traceAnswerWithLatencyOwner(user, answer), traceChainLogRowNames(user))
 	}
 	return answer
 }

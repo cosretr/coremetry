@@ -20,8 +20,9 @@ import (
 	"time"
 )
 
-// evalCasePods — SAF: vakanın fikstür pod adları (beklenen pod argümanları ve
-// ekranın pod'u; küçük harf, tekil, ilk görülme sırası).
+// evalCasePods — SAF: vakanın fikstür pod adları (ekranın pod'u, beklenen pod
+// argümanları, sorudaki pod biçimli jetonlar; küçük harf, tekil, ilk görülme
+// sırası).
 func evalCasePods(c evalCase) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -37,6 +38,10 @@ func evalCasePods(c evalCase) []string {
 	}
 	for _, e := range c.Expect.ExpectArgs {
 		add(e.Args["pod"])
+	}
+	// Sorudaki pod adı biçimli her jeton (iki pod'lu karşılaştırma vakası).
+	for _, t := range guidedTokens(normalizeGuidedMsg(c.User)) {
+		add(podNameToken([]string{t}))
 	}
 	return out
 }

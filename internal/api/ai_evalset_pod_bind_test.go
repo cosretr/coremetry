@@ -13,18 +13,21 @@ func TestEvalPodBind(t *testing.T) {
 	}
 	c.Expect.ExpectArgs = []evalArgExpect{{Tools: []string{"query_logs"}, Args: map[string]string{"pod": "kasa-api-7d9f8-x2k4p", "severity": "error"}}}
 	pods := evalCasePods(c)
-	if len(pods) != 1 || pods[0] != "kasa-api-7d9f8-x2k4p" {
+	if len(pods) != 2 || pods[0] != "kasa-api-7d9f8-x2k4p" || pods[1] != "sepet-svc-5c6b7d8f9-q2w4z" {
 		t.Fatalf("fikstür pod'ları: %v", pods)
 	}
 	if evalBindPods(pods, nil) != nil {
 		t.Fatal("canlı pod yoksa bağlama yok")
 	}
+	if evalBindPods(pods, []string{"tek-pod-1-ab3cd"}) != nil {
+		t.Fatal("canlı pod fikstürden azsa bağlama yok")
+	}
 	b := evalBindPods(pods, []string{"magaza-api-2-zz9kq", "magaza-api-1-ab3cd"})
-	if b["kasa-api-7d9f8-x2k4p"] != "magaza-api-1-ab3cd" {
+	if b["kasa-api-7d9f8-x2k4p"] != "magaza-api-1-ab3cd" || b["sepet-svc-5c6b7d8f9-q2w4z"] != "magaza-api-2-zz9kq" {
 		t.Fatalf("sıralı eşleme: %v", b)
 	}
 	got := evalApplyPodBinds(c, b)
-	want := "MAGAZA-API-1-AB3CD nasıl, magaza-api-1-ab3cd ile sepet-svc-5c6b7d8f9-q2w4z karşılaştır"
+	want := "MAGAZA-API-1-AB3CD nasıl, magaza-api-1-ab3cd ile magaza-api-2-zz9kq karşılaştır"
 	if got.User != want {
 		t.Errorf("soru:\n%s\n%s", got.User, want)
 	}
