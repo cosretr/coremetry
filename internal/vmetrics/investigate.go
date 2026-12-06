@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -226,4 +227,25 @@ func ResultUnit(name, agg string) string {
 	}
 	u, _ := describeMetricName(n)
 	return u
+}
+
+// bareMetricNameRe — yalın metrik adı (seçici değil): Prometheus adı ya da
+// OTel noktalı adı.
+var bareMetricNameRe = regexp.MustCompile(`^[a-zA-Z_:][a-zA-Z0-9_:.]*$`)
+
+// DiscoverySelector — v0.10.2608: yalın metrik adı → bütün yazılışlarının
+// (birim ekleri, noktalı ad, histogramın _count kardeşi) seçicisi; seçiciyse "".
+// Operatör (2026-12-07, Metrics "sum by" seçicisi): histogramın yalın adının
+// serisi yok, etiket / değer araması 0 dönüyordu.
+func DiscoverySelector(match string) string {
+	m := strings.TrimSpace(match)
+	if !bareMetricNameRe.MatchString(m) {
+		return ""
+	}
+	return "{" + nameMatcher(discoveryNameCandidates(m)) + "}" // _count kardeşi dahil (etiketleri _bucket'la aynı, le hariç)
+}
+
+// IsBareMetricName — SAF: match yalın metrik adı mı.
+func IsBareMetricName(match string) bool {
+	return bareMetricNameRe.MatchString(strings.TrimSpace(match))
 }

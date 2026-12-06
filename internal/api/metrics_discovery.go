@@ -280,7 +280,17 @@ func (s *Server) discoverLabels(w http.ResponseWriter, r *http.Request) {
 			now := time.Now()
 			// Ask for one page beyond limit AFTER the substring filter so
 			// hasMore is honest; VM's own limit bounds the raw list.
-			names, partial, err := s.vmetrics.LabelNames(cs.withCtx(ctx), match, now.Add(-since), now, discLabelsLimitMax*5)
+			// v0.10.2608 — yalın metrik adı (seçicinin "sum by" / filtre listesi):
+			// bütün yazılışları + büyük ailede limitk örneği (MetricLabelNamesIn;
+			// histogramın yalın adının serisi yok, 0 dönüyordu).
+			var names []string
+			var partial bool
+			var err error
+			if vmetrics.IsBareMetricName(match) {
+				names, partial, err = s.vmetrics.MetricLabelNamesIn(cs.withCtx(ctx), match, now.Add(-since), now)
+			} else {
+				names, partial, err = s.vmetrics.LabelNames(cs.withCtx(ctx), match, now.Add(-since), now, discLabelsLimitMax*5)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -407,6 +417,9 @@ func (s *Server) discoverLabelValues(w http.ResponseWriter, r *http.Request) {
 		return s.runDisc(ctx, base, "/api/v1/label/values", discCallTimeout, func(ctx context.Context) (map[string]any, error) {
 			now := time.Now()
 			sel := match
+			if ds := vmetrics.DiscoverySelector(match); ds != "" { // v0.10.2608 — yalın ad → bütün yazılışları
+				sel = ds
+			}
 			if needle != "" {
 				// server-side substring: the needle becomes a regex matcher
 				// on the label itself, so VM's limit applies AFTER it.
