@@ -75,7 +75,7 @@ var (
 	LFServiceAspects  = []string{"general", "pods", "database", "messaging", "resources", "checklist", "report"}
 	LFTeamViews       = []string{"services", "problems", "exceptions", "top_errors"}
 	LFProblemViews    = []string{"open", "root_cause", "window_events"}
-	LFErrorBreakdowns = []string{"services", "operations", "exceptions"}
+	LFErrorBreakdowns = []string{"services", "operations", "exceptions", "status"} // v0.10.2587 — status: HTTP kod × route × pod (VM)
 	LFMetricFamilies  = []string{"jvm_heap", "jvm_gc", "cpu", "memory", "threads", "db_pool", "kafka_lag", "http_5xx", "http_rps", "http_p99", "http_p95"}
 	LFMetricGroupBys  = []string{"env", "pod"}
 	LFBaselines       = []string{"previous", "yesterday", "last_week", "deploy"}
@@ -232,8 +232,8 @@ func LoopFirstNewTools(h func(name string) mcp.ToolHandler) []mcp.Tool {
 		},
 		{
 			Name:             LFTopErrorsName,
-			ShortDescription: "En çok hata verenler: filoda servisler, bir serviste operasyonlar ya da exception grupları.",
-			WhenToUse:        "'Which service / operation / exception fails most'.",
+			ShortDescription: "En çok hata verenler: filoda servisler, bir serviste operasyonlar, exception grupları (ilk / son görülme ile) ya da HTTP durum kodu × route × pod sayımı.",
+			WhenToUse:        "'Which service / operation / exception fails most', '4xx rate', 'which pod returns most 500s'.",
 			WhenNot:          "Individual failing requests; use find_traces.",
 			InputSchema: lfObject(nil, map[string]any{
 				"service":   lfStr("Exact service name. Required for operations and exceptions; empty = fleet."),

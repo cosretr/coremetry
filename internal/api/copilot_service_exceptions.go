@@ -41,7 +41,11 @@ func (s *Server) guidedServiceExceptionsBundle(ctx context.Context, emit func(st
 		emitGuidedStepResult(emit, n, "list_exceptions", "", err)
 		return "", "", err
 	}
-	ev := renderServiceExceptionsTR(service, exs, int64(to.Sub(from).Seconds()))
+	loc := viewerLocFrom(ctx)
+	if loc == nil {
+		loc = time.UTC
+	}
+	ev := renderServiceExceptionsAt(service, exs, int64(to.Sub(from).Seconds()), loc) // v0.10.2587 — ilk / son görülme
 	emitGuidedStepResult(emit, n, "list_exceptions", ev, nil)
 	if len(exs) > 0 {
 		refs := excSampleRefs(exs)
@@ -63,8 +67,16 @@ func (s *Server) guidedServiceExceptionsBundle(ctx context.Context, emit func(st
 	return ev, fmt.Sprintf("%s exception grupları (teknik hatalar, son %s)", service, fmtAgoTR(int64(to.Sub(from).Seconds()))), nil
 }
 
-// renderServiceExceptionsTR — SAF.
+// renderServiceExceptionsTR — SAF (zaman bilgisiz; eski çıktı bayt bayt).
 func renderServiceExceptionsTR(service string, exs []chstore.ExceptionRow, rangeS int64) string {
+	return renderServiceExceptionsAt(service, exs, rangeS, nil)
+}
+
+// renderServiceExceptionsAt — SAF (v0.10.2587; operatör: "hata ilk ne zaman
+// görüldü"): loc verilirse her gruba penceredeki ilk ve son görülme zamanı
+// (görüntüleyenin saat dilimi) eklenir. "İlk" = PENCERE İÇİNDEKİ ilk; daha
+// eskisi için pencere (range_s, ≤ 7 gün) genişletilir.
+func renderServiceExceptionsAt(service string, exs []chstore.ExceptionRow, rangeS int64, loc *time.Location) string {
 	var b strings.Builder
 	if len(exs) == 0 {
 		fmt.Fprintf(&b, "%s servisinde son %s içinde teknik hata (exception) yok.\n", service, fmtAgoTR(rangeS))
@@ -81,10 +93,18 @@ func renderServiceExceptionsTR(service string, exs []chstore.ExceptionRow, range
 			break
 		}
 		fmt.Fprintf(&b, "- %s · %d kez", e.Type, e.Count)
+		if loc != nil && e.FirstSeen > 0 && e.LastSeen > 0 {
+			fmt.Fprintf(&b, " · ilk %s · son %s", excSeenTR(e.FirstSeen, loc), excSeenTR(e.LastSeen, loc))
+		}
 		if e.Message != "" {
 			fmt.Fprintf(&b, " · %s", truncate(e.Message, 160))
 		}
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// excSeenTR — SAF: ns → "06.12 03:37" (görüntüleyenin saat dilimi).
+func excSeenTR(ns int64, loc *time.Location) string {
+	return time.Unix(0, ns).In(loc).Format("02.01 15:04")
 }

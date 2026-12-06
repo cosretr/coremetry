@@ -709,10 +709,7 @@ func (s *Server) metricChartRun(ctx context.Context, emit func(string, any), rou
 			envLabel = el.Label
 		}
 	}
-	podLabel := ""
-	if pr := vmetrics.ResolveLabelRole(vmetrics.RolePod, lm, labels, true); pr.Applied() {
-		podLabel = pr.Label
-	}
+	podLabel := vmPodLabel(lm, labels) // v0.10.2587 — host_name önce (operatör 2026-12-03; chat_http_status_breakdown.go)
 	by, byNote := metricChartByLabels(t, v, route.ChartGroupBy, podLabel, envLabel, labels)
 	if byNote != "" {
 		notes = append(notes, byNote)

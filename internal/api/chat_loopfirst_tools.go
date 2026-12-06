@@ -220,6 +220,11 @@ func lfPlanTopErrors(a mcptools.LFTopErrorsArgs) (lfCall, error) {
 	switch bd {
 	case "services":
 		c.Route = guidedRoute{Intent: guidedTopErrorServices}
+	case "status": // v0.10.2587 — HTTP durum kodu dağılımı (chat_http_status_breakdown.go)
+		if svc, err = lfNeedService(svc); err != nil {
+			return lfCall{}, err
+		}
+		c.Route, c.Answer = guidedRoute{Intent: guidedTopErrorOps, Service: svc}, lfAnswerStatus
 	case "operations", "exceptions":
 		if svc, err = lfNeedService(svc); err != nil {
 			return lfCall{}, err
@@ -780,6 +785,8 @@ func (s *Server) lfAnswer(ctx context.Context, cp *lfRecorder, c lfCall, rp *gui
 	route := *rp
 	defer func() { *rp = route }()
 	switch c.Answer {
+	case lfAnswerStatus:
+		return s.lfStatusBreakdown(ctx, cp, route, to, c.RangeS)
 	case lfAnswerTopology:
 		handled, _ := s.guidedTopologyAnswer(ctx, cp.emit, route, nil, from, to, c.RangeS)
 		return handled

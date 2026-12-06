@@ -285,6 +285,7 @@ type ExceptionRow struct {
 	Service       string `json:"service"`
 	Count         uint64 `json:"count"`
 	LastSeen      int64  `json:"lastSeen"`
+	FirstSeen     int64  `json:"firstSeen,omitempty"` // v0.10.2587 — penceredeki ilk görülme (ns; GetExceptions)
 	SampleTraceID string `json:"sampleTraceId"`
 	SampleSpanID  string `json:"sampleSpanId"`
 }

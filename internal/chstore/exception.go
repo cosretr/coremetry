@@ -170,6 +170,7 @@ func (s *Store) GetExceptions(ctx context.Context, f ExceptionFilter) ([]Excepti
 		SELECT ex_type, `+selectMsg+`, `+selectSvc+`,
 		       count() AS cnt,
 		       toUnixTimestamp64Nano(max(time)) AS last_seen,
+		       toUnixTimestamp64Nano(min(time)) AS first_seen,
 		       argMax(trace_id, time) AS sample_trace,
 		       argMax(span_id,  time) AS sample_span
 		FROM src
@@ -185,7 +186,7 @@ func (s *Store) GetExceptions(ctx context.Context, f ExceptionFilter) ([]Excepti
 	for rows.Next() {
 		var r ExceptionRow
 		if err := rows.Scan(&r.Type, &r.Message, &r.Service, &r.Count,
-			&r.LastSeen, &r.SampleTraceID, &r.SampleSpanID); err != nil {
+			&r.LastSeen, &r.FirstSeen, &r.SampleTraceID, &r.SampleSpanID); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
