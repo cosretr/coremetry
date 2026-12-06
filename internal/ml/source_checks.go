@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	sourceCheckTimeout     = 5 * time.Second
+	sourceCheckTimeout     = 8 * time.Second // v0.10.2596 — etiket keşfinin yedek örnek sorgusu (vmetrics MetricLabelNamesIn) sığsın
 	sourceCheckLookback    = time.Hour
 	sourceCheckConcurrency = 4
 )

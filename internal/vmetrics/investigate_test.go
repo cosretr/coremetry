@@ -87,23 +87,24 @@ func TestLabelDiscoveryCarriesIsPartial(t *testing.T) {
 	}
 }
 
-// v0.10.2592 — tam etiket kümesi düşerse (prod: filo çapı HTTP ailesi 5 sn'de
-// bitmiyor) örnek serilerden birleşim, kısmi işaretli; örnek de düşerse hata.
+// v0.10.2592/2596 — tam etiket kümesi düşerse (prod: filo çapı HTTP ailesi 5
+// sn'de bitmiyor; series?limit= de -search.maxSeries'e takılıyor) limitk
+// anlık sorgusunun etiketlerinden birleşim, kısmi işaretli; o da düşerse hata.
 func TestMetricLabelNamesInSampleFallback(t *testing.T) {
-	seriesOK := true
-	var limit string
+	queryOK := true
+	var q string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/labels":
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte(`{"status":"error","error":"deadline exceeded"}`))
-		case "/api/v1/series":
-			limit = r.URL.Query().Get("limit")
-			if !seriesOK {
-				w.WriteHeader(http.StatusServiceUnavailable)
+		case "/api/v1/query":
+			q = r.URL.Query().Get("query")
+			if !queryOK {
+				w.WriteHeader(http.StatusUnprocessableEntity)
 				return
 			}
-			_, _ = w.Write([]byte(`{"status":"success","data":[{"__name__":"up","job":"a","service_name":"x"},{"__name__":"up","job":"b","route":"/r"}]}`))
+			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"up","job":"a","service_name":"x"},"value":[1,"1"]},{"metric":{"__name__":"up","job":"b","route":"/r"},"value":[1,"2"]}]}}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -116,10 +117,10 @@ func TestMetricLabelNamesInSampleFallback(t *testing.T) {
 	if err != nil || !p || strings.Join(names, ",") != "job,route,service_name" {
 		t.Fatalf("örnek yedeği: %v partial=%v err=%v", names, p, err)
 	}
-	if limit != "2000" {
-		t.Fatalf("örnek tavanı: %q", limit)
+	if !strings.HasPrefix(q, "limitk(500, {__name__=~") {
+		t.Fatalf("örnek sorgusu: %q", q)
 	}
-	seriesOK = false
+	queryOK = false
 	if _, _, err := s.MetricLabelNamesIn(context.Background(), "up", from, from.Add(time.Hour)); err == nil {
 		t.Fatal("iki yol da düşünce hata dönmeli")
 	}

@@ -18,11 +18,13 @@ package vmetrics
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/promapi"
 )
 
 // BackendName — sourcestate.Status.Backend değeri.
@@ -79,8 +81,8 @@ func (s *Service) MetricLabelNamesIn(ctx context.Context, metric string, from, t
 	// ailesinin filo çapı /api/v1/labels'ı (≈ 230 bin _count serisi, 20,6 M
 	// aktif seri) 5 sn'de bitmiyor: "context deadline exceeded" → HTTP sunucu
 	// "ölçülemedi", etki kuralı kör. labels uç noktası eşleşen HER serinin
-	// adını yükler; series?limit= yalnız örneği. Tam küme önce, kısa bütçeyle;
-	// düşerse örnekten birleşim, KISMİ işaretli (çağıranlar kısmi kümede
+	// adını yükler. Tam küme önce, kısa bütçeyle; düşerse örnekten
+	// (labelSampleVector) birleşim, KISMİ işaretli (çağıranlar kısmi kümede
 	// görülmeyen etiketi reddetmez — v0.10.944 sözleşmesi).
 	lctx, cancel := context.WithTimeout(ctx, labelNamesFullBudget)
 	names, partial, err := s.labelNamesBetween(lctx, cfg, metric, "", from, to)
@@ -88,19 +90,38 @@ func (s *Service) MetricLabelNamesIn(ctx context.Context, metric string, from, t
 	if err == nil || ctx.Err() != nil {
 		return names, partial, err
 	}
-	sample, _, serr := s.SeriesSample(ctx, "{"+nameMatcher(discoveryNameCandidates(metric))+"}", from, to, labelNamesSampleLimit)
+	// v0.10.2596 — prod: /api/v1/series?limit= de düştü (HTTP 422 "cannot
+	// fetch time series": VM eşleşen seri sayısını limit'ten ÖNCE
+	// -search.maxSeries'e göre denetler). Sorgu ucu tik sorgularının yoludur
+	// ve bu ailede çalışıyor: limitk anlık sorgusu N seriyi etiketleriyle döndürür.
+	sample, serr := s.labelSampleVector(ctx, cfg, metric, to)
 	if serr != nil {
 		return nil, false, fmt.Errorf("%w; örnek seri de okunamadı: %v", err, serr)
 	}
 	return labelNamesOfSample(sample), true, nil
 }
 
+// labelSampleQuery — SAF: ailenin adlarından N serilik örnek (anlık).
+func labelSampleQuery(metric string) string {
+	return fmt.Sprintf("limitk(%d, {%s})", labelNamesSampleLimit, nameMatcher(discoveryNameCandidates(metric)))
+}
+
+// labelSampleVector — örnek sorgusu; yalnız etiket kümeleri.
+func (s *Service) labelSampleVector(ctx context.Context, cfg Settings, metric string, at time.Time) ([]map[string]string, error) {
+	data, _, err := promapi.QueryData(ctx, s.requestCtx(ctx, "/api/v1/query", url.Values{"query": {labelSampleQuery(metric)}, "time": {promTime(at)}}, cfg))
+	if err != nil {
+		return nil, err
+	}
+	return decodeEntityVector(data)
+}
+
 const (
 	// labelNamesFullBudget — tam etiket kümesine ayrılan süre (çağıranın
-	// bütçesi daha kısaysa o geçerli). Kaynak yoklaması 5 sn: 3 + örnek sığar.
-	labelNamesFullBudget = 3 * time.Second
-	// labelNamesSampleLimit — yedek örneğin seri sayısı.
-	labelNamesSampleLimit = 2000
+	// bütçesi daha kısaysa o geçerli). Kaynak yoklaması 8 sn: 2 + örnek sığar.
+	labelNamesFullBudget = 2 * time.Second
+	// labelNamesSampleLimit — yedek örneğin seri sayısı (limitk; promapi'nin
+	// gövde tavanına sığar).
+	labelNamesSampleLimit = 500
 )
 
 // labelNamesOfSample — SAF: örnek serilerin etiket adları birleşimi (sıralı, __name__ hariç).
