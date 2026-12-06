@@ -24,7 +24,8 @@ export interface MLRecommendView {
 export function mlRecommendView(r: MLRecommended, labelOf: (detector: string) => string): MLRecommendView {
   const present = r.checks.filter(c => c.checked && c.present).map(c => c.label);
   const absent = r.checks.filter(c => c.checked && !c.present).map(c => c.label);
-  const unknown = r.checks.filter(c => !c.checked).map(c => c.label);
+  // v0.10.2588 — neden de yazılır ("ölçülemedi: context deadline exceeded"); eskiden yalnız ad gidiyordu.
+  const unknown = r.checks.filter(c => !c.checked).map(c => (c.note ? `${c.label} (${c.note})` : c.label));
   const dets = r.changes.filter(c => c.key !== 'enabled');
   const turnOn = dets.filter(c => c.to).map(c => labelOf(c.key));
   const turnOff = dets.filter(c => !c.to).map(c => labelOf(c.key));

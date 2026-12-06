@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,6 +56,46 @@ type traceFamilyLabels struct {
 	svc, route, status string
 	at                 time.Time
 	ok                 bool
+	// failed — v0.10.2588: keşif sorgusu hata verdi (etiket yok, ok=false).
+	// Saatlik değil famDiscoveryRetry sonra yeniden denenir.
+	failed bool
+}
+
+// famDiscoveryRetry — v0.10.2588: başarısız etiket keşfinin yeniden deneme
+// aralığı. Eskiden boş sonuç 1 SAAT önbellekte kalıyordu: prod'da HTTP
+// histogramının keşfi bir kez zaman aşımına düşünce (Settings › ML "HTTP
+// sunucu: Ölçülemedi") yanıt süresi / uç nokta dedektörleri bir saat —
+// tekrarlarsa sürekli — HİÇ İZ BIRAKMADAN kör kalıyordu (gRPC ailesi
+// çözüldüğü için tik hata da vermiyordu; operatör: login yavaşlaması
+// Problem açmadı, 2026-12-06).
+const famDiscoveryRetry = time.Minute
+
+// fresh — SAF: önbellekteki keşif hâlâ kullanılabilir mi.
+func (fl traceFamilyLabels) fresh(now time.Time) bool {
+	ttl := time.Hour
+	if fl.failed {
+		ttl = famDiscoveryRetry
+	}
+	return now.Sub(fl.at) < ttl
+}
+
+// discoverFamilyLabels — SAF olmayan ortak keşif (TraceRED ve Volume): önbellek
+// tazeyse onu döner; değilse keşfeder. Hata: son İYİ keşif varsa o kullanılır
+// (bayat, bir sonraki tikte yeniden denenir), yoksa başarısız kayıt
+// famDiscoveryRetry süresince tutulur. err tanı içindir (Unmeasured notu).
+func discoverFamilyLabels(ctx context.Context, vm anomaly.REDVM, pin anomaly.REDFamilyPin, from, to time.Time,
+	cached traceFamilyLabels, haveCached bool) (fl traceFamilyLabels, store bool, err error) {
+	if haveCached && cached.fresh(time.Now()) {
+		return cached, false, nil
+	}
+	names, _, err := vm.MetricLabelNamesIn(ctx, REDDiscoveryMetric(pin), from, to) // v0.10.2390: sorguların adaylarıyla aynı aile
+	if err != nil {
+		if haveCached && cached.ok {
+			return cached, false, err // bayat ama iyi; önbelleğe dokunma → sonraki tik yeniden dener
+		}
+		return traceFamilyLabels{at: time.Now(), failed: true}, true, err
+	}
+	return pickTraceLabels(names, vm.MetricLabelMap().Service, pin), true, nil
 }
 
 type TraceRED struct {
@@ -87,6 +128,8 @@ type TraceRED struct {
 	// empty = aile → ardışık boş kova sayacı; emptyNote = dedektör → not.
 	empty     map[string]famEmpty
 	emptyNote map[string]string
+	// discErr — v0.10.2588: aile → son etiket keşfi hatası (yalnız hatalıyken).
+	discErr map[string]string
 	// v0.10.2474 — uç nokta etki olayı (endpoint_impact.go): epMin = alınmış 1 dk
 	// satırları (dakika başı → aile sırası → satırlar; yalnız adaylar);
 	// epCands = son tikin adayları + taban özeti (epCandsAt = o tikin anı);
@@ -208,12 +251,24 @@ func (d *TraceRED) setEmptyNote(seen map[string]bool, cfg chstore.MLConfig) {
 func (d *TraceRED) Unmeasured() map[string]string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.impactNote == "" && d.rtNote == "" && d.epNote == "" && len(d.emptyNote) == 0 {
+	if d.impactNote == "" && d.rtNote == "" && d.epNote == "" && len(d.emptyNote) == 0 && len(d.discErr) == 0 {
 		return nil
 	}
 	out := map[string]string{}
 	for det, note := range d.emptyNote { // v0.10.2390; sorgu hatası notu (aşağıda) önceliklidir
 		out[det] = note
+	}
+	// v0.10.2588 — etiket keşfi hatası: aile sessizce atlanmasın (prod: HTTP
+	// keşfi düştü, gRPC çözüldüğü için tik hata vermedi, dedektörler iz
+	// bırakmadan kördü). Boş-seri notunun üstüne yazar; sorgu hataları aşağıda.
+	stale := map[string]bool{}
+	for id := range d.discErr {
+		stale[id] = d.labels[id].ok
+	}
+	if note := discoveryNote(d.discErr, stale); note != "" {
+		for _, det := range []string{detOpLatency, detOpErrorRate, detThroughputDrop, detSvcErrorRate, detSvcResponseTime, detEndpointImpact} {
+			out[det] = note
+		}
 	}
 	if d.impactNote != "" {
 		out[detSvcErrorRate] = d.impactNote
@@ -365,20 +420,48 @@ func pickTraceLabels(names []string, svcLabel string, pin anomaly.REDFamilyPin) 
 
 func (d *TraceRED) familyLabels(ctx context.Context, vm anomaly.REDVM, pin anomaly.REDFamilyPin, from, to time.Time) traceFamilyLabels {
 	d.mu.Lock()
-	fl, ok := d.labels[pin.ID]
+	cached, ok := d.labels[pin.ID]
 	d.mu.Unlock()
-	if ok && time.Since(fl.at) < time.Hour {
-		return fl
-	}
-	names, _, err := vm.MetricLabelNamesIn(ctx, REDDiscoveryMetric(pin), from, to) // v0.10.2390: sorguların adaylarıyla aynı aile
-	fl = traceFamilyLabels{at: time.Now()}
-	if err == nil {
-		fl = pickTraceLabels(names, vm.MetricLabelMap().Service, pin)
-	}
+	fl, store, err := discoverFamilyLabels(ctx, vm, pin, from, to, cached, ok)
 	d.mu.Lock()
-	d.labels[pin.ID] = fl
+	if store {
+		d.labels[pin.ID] = fl
+	}
+	if d.discErr == nil {
+		d.discErr = map[string]string{}
+	}
+	switch {
+	case err != nil:
+		d.discErr[pin.ID] = truncRunes(err.Error(), 160)
+	case store || fl.ok:
+		delete(d.discErr, pin.ID)
+	}
 	d.mu.Unlock()
 	return fl
+}
+
+// discoveryNote — SAF: başarısız keşif(ler) → dedektör notu ("" = yok). stale:
+// son iyi keşifle sürüyor (kısmen ölçülüyor) mu.
+func discoveryNote(errs map[string]string, stale map[string]bool) string {
+	if len(errs) == 0 {
+		return ""
+	}
+	ids := make([]string, 0, len(errs))
+	for id := range errs {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	parts := make([]string, 0, len(ids))
+	allStale := true
+	for _, id := range ids {
+		parts = append(parts, famEmptyLabel(id)+": "+errs[id])
+		allStale = allStale && stale[id]
+	}
+	head := "ölçülemedi: etiket keşfi başarısız — "
+	if allStale {
+		head = "kısmen ölçülüyor: etiket keşfi başarısız, son başarılı keşifle sürüyor — "
+	}
+	return head + strings.Join(parts, "; ")
 }
 
 func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, now time.Time) ([]chstore.MLEvent, error) {

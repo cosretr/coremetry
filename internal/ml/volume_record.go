@@ -243,19 +243,14 @@ func volCtxQueries(pin anomaly.REDFamilyPin, fl traceFamilyLabels, svc string) (
 // familyLabels — RED ailesi etiketleri, aile başına saatte bir keşif.
 func (d *Volume) familyLabels(ctx context.Context, vm anomaly.REDVM, pin anomaly.REDFamilyPin, from, to time.Time) traceFamilyLabels {
 	d.mu.Lock()
-	fl, ok := d.labels[pin.ID]
+	cached, ok := d.labels[pin.ID]
 	d.mu.Unlock()
-	if ok && time.Since(fl.at) < time.Hour {
-		return fl
+	fl, store, _ := discoverFamilyLabels(ctx, vm, pin, from, to, cached, ok) // v0.10.2588 — hata 1 sa önbellekte kalmaz
+	if store {
+		d.mu.Lock()
+		d.labels[pin.ID] = fl
+		d.mu.Unlock()
 	}
-	names, _, err := vm.MetricLabelNamesIn(ctx, REDDiscoveryMetric(pin), from, to)
-	fl = traceFamilyLabels{at: time.Now()}
-	if err == nil {
-		fl = pickTraceLabels(names, vm.MetricLabelMap().Service, pin)
-	}
-	d.mu.Lock()
-	d.labels[pin.ID] = fl
-	d.mu.Unlock()
 	return fl
 }
 

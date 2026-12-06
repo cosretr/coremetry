@@ -34,7 +34,7 @@ describe('mlRecommendView', () => {
     const v = mlRecommendView(base, label);
     expect(v.present).toEqual(['HTTP sunucu']);
     expect(v.absent).toEqual(['JVM']);
-    expect(v.unknown).toEqual(['Veritabanı client']); // ölçülemeyen "yok" sayılmaz
+    expect(v.unknown).toEqual(['Veritabanı client (ölçülemedi: vm 503)']); // ölçülemeyen "yok" sayılmaz; v0.10.2588 — neden de yazılır
     expect(v.turnOn).toEqual(['Endpoint gecikmesi', 'Kafka']);
     expect(v.turnOff).toEqual(['JVM']);
     expect(v.summary).toBe('Önerilen kurulum 2 dedektörü açar, 1 dedektörü kapatır ve ML ana anahtarını açar.');
