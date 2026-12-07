@@ -675,8 +675,9 @@ export default function ServicesPage() {
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
-            {techOptions.length > 0 && (
-              <DropdownMenu open={techOpen} onOpenChange={setTechOpen}>
+            {/* v0.10.2619 — her zaman görünür (2618'de seçenek yokken gizliydi; prod'da
+                runtime eşlemesi gecikince süzgeç hiç çıkmıyordu). */}
+            <DropdownMenu open={techOpen} onOpenChange={setTechOpen}>
                 <DropdownMenuTrigger asChild>
                   <Button variant="secondary" size="sm" aria-label={tn('services.f.tech')}>
                     {tn('services.f.tech')}: {techAll ? tn('services.f.techAll')
@@ -698,7 +699,6 @@ export default function ServicesPage() {
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-            )}
             {/* Cluster filter — pulled from /api/clusters, which
                 derives the cluster name from any of
                 k8s.cluster.name / openshift.cluster.name /
