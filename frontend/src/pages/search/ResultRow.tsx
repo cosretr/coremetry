@@ -5,7 +5,11 @@
 // <Link>, yeni sekme çalışır); düğmenin İÇİNE konmaz (etkileşimli iç içe öğe
 // geçersiz HTML). Vurgulama istemcide: highlightSegments → <mark>.
 import { Badge, PriorityBadge, OptionRow } from '@/components/ui';
+import { Link } from 'react-router';
 import { SafeHref } from '@/components/ui/SafeHref';
+import { CopyButton } from '@/components/CopyButton';
+import { traceHref } from '@/lib/traceHref';
+import { useT } from '@/lib/i18n';
 import { highlightSegments } from '@/lib/logFilters';
 import type { SearchResult } from '@/lib/types';
 import { tsCompact, tsLong } from '@/lib/utils';
@@ -55,6 +59,7 @@ export function ResultRow({ r, idx, selected, terms, typeLabel, openHref, openLa
   openLabel: string;
   onOpen: (r: SearchResult, idx: number) => void;
 }) {
+  const tn = useT();
   return (
     <div className="srch-row" data-row-idx={idx}>
       <OptionRow selected={selected} className="srch-main" onClick={() => onOpen(r, idx)}>
@@ -66,6 +71,20 @@ export function ResultRow({ r, idx, selected, terms, typeLabel, openHref, openLa
         <ResultSeverity r={r} />
         {r.ts ? <span className="srch-ts" title={tsLong(r.ts)}>{tsCompact(r.ts)}</span> : null}
       </OptionRow>
+      {/* v0.10.2614 — operatör 2026-12-07 ("Search sonucunda traceid de gözüksün,
+          logs sayfasındaki gibi"): log satırında trace ID — /logs LogTable ile aynı
+          biçim (ilk 8 karakter → trace, kopyala). Bağlantı OptionRow DIŞINDA (iç
+          içe etkileşimli öğe yok). */}
+      {r.type === 'log' && (
+        <span className="srch-ts mono" title={tn('search.traceId')}>
+          {r.payload?.traceId ? (
+            <>
+              <Link to={traceHref(r.payload.traceId)}>{r.payload.traceId.slice(0, 8)}…</Link>
+              <CopyButton value={r.payload.traceId} title={tn('traceD.copyId')} />
+            </>
+          ) : '—'}
+        </span>
+      )}
       <SafeHref href={openHref} className="srch-open" title={openLabel}>
         <span aria-hidden="true">↗</span><span className="sr-only">{openLabel}</span>
       </SafeHref>

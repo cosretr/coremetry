@@ -579,6 +579,7 @@ export const EN: Record<string, string> = {
   'traceD.compareTip': 'Compare this trace side-by-side with another (operation-level diff)',
   'traceD.compare': '↔ Compare trace',
   'traceD.copyId': 'Copy trace ID',
+  'search.traceId': 'Trace ID', // v0.10.2614
   'traceD.errSpan': '{n} error span',
   'traceD.errSpans': '{n} error spans',
   'traceD.crumbs': 'Breadcrumb',
