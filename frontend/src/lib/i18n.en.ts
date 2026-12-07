@@ -803,6 +803,12 @@ export const EN: Record<string, string> = {
   'exploreP.top': 'Top:',
   'exploreP.topTip': 'Show the top N series by area (Uptrace top10) — the remaining series are hidden as \'+N more\'',
   'exploreP.logYTip': 'Logarithmic y-axis — on/off. Makes series spanning orders of magnitude (e.g. 5ms p50 vs 3s p99) readable in the same panel.',
+  'mxRow.cap.metric': 'Metric', // v0.10.2610
+  'mxRow.cap.filters': 'Filters', // v0.10.2610
+  'mxRow.cap.function': 'Function', // v0.10.2610
+  'mxRow.cap.aggregation': 'Aggregation', // v0.10.2610
+  'mxRow.cap.split': 'Split by', // v0.10.2610
+  'mxRow.cap.legend': 'Legend', // v0.10.2610
   'exploreP.cfg.source': 'Source', // v0.10.2609
   'exploreP.cfg.metric': 'Metric', // v0.10.2609
   'exploreP.cfg.aggregation': 'Aggregation', // v0.10.2609

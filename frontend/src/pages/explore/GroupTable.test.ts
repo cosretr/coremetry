@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGroupRows, deltaPct, displaySeriesLabel, groupTableCols, showLetterBadge } from './GroupTable';
+import { buildGroupRows, deltaPct, deltaTone, displaySeriesLabel, groupTableCols, showLetterBadge } from './GroupTable';
 import type { PanelData } from './PanelStack';
 import { seriesColor } from '@/lib/chartFmt';
 
@@ -203,6 +203,7 @@ describe('buildGroupRows — Δ hayaletten okunur', () => {
       ghosts: [ghost('checkout', 4, 4)],                     // toplam 8
     })]);
     expect(r.deltaPct).toBe(50);
+    expect(r.prevValue).toBe(8);   // toplanabilir → önceki toplam
   });
 
   it('toplanamaz birimde ortalamalar oranlanır (toplam DEĞİL)', () => {
@@ -213,6 +214,7 @@ describe('buildGroupRows — Δ hayaletten okunur', () => {
     })]);
     // Toplamlar EŞİT; ortalama iki katı. Aile yanlış seçilse 0 çıkardı.
     expect(r.deltaPct).toBe(100);
+    expect(r.prevValue).toBe(50);  // toplanamaz → önceki ortalama
   });
 
   it('hayalet yoksa (karşılaştırma kapalı) Δ null → "—"', () => {
@@ -250,7 +252,7 @@ describe('groupTableCols — Δ sütunu koşullu', () => {
 
   it('varken Toplam ile Bucket ARASINA girer (karşılaştırdığı sayının yanına)', () => {
     const ids = groupTableCols(true).map(c => c.id);
-    expect(ids).toEqual(['series', 'cursor', 'last', 'min', 'max', 'avg', 'sum', 'delta', 'buckets']);
+    expect(ids).toEqual(['series', 'cursor', 'last', 'min', 'max', 'avg', 'sum', 'prev', 'delta', 'buckets']);
   });
 
   it('sortValue null döndürebilir → sortRows null\'ı iki yönde de EN DİBE indirir', () => {
@@ -271,7 +273,7 @@ describe('GroupTable sadeleştirme (v0.10.1823)', () => {
   });
   it('Toplam sütunu toplanabilir satır yokken çıkmaz; Δ ve Bucket sırası korunur', () => {
     expect(groupTableCols(false, false).map(c => c.id)).toEqual(['series', 'cursor', 'last', 'min', 'max', 'avg', 'buckets']);
-    expect(groupTableCols(true, false).map(c => c.id)).toEqual(['series', 'cursor', 'last', 'min', 'max', 'avg', 'delta', 'buckets']);
+    expect(groupTableCols(true, false).map(c => c.id)).toEqual(['series', 'cursor', 'last', 'min', 'max', 'avg', 'prev', 'delta', 'buckets']);
     expect(groupTableCols(false, true).map(c => c.id)).toContain('sum');
     expect(groupTableCols(false).map(c => c.id)).toContain('sum'); // varsayılan: eski davranış
   });
@@ -283,5 +285,15 @@ describe('GroupTable sadeleştirme (v0.10.1823)', () => {
     expect(displaySeriesLabel('q=a=b')).toBe('q=a=b');
     expect(displaySeriesLabel('')).toBe('(boş)');
     expect(displaySeriesLabel('orders-api')).toBe('orders-api');
+  });
+});
+
+describe('deltaTone — yalnız |Δ| ≥ %20 renklenir, yön birimden', () => {
+  it.each([
+    [null, 'ms', 'none'], [19.9, 'ms', 'none'], [-19.9, '%', 'none'],
+    [20, 'ms', 'bad'], [-35, 'ms', 'good'], [50, '%', 'bad'], [-50, 's', 'good'],
+    [80, 'req/s', 'notable'], [-80, '', 'notable'],
+  ] as const)('%s %s → %s', (pct, unit, want) => {
+    expect(deltaTone(pct, unit)).toBe(want);
   });
 });

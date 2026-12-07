@@ -1,3 +1,4 @@
+import './GroupTable.css';
 import { useMemo } from 'react';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -52,6 +53,27 @@ export interface GroupRow {
   // tanımsızdır (0'dan 5'e "sonsuz artış") — uydurulmuş bir sayı yerine
   // boşluk basmak dürüst olan.
   deltaPct: number | null;
+  // v0.10.2610 — önceki dönemin karşılaştırılan değeri (toplanabilirde toplam,
+  // değilse ortalama); null = karşılık yok. "Önceki" sütunu bunu basar.
+  prevValue: number | null;
+}
+
+// DELTA_EMPHASIS_PCT — v0.10.2610 (Explore mockup kararı 3, operatör
+// 2026-12-07): yalnız bu eşiği aşan değişim renklenir; altı nötr kalır
+// (gürültü renklenmesin). v0.9.824'ün "Δ hep nötr" kararını bu eşikle günceller.
+export const DELTA_EMPHASIS_PCT = 20;
+
+/**
+ * deltaTone — SAF: Δ hücresinin tonu. Eşik altı 'none'. Eşik üstünde yönü
+ * birim söyler: süre (ms / s) ve yüzde (hata oranı) artışı 'bad', azalışı
+ * 'good'; diğer birimlerde (istek sayısı / hız) iyi-kötü bilinmez → 'notable'.
+ */
+export function deltaTone(pct: number | null, unit: string): 'none' | 'good' | 'bad' | 'notable' {
+  if (pct == null || Math.abs(pct) < DELTA_EMPHASIS_PCT) return 'none';
+  const u = unit.trim().toLowerCase();
+  const higherWorse = u === 'ms' || u === 's' || u === '%' || u === 'percent';
+  if (!higherWorse) return 'notable';
+  return pct > 0 ? 'bad' : 'good';
 }
 
 // deltaPct — güncel vs önceki, BİRİM AİLESİNE göre. SAF.
@@ -104,6 +126,9 @@ const BASE_COLS: DataTableColumn<GroupRow>[] = [
 // GENİŞLİKLERİNİN toggle'da sıfırlanmasıdır (columnLayoutSig, v0.9.695
 // kolon-kümesi mührü) — bilinçli takas: sıralama (ayrı anahtar) korunuyor,
 // yalnız sürüklenmiş genişlikler tazeleniyor.
+const PREV_COL: DataTableColumn<GroupRow> = {
+  id: 'prev', label: 'Önceki', sortValue: r => r.prevValue, numeric: true, width: 110,
+};
 const DELTA_COL: DataTableColumn<GroupRow> = {
   id: 'delta', label: 'Δ %',
   // null'lar sortRows'ta yön ne olursa olsun EN DİBE iner (Toplam
@@ -119,8 +144,9 @@ const DELTA_COL: DataTableColumn<GroupRow> = {
 export function groupTableCols(hasCompare: boolean, hasAdditive = true): DataTableColumn<GroupRow>[] {
   const base = hasAdditive ? BASE_COLS : BASE_COLS.filter(c => c.id !== 'sum');
   if (!hasCompare) return base;
-  // Δ, karşılaştırdığı sayıların (Ort / Toplam) HEMEN SAĞINDA.
-  return [...base.slice(0, -1), DELTA_COL, base[base.length - 1]];
+  // Δ, karşılaştırdığı sayıların (Ort / Toplam) HEMEN SAĞINDA; v0.10.2610 —
+  // önünde "Önceki" (mockup: şimdi / önceki / değişim).
+  return [...base.slice(0, -1), PREV_COL, DELTA_COL, base[base.length - 1]];
 }
 
 // v0.10.1823 (operatör: "neden burada A A A yazıyor") — sorgu harfi rozeti
@@ -184,6 +210,12 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
           st.count ? { sum: st.sum, mean: st.mean ?? NaN } : null,
           prevByLabel.get(s.label) ?? null,
           additive),
+        prevValue: (() => {
+          const pv = prevByLabel.get(s.label);
+          if (!pv) return null;
+          const v = additive ? pv.sum : pv.mean;
+          return Number.isFinite(v) ? v : null;
+        })(),
       });
     }
   }
@@ -472,7 +504,10 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                     değil operatörün niyeti. Yön OKLA söylenir (↑/↓), değer
                     yargısı RENKLE söylenmez. */}
                 {hasCompare && (
-                  <td className="num"
+                  <td className="num">{r.prevValue == null ? '—' : fmtSmart(r.prevValue, r.unit)}</td>
+                )}
+                {hasCompare && (
+                  <td className={`num delta-${deltaTone(r.deltaPct, r.unit)}`}
                     title={r.deltaPct == null
                       ? 'Önceki dönemde bu serinin karşılığı yok ya da önceki değer sıfır — yüzde değişim tanımsız'
                       : `${r.additive ? 'Toplam' : 'Ortalama'} bazında önceki döneme göre`}>

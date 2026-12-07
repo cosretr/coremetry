@@ -12,6 +12,7 @@
 // `aggOptions` bir tüketicinin arka ucu desteklemediği seçenekleri kapatır
 // (Explore'un /api/metrics/query yolu: irate, count, none yok).
 import { useState } from 'react';
+import { useT } from '@/lib/i18n';
 import { Eye, EyeOff, MoreHorizontal, Plus, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -88,13 +89,17 @@ export function QueryRow({
   const autoNote = kind && kind !== 'unknown' && q.metric && q.fn === defaultFnFor(kind) && q.fn !== 'raw'
     ? `${KIND_LABEL[kind]} → ${FN_LABEL[q.fn].text}` : '';
   const set = (p: Partial<MxQuery>) => onChange({ ...q, ...p });
+  const tn = useT();
 
   return (
     <div role="group" aria-label={`Sorgu ${q.id}`} data-testid={`query-row-${q.id}`}
-      className={cn('flex flex-wrap items-center gap-1.5 border-b py-1.5 last:border-b-0', grow && 'min-w-0 flex-1 border-b-0 py-0', q.hidden && '[&>*:not([data-keep])]:opacity-60', className)}>
+      className={cn('flex flex-wrap items-end gap-x-3 gap-y-1.5 border-b py-1.5 last:border-b-0', grow && 'min-w-0 flex-1 border-b-0 py-0', q.hidden && '[&>*:not([data-keep])]:opacity-60', className)}>
       <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-muted font-mono text-xs font-semibold" title={`Sorgu ${q.id}`}>{q.id}</span>
+      <Cap label={tn('mxRow.cap.metric')}>
       <MetricPicker value={q.metric} kind={kind} kindEstimated={q.kindEstimated} cluster={cluster} src={src}
         onPick={m => onChange(withMetric(q, m.name, m.typeSource === 'inferred' ? undefined : m.type, m.unit))} />
+      </Cap>
+      <Cap label={tn('mxRow.cap.filters')}>
       {scope && (
         <Pill className="border-dashed" onRemove={onScopeOff} removeLabel="Kapsamı kaldır: tüm cluster'lar">
           <span className="font-sans text-[10px] uppercase text-muted-foreground" title="Bağlam çubuğundaki cluster seçiminden gelir">kapsam</span>
@@ -116,12 +121,13 @@ export function QueryRow({
       ))}
       <FilterPopover metric={q.metric} cluster={cluster} triggerLabel="Add filter" trigger="+ filter"
         onSave={f => set({ filters: [...q.filters, f] })} />
-      <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+      </Cap>
 
+      <Cap label={tn('mxRow.cap.function')}>
       <DropdownMenu open={fnOpen} onOpenChange={setFnOpen}>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="outline" size="xs" aria-label={`Fonksiyon: ${FN_LABEL[q.fn].text}`}>
-            <span className="text-muted-foreground">function</span><span className="font-mono">{FN_LABEL[q.fn].text}</span>
+            <span className="font-mono">{FN_LABEL[q.fn].text}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-56">
@@ -141,7 +147,9 @@ export function QueryRow({
           {autoNote}{q.kindEstimated ? ' · tahmini' : ''}
         </span>
       )}
+      </Cap>
 
+      <Cap label={tn('mxRow.cap.aggregation')}>
       {fixedSum ? (
         <span className="text-xs text-muted-foreground" title={pct ? 'Yüzdelik, kovaları sum by (le) ile toplar; seri kırılımı by ile' : 'Bu fonksiyonda toplama sabit: sum'}><span className="font-mono">sum</span></span>
       ) : (
@@ -158,9 +166,9 @@ export function QueryRow({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      </Cap>
       {(fixedSum || q.agg !== 'none') && (
-        <>
-          <span className="text-xs text-muted-foreground">by</span>
+        <Cap label={tn('mxRow.cap.split')}>
           {q.by.map(b => (
             <Pill key={b} onRemove={() => set({ by: q.by.filter(x => x !== b) })} removeLabel={`Gruplamadan çıkar: ${b}`}>
               <span className="truncate">{b}</span>
@@ -175,18 +183,14 @@ export function QueryRow({
                 onPick={name => { if (!q.by.includes(name)) set({ by: [...q.by, name] }); setByOpen(false); }} />
             </PopoverContent>
           </Popover>
-        </>
+        </Cap>
       )}
 
       {showLegend && (
-        <>
-          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
-          <label className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            legend
+        <Cap label={tn('mxRow.cap.legend')}>
             <Input value={q.legend} onChange={e => set({ legend: e.target.value })} placeholder="{{service_name}}"
               className="h-6 w-44 px-1.5 font-mono text-xs md:text-xs bg-field dark:bg-field" aria-label={`Sorgu ${q.id} lejant biçimi`} />
-          </label>
-        </>
+        </Cap>
       )}
       <span className="flex-1" />
       <Button type="button" variant="ghost" size="icon-xs" data-keep
@@ -205,6 +209,19 @@ export function QueryRow({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+    </div>
+  );
+}
+
+// Cap — v0.10.2610 (Explore mockup kararı 1; operatör 2026-12-07 "A query
+// kısmı daha okunur olsun, Dynatrace gibi"): her denetim kümesinin üstünde
+// küçük başlık — Metric / Filters / Function / Aggregation / Split by / Legend.
+// Metrics sayfası ile Explore metrik kaynağı aynı satırı kullanır.
+function Cap({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-0.5">
+      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
     </div>
   );
 }

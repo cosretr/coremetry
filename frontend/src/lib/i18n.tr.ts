@@ -837,6 +837,12 @@ export const TR: Record<string, string> = {
   'exploreP.top': 'İlk:',
   'exploreP.topTip': 'En çok alanı kaplayan ilk N seriyi göster (Uptrace top10) — kalan seriler \'+N more\' olarak gizlenir',
   'exploreP.logYTip': 'Logaritmik y-ekseni — on/off. Kademeler arası (ör. 5ms p50 ile 3s p99) serileri aynı panelde okunur kılar.',
+  'mxRow.cap.metric': 'Metrik', // v0.10.2610
+  'mxRow.cap.filters': 'Süzgeçler', // v0.10.2610
+  'mxRow.cap.function': 'Fonksiyon', // v0.10.2610
+  'mxRow.cap.aggregation': 'Toplama', // v0.10.2610
+  'mxRow.cap.split': 'Kırılım', // v0.10.2610
+  'mxRow.cap.legend': 'Lejant', // v0.10.2610
   'exploreP.cfg.source': 'Kaynak', // v0.10.2609
   'exploreP.cfg.metric': 'Metric', // v0.10.2609
   'exploreP.cfg.aggregation': 'Aggregation', // v0.10.2609

@@ -1,0 +1,6 @@
+/* v0.10.2610 (globals.css değil: ilk yük CSS bütçesi 50 KB sınırda; Explore tembel paketinde)
+   — — Explore grup tablosu Δ hücresi: yalnız |Δ| ≥ %20 renklenir
+   (deltaTone). Süre / yüzde birimde artış kırmızı, azalış nötr kalın (K5: yeşil yok); diğerlerinde vurgu. */
+td.delta-bad { color: var(--err); font-weight: 600; }
+td.delta-good { color: var(--text2); font-weight: 600; } /* K5: iyileşme nötr */
+td.delta-notable { color: var(--accent); font-weight: 600; }
