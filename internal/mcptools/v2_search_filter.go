@@ -66,7 +66,25 @@ const (
 	ErrEndpointAmbiguous = "endpoint_ambiguous"
 	ErrEndpointNotFound  = "endpoint_not_found"
 	ErrBadClientIP       = "bad_client_ip"
+	// ErrNeedsScope — v0.10.2621: kullanıcının takımı yok ve çağrı kapsamsız.
+	// Eylem başka bir araç DEĞİL, kullanıcıya sorudur (operatör 2026-12-07);
+	// eskiden "internal" sınıfına düşüp "başka tool ile ulaş" ipucu alıyordu ve
+	// model filo geneli list_problems'a kaçıyordu (prod export 2026-12-05).
+	ErrNeedsScope = "needs_scope"
 )
+
+// needsScopeHint — needs_scope sınıfının tek ipucu.
+const needsScopeHint = "kullanıcının takımı bilinmiyor — başka araçla filo geneli arama YAPMA; " +
+	"kullanıcıya hangi takımda olduğunu (ya da hangi servisi kastettiğini) sor ve cevabı bekle"
+
+// scopeError — kapsamsız çağrının adlandırılmış hatası (mcp.ToolErrorer).
+type scopeError struct{ msg string }
+
+func (e *scopeError) Error() string { return e.msg }
+
+func (e *scopeError) ToolError() mcp.ToolError {
+	return mcp.ToolError{Error: ErrNeedsScope, Retryable: false, Hint: needsScopeHint, Detail: e.msg}
+}
 
 // SearchError — modele giden adlandırılmış hata (mcp.ToolErrorer).
 type SearchError struct {

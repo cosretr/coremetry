@@ -441,8 +441,36 @@ func (s *Server) drawerSubjectEvidence(ctx context.Context, subj drawerSubject, 
 		return ev, exceptionCodeScopeFrom(g, in)
 	case "endpoint": // v0.10.1367
 		return s.drawerEndpointEvidence(ectx, subj), nil
+	case "log": // v0.10.2621
+		return s.drawerLogEvidence(ectx, subj, evScale), nil
 	}
 	return "", nil
+}
+
+// drawerLogEvidence — v0.10.2621: log satırı öznesinin takip kanıtı. Prod
+// export (2026-12-05): Logs / Search çekmecesindeki takipler ("request_id ile
+// inceler misin", "bu request nerede ne kadar zaman geçirmiş") yalnız açıklama
+// METNİYLE cevaplanıyor, model "trace ekranına bak" diyordu. Paket explain'in
+// AYNI kurucusundan (buildLogLineExplain: satır + komşu satırlar + trace özeti);
+// satırın trace'i varsa trace paketi (span'ler + ilişkili loglar) de eklenir.
+// Hata / boş → "" (metin tabanlı anlatım, sohbet kırılmaz).
+func (s *Server) drawerLogEvidence(ctx context.Context, subj drawerSubject, evScale int) string {
+	body, err := validateLogLineBody(logLineExplainBody{TsNs: subj.TsNs, Service: subj.ID, Pod: subj.Pod, TraceID: subj.TraceID, Hash: subj.Hash})
+	if err != nil {
+		return ""
+	}
+	b, err := s.buildLogLineExplain(ctx, body)
+	if err != nil || strings.TrimSpace(b.User) == "" {
+		return ""
+	}
+	ev, logs := b.User, ""
+	if subj.TraceID != "" {
+		if in, terr := s.buildTraceExplainInput(ctx, subj.TraceID); terr == nil && in.User != "" {
+			ev += "\n\nTRACE " + subj.TraceID + ":\n" + in.User
+			logs = in.LogsBlock
+		}
+	}
+	return clampDrawerEvidenceScaled(ev, logs, evScale)
 }
 
 // drawerEndpointEvidence — v0.10.1367: endpoint öznesinin takip kanıtı. Hedef
@@ -495,6 +523,8 @@ func drawerEvidenceStep(kind string) string {
 		return "kanıt: trace span'leri + ilişkili loglar"
 	case "endpoint": // v0.10.1367
 		return "kanıt: endpoint RED + hatalı/yavaş trace'ler + kırılım"
+	case "log": // v0.10.2621
+		return "kanıt: log satırı + komşu satırlar + trace"
 	}
 	return ""
 }
@@ -511,6 +541,8 @@ func drawerSourceNote(evidenceKind string) string {
 		return "\n\nKaynak: ekrandaki AI açıklaması + trace span'leri ve ilişkili loglar"
 	case "endpoint": // v0.10.1367
 		return "\n\nKaynak: ekrandaki AI açıklaması + endpoint RED, trace ve kırılım kanıtı"
+	case "log": // v0.10.2621
+		return "\n\nKaynak: ekrandaki AI açıklaması + log satırı, komşu satırlar ve trace kanıtı"
 	}
 	return "\n\nKaynak: ekrandaki AI açıklaması"
 }

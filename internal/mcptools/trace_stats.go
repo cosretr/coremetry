@@ -147,6 +147,7 @@ func traceStatsTool(d Deps) mcp.Tool {
 			if groupBy != "attr" {
 				groupAttr = ""
 			}
+			a.Service, a.Namespace, a.Filters = promoteScopeFilters(a.Service, a.Namespace, a.Filters)
 			var filters []chstore.FilterExpr
 			for _, sf := range a.Filters {
 				fe, err := toFilterExpr(sf)
@@ -183,6 +184,7 @@ func traceStatsTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
+			gate = clampUnscopedSearch(gate, strings.TrimSpace(a.Search) != "", hasScope)
 			from, to := rangeWindow(ctx, gate.RangeS)
 			sortBy := strings.TrimSpace(a.Sort)
 			if !traceStatsSort[sortBy] {
@@ -223,4 +225,45 @@ func traceStatsTool(d Deps) mcp.Tool {
 			return out, nil
 		},
 	}
+}
+
+// promoteScopeFilters — SAF (v0.10.2621). Model servisi / namespace'i kapsam
+// argümanı yerine tek değerli eşitlik süzgeci olarak veriyordu
+// (`filters:[{key:"service.name",op:"eq",value:X}]`); süzgeç kapsam sayılmadığı
+// için kapı çağrıyı reddediyordu. Argüman boşsa süzgeç argümana taşınır.
+func promoteScopeFilters(service, namespace string, in []SearchFilter) (string, string, []SearchFilter) {
+	service, namespace = strings.TrimSpace(service), strings.TrimSpace(namespace)
+	out := make([]SearchFilter, 0, len(in))
+	for _, f := range in {
+		op := strings.ToLower(strings.TrimSpace(f.Op))
+		v := strings.TrimSpace(f.Value)
+		if v == "" && len(f.Values) == 1 {
+			v = strings.TrimSpace(f.Values[0])
+		}
+		single := v != "" && (op == "" || op == "eq" || op == "=" || (op == "in" && len(f.Values) <= 1))
+		switch key := strings.TrimSpace(f.Key); {
+		case single && key == "service.name" && (service == "" || service == v):
+			service = v
+			continue
+		case single && key == "k8s.namespace.name" && (namespace == "" || namespace == v):
+			namespace = v
+			continue
+		}
+		out = append(out, f)
+	}
+	return service, namespace, out
+}
+
+// clampUnscopedSearch — SAF (v0.10.2621). Serbest metin araması MV yolunu
+// kapatır ve ham spans'te alt dize taraması yapar; kapsamsız (servis /
+// namespace / cluster yok) bu tarama prod ölçeğinde 3 saat ve üstünde 20 s
+// bütçeyi aşıyordu (export 2026-12-05: 13 timeout). İndekssiz attribute
+// süzgeciyle aynı tavan: ≤ 1 saat. 0 = bağlam penceresi; o da kelepçelenir.
+func clampUnscopedSearch(g searchGate, search, hasScope bool) searchGate {
+	if !search || hasScope || (g.RangeS > 0 && g.RangeS <= searchWindowUnindexedMax) {
+		return g
+	}
+	g.RangeS = searchWindowUnindexedMax
+	g.Reason = "kapsamsız serbest metin araması ham yol: pencere ≤ 1 saat — daha geniş pencere için service ver (resolve_entity / resolve_business_code)"
+	return g
 }

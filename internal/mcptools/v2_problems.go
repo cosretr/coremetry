@@ -98,7 +98,7 @@ type InboxOpenResult struct {
 type InboxOpenReader func(ctx context.Context, q InboxOpenQuery) (InboxOpenResult, error)
 
 // errNoProblemScope — kapsam yok: model takımı sorar.
-var errNoProblemScope = errors.New("no user scope: pass `services` (or `team`) — the caller's team is unknown; ask the user which team they mean, never guess one")
+var errNoProblemScope error = &scopeError{"no user scope: pass `services` (or `team`) — the caller's team is unknown; ask the user which team they mean, never guess one"}
 
 // errNoInboxReader — Deps.InboxOpen bağlı değil (yalnız doğrudan Deps kurulumunda).
 var errNoInboxReader = errors.New("open-items reader is not wired on this server")
