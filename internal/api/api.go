@@ -1780,7 +1780,7 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 	// Display filters join the key: they change WHICH services come back, so
 	// two operators on different filters must not share one cached page —
 	// the v0.5.187 cross-poisoning shape.
-	key := servicesFullKey(useMV, limit, offset, bucket, nameMatch, sort, dir, ownerTeam, sreTeam, cluster, env, namespace, withTotal, display, compare)
+	key := servicesFullKey(useMV, limit, offset, bucket, nameMatch, sort, dir, ownerTeam, sreTeam, cluster, env, namespace, withTotal, display, compare) + servicesTechKey(q) // v0.10.2618
 	// 30s cache. The 5m-MV-backed query is already sub-second on
 	// 10k+ services, but 30s collapses every page-flip and tab
 	// switch in a session into one CH round-trip per (page,
@@ -1788,7 +1788,7 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		// Team/namespace filters → service-name allowlist (catalog ∪
 		// namespace membership from entity_seen_5m; services_namespace.go).
-		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace)
+		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace, servicesTech(q))
 		if ferr != nil {
 			return nil, ferr
 		} else if filtered && len(serviceIn) == 0 { // nothing matches — skip the spans query

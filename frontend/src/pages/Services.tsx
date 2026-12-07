@@ -7,7 +7,7 @@ import { Topbar } from '@/components/Topbar';
 import { passesLocalDisplayFilters } from '@/lib/serviceFilters';
 import { ServicePicker } from '@/components/ServicePicker';
 import { Sparkline } from '@/components/Sparkline';
-import { ServiceRuntimeBadge, formatRuntime } from '@/components/ServiceRuntimeBadge';
+import { ServiceRuntimeBadge, formatRuntime, friendlyLanguageName } from '@/components/ServiceRuntimeBadge';
 import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
@@ -28,6 +28,7 @@ import { fmtNum, fmtFixed, timeRangeToNs, rowClickHandlers, tsLong, fmtAgoNs } f
 import { teamOptionsCI } from '@/lib/teamOptions';
 import { encodeRange, encodeFilters, buildQuery } from '@/lib/urlState';
 import { useUrlParams } from '@/lib/urlParams';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay'; // v0.10.2618 teknoloji süzgeci
 import { SERVICES_URL_SPEC, SERVICES_FILTERS_EMPTY } from '@/lib/servicesUrlSpec';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -185,6 +186,7 @@ export default function ServicesPage() {
   const sreTeam = uf.sreTeam;
   const cluster = uf.cluster;
   const namespace = uf.namespace;
+  const tech = uf.tech; // v0.10.2618
   const setErrorsOnly = (v: boolean) => setUf({ err: v });
   const setMinSpans = (v: string) => setUf({ minSpans: v });
   const setMinP99 = (v: string) => setUf({ minP99: v });
@@ -192,6 +194,7 @@ export default function ServicesPage() {
   const setSreTeam = (v: string) => setUf({ sreTeam: v });
   const setCluster = (v: string) => setUf({ cluster: v });
   const setNamespace = (v: string) => setUf({ namespace: v });
+  const setTech = (v: string) => setUf({ tech: v });
   const [clusterOptions, setClusterOptions] = useState<string[]>([]);
   const [namespaceOptions, setNamespaceOptions] = useState<string[]>([]);
 
@@ -300,7 +303,7 @@ export default function ServicesPage() {
     // leaving them out would mean flipping "Errors only" changed nothing but
     // the local second pass, i.e. exactly the page-scoped behaviour this
     // release removes.
-    const sig = JSON.stringify([committedFilter, range, sortBy, sortDir, ownerTeam, sreTeam, cluster, env, namespace, errorsOnly, minSpans, minP99, compare]);
+    const sig = JSON.stringify([committedFilter, range, sortBy, sortDir, ownerTeam, sreTeam, tech, cluster, env, namespace, errorsOnly, minSpans, minP99, compare]);
     if (page !== 0 && fetchSigRef.current !== null && fetchSigRef.current !== sig) {
       // Sayfa-dışı bir girdi değişti ama page hâlâ eski: reset effect'i
       // birazdan page=0 yapacak; bu turdaki fetch boşa gider — atla.
@@ -353,6 +356,7 @@ export default function ServicesPage() {
       // that only narrowed the loaded page).
       ownerTeam: ownerTeam || undefined,
       sreTeam: sreTeam || undefined,
+      tech: tech || undefined, // v0.10.2618 — sunucuda izin listesi (sayfalama doğru)
       // v0.9.345 — errors-only / min-spans / min-p99 are SERVER filters now
       // (HAVING on the grouped aggregates). They ran in the browser over the
       // 50 rows of this page, so "Errors only" could empty page 1 while
@@ -412,7 +416,7 @@ export default function ServicesPage() {
       setLoadErr(e instanceof Error ? e.message : String(e));
     });
     return () => { cancelled = true; };
-  }, [range, page, committedFilter, sortBy, sortDir, ownerTeam, sreTeam, cluster, env, namespace, errorsOnly, minSpans, minP99, compare, retryNonce]);
+  }, [range, page, committedFilter, sortBy, sortDir, ownerTeam, sreTeam, tech, cluster, env, namespace, errorsOnly, minSpans, minP99, compare, retryNonce]);
 
   // Reset to page 0 whenever the search filter, time range,
   // sort, or team / cluster / env filter changes — staying on page 5
@@ -431,7 +435,7 @@ export default function ServicesPage() {
   useEffect(() => {
     if (!filtersMounted.current) { filtersMounted.current = true; return; }
     setPage(0);
-  }, [committedFilter, rangeSig, sortBy, sortDir, ownerTeam, sreTeam, cluster, env, namespace, errorsOnly, minSpans, minP99, compare, setPage]);
+  }, [committedFilter, rangeSig, sortBy, sortDir, ownerTeam, sreTeam, tech, cluster, env, namespace, errorsOnly, minSpans, minP99, compare, setPage]);
 
   // Pre-fetch the cluster options on first mount and whenever
   // the time range changes. The /api/clusters response is
@@ -479,6 +483,24 @@ export default function ServicesPage() {
     () => teamOptionsCI(Object.values(catalog).map(m => m.ownerTeam)), [catalog]);
   const sreTeamOptions = useMemo(
     () => teamOptionsCI(Object.values(catalog).map(m => m.sreTeam)), [catalog]);
+  // v0.10.2618 (operatör 2026-12-07: ".NET, Java, Python gibi teknolojisine göre
+  // filtrelensin") — seçenekler rozet eşlemesindeki dillerden (yeni istek yok);
+  // seçili değer listede yoksa da (paylaşılan link) gösterilir.
+  // Çoklu seçim (?tech=java,dotnet); boş = hepsi. Sayı = o dildeki servis sayısı.
+  const techSel = useMemo(() => new Set(tech ? tech.split(',').filter(Boolean) : []), [tech]);
+  const techOptions = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const rt of Object.values(runtimes ?? {})) {
+      const l = (rt.language ?? '').trim().toLowerCase();
+      if (l) n.set(l, (n.get(l) ?? 0) + 1);
+    }
+    for (const v of techSel) if (!n.has(v)) n.set(v, 0);
+    return [...n].map(([value, count]) => ({ value, label: friendlyLanguageName(value) || value, count }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [runtimes, techSel]);
+  const techAll = techSel.size === 0;
+  const [techOpen, setTechOpen] = useState(false);
+  const setTechSet = (s: Set<string>) => setTech(s.size === 0 || s.size === techOptions.length ? '' : [...s].sort().join(','));
 
   // Aggregate row across the currently-visible (filtered) services.
   // v0.10.2437 — GÖSTERİLEN değerlerden (metrik varsa metrik): istek toplam,
@@ -512,9 +534,9 @@ export default function ServicesPage() {
   // sayfanın Reset'i; Reset cluster / namespace / env'i silmediği için
   // yalnız onlar seçiliyken düğme basılmaz (işe yaramayan eylem olmasın).
   const shown = displayRows;
-  const serverFiltered = !!(committedFilter || ownerTeam || sreTeam || cluster || namespace || env
+  const serverFiltered = !!(committedFilter || ownerTeam || sreTeam || tech || cluster || namespace || env
     || errorsOnly || minSpans || minP99);
-  const resettable = !!(committedFilter || ownerTeam || sreTeam || errorsOnly || minSpans || minP99);
+  const resettable = !!(committedFilter || ownerTeam || sreTeam || tech || errorsOnly || minSpans || minP99);
   const tableState: Omit<DataTableStateProps<Service>, 'dt'> =
     data === undefined ? { kind: 'loading', skeletonRows: 10 }
     : data === null ? {
@@ -653,6 +675,30 @@ export default function ServicesPage() {
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
+            {techOptions.length > 0 && (
+              <DropdownMenu open={techOpen} onOpenChange={setTechOpen}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="secondary" size="sm" aria-label={tn('services.f.tech')}>
+                    {tn('services.f.tech')}: {techAll ? tn('services.f.techAll')
+                      : techOptions.filter(o => techSel.has(o.value)).map(o => o.label).join(', ')} ▾
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => setTech('')}>{tn('services.f.techAll')}</DropdownMenuItem>
+                  {techOptions.map(o => (
+                    <DropdownMenuCheckboxItem key={o.value} checked={!techAll && techSel.has(o.value)}
+                      onSelect={e => e.preventDefault()}
+                      onCheckedChange={() => {
+                        const s = new Set(techSel);
+                        if (s.has(o.value)) s.delete(o.value); else s.add(o.value);
+                        setTechSet(s);
+                      }}>
+                      {o.label} <span className="cell-faint">{o.count}</span>
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {/* Cluster filter — pulled from /api/clusters, which
                 derives the cluster name from any of
                 k8s.cluster.name / openshift.cluster.name /

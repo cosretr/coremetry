@@ -469,6 +469,8 @@ export interface ServicesPageOpts {
   // Resolved server-side into the service-name allowlist like the
   // team filters, so it keeps the MV fast path (unlike cluster/env).
   namespace?: string;
+  // v0.10.2618 — teknoloji (telemetry.sdk.language); sunucu izin listesine çevirir.
+  tech?: string;
   // v0.7.44 — opt-in distinct-service total for the First/Last pager.
   // Default off keeps the hot path count-free.
   withTotal?: '1';

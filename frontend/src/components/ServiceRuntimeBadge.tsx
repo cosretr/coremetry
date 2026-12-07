@@ -158,7 +158,7 @@ function extractVersionFromDesc(lang: string, desc: string): string {
   }
 }
 
-function friendlyLanguageName(lang: string): string {
+export function friendlyLanguageName(lang: string): string {
   switch (lang) {
     case 'go':       return 'Go';
     case 'java':     return 'Java';

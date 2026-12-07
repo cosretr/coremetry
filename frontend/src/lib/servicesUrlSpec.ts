@@ -14,6 +14,7 @@ export interface ServicesUrlFilters {
   sreTeam: string;
   cluster: string;
   namespace: string;
+  tech: string; // v0.10.2618 — telemetry.sdk.language (java / dotnet / python …)
 }
 
 export const SERVICES_URL_SPEC: ParamSpec<ServicesUrlFilters> = {
@@ -26,8 +27,9 @@ export const SERVICES_URL_SPEC: ParamSpec<ServicesUrlFilters> = {
   sreTeam: strParam(),
   cluster: strParam(),
   namespace: strParam(),
+  tech: strParam(),
 };
 
 export const SERVICES_FILTERS_EMPTY: ServicesUrlFilters = {
-  q: '', err: false, minSpans: '', minP99: '', ownerTeam: '', sreTeam: '', cluster: '', namespace: '',
+  q: '', err: false, minSpans: '', minP99: '', ownerTeam: '', sreTeam: '', cluster: '', namespace: '', tech: '',
 };

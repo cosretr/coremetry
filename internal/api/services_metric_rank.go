@@ -407,10 +407,10 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 	}
 	useMV := servicesUseMV(to.Sub(from), cluster, env, (cluster != "" || env != "") && s.store.EnvSummaryCovers(r.Context(), from))
 	key := "svc-metric-rank-page:v1:" + fnvStr(fmt.Sprint(useMV, limit, offset, isVM, compare, showInfra, display.ErrorsOnly, display.MinSpans, display.MinP99Ms),
-		cacheBucket(from, to), nameMatch, col, dir, ownerTeam, sreTeam, cluster, env, namespace, lmKey)
+		cacheBucket(from, to), nameMatch, col, dir, ownerTeam, sreTeam, cluster, env, namespace, lmKey, servicesTechKey(q))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		resp := servicesMetricRankResponse{Offset: offset, Limit: limit, WindowS: servicesMetricRankWinS(from, to), Services: []chstore.ServiceSummary{}}
-		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace)
+		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace, servicesTech(q))
 		if ferr != nil {
 			return nil, ferr
 		} else if filtered && len(serviceIn) == 0 {

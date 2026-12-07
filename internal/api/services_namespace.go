@@ -104,9 +104,14 @@ func servicesAllowlist(catalog map[string]chstore.ServiceMetadata, seen []string
 // servicesFilterAllowlist — getServices'in takım/namespace süzgeci.
 // filtered=false → süzgeç yok (serviceIn nil, tüm servisler).
 // filtered=true ve boş liste → çağıran boş sayfa döner (spans sorgusu yok).
-func (s *Server) servicesFilterAllowlist(ctx context.Context, from, to time.Time, cluster, ownerTeam, sreTeam, namespace string) (serviceIn []string, filtered bool, err error) {
+// v0.10.2618 — tech: teknoloji süzgeci (services_tech.go); takım / namespace
+// listesiyle kesişir.
+func (s *Server) servicesFilterAllowlist(ctx context.Context, from, to time.Time, cluster, ownerTeam, sreTeam, namespace string, tech []string) (serviceIn []string, filtered bool, err error) {
 	if ownerTeam == "" && sreTeam == "" && namespace == "" {
-		return nil, false, nil
+		if len(tech) == 0 {
+			return nil, false, nil
+		}
+		return s.servicesTechAllowlist(ctx, tech, nil, false)
 	}
 	catalog, err := s.store.ListServiceMetadata(ctx)
 	if err != nil {
@@ -119,7 +124,11 @@ func (s *Server) servicesFilterAllowlist(ctx context.Context, from, to time.Time
 			seen = nil
 		}
 	}
-	return servicesAllowlist(catalog, seen, ownerTeam, sreTeam, namespace), true, nil
+	base := servicesAllowlist(catalog, seen, ownerTeam, sreTeam, namespace)
+	if len(tech) == 0 {
+		return base, true, nil
+	}
+	return s.servicesTechAllowlist(ctx, tech, base, true)
 }
 
 // applyNamespaceCounts — SAF: count > 1 olan satırlara NamespaceCount yaz.

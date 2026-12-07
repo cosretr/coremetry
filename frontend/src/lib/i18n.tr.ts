@@ -613,6 +613,8 @@ export const TR: Record<string, string> = {
   'traceD.compareTip': 'Bu trace\'i başka bir trace ile yan yana karşılaştır (işlem düzeyinde fark)',
   'traceD.compare': '↔ Trace karşılaştır',
   'traceD.copyId': 'Trace ID\'yi kopyala',
+  'services.f.tech': 'Teknoloji', // v0.10.2618
+  'services.f.techAll': 'Tümü', // v0.10.2618
   'search.traceId': 'Trace ID', // v0.10.2614
   'traceD.errSpan': '{n} hatalı span',
   'traceD.errSpans': '{n} hatalı span',

@@ -8,7 +8,7 @@ import { SERVICES_URL_SPEC, SERVICES_FILTERS_EMPTY } from './servicesUrlSpec';
 describe('SERVICES_URL_SPEC', () => {
   it('eski derin link aynen okunur', () => {
     const v = readUrlParams(new URLSearchParams('q=pay&err=1&minSpans=100&minP99=250&ownerTeam=t1&sreTeam=s1&cluster=c1&namespace=ns'), SERVICES_URL_SPEC);
-    expect(v).toEqual({ q: 'pay', err: true, minSpans: '100', minP99: '250', ownerTeam: 't1', sreTeam: 's1', cluster: 'c1', namespace: 'ns' });
+    expect(v).toEqual({ q: 'pay', err: true, minSpans: '100', minP99: '250', ownerTeam: 't1', sreTeam: 's1', cluster: 'c1', namespace: 'ns', tech: '' });
   });
   it('yazım yabancıları korur, boşları siler', () => {
     const prev = new URLSearchParams('page=3&s_services=p99:desc&ai=1&env=prod&range=6h&q=old&err=1');
