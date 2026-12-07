@@ -116,6 +116,7 @@ func (s *Store) GetAllServiceRuntimes(ctx context.Context) (map[string]ServiceRu
 		rt.RuntimeDesc = pick("process.runtime.description")
 		rt.Host = pick("host.name")
 		rt.OS = pick("os.type")
+		rt.Language = effectiveLanguage(rt.Language, rt.RuntimeName, rt.RuntimeDesc) // v0.10.2620
 		out[name] = rt
 	}
 	return out, rows.Err()
@@ -191,5 +192,37 @@ func (s *Store) GetServiceRuntime(ctx context.Context, service string, asOf time
 	out.RuntimeDesc = pick("process.runtime.description")
 	out.Host = pick("host.name")
 	out.OS = pick("os.type")
+	out.Language = effectiveLanguage(out.Language, out.RuntimeName, out.RuntimeDesc) // v0.10.2620
 	return out, nil
+}
+
+// effectiveLanguage — SAF, v0.10.2620 (operator-reported, prod 2618: teknoloji
+// süzgeci çıkmadı ama ".NET" rozetleri vardı). Bazı agent'lar
+// telemetry.sdk.language basmaz; rozet process.runtime.name'den gelir, süzgeç
+// ise dil alanına bakıyordu. Dil boşsa runtime adından / açıklamasından
+// çıkarılır; değer telemetry.sdk.language sözlüğüyle aynı (java / dotnet /
+// python / nodejs / go). Tanınmayan runtime "" kalır (uydurma yok).
+func effectiveLanguage(lang, runtimeName, runtimeDesc string) string {
+	if l := strings.ToLower(strings.TrimSpace(lang)); l != "" {
+		return l
+	}
+	for _, s := range []string{runtimeName, runtimeDesc} {
+		v := strings.ToLower(strings.TrimSpace(s))
+		switch {
+		case v == "":
+			continue
+		case strings.Contains(v, ".net"), strings.Contains(v, "dotnet"), strings.Contains(v, "clr"):
+			return "dotnet"
+		case strings.Contains(v, "jdk"), strings.Contains(v, "java"), strings.Contains(v, "hotspot"),
+			strings.Contains(v, "openj9"), strings.Contains(v, "graalvm"), strings.Contains(v, "jre"):
+			return "java"
+		case strings.Contains(v, "python"), strings.Contains(v, "pypy"):
+			return "python"
+		case strings.Contains(v, "node"):
+			return "nodejs"
+		case v == "go" || v == "gc" || strings.HasPrefix(v, "go version") || strings.HasPrefix(v, "go1."):
+			return "go"
+		}
+	}
+	return ""
 }
