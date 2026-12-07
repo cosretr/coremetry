@@ -345,16 +345,16 @@ describe('Incidents emekliyken Problems türleri', () => {
   it('parametresiz /inbox → tüm türler (v0.10.2598)', async () => {
     m.incidents = false;
     await mount('/inbox');
-    expect(last().kind).toBe('problem,exception,httperror,anomaly');
+    expect(last().kind).toBe('problem,exception,anomaly'); // v0.10.2616 httperror kapalı
   });
   it('eski ?kind=incident linki hatasız varsayılana düşer', async () => {
     m.incidents = false;
     await mount('/inbox?kind=incident');
-    expect(last().kind).toBe('problem,exception,httperror,anomaly');
+    expect(last().kind).toBe('problem,exception,anomaly'); // v0.10.2616 httperror kapalı
   });
   it('açıkken varsayılan tüm türler (v0.10.2598)', async () => {
     await mount('/inbox');
-    expect(last().kind).toBe('problem,exception,httperror,anomaly,incident');
+    expect(last().kind).toBe('problem,exception,anomaly,incident'); // v0.10.2616
   });
 });
 
@@ -367,7 +367,7 @@ describe('varsayılan tüm türler — çipler sayılarıyla', () => {
     const el = await mount('/inbox');
     expect(loc(el)).toBe('/inbox');
     const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.startsWith('Tür:'));
-    expect(btn?.textContent).toContain('tümü'); // hiçbir tür gizli değil
+    expect(btn?.textContent).toContain('+1 kapalı'); // v0.10.2616 — yalnız HTTP hataları kapalı, çipte sayısıyla
     act(() => { btn!.click(); });
     await settle();
     const txt = document.body.textContent ?? '';

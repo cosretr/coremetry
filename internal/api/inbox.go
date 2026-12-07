@@ -1411,7 +1411,7 @@ var inboxKindsAll = []string{"problem", "exception", "httperror", "anomaly", "in
 // yalnız gerçek problemler: problem + incident. Anomali ve HTTP hatası
 // grupları rozeti şişiriyordu (7 günde 291 Problem, 2 açık; rozet 974);
 // çipleri sayılarıyla kalır, `?kind=` bağlantıları aynen çalışır.
-var inboxKindsDefault = []string{"problem", "exception", "httperror", "anomaly", "incident"} // v0.10.2598 — operatör: tüm türler
+var inboxKindsDefault = []string{"problem", "exception", "anomaly", "incident"} // v0.10.2616 — operatör 2026-12-07: HTTP hataları varsayılanda kapalı ("çok problem oluyor"); 2598 tüm türler
 var inboxPriosAll = []string{"P1", "P2", "P3"}
 
 // v0.9.1342 — ÖZNE şeridi. `kind` (satırın kaynağı) ile KARIŞTIRILMAZ:
