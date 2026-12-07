@@ -60,7 +60,10 @@ export function TopicConsumersTable({ topic, range, win, pods }: { topic: string
     // eslint-disable-next-line react-hooks/exhaustive-deps -- veri kimliği sorgu sonuçları
     [q.data.lag, q.data.lead, q.data.rate, q.data.poll]);
   const err = q.error('lag') && q.error('rate') ? q.error('lag') : null;
+  // v0.10.2611 — operatör 2026-12-07 (Topic › Producers 'neden gri'): tablo sayfa
+  // grisi üstünde çıplak kalmasın; beyaz yüzey (table-wrap).
   return (
+    <div className="table-wrap">
     <DataTable<KafkaConsumerRow> storageKey="msg-topic-kafka-consumers" columns={cols} rows={rows} ariaLabel="Consumers"
       getRowKey={r => r.key} sort={{ initial: { id: 'lag', dir: 'desc' } }}
       state={vmState(q.pending('lag') || q.pending('rate'), err, t('kmsg.noConsMetric', lang), lang)}
@@ -76,6 +79,7 @@ export function TopicConsumersTable({ topic, range, win, pods }: { topic: string
         }
         return null;
       }} />
+    </div>
   );
 }
 
@@ -98,7 +102,10 @@ export function TopicProducersTable({ topic, range, win, pods }: { topic: string
   const rows = useMemo(() => kafkaProducerRows(q.data),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- veri kimliği sorgu sonuçları
     [q.data.send, q.data.err, q.data.retry]);
+  // v0.10.2611 — operatör 2026-12-07 (Topic › Producers 'neden gri'): tablo sayfa
+  // grisi üstünde çıplak kalmasın; beyaz yüzey (table-wrap).
   return (
+    <div className="table-wrap">
     <DataTable<KafkaProducerRow> storageKey="msg-topic-kafka-producers" columns={cols} rows={rows} ariaLabel="Producers"
       getRowKey={r => r.key} sort={{ initial: { id: 'send', dir: 'desc' } }}
       state={vmState(q.pending('send'), q.error('send'), t('kmsg.noProdMetric', lang), lang)}
@@ -113,5 +120,6 @@ export function TopicProducersTable({ topic, range, win, pods }: { topic: string
         }
         return null;
       }} />
+    </div>
   );
 }
