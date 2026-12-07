@@ -57,7 +57,9 @@ export function ResultList({ rows, group, facets, terms, selected, t, openTarget
   });
 
   return (
-    <div className="srch-list" ref={listRef} onKeyDown={onKeyDown}>
+    // v0.10.2613 — operatör 2026-12-07 (Search "gri çıkıyor"): liste sayfa grisi üstünde
+    // çıplak kalmasın; beyaz yüzey table-wrap ile (ilk yük CSS bütçesi sınırda, yeni kural yok).
+    <div className="srch-list table-wrap" ref={listRef} onKeyDown={onKeyDown}>
       {out}
     </div>
   );
