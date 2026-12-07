@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { SqlCode } from '@/components/coremetry/SqlCode';
 import { rowActivation } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -386,11 +387,10 @@ export default function SlowQueriesPage() {
                             textTransform: 'uppercase', letterSpacing: 0.5,
                             marginBottom: 4,
                           }}>Real sample (literals shown)</div>
-                          <pre style={{
-                            margin: 0,
-                            whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-                            color: 'var(--text2)',
-                          }}>{r.sampleStatement}</pre>
+                          {/* v0.10.2615 — operatör 2026-12-07 ("query tipinde gözükmüyor,
+                              trace'te olduğu gibi Toad"): düz <pre> yerine trace span
+                              detayı ve DBQueriesPanel ile aynı renkli SqlCode (+ kopyala). */}
+                          <SqlCode sql={r.sampleStatement} dense />
                           <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: 11, color: 'var(--text3)' }}>
                             <span>Max: {r.maxMs.toFixed(0)} ms · P95: {r.p95Ms.toFixed(0)} ms · P50: {r.p50Ms.toFixed(0)} ms</span>
                           </div>
