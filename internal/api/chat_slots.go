@@ -138,6 +138,25 @@ func lineSlots(q string) chatSlots {
 	return s
 }
 
+// withScreenPod — SAF (v0.10.2617; prod eval ev-mxcam3k6 detail-page-entity-errors,
+// operatör 2026-12-07 "önerin"): pod sayfasında soru başka pod adı vermiyorsa
+// ve bir yuva taşıyor YA DA hata soruyorsa ("hata var mı"), turun doğrulanmış
+// ekran pod'u öneri satırına girer → döngü-önce turda find_traces /
+// search_logs pod=<pod> önerilir; servis düzeyindeki top_errors /
+// service_health pod'u göremez. screenPod = scopePod (servis değişince boş);
+// argüman doldurması ayrı kural (applyScreenContext). Soru metni sabit değil:
+// errorStems sözlüğü.
+func withScreenPod(s chatSlots, q, screenPod string) chatSlots {
+	if s.Pod != "" || screenPod == "" {
+		return s
+	}
+	if s.empty() && !tokenHasPrefix(guidedTokens(normalizeGuidedMsg(q)), slotTable.errorStems...) {
+		return s
+	}
+	s.Pod = screenPod
+	return s
+}
+
 // lfSlotMetric — klasik query_metrics family → metric_chart metric (öneri satırı).
 var lfSlotMetric = map[string]string{"db_pool": "db_pool", "jvm_threads": "threads"}
 

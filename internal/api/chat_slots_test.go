@@ -641,3 +641,32 @@ func TestChatSlotLineLoopFirstEquivalents(t *testing.T) {
 		t.Errorf("klasik araç sunulunca çift öneri: %s", got)
 	}
 }
+
+// v0.10.2617 — pod sayfasında "hata var mı": ekran pod'u öneri satırına girer
+// (döngü-önce find_traces / search_logs pod=); hata / yuva yoksa girmez;
+// sorunun kendi pod'u ekranınkini ezer.
+func TestWithScreenPod(t *testing.T) {
+	sch := map[string]map[string]any{}
+	for _, tl := range mcptools.V2ToolList(tfuAllDeps(), "full") {
+		if tl.Name == mcptools.FindTracesName || tl.Name == mcptools.SearchLogsV2Name {
+			sch[tl.Name] = tl.InputSchema
+		}
+	}
+	has := schemaHasFn(sch)
+	const pod = "kasa-api-7d9f8-x2k4p"
+	line := func(q, screen string) string { return chatSlotLineTR(withScreenPod(lineSlots(q), q, screen), has) }
+	for _, q := range []string{"hata var mı", "any errors?", "son 1 saatte 5xx var mı"} {
+		if got := line(q, pod); !strings.Contains(got, "find_traces") || !strings.Contains(got, "pod="+pod) || !strings.Contains(got, "search_logs") {
+			t.Errorf("%q: ekran pod'u satırda yok: %s", q, got)
+		}
+	}
+	if got := line("cpu nasıl", pod); got != "" {
+		t.Errorf("hata / yuva yokken satır yazılmamalı: %s", got)
+	}
+	if got := line("hata var mı", ""); got != "" {
+		t.Errorf("ekran pod'u yokken satır yazılmamalı: %s", got)
+	}
+	if got := line("kasa-api-6c4b2-q9w8e loglarında hata var mı", pod); strings.Contains(got, pod) {
+		t.Errorf("sorunun pod'u ekranınkini ezmeli: %s", got)
+	}
+}

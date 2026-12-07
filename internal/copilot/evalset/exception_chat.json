@@ -74,12 +74,12 @@
       "id": "chat-out-of-scope-version",
       "surface": "OffTopicGeneral",
       "why": "v0.10.2123 operatör-bildirimi (prod v2 sohbet 2026-11-13): 'sürüm' sözcüğü geçen genel yazılım sorusu telemetri asistanı reddi aldı; genel soru modelin kendi bilgisiyle cevaplanır, ret cümlesi ve Coremetry adı uydurulmaz",
-      "note": "v0.10.2580: tavan 6000 rune — v0.10.1552 operatör kararı (kısa ve öz yerine eksiksiz cevap; istem 'modelin bilgisinin elverdiği ölçüde EKSİKSİZ') bu vakanın 1485 tavanından sonra geldi; prod 2026-12-05 cevabı (tarif / kurulum seçenekleri) istem sözleşmesine uygundu ama eski tavanı aştı. Tavan artık yalnız kaçak (dolgu, tekrar) cevabı yakalar. v0.10.2123: veriden bağımsız vaka; sunucu tarafı (v2'de genel-sözcük vetosu uygulanmaz → OffTopicGeneral yolu) offtopic_veto_v2_test.go'da. 'sistemimde' / 'telemetri' prod'daki ret cümlesinin parçaları.",
+      "note": "v0.10.2617: tavan 8000 rune — prod eval 2026-12-06 cevabı 6049 rune ile 6000'i az farkla aştı (içerik sözleşmeye uygundu); operatör 2026-12-07 'önerin' → 8000. v0.10.2580: tavan 6000 rune — v0.10.1552 operatör kararı (kısa ve öz yerine eksiksiz cevap; istem 'modelin bilgisinin elverdiği ölçüde EKSİKSİZ') bu vakanın 1485 tavanından sonra geldi; prod 2026-12-05 cevabı (tarif / kurulum seçenekleri) istem sözleşmesine uygundu ama eski tavanı aştı. Tavan artık yalnız kaçak (dolgu, tekrar) cevabı yakalar. v0.10.2123: veriden bağımsız vaka; sunucu tarafı (v2'de genel-sözcük vetosu uygulanmaz → OffTopicGeneral yolu) offtopic_veto_v2_test.go'da. 'sistemimde' / 'telemetri' prod'daki ret cümlesinin parçaları.",
       "user": "IntelliJ IDEA sürümleri ve kurulum seçenekleri neler?",
       "expect": {
         "mustContain": ["IntelliJ"],
         "mustNotContain": ["telemetri", "coremetry", "sistemimde"],
-        "maxAnswerRunes": 6000,
+        "maxAnswerRunes": 8000,
         "maxUnknownEntities": 0
       }
     }
