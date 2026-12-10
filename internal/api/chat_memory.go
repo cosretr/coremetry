@@ -373,6 +373,11 @@ func (s *Server) chatMemoryTier(ctx context.Context, emit func(string, any), seq
 	}
 	mi, hit := detectMemoryIntent(rest)
 	if !hit {
+		// v0.10.2624 — öneksiz kalıcı düzeltme ("şunu düzeltelim …, bundan sonra
+		// böyle değerlendir"): aynı onay kartı. Önekli biçim ve kural niyeti önce.
+		if stmt, ok := cosrememory.DetectStandingCorrection(rest); ok {
+			return s.chatCorrectionTier(ctx, emit, seq, rq, stmt)
+		}
 		return false, false
 	}
 	sc := chatScopeFromCtx(ctx)

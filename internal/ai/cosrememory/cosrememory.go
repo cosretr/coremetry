@@ -378,3 +378,28 @@ func DetectCorrection(msg string) (string, bool) {
 	}
 	return strings.Trim(NormalizeStatement(msg[loc[1]:]), " \"'“”"), true
 }
+
+// Kalıcı düzeltme (v0.10.2624; prod dışa aktarımı 2026-12-10: "şunu düzeltelim
+// X=Y, bundan sonra bu şekilde değerlendir" öneksiz yazıldı, not önerilmedi).
+// İKİ açık işaret birlikte aranır: düzeltme fiili VE kalıcılık sözü. Soru
+// ("bundan sonra düzeltildi mi?") ve tek işaretli mesaj düzeltme DEĞİLDİR.
+var (
+	standingMarkRe  = regexp.MustCompile(`(?i)\b(bundan\s+(sonra|böyle)|from\s+now\s+on)\b`)
+	correctionVerb  = regexp.MustCompile(`(?i)(d[üu]zelt|\bcorrect)`)
+	standingLeadRe  = regexp.MustCompile(`(?i)^\s*((şunu|bunu)\s+)?d[üu]zelt(elim|iyorum|sene|ir\s+misin)?\s*[:,]?\s*`)
+	standingQuestRe = regexp.MustCompile(`(?i)\b(m[iıuü]|m[iıuü]y[iıuü]z|m[iıuü]s[iıuü]n)\s*[.!]?\s*$`)
+)
+
+// DetectStandingCorrection — SAF: öneksiz kalıcı düzeltme; işaretler sökülmüş
+// olgu metni. Çağıran bunu önekli düzeltme ve kural niyetinden SONRA dener.
+func DetectStandingCorrection(msg string) (string, bool) {
+	if strings.Contains(msg, "?") || standingQuestRe.MatchString(msg) ||
+		!standingMarkRe.MatchString(msg) || !correctionVerb.MatchString(msg) {
+		return "", false
+	}
+	rest := msg
+	if loc := standingLeadRe.FindStringIndex(msg); loc != nil {
+		rest = msg[loc[1]:]
+	}
+	return strings.Trim(NormalizeStatement(rest), " \"'“”"), true
+}

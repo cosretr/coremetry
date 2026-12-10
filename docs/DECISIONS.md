@@ -17450,3 +17450,18 @@ Prod dışa aktarımı (7 gün, 678 alışveriş) ve operatör onayı (2026-12-1
 - **Yapıştırılan bağlantı:** soruda `/problems?exc=<parmak izi>` varsa sunucu grubu tek okumayla (2 sn) getirir ve
   isteme ekler; grup yoksa bunu söyleyen satır, okuma hatasında ek yok. Ana makine adına bakılmaz. `/traces?…`
   bağlantısına dokunulmadı: model adresi zaten okuyor, oradaki sınır araç penceresi.
+
+## 2026-12-10 — v0.10.2624 — CoSRE: özne çekmecesinde öznenin çipleri; öneksiz kalıcı düzeltme not önerir
+
+Prod dışa aktarımı (7 gün) ve operatör onayı (2026-12-10).
+
+- **Çekmece çipleri:** v2 mesaj listesi çipsiz turda hep statik listeyi ("Açık problemlerin kök nedeni?", "En yavaş
+  servisler?") gösteriyordu; özne çekmecesindeki 10 takip sorusunun 3'ü bu filo çipleriydi. Konuşma bir açıklama
+  isteğiyle başladıysa yedek çipler SON açıklanan öznenindir (`conversationFollowups`), takip turlarından sonra da.
+  Ana sohbet (açıklamayla başlamayan konuşma) aynen.
+- **Kalıcı düzeltme:** "şunu düzeltelim X=Y, bundan sonra böyle değerlendir" öneksiz yazıldığında not önerilmiyordu.
+  Düzeltme fiili VE kalıcılık sözü ("bundan sonra / bundan böyle / from now on") birlikte geçen, soru olmayan mesaj
+  artık aynı onay kartını açar (`DetectStandingCorrection`). Önekli biçim ve kural niyeti önce denenir. "Kaydet"
+  tıkı olmadan hiçbir şey saklanmaz kuralı aynen; örtük itiraz ("bu yanlış") hâlâ düzeltme değildir.
+- **Yapılmayan:** büyük harfli operasyon adlarının (`…_REST`) çözülmemesi. Operasyon kataloğu span adı, `http_route`
+  ve Oracle hata kaydından dolar (30 gün saklar); bu adların prod'da hangi alanda yaşadığı bilinmeden kod değişmedi.

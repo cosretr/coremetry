@@ -286,3 +286,29 @@ func TestContextAddendaAndLabel(t *testing.T) {
 		t.Error("boş çip")
 	}
 }
+
+// v0.10.2624 — öneksiz kalıcı düzeltme ("…düzeltelim …, bundan sonra …") aynı
+// onay kartını açar; hiçbir şey kaydedilmez. Tek işaretli mesaj kademeye girmez.
+func TestChatStandingCorrectionOffersNote(t *testing.T) {
+	c, _ := cache.NewNoop()
+	s := &Server{cache: c}
+	user := func(txt string) []copilot.ChatMessage { return []copilot.ChatMessage{{Role: "user", Text: txt}} }
+	var m memEmit
+	h, ok := s.chatMemoryTier(memCtx(auth.RoleEditor), m.emit, &blocks.Sequencer{},
+		memoryTierReq{Msgs: user("şunu düzeltelim alpha=Team-Payments yani aynı takım bundan sonra bu şekilde değerlendir.")})
+	if !h || !ok || len(m.blocks) != 1 {
+		t.Fatalf("kalıcı düzeltme kart açmalı: %v %v %+v", h, ok, m.events)
+	}
+	if act := m.blocks[0]; act["kind"] != "cosre_memory" || !strings.HasPrefix(act["statement"].(string), "alpha=Team-Payments") {
+		t.Fatalf("aksiyon: %+v", act)
+	}
+	if len(chstore.CurrentCosreMemory()) != 0 {
+		t.Fatal("kademe hiçbir şey kaydetmemeli")
+	}
+	for _, txt := range []string{"şunu düzeltelim alpha=Team-Payments", "bundan sonra hata düzeltildi mi?"} {
+		m = memEmit{}
+		if h, _ := s.chatMemoryTier(memCtx(auth.RoleEditor), m.emit, &blocks.Sequencer{}, memoryTierReq{Msgs: user(txt)}); h {
+			t.Fatalf("%q kademeye girmemeli", txt)
+		}
+	}
+}
