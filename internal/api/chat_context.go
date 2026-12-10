@@ -84,6 +84,10 @@ type ChatContext struct {
 	// GeneralAt — v0.10.2381: son cevap genel bilgi cevabıydı (unix ns). Hemen
 	// sonraki serbest metin turu okur ve siler (genel sohbetin devamı kararı).
 	GeneralAt int64 `json:"generalAt,omitempty"`
+	// TelemetryAt — v0.10.2623: son cevap telemetri araçlarından geldi (unix
+	// ns). Hemen sonraki tur kaynak sorusu doğuracaksa sormadan telemetriyle
+	// sürer (chat_source_ask.go telemetryFollows). Çalışma kümesi DEĞİLDİR.
+	TelemetryAt int64 `json:"telemetryAt,omitempty"`
 	// Trace / Operation — v0.10.2138 (router boşlukları D5, YALNIZ v2 yazar;
 	// chat_context_subject.go): önceki turun trace'i (32-hex) ve operasyon /
 	// endpoint hedefi. Devam sorusu ("bu trace'te", "bu operasyon") ekranda

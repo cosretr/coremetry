@@ -244,12 +244,38 @@ func stepSummary(payload any) string {
 	return clipRunes(s, chatStepRunes)
 }
 
+// telemetryStepTools — cevabı telemetriden getiren araçlar (döngü-önce
+// tablonun okuma araçları). resolve_entity ve bilgi araması sayılmaz: tek
+// başlarına turun telemetriden cevaplandığını göstermezler.
+var telemetryStepTools = map[string]bool{
+	mcptools.LFServiceHealthName: true, mcptools.LFProblemsName: true, mcptools.FindTracesName: true,
+	mcptools.SearchLogsV2Name: true, mcptools.ExplainTraceName: true, mcptools.LFTopErrorsName: true,
+	mcptools.LFTeamOverviewName: true, mcptools.LFMetricChartName: true, mcptools.LFCompareWindowsName: true,
+	mcptools.LFDependenciesName: true,
+}
+
+// telemetryStep — SAF: step-result olayı başarılı bir telemetri okuması mı.
+func telemetryStep(payload any) bool {
+	var m struct {
+		Tool  string `json:"tool"`
+		OK    *bool  `json:"ok"`
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(jsonOf(payload), &m) != nil || (m.OK != nil && !*m.OK) || m.Error != "" {
+		return false
+	}
+	return telemetryStepTools[strings.TrimSpace(m.Tool)]
+}
+
 // noteEvent — wrapEmit'in kancası: liste ve adım yakalama (nil-güvenli).
 func (t *chatStateTurn) noteEvent(kind string, payload any) {
 	if t == nil {
 		return
 	}
 	if kind == "step-result" {
+		if telemetryStep(payload) {
+			t.telemetry = true // v0.10.2623 — devam sorusu kaynak sormaz (chat_source_ask.go)
+		}
 		if s := stepSummary(payload); s != "" && len(t.steps) < chatStepsMax {
 			t.steps = append(t.steps, s)
 		}

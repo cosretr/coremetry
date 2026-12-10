@@ -192,9 +192,11 @@ type chatStateTurn struct {
 	addrMarked string                 // bu turun açık hitap işareti
 	// v0.10.2472 (chat_turn_rows.go) — bu turun kartta gösterilen satırları,
 	// adım özetleri ve sıra sözüyle seçilen önceki satır (1 tabanlı; 0 = yok).
-	rows   []chatRow
-	steps  []string
-	picked int
+	rows  []chatRow
+	steps []string
+	// telemetry — v0.10.2623: bu turda başarılı bir telemetri okuması oldu.
+	telemetry bool
+	picked    int
 	// skills — v0.10.2501 (chat_skill_mode.go): skill kipi etkin turda duruma
 	// yazılacak küme; nil = kip kapalı (alan yazılmaz).
 	skills func() []string
@@ -671,6 +673,12 @@ func (t *chatStateTurn) finalize() {
 			learned := c.Corrections[len(c.Corrections)-1]
 			t.learned = &learned
 		}
+	}
+	switch { // v0.10.2623 — telemetri turu işareti; başka cevap siler
+	case t.telemetry:
+		c.TelemetryAt = time.Now().UnixNano()
+	case t.answered:
+		c.TelemetryAt = 0
 	}
 	if t.skills != nil { // v0.10.2501 — alışverişin kendi skill kümesi (boşsa devraldığı)
 		c.Skills = t.skills()

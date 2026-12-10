@@ -56,6 +56,9 @@ const (
 	sourceChoiceTTL = 30 * time.Minute
 	// generalFollowTTL — genel cevabın "devam sorusu" penceresi.
 	generalFollowTTL = 30 * time.Minute
+	// telemetryFollowTTL — telemetri cevabının "devam sorusu" penceresi
+	// (bekleyen sorunun ömrüyle aynı: chatPendingTTL).
+	telemetryFollowTTL = 10 * time.Minute
 	// Kanıtsız soru koşulunun sözcük aralığı: tek sözcük bugünkü akışta kalır,
 	// uzun serbest metin sohbettir (arama değil).
 	sourceAskUnknownMinTokens = 2
@@ -373,6 +376,16 @@ func rememberedSource(c *chatSourceChoice, now time.Time, opts []string) string 
 		return ""
 	}
 	return c.Kind
+}
+
+// telemetryFollows — SAF: son cevap telemetriden geldiyse (TelemetryAt) ve
+// pencere içindeyse kaynak sorusu yerine telemetri. Telemetri seçenekte yoksa hayır.
+func telemetryFollows(at int64, now time.Time, opts []string) bool {
+	if at <= 0 || !containsStr(opts, srcTelemetry) {
+		return false
+	}
+	age := now.Sub(time.Unix(0, at))
+	return age >= -time.Minute && age <= telemetryFollowTTL
 }
 
 // sourceChoiceSurvives — SAF: keşif tek bir kaynağı kazanan seçtiğinde
@@ -793,6 +806,12 @@ func (s *Server) sourceAskOrReuse(ctx context.Context, emit func(string, any), c
 		if kind := rememberedSource(cst.ctx.SourceChoice, now, opts); kind != "" {
 			emitRememberedSourceStep(emit, kind, q)
 			return sourceAskResult{Reuse: kind, Opts: opts}
+		}
+		// v0.10.2623 (prod dışa aktarımı 2026-12-10) — önceki tur telemetriden
+		// cevaplandıysa devam sorusu kaynak sormaz; öteki kaynaklar çip olarak kalır.
+		if telemetryFollows(cst.ctx.TelemetryAt, now, opts) {
+			emitRememberedSourceStep(emit, srcTelemetry, q)
+			return sourceAskResult{Reuse: srcTelemetry, Opts: opts}
 		}
 		cst.setPending(&chatPendingAsk{Kind: pendingKindSource, Question: clipRunes(q, chatPendingQuestionMax),
 			Options: opts, Entity: site.Entity, AskedAt: now.UnixNano()})
