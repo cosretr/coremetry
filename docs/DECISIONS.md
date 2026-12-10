@@ -17415,3 +17415,23 @@ kalan detay soruları için klasik araçların aynı argümanları, aynı uygula
 - `find_traces`: `pod` (tipli `k8s_pod` kolonu; tek başına kapsam).
 - `LoopFirstMaxBytes` 12288 → 13312: tavan aşılınca `loopFirstOffer` araç düşürür; prod'da token tek başına maliyet
   değil (2026-11-30). Eski karar (döngü-önce audit Bölüm 3, 12 KiB) bu gerekçeyle değişti.
+
+## 2026-12-10 — v0.10.2622 — Pod hazır olma süresi (kube-state-metrics, doğrudan metrik)
+
+Operatör isteği (2026-12-10): her pod için "Hazır olma süresi" — pod oluşturulduktan Ready olana kadar geçen süre.
+
+- **Tanım:** `readySeconds = kube_pod_status_ready_time − kube_pod_created`, (namespace, pod) başına saniye. PromQL
+  (`podReadySecondsQuery`): iki tarafta `max by (namespace, pod)` (HA / çift KSM kopyası çiftlemesin), sonra
+  `- on (namespace, pod)`. Restart sorgusuyla aynı `podMatcher` + `nsMatcher` sözleşmesi, pod başına tek seri,
+  best-effort (hata / boş = alan yok, pod okuması düşmez).
+- **Yalnız doğrudan metrik** (operatör kararı): `kube_pod_container_status_ready` örneklerinden türetme YOK. Bir
+  cluster'da metrik yoksa alan boş, arayüz "—" ya da hiç çizmez.
+- **Süzgeç:** sonlu olmayan, ≤ 0 ve > 24 sa değer düşer. **Restart sayısı > 0 (ya da bilinmiyor) olan pod'a değer
+  verilmez:** restart sonrası Ready koşulunun geçiş zamanı kayar, fark artık ilk açılış süresi değildir.
+- **Bilinen sınır:** restart OLMADAN Ready'den düşüp geri gelen pod son geçişi gösterir; anlık değerlerden ayırt
+  edilemez.
+- **Yüzeyler:** Clusters › Pods ve servis Infrastructure pod listesinde sıralanabilir kolon (tanım başlığın
+  ipucunda), servis pod listesinin üstünde "medyan · en uzun (N pod)" satırı, /pod meta satırı. CoSRE araçlarına
+  eklenmedi: hiçbir araç `PodRow`'u olduğu gibi serileştirmiyor.
+- **Prod denetimi:** `count(kube_pod_status_ready_time)` ve `count(kube_pod_created)` — ikisi de pod sayısına
+  yakın dönmeli; biri boşsa o cluster'da alan boş kalır.

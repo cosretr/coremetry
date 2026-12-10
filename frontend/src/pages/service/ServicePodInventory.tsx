@@ -7,6 +7,8 @@ import { useRuntimeFamily, useRuntimeProfile } from './runtimeFamily';
 import { useEntityEnabled, useEntityServicePods } from '@/lib/queries';
 import { timeRangeToNs } from '@/lib/utils';
 import { servicePodRegex } from '@/pages/clusters/podWorkload';
+import { podReadySummaryText, podReadyTimeSortValue } from '@/pages/clusters/podUsage';
+import { useLang } from '@/lib/i18n';
 import { mergePods, type MergedPodRow } from './podsMerge';
 import { PodAllColumnsContext } from './podAllColumns';
 import type { ColumnModel } from '@/lib/columnModel';
@@ -42,6 +44,8 @@ const POD_COLS: DataTableColumn<MergedPodRow>[] = [
   { id: 'pod',      label: 'Pod',         sortValue: r => r.pod, naturalDir: 'asc', width: 280, minWidth: 180, stickyLeft: true },
   { id: 'status',   label: 'Durum',       sortValue: r => (r.statusKnown ? r.phase ?? '' : ''), naturalDir: 'asc', width: 130 },
   { id: 'restarts', label: '↻ / OOM',     sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 140 },
+  // v0.10.2622 — hazır olma süresi (Thanos satırı, kube-state-metrics); başlık dilde (ServicePodsTable).
+  { id: 'readyTime', label: 'Hazır olma süresi', sortValue: r => podReadyTimeSortValue({ readySeconds: r.thanos?.readySeconds }), numeric: true, width: 120 },
   { id: 'src',      label: 'Kaynak',      sortValue: r => r.source, naturalDir: 'asc', width: 72 },
   { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', width: 120 },
   { id: 'node',     label: 'Node',        sortValue: r => r.node ?? '', naturalDir: 'asc', width: 130 },
@@ -90,6 +94,9 @@ export function ServicePodInventory({ service, range, cluster }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [entityEnabled, entityQ.data, th.rows.length, th.podsUpdatedAt, entityClusters]);
   const rows = useMemo(() => merged.filter(p => p.cluster === cluster), [merged, cluster]);
+  const lang = useLang();
+  // v0.10.2622 — tek satır özet; değeri olan satır yoksa çizilmez.
+  const readySummary = podReadySummaryText(rows.map(r => r.thanos?.readySeconds), lang);
   const columnModel = useMemo(() => ({ value: allColumns ? null : POD_COMPACT }), [allColumns]);
   const dt = useDataTable<MergedPodRow>({
     storageKey: 'service-pods-v2', columns: POD_COLS, rows,
@@ -139,6 +146,7 @@ export function ServicePodInventory({ service, range, cluster }: {
           Bu kümenin iş yükü bilgisi şu an alınamadı
         </p>
       )}
+      {readySummary && <div className="field-hint" data-testid="pod-ready-summary">{readySummary}</div>}
       <ServicePodsTable dt={dt} service={service} range={range}
         effNs={th.effNs} effDeploy={th.effDeploy} cFrom={th.cFrom} cTo={th.cTo} rangeParam={rangeParam}
         state={podsState} jmx={jvmLike && !otelJvm} />

@@ -27,6 +27,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/secretref"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -217,6 +218,31 @@ type PodRow struct {
 	// bilinmiyor (UI "—").
 	ReadyContainers int `json:"readyContainers,omitempty"`
 	Containers      int `json:"containers,omitempty"`
+	// v0.10.2622 — hazır olma süresi (saniye): kube_pod_status_ready_time −
+	// kube_pod_created, yalnız doğrudan metrikten (türetme yok). 0 =
+	// bilinmiyor: metrik yok, değer süzgece takıldı ya da pod restart
+	// etmiş (readySecondsValue).
+	ReadySeconds float64 `json:"readySeconds,omitempty"`
+}
+
+// maxReadySeconds — 24 saatten uzun "hazır olma süresi" gerçek bir ilk
+// başlatma değil; saat kayması ya da yeniden Ready geçişidir, gösterilmez.
+const maxReadySeconds = 24 * 60 * 60
+
+// readySecondsValue — SAF süzgeç (v0.10.2622). Sonlu, > 0 ve ≤ 24 sa
+// olmayan değer düşer. Restart sayısı > 0 (ya da bilinmiyor) olan pod'a
+// değer verilmez: restart sonrası Ready koşulunun geçiş zamanı kayar,
+// fark artık ilk açılış süresi olmaz.
+// Bilinen sınır: restart OLMADAN Ready'den düşüp geri gelen pod son
+// geçişi gösterir — anlık değerlerden bu ayırt edilemez.
+func readySecondsValue(v float64, restarts int, restartsKnown bool) (float64, bool) {
+	if !restartsKnown || restarts > 0 {
+		return 0, false
+	}
+	if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 || v > maxReadySeconds {
+		return 0, false
+	}
+	return v, true
 }
 
 // termReasonRank — son-sonlanma sebeplerinin kötülük sırası
@@ -778,6 +804,17 @@ func (s *Service) podMetrics(ctx context.Context, c ClusterConfig, podRe, nsFilt
 		}
 	}
 
+	// v0.10.2622 — hazır olma süresi (best-effort, restart sorgusunun
+	// birebiri: pod başına tek seri, aynı seçici). Hata / boş = alan 0.
+	readySecBy := map[string]float64{}
+	if series, err := s.doQuery(ctx, c, "/api/v1/query", url.Values{"query": {podReadySecondsQuery(nsFilter, podRe)}}); err == nil {
+		for _, ser := range series {
+			if v, ok := sampleValue(ser.Value); ok {
+				readySecBy[ser.Metric["namespace"]+"\x00"+ser.Metric["pod"]] = v
+			}
+		}
+	}
+
 	// v0.9.1276 — son sonlanma sebebi (best-effort, restart eşlemesinin
 	// birebiri). KSM container başına seri basar: aynı pod'un iki
 	// container'ı farklı sebep taşıyabilir, satıra en kötüsü çıkar.
@@ -874,6 +911,11 @@ func (s *Service) podMetrics(ctx context.Context, c ClusterConfig, podRe, nsFilt
 	for i := range out {
 		out[i].Node = nodeBy[out[i].Namespace+"\x00"+out[i].Pod]
 		out[i].Unschedulable = unschedBy[out[i].Namespace+"\x00"+out[i].Pod]
+		if v, ok := readySecBy[out[i].Namespace+"\x00"+out[i].Pod]; ok {
+			if sec, ok := readySecondsValue(v, out[i].Restarts, !out[i].RestartsUnknown); ok {
+				out[i].ReadySeconds = sec
+			}
+		}
 		if n := ctrBy[out[i].Namespace+"\x00"+out[i].Pod]; n > 0 {
 			out[i].Containers = n
 			out[i].ReadyContainers = readyBy[out[i].Namespace+"\x00"+out[i].Pod]

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { podCpuText, podMemText, podLimitHint, podStatusText, podReadyText, podReadyTone, podReadySortValue } from './podUsage';
+import { podCpuText, podMemText, podLimitHint, podStatusText, podReadyText, podReadyTone, podReadySortValue,
+  podReadyTimeText, podReadyTimeSortValue, podReadySummaryText } from './podUsage';
 
 // v0.10.2194 — pod kullanımı OpenShift Console gibi mutlak; limit yüzdesi ipucu.
 describe('pod kullanım hücreleri', () => {
@@ -58,5 +59,36 @@ describe('pod Ready hücresi', () => {
       expect(src).toMatch(/id: 'ready',\s+label: 'Ready'/);
       expect(src).toContain('tone: podReadyTone');
     }
+  });
+});
+
+// v0.10.2622 — hazır olma süresi biçimi ve servis özeti.
+describe('hazır olma süresi', () => {
+  it('iki dilde açık süre', () => {
+    expect(podReadyTimeText(42, 'tr')).toBe('42 sn');
+    expect(podReadyTimeText(42, 'en')).toBe('42 s');
+    expect(podReadyTimeText(130, 'tr')).toBe('2 dk 10 sn');
+    expect(podReadyTimeText(130, 'en')).toBe('2 min 10 s');
+    expect(podReadyTimeText(120, 'tr')).toBe('2 dk');
+    expect(podReadyTimeText(725, 'tr')).toBe('12 dk');
+    expect(podReadyTimeText(3900, 'tr')).toBe('1 sa 5 dk');
+    expect(podReadyTimeText(3600, 'en')).toBe('1 h');
+    expect(podReadyTimeText(0.4, 'en')).toBe('1 s');
+  });
+  it('bilinmiyorsa boş', () => {
+    expect(podReadyTimeText(undefined, 'tr')).toBe('');
+    expect(podReadyTimeText(0, 'tr')).toBe('');
+    expect(podReadyTimeText(-3, 'tr')).toBe('');
+    expect(podReadyTimeText(Number.NaN, 'tr')).toBe('');
+  });
+  it('sıralama: bilinmeyen en sonda', () => {
+    expect(podReadyTimeSortValue({ readySeconds: 12 })).toBe(12);
+    expect(podReadyTimeSortValue({})).toBe(-1);
+  });
+  it('özet: medyan · en uzun · N pod; değer yoksa boş', () => {
+    expect(podReadySummaryText([30, 130, 40, undefined], 'tr')).toBe('Hazır olma süresi: medyan 40 sn · en uzun 2 dk 10 sn (3 pod)');
+    expect(podReadySummaryText([30, 50], 'en')).toBe('Time to Ready: median 40 s · longest 50 s (2 pods)');
+    expect(podReadySummaryText([30], 'en')).toBe('Time to Ready: median 30 s · longest 30 s (1 pod)');
+    expect(podReadySummaryText([undefined, 0], 'tr')).toBe('');
   });
 });

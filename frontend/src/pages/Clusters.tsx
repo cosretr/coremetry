@@ -47,7 +47,7 @@ import { pushZoom, popZoom } from '@/lib/chart/zoomHistory';
 // (v0.10.2181 ADDİTİF seçenek) ile cv-row basar.
 import { DataTable as CmDataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { podStatusWord as nsPodStatusWord, podRestartText } from '@/pages/clusters/nsDetailModel';
-import { podCpuText, podMemText, podLimitHint, podStatusText, podReadyText, podReadyTone, podReadySortValue } from '@/pages/clusters/podUsage';
+import { podCpuText, podMemText, podLimitHint, podStatusText, podReadyText, podReadyTone, podReadySortValue, podReadyTimeText, podReadyTimeSortValue } from '@/pages/clusters/podUsage';
 import { TableViewBar } from '@/components/coremetry/TableViewBar';
 import {
   NODE_COLS, NODE_COMPACT, NODE_SORT_IDS, nodeStatus, nodePodsText, nodeCpuText, nodeMemText, nodeCpuPct,
@@ -128,6 +128,8 @@ const POD_COLS: ColumnDef<ClusterPodRow>[] = [
   { id: 'memBytes',  label: 'Memory',    sortValue: r => r.memBytes,  numeric: true, width: 160, minWidth: 110 },
   { id: 'restarts',  label: 'Restarts',  sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 150, minWidth: 96,
     tone: r => (r.restartsUnknown ? 'faint' : (r.restarts ?? 0) > 8 ? 'err' : (r.restarts ?? 0) > 2 ? 'warn' : 'faint') },
+  // v0.10.2622 — hazır olma süresi (kube-state-metrics, doğrudan); başlık dilde, tanım ipucunda.
+  { id: 'readyTime', label: 'Time to Ready', sortValue: podReadyTimeSortValue, numeric: true, width: 110, minWidth: 80 },
   { id: 'cluster',   label: 'Cluster',   sortValue: r => r.cluster,   naturalDir: 'asc', width: 130, tone: () => 'muted' },
   { id: 'cpuPct',    label: 'CPU % limit', sortValue: r => r.cpuPct ?? 0, numeric: true, width: 100, minWidth: 72, tone: r => pctTone(r.cpuPct) },
   { id: 'memPct',    label: 'Mem % limit', sortValue: r => r.memPct ?? 0, numeric: true, width: 100, minWidth: 72, tone: r => pctTone(r.memPct) },
@@ -950,6 +952,7 @@ export default function ClustersPage() {
                       sort={{ initial: { id: 'cpuCores', dir: 'desc' }, ids: POD_COLS.map(c => c.id) }}
                       columnModel={podColumnModel} state={podState} contentVisibility={rows.length > 100}
                       getRowKey={r => `${r.cluster}|${r.namespace}|${r.pod}`} getRowHref={podHref} ariaLabel="Pods"
+                      renderHeader={c => podHeaderLabel(c, lang)}
                       renderCell={(r, c) => podCellContent(r, c.id, range, lang)} />
                   </div>
                   <TableViewBar foldable={0} expanded onExpandedChange={() => {}}
@@ -1185,6 +1188,13 @@ function nodeCellContent(r: ClusterNodeRow, col: string, lang: Lang): ReactNode 
   }
 }
 
+// podHeaderLabel — v0.10.2622: "Hazır olma süresi" başlığı arayüz dilinde,
+// tanım + restart sınırı başlığın ipucunda (açıklama cümlesi yok).
+function podHeaderLabel(c: ColumnDef<ClusterPodRow>, lang: Lang): ReactNode {
+  if (c.id !== 'readyTime') return c.label;
+  return <span title={t('clusters.pod.readyTimeTip', lang)}>{t('clusters.pod.readyTime', lang)}</span>;
+}
+
 // podCellContent — Pods sekmesinin hücre içeriği (Clusters S12, §4). Durum düz
 // sözcük (namespace detayıyla aynı sözlük), restart nedeniyle ("7 · bellek
 // bitti"); % hücresinin istek ekseni ipucunda (v0.8.580).
@@ -1197,6 +1207,7 @@ function podCellContent(r: ClusterPodRow, col: string, range: TimeRange, lang: L
       : <span className="cell-empty" title={t('clusters.pod.noSvc', lang)}>—</span>;
     case 'phase': return podStatusText(r, lang) || <span className="cell-empty">—</span>;
     case 'ready': return podReadyText(r) || <span className="cell-empty" title={t('clusters.pod.readyNsOnly', lang)}>—</span>;
+    case 'readyTime': return podReadyTimeText(r.readySeconds, lang) || <span className="cell-empty" title={t('clusters.pod.readyTimeUnknown', lang)}>—</span>;
     case 'cpuCores': return <span title={pctTitle('CPU', r.cpuPct, r.cpuPctOfReq)}>{podCpuText(r.cpuCores, lang) || '—'}{r.cpuPct ? <span className="cell-muted"> {podLimitHint(r.cpuPct, lang)}</span> : null}</span>;
     case 'memBytes': return <span title={pctTitle('Memory', r.memPct, r.memPctOfReq)}>{podMemText(r.memBytes) || '—'}{r.memPct ? <span className="cell-muted"> {podLimitHint(r.memPct, lang)}</span> : null}</span>;
     case 'cpuPct': return <span title={pctTitle('CPU', r.cpuPct, r.cpuPctOfReq)}>{r.cpuPct ? fmtPctLang(Math.round(r.cpuPct), lang) : '—'}</span>;

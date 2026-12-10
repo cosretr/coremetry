@@ -281,6 +281,7 @@ function PodDetail() {
     node: row?.node || (detail?.node ? detail.node.slice(detail.node.lastIndexOf('/') + 1) : undefined),
     validFrom: detail?.entity.validFrom,
     version: podVersion(detail?.entity.labels) || undefined,
+    readySeconds: row?.readySeconds,
   };
 
   return (

@@ -14,6 +14,8 @@ import { podDetailPath } from './podDetailPath';
 import type { MergedPodRow } from './podsMerge';
 import type { TimeRange } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { t, useLang } from '@/lib/i18n';
+import { podReadyTimeText } from '@/pages/clusters/podUsage';
 
 // ServicePodsTable — v0.10.720 (servis sekmeleri etüdü, Pods dilimi; mockup
 // 3b03fe22 Pods şerh 1; operatör onayı 2026-09-13). Entity tablosu
@@ -73,6 +75,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
   state?: Omit<DataTableStateProps<MergedPodRow>, 'dt' | 'leading' | 'trailing'>;
 }) {
   const pctx = usePivotCtx();
+  const lang = useLang();
   const [params, setParams] = useSearchParams();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const colCount = dt.visibleColumns.length;
@@ -147,6 +150,10 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
           )}
         </td>
       );
+      case 'readyTime': {
+        const txt = podReadyTimeText(r.thanos?.readySeconds, lang);
+        return <td key={id} className={`num${txt ? '' : ' cell-faint'}`} title={txt ? undefined : t('clusters.pod.readyTimeUnknown', lang)}>{txt || '—'}</td>;
+      }
       case 'src': {
         const src = SRC_LABEL[r.source];
         return <td key={id}><span className="badge b-gray" title={src.title}>{src.text}</span></td>;
@@ -197,7 +204,9 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
     <div className="table-wrap">
       <table {...dt.tableProps}>
         <DataTableColgroup dt={dt} />
-        <DataTableHead dt={dt} />
+        <DataTableHead dt={dt} renderLabel={c => (c.id === 'readyTime'
+          ? <span title={t('clusters.pod.readyTimeTip', lang)}>{t('clusters.pod.readyTime', lang)}</span>
+          : c.label)} />
         <tbody>
           {dt.sortedRows.length === 0 && <DataTableState dt={dt} {...(state ?? { kind: 'empty' })} />}
           {dt.sortedRows.map(r => {

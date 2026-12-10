@@ -112,18 +112,18 @@ func TestMCPServicePodsHealthcheckExtras(t *testing.T) {
 	if !cl.AlertsOK || len(cl.Alerts) != 1 || cl.Alerts[0].Name != "KubePodCrashLooping" {
 		t.Fatalf("alert: %+v", cl.Alerts)
 	}
-	// Cluster başına sorgu sayısı: PodMetrics 13 (v0.10.2176 Clusters S8: + pod node; v0.10.2182 S13: + unschedulable) + restart artışı 1 + bekleme
-	// sebebi 1 + replika 1 + node 1 + alert 1 = 18 (sabit, pod sayısından bağımsız).
-	if n := len(f.queries); n != 18 {
-		t.Fatalf("cluster başına 18 sorgu beklenir, got %d:\n%s", n, strings.Join(f.queries, "\n"))
+	// Cluster başına sorgu sayısı: PodMetrics 14 (v0.10.2176 Clusters S8: + pod node; v0.10.2182 S13: + unschedulable; v0.10.2622: + hazır olma süresi) + restart artışı 1 + bekleme
+	// sebebi 1 + replika 1 + node 1 + alert 1 = 19 (sabit, pod sayısından bağımsız).
+	if n := len(f.queries); n != 19 {
+		t.Fatalf("cluster başına 19 sorgu beklenir, got %d:\n%s", n, strings.Join(f.queries, "\n"))
 	}
-	// Seçenekler kapalıyken (tarama) ek sorgu YOK: 15.
+	// Seçenekler kapalıyken (tarama) ek sorgu YOK: 16 (v0.10.2622: + hazır olma süresi).
 	f.queries = nil
 	if _, err := s.mcpServicePods(context.Background(), "orders-api", nil, to.Add(-15*time.Minute), to, mcptools.ServicePodsOpts{WaitingReasons: true}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(f.queries); n != 15 {
-		t.Fatalf("tarama yolu değişmemeli (13 sorgu), got %d", n)
+	if n := len(f.queries); n != 16 {
+		t.Fatalf("tarama yolu değişmemeli (16 sorgu), got %d", n)
 	}
 }
 
@@ -174,15 +174,15 @@ func TestMCPServicePodsJBossDS(t *testing.T) {
 				cl.DS[0].WaitInc == nil || *cl.DS[0].WaitInc != 2 {
 				t.Fatalf("havuz: %+v", cl.DS)
 			}
-			// 15 (pod) + keşif 1 + değer 2 = 18.
-			if n := len(f.queries); n != 18 {
-				t.Fatalf("sorgu sayısı %d, want 18", n)
+			// 16 (pod; v0.10.2622: + hazır olma süresi) + keşif 1 + değer 2 = 19.
+			if n := len(f.queries); n != 19 {
+				t.Fatalf("sorgu sayısı %d, want 19", n)
 			}
 			f.queries = nil
 			if _, err := s.mcpServicePods(context.Background(), "orders-api", nil, to.Add(-15*time.Minute), to, opt); err != nil {
 				t.Fatal(err)
 			}
-			if d := count(f, "count by (__name__)"); d != 0 || len(f.queries) != 17 {
+			if d := count(f, "count by (__name__)"); d != 0 || len(f.queries) != 18 {
 				t.Fatalf("ikinci koşuda keşif önbellekten gelmeli: keşif=%d toplam=%d", d, len(f.queries))
 			}
 		})

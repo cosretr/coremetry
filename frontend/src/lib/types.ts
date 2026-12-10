@@ -2549,6 +2549,9 @@ export interface ClusterPodRow {
   // namespace-kapsamlı envanterde gelir; containers yok = bilinmiyor.
   readyContainers?: number;
   containers?: number;
+  // v0.10.2622 — hazır olma süresi, saniye (kube_pod_status_ready_time −
+  // kube_pod_created; doğrudan metrik). Yok = bilinmiyor / restart etmiş.
+  readySeconds?: number;
 }
 // v0.9.3 — multi-pod trend serisi (top-10, sunucu keser).
 export interface ClusterPodSeriesTrend {

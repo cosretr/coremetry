@@ -284,3 +284,25 @@ describe('ServicePodInventory — durumlar pod tablosunun içinde (v0.10.973)', 
     expect(el.querySelector('[data-testid="workload-info-note"]')).toBeNull();
   });
 });
+
+// v0.10.2622 — hazır olma süresi: kolon + tablonun üstünde tek satır özet
+// (medyan · en uzun · N pod); değeri olan satır yoksa özet çizilmez.
+describe('ServicePodInventory — hazır olma süresi (v0.10.2622)', () => {
+  const withReady = (pod: string, readySeconds?: number): ClusterPodRow => ({ ...thanosPod(pod), restarts: 0, readySeconds });
+  it('özet satırı: medyan, en uzun, pod sayısı; kolon hücresi', async () => {
+    m.th = thStub({ rows: [withReady('orders-1', 30), withReady('orders-2', 130), withReady('orders-3', 40), withReady('orders-4')] });
+    const el = await mount();
+    const line = el.querySelector('[data-testid="pod-ready-summary"]');
+    // Arayüz dili testte varsayılan (EN); TR metni podUsage.test'te.
+    expect(line?.textContent).toBe('Time to Ready: median 40 s · longest 2 min 10 s (3 pods)');
+    const heads = [...el.querySelectorAll('thead th')].map(th => th.textContent ?? '');
+    expect(heads.some(h => h.includes('Time to Ready'))).toBe(true);
+    expect(el.querySelector('[id="pod-row-orders-2"]')?.textContent).toContain('2 min 10 s');
+    expect(el.querySelector('[id="pod-row-orders-4"]')?.textContent).toContain('—');
+  });
+  it('hiçbir satırda değer yoksa özet yok', async () => {
+    m.th = thStub({ rows: [withReady('orders-1'), withReady('orders-2')] });
+    const el = await mount();
+    expect(el.querySelector('[data-testid="pod-ready-summary"]')).toBeNull();
+  });
+});

@@ -5,6 +5,7 @@ import { emitAiPrefill } from '@/components/ai/aiEvents';
 import type { TimeRange } from '@/lib/types';
 import { t, tf, useLang } from '@/lib/i18n';
 import { podAgeText, podCosreQuestion } from './podMeta';
+import { podReadyTimeText } from '@/pages/clusters/podUsage';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 // PodMetaRow — /pod meta satırı + "CoSRE'ye sor" eylemi (Clusters S10, plan
@@ -23,6 +24,8 @@ export interface PodMeta {
   node?: string;
   validFrom?: string;
   version?: string;
+  /** v0.10.2622 — hazır olma süresi, saniye (Thanos pod satırı); yoksa alan çizilmez. */
+  readySeconds?: number;
 }
 
 export function PodMetaRow({ meta, cluster, namespace, pod, range, nowMs }: {
@@ -35,6 +38,7 @@ export function PodMetaRow({ meta, cluster, namespace, pod, range, nowMs }: {
 }) {
   const lang = useLang(); // v0.10.2246 — metinler arayüz dilinde (podpage.meta.*)
   const age = meta.validFrom ? podAgeText(meta.validFrom, nowMs, lang) : '';
+  const readyTime = podReadyTimeText(meta.readySeconds, lang);
   return (
     <div className="pod-meta">
       <dl className="pod-meta__list">
@@ -49,6 +53,7 @@ export function PodMetaRow({ meta, cluster, namespace, pod, range, nowMs }: {
         )}
         {meta.node && <div><dt>Node</dt><dd className="mono">{meta.node}</dd></div>}
         {age && <div><dt>{t('podpage.meta.age', lang)}</dt><dd>{age}</dd></div>}
+        {readyTime && <div data-testid="pod-meta-ready"><dt title={t('clusters.pod.readyTimeTip', lang)}>{t('podpage.meta.readyTime', lang)}</dt><dd>{readyTime}</dd></div>}
         {meta.version && <div><dt>{t('podpage.meta.version', lang)}</dt><dd className="mono">{meta.version}</dd></div>}
       </dl>
       <Button variant="outline" size="sm"

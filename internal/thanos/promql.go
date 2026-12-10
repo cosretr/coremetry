@@ -312,6 +312,19 @@ func podReadyQuery(nsFilter, podRe string) string {
 		podMatcher(podRe), nsMatcher(nsFilter))
 }
 
+// v0.10.2622 — pod'un hazır olma süresi (saniye): Ready koşulunun son
+// geçiş zamanı − pod oluşturma zamanı, ikisi de kube-state-metrics'ten
+// DOĞRUDAN (türetme yok; operatör kararı 2026-12-10). Her iki tarafta
+// max by (namespace, pod): HA Prometheus / çift KSM kopyası seriyi
+// çiftlemesin, sonra on (namespace, pod) ile birebir çıkarma. Pod başına
+// tek seri — restart sorgusuyla aynı kardinalite, aynı seçici sözleşmesi.
+func podReadySecondsQuery(nsFilter, podRe string) string {
+	sel := podMatcher(podRe) + nsMatcher(nsFilter)
+	return fmt.Sprintf(
+		`max by (namespace, pod) (%s{%s}) - on (namespace, pod) max by (namespace, pod) (%s{%s})`,
+		MetricPodStatusReadyTime, sel, MetricPodCreated, sel)
+}
+
 func podContainerCountQuery(nsFilter, podRe string) string {
 	return fmt.Sprintf(
 		`count by (namespace, pod) (max by (namespace, pod, container) (kube_pod_container_status_ready{%s%s}))`,
