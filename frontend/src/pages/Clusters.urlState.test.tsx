@@ -239,31 +239,40 @@ describe('Clusters S0 — liste görünümü (?cluster yok)', () => {
 });
 
 describe('Clusters S0 — sekme başına çağrı (açık olmayan sekme çekmez)', () => {
-  // Clusters S7 (D2, D6) — "Ağ trafiği" bölümü varsayılan KAPALI: ağ trendi
-  // açılana kadar çekilmez; açılınca çekilir ve tercih tarayıcıda kalır.
-  it('Overview (varsayılan): summary + iki kaynak trendi + alarm + node + namespace; ağ kapalı', async () => {
+  // v0.10.2626 — "Ağ trafiği" bölümü varsayılan AÇIK (operatör 2026-12-10; S7 D2'nin
+  // "varsayılan kapalı" kararı değişti): ağ trendi çekilir; kapatılırsa tercih tarayıcıda kalır.
+  it('Overview (varsayılan): summary + iki kaynak trendi + alarm + node + namespace + ağ', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
     const el = await mount('/clusters?cluster=prod-a');
     expect(selectedTab(el)).toBe('Genel') // v0.10.2486 — sekme adları katalogda (TR arayüz);
     expect(clusterCalls()).toEqual({
       clusterSources: 1, clusters: 1, clusterSummary: 1,
       clusterResourceTrend: 2, clusterAlerts: 1,
-      clusterNodes: 1, clusterNamespaces: 1,
+      clusterNodes: 1, clusterNamespaces: 1, clusterNetworkTrend: 1,
     });
+    vi.unstubAllGlobals();
   });
 
-  it('S7: Ağ trafiği açılınca ağ trendi çekilir ve açık kalır (localStorage)', async () => {
+  it('S7: Ağ trafiği kapatılınca tercih kalır (localStorage)', async () => {
     vi.stubGlobal('localStorage', memoryStorage());
     const el = await mount('/clusters?cluster=prod-a');
     const trigger = Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes('Ağ trafiği'))!;
     await act(async () => { trigger.click(); await new Promise(r => setTimeout(r, 30)); });
-    expect(clusterCalls().clusterNetworkTrend).toBe(1);
-    expect(localStorage.getItem('clusters.overview.open')).toBe('["net"]');
+    expect(localStorage.getItem('clusters.overview.open.v2')).toBe('[]');
     vi.unstubAllGlobals();
   });
 
-  it('S7: kayıtlı açık bölüm sonraki ziyarette açık gelir', async () => {
+  it('S7: kayıtlı kapalı bölüm sonraki ziyarette kapalı gelir, ağ trendi çekilmez', async () => {
     vi.stubGlobal('localStorage', memoryStorage());
-    localStorage.setItem('clusters.overview.open', '["net"]');
+    localStorage.setItem('clusters.overview.open.v2', '[]');
+    await mount('/clusters?cluster=prod-a');
+    expect(clusterCalls().clusterNetworkTrend).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it('S7: eski anahtardaki kayıt yeni varsayılanı ezmez', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    localStorage.setItem('clusters.overview.open', '[]');
     await mount('/clusters?cluster=prod-a');
     expect(clusterCalls().clusterNetworkTrend).toBe(1);
     vi.unstubAllGlobals();

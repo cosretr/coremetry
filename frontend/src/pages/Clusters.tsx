@@ -28,7 +28,7 @@ import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { AlertsPanel } from '@/pages/clusters/AlertsPanel';
 import { NamespaceDetail } from '@/pages/clusters/NamespaceDetail';
 import { overviewSentence, overviewBoxes, topSeriesText } from '@/pages/clusters/overviewSummary';
-import { parseOpenSections, serializeOpenSections } from '@/pages/clusters/openSections';
+import { parseOpenSectionsOr, serializeOpenSections } from '@/pages/clusters/openSections';
 import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
 import { ClusterCard } from '@/pages/clusters/ClusterCard';
@@ -370,11 +370,12 @@ export default function ClustersPage() {
   const trendXRange = useMemo(
     () => ({ from: rangeFrom / 1e9, to: rangeTo / 1e9 }),
     [rangeFrom, rangeTo]);
-  // Clusters S7 (D2, D6) — Overview'un "Ağ trafiği" bölümü
-  // varsayılan KAPALI; açılan bölüm sonraki ziyarette açık kalır (tarayıcı
-  // başına tek anahtar). Ağ grafiği yalnız bölüm açıkken çekilir.
+  // Clusters S7 (D2, D6) — Overview'un "Ağ trafiği" bölümü. v0.10.2626
+  // (operatör: "network sekmesi kapalı gelmesin") — varsayılan AÇIK; kapatılan
+  // bölüm sonraki ziyarette kapalı kalır (tarayıcı başına tek anahtar). Ağ
+  // grafiği yalnız bölüm açıkken çekilir.
   const [overviewOpen, setOverviewOpen] = useState<Set<OverviewSection>>(
-    () => parseOpenSections(getRaw(STORAGE_KEYS.clustersOverviewOpen), OVERVIEW_SECTIONS));
+    () => parseOpenSectionsOr(getRaw(STORAGE_KEYS.clustersOverviewOpen), OVERVIEW_SECTIONS, OVERVIEW_SECTIONS));
   const setOverviewSectionOpen = (id: OverviewSection) => (v: boolean) => {
     const next = new Set(overviewOpen);
     if (v) next.add(id); else next.delete(id);

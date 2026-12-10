@@ -17,6 +17,11 @@ export function parseOpenSections<T extends string>(raw: string | null | undefin
   return out;
 }
 
+/** SAF: kayıt HİÇ yoksa (null) varsayılan küme; kayıt varsa (boş dizi dahil) o geçerli. */
+export function parseOpenSectionsOr<T extends string>(raw: string | null | undefined, known: readonly T[], defaults: readonly T[]): Set<T> {
+  return raw == null ? new Set<T>(defaults) : parseOpenSections(raw, known);
+}
+
 /** SAF: küme → saklanacak ham değer (bilinen sırayla). */
 export function serializeOpenSections<T extends string>(s: ReadonlySet<T>, known: readonly T[]): string {
   return JSON.stringify(known.filter(id => s.has(id)));

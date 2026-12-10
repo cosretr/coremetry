@@ -76,7 +76,9 @@ export const STORAGE_KEYS = {
   svcInfraAllCols:     'svc.infra.allcols',
   // v0.10.2175 (Clusters S7, plan §0 D6) — Overview'un açık kapalı-bölümleri
   // (JSON kimlik dizisi: net / gauges; tarayıcı başına, cluster'dan bağımsız).
-  clustersOverviewOpen: 'clusters.overview.open',
+  // v0.10.2626 (operatör: "network sekmesi kapalı gelmesin") — varsayılan AÇIK oldu; anahtar .v2:
+  // eski anahtardaki "hepsi kapalı" kaydı yeni varsayılanı ezmesin.
+  clustersOverviewOpen: 'clusters.overview.open.v2',
   // v0.10.2177 (Clusters S9, plan §0 D6) — namespace detayının açık kapalı-bölümleri
   // (JSON kimlik dizisi: charts / alerts; tarayıcı başına, namespace'ten bağımsız).
   clustersNsOpen:       'clusters.ns.open',

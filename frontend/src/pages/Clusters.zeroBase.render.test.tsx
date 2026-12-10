@@ -102,7 +102,7 @@ describe('Clusters Overview — mutlak-miktar grafikleri y tabanı 0 (v0.10.1641
   it('CPU, Memory ve Network throughput CorePanel\'e zeroBase geçirir', async () => {
     // Clusters S7 (D6) — Ağ trafiği kapalı bölümde; kayıtlı açık tercihle gelir.
     vi.stubGlobal('localStorage', memoryStorage());
-    localStorage.setItem('clusters.overview.open', '["net"]');
+    localStorage.setItem('clusters.overview.open.v2', '["net"]');
     const el = await render(<ClustersPage />);
     vi.unstubAllGlobals();
     const got = panels(el);

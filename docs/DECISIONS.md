@@ -17476,3 +17476,13 @@ request error var"; "pod'un ne kadar süredir ayakta olduğu bilgisi de önemli"
 - Başlık göstergelerine "Ayakta" eklendi: pod kaydının başlangıcından bu yana geçen süre (meta satırındaki "Yaş" ile
   aynı kaynak). Restart eden konteynerin kendi çalışma süresi DEĞİLDİR; yanında restart sayısı durur.
 - Pod bilgisi kartına CPU / limit, bellek / limit, hazır konteyner ve hazır olma süresi (v0.10.2622) eklendi.
+
+## 2026-12-10 — v0.10.2626 — Clusters › Overview: "Ağ trafiği" bölümü varsayılan açık
+
+Operatör isteği (2026-12-10): "clusters sayfasında network sekmesi kapalı gelmesin". Clusters S7 D2'nin "varsayılan
+kapalı" kararı bu istekle DEĞİŞTİ.
+
+- Kayıt hiç yoksa bölüm açık gelir (`parseOpenSectionsOr`); kapatılırsa tercih tarayıcıda kalır (D6 aynen).
+- Saklama anahtarı `clusters.overview.open.v2`: eski anahtarda "hepsi kapalı" kaydı olan tarayıcılar da yeni
+  varsayılanı görür.
+- Bedel: Overview her açılışta ağ trendi için bir sorgu daha yapar (önceden yalnız bölüm açılınca).
