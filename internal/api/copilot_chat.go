@@ -1416,9 +1416,10 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	}
 	// v0.10.2331 — B: döngü sınıfı (rapor türleri ölçüsüz; chat_answer_class.go); v0.10.2337 — istemden önce: C varyantı sınıfa bakar.
 	answerStyleLoop(ctx, lastUserText(req.Messages), cst.ctx, rtPlan != nil || isTraceFollowUp || req.Context.Explain != "" || dm.On)
-	fenceOn := toolResultFenceOn()                      // v0.10.2494 — C7: istek başında bir kez okunur
-	ctx = withToolResultFence(ctx, fenceOn)             // loopTurnOne modele giden kopyayı çitler (chat_tool_fence.go)
-	loopPrompt := chatAgentLoopCore(ctx, simpleTools) + // v0.10.482 — telemetri ajanı çekirdek döngüsü (Ek A); v0.10.1302 — araç setine göre; v0.10.2326 — v2 durum açıkken bağlam aracı cümlesiz
+	fenceOn := toolResultFenceOn()                                            // v0.10.2494 — C7: istek başında bir kez okunur
+	ctx = withToolResultFence(ctx, fenceOn)                                   // loopTurnOne modele giden kopyayı çitler (chat_tool_fence.go)
+	pastedLink := s.pastedLinkAddendum(ctx, emit, lastUserText(req.Messages)) // v0.10.2623
+	loopPrompt := chatAgentLoopCore(ctx, simpleTools) +                       // v0.10.482 — telemetri ajanı çekirdek döngüsü (Ek A); v0.10.1302 — araç setine göre; v0.10.2326 — v2 durum açıkken bağlam aracı cümlesiz
 		screenContextPreambleTR(screenCtx) +
 		agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc) + // v0.10.539 — sayfa bağlamı (pin önce)
 		chatContextPreambleFor(ctx, cst.ctx) + // v0.10.478 — aktif sohbet bağlamı (Ek A ACTIVE_CONTEXT)
@@ -1438,13 +1439,14 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		evidenceRulesLoopPromptTR(chstore.CurrentCosreConversation().EvidenceRules) + // v0.10.2493 (C8) — kapalıyken ""
 		toolResultFenceLoopPromptTR(fenceOn) + // v0.10.2494 (C7) — kapalıyken ""
 		withAddressee(addressee, loopChatPromptFor(ctx)) + // v0.10.2337 — C: üslup açıkken biçim kuralsız varyant
+		pastedLink + // v0.10.2623 — yapıştırılan Exceptions bağlantısının grubu (chat_link_prefetch.go); yoksa ""
 		lookupLoopPromptTR(lookupAskFor(lastUserText(req.Messages))) + // v0.10.2449 — endpoint / trace-nerede / repo ipucu; eşleşme yoksa ""
 		s.loopFirstSelfMetaLine(ctx, lf) + // v0.10.2497 — self_meta: sunucunun yazdığı kimlik satırı (kip kapalıyken "")
 		stt.promptLine() // v0.10.2324 — konuşma durumu SONDA (değişken blok; kapalıyken "")
 	if lf.promptV2() { // v0.10.2497 — dilim 4: döngü-önce istem varyantı (statik kısım önde, değişken bloklar sonda; chat_loop_first.go)
 		loopPrompt = loopFirstPromptV2(addressee, screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, cst.ctx), cosreRulesLoopPromptTR(rulesBlock),
 			traceFollowUpPromptTR(traceFU, req.Context.Explain), chatSourceCodePromptTR(tools), // v0.10.2600 — trace takibi: AKTİF BAĞLAM + önceki açıklama, kaynak kod kuralı (takip değilse / araç yoksa "")
-			opPre.loopFirstAddenda(), planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
+			opPre.loopFirstAddenda(), pastedLink, planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
 	}
 	// v0.10.2507 — bölümlü trace takibinde sohbet çekirdeğinin "**Özet:**" kuralı
 	// Karar satırına döner (v0.10.2505 düzeni); v0.10.2508 — anlatım takibinde

@@ -17435,3 +17435,18 @@ Operatör isteği (2026-12-10): her pod için "Hazır olma süresi" — pod olu�
   eklenmedi: hiçbir araç `PodRow`'u olduğu gibi serileştirmiyor.
 - **Prod denetimi:** `count(kube_pod_status_ready_time)` ve `count(kube_pod_created)` — ikisi de pod sayısına
   yakın dönmeli; biri boşsa o cluster'da alan boş kalır.
+
+## 2026-12-10 — v0.10.2623 — CoSRE: telemetri devamı kaynak sormaz; yapıştırılan Exceptions bağlantısı okunur
+
+Prod dışa aktarımı (7 gün, 678 alışveriş) ve operatör onayı (2026-12-10).
+
+- **Telemetri devamı:** yedi kaynak sorusunun üçü, telemetri cevabından bir iki dakika sonra gelen devam sorusunu
+  kesiyordu. Tur sonunda başarılı bir telemetri okuması varsa durum `TelemetryAt` ile işaretlenir; sonraki tur kaynak
+  sorusu doğuracaksa ve işaret 10 dakikadan gençse (bekleyen sorunun ömrü) sorulmadan telemetriyle sürer, öteki
+  kaynaklar çip olarak kalır. Telemetrisiz bir cevap işareti siler. "Emin değilse sorar" kararı (2026-11-19) yeni
+  konuşma ve soğuk soru için aynen geçerli; değişen yalnız sıcak telemetri konuşmasının devamı.
+- **Sayılan araçlar:** döngü-önce tablonun okuma araçları (`telemetryStepTools`); `resolve_entity` ve bilgi araması
+  tek başına telemetri turu saymaz.
+- **Yapıştırılan bağlantı:** soruda `/problems?exc=<parmak izi>` varsa sunucu grubu tek okumayla (2 sn) getirir ve
+  isteme ekler; grup yoksa bunu söyleyen satır, okuma hatasında ek yok. Ana makine adına bakılmaz. `/traces?…`
+  bağlantısına dokunulmadı: model adresi zaten okuyor, oradaki sınır araç penceresi.
