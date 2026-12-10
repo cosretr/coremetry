@@ -17465,3 +17465,14 @@ Prod dışa aktarımı (7 gün) ve operatör onayı (2026-12-10).
   tıkı olmadan hiçbir şey saklanmaz kuralı aynen; örtük itiraz ("bu yanlış") hâlâ düzeltme değildir.
 - **Yapılmayan:** büyük harfli operasyon adlarının (`…_REST`) çözülmemesi. Operasyon kataloğu span adı, `http_route`
   ve Oracle hata kaydından dolar (30 gün saklar); bu adların prod'da hangi alanda yaşadığı bilinmeden kod değişmedi.
+
+## 2026-12-10 — v0.10.2625 — Yeni pod görünümü: Overview'da CPU / bellek grafiği ve ayakta süresi
+
+Operatör bildirimi (2026-12-10): "pod sayfasının overview'ında cpu memory ve diğer önemli metrikler yok, sadece
+request error var"; "pod'un ne kadar süredir ayakta olduğu bilgisi de önemli".
+
+- Klasik Pod sayfasında altyapı trendi EN ÜSTTEYDİ (v0.10.177); yeni görünüme taşınırken yalnız Metrik sekmesine
+  konmuştu. Overview'da pod bilgisi kartının altına aynı `ThanosTrendPanel` kartı geldi (aynı sorgu anahtarı).
+- Başlık göstergelerine "Ayakta" eklendi: pod kaydının başlangıcından bu yana geçen süre (meta satırındaki "Yaş" ile
+  aynı kaynak). Restart eden konteynerin kendi çalışma süresi DEĞİLDİR; yanında restart sayısı durur.
+- Pod bilgisi kartına CPU / limit, bellek / limit, hazır konteyner ve hazır olma süresi (v0.10.2622) eklendi.

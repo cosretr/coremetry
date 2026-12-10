@@ -36,7 +36,8 @@ import { useEntityEnabled, useEntity, useEntityContainers, useEntityPaths } from
 import { entityHref, entityLiveness } from '@/lib/entityHref';
 import { PodIdentityLine } from '@/pages/pod/PodIdentityLine';
 import { PodMetaRow, type PodMeta } from '@/pages/pod/PodMetaRow';
-import { podVersion } from '@/pages/pod/podMeta';
+import { podAgeText, podVersion } from '@/pages/pod/podMeta';
+import { podLimitHint, podReadyText } from '@/pages/clusters/podUsage';
 import { podStatusWord, podStatusWordText, podSentence } from '@/pages/pod/podSentence';
 import { joinSiblings } from '@/pages/pod/podPage';
 import { PodContainersTable, PodSiblingsTable, PodLabelsTable, PodLifetimesTable } from '@/pages/pod/PodContextTables';
@@ -164,7 +165,10 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
     serviceCount: allServices.length || undefined,
     workload: workload ? { label: `${workload.labels?.kind ?? 'workload'}/${workload.name}`, href: entityHref(workload, { range: w.range, at: atParam || undefined, clusterName: detail?.cluster?.name ?? resolved.cluster }) } : deployParam ? { label: deployParam } : undefined,
     node: node || undefined, validFrom: detail?.entity.validFrom, version: podVersion(detail?.entity.labels) || undefined,
+    readySeconds: row?.readySeconds, // v0.10.2625 — hazır olma süresi yeni görünümün meta satırında da
   };
+  // v0.10.2625 (operatör: "pod'un ne kadar süredir ayakta olduğu bilgisi de önemli") — başlık göstergesi.
+  const uptime = podMeta.validFrom ? podAgeText(podMeta.validFrom, nowMs, lang) : '';
   const status = statusWord ? podStatusWordText(statusWord, lang) : phase ? phase
     : lastSpan ? (nowMs - lastSpan < 10 * 60_000 ? s('st.seen') : s('st.quiet', { t: relTime(lastSpan * 1e6, lang, nowMs) })) : null;
 
@@ -233,7 +237,18 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
           { k: s('f.first'), v: Number.isFinite(firstSpan) ? <Time ns={firstSpan * 1e6} /> : null },
           { k: s('f.image'), v: podMeta.version ?? null, mono: true },
           { k: s('f.memSib'), v: memRatio == null ? null : <MemRatio r={memRatio} /> },
+          { k: s('f.cpuLimit'), v: row?.cpuPct ? podLimitHint(row.cpuPct, lang) : null },
+          { k: s('f.memLimit'), v: row?.memPct ? podLimitHint(row.memPct, lang) : null },
+          { k: s('f.readyCtr'), v: (row && podReadyText(row)) || null },
         ]} />
+      </Card>
+      {/* v0.10.2625 (operatör: "overview'da cpu memory yok, sadece request error var") — klasik Pod'un en üstteki
+          altyapı trendi Overview'da da; Metrik sekmesindeki kartın aynısı (aynı sorgu anahtarı, ek istek yok). */}
+      <Card title={s('mt.cpuMem')}>
+        {thanosPending ? <Spinner /> : resolved.cluster
+          ? <ThanosTrendPanel cluster={resolved.cluster} namespace={resolved.namespace || key.namespace} pod={key.pod} row={resolved.row}
+              fromNs={cFrom} toNs={cTo} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
+          : <VerifyEmpty title={s('mt.cpuMem')} body={s('mt.noThanos')} />}
       </Card>
       <Card title={s('card.services')} count={services.length}>
         <RedTable kind="service" rows={svcRows} storageKey="trio-pod-services" withRatio
@@ -332,6 +347,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
           { label: s('m.cpu'), value: cpu != null ? `${decimal(cpu, lang)} ${s('u.cores')}` : '—' },
           { label: s('m.mem'), value: mem ? bytesText(mem, lang) : '—' },
           { label: s('m.restart'), value: restartsN != null ? count(restartsN, lang) : '—', tone: restartsN ? 'err' : undefined },
+          { label: s('m.uptime'), value: uptime || '—' },
         ],
         stack,
         // v0.10.2529 (operatör: "Open in Logs dediğim zaman da Logs sayfasında o pod'a göre filtreli açsın") —
