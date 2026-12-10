@@ -45,7 +45,7 @@ import { COSRE_LANG } from '@/components/ai/capabilityHints';
 import { AiThinking } from '@/components/ai/AiThinking';
 import { FollowupChips } from '@/components/ai/FollowupChips';
 import type { ChatSendOpts } from '@/components/ai/useChatThread';
-import { FOLLOWUPS } from '@/components/ai/drawerChat';
+import { conversationFollowups } from '@/components/ai/explainTurn';
 import { Button } from '@/components/shadcn/button';
 import { tf } from '@/lib/i18n';
 import { toChatTurn, userTurn } from '@/lib/cosre/toChatTurn';
@@ -129,6 +129,9 @@ export function MessageList({ messages, visibleParts, status, error, onAsk, onRe
   // araç seti dilim 5 — kapsam önceki cevaptan farklıysa mesajın üstünde tek satır.
   const scopeNotes = useMemo(() => scopeChangeNotes(messages), [messages]);
   const lastUserId = useMemo(() => messages.findLast(m => m.role === 'user')?.id, [messages]);
+  // v0.10.2624 — özne çekmecesinde yedek çipler öznenin (explainTurn.conversationFollowups).
+  const followupFallback = useMemo(
+    () => conversationFollowups(messages.filter(m => m.role === 'user').map(m => m.metadata?.explainAsk)), [messages]);
   const online = useOnline();
   return (
     <>
@@ -148,7 +151,7 @@ export function MessageList({ messages, visibleParts, status, error, onAsk, onRe
         const prev = messages[i - 1];
         const next = messages[i + 1];
         return <AssistantMessage key={m.id} m={m} visibleParts={visibleParts} live={isLast && busy} error={isLast ? errText : undefined}
-          explainAsk={prev?.role === 'user' ? prev.metadata?.explainAsk : undefined} scopeNote={scopeNotes.get(m.id)}
+          explainAsk={prev?.role === 'user' ? prev.metadata?.explainAsk : undefined} scopeNote={scopeNotes.get(m.id)} followupFallback={followupFallback}
           followups={isLast && status === 'ready' ? onAsk : undefined} onRetry={isLast && errText ? onRetry : undefined}
           onApproval={isLast && !busy ? onApproval : undefined} teamPick={isLast && !busy ? teamPick : undefined}
           endpointPick={isLast && !busy ? endpointPick : undefined} compactSteps={compactSteps}
@@ -176,7 +179,7 @@ function UserMessage({ m }: { m: CosreUIMessage }) {
   return <ChatBubble turn={turn} />;
 }
 
-function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, explainAsk, onApproval, scopeNote, teamPick, endpointPick, compactSteps, onQuestion, next, statusLine, action, onSuggest, onStepRedirect, onStopSummarize, onRegenerate, online, onContinue }: {
+function AssistantMessage({ m, visibleParts, live, error, followups, followupFallback, onRetry, explainAsk, onApproval, scopeNote, teamPick, endpointPick, compactSteps, onQuestion, next, statusLine, action, onSuggest, onStepRedirect, onStopSummarize, onRegenerate, online, onContinue }: {
   m: CosreUIMessage; visibleParts: (m: CosreUIMessage) => Part[]; live: boolean; error?: string;
   /** araç seti dilim 5 — kapsam değişimi notu (önceki cevaptan farklıysa). */
   scopeNote?: string;
@@ -185,6 +188,8 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
   onRetry?: () => void;
   /** v0.10.1672 (B7) — önceki kullanıcı turunun açıklama niyeti (geçici künye). */
   explainAsk?: ChatExplainAsk;
+  /** v0.10.2624 — çipsiz turun yedek listesi (özne çekmecesinde öznenin çipleri). */
+  followupFallback: string[];
   /** agent-core S5 — onay kartı cevabı; yoksa kart düğmesiz. */
   onApproval?: (a: CosreApprovalAnswer) => void;
   teamPick?: MessageListProps['teamPick'];
@@ -316,7 +321,7 @@ function AssistantMessage({ m, visibleParts, live, error, followups, onRetry, ex
       {showSg && suggestions && <SuggestionChips suggestions={suggestions} onSuggest={onSuggest} />}
       {showFu && !showSg && (
         <div className="cm-followups" data-cosre-followups="">
-          <FollowupChips followups={turn.followups} suggestions={turn.suggestions} fallback={FOLLOWUPS}
+          <FollowupChips followups={turn.followups} suggestions={turn.suggestions} fallback={followupFallback}
             exchangeId={turn.exchangeId} onAsk={followups} />
         </div>
       )}

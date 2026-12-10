@@ -1,7 +1,7 @@
 import { chartScopeLabel, formatAiParam, parseAiParam, type AISubject } from '@/lib/aiSubject';
 import type { ChatExplainAsk, ChatExplainKind, ChatExplainMeta, ChatExplainRenderer, ChatSendWindow, ChatTurn, MetricPanelAsk } from '@/lib/types';
 import type { ExplainEvidence } from './ExplainBody';
-import { buildExplainContext, endpointAskQuestion } from './drawerChat';
+import { buildExplainContext, drawerFollowups, endpointAskQuestion, FOLLOWUPS } from './drawerChat';
 import { isOracleGroup } from '@/features/anomalies/oracleGroup';
 
 // explainTurn — v0.10.1400 (Tek CoSRE; operatör: "Trace ve exception
@@ -208,6 +208,19 @@ export function explainAskSubject(a: ChatExplainAsk): AISubject | null {
 /** explainSubject — künye → özne (takip bağlamı / kodek / yedek çipler için). */
 export function explainSubject(meta: Pick<ChatExplainMeta, 'kind' | 'id' | 'subject'>): AISubject | null {
   return subjectOf(meta.kind, meta.id, meta.subject);
+}
+
+/** conversationFollowups — v0.10.2624 (prod dışa aktarımı: özne çekmecesinde
+ *  "En yavaş servisler?" çipi). Konuşma bir açıklama isteğiyle başladıysa (özne
+ *  çekmecesi) takip çipleri SON açıklanan öznenindir, takip turlarından sonra da;
+ *  aksi halde statik liste. `asks`: kullanıcı mesajlarının açıklama isteği, sırayla. */
+export function conversationFollowups(asks: Array<ChatExplainAsk | undefined>): string[] {
+  if (!asks[0]) return FOLLOWUPS;
+  for (let i = asks.length - 1; i >= 0; i--) {
+    const a = asks[i];
+    if (a) return drawerFollowups(explainSubject(a));
+  }
+  return FOLLOWUPS;
 }
 
 /** explainEvidence — künyeden ExplainBody'nin "Kanıt:" sayıları. */
