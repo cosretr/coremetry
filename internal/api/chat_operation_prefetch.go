@@ -78,7 +78,7 @@ func opTokens(msg string) []string {
 		p = strings.Trim(p, "-.:/")
 		// v0.10.1343 — HTTP fiili belirteç değil: "POST" identifierLike sayılmasa da
 		// katalog adaylarını (OR, LIMIT 60, çağrı sırası) her POST operasyonuyla doldururdu.
-		if len([]rune(p)) < opTokenMin || seen[p] || isHTTPVerb(p) || opProtocolWords[strings.ToLower(p)] {
+		if len([]rune(p)) < opTokenMin || seen[p] || isHTTPVerb(p) || opProtocolWords[strings.ToLower(p)] || opSQLVerbs[strings.ToLower(p)] {
 			continue
 		}
 		seen[p] = true
@@ -161,6 +161,76 @@ func matchOperations(tokens []string, cands []chstore.CatalogOperation) opMatch 
 		return opMatch{Kind: "fuzzy", Ops: ops}
 	}
 	return opMatch{}
+}
+
+// opSQLVerbs — v0.10.2622: SQL fiili tek başına belirteç değildir. "UPDATE"
+// bulanık aşamada kataloğun bütün UPDATE operasyonlarıyla eşleşiyordu (prod
+// 2026-12-10: "UPDATE db0p.<tablo> operasyonuna bak" → "51 operasyonla
+// eşleşti", dört kez). HTTP fiili kuralının (isHTTPVerb) DB ikizi.
+var opSQLVerbs = map[string]bool{"select": true, "insert": true, "update": true, "delete": true, "merge": true, "call": true}
+
+// matchOperationsIn — v0.10.2622: önce TAM AD aşaması, sonra belirteç
+// aşamaları (matchOperations). Boşluk içeren operasyon adı ("UPDATE db.tablo",
+// "SELECT db.tablo") belirteçlere bölündüğü için tam eşleşemiyordu; seçim çipi
+// ("<ad> operasyonuna bak") aynı soruyu geri getiriyordu.
+func matchOperationsIn(text string, tokens []string, cands []chstore.CatalogOperation) opMatch {
+	names := make([]string, 0, len(cands))
+	seen := map[string]bool{}
+	for _, c := range cands {
+		if !seen[c.Operation] {
+			seen[c.Operation] = true
+			names = append(names, c.Operation)
+		}
+	}
+	if op, ok := phraseOperation(text, names); ok {
+		return opMatch{Kind: "exact", Ops: []string{op}}
+	}
+	return matchOperations(tokens, cands)
+}
+
+// phraseOperation — SAF: metinde SINIRLI (iki yanı ad karakteri değil) ve
+// harf duyarsız geçen, boşluk içeren operasyon adlarının EN UZUNU; en uzun
+// tek değilse (eşit boyda iki farklı ad) karar verilmez.
+func phraseOperation(text string, names []string) (string, bool) {
+	lt := strings.ToLower(text)
+	best, tie := "", false
+	for _, n := range names {
+		if !strings.ContainsAny(n, " \t") {
+			continue // tek belirteçli ad: matchOperations'ın tam aşaması
+		}
+		ln := strings.ToLower(n)
+		found := false
+		for from := 0; from < len(lt); {
+			i := strings.Index(lt[from:], ln)
+			if i < 0 {
+				break
+			}
+			i += from
+			j := i + len(ln)
+			if (i == 0 || !opNameRune(lt[i-1])) && (j == len(lt) || !opNameRune(lt[j])) {
+				found = true
+				break
+			}
+			from = i + 1
+		}
+		if !found {
+			continue
+		}
+		switch {
+		case len(n) > len(best):
+			best, tie = n, false
+		case len(n) == len(best) && !strings.EqualFold(n, best):
+			tie = true
+		}
+	}
+	return best, best != "" && !tie
+}
+
+// opNameRune — operasyon adının parçası sayılan bayt (ASCII ad karakteri ya
+// da çok baytlı runenin parçası).
+func opNameRune(b byte) bool {
+	return b >= 0x80 || b == '_' || b == '.' || b == '/' || b == ':' || b == '-' ||
+		(b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }
 
 // opTarget — tek eşleşen operasyonun okuma hedefi (katalog satırlarından).
@@ -718,7 +788,7 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 		if err != nil || len(cands) == 0 {
 			return nil, false
 		}
-		m := matchOperations(toks, cands)
+		m := matchOperationsIn(raw, toks, cands)
 		switch {
 		case len(m.Ops) == 0:
 			return nil, false

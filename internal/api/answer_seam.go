@@ -66,6 +66,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cilcenk/coremetry/internal/ai/evalrubric"
+	"github.com/cilcenk/coremetry/internal/ai/provider"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 )
@@ -394,7 +395,11 @@ func (g *answerSeam) enforceText(text, model string) (string, string, []verifyCl
 	vm := strings.TrimSpace(v.answerText())
 	var first *verifyResult
 	if fn := g.takeRegen(r.Tier); fn != nil && vm != "" && strings.Contains(text, vm) {
-		if nt, err := fn(seamRegenNote(mm)); err == nil && strings.TrimSpace(nt) != "" {
+		// v0.10.2622 — yeniden üretim yalnız DÜŞÜNCE bloğu döndürdüyse (kurtarılmış
+		// çalışma notu) asıl cevabın yerine geçmez: prod 2026-12-10'da kullanıcı
+		// cevap yerine modelin İngilizce iç notunu gördü. İlk cevap kalır ve
+		// aşağıda uyuşmayan değerler işaretlenir.
+		if nt, err := fn(seamRegenNote(mm)); err == nil && strings.TrimSpace(nt) != "" && !provider.IsSalvagedThinking(strings.TrimSpace(nt)) {
 			nt = strings.TrimSpace(nt)
 			f := r
 			first = &f

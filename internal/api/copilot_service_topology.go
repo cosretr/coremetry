@@ -1130,7 +1130,7 @@ func (s *Server) topoOpResolve(ctx context.Context, emit func(string, any), op, 
 	if err != nil {
 		return t, nil, nil, fmt.Sprintf("Operasyon kataloğu OKUNAMADI (okunamadı ≠ yok): %v.", err), false
 	}
-	m := matchOperations(toks, cands)
+	m := matchOperationsIn(op, toks, cands)
 	switch {
 	case len(m.Ops) == 0:
 		return t, nil, nil, fmt.Sprintf("%q operasyon kataloğunda (son 24 sa span adı / http route / Oracle operasyonu) BULUNAMADI — örnek trace topolojisi çizilmedi. Yazımı kontrol et ya da servis adıyla sor (\"<servis> örnek trace topolojisi\").", op), false

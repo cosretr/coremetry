@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/ai/provider"
 	"github.com/cilcenk/coremetry/internal/auth"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
@@ -262,6 +263,23 @@ func TestSeamEnforceDeepRegenOnce(t *testing.T) {
 			t.Fatalf("ilk cevabın uyuşmazlığı sinyal olmalı: %+v", s)
 		}
 		assertNoBareMismatch(t, body, "2.950 ms")
+	})
+	t.Run("yeniden üretim yalnız düşünce bloğu → ilk cevap kalır, işaretlenir", func(t *testing.T) {
+		// v0.10.2622 — prod 2026-12-10: kullanıcı cevap yerine modelin kurtarılmış iç notunu gördü.
+		salvaged := provider.SalvagedThinkingPrefix + "The operator says my previous answer cited values not present."
+		body, vc, rg := enforceRun(t, chstore.CosreVerifyEnforce, enforceLoop("checkout p95 2.950 ms.", salvaged), deep)
+		if got := v2AnswerText(body); got != enforceNoted("checkout p95 2.950 ms "+verifyUnverifiedNote+".", "2.950 ms") {
+			t.Fatalf("cevap: %q", got)
+		}
+		if strings.Contains(body, "DÜŞÜNCE bloğundan") {
+			t.Fatalf("kurtarılmış düşünce cevaba girdi: %s", body)
+		}
+		if n := toolTurns(rg.llm); n != 3 {
+			t.Fatalf("model çağrısı %d, beklenen 3", n)
+		}
+		if len(vc.rows) != 1 || !strings.HasSuffix(vc.rows[0].Verify, " enforce=annotated") {
+			t.Fatalf("verify kolonu: %+v", vc.rows)
+		}
 	})
 	t.Run("normal kip → ek model çağrısı yok", func(t *testing.T) {
 		body, _, rg := enforceRun(t, chstore.CosreVerifyEnforce, enforceLoop("checkout p95 2.950 ms.", "checkout p95 1.830 ms."), nil)
