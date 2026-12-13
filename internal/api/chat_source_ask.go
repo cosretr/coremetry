@@ -771,6 +771,10 @@ type sourceAskSite struct {
 	NeedMemory bool
 	// Stateless — durumlu yol hiç denenmez (satır kademesinin çipli sorusu).
 	Stateless bool
+	// OwnerDirect — v0.10.2629 (chat_owner_direct.go): soru sorulacakken
+	// sorulmaz, envanter seçilmiş gibi döner (Reuse = srcExcel). Öndeki kapılar
+	// (zorlanmış kaynak, hatırlanan seçim, telemetri devamı) aynen geçerlidir.
+	OwnerDirect bool
 }
 
 // sourceAskResult — Asked: soru basıldı (tur biter). Reuse: hatırlanan seçim
@@ -813,6 +817,10 @@ func (s *Server) sourceAskOrReuse(ctx context.Context, emit func(string, any), c
 			emitRememberedSourceStep(emit, srcTelemetry, q)
 			return sourceAskResult{Reuse: srcTelemetry, Opts: opts}
 		}
+		if site.OwnerDirect {
+			noteOwnerDirect(ctx, emit)
+			return sourceAskResult{Reuse: srcExcel, Opts: opts}
+		}
 		cst.setPending(&chatPendingAsk{Kind: pendingKindSource, Question: clipRunes(q, chatPendingQuestionMax),
 			Options: opts, Entity: site.Entity, AskedAt: now.UnixNano()})
 		chatExchangeFrom(ctx).noteRoute(site.Route)
@@ -820,6 +828,10 @@ func (s *Server) sourceAskOrReuse(ctx context.Context, emit func(string, any), c
 		emitSourceQuestion(ctx, emit, opts, text) // yalnız v2 kartı
 		turn.asked = true
 		return sourceAskResult{Asked: true, Opts: opts}
+	}
+	if site.OwnerDirect {
+		noteOwnerDirect(ctx, emit)
+		return sourceAskResult{Reuse: srcExcel, Opts: opts}
 	}
 	if turn != nil {
 		turn.asked = true

@@ -216,11 +216,10 @@ func (s *Server) chatDocOrEntityAskTier(ctx context.Context, emit func(string, a
 		}
 	}
 	labels := map[string]string{srcExcel: fmt.Sprintf("%d satır", len(rows))}
-	if s.ownerDirect(ctx, q) {
-		return s.ownerDirectRoute(ctx, emit, msgs, q, labels) // v0.10.2629 — sahiplik sorusu: dar istisna (chat_owner_direct.go)
-	}
+	// v0.10.2629 — sahiplik sorusu: dar istisna (chat_owner_direct.go); genel bilgi biçimli soruda geçerli değil.
 	res := s.sourceAskOrReuse(ctx, emit, cst, sourceAskSite{Route: route, Question: q, Lead: lead, Entity: entity,
-		Avail: s.sourceAvail(ctx, q, true), Labels: labels, NeedMemory: true})
+		Avail: s.sourceAvail(ctx, q, true), Labels: labels, NeedMemory: true,
+		OwnerDirect: route == "doc_or_entity_ask" && s.ownerDirect(ctx, q, rows)})
 	return s.finishSourceAsk(ctx, emit, msgs, q, labels, res)
 }
 
