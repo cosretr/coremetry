@@ -59,9 +59,13 @@ func TestReadRunRejectsForeignSchema(t *testing.T) {
 
 func TestDiffReport(t *testing.T) {
 	at := time.Now()
-	before := mkRun("pv1", "m", at, cr("a", true, 1.0), cr("b", true, 0.8), cr("c", false, 0.2), cr("old", true, 1))
-	after := mkRun("pv2", "m", at.Add(time.Hour), cr("a", true, 0.7), cr("b", true, 0.8), cr("c", true, 0.9), cr("new", true, 1))
+	before := mkRun("pv1", "m", at, cr("a", true, 1.0), cr("b", true, 0.8), cr("c", false, 0.2), cr("old", true, 1), cr("z", false, 0.1), cr("k", false, 0.3))
+	after := mkRun("pv2", "m", at.Add(time.Hour), cr("a", true, 0.7), cr("b", true, 0.8), cr("c", true, 0.9), cr("new", true, 1), cr("z", false, 0.1), cr("k", false, 0.3))
 	rep := Diff(before, after)
+	// v0.10.2628 — iki koşuda da kalanlar (sıralı); yeni geçen / yeni kalan buraya girmez.
+	if strings.Join(rep.StillFailing, ",") != "k,z" {
+		t.Fatalf("iki koşuda da kalan k, z: %+v", rep.StillFailing)
+	}
 	if !rep.Comparable || rep.Note != "" {
 		t.Fatalf("aynı model, farklı prompt → kıyaslanabilir, notsuz: %+v", rep)
 	}

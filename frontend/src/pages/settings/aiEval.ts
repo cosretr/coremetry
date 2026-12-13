@@ -456,7 +456,7 @@ export function trailRows(tr: EvalAgentTrail | null | undefined): TrailRow[] {
 // ── Karşılaştırma ───────────────────────────────────────────────────────
 
 export interface CompareGroup {
-  key: 'newlyFailing' | 'regressed' | 'newlyPassing' | 'improved';
+  key: 'stillFailing' | 'newlyFailing' | 'regressed' | 'newlyPassing' | 'improved';
   title: string;
   /** Başlık tonu — yalnız kötüleşme gruplarında (T9). */
   tone?: 'err';
@@ -465,10 +465,14 @@ export interface CompareGroup {
 
 /** v0.10.940 — EvalCompare → boş olmayan gruplar. Sıra operatörün
  *  sorusunun sırası: önce ne BOZULDU (yeni kalanlar, rubriği düşenler),
- *  sonra ne düzeldi. Listeler null gelse de (eski sunucu) çökmez. */
+ *  sonra ne düzeldi. Listeler null gelse de (eski sunucu) çökmez.
+ *  v0.10.2628 — başa "İki koşuda da kalanlar": aynı sürümün iki koşusu
+ *  arasında bile vakalar yer değiştirir (model değişkenliği); iki koşuda da
+ *  kalan vaka gürültü değil, iş listesidir. */
 export function compareGroups(cmp: EvalCompare): CompareGroup[] {
   const delta = (d: { before: number; after: number }) => `${fmtDec2(d.before)} → ${fmtDec2(d.after)}`;
   const groups: CompareGroup[] = [
+    { key: 'stillFailing', title: 'İki koşuda da kalanlar', tone: 'err', items: (cmp.stillFailing ?? []).map(c => ({ id: c.id, surface: c.surface })) },
     { key: 'newlyFailing', title: 'Yeni kalanlar', tone: 'err', items: (cmp.newlyFailing ?? []).map(c => ({ id: c.id, surface: c.surface })) },
     { key: 'regressed', title: 'Rubriği düşenler', tone: 'err', items: (cmp.regressed ?? []).map(c => ({ id: c.id, surface: c.surface, detail: delta(c) })) },
     { key: 'newlyPassing', title: 'Yeni geçenler', items: (cmp.newlyPassing ?? []).map(c => ({ id: c.id, surface: c.surface })) },

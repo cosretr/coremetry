@@ -390,10 +390,12 @@ func TestEvalCompareRuns(t *testing.T) {
 		{ID: "c2", Surface: "SLOBurn", OK: false, RubricTotal: 0.4},
 		{ID: "c3", Surface: "Anomaly", Skipped: true},
 		{ID: "gone", Surface: "Runbook", OK: true, RubricTotal: 1},
+		{ID: "c4", Surface: "ChatDetail", OK: false, RubricTotal: 0.3},
 	})
 	head := mk("b", "qwen", "pv2", []evalCaseResult{
 		{ID: "c1", Surface: "Problem", OK: false, RubricTotal: 0.5},
 		{ID: "c2", Surface: "SLOBurn", OK: true, RubricTotal: 0.8},
+		{ID: "c4", Surface: "ChatDetail", OK: false, RubricTotal: 0.3},
 		{ID: "new", Surface: "Incident", OK: true, RubricTotal: 1},
 	})
 	cmp := evalCompareRuns(base, head)
@@ -402,6 +404,10 @@ func TestEvalCompareRuns(t *testing.T) {
 	}
 	if len(cmp.NewlyFailing) != 1 || cmp.NewlyFailing[0] != (evalCompareCase{ID: "c1", Surface: "Problem"}) {
 		t.Fatalf("newlyFailing: %+v", cmp.NewlyFailing)
+	}
+	// v0.10.2628 — iki koşuda da kalan vaka ayrı listede (yeni kalan c1 girmez).
+	if len(cmp.StillFailing) != 1 || cmp.StillFailing[0] != (evalCompareCase{ID: "c4", Surface: "ChatDetail"}) {
+		t.Fatalf("stillFailing: %+v", cmp.StillFailing)
 	}
 	if len(cmp.NewlyPassing) != 1 || cmp.NewlyPassing[0].Surface != "SLOBurn" {
 		t.Fatalf("newlyPassing: %+v", cmp.NewlyPassing)
@@ -418,7 +424,7 @@ func TestEvalCompareRuns(t *testing.T) {
 		t.Fatalf("model farkı kıyaslanamaz: %+v", cmp)
 	}
 	b, _ := json.Marshal(cmp)
-	for _, k := range []string{"newlyFailing", "newlyPassing", "regressed", "improved", "onlyInHead"} {
+	for _, k := range []string{"newlyFailing", "stillFailing", "newlyPassing", "regressed", "improved", "onlyInHead"} {
 		if strings.Contains(string(b), `"`+k+`":null`) {
 			t.Fatalf("%s null — boş liste [] olmalı: %s", k, b)
 		}

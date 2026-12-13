@@ -1166,6 +1166,7 @@ type evalCompare struct {
 	Head            evalCompareSide    `json:"head"`
 	RubricMeanDelta float64            `json:"rubricMeanDelta"`
 	NewlyFailing    []evalCompareCase  `json:"newlyFailing"`
+	StillFailing    []evalCompareCase  `json:"stillFailing"` // v0.10.2628 — iki koşuda da kalanlar
 	NewlyPassing    []evalCompareCase  `json:"newlyPassing"`
 	Regressed       []evalCompareDelta `json:"regressed"`
 	Improved        []evalCompareDelta `json:"improved"`
@@ -1531,7 +1532,8 @@ func evalCompareRuns(base, head chstore.EvalRun) evalCompare {
 		Comparable: comparable, Note: note, Base: bSide, Head: hSide,
 		RubricMeanDelta: rep.MeanDelta,
 		NewlyFailing:    []evalCompareCase{}, NewlyPassing: []evalCompareCase{},
-		Regressed: []evalCompareDelta{}, Improved: []evalCompareDelta{},
+		StillFailing: []evalCompareCase{},
+		Regressed:    []evalCompareDelta{}, Improved: []evalCompareDelta{},
 		OnlyInBase: []string{}, OnlyInHead: []string{},
 	}
 	for _, id := range rep.NewlyFailing {
@@ -1539,6 +1541,9 @@ func evalCompareRuns(base, head chstore.EvalRun) evalCompare {
 	}
 	for _, id := range rep.NewlyPassing {
 		cmp.NewlyPassing = append(cmp.NewlyPassing, evalCompareCase{ID: id, Surface: surf[id]})
+	}
+	for _, id := range rep.StillFailing {
+		cmp.StillFailing = append(cmp.StillFailing, evalCompareCase{ID: id, Surface: surf[id]})
 	}
 	for _, d := range rep.Regressed {
 		cmp.Regressed = append(cmp.Regressed, evalCompareDelta{ID: d.ID, Surface: surf[d.ID], Before: d.Before, After: d.After})

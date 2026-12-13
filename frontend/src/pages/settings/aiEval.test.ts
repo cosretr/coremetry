@@ -236,6 +236,12 @@ describe('karşılaştırma', () => {
     expect(g[1].tone).toBeUndefined();
     expect(g[2].items[0]).toEqual({ id: 'w', surface: 'Runbook', detail: '0,50 → 0,90' });
   });
+  it('iki koşuda da kalanlar en başta; alan yoksa (eski sunucu) grup yok', () => {
+    const g = compareGroups({ ...cmp, stillFailing: [{ id: 'k', surface: 'ChatDetail' }] });
+    expect(g.map(x => x.key)).toEqual(['stillFailing', 'newlyFailing', 'newlyPassing', 'improved']);
+    expect(g[0]).toEqual({ key: 'stillFailing', title: 'İki koşuda da kalanlar', tone: 'err', items: [{ id: 'k', surface: 'ChatDetail' }] });
+    expect(compareGroups(cmp).some(x => x.key === 'stillFailing')).toBe(false);
+  });
   it('null listeler (eski sunucu) çökertmez', () => {
     const bare = { ...cmp, newlyFailing: null, newlyPassing: null, regressed: null, improved: null } as unknown as EvalCompare;
     expect(compareGroups(bare)).toEqual([]);

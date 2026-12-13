@@ -149,8 +149,11 @@ type DiffReport struct {
 	Improved     []CaseDelta `json:"improved"`     // delta > 0
 	NewlyFailing []string    `json:"newlyFailing"` // ok→FAIL
 	NewlyPassing []string    `json:"newlyPassing"` // FAIL→ok
-	OnlyInBefore []string    `json:"onlyInBefore"`
-	OnlyInAfter  []string    `json:"onlyInAfter"`
+	// StillFailing — FAIL→FAIL (v0.10.2628): aynı sürümün iki koşusunda bile
+	// vakalar yer değiştirir; iki koşuda da kalan vaka gürültü değil, iş listesi.
+	StillFailing []string `json:"stillFailing"`
+	OnlyInBefore []string `json:"onlyInBefore"`
+	OnlyInAfter  []string `json:"onlyInAfter"`
 }
 
 // Diff — vaka kimliğiyle eşleştirir. Model farklıysa Comparable=false (yine
@@ -189,6 +192,9 @@ func Diff(before, after Run) DiffReport {
 		if !b.OK && a.OK {
 			rep.NewlyPassing = append(rep.NewlyPassing, id)
 		}
+		if !b.OK && !a.OK {
+			rep.StillFailing = append(rep.StillFailing, id)
+		}
 	}
 	for id := range am {
 		if _, ok := bm[id]; !ok {
@@ -199,6 +205,7 @@ func Diff(before, after Run) DiffReport {
 	sort.Slice(rep.Improved, func(i, j int) bool { return rep.Improved[i].Delta > rep.Improved[j].Delta })
 	sort.Strings(rep.NewlyFailing)
 	sort.Strings(rep.NewlyPassing)
+	sort.Strings(rep.StillFailing)
 	sort.Strings(rep.OnlyInBefore)
 	sort.Strings(rep.OnlyInAfter)
 	return rep
@@ -226,6 +233,9 @@ func FormatDiff(before, after Run, rep DiffReport) string {
 	}
 	if len(rep.NewlyPassing) > 0 {
 		fmt.Fprintf(&sb, "  yeni ok:   %s\n", strings.Join(rep.NewlyPassing, ", "))
+	}
+	if len(rep.StillFailing) > 0 {
+		fmt.Fprintf(&sb, "  hâlâ FAIL: %s\n", strings.Join(rep.StillFailing, ", "))
 	}
 	if len(rep.OnlyInBefore) > 0 || len(rep.OnlyInAfter) > 0 {
 		fmt.Fprintf(&sb, "  yalnız öncede: %v · yalnız sonrada: %v\n", rep.OnlyInBefore, rep.OnlyInAfter)

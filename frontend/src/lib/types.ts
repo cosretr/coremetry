@@ -4014,6 +4014,8 @@ export interface EvalCompare {
   head: EvalCompareSide;
   rubricMeanDelta: number;
   newlyFailing: EvalCompareCase[];
+  /** v0.10.2628 — iki koşuda da kalan vakalar (kalıcı). Eski sunucuda yok. */
+  stillFailing?: EvalCompareCase[];
   newlyPassing: EvalCompareCase[];
   regressed: EvalCompareDelta[];
   improved: EvalCompareDelta[];
