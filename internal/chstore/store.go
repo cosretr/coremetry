@@ -709,6 +709,13 @@ func New(cfg config.CHConfig, ret config.RetentionConfig) (*Store, error) {
 		// yükselir. "Hata yoktu" demekle "sonuç oluştu" demek farklı
 		// şeyler ve burada ikincisini kontrol ediyoruz.
 		if !isDistributedDDLQueued(err) || !databaseExists(ctx, setup, cfg.Database) {
+			// v0.10.2631 (operator-reported) — yalnız İLETİ: node'un açılış
+			// DDL işçisi başlamamışsa neden tek satırda yazılır (ham hata
+			// yığın izi ve sütun dökümüyle onlarca satır tutuyordu). Açılış
+			// davranışı aynı: hata yükselir, çağıran yeniden dener.
+			if ddlWorkerDown(err) {
+				log.Printf("[chstore] %s", ddlWorkerDownReason(err))
+			}
 			setup.Close()
 			return nil, fmt.Errorf("create database: %w", err)
 		}

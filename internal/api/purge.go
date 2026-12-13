@@ -29,7 +29,8 @@ func (s *Server) purgeTelemetry(w http.ResponseWriter, r *http.Request) {
 	// Audit unconditionally — a partial purge is still a state mutation the
 	// operator must see in the (preserved) audit trail.
 	s.audit(r, "telemetry.purge", "clickhouse", s.store.DatabaseName(),
-		fmt.Sprintf("purged=%d skipped=%d errors=%d", len(res.TablesPurged), len(res.Skipped), len(res.Errors)))
+		fmt.Sprintf("purged=%d skipped=%d errors=%d aborted=%t not_attempted=%d",
+			len(res.TablesPurged), len(res.Skipped), len(res.Errors), res.Aborted != "", len(res.NotAttempted)))
 	// Deliberately NOT calling cacheInvalidatePrefix("") here: the cache keys are
 	// not namespaced and share the Redis keyspace with the leader locks (and
 	// possibly a co-tenant app), so a MATCH * UNLINK would release every leader

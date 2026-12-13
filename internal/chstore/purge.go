@@ -12,6 +12,12 @@ type PurgeResult struct {
 	TablesPurged []string `json:"tablesPurged"`      // truncated successfully
 	Skipped      []string `json:"skipped,omitempty"` // absent on this install (e.g. op_group MV)
 	Errors       []string `json:"errors,omitempty"`  // per-table failures (best-effort: purge continues)
+	// v0.10.2631 — set when the purge STOPPED early because this ClickHouse
+	// node cannot run ON CLUSTER DDL at all (ddl_worker_down.go): one readable
+	// reason instead of the same error once per table. NotAttempted lists the
+	// tables that were never tried. Nothing is truncated after the stop.
+	Aborted      string   `json:"aborted,omitempty"`
+	NotAttempted []string `json:"notAttempted,omitempty"`
 }
 
 // newPurgeResult — v0.10.2628 (operator-reported: the Danger zone answered
@@ -20,6 +26,18 @@ type PurgeResult struct {
 // absent) a nil slice went out as JSON `null`, the UI threw on `.length` and
 // the per-table errors were never shown.
 func newPurgeResult() PurgeResult { return PurgeResult{TablesPurged: []string{}} }
+
+// abortOnDDLWorkerDown — SAF: e "node'un açılış DDL işçisi başlamadı" hatasıysa
+// sonucu durdurulmuş olarak işaretler (tek neden + denenmeyen tablolar) ve true
+// döner; başka her hatada sonuca dokunmaz, false döner (purge sürer).
+func (r *PurgeResult) abortOnDDLWorkerDown(e error, rest []string) bool {
+	if !ddlWorkerDown(e) {
+		return false
+	}
+	r.Aborted = ddlWorkerDownReason(e)
+	r.NotAttempted = append([]string{}, rest...)
+	return true
+}
 
 // telemetryPurgeTables is the EXPLICIT allowlist of observability-DATA tables
 // the "factory reset" empties. Fail-safe by construction: ONLY these are
@@ -169,7 +187,7 @@ var configPreserveTables = []string{
 // accumulated size — same guard dropCombinedMV uses.
 func (s *Store) PurgeTelemetry(ctx context.Context) (PurgeResult, error) {
 	res := newPurgeResult()
-	for _, t := range telemetryPurgeTables {
+	for i, t := range telemetryPurgeTables {
 		// op_group MV is disabled when the spans table lacks op_group (external
 		// Distributed, cluster_name unset) — it doesn't exist, nothing to purge.
 		if t == "operation_group_summary_5m" && !s.hasOpGroupCol {
@@ -187,7 +205,14 @@ func (s *Store) PurgeTelemetry(ctx context.Context) (PurgeResult, error) {
 		}
 		if e := s.conn.Exec(ctx, stmt); e != nil {
 			log.Printf("[chstore] purge: truncate %s failed: %v", t, e)
-			res.Errors = append(res.Errors, fmt.Sprintf("%s: %v", t, e))
+			// v0.10.2631 (operator-reported) — the node's startup DDL worker is
+			// down: every remaining ON CLUSTER TRUNCATE would fail the same way
+			// (72 identical errors, each with a full ATTACH TABLE dump). Stop
+			// and say why once.
+			if res.abortOnDDLWorkerDown(e, telemetryPurgeTables[i:]) {
+				return res, fmt.Errorf("telemetry purge aborted: %s", res.Aborted)
+			}
+			res.Errors = append(res.Errors, fmt.Sprintf("%s: %s", t, shortCHError(e.Error())))
 			continue
 		}
 		res.TablesPurged = append(res.TablesPurged, t)

@@ -163,6 +163,12 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 		// of touching only the Distributed wrapper (which has no
 		// TTL). Single-node mode runs the SQL unchanged.
 		if err := s.execDDL(ctx, stmt); err != nil {
+			// v0.10.2631 (operator-reported) — node'un açılış DDL işçisi
+			// başlamamışsa aynı neden tek okunur cümleyle döner (ham mesaj
+			// bütün ATTACH TABLE sütun dökümünü taşıyordu); ayar yazılmaz.
+			if ddlWorkerDown(err) {
+				return fmt.Errorf("apply TTL on %s: %s", p.table, ddlWorkerDownReason(err))
+			}
 			if !isClusterUnsupportedAlter(err) {
 				return fmt.Errorf("apply TTL on %s: %w", p.table, err)
 			}

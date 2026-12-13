@@ -394,3 +394,30 @@ asılı/kapalı; bu örüntü panelde tek bakışta okunmalı (hata metni yaşı
 birlikte, is_blocked ile birlikte). (3) Bir saatlik teşhisin yarısı parça /
 merge / MV aramasına gitti; teşhis sırası is_blocked → hata yaşı → gönderim
 metrikleri (DistributedSend) → parça/MV.
+
+### v0.10.2631 — Bir düğümün açılış DDL işçisi başlamayınca her `ON CLUSTER` sorgusu kod 722 ile düşer
+
+Belirti (test ortamı): "Purge telemetry data" 72 tablonun 72'sinde hata verdi
+(`Purged 0 table(s)`), retention kaydı `apply TTL on spans` ile düştü ve
+yeniden başlayan pod `create database` adımında dönüp durdu. Üçünde de aynı
+iç içe mesaj: `code: 722 … Load job 'startup ddl worker' -> Code: 695 … Load
+job 'load table <db>.<tablo>' failed: Code: 33 … Too many marks in file
+…/skp_idx_….cmrk2, marks expected 0`.
+Kök neden ClickHouse tarafında ve Coremetry'nin tablolarında değil: aynı
+kümeyi kullanan BAŞKA bir uygulamanın tablosu açılışta yüklenemedi (sıfır
+satırlı merge parçasında text index mark dosyası; ClickHouse PR #106867 ile
+düzeltilmiş bilinen hata, `prewarm_mark_cache` açıkken tetiklenir). Tablo
+yüklenemeyince o düğümde dağıtık DDL işçisi başlamaz; düğüme gelen her
+`ON CLUSTER` sorgusu `ASYNC_LOAD_WAIT_FAILED` (722) döner. Okuma ve yazma
+etkilenmez. Sunucu düzelip yeniden başlayana kadar yeniden denemek sonucu
+değiştirmez.
+Düzeltme (yalnız tanıma ve ileti; `internal/chstore/ddl_worker_down.go`):
+purge ilk böyle hatada durur ve tek neden + denenmeyen tablo sayısı döner;
+retention ve açılış aynı nedeni tek cümleyle yazar; tablo başına hatalar
+kısaltılır ve ekranda aynı nedenli tablolar tek satırda toplanır. v0.10.2628
+öncesinde bu mesaj hiç görünmüyordu (`tablesPurged: null` çökmesi).
+Ders: (1) paylaşılan kümede başka bir uygulamanın bozuk tablosu bizim bütün
+DDL'imizi durdurabilir; teşhis `system.asynchronous_loader` içindeki FAILED
+satırından başlar. (2) Aynı hata N tabloda yineleniyorsa neden bir kez
+söylenmeli; ham ClickHouse mesajı (ATTACH TABLE sütun dökümü) operatöre
+gösterilecek metin değildir.

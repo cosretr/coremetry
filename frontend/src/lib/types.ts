@@ -11143,6 +11143,10 @@ export interface PurgeResult {
   tablesPurged: string[];
   skipped?: string[]; // absent on this install (e.g. op_group MV)
   errors?: string[];  // per-table failures (best-effort: purge continued)
+  // v0.10.2631 — the purge stopped early: this ClickHouse node cannot run
+  // ON CLUSTER DDL. One reason for all tables; notAttempted were never tried.
+  aborted?: string;
+  notAttempted?: string[];
 }
 
 // v0.8.446 — /external third-party API inventory (Wave 3 / A1).
