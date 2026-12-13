@@ -98,7 +98,13 @@ type Filter struct {
 	Pattern     *PatternSpec
 	From, To    time.Time
 	SeverityMin uint8 // OTel severity number ≥ this; 0 = no filter
-	TraceID     string
+	// SeverityByBand — v0.10.2629: sayısal seviye alanı olmayan ES kurulumunda
+	// SeverityMin metin seviyesinden süzülsün (histogram şeridinin bant
+	// tanımıyla; elasticsearch.go severityMinBandClause). Yalnız CoSRE log
+	// araçları açar; /logs sayfasının sözleşmesi (süzmez, "uygulanamadı" der)
+	// değişmez. CH arka ucu okumaz (severity_number hep var).
+	SeverityByBand bool
+	TraceID        string
 	// TraceIDs (v0.5.271) — multi-trace filter for the DQL
 	// cross-signal join. When non-empty, backends should
 	// match ANY trace_id in the list (OR semantics) in

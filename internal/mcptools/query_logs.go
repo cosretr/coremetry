@@ -381,7 +381,7 @@ func runQueryLogs(ctx context.Context, st logstore.Store, raw json.RawMessage) (
 	}
 	f := logstore.Filter{
 		Service: service, Pod: pod, Env: env, Cluster: cluster, TraceID: traceID, Search: search,
-		From: from, To: to, SeverityMin: sevMin, Limit: limit, Ascending: order == qlOrderOldest,
+		From: from, To: to, SeverityMin: sevMin, SeverityByBand: true, Limit: limit, Ascending: order == qlOrderOldest,
 		SoftTimeout: searchLogsTimeout - searchLogsSoftMargin,
 	}
 	source := logsBackendSource(st)

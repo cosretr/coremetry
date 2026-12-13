@@ -696,7 +696,7 @@ func searchLogsCacheKey(backend string, p searchLogsPlan, to time.Time) string {
 func (p searchLogsPlan) filter(from, to time.Time) logstore.Filter {
 	return logstore.Filter{
 		Service: p.Service, Services: p.Services, Env: p.Env, TraceID: p.TraceID, Search: p.Search,
-		From: from, To: to, SeverityMin: p.SevMin, Limit: p.Limit,
+		From: from, To: to, SeverityMin: p.SevMin, SeverityByBand: true, Limit: p.Limit, // v0.10.2629 — ES'te metin seviyesi bandı
 		Pod: p.Pod, Ascending: p.Ascending, // v0.10.2583
 		SoftTimeout: searchLogsTimeout - searchLogsSoftMargin,
 	}

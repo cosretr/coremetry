@@ -1792,7 +1792,9 @@ func (s *ESStore) Search(ctx context.Context, f Filter) (*Page, error) {
 // sözleşmesini değiştirirdi) — yalnız itiraf edilir.
 func esSearchUnapplied(f Filter, fields ESFieldMap) []string {
 	var out []string
-	if f.SeverityMin > 0 && fields.SeverityNo == "" {
+	// v0.10.2629 — SeverityByBand açıkken seviye metin bandından süzülür
+	// (buildQuery): "uygulanamadı" denmez.
+	if f.SeverityMin > 0 && fields.SeverityNo == "" && !f.SeverityByBand {
 		out = append(out, FilterSeverity)
 	}
 	// v0.10.1477 — takım istendi ama takım alanı yapılandırılmamış (ya da
@@ -2132,6 +2134,31 @@ func severityBandClause(b severityBandDef, candidateFields []string, severityNoF
 	return map[string]any{
 		"bool": map[string]any{"should": should, "minimum_should_match": 1},
 	}
+}
+
+// severityMinBandClause — v0.10.2629 (prod kaydı: ES arka ucunda sayısal
+// seviye alanı yok; CoSRE log araçları "yalnız hatalar" istediğinde TÜM
+// seviyeler dönüyor, tek çağrı 125–137 KB süzülmemiş satır getiriyordu).
+// SAF: f.SeverityByBand açık ve SeverityMin > 0 ise tabanı karşılayan
+// bantların (NumLte ≥ taban: 17 → ERROR; 13 → WARN + ERROR) yan tümceleri tek
+// bool.should altında; değilse nil. Bant tanımı histogram şeridinin ve takım
+// log kontrolünün AYNISI (severityBandClause): aday metin alanlarında büyük-
+// küçük harf duyarsız önek + gövde JSON'undaki level. Sayısal alan burada
+// bilinçli olarak boş geçilir (bu yol yalnız o alan yokken koşar).
+func severityMinBandClause(f Filter, candidateFields []string, bodyField string) map[string]any {
+	if !f.SeverityByBand || f.SeverityMin == 0 {
+		return nil
+	}
+	var should []any
+	for _, b := range severityBands {
+		if b.NumLte >= int(f.SeverityMin) {
+			should = append(should, severityBandClause(b, candidateFields, "", bodyField))
+		}
+	}
+	if len(should) == 0 {
+		return nil
+	}
+	return map[string]any{"bool": map[string]any{"should": should, "minimum_should_match": 1}}
 }
 
 func (s *ESStore) Histogram(ctx context.Context, f Filter, bucketSec int, groupBy string) ([]LogSeries, error) {
@@ -2998,6 +3025,8 @@ func (s *ESStore) buildQuery(f Filter) map[string]any {
 		filter = append(filter, map[string]any{
 			"range": map[string]any{s.fields.SeverityNo: map[string]any{"gte": f.SeverityMin}},
 		})
+	} else if c := severityMinBandClause(f, severityCandidateKeywordFields(s.fields.SeverityTx), s.fields.Body); c != nil {
+		filter = append(filter, c) // v0.10.2629 — sayısal alan yok: metin seviyesi bandı (yalnız SeverityByBand)
 	}
 
 	if len(filter) == 0 && len(must) == 0 {
