@@ -157,6 +157,13 @@ func withScreenPod(s chatSlots, q, screenPod string) chatSlots {
 	return s
 }
 
+// turnPodSlot — SAF (v0.10.2628): turun öneri satırına giren pod ("" = yok):
+// sorudaki pod adı ya da withScreenPod'un aldığı ekran pod'u. Skill seçimi
+// (skillSelectIn.PodSlot) ve pod-kör uyarısı (podBlindNote) aynı değeri okur.
+func turnPodSlot(q, screenPod string) string {
+	return withScreenPod(lineSlots(q), q, screenPod).Pod
+}
+
 // lfSlotMetric — klasik query_metrics family → metric_chart metric (öneri satırı).
 var lfSlotMetric = map[string]string{"db_pool": "db_pool", "jvm_threads": "threads"}
 
@@ -458,6 +465,73 @@ func annotateArgFill(tool, content string, a mcptools.ScopeApplied, win string) 
 	if !ok {
 		return content
 	}
+	return out
+}
+
+// podBlindTools — uyarıda adı geçebilecek pod alan araçlar, öneri sırasıyla.
+var podBlindTools = []string{mcptools.FindTracesName, mcptools.SearchLogsV2Name, "query_traces", "query_logs", "query_metrics"}
+
+// podBlindNote — v0.10.2628 (prod eval ev-mxl9kuql detail-page-entity-errors;
+// annotateEnvBlind emsali): turun doğrulanmış pod yuvası varken model pod
+// ALAMAYAN servis düzeyi bir araç çağırırsa (service_health, problems …)
+// sonucun `warnings` dizisine "pod'a daraltılmadı" yazılır; model servis
+// rakamını pod'un rakamı sanmasın ve pod alan aracı çağırsın. Alışveriş
+// başına en çok BİR kez; pod'lu bir okuma görüldüyse hiç. nil = kapalı.
+type podBlindNote struct {
+	pod, service string
+	schemas      map[string]map[string]any
+	tools        []string
+	done         bool
+}
+
+// newPodBlindNote — slotPod turun öneri satırındaki pod (turnPodSlot); yalnız
+// doğrulanmış kapsam pod'uyla aynıysa ve pod alan en az bir araç varsa kurulur.
+func newPodBlindNote(slotPod string, sc toolScreenScope, schemas map[string]map[string]any) *podBlindNote {
+	if !sc.ArgFill || sc.Pod == "" || !strings.EqualFold(slotPod, sc.Pod) {
+		return nil
+	}
+	n := &podBlindNote{pod: sc.Pod, service: sc.PodService, schemas: schemas}
+	for _, t := range podBlindTools {
+		if schemaHasProp(schemas[t], "pod") && len(n.tools) < 2 {
+			n.tools = append(n.tools, t)
+		}
+	}
+	if len(n.tools) == 0 {
+		return nil
+	}
+	return n
+}
+
+func schemaHasProp(schema map[string]any, prop string) bool {
+	props, _ := schema["properties"].(map[string]any)
+	_, ok := props[prop]
+	return ok
+}
+
+// annotate — args çağrının GERÇEKTEN çalışan argümanı (doldurma sonrası).
+// Uyarı yalnız: başarılı sonuç, araç pod almıyor, service argümanı pod'un
+// servisi (bilinmiyorsa herhangi bir servis). nil alıcı → content aynen.
+func (n *podBlindNote) annotate(tool string, args json.RawMessage, content string, isErr bool) string {
+	if n == nil || n.done {
+		return content
+	}
+	var m map[string]any
+	_ = json.Unmarshal(args, &m)
+	if strings.EqualFold(argStr(m, "pod"), n.pod) {
+		n.done = true // pod'lu okuma yapıldı: uyarıya gerek kalmadı
+		return content
+	}
+	svc := argStr(m, "service")
+	if isErr || svc == "" || schemaHasProp(n.schemas[tool], "pod") || !schemaHasProp(n.schemas[tool], "service") ||
+		(n.service != "" && !strings.EqualFold(svc, n.service)) {
+		return content
+	}
+	out, ok := appendJSONWarnings(content, []string{"pod kapsamı uygulanmadı: bu araç pod'a daraltamaz, sonuç " + svc +
+		" servisinin tamamı (pod=" + n.pod + " değil); pod'a özel veri için " + strings.Join(n.tools, " / ") + " pod=" + n.pod})
+	if !ok {
+		return content
+	}
+	n.done = true
 	return out
 }
 

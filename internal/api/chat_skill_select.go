@@ -40,6 +40,13 @@ type skillSelectIn struct {
 	// explain_trace ve search_logs trace_id takibin ana okumasıdır; sinyal
 	// skill'leri (pod, problem, sağlık) arkadan eklenir.
 	TraceFollowUp bool
+	// PodSlot — v0.10.2628: turun öneri satırı pod taşıyor (chat_slots.go
+	// turnPodSlot: sorudaki pod adı ya da pod sayfasında yuva / hata sorusu).
+	// Pod alan find_traces (traces) ve search_logs (logs) sunulmalı; yoksa
+	// öneri satırı modele verilmemiş aracı önerir, sunucu doldurması da hiç
+	// çalışmaz (prod eval ev-mxl9kuql detail-page-entity-errors: yalnız
+	// health + metrics açıktı, cevap servis düzeyinde kaldı).
+	PodSlot bool
 }
 
 // skillsByIntent — guided niyeti → skill'ler. Listede olmayan niyet (selam,
@@ -188,7 +195,8 @@ func rankChatSkills(in skillSelectIn) []string {
 
 // rankChatSkillsWith — rankChatSkills gövdesi; slotCues nil = yuva sinyalleri
 // yok (chat_slots_test.go önce / sonra ölçümü). Yuva sinyali: sorudan HTTP
-// durumu çıkarsa traces, order=oldest çıkarsa logs, aile çıkarsa metrics.
+// durumu çıkarsa traces, order=oldest çıkarsa logs, aile çıkarsa metrics,
+// pod yuvası varsa (PodSlot) traces + logs.
 func rankChatSkillsWith(in skillSelectIn, slotCues map[string][]string) []string {
 	msg := normalizeGuidedMsg(in.Question)
 	toks := guidedTokens(msg)
@@ -225,7 +233,8 @@ func rankChatSkillsWith(in skillSelectIn, slotCues map[string][]string) []string
 		for _, c := range []struct {
 			on    bool
 			skill string
-		}{{sl.HTTPStatus != "", mcptools.SkillTraces}, {sl.Order != "", mcptools.SkillLogs}, {sl.Family != "", mcptools.SkillMetrics}} {
+		}{{sl.HTTPStatus != "", mcptools.SkillTraces}, {sl.Order != "", mcptools.SkillLogs}, {sl.Family != "", mcptools.SkillMetrics},
+			{in.PodSlot, mcptools.SkillTraces}, {in.PodSlot, mcptools.SkillLogs}} {
 			if c.on {
 				add(c.skill)
 			}

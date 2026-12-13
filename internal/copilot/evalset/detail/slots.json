@@ -1460,20 +1460,22 @@
       "id": "detail-c-pod-ne-oluyor",
       "surface": "ChatDetail",
       "mode": "agent",
-      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli). v0.10.2628 — cluster_metric pod=<pod> da pod'a özel okumadır (skill kipinde metrics kümesinden gelir).",
       "user": "kasa-api-7d9f8-x2k4p pod'unda ne oluyor",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "cluster_metric"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "cluster_metric"
             ],
             "args": {
               "pod": "kasa-api-7d9f8-x2k4p"
@@ -1611,20 +1613,22 @@
       "id": "detail-c-pod-en",
       "surface": "ChatDetail",
       "mode": "agent",
-      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli).",
+      "why": "v0.10.2535 dilim 8 — chat_slots_test.go sorudan pod satırı: sorudaki pod adı query_* çağrısına pod argümanı olarak gitmeli (entity'de doğrulanırsa sunucu doldurur, doğrulanmazsa model vermeli). v0.10.2628 — cluster_metric pod=<pod> da pod'a özel okumadır (skill kipinde metrics kümesinden gelir).",
       "user": "show pod sepet-svc-5c6b7d8f9-q2w4z",
       "expect": {
         "anyOfTools": [
           "query_logs",
           "query_traces",
-          "query_metrics"
+          "query_metrics",
+          "cluster_metric"
         ],
         "expectArgs": [
           {
             "tools": [
               "query_logs",
               "query_traces",
-              "query_metrics"
+              "query_metrics",
+              "cluster_metric"
             ],
             "args": {
               "pod": "sepet-svc-5c6b7d8f9-q2w4z"

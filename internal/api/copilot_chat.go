@@ -1046,7 +1046,12 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.1451 — yerli katalog kurucusu (araç setine göre); localOnly yerel
 	// profile geçerse o profilin araç setiyle bir kez daha çağrılır (aşağıda).
 	// v0.10.2501 — skill kipi (chat_skill_mode.go): alışveriş başına bir kez, model çağrısı yok; kapalıyken nil.
-	sk := chatSkillTurn(lf, evm, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx, TraceFollowUp: lf.On && isTraceFollowUp}, stt, xch) // v0.10.2600
+	podSlot := "" // v0.10.2628 — turun öneri satırındaki pod (kapalıyken ""): skill seçimi + pod-kör uyarısı
+	if chatArgFillOn(ctx) {
+		screenPod, _ := scopePod(stt, pageCtx, agentctx.Sanitize(req.Context.PinnedPage))
+		podSlot = turnPodSlot(lastUserText(req.Messages), screenPod)
+	}
+	sk := chatSkillTurn(lf, evm, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx, TraceFollowUp: lf.On && isTraceFollowUp, PodSlot: podSlot != ""}, stt, xch) // v0.10.2600
 	nativeTools := func(toolset string) ([]mcp.Tool, bool) {
 		tools := toolsForRole(mcptools.ChatToolListFor(s.mcpDeps(), toolset), role) // v0.10.993 — dış-yalnız araçlar (bubble_up) hariç
 		if cosreV2Marked(ctx) {
@@ -1396,9 +1401,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	toolScope.StateService, toolScope.StateAvoid = stt.toolService(), stt.toolAvoid() // v0.10.2324 durum servisi; v0.10.2334 düzeltilen servis (kapalıyken "")
 	// v0.10.2356 — S2 arama yuvaları (istemci IP'si, uç nokta, süzgeçler; kapalıyken boş)
 	toolScope.StateClientIP, toolScope.StateOperation, toolScope.StateFilters = stt.searchSlots()
-	if chatArgFillOn(ctx) { // chat_slots.go — pod yuvası araçlara, niyet yuvaları istemde öneri (kapalıyken hiçbiri)
+	var podNote *podBlindNote // v0.10.2628 — pod-kör araç sonucuna uyarı (chat_slots.go); nil = kapalı
+	if chatArgFillOn(ctx) {   // chat_slots.go — pod yuvası araçlara, niyet yuvaları istemde öneri (kapalıyken hiçbiri)
 		toolScope.ArgFill = true
 		toolScope.Pod, toolScope.PodService = scopePod(stt, pageCtx, pinnedCtx)
+		podNote = newPodBlindNote(podSlot, toolScope, toolSchemas)
 		toolScope.WindowSlot = stt.windowSlot() // dilim 8 — sorudan çözülen pencere fills / warnings'te
 		q := lastUserText(req.Messages)
 		stt.setSlotLine(chatSlotLineTR(withScreenPod(lineSlots(q), q, toolScope.Pod), schemaHasFn(toolSchemas))) // v0.10.2617 ekran pod'u
@@ -2034,6 +2041,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			if !tr.IsError && toolScope.ArgFill {
 				tr.Content = annotateArgFill(tc.Name, tr.Content, scopeApplied, toolScope.WindowSlot) // chat_slots.go — doldurma warnings'e
 			}
+			tr.Content = podNote.annotate(tc.Name, cargs, tr.Content, tr.IsError) // v0.10.2628 — pod-kör araç: "pod'a daraltılmadı" (nil → aynen)
 			// v0.10.944 — kaynak durumu çıktının TAMAMINDAN (önizleme 4 KB'ta
 			// kırpılır; rozet oradan okunamayabilir). chat_step_sources.go.
 			// Bir kez çözülür: künye ve çip aynı sonucu kullanır.
