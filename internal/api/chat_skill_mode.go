@@ -9,8 +9,19 @@ package api
 // çağrı beklenen yerde 10–14 çağrı yaptı. Çözüm: araçlar ERİŞİLEBİLİR olsun, ama model aynı anda çoğunu
 // GÖRMESİN. Evren büyür (12 döngü-önce aracı + skill'lerin uzman salt-okur
 // araçları, mcptools.SkillExtras), tur başına sunulan liste küçük kalır:
-// çekirdek ikili + yardımcılar + etkin skill'lerin araçları, en çok 16 araç
-// ve 16.384 B (mcptools.SkillMaxTools / SkillMaxBytes).
+// 12 döngü-önce aracı + yardımcılar + odak skill'in uzman araç penceresi, en
+// çok 24 araç ve 24.576 B (mcptools.SkillMaxTools / SkillMaxBytes).
+//
+// 2026-12-13 (operatör: "bu tarz sorunlar olmasın, toolları iyileştir ve
+// artır"; ölçüm mcptools/skill_mode.go başlığında): iki kural eklendi.
+//   - 12 döngü-önce aracı her turda sunulur. Önceden yalnız çekirdek ikili ve
+//     etkin skill'lerin araçları geliyordu; sunucu skill'i ıskaladığında soru
+//     için gereken temel araç (ör. pod sorusunda find_traces / search_logs)
+//     listede yoktu.
+//   - Bir araç SONUCU (hata `hint`i ya da `warnings`) evrende olup o tur
+//     sunulmayan bir uzman aracın adını veriyorsa o araç sonraki turda
+//     kendiliğinden açılır (noteResult; alışveriş başına en çok 4). Sonucun
+//     önerdiği aracı model load_skill turu harcamadan çağırabilir.
 //
 // Spesifikasyondan farklar (hepsi bu dosyada, DECISIONS 2026-11-29):
 //   - skill 12 araçlık tabloyla sınırlı değil: kendi alanının uzman araçlarını
@@ -38,6 +49,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -67,8 +79,8 @@ type skillTurn struct {
 	Active []string
 	// Focus — uzman araçları sunulan skill ("" = yok: varsayılan küme).
 	Focus string
-	// Explicit — odağı model seçti (load_skill): odak, öteki skill'lerin
-	// çağrılmamış araçlarından önce gelir.
+	// Explicit — odağı model seçti (load_skill). 2026-12-13'ten beri liste
+	// sırasını etkilemez; yalnız "bütün araçları zaten açık" cevabında okunur.
 	Explicit bool
 	// Sel — seçim kaynakları (kayıt).
 	Sel []string
@@ -81,9 +93,13 @@ type skillTurn struct {
 	cursor map[string]int // skill → uzman araç penceresinin başı
 	shown  int            // son planda odak penceresinde yer alan uzman araç
 
-	loads, loadRounds, loadErr, widen int
-	misses                            []string
-	peakTools, peakBytes, docBytes    int
+	// pinned — bir araç sonucunun adını verdiği uzman araçlar (noteResult):
+	// alışverişin kalanında hep sunulur.
+	pinned map[string]bool
+
+	loads, loadRounds, loadErr, widen, hintTools int
+	misses                                       []string
+	peakTools, peakBytes, docBytes               int
 
 	specs    []copilot.ToolSpec // son plan adımının evreni
 	called   map[string]bool    // son plan adımında konuşmada çağrılmış araçlar
@@ -258,8 +274,6 @@ func loadSkillFallback(context.Context, json.RawMessage) (any, error) {
 
 // ── turun listesi ───────────────────────────────────────────────────────
 
-func skillIsCore(name string) bool { return containsStr(mcptools.LoopFirstCore, name) }
-
 func (st *skillTurn) sizeOf(sp copilot.ToolSpec) int {
 	if n, ok := st.sizes[sp.Name]; ok {
 		return n
@@ -284,15 +298,18 @@ func skillExtrasIn(skill string, by map[string]copilot.ToolSpec) []string {
 	return out
 }
 
+// skillWindowMin — odak skill'in penceresinde tavandan bağımsız sunulan en az
+// uzman araç (2026-12-13).
+const skillWindowMin = 3
+
 // offer — turun listesi (SAF hesap; `shown` yan çıktısı pencere ilerlemesi
 // içindir). Sıra evrenin sırasıdır; araç eklenmez.
 //
-// Her zaman kalanlar: çekirdek ikili, yardımcılar (kayıt dışı yerli araçlar:
-// load_skill, read_stored_result, onaylı araçlar), konuşmada çağrılmış araçlar
-// ve dış araçlar (dış araç tavana sayılmaz). Kalan yer tavana (16 araç,
-// 16.384 B) kadar şu sırayla dolar: etkin skill'lerin döngü-önce araçları
-// (öncelik sırasıyla), sonra odak skill'in uzman araç penceresi. Odağı model
-// seçtiyse önce odağın araçları ve penceresi, sonra öteki skill'ler.
+// Her zaman kalanlar: 12 döngü-önce aracı, yardımcılar (kayıt dışı yerli
+// araçlar: load_skill, read_stored_result, onaylı araçlar), konuşmada
+// çağrılmış araçlar, bir sonucun adını verdiği uzman araçlar (pinned) ve dış
+// araçlar (dış araç tavana sayılmaz). Kalan yer tavana (24 araç, 24.576 B)
+// kadar odak skill'in uzman araç penceresiyle dolar.
 func (st *skillTurn) offer(src []copilot.ToolSpec, called map[string]bool) []copilot.ToolSpec {
 	by := make(map[string]copilot.ToolSpec, len(src))
 	for _, sp := range src {
@@ -321,15 +338,8 @@ func (st *skillTurn) offer(src []copilot.ToolSpec, called map[string]bool) []cop
 		return true
 	}
 	for _, sp := range src {
-		if st.external[sp.Name] || skillIsCore(sp.Name) || mcptools.SkillChatHome(sp.Name) == "" || called[sp.Name] {
+		if st.external[sp.Name] || mcptools.IsLoopFirstTool(sp.Name) || mcptools.SkillChatHome(sp.Name) == "" || called[sp.Name] || st.pinned[sp.Name] {
 			take(sp.Name, true)
-		}
-	}
-	chat := func(skill string) {
-		if s, ok := mcptools.SkillByName(skill); ok {
-			for _, n := range s.ChatTools {
-				take(n, false)
-			}
 		}
 	}
 	window := func() {
@@ -340,7 +350,9 @@ func (st *skillTurn) offer(src []copilot.ToolSpec, called map[string]bool) []cop
 		ex := skillExtrasIn(st.Focus, by)
 		added := 0
 		for i := min(st.cursor[st.Focus], len(ex)); i < len(ex); i++ {
-			if take(ex[i], false) {
+			// İlk skillWindowMin araç tavana bakmadan girer: çağrılmış ve
+			// sonuçla açılmış araçlar tavanı doldursa da pencere boş kalmaz.
+			if take(ex[i], added < skillWindowMin) {
 				added++
 			} else if added > 0 {
 				break // pencere doldu; kalanlar sıradaki pencerede
@@ -348,16 +360,7 @@ func (st *skillTurn) offer(src []copilot.ToolSpec, called map[string]bool) []cop
 			st.shown++ // sığmayan ilk araç atlanır (pencere takılmaz)
 		}
 	}
-	if st.Explicit {
-		chat(st.Focus)
-		window()
-	}
-	for _, a := range st.Active {
-		chat(a)
-	}
-	if !st.Explicit {
-		window()
-	}
+	window()
 	out := make([]copilot.ToolSpec, 0, len(keep))
 	for _, sp := range src {
 		if keep[sp.Name] {
@@ -456,9 +459,70 @@ func (st *skillTurn) afterRound(specs []copilot.ToolSpec, turn copilot.ChatTurn)
 			st.widen++
 			st.own(home)
 		}
+		if st.Focus == "" {
+			st.Focus = home // 2026-12-13 — odak yokken ıskalanan aracın skill'i odak olur: uzman penceresi açılır
+		}
 	}
 	if onlyLoad {
 		st.loadRounds++
+	}
+	st.sync()
+}
+
+// skillHintToolRe — araç adı biçimi: küçük harf, en az bir alt çizgi.
+var skillHintToolRe = regexp.MustCompile(`[a-z][a-z0-9]*(?:_[a-z0-9]+)+`)
+
+// skillHintTools — SAF: bir araç sonucunun YÖNLENDİRME alanlarında (üst düzey
+// `hint` ve `warnings`) adı geçen uzman araçlar, geçiş sırasıyla, tekrarsız.
+// Sonucun veri alanları taranmaz: satır içeriğinde geçen bir ad öneri değildir.
+func skillHintTools(content string) []string {
+	if !strings.Contains(content, `"hint"`) && !strings.Contains(content, `"warnings"`) {
+		return nil
+	}
+	var res map[string]json.RawMessage
+	if json.Unmarshal([]byte(content), &res) != nil {
+		return nil
+	}
+	// Alanlar ayrı ayrı çözülür: biri beklenen biçimde değilse öteki yine okunur.
+	var hint string
+	var warnings []string
+	_ = json.Unmarshal(res["hint"], &hint)
+	_ = json.Unmarshal(res["warnings"], &warnings)
+	var out []string
+	for _, text := range append([]string{hint}, warnings...) {
+		for _, name := range skillHintToolRe.FindAllString(text, -1) {
+			if mcptools.IsSkillExtra(name) && !containsStr(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+// noteResult — bir araç sonucu geldi: sonucun adını verdiği, evrende olan ama
+// son turda sunulmayan uzman araçlar alışverişin kalanında sunulur (en çok
+// SkillHintPinsMax). Döngünün sıralı gövdesinden çağrılır; nil → no-op.
+func (st *skillTurn) noteResult(content string) {
+	if st == nil || len(st.pinned) >= mcptools.SkillHintPinsMax {
+		return
+	}
+	names := skillHintTools(content)
+	if len(names) == 0 {
+		return
+	}
+	universe := make(map[string]bool, len(st.specs))
+	for _, sp := range st.specs {
+		universe[sp.Name] = true
+	}
+	for _, n := range names {
+		if !universe[n] || st.last[n] || st.pinned[n] || len(st.pinned) >= mcptools.SkillHintPinsMax {
+			continue
+		}
+		if st.pinned == nil {
+			st.pinned = map[string]bool{}
+		}
+		st.pinned[n] = true
+		st.hintTools++
 	}
 	st.sync()
 }
@@ -479,7 +543,7 @@ func (st *skillTurn) sync() {
 	defer x.mu.Unlock()
 	l := &x.loopShape
 	l.SkillMode, l.Skills, l.SkillSel = st.Mode, strings.Join(st.Active, "+"), strings.Join(st.Sel, "+")
-	l.Loads, l.LoadRounds, l.LoadErr, l.Widen = st.loads, st.loadRounds, st.loadErr, st.widen
+	l.Loads, l.LoadRounds, l.LoadErr, l.Widen, l.HintTools = st.loads, st.loadRounds, st.loadErr, st.widen, st.hintTools
 	l.Misses = strings.Join(st.misses, "+")
 	l.PeakTools, l.PeakBytes, l.DocBytes = st.peakTools, st.peakBytes, st.docBytes
 }
@@ -555,7 +619,7 @@ func (st *skillTurn) serveLoad(tc copilot.ToolCall, lastToolRound bool) (content
 	sk, _ := mcptools.SkillByName(name)
 	var opened []string
 	for _, sp := range next {
-		if containsStr(sk.ChatTools, sp.Name) || containsStr(sk.Extra, sp.Name) {
+		if containsStr(sk.Extra, sp.Name) { // 12 temel araç zaten açık: yalnız uzman araçlar "açıldı" sayılır
 			opened = append(opened, sp.Name)
 		}
 	}

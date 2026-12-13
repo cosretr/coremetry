@@ -20,7 +20,7 @@ const OPTIONS: ReadonlyArray<{ value: Mode; label: string }> = [
 export const SKILL_MODE_TITLE = 'Skill kipi (araç kutusu)';
 export const SKILL_MODE_HINT =
   'Sekiz skill (sağlık, trace, log, metrik, değişiklik, topoloji, problem, bilgi) kendi alanının uzman salt-okur araçlarını açar; '
-  + 'model tur başına çekirdek araçları, seçili skill\'in araçlarını ve yardımcıları görür (en çok 16 araç). '
+  + 'model tur başına 12 temel aracı, odak skill\'in uzman araçlarını ve yardımcıları görür (en çok 24 araç). '
   + 'Sunucu seçer: skill sorudan ve konuşma durumundan seçilir, model load_skill ile başka skill açabilir. '
   + 'Model seçer: yalnız load_skill. Kapalı: 12 araçlık katalog. Yalnız döngü-önce turda geçerlidir. '
   + 'Varsayılan açık; gerçek bir modelle henüz ölçülmedi.';

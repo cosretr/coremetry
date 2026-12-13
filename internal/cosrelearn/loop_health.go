@@ -165,7 +165,7 @@ func AggregateLoopHealth(recs []LoopStopRecord, clipAt int) LoopHealth {
 		}
 		for k, v := range map[string]int{"free": l.Free, "struct_rounds": l.StructRounds, "text_rounds": l.TextRounds,
 			"nocall_rounds": l.NocallRounds, "length_rounds": l.LengthRounds, "loads": l.Loads,
-			"load_rounds": l.LoadRounds, "load_err": l.LoadErr, "widen": l.Widen,
+			"load_rounds": l.LoadRounds, "load_err": l.LoadErr, "widen": l.Widen, "hint_tools": l.HintTools,
 			"arg_checked": l.ArgChecked, "arg_bad": l.ArgBad} { // v0.10.2553
 			if v > 0 {
 				sums[k] += v

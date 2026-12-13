@@ -67,7 +67,7 @@ var loopRatchetAlt = map[string]any{
 	"Stop": "round_cap", "Rounds": 5, "Calls": 7, "Tools": 40, "SchemaBytes": 2000, "Overflow": OverflowFailed,
 	"Free": 3, "Tier": "complex", "CueFallback": true, "Stuck": "empty_streak", "Skills": "logs+traces",
 	"Misses": "get_trace+search_logs", "StructRounds": 2, "TextRounds": 2, "NocallRounds": 2, "LengthRounds": 2, "LoopFirst": true,
-	"SkillMode": "model", "SkillSel": "state", "Loads": 2, "LoadRounds": 2, "LoadErr": 2, "Widen": 2,
+	"SkillMode": "model", "SkillSel": "state", "Loads": 2, "LoadRounds": 2, "LoadErr": 2, "Widen": 2, "HintTools": 2,
 	"PeakTools": 20, "PeakBytes": 2000, "DocBytes": 300, "FastThinking": "1", "Fills": "service",
 	"ArgChecked": 6, "ArgBad": 2, "ArgBadTools": "query_logs+query_traces",
 }

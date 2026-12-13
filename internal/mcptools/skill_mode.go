@@ -8,8 +8,18 @@ package mcptools
 // Spesifikasyondan tek fark: skill'in araç alt kümesi 12 araçlık tabloyla
 // sınırlı değildir. Her skill kendi alanının eski sohbet kataloğundaki uzman
 // salt-okur araçlarını (Extra) da getirir. Evren büyür, tur başına görülen
-// liste küçük kalır: tavan skill seçili turda 16 araç ve 16.384 B
+// liste küçük kalır: tavan skill seçili turda 24 araç ve 24.576 B
 // (SkillMaxTools / SkillMaxBytes); skill kipi kapalıyken 12 araç tavanı aynen.
+//
+// 2026-12-13 (operatör: "bu tarz sorunlar olmasın, toolları iyileştir ve
+// artır"): 12 döngü-önce aracının TAMAMI skill kipinde de her turda sunulur;
+// skill yalnız uzman araç penceresini ve talimat belgesini seçer. Ölçüm (30
+// günlük prod kaydı): 149 döngü-önce turun 80'inde model load_skill çağırdı,
+// 85 yüklemenin 46'sında hemen ardından çağrılan araç bu 12'lik tablodandı
+// (search_logs, find_traces …); yani sorunun gerektirdiği temel araç
+// sunulmamıştı ve bir model turu yalnız onu açmaya gitti. Tavan 16 araç /
+// 16.384 B'tan 24 / 24.576'ya çıktı: 12 araç + iki yardımcı sabit, uzman araç
+// penceresi eski boyunda kalır.
 //
 // Evrene GİRMEYENLER (yan etki ya da ayrı kapı): onay isteyen araçlar
 // (Approval), sohbet bağlamı araçları (durum sunucuda), kod ve wiki araçları
@@ -25,8 +35,12 @@ import (
 
 // Skill kipi tavanları.
 const (
-	SkillMaxTools = 16
-	SkillMaxBytes = 16384
+	SkillMaxTools = 24
+	SkillMaxBytes = 24576
+	// SkillHintPinsMax — alışveriş başına, bir araç SONUCUNUN adını verdiği
+	// için kendiliğinden açılan en çok uzman araç (api/chat_skill_mode.go
+	// noteResult). Tavana sayılmaz (çağrılmış araç emsali).
+	SkillHintPinsMax = 4
 	// SkillMaxActive — etkin kümedeki en çok skill (spec 1.2 madde 3).
 	SkillMaxActive = 5
 	// SkillMaxLoads — alışveriş başına modelin açabildiği en çok YENİ skill.
@@ -55,7 +69,9 @@ const LoadSkillToolName = "load_skill"
 // 5). "Hepsi" hiçbir durumda varsayılan değildir.
 var SkillDefault = []string{SkillHealth, SkillProblems}
 
-// LoopFirstCore — skill'e ait olmayan, hep açık çekirdek ikili.
+// LoopFirstCore — skill'e ait olmayan çekirdek ikili. 2026-12-13'ten beri
+// 12 döngü-önce aracının tamamı hep açıktır (IsLoopFirstTool); bu liste
+// yalnız "hiçbir skill'in aracı değil" ayrımını taşır (SkillChatHome).
 var LoopFirstCore = []string{"resolve_entity", LFServiceHealthName}
 
 //go:embed skilldocs/*.txt
@@ -156,9 +172,9 @@ func SkillExtras(chat []mcp.Tool) []mcp.Tool {
 // satırları (kayıt sırasıyla, "<ad>: <tetik>").
 func loadSkillDescription() string {
 	var b strings.Builder
-	b.WriteString("Bir görev için ek araçları ve kısa talimatı açar. Gereken araç listede yoksa ÖNCE bunu çağır; açılan araçlar " +
-		"bir sonraki adımda gelir. Aynı skill'i yeniden çağırırsan sıradaki araçlar açılır. resolve_entity ve service_health " +
-		"hep açıktır. En çok 2 yeni skill.")
+	b.WriteString("Bir görevin UZMAN araçlarını ve kısa talimatını açar. Listedeki araçlar hep açıktır; onlar yetmiyorsa bunu " +
+		"çağır, açılan araçlar bir sonraki adımda gelir. Aynı skill'i yeniden çağırırsan sıradaki araçlar açılır. " +
+		"En çok 2 yeni skill.")
 	for _, s := range Skills {
 		b.WriteString("\n" + s.Name + ": " + s.Trigger)
 	}

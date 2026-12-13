@@ -66,7 +66,7 @@ func skillCheckCeiling(t *testing.T, label string, offer []copilot.ToolSpec) mcp
 	if size.Tools > mcptools.SkillMaxTools || size.Bytes() > mcptools.SkillMaxBytes {
 		t.Errorf("%s: %d araç, %d B > tavan %d araç, %d B: %v", label, size.Tools, size.Bytes(), mcptools.SkillMaxTools, mcptools.SkillMaxBytes, lfSpecNames(offer))
 	}
-	for _, core := range append(append([]string{}, mcptools.LoopFirstCore...), mcptools.LoadSkillToolName, mcptools.ReadStoredResultToolName) {
+	for _, core := range append(mcptools.LoopFirstNames(), mcptools.LoadSkillToolName, mcptools.ReadStoredResultToolName) {
 		if !containsString(lfSpecNames(offer), core) {
 			t.Errorf("%s: %s her turda sunulmalı", label, core)
 		}
@@ -74,13 +74,14 @@ func skillCheckCeiling(t *testing.T, label string, offer []copilot.ToolSpec) mcp
 	return size
 }
 
-// Katalog tavanı (skill kipi): tur başına en çok 16 araç ve 16.384 B, iki
-// açıklama görünümünde. Sunucunun seçebileceği HER küme (1..5 skill ve
+// Katalog tavanı (skill kipi): tur başına en çok 24 araç ve 24.576 B, iki
+// açıklama görünümünde (2026-12-13: 16 / 16.384'ten çıktı; 12 döngü-önce
+// aracı her turda sunulur — skillCheckCeiling bunu her kümede denetler). Sunucunun seçebileceği HER küme (1..5 skill ve
 // varsayılan) ve modelin açabileceği HER pencere tavanın içindedir; bir
 // skill'in pencereleri uzman araçlarının tamamını gösterir (erişilebilirlik).
 func TestSkillCatalogCeiling(t *testing.T) {
-	if mcptools.SkillMaxTools != 16 || mcptools.SkillMaxBytes != 16384 {
-		t.Fatalf("skill kipi tavanı 16 araç / 16.384 B olmalı: %d / %d", mcptools.SkillMaxTools, mcptools.SkillMaxBytes)
+	if mcptools.SkillMaxTools != 24 || mcptools.SkillMaxBytes != 24576 {
+		t.Fatalf("skill kipi tavanı 24 araç / 24.576 B olmalı: %d / %d", mcptools.SkillMaxTools, mcptools.SkillMaxBytes)
 	}
 	if mcptools.LoopFirstMaxTools != 12 || mcptools.LoopFirstMaxBytes != 13312 { // v0.10.2583 — 12288 → 13312
 		t.Fatalf("skill'siz tavan 12 araç / 13.312 B kalmalı: %d / %d", mcptools.LoopFirstMaxTools, mcptools.LoopFirstMaxBytes)
@@ -365,8 +366,14 @@ func TestSkillModeLoadAndMiss(t *testing.T) {
 	universe := skillTestUniverse(t, true)
 	st := planSkillTurn(skillPlanIn{Mode: chstore.CosreSkillModeModel})
 	first := st.plan(stepInput{Specs: universe}, stepPlan{})
-	if got := lfSpecNames(first.Specs); !reflect.DeepEqual(got, []string{"resolve_entity", mcptools.LFServiceHealthName, mcptools.LoadSkillToolName, mcptools.ReadStoredResultToolName}) {
-		t.Fatalf("model kipinin ilk turu çekirdek + yardımcılar olmalı: %v", got)
+	got := lfSpecNames(first.Specs)
+	for _, n := range got {
+		if !mcptools.IsLoopFirstTool(n) && n != mcptools.LoadSkillToolName && n != mcptools.ReadStoredResultToolName {
+			t.Fatalf("model kipinin ilk turunda uzman araç olmamalı (%s): %v", n, got)
+		}
+	}
+	if len(got) != len(mcptools.LoopFirstNames())+2 {
+		t.Fatalf("model kipinin ilk turu 12 döngü-önce aracı + iki yardımcı olmalı: %v", got)
 	}
 	if first.SystemAddendum != "" {
 		t.Fatalf("yüklü skill yokken talimat eki olmamalı: %q", first.SystemAddendum)
@@ -432,23 +439,23 @@ func TestSkillModeLoadAndMiss(t *testing.T) {
 	sv := planSkillTurn(skillPlanIn{Mode: chstore.CosreSkillModeServer, Select: skillSelectIn{Question: "selam"}})
 	sv.xch = &chatExchange{}
 	p := sv.plan(stepInput{Specs: universe}, stepPlan{})
-	if containsString(lfSpecNames(p.Specs), mcptools.SearchLogsV2Name) {
-		t.Fatal("varsayılan küme log aracını sunmamalı")
+	if containsString(lfSpecNames(p.Specs), "get_log_histogram") || !containsString(lfSpecNames(p.Specs), mcptools.SearchLogsV2Name) {
+		t.Fatalf("varsayılan küme: temel log aracı açık, uzman log aracı kapalı olmalı: %v", lfSpecNames(p.Specs))
 	}
-	sv.afterRound(p.Specs, copilot.ChatTurn{ToolCalls: []copilot.ToolCall{{Name: mcptools.SearchLogsV2Name}, {Name: "uydurma_arac"}, {Name: mcptools.LFServiceHealthName}}})
-	if !reflect.DeepEqual(sv.misses, []string{mcptools.SearchLogsV2Name}) || sv.widen != 1 || !containsString(sv.Active, mcptools.SkillLogs) {
-		t.Errorf("ıska: misses=%v widen=%d active=%v", sv.misses, sv.widen, sv.Active)
+	sv.afterRound(p.Specs, copilot.ChatTurn{ToolCalls: []copilot.ToolCall{{Name: "get_log_histogram"}, {Name: "uydurma_arac"}, {Name: mcptools.LFServiceHealthName}}})
+	if !reflect.DeepEqual(sv.misses, []string{"get_log_histogram"}) || sv.widen != 1 || !containsString(sv.Active, mcptools.SkillLogs) || sv.Focus != mcptools.SkillLogs {
+		t.Errorf("ıska: misses=%v widen=%d active=%v focus=%q", sv.misses, sv.widen, sv.Active, sv.Focus)
 	}
 	capTurn := sv.plan(stepInput{Specs: universe, Kind: stepCap}, stepPlan{})
 	if !reflect.DeepEqual(lfSpecNames(capTurn.Specs), lfSpecNames(p.Specs)) {
 		t.Errorf("tavan turu son listeyi aynen taşımalı")
 	}
 	widened := lfSpecNames(sv.plan(stepInput{Specs: universe}, stepPlan{}).Specs)
-	if !containsString(widened, mcptools.SearchLogsV2Name) {
-		t.Errorf("ıskadan sonraki turda skill'in araçları sunulmalı: %v", widened)
+	if !containsString(widened, "get_log_histogram") || !containsString(widened, "log_patterns") {
+		t.Errorf("ıskadan sonraki turda skill'in uzman araçları sunulmalı: %v", widened)
 	}
 	d := cosrelearn.LoopStopDetail(sv.xch.loopShape)
-	for _, want := range []string{" skill_mode=server", " skills=health+problems+logs", " sel=default", " widen=1", " misses=search_logs", " peak_tools=", " peak_bytes="} {
+	for _, want := range []string{" skill_mode=server", " skills=health+problems+logs", " sel=default", " widen=1", " misses=get_log_histogram", " peak_tools=", " peak_bytes="} {
 		if !strings.Contains(d, want) {
 			t.Errorf("künyede %q yok: %q", want, d)
 		}
@@ -600,8 +607,8 @@ func TestSkillModeServerOnTheWire(t *testing.T) {
 			t.Errorf("ilk turda %s yok: %v", want, first)
 		}
 	}
-	if containsString(first, mcptools.SearchLogsV2Name) {
-		t.Errorf("seçilmeyen skill'in aracı ilk turda sunulmamalı: %v", first)
+	if !containsString(first, mcptools.SearchLogsV2Name) || containsString(first, "get_log_histogram") {
+		t.Errorf("ilk turda temel log aracı açık, seçilmeyen skill'in uzman aracı kapalı olmalı: %v", first)
 	}
 	sys := lfSystemPrompt(t, run.bodies[0])
 	if !strings.Contains(sys, mcptools.SkillDocHeader(mcptools.SkillHealth)) || strings.Contains(sys, mcptools.SkillDocHeader(mcptools.SkillLogs)) {

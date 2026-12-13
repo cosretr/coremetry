@@ -17486,3 +17486,28 @@ kapalı" kararı bu istekle DEĞİŞTİ.
 - Saklama anahtarı `clusters.overview.open.v2`: eski anahtarda "hepsi kapalı" kaydı olan tarayıcılar da yeni
   varsayılanı görür.
 - Bedel: Overview her açılışta ağ trendi için bir sorgu daha yapar (önceden yalnız bölüm açılınca).
+
+## 2026-12-13 — CoSRE: skill kipinde 12 temel araç hep açık; sonucun adını verdiği uzman araç kendiliğinden açılır
+
+Operatör isteği (2026-12-13): "bu tarz sorunlar olmasın, toolları iyileştir ve artır" — pod sayfasındaki "hata var mı"
+turunda pod alan `find_traces` / `search_logs` modele hiç sunulmamıştı. 2026-11-29 kararının ("araç kutusunu
+genişleten skill'ler") "tur başına çekirdek ikili + etkin skill'lerin araçları, 16 araç / 16.384 B" kuralı bu istekle
+DEĞİŞTİ.
+
+Ölçüm (30 günlük prod kaydı, 149 döngü-önce tur): 80 turda model `load_skill` çağırdı (36'sında ilk çağrı buydu);
+85 yüklemenin 46'sında hemen ardından çağrılan araç 12'lik tablodandı (`search_logs` 15, `find_traces` 11,
+`compare_windows` 5, `explain_trace` 5). `load_skill` geçen turlarda ortanca 6 model çağrısı ve 16,7 sn, geçmeyenlerde
+2 çağrı ve 9,5 sn (soru zorluğu ayrıştırılmadı).
+
+- 12 döngü-önce aracı skill kipinde her turda sunulur. Skill yalnız uzman araç penceresini ve talimat belgesini seçer.
+- Tavan 24 araç / 24.576 B. Varsayılan tur 8 araç / 6.076 B'tan 14 araç / 14.247 B'a, skill'li turun ilk penceresi
+  en çok 15.830 B'tan en çok 23.803 B'a çıktı (uzun açıklama görünümü). Uzman araç pencereleri aynı boyda.
+- Bir araç sonucunun üst düzey `hint` ya da `warnings` alanında adı geçen, o tur sunulmayan uzman araç sonraki turda
+  açılır (alışveriş başına en çok 4, tavana sayılmaz; kayıtta `hint_tools`). Örnek: `find_traces` →
+  `endpoint_not_found` ipucu `list_operations` der; araç önceden listede yoktu.
+- Odak yokken ıskalanan (sunulmadan çağrılan) uzman aracın skill'i odak olur.
+- Bedel: model çağrısı başına yaklaşık 8 KB daha fazla araç tanımı. Prod'da tepe girdi 59 bin jetona, klasik yolun
+  kataloğu 81 KB'a ulaşıyor; pencere açısından sorun beklenmiyor. Gerçek modelle ÖLÇÜLMEDİ: gece eval'inde geçme
+  oranı, `load_rounds` ve cevap süresi izlenir; kötüleşirse `skillMode` ayarı ya da tavan geri alınır.
+- `skillMode = off` yolu değişmedi (12 araç, istek baytı aynı).
+

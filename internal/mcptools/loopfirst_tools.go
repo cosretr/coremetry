@@ -340,6 +340,9 @@ func LoopFirstCatalog(chat, added []mcp.Tool, explain func(base mcp.Tool) mcp.To
 	return out
 }
 
+// LoopFirstNames — döngü-önce tablosunun adları, tablo sırasıyla (kopya).
+func LoopFirstNames() []string { return append([]string(nil), loopFirstOrder...) }
+
 // IsLoopFirstTool — ad döngü-önce tablosunda mı (SAF).
 func IsLoopFirstTool(name string) bool {
 	for _, n := range loopFirstOrder {

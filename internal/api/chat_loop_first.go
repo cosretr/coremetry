@@ -287,7 +287,7 @@ func loopFirstPlan(in stepInput, p stepPlan) stepPlan {
 		return p
 	}
 	if sk := in.V2.LoopFirst.Skill; sk != nil {
-		return sk.plan(in, p) // v0.10.2501 — skill kipi: çekirdek + etkin skill'ler, 16 araç tavanı
+		return sk.plan(in, p) // v0.10.2501 — skill kipi: 12 araç + odak skill'in uzman penceresi, 24 araç tavanı
 	}
 	src := p.Specs
 	if src == nil {

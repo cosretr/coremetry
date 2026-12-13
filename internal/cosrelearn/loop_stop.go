@@ -128,6 +128,7 @@ type LoopShape struct {
 	LoadRounds int    // çağrıları yalnız load_skill olan model turu (ek tur maliyeti)
 	LoadErr    int    // hatayla dönen load_skill
 	Widen      int    // ıska ile etkin kümeye eklenen skill
+	HintTools  int    // bir araç sonucu adını verdiği için açılan uzman araç (2026-12-13)
 	PeakTools  int    // bir turda sunulan en çok araç
 	PeakBytes  int    // bir turda sunulan en büyük katalog (bayt)
 	DocBytes   int    // isteme eklenen en büyük talimat eki (bayt)
@@ -347,6 +348,8 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.LoadErr = n
 		case "widen":
 			l.Widen = n
+		case "hint_tools":
+			l.HintTools = n
 		case "peak_tools":
 			l.PeakTools = n
 		case "peak_bytes":
@@ -421,7 +424,7 @@ func writeLoopSkillModeCounters(b *strings.Builder, l LoopShape) {
 	for _, kv := range []struct {
 		k string
 		v int
-	}{{"loads", l.Loads}, {"load_rounds", l.LoadRounds}, {"load_err", l.LoadErr}, {"widen", l.Widen},
+	}{{"loads", l.Loads}, {"load_rounds", l.LoadRounds}, {"load_err", l.LoadErr}, {"widen", l.Widen}, {"hint_tools", l.HintTools},
 		{"peak_tools", l.PeakTools}, {"peak_bytes", l.PeakBytes}, {"doc_bytes", l.DocBytes}} {
 		if kv.v > 0 {
 			b.WriteString(" " + kv.k + "=" + strconv.Itoa(kv.v))

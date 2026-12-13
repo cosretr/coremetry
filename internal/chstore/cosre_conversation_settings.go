@@ -403,8 +403,9 @@ type CosreConversation struct {
 	// Bölüm 1): döngü-önce turun skill kipi, off | server | model; varsayılan
 	// server (alan yok, boş ya da bilinmeyen değer = server). server: sunucu
 	// skill'i alışveriş başında seçer, model load_skill ile başka skill
-	// açabilir; model: yalnız load_skill. Tur başına en çok 16 araç ve
-	// 16.384 B. off: 12 araçlık katalog, istek baytı aynı. Yalnız döngü-önce
+	// açabilir; model: yalnız load_skill. Tur başına en çok 24 araç ve
+	// 24.576 B (2026-12-13; 12 temel araç hep açık). off: 12 araçlık katalog,
+	// istek baytı aynı. Yalnız döngü-önce
 	// turda okunur (api/chat_skill_mode.go).
 	SkillMode string `json:"skillMode"`
 	// FollowUps — v0.10.2503 (operatör kararı 2026-11-29): döngü-önce cevabın

@@ -2043,6 +2043,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				tr.Content = annotateArgFill(tc.Name, tr.Content, scopeApplied, toolScope.WindowSlot) // chat_slots.go — doldurma warnings'e
 			}
 			tr.Content = podNote.annotate(tc.Name, cargs, tr.Content, tr.IsError) // v0.10.2628 — pod-kör araç: "pod'a daraltılmadı" (nil → aynen)
+			sk.noteResult(tr.Content)                                             // 2026-12-13 — sonucun adını verdiği uzman araç sonraki turda açılır (nil → no-op)
 			// v0.10.944 — kaynak durumu çıktının TAMAMINDAN (önizleme 4 KB'ta
 			// kırpılır; rozet oradan okunamayabilir). chat_step_sources.go.
 			// Bir kez çözülür: künye ve çip aynı sonucu kullanır.
