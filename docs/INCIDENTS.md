@@ -416,6 +416,14 @@ purge ilk böyle hatada durur ve tek neden + denenmeyen tablo sayısı döner;
 retention ve açılış aynı nedeni tek cümleyle yazar; tablo başına hatalar
 kısaltılır ve ekranda aynı nedenli tablolar tek satırda toplanır. v0.10.2628
 öncesinde bu mesaj hiç görünmüyordu (`tablesPurged: null` çökmesi).
+Açılış (`internal/chstore/ddl_host_probe.go`, `store.go` New): ilk host
+`CREATE DATABASE … ON CLUSTER` için 722 dönerse host'lar tek tek, 2 sn bekleme
+bütçesiyle aynı idempotent ifadeyle sondalanır; DDL işçisi düşük olanlar setup
+ve ana (DDL taşıyan) bağlantının listesinden çıkarılır, okuma ve yazma
+havuzları tüm host'larda kalır. 722 yoksa hiçbir şey değişmez; sağlam host
+yoksa eskisi gibi hata + yeniden deneme. Sınır: sağlam başlatıcıdan giden her
+`ON CLUSTER` ifadesi düşük düğümü 20 sn bekler ve orada uygulanmaz; düğüm
+onarılınca kuyruğu kendisi işler. Gerçek bozuk kümede doğrulanmadı.
 Ders: (1) paylaşılan kümede başka bir uygulamanın bozuk tablosu bizim bütün
 DDL'imizi durdurabilir; teşhis `system.asynchronous_loader` içindeki FAILED
 satırından başlar. (2) Aynı hata N tabloda yineleniyorsa neden bir kez

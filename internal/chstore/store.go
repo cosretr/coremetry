@@ -600,9 +600,9 @@ func New(cfg config.CHConfig, ret config.RetentionConfig) (*Store, error) {
 	// up (Helm-managed StatefulSet, fresh container, etc.) so retry the
 	// initial CREATE DATABASE for up to ~2 minutes before giving up.
 	var setup driver.Conn
-	openSetup := func() error {
+	openSetup := func(addrs []string) error {
 		c, err := clickhouse.Open(&clickhouse.Options{
-			Addr:        hosts,
+			Addr:        addrs,
 			Auth:        clickhouse.Auth{Database: "default", Username: cfg.Username, Password: cfg.Password},
 			TLS:         tlsCfg,
 			DialTimeout: dialTimeout,
@@ -634,7 +634,7 @@ func New(cfg config.CHConfig, ret config.RetentionConfig) (*Store, error) {
 		const attempts = 24
 		var lastErr error
 		for i := 0; i < attempts; i++ {
-			if err := openSetup(); err == nil {
+			if err := openSetup(hosts); err == nil {
 				lastErr = nil
 				break
 			} else {
@@ -693,7 +693,53 @@ func New(cfg config.CHConfig, ret config.RetentionConfig) (*Store, error) {
 	if name := strings.TrimSpace(cfg.ClusterName); name != "" {
 		onCluster = " ON CLUSTER `" + name + "`"
 	}
-	if err := setup.Exec(ctx, fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s`%s", cfg.Database, onCluster)); err != nil {
+	createDB := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s`%s", cfg.Database, onCluster)
+	// v0.10.2631 (operator-reported) — ddlHosts: ON CLUSTER DDL taşıyan
+	// bağlantıların (setup + ana havuz) host listesi. Yalnız aşağıdaki kod
+	// 722 dalında daralır; aksi halde `hosts` ile aynı liste, aynı sıra.
+	ddlHosts := hosts
+	reasonLogged := false
+	err := setup.Exec(ctx, createDB)
+	if err != nil && onCluster != "" && len(hosts) > 1 && ddlWorkerDown(err) {
+		// Bağlandığımız düğümün açılış DDL işçisi başlamamış: o düğüm hiçbir
+		// ON CLUSTER sorgusunu başlatamaz, ama diğerleri başlatabilir
+		// (ddl_host_probe.go). Host'lar tek tek, kısa bekleme bütçesiyle
+		// aynı idempotent ifadeyle sondalanır.
+		log.Printf("[chstore] %s", ddlWorkerDownReason(err))
+		reasonLogged = true
+		usable, down, ok := pickDDLHosts(hosts, func(h string) error {
+			c, oerr := clickhouse.Open(&clickhouse.Options{
+				Addr:        []string{h},
+				Auth:        clickhouse.Auth{Database: "default", Username: cfg.Username, Password: cfg.Password},
+				TLS:         tlsCfg,
+				DialTimeout: dialTimeout,
+				Settings: clickhouse.Settings{
+					"distributed_ddl_output_mode":  "null_status_on_timeout",
+					"distributed_ddl_task_timeout": ddlProbeTaskTimeoutSeconds,
+				},
+			})
+			if oerr != nil {
+				return oerr
+			}
+			defer c.Close()
+			pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			return c.Exec(pctx, createDB)
+		})
+		if ok && len(down) > 0 {
+			setup.Close()
+			if oerr := openSetup(usable); oerr != nil {
+				return nil, fmt.Errorf("setup connect (DDL hosts %v): %w", usable, oerr)
+			}
+			ddlHosts = usable
+			log.Printf("[chstore] WARNING: %d ClickHouse host(s) cannot start ON CLUSTER DDL (startup DDL worker down): %v — "+
+				"DDL bu açılışta şu host(lar) üzerinden gidecek: %v. Okuma ve yazma havuzları tüm host'ları kullanmaya devam eder. "+
+				"Düşük düğüm onarılana kadar her ON CLUSTER ifadesi o düğümü %d sn bekler ve orada uygulanmaz.",
+				len(down), down, usable, ddlTaskTimeoutSeconds)
+			err = setup.Exec(ctx, createDB)
+		}
+	}
+	if err != nil {
 		// v0.9.604 (operator-reported, prod v0.9.603 rollout'u) — dağıtık
 		// DDL "zamanaşımı" boot'u öldürüyordu.
 		//
@@ -709,12 +755,17 @@ func New(cfg config.CHConfig, ret config.RetentionConfig) (*Store, error) {
 		// yükselir. "Hata yoktu" demekle "sonuç oluştu" demek farklı
 		// şeyler ve burada ikincisini kontrol ediyoruz.
 		if !isDistributedDDLQueued(err) || !databaseExists(ctx, setup, cfg.Database) {
-			// v0.10.2631 (operator-reported) — yalnız İLETİ: node'un açılış
-			// DDL işçisi başlamamışsa neden tek satırda yazılır (ham hata
-			// yığın izi ve sütun dökümüyle onlarca satır tutuyordu). Açılış
-			// davranışı aynı: hata yükselir, çağıran yeniden dener.
+			// v0.10.2631 (operator-reported) — node'un açılış DDL işçisi
+			// başlamamışsa neden tek satırda yazılır (ham hata yığın izi ve
+			// sütun dökümüyle onlarca satır tutuyordu). Buraya yalnız sağlam
+			// host bulunamadığında (ya da tek host / kümesiz kurulumda)
+			// düşülür: hata yükselir, çağıran yeniden dener.
 			if ddlWorkerDown(err) {
-				log.Printf("[chstore] %s", ddlWorkerDownReason(err))
+				if reasonLogged {
+					log.Printf("[chstore] ON CLUSTER DDL başlatabilen başka ClickHouse host'u bulunamadı — açılış yeniden denenecek")
+				} else {
+					log.Printf("[chstore] %s", ddlWorkerDownReason(err))
+				}
 			}
 			setup.Close()
 			return nil, fmt.Errorf("create database: %w", err)
@@ -912,6 +963,7 @@ func New(cfg config.CHConfig, ret config.RetentionConfig) (*Store, error) {
 	// kopyasına düştü. State doğruluğu > okuma dağıtımı: ana bağlantı
 	// in-order kalır, RoundRobin aşağıdaki ingest havuzuna taşındı.
 	mainOpts := chOpts()
+	mainOpts.Addr = ddlHosts                    // v0.10.2631 — DDL bu havuzdan gider; 722 yoksa hosts ile aynı
 	applyReadBalancing(mainOpts, readBalancing) // v0.10.822
 	conn, err := clickhouse.Open(mainOpts)
 	if err != nil {
