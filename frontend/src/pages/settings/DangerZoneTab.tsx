@@ -4,7 +4,7 @@ import { Field } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { api } from '@/lib/api';
 import { humanize, FlashBox } from './shared';
-import type { PurgeResult } from '@/lib/types';
+import { purgeSummary } from './purgeSummary';
 
 // ── Danger zone — Purge telemetry data ──────────────────────────────────────
 //
@@ -45,11 +45,7 @@ export function DangerZoneTab() {
   const onPurge = async () => {
     setBusy(true); setMsg(null);
     try {
-      const res: PurgeResult = await api.purgeTelemetry();
-      const parts = [`Purged ${res.tablesPurged.length} table(s)`];
-      if (res.skipped?.length) parts.push(`${res.skipped.length} skipped (absent on this install)`);
-      if (res.errors?.length) parts.push(`${res.errors.length} error(s): ${res.errors.join('; ')}`);
-      setMsg({ kind: res.errors?.length ? 'err' : 'ok', text: parts.join(' · ') });
+      setMsg(purgeSummary(await api.purgeTelemetry())); // null-safe: purgeSummary.ts
       setArming(false); setPhrase('');
     } catch (e) {
       setMsg({ kind: 'err', text: humanize(e) });

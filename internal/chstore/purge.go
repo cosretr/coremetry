@@ -14,6 +14,13 @@ type PurgeResult struct {
 	Errors       []string `json:"errors,omitempty"`  // per-table failures (best-effort: purge continues)
 }
 
+// newPurgeResult — v0.10.2628 (operator-reported: the Danger zone answered
+// "Cannot read properties of null (reading 'length')"). TablesPurged starts as
+// an EMPTY list, never nil: when no table truncates (every one failed or was
+// absent) a nil slice went out as JSON `null`, the UI threw on `.length` and
+// the per-table errors were never shown.
+func newPurgeResult() PurgeResult { return PurgeResult{TablesPurged: []string{}} }
+
 // telemetryPurgeTables is the EXPLICIT allowlist of observability-DATA tables
 // the "factory reset" empties. Fail-safe by construction: ONLY these are
 // touched, so any table NOT listed — config, users, audit_log, alert rules,
@@ -161,7 +168,7 @@ var configPreserveTables = []string{
 // max_partition_size_to_drop = 0) so a huge spans table truncates regardless of
 // accumulated size — same guard dropCombinedMV uses.
 func (s *Store) PurgeTelemetry(ctx context.Context) (PurgeResult, error) {
-	res := PurgeResult{}
+	res := newPurgeResult()
 	for _, t := range telemetryPurgeTables {
 		// op_group MV is disabled when the spans table lacks op_group (external
 		// Distributed, cluster_name unset) — it doesn't exist, nothing to purge.
