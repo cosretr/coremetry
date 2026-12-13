@@ -478,6 +478,11 @@ func resolveEntityTool(d Deps) mcp.Tool {
 			case len(cands) > 1:
 				res["hint"] = "Birden çok aday: cluster + namespace + tür ile listele ve hangisini kastettiğini sor; hepsinde birden pahalı arama yapma."
 			}
+			// Oracle operasyon adı şeklindeki metin katalogda kesin çözülmediyse
+			// aynı çözümleyiciye sor (oracle_op_fallback.go).
+			if _, ok := res["resolved"]; !ok {
+				applyOracleOpFallback(ctx, d.OracleOps, res, text, len(cands) == 0)
+			}
 			return res, nil
 		},
 	}

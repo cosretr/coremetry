@@ -354,10 +354,16 @@ func resolveBusinessCodeTool(d Deps) mcp.Tool {
 			if cands == nil {
 				cands = []BizCandidate{}
 			}
-			return map[string]any{
+			out := map[string]any{
 				"query": a.Text, "ambiguous": ambiguous, "options": options,
 				"candidates": cands, "reasons": append(reasons, why...),
-			}, nil
+			}
+			// Oracle operasyon adı span'lerde yok; kod/operasyon/endpoint
+			// eksenleri boşsa aynı çözümleyiciye sor (oracle_op_fallback.go).
+			if len(cands) == 0 {
+				applyOracleOpFallback(ctx, d.OracleOps, out, a.Text, true)
+			}
+			return out, nil
 		},
 	}
 }
