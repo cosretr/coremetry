@@ -5,7 +5,7 @@ import {
   passDeltas, pickDefaultProfile, pickDefaultRunId, progressPct, progressText, routingHint, runElapsedMs,
   runStatusView, runToolsetView, selectionCaseCount, toggleSurface, toolsetLabel, withEvalParams,
   agentMetaLine, caseBadgeLabel, candidateSentence, dailyEvalView, fmtAvg1, fmtTokensK, tierLabel, trailRows,
-  dailyPathView, pathPct, pathScoreView, toolCellText, caseTierRoute,
+  dailyPathView, pathPct, pathScoreView, toolCellText, caseTierRoute, runPassText,
 } from './aiEval';
 import type { EvalAgentTrail, EvalCaseResult, EvalCompare, EvalRunSummary, EvalsetCatalogSurface } from '@/lib/types';
 
@@ -462,5 +462,29 @@ describe('caseTierRoute — "Kademe · rota" sütunu', () => {
   it('çok turlu: tekil değerler sırayla', () => {
     expect(caseTierRoute({ turns: [{ tier: 'guided', route: 'service_health' }, { tier: 'loop', route: 'loop_first' },
       { tier: 'guided', route: 'service_health' }] })).toBe('guided · service_health → loop · loop_first');
+  });
+});
+
+// Operatör 2026-12-13 — konuşma kipi vakaları toplamdan ayrı yazılır: gece
+// koşusunda tek yüzey onlarca vaka düşürüp diğer yüzeylerdeki gerilemeyi
+// "geçen / toplam"da görünmez kılıyordu.
+describe('runPassText', () => {
+  const surf = (surface: string, cases: number, pass: number) =>
+    ({ surface, cases, pass, fail: cases - pass, skipped: 0, unknownEntities: null, avgLatencyMs: 0 }) as EvalRunSummary['bySurface'][number];
+  const run = (pass: number, total: number, bySurface: EvalRunSummary['bySurface']) => ({ pass, total, bySurface });
+
+  it('konuşma vakaları ayrı yazılır; kalan yüzeyler kendi toplamıyla', () => {
+    expect(runPassText(run(169, 231, [surf('ChatDetail', 64, 58), surf('ChatConversation', 40, 4), surf('ChatLoop', 127, 107)])))
+      .toBe('165 / 191 · konuşma 4 / 40');
+  });
+  it('konuşma vakası olmayan koşu: tek sayı (eski metin)', () => {
+    expect(runPassText(run(146, 164, [surf('ChatDetail', 64, 58), surf('ChatLoop', 100, 88)]))).toBe('146 / 164');
+    expect(runPassText(run(3, 5, []))).toBe('3 / 5');
+  });
+  it('yalnız konuşma koşusu: tek sayı (ayıracak başka yüzey yok)', () => {
+    expect(runPassText(run(4, 40, [surf('ChatConversation', 40, 4)]))).toBe('4 / 40');
+  });
+  it('sıfır vakalı konuşma satırı ayrım açmaz', () => {
+    expect(runPassText(run(10, 12, [surf('ChatDetail', 12, 10), surf('ChatConversation', 0, 0)]))).toBe('10 / 12');
   });
 });

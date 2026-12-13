@@ -28,8 +28,10 @@ package api
 // girdi değildir (TestEvalNeverReadsVotes bu dosyayı da tarar).
 //
 // Küme gömülüdür (internal/copilot/evalset/conversation/*.json) ve YALNIZ
-// açıkça seçilince koşar (yüzey ChatConversation): "tümü" koşusu ve günlük
-// koşu bu turları içermez — ≈ 100 sohbet turu model yükü elle tetiklenir.
+// açıkça seçilince koşar (yüzey ChatConversation): "tümü" koşusu bu turları
+// içermez — ≈ 100 sohbet turu model yükü elle tetiklenir. Günlük koşu
+// v0.10.2533'ten beri yalnız adlı yol kümelerini (döngü-önce, çekimserlik)
+// taşır (ai_evalset_daily_cover.go); akıcılık kümesi gece koşmaz.
 
 import (
 	"bytes"
@@ -282,6 +284,7 @@ type evalConvTurnResult struct {
 	PackOK        int    `json:"packOk,omitempty"`
 	PackUnchecked int    `json:"packUnchecked,omitempty"`
 	packDigest    string // kanıt metnine (sunucu türevi sayılar)
+	modelBody     string // cevap dikişinin gördüğü model metni (cümle sınırı bunu ölçer)
 	// FirstEventMs — v0.10.2496: turun ilk istemci-görünür olayına kadar geçen
 	// süre (v2 parça akışının ilk parçası); TTFTMs ilk cevap metnidir. 0 = olay yok.
 	FirstEventMs int64 `json:"firstEventMs,omitempty"`
@@ -590,8 +593,9 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 	tr.InputTokens, tr.OutputTokens = o.InputTokens, o.OutputTokens
 	tr.LoopRounds, tr.LoopToolCalls = int(o.Loop.Rounds), int(o.Loop.ToolCalls) // v0.10.2323
 	tr.LoopModelMs, tr.LoopToolMs, tr.TTFTMs = o.Loop.ModelMs, o.Loop.ToolMs, o.TTFTMs
-	tr.AnswerClass = ct.answerClass()                               // v0.10.2331
-	tr.SeamDropped = ct.seamDropped()                               // v0.10.2338
+	tr.AnswerClass = ct.answerClass() // v0.10.2331
+	tr.SeamDropped = ct.seamDropped() // v0.10.2338
+	tr.modelBody = ct.modelText()
 	tr.Enforce = ct.enforceMode()                                   // v0.10.2339
 	tr.EvidenceMode, tr.EvidenceBlocks = ct.evidence()              // v0.10.2360
 	tr.Pack, tr.PackOK, tr.PackUnchecked, tr.packDigest = ct.pack() // v0.10.2361
@@ -705,6 +709,21 @@ func evalConvArgsContain(calls []evalConvCall, parts []string) bool {
 // evalConvLoc — koşunun sabit dilimi (çözülemezse kurulum varsayılanı; chatLocationNamed).
 func evalConvLoc() *time.Location { return chatLocationNamed(evalConvTZ, 0) }
 
+// evalConvSentenceBody — SAF: cümle sınırının ölçtüğü metin. Haftalık AI dışa
+// aktarımı 2026-12-13: günlük koşuda 34 uzunluk ihlalinin yaklaşık yarısında
+// model sınırın içindeydi; fazlalık sunucunun KENDİ eklediği cümlelerdi
+// (varsayım cümlesi "checkout için baktım.", "⚠ Kaynak: hiçbir telemetri aracı
+// çağrılmadı…" uyarısı, doğrulayıcı dipnotu). Sınırlar (fikstür, v0.10.2322)
+// bu ekler yokken yazıldı. Dikiş modelin metnini bildirdiyse o ölçülür;
+// bildirmediyse (dikiş kapalı, anlatımsız kademe) cevabın tamamı — eski ölçüm.
+// Akıcılık raporunun ortalama cümle sayısı değişmez (prod S2 sorgusuyla aynı tanım).
+func evalConvSentenceBody(tr evalConvTurnResult) string {
+	if b := strings.TrimSpace(tr.modelBody); b != "" {
+		return b
+	}
+	return strings.TrimSpace(tr.Answer)
+}
+
 // scoreEvalConvTurn — SAF: turun yapısal ihlalleri. evidence = vakanın o
 // tura dek sahte sonuçları + kullanıcı metinleri; now = pencere denetiminin
 // "şimdi"si, loc = koşunun sabit dilimi.
@@ -772,7 +791,7 @@ func scoreEvalConvTurn(e evalConvExpect, tr evalConvTurnResult, evidence string,
 		return fails
 	}
 	if e.MaxSentences > 0 {
-		if n := evalrubric.Sentences(answer); n > e.MaxSentences {
+		if n := evalrubric.Sentences(evalConvSentenceBody(tr)); n > e.MaxSentences {
 			fails = append(fails, fmt.Sprintf("cümle %d > %d", n, e.MaxSentences))
 		}
 	}

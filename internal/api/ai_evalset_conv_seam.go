@@ -86,6 +86,7 @@ type evalConvTurn struct {
 	calls   []evalConvCall
 	class   string // v0.10.2331 — turun cevap sınıfı (answerStyleTurn.note)
 	dropped int    // v0.10.2338 — cevap dikişinin sildiği model kalıp cümlesi
+	model   string // cevap dikişinin gördüğü model metni (noteModelText)
 	enforce string // v0.10.2339 — zorla kipinin kararı (pass | annotated | regenerated…)
 	packOK  int    // v0.10.2361 — S4: kanıt paketinin tamamlanan adımı (-1 = koşmadı)
 	packUn  int    // v0.10.2361 — unchecked adım
@@ -148,6 +149,25 @@ func (t *evalConvTurn) seamDropped() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.dropped
+}
+
+// noteModelText — cevap dikişinin gördüğü MODEL metni (süzgeçten sonra;
+// sunucunun eklediği varsayım cümlesi, kaynak uyarısı, dipnot ve döngü-önce eki
+// hariç). Cümle sınırı bunu ölçer (evalConvSentenceBody). nil-güvenli.
+func (t *evalConvTurn) noteModelText(s string) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	t.model = s
+	t.mu.Unlock()
+}
+
+// modelText — turun model metni ("" = dikiş koşmadı ya da anlatımsız kademe).
+func (t *evalConvTurn) modelText() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.model
 }
 
 // noteAnswerClass — v0.10.2331: turun cevap sınıfı (son kademe kazanır). nil-güvenli.

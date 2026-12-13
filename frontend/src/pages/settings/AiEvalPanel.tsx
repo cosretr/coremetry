@@ -43,7 +43,7 @@ import { FlashBox, humanize } from './shared';
 import {
   activeRun, agentMetaLine, dailyEvalView, dailyPathView, pathPct, pathScoreView, toolCellText, caseBadgeLabel, caseReason, caseTierRoute, compareCandidates, compareGroups, compareSummary, evalHref, expectLines, failingCases,
   fmtAvg1, fmtDec2, fmtRunTime, fmtSec1, fmtSignedInt, fmtTokensK, isFinished, passDeltas, pickDefaultProfile, pickDefaultRunId,
-  progressPct, progressText, routingHint, RUN_STATUS_VIEW, runStatusView, runToolsetView, selectionCaseCount, toggleSurface, toolsetLabel,
+  progressPct, progressText, routingHint, RUN_STATUS_VIEW, runPassText, runStatusView, runToolsetView, selectionCaseCount, toggleSurface, toolsetLabel,
   trailRows, withEvalParams,
 } from './aiEval';
 
@@ -81,7 +81,7 @@ const RUN_COLS: ColumnDef<RunRow>[] = [
   { id: 'version', label: 'Sürüm', sortValue: r => r.appVersion, naturalDir: 'asc', mono: true, width: 120 },
   { id: 'model',   label: 'Model', sortValue: r => r.model, naturalDir: 'asc', mono: true, width: 180, flex: true },
   { id: 'status',  label: 'Durum', sortValue: r => r.status, naturalDir: 'asc', width: 140, tone: r => runStatusView(r.status).tone },
-  { id: 'pass',    label: 'Geçti', sortValue: r => r.pass, numeric: true, width: 100 },
+  { id: 'pass',    label: 'Geçti', sortValue: r => r.pass, numeric: true, width: 210 },
   { id: 'delta',   label: 'Fark',  sortValue: r => r.delta, numeric: true, width: 80,
     tone: r => (r.delta === null ? undefined : r.delta < 0 ? 'err' : r.delta > 0 ? 'muted' : undefined) },
   // v0.10.1311 — serbest döngü yüzeylerinin araç seti (full ↔ simple kıyası); sonda —
@@ -294,7 +294,7 @@ export function AiEvalPanel() {
       case 'version': return r.appVersion ? <span title={`prompt ${r.promptVersion || '—'}`}>{r.appVersion}</span> : undefined;
       case 'model': return shown(r.model);
       case 'status': { const view = runStatusView(r.status); return <><span className={view.dot} aria-hidden="true" />{view.label}</>; }
-      case 'pass': return `${r.pass} / ${r.total}`;
+      case 'pass': return runPassText(r);
       case 'delta': return r.delta === null ? undefined : fmtSignedInt(r.delta);
       case 'toolset': { const v = runToolsetView(r); return v.text ? <span title={v.title}>{v.text}</span> : undefined; }
       case 'loopFirst': {
@@ -545,7 +545,7 @@ export function AiEvalPanel() {
           <option value="">— seç —</option>
           {candidates.map(r => (
             <option key={r.id} value={r.id}>
-              {`${fmtRunTime(r.startedAt)} · ${r.appVersion || '—'} · ${r.model || '—'}${toolsetLabel(r.toolset) ? ` · ${toolsetLabel(r.toolset)}` : ''} · ${r.pass} / ${r.total}`}
+              {`${fmtRunTime(r.startedAt)} · ${r.appVersion || '—'} · ${r.model || '—'}${toolsetLabel(r.toolset) ? ` · ${toolsetLabel(r.toolset)}` : ''} · ${runPassText(r)}`}
             </option>
           ))}
         </SelectField>
@@ -729,7 +729,7 @@ function cmpHint(run: EvalRunSummary | null, candidateCount: number): string | u
 
 /** Bölüm başlığının sağ ucu: zaman · durum · geçen · rubrik ortalaması. */
 function runMeta(r: EvalRunSummary): string {
-  const parts = [fmtRunTime(r.startedAt), runStatusView(r.status).label, `${r.pass} / ${r.total} geçti`];
+  const parts = [fmtRunTime(r.startedAt), runStatusView(r.status).label, `${runPassText(r)} geçti`];
   const ts = runToolsetView(r).text; // v0.10.1311
   if (ts) parts.push(`araç seti ${ts}`);
   if (r.rubricMean > 0) parts.push(`rubrik ${fmtDec2(r.rubricMean)}`);

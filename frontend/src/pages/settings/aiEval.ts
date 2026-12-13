@@ -172,6 +172,20 @@ export function passDeltas(runs: readonly EvalRunSummary[]): Record<string, numb
   return out;
 }
 
+/** Konuşma kipi yüzeyi (çok turlu üslup ölçümü; ai_evalset_conversation.go). */
+export const CONVERSATION_SURFACE = 'ChatConversation';
+
+/** Koşunun "geçen / toplam" metni. Konuşma kipi vakaları AYRI yazılır
+ *  (operatör 2026-12-13): gece koşusunda bu tek yüzey onlarca vaka düşürüp
+ *  diğer yüzeylerdeki gerilemeyi toplamda görünmez kılıyordu (169 / 231'in 36
+ *  düşeni konuşma). Koşuda konuşma vakası yoksa ya da koşu yalnız konuşma
+ *  ise tek sayı — eski metin aynen. Sıralama ve "Fark" toplam üzerinden kalır. */
+export function runPassText(r: Pick<EvalRunSummary, 'pass' | 'total' | 'bySurface'>): string {
+  const conv = (r.bySurface ?? []).find(s => s.surface === CONVERSATION_SURFACE);
+  if (!conv || conv.cases <= 0 || conv.cases >= r.total) return `${r.pass} / ${r.total}`;
+  return `${r.pass - conv.pass} / ${r.total - conv.cases} · konuşma ${conv.pass} / ${conv.cases}`;
+}
+
 /** v0.10.940 — koşu durumunun görünümü (tablo standardı T9: nokta + metin,
  *  renk yalnız SAPMADA). done / running / cancelled nötr — biri beklenen
  *  son, biri işleyen iş, biri operatörün kendi eylemi. failed kırmızı,

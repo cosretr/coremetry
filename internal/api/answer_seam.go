@@ -317,6 +317,7 @@ func (g *answerSeam) answer(payload any) any {
 			}
 		}
 	}
+	t.conv.noteModelText(model) // değerlendirme: cümle sınırı modelin kendi metnini ölçer
 	if g.links && model != "" { // v0.10.2533 — dilim 6: uygulama içi linkler
 		text = g.checkLinks(text, model, m)
 	}
