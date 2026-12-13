@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -44,6 +45,9 @@ const (
 	opPrefetchToolID  = "cosre-operation-prefetch"
 	opPrefetchTool    = "operation_prefetch"
 	opPrefetchTimeout = 15 * time.Second
+	// opPrefetchParallel — ön-getirme okumalarının (RED çifti + trace aramaları)
+	// eşzamanlılık tavanı; kod başına iki arama olduğu için sınırsız bırakılmaz.
+	opPrefetchParallel = 4
 	// v0.10.1331 — ACM/Oracle operasyonunda Exceptions grupları (chat_exception_groups.go):
 	// ayrı adım çipi + operatör onaylı 24 sa geriye bakış (Oracle grubu durgun akış).
 	opExceptionsTool     = "operation_exceptions"
@@ -732,6 +736,26 @@ func mergeErrorsFirst(sets [][]chstore.TraceRow, limit int) []chstore.TraceRow {
 // ön-getirmeden (endpoint anması → yol-yalnız → dış-yol sondası) geçirir.
 var opCatalogSeam func(ctx context.Context, toks []string, limit int) ([]chstore.CatalogOperation, error)
 
+// opParallel — işleri en çok limit eşzamanlılıkla koşar; hepsi bitince döner
+// (limit < 1 → 1). Her iş kendi sonucunu kendi yuvasına yazar: sıra çağıranda.
+func opParallel(limit int, jobs ...func()) {
+	if limit < 1 {
+		limit = 1
+	}
+	sem := make(chan struct{}, limit)
+	var wg sync.WaitGroup
+	for _, job := range jobs {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			job()
+		}()
+	}
+	wg.Wait()
+}
+
 // opCatalogCandidates — katalog adayları (dikiş kuruluysa ondan).
 func (s *Server) opCatalogCandidates(ctx context.Context, toks []string, limit int) ([]chstore.CatalogOperation, error) {
 	if opCatalogSeam != nil {
@@ -858,30 +882,49 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	if len(t.Services) == 1 {
 		svc = t.Services[0]
 	}
+	// v0.10.2628 — RED çifti ve trace aramaları SIRAYLA koşuyordu: prod'da adım
+	// 13,8–14,8 sn sürüyor, 15 sn'lik ortak bütçe (opPrefetchTimeout) bitince
+	// ardındaki operation_exceptions / trace_drill / trace_drill_logs 0–1 sn'de
+	// zaman aşımına düşüyordu (export 2026-12-11, iki tur). Okumalar bağımsız:
+	// sınırlı eşzamanlılıkla koşar, sonuçlar eski sırayla birleşir.
+	var jobs []func()
 	switch {
 	case t.HasSpan:
-		p.Current, _ = s.store.SpanOperationRED(pctx, svc, t.Name, from, to)
-		p.Previous, _ = s.store.SpanOperationRED(pctx, svc, t.Name, prevFrom, from)
+		jobs = append(jobs,
+			func() { p.Current, _ = s.store.SpanOperationRED(pctx, svc, t.Name, from, to) },
+			func() { p.Previous, _ = s.store.SpanOperationRED(pctx, svc, t.Name, prevFrom, from) })
 	case t.HasRoute: // v0.10.1343 — yalnız http_route: spanmetrics_1m
-		p.Current, _ = s.store.RouteRED(pctx, svc, t.Route, from, to)
-		p.Previous, _ = s.store.RouteRED(pctx, svc, t.Route, prevFrom, from)
+		jobs = append(jobs,
+			func() { p.Current, _ = s.store.RouteRED(pctx, svc, t.Route, from, to) },
+			func() { p.Previous, _ = s.store.RouteRED(pctx, svc, t.Route, prevFrom, from) })
 	case len(t.Codes) > 0:
-		p.Current, _ = s.store.FunctionCodeRED(pctx, t.Codes, from, to)
-		p.Previous, _ = s.store.FunctionCodeRED(pctx, t.Codes, prevFrom, from)
+		jobs = append(jobs,
+			func() { p.Current, _ = s.store.FunctionCodeRED(pctx, t.Codes, from, to) },
+			func() { p.Previous, _ = s.store.FunctionCodeRED(pctx, t.Codes, prevFrom, from) })
 	}
 	filters := opTraceFilterSets(t, search, sc.SpanKey) // v0.10.1388 — topoloji demeti de aynı süzgeçleri kullanır
 	tFrom := opTraceFrom(from, to, t.traceMaxS)         // v0.10.2137 — v2: ham span ≤24 sa; v1 from
 	if tFrom.After(from) {
 		p.traceFrom = tFrom
 	}
+	found := make([][]chstore.TraceRow, 2*len(filters)) // önce hatalılar, sonra hepsi; süzgeç sırasıyla
+	okSet := make([]bool, len(found))
+	for k, errorsOnly := range []bool{true, false} {
+		for j, fx := range filters {
+			jobs = append(jobs, func() {
+				f := traceSearchFilter(svc, "", search, false, tFrom, to)
+				f.Filters, f.HasError, f.Limit = fx, errorsOnly, opTraceLimit
+				if rows, _, _, terr := s.store.GetTraces(pctx, f); terr == nil {
+					found[k*len(filters)+j], okSet[k*len(filters)+j] = rows, true
+				}
+			})
+		}
+	}
+	opParallel(opPrefetchParallel, jobs...)
 	var sets [][]chstore.TraceRow
-	for _, errorsOnly := range []bool{true, false} { // önce hatalılar
-		for _, fx := range filters {
-			f := traceSearchFilter(svc, "", search, false, tFrom, to)
-			f.Filters, f.HasError, f.Limit = fx, errorsOnly, opTraceLimit
-			if rows, _, _, terr := s.store.GetTraces(pctx, f); terr == nil {
-				sets = append(sets, rows)
-			}
+	for i, rows := range found {
+		if okSet[i] {
+			sets = append(sets, rows)
 		}
 	}
 	ids := []string{}
