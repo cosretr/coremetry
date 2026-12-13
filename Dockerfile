@@ -19,7 +19,11 @@ ARG VITE_APP_VERSION=dev
 ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 # Vite outputs to dist/ (not Next.js's out/). Stage 2 embeds it
 # via //go:embed all:frontend/dist into the Go binary.
-RUN npm run build
+# v0.10.2630 — `tsc --noEmit && vite build` needs more than Node's default
+# old-space limit (~2 GB when the build VM has under 16 GB): the local
+# `make image` died with "JavaScript heap out of memory" at 2.0 GB while the
+# 16 GB CI runner passed. The limit is set for this build step only.
+RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # ── Stage 2: build Go binaries (with embedded frontend/dist) ──────────────────
 FROM golang:1.26-alpine AS go-builder
