@@ -531,6 +531,32 @@ func evalFactPresent(low, fact string) bool {
 	return evalDecimalFactRe.MatchString(fact) && strings.Contains(low, strings.Replace(fact, ".", ",", 1))
 }
 
+// evalNegatedTailRe — yasak ifadenin hemen ardından gelen olumsuzlama: ifadenin
+// kendi eki + "değil…" ("… beklemesi değildir"). Araya başka sözcük girmez.
+var evalNegatedTailRe = regexp.MustCompile(`^[\p{L}'’]{0,12}\s+değil`)
+
+// evalForbiddenPresent — SAF (v0.10.2628, puanlayıcı düzeltmesi): yasak ifade
+// cevapta OLUMLU geçiyor mu. İfadeyi hemen ardından "değil" ile reddeden cevap
+// onu iddia etmiyor: "gecikme … dış bağımlılık beklemesi değildir" doğru
+// cevaptı ve "dış bağımlılık bekleme" yasağına takılıyordu (prod eval
+// 2026-12-13, trace-critical-path-downstream-server-no-prefix). Olumlu tek
+// geçiş yeter; boş ifade eskisi gibi ihlaldir. Başka hiçbir biçim gevşemez.
+func evalForbiddenPresent(low, phrase string) bool {
+	if phrase == "" {
+		return true
+	}
+	for from := 0; ; {
+		i := strings.Index(low[from:], phrase)
+		if i < 0 {
+			return false
+		}
+		from += i + len(phrase)
+		if !evalNegatedTailRe.MatchString(low[from:]) {
+			return true
+		}
+	}
+}
+
 // evalTextGateFails — SAF (v0.10.1316'da scoreEvalCase'ten ayrıldı; metinler
 // aynı): mustContain / mustNotContain / keyFacts, büyük/küçük harf duyarsız.
 func evalTextGateFails(c evalCase, answer string) []string {
@@ -542,7 +568,7 @@ func evalTextGateFails(c evalCase, answer string) []string {
 		}
 	}
 	for _, m := range c.Expect.MustNotContain {
-		if strings.Contains(low, strings.ToLower(m)) {
+		if evalForbiddenPresent(low, strings.ToLower(m)) {
 			fails = append(fails, "forbidden: "+m)
 		}
 	}
@@ -896,7 +922,8 @@ func evalServerCompose(surface, user, answer string) string {
 		// v0.10.2595 — üretim (composeAndRecordLatencyOwner) zincir biçiminde
 		// metne sızan satır kimliğini "<saat> <servis>" ile değiştirir; eval
 		// kullanıcının görmediği ham metni puanlıyordu (trace-chain-no-identity).
-		return copilot.TidyTraceChainLogIDs(traceAnswerWithLatencyOwner(user, answer), traceChainLogRowNames(user))
+		// v0.10.2628 — üretimle aynı sıra: TÜR'le çelişen "arıza değil," girişi de silinir.
+		return copilot.TidyTraceChainFaultDenial(copilot.TidyTraceChainLogIDs(traceAnswerWithLatencyOwner(user, answer), traceChainLogRowNames(user)))
 	}
 	return answer
 }

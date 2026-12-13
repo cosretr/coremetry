@@ -148,6 +148,7 @@ func (s *Server) composeAndRecordLatencyOwner(ctx context.Context, evidence, ans
 		out = tidyTraceSectionsAnswer(out)
 	} else if traceExplainChainOn() { // v0.10.2523 — metne sızan satır kimliği
 		out = copilot.TidyTraceChainLogIDs(out, traceChainLogRowNames(evidence))
+		out = copilot.TidyTraceChainFaultDenial(out) // v0.10.2628 — TÜR'le çelişen "arıza değil," girişi
 	}
 	return out
 }

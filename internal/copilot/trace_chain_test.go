@@ -201,3 +201,33 @@ func TestTidyTraceChainLogIDs(t *testing.T) {
 		}
 	}
 }
+
+// v0.10.2628 — TÜR'le çelişen "arıza değil," girişi (v0.10.2519'un istem
+// kuralına rağmen prod eval'de geri geldi): yalnız Business hata / Başarılı
+// dışındaki TÜR'de ve yalnız virgüllü kalıpta silinir.
+func TestTidyTraceChainFaultDenial(t *testing.T) {
+	for _, c := range []struct{ name, in, want string }{
+		{"bağımlılık hatası: giriş silinir",
+			"Bağımlılık hatası\nKARAR: İstek 210 ms içinde HTTP 200 ile bitti.\n\nBu bir arıza değil, bağımlılık hatasıdır: notify-api ayakta.",
+			"Bağımlılık hatası\nKARAR: İstek 210 ms içinde HTTP 200 ile bitti.\n\nBu bir bağımlılık hatasıdır: notify-api ayakta."},
+		{"çift bir",
+			"Zaman aşımı\nKARAR: Bu bir arıza değil, bir zaman aşımıdır.",
+			"Zaman aşımı\nKARAR: Bu bir zaman aşımıdır."},
+		{"Business hata: izinli, aynen",
+			"Business hata\nKARAR: Bu bir arıza değil, business hata: girdi iş kuralına takıldı.",
+			"Business hata\nKARAR: Bu bir arıza değil, business hata: girdi iş kuralına takıldı."},
+		{"Başarılı: izinli, aynen",
+			"Başarılı\nKARAR: Bu bir arıza değil, istek başarıyla bitti.",
+			"Başarılı\nKARAR: Bu bir arıza değil, istek başarıyla bitti."},
+		{"virgülsüz yazım: aynen",
+			"Bağımlılık hatası\nKARAR: Bu bir arıza değil. Bağımlılık hatasıdır.",
+			"Bağımlılık hatası\nKARAR: Bu bir arıza değil. Bağımlılık hatasıdır."},
+		{"TÜR'süz metin: aynen",
+			"KARAR: Bu bir arıza değil, bağımlılık hatasıdır.",
+			"KARAR: Bu bir arıza değil, bağımlılık hatasıdır."},
+	} {
+		if got := TidyTraceChainFaultDenial(c.in); got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
+		}
+	}
+}

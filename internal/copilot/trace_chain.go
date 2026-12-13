@@ -194,6 +194,28 @@ func TidyTraceChainLogIDs(answer string, rows map[string]string) string {
 	return strings.Join(lines, "\n")
 }
 
+// tcFaultDenialRe — "arıza değil, [bir ]" girişi: istemdeki Business hata
+// örneğinin ("Bu bir arıza değil, business hata: …") kalıbı.
+var tcFaultDenialRe = regexp.MustCompile(`(?i)\barıza değil,[ \t]+(?:bir[ \t]+)?`)
+
+// traceChainFaultDenialOK — "arıza değil" diyebilen TÜR'ler (istem, 2. paragraf kuralı).
+var traceChainFaultDenialOK = []string{"Business hata", "Başarılı"}
+
+// TidyTraceChainFaultDenial — SAF (v0.10.2628). v0.10.2519'da operatörün
+// bildirdiği "arıza değil, bağımlılık hatası" çelişkisi istem kuralıyla
+// kapatılmıştı; prod küçük modeli örnekteki kalıbı ara sıra başka TÜR'e de
+// taşıyor (prod eval trace-chain-root-ok-child-failed). TÜR Business hata /
+// Başarılı DEĞİLSE çelişkili giriş silinir: "Bu bir arıza değil, bağımlılık
+// hatasıdır" → "Bu bir bağımlılık hatasıdır". Yalnız virgüllü kalıp; başka
+// yazım, TÜR'süz metin ve izinli TÜR aynen.
+func TidyTraceChainFaultDenial(answer string) string {
+	label := ParseTraceChain(answer).Label
+	if label == "" || containsString(traceChainFaultDenialOK, label) || !tcFaultDenialRe.MatchString(answer) {
+		return answer
+	}
+	return tcFaultDenialRe.ReplaceAllString(answer, "")
+}
+
 var (
 	tcMultiSpaceRe = regexp.MustCompile(`[ \t]{2,}`)
 	tcSpacePunctRe = regexp.MustCompile(`[ \t]+([,.;:)])`)
