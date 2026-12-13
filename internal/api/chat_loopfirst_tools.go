@@ -368,11 +368,28 @@ var lfForwardKinds = map[string]bool{
 // gerçek kimlik yeniden yayında atanır (lfReplay). Araçlar eşzamanlı
 // koşabildiği için olaylar akışa doğrudan yazılmaz: adım sayacı ve blok
 // sıralayıcısı tek gorutinindir.
+//
+// v0.10.2628 — alt adımın SÜRESİ de kaydedilir: olaylar araç bittikten sonra
+// art arda yeniden yayınlandığı için alışveriş kaydı (noteStepResult) her alt
+// adımı 0 ms ölçüyordu; 24 saatlik pencerede 20 sn'ye dayanan service_health
+// çağrısında hangi okumanın yavaş olduğu görünmüyordu (prod eval 2026-12-13,
+// "geçen salı" / "3 gün önce" vakaları). Süre = adım çipi ile kanıtı arasında
+// geçen gerçek zaman (guided yolun ölçümüyle aynı tanım), step-result'ın
+// durationMs alanında gider; demet alanı kendisi yazdıysa dokunulmaz.
 type lfRecorder struct {
 	n      int
 	events []lfEvent
 	text   string
 	links  []guidedAnswerLink
+	at     map[int]time.Time
+	now    func() time.Time // test dikişi; nil → time.Now
+}
+
+func (r *lfRecorder) clock() time.Time {
+	if r.now != nil {
+		return r.now()
+	}
+	return time.Now()
 }
 
 func (r *lfRecorder) emit(kind string, v any) {
@@ -384,10 +401,25 @@ func (r *lfRecorder) emit(kind string, v any) {
 			r.links, _ = m["links"].([]guidedAnswerLink)
 		}
 	case lfForwardKinds[kind]:
-		if kind == "step" {
+		m, isMap := v.(map[string]any)
+		switch {
+		case kind == "step":
 			r.n++
-			if m, ok := v.(map[string]any); ok {
+			if isMap {
 				m["i"] = r.n
+			}
+			if r.at == nil {
+				r.at = map[int]time.Time{}
+			}
+			r.at[r.n] = r.clock()
+		case kind == "step-result" && isMap:
+			// bağlam çipi okuma değildir: süre yazılmaz (emitGuidedContextStep).
+			if _, has := m["durationMs"]; !has && m["context"] != true {
+				if i, ok := eventInt(m["i"]); ok {
+					if t0, ok := r.at[i]; ok {
+						m["durationMs"] = int(r.clock().Sub(t0).Milliseconds())
+					}
+				}
 			}
 		}
 		r.events = append(r.events, lfEvent{kind, v})

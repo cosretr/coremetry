@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -28,6 +29,10 @@ import (
 // lfParityChain — turun gerçek emit zinciri (copilotChatWith sırası: adım
 // sayacı → arşiv yakalaması → blok sıralayıcısı). Sayaç 3'ten başlar: yerel
 // kimlik (1, 2…) ile gerçek kimlik (4, 5…) ayrışır, çeviri sınanır.
+// lfParityDurationRe — step-result yükünün ÜST düzeyindeki ölçülen süre alanı
+// (sıralı JSON anahtarı: bytes'tan hemen sonra); kanıtın kendi durationMs'i değil.
+var lfParityDurationRe = regexp.MustCompile(`^(step-result \{(?:"bytes":\d+,)?)"durationMs":\d+,`)
+
 func lfParityChain() (emit func(string, any), lines *[]string, archive *turnBlockCapture) {
 	lines, archive = &[]string{}, &turnBlockCapture{}
 	var seq blocks.Sequencer
@@ -112,6 +117,12 @@ func TestLoopFirstReplayMatchesGuidedEmission(t *testing.T) {
 
 			if len(*gLines) == 0 {
 				t.Fatal("guided zinciri olay üretmedi (test girdisi boş)")
+			}
+			// v0.10.2628 — yeniden yayın kanıta ölçülen alt adım süresini ekler
+			// (guided yol süreyi olayların zamanından ölçer; yeniden yayında
+			// olaylar art arda geldiği için süre yükte taşınır). Geri kalan bayt aynı.
+			for i, ln := range *lLines {
+				(*lLines)[i] = lfParityDurationRe.ReplaceAllString(ln, "$1")
 			}
 			if !reflect.DeepEqual(*gLines, *lLines) {
 				t.Errorf("akış farklı\nguided: %v\ndöngü:  %v", *gLines, *lLines)
