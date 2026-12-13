@@ -302,6 +302,18 @@ func skillExtrasIn(skill string, by map[string]copilot.ToolSpec) []string {
 // uzman araç (2026-12-13).
 const skillWindowMin = 3
 
+// İkincil skill'ler (v0.10.2629): sunucu birden çok skill seçtiğinde yalnız
+// odağın uzman araçları açılıyordu; ikinci skill'in en öncelikli aracı için
+// model yine load_skill turu harcıyordu (30 günlük kayıt: uzman araç için 38
+// yüklemenin 20'si bugünkü seçimle de ilk turda yoktu; en sık örnek endpoint
+// sayfasının hazır sorusu — odak traces, istenen get_operation_health health'te).
+// Odak dışındaki ilk skillSecondaryMax etkin skill, öncelik sırasıyla en çok
+// skillSecondaryExtras uzman aracını pencereye katar; kalan yer odağındır.
+const (
+	skillSecondaryExtras = 2
+	skillSecondaryMax    = 3
+)
+
 // offer — turun listesi (SAF hesap; `shown` yan çıktısı pencere ilerlemesi
 // içindir). Sıra evrenin sırasıdır; araç eklenmez.
 //
@@ -309,7 +321,8 @@ const skillWindowMin = 3
 // araçlar: load_skill, read_stored_result, onaylı araçlar), konuşmada
 // çağrılmış araçlar, bir sonucun adını verdiği uzman araçlar (pinned) ve dış
 // araçlar (dış araç tavana sayılmaz). Kalan yer tavana (24 araç, 24.576 B)
-// kadar odak skill'in uzman araç penceresiyle dolar.
+// kadar önce ikincil etkin skill'lerin en öncelikli uzman araçlarıyla (skill
+// başına 2, en çok 3 skill), sonra odak skill'in uzman araç penceresiyle dolar.
 func (st *skillTurn) offer(src []copilot.ToolSpec, called map[string]bool) []copilot.ToolSpec {
 	by := make(map[string]copilot.ToolSpec, len(src))
 	for _, sp := range src {
@@ -358,6 +371,24 @@ func (st *skillTurn) offer(src []copilot.ToolSpec, called map[string]bool) []cop
 				break // pencere doldu; kalanlar sıradaki pencerede
 			}
 			st.shown++ // sığmayan ilk araç atlanır (pencere takılmaz)
+		}
+	}
+	secondary := 0
+	for _, a := range st.Active {
+		if a == st.Focus || st.Focus == "" {
+			continue
+		}
+		if secondary++; secondary > skillSecondaryMax {
+			break
+		}
+		added := 0
+		for _, n := range skillExtrasIn(a, by) {
+			if added == skillSecondaryExtras {
+				break
+			}
+			if !keep[n] && take(n, false) {
+				added++
+			}
 		}
 	}
 	window()

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/cosrelearn"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
@@ -139,4 +140,54 @@ func TestSkillWindowSurvivesFullCeiling(t *testing.T) {
 			t.Errorf("çağrılmış araç düşmemeli: %s", n)
 		}
 	}
+}
+
+// v0.10.2629 — sunucu birden çok skill seçtiğinde yalnız odağın uzman araçları
+// açılıyordu: endpoint sayfasının hazır sorusunda odak traces, modelin istediği
+// get_operation_health health'teydi ve bir load_skill turuna mal oluyordu.
+// Odak dışındaki etkin skill'ler en öncelikli uzman araçlarını pencereye katar.
+func TestSkillSecondaryActiveSkillsContributeTopExtras(t *testing.T) {
+	universe := skillTestUniverse(t, true)
+	by := map[string]copilot.ToolSpec{}
+	for _, sp := range universe {
+		by[sp.Name] = sp
+	}
+	extrasOf := func(offered []string, skill string) []string {
+		var out []string
+		for _, n := range skillExtrasIn(skill, by) {
+			if containsString(offered, n) {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	st := newSkillTurn(chstore.CosreSkillModeServer, mcptools.SkillTraces, mcptools.SkillHealth)
+	offered := lfSpecNames(st.offer(universe, nil))
+	health := skillExtrasIn(mcptools.SkillHealth, by)
+	if got := extrasOf(offered, mcptools.SkillHealth); !reflect.DeepEqual(got, health[:skillSecondaryExtras]) {
+		t.Errorf("ikincil skill en öncelikli %d uzman aracını katmalı: %v (kayıt sırası %v)", skillSecondaryExtras, got, health)
+	}
+	if !containsString(offered, "get_operation_health") || !containsString(offered, "trace_stats") {
+		t.Errorf("odak traces + ikincil health: iki skill'in de ilk aracı açık olmalı: %v", offered)
+	}
+	if got := extrasOf(offered, mcptools.SkillTraces); len(got) < skillWindowMin+2 {
+		t.Errorf("odak penceresi daralmamalı: %v", got)
+	}
+	// Tek skill: ikincil yok, liste eskisi gibi.
+	solo := lfSpecNames(newSkillTurn(chstore.CosreSkillModeServer, mcptools.SkillTraces).offer(universe, nil))
+	if got := extrasOf(solo, mcptools.SkillHealth); len(got) != 0 {
+		t.Errorf("etkin olmayan skill'in uzman aracı sunulmamalı: %v", got)
+	}
+	// Beş etkin skill: odak dışında en çok skillSecondaryMax skill katkı verir.
+	five := newSkillTurn(chstore.CosreSkillModeServer, mcptools.SkillTraces, mcptools.SkillLogs, mcptools.SkillTopology, mcptools.SkillHealth, mcptools.SkillKnowledge)
+	fo := lfSpecNames(five.offer(universe, nil))
+	if got := extrasOf(fo, mcptools.SkillKnowledge); len(got) != 0 {
+		t.Errorf("dördüncü ikincil skill katkı vermemeli: %v", got)
+	}
+	for _, sk := range []string{mcptools.SkillLogs, mcptools.SkillTopology, mcptools.SkillHealth} {
+		if got := extrasOf(fo, sk); len(got) != skillSecondaryExtras {
+			t.Errorf("%s: %d uzman araç bekleniyordu: %v", sk, skillSecondaryExtras, got)
+		}
+	}
+	skillCheckCeiling(t, "beş etkin skill", five.offer(universe, nil))
 }

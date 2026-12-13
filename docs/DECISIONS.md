@@ -17511,3 +17511,14 @@ DEĞİŞTİ.
   oranı, `load_rounds` ve cevap süresi izlenir; kötüleşirse `skillMode` ayarı ya da tavan geri alınır.
 - `skillMode = off` yolu değişmedi (12 araç, istek baytı aynı).
 
+## 2026-12-13 — CoSRE: ikincil etkin skill'ler de uzman araç açar
+
+"Sırayla bitir, kararlar için önerini yap" (operatör, 2026-12-13). Önceki maddenin devamı: 12 temel araç hep açık
+olduktan sonra kalan 38 `load_skill` yüklemesi uzman araç içindi. Kayıttaki sorular bugünkü seçiciden geçirildi:
+18'inde araç zaten ilk turda sunuluyor, 20'sinde sunulmuyordu. Ortak neden: sunucu birden çok skill seçse de yalnız
+odak (ilk) skill'in uzman araçları açılıyordu.
+
+- Odak dışındaki ilk 3 etkin skill, öncelik sırasıyla en çok 2 uzman aracını pencereye katar; kalan yer odağındır.
+  Tavan aynı (24 araç / 24.576 B). Aynı ölçümde 38 yüklemenin 23'ü ilk turda karşılanıyor.
+- Kalan 15 uzun kuyruk (skill hiç seçilmemiş ya da araç listenin sonunda); `load_skill` bunlar için kalır.
+
