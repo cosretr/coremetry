@@ -56,7 +56,7 @@ func TestServicesMetricOnlyRows(t *testing.T) {
 }
 
 // TestServicesWithMetricOnlyMerge — evren + ek satırlar tavanla; merge'de
-// metrik değerli ek satır metrik grubuna girer, değersiz olan sona.
+// ek satır tek eksende metrik değeriyle sıralanır, değersiz olan 0 sayılır.
 func TestServicesWithMetricOnlyMerge(t *testing.T) {
 	uni := []chstore.ServiceSummary{{Name: "s1"}, {Name: "s2"}}
 	extra := []chstore.ServiceSummary{{Name: "m1", MetricOnly: true}, {Name: "m2", MetricOnly: true}}
@@ -72,7 +72,7 @@ func TestServicesWithMetricOnlyMerge(t *testing.T) {
 		t.Error("evren yerinde değişmemeli")
 	}
 	rank := map[string]serviceMetricRankEntry{"s2": {Value: f64(5)}, "m1": {Value: f64(50)}, "m2": {Requests: 3}}
-	got, n := servicesMetricRankMerge(all, rank, "desc")
+	got, n := servicesMetricRankMerge(all, rank, "spanCount", "desc")
 	if metricOnlyNames(got) != "m1*,s2,s1,m2*" || n != 2 {
 		t.Errorf("merge: %s n=%d", metricOnlyNames(got), n)
 	}

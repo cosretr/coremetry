@@ -77,15 +77,15 @@ func TestServicesMetricRankFold(t *testing.T) {
 	}
 }
 
-// TestServicesMetricRankMerge — metrik değerli servisler önde (dir), kalanlar
-// evren (span) sırasıyla; eşitlikte evren sırası; evren dışı metrik servisi yok.
+// TestServicesMetricRankMerge — tek eksen: metrik değeri varsa o, yoksa span
+// değeri (burada 0); eşitlikte evren sırası; evren dışı metrik servisi yok.
 func TestServicesMetricRankMerge(t *testing.T) {
 	uni := []chstore.ServiceSummary{{Name: "s1"}, {Name: "s2"}, {Name: "s3"}, {Name: "s4"}, {Name: "s5"}}
 	rank := map[string]serviceMetricRankEntry{
 		"s2":    {Value: f64(5)},
 		"s4":    {Value: f64(50)},
 		"s5":    {Value: f64(5)},
-		"s3":    {Value: nil}, // ölçülemiyor → span grubu
+		"s3":    {Value: nil}, // ölçülemiyor → span değeri (0)
 		"other": {Value: f64(999)},
 	}
 	names := func(rows []chstore.ServiceSummary) string {
@@ -95,22 +95,22 @@ func TestServicesMetricRankMerge(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	got, n := servicesMetricRankMerge(uni, rank, "desc")
+	got, n := servicesMetricRankMerge(uni, rank, "spanCount", "desc")
 	if names(got) != "s4,s2,s5,s1,s3" || n != 3 {
 		t.Errorf("desc: %s n=%d", names(got), n)
 	}
-	got, _ = servicesMetricRankMerge(uni, rank, "asc")
-	if names(got) != "s2,s5,s4,s1,s3" {
-		t.Errorf("asc (metrik grubu yine önde): %s", names(got))
+	got, _ = servicesMetricRankMerge(uni, rank, "spanCount", "asc")
+	if names(got) != "s1,s3,s2,s5,s4" {
+		t.Errorf("asc (tek eksen, küçük değer önde): %s", names(got))
 	}
 	if uni[0].Name != "s1" || uni[3].Name != "s4" {
 		t.Error("evren yerinde değişmemeli")
 	}
 	page, more := servicesMetricRankPage(got, 2, 2)
-	if names(page) != "s4,s1" || !more {
+	if names(page) != "s2,s5" || !more {
 		t.Errorf("sayfa: %s %v", names(page), more)
 	}
-	if page, more = servicesMetricRankPage(got, 4, 2); names(page) != "s3" || more {
+	if page, more = servicesMetricRankPage(got, 4, 2); names(page) != "s4" || more {
 		t.Errorf("son sayfa: %s %v", names(page), more)
 	}
 	if page, more = servicesMetricRankPage(got, 9, 2); len(page) != 0 || more {
@@ -207,5 +207,60 @@ func TestServicesMetricRankBuild(t *testing.T) {
 	rd.failID = redFamilyGRPCStable
 	if _, notes, err = s.buildServicesMetricRanking(context.Background(), rd, "spanCount", "", "", from, to, false); err == nil || len(notes) != 1 {
 		t.Errorf("kısmi okuma hata olmalı: %v %v", err, notes)
+	}
+}
+
+// TestServicesMetricRankMergeSingleAxis — v0.10.2631, operatör bildirimi:
+// Services listesinde "spans" sütununa göre sıralama bozuk görünüyordu.
+// Metrik değeri olan servisler değerine bakılmadan hep öndeydi; hücre ise
+// metrik yoksa span değerini gösterdiği için sütun …97, 85, 7065, 4348…
+// diye iniyordu. Sıra artık gösterilen değerle TEK eksende: her sütunda ve
+// iki yönde gösterilen değer tekdüze olmalı.
+func TestServicesMetricRankMergeSingleAxis(t *testing.T) {
+	uni := []chstore.ServiceSummary{ // evren: span sayısına göre azalan
+		{Name: "span-big", SpanCount: 7065, ErrorRate: 1, AvgMs: 40, P99Ms: 900},
+		{Name: "both-a", SpanCount: 4000, ErrorRate: 9, AvgMs: 5, P99Ms: 50},
+		{Name: "span-mid", SpanCount: 1598, ErrorRate: 30, AvgMs: 300, P99Ms: 100},
+		{Name: "both-b", SpanCount: 20, ErrorRate: 0, AvgMs: 1, P99Ms: 2},
+		{Name: "both-nil", SpanCount: 10, ErrorRate: 4, AvgMs: 7, P99Ms: 70},
+	}
+	cases := []struct {
+		col  string
+		rank map[string]serviceMetricRankEntry
+		desc string
+	}{
+		{"spanCount", map[string]serviceMetricRankEntry{"both-a": {Value: f64(97)}, "both-b": {Value: f64(3197)}, "both-nil": {}},
+			"span-big,both-b,span-mid,both-a,both-nil"},
+		{"errorRate", map[string]serviceMetricRankEntry{"both-a": {Value: f64(2)}, "both-b": {Value: f64(50)}, "both-nil": {}},
+			"both-b,span-mid,both-nil,both-a,span-big"},
+		{"avg", map[string]serviceMetricRankEntry{"both-a": {Value: f64(120)}, "both-b": {Value: f64(20)}},
+			"span-mid,both-a,span-big,both-b,both-nil"},
+		{"p99", map[string]serviceMetricRankEntry{"both-a": {Value: f64(1000)}, "both-b": {Value: f64(80)}},
+			"both-a,span-big,span-mid,both-b,both-nil"},
+	}
+	shown := func(s chstore.ServiceSummary, col string, rank map[string]serviceMetricRankEntry) float64 {
+		if e, ok := rank[s.Name]; ok && e.Value != nil {
+			return *e.Value
+		}
+		return servicesMetricRankSpanValue(s, col)
+	}
+	for _, c := range cases {
+		got, n := servicesMetricRankMerge(uni, c.rank, c.col, "desc")
+		var names []string
+		for i, r := range got {
+			names = append(names, r.Name)
+			if i > 0 && shown(got[i-1], c.col, c.rank) < shown(r, c.col, c.rank) {
+				t.Errorf("%s desc: gösterilen değer tekdüze değil (%s → %s)", c.col, got[i-1].Name, r.Name)
+			}
+		}
+		if strings.Join(names, ",") != c.desc || n != 2 {
+			t.Errorf("%s desc: %s n=%d", c.col, strings.Join(names, ","), n)
+		}
+		asc, _ := servicesMetricRankMerge(uni, c.rank, c.col, "asc")
+		for i := 1; i < len(asc); i++ {
+			if shown(asc[i-1], c.col, c.rank) > shown(asc[i], c.col, c.rank) {
+				t.Errorf("%s asc: gösterilen değer tekdüze değil (%s → %s)", c.col, asc[i-1].Name, asc[i].Name)
+			}
+		}
 	}
 }

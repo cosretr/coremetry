@@ -2,6 +2,7 @@ package api
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -28,12 +29,14 @@ func servicesDeltaPool(limit int) int {
 	return pool
 }
 
-// sortServicesByP99Delta — göreli p99 kötüleşmesi (cur-prior)/prior
-// büyükten küçüğe; prior'u olmayan satırlar (pencerede yeni ya da
-// prior havuz dışı) tanımlı deltaların ARKASINA, kendi aralarında
-// spanCount'a göre. sortEndpointsByP99Delta ile birebir semantik —
-// iki "kötüleşenler" listesi farklı sıralama dili konuşmasın.
-func sortServicesByP99Delta(rows []chstore.ServiceSummary, limit int) []chstore.ServiceSummary {
+// sortServicesByP99Delta — göreli p99 değişimi (cur-prior)/prior, dir
+// yönünde: desc (varsayılan) en çok kötüleşen önce, asc en çok iyileşen
+// önce. prior'u olmayan satırlar (pencerede yeni ya da prior havuz dışı)
+// iki yönde de tanımlı deltaların ARKASINA, kendi aralarında spanCount'a
+// göre. v0.10.2631 (operatör bildirimi) — dir hiç okunmuyordu: başlığa
+// ikinci tıklama oku çeviriyor ama liste aynı kalıyordu.
+func sortServicesByP99Delta(rows []chstore.ServiceSummary, limit int, dir string) []chstore.ServiceSummary {
+	asc := strings.EqualFold(dir, "asc")
 	deltaOf := func(r chstore.ServiceSummary) (float64, bool) {
 		if r.PriorP99Ms <= 0 {
 			return 0, false
@@ -50,6 +53,9 @@ func sortServicesByP99Delta(rows []chstore.ServiceSummary, limit int) []chstore.
 			return rows[i].SpanCount > rows[j].SpanCount
 		}
 		if di != dj {
+			if asc {
+				return di < dj
+			}
 			return di > dj
 		}
 		return rows[i].Name < rows[j].Name

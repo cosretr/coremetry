@@ -21,7 +21,7 @@ import { useTableNav } from '@/lib/useTableNav';
 import { api } from '@/lib/api';
 import type { RangeParams, ServicesPageOpts } from '@/lib/api';
 import type { ServiceRedMetricRow, ServiceRedSparkRow, ServicesMetricRankPage } from '@/lib/types';
-import { servicesSortScope, servicesSortNote, resortByDisplayed, servicesAggregate, rowSpark, aggregateSpark, METRIC_SORT_COLS, sparkIsMetric } from '@/lib/servicesMetricRed';
+import { servicesSortScope, servicesSortNote, resortByDisplayed, servicesAggregate, rowSpark, aggregateSpark, METRIC_SORT_COLS, FLEET_SORT_COLS, sparkIsMetric } from '@/lib/servicesMetricRed';
 import type { ServicesRankInfo, ServicesSortNote } from '@/lib/servicesMetricRed';
 import { t, tf, useLang, useT } from '@/lib/i18n';
 import { fmtNum, fmtFixed, timeRangeToNs, rowClickHandlers, tsLong, fmtAgoNs } from '@/lib/utils';
@@ -337,8 +337,9 @@ export default function ServicesPage() {
     // current page.
     // v0.10.2444 — RED sütunu (İstek / Hata % / Avg / P99): aynı parametrelerle
     // filo geneli metrik sıralı sayfa; diğer sütunlar CH span sırası.
+    // v0.10.2631 — 'lastSeen' de aynı uçtan (evren üstünde sunucu sırası).
     const rankByMetric = METRIC_SORT_COLS.has(sortBy);
-    servicesPageFetch(rankByMetric)(r, {
+    servicesPageFetch(FLEET_SORT_COLS.has(sortBy))(r, {
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
       name: committedFilter || undefined,
@@ -1154,8 +1155,8 @@ function healthTitle(health: string, reason?: string, openProblems?: number): st
 // ekranın iki ucundaydı. Tek şeritte birleştiler.
 // v0.10.2444 — RED sütununda filo sırası ucu, diğerlerinde /api/services (aynı parametreler).
 type ServicesPageResp = { services: Service[]; hasMore: boolean; total?: number } & Partial<Pick<ServicesMetricRankPage, 'ranked' | 'metricRanked' | 'notes'>>;
-function servicesPageFetch(rankByMetric: boolean): (r: RangeParams, o: ServicesPageOpts) => Promise<ServicesPageResp> {
-  return rankByMetric ? api.servicesMetricRank : api.servicesPage;
+function servicesPageFetch(fleetSort: boolean): (r: RangeParams, o: ServicesPageOpts) => Promise<ServicesPageResp> {
+  return fleetSort ? api.servicesMetricRank : api.servicesPage;
 }
 
 // v0.10.922 (sade palet adım 1) — sortBy/env vurgusu --accent2 idi ama
@@ -1175,8 +1176,8 @@ function ServicesPagerExtras({ shown, sortBy, sortDir, env, sortNote, rank }: {
         </span>
       )}
       {sortNote === 'fleet' && rank && (
-        <span title={`Ranked across all pages by the unsampled VictoriaMetrics value. The ${fmtNum(rank.metricRanked)} services with a metric value come first; services without one (marked sampled) follow, ranked by sampled span values.`}>
-          {' '}(fleet rank on unsampled metric)
+        <span title={`Ranked across all pages by the value shown in the column: the unsampled VictoriaMetrics value for the ${fmtNum(rank.metricRanked)} services that have one, the sampled span value (marked sampled) for the rest.`}>
+          {' '}(fleet rank on shown values)
         </span>
       )}
       {sortNote === 'spans' && (

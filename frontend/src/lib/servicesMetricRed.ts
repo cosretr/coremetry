@@ -10,8 +10,9 @@
 // aksi halde sunucunun span sırası kalır ve alt şerit bunu söyler.
 //
 // v0.10.2444 — RED sütununda sayfa GET /api/services-metric-rank'ten gelir:
-// filo geneli metrik sırası (ranked) — metrik değeri olanlar önde, kalanlar
-// span sırasıyla ("örneklenmiş" rozeti aynen). Sunucu geri düşerse (pencere
+// filo geneli sıra (ranked). v0.10.2631 — tek eksen: gösterilen değer (metrik
+// varsa metrik, yoksa span; "örneklenmiş" rozeti aynen); önceki "metrik
+// değeri olanlar önde" kuralı kaldırıldı. Sunucu geri düşerse (pencere
 // > 24 sa, VM yok, okuma hatası) ranked=false ve yukarıdaki kural sürer.
 
 import type { Service, ServiceRedMetricRow, ServiceRedSparkRow, SparklineBucket } from './types';
@@ -20,6 +21,13 @@ export type ServicesSortScope = 'client' | 'server';
 
 /** Metrik değeriyle sıralanabilen sütunlar (servicesTable SERVICE_COLS id'leri). */
 export const METRIC_SORT_COLS = new Set(['spanCount', 'errorRate', 'avg', 'p99']);
+
+/**
+ * v0.10.2631 — sayfası /api/services-metric-rank'ten gelen sütunlar: metrik
+ * sütunları + 'lastSeen' (CH ORDER BY'ı göremez; sıra sunucuda evren üstünde
+ * kurulur). Diğer sütunlar /api/services (CH span sırası).
+ */
+export const FLEET_SORT_COLS = new Set([...METRIC_SORT_COLS, 'lastSeen']);
 
 /** v0.10.2444 — /api/services-metric-rank sıralama bilgisi. */
 export interface ServicesRankInfo { ranked: boolean; metricRanked: number; notes?: string[] }

@@ -49,15 +49,17 @@ describe('SERVICE_COLS — server-sort column contract', () => {
   // dropped: the sortable set must be exactly the backend's key set, and
   // lastSeen — joined in Go AFTER pagination, absent from service_summary_5m
   // — must stay out of it.
-  const BACKEND_SORT_KEYS = ['name', 'spanCount', 'errorRate', 'avg', 'p99', 'p99Delta', 'apdex'];
+  // v0.10.2631 (operator: every column must sort) — lastSeen joined the set:
+  // its order is built server-side over the whole matching universe by
+  // /api/services-metric-rank (services_last_seen_sort.go), not by CH.
+  const BACKEND_SORT_KEYS = ['name', 'spanCount', 'errorRate', 'avg', 'p99', 'p99Delta', 'apdex', 'lastSeen'];
 
   it('marks exactly the backend-sortable columns click-sortable (sortValue present)', () => {
     expect(SERVICE_COLS.filter(c => !!c.sortValue).map(c => c.id)).toEqual(BACKEND_SORT_KEYS);
   });
-  it('leaves lastSeen non-sortable — the backend cannot ORDER BY it', () => {
-    const lastSeen = SERVICE_COLS.find(c => c.id === 'lastSeen');
-    expect(lastSeen).toBeDefined();
-    expect(lastSeen!.sortValue).toBeUndefined();
+  it('makes every Services column sortable (v0.10.2631)', () => {
+    expect(SERVICE_COLS.every(c => !!c.sortValue)).toBe(true);
+    expect(sanitizeServicesSort({ id: 'lastSeen', dir: 'asc' })).toEqual({ sort: 'lastSeen', dir: 'asc' });
   });
 });
 
@@ -79,12 +81,8 @@ describe('decodeLegacyServicesSort — old ?sort=&dir= link bridge', () => {
     expect(decodeLegacyServicesSort('?range=30m&cluster=prod')).toBeNull();
     expect(decodeLegacyServicesSort('?sort=bogusCol&dir=asc')).toBeNull();
   });
-  it('returns null for a column that exists but is NOT sortable (v0.9.1317)', () => {
-    // A hand-edited link naming the lifecycle column must not seed the
-    // hook's sort state — sanitizeServicesSort would drop it anyway, and
-    // in between the header would render as an active sort that the
-    // backend never honoured.
-    expect(decodeLegacyServicesSort('?sort=lastSeen&dir=desc')).toBeNull();
+  it('decodes the lifecycle column now that it is sortable (v0.10.2631)', () => {
+    expect(decodeLegacyServicesSort('?sort=lastSeen&dir=asc')).toEqual({ id: 'lastSeen', dir: 'asc' });
   });
   it('coexists with unrelated params on the same URL', () => {
     expect(decodeLegacyServicesSort('?cluster=prod&sort=avg&dir=asc&range=1h'))
@@ -106,13 +104,13 @@ describe('sanitizeServicesSort — dt.sort → backend ORDER BY pair', () => {
     expect(sanitizeServicesSort({ id: null, dir: 'asc' }))
       .toEqual({ sort: DEFAULT_SERVICES_SORT.id, dir: DEFAULT_SERVICES_SORT.dir });
   });
-  it('falls back for a column that EXISTS but the backend cannot sort (v0.9.1317)', () => {
-    // The regression this guards: `lastSeen` reaching servicesAggSortExpr,
-    // matching no case, and being served as `spans DESC` under a header
-    // that says "Last seen". Membership in SERVICE_COLS is no longer
-    // sufficient — sortability is the gate.
+  it('passes lastSeen through now that the server can order it (v0.10.2631)', () => {
+    // v0.9.1317 dropped it here because servicesAggSortExpr served
+    // `spans DESC` under a "Last seen" header. The page now fetches that
+    // sort from /api/services-metric-rank (FLEET_SORT_COLS), which orders
+    // the whole matching universe by service_seen.
     expect(sanitizeServicesSort({ id: 'lastSeen', dir: 'desc' }))
-      .toEqual({ sort: 'spanCount', dir: 'desc' });
+      .toEqual({ sort: 'lastSeen', dir: 'desc' });
   });
 });
 

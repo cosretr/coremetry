@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -39,7 +40,7 @@ func TestSortServicesByP99Delta(t *testing.T) {
 		{Name: "improved", P99Ms: 50, PriorP99Ms: 100, SpanCount: 99},
 		{Name: "no-prior-quiet", P99Ms: 900, SpanCount: 3},
 	}
-	got := sortServicesByP99Delta(rows, 0)
+	got := sortServicesByP99Delta(rows, 0, "desc")
 	want := []string{"worse-4x", "worse-2x", "steady", "improved", "no-prior-busy", "no-prior-quiet"}
 	for i, w := range want {
 		if got[i].Name != w {
@@ -47,7 +48,16 @@ func TestSortServicesByP99Delta(t *testing.T) {
 		}
 	}
 	// limit kesmesi sıralamadan SONRA — "top 2" en kötü ikiyi verir.
-	got2 := sortServicesByP99Delta(append([]chstore.ServiceSummary{}, rows...), 2)
+	// v0.10.2631 (operatör bildirimi) — asc yönü: en çok iyileşen önce;
+	// prior'suz satırlar yine sonda. Önceden dir okunmuyor, asc = desc'ti.
+	asc := sortServicesByP99Delta(append([]chstore.ServiceSummary{}, rows...), 0, "asc")
+	if svcNamesJoined := strings.Join(svcNames(asc), ","); svcNamesJoined != "improved,steady,worse-2x,worse-4x,no-prior-busy,no-prior-quiet" {
+		t.Errorf("asc: %s", svcNamesJoined)
+	}
+	if empty := sortServicesByP99Delta(append([]chstore.ServiceSummary{}, rows...), 0, ""); empty[0].Name != "worse-4x" {
+		t.Errorf("dir boşsa desc: %v", svcNames(empty))
+	}
+	got2 := sortServicesByP99Delta(append([]chstore.ServiceSummary{}, rows...), 2, "desc")
 	if len(got2) != 2 || got2[0].Name != "worse-4x" || got2[1].Name != "worse-2x" {
 		t.Errorf("limit=2 en kötü ikiyi vermeli, geldi: %v", svcNames(got2))
 	}

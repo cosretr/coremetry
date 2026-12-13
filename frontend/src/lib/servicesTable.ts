@@ -36,29 +36,28 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   { id: 'apdex',     label: 'Apdex',      width: 100, align: 'right', sortValue: s => s.apdex, naturalDir: 'asc' },
   // v0.9.1317 (entity-model A2) — service_seen MV'sinden "Son görülme".
   //
-  // sortValue YOK, ve bu bilinçli. Sayfa serverSort kipinde: bir başlık
-  // tıklaması ?sort=<id> ile backend'e gider ve ORDER BY'ı CH,
-  // LIMIT/OFFSET'ten ÖNCE service_summary_5m üzerinde uygular. lastSeen o
-  // MV'de yok — ayrı bir tablodan, sayfalama BİTTİKTEN sonra Go tarafında
-  // damgalanıyor. Kolonu tıklanabilir yapsaydık servicesAggSortExpr
-  // bilinmeyen anahtarı sessizce `spans DESC`'e düşürürdü (whitelist'in
-  // varsayılan dalı): başlıkta "Last seen"e göre sıralı görünen ama
-  // aslında hacme göre sıralı bir tablo. Sıralanamayan kolon, yalan
-  // söyleyen sıralamadan iyidir. (lib/dataTable.ts:12 — sortValue'suz
-  // kolon zaten tıklanamaz; Endpoints 'trend'/'traces', Clusters, LogTable
-  // 'time' aynı sınıf.)
+  // v0.10.2631 (operatör: "tüm kolonlara göre sıralama olmalı") — artık
+  // sıralanabilir. v0.9.1317'de sortValue bilinçli yoktu: değer sayfalamadan
+  // SONRA Go'da damgalanıyor, CH'nin ORDER BY'ı (servicesAggSortExpr) onu
+  // göremiyor ve bilinmeyen anahtarı sessizce `spans DESC`'e düşürüyordu.
+  // Sıra şimdi /api/services-metric-rank'in evren deseninde kurulur
+  // (internal/api/services_last_seen_sort.go): eşleşen tüm servisler +
+  // service_seen anlık görüntüsü Go'da sıralanır, sonra sayfa kesilir. Bu
+  // yüzden sayfa bu sütunda /api/services'i DEĞİL o ucu çağırır
+  // (FLEET_SORT_COLS, lib/servicesMetricRed.ts). naturalDir desc = en yeni önce.
   //
   // v0.9.1329 — başlık 'Son görülme' iken bu sayfanın DİĞER YEDİ başlığı
   // İngilizceydi (Service/Spans/Error rate/Avg/P99/P99 Δ/Apdex). Operatör
   // kararı: tek Türkçe başlık tutarsızlık, 'Last seen' olsun. Hücre gövdesi
   // de agoTR → fmtAgoNs (aynı dosyadaki İngilizce kardeş; yeni kopya YOK).
-  { id: 'lastSeen',  label: 'Last seen', width: 130, align: 'right' },
+  { id: 'lastSeen',  label: 'Last seen', width: 130, align: 'right', sortValue: s => s.lastSeen ?? 0 },
 ];
 
 // SORTABLE_SERVICE_COL_IDS — backend'in ?sort= olarak KABUL ETTİĞİ id'ler,
 // yani sortValue taşıyan kolonlar. sanitizeServicesSort bunun üzerinden
-// doğrular; salt SERVICE_COLS üyeliği v0.9.1317'den beri yeterli DEĞİL,
-// çünkü artık listede backend'in ORDER BY'a çeviremeyeceği bir kolon var.
+// doğrular. v0.10.2631'den beri SERVICE_COLS'un tamamı; küme yine sortValue
+// üzerinden türetilir — sıralanamayan bir kolon eklenirse kapı kendiliğinden
+// daralır.
 const SORTABLE_SERVICE_COL_IDS = new Set(
   SERVICE_COLS.filter(c => !!c.sortValue).map(c => c.id),
 );

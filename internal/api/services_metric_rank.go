@@ -26,13 +26,16 @@ package api
 //     avg / p99 sütununda `or` ile cm_k etiketli servis başına 1 seri daha.
 //     Servis İLK istek veren ailede kalır (servicesREDMetric önceliğiyle aynı,
 //     aileler toplanmaz). 60 sn önbellek (anahtar TÜM girdiler) + singleflight.
-//  3. Birleştirme (SAF servicesMetricRankMerge): evrende metrik değeri OLAN
-//     servisler metrik değerine göre (dir), ardından metrik değeri olmayanlar
-//     (metrik kaynağı yok ya da sütun ölçülemiyor — ör. durum etiketi yok)
-//     evrenin span sırasıyla. Eşitlikte evren sırası. Sonra sayfa kesilir.
-//     Metrik grubu dir'den bağımsız ÖNDE: örneklenmemiş değer ile örneklenmiş
-//     değer tek eksende karşılaştırılmaz; ikinci grup "örneklenmiş" rozetini
-//     taşımaya devam eder (rozet /services-red-metric cevabından, değişmedi).
+//  3. Birleştirme (SAF servicesMetricRankMerge): evrenin TAMAMI tek eksende,
+//     hücrede GÖSTERİLEN değere göre (dir) sıralanır: metrik değeri varsa o,
+//     yoksa (metrik kaynağı yok ya da sütun ölçülemiyor — ör. durum etiketi
+//     yok) span değeri. Eşitlikte evren sırası. Sonra sayfa kesilir.
+//     v0.10.2631 — önceki kural (v0.10.2444: metrik grubu dir'den bağımsız
+//     ÖNDE, span grubu arkada) kaldırıldı: sütun tek değer gösterdiği için
+//     sıra bozuk görünüyordu (…97, 85, 7065, 4348…). Örneklenmiş değerli satır
+//     "örneklenmiş" rozetini taşımaya devam eder (rozet /services-red-metric
+//     cevabından, değişmedi); istemcinin tek sayfa kuralıyla (resortByDisplayed)
+//     aynı eksen.
 //     v0.10.2451 — evrene span'i OLMAYAN metrik servisleri (MetricOnly)
 //     eklenir, aynı süzgeçlerle (services_metric_only.go); toplam ≤ tavan.
 //
@@ -88,7 +91,7 @@ var servicesMetricRankCols = map[string]bool{"spanCount": true, "errorRate": tru
 type serviceMetricRankEntry struct {
 	Source   string   `json:"source"`
 	Requests float64  `json:"requests"`
-	Value    *float64 `json:"value,omitempty"` // sütun değeri; ölçülemiyorsa nil (span grubuna düşer)
+	Value    *float64 `json:"value,omitempty"` // sütun değeri; ölçülemiyorsa nil (sırada span değeri kullanılır)
 }
 
 // servicesMetricRanking — filo sıralaması (önbellekte tutulan biçim).
@@ -223,41 +226,58 @@ func servicesMetricRankAssign(dst, fam map[string]serviceMetricRankEntry) {
 	}
 }
 
+// servicesMetricRankSpanValue — SAF: sütunun span değeri (metrik değeri
+// olmayan satırın hücresinde gösterilen; birimler metrikle aynı: adet, %, ms).
+func servicesMetricRankSpanValue(s chstore.ServiceSummary, col string) float64 {
+	switch col {
+	case "spanCount":
+		return float64(s.SpanCount)
+	case "errorRate":
+		return s.ErrorRate
+	case "avg":
+		return s.AvgMs
+	case "p99":
+		return s.P99Ms
+	}
+	return 0
+}
+
 // servicesMetricRankMerge — SAF: evren (span sırasıyla) + filo sıralaması →
-// birleşik sıra. Metrik değeri olanlar önde, değerine göre (dir); kalanlar
-// evren sırasıyla. Eşitlikte evren sırası (kararlı). metricN = ilk grup boyu.
-func servicesMetricRankMerge(universe []chstore.ServiceSummary, rank map[string]serviceMetricRankEntry, dir string) (out []chstore.ServiceSummary, metricN int) {
+// birleşik sıra, TEK eksen: hücrede gösterilen değer (metrik varsa metrik,
+// yoksa span değeri), dir yönünde. Eşitlikte evren sırası (kararlı).
+// metricN = metrik değeri olan satır sayısı (v0.10.2631'e kadar bu grup önde
+// dururdu; artık yalnız sayım).
+func servicesMetricRankMerge(universe []chstore.ServiceSummary, rank map[string]serviceMetricRankEntry, col, dir string) (out []chstore.ServiceSummary, metricN int) {
 	type keyed struct {
 		i int
 		v float64
 	}
-	var withMetric []keyed
-	var rest []int
+	rows := make([]keyed, len(universe))
 	for i, s := range universe {
+		v := servicesMetricRankSpanValue(s, col)
 		if e, ok := rank[s.Name]; ok && e.Value != nil && !math.IsNaN(*e.Value) && !math.IsInf(*e.Value, 0) {
-			withMetric = append(withMetric, keyed{i, *e.Value})
-		} else {
-			rest = append(rest, i)
+			v = *e.Value
+			metricN++
+		} else if math.IsNaN(v) || math.IsInf(v, 0) {
+			v = 0
 		}
+		rows[i] = keyed{i, v}
 	}
 	asc := strings.EqualFold(dir, "asc")
-	sort.SliceStable(withMetric, func(a, b int) bool {
-		if withMetric[a].v == withMetric[b].v {
-			return withMetric[a].i < withMetric[b].i
+	sort.SliceStable(rows, func(a, b int) bool {
+		if rows[a].v == rows[b].v {
+			return rows[a].i < rows[b].i
 		}
 		if asc {
-			return withMetric[a].v < withMetric[b].v
+			return rows[a].v < rows[b].v
 		}
-		return withMetric[a].v > withMetric[b].v
+		return rows[a].v > rows[b].v
 	})
 	out = make([]chstore.ServiceSummary, 0, len(universe))
-	for _, k := range withMetric {
+	for _, k := range rows {
 		out = append(out, universe[k.i])
 	}
-	for _, i := range rest {
-		out = append(out, universe[i])
-	}
-	return out, len(withMetric)
+	return out, metricN
 }
 
 // servicesMetricRankPage — SAF: birleşik sıradan sayfa + hasMore.
@@ -406,7 +426,7 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 		lmKey = lm.Service + "\x00" + lm.Env + "\x00" + lm.Cluster
 	}
 	useMV := servicesUseMV(to.Sub(from), cluster, env, (cluster != "" || env != "") && s.store.EnvSummaryCovers(r.Context(), from))
-	key := "svc-metric-rank-page:v1:" + fnvStr(fmt.Sprint(useMV, limit, offset, isVM, compare, showInfra, display.ErrorsOnly, display.MinSpans, display.MinP99Ms),
+	key := "svc-metric-rank-page:v2:" + fnvStr(fmt.Sprint(useMV, limit, offset, isVM, compare, showInfra, display.ErrorsOnly, display.MinSpans, display.MinP99Ms),
 		cacheBucket(from, to), nameMatch, col, dir, ownerTeam, sreTeam, cluster, env, namespace, lmKey, servicesTechKey(q))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		resp := servicesMetricRankResponse{Offset: offset, Limit: limit, WindowS: servicesMetricRankWinS(from, to), Services: []chstore.ServiceSummary{}}
@@ -416,18 +436,27 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 		} else if filtered && len(serviceIn) == 0 {
 			return resp, nil
 		}
+		// v0.10.2631 — "Last seen" sırası (services_last_seen_sort.go): evren
+		// hacme göre okunur (CH o sütunu sıralayamaz), sıra Go'da kurulur.
+		seenSort := col == servicesLastSeenSortCol
+		baseCol, baseDir := col, dir
+		if seenSort {
+			baseCol, baseDir = "spanCount", "desc"
+		}
 		fetch := func(lim, off int) ([]chstore.ServiceSummary, error) {
 			if useMV {
-				return s.store.GetServicesEnvAggFiltered(ctx, from, to, nameMatch, serviceIn, col, dir, lim, off, display, cluster, env)
+				return s.store.GetServicesEnvAggFiltered(ctx, from, to, nameMatch, serviceIn, baseCol, baseDir, lim, off, display, cluster, env)
 			}
 			return s.store.GetServicesQuery(ctx, chstore.ServicesQuery{
 				Since: since, From: from, To: to, NameMatch: nameMatch, ServiceIn: serviceIn,
-				Sort: col, Dir: dir, Limit: lim, Offset: off, Cluster: cluster, Env: env, Display: display,
+				Sort: baseCol, Dir: baseDir, Limit: lim, Offset: off, Cluster: cluster, Env: env, Display: display,
 			})
 		}
 		var page []chstore.ServiceSummary
 		ok, why := servicesMetricRankEligible(col, to.Sub(from))
-		if !isVM {
+		if seenSort {
+			ok, why = true, "" // VM ve pencere koşulu yok: evren + service_seen anlık görüntüsü
+		} else if !isVM {
 			ok, why = false, "metrik kaynağı VictoriaMetrics değil — sıra örneklenmiş span değerinden"
 		}
 		if ok {
@@ -437,7 +466,18 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 			}
 			switch {
 			case len(universe) > servicesMetricRankUniverseMax:
-				ok, why = false, fmt.Sprintf("%d'den fazla servis eşleşiyor — filo geneli metrik sırası yapılmadı, sıra örneklenmiş span değerinden", servicesMetricRankUniverseMax)
+				ok, why = false, fmt.Sprintf("%d'den fazla servis eşleşiyor — filo geneli sıra yapılmadı, sıra örneklenmiş span değerinden", servicesMetricRankUniverseMax)
+			case seenSort:
+				ordered := universe
+				if snap, serr := s.serviceSeenCached(ctx); serr == nil && snap != nil && len(snap.byService) > 0 {
+					ordered = servicesLastSeenOrder(universe, snap.byService, dir)
+					resp.Ranked = true
+				} else {
+					resp.Notes = append(resp.Notes, "son görülme verisi okunamadı — sıra örneklenmiş span değerinden")
+				}
+				total := len(ordered)
+				resp.Total = &total
+				page, resp.HasMore = servicesMetricRankPage(ordered, offset, limit)
 			default:
 				ranking, notes, rerr := s.servicesMetricRankingCached(ctx, vm, col, env, cluster, from, to, showInfra)
 				resp.Queries = ranking.Queries
@@ -455,7 +495,7 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 						resp.Notes = append(resp.Notes, fmt.Sprintf("%d metrik-yalnız servis %d servis tavanını aştığı için listelenmedi", cut, servicesMetricRankUniverseMax))
 					}
 					resp.MetricOnly = len(extra) - cut
-					ordered, resp.MetricRanked = servicesMetricRankMerge(all, ranking.Services, dir)
+					ordered, resp.MetricRanked = servicesMetricRankMerge(all, ranking.Services, col, dir)
 					resp.Ranked = true
 				}
 				total := len(ordered)

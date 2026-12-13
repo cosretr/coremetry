@@ -1860,7 +1860,7 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if deltaSort {
-			rows = sortServicesByP99Delta(rows, limit)
+			rows = sortServicesByP99Delta(rows, limit, dir)
 		}
 		// v0.10.2488 — health per service from open problems only (A2).
 		// problemHealth; single FINAL scan bounded by status=open.
