@@ -350,7 +350,12 @@ func (s *Server) docRowsAnswer(ctx context.Context, emit func(string, any), msgs
 	// metin + bekleyen soru (cevap serbest metinle), kullanıcı kaynağı bu
 	// konuşmada az önce seçtiyse sormadan o kaynak; bellek yoksa çipli soru.
 	var alts []string
-	if !docsConfirmed(ctx) {
+	if !docsConfirmed(ctx) && s.ownerDirect(ctx, q) {
+		// v0.10.2629 — sahiplik sorusu: dar istisna (chat_owner_direct.go).
+		noteOwnerDirect(ctx, emit)
+		alts = sourceAltChips(sourceAskOptions(s.sourceAvail(ctx, q, true)), srcExcel,
+			map[string]string{srcExcel: fmt.Sprintf("%d satır", len(rows))})
+	} else if !docsConfirmed(ctx) {
 		labels := map[string]string{srcExcel: fmt.Sprintf("%d satır", len(rows))}
 		res := s.sourceAskOrReuse(ctx, emit, chatContextFromCtx(ctx), sourceAskSite{Route: "doc_or_entity_ask", Question: q,
 			Lead: sourceLeadRowsTR(len(rows), vals), Avail: s.sourceAvail(ctx, q, true), Labels: labels})

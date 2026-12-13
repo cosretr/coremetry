@@ -17522,3 +17522,15 @@ odak (ilk) skill'in uzman araçları açılıyordu.
   Tavan aynı (24 araç / 24.576 B). Aynı ölçümde 38 yüklemenin 23'ü ilk turda karşılanıyor.
 - Kalan 15 uzun kuyruk (skill hiç seçilmemiş ya da araç listenin sonunda); `load_skill` bunlar için kalır.
 
+## 2026-12-13 — CoSRE: sahiplik sorusu envanterden kaynak sorulmadan cevaplanır (dar istisna)
+
+Operatör (2026-12-13): "kararlar için önerilerini yapalım". v0.10.1942 kuralı ("envanterde direkt cevap dönmesin önce
+sorsun") DURUR; yalnız şu üç koşul birlikte sağlanınca kaynak sorulmaz: soru sahiplik sorusu ("kime ait", "sahibi
+kim", "sorumlusu", "hangi takım"), yüklü envanterde satır eşleşti, soruda bilinen takım ya da servis adı yok.
+
+- Gerekçe: o soruda telemetride sorulacak varlık yok, sahiplik bilgisi yalnız envanterde. Prod kaydında 13 günde tek
+  vaka ("<sunucu> sunucusu kime ait": 2 satır eşleşmişken kaynak soruldu).
+- Seçim sessiz değil: "Nasıl cevapladım" adımı nedeni yazar, öteki kaynaklar cevabın altında çip olarak kalır. Seçim
+  hatırlanmaz (kullanıcı seçmedi). Rota kaydı `doc_owner_direct`.
+- Soruda bilinen servis / takım adı varsa (ör. "order-api kime ait") eskisi gibi sorulur.
+
