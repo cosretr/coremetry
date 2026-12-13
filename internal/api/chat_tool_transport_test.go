@@ -152,7 +152,10 @@ func TestToolTransportV2EmptyFinal(t *testing.T) {
 		t.Run(fmt.Sprintf("twice_sse=%v", sse), func(t *testing.T) {
 			run := runTransportV2(t, sse, toolStep(`{"service":"orders-api"}`, "tool_calls"),
 				transportStep{answerMsg(""), "stop"}, transportStep{answerMsg("  "), "stop"})
-			if !strings.HasPrefix(run.answer, chatEmptyAnswerTR) || !strings.Contains(run.stream, `"reason":"empty"`) ||
+			// v0.10.2628 — turda araç koştuysa boş cevap cümlesi yerine modelsiz
+			// kanıt özeti (chat_deadline_summary.go forEmpty); durma nedeni aynen.
+			if !strings.HasPrefix(run.answer, chatEmptySummaryHeadTR) || strings.Contains(run.answer, chatEmptyAnswerTR) ||
+				!strings.Contains(run.answer, "\n- **") || !strings.Contains(run.stream, `"reason":"empty"`) ||
 				!strings.HasPrefix(run.loopStop, "stop=empty ") {
 				t.Fatalf("cevap %q loop_stop %q", run.answer, run.loopStop)
 			}

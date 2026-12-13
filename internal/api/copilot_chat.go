@@ -1832,6 +1832,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			}
 			finalText = tt.markFinal(appendCharts(sanitizeAnswerLinks(answerText, loopLinks, s.publicBaseURL(), chatToolNameSet(toolSchemas))), turn) + traceFollowUpNumericWarning(isTraceFollowUp, answerText, fuEvidence.String()) +
 				srcNote // v0.10.2495 — markFinal: v2'de kesik final metne not
+			finalText = dsum.forEmpty(honest, finalText) // v0.10.2628 — boş cevap cümlesi yerine turun kanıt özeti (araç koştuysa; nil → aynen)
 			// v0.9.709 (operatör-bildirimi) — cevaptaki request_id'ler log
 			// köprüsü çipi olur; altyapı (links + ChatBubble çipleri)
 			// v0.9.419'dan beri hazırdı, yalnız guided yayınlıyordu.
@@ -2295,6 +2296,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				// v0.10.1324 — iki çıkış tek sözleşme: süzgeç + düşüş burada da (tavan prompt'uyla).
 				// v0.10.2495 — v2: boş tavan cevabı yerine dürüst cümle (tur kalmadı, yeniden deneme yok).
 				answerText, _ := tt.emptyFinal(turn2, maxRounds, maxRounds)
+				capHonest := answerText // v0.10.2628 — sunucunun dürüst cümlesi (model metni ise "")
 				modelText := answerText == ""
 				if modelText {
 					answerText = finalAnswerText(turn2, capPrompt, round)
@@ -2309,6 +2311,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				}
 				finalText = tt.markFinal(appendCharts(sanitizeAnswerLinks(answerText, loopLinks, s.publicBaseURL(), chatToolNameSet(toolSchemas))), turn2) + traceFollowUpNumericWarning(isTraceFollowUp, answerText, fuEvidence.String()) +
 					srcNote
+				finalText = dsum.forEmpty(capHonest, finalText) // v0.10.2628 — tavan turu boş döndüyse turun kanıt özeti
 				// v0.9.709 (operatör-bildirimi) — cevaptaki request_id'ler log
 				// köprüsü çipi olur. v0.9.1228 — tool köprüleri de burada:
 				// tur-tavanı cevabı da döngünün kanıt linklerini taşır.

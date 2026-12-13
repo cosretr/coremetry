@@ -54,6 +54,39 @@ func TestChatDeadlineSummaryText(t *testing.T) {
 	}
 }
 
+// v0.10.2628 — model boş döndüğünde (tavan turu ya da yeniden deneme sonrası)
+// kullanıcı yalnız "Model boş cevap döndü" cümlesini görüyor, turda koşan
+// okumalar cevaba dönmüyordu (prod eval: sekiz başarılı log okuması, boş cevap).
+func TestChatDeadlineDigestForEmpty(t *testing.T) {
+	const src = "\n\n_Kaynak: search_logs_"
+	final := chatEmptyAnswerTR + src
+	ran := &chatDeadlineDigest{steps: []chatDeadlineStep{
+		{Tool: "search_logs", OK: true, Preview: `{"count":77,"has_more":true}`, Href: "/logs?q=x"},
+		{Tool: "query_logs", OK: false, Preview: `{"error":"timeout"}`},
+	}}
+	for _, c := range []struct {
+		name          string
+		d             *chatDeadlineDigest
+		honest, final string
+	}{
+		{"ayar kapalı (nil)", nil, chatEmptyAnswerTR, final},
+		{"araç koşmadı", &chatDeadlineDigest{}, chatEmptyAnswerTR, final},
+		{"model metni", ran, "", "servis sağlıklı" + src},
+		{"kesik cevap cümlesi", ran, chatTruncatedAnswerTR, chatTruncatedAnswerTR + src},
+	} {
+		if got := c.d.forEmpty(c.honest, c.final); got != c.final {
+			t.Errorf("%s: metin değişmemeli:\n%s", c.name, got)
+		}
+	}
+	got := ran.forEmpty(chatEmptyAnswerTR, final)
+	want := chatEmptySummaryHeadTR +
+		"\n- **search_logs** — `{\"count\":77,\"has_more\":true}` · [aç](/logs?q=x)" +
+		"\n- **query_logs** — hata (timeout)" + src
+	if got != want {
+		t.Fatalf("özet:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // Gözlem + kapı: yalnız yürüyen çağrı satır olur; yalnız süre tavanı (iptal
 // değil) ve en az bir araç sonucu varken cevap üretilir; kapalıyken nil.
 func TestChatDeadlineDigestGate(t *testing.T) {

@@ -98,12 +98,37 @@ func (d *chatDeadlineDigest) answer(err error, limit time.Duration) (string, boo
 	return chatDeadlineSummaryText(limit, d.steps), true
 }
 
+// chatEmptySummaryHeadTR — boş cevap özetinin baş cümlesi (forEmpty).
+const chatEmptySummaryHeadTR = "Model bu soruya cevap metni üretmedi; aşağıda turda koşan araçların sonuçları var " +
+	"(model yorumu yok). Soruyu daha dar sorarak yeniden deneyebilirsin.\n"
+
+// forEmpty — v0.10.2628 (prod eval, üç gece üst üste aynı vaka): model tavan
+// turunda ya da yeniden denemeden sonra boş dönünce kullanıcı yalnız
+// chatEmptyAnswerTR'yi görüyor, turda koşan okumaların sonucu cevaba
+// dönmüyordu. honest o cümleyse ve araç koştuysa final metindeki cümle
+// modelsiz özetle değişir. Süzgeçlerden ve sınıf tavanından SONRA çağrılır:
+// özet kırpılmaz, kaynak künyesi ve ekler yerinde kalır. Model metni ("") ve
+// kesik cevap cümlesi aynen; nil alıcı (ayar kapalı) aynen. Künyedeki
+// stop=empty değişmez (başarısız tur kuyruğu onu okur).
+func (d *chatDeadlineDigest) forEmpty(honest, final string) string {
+	if d == nil || len(d.steps) == 0 || honest != chatEmptyAnswerTR {
+		return final
+	}
+	return strings.Replace(final, chatEmptyAnswerTR, chatStepSummaryText(chatEmptySummaryHeadTR, d.steps), 1)
+}
+
 // chatDeadlineSummaryText — SAF: özet metni. Sonuç satırı ham önizlemenin
 // tek satıra indirilmiş, kırpılmış hâlidir (satır içi kod; yorum yok).
 func chatDeadlineSummaryText(limit time.Duration, steps []chatDeadlineStep) string {
+	return chatStepSummaryText("Bu alışveriş "+fmtChatDeadlineTR(limit)+" tavanına dayandığı için cevap tamamlanmadı; "+
+		"aşağıda turda koşan araçların sonuçları var (model yorumu yok).\n", steps)
+}
+
+// chatStepSummaryText — SAF: baş cümle + araç başına tek satır (süre özeti ve
+// boş cevap özeti aynı gövdeyi kullanır).
+func chatStepSummaryText(head string, steps []chatDeadlineStep) string {
 	var b strings.Builder
-	b.WriteString("Bu alışveriş " + fmtChatDeadlineTR(limit) + " tavanına dayandığı için cevap tamamlanmadı; " +
-		"aşağıda turda koşan araçların sonuçları var (model yorumu yok).\n")
+	b.WriteString(head)
 	for i, st := range steps {
 		if i == chatDeadlineSummarySteps {
 			fmt.Fprintf(&b, "- … ve %d araç daha\n", len(steps)-i)
