@@ -266,3 +266,30 @@ func TestK8sSpanPenaltyOnlyIncidentPodAndEndpoint(t *testing.T) {
 		t.Fatal("disabled simulator must be a no-op")
 	}
 }
+
+// v0.10.2633 — Pods "hazır olma süresi" = ready_time − start_time: demo ikisini de basmalı,
+// yoksa kolon yerel yığında her pod'da "—" kalır.
+func TestK8sReadyTimeAfterStartTime(t *testing.T) {
+	sim, start := newTestSim(t)
+	var buf bytes.Buffer
+	sim.tick(start.Add(time.Minute), &buf)
+	started, ready := map[string]float64{}, map[string]float64{}
+	for _, s := range parseProm(t, buf.Bytes()) {
+		// seriesKey metrik adını da taşır; eşleme sorgudaki gibi pod üzerinden.
+		pod := s.labels["cluster"] + "|" + s.labels["namespace"] + "|" + s.labels["pod"]
+		switch s.name {
+		case "kube_pod_start_time":
+			started[pod] = s.v
+		case "kube_pod_status_ready_time":
+			ready[pod] = s.v
+		}
+	}
+	if len(ready) == 0 {
+		t.Fatal("kube_pod_status_ready_time basılmıyor")
+	}
+	for k, r := range ready {
+		if st, ok := started[k]; !ok || r <= st {
+			t.Errorf("%s: ready=%v start=%v", k, r, st)
+		}
+	}
+}

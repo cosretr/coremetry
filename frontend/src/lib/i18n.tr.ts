@@ -2575,7 +2575,7 @@ export const TR: Record<string, string> = {
   'clusters.pod.readyNsOnly': 'Ready namespace bazında okunur — hazır / toplam container için bir namespace açın.',
   'clusters.pod.restartUnknown': 'Restart serisi yok (küme metriği yok ya da seri tavanı) — 0 değil, bilinmiyor.',
   'clusters.pod.readyTime': 'Hazır olma süresi',
-  'clusters.pod.readyTimeTip': 'Pod\'un oluşturulmasından Ready olmasına kadar geçen süre (kube-state-metrics: kube_pod_status_ready_time − kube_pod_created). Restart etmiş pod\'da gösterilmez; restart olmadan Ready\'den düşüp dönen pod son geçişi gösterir.',
+  'clusters.pod.readyTimeTip': 'Node\'un pod\'u kabul etmesinden Ready olmasına kadar geçen süre; planlanma beklemesi dahil değil (kube-state-metrics: kube_pod_status_ready_time − kube_pod_start_time). Restart etmiş pod\'da gösterilmez; restart olmadan Ready\'den düşüp dönen pod son geçişi gösterir.',
   'clusters.pod.readyTimeUnknown': 'Bilinmiyor: küme metriği yok ya da pod restart etmiş.',
   'clusters.pod.readySummary': 'Hazır olma süresi: medyan {median} · en uzun {max} ({n} pod)',
   'clusters.pod.dur.s': '{s} sn',

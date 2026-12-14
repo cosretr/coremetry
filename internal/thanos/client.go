@@ -219,7 +219,7 @@ type PodRow struct {
 	ReadyContainers int `json:"readyContainers,omitempty"`
 	Containers      int `json:"containers,omitempty"`
 	// v0.10.2622 — hazır olma süresi (saniye): kube_pod_status_ready_time −
-	// kube_pod_created, yalnız doğrudan metrikten (türetme yok). 0 =
+	// kube_pod_start_time, yalnız doğrudan metrikten (türetme yok). 0 =
 	// bilinmiyor: metrik yok, değer süzgece takıldı ya da pod restart
 	// etmiş (readySecondsValue).
 	ReadySeconds float64 `json:"readySeconds,omitempty"`

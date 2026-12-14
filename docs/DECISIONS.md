@@ -17436,6 +17436,17 @@ Operatör isteği (2026-12-10): her pod için "Hazır olma süresi" — pod olu�
 - **Prod denetimi:** `count(kube_pod_status_ready_time)` ve `count(kube_pod_created)` — ikisi de pod sayısına
   yakın dönmeli; biri boşsa o cluster'da alan boş kalır.
 
+## 2026-12-14 — v0.10.2633 — Pod hazır olma süresi: `kube_pod_created` yerine `kube_pod_start_time`
+
+Operatör bildirimi: kolon her pod'da "—". Thanos'ta `kube_pod_created` yok (OpenShift KSM'i `^kube_.+_created$`
+serilerini atar); `kube_pod_status_ready_time` ve `kube_pod_start_time` var.
+
+- **Tanım (yukarıdaki 2026-12-10 kaydını değiştirir):** `readySeconds = kube_pod_status_ready_time −
+  kube_pod_start_time`. Başlangıç, node'un pod'u kabul ettiği andır: planlanma beklemesi süreye dahil DEĞİL;
+  image çekme ve init container'lar dahil.
+- **Her cluster'da aynı tanım** (operatör onayı): `kube_pod_created` olan cluster'da da `start_time` kullanılır.
+- Süzgeçler aynı kalır (restart etmiş pod, ≤ 0, > 24 sa).
+
 ## 2026-12-10 — v0.10.2623 — CoSRE: telemetri devamı kaynak sormaz; yapıştırılan Exceptions bağlantısı okunur
 
 Prod dışa aktarımı (7 gün, 678 alışveriş) ve operatör onayı (2026-12-10).
