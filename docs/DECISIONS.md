@@ -17559,3 +17559,11 @@ Operatör kararı (2026-12-14): "giriş istemesin". Giriş denetimi yalnız `/ap
 ## 2026-12-14 — Services listesi: filo sırası yokken de sayfa kendi içinde gösterilen değerle dizilir
 - Geri alınan karar: v0.10.2437 "sayfalı listede metrik değeriyle sayfa içi sıralama yapılmaz (küresel sıra izlenimi verir)". Geri düşüşte sütun baştan sona sırasız görünüyordu; operatör bunu bozuk sıralama olarak bildirdi.
 - Yeni kural (`resortByDisplayed`): her sayfa gösterilen değerle dizilir; sayfaya hangi servislerin girdiği geri düşüşte yine span sırasından gelir ve alt şerit bunu söyler ("pages by sampled spans, rows by shown values").
+
+## 2026-12-14 — CoSRE A3: gölgedeki kipler prod sayısıyla açılamadı; önce ölçüm yolu
+Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval koşusu). Kip kip sonuç:
+- **Doğrulayıcı (verification):** eval tur kayıtlarının hepsinde `enforce`; zaten açık.
+- **Üslup (style):** son 7 koşunun 576 tur kaydının hepsinde zorlamasız `on`; prod ayarı açık. Kod varsayılanı hâlâ kapalı; değiştirilmedi (operatör kararı).
+- **Kanıt (evidence, gölge):** kapsam denetimi 58 çağrıda 1 dışarıda; kanıt bloğu 187 döngü turunun 39'unda eklenirdi. "on" ile koşmuş tek eval koşusu yok, koşu düzeyinde zorlama da yoktu; yani "on" hiç ölçülmedi. Bu sürüm koşu isteğine `evidence` (off | shadow | on) ekler; canlı ayara dokunmadan aynı vakalar "on" ile koşar. Açma kararı o koşunun günlük koşuyla kıyasına bağlı.
+- **Olumsuz iddia (negativeClaim, gölge):** 24 turun 8'i işaretlendi, 8'i de yanlış alarm: sunucu trace loglarını aynı turda okumuştu ama okuma düz metin kanıt demetinin içinde kaldığı için log kaynağı sayılmadı. Düzeltildi (`negTextLogSources`); sayaç yeniden ölçülene kadar gölgede kalır.
+- **Eylem kartları (interaction) ve SRE kanıt kapısı:** dışa aktarımda kayıt yok; bu veriyle karar verilemez.

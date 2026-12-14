@@ -37,7 +37,7 @@ import { DataTable, type ColumnDef, type DataTableStateInput } from '@/component
 import { Sparkline } from '@/components/Sparkline';
 import { AiEvalCandidates } from './AiEvalCandidates';
 import { useEvalsetCatalog, useEvalRuns, useEvalRun, useEvalCompare, useStartEvalRun, useCancelEvalRun } from '@/lib/queries';
-import type { AIToolset, EvalRunOptions, EvalThinking, EvalCaseResult, EvalCompare, EvalRunSummary, EvalSurfaceSummary, EvalsetConversation, EvalsetReal } from '@/lib/types';
+import type { AIToolset, EvalRunOptions, EvalEvidence, EvalThinking, EvalCaseResult, EvalCompare, EvalRunSummary, EvalSurfaceSummary, EvalsetConversation, EvalsetReal } from '@/lib/types';
 import { api } from '@/lib/api';
 import { FlashBox, humanize } from './shared';
 import {
@@ -132,7 +132,9 @@ export function AiEvalPanel() {
   const [team, setTeam] = useState('');
   const [thinking, setThinking] = useState<EvalThinking>('');
   const [classicPath, setClassicPath] = useState(false);
-  const runOpts: EvalRunOptions = { team: team.trim(), thinking, classicPath };
+  // Kanıt kipi yalnız bu koşuya uygulanır ('' = canlı ayar); canlı ayar değişmez.
+  const [evidence, setEvidence] = useState<EvalEvidence>('');
+  const runOpts: EvalRunOptions = { team: team.trim(), thinking, classicPath, evidence };
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const catalog = catalogQ.data;
@@ -378,6 +380,17 @@ export function AiEvalPanel() {
                   { value: 'live', label: 'Canlı', title: 'Yüzeyin canlı düşünme ayarı ve basit tur kısaltması' },
                   { value: 'on', label: 'Açık' },
                   { value: 'off', label: 'Kapalı' },
+                ]} />
+              {/* i18n-exempt: Settings yönetim ekranı çevrilmez */}
+              <span className="field-hint mt-0">Kanıt</span>
+              {/* i18n-exempt: Settings yönetim ekranı çevrilmez */}
+              <SegmentedControl<'live' | 'off' | 'shadow' | 'on'> size="sm" aria-label="Kanıt" value={evidence || 'live'}
+                onChange={v => setEvidence(v === 'live' ? '' : v)}
+                options={[
+                  { value: 'live', label: 'Canlı', title: 'Vakanın ya da canlı ayarın kanıt kipi' },
+                  { value: 'off', label: 'Kapalı' },
+                  { value: 'shadow', label: 'Gölge' },
+                  { value: 'on', label: 'Açık', title: 'Yalnız bu koşu: kapsam reddi, kanıt blokları ve kanıt paketi açık; canlı ayar değişmez' },
                 ]} />
               {/* i18n-exempt: Settings yönetim ekranı çevrilmez */}
               <CheckboxField label="Klasik yol" checked={classicPath} onCheckedChange={setClassicPath}

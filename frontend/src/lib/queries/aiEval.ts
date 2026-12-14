@@ -88,7 +88,7 @@ export function useEvalCompare(base: string | null, head: string | null) {
  *  da tazelenir: 503 = `ready` değişti (AI kapandı), Koş'un sebebi yazsın. */
 /** v0.10.2513 — seçimlerden en az biri dolu mu (boş takım = otomatik, '' düşünme = canlı). */
 export function hasRunOptions(o?: EvalRunOptions): o is EvalRunOptions {
-  return !!o && (!!o.team?.trim() || !!o.thinking || !!o.classicPath);
+  return !!o && (!!o.team?.trim() || !!o.thinking || !!o.classicPath || !!o.evidence);
 }
 
 export function useStartEvalRun() {

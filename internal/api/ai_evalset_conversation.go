@@ -514,6 +514,15 @@ func (s *Server) runEvalConvCase(ctx context.Context, job *evalJob, c evalCase) 
 	return out
 }
 
+// evalEvidenceMode — SAF (v0.10.2634): koşunun kanıt kipi zorlaması vakanınkinin
+// önüne geçer; ikisi de boşsa "" (canlı ayar).
+func evalEvidenceMode(run, kase string) string {
+	if run != "" {
+		return run
+	}
+	return kase
+}
+
 // runEvalConvTurn — tek tur: gerçek handler, bellek içi bağlam, sahte veri.
 func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, i int, ft evalConvFixtureTurn,
 	hist []copilot.ChatMessage, state *ChatContext, convID string, catalog []string) (evalConvTurnResult, error) {
@@ -529,12 +538,12 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 		State:        &chatContextState{ctx: *state},
 		Stubs:        evalMergeStubs(c.Stubs, ft.Stubs),
 		Catalog:      catalog,
-		Style:        style,                  // v0.10.2331 — yalnız bu koşu (nil = canlı ayar)
-		Verification: verif,                  // v0.10.2339
-		Evidence:     c.Evidence,             // v0.10.2360
-		LoopFirst:    job.loopFirst,          // v0.10.2497 — yalnız bu koşu (false = canlı ayar)
-		SkillMode:    job.skillMode,          // v0.10.2501 — yalnız bu koşu ("" = canlı ayar)
-		Recorded:     evalConvRecordedOf(ft), // replay dilim 1 — nil = ad-anahtarlı sahte
+		Style:        style,                                              // v0.10.2331 — yalnız bu koşu (nil = canlı ayar)
+		Verification: verif,                                              // v0.10.2339
+		Evidence:     evalEvidenceMode(job.evidenceOverride, c.Evidence), // v0.10.2360; v0.10.2634 — koşu > vaka > canlı ayar
+		LoopFirst:    job.loopFirst,                                      // v0.10.2497 — yalnız bu koşu (false = canlı ayar)
+		SkillMode:    job.skillMode,                                      // v0.10.2501 — yalnız bu koşu ("" = canlı ayar)
+		Recorded:     evalConvRecordedOf(ft),                             // replay dilim 1 — nil = ad-anahtarlı sahte
 	}
 	tr.Style, tr.StyleForced = evalStyleLabel(style)
 	tr.Verification, tr.VerificationForced = evalVerifyLabel(verif)

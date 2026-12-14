@@ -1450,7 +1450,7 @@ export const api = {
       body: JSON.stringify({ surfaces, toolset, ...(profiles.length ? { profiles } : {}), ...(style === undefined ? {} : { style }),
         ...(concurrency === undefined ? {} : { concurrency }), ...(conversationSet ? { conversationSet } : {}),
         ...(opts?.team ? { team: opts.team } : {}), ...(opts?.thinking ? { thinking: opts.thinking } : {}),
-        ...(opts?.classicPath ? { classicPath: true } : {}) }), timeoutMs: 30_000,
+        ...(opts?.classicPath ? { classicPath: true } : {}), ...(opts?.evidence ? { evidence: opts.evidence } : {}) }), timeoutMs: 30_000,
     }),
   // v0.10.2468 — koşunun vaka metrikli Markdown raporu + önceki koşuyla kıyas (ek dosya).
   aiEvalsetRunReport: (id: string) =>

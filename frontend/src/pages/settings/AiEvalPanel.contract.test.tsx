@@ -312,7 +312,7 @@ describe('AiEvalPanel', () => {
     act(() => { (opts.querySelector('[role="checkbox"]') as HTMLElement).click(); });
     act(() => { button(el, 'Koş')!.click(); });
     await tick();
-    expect(api.aiEvalsetStartRun).toHaveBeenCalledWith([], '', [], undefined, undefined, undefined, { team: '', thinking: 'off', classicPath: true });
+    expect(api.aiEvalsetStartRun).toHaveBeenCalledWith([], '', [], undefined, undefined, undefined, { team: '', thinking: 'off', classicPath: true, evidence: '' });
   });
 
   it('döngü yüzeyi olmayan katalogda araç seti seçicisi yok', async () => {

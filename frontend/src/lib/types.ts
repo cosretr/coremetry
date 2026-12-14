@@ -3815,6 +3815,9 @@ export interface EvalPathScore {
 /** v0.10.2513 — koşu başına düşünme seçimi ('' = canlı davranış). */
 export type EvalThinking = '' | 'on' | 'off';
 
+/** Koşu başına kanıt kipi; canlı ayarı değiştirmez ('' = dokunma). */
+export type EvalEvidence = '' | 'off' | 'shadow' | 'on';
+
 /** v0.10.2513 — koşu isteğinin ek seçimleri (yalnız dolu alanlar gövdeye girer). */
 export interface EvalRunOptions {
   /** "Servislerim" vakalarının takımı; boş = otomatik. */
@@ -3822,6 +3825,8 @@ export interface EvalRunOptions {
   thinking?: EvalThinking;
   /** v0.10.2510 — bütün vakalar klasik yoldan. */
   classicPath?: boolean;
+  /** Koşu başına kanıt kipi ('' = vakanın / canlı ayarın kipi). */
+  evidence?: EvalEvidence;
 }
 
 /** v0.10.2111 (kalite döngüsü D6) — gece kalite işinin önerdiği aday vaka

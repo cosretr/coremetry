@@ -155,7 +155,7 @@ func negSourcesOf(tool, content string, isErr bool) []negSource {
 	}
 	c := strings.TrimSpace(content)
 	if !strings.HasPrefix(c, "{") {
-		return []negSource{{Kind: kind, State: negClean}}
+		return append([]negSource{{Kind: kind, State: negClean}}, negTextLogSources(c)...)
 	}
 	var env negEnvelope
 	if json.Unmarshal([]byte(c), &env) != nil {
@@ -203,6 +203,42 @@ func negSourcesOf(tool, content string, isErr bool) []negSource {
 			st = top
 		}
 		out = append(out, negSource{Kind: k, State: st})
+	}
+	return out
+}
+
+// negTextLogMarkers — sunucunun düz metin kanıt demetindeki log okuması
+// bölümleri (chat_trace_drill.go renderTraceDrillLogsScaledTR) → durum.
+// Sıra önemli: okunamadı cümleleri önce.
+var negTextLogMarkers = []struct{ marker, state string }{
+	{"Loglar OKUNAMADI (", negError},
+	{"Loglar: log deposu yapılandırılmamış", negError},
+	{"O TRACE'LERİN LOGLARI (", negClean},
+}
+
+// negTextLogCapNote — log okuması kayıt tavanına ulaştı (kırpık).
+const negTextLogCapNote = "kayıt tavanına ulaştı"
+
+// negTextLogSources — SAF (v0.10.2634): düz metin kanıt demetinin (sunucunun
+// önden okuyup döngüye TEK sonuç olarak tohumladığı `guided_prefetch` /
+// `operation_prefetch`) içindeki log okumaları.
+//
+// 30 günlük prod kaydı (2026-11-13 → 12-13): olumsuz iddia denetimi 24 turda
+// koştu, 8'ini `logs:none` ile işaretledi; sekizinde de model "bu trace
+// id'lerine bağlı log kaydı yok" diyordu ve o okumayı sunucu aynı turda
+// yapmıştı (trace_drill_logs adımı). Demet tek metin sonuç olduğu için
+// içindeki log okuması kaynak sayılmıyor, iddia "araç koşmadı" görünüyordu.
+func negTextLogSources(c string) []negSource {
+	var out []negSource
+	for _, m := range negTextLogMarkers {
+		if !strings.Contains(c, m.marker) {
+			continue
+		}
+		st := m.state
+		if st == negClean && strings.Contains(c, negTextLogCapNote) {
+			st = negTruncated
+		}
+		out = append(out, negSource{Kind: negKindLogs, State: st})
 	}
 	return out
 }

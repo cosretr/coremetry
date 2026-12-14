@@ -132,6 +132,8 @@ type evalJob struct {
 	styleOverride *bool
 	// verifyOverride — v0.10.2339 (E2): koşunun doğrulama zorlaması ("" = vaka / canlı ayar).
 	verifyOverride string
+	// evidenceOverride — v0.10.2634 (A3): koşunun kanıt kipi zorlaması ("" = vaka / canlı ayar).
+	evidenceOverride string
 	// loopFirst — v0.10.2497: koşunun konuşma turları döngü-önce kipinde (false = canlı ayar).
 	loopFirst bool
 	// classicPath — v0.10.2510: koşunun bütün vakaları klasik yolda (false = kullanıcının yolu, canlı ayar).
@@ -359,6 +361,11 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		// kipini (off | shadow | enforce) YALNIZ bu koşu için zorlar; yok =
 		// vakanın kendi zorlaması ya da canlı ayar.
 		Verification string `json:"verification"`
+		// Evidence — v0.10.2634 (CoSRE A3): konuşma kipi turlarında kanıt kipini
+		// (off | shadow | on) YALNIZ bu koşu için zorlar; yok = vakanın kendi
+		// zorlaması ya da canlı ayar. Gölgedeki kip canlı ayara dokunmadan
+		// ölçülür: aynı vakalar bir kez canlı ayarla, bir kez "on" ile koşar.
+		Evidence string `json:"evidence"`
 		// ResearchProfile — v0.10.2365 (S6): konuşma kipi turları "bu profil
 		// araştırır → koşunun profili anlatır" düzeninde koşar; yok = tek profil.
 		ResearchProfile string `json:"researchProfile"`
@@ -420,6 +427,11 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	in.Verification = strings.TrimSpace(in.Verification)
 	if in.Verification != "" && !chstore.ValidCosreVerification(in.Verification) {
 		writeJSONError(w, http.StatusBadRequest, "verification boş, 'off', 'shadow' ya da 'enforce' olmalı")
+		return
+	}
+	in.Evidence = strings.TrimSpace(in.Evidence)
+	if in.Evidence != "" && !chstore.ValidCosreEvidence(in.Evidence) {
+		writeJSONError(w, http.StatusBadRequest, "evidence boş, 'off', 'shadow' ya da 'on' olmalı")
 		return
 	}
 	concurrency, cerr := evalNormConcurrency(in.Concurrency) // v0.10.2468
@@ -564,6 +576,7 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 		toolsetOverride: in.Toolset, toolset: s.evalRunToolset(cases, in.Toolset)} // v0.10.1311
 	job.styleOverride = in.Style             // v0.10.2331
 	job.verifyOverride = in.Verification     // v0.10.2339
+	job.evidenceOverride = in.Evidence       // v0.10.2634
 	job.loopFirst = in.LoopFirst             // v0.10.2497
 	job.classicPath = in.ClassicPath         // v0.10.2510
 	job.skillMode = in.SkillMode             // v0.10.2501
@@ -614,6 +627,9 @@ func (s *Server) startAIEvalsetRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Verification != "" { // v0.10.2339 — koşuya özel doğrulama zorlaması
 		details += " verification=" + in.Verification
+	}
+	if in.Evidence != "" { // v0.10.2634 — koşuya özel kanıt kipi zorlaması
+		details += " evidence=" + in.Evidence
 	}
 	if concurrency > 1 { // v0.10.2468
 		details += fmt.Sprintf(" concurrency=%d", concurrency)
