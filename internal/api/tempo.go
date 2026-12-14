@@ -11,7 +11,6 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -62,16 +61,11 @@ func (s *Server) tempoEcho(w http.ResponseWriter, r *http.Request) {
 func (s *Server) tempoSearch(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
-	limit := parseInt(q.Get("limit"), 20)
+	limit := tempoSearchLimit(parseInt(q.Get("limit"), 20))
 	startSec, _ := strconv.ParseInt(q.Get("start"), 10, 64)
 	endSec, _ := strconv.ParseInt(q.Get("end"), 10, 64)
-	var from, to time.Time
-	if startSec > 0 {
-		from = time.Unix(startSec, 0)
-	}
-	if endSec > 0 {
-		to = time.Unix(endSec, 0)
-	}
+	// v0.10.2633 — aralıksız arama tüm tabloyu tarıyordu (tempo_tags.go).
+	from, to := tempoSearchWindow(startSec, endSec, time.Now())
 
 	minMs := durationToMs(q.Get("minDuration"))
 	maxMs := durationToMs(q.Get("maxDuration"))
@@ -118,56 +112,64 @@ func (s *Server) tempoSearch(w http.ResponseWriter, r *http.Request) {
 }
 
 // ── /api/search/tags — distinct attribute keys ───────────────────────────────
+//
+// v0.10.2633 — etiket adları ve değerleri ham spans'in 24 saatini taramaz;
+// kaynaklar ve ölçüm tempo_tags.go başında. Dört uç da 60 sn önbellekli.
 func (s *Server) tempoTags(w http.ResponseWriter, r *http.Request) {
-	tags, err := s.collectTagNames(r.Context())
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, map[string]interface{}{"tagNames": tags})
+	s.serveCached(w, r, "tempo-tags:v1", tempoTagTTL, func(ctx context.Context) (any, error) {
+		span, res, err := s.tempoTagNames(ctx)
+		if err != nil {
+			return nil, err
+		}
+		all := append(append(append([]string{}, span...), res...), tempoWellKnownTags...)
+		return map[string]any{"tagNames": tempoSortedCopy(all)}, nil
+	})
 }
 
 // /api/v2/search/tags — same data, scope-grouped (resource / span)
 func (s *Server) tempoTagsV2(w http.ResponseWriter, r *http.Request) {
-	span, res, err := s.collectTagNamesScoped(r.Context())
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, map[string]interface{}{
-		"scopes": []map[string]interface{}{
-			{"name": "resource", "tags": res},
-			{"name": "span", "tags": span},
-		},
+	s.serveCached(w, r, "tempo-tags:v2", tempoTagTTL, func(ctx context.Context) (any, error) {
+		span, res, err := s.tempoTagNames(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"scopes": []map[string]any{
+				{"name": "resource", "tags": res},
+				{"name": "span", "tags": span},
+			},
+		}, nil
 	})
 }
 
 func (s *Server) tempoTagValues(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	vals, err := s.collectTagValues(r.Context(), name)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, map[string]interface{}{"tagValues": vals})
+	s.serveCached(w, r, "tempo-tag-values:v1:"+fnvStr(name), tempoTagTTL, func(ctx context.Context) (any, error) {
+		vals, err := s.tempoTagValueList(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"tagValues": vals}, nil
+	})
 }
 
 func (s *Server) tempoTagValuesV2(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	vals, err := s.collectTagValues(r.Context(), name)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	type v struct {
-		Type  string `json:"type"`
-		Value string `json:"value"`
-	}
-	wrapped := make([]v, len(vals))
-	for i, val := range vals {
-		wrapped[i] = v{"string", val}
-	}
-	writeJSON(w, map[string]interface{}{"tagValues": wrapped})
+	s.serveCached(w, r, "tempo-tag-values:v2:"+fnvStr(name), tempoTagTTL, func(ctx context.Context) (any, error) {
+		vals, err := s.tempoTagValueList(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		type v struct {
+			Type  string `json:"type"`
+			Value string `json:"value"`
+		}
+		wrapped := make([]v, len(vals))
+		for i, val := range vals {
+			wrapped[i] = v{"string", val}
+		}
+		return map[string]any{"tagValues": wrapped}, nil
+	})
 }
 
 // ── /api/traces/{id} — OTLP TracesData (binary protobuf) ─────────────────────
@@ -341,137 +343,6 @@ func hexBytes(hexStr string) []byte {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-func (s *Server) collectTagNames(ctx context.Context) ([]string, error) {
-	// v0.5.272 — added max_execution_time=5 across all four
-	// Tempo-datasource tag/value helpers. At billion-row scale
-	// the un-capped scan can burn 5-10s of CH time per
-	// Grafana datasource autocomplete keystroke; the 5s
-	// ceiling prevents the explorer from starving the rest of
-	// the queue.
-	rows, err := s.store.Conn().Query(ctx, `
-		SELECT DISTINCT k FROM (
-		    SELECT arrayJoin(attr_keys) AS k FROM spans WHERE time > now() - INTERVAL 24 HOUR
-		    UNION ALL
-		    SELECT arrayJoin(res_keys)  AS k FROM spans WHERE time > now() - INTERVAL 24 HOUR
-		) ORDER BY k LIMIT 1000
-		SETTINGS max_execution_time = 5`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var k string
-		if err := rows.Scan(&k); err != nil {
-			return nil, err
-		}
-		out = append(out, k)
-	}
-	// Always include well-known dimensions
-	wellKnownTags := []string{"service.name", "name", "kind", "status", "http.method", "http.route", "http.status_code"}
-	have := map[string]bool{}
-	for _, t := range out {
-		have[t] = true
-	}
-	for _, t := range wellKnownTags {
-		if !have[t] {
-			out = append(out, t)
-		}
-	}
-	return out, nil
-}
-
-func (s *Server) collectTagNamesScoped(ctx context.Context) (span []string, res []string, err error) {
-	rs, err := s.store.Conn().Query(ctx, `
-		SELECT DISTINCT arrayJoin(attr_keys) AS k FROM spans
-		WHERE time > now() - INTERVAL 24 HOUR LIMIT 1000
-		SETTINGS max_execution_time = 5`)
-	if err != nil {
-		return nil, nil, err
-	}
-	for rs.Next() {
-		var k string
-		if err := rs.Scan(&k); err != nil {
-			continue // v0.10.637: bozuk satır boş anahtar olarak listeye girmesin
-		}
-		span = append(span, k)
-	}
-	rs.Close()
-
-	rs, err = s.store.Conn().Query(ctx, `
-		SELECT DISTINCT arrayJoin(res_keys) AS k FROM spans
-		WHERE time > now() - INTERVAL 24 HOUR LIMIT 1000
-		SETTINGS max_execution_time = 5`)
-	if err != nil {
-		return nil, nil, err
-	}
-	for rs.Next() {
-		var k string
-		if err := rs.Scan(&k); err != nil {
-			continue
-		}
-		res = append(res, k)
-	}
-	rs.Close()
-	return
-}
-
-func (s *Server) collectTagValues(ctx context.Context, key string) ([]string, error) {
-	// Map a small set of well-known tags to their dedicated columns.
-	var sql string
-	var args []any
-	switch key {
-	case "service.name", "service":
-		sql = `SELECT DISTINCT service_name FROM spans WHERE time > now() - INTERVAL 24 HOUR ORDER BY service_name LIMIT 500 SETTINGS max_execution_time = 5`
-	case "name":
-		sql = `SELECT DISTINCT name FROM spans WHERE time > now() - INTERVAL 24 HOUR ORDER BY name LIMIT 500 SETTINGS max_execution_time = 5`
-	case "kind":
-		sql = `SELECT DISTINCT kind FROM spans WHERE time > now() - INTERVAL 24 HOUR ORDER BY kind LIMIT 50 SETTINGS max_execution_time = 5`
-	case "status":
-		sql = `SELECT DISTINCT status_code FROM spans WHERE time > now() - INTERVAL 24 HOUR ORDER BY status_code LIMIT 50 SETTINGS max_execution_time = 5`
-	default:
-		// Generic attribute lookup (try span attrs first, fall back to resource).
-		key2 := strings.TrimPrefix(strings.TrimPrefix(key, "span."), "resource.")
-		// v0.9.242 (scale-audit M5) — both legs gained a has() prefilter.
-		// Without it each leg materialised an indexOf lookup for EVERY span in
-		// 24h, including the overwhelming majority that don't carry the key at
-		// all, and then DISTINCT'ed the result — twice. Under a 5s ceiling
-		// that doesn't degrade gracefully at 1B spans/day, it just always
-		// times out, which makes the Tempo tag API look empty rather than
-		// slow. has() short-circuits the lookup so absent-key rows cost
-		// nothing; it is the same guard the native /api/attribute-values path
-		// has always used.
-		sql = fmt.Sprintf(`
-			SELECT DISTINCT v FROM (
-			    SELECT attr_values[indexOf(attr_keys, ?)] AS v FROM spans
-			    WHERE time > now() - INTERVAL 24 HOUR AND has(attr_keys, ?)
-			    LIMIT %[1]d
-			    UNION ALL
-			    SELECT res_values[indexOf(res_keys, ?)] AS v FROM spans
-			    WHERE time > now() - INTERVAL 24 HOUR AND has(res_keys, ?)
-			    LIMIT %[1]d
-			) WHERE v != '' ORDER BY v LIMIT 500
-			SETTINGS max_execution_time = 5`, attrValuesSampleRows)
-		args = []any{key2, key2, key2, key2}
-	}
-	rows, err := s.store.Conn().Query(ctx, sql, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
-			return nil, err
-		}
-		if v != "" {
-			out = append(out, v)
-		}
-	}
-	return out, nil
-}
 
 // parseLogfmtTags converts Tempo's legacy `tags` parameter ("key=value foo=bar")
 // into FilterExpr equality clauses.

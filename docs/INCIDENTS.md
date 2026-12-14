@@ -430,6 +430,32 @@ satırından başlar. (2) Aynı hata N tabloda yineleniyorsa neden bir kez
 söylenmeli; ham ClickHouse mesajı (ATTACH TABLE sütun dökümü) operatöre
 gösterilecek metin değildir.
 
+### v0.10.2633 — Grafana'ya Tempo datasource olarak eklenen Coremetry yavaş
+
+Operatör bildirdi. `/tempo/*` etiket uçları (adlar ve değerler) her çağrıda
+son 24 saatin TÜM ham span'lerini okuyordu, önbelleksiz, 5 sn tavanlı. Yerel
+ölçüm (24 sa = 1,02 M span): read_rows 0,72 M – 2,14 M. Prod'da 24 sa ≈ 2,3
+milyar span; her açılır liste tavana kadar bekleyip hata dönerdi (kestirim,
+prod'da ölçülmedi). Ayrıca `start`/`end` gelmeyen arama hiçbir zaman sınırı
+koymuyordu: tablonun tamamı (27,4 M satır, 2,36 GiB, 5,9–8,2 sn yerelde).
+
+Düzeltme (`internal/api/tempo_tags.go`): adlar Traces sütun seçicisinin
+örneklemeli sorgusundan; `service.name` ve `name` özet MV'lerinden (24 sa,
+partisyon budar; MV boşsa yerel seçicinin okuması); `kind` / `status` sabit;
+diğer anahtarlar otomatik tamamlama önbelleğinden, ıskada 1 saatlik
+örneklemeli okuma ve yalnız istenen kapsamın bacağı. Dördü de 60 sn
+önbellekli. Aralıksız arama son 1 saate iner.
+
+Yerel ölçüm (sorgu düzeyi, query_log): servis adları 1,02 M → 19,6 bin satır,
+span adları 1,02 M → 77,8 bin, `http.route` değerleri 725 bin → 306 bin,
+adlar 2,14 M → 909 bin. Adlar sorgusu yerelde SOĞUK çağrıda daha yavaş
+(p50 16 ms → 62 ms, 4 koşu): yerelde 1 saatte örnek dolmuyor; kazanç
+örneğin dolduğu ölçekte ve önbellekte.
+
+Kural: dış uyumluluk uçları (Tempo, Prometheus biçimi) da ürünün kendi
+seçicileriyle aynı kaynaktan okur; "ham spans üstünde DISTINCT" bir açılır
+liste için yazılmaz.
+
 ### v0.10.2633 — Sürüm geçişinden sonra sayfa "Failed to fetch dynamically imported module" ekranında kaldı; yenileme kurtarmadı
 
 Operatör bildirdi (test). `spaHandler` Cache-Control başlığını dosyanın
