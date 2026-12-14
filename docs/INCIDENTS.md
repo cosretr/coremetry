@@ -429,3 +429,29 @@ DDL'imizi durdurabilir; teşhis `system.asynchronous_loader` içindeki FAILED
 satırından başlar. (2) Aynı hata N tabloda yineleniyorsa neden bir kez
 söylenmeli; ham ClickHouse mesajı (ATTACH TABLE sütun dökümü) operatöre
 gösterilecek metin değildir.
+
+### v0.10.2632 — "Purge all telemetry data" gateway timeout verdi; sonuç istekle birlikte kayboldu
+
+Operatör bildirdi (test). Purge tek bir POST'un İÇİNDE koşuyordu: tablo
+başına bir `ON CLUSTER TRUNCATE` (73 tablo), toplamı dakikalar — bir replika
+yanıt vermiyorsa her ifade dağıtık DDL bütçesini (20 sn) bekler, yani ~24
+dakika. v0.8.413 koşuyu istek bağlamından ayırmıştı, purge arkada bitiyordu;
+ama CEVAP hâlâ o tek istekte taşınıyordu ve uygulamanın önündeki gateway
+isteği çok daha erken kesiyordu. Operatör zaman aşımı gördü, sonucu hiç
+görmedi; ikinci tıklama ikinci bir koşu başlattı. Ayrıca 10 dakikalık şemsiye
+bozuk kümede koşuyu yarıda kesiyordu.
+
+Düzeltme (`internal/api/purge.go`): POST yalnız BAŞLATIR; koşu 5 sn içinde
+biterse sonucu aynı cevapta verir, bitmezse 202 + "running" döner. İlerleme
+ve sonuç `GET /api/admin/purge-telemetry/status` ucundan okunur
+(idle / running / done / interrupted). Tek koşu: süreç içi koruma + paylaşılan
+kilit; ikinci tıklama süren koşuyu bildirir. Durum paylaşılan önbellekte
+(her pod cevaplar), Redis yoksa süreç kopyası. Her tablodan önce kalp atışı;
+3 dakika atış yoksa "interrupted" (pod durdu). Şemsiye 45 dakika. Audit:
+başlangıçta `telemetry.purge_start`, bitişte eskisi gibi `telemetry.purge`.
+Danger zone ilerlemeyi ve son koşunun özetini gösterir (sayfa yenilense de);
+yoklama yalnız koşu sürerken, 10 sn (`usePurgeStatus`, lib/queries/admin.ts).
+
+**Ders:** dakikalar sürebilen bir yönetim işi cevabını kendi isteğinde
+taşımaz — önündeki her vekilin zaman aşımı ayrı bir kesme noktasıdır. Başlat
++ durum oku; sonuç istekten bağımsız saklanır.

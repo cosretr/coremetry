@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { PurgeResult } from '@/lib/types';
-import { groupPurgeErrors, purgeSummary } from './purgeSummary';
+import type { PurgeResult, PurgeStatus } from '@/lib/types';
+import { groupPurgeErrors, purgeStatusMessage, purgeSummary } from './purgeSummary';
 
 // v0.10.2628 — regression: a purge where no table truncated returned
 // `tablesPurged: null` and the Danger zone showed a TypeError instead of the
@@ -51,5 +51,37 @@ describe('groupPurgeErrors', () => {
   it('tablo öneki olmayan satır aynen kalır; boş liste boş döner', () => {
     expect(groupPurgeErrors(['something failed'])).toEqual(['something failed']);
     expect(groupPurgeErrors([])).toEqual([]);
+  });
+});
+
+// v0.10.2632 — operator-reported: the purge answered "gateway timeout" and the
+// result was lost with the request. The Danger zone now shows a status read.
+describe('purgeStatusMessage', () => {
+  const fmt = (ns: number) => `T${ns}`;
+  it('hiç koşmadı ya da durum yok: gösterilecek bir şey yok', () => {
+    expect(purgeStatusMessage(null, fmt)).toBeNull();
+    expect(purgeStatusMessage({ state: 'idle', done: 0, total: 0 }, fmt)).toBeNull();
+  });
+  it('koşuyor: ilerleme, başlangıç ve başlatan', () => {
+    const st: PurgeStatus = { state: 'running', startedAt: 5, by: 'admin@example.test', done: 3, total: 10 };
+    expect(purgeStatusMessage(st, fmt)).toEqual({
+      kind: 'ok',
+      text: 'Purge running — 3 / 10 tables (started T5 by admin@example.test). It continues if you leave this page.',
+    });
+  });
+  it('koşuyor ama ilk adım henüz gelmedi: ilerleme yazılmaz', () => {
+    expect(purgeStatusMessage({ state: 'running', done: 0, total: 0 }, fmt)?.text)
+      .toBe('Purge running (started). It continues if you leave this page.');
+  });
+  it('bitti: son koşunun özeti, hatalıysa hata tonunda', () => {
+    const ok: PurgeStatus = { state: 'done', finishedAt: 9, done: 2, total: 2, result: { tablesPurged: ['a', 'b'] } };
+    expect(purgeStatusMessage(ok, fmt)).toEqual({ kind: 'ok', text: 'Last purge finished T9 — Purged 2 table(s)' });
+    const bad: PurgeStatus = { state: 'done', finishedAt: 9, done: 2, total: 2, result: { tablesPurged: ['a'], errors: ['b: boom'] } };
+    expect(purgeStatusMessage(bad, fmt)).toEqual({ kind: 'err', text: 'Last purge finished T9 — Purged 1 table(s) · 1 error(s): b: boom' });
+  });
+  it('yarıda kaldı: açıkça söylenir', () => {
+    const got = purgeStatusMessage({ state: 'interrupted', done: 4, total: 10 }, fmt);
+    expect(got?.kind).toBe('err');
+    expect(got?.text).toContain('after 4 / 10 tables');
   });
 });

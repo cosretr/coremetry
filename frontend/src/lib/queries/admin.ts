@@ -3,7 +3,7 @@ import { api } from '@/lib/api';
 import { keys } from './keys';
 import type { GoDuration } from '@/lib/utils';
 import type {
-  CardinalityReport, SystemStats,
+  CardinalityReport, SystemStats, PurgeStatus,
   StatusPageConfig, StatusComponent, StatusSubscriber,
 } from '@/lib/types';
 
@@ -19,6 +19,29 @@ export function useSystemStats() {
     queryFn: api.systemStats,
     staleTime: 60_000,
     refetchInterval: 60_000,
+  });
+}
+
+/** v0.10.2632 — telemetry purge status (Danger zone). The purge runs
+ *  detached from the request; this read carries progress and the last
+ *  result. Polls 10 s ONLY while a run is in flight (React Query pauses in
+ *  a hidden tab); idle / finished = no polling. */
+export function usePurgeStatus() {
+  return useQuery<PurgeStatus>({
+    queryKey: keys.admin.purgeStatus,
+    queryFn: api.purgeTelemetryStatus,
+    staleTime: 5_000,
+    refetchInterval: q => (q.state.data?.state === 'running' ? 10_000 : false),
+  });
+}
+
+/** Starts the purge (or reports the run already in flight); the answer is
+ *  the status, written straight into the status query. */
+export function useStartPurge() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.purgeTelemetry,
+    onSuccess: st => qc.setQueryData(keys.admin.purgeStatus, st),
   });
 }
 

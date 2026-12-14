@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Field } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
-import { api } from '@/lib/api';
+import { usePurgeStatus, useStartPurge } from '@/lib/queries/admin';
 import { humanize, FlashBox } from './shared';
-import { purgeSummary } from './purgeSummary';
+import { purgeStatusMessage } from './purgeSummary';
 
 // ── Danger zone — Purge telemetry data ──────────────────────────────────────
 //
@@ -39,18 +39,25 @@ const KEPT = [
 export function DangerZoneTab() {
   const [arming, setArming] = useState(false);
   const [phrase, setPhrase] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  // v0.10.2632 — operator-reported "gateway timeout": the purge runs detached
+  // from the request. The POST starts it and answers within seconds; the
+  // status query carries the progress and the final result (also after a
+  // reload, so a result is never lost with the request).
+  const status = usePurgeStatus().data;
+  const start = useStartPurge();
+  const running = status?.state === 'running';
+  const busy = start.isPending;
+  const [armErr, setArmErr] = useState<string | null>(null);
 
-  const onPurge = async () => {
-    setBusy(true); setMsg(null);
-    try {
-      setMsg(purgeSummary(await api.purgeTelemetry())); // null-safe: purgeSummary.ts
-      setArming(false); setPhrase('');
-    } catch (e) {
-      setMsg({ kind: 'err', text: humanize(e) });
-    } finally { setBusy(false); }
+  const onPurge = () => {
+    setArmErr(null);
+    start.mutate(undefined, {
+      onSuccess: () => { setArming(false); setPhrase(''); },
+      onError: e => setArmErr(humanize(e)),
+    });
   };
+
+  const shown = armErr ? { kind: 'err' as const, text: armErr } : purgeStatusMessage(status);
 
   return (
     <div className="card max-w-[760px] p-4">
@@ -77,7 +84,7 @@ export function DangerZoneTab() {
       </div>
 
       {!arming ? (
-        <Button variant="destructive" onClick={() => { setArming(true); setMsg(null); }}>
+        <Button variant="destructive" disabled={running} onClick={() => { setArming(true); setArmErr(null); }}>
           Purge telemetry data…
         </Button>
       ) : (
@@ -100,14 +107,14 @@ export function DangerZoneTab() {
               </Button>
             )}
             confirm={(
-              <Button variant="destructive" disabled={phrase.trim() !== CONFIRM} onClick={() => { void onPurge(); }} loading={busy}>
+              <Button variant="destructive" disabled={running || phrase.trim() !== CONFIRM} onClick={onPurge} loading={busy}>
                 Confirm — delete all telemetry
               </Button>
             )} />
         </div>
       )}
 
-      {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
+      {shown && <FlashBox kind={shown.kind}>{shown.text}</FlashBox>}
     </div>
   );
 }

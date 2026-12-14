@@ -1,4 +1,5 @@
-import type { PurgeResult } from '@/lib/types';
+import type { PurgeResult, PurgeStatus } from '@/lib/types';
+import { tsDateTime } from '@/lib/format/time';
 
 // v0.10.2628 — operator-reported: "Purge telemetry data" answered
 // "Cannot read properties of null (reading 'length')". When not a single
@@ -50,4 +51,34 @@ export function groupPurgeErrors(errors: readonly string[]): string[] {
     const more = list.length > PURGE_ERROR_TABLES_SHOWN ? ` (+${list.length - PURGE_ERROR_TABLES_SHOWN} more)` : '';
     return `${shown}${more}: ${cause}`;
   });
+}
+
+// v0.10.2632 — operator-reported: the purge answered "gateway timeout". It
+// now runs detached from the request and the Danger zone reads a status:
+// one line for a run in flight (with progress), the summary of the last
+// finished run (so a result is never lost with the request), or a plain
+// statement that the run was cut short. `null` = nothing to show.
+export function purgeStatusMessage(
+  st: PurgeStatus | null | undefined,
+  fmt: (ns: number) => string = tsDateTime,
+): { kind: 'ok' | 'err'; text: string } | null {
+  if (!st) return null;
+  if (st.state === 'running') {
+    const progress = st.total > 0 ? ` — ${st.done} / ${st.total} tables` : '';
+    const started = st.startedAt ? `started ${fmt(st.startedAt)}` : 'started';
+    const who = st.by ? ` by ${st.by}` : '';
+    return { kind: 'ok', text: `Purge running${progress} (${started}${who}). It continues if you leave this page.` };
+  }
+  if (st.state === 'interrupted') {
+    return {
+      kind: 'err',
+      text: `The last purge stopped before it finished (the server running it restarted) after ${st.done} / ${st.total} tables. Start it again to purge the rest.`,
+    };
+  }
+  if (st.state === 'done') {
+    const sum = purgeSummary(st.result);
+    const when = st.finishedAt ? `Last purge finished ${fmt(st.finishedAt)} — ` : '';
+    return { kind: sum.kind, text: when + sum.text };
+  }
+  return null;
 }

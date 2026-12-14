@@ -185,9 +185,22 @@ var configPreserveTables = []string{
 // Carries the volume-guard overrides (max_table_size_to_drop /
 // max_partition_size_to_drop = 0) so a huge spans table truncates regardless of
 // accumulated size — same guard dropCombinedMV uses.
-func (s *Store) PurgeTelemetry(ctx context.Context) (PurgeResult, error) {
+//
+// onStep (may be nil) is called before each table with the number of tables
+// already handled, and once at the end with done == total: the caller's
+// progress + liveness signal (v0.10.2632 — the purge runs detached from the
+// HTTP request, the Danger zone reads progress from a status endpoint).
+func (s *Store) PurgeTelemetry(ctx context.Context, onStep func(done, total int)) (PurgeResult, error) {
 	res := newPurgeResult()
+	total := len(telemetryPurgeTables)
+	step := func(done int) {
+		if onStep != nil {
+			onStep(done, total)
+		}
+	}
+	defer step(total)
 	for i, t := range telemetryPurgeTables {
+		step(i)
 		// op_group MV is disabled when the spans table lacks op_group (external
 		// Distributed, cluster_name unset) — it doesn't exist, nothing to purge.
 		if t == "operation_group_summary_5m" && !s.hasOpGroupCol {

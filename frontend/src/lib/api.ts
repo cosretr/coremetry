@@ -4,7 +4,7 @@ import type {
   NativeDetectorsView, ShellFeatures,
 OracleLogsResponse, CopilotScopeNames, CosreRouteRED,
   McpServersSnapshot, McpServerInput, McpServerTestResult,
-  PurgeResult,
+  PurgeStatus,
   Service, ServiceEdge, TracesResponse, TracesExtrasResponse, TraceDetailResponse, TraceBundleResponse,
   CHMeasureResponse,
   LogsResponse, LogsMyTeam, LogsScope, LogFieldStats, NotificationLogEntry, MetricInfo, MetricNameSearchResult,
@@ -4293,11 +4293,14 @@ export const api = {
       body: JSON.stringify({ password }),
     }),
   // Admin "factory reset" — TRUNCATE all observability data (config preserved).
-  // v0.8.413 — a factory reset on a big install runs minutes of ON
-  // CLUSTER TRUNCATEs; 5-min client window (the server detaches from
-  // the request anyway, so an abort can no longer half-purge).
+  // v0.10.2632 — a factory reset runs minutes of ON CLUSTER TRUNCATEs and
+  // the gateway cut the waiting request ("gateway timeout", result lost).
+  // The POST now only STARTS the run (or reports the one in flight) and
+  // answers at once; progress and the result come from the status read.
   purgeTelemetry: () =>
-    request<PurgeResult>('/api/admin/purge-telemetry', { method: 'POST', timeoutMs: 300_000 }),
+    request<PurgeStatus>('/api/admin/purge-telemetry', { method: 'POST' }),
+  purgeTelemetryStatus: () =>
+    request<PurgeStatus>('/api/admin/purge-telemetry/status'),
   // setUserCustomRole assigns or clears the custom-role pointer
   // (v0.5.251). Only valid when the base role is viewer; server
   // rejects with 400 otherwise. Empty string clears.

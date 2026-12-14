@@ -11149,6 +11149,21 @@ export interface PurgeResult {
   notAttempted?: string[];
 }
 
+// v0.10.2632 — the purge runs detached from the request: the POST starts it
+// and answers at once, the Danger zone reads progress and the final result
+// from the status endpoint. Times are unix nanoseconds. "interrupted" = the
+// pod that ran it stopped mid-run (nothing is running any more).
+export interface PurgeStatus {
+  state: 'idle' | 'running' | 'done' | 'interrupted';
+  startedAt?: number;
+  updatedAt?: number;
+  finishedAt?: number;
+  by?: string;
+  done: number;
+  total: number;
+  result?: PurgeResult;
+}
+
 // v0.8.446 — /external third-party API inventory (Wave 3 / A1).
 // Rows derive from topology_edges_5m external edges (client spans
 // with a peer.service); display/category come from the server-side
