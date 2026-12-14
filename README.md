@@ -56,6 +56,11 @@ flamegraph, login.
 - Trace links you can share, and a read-only public trace snapshot.
 - A Tempo-compatible `/api/traces/{id}` endpoint for Grafana. When Tempo is configured
   (Settings › Tempo backend), traces missing from ClickHouse are looked up in Tempo.
+  To add Coremetry to Grafana as a Tempo data source, set the URL to
+  `<coremetry-url>/tempo`: lowercase, with no trailing dot and no extra path
+  segment. Grafana's "Save & test" only checks `/api/echo`, so it reports
+  "working" for a wrong URL too; a wrong URL then shows up as `status: 404`
+  on search and trace lookup.
 
 ### Services, endpoints, operations
 
