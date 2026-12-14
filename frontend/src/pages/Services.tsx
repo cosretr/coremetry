@@ -271,11 +271,12 @@ export default function ServicesPage() {
   // v0.10.2437 — metrik değeriyle sıralama YALNIZ tüm sonuç bu sayfadaysa
   // (lib/servicesMetricRed.ts başı): sayfalı listede istemci sıralaması
   // sayfayı küresel sıra gibi gösterirdi; orada sunucunun span sırası kalır.
-  // v0.10.2444 — filo sırası geldiyse sunucu sırası esastır (istemci sıralamaz).
+  // v0.10.2444 — filo sırası geldiyse sayfanın üyeleri sunucudan gelir.
+  // v0.10.2633 — sayfa İÇİ yine gösterilen değerle dizilir (yakın değer takası).
   const sortScope = rank?.ranked ? 'server' : servicesSortScope(page, total, hasMore, PAGE_SIZE);
   const displayRows = useMemo(
-    () => resortByDisplayed(sorted ?? [], redMetric, sortBy, sortDir, sortScope, pinned),
-    [sorted, redMetric, sortBy, sortDir, sortScope, pinned]);
+    () => resortByDisplayed(sorted ?? [], redMetric, sortBy, sortDir, sortScope, pinned, !!rank?.ranked),
+    [sorted, redMetric, sortBy, sortDir, sortScope, pinned, rank?.ranked]);
   const metricSortNote = servicesSortNote(sortBy, Object.keys(redMetric).length > 0, sortScope, rank);
   // v0.9.1111 (Faz 5) — önceki-pencere kıyası. URL'den okunur
   // (?compare=prior, paylaşılan link aynı görünümü açar); p99Delta

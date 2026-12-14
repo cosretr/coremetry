@@ -37,6 +37,18 @@ describe('resortByDisplayed', () => {
     expect(resortByDisplayed(rows, metric, 'apdex', 'asc', 'client', new Set())).toBe(rows);
     expect(resortByDisplayed(rows, {}, 'spanCount', 'desc', 'client', new Set())).toBe(rows);
   });
+  // v0.10.2633 — operator-reported (Services sort): on a fleet-ranked page
+  // the rank value and the cell value come from two reads; two near-equal
+  // values (154 / 155) swapped and the column looked unsorted.
+  it('orders a fleet-ranked page by the shown value; a span-ranked page stays as sent', () => {
+    const page = [svc('svc-x', 1, 0, 0, 0), svc('svc-y', 1, 0, 0, 0), svc('svc-z', 90, 0, 0, 0)];
+    const shown = { 'svc-x': rm(154), 'svc-y': rm(155) };
+    expect(resortByDisplayed(page, shown, 'spanCount', 'desc', 'server', new Set(), true).map(r => r.name))
+      .toEqual(['svc-y', 'svc-x', 'svc-z']);
+    expect(resortByDisplayed(page, shown, 'spanCount', 'asc', 'server', new Set(), true).map(r => r.name))
+      .toEqual(['svc-z', 'svc-x', 'svc-y']);
+    expect(resortByDisplayed(page, shown, 'spanCount', 'desc', 'server', new Set(), false)).toBe(page);
+  });
 });
 
 describe('servicesAggregate', () => {

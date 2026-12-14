@@ -69,12 +69,19 @@ export function displayedValue(s: Service, rm: ServiceRedMetricRow | undefined, 
  * Tek sayfalık sonuçta gösterilen değere göre kararlı yeniden sıralama;
  * sabitlenmiş servisler (pinned) önde kalır. Sunucu kapsamında, metrik
  * olmayan sütunda ya da metrik hiç yoksa sıra AYNEN döner.
+ *
+ * v0.10.2633 — `fleetRanked`: sayfa filo geneli sıradan geldiyse (sayfanın
+ * ÜYELERİ doğru) sayfa İÇİ de gösterilen değere göre dizilir. Sıra değeri
+ * ile hücre değeri iki ayrı okumadan gelir; çok yakın iki değer (154 / 155)
+ * yer değiştirip sütunu sırasız gösterebiliyordu. Filo sırası olmayan
+ * sayfalı listede (span sırası) sayfa içi sıralama YAPILMAZ — her sayfayı
+ * sıralı gösterip küresel sıra izlenimi verirdi.
  */
 export function resortByDisplayed<T extends Service>(
   rows: T[], redMetric: Record<string, ServiceRedMetricRow>, sortBy: string, sortDir: string,
-  scope: ServicesSortScope, pinned: Set<string>,
+  scope: ServicesSortScope, pinned: Set<string>, fleetRanked = false,
 ): T[] {
-  if (scope !== 'client' || !METRIC_SORT_COLS.has(sortBy) || !rows.some(r => redMetric[r.name])) return rows;
+  if ((scope !== 'client' && !fleetRanked) || !METRIC_SORT_COLS.has(sortBy) || !rows.some(r => redMetric[r.name])) return rows;
   const sign = sortDir === 'asc' ? 1 : -1;
   const keyed = rows.map((r, i) => ({ r, i, v: displayedValue(r, redMetric[r.name], sortBy) }));
   keyed.sort((a, b) => {
