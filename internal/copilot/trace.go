@@ -5,7 +5,7 @@ package copilot
 //
 //  1. tracedProviderTransport — sağlayıcı HTTP istemcisi otelhttp ile
 //     sarılır: her model çağrısı çağıranın span'ı altında bir HTTP istemci
-//     span'ı (ai.chat.turn / sre.narrate → "HTTP POST") açar ve W3C
+//     span'ı (ai.chat.turn / sre.narrate → "POST") açar ve W3C
 //     `traceparent` başlığını sağlayıcıya (self-hosted vLLM) taşır — vLLM'in
 //     kendi OTel izleri aynı trace'e düşer. Yayıcı AÇIKÇA TraceContext
 //     (/otel-conventions §1: tek yayıcı W3C): süreç geneli
@@ -43,7 +43,7 @@ func (t *tracedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // tracedProviderTransport — sağlayıcı istemcisinin taşıyıcısı (tek kurulum
 // yeri buildCopilotHTTPClient; profiller de ondan geçer). Span adı otelhttp
-// varsayılanı "HTTP POST" (semconv istemci span'ı).
+// varsayılanı: otelhttp 0.73'ten beri "POST" (öncesi "HTTP POST").
 func tracedProviderTransport(base *http.Transport) http.RoundTripper {
 	return &tracedTransport{base: base, rt: otelhttp.NewTransport(base,
 		otelhttp.WithPropagators(propagation.TraceContext{}))}

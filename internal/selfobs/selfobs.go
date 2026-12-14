@@ -156,7 +156,7 @@ func Init(ctx context.Context, mode, version string) func(context.Context) error
 	vmst.running.Store(true)
 	// Runtime metrics — heap, goroutines, GC. Same MeterProvider,
 	// no extra wiring required at call sites.
-	if err := runtime.Start(runtime.WithMinimumReadMemStatsInterval(15 * time.Second)); err != nil {
+	if err := runtime.Start(runtime.WithMinimumRefreshInterval(15 * time.Second)); err != nil {
 		log.Printf("[selfobs] runtime metrics: %v", err)
 	}
 
