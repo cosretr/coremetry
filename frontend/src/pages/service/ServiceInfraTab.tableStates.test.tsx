@@ -190,7 +190,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
   it('restart sayısı Durum hücresinde (Restart kolonu varsayılanda gizli)', async () => {
     m.pods = [{ ...pod('c1', 'orders-5d9f7c6b8-abcde'), phase: 'Running', restarts: 3 }];
     const el = await mount();
-    expect(rowOf(el, 'c1')?.textContent).toContain('all running · 3 restart');
+    expect(rowOf(el, 'c1')?.textContent).toContain('hepsi çalışıyor · 3 restart');
   });
 
   it('satır tıkı pod\'ları satırın altında açar (?icluster), ikinci tık kapatır', async () => {
@@ -343,7 +343,8 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
   it('"No Thanos clusters configured" kapısı tablonun DIŞINDA kalır', async () => {
     m.clusters = [];
     const el = await mount();
-    expect(el.textContent).toContain('No Thanos clusters configured');
+    expect(el.textContent).toContain("Thanos cluster'ı tanımlı değil");
+    expect(el.textContent).toContain('altından bir uzak cluster ekle');
     expect(el.textContent).not.toContain('Thanos kaynakları okunamadı');
     expect(table(el)).toBeNull();
   });
@@ -353,7 +354,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     m.entity = true;
     m.entityPods = [entityPod('c9', 'orders-7f9-aaa')];
     const el = await mount();
-    expect(el.textContent).not.toContain('No Thanos clusters configured');
+    expect(el.textContent).not.toContain('altından bir uzak cluster ekle');
     expect(rowOf(el, 'c9')?.textContent).toContain("1 pod (span'lerden) · Thanos cluster'ı tanımlı değil — kaynak ve durum bilinmiyor");
   });
 
@@ -363,7 +364,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(el.textContent).toContain('Thanos kaynakları okunamadı');
     expect(el.textContent).toContain('okuma hatası');
     expect(el.textContent).toContain('503 cluster-sources');
-    expect(el.textContent).not.toContain('No Thanos clusters configured');
+    expect(el.textContent).not.toContain('altından bir uzak cluster ekle');
     expect(table(el)).toBeNull();
   });
 

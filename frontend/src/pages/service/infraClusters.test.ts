@@ -51,11 +51,11 @@ describe('pctOfLimit / clusterStatus', () => {
   });
   it('durum: bilinmiyor / all running / n failing (yarı ve üstü err)', () => {
     expect(clusterStatus(podTotals([pod({ pod: 'a', cluster: 'c' })]))).toEqual({ text: 'durum bilinmiyor', tone: 'gray' });
-    expect(clusterStatus(podTotals([pod({ pod: 'a', cluster: 'c', phase: 'Running' })]))).toEqual({ text: 'all running', tone: 'gray' }); // v0.10.929 (K5)
+    expect(clusterStatus(podTotals([pod({ pod: 'a', cluster: 'c', phase: 'Running' })]))).toEqual({ text: 'hepsi çalışıyor', tone: 'gray' }); // v0.10.929 (K5)
     const two = podTotals([pod({ pod: 'a', cluster: 'c', phase: 'Running' }), pod({ pod: 'b', cluster: 'c', phase: 'Pending' }), pod({ pod: 'c', cluster: 'c', phase: 'Running' })]);
-    expect(clusterStatus(two)).toEqual({ text: '1 failing', tone: 'warn' });
+    expect(clusterStatus(two)).toEqual({ text: '1 hatalı', tone: 'warn' });
     const half = podTotals([pod({ pod: 'a', cluster: 'c', phase: 'Failed' }), pod({ pod: 'b', cluster: 'c', phase: 'Running' })]);
-    expect(clusterStatus(half)).toEqual({ text: '1 failing', tone: 'err' });
+    expect(clusterStatus(half)).toEqual({ text: '1 hatalı', tone: 'err' });
   });
 });
 
@@ -134,8 +134,8 @@ describe('whereRows / whereNote / whereStatus', () => {
   });
 
   it('durum: restart sayısı aynı hücrede; bayat satır en az uyarı tonunda', () => {
-    expect(whereStatus(thanos[0])).toEqual({ text: 'all running · 2 restart', tone: 'gray' });
-    expect(whereStatus(thanos[1])).toEqual({ text: 'all running', tone: 'gray' });
-    expect(whereStatus({ ...thanos[1], stale: true })).toEqual({ text: 'all running · son okuma başarısız', tone: 'warn' });
+    expect(whereStatus(thanos[0])).toEqual({ text: 'hepsi çalışıyor · 2 restart', tone: 'gray' });
+    expect(whereStatus(thanos[1])).toEqual({ text: 'hepsi çalışıyor', tone: 'gray' });
+    expect(whereStatus({ ...thanos[1], stale: true })).toEqual({ text: 'hepsi çalışıyor · son okuma başarısız', tone: 'warn' });
   });
 });

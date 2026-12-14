@@ -13,4 +13,5 @@ paths:
 - Entity bağlantısı `EntityLink` ile (`entityLinkRatchet`); sağlık noktası tek `HealthDot`, yalnız açık Problem'den.
 - Tablo ve sekme gövdesi sayfa grisi üstünde çıplak kalmaz: beyaz yüzey (kart). Her sekme ekran görüntüsüyle bakılır.
 - Dört tablo türü ve seçici kuralları: kök `CLAUDE.md` "Hard constraints" + `/frontend-design-system`.
-- Giriş paketi ve CSS bütçesi (`npm run bundle:check`) aşılırsa bütçe yükseltilmez; dur ve raporla.
+- Giriş paketi ve CSS bütçesi (`npm run bundle:check`) aşılırsa dur ve raporla; bütçe yalnız operatör onayıyla yükselir
+  (karar `docs/DECISIONS.md`'ye yazılır).

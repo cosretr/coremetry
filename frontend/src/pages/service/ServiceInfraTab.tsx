@@ -560,10 +560,10 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
               </div>
               <div ref={memChartRef} style={flashStyle('mem')}>
                 <ChartSlot lang={lang} q={aggMem}>
-                  <MetricArea title={`Memory · ${scopeLabel}${clampSuffix(clamped)}`}
+                  <MetricArea title={`${t('svcinfra.mem', lang)} · ${scopeLabel}${clampSuffix(clamped)}`}
                     subtitle={`sum(container_memory_working_set_bytes) · ${single ? t('svcinfra.limitSum', lang) : 'by cluster'}`}
                     onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang}
-                    series={memTrend} seriesName="Memory" unit="bytes"
+                    series={memTrend} seriesName={t('svcinfra.mem', lang)} unit="bytes"
                     thresholds={single ? limitThreshold(kpi.memLimitBytes, fmtBytes) : undefined} />
                 </ChartSlot>
               </div>
