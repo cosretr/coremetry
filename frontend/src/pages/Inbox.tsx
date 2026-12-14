@@ -773,9 +773,23 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
             chips share the shared .facet primitive (repo equivalent of the
             design's .logbar/.facet). Handlers + state are unchanged: status
             pivot single-select via setStatusFilter, priority/kind multi-
-            select via togglePrio/toggleKind. Team selects + service filter
-            stay pushed right with margin-left:auto. */}
+            select via togglePrio/toggleKind. Search box leads the bar; service /
+            team chips stay pushed right with margin-left:auto. */}
         <div className="facetbar">
+          {/* 2026-12-15 — arama kutusu çubuğun SOLUNDA (operatör: "Search solda
+              olsa daha iyi"). v0.9.251 — one box, matched SERVER-side across service +
+              title + source. Title was the gap: with thousands of open
+              items an operator could narrow to a service but never to
+              "timeout" or "OOMKilled". Client-side filtering wouldn't
+              have worked either — the list is a server-capped top slice,
+              so a term present only on row 900 would never arrive. */}
+          <SearchField ref={searchRef} value={searchFilter}
+            onChange={setSearchFilter}
+            placeholder="Search service, title, source…"
+            aria-label="Search service, title, source"
+            hint="/"
+            title="Case-insensitive substring match across the service, the title and the source label."
+            style={{ minWidth: 220 }} />
           {/* Status pivot — single-select. v0.9.356: 'ignored' "All" diye
               etiketleniyordu (iki anlamı belirsiz "All"). v0.10.2476 (operatör:
               "problemler kapanınca ayrıca gözüksün aktifler arasında kalmasın")
@@ -850,19 +864,6 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
 
           <span style={{ marginLeft: 'auto' }} />
 
-          {/* v0.9.251 — one box, matched SERVER-side across service +
-              title + source. Title was the gap: with thousands of open
-              items an operator could narrow to a service but never to
-              "timeout" or "OOMKilled". Client-side filtering wouldn't
-              have worked either — the list is a server-capped top slice,
-              so a term present only on row 900 would never arrive. */}
-          <SearchField ref={searchRef} value={searchFilter}
-            onChange={setSearchFilter}
-            placeholder="Search service, title, source…"
-            aria-label="Search service, title, source"
-            hint="/"
-            title="Case-insensitive substring match across the service, the title and the source label."
-            style={{ minWidth: 220 }} />
           {serviceFilter && (
             <Chip onRemove={() => setServiceFilter('')}
               removeLabel={`Remove the ${serviceFilter} service filter`}
