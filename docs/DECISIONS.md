@@ -17584,3 +17584,8 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Hata (üslup açıkken, klasik guided yol): "tüm servislerde neden gecikme var?" gibi filo geneli soru, konuşma durumunda taze servis varsa sorulmadan o servisle cevaplanıyordu. `slotFromState` artık soruya bakar; filo sözcüğü varsa soru sorulur (v0.10.2138 kuralı bu yolda da geçerli).
 - Aynı sürümde: Go bağımlılıkları (Dependabot #101; otelhttp 0.73 istemci span adı "POST", clickhouse-go 2.52), npm (#96, #82), Dependabot'ta OpenTelemetry JS paketleri ayrı grup, README'de Grafana Tempo datasource URL notu.
 - Ölçülmedi: üslup açık / kapalı akıcılık karşılaştırması bu sürüm için koşulmadı; çalışan uygulamada denenmedi.
+
+## 2026-12-14 — İlk yük CSS bütçesi 50 → 52 KB
+- Karar (operatör, 2026-12-14: "bütçeyi artırabilirsin"): `CSS_BUDGET_KB` varsayılanı 50 → **52** (`frontend/scripts/bundle-budget.mjs`, pin `bundleBudget.pin.test.ts`).
+- Gerekçe: giriş CSS'i ~51198 / 51200 B gz ölçüldü; pay kalmamıştı, Service › Infrastructure sekmesinin alt satır aralığı gibi küçük kurallar bile eklenemiyordu (son sürümlerde satır içi stile ya da tembel CSS dosyalarına kaçılıyordu).
+- Cırcır yönü değişmedi: bundan sonraki artış yine açık operatör kararı.

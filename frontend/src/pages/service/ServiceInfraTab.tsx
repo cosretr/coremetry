@@ -281,6 +281,10 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
   const effCluster = icluster || jpodCluster || topbarMatch;
   const thanosState: ThanosState = noClusters ? (sourcesError ? 'error' : 'none') : podsPending ? 'scanning' : 'ok';
   const [attnAll, setAttnAll] = useState(false);
+  // 2026-12-14 — "Kaynak kullanımı" bölümü çizildiğinde başlığındaki "Pod başına → Metrics"
+  // sayfa altındaki "Runtime → Metrics" satırıyla aynı hedefe gider; alt satır o zaman çizilmez.
+  const chartsVisible = aggCpu.isError || aggMem.isError || cpuTrend.length > 0 || memTrend.length > 0;
+  const resourcesShown = !metaQ.isPending && !sourcesPending && rows.length > 0 && chartsVisible;
   const tracesFor = (c: string) => tracesPivotHref({
     window: { fromNs: from, toNs: to }, view: 'list', rootOnly: false, service, cluster: c,
   });
@@ -350,7 +354,6 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
     const cpuPct = pctOfLimit(kpi.cpuCores, kpi.cpuLimitCores);
     const memPct = pctOfLimit(kpi.memBytes, kpi.memLimitBytes);
     const ago = podsUpdatedAt ? fmtAgoNs(podsUpdatedAt * 1e6) : '';
-    const chartsVisible = aggCpu.isError || aggMem.isError || cpuTrend.length > 0 || memTrend.length > 0;
 
     // v0.10.2144 (S5, mockup operatör onayı 2026-11-13) — dört KPI karosu
     // (Running pods, CPU, Memory, Restarts) yerine: düz cümle + kaynak cümlesi
@@ -403,33 +406,38 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           </div>
         )}
         {/* ── Nerede çalışıyor (S6): tek tablo; satır tıkı pod'ları satırın altında
-            açar ve (Thanos cluster'ında) grafik kapsamını seçer. ── */}
-        <SectionHead id="infra-clusters" title="Nerede çalışıyor"
-          meta={<>{podsSettled} / {podsTotal} cluster tarandı{ago ? ` · ${ago}` : ''}</>}
-          actions={<>
+            açar ve (Thanos cluster'ında) grafik kapsamını seçer.
+            2026-12-14 (operatör: "Nerede çalışıyor yazmasına gerek yok") — bölüm
+            başlığı kalktı; taşıdıkları (#infra-clusters çapası, tarama sayısı,
+            "Tüm kolonlar", ↻) iş yükleri satırıyla TEK satırda. Ad tablonun
+            erişilebilir adı olarak kalır. ── */}
+        <div className="infra-where-bar" id="infra-clusters">
+          {/* v0.10.2232 (Entity S2) — çalıştığı iş yükleri: kalıcı serves kenarı
+              (entity modeli); her ad kendi entity sayfasına gider. */}
+          <span className="infra-where-bar__wl">
+            {workloads.length > 0 && <>
+              Çalıştığı iş yükleri:{' '}
+              {workloads.slice(0, 12).map((w, i) => (
+                <Fragment key={w.id}>
+                  {i > 0 ? ' · ' : ''}
+                  <EntityLink to={{ kind: 'record', rec: { type: 'workload', id: w.id, name: w.name, clusterId: w.clusterId }, opts: { range } }}
+                    title={`${w.kind} · ${w.cluster || w.clusterId} / ${w.namespace}`}>{w.name}</EntityLink>
+                </Fragment>
+              ))}
+              {workloads.length > 12 ? ` · +${workloads.length - 12}` : ''}
+            </>}
+          </span>
+          <span className="infra-where-bar__side">
+            <span>{podsSettled} / {podsTotal} cluster tarandı{ago ? ` · ${ago}` : ''}</span>
             {/* 2026-12-14 — "Tüm kolonlar" tablonun altında tek başına bir satır
-                tutuyordu (katlanan satır cümlesi bu tabloda yok); başlığa alındı. */}
+                tutuyordu (katlanan satır cümlesi bu tabloda yok); bu satıra alındı. */}
             <AllColumnsToggle value={allCols} onChange={setAllCols} />
             <IconButton size="sm" icon={<span aria-hidden="true">↻</span>} aria-label="Pod envanterini yenile"
               tooltip="Tüm cluster'ları yeniden oku" disabled={podsFetching} onClick={refetchPods} />
-          </>} />
-        {/* v0.10.2232 (Entity S2) — çalıştığı iş yükleri: kalıcı serves kenarı
-            (entity modeli); her ad kendi entity sayfasına gider. */}
-        {workloads.length > 0 && (
-          <p className="field-hint">
-            Çalıştığı iş yükleri:{' '}
-            {workloads.slice(0, 12).map((w, i) => (
-              <Fragment key={w.id}>
-                {i > 0 ? ' · ' : ''}
-                <EntityLink to={{ kind: 'record', rec: { type: 'workload', id: w.id, name: w.name, clusterId: w.clusterId }, opts: { range } }}
-                  title={`${w.kind} · ${w.cluster || w.clusterId} / ${w.namespace}`}>{w.name}</EntityLink>
-              </Fragment>
-            ))}
-            {workloads.length > 12 ? ` · +${workloads.length - 12}` : ''}
-          </p>
-        )}
+          </span>
+        </div>
         <div className="table-wrap infra-where">
-          <table {...dt.tableProps}>
+          <table {...dt.tableProps} aria-label="Nerede çalışıyor">
             <DataTableColgroup dt={dt} />
             <DataTableHead dt={dt} />
             <tbody>
@@ -524,7 +532,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
             başına seri; tek cluster → toplam + pod limit toplamı çizgisi
             (envanterin kube-state limitlerinden; bilinmiyorsa çizgi yok).
             Hata yerinde (ChartSlot); kısmi hata başlıkta rozet. ── */}
-        {hasThanos && chartsVisible && (
+        {resourcesShown && (
           <>
             <SectionHead id="infra-resources" title="Kaynak kullanımı" source="Thanos · deploy-trend"
               badges={<>
@@ -611,12 +619,20 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
   for (const p of merged) src[p.source]++;
   return (
     <PodAllColumnsContext.Provider value={allCols}>
+      {/* 2026-12-14 (operatör: "beyaz alanlar çok fazla") — sekmenin dikey ritmi .infra-tab altında. */}
+      <div className="infra-tab">
       {thanosBody}
+      {/* 2026-12-14 — alt satırlar (Runtime bağlantısı, Kafka satırı, Kaynak) tek
+          aralık ritminde (.infra-foot). */}
+      <div className="infra-foot">
       {/* v0.10.2436 (operatör onayı 2026-11-21) — Runtime bölümü Metrics
-          sekmesinin ilk bölümü oldu; burada yalnız tek satır bağlantı. */}
-      <div className="kc-line" data-testid="infra-runtime-link">
-        <Link to={{ search: runtimeSearch, hash: '#runtime-sec' }}>Runtime → Metrics</Link>
-      </div>
+          sekmesinin ilk bölümü oldu; burada yalnız tek satır bağlantı. 2026-12-14 —
+          "Kaynak kullanımı" başlığında aynı bağlantı varken çizilmez. */}
+      {!resourcesShown && (
+        <div className="kc-line" data-testid="infra-runtime-link">
+          <Link to={{ search: runtimeSearch, hash: '#runtime-sec' }}>Runtime → Metrics</Link>
+        </div>
+      )}
       <ServiceKafkaClientsPanel service={service} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />
       {/* v0.10.2145 (S6) — eski başlık rozetleri (eşleşme kuralı, E / T, unmapped,
           topk kısmi, okuma hataları) sayfanın ALTINDA kapalı tek satır. */}
@@ -633,6 +649,8 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           sourcesError={sourcesError ?? ''}
           entityError={entityEnabled && entityQ.isError ? String(entityQ.error) : ''} />
       )}
+      </div>
+      </div>
     </PodAllColumnsContext.Provider>
   );
 }

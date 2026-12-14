@@ -29,6 +29,7 @@ const m = vi.hoisted(() => ({
   entity: false,
   failSources: false,
   entityPods: [] as unknown[],
+  trend: false,
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -51,7 +52,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       clusters: async () => ({ clusters: [] }),
       entityClusters: async () => (m.entity ? { clusters: [] } : { disabled: true }),
       servicePods: async () => ({ service: 'orders', pods: m.entityPods }),
-      clusterDeployTrend: async () => ({ series: [] }),
+      clusterDeployTrend: async () => ({ series: m.trend ? [{ name: '', points: [{ bucket: 1, value: 0.5 }] }] : [] }),
       clusterHaproxyTrend: async () => ({ series: [] }),
     },
   };
@@ -119,7 +120,7 @@ const statGrid = (el: HTMLElement) => el.querySelector('.infra-sum');
 
 beforeEach(() => {
   m.clusters = ['c1']; m.pods = []; m.failPods = new Set(); m.holdPods = false; m.entity = false;
-  m.failSources = false; m.entityPods = [];
+  m.failSources = false; m.entityPods = []; m.trend = false;
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
 afterEach(() => {
@@ -130,10 +131,13 @@ afterEach(() => {
 });
 
 describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
-  it('pod\'lar beklenirken: başlık + sütunlar durur, tek loading satırı; üst cümle yok', async () => {
+  it('pod\'lar beklenirken: üst satır + sütunlar durur, tek loading satırı; üst cümle yok', async () => {
     m.holdPods = true;
     const el = await mount();
-    expect(el.textContent).toContain('Nerede çalışıyor');
+    // 2026-12-14 (operatör) — "Nerede çalışıyor" başlığı kalktı; çapa + ad (tablonun erişilebilir adı) durur.
+    expect(el.textContent).not.toContain('Nerede çalışıyor');
+    expect(el.querySelector('#infra-clusters.infra-where-bar')).not.toBeNull();
+    expect(table(el)?.getAttribute('aria-label')).toBe('Nerede çalışıyor');
     expect(table(el)?.querySelector('thead')).not.toBeNull();
     expect(stateRow(el)?.dataset.dtState).toBe('loading');
     expect(el.querySelectorAll('tbody tr').length).toBe(1);
@@ -391,6 +395,38 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(body.textContent).toContain('1 / 1 cluster tarandı.');
     expect(body.textContent).toContain("1 yalnız span'lerde (E)");
     expect(body.textContent).toContain("1 yalnız Thanos'ta (T)");
+  });
+
+  // 2026-12-14 — iş yükleri, tarama sayısı, "Tüm kolonlar" ve ↻ tablo üstünde tek satır.
+  it('tablo üstü satır: tarama sayısı + "Tüm kolonlar" + yenile', async () => {
+    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
+    const el = await mount();
+    const bar = el.querySelector('#infra-clusters')!;
+    expect(bar.textContent).toContain('1 / 1 cluster tarandı');
+    expect(bar.textContent).toContain('Tüm kolonlar');
+    expect(bar.querySelector('[aria-label="Pod envanterini yenile"]')).not.toBeNull();
+  });
+
+  // 2026-12-14 — "Kaynak kullanımı" başlığındaki "Pod başına → Metrics" ile aynı hedef:
+  // bölüm çizildiğinde alttaki "Runtime → Metrics" satırı çizilmez, çizilmediğinde durur.
+  it('"Runtime → Metrics" satırı yalnız "Kaynak kullanımı" bölümü yokken', async () => {
+    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
+    const el = await mount();
+    expect(el.querySelector('#infra-resources')).toBeNull();
+    expect(el.querySelector('[data-testid="infra-runtime-link"]')?.textContent).toBe('Runtime → Metrics');
+  });
+  it('"Kaynak kullanımı" çizildiğinde alttaki "Runtime → Metrics" satırı yok, başlıkta bağlantı var', async () => {
+    m.trend = true;
+    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
+    const el = await mount();
+    await wait();
+    const head = el.querySelector('#infra-resources')!;
+    expect(head).not.toBeNull();
+    const a = head.querySelector('a')!;
+    expect(a.textContent).toBe('Pod başına → Metrics');
+    expect(a.getAttribute('href')).toContain('tab=details');
+    expect(a.getAttribute('href')).toContain('#runtime-sec');
+    expect(el.querySelector('[data-testid="infra-runtime-link"]')).toBeNull();
   });
 });
 

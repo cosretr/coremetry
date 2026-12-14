@@ -55,7 +55,7 @@ const HINT = 'açıklama paragrafı: veri yokken Empty gövdesine (components/Sp
 // Taban: denetim (v0.10.2482) 93 / 57 dosya; v0.10.2486'da aynı tanımla 96 /
 // 59. Dilim 3 (v0.10.2487) Problem ailesi: 96 → 90 (ProblemBreakdownBlocks,
 // ProblemOriginBlocks, ProblemGraphSection açıklamaları (?) balonuna / Empty'ye).
-const TOTAL = 90;
+const TOTAL = 89;
 const CEIL: Record<string, number> = {
   'components/ai/CosreMemoryPanel.tsx': 1,
   'components/ai/CosreRulesPanel.tsx': 1,
@@ -111,7 +111,6 @@ const CEIL: Record<string, number> = {
   'pages/search/FacetRail.tsx': 1,
   'pages/search/SearchDetailDrawer.tsx': 1,
   'pages/service/DetailsEndpointsSection.tsx': 1,
-  'pages/service/ServiceInfraTab.tsx': 1,
   'pages/service/ServicePodInventory.tsx': 1,
   'pages/trace/TracePodPanel.tsx': 1,
   'pages/traces/ColumnFilter.tsx': 1,

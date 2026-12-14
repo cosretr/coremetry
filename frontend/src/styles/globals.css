@@ -3820,7 +3820,7 @@ tbody td.dbq-detail { background: var(--bg2); padding: var(--sp-6) var(--sp-7); 
 a.dbq-act { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--text); text-decoration: none; }
 /* v0.10.2144 (servis sekmeleri S5) — Infrastructure üst cümlesi + "Dikkat
    isteyenler" (dört KPI karosunun yerine; ton yalnız sapan metinde). */
-.infra-sum { margin: 0 0 var(--sp-7); }
+.infra-sum { margin: 0 0 var(--sp-5); }
 .infra-sum__line { margin: 0 0 var(--sp-2); font-size: var(--fs-md); color: var(--text); }
 .infra-sum__usage { font-size: var(--fs-sm); color: var(--text2); }
 .infra-attn { margin-top: var(--sp-4); padding: var(--sp-4) var(--sp-6); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg1); }
@@ -3836,6 +3836,18 @@ tbody td.infra-where-note { color: var(--text2); }
 .infra-where-open:hover { color: var(--accent); }
 .infra-where-run { margin-right: var(--sp-3); }
 .infra-where-diag { margin: var(--sp-3) 0 0; font-size: var(--fs-xs); color: var(--text3); }
+/* 2026-12-14 (operatör: "beyaz alanlar çok fazla") — Infrastructure sekmesinin dikey ritmi:
+   ilişkili satırlar arası 6–10 px, bloklar arası 16 px. Bölüm başlığı `.dtl-sech`
+   (18 / 10 px) yalnız bu sekmede sıkılaşır; tablo üstü satır başlığın yerini aldı. */
+.infra-tab .dtl-sech { margin: var(--sp-7) 0 var(--sp-4); }
+.infra-where-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin: 0 0 var(--sp-3); font-size: var(--fs-xs); color: var(--text3); }
+.infra-where-bar__wl { min-width: 0; }
+.infra-where-bar__side { display: inline-flex; align-items: center; gap: var(--sp-3); margin-left: auto; }
+/* Sekme altı (Runtime bağlantısı, Kafka satırı, kapalı "Kaynak"): tek aralık;
+   çift sınıf `.kc-line { margin-bottom }` ve `.dtl-sech { margin-top }` kurallarını ezer. */
+.infra-foot { display: flex; flex-direction: column; gap: var(--sp-4); margin-top: var(--sp-7); }
+.infra-foot > .kc-line { margin: 0; }
+.infra-foot > div > .dtl-sech { margin-top: 0; }
 /* v0.10.2147 (servis sekmeleri S8) — zarf kipindeki MetricArea'nın alt notu
    (kaç seri, gri alan ne, hangi seri en yüksek). */
 .metric-env-note { margin: var(--sp-2) 0 0; font-size: var(--fs-xs); color: var(--text3); }
@@ -3867,7 +3879,7 @@ tbody td.infra-where-note { color: var(--text2); }
 .heap-wrap { margin-top: var(--sp-4); }
 .heap-meta { display: flex; gap: var(--sp-3); align-items: center; font-size: var(--fs-xs); color: var(--text3); }
 .heap-line { margin-top: var(--sp-3); }
-.infra-charts { gap: 14px; }
+.infra-charts { gap: var(--sp-6); }
 /* v0.9.408 — Explain kanıt kutusu: kök-neden soruşturulacak span'ler
    waterfall'da çerçeveyle kutulanır (kritik-yol şeridinin ÜSTÜNE
    binebilir; ikisi farklı soruya cevap verir).
@@ -5171,9 +5183,8 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .cl-podring { position: relative; display: inline-flex; flex-shrink: 0; vertical-align: middle; }
 .cl-podring > svg { transform: rotate(-90deg); }
 .cl-podring__label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; line-height: 1; color: var(--text); }
-/* MetricArea kart başlığı: başlık + ham metrik adı + kesme rozeti | kırılım seçici. */
+/* MetricArea kart başlığı: başlık + (?) metrik adı + kesme rozeti | kırılım seçici. */
 .cl-area-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
-.mono.cl-area-sub { display: block; font-size: 9.5px; font-weight: 400; color: var(--text3); }
 .badge.cl-area-cut { margin-left: var(--sp-4); }
 /* Thanos trend paneli (TrendPanel): CPU ve Memory alt alta. */
 .cl-trend { display: grid; gap: var(--sp-6); }
