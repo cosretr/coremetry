@@ -28,6 +28,10 @@ import (
 // RegisterTempoRoutes wires Tempo-compatible endpoints onto an existing mux.
 // All routes live under /tempo/* so they don't collide with our own /api/*.
 // Grafana's datasource config should point its URL at:  http://<coremetry>/tempo
+//
+// Bu uçlar GİRİŞ İSTEMEZ — operatör kararı (2026-12-14, docs/DECISIONS.md):
+// Grafana datasource kimlik ayarı olmadan çalışır; erişim ağ katmanında
+// sınırlanır. Kimlik eklemek operatör kararıdır.
 func (s *Server) registerTempoRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tempo/api/echo", s.tempoEcho)
 	mux.HandleFunc("GET /tempo/ready", s.tempoEcho)

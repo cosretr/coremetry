@@ -17550,3 +17550,12 @@ Operatör bildirimi (2026-12-13): "Service sayfasında span'e göre sıralama ç
 - P99 Δ: `sortServicesByP99Delta(rows, limit, dir)` — `dir` hiç okunmuyordu (artan = azalan, başlıktaki ok dönüyor liste aynı kalıyordu). asc = en çok iyileşen önce; prior'u olmayan satırlar iki yönde de sonda. Aday havuzu (en çok trafik alan limit×5, [250, 2000]) ve tek sayfa kuralı değişmedi.
 - Last seen: v0.9.1317 kararı ("sıralanamayan kolon, yalan söyleyen sıralamadan iyidir" — sortValue yok) geri alındı; sütun artık tıklanır. Sıra `/api/services-metric-rank?sort=lastSeen` ile evren deseninde kurulur (`services_last_seen_sort.go`, SAF `servicesLastSeenOrder`): eşleşen tüm servisler (≤ 10.000, hacim sırasıyla) + süreç genelinde önbellekli `service_seen` anlık görüntüsü Go'da sıralanır, sonra sayfa kesilir. Ek CH sorgusu yok; VM ve 24 sa pencere koşulu yok. Son görülmesi bilinmeyen servis iki yönde de sonda. Evren > 10.000 ya da anlık görüntü okunamazsa hacim sırası + not. FE: `FLEET_SORT_COLS` (metrik sütunları + lastSeen) o ucu çağırır. `/api/services?sort=lastSeen` (elle) eskisi gibi hacme düşer; sayfa o yolu kullanmaz.
 - Kapsam dışı (değişmedi): `ranked=false` geri düşüşünde (pencere > 24 sa, VM yok, okuma hatası) çok sayfalı listede sıra örneklenmiş span değerinden, hücre metrikten — sütun yine tekdüze olmayabilir; alt şerit "server rank on sampled spans" der.
+
+## 2026-12-14 — Tempo uyumlu uçlar (`/tempo/*`) giriş istemez
+Operatör kararı (2026-12-14): "giriş istemesin". Giriş denetimi yalnız `/api/` ile başlayan yollara bakar (`internal/auth/auth.go`); `/tempo/*` bunun dışındadır ve Grafana datasource kimlik ayarı olmadan çalışır.
+- Bedel: adresi bilen, trace verisini girişsiz okur. Erişim ağ katmanında (gateway / network policy) sınırlanır; uygulama katmanında kimlik eklenmez.
+- Güvenlik taramalarında yeniden bulgu olarak açılmaz; değiştirmek operatör kararıdır.
+
+## 2026-12-14 — Services listesi: filo sırası yokken de sayfa kendi içinde gösterilen değerle dizilir
+- Geri alınan karar: v0.10.2437 "sayfalı listede metrik değeriyle sayfa içi sıralama yapılmaz (küresel sıra izlenimi verir)". Geri düşüşte sütun baştan sona sırasız görünüyordu; operatör bunu bozuk sıralama olarak bildirdi.
+- Yeni kural (`resortByDisplayed`): her sayfa gösterilen değerle dizilir; sayfaya hangi servislerin girdiği geri düşüşte yine span sırasından gelir ve alt şerit bunu söyler ("pages by sampled spans, rows by shown values").
