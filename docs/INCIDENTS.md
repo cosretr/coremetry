@@ -508,9 +508,11 @@ URL `…/Tempo` ya da bir arayüz yolu (`…/traces`) iken "Save & test" yine
 harfi harfine verdi. URL `…/tempo/api` → 404, kök adres → 401 (ikisi de
 "status: …" olarak görünür).
 
-Doğrulanmayan: operatörün datasource URL'i ve HTML'in gerçekten Coremetry'den
-gelip gelmediği. Bu sürümde de `<` hatası sürerse HTML Coremetry'nin önündeki
-bir katmandandır.
+Gerçek sebep (operatör, 2026-12-14): Grafana'daki datasource URL'inin sonunda
+bir nokta vardı (`…/tempo.`). İstekler `/tempo./api/…` yoluna gidiyor, SPA
+geri düşüşü 200 + index.html dönüyordu. Nokta silinince sorun kapandı;
+Coremetry sürümüyle ilgisi yoktu. Bu sürümden sonra aynı yazım hatası aramada
+"status: 404" olarak görünür.
 
 Ders: "kayıtlı olmayan yol HTML döner" kuralı API istemcisine yanlış
 "çalışıyor" sinyali verir; geri düşüş yolun önekine değil isteğin ne
