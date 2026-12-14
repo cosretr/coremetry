@@ -456,6 +456,32 @@ Kural: dış uyumluluk uçları (Tempo, Prometheus biçimi) da ürünün kendi
 seçicileriyle aynı kaynaktan okur; "ham spans üstünde DISTINCT" bir açılır
 liste için yazılmaz.
 
+### v0.10.2634 — Grafana Tempo sorgusu "invalid character '<' looking for beginning of value" verdi
+
+Operatör bildirdi (Grafana, Search sekmesi, 2633). Bu metin Grafana'nın arka
+ucunun 200 dönen bir gövdeyi JSON diye çözerken HTML bulduğunu söyler (durum
+200 değilse Grafana "status: …" yazar). Grafana 12.4+ aramayı arka uçtan
+yapar: `GET <URL>/api/search`; TraceQL metrik sorgusu `<URL>/api/metrics/query_range`.
+
+Coremetry'de HTML'in tek kaynağı: kayıtlı olmayan `/tempo/*` yolu mux'ta "/"
+kalıbına, yani SPA'ya düşüyor ve 200 + index.html alıyordu. `spaHandler`'ın
+"HTML'e düşme" istisnası yalnız `/api/` ve `/v1/` içindi. Kayıtlı olmayan
+yollar: `/tempo/api/metrics/*`, `/tempo/api/status/buildinfo` ve datasource
+URL'i `/tempo` ile bitmiyorsa hepsi.
+
+Düzeltme (`internal/api/tempo_unknown.go`): `/tempo/` kalıbı JSON 404 döner;
+metin yolu ve sebebi yazar. Test gerçek `registerTempoRoutes`'u HTML dönen bir
+SPA taklidinin yanına kurar.
+
+Doğrulanmayan: operatörün isteğinin hangi yola gittiği. 2633'te arama ucu
+(`/tempo/api/search`) gerçek rota tablosunda işleyiciye eşleşiyor, HTML
+üretemez; yani ya istek başka bir yola gitti ya da HTML Coremetry'nin
+önündeki bir katmandan geldi. Bu sürümden sonra Grafana'nın hata metni yolu
+gösterir.
+
+Ders: JSON konuşan her yol öneki (`/api/`, `/v1/`, `/tempo/`) SPA'ya düşmemeli;
+yeni bir önek eklenirken eşleşmeyen yolun ne döndüğü de test edilir.
+
 ### v0.10.2633 — Sürüm geçişinden sonra sayfa "Failed to fetch dynamically imported module" ekranında kaldı; yenileme kurtarmadı
 
 Operatör bildirdi (test). `spaHandler` Cache-Control başlığını dosyanın

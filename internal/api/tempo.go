@@ -42,6 +42,8 @@ func (s *Server) registerTempoRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tempo/api/v2/search/tag/{name}/values", s.tempoTagValuesV2)
 	mux.HandleFunc("GET /tempo/api/traces/{id}", s.tempoTrace)
 	mux.HandleFunc("GET /tempo/api/v2/traces/{id}", s.tempoTraceV2)
+	// v0.10.2634 — kalan her /tempo/* yolu JSON 404 (tempo_unknown.go); SPA'ya düşmez.
+	mux.HandleFunc("/tempo/", tempoUnknown)
 }
 
 // ── /api/echo — Grafana datasource health check ──────────────────────────────
