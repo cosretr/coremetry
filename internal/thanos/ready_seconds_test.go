@@ -1,5 +1,6 @@
 // ready_seconds_test.go — v0.10.2622: pod hazır olma süresi
-// (kube_pod_status_ready_time − kube_pod_created), yalnız doğrudan metrik.
+// (kube_pod_status_ready_time − kube_pod_start_time), yalnız doğrudan metrik.
+// v0.10.2634 — başlangıç kube_pod_start_time (kube_pod_created değil).
 package thanos
 
 import (
@@ -14,9 +15,9 @@ import (
 func TestPodReadySecondsQuery(t *testing.T) {
 	cases := []struct{ ns, podRe, want string }{
 		{"", "",
-			`max by (namespace, pod) (kube_pod_status_ready_time{pod!=""}) - on (namespace, pod) max by (namespace, pod) (kube_pod_created{pod!=""})`},
+			`max by (namespace, pod) (kube_pod_status_ready_time{pod!=""}) - on (namespace, pod) max by (namespace, pod) (kube_pod_start_time{pod!=""})`},
 		{"shop", "^(api-1|api-2)$",
-			`max by (namespace, pod) (kube_pod_status_ready_time{pod=~"^(api-1|api-2)$",namespace=~"shop"}) - on (namespace, pod) max by (namespace, pod) (kube_pod_created{pod=~"^(api-1|api-2)$",namespace=~"shop"})`},
+			`max by (namespace, pod) (kube_pod_status_ready_time{pod=~"^(api-1|api-2)$",namespace=~"shop"}) - on (namespace, pod) max by (namespace, pod) (kube_pod_start_time{pod=~"^(api-1|api-2)$",namespace=~"shop"})`},
 	}
 	for _, c := range cases {
 		if got := podReadySecondsQuery(c.ns, c.podRe); got != c.want {

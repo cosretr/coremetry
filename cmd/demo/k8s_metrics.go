@@ -44,6 +44,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"math"
 	"net/http"
@@ -434,7 +435,12 @@ func (sim *k8sSim) tick(now time.Time, buf *bytes.Buffer) int {
 			w.add("kube_pod_status_phase", b2f(ph == "Running"), append(append([]string(nil), ksm...), "phase", ph)...)
 		}
 		// v0.10.2515: pod başlangıcı (pod_mem_leak ısınma süzgeci) — simülatörden 2 gün önce
-		w.add("kube_pod_start_time", float64(sim.start.Add(-48*time.Hour).Unix()), ksm...)
+		started := sim.start.Add(-48 * time.Hour)
+		w.add("kube_pod_start_time", float64(started.Unix()), ksm...)
+		// Pods "hazır olma süresi": KSM bu seriyi yalnız Ready pod için basar.
+		if s.ready {
+			w.add("kube_pod_status_ready_time", float64(started.Add(demoReadyDelay(p.uid)).Unix()), ksm...)
+		}
 		w.add("kube_pod_container_status_ready", b2f(s.ready), ksmC...)
 		w.add("kube_pod_container_status_restarts_total", float64(s.restarts), ksmC...)
 		if s.lastKill >= 0 {
@@ -651,4 +657,12 @@ func startK8sMetrics(ctx context.Context, wg *sync.WaitGroup) {
 			}
 		}
 	}()
+}
+
+// demoReadyDelay — pod uid'inden sabit, 8–97 sn arası başlangıç → Ready süresi
+// (her turda aynı değer: gerçek KSM'de de geçiş zamanı oynamaz).
+func demoReadyDelay(uid string) time.Duration {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(uid))
+	return time.Duration(8+h.Sum32()%90) * time.Second
 }

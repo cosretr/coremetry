@@ -2600,7 +2600,7 @@ export const EN: Record<string, string> = {
   'clusters.pod.readyNsOnly': 'Ready is read per namespace — open a namespace to see ready / total containers.',
   'clusters.pod.restartUnknown': 'No restart series (no cluster metric or series cap) — not 0, unknown.',
   'clusters.pod.readyTime': 'Time to Ready',
-  'clusters.pod.readyTimeTip': 'Time from pod creation until it became Ready (kube-state-metrics: kube_pod_status_ready_time − kube_pod_created). Not shown for a pod that has restarted; a pod that left Ready and came back without a restart shows the last transition.',
+  'clusters.pod.readyTimeTip': 'Time from the node accepting the pod until it became Ready; waiting to be scheduled is not included (kube-state-metrics: kube_pod_status_ready_time − kube_pod_start_time). Not shown for a pod that has restarted; a pod that left Ready and came back without a restart shows the last transition.',
   'clusters.pod.readyTimeUnknown': 'Unknown: no cluster metric, or the pod has restarted.',
   'clusters.pod.readySummary': 'Time to Ready: median {median} · longest {max} ({n} pods)',
   'clusters.pod.readySummary_one': 'Time to Ready: median {median} · longest {max} (1 pod)',

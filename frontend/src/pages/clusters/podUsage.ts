@@ -52,7 +52,7 @@ export function podReadySortValue(r: ReadyRow): number {
   return r.containers ? (r.readyContainers ?? 0) / r.containers : -1;
 }
 
-// v0.10.2622 — hazır olma süresi (kube_pod_status_ready_time − kube_pod_created,
+// v0.10.2622 — hazır olma süresi (kube_pod_status_ready_time − kube_pod_start_time,
 // sunucu süzgeçli: restart etmiş pod'da ve > 24 sa'te alan yok). İki birimli
 // "açık süre" metni katalogdan (podAgeText emsali; lib/format tek birimlidir).
 

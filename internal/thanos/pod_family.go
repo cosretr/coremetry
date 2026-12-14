@@ -38,8 +38,7 @@ const (
 	MetricContainerRestarts = "kube_pod_container_status_restarts_total"
 	MetricContainerLimits   = "kube_pod_container_resource_limits"
 	MetricPodStartTime      = "kube_pod_start_time"
-	// v0.10.2622 — hazır olma süresi = ReadyTime − Created (kube-state-metrics).
-	MetricPodCreated         = "kube_pod_created"
+	// v0.10.2622 — hazır olma süresi = ReadyTime − StartTime (kube-state-metrics).
 	MetricPodStatusReadyTime = "kube_pod_status_ready_time"
 	RealContainerMatcher     = `container!="",container!="POD"`
 )
