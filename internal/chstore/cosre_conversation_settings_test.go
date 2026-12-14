@@ -300,7 +300,7 @@ func TestParseCosreConversationInteraction(t *testing.T) {
 }
 
 func TestCosreConversationDefaultStateOn(t *testing.T) {
-	if d := DefaultCosreConversation(); !d.State || d.Style || d.Verification != CosreVerifyEnforce {
+	if d := DefaultCosreConversation(); !d.State || !d.Style || d.Verification != CosreVerifyEnforce {
 		t.Fatalf("varsayılan %+v", d)
 	}
 }
@@ -308,7 +308,7 @@ func TestCosreConversationDefaultStateOn(t *testing.T) {
 // v0.10.2473 — ara durum cümlesi style'dan ayrı, varsayılan AÇIK; alanı
 // taşımayan eski blob açık, kayıtlı açık değer kazanır.
 func TestCosreConversationStatusLine(t *testing.T) {
-	if d := DefaultCosreConversation(); !d.StatusLine || d.Style {
+	if d := DefaultCosreConversation(); !d.StatusLine || !d.Style {
 		t.Fatalf("varsayılan %+v", d)
 	}
 	for _, c := range []struct {
@@ -424,5 +424,37 @@ func TestCosreConversationShadowRoundTrip(t *testing.T) {
 	t.Cleanup(func() { SetCosreConversation(DefaultCosreConversation()) })
 	if v := CurrentCosreConversation().Verification; v != CosreVerifyEnforce {
 		t.Fatalf("geçersiz kip enforce'a düşmeli, %q", v)
+	}
+}
+
+// Üslup varsayılanı AÇIK, saklı alan üç durumlu: alan yok = varsayılan (açık),
+// yazılı false kapalı okunur (yöneticinin kapattığı kurulum açılmaz), yazılı
+// true açık. Eski kuşak blob (defaultsRev yok) için de aynı: style
+// cosreDefaultsRevFields'te değil, saklı değeri okunur.
+func TestCosreConversationStyleThreeState(t *testing.T) {
+	for _, c := range []struct {
+		raw  string
+		want bool
+	}{
+		{``, true},
+		{`{"state":true}`, true},
+		{`{"style":true}`, true},
+		{`{"style":false}`, false},
+		{`{"state":true,"style":false,"verification":"shadow"}`, false},
+	} {
+		got, ok := parseCosreConversation([]byte(c.raw))
+		if !ok || got.Style != c.want {
+			t.Fatalf("%q → style %v (ok %v), beklenen %v", c.raw, got.Style, ok, c.want)
+		}
+	}
+	// Kaydet → oku: açıkça kapatılan değer kapalı döner.
+	off := DefaultCosreConversation()
+	off.Style = false
+	raw, err := json.Marshal(off)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := parseCosreConversation(raw); !ok || got.Style {
+		t.Fatalf("kayıtlı kapalı üslup açık okundu: %+v", got)
 	}
 }

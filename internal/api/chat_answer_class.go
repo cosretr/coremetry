@@ -19,7 +19,8 @@ package api
 // düşünen modelde kalkar). Tavan dolarsa cevap son tam cümlede biter
 // (answerEndClean).
 //
-// Anahtar: `cosre_conversation.style` (varsayılan KAPALI) VE cosre_v2. Kapalıyken
+// Anahtar: `cosre_conversation.style` (varsayılan AÇIK; saklı alan üç durumlu,
+// yazılı false kapalı okunur) VE cosre_v2. Kapalıyken
 // ctx, istem ve cevap baytları aynen; sınıf yine hesaplanır ama YALNIZ
 // değerlendirme koşucusuna bildirilir (canlı satıra yazılmaz). Değerlendirme
 // koşusu anahtarı yalnız o koşu için zorlayabilir (evalConvTurn.Style).

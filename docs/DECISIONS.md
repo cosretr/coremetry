@@ -17578,3 +17578,9 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - **Kanıt (evidence, gölge):** kapsam denetimi 58 çağrıda 1 dışarıda; kanıt bloğu 187 döngü turunun 39'unda eklenirdi. "on" ile koşmuş tek eval koşusu yok, koşu düzeyinde zorlama da yoktu; yani "on" hiç ölçülmedi. Bu sürüm koşu isteğine `evidence` (off | shadow | on) ekler; canlı ayara dokunmadan aynı vakalar "on" ile koşar. Açma kararı o koşunun günlük koşuyla kıyasına bağlı.
 - **Olumsuz iddia (negativeClaim, gölge):** 24 turun 8'i işaretlendi, 8'i de yanlış alarm: sunucu trace loglarını aynı turda okumuştu ama okuma düz metin kanıt demetinin içinde kaldığı için log kaynağı sayılmadı. Düzeltildi (`negTextLogSources`); sayaç yeniden ölçülene kadar gölgede kalır.
 - **Eylem kartları (interaction) ve SRE kanıt kapısı:** dışa aktarımda kayıt yok; bu veriyle karar verilemez.
+
+## 2026-12-14 — v0.10.2636 — CoSRE: konuşma üslubu varsayılan açık; filo sorusu konuşmadaki servise daralmaz
+- Karar (operatör, 2026-12-14): `cosre_conversation.style` kod varsayılanı AÇIK. Prod ayarı zaten açıktı; yerel ortam ve varsayılanla koşan eval artık aynı davranır. Saklı alan üç durumlu: alan yoksa varsayılan, yazılı `false` kapalı okunur (bilerek kapatılmış kurulum açılmaz). Kapatma: Ayarlar › CoSRE › üslup.
+- Hata (üslup açıkken, klasik guided yol): "tüm servislerde neden gecikme var?" gibi filo geneli soru, konuşma durumunda taze servis varsa sorulmadan o servisle cevaplanıyordu. `slotFromState` artık soruya bakar; filo sözcüğü varsa soru sorulur (v0.10.2138 kuralı bu yolda da geçerli).
+- Aynı sürümde: Go bağımlılıkları (Dependabot #101; otelhttp 0.73 istemci span adı "POST", clickhouse-go 2.52), npm (#96, #82), Dependabot'ta OpenTelemetry JS paketleri ayrı grup, README'de Grafana Tempo datasource URL notu.
+- Ölçülmedi: üslup açık / kapalı akıcılık karşılaştırması bu sürüm için koşulmadı; çalışan uygulamada denenmedi.

@@ -512,9 +512,12 @@ var routingRegressionRows = []routingRow{
 	{release: "komşu v0.10.2138", name: "v2 'peki bu servis öncesinde nereden çağrılıyor?' → service_topology (çağıranlar)",
 		q: "peki bu servis öncesinde nereden çağrılıyor?", v2: true, prior: []string{rrSvc + " sağlığı nasıl?"}, chatCtx: &ChatContext{Service: rrSvc},
 		wantTier: aisurface.TierGuided, wantRoute: string(guidedServiceTopology)},
-	{release: "komşu v0.10.2138", name: "v2 önceki tur yoksa devralma yok → ask_service",
+	// Üslup varsayılanı açık: konuşma durumunda taze servis varsa sorulmaz, o
+	// servisle cevaplanır ve söylenir (v0.10.2332 slotFromState). Router'ın
+	// devralmaması (önceki tur yok) aynen; filo sözcüğü satırı aşağıda sormaya devam eder.
+	{release: "komşu v0.10.2138", name: "v2 önceki tur yok, durumda taze servis → sormaz, o servisle root_cause",
 		q: "neden gecikmiş olabilir?", v2: true, chatCtx: &ChatContext{Service: rrSvc},
-		wantTier: aisurface.TierGuided, wantRoute: string(guidedAskService)},
+		wantTier: aisurface.TierGuided, wantRoute: string(guidedRootCause)},
 	{release: "komşu v0.10.2138", name: "v2 filo sözcüğü bağlam servisini devralmaz → ask_service",
 		q: "tüm servislerde neden gecikme var?", v2: true, prior: []string{rrSvc + " sağlığı nasıl?"}, chatCtx: &ChatContext{Service: rrSvc},
 		wantTier: aisurface.TierGuided, wantRoute: string(guidedAskService)},

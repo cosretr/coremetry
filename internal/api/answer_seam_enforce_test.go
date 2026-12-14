@@ -224,7 +224,8 @@ func TestSeamEnforceGeneralAnswerUntouched(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/api/cosre/v2/chat", bytes.NewReader(b))
 	r = r.WithContext(auth.ContextWithClaims(context.Background(), &auth.Claims{UserID: "u-enf", Email: "u-enf@example.test", Role: "viewer"}))
 	body := serveV2(s, r).Body.String()
-	if got := v2AnswerText(body); got != intentGeneralNoteTR+"\n\n"+raw {
+	// Üslup varsayılanı açık: genel cevap notu metne girmez, adım çipidir.
+	if got := v2AnswerText(body); got != raw {
 		t.Fatalf("genel cevap değişti: %q", got)
 	}
 	if len(vc.rows) != 1 || vc.rows[0].Verify != "v1 tier=general enforce=pass" {

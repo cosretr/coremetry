@@ -29,6 +29,7 @@ func loopSettingsOff() chstore.CosreConversation {
 	c.ToolResultFence, c.ErrorSignalHint, c.ExternalToolApproval = false, false, false
 	c.FastThinking = false                                      // v0.10.2499 — basit turda kısa düşünme de kapalı
 	c.SkillMode, c.FollowUps = chstore.CosreSkillModeOff, false // v0.10.2501 — skill kipi ve sonraki adım çipleri de kapalı
+	c.Style = false                                             // üslup varsayılanı açıldı; "kapalı = bayt aynı" tabanı açıkça kapalı
 	c.ArgFill = chstore.CosreArgFillOff                         // chat_slots.go — yuva çıkarma + kapsamdan doldurma da kapalı
 	return c
 }

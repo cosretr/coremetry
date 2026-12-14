@@ -152,7 +152,7 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 		out.State = *in.State
 	}
 	if in.Style != nil {
-		out.Style = *in.Style // v0.10.2331 — B dilimi bağlı (chat_answer_class.go); varsayılan kapalı
+		out.Style = *in.Style // v0.10.2331 — B dilimi bağlı (chat_answer_class.go); varsayılan açık
 	}
 	if in.StatusLine != nil {
 		out.StatusLine = *in.StatusLine // v0.10.2473 — style'dan ayrı (chat_status_line.go); varsayılan açık

@@ -255,16 +255,15 @@ func TestAnswerStyleLoopPrompt(t *testing.T) {
 
 func TestMergeCosreConversationPutStyle(t *testing.T) {
 	cur := chstore.DefaultCosreConversation()
-	on := true
-	got, err := mergeCosreConversationPut(cur, cosreConversationPut{Style: &on})
-	if err != nil || !got.Style || !got.State {
-		t.Fatalf("style açılamadı: %+v %v", got, err)
+	off := false
+	got, err := mergeCosreConversationPut(cur, cosreConversationPut{Style: &off})
+	if err != nil || got.Style || !got.State {
+		t.Fatalf("style kapatılamadı: %+v %v", got, err)
 	}
-	if cur.Style {
-		t.Fatal("varsayılan üslup açık")
+	if !cur.Style {
+		t.Fatal("varsayılan üslup kapalı")
 	}
 	// v0.10.2473 — statusLine ayrı alan; style yazımı ona dokunmaz.
-	off := false
 	if g2, err := mergeCosreConversationPut(cur, cosreConversationPut{StatusLine: &off}); err != nil || g2.StatusLine || g2.Style != cur.Style || !cur.StatusLine {
 		t.Fatalf("statusLine yazımı: %+v %v", g2, err)
 	}

@@ -10,7 +10,7 @@ package chstore
 //     bağlam, data-state). Varsayılan AÇIK (operatör davranışı istedi; anahtar
 //     geri alma anahtarıdır). Blob yok ya da alan yok = açık; yalnız açık false
 //     kapatır.
-//   - style — B/C/D/F1 üslup anahtarı, varsayılan KAPALI; v0.10.2331'den beri
+//   - style — B/C/D/F1 üslup anahtarı, varsayılan AÇIK (saklı alan üç durumlu); v0.10.2331'den beri
 //     B (cevap sınıfı ölçüsü) okur (api/chat_answer_class.go). Tek aç/kapa.
 //   - verification — E dilimi: off | shadow | enforce. v0.10.2327 (E1) gölge
 //     kipi bağlı ve VARSAYILAN shadow: cevap doğrulayıcısı yalnız sayar,
@@ -629,7 +629,7 @@ var cosreDefaultsRevFields = []string{
 // (parseCosreConversation işaretçi alanları; SaveCosreConversation her alanı
 // açık değeriyle yazar).
 func DefaultCosreConversation() CosreConversation {
-	return CosreConversation{State: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceShadow, StatusLine: true, TraceExplainStyle: TraceExplainChain, TraceStyleRev: traceStyleRev, Flow: CosreFlowInline,
+	return CosreConversation{State: true, Style: true, Verification: CosreVerifyEnforce, Interaction: CosreInteractionOff, Evidence: CosreEvidenceShadow, StatusLine: true, TraceExplainStyle: TraceExplainChain, TraceStyleRev: traceStyleRev, Flow: CosreFlowInline,
 		ToolDescriptions: CosreToolDescV2, EvidenceRules: true, StuckHint: true, StoredResults: true, ParallelTools: true,
 		ToolResultFence: true, ErrorSignalHint: true, ErrorSignalThreshold: CosreErrorSignalThresholdDefault, ToolTransport: CosreToolTransportV2,
 		LoopFirst: CosreLoopFirstAll, LoopPrompt: CosreLoopPromptV2, DefaultsRev: cosreDefaultsRev, // v0.10.2497 — varsayılan açık
@@ -733,7 +733,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	}
 	type blob struct {
 		State         *bool     `json:"state"`
-		Style         bool      `json:"style"`
+		Style         *bool     `json:"style"` // üç durum: alan yok = varsayılan (açık); yazılı false kapalı okunur
 		Verification  string    `json:"verification"`
 		BannedPhrases []string  `json:"bannedPhrases"`
 		Interaction   string    `json:"interaction"`
@@ -801,7 +801,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	if in.State != nil {
 		out.State = *in.State
 	}
-	out.Style = in.Style
+	setBool(&out.Style, in.Style)
 	// v0.10.2494 — üç durum: alan yok (nil) = varsayılan, yazılı değer kazanır.
 	setBool(&out.EvidenceRules, in.EvidenceRules) // v0.10.2493 — C8
 	setBool(&out.StuckHint, in.StuckHint)         // v0.10.2493
