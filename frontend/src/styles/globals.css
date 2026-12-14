@@ -3836,7 +3836,6 @@ tbody td.infra-where-note { color: var(--text2); }
 .infra-where-open:hover { color: var(--accent); }
 .infra-where-run { margin-right: var(--sp-3); }
 .infra-where-diag { margin: var(--sp-3) 0 0; font-size: var(--fs-xs); color: var(--text3); }
-.infra-where-bar { margin-bottom: var(--sp-7); }
 /* v0.10.2147 (servis sekmeleri S8) — zarf kipindeki MetricArea'nın alt notu
    (kaç seri, gri alan ne, hangi seri en yüksek). */
 .metric-env-note { margin: var(--sp-2) 0 0; font-size: var(--fs-xs); color: var(--text3); }

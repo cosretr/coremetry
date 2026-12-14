@@ -9,7 +9,9 @@ import { SectionHead } from '@/components/coremetry/SectionHead';
 import { PodRing } from '@/pages/clusters/PodRing';
 import { Spinner, Empty } from '@/components/Spinner';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
-import { TableViewBar } from '@/components/coremetry/TableViewBar';
+import { AllColumnsToggle } from '@/components/coremetry/TableViewBar';
+import { HelpTip } from '@/components/coremetry/HelpTip';
+import { t, tf } from '@/lib/i18n';
 import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import type { ColumnModel } from '@/lib/columnModel';
 import { MetricArea } from '@/pages/clusters/MetricArea';
@@ -72,7 +74,8 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 const WHERE_COLS: ColumnDef<WhereRow>[] = [
   { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', flex: true, minWidth: 170 },
   { id: 'pods',     label: 'Pod',         sortValue: r => r.pods, numeric: true, width: 110 },
-  { id: 'cpu',      label: 'CPU (cores)', sortValue: r => r.cpuCores, numeric: true, width: 104 },
+  // 2026-12-14 — 104 px'te sıralama okuyla "CPU (cor…" diye kırpılıyordu.
+  { id: 'cpu',      label: 'CPU (cores)', sortValue: r => r.cpuCores, numeric: true, width: 128 },
   { id: 'mem',      label: 'Bellek',      sortValue: r => r.memBytes, numeric: true, width: 100 },
   { id: 'status',   label: 'Durum',       sortValue: r => (r.kind !== 'thanos' ? -2 : r.phaseKnown ? r.failing : -1), width: 200 },
   { id: 'ns',       label: 'Namespace',   sortValue: r => r.namespace, naturalDir: 'asc', width: 140 },
@@ -322,13 +325,15 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
     // ALTINDA — sayı yalnız YANIT VEREN cluster'lar (düşende arama yapılmadı).
     // Yanıt vermeyen cluster artık her zaman kendi satırıdır ("durum alınamıyor"),
     // bu yüzden ayrı bir hata durum satırı yok.
-    const diag = (where_: string) => <>
-      Denenen: {ns && deploy ? `k8s.namespace=${ns} · ${deploy}` : 'k8s metadata eşlemesi'}
-      {' '}ve pod adı kalıbı (<span className="mono">{servicePodRegex(service, deploy, workloads.map(w => w.name))}</span>),{' '}
-      {where_}. Pod&#39;ların{' '}
-      <span className="mono">&lt;service&gt;-&lt;hash&gt;-&lt;rand&gt;</span> adlandırmasına uyduğunu
-      kontrol et ya da servis kataloğunda namespace/deployment tanımla.
-    </>;
+    // 2026-12-14 — tanı tek düz cümle: tablo içi boş durumun gövdesi ve (Thanos
+    // eşleşmedi ama başka satır varken) tablo altındaki (?) balonu aynı metni okur.
+    // Eskiden tablo altında kalıcı uzun bir paragraftı.
+    // Metin katalogda; sekmenin kalanı gibi şimdilik Türkçe okunur (TableViewBar varsayılanı).
+    const diagText = (scopeKey: 'infra.diag.scopeAll' | 'infra.diag.scopeAnswered', n: number) => tf('infra.diag', 'tr', {
+      tried: ns && deploy ? `k8s.namespace=${ns} · ${deploy}` : t('infra.diag.meta', 'tr'),
+      pattern: servicePodRegex(service, deploy, workloads.map(w => w.name)),
+      scope: tf(scopeKey, 'tr', { n }),
+    });
     const answered = podsSettled - podErrors.length;
     const tableState: Omit<DataTableStateProps<WhereRow>, 'dt'> =
       // v0.9.538 — bekleme YALNIZ hiç satır yokken; gelen cluster'lar hemen
@@ -337,7 +342,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
       : {
         kind: 'empty',
         message: 'Eşleşen pod yok',
-        detail: <>{diag(`${matched.length} Thanos cluster'ında`)}{entityEnabled && <> Span&#39;lerde de bu pencerede pod görülmedi.</>}</>,
+        detail: <>{diagText('infra.diag.scopeAll', matched.length)}{entityEnabled && <> Span&#39;lerde de bu pencerede pod görülmedi.</>}</>,
       };
     const noMatchNote = showRows && !hasThanos && !noClusters && !podsPending && answered > 0;
 
@@ -402,6 +407,9 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
         <SectionHead id="infra-clusters" title="Nerede çalışıyor"
           meta={<>{podsSettled} / {podsTotal} cluster tarandı{ago ? ` · ${ago}` : ''}</>}
           actions={<>
+            {/* 2026-12-14 — "Tüm kolonlar" tablonun altında tek başına bir satır
+                tutuyordu (katlanan satır cümlesi bu tabloda yok); başlığa alındı. */}
+            <AllColumnsToggle value={allCols} onChange={setAllCols} />
             <IconButton size="sm" icon={<span aria-hidden="true">↻</span>} aria-label="Pod envanterini yenile"
               tooltip="Tüm cluster'ları yeniden oku" disabled={podsFetching} onClick={refetchPods} />
           </>} />
@@ -509,11 +517,8 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           </table>
         </div>
         {noMatchNote && (
-          <p className="infra-where-diag">Thanos&#39;ta eşleşen pod yok. {diag(`yanıt veren ${answered} Thanos cluster'ında`)}</p>
+          <p className="infra-where-diag">{t('infra.diag.none', 'tr')} <HelpTip text={diagText('infra.diag.scopeAnswered', answered)} /></p>
         )}
-        <div className="infra-where-bar">
-          <TableViewBar foldable={0} expanded onExpandedChange={() => {}} allColumns={allCols} onAllColumnsChange={setAllCols} />
-        </div>
 
         {/* ── Kaynak kullanımı (v0.10.719): yalnız TOPLAM; kapsam tümü → cluster
             başına seri; tek cluster → toplam + pod limit toplamı çizgisi

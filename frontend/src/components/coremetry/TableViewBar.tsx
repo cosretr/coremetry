@@ -26,6 +26,17 @@ export interface TableViewBarProps {
   lang?: Lang;
 }
 
+// AllColumnsToggle — 2026-12-14: "Tüm kolonlar" düğmesinin tek tanımı. Katlanan
+// satırı olmayan tabloda alt satır yalnız bu düğme için açılmaz; çağıran onu
+// bölüm başlığının eylem yuvasına koyar (ServiceInfraTab).
+export function AllColumnsToggle({ value, onChange, lang = 'tr' }: { value: boolean; onChange: (all: boolean) => void; lang?: Lang }) {
+  return (
+    <Button variant="outline" size="xs" aria-pressed={value} onClick={() => onChange(!value)}>
+      {t('tableView.allColumns', lang)}
+    </Button>
+  );
+}
+
 export function TableViewBar({ foldable, expanded, onExpandedChange, allColumns, onAllColumnsChange, source, lang = 'tr' }: TableViewBarProps) {
   const hasCols = allColumns !== undefined && !!onAllColumnsChange;
   if (foldable <= 0 && !hasCols && !source) return null;
@@ -46,11 +57,7 @@ export function TableViewBar({ foldable, expanded, onExpandedChange, allColumns,
             </>
           ))}
           <span className="flex-1" />
-          {hasCols && (
-            <Button variant="outline" size="xs" aria-pressed={allColumns} onClick={() => onAllColumnsChange(!allColumns)}>
-              {t('tableView.allColumns', lang)}
-            </Button>
-          )}
+          {hasCols && <AllColumnsToggle value={allColumns} onChange={onAllColumnsChange} lang={lang} />}
         </div>
       )}
       {source && <p className="m-0">{t('tableView.source', lang)} {source}</p>}

@@ -5145,6 +5145,12 @@ export const TR: Record<string, string> = {
   'red.agg.mixed': 'karma', // v0.10.2437 — sayfa toplamı metrik + span satırlarından
   'red.agg.mixedTitle': 'Karma toplam: {n} satırın {m} tanesi örneklenmemiş metrikten, kalanı örneklenmiş span verisinden (iki ölçek; istek sayıları ~1/20 farklı). Toplam mini-grafiği span kovalarından.',
   'red.agg.metricTitle': 'Sayfa toplamı örneklenmemiş metrik RED değerlerinden (istek toplamı; hata ve ortalama istek ağırlıklı; p99 en kötü servis).',
+  // 2026-12-14 — servis Infrastructure sekmesi: "Thanos'ta eşleşen pod yok" tanısı.
+  'infra.diag': "Denenen: {tried} ve pod adı kalıbı ({pattern}), {scope}. Pod'ların <service>-<hash>-<rand> adlandırmasına uyduğunu kontrol et ya da servis kataloğunda namespace/deployment tanımla.",
+  'infra.diag.none': "Thanos'ta eşleşen pod yok.",
+  'infra.diag.meta': 'k8s metadata eşlemesi',
+  'infra.diag.scopeAll': "{n} Thanos cluster'ında",
+  'infra.diag.scopeAnswered': "yanıt veren {n} Thanos cluster'ında",
   'infra.toggle': 'Altyapı rotalarını göster',
   'infra.hidden': '{n} altyapı rotası gizlendi',
   'infra.hiddenTitle': 'Sağlık / hazırlık yoklaması, Prometheus scrape (actuator/prometheus, /metrics), ping / keepalive rotaları metrik RED toplamlarından ve rota grafiklerinden dışlandı (iş trafiği değil). Rota etiketi olmayan seriler korunur.',

@@ -84,6 +84,10 @@ async function settle(el: HTMLElement) {
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 let qc: QueryClient;
+// Tablo altındaki tanı (?) balonunun metni (düğmenin erişilebilir adı); yoksa ''.
+const diagTip = (el: HTMLElement): string =>
+  el.querySelector('.infra-where-diag button')?.getAttribute('aria-label') ?? '';
+
 async function mount(url = '/service?name=orders&tab=infra'): Promise<HTMLElement> {
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -243,7 +247,8 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(stateRow(el)).toBeNull();
     expect(rowOf(el, 'c9')).toBeDefined();
     expect(el.textContent).toContain("Thanos'ta eşleşen pod yok.");
-    expect(el.textContent).toContain("yanıt veren 1 Thanos cluster'ında");
+    // 2026-12-14 — tanı kalıcı paragraf değil, cümlenin yanındaki (?) balonu.
+    expect(diagTip(el)).toContain("yanıt veren 1 Thanos cluster'ında");
     expect(statGrid(el)).toBeNull();
   });
 
@@ -258,6 +263,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(el.textContent).not.toContain('Eşleşen pod yok');
     // Hiçbir cluster yanıt vermedi → arama koşmadı; "denendi" cümlesi yanlış olurdu (G5-1).
     expect(el.textContent).not.toContain('adlandırmasına uyduğunu');
+    expect(diagTip(el)).toBe('');
     // Kapalı "Kaynak" satırı hatayı adıyla söyler.
     expect(sourceNote(el)?.textContent).toContain('1 cluster yanıt vermedi');
   });
@@ -270,8 +276,9 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(rowOf(el, 'c2')?.textContent).toContain('durum alınamıyor');
     expect(rowOf(el, 'c1')).toBeUndefined();
     expect(dataRows(el)).toBe(1);
-    expect(el.textContent).toContain("yanıt veren 1 Thanos cluster'ında");
-    expect(el.textContent).toContain('adlandırmasına uyduğunu');
+    expect(diagTip(el)).toContain("yanıt veren 1 Thanos cluster'ında");
+    expect(diagTip(el)).toContain('adlandırmasına uyduğunu');
+    expect(diagTip(el)).not.toContain('2 Thanos cluster');
     expect(el.textContent).not.toContain('2 Thanos cluster');
   });
 
