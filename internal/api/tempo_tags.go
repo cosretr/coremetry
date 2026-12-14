@@ -105,17 +105,25 @@ func tempoTagValuePlan(key string) tempoTagPlan {
 }
 
 // tempoAttrValuesSQL — SAF: örneklemeli değer okuması; yalnız planın istediği
-// bacaklar, pencere tempoTagAttrWindow.
-func tempoAttrValuesSQL(p tempoTagPlan) (string, []any) {
+// bacaklar, pencere tempoTagAttrWindow. services verilmişse (v0.10.2635,
+// tempo_tag_scope.go) yalnız o servislerin span'leri.
+func tempoAttrValuesSQL(p tempoTagPlan, services ...string) (string, []any) {
 	win := int64(tempoTagAttrWindow / time.Second)
 	var legs []string
 	var args []any
+	svcWhere, svcArgs := "", []any(nil)
+	if len(services) > 0 {
+		in, a := tempoServiceIn(services)
+		svcWhere, svcArgs = " AND "+in, a
+	}
 	leg := func(keys, values string) {
 		legs = append(legs, fmt.Sprintf(`
 			    SELECT %[2]s[indexOf(%[1]s, ?)] AS v FROM spans
-			    WHERE time > now() - toIntervalSecond(?) AND has(%[1]s, ?)
-			    LIMIT %[3]d`, keys, values, attrValuesSampleRows))
-		args = append(args, p.Key, win, p.Key)
+			    WHERE time > now() - toIntervalSecond(?)%[4]s AND has(%[1]s, ?)
+			    LIMIT %[3]d`, keys, values, attrValuesSampleRows, svcWhere))
+		args = append(args, p.Key, win)
+		args = append(args, svcArgs...)
+		args = append(args, p.Key)
 	}
 	if p.Span {
 		leg("attr_keys", "attr_values")
@@ -186,7 +194,8 @@ func (s *Server) tempoDistinct(ctx context.Context, sql string, args ...any) ([]
 }
 
 // tempoTagValueList — bir etiketin değerleri (dosya başındaki kaynak sırası).
-func (s *Server) tempoTagValueList(ctx context.Context, key string) ([]string, error) {
+// services doluysa span adı ve öznitelik değerleri o servislere daraltılır.
+func (s *Server) tempoTagValueList(ctx context.Context, key string, services []string) ([]string, error) {
 	p := tempoTagValuePlan(key)
 	switch p.Kind {
 	case "kind":
@@ -205,6 +214,14 @@ func (s *Server) tempoTagValueList(ctx context.Context, key string) ([]string, e
 		}
 		return tempoSortedCopy(names), err
 	case "name":
+		if len(services) > 0 {
+			sql, args := tempoScopedNamesSQL(services)
+			names, err := s.tempoDistinct(ctx, sql, args...)
+			if err == nil && len(names) == 0 && len(services) == 1 {
+				names, _, err = s.store.ListOperationNames(ctx, services[0], "", tempoTagValueMax, 0)
+			}
+			return tempoSortedCopy(names), err
+		}
 		names, err := s.tempoDistinct(ctx, fmt.Sprintf(`SELECT DISTINCT name FROM operation_summary_5m
 			WHERE time_bucket >= now() - INTERVAL 24 HOUR
 			ORDER BY name LIMIT %d SETTINGS max_execution_time = 5`, tempoTagValueMax))
@@ -212,6 +229,11 @@ func (s *Server) tempoTagValueList(ctx context.Context, key string) ([]string, e
 			names, _, err = s.store.ListOperationNames(ctx, "", "", tempoTagValueMax, 0)
 		}
 		return tempoSortedCopy(names), err
+	}
+	if len(services) > 0 { // önbellek servis kapsamlı değil
+		sql, args := tempoAttrValuesSQL(p, services...)
+		vals, err := s.tempoDistinct(ctx, sql, args...)
+		return tempoSortedCopy(vals), err
 	}
 	if vals, _, freeText, hit := s.autocomplete.GetAttributeValues(ctx, p.Key, "", tempoTagValueMax); hit && !freeText && len(vals) > 0 {
 		out := make([]string, 0, len(vals))

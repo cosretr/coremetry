@@ -516,6 +516,31 @@ Ders: "kayıtlı olmayan yol HTML döner" kuralı API istemcisine yanlış
 "çalışıyor" sinyali verir; geri düşüş yolun önekine değil isteğin ne
 istediğine bakmalı.
 
+### v0.10.2635 — Grafana Tempo: servis seçilince Span Name listesi bütün span adlarını gösterdi
+
+Operatör bildirdi. Grafana bir süzgecin değer listesini isterken diğer
+süzgeçleri TraceQL olarak `q` parametresinde yollar
+(`/api/v2/search/tag/name/values?q={resource.service.name="x"}`); uç `q`'yu
+hiç okumuyordu, her zaman bütün kurulumun span adlarını (500 tavanlı)
+dönüyordu. v0.10.2633'ün hızlandırması bunu değiştirmedi; öncesinde de böyleydi.
+
+Düzeltme (`internal/api/tempo_tag_scope.go`): `q`'daki servis eşitliği okunur
+(Grafana'nın üç yazımı: `="a"`, `=~"a|b"`, `(…="a" || …="b")`). Span adları
+`operation_summary_5m`'den servis süzgeciyle (servis ORDER BY önekinde),
+diğer öznitelik değerleri ham örneklemeden servis süzgeciyle okunur. `!=`,
+gerçek düzenli ifade ve üst düzey VEYA daraltmaz: liste eksik değil fazla
+kalır. Önbellek anahtarı servis kümesini taşır.
+
+Doğrulama (yerel, geçici konteyner, gerçek Grafana 12.4.10): iki deneme
+servisi; süzgeçsiz 7 ad, `svc-a` ile 2, `svc-b` ile 1, çoklu seçimin iki
+yazımıyla 3; aynı sonuç Grafana'nın kendi `tag-values` çağrısından. Yerel
+demo verisinde en çok adı olan servis 119 ad, süzgeçsiz liste 500 (tavan).
+Öznitelik değerlerinin servis süzgeci yalnız testle doğrulandı. Prod'da
+ölçülmedi.
+
+Ders: uyumluluk ucu yazarken istemcinin yolladığı her parametre sayılır;
+okunmayan parametre sessizce "çalışıyor ama yanlış" üretir.
+
 ### v0.10.2633 — Sürüm geçişinden sonra sayfa "Failed to fetch dynamically imported module" ekranında kaldı; yenileme kurtarmadı
 
 Operatör bildirdi (test). `spaHandler` Cache-Control başlığını dosyanın

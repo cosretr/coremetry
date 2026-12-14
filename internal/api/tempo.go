@@ -150,8 +150,9 @@ func (s *Server) tempoTagsV2(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) tempoTagValues(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	s.serveCached(w, r, "tempo-tag-values:v1:"+fnvStr(name), tempoTagTTL, func(ctx context.Context) (any, error) {
-		vals, err := s.tempoTagValueList(ctx, name)
+	svcs := tempoQueryServices(r.URL.Query().Get("q")) // v0.10.2635 — tempo_tag_scope.go
+	s.serveCached(w, r, "tempo-tag-values:v1:"+fnvStr(name)+":"+tempoTagScopeKey(svcs), tempoTagTTL, func(ctx context.Context) (any, error) {
+		vals, err := s.tempoTagValueList(ctx, name, svcs)
 		if err != nil {
 			return nil, err
 		}
@@ -161,8 +162,9 @@ func (s *Server) tempoTagValues(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) tempoTagValuesV2(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	s.serveCached(w, r, "tempo-tag-values:v2:"+fnvStr(name), tempoTagTTL, func(ctx context.Context) (any, error) {
-		vals, err := s.tempoTagValueList(ctx, name)
+	svcs := tempoQueryServices(r.URL.Query().Get("q")) // v0.10.2635 — tempo_tag_scope.go
+	s.serveCached(w, r, "tempo-tag-values:v2:"+fnvStr(name)+":"+tempoTagScopeKey(svcs), tempoTagTTL, func(ctx context.Context) (any, error) {
+		vals, err := s.tempoTagValueList(ctx, name, svcs)
 		if err != nil {
 			return nil, err
 		}
