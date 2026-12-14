@@ -119,7 +119,7 @@ func TestSlotFromStateAndTrim(t *testing.T) {
 	st := &chatContextState{ctx: ChatContext{Service: "checkout", UpdatedAt: time.Now().UnixNano()}}
 	ctx := withAnswerStyle(ctxWithChatContext(base, st), nil)
 	ask := guidedRoute{Intent: guidedAskService, AskIntent: guidedRootCause}
-	got := slotFromState(ctx, ask)
+	got := slotFromState(ctx, ask, "neden yavaş?")
 	if got.Intent != guidedRootCause || got.Service != "checkout" {
 		t.Fatalf("durum cevaplıyordu, soru kaldı: %+v", got)
 	}
@@ -128,12 +128,19 @@ func TestSlotFromStateAndTrim(t *testing.T) {
 	}
 	// Soru başka adaylara işaret ediyorsa durum cevap değil.
 	other := guidedRoute{Intent: guidedAskService, AskIntent: guidedRootCause, ServiceOptions: []string{"orders-a", "orders-b"}}
-	if got := slotFromState(ctx, other); got.Intent != guidedAskService {
+	if got := slotFromState(ctx, other, "neden yavaş?"); got.Intent != guidedAskService {
 		t.Fatal("aday dışı durum servisi soruyu yuttu")
+	}
+	// Filo geneli soru durum servisine daralmaz (v0.10.2138 kuralı üslup
+	// yolunda da geçerli): "tüm servislerde" diyen kullanıcıya soru sorulur.
+	for _, q := range []string{"tüm servislerde neden gecikme var?", "bütün servislerde hata var mı?", "filo genelinde neden yavaş?"} {
+		if got := slotFromState(ctx, ask, q); got.Intent != guidedAskService || got.Service != "" {
+			t.Fatalf("filo sorusu durum servisine daraldı (%q): %+v", q, got)
+		}
 	}
 	// Çok servis isteyen soru şekli dokunulmaz.
 	fan := guidedRoute{Intent: guidedAskService, AskIntent: guidedFanout}
-	if got := slotFromState(ctx, fan); got.Intent != guidedAskService {
+	if got := slotFromState(ctx, fan, "neden yavaş?"); got.Intent != guidedAskService {
 		t.Fatal("fanout sorusu durumla cevaplandı")
 	}
 	many := guidedRoute{Intent: guidedAskService, AskIntent: guidedRootCause, ServiceOptions: []string{"a", "b", "c", "d", "e", "f"}}
@@ -144,7 +151,7 @@ func TestSlotFromStateAndTrim(t *testing.T) {
 	// Üslup kapalı: bayt bayt eski.
 	setConversationStyle(t, false)
 	ctx = withAnswerStyle(ctxWithChatContext(base, st), nil)
-	if got := slotFromState(ctx, ask); got.Intent != guidedAskService {
+	if got := slotFromState(ctx, ask, "neden yavaş?"); got.Intent != guidedAskService {
 		t.Fatal("üslup kapalıyken rota değişti")
 	}
 	if got := slotTrimAsk(ctx, many); len(got.ServiceOptions) != 6 {

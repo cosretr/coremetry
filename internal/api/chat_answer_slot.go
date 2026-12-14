@@ -178,8 +178,14 @@ var slotStateAskIntents = map[guidedIntent]bool{
 // durumdaki (taze) servisle asıl niyete döner ve cevap "<servis> için baktım."
 // der. Adaylar varsa durum servisi aralarında olmalı (soru başka bir ada
 // işaret ediyorsa durum cevap değildir). Anahtar / durum kapalıyken aynen.
-func slotFromState(ctx context.Context, route guidedRoute) guidedRoute {
+// Soru filo genelini istiyorsa ("tüm servislerde …") durum servisi cevap
+// DEĞİLDİR: v0.10.2138 kuralı (v2InheritService — filo sözcüğü bağlam servisini
+// devralmaz) burada da geçerli; soru sorulur.
+func slotFromState(ctx context.Context, route guidedRoute, question string) guidedRoute {
 	if route.Intent != guidedAskService || !slotStateAskIntents[route.AskIntent] || !answerStyleOn(ctx) || !chatStateOn(ctx) {
+		return route
+	}
+	if wantsFleetScope(guidedTokens(normalizeGuidedMsg(question))) {
 		return route
 	}
 	st := chatContextFromCtx(ctx)

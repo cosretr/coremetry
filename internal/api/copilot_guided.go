@@ -2312,7 +2312,7 @@ func (s *Server) runGuidedRoute(ctx context.Context, emit func(string, any), rou
 	// sorulmaz, env/takım/servis süzgeci rotaya yazılır. Kapsamsız ctx → aynen.
 	route = applyChatScopeRoute(chatScopeFromCtx(ctx), route)
 	// v0.10.2332 — B: durum cevaplıyorsa sorma (chat_answer_slot.go); üslup kapalıyken aynen.
-	route = slotFromState(ctx, route)
+	route = slotFromState(ctx, route, question)
 	chatExchangeFrom(ctx).noteRoute(guidedRouteLabel(route)) // v0.10.1153 — /ai etkileşim satırının rotası; v0.10.2135 alt rota
 	// v0.10.2324 — konuşma durumu kabul testinin dikişi (prod'da nil).
 	if guidedWindowSeam != nil {
