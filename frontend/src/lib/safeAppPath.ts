@@ -40,7 +40,7 @@ export function isSafeAppPath(u: string): boolean {
   if (!u.startsWith('/') || u.startsWith('//') || u.startsWith('/\\')) return false;
   if (u.includes('\\') || CTRL_OR_SPACE.test(u)) return false;
   const path = u.split(/[?#]/)[0];
-  let dec = path;
+  let dec: string;
   try { dec = decodeURIComponent(path); } catch { return false; }
   if (dec.startsWith('//') || dec.startsWith('/\\') || dec.includes('\\') || CTRL_OR_SPACE.test(dec)) return false;
   return true;

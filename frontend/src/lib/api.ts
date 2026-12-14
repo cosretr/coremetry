@@ -369,7 +369,7 @@ async function request<T>(path: string, init?: RequestInit & { timeoutMs?: numbe
       // değiştirdiğinde eski istek iptal edilse bile ekrana zaman aşımı
       // hatası düşerdi. Kullanıcının kendi eylemi hata gibi görünmemeli.
       if (!timedOut) throw new CanceledError();
-      throw new Error(`Request timed out after ${timeoutMs / 1000}s — try a narrower time range or fewer filters`);
+      throw new Error(`Request timed out after ${timeoutMs / 1000}s — try a narrower time range or fewer filters`, { cause: err });
     }
     throw err;
   } finally {

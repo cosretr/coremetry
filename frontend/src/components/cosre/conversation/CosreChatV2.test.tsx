@@ -647,9 +647,8 @@ describe('CosreChatV2 × v1 paylaşılan karşılama + composer (plan §10)', ()
   });
 
   it('akarken Durdur → yarım cevap + not', async () => {
-    let release = () => {};
     const gate = sseFetch(cosreFixture('ui-stream-v1-reset'), fr => fr.includes('"delta":"Düzeltilmiş tam metin."'));
-    release = gate.release;
+    const release = gate.release;
     vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL, init?: RequestInit) => {
       if (String(u).endsWith('/api/cosre/v2/chat')) return gate.fetch(u, init);
       throw new Error('offline');

@@ -86,7 +86,7 @@ export function verdictSection(text: string | null | undefined): { verdict: stri
   while (i < lines.length && (!lines[i].trim() || WAIT_LINE.test(lines[i]))) i++;
   if (i >= lines.length) return null;
   const parts: string[] = [];
-  let j = i;
+  let j: number;
   if (KARAR_HEAD_ONLY.test(lines[i])) {
     j = i + 1;
     while (j < lines.length && !lines[j].trim()) j++;

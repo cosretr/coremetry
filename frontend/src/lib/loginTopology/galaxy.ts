@@ -353,7 +353,7 @@ export function flowPos(ph: number, tSec: number, edgeW: number, pace: number): 
 /** Zemin rengi koyu mu (`#rgb`, `#rrggbb`, `rgb()/rgba()`)? Parıltı gücü buna göre. Ayrıştırılamazsa koyu. */
 export function isDarkColor(color: string): boolean {
   const c = color.trim();
-  let r = 0, g = 0, b = 0;
+  let r: number, g: number, b: number;
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
   if (hex) {
     const v = hex[1].length === 3 ? hex[1].split('').map(x => x + x).join('') : hex[1];

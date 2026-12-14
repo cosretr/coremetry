@@ -28,7 +28,7 @@ export function visibleRangeStats(
   // times artan sıralı (sunucu toStartOfInterval hizası) → ikili arama.
   let lo = 0, hi = times.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (times[m] < minSec) lo = m + 1; else hi = m; }
-  let end = lo;
+  let end: number;
   { let l = lo, h = times.length; while (l < h) { const m = (l + h) >> 1; if (times[m] <= maxSec) l = m + 1; else h = m; } end = l; }
   return seriesStats(values.slice(lo, end));
 }

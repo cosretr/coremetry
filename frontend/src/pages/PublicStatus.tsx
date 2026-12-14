@@ -329,7 +329,7 @@ function UptimeBar({ days }: { days: number[] }) {
     <div style={{ display: 'flex', gap: 2, alignItems: 'center', maxWidth: '100%' }}>
       {days.map((r, i) => {
         let bg = 'var(--ok)';
-        let title = 'Operational';
+        let title: string;
         if (r < 0)         { bg = 'var(--bg3)'; title = 'No data'; }
         else if (r < 0.95) { bg = 'var(--err)'; title = `${(r * 100).toFixed(1)}% — major issues`; }
         else if (r < 0.99) { bg = 'var(--warn)'; title = `${(r * 100).toFixed(1)}% — minor issues`; }

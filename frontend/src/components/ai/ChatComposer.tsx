@@ -165,7 +165,7 @@ export function ChatComposer({
     el.focus();
     if (expected !== before) {
       el.setSelectionRange(edit.from, edit.to);
-      let native = false;
+      let native: boolean;
       try {
         native = typeof document.execCommand === 'function' && document.execCommand('insertText', false, edit.insert);
       } catch { native = false; }
@@ -302,7 +302,7 @@ export function ChatComposer({
     const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button[data-tool]'));
     const i = btns.indexOf(document.activeElement as HTMLButtonElement);
     if (i < 0) return;
-    let n = i;
+    let n: number;
     if (e.key === 'ArrowRight') n = (i + 1) % btns.length;
     else if (e.key === 'ArrowLeft') n = (i - 1 + btns.length) % btns.length;
     else if (e.key === 'Home') n = 0;

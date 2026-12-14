@@ -19,7 +19,7 @@ export interface BrowserTz {
 
 export function browserTz(now: Date = new Date()): BrowserTz {
   const tzOffsetMin = -now.getTimezoneOffset();
-  let tz = '';
+  let tz: string;
   try {
     tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
   } catch {

@@ -206,7 +206,7 @@ export function TourProvider() {
 /** v0.10.1336 — tur bittikten bir kare sonra (örtü söküldü) odak + imleç sonda. */
 function focusKept(sel: string): void {
   const go = () => {
-    let el: HTMLElement | null = null;
+    let el: HTMLElement | null;
     try { el = document.querySelector<HTMLElement>(sel); } catch { el = null; }
     if (!el) return;
     el.focus({ preventScroll: true });

@@ -342,7 +342,7 @@ export function problemTitleView(p: { ruleName: string; ruleId?: string; metric?
     if (tpl.includes('{m}') && segs.length < 3) return null;
     return tpl.replace('{t}', segs.slice(1).join(' · ')).replace('{m}', segs[1] ?? '');
   };
-  let r: string | null = null;
+  let r: string | null;
   if (TITLE_KINDS.has(kind)) r = fill(kind);
   else if (kind === 'runtime.gc') return p.metric === 'runtime.jvm_gc_share' ? { text: fill('runtime.gc.share') ?? name, orig: false } : { text: name, orig: false };
   else if (kind === 'self') {

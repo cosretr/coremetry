@@ -519,7 +519,7 @@ export function indentList(s0: EditState, dir: 1 | -1): TextEdit | null {
       if (pi < ind) { if (dir === -1) parentInd = pi; break; }
       if (pi === ind && dir === 1) { sibling = pm; break; }
     }
-    let newInd = ind;
+    let newInd: number;
     if (dir === 1) {
       const unit = sibling ? sibling[2].length + 1 : 2;
       newInd = ind + unit;
