@@ -110,6 +110,7 @@ type TraceRED struct {
 	// impBase = son tikin servis başına taban özeti (impBaseAt = o tikin anı);
 	// probeAgg = yoklamanın 1 dk'lık satırları, probeEnd pencere bitişi (unix sn).
 	impBase   map[string]svcBase
+	impBaseSM map[string]svcBase // spanmetrics kolu (svc_error_source.go)
 	impBaseAt time.Time
 	probeAgg  *svcAgg
 	probeEnd  int64
@@ -601,6 +602,13 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 			log.Printf("[ml] endpoint_tail 4xx taban sorgusu düştü (bu kovanın 4xx taban örneği yok): %v", err)
 		}
 	}
+	// Gölge downstream sinyali: spanmetrics CLIENT çağrıları, tik başına TEK
+	// aralık sorgusu; 5 dk taban serisi rtSeries'e (ml_series), 1 dk örnekleri dsMin'e.
+	dsOn := cfg.DetectorOn(detSvcDownstream)
+	var dsMin map[string]map[int64]float64
+	if dsOn {
+		dsMin = d.downstreamFetch(ctx, deps, impFams, last.Unix(), impEnd, cfg.BucketSec, rtSeries, now)
+	}
 	minute := map[string]map[int64]float64{} // servis × dakika başı (I3)
 	svcFam := map[string]int{}               // servis → en yeni dakikanın ailesi (olay kaydı)
 	if cfg.DetectorOn(detSvcErrorRate) {
@@ -679,11 +687,19 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	if cfg.DetectorOn(detSvcErrorRate) {
 		d.cacheImpactBase(base, now) // v0.10.2377 (I2): yoklamanın tabanı
 		for _, ev := range d.svcImpactEvents(deps, minute, base, impEnd, cfg, class, now) {
-			if fi, ok := svcFam[ev.Service]; ok && famOf[fi] != nil {
+			fi, ok := svcFam[ev.Service]
+			if svcErrAltDriven(ev) { // spanmetrics kolu sürdü: seri ifadesi connector ailesinden
+				fi, ok = smFamIdx, true
+			}
+			if ok && famOf[fi] != nil {
 				ev.Evidence = mergeEvidence(ev.Evidence, famOf[fi]) // v0.10.2221 (H5)
+				ev.Evidence = mergeEvidence(ev.Evidence, map[string]any{errSourceKey: errSourceOf(fi)})
 			}
 			evs = append(evs, ev)
 		}
+	}
+	if dsOn { // gölge: downstream (CLIENT span) hata oranı — Problem / bildirim yok (svc_downstream.go)
+		evs = append(evs, d.downstreamEvents(deps, dsMin, base, evs, impEnd, cfg, class, now)...)
 	}
 	if rtOn { // v0.10.2385 (I4): 1 dk örnek + etki kuralı; taban bu tikin okumasından
 		evs = append(evs, d.rtTick(ctx, deps, impFams, base, famOf, impEnd, cfg, class, now, rtBaseErr)...)

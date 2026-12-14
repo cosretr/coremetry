@@ -160,6 +160,17 @@ func (a *svcAgg) emit(series map[string]map[int64]float64) map[string]int {
 			if p.errKnown {
 				put(svc, tracePart(svcRoute, svcMeasureRatio), t, p.err/p.count)
 			}
+			// spanmetrics kolu (svc_error_source.go): kovayı başka aile aldıysa
+			// connector'ın giriş-span oranı AYRI seride (kendi tabanı).
+			if smFamIdx >= 0 && p.fam != smFamIdx {
+				k := svcFamKey{fam: smFamIdx, svc: svc}
+				if c := a.count[k][t]; c > 0 {
+					put(svc, tracePart(svcRoute, svcMeasureSMCount), t, c)
+					if a.errOK[smFamIdx] {
+						put(svc, tracePart(svcRoute, svcMeasureSMRatio), t, a.err[k][t]/c)
+					}
+				}
+			}
 			if _, ok := famOf[svc]; !ok || t > latest {
 				famOf[svc], latest = p.fam, t
 			}
@@ -240,8 +251,14 @@ func svcImpactFetch(ctx context.Context, deps Deps, pin anomaly.REDFamilyPin, fl
 // dakika başına ilk aile). Ölçülmüş = o dakikada istek > 0 VE oran biliniyor
 // (ailenin err sorgusu koştu). İstek 0 / nokta yok → ölçülmedi.
 func svcImpactSamples(minute map[string]map[int64]float64, svc string, end int64) []impactSample {
-	cnt := minute[chstore.MLSeriesKey(svc, tracePart(svcRoute, svcMeasureCount))]
-	rat := minute[chstore.MLSeriesKey(svc, tracePart(svcRoute, svcMeasureRatio))]
+	return svcImpactSamplesOf(minute, svc, svcMeasureCount, svcMeasureRatio, end)
+}
+
+// svcImpactSamplesOf — svcImpactSamples'ın ölçü çiftini alan gövdesi
+// (spanmetrics kolu ve downstream gölgesi aynı dönüşümü kullanır).
+func svcImpactSamplesOf(minute map[string]map[int64]float64, svc, countM, ratioM string, end int64) []impactSample {
+	cnt := minute[chstore.MLSeriesKey(svc, tracePart(svcRoute, countM))]
+	rat := minute[chstore.MLSeriesKey(svc, tracePart(svcRoute, ratioM))]
 	out := make([]impactSample, impactWindow)
 	for i := range out {
 		t := end - int64(impactWindow-i)*svcImpactStepSec
@@ -376,10 +393,24 @@ func (d *TraceRED) svcImpactEvents(deps Deps, minute map[string]map[int64]float6
 		open := deps.extends(detSvcErrorRate, svc, "")
 		samples := svcImpactSamples(minute, svc, end.Unix())
 		v := svcImpactDecide(samples, base[chstore.MLSeriesKey(svc, ratioPart)], base[chstore.MLSeriesKey(svc, countPart)], cfg.MinBaselineSamples, open)
+		// spanmetrics kolu (svc_error_source.go): kendi tabanıyla ayrı karar;
+		// daha yüksek gözlenen ihlal olayı sürer. Kol yoksa karar bugünküyle aynı.
+		alt := false
+		if smS, ok := svcSMSamples(minute, svc, end.Unix()); ok {
+			sv := svcImpactDecide(smS, base[chstore.MLSeriesKey(svc, tracePart(svcRoute, svcMeasureSMRatio))],
+				base[chstore.MLSeriesKey(svc, tracePart(svcRoute, svcMeasureSMCount))], cfg.MinBaselineSamples, open)
+			if svcErrPickAlt(v, sv) {
+				v, samples, alt = sv, smS, true
+			}
+		}
 		if !v.Emit || !(open || d.dayCap(detSvcErrorRate, cfg, now)) {
 			continue
 		}
-		out = append(out, svcImpactEvent(svc, samples, v, end, deps.startedAt(detSvcErrorRate, svc, ""), cfg, class))
+		ev := svcImpactEvent(svc, samples, v, end, deps.startedAt(detSvcErrorRate, svc, ""), cfg, class)
+		if alt {
+			ev.Evidence = mergeEvidence(ev.Evidence, map[string]any{"measure": svcMeasureSMRatio, errSourceKey: errSourceSpanmetrics})
+		}
+		out = append(out, ev)
 	}
 	return out
 }
@@ -444,26 +475,31 @@ func (d *TraceRED) probeRows(end time.Time) *svcAgg {
 // cacheImpactBase — tik sonunda: servis başına taban özeti (yoklamanın girdisi).
 func (d *TraceRED) cacheImpactBase(base map[string][]float64, at time.Time) {
 	countPart, ratioPart := tracePart(svcRoute, svcMeasureCount), tracePart(svcRoute, svcMeasureRatio)
-	out := map[string]svcBase{}
+	smCount, smRatio := tracePart(svcRoute, svcMeasureSMCount), tracePart(svcRoute, svcMeasureSMRatio)
+	out, sm := map[string]svcBase{}, map[string]svcBase{}
 	for k, xs := range base {
-		if svc, part, _ := strings.Cut(k, "\x00"); part == ratioPart {
+		switch svc, part, _ := strings.Cut(k, "\x00"); part {
+		case ratioPart:
 			out[svc] = svcBaseOf(xs, base[chstore.MLSeriesKey(svc, countPart)])
+		case smRatio: // spanmetrics kolu (svc_error_source.go)
+			sm[svc] = svcBaseOf(xs, base[chstore.MLSeriesKey(svc, smCount)])
 		}
 	}
 	d.mu.Lock()
-	d.impBase, d.impBaseAt = out, at
+	d.impBase, d.impBaseSM, d.impBaseAt = out, sm, at
 	d.mu.Unlock()
 }
 
-// impactBase — saklı taban özeti; hiç yoksa ya da impactBaseMaxTicks tikten
-// eskiyse ok=false (bayat tabanla erken tik açılmaz; zamanlı tik yeniler).
-func (d *TraceRED) impactBase(now time.Time, tick time.Duration) (map[string]svcBase, bool) {
+// impactBase — saklı taban özeti (birincil aile + spanmetrics kolu); hiç yoksa
+// ya da impactBaseMaxTicks tikten eskiyse ok=false (bayat tabanla erken tik
+// açılmaz; zamanlı tik yeniler).
+func (d *TraceRED) impactBase(now time.Time, tick time.Duration) (prim, sm map[string]svcBase, ok bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.impBase == nil || now.Sub(d.impBaseAt) > impactBaseMaxTicks*tick {
-		return nil, false
+		return nil, nil, false
 	}
-	return d.impBase, true
+	return d.impBase, d.impBaseSM, true
 }
 
 // probeOn — impactProber: yoklama yalnız svc_error_rate açıkken.
@@ -477,7 +513,7 @@ func (d *TraceRED) probeImpact(ctx context.Context, deps Deps, cfg chstore.MLCon
 	if deps.VM == nil || !deps.VM.Configured() {
 		return nil, nil
 	}
-	base, ok := d.impactBase(now, time.Duration(cfg.TickSec)*time.Second)
+	base, smBase, ok := d.impactBase(now, time.Duration(cfg.TickSec)*time.Second)
 	fams := d.cachedFamilies()
 	if !ok || len(fams) == 0 {
 		return nil, nil
@@ -492,16 +528,25 @@ func (d *TraceRED) probeImpact(ctx context.Context, deps Deps, cfg chstore.MLCon
 	d.mu.Unlock()
 	minute := map[string]map[int64]float64{}
 	agg.emit(minute)
+	seen := map[string]bool{}
 	var svcs []string
-	for svc, b := range base {
-		if b.N >= cfg.MinBaselineSamples {
-			svcs = append(svcs, svc)
+	for _, bs := range []map[string]svcBase{base, smBase} {
+		for svc, b := range bs {
+			if b.N >= cfg.MinBaselineSamples && !seen[svc] {
+				seen[svc] = true
+				svcs = append(svcs, svc)
+			}
 		}
 	}
 	sort.Strings(svcs)
 	var out []impactCandidate
 	for _, svc := range svcs {
-		if v := svcImpactDecideBase(svcImpactSamples(minute, svc, end.Unix()), base[svc], cfg.MinBaselineSamples, false); v.Fire {
+		// tikle AYNI seçim: birincil aile ya da spanmetrics kolu ateşliyorsa aday.
+		fire := svcImpactDecideBase(svcImpactSamples(minute, svc, end.Unix()), base[svc], cfg.MinBaselineSamples, false).Fire
+		if smS, ok := svcSMSamples(minute, svc, end.Unix()); !fire && ok {
+			fire = svcImpactDecideBase(smS, smBase[svc], cfg.MinBaselineSamples, false).Fire
+		}
+		if fire {
 			out = append(out, impactCandidate{BaseID: chstore.MLEventID(detSvcErrorRate, svc, ""), Service: svc})
 		}
 	}

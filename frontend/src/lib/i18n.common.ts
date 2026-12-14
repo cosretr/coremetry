@@ -33,6 +33,7 @@ export const EN_EAGER: Record<string, string> = {
   'mlDetector.svc_response_time': 'Service response time',
   'mlDetector.endpoint_impact': 'Endpoint impact',
   'mlDetector.endpoint_tail': 'Endpoint slow requests / 4xx (shadow)',
+  'mlDetector.svc_downstream_error': 'Downstream error rate (shadow)',
   'mlDetector.pod_oom': 'OOMKilled pod',
   'mlDetector.pod_mem_leak': 'Pod memory rising steadily', // v0.10.2515
   'mlDetector.pod_cpu_throttle': 'Pod CPU throttling (long-lasting)',

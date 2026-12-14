@@ -35,7 +35,8 @@ var (
 		"svc_breadth",           // v0.10.2086: yaygın yavaşlama, op_latency olaylarından türetilir (dilim 2)
 		"svc_response_time",     // v0.10.2385: servis yanıt süresi (medyan + en yavaş %10; etki olayı I4)
 		"endpoint_impact",       // v0.10.2474: uç nokta hata oranı + yanıt süresi (etki kuralı; servisin tek Problem'ine üye)
-		"endpoint_tail"}         // v0.10.2590: uç nokta yavaş istek payı + 4xx patlaması (GÖLGE; spec-impact-tail-4xx)
+		"endpoint_tail",         // v0.10.2590: uç nokta yavaş istek payı + 4xx patlaması (GÖLGE; spec-impact-tail-4xx)
+		"svc_downstream_error"}  // GÖLGE: spanmetrics CLIENT span hata oranı (Problem / bildirim yok; ml/svc_downstream.go)
 	// Metrik aileleri = dedektörler (M1): her aile ayrı anahtar + ayrı terfi.
 	MLMetricDetectorNames = []string{"metric_jvm", "metric_pool", "metric_kafka", "metric_http_client", "metric_k8s"}
 	// MLInfraDetectorNames — v0.10.2476: tek güçlü altyapı olayları (aile
@@ -337,16 +338,17 @@ func (c MLConfig) BaselineOn() bool { return c.Enabled && c.Baseline != nil && c
 // Varsayılan blobda ve blobda HİÇ yazılmamış anahtarda açık; operatörün
 // kaydettiği değer (true/false) aynen korunur. Ana anahtar (Enabled) ayrı.
 var mlDefaultOnDetectors = map[string]bool{"op_latency": true, "dependency_error_rate": true, "metric_kafka": true,
-	"dependency_latency": true, // v0.10.2091: operatör kararı 2026-11-13 (boş blob / yeni kurulum)
-	"new_template":       true, // v0.10.2069: eski log_template_new taşıması (birleşik yetenek, varsayılan açık)
-	"svc_error_rate":     true, // v0.10.2077: eski anomaly:*:error_rate işinin ML karşılığı (birleşik yetenek)
-	"svc_breadth":        true, // v0.10.2086: eski svc-slowdown işinin ML karşılığı (birleşik yetenek)
-	"svc_response_time":  true, // v0.10.2385: etki olayı (operatör kararı 2026-11-19: etki olayları varsayılan açık)
-	"endpoint_impact":    true, // v0.10.2474: uç nokta etki olayı (operatör 2026-11-26; kapatılabilir, deploy gerekmez)
-	"endpoint_tail":      true, // v0.10.2590: gölge (operatör 2026-12-06 "varsayılan açık"; Problem açmaz)
-	MLDetPodOOM:          true, // v0.10.2476: OOMKilled pod → Problem (operatör 2026-11-26; Settings › ML'den kapatılır)
-	MLDetPodMemLeak:      true, // v0.10.2515: belleği düzenli artan pod (operatör 2026-11-30; Settings › ML'den kapatılır)
-	MLDetPodCPUThrottle:  true} // uzun süren CPU throttle (spec 2026-12-05: varsayılan signal kipi; Settings › ML'den kapatılır)
+	"dependency_latency":   true, // v0.10.2091: operatör kararı 2026-11-13 (boş blob / yeni kurulum)
+	"new_template":         true, // v0.10.2069: eski log_template_new taşıması (birleşik yetenek, varsayılan açık)
+	"svc_error_rate":       true, // v0.10.2077: eski anomaly:*:error_rate işinin ML karşılığı (birleşik yetenek)
+	"svc_breadth":          true, // v0.10.2086: eski svc-slowdown işinin ML karşılığı (birleşik yetenek)
+	"svc_response_time":    true, // v0.10.2385: etki olayı (operatör kararı 2026-11-19: etki olayları varsayılan açık)
+	"endpoint_impact":      true, // v0.10.2474: uç nokta etki olayı (operatör 2026-11-26; kapatılabilir, deploy gerekmez)
+	"endpoint_tail":        true, // v0.10.2590: gölge (operatör 2026-12-06 "varsayılan açık"; Problem açmaz)
+	"svc_downstream_error": true, // gölge (operatör 2026-12-15: BFF timeout patlaması; Problem açmaz)
+	MLDetPodOOM:            true, // v0.10.2476: OOMKilled pod → Problem (operatör 2026-11-26; Settings › ML'den kapatılır)
+	MLDetPodMemLeak:        true, // v0.10.2515: belleği düzenli artan pod (operatör 2026-11-30; Settings › ML'den kapatılır)
+	MLDetPodCPUThrottle:    true} // uzun süren CPU throttle (spec 2026-12-05: varsayılan signal kipi; Settings › ML'den kapatılır)
 
 // MLDetectorDefaultOn — SAF: dedektörün varsayılan durumu.
 func MLDetectorDefaultOn(name string) bool { return mlDefaultOnDetectors[name] }

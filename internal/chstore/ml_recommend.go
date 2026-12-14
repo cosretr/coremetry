@@ -42,15 +42,16 @@ var mlDetectorSources = map[string][]string{
 	// v0.10.2063: hata oranı yalnız DB + messaging client'ta (error_type).
 	"dependency_error_rate": {MLSourceDBClient, MLSourceMessagingClient},
 	// v0.10.2077: servis hata oranı TraceRED'in sunucu RED satırlarından.
-	"svc_error_rate":     {MLSourceHTTPServer, MLSourceGRPCServer},
-	"svc_response_time":  {MLSourceHTTPServer, MLSourceGRPCServer}, // v0.10.2385: aynı sunucu histogramı
-	"endpoint_impact":    {MLSourceHTTPServer, MLSourceGRPCServer}, // v0.10.2474: aynı sunucu RED ailesi
-	"endpoint_tail":      {MLSourceHTTPServer},                     // v0.10.2590: yalnız HTTP (4xx / yavaş pay)
-	"metric_jvm":         {"metric_jvm"},
-	"metric_pool":        {"metric_pool"},
-	"metric_kafka":       {"metric_kafka"},
-	"metric_http_client": {"metric_http_client"},
-	"metric_k8s":         {"metric_k8s"},
+	"svc_error_rate":       {MLSourceHTTPServer, MLSourceGRPCServer},
+	"svc_response_time":    {MLSourceHTTPServer, MLSourceGRPCServer},                        // v0.10.2385: aynı sunucu histogramı
+	"endpoint_impact":      {MLSourceHTTPServer, MLSourceGRPCServer},                        // v0.10.2474: aynı sunucu RED ailesi
+	"endpoint_tail":        {MLSourceHTTPServer},                                            // v0.10.2590: yalnız HTTP (4xx / yavaş pay)
+	"svc_downstream_error": {MLSourceHTTPClient, MLSourceDBClient, MLSourceMessagingClient}, // gölge: spanmetrics CLIENT span'leri
+	"metric_jvm":           {"metric_jvm"},
+	"metric_pool":          {"metric_pool"},
+	"metric_kafka":         {"metric_kafka"},
+	"metric_http_client":   {"metric_http_client"},
+	"metric_k8s":           {"metric_k8s"},
 }
 
 // mlRecommendExempt — v0.10.2018: kaynağı VictoriaMetrics olmayan log-dışı

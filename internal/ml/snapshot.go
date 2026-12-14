@@ -45,7 +45,12 @@ func eventPart(ev chstore.MLEvent) string {
 		case detTraceErrorCount:
 			return tracePart(ev.Code, traceErrMeasure)
 		case detSvcErrorRate: // v0.10.2077: servis düzeyi seri
+			if svcErrAltDriven(ev) { // spanmetrics kolu kendi serisinde
+				return tracePart(svcRoute, svcMeasureSMRatio)
+			}
 			return tracePart(svcRoute, svcMeasureRatio)
+		case detSvcDownstream: // gölge: CLIENT span hata oranı
+			return tracePart(svcRoute, dsMeasureRatio)
 		case detSvcResponseTime: // v0.10.2385 (I4): olayın ölçüsünün 5 dk serisi
 			return tracePart(svcRoute, rtMeasureOfEvent(ev).part)
 		case detEndpointImpact: // v0.10.2474: uç noktanın, olayın ölçüsündeki 5 dk serisi

@@ -209,7 +209,8 @@ func TestMLBaselineSettingOffAndOutOfHash(t *testing.T) {
 // v0.10.2517: ml.memLeak.mode (varsayılan signal; tespit davranışını değiştirir) → 514920f3d3adbead.
 // pod_cpu_throttle (varsayılan açık, signal kipi) + ml.cpuThrottle → 85cb83f3564dfba2.
 // v0.10.2590: endpoint_tail (varsayılan açık, gölge) → 45e1746f364a883a.
-const mlDefaultHash1813 = "45e1746f364a883a"
+// svc_downstream_error (varsayılan açık, gölge; CLIENT span hata oranı) → e310702785df1cb6.
+const mlDefaultHash1813 = "e310702785df1cb6"
 
 // v0.10.2020 — k8s ailesi: cAdvisor ifadeleri pod toplam satırını
 // (container="") ve duraklatma kabını (POD) süzer; KSM restart ifadesi
