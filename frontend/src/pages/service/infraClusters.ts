@@ -1,5 +1,7 @@
 import type { ClusterPodRow, ClusterNamedSeries } from '@/lib/types';
 import type { Threshold } from '@/lib/chart/thresholdLines';
+import { t, tf, type Lang } from '@/lib/i18n';
+import { podWord } from './infraSummary';
 
 // infraClusters — v0.10.718 (servis sekmeleri etüdü, Infrastructure dilim 1;
 // mockup 3b03fe22 şerh 1-2, operatör onayı 2026-09-13). Thanos pod
@@ -117,25 +119,24 @@ export function whereRows(
 export type ThanosState = 'ok' | 'scanning' | 'none' | 'error';
 
 /** Thanos dışı satırın düz cümlesi (boş hücre yerine). Thanos satırında ''. */
-export function whereNote(r: WhereRow, thanos: ThanosState = 'ok'): string {
+export function whereNote(r: WhereRow, thanos: ThanosState = 'ok', lang: Lang = 'tr'): string {
   if (r.kind === 'thanos') return '';
-  const seen = `${r.pods} pod (span'lerden)`;
+  const seen = tf('svcinfra.note.seen', lang, { n: r.pods, podW: podWord(r.pods, lang) });
   if (r.kind === 'unreachable') {
-    const why = 'durum alınamıyor — cluster sorguya yanıt vermedi';
+    const why = t('svcinfra.note.unreach', lang);
     return r.pods > 0 ? `${seen} · ${why}` : why;
   }
-  if (thanos === 'scanning') return `${seen} · Thanos taranıyor`;
-  if (thanos === 'none') return `${seen} · Thanos cluster'ı tanımlı değil — kaynak ve durum bilinmiyor`;
-  if (thanos === 'error') return `${seen} · Thanos kaynakları okunamadı — kaynak ve durum bilinmiyor`;
-  return `${seen} · Thanos'ta görünmüyor — kaynak ve durum bilinmiyor`;
+  const key = thanos === 'scanning' ? 'svcinfra.note.scanning' : thanos === 'none' ? 'svcinfra.note.none'
+    : thanos === 'error' ? 'svcinfra.note.error' : 'svcinfra.note.absent';
+  return `${seen} · ${t(key, lang)}`;
 }
 
 /** Durum hücresi: faz metni + (varsa) restart sayısı + bayatlık tek yerde. */
-export function whereStatus(r: PodTotals & { stale?: boolean }): { text: string; tone: 'warn' | 'err' | 'gray' } {
-  const st = clusterStatus(r);
+export function whereStatus(r: PodTotals & { stale?: boolean }, lang: Lang = 'tr'): { text: string; tone: 'warn' | 'err' | 'gray' } {
+  const st = clusterStatus(r, lang);
   let text = st.text;
-  if (r.restarts != null && r.restarts > 0) text += ` · ${r.restarts} restart`;
-  if (r.stale) return { text: `${text} · son okuma başarısız`, tone: st.tone === 'err' ? 'err' : 'warn' };
+  if (r.restarts != null && r.restarts > 0) text += ` · ${tf('svcinfra.st.restarts', lang, { n: r.restarts })}`;
+  if (r.stale) return { text: `${text} · ${t('svcinfra.st.stale', lang)}`, tone: st.tone === 'err' ? 'err' : 'warn' };
   return { text, tone: st.tone };
 }
 
@@ -147,10 +148,10 @@ export function pctOfLimit(used: number, limit: number | null): number | null {
 
 /** Durum rozeti metni + tonu (tablo "Durum" hücresi). */
 // v0.10.929 (K5) — 'all running' sağlıklı hâl: nötr (gray); ton yalnız failing'de.
-export function clusterStatus(t: PodTotals): { text: string; tone: 'warn' | 'err' | 'gray' } {
-  if (!t.phaseKnown) return { text: 'durum bilinmiyor', tone: 'gray' };
-  if (t.failing === 0) return { text: t.running === t.pods ? 'all running' : `${t.running} / ${t.pods} running`, tone: 'gray' };
-  return { text: `${t.failing} failing`, tone: t.failing >= Math.max(1, Math.ceil(t.pods / 2)) ? 'err' : 'warn' };
+export function clusterStatus(p: PodTotals, lang: Lang = 'tr'): { text: string; tone: 'warn' | 'err' | 'gray' } {
+  if (!p.phaseKnown) return { text: t('svcinfra.st.unknown', lang), tone: 'gray' };
+  if (p.failing === 0) return { text: p.running === p.pods ? t('svcinfra.st.all', lang) : tf('svcinfra.st.running', lang, { r: p.running, n: p.pods }), tone: 'gray' };
+  return { text: tf('svcinfra.st.failing', lang, { n: p.failing }), tone: p.failing >= Math.max(1, Math.ceil(p.pods / 2)) ? 'err' : 'warn' };
 }
 
 // ── v0.10.719 — Infra dilim 2: kapsam "tümü" iken cluster başına seri ──

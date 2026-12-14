@@ -8,7 +8,7 @@ import { useEntityEnabled, useEntityServicePods } from '@/lib/queries';
 import { timeRangeToNs } from '@/lib/utils';
 import { servicePodRegex } from '@/pages/clusters/podWorkload';
 import { podReadySummaryText, podReadyTimeSortValue } from '@/pages/clusters/podUsage';
-import { useLang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { mergePods, type MergedPodRow } from './podsMerge';
 import { PodAllColumnsContext } from './podAllColumns';
 import type { ColumnModel } from '@/lib/columnModel';
@@ -40,18 +40,19 @@ import type { TimeRange } from '@/lib/types';
 // (uyumluluk dolgusu yok). Kaynak ayrımı sayfa altındaki "Kaynak" satırında
 // (InfraSourceNote) ve "Tüm kolonlar"daki Kaynak kolonunda.
 
-const POD_COLS: DataTableColumn<MergedPodRow>[] = [
+// 2026-12-14 — kolon adları arayüz dilinde (podCols(lang)); id / genişlik / sıralama aynı.
+const podCols = (lang: Lang): DataTableColumn<MergedPodRow>[] => [
   { id: 'pod',      label: 'Pod',         sortValue: r => r.pod, naturalDir: 'asc', width: 280, minWidth: 180, stickyLeft: true },
-  { id: 'status',   label: 'Durum',       sortValue: r => (r.statusKnown ? r.phase ?? '' : ''), naturalDir: 'asc', width: 130 },
+  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.statusKnown ? r.phase ?? '' : ''), naturalDir: 'asc', width: 130 },
   { id: 'restarts', label: '↻ / OOM',     sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 140 },
   // v0.10.2622 — hazır olma süresi (Thanos satırı, kube-state-metrics); başlık dilde (ServicePodsTable).
   { id: 'readyTime', label: 'Hazır olma süresi', sortValue: r => podReadyTimeSortValue({ readySeconds: r.thanos?.readySeconds }), numeric: true, width: 120 },
-  { id: 'src',      label: 'Kaynak',      sortValue: r => r.source, naturalDir: 'asc', width: 72 },
+  { id: 'src',      label: t('svcinfra.col.src', lang), sortValue: r => r.source, naturalDir: 'asc', width: 72 },
   { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', width: 120 },
   { id: 'node',     label: 'Node',        sortValue: r => r.node ?? '', naturalDir: 'asc', width: 130 },
   { id: 'workload', label: 'Workload',    sortValue: r => r.workload?.name ?? '', naturalDir: 'asc', width: 170 },
   { id: 'cpu',      label: 'CPU',         sortValue: r => r.cpuCores ?? -1, numeric: true, width: 80 },
-  { id: 'mem',      label: 'Bellek',      sortValue: r => r.memBytes ?? -1, numeric: true, width: 90 },
+  { id: 'mem',      label: t('svcinfra.col.mem', lang), sortValue: r => r.memBytes ?? -1, numeric: true, width: 90 },
   { id: 'net',      label: 'Net in / out', sortValue: r => (r.netInBps ?? 0) + (r.netOutBps ?? 0), numeric: true, width: 130 },
   { id: 'spans',    label: 'Spans',       sortValue: r => r.spans ?? -1, numeric: true, width: 80 },
   { id: 'err',      label: 'Err %',       sortValue: r => (r.spans ? (r.errors ?? 0) / r.spans : -1), numeric: true, width: 72 },
@@ -62,7 +63,7 @@ const POD_COLS: DataTableColumn<MergedPodRow>[] = [
 // v0.10.2508 (operatör: "cluster kolonu açık olsun") — Cluster varsayılan AÇIK; v0.10.2145'in
 // "satır zaten o cluster'ın altında" gerekçesiyle gizleme kararı tersine döndü (yeni görünümle aynı).
 const POD_DEFAULT_HIDDEN = ['src', 'node', 'workload', 'net'];
-const POD_COMPACT: ColumnModel = { v: 1, order: POD_COLS.map(c => c.id), hidden: POD_DEFAULT_HIDDEN, sig: 'service-pods-compact' };
+const POD_COMPACT: ColumnModel = { v: 1, order: podCols('en').map(c => c.id), hidden: POD_DEFAULT_HIDDEN, sig: 'service-pods-compact' };
 
 // ServicePodInventory — v0.10.1206 (operatör: "çok cluster'lı projelerde Pods
 // sayfası kötü görünüyor; Infrastructure'da tıklayınca inline görsünler, Pods
@@ -95,11 +96,12 @@ export function ServicePodInventory({ service, range, cluster }: {
     [entityEnabled, entityQ.data, th.rows.length, th.podsUpdatedAt, entityClusters]);
   const rows = useMemo(() => merged.filter(p => p.cluster === cluster), [merged, cluster]);
   const lang = useLang();
+  const columns = useMemo(() => podCols(lang), [lang]);
   // v0.10.2622 — tek satır özet; değeri olan satır yoksa çizilmez.
   const readySummary = podReadySummaryText(rows.map(r => r.thanos?.readySeconds), lang);
   const columnModel = useMemo(() => ({ value: allColumns ? null : POD_COMPACT }), [allColumns]);
   const dt = useDataTable<MergedPodRow>({
-    storageKey: 'service-pods-v2', columns: POD_COLS, rows,
+    storageKey: 'service-pods-v2', columns, rows,
     initialSort: { id: 'cpu', dir: 'desc' },
     columnModel,
   });
@@ -113,21 +115,18 @@ export function ServicePodInventory({ service, range, cluster }: {
   // birleşik küme (rows) boşken çizilir, yani Thanos eşleşmemesi entity
   // satırlarını gizleyemez. Tanı cümlesi P-1 `detail`.
   const podsDiag = <>
-    {entityEnabled
-      ? <>Entity katmanı bu pencerede pod görmedi (entity_seen_5m boş — span&#39;lerde k8s.pod.name yok ya da pencere boş).{' '}</>
-      : <>Entity katmanı kapalı.{' '}</>}
+    {t(entityEnabled ? 'svcinfra.pods.diagEntity' : 'svcinfra.pods.entityOff', lang)}{' '}
     {th.noClusters
-      ? <>Thanos cluster&#39;ı tanımlı değil (Settings → Remote clusters).</>
-      : <>Thanos: {th.ns && th.deploy ? `k8s.namespace=${th.ns} · ${th.deploy}` : 'k8s metadata eşlemesi'}
-        {' '}ve pod adı kalıbı (<span className="mono">{servicePodRegex(service, th.deploy, (th.workloads ?? []).map(w => w.name))}</span>) {th.matched.length} cluster&#39;da denendi — eşleşme yok.</>}
+      ? <>{t('svcinfra.pods.noThanos', lang)}</>
+      : <>{tf('svcinfra.pods.triedA', lang, { tried: th.ns && th.deploy ? `k8s.namespace=${th.ns} · ${th.deploy}` : t('infra.diag.meta', lang) })}<span className="mono">{servicePodRegex(service, th.deploy, (th.workloads ?? []).map(w => w.name))}</span>{tf('svcinfra.pods.triedB', lang, { n: th.matched.length })}</>}
   </>;
   const podsState: Omit<DataTableStateProps<MergedPodRow>, 'dt' | 'leading' | 'trailing'> =
     pending ? { kind: 'loading' }
     : th.podErrors.length > 0 && !entityEnabled ? {
       kind: 'error',
-      message: `Pod metrikleri okunamadı: ${th.podErrors.join(', ')} cluster${th.podErrors.length > 1 ? "'ları" : "'ı"} sorguya yanıt vermedi — liste bu yüzden boş olabilir, workload yok demek değil.`,
+      message: tf(th.podErrors.length > 1 ? 'svcinfra.pods.readErr.other' : 'svcinfra.pods.readErr.one', lang, { list: th.podErrors.join(', ') }),
     }
-    : { kind: 'empty', message: 'Eşleşen pod yok', detail: podsDiag };
+    : { kind: 'empty', message: t('svcinfra.empty', lang), detail: podsDiag };
 
   // v0.10.2367 — iş yükü ucu bu cluster için hata verdiyse kırmızı durum yok:
   // sessiz tek satır not, tablo ve sayfanın geri kalanı çizilir.
@@ -143,7 +142,7 @@ export function ServicePodInventory({ service, range, cluster }: {
     <>
       {depFailed && (
         <p className="field-hint" data-testid="workload-info-note">
-          Bu kümenin iş yükü bilgisi şu an alınamadı
+          {t('svcinfra.pods.depFailed', lang)}
         </p>
       )}
       {readySummary && <div className="field-hint" data-testid="pod-ready-summary">{readySummary}</div>}

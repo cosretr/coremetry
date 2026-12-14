@@ -1,5 +1,10 @@
 import type { ClusterPodRow } from '@/lib/types';
 import type { InfraClusterRow } from './infraClusters';
+import { t, tf, type Lang } from '@/lib/i18n';
+
+/** "pod" / "pods", "cluster" / "clusters" — EN tekil / çoğul; TR ikisi aynı. */
+export const podWord = (n: number, lang: Lang) => t(n === 1 ? 'svcinfra.word.pod.one' : 'svcinfra.word.pod.other', lang);
+export const clusterWord = (n: number, lang: Lang) => t(n === 1 ? 'svcinfra.word.cluster.one' : 'svcinfra.word.cluster.other', lang);
 
 // infraSummary — v0.10.2144 (servis sekmeleri sadeleştirme S5,
 // docs/frontend/service-tabs-plan.md §3; mockup operatör onayı 2026-11-13).
@@ -45,18 +50,19 @@ export function infraCounts(inp: InfraSummaryInput): InfraCounts {
 }
 
 /** Üst cümle. Pod yoksa boş dize (cümle çizilmez; tablo kendi durumunu söyler). */
-export function infraSentence(inp: InfraSummaryInput): string {
+export function infraSentence(inp: InfraSummaryInput, lang: Lang = 'tr'): string {
   const c = infraCounts(inp);
   if (c.pods === 0) return '';
-  const head = `${c.pods} pod, ${c.clusters} cluster'da çalışıyor.`;
+  const head = tf('svcinfra.sum.head', lang, { pods: c.pods, podW: podWord(c.pods, lang), clusters: c.clusters, clW: clusterWord(c.clusters, lang) });
   if (c.failing === 0 && c.unknown === 0 && c.unreachable === 0) {
-    return `${head} ${c.clusters === 1 ? 'Durum normal.' : 'Hepsi normal.'}`;
+    return `${head} ${t(c.clusters === 1 ? 'svcinfra.sum.ok1' : 'svcinfra.sum.okN', lang)}`;
   }
   const parts: string[] = [];
-  if (c.normal > 0) parts.push(`${c.normal} normal`);
-  if (c.failing > 0) parts.push(`${c.failing} cluster'da çalışmayan pod var`);
-  if (c.unknown > 0) parts.push(`${c.unknown} cluster'ın pod durumu bilinmiyor`);
-  if (c.unreachable > 0) parts.push(`${c.unreachable} cluster'dan durum alınamıyor`);
+  const part = (key: string, n: number) => parts.push(tf(key, lang, { n, clW: clusterWord(n, lang) }));
+  if (c.normal > 0) part('svcinfra.sum.normal', c.normal);
+  if (c.failing > 0) part('svcinfra.sum.failing', c.failing);
+  if (c.unknown > 0) part('svcinfra.sum.unknown', c.unknown);
+  if (c.unreachable > 0) part('svcinfra.sum.unreach', c.unreachable);
   return `${head} ${parts.join(', ')}.`;
 }
 
@@ -79,17 +85,17 @@ export const ATTENTION_MAX = 8;
  * 2026-11-21 (operatör): yanıt vermeyen cluster (üst cümle + tablo satırı
  * zaten söyler) ve "span'lerde var, Thanos'ta yok" pod'u gürültüydü, çıktı.
  */
-export function infraAttention(inp: InfraSummaryInput): AttentionItem[] {
+export function infraAttention(inp: InfraSummaryInput, lang: Lang = 'tr'): AttentionItem[] {
   const out: AttentionItem[] = [];
   const notRunning: AttentionItem[] = [], oom: AttentionItem[] = [];
   const restarts: (AttentionItem & { n: number })[] = [];
   for (const p of inp.pods) {
     if (p.phase && p.phase !== 'Running' && p.phase !== 'Succeeded') {
-      notRunning.push({ kind: 'notRunning', tone: 'err', subject: p.pod, cluster: p.cluster, text: `çalışmıyor (${p.phase})` });
+      notRunning.push({ kind: 'notRunning', tone: 'err', subject: p.pod, cluster: p.cluster, text: tf('svcinfra.attn.notRunning', lang, { phase: p.phase }) });
     } else if (p.lastTermReason === 'OOMKilled') {
-      oom.push({ kind: 'oom', tone: 'err', subject: p.pod, cluster: p.cluster, text: 'bellek sınırında sonlandırıldı (OOMKilled)' });
+      oom.push({ kind: 'oom', tone: 'err', subject: p.pod, cluster: p.cluster, text: t('svcinfra.attn.oom', lang) });
     } else if (!p.restartsUnknown && (p.restarts ?? 0) > 0) {
-      restarts.push({ kind: 'restarts', tone: 'warn', subject: p.pod, cluster: p.cluster, text: `${p.restarts} kez yeniden başladı`, n: p.restarts ?? 0 });
+      restarts.push({ kind: 'restarts', tone: 'warn', subject: p.pod, cluster: p.cluster, text: tf('svcinfra.attn.restarts', lang, { n: p.restarts ?? 0 }), n: p.restarts ?? 0 });
     }
   }
   const byName = (a: AttentionItem, b: AttentionItem) => a.cluster.localeCompare(b.cluster) || a.subject.localeCompare(b.subject);
@@ -99,7 +105,7 @@ export function infraAttention(inp: InfraSummaryInput): AttentionItem[] {
 }
 
 /** Kaynak cümlesi parçası: "3.2 cores (limitin %41'i)" / "… (limit bilinmiyor)". */
-export function usagePhrase(used: string, pct: number | null): { text: string; tone?: 'err' | 'warn' } {
-  if (pct == null) return { text: `${used} (limit bilinmiyor)` };
-  return { text: `${used} (limitin %${pct}'i)`, tone: pct >= 90 ? 'err' : pct >= 75 ? 'warn' : undefined };
+export function usagePhrase(used: string, pct: number | null, lang: Lang = 'tr'): { text: string; tone?: 'err' | 'warn' } {
+  if (pct == null) return { text: tf('svcinfra.use.unknown', lang, { used }) };
+  return { text: tf('svcinfra.use.pct', lang, { used, pct }), tone: pct >= 90 ? 'err' : pct >= 75 ? 'warn' : undefined };
 }

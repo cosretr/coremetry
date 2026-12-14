@@ -26,6 +26,9 @@ const m = vi.hoisted(() => ({
   entityQ: {} as Record<string, unknown>,
 }));
 
+// 2026-12-14 — sekme arayüz dilini izler; bu test Türkçe metni çiviler (EN: ServiceInfraTab.lang.test).
+const L = vi.hoisted(() => ({ lang: 'tr' as 'tr' | 'en' }));
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => L.lang }));
 vi.mock('./useServicePods', () => ({ useServicePods: () => m.th }));
 vi.mock('@/lib/queries', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -105,6 +108,7 @@ const podsTable = (el: HTMLElement) => el.querySelector('table') as HTMLTableEle
 const stateRow = (el: HTMLElement) => el.querySelector('tbody tr[data-dt-state]') as HTMLElement | null;
 
 beforeEach(() => {
+  L.lang = 'tr';
   m.th = thStub();
   m.entityEnabled = false;
   m.entityQ = entityStub([]);
@@ -290,6 +294,7 @@ describe('ServicePodInventory — durumlar pod tablosunun içinde (v0.10.973)', 
 describe('ServicePodInventory — hazır olma süresi (v0.10.2622)', () => {
   const withReady = (pod: string, readySeconds?: number): ClusterPodRow => ({ ...thanosPod(pod), restarts: 0, readySeconds });
   it('özet satırı: medyan, en uzun, pod sayısı; kolon hücresi', async () => {
+    L.lang = 'en';
     m.th = thStub({ rows: [withReady('orders-1', 30), withReady('orders-2', 130), withReady('orders-3', 40), withReady('orders-4')] });
     const el = await mount();
     const line = el.querySelector('[data-testid="pod-ready-summary"]');

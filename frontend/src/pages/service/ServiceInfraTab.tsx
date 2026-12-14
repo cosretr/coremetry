@@ -11,7 +11,7 @@ import { Spinner, Empty } from '@/components/Spinner';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import { AllColumnsToggle } from '@/components/coremetry/TableViewBar';
 import { HelpTip } from '@/components/coremetry/HelpTip';
-import { t, tf } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import type { ColumnModel } from '@/lib/columnModel';
 import { MetricArea } from '@/pages/clusters/MetricArea';
@@ -71,25 +71,27 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // Namespace / Restart / Kaynak / Eylemler "Tüm kolonlar" ile (restart sayısı
 // varsayılanda Durum hücresinde). Trace metrikleri (çağrı / hata / p99) burada
 // YOK: trafik Details › Clusters'ta (plan §7 soru 6).
-const WHERE_COLS: ColumnDef<WhereRow>[] = [
+// 2026-12-14 — kolon adları arayüz dilinde (whereCols(lang)); id / genişlik / sıralama aynı.
+const whereCols = (lang: Lang): ColumnDef<WhereRow>[] => [
   { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', flex: true, minWidth: 170 },
   { id: 'pods',     label: 'Pod',         sortValue: r => r.pods, numeric: true, width: 110 },
   // 2026-12-14 — 104 px'te sıralama okuyla "CPU (cor…" diye kırpılıyordu.
   { id: 'cpu',      label: 'CPU (cores)', sortValue: r => r.cpuCores, numeric: true, width: 128 },
-  { id: 'mem',      label: 'Bellek',      sortValue: r => r.memBytes, numeric: true, width: 100 },
-  { id: 'status',   label: 'Durum',       sortValue: r => (r.kind !== 'thanos' ? -2 : r.phaseKnown ? r.failing : -1), width: 200 },
+  { id: 'mem',      label: t('svcinfra.col.mem', lang),    sortValue: r => r.memBytes, numeric: true, width: 100 },
+  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.kind !== 'thanos' ? -2 : r.phaseKnown ? r.failing : -1), width: 200 },
   { id: 'ns',       label: 'Namespace',   sortValue: r => r.namespace, naturalDir: 'asc', width: 140 },
-  { id: 'restarts', label: 'Restart',     sortValue: r => r.restarts ?? -1, numeric: true, width: 86 },
-  { id: 'src',      label: 'Kaynak',      sortValue: r => r.source, naturalDir: 'asc', width: 80 },
+  { id: 'restarts', label: t('svcinfra.col.restarts', lang), sortValue: r => r.restarts ?? -1, numeric: true, width: 86 },
+  { id: 'src',      label: t('svcinfra.col.src', lang),    sortValue: r => r.source, naturalDir: 'asc', width: 80 },
   // v0.10.943 (tablo standardı dilim 3) — satır eylemi `kind: 'actions'` kolonu (T8).
-  { id: 'act',      label: 'Eylemler',    kind: 'actions', width: 110 },
+  { id: 'act',      label: t('svcinfra.col.act', lang),    kind: 'actions', width: 110 },
 ];
+const WHERE_IDS = ['cluster', 'pods', 'cpu', 'mem', 'status', 'ns', 'restarts', 'src', 'act'];
 const WHERE_DEFAULT_HIDDEN = ['ns', 'restarts', 'src', 'act'];
-const WHERE_COMPACT: ColumnModel = { v: 1, order: WHERE_COLS.map(c => c.id), hidden: WHERE_DEFAULT_HIDDEN, sig: 'svc-infra-where-5' };
-const SRC_TEXT: Record<WhereRow['source'], { text: string; title: string }> = {
-  both: { text: 'E+T', title: "Pod'ları hem span'ler (entity) hem Thanos görüyor" },
-  entity: { text: 'E', title: "Pod'ları yalnız span'ler (entity) görüyor" },
-  thanos: { text: 'T', title: "Pod'ları yalnız Thanos görüyor; bu pencerede span yok" },
+const WHERE_COMPACT: ColumnModel = { v: 1, order: WHERE_IDS, hidden: WHERE_DEFAULT_HIDDEN, sig: 'svc-infra-where-5' };
+const SRC_TEXT: Record<WhereRow['source'], { text: string; key: string }> = {
+  both: { text: 'E+T', key: 'svcinfra.src.both' },
+  entity: { text: 'E', key: 'svcinfra.src.entity' },
+  thanos: { text: 'T', key: 'svcinfra.src.thanos' },
 };
 
 type QLike = { isError: boolean; error: unknown; refetch: () => unknown };
@@ -109,15 +111,16 @@ function failedOf(targets: string[], qs: { isError: boolean }[]): string[] {
 
 // ChartSlot — v0.10.718: okuma hatası grafiğin YERİNDE görünür; MetricArea
 // boş seride null döner (metrik ailesi yoksa görünmez-düşme bilinçli).
-function ChartSlot({ q, children }: {
+function ChartSlot({ q, children, lang }: {
   q: { isError: boolean; error: unknown; refetch: () => unknown };
   children: React.ReactNode;
+  lang: Lang;
 }) {
   if (q.isError) {
     return (
-      <Empty compact icon="⚠" title="Grafik okunamadı"
-        action={<Button variant="secondary" size="sm" onClick={() => { void q.refetch(); }}>Yeniden dene</Button>}>
-        Bu bir boş sonuç değil, okuma hatası: {String(q.error)}
+      <Empty compact icon="⚠" title={t('svcinfra.chart.err', lang)}
+        action={<Button variant="secondary" size="sm" onClick={() => { void q.refetch(); }}>{t('svcinfra.retry', lang)}</Button>}>
+        {tf('svcinfra.chart.errBody', lang, { err: String(q.error) })}
       </Empty>
     );
   }
@@ -132,6 +135,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
   onZoomReset?: () => void;
 }) {
   const [params, setParams] = useSearchParams();
+  const lang = useLang(); // 2026-12-14 — sekme arayüz dilini izler (ServiceRuntimeSection deseni)
   // Metrics sekmesi (URL anahtarı `details`) — yabancı parametreler korunur.
   const runtimeSearch = (() => { const p = new URLSearchParams(params); p.set('tab', 'details'); return `?${p.toString()}`; })();
   const {
@@ -172,7 +176,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
   // byPod=1); tekrar yok, başlıkta "Pod başına → Pods" linki.
   const targets = scopeCluster ? [scopeCluster] : clustersWithPods;
   const single = targets.length === 1;
-  const scopeLabel = single ? targets[0] : 'cluster başına';
+  const scopeLabel = single ? targets[0] : t('svcinfra.perCluster', lang);
   const trendOK = effNs !== '' && effDeploy !== '';
   // v0.10.287 — sunucu nokta bütçesi (iki sütunlu grid); anahtara girer.
   const trendMdp = thanosMaxDataPoints(2);
@@ -271,8 +275,9 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
   const [allCols, setAllColsState] = useState(() => getRaw(STORAGE_KEYS.svcInfraAllCols) === '1');
   const setAllCols = (v: boolean) => { setAllColsState(v); setRaw(STORAGE_KEYS.svcInfraAllCols, v ? '1' : '0'); };
   const columnModel = useMemo(() => ({ value: allCols ? null : WHERE_COMPACT }), [allCols]);
+  const whereColumns = useMemo(() => whereCols(lang), [lang]);
   const dt = useDataTable<WhereRow>({
-    storageKey: 'svc-infra-where', columns: WHERE_COLS, rows: where,
+    storageKey: 'svc-infra-where', columns: whereColumns, rows: where,
     initialSort: { id: 'cpu', dir: 'desc' },
     columnModel,
   });
@@ -312,13 +317,13 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
     // düşüp önbellekte cluster'lar varken satırlar silinmez (hata sayfa altındaki
     // "Kaynak" satırının cümlesinde).
     if (noClusters && !showRows && sourcesError) {
-      return <Empty icon="⚠" title="Thanos kaynakları okunamadı">
-        Bu bir yapılandırma eksikliği değil, okuma hatası: {sourcesError}
+      return <Empty icon="⚠" title={t('svcinfra.sources.err', lang)}>
+        {tf('svcinfra.sources.errBody', lang, { err: sourcesError })}
       </Empty>;
     }
     if (noClusters && !showRows) {
-      return <Empty icon="▦" title="No Thanos clusters configured">
-        Add a remote cluster under Settings → Remote clusters to see pod-level infrastructure here.
+      return <Empty icon="▦" title={t('svcinfra.none.title', lang)}>
+        {t('svcinfra.none.body', lang)}
       </Empty>;
     }
 
@@ -332,11 +337,10 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
     // 2026-12-14 — tanı tek düz cümle: tablo içi boş durumun gövdesi ve (Thanos
     // eşleşmedi ama başka satır varken) tablo altındaki (?) balonu aynı metni okur.
     // Eskiden tablo altında kalıcı uzun bir paragraftı.
-    // Metin katalogda; sekmenin kalanı gibi şimdilik Türkçe okunur (TableViewBar varsayılanı).
-    const diagText = (scopeKey: 'infra.diag.scopeAll' | 'infra.diag.scopeAnswered', n: number) => tf('infra.diag', 'tr', {
-      tried: ns && deploy ? `k8s.namespace=${ns} · ${deploy}` : t('infra.diag.meta', 'tr'),
+    const diagText = (scopeKey: 'infra.diag.scopeAll' | 'infra.diag.scopeAnswered', n: number) => tf('infra.diag', lang, {
+      tried: ns && deploy ? `k8s.namespace=${ns} · ${deploy}` : t('infra.diag.meta', lang),
       pattern: servicePodRegex(service, deploy, workloads.map(w => w.name)),
-      scope: tf(scopeKey, 'tr', { n }),
+      scope: tf(scopeKey, lang, { n }),
     });
     const answered = podsSettled - podErrors.length;
     const tableState: Omit<DataTableStateProps<WhereRow>, 'dt'> =
@@ -345,8 +349,8 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
       podsBlocking || (entityEnabled && entityQ.isPending) ? { kind: 'loading' }
       : {
         kind: 'empty',
-        message: 'Eşleşen pod yok',
-        detail: <>{diagText('infra.diag.scopeAll', matched.length)}{entityEnabled && <> Span&#39;lerde de bu pencerede pod görülmedi.</>}</>,
+        message: t('svcinfra.empty', lang),
+        detail: <>{diagText('infra.diag.scopeAll', matched.length)}{entityEnabled && <> {t('svcinfra.empty.spans', lang)}</>}</>,
       };
     const noMatchNote = showRows && !hasThanos && !noClusters && !podsPending && answered > 0;
 
@@ -362,11 +366,11 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
     // CPU / Bellek kapsamı izler (grafiklerle aynı).
     const sumIn = { clusters: clusterRows, pods: rows, unreachable: podErrors, entityOnly };
     const openable = new Set(where.filter(r => r.kind === 'thanos' || r.pods > 0).map(r => r.cluster));
-    const sentence = infraSentence(sumIn);
-    const attn = infraAttention(sumIn);
+    const sentence = infraSentence(sumIn, lang);
+    const attn = infraAttention(sumIn, lang);
     const attnShown = attnAll ? attn : attn.slice(0, ATTENTION_MAX);
-    const cpuUse = usagePhrase(fmtCores(kpi.cpuCores), cpuPct);
-    const memUse = usagePhrase(fmtBytes(kpi.memBytes), memPct);
+    const cpuUse = usagePhrase(fmtCores(kpi.cpuCores), cpuPct, lang);
+    const memUse = usagePhrase(fmtBytes(kpi.memBytes), memPct, lang);
 
     return (
       <>
@@ -374,16 +378,16 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           <div className="infra-sum">
             <p className="infra-sum__line">{sentence}</p>
             <p className="infra-sum__line infra-sum__usage">
-              <LinkButton onClick={() => scrollToChart('cpu')} title="CPU grafiğine git">CPU</LinkButton>{' '}
+              <LinkButton onClick={() => scrollToChart('cpu')} title={t('svcinfra.goCpu', lang)}>CPU</LinkButton>{' '}
               <span className={cpuUse.tone ? `cell-${cpuUse.tone}` : undefined}>{cpuUse.text}</span>
               {' · '}
-              <LinkButton onClick={() => scrollToChart('mem')} title="Bellek grafiğine git">Bellek</LinkButton>{' '}
+              <LinkButton onClick={() => scrollToChart('mem')} title={t('svcinfra.goMem', lang)}>{t('svcinfra.mem', lang)}</LinkButton>{' '}
               <span className={memUse.tone ? `cell-${memUse.tone}` : undefined}>{memUse.text}</span>
-              {scopeCluster && <span className="cell-faint"> · kapsam: {scopeCluster}</span>}
+              {scopeCluster && <span className="cell-faint"> · {tf('svcinfra.scope', lang, { c: scopeCluster })}</span>}
             </p>
             {attn.length > 0 && (
               <div className="infra-attn">
-                <div className="infra-attn__title">Dikkat isteyenler</div>
+                <div className="infra-attn__title">{t('svcinfra.attn', lang)}</div>
                 <ul className="infra-attn__list">
                   {attnShown.map(it => (
                     <li key={`${it.kind}:${it.cluster}:${it.subject}`}>
@@ -391,14 +395,14 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                       {it.cluster && <span className="cell-faint"> · {it.cluster}</span>}
                       {' — '}<span className={`cell-${it.tone}`}>{it.text}</span>
                       {it.cluster && openable.has(it.cluster) && effCluster !== it.cluster && (
-                        <>{' '}<LinkButton onClick={() => setICluster(it.cluster)} title="Bu cluster'ın pod'larını tabloda aç">pod'ları aç</LinkButton></>
+                        <>{' '}<LinkButton onClick={() => setICluster(it.cluster)} title={t('svcinfra.attn.openTitle', lang)}>{t('svcinfra.attn.open', lang)}</LinkButton></>
                       )}
                     </li>
                   ))}
                 </ul>
                 {attn.length > ATTENTION_MAX && (
                   <LinkButton onClick={() => setAttnAll(v => !v)}>
-                    {attnAll ? 'daha az göster' : `${attn.length - ATTENTION_MAX} daha · hepsini göster`}
+                    {attnAll ? t('svcinfra.attn.less', lang) : tf('svcinfra.attn.more', lang, { n: attn.length - ATTENTION_MAX })}
                   </LinkButton>
                 )}
               </div>
@@ -416,7 +420,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
               (entity modeli); her ad kendi entity sayfasına gider. */}
           <span className="infra-where-bar__wl">
             {workloads.length > 0 && <>
-              Çalıştığı iş yükleri:{' '}
+              {t('svcinfra.workloads', lang)}{' '}
               {workloads.slice(0, 12).map((w, i) => (
                 <Fragment key={w.id}>
                   {i > 0 ? ' · ' : ''}
@@ -428,16 +432,16 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
             </>}
           </span>
           <span className="infra-where-bar__side">
-            <span>{podsSettled} / {podsTotal} cluster tarandı{ago ? ` · ${ago}` : ''}</span>
+            <span>{tf('svcinfra.scanned', lang, { done: podsSettled, total: podsTotal })}{ago ? ` · ${ago}` : ''}</span>
             {/* 2026-12-14 — "Tüm kolonlar" tablonun altında tek başına bir satır
                 tutuyordu (katlanan satır cümlesi bu tabloda yok); bu satıra alındı. */}
-            <AllColumnsToggle value={allCols} onChange={setAllCols} />
-            <IconButton size="sm" icon={<span aria-hidden="true">↻</span>} aria-label="Pod envanterini yenile"
-              tooltip="Tüm cluster'ları yeniden oku" disabled={podsFetching} onClick={refetchPods} />
+            <AllColumnsToggle value={allCols} onChange={setAllCols} lang={lang} />
+            <IconButton size="sm" icon={<span aria-hidden="true">↻</span>} aria-label={t('svcinfra.refresh', lang)}
+              tooltip={t('svcinfra.refreshTip', lang)} disabled={podsFetching} onClick={refetchPods} />
           </span>
         </div>
         <div className="table-wrap infra-where">
-          <table {...dt.tableProps} aria-label="Nerede çalışıyor">
+          <table {...dt.tableProps} aria-label={t('svcinfra.where', lang)}>
             <DataTableColgroup dt={dt} />
             <DataTableHead dt={dt} />
             <tbody>
@@ -454,12 +458,12 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                 const nameCell = (
                   // v0.10.1224 — operatör: ada basınca pod'lar açılsın. Ad satır tıkının
                   // parçası; cluster detayı yanındaki ↗ linkte.
-                  <td key="cluster" className="mono" title={!canOpen ? undefined : sel ? "Pod'ları gizle" : "Pod'ları satırın altında göster"}>
+                  <td key="cluster" className="mono" title={!canOpen ? undefined : t(sel ? 'svcinfra.podsHide' : 'svcinfra.podsShow', lang)}>
                     {canOpen && <span className="pods-caret" aria-hidden="true">{sel ? '▾' : '▸'}</span>}
                     <span className="cluster-name">{r.cluster}</span>
                     <span onClick={e => e.stopPropagation()}>
                       {' '}<EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.cluster }, opts: { range } }}
-                        className="infra-where-open" title="Cluster detayı" aria-label={`${r.cluster} cluster detayı`}>↗</EntityLink>
+                        className="infra-where-open" title={t('svcinfra.clusterDetail', lang)} aria-label={tf('svcinfra.clusterDetailAria', lang, { c: r.cluster })}>↗</EntityLink>
                     </span>
                   </td>
                 );
@@ -477,27 +481,27 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                     case 'cpu': return <td key={id} className="num">{fmtCores(r.cpuCores)}</td>;
                     case 'mem': return <td key={id} className="num">{fmtBytes(r.memBytes)}</td>;
                     case 'status': {
-                      const st = whereStatus(r);
+                      const st = whereStatus(r, lang);
                       return <td key={id} className={st.tone === 'gray' ? undefined : `cell-${st.tone}`}>{st.text}</td>;
                     }
                     case 'ns': return <td key={id} className="mono">{r.namespace || '—'}</td>;
                     case 'restarts': return (
-                      <td key={id} className="num" title={r.restarts == null ? 'kube-state-metrics görünmüyor' : undefined}>
+                      <td key={id} className="num" title={r.restarts == null ? t('svcinfra.noKsm', lang) : undefined}>
                         {r.restarts == null ? '—' : fmtNum(r.restarts)}
                       </td>
                     );
-                    case 'src': return <td key={id}><span className="badge b-gray" title={SRC_TEXT[r.source].title}>{SRC_TEXT[r.source].text}</span></td>;
+                    case 'src': return <td key={id}><span className="badge b-gray" title={t(SRC_TEXT[r.source].key, lang)}>{SRC_TEXT[r.source].text}</span></td>;
                     case 'act': return (
                       <td key={id} className="pods-act" onClick={e => e.stopPropagation()}>
                         {spanClusters.includes(r.cluster) && (
-                          <Link to={tracesFor(r.cluster)} className="accent" title="Bu cluster'ın span'leri">Traces →</Link>
+                          <Link to={tracesFor(r.cluster)} className="accent" title={t('svcinfra.spansTitle', lang)}>Traces →</Link>
                         )}
                       </td>
                     );
                     default: return <td key={id} />;
                   }
                 };
-                const note = whereNote(r, thanosState);
+                const note = whereNote(r, thanosState, lang);
                 return (
                   <Fragment key={r.cluster}>
                   <tr {...rp}
@@ -525,7 +529,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           </table>
         </div>
         {noMatchNote && (
-          <p className="infra-where-diag">{t('infra.diag.none', 'tr')} <HelpTip text={diagText('infra.diag.scopeAnswered', answered)} /></p>
+          <p className="infra-where-diag">{t('infra.diag.none', lang)} <HelpTip text={diagText('infra.diag.scopeAnswered', answered)} /></p>
         )}
 
         {/* ── Kaynak kullanımı (v0.10.719): yalnız TOPLAM; kapsam tümü → cluster
@@ -534,31 +538,31 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
             Hata yerinde (ChartSlot); kısmi hata başlıkta rozet. ── */}
         {resourcesShown && (
           <>
-            <SectionHead id="infra-resources" title="Kaynak kullanımı" source="Thanos · deploy-trend"
+            <SectionHead id="infra-resources" title={t('svcinfra.res', lang)} source="Thanos · deploy-trend"
               badges={<>
                 <span className="badge b-gray mono">{scopeLabel}{clampSuffix(clamped)}</span>
                 {trendFailed.length > 0 && (
-                  <span className="badge b-warn" title={`Okunamayan: ${trendFailed.join(', ')}`}>
-                    {trendFailed.length} cluster okunamadı
+                  <span className="badge b-warn" title={tf('svcinfra.res.failedTitle', lang, { list: trendFailed.join(', ') })}>
+                    {tf('svcinfra.res.failed', lang, { n: trendFailed.length })}
                   </span>
                 )}
               </>}
-              actions={<Link to={{ search: runtimeSearch, hash: '#runtime-sec' }} title="Pod başına runtime kırılımı Metrics sekmesinde">Pod başına → Metrics</Link>} />
+              actions={<Link to={{ search: runtimeSearch, hash: '#runtime-sec' }} title={t('svcinfra.res.podTitle', lang)}>{t('svcinfra.res.podLink', lang)}</Link>} />
             <div className="grid-2 infra-charts">
               <div ref={cpuChartRef} style={flashStyle('cpu')}>
-                <ChartSlot q={aggCpu}>
+                <ChartSlot lang={lang} q={aggCpu}>
                   <MetricArea title={`CPU (cores) · ${scopeLabel}${clampSuffix(clamped)}`}
-                    subtitle={single ? 'sum(rate(container_cpu_usage_seconds_total)) · limit = pod limitleri toplamı' : 'sum(rate(container_cpu_usage_seconds_total)) · by cluster'}
-                    onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`}
+                    subtitle={`sum(rate(container_cpu_usage_seconds_total)) · ${single ? t('svcinfra.limitSum', lang) : 'by cluster'}`}
+                    onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang}
                     series={cpuTrend} seriesName="CPU"
                     thresholds={single ? limitThreshold(kpi.cpuLimitCores, fmtCores) : undefined} />
                 </ChartSlot>
               </div>
               <div ref={memChartRef} style={flashStyle('mem')}>
-                <ChartSlot q={aggMem}>
+                <ChartSlot lang={lang} q={aggMem}>
                   <MetricArea title={`Memory · ${scopeLabel}${clampSuffix(clamped)}`}
-                    subtitle={single ? 'sum(container_memory_working_set_bytes) · limit = pod limitleri toplamı' : 'sum(container_memory_working_set_bytes) · by cluster'}
-                    onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`}
+                    subtitle={`sum(container_memory_working_set_bytes) · ${single ? t('svcinfra.limitSum', lang) : 'by cluster'}`}
+                    onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang}
                     series={memTrend} seriesName="Memory" unit="bytes"
                     thresholds={single ? limitThreshold(kpi.memLimitBytes, fmtBytes) : undefined} />
                 </ChartSlot>
@@ -578,30 +582,30 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           <>
             <SectionHead id="infra-haproxy" title="Router / HAProxy" source="Thanos · router haproxy_backend_*"
               badges={<span className="badge b-gray mono"
-                title="Kaynak: OpenShift router'ının (HAProxy) backend metrikleri, Thanos üzerinden. Namespace kapsamlı — servisin route'u değil, namespace'in tüm route'ları.">
+                title={t('svcinfra.hap.badgeTitle', lang)}>
                 ns: {effNs} · {scopeLabel}
               </span>} />
             {/* v0.10.2502 (operatör: "kötü duruyor") — zarf kipi (gri alan + aynı renkte iki çizgi, ayrı çizim
                 motoru) bu üçlüden kalktı: üstteki CPU / Memory kartlarıyla AYNI grafik — en yüksek route'lar adıyla,
                 gerisi "+N seri katlandı", Series tablosu, y tabanı 0. */}
             <div className="grid-3 infra-charts">
-              <ChartSlot q={agg2xx}>
+              <ChartSlot lang={lang} q={agg2xx}>
                 <MetricArea title={`HTTP 2xx (req/s)${clampSuffix(clamped)}`}
                   subtitle="haproxy_backend_http_responses_total{code=2xx} · by route"
                   series={hap2xx} seriesName="2xx" zeroBase
-                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} />
+                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang} />
               </ChartSlot>
-              <ChartSlot q={agg5xx}>
+              <ChartSlot lang={lang} q={agg5xx}>
                 <MetricArea title={`HTTP 5xx (req/s)${clampSuffix(clamped)}`}
                   subtitle="haproxy_backend_http_responses_total{code=5xx} · by route"
                   series={hap5xx} seriesName="5xx" zeroBase
-                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} />
+                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang} />
               </ChartSlot>
-              <ChartSlot q={aggLat}>
-                <MetricArea title={`Backend gecikme (ms)${clampSuffix(clamped)}`}
+              <ChartSlot lang={lang} q={aggLat}>
+                <MetricArea title={`${t('svcinfra.hap.lat', lang)}${clampSuffix(clamped)}`}
                   subtitle="haproxy_backend_http_average_response_latency_milliseconds · by route"
                   series={hapLat} seriesName="latency" unit="ms" zeroBase
-                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} />
+                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang} />
               </ChartSlot>
             </div>
           </>
@@ -638,9 +642,9 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           topk kısmi, okuma hataları) sayfanın ALTINDA kapalı tek satır. */}
       {!metaQ.isPending && !sourcesPending && (
         <InfraSourceNote entityEnabled={entityEnabled}
-          match={ns && deploy ? `k8s.namespace=${ns} · ${deploy}` : `pod adı: ${servicePodRegex(service, deploy, workloads.map(w => w.name))}${effNs ? ` · ns:${effNs}` : ''}`}
+          match={ns && deploy ? `k8s.namespace=${ns} · ${deploy}` : `${tf('svcinfra.match.pod', lang, { p: servicePodRegex(service, deploy, workloads.map(w => w.name)) })}${effNs ? ` · ns:${effNs}` : ''}`}
           counts={src}
-          scanned={noClusters ? "Thanos cluster'ı tanımlı değil." : `${podsSettled} / ${podsTotal} cluster tarandı.`}
+          scanned={noClusters ? t('svcinfra.scanned.none', lang) : tf('svcinfra.scanned.dot', lang, { done: podsSettled, total: podsTotal })}
           unmapped={entityQ.data?.unmappedClusters ?? []}
           ambiguous={entityQ.data?.clusterAmbiguous ?? []}
           statusNotes={entityQ.data?.statusNotes ?? []}

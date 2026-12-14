@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kafkaBlockItems, kafkaChartItems, kafkaDegradeTR, kafkaLastRows, kafkaLastValue, kafkaPanelUnit, kafkaScopeNoteTR, kafkaSeriesLabel, KAFKA_SERIES_CAP, kafkaShortLabels } from './kafkaClients';
+import { kafkaBlockItems, kafkaChartItems, kafkaDegrade, kafkaLastRows, kafkaLastValue, kafkaPanelUnit, kafkaScopeNoteTR, kafkaSeriesLabel, KAFKA_SERIES_CAP, kafkaShortLabels } from './kafkaClients';
 import type { KafkaMetricBlock, MessagingClients } from '@/lib/types';
 
 // v0.10.551 — çekmece "Kafka istemcileri" saf çekirdeği.
@@ -36,11 +36,13 @@ describe('kafkaClients', () => {
   it('birim yalnız zaman; düşüş metni', () => {
     expect(kafkaPanelUnit('ms')).toBe('ms');
     expect(kafkaPanelUnit('{record}/s')).toBeUndefined();
-    expect(kafkaDegradeTR(null)).toMatch(/okunamadı/);
-    expect(kafkaDegradeTR(undefined)).toBeNull();
+    expect(kafkaDegrade(null)).toMatch(/okunamadı/);
+    expect(kafkaDegrade(undefined)).toBeNull();
     const base: MessagingClients = { system: 'kafka', cluster: '(default)', destination: 'o', source: 'vm', available: false, note: 'n', producers: [], consumers: [], blocks: {} };
-    expect(kafkaDegradeTR(base)).toMatch(/OTel Java agent/);
-    expect(kafkaDegradeTR({ ...base, available: true })).toBeNull();
+    expect(kafkaDegrade(base)).toMatch(/OTel Java agent/);
+    expect(kafkaDegrade({ ...base, available: true })).toBeNull();
+    expect(kafkaDegrade(null, 'en')).toMatch(/could not be read/); // 2026-12-14 — dil kataloğu
+    expect(kafkaDegrade(base, 'en')).toMatch(/OTel Java agent/);
   });
   // v0.10.575 — /messaging/topic üst grafiği + kapsam beyanı.
   it('grafik item\'ları iki bloktan gelir, adları ÖNEKLİ', () => {

@@ -57,6 +57,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
     },
   };
 });
+// 2026-12-14 — sekme arayüz dilini izler; bu test Türkçe metni çiviler (EN: ServiceInfraTab.lang.test).
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
 vi.mock('./ServiceKafkaClientsPanel', () => ({ ServiceKafkaClientsPanel: () => null }));
 // v0.10.1206 — runtime bölümü (uPlot, modül yüklemede matchMedia) bu testin konusu değil.
 vi.mock('./ServiceRuntimeSection', () => ({ ServiceRuntimeSection: () => null }));

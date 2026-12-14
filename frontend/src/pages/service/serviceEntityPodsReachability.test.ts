@@ -39,9 +39,9 @@ describe('Pods tek tablo — entity erişilebilirliği (v0.10.145 → 149 → 72
     expect(src).toContain('mergePods(entityEnabled ? (entityQ.data?.pods ?? []) : [], th.rows, nameOf)');
     // dt birleşik kümenin o cluster'a düşen satırlarından kurulur (S6: kaynak süzgeci yok).
     expect(src).toContain('const rows = useMemo(() => merged.filter(p => p.cluster === cluster), [merged, cluster]);');
-    expect(src).toMatch(/useDataTable<MergedPodRow>\(\{\s*storageKey: 'service-pods-v2', columns: POD_COLS, rows,/);
+    expect(src).toMatch(/useDataTable<MergedPodRow>\(\{\s*storageKey: 'service-pods-v2', columns, rows,/); // 2026-12-14 — podCols(lang)
     // Boş durum tablonun içinde, eski "No pods matched" kutusunun yerine.
-    expect(src).toContain("message: 'Eşleşen pod yok'");
+    expect(src).toContain("message: t('svcinfra.empty', lang)"); // 2026-12-14 — 'Eşleşen pod yok' katalogda
     expect(src).not.toContain('title="No pods matched"');
     // Tablo HER durumda bağlanır: hiçbir satır-sayısı / bekleme koşulu onu
     // bir kutuyla değiştirmez; durum `state` prop'uyla içeri girer.

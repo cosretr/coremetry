@@ -9,7 +9,7 @@ const src = readFileSync(resolve(__dirname, 'ServiceInfraTab.tsx'), 'utf8');
 describe('Infra cluster satırı', () => {
   it('ad hücresi tıkı yutmaz, detay linki ↗', () => {
     expect(src).not.toMatch(/<td className="mono" onClick=\{e => e\.stopPropagation\(\)\}>\s*<Link to=\{entityHref\(\{ type: 'cluster'/);
-    expect(src).toMatch(/title="Cluster detayı" aria-label=\{`\$\{r\.cluster\} cluster detayı`\}>↗<\/EntityLink>/); // v0.10.2488
+    expect(src).toContain("title={t('svcinfra.clusterDetail', lang)} aria-label={tf('svcinfra.clusterDetailAria', lang, { c: r.cluster })}>↗</EntityLink>"); // v0.10.2488; 2026-12-14 metin katalogda
   });
 });
 
@@ -59,11 +59,11 @@ describe('Infra "Nerede çalışıyor" (S6)', () => {
   });
   it('tek tablo: birleşik satırlar (whereRows), Thanos dışı satır cümleyle, kaynak notu sayfa altında', () => {
     expect(src).toContain('const where = useMemo(() => whereRows(clusterRows, merged, podErrors),');
-    expect(src).toContain("storageKey: 'svc-infra-where', columns: WHERE_COLS, rows: where,");
+    expect(src).toContain("storageKey: 'svc-infra-where', columns: whereColumns, rows: where,"); // 2026-12-14 — kolon adları dilde (whereCols(lang))
     expect(src).toContain("const WHERE_DEFAULT_HIDDEN = ['ns', 'restarts', 'src', 'act'];");
     // "Tüm kolonlar" tercihi tarayıcı başına (S3/S4 ile aynı desen).
     expect(src).toContain("setRaw(STORAGE_KEYS.svcInfraAllCols, v ? '1' : '0')");
-    expect(src).toContain('const note = whereNote(r, thanosState);');
+    expect(src).toContain('const note = whereNote(r, thanosState, lang);');
     // Kaynak notu Kafka panelinden SONRA (sayfanın altı).
     expect(src.indexOf('<InfraSourceNote')).toBeGreaterThan(src.indexOf('<ServiceKafkaClientsPanel'));
   });

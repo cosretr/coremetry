@@ -15,8 +15,9 @@ describe('ServiceKafkaClientsPanel yerleşimi', () => {
     expect(body).toBeGreaterThan(0);
     expect(panel).toBeGreaterThan(body);
     // erken dönüşler kapanışın İÇİNDE: paneli yutamaz
-    expect(infra.indexOf('No Thanos clusters configured')).toBeGreaterThan(body);
-    expect(infra.indexOf('No Thanos clusters configured')).toBeLessThan(panel);
+    // 2026-12-14 — metin katalogda (svcinfra.none.title).
+    expect(infra.indexOf("t('svcinfra.none.title', lang)")).toBeGreaterThan(body);
+    expect(infra.indexOf("t('svcinfra.none.title', lang)")).toBeLessThan(panel);
   });
   it('Overview dokunulmadı', () => {
     expect(overview).not.toContain('ServiceKafkaClientsPanel');

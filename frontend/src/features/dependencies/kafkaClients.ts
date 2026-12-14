@@ -5,6 +5,7 @@
 // servisin her istemcisinde tekrarlar — sütun başlığı "(servis)" der).
 import type { CorePanelMultiItem } from '@/components/chart/corePanelEntry';
 import type { KafkaMetricBlock, MessagingClients, SpanMetricSeries } from '@/lib/types';
+import { t, type Lang } from '@/lib/i18n';
 
 /** Çekmece kartında okunabilir seri tavanı (E2E paneliyle aynı genişlik). */
 export const KAFKA_SERIES_CAP = 12;
@@ -95,11 +96,11 @@ export function kafkaPanelUnit(unit: string | null | undefined): string | undefi
 }
 
 /** null = bölüm tam çizilir; string = tek satırlık düşüş metni. */
-export function kafkaDegradeTR(r: Pick<MessagingClients, 'available'> | null | undefined): string | null {
-  if (r === null) return 'Kafka istemci metriği okunamadı (kaynak hatası) — span türevli görünüm.';
+export function kafkaDegrade(r: Pick<MessagingClients, 'available'> | null | undefined, lang: Lang = 'tr'): string | null {
+  if (r === null) return t('kafkaClients.degrade.err', lang);
   if (!r) return null;
   if (!r.available) {
-    return 'Kafka istemci metriği yok — servisler OTel Java agent ile enstrümante değil ya da metrik deposu yapılandırılmamış; span türevli görünüm.';
+    return t('kafkaClients.degrade.none', lang);
   }
   return null;
 }

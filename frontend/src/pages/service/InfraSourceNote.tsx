@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { clusterWord } from './infraSummary';
 
 // InfraSourceNote — v0.10.2145 (servis sekmeleri S6, docs/frontend/
 // service-tabs-plan.md §3; mockup operatör onayı 2026-11-13). Infrastructure
@@ -28,49 +30,49 @@ export interface InfraSourceNoteProps {
  * Kapalı satırın cümlesi. Uyarı / hata varken onları ADLARIYLA sayar: kapalı
  * satır bir okuma hatasını gizleyemez (eski başlık rozetlerinin görünürlüğü).
  */
-export function infraSourceSummary(p: Pick<InfraSourceNoteProps, 'unmapped' | 'statusNotes' | 'truncated' | 'unreachable' | 'sourcesError' | 'entityError'>): string {
+export function infraSourceSummary(p: Pick<InfraSourceNoteProps, 'unmapped' | 'statusNotes' | 'truncated' | 'unreachable' | 'sourcesError' | 'entityError'>, lang: Lang = 'tr'): string {
   const flags: string[] = [];
-  if (p.sourcesError) flags.push('Thanos kaynaklarına erişilemedi');
-  if (p.unreachable.length > 0) flags.push(`${p.unreachable.length} cluster yanıt vermedi`);
-  if (p.entityError) flags.push('entity katmanı okunamadı');
-  if (p.truncated.length > 0) flags.push(`Thanos kısmi (${p.truncated.length} cluster)`);
-  if (p.unmapped.length > 0) flags.push(`${p.unmapped.length} eşlenmemiş cluster değeri`);
-  if (p.statusNotes.length > 0) flags.push(`${p.statusNotes.length} not`);
-  if (flags.length > 0) return `${flags.join(' · ')} — ayrıntı için aç.`;
-  return "Pod listesi Thanos (kube-state, cAdvisor) ve span'lerin gördüğü pod'lardan; ayrıntı için aç.";
+  const n = (key: string, k: number) => flags.push(tf(key, lang, { n: k, clW: clusterWord(k, lang) }));
+  if (p.sourcesError) flags.push(t('svcinfra.srcn.sourcesErr', lang));
+  if (p.unreachable.length > 0) n('svcinfra.srcn.unreach', p.unreachable.length);
+  if (p.entityError) flags.push(t('svcinfra.srcn.entityErr', lang));
+  if (p.truncated.length > 0) n('svcinfra.srcn.trunc', p.truncated.length);
+  if (p.unmapped.length > 0) n('svcinfra.srcn.unmapped', p.unmapped.length);
+  if (p.statusNotes.length > 0) n('svcinfra.srcn.notes', p.statusNotes.length);
+  if (flags.length > 0) return tf('svcinfra.srcn.flags', lang, { flags: flags.join(' · ') });
+  return t('svcinfra.srcn.plain', lang);
 }
 
 export function InfraSourceNote(p: InfraSourceNoteProps) {
   const [open, setOpen] = useState(false);
+  const lang = useLang();
   return (
-    <CollapsedSection id="infra-source" title="Kaynak" open={open} onOpenChange={setOpen}
-      summary={infraSourceSummary(p)}>
+    <CollapsedSection id="infra-source" title={t('svcinfra.srcn.title', lang)} open={open} onOpenChange={setOpen}
+      summary={infraSourceSummary(p, lang)}>
       <ul className="infra-src">
-        <li>Thanos · kube-state / cAdvisor: pod durumu, restart, CPU, bellek. Eşleşme: <span className="mono">{p.match}</span>. {p.scanned}</li>
-        <li>{p.entityEnabled
-          ? <>Span&#39;ler (entity_seen_5m): pod&#39;un bu pencerede span ürettiğini gösterir; Thanos keşfinden bağımsızdır.</>
-          : <>Entity katmanı kapalı: yalnız Thanos envanteri gösteriliyor.</>}</li>
+        <li>{t('svcinfra.srcn.thanos', lang)} <span className="mono">{p.match}</span>. {p.scanned}</li>
+        <li>{t(p.entityEnabled ? 'svcinfra.srcn.spans' : 'svcinfra.srcn.entityOff', lang)}</li>
         {p.entityEnabled && (
           <li>
-            Pod kaynakları: <b>{p.counts.both}</b> pod iki kaynakta da (E+T), <b>{p.counts.entity}</b> yalnız span&#39;lerde (E),{' '}
-            <b>{p.counts.thanos}</b> yalnız Thanos&#39;ta (T). Rozet &quot;Tüm kolonlar&quot;daki Kaynak kolonunda.
+            {t('svcinfra.srcn.cLead', lang)} <b>{p.counts.both}</b> {t('svcinfra.srcn.cBoth', lang)} <b>{p.counts.entity}</b> {t('svcinfra.srcn.cEntity', lang)}{' '}
+            <b>{p.counts.thanos}</b> {t('svcinfra.srcn.cThanos', lang)} {t('svcinfra.srcn.cBadge', lang)}
           </li>
         )}
         {p.unmapped.length > 0 && (
-          <li className="cell-warn">Remote Cluster kaydı olmayan span cluster değerleri: <span className="mono">{p.unmapped.join(', ')}</span> — bu pod&#39;lar Thanos ile birleşmez.</li>
+          <li className="cell-warn">{t('svcinfra.srcn.unmappedA', lang)} <span className="mono">{p.unmapped.join(', ')}</span> {t('svcinfra.srcn.unmappedB', lang)}</li>
         )}
         {p.ambiguous.length > 1 && (
-          <li className="cell-warn">Aynı servis adı {p.ambiguous.length} cluster&#39;da görülüyor; Topbar Cluster seçicisiyle daraltılabilir.</li>
+          <li className="cell-warn">{tf('svcinfra.srcn.ambiguous', lang, { n: p.ambiguous.length })}</li>
         )}
         {p.statusNotes.map(n => <li key={n} className="cell-warn">{n}</li>)}
         {p.truncated.length > 0 && (
-          <li className="cell-warn">Thanos kısmi — <span className="mono">{p.truncated.join(', ')}</span>: sunucu en işlek 500 pod&#39;u döndürdü (topk tavanı); sakin pod&#39;lar listede olmayabilir.</li>
+          <li className="cell-warn">{t('svcinfra.srcn.truncA', lang)} <span className="mono">{p.truncated.join(', ')}</span>{t('svcinfra.srcn.truncB', lang)}</li>
         )}
         {p.unreachable.length > 0 && (
-          <li className="cell-err">Yanıt vermeyen Thanos cluster&#39;ları: <span className="mono">{p.unreachable.join(', ')}</span>.</li>
+          <li className="cell-err">{t('svcinfra.srcn.unreachLi', lang)} <span className="mono">{p.unreachable.join(', ')}</span>.</li>
         )}
-        {p.sourcesError && <li className="cell-err">Thanos kaynaklarına erişilemedi (önbellekteki cluster listesi kullanılıyor): {p.sourcesError}</li>}
-        {p.entityError && <li className="cell-err">Entity katmanı okunamadı: {p.entityError}</li>}
+        {p.sourcesError && <li className="cell-err">{tf('svcinfra.srcn.sourcesErrLi', lang, { err: p.sourcesError })}</li>}
+        {p.entityError && <li className="cell-err">{tf('svcinfra.srcn.entityErrLi', lang, { err: p.entityError })}</li>}
       </ul>
     </CollapsedSection>
   );
