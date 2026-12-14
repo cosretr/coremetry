@@ -430,6 +430,25 @@ satırından başlar. (2) Aynı hata N tabloda yineleniyorsa neden bir kez
 söylenmeli; ham ClickHouse mesajı (ATTACH TABLE sütun dökümü) operatöre
 gösterilecek metin değildir.
 
+### v0.10.2633 — Sürüm geçişinden sonra sayfa "Failed to fetch dynamically imported module" ekranında kaldı; yenileme kurtarmadı
+
+Operatör bildirdi (test). `spaHandler` Cache-Control başlığını dosyanın
+VARLIĞINA bakmadan yola göre yazıyordu: olmayan bir `assets/…` dosyasının
+404'ü de `public, max-age=31536000, immutable` taşıyordu. Kademeli geçişte
+yeni index.html'in istediği chunk eski sürümü taşıyan bir kopyaya düşerse
+404 bir yıl önbelleğe giriyor; dosya sonradan her kopyada olsa bile tarayıcı
+saklanan 404'ü kullanıyor. v0.5.328 / v0.9.753 / v0.10.2447 oto-yenilemeleri
+düz `location.reload()` — immutable cevap yeniden doğrulanmadığı için
+işe yaramıyordu.
+
+Düzeltme: `internal/api/spa_cache.go` — değişmez başlık yalnız gerçekten
+servis edilen dosyada; olmayan asset `no-store`. `frontend/src/lib/chunkReload.ts`
+— yenilemeden önce chunk önbellek atlanarak (`cache: 'reload'`) yeniden
+istenir; zaten saklanmış 404 böyle silinir (oto-yenileme ve "Reload page").
+
+Kural: hata cevabına başarı yolunun önbellek başlığı yazılmaz; başlık,
+cevabın ne olduğu belli olduktan sonra seçilir.
+
 ### v0.10.2632 — "Purge all telemetry data" gateway timeout verdi; sonuç istekle birlikte kayboldu
 
 Operatör bildirdi (test). Purge tek bir POST'un İÇİNDE koşuyordu: tablo

@@ -9,6 +9,7 @@ import { loadInitialCatalog } from './lib/i18n';
 // v0.10.2400 — statik: api.ts kabukta zaten statik (AuthProvider…); dinamik
 // import() onu ayrı chunk'a taşımıyordu (INEFFECTIVE_DYNAMIC_IMPORT).
 import { api } from './lib/api';
+import { reloadPastStaleChunk } from './lib/chunkReload';
 // v0.10.1611 (shadcn Faz 1 R4) — TEK CSS girişi: katman sırası + globals.css
 // + uPlot.min.css + chart.css + Tailwind theme/utilities + tokens.css.
 // uPlot temel CSS'i hâlâ TEK yerden (v0.9.708): dört preset ayrı ayrı import
@@ -31,7 +32,8 @@ window.addEventListener('vite:preloadError', (e) => {
   if (Date.now() - last < 30_000) return;
   sessionStorage.setItem(KEY, String(Date.now()));
   (e as Event).preventDefault();
-  window.location.reload();
+  // v0.10.2633 — saklanmış 404'ü aşarak yenile (lib/chunkReload.ts).
+  reloadPastStaleChunk(String((e as Event & { payload?: Error }).payload?.message ?? ''));
 });
 
 // Defer AND gate the OpenTelemetry browser SDK off the critical path

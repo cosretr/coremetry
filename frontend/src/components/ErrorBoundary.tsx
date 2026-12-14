@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
+import { isChunkLoadError, reloadPastStaleChunk } from '@/lib/chunkReload';
 
 // ErrorBoundary — last-resort guard around the route tree.
 // React doesn't have a hooks-based equivalent, so this remains
@@ -45,11 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
     // bug that mimics the message doesn't trap the user in a
     // reload loop.
     const msg = error?.message || '';
-    const isChunkLoadError =
-      /Failed to fetch dynamically imported module/i.test(msg) ||
-      /Loading chunk \d+ failed/i.test(msg) ||
-      /Importing a module script failed/i.test(msg);
-    if (isChunkLoadError) {
+    if (isChunkLoadError(msg)) {
       // v0.10.2447 (operatör: deploy sonrası Trace açılmadı) — bayrak
       // oturum boyu '1' kalıyordu: sekmede İKİNCİ deploy'dan sonra oto-yenile
       // hiç tetiklenmiyordu. Zaman korkuluğu (main.tsx preloadError ile
@@ -60,7 +57,8 @@ export class ErrorBoundary extends Component<Props, State> {
         sessionStorage.setItem(FLAG, String(Date.now()));
         // eslint-disable-next-line no-console
         console.warn('[ErrorBoundary] stale chunk after deploy — reloading');
-        window.location.reload();
+        // v0.10.2633 — önce saklanmış 404'ü aş (lib/chunkReload.ts).
+        reloadPastStaleChunk(msg);
         return;
       }
       // Already tried once this session; fall through to the
@@ -116,7 +114,7 @@ export class ErrorBoundary extends Component<Props, State> {
 {error.name}: {error.message}
         </pre>
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button variant="primary" onClick={() => { this.reset(); window.location.reload(); }}>
+          <Button variant="primary" onClick={() => { const msg = error.message || ''; this.reset(); reloadPastStaleChunk(msg); }}>
             Reload page
           </Button>
           <Button variant="secondary"

@@ -9300,11 +9300,8 @@ func spaHandler(root fs.FS) http.Handler {
 		// it would pin the browser to a stale deploy's asset URLs. Set
 		// once here so it applies through whichever ServeFileFS branch
 		// below runs.
-		if strings.HasPrefix(p, "assets/") {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		} else {
-			w.Header().Set("Cache-Control", "no-cache")
-		}
+		// v0.10.2633 — a MISSING asset is never cached (spa_cache.go).
+		w.Header().Set("Cache-Control", spaCacheControl(p, spaIsFile(root, p)))
 
 		// Try the literal path first — covers static assets like
 		// /_next/static/chunks/foo.js and the explicit /404.html.
