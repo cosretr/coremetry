@@ -482,6 +482,33 @@ gösterir.
 Ders: JSON konuşan her yol öneki (`/api/`, `/v1/`, `/tempo/`) SPA'ya düşmemeli;
 yeni bir önek eklenirken eşleşmeyen yolun ne döndüğü de test edilir.
 
+### v0.10.2635 — Aynı Grafana hatası 2634'te de sürdü: HTML `/tempo/` dışındaki yoldan
+
+Operatör bildirdi (Grafana 12.4.10; arama "invalid character '<'", trace
+"proto: TraceByIDResponse: wiretype end group for non-group"). İkisi de aynı
+şeyi söyler: 200 dönen gövdenin ilk baytı `<`. 2634 yalnız `/tempo/` önekini
+kapatmıştı; hata 2634'te de görüldü.
+
+Ölçüm: 2632 ve 2633 imajları yan yana, Grafana'nın isteklerinin aynısıyla
+(arama JSON, trace protobuf, gzip açık) aynı ve doğru yanıtı verdi; yani
+sürüm farkı yok ve Tempo uçları HTML üretmiyor. Yerelde `/Tempo/api/search`
+ve `/traces/api/search` 200 + index.html döndü: datasource URL'i `/tempo`
+dışında bir yola bakıyorsa SPA geri düşüşü cevap veriyor. Grafana 12.4.10
+"Save & test" yalnız `/api/echo` 200 mü diye bakar, gövdeyi okumaz; yanlış
+URL'de de "working" der.
+
+Düzeltme (`internal/api/spa_fallback.go`): index.html yalnız HTML kabul eden
+isteğe verilir (boş Accept, `*/*`, `text/html`). `Accept: application/json`
+ya da `application/protobuf` ile gelen istek 404 + JSON alır.
+
+Doğrulanmayan: operatörün datasource URL'i ve HTML'in gerçekten Coremetry'den
+gelip gelmediği. Bu sürümde de `<` hatası sürerse HTML Coremetry'nin önündeki
+bir katmandandır.
+
+Ders: "kayıtlı olmayan yol HTML döner" kuralı API istemcisine yanlış
+"çalışıyor" sinyali verir; geri düşüş yolun önekine değil isteğin ne
+istediğine bakmalı.
+
 ### v0.10.2633 — Sürüm geçişinden sonra sayfa "Failed to fetch dynamically imported module" ekranında kaldı; yenileme kurtarmadı
 
 Operatör bildirdi (test). `spaHandler` Cache-Control başlığını dosyanın

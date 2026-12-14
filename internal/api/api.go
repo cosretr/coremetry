@@ -9338,8 +9338,7 @@ func spaHandler(root fs.FS) http.Handler {
 		//     error", and silently returning HTML to a fetch caller
 		//     causes JSON.parse failures and downstream state corruption
 		//     (we hit this — broke the auth-redirect loop on /logs).
-		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/v1/") {
-			http.NotFound(w, r)
+		if spaRefuseHTML(w, r) { // v0.10.2635 — Accept HTML değilse de (spa_fallback.go)
 			return
 		}
 		if path.Ext(p) == "" && fileExists(root, indexHTML) {
