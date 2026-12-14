@@ -501,6 +501,13 @@ Düzeltme (`internal/api/spa_fallback.go`): index.html yalnız HTML kabul eden
 isteğe verilir (boş Accept, `*/*`, `text/html`). `Accept: application/json`
 ya da `application/protobuf` ile gelen istek 404 + JSON alır.
 
+Yeniden üretim (yerel, gerçek Grafana 12.4.10, geçici konteynerler): URL
+`…/tempo` iken 2633 ve 2634'e karşı Search, TraceQL ve trace-by-id çalıştı.
+URL `…/Tempo` ya da bir arayüz yolu (`…/traces`) iken "Save & test" yine
+"Data source is working" dedi; arama ve trace operatörün iki hata metnini
+harfi harfine verdi. URL `…/tempo/api` → 404, kök adres → 401 (ikisi de
+"status: …" olarak görünür).
+
 Doğrulanmayan: operatörün datasource URL'i ve HTML'in gerçekten Coremetry'den
 gelip gelmediği. Bu sürümde de `<` hatası sürerse HTML Coremetry'nin önündeki
 bir katmandandır.
