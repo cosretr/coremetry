@@ -39,6 +39,17 @@ updates:
       npm-minor-patch:
         update-types: ["minor", "patch"]
         exclude-patterns: ["@opentelemetry/*"]
+    # Sözleşmeli tam pinler: frontend/src/lib/chart/depPins.test.ts bu paketlerin
+    # sürümünü sabitler (@grafana/* 13.1.x React peer'ı ve tek uPlot kopyası;
+    # radix-ui / cmdk / sonner DOM davranışı). Otomatik yükseltme o testi kırar
+    # ve bütün grubu bloke eder; bu paketler elle, testle birlikte yükseltilir.
+    ignore:
+      - dependency-name: "@grafana/ui"
+      - dependency-name: "@grafana/data"
+      - dependency-name: "uplot"
+      - dependency-name: "radix-ui"
+      - dependency-name: "cmdk"
+      - dependency-name: "sonner"
 
   - package-ecosystem: github-actions
     directory: "/"
