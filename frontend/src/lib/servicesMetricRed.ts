@@ -4,16 +4,15 @@
 //
 // SIRALAMA DÜRÜSTLÜĞÜ: liste sunucu sayfalı (50/sayfa, ORDER BY span
 // değerleri LIMIT/OFFSET'ten ÖNCE CH'de). Metrik değeri yalnız GÖRÜNEN
-// sayfa için okunuyor (≤100 servis sınırı); sayfalar arası metrik sıralama
-// filo geneli VM sorgusu gerektirir — yapılmaz. Bu yüzden metrik değeriyle
-// istemci sıralaması YALNIZ tüm sonuç tek sayfaya sığdığında uygulanır;
-// aksi halde sunucunun span sırası kalır ve alt şerit bunu söyler.
+// sayfa için okunuyor (≤100 servis sınırı). Filo sırası yokken sayfanın
+// ÜYELERİ span sırasından gelir; sayfa İÇİ gösterilen değerle dizilir
+// (v0.10.2633) ve alt şerit sayfaların span sırasıyla kesildiğini söyler.
 //
 // v0.10.2444 — RED sütununda sayfa GET /api/services-metric-rank'ten gelir:
 // filo geneli sıra (ranked). v0.10.2631 — tek eksen: gösterilen değer (metrik
 // varsa metrik, yoksa span; "örneklenmiş" rozeti aynen); önceki "metrik
 // değeri olanlar önde" kuralı kaldırıldı. Sunucu geri düşerse (pencere
-// > 24 sa, VM yok, okuma hatası) ranked=false ve yukarıdaki kural sürer.
+// > 24 sa, VM yok, okuma hatası) ranked=false ve yukarıdaki kural geçerli.
 
 import type { Service, ServiceRedMetricRow, ServiceRedSparkRow, SparklineBucket } from './types';
 
@@ -37,7 +36,8 @@ export type ServicesSortNote = 'fleet' | 'metric' | 'spans' | null;
 
 /**
  * Sıralamanın gerçek tabanı: 'fleet' = sunucu filo geneli metrik sırası;
- * 'metric' = tek sayfa, gösterilen değerle; 'spans' = sayfalı span sırası.
+ * 'metric' = tek sayfa, gösterilen değerle; 'spans' = sayfalar span sırasıyla
+ * kesilir, sayfa içi gösterilen değerle.
  * Metrik dışı sütunda ya da (filo sırası yokken) metrik hiç yoksa null.
  */
 export function servicesSortNote(sortBy: string, hasMetric: boolean, scope: ServicesSortScope, rank: ServicesRankInfo | null): ServicesSortNote {
@@ -66,22 +66,23 @@ export function displayedValue(s: Service, rm: ServiceRedMetricRow | undefined, 
 }
 
 /**
- * Tek sayfalık sonuçta gösterilen değere göre kararlı yeniden sıralama;
- * sabitlenmiş servisler (pinned) önde kalır. Sunucu kapsamında, metrik
- * olmayan sütunda ya da metrik hiç yoksa sıra AYNEN döner.
+ * Sayfanın gösterilen değere göre kararlı yeniden sıralaması; sabitlenmiş
+ * servisler (pinned) önde kalır. Metrik olmayan sütunda ya da metrik hiç
+ * yoksa sıra AYNEN döner.
  *
- * v0.10.2633 — `fleetRanked`: sayfa filo geneli sıradan geldiyse (sayfanın
- * ÜYELERİ doğru) sayfa İÇİ de gösterilen değere göre dizilir. Sıra değeri
- * ile hücre değeri iki ayrı okumadan gelir; çok yakın iki değer (154 / 155)
- * yer değiştirip sütunu sırasız gösterebiliyordu. Filo sırası olmayan
- * sayfalı listede (span sırası) sayfa içi sıralama YAPILMAZ — her sayfayı
- * sıralı gösterip küresel sıra izlenimi verirdi.
+ * v0.10.2633 — her sayfa, kapsamı ne olursa olsun, KENDİ İÇİNDE gösterilen
+ * değerle dizilir (önce yalnız tek sayfalık sonuçta yapılıyordu):
+ *  - filo sıralı sayfa: sıra değeri ile hücre değeri iki ayrı okumadan gelir;
+ *    çok yakın iki değer (154 / 155) yer değiştirip sütunu sırasız gösteriyordu.
+ *  - geri düşüş (filo sırası yok, sayfalı): sayfanın ÜYELERİ sunucunun span
+ *    sırasından, hücreler metrikten; sütun baştan sona sırasız görünüyordu.
+ *    Sayfalar arası sıra yine span sırasıdır — alt şerit bunu söyler
+ *    (servicesSortNote 'spans').
  */
 export function resortByDisplayed<T extends Service>(
-  rows: T[], redMetric: Record<string, ServiceRedMetricRow>, sortBy: string, sortDir: string,
-  scope: ServicesSortScope, pinned: Set<string>, fleetRanked = false,
+  rows: T[], redMetric: Record<string, ServiceRedMetricRow>, sortBy: string, sortDir: string, pinned: Set<string>,
 ): T[] {
-  if ((scope !== 'client' && !fleetRanked) || !METRIC_SORT_COLS.has(sortBy) || !rows.some(r => redMetric[r.name])) return rows;
+  if (!METRIC_SORT_COLS.has(sortBy) || !rows.some(r => redMetric[r.name])) return rows;
   const sign = sortDir === 'asc' ? 1 : -1;
   const keyed = rows.map((r, i) => ({ r, i, v: displayedValue(r, redMetric[r.name], sortBy) }));
   keyed.sort((a, b) => {

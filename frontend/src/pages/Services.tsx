@@ -268,15 +268,13 @@ export default function ServicesPage() {
   // Sanitized ?sort/&dir pair for the fetch below — a stale persisted id
   // (old column schema, hand-edited URL) never reaches the backend ORDER BY.
   const { sort: sortBy, dir: sortDir } = sanitizeServicesSort(dt.sort);
-  // v0.10.2437 — metrik değeriyle sıralama YALNIZ tüm sonuç bu sayfadaysa
-  // (lib/servicesMetricRed.ts başı): sayfalı listede istemci sıralaması
-  // sayfayı küresel sıra gibi gösterirdi; orada sunucunun span sırası kalır.
-  // v0.10.2444 — filo sırası geldiyse sayfanın üyeleri sunucudan gelir.
-  // v0.10.2633 — sayfa İÇİ yine gösterilen değerle dizilir (yakın değer takası).
+  // v0.10.2633 — her sayfa kendi içinde gösterilen değerle dizilir
+  // (lib/servicesMetricRed.ts resortByDisplayed). sortScope yalnız alt
+  // şerit notunu seçer: tek sayfa / filo sırası / sayfalar span sırasıyla.
   const sortScope = rank?.ranked ? 'server' : servicesSortScope(page, total, hasMore, PAGE_SIZE);
   const displayRows = useMemo(
-    () => resortByDisplayed(sorted ?? [], redMetric, sortBy, sortDir, sortScope, pinned, !!rank?.ranked),
-    [sorted, redMetric, sortBy, sortDir, sortScope, pinned, rank?.ranked]);
+    () => resortByDisplayed(sorted ?? [], redMetric, sortBy, sortDir, pinned),
+    [sorted, redMetric, sortBy, sortDir, pinned]);
   const metricSortNote = servicesSortNote(sortBy, Object.keys(redMetric).length > 0, sortScope, rank);
   // v0.9.1111 (Faz 5) — önceki-pencere kıyası. URL'den okunur
   // (?compare=prior, paylaşılan link aynı görünümü açar); p99Delta
@@ -1182,9 +1180,9 @@ function ServicesPagerExtras({ shown, sortBy, sortDir, env, sortNote, rank }: {
         </span>
       )}
       {sortNote === 'spans' && (
-        <span title={'The list is paged on the server and ranked by sampled span values before paging; metric values are read only for the visible page, so they cannot reorder across pages. Cells still show the unsampled metric where present.'
+        <span title={'Which services are on each page follows the sampled span rank (metric values are read only for the visible page, so they cannot reorder across pages). Inside the page rows are ordered by the values shown.'
           + (rank?.notes?.length ? ' Fleet metric rank unavailable: ' + rank.notes.join('; ') : '')}>
-          {' '}(server rank on sampled spans)
+          {' '}(pages by sampled spans, rows by shown values)
         </span>
       )}
       {/* v0.8.385 — empty-state honesty: the span sparkline source
