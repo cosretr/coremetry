@@ -20,8 +20,15 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # OpenTelemetry JS ayrı grup: 0.x deneysel paketlerin "minor" sıçraması
+      # (0.223 → 0.302) SDK 3 hattına geçiş demek ve @opentelemetry/api 1.10
+      # ister; sdk-trace-web 2.x bunu kabul etmiyor (ERESOLVE). Ayrı PR olursa
+      # geri kalan npm güncellemeleri bu geçişe takılmaz.
+      otel-js:
+        patterns: ["@opentelemetry/*"]
       npm-minor-patch:
         update-types: ["minor", "patch"]
+        exclude-patterns: ["@opentelemetry/*"]
 
   - package-ecosystem: github-actions
     directory: "/"
