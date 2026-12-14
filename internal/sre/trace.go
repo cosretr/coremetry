@@ -12,7 +12,7 @@ package sre
 //
 //	sre.investigation  (kök, WithNewRoot; selfobs sampler.go HER ZAMAN örnekler)
 //	├─ sre.step ×N     (deterministik okuyucu adımı; altında clickhouse.query)
-//	└─ sre.narrate     (tek anlatım çağrısı; altında otelhttp "HTTP POST" →
+//	└─ sre.narrate     (tek anlatım çağrısı; altında otelhttp "POST" →
 //	                    traceparent vLLM'e)
 //
 // Attribute sözlüğü (tek yazım; trace_test.go pinler):

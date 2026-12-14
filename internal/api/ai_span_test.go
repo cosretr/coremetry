@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/devops"
@@ -29,11 +30,12 @@ func attrMap(kvs []attribute.KeyValue) map[string]attribute.Value {
 }
 
 // explainSpansOnly — v0.10.1463: sağlayıcı istemcisinin otelhttp span'ı
-// ("HTTP POST") hariç; testler ai.* sözlüğünü pinler.
+// hariç; testler ai.* sözlüğünü pinler. Ayrım span TÜRÜYLE (client): adı
+// otelhttp sürümüne bağlı ("HTTP POST" → 0.73'ten beri "POST").
 func explainSpansOnly(in tracetest.SpanStubs) tracetest.SpanStubs {
 	var out tracetest.SpanStubs
 	for _, s := range in {
-		if s.Name != "HTTP POST" {
+		if s.SpanKind != trace.SpanKindClient {
 			out = append(out, s)
 		}
 	}
@@ -72,7 +74,7 @@ func TestExplainSpanCarriesEvidenceAndTokens(t *testing.T) {
 	}
 	// v0.10.1463 (D1) — sağlayıcı HTTP çağrısı ai.explain'in ÇOCUĞU (otelhttp;
 	// traceparent sağlayıcıya gider).
-	if len(all) != 2 || all[0].Name != "HTTP POST" || all[0].Parent.SpanID() != spans[0].SpanContext.SpanID() {
+	if len(all) != 2 || all[0].SpanKind != trace.SpanKindClient || all[0].Parent.SpanID() != spans[0].SpanContext.SpanID() {
 		t.Fatalf("sağlayıcı istemci span'ı ai.explain altında olmalı: %v", all)
 	}
 	a := attrMap(spans[0].Attributes)

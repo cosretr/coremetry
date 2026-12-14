@@ -49,7 +49,9 @@ func (b *bindRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	_ = req.Body.Close()
 	q := string(body)
 	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Request: req}
-	if strings.Contains(q, "displayName(), version(), revision(), timezone()") {
+	// clickhouse-go 2.52: el sıkışma sorgusu timezone() yerine serverTimezone()
+	// + readonly ayarını okur; ortak önekle eşle.
+	if strings.Contains(q, "displayName(), version(), revision(), ") {
 		hello := helloNativeBlock()
 		resp.Body, resp.ContentLength = io.NopCloser(strings.NewReader(string(hello))), int64(len(hello))
 		return resp, nil
@@ -119,14 +121,16 @@ func nativeBlock(rev uint64, cols ...nativeCol) []byte {
 }
 
 // helloNativeBlock — el sıkışma sorgusunun (SELECT displayName(), version(),
-// revision(), timezone()) cevabı, sürücünün o anda kullandığı revizyonla
-// (ClientTCPProtocolVersion).
+// revision(), serverTimezone(), toUInt8(getSetting('readonly'))) cevabı,
+// sürücünün o anda kullandığı revizyonla (ClientTCPProtocolVersion). Son iki
+// sütun clickhouse-go 2.52 ile geldi (öncesi: timezone(), dört sütun).
 func helloNativeBlock() []byte {
 	return nativeBlock(uint64(clickhouse.ClientTCPProtocolVersion),
 		nativeCol{"displayName()", "String", nativeStr("bind-roundtrip")},
 		nativeCol{"version()", "String", nativeStr("24.8.1.1")},
 		nativeCol{"revision()", "UInt32", binary.LittleEndian.AppendUint32(nil, bindRoundTripRevision)},
-		nativeCol{"timezone()", "String", nativeStr("UTC")},
+		nativeCol{"serverTimezone()", "String", nativeStr("UTC")},
+		nativeCol{"toUInt8(getSetting('readonly'))", "UInt8", []byte{0}},
 	)
 }
 
@@ -192,19 +196,36 @@ func findQuery(qs []string, needle string) bool {
 // SONRA bir `}` ister (`.` satır sonunu geçmez). v0.8.356 öncesi opSigWrap
 // UUID deseninin `{8}`ini, ardından `':id'`yi, ardından hex deseninin
 // `{16,}`ını aynı satıra diziyordu — üçü birden. Tek desen + `':id'` (sonrasında
-// `}` yok) tetiklemez; kontrol bu yüzden tam v0.8.356 öncesi metni kurar.
+// `}` yok) tetiklemez.
+//
+// clickhouse-go 2.52 — sürücü artık dize sabiti, tırnaklı ad ve yorum içindeki
+// `{a:b}`yi VERİ sayar (hasQueryParams korumalı bölgeleri maskeler): v0.8.356
+// öncesi satır içi desen tuzağa düşmez, bağlanır. Tuzak yalnız tırnak DIŞINDAKİ
+// `{ad:Tip}` için sürer; düzeneğin tuzağı gördüğü onunla kanıtlanır. Coremetry
+// desenleri bağlamayı sürdürür (opSigWrap + opSigArgs) — sürücü sürümünden
+// bağımsız tek güvenli kalıp.
 func TestBindRoundTripHarnessCatchesParamTrap(t *testing.T) {
 	conn, rec := newBindRoundTripConn(t)
 	ctx := context.Background()
-	pre356 := "replaceRegexpAll(replaceRegexpAll(replaceRegexpAll(http_route, '" + OpSigReUUID + "', ':id'), '" +
-		OpSigReHex + "', '/:id'), '" + OpSigReNum + "', '/:id')"
-	inlined := "SELECT count() FROM spans WHERE " + pre356 + " = ? LIMIT 1"
-	if _, err := conn.Query(ctx, inlined, routeShape); !errors.Is(err, clickhouse.ErrUnsupportedQueryParameter) {
-		t.Fatalf("satır içi desen (v0.8.356 öncesi) tuzağa düşmeliydi, hata: %v", err)
+	trap := "SELECT count() FROM spans WHERE name = {n:String} AND http_route = ? LIMIT 1"
+	if _, err := conn.Query(ctx, trap, routeShape); !errors.Is(err, clickhouse.ErrUnsupportedQueryParameter) {
+		t.Fatalf("tırnak dışı {ad:Tip} + konumsal argüman tuzağa düşmeliydi, hata: %v", err)
 	}
 	if len(rec.all()) != 0 {
 		t.Fatalf("tuzaklı sorgu sunucuya gitmemeliydi: %q", rec.all())
 	}
+	pre356 := "replaceRegexpAll(replaceRegexpAll(replaceRegexpAll(http_route, '" + OpSigReUUID + "', ':id'), '" +
+		OpSigReHex + "', '/:id'), '" + OpSigReNum + "', '/:id')"
+	inlined := "SELECT count() FROM spans WHERE " + pre356 + " = ? LIMIT 1"
+	inRows, err := conn.Query(ctx, inlined, routeShape)
+	if err != nil {
+		t.Fatalf("satır içi desen 2.52'den beri bağlanmalı (sabit içindeki {..} veri), hata: %v", err)
+	}
+	_ = inRows.Close()
+	if qs := rec.all(); len(qs) != 1 || !strings.Contains(qs[0], pre356+" = '"+routeShape+"'") {
+		t.Fatalf("satır içi desenin bağlanmış metni beklenen yüklemi taşımıyor:\n%q", qs)
+	}
+	rec.reset()
 	safe := "SELECT count() FROM spans WHERE " + opSigWrap("http_route") + " = ? LIMIT 1"
 	rows, err := conn.Query(ctx, safe, append(opSigArgs(), routeShape)...)
 	if err != nil {
