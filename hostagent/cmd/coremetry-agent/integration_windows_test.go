@@ -104,6 +104,11 @@ collector:
 		if pin != "" {
 			y += "  sha256: " + pin + "\n"
 		}
+		// Logs and state under the test's data dir: the default would be
+		// %ProgramData%\Coremetry\Agent, outside what the test reads and
+		// what the CI job uploads on failure (first CI run of the sha256
+		// step, 2026-12-16).
+		y += fmt.Sprintf("log_dir: %s\nstate_dir: %s\n", filepath.Join(agentDir, "logs"), filepath.Join(agentDir, "state"))
 		return y + "receivers:\n  collection_interval: 10s\n"
 	}
 	writeFile(t, cfgPath, agentCfg(""))
