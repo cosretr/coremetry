@@ -286,7 +286,8 @@ Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. He
 ## Operatör kararları
 
 1. **OpenShift Collector'larında konfig sahibi kim?** (a) GitOps/Helm kalır, OpAMP yalnız gözler; (b) OpAMP Bridge
-   ile OpAMP yazar; (c) gateway Collector'lar supervisor'a geçer, DaemonSet'ler gözlenir. **Öneri: (a).** Extension
+   ile OpAMP yazar; (c) gateway Collector'lar supervisor'a geçer, DaemonSet'ler gözlenir. **KARAR (operatör,
+   2026-12-15): (a) — konfig GitOps'ta kalır, OpAMP OpenShift'te yalnız envanter / sağlık / etkin konfig gözler.** Extension
    remote config almıyor (X5) ve iki kaynak birbiriyle yarışır. Bekleyen: 2a'nın hedef kümesi.
 2. **Ajan kimlik doğrulama politikası.** ~~(a) kapsamlı kayıt token'ı + kenarda TLS; (b) iç CA ile mTLS; (c) (a) şimdi,
    (b) Faz 4.~~ **KARAR (operatör, 2026-12-15): (a), mTLS yok** — "Collector'ları biz yönetiyoruz". Kapsamlı `cma_`
