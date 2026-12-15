@@ -25,7 +25,7 @@ import { useEntityEnabled, useClusters, useEntityServicePods } from '@/lib/queri
 import { mergePods } from './podsMerge';
 import { infraSentence, infraAttention, usagePhrase, ATTENTION_MAX } from './infraSummary';
 import { timeRangeToNs } from '@/lib/utils';
-import { summarizeInfraClusters, podTotals, pctOfLimit, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, infraMode, type WhereRow, type ThanosState } from './infraClusters';
+import { summarizeInfraClusters, podTotals, pctOfLimit, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, infraMode, dropHostInstances, type WhereRow, type ThanosState } from './infraClusters';
 import { ServiceHostInfra, useServiceHosts } from './ServiceHostInfra';
 import type { TimeRange } from '@/lib/types';
 import { ServiceKafkaClientsPanel } from './ServiceKafkaClientsPanel'; // v0.10.552
@@ -260,12 +260,20 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
   // eşleşmesinden bağımsız görünür — artık ayrı liste değil, aynı tablo).
   const win = useMemo(() => timeRangeToNs(range), [range]); // v0.5.184: memo içinde
   const entityQ = useEntityServicePods(service, '', win, entityEnabled);
+  // K8s dışı servis (Windows IIS / Windows servisi): örnekleri host.name ile
+  // anılır, pod'u yok. Host'lar entity modelinden (servis → host). Fikstür
+  // bulgusu (3. koşu): entity pod listesi host_name'i "pod" satırı olarak
+  // taşıyordu → k8s sayısı 1, mode 'mixed', pod bloğu + Thanos ipucu + Kafka
+  // satırı çiziliyordu. Entity host'u olan örnek pod sayılmaz (dropHostInstances,
+  // kimlik birebir; hostStack.k8sInstanceCount ile aynı kural).
+  const svcHosts = useServiceHosts(service);
   const merged = useMemo(() => {
     const nameOf = (cid: string) => entityClusters.find(c => c.id === cid)?.name ?? cid;
-    return mergePods(entityEnabled ? (entityQ.data?.pods ?? []) : [], rows, nameOf);
+    const entPods = dropHostInstances(entityEnabled ? (entityQ.data?.pods ?? []) : [], svcHosts.names);
+    return mergePods(entPods, rows, nameOf);
     // rows kimliği her render değişir (useServicePods memo'suz); uzunluk + tazelik yeter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entityEnabled, entityQ.data, entityClusters, rows.length, podsUpdatedAt]);
+  }, [entityEnabled, entityQ.data, entityClusters, rows.length, podsUpdatedAt, svcHosts.names]);
   const entityOnly = useMemo(
     () => merged.filter(p => p.source === 'entity').map(p => ({ pod: p.pod, cluster: p.cluster })), [merged]);
   const podErrKey = podErrors.join('|');
@@ -291,11 +299,8 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
   // sayfa altındaki "Runtime → Metrics" satırıyla aynı hedefe gider; alt satır o zaman çizilmez.
   const chartsVisible = aggCpu.isError || aggMem.isError || cpuTrend.length > 0 || memTrend.length > 0;
   const resourcesShown = !metaQ.isPending && !sourcesPending && rows.length > 0 && chartsVisible;
-  // K8s dışı servis (Windows IIS / Windows servisi): örnekleri host.name ile
-  // anılır, pod'u yok. Host'lar entity modelinden (servis → host); yalnız
-  // host varsa pod tablosu, Thanos pod adı ipucu ve Kafka "Java agent"
+  // Yalnız host varsa pod tablosu, Thanos pod adı ipucu ve Kafka "Java agent"
   // satırı yerine Host görünümü; ikisi birden varsa ikisi (infraMode, saf).
-  const svcHosts = useServiceHosts(service);
   const mode = infraMode({
     k8sPods: Math.max(rows.length, merged.length),
     hosts: svcHosts.names.length,

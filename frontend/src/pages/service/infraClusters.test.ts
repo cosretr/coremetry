@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { podTotals, summarizeInfraClusters, pctOfLimit, clusterStatus, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, infraMode, hostNamesFromIds, hostInfraRows } from './infraClusters';
+import { podTotals, summarizeInfraClusters, pctOfLimit, clusterStatus, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, infraMode, hostNamesFromIds, hostInfraRows, dropHostInstances } from './infraClusters';
 import type { ClusterPodRow } from '@/lib/types';
 
 // v0.10.718 — Infrastructure dilim 1: cluster tablosu + KPI toplamları saf
@@ -164,5 +164,16 @@ describe('K8s dışı servis — Host görünümü', () => {
     // system.* yok → host düzeyi değer yok (süreç toplamı host CPU'su diye gösterilmez).
     expect(rows[1]).toMatchObject({ cpuPct: null, memPct: null, procCpuPct: 4, procMemBytes: 2e8, pending: false });
     expect(rows[2]).toMatchObject({ host: 'win-c', cpuPct: null, procMemBytes: null, pending: true });
+  });
+});
+
+describe('dropHostInstances — entity host\'u olan örnek pod sayılmaz', () => {
+  it.each([
+    ['host-only örnek düşer', [{ pod: 'win-host-01' }], ['win-host-01'], []],
+    ['host yok → olduğu gibi', [{ pod: 'win-host-01' }], [], ['win-host-01']],
+    ['karışık: yalnız host düşer', [{ pod: 'orders-5d9f7c6b8-abcde' }, { pod: 'win-host-01' }], ['win-host-01'], ['orders-5d9f7c6b8-abcde']],
+    ['bulanık ad yok (önek eşleşmez)', [{ pod: 'win-host-01a' }], ['win-host-01'], ['win-host-01a']],
+  ])('%s', (_n, pods, hosts, want) => {
+    expect(dropHostInstances(pods, hosts).map(p => p.pod)).toEqual(want);
   });
 });

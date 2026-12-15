@@ -196,6 +196,15 @@ export function infraMode(o: { k8sPods: number; hosts: number; podsPending: bool
   return 'k8s';
 }
 
+/** Entity pod listesinden entity host'u olan örnekleri atar: k8s özniteliği
+ *  olmayan servisin örneği host_name ile anılır ve pod satırı gibi gelir.
+ *  Karşılaştırma entity host kimliğiyle birebir (bulanık ad yok). */
+export function dropHostInstances<T extends { pod: string }>(pods: readonly T[], hosts: readonly string[]): T[] {
+  if (hosts.length === 0) return [...pods];
+  const hs = new Set(hosts);
+  return pods.filter(p => !hs.has(p.pod));
+}
+
 /** host: id'lerinden ad (entity kimliği `host:<ad>`; diğer türler atılır). */
 export function hostNamesFromIds(ids: readonly string[] | undefined): string[] {
   const out: string[] = [];

@@ -16,6 +16,8 @@ const m = vi.hoisted(() => ({
   pods: [] as unknown[],
   hosts: [] as string[],
   kafkaHostOnly: [] as boolean[],
+  entityOn: false,
+  entityPods: [] as unknown[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -36,8 +38,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       },
       clusterDeployments: async (cluster: string, namespace: string) => ({ cluster, namespace, deployments: [], count: 0 }),
       clusters: async () => ({ clusters: [] }),
-      entityClusters: async () => ({ disabled: true }),
-      servicePods: async () => ({ service: 'orders', pods: [] }),
+      entityClusters: async () => (m.entityOn ? { clusters: [] } : { disabled: true }),
+      servicePods: async () => ({ service: 'orders', pods: m.entityPods }),
       clusterDeployTrend: async () => ({ series: [] }),
       clusterHaproxyTrend: async () => ({ series: [] }),
       entityNeighbours: async () => ({ hosts: m.hosts, pod_count: 0 }),
@@ -83,7 +85,7 @@ async function mount(): Promise<HTMLElement> {
   return host!;
 }
 
-beforeEach(() => { m.clusters = []; m.pods = []; m.hosts = []; m.kafkaHostOnly = []; try { localStorage.clear(); } catch { /* jsdom */ } });
+beforeEach(() => { m.clusters = []; m.pods = []; m.hosts = []; m.kafkaHostOnly = []; m.entityOn = false; m.entityPods = []; try { localStorage.clear(); } catch { /* jsdom */ } });
 afterEach(() => {
   act(() => { root?.unmount(); });
   qc?.clear();
@@ -110,6 +112,23 @@ describe('ServiceInfraTab — K8s dışı servis', () => {
     expect(el.querySelector('#infra-clusters')).toBeNull();
     expect(el.textContent).not.toContain('No Thanos clusters configured');
     expect(el.textContent).not.toContain('<service>-<hash>-<rand>');
+    expect(el.querySelector('#infra-source')).toBeNull();
+    expect(m.kafkaHostOnly.at(-1)).toBe(true);
+  });
+
+  // Fikstür (3. koşu): entity katmanı açık, servisin örneği k8s.* özniteliği
+  // olmadan host_name ile anılıyor → entity pod listesi host'u "pod" satırı
+  // olarak taşıyor. Sıfır k8s örneği = yalnız Host görünümü.
+  it('entity açık, örnek host_name ile (k8s.* yok): pod bloğu, Thanos ipucu, Kaynak satırı yok', async () => {
+    m.entityOn = true;
+    m.hosts = ['host:win-host-01'];
+    m.entityPods = [{ cluster: '', namespace: '', pod: 'win-host-01', service: 'orders', spans: 120, errors: 0, avgMs: 4,
+      firstSeen: '2026-12-16T00:00:00Z', lastSeen: '2026-12-16T00:10:00Z', statusKnown: false }];
+    const el = await mount();
+    expect(el.querySelector('[data-testid="infra-host"]')).not.toBeNull();
+    expect(el.querySelector('#infra-clusters')).toBeNull();
+    expect(el.querySelector('a[href^="/pod?"]')).toBeNull();
+    expect(el.textContent).not.toContain('No matching pod');
     expect(el.querySelector('#infra-source')).toBeNull();
     expect(m.kafkaHostOnly.at(-1)).toBe(true);
   });
