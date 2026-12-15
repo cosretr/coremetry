@@ -104,15 +104,16 @@ dosyaya. Servis kipindeki Event Log yolu (B6) devreye girmez; upstream MSI kulla
 `sending_queue` + `retry_on_failure` sınırı ve log örneklemesiyle bastırılır; `memory_limiter` zorunlu. Collector
 çökerse üstel geri çekilmeli yeniden başlatma (ajanın kendi Collector'ı; uygulama değil).
 
-**K3. Remote config'in ajan tarafı.** Ajan sunucudan gelen niyeti (izlenen süreçler, ad geçersiz kılmaları, resource
-attribute'ları, alıcı aç/kapa, kurum Collector adresi, proxy, CA yolu) yerel beyaz listeli şablona uygular, Collector
-YAML'ını üretir, doğrular (`otelcol validate`), atomik değiştirir. Hash aynıysa yeniden başlatma yok; doğrulama ya da
-2 dk içinde sağlık başarısızsa önceki config'e döner ve "uygulanamadı" bildirir. Enjeksiyon değişiklikleri
-`bekleyen-restart` olarak raporlanır, hiçbir uygulama süreci yeniden başlatılmaz.
+**K3. Remote config'in ajan tarafı.** Ajan "Coremetry ajanı" sınıfındadır; niyet belgesinin biçimi, beyaz listesi,
+hash'leri, `RemoteConfigStatus` ve geri dönüş kuralı `opamp-server-design.md` §S4 "Coremetry ajanı"ndadır, burada
+tekrarlanmaz. Kurum Collector adresi, proxy ve CA yolu niyette değil yerel yapılandırmadadır. Ajan tarafı: niyeti
+yerel beyaz listeli şablona uygular, Collector YAML'ını üretir, doğrular (`otelcol validate`), atomik değiştirir.
+Hash aynıysa Collector yeniden başlatılmaz. Enjeksiyon değişiklikleri `bekleyen-restart` olarak raporlanır, hiçbir
+uygulama süreci yeniden başlatılmaz.
 
 **K4. Enjeksiyon: hiçbir çağrı restart yapmaz.** Windows servisi: `Environment` REG_MULTI_SZ'ye doğrudan yazım
 (yalnız kendi `OTEL_*`/`COR*`/`CORECLR*`/`DOTNET_STARTUP_HOOKS`/`JAVA_TOOL_OPTIONS` anahtarlarımız; önceki değer
-`state\backup\` altında saklanır; opt-out bayt bayt geri yükler) ya da `Register-OpenTelemetryForWindowsService
+`state\backup\` altında saklanır; hariç tutma ya da kapatma bayt bayt geri yükler) ya da `Register-OpenTelemetryForWindowsService
 -NoReset`. IIS: soru S2. Java: yalnız ilgili servisin `Environment`'ına `JAVA_TOOL_OPTIONS=-javaagent:<yol>`, mevcut
 değerle birleştirilir; makine geneli yok. Aktiflik kanıtı: süreç yeniden doğmuş (başlama zamanı > yazım zamanı) ve
 beklenen modül yüklü (`OpenTelemetry.AutoInstrumentation.Native.dll` ya da startup hook DLL'i; Java'da JVM komut
@@ -134,8 +135,9 @@ satırında `-javaagent`).
 - *Rapor:* durum `engelli` + neden `başka-profiler` (CLSID, modül adı). Enjeksiyon yazılmaz; yazılmışsa ve restart
   sonrası bizim profiler yüklenmediyse durum `hata: profiler-yüklenmedi` olur ve kayıt geri alınır.
 - *Geçiş prosedürü:* (1) OneAgent tarafında o süreç grubu için .NET derin izleme kapatılır (Dynatrace yönetimi;
-  menü adı doğrulanmadı); (2) Coremetry'de opt-in; (3) bakım penceresinde restart; (4) ajan `aktif` doğrular. Geri
-  dönüş tersi sırada.
+  menü adı doğrulanmadı); (2) Coremetry'de o süreç ya da grup için hariç tutma varsa kaldırılır — `auto` açıkken
+  ajan bir sonraki keşifte süreci `engelli`'den çıkarıp enjeksiyonu yazar; (3) bakım penceresinde restart; (4) ajan
+  `aktif` doğrular. Geri dönüş tersi sırada (önce hariç tutma, sonra OneAgent derin izleme).
 - *Desteklenen çoklu profiler modu:* CLR'de yok; OneAgent'ın "OpenTelemetry (.NET)" özelliği span'leri Dynatrace'e
   taşır, Coremetry'ye değil. Tek aday istisna .NET (Core)'da profiler'sız startup-hook kipi: OneAgent profiler'ı
   yerinde kalır, OTel SDK hook ile gelir. Çift izleme `traceparent` başlığını iki tarafın da yazması demektir (trace
@@ -196,8 +198,9 @@ Entegrasyon fikstürü (runner'da, internet CI'da serbest; hedef sunucu kısıt�
 `Install-WindowsFeature Web-Server,Web-Asp-Net45,Web-Mgmt-Tools` (Server SKU runner; süre ölçülmedi), ASP.NET Core
 Hosting Bundle, iki havuz (.NET Framework 4.8 sitesi 32-bit havuz + ASP.NET Core "No Managed Code"); `sc.exe create`
 ile .NET Worker servisi; `actions/setup-java` + Apache procrun (`prunsrv`) ile Java servisi; sahte OTLP alıcısı
-(ajanın test ikilisi, dosyaya yazar). Senaryo: kur → keşif → opt-in → `bekleyen-restart` doğrula → test elle restart
-eder → span alıcıda → opt-out → registry ve `applicationHost.config` bayt kıyası. Sahte OneAgent: farklı CLSID'li
+(ajanın test ikilisi, dosyaya yazar). Senaryo: kur → keşif (`instrumentation: auto`) → enjeksiyon → `bekleyen-restart` doğrula →
+test elle restart eder → span alıcıda → hariç tutma ve ayrıca `instrumentation: off` / `coremetry-agent disable` →
+registry ve `applicationHost.config` bayt kıyası (K13). Sahte OneAgent: farklı CLSID'li
 boş profiler değişkeni + `engelli` beklentisi.
 Taslak:
 ```yaml
@@ -239,19 +242,39 @@ entity'si metrik kaynağından da doğar (B2 kapıları korunur). Süreç düzey
 (`pg:<host>/<process_key>`, PID entity değil), ilişki host→pg→svc; host anahtarı mevcut modelle `host:<host.name>`
 kalır, `host.id` label olarak taşınır (değişmez: ad eşleştirmesi değil entity ilişkisi). UI: Settings → Agents
 (admin, çevrilmez; `DataTable`: host, ortam, ajan/Collector/.NET/Java sürümü, sağlık, son görülme, bekleyen restart);
-host sayfasında "Ajan" bölümü + süreç tablosu (process_key, runtime, önerilen ad, durum rozeti, opt-in anahtarı;
-viewer salt okur; opt-in sonrası "restart sizde" notu). Ayrıntılı ekran sunucu belgesiyle ortak tasarlanır.
+host sayfasında "Ajan" bölümü + süreç tablosu (process_key, runtime, önerilen ad, durum rozeti, hariç tut anahtarı —
+varsayılan `auto`; viewer salt okur; `bekleyen-restart` satırında "restart sizde" notu). Ayrıntılı ekran sunucu belgesiyle ortak tasarlanır.
+
+**K13. Devre dışı bırakma ve kaldırma (operatör gereksinimi, 2026-12-15).** Sorun olursa operatör Windows ajanını
+kapatabilmeli ya da kaldırabilmeli. Dört düzey:
+1. *Uzaktan kapatma (Coremetry → OpAMP):* host, ortam ya da fleet kapsamlı niyet `instrumentation: off` → ajan
+   yaptığı her enjeksiyonu bayt bayt geri alır (K4 yedeği) ve süreç başına sonucu bildirir; isteğe bağlı
+   `agent: off` Collector'ı da durdurur (ajan bağlı kalır, geri açılabilir). Niyet biçimi sözleşme §S4 "Coremetry
+   ajanı".
+2. *Yerel, Coremetry erişilemezken de çalışır:* `coremetry-agent disable` enjeksiyonları geri alır, Collector'ı
+   durdurur, servisi devre dışı (`start= disabled`) yapar; `coremetry-agent enable` tersini yapar. Düz
+   `sc stop` / `sc config coremetry-agent start= disabled` da güvenli olmalı: ajan durunca enjeksiyonlar yerinde
+   kalır, Collector da durduğu için yerel OTLP dışa aktarımı başarısız olur ve veri düşer; uygulama çalışmaya devam
+   eder (OTel SDK dışa aktarım hatasında uygulamayı durdurmaz). Kalıcı temizlik için `disable` ya da `uninstall`.
+3. *Kaldırma:* `coremetry-agent uninstall` ve MSI kaldırma servisi silmeden önce enjeksiyonları geri alır;
+   geri alamadığı her kaydı (süreç, anahtar, neden) ekrana ve Event Log'a listeler.
+4. *Etki zamanı:* profiler / startup hook / `JAVA_TOOL_OPTIONS` ortamı süreç başlarken okunur; geri alma çalışan bir
+   .NET ya da Java sürecinde ancak o sürecin bir sonraki restart'ında etkili olur. Ajan uygulama süreçlerini hiçbir
+   zaman kendisi yeniden başlatmaz; geri alınmış ama hâlâ eski ortamla koşan süreç `bekleyen-restart` görünür.
 
 ### OpAMP sözleşmesinden beklenenler
-Ajanın ihtiyacı; sahibi `opamp-server-design.md`. Çelişki olursa açık soru olur.
-1. Süreç envanteri taşıyıcısı (custom message ya da ayrı rapor): `process_key`, runtime, bitlik, önerilen ad, durum.
+Ajanın ihtiyacı; sahibi `opamp-server-design.md` (Coremetry ajanı sınıfı: §S3, §S4, §S7). Burada tekrarlanmaz;
+çelişki olursa açık soru olur.
+1. Süreç envanteri taşıyıcısı ve ajan restart kapsamı: sözleşme §S7'de açık (Bekleyen: 2a / Windows Faz 3). Ajan
+   tarafı isteği: restart komutu ya hiç olmamalı ya da yalnız ajanın kendi Collector'ını kapsamalı.
 2. Süreç durum kümesi: `izlenmiyor`/`bekleyen-restart`/`aktif`/`hata`/`engelli`/`desteklenmiyor` + neden kodları
-   (`başka-profiler`, `profiler-yüklenmedi`, `havuz-clr`, `paket-doğrulama`).
-3. Süreç bazında istenen durum (opt-in, sahip `otel`/`dynatrace`, ad geçersiz kılma) remote config içinde.
+   (`başka-profiler`, `profiler-yüklenmedi`, `havuz-clr`, `paket-doğrulama`) — §S7 taşıyıcısının içeriği.
+3. İstenen durum (politika `auto`/`off`, hariç tutmalar, `service.name` geçersiz kılmaları) niyet belgesinde (§S4).
+   Süreç başına sahip `otel`/`dynatrace` ajan tarafında tespit edilir (K5), niyette değil.
 4. Host özellikleri: `host.id` (kaynak: MachineGuid önerisi; resourcedetection ile aynı kaynak olduğu doğrulanmadı),
    OneAgent varlığı, Windows sürümü, IIS sürümü.
-5. Paket türleri: `otelcol` (exe), `dotnet-auto` (zip), `java-agent` (jar), `coremetry-agent` (msi) + imza alanı.
-6. Ajan restart komutu (`AcceptsRestartCommand`) **olmamalı** ya da yalnız ajanın kendi Collector'ını kapsamalı.
+5. Paket adları sözleşme §S6'dadır: `otelcol` (exe), `dotnet-autoinstrumentation` (zip), `java-agent` (jar),
+   `coremetry-windows-agent` (msi). İkili ve servis adı `coremetry-agent` olarak kalır.
 
 ## Riskler
 | Risk | Etki | Azaltma |
@@ -279,11 +302,11 @@ Sıra: 1 → 2 → 3 → 4; 5 Faz 1'den sonra paralel başlayabilir; 6 en son. H
 
 | Faz | Kapsam | Giriş | Kabul kriterleri | Koruma | Risk |
 |---|---|---|---|---|---|
-| 1 | `hostagent/` modülü, Windows servisi, yerel config, dönen log, Collector alt süreç (hostmetrics, windowsperfcounters, windowseventlog Application/System, iis) → kurum Collector; proxy + CA. CI: `hostagent-windows` + `security`/`codeql`/`dependabot` eklemeleri. Sunucu: K12 `/hosts` + host entity | S6 | Test host'u /hosts'ta 5 dk içinde CPU/bellekle görünür; Collector öldürülünce ≤30 sn'de geri gelir; hedef erişilemezken 1 saatte Event Log'a ≤1 kayıt, uygulama loguna 0; ajan logu ≤50 MB | `-race` testleri, `/hosts` sorgu testi, Windows CI | host ad çakışması |
-| 2 | OpAMP istemcisi (sunucu belgesinin sözleşmesiyle), remote config uygulama/geri dönüş, sağlık bildirimi, Collector paket yükseltme; Settings → Agents | sunucu belgesi Faz 1 | Ajan 60 sn içinde listede; config değişikliği effective hash'te; bozuk config 2 dk içinde geri alınır ve "uygulanamadı" görünür; bozuk paket kurulmaz | sözleşme testi (opamp-go sahte sunucu) | sözleşme çelişkisi |
-| 3 | Keşif, `process-group` entity, .NET enjeksiyonu (servis + IIS, S2), K5 tespiti; `hostagent-integration` | Faz 2 + S1, S2, S3 | Opt-in → `bekleyen-restart`; elle restart → `aktif` + span; opt-out → bayt bayt eski hâl; farklı CLSID'li süreçte `engelli`, yazım yok; hiçbir adımda restart yok; 2016/2019 laboratuvar kabulü | geri alma testi, restart yapılmadığını doğrulayan sahte SCM testi | IIS, profiler |
+| 1 | `hostagent/` modülü, Windows servisi, yerel config, dönen log, Collector alt süreç (hostmetrics, windowsperfcounters, windowseventlog Application/System, iis) → kurum Collector; proxy + CA. CI: `hostagent-windows` + `security`/`codeql`/`dependabot` eklemeleri. Sunucu: K12 `/hosts` + host entity | S6 | Test host'u /hosts'ta 5 dk içinde CPU/bellekle görünür; Collector öldürülünce ≤30 sn'de geri gelir; hedef erişilemezken 1 saatte Event Log'a ≤1 kayıt, uygulama loguna 0; ajan logu ≤50 MB; K13: servis durdurma ve `uninstall` Collector'ı da sonlandırır (Windows entegrasyon testi `integration_windows_test.go`); `disable`/`enable` alt komutları ve `start= disabled` sonrası davranış bu testte | `-race` testleri, `/hosts` sorgu testi, Windows CI | host ad çakışması |
+| 2 | OpAMP istemcisi (sunucu belgesinin sözleşmesiyle), remote config uygulama/geri dönüş, sağlık bildirimi, Collector paket yükseltme; Settings → Agents | sunucu belgesi Faz 1 | Ajan 60 sn içinde listede; config değişikliği effective hash'te; bozuk config 2 dk içinde geri alınır ve "uygulanamadı" görünür; bozuk paket kurulmaz; K13 uzaktan kapatma (`instrumentation: off` / `agent: off`, host/ortam/fleet kapsamı) ajana 60 sn içinde ulaşır | sözleşme testi (opamp-go sahte sunucu) | sözleşme çelişkisi |
+| 3 | Keşif, `process-group` entity, .NET enjeksiyonu (servis + IIS, S2), K5 tespiti; `hostagent-integration` | Faz 2 + S1, S2, S3 | `instrumentation: auto` (varsayılan) ile keşfedilen süreç → `bekleyen-restart`; elle restart → `aktif` + span; hariç tutma → bayt bayt eski hâl; K13 `disable` ve `instrumentation: off` tüm enjeksiyonları geri alır, entegrasyon testinde bayt bayt doğrulanır; farklı CLSID'li süreçte `engelli`, yazım yok; hiçbir adımda restart yok; 2016/2019 laboratuvar kabulü | geri alma testi, restart yapılmadığını doğrulayan sahte SCM testi | IIS, profiler |
 | 4 | Java keşfi + `JAVA_TOOL_OPTIONS` servis bazında | Faz 3 | Mevcut değer korunur; makine geneli env değişmez; restart sonrası span | birleştirme saf testi | JVM farkları |
-| 5 | MSI (sessiz: `ENDPOINT`, `ENVIRONMENT`, `TOKEN`/`TOKEN_FILE`, `PROXY`, `CA_FILE`), imza, yükseltme/geri alma, SCCM/Intune dönüş kodları; `agent-release.yml` | S4, S5 | `msiexec /qn` kur/yükselt/kaldır; kaldırmada enjeksiyonlar geri alınır ya da listelenir; `signtool verify /pa` geçer | MSI duman testi CI'da | imza altyapısı |
+| 5 | MSI (sessiz: `ENDPOINT`, `ENVIRONMENT`, `TOKEN`/`TOKEN_FILE`, `PROXY`, `CA_FILE`), imza, yükseltme/geri alma, SCCM/Intune dönüş kodları; `agent-release.yml` | S4, S5 | `msiexec /qn` kur/yükselt/kaldır; MSI kaldırma servisi silmeden önce enjeksiyonları geri alır, geri alamadıklarını listeler (K13); `signtool verify /pa` geçer | MSI duman testi CI'da | imza altyapısı |
 | 6 (ops.) | Profiling opt-in → `POST /ingest` | Faz 3/4 | .NET'te OTel ile aynı süreçte çalışabilen profiling yolu kanıtlanmadan başlanmaz (CLR tek profiler) | — | profiler çakışması |
 
 **Faz 1 durumu (2026-12-15, yerel commit'ler, push yok).** S6 için (a) varsayıldı: upstream `otelcol-contrib`,
@@ -310,7 +333,10 @@ yolu yerel config'ten, ajanla gelmez.
 - *Yapılmadı / sonraki faz:* `hostagent-integration` işi (fikstür Faz 3); MSI + imza (Faz 5; şimdilik
   `install` alt komutu); hesap modeli (operatör, 2026-12-15): `install` varsayılanı sanal hesap `NT SERVICE\coremetry-agent`; kurulum onu SID ile Performance Monitor Users + Event Log Readers gruplarına ekler, veri klasörüne Modify verir (`-account LocalSystem` eski davranış);
   Collector'a Windows'ta nazik durdurma yok (konsolsuz alt süreç; kuyruktaki veri servis durunca düşer);
-  `host.id` label'ı ve `process-group` entity'si (Faz 3); kabul kriterleri gerçek Windows sunucuda ölçülmedi.
+  `host.id` label'ı ve `process-group` entity'si (Faz 3); kabul kriterleri gerçek Windows sunucuda ölçülmedi;
+  K13 yerel kapatma `05fbbb2ef` ile kodda: `disable` (durdur + başlangıç Disabled), `enable`, `uninstall` önce
+  durdurur; entegrasyon testi disable → başlatılamaz → enable → çalışırken uninstall adımlarını kapsıyor
+  (enjeksiyon geri alma Faz 3).
 
 ## Operatör kararları
 1. **S1 — OneAgent'lı .NET (Core) süreçte startup-hook kipi (risk kabulü).** (a) Hayır: OneAgent'lı her süreç
@@ -337,6 +363,11 @@ yolu yerel config'ten, ajanla gelmez.
    dağıtılır: (a) kurum ikili deposu (Artifactory/Nexus türü) HTTPS, ajan proxy + CA ile çeker **(öneri)**;
    (b) SCCM dağıtım noktası / dosya paylaşımı (OpAMP paket yükseltmesi yerine SCCM); (c) Coremetry API'si paketleri
    kendisi sunar. Windows sunucuların bu hedefe ağ izni var mı? Bekleyen: Faz 2.
+
+**Uzlaştırma (operatör onayı, 2026-12-15):** paket adları sözleşme §S6'ya uyar (`dotnet-autoinstrumentation`,
+`coremetry-windows-agent`); ajan sözleşmedeki "Coremetry ajanı" yönetilen sınıfındadır (niyet belgesi, kendi
+geri dönüşü; `opamp-server-design.md` §S3, §S4, §S7). Ayrıca K13 devre dışı bırakma / kaldırma gereksinimi
+(operatör, 2026-12-15).
 
 ## Doğrulanamayanlar
 OneAgent'ın başka CLR profiler varken davranışı (yalnız kullanıcı raporu) ve OneAgent'ta süreç grubu bazında .NET

@@ -11,13 +11,15 @@ Coremetry'de bugün hiçbir OpAMP kodu, bağımlılığı ya da belgesi yok (`go
 opampsupervisor) ise alpha düzeyinde; supervisor remote config'i, Windows servisi olarak çalışmayı ve restart
 komutunu destekliyor ama paket dağıtımını henüz tamamlamadı. Bulguların en önemlisi şu: OpenShift'teki
 extension'lı Collector'lar remote config **alamaz**. Bu yüzden ortak yönetim düzlemi iki sınıfa ayrılıyor:
-gözlenen ajanlar (envanter, sağlık, efektif konfig) ve yönetilen ajanlar (supervisor'lı Windows ve VM ajanları).
+gözlenen ajanlar (envanter, sağlık, efektif konfig) ve yönetilen ajanlar. Yönetilenlerin iki alt sınıfı var:
+supervisor'lı Collector'lar (VM ve diğer Collector'lar) ve Coremetry ajanı (Windows ajanı, opamp-go istemcisi;
+katmanlı Collector YAML'ı değil, beyaz listeli bir niyet belgesi alır, §S3-S4).
 Önerilen yapı şu: opamp-go `server.Attach` ile, ayrı bir `opamp` rolünde, `:4320/v1/opamp` adresinde,
 WebSocket öncelikli ve aynı uçtan düz HTTP de destekleyen bir sunucu. Ajan kimliği `internal/auth`'a dokunmadan,
 `api_tokens` desenini kopyalayan ayrı bir kayıt token'ıyla doğrulanır. Durum ClickHouse'ta altı
 `ReplacingMergeTree`/`MergeTree` tablosunda tutulur; Redis yalnız geçici koordinasyon (pub/sub, pod kirası)
 için kullanılır. Remote config, sıralı adlandırılmış katmanlardan (`AgentConfigMap`) oluşur ve birleştirmeyi
-supervisor yapar. Fazlar şöyle: önce salt gözlem, sonra remote config, sonra paketler, en son sertleştirme.
+ajan yapar (supervisor'lı Collector'da supervisor, Coremetry ajanında ajanın kendisi). Fazlar şöyle: önce salt gözlem, sonra remote config, sonra paketler, en son sertleştirme.
 
 ## Bugünkü durum
 
@@ -160,6 +162,9 @@ alanları `applied_hash` ile `config_status`'u günceller. Supervisor `automatic
 konfige dönerse APPLIED bildirir ama hash desired'a eşit olmaz. Bu durum UI'da "geri döndü" olarak gösterilir.
 Yayın yetkisi admin'dedir. Prod için ikinci onay soru 6'ya bağlıdır. Yayın hedefleri seçici ve önizleme sayısıyla
 seçilir ("N ajan etkilenecek"). Kanarya (ilk %N) Faz 2b'de gelir.
+Coremetry ajanı sınıfında katman deseni, sürümleme, yayın ve geri alma aynıdır; yalnız katman gövdesi Collector
+YAML'ı değil niyet belgesidir ve birleştirme ile Collector YAML üretimi ajandadır (§S4 "Coremetry ajanı"). Önizleme
+yine ajanın bildirdiği `EffectiveConfig`'tir (ajanın ürettiği Collector YAML'ı).
 
 **K7 — Paketler: Faz 1-2'de yalnız sürüm sapması, dağıtım Faz 3'te ve koşullu.** Supervisor paket alamıyor ve
 yalnız Sigstore keyless doğruluyor (X6, X9). .NET ve Java ajanları için supervisor'da paket yolu yok. Bu yüzden
@@ -196,7 +201,8 @@ N+1 kalınır.
 
 **S1 — Instance UID.** 16 bayt UUIDv7, kanonik 36 karakterlik metin (X1, X5). Ajan ilk kurulumda üretir ve
 kalıcı saklar. Supervisor'da depolama dizinindedir (Windows: `%ProgramData%/Otelcol/Supervisor`), extension'da
-`instance_uid` ayarındadır. Sunucu UID üretmez ve değiştirmez. Aynı UID iki eşzamanlı bağlantıda görülürse
+`instance_uid` ayarındadır, Coremetry ajanında ajanın durum dizinindedir (`%ProgramData%\Coremetry\Agent\state`;
+ajanın alt süreç olarak koşturduğu Collector'ın ayrı bir OpAMP kimliği yoktur, host başına tek UID). Sunucu UID üretmez ve değiştirmez. Aynı UID iki eşzamanlı bağlantıda görülürse
 sonraki bağlantıya `AgentIdentification.new_instance_uid` gönderilir ve `duplicate_uid` olayı yazılır. K8s
 pod'larında UID pod ömrüne bağlıdır (kalıcı disk yok). Envanter pod başına bir satır tutar ve gruplama iş yükü
 entity'si üzerinden yapılır. Çevrimdışı pod satırları 7 gün sonra `forgotten` olarak işaretlenir.
@@ -224,8 +230,10 @@ Bilinmeyen öznitelikler `description_json`'da olduğu gibi saklanır (invariant
 |---|---|---|
 | Gözlenen (extension'lı Collector) | ReportsStatus, ReportsEffectiveConfig, ReportsHealth, ReportsHeartbeat | ReportsAvailableComponents |
 | Yönetilen (supervisor) | yukarıdakiler + AcceptsRemoteConfig, ReportsRemoteConfig, AcceptsOpAMPConnectionSettings | AcceptsRestartCommand, ReportsOwnMetrics, AcceptsPackages + ReportsPackageStatuses (Faz 3) |
+| Yönetilen (Coremetry ajanı; `coremetry.agent.kind=windows-agent`) | ReportsStatus, ReportsEffectiveConfig, ReportsHealth, ReportsHeartbeat, AcceptsRemoteConfig, ReportsRemoteConfig | AcceptsOpAMPConnectionSettings (Faz 4), AcceptsPackages + ReportsPackageStatuses (Faz 3, kendi doğrulayıcısıyla, soru 5); AcceptsRestartCommand ve süreç envanteri §S7'ye bağlı (açık) |
 
-Sunucu yeteneği olmayan bir ajana o mesajı göndermez. `ReportsHeartbeat` ajanına
+Sınıfı sunucu `coremetry.agent.kind`'dan okur, yetenek bitlerinden tahmin etmez: iki yönetilen sınıfın yetenek kümesi
+örtüşür ama remote config gövdeleri farklıdır (§S4). Sunucu yeteneği olmayan bir ajana o mesajı göndermez. `ReportsHeartbeat` ajanına
 `heartbeat_interval_seconds=30` önerilir.
 
 **S4 — Remote config şeması.** `AgentConfigMap` anahtarları `NN-<kapsam>-<ad>.yaml` biçimindedir; `NN` iki
@@ -237,27 +245,62 @@ dışa aktarım uç noktası, remote tarafından ezilemez). `config_hash` = sha2
 `key \0 content_type \0 body \0` dizisi). Supervisor'da `automatic_config_rollback: true` olur. Boş map
 gönderilmez (supervisor boş map gelince Collector'ı durdurur, specification/README.md 478-480).
 
+*Coremetry ajanı sınıfı — S4'ten farklar.* Supervisor sınıfı yukarıdaki gibi kalır; Coremetry ajanına Collector
+YAML'ı gönderilmez.
+- **Gövde:** niyet belgesi, `content_type` `application/vnd.coremetry.intent+yaml`. Anahtar deseni aynıdır
+  (`NN-<kapsam>-<ad>.yaml`, `""` yok). Ajan katmanları anahtar sırasıyla alan düzeyinde birleştirir (sonraki
+  kazanır; map'ler derin, listeler değiştirilir) — sunucu yine birleştirmez (K6).
+- **Beyaz liste:** alıcılar aç/kapa (hostmetrics, windowsperfcounters, windowseventlog kanalları, iis), toplama
+  aralıkları, enstrümantasyon politikası (`instrumentation: auto|off`), süreç/grup hariç tutmaları, `service.name`
+  geçersiz kılmaları, ajan kapatma (`agent: on|off`). Listede olmayan anahtar ya da tip hatası tüm belgeyi
+  geçersiz kılar (kısmi uygulama yok). Dışa aktarım uç noktası, proxy, CA yolu ve OpAMP bağlantısı niyette
+  **yoktur**; ajanın yerel yapılandırmasında kalır (supervisor sınıfındaki `zz-guard.yaml`'ın karşılığı).
+- **Üretim:** ajan Collector YAML'ını kendi beyaz listeli şablonundan üretir ve `otelcol validate` ile doğrular.
+  Supervisor'daki dosya sırası (`$OWN_TELEMETRY_CONFIG` …) bu sınıfta yoktur.
+- **Hash'ler:** `config_hash` (desired) aynı formülle niyet map'i üzerinden hesaplanır. `EffectiveConfig` ajanın
+  ürettiği Collector YAML'ıdır; `effective_hash` onun hash'idir. `RemoteConfigStatus` supervisor sınıfıyla aynı
+  alanları taşır (`last_remote_config_hash`, `status`, `error_message`).
+- **Geri dönüş:** `automatic_config_rollback` yerine ajanın kendi geri dönüşü: doğrulama ya da uygulamadan sonra
+  2 dk içinde sağlık başarısızsa son iyi üretime döner ve `FAILED` + neden bildirir; `effective_hash` son iyi
+  üretimi gösterir. UI'da "geri döndü" (§S5 Konfig hatası).
+- **Boş map** gönderilmez (aynı kural). Ajan kapatma `agent: off` ile açıkça istenir, boş map'le değil.
+- **Uzaktan kapatma:** `instrumentation: off` ajanın yaptığı tüm enjeksiyonları geri alır, `agent: off` ayrıca
+  Collector'ı durdurur; host, ortam ya da fleet kapsamındaki bir katmanla verilir. Ayrıntı ve yerel yollar
+  `windows-agent-design.md` K13 (operatör gereksinimi, 2026-12-15).
+
 **S5 — Sağlık modeli.** Ham veriler `ComponentHealth` (kök `healthy`, `last_error`, `component_health_map`),
 `RemoteConfigStatus` ve bağlantıdır. UI'daki tek durum şu öncelikle türetilir: **Çevrimdışı** (bağlantı yok ve
 `last_seen > 3×heartbeat`) > **Konfig hatası** (FAILED ya da "geri döndü") > **Sağlıksız** (`healthy=false`) >
 **Uyguluyor** (APPLYING, 5 dk'dan kısa) > **Sağlıklı** > **Bilinmiyor** (ReportsHealth yok). Saf fonksiyon
-`internal/opamp/health.go` içindedir; tablo testi zorunludur.
+`internal/opamp/health.go` içindedir; tablo testi zorunludur. Coremetry ajanı aynı modele uyar: alt süreç
+Collector `component_health_map`'te bir bileşen olarak, kendi geri dönüşü "geri döndü" olarak (FAILED) görünür.
 
 **S6 — Paket adları.** `otelcol` (Collector ikilisi), `dotnet-autoinstrumentation`, `java-agent`,
 `coremetry-windows-agent`. Sürüm SemVer, `v` öneki yok. Platform `windows-amd64|linux-amd64|linux-arm64`.
-`content_hash` sha256 olur; imza biçimi soru 5 kararıyla belirlenir.
+`content_hash` sha256 olur; imza biçimi soru 5 kararıyla belirlenir. Bu adlar paket adıdır; ikili ve Windows
+servis adı `coremetry-agent` paket adı olarak kullanılmaz.
+
+**S7 — Coremetry ajanı: süreç envanteri ve restart kapsamı (AÇIK, karar yok).** Bekleyen: 2a / Windows Faz 3.
+- *Envanter taşıyıcısı* (`process_key`, runtime, bitlik, önerilen ad, durum + neden kodu; Windows belgesi K6):
+  (a) OpAMP `CustomMessage`, yetenek `com.coremetry.process-inventory` (spec'te Development, X2); (b) non-identifying
+  öznitelikler (boyut ve kardinalite sorunu, description her değişimde yeniden yazılır); (c) OTLP üzerinden
+  log/metrik olarak telemetri yolu (OpAMP dışı, kimlik eşlemesi `host.id` ile); (d) ayrı HTTP rapor ucu.
+- *Restart kapsamı:* (a) `AcceptsRestartCommand` hiç bildirilmez; (b) yalnız ajanın kendi Collector alt sürecini
+  yeniden başlatır; (c) ajan servisinin kendisini yeniden başlatır. Hiçbir seçenekte uygulama süreci yeniden
+  başlatılmaz (Windows belgesi K4).
 
 ### Windows ajanı için notlar
 
 - OpAMP veri modelini kendi belgende tanımlama. S1-S6'ya atıf ver; çelişki görürsen kendi açık sorun olarak yaz.
 - `coremetry.agent.kind=windows-agent`, `host.id` (MachineGuid), `deployment.environment.name` ve kurulu her paket
   için `coremetry.package.<ad>.version` göndermek zorunlu. `coremetry.fleet` önerilir.
-- Supervisor'ın Windows servisi olarak çalışması kodda doğrulandı (X8, `svc.Run`). Ancak bileşen alpha'dır ve
-  servis kurulumu ya da MSI resmî olarak sunulmuyor (doğrulanmadı). Kurulum betiği ajan belgesinin konusu.
+- Windows ajanı opampsupervisor kullanmaz; kendi Go supervisor'ı ve opamp-go istemcisiyle **Coremetry ajanı**
+  sınıfındadır (§S3, §S4 "Coremetry ajanı", §S7). Supervisor sınıfının kuralları (dosya sırası, `zz-guard.yaml`,
+  `automatic_config_rollback`) ona uygulanmaz.
 - `AcceptsPackages` Faz 3'e kadar yok (X6, X9). .NET ve Java ajan güncellemesi ajan belgesindeki yerel
   güncelleyicinin işi. Sunucu yalnız sapmayı gösterir.
 - Taşıma `wss://<opamp-uç>/v1/opamp`; WS kesilirse `http` ve 30 sn. Token `Authorization: Bearer cma_…`,
-  supervisor yapılandırmasında env referansıyla verilir, düz metin olarak yazılmaz.
+  ajanın yerel yapılandırmasında env ya da dosya referansıyla verilir, düz metin olarak yazılmaz.
 
 ## Kapsam dışı
 
@@ -276,7 +319,7 @@ gönderilmez (supervisor boş map gelince Collector'ı durdurur, specification/R
 | 1b | `opamp` rolü + `:4320` dinleyici + opamp-go `Attach`; pub/sub, pod kirası, süpürücü lider | 1a | Yerel yığında extension'lı `otelcol-contrib` ve `opampsupervisor` bağlanıyor, envanter 10 sn içinde dolu; kopma 1 sn'de görünür; pod öldürülünce ≤ 60 sn'de çevrimdışı; iptal edilen token 1 sn'de kopuyor; opamp-go istemcisiyle 5000 sahte ajan tek pod'da: bellek, CPU ve CH satır/sn ölçülüp belgeye yazılıyor; `parseRunModeValue` testi `opamp`'ı kapsıyor | `main_test.go` rol tablosu; `TestMuxRoutePatterns` | Orta (yeni rol) |
 | 1c | Chart: `roles.opamp`, Service 4320, Route (zaman aşımı notu), PDB | 1b | `helm template` iki kipte; rollout sırasında 5000 sahte ajanın hepsi ≤ 2 dk'da geri bağlanıyor, 503 Retry-After gözleniyor | `/helm-chart-coremetry` kontrol listesi | Orta |
 | 1d | API (K9, okuma ve token) + Settings → Agents (liste, çekmece, token'lar) | 1b | `TestApiGoDoesNotGrow` yeşil; viewer okuyor, admin token oluşturup iptal ediyor ve denetim satırı düşüyor; her sekmenin ekran görüntüsü | cache key testi; `tableUnityRatchet` | Düşük |
-| 2a | Konfig katmanları + revizyonlar + yayın/geri al + push/uzlaştırma + RemoteConfigStatus geri bildirimi | 1d, soru 1 | Supervisor katmanlı konfigi uyguluyor, APPLIED ve hash eşleşiyor; bozuk YAML FAILED + hata metni UI'da; geri al bir push ile önceki hash'e dönüyor; yayın anında pod öldürülünce ajan yeniden bağlanıp konfigi alıyor; Redis kapalıyken ≤ 60 sn'de yakınsıyor | `config_hash` altın testi | Orta-yüksek (prod telemetri yolu) |
+| 2a | Konfig katmanları + revizyonlar + yayın/geri al + push/uzlaştırma + RemoteConfigStatus geri bildirimi | 1d, soru 1 | Supervisor katmanlı konfigi uyguluyor, APPLIED ve hash eşleşiyor; bozuk YAML FAILED + hata metni UI'da; geri al bir push ile önceki hash'e dönüyor; yayın anında pod öldürülünce ajan yeniden bağlanıp konfigi alıyor; Redis kapalıyken ≤ 60 sn'de yakınsıyor; Coremetry ajanı niyet katmanlarını uygulayıp effective hash bildiriyor, beyaz liste dışı niyet FAILED oluyor; host/ortam/fleet kapsamlı `instrumentation: off` 60 sn içinde ajana ulaşıyor | `config_hash` altın testi | Orta-yüksek (prod telemetri yolu) |
 | 2b | Kanarya (ilk %N), "N ajan etkilenecek" önizlemesi, prod ikinci onay (soru 6'ya göre) | 2a | Kanarya hata verince kalan dalga durdurulup olay yazılıyor | — | Orta |
 | 3 | `opamp_packages` kataloğu, istenen sürüm ve sapma; koşullu `PackagesAvailable` | 2a, soru 5 | Sapma listesi doğru; uyumsuz doğrulayıcılı ajana paket gönderilmiyor (test) | — | Orta |
 | 4 | Ajan başına kimlik bilgisi rotasyonu, restart komutu, `agent` entity tipi | 3, soru 2 | Rotasyonda kesinti yok; K4 test listesi yazılmış | K4 testleri | Orta |
@@ -307,6 +350,10 @@ Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. He
    (c) alanı.** Bekleyen: 2b.
 7. **Ölçek ve saklama.** Hedef ajan sayısı (≤ 5k / ≤ 20k / daha fazla) ve olay geçmişi saklaması (30 / 90 /
    400 gün, denetim gereği). **KARAR (operatör, 2026-12-15): ≤ 20k tasarım hedefi, 90 gün.** Bekleyen: 1c replika sayısı.
+
+**Uzlaştırma (operatör onayı, 2026-12-15):** (1) paket adlarında §S6 adları geçerli, Windows belgesi onlara
+uyar; (2) ikinci yönetilen sınıf "Coremetry ajanı" eklendi (§S3, §S4, §S7). Süreç envanteri ve restart kapsamı
+açık kaldı (§S7).
 
 ## Doğrulanmamış noktalar
 
