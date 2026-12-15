@@ -151,6 +151,10 @@ function AgentsSection({ u, setU }: { u: UrlVals; setU: (p: Partial<UrlVals>) =>
   const state: DataTableStateInput<OpampAgent> =
     list.isPending ? { kind: 'loading' }
     : list.isError ? { kind: 'error', message: `Ajan listesi okunamadı: ${humanize(list.error)}`, onRetry: () => { void list.refetch(); } }
+    // Dinleyici bu süreçte kapalıysa (all modu, COREMETRY_OPAMP_ENABLED yok) ajanı
+    // :4320'ye yönlendirmek yanıltır: kapalı olduğunu ve nasıl açılacağını söyle.
+    : data?.listener === 'off' && rows.length === 0 && !filtered
+      ? { kind: 'empty', message: 'OpAMP dinleyicisi kapalı: all modunda COREMETRY_OPAMP_ENABLED=true ayarlı değil (ya da ayrı bir opamp rolü yok). Açılana dek ajanlar bağlanamaz.' }
     : data && !data.ready ? { kind: 'empty', message: 'OpAMP tabloları henüz hazır değil (küme kipinde DDL birkaç dakika gecikebilir).' }
     : filtered ? { kind: 'no-match', onClearFilters: clear }
     : { kind: 'empty', message: 'Henüz OpAMP ile bağlanan ajan yok. Ajan, Token\'lar bölümünde üretilen cma_ token ile :4320/v1/opamp adresine bağlanır.' };

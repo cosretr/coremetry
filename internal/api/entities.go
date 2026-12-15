@@ -127,6 +127,14 @@ func (s *Server) listEntities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if isHostClusterRef(q.Get("cluster")) { // K8s dışı host'lar (entity_hosts.go)
+		limit := parseInt(q.Get("limit"), 100)
+		if limit <= 0 || limit > 500 {
+			limit = 100
+		}
+		s.listHostEntities(w, r, strings.TrimSpace(q.Get("type")), strings.TrimSpace(q.Get("q")), limit, parseAt(q.Get("at")))
+		return
+	}
 	c, ok := s.resolveCluster(strings.TrimSpace(q.Get("cluster")))
 	if !ok {
 		writeJSONError(w, http.StatusBadRequest, "cluster parametresi zorunlu (Remote Cluster id ya da adı)")
@@ -184,6 +192,8 @@ func (s *Server) getEntity(w http.ResponseWriter, r *http.Request) {
 			return s.podEntityDetail(ctx, id, ref, at)
 		case entity.TypeContainer:
 			return nil, errNotFound // v0.10.2225: container satırı yok
+		case entity.TypeHost:
+			return s.hostEntityDetail(ctx, id, ref, at) // canlı aday + kalıcı satır (entity_hosts.go)
 		}
 		cur, match, all, err := s.store.EntityLifetimesAt(ctx, id, at)
 		if err != nil {

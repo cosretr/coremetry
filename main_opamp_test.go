@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strconv"
 	"testing"
+
+	"github.com/cilcenk/coremetry/internal/api"
 )
 
 func TestWithOpAMPOptIn(t *testing.T) {
@@ -151,5 +153,32 @@ func TestOpAMPChartGraceMatchesShutdownBudgets(t *testing.T) {
 	}
 	if n, _ := strconv.Atoi(string(v[1])); n != int(opampRoleDrainSpread.Seconds()) {
 		t.Fatalf("values drainSpreadSeconds %d, kod %s", n, opampRoleDrainSpread)
+	}
+}
+
+// Settings › Agents boş durumu: all modunda opt-in yokken "dinleyici kapalı"
+// der, :4320'ye yönlendirmez; ayrık rolde bilinemez.
+func TestOpAMPListenerState(t *testing.T) {
+	cases := []struct{ mode, flag, want string }{
+		{"all", "", api.OpAMPListenerOff},
+		{"all", "true", api.OpAMPListenerOn},
+		{"opamp", "", api.OpAMPListenerOn},
+		{"api", "true", api.OpAMPListenerUnknown},
+		{"ingest", "", api.OpAMPListenerUnknown},
+	}
+	for _, c := range cases {
+		m, err := parseRunModeValue(c.mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m = withOpAMPOptIn(m, func(k string) string {
+			if k == "COREMETRY_OPAMP_ENABLED" {
+				return c.flag
+			}
+			return ""
+		})
+		if got := opampListenerState(m); got != c.want {
+			t.Errorf("mode=%q flag=%q → %q, want %q", c.mode, c.flag, got, c.want)
+		}
 	}
 }

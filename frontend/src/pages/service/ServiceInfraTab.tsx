@@ -25,7 +25,8 @@ import { useEntityEnabled, useClusters, useEntityServicePods } from '@/lib/queri
 import { mergePods } from './podsMerge';
 import { infraSentence, infraAttention, usagePhrase, ATTENTION_MAX } from './infraSummary';
 import { timeRangeToNs } from '@/lib/utils';
-import { summarizeInfraClusters, podTotals, pctOfLimit, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, type WhereRow, type ThanosState } from './infraClusters';
+import { summarizeInfraClusters, podTotals, pctOfLimit, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, infraMode, type WhereRow, type ThanosState } from './infraClusters';
+import { ServiceHostInfra, useServiceHosts } from './ServiceHostInfra';
 import type { TimeRange } from '@/lib/types';
 import { ServiceKafkaClientsPanel } from './ServiceKafkaClientsPanel'; // v0.10.552
 import { ServicePodInventory } from './ServicePodInventory';
@@ -290,6 +291,16 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
   // sayfa altındaki "Runtime → Metrics" satırıyla aynı hedefe gider; alt satır o zaman çizilmez.
   const chartsVisible = aggCpu.isError || aggMem.isError || cpuTrend.length > 0 || memTrend.length > 0;
   const resourcesShown = !metaQ.isPending && !sourcesPending && rows.length > 0 && chartsVisible;
+  // K8s dışı servis (Windows IIS / Windows servisi): örnekleri host.name ile
+  // anılır, pod'u yok. Host'lar entity modelinden (servis → host); yalnız
+  // host varsa pod tablosu, Thanos pod adı ipucu ve Kafka "Java agent"
+  // satırı yerine Host görünümü; ikisi birden varsa ikisi (infraMode, saf).
+  const svcHosts = useServiceHosts(service);
+  const mode = infraMode({
+    k8sPods: Math.max(rows.length, merged.length),
+    hosts: svcHosts.names.length,
+    podsPending: metaQ.isPending || sourcesPending || podsBlocking || podsPending || (entityEnabled && entityQ.isPending),
+  });
   const tracesFor = (c: string) => tracesPivotHref({
     window: { fromNs: from, toNs: to }, view: 'list', rootOnly: false, service, cluster: c,
   });
@@ -625,7 +636,8 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
     <PodAllColumnsContext.Provider value={allCols}>
       {/* 2026-12-14 (operatör: "beyaz alanlar çok fazla") — sekmenin dikey ritmi .infra-tab altında. */}
       <div className="infra-tab">
-      {thanosBody}
+      {mode !== 'host' && thanosBody}
+      {mode !== 'k8s' && <ServiceHostInfra service={service} range={range} hosts={svcHosts.names} />}
       {/* 2026-12-14 — alt satırlar (Runtime bağlantısı, Kafka satırı, Kaynak) tek
           aralık ritminde (.infra-foot). */}
       <div className="infra-foot">
@@ -637,10 +649,10 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           <Link to={{ search: runtimeSearch, hash: '#runtime-sec' }}>Runtime → Metrics</Link>
         </div>
       )}
-      <ServiceKafkaClientsPanel service={service} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />
+      <ServiceKafkaClientsPanel service={service} range={range} onZoom={onZoom} onZoomReset={onZoomReset} hostOnly={mode === 'host'} />
       {/* v0.10.2145 (S6) — eski başlık rozetleri (eşleşme kuralı, E / T, unmapped,
           topk kısmi, okuma hataları) sayfanın ALTINDA kapalı tek satır. */}
-      {!metaQ.isPending && !sourcesPending && (
+      {!metaQ.isPending && !sourcesPending && mode !== 'host' && (
         <InfraSourceNote entityEnabled={entityEnabled}
           match={ns && deploy ? `k8s.namespace=${ns} · ${deploy}` : `${tf('svcinfra.match.pod', lang, { p: servicePodRegex(service, deploy, workloads.map(w => w.name)) })}${effNs ? ` · ns:${effNs}` : ''}`}
           counts={src}

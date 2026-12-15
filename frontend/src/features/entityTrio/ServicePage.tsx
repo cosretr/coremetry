@@ -25,6 +25,9 @@ import { useS } from './i18n';
 import { ServiceTopologyTab } from '@/pages/service/ServiceSignalTabs';
 import { BacktraceBody } from '@/pages/ServiceBacktrace';
 import { ServiceInfraTab } from '@/pages/service/ServiceInfraTab';
+import { useServiceHosts } from '@/pages/service/ServiceHostInfra';
+import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { hostStackMode, k8sInstanceCount } from './hostStack';
 import { ServiceGitOpsTab } from '@/pages/service/ServiceGitOpsTab';
 import { ServiceHttpMetricsTab } from '@/pages/service/ServiceHttpMetricsTab';
 import { ServiceMessagingTab, } from '@/pages/service/ServiceMessagingTab';
@@ -121,13 +124,33 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   // Servisin cluster'ları: sayfanın zaten okuduğu pod listesi (entity_seen_5m, pod → cluster); ad eşleştirme yok.
   const clusters = [...new Set((pods.data?.pods ?? []).map(p => p.cluster).filter(Boolean))].sort();
   const clusterLink = (c: string) => <Link to={`/clusters?cluster=${encodeURIComponent(c)}`} className="mono">{c}</Link>;
-  const stack: StackLine[] = [
+  // K8s dışı servis (hostStack.ts): örnekleri entity host'larıysa yığın
+  // Cluster / Node / Workload / "N pod" yerine Host / OS / süreç der; k8s
+  // pod'u da varsa k8s satırları kalır (pod sayısı yalnız gerçek pod'lar) ve
+  // Host satırı eklenir.
+  const svcHosts = useServiceHosts(service);
+  const instNames = (pods.data?.pods ?? []).map(p => p.pod);
+  const stackMode = hostStackMode(instNames, svcHosts.names);
+  const hostLink = (h: string) => (
+    <EntityLink to={{ kind: 'record', rec: { type: 'host', id: `host:${h}`, name: h, clusterId: '(host)' }, opts: { range: w.range } }} className="mono">{h}</EntityLink>
+  );
+  const hostLine: StackLine = { kind: 'host', label: s('stack.host'), value: svcHosts.names.length === 0 ? s('stack.unknown')
+    : <span title={svcHosts.names.join(', ')}>{hostLink(svcHosts.names[0])}{svcHosts.names.length > 1 && <span className="trio-faint"> +{svcHosts.names.length - 1}</span>}</span> };
+  const hostStack: StackLine[] = [
+    hostLine,
+    { kind: 'os', label: s('stack.os'), value: rt?.os || s('stack.unknown') },
+    { kind: 'process', label: s('stack.process'), value: rtLabel || s('stack.unknown') },
+  ];
+  const k8sStack: StackLine[] = [
     { kind: 'cluster', label: s('stack.cluster'), value: clusters.length === 0 ? s('stack.unknown')
       : <span title={clusters.join(', ')}>{clusterLink(clusters[0])}{clusters.length > 1 && <>{' '}<span className="trio-faint">+{clusters.length - 1}</span>
         <span className="trio-faint">{' ('}{clusters.slice(1).map((c, i) => <span key={c}>{i > 0 && ', '}{clusterLink(c)}</span>)}{')'}</span></>}</span> },
     { kind: 'node', label: s('stack.node'), value: s('stack.unknown') },
     { kind: 'workload', label: s('stack.workload'), value: meta.data?.deployment ? <span className="mono">{meta.data.deployment}</span> : s('stack.unknown') },
-    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : s('stack.nPods', { n: (pods.data?.pods ?? []).length }) },
+    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : s('stack.nPods', { n: k8sInstanceCount(instNames, svcHosts.names) }) },
+  ];
+  const stack: StackLine[] = [
+    ...(stackMode === 'host' ? hostStack : stackMode === 'mixed' ? [...k8sStack, hostLine] : k8sStack),
     { kind: 'service', label: s('stack.service'), value: service, here: true },
     { kind: 'endpoint', label: s('stack.endpoint'), value: ep ? <Link to={nav.hopHref('endpoint', epScope!)} className="mono">{epLabel(epScope!)}</Link> : s('stack.nEps', { n: eps.rows.length }) },
   ];

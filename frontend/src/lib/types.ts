@@ -11245,6 +11245,7 @@ export interface HostRow {
   cpuPct: number;
   memBytes: number;
   memPct: number; // 0 when no memory limit is reported
+  memTotalBytes?: number; // host physical memory (system.memory.usage); absent = no host-level reading
   up: boolean;
   lastSeen: number; // unix ns
 }
@@ -11257,10 +11258,24 @@ export interface HostServiceRow {
 }
 
 // One minute of a host's trend; bucket = unix seconds.
+// null = no sample that minute (drawn as a gap, never 0). trendSource
+// 'system' = cpu/mem are host-level system.* and proc* the per-service
+// process sum; 'process' = cpu/mem are the process sum.
 export interface HostTrendPoint {
   bucket: number;
-  cpuPct: number;
-  memBytes: number;
+  cpuPct: number | null;
+  memBytes: number | null;
+  memPct?: number | null;
+  memTotalBytes?: number | null;
+  procCpuPct?: number | null;
+  procMemBytes?: number | null;
+}
+
+export interface HostNow {
+  cpuPct?: number;
+  memBytes?: number;
+  memPct?: number;
+  memTotalBytes?: number;
 }
 
 export interface HostDetail {
@@ -11268,6 +11283,18 @@ export interface HostDetail {
   zone?: string;
   services: HostServiceRow[];
   trend: HostTrendPoint[];
+  trendSource?: 'system' | 'process';
+  now?: HostNow;
+}
+
+// GET /api/entity/neighbours (mcptools.EntityNeighbours) — yalnız önyüzün
+// okuduğu alanlar. hosts = servisi koşturan K8s dışı host'lar (host: id'leri).
+export interface EntityNeighbours {
+  services?: string[];
+  pods?: string[];
+  pod_count?: number;
+  hosts?: string[];
+  note?: string;
 }
 
 // AnnotationItem — v0.9.394/395 annotation şeridi olay modeli
@@ -12068,7 +12095,7 @@ export interface TraceBackfillProc {
 
 // ── K8s entity katmanı (v0.10.131) — mirrors internal/api/entities.go,
 // entity_routes.go, chstore/entity_queries.go, entity/syncer.go ──────────
-export type EntityType = 'cluster' | 'node' | 'namespace' | 'workload' | 'pod' | 'container' | 'service';
+export type EntityType = 'cluster' | 'node' | 'namespace' | 'workload' | 'pod' | 'container' | 'service' | 'host';
 /** chstore.EntityRecord */
 export interface EntityRecord {
   type: EntityType;
@@ -14381,6 +14408,8 @@ export interface OpampAgentList {
   counts: Partial<Record<OpampHealth, number>>;
   capped?: boolean;
   ready: boolean;
+  /** Bu API sürecinde :4320 dinleyicisi: on / off (all modu, opt-in yok) / unknown (ayrık rol). */
+  listener?: 'on' | 'off' | 'unknown';
 }
 
 export interface OpampIssue { code: string; key: string; blocking: boolean }

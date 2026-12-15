@@ -205,11 +205,16 @@ func foldHostSysSeries(cpu, mem, util []chstore.SpanMetricSeries) []chstore.Host
 	return out
 }
 
-// hostSystemTrendMetric — çekmece trendi, yalnız süreç / JVM trendi boşsa
+// hostSystemTrendMetric — çekmece trendinin host düzeyi kolu
 // (chstore.hostSystemTrend'in seam karşılığı). Dakika adımı.
+//
+// Kuyruk düzeltmesi (fikstür bulgusu): bellek eskiden "last" ile okunuyordu
+// → last_over_time[5m] son örnekten sonra 5 dk boyunca eski değeri taşıdı,
+// CPU o dakikalarda yoktu ve 0 çizildi. Trend artık her seriyi "avg" (kova
+// içi örnek; boş kova = nokta yok) ile okur; boş alan nil → grafikte boşluk.
 func hostSystemTrendMetric(ctx context.Context, src metricSource, plan hostSysPlan, host string, from, to time.Time) ([]chstore.HostTrendPoint, error) {
 	const step = 60
-	var cpu, mem []chstore.SpanMetricSeries
+	var cpu, mem, util []chstore.SpanMetricSeries
 	var err error
 	if plan.CPU.OK() {
 		if cpu, err = src.QueryMetric(ctx, vmetrics.HostSysCPUFilter(plan.CPU, host, false, from, to, step, 0)); err != nil {
@@ -217,26 +222,49 @@ func hostSystemTrendMetric(ctx context.Context, src metricSource, plan hostSysPl
 		}
 	}
 	if plan.MemUse.OK() {
-		if mem, err = src.QueryMetric(ctx, vmetrics.HostSysMemFilter(plan.MemUse, host, true, from, to, step, 0)); err != nil {
+		if mem, err = src.QueryMetric(ctx, hostSysTrendMemFilter(plan.MemUse, host, from, to, step)); err != nil {
 			return nil, err
 		}
 	}
-	return foldHostSysTrend(cpu, mem), nil
+	if plan.MemUtil.OK() {
+		if util, err = src.QueryMetric(ctx, hostSysTrendUtilFilter(plan.MemUtil, host, from, to, step)); err != nil {
+			return nil, err
+		}
+	}
+	return foldHostSysTrend(cpu, mem, util), nil
 }
 
-// foldHostSysTrend — SAF: tek serilik cpu (ort. idle) ve mem (used)
-// sorguları → dakika noktaları, artan sırada.
-func foldHostSysTrend(cpu, mem []chstore.SpanMetricSeries) []chstore.HostTrendPoint {
-	type acc struct {
-		cpuN, memN uint64
-		idle, used float64
-	}
-	by := map[int64]*acc{}
-	get := func(ns int64) *acc {
+// hostSysTrendMemFilter — SAF: tek host, durum başına seri (toplam bellek
+// için), kova içi ortalama (taşıma yok).
+func hostSysTrendMemFilter(l vmetrics.HostSysLabels, host string, from, to time.Time, step int) chstore.MetricQueryFilter {
+	f := vmetrics.HostSysMemFilter(l, host, false, from, to, step, 0)
+	f.Aggregation = "avg"
+	f.GroupBy = []string{l.State}
+	return f
+}
+
+// hostSysTrendUtilFilter — SAF: tek host system.memory.utilization{used}.
+func hostSysTrendUtilFilter(l vmetrics.HostSysLabels, host string, from, to time.Time, step int) chstore.MetricQueryFilter {
+	f := vmetrics.HostSysUtilFilter(l, from, to, step, 0)
+	f.Aggregation = "avg"
+	f.GroupBy = nil
+	f.Filters = append(f.Filters, chstore.FilterExpr{Key: l.Host, Op: "=", Values: []string{host}})
+	return f
+}
+
+// foldHostSysTrend — SAF: tek serilik cpu (ort. idle), durum başına mem
+// (GroupKey [durum]) ve tek serilik util → dakika noktaları, artan sırada.
+// Bir alan o dakikada örneksizse nil kalır (0 değil). Son güvence:
+// CPU'nun son örneğinden SONRAKİ kuyrukta, bir önceki dakikanın AYNI
+// bellek değerini taşıyan nokta taşımadır (kaynak bir lookback ile
+// doldurmuştur) → bellek alanları boşaltılır.
+func foldHostSysTrend(cpu, mem, util []chstore.SpanMetricSeries) []chstore.HostTrendPoint {
+	by := map[int64]*chstore.SystemTrendMinute{}
+	get := func(ns int64) *chstore.SystemTrendMinute {
 		m := ns / int64(time.Minute)
 		a := by[m]
 		if a == nil {
-			a = &acc{}
+			a = &chstore.SystemTrendMinute{Bucket: time.Unix(m*60, 0)}
 			by[m] = a
 		}
 		return a
@@ -244,13 +272,29 @@ func foldHostSysTrend(cpu, mem []chstore.SpanMetricSeries) []chstore.HostTrendPo
 	for _, ser := range cpu {
 		for _, p := range ser.Points {
 			a := get(p.Time)
-			a.idle, a.cpuN = p.Value, a.cpuN+1
+			a.Idle, a.CPUN = p.Value, a.CPUN+1
 		}
 	}
 	for _, ser := range mem {
+		st := groupKeyAt(ser, 0)
+		inTotal := false
+		for _, s := range vmetrics.HostSysMemStates {
+			inTotal = inTotal || st == s
+		}
 		for _, p := range ser.Points {
 			a := get(p.Time)
-			a.used, a.memN = p.Value, a.memN+1
+			if st == "used" {
+				a.Used, a.MemN = p.Value, a.MemN+1
+			}
+			if inTotal {
+				a.MemSum += p.Value
+			}
+		}
+	}
+	for _, ser := range util {
+		for _, p := range ser.Points {
+			a := get(p.Time)
+			a.Util, a.UtilN = p.Value, a.UtilN+1
 		}
 	}
 	mins := make([]int64, 0, len(by))
@@ -259,9 +303,34 @@ func foldHostSysTrend(cpu, mem []chstore.SpanMetricSeries) []chstore.HostTrendPo
 	}
 	sort.Slice(mins, func(i, j int) bool { return mins[i] < mins[j] })
 	out := make([]chstore.HostTrendPoint, 0, len(mins))
+	lastCPU := -1
 	for _, m := range mins {
-		a := by[m]
-		out = append(out, chstore.SystemTrendPoint(time.Unix(m*60, 0), a.cpuN, a.idle, a.memN, a.used))
+		p, ok := chstore.SystemTrendPoint(*by[m])
+		if !ok {
+			continue
+		}
+		if p.CPUPct != nil {
+			lastCPU = len(out)
+		}
+		out = append(out, p)
+	}
+	if lastCPU >= 0 {
+		prev := out[lastCPU].MemBytes
+		for i := lastCPU + 1; i < len(out); i++ {
+			cur := out[i].MemBytes
+			if cur != nil && prev != nil && *cur == *prev {
+				out[i].MemBytes, out[i].MemPct, out[i].MemTotalBytes = nil, nil, nil
+			}
+			prev = cur
+		}
+		// Boşalan kuyruk noktaları hiçbir şey taşımıyorsa düşer.
+		kept := out[:0]
+		for _, p := range out {
+			if p.CPUPct != nil || p.MemBytes != nil || p.MemPct != nil {
+				kept = append(kept, p)
+			}
+		}
+		out = kept
 	}
 	return out
 }

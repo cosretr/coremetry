@@ -34,6 +34,13 @@ export function entityHref(rec: EntityLinkRecord, opts: EntityHrefOpts = {}): st
     if (range) q.set('range', range);
     return `/clusters?${q.toString()}`;
   }
+  if (rec.type === 'host') {
+    // K8s dışı host → /hosts çekmecesi (host'un CPU / bellek trendi ve
+    // servisleri orada; /entity sayfası host için yalnız kimlik gösterirdi).
+    q.set('host', rec.name);
+    if (range) q.set('range', range);
+    return `/hosts?${q.toString()}`;
+  }
   q.set('id', rec.id);
   if (opts.at) q.set('at', String(opts.at));
   if (range) q.set('range', range);

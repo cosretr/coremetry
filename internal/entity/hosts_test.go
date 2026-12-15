@@ -204,3 +204,17 @@ func TestResolverHostNeighbours(t *testing.T) {
 		t.Fatalf("geçmiş servis host'ları: %v", hosts)
 	}
 }
+
+func TestFilterLiveHosts(t *testing.T) {
+	hs := []LiveHost{{Name: "win-app-02"}, {Name: "LIN-db-01"}, {Name: "win-app-01"}}
+	got := FilterLiveHosts(hs, "WIN", 0)
+	if len(got) != 2 || got[0].Name != "win-app-01" || got[1].Name != "win-app-02" {
+		t.Fatalf("search: %+v", got)
+	}
+	if got := FilterLiveHosts(hs, "", 1); len(got) != 1 || got[0].Name != "LIN-db-01" {
+		t.Fatalf("limit/order: %+v", got)
+	}
+	if got := FilterLiveHosts(nil, "x", 5); got == nil || len(got) != 0 {
+		t.Fatalf("empty: %#v", got)
+	}
+}

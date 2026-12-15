@@ -35,13 +35,17 @@ const CorePanelMulti = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
 // ── ikonlar (mockup ICO; currentColor, tema-canlı) ──
-const ICO: Record<Kind | 'node' | 'workload' | 'cluster', string> = {
+const ICO: Record<Kind | 'node' | 'workload' | 'cluster' | 'host' | 'os' | 'process', string> = {
   service: 'M8 1.5l5.5 3.2v6.6L8 14.5l-5.5-3.2V4.7z M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
   endpoint: 'M2 5h9M8 2l3 3-3 3M14 11H5M8 8l-3 3 3 3',
   pod: 'M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7zM2.5 4.5L8 7.5l5.5-3M8 7.5v7',
   node: 'M2 2.5h12v4.5H2zM2 9h12v4.5H2z',
   cluster: 'M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z',
   workload: 'M8 2l6 3-6 3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3',
+  // K8s dışı servis yığını (hostStack.ts): host · işletim sistemi · süreç.
+  host: 'M2 3h12v7H2zM5 13h6M8 10v3',
+  os: 'M3 3h10v10H3zM3 6h10',
+  process: 'M3 4l4 4-4 4M8 12h5',
 };
 export function KindIcon({ kind }: { kind: keyof typeof ICO }) {
   return <svg className="trio-ic" viewBox="0 0 16 16" aria-hidden="true"><path d={ICO[kind]} /></svg>;
@@ -92,7 +96,7 @@ function Crumbs({ nav, name }: { nav: TrioNav; name: string }) {
 
 // ── başlık ──
 export interface Kpi { label: string; value: ReactNode; tone?: 'err' | 'warn' }
-export interface StackLine { kind: 'cluster' | 'node' | 'workload' | Kind; label: string; value: ReactNode; here?: boolean }
+export interface StackLine { kind: 'cluster' | 'node' | 'workload' | 'host' | 'os' | 'process' | Kind; label: string; value: ReactNode; here?: boolean }
 export interface HeadInfo {
   name: string;
   kpis: Kpi[];

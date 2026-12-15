@@ -10,6 +10,14 @@ import (
 	"testing"
 )
 
+// v returns a nil-safe value for assertions (nil → NaN, never equal).
+func v(p *float64) float64 {
+	if p == nil {
+		return math.NaN()
+	}
+	return *p
+}
+
 func TestSumHostTrend(t *testing.T) {
 	s := func(svc string, min int64, cpu float64, hasCPU bool, mem float64, hasMem bool) HostTrendSample {
 		return HostTrendSample{Service: svc, Minute: min, CPU: cpu, HasCPU: hasCPU, Mem: mem, HasMem: hasMem}
@@ -30,8 +38,8 @@ func TestSumHostTrend(t *testing.T) {
 		if len(out) != 1 {
 			t.Fatalf("want 1 point, got %d", len(out))
 		}
-		if math.Abs(out[0].CPUPct-40) > 1e-9 || out[0].MemBytes != 4000 {
-			t.Fatalf("want cpu=40 mem=4000, got cpu=%v mem=%v", out[0].CPUPct, out[0].MemBytes)
+		if math.Abs(v(out[0].CPUPct)-40) > 1e-9 || v(out[0].MemBytes) != 4000 {
+			t.Fatalf("want cpu=40 mem=4000, got cpu=%v mem=%v", v(out[0].CPUPct), v(out[0].MemBytes))
 		}
 		if out[0].Bucket != 100*60 {
 			t.Fatalf("bucket unix-seconds, got %d", out[0].Bucket)
@@ -52,8 +60,8 @@ func TestSumHostTrend(t *testing.T) {
 			t.Fatalf("want 3 points, got %d", len(out))
 		}
 		mid := out[1]
-		if math.Abs(mid.CPUPct-40) > 1e-9 || mid.MemBytes != 4000 {
-			t.Fatalf("gap minute must carry b forward: cpu=%v mem=%v", mid.CPUPct, mid.MemBytes)
+		if math.Abs(v(mid.CPUPct)-40) > 1e-9 || v(mid.MemBytes) != 4000 {
+			t.Fatalf("gap minute must carry b forward: cpu=%v mem=%v", v(mid.CPUPct), v(mid.MemBytes))
 		}
 	})
 
@@ -70,20 +78,20 @@ func TestSumHostTrend(t *testing.T) {
 		if len(out) != 7 {
 			t.Fatalf("want 7 points, got %d", len(out))
 		}
-		if math.Abs(out[3].CPUPct-40) > 1e-9 { // dk 103 = son taşıma
-			t.Fatalf("minute 103 should still carry b: %v", out[3].CPUPct)
+		if math.Abs(v(out[3].CPUPct)-40) > 1e-9 { // dk 103 = son taşıma
+			t.Fatalf("minute 103 should still carry b: %v", v(out[3].CPUPct))
 		}
-		if math.Abs(out[4].CPUPct-10) > 1e-9 { // dk 104 = b düştü
-			t.Fatalf("minute 104 should drop b: %v", out[4].CPUPct)
+		if math.Abs(v(out[4].CPUPct)-10) > 1e-9 { // dk 104 = b düştü
+			t.Fatalf("minute 104 should drop b: %v", v(out[4].CPUPct))
 		}
 	})
 
-	t.Run("cpu'suz mem örneği: mem toplanır, cpu 0 sayılmaz", func(t *testing.T) {
+	t.Run("cpu'suz mem örneği: mem toplanır, cpu nil (boşluk), 0 değil", func(t *testing.T) {
 		// avgIf no-match nan üretir; HasCPU=false + nan CPU asla toplama girmez.
 		out := SumHostTrend([]HostTrendSample{
 			s("a", 100, math.NaN(), false, 2000, true),
 		})
-		if len(out) != 1 || out[0].CPUPct != 0 || out[0].MemBytes != 2000 {
+		if len(out) != 1 || out[0].CPUPct != nil || v(out[0].MemBytes) != 2000 {
 			t.Fatalf("got %#v", out)
 		}
 	})

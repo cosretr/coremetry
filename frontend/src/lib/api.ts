@@ -2084,6 +2084,9 @@ export const api = {
   hosts: (fromNs: number, toNs: number) =>
     get<import('./types').HostRow[] | null>(
       `/api/hosts?from=${fromNs}&to=${toNs}`),
+  // Entity neighbours (entity modeli) — servis → host'lar, host → servisler.
+  entityNeighbours: (id: string) =>
+    get<import('./types').EntityNeighbours>(`/api/entity/neighbours?id=${encodeURIComponent(id)}`),
   // Host drawer — per-service breakdown + per-minute CPU/mem trend.
   hostDetail: (host: string, fromNs: number, toNs: number) =>
     get<import('./types').HostDetail | null>(

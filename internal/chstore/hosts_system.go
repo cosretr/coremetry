@@ -142,6 +142,7 @@ func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time, limit
 			case s.MemTotal > 0:
 				h.MemPct = clampPct(s.MemUsed / s.MemTotal * 100)
 			}
+			h.MemTotalBytes = hostMemTotal(s.MemUsed, s.MemTotal, s.HasMemUtil, s.MemUtil)
 		}
 		if ns := s.LastSeen.UnixNano(); ns > h.LastSeen {
 			h.LastSeen = ns
@@ -160,21 +161,38 @@ func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time, limit
 	return rows
 }
 
-// hostSystemTrendSQL — drawer trendi, yalnız host'un süreç / JVM trendi
-// boşsa (yalnız hostmetrics basan host). host_name süzgeci → pencerenin
-// küçük bir dilimi.
+// hostMemTotal — SAF: physical memory. The state sum when the host
+// reports more than "used"; otherwise used / utilisation; else 0.
+func hostMemTotal(used, stateSum float64, hasUtil bool, util float64) float64 {
+	if stateSum > used && stateSum > 0 {
+		return stateSum
+	}
+	if hasUtil && util > 0 && used > 0 {
+		return used / util
+	}
+	return 0
+}
+
+// hostSystemTrendSQL — çekmece trendinin host düzeyi kolu. Süreç trendi
+// olsa da okunur (MergeHostTrend: system.* varsa ana seri odur). host_name
+// süzgeci → pencerenin küçük bir dilimi. mem_sum = dakikadaki tüm durum
+// örneklerinin toplamı; mem_n'e bölününce (dakikada birden çok örnek)
+// toplam belleğe iner.
 var hostSystemTrendSQL = `
 		SELECT toStartOfMinute(time) AS b,
 		       countIf(metric = '` + HostSysCPUUtil + `' AND st = 'idle') AS cpu_n,
 		       avgIf(value, metric = '` + HostSysCPUUtil + `' AND st = 'idle') AS cpu_idle,
 		       countIf(metric = '` + HostSysMemUse + `' AND st = 'used') AS mem_n,
-		       argMaxIf(value, time, metric = '` + HostSysMemUse + `' AND st = 'used') AS mem_used
+		       argMaxIf(value, time, metric = '` + HostSysMemUse + `' AND st = 'used') AS mem_used,
+		       sumIf(value, metric = '` + HostSysMemUse + `' AND st IN ('used', 'free', 'buffered', 'cached')) AS mem_sum,
+		       countIf(metric = '` + HostSysMemUtil + `' AND st = 'used') AS util_n,
+		       avgIf(value, metric = '` + HostSysMemUtil + `' AND st = 'used') AS mem_util
 		FROM (
 		  SELECT time, metric, value, ` + sysStateExpr + ` AS st
 		  FROM metric_points
 		  WHERE host_name = ?
 		    AND time >= ? AND time <= ?
-		    AND metric IN ('` + HostSysCPUUtil + `', '` + HostSysMemUse + `')
+		    AND metric IN (` + inList(HostSystemSources) + `)
 		)
 		GROUP BY b
 		ORDER BY b ASC
@@ -189,28 +207,53 @@ func (s *Store) hostSystemTrend(ctx context.Context, host string, from, to time.
 	defer rows.Close()
 	out := []HostTrendPoint{}
 	for rows.Next() {
-		var (
-			b          time.Time
-			cpuN, memN uint64
-			idle, used float64
-		)
-		if err := rows.Scan(&b, &cpuN, &idle, &memN, &used); err != nil {
+		var m SystemTrendMinute
+		if err := rows.Scan(&m.Bucket, &m.CPUN, &m.Idle, &m.MemN, &m.Used, &m.MemSum, &m.UtilN, &m.Util); err != nil {
 			return nil, err
 		}
-		out = append(out, SystemTrendPoint(b, cpuN, idle, memN, used))
+		if p, ok := SystemTrendPoint(m); ok {
+			out = append(out, p)
+		}
 	}
 	return out, rows.Err()
 }
 
-// SystemTrendPoint — SAF: one minute of the system trend. A minute with
-// no idle sample reports CPU 0 rather than avgIf's nan.
-func SystemTrendPoint(b time.Time, cpuN uint64, idle float64, memN uint64, used float64) HostTrendPoint {
-	p := HostTrendPoint{Bucket: b.Unix()}
-	if cpuN > 0 {
-		p.CPUPct = clampPct((1 - idle) * 100)
+// SystemTrendMinute — one minute of host-level readings (CH row or the
+// VM fold). MemSum is the sum of every memory-state sample in the
+// minute (MemN "used" samples → MemSum / MemN = total).
+type SystemTrendMinute struct {
+	Bucket time.Time
+	CPUN   uint64
+	Idle   float64
+	MemN   uint64
+	Used   float64
+	MemSum float64
+	UtilN  uint64
+	Util   float64
+}
+
+// SystemTrendPoint — SAF: one minute of the system trend. A field with
+// no sample that minute stays nil (gap) — never 0 (the VM tail bug drew
+// CPU 0 after the last sample) and never avgIf's nan. ok=false when the
+// minute carries nothing at all.
+func SystemTrendPoint(m SystemTrendMinute) (HostTrendPoint, bool) {
+	p := HostTrendPoint{Bucket: m.Bucket.Unix()}
+	if m.CPUN > 0 && !isNaN(m.Idle) {
+		p.CPUPct = f64p(clampPct((1 - m.Idle) * 100))
 	}
-	if memN > 0 {
-		p.MemBytes = used
+	var total float64
+	if m.MemN > 0 {
+		p.MemBytes = f64p(m.Used)
+		total = hostMemTotal(m.Used, m.MemSum/float64(m.MemN), m.UtilN > 0 && !isNaN(m.Util), m.Util)
+		if total > 0 {
+			p.MemTotalBytes = f64p(total)
+		}
 	}
-	return p
+	switch {
+	case m.UtilN > 0 && !isNaN(m.Util):
+		p.MemPct = f64p(clampPct(m.Util * 100))
+	case total > 0:
+		p.MemPct = f64p(clampPct(m.Used / total * 100))
+	}
+	return p, p.CPUPct != nil || p.MemBytes != nil || p.MemPct != nil
 }

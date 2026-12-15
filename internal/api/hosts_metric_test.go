@@ -168,10 +168,10 @@ func TestBuildHostDetailMetricFiltersHostAndShiftsVMMinutes(t *testing.T) {
 		t.Fatalf("trend points = %d, want 2: %+v", len(d.Trend), d.Trend)
 	}
 	wantFirst := to.Add(-10 * time.Minute).Unix() // kova başlangıcı olduğu gibi
-	if d.Trend[0].Bucket != wantFirst || d.Trend[0].CPUPct != 40 || d.Trend[0].MemBytes != 100 {
+	if d.Trend[0].Bucket != wantFirst || fp(d.Trend[0].CPUPct) != 40 || fp(d.Trend[0].MemBytes) != 100 {
 		t.Fatalf("trend[0] = %+v, want bucket %d cpu 40 mem 100", d.Trend[0], wantFirst)
 	}
-	if d.Trend[1].CPUPct != 20 || d.Trend[1].MemBytes != 120 {
+	if fp(d.Trend[1].CPUPct) != 20 || fp(d.Trend[1].MemBytes) != 120 || d.TrendSource != chstore.HostTrendProcess {
 		t.Fatalf("trend[1] = %+v", d.Trend[1])
 	}
 }

@@ -1913,6 +1913,7 @@ func main() {
 	// sohbetle aynı kurucu, aynı okuyucular.
 	// Dilim 1b — OpAMP sunucusu (:4320, main_opamp.go); opamp rolünde her zaman,
 	// all modunda yalnız COREMETRY_OPAMP_ENABLED=true ile (operatör 2026-12-15).
+	srv.SetOpAMPListener(opampListenerState(mode)) // Settings › Agents boş durumu
 	var opampRun *opampRunner
 	if mode.opamp {
 		opampRun = startOpAMP(ctx, mode, cfg.Listen.OpAMP, store, cacheImpl, lockImpl)

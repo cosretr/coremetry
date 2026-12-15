@@ -17,7 +17,7 @@ export function SheetSection({ title, children }: { title: string; children: Rea
 /** Etiket + Sparkline satırı; `onClick` verilirse çağıran tıkla-büyüt davranışı ekler. */
 export function SheetTrendRow({ label, values, color, onClick }: {
   label: string;
-  values: number[];
+  values: (number | null)[]; // null = gap (no sample), never drawn as 0
   color: string;
   onClick?: () => void;
 }) {

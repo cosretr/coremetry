@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { podTotals, summarizeInfraClusters, pctOfLimit, clusterStatus, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus } from './infraClusters';
+import { podTotals, summarizeInfraClusters, pctOfLimit, clusterStatus, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, infraMode, hostNamesFromIds, hostInfraRows } from './infraClusters';
 import type { ClusterPodRow } from '@/lib/types';
 
 // v0.10.718 — Infrastructure dilim 1: cluster tablosu + KPI toplamları saf
@@ -137,5 +137,32 @@ describe('whereRows / whereNote / whereStatus', () => {
     expect(whereStatus(thanos[0])).toEqual({ text: 'hepsi çalışıyor · 2 restart', tone: 'gray' });
     expect(whereStatus(thanos[1])).toEqual({ text: 'hepsi çalışıyor', tone: 'gray' });
     expect(whereStatus({ ...thanos[1], stale: true })).toEqual({ text: 'hepsi çalışıyor · son okuma başarısız', tone: 'warn' });
+  });
+});
+
+describe('K8s dışı servis — Host görünümü', () => {
+  it('infraMode: yalnız host → host (tarama bitince); ikisi → mixed; host yok → k8s', () => {
+    expect(infraMode({ k8sPods: 0, hosts: 1, podsPending: false })).toBe('host');
+    expect(infraMode({ k8sPods: 0, hosts: 1, podsPending: true })).toBe('k8s');
+    expect(infraMode({ k8sPods: 2, hosts: 1, podsPending: false })).toBe('mixed');
+    expect(infraMode({ k8sPods: 2, hosts: 0, podsPending: false })).toBe('k8s');
+    expect(infraMode({ k8sPods: 0, hosts: 0, podsPending: false })).toBe('k8s');
+  });
+  it('hostNamesFromIds: yalnız host: id, tekil, sıralı', () => {
+    expect(hostNamesFromIds(['host:win-b', 'pod:c/ns/p', 'host:win-a', 'host:win-b', 'host:'])).toEqual(['win-a', 'win-b']);
+    expect(hostNamesFromIds(undefined)).toEqual([]);
+  });
+  it('hostInfraRows: system.* değerleri + servisin süreç satırı; eksik alan null', () => {
+    const rows = hostInfraRows('orders-api', ['win-a', 'win-b', 'win-c'], [
+      { trendSource: 'system', now: { cpuPct: 53, memPct: 61, memBytes: 9e9, memTotalBytes: 16e9 },
+        services: [{ service: 'orders-api', cpuPct: 0, memBytes: 3e8 }, { service: 'other', cpuPct: 5, memBytes: 1 }] },
+      { trendSource: 'process', services: [{ service: 'orders-api', cpuPct: 4, memBytes: 2e8 }] },
+      undefined,
+    ], { os: 'windows', runtime: '.NET 8.0' });
+    expect(rows[0]).toEqual({ host: 'win-a', os: 'windows', runtime: '.NET 8.0', cpuPct: 53, memPct: 61, memBytes: 9e9,
+      memTotalBytes: 16e9, procCpuPct: null, procMemBytes: 3e8, pending: false });
+    // system.* yok → host düzeyi değer yok (süreç toplamı host CPU'su diye gösterilmez).
+    expect(rows[1]).toMatchObject({ cpuPct: null, memPct: null, procCpuPct: 4, procMemBytes: 2e8, pending: false });
+    expect(rows[2]).toMatchObject({ host: 'win-c', cpuPct: null, procMemBytes: null, pending: true });
   });
 });

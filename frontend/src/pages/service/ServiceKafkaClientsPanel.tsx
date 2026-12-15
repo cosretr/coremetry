@@ -15,7 +15,7 @@ import { MetricArea } from '@/pages/clusters/MetricArea';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { fmtNum, timeRangeToNs } from '@/lib/utils';
 import { useServiceKafkaClients } from '@/lib/queries/messaging';
-import { kafkaDegrade } from '@/features/dependencies/kafkaClients';
+import { kafkaDegrade, kafkaPanelLine } from '@/features/dependencies/kafkaClients';
 import { t, tf, useLang } from '@/lib/i18n';
 import { kafkaStrip, kafkaStripEmpty, kafkaToNamedSeries } from './serviceKafkaClients';
 import type { TimeRange } from '@/lib/types';
@@ -24,8 +24,10 @@ const fmtOr = (v: number | null, f: (n: number) => string = n => fmtNum(n)) => (
 const fmtMs = (n: number) => `${fmtNum(Math.round(n * 10) / 10)} ms`;
 const KAFKA_PRIMARY_TILES = 4; // v0.10.719
 
-export function ServiceKafkaClientsPanel({ service, range, onZoom, onZoomReset }: {
+export function ServiceKafkaClientsPanel({ service, range, onZoom, onZoomReset, hostOnly = false }: {
   service: string; range: TimeRange;
+  /** K8s dışı servis: "metrik yok / Java agent" satırı çizilmez (kafkaPanelLine). */
+  hostOnly?: boolean;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
 }) {
@@ -41,6 +43,7 @@ export function ServiceKafkaClientsPanel({ service, range, onZoom, onZoomReset }
   const data = q.isError ? null : (q.data ?? null);
   const degrade = kafkaDegrade(data, lang);
   if (degrade || !data) {
+    if (!kafkaPanelLine(data, hostOnly)) return null;
     return <div className="kc-line" title={data?.note}>◌ {degrade}</div>;
   }
   const strip = kafkaStrip(data.blocks);

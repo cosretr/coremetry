@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kafkaBlockItems, kafkaChartItems, kafkaDegrade, kafkaLastRows, kafkaLastValue, kafkaPanelUnit, kafkaScopeNoteTR, kafkaSeriesLabel, KAFKA_SERIES_CAP, kafkaShortLabels } from './kafkaClients';
+import { kafkaBlockItems, kafkaChartItems, kafkaDegrade, kafkaPanelLine, kafkaLastRows, kafkaLastValue, kafkaPanelUnit, kafkaScopeNoteTR, kafkaSeriesLabel, KAFKA_SERIES_CAP, kafkaShortLabels } from './kafkaClients';
 import type { KafkaMetricBlock, MessagingClients } from '@/lib/types';
 
 // v0.10.551 — çekmece "Kafka istemcileri" saf çekirdeği.
@@ -110,5 +110,15 @@ describe('kafkaShortLabels', () => {
     } as KafkaMetricBlock;
     expect(kafkaBlockItems(block).items.map(i => i.name)).toEqual(['c-21c6f42c…-7', 'c-3b3399b9…-7']);
     expect(kafkaLastRows({ x: block }, ['x'])[0].key).toContain('shop-consumer · c-');
+  });
+});
+
+describe('kafkaPanelLine — K8s dışı servis', () => {
+  it('host-only serviste "metrik yok / Java agent" satırı çizilmez; okuma hatası çizilir', () => {
+    expect(kafkaPanelLine({ available: false }, true)).toBe(false);
+    expect(kafkaPanelLine({ available: false }, false)).toBe(true);
+    expect(kafkaPanelLine(null, true)).toBe(true);
+    expect(kafkaPanelLine({ available: true }, true)).toBe(false);
+    expect(kafkaPanelLine(undefined, false)).toBe(false);
   });
 });

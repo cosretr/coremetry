@@ -32,6 +32,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/auth"
@@ -109,7 +110,38 @@ func parseOpampListParams(r *http.Request) opampListParams {
 func opampAgentsKey(p opampListParams) string {
 	f := p.Filter
 	return "opamp:agents:" + fnvStr(f.Env, f.Kind, f.Connected, f.Search, fmt.Sprint(f.IncludeForgotten),
-		p.Health, fmt.Sprint(p.Offset), fmt.Sprint(p.Limit))
+		p.Health, fmt.Sprint(p.Offset), fmt.Sprint(p.Limit), opampListener())
+}
+
+// OpAMP dinleyici durumu (ajan listesi yanıtının "listener" alanı). Fikstür
+// bulgusu: all modunda COREMETRY_OPAMP_ENABLED yokken dinleyici hiç açılmaz
+// (main_opamp.go withOpAMPOptIn) ama Settings › Agents boş durumu ajanları
+// :4320'ye yönlendiriyordu.
+const (
+	OpAMPListenerOn  = "on"  // bu süreç :4320'yi dinliyor (opamp rolü ya da all + opt-in)
+	OpAMPListenerOff = "off" // all modunda opt-in yok: dinleyici kapalı
+	// OpAMPListenerUnknown — dinleyici başka bir rolde olabilir (ayrık
+	// kurulum: api pod'u opamp pod'unu göremez); ayarlanmamış da budur.
+	OpAMPListenerUnknown = "unknown"
+)
+
+var opampListenerState atomic.Pointer[string]
+
+// SetOpAMPListener — main.go: süreç modundan dinleyici durumu (bir kez).
+func (s *Server) SetOpAMPListener(state string) {
+	switch state {
+	case OpAMPListenerOn, OpAMPListenerOff, OpAMPListenerUnknown:
+	default:
+		state = OpAMPListenerUnknown
+	}
+	opampListenerState.Store(&state)
+}
+
+func opampListener() string {
+	if p := opampListenerState.Load(); p != nil {
+		return *p
+	}
+	return OpAMPListenerUnknown
 }
 
 // opampAgentHealth — satır → S5 durumu.
@@ -216,7 +248,7 @@ func (s *Server) listOpampAgents(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		if !ready {
-			return map[string]any{"items": []opampAgentItem{}, "total": 0, "counts": map[string]int{}, "ready": false}, nil
+			return map[string]any{"items": []opampAgentItem{}, "total": 0, "counts": map[string]int{}, "ready": false, "listener": opampListener()}, nil
 		}
 		rows, capped, err := s.store.ListOpampAgents(ctx, p.Filter)
 		if err != nil {
@@ -238,7 +270,7 @@ func (s *Server) listOpampAgents(w http.ResponseWriter, r *http.Request) {
 				page[i].IssueCount = len(opamp.StoredIssues(fr.InstanceUID, fr.DescriptionJSON))
 			}
 		}
-		return map[string]any{"items": page, "total": total, "counts": counts, "capped": capped, "ready": true}, nil
+		return map[string]any{"items": page, "total": total, "counts": counts, "capped": capped, "ready": true, "listener": opampListener()}, nil
 	})
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/entity/wlkind"
@@ -401,6 +402,44 @@ func (r *Resolver) ServiceHosts(ctx context.Context, service string, at time.Tim
 	}
 	sort.Strings(out)
 	return out, err
+}
+
+// LiveHost — "şimdi" sorusunda host'un canlı kaydı (HostClusterID blob'u;
+// kanıtlanmamış aday dahil). ok=false: canlı dizin yok, geçmiş an ya da ad
+// blob'da yok. Entity API'nin (api/entity_hosts.go) salt-okunur kolu.
+func (r *Resolver) LiveHost(ctx context.Context, name string, at time.Time) (LiveHost, bool) {
+	v, ok := r.view(ctx, HostClusterID, at)
+	if !ok {
+		return LiveHost{}, false
+	}
+	return v.Host(name)
+}
+
+// LiveHosts — "şimdi" canlı host listesi (ad sırasında; search = ad alt
+// dizgesi, büyük/küçük harf duyarsız; ≤ limit). ok=false: canlı dizin yok
+// ya da geçmiş an.
+func (r *Resolver) LiveHosts(ctx context.Context, search string, limit int, at time.Time) ([]LiveHost, bool) {
+	v, ok := r.view(ctx, HostClusterID, at)
+	if !ok {
+		return nil, false
+	}
+	return FilterLiveHosts(v.Hosts, search, limit), true
+}
+
+// FilterLiveHosts — SAF: ad alt dizgesi süzgeci + ad sırası + tavan.
+func FilterLiveHosts(hosts []LiveHost, search string, limit int) []LiveHost {
+	q := strings.ToLower(strings.TrimSpace(search))
+	out := []LiveHost{}
+	for _, h := range hosts {
+		if q == "" || strings.Contains(strings.ToLower(h.Name), q) {
+			out = append(out, h)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 func capStrings(s []string, n int) []string {

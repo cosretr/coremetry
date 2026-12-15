@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/api"
 	"github.com/cilcenk/coremetry/internal/cache"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/opamp/opampsrv"
@@ -47,6 +48,19 @@ func withOpAMPOptIn(m runMode, getenv func(string) string) runMode {
 		m.opamp = err == nil && on
 	}
 	return m
+}
+
+// opampListenerState — SAF: API'nin ajan listesinde bildirdiği dinleyici
+// durumu. opamp rolü açık → on; all modunda opt-in yok → off; ayrık kurulumda
+// (api / worker … rolü, opamp başka pod'da olabilir) → unknown.
+func opampListenerState(m runMode) string {
+	switch {
+	case m.opamp:
+		return api.OpAMPListenerOn
+	case m.name == "all":
+		return api.OpAMPListenerOff
+	}
+	return api.OpAMPListenerUnknown
 }
 
 // opampRunner — :4320 dinleyicisi + sunucu. nil-safe Shutdown / Ready.

@@ -105,6 +105,18 @@ export function kafkaDegrade(r: Pick<MessagingClients, 'available'> | null | und
   return null;
 }
 
+/**
+ * kafkaPanelLine — Infra sekmesindeki tek satırlık "metrik yok" notu çizilsin
+ * mi. K8s dışı (Windows IIS / Windows servisi) serviste "OTel Java agent ile
+ * enstrümante değil" cümlesi yanıltıcı (fikstür bulgusu): orada yalnız
+ * okuma HATASI satır olarak kalır, "metrik yok" satırı çizilmez.
+ */
+export function kafkaPanelLine(r: Pick<MessagingClients, 'available'> | null | undefined, hostOnly: boolean): boolean {
+  if (r === null) return true;
+  if (!r || r.available) return false;
+  return !hostOnly;
+}
+
 // ── v0.10.575 — /messaging/topic üst grafiği (`set=chart`) ───────────────────
 
 /** Üst grafiğin İKİ bloğu. Sıra çizim sırası: gönderilen üstte, tüketilen altta. */

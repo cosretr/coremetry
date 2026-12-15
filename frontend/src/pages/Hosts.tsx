@@ -15,8 +15,11 @@ import {
 } from '@/components/ui/DataTable';
 import type { HostRow, HostDetail, HostServiceRow, TimeRange } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { useT, useLang } from '@/lib/i18n';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { KeyValue } from '@/components/coremetry/KeyValue';
+import { percent } from '@/lib/format/percent';
+import { bytes } from '@/lib/format/bytes';
 
 // v0.9.873 (tutarlılık denetimi BT12) — HostDrawer'ın servis tablosu.
 // Yoğun bir host'ta "CPU'yu kim yiyor" sorusu bugün göz taramasıyla
@@ -46,12 +49,15 @@ const HOST_COLS: ColumnDef<HostRow>[] = [
   { id: 'memBytes', label: 'Memory',    sortValue: r => r.memBytes,  numeric: true, width: 100 },
   { id: 'memPct',   label: 'Mem %',     sortValue: r => r.memPct,    numeric: true, width: 80,
     tone: r => (r.memPct > 85 ? 'err' : r.memPct > 60 ? 'warn' : 'faint') },
+  // Windows host fikstürü — host'un fiziksel belleği (system.memory.usage).
+  { id: 'memTotal', label: 'Total mem', sortValue: r => r.memTotalBytes ?? 0, numeric: true, width: 100, tone: () => 'faint' },
   { id: 'up',       label: 'Status',    sortValue: r => (r.up ? 1 : 0), numeric: true, width: 80 },
   { id: 'lastSeen', label: 'Last seen', sortValue: r => r.lastSeen,  numeric: true, width: 110, tone: () => 'faint' },
 ];
 
 export default function HostsPage() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
+  const lang = useLang();
   const [range, setRange] = useUrlRange('15m');
   // Memoized on range identity — the v0.5.184 incident shape.
   const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
@@ -146,6 +152,7 @@ export default function HostsPage() {
                     <DataTableCell dt={dt} col="cpuPct" row={r} value={r.cpuPct.toFixed(1)} />
                     <DataTableCell dt={dt} col="memBytes" row={r} value={fmtBytes(r.memBytes)} />
                     <DataTableCell dt={dt} col="memPct" row={r} value={r.memPct > 0 ? r.memPct.toFixed(0) : '—'} />
+                    <DataTableCell dt={dt} col="memTotal" row={r} value={bytes(r.memTotalBytes, lang)} />
                     <td>
                       {/* v0.10.929 (K5) — 'up' sağlıklı durum: nötr; 'stale' bir sapma → amber. */}
                       <span className={`badge ${r.up ? 'b-gray' : 'b-warn'}`}>{r.up ? 'up' : 'stale'}</span>
@@ -182,7 +189,17 @@ function HostDrawer({ host, range, onClose }: {
   const detail: HostDetail | null | undefined =
     q.isPending ? undefined : q.isError ? null : q.data;
 
+  const t = useT();
+  const lang = useLang();
   const trend = detail?.trend ?? [];
+  // Fikstür bulgusu: süreç + system.* birlikte olan host'ta detay eskiden
+  // yalnız süreç toplamını çiziyordu. 'system' → ana seri host düzeyi,
+  // süreç toplamı ayrı satır (varsa).
+  const sysTrend = detail?.trendSource === 'system';
+  const hasMemPct = trend.some(p => p.memPct != null);
+  const hasProcCpu = sysTrend && trend.some(p => p.procCpuPct != null);
+  const hasProcMem = sysTrend && trend.some(p => p.procMemBytes != null);
+  const now = detail?.now;
   const svcDt = useDataTable<HostServiceRow>({
     storageKey: 'host-drawer-services', columns: HOST_SVC_COLS,
     rows: detail?.services ?? [],
@@ -199,6 +216,17 @@ function HostDrawer({ host, range, onClose }: {
         {detail === null && <Empty icon="✗" title="Failed to load host detail" />}
         {detail && (
           <>
+            {now && (
+              <SheetSection title={t('hosts.now.title')}>
+                <KeyValue items={[
+                  { id: 'cpu', k: t('hosts.now.cpu'), v: now.cpuPct != null ? percent(now.cpuPct, lang, { from: 'pct' }) : null },
+                  { id: 'memPct', k: t('hosts.now.memPct'), v: now.memPct != null ? percent(now.memPct, lang, { from: 'pct' }) : null },
+                  { id: 'mem', k: t('hosts.now.memUsed'), v: now.memBytes != null ? bytes(now.memBytes, lang) : null },
+                  { id: 'total', k: t('hosts.now.memTotal'), v: now.memTotalBytes != null ? bytes(now.memTotalBytes, lang) : null },
+                ]} />
+              </SheetSection>
+            )}
+
             <SheetSection title="Trend (per minute)">
               {trend.length === 0 ? (
                 <div style={{ fontSize: 12, color: 'var(--text3)' }}>No samples in this window.</div>
@@ -206,6 +234,9 @@ function HostDrawer({ host, range, onClose }: {
                 <div style={{ display: 'grid', gap: 6 }}>
                   <SheetTrendRow label="CPU %" values={trend.map(p => p.cpuPct)} color="var(--warn)" />
                   <SheetTrendRow label="Memory" values={trend.map(p => p.memBytes)} color="var(--accent2)" />
+                  {hasMemPct && <SheetTrendRow label={t('hosts.trend.memPct')} values={trend.map(p => p.memPct ?? null)} color="var(--accent2)" />}
+                  {hasProcCpu && <SheetTrendRow label={t('hosts.trend.procCpu')} values={trend.map(p => p.procCpuPct ?? null)} color="var(--text3)" />}
+                  {hasProcMem && <SheetTrendRow label={t('hosts.trend.procMem')} values={trend.map(p => p.procMemBytes ?? null)} color="var(--text3)" />}
                 </div>
               )}
             </SheetSection>

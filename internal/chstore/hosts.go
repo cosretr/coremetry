@@ -16,6 +16,7 @@ package chstore
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 )
@@ -28,8 +29,11 @@ type HostRow struct {
 	CPUPct   float64  `json:"cpuPct"`
 	MemBytes float64  `json:"memBytes"`
 	MemPct   float64  `json:"memPct"` // 0 when no limit is reported
-	Up       bool     `json:"up"`
-	LastSeen int64    `json:"lastSeen"` // unix ns
+	// MemTotalBytes — host's physical memory from system.memory.usage
+	// (used + free + buffered + cached); 0 = no host-level reading.
+	MemTotalBytes float64 `json:"memTotalBytes,omitempty"`
+	Up            bool    `json:"up"`
+	LastSeen      int64   `json:"lastSeen"` // unix ns
 }
 
 // HostServiceRow is the per-service breakdown in the host drawer.
@@ -40,21 +44,46 @@ type HostServiceRow struct {
 	LastSeen int64   `json:"lastSeen"`
 }
 
-// HostTrendPoint is one minute of the host's CPU/memory trend; CPU is
-// the sum of per-service utilisation on the host (≈ pod CPU), memory
-// the sum of per-service latest RSS in that minute.
+// HostTrendPoint is one minute of the host's CPU/memory trend. When the
+// host reports host-level system.* metrics (TrendSource "system") CPU /
+// memory are the whole machine and Proc* carry the per-service process
+// sum as a separate series; otherwise (TrendSource "process") CPU is
+// the sum of per-service utilisation (≈ pod CPU) and memory the sum of
+// per-service latest RSS. nil = no sample that minute → the chart draws
+// a gap, never a 0 or a carried value.
 type HostTrendPoint struct {
-	Bucket   int64   `json:"bucket"` // unix seconds
-	CPUPct   float64 `json:"cpuPct"`
-	MemBytes float64 `json:"memBytes"`
+	Bucket        int64    `json:"bucket"` // unix seconds
+	CPUPct        *float64 `json:"cpuPct"`
+	MemBytes      *float64 `json:"memBytes"`
+	MemPct        *float64 `json:"memPct,omitempty"`
+	MemTotalBytes *float64 `json:"memTotalBytes,omitempty"`
+	ProcCPUPct    *float64 `json:"procCpuPct,omitempty"`
+	ProcMemBytes  *float64 `json:"procMemBytes,omitempty"`
+}
+
+// Trend sources (HostDetail.TrendSource).
+const (
+	HostTrendSystem  = "system"
+	HostTrendProcess = "process"
+)
+
+// HostNow — the latest non-null value of each host-level field in the
+// trend (drawer header). Only set when TrendSource is "system".
+type HostNow struct {
+	CPUPct        *float64 `json:"cpuPct,omitempty"`
+	MemBytes      *float64 `json:"memBytes,omitempty"`
+	MemPct        *float64 `json:"memPct,omitempty"`
+	MemTotalBytes *float64 `json:"memTotalBytes,omitempty"`
 }
 
 // HostDetail is the drawer payload.
 type HostDetail struct {
-	Host     string           `json:"host"`
-	Zone     string           `json:"zone,omitempty"`
-	Services []HostServiceRow `json:"services"`
-	Trend    []HostTrendPoint `json:"trend"`
+	Host        string           `json:"host"`
+	Zone        string           `json:"zone,omitempty"`
+	Services    []HostServiceRow `json:"services"`
+	Trend       []HostTrendPoint `json:"trend"`
+	TrendSource string           `json:"trendSource,omitempty"`
+	Now         *HostNow         `json:"now,omitempty"`
 }
 
 // ClampHostWindow bounds the scan the page can trigger — the
@@ -264,15 +293,16 @@ func (s *Store) GetHostDetail(ctx context.Context, host string, from, to time.Ti
 	if err := trows.Err(); err != nil {
 		return nil, err
 	}
-	d.Trend = SumHostTrend(samples)
-	if len(d.Trend) == 0 {
-		// Süreç / JVM trendi yok → host düzeyi system.* trendi (hosts_system.go).
-		st, err := s.hostSystemTrend(ctx, host, from, to)
-		if err != nil {
-			return nil, err
-		}
-		d.Trend = st
+	// Fikstür bulgusu (Windows host, süreç + system.* birlikte): eskiden
+	// system.* trendi yalnız süreç trendi BOŞSA okunuyordu → detay CPU 0 ve
+	// bellek = süreç RSS toplamı gösterirken liste %53 / %61 diyordu.
+	// Artık system.* varsa ana seri odur, süreç toplamı ayrı seri.
+	st, err := s.hostSystemTrend(ctx, host, from, to)
+	if err != nil {
+		return nil, err
 	}
+	d.Trend, d.TrendSource = MergeHostTrend(st, SumHostTrend(samples))
+	d.Now = HostNowOf(d.Trend, d.TrendSource)
 	return d, nil
 }
 
@@ -327,7 +357,7 @@ func SumHostTrend(samples []HostTrendSample) []HostTrendPoint {
 	out := make([]HostTrendPoint, 0, hi-lo+1)
 	for min := lo; min <= hi; min++ {
 		var cpu, mem float64
-		var any bool
+		var hasCPU, hasMem bool
 		for svc, series := range perSvc {
 			c := state[svc]
 			if c == nil {
@@ -344,19 +374,101 @@ func SumHostTrend(samples []HostTrendSample) []HostTrendPoint {
 			}
 			if c.hasCPU && min-c.cpuSeen <= trendCarryMinutes {
 				cpu += c.cpu
-				any = true
+				hasCPU = true
 			}
 			if c.hasMem && min-c.memSeen <= trendCarryMinutes {
 				mem += c.mem
-				any = true
+				hasMem = true
 			}
 		}
-		if !any {
+		if !hasCPU && !hasMem {
 			continue // no live series this minute — skip, don't draw 0
 		}
-		out = append(out, HostTrendPoint{Bucket: min * 60, CPUPct: cpu * 100, MemBytes: mem})
+		p := HostTrendPoint{Bucket: min * 60}
+		if hasCPU {
+			p.CPUPct = f64p(cpu * 100)
+		}
+		if hasMem {
+			p.MemBytes = f64p(mem)
+		}
+		out = append(out, p)
 	}
 	return out
 }
 
 func isNaN(f float64) bool { return f != f }
+
+func f64p(v float64) *float64 { return &v }
+
+// MergeHostTrend — SAF: host-level system.* trend + per-service process
+// trend → one drawer trend. Any system point with a value makes the
+// system reading primary (CPU / memory = whole machine) and the process
+// sum rides along as ProcCPUPct / ProcMemBytes on the union of minutes;
+// a minute only one side saw keeps the other side nil (gap). No system
+// value at all → the process trend as before. Table-tested
+// (hosts_system_test.go, "process + system both present").
+func MergeHostTrend(sys, proc []HostTrendPoint) ([]HostTrendPoint, string) {
+	hasSys := false
+	for _, p := range sys {
+		if p.CPUPct != nil || p.MemBytes != nil || p.MemPct != nil {
+			hasSys = true
+			break
+		}
+	}
+	if !hasSys {
+		if len(proc) == 0 {
+			return []HostTrendPoint{}, ""
+		}
+		return proc, HostTrendProcess
+	}
+	by := make(map[int64]*HostTrendPoint, len(sys)+len(proc))
+	order := make([]int64, 0, len(sys)+len(proc))
+	get := func(b int64) *HostTrendPoint {
+		p := by[b]
+		if p == nil {
+			p = &HostTrendPoint{Bucket: b}
+			by[b] = p
+			order = append(order, b)
+		}
+		return p
+	}
+	for _, s := range sys {
+		p := get(s.Bucket)
+		p.CPUPct, p.MemBytes, p.MemPct, p.MemTotalBytes = s.CPUPct, s.MemBytes, s.MemPct, s.MemTotalBytes
+	}
+	for _, s := range proc {
+		p := get(s.Bucket)
+		p.ProcCPUPct, p.ProcMemBytes = s.CPUPct, s.MemBytes
+	}
+	sort.Slice(order, func(i, j int) bool { return order[i] < order[j] })
+	out := make([]HostTrendPoint, 0, len(order))
+	for _, b := range order {
+		out = append(out, *by[b])
+	}
+	return out, HostTrendSystem
+}
+
+// HostNowOf — SAF: latest non-null host-level value of each field
+// (system trend only; the process sum has its own table in the drawer).
+func HostNowOf(trend []HostTrendPoint, source string) *HostNow {
+	if source != HostTrendSystem {
+		return nil
+	}
+	n := &HostNow{}
+	for i := len(trend) - 1; i >= 0; i-- {
+		p := trend[i]
+		if n.CPUPct == nil {
+			n.CPUPct = p.CPUPct
+		}
+		if n.MemBytes == nil {
+			n.MemBytes = p.MemBytes
+		}
+		if n.MemPct == nil {
+			n.MemPct = p.MemPct
+		}
+		if n.MemTotalBytes == nil {
+			n.MemTotalBytes = p.MemTotalBytes
+		}
+	}
+	return n
+}

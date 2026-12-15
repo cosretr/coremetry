@@ -312,17 +312,19 @@ func buildHostDetailMetric(ctx context.Context, src metricSource, host string, f
 	if err != nil {
 		return nil, err
 	}
-	d.Trend = chstore.SumHostTrend(trend)
-	if len(d.Trend) == 0 {
-		// Süreç / JVM trendi yok → host düzeyi system.* trendi.
-		plan, err := hostSysPlanFor(ctx, src)
-		if err != nil {
-			return nil, err
-		}
-		if d.Trend, err = hostSystemTrendMetric(ctx, src, plan, host, from, to); err != nil {
-			return nil, err
-		}
+	// system.* varsa ana seri odur, süreç toplamı ayrı seri (CH yoluyla
+	// aynı chstore.MergeHostTrend; fikstür bulgusu: süreç trendi boş
+	// değilken system.* hiç okunmuyordu).
+	plan, err := hostSysPlanFor(ctx, src)
+	if err != nil {
+		return nil, err
 	}
+	sys, err := hostSystemTrendMetric(ctx, src, plan, host, from, to)
+	if err != nil {
+		return nil, err
+	}
+	d.Trend, d.TrendSource = chstore.MergeHostTrend(sys, chstore.SumHostTrend(trend))
+	d.Now = chstore.HostNowOf(d.Trend, d.TrendSource)
 	return d, nil
 }
 

@@ -11,6 +11,12 @@ import { tsRel, rangeToSince, fmtDateTime, timeRangeToNs } from '@/lib/utils';
 import { serviceHref } from '@/lib/serviceHref';
 import type { TimeRange } from '@/lib/types';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
+import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { useT, useLang } from '@/lib/i18n';
+import { percent } from '@/lib/format/percent';
+import { bytes } from '@/lib/format/bytes';
+import { useServiceHosts } from './ServiceHostInfra';
+import { k8sInstanceCount } from '@/features/entityTrio/hostStack';
 
 // DetailsPropsStrip — v0.8.370 (operator-approved mockup): the
 // Dynatrace "Properties and tags" counterpart on the Details tab.
@@ -70,9 +76,23 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
   // replika sayısı anlar; 7g penceresinde bu "hafta boyunca var olmuş her
   // pod"du (günlük deploy'lu 4-replika servis 28+ gösteriyordu). `up`
   // (2dk tazelik) zaten wire'da — sıfır yeni sorgu.
-  const pods = instancesQ.data?.filter(i => i.up).length ?? 0;
+  // K8s dışı servis (fikstür bulgusu: Windows servisinde "Pods 1" yazıyordu —
+  // o örnek host'tu): entity modelinin host'ları pod sayılmaz; yerine Host /
+  // OS / süreç (servisin o host'taki süreç CPU / belleği) satırları.
+  const svcHosts = useServiceHosts(service);
+  const upInst = instancesQ.data?.filter(i => i.up) ?? [];
+  const pods = k8sInstanceCount(upInst.map(i => i.id), svcHosts.names);
+  const hostSet = new Set(svcHosts.names);
+  const hostInst = upInst.filter(i => hostSet.has(i.id));
+  const hosts = svcHosts.names;
+  const tl = useT();
+  const lang = useLang();
+  const proc = hostInst.length === 1 ? hostInst[0] : null;
+  const procText = proc
+    ? [proc.cpuPct > 0 ? `CPU ${percent(proc.cpuPct, lang, { from: 'pct' })}` : '', proc.memBytes > 0 ? bytes(proc.memBytes, lang) : ''].filter(Boolean).join(' · ')
+    : '';
 
-  if (!tech && !version && !lastRollout && pods === 0) return null;
+  if (!tech && !version && !lastRollout && pods === 0 && hosts.length === 0) return null;
 
   // v0.10.2133 (servis sekmeleri S2, mockup operatör onayı 2026-11-13) —
   // çerçeveli çip şeridi yerine DÜZ etiket-değer (coremetry/KeyValue);
@@ -105,6 +125,18 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
         } />
       )}
       {pods > 0 && <KeyValueRow k="Pods" v={pods} />}
+      {hosts.length > 0 && (
+        <KeyValueRow k={tl('svcprops.host')} v={<>
+          {hosts.slice(0, 3).map((h, i) => (
+            <span key={h}>{i > 0 && ', '}
+              <EntityLink to={{ kind: 'record', rec: { type: 'host', id: `host:${h}`, name: h, clusterId: '(host)' }, opts: { range } }} className="mono">{h}</EntityLink>
+            </span>
+          ))}
+          {hosts.length > 3 && ` +${hosts.length - 3}`}
+        </>} />
+      )}
+      {hosts.length > 0 && rt?.os && <KeyValueRow k={tl('svcprops.os')} v={rt.os} />}
+      {procText && <KeyValueRow k={tl('svcprops.process')} v={procText} />}
     </KeyValue>
   );
 }

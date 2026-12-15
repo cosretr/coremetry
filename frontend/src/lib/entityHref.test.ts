@@ -43,6 +43,14 @@ describe('entityHref', () => {
   });
 });
 
+describe('entityHref — K8s dışı host', () => {
+  it('host → /hosts drawer by name, range kept', () => {
+    const h = { type: 'host' as const, id: 'host:win-host-01', name: 'win-host-01', clusterId: '(host)' };
+    expect(entityHref(h)).toBe('/hosts?host=win-host-01');
+    expect(entityHref(h, { range: '1h' })).toBe('/hosts?host=win-host-01&range=1h');
+  });
+});
+
 describe('entityLiveness', () => {
   it('closed lifetime → gone; open+stale → stale; open → live', () => {
     expect(entityLiveness({ validTo: '2026-08-28T10:00:00Z' })).toBe('gone');

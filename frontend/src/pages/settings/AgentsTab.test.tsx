@@ -65,6 +65,21 @@ function typeInto(el: HTMLInputElement, v: string) {
 }
 
 describe('AgentsTab', () => {
+  it('dinleyici kapalıyken boş durum bunu söyler, :4320 demez; açıkken eski metin', async () => {
+    api.opampAgents.mockResolvedValue({ items: [], total: 0, counts: {}, ready: false, listener: 'off' });
+    let el = render('viewer');
+    await tick();
+    expect(el.textContent).toContain('OpAMP dinleyicisi kapalı');
+    expect(el.textContent).toContain('COREMETRY_OPAMP_ENABLED');
+    expect(el.textContent).not.toContain(':4320');
+    act(() => { root?.unmount(); }); host?.remove();
+    api.opampAgents.mockResolvedValue({ items: [], total: 0, counts: {}, ready: true, listener: 'on' });
+    el = render('viewer');
+    await tick();
+    expect(el.textContent).toContain(':4320/v1/opamp');
+    expect(el.textContent).not.toContain('dinleyicisi kapalı');
+  });
+
   it('viewer listeyi salt-okunur görür; token bölümü ve çağrısı yok', async () => {
     api.opampAgents.mockResolvedValue(LIST);
     const el = render('viewer', '/settings/agents?asub=tokens');

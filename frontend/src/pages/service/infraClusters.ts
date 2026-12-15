@@ -179,3 +179,72 @@ export function mergeClusterSeries(
 export function limitThreshold(limit: number | null, fmt: (n: number) => string): Threshold[] {
   return limit != null && limit > 0 ? [{ value: limit, label: `limit ${fmt(limit)}`, severity: 'warn' }] : [];
 }
+
+// ── K8s dışı servis (Windows IIS / Windows servisi) — Host görünümü ─────────
+// Fikstür bulgusu: k8s özniteliği olmayan (örnekleri host.name ile anılan)
+// servisin Infrastructure sekmesi pod tablosu + Thanos pod adı ipucu
+// gösteriyordu. Host listesi entity modelinden (servis → host, /api/entity/
+// neighbours); değerler /api/hosts/detail'den. SAF, vitest'li.
+
+export type InfraMode = 'k8s' | 'host' | 'mixed';
+
+/** Hangi görünüm: k8s pod'u varsa k8s (host da varsa ikisi); yalnız host
+ *  varsa ve pod taraması bittiyse Host; aksi hâlde bugünkü k8s görünümü. */
+export function infraMode(o: { k8sPods: number; hosts: number; podsPending: boolean }): InfraMode {
+  if (o.hosts > 0 && o.k8sPods > 0) return 'mixed';
+  if (o.hosts > 0 && !o.podsPending) return 'host';
+  return 'k8s';
+}
+
+/** host: id'lerinden ad (entity kimliği `host:<ad>`; diğer türler atılır). */
+export function hostNamesFromIds(ids: readonly string[] | undefined): string[] {
+  const out: string[] = [];
+  for (const id of ids ?? []) {
+    if (id.startsWith('host:') && id.length > 5) out.push(id.slice(5));
+  }
+  return [...new Set(out)].sort();
+}
+
+export interface HostInfraRow {
+  host: string;
+  os: string;
+  runtime: string;
+  /** Host düzeyi (system.*) — yoksa null ("—"), 0 uydurulmaz. */
+  cpuPct: number | null;
+  memPct: number | null;
+  memBytes: number | null;
+  memTotalBytes: number | null;
+  /** Bu servisin süreç metriği (process.* / runtime) o host'ta — yoksa null. */
+  procCpuPct: number | null;
+  procMemBytes: number | null;
+  /** Host detayı henüz gelmedi / okunamadı. */
+  pending: boolean;
+}
+
+type HostDetailLike = {
+  services: { service: string; cpuPct: number; memBytes: number }[];
+  trendSource?: 'system' | 'process';
+  now?: { cpuPct?: number; memBytes?: number; memPct?: number; memTotalBytes?: number };
+};
+
+const nn = (v: number | undefined | null): number | null => (v == null || Number.isNaN(v) ? null : v);
+
+export function hostInfraRows(
+  service: string, hosts: readonly string[], details: readonly (HostDetailLike | null | undefined)[],
+  rt: { os?: string; runtime?: string },
+): HostInfraRow[] {
+  return hosts.map((host, i) => {
+    const d = details[i];
+    const now = d?.trendSource === 'system' ? d.now : undefined;
+    const proc = d?.services.find(s => s.service === service);
+    return {
+      host, os: rt.os ?? '', runtime: rt.runtime ?? '',
+      cpuPct: nn(now?.cpuPct), memPct: nn(now?.memPct), memBytes: nn(now?.memBytes), memTotalBytes: nn(now?.memTotalBytes),
+      // Host detayının servis satırı CPU metriği yoksa 0 taşır (argMaxIf
+      // eşleşmesiz) → 0 "bilinmiyor" sayılır, "%0" uydurulmaz.
+      procCpuPct: proc && proc.cpuPct > 0 ? proc.cpuPct : null,
+      procMemBytes: proc && proc.memBytes > 0 ? proc.memBytes : null,
+      pending: d == null,
+    };
+  });
+}

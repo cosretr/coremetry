@@ -10,7 +10,12 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
+
+func vmetricsLabels(host, state string) vmetrics.HostSysLabels {
+	return vmetrics.HostSysLabels{Metric: "m", Host: host, State: state}
+}
 
 type fakeSysSource struct {
 	*fakeHostSource
@@ -151,23 +156,136 @@ func TestHostSysPlanNoteWhenHostLabelMissing(t *testing.T) {
 	}
 }
 
+// fp — nil-safe value (nil → -1, never a real reading here).
+func fp(p *float64) float64 {
+	if p == nil {
+		return -1
+	}
+	return *p
+}
+
 func TestFoldHostSysTrend(t *testing.T) {
 	m0 := time.Date(2026, 12, 15, 11, 0, 0, 0, time.UTC)
-	cpu := []chstore.SpanMetricSeries{{Points: []chstore.SpanMetricPoint{pt(m0, 0.9), pt(m0.Add(time.Minute), 0.6)}}}
-	mem := []chstore.SpanMetricSeries{{Points: []chstore.SpanMetricPoint{pt(m0.Add(time.Minute), 5e9), pt(m0.Add(2*time.Minute), 6e9)}}}
-	got := foldHostSysTrend(cpu, mem)
-	if len(got) != 3 {
-		t.Fatalf("got %+v", got)
+	at := func(i int) time.Time { return m0.Add(time.Duration(i) * time.Minute) }
+	cases := []struct {
+		name           string
+		cpu, mem, util []chstore.SpanMetricSeries
+		want           [][3]float64 // cpu, mem, memPct (-1 = nil)
+		wantTotal      []float64
+	}{
+		{
+			name: "boş alan nil, 0 değil",
+			cpu:  []chstore.SpanMetricSeries{{Points: []chstore.SpanMetricPoint{pt(at(0), 0.9), pt(at(1), 0.6)}}},
+			mem: []chstore.SpanMetricSeries{
+				{GroupKey: []string{"used"}, Points: []chstore.SpanMetricPoint{pt(at(1), 5e9), pt(at(2), 6e9)}},
+				{GroupKey: []string{"free"}, Points: []chstore.SpanMetricPoint{pt(at(1), 15e9), pt(at(2), 14e9)}},
+			},
+			want:      [][3]float64{{10, -1, -1}, {40, 5e9, 25}, {-1, 6e9, 30}},
+			wantTotal: []float64{-1, 20e9, 20e9},
+		},
+		{
+			// Fikstür bulgusu (VM): son örnekten sonra CPU 0 + eski bellek.
+			name: "kuyruk: CPU bitti, aynı bellek taşınıyor → nokta yok",
+			cpu:  []chstore.SpanMetricSeries{{Points: []chstore.SpanMetricPoint{pt(at(0), 0.5), pt(at(1), 0.4)}}},
+			mem: []chstore.SpanMetricSeries{{GroupKey: []string{"used"}, Points: []chstore.SpanMetricPoint{
+				pt(at(0), 7e9), pt(at(1), 8e9), pt(at(2), 8e9), pt(at(3), 8e9)}}},
+			want:      [][3]float64{{50, 7e9, -1}, {60, 8e9, -1}},
+			wantTotal: []float64{-1, -1},
+		},
+		{
+			name: "yalnız bellek (CPU serisi yok): kuyruk korunur, util yüzdesi",
+			mem: []chstore.SpanMetricSeries{{GroupKey: []string{"used"}, Points: []chstore.SpanMetricPoint{
+				pt(at(0), 4e9), pt(at(1), 4e9)}}},
+			util:      []chstore.SpanMetricSeries{{Points: []chstore.SpanMetricPoint{pt(at(0), 0.25), pt(at(1), 0.25)}}},
+			want:      [][3]float64{{-1, 4e9, 25}, {-1, 4e9, 25}},
+			wantTotal: []float64{16e9, 16e9},
+		},
 	}
-	want := []chstore.HostTrendPoint{
-		{Bucket: m0.Unix(), CPUPct: 10},
-		{Bucket: m0.Add(time.Minute).Unix(), CPUPct: 40, MemBytes: 5e9},
-		{Bucket: m0.Add(2 * time.Minute).Unix(), MemBytes: 6e9},
-	}
-	for i := range want {
-		g := got[i]
-		if g.Bucket != want[i].Bucket || int(g.CPUPct+0.5) != int(want[i].CPUPct) || g.MemBytes != want[i].MemBytes {
-			t.Fatalf("[%d] got %+v want %+v", i, g, want[i])
+	for _, c := range cases {
+		got := foldHostSysTrend(c.cpu, c.mem, c.util)
+		if len(got) != len(c.want) {
+			t.Fatalf("%s: %d points %+v", c.name, len(got), got)
 		}
+		for i, w := range c.want {
+			g := got[i]
+			if g.Bucket != at(i).Unix() || int(fp(g.CPUPct)+0.5) != int(w[0]+0.5) || fp(g.MemBytes) != w[1] ||
+				int(fp(g.MemPct)+0.5) != int(w[2]+0.5) || fp(g.MemTotalBytes) != c.wantTotal[i] {
+				t.Fatalf("%s [%d]: cpu=%v mem=%v pct=%v total=%v", c.name, i, fp(g.CPUPct), fp(g.MemBytes), fp(g.MemPct), fp(g.MemTotalBytes))
+			}
+		}
+	}
+}
+
+func TestHostSysTrendFiltersNoCarry(t *testing.T) {
+	from := time.Date(2026, 12, 15, 11, 0, 0, 0, time.UTC)
+	to := from.Add(time.Hour)
+	mem := hostSysTrendMemFilter(vmetricsLabels("host_name", "state"), "win-host-01", from, to, 60)
+	if mem.Aggregation != "avg" || len(mem.GroupBy) != 1 || mem.GroupBy[0] != "state" {
+		t.Fatalf("mem filter %+v", mem)
+	}
+	util := hostSysTrendUtilFilter(vmetricsLabels("host_name", "state"), "win-host-01", from, to, 60)
+	if util.Aggregation != "avg" || len(util.GroupBy) != 0 {
+		t.Fatalf("util filter %+v", util)
+	}
+	pinned := false
+	for _, f := range util.Filters {
+		pinned = pinned || (f.Key == "host_name" && f.Values[0] == "win-host-01")
+	}
+	if !pinned {
+		t.Fatalf("util must be pinned to the host: %+v", util.Filters)
+	}
+}
+
+// Fikstür bulgusu, VM yolu: süreç metriği OLAN host'ta da detay trendi
+// system.* okur; süreç toplamı ayrı seri.
+func TestBuildHostDetailMetricSystemWinsOverProcess(t *testing.T) {
+	resetHostSysPlans()
+	defer resetHostSysPlans()
+	to := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	from := to.Add(-10 * time.Minute)
+	m1 := to.Add(-5 * time.Minute)
+	src := &fakeSysSource{
+		fakeHostSource: &fakeHostSource{name: "vm", exists: map[string]bool{
+			"jvm.memory.used": true, chstore.HostSysCPUUtil: true, chstore.HostSysMemUse: true,
+		}},
+		keys: map[string][]string{
+			chstore.HostSysCPUUtil: {"host_name", "state", "cpu"},
+			chstore.HostSysMemUse:  {"host_name", "state"},
+		},
+	}
+	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+		switch q.Name {
+		case chstore.HostSysCPUUtil:
+			return []chstore.SpanMetricSeries{{Points: []chstore.SpanMetricPoint{pt(m1, 0.47)}}}, nil
+		case chstore.HostSysMemUse:
+			return []chstore.SpanMetricSeries{
+				{GroupKey: []string{"used"}, Points: []chstore.SpanMetricPoint{pt(m1, 6e9)}},
+				{GroupKey: []string{"free"}, Points: []chstore.SpanMetricPoint{pt(m1, 4e9)}},
+			}, nil
+		case "jvm.memory.used":
+			if len(q.GroupBy) >= 2 {
+				return []chstore.SpanMetricSeries{{GroupKey: []string{"host-a", "svc-x"}, Points: []chstore.SpanMetricPoint{pt(m1, 3e8)}}}, nil
+			}
+			return []chstore.SpanMetricSeries{{GroupKey: []string{"svc-x"}, Points: []chstore.SpanMetricPoint{pt(m1, 3e8)}}}, nil
+		}
+		return nil, nil
+	}
+	d, err := buildHostDetailMetric(context.Background(), src, "host-a", from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.TrendSource != chstore.HostTrendSystem || len(d.Trend) != 1 {
+		t.Fatalf("source %q trend %+v", d.TrendSource, d.Trend)
+	}
+	p := d.Trend[0]
+	if int(fp(p.CPUPct)+0.5) != 53 || fp(p.MemBytes) != 6e9 || fp(p.MemTotalBytes) != 10e9 || int(fp(p.MemPct)+0.5) != 60 ||
+		fp(p.ProcMemBytes) != 3e8 || p.ProcCPUPct != nil {
+		t.Fatalf("point cpu=%v mem=%v total=%v pct=%v pmem=%v", fp(p.CPUPct), fp(p.MemBytes), fp(p.MemTotalBytes), fp(p.MemPct), fp(p.ProcMemBytes))
+	}
+	if d.Now == nil || fp(d.Now.MemTotalBytes) != 10e9 {
+		t.Fatalf("now %+v", d.Now)
+	}
+	if len(d.Services) != 1 || d.Services[0].MemBytes != 3e8 {
+		t.Fatalf("process breakdown kept: %+v", d.Services)
 	}
 }
