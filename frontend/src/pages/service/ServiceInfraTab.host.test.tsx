@@ -97,8 +97,9 @@ describe('ServiceInfraTab — K8s dışı servis', () => {
     const el = await mount();
     const sec = el.querySelector('[data-testid="infra-host"]');
     expect(sec).not.toBeNull();
-    const link = sec!.querySelector('a[href^="/hosts?"]');
-    expect(link?.getAttribute('href')).toContain('host=win-host-01');
+    // Host linki host'un entity sayfasına (çekmece yok, operatör 2026-12-16).
+    const link = sec!.querySelector('a[href^="/entity?"]');
+    expect(link?.getAttribute('href')).toContain('id=host%3Awin-host-01');
     const txt = sec!.textContent ?? '';
     expect(txt).toContain('windows');
     expect(txt).toContain('.NET');

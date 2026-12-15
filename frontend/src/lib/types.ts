@@ -12211,6 +12211,12 @@ export interface EntityDetailResponse {
   containers?: EntityRecord[];
   /** v0.10.1420 — istenen wl: kimliği birebir yoktu; aynı cluster/namespace/ad'ın envanter kaydına düşüldü (entity.id çözülen kimlik). */
   resolvedFrom?: string;
+  /** host: host → servis ilişkisi (entity modeli; entity_hosts.go). */
+  services?: string[];
+  /** host: canlı blob'da görüldü mü / kalıcı satır var mı. */
+  live?: boolean;
+  stable?: boolean;
+  clusterValue?: string;
 }
 /** thanos.ContainerStatus (v0.10.135) — KSM anlık konteyner durumu. */
 export interface EntityContainerStatus {

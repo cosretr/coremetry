@@ -44,10 +44,12 @@ describe('entityHref', () => {
 });
 
 describe('entityHref — K8s dışı host', () => {
-  it('host → /hosts drawer by name, range kept', () => {
+  it('host → own entity page (/entity?id=host:<ad>), range + at kept — never the /hosts list', () => {
     const h = { type: 'host' as const, id: 'host:win-host-01', name: 'win-host-01', clusterId: '(host)' };
-    expect(entityHref(h)).toBe('/hosts?host=win-host-01');
-    expect(entityHref(h, { range: '1h' })).toBe('/hosts?host=win-host-01&range=1h');
+    expect(entityHref(h)).toBe('/entity?id=host%3Awin-host-01');
+    expect(entityHref(h, { range: '1h' })).toBe('/entity?id=host%3Awin-host-01&range=1h');
+    expect(entityHref(h, { range: '1h', at: 1700000000000 })).toBe('/entity?id=host%3Awin-host-01&at=1700000000000&range=1h');
+    expect(entityHref(h)).not.toContain('/hosts');
   });
 });
 

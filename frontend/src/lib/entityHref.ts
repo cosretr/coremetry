@@ -1,7 +1,9 @@
 // entityHref — v0.10.135 (DETAY SAYFALARI ortak kural). Her entity adı DOĞRU
 // entity'ye götürür (id cluster'ı taşır: aynı pod adı iki cluster'da iki ayrı
 // link) ve bağlamı korur (range + at). Pod → /pod (mevcut sayfa, entity
-// paneliyle), cluster → /clusters, diğerleri → /entity. Saf; vitest'li.
+// paneliyle), cluster → /clusters, diğerleri → /entity (host dahil: host
+// birinci sınıf entity, kendi sayfası /entity?id=host:<ad> — operatör
+// 2026-12-16; /hosts çekmecesi kalktı). Saf; vitest'li.
 import type { EntityRecord, TimeRange } from './types';
 import { windowRangeParam } from './urlState';
 import { podDetailPath } from '@/pages/service/podDetailPath';
@@ -33,13 +35,6 @@ export function entityHref(rec: EntityLinkRecord, opts: EntityHrefOpts = {}): st
     q.set('cluster', rec.name);
     if (range) q.set('range', range);
     return `/clusters?${q.toString()}`;
-  }
-  if (rec.type === 'host') {
-    // K8s dışı host → /hosts çekmecesi (host'un CPU / bellek trendi ve
-    // servisleri orada; /entity sayfası host için yalnız kimlik gösterirdi).
-    q.set('host', rec.name);
-    if (range) q.set('range', range);
-    return `/hosts?${q.toString()}`;
   }
   q.set('id', rec.id);
   if (opts.at) q.set('at', String(opts.at));

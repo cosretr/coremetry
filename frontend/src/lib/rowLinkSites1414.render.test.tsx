@@ -5,7 +5,7 @@
 // v0.10.1356 altı satırı gerçek bağlantıya çevirdi; SARMALAYICI fonksiyonla
 // gezinen altı tablo ratchet'e takılmadan kalmıştı: TopEndpoints
 // (`rowActivation(() => gotoEp(…))`), Hosts / External (`openHost` → ?host=
-// çekmecesi), Databases (`onRowNavigate` + ifade tablosu `openStmt`), Clusters
+// çekmecesi; Hosts 2026-12-16'dan beri host entity sayfası), Databases (`onRowNavigate` + ifade tablosu `openStmt`), Clusters
 // (`openPod`), Inbox (`openRow`), Details Endpoints (`window.location.assign` —
 // üstelik tam sayfa yeniden yükleme). Satır role=button idi: Ctrl/⌘/orta tık,
 // "yeni sekmede aç", "bağlantıyı kopyala" ölüydü. Şimdi birincil hücre gerçek
@@ -232,10 +232,10 @@ const SITES: Site[] = [
     href: () => endpointDetailHref({ service: 'svc-orders', path: EP.path, sig: false }, { range: '1h' }),
   },
   {
-    name: 'Hosts (?host= çekmecesi)',
+    name: 'Hosts (satır → host entity sayfası; çekmece yok, operatör 2026-12-16)',
     el: () => <HostsPage />,
     start: '/hosts?range=1h', rowText: HOST.host, primary: 0, text: HOST.host, blankCell: 3,
-    href: s => withParam(s, 'host', HOST.host),
+    href: () => '/entity?id=host%3Ahost-a&range=1h',
   },
   {
     name: 'External (?host= çekmecesi)',

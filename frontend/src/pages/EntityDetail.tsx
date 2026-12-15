@@ -33,6 +33,8 @@ import { percent } from '@/lib/format/percent';
 import { count, fixed } from '@/lib/format/number';
 import { errorTone } from '@/lib/format/tone';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { HostEntityPage } from '@/pages/host/HostEntityPage';
+import { isHostEntityId } from '@/pages/host/hostPage';
 
 // 2026-11-21 — URL durumu zod şemasıyla (lib/urlSchema): bozuk `at` → 0
 // (anlık görünüm), kimlik ham metin (≤1024).
@@ -43,6 +45,13 @@ const ENTITY_URL_SPEC = urlSpec({
 
 export default function EntityDetail() {
   const [{ id, at }] = useUrlParams(ENTITY_URL_SPEC);
+  // Operatör (2026-12-16) — host birinci sınıf entity: kendi sayfası
+  // (CPU / bellek trendi, servisler); genel kimlik görünümü değil.
+  if (isHostEntityId(id)) return <HostEntityPage id={id} at={at} />;
+  return <GenericEntityDetail id={id} at={at} />;
+}
+
+function GenericEntityDetail({ id, at }: { id: string; at: number }) {
   const lang = useLang();
   const { range, setRange } = usePageZoomRange(DEFAULT_RANGE_PRESET);
   const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
