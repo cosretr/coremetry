@@ -62,6 +62,12 @@ receivers:
             paging: {}
     iis:
         collection_interval: 60s
+    otlp:
+        protocols:
+            grpc:
+                endpoint: 127.0.0.1:4317
+            http:
+                endpoint: 127.0.0.1:4318
     windowseventlog/application:
         channel: Application
         start_at: end
@@ -111,6 +117,7 @@ service:
             receivers:
                 - windowseventlog/application
                 - windowseventlog/system
+                - otlp
         metrics:
             exporters:
                 - otlp/gateway
@@ -123,6 +130,17 @@ service:
                 - hostmetrics
                 - windowsperfcounters
                 - iis
+                - otlp
+        traces:
+            exporters:
+                - otlp/gateway
+            processors:
+                - memory_limiter
+                - resourcedetection
+                - resource
+                - batch
+            receivers:
+                - otlp
     telemetry:
         logs:
             error_output_paths:

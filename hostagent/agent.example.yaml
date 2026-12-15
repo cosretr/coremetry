@@ -24,6 +24,9 @@ collector:
 
 receivers:
   iis: auto                 # auto (W3SVC installed) | on | off
+  # otlp: "on"             # local OTLP receiver for app traces/metrics/logs, 127.0.0.1 only (default on)
+  # otlp_grpc_port: 4317
+  # otlp_http_port: 4318
   # collection_interval: 60s
 
 # log_dir: C:\ProgramData\Coremetry\Agent\logs     # agent.log + otelcol.log, 5 MB x (1+4) each

@@ -5,7 +5,8 @@
 //
 //	install (virtual account + group/ACL grants) → SCM start → the agent
 //	starts the real otelcol-contrib → metrics and event logs reach a local
-//	OTLP sink → disable (kill switch) → enable → uninstall while running.
+//	OTLP sink (plus one app span sent to the agent's local OTLP receiver)
+//	→ disable (kill switch) → enable → uninstall while running.
 //
 // Needs (set by CI; the test skips without them):
 //
@@ -18,6 +19,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,6 +71,7 @@ service:
   pipelines:
     metrics: {receivers: [otlp], exporters: [file]}
     logs: {receivers: [otlp], exporters: [file]}
+    traces: {receivers: [otlp], exporters: [file]}
 `, itSinkAddr, filepath.ToSlash(sinkOut)))
 	sink := exec.Command(collector, "--config", sinkCfg)
 	sinkLog, err := os.Create(filepath.Join(sinkDir, "sink.log"))
@@ -154,8 +157,12 @@ receivers:
 		"/SO", "CoremetryIT", "/D", marker).CombinedOutput(); err != nil {
 		t.Fatalf("eventcreate: %v: %s", err, out)
 	}
+	// An application on this host sends a span to the agent's local OTLP
+	// receiver (127.0.0.1:4318); it must reach the sink through the agent.
+	spanName := fmt.Sprintf("coremetry-it-span-%d", time.Now().UnixNano()) // distinct from the event log marker
+	postSpan(t, "http://127.0.0.1:4318/v1/traces", spanName, 60*time.Second)
 	want := []string{"system.cpu.time", "windows.system.processor_queue_length",
-		`"deployment.environment.name"`, marker}
+		`"deployment.environment.name"`, marker, spanName, `"coremetry-it-app"`}
 	if wantIIS {
 		want = append(want, `"iis.`)
 	}
@@ -208,6 +215,31 @@ receivers:
 			s3.Close()
 			t.Errorf("service %s still registered after uninstall", ServiceName)
 		}
+	}
+}
+
+// postSpan sends one OTLP/HTTP JSON span, retrying until the agent's
+// Collector listens.
+func postSpan(t *testing.T, url, name string, d time.Duration) {
+	t.Helper()
+	now := time.Now().UnixNano()
+	body := fmt.Sprintf(`{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"coremetry-it-app"}}]},`+
+		`"scopeSpans":[{"scope":{"name":"coremetry-it"},"spans":[{"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174",`+
+		`"name":%q,"kind":2,"startTimeUnixNano":"%d","endTimeUnixNano":"%d"}]}]}]}`, name, now-int64(time.Millisecond), now)
+	deadline := time.Now().Add(d)
+	for {
+		resp, err := http.Post(url, "application/json", strings.NewReader(body))
+		if err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return
+			}
+			err = fmt.Errorf("status %s", resp.Status)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("post span to %s: %v", url, err)
+		}
+		time.Sleep(2 * time.Second)
 	}
 }
 

@@ -25,6 +25,12 @@ const (
 	IISOff  = "off"
 )
 
+// Local OTLP receiver switch.
+const (
+	OTLPOn  = "on"
+	OTLPOff = "off"
+)
+
 // Exporter protocols toward the organisation's gateway Collector.
 const (
 	ProtocolGRPC = "grpc"
@@ -54,6 +60,12 @@ type Collector struct {
 type Receivers struct {
 	IIS                string `yaml:"iis"`                 // auto (default) | on | off
 	CollectionInterval string `yaml:"collection_interval"` // default 60s
+	// Local OTLP receiver for application telemetry (traces, metrics, logs
+	// from SDKs or auto-instrumentation on this host). Bound to 127.0.0.1
+	// only: the agent never accepts telemetry from other machines.
+	OTLP         string `yaml:"otlp"`           // on (default) | off
+	OTLPGRPCPort int    `yaml:"otlp_grpc_port"` // default 4317
+	OTLPHTTPPort int    `yaml:"otlp_http_port"` // default 4318
 }
 
 // Config is the whole agent configuration file.
@@ -133,6 +145,15 @@ func (c *Config) applyDefaults(baseDir string) {
 	if c.Receivers.CollectionInterval == "" {
 		c.Receivers.CollectionInterval = "60s"
 	}
+	if c.Receivers.OTLP == "" {
+		c.Receivers.OTLP = OTLPOn
+	}
+	if c.Receivers.OTLPGRPCPort == 0 {
+		c.Receivers.OTLPGRPCPort = 4317
+	}
+	if c.Receivers.OTLPHTTPPort == 0 {
+		c.Receivers.OTLPHTTPPort = 4318
+	}
 	if c.LogDir == "" {
 		c.LogDir = filepath.Join(baseDir, "logs")
 	}
@@ -204,6 +225,22 @@ func (c *Config) Validate() error {
 	case IISAuto, IISOn, IISOff:
 	default:
 		add("receivers.iis: %q (want auto, on or off)", c.Receivers.IIS)
+	}
+	switch c.Receivers.OTLP {
+	case OTLPOn, OTLPOff:
+	default:
+		add("receivers.otlp: %q (want on or off)", c.Receivers.OTLP)
+	}
+	for _, p := range []struct {
+		name string
+		v    int
+	}{{"otlp_grpc_port", c.Receivers.OTLPGRPCPort}, {"otlp_http_port", c.Receivers.OTLPHTTPPort}} {
+		if p.v < 1024 || p.v > 65535 {
+			add("receivers.%s: %d (1024..65535)", p.name, p.v)
+		}
+	}
+	if c.Receivers.OTLP == OTLPOn && c.Receivers.OTLPGRPCPort == c.Receivers.OTLPHTTPPort {
+		add("receivers: otlp_grpc_port and otlp_http_port must differ")
 	}
 	if !intervalRE.MatchString(c.Receivers.CollectionInterval) {
 		add("receivers.collection_interval: %q (e.g. 60s, 1m)", c.Receivers.CollectionInterval)

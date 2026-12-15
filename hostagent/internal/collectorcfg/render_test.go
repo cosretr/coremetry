@@ -78,13 +78,13 @@ func TestRenderShape(t *testing.T) {
 				t.Error("iis receiver rendered without IIS")
 			}
 			recv, _ := dig(doc, "service", "pipelines", "metrics", "receivers")
-			if len(recv.([]any)) != 2 {
+			if len(recv.([]any)) != 3 { // hostmetrics, perf counters, otlp
 				t.Errorf("metrics receivers %v", recv)
 			}
 		}},
 		{"iis", sample, true, func(t *testing.T, doc map[string]any) {
 			recv, _ := dig(doc, "service", "pipelines", "metrics", "receivers")
-			if len(recv.([]any)) != 3 {
+			if len(recv.([]any)) != 4 { // + iis
 				t.Errorf("metrics receivers %v", recv)
 			}
 		}},
@@ -105,6 +105,25 @@ func TestRenderShape(t *testing.T) {
 			}
 			if _, ok := got["service.namespace"]; ok {
 				t.Error("empty namespace rendered")
+			}
+		}},
+		{"otlp off", sample + "receivers:\n  otlp: \"off\"\n", false, func(t *testing.T, doc map[string]any) {
+			if _, ok := dig(doc, "receivers", "otlp"); ok {
+				t.Error("otlp receiver rendered while off")
+			}
+			if _, ok := dig(doc, "service", "pipelines", "traces"); ok {
+				t.Error("traces pipeline rendered while otlp off")
+			}
+		}},
+		{"otlp custom ports, localhost only", sample + "receivers:\n  otlp_grpc_port: 14317\n  otlp_http_port: 14318\n", false, func(t *testing.T, doc map[string]any) {
+			g, _ := dig(doc, "receivers", "otlp", "protocols", "grpc", "endpoint")
+			h, _ := dig(doc, "receivers", "otlp", "protocols", "http", "endpoint")
+			if g != "127.0.0.1:14317" || h != "127.0.0.1:14318" {
+				t.Errorf("otlp endpoints %v %v", g, h)
+			}
+			tr, ok := dig(doc, "service", "pipelines", "traces", "receivers")
+			if !ok || len(tr.([]any)) != 1 || tr.([]any)[0] != "otlp" {
+				t.Errorf("traces receivers %v", tr)
 			}
 		}},
 		{"insecure lab", strings.Replace(sample, `  ca_file: C:\ProgramData\Coremetry\Agent\ca.pem`, "  insecure: true", 1), false, func(t *testing.T, doc map[string]any) {
@@ -135,7 +154,7 @@ func TestRenderShape(t *testing.T) {
 				}
 			}
 			logs, _ := dig(doc, "service", "pipelines", "logs", "receivers")
-			if len(logs.([]any)) != 2 {
+			if ls := logs.([]any); ls[0] != "windowseventlog/application" || ls[1] != "windowseventlog/system" {
 				t.Errorf("event log receivers %v", logs)
 			}
 			c.check(t, doc)

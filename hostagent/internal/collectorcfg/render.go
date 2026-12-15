@@ -69,10 +69,24 @@ func Render(in Input) ([]byte, string, error) {
 		metricRecv = append(metricRecv, "iis")
 	}
 	var logRecv []string
+	pipelines := m{}
+	if c.Receivers.OTLP == config.OTLPOn {
+		// Application telemetry from this host only (127.0.0.1). Traces get
+		// their own pipeline; app metrics and logs join the host pipelines
+		// so they get the same resource attributes and the same exporter.
+		receivers["otlp"] = m{"protocols": m{
+			"grpc": m{"endpoint": fmt.Sprintf("127.0.0.1:%d", c.Receivers.OTLPGRPCPort)},
+			"http": m{"endpoint": fmt.Sprintf("127.0.0.1:%d", c.Receivers.OTLPHTTPPort)},
+		}}
+	}
 	for _, ch := range EventLogChannels {
 		id := "windowseventlog/" + lower(ch)
 		receivers[id] = m{"channel": ch, "start_at": "end"}
 		logRecv = append(logRecv, id)
+	}
+	if c.Receivers.OTLP == config.OTLPOn {
+		metricRecv = append(metricRecv, "otlp")
+		logRecv = append(logRecv, "otlp")
 	}
 
 	resAttrs := []m{{"key": "deployment.environment.name", "value": c.Environment, "action": "upsert"}}
@@ -106,6 +120,12 @@ func Render(in Input) ([]byte, string, error) {
 
 	exporterID, exporter := renderExporter(c)
 
+	pipelines["metrics"] = m{"receivers": metricRecv, "processors": procOrder, "exporters": []string{exporterID}}
+	pipelines["logs"] = m{"receivers": logRecv, "processors": procOrder, "exporters": []string{exporterID}}
+	if c.Receivers.OTLP == config.OTLPOn {
+		pipelines["traces"] = m{"receivers": []string{"otlp"}, "processors": procOrder, "exporters": []string{exporterID}}
+	}
+
 	out := m{
 		"receivers":  receivers,
 		"processors": processors,
@@ -124,10 +144,7 @@ func Render(in Input) ([]byte, string, error) {
 				// no :8888 listener on application servers.
 				"metrics": m{"level": "none"},
 			},
-			"pipelines": m{
-				"metrics": m{"receivers": metricRecv, "processors": procOrder, "exporters": []string{exporterID}},
-				"logs":    m{"receivers": logRecv, "processors": procOrder, "exporters": []string{exporterID}},
-			},
+			"pipelines": pipelines,
 		},
 	}
 	b, err := yaml.Marshal(out)
