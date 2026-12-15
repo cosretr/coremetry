@@ -148,6 +148,21 @@ func (v *Verifier) Verify(authorization string, now time.Time) (TokenInfo, error
 	return TokenInfo{ID: rec.ID, Name: rec.Name, ScopeEnv: rec.ScopeEnv, ScopeFleet: rec.ScopeFleet}, nil
 }
 
+// Active — kimliği id olan token hâlâ geçerli mi (iptal edilmemiş, süresi
+// dolmamış). Dilim 1b: açık bağlantılar her tazelemeden sonra buna karşı
+// yeniden denetlenir; iptal edilen token'ın bağlantısı düşürülür (K4).
+func (v *Verifier) Active(id string, now time.Time) bool {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	for i := range v.recs {
+		r := &v.recs[i]
+		if r.ID == id {
+			return r.ExpiresAt.IsZero() || now.Before(r.ExpiresAt)
+		}
+	}
+	return false
+}
+
 // CheckScope — ilk AgentToServer'daki ortam ve fleet token kapsamına uyuyor
 // mu. Ortam karşılaştırması birebir (büyük/küçük harf dahil): kapsam admin'in
 // yazdığı değerdir, sessiz normalleştirme yanlış ortama bağlamayı gizlerdi.

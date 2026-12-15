@@ -15,31 +15,33 @@ import (
 
 func TestParseRunModeValue(t *testing.T) {
 	cases := []struct {
-		in                                  string
-		name                                string
-		ingest, api, worker, agent, sre, so bool
+		in                                        string
+		name                                      string
+		ingest, api, worker, agent, sre, opamp, h bool
 	}{
-		{"", "all", true, true, true, true, true, false},
-		{" ALL ", "all", true, true, true, true, true, false},
-		{"ingest", "ingest", true, false, false, false, false, false},
-		{"api", "api", false, true, false, false, false, false},
-		{"worker", "worker", false, false, true, false, false, false}, // worker sre İÇERMEZ
-		{"agent", "agent", false, false, false, true, false, false},
-		{"sre", "sre", false, false, false, false, true, true},
-		{"Sre", "sre", false, false, false, false, true, true},
+		{"", "all", true, true, true, true, true, true, false},
+		{" ALL ", "all", true, true, true, true, true, true, false},
+		{"ingest", "ingest", true, false, false, false, false, false, false},
+		{"api", "api", false, true, false, false, false, false, false},
+		{"worker", "worker", false, false, true, false, false, false, false}, // worker sre İÇERMEZ
+		{"agent", "agent", false, false, false, true, false, false, false},
+		{"sre", "sre", false, false, false, false, true, false, true},
+		{"Sre", "sre", false, false, false, false, true, false, true},
+		{"opamp", "opamp", false, false, false, false, false, true, true}, // dilim 1b
+		{" OpAMP ", "opamp", false, false, false, false, false, true, true},
 	}
 	for _, c := range cases {
 		m, err := parseRunModeValue(c.in)
 		if err != nil {
 			t.Fatalf("%q: %v", c.in, err)
 		}
-		if m.name != c.name || m.ingest != c.ingest || m.api != c.api || m.worker != c.worker || m.agent != c.agent || m.sre != c.sre || m.sreOnly() != c.so {
-			t.Errorf("%q → %+v (sreOnly=%v)", c.in, m, m.sreOnly())
+		if m.name != c.name || m.ingest != c.ingest || m.api != c.api || m.worker != c.worker || m.agent != c.agent || m.sre != c.sre || m.opamp != c.opamp || m.headless() != c.h {
+			t.Errorf("%q → %+v (headless=%v)", c.in, m, m.headless())
 		}
 	}
 	_, err := parseRunModeValue("jobs")
-	if err == nil || !strings.Contains(err.Error(), "sre") {
-		t.Fatalf("geçersiz değer hata vermeli ve izinli listede sre olmalı: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "sre") || !strings.Contains(err.Error(), "opamp") {
+		t.Fatalf("geçersiz değer hata vermeli ve izinli listede sre ve opamp olmalı: %v", err)
 	}
 }
 
@@ -120,12 +122,34 @@ func TestParseIdleExit(t *testing.T) {
 }
 
 func TestSREHealthHandler(t *testing.T) {
-	h := sreHealthHandler()
+	h := sreHealthHandler("sre")
 	for path, code := range map[string]int{"/livez": 200, "/readyz": 200, "/api/version": 200, "/api/problems": 404, "/": 404, "/v1/traces": 404} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		if w.Code != code {
 			t.Errorf("GET %s = %d, beklenen %d", path, w.Code, code)
 		}
+	}
+}
+
+// TestOpampOptionsFromEnv — dilim 1b: rol=opamp kapanışı 30 sn'ye yayar, all
+// 2 sn; env tavanları yalnız geçerli pozitif değerde uygulanır.
+func TestOpampOptionsFromEnv(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	o := opampOptionsFromEnv(env(nil), "opamp")
+	if o.DrainSpread != 30*time.Second || o.MaxConns != 0 || o.AcceptRate != 0 {
+		t.Fatalf("opamp varsayılanı: %+v", o)
+	}
+	if o := opampOptionsFromEnv(env(nil), "all"); o.DrainSpread != 2*time.Second {
+		t.Fatalf("all yayılımı: %s", o.DrainSpread)
+	}
+	o = opampOptionsFromEnv(env(map[string]string{"COREMETRY_OPAMP_MAX_CONNS": "7000", "COREMETRY_OPAMP_ACCEPT_RATE": "500",
+		"COREMETRY_OPAMP_DRAIN_SPREAD": "5s"}), "opamp")
+	if o.MaxConns != 7000 || o.AcceptRate != 500 || o.DrainSpread != 5*time.Second {
+		t.Fatalf("env: %+v", o)
+	}
+	o = opampOptionsFromEnv(env(map[string]string{"COREMETRY_OPAMP_MAX_CONNS": "-1", "COREMETRY_OPAMP_ACCEPT_RATE": "x"}), "opamp")
+	if o.MaxConns != 0 || o.AcceptRate != 0 {
+		t.Fatalf("geçersiz env yok sayılmalı: %+v", o)
 	}
 }

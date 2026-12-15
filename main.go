@@ -122,15 +122,19 @@ var BuildVersion = "dev"
 // `<release>-sre` Deployment'ı (deployment.roles.sre).
 //
 // Older deployments are unchanged: COREMETRY_MODE unset → "all".
+//
+// Dilim 1b (OpAMP) — "opamp": `:4320/v1/opamp` dinleyicisi, uzun ömürlü ajan
+// bağlantıları (docs/agent/opamp-server-design.md K2). all modu opamp'ı
+// İÇERİR. Chart'ta ayrı Deployment dilim 1c'dir.
 type runMode struct {
-	ingest, api, worker, agent, sre bool
-	name                            string
+	ingest, api, worker, agent, sre, opamp bool
+	name                                   string
 }
 
-// sreOnly — yalnız sre rolü: tohumlama / preset / retention / HTTP API
-// atlanır, yerine küçük sağlık sunucusu (main_sre.go).
-func (m runMode) sreOnly() bool {
-	return m.sre && !m.ingest && !m.api && !m.worker && !m.agent
+// headless — yalnız sre ve/veya opamp rolü: tohumlama / preset / retention /
+// HTTP API atlanır, :8088'de yerine küçük sağlık sunucusu (main_sre.go).
+func (m runMode) headless() bool {
+	return (m.sre || m.opamp) && !m.ingest && !m.api && !m.worker && !m.agent
 }
 
 // parseRunModeValue — SAF: COREMETRY_MODE değeri → rol bayrakları.
@@ -138,7 +142,7 @@ func parseRunModeValue(s string) (runMode, error) {
 	m := strings.ToLower(strings.TrimSpace(s))
 	switch m {
 	case "", "all":
-		return runMode{ingest: true, api: true, worker: true, agent: true, sre: true, name: "all"}, nil
+		return runMode{ingest: true, api: true, worker: true, agent: true, sre: true, opamp: true, name: "all"}, nil
 	case "ingest":
 		return runMode{ingest: true, name: "ingest"}, nil
 	case "api":
@@ -149,8 +153,10 @@ func parseRunModeValue(s string) (runMode, error) {
 		return runMode{agent: true, name: "agent"}, nil
 	case "sre":
 		return runMode{sre: true, name: "sre"}, nil
+	case "opamp":
+		return runMode{opamp: true, name: "opamp"}, nil
 	default:
-		return runMode{}, fmt.Errorf("invalid COREMETRY_MODE=%q (must be one of: all, ingest, api, worker, agent, sre)", m)
+		return runMode{}, fmt.Errorf("invalid COREMETRY_MODE=%q (must be one of: all, ingest, api, worker, agent, sre, opamp)", m)
 	}
 }
 
@@ -302,8 +308,8 @@ func main() {
 	}
 
 	mode := parseRunMode()
-	log.Printf("[mode] running as role=%s (ingest=%v api=%v worker=%v sre=%v)",
-		mode.name, mode.ingest, mode.api, mode.worker, mode.sre)
+	log.Printf("[mode] running as role=%s (ingest=%v api=%v worker=%v sre=%v opamp=%v)",
+		mode.name, mode.ingest, mode.api, mode.worker, mode.sre, mode.opamp)
 	// v0.10.966 — PR_SET_DUMPABLE=0 HER rolde: runbook bash adımı (agent/all)
 	// ve MCP stdio sunucuları (her rol) aynı uid ile koşar; dumpable süreçte
 	// `cat /proc/$PPID/environ` env allowlist'ini atlatıp JWT secret'ı ve CH
@@ -832,7 +838,7 @@ func main() {
 	// reasoning.
 	authSvc.SetAuthzLookup(store)
 	// v0.10.1282 — sre-only pod kullanıcı/runbook tohumlamaz (yazıcı roller yapar).
-	if !mode.sreOnly() {
+	if !mode.headless() {
 		if err := seedInitialAdmin(ctx, store, cfg.Auth); err != nil {
 			log.Printf("[auth] seed initial admin: %v", err)
 		}
@@ -887,7 +893,7 @@ func main() {
 	//
 	// Hata artık ölümcül değil ama SESSİZ de değil: SeedPresetDashboards
 	// sürümü okuyamazsa yıkıcı yola girmeden hata döner (v0.9.564).
-	if !mode.sreOnly() { // v0.10.1282 — sre-only pod preset tohumlamaz
+	if !mode.headless() { // v0.10.1282 — sre-only pod preset tohumlamaz
 		if err := store.SeedPresetDashboards(ctx); err != nil {
 			log.Printf("[chstore] seed preset dashboards: %v", err)
 		}
@@ -898,7 +904,7 @@ func main() {
 	// but operators can override them live via the UI. Re-running ALTER
 	// MODIFY TTL on boot ensures a restart doesn't silently fall back
 	// to the config defaults.
-	if !mode.sreOnly() { // v0.10.1282 — sre-only pod TTL DDL'i koşmaz
+	if !mode.headless() { // v0.10.1282 — sre-only pod TTL DDL'i koşmaz
 		if err := store.ApplyPersistedRetention(ctx); err != nil {
 			log.Printf("[chstore] apply persisted retention: %v", err)
 		}
@@ -1809,12 +1815,12 @@ func main() {
 	// MCP kimliği). Adapter chstore→auth tip köprüsü.
 	authSvc.EnableAPITokens(ctx, tokenSourceAdapter{store})
 	// v0.8.442 — wiki/URL kaynaklarının 30 dk'lık leader-gated senkronu.
-	if !mode.sreOnly() { // v0.10.1282 — sre pod'u lider yarışlarına girmez
+	if !mode.headless() { // v0.10.1282 — sre pod'u lider yarışlarına girmez
 		go srv.StartRAGSync(ctx, lockImpl)
 	}
 	// v0.10.1013 — Argo CD: keşfedilen instance'ların kendiliğinden kaydı
 	// (argocd.autoRegister.enabled, varsayılan kapalı; kapalıyken sorgu / kilit yok).
-	if !mode.sreOnly() {
+	if !mode.headless() {
 		go srv.StartArgoCDAutoRegister(ctx, lockImpl)
 	}
 
@@ -1902,6 +1908,11 @@ func main() {
 	// v0.10.1282 — AI SRE drain: YALNIZ sre rolünde (all dahil). srv.MCPDeps()
 	// her Set*'ten (Thanos, Entity, Rollout, VMetrics, MCPClient) SONRA —
 	// sohbetle aynı kurucu, aynı okuyucular.
+	// Dilim 1b — OpAMP sunucusu (:4320, main_opamp.go); yalnız opamp rolünde (all dahil).
+	var opampRun *opampRunner
+	if mode.opamp {
+		opampRun = startOpAMP(ctx, mode, cfg.Listen.OpAMP, store, cacheImpl, lockImpl)
+	}
 	var sreDone <-chan struct{}
 	if mode.sre {
 		sreDone = sre.StartDrain(ctx, sre.DrainDeps{
@@ -1948,7 +1959,7 @@ func main() {
 	// response from EVERY pod's L1 tier within ~50ms — closes
 	// the multi-pod staleness gap (was bounded only by the
 	// soft TTL, up to 5s + the SWR window).
-	if !mode.sreOnly() { // v0.10.1282 — sre-only pod HTTP API servis etmez
+	if !mode.headless() { // v0.10.1282 — sre-only pod HTTP API servis etmez
 		srv.StartCacheInvalidation(ctx)
 	}
 	// Async audit drainer (v0.5.339). Mutation handlers push
@@ -1957,7 +1968,7 @@ func main() {
 	// the per-mutation goroutine + single-row insert cost that
 	// bottlenecked high-rate admin scripts (bulk alert-rule
 	// imports, mass acks).
-	if !mode.sreOnly() {
+	if !mode.headless() {
 		srv.StartAuditDrainer(ctx)
 	}
 	if cfg.Auth.DemoMode {
@@ -1979,8 +1990,8 @@ func main() {
 	stopBootListener()
 	// v0.10.1282 — sre-only: tam API yerine /livez + /readyz + /api/version.
 	var sreHealth *http.Server
-	if mode.sreOnly() {
-		sreHealth = startSREHealth(cfg.Listen.HTTP)
+	if mode.headless() {
+		sreHealth = startSREHealth(cfg.Listen.HTTP, mode.name)
 	} else {
 		go func() {
 			if err := srv.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -1994,10 +2005,13 @@ func main() {
 	if mode.ingest {
 		log.Printf("│  OTLP/gRPC ingest:    localhost%s         │", cfg.Listen.GRPC)
 	}
+	if mode.opamp && opampRun != nil {
+		log.Printf("│  OpAMP:               ws://localhost%s/v1/opamp │", cfg.Listen.OpAMP)
+	}
 	if mode.api {
 		log.Printf("│  Web UI + REST API:   http://localhost%s   │", cfg.Listen.HTTP)
-	} else if mode.sreOnly() {
-		log.Printf("│  SRE health HTTP:     http://localhost%s   │", cfg.Listen.HTTP)
+	} else if mode.headless() {
+		log.Printf("│  Health-only HTTP:    http://localhost%s   │", cfg.Listen.HTTP)
 	} else {
 		log.Printf("│  Health-only HTTP:    http://localhost%s   │", cfg.Listen.HTTP)
 	}
@@ -2024,6 +2038,7 @@ func main() {
 	//      their final flush against process exit.
 	grpcHandle.Shutdown(10 * time.Second)
 	otlpHTTPHandle.Shutdown(10 * time.Second) // v0.9.168 — dedicated :4318 listener (nil-safe)
+	opampRun.Shutdown()                       // dilim 1b — WS bağlantıları yayılarak kapanır, son CH boşaltması (nil-safe)
 	sctx, scancel := context.WithTimeout(context.Background(), 10*time.Second)
 	if err := srv.Shutdown(sctx); err != nil {
 		log.Printf("[http] shutdown: %v", err)

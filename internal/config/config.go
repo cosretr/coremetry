@@ -301,6 +301,11 @@ type ListenConfig struct {
 	// HTTP — TLS is terminated at the edge (OpenShift Route edge termination /
 	// Ingress / LB), never in-binary. v0.9.168.
 	OTLPHTTP string `yaml:"otlp_http"`
+	// OpAMP — OpAMP sunucusu dinleyicisi (`opamp` rolü ve all; dilim 1b,
+	// docs/agent/opamp-server-design.md K2). Varsayılan ":4320"; yalnız
+	// /v1/opamp ve /livez servis eder, düz HTTP — TLS kenarda sonlanır.
+	// COREMETRY_OPAMP_ADDR ile değişir, "off" kapatır.
+	OpAMP string `yaml:"opamp"`
 }
 
 // CHConfig describes the ClickHouse connection. `Addr` accepts either
@@ -505,7 +510,7 @@ type IngestionConfig struct {
 }
 
 var defaults = Config{
-	Listen: ListenConfig{HTTP: ":8088", GRPC: ":4317", OTLPHTTP: ":4318"},
+	Listen: ListenConfig{HTTP: ":8088", GRPC: ":4317", OTLPHTTP: ":4318", OpAMP: ":4320"},
 	ClickHouse: CHConfig{
 		Addr: "127.0.0.1:9000", Database: "coremetry",
 		// MaxOpenConns 0 = "derive from the ingest flush fan-out" — see
@@ -768,6 +773,9 @@ func Load(path string) (*Config, error) {
 	// :4318). Set to "off" / "none" / "-" to disable the listener entirely
 	// (an env var can't express an empty-string override). v0.9.168.
 	cfg.Listen.OTLPHTTP = resolveOTLPHTTPAddr(os.Getenv("COREMETRY_OTLP_HTTP_ADDR"), cfg.Listen.OTLPHTTP)
+	// COREMETRY_OPAMP_ADDR — OpAMP dinleyicisi (varsayılan :4320); aynı
+	// "off" / "none" / "-" kuralı (dilim 1b).
+	cfg.Listen.OpAMP = resolveOTLPHTTPAddr(os.Getenv("COREMETRY_OPAMP_ADDR"), cfg.Listen.OpAMP)
 	// Ingest capacity (v0.8.204) — tunable WITHOUT a config file, for installs
 	// where apps push OTLP straight to :4317. The gRPC receiver returns
 	// ResourceExhausted ("buffer full") when the queue can't drain to CH fast

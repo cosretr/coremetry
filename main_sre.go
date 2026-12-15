@@ -50,7 +50,7 @@ func parseIdleExit(raw string) time.Duration {
 // sreHealthHandler — sre-only pod'un HTTP yüzeyi: /livez (süreç canlı),
 // /readyz (boot bitti — handler ancak boot sonrası bağlanır), /api/version.
 // Başka her yol 404: sre pod'u UI / API / OTLP servis etmez, Service'i yok.
-func sreHealthHandler() http.Handler {
+func sreHealthHandler(mode string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok"))
@@ -61,14 +61,14 @@ func sreHealthHandler() http.Handler {
 	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"version": Version, "buildVersion": BuildVersion, "overridden": Version != BuildVersion, "mode": "sre",
+			"version": Version, "buildVersion": BuildVersion, "overridden": Version != BuildVersion, "mode": mode,
 		})
 	})
 	return mux
 }
 
-func startSREHealth(addr string) *http.Server {
-	hs := &http.Server{Addr: addr, Handler: sreHealthHandler(), ReadHeaderTimeout: 5 * time.Second}
+func startSREHealth(addr, mode string) *http.Server {
+	hs := &http.Server{Addr: addr, Handler: sreHealthHandler(mode), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("[sre] health listener on %s: %v", addr, err)

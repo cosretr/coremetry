@@ -164,3 +164,21 @@ func TestVerifierRefresh(t *testing.T) {
 		t.Fatalf("iptal tazelemeyle uygulanmalı: %v", err)
 	}
 }
+
+// TestVerifierActive — dilim 1b: açık bağlantının token'ı tazelemeden sonra
+// hâlâ geçerli mi (iptal / süre dolumu / bilinmeyen).
+func TestVerifierActive(t *testing.T) {
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	v := NewVerifier()
+	v.Load([]TokenRecord{
+		{ID: "live", Hash: "h1", ScopeEnv: "prep"},
+		{ID: "exp", Hash: "h2", ScopeEnv: "prep", ExpiresAt: now},
+		{ID: "future", Hash: "h3", ScopeEnv: "prep", ExpiresAt: now.Add(time.Hour)},
+		{ID: "rev", Hash: "h4", ScopeEnv: "prep", Revoked: true},
+	})
+	for id, want := range map[string]bool{"live": true, "exp": false, "future": true, "rev": false, "yok": false} {
+		if got := v.Active(id, now); got != want {
+			t.Errorf("Active(%q) = %v, beklenen %v", id, got, want)
+		}
+	}
+}
