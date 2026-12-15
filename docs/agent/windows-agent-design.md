@@ -271,11 +271,14 @@ E:\ kökleri çoğu zaman `C:\Program Files` kadar korunmadığı için bu adım
 başka kimse yok — Users okuyamaz da: config ağ geçidi/proxy/CA yolunu, log Collector hatalarını taşır, okuyan zaten admin;
 Event Log'daki birkaç yaşam döngüsü kaydı herkese açık kalır. `-account` sanal hesapsa ona ek olarak Modify verilir
 (mevcut icacls adımı, DACL'dan sonra). (3) `check` ve servis başlangıcı config dosyası, veri, log ve state
-klasörleri, Collector exe'si ve klasörü admin olmayan bir kimliğe yazılabilirse UYARIR (ajan logu + Event Log uyarısı, id 1200); başlatmayı
+klasörleri, Collector exe'si ve klasörü admin olmayan bir kimliğe yazılabilirse UYARIR (ajan logu + Event Log uyarısı, id 120); başlatmayı
 reddetmez (mevcut pilotlar kilitlenmesin). (4) `collector.sha256` (hex) verilirse ajan otelcol-contrib.exe'nin
 sha256'sını her başlatmadan ve `validate`'ten önce doğrular; uyuşmazlıkta Collector'ı başlatmaz, Event Log hatası
-(id 1100) yazar ve geri çekilmeyle yeniden dener. Kalan risk: hash ile başlatma arasındaki pencere (dosyayı o anda
+(id 110) yazar ve geri çekilmeyle yeniden dener. Kalan risk: hash ile başlatma arasındaki pencere (dosyayı o anda
 değiştirebilen zaten yazma hakkına sahiptir, (3) bunu uyarır); `uninstall` kurulum ve log klasörlerini silmez, yerlerini yazar.
+Event Log kimlikleri 100 başladı, 101 durdu, 110 ölümcül hata, 120 izin uyarısı: kaynak EventCreate.exe mesaj
+dosyasıyla kayıtlı ve o dosya yalnız 1..1000'i tanımlar; dışındaki kimlik metinsiz görünür (2026-12-16'ya kadar
+1000/1001/1100/1200 idi, yalnız 1000 okunuyordu).
 **Kurulum düzeni (operatör 2026-12-16).** Kurumun Windows sunucularında uygulamalar D:\, loglar E:\ üzerindedir.
 `install` varsayılanları kurulum anında seçer: D: sabit yerel disk (`GetDriveType` = `DRIVE_FIXED`; CD-ROM, çıkarılabilir
 ve ağ sürücüsü sayılmaz) ise ikili `D:\Coremetry\Agent`, yoksa `%ProgramFiles%\Coremetry\Agent`; E: sabit diskse loglar

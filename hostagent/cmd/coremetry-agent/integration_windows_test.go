@@ -35,6 +35,8 @@ import (
 
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 )
 
 const (
@@ -213,8 +215,10 @@ collector:
 	waitSink(t, sinkOut, want, 3*time.Minute)
 
 	// 6. The agent wrote its own "started" event.
-	if out := powershell(t, `(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='`+ServiceName+`';Id=1000} -MaxEvents 1 -ErrorAction SilentlyContinue | Measure-Object).Count`); strings.TrimSpace(out) != "1" {
-		t.Errorf("no 'started' event (id 1000) from %s in the Application log", ServiceName)
+	// The text is matched too: an ID outside EventCreate.exe's 1..1000
+	// renders without it (evlog.go).
+	if out := powershell(t, fmt.Sprintf(`(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='%s';Id=%d} -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object { $_.Message -like '*coremetry-agent*started*' } | Measure-Object).Count`, ServiceName, evlog.IDStarted)); strings.TrimSpace(out) == "0" {
+		t.Errorf("no readable 'started' event (id %d) from %s in the Application log", evlog.IDStarted, ServiceName)
 	}
 
 	// 6b. collector.sha256 pin: a wrong digest keeps the Collector from
@@ -229,8 +233,8 @@ collector:
 		t.Errorf("otelcol-contrib processes = %d with a wrong collector.sha256, want 1 (the sink)", n)
 	}
 	waitFileContains(t, filepath.Join(itLogDir, "agent.log"), "collector start refused: sha256 mismatch", 30*time.Second)
-	if out := powershell(t, `(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='`+ServiceName+`';Id=1100} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object { $_.Message -like '*sha256 mismatch*' } | Measure-Object).Count`); strings.TrimSpace(out) == "0" {
-		t.Errorf("no sha256 mismatch error (id 1100) from %s in the Application log", ServiceName)
+	if out := powershell(t, fmt.Sprintf(`(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='%s';Id=%d} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object { $_.Message -like '*sha256 mismatch*' } | Measure-Object).Count`, ServiceName, evlog.IDFatal)); strings.TrimSpace(out) == "0" {
+		t.Errorf("no sha256 mismatch error (id %d) from %s in the Application log", evlog.IDFatal, ServiceName)
 	}
 	writeFile(t, cfgPath, agentCfg(sum, itLogDir))
 	restartService(t, s)

@@ -54,3 +54,20 @@ func TestLogOnePerHour(t *testing.T) {
 	nilLog.Error("k", IDFatal, "x") // must not panic
 	New(nil, nil).Info("k", IDStarted, "x")
 }
+
+// EventCreate.exe, the registered message file, defines IDs 1..1000 only;
+// outside that range the entry has no readable text (CI run after
+// 409c41bc3: the sha256 mismatch error with id 1100 could not be matched
+// by its message).
+func TestIDsInEventCreateRange(t *testing.T) {
+	seen := map[uint32]bool{}
+	for _, id := range AllIDs {
+		if id < 1 || id > 1000 {
+			t.Errorf("event id %d outside 1..1000 (EventCreate message file)", id)
+		}
+		if seen[id] {
+			t.Errorf("event id %d used twice", id)
+		}
+		seen[id] = true
+	}
+}

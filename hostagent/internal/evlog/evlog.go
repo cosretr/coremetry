@@ -25,13 +25,23 @@ type Sink interface {
 	Close() error
 }
 
-// Event IDs (stable; operators may filter on them).
+// Event IDs (stable; operators may filter on them). The source is
+// registered with EventCreate.exe as its message file (eventlog_windows.go
+// Install), and that file only defines IDs 1..1000 (the range eventcreate
+// /ID accepts): an ID outside it is written but Event Viewer and
+// Get-WinEvent show "The description for Event ID … cannot be found"
+// instead of the text. Keep every ID in 1..1000 (TestIDsInEventCreateRange).
+// Until 2026-12-16 the IDs were 1000 / 1001 / 1100 / 1200; only 1000
+// rendered.
 const (
-	IDStarted uint32 = 1000
-	IDStopped uint32 = 1001
-	IDFatal   uint32 = 1100
-	IDWarning uint32 = 1200 // hardening: a trusted path is writable by non-admins
+	IDStarted uint32 = 100
+	IDStopped uint32 = 101
+	IDFatal   uint32 = 110
+	IDWarning uint32 = 120 // hardening: a trusted path is writable by non-admins
 )
+
+// AllIDs — every ID the agent writes.
+var AllIDs = []uint32{IDStarted, IDStopped, IDFatal, IDWarning}
 
 // Limiter suppresses repeats of the same key within Window.
 type Limiter struct {
