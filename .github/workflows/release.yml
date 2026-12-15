@@ -197,6 +197,12 @@ jobs:
   agent-windows:
     name: Windows agent (unsigned exe)
     runs-on: windows-2022
+    # Job-level: build provenance attestation (Sigstore via OIDC). Replaces
+    # the workflow-level set for this job only; nothing here pushes.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     defaults:
       run:
         working-directory: hostagent
@@ -216,7 +222,18 @@ jobs:
             -ldflags "-s -w -X github.com/cilcenk/coremetry/hostagent/internal/app.Version=${GITHUB_REF_NAME}" \
             -o ../agent-dist/coremetry-agent.exe ./cmd/coremetry-agent
           cp agent.example.yaml ../agent-dist/agent.example.yaml
-          cd ../agent-dist && sha256sum coremetry-agent.exe agent.example.yaml > SHA256SUMS.txt && cat SHA256SUMS.txt
+      # CycloneDX SBOM from the built exe's embedded build info (exactly the
+      # modules linked in, plus the Go standard library). Tool pinned.
+      - name: SBOM (CycloneDX)
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
+          "$RUNNER_TEMP/bin/cyclonedx-gomod" bin -json -std -version "${GITHUB_REF_NAME}" \
+            -output ../agent-dist/coremetry-agent.cdx.json ../agent-dist/coremetry-agent.exe
+          cd ../agent-dist && sha256sum coremetry-agent.exe agent.example.yaml coremetry-agent.cdx.json > SHA256SUMS.txt && cat SHA256SUMS.txt
+      # Verify: gh attestation verify coremetry-agent.exe --repo cosretr/coremetry
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: agent-dist/coremetry-agent.exe
       - uses: actions/upload-artifact@v7
         with:
           name: coremetry-agent-windows
@@ -263,6 +280,7 @@ jobs:
           files: |
             agent-dist/coremetry-agent.exe
             agent-dist/agent.example.yaml
+            agent-dist/coremetry-agent.cdx.json
             agent-dist/SHA256SUMS.txt
           # ⚠ v0.9.1383 — bu gövde İKİ kez yanlıştı ve her sürüm notunda
           # operatöre kopyalanabilir bir komut olarak sunuluyordu:
@@ -281,3 +299,4 @@ jobs:
             Docker image: `ghcr.io/${{ github.repository }}:${{ github.ref_name }}`
             Helm chart:   `helm install coremetry oci://ghcr.io/${{ github.repository_owner }}/charts/coremetry --version ${{ steps.chartver.outputs.v }}`
             Windows agent: `coremetry-agent.exe` (unsigned; verify with `SHA256SUMS.txt`), example config `agent.example.yaml`. The OpenTelemetry Collector (`otelcol-contrib`) is not bundled: download it from https://github.com/open-telemetry/opentelemetry-collector-releases/releases
+            Verify the agent's build provenance: `gh attestation verify coremetry-agent.exe --repo cosretr/coremetry` (SBOM: `coremetry-agent.cdx.json`, CycloneDX).
