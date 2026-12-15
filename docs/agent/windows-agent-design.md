@@ -150,7 +150,7 @@ satırında `-javaagent`).
 | önerilen `service.name` | **KARAR (operatör, 2026-12-15): app pool ve Windows servis adları esas**, Dynatrace adları ya da uygulama kodu standardı değil. Sıra: override > havuz adı > servis adı > exe adı; küçük harf, boşluk→`-`; havuzda >1 uygulama varsa uyarı |
 | durum | `izlenmiyor` · `bekleyen-restart` · `aktif` · `hata` (neden kodlu) · `engelli` (ör. `başka-profiler`) · `desteklenmiyor` |
 | resource | `host.id`, `host.name`, `deployment.environment.name` (kurulum parametresi), `service.namespace` (politika) |
-Varsayılan: hiçbir süreç izlenmez (opt-in). Keşif 5 dk'da bir, yalnız fark raporlanır.
+**KARAR (operatör, 2026-12-15): varsayılan `instrumentation: auto`** — OpenShift'teki `opentelemetry.enabled: true` deneyiminin karşılığı. Açıkken bulunan her IIS app pool'u ve .NET/Java servisi otomatik enstrümante edilir; başka CLR profiler'ı (OneAgent) olan süreç atlanır ve `engelli` görünür; süreç ya da grup bazında hariç tutma vardır. Etki sürecin bir sonraki başlayışında (havuz geri dönüşümü / servis restart'ı); ajan restart tetiklemez. Keşif 5 dk'da bir, yalnız fark raporlanır.
 
 **K7. Paket uygulama (ajan tarafı).** Sunucunun sunduğu paket için: iç repodan indir (proxy + kurum CA; internete
 çıkış yok), sha256 + Authenticode (jar için ayrık imza) doğrula, yan yana dizine aç (`packages\<ad>\<sürüm>`),

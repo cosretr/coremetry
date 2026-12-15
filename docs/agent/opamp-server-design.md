@@ -297,7 +297,7 @@ Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. He
    hostname'inde path; (c) yalnız HTTP poll. **Öneri: (a), WS kesilen segmentte (c).** Bekleyen: 1c.
 4. **Ortam kapsamı.** (a) Her Coremetry kurulumu yalnız kendi ortamının ajanlarını yönetir (prep→prep,
    prod→prod), int/uat ajanları prep'e bağlanır; (b) prod tek yönetim düzlemi olur; (c) (a) ama int/uat yönetilmez.
-   **Öneri: (a).** Token kapsamı `env` ile zorlanır. Bekleyen: 1a token kapsamı.
+   **KARAR (operatör, 2026-12-15): (a).** Token kapsamı `env` ile zorlanır.
 5. **Paket imzası ve anahtar sahipliği.** Supervisor yalnız Sigstore keyless doğruluyor ve açılışta TUF kökünü
    internetten alıyor (X9; çevrimdışı kök **doğrulanmadı**). (a) Bankanın iç imza altyapısı (Authenticode/GPG)
    + ajan tarafında kendi doğrulayıcı, supervisor paketleri kapalı; (b) iç Sigstore kurulumu; (c) imzasız, yalnız
@@ -306,7 +306,7 @@ Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. He
    `internal/auth/approval_token.go:3-11`); (c) değişiklik kaydı numarası zorunlu. **Öneri: (b) + isteğe bağlı
    (c) alanı.** Bekleyen: 2b.
 7. **Ölçek ve saklama.** Hedef ajan sayısı (≤ 5k / ≤ 20k / daha fazla) ve olay geçmişi saklaması (30 / 90 /
-   400 gün, denetim gereği). **Öneri: ≤ 20k tasarım hedefi, 90 gün.** Bekleyen: 1a TTL, 1c replika sayısı.
+   400 gün, denetim gereği). **KARAR (operatör, 2026-12-15): ≤ 20k tasarım hedefi, 90 gün.** Bekleyen: 1c replika sayısı.
 
 ## Doğrulanmamış noktalar
 
