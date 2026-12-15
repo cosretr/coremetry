@@ -2555,6 +2555,83 @@ func canonicalTables(sd, ld, md int) []string {
 		// API token'ları (v0.8.444) — harici agent platformları (GenAI
 		// Studio) için iptal edilebilir servis kimlikleri; DDL api_tokens.go'da.
 		apiTokensDDL,
+		// OpAMP sunucusu dilim 1a (docs/agent/opamp-server-design.md K5);
+		// sözleşme ve probe opamp.go'da. Düşük hacimli state: RMT tablolarda
+		// PARTITION yok (P1). LowCardinality yalnız agent_kind, env,
+		// transport, config_status (+ olay kind'ı, token scope_env).
+		`CREATE TABLE IF NOT EXISTS opamp_agents (
+			instance_uid      String,
+			service_name      String DEFAULT '',
+			service_version   String DEFAULT '',
+			agent_kind        LowCardinality(String) DEFAULT '',
+			env               LowCardinality(String) DEFAULT '',
+			fleet             String DEFAULT '',
+			host_name         String DEFAULT '',
+			host_id           String DEFAULT '',
+			k8s_cluster       String DEFAULT '',
+			k8s_namespace     String DEFAULT '',
+			k8s_pod           String DEFAULT '',
+			k8s_pod_uid       String DEFAULT '',
+			entity_id         String DEFAULT '',
+			description_json  String DEFAULT '',
+			capabilities      UInt64 DEFAULT 0,
+			first_seen        DateTime64(3),
+			last_seen         DateTime64(3),
+			connected         UInt8 DEFAULT 0,
+			pod               String DEFAULT '',
+			transport         LowCardinality(String) DEFAULT '',
+			token_id          String DEFAULT '',
+			health            Int8 DEFAULT -1,
+			health_json       String DEFAULT '',
+			last_error        String DEFAULT '',
+			config_status     LowCardinality(String) DEFAULT '',
+			config_status_at  DateTime64(3) DEFAULT 0,
+			desired_hash      String DEFAULT '',
+			applied_hash      String DEFAULT '',
+			effective_hash    String DEFAULT '',
+			packages_json     String DEFAULT '',
+			forgotten         UInt8 DEFAULT 0,
+			version           UInt64 DEFAULT toUnixTimestamp64Nano(now64(9))
+		) ENGINE = ReplacingMergeTree(version)
+		ORDER BY instance_uid`,
+		// Yalnız değişiklik olayları (heartbeat yazılmaz). Append-only arşiv:
+		// aylık partition + TTL (karar 7, OpampEventRetentionDays).
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS opamp_agent_events (
+			time          DateTime64(3),
+			instance_uid  String,
+			kind          LowCardinality(String),
+			pod           String DEFAULT '',
+			detail_json   String DEFAULT ''
+		) ENGINE = MergeTree
+		PARTITION BY toYYYYMM(time)
+		ORDER BY (instance_uid, time)
+		TTL toDateTime(time) + INTERVAL %d DAY`, OpampEventRetentionDays),
+		// İçerik adresli konfig gövdesi (desired ve effective): binlerce özdeş
+		// Collector tek satır yazar.
+		`CREATE TABLE IF NOT EXISTS opamp_config_blobs (
+			hash          String,
+			content_type  String DEFAULT '',
+			body          String,
+			created_at    DateTime64(3),
+			version       UInt64 DEFAULT toUnixTimestamp64Nano(now64(9))
+		) ENGINE = ReplacingMergeTree(version)
+		ORDER BY hash`,
+		// cma_ kayıt token'ları: api_tokens şekli + kapsam (K4; karar 2 ve 4).
+		// Düz token saklanmaz, yalnız sha256 hex. expires_at 0 = süresiz.
+		`CREATE TABLE IF NOT EXISTS opamp_agent_tokens (
+			id           String,
+			name         String,
+			prefix       String,
+			token_hash   String,
+			scope_env    LowCardinality(String),
+			scope_fleet  String DEFAULT '',
+			created_by   String,
+			created_at   DateTime64(9),
+			expires_at   DateTime64(3) DEFAULT 0,
+			revoked      UInt8 DEFAULT 0,
+			version      UInt64 DEFAULT toUnixTimestamp64Nano(now64(9))
+		) ENGINE = ReplacingMergeTree(version)
+		ORDER BY id`,
 		// v0.10.599 — Oracle Aşama 2: ERROR_LOG satırları (idempotent RMT);
 		// DDL oracle_error_log.go'da, /clickhouse-schema §1 state yolu.
 		oracleErrorLogDDL,

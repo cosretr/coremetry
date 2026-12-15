@@ -154,6 +154,11 @@ var configPreserveTables = []string{
 	// değişimde okur — purge edilen senkron tarihçesi geri gelmez, Coremetry
 	// o sınırın ötesindeki TEK kayıt. Büyüme 180g TTL'le sınırlı.
 	"argocd_sync_events",
+	// OpAMP dilim 1a — yönetim düzlemi, telemetri değil: ajan envanteri
+	// (forgotten işareti operatörün), olay geçmişi (yeniden doğmaz; büyüme
+	// OpampEventRetentionDays TTL'iyle sınırlı), konfig gövdeleri ve
+	// operatörün ürettiği cma_ token'ları.
+	"opamp_agents", "opamp_agent_events", "opamp_config_blobs", "opamp_agent_tokens",
 	// v0.10.17 (F0.4) — bunlar zaten purge EDİLMİYORDU (allowlist'te
 	// yoklar) ama hiçbir listede de olmadıkları için güvenlik testi
 	// onları KORUMUYORDU. Yani biri yarın allowlist'e eklese, hiçbir
