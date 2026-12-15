@@ -1,0 +1,127 @@
+// Command coremetry-agent supervises an upstream otelcol-contrib on a
+// Windows server (docs/agent/windows-agent-design.md, Faz 1).
+//
+//	coremetry-agent run       [-config <file>]   console or (under SCM) service
+//	coremetry-agent check     [-config <file>]   validate the agent config
+//	coremetry-agent render    [-config <file>]   print the Collector config
+//	coremetry-agent install   [-config <file>] [-account <name>]   (Windows, admin)
+//	coremetry-agent uninstall                                        (Windows, admin)
+//	coremetry-agent version
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/app"
+	"github.com/cilcenk/coremetry/hostagent/internal/config"
+	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
+)
+
+// ServiceName — the SCM name and Event Log source.
+const ServiceName = evlog.Source
+
+func main() {
+	// Under the SCM there are no useful args to parse first: detect it.
+	if isService() {
+		runService(configFromArgs(os.Args[1:]))
+		return
+	}
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	cfgPath := fs.String("config", config.DefaultPath(), "agent config file")
+	account := fs.String("account", "LocalSystem", "service account (install only)")
+	_ = fs.Parse(args)
+
+	switch cmd {
+	case "version":
+		fmt.Println(app.Version)
+	case "check":
+		if _, err := config.Load(*cfgPath); err != nil {
+			fatal(err)
+		}
+		fmt.Println("config ok:", *cfgPath)
+	case "render":
+		cfg, err := config.Load(*cfgPath)
+		if err != nil {
+			fatal(err)
+		}
+		b, sum, err := app.RenderFor(cfg, nil)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Printf("# sha256 %s\n%s", sum, b)
+	case "run":
+		os.Exit(runConsole(*cfgPath))
+	case "install":
+		abs, err := filepath.Abs(*cfgPath)
+		if err != nil {
+			fatal(err)
+		}
+		if _, err := config.Load(abs); err != nil {
+			fatal(err)
+		}
+		if err := installService(abs, *account); err != nil {
+			fatal(err)
+		}
+		fmt.Println("service installed:", ServiceName)
+	case "uninstall":
+		if err := uninstallService(); err != nil {
+			fatal(err)
+		}
+		fmt.Println("service removed:", ServiceName)
+	default:
+		usage()
+		os.Exit(2)
+	}
+}
+
+func runConsole(cfgPath string) int {
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	logger, closer, err := app.OpenLogger(cfg.LogDir, os.Stderr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer closer.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := app.Run(ctx, cfg, logger, evlog.New(nil, nil)); err != nil {
+		logger.Printf("fatal: %v", err)
+		return 1
+	}
+	return 0
+}
+
+// configFromArgs picks -config from the service's ImagePath args.
+func configFromArgs(args []string) string {
+	fs := flag.NewFlagSet("service", flag.ContinueOnError)
+	p := fs.String("config", config.DefaultPath(), "")
+	if len(args) > 0 && args[0] == "run" {
+		args = args[1:]
+	}
+	_ = fs.Parse(args)
+	return *p
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: coremetry-agent run|check|render|install|uninstall|version [-config file] [-account name]")
+}
+
+func fatal(err error) {
+	fmt.Fprintln(os.Stderr, "error:", err)
+	os.Exit(1)
+}

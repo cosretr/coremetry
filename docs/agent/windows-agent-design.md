@@ -286,6 +286,32 @@ Sıra: 1 → 2 → 3 → 4; 5 Faz 1'den sonra paralel başlayabilir; 6 en son. H
 | 5 | MSI (sessiz: `ENDPOINT`, `ENVIRONMENT`, `TOKEN`/`TOKEN_FILE`, `PROXY`, `CA_FILE`), imza, yükseltme/geri alma, SCCM/Intune dönüş kodları; `agent-release.yml` | S4, S5 | `msiexec /qn` kur/yükselt/kaldır; kaldırmada enjeksiyonlar geri alınır ya da listelenir; `signtool verify /pa` geçer | MSI duman testi CI'da | imza altyapısı |
 | 6 (ops.) | Profiling opt-in → `POST /ingest` | Faz 3/4 | .NET'te OTel ile aynı süreçte çalışabilen profiling yolu kanıtlanmadan başlanmaz (CLR tek profiler) | — | profiler çakışması |
 
+**Faz 1 durumu (2026-12-15, yerel commit'ler, push yok).** S6 için (a) varsayıldı: upstream `otelcol-contrib`,
+yolu yerel config'ten, ajanla gelmez.
+- *Yapıldı — ajan* (`hostagent/`, ayrı modül): `coremetry-agent run|check|render|install|uninstall|version`;
+  Windows servisi (`svc.Run`, SCM yeniden başlatma eylemleri 10/30/60 sn, gecikmeli otomatik başlatma);
+  katı (bilinmeyen anahtar = hata) yerel YAML config, örnek `hostagent/agent.example.yaml`; Collector alt süreç,
+  job object (KILL_ON_JOB_CLOSE, yetim Collector kalmaz), geri çekilme 1 sn → 30 sn, 5 dk sağlıklı koşu sıfırlar;
+  sabit şablondan Collector config'i (hostmetrics + `system.cpu/memory.utilization` açık, windowsperfcounters 3
+  sayaç, windowseventlog Application/System, iis yalnız W3SVC kayıtlıysa ya da `iis: on`, resourcedetection
+  system + `host.id`, resource `deployment.environment.name`/`service.namespace`/isteğe bağlı `host.name`,
+  memory_limiter, sınırlı kuyruk + retry; OTLP gRPC ya da HTTP → **kurum gateway Collector'ı**, CA dosyası,
+  proxy `HTTPS_PROXY`/`NO_PROXY` ile); `validate` geçmezse önceki config korunur; dönen log `agent.log` +
+  `otelcol.log` (her biri 5 MB × (1+4), toplam ≤ 50 MB); Event Log yalnız başla/dur/ölümcül, anahtar başına
+  saatte ≤ 1. Saf mantık testli (macOS'ta koşar); Windows dosyaları yalnız çapraz derlendi + `GOOS=windows vet`.
+- *Yapıldı — CI:* `ci.yml` `hostagent-changes` (dorny/paths-filter) + `hostagent-windows` (windows-2022, msys2
+  gcc + açık `CC`, vet/build/`-race` test/golangci-lint, imzasız `.exe` artefaktı); `security` işine
+  `GOOS=windows govulncheck`; `codeql.yml` windows-2022 hostagent girdisi; `dependabot.yml` `/hostagent`.
+- *Yapıldı — sunucu (ayrı commit, K12'nin Faz 1 kısmı):* `/hosts` host düzeyi `system.cpu.utilization`
+  (1 − ort. idle), `system.memory.usage` (used; toplam used+free+buffered+cached), `system.memory.utilization`
+  okur; yalnız hostmetrics basan host listede ve çekmecede trendle görünür. Host entity'si metrik kolundan da doğar
+  (`system.memory.usage`, 15 dk'da bir sınırlı okuma; terfi yine ≥ 24 sa, kanıt metric_points'ten); KSM node adı
+  host olmaz. Anahtar `host:<host.name>` değişmedi.
+- *Yapılmadı / sonraki faz:* `hostagent-integration` işi (fikstür Faz 3); MSI + imza (Faz 5; şimdilik
+  `install` alt komutu); hesap modeli S3 açık → `install` varsayılanı LocalSystem, `-account` ile değişir;
+  Collector'a Windows'ta nazik durdurma yok (konsolsuz alt süreç; kuyruktaki veri servis durunca düşer);
+  `host.id` label'ı ve `process-group` entity'si (Faz 3); kabul kriterleri gerçek Windows sunucuda ölçülmedi.
+
 ## Operatör kararları
 1. **S1 — OneAgent'lı .NET (Core) süreçte startup-hook kipi (risk kabulü).** (a) Hayır: OneAgent'lı her süreç
    `engelli`, OTel'e geçiş yalnız OneAgent derin izleme kapatılınca **(öneri)**; (b) evet, profiler'sız hook kipi

@@ -1,0 +1,158 @@
+package collectorcfg
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/config"
+)
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+const sample = `
+gateway:
+  endpoint: otel-gateway.example.internal:4317
+  ca_file: C:\ProgramData\Coremetry\Agent\ca.pem
+  proxy: http://proxy.example.internal:8080
+environment: prep
+service_namespace: payments
+collector:
+  path: C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe
+log_dir: C:\ProgramData\Coremetry\Agent\logs
+state_dir: C:\ProgramData\Coremetry\Agent\state
+`
+
+func mustCfg(t *testing.T, y string) *config.Config {
+	t.Helper()
+	c, err := config.Parse([]byte(y), "/base")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// TestRenderGolden pins the full sample Collector config (with IIS) —
+// testdata/collector-iis.golden.yaml is the reviewable example.
+func TestRenderGolden(t *testing.T) {
+	b, sum, err := Render(Input{Cfg: mustCfg(t, sample), IIS: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sum) != 64 {
+		t.Fatalf("hash %q", sum)
+	}
+	golden := filepath.Join("testdata", "collector-iis.golden.yaml")
+	if *update {
+		if err := os.WriteFile(golden, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(want) != string(b) {
+		t.Fatalf("golden mismatch (go test ./internal/collectorcfg -update)\n%s", b)
+	}
+	// Deterministic: same input → same hash.
+	_, sum2, _ := Render(Input{Cfg: mustCfg(t, sample), IIS: true})
+	if sum != sum2 {
+		t.Fatal("render is not deterministic")
+	}
+}
+
+func TestRenderShape(t *testing.T) {
+	cases := []struct {
+		name  string
+		yaml  string
+		iis   bool
+		check func(t *testing.T, doc map[string]any)
+	}{
+		{"no iis", sample, false, func(t *testing.T, doc map[string]any) {
+			if _, ok := dig(doc, "receivers", "iis"); ok {
+				t.Error("iis receiver rendered without IIS")
+			}
+			recv, _ := dig(doc, "service", "pipelines", "metrics", "receivers")
+			if len(recv.([]any)) != 2 {
+				t.Errorf("metrics receivers %v", recv)
+			}
+		}},
+		{"iis", sample, true, func(t *testing.T, doc map[string]any) {
+			recv, _ := dig(doc, "service", "pipelines", "metrics", "receivers")
+			if len(recv.([]any)) != 3 {
+				t.Errorf("metrics receivers %v", recv)
+			}
+		}},
+		{"http exporter", strings.Replace(strings.Replace(sample, "otel-gateway.example.internal:4317", "https://otel-gateway.example.internal:4318", 1), "gateway:\n", "gateway:\n  protocol: http\n", 1), false, func(t *testing.T, doc map[string]any) {
+			if _, ok := dig(doc, "exporters", "otlphttp/gateway", "endpoint"); !ok {
+				t.Error("otlphttp exporter missing")
+			}
+		}},
+		{"host override + no namespace", strings.Replace(sample, "service_namespace: payments", "host_name: app-host-01", 1), false, func(t *testing.T, doc map[string]any) {
+			attrs, _ := dig(doc, "processors", "resource", "attributes")
+			got := map[string]string{}
+			for _, a := range attrs.([]any) {
+				am := a.(map[string]any)
+				got[am["key"].(string)] = am["value"].(string)
+			}
+			if got["host.name"] != "app-host-01" || got["deployment.environment.name"] != "prep" {
+				t.Errorf("attrs %v", got)
+			}
+			if _, ok := got["service.namespace"]; ok {
+				t.Error("empty namespace rendered")
+			}
+		}},
+		{"insecure lab", strings.Replace(sample, `  ca_file: C:\ProgramData\Coremetry\Agent\ca.pem`, "  insecure: true", 1), false, func(t *testing.T, doc map[string]any) {
+			v, _ := dig(doc, "exporters", "otlp/gateway", "tls", "insecure")
+			if v != true {
+				t.Errorf("tls.insecure %v", v)
+			}
+			if _, ok := dig(doc, "exporters", "otlp/gateway", "tls", "ca_file"); ok {
+				t.Error("ca_file rendered for insecure")
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b, _, err := Render(Input{Cfg: mustCfg(t, c.yaml), IIS: c.iis})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc map[string]any
+			if err := yaml.Unmarshal(b, &doc); err != nil {
+				t.Fatal(err)
+			}
+			// Invariants for every render.
+			for _, p := range []string{"metrics", "logs"} {
+				procs, _ := dig(doc, "service", "pipelines", p, "processors")
+				if ps := procs.([]any); len(ps) == 0 || ps[0] != "memory_limiter" {
+					t.Errorf("%s: memory_limiter must be first: %v", p, procs)
+				}
+			}
+			logs, _ := dig(doc, "service", "pipelines", "logs", "receivers")
+			if len(logs.([]any)) != 2 {
+				t.Errorf("event log receivers %v", logs)
+			}
+			c.check(t, doc)
+		})
+	}
+}
+
+func dig(doc map[string]any, path ...string) (any, bool) {
+	var cur any = doc
+	for _, p := range path {
+		mm, ok := cur.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if cur, ok = mm[p]; !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}

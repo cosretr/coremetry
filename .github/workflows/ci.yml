@@ -224,6 +224,73 @@ jobs:
           # (300 sn). Yerel sürüm kapısı zaten 15 dk kullanıyor.
           args: --max-issues-per-linter 0 --max-same-issues 0 --timeout 15m
 
+  # Windows ajanı (docs/agent/windows-agent-design.md K10/K11): ayrı Go modülü
+  # hostagent/. Windows işi yalnız hostagent/** ya da bu dosya değişince koşar.
+  hostagent-changes:
+    name: hostagent paths
+    runs-on: ubuntu-latest
+    outputs:
+      hostagent: ${{ steps.filter.outputs.hostagent }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            hostagent:
+              - 'hostagent/**'
+              - '.github/workflows/ci.yml'
+
+  hostagent-windows:
+    name: hostagent (Windows build + test)
+    needs: hostagent-changes
+    if: needs.hostagent-changes.outputs.hostagent == 'true'
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: hostagent
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache-dependency-path: hostagent/go.sum
+      # -race CGO ister. Karar (K11): runner'daki gcc'ye güvenilmez —
+      # windows-2022'de Strawberry Perl'ün MinGW'si PATH'te önde olabiliyor
+      # (actions/runner-images#5459). msys2 gcc kurulur, PATH'in başına
+      # eklenir ve CC açıkça verilir.
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+          path-type: inherit
+      - name: msys2 gcc on PATH
+        run: echo '${{ steps.msys2.outputs.msys2-location }}\mingw64\bin' >> "$GITHUB_PATH"
+      - name: go vet + build
+        run: go vet ./... && go build -o coremetry-agent.exe ./cmd/coremetry-agent
+      - name: go test -race
+        env:
+          CGO_ENABLED: '1'
+          CC: ${{ steps.msys2.outputs.msys2-location }}\mingw64\bin\gcc.exe
+        run: go test -race -count=1 ./...
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12.2
+          working-directory: hostagent
+          args: --max-issues-per-linter 0 --max-same-issues 0 --timeout 15m
+      # İmzasız deneme ikilisi (imza + MSI Faz 5, agent-release.yml).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coremetry-agent-windows-amd64-unsigned
+          path: hostagent/coremetry-agent.exe
+          retention-days: 14
+  # hostagent-integration (IIS / .NET / Java fikstürü) Faz 3 kapsamında
+  # eklenir: fikstür ve entegrasyon testleri henüz yok.
+
   security:
     name: Security (vuln + dep scan)
     runs-on: ubuntu-latest
@@ -267,6 +334,10 @@ jobs:
           # govulncheck v1.8.0 go >= 1.26 ile derlenir.
           go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
           "$(go env GOPATH)/bin/govulncheck" ./...
+      # Windows ajanı ayrı modül (K11): Windows hedefli dosyalar da taransın.
+      - name: govulncheck (hostagent, GOOS=windows)
+        working-directory: hostagent
+        run: GOOS=windows "$(go env GOPATH)/bin/govulncheck" ./...
       # Policy unchanged: HIGH + CRITICAL block, moderate does not (10 exist
       # with no non-major fix). What changed (v0.9.266) is that a gate can no
       # longer be turned red by the advisory endpoint having a bad day —

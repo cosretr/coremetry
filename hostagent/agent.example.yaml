@@ -1,0 +1,30 @@
+# coremetry-agent configuration (example; placeholders only).
+# Default location: %ProgramData%\Coremetry\Agent\agent.yaml
+# Unknown keys are rejected: the file is an allow-list.
+
+gateway:
+  # Organisation gateway Collector (OTLP). grpc: host:port · http: https://host[:port]
+  endpoint: otel-gateway.example.internal:4317
+  protocol: grpc            # grpc (default) | http
+  ca_file: C:\ProgramData\Coremetry\Agent\ca.pem   # organisation CA bundle (PEM); omit = system roots
+  # insecure: true          # plaintext, lab only; excludes ca_file
+  proxy: http://proxy.example.internal:8080        # optional; passed to the Collector as HTTPS_PROXY / HTTP_PROXY
+  no_proxy: .example.internal                      # optional; NO_PROXY
+  # compress: true          # gzip (default)
+
+environment: prep           # deployment.environment.name (required)
+service_namespace: payments # service.namespace (optional)
+# host_name: app-host-01    # host.name override; default = OS hostname
+
+collector:
+  # Upstream otelcol-contrib, installed separately (not bundled).
+  path: C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe
+  # memory_limit_mib: 256
+  # skip_validate: false    # run "<path> validate" before every start
+
+receivers:
+  iis: auto                 # auto (W3SVC installed) | on | off
+  # collection_interval: 60s
+
+# log_dir: C:\ProgramData\Coremetry\Agent\logs     # agent.log + otelcol.log, 5 MB x (1+4) each
+# state_dir: C:\ProgramData\Coremetry\Agent\state  # rendered collector.yaml

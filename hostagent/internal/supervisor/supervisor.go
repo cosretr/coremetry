@@ -1,0 +1,120 @@
+// Package supervisor runs the Collector as a child process of the agent
+// (design doc K2): start, restart with backoff when it exits, stop when
+// the service stops. Platform specifics (process group / job object and
+// how a child is stopped) live in proc_windows.go / proc_other.go.
+package supervisor
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"sync/atomic"
+	"time"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
+)
+
+// StopGrace — how long a stopping Collector gets before it is killed
+// (POSIX only; on Windows the child is terminated, see proc_windows.go).
+const StopGrace = 10 * time.Second
+
+// Spec describes the child process.
+type Spec struct {
+	Path   string
+	Args   []string
+	Env    []string  // added to the agent's own environment
+	Output io.Writer // stdout + stderr of the child (rotating otelcol.log)
+}
+
+// Supervisor keeps one child running until Run's context ends.
+type Supervisor struct {
+	Spec    Spec
+	Log     *log.Logger
+	Events  *evlog.Log
+	Backoff *Backoff
+	starts  atomic.Int64
+	now     func() time.Time
+}
+
+// New — logger and events may be nil.
+func New(spec Spec, logger *log.Logger, events *evlog.Log) *Supervisor {
+	if logger == nil {
+		logger = log.New(io.Discard, "", 0)
+	}
+	return &Supervisor{Spec: spec, Log: logger, Events: events, Backoff: DefaultBackoff(), now: time.Now}
+}
+
+// Starts — how many times the child was started (tests, status).
+func (s *Supervisor) Starts() int64 { return s.starts.Load() }
+
+// Run blocks until ctx is done, then stops the child and returns nil.
+func (s *Supervisor) Run(ctx context.Context) error {
+	for {
+		t0 := s.now()
+		err := s.runOnce(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
+		ran := s.now().Sub(t0)
+		d := s.Backoff.Next(ran)
+		s.Log.Printf("collector exited after %s: %v; restarting in %s", ran.Round(time.Second), err, d)
+		s.Events.Error("collector-exit", evlog.IDFatal,
+			fmt.Sprintf("Collector exited (%v); the agent restarts it with backoff. Details: agent.log / otelcol.log. Further repeats are suppressed for an hour.", err))
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(d):
+		}
+	}
+}
+
+func (s *Supervisor) runOnce(ctx context.Context) error {
+	cmd := exec.Command(s.Spec.Path, s.Spec.Args...)
+	cmd.Env = append(os.Environ(), s.Spec.Env...)
+	cmd.Stdout, cmd.Stderr = s.Spec.Output, s.Spec.Output
+	prepare(cmd)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start: %w", err)
+	}
+	s.starts.Add(1)
+	release := attach(cmd, s.Log)
+	defer release()
+	s.Log.Printf("collector started pid=%d", cmd.Process.Pid)
+
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err == nil {
+			err = errors.New("exit status 0")
+		}
+		return err
+	case <-ctx.Done():
+		s.Log.Printf("stopping collector pid=%d", cmd.Process.Pid)
+		stop(cmd, done, StopGrace)
+		return ctx.Err()
+	}
+}
+
+// Validate runs "<collector> validate --config=<file>" (bounded).
+func Validate(ctx context.Context, collector, cfgPath string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	cmd := exec.CommandContext(ctx, collector, "validate", "--config="+cfgPath)
+	cmd.Stdout, cmd.Stderr = &out, &out
+	prepare(cmd)
+	if err := cmd.Run(); err != nil {
+		msg := out.String()
+		if len(msg) > 2000 {
+			msg = msg[:2000]
+		}
+		return fmt.Errorf("collector validate: %w: %s", err, msg)
+	}
+	return nil
+}

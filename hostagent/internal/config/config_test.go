@@ -1,0 +1,82 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+const validYAML = `
+gateway:
+  endpoint: otel-gateway.example.internal:4317
+  ca_file: C:\ProgramData\Coremetry\Agent\ca.pem
+  proxy: http://proxy.example.internal:8080
+  no_proxy: .example.internal
+environment: prep
+service_namespace: payments
+collector:
+  path: C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe
+log_dir: C:\ProgramData\Coremetry\Agent\logs
+state_dir: C:\ProgramData\Coremetry\Agent\state
+`
+
+func TestParseDefaults(t *testing.T) {
+	c, err := Parse([]byte(validYAML), "/base")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Gateway.Protocol != ProtocolGRPC || !*c.Gateway.Compress || c.Collector.MemoryLimitMiB != 256 ||
+		c.Receivers.IIS != IISAuto || c.Receivers.CollectionInterval != "60s" {
+		t.Fatalf("defaults: %+v", c)
+	}
+	env := strings.Join(c.ChildEnv(), " ")
+	if env != "HTTPS_PROXY=http://proxy.example.internal:8080 HTTP_PROXY=http://proxy.example.internal:8080 NO_PROXY=.example.internal" {
+		t.Fatalf("child env: %s", env)
+	}
+}
+
+func TestParseRejects(t *testing.T) {
+	base := strings.Replace(validYAML, "environment: prep", "environment: %s", 1)
+	cases := []struct {
+		name, yaml, want string
+	}{
+		{"unknown key", validYAML + "extra: 1\n", "field extra not found"},
+		{"no env", strings.Replace(base, "%s", `""`, 1), "environment"},
+		{"bad env", strings.Replace(base, "%s", `"a b"`, 1), "environment"},
+		{"grpc with scheme", strings.Replace(validYAML, "otel-gateway.example.internal:4317", "https://otel-gateway.example.internal:4317", 1), "has a scheme"},
+		{"no port", strings.Replace(validYAML, "otel-gateway.example.internal:4317", "otel-gateway.example.internal", 1), "gateway.endpoint"},
+		{"relative ca", strings.Replace(validYAML, `C:\ProgramData\Coremetry\Agent\ca.pem`, "ca.pem", 1), "ca_file"},
+		{"proxy creds", strings.Replace(validYAML, "http://proxy.example.internal:8080", "http://user:pw@proxy.example.internal:8080", 1), "credentials"},
+		{"proxy scheme", strings.Replace(validYAML, "http://proxy.example.internal:8080", "socks5://proxy.example.internal:1080", 1), "gateway.proxy"},
+		{"relative collector", strings.Replace(validYAML, `C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe`, "otelcol-contrib.exe", 1), "collector.path"},
+		{"iis value", validYAML + "receivers:\n  iis: maybe\n", "receivers.iis"},
+		{"interval", validYAML + "receivers:\n  collection_interval: 5h\n", "collection_interval"},
+		{"protocol", strings.Replace(validYAML, "gateway:\n", "gateway:\n  protocol: kafka\n", 1), "gateway.protocol"},
+		{"http plaintext", strings.Replace(strings.Replace(validYAML, "otel-gateway.example.internal:4317", "http://otel-gateway.example.internal:4318", 1), "gateway:\n", "gateway:\n  protocol: http\n", 1), "insecure"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Parse([]byte(c.yaml), "/base")
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want containing %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestParseHTTPS(t *testing.T) {
+	y := strings.Replace(strings.Replace(validYAML, "otel-gateway.example.internal:4317", "https://otel-gateway.example.internal:4318", 1), "gateway:\n", "gateway:\n  protocol: http\n", 1)
+	if _, err := Parse([]byte(y), "/base"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIsAbs(t *testing.T) {
+	for p, want := range map[string]bool{
+		`C:\x`: true, `c:/x`: true, `\\server\share\x`: true, `/opt/x`: true,
+		`x`: false, `C:x`: false, `.\x`: false, ``: false,
+	} {
+		if got := isAbs(p); got != want {
+			t.Errorf("isAbs(%q) = %v, want %v", p, got, want)
+		}
+	}
+}
