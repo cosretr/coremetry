@@ -190,9 +190,46 @@ jobs:
           helm push .helm-out/coremetry-${VERSION}.tgz \
             oci://ghcr.io/${{ github.repository_owner }}/charts
 
+  # Windows ajanı (hostagent/): imzasız coremetry-agent.exe + sha256 +
+  # örnek config, sürüm sayfasına ek olarak yüklenir (operatör 2026-12-16).
+  # İmzalı exe / MSI Faz 5 (agent-release). otelcol-contrib dağıtılmaz:
+  # upstream sürüm sayfasından ayrı indirilir.
+  agent-windows:
+    name: Windows agent (unsigned exe)
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: hostagent
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache-dependency-path: hostagent/go.sum
+      - name: test + build
+        run: |
+          go vet ./... && go test -count=1 ./...
+          mkdir -p ../agent-dist
+          CGO_ENABLED=0 go build -trimpath \
+            -ldflags "-s -w -X github.com/cilcenk/coremetry/hostagent/internal/app.Version=${GITHUB_REF_NAME}" \
+            -o ../agent-dist/coremetry-agent.exe ./cmd/coremetry-agent
+          cp agent.example.yaml ../agent-dist/agent.example.yaml
+          cd ../agent-dist && sha256sum coremetry-agent.exe agent.example.yaml > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coremetry-agent-windows
+          path: agent-dist/
+          retention-days: 7
+
   release:
     name: GitHub Release
-    # No `needs:` — docker / helm can both fail without
+    # Waits for agent-windows only to attach its files; `if: always()`
+    # keeps the release running even when that job (or docker / helm)
+    # failed — the agent files are then simply missing.
+    needs: [agent-windows]
+    # No other `needs:` — docker / helm can both fail without
     # blocking the GitHub Release notes entry. The notes
     # reference the expected image / chart URLs; if those
     # didn't actually publish, a maintainer re-runs the
@@ -212,10 +249,21 @@ jobs:
       - name: Chart version (strip leading v)
         id: chartver
         run: echo "v=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Windows agent files
+        uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: coremetry-agent-windows
+          path: agent-dist
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
+          fail_on_unmatched_files: false
+          files: |
+            agent-dist/coremetry-agent.exe
+            agent-dist/agent.example.yaml
+            agent-dist/SHA256SUMS.txt
           # ⚠ v0.9.1383 — bu gövde İKİ kez yanlıştı ve her sürüm notunda
           # operatöre kopyalanabilir bir komut olarak sunuluyordu:
           #   1. Yol `…/coremetry-chart` diyordu; gerçek push hedefi
@@ -232,3 +280,4 @@ jobs:
           body: |
             Docker image: `ghcr.io/${{ github.repository }}:${{ github.ref_name }}`
             Helm chart:   `helm install coremetry oci://ghcr.io/${{ github.repository_owner }}/charts/coremetry --version ${{ steps.chartver.outputs.v }}`
+            Windows agent: `coremetry-agent.exe` (unsigned; verify with `SHA256SUMS.txt`), example config `agent.example.yaml`. The OpenTelemetry Collector (`otelcol-contrib`) is not bundled: download it from https://github.com/open-telemetry/opentelemetry-collector-releases/releases
