@@ -14333,3 +14333,86 @@ export interface LoopHealthReport {
   argMode?: string;
   generatedAt: number;
 }
+
+// ── OpAMP ajanları (dilim 1d) — Go: internal/api/opamp_routes.go ──────────
+/** S5 ajan durumu (opamp.HealthState). */
+export type OpampHealth = 'offline' | 'config_error' | 'unhealthy' | 'applying' | 'healthy' | 'unknown';
+export type OpampAgentKind = 'collector' | 'windows-agent' | 'collector-gateway';
+
+/** GET /api/opamp/agents sorgusu; boş değerler qs() ile düşer. */
+export interface OpampAgentQuery {
+  env?: string;
+  kind?: OpampAgentKind | '';
+  health?: OpampHealth | '';
+  connected?: '1' | '0' | '';
+  q?: string;
+  forgotten?: '1' | '';
+  offset: number;
+  limit: number;
+}
+
+/** opampAgentItem aynası. Zamanlar unix ms. */
+export interface OpampAgent {
+  uid: string;
+  host: string;
+  kind: string;
+  env: string;
+  fleet?: string;
+  serviceName: string;
+  version: string;
+  health: OpampHealth;
+  connected: boolean;
+  forgotten?: boolean;
+  issueCount: number;
+  configStatus?: string;
+  effectiveHash?: string;
+  k8sCluster?: string;
+  k8sNamespace?: string;
+  k8sPod?: string;
+  pod?: string;
+  transport?: string;
+  firstSeen: number;
+  lastSeen: number;
+}
+
+export interface OpampAgentList {
+  items: OpampAgent[];
+  total: number;
+  counts: Partial<Record<OpampHealth, number>>;
+  capped?: boolean;
+  ready: boolean;
+}
+
+export interface OpampIssue { code: string; key: string; blocking: boolean }
+export interface OpampAgentEvent { time: number; kind: string; pod?: string; detail?: Record<string, unknown> }
+
+/** buildOpampAgentDetail aynası; found=false → kayıt yok. */
+export interface OpampAgentDetail {
+  found: boolean;
+  ready: boolean;
+  agent?: OpampAgent;
+  identifying?: Record<string, string> | null;
+  nonIdentifying?: Record<string, string> | null;
+  issues?: OpampIssue[];
+  lastError?: string;
+  healthDetail?: unknown;
+  hostId?: string;
+  tokenId?: string;
+  capabilities?: number;
+  desiredHash?: string;
+  appliedHash?: string;
+  events?: OpampAgentEvent[];
+}
+
+/** opampTokenView aynası — sır ya da hash yok. */
+export interface OpampToken {
+  id: string;
+  name: string;
+  prefix: string;
+  scopeEnv: string;
+  scopeFleet?: string;
+  createdBy: string;
+  createdAt: number;
+  expiresAt?: number;
+  revoked: boolean;
+}

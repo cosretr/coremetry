@@ -2888,6 +2888,21 @@ export const api = {
   revokeAPIToken: (id: string) =>
     request<{ ok: boolean }>(`/api/admin/api-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ── OpAMP ajanları (dilim 1d) — Settings → Agents ──────────────────────
+  opampAgents: (p: import('./types').OpampAgentQuery, signal?: AbortSignal) =>
+    get<import('./types').OpampAgentList>(`/api/opamp/agents?${qs(p)}`, signal),
+  opampAgent: (id: string, signal?: AbortSignal) =>
+    get<import('./types').OpampAgentDetail>(`/api/opamp/agents/${encodeURIComponent(id)}`, signal),
+  listOpampTokens: () => get<{ tokens: import('./types').OpampToken[]; ready: boolean }>('/api/admin/opamp/tokens'),
+  createOpampToken: (b: { name: string; scopeEnv: string; scopeFleet: string; expiresDays: number }) =>
+    request<{ token: string; record: import('./types').OpampToken }>('/api/admin/opamp/tokens', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(b),
+    }),
+  revokeOpampToken: (id: string) =>
+    request<{ ok: boolean; published: boolean }>(`/api/admin/opamp/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
   // ── RAG (v0.8.438) — doküman soru-cevap yönetimi ────────────────────────
   getRagConfig: () => get<import('./types').RagConfigView>('/api/rag/config'),
   putRagConfig: (c: { endpoint: string; model: string; enabled: boolean; topK?: number; apiKey?: string; insecureSkipVerify?: boolean;

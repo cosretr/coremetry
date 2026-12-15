@@ -283,3 +283,24 @@ func TestMapDescriptionEmpty(t *testing.T) {
 		t.Fatal("description_json boş bile olsa geçerli JSON olmalı")
 	}
 }
+
+// TestStoredIssues — çekmecedeki issue listesi saklanan description_json'dan
+// yeniden türetilir; engelleyici olmayan uid_mismatch uyarı olarak görünür.
+func TestStoredIssues(t *testing.T) {
+	d := windowsDesc()
+	d.Identifying["service.instance.id"] = "11111111-2222-4333-8444-555555555555"
+	row, _ := MapDescription(mustUID(t), d)
+	got := StoredIssues(testUID, row.DescriptionJSON)
+	if len(got) != 1 || got[0].Code != "uid_mismatch" || got[0].Blocking {
+		t.Fatalf("beklenen tek engelleyici olmayan uid_mismatch, gelen %+v", got)
+	}
+	clean, _ := MapDescription(mustUID(t), windowsDesc())
+	if got := StoredIssues(testUID, clean.DescriptionJSON); len(got) != 0 {
+		t.Fatalf("temiz description issue üretmemeli: %+v", got)
+	}
+	for _, bad := range []string{"", "{"} {
+		if got := StoredIssues(testUID, bad); got != nil {
+			t.Fatalf("%q → nil beklenir: %+v", bad, got)
+		}
+	}
+}

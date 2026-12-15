@@ -213,3 +213,27 @@ func descriptionJSON(d Description) string {
 	}
 	return string(b)
 }
+
+// StoredIssues — opamp_agents.description_json'dan sözleşme issue'larını
+// yeniden türetir (dilim 1d, ajan çekmecesi). Issue'lar satırda ayrı sütun
+// olarak saklanmaz; aynı MapDescription kuralı aynı sonucu verir (engelleyici
+// olanlar satırı zaten yazdırmaz, kalanlar uyarıdır: uid_mismatch vb.).
+// Boş ya da bozuk JSON → nil (description henüz gelmedi).
+func StoredIssues(uidText, descJSON string) []Issue {
+	if strings.TrimSpace(descJSON) == "" {
+		return nil
+	}
+	var d struct {
+		Identifying    map[string]string `json:"identifying"`
+		NonIdentifying map[string]string `json:"non_identifying"`
+	}
+	if err := json.Unmarshal([]byte(descJSON), &d); err != nil {
+		return nil
+	}
+	uid, err := ParseInstanceUIDText(uidText)
+	if err != nil {
+		return nil
+	}
+	_, issues := MapDescription(uid, Description{Identifying: d.Identifying, NonIdentifying: d.NonIdentifying})
+	return issues
+}

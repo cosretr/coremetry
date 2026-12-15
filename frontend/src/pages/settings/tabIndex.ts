@@ -7,7 +7,7 @@
 export interface SettingsTabRef { slug: string; label: string }
 
 /** v0.10.2514 — admin olmayan rollerin de (salt-okunur) açabildiği sekmeler. */
-export const SETTINGS_NON_ADMIN_SLUGS: ReadonlySet<string> = new Set(['business-codes']);
+export const SETTINGS_NON_ADMIN_SLUGS: ReadonlySet<string> = new Set(['business-codes', 'agents']);
 
 export const SETTINGS_TAB_INDEX: SettingsTabRef[] = [
   { slug: 'smtp', label: 'SMTP' },
@@ -25,6 +25,7 @@ export const SETTINGS_TAB_INDEX: SettingsTabRef[] = [
   { slug: 'business-codes', label: 'İş kodları sözlüğü' }, // v0.10.2514 — viewer/editor salt-okunur görür
   { slug: 'external-links', label: 'Dış linkler' }, // v0.10.345
   { slug: 'clusters', label: 'Remote clusters' },
+  { slug: 'agents', label: 'Agents' }, // OpAMP dilim 1d — viewer/editor listeyi salt-okunur görür
   { slug: 'argocd', label: 'Argo CD' }, // v0.10.974
   { slug: 'oracle', label: 'Oracle hata tablosu' }, // v0.10.580
   { slug: 'entities', label: 'K8s entity katmanı' },

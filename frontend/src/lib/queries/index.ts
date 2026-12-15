@@ -89,6 +89,7 @@ export {
   useLoopHealth, // v0.10.2532 — /ai döngü sağlığı
 } from './aiEval'; // v0.10.940 — Settings › CoSRE › Değerlendirme (evalset paneli)
 export { useOracleFunctionCodes } from './oracleFunctionCodes'; // v0.10.1003 — fonksiyon kodu → Oracle operasyon adı sözlüğü
+export { useOpampAgents, useOpampAgent, useOpampTokens, useCreateOpampToken, useRevokeOpampToken } from './opamp'; // opamp dilim 1d — Settings → Agents
 export { useBusinessCodeName, useBusinessCodeList, useSaveBusinessCode, useDeleteBusinessCode, useImportBusinessCodes } from './businessCodes'; // v0.10.2514 — iş kodları sözlüğü
 export { useProblemVerdicts, useSetProblemVerdict, useSetProblemVerdictPolicy } from './problemVerdicts'; // v0.10.1015 — Problems sekmesinde öğretme
 export { useServiceHealthcheck } from './healthcheck'; // v0.10.2039 — servis sağlık kontrolü (yalnız tetiklenince)

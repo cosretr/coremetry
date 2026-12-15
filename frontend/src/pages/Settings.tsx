@@ -37,6 +37,7 @@ const BusinessCodesTab = lazy(() => import('./settings/BusinessCodesTab').then(m
 const ExternalLinksTab = lazy(() => import('./settings/ExternalLinksTab').then(m => ({ default: m.ExternalLinksTab })));
 const DevOpsTab = lazy(() => import('./settings/DevOpsTab').then(m => ({ default: m.DevOpsTab })));
 const McpServersTab = lazy(() => import('./settings/McpServersTab').then(m => ({ default: m.McpServersTab })));
+const AgentsTab = lazy(() => import('./settings/AgentsTab').then(m => ({ default: m.AgentsTab }))); // OpAMP dilim 1d
 const ClustersTab = lazy(() => import('./settings/ClustersTab').then(m => ({ default: m.ClustersTab })));
 const ArgoCDTab = lazy(() => import('./settings/ArgoCDTab').then(m => ({ default: m.ArgoCDTab })));
 const OracleTab = lazy(() => import('./settings/OracleTab').then(m => ({ default: m.OracleTab })));
@@ -83,6 +84,7 @@ const TAB_COMPS: Record<string, ComponentType> = {
   'business-codes': BusinessCodesTab,
   'external-links': ExternalLinksTab,
   'clusters': ClustersTab,
+  'agents': AgentsTab,
   'argocd': ArgoCDTab,
   'oracle': OracleTab,
   'entities': EntitiesTab,

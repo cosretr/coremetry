@@ -30,6 +30,7 @@ type fakeStore struct {
 	blobs   []chstore.OpampConfigBlob
 	pods    []string
 	offline []offlineCall
+	forgets int
 }
 
 type offlineCall struct {
@@ -102,6 +103,22 @@ func (f *fakeStore) OpampMarkOffline(_ context.Context, pods []string, httpBefor
 		}
 		if hit {
 			r.Connected = false
+			r.Version++
+			f.rows[uid] = r
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (f *fakeStore) OpampMarkForgotten(_ context.Context, before time.Time) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.forgets++
+	n := 0
+	for uid, r := range f.rows {
+		if !r.Connected && !r.Forgotten && r.LastSeen.Before(before) {
+			r.Forgotten = true
 			r.Version++
 			f.rows[uid] = r
 			n++
@@ -520,6 +537,40 @@ func TestSweeperMarksDeadPodOffline(t *testing.T) {
 	}
 	if len(st.offline) == 0 || strings.Join(st.offline[0].pods, ",") != "pod-dead" || st.offline[0].reason != "pod_lease_expired" {
 		t.Fatalf("çağrı: %+v", st.offline)
+	}
+}
+
+// TestSweeperForgetsAfter7Days — S1: 7 gün görülmeyen bağlantısız satır
+// forgotten; bağlı ya da yakın zamanda görülen satır değişmez; tarama saatte
+// bir koşar.
+func TestSweeperForgetsAfter7Days(t *testing.T) {
+	st := newFakeStore()
+	c := newPubsubMem()
+	now := time.Now()
+	st.rows["old"] = chstore.OpampAgentRow{InstanceUID: "old", Transport: "ws", LastSeen: now.Add(-8 * 24 * time.Hour), Version: 1}
+	st.rows["recent"] = chstore.OpampAgentRow{InstanceUID: "recent", Transport: "ws", LastSeen: now.Add(-6 * 24 * time.Hour), Version: 1}
+	st.rows["live"] = chstore.OpampAgentRow{InstanceUID: "live", Connected: true, Transport: "ws", Pod: "pod-self", LastSeen: now.Add(-9 * 24 * time.Hour), Version: 1}
+	st.pods = []string{"pod-self"}
+	s := New(st, c, staticLeader(true), Options{PodID: "pod-self", DB: "d"})
+	clock := now
+	s.now = func() time.Time { return clock }
+	if err := s.sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for uid, want := range map[string]bool{"old": true, "recent": false, "live": false} {
+		if r := st.rows[uid]; r.Forgotten != want {
+			t.Errorf("%s forgotten=%v, beklenen %v", uid, r.Forgotten, want)
+		}
+	}
+	clock = clock.Add(10 * time.Second)
+	_ = s.sweep(context.Background())
+	if st.forgets != 1 {
+		t.Fatalf("forgotten taraması saatte bir koşmalı, %d kez koştu", st.forgets)
+	}
+	clock = clock.Add(forgetEvery)
+	_ = s.sweep(context.Background())
+	if st.forgets != 2 {
+		t.Fatalf("bir saat sonra yeniden koşmalı, %d", st.forgets)
 	}
 }
 

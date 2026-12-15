@@ -52,7 +52,16 @@ type Store interface {
 	InsertOpampBlobs(ctx context.Context, blobs []chstore.OpampConfigBlob) error
 	OpampConnectedPods(ctx context.Context) ([]string, error)
 	OpampMarkOffline(ctx context.Context, pods []string, httpBefore time.Time, reason string) (int, error)
+	OpampMarkForgotten(ctx context.Context, before time.Time) (int, error)
 }
+
+// ForgetAfter — S1: çevrimdışı satır bu süre görülmezse forgotten olur
+// (listede varsayılan gizli; yeniden bağlanan ajan satırı geri açar).
+const ForgetAfter = 7 * 24 * time.Hour
+
+// forgetEvery — forgotten taraması süpürücü tik'inden seyrek koşar (7 günlük
+// eşik için saatlik çözünürlük yeter; her 10 sn'de FINAL sayımı gereksiz).
+const forgetEvery = time.Hour
 
 // Leader — süpürücünün lider kilidi (cache.LeaderHolder).
 type Leader interface{ IsLeader() bool }
@@ -132,6 +141,13 @@ func PublishRevoke(ctx context.Context, c cache.Cache, db, tokenID string) error
 	return c.Publish(ctx, Channel(db), b)
 }
 
+// PublishTokens — yeni token yazıldıktan sonra (dilim 1d): her opamp pod'u
+// doğrulayıcısını hemen tazeler, yeni token 30 sn'lik tik'i beklemez.
+func PublishTokens(ctx context.Context, c cache.Cache, db string) error {
+	b, _ := json.Marshal(notice{Kind: "tokens"})
+	return c.Publish(ctx, Channel(db), b)
+}
+
 // Server — tek pod'un OpAMP sunucusu.
 type Server struct {
 	opt    Options
@@ -159,6 +175,8 @@ type Server struct {
 
 	draining atomic.Bool
 	stats    Stats
+
+	lastForget time.Time // yalnız sweepLoop goroutine'i okur/yazar
 }
 
 // Stats — yük testi ve selfobs için sayaçlar.
@@ -510,8 +528,28 @@ func (s *Server) sweep(ctx context.Context) error {
 	}
 	// HTTP: last_seen 5 dk'lık kovayla yazılır (K5) → eşik kova + 3×poll.
 	before := s.now().Add(-lastSeenBucket - 3*s.opt.HTTPPoll)
-	_, err = s.store.OpampMarkOffline(ctx, nil, before, "http_poll_timeout")
-	return err
+	if _, err = s.store.OpampMarkOffline(ctx, nil, before, "http_poll_timeout"); err != nil {
+		return err
+	}
+	return s.forget(ctx)
+}
+
+// forget — S1 (dilim 1d): 7 gündür görülmeyen bağlantısız satırlar
+// forgotten. Saatte bir; hata olursa bir sonraki tik yeniden dener.
+func (s *Server) forget(ctx context.Context) error {
+	now := s.now()
+	if !s.lastForget.IsZero() && now.Sub(s.lastForget) < forgetEvery {
+		return nil
+	}
+	n, err := s.store.OpampMarkForgotten(ctx, now.Add(-ForgetAfter))
+	if err != nil {
+		return err
+	}
+	s.lastForget = now
+	if n > 0 {
+		log.Printf("[opamp] süpürücü: %d ajan %s görülmedi, forgotten", n, ForgetAfter)
+	}
+	return nil
 }
 
 // deadPods — kirası olmayan pod'lar. Kendi pod'umuz her zaman canlıdır

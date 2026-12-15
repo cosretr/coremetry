@@ -36,6 +36,7 @@ const HEAVY: { file: string; hooks: string[] }[] = [
   // sisteme yük binmeye devam eder.
   { file: 'devops.ts', hooks: ['api.stackFrameLinks('] },
   { file: 'exceptionSamplePage.ts', hooks: ['api.exceptionGroupSamplePage('] }, // v0.10.2529 — tam oluşum listesi (ham span sayfası); çekmece kapanınca iptal
+  { file: 'opamp.ts', hooks: ['api.opampAgents(', 'api.opampAgent('] }, // opamp dilim 1d — ajan listesi ≤20k satır süzgeci; sekme / çekmece kapanınca iptal
   { file: 'cases.ts', hooks: ['api.pendingCases('] }, // v0.10.1475 — onay bekleyen vakalar (sayfa ≤100 satır) panel kapanınca iptal
   { file: 'sreEval.ts', hooks: ['api.sreEvalRuns(', 'api.sreEvalRun(', 'api.sreEvalReview(', 'api.sreEvalCompare('] }, // v0.10.1301 — değerlendirme koşuları (≤50 satır + uzlaştırma) panel kapanınca iptal
   { file: 'sreReplay.ts', hooks: ['api.sreReplayReports(', 'api.sreReplayReport(', 'api.sreReplayCompare('] }, // CoSRE replay notlama raporları panel kapanınca iptal
