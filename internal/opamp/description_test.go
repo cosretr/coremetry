@@ -153,16 +153,16 @@ func TestMapDescriptionIssues(t *testing.T) {
 		blocking bool
 	}{
 		{
-			name:     "UID uyuşmazlığı engeller",
+			name:     "UID uyuşmazlığı uyarı, engellemez (operatör 2026-12-15)",
 			mutate:   func(d *Description) { d.Identifying["service.instance.id"] = "11223344-5566-4788-99aa-bbccddeeff00" },
 			want:     []string{"uid_mismatch:service.instance.id"},
-			blocking: true,
+			blocking: false,
 		},
 		{
-			name:     "service.instance.id yok engeller",
+			name:     "service.instance.id yok uyarı, engellemez",
 			mutate:   func(d *Description) { delete(d.Identifying, "service.instance.id") },
 			want:     []string{"uid_mismatch:service.instance.id"},
-			blocking: true,
+			blocking: false,
 		},
 		{
 			name:     "UID büyük harfle yazılmış kabul",

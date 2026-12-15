@@ -126,7 +126,12 @@ func MapDescription(uid InstanceUID, d Description) (AgentDescriptionRow, []Issu
 		missing(AttrServiceVersion, false)
 	}
 	if got, err := ParseInstanceUIDText(id[AttrInstanceID]); err != nil || got != uid {
-		issues = append(issues, Issue{Code: "uid_mismatch", Key: AttrInstanceID, Blocking: true})
+		// Operator decision (2026-12-15): not blocking. The opamp extension's
+		// instance_uid (v7) and the Collector's service.instance.id (v4)
+		// differ by default; rejecting would lock out every GitOps-managed
+		// Collector. The OpAMP instance_uid stays the identity; the mismatch
+		// is recorded as a visible issue.
+		issues = append(issues, Issue{Code: "uid_mismatch", Key: AttrInstanceID})
 	}
 
 	// non-identifying

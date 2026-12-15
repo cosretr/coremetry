@@ -213,7 +213,7 @@ entity'si üzerinden yapılır. Çevrimdışı pod satırları 7 gün sonra `for
 |---|---|---|---|
 | identifying | `service.name` | evet | `otelcol-contrib`, `coremetry-windows-agent` … |
 | identifying | `service.version` | evet | ajanın kendi sürümü |
-| identifying | `service.instance.id` | evet | = S1 UID metni |
+| identifying | `service.instance.id` | hayır (uyarı) | = S1 UID metni beklenir; farklı ya da yoksa `uid_mismatch` uyarısı, bağlantı reddedilmez — kimlik OpAMP `instance_uid`'dir (operatör kararı 2026-12-15: varsayılan extension'da v7 uid ile v4 service.instance.id farklı çıkıyor) |
 | non-ident. | `os.type`, `host.arch`, `host.name`, `os.description` | evet | extension varsayılanı (X5) |
 | non-ident. | `deployment.environment.name` | **evet** | token kapsamıyla karşılaştırılır (K4) |
 | non-ident. | `coremetry.agent.kind` | **evet** | `collector` \| `windows-agent` \| `collector-gateway` |
