@@ -28,6 +28,10 @@ func TestParseDefaults(t *testing.T) {
 		c.Receivers.IIS != IISAuto || c.Receivers.CollectionInterval != "60s" {
 		t.Fatalf("defaults: %+v", c)
 	}
+	pinned := strings.Replace(validYAML, "otelcol-contrib.exe\n", "otelcol-contrib.exe\n  sha256: "+strings.Repeat("aB", 32)+"\n", 1)
+	if p, err := Parse([]byte(pinned), "/base"); err != nil || p.Collector.SHA256 == "" {
+		t.Fatalf("sha256 pin: %v", err)
+	}
 	env := strings.Join(c.ChildEnv(), " ")
 	if env != "HTTPS_PROXY=http://proxy.example.internal:8080 HTTP_PROXY=http://proxy.example.internal:8080 NO_PROXY=.example.internal" {
 		t.Fatalf("child env: %s", env)
@@ -51,6 +55,8 @@ func TestParseRejects(t *testing.T) {
 		{"iis value", validYAML + "receivers:\n  iis: maybe\n", "receivers.iis"},
 		{"interval", validYAML + "receivers:\n  collection_interval: 5h\n", "collection_interval"},
 		{"protocol", strings.Replace(validYAML, "gateway:\n", "gateway:\n  protocol: kafka\n", 1), "gateway.protocol"},
+		{"sha256 short", strings.Replace(validYAML, "otelcol-contrib.exe\n", "otelcol-contrib.exe\n  sha256: abc123\n", 1), "collector.sha256"},
+		{"sha256 not hex", strings.Replace(validYAML, "otelcol-contrib.exe\n", "otelcol-contrib.exe\n  sha256: "+strings.Repeat("z", 64)+"\n", 1), "collector.sha256"},
 		{"http plaintext", strings.Replace(strings.Replace(validYAML, "otel-gateway.example.internal:4317", "http://otel-gateway.example.internal:4318", 1), "gateway:\n", "gateway:\n  protocol: http\n", 1), "insecure"},
 	}
 	for _, c := range cases {

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
+	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 )
 
 func isService() bool {
@@ -60,6 +62,7 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 		return true, 2
 	}
 	defer closer.Close()
+	app.AuditPermissions(h.cfgPath, cfg, logger, h.events)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -93,10 +96,11 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 	}
 }
 
-// installService registers the service (auto start, SCM restart on
-// failure) and the Event Log source. Admin only.
+// installService copies the running exe to Program Files, registers that
+// copy as the service (auto start, SCM restart on failure), locks down the
+// install and data dirs and registers the Event Log source. Admin only.
 func installService(cfgPath, account string) error {
-	exe, err := os.Executable()
+	src, err := os.Executable()
 	if err != nil {
 		return err
 	}
@@ -105,9 +109,15 @@ func installService(cfgPath, account string) error {
 		return err
 	}
 	defer func() { _ = m.Disconnect() }()
+	// An existing service is never overwritten (its exe may be running):
+	// uninstall first.
 	if s, err := m.OpenService(ServiceName); err == nil {
 		s.Close()
 		return fmt.Errorf("service %s already exists", ServiceName)
+	}
+	exe := installedExePath(programFilesDir())
+	if err := placeBinary(src, exe); err != nil {
+		return fmt.Errorf("install binary: %w", err)
 	}
 	c := mgr.Config{
 		DisplayName:      "Coremetry Agent",
@@ -122,7 +132,9 @@ func installService(cfgPath, account string) error {
 	// service is created first and the grants (account.go) follow; a failed
 	// grant deletes the service again so install is all-or-nothing. The
 	// data dir is the config file's folder (logs/state live under it by
-	// default; a custom log_dir elsewhere is the installer's job).
+	// default; a custom log_dir elsewhere is the installer's job). Its DACL
+	// is replaced (Administrators + SYSTEM only, protected) BEFORE the
+	// account grant, which then adds Modify for a virtual account.
 	s, err := m.CreateService(ServiceName, exe, c, "run", "-config", cfgPath)
 	if err != nil {
 		return err
@@ -132,6 +144,10 @@ func installService(cfgPath, account string) error {
 	if err := os.MkdirAll(baseDir, 0o755); err != nil {
 		_ = s.Delete()
 		return err
+	}
+	if err := hardening.Apply(baseDir, hardening.DataDirACEs()); err != nil {
+		_ = s.Delete()
+		return fmt.Errorf("data dir acl: %w", err)
 	}
 	for _, g := range grantSteps(account, baseDir) {
 		if out, gerr := exec.Command(g.name, g.args...).CombinedOutput(); gerr != nil {
@@ -148,6 +164,47 @@ func installService(cfgPath, account string) error {
 	}
 	if err := evlog.Install(); err != nil {
 		return fmt.Errorf("event log source: %w (service created)", err)
+	}
+	return nil
+}
+
+// placeBinary creates the install dir with its protected DACL
+// (Administrators / SYSTEM full, Users read + execute) and copies src
+// there (via a temp file + rename, so a half-written exe is never the
+// service binary). Installing from the target itself skips the copy.
+func placeBinary(src, dst string) error {
+	dir := filepath.Dir(dst)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := hardening.Apply(dir, hardening.InstallDirACEs()); err != nil {
+		return err
+	}
+	if samePath(src, dst) {
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := dst + ".new"
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		_ = os.Remove(tmp)
+		return err
 	}
 	return nil
 }

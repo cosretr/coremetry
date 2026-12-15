@@ -17,7 +17,10 @@ func OpenSink() (Sink, error) {
 	return winSink{l: l}, nil
 }
 
-func (w winSink) Info(id uint32, msg string) error  { return w.l.Info(id, msg) }
+func (w winSink) Info(id uint32, msg string) error { return w.l.Info(id, msg) }
+func (w winSink) Warning(id uint32, msg string) error {
+	return w.l.Warning(id, msg)
+}
 func (w winSink) Error(id uint32, msg string) error { return w.l.Error(id, msg) }
 func (w winSink) Close() error                      { return w.l.Close() }
 

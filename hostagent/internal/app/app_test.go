@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"log"
 	"os"
 	"path/filepath"
@@ -62,5 +64,44 @@ func TestWriteCollectorConfig(t *testing.T) {
 	// Validation on, nothing to fall back to → error.
 	if _, err := WriteCollectorConfig(ctx, testCfg(t, false), logger); err == nil {
 		t.Fatal("want error without a previous config")
+	}
+}
+
+func TestCollectorVerifier(t *testing.T) {
+	cfg := testCfg(t, true)
+	if CollectorVerifier(cfg) != nil {
+		t.Fatal("verifier without collector.sha256")
+	}
+	if err := os.WriteFile(cfg.Collector.Path, []byte("fake"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Collector.SHA256 = strings.Repeat("0", 64)
+	if err := CollectorVerifier(cfg)(); err == nil || !strings.Contains(err.Error(), "sha256 mismatch") {
+		t.Fatalf("wrong pin: %v", err)
+	}
+	sum := sha256.Sum256([]byte("fake"))
+	cfg.Collector.SHA256 = hex.EncodeToString(sum[:])
+	if err := CollectorVerifier(cfg)(); err != nil {
+		t.Fatalf("correct pin rejected: %v", err)
+	}
+}
+
+func TestPermissionTargets(t *testing.T) {
+	cfg := testCfg(t, true)
+	cfgPath := filepath.Join(t.TempDir(), "agent.yaml")
+	got := PermissionTargets(cfgPath, cfg)
+	want := map[string]string{
+		"config file":   cfgPath,
+		"data dir":      filepath.Dir(cfgPath),
+		"collector":     cfg.Collector.Path,
+		"collector dir": filepath.Dir(cfg.Collector.Path),
+	}
+	if len(got) != len(want) {
+		t.Fatalf("targets = %+v", got)
+	}
+	for _, g := range got {
+		if want[g.What] != g.Path || g.Dir != strings.HasSuffix(g.What, "dir") {
+			t.Errorf("target %+v", g)
+		}
 	}
 }

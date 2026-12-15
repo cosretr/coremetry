@@ -7,9 +7,10 @@ import (
 
 type fakeSink struct{ info, errs int }
 
-func (f *fakeSink) Info(uint32, string) error  { f.info++; return nil }
-func (f *fakeSink) Error(uint32, string) error { f.errs++; return nil }
-func (f *fakeSink) Close() error               { return nil }
+func (f *fakeSink) Info(uint32, string) error    { f.info++; return nil }
+func (f *fakeSink) Warning(uint32, string) error { f.errs++; return nil }
+func (f *fakeSink) Error(uint32, string) error   { f.errs++; return nil }
+func (f *fakeSink) Close() error                 { return nil }
 
 func TestLimiter(t *testing.T) {
 	t0 := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)

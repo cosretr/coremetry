@@ -9,10 +9,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
+	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 	"github.com/cilcenk/coremetry/hostagent/internal/logrotate"
 	"github.com/cilcenk/coremetry/hostagent/internal/platform"
 	"github.com/cilcenk/coremetry/hostagent/internal/supervisor"
@@ -85,11 +87,66 @@ func WriteCollectorConfig(ctx context.Context, cfg *config.Config, logger *log.L
 	return final, nil
 }
 
+// CollectorVerifier — the pre-start check for collector.sha256 (nil when
+// no pin is configured).
+func CollectorVerifier(cfg *config.Config) func() error {
+	if cfg.Collector.SHA256 == "" {
+		return nil
+	}
+	path, want := cfg.Collector.Path, cfg.Collector.SHA256
+	return func() error { return hardening.VerifySHA256(path, want) }
+}
+
+// PermissionTargets — the paths the agent trusts: its config file, the
+// data dir (the config's folder: logs and state live under it by
+// default), the Collector binary and the folder it sits in.
+func PermissionTargets(cfgPath string, cfg *config.Config) []hardening.Target {
+	return []hardening.Target{
+		{What: "config file", Path: cfgPath},
+		{What: "data dir", Path: filepath.Dir(cfgPath), Dir: true},
+		{What: "collector", Path: cfg.Collector.Path},
+		{What: "collector dir", Path: filepath.Dir(cfg.Collector.Path), Dir: true},
+	}
+}
+
+// AuditPermissions warns (agent log + one Event Log warning) when a
+// trusted path is writable by non-admin principals. It never refuses to
+// start: existing installs keep running (operator 2026-12-16). Returns the
+// findings for the check command.
+func AuditPermissions(cfgPath string, cfg *config.Config, logger *log.Logger, events *evlog.Log) []hardening.Finding {
+	findings, errs := hardening.Audit(PermissionTargets(cfgPath, cfg), hardening.ReadDACL, hardening.AccountName)
+	for _, err := range errs {
+		logger.Printf("permission check skipped: %v", err)
+	}
+	if len(findings) == 0 {
+		return nil
+	}
+	msgs := make([]string, len(findings))
+	for i, f := range findings {
+		msgs[i] = f.String()
+		logger.Printf("warning: %s", msgs[i])
+	}
+	events.Warning("permissions", evlog.IDWarning,
+		"coremetry-agent: a path it trusts is writable by non-admin principals; whoever can write it controls what this service (LocalSystem by default) runs or sends. Restrict it to Administrators and SYSTEM.\r\n"+
+			strings.Join(msgs, "\r\n"))
+	return findings
+}
+
 // Run is the agent's main loop; returns when ctx ends (nil) or on a
 // startup error.
 func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *evlog.Log) error {
 	logger.Printf("coremetry-agent %s starting: gateway=%s protocol=%s environment=%s", Version,
 		cfg.Gateway.Endpoint, cfg.Gateway.Protocol, cfg.Environment)
+	sup := supervisor.New(supervisor.Spec{
+		Path:   cfg.Collector.Path,
+		Env:    cfg.ChildEnv(),
+		Verify: CollectorVerifier(cfg),
+	}, logger, events)
+	// "<collector> validate" executes the binary too: verify it first.
+	if !sup.WaitVerified(ctx) {
+		logger.Printf("coremetry-agent stopped")
+		return nil
+	}
 	cfgPath, err := WriteCollectorConfig(ctx, cfg, logger)
 	if err != nil {
 		events.Error("config", evlog.IDFatal, "coremetry-agent cannot start the Collector: "+err.Error())
@@ -100,12 +157,8 @@ func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *ev
 		return err
 	}
 	defer out.Close()
-	sup := supervisor.New(supervisor.Spec{
-		Path:   cfg.Collector.Path,
-		Args:   []string{"--config=" + cfgPath},
-		Env:    cfg.ChildEnv(),
-		Output: out,
-	}, logger, events)
+	sup.Spec.Args = []string{"--config=" + cfgPath}
+	sup.Spec.Output = out
 	events.Info("started", evlog.IDStarted, "coremetry-agent "+Version+" started.")
 	err = sup.Run(ctx)
 	logger.Printf("coremetry-agent stopped")

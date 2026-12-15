@@ -2,9 +2,9 @@
 // Windows server (docs/agent/windows-agent-design.md, Faz 1).
 //
 //	coremetry-agent run       [-config <file>]   console or (under SCM) service
-//	coremetry-agent check     [-config <file>]   validate the agent config
+//	coremetry-agent check     [-config <file>]   validate the agent config; warn on writable paths
 //	coremetry-agent render    [-config <file>]   print the Collector config
-//	coremetry-agent install   [-config <file>] [-account <name>]   (Windows, admin)
+//	coremetry-agent install   [-config <file>] [-account <name>]   (Windows, admin; copies itself to Program Files)
 //	coremetry-agent uninstall                                        (Windows, admin; stops first)
 //	coremetry-agent disable | enable                                 (Windows, admin; local kill switch)
 //	coremetry-agent version
@@ -14,6 +14,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -47,10 +49,20 @@ func main() {
 	case "version":
 		fmt.Println(app.Version)
 	case "check":
-		if _, err := config.Load(*cfgPath); err != nil {
+		abs, err := filepath.Abs(*cfgPath)
+		if err != nil {
 			fatal(err)
 		}
-		fmt.Println("config ok:", *cfgPath)
+		cfg, err := config.Load(abs)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println("config ok:", abs)
+		// Warn-only (operator 2026-12-16): a writable config / data dir /
+		// Collector is reported, never a reason to fail the check.
+		for _, f := range app.AuditPermissions(abs, cfg, log.New(io.Discard, "", 0), nil) {
+			fmt.Println("warning:", f.String())
+		}
 	case "render":
 		cfg, err := config.Load(*cfgPath)
 		if err != nil {
@@ -108,6 +120,7 @@ func runConsole(cfgPath string) int {
 		return 1
 	}
 	defer closer.Close()
+	app.AuditPermissions(cfgPath, cfg, logger, nil)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := app.Run(ctx, cfg, logger, evlog.New(nil, nil)); err != nil {

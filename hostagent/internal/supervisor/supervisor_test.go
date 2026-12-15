@@ -3,9 +3,13 @@ package supervisor
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"os"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -103,5 +107,39 @@ func TestStopsChildOnCancel(t *testing.T) {
 func TestValidate(t *testing.T) {
 	if err := Validate(context.Background(), "/nonexistent/otelcol-contrib", "/x.yaml"); err == nil {
 		t.Fatal("want error for missing binary")
+	}
+}
+
+func TestVerifyRefusesStart(t *testing.T) {
+	out := &syncBuf{}
+	spec := helper("sleep", out)
+	var calls atomic.Int64
+	spec.Verify = func() error { calls.Add(1); return errors.New("sha256 mismatch") }
+	logs := &syncBuf{}
+	s := New(spec, log.New(logs, "", 0), nil)
+	s.Backoff = &Backoff{Initial: 5 * time.Millisecond, Max: 10 * time.Millisecond, ResetAfter: time.Hour}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if s.WaitVerified(ctx) {
+		t.Fatal("WaitVerified passed a failing Verify")
+	}
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel2()
+	if err := s.Run(ctx2); err != nil {
+		t.Fatal(err)
+	}
+	if s.Starts() != 0 || calls.Load() < 2 {
+		t.Fatalf("starts %d verify calls %d, want 0 starts and repeated checks", s.Starts(), calls.Load())
+	}
+	if !strings.Contains(logs.String(), "collector start refused: sha256 mismatch") {
+		t.Fatalf("log = %q", logs.String())
+	}
+
+	// Once Verify passes the child starts.
+	spec.Verify = func() error { return nil }
+	s2 := New(spec, nil, nil)
+	if !s2.WaitVerified(context.Background()) {
+		t.Fatal("WaitVerified rejected a passing Verify")
 	}
 }

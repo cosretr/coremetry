@@ -54,6 +54,9 @@ type Collector struct {
 	Path           string `yaml:"path"`             // absolute path to otelcol-contrib(.exe); not bundled
 	MemoryLimitMiB int    `yaml:"memory_limit_mib"` // memory_limiter limit; default 256
 	SkipValidate   bool   `yaml:"skip_validate"`    // do not run "<path> validate" before start
+	// SHA256 pins the binary: when set, the agent hashes path before every
+	// start (and before validate) and refuses to run it on a mismatch.
+	SHA256 string `yaml:"sha256"`
 }
 
 // Receivers holds the few switches the allow-list template exposes.
@@ -167,6 +170,7 @@ func (c *Config) applyDefaults(baseDir string) {
 var (
 	attrValueRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\-]{0,62}$`)
 	intervalRE  = regexp.MustCompile(`^[1-9][0-9]*(s|m)$`)
+	sha256RE    = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 )
 
 // Validate reports every problem at once.
@@ -217,6 +221,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Collector.Path == "" || !isAbs(c.Collector.Path) {
 		add("collector.path: required, absolute path to otelcol-contrib")
+	}
+	if c.Collector.SHA256 != "" && !sha256RE.MatchString(c.Collector.SHA256) {
+		add("collector.sha256: 64 hex characters (sha256 of otelcol-contrib.exe)")
 	}
 	if c.Collector.MemoryLimitMiB < 64 || c.Collector.MemoryLimitMiB > 4096 {
 		add("collector.memory_limit_mib: 64..4096")

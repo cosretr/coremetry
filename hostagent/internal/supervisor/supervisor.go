@@ -29,7 +29,16 @@ type Spec struct {
 	Args   []string
 	Env    []string  // added to the agent's own environment
 	Output io.Writer // stdout + stderr of the child (rotating otelcol.log)
+	// Verify, when set, runs before every start (collector.sha256); an
+	// error keeps the child from starting and is retried with backoff.
+	Verify func() error
 }
+
+// refusedError — Verify rejected the binary; nothing was started.
+type refusedError struct{ err error }
+
+func (e refusedError) Error() string { return "refused: " + e.err.Error() }
+func (e refusedError) Unwrap() error { return e.err }
 
 // Supervisor keeps one child running until Run's context ends.
 type Supervisor struct {
@@ -62,9 +71,14 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		}
 		ran := s.now().Sub(t0)
 		d := s.Backoff.Next(ran)
-		s.Log.Printf("collector exited after %s: %v; restarting in %s", ran.Round(time.Second), err, d)
-		s.Events.Error("collector-exit", evlog.IDFatal,
-			fmt.Sprintf("Collector exited (%v); the agent restarts it with backoff. Details: agent.log / otelcol.log. Further repeats are suppressed for an hour.", err))
+		var refused refusedError
+		if errors.As(err, &refused) {
+			s.refused(refused.err, d)
+		} else {
+			s.Log.Printf("collector exited after %s: %v; restarting in %s", ran.Round(time.Second), err, d)
+			s.Events.Error("collector-exit", evlog.IDFatal,
+				fmt.Sprintf("Collector exited (%v); the agent restarts it with backoff. Details: agent.log / otelcol.log. Further repeats are suppressed for an hour.", err))
+		}
 		select {
 		case <-ctx.Done():
 			return nil
@@ -73,7 +87,40 @@ func (s *Supervisor) Run(ctx context.Context) error {
 	}
 }
 
+func (s *Supervisor) refused(err error, retry time.Duration) {
+	s.Log.Printf("collector start refused: %v; retrying in %s", err, retry)
+	s.Events.Error("collector-refused", evlog.IDFatal,
+		fmt.Sprintf("coremetry-agent refused to start the Collector: %v. Check collector.path / collector.sha256 in agent.yaml. Further repeats are suppressed for an hour.", err))
+}
+
+// WaitVerified blocks until Verify passes (true) or ctx ends (false). Run
+// calls it implicitly before every start; app.Run calls it first because
+// "<collector> validate" executes the binary too.
+func (s *Supervisor) WaitVerified(ctx context.Context) bool {
+	if s.Spec.Verify == nil {
+		return true
+	}
+	for {
+		err := s.Spec.Verify()
+		if err == nil {
+			return true
+		}
+		d := s.Backoff.Next(0)
+		s.refused(err, d)
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(d):
+		}
+	}
+}
+
 func (s *Supervisor) runOnce(ctx context.Context) error {
+	if s.Spec.Verify != nil {
+		if err := s.Spec.Verify(); err != nil {
+			return refusedError{err}
+		}
+	}
 	cmd := exec.Command(s.Spec.Path, s.Spec.Args...)
 	cmd.Env = append(os.Environ(), s.Spec.Env...)
 	cmd.Stdout, cmd.Stderr = s.Spec.Output, s.Spec.Output

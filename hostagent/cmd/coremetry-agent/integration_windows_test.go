@@ -3,10 +3,13 @@
 // Windows integration test (CI job hostagent-windows-it, windows-2022 runner,
 // admin). It drives the built agent end to end the way an operator would:
 //
-//	install (LocalSystem, like OneAgent) → SCM start → the agent
+//	install (LocalSystem, like OneAgent; binary copied to Program Files,
+//	install + data dir DACLs locked down) → SCM start → the agent
 //	starts the real otelcol-contrib → metrics and event logs reach a local
 //	OTLP sink (plus one app span sent to the agent's local OTLP receiver)
-//	→ disable (kill switch) → enable → uninstall while running.
+//	→ a wrong collector.sha256 keeps the Collector from starting, the right
+//	one starts it again → disable (kill switch) → enable → uninstall while
+//	running.
 //
 // Needs (set by CI; the test skips without them):
 //
@@ -18,7 +21,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -87,21 +93,27 @@ service:
 
 	// 2. Agent config pointing at the sink.
 	cfgPath := filepath.Join(agentDir, "agent.yaml")
-	writeFile(t, cfgPath, fmt.Sprintf(`gateway:
+	agentCfg := func(pin string) string {
+		y := fmt.Sprintf(`gateway:
   endpoint: %s
   insecure: true
 environment: %s
 collector:
   path: %s
-receivers:
-  collection_interval: 10s
-`, itSinkAddr, itEnv, collector))
+`, itSinkAddr, itEnv, collector)
+		if pin != "" {
+			y += "  sha256: " + pin + "\n"
+		}
+		return y + "receivers:\n  collection_interval: 10s\n"
+	}
+	writeFile(t, cfgPath, agentCfg(""))
 	if out, err := exec.Command(agent, "check", "-config", cfgPath).CombinedOutput(); err != nil {
 		t.Fatalf("check: %v: %s", err, out)
 	}
 
-	// 3. Install with the default (virtual) account.
-	t.Cleanup(func() { forceRemove(t) })
+	// 3. Install with the default account (LocalSystem).
+	installDir := filepath.Dir(installedExePath(programFilesDir()))
+	t.Cleanup(func() { forceRemove(t); _ = os.RemoveAll(installDir) })
 	if out, err := exec.Command(agent, "install", "-config", cfgPath).CombinedOutput(); err != nil {
 		t.Fatalf("install: %v: %s", err, out)
 	}
@@ -129,6 +141,27 @@ receivers:
 	}
 	if ra, err := s.RecoveryActions(); err != nil || len(ra) != 3 {
 		t.Errorf("recovery actions = %v (%v), want 3 restarts", ra, err)
+	}
+	// Hardening (operator 2026-12-16): the SCM starts the Program Files
+	// copy, and neither the install dir nor the data dir is writable by
+	// Users / Authenticated Users / Everyone.
+	if want := strings.ToLower(installedExePath(programFilesDir())); !strings.Contains(strings.ToLower(sc.BinaryPathName), want) {
+		t.Errorf("service binary = %q, want under %q", sc.BinaryPathName, want)
+	}
+	for _, d := range []string{installDir, agentDir} {
+		out, err := exec.Command("icacls.exe", d).CombinedOutput()
+		if err != nil {
+			t.Fatalf("icacls %s: %v: %s", d, err, out)
+		}
+		if w := icaclsNonAdminWrite(string(out)); len(w) > 0 {
+			t.Errorf("%s writable by non-admins: %q\n%s", d, w, out)
+		}
+		if !strings.Contains(string(out), "BUILTIN\\Administrators:") {
+			t.Errorf("%s: Administrators missing:\n%s", d, out)
+		}
+	}
+	if out, _ := exec.Command("icacls.exe", installDir).CombinedOutput(); !strings.Contains(string(out), "BUILTIN\\Users:(OI)(CI)(RX)") {
+		t.Errorf("install dir: want Users read + execute:\n%s", out)
 	}
 
 	// 4. Start under the SCM.
@@ -164,6 +197,25 @@ receivers:
 	if out := powershell(t, `(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='`+ServiceName+`';Id=1000} -MaxEvents 1 -ErrorAction SilentlyContinue | Measure-Object).Count`); strings.TrimSpace(out) != "1" {
 		t.Errorf("no 'started' event (id 1000) from %s in the Application log", ServiceName)
 	}
+
+	// 6b. collector.sha256 pin: a wrong digest keeps the Collector from
+	// starting (only the sink runs; agent.log and the Event Log say why); the
+	// right digest starts it again.
+	sum := fileSHA256(t, collector) // computed here, not with the agent's own helper
+	wrong := strings.Repeat("0", 64)
+	writeFile(t, cfgPath, agentCfg(wrong))
+	restartService(t, s)
+	time.Sleep(15 * time.Second)
+	if n := collectorCount(t); n != 1 {
+		t.Errorf("otelcol-contrib processes = %d with a wrong collector.sha256, want 1 (the sink)", n)
+	}
+	waitFileContains(t, filepath.Join(agentDir, "logs", "agent.log"), "collector start refused: sha256 mismatch", 30*time.Second)
+	if out := powershell(t, `(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='`+ServiceName+`';Id=1100} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object { $_.Message -like '*sha256 mismatch*' } | Measure-Object).Count`); strings.TrimSpace(out) == "0" {
+		t.Errorf("no sha256 mismatch error (id 1100) from %s in the Application log", ServiceName)
+	}
+	writeFile(t, cfgPath, agentCfg(sum))
+	restartService(t, s)
+	waitCollectors(t, 2, 60*time.Second)
 
 	// 7. Local kill switch (operator requirement 2026-12-15): disable stops
 	// the agent and its Collector and keeps the SCM from starting it again.
@@ -294,6 +346,87 @@ func waitSink(t *testing.T, path string, want []string, d time.Duration) {
 		case <-time.After(3 * time.Second):
 		}
 	}
+}
+
+func fileSHA256(t *testing.T, p string) string {
+	t.Helper()
+	f, err := os.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// restartService — stop (Collector exits with the agent), then start.
+func restartService(t *testing.T, s *mgr.Service) {
+	t.Helper()
+	if err := stopAndWait(s); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	if err := s.Start(); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	waitState(t, s, svc.Running, 60*time.Second)
+}
+
+func waitCollectors(t *testing.T, want int, d time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for {
+		n := collectorCount(t)
+		if n == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("otelcol-contrib processes = %d after %s, want %d", n, d, want)
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+func waitFileContains(t *testing.T, path, want string, d time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for {
+		b, _ := os.ReadFile(path)
+		if strings.Contains(string(b), want) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s lacks %q after %s", path, want, d)
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// icaclsNonAdminWrite — the "principal:(rights)" entries of icacls output
+// that give Users, Authenticated Users or Everyone any write right
+// (English runner: icacls prints account names in the system language).
+func icaclsNonAdminWrite(out string) []string {
+	writeRights := map[string]bool{"F": true, "M": true, "W": true, "WD": true, "AD": true,
+		"WDAC": true, "WO": true, "D": true, "DC": true, "GA": true, "GW": true, "WA": true, "WEA": true}
+	var bad []string
+	for _, line := range strings.Split(out, "\n") {
+		for _, who := range []string{`BUILTIN\Users:`, `NT AUTHORITY\Authenticated Users:`, `Everyone:`} {
+			i := strings.Index(line, who)
+			if i < 0 {
+				continue
+			}
+			rights := line[i+len(who):]
+			for _, tok := range strings.FieldsFunc(rights, func(r rune) bool { return r == '(' || r == ')' || r == ',' || r == ' ' || r == '\r' }) {
+				if writeRights[tok] {
+					bad = append(bad, strings.TrimSpace(line[i:]))
+					break
+				}
+			}
+		}
+	}
+	return bad
 }
 
 // forceRemove — cleanup when a step failed half way: stop and delete.

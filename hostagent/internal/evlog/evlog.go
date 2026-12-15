@@ -20,6 +20,7 @@ const Source = "coremetry-agent"
 // Sink is the raw Event Log.
 type Sink interface {
 	Info(id uint32, msg string) error
+	Warning(id uint32, msg string) error
 	Error(id uint32, msg string) error
 	Close() error
 }
@@ -29,6 +30,7 @@ const (
 	IDStarted uint32 = 1000
 	IDStopped uint32 = 1001
 	IDFatal   uint32 = 1100
+	IDWarning uint32 = 1200 // hardening: a trusted path is writable by non-admins
 )
 
 // Limiter suppresses repeats of the same key within Window.
@@ -73,6 +75,14 @@ func (l *Log) Info(key string, id uint32, msg string) {
 		return
 	}
 	_ = l.sink.Info(id, msg)
+}
+
+// Warning writes a warning entry if key is not rate limited.
+func (l *Log) Warning(key string, id uint32, msg string) {
+	if l == nil || l.sink == nil || !l.lim.Allow(key) {
+		return
+	}
+	_ = l.sink.Warning(id, msg)
 }
 
 // Error writes an error entry if key is not rate limited.

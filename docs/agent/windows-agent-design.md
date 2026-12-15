@@ -262,6 +262,22 @@ kapatabilmeli ya da kaldırabilmeli. Dört düzey:
    .NET ya da Java sürecinde ancak o sürecin bir sonraki restart'ında etkili olur. Ajan uygulama süreçlerini hiçbir
    zaman kendisi yeniden başlatmaz; geri alınmış ama hâlâ eski ortamla koşan süreç `bekleyen-restart` görünür.
 
+**Sertleştirme (operatör onayı 2026-12-16, v0.10.2638).** Servis varsayılan olarak LocalSystem koştuğu için ajanın
+güvendiği her dosyayı yazabilen, LocalSystem olarak kod çalıştırabilir. Bu yüzden: (1) `install` çalışan exe'yi
+`%ProgramFiles%\Coremetry\Agent\coremetry-agent.exe`'ye kopyalar ve servisi o yolla kaydeder (servis kuruluysa
+dokunmaz, önce `uninstall`); klasörün DACL'ı korumalı: Administrators + SYSTEM tam, Users okuma + çalıştırma, kalıtım
+yok. (2) Veri klasörü (config, log, state; config'in klasörü) korumalı DACL alır: Administrators + SYSTEM tam, başka
+kimse yok — Users okuyamaz da: config ağ geçidi/proxy/CA yolunu, log Collector hatalarını taşır, okuyan zaten admin;
+Event Log'daki birkaç yaşam döngüsü kaydı herkese açık kalır. `-account` sanal hesapsa ona ek olarak Modify verilir
+(mevcut icacls adımı, DACL'dan sonra). (3) `check` ve servis başlangıcı config dosyası, veri klasörü, Collector exe'si
+ve klasörü admin olmayan bir kimliğe yazılabilirse UYARIR (ajan logu + Event Log uyarısı, id 1200); başlatmayı
+reddetmez (mevcut pilotlar kilitlenmesin). (4) `collector.sha256` (hex) verilirse ajan otelcol-contrib.exe'nin
+sha256'sını her başlatmadan ve `validate`'ten önce doğrular; uyuşmazlıkta Collector'ı başlatmaz, Event Log hatası
+(id 1100) yazar ve geri çekilmeyle yeniden dener. Kalan risk: hash ile başlatma arasındaki pencere (dosyayı o anda
+değiştirebilen zaten yazma hakkına sahiptir, (3) bunu uyarır); `uninstall` Program Files kopyasını silmez.
+Sürüm dosyası için derleme kaynağı kanıtı (`gh attestation verify coremetry-agent.exe --repo cosretr/coremetry`) ve
+SBOM `release.yml` `agent-windows` işinde üretilir; Authenticode imzası S4'e bağlı.
+
 ### OpAMP sözleşmesinden beklenenler
 Ajanın ihtiyacı; sahibi `opamp-server-design.md` (Coremetry ajanı sınıfı: §S3, §S4, §S7). Burada tekrarlanmaz;
 çelişki olursa açık soru olur.

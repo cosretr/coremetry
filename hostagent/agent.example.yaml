@@ -21,6 +21,9 @@ collector:
   path: C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe
   # memory_limit_mib: 256
   # skip_validate: false    # run "<path> validate" before every start
+  # sha256: <64 hex>        # pin the binary: verified before EVERY start; on a mismatch the
+  #                         # Collector is not started (Event Log error, retried with backoff).
+  #                         # Get it with: (Get-FileHash -Algorithm SHA256 '<path>').Hash
 
 receivers:
   iis: auto                 # auto (W3SVC installed) | on | off
