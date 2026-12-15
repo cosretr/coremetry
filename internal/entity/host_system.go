@@ -47,6 +47,30 @@ type SystemHostReader interface {
 // SetSystemHosts — main.go: *chstore.Store (nil = kol kapalı).
 func (s *Syncer) SetSystemHosts(r SystemHostReader) { s.sysHosts = r }
 
+// SystemHostPrimary — metrik kolunun (SetMetricSource) system.* okuyucusu
+// da olabilmesi: *vmetrics.Service. SystemHostsPrimary true iken (system.*
+// ailesi VM'den okunuyor) ClickHouse okuyucusunun YERİNE kullanılır; iki
+// kaynak birleştirilmez (aynı host iki kez sayılmaz — yapılandırılmış
+// metrik kaynağı kazanır, /hosts ile aynı kural).
+type SystemHostPrimary interface {
+	SystemHostReader
+	SystemHostsPrimary() bool
+}
+
+// systemHostReader — bu tick'in system.* okuyucusu ve VM mi.
+func (s *Syncer) systemHostReader() (SystemHostReader, bool) {
+	s.mu.Lock()
+	m := s.metrics
+	s.mu.Unlock()
+	if p, ok := m.(SystemHostPrimary); ok && p.SystemHostsPrimary() {
+		return p, true
+	}
+	if s.sysHosts == nil {
+		return nil, false
+	}
+	return s.sysHosts, false
+}
+
 // MergeSystemHostCands — SAF: metrik kolunun satırlarını host adaylarına
 // katar. Span adayı olan ada yalnız metrik servisi ve görülme aralığı
 // eklenir; yeni ad Spans=0 ile aday olur.
@@ -87,12 +111,20 @@ func hostSource(c *HostCand) string {
 // refreshSystemHosts — HostEvery kadansında okur; TTL içindeki son başarılı
 // sonucu döndürür (okuma hatası → önceki sonuç TTL dolana dek).
 func (s *Syncer) refreshSystemHosts(ctx context.Context, now time.Time) []SystemHostRow {
-	if s.sysHosts == nil {
+	r, vm := s.systemHostReader()
+	if r == nil {
 		return nil
+	}
+	s.mu.Lock()
+	switched := s.sysHostsVM != vm
+	s.sysHostsVM = vm
+	s.mu.Unlock()
+	if switched { // kaynak değişti → eski kaynağın sonucu kullanılmaz
+		s.sysHostsLast.Store(0)
 	}
 	last := time.Unix(0, s.sysHostsLast.Load())
 	if s.sysHostsLast.Load() == 0 || now.Sub(last) >= HostEvery {
-		rows, err := s.sysHosts.EntitySystemHosts(ctx, now.Add(-HostEvery), now)
+		rows, err := r.EntitySystemHosts(ctx, now.Add(-HostEvery), now)
 		if err != nil {
 			log.Printf("[entity] hosts metrik kolu okuması: %v", err)
 		} else {

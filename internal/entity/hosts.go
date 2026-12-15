@@ -301,9 +301,9 @@ func (s *Syncer) syncHostsStable(ctx context.Context, now time.Time, cands map[s
 	}
 	// Metrik kolu (host_system.go): span kanıtı yetmeyen aday metric_points
 	// kanıtıyla da terfi edebilir.
-	if len(need) > 0 && s.sysHosts != nil {
+	if sysR, _ := s.systemHostReader(); len(need) > 0 && sysR != nil {
 		if keys := systemHostProofKeys(cands, need); len(keys) > 0 {
-			proofs, perr := s.sysHosts.EntitySystemHostProof(ctx, keys, now.Add(-HostStableAfter-time.Hour), now.Add(-HostStableAfter))
+			proofs, perr := sysR.EntitySystemHostProof(ctx, keys, now.Add(-HostStableAfter-time.Hour), now.Add(-HostStableAfter))
 			if perr != nil {
 				log.Printf("[entity] hosts metrik kanıt okuması: %v (metrik terfisi bu geçişte yok)", perr)
 			}

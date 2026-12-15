@@ -28,6 +28,7 @@ func (s *Server) getHosts(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	setHostSysNote(r.Context(), w, src)
 	key := "hosts:" + src.Name() + ":" + cacheBucket(from, to)
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		if src.Name() == metricSourceCH {

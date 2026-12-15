@@ -124,3 +124,44 @@ func TestSyncHostsSystemOnly(t *testing.T) {
 		t.Fatalf("boş okuma sonrası: reads=%d hosts=%+v", sys.reads, snap.Hosts)
 	}
 }
+
+// fakeVMSysHosts — metrik kolu (VM) aynı zamanda system.* okuyucusu.
+type fakeVMSysHosts struct {
+	fakeSysHosts
+	primary bool
+}
+
+func (f *fakeVMSysHosts) EntityMetricPairs(context.Context) (MetricSnapshot, error) {
+	return MetricSnapshot{}, nil
+}
+func (f *fakeVMSysHosts) SystemHostsPrimary() bool { return f.primary }
+
+// VM birincilken system.* okuması VM'den, ClickHouse okunmaz (iki kaynak
+// birleşmez); kaynak değişince önceki sonuç atılır ve yeni kaynak okunur.
+func TestSyncHostsSystemSourcePicksVMWhenPrimary(t *testing.T) {
+	t0 := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	now := t0
+	ch := &fakeSysHosts{rows: []SystemHostRow{{Name: "ch-host", Service: "unknown", First: t0, Last: t0}}}
+	vm := &fakeVMSysHosts{primary: true, fakeSysHosts: fakeSysHosts{rows: []SystemHostRow{{Name: "win-host-01", First: t0, Last: t0}}}}
+	kv := newMemKV()
+	sy := NewSyncer(&fakeSource{}, newMemStore(), func() Resolved { return Resolved{} })
+	sy.now = func() time.Time { return now }
+	sy.SetSeenReader(&errSeen{})
+	sy.SetHostProof(&fakeProof{})
+	sy.SetSystemHosts(ch)
+	sy.SetMetricSource(vm)
+	sy.SetLive(kv)
+
+	sy.Tick(context.Background())
+	snap, _ := DecodeLive(kv.m[LiveKey(HostClusterID)])
+	if vm.reads != 1 || ch.reads != 0 || len(snap.Hosts) != 1 || snap.Hosts[0].Name != "win-host-01" {
+		t.Fatalf("VM birincil: vm=%d ch=%d hosts=%+v", vm.reads, ch.reads, snap.Hosts)
+	}
+	vm.primary = false
+	now = t0.Add(time.Minute) // kadans dolmadı ama kaynak değişti
+	sy.Tick(context.Background())
+	snap, _ = DecodeLive(kv.m[LiveKey(HostClusterID)])
+	if ch.reads != 1 || len(snap.Hosts) != 1 || snap.Hosts[0].Name != "ch-host" {
+		t.Fatalf("CH'ye dönüş: ch=%d hosts=%+v", ch.reads, snap.Hosts)
+	}
+}

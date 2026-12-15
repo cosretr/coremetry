@@ -195,6 +195,7 @@ type Syncer struct {
 	sysHosts     SystemHostReader
 	sysHostsLast atomic.Int64
 	sysHostRows  []SystemHostRow
+	sysHostsVM   bool // son okuma VM okuyucusundan mı (host_system.go; s.mu)
 	tickNodes    map[string]bool
 	// v0.10.2261 (S6 parça 2) — metrik kolu (metrics.go): kaynak (kilitli;
 	// main.go Run başladıktan sonra bağlar), son geçiş, runs dizini.

@@ -159,7 +159,19 @@ func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time)
 	if err := collectHostSamples(ctx, src, chstore.InstLimSources, hostGroupMem, nil, from, to, step, samples, fillLim); err != nil {
 		return nil, err
 	}
-	return foldHostRows(samples, to, step), nil
+	rows := foldHostRows(samples, to, step)
+	// Windows ajanı Faz 1 (hosts_system_metric.go): yalnız hostmetrics
+	// basan host'lar, CH yoluyla aynı birleştirme.
+	plan, err := hostSysPlanFor(ctx, src)
+	if err != nil {
+		return nil, err
+	}
+	sys, err := hostSystemRowsMetric(ctx, src, plan, from, to, step)
+	if err != nil {
+		return nil, err
+	}
+	fresh := to.Add(-2 * time.Duration(step) * time.Second)
+	return chstore.MergeHostSystem(rows, sys, fresh, hostsMetricRowCap), nil
 }
 
 type hostAcc struct {
@@ -301,6 +313,16 @@ func buildHostDetailMetric(ctx context.Context, src metricSource, host string, f
 		return nil, err
 	}
 	d.Trend = chstore.SumHostTrend(trend)
+	if len(d.Trend) == 0 {
+		// Süreç / JVM trendi yok → host düzeyi system.* trendi.
+		plan, err := hostSysPlanFor(ctx, src)
+		if err != nil {
+			return nil, err
+		}
+		if d.Trend, err = hostSystemTrendMetric(ctx, src, plan, host, from, to); err != nil {
+			return nil, err
+		}
+	}
 	return d, nil
 }
 
