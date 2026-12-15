@@ -331,7 +331,7 @@ yolu yerel config'ten, ajanla gelmez.
   (`system.memory.usage`, 15 dk'da bir sınırlı okuma; terfi yine ≥ 24 sa, kanıt metric_points'ten); KSM node adı
   host olmaz. Anahtar `host:<host.name>` değişmedi.
 - *Yapılmadı / sonraki faz:* `hostagent-integration` işi (fikstür Faz 3); MSI + imza (Faz 5; şimdilik
-  `install` alt komutu); hesap modeli (operatör, 2026-12-15): `install` varsayılanı sanal hesap `NT SERVICE\coremetry-agent`; kurulum onu SID ile Performance Monitor Users + Event Log Readers gruplarına ekler, veri klasörüne Modify verir (`-account LocalSystem` eski davranış);
+  `install` alt komutu); hesap modeli (operatör, 2026-12-16, S3 (b)): `install` varsayılanı LocalSystem (OneAgent'la aynı); sanal hesap seçilirse kurulum onu SID ile Performance Monitor Users + Event Log Readers gruplarına ekler, veri klasörüne Modify verir (`-account LocalSystem` eski davranış);
   Collector'a Windows'ta nazik durdurma yok (konsolsuz alt süreç; kuyruktaki veri servis durunca düşer);
   `host.id` label'ı ve `process-group` entity'si (Faz 3); kabul kriterleri gerçek Windows sunucuda ölçülmedi;
   K13 yerel kapatma `05fbbb2ef` ile kodda: `disable` (durdur + başlangıç Disabled), `enable`, `uninstall` önce
@@ -349,7 +349,8 @@ yolu yerel config'ten, ajanla gelmez.
    `Disable-OpenTelemetryForIISAppPool` (Core havuzları açık kalır, varsayılan-kapalı ilkesine aykırı). Bekleyen: Faz 3.
 3. **S3 — Ajan hesap modeli (güvenlik).** (a) Ajan sanal servis hesabı `NT SERVICE\coremetry-agent`; admin gerektiren
    işler (K8) yalnız yerel, imzalı politika dosyasını uygulayan ayrı LocalSystem yardımcı serviste **(öneri)**;
-   (b) tek servis LocalSystem (basit, geniş yetki). Bekleyen: Faz 3 (Faz 1 iki modelde de yetkisiz koşabilir).
+   (b) tek servis LocalSystem (basit, geniş yetki). **KARAR (operatör, 2026-12-16): (b) — OneAgent'la aynı hesap ve
+   yetki: servis varsayılan LocalSystem.** Sanal hesap `-account "NT SERVICE\coremetry-agent"` ile seçilebilir kalır.
 4. **S4 — Kod imzalama altyapısı (kurum bilgisi).** Sertifika nerede: (a) kurum HSM'i + kurum içi self-hosted Windows
    runner'da `signtool` **(öneri: anahtar kurumdan çıkmaz)**; (b) Azure Key Vault + `AzureSignTool` (GitHub OIDC);
    (c) CI imzasız üretir, kurum paketleme ekibi imzalar. Sertifikayı ve zaman damgası sunucusunu kim sağlar?

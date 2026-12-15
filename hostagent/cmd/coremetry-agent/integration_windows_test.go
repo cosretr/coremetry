@@ -3,7 +3,7 @@
 // Windows integration test (CI job hostagent-windows-it, windows-2022 runner,
 // admin). It drives the built agent end to end the way an operator would:
 //
-//	install (virtual account + group/ACL grants) → SCM start → the agent
+//	install (LocalSystem, like OneAgent) → SCM start → the agent
 //	starts the real otelcol-contrib → metrics and event logs reach a local
 //	OTLP sink (plus one app span sent to the agent's local OTLP receiver)
 //	→ disable (kill switch) → enable → uninstall while running.
@@ -119,24 +119,16 @@ receivers:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.EqualFold(sc.ServiceStartName, DefaultAccount) {
-		t.Errorf("service account = %q, want %q", sc.ServiceStartName, DefaultAccount)
+	// Default account = LocalSystem (operator 2026-12-15, same as OneAgent):
+	// the SCM reports it as "LocalSystem"; no group / ACL grants are made.
+	if !isLocalSystem(sc.ServiceStartName) {
+		t.Errorf("service account = %q, want LocalSystem", sc.ServiceStartName)
 	}
 	if sc.StartType != mgr.StartAutomatic || !sc.DelayedAutoStart {
 		t.Errorf("start type = %d delayed=%v, want automatic (delayed)", sc.StartType, sc.DelayedAutoStart)
 	}
 	if ra, err := s.RecoveryActions(); err != nil || len(ra) != 3 {
 		t.Errorf("recovery actions = %v (%v), want 3 restarts", ra, err)
-	}
-	for _, sid := range []string{sidPerfMonitorUsers, sidEventLogReaders} {
-		out := powershell(t, fmt.Sprintf(`(Get-LocalGroupMember -SID '%s' | ForEach-Object Name) -join ';'`, sid))
-		if !strings.Contains(strings.ToLower(out), strings.ToLower(DefaultAccount)) {
-			t.Errorf("group %s members %q lack %s", sid, out, DefaultAccount)
-		}
-	}
-	acl, _ := exec.Command("icacls.exe", agentDir).CombinedOutput()
-	if !strings.Contains(strings.ToLower(string(acl)), strings.ToLower(DefaultAccount)+":(oi)(ci)(m)") {
-		t.Errorf("data dir ACL lacks Modify for %s:\n%s", DefaultAccount, acl)
 	}
 
 	// 4. Start under the SCM.

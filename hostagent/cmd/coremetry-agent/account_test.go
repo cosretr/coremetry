@@ -13,7 +13,7 @@ func TestGrantSteps(t *testing.T) {
 			t.Fatalf("%q: LocalSystem needs no grants, got %v", a, got)
 		}
 	}
-	steps := grantSteps(DefaultAccount, `C:\ProgramData\Coremetry\Agent`)
+	steps := grantSteps(VirtualAccount, `C:\ProgramData\Coremetry\Agent`)
 	if len(steps) != 3 {
 		t.Fatalf("want 3 steps, got %d", len(steps))
 	}
@@ -29,8 +29,14 @@ func TestGrantSteps(t *testing.T) {
 	if ic.name != "icacls.exe" || ic.args[0] != `C:\ProgramData\Coremetry\Agent` || ic.args[2] != `NT SERVICE\coremetry-agent:(OI)(CI)M` {
 		t.Fatalf("icacls: %v", ic.args)
 	}
-	if DefaultAccount != `NT SERVICE\coremetry-agent` {
-		t.Fatalf("default account: %s", DefaultAccount)
+	if DefaultAccount != "LocalSystem" || !isLocalSystem(DefaultAccount) {
+		t.Fatalf("default account: %s (operator 2026-12-15: same as OneAgent)", DefaultAccount)
+	}
+	if VirtualAccount != `NT SERVICE\coremetry-agent` {
+		t.Fatalf("virtual account: %s", VirtualAccount)
+	}
+	if len(grantSteps(DefaultAccount, `C:\x`)) != 0 {
+		t.Fatal("LocalSystem must get no grants")
 	}
 	if q := psQuote("a'b"); q != "a''b" {
 		t.Fatalf("psQuote: %s", q)
