@@ -124,8 +124,8 @@ erişimi verir (`api_tokens.go:96-100`) ve rol kümesine ajan rolü eklemek `int
 **BAYAT:** brifteki "internal/auth'ta test yok" ifadesi bugünkü kodla uyuşmuyor; pakette 15 `_test.go` var
 (`ls internal/auth/*_test.go | wc -l`). Asıl boşluk şu: `Authenticate`, `tokenFromRequest` ve
 `trustedHeaderClaims` için paket içi birim testi yok (yalnız `internal/api` testleri `Middleware` üzerinden
-dolaylı kapsıyor). K4 bu fonksiyonlara dokunmadığı için zorunlu test planı doğmuyor. Faz 4'te mTLS ya da paylaşılan
-doğrulayıcı gerekirse önce şu testler yazılır: (1) `cmk_` geçerli/iptal/bilinmeyen; (2) JWT geçerli, silinmiş
+dolaylı kapsıyor). K4 bu fonksiyonlara dokunmadığı için zorunlu test planı doğmuyor. Faz 4'te paylaşılan doğrulayıcı
+gerekirse önce şu testler yazılır: (1) `cmk_` geçerli/iptal/bilinmeyen; (2) JWT geçerli, silinmiş
 kullanıcı 401; (3) cookie Bearer'a üstün; (4) trusted-header yalnız CIDR içinden; (5) `cma_` değeri
 `Authenticate`'te hiçbir rol açmaz; (6) `SkipPath` `/v1/opamp` için `:8088`'de true, dolayısıyla opamp mux'ı
 `:8088`'e takılmaz (koruma testi).
@@ -279,7 +279,7 @@ gönderilmez (supervisor boş map gelince Collector'ı durdurur, specification/R
 | 2a | Konfig katmanları + revizyonlar + yayın/geri al + push/uzlaştırma + RemoteConfigStatus geri bildirimi | 1d, soru 1 | Supervisor katmanlı konfigi uyguluyor, APPLIED ve hash eşleşiyor; bozuk YAML FAILED + hata metni UI'da; geri al bir push ile önceki hash'e dönüyor; yayın anında pod öldürülünce ajan yeniden bağlanıp konfigi alıyor; Redis kapalıyken ≤ 60 sn'de yakınsıyor | `config_hash` altın testi | Orta-yüksek (prod telemetri yolu) |
 | 2b | Kanarya (ilk %N), "N ajan etkilenecek" önizlemesi, prod ikinci onay (soru 6'ya göre) | 2a | Kanarya hata verince kalan dalga durdurulup olay yazılıyor | — | Orta |
 | 3 | `opamp_packages` kataloğu, istenen sürüm ve sapma; koşullu `PackagesAvailable` | 2a, soru 5 | Sapma listesi doğru; uyumsuz doğrulayıcılı ajana paket gönderilmiyor (test) | — | Orta |
-| 4 | Ajan başına kimlik bilgisi rotasyonu, mTLS seçeneği, restart komutu, `agent` entity tipi | 3, soru 2 | Rotasyonda kesinti yok; K4 test listesi yazılmış | K4 testleri | Orta |
+| 4 | Ajan başına kimlik bilgisi rotasyonu, restart komutu, `agent` entity tipi | 3, soru 2 | Rotasyonda kesinti yok; K4 test listesi yazılmış | K4 testleri | Orta |
 
 Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. Her dilim tek sürümdür.
 
@@ -288,8 +288,9 @@ Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. He
 1. **OpenShift Collector'larında konfig sahibi kim?** (a) GitOps/Helm kalır, OpAMP yalnız gözler; (b) OpAMP Bridge
    ile OpAMP yazar; (c) gateway Collector'lar supervisor'a geçer, DaemonSet'ler gözlenir. **Öneri: (a).** Extension
    remote config almıyor (X5) ve iki kaynak birbiriyle yarışır. Bekleyen: 2a'nın hedef kümesi.
-2. **Ajan kimlik doğrulama politikası.** (a) Kapsamlı kayıt token'ı + kenarda TLS; (b) iç CA ile mTLS (Route
-   passthrough/reencrypt); (c) (a) şimdi, (b) Faz 4. **Öneri: (c).** Bekleyen: 1a.
+2. **Ajan kimlik doğrulama politikası.** ~~(a) kapsamlı kayıt token'ı + kenarda TLS; (b) iç CA ile mTLS; (c) (a) şimdi,
+   (b) Faz 4.~~ **KARAR (operatör, 2026-12-15): (a), mTLS yok** — "Collector'ları biz yönetiyoruz". Kapsamlı `cma_`
+   token + kenarda TLS kalıcı model; Faz 4'ten mTLS çıktı.
 3. **Ağ yolu.** Windows sunuculardan ve diğer kümelerden yeni bir `opamp` Route hostname'ine 443 üzerinden
    WebSocket açılabiliyor mu, yoksa arada WS'yi kesen bir proxy/F5 var mı? (a) Yeni hostname + WS; (b) mevcut OTLP
    hostname'inde path; (c) yalnız HTTP poll. **Öneri: (a), WS kesilen segmentte (c).** Bekleyen: 1c.
