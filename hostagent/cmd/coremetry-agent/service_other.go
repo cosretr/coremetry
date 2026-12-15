@@ -10,9 +10,11 @@ func isService() bool { return false }
 
 func runService(string) {}
 
-func installService(string, string) error { return errWindowsOnly }
+func installService(string, string, Layout) error { return errWindowsOnly }
 
-func uninstallService() error { return errWindowsOnly }
+func fixedDrive(byte) bool { return false }
+
+func uninstallService() ([]string, error) { return nil, errWindowsOnly }
 
 func disableService() error { return errWindowsOnly }
 

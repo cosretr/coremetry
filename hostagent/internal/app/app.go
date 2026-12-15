@@ -98,12 +98,14 @@ func CollectorVerifier(cfg *config.Config) func() error {
 }
 
 // PermissionTargets — the paths the agent trusts: its config file, the
-// data dir (the config's folder: logs and state live under it by
-// default), the Collector binary and the folder it sits in.
+// data dir (the config's folder), the log and state dirs (E:\Logs\… on
+// the organisation layout), the Collector binary and the folder it sits in.
 func PermissionTargets(cfgPath string, cfg *config.Config) []hardening.Target {
 	return []hardening.Target{
 		{What: "config file", Path: cfgPath},
 		{What: "data dir", Path: filepath.Dir(cfgPath), Dir: true},
+		{What: "log dir", Path: cfg.LogDir, Dir: true},
+		{What: "state dir", Path: cfg.StateDir, Dir: true},
 		{What: "collector", Path: cfg.Collector.Path},
 		{What: "collector dir", Path: filepath.Dir(cfg.Collector.Path), Dir: true},
 	}

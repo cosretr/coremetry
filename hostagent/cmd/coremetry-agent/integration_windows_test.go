@@ -3,8 +3,8 @@
 // Windows integration test (CI job hostagent-windows-it, windows-2022 runner,
 // admin). It drives the built agent end to end the way an operator would:
 //
-//	install (LocalSystem, like OneAgent; binary copied to Program Files,
-//	install + data dir DACLs locked down) → SCM start → the agent
+//	install (LocalSystem, like OneAgent; binary copied to the -dir,
+//	install / data / -log-dir DACLs locked down) → SCM start → the agent
 //	starts the real otelcol-contrib → metrics and event logs reach a local
 //	OTLP sink (plus one app span sent to the agent's local OTLP receiver)
 //	→ a wrong collector.sha256 keeps the Collector from starting, the right
@@ -93,7 +93,11 @@ service:
 
 	// 2. Agent config pointing at the sink.
 	cfgPath := filepath.Join(agentDir, "agent.yaml")
-	agentCfg := func(pin string) string {
+	// Install dir and log dir come from -dir / -log-dir (operator
+	// 2026-12-16 layout: D:\ apps, E:\ logs); the test keeps both under its
+	// own root on the system drive and does not rely on D: / E:.
+	itInstallDir, itLogDir := filepath.Join(base, "install"), filepath.Join(base, "logs")
+	agentCfg := func(pin, logDir string) string {
 		y := fmt.Sprintf(`gateway:
   endpoint: %s
   insecure: true
@@ -104,23 +108,31 @@ collector:
 		if pin != "" {
 			y += "  sha256: " + pin + "\n"
 		}
-		// Logs and state under the test's data dir: the default would be
-		// %ProgramData%\Coremetry\Agent, outside what the test reads and
-		// what the CI job uploads on failure (first CI run of the sha256
-		// step, 2026-12-16).
-		y += fmt.Sprintf("log_dir: %s\nstate_dir: %s\n", filepath.Join(agentDir, "logs"), filepath.Join(agentDir, "state"))
+		// State under the test's data dir: the default would be
+		// %ProgramData%\Coremetry\Agent (first CI run of the sha256 step,
+		// 2026-12-16). log_dir is left out before install: install writes it.
+		y += fmt.Sprintf("state_dir: %s\n", filepath.Join(agentDir, "state"))
+		if logDir != "" {
+			y += fmt.Sprintf("log_dir: '%s'\n", logDir)
+		}
 		return y + "receivers:\n  collection_interval: 10s\n"
 	}
-	writeFile(t, cfgPath, agentCfg(""))
+	writeFile(t, cfgPath, agentCfg("", ""))
 	if out, err := exec.Command(agent, "check", "-config", cfgPath).CombinedOutput(); err != nil {
 		t.Fatalf("check: %v: %s", err, out)
 	}
 
-	// 3. Install with the default account (LocalSystem).
-	installDir := filepath.Dir(installedExePath(programFilesDir()))
-	t.Cleanup(func() { forceRemove(t); _ = os.RemoveAll(installDir) })
-	if out, err := exec.Command(agent, "install", "-config", cfgPath).CombinedOutput(); err != nil {
+	// 3. Install with the default account (LocalSystem) into explicit dirs.
+	installDir := itInstallDir
+	t.Cleanup(func() { forceRemove(t); _ = os.RemoveAll(installDir); _ = os.RemoveAll(itLogDir) })
+	if out, err := exec.Command(agent, "install", "-config", cfgPath, "-dir", itInstallDir, "-log-dir", itLogDir).CombinedOutput(); err != nil {
 		t.Fatalf("install: %v: %s", err, out)
+	}
+	// The config set no log_dir: install wrote the -log-dir value into it.
+	if b, err := os.ReadFile(cfgPath); err != nil {
+		t.Fatal(err)
+	} else if d, err := configLogDir(b); err != nil || !samePath(d, itLogDir) {
+		t.Fatalf("log_dir in config after install = %q (%v), want %s\n%s", d, err, itLogDir, b)
 	}
 	m, err := mgr.Connect()
 	if err != nil {
@@ -147,13 +159,13 @@ collector:
 	if ra, err := s.RecoveryActions(); err != nil || len(ra) != 3 {
 		t.Errorf("recovery actions = %v (%v), want 3 restarts", ra, err)
 	}
-	// Hardening (operator 2026-12-16): the SCM starts the Program Files
-	// copy, and neither the install dir nor the data dir is writable by
-	// Users / Authenticated Users / Everyone.
-	if want := strings.ToLower(installedExePath(programFilesDir())); !strings.Contains(strings.ToLower(sc.BinaryPathName), want) {
-		t.Errorf("service binary = %q, want under %q", sc.BinaryPathName, want)
+	// Hardening (operator 2026-12-16): the SCM starts the copy in the
+	// install dir, and neither the install dir, the data dir nor the log
+	// dir is writable by Users / Authenticated Users / Everyone.
+	if want := strings.ToLower(installedExePath(itInstallDir)); !strings.Contains(strings.ToLower(sc.BinaryPathName), want) {
+		t.Errorf("service binary = %q, want %q", sc.BinaryPathName, want)
 	}
-	for _, d := range []string{installDir, agentDir} {
+	for _, d := range []string{installDir, agentDir, itLogDir} {
 		out, err := exec.Command("icacls.exe", d).CombinedOutput()
 		if err != nil {
 			t.Fatalf("icacls %s: %v: %s", d, err, out)
@@ -177,6 +189,8 @@ collector:
 	if n := collectorCount(t); n < 2 { // sink + the agent's child
 		t.Errorf("otelcol-contrib processes = %d after start, want 2", n)
 	}
+	// agent.log and otelcol.log land in the -log-dir.
+	waitFileContains(t, filepath.Join(itLogDir, "agent.log"), "coremetry-agent", 30*time.Second)
 
 	// 5. Telemetry reaches the sink: host metrics, a perf counter (needs the
 	// Performance Monitor Users grant), the resource attribute, an event log
@@ -208,17 +222,17 @@ collector:
 	// right digest starts it again.
 	sum := fileSHA256(t, collector) // computed here, not with the agent's own helper
 	wrong := strings.Repeat("0", 64)
-	writeFile(t, cfgPath, agentCfg(wrong))
+	writeFile(t, cfgPath, agentCfg(wrong, itLogDir))
 	restartService(t, s)
 	time.Sleep(15 * time.Second)
 	if n := collectorCount(t); n != 1 {
 		t.Errorf("otelcol-contrib processes = %d with a wrong collector.sha256, want 1 (the sink)", n)
 	}
-	waitFileContains(t, filepath.Join(agentDir, "logs", "agent.log"), "collector start refused: sha256 mismatch", 30*time.Second)
+	waitFileContains(t, filepath.Join(itLogDir, "agent.log"), "collector start refused: sha256 mismatch", 30*time.Second)
 	if out := powershell(t, `(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='`+ServiceName+`';Id=1100} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object { $_.Message -like '*sha256 mismatch*' } | Measure-Object).Count`); strings.TrimSpace(out) == "0" {
 		t.Errorf("no sha256 mismatch error (id 1100) from %s in the Application log", ServiceName)
 	}
-	writeFile(t, cfgPath, agentCfg(sum))
+	writeFile(t, cfgPath, agentCfg(sum, itLogDir))
 	restartService(t, s)
 	waitCollectors(t, 2, 60*time.Second)
 
@@ -250,8 +264,18 @@ collector:
 	// 9. Uninstall while RUNNING: it must stop first (Collector exits) and
 	// then remove the service.
 	s.Close()
-	if out, err := exec.Command(agent, "uninstall").CombinedOutput(); err != nil {
+	out, err := exec.Command(agent, "uninstall").CombinedOutput()
+	if err != nil {
 		t.Fatalf("uninstall: %v: %s", err, out)
+	}
+	// Folders stay (logs may be kept) and uninstall says where they are.
+	for _, d := range []string{itInstallDir, itLogDir} {
+		if !strings.Contains(strings.ToLower(string(out)), strings.ToLower(d)) {
+			t.Errorf("uninstall output does not name %s:\n%s", d, out)
+		}
+		if _, err := os.Stat(d); err != nil {
+			t.Errorf("%s removed by uninstall: %v", d, err)
+		}
 	}
 	if n := collectorCount(t); n != 1 {
 		t.Errorf("otelcol-contrib processes = %d after uninstall, want 1 (the sink)", n)

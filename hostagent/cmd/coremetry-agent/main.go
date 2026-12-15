@@ -4,8 +4,9 @@
 //	coremetry-agent run       [-config <file>]   console or (under SCM) service
 //	coremetry-agent check     [-config <file>]   validate the agent config; warn on writable paths
 //	coremetry-agent render    [-config <file>]   print the Collector config
-//	coremetry-agent install   [-config <file>] [-account <name>]   (Windows, admin; copies itself to Program Files)
-//	coremetry-agent uninstall                                        (Windows, admin; stops first)
+//	coremetry-agent install   [-config <file>] [-account <name>] [-dir <path>] [-log-dir <path>]
+//	                          (Windows, admin; copies itself to D:\Coremetry\Agent or Program Files)
+//	coremetry-agent uninstall (Windows, admin; stops first; leaves the folders, prints them)
 //	coremetry-agent disable | enable                                 (Windows, admin; local kill switch)
 //	coremetry-agent version
 package main
@@ -42,6 +43,8 @@ func main() {
 	cmd, args := os.Args[1], os.Args[2:]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	cfgPath := fs.String("config", config.DefaultPath(), "agent config file")
+	dir := fs.String("dir", "", "install dir (install only); default D:\\Coremetry\\Agent when D: is a fixed disk, else %ProgramFiles%\\Coremetry\\Agent")
+	logDir := fs.String("log-dir", "", "log dir (install only; written into the config when it sets none); default E:\\Logs\\Coremetry\\Agent when E: is a fixed disk, else <config dir>\\logs")
 	account := fs.String("account", DefaultAccount, "service account (install only); default LocalSystem like OneAgent, or \"NT SERVICE\\coremetry-agent\" for least privilege")
 	_ = fs.Parse(args)
 
@@ -83,15 +86,36 @@ func main() {
 		if _, err := config.Load(abs); err != nil {
 			fatal(err)
 		}
-		if err := installService(abs, *account); err != nil {
+		raw, err := os.ReadFile(abs)
+		if err != nil {
+			fatal(err)
+		}
+		cfgLog, err := configLogDir(raw)
+		if err != nil {
+			fatal(err)
+		}
+		lay, err := chooseLayout(LayoutInput{
+			Fixed: fixedDrive, ProgramFiles: programFilesDir(), DataDir: filepath.Dir(abs),
+			DirFlag: *dir, LogDirFlag: *logDir, ConfigLogDir: cfgLog,
+		})
+		if err != nil {
+			fatal(err)
+		}
+		if err := installService(abs, *account, lay); err != nil {
 			fatal(err)
 		}
 		fmt.Println("service installed:", ServiceName)
+		fmt.Println("binary:", installedExePath(lay.InstallDir))
+		fmt.Println("logs:", lay.LogDir)
 	case "uninstall":
-		if err := uninstallService(); err != nil {
+		kept, err := uninstallService()
+		if err != nil {
 			fatal(err)
 		}
 		fmt.Println("service removed:", ServiceName)
+		for _, k := range kept {
+			fmt.Println("left in place (delete by hand if not needed):", k)
+		}
 	case "disable":
 		if err := disableService(); err != nil {
 			fatal(err)
@@ -142,7 +166,7 @@ func configFromArgs(args []string) string {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: coremetry-agent run|check|render|install|uninstall|disable|enable|version [-config file] [-account name]")
+	fmt.Fprintln(os.Stderr, "usage: coremetry-agent run|check|render|install|uninstall|disable|enable|version [-config file] [-account name] [-dir path] [-log-dir path]")
 }
 
 func fatal(err error) {

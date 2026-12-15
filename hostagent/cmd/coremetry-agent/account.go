@@ -39,9 +39,10 @@ type grantStep struct {
 // grantSteps — SAF: the commands install runs for a non-LocalSystem
 // account. Group membership by SID through PowerShell (Server 2016+,
 // Microsoft.PowerShell.LocalAccounts); an already-member error is
-// tolerated by -ErrorAction (re-install is idempotent). Modify right on
-// the data dir (config, logs, state) with inheritance.
-func grantSteps(account, baseDir string) []grantStep {
+// tolerated by -ErrorAction (re-install is idempotent). Modify right with
+// inheritance on each writable dir (data dir, and the log / state dirs
+// when they live elsewhere, e.g. E:\Logs).
+func grantSteps(account string, dirs ...string) []grantStep {
 	if isLocalSystem(account) {
 		return nil
 	}
@@ -50,11 +51,14 @@ func grantSteps(account, baseDir string) []grantStep {
 			"catch [Microsoft.PowerShell.Commands.MemberExistsException] { }"
 		return []string{"-NoProfile", "-NonInteractive", "-Command", cmd}
 	}
-	return []grantStep{
+	steps := []grantStep{
 		{"group Performance Monitor Users", "powershell.exe", ps(sidPerfMonitorUsers)},
 		{"group Event Log Readers", "powershell.exe", ps(sidEventLogReaders)},
-		{"modify on " + baseDir, "icacls.exe", []string{baseDir, "/grant", account + ":(OI)(CI)M", "/T", "/Q"}},
 	}
+	for _, d := range dirs {
+		steps = append(steps, grantStep{"modify on " + d, "icacls.exe", []string{d, "/grant", account + ":(OI)(CI)M", "/T", "/Q"}})
+	}
+	return steps
 }
 
 // psQuote — escape for a single-quoted PowerShell string.

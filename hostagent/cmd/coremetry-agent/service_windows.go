@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
@@ -96,10 +97,21 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 	}
 }
 
-// installService copies the running exe to Program Files, registers that
-// copy as the service (auto start, SCM restart on failure), locks down the
-// install and data dirs and registers the Event Log source. Admin only.
-func installService(cfgPath, account string) error {
+// fixedDrive — is <letter>: a fixed local disk? CD-ROM, removable and
+// network drives are never install or log targets.
+func fixedDrive(letter byte) bool {
+	root, err := windows.UTF16PtrFromString(string(rune(letter)) + `:\`)
+	if err != nil {
+		return false
+	}
+	return windows.GetDriveType(root) == windows.DRIVE_FIXED
+}
+
+// installService copies the running exe to the install dir (D:\Coremetry\
+// Agent or Program Files, see install_paths.go), registers that copy as the
+// service (auto start, SCM restart on failure), locks down the install,
+// data, log and state dirs and registers the Event Log source. Admin only.
+func installService(cfgPath, account string, lay Layout) error {
 	src, err := os.Executable()
 	if err != nil {
 		return err
@@ -115,7 +127,16 @@ func installService(cfgPath, account string) error {
 		s.Close()
 		return fmt.Errorf("service %s already exists", ServiceName)
 	}
-	exe := installedExePath(programFilesDir())
+	if lay.WriteLogDir {
+		if err := writeLogDir(cfgPath, lay.LogDir); err != nil {
+			return fmt.Errorf("write log_dir into %s: %w", cfgPath, err)
+		}
+	}
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return err
+	}
+	exe := installedExePath(lay.InstallDir)
 	if err := placeBinary(src, exe); err != nil {
 		return fmt.Errorf("install binary: %w", err)
 	}
@@ -131,25 +152,27 @@ func installService(cfgPath, account string) error {
 	// The virtual account exists only once the service does, so the
 	// service is created first and the grants (account.go) follow; a failed
 	// grant deletes the service again so install is all-or-nothing. The
-	// data dir is the config file's folder (logs/state live under it by
-	// default; a custom log_dir elsewhere is the installer's job). Its DACL
-	// is replaced (Administrators + SYSTEM only, protected) BEFORE the
-	// account grant, which then adds Modify for a virtual account.
+	// data dir is the config file's folder; the log dir (E:\Logs\… by
+	// default) and the state dir get the same DACL when they live elsewhere.
+	// Each DACL is replaced (Administrators + SYSTEM only, protected) BEFORE
+	// the account grant, which then adds Modify for a virtual account.
 	s, err := m.CreateService(ServiceName, exe, c, "run", "-config", cfgPath)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	baseDir := filepath.Dir(cfgPath)
-	if err := os.MkdirAll(baseDir, 0o755); err != nil {
-		_ = s.Delete()
-		return err
+	dirs := hardenDirs(filepath.Dir(cfgPath), cfg.LogDir, cfg.StateDir)
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			_ = s.Delete()
+			return err
+		}
+		if err := hardening.Apply(d, hardening.DataDirACEs()); err != nil {
+			_ = s.Delete()
+			return fmt.Errorf("acl on %s: %w", d, err)
+		}
 	}
-	if err := hardening.Apply(baseDir, hardening.DataDirACEs()); err != nil {
-		_ = s.Delete()
-		return fmt.Errorf("data dir acl: %w", err)
-	}
-	for _, g := range grantSteps(account, baseDir) {
+	for _, g := range grantSteps(account, dirs...) {
 		if out, gerr := exec.Command(g.name, g.args...).CombinedOutput(); gerr != nil {
 			_ = s.Delete()
 			return fmt.Errorf("grant %s for %s: %v: %s", g.what, account, gerr, strings.TrimSpace(string(out)))
@@ -214,20 +237,42 @@ func placeBinary(src, dst string) error {
 // the agent keeps running until the next reboot. Operator requirement
 // (2026-12-15): the agent can always be switched off or removed. Faz 3
 // adds "revert every injection" in front of this.
-func uninstallService() error {
+func uninstallService() ([]string, error) {
 	m, s, err := openAgentService()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { s.Close(); _ = m.Disconnect() }()
+	kept := leftDirs(s)
 	if err := stopAndWait(s); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.Delete(); err != nil {
-		return err
+		return nil, err
 	}
 	_ = evlog.Remove()
-	return nil
+	return kept, nil
+}
+
+// leftDirs — the folders uninstall leaves in place (operator 2026-12-16:
+// logs may be kept), read from the service's command line and its config.
+// Best effort: an unreadable config only drops the lines it would give.
+func leftDirs(s *mgr.Service) []string {
+	sc, err := s.Config()
+	if err != nil {
+		return nil
+	}
+	args, err := windows.DecomposeCommandLine(sc.BinaryPathName)
+	if err != nil || len(args) == 0 {
+		return nil
+	}
+	out := []string{"install dir: " + filepath.Dir(args[0])}
+	cfgPath := configFromArgs(args[1:])
+	out = append(out, "data dir: "+filepath.Dir(cfgPath))
+	if cfg, err := config.Load(cfgPath); err == nil {
+		out = append(out, "log dir: "+cfg.LogDir, "state dir: "+cfg.StateDir)
+	}
+	return out
 }
 
 // disableService — local kill switch that needs no Coremetry: stop the

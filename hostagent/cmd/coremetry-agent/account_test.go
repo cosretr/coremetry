@@ -13,9 +13,12 @@ func TestGrantSteps(t *testing.T) {
 			t.Fatalf("%q: LocalSystem needs no grants, got %v", a, got)
 		}
 	}
-	steps := grantSteps(VirtualAccount, `C:\ProgramData\Coremetry\Agent`)
-	if len(steps) != 3 {
-		t.Fatalf("want 3 steps, got %d", len(steps))
+	steps := grantSteps(VirtualAccount, `C:\ProgramData\Coremetry\Agent`, `E:\Logs\Coremetry\Agent`)
+	if len(steps) != 4 {
+		t.Fatalf("want 4 steps, got %d", len(steps))
+	}
+	if steps[3].args[0] != `E:\Logs\Coremetry\Agent` || steps[3].args[2] != `NT SERVICE\coremetry-agent:(OI)(CI)M` {
+		t.Fatalf("log dir grant: %v", steps[3].args)
 	}
 	if !strings.Contains(steps[0].args[3], sidPerfMonitorUsers) || !strings.Contains(steps[1].args[3], sidEventLogReaders) {
 		t.Fatalf("groups must be by SID: %v / %v", steps[0].args, steps[1].args)

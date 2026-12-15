@@ -32,5 +32,8 @@ receivers:
   # otlp_http_port: 4318
   # collection_interval: 60s
 
-# log_dir: C:\ProgramData\Coremetry\Agent\logs     # agent.log + otelcol.log, 5 MB x (1+4) each
+# log_dir: E:\Logs\Coremetry\Agent    # agent.log + otelcol.log, 5 MB x (1+4) each.
+#   Unset: install appends one to this file — -log-dir, else E:\Logs\Coremetry\Agent when E: is a
+#   fixed disk, else <this file's folder>\logs. A value you set is never overwritten.
+#   The binary goes to -dir, else D:\Coremetry\Agent (D: fixed), else %ProgramFiles%\Coremetry\Agent.
 # state_dir: C:\ProgramData\Coremetry\Agent\state  # rendered collector.yaml

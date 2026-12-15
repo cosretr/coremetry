@@ -93,6 +93,8 @@ func TestPermissionTargets(t *testing.T) {
 	want := map[string]string{
 		"config file":   cfgPath,
 		"data dir":      filepath.Dir(cfgPath),
+		"log dir":       cfg.LogDir,
+		"state dir":     cfg.StateDir,
 		"collector":     cfg.Collector.Path,
 		"collector dir": filepath.Dir(cfg.Collector.Path),
 	}
