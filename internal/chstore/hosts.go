@@ -154,7 +154,16 @@ func (s *Store) GetHosts(ctx context.Context, from, to time.Time) ([]HostRow, er
 		h.LastSeen = lastSeen.UnixNano()
 		out = append(out, h)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Windows ajanı Faz 1 — yalnız hostmetrics (system.*) basan host'lar
+	// (hosts_system.go).
+	sys, err := s.hostSystemRows(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return MergeHostSystem(out, sys, fresh, hostsRowLimit), nil
 }
 
 // GetHostDetail returns the drawer payload for one host: per-service
@@ -256,6 +265,14 @@ func (s *Store) GetHostDetail(ctx context.Context, host string, from, to time.Ti
 		return nil, err
 	}
 	d.Trend = SumHostTrend(samples)
+	if len(d.Trend) == 0 {
+		// Süreç / JVM trendi yok → host düzeyi system.* trendi (hosts_system.go).
+		st, err := s.hostSystemTrend(ctx, host, from, to)
+		if err != nil {
+			return nil, err
+		}
+		d.Trend = st
+	}
 	return d, nil
 }
 

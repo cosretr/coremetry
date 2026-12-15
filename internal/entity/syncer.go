@@ -189,6 +189,13 @@ type Syncer struct {
 	hostStable map[string]Entity
 	hostProved map[string]bool
 	tickPods   map[string]bool
+	// Windows ajanı Faz 1 — yalnız host metriği basan host'lar
+	// (host_system.go): kaynak, son okuma, önbellek; tick'in KSM node adları
+	// (node zaten node: entity'si, host olmaz).
+	sysHosts     SystemHostReader
+	sysHostsLast atomic.Int64
+	sysHostRows  []SystemHostRow
+	tickNodes    map[string]bool
 	// v0.10.2261 (S6 parça 2) — metrik kolu (metrics.go): kaynak (kilitli;
 	// main.go Run başladıktan sonra bağlar), son geçiş, runs dizini.
 	metrics           MetricSource
@@ -292,6 +299,7 @@ func (s *Syncer) tick(ctx context.Context) {
 	seenOK := false
 	s.mu.Lock()
 	s.tickPods = map[string]bool{}
+	s.tickNodes = map[string]bool{}
 	s.mu.Unlock()
 	if s.seen != nil {
 		rows, err := s.seen.RecentSeen(ctx, start.Add(-SeenWindow))
@@ -525,6 +533,9 @@ func (s *Syncer) syncCluster(ctx context.Context, c ClusterRef, spanRows []SeenR
 		for _, e := range ents {
 			if e.Type == TypePod && s.tickPods != nil {
 				s.tickPods[e.Name] = true
+			}
+			if e.Type == TypeNode && s.tickNodes != nil {
+				s.tickNodes[e.Name] = true
 			}
 		}
 		s.mu.Unlock()

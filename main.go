@@ -1302,6 +1302,7 @@ func main() {
 		entitySyncer.SetSeenReader(entity.SeenFromCH(store))
 		entitySyncer.SetCallSource(entity.CallsFromCH(store))                    // v0.10.2240 (S5): db/queue/ext + calls, 15 dk'da bir
 		entitySyncer.SetHostProof(entity.HostProofFromCH(store))                 // v0.10.2260 (S6): host terfi kanıtı, 15 dk'da bir, yalnız yeni aday
+		entitySyncer.SetSystemHosts(store)                                       // Windows ajanı Faz 1: yalnız hostmetrics basan host adayı + kanıtı, 15 dk'da bir
 		entitySyncer.SetExplicitWorkloads(entity.ExplicitWorkloadsFromCH(store)) // v0.10.2262 (S6): açık iş yükü adı, 15 dk'da bir
 		entityLeader := cache.NewLeaderHolder(lockImpl, "coremetry:lock:entity-sync", cache.LeaderTTL(time.Minute))
 		entitySyncer.SetLeaderCheck(entityLeader.IsLeader) // v0.10.141 — API tetikli tick yalnız liderde

@@ -64,6 +64,9 @@ type HostCand struct {
 	ClusterValues map[string]int64
 	Spans         int64
 	First, Last   time.Time
+	// MetricServices — metrik kolunda (host_system.go) görülen servisler;
+	// yalnız kanıt okumasının öneki, runs açmaz. nil = metrikte görülmedi.
+	MetricServices map[string]bool
 }
 
 // LooksLikePod — SAF: adın rasgele pod soneki var mı (wlkind.FromPod;
@@ -169,7 +172,7 @@ func BuildHostStable(cands map[string]*HostCand, proven map[string]bool, max int
 	rels := map[string]Relation{}
 	for _, n := range names {
 		id := HostID(n)
-		ents[id] = Entity{Type: TypeHost, ClusterID: HostClusterID, ID: id, Name: n, Labels: map[string]string{}, Source: SourceSpan}
+		ents[id] = Entity{Type: TypeHost, ClusterID: HostClusterID, ID: id, Name: n, Labels: map[string]string{}, Source: hostSource(cands[n])}
 		for svc := range cands[n].Services {
 			sid := ServiceID(svc)
 			rels[relKey(RelRuns, id, sid)] = Relation{Type: RelRuns, ClusterID: HostClusterID, ParentID: id, ChildID: sid, Source: SourceSpan}
@@ -183,7 +186,7 @@ func BuildHostStable(cands map[string]*HostCand, proven map[string]bool, max int
 func BuildHostLive(gen time.Time, cands map[string]*HostCand, stable map[string]Entity) LiveSnapshot {
 	out := LiveSnapshot{Format: liveFormat, ClusterID: HostClusterID, Gen: gen.UnixMilli(), Pods: []LivePod{}}
 	for _, c := range cands {
-		h := LiveHost{Name: c.Name, ClusterValue: argmax(c.ClusterValues), Source: SourceSpan}
+		h := LiveHost{Name: c.Name, ClusterValue: argmax(c.ClusterValues), Source: hostSource(c)}
 		_, h.Stable = stable[HostID(c.Name)]
 		for n, sp := range c.Services {
 			h.Services = append(h.Services, LiveService{Name: n, Spans: sp})
@@ -219,6 +222,10 @@ func (s *Syncer) syncHosts(ctx context.Context, rows []SeenRow, rowsOK bool, kno
 	}
 	now := s.now()
 	cands := HostCandidates(rows, knownPods)
+	s.mu.Lock()
+	knownNodes := s.tickNodes
+	s.mu.Unlock()
+	MergeSystemHostCands(cands, s.refreshSystemHosts(ctx, now), knownPods, knownNodes) // Windows ajanı Faz 1
 	truncated := len(rows) >= seenReadLimit
 	stableNow := s.hostStableIDs()
 	if s.now().Sub(time.Unix(0, s.hostsLast.Load())) >= HostEvery {
@@ -290,17 +297,18 @@ func (s *Syncer) syncHostsStable(ctx context.Context, now time.Time, cands map[s
 		if perr != nil {
 			log.Printf("[entity] hosts kanıt okuması: %v (terfi bu geçişte yok)", perr)
 		}
-		s.mu.Lock()
-		if s.hostProved == nil {
-			s.hostProved = map[string]bool{}
-		}
-		for _, p := range proofs {
-			if _, isCand := cands[p.Name]; isCand && p.Proven(now) {
-				proven[p.Name], s.hostProved[p.Name] = true, true
-				newlyProven++
+		newlyProven += s.acceptHostProofs(now, cands, proven, proofs)
+	}
+	// Metrik kolu (host_system.go): span kanıtı yetmeyen aday metric_points
+	// kanıtıyla da terfi edebilir.
+	if len(need) > 0 && s.sysHosts != nil {
+		if keys := systemHostProofKeys(cands, need); len(keys) > 0 {
+			proofs, perr := s.sysHosts.EntitySystemHostProof(ctx, keys, now.Add(-HostStableAfter-time.Hour), now.Add(-HostStableAfter))
+			if perr != nil {
+				log.Printf("[entity] hosts metrik kanıt okuması: %v (metrik terfisi bu geçişte yok)", perr)
 			}
+			newlyProven += s.acceptHostProofs(now, cands, proven, proofs)
 		}
-		s.mu.Unlock()
 	}
 	ents, rels, dropped := BuildHostStable(cands, proven, MaxHostEntities)
 	st, err := s.applyStable(ctx, HostClusterID, now, open, ents, rels, HostCloseAfter, truncated)
@@ -310,6 +318,24 @@ func (s *Syncer) syncHostsStable(ctx context.Context, now time.Time, cands map[s
 	log.Printf("[entity] hosts: candidates=%d proof_checked=%d promoted=%d stable=%d runs=%d dropped=%d truncated=%v written=%d/%d closed=%d",
 		len(cands), len(need), newlyProven, len(ents), len(rels), dropped, truncated, st.ents, st.rels, st.closed)
 	return st, ents, true
+}
+
+// acceptHostProofs — kanıtı terfi şartını sağlayan adayları işaretler;
+// yeni kanıtlanan ad sayısını döndürür.
+func (s *Syncer) acceptHostProofs(now time.Time, cands map[string]*HostCand, proven map[string]bool, proofs []HostProof) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.hostProved == nil {
+		s.hostProved = map[string]bool{}
+	}
+	n := 0
+	for _, p := range proofs {
+		if _, isCand := cands[p.Name]; isCand && !proven[p.Name] && p.Proven(now) {
+			proven[p.Name], s.hostProved[p.Name] = true, true
+			n++
+		}
+	}
+	return n
 }
 
 // ── okuma (resolver) ────────────────────────────────────────────────
