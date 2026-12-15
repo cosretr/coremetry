@@ -126,6 +126,17 @@ distributed mode. Monolithic ignores the block (the all-pod drains
 in-process). Why default on: the worker enqueues P1/P2 problems by default;
 without a consumer the queue fills and the Problem page says "SRE rolü yok".
 
+**opamp role (OpAMP dilim 1c)** — `deployment.roles.opamp.enabled` (default
+false). Distributed: `<fullname>-opamp` Deployment (`COREMETRY_MODE=opamp`,
+port 4320, no OTLP ports, readiness `/readyz`). Monolithic: the all-pod already
+listens on :4320; enabling adds the containerPort + env. Both modes: `<fullname>-opamp`
+Service (Route / Ingress target), `COREMETRY_POD_NAME` from the Downward API,
+`terminationGracePeriodSeconds` (render fails unless ≥ `drainSpreadSeconds` + 20),
+PDB `maxUnavailable: 1` when replicas > 1, own Route (`timeout`, `timeout-tunnel`
+unverified until measured, no default host) or Ingress, never both. Service
+affinity default None (ClientIP + NAT pins a fleet to one pod and defeats the
+503 cap bounce). CI step "helm template (opamp)".
+
 **When adding a chart resource that needs the api fleet:**
 - Service / Ingress / Route → target `<release>` (alias). Works
   in both modes.

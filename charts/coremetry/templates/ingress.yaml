@@ -30,3 +30,40 @@ spec:
           {{- end }}
     {{- end }}
 {{- end -}}
+{{- $op := (.Values.deployment.roles.opamp | default dict) }}
+{{- if and (include "coremetry.opamp.enabled" .) ($op.ingress | default dict).enabled }}
+{{- $i := $op.ingress }}
+---
+# OpAMP dilim 1c (K2) — `/v1/opamp` Ingress'i. WebSocket / boşta zaman aşımı
+# denetleyiciye özgüdür, annotations ile verilir (values.yaml örneği).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "coremetry.fullname" . }}-opamp
+  labels:
+    {{- include "coremetry.labels" . | nindent 4 }}
+    app.kubernetes.io/component: coremetry-opamp
+  {{- with $i.annotations }}
+  annotations: {{ toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $i.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with $i.tls }}
+  tls: {{ toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - {{- with $i.host }}
+      host: {{ . | quote }}
+      {{- end }}
+      http:
+        paths:
+          - path: {{ $i.path | default "/v1/opamp" }}
+            pathType: {{ $i.pathType | default "Prefix" }}
+            backend:
+              service:
+                name: {{ include "coremetry.fullname" . }}-opamp
+                port:
+                  name: opamp
+{{- end }}

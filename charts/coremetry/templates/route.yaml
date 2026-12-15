@@ -29,3 +29,47 @@ spec:
   {{- end }}
   wildcardPolicy: None
 {{- end -}}
+{{- $op := (.Values.deployment.roles.opamp | default dict) }}
+{{- if and (include "coremetry.opamp.enabled" .) ($op.route | default dict).enabled }}
+{{- $r := $op.route }}
+---
+# OpAMP dilim 1c (K2) — `/v1/opamp` Route'u. Host varsayılanı yok (açık soru 3,
+# ağ yolu); WS tunnel zaman aşımı DOĞRULANMADI, ölçülene kadar değer ayarlanabilir.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "coremetry.fullname" . }}-opamp
+  labels:
+    {{- include "coremetry.labels" . | nindent 4 }}
+    app.kubernetes.io/component: coremetry-opamp
+  annotations:
+    {{- with $r.timeout }}
+    haproxy.router.openshift.io/timeout: {{ . | quote }}
+    {{- end }}
+    {{- with $r.timeoutTunnel }}
+    haproxy.router.openshift.io/timeout-tunnel: {{ . | quote }}
+    {{- end }}
+    {{- with $r.balance }}
+    haproxy.router.openshift.io/balance: {{ . | quote }}
+    {{- end }}
+    {{- with $r.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- with $r.host }}
+  host: {{ . | quote }}
+  {{- end }}
+  path: {{ $r.path | default "/v1/opamp" }}
+  to:
+    kind: Service
+    name: {{ include "coremetry.fullname" . }}-opamp
+    weight: 100
+  port:
+    targetPort: opamp
+  {{- if ($r.tls | default dict).enabled }}
+  tls:
+    termination: {{ $r.tls.termination }}
+    insecureEdgeTerminationPolicy: {{ $r.tls.insecureEdgeTerminationPolicy }}
+  {{- end }}
+  wildcardPolicy: None
+{{- end }}

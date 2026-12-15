@@ -186,3 +186,37 @@ spec:
       targetPort: http
       protocol: TCP
 {{- end }}
+{{- if include "coremetry.opamp.enabled" . }}
+{{- $op := .Values.deployment.roles.opamp }}
+---
+{{/* OpAMP dilim 1c (K2) — `/v1/opamp` (WS + HTTP poll) için ayrı Service; Route
+     ve Ingress bunu hedefler. distributed → opamp rolü, monolithic → all-pod.
+     Affinity varsayılanı None (values.yaml deployment.roles.opamp gerekçesi). */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-opamp
+  labels:
+    {{- include "coremetry.labels" . | nindent 4 }}
+    app.kubernetes.io/component: coremetry-opamp
+spec:
+  type: {{ .Values.service.type }}
+  {{- if eq (toString $op.sessionAffinity) "ClientIP" }}
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: {{ $op.sessionAffinityTimeoutSeconds | default 600 }}
+  {{- end }}
+  selector:
+    {{- include "coremetry.selectorLabels" . | nindent 4 }}
+    {{- if eq $mode "distributed" }}
+    app.kubernetes.io/component: coremetry-opamp
+    {{- else }}
+    app.kubernetes.io/component: coremetry
+    {{- end }}
+  ports:
+    - name: opamp
+      port: {{ $op.port | default 4320 }}
+      targetPort: opamp
+      protocol: TCP
+{{- end }}

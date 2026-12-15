@@ -26,6 +26,24 @@ spec:
       app.kubernetes.io/component: coremetry-{{ $role }}
 {{- end }}
 {{- end }}
+{{- /* OpAMP dilim 1c (K2) — opamp rolü: maxUnavailable 1, aynı >1 kuralı. Bir
+       pod'un tahliyesi en çok o pod'un ajanlarını (drain spread'e yayılarak)
+       komşulara taşır. */}}
+{{- $op := ($.Values.deployment.roles.opamp | default dict) }}
+{{- if and $op.enabled (gt (int ($op.replicas | default 2)) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $fullname }}-opamp
+  labels: {{- include "coremetry.labels" $ | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "coremetry.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: coremetry-opamp
+{{- end }}
 {{- else }}
 {{- if gt (int .Values.replicaCount) 1 }}
 ---

@@ -45,6 +45,14 @@
        etmez). extras true: Thanos / VM tokenRef'leri sweep okumalarında çözülür. */}}
 {{- $roles = append $roles (dict "name" "sre" "mode" "sre" "replicas" ($sre.replicas | default 1) "resources" $sre.resources "extras" true "ready" "/readyz") }}
 {{- end }}
+{{- if include "coremetry.opamp.enabled" . }}
+{{- include "coremetry.opamp.validate" . }}
+{{- $op := .Values.deployment.roles.opamp }}
+{{- /* OpAMP dilim 1c (K2) — COREMETRY_MODE=opamp: :4320 uzun ömürlü ajan
+       bağlantıları, OTLP portu YOK, readiness /readyz (headless pod tam API
+       servis etmez). extras true: diğer veri rolleriyle aynı env/hacim teslimi. */}}
+{{- $roles = append $roles (dict "name" "opamp" "mode" "opamp" "replicas" ($op.replicas | default 2) "resources" $op.resources "extras" true "ready" "/readyz") }}
+{{- end }}
 {{- range $role := $roles }}
 ---
 apiVersion: apps/v1
@@ -87,6 +95,12 @@ spec:
         {{- end }}
         {{- with $.Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{- end }}
     spec:
+      {{- if eq $role.name "opamp" }}
+      # OpAMP dilim 1c — drainSpreadSeconds + 20 sn'den kısa olamaz (render
+      # koruması coremetry.opamp.validate); kısa grace WS kapanış yayılımını
+      # SIGKILL ile keser.
+      terminationGracePeriodSeconds: {{ int $.Values.deployment.roles.opamp.terminationGracePeriodSeconds }}
+      {{- end }}
       serviceAccountName: {{ include "coremetry.serviceAccountName" $ }}
       {{- include "coremetry.imagePullSecrets" (dict "imageRoot" $.Values.image "global" $.Values.global) | nindent 6 }}
       # No wait-for-clickhouse init container: chstore.New() retries the CH
@@ -109,7 +123,12 @@ spec:
             - name: http
               containerPort: 8088
               protocol: TCP
-            {{- if ne $role.name "sre" }}
+            {{- if eq $role.name "opamp" }}
+            - name: opamp
+              containerPort: 4320
+              protocol: TCP
+            {{- end }}
+            {{- if not (has $role.name (list "sre" "opamp")) }}
             - name: otlp-grpc
               containerPort: 4317
               protocol: TCP
@@ -126,6 +145,9 @@ spec:
             # v0.10.1282 — Deployment asla boşta çıkmaz (0); >0 yalnız Job başlatıcı için.
             - name: COREMETRY_SRE_IDLE_EXIT
               value: {{ $sre.idleExitSec | default 0 | quote }}
+            {{- end }}
+            {{- if eq $role.name "opamp" }}
+            {{- include "coremetry.opamp.env" (dict "root" $ "role" "opamp") | nindent 12 }}
             {{- end }}
             {{- if has $role.name (list "api" "worker") }}
             # v0.10.1282 — GET /api/sre/status `launcher` alanı (banner kararı).

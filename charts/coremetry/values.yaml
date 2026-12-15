@@ -66,7 +66,8 @@ deployment:
   rollingUpdate:
     maxUnavailable: 0
     maxSurge: 1
-  # Per-role config — only consulted in mode=distributed.
+  # Per-role config — only consulted in mode=distributed (except `opamp`,
+  # which also exposes the monolithic all-pod's :4320; see its block).
   roles:
     ingest:
       replicas: 2       # scale up for OTLP fan-in load
@@ -116,6 +117,85 @@ deployment:
         limits:
           cpu: "2"
           memory: 2Gi
+    # OpAMP server (dilim 1c, docs/agent/opamp-server-design.md K2) — long-lived
+    # agent connections on :4320 (`/v1/opamp`, WebSocket first, plain HTTP poll
+    # on the same path). Off by default.
+    #   distributed → `<release>-opamp` Deployment (COREMETRY_MODE=opamp), kept
+    #                 out of the ingest HPA / rollout so an OTLP roll does not
+    #                 drop every agent. Probes /readyz + /livez on :8088.
+    #   monolithic  → the all-pod already listens on :4320; enabling only adds
+    #                 the containerPort, the `<release>-opamp` Service, env and
+    #                 the Route/Ingress. Drain spread stays the binary default
+    #                 (2 s) there; set COREMETRY_OPAMP_DRAIN_SPREAD via extraEnv.
+    # Both modes render a `<release>-opamp` Service (port below → targetPort
+    # opamp) that the Route / Ingress target.
+    opamp:
+      enabled: false
+      replicas: 2       # K2 [V]; PDB maxUnavailable:1 rendered when > 1
+      resources: {}     # empty → chart-wide .Values.resources
+      port: 4320        # Service port; container always listens on 4320
+      # Per-pod caps (empty / 0 → binary defaults, K2: 5000 conns, 50/s accept).
+      # Over the cap the server answers 503 + Retry-After; agents retry and
+      # land on a neighbour pod.
+      maxConns: 5000    # COREMETRY_OPAMP_MAX_CONNS
+      acceptRate: 50    # COREMETRY_OPAMP_ACCEPT_RATE (new connections / s)
+      # SIGTERM: no new connections (503 + Retry-After), open WebSockets closed
+      # in random order spread over this window so the reconnect storm spreads
+      # across the remaining pods. → COREMETRY_OPAMP_DRAIN_SPREAD (opamp role).
+      drainSpreadSeconds: 30
+      # Must be >= drainSpreadSeconds + 20 (render fails otherwise): the
+      # shutdown also needs ~10 s for the last ClickHouse flush and ~10 s for
+      # the HTTP listener. Applied to the opamp Deployment, and to the
+      # monolithic Deployment when opamp is enabled.
+      terminationGracePeriodSeconds: 60
+      # Service affinity for the `<release>-opamp` Service. Default None:
+      # with ClientIP, agents behind one NAT all pin to one pod and a 503 cap
+      # bounce lands them on the SAME pod again. ClientIP only helps HTTP-poll
+      # agents reaching the Service directly (LoadBalancer / in-cluster): a
+      # poll that hops pods costs one ReportFullState round trip + one CH read.
+      # The OpenShift router / ingress controllers talk to pod endpoints
+      # directly, so this setting does NOT apply to Route / Ingress traffic —
+      # see route.balance below.
+      sessionAffinity: None            # None | ClientIP
+      sessionAffinityTimeoutSeconds: 600
+      # OpenShift Route for `/v1/opamp` (use either route or ingress). Open
+      # question 3 (network path) is not settled: no default host, and
+      # WebSocket passing the corporate proxy is NOT assumed — agents in a
+      # segment that cuts WS use transport http (30 s poll) on the same URL.
+      route:
+        enabled: false
+        host: ""        # empty → router-generated host; set it explicitly
+        path: /v1/opamp
+        # haproxy.router.openshift.io/timeout — HTTP request/poll timeout.
+        timeout: 5m
+        # haproxy.router.openshift.io/timeout-tunnel — idle limit of an
+        # upgraded WebSocket. UNVERIFIED: the router's real default and the
+        # value that survives the path were not measured (design doc K2,
+        # open item); heartbeats every 30 s keep a healthy tunnel busy.
+        # Empty → annotation omitted (router default).
+        timeoutTunnel: 1h
+        # haproxy.router.openshift.io/balance — empty keeps the router
+        # default. `source` pins HTTP-poll agents to a pod (opamp-go keeps no
+        # cookies, so cookie stickiness does not work) but piles a NAT'd fleet
+        # onto one pod; do not set it for WebSocket fleets.
+        balance: ""
+        annotations: {}
+        tls:
+          enabled: true
+          termination: edge  # edge | reencrypt | passthrough
+          insecureEdgeTerminationPolicy: Redirect
+      # Vanilla Ingress for `/v1/opamp`. Controller-specific WebSocket / idle
+      # timeouts go in annotations, e.g. ingress-nginx:
+      #   nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+      #   nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+      ingress:
+        enabled: false
+        className: ""
+        host: ""        # empty → rule without host
+        path: /v1/opamp
+        pathType: Prefix
+        annotations: {}
+        tls: []
 
 # Pod-level options
 podAnnotations: {}

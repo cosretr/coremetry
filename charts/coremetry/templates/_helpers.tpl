@@ -247,6 +247,15 @@ eder, o env Secret'tan gelir (internal/mcpclient/seed.go).
 {{- if eq (default "monolithic" .Values.deployment.mode) "distributed" -}}
 {{- $reservedEnv = concat $reservedEnv (list "COREMETRY_SRE_IDLE_EXIT" "COREMETRY_SRE_LAUNCHER") -}}
 {{- end -}}
+{{- /* OpAMP dilim 1c — opamp açıkken chart bu env'leri yönetir. Drain spread'i
+       chart yalnız distributed'daki opamp rolüne verir; monolitikte extraEnv
+       ile ayarlanabilir kalır. */ -}}
+{{- if include "coremetry.opamp.enabled" . -}}
+{{- $reservedEnv = concat $reservedEnv (list "COREMETRY_POD_NAME" "COREMETRY_OPAMP_MAX_CONNS" "COREMETRY_OPAMP_ACCEPT_RATE") -}}
+{{- if eq (default "monolithic" .Values.deployment.mode) "distributed" -}}
+{{- $reservedEnv = append $reservedEnv "COREMETRY_OPAMP_DRAIN_SPREAD" -}}
+{{- end -}}
+{{- end -}}
 {{- range $e := (.Values.extraEnv | default list) -}}
 {{- if has (toString $e.name) $reservedEnv -}}
 {{- fail (printf "coremetry: extraEnv must not set %s — the chart manages it (use deployment.mode / secrets.*)" (toString $e.name)) -}}
@@ -340,4 +349,66 @@ aynı anda kaybı). Ayrıştırılamayan limit ("1.5Gi", "1G", boş) → boş di
 {{- $mb = trimSuffix "Mi" $lim | atoi -}}
 {{- end -}}
 {{- if gt (int $mb) 0 -}}{{ div (mul $mb 3) 4 }}mb{{- end -}}
+{{- end -}}
+
+{{/*
+  OpAMP dilim 1c (docs/agent/opamp-server-design.md K2) — opamp rolü yardımcıları.
+  Değerler deployment.roles.opamp altında; distributed'da ayrı `<fullname>-opamp`
+  Deployment'ı, monolitikte all-pod'un :4320 dinleyicisini dışarı açar.
+*/}}
+{{- define "coremetry.opamp.enabled" -}}
+{{- $o := (.Values.deployment.roles.opamp | default dict) -}}
+{{- if $o.enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+  coremetry.opamp.env — (dict "root" $ "role" "opamp"|"all"). COREMETRY_POD_NAME
+  (Downward API): bağlantının sahibi kimliği, satır kapatma bu ada göre yapılır.
+  Drain spread yalnız opamp rolünde verilir; all-pod tek süreçtir, binary
+  varsayılanı (2 sn) kalır (main_opamp.go opampOptionsFromEnv).
+*/}}
+{{- define "coremetry.opamp.env" -}}
+{{- $o := .root.Values.deployment.roles.opamp -}}
+- name: COREMETRY_POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
+{{- if $o.maxConns }}
+- name: COREMETRY_OPAMP_MAX_CONNS
+  value: {{ $o.maxConns | int | toString | quote }}
+{{- end }}
+{{- if $o.acceptRate }}
+- name: COREMETRY_OPAMP_ACCEPT_RATE
+  value: {{ $o.acceptRate | toString | quote }}
+{{- end }}
+{{- if eq .role "opamp" }}
+- name: COREMETRY_OPAMP_DRAIN_SPREAD
+  value: {{ printf "%ds" (int $o.drainSpreadSeconds) | quote }}
+{{- end }}
+{{- end -}}
+
+{{/*
+  coremetry.opamp.validate — render-anı koruması. Kapanış bütçesi: WS yayılımı
+  (drainSpread) + opampsrv.Shutdown'ın 10 sn payı + HTTP kapanışının 10 sn'si;
+  grace bunun altındaysa kubelet SIGKILL atar, son CH boşaltması ve sıradaki
+  bağlantı kapanışları kaybolur. Route ile Ingress birlikte açılamaz.
+*/}}
+{{- define "coremetry.opamp.validate" -}}
+{{- $o := .Values.deployment.roles.opamp -}}
+{{- $spread := int $o.drainSpreadSeconds -}}
+{{- $grace := int $o.terminationGracePeriodSeconds -}}
+{{- if lt $spread 0 -}}
+{{- fail "coremetry: deployment.roles.opamp.drainSpreadSeconds must be >= 0" -}}
+{{- end -}}
+{{- if lt $grace (add $spread 20) -}}
+{{- fail (printf "coremetry: deployment.roles.opamp.terminationGracePeriodSeconds (%d) must be >= drainSpreadSeconds + 20 (%d): the opamp shutdown spreads WS closes over drainSpreadSeconds, then needs ~10 s for the last ClickHouse flush and ~10 s for the HTTP listener" $grace (add $spread 20)) -}}
+{{- end -}}
+{{- $r := $o.route | default dict -}}
+{{- $i := $o.ingress | default dict -}}
+{{- if and $r.enabled $i.enabled -}}
+{{- fail "coremetry: set only one of deployment.roles.opamp.route.enabled / deployment.roles.opamp.ingress.enabled" -}}
+{{- end -}}
+{{- if and $o.sessionAffinity (not (has $o.sessionAffinity (list "None" "ClientIP"))) -}}
+{{- fail (printf "coremetry: deployment.roles.opamp.sessionAffinity must be None or ClientIP, got %q" (toString $o.sessionAffinity)) -}}
+{{- end -}}
 {{- end -}}

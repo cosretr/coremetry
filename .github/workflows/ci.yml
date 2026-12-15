@@ -572,3 +572,27 @@ jobs:
           test "$(cnt COREMETRY_SELF_OBS_ALWAYS_SAMPLE $d --set selfObs.alwaysSample=sre.investigation)" -eq 4
           test "$(ep $d --set selfObs.roles.sre.endpoint=otel.example.test:4317)" = '3 "ci-coremetry-otelcol:4317" 1 "otel.example.test:4317" '
           test "$(cnt COREMETRY_SELF_OBS_OTLP_ENDPOINT $d --set selfObs.enabled=false)" -eq 0
+      # OpAMP dilim 1c (docs/agent/opamp-server-design.md K2) — opamp kapalıyken
+      # hiçbir -opamp nesnesi yok; açıkken distributed'da ayrı Deployment (4320,
+      # Downward API pod adı, 30s drain, grace 60), Service, PDB ve Route
+      # (timeout + timeout-tunnel); monolitikte drain env'i yok; grace < spread+20
+      # ve Route+Ingress birlikte render'da reddedilir.
+      - name: helm template (opamp)
+        run: |
+          d="--set deployment.mode=distributed --set secrets.jwtSecret=ci-test"
+          on="--set deployment.roles.opamp.enabled=true"
+          test "$(helm template ci charts/coremetry $d | grep -c 'coremetry-opamp' || true)" -eq 0
+          test "$(helm template ci charts/coremetry | grep -c 'coremetry-opamp' || true)" -eq 0
+          out=$(helm template ci charts/coremetry $d $on --set route.enabled=true --set deployment.roles.opamp.route.enabled=true)
+          for k in 'name: ci-coremetry-opamp' 'value: "opamp"' 'containerPort: 4320' 'fieldPath: metadata.name' \
+                   'name: COREMETRY_POD_NAME' 'value: "30s"' 'terminationGracePeriodSeconds: 60' 'kind: PodDisruptionBudget' \
+                   'haproxy.router.openshift.io/timeout: "5m"' 'haproxy.router.openshift.io/timeout-tunnel: "1h"' 'path: /v1/opamp'; do
+            grep -qF -- "$k" <<<"$out" || { echo "missing: $k"; exit 1; }
+          done
+          mono=$(helm template ci charts/coremetry $on)
+          grep -qF 'containerPort: 4320' <<<"$mono"
+          grep -qF 'terminationGracePeriodSeconds: 60' <<<"$mono"
+          if grep -qF 'COREMETRY_OPAMP_DRAIN_SPREAD' <<<"$mono"; then echo "mono drain env"; exit 1; fi
+          # `! cmd` -e altında betiği düşürmez; red açık if ile beklenir.
+          if helm template ci charts/coremetry $d $on --set deployment.roles.opamp.drainSpreadSeconds=50 >/dev/null 2>&1; then echo "grace guard missing"; exit 1; fi
+          if helm template ci charts/coremetry $d $on --set deployment.roles.opamp.route.enabled=true --set deployment.roles.opamp.ingress.enabled=true >/dev/null 2>&1; then echo "route+ingress guard missing"; exit 1; fi

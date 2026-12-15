@@ -6,6 +6,8 @@
 */}}
 {{- if eq (default "monolithic" .Values.deployment.mode) "monolithic" -}}
 {{- include "coremetry.validateExtras" . -}}
+{{- $opamp := include "coremetry.opamp.enabled" . -}}
+{{- if $opamp }}{{ include "coremetry.opamp.validate" . }}{{ end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -57,6 +59,11 @@ spec:
         {{- end }}
         {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{- end }}
     spec:
+      {{- if $opamp }}
+      # OpAMP dilim 1c — all-pod :4320'yi de taşır; grace opamp değerinden
+      # (render koruması coremetry.opamp.validate).
+      terminationGracePeriodSeconds: {{ int .Values.deployment.roles.opamp.terminationGracePeriodSeconds }}
+      {{- end }}
       serviceAccountName: {{ include "coremetry.serviceAccountName" . }}
       {{- include "coremetry.imagePullSecrets" (dict "imageRoot" .Values.image "global" .Values.global) | nindent 6 }}
       # No wait-for-clickhouse init container: chstore.New() retries the CH
@@ -86,7 +93,15 @@ spec:
               containerPort: 4318
               protocol: TCP
             {{- end }}
+            {{- if $opamp }}
+            - name: opamp
+              containerPort: 4320
+              protocol: TCP
+            {{- end }}
           env:
+            {{- if $opamp }}
+            {{- include "coremetry.opamp.env" (dict "root" . "role" "all") | nindent 12 }}
+            {{- end }}
             - name: COREMETRY_JWT_SECRET
               valueFrom:
                 secretKeyRef:
