@@ -308,7 +308,7 @@ yolu yerel config'ten, ajanla gelmez.
   (`system.memory.usage`, 15 dk'da bir sınırlı okuma; terfi yine ≥ 24 sa, kanıt metric_points'ten); KSM node adı
   host olmaz. Anahtar `host:<host.name>` değişmedi.
 - *Yapılmadı / sonraki faz:* `hostagent-integration` işi (fikstür Faz 3); MSI + imza (Faz 5; şimdilik
-  `install` alt komutu); hesap modeli S3 açık → `install` varsayılanı LocalSystem, `-account` ile değişir;
+  `install` alt komutu); hesap modeli (operatör, 2026-12-15): `install` varsayılanı sanal hesap `NT SERVICE\coremetry-agent`; kurulum onu SID ile Performance Monitor Users + Event Log Readers gruplarına ekler, veri klasörüne Modify verir (`-account LocalSystem` eski davranış);
   Collector'a Windows'ta nazik durdurma yok (konsolsuz alt süreç; kuyruktaki veri servis durunca düşer);
   `host.id` label'ı ve `process-group` entity'si (Faz 3); kabul kriterleri gerçek Windows sunucuda ölçülmedi.
 

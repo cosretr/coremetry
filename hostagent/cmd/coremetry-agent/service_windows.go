@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/windows/svc"
@@ -113,14 +115,30 @@ func installService(cfgPath, account string) error {
 		StartType:        mgr.StartAutomatic,
 		DelayedAutoStart: true,
 	}
-	if account != "" && account != "LocalSystem" {
-		c.ServiceStartName = account
+	if !isLocalSystem(account) {
+		c.ServiceStartName = account // virtual account: no password
 	}
+	// The virtual account exists only once the service does, so the
+	// service is created first and the grants (account.go) follow; a failed
+	// grant deletes the service again so install is all-or-nothing. The
+	// data dir is the config file's folder (logs/state live under it by
+	// default; a custom log_dir elsewhere is the installer's job).
 	s, err := m.CreateService(ServiceName, exe, c, "run", "-config", cfgPath)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
+	baseDir := filepath.Dir(cfgPath)
+	if err := os.MkdirAll(baseDir, 0o755); err != nil {
+		_ = s.Delete()
+		return err
+	}
+	for _, g := range grantSteps(account, baseDir) {
+		if out, gerr := exec.Command(g.name, g.args...).CombinedOutput(); gerr != nil {
+			_ = s.Delete()
+			return fmt.Errorf("grant %s for %s: %v: %s", g.what, account, gerr, strings.TrimSpace(string(out)))
+		}
+	}
 	if err := s.SetRecoveryActions([]mgr.RecoveryAction{
 		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
 		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},

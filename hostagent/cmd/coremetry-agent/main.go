@@ -39,7 +39,7 @@ func main() {
 	cmd, args := os.Args[1], os.Args[2:]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	cfgPath := fs.String("config", config.DefaultPath(), "agent config file")
-	account := fs.String("account", "LocalSystem", "service account (install only)")
+	account := fs.String("account", DefaultAccount, "service account (install only); LocalSystem for the old behaviour")
 	_ = fs.Parse(args)
 
 	switch cmd {
