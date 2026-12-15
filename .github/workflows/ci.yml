@@ -344,6 +344,7 @@ jobs:
           name: hostagent-windows-it-logs
           path: |
             C:\CoremetryIT\agent\logs
+            C:\CoremetryIT\logs
             C:\CoremetryIT\agent\agent.yaml
             C:\CoremetryIT\sink\sink.log
           retention-days: 7
