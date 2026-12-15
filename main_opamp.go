@@ -8,10 +8,12 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/cache"
@@ -19,12 +21,46 @@ import (
 	"github.com/cilcenk/coremetry/internal/opamp/opampsrv"
 )
 
-// opampRunner — :4320 dinleyicisi + sunucu. nil-safe Shutdown.
+// Kapanış bütçeleri. Chart koruması (charts/coremetry/templates/_helpers.tpl
+// coremetry.opamp.validate: grace >= drainSpreadSeconds + opampChartGraceMarginSec)
+// bunlara dayanır; TestOpAMPChartGraceMatchesShutdownBudgets ikisini eşler.
+const (
+	// opampShutdownFlushBudget — WS yayılımından sonra son CH boşaltmasının payı.
+	opampShutdownFlushBudget = 10 * time.Second
+	// httpShutdownBudget — opamp'tan sonra HTTP / sağlık dinleyicisinin kapanışı.
+	httpShutdownBudget = 10 * time.Second
+	// opampRoleDrainSpread — opamp rolünün varsayılan yayılımı (chart drainSpreadSeconds).
+	opampRoleDrainSpread = 30 * time.Second
+	// opampAllDrainSpread — all modu tek süreç, kısa yayılım.
+	opampAllDrainSpread = 2 * time.Second
+)
+
+// opampChartGraceMarginSec — chart'taki "spread + N" kuralının N'i.
+const opampChartGraceMarginSec = int((opampShutdownFlushBudget + httpShutdownBudget) / time.Second)
+
+// withOpAMPOptIn — SAF (operatör kararı 2026-12-15): all modunda OpAMP
+// dinleyicisi ve CH/Redis döngüleri yalnız COREMETRY_OPAMP_ENABLED doğruysa
+// açılır. opamp rolü her zaman açar; diğer roller hiç açmaz.
+func withOpAMPOptIn(m runMode, getenv func(string) string) runMode {
+	if m.name == "all" {
+		on, err := strconv.ParseBool(strings.TrimSpace(getenv("COREMETRY_OPAMP_ENABLED")))
+		m.opamp = err == nil && on
+	}
+	return m
+}
+
+// opampRunner — :4320 dinleyicisi + sunucu. nil-safe Shutdown / Ready.
 type opampRunner struct {
 	hs     *http.Server
 	srv    *opampsrv.Server
 	cancel context.CancelFunc
 	spread time.Duration
+	ready  atomic.Bool // dinleyici bağlandı ve drain başlamadı
+}
+
+// Ready — /readyz (opamp pod'u): :4320 bağlı ve kapanış başlamadı.
+func (r *opampRunner) Ready() bool {
+	return r != nil && r.ready.Load()
 }
 
 // opampOptionsFromEnv — SAF: env → ayarlar. Tavanlar K2 varsayılanları;
@@ -38,9 +74,9 @@ func opampOptionsFromEnv(getenv func(string) string, roleName string) opampsrv.O
 	if f, err := strconv.ParseFloat(strings.TrimSpace(getenv("COREMETRY_OPAMP_ACCEPT_RATE")), 64); err == nil && f > 0 {
 		o.AcceptRate = f
 	}
-	o.DrainSpread = 2 * time.Second
+	o.DrainSpread = opampAllDrainSpread
 	if roleName == "opamp" {
-		o.DrainSpread = 30 * time.Second
+		o.DrainSpread = opampRoleDrainSpread
 	}
 	if d, err := time.ParseDuration(strings.TrimSpace(getenv("COREMETRY_OPAMP_DRAIN_SPREAD"))); err == nil && d >= 0 {
 		o.DrainSpread = d
@@ -74,13 +110,20 @@ func startOpAMP(ctx context.Context, mode runMode, addr string, store *chstore.S
 	srv := opampsrv.New(store, c, leader, opt)
 	srv.Start(octx)
 	hs := srv.HTTPServer(addr)
+	// Bağlama eşzamanlı: Ready ancak port gerçekten tutulunca true olur.
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatalf("[opamp] listener on %s: %v", addr, err)
+	}
+	r := &opampRunner{hs: hs, srv: srv, cancel: cancel, spread: opt.DrainSpread}
+	r.ready.Store(true)
 	go func() {
-		if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := hs.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("[opamp] listener on %s: %v", addr, err)
 		}
 	}()
 	log.Printf("[opamp] dinleyici %s%s (pod=%s, db=%s)", addr, opampsrv.Path, opt.PodID, opt.DB)
-	return &opampRunner{hs: hs, srv: srv, cancel: cancel, spread: opt.DrainSpread}
+	return r
 }
 
 // Shutdown — yeni bağlantı alınmaz, açık WS'ler yayılarak kapanır, son CH
@@ -89,7 +132,8 @@ func (r *opampRunner) Shutdown() {
 	if r == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), r.spread+10*time.Second)
+	r.ready.Store(false) // /readyz 503: endpoint'ten düş, yeni ajan gelmesin
+	ctx, cancel := context.WithTimeout(context.Background(), r.spread+opampShutdownFlushBudget)
 	defer cancel()
 	r.srv.Shutdown(ctx)
 	_ = r.hs.Shutdown(ctx)

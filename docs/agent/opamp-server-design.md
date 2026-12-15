@@ -85,7 +85,8 @@ itme yoktur ve her poll ayrı bir pod'a düşebilir. opamp-go ikisini aynı işl
 tarafındadır. Sözleşmede varsayılan `ws`; ara katmanı WS'yi kesen ortamlar için `http` ve 30 sn poll.
 Reddedilen: yalnız HTTP (konfig gecikmesi 30 sn'ye kadar çıkar, kopma 3 poll sonra anlaşılır).
 
-**K2 — Rol: yeni `opamp` rolü, ayrı Deployment, ayrı Service/Route, `:4320`.** `all` rolü bunu da içerir.
+**K2 — Rol: yeni `opamp` rolü, ayrı Deployment, ayrı Service/Route, `:4320`.** `all` rolü bunu da içerir, ancak yalnız `COREMETRY_OPAMP_ENABLED=true` ile (opt-in,
+operatör kararı 2026-12-15); bayraksız `all` pod'unda dinleyici ve CH/Redis döngüleri başlamaz.
 
 | Seçenek | Artı | Eksi |
 |---|---|---|

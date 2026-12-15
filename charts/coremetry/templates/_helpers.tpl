@@ -251,7 +251,7 @@ eder, o env Secret'tan gelir (internal/mcpclient/seed.go).
        chart yalnız distributed'daki opamp rolüne verir; monolitikte extraEnv
        ile ayarlanabilir kalır. */ -}}
 {{- if include "coremetry.opamp.enabled" . -}}
-{{- $reservedEnv = concat $reservedEnv (list "COREMETRY_POD_NAME" "COREMETRY_OPAMP_MAX_CONNS" "COREMETRY_OPAMP_ACCEPT_RATE") -}}
+{{- $reservedEnv = concat $reservedEnv (list "COREMETRY_POD_NAME" "COREMETRY_OPAMP_ENABLED" "COREMETRY_OPAMP_MAX_CONNS" "COREMETRY_OPAMP_ACCEPT_RATE") -}}
 {{- if eq (default "monolithic" .Values.deployment.mode) "distributed" -}}
 {{- $reservedEnv = append $reservedEnv "COREMETRY_OPAMP_DRAIN_SPREAD" -}}
 {{- end -}}
@@ -369,6 +369,11 @@ aynı anda kaybı). Ayrıştırılamayan limit ("1.5Gi", "1G", boş) → boş di
 */}}
 {{- define "coremetry.opamp.env" -}}
 {{- $o := .root.Values.deployment.roles.opamp -}}
+{{- if eq .role "all" }}
+{{- /* Operatör kararı (2026-12-15): all modunda dinleyici opt-in. */}}
+- name: COREMETRY_OPAMP_ENABLED
+  value: "true"
+{{- end }}
 - name: COREMETRY_POD_NAME
   valueFrom:
     fieldRef:
@@ -392,6 +397,8 @@ aynı anda kaybı). Ayrıştırılamayan limit ("1.5Gi", "1G", boş) → boş di
   (drainSpread) + opampsrv.Shutdown'ın 10 sn payı + HTTP kapanışının 10 sn'si;
   grace bunun altındaysa kubelet SIGKILL atar, son CH boşaltması ve sıradaki
   bağlantı kapanışları kaybolur. Route ile Ingress birlikte açılamaz.
+  "20" = main_opamp.go opampShutdownFlushBudget + httpShutdownBudget
+  (opampChartGraceMarginSec); TestOpAMPChartGraceMatchesShutdownBudgets eşler.
 */}}
 {{- define "coremetry.opamp.validate" -}}
 {{- $o := .Values.deployment.roles.opamp -}}

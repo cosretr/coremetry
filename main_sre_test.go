@@ -19,8 +19,9 @@ func TestParseRunModeValue(t *testing.T) {
 		name                                      string
 		ingest, api, worker, agent, sre, opamp, h bool
 	}{
-		{"", "all", true, true, true, true, true, true, false},
-		{" ALL ", "all", true, true, true, true, true, true, false},
+		// all: opamp opt-in (operatör 2026-12-15) — parseRunModeValue kapalı döner.
+		{"", "all", true, true, true, true, true, false, false},
+		{" ALL ", "all", true, true, true, true, true, false, false},
 		{"ingest", "ingest", true, false, false, false, false, false, false},
 		{"api", "api", false, true, false, false, false, false, false},
 		{"worker", "worker", false, false, true, false, false, false, false}, // worker sre İÇERMEZ
@@ -122,7 +123,7 @@ func TestParseIdleExit(t *testing.T) {
 }
 
 func TestSREHealthHandler(t *testing.T) {
-	h := sreHealthHandler("sre")
+	h := sreHealthHandler("sre", nil)
 	for path, code := range map[string]int{"/livez": 200, "/readyz": 200, "/api/version": 200, "/api/problems": 404, "/": 404, "/v1/traces": 404} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))

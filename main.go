@@ -124,8 +124,10 @@ var BuildVersion = "dev"
 // Older deployments are unchanged: COREMETRY_MODE unset → "all".
 //
 // Dilim 1b (OpAMP) — "opamp": `:4320/v1/opamp` dinleyicisi, uzun ömürlü ajan
-// bağlantıları (docs/agent/opamp-server-design.md K2). all modu opamp'ı
-// İÇERİR. Chart'ta ayrı Deployment dilim 1c'dir.
+// bağlantıları (docs/agent/opamp-server-design.md K2). Operatör kararı
+// (2026-12-15): all modunda opamp OPT-IN — COREMETRY_OPAMP_ENABLED=true
+// olmadan dinleyici ve CH/Redis döngüleri başlamaz (main_opamp.go
+// withOpAMPOptIn). opamp rolü her zaman açar. Chart: deployment.roles.opamp.
 type runMode struct {
 	ingest, api, worker, agent, sre, opamp bool
 	name                                   string
@@ -142,7 +144,8 @@ func parseRunModeValue(s string) (runMode, error) {
 	m := strings.ToLower(strings.TrimSpace(s))
 	switch m {
 	case "", "all":
-		return runMode{ingest: true, api: true, worker: true, agent: true, sre: true, opamp: true, name: "all"}, nil
+		// opamp burada kapalı; all için opt-in parseRunMode'da (withOpAMPOptIn).
+		return runMode{ingest: true, api: true, worker: true, agent: true, sre: true, name: "all"}, nil
 	case "ingest":
 		return runMode{ingest: true, name: "ingest"}, nil
 	case "api":
@@ -165,7 +168,7 @@ func parseRunMode() runMode {
 	if err != nil {
 		log.Fatalf("%v", err)
 	}
-	return m
+	return withOpAMPOptIn(m, os.Getenv)
 }
 
 // buildAcachePolicy resolves the autocomplete-cache cardinality policy
@@ -1908,7 +1911,8 @@ func main() {
 	// v0.10.1282 — AI SRE drain: YALNIZ sre rolünde (all dahil). srv.MCPDeps()
 	// her Set*'ten (Thanos, Entity, Rollout, VMetrics, MCPClient) SONRA —
 	// sohbetle aynı kurucu, aynı okuyucular.
-	// Dilim 1b — OpAMP sunucusu (:4320, main_opamp.go); yalnız opamp rolünde (all dahil).
+	// Dilim 1b — OpAMP sunucusu (:4320, main_opamp.go); opamp rolünde her zaman,
+	// all modunda yalnız COREMETRY_OPAMP_ENABLED=true ile (operatör 2026-12-15).
 	var opampRun *opampRunner
 	if mode.opamp {
 		opampRun = startOpAMP(ctx, mode, cfg.Listen.OpAMP, store, cacheImpl, lockImpl)
@@ -1991,7 +1995,12 @@ func main() {
 	// v0.10.1282 — sre-only: tam API yerine /livez + /readyz + /api/version.
 	var sreHealth *http.Server
 	if mode.headless() {
-		sreHealth = startSREHealth(cfg.Listen.HTTP, mode.name)
+		// opamp pod'unda /readyz :4320 bağlanana kadar ve drain'de 503 (nil-safe).
+		var ready func() bool
+		if mode.opamp {
+			ready = opampRun.Ready
+		}
+		sreHealth = startSREHealth(cfg.Listen.HTTP, mode.name, ready)
 	} else {
 		go func() {
 			if err := srv.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -2039,7 +2048,7 @@ func main() {
 	grpcHandle.Shutdown(10 * time.Second)
 	otlpHTTPHandle.Shutdown(10 * time.Second) // v0.9.168 — dedicated :4318 listener (nil-safe)
 	opampRun.Shutdown()                       // dilim 1b — WS bağlantıları yayılarak kapanır, son CH boşaltması (nil-safe)
-	sctx, scancel := context.WithTimeout(context.Background(), 10*time.Second)
+	sctx, scancel := context.WithTimeout(context.Background(), httpShutdownBudget)
 	if err := srv.Shutdown(sctx); err != nil {
 		log.Printf("[http] shutdown: %v", err)
 	}

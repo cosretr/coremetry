@@ -592,6 +592,7 @@ jobs:
           mono=$(helm template ci charts/coremetry $on)
           grep -qF 'containerPort: 4320' <<<"$mono"
           grep -qF 'terminationGracePeriodSeconds: 60' <<<"$mono"
+          grep -qF 'name: COREMETRY_OPAMP_ENABLED' <<<"$mono"   # all modunda opt-in (2026-12-15)
           if grep -qF 'COREMETRY_OPAMP_DRAIN_SPREAD' <<<"$mono"; then echo "mono drain env"; exit 1; fi
           # `! cmd` -e altında betiği düşürmez; red açık if ile beklenir.
           if helm template ci charts/coremetry $d $on --set deployment.roles.opamp.drainSpreadSeconds=50 >/dev/null 2>&1; then echo "grace guard missing"; exit 1; fi

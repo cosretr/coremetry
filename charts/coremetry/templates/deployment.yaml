@@ -60,7 +60,7 @@ spec:
         {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{- end }}
     spec:
       {{- if $opamp }}
-      # OpAMP dilim 1c — all-pod :4320'yi de taşır; grace opamp değerinden
+      # OpAMP dilim 1c — all-pod :4320'yi de taşır (COREMETRY_OPAMP_ENABLED); grace opamp değerinden
       # (render koruması coremetry.opamp.validate).
       terminationGracePeriodSeconds: {{ int .Values.deployment.roles.opamp.terminationGracePeriodSeconds }}
       {{- end }}

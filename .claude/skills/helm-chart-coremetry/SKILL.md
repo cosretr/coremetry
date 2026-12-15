@@ -128,8 +128,9 @@ without a consumer the queue fills and the Problem page says "SRE rolü yok".
 
 **opamp role (OpAMP dilim 1c)** — `deployment.roles.opamp.enabled` (default
 false). Distributed: `<fullname>-opamp` Deployment (`COREMETRY_MODE=opamp`,
-port 4320, no OTLP ports, readiness `/readyz`). Monolithic: the all-pod already
-listens on :4320; enabling adds the containerPort + env. Both modes: `<fullname>-opamp`
+port 4320, no OTLP ports, readiness `/readyz`). Monolithic: the all-pod runs :4320
+only with `COREMETRY_OPAMP_ENABLED=true` (opt-in, operator 2026-12-15); enabling
+sets it and adds the containerPort + env. Both modes: `<fullname>-opamp`
 Service (Route / Ingress target), `COREMETRY_POD_NAME` from the Downward API,
 `terminationGracePeriodSeconds` (render fails unless ≥ `drainSpreadSeconds` + 20),
 PDB `maxUnavailable: 1` when replicas > 1, own Route (`timeout`, `timeout-tunnel`

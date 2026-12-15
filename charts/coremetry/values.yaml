@@ -123,9 +123,10 @@ deployment:
     #   distributed → `<release>-opamp` Deployment (COREMETRY_MODE=opamp), kept
     #                 out of the ingest HPA / rollout so an OTLP roll does not
     #                 drop every agent. Probes /readyz + /livez on :8088.
-    #   monolithic  → the all-pod already listens on :4320; enabling only adds
-    #                 the containerPort, the `<release>-opamp` Service, env and
-    #                 the Route/Ingress. Drain spread stays the binary default
+    #   monolithic  → the all-pod runs the :4320 listener only when enabled
+    #                 (COREMETRY_OPAMP_ENABLED=true, opt-in since 2026-12-15);
+    #                 enabling sets that env and adds the containerPort, the
+    #                 `<release>-opamp` Service and the Route/Ingress. Drain spread stays the binary default
     #                 (2 s) there; set COREMETRY_OPAMP_DRAIN_SPREAD via extraEnv.
     # Both modes render a `<release>-opamp` Service (port below → targetPort
     # opamp) that the Route / Ingress target.
@@ -145,7 +146,8 @@ deployment:
       drainSpreadSeconds: 30
       # Must be >= drainSpreadSeconds + 20 (render fails otherwise): the
       # shutdown also needs ~10 s for the last ClickHouse flush and ~10 s for
-      # the HTTP listener. Applied to the opamp Deployment, and to the
+      # the HTTP listener (main_opamp.go opampShutdownFlushBudget +
+      # httpShutdownBudget; a Go test keeps the two in step). Applied to the opamp Deployment, and to the
       # monolithic Deployment when opamp is enabled.
       terminationGracePeriodSeconds: 60
       # Service affinity for the `<release>-opamp` Service. Default None:
