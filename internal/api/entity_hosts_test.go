@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -50,5 +51,19 @@ func TestIsHostClusterRef(t *testing.T) {
 		if got := isHostClusterRef(ref); got != want {
 			t.Errorf("%q → %v", ref, got)
 		}
+	}
+}
+
+// Yerel fikstür kontrolü (2026-12-16): bilinmeyen host 404 değil 200 + null.
+func TestHostDetailOrNull(t *testing.T) {
+	if d, err := hostDetailOrNull(nil, errNotFound); d != nil || err != nil {
+		t.Fatalf("not found: %v %v", d, err)
+	}
+	boom := errors.New("ch down")
+	if _, err := hostDetailOrNull(nil, boom); !errors.Is(err, boom) {
+		t.Fatalf("other errors must pass: %v", err)
+	}
+	if d, err := hostDetailOrNull("x", nil); d != "x" || err != nil {
+		t.Fatalf("found: %v %v", d, err)
 	}
 }

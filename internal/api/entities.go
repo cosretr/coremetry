@@ -193,7 +193,12 @@ func (s *Server) getEntity(w http.ResponseWriter, r *http.Request) {
 		case entity.TypeContainer:
 			return nil, errNotFound // v0.10.2225: container satırı yok
 		case entity.TypeHost:
-			return s.hostEntityDetail(ctx, id, ref, at) // canlı aday + kalıcı satır (entity_hosts.go)
+			// canlı aday + kalıcı satır (entity_hosts.go). Bulunamayan host
+			// 404 değil 200 + null: host sayfası bunu kendi boş durumuyla
+			// çiziyor (bilinmeyen ad ya da henüz 15 dk'lık geçişe girmemiş
+			// hostmetrics host'u) ve tarayıcı 404'ü konsol hatası olarak
+			// basıyordu (yerel fikstür kontrolü, 2026-12-16).
+			return hostDetailOrNull(s.hostEntityDetail(ctx, id, ref, at))
 		}
 		cur, match, all, err := s.store.EntityLifetimesAt(ctx, id, at)
 		if err != nil {

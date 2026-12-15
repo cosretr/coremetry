@@ -16,6 +16,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -120,3 +121,13 @@ func (s *Server) hostEntityDetail(ctx context.Context, id string, ref entity.Ref
 
 // isHostClusterRef — ?cluster= sahte host cluster'ı mı.
 func isHostClusterRef(ref string) bool { return strings.TrimSpace(ref) == entity.HostClusterID }
+
+// hostDetailOrNull — SAF: bulunamayan host 404 yerine 200 + null döner
+// (getEntity'deki gerekçe: host sayfasının kendi boş durumu var, tarayıcı
+// 404'ü konsol hatası basıyordu). Diğer hatalar olduğu gibi geçer.
+func hostDetailOrNull(d any, err error) (any, error) {
+	if errors.Is(err, errNotFound) {
+		return nil, nil
+	}
+	return d, err
+}
