@@ -147,7 +147,7 @@ satırında `-javaagent`).
 | `process_key` | `iis:<apppool>` · `svc:<servis adı>` · `proc:<exe yolu hash>` (PID anahtar değil) |
 | runtime | `dotnet-framework` · `dotnet` · `java` · `other` + bitlik `x86`/`x64` |
 | kanıt | yüklü modül (`clr.dll`/`coreclr.dll`/`jvm.dll`), havuz `managedRuntimeVersion`/`enable32BitAppOnWin64`, servis `ImagePath` |
-| önerilen `service.name` | override > havuz adı > servis adı > exe adı; küçük harf, boşluk→`-`; havuzda >1 uygulama varsa uyarı |
+| önerilen `service.name` | **KARAR (operatör, 2026-12-15): app pool ve Windows servis adları esas**, Dynatrace adları ya da uygulama kodu standardı değil. Sıra: override > havuz adı > servis adı > exe adı; küçük harf, boşluk→`-`; havuzda >1 uygulama varsa uyarı |
 | durum | `izlenmiyor` · `bekleyen-restart` · `aktif` · `hata` (neden kodlu) · `engelli` (ör. `başka-profiler`) · `desteklenmiyor` |
 | resource | `host.id`, `host.name`, `deployment.environment.name` (kurulum parametresi), `service.namespace` (politika) |
 Varsayılan: hiçbir süreç izlenmez (opt-in). Keşif 5 dk'da bir, yalnız fark raporlanır.
