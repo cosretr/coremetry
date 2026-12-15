@@ -13,3 +13,7 @@ func runService(string) {}
 func installService(string, string) error { return errWindowsOnly }
 
 func uninstallService() error { return errWindowsOnly }
+
+func disableService() error { return errWindowsOnly }
+
+func enableService() error { return errWindowsOnly }

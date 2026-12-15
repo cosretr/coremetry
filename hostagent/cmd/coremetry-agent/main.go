@@ -5,7 +5,8 @@
 //	coremetry-agent check     [-config <file>]   validate the agent config
 //	coremetry-agent render    [-config <file>]   print the Collector config
 //	coremetry-agent install   [-config <file>] [-account <name>]   (Windows, admin)
-//	coremetry-agent uninstall                                        (Windows, admin)
+//	coremetry-agent uninstall                                        (Windows, admin; stops first)
+//	coremetry-agent disable | enable                                 (Windows, admin; local kill switch)
 //	coremetry-agent version
 package main
 
@@ -79,6 +80,16 @@ func main() {
 			fatal(err)
 		}
 		fmt.Println("service removed:", ServiceName)
+	case "disable":
+		if err := disableService(); err != nil {
+			fatal(err)
+		}
+		fmt.Println("service stopped and disabled:", ServiceName)
+	case "enable":
+		if err := enableService(); err != nil {
+			fatal(err)
+		}
+		fmt.Println("service enabled and started:", ServiceName)
 	default:
 		usage()
 		os.Exit(2)
@@ -118,7 +129,7 @@ func configFromArgs(args []string) string {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: coremetry-agent run|check|render|install|uninstall|version [-config file] [-account name]")
+	fmt.Fprintln(os.Stderr, "usage: coremetry-agent run|check|render|install|uninstall|disable|enable|version [-config file] [-account name]")
 }
 
 func fatal(err error) {

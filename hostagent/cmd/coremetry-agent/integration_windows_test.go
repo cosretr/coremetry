@@ -5,7 +5,7 @@
 //
 //	install (virtual account + group/ACL grants) → SCM start → the agent
 //	starts the real otelcol-contrib → metrics and event logs reach a local
-//	OTLP sink → SCM stop (Collector exits with it) → uninstall.
+//	OTLP sink → disable (kill switch) → enable → uninstall while running.
 //
 // Needs (set by CI; the test skips without them):
 //
@@ -166,19 +166,39 @@ receivers:
 		t.Errorf("no 'started' event (id 1000) from %s in the Application log", ServiceName)
 	}
 
-	// 7. Stop: the service stops and its Collector exits with it.
-	if _, err := s.Control(svc.Stop); err != nil {
-		t.Fatalf("stop: %v", err)
+	// 7. Local kill switch (operator requirement 2026-12-15): disable stops
+	// the agent and its Collector and keeps the SCM from starting it again.
+	if out, err := exec.Command(agent, "disable").CombinedOutput(); err != nil {
+		t.Fatalf("disable: %v: %s", err, out)
 	}
-	waitState(t, s, svc.Stopped, 40*time.Second)
+	waitState(t, s, svc.Stopped, 5*time.Second)
 	if n := collectorCount(t); n != 1 {
-		t.Errorf("otelcol-contrib processes = %d after stop, want 1 (the sink)", n)
+		t.Errorf("otelcol-contrib processes = %d after disable, want 1 (the sink)", n)
+	}
+	if sc, err := s.Config(); err != nil || sc.StartType != mgr.StartDisabled {
+		t.Errorf("start type after disable = %d (%v), want disabled", sc.StartType, err)
+	}
+	if err := s.Start(); err == nil {
+		t.Errorf("a disabled service started")
 	}
 
-	// 8. Uninstall removes the service.
+	// 8. enable restores automatic start and starts it again.
+	if out, err := exec.Command(agent, "enable").CombinedOutput(); err != nil {
+		t.Fatalf("enable: %v: %s", err, out)
+	}
+	waitState(t, s, svc.Running, 60*time.Second)
+	if sc, err := s.Config(); err != nil || sc.StartType != mgr.StartAutomatic || !sc.DelayedAutoStart {
+		t.Errorf("start type after enable = %d delayed=%v (%v), want automatic (delayed)", sc.StartType, sc.DelayedAutoStart, err)
+	}
+
+	// 9. Uninstall while RUNNING: it must stop first (Collector exits) and
+	// then remove the service.
 	s.Close()
 	if out, err := exec.Command(agent, "uninstall").CombinedOutput(); err != nil {
 		t.Fatalf("uninstall: %v: %s", err, out)
+	}
+	if n := collectorCount(t); n != 1 {
+		t.Errorf("otelcol-contrib processes = %d after uninstall, want 1 (the sink)", n)
 	}
 	if s2, err := m.OpenService(ServiceName); err == nil {
 		s2.Close()

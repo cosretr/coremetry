@@ -152,20 +152,104 @@ func installService(cfgPath, account string) error {
 	return nil
 }
 
+// uninstallService stops the service first (its Collector exits with it),
+// then deletes it. Without the stop the SCM only marks it for deletion and
+// the agent keeps running until the next reboot. Operator requirement
+// (2026-12-15): the agent can always be switched off or removed. Faz 3
+// adds "revert every injection" in front of this.
 func uninstallService() error {
-	m, err := mgr.Connect()
+	m, s, err := openAgentService()
 	if err != nil {
 		return err
 	}
-	defer func() { _ = m.Disconnect() }()
-	s, err := m.OpenService(ServiceName)
-	if err != nil {
+	defer func() { s.Close(); _ = m.Disconnect() }()
+	if err := stopAndWait(s); err != nil {
 		return err
 	}
-	defer s.Close()
 	if err := s.Delete(); err != nil {
 		return err
 	}
 	_ = evlog.Remove()
 	return nil
+}
+
+// disableService — local kill switch that needs no Coremetry: stop the
+// agent (and its Collector) and keep it from starting again, including
+// after a reboot or an SCM recovery restart. enable undoes it.
+func disableService() error {
+	m, s, err := openAgentService()
+	if err != nil {
+		return err
+	}
+	defer func() { s.Close(); _ = m.Disconnect() }()
+	c, err := s.Config()
+	if err != nil {
+		return err
+	}
+	c.StartType = mgr.StartDisabled
+	c.DelayedAutoStart = false
+	if err := s.UpdateConfig(c); err != nil {
+		return fmt.Errorf("set start type disabled: %w", err)
+	}
+	return stopAndWait(s)
+}
+
+// enableService restores automatic (delayed) start and starts the agent.
+func enableService() error {
+	m, s, err := openAgentService()
+	if err != nil {
+		return err
+	}
+	defer func() { s.Close(); _ = m.Disconnect() }()
+	c, err := s.Config()
+	if err != nil {
+		return err
+	}
+	c.StartType = mgr.StartAutomatic
+	c.DelayedAutoStart = true
+	if err := s.UpdateConfig(c); err != nil {
+		return fmt.Errorf("set start type automatic: %w", err)
+	}
+	if st, err := s.Query(); err == nil && st.State == svc.Running {
+		return nil
+	}
+	return s.Start()
+}
+
+func openAgentService() (*mgr.Mgr, *mgr.Service, error) {
+	m, err := mgr.Connect()
+	if err != nil {
+		return nil, nil, err
+	}
+	s, err := m.OpenService(ServiceName)
+	if err != nil {
+		_ = m.Disconnect()
+		return nil, nil, fmt.Errorf("service %s: %w", ServiceName, err)
+	}
+	return m, s, nil
+}
+
+// stopAndWait sends Stop unless already stopped and waits for Stopped a
+// little longer than the service's own Collector stop budget.
+func stopAndWait(s *mgr.Service) error {
+	st, err := s.Query()
+	if err != nil {
+		return err
+	}
+	if st.State == svc.Stopped {
+		return nil
+	}
+	if st.State != svc.StopPending {
+		if _, err := s.Control(svc.Stop); err != nil {
+			return fmt.Errorf("stop: %w", err)
+		}
+	}
+	deadline := time.Now().Add(stopWait + 10*time.Second)
+	for time.Now().Before(deadline) {
+		if st, err := s.Query(); err == nil && st.State == svc.Stopped {
+			return nil
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return fmt.Errorf("service %s did not stop within %s", ServiceName, stopWait+10*time.Second)
 }
