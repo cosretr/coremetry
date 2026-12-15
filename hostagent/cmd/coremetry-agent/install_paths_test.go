@@ -118,7 +118,8 @@ func TestWriteLogDir(t *testing.T) {
 		t.Fatalf("log_dir after write = %q (%v)", d, err)
 	}
 	// The agent's own strict loader accepts the result.
-	cfg, err := config.Parse(b, "/base")
+	// Base must be absolute on the running OS ("/base" is not on Windows).
+	cfg, err := config.Parse(b, filepath.Dir(p))
 	if err != nil || cfg.LogDir != `E:\Logs\Coremetry\Agent` {
 		t.Fatalf("config.Parse: %v / %+v", err, cfg)
 	}
