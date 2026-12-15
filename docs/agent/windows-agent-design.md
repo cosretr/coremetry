@@ -331,7 +331,7 @@ yolu yerel config'ten, ajanla gelmez.
   (`system.memory.usage`, 15 dk'da bir sınırlı okuma; terfi yine ≥ 24 sa, kanıt metric_points'ten); KSM node adı
   host olmaz. Anahtar `host:<host.name>` değişmedi.
 - *Yapılmadı / sonraki faz:* `hostagent-integration` işi (fikstür Faz 3); MSI + imza (Faz 5; şimdilik
-  `install` alt komutu); hesap modeli (operatör, 2026-12-16, S3 (b)): `install` varsayılanı LocalSystem (OneAgent'la aynı); sanal hesap seçilirse kurulum onu SID ile Performance Monitor Users + Event Log Readers gruplarına ekler, veri klasörüne Modify verir (`-account LocalSystem` eski davranış);
+  `install` alt komutu); hesap modeli (operatör, 2026-12-16, S3 (b)): `install` varsayılanı LocalSystem (OneAgent'la aynı); sanal hesap seçilirse kurulum onu SID ile Performance Monitor Users + Event Log Readers gruplarına ekler, veri klasörüne Modify verir (`-account "NT SERVICE\coremetry-agent"` ile);
   Collector'a Windows'ta nazik durdurma yok (konsolsuz alt süreç; kuyruktaki veri servis durunca düşer);
   `host.id` label'ı ve `process-group` entity'si (Faz 3); kabul kriterleri gerçek Windows sunucuda ölçülmedi;
   K13 yerel kapatma `05fbbb2ef` ile kodda: `disable` (durdur + başlangıç Disabled), `enable`, `uninstall` önce
