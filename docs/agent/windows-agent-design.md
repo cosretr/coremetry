@@ -186,10 +186,10 @@ biçimi: sürüm, kapsam, ne değişti, ölçüm).
 **K11. CI eklemeleri (mevcut dosyalara adıyla).**
 | Dosya / iş | Değişiklik |
 |---|---|
-| `ci.yml` yeni iş `hostagent-windows` | `runs-on: windows-2022`, yol süzgeci `hostagent/**` (job içi `dorny/paths-filter` ya da `if`); `go vet`, `go build`, `go test -race ./...` (CGO gerekir: runner'daki MinGW gcc — doğrulanmadı), `golangci-lint` aynı sürüm v2.12.2 |
+| `ci.yml` yeni iş `hostagent-windows` | `runs-on: windows-2022`, yol süzgeci `hostagent/**` (job içi `dorny/paths-filter` ya da `if`); `go vet`, `go build`, `go test -race ./...` (CGO gerekir. Karar: runner'daki gcc'ye güvenilmez — windows-2022'de Strawberry Perl'ün MinGW'si PATH'te önde ve uyumsuz olabiliyor, actions/runner-images#5459 — işte `msys2/setup-msys2` ile mingw-w64-x86_64-gcc kurulur, `CC` açıkça verilir), `golangci-lint` aynı sürüm v2.12.2 |
 | `ci.yml` yeni iş `hostagent-integration` | `needs: hostagent-windows`, `windows-2022` + `windows-2025` matrisi; IIS, .NET servis ve Java servis fikstürü (aşağıda) |
 | `ci.yml` `security` işi | ek adım: `cd hostagent && GOOS=windows govulncheck ./...`; Trivy değişmez (`scan-ref: .` modülü kapsar) |
-| `codeql.yml` `analyze` | Go build adımına `cd hostagent && GOOS=windows go build ./...` (CodeQL Go çapraz derlemeyi izler mi doğrulanmadı; olmazsa matrise `runs-on: windows-2022` Go girdisi) |
+| `codeql.yml` `analyze` | Karar: matrise ayrı bir Go girdisi, `runs-on: windows-2022`, `build-mode: manual`, adım `cd hostagent && go build ./...`. Gerekçe: Go çıkarıcısı `go build` gibi derleme kısıtlarını uygular; Linux'ta `GOOS=windows` çapraz derlemenin izlendiğine dair resmi bir kaynak bulunamadı, hedef platformda çıkarma bu soruyu ortadan kaldırır (docs.github.com/en/code-security/reference/code-scanning/codeql/build-options-for-compiled-languages) |
 | `dependabot.yml` | `package-ecosystem: gomod`, `directory: /hostagent` |
 | yeni `agent-release.yml` | `on: push: tags: ['hostagent/v*']`; derle → MSI (WiX, S5) → imza (S4) → GitHub release varlığı `coremetry-agent-<sürüm>-x64.msi` + `SHA256SUMS`; iç repoya yükleme kurum tarafında |
 Entegrasyon fikstürü (runner'da, internet CI'da serbest; hedef sunucu kısıtı yalnız prod için):
@@ -263,7 +263,7 @@ Ajanın ihtiyacı; sahibi `opamp-server-design.md`. Çelişki olursa açık soru
 | Server 2016/2019 | .NET auto-instr CI'da yok; barındırılan runner yalnız 2022/2025 | kurum laboratuvarında elle kabul testi (Faz 3 çıkışı) |
 | `JAVA_TOOL_OPTIONS` | mevcut değeri ezmek; JVM stderr notu | birleştirme + yedek |
 | Collector yükü | prod sunucuda CPU/bellek | `memory_limiter`; Faz 1'de ölçüm |
-| `go test -race` Windows'ta | CGO/gcc gerekir | runner araç zinciri; olmazsa `-race` Linux'ta saf paketlerde |
+| `go test -race` Windows'ta | CGO/gcc gerekir | `msys2/setup-msys2` ile kurulan gcc (yukarıdaki karar); kurulum kırılırsa `-race` Linux'ta saf paketlerde |
 
 ## Test stratejisi
 Saf mantık (politika, ad türetme, config üretimi, REG_MULTI_SZ birleştirme/geri alma, CLSID karşılaştırma) Linux'ta
@@ -315,6 +315,5 @@ Sıra: 1 → 2 → 3 → 4; 5 Faz 1'den sonra paralel başlayabilir; 6 en son. H
 ## Doğrulanamayanlar
 OneAgent'ın başka CLR profiler varken davranışı (yalnız kullanıcı raporu) ve OneAgent'ta süreç grubu bazında .NET
 derin izlemeyi kapatma menüsünün adı; hook kipi + OneAgent'ta `traceparent` davranışı; `host.id` için Windows
-resourcedetection kaynağı; process scraper ve Security event log ayrıcalıkları; CodeQL Go'nun `GOOS=windows` çapraz
-derlemeyi izlemesi; runner'da `go test -race` için gcc varlığı; Go 1.21+ en az Server 2016 şartı (go.dev/doc/go1.21
+resourcedetection kaynağı; process scraper ve Security event log ayrıcalıkları; Go 1.21+ en az Server 2016 şartı (go.dev/doc/go1.21
 açılmadı); OTel .NET ile aynı süreçte çalışan .NET profiling yolu (Faz 6).
