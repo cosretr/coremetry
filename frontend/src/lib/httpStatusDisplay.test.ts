@@ -40,7 +40,7 @@ describe('httpStatusDisplay — saf', () => {
     expect(traces).toContain('httpStatusGroupLabel(a.groupKey, lang)');
     const fq = readFileSync(resolve(__dirname, '../components/FilterQueryBox.tsx'), 'utf8');
     expect(fq).toContain("isHttpStatusKey(draft.k) && r.value === '0'");
-    // commit yolu değişmedi: seçilen değer r.value (yani "0").
-    expect(fq).toContain('v: isList ? splitListValues(r.value) : [r.value]');
+    // commit yolu: seçilen değer r.value (yani "0"); IN / NOT IN'de listeye eklenir (filtre çubuğu FAZ 1).
+    expect(fq).toContain('v: isListOp(draft.op) ? listWithPick(draft, r.value) : [r.value]');
   });
 });
