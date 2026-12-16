@@ -13,10 +13,10 @@ import { useUrlEnv } from '@/lib/useUrlEnv';
 import { useUrlPage } from '@/lib/useUrlPage';
 import type { Service, SpanAgg } from '@/lib/types';
 import { serviceHref } from '@/lib/serviceHref';
-import { PageShell } from '@/components/coremetry/PageShell';
+import { ListPage } from '@/components/coremetry/ListPage';
 import { Pager } from '@/components/Pager';
 import { useServicesPage, PAGE_SIZE } from './services/useServicesPage';
-import { ServicesFilters } from './services/ServicesFilters';
+import { useServicesFilters } from './services/ServicesFilters';
 import { ServiceRow, type SparkAgg } from './services/ServiceRow';
 
 export default function ServicesPage() {
@@ -29,6 +29,8 @@ export default function ServicesPage() {
   const [page, setPage] = useUrlPage();
   const p = useServicesPage(range, env, page, setPage);
   const { data, dt, displayRows, redMetric, redSpark, sparklines, runtimes, total, hasMore, sortBy, sortDir } = p;
+  // Liste şablonu yuvaları (coremetry/ListPage); sıra ve hiza şablonda.
+  const slots = useServicesFilters(p);
 
   const goToService = (svc: string) =>
     navigate(serviceHref(svc, { range }));
@@ -104,8 +106,9 @@ export default function ServicesPage() {
   return (
     <>
       <Topbar title={tn('nav.services')} range={range} onRangeChange={setRange} envApplies sampling="services" />
-      <PageShell>
-        <ServicesFilters show={data != null} state={p} />
+      {/* Filtre satırı ve kıyas yalnız veri gelmişken (ilk yükleme ve okuma hatasında yok — eski davranış). */}
+      <ListPage controls={data != null} {...slots} viewOptions={data != null && slots.viewOptions}
+        resultInfo={shown.length > 0 && <ServicesResultCount shown={shown.length} total={total} />}>
         <div className="table-wrap" data-tour="services-table"
           style={{ opacity: p.refreshing ? 0.55 : 1, transition: 'opacity 120ms' }}
           aria-busy={p.refreshing}>
@@ -132,14 +135,26 @@ export default function ServicesPage() {
           <Pager mode="offset" count="exact" total={total}
             page={page} pageSize={PAGE_SIZE} onPage={setPage}
             lastReachablePage={Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)}
-            extras={<ServicesPagerExtras shown={shown.length} total={total} sortBy={sortBy} sortDir={sortDir} env={env} sortNote={p.metricSortNote} rank={p.rank} />} />
+            extras={<ServicesPagerExtras sortBy={sortBy} sortDir={sortDir} env={env} sortNote={p.metricSortNote} rank={p.rank} />} />
         ) : (
           <Pager mode="offset" count="skip"
             page={page} pageSize={PAGE_SIZE} hasMore={hasMore} onPage={setPage}
-            extras={<ServicesPagerExtras shown={shown.length} total={total} sortBy={sortBy} sortDir={sortDir} env={env} sortNote={p.metricSortNote} rank={p.rank} />} />
+            extras={<ServicesPagerExtras sortBy={sortBy} sortDir={sortDir} env={env} sortNote={p.metricSortNote} rank={p.rank} />} />
         ))}
-      </PageShell>
+      </ListPage>
     </>
+  );
+}
+
+// Tablo üstü sonuç sayısı: kesin toplam varsa o, yoksa (cluster/env süzgeci) bu sayfadaki satır.
+function ServicesResultCount({ shown, total }: { shown: number; total: number | null | undefined }) {
+  const lang = useLang();
+  return (
+    <span>
+      {total != null
+        ? tf('services.pager.total', lang, { n: fmtNum(total) })
+        : tf('services.pager.page', lang, { n: shown })}
+    </span>
   );
 }
 
@@ -151,10 +166,10 @@ const TOUR_COL_ANCHOR: Record<string, string> = {
   p99Delta:  'services-col-delta',
 };
 
-// Pager'ın extras yuvası: toplam, sıralama ve sıralamanın gerçek tabanı ('fleet' filo
-// sırası, 'metric' tek sayfa gösterilen değerle, 'spans' sayfalar span sırasıyla).
-function ServicesPagerExtras({ shown, total, sortBy, sortDir, env, sortNote, rank }: {
-  shown: number; total: number | null | undefined; sortBy: string; sortDir: string; env: string;
+// Pager'ın extras yuvası: sıralama ve sıralamanın gerçek tabanı ('fleet' filo sırası,
+// 'metric' tek sayfa gösterilen değerle, 'spans' sayfalar span sırasıyla). Toplam tablo üstünde.
+function ServicesPagerExtras({ sortBy, sortDir, env, sortNote, rank }: {
+  sortBy: string; sortDir: string; env: string;
   sortNote: ServicesSortNote; rank: ServicesRankInfo | null;
 }) {
   const lang = useLang();
@@ -162,10 +177,7 @@ function ServicesPagerExtras({ shown, total, sortBy, sortDir, env, sortNote, ran
   const dir = t(sortDir === 'asc' ? 'services.pager.asc' : 'services.pager.desc', lang);
   return (
     <>
-      {total != null
-        ? tf('services.pager.total', lang, { n: fmtNum(total) })
-        : tf('services.pager.page', lang, { n: shown })}
-      {' · '}{tf('services.pager.sorted', lang, { col, dir })}
+      {tf('services.pager.sorted', lang, { col, dir })}
       {sortNote === 'metric' && (
         <span title="All matching services fit on this page, so rows are ordered by the values shown (unsampled metric where present, sampled spans otherwise).">
           {' '}{t('services.pager.noteMetric', lang)}

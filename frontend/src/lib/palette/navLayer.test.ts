@@ -1,6 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import type { EntityRecord, SavedView } from '@/lib/types';
-import { askRow, podRows, rangeRows, savedViewRows, shortcutRows, PALETTE_VIEW_EMPTY_MAX } from './navLayer';
+import { askRow, podRows, rangeRows, savedViewRows, shortcutRows, PALETTE_VIEW_EMPTY_MAX, SAVED_VIEW_ROUTES } from './navLayer';
+import { SAVED_VIEW_PAGE_BY_PATH } from '@/lib/actions';
+
+// Liste şablonu FAZ 2 doğrulaması: '/services' kayıt anahtarına eklenmiş ama
+// palet rotasına eklenmemişti → Services'te kaydedilen görünüm ⌘K'da çıkmıyordu.
+// İki harita birbirinin tersi olmalı: kaydedilen her sayfa palette açılır.
+describe('kayıtlı görünüm haritaları eşit', () => {
+  it('SAVED_VIEW_PAGE_BY_PATH ↔ SAVED_VIEW_ROUTES', () => {
+    const fromSave = Object.entries(SAVED_VIEW_PAGE_BY_PATH).map(([path, page]) => [page, path]).sort();
+    const fromPalette = Object.entries(SAVED_VIEW_ROUTES).sort();
+    expect(fromPalette).toEqual(fromSave);
+  });
+});
 
 const t = (k: string) => `${k}|{q}{r}{page}{cluster}`;
 const view = (i: number, page = 'logs', name = `v${i}`): SavedView =>

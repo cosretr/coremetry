@@ -31,6 +31,8 @@ vi.mock('@/lib/api', () => {
   };
 });
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
+// Liste şablonu FAZ 2: kayıtlı görünüm menüsü bu dosyanın konusu değil (Services.fetchPin'de çivili).
+vi.mock('@/components/SavedViewsBar', () => ({ SavedViewsBar: () => null }));
 
 import ServicesPage from './Services';
 

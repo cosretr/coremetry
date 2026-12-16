@@ -1,14 +1,15 @@
-// ServicesFilters — /services birincil süzgeç satırı + "More filters" bölümü.
-// Değerler URL'de (useServicesPage); burada yalnız çizim ve teknoloji menüsü.
+// ServicesFilters — /services liste şablonu yuvaları (liste şablonu FAZ 2, coremetry/ListPage):
+// arama, ön süzgeçler, Diğer filtreler, kayıtlı görünümler, Reset, Search ve önceki-pencere kıyası.
+// Değerler URL'de (useServicesPage); burada yalnız çizim ve teknoloji menüsü. Sıra ve hiza ListPage'de.
 import { useMemo, useState } from 'react';
 import { cn } from 'cn';
 import { ServicePicker } from '@/components/ServicePicker';
 import { friendlyLanguageName } from '@/components/ServiceRuntimeBadge';
+import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { Button } from '@/components/ui/Button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
-import { PageControls } from '@/components/coremetry/PageControls';
-import { MoreFilters } from '@/components/coremetry/MoreFilters';
-import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
+import type { ListPageProps } from '@/components/coremetry/ListPage';
+import { FIELD_SM, FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { Input } from '@/components/shadcn/input';
 import { Checkbox } from '@/components/shadcn/checkbox';
@@ -20,9 +21,12 @@ type FilterState = Pick<ReturnType<typeof useServicesPage>,
   'uf' | 'setUf' | 'serviceFilter' | 'setServiceFilter' | 'apply' | 'reset' | 'pickerMeta' | 'catalog' | 'runtimes'
   | 'clusterOptions' | 'namespaceOptions' | 'compare' | 'setCompare' | 'sortBy'>;
 
-// Bileşen hep bağlı, satırlar yalnız `show` iken çizilir: teknoloji menüsünün
-// açıklığı boş sonuçlu yeniden yüklemede (satırlar gizlenip gelirken) korunur.
-export function ServicesFilters({ show, state: p }: { show: boolean; state: FilterState }) {
+type ServicesSlots = Pick<ListPageProps,
+  'search' | 'filters' | 'moreFilters' | 'saved' | 'actions' | 'primaryAction' | 'viewOptions'>;
+
+// Hook sayfada hep bağlı: filtre satırı gizlenip geri gelirken (boş sonuçlu yeniden yükleme)
+// teknoloji menüsünün açıklığı korunur.
+export function useServicesFilters(p: FilterState): ServicesSlots {
   const tn = useT();
   const { uf, setUf, apply, reset } = p;
   // Takım seçenekleri katalogdan, büyük/küçük harf duyarsız tekil.
@@ -47,26 +51,21 @@ export function ServicesFilters({ show, state: p }: { show: boolean; state: Filt
   const [techOpen, setTechOpen] = useState(false);
   const setTech = (v: string) => setUf({ tech: v });
   const setTechSet = (s: Set<string>) => setTech(s.size === 0 || s.size === techOptions.length ? '' : [...s].sort().join(','));
-  if (!show) return null;
 
-  return (
-    <>
-      <PageControls sticky>
-        <ServicePicker value={p.serviceFilter} onChange={p.setServiceFilter}
-          onEnter={apply}
-          placeholder="Filter services…" width={220} optionMeta={p.pickerMeta} />
+  return {
+    search: (
+      <ServicePicker value={p.serviceFilter} onChange={p.setServiceFilter}
+        onEnter={apply}
+        placeholder="Filter services…" width={220} optionMeta={p.pickerMeta} />
+    ),
+    // Ön süzgeçler (list-page-audit §5.1): sahip ekip, teknoloji, yalnız hatalı.
+    filters: (
+      <>
         {/* Takım seçimi sunucuda ad izin listesine çözülür: süzgeç tüm sayfalarda doğru. */}
         <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} value={uf.ownerTeam}
           onChange={e => setUf({ ownerTeam: e.target.value })}>
           <NativeSelectOption value="">All owner teams</NativeSelectOption>
           {ownerTeamOptions.map(t => (
-            <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} value={uf.sreTeam}
-          onChange={e => setUf({ sreTeam: e.target.value })}>
-          <NativeSelectOption value="">All SRE teams</NativeSelectOption>
-          {sreTeamOptions.map(t => (
             <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
           ))}
         </NativeSelect>
@@ -93,28 +92,36 @@ export function ServicesFilters({ show, state: p }: { show: boolean; state: Filt
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        {/* Search son süzgecin arkasında; `data-pc-pin`: telefonda panele katlanmaz. Reset sağda. */}
-        <span className="search-go" data-pc-pin>
-          <Button variant="primary" onClick={apply}
-                  title="Search server-side for matching services">Search</Button>
-        </span>
-        <Button variant="secondary" className="pc-push" onClick={reset}>Reset</Button>
-      </PageControls>
-      {/* İkincil süzgeçler; bölüm biri seçiliyken kendiliğinden açık gelir. */}
-      <MoreFilters activeCount={[uf.minSpans, uf.minP99, uf.cluster, uf.namespace, uf.err, p.compare].filter(Boolean).length}>
-        <div className="facetbar">
+        <label className="svc-check">
+          <Checkbox checked={uf.err} onCheckedChange={v => setUf({ err: v === true })} />
+          Errors only
+        </label>
+      </>
+    ),
+    // Diğer filtreler; biri seçiliyken bölüm kendiliğinden açık gelir.
+    moreFilters: {
+      activeCount: [uf.minSpans, uf.minP99, uf.sreTeam, uf.cluster, uf.namespace].filter(Boolean).length,
+      content: (
+        <>
           <span className="svc-num-field">
-            <Input className={FIELD_SURFACE} placeholder="Min spans" aria-label="Minimum spans" value={uf.minSpans} type="number"
+            <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder="Min spans" aria-label="Minimum spans" value={uf.minSpans} type="number"
               onChange={e => setUf({ minSpans: e.target.value })}
               onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
           </span>
           <span className="svc-num-field">
-            <Input className={FIELD_SURFACE} placeholder="Min P99 (ms)" aria-label="Minimum P99 latency in milliseconds" value={uf.minP99} type="number"
+            <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder="Min P99 (ms)" aria-label="Minimum P99 latency in milliseconds" value={uf.minP99} type="number"
               onChange={e => setUf({ minP99: e.target.value })}
               onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
           </span>
+          <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} value={uf.sreTeam}
+            onChange={e => setUf({ sreTeam: e.target.value })}>
+            <NativeSelectOption value="">All SRE teams</NativeSelectOption>
+            {sreTeamOptions.map(t => (
+              <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
+            ))}
+          </NativeSelect>
           {/* Cluster seçimi ham span yoluna gider (MV'de cluster boyutu yok). */}
-          <NativeSelect className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.cluster}
+          <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.cluster}
             onChange={e => setUf({ cluster: e.target.value })}
             title={p.clusterOptions.length === 0
               ? 'No clusters detected — set k8s.cluster.name / openshift.cluster.name on your OTel SDK resource attrs'
@@ -124,7 +131,7 @@ export function ServicesFilters({ show, state: p }: { show: boolean; state: Filt
               <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>
             ))}
           </NativeSelect>
-          <NativeSelect className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.namespace}
+          <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.namespace}
             onChange={e => setUf({ namespace: e.target.value })}
             title={p.namespaceOptions.length === 0
               ? 'No namespaces detected — set service.namespace / k8s.namespace.name on your OTel SDK resource attrs'
@@ -134,21 +141,28 @@ export function ServicesFilters({ show, state: p }: { show: boolean; state: Filt
               <NativeSelectOption key={ns} value={ns}>{ns}</NativeSelectOption>
             ))}
           </NativeSelect>
-          <label className="svc-check">
-            <Checkbox checked={uf.err} onCheckedChange={v => setUf({ err: v === true })} />
-            Errors only
-          </label>
-          {/* p99Delta sıralaması kıyası gerektirir: kutu o sırada kilitli-açık. */}
-          <label className="svc-check"
-            title={p.sortBy === 'p99Delta'
-              ? 'P99 Δ sıralaması önceki-pencere kıyasını zorunlu kılar'
-              : 'Her satıra önceki eş-uzunluk pencerenin değerlerini getirir'}>
-            <Checkbox checked={p.compare} disabled={p.sortBy === 'p99Delta'}
-              onCheckedChange={v => p.setCompare(v === true)} />
-            {tn('services.f.compare')}
-          </label>
-        </div>
-      </MoreFilters>
-    </>
-  );
+        </>
+      ),
+    },
+    // Kayıtlı görünüm = URL sorgusu (saved_views page='services'; şema ve URL anahtarları aynı).
+    saved: <SavedViewsBar page="services" variant="compact" />,
+    // Reset cluster / namespace'i korur (useServicesPage.reset, değişmedi).
+    actions: <Button variant="secondary" onClick={reset}>Reset</Button>,
+    primaryAction: (
+      <Button variant="primary" onClick={apply}
+        title="Search server-side for matching services">Search</Button>
+    ),
+    // Önceki-pencere kıyası bir görünüm seçimi (K3): tablo üstü sağ. p99Delta sıralaması
+    // kıyası gerektirir: kutu o sırada kilitli-açık.
+    viewOptions: (
+      <label className="svc-check"
+        title={p.sortBy === 'p99Delta'
+          ? 'P99 Δ sıralaması önceki-pencere kıyasını zorunlu kılar'
+          : 'Her satıra önceki eş-uzunluk pencerenin değerlerini getirir'}>
+        <Checkbox checked={p.compare} disabled={p.sortBy === 'p99Delta'}
+          onCheckedChange={v => p.setCompare(v === true)} />
+        {tn('services.f.compare')}
+      </label>
+    ),
+  };
 }

@@ -20,10 +20,10 @@ describe('savedViewPage (v0.9.1048)', () => {
     expect(savedViewPage('/databases')).toBe('databases');
     expect(savedViewPage('/problems')).toBe('problems');
     expect(savedViewPage('/logs/')).toBe('logs'); // sondaki / toleransı
+    expect(savedViewPage('/services')).toBe('services'); // liste şablonu FAZ 2 (K9)
   });
 
   it("bar'ı olmayan rota null → kayıt YAZILMAZ", () => {
-    expect(savedViewPage('/services')).toBeNull();
     expect(savedViewPage('/service')).toBeNull();
     expect(savedViewPage('/clusters')).toBeNull();
     expect(savedViewPage('/')).toBeNull();
@@ -46,7 +46,7 @@ describe('savedViewPage (v0.9.1048)', () => {
     expect(mounts.size).toBeGreaterThanOrEqual(10); // tarama kapsam kaybetmesin
     const mapped = new Set(
       ['/traces', '/logs', '/explore', '/inbox', '/endpoints', '/databases',
-        '/databases/slow-queries', '/messaging', '/problems', '/anomalies']
+        '/databases/slow-queries', '/messaging', '/problems', '/anomalies', '/services']
         .map(p => savedViewPage(p)));
     for (const key of mounts) {
       expect(mapped.has(key), `bar page="${key}" haritada yok — ⌘K bu sayfada yetim kayıt yazar`).toBe(true);

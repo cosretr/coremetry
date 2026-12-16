@@ -14,14 +14,20 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 //   - Durum URL'de DEĞİL: açık/kapalı bir görünüm seçimi değil, süzgeçler
 //     zaten URL'de.
 //   - Yapışkan değil, akışta.
+//   - `inline` (liste şablonu FAZ 2, coremetry/ListPage): tetik filtre satırının akışında,
+//     son süzgecin sağında; içerik aynı satırın altında tam genişlik yeni satır açar.
 export interface MoreFiltersProps {
   /** Bölümdeki varsayılan-dışı süzgeç sayısı. */
   activeCount: number;
   label?: string;
+  /** Kök `display: contents`: tetik ve içerik ebeveynin (flex-wrap satırı) çocukları olur;
+   *  içerik `basis-full` + `order-last` ile satırın (sağ küme dahil) altına iner.
+   *  Varsayılan (false) blok bölüm, DOM ve sınıflar aynen. */
+  inline?: boolean;
   children: ReactNode;
 }
 
-export function MoreFilters({ activeCount, label: labelProp, children }: MoreFiltersProps) {
+export function MoreFilters({ activeCount, label: labelProp, inline = false, children }: MoreFiltersProps) {
   const lang = useLang();
   const label = labelProp ?? tl('moreFilters.label', lang);
   const [open, setOpen] = useState(activeCount > 0);
@@ -30,13 +36,13 @@ export function MoreFilters({ activeCount, label: labelProp, children }: MoreFil
     if (active) setOpen(true);
   }, [active]);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="mb-2" data-testid="more-filters">
+    <Collapsible open={open} onOpenChange={setOpen} className={inline ? 'contents' : 'mb-2'} data-testid="more-filters">
       <CollapsibleTrigger className="group/mf inline-flex cursor-pointer items-center gap-1.5 rounded-(--radius-sm) border-0 bg-transparent px-1 py-0.5 text-[length:var(--fs-sm)] text-(--text2) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--focus)">
         <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 transition-transform group-data-[state=open]/mf:rotate-90" />
         {label}
         {active && <span className="text-(--accent2)">{tf('moreFilters.active', lang, { c: activeCount })}</span>}
       </CollapsibleTrigger>
-      <CollapsibleContent className="pt-2">
+      <CollapsibleContent className={inline ? 'order-last basis-full' : 'pt-2'}>
         {children}
       </CollapsibleContent>
     </Collapsible>

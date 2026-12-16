@@ -7,11 +7,13 @@
 // NE ÇİVİLİYOR: istek sayısı, sırası ve parametreleri (ilk açılış, süzgeç,
 // sıralama, sayfa, kıyas, errors-only, Reset, Enter/Search), URL yazımının
 // replace olması ve URL'den açılış, satır üzerine gelince tek ön yükleme,
-// sabitleme yıldızı.
+// sabitleme yıldızı. Liste şablonu FAZ 2 (ListPage'e geçişten ÖNCE eklendi,
+// sonra aynen yeşil): `/` odağı, j/k + Enter, uygulama içi push gezinmesiyle
+// kayıtlı görünüm uygulaması (SavedViewsBar.apply'ın yaptığı).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
+import { BrowserRouter, useNavigate, type NavigateFunction } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Service } from '@/lib/types';
 
@@ -21,6 +23,7 @@ const m = vi.hoisted(() => ({
   red: {} as Record<string, unknown>,
   total: null as number | null,
   calls: [] as { fn: string; args: unknown[] }[],
+  views: [] as unknown[],
 }));
 vi.mock('@/lib/api', () => {
   // Zaman aralığı nesnesi / ns sınırları saate bağlı: kayıtta yer tutucu.
@@ -49,6 +52,7 @@ vi.mock('@/lib/api', () => {
       return Promise.resolve({ 'svc-a': { ownerTeam: 'team-a', sreTeam: 'sre-a' }, 'svc-b': { ownerTeam: 'team-b', sreTeam: 'sre-b' } });
     },
     serviceNames: (...a) => { rec('serviceNames', a); return Promise.resolve({ names: [], total: 0 }); },
+    savedViews: (...a) => { rec('savedViews', a); return Promise.resolve(m.views); },
   };
   return {
     api: new Proxy({}, {
@@ -58,8 +62,15 @@ vi.mock('@/lib/api', () => {
   };
 });
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
+// Kayıtlı görünüm menüsü oturum kullanıcısını okur (silme izni); geri kalan modül gerçek.
+vi.mock('@/components/AuthProvider', async (orig) => ({
+  ...(await orig<typeof import('@/components/AuthProvider')>()),
+  useAuth: () => ({ user: { id: 'u1', username: 'op', role: 'editor' }, loading: false }),
+}));
 
 import ServicesPage from './Services';
+import { GlobalShortcuts } from '@/components/GlobalShortcuts';
+import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -81,18 +92,27 @@ let host: HTMLElement | null = null;
 let root: Root | null = null;
 const wait = (ms = 40) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
 
-async function mount(url = '/services'): Promise<HTMLElement> {
+// Uygulama içi gezinme tutamağı (SavedViewsBar.apply → navigate(path + '?' + qs), push).
+let nav: NavigateFunction | null = null;
+function NavProbe() { nav = useNavigate(); return null; }
+
+async function mount(url = '/services', opts: { shortcuts?: boolean } = {}): Promise<HTMLElement> {
   window.history.replaceState(null, '', url);
   host = document.createElement('div');
   document.body.appendChild(host);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+  const tree: ReactNode = (
+    <BrowserRouter>
+      <ConfirmProvider>
+        <NavProbe />
+        {opts.shortcuts && <GlobalShortcuts />}
+        <ServicesPage />
+      </ConfirmProvider>
+    </BrowserRouter>
+  );
   act(() => {
     root = createRoot(host!);
-    root.render(
-      <QueryClientProvider client={qc}>
-        <BrowserRouter><ServicesPage /></BrowserRouter>
-      </QueryClientProvider>,
-    );
+    root.render(<QueryClientProvider client={qc}>{tree}</QueryClientProvider>);
   });
   await wait();
   return host!;
@@ -100,7 +120,9 @@ async function mount(url = '/services'): Promise<HTMLElement> {
 
 // serviceNames = ServicePicker'ın kendi gecikmeli öneri isteği (bileşen bu
 // işte değişmiyor, zamanlaması teste bağlı): sayfanın istek dizisinden ayrı.
-const own = (cs: Call[]): Call[] => cs.filter(c => c.fn !== 'serviceNames');
+// savedViews = kayıtlı görünüm menüsünün kendi liste isteği (liste şablonu FAZ 2,
+// K9); sayısı ve parametresi aşağıdaki kayıtlı görünüm pininde ayrıca çivili.
+const own = (cs: Call[]): Call[] => cs.filter(c => c.fn !== 'serviceNames' && c.fn !== 'savedViews');
 const since = (n: number): Call[] => own(m.calls.slice(n));
 const pageFns = (cs: Call[]) => cs.filter(c => c.fn === 'servicesPage' || c.fn === 'servicesMetricRank');
 const svcRows = (el: HTMLElement) => [...el.querySelectorAll('table tbody tr[data-row-idx]')] as HTMLElement[];
@@ -148,11 +170,13 @@ beforeEach(() => {
   m.red = {};
   m.total = null;
   m.calls = [];
+  m.views = [];
   try { localStorage.clear(); } catch { /* jsdom */ }
+  try { sessionStorage.clear(); } catch { /* jsdom */ }
 });
 afterEach(() => {
   if (root) act(() => root!.unmount());
-  host?.remove(); host = null; root = null;
+  host?.remove(); host = null; root = null; nav = null;
   window.history.replaceState(null, '', '/');
 });
 
@@ -361,5 +385,94 @@ describe('/services satır pini — ön yükleme ve sabitleme', () => {
     expect(window.location.pathname).toBe('/services');
     expect(window.location.search).toBe('');
     expect(history.length - h).toBe(0);
+  });
+});
+
+// ── Liste şablonu FAZ 2: kısayollar ve kayıtlı görünüm (ListPage'den ÖNCE yazıldı) ──
+async function key(k: string, target: EventTarget = document.body) {
+  await act(async () => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  });
+  await wait();
+}
+const selectedRows = (el: HTMLElement) =>
+  svcRows(el).filter(tr => tr.classList.contains('row-selected')).map(tr => tr.querySelector('.cell-strong')?.textContent);
+
+describe('/services kısayol pini — / ve j/k', () => {
+  // jsdom yerleşim yapmaz (offsetParent hep null); GlobalShortcuts görünürlüğü ona bakar.
+  const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent');
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+      configurable: true, get() { return (this as HTMLElement).parentElement; },
+    });
+  });
+  afterEach(() => { if (desc) Object.defineProperty(HTMLElement.prototype, 'offsetParent', desc); });
+
+  // Topbar bu testte yok: `/` sayfa gövdesindeki ilk metin kutusuna düşer = arama seçicisi.
+  it('`/` sayfa gövdesinde arama kutusuna odaklanır; istek ve URL yazımı yok', async () => {
+    const el = await mount('/services', { shortcuts: true });
+    const n = m.calls.length; const h = history.length;
+    await key('/');
+    expect(document.activeElement).toBe(el.querySelector('input[placeholder="Filter services…"]'));
+    expect(since(n)).toEqual([]);
+    expect(window.location.search).toBe('');
+    expect(history.length - h).toBe(0);
+  });
+
+  it('j/k satır seçer, Enter seçili servisi açar; gezinme dışında istek yok', async () => {
+    const el = await mount();
+    const n = m.calls.length;
+    await key('j');
+    expect(selectedRows(el)).toEqual(['svc-a']);
+    await key('j');
+    expect(selectedRows(el)).toEqual(['svc-b']);
+    await key('k');
+    expect(selectedRows(el)).toEqual(['svc-a']);
+    await key('j');
+    await key('Enter');
+    expect(window.location.pathname).toBe('/service');
+    expect(new URLSearchParams(window.location.search).get('name')).toBe('svc-b');
+    expect(since(n).filter(c => c.fn !== 'serviceBundle')).toEqual([]);
+  });
+});
+
+describe('/services kayıtlı görünüm pini — uygulama içi push gezinmesi', () => {
+  it('kayıtlı sorgu tek gezinmede uygulanır: istekler, denetimler, taslak; push (geri tuşu çalışır)', async () => {
+    const el = await mount();
+    const h = history.length;
+    const n = m.calls.length;
+    await act(async () => { nav!('/services?ownerTeam=team-a&err=1&compare=prior&q=svc-b&s_services=p99.desc'); });
+    await wait();
+    const applied = { name: 'svc-b', ownerTeam: 'team-a', errorsOnly: '1', compare: 'prior' };
+    expect(since(n)).toEqual([rank(applied), rank({ ...applied, sort: 'p99' }), ...rowFetches()]);
+    expect(history.length - h).toBe(1);
+    expect(selectByFirst(el, 'All owner teams').value).toBe('team-a');
+    expect(isChecked(checkboxIn(el, 'Errors only'))).toBe(true);
+    expect(isChecked(checkboxIn(el, 'Compare with previous window'))).toBe(true);
+    expect((el.querySelector('input[placeholder="Filter services…"]') as HTMLInputElement).value).toBe('svc-b');
+    expect([...el.querySelectorAll('table thead th')].map(headLabel)).toContain('P99 Δ');
+    // 350 ms taslak yankısı ikinci istek atmaz.
+    const k = m.calls.length;
+    await wait(400);
+    expect(since(k)).toEqual([]);
+  });
+
+  // ListPage geçişiyle (K9) eklendi: compact "Saved ▾" menüsü aynı push gezinmesini yapar.
+  it('Saved ▾ menüsü: tek liste isteği (page=services); menüden uygulama aynı istekleri atar, push', async () => {
+    m.views = [{ id: 'v1', ownerId: 'u1', name: 'Ekip A hatalı', page: 'services', queryString: 'ownerTeam=team-a&err=1', pinned: false, createdAt: 0 }];
+    const el = await mount();
+    expect(m.calls.filter(c => c.fn === 'savedViews')).toEqual([{ fn: 'savedViews', args: ['services'] }]);
+    const h = history.length;
+    const n = m.calls.length;
+    await click(button(el, 'Saved')!);
+    const item = [...document.querySelectorAll('[role="menuitem"]')]
+      .find(b => b.textContent?.includes('Ekip A hatalı')) as HTMLElement;
+    await click(item);
+    expect(since(n)).toEqual([rank({ ownerTeam: 'team-a', errorsOnly: '1' }), ...rowFetches()]);
+    expect(window.location.search).toBe('?ownerTeam=team-a&err=1');
+    expect(history.length - h).toBe(1);
+    expect(selectByFirst(el, 'All owner teams').value).toBe('team-a');
+    expect(isChecked(checkboxIn(el, 'Errors only'))).toBe(true);
+    expect(button(el, '✓ Ekip A hatalı')).toBeTruthy();
   });
 });

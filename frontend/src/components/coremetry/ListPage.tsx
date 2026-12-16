@@ -1,0 +1,97 @@
+// coremetry/ListPage — liste sayfası şablonu (liste şablonu FAZ 2; onaylı mockup
+// docs/frontend/mockups/liste-sablonu.html, yuva eşlemesi docs/frontend/list-page-audit.md §5.1).
+//
+// BİLEŞİM, yeni kabuk değil: PageShell (`#content`) + FilterBar (→ PageControls: yapışkan sınıf,
+// `--controls-h`, ≤640px katlama) + MoreFilters. Sıra ve hiza BURADA belirlenir, sayfada değil:
+//   filtre satırı SOL   search → filters → "Diğer filtreler" (içerik satırın altında, tam genişlik)
+//   filtre satırı SAĞ   saved → actions → primaryAction (en sağda, tek)
+//   tablo üstü    SOL   resultInfo                 SAĞ  viewOptions
+//   gövde               children (tablo + Pager)
+//
+// Sağ küme FilterBar'ın `actions` yuvasından PageControls'ün eylem yuvasına (`.pc-actions`) gider:
+// tek `margin-left: auto` ile sağa yaslanır, birlikte sarar ve ≤640px'te panelin DIŞINDA kendi
+// satırında kalır — ana düğme dar ekranda da görünür (eski `data-pc-pin` emsali). FilterBar'ın
+// `saved` yuvası kullanılmıyor: o yuva sol akışta durur (sağa yaslanmaz) ve dar ekranda panele
+// katlanır. FilterBar API'si DONUK; çipsiz sayfa için boş çip listesi verilir.
+//
+// Yuva sarmalayıcıları `display: contents` (`data-lp-slot`): satırın akışına kutu eklemez, yalnız
+// sırayı ve testin bulacağı işareti taşır. Arama sarmalayıcısı `data-pc-lead`: ≤640px'te ana
+// yüzeyde kalan çocuk her zaman arama (PageControls hasLeadMark).
+//
+// Alan boyu tek: satırdaki metin kutusu ve native select 32 px — sayfa select'e `size="sm"`, shadcn
+// Input'a `FIELD_SM` verir (coremetry/Field/fieldSurface; Input varsayılanı 36 px).
+import type { ReactNode } from 'react';
+import { PageShell } from './PageShell';
+import { FilterBar, type FilterChip } from './FilterBar';
+import { MoreFilters } from './MoreFilters';
+
+export interface ListPageProps {
+  /** Arama (seçici ya da kutu) — filtre satırının ilk elemanı; ≤640px'te katlanmaz. */
+  search: ReactNode;
+  /** Sık kullanılan süzgeçler — aramanın sağında. */
+  filters?: ReactNode;
+  /** "Diğer filtreler": tetik süzgeçlerin sağında, içerik satırın altında. Etkin süzgeç varsa açık gelir. */
+  moreFilters?: { activeCount: number; content: ReactNode; label?: string };
+  /** Kayıtlı görünümler (SavedViewsBar compact) — sağ kümenin başı. */
+  saved?: ReactNode;
+  /** İkincil düğmeler — kayıtlı görünümler ile ana düğme arası. */
+  actions?: ReactNode;
+  /** Tek ana düğme — filtre satırının en sağı. */
+  primaryAction?: ReactNode;
+  /** Sonuç sayısı — tablo üstü sol. */
+  resultInfo?: ReactNode;
+  /** Görünüm seçimi / kıyas / kolonlar — tablo üstü sağ. */
+  viewOptions?: ReactNode;
+  /** false → filtre satırı çizilmez (ör. ilk yükleme ve okuma hatası). Varsayılan true. */
+  controls?: boolean;
+  /** Tablo + sayfalayıcı. */
+  children: ReactNode;
+}
+
+const NO_CHIPS: FilterChip[] = [];
+const noop = () => {};
+const has = (n: ReactNode) => n != null && n !== false && n !== '';
+
+export function ListPage({
+  search, filters, moreFilters, saved, actions, primaryAction, resultInfo, viewOptions,
+  controls = true, children,
+}: ListPageProps) {
+  // Dizi (Fragment değil): PageControls `Children.toArray` ile çocukları tek tek görür —
+  // lead seçimi ve ≤640px paneli yuva başına çalışır.
+  const left = [
+    <div key="search" data-lp-slot="search" data-pc-lead className="contents">{search}</div>,
+    has(filters) && <div key="filters" data-lp-slot="filters" className="contents">{filters}</div>,
+    moreFilters && (
+      <MoreFilters key="more" inline activeCount={moreFilters.activeCount} label={moreFilters.label}>
+        <div data-lp-slot="moreFilters" className="flex flex-wrap items-center gap-2">{moreFilters.content}</div>
+      </MoreFilters>
+    ),
+  ];
+  const right = (has(saved) || has(actions) || has(primaryAction)) ? (
+    <>
+      {has(saved) && <div data-lp-slot="saved" className="contents">{saved}</div>}
+      {has(actions) && <div data-lp-slot="actions" className="contents">{actions}</div>}
+      {has(primaryAction) && <div data-lp-slot="primaryAction" className="contents">{primaryAction}</div>}
+    </>
+  ) : undefined;
+  const tableTop = has(resultInfo) || has(viewOptions);
+
+  return (
+    <PageShell>
+      {controls && (
+        <FilterBar sticky chips={NO_CHIPS} onChange={noop} actions={right}>
+          {left}
+        </FilterBar>
+      )}
+      {tableTop && (
+        <div data-lp-zone="tableTop" className="mb-2 flex flex-wrap items-center gap-2 text-[length:var(--fs-sm)] text-(--text2)">
+          <div data-lp-slot="resultInfo" className="flex min-w-0 items-center gap-1.5">{resultInfo}</div>
+          {has(viewOptions) && (
+            <div data-lp-slot="viewOptions" className="ml-auto flex items-center gap-2">{viewOptions}</div>
+          )}
+        </div>
+      )}
+      {children}
+    </PageShell>
+  );
+}

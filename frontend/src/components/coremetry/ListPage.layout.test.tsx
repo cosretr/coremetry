@@ -1,0 +1,153 @@
+// @vitest-environment jsdom
+//
+// ListPage.layout — liste şablonu FAZ 2. Sıra ve hiza SAYFADA değil şablonda: bu test yuvaların
+// DOM sırasını ve hizalama kancalarını çiviler (onaylı mockup docs/frontend/mockups/liste-sablonu.html).
+//   · filtre satırı: search → filters → Diğer filtreler tetiği | saved → actions → primaryAction;
+//     primaryAction satırın SON elemanı; sağ küme PageControls'ün eylem yuvasında (margin-left:auto)
+//   · Diğer filtreler içeriği satırın altında (order-last + basis-full), tetikten sonra
+//   · tablo üstü: resultInfo solda, viewOptions sağda (ml-auto), ikisi de tablodan ÖNCE
+//   · ≤640px: arama ve sağ küme panelin DIŞINDA (ana düğme görünür), süzgeçler panelde
+import { describe, it, expect, afterEach } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { readLegacyCss } from '@/styles/legacyCss';
+import { ListPage, type ListPageProps } from './ListPage';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopResizeObserver;
+
+function setViewport(narrow: boolean) {
+  window.matchMedia = ((q: string) => ({
+    matches: narrow, media: q, onchange: null,
+    addListener: () => {}, removeListener: () => {},
+    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
+
+let host: HTMLDivElement | null = null;
+let root: Root | null = null;
+afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); host = null; root = null; });
+
+const FULL: Omit<ListPageProps, 'children'> = {
+  search: <input data-t="search" placeholder="ara" />,
+  filters: <><select data-t="f1" /><select data-t="f2" /></>,
+  moreFilters: { activeCount: 1, content: <input data-t="more1" /> },
+  saved: <button type="button" data-t="saved">Saved</button>,
+  actions: <button type="button" data-t="reset">Reset</button>,
+  primaryAction: <button type="button" data-t="primary">Search</button>,
+  resultInfo: <span data-t="count">103 services</span>,
+  viewOptions: <label data-t="view"><input type="checkbox" /> Δ</label>,
+};
+
+function render(props: Partial<ListPageProps> = {}) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  act(() => {
+    root!.render(<ListPage {...FULL} {...props}><table data-t="table"><tbody /></table></ListPage>);
+  });
+  return host;
+}
+
+const q = (el: ParentNode, t: string) => el.querySelector(`[data-t="${t}"]`) as HTMLElement;
+const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+const ordered = (els: Element[]) => els.every((e, i) => i === 0 || before(els[i - 1], e));
+// Satırdaki son eleman (belge sırasında en sonda gelen torun).
+const lastElementIn = (el: Element): Element => {
+  let cur: Element = el;
+  while (cur.lastElementChild) cur = cur.lastElementChild;
+  return cur;
+};
+
+describe('ListPage — masaüstü yuva sırası ve hiza', () => {
+  it('kabuk tek: #content içinde yapışkan filtre satırı, tablo üstü, gövde', () => {
+    setViewport(false);
+    const el = render();
+    const content = el.querySelector('#content')!;
+    expect(content).not.toBeNull();
+    const bar = content.querySelector('.controls')!;
+    expect(bar.classList.contains('is-sticky')).toBe(true);
+    const top = content.querySelector('[data-lp-zone="tableTop"]')!;
+    expect(ordered([bar, top, q(el, 'table')])).toBe(true);
+  });
+
+  it('filtre satırı: search → filters → Diğer filtreler | saved → actions → primaryAction (son eleman)', () => {
+    setViewport(false);
+    const el = render();
+    const bar = el.querySelector('.controls')!;
+    const trigger = bar.querySelector('[data-testid="more-filters"] button')!;
+    expect(ordered([q(bar, 'search'), q(bar, 'f1'), q(bar, 'f2'), trigger, q(bar, 'saved'), q(bar, 'reset'), q(bar, 'primary')])).toBe(true);
+    expect(lastElementIn(bar)).toBe(q(bar, 'primary'));
+    // Sağ küme tek kap: PageControls eylem yuvası, barın son çocuğu.
+    const right = bar.lastElementChild!;
+    expect(right.classList.contains('pc-actions')).toBe(true);
+    expect([...right.querySelectorAll('[data-t]')].map(e => e.getAttribute('data-t'))).toEqual(['saved', 'reset', 'primary']);
+    // Sol küme eylem yuvasının DIŞINDA.
+    for (const t of ['search', 'f1', 'f2']) expect(right.contains(q(bar, t))).toBe(false);
+    expect(right.contains(trigger)).toBe(false);
+  });
+
+  it('sağ küme ve Diğer filtreler içeriği CSS ile hizalı (margin-left:auto; order-last + basis-full)', () => {
+    setViewport(false);
+    const el = render();
+    const css = readLegacyCss();
+    expect(css).toMatch(/\.controls > \.pc-actions \{[^}]*margin-left: auto/);
+    const bar = el.querySelector('.controls')!;
+    const content = q(bar, 'more1').closest('[data-lp-slot="moreFilters"]')!.parentElement!;
+    expect(content.className).toMatch(/\border-last\b/);
+    expect(content.className).toMatch(/\bbasis-full\b/);
+    // İçerik tetikten sonra, sağ kümeden önce (DOM; görsel olarak satırın altında).
+    const trigger = bar.querySelector('[data-testid="more-filters"] button')!;
+    expect(ordered([trigger, q(bar, 'more1'), q(bar, 'saved')])).toBe(true);
+    // Yuva sarmalayıcıları satıra kutu eklemez.
+    for (const s of ['search', 'filters', 'saved', 'actions', 'primaryAction']) {
+      expect(bar.querySelector(`[data-lp-slot="${s}"]`)!.className).toBe('contents');
+    }
+    expect(bar.querySelector('[data-testid="more-filters"]')!.className).toBe('contents');
+  });
+
+  it('tablo üstü: resultInfo solda, viewOptions sağda (ml-auto), tablodan önce', () => {
+    setViewport(false);
+    const el = render();
+    const top = el.querySelector('[data-lp-zone="tableTop"]')!;
+    const [left, right] = [...top.children];
+    expect(left.getAttribute('data-lp-slot')).toBe('resultInfo');
+    expect(left.contains(q(el, 'count'))).toBe(true);
+    expect(right.getAttribute('data-lp-slot')).toBe('viewOptions');
+    expect(right.contains(q(el, 'view'))).toBe(true);
+    expect(right.className).toMatch(/\bml-auto\b/);
+    expect(top.className).toMatch(/\bflex\b/);
+    expect(before(top, q(el, 'table'))).toBe(true);
+  });
+
+  it('boş yuva iz bırakmaz; controls=false filtre satırını çizmez', () => {
+    setViewport(false);
+    let el = render({ saved: undefined, actions: false, moreFilters: undefined, resultInfo: false, viewOptions: undefined });
+    expect(el.querySelector('[data-lp-slot="saved"], [data-lp-slot="actions"], [data-testid="more-filters"]')).toBeNull();
+    expect(el.querySelector('[data-lp-zone="tableTop"]')).toBeNull();
+    expect(lastElementIn(el.querySelector('.controls')!)).toBe(q(el, 'primary'));
+    act(() => { root?.unmount(); }); host?.remove();
+    el = render({ controls: false });
+    expect(el.querySelector('.controls')).toBeNull();
+    expect(q(el, 'count')).not.toBeNull();
+    expect(q(el, 'table')).not.toBeNull();
+  });
+});
+
+describe('ListPage — ≤640px (PageControls katlaması)', () => {
+  it('arama ve sağ küme panel DIŞINDA; süzgeçler ve Diğer filtreler panelde', () => {
+    setViewport(true);
+    const el = render();
+    const bar = el.querySelector('.controls')!;
+    expect(bar.classList.contains('is-collapsible')).toBe(true);
+    const panel = bar.querySelector('.pc-panel')!;
+    expect(panel.contains(q(bar, 'search'))).toBe(false);
+    for (const t of ['saved', 'reset', 'primary']) expect(panel.contains(q(bar, t))).toBe(false);
+    expect(panel.contains(q(bar, 'f1'))).toBe(true);
+    expect(panel.contains(bar.querySelector('[data-testid="more-filters"] button'))).toBe(true);
+    // Arama ilk (lead), "Filtreler" düğmesi arkasında; ana düğme sağ kümenin sonunda.
+    expect(bar.firstElementChild!.getAttribute('data-lp-slot')).toBe('search');
+    expect(bar.querySelector('.pc-actions')!.lastElementChild!.contains(q(bar, 'primary'))).toBe(true);
+  });
+});

@@ -56,6 +56,8 @@ vi.mock('@/lib/api', () => {
   };
 });
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
+// Liste şablonu FAZ 2: kayıtlı görünüm menüsü bu dosyanın konusu değil (Services.fetchPin'de çivili).
+vi.mock('@/components/SavedViewsBar', () => ({ SavedViewsBar: () => null }));
 
 import ServicesPage from './Services';
 // v0.10.2258 — tablo durum metinleri / rozet arayüz dilinde; bu dosya Türkçe metni pinler.

@@ -2,13 +2,13 @@
 // Search son filtrenin arkasında").
 //
 // Ne çiviliyor (kaynak): üç liste sayfasının filtre barında
-//   · Search SON filtrenin hemen arkasında, md boy (size="sm" yok — üç barda
-//     tek Search boyu); Services'te yanında "Enter ↵" ipucu (`EnterHint`),
-//     Traces'te v0.10.2202'den beri ipucu yok;
-//   · Services: Search son birincil süzgeçten (teknoloji) SONRA, Reset'ten
-//     ÖNCE; Reset sağda (`pc-push`); Search sarmalı `data-pc-pin` (telefonda
-//     panele inmez — mekanizma pageControlsCollapse.test'te mount ile çivili);
-//     ikincil süzgeçler (Min spans … kıyas) services-ui FAZ 2'den beri MoreFilters'ta;
+//   · Search SON filtrenin hemen arkasında, md boy (size="sm" yok); Services
+//     bu kuralın dışında (aşağıdaki ListPage maddesi), Traces'te v0.10.2202'den
+//     beri "Enter ↵" ipucu yok;
+//   · Services: liste şablonu FAZ 2'den beri coremetry/ListPage'de (onaylı mockup
+//     liste-sablonu.html, K1/K3/K9): Search en sağda tek ana düğme, Reset ikincil,
+//     kayıtlı görünüm compact; sıra ve hiza ListPage.layout.test.tsx'te mount ile
+//     çivili, burada yalnız yuvaların içeriği (v0.10.1332'nin Services sırası kalktı);
 //   · Traces: trace-id kutusunda "Go" düğmesi YOK (Enter + ✕ kaldı); filtre
 //     barında Search Root'tan sonra, boşluk + görünüm anahtarından önce;
 //   · Logs: v0.10.1498'de Discover taslağıyla değişti (aşağıdaki blok).
@@ -44,39 +44,62 @@ function at(seg: string, needle: string): number {
   return i;
 }
 
-describe('v0.10.1332 — Services filtre barı', () => {
-  const src = stripComments(read('pages/services/ServicesFilters.tsx')); // services-ui FAZ 3
-  const seg = bar(src);
-  const more = src.slice(at(src, '<MoreFilters'), at(src, '</MoreFilters>'));
+describe('liste şablonu FAZ 2 — Services yuvaları (coremetry/ListPage)', () => {
+  const src = stripComments(read('pages/services/ServicesFilters.tsx'));
+  const page = stripComments(read('pages/Services.tsx'));
+  const KEYS = ['search:', 'filters:', 'moreFilters:', 'saved:', 'actions:', 'primaryAction:', 'viewOptions:'];
+  // Hook'un döndürdüğü nesnede bir yuvanın değeri (bir sonraki yuva anahtarına kadar).
+  const slot = (k: string) => {
+    const i = at(src, `    ${k}`);
+    const next = KEYS.map(n => src.indexOf(`    ${n}`, i + 1)).filter(j => j > i);
+    return src.slice(i, next.length ? Math.min(...next) : undefined);
+  };
 
-  it('sıra: picker → takımlar → teknoloji → Search → Reset; MoreFilters: Min spans → Min P99 → cluster → namespace → Errors only → kıyas', () => {
-    const order = [
-      'placeholder="Filter services…"', 'All owner teams', 'All SRE teams', "tn('services.f.tech')",
-      '>Search</Button>', '>Reset</Button>',
-    ].map(n => at(seg, n));
+  it('sayfa şablonu kullanır; bar, kabuk ve sıra sayfada yazılmaz', () => {
+    expect(page).toMatch(/<ListPage\b/);
+    for (const s of [page, src]) {
+      expect(s).not.toMatch(/<PageControls\b|<PageShell\b|<MoreFilters\b|data-pc-pin|pc-push|search-go/);
+    }
+  });
+
+  it('arama: ServicePicker, Enter → apply', () => {
+    expect(slot('search:')).toMatch(/<ServicePicker[\s\S]*placeholder="Filter services…"/);
+    expect(slot('search:')).toMatch(/onEnter=\{apply\}/);
+  });
+
+  it('ön süzgeçler (audit §5.1): sahip ekip → teknoloji → Errors only', () => {
+    const f = slot('filters:');
+    const order = ['All owner teams', "tn('services.f.tech')", 'Errors only'].map(n => at(f, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
-    const order2 = [
-      'placeholder="Min spans"', 'placeholder="Min P99 (ms)"', 'All clusters', 'All namespaces',
-      'Errors only', "tn('services.f.compare')",
-    ].map(n => at(more, n));
-    expect(order2).toEqual([...order2].sort((x, y) => x - y));
+    expect(f).not.toMatch(/All SRE teams|Min spans|services\.f\.compare/);
   });
 
-  // v0.10.2217 (operatör) — Services'te "Enter ↵" ipucu kalktı; Enter yine arar.
-  it('Search md (size="sm" yok), Enter ipucu YOK, sarmal data-pc-pin', () => {
-    expect(searchTag(seg)).not.toMatch(/size="sm"/);
-    expect(seg).toMatch(/<span className="search-go" data-pc-pin>\s*<Button variant="primary"(?:=>|[^>])*?>Search<\/Button>\s*<\/span>/);
-    expect(seg).not.toContain('<EnterHint');
+  it('Diğer filtreler: Min spans → Min P99 → SRE → cluster → namespace; iki sayı kutusunda Enter → apply', () => {
+    const m = slot('moreFilters:');
+    const order = ['placeholder="Min spans"', 'placeholder="Min P99 (ms)"', 'All SRE teams', 'All clusters', 'All namespaces'].map(n => at(m, n));
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect((m.match(/onKeyDown=\{e => \{ if \(e\.key === 'Enter'\) apply\(\); \}\}/g) ?? []).length).toBe(2);
+    expect(m).toMatch(/activeCount: \[uf\.minSpans, uf\.minP99, uf\.sreTeam, uf\.cluster, uf\.namespace\]/);
   });
 
-  it('Reset sağda (pc-push), sarmalın DIŞINDA', () => {
-    expect(seg).toMatch(/<Button variant="secondary" className="pc-push" onClick=\{reset\}>Reset<\/Button>/);
-    expect(seg.indexOf('>Reset</Button>')).toBeGreaterThan(seg.indexOf('</span>', at(seg, 'search-go')));
+  it('alan boyu tek (32 px): her NativeSelect size="sm", sayı kutuları FIELD_SM', () => {
+    const all = (src.match(/<NativeSelect\b/g) ?? []).length;
+    expect(all).toBe(4);
+    expect((src.match(/<NativeSelect size="sm"/g) ?? []).length).toBe(all);
+    expect((slot('moreFilters:').match(/<Input className=\{cn\(FIELD_SM, FIELD_SURFACE\)\}/g) ?? []).length).toBe(2);
   });
 
-  it('Enter iki sayı kutusunda da apply — ipucu dürüst', () => {
-    expect((more.match(/onKeyDown=\{e => \{ if \(e\.key === 'Enter'\) apply\(\); \}\}/g) ?? []).length).toBe(2);
-    expect(seg).toMatch(/onEnter=\{apply\}/);
+  it('kayıtlı görünüm compact (K9), Reset ikincil, Search tek ana düğme md ve ipucusuz (K1)', () => {
+    expect(slot('saved:')).toMatch(/<SavedViewsBar page="services" variant="compact" \/>/);
+    expect(slot('actions:')).toMatch(/<Button variant="secondary" onClick=\{reset\}>Reset<\/Button>/);
+    const pri = slot('primaryAction:');
+    expect(searchTag(pri)).not.toMatch(/size="sm"/);
+    expect(src).not.toContain('<EnterHint');
+    expect(src.match(/variant="primary"/g)?.length).toBe(1);
+  });
+
+  it('önceki-pencere kıyası görünüm yuvasında (K3)', () => {
+    expect(slot('viewOptions:')).toContain("tn('services.f.compare')");
   });
 });
 

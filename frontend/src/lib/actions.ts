@@ -95,8 +95,7 @@ const txt = (v: ParamValue): string => typeof v === 'string' ? v : '';
 // /databases/slow-queries "databases/slow-queries" yazarken bar
 // "slowqueries" okuyordu. Yeni bar mount'u ekleyen bu haritaya da
 // satır ekler (savedViewPage.test.ts mount listesiyle karşılaştırır).
-export function savedViewPage(pathname: string): string | null {
-  const MAP: Record<string, string> = {
+export const SAVED_VIEW_PAGE_BY_PATH: Readonly<Record<string, string>> = {
     '/traces': 'traces',
     '/logs': 'logs',
     '/explore': 'explore',
@@ -107,8 +106,10 @@ export function savedViewPage(pathname: string): string | null {
     '/messaging': 'messaging',
     '/problems': 'problems',
     '/anomalies': 'anomalies',
-  };
-  return MAP[pathname.replace(/\/+$/, '') || '/'] ?? null;
+    '/services': 'services', // liste şablonu FAZ 2 (K9): Services'te compact kayıtlı görünüm
+};
+export function savedViewPage(pathname: string): string | null {
+  return SAVED_VIEW_PAGE_BY_PATH[pathname.replace(/\/+$/, '') || '/'] ?? null;
 }
 
 export const ACTIONS: Action[] = [
@@ -200,7 +201,7 @@ export const ACTIONS: Action[] = [
       // — "kaydedildi" diyor, kayıt hiçbir yerde görünmüyordu.
       const page = savedViewPage(window.location.pathname);
       if (!page) {
-        throw new Error('This page has no saved-views bar — the view would be invisible. Open one of: Traces, Logs, Explore, Inbox, Endpoints, Databases, Slow queries, Messaging, Problems, Anomalies.');
+        throw new Error('This page has no saved-views bar — the view would be invisible. Open one of: Services, Traces, Logs, Explore, Inbox, Endpoints, Databases, Slow queries, Messaging, Problems, Anomalies.');
       }
       const queryString = window.location.search.replace(/^\?/, '');
       await api.createSavedView({ name: trimmed, page, queryString });
