@@ -16,6 +16,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Pager, countLabel, cursorProgress, derivedLastPage, type PagerCount } from './Pager';
 // v0.10.2317 — Türkçe metin pinleri: arayüz dili 'tr'.
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
@@ -120,16 +122,32 @@ describe('Pager — sayının ANLAMI (saf)', () => {
 });
 
 describe('Pager — offset kipi', () => {
-  it('Next SAĞDA ve şeritteki TEK vurgulu kontrol (Gutenberg)', () => {
+  it('Next SAĞDA (Gutenberg); K1 — şeritte dolu düğme YOK', () => {
     render(<Pager mode="offset" count="exact" total={500} page={1} pageSize={50}
       onPage={() => {}} lastReachablePage={9} />);
     const buttons = [...document.querySelectorAll('button')];
-    // Vurgu = birincil = `Button` atomunda SINIFSIZ (variantClass.primary '').
+    // Liste şablonu K1 (operatör onayı): sayfadaki tek dolu düğme sayfanın
+    // ana eylemi; Pager'ın her düğmesi ikincil (`Button` atomunda 'sec').
     const primaries = buttons.filter(b => !b.className.split(/\s+/).includes('sec'));
-    expect(primaries).toHaveLength(1);
-    expect(primaries[0].textContent).toContain('Next');
+    expect(primaries, 'Pager dolu (birincil) düğme çizdi — K1 ihlali').toHaveLength(0);
+    expect(btn('Next').className.split(/\s+/)).toContain('sec');
+    expect(btn('Last').className.split(/\s+/)).toContain('sec');
     // Sağda: Next'ten sonra yalnız "Last" gelebilir, Prev ondan ÖNCE.
     expect(buttons.indexOf(btn('← Prev'))).toBeLessThan(buttons.indexOf(btn('Next')));
+  });
+
+  it('K1 — Next devre dışı hâli aynı: son sayfada disabled', () => {
+    render(<Pager mode="offset" count="exact" total={500} page={9} pageSize={50}
+      onPage={() => {}} />);
+    expect((btn('Next') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('K1 pini — Pager.tsx kaynağında variant="primary" yok', () => {
+    // Kaynak-okuma pini: yorumlar soyulur ki gerekçe metni testi yanıltmasın.
+    const src = readFileSync(resolve(__dirname, 'Pager.tsx'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+    expect(src).not.toMatch(/variant\s*=\s*["'{]\s*['"]?primary/);
   });
 
   it('Enter commit eder, blur GERİ ALIR (Ö5)', () => {
@@ -283,11 +301,11 @@ describe('Pager — cursor kipi', () => {
     expect(document.body.textContent).not.toContain('Prev');
   });
 
-  it('daha fazla yükle birincil; biterken DÜRÜST son', () => {
+  it('daha fazla yükle ikincil (K1); biterken DÜRÜST son', () => {
     let calls = 0;
     render(<Pager mode="cursor" count="skip" hasMore onMore={() => { calls++; }} />);
     const more = document.querySelector('button')!;
-    expect(more.className.split(/\s+/)).not.toContain('sec');
+    expect(more.className.split(/\s+/)).toContain('sec');
     act(() => { more.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(calls).toBe(1);
 

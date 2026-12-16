@@ -44,8 +44,11 @@ import { t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2317 — şerit metn
 // ("Next ekranın dışında kalıyordu"); v0.9.1078'de OPERATÖR KARARIYLA
 // (2026-08-16, "yüzen şeritler güzel gelmiyor") yapışkanlık ve
 // `stickyBottom` prop'u tamamen söküldü — şerit listenin sonunda
-// oturur. Gutenberg diyagonali gereği "ileri" eylemi SAĞDA ve
-// şeritteki TEK vurgulu kontrol o — Prev/Last ikincil.
+// oturur. Gutenberg diyagonali gereği "ileri" eylemi SAĞDA.
+// Liste şablonu K1 (operatör onayı, docs/frontend/mockups/liste-sablonu.html):
+// şeridin HİÇBİR düğmesi dolu değil — Prev / Next / Last / Load more
+// ikincil; sayfadaki tek dolu düğme sayfanın ana eylemi. Pin:
+// Pager.contract.test.tsx "K1".
 //
 // ——— "Son sayfa" tek anlam ————————————————————————————————————
 //
@@ -209,7 +212,7 @@ function CursorPager(props: PagerCommon & CountDecl & CursorOnly & { cls: string
     <div className={cls} data-pager-mode="cursor" ref={ref} style={centered ? { justifyContent: 'center' } : undefined}>
       {hasMore ? (
         <>
-          <Button variant="primary" size="sm" onClick={onMore} loading={loading}>
+          <Button variant="secondary" size="sm" onClick={onMore} loading={loading}>
             {moreLabel ?? '↓ Load more'}
           </Button>
           {progress && <span style={{ color: 'var(--text2)' }}>{progress}</span>}
@@ -327,8 +330,9 @@ function OffsetPager({
         {extras && <span style={{ color: 'var(--text2)' }}>· {extras}</span>}
       </span>
 
-      {/* Gutenberg: ileri eylemi SAĞDA ve şeritteki TEK vurgulu kontrol. */}
-      <Button variant="primary" size="sm" onClick={() => onPage(page + 1)} disabled={atEnd}
+      {/* Gutenberg: ileri eylemi SAĞDA; K1 — ikincil (sayfanın tek dolu
+          düğmesi sayfanın ana eylemi). */}
+      <Button variant="secondary" size="sm" onClick={() => onPage(page + 1)} disabled={atEnd}
         title={reverse ? tl('pg.nextRevTip', lang) : undefined}>
         Next →
       </Button>
