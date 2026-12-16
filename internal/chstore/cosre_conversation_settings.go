@@ -324,6 +324,18 @@ func ValidCosreEvidence(v string) bool {
 	return v == CosreEvidenceOff || v == CosreEvidenceShadow || v == CosreEvidenceOn
 }
 
+// Araç dizisi örnekleri (docs/cosre/tool-sequence-examples-spec.md): kapalı küme.
+const (
+	CosreToolExamplesOff    = "off"
+	CosreToolExamplesShadow = "shadow"
+	CosreToolExamplesOn     = "on"
+)
+
+// ValidCosreToolExamples — SAF: kapalı küme.
+func ValidCosreToolExamples(v string) bool {
+	return v == CosreToolExamplesOff || v == CosreToolExamplesShadow || v == CosreToolExamplesOn
+}
+
 // CosreConversation — blob.
 type CosreConversation struct {
 	State         bool     `json:"state"`
@@ -462,6 +474,11 @@ type CosreConversation struct {
 	// shadow). shadow: cevap bayt aynı, yalnız verify kolonuna " neg=…".
 	// on: dayanaksız iddiada cevabın sonuna tek dipnot cümlesi.
 	NegativeClaim string `json:"negativeClaim"`
+	// ToolExamples — araç dizisi örnekleri (tool-sequence-examples-spec dilim 1):
+	// off | shadow | on; varsayılan off (alan yok, boş ya da bilinmeyen = off).
+	// shadow: getirim koşar, yalnız loop_stop künyesine ex/exsim/exfirst yazılır,
+	// istek baytı off ile aynı. on: dilim 2'ye kadar shadow gibi davranır.
+	ToolExamples string `json:"toolExamples"`
 	// VerificationRev — v0.10.2439: doğrulama kipinin yazıldığı varsayılan
 	// kuşağı. SaveCosreConversation her yazımda cosreVerifyRev yazar.
 	VerificationRev int `json:"verificationRev,omitempty"`
@@ -643,7 +660,8 @@ func DefaultCosreConversation() CosreConversation {
 		CodeOffer:        CosreCodeOfferOn,     // v0.10.2540 — kod inceleme teklifi varsayılan açık
 		DetailRoute:      CosreArgFillOn,       // ayrıntılı soru ön kademeden araç döngüsüne varsayılan açık
 		LoopFirstTraceFU: CosreArgFillOn,       // v0.10.2600 — trace takibi döngü-önce, varsayılan açık
-		NegativeClaim:    CosreNegClaimShadow}  // v0.10.2535 — dilim 4: önce yalnız kayıt (karar 3)
+		NegativeClaim:    CosreNegClaimShadow,  // v0.10.2535 — dilim 4: önce yalnız kayıt (karar 3)
+		ToolExamples:     CosreToolExamplesOff} // araç dizisi örnekleri — varsayılan kapalı (spec)
 }
 
 // ValidCosreVerification — SAF: kapalı küme.
@@ -721,6 +739,9 @@ func SetCosreConversation(c CosreConversation) {
 	if !ValidCosreNegClaim(c.NegativeClaim) {
 		c.NegativeClaim = CosreNegClaimShadow // v0.10.2535 — boş / geçersiz = varsayılan (shadow)
 	}
+	if !ValidCosreToolExamples(c.ToolExamples) {
+		c.ToolExamples = CosreToolExamplesOff // boş / geçersiz = varsayılan (off)
+	}
 	cosreConversationCur.Store(&c)
 }
 
@@ -766,6 +787,7 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 		DetailRoute   string    `json:"detailRoute"`            // yoksa / bilinmeyense varsayılan (on)
 		LoopFirstTrFU string    `json:"loopFirstTraceFollowUp"` // v0.10.2600 — yoksa / bilinmeyense varsayılan (on)
 		NegClaim      string    `json:"negativeClaim"`          // v0.10.2535 — yoksa / bilinmeyense varsayılan (shadow)
+		ToolExamples  string    `json:"toolExamples"`           // yoksa / bilinmeyense varsayılan (off)
 		VerifyRev     int       `json:"verificationRev"`
 		DefaultsRev   int       `json:"defaultsRev"`          // v0.10.2497 — yoksa 0 (eski kuşak)
 		TraceStyleRev int       `json:"traceExplainStyleRev"` // v0.10.2511 — yoksa 0 (eski kuşak)
@@ -879,6 +901,9 @@ func parseCosreConversation(raw []byte) (CosreConversation, bool) {
 	}
 	if ValidCosreNegClaim(in.NegClaim) {
 		out.NegativeClaim = in.NegClaim // v0.10.2535 — yok / geçersiz = varsayılan (shadow)
+	}
+	if ValidCosreToolExamples(in.ToolExamples) {
+		out.ToolExamples = in.ToolExamples // yok / geçersiz = varsayılan (off)
 	}
 	out.UpdatedBy = strings.TrimSpace(in.UpdatedBy)
 	out.UpdatedAt = in.UpdatedAt

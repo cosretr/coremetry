@@ -26,6 +26,7 @@ func TestSavedViewCreateRejection(t *testing.T) {
 		reject bool
 	}{
 		{chstore.ProblemVerdictPage, true},
+		{chstore.CosreToolExamplePage, true}, // araç dizisi örnekleri havuzu: yalnız gece işi + admin gizleme
 		{"traces", false},
 		{"logs", false},
 		{"problems", false},

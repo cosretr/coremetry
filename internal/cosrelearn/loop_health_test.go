@@ -58,7 +58,9 @@ func loopRatchetBases() []LoopShape {
 	mode := common
 	mode.SkillMode, mode.Skills, mode.SkillSel, mode.Misses = "server", "logs", "signal", "get_trace"
 	mode.Loads, mode.LoadRounds, mode.LoadErr, mode.Widen, mode.PeakTools, mode.PeakBytes, mode.DocBytes = 1, 1, 1, 1, 10, 1000, 100
-	return []LoopShape{mode}
+	ex := mode // araç dizisi örnekleri: getirim koşmuş taban (ex / exsim / exfirst yazılır)
+	ex.ExRan, ex.Ex, ex.ExSim, ex.ExFirst = true, 1, 40, "resolve_entity"
+	return []LoopShape{mode, ex}
 }
 
 // loopRatchetAlt — alanın İKİNCİ geçerli değeri (kapalı kümeden). Yeni bir
@@ -70,6 +72,7 @@ var loopRatchetAlt = map[string]any{
 	"SkillMode": "model", "SkillSel": "state", "Loads": 2, "LoadRounds": 2, "LoadErr": 2, "Widen": 2, "HintTools": 2,
 	"PeakTools": 20, "PeakBytes": 2000, "DocBytes": 300, "FastThinking": "1", "Fills": "service",
 	"ArgChecked": 6, "ArgBad": 2, "ArgBadTools": "query_logs+query_traces",
+	"ExRan": true, "Ex": 2, "ExSim": 60, "ExFirst": "find_traces",
 }
 
 // loopHealthUnread — RATCHET tabanı: künyede yazılıp panel özetine düşmeyen

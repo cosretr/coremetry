@@ -1812,6 +1812,9 @@ func main() {
 	cfgRefresh.Add("anomaly-sensitivity", func(ctx context.Context) error { srv.LoadAnomalySensitivity(ctx); return nil })
 	// v0.10.259 — kayıtlar tamam, tek döngü. v0.10.2349: srv'nin 10 okuyucusu da
 	// bu döngüde (eskiden ayrı 30 sn tikleri, her biri kendi FINAL okuması).
+	// CoSRE araç dizisi örnekleri dilim 1 — havuz (saved_views cosre_tool_example)
+	// bellekte; ayar off iken okunmaz, aksi halde 10 dk'da bir (chat_tool_examples.go).
+	cfgRefresh.Add("cosre-tool-examples", srv.RefreshToolExamplePool)
 	go cfgRefresh.Start(chstore.WithQueryTag(ctx, "worker:settings-refresh"))
 	srv.SetLdapGroupSync(ldapGroupSync) // v0.8.526 — LDAP group-sync admin surface + snapshot reads
 	// v0.8.444 — cmk_ servis token'ları: cache'i bağla (GenAI Studio →
@@ -1905,7 +1908,7 @@ func main() {
 		judgeLocal := func(jctx context.Context) bool {
 			return copilotSvc.ProfileLocalOnly(copilot.WithMeta(jctx, copilot.CallMeta{Surface: "cosre-selfeval"}))
 		}
-		go cosrelearn.StartQualityJob(ctx, store, lockImpl, time.Hour, cosrelearn.LocalOnlyJudge(judge, judgeLocal), copilotSvc.ActiveModel, srv.WriteEvalsetCandidates)
+		go cosrelearn.StartQualityJob(ctx, store, lockImpl, time.Hour, cosrelearn.LocalOnlyJudge(judge, judgeLocal), copilotSvc.ActiveModel, srv.AfterQualityDay) // aday vakalar + araç dizisi örnekleri havuzu
 	}
 	srv.SetMCPClient(mcpCliSvc)
 	// v0.10.1282 — AI SRE drain: YALNIZ sre rolünde (all dahil). srv.MCPDeps()

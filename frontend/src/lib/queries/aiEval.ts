@@ -26,6 +26,7 @@ export const aiEvalKeys = {
   run: (id: string) => [...EVAL_KEY, 'run', id] as const,
   compare: (base: string, head: string) => [...EVAL_KEY, 'compare', base, head] as const,
   candidates: () => [...EVAL_KEY, 'candidates'] as const,
+  toolExamples: () => [...EVAL_KEY, 'tool-examples'] as const,
 };
 
 /** v0.10.940 — koşu sürerken yoklama aralığı (ev tabanı 10 s). */
@@ -144,6 +145,24 @@ export function useAcceptEvalCandidate() {
   return useMutation({
     mutationFn: (id: string) => api.aiEvalsetAcceptCandidate(id),
     onSettled: () => qc.invalidateQueries({ queryKey: aiEvalKeys.candidates() }),
+  });
+}
+
+/** Araç dizisi örnekleri havuzu (dilim 1). Gecede bir değişir: yoklama yok, 60 s taze. */
+export function useToolExamples() {
+  return useQuery({
+    queryKey: aiEvalKeys.toolExamples(),
+    queryFn: ({ signal }) => api.aiToolExamples(signal),
+    staleTime: 60_000,
+  });
+}
+
+/** Havuz satırını gizle / geri aç; her sonuçta liste tazelenir. */
+export function useHideToolExample() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; hidden: boolean }) => api.aiToolExampleHide(v.id, v.hidden),
+    onSettled: () => qc.invalidateQueries({ queryKey: aiEvalKeys.toolExamples() }),
   });
 }
 

@@ -1487,6 +1487,14 @@ export const api = {
   // "Kabul" (admin, audit evalset.candidate.accept).
   aiEvalsetCandidates: (signal?: AbortSignal) =>
     get<import('./types').EvalsetCandidateList>(`/api/ai/evalset/candidates`, signal),
+  // Araç dizisi örnekleri dilim 1 — admin havuz listesi ve gizleme (Go api/cosre_tool_examples.go).
+  aiToolExamples: (signal?: AbortSignal) =>
+    get<import('./types').ToolExampleList>(`/api/ai/tool-examples`, signal),
+  aiToolExampleHide: (id: string, hidden: boolean) =>
+    request<{ example: import('./types').ToolExample }>(
+      `/api/ai/tool-examples/${encodeURIComponent(id)}/hide`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }), timeoutMs: 15_000,
+      }),
   aiEvalsetAcceptCandidate: (id: string) =>
     request<{ candidate: import('./types').EvalsetCandidate }>(
       `/api/ai/evalset/candidates/${encodeURIComponent(id)}/accept`, { method: 'POST', timeoutMs: 15_000 }),
@@ -1574,6 +1582,11 @@ export const api = {
   putCosreConversationSkillMode: (skillMode: 'off' | 'server' | 'model') =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skillMode }),
+    }),
+  // Araç dizisi örnekleri (off | shadow | on; varsayılan off).
+  putCosreConversationToolExamples: (toolExamples: 'off' | 'shadow' | 'on') =>
+    request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toolExamples }),
     }),
   putCosreConversationSwitch: (field: 'evidenceRules' | 'stuckHint' | 'storedResults' | 'parallelTools' | 'toolResultFence' | 'externalToolApproval' | 'errorSignalHint' | 'fastThinking' | 'followUps', on: boolean) =>
     request<import('./types').CosreConversationSettings>(`/api/ai/cosre-conversation`, {

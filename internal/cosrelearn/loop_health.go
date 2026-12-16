@@ -60,14 +60,15 @@ type LoopHealth struct {
 	Calls       []LoopHealthCount `json:"calls"`
 	// Cats — kapalı küme alanları: stop, overflow, tier, cue_fallback, stuck,
 	// skill_mode, sel, skills, misses, fills, fast_thinking, loop_first,
-	// arg_bad_tools (v0.10.2553; şema uyarısı alan araç → tur sayısı).
+	// arg_bad_tools (v0.10.2553; şema uyarısı alan araç → tur sayısı), ex ve
+	// exfirst (araç dizisi örnekleri gölgesi: bulunan örnek sayısı, ilk araç).
 	Cats map[string][]LoopHealthCount `json:"cats"`
 	// Sums — sayaç toplamları: free, struct_rounds, text_rounds,
 	// nocall_rounds, length_rounds, loads, load_rounds, load_err, widen,
 	// arg_checked, arg_bad (v0.10.2553; doğrulanan / şema uyarısı alan çağrı).
 	Sums map[string]int `json:"sums"`
 	// Sizes — boy ölçüleri: tools, schema_bytes, peak_tools, peak_bytes,
-	// doc_bytes.
+	// doc_bytes, exsim (örnek benzerliği, yüzde).
 	Sizes map[string]LoopHealthSize `json:"sizes"`
 	Daily []LoopHealthDay           `json:"daily"`
 }
@@ -162,6 +163,11 @@ func AggregateLoopHealth(recs []LoopStopRecord, clipAt int) LoopHealth {
 		inc("fast_thinking", l.FastThinking)
 		if l.LoopFirst {
 			inc("loop_first", "1")
+		}
+		if l.ExRan { // araç dizisi örnekleri (gölge): ex = bulunan örnek sayısı, exfirst = en iyi örneğin ilk aracı
+			inc("ex", strconv.Itoa(l.Ex))
+			inc("exfirst", l.ExFirst)
+			size("exsim", l.ExSim)
 		}
 		for k, v := range map[string]int{"free": l.Free, "struct_rounds": l.StructRounds, "text_rounds": l.TextRounds,
 			"nocall_rounds": l.NocallRounds, "length_rounds": l.LengthRounds, "loads": l.Loads,

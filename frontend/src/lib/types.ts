@@ -3863,6 +3863,39 @@ export interface EvalsetCandidateList {
   ttlDays: number;
 }
 
+/** Araç dizisi örneğinin adımı (Go cosrelearn.ToolExampleStep): araç adı + şablonlanmış argümanlar. */
+export interface ToolExampleStep {
+  tool: string;
+  args?: Record<string, string>;
+}
+
+/** Araç dizisi örneği (Go cosrelearn.ToolExample; saved_views page='cosre_tool_example'). */
+export interface ToolExample {
+  v: number;
+  id: string;
+  team: string;
+  questionTpl: string;
+  tokens: string[];
+  answerClass?: string;
+  skills?: string[];
+  steps: ToolExampleStep[];
+  model?: string;
+  catalogVer?: string;
+  /** Kaynak turun anı (unix ms). */
+  at: number;
+  builtAt: number;
+  hidden?: boolean;
+  fromEx?: boolean;
+  grounded?: boolean;
+}
+
+/** GET /api/ai/tool-examples (Go api toolExampleList). */
+export interface ToolExampleList {
+  mode: 'off' | 'shadow' | 'on';
+  poolMax: number;
+  examples: ToolExample[];
+}
+
 /** v0.10.2106 — evalset koşusunun sohbet yolu (ai_eval_runs.path). */
 export type EvalRunPath = 'v1' | 'v2';
 
@@ -9886,6 +9919,8 @@ export interface CosreConversationSettings {
   detailRoute?: 'off' | 'on';
   /** v0.10.2600 — trace takibi döngü-önce; alan yok = on. */
   loopFirstTraceFollowUp?: 'off' | 'on';
+  /** Araç dizisi örnekleri (docs/cosre/tool-sequence-examples-spec.md dilim 1); yok = off. shadow: yalnız loop_stop künyesi, istem aynı. */
+  toolExamples?: 'off' | 'shadow' | 'on';
   updatedBy?: string;
   updatedAt?: string;
 }

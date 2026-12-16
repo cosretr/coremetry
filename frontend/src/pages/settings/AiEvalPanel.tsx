@@ -36,6 +36,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/corem
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { Sparkline } from '@/components/Sparkline';
 import { AiEvalCandidates } from './AiEvalCandidates';
+import { AiToolExamples } from './AiToolExamples';
 import { useEvalsetCatalog, useEvalRuns, useEvalRun, useEvalCompare, useStartEvalRun, useCancelEvalRun } from '@/lib/queries';
 import type { AIToolset, EvalRunOptions, EvalEvidence, EvalThinking, EvalCaseResult, EvalCompare, EvalRunSummary, EvalSurfaceSummary, EvalsetConversation, EvalsetReal } from '@/lib/types';
 import { api } from '@/lib/api';
@@ -572,6 +573,9 @@ export function AiEvalPanel() {
       {/* v0.10.2111 (kalite döngüsü D6) — aday vakalar; tek eylem Kabul. Sonda:
           koşu tabloları sırası (ve kısayolları) değişmez. */}
       <AiEvalCandidates />
+
+      {/* Araç dizisi örnekleri dilim 1 — havuz (salt-okur) + satır gizleme. */}
+      <AiToolExamples />
 
       {/* R11 (D9, Q-IA9 kabul): ui/Drawer → coremetry Sheet, sağ kenar, sabit 680 px
           (sürükle-boyutla yok); bölümler SectionHead. Kapanış ?case='i siler. */}

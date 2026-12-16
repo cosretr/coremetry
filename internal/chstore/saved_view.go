@@ -70,6 +70,10 @@ var systemSavedViewPages = map[string]struct{}{
 	// CoSRE Faz E — ekip notları (hafıza); yalnız /api/ai/memory (editor+,
 	// denetimli) ve kök neden etiketi PUT'u yazar (cosre_memory.go).
 	CosreMemoryPage: {},
+	// CoSRE araç dizisi örnekleri (tool-sequence-examples-spec dilim 1) —
+	// havuz; yalnız gece kalite işinin havuz kancası ve POST
+	// /api/ai/tool-examples/{id}/hide (admin, denetimli) yazar.
+	CosreToolExamplePage: {},
 }
 
 // EvalsetCandidatePage — v0.10.2111: aday vaka satırlarının page değeri.

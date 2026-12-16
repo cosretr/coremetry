@@ -12,6 +12,7 @@ import type { CosreConversationSettings } from '@/lib/types';
 import { CosreLoopFirstControl } from './CosreLoopFirstControl';
 import { CosreLoopPromptControl } from './CosreLoopPromptControl';
 import { CosreSkillModeControl } from './CosreSkillModeControl';
+import { CosreToolExamplesControl } from './CosreToolExamplesControl';
 import { CosreToolTransportControl } from './CosreToolTransportControl';
 
 // v0.10.2324 (docs/cosre/conversation-audit.md §7 karar 5) — CoSRE konuşma
@@ -471,6 +472,7 @@ export function CosreConversationLine() {
         <CosreLoopFirstControl canEdit={canEdit} />
         <CosreLoopPromptControl canEdit={canEdit} />
         <CosreSkillModeControl canEdit={canEdit} />
+        <CosreToolExamplesControl canEdit={canEdit} />
         {LOOP_SWITCHES.map(s => (
           <CheckboxField
             key={s.field}

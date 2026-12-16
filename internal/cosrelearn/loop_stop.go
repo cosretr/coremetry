@@ -148,6 +148,16 @@ type LoopShape struct {
 	// (pod | service | env | window; api/chat_slots.go, cosre_conversation.argFill).
 	// Boşsa yazılmaz; fast_thinking'ten sonra `fills=…`.
 	Fills string
+	// Araç dizisi örnekleri (tool-sequence-examples-spec dilim 1; ayar
+	// cosre_conversation.toolExamples shadow | on): getirim koştuysa ExRan,
+	// Ex bulunan örnek sayısı (≤ 2), ExSim en iyi örneğin benzerliği (yüzde,
+	// 0–100), ExFirst en iyi örneğin ilk aracı. Getirim koşmadıysa (off,
+	// döngü-önce değil) hiçbiri yazılmaz — künye bayt aynı. Sıra: fills'ten
+	// sonra `ex=N` ve yalnız N > 0 iken `exsim=… exfirst=…`.
+	ExRan   bool
+	Ex      int
+	ExSim   int
+	ExFirst string
 }
 
 // loopFillsKnown — fills değerlerinin kapalı kümesi (yazım sırası).
@@ -167,6 +177,22 @@ func writeLoopFills(b *strings.Builder, raw string) {
 	}
 	if len(out) > 0 {
 		b.WriteString(" fills=" + strings.Join(out, "+"))
+	}
+}
+
+// writeLoopToolExamples — SAF: örnek getiriminin künyesi (bkz. LoopShape.ExRan).
+func writeLoopToolExamples(b *strings.Builder, l LoopShape) {
+	if !l.ExRan {
+		return
+	}
+	n := min(max(l.Ex, 0), 9)
+	b.WriteString(" ex=" + strconv.Itoa(n))
+	if n == 0 {
+		return
+	}
+	b.WriteString(" exsim=" + strconv.Itoa(min(max(l.ExSim, 0), 100)))
+	if loopToolName(l.ExFirst) {
+		b.WriteString(" exfirst=" + l.ExFirst)
 	}
 }
 
@@ -260,6 +286,7 @@ func LoopStopDetail(l LoopShape) string {
 		b.WriteString(" fast_thinking=" + l.FastThinking)
 	}
 	writeLoopFills(&b, l.Fills)
+	writeLoopToolExamples(&b, l)
 	skills := loopJoinKnown(l.Skills, func(s string) bool { return loopSkillsKnown[s] }, len(loopSkillsKnown))
 	mode := loopSkillModes[l.SkillMode]
 	if mode {
@@ -364,6 +391,14 @@ func ParseLoopStopDetail(d string) LoopShape {
 			l.ArgBad = n
 		case "arg_bad_tools":
 			l.ArgBadTools = v
+		case "ex":
+			l.ExRan, l.Ex = true, n
+		case "exsim":
+			l.ExSim = n
+		case "exfirst":
+			if loopToolName(v) {
+				l.ExFirst = v
+			}
 		case "fast_thinking":
 			if v == "1" || v == "0" {
 				l.FastThinking = v

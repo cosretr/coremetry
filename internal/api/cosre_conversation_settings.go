@@ -139,13 +139,14 @@ type cosreConversationPut struct {
 	DetailRoute          *string   `json:"detailRoute"`            // off | on — ayrıntılı soru ön kademeden döngüye (chat_detail_route.go)
 	LoopFirstTraceFU     *string   `json:"loopFirstTraceFollowUp"` // v0.10.2600 — off | on: trace takibi döngü-önce (chat_trace_followup_lf.go)
 	NegativeClaim        *string   `json:"negativeClaim"`          // v0.10.2535 — off | shadow | on — olumsuz iddia denetimi (chat_answer_negclaim.go)
+	ToolExamples         *string   `json:"toolExamples"`           // off | shadow | on — araç dizisi örnekleri (chat_tool_examples.go)
 }
 
 // mergeCosreConversationPut — SAF: istek + mevcut → yeni blob; yalnız
 // istekte gelen alanlar değişir, kapalı kümeli alanın bilinmeyen değeri hata.
 func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversationPut) (chstore.CosreConversation, error) {
-	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil && in.SkillMode == nil && in.FollowUps == nil && in.ArgFill == nil && in.ToolRetry == nil && in.DeadlineSummary == nil && in.LinkCheck == nil && in.NegativeClaim == nil && in.CodeOffer == nil && in.DetailRoute == nil && in.LoopFirstTraceFU == nil {
-		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt, fastThinking, skillMode, followUps, argFill, toolRetry, deadlineSummary, linkCheck, negativeClaim, codeOffer ya da detailRoute alanı zorunlu")
+	if in.State == nil && in.Style == nil && in.Verification == nil && in.BannedPhrases == nil && in.Interaction == nil && in.Evidence == nil && in.StatusLine == nil && in.TraceStyle == nil && in.Flow == nil && in.EvidenceRules == nil && in.ToolDesc == nil && in.StuckHint == nil && in.StoredResults == nil && in.ParallelTools == nil && in.ToolFence == nil && in.ExtApproval == nil && in.ExtReadOnly == nil && in.ErrorSignalHint == nil && in.ErrorSignalThreshold == nil && in.ToolTransport == nil && in.LoopFirst == nil && in.LoopFirstTeams == nil && in.LoopPrompt == nil && in.FastThinking == nil && in.SkillMode == nil && in.FollowUps == nil && in.ArgFill == nil && in.ToolRetry == nil && in.DeadlineSummary == nil && in.LinkCheck == nil && in.NegativeClaim == nil && in.CodeOffer == nil && in.DetailRoute == nil && in.LoopFirstTraceFU == nil && in.ToolExamples == nil {
+		return cur, fmt.Errorf("state, style, verification, bannedPhrases, interaction, evidence, statusLine, traceExplainStyle, flow, evidenceRules, toolDescriptions, stuckHint, storedResults, parallelTools, toolResultFence, externalToolApproval, externalReadOnlyTools, errorSignalHint, errorSignalThreshold, toolTransport, loopFirst, loopFirstTeams, loopPrompt, fastThinking, skillMode, followUps, argFill, toolRetry, deadlineSummary, linkCheck, negativeClaim, codeOffer, detailRoute ya da toolExamples alanı zorunlu")
 	}
 	out := cur
 	if in.State != nil {
@@ -319,6 +320,12 @@ func mergeCosreConversationPut(cur chstore.CosreConversation, in cosreConversati
 		}
 		out.NegativeClaim = *in.NegativeClaim
 	}
+	if in.ToolExamples != nil {
+		if !chstore.ValidCosreToolExamples(*in.ToolExamples) {
+			return cur, fmt.Errorf("toolExamples: off | shadow | on")
+		}
+		out.ToolExamples = *in.ToolExamples
+	}
 	return out, nil
 }
 
@@ -407,6 +414,10 @@ func (s *Server) putCosreConversation(w http.ResponseWriter, r *http.Request) {
 	if prev.NegativeClaim != saved.NegativeClaim { // v0.10.2535 — ayrı audit satırı (ortak satır değişmez)
 		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
 			fmt.Sprintf(`{"before":{"negativeClaim":%q},"after":{"negativeClaim":%q}}`, prev.NegativeClaim, saved.NegativeClaim))
+	}
+	if prev.ToolExamples != saved.ToolExamples { // araç dizisi örnekleri — ayrı audit satırı (ortak satır değişmez)
+		s.audit(r, "settings.cosre_conversation.update", "settings", chstore.CosreConversationKey,
+			fmt.Sprintf(`{"before":{"toolExamples":%q},"after":{"toolExamples":%q}}`, prev.ToolExamples, saved.ToolExamples))
 	}
 	writeJSON(w, saved)
 }
