@@ -98,8 +98,10 @@ func TestNoBareOpMVGateLiteral(t *testing.T) {
 		t.Error("spanmetric.go'da çıplak `step < 300` var — opMVMinStepSec kullanılmalı " +
 			"(v0.9.705: aynı literalin ÜÇ kopyası vardı)")
 	}
-	if got := strings.Count(src, "step < opMVMinStepSec"); got != 3 {
-		t.Errorf("opMVMinStepSec kapısı %d yerde, beklenen 3 — kapı sayısı değiştiyse "+
+	// FAZ 1 — tekil servis/operasyon MV yollarının iki kopyası mvSpanMetricStep'te
+	// birleşti (iki aşamalı ilk-N de onu kullanır); batch op-MV kopyası ayrı: 2.
+	if got := strings.Count(src, "step < opMVMinStepSec"); got != 2 {
+		t.Errorf("opMVMinStepSec kapısı %d yerde, beklenen 2 — kapı sayısı değiştiyse "+
 			"bu pin bilinçli güncellenmeli", got)
 	}
 }

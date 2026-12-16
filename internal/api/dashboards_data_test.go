@@ -140,13 +140,18 @@ func TestDashboardBundle_ConvergesWithSingleEndpoints(t *testing.T) {
 	}
 	// v0.10.147 — top-N YALNIZ kuyruk ön-toplamıyla: tail'siz kırpma
 	// foldTopN'in others çizgisini sessizce küçültürdü (146 incelemesi).
-	if !regexp.MustCompile(`s\.store\.QuerySpanMetricTopNTail\(`).MatchString(src) {
-		t.Errorf("bundle spanMetric slot must use QuerySpanMetricTopNTail (top-N WITH tail pre-aggregates)")
+	// FAZ 1 — QuerySpanMetricTopNResult: ayar kapalıyken TopNTail'in aynısı
+	// (tail'li), açıkken iki aşama + doğru Diğer (zarf alanları slot'a).
+	if !regexp.MustCompile(`s\.store\.QuerySpanMetricTopNResult\(`).MatchString(src) {
+		t.Errorf("bundle spanMetric slot must use QuerySpanMetricTopNResult (top-N WITH tail / exact others)")
+	}
+	if !regexp.MustCompile(`slot\.topNExactFields = topNExactEnvelope\(res\)`).MatchString(src) {
+		t.Errorf("bundle must forward the exact top-N envelope (others, belowMinCalls) into the slot")
 	}
 	if regexp.MustCompile(`s\.store\.QuerySpanMetric\(|s\.store\.QuerySpanMetricTopN\(`).MatchString(src) {
 		t.Errorf("bundle must not call the untrimmed QuerySpanMetric or the tail-less QuerySpanMetricTopN")
 	}
-	if !regexp.MustCompile(`slot\.Tail = tail`).MatchString(src) {
+	if !regexp.MustCompile(`slot\.Tail = res\.Tail`).MatchString(src) {
 		t.Errorf("bundle must forward the tail pre-aggregate into the slot")
 	}
 	if !regexp.MustCompile(`s\.cachedJSON\(`).MatchString(src) {

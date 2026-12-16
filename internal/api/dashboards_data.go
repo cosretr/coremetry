@@ -150,6 +150,9 @@ type bundleSlot struct {
 	// orada kırpılan kuyruk Tail ile "others" çizgisine katlanıyor, yani
 	// "truncated" sözcüğü yanlış bir şey söylerdi.
 	Meta *metricMeta `json:"meta,omitempty"`
+	// FAZ 1 (span_metric.go) — tekil uçla aynı ilk-N/Diğer alanları; yalnız
+	// spanMetric slot'unda ve ayar açıkken dolar.
+	topNExactFields
 }
 
 // dashPanelKey — SAF: panel isteğinin cache anahtarı. Regresyon testi
@@ -283,6 +286,10 @@ func (s *Server) dashboardsData(w http.ResponseWriter, r *http.Request) {
 			if req.Type == "metric" || req.Type == "promql" {
 				tag = metricTag
 			}
+			if req.Type == "spanMetric" {
+				// FAZ 1 — ilk-N ayarı yanıtı değiştirir (kapalıyken boş: anahtar eski).
+				tag = chstore.SpanMetricTopNKeyTag(chstore.CurrentSpanMetricTopN())
+			}
 			req.Enc = body.Enc
 			if req.Enc != "" {
 				tag += "|enc=" + req.Enc // kodlama önbellek anahtarında (#2)
@@ -397,7 +404,14 @@ func (s *Server) bundleSlot(ctx context.Context, metricSrc metricSource, req bun
 		// v0.10.147 — top-N (chstore.DashboardTopN) + kuyruk ön-toplamı: panel 8 +
 		// "others" çizer; tail sayesinde others çizgisi ve notu TAM seriyle
 		// katlamaya eşit (v0.10.146'da tail'siz top-N bu yüzden reddedilmişti).
-		series, tail, total, capped, err := s.store.QuerySpanMetricTopNTail(ctx, chstore.SpanMetricFilter{
+		// FAZ 1 — ayar açıkken iki aşama: panelin çizdiği 8 seri sunucuda
+		// seçilen metriğe göre seçilir, Diğer doğru gelir (FE yeniden
+		// katlamaz; chstore.DashboardExactTopN gerekçesi).
+		n := chstore.DashboardTopN
+		if chstore.CurrentSpanMetricTopN().Exact {
+			n = chstore.DashboardExactTopN
+		}
+		res, err := s.store.QuerySpanMetricTopNResult(ctx, chstore.SpanMetricFilter{
 			Filters:     filters,
 			Aggregation: req.Agg,
 			Field:       req.Field,
@@ -405,16 +419,17 @@ func (s *Server) bundleSlot(ctx context.Context, metricSrc metricSource, req bun
 			From:        from,
 			To:          to,
 			StepSeconds: req.Step,
-		}, chstore.DashboardTopN)
+		}, n)
 		if err != nil {
 			return nil, err
 		}
-		slot.Series = series
-		slot.RowsCapped = capped
-		if total > len(series) {
-			slot.TotalSeries = total
-			slot.Tail = tail
+		slot.Series = res.Series
+		slot.RowsCapped = res.Capped
+		if res.Total > len(res.Series) {
+			slot.TotalSeries = res.Total
+			slot.Tail = res.Tail
 		}
+		slot.topNExactFields = topNExactEnvelope(res)
 	default:
 		return nil, fmt.Errorf("unknown panel type %q", req.Type)
 	}

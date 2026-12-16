@@ -41,7 +41,7 @@ export const OTHERS_KEY = 'others';
 export const DEFAULT_MAX_SERIES = 8;
 
 // Oran birimleri: toplanamaz, ortalanır. Liste v1'den birebir.
-function isMeanUnit(unit: string | undefined): boolean {
+export function isMeanUnit(unit: string | undefined): boolean {
   const u = (unit || '').trim().toLowerCase();
   return u === '%' || u === 'ms' || u === 's';
 }
@@ -53,12 +53,53 @@ function isMeanUnit(unit: string | undefined): boolean {
 // katlamaya eşit (sunucu kırpmasından bağımsız). Sunucu birim BİLMEZ,
 // birim kuralı yalnız burada (v0.9.946 tek-çekirdek ilkesi korunur).
 // Tail yok/boşsa davranış bayt-bayt eski.
+// Sorgu güvenilirliği FAZ 1 — `serverOthers`: sunucu ilk-N'i SEÇİLEN metriğe
+// göre seçti ve Diğer'i aynı agregatla DOĞRU hesapladı (yüzdelikte Diğer'in
+// kendi span'lerinin yüzdeliği). O yolda: yeniden ALAN sıralaması yok (sunucu
+// sırası korunur), Diğer çizgisi sunucunun noktaları. FE'de hâlâ n'den fazla
+// seri varsa toplanabilir birimde fazlası Diğer'e TAM eklenir; oran biriminde
+// (%, ms, s) birleştirme doğru yapılamaz → Diğer çizgisi ÇİZİLMEZ (uydurma
+// yok; neden exactOthersBlocked ile nota yazılır).
+export interface ServerOthers {
+  points?: SpanMetricSeries['points'];
+}
+
+/** FE'nin Diğer'i doğru kuramadığı durum: n'den fazla seri + oran birimi. */
+export function exactOthersBlocked(seriesLen: number, unit: string | undefined, n = DEFAULT_MAX_SERIES): boolean {
+  return seriesLen > n && isMeanUnit(unit);
+}
+
+function exactFold(series: SpanMetricSeries[], unit: string | undefined, n: number, server: ServerOthers): SpanMetricSeries[] {
+  const pts = server.points ?? [];
+  const keep = series.slice(0, n);
+  const extra = series.slice(n);
+  if (extra.length > 0 && isMeanUnit(unit)) return keep;
+  if (extra.length === 0 && pts.length === 0) return series;
+  const sumByTime = new Map<number, number>();
+  for (const p of pts) sumByTime.set(p.time, (sumByTime.get(p.time) ?? 0) + p.value);
+  for (const s of extra) {
+    for (const p of s.points) {
+      if (p.value == null || !Number.isFinite(p.value)) continue;
+      sumByTime.set(p.time, (sumByTime.get(p.time) ?? 0) + p.value);
+    }
+  }
+  const others: SpanMetricSeries = {
+    ...(extra[0] ?? series[0] ?? {}),
+    groupKey: [OTHERS_KEY],
+    fullKey: undefined,
+    points: [...sumByTime.entries()].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value })),
+  };
+  return [...keep, others];
+}
+
 export function foldTopN(
   series: SpanMetricSeries[],
   unit: string | undefined,
   n = DEFAULT_MAX_SERIES,
   serverTail?: readonly TailPoint[],
+  serverOthers?: ServerOthers,
 ): SpanMetricSeries[] {
+  if (serverOthers) return exactFold(series, unit, n, serverOthers);
   const hasServerTail = !!serverTail && serverTail.length > 0;
   if (series.length <= n && !hasServerTail) return series;
   const mean = isMeanUnit(unit);

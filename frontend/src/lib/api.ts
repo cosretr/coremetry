@@ -3405,7 +3405,7 @@ export const api = {
     // SEBEBİYLE, dashboard panelinde SESSİZCE boş görünmesi olurdu.
     // v0.10.186 — sütunsal nokta kodlaması burada açılır (lib/seriesCompact.ts);
     // tüketiciler {time,value} görmeye devam eder; gövde enc:'col' opt-in.
-    request<Record<string, { series?: SpanMetricSeries[] | null; totalSeries?: number; tail?: TailPoint[]; rowsCapped?: boolean; note?: string; meta?: import('./types').MetricResultMeta; error?: string; enc?: string; cols?: CompactSeries[] }>>(
+    request<Record<string, import('./types').SpanMetricExactFields & { series?: SpanMetricSeries[] | null; totalSeries?: number; tail?: TailPoint[]; rowsCapped?: boolean; note?: string; meta?: import('./types').MetricResultMeta; error?: string; enc?: string; cols?: CompactSeries[] }>>(
       // v0.9.1151 — deneme modu POST'ta da geçerli. İşaret SORGU
       // DİZESİNDE taşınıyor, gövdede değil: aynı merkezî yardımcı hem GET
       // hem POST uçlarını damgalıyor ve sunucu tarafında tek bir
@@ -4469,6 +4469,15 @@ export const api = {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ maxSec }),
     }),
+  // Sorgu güvenilirliği FAZ 1 — iki aşamalı span-metric ilk-N anahtarı + en az
+  // çağrı eşiği (GET tüm roller, PUT admin; audit settings.update).
+  getSpanMetricTopN: (signal?: AbortSignal) =>
+    get<import('./types').SpanMetricTopNSettings>('/api/settings/span-metric-topn', signal),
+  putSpanMetricTopN: (exact: boolean, minCalls: number) =>
+    request<import('./types').SpanMetricTopNSettings>('/api/settings/span-metric-topn', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ exact, minCalls }),
+    }),
   getTraceRootDef: (signal?: AbortSignal) =>
     get<import('./types').TraceRootDefSettings>('/api/settings/trace-root-def', signal),
   putTraceRootDef: (def: import('./types').TraceRootDef) =>
@@ -4890,6 +4899,10 @@ export interface SpanMetricParams {
   // purely additive. Omitted → byte-identical query string + cache key to the
   // pre-group call (qs() drops undefined), so existing callers are untouched.
   filterGroup?: string; // JSON-encoded FilterGroup
+  // top — FAZ 1: sunucunun döndüreceği ilk-N (1..50; yoksa 50). Dashboard
+  // paneli 8 ister: iki aşamalı yolda seriler + Diğer sunucuda doğru seçilir,
+  // FE yeniden katlamaz (yüzdelik Diğer grup değerlerinden ortalanamaz).
+  top?: number;
 }
 
 // Aggregation grouping dimensions accepted by /api/traces/aggregate.

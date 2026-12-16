@@ -6133,4 +6133,11 @@ export const TR: Record<string, string> = {
   'svcprops.host': "Host",
   'svcprops.os': "İşletim sistemi",
   'svcprops.process': "Süreç",
+  // Sorgu güvenilirliği FAZ 1 — iki aşamalı ilk-N notu (dashboard span paneli).
+  'dash.topn.note': "İlk {shown} · {rankBy} sırasıyla · {others} grup Diğer'de",
+  'dash.topn.below': "{n} grup {min} çağrı eşiğinin altında",
+  'dash.topn.belowOther': "{n} grup en az {min} çağrı eşiğinin altında, Diğer'de",
+  'dash.topn.reason.no_rows': "Diğer hesaplanamadı: satır dönmedi",
+  'dash.topn.reason.percentile_no_rows': "Diğer yüzdeliği hesaplanamadı: satır dönmedi",
+  'dash.topn.reason.client_mean': "Diğer gösterilmiyor: oran ve yüzdelik grup değerlerinden birleştirilemez",
 };

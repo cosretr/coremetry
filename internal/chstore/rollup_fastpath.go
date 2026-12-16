@@ -122,6 +122,44 @@ func pickNarrowRollupTier(stepSec int, from time.Time, now time.Time) (rollupTie
 // qs Array(Float64) [ns]). Agg eşlemesi Go'da (rollupAggValue) —
 // SQL, agg listesinden bağımsız kalır.
 func narrowRollupSQL(table string, stepSec int, q narrowRollupQuery, needQuantiles bool, from, to time.Time, winK int) (string, []any) {
+	return narrowRollupSQLSel(table, stepSec, q, needQuantiles, from, to, winK, nil)
+}
+
+// narrowConjunctWhere — dar rollup koşulları (col = ? / col IN (?, …));
+// okuma SQL'i ve FAZ 1 sıralama kaynağı aynı metni kullanır.
+func narrowConjunctWhere(q narrowRollupQuery) ([]string, []any) {
+	var where []string
+	var args []any
+	for _, c := range q.conjuncts {
+		if len(c.values) == 1 {
+			where = append(where, c.col+" = ?")
+			args = append(args, c.values[0])
+			continue
+		}
+		ph := strings.TrimSuffix(strings.Repeat("?, ", len(c.values)), ", ")
+		where = append(where, c.col+" IN ("+ph+")")
+		for _, v := range c.values {
+			args = append(args, v)
+		}
+	}
+	return where, args
+}
+
+// narrowGroupKey — dar rollup grup anahtarı ifadesi (boş → sabit boş dizi).
+func narrowGroupKey(q narrowRollupQuery) string {
+	if len(q.groupCols) == 0 {
+		return "[]::Array(String)"
+	}
+	parts := make([]string, len(q.groupCols))
+	for i, col := range q.groupCols {
+		parts[i] = "toString(" + col + ")"
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
+}
+
+// narrowRollupSQLSel — FAZ 1: sel != nil iken gk ilk-K + "Diğer"e indirgenir
+// ve LIMIT sel'den gelir; nil iken metin narrowRollupSQL ile aynı.
+func narrowRollupSQLSel(table string, stepSec int, q narrowRollupQuery, needQuantiles bool, from, to time.Time, winK int, sel *groupSel) (string, []any) {
 	// v0.9.727 — kayan pencere: ham yolun (QuerySpanMetricMulti) arrayJoin
 	// deseninin rollup karşılığı. Her rollup satırı k ardışık çıktı
 	// bucket'ına katkı verir; quantilesTDigestMerge pencerenin TÜM
@@ -137,35 +175,20 @@ func narrowRollupSQL(table string, stepSec int, q narrowRollupQuery, needQuantil
 			"ARRAY JOIN arrayMap(x -> toUInt64(x * %d) * 1000000000, range(%d)) AS _shift",
 			stepSec, winK)
 	}
+	// FAZ 1 — gk (ve sel varsa ilk-K anahtarları) SELECT'te WHERE'den önce:
+	// bağ argümanları da önce gelir.
+	gk, args := sel.gkExpr(narrowGroupKey(q), nil)
 	where := []string{"ts >= ?", "ts <= ?"}
-	args := []any{scanFrom, to}
+	args = append(args, scanFrom, to)
 	if winK > 0 {
 		stepNs := int64(stepSec) * 1e9
 		where = append(where,
 			fmt.Sprintf("bucket >= %d", from.UnixNano()/stepNs*stepNs),
 			fmt.Sprintf("bucket <= %d", to.UnixNano()))
 	}
-	for _, c := range q.conjuncts {
-		if len(c.values) == 1 {
-			where = append(where, c.col+" = ?")
-			args = append(args, c.values[0])
-			continue
-		}
-		ph := strings.TrimSuffix(strings.Repeat("?, ", len(c.values)), ", ")
-		where = append(where, c.col+" IN ("+ph+")")
-		for _, v := range c.values {
-			args = append(args, v)
-		}
-	}
-
-	gk := "[]::Array(String)"
-	if len(q.groupCols) > 0 {
-		parts := make([]string, len(q.groupCols))
-		for i, col := range q.groupCols {
-			parts[i] = "toString(" + col + ")"
-		}
-		gk = "[" + strings.Join(parts, ", ") + "]"
-	}
+	cw, cargs := narrowConjunctWhere(q)
+	where = append(where, cw...)
+	args = append(args, cargs...)
 
 	qs := "CAST([], 'Array(Float64)') AS qs"
 	if needQuantiles {
@@ -185,9 +208,9 @@ func narrowRollupSQL(table string, stepSec int, q narrowRollupQuery, needQuantil
 		WHERE %s
 		GROUP BY bucket, gk
 		ORDER BY gk, bucket
-		LIMIT 50000
+		LIMIT %d
 		SETTINGS max_execution_time = 15`,
-		bucketExpr, gk, qs, table, arrayJoin, strings.Join(where, " AND "))
+		bucketExpr, gk, qs, table, arrayJoin, strings.Join(where, " AND "), sel.rowLimit())
 	return sql, args
 }
 
@@ -285,16 +308,24 @@ func (s *Store) rollupEarliestTS(ctx context.Context, table string) (time.Time, 
 // denemesi. ok=false → çağıran ham yola OLDUĞU GİBİ devam eder (MV
 // fast-path'lerle aynı sözleşme; hata sayfayı asla boşaltmaz).
 func (s *Store) tryNarrowRollupFastPathMulti(ctx context.Context, f SpanMetricBatchFilter, effWinSec, winK int) (map[string][]SpanMetricSeries, bool) {
+	out, _, ok := s.tryNarrowRollupFastPathMultiSel(ctx, f, effWinSec, winK, nil)
+	return out, ok
+}
+
+// narrowRollupPlan — dar rollup'a gidilebilir mi (uygunluk + kademe + tablo
+// varlığı + kapsama)? tryNarrowRollupFastPathMulti'den FAZ 1'de çıkarıldı:
+// iki aşamalı ilk-N'in sıralama sorgusu AYNI kademeye gitsin.
+func (s *Store) narrowRollupPlan(ctx context.Context, f SpanMetricBatchFilter, effWinSec, winK int) (rollupTier, narrowRollupQuery, bool) {
 	q, ok := narrowRollupEligible(f)
 	if !ok {
-		return nil, false
+		return rollupTier{}, q, false
 	}
 	tier, ok := pickNarrowRollupTier(f.StepSeconds, f.From, time.Now())
 	if !ok {
-		return nil, false
+		return rollupTier{}, q, false
 	}
 	if exists, err := s.rollupTableExists(ctx, tier.table); err != nil || !exists {
-		return nil, false
+		return rollupTier{}, q, false
 	}
 	earliest, has := s.rollupEarliestTS(ctx, tier.table)
 	// Pencere açıkken kapsama GENİŞLETİLMİŞ taramaya göre denetlenir:
@@ -305,14 +336,24 @@ func (s *Store) tryNarrowRollupFastPathMulti(ctx context.Context, f SpanMetricBa
 		coverFrom = coverFrom.Add(-time.Duration(effWinSec) * time.Second)
 	}
 	if !has || earliest.After(coverFrom) {
-		return nil, false
+		return rollupTier{}, q, false
+	}
+	return tier, q, true
+}
+
+// tryNarrowRollupFastPathMultiSel — FAZ 1: sel'li hâl; cevabı veren kademe
+// tablosunu da döner (sıralama sorgusu aynı tabloya gider).
+func (s *Store) tryNarrowRollupFastPathMultiSel(ctx context.Context, f SpanMetricBatchFilter, effWinSec, winK int, sel *groupSel) (map[string][]SpanMetricSeries, string, bool) {
+	tier, q, ok := s.narrowRollupPlan(ctx, f, effWinSec, winK)
+	if !ok {
+		return nil, "", false
 	}
 
-	sql, args := narrowRollupSQL(tier.table, f.StepSeconds, q, needsQuantiles(f.Aggs), f.From, f.To, winK)
+	sql, args := narrowRollupSQLSel(tier.table, f.StepSeconds, q, needsQuantiles(f.Aggs), f.From, f.To, winK, sel)
 	rows, err := s.conn.Query(ctx, sql, args...)
 	if err != nil {
 		log.Printf("[rollup] narrow fast-path %s düştü, ham yol: %v", tier.table, err)
-		return nil, false
+		return nil, "", false
 	}
 	defer rows.Close()
 
@@ -330,9 +371,10 @@ func (s *Store) tryNarrowRollupFastPathMulti(ctx context.Context, f SpanMetricBa
 		var qsArr []float64
 		if err := rows.Scan(&bucket, &gk, &calls, &errs, &durNs, &qsArr); err != nil {
 			log.Printf("[rollup] narrow fast-path scan düştü, ham yol: %v", err)
-			return nil, false
+			return nil, "", false
 		}
-		key := strings.Join(gk, "|")
+		sel.countRow()
+		key := seriesMapKey(gk)
 		for i, a := range f.Aggs {
 			ser, ok := accs[i].seriesMap[key]
 			if !ok {
@@ -352,7 +394,7 @@ func (s *Store) tryNarrowRollupFastPathMulti(ctx context.Context, f SpanMetricBa
 	}
 	if err := rows.Err(); err != nil {
 		log.Printf("[rollup] narrow fast-path rows düştü, ham yol: %v", err)
-		return nil, false
+		return nil, "", false
 	}
 
 	out := make(map[string][]SpanMetricSeries, len(f.Aggs))
@@ -368,5 +410,5 @@ func (s *Store) tryNarrowRollupFastPathMulti(ctx context.Context, f SpanMetricBa
 		}
 		out[a.Name] = list
 	}
-	return out, true
+	return out, tier.table, true
 }

@@ -106,18 +106,27 @@ func topNWithTail(all []SpanMetricSeries, n int) (kept []SpanMetricSeries, tail 
 // garanti eder, gövde payı ~%10. Eşdeğerlik testi bu sabitten türer.
 const DashboardTopN = 16
 
+// DashboardExactTopN — FAZ 1 iki aşamalı yolda dashboard tavanı: ilk-N seçilen
+// metriğe göre SUNUCUDA seçilir ve Diğer serisi doğru gelir; FE bu serileri
+// yeniden katlamaz (foldTopN serverOthers), yani 2× pay gerekmez. FE
+// DEFAULT_MAX_SERIES (8) ile aynı: FE fazladan seri katlasaydı yüzdelik
+// Diğer'i grup değerlerinden ortalamak zorunda kalırdı.
+const DashboardExactTopN = 8
+
 // QuerySpanMetricTopNTail — QuerySpanMetricTopN'in n-parametreli, kuyruk
 // ön-toplamlı hali. Tekil /api/spans/metric spanMetricTopN (50, Explore
 // TOP_N_MAX ile aynı) ister; dashboard bundle'ı DashboardTopN ile çağırır.
+//
+// Sorgu güvenilirliği FAZ 1 — QuerySpanMetricTopNResult'ın ince sarmalı.
+// Ayar açık + gruplu sorguda iki aşama (spanmetric_topn.go): ilk-N seçilen
+// metriğe göre, alfabetik kesme yok; Diğer'in doğru serisi (Others) yalnız
+// Result'ta, tail o yolda nil. Ayar kapalıyken bugünkü yol bayt bayt
+// (v0.9.458: satır tavanı TRIM'den ÖNCE ölçülür; totalSeries top-N
+// kırpmasını, capped LIMIT'in alfabetik kestiğini anlatır).
 func (s *Store) QuerySpanMetricTopNTail(ctx context.Context, f SpanMetricFilter, n int) (series []SpanMetricSeries, tail []TailPoint, total int, capped bool, err error) {
-	all, err := s.QuerySpanMetric(ctx, f)
+	r, err := s.QuerySpanMetricTopNResult(ctx, f, n)
 	if err != nil {
 		return nil, nil, 0, false, err
 	}
-	// v0.9.458 (dürüstlük A1) — satır tavanı TRIM'den ÖNCE ölçülür:
-	// totalSeries top-N kırpmasını anlatır, capped ise LIMIT'in alfabetik
-	// kestiğini — ikisi ayrı yalanlardır.
-	capped = SeriesRowsCapped(all)
-	kept, tail, total, _ := topNWithTail(all, n)
-	return kept, tail, total, capped, nil
+	return r.Series, r.Tail, r.Total, r.Capped, nil
 }

@@ -36,6 +36,9 @@
 //
 // Doubling always terminates: once N exceeds `to`, both floor to bin 0.
 
+import { tf, type Lang } from '@/lib/i18n';
+import type { SpanMetricExactFields } from '@/lib/types';
+
 /** Aggregations whose per-bucket value is a COUNT-like total (additive). */
 const ADDITIVE_AGGS = new Set(['count', 'errors', 'sum']);
 
@@ -155,4 +158,70 @@ export function topNRowFilters(
     out.push({ k: keys[i], op: '=', v: [groupKey[i]] });
   }
   return out;
+}
+
+/**
+ * exactTopNNote — sorgu güvenilirliği FAZ 1: iki aşamalı yolun dürüstlük
+ * satırı (DashChart notu). Kırpma yoksa null. Ölçüt (rankBy), Diğer'deki grup
+ * sayısı, en az çağrı eşiği altında kalan grup sayısı ve Diğer çizilemiyorsa
+ * NEDENİ tek satırda — "alan bazlı katlandı" notunun iki aşamalı karşılığı.
+ * `clientBlocked`: FE'de n'den fazla seri + oran birimi (exactOthersBlocked).
+ */
+export function exactTopNNote(
+  f: SpanMetricExactFields,
+  shown: number,
+  clientBlocked: boolean,
+  lang: Lang,
+): string | null {
+  if (!f.exact || !f.othersGroups || f.othersGroups <= 0) return null;
+  const parts = [tf('dash.topn.note', lang, { shown, rankBy: f.rankBy ?? 'count', others: f.othersGroups })];
+  if (f.belowMinCalls && f.belowMinCalls > 0) {
+    parts.push(tf('dash.topn.below', lang, { n: f.belowMinCalls, min: f.minCalls ?? 0 }));
+  }
+  const reason = clientBlocked ? 'client_mean' : f.othersReason;
+  if (reason) parts.push(tf(`dash.topn.reason.${reason}`, lang));
+  return parts.join(' · ');
+}
+
+/**
+ * belowMinCallsNote — F1: en az çağrı eşiğinin altında kalıp Diğer'e katlanan
+ * grupların açık notu. Sunucu eşiği grup sayısından BAĞIMSIZ uygular; hiçbir
+ * grup eşiği geçmezse liste boş gelir ve panel "No data" değil bu notu yazar.
+ * Eski yolda (exact yok) ya da eşik altı yoksa null.
+ */
+export function belowMinCallsNote(f: SpanMetricExactFields, lang: Lang): string | null {
+  if (!f.exact || !f.belowMinCalls || f.belowMinCalls <= 0) return null;
+  return tf('dash.topn.belowOther', lang, { n: f.belowMinCalls, min: f.minCalls ?? 0 });
+}
+
+type TopNBarResponse = SpanMetricExactFields & {
+  series?: { groupKey: string[]; points: { time: number; value: number }[] }[] | null;
+  totalSeries?: number;
+};
+
+/**
+ * topNBarView — SAF: Top-N bar panelinin satırları, "+N more" ve eşik notu.
+ * Satırlar sunucunun döndürdüğü serilerin değere göre sırası (eşik altı grup
+ * sunucuda Diğer'e katlandığı için listede yoktur; FE geri eklemez). "+N more"
+ * eşiği GEÇİP gösterilmeyen grupları sayar — eşik altındakiler notta.
+ */
+export function topNBarView(
+  r: TopNBarResponse | null | undefined,
+  agg: string,
+  step: number,
+  windowSec: number,
+  limit: number,
+  lang: Lang,
+): { rows: { key: string[]; value: number | null }[]; more: string | null; note: string | null } {
+  const series = r?.series ?? [];
+  // The server ranks by area only WHEN it trimmed; an untrimmed response
+  // arrives in group-key alphabetical order, so the ranking is ours to do.
+  const ranked = series
+    .map(s => ({ key: s.groupKey, value: topNRowValue(s.points, agg, step, windowSec) }))
+    .sort((a, b) => Math.abs(b.value ?? -Infinity) - Math.abs(a.value ?? -Infinity));
+  const rows = ranked.slice(0, limit);
+  const note = r ? belowMinCallsNote(r, lang) : null;
+  const below = note ? (r?.belowMinCalls ?? 0) : 0;
+  const total = r?.totalSeries !== undefined ? r.totalSeries - below : undefined;
+  return { rows, more: topNMoreLabel(rows.length, series.length, total), note };
 }

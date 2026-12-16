@@ -5284,7 +5284,7 @@ export interface TailPoint {
   count: number;
 }
 
-export interface SpanMetricResult {
+export interface SpanMetricResult extends SpanMetricExactFields {
   series: SpanMetricSeries[];
   totalSeries?: number;
   // v0.10.147 — yalnız kırpma olduysa gelir; foldTopN(…, tail).
@@ -5292,6 +5292,33 @@ export interface SpanMetricResult {
   // v0.9.458 (dürüstlük A1) — 50k satır tavanı doldu: alfabetik-son
   // seriler eksik olabilir (top-N kırpmasından AYRI sinyal).
   rowsCapped?: boolean;
+}
+
+// SpanMetricExactFields — sorgu güvenilirliği FAZ 1 (api/span_metric.go
+// topNExactFields; tekil uç + dashboard bundle slot'u). Ayar açıkken iki
+// aşamalı ilk-N: seriler SEÇİLEN metriğe göre (rankBy) sunucuda seçilir.
+// others = ilk-N dışındaki HER ŞEYİN aynı agregatla doğru serisi (Diğer
+// toplamı; yüzdelikte Diğer'in kendi span'lerinin yüzdeliği, ortalama değil).
+// belowMinCalls = en az çağrı eşiğini (minCalls) geçemeyip Diğer'e giden grup
+// sayısı. othersReason = kırpma var ama Diğer boş: neden. Ayar kapalıyken
+// hiçbiri gelmez (tail yolu aynen).
+// type (interface değil): bundle slot'unun indeks imzalı tel tipiyle kesişir.
+export type SpanMetricExactFields = {
+  exact?: boolean;
+  rankBy?: string;
+  others?: SpanMetricSeries['points'];
+  othersGroups?: number;
+  belowMinCalls?: number;
+  minCalls?: number;
+  othersReason?: string;
+};
+
+// SpanMetricTopNSettings — GET/PUT /api/settings/span-metric-topn (FAZ 1).
+export interface SpanMetricTopNSettings {
+  exact: boolean;
+  minCalls: number;
+  defaultMinCalls: number;
+  maxMinCalls: number;
 }
 
 // MetricQueryResult — /api/metrics/query zarfı (v0.9.458 {series, rowsCapped},

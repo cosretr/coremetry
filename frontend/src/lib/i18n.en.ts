@@ -6188,4 +6188,11 @@ export const EN: Record<string, string> = {
   'svcprops.host': "Host",
   'svcprops.os': "OS",
   'svcprops.process': "Process",
+  // Query reliability phase 1 — two-stage top-N note (dashboard span panel).
+  'dash.topn.note': "Top {shown} by {rankBy} · {others} groups in Other",
+  'dash.topn.below': "{n} groups under the {min}-call minimum",
+  'dash.topn.belowOther': "{n} groups under the {min}-call minimum, in Other",
+  'dash.topn.reason.no_rows': "Other not computed: no rows returned",
+  'dash.topn.reason.percentile_no_rows': "Other percentile not computed: no rows returned",
+  'dash.topn.reason.client_mean': "Other not shown: rates and percentiles can't be merged from group values",
 };

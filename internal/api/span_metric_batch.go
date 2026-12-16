@@ -186,13 +186,14 @@ func (s *Server) spanMetricBatch(w http.ResponseWriter, r *http.Request) {
 	// genişliğini artık TAHMİN etmiyor (bar genişliği/gap eşiği için
 	// sözleşme; rollup /api/rollup/red planıyla AYNI kontrat).
 	s.serveCached(w, r, spanMetricBatchKey(body.From, body.To, body.Step, body.MaxDataPoints,
-		body.RateWindow, body.GroupBy, spanMetricBatchFilterKeyInput(string(body.Filters), body.FilterGroup), body.DSL, body.Search, specs, string(s.store.TraceRootDef()), body.RootOnly, body.HasError), 30*time.Second,
+		body.RateWindow, body.GroupBy, spanMetricBatchFilterKeyInput(string(body.Filters), body.FilterGroup), body.DSL, body.Search, specs, string(s.store.TraceRootDef()), body.RootOnly, body.HasError)+
+		spanMetricBatchTopNKeyTag(chstore.CurrentSpanMetricTopN()), 30*time.Second,
 		func(ctx context.Context) (any, error) {
-			series, stepSec, err := s.store.QuerySpanMetricMulti(ctx, f)
+			res, err := s.store.QuerySpanMetricMultiResult(ctx, f)
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"series": series, "stepSeconds": stepSec}, nil
+			return spanMetricBatchEnvelope(res), nil
 		})
 }
 
@@ -254,4 +255,32 @@ func spanMetricBatchKey(fromNs, toNs int64, step, maxDataPoints, rateWindow int,
 		time.Unix(0, fromNs).Truncate(time.Minute).UnixNano(),
 		time.Unix(0, toNs).Truncate(time.Minute).UnixNano(),
 		step, h.Sum64())
+}
+
+// spanMetricBatchTopNKeyTag — SAF: FAZ 1 ayarının batch anahtarı payı. Batch
+// eşik kullanmaz (çağıranlar tüm grupları ister; kesmede ölçüt çağrı
+// sayısı), yalnız anahtarın açık/kapalı hâli yanıtı değiştirir. Kapalıyken boş:
+// anahtar bugünküyle aynı.
+func spanMetricBatchTopNKeyTag(cfg chstore.SpanMetricTopNSettings) string {
+	if !cfg.Exact {
+		return ""
+	}
+	return ":tn1"
+}
+
+// spanMetricBatchEnvelope — SAF: batch yanıt zarfı. {series, stepSeconds}
+// bugünküyle aynı; FAZ 1 kesme olduysa (satır tavanı aşıldı) ek alanlar:
+// truncated, totalSeries (gerçek grup sayısı), others (agg başına ilk-K
+// dışındaki her şeyin doğru serisi), rankBy. Kesme yoksa zarf aynen eski.
+func spanMetricBatchEnvelope(res chstore.SpanMetricBatchResult) map[string]any {
+	out := map[string]any{"series": res.Series, "stepSeconds": res.Step}
+	if res.Truncated {
+		out["truncated"] = true
+		out["totalSeries"] = res.TotalSeries
+		out["rankBy"] = res.RankBy
+		if len(res.Others) > 0 {
+			out["others"] = res.Others
+		}
+	}
+	return out
 }

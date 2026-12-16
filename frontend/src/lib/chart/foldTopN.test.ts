@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  foldTopN, foldedCount, foldNote, isOthersSeries, OTHERS_KEY, DEFAULT_MAX_SERIES,
+  foldTopN, foldedCount, foldNote, isOthersSeries, OTHERS_KEY, DEFAULT_MAX_SERIES, exactOthersBlocked,
 } from './foldTopN';
 import type { SpanMetricSeries } from '@/lib/types';
 
@@ -277,3 +277,31 @@ describe('foldTopN — sunucu kuyruğu (tail) ile kesin katlama', () => {
     expect(foldNote(95, 8)).toBe('+87 seri katlandı (alan bazlı)');
   });
 });
+
+// Sorgu güvenilirliği FAZ 1 — sunucu ilk-N'i seçilen metriğe göre seçip Diğer'i
+// DOĞRU hesapladığında FE yeniden sıralamaz ve yüzdelik Diğer'i ORTALAMAZ.
+describe("foldTopN — sunucu Diğer'i (iki aşamalı ilk-N)", () => {
+  const others = [{ time: 0, value: 50 }];
+  it('sunucu sırası korunur (alan sıralaması yok), Diğer = sunucunun noktaları', () => {
+    const out = foldTopN([s('small', 1), s('big', 100)], 'ms', 8, undefined, { points: others });
+    expect(out.map(x => x.groupKey[0])).toEqual(['small', 'big', OTHERS_KEY]);
+    expect(out[2].points).toEqual(others);
+  });
+  it('Diğer boşsa (kırpma yok ya da neden var) seriler AYNEN', () => {
+    const input = [s('a', 1)];
+    expect(foldTopN(input, 'ms', 8, undefined, {})).toBe(input);
+  });
+  it("toplanabilir birimde FE fazlası Diğer'e TAM eklenir", () => {
+    const out = foldTopN([s('a', 9), s('b', 2), s('c', 3)], 'rps', 1, undefined, { points: [{ time: 0, value: 10 }] });
+    expect(out.map(x => x.groupKey[0])).toEqual(['a', OTHERS_KEY]);
+    expect(out[1].points).toEqual([{ time: 0, value: 15 }]);
+  });
+  it('oran biriminde FE fazlası birleştirilemez: Diğer çizilmez, ortalama UYDURULMAZ', () => {
+    const out = foldTopN([s('a', 900), s('b', 20), s('c', 30)], 'ms', 1, undefined, { points: others });
+    expect(out.map(x => x.groupKey[0])).toEqual(['a']);
+    expect(exactOthersBlocked(3, 'ms', 1)).toBe(true);
+    expect(exactOthersBlocked(3, 'rps', 1)).toBe(false);
+    expect(exactOthersBlocked(1, 'ms', 1)).toBe(false);
+  });
+});
+

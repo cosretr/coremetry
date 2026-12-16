@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   topNStep, topNWindowSec, clampTopNLimit, topNRowValue, topNMoreLabel,
-  topNRowFilters, TOPN_SERVER_CAP,
+  topNRowFilters, TOPN_SERVER_CAP, exactTopNNote, topNBarView, belowMinCallsNote,
 } from './topN';
 import { applyVarsToTopN } from './PanelRenderer';
 
@@ -227,3 +227,69 @@ describe('applyVarsToTopN', () => {
     expect(typeof r.groupBy).toBe('string');
   });
 });
+
+// Sorgu güvenilirliği FAZ 1 — iki aşamalı yolun notu: ölçüt, Diğer'deki grup
+// sayısı, eşik altı grup sayısı ve Diğer çizilemiyorsa nedeni.
+describe('exactTopNNote', () => {
+  it('kırpma yoksa ya da eski yolda not yok', () => {
+    expect(exactTopNNote({}, 8, false, 'en')).toBeNull();
+    expect(exactTopNNote({ exact: true, othersGroups: 0 }, 3, false, 'en')).toBeNull();
+  });
+  it('ölçüt + Diğer + eşik altı', () => {
+    const n = exactTopNNote({ exact: true, rankBy: 'p95', othersGroups: 61, belowMinCalls: 59, minCalls: 20 }, 8, false, 'en');
+    expect(n).toContain('p95');
+    expect(n).toContain('61');
+    expect(n).toContain('59');
+    expect(n).toContain('20');
+  });
+  it('Diğer çizilemiyorsa neden yazılır', () => {
+    const blocked = exactTopNNote({ exact: true, rankBy: 'p95', othersGroups: 4 }, 8, true, 'en') ?? '';
+    const reason = exactTopNNote({ exact: true, rankBy: 'p95', othersGroups: 4, othersReason: 'percentile_no_rows' }, 8, false, 'en') ?? '';
+    expect(blocked).not.toBe(exactTopNNote({ exact: true, rankBy: 'p95', othersGroups: 4 }, 8, false, 'en'));
+    expect(reason.length).toBeGreaterThan((exactTopNNote({ exact: true, rankBy: 'p95', othersGroups: 4 }, 8, false, 'en') ?? '').length);
+  });
+});
+
+// F1 — en az çağrı eşiği grup sayısından BAĞIMSIZ (sunucu, ≤50 grupta da eşik
+// altını ilk-N'e koymaz, Diğer'e katlar). Top-N bar paneli ?top göndermez
+// (n=50) ve değere göre sıralar: eskiden 15 grupta 10 tek çağrılı %100 hatalı
+// grup listenin başına geçiyordu. Panel sunucunun listesini aynen sıralar,
+// eşik altını açık notla söyler; hepsi eşik altıysa boş panel değil not.
+describe('topNBarView (F1)', () => {
+  const pt = (v: number) => [{ time: 1, value: v }];
+  const norm = [0, 1, 2, 3, 4].map(i => ({ groupKey: [`w-norm-${i}`], points: pt(3.3 * (i + 1)) }));
+  const exactResp = {
+    series: norm, totalSeries: 15,
+    exact: true, rankBy: 'error_rate', othersGroups: 10, belowMinCalls: 10, minCalls: 20,
+    others: pt(100),
+  };
+  it('sunucu eşik altını döndürmeyince üstte tek çağrılı grup yok; eşik altı notta, "+N more" onları saymaz', () => {
+    const v = topNBarView(exactResp, 'error_rate', 3600, 3600, 10, 'en');
+    expect(v.rows.map(r => r.key[0])).toEqual(['w-norm-4', 'w-norm-3', 'w-norm-2', 'w-norm-1', 'w-norm-0']);
+    expect(v.rows.some(r => r.key[0].startsWith('w-solo'))).toBe(false);
+    expect(v.more).toBeNull();
+    expect(v.note).toContain('10');
+    expect(v.note).toContain('20');
+    expect(topNBarView(exactResp, 'error_rate', 3600, 3600, 10, 'tr').note).toContain('Diğer');
+    // limit 3 → eşiği geçen 2 grup daha var: "+2 more" (eşik altı 10 değil).
+    expect(topNBarView(exactResp, 'error_rate', 3600, 3600, 3, 'en').more).toBe('+2 more');
+  });
+  it('hiçbir grup eşiği geçmiyorsa satır yok ama not var (boş panel değil)', () => {
+    const v = topNBarView({ series: [], totalSeries: 3, exact: true, rankBy: 'error_rate', othersGroups: 3, belowMinCalls: 3, minCalls: 20, others: pt(100) },
+      'error_rate', 3600, 3600, 10, 'en');
+    expect(v.rows).toEqual([]);
+    expect(v.note).toContain('3');
+    expect(v.note).toContain('20');
+    expect(belowMinCallsNote({ exact: true, belowMinCalls: 3, minCalls: 20 }, 'tr')).toMatch(/3 grup.*20.*Diğer/);
+  });
+  it('eski yol (ayar kapalı) ve eşik 0: not yok, sıralama ve "+N more" eskisi gibi', () => {
+    const legacy = topNBarView({ series: [{ groupKey: ['a'], points: pt(1) }, { groupKey: ['b'], points: pt(5) }], totalSeries: 70 },
+      'error_rate', 3600, 3600, 10, 'en');
+    expect(legacy.rows.map(r => r.key[0])).toEqual(['b', 'a']);
+    expect(legacy.more).toBe('+68 more');
+    expect(legacy.note).toBeNull();
+    expect(belowMinCallsNote({ exact: true, belowMinCalls: 0, minCalls: 0 }, 'en')).toBeNull();
+    expect(topNBarView(null, 'count', 60, 60, 10, 'en')).toEqual({ rows: [], more: null, note: null });
+  });
+});
+

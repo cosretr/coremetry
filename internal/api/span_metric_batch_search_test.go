@@ -43,9 +43,11 @@ func TestBatchKeySeparatesSearches(t *testing.T) {
 // gösterdiği kümeyle uyuşmaz.
 func TestBatchAppliesSearchPredicate(t *testing.T) {
 	src := readAPISourceNoComments(t, "../chstore/spanmetric.go")
-	i := strings.Index(src, "func (s *Store) QuerySpanMetricMulti(")
+	// FAZ 1 — gövde querySpanMetricMultiSel'e taşındı (QuerySpanMetricMulti
+	// ince sarmal; iki aşamalı ilk-N aynı gövdeyi seçimle koşar).
+	i := strings.Index(src, "func (s *Store) querySpanMetricMultiSel(")
 	if i < 0 {
-		t.Fatal("QuerySpanMetricMulti bulunamadı — test bayatladı")
+		t.Fatal("querySpanMetricMultiSel bulunamadı — test bayatladı")
 	}
 	body := src[i:]
 	if j := strings.Index(body[1:], "\nfunc "); j >= 0 {
@@ -75,7 +77,7 @@ func TestBatchAppliesSearchPredicate(t *testing.T) {
 //
 // v0.9.601 batch yüzeyine Search ekledi ve yüklemi WHERE'e koydu. Ama
 // WHERE yalnız fast-path'ler REDDEDERSE kuruluyor: QuerySpanMetricMulti
-// önce tryOperationMVFastPathMulti, sonra tryNarrowRollupFastPathMulti
+// önce tryOperationMVFastPathMultiSel, sonra tryNarrowRollupFastPathMultiSel
 // çağırıyor ve İKİSİ DE Search'e bakmıyordu. Kabul ettiklerinde arama
 // hiç uygulanmıyordu — /traces hacim şeridi filtrelenmemiş hacmi
 // çizerken tablo filtreli sonucu gösterirdi. v0.9.601'in ÖNLEMEK İÇİN
@@ -85,9 +87,11 @@ func TestBatchAppliesSearchPredicate(t *testing.T) {
 // çağrıları WHERE'den ÖNCE koşuyor ve gate onlardan da önce olmalı.
 func TestBatchSearchSkipsFastPaths(t *testing.T) {
 	src := readAPISourceNoComments(t, "../chstore/spanmetric.go")
-	i := strings.Index(src, "func (s *Store) QuerySpanMetricMulti(")
+	// FAZ 1 — gövde querySpanMetricMultiSel'e taşındı (QuerySpanMetricMulti
+	// ince sarmal; iki aşamalı ilk-N aynı gövdeyi seçimle koşar).
+	i := strings.Index(src, "func (s *Store) querySpanMetricMultiSel(")
 	if i < 0 {
-		t.Fatal("QuerySpanMetricMulti bulunamadı — test bayatladı")
+		t.Fatal("querySpanMetricMultiSel bulunamadı — test bayatladı")
 	}
 	body := src[i:]
 	if j := strings.Index(body[1:], "\nfunc "); j >= 0 {
@@ -100,7 +104,10 @@ func TestBatchSearchSkipsFastPaths(t *testing.T) {
 			"kabul ettiğinde sessizce düşer ve grafik ile tablo AYRI kümeleri gösterir")
 	}
 	// Kapı HER İKİ fast-path'ten de ÖNCE gelmeli.
-	for _, fp := range []string{"tryOperationMVFastPathMulti(", "tryNarrowRollupFastPathMulti("} {
+	// FAZ 1 — gövde seçimli ikizleri çağırır (tryOperationMVFastPathMultiSel /
+	// tryNarrowRollupFastPathMultiSel); eski adlar bulunmasa `continue` testi
+	// sessizce boşa düşürürdü.
+	for _, fp := range []string{"tryOperationMVFastPathMultiSel(", "tryNarrowRollupFastPathMultiSel("} {
 		at := strings.Index(body, fp)
 		if at < 0 {
 			continue // fast-path kaldırıldıysa sorun yok

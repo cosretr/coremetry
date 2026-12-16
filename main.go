@@ -1794,6 +1794,8 @@ func main() {
 	cfgRefresh.Add("trace-root-def", func(ctx context.Context) error { srv.LoadTraceRootDef(ctx); return nil })
 	srv.LoadTracesLongWait(ctx) // v0.10.2466 — "Daha uzun bekle" tavanı
 	cfgRefresh.Add("traces-long-wait", func(ctx context.Context) error { srv.LoadTracesLongWait(ctx); return nil })
+	srv.LoadSpanMetricTopN(ctx) // FAZ 1 sorgu güvenilirliği — iki aşamalı ilk-N anahtarı + eşik
+	cfgRefresh.Add("span-metric-topn", func(ctx context.Context) error { srv.LoadSpanMetricTopN(ctx); return nil })
 	// v0.10.952 — PromQL konsolu korkulukları (promql_console), aynı kablo.
 	srv.LoadPromQLConsoleSettings(ctx)
 	cfgRefresh.Add("promql-console", func(ctx context.Context) error { srv.LoadPromQLConsoleSettings(ctx); return nil })

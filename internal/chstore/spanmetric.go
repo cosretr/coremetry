@@ -18,6 +18,10 @@ import (
 // wire payload drops from thousands of series to at most this many.
 const spanMetricTopN = 50
 
+// SpanMetricTopNDefault — spanMetricTopN'in paket dışı adı (api/span_metric.go
+// QuerySpanMetricTopNResult'a geçer; FAZ 1).
+const SpanMetricTopNDefault = spanMetricTopN
+
 // seriesArea is the ranking weight used by both the server trim and the
 // frontend cap: the sum of the absolute point values of a series. Bigger
 // area = more visually significant line.
@@ -159,66 +163,10 @@ func (s *Store) QuerySpanMetric(ctx context.Context, f SpanMetricFilter) ([]Span
 	}
 
 	// ── Build WHERE ───────────────────────────────────────────────────────────
-	var wc whereClause
-	if !f.From.IsZero() {
-		wc.add("time >= ?", f.From)
-	}
-	if !f.To.IsZero() {
-		wc.add("time <= ?", f.To)
-	}
-	// v0.8.x gap-2 (Explore) — grouped AND/OR builder supersedes the flat
-	// Filters when present. A flat-AND FilterRoot routes straight through
-	// ApplyFilters inside ApplyFilterGroup, so the legacy path stays
-	// byte-identical; an OR / nested group emits a single parenthesised
-	// conjunct. Same shape repo.go's buildGetTracesWhere uses.
-	if f.FilterRoot != nil {
-		ApplyFilterGroup(&wc, *f.FilterRoot)
-	} else {
-		ApplyFilters(&wc, f.Filters)
-	}
-	// v0.6.32 — free-text search at WHERE level, applied per-span (not
-	// per-trace) so the histogram total matches the search-narrowed set the
-	// traces table shows. v0.8.x — shares searchPredicate with GetTraces:
-	// ALL-tokens match over the combined haystack, so both surfaces narrow
-	// identically.
-	if pred, pargs := searchPredicate(f.Search); pred != "" {
-		wc.add(pred, pargs...)
-	}
+	wc := spanMetricRawWhere(f)
 
 	// ── Bucket size ───────────────────────────────────────────────────────────
-	step := f.StepSeconds
-	if step <= 0 {
-		// v0.5.259 — same sub-10s ramp as metricquery.go.
-		span := f.To.Sub(f.From).Seconds()
-		switch {
-		case span <= 120:
-			step = 1 // ≤2m   → 1s
-		case span <= 600:
-			step = 5 // ≤10m  → 5s
-		case span <= 1800:
-			step = 10 // ≤30m  → 10s
-		case span <= 3600:
-			step = 30 // ≤1h   → 30s
-		case span <= 6*3600:
-			step = 60 // ≤6h   → 1m
-		case span <= 24*3600:
-			step = 300 // ≤1d   → 5m
-		case span <= 7*24*3600:
-			step = 1800
-		default:
-			step = 3600
-		}
-	} else {
-		// v0.9.460 (dürüstlük A8) — EXPLICIT step de nokta bütçesine
-		// kelepçelenir (batch yolunun v0.9.391 clamp'i, tekil ikizi):
-		// step=1s + 7g pencere ≈ 600k bucket satır tavanını aşar ve
-		// chart pencerenin yalnız BAŞINI "tam aralıkmış gibi" çizerdi.
-		// Grafana davranışı: bütçeyi aşan explicit step kabalaştırılır —
-		// pencere TAMAMI görünür, çözünürlük düşer (dürüst yön). Auto
-		// rampa (yukarısı) bilerek değişmedi. mdp=0 → clamp'in 2000
-		// nokta varsayılan bütçesi (SpanMetricFilter mdp taşımıyor).
-		step = clampSpanMetricStep(step, f.From, f.To, 0)
-	}
+	step := rawSpanMetricStep(f)
 
 	// ── Dar rollup fast-path (v0.9.428, Rollup Aşama-3 dilim 3) ──────────────
 	// Batch yolunun (v0.9.412) TEKİL ikizi: uygunluk (dar boyutlar +
@@ -318,6 +266,133 @@ func (s *Store) QuerySpanMetric(ctx context.Context, f SpanMetricFilter) ([]Span
 	return out, rows.Err()
 }
 
+// spanMetricRawWhere — QuerySpanMetric ham yolunun WHERE'i (zaman + süzgeç +
+// arama). Sorgu güvenilirliği FAZ 1'de iki aşamalı ilk-N aynı yüklemi
+// kullansın diye fonksiyona çıkarıldı (spanmetric_topn.go); metin aynı.
+func spanMetricRawWhere(f SpanMetricFilter) whereClause {
+	var wc whereClause
+	if !f.From.IsZero() {
+		wc.add("time >= ?", f.From)
+	}
+	if !f.To.IsZero() {
+		wc.add("time <= ?", f.To)
+	}
+	// v0.8.x gap-2 (Explore) — grouped AND/OR builder supersedes the flat
+	// Filters when present. A flat-AND FilterRoot routes straight through
+	// ApplyFilters inside ApplyFilterGroup, so the legacy path stays
+	// byte-identical; an OR / nested group emits a single parenthesised
+	// conjunct. Same shape repo.go's buildGetTracesWhere uses.
+	if f.FilterRoot != nil {
+		ApplyFilterGroup(&wc, *f.FilterRoot)
+	} else {
+		ApplyFilters(&wc, f.Filters)
+	}
+	// v0.6.32 — free-text search at WHERE level, applied per-span (not
+	// per-trace) so the histogram total matches the search-narrowed set the
+	// traces table shows. v0.8.x — shares searchPredicate with GetTraces:
+	// ALL-tokens match over the combined haystack, so both surfaces narrow
+	// identically.
+	if pred, pargs := searchPredicate(f.Search); pred != "" {
+		wc.add(pred, pargs...)
+	}
+	return wc
+}
+
+// rawSpanMetricStep — ham (ve dar rollup) yolunun etkin adımı. FAZ 1'de
+// QuerySpanMetric'ten çıkarıldı (iki aşamalı yol aynı kafesi kullanır).
+func rawSpanMetricStep(f SpanMetricFilter) int {
+	step := f.StepSeconds
+	if step <= 0 {
+		// v0.5.259 — same sub-10s ramp as metricquery.go.
+		span := f.To.Sub(f.From).Seconds()
+		switch {
+		case span <= 120:
+			step = 1 // ≤2m   → 1s
+		case span <= 600:
+			step = 5 // ≤10m  → 5s
+		case span <= 1800:
+			step = 10 // ≤30m  → 10s
+		case span <= 3600:
+			step = 30 // ≤1h   → 30s
+		case span <= 6*3600:
+			step = 60 // ≤6h   → 1m
+		case span <= 24*3600:
+			step = 300 // ≤1d   → 5m
+		case span <= 7*24*3600:
+			step = 1800
+		default:
+			step = 3600
+		}
+		return step
+	}
+	// v0.9.460 (dürüstlük A8) — EXPLICIT step de nokta bütçesine
+	// kelepçelenir (batch yolunun v0.9.391 clamp'i, tekil ikizi):
+	// step=1s + 7g pencere ≈ 600k bucket satır tavanını aşar ve
+	// chart pencerenin yalnız BAŞINI "tam aralıkmış gibi" çizerdi.
+	// Grafana davranışı: bütçeyi aşan explicit step kabalaştırılır —
+	// pencere TAMAMI görünür, çözünürlük düşer (dürüst yön). Auto
+	// rampa (yukarısı) bilerek değişmedi. mdp=0 → clamp'in 2000
+	// nokta varsayılan bütçesi (SpanMetricFilter mdp taşımıyor).
+	return clampSpanMetricStep(step, f.From, f.To, 0)
+}
+
+// mvSpanMetricStep — servis/operasyon MV yollarının adım önizlemesi
+// (eskiden iki fonksiyonda kopyaydı). ok=false: MV kademesine uymuyor.
+func mvSpanMetricStep(f SpanMetricFilter) (int, bool) {
+	step := f.StepSeconds
+	if step <= 0 {
+		span := f.To.Sub(f.From).Seconds()
+		switch {
+		case span <= 24*3600:
+			// auto would pick something sub-5min; not eligible.
+			return 0, false
+		case span <= 7*24*3600:
+			step = 1800
+		default:
+			step = 3600
+		}
+	}
+	if step < opMVMinStepSec {
+		return 0, false
+	}
+	return step, true
+}
+
+// serviceMVGate — tryServiceMVFastPath'in SAF uygunluk yarısı (FAZ 1'de
+// iki aşamalı yolla paylaşılsın diye çıkarıldı): groupBy boş ya da yalnız
+// service.name, süzgeç yalnız `service.name = X`, alan duration_ms.
+func serviceMVGate(f SpanMetricFilter) (serviceFilter, groupSelect string, ok bool) {
+	switch len(f.GroupBy) {
+	case 0:
+	case 1:
+		if f.GroupBy[0] != "service.name" && f.GroupBy[0] != "service_name" {
+			return "", "", false
+		}
+	default:
+		return "", "", false
+	}
+	// Filter gate — only service.name = X allowed; everything
+	// else needs raw spans. effectiveFastPathFilters resolves a flat-AND
+	// FilterRoot's leaves to the same slice ApplyFilters would emit, so a
+	// grouped flat-AND `service.name = X` still rides the MV (v0.8.x gap-2).
+	for _, fe := range f.effectiveFastPathFilters() {
+		if (fe.Key == "service.name" || fe.Key == "service_name") && fe.Op == "=" && len(fe.Values) == 1 {
+			serviceFilter = fe.Values[0]
+			continue
+		}
+		return "", "", false
+	}
+	if f.Field != "" && f.Field != "duration_ms" {
+		// MV only has duration; non-duration aggs can't use it.
+		return "", "", false
+	}
+	groupSelect = "[]::Array(String)"
+	if len(f.GroupBy) == 1 {
+		groupSelect = "[service_name]"
+	}
+	return serviceFilter, groupSelect, true
+}
+
 // tryServiceMVFastPath (v0.5.268) routes eligible
 // QuerySpanMetric queries to service_summary_5m. Eligibility
 // gate:
@@ -339,56 +414,14 @@ func (s *Store) QuerySpanMetric(ctx context.Context, f SpanMetricFilter) ([]Span
 // (quantilesMergeState / countMerge); the operator's quantile
 // estimate is consistent across surfaces.
 func (s *Store) tryServiceMVFastPath(ctx context.Context, f SpanMetricFilter) ([]SpanMetricSeries, bool) {
-	// Auto-step preview — mirrors the switch below so the
-	// eligibility check matches the bucket we'd actually run.
-	step := f.StepSeconds
-	if step <= 0 {
-		span := f.To.Sub(f.From).Seconds()
-		switch {
-		case span <= 24*3600:
-			// auto would pick something sub-5min; not eligible.
-			return nil, false
-		case span <= 7*24*3600:
-			step = 1800
-		default:
-			step = 3600
-		}
-	}
-	if step < opMVMinStepSec {
+	// Auto-step preview + groupBy/filter/field gates (FAZ 1: shared with
+	// the two-stage top-N source, spanmetric_topn.go serviceMVSource).
+	step, ok := mvSpanMetricStep(f)
+	if !ok {
 		return nil, false
 	}
-
-	// GroupBy gate.
-	switch len(f.GroupBy) {
-	case 0:
-	case 1:
-		if f.GroupBy[0] != "service.name" && f.GroupBy[0] != "service_name" {
-			return nil, false
-		}
-	default:
-		return nil, false
-	}
-
-	// Filter gate — only service.name = X allowed; everything
-	// else needs raw spans. effectiveFastPathFilters resolves a flat-AND
-	// FilterRoot's leaves to the same slice ApplyFilters would emit, so a
-	// grouped flat-AND `service.name = X` still rides the MV (v0.8.x gap-2).
-	var serviceFilter string
-	for _, fe := range f.effectiveFastPathFilters() {
-		if (fe.Key == "service.name" || fe.Key == "service_name") && fe.Op == "=" && len(fe.Values) == 1 {
-			serviceFilter = fe.Values[0]
-			continue
-		}
-		return nil, false
-	}
-
-	// Aggregation gate.
-	field := f.Field
-	if field == "" {
-		field = "duration_ms"
-	}
-	if field != "duration_ms" {
-		// MV only has duration; non-duration aggs can't use it.
+	serviceFilter, groupSelect, ok := serviceMVGate(f)
+	if !ok {
 		return nil, false
 	}
 	// v0.9.565 — ifade tek kanonik yerden gelir (mvAggExpr). Bu switch
@@ -402,10 +435,6 @@ func (s *Store) tryServiceMVFastPath(ctx context.Context, f SpanMetricFilter) ([
 	// the operator's requested step via toStartOfInterval on
 	// time_bucket. WHERE clause on time_bucket prunes
 	// partitions efficiently.
-	groupSelect := "[]::Array(String)"
-	if len(f.GroupBy) == 1 {
-		groupSelect = "[service_name]"
-	}
 	var whereClauses []string
 	args := []any{f.From, f.To}
 	// Üst sınır DIŞLAYICI (v0.9.1174, v0.9.1173 ile aynı fantom-nokta
@@ -568,19 +597,8 @@ func operationMVGate(groupBy []string, filters []FilterExpr) (operationMVPlan, b
 // reject — the MV would return cross-service operation rows
 // which probably isn't what the operator meant.
 func (s *Store) tryOperationMVFastPath(ctx context.Context, f SpanMetricFilter) ([]SpanMetricSeries, bool) {
-	step := f.StepSeconds
-	if step <= 0 {
-		span := f.To.Sub(f.From).Seconds()
-		switch {
-		case span <= 24*3600:
-			return nil, false
-		case span <= 7*24*3600:
-			step = 1800
-		default:
-			step = 3600
-		}
-	}
-	if step < opMVMinStepSec {
+	step, ok := mvSpanMetricStep(f)
+	if !ok {
 		return nil, false
 	}
 
@@ -675,7 +693,7 @@ func (s *Store) tryOperationMVFastPath(ctx context.Context, f SpanMetricFilter) 
 	return out, true
 }
 
-// tryOperationMVFastPathMulti (v0.5.273) is the batched peer
+// tryOperationMVFastPathMultiSel (v0.5.273) is the batched peer
 // of tryOperationMVFastPath — same eligibility, but selects N
 // aggregation columns in one operation_summary_5m scan + emits
 // one result map keyed by the operator-given spec names.
@@ -685,7 +703,11 @@ func (s *Store) tryOperationMVFastPath(ctx context.Context, f SpanMetricFilter) 
 // the raw spans path would otherwise hit the 30s execution
 // ceiling — operator-reported regression that surfaced after
 // v0.5.268/269 only covered the single-version.
-func (s *Store) tryOperationMVFastPathMulti(ctx context.Context, f SpanMetricBatchFilter) (map[string][]SpanMetricSeries, bool) {
+//
+// tryOperationMVFastPathMultiSel — FAZ 1: sel != nil iken gk ifadesi ilk-N
+// anahtarlarına + "Diğer"e indirgenir, LIMIT sel'den gelir ve taranan satır
+// sayısı sel.rows'a yazılır (iki aşamalı batch, spanmetric_topn.go).
+func (s *Store) tryOperationMVFastPathMultiSel(ctx context.Context, f SpanMetricBatchFilter, sel *groupSel) (map[string][]SpanMetricSeries, bool) {
 	step := f.StepSeconds
 	if step <= 0 {
 		span := f.To.Sub(f.From).Seconds()
@@ -741,7 +763,8 @@ func (s *Store) tryOperationMVFastPathMulti(ctx context.Context, f SpanMetricBat
 		aggExprs = append(aggExprs, expr)
 	}
 
-	groupSelect := plan.groupSelect
+	// FAZ 1 — sel varsa gk ilk-N + "Diğer"e indirgenir (argümanları WHERE'den önce).
+	groupSelect, args := sel.gkExpr(plan.groupSelect, nil)
 
 	selectParts := []string{
 		fmt.Sprintf("toUnixTimestamp(toStartOfInterval(time_bucket, INTERVAL %d SECOND)) * 1000000000 AS bucket", step),
@@ -754,7 +777,7 @@ func (s *Store) tryOperationMVFastPathMulti(ctx context.Context, f SpanMetricBat
 	// v0.9.1174 — üst sınır DIŞLAYICI (fantom son nokta; bkz. yukarıdaki
 	// mvSpanMetric yorumu ve summary.go alignBucketStart doc bloğu).
 	whereClauses := []string{"time_bucket >= ?", "time_bucket < ?"}
-	args := []any{f.From, f.To}
+	args = append(args, f.From, f.To)
 	if serviceFilter != "" {
 		whereClauses = append(whereClauses, "service_name = ?")
 		args = append(args, serviceFilter)
@@ -770,10 +793,10 @@ func (s *Store) tryOperationMVFastPathMulti(ctx context.Context, f SpanMetricBat
 		WHERE %s
 		GROUP BY bucket, gk
 		ORDER BY gk, bucket
-		LIMIT 50000
+		LIMIT %d
 		SETTINGS max_execution_time = 25`,
 		strings.Join(selectParts, ",\n        "),
-		strings.Join(whereClauses, " AND "))
+		strings.Join(whereClauses, " AND "), sel.rowLimit())
 
 	sql = s.weighSQL(sql, f.From, "operation_summary_5m") // v0.10.2435 — sampling-weight Phase 2
 	rows, err := s.telemetryReadConn().Query(ctx, sql, args...)
@@ -806,7 +829,8 @@ func (s *Store) tryOperationMVFastPathMulti(ctx context.Context, f SpanMetricBat
 		if err := rows.Scan(scanArgs...); err != nil {
 			return nil, false
 		}
-		key := strings.Join(gk, "|")
+		sel.countRow()
+		key := seriesMapKey(gk)
 		for i := range f.Aggs {
 			ser, ok := accs[i].byKey[key]
 			if !ok {
@@ -1056,10 +1080,27 @@ func clampSpanMetricStep(stepSec int, from, to time.Time, mdp int) int {
 // a map keyed by spec.Name → series list. Empty result map on
 // success is allowed (no spans matched the filter); per-spec
 // failures (e.g. unknown aggregation) fail the whole call.
+//
+// FAZ 1 (sorgu güvenilirliği) — QuerySpanMetricMultiResult'ın ince sarmalı:
+// gruplu sonuç satır tavanını aşarsa ilk-K çağrı sayısına göre seçilir
+// (alfabetik kesme yok); zarf alanları (Diğer, gerçek grup sayısı) yalnız
+// Result'ta.
 func (s *Store) QuerySpanMetricMulti(ctx context.Context, f SpanMetricBatchFilter) (map[string][]SpanMetricSeries, int, error) {
 	if len(f.Aggs) == 0 {
 		return map[string][]SpanMetricSeries{}, 0, nil
 	}
+	r, err := s.QuerySpanMetricMultiResult(ctx, f)
+	if err != nil {
+		return nil, 0, err
+	}
+	return r.Series, r.Step, nil
+}
+
+// querySpanMetricMultiSel — QuerySpanMetricMulti'nin bugünkü gövdesi; sel
+// (FAZ 1) gk'yı ilk-K + "Diğer"e indirger ve LIMIT'i taşır. path = cevabı
+// veren kaynak (operation_summary_5m | dar rollup tablosu | spans) — iki
+// aşamanın sıralama sorgusu AYNI kaynağa gider.
+func (s *Store) querySpanMetricMultiSel(ctx context.Context, f SpanMetricBatchFilter, sel *groupSel) (map[string][]SpanMetricSeries, int, string, error) {
 	// v0.9.391 — efektif step TEK yerde, fast-path denemesinden ÖNCE
 	// hesaplanır: MV uygunluğu (step >= 300) artık px-adaptif değeri
 	// görür; eşik DEĞİŞMEDİ, yalnız girdisi netleşti.
@@ -1105,8 +1146,8 @@ func (s *Store) QuerySpanMetricMulti(ctx context.Context, f SpanMetricBatchFilte
 	// rollup status_code boyutunu bilir → MV yolu açık); yalnız RootOnly ham yol.
 	fastPathOK := f.Search == "" && winK == 0 && !f.RootOnly
 	if fastPathOK {
-		if out, ok := s.tryOperationMVFastPathMulti(ctx, f); ok {
-			return out, f.StepSeconds, nil
+		if out, ok := s.tryOperationMVFastPathMultiSel(ctx, f, sel); ok {
+			return out, f.StepSeconds, "operation_summary_5m", nil
 		}
 	}
 	// ── Dar rollup fast-path (v0.9.412, Rollup Aşama-3 dilim 1) ─────────────
@@ -1116,8 +1157,8 @@ func (s *Store) QuerySpanMetricMulti(ctx context.Context, f SpanMetricBatchFilte
 	// rollup'ın en eski verisinden önceyse SESSİZCE ham yola düşer —
 	// migrations-öncesi prod davranışı bayt-bayt aynı.
 	if f.Search == "" && !f.RootOnly { // v0.10.489 — yalnız kök bayrağı ham yol; hata çipi rollup'ta
-		if out, ok := s.tryNarrowRollupFastPathMulti(ctx, f, effWin, winK); ok {
-			return out, f.StepSeconds, nil
+		if out, table, ok := s.tryNarrowRollupFastPathMultiSel(ctx, f, effWin, winK, sel); ok {
+			return out, f.StepSeconds, table, nil
 		}
 	}
 
@@ -1214,23 +1255,17 @@ func (s *Store) QuerySpanMetricMulti(ctx context.Context, f SpanMetricBatchFilte
 		}
 		expr, err := aggToSQLW(a.Aggregation, fieldToSQL(field), rateDiv, rawW)
 		if err != nil {
-			return nil, 0, fmt.Errorf("agg %q: %w", a.Name, err)
+			return nil, 0, "", fmt.Errorf("agg %q: %w", a.Name, err)
 		}
 		selectParts = append(selectParts, fmt.Sprintf("%s AS v%d", expr, i))
 	}
 
 	// GroupBy → single Array(String) tuple (same path as
 	// QuerySpanMetric so the result-shape stays familiar).
-	groupSelect := "[]::Array(String)"
-	if len(f.GroupBy) > 0 {
-		parts := make([]string, len(f.GroupBy))
-		var groupArgs []any
-		for i, k := range f.GroupBy {
-			expr, args := groupKeyExpr(k, s.hasOpGroupCol)
-			parts[i] = expr
-			groupArgs = append(groupArgs, args...)
-		}
-		groupSelect = "[" + strings.Join(parts, ", ") + "]"
+	// FAZ 1 — sel varsa gk ilk-K + "Diğer"e indirgenir (spanGroupKey ortak).
+	groupSelect, groupArgs := spanGroupKey(f.GroupBy, s.hasOpGroupCol)
+	groupSelect, groupArgs = sel.gkExpr(groupSelect, groupArgs)
+	if len(groupArgs) > 0 {
 		wc.args = append(groupArgs, wc.args...)
 	}
 	selectParts = append(selectParts, groupSelect+" AS gk")
@@ -1259,18 +1294,18 @@ func (s *Store) QuerySpanMetricMulti(ctx context.Context, f SpanMetricBatchFilte
 		sql = fmt.Sprintf(`
 		SELECT %s FROM (%s)
 		ORDER BY gk, bucket
-		LIMIT 50000
-		SETTINGS max_execution_time = 25`, strings.Join(proj, ", "), inner)
+		LIMIT %d
+		SETTINGS max_execution_time = 25`, strings.Join(proj, ", "), inner, sel.rowLimit())
 	} else {
-		sql = inner + `
+		sql = inner + fmt.Sprintf(`
 		ORDER BY gk, bucket
-		LIMIT 50000
-		SETTINGS max_execution_time = 25`
+		LIMIT %d
+		SETTINGS max_execution_time = 25`, sel.rowLimit())
 	}
 
 	rows, err := s.telemetryReadConn().Query(ctx, sql, wc.args...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("query span metric multi: %w", err)
+		return nil, 0, "", fmt.Errorf("query span metric multi: %w", err)
 	}
 	defer rows.Close()
 
@@ -1296,9 +1331,10 @@ func (s *Store) QuerySpanMetricMulti(ctx context.Context, f SpanMetricBatchFilte
 		var gk []string
 		dest = append(dest, &gk)
 		if err := rows.Scan(dest...); err != nil {
-			return nil, 0, err
+			return nil, 0, "", err
 		}
-		key := strings.Join(gk, "|")
+		sel.countRow()
+		key := seriesMapKey(gk)
 		for i, v := range vals {
 			ser, ok := accs[i].seriesMap[key]
 			if !ok {
@@ -1314,7 +1350,7 @@ func (s *Store) QuerySpanMetricMulti(ctx context.Context, f SpanMetricBatchFilte
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 
 	out := make(map[string][]SpanMetricSeries, len(f.Aggs))
@@ -1333,7 +1369,24 @@ func (s *Store) QuerySpanMetricMulti(ctx context.Context, f SpanMetricBatchFilte
 		}
 		out[a.Name] = list
 	}
-	return out, step, nil
+	return out, step, "spans", nil
+}
+
+// spanGroupKey — groupBy anahtarlarının tek Array(String) ifadesi + bağ
+// argümanları (QuerySpanMetric ve batch ham yolunun ortak kurgusu; FAZ 1
+// iki aşamalı yol da aynısını kullanır). Boş groupBy → sabit boş dizi.
+func spanGroupKey(groupBy []string, hasOpGroup bool) (string, []any) {
+	if len(groupBy) == 0 {
+		return "[]::Array(String)", nil
+	}
+	parts := make([]string, len(groupBy))
+	var groupArgs []any
+	for i, k := range groupBy {
+		expr, args := groupKeyExpr(k, hasOpGroup)
+		parts[i] = expr
+		groupArgs = append(groupArgs, args...)
+	}
+	return "[" + strings.Join(parts, ", ") + "]", groupArgs
 }
 
 // spanAggZeroFills — SAF: pencereli okumada hangi agg'lerin boş

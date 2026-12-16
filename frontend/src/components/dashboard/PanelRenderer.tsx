@@ -10,7 +10,8 @@ import type {
 import { timeRangeToNs, substituteVars } from '@/lib/utils';
 import { fmtSmart } from '@/lib/chartFmt';
 import { normalizeUnit } from '@/lib/units'; // v0.10.506 (D9)
-import type { MetricResultMeta } from '@/lib/types';
+import type { MetricResultMeta, SpanMetricExactFields } from '@/lib/types';
+import { useLang } from '@/lib/i18n';
 import { MetricResultNotice } from '@/components/coremetry/metrics/MetricResultNotice'; // v0.10.1836
 import { lazy, Suspense } from 'react';
 
@@ -41,10 +42,13 @@ const DashCorePanelLazy = lazy(() =>
 // v0.9.946 (D3/Ö25) — MLC'nin kullandığı SAF katlama çekirdeği; ikinci
 // bir kopya oran birimlerindeki ortalama/toplam ayrımını bir gün
 // kaybederdi (foldTopN.ts sözleşmesi).
-import { foldTopN, foldNote, isOthersSeries } from '@/lib/chart/foldTopN';
+import { foldTopN, foldNote, isOthersSeries, exactOthersBlocked, DEFAULT_MAX_SERIES } from '@/lib/chart/foldTopN';
 
-function DashChart({ series, tail, totalSeries, viz = 'line', unit, syncKey, onZoom, onZoomReset, storageKey, height, bands, onFocusChange }: {
+function DashChart({ series, tail, totalSeries, exact, viz = 'line', unit, syncKey, onZoom, onZoomReset, storageKey, height, bands, onFocusChange }: {
   series: import('@/lib/types').SpanMetricSeries[];
+  // Sorgu güvenilirliği FAZ 1 — iki aşamalı ilk-N zarfı (sunucu sırası +
+  // doğru Diğer); yoksa eski alan bazlı katlama + tail.
+  exact?: import('@/lib/types').SpanMetricExactFields;
   // v0.10.1435 — lejantta seçili seriler → panel menüsünün ✨'ı (CorePanel onFocusChange).
   onFocusChange?: (names: string[]) => void;
   // v0.10.147 — sunucu kuyruğu (top-N dışı serilerin ham sum/count'u) +
@@ -92,8 +96,14 @@ function DashChart({ series, tail, totalSeries, viz = 'line', unit, syncKey, onZ
   // v0.10.147 — tail: sunucu top-N'in dışında bıraktığı kuyruğun ham
   // toplamı foldTopN'in kendi kuyruğuna eklenir; not GERÇEK toplamdan.
   unit = normalizeUnit(unit); // v0.10.506 (D9) — eksen/hover karo ile aynı sözlük
-  const folded = foldTopN(series, unit, undefined, tail);
-  const note = foldNote(totalSeries ?? series.length);
+  // FAZ 1 — exact zarfta sunucunun Diğer'i aynen (yeniden sıralama ve
+  // yüzdelik ortalaması yok); not ölçütü, eşik altını ve nedeni yazar.
+  const lang = useLang();
+  const isExact = !!exact?.exact;
+  const folded = foldTopN(series, unit, undefined, isExact ? undefined : tail, isExact ? { points: exact?.others } : undefined);
+  const note = isExact
+    ? exactTopNNote(exact!, Math.min(series.length, DEFAULT_MAX_SERIES), exactOthersBlocked(series.length, unit), lang)
+    : foldNote(totalSeries ?? series.length);
   return (
     <Suspense fallback={<div style={{ height: h, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
       <DashCorePanelLazy
@@ -135,7 +145,7 @@ import { THRESHOLD_COLOURS, thresholdTint, panelBoxHeight, panelChartHeight } fr
 // v0.9.781 — Top-N bar panel's pure core (single-bucket step, limit clamp,
 // row reduction, "+N more"). Lives in its own module so the arithmetic is
 // unit-tested without mounting React.
-import { topNStep, topNWindowSec, clampTopNLimit, topNRowValue, topNMoreLabel, topNRowFilters } from './topN';
+import { topNStep, topNWindowSec, clampTopNLimit, topNRowFilters, exactTopNNote, topNBarView, belowMinCallsNote } from './topN';
 // v0.9.796 — mark → motor kararı tek saf yerde (üç panel de aynı çekirdeği
 // çağırır; kopya dallanma v0.9.790'da metric panelini geride bırakmıştı).
 import { toCoreViz } from './panelViz';
@@ -158,7 +168,8 @@ import { PROMQL_TABLE_MAX, TOPLIST_DEFAULT, PromqlTableView, PromqlToplistView }
 // override is treated as "not yet bundled — fall through to
 // the panel's own fetch path" so partial bundles don't
 // blank out the entire grid.
-export type PanelDataOverride = {
+// FAZ 1 — bundle slot'u tekil uçla aynı ilk-N/Diğer alanlarını taşır (SpanMetricExactFields).
+export type PanelDataOverride = SpanMetricExactFields & {
   series?: SpanMetricSeries[] | null;
   // v0.10.147 — bundle top-N (16) + kuyruk ön-toplamı: kırpma öncesi
   // toplam ve kırpılan kuyruğun zaman-başı sum/count'u. DashChart'ın
@@ -694,8 +705,11 @@ function TopNPanel({ cfg, range, height, panelId }: {
   const boxPx = panelBoxHeight(height);
   const [rows, setRows] = useState<{ key: string[]; value: number | null }[] | undefined>(undefined);
   const [more, setMore] = useState<string | null>(null);
+  // F1 — eşik altı gruplar sunucuda Diğer'e katlanır; not onları sayar.
+  const [note, setNote] = useState<string | null>(null);
   const [capped, setCapped] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const lang = useLang();
 
   const limit = clampTopNLimit(cfg.limit);
 
@@ -713,22 +727,19 @@ function TopNPanel({ cfg, range, height, panelId }: {
       filters: cfg.filters, dsl: cfg.dsl,
       from, to, step,
     }).then(r => {
-      const series = r?.series ?? [];
-      // The server ranks by area only WHEN it trimmed; an untrimmed response
-      // arrives in group-key alphabetical order, so the ranking is ours to do.
-      const ranked = series
-        .map(s => ({ key: s.groupKey, value: topNRowValue(s.points, cfg.agg, step, windowSec) }))
-        .sort((a, b) => Math.abs(b.value ?? -Infinity) - Math.abs(a.value ?? -Infinity));
-      const shown = ranked.slice(0, limit);
-      setRows(shown);
-      setMore(topNMoreLabel(shown.length, series.length, r?.totalSeries));
+      // Sıralama, "+N more" ve eşik notu tek saf yerde (topN.ts topNBarView).
+      const v = topNBarView(r, cfg.agg, step, windowSec, limit, lang);
+      setRows(v.rows);
+      setMore(v.more);
+      setNote(v.note);
       setCapped(r?.rowsCapped ?? false);
     }).catch(e => setError(e.message));
-  }, [JSON.stringify(cfg), range, limit]);
+  }, [JSON.stringify(cfg), range, limit, lang]);
 
   if (error) return <PanelError msg={error} height={boxPx} />;
   if (rows === undefined) return <PanelLoading height={boxPx} />;
-  if (rows.length === 0) return <PanelEmpty height={boxPx} />;
+  // F1 — hiçbir grup eşiği geçmediyse boş panel değil, eşik notu.
+  if (rows.length === 0) return <PanelEmpty height={boxPx} note={note} />;
 
   // Scale to the LARGEST VISIBLE bar, not to the untrimmed maximum: the panel
   // shows `limit` rows, so scaling to a row nobody can see would squash every
@@ -746,6 +757,11 @@ function TopNPanel({ cfg, range, height, panelId }: {
         <div style={{ fontSize: 11, color: 'var(--text3)', padding: '4px 2px 2px' }}
           title="Sunucu yüksek kardinaliteli group-by'ı en büyük 50 seriye kırpar; bu satır kalanı sayar.">
           {more}
+        </div>
+      )}
+      {note && (
+        <div data-topn-below-note style={{ fontSize: 11, color: 'var(--text3)', padding: '4px 2px 2px' }}>
+          {note}
         </div>
       )}
     </div>
@@ -819,6 +835,14 @@ function topNRowHref(cfg: TopNPanelConfig, groupKey: string[], range: TimeRange)
 
 // ── Span metric line chart ──────────────────────────────────────────────────
 
+// pickExact — FAZ 1 zarf alanlarını (tekil uç ya da bundle slot'u) ayıklar;
+// eski yolda (ayar kapalı) undefined → DashChart alan bazlı katlama + tail.
+function pickExact(r: SpanMetricExactFields): SpanMetricExactFields | undefined {
+  if (!r.exact) return undefined;
+  const { exact, rankBy, others, othersGroups, belowMinCalls, minCalls, othersReason } = r;
+  return { exact, rankBy, others, othersGroups, belowMinCalls, minCalls, othersReason };
+}
+
 function SpanMetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverride, height, onFocusChange }: {
   cfg: SpanMetricPanelConfig; range: TimeRange; syncKey?: string;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
@@ -833,7 +857,10 @@ function SpanMetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverrid
   // v0.10.147 — sunucu kuyruğu + kırpma öncesi toplam (iki yoldan da).
   const [tail, setTail] = useState<TailPoint[] | undefined>(undefined);
   const [total, setTotal] = useState<number | undefined>(undefined);
+  // FAZ 1 — iki aşamalı ilk-N zarfı (others, belowMinCalls, rankBy, neden).
+  const [exact, setExact] = useState<SpanMetricExactFields | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const lang = useLang();
   // GRAN-C (v0.8.248) — same width-aware auto step as MetricPanel above.
   const { ref, widthPx } = usePanelWidth();
 
@@ -848,6 +875,7 @@ function SpanMetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverrid
         setCapped(dataOverride!.rowsCapped ?? false);
         setTail(dataOverride!.tail);
         setTotal(dataOverride!.totalSeries);
+        setExact(pickExact(dataOverride!));
         setError(null);
       }
       return;
@@ -860,8 +888,8 @@ function SpanMetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverrid
     api.spanMetricTopN({
       agg: cfg.agg, field: cfg.field, groupBy: cfg.groupBy,
       filters: cfg.filters, dsl: cfg.dsl,
-      from, to, step,
-    }).then(r => { setSeries(r?.series ?? []); setCapped(r?.rowsCapped ?? false); setTail(r?.tail); setTotal(r?.totalSeries); })
+      from, to, step, top: DEFAULT_MAX_SERIES, // FAZ 1 — panelin çizdiği kadar; FE yeniden katlamaz
+    }).then(r => { setSeries(r?.series ?? []); setCapped(r?.rowsCapped ?? false); setTail(r?.tail); setTotal(r?.totalSeries); setExact(r ? pickExact(r) : undefined); })
       .catch(e => setError(e.message));
   }, [JSON.stringify(cfg), range, hasOverride, JSON.stringify(dataOverride), widthPx]);
 
@@ -874,14 +902,14 @@ function SpanMetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverrid
     <div ref={ref} style={{ position: 'relative' }}>
       {capped && <CapHint />}
       {series === undefined ? <PanelLoading height={boxPx} />
-        : !series || series.length === 0 ? <PanelEmpty height={boxPx} />
+        : !series || (series.length === 0 && !exact?.others?.length) ? <PanelEmpty height={boxPx} note={exact ? belowMinCallsNote(exact, lang) : null} />
         // Madde 4 sweep — cfg.unit grafiğe iner. Eski SVG motoru o taramada
         // "ayrı motor" diye kapsam dışı bırakılmıştı (madde 13
         // notu) ama motor farkı bir GEREKÇE değildi: bileşen unit'i
         // zaten alıyor ve hem y-ekseni etiketlerinde hem hover
         // okumasında fmtSmart'a veriyor. Geçilmeyince aynı panelin
         // çizgi hali "142 ms", bar hali çıplak "142" yazıyordu.
-        : <DashChart series={series} tail={tail} totalSeries={total} viz={viz} unit={cfg.unit} syncKey={syncKey} onZoom={onZoom} onZoomReset={onZoomReset} bands={cfg.thresholds} storageKey={`dash-s-${cfg.agg}-${cfg.groupBy ?? ''}`} height={boxPx} onFocusChange={onFocusChange} />}
+        : <DashChart series={series} tail={tail} totalSeries={total} exact={exact} viz={viz} unit={cfg.unit} syncKey={syncKey} onZoom={onZoom} onZoomReset={onZoomReset} bands={cfg.thresholds} storageKey={`dash-s-${cfg.agg}-${cfg.groupBy ?? ''}`} height={boxPx} onFocusChange={onFocusChange} />}
     </div>
   );
 }
@@ -1324,7 +1352,16 @@ function MarkdownPanel({ cfg }: { cfg: MarkdownPanelConfig }) {
 function PanelLoading({ height }: { height?: number }) {
   return <div style={{ height: height ?? panelBoxHeight(), display: 'grid', placeItems: 'center' }}><Spinner /></div>;
 }
-function PanelEmpty({ height }: { height?: number }) {
+// note (F1) — veri VAR ama hiçbir grup en az çağrı eşiğini geçmedi: "No data"
+// yerine eşik notu (grupların Diğer'de olduğunu söyler).
+function PanelEmpty({ height, note }: { height?: number; note?: string | null }) {
+  if (note) {
+    return (
+      <div data-topn-below-note style={{ height: height ?? panelBoxHeight(), display: 'grid', placeItems: 'center', color: 'var(--text3)', fontSize: 13, padding: 12, textAlign: 'center' }}>
+        {note}
+      </div>
+    );
+  }
   return <div style={{ height: height ?? panelBoxHeight(), display: 'grid', placeItems: 'center', color: 'var(--text3)', fontSize: 13 }}>No data</div>;
 }
 function PanelError({ msg, height }: { msg: string; height?: number }) {

@@ -808,7 +808,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/traces/share/{token}", auth.RequireAnyRole(editorRoles, s.revokeTraceSnapshot))
 	mux.HandleFunc("GET  /api/public/trace/{token}", s.getPublicTrace)
 	// /api/logs rotaları logs_routes.go'da (v0.10.281, defter kaydı).
-	mux.HandleFunc("GET /api/spans/metric", s.spanMetric)
+	// GET /api/spans/metric → span_metric.go (FAZ 1 sorgu güvenilirliği, defter kaydı).
 	mux.HandleFunc("POST /api/spans/metric-batch", s.spanMetricBatch)
 	mux.HandleFunc("POST /api/dashboards/data", s.dashboardsData)
 	mux.HandleFunc("GET /api/spans/repeats", s.spanRepeats)
@@ -4277,85 +4277,6 @@ func (s *Server) spanRepeats(w http.ResponseWriter, r *http.Request) {
 			From: from, To: to, Limit: limit,
 		})
 	})
-}
-
-func (s *Server) spanMetric(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	groupBy := splitNonEmpty(q.Get("groupBy"), ',')
-	step, _ := strconv.Atoi(q.Get("step"))
-	filters, err := parseFiltersAndDSL(q.Get("filters"), q.Get("dsl"))
-	if err != nil {
-		http.Error(w, "invalid query DSL: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	f := chstore.SpanMetricFilter{
-		Filters:     filters,
-		Aggregation: q.Get("agg"),
-		Field:       q.Get("field"),
-		GroupBy:     groupBy,
-		From:        parseTime(q.Get("from")),
-		To:          parseTime(q.Get("to")),
-		StepSeconds: step,
-		Search:      q.Get("search"), // v0.6.32 — push search down to histogram
-	}
-	// v0.8.x gap-2 (Explore) — grouped AND/OR builder. When the FE sends a
-	// filterGroup it supersedes the flat filters= (a flat-AND group is
-	// byte-identical; an OR / nested group disqualifies the MV fast-path and
-	// falls to the bounded raw-spans GROUP BY). Same precedence getTraces uses.
-	// The cache key (r.URL.RawQuery, below) already hashes filterGroup so
-	// distinct group shapes don't poison each other.
-	root, gerr := parseFilterGroup(q.Get("filterGroup"))
-	if gerr != nil {
-		writeErr(w, gerr)
-		return
-	}
-	f.FilterRoot = root
-	// v0.8.32 (Phase-2 #1) — 30s cache. Explore's default latency/rate chart
-	// re-fires this on every keystroke + range nudge, and the compare-period
-	// overlay fires a second call per render. When a filter/DSL/sub-5min step
-	// disqualifies the MV fast-path, QuerySpanMetric scans raw spans — the
-	// heaviest uncached read in the app. Key = full query string so distinct
-	// callers with the same predicate share the warm entry (same shape as
-	// the traces-agg cache key); from/to are frontend-memoised so they don't
-	// tick now() and poison the key (v0.5.184 class).
-	// v0.10.147 — v2: zarfa `tail` eklendi; rolling deploy'da eski pod'un
-	// tail'siz gövdesi 90 s servis edilmesin (v0.9.1157 anahtar-bump kuralı).
-	key := "span-metric:v2:" + cacheRawQuery(r)
-	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		// v0.8.x — trim the wire payload on a high-cardinality groupBy. The
-		// frontend (PanelStack) only ever renders the top ≤TOP_N_MAX series by
-		// area, so returning thousands wastes wire + parse. QuerySpanMetricTopN
-		// keeps the top-50 by the SAME area metric and reports the pre-trim
-		// total so the "+N more" stays accurate. totalSeries omitted (== len)
-		// when no trim happened, keeping the response compact.
-		series, tail, total, capped, err := s.store.QuerySpanMetricTopN(ctx, f)
-		if err != nil {
-			return nil, err
-		}
-		resp := spanMetricResponse{Series: series, RowsCapped: capped}
-		if total > len(series) {
-			resp.TotalSeries = total
-			resp.Tail = tail // v0.10.147 — kırpılan kuyruğun ön-toplamı
-		}
-		return resp, nil
-	})
-}
-
-// spanMetricResponse is the /api/spans/metric envelope. Series is the (possibly
-// top-N-trimmed) list; TotalSeries is the pre-trim count, omitted when it equals
-// len(Series) so the frontend defaults the "+N more" to series length. The
-// resolver + batch paths return the bare series slice and never set this — the
-// frontend type makes totalSeries optional so they keep working unchanged.
-type spanMetricResponse struct {
-	Series      []chstore.SpanMetricSeries `json:"series"`
-	TotalSeries int                        `json:"totalSeries,omitempty"`
-	// Tail (v0.10.147) — top-N dışında kalan serilerin zaman-başı ham
-	// sum/count'u; yalnız kırpma olduysa. FE foldTopN kesin "others" için.
-	Tail []chstore.TailPoint `json:"tail,omitempty"`
-	// RowsCapped (v0.9.458, dürüstlük A1) — 50k satır tavanı doldu:
-	// ORDER BY gk alfabetik olduğundan geç-harfli seriler eksik
-	// olabilir; totalSeries'in anlattığı top-N kırpmasından AYRI yalan.
-	RowsCapped bool `json:"rowsCapped,omitempty"`
 }
 
 // spanHeatmap — Honeycomb-style 2D latency density. Returns a
