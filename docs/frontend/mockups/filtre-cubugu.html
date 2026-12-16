@@ -1,0 +1,1125 @@
+<!doctype html>
+<html lang="tr" data-theme="redhat">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filtre çubuğu (Traces, FAZ 3) · mockup</title>
+<style>
+/* Statik mockup; ürün kodu değildir. Belirteç DEĞERLERİ frontend/src/styles/globals.css
+   (:root / [data-theme="dark"] ve [data-theme="redhat"] blokları) ile tokens.css'teki shadcn
+   köprüsünden (popover = --bg1, menü vurgusu = --bg3, primary = --accent, input = --border-control,
+   ring = --focus) kopyalandı; yeni renk yok. Yazı tipi dış yüklenmez: ürün yığınının yedeğine düşer.
+   En küçük yazı 12px. Bütün adlar ve sayılar uydurmadır. */
+:root,[data-theme="dark"]{
+  --bg0:#09090b;--bg1:#18181b;--bg2:#212125;--bg3:#27272a;--field-bg:var(--bg2);
+  --border:#3f3f46;--divider:#2c2c31;--border-strong:#71717a;--border-control:#52525b;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --brand:#E30613;
+  --accent:#2d73d8;--accent2:#6ba6fb;--accent-hover:#1d65c9;--focus:#6ba6fb;--on-accent:#ffffff;
+  --accent-soft:color-mix(in srgb,var(--accent) 16%,transparent);--accent-bg:#253040;--accent-border:#294d82;
+  --ok:#4db96b;--err:#fe7f73;--warn:#f3b94c;--warn-solid:#f3b94c;--info:#6ba6fb;--err-solid:#cc4740;
+  --ok-bg:#293933;--warn-bg:#3d392f;--err-bg:#3e3234;--info-bg:#253040;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.25);--shadow-md:0 6px 20px rgba(0,0,0,.45);--shadow-pop:0 8px 24px rgba(0,0,0,.45);
+  --radius-xs:4px;--radius-sm:6px;--radius:8px;--radius-lg:12px;
+  --hit-min:24px;--row-h:36px;
+  --font-mono-fallback:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --font-mono:'JetBrains Mono Variable',var(--font-mono-fallback);
+  --font-sans:'Inter Variable','Inter Fallback',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  color-scheme:dark;
+}
+[data-theme="redhat"]{
+  --bg0:#f4f4f5;--bg1:#ffffff;--bg2:#fafafa;--bg3:#ececee;--field-bg:var(--bg1);
+  --border:#e4e4e7;--divider:#ebebed;--border-strong:#71717a;--border-control:#a1a1aa;
+  --text:#09090b;--text2:#52525b;--text3:#63636b;--text-faint:#8b8b93;
+  --brand:#ee0000;
+  --accent:#0066cc;--accent2:#0066cc;--accent-hover:#004080;--focus:#0066cc;--on-accent:#ffffff;
+  --accent-soft:rgba(0,102,204,.08);--accent-bg:#e7f1fa;--accent-border:#bee1f4;
+  --ok:#317928;--err:#c9190b;--warn:#795600;--warn-solid:#b08307;--info:#0066cc;--err-solid:#c9190b;
+  --ok-bg:#eef4ed;--warn-bg:#fdf5e0;--err-bg:#fbefee;--info-bg:#e7f1fa;
+  --shadow-sm:0 1px 2px rgba(21,21,21,.08);--shadow-md:0 4px 16px rgba(21,21,21,.10);--shadow-pop:0 8px 24px rgba(21,21,21,.16);
+  --radius-xs:3px;--radius-sm:4px;--radius:6px;--radius-lg:8px;
+  color-scheme:light;
+}
+[data-theme="redhat"] #sidebar{
+  --bg1:#18181b;--bg2:#212125;--bg3:#27272a;--border:#3f3f46;--divider:#2c2c31;--border-control:#52525b;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --accent-soft:rgba(115,188,247,.14);--accent2:#73bcf7;--focus:#73bcf7;
+  background:var(--bg1);color:var(--text);color-scheme:dark;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg0);color:var(--text);font:13px/1.5 var(--font-sans)}
+a{color:var(--accent2);text-decoration:none}
+a:hover{text-decoration:underline}
+button,input{font-family:inherit;color:inherit}
+.mono{font-family:var(--font-mono);font-size:12px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+[hidden]{display:none!important}
+.muted{color:var(--text3)}
+.s12{font-size:12px}
+.grow{flex:1 1 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* —— mockup çerçevesi (ürün arayüzü değil) —— */
+.mk{position:sticky;top:0;z-index:70;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 16px;min-height:44px;background:var(--bg1);border-bottom:1px dashed var(--border-strong)}
+.mk-tag{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--warn);border:1px dashed var(--warn);border-radius:var(--radius-xs);padding:0 6px;white-space:nowrap}
+.mk-note{padding:6px 10px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);color:var(--text2);font-size:12px;background:var(--bg1)}
+.mk-note b{color:var(--text)}
+.mk-tabs{display:flex;gap:0;overflow-x:auto;max-width:100%}
+.segmented{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;background:var(--bg2);flex-shrink:0}
+.segmented>button{background:transparent;border:0;border-right:1px solid var(--border);color:var(--text2);font-size:12px;font-weight:500;padding:2px 9px;min-height:var(--hit-min);cursor:pointer;white-space:nowrap}
+.segmented>button:last-child{border-right:0}
+.segmented>button:hover{color:var(--text);background:var(--bg3)}
+.segmented>button[aria-pressed="true"],.segmented>button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent2);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.mk-lbl{font-size:12px;color:var(--text3);white-space:nowrap}
+
+/* —— düğmeler (shadcn Button: outline / ghost / default) —— */
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--bg1);color:var(--text);border:1px solid var(--border-control);border-radius:var(--radius-sm);padding:3px 10px;font-size:12px;min-height:28px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--bg2)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--text2)}
+.btn.ghost:hover{background:var(--bg3);color:var(--text)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.sm{min-height:24px;padding:1px 8px}
+.btn-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;background:transparent;border:0;border-radius:var(--radius-sm);color:var(--text2);cursor:pointer;font-size:14px}
+.btn-icon:hover{background:var(--bg3);color:var(--text)}
+
+/* —— kabuk —— */
+#app{display:flex;align-items:stretch;min-height:calc(100vh - 44px)}
+#sidebar{width:220px;flex-shrink:0;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;position:sticky;top:44px;align-self:flex-start;height:calc(100vh - 44px);overflow-y:auto}
+#sidebar-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+#sidebar-header .title{font-weight:800;font-size:15px;letter-spacing:.02em;color:var(--text)}
+#sidebar-header .title b{color:var(--brand);font-weight:800}
+#nav{padding:6px 0}
+#nav h2{font-size:12px;font-weight:700;letter-spacing:.05em;color:var(--text3);padding:12px 16px 4px}
+#nav a{display:flex;align-items:center;gap:10px;padding:7px 16px;color:var(--text2);font-size:13px;border-left:2px solid transparent;white-space:nowrap}
+#nav a:hover{background:var(--bg2);color:var(--text);text-decoration:none}
+#nav a[aria-current="page"]{background:var(--bg2);color:var(--accent2);border-left-color:var(--accent)}
+#nav a::before{content:"";width:12px;height:12px;border:1.5px solid currentColor;border-radius:3px;opacity:.7;flex-shrink:0}
+#main{flex:1;min-width:0;display:flex;flex-direction:column}
+#topbar{padding:9px 20px;border-bottom:1px solid var(--border);background:var(--bg1);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#topbar h1{font-size:16px;font-weight:650}
+.hamb{display:none}
+.tb-search{flex:1 1 220px;max-width:420px;display:flex;align-items:center;gap:8px;background:var(--field-bg);border:1px solid var(--border-control);border-radius:var(--radius-sm);color:var(--text3);padding:4px 10px;font-size:12px;cursor:pointer;text-align:left}
+.tb-search kbd{margin-left:auto;font:12px var(--font-sans);border:1px solid var(--border);border-radius:var(--radius-xs);padding:0 4px}
+#content{padding:14px 20px 28px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm)}
+
+/* —— çerçeve (her durum bir örnek) —— */
+.frame{container:fr/inline-size;position:relative;display:flex;flex-direction:column;gap:8px;min-width:0}
+.qc{align-self:flex-end;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:12px;color:var(--text2);border:1px dashed var(--border-strong);border-radius:var(--radius-sm);padding:2px 8px;background:var(--bg1)}
+.qc b{font-variant-numeric:tabular-nums;color:var(--text)}
+.qc .pend{color:var(--warn)}
+.qc button{background:none;border:0;color:var(--accent2);cursor:pointer;font-size:12px;padding:0}
+.strip{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;padding:10px 14px}
+.kpi{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}
+.kpi b{font:600 14px var(--font-mono)}
+.kpi span{font-size:12px;color:var(--text3)}
+.kpi.err b{color:var(--err)}
+
+/* —— filtre çubuğu —— */
+.fbcard{padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.fb-top{display:flex;align-items:flex-start;gap:8px}
+.fb-head{display:none}
+.fb{flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fb-end{display:flex;gap:8px;align-items:center;flex-shrink:0}
+.vsep{width:1px;height:18px;background:var(--border);margin:0 2px}
+/* sabit yuvalar: shadcn Button outline + seçili değer */
+.slotg{display:inline-flex;align-items:stretch;height:28px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--field-bg);overflow:hidden;max-width:100%}
+.slot{display:inline-flex;align-items:center;gap:6px;height:100%;padding:0 8px;background:transparent;border:0;font-size:12px;cursor:pointer;min-width:0;white-space:nowrap}
+.slot:hover{background:var(--bg3)}
+.slot .lbl{color:var(--text3)}
+.slot .val{font-weight:500;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.slot .val.none{color:var(--text3);font-weight:400}
+.slot .car{color:var(--text3);font-style:normal;font-size:12px}
+.slot:focus-visible,.cp:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.tgl{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--field-bg);font-size:12px;cursor:pointer;white-space:nowrap;color:var(--text2)}
+.tgl:hover{background:var(--bg3)}
+.tgl[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent-border);color:var(--accent2);font-weight:600}
+.tgl .box{width:14px;height:14px;border:1px solid var(--border-control);border-radius:3px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;line-height:1}
+.tgl[aria-pressed="true"] .box{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tgl[aria-pressed="true"] .box::after{content:"✓";font-size:12px}
+/* çip: alan | işleç | değer | × — her parça gerçek düğme */
+.chip{display:inline-flex;align-items:stretch;height:28px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--bg1);overflow:hidden;max-width:100%;font-size:12px}
+.cp{display:inline-flex;align-items:center;gap:4px;height:100%;padding:0 7px;background:transparent;border:0;border-left:1px solid var(--divider);cursor:pointer;white-space:nowrap;min-width:0}
+.cp:first-child{border-left:0}
+.cp:hover,.cp[aria-expanded="true"]{background:var(--bg3)}
+.cp-k{color:var(--text2);font-family:var(--font-mono)}
+.cp-k .pin{color:var(--accent2);font-family:var(--font-sans)}
+.cp-o{color:var(--text3)}
+.cp-v{font-family:var(--font-mono);font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;max-width:260px;display:inline-block;line-height:26px}
+.cp-v .more{font-family:var(--font-sans);font-weight:500;color:var(--text3)}
+.cp-x{width:26px;justify-content:center;color:var(--text3);font-size:14px;padding:0}
+.cp-x:hover{color:var(--text)}
+.chip.off{border-style:dashed;background:transparent}
+.chip.off .cp-k,.chip.off .cp-o,.chip.off .cp-v{color:var(--text-faint);text-decoration:line-through}
+.chip.ghost{border-style:dashed;border-color:var(--accent-border);background:var(--accent-bg)}
+.chip.ghost .cp-v{color:var(--text3);font-weight:400;font-style:italic}
+.chip.pending,.slotg.pending,.tgl.pending{box-shadow:0 0 0 2px var(--warn-bg);border-color:var(--warn-solid)}
+.add{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;border:1px dashed var(--border-control);border-radius:var(--radius-sm);background:transparent;color:var(--text2);font-size:12px;cursor:pointer;white-space:nowrap}
+.add:hover,.add[aria-expanded="true"]{background:var(--bg3);color:var(--text);border-style:solid}
+.ara.ph{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);background:transparent;color:var(--text3);font-size:12px;cursor:pointer;white-space:nowrap}
+.ara.ph i{font-style:normal;background:var(--warn-bg);color:var(--warn);border-radius:var(--radius-xs);padding:0 5px;font-weight:600}
+.pendtxt{font-size:12px;color:var(--warn);white-space:nowrap}
+.views{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
+.views span{padding:3px 10px;font-size:12px;color:var(--text2);border-right:1px solid var(--border)}
+.views span:last-child{border-right:0}
+.views span.on{background:var(--accent);color:var(--on-accent);font-weight:600}
+.quick,.colsrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--text3)}
+.qchip{white-space:nowrap;flex-shrink:0;font:12px var(--font-mono);background:var(--bg2);border:1px solid var(--border);border-radius:999px;padding:0 8px;color:var(--text2);cursor:pointer;line-height:20px}
+.qchip:hover{background:var(--bg3);color:var(--text)}
+.colsrow .qchip{border-radius:var(--radius-xs)}
+.fb-sum{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--field-bg);font-size:13px;font-weight:600;cursor:pointer;flex:1;justify-content:space-between}
+.fb-sum .n{background:var(--accent-bg);color:var(--accent2);border-radius:999px;padding:0 7px;font-size:12px}
+
+/* —— açılır parçalar: shadcn Popover + Command + Checkbox + DropdownMenu görünüşü —— */
+.pop{position:absolute;z-index:55;background:var(--bg1);color:var(--text);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-md);font-size:13px;min-width:220px;max-width:calc(100% - 16px)}
+.pop.menu{padding:4px}
+.cmd-h{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text3);flex-wrap:wrap}
+.cmd-h .k{font-family:var(--font-mono);color:var(--text)}
+.cmd-h .opb{border:1px solid var(--border-control);border-radius:var(--radius-xs);background:var(--bg1);padding:0 6px;font-size:12px;cursor:pointer;color:var(--text2)}
+.cmd-in{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-bottom:1px solid var(--border)}
+.cmd-in .ic{color:var(--text3)}
+.cmd-in input{flex:1;min-width:0;border:0;background:transparent;font-size:13px;outline:none;color:var(--text)}
+.cmd-in input::placeholder{color:var(--text3)}
+.cmd-list{max-height:300px;overflow:auto;padding:4px}
+.cmd-g{padding:6px 8px 2px;font-size:12px;font-weight:500;color:var(--text3)}
+.ci,.mi{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:var(--radius-sm);background:transparent;font-size:13px;text-align:left;cursor:default;color:var(--text);min-height:32px}
+.ci:hover,.ci:focus-visible,.mi:hover,.mi:focus-visible{background:var(--bg3);outline:none}
+.ci .k{font-family:var(--font-mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ci .meta,.mi .meta{margin-left:auto;padding-left:12px;color:var(--text3);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ty{font-size:12px;color:var(--text3);border:1px solid var(--border);border-radius:var(--radius-xs);padding:0 5px;line-height:18px;white-space:nowrap}
+.ci.typed{color:var(--accent2)}
+.ci .tag{font-size:12px;color:var(--warn);border:1px dashed var(--warn);border-radius:var(--radius-xs);padding:0 4px;white-space:nowrap}
+.cb{width:16px;height:16px;flex-shrink:0;border:1px solid var(--border-control);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:var(--bg1);box-shadow:var(--shadow-sm)}
+.cb.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.cb.on::after{content:"✓";font-size:12px;line-height:1}
+.mi .ind{width:16px;flex-shrink:0;text-align:center;color:var(--accent2);font-weight:700}
+.mi.danger{color:var(--err)}
+.mi[aria-disabled="true"]{opacity:.5;pointer-events:none}
+.ml{padding:6px 8px 4px;font-size:12px;font-weight:600;color:var(--text3)}
+.msep{height:1px;margin:4px -4px;background:var(--border)}
+.kbd{font-size:12px;color:var(--text3);letter-spacing:.06em;margin-left:auto;padding-left:16px}
+.pop-foot{display:flex;align-items:center;gap:8px;border-top:1px solid var(--border);padding:6px 8px;font-size:12px;color:var(--text3)}
+.pop-foot .grow{flex:1}
+.pop-form{display:grid;gap:8px;padding:10px;min-width:260px}
+.pop-form label{display:grid;gap:4px;font-size:12px;color:var(--text2)}
+.field{background:var(--field-bg);border:1px solid var(--border-control);border-radius:var(--radius-sm);color:var(--text);padding:4px 9px;font:13px var(--font-sans);min-height:30px;width:100%}
+.field:focus{border-color:var(--focus);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.presets{display:flex;flex-wrap:wrap;gap:4px}
+
+/* —— sonuç tablosu —— */
+.res{overflow-x:auto}
+.res[data-stale="1"] table{opacity:.5}
+.stale{display:flex;gap:8px;align-items:center;padding:6px 12px;font-size:12px;color:var(--warn);background:var(--warn-bg);border-bottom:1px solid var(--border)}
+table.dt{border-collapse:separate;border-spacing:0;width:100%;min-width:860px}
+.dt th,.dt td{height:var(--row-h);padding:0 10px;border-bottom:1px solid var(--divider);text-align:left;white-space:nowrap;font-size:12px}
+.dt thead th{font-weight:500;color:var(--text3);background:var(--bg1)}
+.dt th .fn{color:var(--text3);opacity:.6;margin-left:4px}
+.dt td.num,.dt th.num{text-align:right;font-variant-numeric:tabular-nums}
+.dt tbody tr:hover td{background:var(--bg2)}
+.dt tbody tr:last-child td{border-bottom:0}
+.cell{display:inline-flex;align-items:center;gap:4px;max-width:100%}
+.cell .tx{overflow:hidden;text-overflow:ellipsis}
+.cf{opacity:0;width:20px;height:20px;border:1px solid var(--border-control);border-radius:var(--radius-xs);background:var(--bg1);color:var(--text2);font-size:12px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+tr:hover .cf,.cf:focus-visible,.cf[aria-expanded="true"]{opacity:1}
+.cf[aria-expanded="true"]{background:var(--bg3);color:var(--text)}
+.st-err{color:var(--err);font-weight:600}
+.st-ok{color:var(--text3)}
+.dt .svc{color:var(--accent2)}
+
+/* —— bildirim (Sonner görünüşü: popover yüzeyi, sağ üst) —— */
+.toast{position:absolute;top:36px;right:0;z-index:90;width:340px;max-width:calc(100% - 16px);background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-pop);padding:10px 12px 12px;display:flex;gap:10px;align-items:center;font-size:13px;overflow:hidden;animation:tout 8s linear forwards}
+.toast:hover,.toast:focus-within,.toast:hover .tbar,.toast:focus-within .tbar{animation-play-state:paused}
+.toast .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.toast .tx .mono{color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast .tbar{position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--accent);transform-origin:left;animation:tbar 8s linear forwards}
+@keyframes tbar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes tout{0%,95%{opacity:1;visibility:visible}100%{opacity:0;visibility:hidden}}
+
+/* —— durum düzenleri —— */
+.ab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.ab .frame{container-type:normal}
+.ab-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ab-col h2{font-size:14px;font-weight:650}
+.ab-col p{font-size:12px;color:var(--text2)}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th,.tbl td{padding:7px 10px;border-bottom:1px solid var(--divider);text-align:left;vertical-align:top}
+.tbl thead th{color:var(--text3);font-weight:500;background:var(--bg2)}
+.tbl td.num,.tbl th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl td.num b{font-size:13px}
+.tbl tr:last-child td{border-bottom:0}
+.pad{padding:12px 14px}
+.pad h2{font-size:14px;font-weight:650;margin-bottom:6px}
+.pad p{color:var(--text2);font-size:12px;max-width:110ch}
+.pad p+p{margin-top:6px}
+.dar{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.device{width:390px;flex-shrink:0;border:1px solid var(--border-strong);border-radius:16px;padding:10px;background:var(--bg0);display:flex;flex-direction:column;gap:8px}
+.device-head{display:flex;align-items:center;gap:8px;padding:4px 2px}
+.device-head b{font-size:15px}
+.dar-notes{flex:1 1 280px;display:flex;flex-direction:column;gap:8px}
+.dar-notes ul{padding-left:18px;font-size:12px;color:var(--text2);display:grid;gap:4px}
+.dec{display:grid;gap:10px;padding-left:20px}
+.dec li{font-size:13px;color:var(--text)}
+.dec li p{font-size:12px;color:var(--text2);margin-top:2px}
+.dec li .rec{color:var(--text2)}
+.dec li .rec b{color:var(--text)}
+.dec h3,.pad h3{font-size:12px;font-weight:700;letter-spacing:.05em;color:var(--text3);margin:14px 0 6px}
+
+/* —— bilgi paneli —— */
+#info{position:fixed;top:44px;right:0;bottom:0;width:min(440px,100%);z-index:80;background:var(--bg1);border-left:1px solid var(--border);box-shadow:var(--shadow-pop);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:12px;color:var(--text2)}
+#info h2{font-size:14px;color:var(--text)}
+#info h3{font-size:12px;font-weight:700;color:var(--text);margin-top:6px}
+#info ul{padding-left:18px;display:grid;gap:4px}
+
+.tglrow{display:contents}
+/* —— dar çerçeve (≤ 640): kapsayıcı sorgusu —— */
+@container fr (max-width:640px){
+  .strip{gap:6px 14px;padding:8px 10px}
+  .fb-top{flex-direction:column;align-items:stretch;gap:6px}
+  .fb-head{display:flex;gap:6px}
+  .fb{flex-direction:column;align-items:stretch;gap:6px}
+  .frame:not([data-exp="1"]) .fb{display:none}
+  .fb .vsep{display:none}
+  .slotg,.chip{width:100%;height:36px}
+  .slot{flex:1;justify-content:flex-start}
+  .slot .val{max-width:none;flex:1;text-align:left}
+  .chip .cp-k{flex:0 1 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;display:block;line-height:34px}
+  .chip .cp-o{flex:none}
+  .chip .cp-v{flex:1 1 auto;min-width:0;line-height:34px;max-width:none}
+  .cp-x{width:36px}
+  .tglrow{display:flex;gap:6px}
+  .tglrow .tgl{flex:1;height:36px;justify-content:center}
+  .add{height:36px;justify-content:center}
+  .fb-end{justify-content:space-between}
+  .ara.ph,.fb-end .btn{height:32px}
+  .quick{flex-wrap:nowrap;overflow-x:auto}
+  .colsrow{display:none}
+  .pop{left:8px!important;width:calc(100% - 16px)!important;min-width:0}
+  .toast{left:8px;right:8px;width:auto}
+}
+@media (max-width:1100px){.ab{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  #sidebar{display:none}
+  .tb-search,.tb-extra{display:none}
+  .hamb{display:inline-flex}
+  #topbar{padding:8px 12px}
+  #content{padding:10px}
+  .dar{flex-direction:column;align-items:stretch}
+  .device{width:100%;border:0;padding:0;border-radius:0;background:transparent}
+  .device-head{display:none}
+  .mk{padding:6px 10px}
+}
+</style>
+</head>
+<body>
+
+<div class="mk" role="region" aria-label="Mockup denetimleri">
+  <span class="mk-tag" title="Sekmeler, tema, bilgi paneli ve süzgeç etkileşimleri çalışır; veri sabit, sorgu gönderilmez.">Mockup · ürün arayüzü değil</span>
+  <div class="mk-tabs"><div class="segmented" role="tablist" aria-label="Gösterilen durum" id="tabs">
+    <button role="tab" aria-selected="true" aria-controls="p-bos" id="t-bos">Boş</button>
+    <button role="tab" aria-selected="false" aria-controls="p-alan" id="t-alan" tabindex="-1">Alan seçimi</button>
+    <button role="tab" aria-selected="false" aria-controls="p-coklu" id="t-coklu" tabindex="-1">Çoklu değer</button>
+    <button role="tab" aria-selected="false" aria-controls="p-operator" id="t-operator" tabindex="-1">Operatör menüsü</button>
+    <button role="tab" aria-selected="false" aria-controls="p-sekiz" id="t-sekiz" tabindex="-1">8 filtre</button>
+    <button role="tab" aria-selected="false" aria-controls="p-dar" id="t-dar" tabindex="-1">Dar ekran</button>
+    <button role="tab" aria-selected="false" aria-controls="p-satir" id="t-satir" tabindex="-1">Satırdan ekleme</button>
+    <button role="tab" aria-selected="false" aria-controls="p-ab" id="t-ab" tabindex="-1">Ara: A / B</button>
+    <button role="tab" aria-selected="false" aria-controls="p-kararlar" id="t-kararlar" tabindex="-1">Açık kararlar</button>
+  </div></div>
+  <span class="mk-lbl" id="mlbl">Model</span>
+  <div class="segmented" role="group" aria-labelledby="mlbl" id="model" title="Hiçbiri seçili değil: iki model de sayılır. Karar operatörün.">
+    <button data-m="A" aria-pressed="false">A · anında</button>
+    <button data-m="B" aria-pressed="false">B · Ara ile</button>
+  </div>
+  <span class="grow"></span>
+  <button class="btn sm" id="infobtn" aria-expanded="false" aria-controls="info">ⓘ Bilgi</button>
+  <span class="mk-lbl" id="thlbl">Tema</span>
+  <div class="segmented" role="group" aria-labelledby="thlbl" id="theme">
+    <button data-th="redhat" aria-pressed="true">Açık (redhat)</button>
+    <button data-th="dark" aria-pressed="false">Koyu (dark)</button>
+  </div>
+</div>
+
+<div id="app">
+  <aside id="sidebar" aria-label="Ürün menüsü">
+    <div id="sidebar-header">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="var(--brand)"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="#ffffff" stroke-width="2.2"/><circle cx="12" cy="12" r="1.9" fill="#ffffff"/></svg>
+      <span class="title"><b>Core</b>metry</span>
+    </div>
+    <nav id="nav" aria-label="Ana gezinme">
+      <h2>TRİYAJ</h2>
+      <a href="#!">Problemler</a><a href="#!">Hatalar</a><a href="#!">Değişiklikler</a>
+      <h2>SERVİSLER</h2>
+      <a href="#!">Servisler</a><a href="#!">Endpoint'ler</a><a href="#!">Cluster'lar</a><a href="#!">Veritabanları</a><a href="#!">Mesajlaşma</a><a href="#!">Topoloji</a>
+      <h2>SİNYALLER</h2>
+      <a href="#!" aria-current="page">Trace'ler</a><a href="#!">Loglar</a><a href="#!">Metrikler</a>
+    </nav>
+  </aside>
+
+  <div id="main">
+    <header id="topbar">
+      <button class="btn-icon hamb" aria-label="Menü">≡</button>
+      <h1>Traces</h1>
+      <button class="tb-search" type="button"><span>Servis, trace kimliği ya da sayfa ara…</span><kbd>⌘K</kbd></button>
+      <span class="grow"></span>
+      <button class="btn tb-extra" type="button">Tüm ortamlar ▾</button>
+      <button class="btn" type="button" aria-haspopup="dialog">Son 1 saat ▾</button>
+      <button class="btn-icon" type="button" aria-label="Yenile">↻</button>
+    </header>
+
+    <div id="content">
+
+<section id="p-bos" role="tabpanel" aria-labelledby="t-bos">
+  <p class="mk-note"><b>Boş.</b> Son süzgeç × ile kaldırıldı: sağ üstte kısa süreli "Geri al". Beş sabit yuva solda, çipler ve "+ Süzgeç" arkada.</p>
+  <div class="frame" data-bar="bos"></div>
+</section>
+
+<section id="p-alan" role="tabpanel" aria-labelledby="t-alan" hidden>
+  <p class="mk-note"><b>Alan seçimi.</b> "+ Süzgeç" önce alanı sorar; alan seçilince doğrudan değer adımı açılır, işleç "=" başlar. Kutuya <span class="mono">http.status_code=500</span> gibi ifade de yazılabilir.</p>
+  <div class="frame" data-bar="alan"></div>
+</section>
+
+<section id="p-coklu" role="tabpanel" aria-labelledby="t-coklu" hidden>
+  <p class="mk-note"><b>Çoklu değer.</b> İkinci değer işaretlenince "=" → "şunlardan biri"; tek değere inince geri döner. "≠" çipinde "şunlardan hiçbiri". Açıkken sorgu yok, kapanınca tek tur.</p>
+  <div class="frame" data-bar="coklu"></div>
+</section>
+
+<section id="p-operator" role="tabpanel" aria-labelledby="t-operator" hidden>
+  <p class="mk-note"><b>Operatör menüsü.</b> İşleç parçası alanın türüne uyan işleçleri açık adla gösterir. Öteki çiplerin işlecine tıklayın: metin / sayı / küme farkı.</p>
+  <div class="frame" data-bar="operator"></div>
+  <div class="card pad">
+    <h2>Alan türüne göre işleçler</h2>
+    <table class="tbl">
+      <thead><tr><th>Tür</th><th>Örnek alan</th><th>Gösterilen işleçler</th><th>Gizlenen</th></tr></thead>
+      <tbody>
+        <tr><td>Metin (bilinmeyen anahtar dahil)</td><td class="mono">http.route, db.system</td><td>eşittir · eşit değil · şunlardan biri · şunlardan hiçbiri · içerir · içermez · var · yok</td><td>en az, en çok</td></tr>
+        <tr><td>Sayı</td><td class="mono">duration_ms, http.status_code</td><td>eşittir · eşit değil · şunlardan biri · şunlardan hiçbiri · en az (≥) · en çok (≤) · var · yok</td><td>içerir, içermez</td></tr>
+        <tr><td>Küme (sabit değerler)</td><td class="mono">kind, status</td><td>eşittir · eşit değil · şunlardan biri · şunlardan hiçbiri · var · yok</td><td>içerir, içermez, en az, en çok</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="p-sekiz" role="tabpanel" aria-labelledby="t-sekiz" hidden>
+  <p class="mk-note"><b>8 filtre.</b> Servis, operasyon, en az ve en çok süre, yalnız hata, yalnız kök ve iki çip. Çipte yalnız × görünür; öteki eylemler alan parçasına tıklayınca açılan menüde.</p>
+  <div class="frame" data-bar="sekiz"></div>
+</section>
+
+<section id="p-dar" role="tabpanel" aria-labelledby="t-dar" hidden>
+  <p class="mk-note"><b>Dar ekran (≤ 640).</b> Aynı 8 filtre. Süzgeçler tek satırlık özete katlanır; açıkken alt alta, tam genişlikte, 36 px dokunma yüksekliğinde.</p>
+  <div class="dar">
+    <div class="device">
+      <div class="device-head"><button class="btn-icon" aria-label="Menü">≡</button><b>Traces</b><span class="grow"></span><button class="btn sm">Son 1 saat ▾</button></div>
+      <div class="frame" data-bar="dar"></div>
+    </div>
+    <div class="dar-notes">
+      <div class="mk-note">
+        <ul>
+          <li>Özet düğmesi süzgeç sayısını taşır; dokununca liste açılır ya da kapanır.</li>
+          <li>Açılır parçalar tam genişlik (kenardan 8 px), yine Popover; ayrı ekran yok.</li>
+          <li>Çip değeri satırın kalanını alır, uzun değer "…" ile kırpılır, tamamı ipucunda.</li>
+          <li>Sütun satırı gizlenir; hızlı süzgeçler yatay kayar.</li>
+          <li>Tablo bugünkü gibi yatay kayar.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="p-satir" role="tabpanel" aria-labelledby="t-satir" hidden>
+  <p class="mk-note"><b>Sonuç satırından ekleme.</b> Hücrenin üzerine gelince ya da odaklanınca küçük düğme belirir. Aynı alanda "=" çipi varsa değer ona eklenir ve çip "şunlardan biri" olur. Satır tıkı trace'i açmaya devam eder.</p>
+  <div class="frame" data-bar="satir"></div>
+</section>
+
+<section id="p-ab" role="tabpanel" aria-labelledby="t-ab" hidden>
+  <p class="mk-note"><b>Ara: iki seçenek.</b> Yer ikisinde aynı: tek şerit, solda beş sabit yuva, sonra çipler. Fark yalnız uygulama anı. İkisinde de son değişiklik "Yalnız hata"yı açmak. Karar operatörün; ikisi de seçili değil.</p>
+  <div class="ab">
+    <div class="ab-col">
+      <h2>A · Hepsi anında</h2>
+      <p>Ara düğmesi yok. Her değişiklik bir tur: seçimde, toggle'da, çip kapanınca. Yazarken durmak uygulamaz.</p>
+      <div class="frame" data-bar="abA"></div>
+    </div>
+    <div class="ab-col">
+      <h2>B · Hepsi "Ara" ile</h2>
+      <p>Değişiklikler bekler, ekranda işaretli kalır. Ara (ya da ⌘Enter) tek tur gönderir. Net değişiklik yoksa Ara istek göndermez.</p>
+      <div class="frame" data-bar="abB"></div>
+    </div>
+  </div>
+  <div class="card pad">
+    <h2>Sonuç isteği karşılaştırması (ölçüm: yerel, Traces liste görünümü)</h2>
+    <table class="tbl" style="margin-top:4px">
+      <thead><tr><th>Senaryo</th><th class="num">Bugün (ölçüldü)</th><th class="num">A · anında (hesap)</th><th class="num">B · Ara ile (hesap)</th><th>Not</th></tr></thead>
+      <tbody>
+        <tr><td>(a) 3 süzgeç: servis (yaz, oku, listeden seç), en az 500 ms, yalnız hata</td><td class="num"><b>15</b> · 4 tur</td><td class="num"><b>≤ 12</b> · 3 tur</td><td class="num"><b>4</b> · 1 tur</td><td>Bugünkü fazla tur yarım servis adından (<span class="mono">service=api</span>, 0 satır). Yan istekler dahil toplam: bugün 23, B ≈ 8–11.</td></tr>
+        <tr><td>(b) 8 süzgeç: servis, operasyon, en az, en çok, hata, kök, 2 çip</td><td class="num"><b>35</b> · 10 tur</td><td class="num"><b>≤ 32</b> · 8 tur</td><td class="num"><b>4</b> · 1 tur</td><td>Yan istekler dahil toplam: bugün 57, B ≈ 12–15.</td></tr>
+        <tr><td>(c) IN listesine 4 değer (<span class="mono">http.method</span>)</td><td class="num"><b>15</b> · 4 tur</td><td class="num"><b>4</b> · 1 tur</td><td class="num"><b>4</b> · 1 tur</td><td>Bugün her fare seçimi bir tur. "Popover kapanınca tek sorgu" iki modelde de 1 tura indirir.</td></tr>
+        <tr><td>(d) bir süzgeci × ile kaldırıp geri eklemek</td><td class="num"><b>8</b> · 2 tur</td><td class="num"><b>8</b> · 2 tur</td><td class="num"><b>0</b> · 0 tur</td><td>B'de Ara süzgeçleri değer olarak karşılaştırırsa 0; karşılaştırmazsa 1 tur, 4 istek.</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:8px">1 tur = 3 çekirdek istek (liste, sayım, şerit) + satır dönerse en çok 1 ek sütun isteği. A sütunu yarım metnin uygulanmadığı ve süre alanının yazarken değil kapanınca uygulandığı hal (hesap). Öneri istekleri (alan, değer, servis adları) iki modelde aynı. Zaman aralığı global; iki modelde de anında.</p>
+    <p><b>Bedel.</b> A: ekran her an çiplerle uyumlu, kurulum boyunca tur sayısı süzgeç sayısı kadar. B: kurulum tek tur, ama Ara'ya basılana kadar ekrandaki sonuç görünen çiplerle uyuşmaz; işaret ve "uygulanmadı" yazısı gerekir.</p>
+    <p><b>Öneri (bağlayıcı değil):</b> çok süzgeçli kurulumda B 3 ile 8 kat az sonuç sorgusu gönderiyor; tek değişiklikte iki model de 1 tur, B'de fazladan bir tık (ya da ⌘Enter). Prod hacminde her tur ClickHouse'a 3 okuma olduğu için B'ye eğilimliyim. A seçilirse tablodaki "A" sütunu hedef olmalı.</p>
+  </div>
+</section>
+
+<section id="p-kararlar" role="tabpanel" aria-labelledby="t-kararlar" hidden>
+  <div class="card pad">
+    <h2>Açık kararlar</h2>
+    <ol class="dec">
+      <li>Fareyle üzerine gelmek seçim sayılsın mı?
+        <p>Bugün fareyle vurgulanan öneri Enter'da uygulanıyor. shadcn Command (cmdk) varsayılanında da fare üzerine gelmek seçili öğeyi değiştirir; kapatma ayarı var (<span class="mono">disablePointerSelection</span>, kurulu sürümde doğrulanmalı). Mockup: fare yalnız görsel vurgu, Enter klavye vurgusunu ya da yazılanı uygular.</p></li>
+      <li>Kutu boşken Enter ilk öneriyi uygulasın mı?
+        <p>Mockup bugünkü gibi davranıyor: değer adımında kutu boş, hiç seçim yokken Enter ilk öneriyi seçip kapatır. Kaldırılırsa boş Enter hiçbir şey yapmaz.</p></li>
+      <li>"Ok tuşu kullanılmadıysa yazılan metin" kuralı alan adımında da geçerli olsun mu?
+        <p>Değer adımında geçerli (FAZ 1). Alan adımında listede olmayan bir ad yazılıp Enter'a basılınca: yazılan alan mı (mockup'ta "<span class="mono">“…” alanıyla devam</span>" öğesi, karar 3 etiketli), ilk öneri mi?</p></li>
+      <li>Logs FilterChipEditor aynı hataları taşıyabilir: FAZ 4 olarak kapsama alınsın mı?
+        <p>Aynı aile (FilterChipRow + FilterChipEditor) Logs'ta kullanılıyor; FAZ 3'teki çip yapısı oraya da geçerse düzeltmeler ortak olur.</p></li>
+      <li>A ya da B ("Ara: A / B" sekmesi, sorgu tablosu orada).
+        <p class="rec">Öneri: <b>B</b>, gerekçe sekmede. İki seçenek de seçili gösterilmedi.</p></li>
+    </ol>
+    <h3>TARİFE SIĞMAYANLAR</h3>
+    <ol class="dec" start="6">
+      <li>"var / yok her alanda" ile ölçüm çelişiyor.
+        <p>Her span'de dolu kolonlarda (servis adı, ad, kind, status, duration_ms, trace kimliği) "var" hep doğru, "yok" hep boş sonuç verir. Mockup tarife uyup gösteriyor; bu alanlarda gizlensin mi?</p></li>
+      <li>Tarifte olmayan ama bugün bulunan işleçler: içermez, en az (≥), en çok (≤), şunlardan hiçbiri.
+        <p>Mockup bunları türe göre tutuyor (işlev kaybı olmasın diye). FilterQueryBox'taki "&gt;", "&lt;" ve öteki işleçler (13'ün hepsi) yeni modelde yok; ifade olarak yazılınca ne olsun: çevrilsin mi (&gt; 500 → en az 501), reddedilsin mi?</p></li>
+      <li>Menüden "şunlardan biri" seçilip tek değer kalırsa ne olsun?
+        <p>Mockup: değer listesi açılır; kapanınca tek değer varsa çip "=" olur (tarifteki geri dönüş). Tersi: IN(1) olarak kalsın.</p></li>
+      <li>Esc taslağı atsın mı?
+        <p>Mockup: Esc vazgeçer (sorgu yok); dışarı tık, Tab ile çıkış ve Tamam uygular (tek tur). İkisi de "kapanış" olduğu için tarif bunu ayırmıyor.</p></li>
+      <li>Çip eylem menüsünün yeri: alan parçasına tık (mockup) mı, odakta beliren ⋯ mi?
+        <p>Alan parçası tıkı "alanı değiştir" beklentisiyle karışabilir; menünün ilk iki öğesi bu yüzden "Değerleri düzenle" ve "Alanı değiştir".</p></li>
+      <li>Tek değer seçilince değer listesi kendiliğinden kapansın mı?
+        <p>Mockup: açık kalır (çoklu seçim için); Tamam, Enter ya da dışarı tık kapatır. Tek değerli ekleme bir tık uzun.</p></li>
+      <li>Sayı türü nereden bilinecek?
+        <p>Sunucu tür vermiyor; mockup yalnız iyi bilinen anahtarları (duration_ms, http.status_code) sayı, kind ve status'u küme sayıyor, gerisi metin. Değer örneğinin hepsi sayıysa "sayı" demek sezgisel; eklensin mi?</p></li>
+      <li>B seçilirse kapsam: sonuç satırından ekleme, sütun başlığı süzgeci ve hızlı süzgeçler de Ara'yı beklesin mi?
+        <p>Mockup: bekler (B çerçevesinde hepsi işaretli kalır). Zaman aralığı her durumda anında.</p></li>
+      <li>Çipte işleç gösterimi: =, ≠, ≥, ≤ simgeyle; öteki işleçler adıyla. Menüde hepsi açık adla. Uygun mu?</li>
+    </ol>
+    <h3>İŞLEV EŞLEMESİ (bugün → mockup)</h3>
+    <table class="tbl">
+      <thead><tr><th>Bugün</th><th>Mockup'ta</th></tr></thead>
+      <tbody>
+        <tr><td>Servis seçici (sunucu araması, ×)</td><td>"Servis" yuvası: Command, sunucu araması, × ile temizleme. Yazarken durmak uygulamaz.</td></tr>
+        <tr><td>Operasyon seçici (seçim → çip, yazılan → arama, 32 hane trace kimliği → trace'e git)</td><td>"Operasyon" yuvası: listeden seçim, "“…” içeren operasyonlar" öğesi, trace kimliği yazılınca "Trace'e git" öğesi.</td></tr>
+        <tr><td>Min / Max ms kutuları</td><td>"Süre" yuvası: en az ve en çok alanı, hazır değerler; kapanınca tek tur.</td></tr>
+        <tr><td>Errors / Root onay kutuları</td><td>"Yalnız hata" / "Yalnız kök" toggle.</td></tr>
+        <tr><td>Search düğmesi</td><td>A: yok. B: "Ara" (⌘Enter da).</td></tr>
+        <tr><td>FilterQueryBox satır içi ifade, ↑↓ / Tab / Enter / Esc</td><td>"+ Süzgeç" kutusunda ifade öğesi; ↑↓ Enter Esc Command'da, Tab çip parçaları arasında.</td></tr>
+        <tr><td>Çip: düzenle, ters çevir, kapat, sabitle, sil</td><td>Parçalar (alan, işleç, değer) + × ; menüde değerleri düzenle, alanı değiştir, tersine çevir, kopyala (yeni), devre dışı bırak, sabitle, kaldır.</td></tr>
+        <tr><td>Hızlı (Quick) süzgeçler, Sütunlar / + Sütun / K8s sütunları</td><td>Aynen, çubuğun altında.</td></tr>
+        <tr><td>Sütun başlığı süzgeci (▾), kayıtlı görünümler, Sıfırla, CSV, Traces / Aggregated / Shapes</td><td>Aynen (yer değişmez).</td></tr>
+        <tr><td>Gruplu AND/OR kurucu (<span class="mono">?filterGroup=</span>), requireServices çipleri, Aggregate satır tıkı</td><td>Değişmez; mockup'ta çizilmedi.</td></tr>
+        <tr><td>(yok)</td><td>Sonuç hücresinden süzgece ekleme / hariç tutma (yeni).</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+    </div>
+  </div>
+</div>
+
+<aside id="info" aria-labelledby="info-h" hidden>
+  <div class="row"><h2 id="info-h">Bilgi</h2><span class="grow"></span><button class="btn-icon" id="infoclose" aria-label="Bilgi panelini kapat">×</button></div>
+  <h3>Mockup'ta ne çalışır</h3>
+  <ul>
+    <li>Çip parçaları, işleç menüsü, değer listesi (Checkbox), çip menüsü, sabit yuvalar, ×, "Geri al", satırdan ekleme, Ara.</li>
+    <li>Sayaç her çerçevede: kaç sonuç sorgusu turu gönderilirdi (A ve B ayrı). Sorgu gönderilmez; tablo verisi sabittir, süzgece göre değişmez.</li>
+    <li>"Önizleme modeli" boşken iki model birlikte sayılır; A ya da B seçilince bütün çerçeveler o modele geçer.</li>
+    <li>Klavye: Tab parçalar arasında, Enter/Space açar, ↑↓ listede gezer, Esc kapatır ve odağı geri verir. Açık parçanın sonundan Tab dışarı tık gibi uygular ve sıra çapadan sonra sürer. × sonrası odak sonraki çipe ya da "+ Süzgeç"e geçer; "Geri al" Tab sırasında çubuğun hemen ardından gelir.</li>
+  </ul>
+  <h3>Veri kaynakları (ürün)</h3>
+  <ul>
+    <li>Alan listesi: <span class="mono">GET /api/attribute-keys</span> (aralık, limit 500, mevcut çipler; 200 ms gecikme) + sabit önerilen anahtarlar. Yanıtta tür yok, yalnız kapsam (span / kaynak), anahtar, sayı.</li>
+    <li>Değerler: <span class="mono">GET /api/attribute-values?key&amp;q</span> (200 ms), yanıt değer + sayı; kind, status_code, http.method, db.system için tohum değerler.</li>
+    <li>Tür tablosu istemcide: sayı = duration_ms, http.status_code (0 = durumsuz span); küme = kind, status; gerisi metin. Sayısal işleçler sunucuda <span class="mono">toFloat64</span> ile çalışıyor.</li>
+    <li>Servis ve operasyon önerileri: <span class="mono">/api/service-names</span>, <span class="mono">/api/operation-names</span> (sunucu araması).</li>
+  </ul>
+  <h3>Ölçüm</h3>
+  <ul>
+    <li>Yerel kurulum, main derlemesi (FAZ 1 öncesi), /traces son 1 saat, liste görünümü, 1600×1000, başsız Chromium. Adımlar arası 2,5 sn.</li>
+    <li>Yoklama istekleri (sağlık, sayaçlar, olay akışı) sayılmadı.</li>
+    <li>Ölçülmedi, yalnız koddan: Aggregate görünümü (tur başına 1 istek), gruplu kurucu, sütun başlığı süzgeci.</li>
+    <li>Yan bulgular: kayıtlı görünüm isteği her turda 1–2 kez; boş sonuçta servis teşhis isteği; aralık değişiminde iki ayrı alan listesi isteği.</li>
+  </ul>
+</aside>
+
+<script>
+(function(){
+'use strict';
+var root=document.documentElement;
+var G={mode:null};
+var SICON='<svg class="ic" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+
+/* —— sabit örnek veri (uydurma) —— */
+var FIELDS=[
+  {k:'http.method',t:'metin',g:'sik',n:'48.210',vals:[['GET','31.402'],['POST','12.118'],['PUT','2.904'],['DELETE','1.233'],['PATCH','553']]},
+  {k:'http.status_code',t:'sayı',g:'sik',n:'48.210',vals:[['200','39.870'],['201','3.112'],['204','1.904'],['404','1.410'],['500','884'],['503','312']]},
+  {k:'http.route',t:'metin',g:'sik',n:'47.982',vals:[['/api/v1/dashboard','9.871'],['/api/v1/orders','7.402'],['/api/v1/orders/{id}','6.115'],['/api/v1/cart','5.330'],['/api/v1/payments','2.871']]},
+  {k:'status',t:'küme',g:'sik',n:'tüm span',vals:[['ok','46.990'],['error','1.044'],['unset','176']]},
+  {k:'kind',t:'küme',g:'sik',n:'tüm span',vals:[['server','21.004'],['client','18.330'],['internal','7.120'],['producer','1.020'],['consumer','736']]},
+  {k:'duration_ms',t:'sayı',g:'sik',n:'tüm span',vals:[['100','—'],['500','—'],['1000','—'],['5000','—']]},
+  {k:'db.system',t:'metin',g:'span',n:'12.044',vals:[['postgresql','6.010'],['redis','4.322'],['mysql','1.205'],['mongodb','507']]},
+  {k:'error.type',t:'metin',g:'span',n:'1.044',vals:[['timeout','512'],['connection_refused','301'],['500','231']]},
+  {k:'peer.service',t:'metin',g:'span',n:'18.330',vals:[['payment-service','6.102'],['inventory-service','5.880'],['order-service','4.017']]},
+  {k:'http.route_shape',t:'metin',g:'span',n:'47.982',vals:[['/api/v1/orders/:id','6.115'],['/api/v1/cart/:id','2.004']]},
+  {k:'resource.k8s.namespace.name',t:'metin',g:'res',n:'48.210',vals:[['shop-prod','40.112'],['shop-staging','6.870'],['platform','1.228']]},
+  {k:'resource.deployment.environment',t:'metin',g:'res',n:'48.210',vals:[['production','40.112'],['staging','6.870'],['dev','1.228']]}
+];
+var GROUPS=[['sik','Sık kullanılan'],['span','Span öznitelikleri'],['res','Kaynak öznitelikleri']];
+function F(k){for(var i=0;i<FIELDS.length;i++)if(FIELDS[i].k===k)return FIELDS[i];return {k:k,t:'metin',vals:[]};}
+var SERVICES=['api-gateway','auth-service','inventory-service','notification-service','order-service','payment-service'];
+var OPERS=['GET /api/v1/dashboard','GET /api/v1/cart','POST /api/v1/orders','GET /api/v1/orders/{id}','POST /api/v1/payments','PUT /api/v1/stock/{sku}'];
+var ROWS=[
+  ['12:41:07.212','api-gateway','GET /api/v1/dashboard','GET','200',812,'ok',14],
+  ['12:41:06.954','order-service','POST /api/v1/orders','POST','201',1240,'ok',22],
+  ['12:41:06.511','payment-service','POST /api/v1/payments','POST','500',2310,'error',9],
+  ['12:41:05.876','api-gateway','GET /api/v1/cart','GET','200',96,'ok',6],
+  ['12:41:05.102','inventory-service','PUT /api/v1/stock/{sku}','PUT','204',143,'ok',5],
+  ['12:41:04.733','api-gateway','DELETE /api/v1/cart/{id}','DELETE','503',38,'error',3],
+  ['12:41:04.090','order-service','GET /api/v1/orders/{id}','GET','200',57,'ok',4],
+  ['12:41:03.468','notification-service','POST /internal/notify','POST','202',412,'ok',7]
+];
+
+/* —— işleçler —— */
+var OPS={eq:['=','eşittir'],ne:['≠','eşit değil'],'in':['şunlardan biri','şunlardan biri'],nin:['şunlardan hiçbiri','şunlardan hiçbiri'],
+  ct:['içerir','içerir'],nct:['içermez','içermez'],ge:['≥','en az (≥)'],le:['≤','en çok (≤)'],ex:['var','var'],nex:['yok','yok']};
+var BYTYPE={'metin':[['eq','ne','in','nin'],['ct','nct'],['ex','nex']],'sayı':[['eq','ne','in','nin'],['ge','le'],['ex','nex']],'küme':[['eq','ne','in','nin'],['ex','nex']]};
+var NEG={eq:'ne',ne:'eq','in':'nin',nin:'in',ct:'nct',nct:'ct',ex:'nex',nex:'ex'};
+function norm(op,n){if(n>1){if(op==='eq')return 'in';if(op==='ne')return 'nin';}else{if(op==='in')return 'eq';if(op==='nin')return 'ne';}return op;}
+function isList(op){return op==='eq'||op==='ne'||op==='in'||op==='nin';}
+function noVal(op){return op==='ex'||op==='nex';}
+function fmtDur(ms){ms=+ms;return ms>=1000?(String(ms/1000).replace('.',','))+' s':ms+' ms';}
+function chipText(c){return c.k+' '+OPS[c.op][0]+(noVal(c.op)?'':' '+c.v.join(', '));}
+
+/* —— sabit yuvalar —— */
+var EMPTY={svc:'',oper:'',min:'',max:'',err:false,root:false};
+function slotsCount(s){var n=0;['svc','oper','min','max'].forEach(function(k){if(s[k])n++;});if(s.err)n++;if(s.root)n++;return n;}
+function snap(st){return JSON.stringify({s:st.slots,c:st.chips.filter(function(c){return !c.off;}).map(function(c){return [c.k,c.op,c.v];})});}
+
+/* —— durumlar —— */
+function clone(o){return JSON.parse(JSON.stringify(o));}
+function S(slots,chips){return {slots:Object.assign({},EMPTY,slots||{}),chips:chips||[]};}
+var CFG={
+  bos:{state:S({},[]),strip:true,table:true,toast:{msg:'Süzgeç kaldırıldı',text:'http.method = GET',undo:{type:'chip',i:0,chip:{k:'http.method',op:'eq',v:['GET']}}}},
+  alan:{state:S({svc:'api-gateway'},[{k:'http.method',op:'eq',v:['GET']}]),strip:true,table:true,open:{type:'field',anchor:'add',q:''}},
+  coklu:{state:S({svc:'api-gateway'},[{k:'http.method',op:'eq',v:['GET']},{k:'resource.deployment.environment',op:'ne',v:['staging']}]),strip:true,table:true,open:{type:'value',ci:0,draft:['GET','POST'],anchor:'c0-v'}},
+  operator:{state:S({},[{k:'http.route',op:'ct',v:['/api/v1/orders']},{k:'http.status_code',op:'eq',v:['500']},{k:'kind',op:'eq',v:['server']}]),strip:false,table:true,rows:4,open:{type:'op',ci:1,anchor:'c1-o'}},
+  sekiz:{state:S({svc:'api-gateway',oper:'GET /api/v1/dashboard',min:'500',max:'2000',err:true,root:true},[{k:'http.method',op:'in',v:['GET','POST'],pin:true},{k:'resource.k8s.namespace.name',op:'ne',v:['shop-staging']}]),strip:true,table:true,open:{type:'menu',ci:1,anchor:'c1-k'}},
+  dar:{state:S({svc:'api-gateway',oper:'GET /api/v1/dashboard',min:'500',max:'2000',err:true,root:true},[{k:'http.method',op:'in',v:['GET','POST'],pin:true},{k:'resource.k8s.namespace.name',op:'ne',v:['shop-staging']}]),strip:true,table:true,rows:4,exp:true,narrow:true},
+  satir:{state:S({},[{k:'http.method',op:'eq',v:['GET']}]),strip:true,table:true,open:{type:'row',r:1,c:3,anchor:'r1-3'}},
+  abA:{state:S({svc:'api-gateway',err:true},[{k:'http.method',op:'eq',v:['POST']}]),mode:'A',compact:true,table:true,rows:4,qa:3},
+  abB:{state:S({svc:'api-gateway',err:true},[{k:'http.method',op:'eq',v:['POST']}]),applied:S({svc:'api-gateway'},[{k:'http.method',op:'eq',v:['POST']}]),mode:'B',compact:true,table:true,rows:4,qb:1}
+};
+
+var BARS=[];
+function Bar(frame,cfg){
+  this.f=frame;this.cfg=cfg;
+  /* DOM sırası = Tab sırası: çubuk → bildirim (Geri al) → tablo → açılır parça. Bildirim mutlak konumlu, yeri görsel değil. */
+  this.main=document.createElement('div');this.main.style.display='contents';
+  this.tbl=document.createElement('div');this.tbl.style.display='contents';
+  this.toastWrap=document.createElement('div');this.toastWrap.style.display='contents';this.popEl=document.createElement('div');
+  frame.appendChild(this.main);frame.appendChild(this.toastWrap);frame.appendChild(this.tbl);frame.appendChild(this.popEl);
+  var self=this;
+  frame.addEventListener('click',function(e){self.onClick(e);});
+  frame.addEventListener('keydown',function(e){self.onKey(e);});
+  frame.addEventListener('input',function(e){self.onInput(e);});
+  this.reset();
+  BARS.push(this);
+}
+Bar.prototype.reset=function(){
+  var c=this.cfg;this.s=clone(c.state);
+  this.lastA=snap(this.s);this.applied=c.applied?snap(clone(c.applied)):snap(this.s);
+  this.qa=c.qa||0;this.qb=c.qb||0;this.pop=null;this.exp=!!c.exp;this.opened=false;
+  this.setToast(c.toast?clone(c.toast):null);
+  this.render();
+};
+Bar.prototype.mode=function(){return this.cfg.mode||G.mode;};
+Bar.prototype.dirty=function(){return snap(this.s)!==this.applied;};
+Bar.prototype.commit=function(){
+  var sn=snap(this.s);
+  if(sn!==this.lastA){this.qa++;this.lastA=sn;}
+  this.render();
+};
+Bar.prototype.ara=function(){
+  if(this.dirty()){this.qb++;this.applied=snap(this.s);}
+  this.render();
+};
+Bar.prototype.firstShow=function(){
+  if(this.opened)return;this.opened=true;
+  var o=this.cfg.open;if(!o)return;
+  var p=clone(o);
+  if(p.type==='value'){var ch=this.s.chips[p.ci];p.key=ch.k;p.op=ch.op;p.orig=ch.v.slice();p.q='';}
+  this.openPop(p,true);
+};
+
+/* —— çizim —— */
+Bar.prototype.render=function(){
+  var fk=document.activeElement&&this.f.contains(document.activeElement)&&!this.popEl.contains(document.activeElement)?document.activeElement.getAttribute('data-fk'):null;
+  var m=this.mode(),d=this.dirty();
+  this.f.setAttribute('data-exp',this.exp?'1':'0');
+  this.main.innerHTML=this.qcHTML(m,d)+(this.cfg.strip?this.stripHTML():'')+this.barHTML(m,d);
+  this.tbl.innerHTML=this.cfg.table?this.tableHTML(m,d):'';
+  if(fk){var el=this.q(fk);if(el)el.focus();}
+  if(this.pop)this.place();
+};
+Bar.prototype.qcHTML=function(m,d){
+  var draft='';
+  if(this.pop&&(this.pop.type==='value'||this.pop.type==='dur')&&this.popChanged())draft=' · <span class="pend">seçim sürüyor: '+(m==='A'?'kapanınca 1 tur':m==='B'?'Ara\'ya kadar sorgu yok':'A kapanınca 1 tur, B Ara\'yı bekler')+'</span>';
+  var a='A (anında): <b>'+this.qa+'</b> tur',b='B (Ara ile): <b>'+this.qb+'</b> tur'+(d?' · <span class="pend">bekleyen değişiklik</span>':'');
+  var body=m==='A'?a:m==='B'?b:a+' · '+b;
+  return '<div class="qc" title="1 tur = 3 çekirdek istek + en çok 1 ek sütun isteği (ölçüm)"><span class="mk-tag">Sayaç</span>Sonuç sorgusu · '+body+draft+' <button type="button" data-act="reset">sıfırla</button></div>';
+};
+Bar.prototype.stripHTML=function(){
+  return '<div class="card strip"><div class="views" aria-hidden="true"><span class="on">Hacim</span><span>Gecikme</span></div><span class="grow"></span>'+
+    '<div class="kpi"><b>14.286</b><span>TRACE</span></div><div class="kpi err"><b>312</b><span>HATALI</span></div><div class="kpi"><b>2,18%</b><span>HATA ORANI</span></div><div class="kpi"><b>412 ms</b><span>P99</span></div>'+
+    '<button class="btn sm" type="button">Kayıtlı ▾</button><button class="btn sm ghost" type="button">Sıfırla</button><button class="btn sm" type="button">CSV</button></div>';
+};
+Bar.prototype.slotPending=function(keys){
+  if(this.mode()!=='B')return false;
+  var ap=JSON.parse(this.applied).s,s=this.s.slots;
+  return keys.some(function(k){return ap[k]!==s[k];});
+};
+Bar.prototype.barHTML=function(m,d){
+  var s=this.s.slots,self=this,h='';
+  function slot(key,lbl,val,fk){
+    var set=!!val,pend=self.slotPending(key==='dur'?['min','max']:[key]);
+    var ex=self.pop&&self.pop.anchor===fk?'true':'false';
+    return '<span class="slotg'+(pend?' pending':'')+'"><button type="button" class="slot" data-fk="'+fk+'" data-act="'+key+'" aria-haspopup="dialog" aria-expanded="'+ex+'"><span class="lbl">'+lbl+'</span><span class="val'+(set?'':' none')+'">'+(set?esc(val):'tümü')+'</span><i class="car" aria-hidden="true">▾</i></button>'+
+      (set?'<button type="button" class="cp cp-x" data-fk="'+fk+'-x" data-act="clr" data-k="'+key+'" aria-label="Temizle: '+lbl+'">×</button>':'')+'</span>';
+  }
+  var dur='';if(s.min&&s.max)dur=fmtDur(s.min)+' – '+fmtDur(s.max);else if(s.min)dur='≥ '+fmtDur(s.min);else if(s.max)dur='≤ '+fmtDur(s.max);
+  h+=slot('svc','Servis',s.svc,'s-svc');
+  h+=slot('oper','Operasyon',s.oper,'s-oper');
+  h+=slot('dur','Süre',dur,'s-dur');
+  h+='<span class="tglrow">';
+  h+='<button type="button" class="tgl'+(this.slotPending(['err'])?' pending':'')+'" data-fk="s-err" data-act="err" aria-pressed="'+s.err+'"><span class="box" aria-hidden="true"></span>Yalnız hata</button>';
+  h+='<button type="button" class="tgl'+(this.slotPending(['root'])?' pending':'')+'" data-fk="s-root" data-act="root" aria-pressed="'+s.root+'"><span class="box" aria-hidden="true"></span>Yalnız kök</button>';
+  h+='</span>';
+  h+='<span class="vsep" aria-hidden="true"></span>';
+  var apSet={};if(m==='B'){JSON.parse(this.applied).c.forEach(function(c){apSet[JSON.stringify(c)]=1;});}
+  this.s.chips.forEach(function(c,i){h+=self.chipHTML(c,i,m==='B'&&!c.off&&!apSet[JSON.stringify([c.k,c.op,c.v])]);});
+  if(this.pop&&this.pop.type==='value'&&this.pop.ci===-1){
+    var p=this.pop,op=p.forceOp&&p.draft.length<2?p.forceOp:norm(p.op,p.draft.length);
+    h+='<span class="chip ghost" role="group" aria-label="Yeni süzgeç"><span class="cp cp-k">'+esc(p.key)+'</span><span class="cp cp-o">'+OPS[op][0]+'</span><span class="cp cp-v" data-fk="g-v">'+(p.draft.length?esc(p.draft.join(', ')):'değer…')+'</span></span>';
+  }
+  var addEx=this.pop&&this.pop.anchor==='add'?'true':'false';
+  h+='<button type="button" class="add" data-fk="add" data-act="add" aria-haspopup="dialog" aria-expanded="'+addEx+'">+ Süzgeç</button>';
+  var n=slotsCount(s)+this.s.chips.filter(function(c){return !c.off;}).length;
+  var head='<div class="fb-head"><button type="button" class="fb-sum" data-fk="sum" data-act="sum" aria-expanded="'+this.exp+'"><span>Süzgeçler <span class="n">'+n+'</span></span><span aria-hidden="true">'+(this.exp?'▴':'▾')+'</span></button></div>';
+  var ara='';
+  if(m==='B')ara=(d?'<span class="pendtxt">● uygulanmadı</span>':'')+'<button type="button" class="btn primary" data-fk="ara" data-act="ara">Ara</button>';
+  else if(!m)ara='<button type="button" class="ara ph" data-fk="ara" data-act="ara" title="Yalnız B seçeneğinde vardır">Ara · yalnız B'+(d?' <i>bekliyor</i>':'')+'</button>';
+  var views='<div class="views" aria-hidden="true"><span class="on">Traces</span><span>Aggregated</span><span>Shapes</span></div>';
+  var quick='<div class="quick">Hızlı:'+[['status','eq','error'],['kind','eq','server'],['http.method','eq','POST'],['http.status_code','eq','500']].map(function(q){return '<button type="button" class="qchip" data-act="quick" data-q="'+esc(JSON.stringify(q))+'">'+esc(q[0]+' = '+q[2])+'</button>';}).join('')+'</div>';
+  var cols='<div class="colsrow"><button type="button" class="btn sm">Sütunlar ▾</button><button type="button" class="btn sm">+ Sütun</button><span>+ K8s sütunları</span><span class="qchip">http.method ×</span><span class="qchip">http.status_code ×</span></div>';
+  var cp=this.cfg.compact;
+  return '<div class="card fbcard"><div class="fb-top">'+head+'<div class="fb" role="group" aria-label="Süzgeçler">'+h+'</div><div class="fb-end">'+ara+(cp?'':views)+'</div></div>'+(cp?'':quick+cols)+'</div>';
+};
+Bar.prototype.chipHTML=function(c,i,pend){
+  var v=c.v,op=c.op,p=this.pop;
+  if(p&&p.type==='value'&&p.ci===i){v=p.draft;op=p.forceOp&&v.length<2?p.forceOp:norm(p.op,v.length);}
+  var text=c.k+' '+OPS[op][1]+(noVal(op)?'':' '+v.join(', '));
+  var vs='';
+  if(!noVal(op)){
+    var shown=v.slice(0,2).map(esc).join(', ');if(v.length>2)shown+=' <span class="more">+'+(v.length-2)+'</span>';
+    if(!v.length)shown='<span class="more">değer…</span>';
+    if(c.k==='duration_ms'&&v.length===1)shown=esc(fmtDur(v[0]));
+    var exv=p&&p.anchor==='c'+i+'-v'?'true':'false';
+    vs='<button type="button" class="cp cp-v" data-fk="c'+i+'-v" data-act="val" data-i="'+i+'" aria-haspopup="dialog" aria-expanded="'+exv+'" title="'+esc(v.join(', '))+'" aria-label="Değer: '+esc(v.join(', ')||'boş')+'">'+shown+'</button>';
+  }
+  var exk=p&&p.anchor==='c'+i+'-k'?'true':'false',exo=p&&p.anchor==='c'+i+'-o'?'true':'false';
+  return '<span class="chip'+(c.off?' off':'')+(pend?' pending':'')+'" role="group" aria-label="Süzgeç: '+esc(text)+(c.off?' (devre dışı)':'')+'">'+
+    '<button type="button" class="cp cp-k" data-fk="c'+i+'-k" data-act="menu" data-i="'+i+'" aria-haspopup="menu" aria-expanded="'+exk+'" aria-label="Süzgeç menüsü: '+esc(c.k)+'">'+(c.pin?'<span class="pin" title="Sabit: servis değişince kalır">⊙</span>':'')+esc(c.k)+'</button>'+
+    '<button type="button" class="cp cp-o" data-fk="c'+i+'-o" data-act="op" data-i="'+i+'" aria-haspopup="menu" aria-expanded="'+exo+'" aria-label="İşleç: '+OPS[op][1]+'">'+OPS[op][0]+'</button>'+vs+
+    '<button type="button" class="cp cp-x" data-fk="c'+i+'-x" data-act="rm" data-i="'+i+'" aria-label="Kaldır: '+esc(text)+'">×</button></span>';
+};
+Bar.prototype.tableHTML=function(m,d){
+  var rows=ROWS.slice(0,this.cfg.rows||8),self=this,p=this.pop;
+  var stale=m==='B'&&d;
+  var head='<thead><tr><th>Başlangıç</th><th>Servis<span class="fn">▾</span></th><th>Ad<span class="fn">▾</span></th><th>http.method<span class="fn">▾</span></th><th class="num">http.status_code<span class="fn">▾</span></th><th class="num">Süre<span class="fn">▾</span></th><th>Durum<span class="fn">▾</span></th><th class="num">Span</th></tr></thead>';
+  function cell(r,ci,txt,cls){
+    var fk='r'+r+'-'+ci,ex=p&&p.anchor===fk?'true':'false';
+    return '<span class="cell"><span class="tx'+(cls?' '+cls:'')+'">'+esc(txt)+'</span><button type="button" class="cf" data-fk="'+fk+'" data-act="row" data-r="'+r+'" data-c="'+ci+'" aria-haspopup="menu" aria-expanded="'+ex+'" aria-label="Süzgeç eylemleri: '+esc(txt)+'">+</button></span>';
+  }
+  var body=rows.map(function(R,r){
+    return '<tr><td class="mono">'+R[0]+'</td><td>'+cell(r,1,R[1],'svc')+'</td><td>'+cell(r,2,R[2])+'</td><td>'+cell(r,3,R[3],'mono')+'</td><td class="num">'+cell(r,4,R[4],'mono')+'</td><td class="num">'+cell(r,5,fmtDur(R[5]))+'</td><td>'+cell(r,6,R[6],R[6]==='error'?'st-err':'st-ok')+'</td><td class="num">'+R[7]+'</td></tr>';
+  }).join('');
+  return '<div class="card res" data-stale="'+(stale?1:0)+'">'+(stale?'<div class="stale">Sonuçlar önceki süzgeçlere göre · Ara ya da ⌘Enter</div>':'')+'<table class="dt">'+head+'<tbody>'+body+'</tbody></table></div>';
+};
+
+/* —— bildirim —— */
+Bar.prototype.setToast=function(t){
+  this.toast=t;
+  if(!t){this.toastWrap.innerHTML='';return;}
+  this.toastWrap.innerHTML='<div class="toast" role="status"><div class="tx"><b>'+esc(t.msg)+'</b><span class="mono">'+esc(t.text)+'</span></div>'+
+    (t.undo?'<button type="button" class="btn sm" data-act="undo">Geri al</button>':'')+'<button type="button" class="btn-icon" data-act="tclose" aria-label="Bildirimi kapat">×</button><i class="tbar" aria-hidden="true"></i></div>';
+};
+
+/* —— açılır parçalar —— */
+Bar.prototype.popChanged=function(){
+  var p=this.pop;if(!p)return false;
+  if(p.type==='value')return JSON.stringify(p.draft)!==JSON.stringify(p.orig||[])||(p.ci===-1&&p.draft.length>0);
+  if(p.type==='dur')return p.min!==this.s.slots.min||p.max!==this.s.slots.max;
+  return false;
+};
+Bar.prototype.openPop=function(p,noFocus){
+  /* dar çerçevede çapası çubukta olan parça, katlanmış listeyi açar (yoksa çapa görünmez, parça yanlış yere düşer) */
+  if(p.anchor&&!/^r\d/.test(p.anchor))this.exp=true;
+  this.pop=p;this.render();this.renderPop();
+  if(!noFocus)this.focusPop();
+};
+Bar.prototype.focusPop=function(){
+  var el=this.popEl.querySelector('input')||this.popEl.querySelector('[data-nav]');
+  if(el)el.focus();
+};
+Bar.prototype.closePop=function(how){
+  var p=this.pop;if(!p)return;
+  var back=p.anchor;this.pop=null;this.popEl.innerHTML='';this.popEl.className='';
+  if(how!=='cancel'){
+    if(p.type==='value')this.applyValue(p);
+    else if(p.type==='dur'){this.s.slots.min=p.min;this.s.slots.max=p.max;this.commit();}
+    else this.render();
+  }else this.render();
+  if(how!=='silent'){
+    if(back==='g-v')back='add';
+    var el=this.q(back)||this.q('add');if(el)el.focus();
+  }
+};
+Bar.prototype.applyValue=function(p){
+  var op=norm(p.op,p.draft.length);
+  if(p.ci===-1){
+    if(p.draft.length)this.s.chips.push({k:p.key,op:op,v:p.draft.slice()});
+    this.commit();return;
+  }
+  var c=this.s.chips[p.ci];
+  if(!p.draft.length&&!noVal(c.op)){this.removeChip(p.ci);return;}
+  c.v=p.draft.slice();c.op=op;this.commit();
+};
+Bar.prototype.place=function(){
+  var p=this.pop;if(!p)return;
+  var a=this.f.querySelector('[data-fk="'+p.anchor+'"]');
+  var fr=this.f.getBoundingClientRect();
+  if(!a){return;}
+  var r=a.getBoundingClientRect();
+  var pe=this.popEl;
+  pe.style.top=(r.bottom-fr.top+4)+'px';
+  var w=pe.offsetWidth,left=r.left-fr.left;
+  if(left+w>fr.width-8)left=Math.max(8,fr.width-w-8);
+  pe.style.left=Math.max(0,left)+'px';
+};
+Bar.prototype.renderPop=function(){
+  var p=this.pop,pe=this.popEl,h='';
+  if(!p){pe.innerHTML='';return;}
+  var menuish=p.type==='op'||p.type==='menu'||p.type==='row';
+  pe.className='pop'+(menuish?' menu':'');
+  pe.setAttribute('role',menuish?'menu':'dialog');
+  if(p.type==='field'){
+    pe.setAttribute('aria-label',p.ci>=0?'Alanı değiştir':'Süzgeç alanı seç');
+    h='<div class="cmd-in">'+SICON+'<input data-in="field" placeholder="Alan ara ya da ifade yaz (http.status_code=500)" value="'+esc(p.q||'')+'" aria-label="Alan ara"></div><div class="cmd-list" role="listbox" aria-label="Alanlar">'+this.fieldList(p.q||'')+'</div>'+
+      '<div class="pop-foot"><span>↑↓ gez · Enter seç · Esc kapat</span><span class="grow"></span><span>sonra değer</span></div>';
+    pe.style.width='400px';
+  }else if(p.type==='value'){
+    var op=p.forceOp&&p.draft.length<2?p.forceOp:norm(p.op,p.draft.length);
+    pe.setAttribute('aria-label','Değer seç: '+p.key);
+    h='<div class="cmd-h"><span class="k">'+esc(p.key)+'</span><button type="button" class="opb" data-act="vop" data-nav aria-haspopup="menu" aria-label="İşleç: '+OPS[op][1]+'">'+OPS[op][1]+' ▾</button><span class="grow"></span><span>'+esc(F(p.key).t)+'</span></div>';
+    if(p.opmenu){h+='<div style="padding:4px">'+this.opItems(p.key,op,'vopset')+'</div>';}
+    else if(isList(p.op)){
+      h+='<div class="cmd-in">'+SICON+'<input data-in="value" placeholder="Değer ara ya da yaz…" value="'+esc(p.q||'')+'" aria-label="Değer ara"></div><div class="cmd-list" role="listbox" aria-multiselectable="true" aria-label="Değerler">'+this.valueList(p)+'</div>'+
+        '<div class="pop-foot"><span>'+p.draft.length+' seçili</span>'+(p.draft.length?'<button type="button" class="btn sm ghost" data-act="vclear">Temizle</button>':'')+'<span class="grow"></span><span>'+(this.mode()==='B'?'Ara ile gönderilir':'kapanınca tek sorgu')+'</span><button type="button" class="btn sm primary" data-act="vok">Tamam</button></div>';
+    }else{
+      var num=p.op==='ge'||p.op==='le';
+      h+='<div class="pop-form"><label>'+OPS[op][1]+'<input class="field" data-in="single" '+(num?'inputmode="numeric" ':'')+'value="'+esc(p.draft[0]||'')+'" placeholder="'+(num?'sayı':'metin')+'"></label><div class="row"><span class="grow"></span><button type="button" class="btn sm primary" data-act="vok">Tamam</button></div></div>';
+    }
+    pe.style.width='340px';
+  }else if(p.type==='op'){
+    var c=this.s.chips[p.ci];
+    pe.setAttribute('aria-label','İşleç');
+    h='<div class="ml">İşleç · '+esc(F(c.k).t)+' alanı</div>'+this.opItems(c.k,c.op,'opset');
+    pe.style.width='240px';
+  }else if(p.type==='menu'){
+    var ch=this.s.chips[p.ci],fl=NEG[ch.op];
+    pe.setAttribute('aria-label','Süzgeç menüsü');
+    h='<div class="ml mono">'+esc(chipText(ch))+'</div>'+
+      (noVal(ch.op)?'':'<button type="button" class="mi" role="menuitem" data-nav data-act="m-edit"><span class="ind"></span>Değerleri düzenle</button>')+
+      '<button type="button" class="mi" role="menuitem" data-nav data-act="m-key"><span class="ind"></span>Alanı değiştir…</button>'+
+      '<button type="button" class="mi" role="menuitem" data-nav data-act="m-flip"'+(fl?'':' aria-disabled="true" title="Aralık ters çevrilmez: en az yerine en çok seçin"')+'><span class="ind">≠</span>Tersine çevir'+(fl?'<span class="meta">'+OPS[norm(fl,ch.v.length)][0]+'</span>':'')+'</button>'+
+      '<button type="button" class="mi" role="menuitem" data-nav data-act="m-copy"><span class="ind"></span>Kopyala<span class="kbd">⌘C</span></button>'+
+      '<button type="button" class="mi" role="menuitemcheckbox" aria-checked="'+!!ch.off+'" data-nav data-act="m-off"><span class="ind">'+(ch.off?'✓':'')+'</span>Devre dışı bırak</button>'+
+      '<button type="button" class="mi" role="menuitemcheckbox" aria-checked="'+!!ch.pin+'" data-nav data-act="m-pin"><span class="ind">'+(ch.pin?'✓':'')+'</span>Sabitle<span class="meta">servis değişince kalır</span></button>'+
+      '<div class="msep" role="separator"></div><button type="button" class="mi danger" role="menuitem" data-nav data-act="m-rm"><span class="ind">×</span>Kaldır<span class="kbd">⌫</span></button>';
+    pe.style.width='280px';
+  }else if(p.type==='svc'||p.type==='oper'){
+    var isS=p.type==='svc';
+    pe.setAttribute('aria-label',isS?'Servis seç':'Operasyon seç');
+    h='<div class="cmd-in">'+SICON+'<input data-in="'+p.type+'" placeholder="'+(isS?'Servis ara…':'Operasyon ara ya da trace kimliği yapıştır…')+'" value="'+esc(p.q||'')+'" aria-label="Ara"></div><div class="cmd-list" role="listbox">'+this.pickList(p)+'</div>'+
+      '<div class="pop-foot"><span>sunucuda aranır · yazarken uygulanmaz</span></div>';
+    pe.style.width='320px';
+  }else if(p.type==='dur'){
+    pe.setAttribute('aria-label','Süre');
+    h='<div class="pop-form"><div class="row"><label style="flex:1">En az (ms)<input class="field" data-in="dmin" inputmode="numeric" value="'+esc(p.min)+'"></label><label style="flex:1">En çok (ms)<input class="field" data-in="dmax" inputmode="numeric" value="'+esc(p.max)+'"></label></div>'+
+      '<div class="presets">'+['100','500','1000','5000'].map(function(v){return '<button type="button" class="btn sm" data-act="dpre" data-v="'+v+'">≥ '+fmtDur(v)+'</button>';}).join('')+'</div>'+
+      '<div class="row"><span class="muted s12">'+(this.mode()==='B'?'Ara ile gönderilir':'kapanınca tek sorgu')+'</span><span class="grow"></span><button type="button" class="btn sm ghost" data-act="dclr">Temizle</button><button type="button" class="btn sm primary" data-act="dok">Tamam</button></div></div>';
+    pe.style.width='300px';
+  }else if(p.type==='row'){
+    pe.setAttribute('aria-label','Hücreden süzgeç');
+    h=this.rowItems(p);pe.style.width='380px';
+  }
+  pe.innerHTML=h;
+  this.place();
+};
+Bar.prototype.opItems=function(key,cur,act){
+  var groups=BYTYPE[F(key).t],h='';
+  groups.forEach(function(g,gi){
+    if(gi)h+='<div class="msep" role="separator"></div>';
+    g.forEach(function(o){
+      h+='<button type="button" class="mi" role="menuitemradio" aria-checked="'+(o===cur)+'" data-nav data-act="'+act+'" data-op="'+o+'"><span class="ind">'+(o===cur?'✓':'')+'</span>'+OPS[o][1]+'<span class="meta">'+(o==='eq'||o==='ne'?OPS[o][0]:'')+'</span></button>';
+    });
+  });
+  return h;
+};
+Bar.prototype.fieldList=function(q){
+  var h='',ql=q.trim().toLowerCase(),self=this;
+  var m=q.match(/^\s*([\w.]+)\s*(!=|=|!~|~| in | not in )\s*(.+)$/i);
+  if(m){
+    var opm={'=':'eq','!=':'ne','~':'ct','!~':'nct',' in ':'in',' not in ':'nin'}[m[2].toLowerCase()];
+    var vals=m[3].split(',').map(function(x){return x.trim();}).filter(Boolean);
+    var op=norm(opm,vals.length);
+    h+='<div class="cmd-g">İfade</div><button type="button" class="ci typed" role="option" data-nav data-act="expr" data-k="'+esc(m[1])+'" data-op="'+op+'" data-v="'+esc(JSON.stringify(vals))+'"><span>İfadeyi ekle:</span><span class="k">'+esc(m[1]+' '+OPS[op][0]+' '+vals.join(', '))+'</span><span class="meta">Enter</span></button>';
+    return h;
+  }
+  var any=false;
+  GROUPS.forEach(function(g){
+    var items=FIELDS.filter(function(f){return f.g===g[0]&&(!ql||f.k.toLowerCase().indexOf(ql)>=0);});
+    if(!items.length)return;any=true;
+    h+='<div class="cmd-g">'+g[1]+'</div>';
+    items.forEach(function(f){h+='<button type="button" class="ci" role="option" data-nav data-act="pickf" data-k="'+esc(f.k)+'"><span class="k">'+esc(f.k)+'</span><span class="ty">'+f.t+'</span><span class="meta">'+f.n+'</span></button>';});
+  });
+  if(ql&&!FIELDS.some(function(f){return f.k.toLowerCase()===ql;})){
+    h=(any?'':'<div class="cmd-g">Listede yok</div>')+'<button type="button" class="ci typed" role="option" data-nav data-act="pickf" data-k="'+esc(q.trim())+'"><span>“<span class="k">'+esc(q.trim())+'</span>” alanıyla devam</span><span class="tag">karar 3</span><span class="meta">metin</span></button>'+h;
+  }
+  return h;
+};
+Bar.prototype.valueList=function(p){
+  var f=F(p.key),ql=(p.q||'').trim().toLowerCase(),h='';
+  var vals=f.vals.filter(function(v){return !ql||v[0].toLowerCase().indexOf(ql)>=0;});
+  p.draft.forEach(function(d){if(!f.vals.some(function(v){return v[0]===d;})&&(!ql||d.toLowerCase().indexOf(ql)>=0))vals.unshift([d,'yazıldı']);});
+  if(ql&&!vals.some(function(v){return v[0].toLowerCase()===ql;}))
+    h+='<button type="button" class="ci typed" role="option" aria-selected="false" data-nav data-act="vtog" data-v="'+esc(p.q.trim())+'"><span class="cb" aria-hidden="true"></span><span>Yazılanı ekle: <span class="k">'+esc(p.q.trim())+'</span></span><span class="meta">Enter</span></button>';
+  vals.forEach(function(v){
+    var on=p.draft.indexOf(v[0])>=0;
+    h+='<button type="button" class="ci" role="option" aria-selected="'+on+'" data-nav data-act="vtog" data-v="'+esc(v[0])+'"><span class="cb'+(on?' on':'')+'" aria-hidden="true"></span><span class="k">'+esc(v[0])+'</span><span class="meta">'+v[1]+'</span></button>';
+  });
+  return h;
+};
+Bar.prototype.pickList=function(p){
+  var isS=p.type==='svc',list=isS?SERVICES:OPERS,q=(p.q||'').trim(),ql=q.toLowerCase(),h='',cur=this.s.slots[p.type];
+  if(/^[0-9a-f]{32}$/i.test(q)&&!isS)return '<button type="button" class="ci typed" role="option" data-nav data-act="trace"><span>Trace\'e git:</span><span class="k">'+esc(q.slice(0,12))+'…</span></button>';
+  if(!q)h+='<button type="button" class="ci" role="option" data-nav data-act="pick" data-v=""><span class="muted">Tümü</span></button>';
+  if(q&&isS&&list.indexOf(q)<0)h+='<button type="button" class="ci typed" role="option" data-nav data-act="pick" data-v="'+esc(q)+'"><span>“'+esc(q)+'” adıyla ara</span><span class="meta">Enter</span></button>';
+  if(q&&!isS)h+='<button type="button" class="ci typed" role="option" data-nav data-act="pick" data-v="'+esc(q)+'" data-search="1"><span>“'+esc(q)+'” içeren operasyonlar</span></button>';
+  list.filter(function(x){return !ql||x.toLowerCase().indexOf(ql)>=0;}).forEach(function(x){
+    h+='<button type="button" class="ci" role="option" data-nav data-act="pick" data-v="'+esc(x)+'"><span class="k">'+esc(x)+'</span>'+(x===cur?'<span class="meta">✓</span>':'')+'</button>';
+  });
+  return h;
+};
+Bar.prototype.rowItems=function(p){
+  var R=ROWS[p.r],col=p.c,h='';
+  function it(act,label,meta,extra){return '<button type="button" class="mi" role="menuitem" data-nav data-act="'+act+'"'+(extra||'')+'><span class="ind"></span>'+label+(meta?'<span class="meta">'+meta+'</span>':'')+'</button>';}
+  if(col===1){h+='<div class="ml">Servis: '+esc(R[1])+'</div>'+it('r-slot','Servis olarak seç','','data-k="svc" data-v="'+esc(R[1])+'"')+it('r-chip','Hariç tut','service.name ≠','data-k="service.name" data-op="ne" data-v="'+esc(R[1])+'"');}
+  else if(col===2){h+='<div class="ml">Ad: '+esc(R[2])+'</div>'+it('r-slot','Operasyon olarak seç','','data-k="oper" data-v="'+esc(R[2])+'"')+it('r-chip','Hariç tut','name ≠','data-k="name" data-op="ne" data-v="'+esc(R[2])+'"');}
+  else if(col===3||col===4){
+    var k=col===3?'http.method':'http.status_code',v=R[col],ex=-1;
+    this.s.chips.forEach(function(c,i){if(c.k===k&&(c.op==='eq'||c.op==='in')&&!c.off)ex=i;});
+    h+='<div class="ml mono">'+esc(k)+' · '+esc(v)+'</div>';
+    if(ex>=0&&this.s.chips[ex].v.indexOf(v)<0){var nv=this.s.chips[ex].v.concat([v]);h+=it('r-merge','Mevcut süzgece ekle','şunlardan biri: '+esc(nv.join(', ')),'data-i="'+ex+'" data-v="'+esc(v)+'"');}
+    h+=it('r-chip',ex>=0?'Yalnız bu değer':'Süzgece ekle',esc(k)+' = '+esc(v),'data-k="'+k+'" data-op="eq" data-v="'+esc(v)+'" data-replace="'+ex+'"');
+    h+=it('r-chip','Hariç tut','≠ '+esc(v),'data-k="'+k+'" data-op="ne" data-v="'+esc(v)+'"');
+  }else if(col===5){h+='<div class="ml">Süre: '+fmtDur(R[5])+'</div>'+it('r-slot','En az bu kadar','≥ '+fmtDur(R[5]),'data-k="min" data-v="'+R[5]+'"')+it('r-slot','En çok bu kadar','≤ '+fmtDur(R[5]),'data-k="max" data-v="'+R[5]+'"');}
+  else if(col===6){h+='<div class="ml">Durum: '+esc(R[6])+'</div>'+(R[6]==='error'?it('r-slot','Yalnız hatalı trace\'ler','Yalnız hata','data-k="err" data-v="1"'):'')+it('r-chip','Süzgece ekle','status = '+esc(R[6]),'data-k="status" data-op="eq" data-v="'+esc(R[6])+'"');}
+  h+='<div class="msep" role="separator"></div>'+it('r-copy','Değeri kopyala','');
+  return h;
+};
+
+/* —— eylemler —— */
+Bar.prototype.removeChip=function(i){
+  var c=this.s.chips.splice(i,1)[0];
+  this.setToast({msg:'Süzgeç kaldırıldı',text:chipText(c),undo:{type:'chip',i:i,chip:c}});
+  this.commit();
+};
+Bar.prototype.onClick=function(e){
+  var t=e.target.closest('[data-act]');if(!t||!this.f.contains(t))return;
+  var a=t.getAttribute('data-act'),i=+t.getAttribute('data-i'),s=this.s,p=this.pop,self=this;
+  var inPop=this.popEl.contains(t);
+  if(!inPop&&p&&a!=='vop'){var same=t.getAttribute('data-fk')===p.anchor;this.closePop('silent');if(same)return;p=null;}
+  switch(a){
+    case 'reset':this.reset();this.firstShow();break;
+    case 'sum':this.exp=!this.exp;this.render();break;
+    case 'add':this.openPop({type:'field',anchor:'add',q:'',ci:-1});break;
+    case 'svc':case 'oper':this.openPop({type:a,anchor:'s-'+a,q:''});break;
+    case 'dur':this.openPop({type:'dur',anchor:'s-dur',min:s.slots.min,max:s.slots.max});break;
+    case 'err':case 'root':s.slots[a]=!s.slots[a];this.commit();break;
+    case 'clr':{var k=t.getAttribute('data-k'),old={min:s.slots.min,max:s.slots.max,v:s.slots[k]};
+      var lbl={svc:'Servis',oper:'Operasyon',dur:'Süre'}[k];
+      if(k==='dur'){s.slots.min='';s.slots.max='';}else s.slots[k]='';
+      this.setToast({msg:'Süzgeç kaldırıldı',text:lbl+(k==='dur'?'':': '+old.v),undo:{type:'slot',k:k,old:old}});this.commit();this.focusFk('s-'+k);break;}
+    case 'quick':{var q=JSON.parse(t.getAttribute('data-q'));s.chips.push({k:q[0],op:q[1],v:[q[2]]});this.commit();break;}
+    case 'menu':this.openPop({type:'menu',ci:i,anchor:'c'+i+'-k'});break;
+    case 'op':this.openPop({type:'op',ci:i,anchor:'c'+i+'-o'});break;
+    case 'val':{var c=s.chips[i];this.openPop({type:'value',ci:i,key:c.k,op:c.op,draft:c.v.slice(),orig:c.v.slice(),q:'',anchor:'c'+i+'-v'});break;}
+    case 'rm':this.removeChip(i);this.focusFk(s.chips[i]?'c'+i+'-x':'add');break;
+    case 'undo':{var u=this.toast&&this.toast.undo;if(!u)break;
+      if(u.type==='chip')s.chips.splice(Math.min(u.i,s.chips.length),0,u.chip);
+      else if(u.k==='dur'){s.slots.min=u.old.min;s.slots.max=u.old.max;}else s.slots[u.k]=u.old.v;
+      this.setToast(null);this.commit();this.focusFk(u.type==='chip'?'c'+Math.min(u.i,s.chips.length-1)+'-k':'s-'+u.k);break;}
+    case 'tclose':this.setToast(null);break;
+    case 'ara':this.ara();break;
+    case 'row':this.openPop({type:'row',r:+t.getAttribute('data-r'),c:+t.getAttribute('data-c'),anchor:t.getAttribute('data-fk')});break;
+    /* açılır içi */
+    case 'pickf':{var key=t.getAttribute('data-k');
+      if(p.ci>=0){var ch=s.chips[p.ci];ch.k=key;var allowed=[].concat.apply([],BYTYPE[F(key).t]);if(allowed.indexOf(ch.op)<0)ch.op='eq';
+        this.pop=null;this.openPop({type:'value',ci:p.ci,key:key,op:ch.op,draft:[],orig:ch.v.slice(),q:'',anchor:'c'+p.ci+'-v'});}
+      else{this.pop={type:'value',ci:-1,key:key,op:'eq',draft:[],orig:[],q:'',anchor:'g-v'};this.render();this.renderPop();this.focusPop();}
+      break;}
+    case 'expr':{var vals=JSON.parse(t.getAttribute('data-v'));s.chips.push({k:t.getAttribute('data-k'),op:t.getAttribute('data-op'),v:vals});this.closePop('silent');this.commit();break;}
+    case 'vtog':{var v=t.getAttribute('data-v'),ix=p.draft.indexOf(v);if(ix>=0)p.draft.splice(ix,1);else p.draft.push(v);p.q='';
+      this.render();this.renderPop();var again=this.popEl.querySelector('[data-v="'+v.replace(/"/g,'\\"')+'"]');if(again)again.focus();break;}
+    case 'vclear':p.draft=[];this.render();this.renderPop();this.focusPop();break;
+    case 'vok':{var si=this.popEl.querySelector('[data-in="single"]');if(si)p.draft=si.value.trim()?[si.value.trim()]:[];this.closePop();break;}
+    case 'vop':p.opmenu=!p.opmenu;this.renderPop();this.focusPop();break;
+    case 'vopset':{var o=t.getAttribute('data-op');p.opmenu=false;
+      if(noVal(o)){p.op=o;p.draft=[];if(p.ci===-1){s.chips.push({k:p.key,op:o,v:[]});this.closePop('silent');this.commit();}else{s.chips[p.ci].op=o;s.chips[p.ci].v=[];this.closePop('silent');this.commit();}break;}
+      p.forceOp=(o==='in'||o==='nin')?o:null;p.op=(o==='in')?'eq':(o==='nin')?'ne':o;if(!isList(p.op))p.draft=p.draft.slice(0,1);
+      this.render();this.renderPop();this.focusPop();break;}
+    case 'opset':{var op=t.getAttribute('data-op'),cc=s.chips[p.ci],ci=p.ci;
+      if(noVal(op)){cc.op=op;cc.v=[];this.closePop('silent');this.commit();this.focusFk('c'+ci+'-o');break;}
+      if(op==='in'||op==='nin'){var base=op==='in'?'eq':'ne';if(cc.v.length>1){cc.op=op;this.closePop('silent');this.commit();this.focusFk('c'+ci+'-o');break;}
+        this.closePop('silent');this.openPop({type:'value',ci:ci,key:cc.k,op:base,forceOp:op,draft:cc.v.slice(),orig:cc.v.slice(),q:'',anchor:'c'+ci+'-v'});break;}
+      cc.op=isList(op)?norm(op,cc.v.length):op;if(!isList(op))cc.v=cc.v.slice(0,1);
+      if(!cc.v.length){this.closePop('silent');this.openPop({type:'value',ci:ci,key:cc.k,op:cc.op,draft:[],orig:[],q:'',anchor:'c'+ci+'-v'});break;}
+      this.closePop('silent');this.commit();this.focusFk('c'+ci+'-o');break;}
+    case 'm-edit':{var c2=s.chips[p.ci],j=p.ci;this.closePop('silent');this.openPop({type:'value',ci:j,key:c2.k,op:c2.op,draft:c2.v.slice(),orig:c2.v.slice(),q:'',anchor:'c'+j+'-v'});break;}
+    case 'm-key':{var j2=p.ci;this.closePop('silent');this.openPop({type:'field',ci:j2,q:'',anchor:'c'+j2+'-k'});break;}
+    case 'm-flip':{var c3=s.chips[p.ci];c3.op=NEG[c3.op];c3.off=false;var j3=p.ci;this.closePop('silent');this.commit();this.focusFk('c'+j3+'-k');break;}
+    case 'm-copy':{var c4=s.chips[p.ci];this.closePop();this.setToast({msg:'Kopyalandı',text:chipText(c4)});break;}
+    case 'm-off':{var j4=p.ci;s.chips[j4].off=!s.chips[j4].off;this.closePop('silent');this.commit();this.focusFk('c'+j4+'-k');break;}
+    case 'm-pin':{var j5=p.ci;s.chips[j5].pin=!s.chips[j5].pin;this.closePop('silent');this.commit();this.focusFk('c'+j5+'-k');break;}
+    case 'm-rm':{var j6=p.ci;this.closePop('silent');this.removeChip(j6);this.focusFk('add');break;}
+    case 'pick':{s.slots[p.type]=t.getAttribute('data-v');this.closePop('silent');this.commit();this.focusFk(p.anchor);break;}
+    case 'trace':this.closePop();this.setToast({msg:'Trace açılır',text:'trace kimliği algılandı; süzgeç değişmez'});break;
+    case 'dpre':p.min=t.getAttribute('data-v');this.render();this.renderPop();this.focusPop();break;
+    case 'dclr':p.min='';p.max='';this.closePop();break;
+    case 'dok':this.closePop();break;
+    case 'r-slot':{var rk=t.getAttribute('data-k'),rv=t.getAttribute('data-v');if(rk==='err')s.slots.err=true;else s.slots[rk]=rv;this.closePop();this.commit();break;}
+    case 'r-chip':{var rep=+t.getAttribute('data-replace'),nc={k:t.getAttribute('data-k'),op:t.getAttribute('data-op'),v:[t.getAttribute('data-v')]};
+      if(rep>=0)s.chips[rep]=nc;else s.chips.push(nc);this.closePop();this.commit();break;}
+    case 'r-merge':{var mc=s.chips[i];mc.v=mc.v.concat([t.getAttribute('data-v')]);mc.op=norm(mc.op,mc.v.length);this.closePop();this.commit();break;}
+    case 'r-copy':this.closePop();this.setToast({msg:'Kopyalandı',text:ROWS[p.r][p.c]});break;
+  }
+};
+Bar.prototype.q=function(fk){var s='[data-fk="'+fk+'"]';return this.main.querySelector(s)||this.tbl.querySelector(s);};
+Bar.prototype.focusFk=function(fk){var el=this.q(fk);if(el)el.focus();};
+/* açılır parçadan Tab ile çıkış: dışarı tık gibi uygular, sıra çapadan devam eder */
+Bar.prototype.tabFrom=function(fk){
+  var all=[].slice.call(document.querySelectorAll('button,input,a[href]')).filter(function(x){return x.tabIndex>=0&&!x.disabled&&x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden';});
+  var a=this.q(fk)||this.q('add'),i=all.indexOf(a);if(i>=0&&all[i+1])all[i+1].focus();
+};
+Bar.prototype.onInput=function(e){
+  var t=e.target,k=t.getAttribute('data-in'),p=this.pop;if(!k||!p)return;
+  var list=this.popEl.querySelector('.cmd-list');
+  p.nav=false;
+  if(k==='field'){p.q=t.value;list.innerHTML=this.fieldList(p.q);}
+  else if(k==='value'){p.q=t.value;list.innerHTML=this.valueList(p);}
+  else if(k==='svc'||k==='oper'){p.q=t.value;list.innerHTML=this.pickList(p);}
+  else if(k==='dmin'){p.min=t.value.replace(/\D/g,'');this.render();}
+  else if(k==='dmax'){p.max=t.value.replace(/\D/g,'');this.render();}
+  else if(k==='single'){p.draft=t.value.trim()?[t.value.trim()]:[];}
+  this.place();
+};
+Bar.prototype.onKey=function(e){
+  var p=this.pop;
+  if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&this.mode()!=='A'){e.preventDefault();if(p)this.closePop('silent');this.ara();return;}
+  if(!p||!this.popEl.contains(e.target))return;
+  var items=[].slice.call(this.popEl.querySelectorAll('[data-nav]:not([aria-disabled="true"])'));
+  var idx=items.indexOf(document.activeElement);
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.closePop('cancel');return;}
+  if(e.key==='Tab'){
+    var tb=[].slice.call(this.popEl.querySelectorAll('button,input')).filter(function(x){return x.getClientRects().length;});
+    var ti=tb.indexOf(document.activeElement);
+    if(e.shiftKey?ti<=0:ti===tb.length-1){e.preventDefault();var anc=p.anchor==='g-v'?'add':p.anchor;this.closePop();if(!e.shiftKey)this.tabFrom(anc);}
+    return;
+  }
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();if(!items.length)return;p.nav=true;
+    var n=e.key==='ArrowDown'?(idx<0?0:Math.min(items.length-1,idx+1)):(idx<=0?(this.popEl.querySelector('input')?-1:0):idx-1);
+    if(n<0)this.popEl.querySelector('input').focus();else items[n].focus();
+    return;
+  }
+  if(e.key==='Enter'&&e.target.tagName==='INPUT'){
+    e.preventDefault();var k=e.target.getAttribute('data-in'),q=e.target.value.trim(),first=items.filter(function(x){return x.tagName==='BUTTON'&&x.classList.contains('ci');})[0];
+    if(k==='value'){
+      if(q){if(p.draft.indexOf(q)<0)p.draft.push(q);p.q='';this.render();this.renderPop();this.focusPop();}
+      else if(p.draft.length)this.closePop();
+      else if(first){first.click();this.closePop();}
+      return;
+    }
+    if(k==='single'||k==='dmin'||k==='dmax'){this.closePop();return;}
+    if(first)first.click();
+  }
+};
+Bar.prototype.outside=function(e){
+  if(!this.pop)return;
+  if(this.popEl.contains(e.target))return;
+  var a=this.f.querySelector('[data-fk="'+this.pop.anchor+'"]');
+  if(a&&a.contains(e.target))return;
+  if(this.f.contains(e.target)&&e.target.closest('[data-act]'))return;
+  this.closePop('silent');
+};
+document.addEventListener('mousedown',function(e){BARS.forEach(function(b){b.outside(e);});});
+
+/* —— kur —— */
+var frames=document.querySelectorAll('[data-bar]'),byId={};
+[].forEach.call(frames,function(f){var id=f.getAttribute('data-bar');byId[id]=new Bar(f,CFG[id]);});
+
+/* —— sekmeler —— */
+var tabs=[].slice.call(document.querySelectorAll('#tabs [role=tab]'));
+function show(tab,focus){
+  tabs.forEach(function(t){var on=t===tab;t.setAttribute('aria-selected',on);t.tabIndex=on?0:-1;document.getElementById(t.getAttribute('aria-controls')).hidden=!on;});
+  if(focus)tab.focus();
+  var panel=document.getElementById(tab.getAttribute('aria-controls'));
+  [].forEach.call(panel.querySelectorAll('[data-bar]'),function(f){var b=byId[f.getAttribute('data-bar')];b.render();b.firstShow();});
+  history.replaceState(null,'','#'+tab.id.slice(2));
+}
+tabs.forEach(function(t,i){
+  t.addEventListener('click',function(){show(t);});
+  t.addEventListener('keydown',function(e){var n=e.key==='ArrowRight'?i+1:e.key==='ArrowLeft'?i-1:null;if(n===null)return;e.preventDefault();show(tabs[(n+tabs.length)%tabs.length],true);});
+});
+var h=location.hash.slice(1),start=document.getElementById('t-'+h)||tabs[0];
+show(start);
+
+/* —— model —— */
+var mg=document.getElementById('model');
+mg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var m=b.getAttribute('data-m');G.mode=G.mode===m?null:m;
+  [].forEach.call(mg.querySelectorAll('button'),function(x){x.setAttribute('aria-pressed',x.getAttribute('data-m')===G.mode);});
+  BARS.forEach(function(bar){if(!bar.cfg.mode)bar.render();});});
+
+/* —— tema —— */
+var th=document.getElementById('theme');
+th.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;root.setAttribute('data-theme',b.getAttribute('data-th'));
+  [].forEach.call(th.querySelectorAll('button'),function(x){x.setAttribute('aria-pressed',x===b);});});
+
+/* —— bilgi paneli —— */
+var info=document.getElementById('info'),ib=document.getElementById('infobtn');
+function setInfo(o){info.hidden=!o;ib.setAttribute('aria-expanded',o);if(o)document.getElementById('infoclose').focus();else ib.focus();}
+ib.addEventListener('click',function(){setInfo(info.hidden);});
+document.getElementById('infoclose').addEventListener('click',function(){setInfo(false);});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!info.hidden&&!BARS.some(function(b){return b.pop;}))setInfo(false);});
+window.addEventListener('resize',function(){BARS.forEach(function(b){if(b.pop)b.place();});});
+})();
+</script>
+</body>
+</html>
