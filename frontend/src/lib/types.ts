@@ -14451,3 +14451,83 @@ export interface OpampToken {
   expiresAt?: number;
   revoked: boolean;
 }
+
+// ── Kapsama haritası dilim 1 (docs/specs/coverage-map-spec.md) ────────────
+// Go: internal/entity/coverage.go (WorkloadCoverage, CoverageGroup,
+// CoverageSource) + internal/api/coverage.go yanıt zarfları.
+export type CoverageStatus = 'none' | 'partial' | 'full' | 'unknown';
+export type CoverageSignal = 'yes' | 'no' | 'stale' | 'unknown';
+export type CoverageGroupBy = 'cluster' | 'namespace' | 'team';
+
+export interface CoverageWorkload {
+  id: string;
+  clusterId: string;
+  cluster: string;
+  namespace: string;
+  kind: string;
+  name: string;
+  pods: number;
+  signals: { trace: CoverageSignal; metric: CoverageSignal; log: CoverageSignal };
+  services: string[];
+  team?: string;
+  lastTraceAt?: number; // unix ms
+  status: CoverageStatus;
+  system?: boolean;
+  derived?: boolean;
+}
+
+export interface CoverageGroup {
+  key: string;
+  clusterId?: string;
+  namespace?: string;
+  team?: string;
+  total: number;
+  none: number;
+  partial: number;
+  full: number;
+  unknown: number;
+}
+
+export interface CoverageSource {
+  clusterId: string;
+  cluster: string;
+  state: 'ok' | 'no-data' | 'no-ksm' | 'span-only';
+  gen?: number;
+  ksm?: { pi: number; po: number; rs: number; jo: number };
+  workloads: number;
+  derived: number;
+  derivedRatio: number;
+}
+
+export interface CoverageSummary {
+  groups: CoverageGroup[];
+  totals: CoverageGroup;
+  sources: CoverageSource[];
+  groupBy: CoverageGroupBy;
+  window: { traceSeconds: number; serveFreshSeconds: number };
+}
+
+export interface CoverageSummaryQuery {
+  cluster?: string;
+  namespace?: string;
+  groupBy?: CoverageGroupBy;
+  includeSystem?: '1';
+}
+
+export interface CoverageWorkloadQuery {
+  cluster?: string;
+  namespace?: string;
+  team?: string;
+  status?: CoverageStatus | '';
+  q?: string;
+  includeSystem?: '1';
+  offset: number;
+  limit: number;
+}
+
+export interface CoverageWorkloadPage {
+  items: CoverageWorkload[];
+  total: number;
+  offset: number;
+  limit: number;
+}

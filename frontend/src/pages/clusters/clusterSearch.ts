@@ -7,7 +7,8 @@
 // v0.9.17 — önceki cluster'ın sekmesi/drawer kimlikleri yeni cluster'a
 // taşınmaz (filtre çipleri görünür+temizlenebilir olduklarından deep-link
 // niyetine dokunulmaz). Diğer her parametre (pencere, env…) korunur.
-const STALE_ON_SWITCH = ['tab', 'section', 'pod', 'ns'] as const;
+// Kapsama dilim 1: grup anahtarı / sayfa cluster'a bağlı (cvGroup = cid/…).
+const STALE_ON_SWITCH = ['tab', 'section', 'pod', 'ns', 'cvGroup', 'cvPage'] as const;
 
 export function clusterSearch(prev: URLSearchParams, name: string): string {
   const next = new URLSearchParams(prev);

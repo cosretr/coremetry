@@ -16,6 +16,7 @@ import { NamespaceCombobox } from '@/pages/clusters/NamespaceCombobox';
 import { MetricArea } from '@/pages/clusters/MetricArea';
 import { promQuote } from '@/pages/clusters/promQuote';
 import { clusterSearch } from '@/pages/clusters/clusterSearch'; // v0.10.928 (Y1)
+import { CoveragePanel } from '@/pages/clusters/CoveragePanel'; // kapsama haritası dilim 1
 import { MultiLineChart } from '@/components/MultiLineChart';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
@@ -180,7 +181,7 @@ export default function ClustersPage() {
   // bilinçli kalır — drawer pencere tercihi, görünümü değiştirmez).
   const backToOverview = () => setParams(prev => {
     const next = new URLSearchParams(prev);
-    for (const k of ['cluster', 'namespace', 'pod', 'service', 'q', 'section', 'ns', 'deployment']) {
+    for (const k of ['cluster', 'namespace', 'pod', 'service', 'q', 'section', 'ns', 'deployment', 'cvGroup', 'cvPage']) {
       next.delete(k);
     }
     return next;
@@ -259,7 +260,7 @@ export default function ClustersPage() {
   const nsFilterEarly = params.get('namespace') ?? '';
   const section = (() => {
     const raw = params.get('section') ?? (params.get('tab') === 'nodes' ? 'nodes' : '');
-    if (raw === 'nodes' || raw === 'namespaces' || raw === 'pods' || raw === 'overview') return raw;
+    if (raw === 'nodes' || raw === 'namespaces' || raw === 'pods' || raw === 'overview' || raw === 'coverage') return raw;
     return (nsFilterEarly || params.get('service') || params.get('deployment')) ? 'pods' : 'overview';
   })();
   // Clusters S9 (plan §0 D7, §9.2) — namespace detayı SAYFA GÖRÜNÜMÜ, yeni
@@ -689,7 +690,17 @@ export default function ClustersPage() {
             yerine "kullanılan / kapasite · %". Durum kuralı eski rozetle
             aynı: yanıt vermiyor > kritik alarm > sağlıklı. v0.10.922 K5
             korunur: sağlıklı nötr metin, renk yalnız sapmada. */}
-        {!isDetail && sources.length > 0 && (
+        {/* Kapsama haritası dilim 1 — filo görünümü (?section=coverage, cluster yok). */}
+        {!isDetail && sources.length > 0 && section === 'coverage' && (
+          <>
+            <div className="cl-detail-head">
+              <Button variant="link" size="xs" onClick={backToOverview}>{t('coverage.back', lang)}</Button>
+              <span className="cl-detail-name">{t('coverage.title', lang)}</span>
+            </div>
+            <CoveragePanel ownSearch />
+          </>
+        )}
+        {!isDetail && sources.length > 0 && section !== 'coverage' && (
           <>
             <p className="cl-fleet" role="status">
               {fleetSentence(summaryQs.map(clusterState), lang)}
@@ -698,6 +709,9 @@ export default function ClustersPage() {
                   kapsadığı için bağlantı değil (kart → detay → başlık satırı). */}
               {fleetSchedLine && <span className="cl-fleet__age"> · {fleetSchedLine}</span>}
             </p>
+            <div className="cl-fleet">
+              <Button variant="link" size="xs" onClick={() => setSection('coverage')}>{t('coverage.title', lang)}</Button>
+            </div>
             <div className="cl-cards">
               {sources.map((name, i) => {
                 const q = summaryQs[i];
@@ -842,6 +856,7 @@ export default function ClustersPage() {
                   <TabsTrigger value="nodes">{`${t('tab.nodes', lang)}${section === 'nodes' && nodeRows.length > 0 ? ` (${nodeRows.length})` : ''}`}</TabsTrigger>
                   <TabsTrigger value="namespaces">{`${t('tab.namespaces', lang)}${section === 'namespaces' && nsRows.length > 0 ? ` (${nsRows.length})` : ''}`}</TabsTrigger>
                   <TabsTrigger value="pods">{`${t('tab.pods', lang)}${section === 'pods' && rows.length > 0 ? ` (${rows.length})` : ''}`}</TabsTrigger>
+                  <TabsTrigger value="coverage">{t('tab.coverage', lang)}</TabsTrigger>
                 </TabsList>
               </Tabs>
               {/* v0.9.34 (F3) — namespace typeahead, sağ hizalı. Seçim
@@ -863,6 +878,9 @@ export default function ClustersPage() {
               </Empty>
             ) : (
               <>
+                {/* Kapsama haritası dilim 1 — bu cluster'ın iş yükleri; arama FilterBar ?q=, namespace çipi süzer. */}
+                {section === 'coverage' && <CoveragePanel cluster={clusterParam} namespace={nsFilter} />}
+
                 {section === 'nodes' && <>
                   {nodeErr && nodeRows.length > 0 && staleErrNote(NODE_ERR)}
                   <div className="table-wrap">

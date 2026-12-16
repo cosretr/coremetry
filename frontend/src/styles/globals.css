@@ -5254,6 +5254,25 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .cl-tabs-row > .cl-ns { margin-left: auto; }
 .cl-sheet-tools { margin-bottom: var(--sp-4); }
 .badge.cl-alerts-count { margin-left: var(--sp-2); }
+/* Kapsama haritası dilim 1 (docs/specs/coverage-map-spec.md) — Kapsama
+   sekmesi / filo görünümü (pages/clusters/CoveragePanel.tsx; dizin Tailwind
+   kaynağı değil). Sayı kutuları beyaz yüzeyde (.card); renk yalnız sapmada
+   (Yok > 0 → --err, sorunlu kaynak satırı → --warn). */
+.cl-cov { display: flex; flex-direction: column; gap: var(--sp-6); }
+.cl-cov__tiles { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-4) var(--sp-8); }
+.cl-cov__tile { display: flex; flex-direction: column; min-width: 96px; }
+.cl-cov__label { font-size: var(--fs-sm); color: var(--text3); }
+.cl-cov__val { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cl-cov__val--err { color: var(--err); }
+.cl-cov__help { margin-left: auto; }
+.cl-cov__src { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--text3); }
+.cl-cov__src--warn { color: var(--warn); }
+.cl-cov__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-5); }
+.cl-cov__grid { display: grid; gap: var(--sp-6); grid-template-columns: minmax(260px, 1fr) 3fr; align-items: start; }
+.cl-cov__list { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.cl-cov__count { font-size: var(--fs-sm); color: var(--text3); }
+.cl-cov__pager { display: flex; gap: var(--sp-4); }
+@media (max-width: 1280px) { .cl-cov__grid { grid-template-columns: minmax(0, 1fr); } }
 /* NamespaceCombobox (plan §0 D4: eager liste, shadcn giydirmesi). Açılır
    kutu içeriğe açılır (left: 0, ColumnManager v0.8.76 dersi). */
 .cl-ns { position: relative; display: inline-flex; align-items: center; gap: var(--sp-2); }

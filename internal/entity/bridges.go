@@ -43,7 +43,18 @@ func BridgeRelations(cid string, ents map[string]Entity, snap LiveSnapshot, open
 			continue
 		}
 		evidence[p.Workload] = true
-		add(RelServes, p.Workload, svc, SourceSpan)
+		// Kapsama dilim 1: baskın servisin yalnız metrik kanıtı varsa kenar
+		// source=metric — kalıcı serves kenarı kapsamada iz kanıtı sayılır,
+		// metrik-only iş yükü "iz var" görünmesin. Aynı kenarı başka bir
+		// pod span'le kanıtladıysa span kazanır (pod sırasından bağımsız).
+		src := SourceSpan
+		if span, _ := p.Services[0].Signals(); !span {
+			src = SourceMetric
+			if prev, ok := out[relKey(RelServes, p.Workload, svc)]; ok && prev.Source == SourceSpan {
+				src = SourceSpan
+			}
+		}
+		add(RelServes, p.Workload, svc, src)
 	}
 	// Kanıtsız ama görülen iş yükü: açık serves kenarı korunur. Hedef
 	// görülmeyen same_as da korunmaz (diff kapatır).

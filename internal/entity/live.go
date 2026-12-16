@@ -41,9 +41,39 @@ const liveFormat = 1
 func LiveKey(cid string) string { return LiveKeyPrefix + cid }
 
 // LiveService — pod'un servisi + penceredeki span sayısı.
+//
+// Src — kapsama haritası dilim 1 (docs/specs/coverage-map-spec.md): kenarın
+// kaynak biti (LiveSrcSpan | LiveSrcMetric). Eskiden metrik kenarı yalnız
+// "0 span" olmasından anlaşılıyordu; span + metrik ikisi birden olan pod'da
+// metrik kolu görünmüyordu. Alan yoksa (eski blob) Signals eski kurala düşer.
 type LiveService struct {
 	Name  string `json:"n"`
 	Spans int64  `json:"s,omitempty"`
+	Src   uint8  `json:"g,omitempty"`
+}
+
+// Kaynak bitleri (LiveService.Src).
+const (
+	LiveSrcSpan   uint8 = 1
+	LiveSrcMetric uint8 = 2
+)
+
+// Signals — kenarın iz / metrik kanıtı. Biti olmayan eski blob: span > 0
+// iz, 0 span metrik (v0.10.2260 kuralı).
+func (s LiveService) Signals() (span, metric bool) {
+	if s.Src == 0 {
+		return s.Spans > 0, s.Spans == 0
+	}
+	return s.Src&LiveSrcSpan != 0, s.Src&LiveSrcMetric != 0
+}
+
+// LiveKSM — tick'te gelen KSM seri sayıları (kapsama kaynak satırı: hangi
+// seri geldi). nil = alanı bilmeyen eski blob ya da span-only cluster.
+type LiveKSM struct {
+	PodInfo  int `json:"pi"`
+	PodOwner int `json:"po"`
+	RSOwner  int `json:"rs"`
+	JobOwner int `json:"jo"`
 }
 
 // LivePod — dizindeki bir pod (kısa JSON alanları: blob boyu).
@@ -81,11 +111,16 @@ type LiveSnapshot struct {
 	Pods      []LivePod `json:"pods"`
 	// Hosts — v0.10.2260: yalnız HostClusterID blob'u (ek alan; biçim aynı).
 	Hosts []LiveHost `json:"hosts,omitempty"`
+	// KSM / SpanOnly — kapsama dilim 1 (ek alanlar; biçim aynı).
+	KSM      *LiveKSM `json:"ksm,omitempty"`
+	SpanOnly bool     `json:"so,omitempty"`
 }
 
 // BuildLiveSnapshot — SAF: tick'in birleşik görüntüsünden (Thanos + span
 // geçişi) pod dizini. ents/rels syncCluster'ın entByID / relByKey'i.
-func BuildLiveSnapshot(cid string, gen time.Time, ents map[string]Entity, rels map[string]Relation, spanRows []SeenRow) LiveSnapshot {
+// metricRuns — kapsama dilim 1: tick'in metrik runs kenarları ayrıca; rels
+// tekilleştirmesinde span kenarı kazandığı için metrik biti oradan okunamaz.
+func BuildLiveSnapshot(cid string, gen time.Time, ents map[string]Entity, rels map[string]Relation, spanRows []SeenRow, metricRuns ...Relation) LiveSnapshot {
 	pods := map[string]*LivePod{}
 	for id, e := range ents {
 		if e.Type != TypePod {
@@ -99,22 +134,27 @@ func BuildLiveSnapshot(cid string, gen time.Time, ents map[string]Entity, rels m
 	}
 	type agg struct {
 		spans       map[string]int64
+		src         map[string]uint8
 		cv          map[string]int64
 		first, last time.Time
 	}
 	byPod := map[string]*agg{}
+	podAgg := func(id string) *agg {
+		a := byPod[id]
+		if a == nil {
+			a = &agg{spans: map[string]int64{}, src: map[string]uint8{}, cv: map[string]int64{}}
+			byPod[id] = a
+		}
+		return a
+	}
 	for _, r := range spanRows {
 		if r.Namespace == "" || r.Pod == "" {
 			continue
 		}
-		id := PodID(cid, r.Namespace, r.Pod)
-		a := byPod[id]
-		if a == nil {
-			a = &agg{spans: map[string]int64{}, cv: map[string]int64{}}
-			byPod[id] = a
-		}
+		a := podAgg(PodID(cid, r.Namespace, r.Pod))
 		if r.Service != "" {
 			a.spans[r.Service] += int64(r.Spans)
+			a.src[r.Service] |= LiveSrcSpan
 		}
 		if r.ClusterValue != "" {
 			a.cv[r.ClusterValue] += int64(r.Spans)
@@ -124,6 +164,18 @@ func BuildLiveSnapshot(cid string, gen time.Time, ents map[string]Entity, rels m
 		}
 		if r.LastSeen.After(a.last) {
 			a.last = r.LastSeen
+		}
+	}
+	runs := func(rl Relation) {
+		name := strings.TrimPrefix(rl.ChildID, "svc:")
+		a := podAgg(rl.ParentID)
+		if _, ok := a.spans[name]; !ok {
+			a.spans[name] = 0
+		}
+		if rl.Source == SourceMetric {
+			a.src[name] |= LiveSrcMetric
+		} else {
+			a.src[name] |= LiveSrcSpan
 		}
 	}
 	for _, rl := range rels {
@@ -137,14 +189,12 @@ func BuildLiveSnapshot(cid string, gen time.Time, ents map[string]Entity, rels m
 				p.Node = ref.Name
 			}
 		case RelRuns:
-			name := strings.TrimPrefix(rl.ChildID, "svc:")
-			if a := byPod[rl.ParentID]; a != nil {
-				if _, ok := a.spans[name]; !ok {
-					a.spans[name] = 0
-				}
-			} else {
-				byPod[rl.ParentID] = &agg{spans: map[string]int64{name: 0}, cv: map[string]int64{}}
-			}
+			runs(rl)
+		}
+	}
+	for _, rl := range metricRuns {
+		if rl.Type == RelRuns && rl.Source == SourceMetric && pods[rl.ParentID] != nil {
+			runs(rl)
 		}
 	}
 	for id, a := range byPod {
@@ -153,7 +203,7 @@ func BuildLiveSnapshot(cid string, gen time.Time, ents map[string]Entity, rels m
 			continue
 		}
 		for name, n := range a.spans {
-			p.Services = append(p.Services, LiveService{Name: name, Spans: n})
+			p.Services = append(p.Services, LiveService{Name: name, Spans: n, Src: a.src[name]})
 		}
 		sort.Slice(p.Services, func(i, j int) bool {
 			if p.Services[i].Spans != p.Services[j].Spans {
@@ -232,12 +282,14 @@ type LiveView struct {
 	Gen       time.Time
 	Pods      []LivePod
 	Hosts     []LiveHost
+	KSM       *LiveKSM // kapsama dilim 1; nil = bilinmiyor
+	SpanOnly  bool
 	byKey     map[string]int // ns/pod → Pods indeksi
 	byHost    map[string]int // ad → Hosts indeksi
 }
 
 func newLiveView(s LiveSnapshot) *LiveView {
-	v := &LiveView{ClusterID: s.ClusterID, Gen: time.UnixMilli(s.Gen), Pods: s.Pods, Hosts: s.Hosts,
+	v := &LiveView{ClusterID: s.ClusterID, Gen: time.UnixMilli(s.Gen), Pods: s.Pods, Hosts: s.Hosts, KSM: s.KSM, SpanOnly: s.SpanOnly,
 		byKey: make(map[string]int, len(s.Pods)), byHost: make(map[string]int, len(s.Hosts))}
 	for i, p := range s.Pods {
 		v.byKey[p.Namespace+"/"+p.Name] = i

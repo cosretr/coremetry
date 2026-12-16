@@ -2891,6 +2891,12 @@ export const api = {
   revokeAPIToken: (id: string) =>
     request<{ ok: boolean }>(`/api/admin/api-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ── Kapsama haritası dilim 1 — Clusters → Kapsama ─────────────────────
+  coverageSummary: (p: import('./types').CoverageSummaryQuery, signal?: AbortSignal) =>
+    get<import('./types').CoverageSummary>(`/api/coverage/summary?${qs(p)}`, signal),
+  coverageWorkloads: (p: import('./types').CoverageWorkloadQuery, signal?: AbortSignal) =>
+    get<import('./types').CoverageWorkloadPage>(`/api/coverage/workloads?${qs(p)}`, signal),
+
   // ── OpAMP ajanları (dilim 1d) — Settings → Agents ──────────────────────
   opampAgents: (p: import('./types').OpampAgentQuery, signal?: AbortSignal) =>
     get<import('./types').OpampAgentList>(`/api/opamp/agents?${qs(p)}`, signal),

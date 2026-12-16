@@ -517,6 +517,7 @@ func (s *Syncer) syncCluster(ctx context.Context, c ClusterRef, spanRows []SeenR
 	}
 	var ents []Entity
 	var rels []Relation
+	var ksm *LiveKSM // kapsama dilim 1: hangi KSM serisi geldi
 	if c.SpanOnly {
 		ents = []Entity{{Type: TypeCluster, ClusterID: c.ID, ID: ClusterID(c.ID), Name: c.ID, Labels: map[string]string{}, Source: SourceSpan}}
 	} else {
@@ -530,6 +531,7 @@ func (s *Syncer) syncCluster(ctx context.Context, c ClusterRef, spanRows []SeenR
 			return
 		}
 		ents, rels = Normalize(c.ID, SnapshotFromSamples(sets))
+		ksm = &LiveKSM{PodInfo: len(sets.PodInfo), PodOwner: len(sets.PodOwner), RSOwner: len(sets.RSOwner), JobOwner: len(sets.JobOwner)}
 		s.mu.Lock()
 		for _, e := range ents {
 			if e.Type == TypePod && s.tickPods != nil {
@@ -557,7 +559,8 @@ func (s *Syncer) syncCluster(ctx context.Context, c ClusterRef, spanRows []SeenR
 	}
 	// S6 parça 2 — metrik runs (pod→svc, source=metric): yalnız canlı dizin
 	// (pod kalıcı tip değil); span'in bildiği kenar önce gelir, kazanır.
-	rels = append(rels, MetricPodRuns(c.ID, entByID, s.currentMetricIndex(now))...)
+	metricRuns := MetricPodRuns(c.ID, entByID, s.currentMetricIndex(now))
+	rels = append(rels, metricRuns...)
 	relByKey := make(map[string]Relation, len(rels))
 	for _, rl := range rels {
 		k := relKey(rl.Type, rl.ParentID, rl.ChildID)
@@ -568,7 +571,8 @@ func (s *Syncer) syncCluster(ctx context.Context, c ClusterRef, spanRows []SeenR
 	}
 	// (1) Canlı dizin: pod/container dahil TÜM görüntü, CH'den bağımsız —
 	// CH kesintisinde de "şimdi" taze kalır.
-	snap := BuildLiveSnapshot(c.ID, now, entByID, relByKey, spanRows)
+	snap := BuildLiveSnapshot(c.ID, now, entByID, relByKey, spanRows, metricRuns...)
+	snap.KSM, snap.SpanOnly = ksm, c.SpanOnly
 	st.snapBytes = s.publishLive(ctx, c.ID, snap)
 	// (2) Kalıcı katman: yalnız uzun ömürlü varlıklar + parent kenarları + köprüler.
 	open, err := s.store.OpenLifetimes(ctx, c.ID)

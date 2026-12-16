@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/entity"
@@ -64,6 +65,50 @@ func (s *Store) EntityRelationsFor(ctx context.Context, rel string, ids []string
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// entityOpenServesMax — kapsama dilim 1: açık serves satırı ≈ iş yükü sayısı
+// (birkaç bin); tavan fleet başına.
+const entityOpenServesMax = 50_000
+
+// entityOpenServesSQL — SAF. Kapsama haritası dilim 1 (docs/specs/
+// coverage-map-spec.md): cluster'ların AÇIK wl→svc kenarları + son görülme.
+// rel_type + cluster_id ORDER BY öneki (tarama dar); last_seen alt sınırı
+// zaman sınırı (entityOpenLookback); LIMIT + max_execution_time.
+func entityOpenServesSQL(limit int) string {
+	return `
+		SELECT parent_id, child_id, source, last_seen
+		FROM entity_relations FINAL
+		WHERE rel_type = ? AND cluster_id IN (?) AND valid_to = toDateTime(0) AND last_seen >= ?
+		ORDER BY parent_id, child_id
+		LIMIT ` + strconv.Itoa(limit) + `
+		SETTINGS max_execution_time = 5`
+}
+
+// EntityOpenServes — cids cluster'larının açık serves kenarları (wl→svc).
+// limit 1..entityOpenServesMax.
+func (s *Store) EntityOpenServes(ctx context.Context, cids []string, limit int) ([]entity.ServeEdge, error) {
+	if len(cids) == 0 {
+		return nil, nil
+	}
+	if limit <= 0 || limit > entityOpenServesMax {
+		limit = entityOpenServesMax
+	}
+	rows, err := s.conn.Query(ctx, entityOpenServesSQL(limit), entity.RelServes, cids, time.Now().Add(-entityOpenLookback))
+	if err != nil {
+		return nil, fmt.Errorf("entity open serves: %w", err)
+	}
+	defer rows.Close()
+	var out []entity.ServeEdge
+	for rows.Next() {
+		var e entity.ServeEdge
+		if err := rows.Scan(&e.Workload, &e.Service, &e.Source, &e.LastSeen); err != nil {
+			return nil, err
+		}
+		e.Service = strings.TrimPrefix(e.Service, "svc:")
+		out = append(out, e)
 	}
 	return out, rows.Err()
 }

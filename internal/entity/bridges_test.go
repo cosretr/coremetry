@@ -165,3 +165,26 @@ func TestResolverCanonicalAndWorkloadServices(t *testing.T) {
 		t.Fatalf("ServiceWorkloads: %v", svcs)
 	}
 }
+
+// Kapsama dilim 1 — serves kenarının kaynağı: baskın servisi yalnız metrikle
+// bilinen pod'un kenarı source=metric; aynı kenarı başka bir pod span'le
+// kanıtladıysa span kazanır (pod sırasından bağımsız).
+func TestBridgeServesSourceFromSignal(t *testing.T) {
+	jvm := "wl:c-1/web/Deployment/jvm-only"
+	mixed := "wl:c-1/web/Deployment/mixed"
+	ents := map[string]Entity{jvm: wlEnt(jvm), mixed: wlEnt(mixed), "svc:ledger": svcEnt("ledger"), "svc:cart": svcEnt("cart")}
+	snap := LiveSnapshot{Pods: []LivePod{
+		{Namespace: "web", Name: "jvm-only-1", Workload: jvm, Services: []LiveService{{Name: "ledger", Src: LiveSrcMetric}}},
+		{Namespace: "web", Name: "mixed-1", Workload: mixed, Services: []LiveService{{Name: "cart", Spans: 4, Src: LiveSrcSpan}}},
+		{Namespace: "web", Name: "mixed-2", Workload: mixed, Services: []LiveService{{Name: "cart", Src: LiveSrcMetric}}},
+	}}
+	src := map[string]string{}
+	for _, r := range BridgeRelations("c-1", ents, snap, OpenSet{}) {
+		if r.Type == RelServes {
+			src[r.ParentID] = r.Source
+		}
+	}
+	if src[jvm] != SourceMetric || src[mixed] != SourceSpan {
+		t.Fatalf("serves kaynakları = %v", src)
+	}
+}
