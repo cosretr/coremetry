@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
+  useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject,
 } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -8,9 +8,16 @@ import { EMPTY_SELECTION, toggleRow, rangeSelect, selectAll, pruneSelection, typ
 import { useTableNav, type TableNav } from '@/lib/useTableNav';
 import { useShortcuts } from '@/lib/keyboard';
 import { useIsNarrow } from '@/lib/useNarrow';
+import { useDensity } from '@/lib/useDensity';
+import { useWidthClass } from '@/lib/useWidthClass';
 import {
-  columnLayoutSig, computeSortedRows, defaultPriority, fitColumnWidths, fitFloor, formatSortParam,
-  hiddenCellCss, parseSortParam, pickFlexColumn, readPersistedShown, readPersistedWidths, resolveToggle, sortIdKnown, visibleColumns,
+  FALLBACK_METRICS, cellPadX, dragFloorPx, getFontsVersion, readTableMetrics, resolveColumnFlags, subscribeFonts,
+  type TableMetrics, type WidthClass,
+} from '@/lib/columnType';
+import {
+  buildTypedFitInputs, columnLayoutSig, computeSortedRows, defaultPriority, fitColumnWidths, fitFloor, fitTypedColumnWidths, formatSortParam,
+  hiddenCellCss, parseSortParam, pickFlexColumn, readClassWidths, readPersistedHidden, readPersistedShown, readPersistedWidths, resolveToggle, sortIdKnown, visibleColumns,
+  writeClassLayout,
   type DataTableColumn, type FitResult, type SortState,
   stickyLeftOffsets,
 } from '@/lib/dataTable';
@@ -95,6 +102,7 @@ import { DEFAULT_W } from './rowHeight';
 // v0.10.939 (tablo standardı T12) — DEFAULT_W rowHeight.ts'te (DataTableState
 // iskeleti aynı değeri okur); burada yalnız alt sınır.
 const DEFAULT_MIN = 48;
+type ColWidths = Record<string, number>;
 // v0.10.1068 — "+N sütun" tetiğinin son görünür başlıkta ayrılan payı (px);
 // yalnız bir kolon gizlendiğinde (lib/dataTable.ts fitColumnWidths reservePx).
 const HIDDEN_AFFORD_PX = 76;
@@ -226,6 +234,18 @@ export interface DataTable<T> {
   setColumnShown: (id: string, shown: boolean) => void;
   /** DataTableColgroup'un ölçüm kanalı: kap genişliği + leading/trailing px. */
   reportLayout: (containerPx: number, fixedPx: number) => void;
+  // ── liste şablonu FAZ 3 — kolon türü (lib/columnType.ts) ────────────────
+  /** Görünür kolonlardan en az biri türlü: tür tabanlı sığdırma + sınıf
+   *  bazlı genişlik kaydı. false iken bu bloktaki hiçbir şey davranışı değiştirmez. */
+  typed: boolean;
+  /** DataTableColgroup'un font/dolgu kanalı (yalnız türlü tabloda çağrılır). */
+  reportMetrics: (m: TableMetrics) => void;
+  /** Sığmadığı için gizlenenler (yalnız fit; "+N sütun" bunu sayar). */
+  fitHidden: ReadonlySet<string>;
+  /** Operatörün "Kolonlar ▾"dan gizlediği kolonlar (türlü tablo; kalıcı). */
+  userHidden: ReadonlySet<string>;
+  /** Kolonu gizle (true) / göster (false). Kimlik kolonu reddedilir; türsüz tabloda etkisiz. */
+  setColumnHidden: (id: string, hidden: boolean) => void;
   /** v0.10.1516 — kolon sırası (yalnız `reorderable` + columnModel.onChange
    *  verilmiş tabloda; diğer tablolarda null ve başlık sürüklenmez). */
   reorder: DataTableReorder | null;
@@ -384,8 +404,34 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
   // eziyordu — v0.9.660'ın Users düzeltmesi tam bu yüzden operatörün
   // ekranına hiç ulaşmadı (gerekçe: lib/dataTable.ts columnLayoutSig).
   const layoutSig = useMemo(() => columnLayoutSig(declaredColumns), [declaredColumns]);
-  const [colWidths, setColWidths] = useState<Record<string, number>>(() =>
-    readPersistedWidths(getItem<unknown>(widthLSKey, null), layoutSig));
+  // liste şablonu FAZ 3 — türlü tabloda genişlik EKRAN SINIFINA göre
+  // (byClass[cls] ?? eski widths); durum {cls, widths} çifti: sınıf değişince
+  // o sınıf yüklenir, yazım durumun KENDİ sınıfına (çapraz yazım yok).
+  // Türsüz tablo bugünkü okumayla aynen.
+  const typedTable = useMemo(() => declaredColumns.some(c => c.type), [declaredColumns]);
+  const widthCls = useWidthClass();
+  const [wstate, setWState] = useState<{ cls: WidthClass; widths: Record<string, number> }>(() => {
+    const stored = getItem<unknown>(widthLSKey, null);
+    return { cls: widthCls, widths: typedTable ? readClassWidths(stored, layoutSig, widthCls) : readPersistedWidths(stored, layoutSig) };
+  });
+  const colWidths = wstate.widths;
+  const setColWidths = useCallback((f: ColWidths | ((p: ColWidths) => ColWidths)) => {
+    setWState(s => ({ cls: s.cls, widths: typeof f === 'function' ? f(s.widths) : f }));
+  }, []);
+  useLayoutEffect(() => {
+    if (!typedTable || wstate.cls === widthCls) return;
+    setWState({ cls: widthCls, widths: readClassWidths(getItem<unknown>(widthLSKey, null), layoutSig, widthCls) });
+  }, [typedTable, widthCls, wstate.cls, widthLSKey, layoutSig]);
+  const [userHiddenArr, setUserHiddenArr] = useState<string[]>(() =>
+    (typedTable ? readPersistedHidden(getItem<unknown>(widthLSKey, null), layoutSig) : []));
+  // Türlü tablo yalnız OPERATÖR EYLEMİYLE yazar (sürükle, sıfırla, göster/gizle).
+  const dirtyRef = useRef(false);
+  const clearRef = useRef(false);
+  const [metrics, setMetrics] = useState<TableMetrics | null>(null);
+  const reportMetrics = useCallback((m: TableMetrics) => {
+    setMetrics(prev => (prev && prev.family === m.family && prev.monoFamily === m.monoFamily && prev.sizePx === m.sizePx
+      && prev.padX === m.padX && prev.fontsV === m.fontsV ? prev : m));
+  }, []);
   // v0.10.1068 — "+N sütun"dan geri açılan kolonlar; genişliklerle AYNI
   // anahtarda ve imzada (kolon tanımı değişince birlikte düşer).
   const [forcedShownArr, setForcedShownArr] = useState<string[]>(() =>
@@ -405,8 +451,16 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     if (persistSort) setItem(sortLSKey, s); // v0.10.669 — persistSort:false yazmaz
   }, [persistSort, sortLSKey]);
   useEffect(() => {
+    if (typedTable) return;
     setItem(widthLSKey, { sig: layoutSig, widths: colWidths, ...(forcedShownArr.length ? { shown: forcedShownArr } : {}) });
-  }, [colWidths, forcedShownArr, widthLSKey, layoutSig]);
+  }, [typedTable, colWidths, forcedShownArr, widthLSKey, layoutSig]);
+  useEffect(() => {
+    if (!typedTable || !dirtyRef.current) return;
+    dirtyRef.current = false;
+    const clear = clearRef.current;
+    clearRef.current = false;
+    setItem(widthLSKey, writeClassLayout(getItem<unknown>(widthLSKey, null), layoutSig, wstate.cls, wstate.widths, forcedShownArr, userHiddenArr, clear));
+  }, [typedTable, wstate, forcedShownArr, userHiddenArr, widthLSKey, layoutSig]);
 
   // v0.10.1267 — ilkel değerler: sayfalar initialSort'u satır içi nesne
   // olarak geçebiliyor; nesneyi bağımlılığa koymak setSort'u her render'da
@@ -491,11 +545,13 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     const th = (e.currentTarget as Element | null)?.closest?.('th');
     const drawn = th ? th.getBoundingClientRect().width : 0;
     const startW = drawn > 0 ? Math.round(drawn) : colWidths[id] ?? col?.width ?? DEFAULT_W;
-    const min = col?.minWidth ?? DEFAULT_MIN;
+    // FAZ 3 — türlü kırpılmaz kolon tabanının altına sürüklenmez.
+    const min = col?.type ? dragFloorPx(col, metrics ?? FALLBACK_METRICS, !!col.sortValue, DEFAULT_MIN) : col?.minWidth ?? DEFAULT_MIN;
     let moved = false;
     const onMove = (ev: PointerEvent) => {
       if (ev.clientX !== startX) moved = true;
       const w = Math.max(min, startW + (ev.clientX - startX));
+      dirtyRef.current = true;
       setColWidths(s => ({ ...s, [id]: w }));
     };
     // v0.10.1057 — sürüklemenin ardından gelen TIK yutulur. Bırakma tutamağın
@@ -516,16 +572,25 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
-  }, [columns, colWidths]);
+  }, [columns, colWidths, metrics, setColWidths]);
 
   const resizeBy = useCallback((id: string, deltaPx: number) => {
     const col = columns.find(c => c.id === id);
-    const min = col?.minWidth ?? DEFAULT_MIN;
+    const min = col?.type ? dragFloorPx(col, metrics ?? FALLBACK_METRICS, !!col.sortValue, DEFAULT_MIN) : col?.minWidth ?? DEFAULT_MIN;
+    dirtyRef.current = true;
     setColWidths(prev => ({ ...prev, [id]: Math.max(min, (prev[id] ?? col?.width ?? DEFAULT_W) + deltaPx) }));
-  }, [columns]);
+  }, [columns, metrics, setColWidths]);
   // v0.10.1068 — sıfırlama geri açılan kolonları da otomatiğe bırakır.
-  const resetLayout = useCallback(() => { setColWidths({}); setForcedShownArr([]); }, []);
+  // FAZ 3 — türlü tabloda kullanıcı gizlemesi ve tüm sınıflar da temizlenir.
+  const resetLayout = useCallback(() => {
+    dirtyRef.current = true;
+    clearRef.current = true;
+    setColWidths({});
+    setForcedShownArr([]);
+    setUserHiddenArr(prev => (prev.length ? [] : prev));
+  }, [setColWidths]);
   const setColumnShown = useCallback((id: string, on: boolean) => {
+    dirtyRef.current = true;
     setForcedShownArr(prev => (on ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter(x => x !== id)));
   }, []);
 
@@ -678,14 +743,16 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     const c = colById.get(colId);
     if (!c) return {};
     const actions = c.kind === 'actions';
-    const trunc = c.truncate ?? 'end';
+    // FAZ 3 — türlü kolonda açık bayrak > tür varsayılanı; türsüzde aynen.
+    const f = c.type ? resolveColumnFlags(c) : c;
+    const trunc = f.truncate ?? 'end';
     const tone = !actions && c.tone ? c.tone(row) : undefined;
     // v0.10.939 (tablo standardı T7) — `row-cell` BURADA YOK: sınıf "dolgu
     // linke" demek ve linki çizen <DataTableCell> basar. cellProps'u elle
     // yayan (linksiz) bir hücre dolgusunu kaybetmesin.
     const className = [
-      c.numeric && !actions ? 'num' : '',
-      c.mono && !actions ? 'mono' : '',
+      f.numeric && !actions ? 'num' : '',
+      f.mono && !actions ? 'mono' : '',
       tone ? TONE_CLASS[tone] : '',
       trunc === 'wrap' && !actions ? 'cell-wrap' : '',
       // v0.10.939 (tablo standardı T8) — `col-actions` (kolon türü); içteki
@@ -697,7 +764,7 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     // v0.10.939 (tablo standardı T11) — sayı kırpılmaz (sağa yaslı kısa
     // değer): `numeric` kolonda ipucu yalnız `truncate` AÇIKÇA verilmişse.
     // Kimlik / mono / middle kolonları ipucunu tutar.
-    const titled = !c.numeric || c.truncate !== undefined || !!c.mono;
+    const titled = !f.numeric || f.truncate !== undefined || !!f.mono;
     if (!actions && titled && trunc !== 'wrap' && typeof value === 'string' && value !== '') out.title = value;
     return out;
   }, [colById]);
@@ -710,8 +777,21 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     setLayout(prev => (prev.px === px && prev.fixed === fixed ? prev : { px, fixed }));
   }, []);
   const forcedShown = useMemo(() => new Set(forcedShownArr), [forcedShownArr]);
+  const typed = useMemo(() => visible.some(c => c.type), [visible]);
+  const userHidden = useMemo(() => new Set(typed ? userHiddenArr : []), [typed, userHiddenArr]);
   const fit = useMemo(() => {
     if (!layout.px) return null; // 0 = ölçüm yok (jsdom, ilk mount): fail-open
+    if (typed) {
+      // FAZ 3 — tür tabanlı sıra (lib/dataTable.ts fitTypedColumnWidths);
+      // kullanıcının gizledikleri sığdırmaya hiç girmez.
+      const fitCols = visible.filter(c => !userHidden.has(c.id));
+      return fitTypedColumnWidths(
+        buildTypedFitInputs(fitCols, colWidths, forcedShown, metrics ?? FALLBACK_METRICS, DEFAULT_W),
+        layout.fixed,
+        layout.px,
+        lastIsWideActions(fitCols) ? 0 : HIDDEN_AFFORD_PX,
+      );
+    }
     const flexId = pickFlexColumn(visible, DEFAULT_W);
     return fitColumnWidths(
       visible.map((c, i) => ({
@@ -730,8 +810,21 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
       // zaten sığar; pay ayrılmaz.
       lastIsWideActions(visible) ? 0 : HIDDEN_AFFORD_PX,
     );
-  }, [layout, visible, colWidths, forcedShown]);
-  const hiddenColumnIds = useMemo(() => new Set(fit?.hidden ?? []), [fit]);
+  }, [layout, visible, colWidths, forcedShown, typed, userHidden, metrics]);
+  const fitHidden = useMemo(() => new Set(fit?.hidden ?? []), [fit]);
+  // Çizimde gizlenen = sığmayan ∪ kullanıcının gizlediği (türsüzde yalnız sığmayan).
+  const hiddenColumnIds = useMemo(
+    () => (userHidden.size ? new Set([...fitHidden, ...visible.filter(c => userHidden.has(c.id)).map(c => c.id)]) : fitHidden),
+    [fitHidden, userHidden, visible],
+  );
+  const setColumnHidden = useCallback((id: string, on: boolean) => {
+    if (!typed) return;
+    const col = visible.find(c => c.id === id);
+    // Kimlik (ilk görünür kolon ya da hideable:false) gizlenemez.
+    if (on && (!col || visible[0]?.id === id || col.hideable === false)) return;
+    dirtyRef.current = true;
+    setUserHiddenArr(prev => (on ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter(x => x !== id)));
+  }, [typed, visible]);
   const shownColumns = useMemo(
     () => (hiddenColumnIds.size ? visible.filter(c => !hiddenColumnIds.has(c.id)) : visible),
     [visible, hiddenColumnIds],
@@ -762,6 +855,7 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     allColumns: declaredColumns, selection: selectionApi, server: server ?? null, getRowHref: getRowHref ?? null,
     tableProps: TABLE_PROPS, cellProps, rowLink,
     fit, hiddenColumnIds, shownColumns, forcedShown, setColumnShown, reportLayout, reorder,
+    typed, reportMetrics, fitHidden, userHidden, setColumnHidden,
   };
 }
 
@@ -855,7 +949,16 @@ export function DataTableColgroup<T>({ dt, leading, trailing }: { dt: DataTable<
   // (`leading={[24]}`), yani her render yeni referans ve memo hiç isabet
   // etmiyordu; bağımlılık PRİMİTİF toplam (rerender-memo-with-default-value).
   const fixedPx = (leading ?? []).reduce((s, w) => s + w, 0) + (trailing ?? []).reduce((s, w) => s + w, 0);
-  const { reportLayout } = dt;
+  const { reportLayout, reportMetrics, typed, narrow } = dt;
+  // FAZ 3 — türlü tablonun fontu TABLO öğesinden bir kez okunur (hücre değil);
+  // dolgu yoğunluk haritasından. Yoğunluk, dar ekran ya da font yüklenince yeniden.
+  const density = useDensity();
+  const fontsV = useSyncExternalStore(subscribeFonts, getFontsVersion, () => 0);
+  useEffect(() => {
+    if (!typed) return;
+    const table = ref.current?.closest('table');
+    if (table) reportMetrics(readTableMetrics(table, cellPadX(density, narrow), fontsV));
+  }, [typed, density, narrow, fontsV, reportMetrics]);
   useEffect(() => {
     // v0.10.357 — Operator-reported (Traces: "sağa sola kaydırma olmasın, bir
     // türlü düzeltemedik"): sanal tablonun kabı `.vt-scroll`, `.table-wrap`
@@ -1036,15 +1139,17 @@ export function DataTableHead<T>({ dt, leading, trailing, renderLabel, stickyLef
           const actions = c.kind === 'actions';
           const sortable = !!c.sortValue && !actions;
           const active = dt.sort.id === c.id && !actions;
-          const align = actions ? 'right' : c.align ?? (c.numeric ? 'right' : 'left');
+          // FAZ 3 — türlü kolonda hiza/sayı bayrağı türden (açık bayrak kazanır).
+          const fl = c.type ? resolveColumnFlags(c) : c;
+          const align = actions ? 'right' : fl.align ?? (fl.numeric ? 'right' : 'left');
           const menuHost = c.id === menuHostId;
           // v0.10.939 (tablo standardı T8) — eylem kolonu `col-actions` (td ile aynı).
-          const cls = [c.numeric && !actions ? 'num' : '', sortable ? 'sortable' : '', active ? 'sorted' : '', c.stickyRight ? 'sticky-right' : '', c.stickyLeft ? 'sticky-left' : '', actions ? 'col-actions' : '', menuHost ? 'dt-menu-host' : '',
+          const cls = [fl.numeric && !actions ? 'num' : '', sortable ? 'sortable' : '', active ? 'sorted' : '', c.stickyRight ? 'sticky-right' : '', c.stickyLeft ? 'sticky-left' : '', actions ? 'col-actions' : '', menuHost ? 'dt-menu-host' : '',
             // Kayıtlı genişlik varken ⋯ hep görünür: sıfırlanacak bir şey var ve
             // taşan tabloda son başlık kaydırılmış olabilir (eski görünür düğmenin işi).
-            menuHost && (Object.keys(dt.colWidths).length > 0 || dt.forcedShown.size > 0) ? 'dt-menu-host--dirty' : '',
-            // v0.10.1068 — gizlenen kolon varken "+N sütun" tetiği hep görünür.
-            menuHost && dt.hiddenColumnIds.size > 0 ? 'dt-menu-host--hidden' : '']
+            menuHost && (Object.keys(dt.colWidths).length > 0 || dt.forcedShown.size > 0 || dt.userHidden.size > 0) ? 'dt-menu-host--dirty' : '',
+            // v0.10.1068 — gizlenen kolon varken "+N sütun" tetiği hep görünür (yalnız sığmayan).
+            menuHost && dt.fitHidden.size > 0 ? 'dt-menu-host--hidden' : '']
             .filter(Boolean).join(' ');
           // v0.10.939 (tablo standardı S8) — ⋯ taşıyan başlığın adı etiketi:
           // yoksa columnheader adı içerikten hesaplanır ve tetiğin

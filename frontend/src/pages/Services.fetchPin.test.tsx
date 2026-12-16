@@ -134,10 +134,11 @@ const selectByFirst = (el: HTMLElement, first: string) =>
 const checkboxIn = (el: HTMLElement, label: string) =>
   [...el.querySelectorAll('label')].find(l => l.textContent?.includes(label))!
     .querySelector('input[type="checkbox"], [role="checkbox"]') as HTMLElement;
+// Liste şablonu FAZ 3 — kıyas onay kutusu yerine tablo üstü "Δ Prior period" anahtarı (aria-pressed).
+const compareBtn = (el: HTMLElement) => button(el, 'Δ Prior period')!;
+const isPressed = (b: HTMLElement) => b.getAttribute('aria-pressed') === 'true';
 const isChecked = (c: HTMLElement) =>
   c instanceof HTMLInputElement ? c.checked : c.getAttribute('aria-checked') === 'true';
-const isDisabled = (c: HTMLElement) =>
-  c instanceof HTMLInputElement ? c.disabled : c.hasAttribute('disabled');
 
 async function click(b: HTMLElement) { await act(async () => { b.click(); }); await wait(); }
 async function setValue(input: HTMLInputElement | HTMLSelectElement, v: string) {
@@ -225,7 +226,7 @@ describe('/services istek pini — ilk açılış', () => {
     expect((el.querySelector('input[aria-label="Minimum spans"]') as HTMLInputElement).value).toBe('5');
     expect((el.querySelector('input[aria-label="Minimum P99 latency in milliseconds"]') as HTMLInputElement).value).toBe('100');
     expect(isChecked(checkboxIn(el, 'Errors only'))).toBe(true);
-    expect(isChecked(checkboxIn(el, 'Compare with previous window'))).toBe(true);
+    expect(isPressed(compareBtn(el))).toBe(true);
     expect((el.querySelector('input[placeholder="Filter services…"]') as HTMLInputElement).value).toBe('svc');
   });
 
@@ -284,10 +285,10 @@ describe('/services istek pini — süzgeç, sıralama, sayfa, kıyas', () => {
     await openMoreFilters(el);
     expect(since(n)).toEqual([]);
     expect([...el.querySelectorAll('table thead th')].map(headLabel)).not.toContain('P99 Δ');
-    await click(checkboxIn(el, 'Compare with previous window'));
+    await click(compareBtn(el));
     expect(since(n)).toEqual([rank({ compare: 'prior' }), ...rowFetches()]);
     expect(window.location.search).toBe('?compare=prior');
-    expect(isChecked(checkboxIn(el, 'Compare with previous window'))).toBe(true);
+    expect(isPressed(compareBtn(el))).toBe(true);
     expect([...el.querySelectorAll('table thead th')].map(headLabel)).toContain('P99 Δ');
     n = m.calls.length;
     await click(checkboxIn(el, 'Errors only'));
@@ -302,9 +303,24 @@ describe('/services istek pini — süzgeç, sıralama, sayfa, kıyas', () => {
       { fn: 'servicesPage', args: ['RANGE', { ...base, sort: 'p99Delta', compare: 'prior' }] },
     ]);
     await openMoreFilters(el);
-    const box = checkboxIn(el, 'Compare with previous window');
-    expect(isChecked(box)).toBe(true);
-    expect(isDisabled(box)).toBe(true);
+    const box = compareBtn(el);
+    expect(isPressed(box)).toBe(true);
+    // Kilitli-açık: aria-disabled (devre dışı düğme ipucunu göstermez) ve tık kıyası kapatmaz.
+    expect(box.getAttribute('aria-disabled')).toBe('true');
+    expect(box.getAttribute('title')).toMatch(/P99 Δ/);
+    const n = m.calls.length;
+    await click(box);
+    expect(since(n)).toEqual([]);
+    expect(isPressed(compareBtn(el))).toBe(true);
+  });
+
+  it('tablo üstü sağ: Δ Prior period + Columns ▾; ad ortadan kırpılır, tam ad ipucunda', async () => {
+    const el = await mount();
+    const slot = el.querySelector('[data-lp-slot="viewOptions"]') as HTMLElement;
+    expect(button(slot, 'Δ Prior period')).toBeTruthy();
+    expect(button(slot, 'Columns')?.getAttribute('aria-haspopup')).toBe('menu');
+    const name = svcRows(el)[0].querySelector('.mid-ellipsis') as HTMLElement;
+    expect(name.getAttribute('title')).toBe(name.textContent);
   });
 });
 
@@ -448,7 +464,7 @@ describe('/services kayıtlı görünüm pini — uygulama içi push gezinmesi',
     expect(history.length - h).toBe(1);
     expect(selectByFirst(el, 'All owner teams').value).toBe('team-a');
     expect(isChecked(checkboxIn(el, 'Errors only'))).toBe(true);
-    expect(isChecked(checkboxIn(el, 'Compare with previous window'))).toBe(true);
+    expect(isPressed(compareBtn(el))).toBe(true);
     expect((el.querySelector('input[placeholder="Filter services…"]') as HTMLInputElement).value).toBe('svc-b');
     expect([...el.querySelectorAll('table thead th')].map(headLabel)).toContain('P99 Δ');
     // 350 ms taslak yankısı ikinci istek atmaz.

@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router';
 import { Topbar } from '@/components/Topbar';
-import { DataTableColgroup, DataTableHead, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
+import { DataTableColgroup, DataTableHead, DataTableState, MiddleEllipsis, type DataTableStateProps } from '@/components/ui/DataTable';
 import { SERVICE_COLS } from '@/lib/servicesTable';
 import type { ServicesRankInfo, ServicesSortNote } from '@/lib/servicesMetricRed';
 import { sparkIsMetric } from '@/lib/servicesMetricRed';
@@ -125,7 +125,8 @@ export default function ServicesPage() {
                   href={serviceHref(s.name, { range })} onOpen={() => goToService(s.name)}
                   rt={runtimes?.[s.name]} rm={redMetric[s.name]}
                   spanSpark={sparklines[s.name] ?? []} metricSpark={redSpark[s.name]}
-                  namespace={namespace} showDelta={p.showDelta} sparkClick={sparkClick} />
+                  namespace={namespace} showDelta={p.showDelta} sparkClick={sparkClick}
+                  cellProps={dt.cellProps} Mid={MiddleEllipsis} />
               ))}
             </tbody>
           </table>

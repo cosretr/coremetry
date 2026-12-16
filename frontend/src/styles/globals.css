@@ -2084,6 +2084,15 @@ td.num.mono, th.num.mono { font-family: inherit; font-size: inherit; }
 .svc-health-dot { margin-right: var(--sp-4); vertical-align: middle; }
 .svc-ns-badge { margin-left: var(--sp-4); }
 .svc-spark-cell { display: inline-flex; align-items: center; gap: var(--sp-4); justify-content: flex-end; cursor: pointer; }
+/* Liste şablonu FAZ 3 — ad hücresi tek satır esnek kutu: ad (entity türü) ortadan
+   kırpılıp küçülür, yıldız / sağlık noktası / dil ipucu / ns rozeti küçülmez. */
+.svc-name { display: flex; align-items: center; min-width: 0; }
+.svc-name > * { flex: none; }
+.svc-name > .svc-name__text { flex: 0 1 auto; min-width: 0; }
+/* Esnek kutu kendini içerik boyuna (baş + kuyruk) çeker; baş ise `100% - Nch`
+   ile sınırlı ve `ch` ('0') harften geniş → kırpılmayan ad bile "…" alıyordu.
+   Kuyruk burada en az Nch: kutu baş + Nch olur, baş sığdığında tam görünür. */
+.svc-name__text > .mid-ellipsis__head + span { display: inline-block; min-width: var(--mid-tail-w, 8ch); }
 /* v0.10.939 (tablo standardı T4) — <DataTableCell> değersiz hücresinin soluk
    "—" glifi (KeyValue `.keyval__val--empty` ile aynı ton): boş hücre boşluk
    değil, "değer yok" okunur. */
@@ -2163,6 +2172,11 @@ td.col-actions, th.col-actions { text-align: right; }
   overflow: hidden; text-overflow: ellipsis; white-space: pre;
 }
 .mid-ellipsis__tail { white-space: pre; }
+/* Liste şablonu FAZ 3 — trace ID türü: değer sondan kırpılır, kopyala düğmesi
+   (CopyButton, tabanda +24 px) hep görünür. */
+.cell-copy { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.cell-copy__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cell-copy > .copy-btn { flex: none; }
 
 /* Badges — sized to the design handoff's .pill (2px8px / radius6 / 11px / 700).
    inline-flex + gap so an icon/dot sits flush with the label; tabular-nums for
@@ -3692,9 +3706,12 @@ button.cosre-cap__row > .row { align-items: flex-start; min-width: 0; }
 [data-density="compact"] .badge { font-size: 9px; padding: 1px 5px; }
 
 /* ── Dense — maximum information density ─────────────────── */
-[data-density="dense"] { --row-h: 20px; --hit-min: 20px; } /* v0.10.933 (T6) — 10px × 1.5 + 2×2px dolgu + ayraç; v0.10.1317 isabet tabanı 20 = BİLİNÇLİ istisna (satır ritmi 20px) */
-[data-density="dense"] table { font-size: 10px; }
-[data-density="dense"] thead th { padding: 2px 5px; font-size: var(--fs-2xs); } /* v0.10.928 (Y3) — başlık 10px gövdeden büyük kalmasın */
+/* Liste şablonu FAZ 3 (operatör: "Tablo yazısı en az 11 px; dense yalnız dolguyu
+   azaltsın") — dense tablo 10 → 11 px, başlık tabandaki 11 px'i miras alır; satır
+   11px × 1.5 + 2×2px dolgu + ayraç ≈ 22. İsabet tabanı 20 aynen (BİLİNÇLİ istisna). */
+[data-density="dense"] { --row-h: 22px; --hit-min: 20px; }
+[data-density="dense"] table { font-size: 11px; }
+[data-density="dense"] thead th { padding: 2px 5px; }
 [data-density="dense"] tbody td { padding: 2px 5px; }
 [data-density="dense"] .row-link { padding: 2px 5px; } /* v0.10.225 */
 [data-density="dense"] .controls { gap: 4px; }
@@ -3709,6 +3726,9 @@ button.cosre-cap__row > .row { align-items: flex-start; min-width: 0; }
 [data-density="dense"] .wf-row { min-height: 15px; }
 [data-density="dense"] .wf-bar { height: 9px; }
 [data-density="dense"] .badge { font-size: 8px; padding: 1px 4px; }
+/* Liste şablonu FAZ 3 — tablo içindeki rozet de 11 px'in altına inmez (dolgu yoğunlukla küçük kalır). */
+[data-density="compact"] :where(table) .badge,
+[data-density="dense"] :where(table) .badge { font-size: 11px; }
 [data-density="dense"] h1, [data-density="dense"] h2 { font-size: 13px; }
 [data-density="dense"] h3 { font-size: 12px; }
 

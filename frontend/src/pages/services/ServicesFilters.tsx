@@ -7,19 +7,21 @@ import { ServicePicker } from '@/components/ServicePicker';
 import { friendlyLanguageName } from '@/components/ServiceRuntimeBadge';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { Button } from '@/components/ui/Button';
+import { Button as ShButton } from '@/components/shadcn/button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
 import type { ListPageProps } from '@/components/coremetry/ListPage';
+import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
 import { FIELD_SM, FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { Input } from '@/components/shadcn/input';
 import { Checkbox } from '@/components/shadcn/checkbox';
 import { teamOptionsCI } from '@/lib/teamOptions';
-import { useT } from '@/lib/i18n';
+import { tf, useLang, useT } from '@/lib/i18n';
 import type { useServicesPage } from './useServicesPage';
 
 type FilterState = Pick<ReturnType<typeof useServicesPage>,
   'uf' | 'setUf' | 'serviceFilter' | 'setServiceFilter' | 'apply' | 'reset' | 'pickerMeta' | 'catalog' | 'runtimes'
-  | 'clusterOptions' | 'namespaceOptions' | 'compare' | 'setCompare' | 'sortBy'>;
+  | 'clusterOptions' | 'namespaceOptions' | 'compare' | 'setCompare' | 'sortBy' | 'dt'>;
 
 type ServicesSlots = Pick<ListPageProps,
   'search' | 'filters' | 'moreFilters' | 'saved' | 'actions' | 'primaryAction' | 'viewOptions'>;
@@ -28,6 +30,7 @@ type ServicesSlots = Pick<ListPageProps,
 // teknoloji menüsünün açıklığı korunur.
 export function useServicesFilters(p: FilterState): ServicesSlots {
   const tn = useT();
+  const lang = useLang();
   const { uf, setUf, apply, reset } = p;
   // Takım seçenekleri katalogdan, büyük/küçük harf duyarsız tekil.
   const ownerTeamOptions = useMemo(
@@ -50,6 +53,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
   const techAll = techSel.size === 0;
   const [techOpen, setTechOpen] = useState(false);
   const setTech = (v: string) => setUf({ tech: v });
+  const locked = p.sortBy === 'p99Delta';
   const setTechSet = (s: Set<string>) => setTech(s.size === 0 || s.size === techOptions.length ? '' : [...s].sort().join(','));
 
   return {
@@ -153,17 +157,27 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
       <Button variant="primary" onClick={apply}
         title="Search server-side for matching services">Search</Button>
     ),
-    // Önceki-pencere kıyası bir görünüm seçimi (K3): tablo üstü sağ. p99Delta sıralaması
-    // kıyası gerektirir: kutu o sırada kilitli-açık.
+    // Tablo üstü sağ (liste şablonu FAZ 3, mockup K4/K10): "Δ Önceki dönem" kıyas anahtarı ve
+    // "Kolonlar ▾". p99Delta sıralaması kıyası gerektirir: anahtar o sırada kilitli-açık
+    // (aria-disabled: devre dışı düğme ipucunu göstermez).
     viewOptions: (
-      <label className="svc-check"
-        title={p.sortBy === 'p99Delta'
-          ? 'P99 Δ sıralaması önceki-pencere kıyasını zorunlu kılar'
-          : 'Her satıra önceki eş-uzunluk pencerenin değerlerini getirir'}>
-        <Checkbox checked={p.compare} disabled={p.sortBy === 'p99Delta'}
-          onCheckedChange={v => p.setCompare(v === true)} />
-        {tn('services.f.compare')}
-      </label>
+      <>
+        {/* shadcn düğmesi: Kolonlar tetiği DropdownMenuTrigger'dan data-slot alır ve evin
+            `.sec` kuralı data-slot'lu düğmeye uygulanmaz; iki düğme aynı görünsün. */}
+        <ShButton variant="secondary" size="xs" aria-pressed={p.compare}
+          aria-disabled={locked || undefined}
+          title={locked ? tn('services.f.compareLocked') : tn('services.f.compareTip')}
+          onClick={() => { if (!locked) p.setCompare(!p.compare); }}>
+          {tn('services.f.compare')}
+        </ShButton>
+        <ColumnsMenu source={p.dt}>
+          {n => (
+            <ShButton variant="secondary" size="xs" aria-haspopup="menu">
+              {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : tn('columnsMenu.trigger')} ▾
+            </ShButton>
+          )}
+        </ColumnsMenu>
+      </>
     ),
   };
 }

@@ -1,6 +1,8 @@
 import type { ReactNode, TdHTMLAttributes } from 'react';
 import { Link } from 'react-router';
 import { MiddleEllipsis } from './MiddleEllipsis';
+import { CopyButton } from '@/components/CopyButton';
+import { resolveColumnFlags } from '@/lib/columnType';
 import type { DataTable } from './DataTable';
 
 // DataTableCell — v0.10.939 (tablo standardı dilim 2): kolon bayraklarını
@@ -40,14 +42,20 @@ export function DataTableCell<T>({ dt, col, row, value, children, className, tit
   const cp = dt.cellProps(row, col, value);
   const link = dt.rowLink(row, col);
   const column = dt.allColumns.find(c => c.id === col);
+  // FAZ 3 — türlü kolonda kırpma kipi türden (açık `truncate` kazanır).
+  const trunc = column?.type ? resolveColumnFlags(column).truncate : column?.truncate;
+  const text: ReactNode = value == null || value === ''
+    // v0.10.939 (tablo standardı T4) — boş değer soluk "—" (KeyValue ile aynı glif).
+    ? <span className="cell-empty">—</span>
+    : trunc === 'middle' && typeof value === 'string'
+      ? <MiddleEllipsis text={value} title={title ?? cp.title} />
+      : value;
+  // FAZ 3 — trace ID türü: değerin yanında kopyala düğmesi (taban +24 px payı ayırır).
   const content: ReactNode = children !== undefined
     ? children
-    : value == null || value === ''
-      // v0.10.939 (tablo standardı T4) — boş değer soluk "—" (KeyValue ile aynı glif).
-      ? <span className="cell-empty">—</span>
-      : column?.truncate === 'middle' && typeof value === 'string'
-        ? <MiddleEllipsis text={value} title={title ?? cp.title} />
-        : value;
+    : column?.type === 'traceId' && typeof value === 'string' && value !== ''
+      ? <span className="cell-copy"><span className="cell-copy__text">{text}</span><CopyButton value={value} /></span>
+      : text;
   // v0.10.939 (tablo standardı T7) — `row-cell` yalnız link GERÇEKTEN çizildiğinde.
   const cls = [cp.className, link ? 'row-cell' : '', className].filter(Boolean).join(' ') || undefined;
   return (

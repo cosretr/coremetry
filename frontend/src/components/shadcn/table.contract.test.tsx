@@ -40,10 +40,11 @@ describe('shadcn Table — yoğunluk ritmi', () => {
     for (const el of [host.querySelector('table')!, th, td]) expect(el.getAttribute('data-slot')).toBeTruthy();
   });
 
-  it('--row-h her yoğunlukta globals.css\'te tanımlı (36 / 24 / 20)', () => {
+  it('--row-h her yoğunlukta globals.css\'te tanımlı (36 / 24 / 22)', () => {
     const g = readLegacyCss();
     expect(g).toMatch(/--row-h: 36px;/);
     expect(g).toMatch(/\[data-density="compact"\] \{ --row-h: 24px;/);
-    expect(g).toMatch(/\[data-density="dense"\] \{ --row-h: 20px;/);
+    // Liste şablonu FAZ 3 — dense tablo yazısı 11 px → satır 22.
+    expect(g).toMatch(/\[data-density="dense"\] \{ --row-h: 22px;/);
   });
 });

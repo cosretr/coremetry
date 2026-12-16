@@ -1,5 +1,5 @@
 // ServiceRow — /services tablosunun bir satırı ve hücre yardımcıları.
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { Star } from 'lucide-react';
 import { TrendDelta } from '@/components/TrendDelta';
 import { Sparkline } from '@/components/Sparkline';
@@ -14,8 +14,14 @@ import type { Service, ServiceRedMetricRow, ServiceRedSparkRow, ServiceRuntime, 
 
 export type SparkAgg = 'rate' | 'error_rate' | 'avg' | 'p99';
 
+/** Hücre sınıfı + ipucu (dt.cellProps; yapısal — ui içe aktarılmaz). */
+export type ServiceCellProps = (row: Service, colId: string, value?: unknown) => { className?: string; title?: string };
+/** Ortadan kırpan ad (DataTable barrel'ının MiddleEllipsis'i, sayfadan gelir). */
+export type MiddleEllipsisLike = ComponentType<{ text: string; title?: string; className?: string }>;
+
 export function ServiceRow({
   s, i, tableNav, pinned, togglePin, prefetchService, href, onOpen, rt, rm, spanSpark, metricSpark, namespace, showDelta, sparkClick,
+  cellProps, Mid,
 }: {
   s: Service;
   i: number;
@@ -33,6 +39,9 @@ export function ServiceRow({
   namespace: string;
   showDelta: boolean;
   sparkClick: (svc: string, agg: SparkAgg) => void;
+  /** Liste şablonu FAZ 3 — hiza/font kolon türünden (lib/servicesTable.ts). */
+  cellProps: ServiceCellProps;
+  Mid: MiddleEllipsisLike;
 }) {
   // Mini-grafik metrik eğrisinden (varsa), yoksa span kovalarından; hata serisi hem çizilir hem rengi belirler.
   const sp = rowSpark(spanSpark, metricSpark);
@@ -48,7 +57,8 @@ export function ServiceRow({
           prefetchService(s.name);
         }}
         {...rowClickHandlers(href, onOpen)}>
-      <td>
+      <td {...cellProps(s, 'name')}>
+        <div className="svc-name">
         <IconButton
           aria-label={pinned
             ? `${s.name} sabitlemesini kaldır`
@@ -65,7 +75,9 @@ export function ServiceRow({
         <HealthDot level={healthFromServer(s.health)} data-tour="services-health-dot"
           title={s.health ? healthTitle(s.health, s.healthReason, s.openProblems) : undefined}
           className="svc-health-dot" />
-        <span className="cell-strong cell-link-tone" title={s.metricOnly ? METRIC_ONLY_TIP : undefined}>{s.name}</span>
+        {/* Ad ortadan kırpılır (entity türü, 24 kar.); tam ad ipucunda. */}
+        <Mid text={s.name} className="svc-name__text cell-strong cell-link-tone"
+          title={s.metricOnly ? `${s.name} — ${METRIC_ONLY_TIP}` : undefined} />
         {/* Yalnız dil; runtime sürümü ipucunda ve servis sayfasında. */}
         {rt && (
           <span className="cell-hint" title={formatRuntime(rt)}>
@@ -79,45 +91,46 @@ export function ServiceRow({
             {s.namespaceCount} ns · toplam
           </Badge>
         )}
+        </div>
       </td>
-      <td className="num">
+      <td {...cellProps(s, 'spanCount')}>
         <SparkCell value={rm ? fmtNum(Math.round(rm.requests)) : fmtNum(s.spanCount)}
                    title={sp.metric ? `Requests per step for ${s.name} (unsampled metric)` : `Spans/5m for ${s.name} (sampled spans)`}
                    onClick={() => sparkClick(s.name, 'rate')} />
       </td>
-      <td className="num">
+      <td {...cellProps(s, 'errorRate')}>
         <SparkCell value={<ErrRateValue pct={rm?.errorRate ?? s.errorRate} />}
         spark={errSeries}
         color={errSparkColor(errSeries)}
         title={`Error rate (%) for ${s.name}`}
         onClick={() => sparkClick(s.name, 'error_rate')} />
       </td>
-      <td className="num">
+      <td {...cellProps(s, 'avg')}>
         <SparkCell value={`${fmtFixed(rm?.avgMs ?? s.avgDurationMs, 1)}ms`}
                    title={`Avg latency (ms) for ${s.name}`}
                    onClick={() => sparkClick(s.name, 'avg')} />
       </td>
-      <td className="num">
+      <td {...cellProps(s, 'p99')}>
         <SparkCell value={`${fmtFixed(rm?.p99Ms ?? s.p99DurationMs, 1)}ms`}
                    title={`P99 latency (ms) for ${s.name}`}
                    onClick={() => sparkClick(s.name, 'p99')} />
       </td>
       {showDelta && (
-        <td className="num">
+        <td {...cellProps(s, 'p99Delta')}>
           <TrendDelta cur={s.p99DurationMs} prior={s.priorP99Ms} kind="lowerBetter" />
         </td>
       )}
-      <td className="num">
+      <td {...cellProps(s, 'apdex')}>
         <ApdexBadge value={s.metricOnly ? NaN : s.apdex} />
       </td>
       {/* firstSeen yoksa "unknown": MV yalnız ileri dolduğundan doğumu görülmemiş servis var, tarih uydurulmaz. */}
-      <td className="num">
+      <td {...cellProps(s, 'lastSeen')}>
         {s.lastSeen
-          ? <span className="mono" title={`Last seen: ${tsLong(s.lastSeen)}\nFirst seen: ${
+          ? <span title={`Last seen: ${tsLong(s.lastSeen)}\nFirst seen: ${
               s.firstSeen ? tsLong(s.firstSeen) : 'unknown (this service was already running before we started recording)'}`}>
               {fmtAgoNs(s.lastSeen)}
             </span>
-          : <span className="mono cell-faint"
+          : <span className="cell-faint"
               title="No lifecycle record yet — the service_seen MV fills in from a service's first span onward">—</span>}
       </td>
     </tr>

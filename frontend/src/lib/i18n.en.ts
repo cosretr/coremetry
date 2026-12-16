@@ -581,7 +581,9 @@ export const EN: Record<string, string> = {
   'traceD.copyId': 'Copy trace ID',
   'services.f.tech': 'Technology', // v0.10.2618
   'services.f.techAll': 'All', // v0.10.2618
-  'services.f.compare': 'Compare with previous window',
+  'services.f.compare': 'Δ Prior period',
+  'services.f.compareTip': 'Compare P99 with the previous window of the same length (P99 Δ column)',
+  'services.f.compareLocked': 'Sorting by P99 Δ needs the prior-period comparison',
   'services.pager.total': '{n} services',
   'services.pager.page': '{n} services on this page',
   'services.pager.sorted': 'sorted by {col}, {dir}',
@@ -1824,6 +1826,11 @@ export const EN: Record<string, string> = {
   'dataTable.menu.autoHide': 'Hide on narrow screens: {c}',
   'dataTable.menu.reset': 'Reset columns',
   'dataTable.menu.resetOrder': 'Reset column order',
+  'columnsMenu.title': 'Columns',
+  'columnsMenu.trigger': 'Columns',
+  'columnsMenu.triggerHidden': 'Columns +{n}',
+  'columnsMenu.identity': 'identity · always shown',
+  'columnsMenu.didntFit': "Didn't fit at this width",
   'jmx.title.resources': 'Pod resource usage',
   'signalKind.metric': 'Metric',
   'signalKind.trace': 'Trace',

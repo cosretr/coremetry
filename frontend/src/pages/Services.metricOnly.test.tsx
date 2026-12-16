@@ -71,7 +71,8 @@ describe('/services — metrik-yalnız servis satırı (v0.10.2451)', () => {
     const name = [...row.querySelectorAll('span')].find(s => s.textContent === 'svc-metric')!;
     expect(name.getAttribute('title')).toContain('No traces in this window');
     const tracedName = [...traced.querySelectorAll('span')].find(s => s.textContent === 'svc-traced')!;
-    expect(tracedName.getAttribute('title')).toBeNull();
+    // Liste şablonu FAZ 3 — ad ortadan kırpılır: ipucu tam ad, metrik-yalnız notu yok.
+    expect(tracedName.getAttribute('title')).toBe('svc-traced');
     // Görünür kaynak rozeti yok (v0.10.2445).
     expect(row.textContent).not.toMatch(/metric only|metrik-yalnız/i);
     // Apdex span'e ait: "—", kırmızı 0.00 rozeti değil.

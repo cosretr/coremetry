@@ -22,18 +22,24 @@ import type { DataTableColumn, SortState } from './dataTable';
 // WORST services first; the volume/latency columns keep the default 'desc'
 // (biggest first).
 export const SERVICE_COLS: DataTableColumn<Service>[] = [
-  { id: 'name',      label: 'Service',    width: 280, sortValue: s => s.name, naturalDir: 'asc' },
-  { id: 'spanCount', label: 'Spans',      width: 130, align: 'right', sortValue: s => s.spanCount },
-  { id: 'errorRate', label: 'Error rate', width: 130, align: 'right', sortValue: s => s.errorRate },
-  { id: 'avg',       label: 'Avg',        width: 120, align: 'right', sortValue: s => s.avgDurationMs },
-  { id: 'p99',       label: 'P99',        width: 120, align: 'right', sortValue: s => s.p99DurationMs },
+  // Liste şablonu FAZ 3 — kolon türü (lib/columnType.ts): taban, hiza, font ve
+  // kırpma türden; id + width beyanları DEĞİŞMEDİ (columnLayoutSig sabit, kayıtlı
+  // genişlikler geçerli). Öncelik mockup'ın dar ekran tercihini izler (Error rate +
+  // P99 kalır). name: yıldız 26 + sağlık noktası 16 + dil ipucu ~49 = adornPx 91.
+  { id: 'name',      label: 'Service',    width: 280, sortValue: s => s.name, naturalDir: 'asc',
+    type: 'entity', adornPx: 91, priority: 1 },
+  { id: 'spanCount', label: 'Spans',      width: 130, sortValue: s => s.spanCount, type: 'number', priority: 3 },
+  // Mini-grafik 80 + aralık 8 = adornPx 88.
+  { id: 'errorRate', label: 'Error rate', width: 130, sortValue: s => s.errorRate, type: 'number', adornPx: 88, priority: 2 },
+  { id: 'avg',       label: 'Avg',        width: 120, sortValue: s => s.avgDurationMs, type: 'duration', priority: 3 },
+  { id: 'p99',       label: 'P99',        width: 120, sortValue: s => s.p99DurationMs, type: 'duration', priority: 2 },
   // v0.9.1111 (Faz 5 "en çok kötüleşenler") — önceki pencereye göre göreli
   // p99 değişimi. Sıralama SUNUCUDA (sort=p99Delta aday-havuzu deseni;
   // backend compare'i zorlar); sortValue yalnız kolonu tıklanabilir kılar.
   // naturalDir desc = en çok kötüleşen önce.
-  { id: 'p99Delta',  label: 'P99 Δ',      width: 110, align: 'right',
+  { id: 'p99Delta',  label: 'P99 Δ',      width: 110, type: 'number', minChars: 7, priority: 3,
     sortValue: s => (s.priorP99Ms ?? 0) > 0 ? (s.p99DurationMs - (s.priorP99Ms as number)) / (s.priorP99Ms as number) : -Infinity },
-  { id: 'apdex',     label: 'Apdex',      width: 100, align: 'right', sortValue: s => s.apdex, naturalDir: 'asc' },
+  { id: 'apdex',     label: 'Apdex',      width: 100, sortValue: s => s.apdex, naturalDir: 'asc', type: 'number', minChars: 4, priority: 3 },
   // v0.9.1317 (entity-model A2) — service_seen MV'sinden "Son görülme".
   //
   // v0.10.2631 (operatör: "tüm kolonlara göre sıralama olmalı") — artık
@@ -50,7 +56,8 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   // İngilizceydi (Service/Spans/Error rate/Avg/P99/P99 Δ/Apdex). Operatör
   // kararı: tek Türkçe başlık tutarsızlık, 'Last seen' olsun. Hücre gövdesi
   // de agoTR → fmtAgoNs (aynı dosyadaki İngilizce kardeş; yeni kopya YOK).
-  { id: 'lastSeen',  label: 'Last seen', width: 130, align: 'right', sortValue: s => s.lastSeen ?? 0 },
+  // Göreli zaman ("5m ago"): minChars 10.
+  { id: 'lastSeen',  label: 'Last seen', width: 130, sortValue: s => s.lastSeen ?? 0, type: 'time', minChars: 10, priority: 3 },
 ];
 
 // P99 Δ is drawn only while the prior-window comparison is on; without it

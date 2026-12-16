@@ -615,7 +615,9 @@ export const TR: Record<string, string> = {
   'traceD.copyId': 'Trace ID\'yi kopyala',
   'services.f.tech': 'Teknoloji', // v0.10.2618
   'services.f.techAll': 'Tümü', // v0.10.2618
-  'services.f.compare': 'Önceki pencereyle kıyasla',
+  'services.f.compare': 'Δ Önceki dönem',
+  'services.f.compareTip': "P99'u eş uzunluktaki önceki dönemle kıyasla (P99 Δ kolonu)",
+  'services.f.compareLocked': 'P99 Δ sıralaması önceki dönem kıyasını gerektirir',
   'services.pager.total': '{n} servis',
   'services.pager.page': 'bu sayfada {n} servis',
   'services.pager.sorted': 'sıralama: {col}, {dir}',
@@ -1855,6 +1857,11 @@ export const TR: Record<string, string> = {
   'dataTable.menu.autoHide': 'Dar ekranda gizle: {c}',
   'dataTable.menu.reset': 'Kolonları sıfırla',
   'dataTable.menu.resetOrder': 'Sütun sırasını sıfırla',
+  'columnsMenu.title': 'Kolonlar',
+  'columnsMenu.trigger': 'Kolonlar',
+  'columnsMenu.triggerHidden': 'Kolonlar +{n}',
+  'columnsMenu.identity': 'kimlik · hep görünür',
+  'columnsMenu.didntFit': 'Bu genişlikte sığmadı',
   'jmx.title.resources': 'Pod kaynak kullanımı',
   'signalKind.metric': 'Metrik',
   'signalKind.trace': 'Trace',

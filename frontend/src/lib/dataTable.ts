@@ -6,6 +6,8 @@
 // here so they're unit-tested in isolation (CLAUDE.md #11), the
 // same way tableColumns.ts backs the Traces reorder feature.
 
+import { TYPE_SLACK_PX, TYPE_SPECS, typeFloorPx, type ColumnType, type TableMetrics, type WidthClass } from './columnType';
+
 export type SortDir = 'asc' | 'desc';
 
 // DataTableColumn describes one column for the shared primitive.
@@ -95,6 +97,15 @@ export interface DataTableColumn<T> {
   // Rehber: kimlik/metin ve durum/öncelik 1; sayılar 2; zamanlar ve
   // sahip/atanan 3.
   priority?: number;
+  // ── liste şablonu FAZ 3 — kolon türü (lib/columnType.ts) ───────────────
+  // ADDİTİF: türü olmayan kolonun ve tablonun davranışı değişmez. Tür alt
+  // sınırı, hizayı, fontu ve kırpmayı verir; açık `minWidth`/`numeric`/
+  // `align`/`mono`/`truncate` türü ezer. İmzaya (columnLayoutSig) GİRMEZ.
+  type?: ColumnType;
+  /** Türün karakter sınırını ezer. */
+  minChars?: number;
+  /** Hücredeki metin dışı sabit px (ikon, nokta, mini-grafik, kopyala düğmesi). */
+  adornPx?: number;
 }
 
 // visibleColumns — `<colgroup>`/`<thead>`de GERÇEKTEN çizilen kolonlar.
@@ -316,6 +327,51 @@ export interface PersistedLayout {
   // otomatik gizlenmez. Aynı anahtarda, aynı imzaya mühürlü (kolon tanımı
   // değişince genişliklerle birlikte düşer).
   shown?: string[];
+  // liste şablonu FAZ 3 (yalnız türlü tablo yazar) — ADDİTİF:
+  /** Operatörün "Kolonlar ▾"dan gizlediği kolonlar (aynı imzaya mühürlü). */
+  hidden?: string[];
+  /** Ekran genişliği sınıfına göre sürüklenmiş genişlikler. Okuma
+   *  byClass[cls] ?? widths: eski düz `widths` o sınıfta ilk sürüklemeye dek
+   *  yedektir ve hiç yeniden yazılmaz (eski sürüm onu okumaya devam eder). */
+  byClass?: Partial<Record<WidthClass, Record<string, number>>>;
+}
+
+function sameSig(stored: unknown, sig: string): Partial<PersistedLayout> | null {
+  if (!stored || typeof stored !== 'object') return null;
+  const p = stored as Partial<PersistedLayout>;
+  return typeof p.sig === 'string' && p.sig === sig ? p : null;
+}
+
+/** Türlü tablo: sınıfın genişlikleri (byClass[cls] ?? widths ?? {}). */
+export function readClassWidths(stored: unknown, sig: string, cls: WidthClass): Record<string, number> {
+  const p = sameSig(stored, sig);
+  if (!p) return {};
+  const own = p.byClass && typeof p.byClass === 'object' ? p.byClass[cls] : undefined;
+  if (own && typeof own === 'object') return own;
+  return p.widths && typeof p.widths === 'object' ? p.widths : {};
+}
+
+export function readPersistedHidden(stored: unknown, sig: string): string[] {
+  const p = sameSig(stored, sig);
+  return p && Array.isArray(p.hidden) ? p.hidden.filter((s): s is string => typeof s === 'string') : [];
+}
+
+/** Türlü tablonun yazımı: yalnız `cls` sınıfı değişir; eski `widths` ve
+ *  diğer sınıflar korunur. İmza uyuşmayan kayıt baştan kurulur. `clear`:
+ *  sıfırlama — genişlikler, sınıflar, shown ve hidden temizlenir. */
+export function writeClassLayout(
+  stored: unknown, sig: string, cls: WidthClass,
+  widths: Record<string, number>, shown: string[], hidden: string[], clear = false,
+): PersistedLayout {
+  const base = clear ? null : sameSig(stored, sig);
+  const byClass = { ...(base?.byClass ?? {}), ...(clear ? {} : { [cls]: widths }) };
+  return {
+    sig,
+    widths: base?.widths && typeof base.widths === 'object' ? base.widths : {},
+    ...(shown.length ? { shown } : {}),
+    ...(hidden.length ? { hidden } : {}),
+    ...(Object.keys(byClass).length ? { byClass } : {}),
+  };
 }
 
 export function readPersistedWidths(
@@ -556,6 +612,141 @@ function splitAutos(shown: FitColumnInput[], out: Record<string, number>, budget
   const minSum = autos.reduce((s, c) => s + c.min, 0);
   for (const c of autos.slice(0, -1)) out[c.id] = room > minSum ? Math.floor(room * (c.min / minSum)) : c.min;
   return out;
+}
+
+// ── fitTypedColumnWidths — liste şablonu FAZ 3 ──────────────────────────
+//
+// Yalnız en az bir görünür kolonu TÜRLÜ tabloda (lib/columnType.ts); türsüz
+// tablo fitColumnWidths'le aynen kalır. Operatörün sırası, bütçe = kap − sabit:
+//   0. Σpref sığıyorsa herkes pref'te; artan sürüklenmemiş METİN kolonlarına
+//      tabanlarıyla orantılı gider, sonuncusu 'auto' (yuvarlama artığı).
+//   1. Boşluğu azalt: sürüklenmemiş metin dışı kolonlar pref → taban.
+//   2. Uzun metni alt sınıra indir: sürüklenmemiş metin kolonları tabana;
+//      sonra sürüklenmiş kolonlar tabana doğru küçülür.
+//   3. Gizle: tabanlar (+ "+N" payı) sığmıyorsa en büyük öncelikli kolon
+//      (eşitlikte sağdaki); kimlik, öncelik 1 ve forceShow gizlenmez. Her
+//      gizlemeden sonra 0'dan yeniden.
+//   4. Son çare: hepsi tabanda, Σ > bütçe → kap yatay kayar.
+// Çıktı FitResult: colgroup, hiddenCellCss ve başlık menüsü aynen tüketir.
+
+export interface TypedFitInput {
+  id: string;
+  /** Tercih edilen px (sürüklenmiş ya da türden). */
+  pref: number;
+  /** Okunurluk tabanı (türden ya da fitFloor). */
+  floor: number;
+  /** Metin kolonu (artanı emer, 2. adımda iner). */
+  text: boolean;
+  /** Operatörün sürüklediği kolon. */
+  pinned: boolean;
+  priority: number;
+  forceShow: boolean;
+  /** Kimlik kolonu: asla gizlenmez. */
+  identity: boolean;
+}
+
+export function fitTypedColumnWidths(
+  cols: TypedFitInput[],
+  fixedExtraPx: number,
+  containerPx: number,
+  reservePx = 0,
+): FitResult | null {
+  if (!(containerPx > 0)) return null;
+  const budget = containerPx - fixedExtraPx;
+  const shown = [...cols];
+  const hidden: string[] = [];
+  const need = () => shown.reduce((s, c) => s + Math.min(c.floor, c.pref), 0) + (hidden.length ? reservePx : 0);
+  while (need() > budget) {
+    let pick = -1;
+    for (let i = 0; i < shown.length; i++) {
+      const c = shown[i];
+      if (c.identity || c.forceShow || c.priority <= 1) continue;
+      if (pick < 0 || c.priority >= shown[pick].priority) pick = i; // eşitlikte sağdaki
+    }
+    if (pick < 0) break;
+    hidden.push(shown[pick].id);
+    shown.splice(pick, 1);
+  }
+  const reserve = hidden.length ? reservePx : 0;
+  const avail = budget - reserve;
+  const out: Record<string, number> = {};
+  const sum = (xs: TypedFitInput[], f: (c: TypedFitInput) => number) => xs.reduce((s, c) => s + f(c), 0);
+  const textFree = shown.filter(c => c.text && !c.pinned);
+  const nonText = shown.filter(c => !c.text && !c.pinned);
+  const pinned = shown.filter(c => c.pinned);
+  let fits = true;
+  if (sum(shown, c => c.pref) <= avail) {
+    // 0 — herkes pref'te; artan metne (tabanla orantılı).
+    for (const c of shown) out[c.id] = c.pref;
+    const extra = avail - sum(shown, c => c.pref);
+    const floorSum = sum(textFree, c => c.floor) || 1;
+    for (const c of textFree) out[c.id] = c.pref + Math.floor(extra * (c.floor / floorSum));
+  } else {
+    const roomNonText = avail - sum(textFree, c => c.pref) - sum(pinned, c => c.pref);
+    if (sum(nonText, c => c.floor) <= roomNonText) {
+      // 1 — boşluk: metin dışı kolonlar tabana doğru.
+      for (const c of textFree) out[c.id] = c.pref;
+      for (const c of pinned) out[c.id] = c.pref;
+      waterfall(nonText.map(c => ({ id: c.id, px: c.pref, min: c.floor })), roomNonText, out);
+    } else {
+      for (const c of nonText) out[c.id] = c.floor;
+      const roomText = avail - sum(nonText, c => c.floor) - sum(pinned, c => c.pref);
+      if (sum(textFree, c => c.floor) <= roomText) {
+        // 2a — metin tabana doğru.
+        for (const c of pinned) out[c.id] = c.pref;
+        waterfall(textFree.map(c => ({ id: c.id, px: c.pref, min: c.floor })), roomText, out);
+      } else {
+        for (const c of textFree) out[c.id] = c.floor;
+        // 2b — sürüklenenler tabana doğru; o da yetmezse 4 (kaydırma).
+        const roomPinned = avail - sum(nonText, c => c.floor) - sum(textFree, c => c.floor);
+        const pins = pinned.map(c => ({ id: c.id, px: c.pref, min: Math.min(c.floor, c.pref) }));
+        if (pins.reduce((s, c) => s + c.min, 0) <= roomPinned) {
+          waterfall(pins, roomPinned, out);
+        } else {
+          for (const c of pins) out[c.id] = c.min;
+          fits = false;
+        }
+      }
+    }
+  }
+  if (reserve > 0) {
+    const last = shown[shown.length - 1];
+    if (last) out[last.id] += reserve;
+  }
+  // Sığan düzende son serbest metin kolonu 'auto': yuvarlama artığını alır.
+  let auto: string | null = null;
+  if (fits && textFree.length) {
+    auto = textFree[textFree.length - 1].id;
+    delete out[auto];
+  }
+  return { widths: out, hidden, auto };
+}
+
+// buildTypedFitInputs — görünür kolonlardan fitTypedColumnWidths girdisi.
+// Türlü kolon: taban türden, pref sürüklenmiş ?? (metin: max(taban, beyan);
+// değilse taban + nefes). Türlü tablodaki türsüz kolon (eylem vb.) eski
+// fitFloor'u ve beyan genişliğini kullanır. Kimlik = ilk görünür kolon ya da
+// `hideable: false`.
+export function buildTypedFitInputs<T>(
+  visible: (DataTableColumn<T> & { kind?: string; hideable?: boolean })[],
+  colWidths: Record<string, number>,
+  forcedShown: ReadonlySet<string>,
+  metrics: TableMetrics,
+  defaultW: number,
+): TypedFitInput[] {
+  return visible.map((c, i) => {
+    const dragged = colWidths[c.id];
+    const sortable = !!c.sortValue && c.kind !== 'actions';
+    const spec = c.type ? TYPE_SPECS[c.type] : null;
+    const floor = spec ? typeFloorPx(c, metrics, sortable) : fitFloor(c, defaultW);
+    const text = spec ? spec.text : !!c.flex;
+    const pref = dragged ?? (spec
+      ? (text ? Math.max(floor, c.width ?? floor) : floor + TYPE_SLACK_PX)
+      : (c.width ?? (c.flex ? FLEX_FLOOR_PX : defaultW)));
+    const identity = i === 0 || c.hideable === false;
+    const priority = identity ? 1 : spec ? (c.priority ?? spec.priority) : defaultPriority(c, false, !!c.flex);
+    return { id: c.id, pref, floor, text, pinned: dragged != null, priority, forceShow: forcedShown.has(c.id), identity };
+  });
 }
 
 // hiddenCellCss — gizlenen kolonların gövde/elle-başlık hücresini düşüren
