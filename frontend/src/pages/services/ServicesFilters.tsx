@@ -69,10 +69,11 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
             <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
           ))}
         </NativeSelect>
-        {/* Seçenek yokken de görünür: runtime eşlemesi gecikince süzgeç kaybolmasın. */}
+        {/* Seçenek yokken de görünür: runtime eşlemesi gecikince süzgeç kaybolmasın.
+            Tetik bir süzgeç alanı: boyu satırdaki alanlarla aynı (FIELD_SM, 32 px; sm düğme 24 px'ti). */}
         <DropdownMenu open={techOpen} onOpenChange={setTechOpen}>
           <DropdownMenuTrigger asChild>
-            <Button variant="secondary" size="sm" aria-label={tn('services.f.tech')}>
+            <Button variant="secondary" className={FIELD_SM} aria-label={tn('services.f.tech')}>
               {tn('services.f.tech')}: {techAll ? tn('services.f.techAll')
                 : techOptions.filter(o => techSel.has(o.value)).map(o => o.label).join(', ')} ▾
             </Button>

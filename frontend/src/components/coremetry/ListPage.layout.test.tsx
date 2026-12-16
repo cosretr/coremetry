@@ -100,10 +100,11 @@ describe('ListPage — masaüstü yuva sırası ve hiza', () => {
     // İçerik tetikten sonra, sağ kümeden önce (DOM; görsel olarak satırın altında).
     const trigger = bar.querySelector('[data-testid="more-filters"] button')!;
     expect(ordered([trigger, q(bar, 'more1'), q(bar, 'saved')])).toBe(true);
-    // Yuva sarmalayıcıları satıra kutu eklemez.
-    for (const s of ['search', 'filters', 'saved', 'actions', 'primaryAction']) {
+    // Yuva sarmalayıcıları satıra kutu eklemez (arama yuvası ek olarak yalnız torun seçici taşır).
+    for (const s of ['filters', 'saved', 'actions', 'primaryAction']) {
       expect(bar.querySelector(`[data-lp-slot="${s}"]`)!.className).toBe('contents');
     }
+    expect(bar.querySelector('[data-lp-slot="search"]')!.className.split(' ')[0]).toBe('contents');
     expect(bar.querySelector('[data-testid="more-filters"]')!.className).toBe('contents');
   });
 
@@ -119,6 +120,22 @@ describe('ListPage — masaüstü yuva sırası ve hiza', () => {
     expect(right.className).toMatch(/\bml-auto\b/);
     expect(top.className).toMatch(/\bflex\b/);
     expect(before(top, q(el, 'table'))).toBe(true);
+  });
+
+  // FAZ 2 ekleri E1 — arama alanı da 32 px. Combobox tabanlı seçicinin (ServicePicker) girdisi
+  // data-slot taşımaz; boyunu legacy taban kuralı verir (yükseklik yok, ≈28 px). Şablon yuvası
+  // Combobox girdisini (`input[role=combobox]`) h-8'e çeker: atom (Combobox) değişmez, Topbar
+  // ortam kutusu ve şablon dışı sayfalar etkilenmez. jsdom Tailwind derlemez; çivi sınıfın
+  // yuvada durduğu, piksel tarayıcıda.
+  it('arama yuvası Combobox girdisini alan boyuna (h-8 = 32 px) çeker', () => {
+    setViewport(false);
+    const el = render({ search: <div className="cb-wrap"><input role="combobox" data-t="search" /></div> });
+    const slot = el.querySelector('[data-lp-slot="search"]')!;
+    expect(slot.className.split(' ')).toContain('[&_input[role=combobox]]:h-8');
+    expect(slot.contains(q(el, 'search'))).toBe(true);
+    // Keyfi varyantta sınıf adı yok: `.cb-wrap` gibi eski bir ad utilities katmanına girerse
+    // bundle:check R5 (yardımcı ↔ eski sınıf adı çakışması) düşer.
+    expect(slot.className).not.toMatch(/\[&[^\s]*\.[A-Za-z_]/);
   });
 
   it('boş yuva iz bırakmaz; controls=false filtre satırını çizmez', () => {

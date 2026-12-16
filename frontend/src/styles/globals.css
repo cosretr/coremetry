@@ -4927,12 +4927,15 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
      BASILIYOR (`PageControls` → `useIsNarrow`, aynı 640px eşiği): geniş
      ekranda ne DOM ne piksel değişiyor. */
   .controls.is-collapsible { flex-wrap: nowrap; }
-  /* `:not(.is-sticky)` ŞART. Panel `position: absolute` ve çapası bar.
-     Sticky bar zaten konumlandırılmış; çıplak bir
-     `.controls.is-collapsible { position: relative }` kuralı AYNI
-     özgüllükte (0,2,0) ve `.controls.is-sticky`den SONRA geldiği için
-     onu ezerdi — bar dar ekranda sessizce yapışkanlığını kaybederdi. */
-  .controls.is-collapsible:not(.is-sticky) { position: relative; }
+  /* Panel `position: absolute` ve çapası bar — yapışkan bar DAHİL.
+     Liste şablonu FAZ 2 ekleri E3: eskiden `:not(.is-sticky)` vardı
+     ("sticky bar zaten konumlandırılmış"); v0.9.1078 `.controls.is-sticky`
+     konumunu söktü, o günden beri yapışkan barın paneli görüntü alanına
+     çapalanıp ekranın altında (390×844'te y≈848) açılıyordu.
+     Yapışkanlık geri gelirse `position: sticky` de paneli çapalar; o
+     zaman bu kural (aynı özgüllük, daha sonra) sticky'yi ezmesin diye
+     `:not(.is-sticky)` geri konur. */
+  .controls.is-collapsible { position: relative; }
   /* Ana yüzeyde kalan tek kontrol boşluğu alsın (tipik: arama kutusu). */
   .controls.is-collapsible > :first-child { flex: 1 1 auto; min-width: 0; }
   /* v0.10.1319 K1 — eylemler KATLANMAZ: yuva panelin dışında kalır ve

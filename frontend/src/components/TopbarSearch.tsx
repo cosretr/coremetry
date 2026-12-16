@@ -36,12 +36,13 @@ export function TopbarSearch() {
       aria-keyshortcuts="Meta+K Control+K">
       <Search size={13} strokeWidth={2.2} className="tb-search-icon" aria-hidden="true" />
       <span className="tb-search-ph">{t('tb.search.ph', lang)}</span>
-      {/* İki ipucu da soluk ve KUTUNUN İÇİNDE — mockup'taki gibi.
-          `/` sayfanın asıl arama kutusuna odaklanıyor (M1, v0.9.1003),
-          ⌘K paleti açıyor; ikisi de zaten çalışan kısayollar, burada
-          yalnız GÖRÜNÜR oluyorlar. Dar ekranda ipuçları CSS ile
-          düşüyor (yer yok) — davranış değişmiyor. */}
-      <span className="tb-search-kbd" aria-hidden="true">/</span>
+      {/* İpucu soluk ve KUTUNUN İÇİNDE — mockup'taki gibi; ⌘K bu kutunun
+          açtığı paleti açar. Dar ekranda CSS ile düşer (yer yok).
+          Liste şablonu FAZ 2 ekleri E2: buradaki `/` ipucu kaldırıldı —
+          `/` bu kutuya hiçbir sayfada gitmiyor, sayfanın kendi aramasına
+          gidiyor (GlobalShortcuts focusPageSearch); kutunun içinde durunca
+          "bu kutu" diyordu. Kısayol `?` yardım ekranında listelenmeye devam
+          ediyor. */}
       <span className="tb-search-kbd" aria-hidden="true">⌘K</span>
     </button>
   );

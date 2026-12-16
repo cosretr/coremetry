@@ -56,6 +56,24 @@ describe('/traces — işaret KONULDU (Ö31 kapandı)', () => {
   });
 });
 
+// Liste şablonu FAZ 2 ekleri E2 — /services'te `/` Topbar'ın "All environments" kutusuna
+// iniyordu: ListPage arama yuvası işaretsizdi, yedek yol DOM'daki ilk metin kutusunu (Topbar)
+// seçiyordu. Davranış çivisi ListPage.shortcut.test.tsx'te (Topbar ortam kutusu + şablon
+// birlikte mount); burada kablo.
+describe('ListPage — arama yuvası `/` hedefi', () => {
+  const lp = read('components/coremetry/ListPage.tsx');
+
+  it('arama yuvası data-shortcut-search taşır (ListPage\'e geçen her sayfa kazanır)', () => {
+    expect(stripTsComments(lp)).toMatch(/data-lp-slot="search"[^>]*data-shortcut-search=""/);
+  });
+
+  it('Topbar arama kutusunda `/` ipucu YOK — `/` o kutuya hiçbir sayfada gitmiyor', () => {
+    const tb = stripTsComments(read('components/TopbarSearch.tsx'));
+    expect(tb).not.toMatch(/tb-search-kbd"[^>]*>\/</);
+    expect(tb, '⌘K ipucu kalır: kutu paleti açar').toMatch(/tb-search-kbd"[^>]*>⌘K</);
+  });
+});
+
 // v0.9.1024 — KABLO BİR KATMAN AŞAĞI İNDİ. ServicePicker artık kendi
 // <input>'unu çizmiyor; ev Combobox'ını basıyor ve bayrağı ona
 // devrediyor. Kapı bu yüzden İKİ halkayı da ölçmek zorunda:
@@ -108,7 +126,9 @@ describe('C3 — bir dosyada `/` için TEK sahip', () => {
   // hâli) VE kısayol `searchRef,` (Endpoints/Inbox/Dashboards/
   // OperationsTable bugün böyle yazıyor). Yalnız ilkini arasaydım
   // kapı, ikinci yazılışa geçen her dosyayı sessizce ölçmeyi bırakırdı.
-  const MARK = /data-shortcut-search|(?<![\w.])shortcutSearch(?![\w])/;
+  // `<ListPage` da işaret sayılır: şablonun arama yuvası `data-shortcut-search` taşır (FAZ 2
+  // ekleri E2), yani ListPage'i çizen sayfa `/`'un sahibidir — aynı dosyada searchRef yasak.
+  const MARK = /data-shortcut-search|(?<![\w.])shortcutSearch(?![\w])|<ListPage\b/;
   const REF = /(?<![\w.])searchRef\s*[,:]/;
 
   function walk(dir: string, out: string[] = []): string[] {

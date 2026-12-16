@@ -390,14 +390,22 @@ describe('D6.4 — sınıfların CSS karşılığı var ve doğru katmanda', () 
     expect(l).toMatch(/\.pc-panel\.is-open \{[^}]*z-index: var\(--z-dropdown\)/);
   });
 
-  // v0.9.1001'in en sinsi tuzağı: çıplak bir
-  // `.controls.is-collapsible { position: relative }` kuralı
-  // `.controls.is-sticky`yi (aynı özgüllük, daha erken) EZER ve yapışkan
-  // bar dar ekranda sessizce yapışkanlığını kaybeder.
-  it('konumlandırma sticky barı EZMİYOR', () => {
-    expect(phone()).toMatch(/\.controls\.is-collapsible:not\(\.is-sticky\) \{ position: relative; \}/);
-    expect(phone(), 'koşulsuz relative kuralı sticky\'yi ezer')
-      .not.toMatch(/\.controls\.is-collapsible \{[^}]*position: relative/);
+  // Liste şablonu FAZ 2 ekleri E3 — v0.9.1001 kuralı `:not(.is-sticky)` ile yapışkan barı
+  // dışarıda bırakıyordu ("sticky bar zaten konumlandırılmış"). v0.9.1078 `.controls.is-sticky`
+  // konumunu söktü: o günden beri yapışkan barın paneli görüntü alanına çapalanıp ekranın
+  // ALTINDA açılıyordu (390×844'te y≈848–904; /services, /traces, /logs … hepsi yapışkan).
+  // jsdom yerleşim yapmaz; çivi CSS'te: çapa koşulsuz ve yapışkan kural konum yazmıyor.
+  it('katlanır bar paneli çapalar — yapışkan bar DAHİL', () => {
+    expect(phone()).toMatch(/\.controls\.is-collapsible \{ position: relative; \}/);
+    expect(phone(), ':not(.is-sticky) yapışkan barı çapasız bırakır').not.toMatch(/is-collapsible:not\(\.is-sticky\)/);
+  });
+
+  // Koşulsuz relative kuralı yalnız `.controls.is-sticky` konum YAZMADIKÇA doğru: sticky geri
+  // gelirse aynı özgüllükte daha sonra gelen bu kural onu dar ekranda sessizce ezer.
+  it('yapışkan bar konum yazmıyor — koşulsuz çapa sticky\'yi ezmiyor', () => {
+    const sticky = /\.controls\.is-sticky \{([^}]*)\}/.exec(CSS.replace(/\/\*[\s\S]*?\*\//g, ''));
+    expect(sticky, '.controls.is-sticky kuralı kayboldu').toBeTruthy();
+    expect(sticky![1], 'sticky geri geldiyse dar ekran kuralına :not(.is-sticky) geri konmalı').not.toMatch(/position\s*:/);
   });
 
   it('katlama düğmesi dokunma hedefi 36px (D2.4)', () => {

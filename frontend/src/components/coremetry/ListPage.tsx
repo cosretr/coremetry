@@ -19,7 +19,16 @@
 // yüzeyde kalan çocuk her zaman arama (PageControls hasLeadMark).
 //
 // Alan boyu tek: satırdaki metin kutusu ve native select 32 px — sayfa select'e `size="sm"`, shadcn
-// Input'a `FIELD_SM` verir (coremetry/Field/fieldSurface; Input varsayılanı 36 px).
+// Input'a `FIELD_SM` verir (coremetry/Field/fieldSurface; Input varsayılanı 36 px). Arama yuvası
+// Combobox tabanlı seçicinin (ServicePicker …) girdisini burada 32 px'e çeker (`input[role=combobox]`;
+// taban kuralı yükseklik yazmıyor, ≈28 px): atomu değiştirmek Topbar ortam kutusunu ve şablon dışı
+// sayfaları da büyütürdü (FAZ 2 ekleri E1). Seçici sınıf adı taşımaz: `.cb-wrap` yazılsaydı utilities
+// katmanında eski sınıf adı olarak sayılır, bundle:check R5 çakışma kapısı düşerdi.
+//
+// `/` kısayolu: arama yuvası `data-shortcut-search` taşır (GlobalShortcuts önce bu işareti arar);
+// işaretsiz sayfada yedek yol DOM'daki ilk metin kutusunu, yani Topbar ortam kutusunu seçiyordu
+// (FAZ 2 ekleri E2). ListPage'i çizen dosya `useDataTable`'a `searchRef` vermez: o ikinci bir `/`
+// kaydı açar ve bu işareti ölü bırakır (shortcutSearchTarget.test C3).
 import type { ReactNode } from 'react';
 import { PageShell } from './PageShell';
 import { FilterBar, type FilterChip } from './FilterBar';
@@ -59,7 +68,8 @@ export function ListPage({
   // Dizi (Fragment değil): PageControls `Children.toArray` ile çocukları tek tek görür —
   // lead seçimi ve ≤640px paneli yuva başına çalışır.
   const left = [
-    <div key="search" data-lp-slot="search" data-pc-lead className="contents">{search}</div>,
+    <div key="search" data-lp-slot="search" data-pc-lead data-shortcut-search=""
+      className="contents [&_input[role=combobox]]:h-8">{search}</div>,
     has(filters) && <div key="filters" data-lp-slot="filters" className="contents">{filters}</div>,
     moreFilters && (
       <MoreFilters key="more" inline activeCount={moreFilters.activeCount} label={moreFilters.label}>
