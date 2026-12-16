@@ -389,7 +389,7 @@ v0.10.1072 — inbox istisna listesi taşıdığı için).
 - 14 arka plan döngüsü = AIOps paketleri + `main.go`'da `NewLeaderHolder` / `time.NewTicker` sahipleri (v0.10.1287: 13 → 15 — AI SRE üreticisi + drain/orkestratör; Job başlatıcı operatör kararıyla yok; Incidents ölü kod dilimi 1: 15 → 14, topoloji korelatörü silindi).
 - 8 ayar anahtarı = `internal/chstore/{anomaly_tracked,anomaly_sensitivity,anomaly_promotion,problem_priority,problem_escalation,exception_triage,selfhealth,notify_policy}.go` içindeki `const *Key`.
 - 12 state tablosu = `store.go`'da problems|anomaly_*|root_cause_hypotheses|rca_verdicts|incident*|exception_groups|events|notification_log CREATE'leri.
-- Kaynak: `docs/DECISIONS.md:385-436` (Anomali/Problems kararları), `docs/INCIDENTS.md:285-299`, planlar `docs/plans/spec-anomaly-clustering.md`, `anomaly-rootcause.md`.
+- Kaynak: `docs/DECISIONS.md:385-436` (Anomali/Problems kararları), `docs/INCIDENTS.md:285-299`.
 
 ## CLAUDE.md'den taşınan kurallar (2026-11-05)
 

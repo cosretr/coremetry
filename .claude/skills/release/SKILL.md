@@ -52,7 +52,8 @@ file types changed:
   `cd frontend && npx tsc --noEmit && npx eslint src && TZ=UTC npx vitest run`
   (vitest carries the ratchets — `buttonUnityRatchet`, `tableUnityRatchet` —
   a red one otherwise surfaces only in CI after the tag is pushed),
-  then `npm run bundle:check` (v0.10.1609: initial-load JS ≤ 347 KB gz, no
+  then `npm run bundle:check` (initial-load JS within `BUNDLE_BUDGET_KB` in
+  `frontend/scripts/bundle-budget.mjs`, no
   Radix/cmdk/sonner/shadcn in the entry — the same step CI runs after the
   Vite build; on shadcn-migration releases paste its last line into
   `docs/frontend/migration-log.md`)
@@ -121,7 +122,7 @@ description of the original report>". Include the root cause
 when it's non-obvious. Keep the body tight — 3-12 lines is
 typical for v0.10.X commits.>
 
-Co-Authored-By: Claude <noreply@anthropic.com>
+<the signature line the session provides, model name included — CLAUDE.md "Commit format">
 ```
 
 The body should be derived from the actual diff content + the
@@ -154,9 +155,8 @@ make image
 ```
 
 **Use `make image`, NOT `make docker-up`** (v0.9.210). `docker-up`
-also starts the compose stack, which stands a second Coremetry up
-on :8088 next to the minikube one on :8090 — two full environments
-with two ClickHouses. The local environment is minikube; the
+also rebuilds and (re)starts the compose stack on :8088
+(docs/local-dev.md §3); the
 release flow only needs the image built and tagged. Reach for
 `make docker-up` only when the compose stack itself is the goal.
 

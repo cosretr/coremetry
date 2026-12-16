@@ -6,7 +6,7 @@ OpenTelemetry-native APM. Single Go binary + ClickHouse + Redis + optional exter
 
 | Constraint | Enforced where |
 |---|---|
-| **Single-binary release** — one image/tag; `COREMETRY_MODE=all\|ingest\|api\|worker\|agent\|sre` for roles (`all` ⊃ sre drain; worker only enqueues) | `main.go` `parseRunModeValue`, `Dockerfile` |
+| **Single-binary release** — one image/tag; `COREMETRY_MODE=all\|ingest\|api\|worker\|agent\|sre\|opamp` for roles (`all` ⊃ sre drain; worker only enqueues) | `main.go` `parseRunModeValue`, `Dockerfile` |
 | **Picker = server-side search** — never eager `<Combobox options={…}>`; never validate a pick against a sampled subset (v0.8.265) | `ServicePicker` / `OperationPicker` / `MetricNamePicker` |
 | **Table > 100 rows** — virtualize, server-paginate, or `content-visibility:auto` | every list page |
 | **Four table kinds only** (2026-09-26): record list = `DataTable` + `useDataTable` (sortable + resizable, `storageKey`, COLS with `sortValue`/`numeric`, `<DataTableColgroup/>` + `<DataTableHead/>`; server-paged = resize only; template `SlowQueries.tsx`); ≤10 fixed unsorted rows or editable/picker list = static `<table>` with a reason; attributes = `KeyValue`; legends / chat markdown exempt. Rows look clickable only when they are; colour only on the deviating value | `docs/DECISIONS.md` "Tablo standardı"; `tableUnityRatchet` |
@@ -45,7 +45,7 @@ OpenTelemetry-native APM. Single Go binary + ClickHouse + Redis + optional exter
 ## Workflow
 
 - `kuyruk` = show prioritised queue, end with "Hangisi?". `devam` = continue current item.
-- Operator-reported bugs = NEW priority, ship immediately — batched with whatever else is ready (one release per round; operator 2026-11-22). Local release gate is fast (tsc, eslint, vitest --changed, bundle, gate.sh go); full vitest runs in CI.
+- Operator-reported bugs = NEW priority, ship immediately — batched with whatever else is ready (one release per round; operator 2026-11-22). Local release gate = `scripts/gate.sh all` (below), full vitest included.
 - ≥1000 satırlık dosya (liste `docs/claude/large-files.md`) bütün okunmaz: sembolü grep'le, ±80 satır oku; DECISIONS/INCIDENTS'ta başlık grep'i; testdata golden dosyaları asla.
 
 **Release — every functional change:**
@@ -57,7 +57,7 @@ edit → scripts/gate.sh all   (fe: tsc → eslint → vitest → bundle:check;
 ```
 `make audit`: 🔴 critical blocks the tag; 🟡 reviewed, ship if known false positive.
 
-**Commit format:** `v0.10.X — title (≤70)` + body (what/why/root cause, 72 cols, operator bugs start "Operator-reported: …") + oturumun bildirdiği imza satırı (model adıyla, ör. `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`).
+**Commit format:** `v0.10.X — title (≤70)` + body (what/why/root cause, 72 cols, operator bugs start "Operator-reported: …") + oturumun bildirdiği imza satırı (model adıyla).
 
 **Skills (`.claude/skills/`) — run BEFORE the matching change:**
 - `/release`, `/bugfix`, `/spec` (3+ files), `/kuyruk`, `/tdd` (new backend feature / pure helper), `/review-changes` (pre-commit diff review; before `/release` on non-trivial work), `/where-is` ("X nerede").
@@ -70,10 +70,10 @@ edit → scripts/gate.sh all   (fe: tsc → eslint → vitest → bundle:check;
 
 ## Model kademeleri
 Model adı yerine takma ad yazılır (`sonnet`, `opus`, `fable`); sürüm atlayınca dosya bayatlamaz. Çaba düzeyi ajan dosyasındaki `effort` alanındadır. Gerekçe ve kaynaklar: `docs/claude/capability-audit.md` §A.
-- **`sonnet` (basit, çaba low):** dosya okuma/keşif, grep, mekanik düzenleme, migration-log girişi. → `repo-explorer`, `implementer`.
+- **`sonnet` (basit, çaba low):** geniş, çok dosyalı keşif; onaylı plandaki mekanik düzenleme dizileri, migration-log girişi. → `repo-explorer`, `implementer`.
 - **`opus` (orta, varsayılan ana oturum, çaba high):** onaylı audit'e göre dilim uygulama, çok dosyalı değişiklik, test yazma, refactor; inceleme ve kapı doğrulaması. → `coremetry-feature-shipper`, `verifier`.
 - **`fable` (ileri, çaba xhigh):** Faz 0 audit'leri, mimari kararlar, ClickHouse şema/rollup tasarımı, ML algoritmaları, CoSRE investigation loop tasarımı, zor kök neden ve performans sorunları. → `architect`.
-- Ana oturum işi kademesine göre ajana devreder; `fable`'a yalnız iş gerçekten "ileri" kademedeyse gidilir.
+- Alt ajan bağlamı baştan kurar, yeniden keşfeder ve rapor döner; maliyet ve süreyi katlar. Birkaç dosya okuması, grep ya da birkaç düzenlemeyle biten işi ana oturum kendisi yapar. Devretme bağımsız, büyük parçalar içindir (geniş çok dosyalı keşif, ayrı dilimler, paralel koşabilen işler); devredilecekse ajan yukarıdaki kademeye göre seçilir, `fable`'a yalnız iş gerçekten "ileri" kademedeyse gidilir. Alt ajanı ilk seferde eksiksiz brifle; dönen bulguyu yeniden türetme.
 - **Oturumu repo kökünde başlat.** Ajanlar, skill'ler, izinler ve hook'lar çalışma dizininden repo köküne doğru yüklenir; üst dizinden başlayan oturumda hiçbiri yoktur.
 
 ## Pitfall rules — full stories in [docs/INCIDENTS.md](docs/INCIDENTS.md)

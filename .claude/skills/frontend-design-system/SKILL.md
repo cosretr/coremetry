@@ -57,9 +57,10 @@ git log -S"function Stat" --format="%ad %h" --date=short --reverse -- <dosya> | 
 ③ `components/*.tsx` → ④ Adım 1 çakışma taraması → ⑤ `globals.css`
 sınıf sahipliği.
 
-**Bulamazsan:** (1) yaz — **ama `ui/` altına**, sayfanın yanına değil
-(`Stat`'ın 6'ya çıkma sebebi `features/dependencies/panels/` altında
-saklanmasıydı); (2) **barrel'a ekle**; (3) CSS adını sahiplen.
+**Bulamazsan:** (1) yaz — **`components/coremetry/` altına** (shadcn üzerine),
+sayfanın yanına değil (`Stat`'ın 6'ya çıkma sebebi `features/dependencies/panels/`
+altında saklanmasıydı); `ui/` donuk, yeni dosya almaz; (2) **barrel'a ekle**;
+(3) CSS adını sahiplen.
 
 ## 2. Kanonik envanter
 
@@ -156,7 +157,8 @@ istisnası taşır ve istisna sayısının da tavanı var (`buttonUnityRatchet`,
 yalnız azalır). Seçim listesi satırı → `OptionRow`; tıklanabilir karo →
 `TileButton` ya da `StatTile onClick`; girdi-güdümlü liste seçeneği →
 `div role=option` (Combobox/FilterQueryBox deseni).
-Primitif gövdesi `ui/` altına taşınır; tek seçim → `SegmentedControl`,
+Ham eleman gerektiren primitif `components/shadcn/` altındadır; yeni bileşik
+`components/coremetry/` altına yazılır (`ui/` donuk); tek seçim → `SegmentedControl`,
 eş eylemler → `ButtonGroup`, aç/kapa → `DisclosureButton`, sekme →
 `TabStrip`. Gerçekten gerekiyorsa satır istisnası gerekçeyle:
 `eslint-disable-next-line ui/no-raw-element -- <neden>` — liste seçeneği
@@ -318,8 +320,8 @@ sayfasında (yalnız `vite dev`; üretimde yok). Ham `<button>` /
 
 ## 8. Token disiplini
 
-**Envanter:** tek CSS dosyası (`globals.css`), 6812 satır (v0.10.2400, yetim sınıflar silindikten sonra), **70 değişken**, 3 tema (dark
-varsayılan, light, redhat). Merdivenler: `--sp-1..8` (2-24px),
+**Envanter:** token değerleri `styles/globals.css`'te, shadcn/Tailwind adları `styles/tokens.css`'te;
+temalar `lib/themeRegistry.ts`'te (dark varsayılan). Merdivenler: `--sp-1..8` (2-24px),
 `--fs-3xs..xl` (9-18px), `--radius-xs..lg`, `--z-*` 18 katman.
 
 **Inline style — ölçüm: 5010 blok / 250 dosya (%86,8 kirli).**
@@ -407,7 +409,7 @@ Bonus ret: native `confirm()` · `chartsV2` kelimesi (yorumda bile) ·
 - `table-layout:fixed` + `nowrap` + small width silently clips; use min/max-width + ellipsis + title.
 - **Buttons/fields — one design language:** `coremetry/*` + `shadcn/*` first; `ui/` atoms (`Button`, `IconButton`, `Field`, `Badge`, `.badge .b-*`, …) only on unmigrated pages. Raw `<button>/<input>/<select>/<textarea>` outside `shadcn/`/`ai-elements/` is blocked (ESLint `ui/no-raw-element` + `buttonUnityRatchet` / `rawElementRatchet`; existing input/select/textarea counted in `eslint-suppressions.json`, only down).
 - **URL = source of truth** for every selection (drawer/focus/filters/tab/range) — write with `replace:true`; sig-guard URL→state imports (v0.8.253); one-way-read is a recurring bug class (256/265/267). New/edited params use `lib/urlSchema` (`urlSpec` + `zParam(schema, default)` + `useUrlParams`; zod/mini; invalid read → default, invalid value never written). Pattern pages: `EntityDetail`, `Pod` (`at`), `Endpoints` (`limit` rungs) — no hand-written `Number(sp.get(…)) || 0`.
-- **Themes** are token-level CSS vars only (dark/light/redhat v0.8.268); chrome variants via scoped token remap; charts re-resolve on `data-theme`.
+- **Themes** are token-level CSS vars only (list in `lib/themeRegistry.ts`); chrome variants via scoped token remap; charts re-resolve on `data-theme`.
 - **ES-cost UI:** fetch on expand/open only, no list prefetch, staleTime ≥ server TTL, cache-key params snapped to bounded rungs (v0.8.270).
 - **Shapes:** `lib/types.ts` is the single source — never re-declare in components. PascalCase types, camelCase props, `?:` for `omitempty`.
 - Range-keyed data refreshes through the ONE global clock (`lib/autoRefresh.ts` + Topbar `RefreshPicker`, default 5 min since v0.10.2264, closed route allowlist): never add `refetchInterval` to a `from/to`-keyed query (re-requests a frozen window); `since`-keyed queries opt in with `meta: LIVE_META`. New polling loops extend `lib/pollingBudget.pin.test.ts` (v0.10.1430).
@@ -426,10 +428,10 @@ one exists because its violation shipped a bug or an incident.
 
 ### 1. One design language
 
-- Buttons: `ui/` atoms only — `<Button variant size>`
-  (`components/ui/Button.tsx`), `IconButton`, `SegmentedControl`,
-  `ButtonGroup`, `DisclosureButton`, `OptionRow`, `TileButton`. Raw
-  `<button>` / `role="button"` outside `ui/` is blocked
+- Buttons: `coremetry/*` + `shadcn/*` first; `ui/` atoms (`<Button variant size>`,
+  `IconButton`, `SegmentedControl`, `ButtonGroup`, `DisclosureButton`,
+  `OptionRow`, `TileButton`) only on unmigrated pages. Raw
+  `<button>` / `role="button"` outside `ui/`, `shadcn/` and `ai-elements/` is blocked
   (`buttonUnityRatchet.test.ts` holds both at 0; ESLint
   `ui/no-raw-element`) — the 2px6px vs 3px7px drift class is what
   forced the atom (v0.7.54). Decision table: /frontend-design-system §4.
@@ -509,9 +511,9 @@ one exists because its violation shipped a bug or an incident.
 
 - CSS variables are the ONLY colour/geometry source: values in
   `styles/globals.css`, shadcn/Tailwind names in `styles/tokens.css`
-  BY REFERENCE (no new colours). Three palettes: dark (default), light,
-  `redhat` (v0.8.268 — PatternFly light + OpenShift-style dark
-  sidebar; the operator's stated visual direction).
+  BY REFERENCE (no new colours). Themes are listed in
+  `lib/themeRegistry.ts` (dark default); `redhat` (PatternFly light +
+  OpenShift-style dark sidebar) is the operator's stated visual direction.
 - Theme work stays TOKEN-level. Chrome variants use the scoped
   token remap trick (`[data-theme="redhat"] #sidebar { --bg1: … }`)
   — components never branch on the theme.

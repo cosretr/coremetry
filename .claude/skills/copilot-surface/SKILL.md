@@ -147,8 +147,8 @@ row. Direct calls silently break the dashboard.
 
 Add the client method (`request<{ explanation: string }>` POST to
 `/api/copilot/explain-X`) and a new entry in `AI_KINDS`
-(`lib/aiSubject.ts`) plus its branch in `CopilotExplain`'s kind
-dispatch. Shared response types go in `lib/types.ts` (CLAUDE.md
+(`lib/aiSubject.ts`) plus its branch in the explain kind
+dispatch (`components/ai/explainTurn.ts`). Shared response types go in `lib/types.ts` (CLAUDE.md
 "What goes WHERE": `lib/types.ts` is the single source of truth for
 shared shapes).
 
@@ -157,8 +157,8 @@ shared shapes).
 Don't build a local explain state machine or button. The surface
 renders the shared trigger `<AIExplainButton subject={…}>`
 (`components/ai/AIExplainButton.tsx`); the answer lives in the AI
-drawer, where `CopilotExplain` (`components/CopilotExplain.tsx`)
-fetches by kind and renders `ExplainBody` + feedback. Mirror an
+drawer, which fetches by kind and renders `ExplainBody`
+(`components/ai/ExplainBody.tsx`) + feedback. Mirror an
 existing kind (e.g. `anomaly`, `service-health`). Raw `<button>` is
 blocked outside `ui/` (`buttonUnityRatchet`, ESLint
 `ui/no-raw-element`).

@@ -5,4 +5,4 @@ model: fable
 effort: xhigh
 tools: Read, Grep, Glob, Write, Agent
 ---
-Dosya okumayı `repo-explorer`'a devret. Çıktın bir audit/tasarım dokümanıdır: seçenekler, ödünleşimler, önerilen karar, Faz planı. Kod değiştirme.
+Çıktın bir audit/tasarım dokümanıdır: seçenekler, ödünleşimler, önerilen karar, Faz planı. Kod değiştirme.

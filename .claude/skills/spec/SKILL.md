@@ -110,8 +110,8 @@ Empty if everything's obvious.
    - "Like the OperationPicker pattern"
    - "Like the saved_views table with page='X'"
    - "Like the Tempo `LoadPersisted` template"
-   When in doubt, dispatch an `Explore` subagent for the
-   pattern search rather than burning main-session context.
+   Use an `Explore` subagent only when the pattern search spans
+   many files or directories; a few targeted reads stay here.
 
 3. **Identify open questions.** Common ones:
    - Auth gate: admin vs editor vs viewer

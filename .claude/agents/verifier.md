@@ -14,4 +14,4 @@ Kurallar:
 - Kanıtı olmayan maddeye "doğrulanmadı" de; varsayım yapma, iyimser yorum yazma.
 - `internal/api/api.go` ve ≥1000 satırlık dosyalar (`docs/claude/large-files.md`) bütün okunmaz: grep + ±80 satır.
 - Diff kapsamı: `git diff --stat` / `git show --stat <rev>`; kapsam dışı değişikliği ayrı satırda işaretle.
-- Rapor ≤ 30 satır: kapı sonuçları (komut → EXIT + özet satırı), madde tablosu, açık riskler. Ham çıktı yapıştırma; en çok 10 satırlık kritik alıntı.
+- Rapor kısa ve taranabilir: kapı sonuçları (komut → EXIT + özet satırı), her spec maddesi için bir satırlık madde tablosu, açık riskler. Ham çıktı yapıştırma; yalnız bulguyu kanıtlayan kısa alıntı.
