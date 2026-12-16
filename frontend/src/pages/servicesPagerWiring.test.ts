@@ -19,6 +19,8 @@ import { resolve } from 'node:path';
 // "sayfa o sözleşmeye BAĞLI mı" sorusu var — çünkü satır içi bir kopya
 // bugünkü bug'ı sessizce geri getirirdi.
 const src = readFileSync(resolve(__dirname, './Services.tsx'), 'utf8');
+// services-ui FAZ 3 — sayfa-sıfırlama efekti sayfanın durum hook'unda; setPage sayfadan gelir.
+const hook = readFileSync(resolve(__dirname, './services/useServicesPage.ts'), 'utf8');
 
 describe('/services sayfa şeridi kablolaması (v0.10.827)', () => {
   it('sayfa numarası paylaşılan useUrlPage hook\'undan gelir', () => {
@@ -35,7 +37,7 @@ describe('/services sayfa şeridi kablolaması (v0.10.827)', () => {
     // Bu satır bilerek burada: `setPage` deps'te DURUYOR (exhaustive-deps
     // bastırılmıyor). Zararsız olmasının TEK sebebi hook'un kimlik sözleşmesi
     // — o bozulursa bug aynen geri gelir, bu yüzden ikisi birlikte pinli.
-    expect(src).toContain('minSpans, minP99, compare, setPage]);');
+    expect(hook).toContain('minSpans, minP99, compare, setPage]);');
   });
 
   it('şeridin iki dalı da AYNI sayfa state\'ini sürüyor', () => {

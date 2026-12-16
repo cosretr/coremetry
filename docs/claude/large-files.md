@@ -3,7 +3,7 @@
 Üretim: 2026-11-05, `find internal cmd main*.go frontend/src docs migrations charts` + `wc -l`
 (node_modules, dist, `components/shadcn/`, `*.min.*` ve ikili dosyalar hariç). Yenilemek için aynı
 komutu koş; liste değişirse bu dosyayı güncelle. 2026-11-14 (v0.10.2170, Problems S10):
-`Inbox.tsx`, `globals.css`, `api.ts` yeniden sayıldı, `ProblemsSection.tsx` listeden çıktı (113 satır). 2026-11-15 (v0.10.2180, Clusters S14): `Clusters.tsx` 1367 → 1244 (S14) → 1157 (S12) yeniden sayıldı. Kaynak: `docs/claude/token-audit.md` §4.
+`Inbox.tsx`, `globals.css`, `api.ts` yeniden sayıldı, `ProblemsSection.tsx` listeden çıktı (113 satır). 2026-11-15 (v0.10.2180, Clusters S14): `Clusters.tsx` 1367 → 1244 (S14) → 1157 (S12) yeniden sayıldı. 2026-12-16 (services-ui FAZ 3): `Services.tsx` listeden çıktı (193 satır; durum `pages/services/useServicesPage.ts`te). Kaynak: `docs/claude/token-audit.md` §4.
 
 ## Grup kuralları
 
@@ -15,7 +15,7 @@ komutu koş; liste değişirse bu dosyayı güncelle. 2026-11-14 (v0.10.2170, Pr
 | **T** — `*_test.go`, `*.test.ts(x)` | Test adını grep'le (`grep -n 'func Test\|it(\|describe('`), ilgili testi ±80 satır oku. |
 | **S** — kaynak (`.go`, `.ts`, `.tsx`, `.css`) | Sembolü grep'le, ±80 satır oku. Bütün dosya okunmaz. |
 
-## Liste (103)
+## Liste (102)
 
 | Yol | Satır | Kural |
 |---|---:|---|
@@ -94,7 +94,6 @@ komutu koş; liste değişirse bu dosyayı güncelle. 2026-11-14 (v0.10.2170, Pr
 | `internal/thanos/console.go` | 1168 | S |
 | `internal/api/api_logs.go` | 1158 | S |
 | `internal/api/rollouts_v2_probe.go` | 1150 | S |
-| `frontend/src/pages/Services.tsx` | 1138 | S |
 | `internal/argocd/metrics_worker_test.go` | 1129 | T |
 | `frontend/src/components/chart/corePanelContracts.test.ts` | 1129 | T |
 | `internal/rollout/reconcile_test.go` | 1123 | T |

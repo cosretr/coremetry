@@ -198,7 +198,7 @@ func pageWarmRange(from, to time.Time, extra ...string) url.Values {
 // servicesWarmSlots — FE sparkMaxSlotsForWidth(SPARK_DEFAULT_WIDTH = 80).
 const servicesWarmSlots = "80"
 
-// servicesWarmReqs — Services.tsx ilk yükleme: varsayılan sıra spanCount ↓
+// servicesWarmReqs — /services ilk yükleme (pages/services/useServicesPage.ts): varsayılan sıra spanCount ↓
 // (METRIC_SORT_COLS → /api/services-metric-rank), sayfa 0, 50, withTotal=1;
 // ardından görünen adlarla sparkline (env yokken) + red-metric → spark.
 // Filtre seçenekleri (clusters / namespaces / runtimes) env'siz.

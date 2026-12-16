@@ -67,6 +67,12 @@ describe('Kolonları sıfırla — tek yer: başlık ⋯ menüsü (v0.10.939)', 
     // başlığını kendisi çiziyor, ⋯ menüsü yok. `dt`yi başlığı çizen bir alt
     // bileşene geçiren dosya (ServicePodsTab → ServicePodsTable) başlığı
     // ORADA basar — muaf. Ama yalnız o: bkz. passesDtToHeadOwner.
+    // services-ui FAZ 3 — durum hook'u `dt`yi ÇAĞIRANINA döndürür; başlığı çağıran
+    // basar. Muafiyet boşluk bırakmıyor: çağıranın <DataTableHead> bastığı burada çivili.
+    const RETURNS_DT_TO: Record<string, string> = { [join('pages', 'services', 'useServicesPage.ts')]: join('pages', 'Services.tsx') };
+    for (const caller of Object.values(RETURNS_DT_TO)) {
+      expect(code(join(SRC, caller)), `${caller} <DataTableHead> basmıyor`).toMatch(/<DataTableHead\b/);
+    }
     const own: string[] = [];
     let uses = 0;
     for (const p of FILES) {
@@ -76,6 +82,7 @@ describe('Kolonları sıfırla — tek yer: başlık ⋯ menüsü (v0.10.939)', 
       uses++;
       if (/<DataTableHead\b|<VirtualTable\b/.test(s)) continue;
       if (passesDtToHeadOwner(s)) continue;
+      if (RETURNS_DT_TO[relative(SRC, p)]) continue;
       own.push(relative(SRC, p));
     }
     // v0.10.939 ölçümü: yalnız AdminSql (sanal CSS-grid sonuç ızgarası,

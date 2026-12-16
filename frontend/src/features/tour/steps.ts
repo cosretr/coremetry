@@ -99,7 +99,7 @@ export const COPILOT_WAIT_MS = 8000;
 /** data-tour çapası → sahibi dosya (src'ye göre). targetPin.test okur. */
 export const TOUR_ANCHORS: Record<string, string> = {
   'services-table': 'pages/Services.tsx',
-  'services-health-dot': 'pages/Services.tsx',
+  'services-health-dot': 'pages/services/ServiceRow.tsx',
   'services-col-spans': 'pages/Services.tsx',
   'services-col-errors': 'pages/Services.tsx',
   'services-col-p99': 'pages/Services.tsx',

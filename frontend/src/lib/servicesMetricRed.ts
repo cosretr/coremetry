@@ -1,6 +1,6 @@
 // servicesMetricRed.ts — v0.10.2437: Services listesinde örneklenmemiş metrik
-// RED'in (GET /api/services-red-metric + -spark) sıralama, mini-grafik ve
-// toplam satırına uygulanması. SAF yardımcılar; sayfa Services.tsx.
+// RED'in (GET /api/services-red-metric + -spark) sıralama ve mini-grafiğe
+// uygulanması. SAF yardımcılar; sayfa Services.tsx.
 //
 // SIRALAMA DÜRÜSTLÜĞÜ: liste sunucu sayfalı (50/sayfa, ORDER BY span
 // değerleri LIMIT/OFFSET'ten ÖNCE CH'de). Metrik değeri yalnız GÖRÜNEN
@@ -93,48 +93,6 @@ export function resortByDisplayed<T extends Service>(
   return keyed.map(k => k.r);
 }
 
-export interface ServicesAggregate {
-  requests: number;
-  errorRate: number;
-  avgMs: number;
-  p99Ms: number;
-  apdex: number;
-  /** Metrik kaynaklı satır sayısı. */
-  metricRows: number;
-  /** Hem metrik hem span satırı var: toplam iki ölçekten (örneklenmemiş + örneklenmiş). */
-  mixed: boolean;
-}
-
-/**
- * Sayfa toplamı, GÖSTERİLEN değerlerden: istek = toplam; hata oranı ve
- * ortalama istek ağırlıklı; p99 en kötü servis; apdex span ağırlıklı (yalnız
- * span'de var).
- */
-export function servicesAggregate(rows: Service[], redMetric: Record<string, ServiceRedMetricRow>): ServicesAggregate | null {
-  if (rows.length === 0) return null;
-  let req = 0, errs = 0, wAvg = 0, p99 = 0, spans = 0, wApdex = 0, metricRows = 0;
-  for (const s of rows) {
-    const rm = redMetric[s.name];
-    if (rm) metricRows++;
-    const w = displayedValue(s, rm, 'spanCount');
-    req += w;
-    errs += w * displayedValue(s, rm, 'errorRate') / 100;
-    wAvg += w * displayedValue(s, rm, 'avg');
-    p99 = Math.max(p99, displayedValue(s, rm, 'p99'));
-    spans += s.spanCount;
-    wApdex += (s.apdex ?? 0) * s.spanCount;
-  }
-  return {
-    requests: req,
-    errorRate: req > 0 ? (errs / req) * 100 : 0,
-    avgMs: req > 0 ? wAvg / req : 0,
-    p99Ms: p99,
-    apdex: spans > 0 ? wApdex / spans : 0,
-    metricRows,
-    mixed: metricRows > 0 && metricRows < rows.length,
-  };
-}
-
 export interface RowSpark {
   count: number[];
   err: (number | null)[];
@@ -160,41 +118,6 @@ export function rowSpark(span: SparklineBucket[], ms: ServiceRedSparkRow | undef
     p99: (m && ms?.hasLatency ? m : span).map(b => b.p99Ms),
     metric: !!m,
   };
-}
-
-/** Kovaları zaman damgasında birleştirir: sayılar toplanır, ortalama ağırlıklı, p99 en kötü. */
-export function mergeBuckets(lists: SparklineBucket[][]): SparklineBucket[] {
-  const merged = new Map<number, { spans: number; errs: number; avgW: number; p99: number }>();
-  for (const bs of lists) {
-    for (const b of bs) {
-      const cur = merged.get(b.t) ?? { spans: 0, errs: 0, avgW: 0, p99: 0 };
-      cur.spans += b.spans;
-      cur.errs += b.errs;
-      cur.avgW += b.avgMs * b.spans;
-      if (b.p99Ms > cur.p99) cur.p99 = b.p99Ms;
-      merged.set(b.t, cur);
-    }
-  }
-  return Array.from(merged.entries())
-    .sort((a, b) => a[0] - b[0])
-    .map(([t, v]) => ({ t, spans: v.spans, errs: v.errs, avgMs: v.spans > 0 ? v.avgW / v.spans : 0, p99Ms: v.p99 }));
-}
-
-/**
- * Toplam satırının mini-grafiği. Metrik ve span kovaları farklı zaman
- * ızgarasında (VM adımı vs 5 dk MV) ve farklı ölçekte — karıştırılmaz:
- * YALNIZ her satırın metrik eğrisi (hata + gecikme dahil) varsa metrik
- * kovaları, aksi halde tüm satırların span kovaları.
- */
-export function aggregateSpark(
-  rows: Service[], span: Record<string, SparklineBucket[]>, metric: Record<string, ServiceRedSparkRow>,
-): { buckets: SparklineBucket[]; metric: boolean } {
-  const allMetric = rows.length > 0 && rows.every(r => {
-    const m = metric[r.name];
-    return !!m && m.buckets.length > 0 && m.hasErrors && m.hasLatency;
-  });
-  if (allMetric) return { buckets: mergeBuckets(rows.map(r => metric[r.name].buckets)), metric: true };
-  return { buckets: mergeBuckets(rows.map(r => span[r.name] ?? [])), metric: false };
 }
 
 /**

@@ -40,7 +40,7 @@ const DELIBERATELY_OUT: Record<string, string> = {
   // ve picker 10+ sayfada; kabuk görünümü tek dalgada 10 yüzeyde
   // birden değişirdi. Picker açılırları zaten G3'ün (mockup-first)
   // konusu.
-  'pages/Services.tsx': 'kutu ServicePicker — picker değişikliği G3 hattında',
+  'pages/services/ServicesFilters.tsx': 'kutu ServicePicker — picker değişikliği G3 hattında', // services-ui FAZ 3: Services.tsx'ten
   // /traces'in `.trace-lookup`ı (v0.9.304, ayrışık ATLAYIŞ kutusu)
   // v0.10.1423'te kalktı (operatör: "Search'ten zaten aranabiliyor").
   // Sayfanın arama kutusu artık sunucu-taraflı `OperationPicker` — trace
@@ -96,7 +96,7 @@ describe('M8 — dönüştürülen yüzeyler', () => {
 
   it('bilinçli kapsam dışı ikisi hâlâ kendi gerekçesine uyuyor', () => {
     // Gerekçe bayatlarsa muafiyet de bayatlar.
-    expect(read('pages/Services.tsx')).toMatch(/<ServicePicker[\s\S]{0,300}?Filter services/);
+    expect(read('pages/services/ServicesFilters.tsx')).toMatch(/<ServicePicker[\s\S]{0,300}?Filter services/);
     const traces = read('pages/Traces.tsx');
     expect(traces).not.toMatch(/trace-lookup/);
     expect(traces).toMatch(/<OperationPicker[\s\S]{0,400}?placeholder=\{tl\('tracesP\.f\.op', lang\)\}/); // v0.10.2486 — yer tutucu katalogda ("…function_id / trace ID…")

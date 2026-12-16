@@ -100,9 +100,12 @@ const stateRow = (el: HTMLElement) => el.querySelector('table tbody tr[data-dt-s
 const svcRows = (el: HTMLElement) => el.querySelectorAll('table tbody tr[data-row-idx]').length;
 const button = (el: ParentNode, text: string) =>
   [...el.querySelectorAll('button')].find(b => b.textContent?.trim().startsWith(text)) as HTMLButtonElement | undefined;
+// Onay kutusu ham <input> ya da shadcn Checkbox (role="checkbox") olabilir.
 const errorsOnly = (el: HTMLElement) =>
   [...el.querySelectorAll('label')].find(l => l.textContent?.includes('Errors only'))!
-    .querySelector('input') as HTMLInputElement;
+    .querySelector('input[type="checkbox"], [role="checkbox"]') as HTMLElement;
+const isChecked = (c: HTMLElement) =>
+  c instanceof HTMLInputElement ? c.checked : c.getAttribute('aria-checked') === 'true';
 const click = async (b: HTMLElement) => { await act(async () => { b.click(); }); await wait(); };
 // "Errors only" lives in the "More filters" section, closed while none of its filters is set.
 const openMoreFilters = async (el: HTMLElement) => {
@@ -170,7 +173,7 @@ describe('/services — durumlar tablonun içinde (v0.10.967)', () => {
     expect(stateRow(el)?.dataset.dtState).toBe('no-match');
     expect(svcRows(el)).toBe(0);
     await click(button(stateRow(el)!, 'Filtreleri temizle')!);
-    expect(errorsOnly(el).checked).toBe(false);
+    expect(isChecked(errorsOnly(el))).toBe(false);
     expect(svcRows(el)).toBe(2);
   });
 

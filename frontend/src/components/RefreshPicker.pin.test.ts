@@ -62,7 +62,8 @@ describe('kayma mekanizması ve saat', () => {
     expect(ed).toMatch(/<CallersSection refObj=\{refObj\} from=\{heavy\.from\} to=\{heavy\.to\}/);
   });
   it('Services: sayfa sıfırlama efekti range KİMLİĞİNE değil dizgesine bağlı', () => {
-    const src = code(read('../pages/Services.tsx'));
+    // services-ui FAZ 3 — efekt sayfanın durum hook'unda.
+    const src = code(read('../pages/services/useServicesPage.ts'));
     expect(src).toContain('const rangeSig = encodeRange(range);');
     expect(src).toMatch(/setPage\(0\);\n\s*\}, \[committedFilter, rangeSig,/);
   });

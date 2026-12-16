@@ -17,8 +17,9 @@ describe('pinned-services tek anahtar (v0.9.1046)', () => {
     expect(src).toContain("const PINNED_KEY = 'coremetry.pinnedServices'");
   });
 
-  it('Services.tsx eski anahtara YAZMIYOR (yalnız taşıma okuması + silme)', () => {
-    const src = readFileSync(resolve(SRC, 'pages/Services.tsx'), 'utf8');
+  it('Services eski anahtara YAZMIYOR (yalnız taşıma okuması + silme)', () => {
+    // services-ui FAZ 3 — sabitleme durumu sayfanın durum hook'unda.
+    const src = readFileSync(resolve(SRC, 'pages/services/useServicesPage.ts'), 'utf8');
     expect(src).not.toMatch(/setItem\(\s*['"`]coremetry-pinned-services/);
     expect(src).not.toMatch(/setItem\(\s*PINNED_KEY/);
     // Pin/unpin tek kaynaktan geçmeli.

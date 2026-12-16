@@ -20,7 +20,10 @@ function stripComments(src: string): string {
     .replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '))
     .replace(/^\s*\/\/.*$/gm, '');
 }
-const src = stripComments(readFileSync(resolve(__dirname, './Services.tsx'), 'utf8'));
+// services-ui FAZ 3 — satır çizimi services/ServiceRow.tsx'te; pin sayfanın bütün dosyalarına bakar.
+const src = stripComments(['./Services.tsx', './services/ServicesFilters.tsx', './services/ServiceRow.tsx']
+  .map(f => readFileSync(resolve(__dirname, f), 'utf8')).join('\n'));
+const css = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8');
 
 describe('/services sade palet (v0.10.922)', () => {
   it('sağlıklı durum yeşil/mavi rozet almaz (b-ok / b-info yok)', () => {
@@ -39,7 +42,9 @@ describe('/services sade palet (v0.10.922)', () => {
 
   it('Apdex: iyi skor düz --text2, Fair/Poor warn/err metin rengi', () => {
     const fn = src.match(/function ApdexBadge[\s\S]*?\n}/)?.[0] ?? '';
-    expect(fn).toMatch(/value >= 0\.85\)[\s\S]{0,40}color: 'var\(--text2\)'/);
+    // services-ui FAZ 3 (K3) — satır içi `color: var(--text2)` → `.cell-muted` (aynı renk).
+    expect(fn).toMatch(/value >= 0\.85\)[\s\S]{0,40}className="cell-muted"/);
+    expect(css).toContain('.cell-muted { color: var(--text2); }');
     expect(fn).toContain("value >= 0.70 ? 'cell-warn' : 'cell-err'");
     expect(fn).not.toContain('badge');
   });

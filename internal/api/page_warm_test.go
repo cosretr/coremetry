@@ -134,11 +134,11 @@ func TestPageWarmKeysMatchPage(t *testing.T) {
 // varsayılanlarıyla aynı; biri değişirse bu test ısıtıcıyı da güncelletir.
 func TestPageWarmFrontendDefaultsPinned(t *testing.T) {
 	pins := map[string][]string{
-		"../../frontend/src/lib/useUrlRange.ts":       {"export const DEFAULT_RANGE_PRESET = '3h';"},
-		"../../frontend/src/lib/servicesTable.ts":     {"DEFAULT_SERVICES_SORT: SortState = { id: 'spanCount', dir: 'desc' }"},
-		"../../frontend/src/lib/servicesMetricRed.ts": {"METRIC_SORT_COLS = new Set(['spanCount'"},
-		"../../frontend/src/lib/sparkline.ts":         {"export const SPARK_DEFAULT_WIDTH = 80;"},
-		"../../frontend/src/pages/Services.tsx":       {"const PAGE_SIZE = 50;", "withTotal: '1',", "if (names.length > 0 && !env) {"},
+		"../../frontend/src/lib/useUrlRange.ts":                {"export const DEFAULT_RANGE_PRESET = '3h';"},
+		"../../frontend/src/lib/servicesTable.ts":              {"DEFAULT_SERVICES_SORT: SortState = { id: 'spanCount', dir: 'desc' }"},
+		"../../frontend/src/lib/servicesMetricRed.ts":          {"METRIC_SORT_COLS = new Set(['spanCount'"},
+		"../../frontend/src/lib/sparkline.ts":                  {"export const SPARK_DEFAULT_WIDTH = 80;"},
+		"../../frontend/src/pages/services/useServicesPage.ts": {"const PAGE_SIZE = 50;", "withTotal: '1',", "if (names.length > 0 && !env) {"},
 		"../../frontend/src/pages/Endpoints.tsx": {
 			"zParam(zOneOf(ENDPOINT_LIMITS), 100)",
 			"DEFAULT_ENDPOINTS_SORT = { id: 'calls', dir: 'desc'",

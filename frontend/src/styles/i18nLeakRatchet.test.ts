@@ -188,7 +188,7 @@ describe('topbarTitleRatchet (denetim M10, hedef 0)', () => {
 // TR/EN ayrımı dosya toplamlarıyla tutuyor ama dil sınıfı ters düşmüş — ör.
 // PanelEditor 93'ün ~85'i İngilizce; bu test sınıfı yeniden ölçtü.)
 const TOTAL_TR = 783; // 2026-12-16 /services toplam satırı ve Δ kolon ipucu kalktı 784 → 783; 2026-12-14 Infrastructure sekmesi TR / EN 817 → 784; v0.10.2564 HeadMenu + Inbox çipleri 819 → 817; v0.10.2486 dilim 2: 954 → 825; v0.10.2498 Healthcheck düğmesi 825 → 824; v0.10.2529 CoSRE Not/Düzelt 824 → 819
-const TOTAL_EN = 1754; // 2026-12-16 /services toplam satırı, alt şerit metni katalogda 1759 → 1754; 2026-12-16 /hosts çekmecesi kalktı (host entity sayfası) 1765 → 1759; 2026-12-14 Infrastructure sekmesi TR / EN 1777 → 1765; 2026-12-14 Infrastructure tanı cümlesi kataloğa 1778 → 1777; v0.10.2610 metrik sorgu satırı başlıkları 1781 → 1778; v0.10.2609 Explore Configure view 1784 → 1781; v0.10.2564 HeadMenu + Inbox çipleri + deploy sürümü 1787 → 1784; v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
+const TOTAL_EN = 1753; // services-ui FAZ 3 (sayfa bölündü; tip imzasındaki 'Promise' yanlış pozitifi .ts dosyasına geçti) 1754 → 1753; 2026-12-16 /services toplam satırı, alt şerit metni katalogda 1759 → 1754; 2026-12-16 /hosts çekmecesi kalktı (host entity sayfası) 1765 → 1759; 2026-12-14 Infrastructure sekmesi TR / EN 1777 → 1765; 2026-12-14 Infrastructure tanı cümlesi kataloğa 1778 → 1777; v0.10.2610 metrik sorgu satırı başlıkları 1781 → 1778; v0.10.2609 Explore Configure view 1784 → 1781; v0.10.2564 HeadMenu + Inbox çipleri + deploy sürümü 1787 → 1784; v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
 const TOTAL_ADMIN_TR = 996; // + 28 = OpAMP dilim 1d Settings › Agents sekmesi (liste, çekmece, token'lar; yönetim ekranı çevrilmez); + 1 = v0.10.2582 Ayarlar › CoSRE "Ayrıntı devri" anahtarı; + 4 = v0.10.2579 Ayarlar › Bildirim politikası "Varsayılan SLO" bölümü (yönetim ekranı çevrilmez); + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı (yönetim ekranı çevrilmez); + 2 = v0.10.2498 Ayarlar › Branding "yeni görünüm" kutusu (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 948 + 8 = aynı sürümdeki gölge kuralı ayar ekranı (Settings › ML, yönetim ekranı çevrilmez); + 3 = v0.10.2493 Settings › AI SRE errorDetailRead / shadowVerdict anahtarları; + 1 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi
 const TOTAL_ADMIN_EN = 1587; // + 12 = OpAMP dilim 1d Settings › Agents sekmesi (OpAMP / Collector / token terimleri; yönetim ekranı çevrilmez); + 3 = v0.10.2579 Ayarlar › Bildirim politikası "Varsayılan SLO" bölümü (yönetim ekranı çevrilmez); + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı yer tutucusu (yönetim ekranı çevrilmez); + 1 = v0.10.2539 Ayarlar › Kod entegrasyonu kayıtlı PAT göster / kopyala (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 1562 + 6 = aynı sürümdeki gölge kuralı ayar ekranı; + 2 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi (yer tutucu ad)
 const TOTAL_TOPBAR_ADMIN = 9; // hedef dışı (Settings 2, System 1, Users 2, settings/UserDetail 4)
@@ -412,7 +412,7 @@ const CEIL: Record<string, number> = {
   'pages/Service.tsx': 13,
   'pages/ServiceBacktrace.tsx': 10,
   'pages/ServiceMap.tsx': 24,
-  'pages/Services.tsx': 17,
+  'pages/Services.tsx': 3, // services-ui FAZ 3: 17 → 3 + services/ServiceRow 2 + services/ServicesFilters 11 (taşındı; 'Promise' tip yanlış pozitifi .ts'e geçti)
   'pages/Shift.tsx': 9,
   'pages/Slos.tsx': 32,
   'pages/SlowQueries.tsx': 10,
@@ -511,6 +511,8 @@ const CEIL: Record<string, number> = {
   'pages/service/ServiceSignalTabs.tsx': 2,
   'pages/service/TopEndpointsCard.tsx': 2,
   'pages/service/httpMetricsViz.tsx': 1,
+  'pages/services/ServiceRow.tsx': 2,
+  'pages/services/ServicesFilters.tsx': 11,
   'pages/slowqueries/stmtDetailSections.tsx': 18,
   'pages/sre/SreReport.tsx': 1,
   'pages/trace/KioskSpanPanel.tsx': 18,

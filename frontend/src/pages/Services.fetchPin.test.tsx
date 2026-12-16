@@ -1,0 +1,365 @@
+// @vitest-environment jsdom
+//
+// Services.fetchPin.test.tsx — services-ui FAZ 3 (sayfa kodu sorumluluğa göre
+// bölünmeden ÖNCE yazıldı, sonra aynen yeşil kalmalı). Sahte olan yalnız AĞ
+// katmanı; sayfanın fetch / URL / efekt mekaniği gerçek.
+//
+// NE ÇİVİLİYOR: istek sayısı, sırası ve parametreleri (ilk açılış, süzgeç,
+// sıralama, sayfa, kıyas, errors-only, Reset, Enter/Search), URL yazımının
+// replace olması ve URL'den açılış, satır üzerine gelince tek ön yükleme,
+// sabitleme yıldızı.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { BrowserRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { Service } from '@/lib/types';
+
+type Call = { fn: string; args: unknown[] };
+const m = vi.hoisted(() => ({
+  rows: [] as unknown[],
+  red: {} as Record<string, unknown>,
+  total: null as number | null,
+  calls: [] as { fn: string; args: unknown[] }[],
+}));
+vi.mock('@/lib/api', () => {
+  // Zaman aralığı nesnesi / ns sınırları saate bağlı: kayıtta yer tutucu.
+  const norm = (a: unknown): unknown => {
+    if (a && typeof a === 'object' && !Array.isArray(a) && 'from' in a && 'to' in a) return 'RANGE';
+    return a;
+  };
+  const rec = (fn: string, args: unknown[], ns = false) =>
+    m.calls.push({ fn, args: ns ? args.map(a => (typeof a === 'number' ? 'NS' : a)) : args.map(norm) });
+  const page = (fn: string) => (_r: unknown, opts: unknown) => {
+    rec(fn, [_r, opts]);
+    return Promise.resolve({ services: m.rows, hasMore: false, total: m.total ?? m.rows.length });
+  };
+  const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
+    servicesPage: page('servicesPage'),
+    servicesMetricRank: page('servicesMetricRank'),
+    serviceSparklines: (...a) => { rec('serviceSparklines', a); return Promise.resolve({}); },
+    servicesRedMetric: (...a) => { rec('servicesRedMetric', a); return Promise.resolve({ services: m.red }); },
+    servicesRedMetricSpark: (...a) => { rec('servicesRedMetricSpark', a); return Promise.resolve({ services: {} }); },
+    clusters: (...a) => { rec('clusters', a, true); return Promise.resolve({ clusters: ['c1', 'c2'] }); },
+    namespaces: (...a) => { rec('namespaces', a, true); return Promise.resolve({ namespaces: ['ns1'] }); },
+    serviceBundle: (...a) => { rec('serviceBundle', a); return Promise.resolve({}); },
+    allServiceRuntimes: (...a) => { rec('allServiceRuntimes', a); return Promise.resolve({}); },
+    servicesMetadata: (...a) => {
+      rec('servicesMetadata', a);
+      return Promise.resolve({ 'svc-a': { ownerTeam: 'team-a', sreTeam: 'sre-a' }, 'svc-b': { ownerTeam: 'team-b', sreTeam: 'sre-b' } });
+    },
+    serviceNames: (...a) => { rec('serviceNames', a); return Promise.resolve({ names: [], total: 0 }); },
+  };
+  return {
+    api: new Proxy({}, {
+      get: (_t, k: string) => stub[k] ?? ((...a: unknown[]) => { rec(k, a); return Promise.resolve({}); }),
+    }),
+    isCanceled: () => false,
+  };
+});
+vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
+
+import ServicesPage from './Services';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopResizeObserver;
+window.matchMedia = ((q: string) => ({
+  matches: false, media: q, onchange: null,
+  addListener: () => {}, removeListener: () => {},
+  addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+})) as unknown as typeof window.matchMedia;
+
+Element.prototype.scrollIntoView = function scrollIntoView() {};
+
+const svc = (name: string, spanCount = 100): Service => ({
+  name, spanCount, errorCount: 0, errorRate: 0, avgDurationMs: 10, p99DurationMs: 20,
+  apdex: 0.99, apdexThresholdMs: 200,
+});
+
+let host: HTMLElement | null = null;
+let root: Root | null = null;
+const wait = (ms = 40) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
+
+async function mount(url = '/services'): Promise<HTMLElement> {
+  window.history.replaceState(null, '', url);
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+  act(() => {
+    root = createRoot(host!);
+    root.render(
+      <QueryClientProvider client={qc}>
+        <BrowserRouter><ServicesPage /></BrowserRouter>
+      </QueryClientProvider>,
+    );
+  });
+  await wait();
+  return host!;
+}
+
+// serviceNames = ServicePicker'ın kendi gecikmeli öneri isteği (bileşen bu
+// işte değişmiyor, zamanlaması teste bağlı): sayfanın istek dizisinden ayrı.
+const own = (cs: Call[]): Call[] => cs.filter(c => c.fn !== 'serviceNames');
+const since = (n: number): Call[] => own(m.calls.slice(n));
+const pageFns = (cs: Call[]) => cs.filter(c => c.fn === 'servicesPage' || c.fn === 'servicesMetricRank');
+const svcRows = (el: HTMLElement) => [...el.querySelectorAll('table tbody tr[data-row-idx]')] as HTMLElement[];
+const rowNames = (el: HTMLElement) => svcRows(el).map(tr => tr.querySelector('.cell-strong')?.textContent);
+const button = (el: ParentNode, text: string) =>
+  [...el.querySelectorAll('button')].find(b => b.textContent?.trim().startsWith(text)) as HTMLButtonElement | undefined;
+const selectByFirst = (el: HTMLElement, first: string) =>
+  [...el.querySelectorAll('select')].find(s => s.options[0]?.textContent?.startsWith(first)) as HTMLSelectElement;
+const checkboxIn = (el: HTMLElement, label: string) =>
+  [...el.querySelectorAll('label')].find(l => l.textContent?.includes(label))!
+    .querySelector('input[type="checkbox"], [role="checkbox"]') as HTMLElement;
+const isChecked = (c: HTMLElement) =>
+  c instanceof HTMLInputElement ? c.checked : c.getAttribute('aria-checked') === 'true';
+const isDisabled = (c: HTMLElement) =>
+  c instanceof HTMLInputElement ? c.disabled : c.hasAttribute('disabled');
+
+async function click(b: HTMLElement) { await act(async () => { b.click(); }); await wait(); }
+async function setValue(input: HTMLInputElement | HTMLSelectElement, v: string) {
+  const proto = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(input, v);
+    input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  });
+  await wait();
+}
+async function pressEnter(input: HTMLElement) {
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+  });
+  await wait();
+}
+async function hover(tr: HTMLElement) {
+  await act(async () => { tr.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })); });
+}
+const openMoreFilters = async (el: HTMLElement) => {
+  const trigger = el.querySelector('[data-testid="more-filters"] button') as HTMLElement;
+  if (trigger.getAttribute('aria-expanded') !== 'true') await click(trigger);
+};
+const headLabel = (th: Element) => (th.textContent ?? '').replace(/[↕▲▼⋯]/g, '').trim();
+const headerCell = (el: HTMLElement, label: string) =>
+  [...el.querySelectorAll('table thead th')].find(th => headLabel(th) === label) as HTMLElement;
+
+beforeEach(() => {
+  m.rows = [svc('svc-a', 300), svc('svc-b', 200), svc('svc-c', 100)];
+  m.red = {};
+  m.total = null;
+  m.calls = [];
+  try { localStorage.clear(); } catch { /* jsdom */ }
+});
+afterEach(() => {
+  if (root) act(() => root!.unmount());
+  host?.remove(); host = null; root = null;
+  window.history.replaceState(null, '', '/');
+});
+
+// Bir sayfa isteğinin ardından gelen iki satır isteği (sparkline + RED metrik).
+const NAMES = ['svc-a', 'svc-b', 'svc-c'];
+const rowFetches = (cluster = ''): Call[] => [
+  { fn: 'serviceSparklines', args: ['RANGE', NAMES, 80] },
+  { fn: 'servicesRedMetric', args: ['RANGE', NAMES, { env: '', cluster }] },
+];
+const base = { limit: 50, offset: 0, sort: 'spanCount', dir: 'desc', withTotal: '1' };
+const rank = (o: Record<string, unknown> = {}): Call => ({ fn: 'servicesMetricRank', args: ['RANGE', { ...base, ...o }] });
+
+describe('/services istek pini — ilk açılış', () => {
+  it('istekler, sıra ve parametreler; URL\'e yazım yok', async () => {
+    m.red = { 'svc-b': { source: 'http', requests: 5, errorRate: 0, avgMs: 1, p99Ms: 2 } };
+    await mount();
+    expect(own(m.calls)).toEqual([
+      { fn: 'allServiceRuntimes', args: [] },
+      { fn: 'servicesMetadata', args: [] },
+      rank(),
+      { fn: 'clusters', args: ['NS', 'NS'] },
+      { fn: 'namespaces', args: ['NS', 'NS'] },
+      ...rowFetches(),
+      { fn: 'servicesRedMetricSpark', args: ['RANGE', ['svc-b'], ['http'], 80, { env: '', cluster: '' }] },
+    ]);
+    expect(window.location.search).toBe('');
+  });
+
+  it('URL\'den açılış: her süzgeç ilk isteğe ve denetimlere iner', async () => {
+    const el = await mount('/services?ownerTeam=team-a&sreTeam=sre-b&err=1&minSpans=5&minP99=100&cluster=c1&namespace=ns1&compare=prior&q=svc&tech=java');
+    expect(own(m.calls)).toEqual([
+      { fn: 'allServiceRuntimes', args: [] },
+      { fn: 'servicesMetadata', args: [] },
+      rank({
+        name: 'svc', ownerTeam: 'team-a', sreTeam: 'sre-b', tech: 'java', errorsOnly: '1', compare: 'prior',
+        minSpans: 5, minP99: 100, cluster: 'c1', namespace: 'ns1',
+      }),
+      { fn: 'clusters', args: ['NS', 'NS'] },
+      { fn: 'namespaces', args: ['NS', 'NS'] },
+      ...rowFetches('c1'),
+    ]);
+    expect(selectByFirst(el, 'All owner teams').value).toBe('team-a');
+    expect(selectByFirst(el, 'All SRE teams').value).toBe('sre-b');
+    expect(selectByFirst(el, 'All clusters').value).toBe('c1');
+    expect(selectByFirst(el, 'All namespaces').value).toBe('ns1');
+    expect((el.querySelector('input[aria-label="Minimum spans"]') as HTMLInputElement).value).toBe('5');
+    expect((el.querySelector('input[aria-label="Minimum P99 latency in milliseconds"]') as HTMLInputElement).value).toBe('100');
+    expect(isChecked(checkboxIn(el, 'Errors only'))).toBe(true);
+    expect(isChecked(checkboxIn(el, 'Compare with previous window'))).toBe(true);
+    expect((el.querySelector('input[placeholder="Filter services…"]') as HTMLInputElement).value).toBe('svc');
+  });
+
+  it('URL\'deki sayfa ilk isteğin offset\'i', async () => {
+    m.total = 120;
+    await mount('/services?page=3');
+    expect(pageFns(own(m.calls))).toEqual([rank({ offset: 150 })]);
+  });
+});
+
+describe('/services istek pini — süzgeç, sıralama, sayfa, kıyas', () => {
+  it('owner team: tek sayfa isteği + satır istekleri, URL replace', async () => {
+    const el = await mount();
+    const n = m.calls.length; const h = history.length;
+    await setValue(selectByFirst(el, 'All owner teams'), 'team-a');
+    expect(since(n)).toEqual([rank({ ownerTeam: 'team-a' }), ...rowFetches()]);
+    expect(window.location.search).toBe('?ownerTeam=team-a');
+    expect(history.length - h).toBe(0);
+  });
+
+  it('sıralama: metrik sütunu filo ucundan, ad sütunu /api/services; URL replace', async () => {
+    const el = await mount();
+    const h = history.length;
+    let n = m.calls.length;
+    await click(headerCell(el, 'P99'));
+    expect(since(n)).toEqual([rank({ sort: 'p99' }), ...rowFetches()]);
+    expect(window.location.search).toBe('?s_services=p99.desc');
+    n = m.calls.length;
+    await click(headerCell(el, 'Service'));
+    expect(since(n)).toEqual([
+      { fn: 'servicesPage', args: ['RANGE', { ...base, sort: 'name', dir: 'asc' }] }, ...rowFetches(),
+    ]);
+    expect(window.location.search).toBe('?s_services=name.asc');
+    expect(history.length - h).toBe(0);
+  });
+
+  it('sayfa: Next offset 50; sayfa>0 iken süzgeç tek istekle sayfa 0', async () => {
+    m.total = 120;
+    const el = await mount();
+    const h = history.length;
+    let n = m.calls.length;
+    await click(button(el, 'Next')!);
+    expect(since(n)).toEqual([rank({ offset: 50 }), ...rowFetches()]);
+    expect(window.location.search).toBe('?page=1');
+    n = m.calls.length;
+    await setValue(selectByFirst(el, 'All owner teams'), 'team-a');
+    expect(since(n)).toEqual([rank({ ownerTeam: 'team-a' }), ...rowFetches()]);
+    expect(window.location.search).toBe('?ownerTeam=team-a');
+    expect(history.length - h).toBe(0);
+  });
+
+  it('kıyas ve errors-only: her biri tek istek, URL replace, P99 Δ sütunu kıyasla gelir', async () => {
+    const el = await mount();
+    const h = history.length;
+    let n = m.calls.length;
+    await openMoreFilters(el);
+    expect(since(n)).toEqual([]);
+    expect([...el.querySelectorAll('table thead th')].map(headLabel)).not.toContain('P99 Δ');
+    await click(checkboxIn(el, 'Compare with previous window'));
+    expect(since(n)).toEqual([rank({ compare: 'prior' }), ...rowFetches()]);
+    expect(window.location.search).toBe('?compare=prior');
+    expect(isChecked(checkboxIn(el, 'Compare with previous window'))).toBe(true);
+    expect([...el.querySelectorAll('table thead th')].map(headLabel)).toContain('P99 Δ');
+    n = m.calls.length;
+    await click(checkboxIn(el, 'Errors only'));
+    expect(since(n)).toEqual([rank({ errorsOnly: '1', compare: 'prior' }), ...rowFetches()]);
+    expect(window.location.search).toBe('?compare=prior&err=1');
+    expect(history.length - h).toBe(0);
+  });
+
+  it('P99 Δ sıralaması kıyası kilitli-açık gösterir', async () => {
+    const el = await mount('/services?s_services=p99Delta.desc');
+    expect(pageFns(own(m.calls))).toEqual([
+      { fn: 'servicesPage', args: ['RANGE', { ...base, sort: 'p99Delta', compare: 'prior' }] },
+    ]);
+    await openMoreFilters(el);
+    const box = checkboxIn(el, 'Compare with previous window');
+    expect(isChecked(box)).toBe(true);
+    expect(isDisabled(box)).toBe(true);
+  });
+});
+
+describe('/services istek pini — Enter / Search / Reset', () => {
+  it('yazarken istek yok; Enter ve Search hemen tek istek; 350 ms yankısı ikinci istek atmaz', async () => {
+    const el = await mount();
+    const h = history.length;
+    const inp = el.querySelector('input[placeholder="Filter services…"]') as HTMLInputElement;
+    let n = m.calls.length;
+    await setValue(inp, 'svc');
+    expect(since(n)).toEqual([]);
+    await pressEnter(inp);
+    expect(since(n)).toEqual([rank({ name: 'svc' }), ...rowFetches()]);
+    expect(window.location.search).toBe('?q=svc');
+    await wait(400);
+    expect(since(n)).toEqual([rank({ name: 'svc' }), ...rowFetches()]);
+    n = m.calls.length;
+    await setValue(inp, 'svc-b');
+    await click(button(el, 'Search')!);
+    expect(since(n)).toEqual([rank({ name: 'svc-b' }), ...rowFetches()]);
+    await wait(400);
+    expect(since(n)).toEqual([rank({ name: 'svc-b' }), ...rowFetches()]);
+    // Sayı kutusunda Enter de aramayı uygular (taslak ad süzgeci).
+    await openMoreFilters(el);
+    const ms = el.querySelector('input[aria-label="Minimum spans"]') as HTMLInputElement;
+    n = m.calls.length;
+    await setValue(ms, '7');
+    expect(since(n)).toEqual([rank({ name: 'svc-b', minSpans: 7 }), ...rowFetches()]);
+    expect(window.location.search).toBe('?q=svc-b&minSpans=7');
+    n = m.calls.length;
+    await setValue(inp, 'svc-c');
+    await pressEnter(ms);
+    expect(since(n)).toEqual([rank({ name: 'svc-c', minSpans: 7 }), ...rowFetches()]);
+    await wait(400);
+    expect(since(n)).toEqual([rank({ name: 'svc-c', minSpans: 7 }), ...rowFetches()]);
+    expect(window.location.search).toBe('?q=svc-c&minSpans=7');
+    expect(history.length - h).toBe(0);
+  });
+
+  it('Reset: tek istek, cluster korunur, taslak temizlenir', async () => {
+    const el = await mount('/services?ownerTeam=team-a&err=1&minSpans=5&q=svc&cluster=c1&tech=java');
+    const n = m.calls.length; const h = history.length;
+    await click(button(el, 'Reset')!);
+    expect(since(n)).toEqual([rank({ cluster: 'c1' }), ...rowFetches('c1')]);
+    expect(window.location.search).toBe('?cluster=c1');
+    expect((el.querySelector('input[placeholder="Filter services…"]') as HTMLInputElement).value).toBe('');
+    await wait(400);
+    expect(since(n)).toEqual([rank({ cluster: 'c1' }), ...rowFetches('c1')]);
+    expect(history.length - h).toBe(0);
+  });
+});
+
+describe('/services satır pini — ön yükleme ve sabitleme', () => {
+  it('üzerine gelme: servis başına tek serviceBundle, satır seçilir', async () => {
+    const el = await mount();
+    const n = m.calls.length;
+    const rows = svcRows(el);
+    await hover(rows[0]); await hover(rows[0]); await wait();
+    expect(since(n)).toEqual([{ fn: 'serviceBundle', args: ['svc-a', 'RANGE'] }]);
+    await hover(rows[1]); await hover(rows[0]); await wait();
+    expect(since(n)).toEqual([
+      { fn: 'serviceBundle', args: ['svc-a', 'RANGE'] },
+      { fn: 'serviceBundle', args: ['svc-b', 'RANGE'] },
+    ]);
+    expect(svcRows(el).map(r => r.className)).toEqual(['row-selected', '', '']);
+  });
+
+  it('yıldız: satır başa gelir, kanonik anahtara yazılır, istek/gezinme/URL yok', async () => {
+    const el = await mount();
+    const n = m.calls.length; const h = history.length;
+    await click(svcRows(el)[2].querySelector('button[aria-label="svc-c servisini listenin başına sabitle"]') as HTMLElement);
+    expect(rowNames(el)).toEqual(['svc-c', 'svc-a', 'svc-b']);
+    expect(localStorage.getItem('coremetry.pinnedServices')).toBe('["svc-c"]');
+    await click(svcRows(el)[0].querySelector('button[aria-label="svc-c sabitlemesini kaldır"]') as HTMLElement);
+    expect(rowNames(el)).toEqual(['svc-a', 'svc-b', 'svc-c']);
+    expect(localStorage.getItem('coremetry.pinnedServices')).toBe('[]');
+    expect(since(n)).toEqual([]);
+    expect(window.location.pathname).toBe('/services');
+    expect(window.location.search).toBe('');
+    expect(history.length - h).toBe(0);
+  });
+});

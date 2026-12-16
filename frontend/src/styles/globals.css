@@ -1585,6 +1585,13 @@ button.btn-chip-label:hover { background: transparent; color: var(--accent2); }
   padding: 3px 8px; border: 1px dashed var(--border); border-radius: 10px; }
 .facet-grp .gl { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase;
   color: var(--text3); font-weight: 700; }
+/* /services süzgeçleri (services-ui FAZ 3, shadcn alanları). Asgari genişlik
+   sarmalayıcıda: select'teki `min-w-0` yardımcısı bu katmanı yener. Sayı kutusu
+   sarmalayıcısı `w-full` alanı kendi doğal genişliğine indirir (facetbar'da tam satır olmasın). */
+[data-slot="native-select-wrapper"]:has(> .svc-team-select) { min-width: 130px; }
+[data-slot="native-select-wrapper"]:has(> .svc-scope-select) { min-width: 160px; }
+.svc-num-field { display: inline-flex; }
+.svc-check { display: flex; align-items: center; gap: var(--sp-3); color: var(--text2); cursor: pointer; }
 /* v0.9.357 (mockup C) — the chip-level solo/all affordances moved into the
    FacetMultiSelect panel; their chip-side CSS was removed same-day so it
    never shipped as dead weight. */
@@ -2071,6 +2078,12 @@ td.num.mono, th.num.mono { font-family: inherit; font-size: inherit; }
 /* Kimlik metni bağlantı tonunda (--accent2; Problems'teki servis bağlantısıyla
    aynı). a.cell-link'ten ayrı: o, gerçek bağlantı hücresinde rengi hücreden alır. */
 .cell-link-tone { color: var(--accent2); }
+/* /services satırı (services-ui FAZ 3): ad hücresindeki yıldız, sağlık noktası ve
+   namespace rozeti aralıkları; sayı hücresinde değer + mini-grafik tek tık hedefi. */
+.svc-pin { margin-right: var(--sp-3); vertical-align: middle; }
+.svc-health-dot { margin-right: var(--sp-4); vertical-align: middle; }
+.svc-ns-badge { margin-left: var(--sp-4); }
+.svc-spark-cell { display: inline-flex; align-items: center; gap: var(--sp-4); justify-content: flex-end; cursor: pointer; }
 /* v0.10.939 (tablo standardı T4) — <DataTableCell> değersiz hücresinin soluk
    "—" glifi (KeyValue `.keyval__val--empty` ile aynı ton): boş hücre boşluk
    değil, "değer yok" okunur. */

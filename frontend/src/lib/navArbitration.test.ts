@@ -32,7 +32,8 @@ function stripComments(src: string): string {
 const NAV = stripComments(readFileSync(resolve(__dirname, 'useTableNav.ts'), 'utf8'));
 const KBD = stripComments(readFileSync(resolve(__dirname, 'keyboard.ts'), 'utf8'));
 const DT = stripComments(readFileSync(resolve(__dirname, '..', 'components', 'ui', 'DataTable', 'DataTable.tsx'), 'utf8'));
-const SERVICES = stripComments(readFileSync(resolve(__dirname, '..', 'pages', 'Services.tsx'), 'utf8'));
+// services-ui FAZ 3 — /services satırı kendi dosyasında.
+const SERVICES = stripComments(readFileSync(resolve(__dirname, '..', 'pages', 'services', 'ServiceRow.tsx'), 'utf8'));
 const LOGTABLE = stripComments(readFileSync(resolve(__dirname, '..', 'components', 'LogTable.tsx'), 'utf8'));
 
 interface B { id: string; scope?: string }

@@ -1,0 +1,194 @@
+// ServiceRow — /services tablosunun bir satırı ve hücre yardımcıları.
+import type { ReactNode } from 'react';
+import { Star } from 'lucide-react';
+import { TrendDelta } from '@/components/TrendDelta';
+import { Sparkline } from '@/components/Sparkline';
+import { formatRuntime, friendlyLanguageName } from '@/components/ServiceRuntimeBadge';
+import { IconButton } from '@/components/ui/IconButton';
+import { Badge } from '@/components/ui/Badge';
+import { HealthDot, healthFromServer } from '@/components/coremetry/HealthDot';
+import { rowSpark } from '@/lib/servicesMetricRed';
+import { fmtNum, fmtFixed, rowClickHandlers, tsLong, fmtAgoNs } from '@/lib/utils';
+import type { TableNav } from '@/lib/useTableNav';
+import type { Service, ServiceRedMetricRow, ServiceRedSparkRow, ServiceRuntime, SparklineBucket } from '@/lib/types';
+
+export type SparkAgg = 'rate' | 'error_rate' | 'avg' | 'p99';
+
+export function ServiceRow({
+  s, i, tableNav, pinned, togglePin, prefetchService, href, onOpen, rt, rm, spanSpark, metricSpark, namespace, showDelta, sparkClick,
+}: {
+  s: Service;
+  i: number;
+  tableNav: TableNav<Service>;
+  pinned: boolean;
+  togglePin: (name: string) => void;
+  prefetchService: (name: string) => void;
+  href: string;
+  onOpen: () => void;
+  rt: ServiceRuntime | undefined;
+  /** Örneklenmemiş RED (yoksa span değeri). */
+  rm: ServiceRedMetricRow | undefined;
+  spanSpark: SparklineBucket[];
+  metricSpark: ServiceRedSparkRow | undefined;
+  namespace: string;
+  showDelta: boolean;
+  sparkClick: (svc: string, agg: SparkAgg) => void;
+}) {
+  // Mini-grafik metrik eğrisinden (varsa), yoksa span kovalarından; hata serisi hem çizilir hem rengi belirler.
+  const sp = rowSpark(spanSpark, metricSpark);
+  const errSeries = sp.err;
+  const isSelected = tableNav.selected === i;
+  return (
+    <tr data-row-idx={i}
+        // Kendi <tr>'sini basan tablo: oto-kaydırma ve j/k arbitrajı bu kimliği arar.
+        data-table-id={tableNav.pageId}
+        className={isSelected ? 'row-selected' : undefined}
+        onMouseEnter={() => {
+          tableNav.setSelected(i);
+          prefetchService(s.name);
+        }}
+        {...rowClickHandlers(href, onOpen)}>
+      <td>
+        <IconButton
+          aria-label={pinned
+            ? `${s.name} sabitlemesini kaldır`
+            : `${s.name} servisini listenin başına sabitle`}
+          active={pinned}
+          variant="bare" size="xs" className="ib-star svc-pin"
+          onClick={e => { e.stopPropagation(); togglePin(s.name); }}
+          tooltip={pinned
+            ? 'Unpin — service falls back into the sorted list'
+            : 'Pin — float to top of the list'}
+          icon={<Star size={14} strokeWidth={1.75}
+            fill={pinned ? 'currentColor' : 'none'} />} />
+        {/* Sağlık noktası yalnız açık Problem'den; title sunucunun nedenini taşır. */}
+        <HealthDot level={healthFromServer(s.health)} data-tour="services-health-dot"
+          title={s.health ? healthTitle(s.health, s.healthReason, s.openProblems) : undefined}
+          className="svc-health-dot" />
+        <span className="cell-strong cell-link-tone" title={s.metricOnly ? METRIC_ONLY_TIP : undefined}>{s.name}</span>
+        {/* Yalnız dil; runtime sürümü ipucunda ve servis sayfasında. */}
+        {rt && (
+          <span className="cell-hint" title={formatRuntime(rt)}>
+            {friendlyLanguageName((rt.language || '').toLowerCase()) || rt.runtimeName || formatRuntime(rt)}
+          </span>
+        )}
+        {/* service_summary_5m'de namespace boyutu yok: çok namespace'li servisin metrikleri toplamdır. */}
+        {namespace && (s.namespaceCount ?? 0) > 1 && (
+          <Badge tone="neutral" className="svc-ns-badge"
+            title={`Bu servis ${s.namespaceCount} namespace'te çalışıyor; metrikler toplamdır (yalnız ${namespace} değil).`}>
+            {s.namespaceCount} ns · toplam
+          </Badge>
+        )}
+      </td>
+      <td className="num">
+        <SparkCell value={rm ? fmtNum(Math.round(rm.requests)) : fmtNum(s.spanCount)}
+                   title={sp.metric ? `Requests per step for ${s.name} (unsampled metric)` : `Spans/5m for ${s.name} (sampled spans)`}
+                   onClick={() => sparkClick(s.name, 'rate')} />
+      </td>
+      <td className="num">
+        <SparkCell value={<ErrRateValue pct={rm?.errorRate ?? s.errorRate} />}
+        spark={errSeries}
+        color={errSparkColor(errSeries)}
+        title={`Error rate (%) for ${s.name}`}
+        onClick={() => sparkClick(s.name, 'error_rate')} />
+      </td>
+      <td className="num">
+        <SparkCell value={`${fmtFixed(rm?.avgMs ?? s.avgDurationMs, 1)}ms`}
+                   title={`Avg latency (ms) for ${s.name}`}
+                   onClick={() => sparkClick(s.name, 'avg')} />
+      </td>
+      <td className="num">
+        <SparkCell value={`${fmtFixed(rm?.p99Ms ?? s.p99DurationMs, 1)}ms`}
+                   title={`P99 latency (ms) for ${s.name}`}
+                   onClick={() => sparkClick(s.name, 'p99')} />
+      </td>
+      {showDelta && (
+        <td className="num">
+          <TrendDelta cur={s.p99DurationMs} prior={s.priorP99Ms} kind="lowerBetter" />
+        </td>
+      )}
+      <td className="num">
+        <ApdexBadge value={s.metricOnly ? NaN : s.apdex} />
+      </td>
+      {/* firstSeen yoksa "unknown": MV yalnız ileri dolduğundan doğumu görülmemiş servis var, tarih uydurulmaz. */}
+      <td className="num">
+        {s.lastSeen
+          ? <span className="mono" title={`Last seen: ${tsLong(s.lastSeen)}\nFirst seen: ${
+              s.firstSeen ? tsLong(s.firstSeen) : 'unknown (this service was already running before we started recording)'}`}>
+              {fmtAgoNs(s.lastSeen)}
+            </span>
+          : <span className="mono cell-faint"
+              title="No lifecycle record yet — the service_seen MV fills in from a service's first span onward">—</span>}
+      </td>
+    </tr>
+  );
+}
+
+// Değer + mini-grafik tek tık hedefi (grafiği açar); stopPropagation satırın servis
+// gezinmesini engeller. Tık Sparkline'ın kendisinde: SVG imleci kendi taşır.
+function SparkCell({
+  value, spark, color, title, onClick, mode, threshold,
+}: {
+  value: ReactNode;
+  spark?: (number | null)[]; // null = veri yok (Sparkline sözleşmesi)
+  color?: string;
+  title: string;
+  onClick: () => void;
+  mode?: 'area' | 'bars' | 'count';
+  threshold?: number;
+}) {
+  return (
+    <span className="svc-spark-cell"
+      onClick={(e) => { e.stopPropagation(); onClick(); }}>
+      <span title={spark ? undefined : `${title} — click to chart in Explore`}>{value}</span>
+      {spark && (
+        <Sparkline
+          values={spark}
+          color={color ?? SPARK_NEUTRAL}
+          title={`${title} — click to chart in Explore`}
+          onClick={onClick}
+          mode={mode}
+          threshold={threshold}
+        />
+      )}
+    </span>
+  );
+}
+
+// Mini-grafiğin tek nötr çizgisi: renk sütun kategorisini değil yalnız sapmayı kodlar.
+const SPARK_NEUTRAL = 'var(--text3)';
+
+// Hata serisi yalnız pencerede >0 kova varsa --err; düz sıfır / boş seri nötr.
+function errSparkColor(series: (number | null)[]): string {
+  return series.some(v => v != null && v > 0) ? 'var(--err)' : SPARK_NEUTRAL;
+}
+
+// Err%: 0 nötr; >0 warn, >5 err — renk yalnız metinde, dolgu yok; sayı her durumda yazılı.
+function ErrRateValue({ pct }: { pct: number }) {
+  if (!(pct > 0)) return <span className="cell-faint">{fmtFixed(pct, 2)}%</span>;
+  return <span className={pct > 5 ? 'cell-err' : 'cell-warn'}>{fmtFixed(pct, 2)}%</span>;
+}
+
+// Metrik-yalnız satırın ad ipucu (görünür rozet yok).
+const METRIC_ONLY_TIP = 'No traces in this window — this service is seen only in VictoriaMetrics RED (upstream tail sampling dropped its traces, or it is not traced). Values are unsampled metric; span columns (Apdex, lifecycle) are empty.';
+
+// Apdex: yalnız zayıf skor renk alır (≥0.85 nötr, ≥0.70 warn, altı err); bant adı title'da.
+function ApdexBadge({ value }: { value: number }) {
+  if (value == null || isNaN(value)) return <span className="cell-faint">—</span>;
+  const band = value >= 0.94 ? 'Excellent'
+             : value >= 0.85 ? 'Good'
+             : value >= 0.70 ? 'Fair'
+             : 'Poor';
+  const title = `Apdex ${fmtFixed(value, 2)} — ${band}`;
+  if (value >= 0.85) {
+    return <span className="cell-muted" title={title}>{fmtFixed(value, 2)}</span>;
+  }
+  return <span className={value >= 0.70 ? 'cell-warn' : 'cell-err'} title={title}>{fmtFixed(value, 2)}</span>;
+}
+
+// Sağlık noktasının ipucu sunucunun nedenini taşır (rozet tartışılabilir kalsın).
+function healthTitle(health: string, reason?: string, openProblems?: number): string {
+  return reason
+    ? `${health.toUpperCase()} · ${reason}${openProblems ? ` · ${openProblems} open problem${openProblems === 1 ? '' : 's'}` : ''}`
+    : `${health.toUpperCase()} · healthy${openProblems ? ` · ${openProblems} open` : ''}`;
+}

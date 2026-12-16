@@ -5,9 +5,10 @@
 //   · Search SON filtrenin hemen arkasında, md boy (size="sm" yok — üç barda
 //     tek Search boyu); Services'te yanında "Enter ↵" ipucu (`EnterHint`),
 //     Traces'te v0.10.2202'den beri ipucu yok;
-//   · Services: Search Δ prior'dan SONRA, Reset'ten ÖNCE; Reset sağda
-//     (`pc-push`); Search sarmalı `data-pc-pin` (telefonda panele inmez —
-//     mekanizma pageControlsCollapse.test'te mount ile çivili);
+//   · Services: Search son birincil süzgeçten (teknoloji) SONRA, Reset'ten
+//     ÖNCE; Reset sağda (`pc-push`); Search sarmalı `data-pc-pin` (telefonda
+//     panele inmez — mekanizma pageControlsCollapse.test'te mount ile çivili);
+//     ikincil süzgeçler (Min spans … kıyas) services-ui FAZ 2'den beri MoreFilters'ta;
 //   · Traces: trace-id kutusunda "Go" düğmesi YOK (Enter + ✕ kaldı); filtre
 //     barında Search Root'tan sonra, boşluk + görünüm anahtarından önce;
 //   · Logs: v0.10.1498'de Discover taslağıyla değişti (aşağıdaki blok).
@@ -44,15 +45,21 @@ function at(seg: string, needle: string): number {
 }
 
 describe('v0.10.1332 — Services filtre barı', () => {
-  const seg = bar(stripComments(read('pages/Services.tsx')));
+  const src = stripComments(read('pages/services/ServicesFilters.tsx')); // services-ui FAZ 3
+  const seg = bar(src);
+  const more = src.slice(at(src, '<MoreFilters'), at(src, '</MoreFilters>'));
 
-  it('sıra: picker → Min spans → Min P99 → selectler → Errors only → Δ prior → Search → Reset', () => {
+  it('sıra: picker → takımlar → teknoloji → Search → Reset; MoreFilters: Min spans → Min P99 → cluster → namespace → Errors only → kıyas', () => {
     const order = [
-      'placeholder="Filter services…"', 'placeholder="Min spans"', 'placeholder="Min P99 (ms)"',
-      'All owner teams', 'All SRE teams', 'All clusters', 'All namespaces',
-      'Errors only', 'Δ prior', '>Search</Button>', '>Reset</Button>',
+      'placeholder="Filter services…"', 'All owner teams', 'All SRE teams', "tn('services.f.tech')",
+      '>Search</Button>', '>Reset</Button>',
     ].map(n => at(seg, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
+    const order2 = [
+      'placeholder="Min spans"', 'placeholder="Min P99 (ms)"', 'All clusters', 'All namespaces',
+      'Errors only', "tn('services.f.compare')",
+    ].map(n => at(more, n));
+    expect(order2).toEqual([...order2].sort((x, y) => x - y));
   });
 
   // v0.10.2217 (operatör) — Services'te "Enter ↵" ipucu kalktı; Enter yine arar.
@@ -68,7 +75,7 @@ describe('v0.10.1332 — Services filtre barı', () => {
   });
 
   it('Enter iki sayı kutusunda da apply — ipucu dürüst', () => {
-    expect((seg.match(/onKeyDown=\{e => \{ if \(e\.key === 'Enter'\) apply\(\); \}\}/g) ?? []).length).toBe(2);
+    expect((more.match(/onKeyDown=\{e => \{ if \(e\.key === 'Enter'\) apply\(\); \}\}/g) ?? []).length).toBe(2);
     expect(seg).toMatch(/onEnter=\{apply\}/);
   });
 });

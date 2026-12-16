@@ -195,12 +195,16 @@ describe('sticky bar #content ağacında', () => {
     // (pages/logs/LogsQueryBar.tsx); kabuğu çağıran Logs.tsx basar. Muafiyet
     // boşluk bırakmıyor: aşağıdaki assert Logs.tsx'in çubuğu <PageShell>
     // İÇİNDE çizdiğini ayrıca çiviliyor.
-    const HOSTED_BY_PAGE: Record<string, string> = { 'pages/logs/LogsQueryBar.tsx': 'pages/Logs.tsx' };
-    for (const [child, page] of Object.entries(HOSTED_BY_PAGE)) {
+    // services-ui FAZ 3 — /services süzgeç satırı pages/services/ServicesFilters.tsx'te; kabuğu Services.tsx basar.
+    const HOSTED_BY_PAGE: Record<string, [page: string, tag: string]> = {
+      'pages/logs/LogsQueryBar.tsx': ['pages/Logs.tsx', '<LogsQueryBar'],
+      'pages/services/ServicesFilters.tsx': ['pages/Services.tsx', '<ServicesFilters'],
+    };
+    for (const [child, [page, tag]] of Object.entries(HOSTED_BY_PAGE)) {
       const host = readFileSync(join(SRCDIR, page), 'utf8');
       const shell = host.indexOf('<PageShell>');
       expect(shell, `${page} kabuk basmıyor`).toBeGreaterThanOrEqual(0);
-      expect(host.indexOf('<LogsQueryBar'), `${child} ${page} kabuğunun İÇİNDE değil`).toBeGreaterThan(shell);
+      expect(host.indexOf(tag), `${child} ${page} kabuğunun İÇİNDE değil`).toBeGreaterThan(shell);
     }
     const bad = users
       .filter(f => !SHELL_FROM_PARENT.test(f.p))

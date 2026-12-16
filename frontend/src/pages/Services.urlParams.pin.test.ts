@@ -4,7 +4,9 @@ import { resolve } from 'node:path';
 
 // v0.10.1229 — Services filtreleri URL'den türetilir; yerel kopya / yazıcı
 // efekti geri gelmesin (tek-yön sınıfı).
-const src = readFileSync(resolve(__dirname, 'Services.tsx'), 'utf8');
+// services-ui FAZ 3 — durum hook'ta; useState kopyası sayfanın hiçbir dosyasında yok.
+const src = ['Services.tsx', 'services/useServicesPage.ts', 'services/ServicesFilters.tsx', 'services/ServiceRow.tsx']
+  .map(f => readFileSync(resolve(__dirname, f), 'utf8')).join('\n');
 
 describe('Services URL state', () => {
   it('useUrlParams(SERVICES_URL_SPEC) kullanır', () => {
