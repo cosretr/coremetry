@@ -3,7 +3,8 @@
 //
 // Ortam: SHOT_PW_CORE (playwright-core dizini), SHOT_BASE (http://localhost:8088),
 // SHOT_PATH (/services?range=1h), SHOT_NAME, SHOT_JAR (curl çerez kavanozu),
-// SHOT_OUT (e2e/shots), SHOT_THEMES ("redhat dark"), SHOT_ALLOW_CONSOLE ("1" → gevşek).
+// SHOT_OUT (e2e/shots), SHOT_THEMES ("redhat dark"), SHOT_ALLOW_CONSOLE ("1" → gevşek),
+// SHOT_WIDTH (görüntü alanı genişliği px, varsayılan 1440).
 // Tema: frontend/index.html açılış betiği localStorage 'coremetry-theme' okuyup
 // <html data-theme> yazar; burada sayfa yüklenmeden önce aynı anahtar yazılır.
 // Fark: önceki PNG ile tarayıcı canvas'ında piksel karşılaştırması (ek bağımlılık yok).
@@ -23,6 +24,11 @@ const target = base + env.SHOT_PATH;
 const out = env.SHOT_OUT;
 const name = env.SHOT_NAME;
 const themes = (env.SHOT_THEMES || 'redhat dark').split(/\s+/).filter(Boolean);
+const width = Number(env.SHOT_WIDTH || 1440);
+if (!Number.isInteger(width) || width < 320 || width > 3840) {
+  console.error(`SHOT_WIDTH 320–3840 arası tam sayı olmalı: ${env.SHOT_WIDTH}`);
+  process.exit(2);
+}
 fs.mkdirSync(out, { recursive: true });
 
 function readJar(file) {
@@ -75,7 +81,7 @@ let exit = 0;
 try {
   for (const theme of themes) {
     const t0 = Date.now();
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
     await ctx.addCookies(readJar(env.SHOT_JAR));
     await ctx.addInitScript((t) => { try { localStorage.setItem('coremetry-theme', t); } catch { /* yok */ } }, theme);
     const page = await ctx.newPage();
@@ -108,7 +114,7 @@ try {
       return m;
     });
     if (extra > 0) {
-      await page.setViewportSize({ width: 1440, height: Math.min(900 + extra, 8000) });
+      await page.setViewportSize({ width, height: Math.min(900 + extra, 8000) });
       await page.waitForTimeout(600);
     }
     const png = path.join(out, `${name}-${theme}.png`);

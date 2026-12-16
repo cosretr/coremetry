@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="tr" data-theme="redhat">
+<head>
+<meta charset="utf-8">
+<title>Liste şablonu — Servisler · Trace'ler · Problemler (tıklanabilir mockup)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Statik mockup; ürün kodu değildir. Belirteç DEĞERLERİ frontend/src/styles/globals.css'in
+   :root / [data-theme="dark"] ve [data-theme="redhat"] bloklarından aynen kopyalandı.
+   Yazı tipi: dış yükleme yok — ürünün Inter / JetBrains Mono'su yerine sistem yedek yığını.
+   En küçük yazı 12px (--fs-sm). Genişlik seçici çerçeveyi daraltır; yerleşim @container ile değişir. */
+:root{
+  --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sp-2:4px;--sp-3:6px;--sp-4:8px;--sp-5:10px;--sp-6:12px;--sp-7:16px;--sp-8:24px;
+  --fs-sm:12px;--fs-md:13px;--fs-lg:14px;--fs-xl:18px;
+  --row-h:36px;--hit-min:24px;
+}
+[data-theme="dark"]{
+  --bg0:#09090b;--bg1:#18181b;--bg2:#212125;--bg3:#27272a;--field-bg:var(--bg2);
+  --border:#3f3f46;--divider:#2c2c31;--border-strong:#71717a;--border-control:#52525b;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --brand:#E30613;--accent:#2d73d8;--accent2:#6ba6fb;--accent-hover:#1d65c9;--focus:#6ba6fb;--on-accent:#ffffff;
+  --accent-bg:#253040;--accent-border:#294d82;--accent-soft:color-mix(in srgb, #2d73d8 16%, transparent);
+  --ok:#4db96b;--err:#fe7f73;--warn:#f3b94c;--warn-solid:#f3b94c;--info:#6ba6fb;
+  --ok-bg:#293933;--warn-bg:#3d392f;--err-bg:#3e3234;--info-bg:#253040;--err-solid:#cc4740;
+  --purple:#a371f7;--teal:#39c5cf;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.25);--shadow-md:0 6px 20px rgba(0,0,0,.45);--shadow-pop:0 8px 24px rgba(0,0,0,.45);
+  --radius-xs:4px;--radius-sm:6px;--radius:8px;--radius-lg:12px;
+  color-scheme:dark;
+}
+[data-theme="redhat"]{
+  --bg0:#f4f4f5;--bg1:#ffffff;--bg2:#fafafa;--bg3:#ececee;--field-bg:var(--bg1);
+  --border:#e4e4e7;--divider:#ebebed;--border-strong:#71717a;--border-control:#a1a1aa;
+  --text:#09090b;--text2:#52525b;--text3:#63636b;--text-faint:#8b8b93;
+  --brand:#ee0000;--accent:#0066cc;--accent2:#0066cc;--accent-hover:#004080;--focus:#0066cc;--on-accent:#ffffff;
+  --accent-bg:#e7f1fa;--accent-border:#bee1f4;--accent-soft:rgba(0,102,204,.08);
+  --ok:#317928;--err:#c9190b;--warn:#795600;--warn-solid:#b08307;--info:#0066cc;
+  --ok-bg:#eef4ed;--warn-bg:#fdf5e0;--err-bg:#fbefee;--info-bg:#e7f1fa;--err-solid:#c9190b;
+  --purple:#8476d1;--teal:#009596;
+  --shadow-sm:0 1px 2px rgba(21,21,21,.08);--shadow-md:0 4px 16px rgba(21,21,21,.10);--shadow-pop:0 8px 24px rgba(21,21,21,.16);
+  --radius-xs:3px;--radius-sm:4px;--radius:6px;--radius-lg:8px;
+  color-scheme:light;
+}
+/* redhat: koyu kenar çubuğu — yüzey belirteçleri yalnız #sidebar içinde yeniden eşlenir (globals.css emsali) */
+[data-theme="redhat"] #sidebar{
+  --bg1:#18181b;--bg2:#212125;--bg3:#27272a;--border:#3f3f46;--divider:#2c2c31;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--accent2:#73bcf7;--accent-bg:#253040;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg0);color:var(--text);font-family:var(--font-sans);font-size:var(--fs-sm);line-height:1.45}
+a{color:var(--accent2);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--radius-xs)}
+.mono{font-family:var(--font-mono)}
+.t2{color:var(--text2)}.t3{color:var(--text3)}
+.err{color:var(--err)}.warn{color:var(--warn)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sp{flex:1}
+svg.ic{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+
+/* ── mockup araçları: ürün çerçevesinin DIŞINDA, mor kesikli çerçeveyle ayrılır ── */
+.aid{border:2px dashed var(--purple);background:var(--bg1)}
+.aid-l{font-size:var(--fs-sm);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--purple)}
+#aidbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:6px 12px;border-width:0 0 2px}
+#aidbar .grp{display:inline-flex;align-items:center;gap:6px;color:var(--text2)}
+.aseg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden}
+.aseg button{all:unset;padding:3px 9px;cursor:pointer;color:var(--text2);border-left:1px solid var(--border-control)}
+.aseg button:first-child{border-left:0}
+.aseg button[aria-pressed="true"]{background:var(--bg3);color:var(--text);font-weight:700;box-shadow:inset 0 -2px 0 var(--purple)}
+.aseg button:focus-visible,.alink:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.alink{all:unset;cursor:pointer;color:var(--purple);font-weight:600}
+
+/* ── çerçeve: genişlik seçici bunu daraltır; yerleşim çerçevenin genişliğine bakar ── */
+#stage{overflow-x:auto}
+#frame{container:frame / inline-size;position:relative;margin:0 auto;background:var(--bg0)}
+#frame.fx{box-shadow:0 0 0 1px var(--border)}
+
+/* ── kabuk ── */
+#app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+#sidebar{background:var(--bg1);border-right:1px solid var(--border);color:var(--text2);font-size:var(--fs-md)}
+.sb-logo{display:flex;align-items:center;gap:8px;height:52px;padding:0 14px;border-bottom:1px solid var(--border);color:var(--text);font-weight:700;font-size:var(--fs-xl)}
+.sb-g{font-size:var(--fs-sm);font-weight:600;letter-spacing:.06em;color:var(--text3);padding:14px 16px 4px}
+.sb-i{display:flex;align-items:center;gap:8px;padding:7px 16px 7px 20px;border-left:3px solid transparent;color:var(--text2)}
+a.sb-i:hover{text-decoration:none;color:var(--text);background:var(--bg2)}
+.sb-i.on{color:var(--accent2);background:var(--bg2);border-left-color:var(--accent2)}
+.sb-c{margin-left:auto;background:var(--err-solid);color:var(--on-accent);border-radius:999px;padding:0 6px;font-size:var(--fs-sm);font-weight:600}
+.main{min-width:0;display:flex;flex-direction:column}
+#topbar{height:52px;background:var(--bg1);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:0 16px;min-width:0}
+#tb-title{font-size:var(--fs-xl);font-weight:650;white-space:nowrap;margin-right:8px}
+.tb-search{display:flex;align-items:center;gap:8px;flex:1 1 220px;max-width:480px;min-width:0;height:32px;border:1px solid var(--border-control);background:var(--field-bg);border-radius:var(--radius-sm);padding:0 10px;color:var(--text3);font-size:var(--fs-md);white-space:nowrap;overflow:hidden}
+.tb-search span:first-of-type{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.ib{all:unset;display:inline-grid;place-items:center;min-width:30px;height:30px;border:1px solid var(--border-control);border-radius:var(--radius-sm);color:var(--text2);background:var(--field-bg);cursor:pointer;font-size:var(--fs-md);padding:0 6px;box-sizing:border-box}
+.ib:hover{border-color:var(--border-strong);color:var(--text)}
+.ib:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#content{padding:12px 16px 40px;min-width:0}
+#view{min-width:0}
+
+/* ── alanlar ve düğmeler (globals.css: alan 13px, 5px 10px; düğme dolgusu --accent; ikincil tonlu) ── */
+.fld{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--field-bg);color:var(--text);font-family:inherit;font-size:var(--fs-md);white-space:nowrap;min-width:0;max-width:100%}
+select.fld{padding:0 6px 0 9px;cursor:pointer}
+input.fld{width:96px}
+input.fld::placeholder,.fld input::placeholder{color:var(--text3)}
+button.fld{cursor:pointer}
+.fld:hover{border-color:var(--border-strong)}
+.fld:focus-within,.fld:focus{outline:none;border-color:var(--focus)}
+.fld .car{color:var(--text3);margin-left:2px}
+.fld .lbl{color:var(--text3)}
+.fld input{all:unset;flex:1;min-width:0;font-size:var(--fs-md);color:var(--text)}
+.fld .ic{color:var(--text3)}
+.kbd{display:inline-block;border:1px solid var(--border);border-radius:var(--radius-xs);padding:0 5px;color:var(--text3);font-size:var(--fs-sm);line-height:16px;font-family:var(--font-mono)}
+.chk{display:inline-flex;align-items:center;gap:6px;height:30px;color:var(--text2);white-space:nowrap;cursor:pointer}
+.chk input{accent-color:var(--accent);margin:0}
+.b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 12px;border:1px solid transparent;border-radius:var(--radius-sm);font-size:var(--fs-md);cursor:pointer;white-space:nowrap}
+.b:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.b.pri{background:var(--accent);color:var(--on-accent)}
+.b.pri:hover{background:var(--accent-hover)}
+.b.sec{background:var(--accent-bg);color:var(--accent2);border-color:var(--accent-border)}
+.b.sec:hover{border-color:var(--accent2)}
+.b.sec[aria-pressed="true"]{border-color:var(--accent2);font-weight:600}
+.b.gh{color:var(--text2)}
+.b.gh:hover{background:var(--bg2);color:var(--text)}
+.b.dng{color:var(--err)}
+.b.sm{height:26px;padding:0 10px}
+.b[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
+.seg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden;background:var(--field-bg);flex:none}
+.seg button{all:unset;display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;color:var(--text2);cursor:pointer;border-left:1px solid var(--border-control);font-size:var(--fs-md);white-space:nowrap}
+.seg.sm button{height:24px}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--accent-bg);color:var(--accent2);font-weight:600}
+.seg button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.seg .n{color:var(--text3);font-weight:400}
+
+/* ── 1–2 · filtre satırı (PageControls `.controls`: gap 8, altta çizgi) ── */
+.fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 0 10px;border-bottom:1px solid var(--border);margin-bottom:12px}
+.fb-l{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+.f-front{display:contents}
+.fb-r{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
+.pc-more{display:none}
+.mf-trig{all:unset;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 4px;color:var(--text2);cursor:pointer;white-space:nowrap;border-radius:var(--radius-sm)}
+.mf-trig:hover{color:var(--text)}
+.mf-trig:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.mf-trig .chev{display:inline-block;transition:transform .15s}
+.mf-trig[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.mf-trig .cnt{color:var(--accent2)}
+.f-more{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:4px 0 0}
+.mfg{display:inline-flex;align-items:center;gap:6px;color:var(--text3);white-space:nowrap}
+.fq{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 100%;min-height:32px;padding:3px 8px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--field-bg)}
+.fq input{all:unset;flex:1 1 200px;min-width:120px;font-family:var(--font-mono);font-size:var(--fs-md);color:var(--text)}
+.fq input::placeholder{color:var(--text3)}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--accent-bg);color:var(--text);border:1px solid var(--accent-border);border-radius:999px;padding:1px 3px 1px 10px;white-space:nowrap;font-family:var(--font-mono)}
+.chip .x{all:unset;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;color:var(--text2);cursor:pointer}
+.chip .x:hover{background:var(--bg3);color:var(--text)}
+.quick{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.qc{all:unset;cursor:pointer;font-family:var(--font-mono);color:var(--text2);border:1px dashed var(--border-control);border-radius:999px;padding:1px 9px;white-space:nowrap}
+.qc:hover{color:var(--text);border-color:var(--border-strong)}
+.envhint{color:var(--text3);border:1px solid var(--border);border-radius:var(--radius-xs);padding:0 6px;white-space:nowrap}
+.aid-slot{display:none}
+
+/* sayfa sekmeleri (Inbox: Problemler | Sinyaller) — şablonun üstünde */
+.ptabs{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.ptabs a{padding:7px 12px;color:var(--text2);font-size:var(--fs-md);border-bottom:2px solid transparent;margin-bottom:-1px}
+.ptabs a:hover{text-decoration:none;color:var(--text)}
+.ptabs a[aria-selected="true"]{color:var(--text);border-bottom-color:var(--accent2);font-weight:600}
+.ptabs .ib{min-width:24px;height:24px;border:0;background:transparent;color:var(--text3);margin-left:4px}
+
+/* hacim grafiği kartı (Traces) */
+.ccard{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:8px 12px 6px;margin-bottom:12px}
+.ch-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.ch-h .stats{display:flex;gap:14px;color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ch-h .stats b{color:var(--text);font-weight:600}
+.ch-h .stats b.err{color:var(--err)}
+.cbody svg{display:block;width:100%;height:84px;margin-top:6px}
+.cbody .bar{fill:var(--accent)}
+.cbody .ebar{fill:var(--err)}
+.cax{display:flex;justify-content:space-between;color:var(--text3);font-variant-numeric:tabular-nums;padding-top:2px}
+.ccard.coll .cbody{display:none}
+
+/* ── 3–4 · tablo kartı: tablo üstü şerit + tablo + sayfalayıcı ── */
+.tcard{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);min-width:0}
+.ttop{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 10px 7px 12px;border-bottom:1px solid var(--divider);min-height:42px}
+.tt-l{display:flex;align-items:center;gap:6px;color:var(--text2);white-space:nowrap;min-width:0}
+.tt-l b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.tt-r{display:flex;align-items:center;gap:8px;margin-left:auto}
+.ttop.bulk{background:var(--accent-bg)}
+.info{all:unset;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--text3);cursor:pointer}
+.info:hover{color:var(--text);background:var(--bg3)}
+.info:focus-visible{outline:2px solid var(--focus)}
+.vopts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--divider);background:var(--bg2);color:var(--text3)}
+.vopts .fld{height:26px}
+.tscroll{overflow-x:auto}
+table.dt{width:100%;border-collapse:collapse;table-layout:fixed}
+.dt th,.dt td{height:var(--row-h);padding:0 10px;border-bottom:1px solid var(--divider);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dt tbody tr:last-child td{border-bottom:0}
+.dt thead th{font-weight:500;color:var(--text3);background:var(--bg1)}
+.dt th.num,.dt td.num{text-align:right;font-variant-numeric:tabular-nums}
+.dt th .arr{margin-left:3px;color:var(--text)}
+.dt th .fn{display:inline-block;margin-left:4px;opacity:0;color:var(--text3);vertical-align:-2px}
+.dt th:hover .fn{opacity:1}
+.dt td.c{padding:0}
+.dt a.rl{display:flex;align-items:center;gap:8px;height:var(--row-h);padding:0 10px;color:inherit;min-width:0;text-decoration:none}
+.dt td.num a.rl{justify-content:flex-end}
+.dt tbody tr.lk:hover>td{background:var(--bg2)}
+.dt tbody tr.sel>td{background:var(--accent-bg)}
+.dt tr.agg>td{background:var(--bg2);font-weight:600;color:var(--text)}
+.dt tr.agg>td .t3{font-weight:400}
+.dt td.act,.dt th.act{padding:0;text-align:center}
+.dt td.cb,.dt th.cb{padding:0 0 0 12px}
+.dt td.cb input,.dt th.cb input{accent-color:var(--accent);margin:0;vertical-align:middle}
+.rowm{all:unset;display:inline-grid;place-items:center;width:28px;height:26px;border-radius:var(--radius-sm);color:var(--text3);opacity:.6;cursor:pointer;font-size:var(--fs-lg);letter-spacing:1px}
+.dt tr:hover .rowm,.rowm:focus-visible,.rowm[aria-expanded="true"]{opacity:1;color:var(--text)}
+.rowm:hover{background:var(--bg3)}
+.rowm:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mid{display:flex;min-width:0;white-space:pre}
+.mid .h{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mid .t{flex:none}
+.v{flex:none}
+.hd{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--text3);flex:none}
+.hd.bad{background:var(--err);border-color:var(--err)}
+.pin{color:var(--text2);flex:none;margin-right:-4px} /* sabitleme sapma değil: renksiz (T9) */
+.nerr{display:none}
+.spark{flex:0 1 64px;width:64px;height:16px;min-width:0}
+.spark polyline{fill:none;stroke:var(--text3);stroke-width:1.2;vector-effect:non-scaling-stroke}
+.spark.dv polyline{stroke:var(--err)}
+.spark polygon{stroke:none;fill:none}
+.spark.dv polygon{fill:var(--err);opacity:.12}
+.snm{display:flex;min-width:0;color:var(--accent2);font-weight:600} /* servis adı: bağlantı tonu (onaylı Services tasarımı 2026-12-16) */
+.hint{flex:none;color:var(--text3);font-size:var(--fs-sm);font-weight:400;margin-left:-2px}
+.dbar{flex:none;width:28px;height:6px;border-radius:3px;background:var(--bg3);overflow:hidden;display:inline-block}
+.dbar i{display:block;height:100%;background:var(--text3)}
+.dbar.dv i{background:var(--err)}
+.st{white-space:nowrap}
+.st.err{color:var(--err);font-weight:600}
+.pr{font-weight:700}
+.pr.p1{color:var(--err)}.pr.p2{color:var(--warn)}.pr.p3{color:var(--text2)}
+.ib-sub{display:flex;flex:0 0 auto;min-width:0;max-width:45%;font-family:var(--font-mono)}
+.ib-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ib-d{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text3)}
+.tag{flex:none;color:var(--text3);border:1px solid var(--border);border-radius:var(--radius-xs);padding:0 5px;line-height:16px}
+.pager{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--divider);color:var(--text2)}
+.pager input.fld{width:48px;height:26px;text-align:center}
+.empty{padding:28px 16px;color:var(--text2);text-align:center}
+
+/* ── açılır menüler: tek yüzen kap, çerçevenin içinde ── */
+.pop{position:absolute;z-index:55;min-width:200px;max-width:340px;background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-pop);padding:4px;display:flex;flex-direction:column;color:var(--text)}
+.pop .hd2{padding:6px 10px 2px;color:var(--text3);font-weight:600}
+.pop .mi{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:var(--radius-xs);cursor:pointer;color:var(--text);font-size:var(--fs-md);white-space:nowrap}
+.pop .mi:hover{background:var(--bg3)}
+.pop .mi:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.pop .mi.dis{color:var(--text3);cursor:default}
+.pop .mi.dis:hover{background:transparent}
+.pop .mi input{accent-color:var(--accent);margin:0}
+.pop .mi .note{margin-left:auto;padding-left:12px;color:var(--text3);font-size:var(--fs-sm)}
+.pop .mi.dng{color:var(--err)}
+.pop .sepl{height:1px;background:var(--divider);margin:4px 0}
+.pop p{margin:4px 10px 6px;color:var(--text2);white-space:normal;max-width:320px}
+.pop p b{color:var(--text);font-weight:600}
+.pop .blk{display:flex;flex-direction:column}
+
+/* gezinme bildirimi (mockup: bağlantılar hedefini söyler, sayfa açmaz) */
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9000;background:var(--text);color:var(--bg1);padding:8px 14px;border-radius:var(--radius);font-size:var(--fs-md);box-shadow:var(--shadow-pop);max-width:min(90vw,560px)}
+
+/* şablon bölgeleri (mockup aracı) */
+.zones .zone{outline:2px dashed var(--purple);outline-offset:3px;position:relative}
+.zones .zone::after{content:attr(data-zl);position:absolute;left:2px;top:-17px;background:var(--bg0);color:var(--purple);font-size:var(--fs-sm);font-weight:700;line-height:14px;padding:0 4px;pointer-events:none;white-space:nowrap;z-index:3}
+.zones .ttop .zone::after{background:var(--bg1)}
+.zones .tt-r.zone::after,.zones .fb-r.zone::after{left:auto;right:2px}
+.zones th.zone{overflow:visible;outline-offset:-3px}
+.zones th.zone::after{top:2px;left:auto;right:30px;background:var(--bg1)}
+.zones .fbar{padding-top:16px}
+.zones .ttop{padding-top:18px}
+.zones .aid-slot{display:inline-flex;align-items:center;height:30px;padding:0 10px;border:2px dashed var(--purple);border-radius:var(--radius-sm);color:var(--purple);font-weight:700;white-space:nowrap}
+
+/* yardımcılar: yalnız orta / yalnız dar */
+.only-m,.only-n{display:none !important}
+
+/* ── ORTA genişlik (≈1280; çerçeve ≤1300px): sığmayan ön süzgeç Diğer filtreler'e, sığmayan kolon gizlenir ── */
+@container frame (max-width:1300px){
+  .fold-m{display:none !important}
+  .only-m{display:flex !important}
+  .dt .hm{display:none !important}
+  .dt th.hm.force,.dt td.hm.force{display:table-cell !important}
+  .f-search{width:var(--fs-m,220px) !important}
+  .tb-search{max-width:300px}
+  .spark{width:48px;flex-basis:48px}
+}
+/* ── DAR (≤640px; PageControls'ün telefon katmanı) ── */
+@container frame (max-width:640px){
+  #app{grid-template-columns:minmax(0,1fr)}
+  #sidebar{display:none}
+  #topbar{padding:0 10px;gap:6px}
+  #tb-title{font-size:var(--fs-lg);margin-right:auto}
+  #content{padding:10px 12px 32px}
+  .hide-n{display:none !important}
+  .only-n{display:flex !important}
+  .fbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .fb-l{display:contents}
+  .f-search{grid-column:1 / -1;grid-row:1;width:100% !important}
+  .pc-more{display:inline-flex !important;grid-column:1;grid-row:2;justify-self:start}
+  .fb-r{grid-column:2;grid-row:2;margin-left:0}
+  .f-front{display:none}
+  .fbar.nopen .f-front{display:flex;flex-direction:column;align-items:stretch;grid-column:1 / -1;grid-row:3;gap:8px;padding:10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg1)}
+  .fbar.nopen .f-front>*{width:100%}
+  .fbar.nopen .f-front .seg{width:auto;align-self:flex-start}
+  .f-more{grid-column:1 / -1;grid-row:4;padding:10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg1)}
+  .dbar{display:none}
+  .dt .tag{display:none}
+  .fbar:not(.nopen) .f-more{display:none}
+  .dt .hn{display:none !important}
+  .dt th.hn.force,.dt td.hn.force{display:table-cell !important}
+  .dt th,.dt td{padding:0 8px}
+  .dt a.rl{padding:0 8px}
+  .dt td.c{padding:0}
+  .dt td.act,.dt th.act{padding:0}
+  .dt th.num{width:86px !important}
+  .dt th.w-n{width:104px !important}
+  .dt th.w-n2{width:112px !important}
+  .nerr{display:inline}
+  .spark{display:none}
+  .ccard:not(.nopen) .cbody,.ccard:not(.nopen) .stats,.ccard:not(.nopen) .ch-note{display:none}
+  .ccard:not(.nopen) [data-chart]{transform:rotate(-90deg)}
+  .ttop{padding:6px 8px 6px 10px}
+  .tt-r{gap:6px}
+  .pager{justify-content:space-between}
+}
+
+/* ── notlar (mockup aracı) ── */
+.notes{margin:28px 16px 120px;padding:14px 16px 18px;border-radius:var(--radius);display:flex;flex-direction:column;gap:16px}
+.notes h2{margin:0;font-size:var(--fs-xl)}
+.notes h3{margin:0 0 6px;font-size:var(--fs-lg)}
+.notes p,.notes li{color:var(--text2);max-width:110ch}
+.notes ul,.notes ol{margin:0;padding-left:20px}
+.notes .nt{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-sm)}
+.notes table{width:100%;border-collapse:collapse}
+.notes th,.notes td{padding:7px 10px;border-bottom:1px solid var(--divider);text-align:left;vertical-align:top;white-space:normal}
+.notes thead th{color:var(--text3);font-weight:500;background:var(--bg1)}
+.notes tbody tr:last-child td{border-bottom:0}
+.notes td:first-child{font-weight:600;white-space:nowrap}
+.notes .opt{color:var(--text2)}
+.notes .rec{color:var(--text)}
+.notes code{font-family:var(--font-mono);background:var(--bg3);border-radius:var(--radius-xs);padding:0 4px}
+</style>
+</head>
+<body>
+<div id="aidbar" class="aid">
+  <span class="aid-l">Mockup araçları — ürünün parçası değil</span>
+  <span class="grp">Sayfa <span class="aseg" id="a-page"><button type="button" data-nav="services">Servisler</button><button type="button" data-nav="traces">Trace'ler</button><button type="button" data-nav="inbox">Problemler</button></span></span>
+  <span class="grp">Genişlik <span class="aseg" id="a-w"><button type="button" data-w="auto">Pencere</button><button type="button" data-w="1920">1920</button><button type="button" data-w="1280">1280</button><button type="button" data-w="390">390 (dar)</button></span></span>
+  <span class="grp">Tema <span class="aseg" id="a-t"><button type="button" data-t="redhat">Kurumsal</button><button type="button" data-t="dark">Koyu</button></span></span>
+  <label class="grp"><input type="checkbox" id="a-z"> Şablon bölgelerini göster</label>
+  <button type="button" class="alink" id="a-notes">Açık kararlar ↓</button>
+</div>
+
+<div id="stage"><div id="frame">
+  <div id="app">
+    <aside id="sidebar" aria-label="Ürün menüsü">
+      <div class="sb-logo">
+        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="var(--brand)"/><path d="M3.5 12h3.6l2-5.2 3.2 9 2.1-5.3h4.1" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Coremetry
+      </div>
+      <div class="sb-g">TRİYAJ</div>
+      <a class="sb-i" href="#" data-nav="inbox" data-sb="inbox">Problemler <span class="sb-c">6</span></a>
+      <span class="sb-i">Hatalar</span><span class="sb-i">Değişiklikler</span>
+      <div class="sb-g">SERVİSLER</div>
+      <a class="sb-i" href="#" data-nav="services" data-sb="services">Servisler</a>
+      <span class="sb-i">Endpoint'ler</span><span class="sb-i">Cluster'lar</span><span class="sb-i">Veritabanları</span><span class="sb-i">Mesajlaşma</span><span class="sb-i">Topoloji</span>
+      <div class="sb-g">SİNYALLER</div>
+      <a class="sb-i" href="#" data-nav="traces" data-sb="traces">Trace'ler</a>
+      <span class="sb-i">Loglar</span><span class="sb-i">Metrikler</span>
+      <div class="sb-g">▸ ÇALIŞMA ALANLARI</div><div class="sb-g">▸ ALARMLAR</div><div class="sb-g">▸ SİSTEM</div>
+    </aside>
+    <div class="main">
+      <header id="topbar"></header>
+      <main id="content"><div id="view"></div></main>
+    </div>
+  </div>
+  <div id="pop" class="pop" role="menu" hidden></div>
+</div></div>
+<div id="toast" role="status" hidden></div>
+
+<section class="notes aid" id="notlar" aria-label="Mockup notları — ürünün parçası değil">
+  <span class="aid-l">Mockup notları — ürünün parçası değil</span>
+
+  <div>
+    <h2>Şablon (operatör tarifi)</h2>
+    <ol>
+      <li><b>Filtre satırı SOL:</b> arama → sık kullanılan süzgeçler → "› Diğer filtreler" (kapalı bölüm; etkin süzgeç sayısını söyler, etkinse açık gelir).</li>
+      <li><b>Filtre satırı SAĞ:</b> kayıtlı görünümler (tek "Kayıtlı ▾" menüsü) → ikincil düğmeler → en sağda tek ana düğme.</li>
+      <li><b>Tablo üstü SOL:</b> sonuç sayısı; köken notları (sıra, kırpma, tanı) yanındaki ⓘ'de. <b>SAĞ:</b> görünüm seçimi + "Kolonlar ▾" (göster/gizle, sığmayanı göster, sıfırla).</li>
+      <li><b>Satır eylemleri:</b> son kolonda ⋯ menüsü; hep görünür, soluk; satıra gelince belirginleşir.</li>
+      <li><b>Tablo:</b> satır gerçek bağlantı (her hücre bağlantı; orta tık ve ⌘-tık çalışır); sayılar sağa yaslı, tabular; renk yalnız sapan değerde ve yalnız metin rengi (dolgu yok); kimlik kolonu solda, gizlenmez; servis / pod adı ortadan, mesaj sondan kırpılır.</li>
+    </ol>
+  </div>
+
+  <div>
+    <h3>Genişlikte ne değişiyor (mockup'ta "Genişlik" seçiciyle)</h3>
+    <div class="nt"><table>
+      <thead><tr><th>Bölge</th><th>1920</th><th>1280 (çerçeve ≤1300 px)</th><th>Dar (≤640 px; 390'da gösterildi)</th></tr></thead>
+      <tbody>
+        <tr><td>Filtre satırı SOL</td><td>Tek satır; bütün ön süzgeçler açık.</td><td>Sığmayan ön süzgeç "Diğer filtreler"e kayar. Problemler: Takım ve Tür. Trace'ler: Yalnız kök. Servisler: kayan yok.</td><td>Arama tek başına ilk satırda. Altında "Filtreler (N)" düğmesi; ön süzgeçler ve Diğer filtreler bu panelin içinde, alt alta.</td></tr>
+        <tr><td>Filtre satırı SAĞ</td><td>Kayıtlı ▾ · ikinciller · ana düğme.</td><td>Aynı.</td><td>Kayıtlı ▾ ve ana düğme görünür; ikinciller tek "⋯" menüsüne katlanır.</td></tr>
+        <tr><td>Tablo üstü</td><td>Sayı + ⓘ · görünüm · Kolonlar.</td><td>Aynı; Kolonlar düğmesi sığmadığı için gizlenen kolon sayısını söyler (+N).</td><td>Aynı şerit; Kolonlar +N daha büyük. Servisler'de "Δ Önceki dönem" kısalır.</td></tr>
+        <tr><td>Kolonlar</td><td>Hepsi.</td><td>Servisler: yok (dil adı ad hücresinde) · Trace'ler: http.method, deployment.environment · Problemler: Kanıt, Servis, Tür.</td><td>Kimlik + 1–2 ölçü + ⋯. Servisler: Hata oranı, P99 · Trace'ler: İşlem, Süre; Durum kolonu gizli, hatalı satırda İşlem'in önünde ● kalır · Toplu: Servis, İşlem, Trace · Problemler: Öncelik (Etki gizli). Sparkline ve süre çubuğu yok; Problemler'de durum etiketi gizli.</td></tr>
+        <tr><td>Toplu eylem şeridi (Problemler)</td><td>Onayla (N) · Gerçek problem · Gürültü · Kapat · Sil · Seçimi temizle.</td><td>Aynı.</td><td>Onayla (N) · Kapat görünür; Gerçek problem, Gürültü ve Sil "⋯" menüsünde.</td></tr>
+        <tr><td>Grafik (Trace'ler)</td><td>Açık.</td><td>Açık.</td><td>Katlı başlar (yalnız başlık); ▸ ile açılır.</td></tr>
+        <tr><td>Üst çubuk</td><td>Tam.</td><td>Genel arama kısalır.</td><td>Menü ☰ + başlık + zaman aralığı + yenile. Ortam, cluster, uzaklaştır, otomatik yenileme, genel arama, bağlantı, dil, yoğunluk ve tema bu genişlikte çizilmedi; yerleri açık karar (K31).</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div>
+    <h2>Bugün → şablonda (işlev dökümü; hiçbir işlev sessizce düşmüyor)</h2>
+    <p>Üst çubuk şablonun dışında ve üç sayfada aynen kalır: ortam, zaman aralığı + uzaklaştır, yenile, otomatik yenileme, bağlantı / dil / yoğunluk / tema; Trace'ler'de cluster. Koşullu SamplingCorrectionBadge da üst çubukta kalır (mockup'ta çizilmedi). Dar ekrandaki yerleri K31.</p>
+    <h3>Servisler <span class="t3">— bugün: pages/Services.tsx</span></h3>
+    <div class="nt"><table>
+      <thead><tr><th>Bugün</th><th>Şablonda</th></tr></thead>
+      <tbody>
+        <tr><td>ServicePicker "Filter services…"</td><td>Arama, sol baş. Taslak + 350 ms otomatik uygulama ve Enter aynen.</td></tr>
+        <tr><td>All owner teams · Technology ▾ · Errors only</td><td>Önde: Sahip ekip · Teknoloji ▾ (artık alan görünümünde) · Yalnız hatalı.</td></tr>
+        <tr><td>Min spans · Min P99 (ms) · All SRE teams · All clusters · All namespaces</td><td>Diğer filtreler.</td></tr>
+        <tr><td>Δ prior (filtre satırında checkbox)</td><td>Tablo üstü sağ: "Δ Önceki dönem" kıyas anahtarı; P99 Δ kolonu yalnız açıkken (K10).</td></tr>
+        <tr><td>Search (son filtrenin arkasında, mavi)</td><td>Filtre satırı en sağı, tek ana düğme (K8).</td></tr>
+        <tr><td>Reset (en sağda, pc-push)</td><td>İkincil "Sıfırla", ana düğmenin solunda (K9).</td></tr>
+        <tr><td>Kayıtlı görünüm yok</td><td>Kayıtlı ▾ (K11).</td></tr>
+        <tr><td>"This page (50) of 103" + Pager'da "50 services · sorted by spanCount desc…"</td><td>Tablo üstü sol "103 servis"; sıra ve filo notu ⓘ'de. "Bu sayfa (50)" toplam satırı yok: onaylı Services tasarımı (2026-12-16) kaldırdı, filo eğrileri Explore'da (K6).</td></tr>
+        <tr><td>Başlıkta hover'da beliren ⋯ (yalnız sıfırla; kullanıcı kolon gizleyemez)</td><td>Tablo üstü sağ "Kolonlar ▾" (K4).</td></tr>
+        <tr><td>Ad hücresinde ☆ sabitleme düğmesi; sparkline tıkı Explore'a</td><td>⋯ menüsünde "Sabitle" ve "Explore'da aç"; sabit satırda ★ işareti (K12).</td></tr>
+        <tr><td>Satır tıkı (onClick)</td><td>Her hücre gerçek bağlantı.</td></tr>
+        <tr><td>Ad yanında çalışma zamanı rozeti</td><td>Ad bağlantı tonunda ve kalın; yanında yalnız dil adı küçük soluk metin (Java, Go…), sürüm ipucunda ve servis sayfasında. Ayrı kolon yok (K13, onaylı Services tasarımı 2026-12-16).</td></tr>
+        <tr><td>Span, Hata oranı, Ort., P99 hücrelerinde mini grafik; Err% ve Apdex dolgulu rozet</td><td>Mini grafik yalnız Hata oranı'nda; Span / Ort. / P99 yalnız sayı (Explore ⋯ menüsünde). Hata oranı ve Apdex'te renk yalnız metinde: hata &gt; 0 sarı, &gt; %5 kırmızı; Apdex &lt; 0,85 sarı, &lt; 0,70 kırmızı (onaylı Services tasarımı 2026-12-16).</td></tr>
+        <tr><td>Pager "Next →" dolu mavi</td><td>İkincil (K1).</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 style="margin-top:12px">Trace'ler <span class="t3">— bugün: pages/Traces.tsx (liste görünümü)</span></h3>
+    <div class="nt"><table>
+      <thead><tr><th>Bugün</th><th>Şablonda</th></tr></thead>
+      <tbody>
+        <tr><td>OperationPicker (2. kontrol; serbest metin + trace / function_id atlaması)</td><td>Arama, sol baş; <code>/</code> buraya (K16).</td></tr>
+        <tr><td>ServicePicker (1. kontrol, <code>/</code> hedefi)</td><td>Önde: Servis ▾ (K16).</td></tr>
+        <tr><td>Errors · Root</td><td>Önde: Yalnız hatalı · Yalnız kök. 1280'de yalnız "Yalnız kök" Diğer filtreler'e kayar (K2).</td></tr>
+        <tr><td>Min ms · Max ms</td><td>Diğer filtreler.</td></tr>
+        <tr><td>FilterQueryBox satırı (gruplu kipte FilterGroupBuilder) + "Quick:" çipleri (hep açık, iki satır)</td><td>Diğer filtreler içinde; etkin sorgu varsa bölüm açık gelir (K15).</td></tr>
+        <tr><td>Search (Root'un sağında)</td><td>En sağda tek ana düğme.</td></tr>
+        <tr><td>Saved ▾ · Reset · ⬇ CSV (grafik kartının başlığında)</td><td>Filtre satırı sağ: Kayıtlı ▾ · Sıfırla · ⬇ CSV.</td></tr>
+        <tr><td>Traces / Aggregated / Shapes (filtre satırının sağ ucu)</td><td>Tablo üstü sağ: Trace'ler / Toplu / Şekiller. Toplu'nun Group by, öznitelik ve HAVING'i altta "görünüm ayarları" şeridinde (K17).</td></tr>
+        <tr><td>Hacim / gecikme grafiği (filtrelerin üstünde)</td><td>Filtre satırı ile tablo arasında; Hacim/Gecikme ve ort/p50/p95/p99 kartın kendi başlığında (K14).</td></tr>
+        <tr><td>Columns ▾ · + Add column · + K8s columns · kolon çipleri × (tablo üstü sol)</td><td>Tek "Kolonlar ▾" (tablo üstü sağ): göster/gizle, öznitelik kolonu ekle, K8s kolonları, sıfırla (K18).</td></tr>
+        <tr><td>Başlıkta kolon hunileri (ColumnFilter)</td><td>Kalır; başlığa gelince görünür (K19).</td></tr>
+        <tr><td>Pager ortasında "3,651 total · diagnosis · sorted by time desc"</td><td>Tablo üstü sol "3.651 trace"; tanı bağlantısı (yönetici) ve sıra ⓘ'de.</td></tr>
+        <tr><td>"Start time" her genişlikte kırpık (ölçüldü: 50/50)</td><td>"ss:dd:ss.mmm", tam tarih ipucunda (K20).</td></tr>
+        <tr><td>Renkli servis çipleri; "ERROR" rozeti</td><td>Düz metin; durum "● Hata" metni (K21).</td></tr>
+        <tr><td>Satır bağlantı, ⋯ yok</td><td>Satır bağlantı + ⋯ (Trace'i aç, yeni sekme, kimliği kopyala, bu servise / işleme süz, loglar).</td></tr>
+        <tr><td>Koşullu: zorunlu servis bandı, gruplu süzgeçte Flatten</td><td>Koşullu, filtre satırının altında aynen (K22). Bu mockup'ta çizilmedi.</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 style="margin-top:12px">Problemler <span class="t3">— bugün: pages/Inbox.tsx (Problemler sekmesi)</span></h3>
+    <div class="nt"><table>
+      <thead><tr><th>Bugün</th><th>Şablonda</th></tr></thead>
+      <tbody>
+        <tr><td>Problems / Signals sekmeleri</td><td>Aynen, şablonun üstünde sayfa sekmesi.</td></tr>
+        <tr><td>Açıklama paragrafı (2 satır)</td><td>Sekmelerin yanında ⓘ (K29).</td></tr>
+        <tr><td>Arama · STATUS · Team · PRIORITY · KIND</td><td>Önde, aynı sırada; 1280'de Team ve KIND Diğer filtreler'e kayar (K2, K25).</td></tr>
+        <tr><td>Koşullu "tüm öncelikler (N)" düğmesi (öncelik alt kümesi seçiliyken)</td><td>Koşullu, Öncelik seçicisinin hemen ardında aynen. Mockup'ta çizilmedi.</td></tr>
+        <tr><td>Env ipucu rozeti; sağa itilmiş service / team çipleri</td><td>Env rozeti ve service çipi (ikisi de koşullu) süzgeçlerin hemen ardında, solda; mockup'ta çizilmedi. Team çipi kalkar, Team seçicisinin kopyası (K26).</td></tr>
+        <tr><td>More filters içinde SavedViewsBar (kapalıyken görünmez)</td><td>Filtre satırı sağ: Kayıtlı ▾.</td></tr>
+        <tr><td>More filters: Learned · Subject · Category · First seen · Owner · SRE · tekrar tabanı</td><td>Diğer filtreler (aynen).</td></tr>
+        <tr><td>Toplu çubuk (filtrelerle sayım cümlesi arasında)</td><td>Seçim varken tablo üstü şeridinin yerine geçer (K24); dar ekranda Gerçek problem, Gürültü ve Sil "⋯" menüsünde. Mockup'ta satır kutusunu işaretle.</td></tr>
+        <tr><td>Sayım cümlesi + stale / capped rozet satırları</td><td>Tablo üstü sol "6 açık problem · 1 P2 · 5 P3"; en eski ve kırpma notları ⓘ'de (K6).</td></tr>
+        <tr><td>"+3 columns" / hover'da ⋯ (başlık sonunda)</td><td>Kolonlar ▾ (K4).</td></tr>
+        <tr><td>Take it · Real / Noise (hover) · sinyal aç/kapa · Takım hücresine tıklayıp süzme (TeamCell) · servis bağlantısı (satır içi)</td><td>⋯ menüsü: Üstlen, Gerçek problem, Problem değil, Sinyalleri göster, Bu takıma süz, Servise git. Atanan ve Takım kolonları yalnız gösterir (K27).</td></tr>
+        <tr><td>Alt şerit: Closed · Ignored · Manage alert rules · Breakdown</td><td>Kırılım ve Alarm kuralları sağ ikincilde; Closed / Ignored bağlantıları kalkar, Durum süzgecinde var (K26).</td></tr>
+        <tr><td>Satır 69 px, üç satır</td><td>Tek satır: konu · başlık · soluk ayrıntı (K28).</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div id="kararlar">
+    <h2>Açık kararlar</h2>
+    <p>Mockup her satırda <b>öneriyi</b> gösteriyor. Mevcut bir işlevi kaldıran ya da davranış değiştiren seçenekler soru olarak burada; uygulama onaydan sonra.</p>
+    <div class="nt"><table>
+      <thead><tr><th>#</th><th>Kontrol</th><th>Sayfa</th><th>Seçenekler</th><th>Öneri</th></tr></thead>
+      <tbody>
+        <tr><td>K1</td><td>Pager'daki dolu mavi "Sonraki →"</td><td>Servisler, Trace'ler (Pager kullanan her liste)</td><td class="opt">(a) Pager düğmeleri ikincil; sayfadaki tek dolu düğme ana düğme. (b) Bugünkü Pager.tsx sözleşmesi.</td><td class="rec">(a)</td></tr>
+        <tr><td>K2</td><td>Orta genişlikte sığmayan ön süzgeç</td><td>Hepsi (mockup'ta Problemler ve Trace'ler)</td><td class="opt">(a) Sağdaki ön süzgeç Diğer filtreler'e kayar. (b) Bugünkü gibi bar ikinci satıra kırılır.</td><td class="rec">(a); hangi süzgecin önce kayacağı sayfa başına sıra ile yazılır</td></tr>
+        <tr><td>K3</td><td>Dar ekranda (≤640) "Filtreler (N)" ve eylem yuvası</td><td>Hepsi</td><td class="opt">N: (a) etkin süzgeç sayısı, 0 ise sayı yok (b) arkadaki alan sayısı (bugünkü PageControls). İkinciller: (c) tek "⋯" menüsüne katlanır (d) kendi satırında sağa yaslı (bugün).</td><td class="rec">(a) + (c); Kayıtlı ▾ ve ana düğme görünür kalır</td></tr>
+        <tr><td>K4</td><td>Kolon seçimi yeri</td><td>Hepsi</td><td class="opt">(a) Tablo üstü sağ "Kolonlar ▾": göster/gizle, sığmayanı göster, sıfırla; başlıktaki ⋯ kalkar. (b) Başlık ⋯ HeadMenu (2026-09-26 tablo standardı: "Kolonları sıfırla başlık satırının ⋯ menüsünde"). Servisler ve Problemler'de kullanıcıya kolon gizleme yeni (bugün columnModel yok).</td><td class="rec">(a); eski karar değişir</td></tr>
+        <tr><td>K5</td><td>Satır ⋯ menüsünün içeriği</td><td>Hepsi</td><td class="opt">Mockup'taki listeler: Servisler (aç, yeni sekme, sabitle, trace'ler, loglar, Explore, bağlantı kopyala) · Trace'ler (aç, yeni sekme, kimlik kopyala, servise / işleme süz, loglar) · Problemler (aç, yeni sekme, üstlen, gerçek / değil, sinyaller, servise git, bu takıma süz, kapat, yok say). Bugün satırda olmayan, yeni eklenenler: Servisler'de trace'ler / loglar / bağlantı kopyala, Trace'ler'de kimlik kopyala / servise ve işleme süz / loglar, Problemler'de tek satır için kapat / yok say.</td><td class="rec">Bu listeler; ekleme/çıkarma operatörde</td></tr>
+        <tr><td>K6</td><td>Sonuç sayısı ve köken notları</td><td>Hepsi</td><td class="opt">(a) Tablo üstü solda yalnız sayı; sıra metni, filo sırası, tanı bağlantısı, kırpma / bayat notları ⓘ'de. (b) Bugünkü dağınık yerler (toplam satırı, Pager ortası, sayım cümlesi + rozet satırları). Toplam bilinmezse "50+ servis".</td><td class="rec">(a); kırpma gerçekten olduğunda görünür uyarı ayrıca kalır</td></tr>
+        <tr><td>K7</td><td>Sayfa araması ile genel arama</td><td>Hepsi</td><td class="opt">(a) Sayfa aramasının yer tutucusu sayfanın nesnesini söyler ("Servis ara…"); <code>/</code> sayfa aramasına, ⌘K genel aramaya. (b) Bugünkü iki "services" diyen kutu.</td><td class="rec">(a)</td></tr>
+        <tr><td>K8</td><td>"Ara" ana düğmesi</td><td>Servisler</td><td class="opt">(a) En sağa taşınır (mockup). (b) Kaldırılır: arama 350 ms'de kendiliğinden, diğer süzgeçler anında uygulanıyor; düğme yalnız taslağı hemen yazıyor, ana düğme yuvası boş kalır. İki seçenek de v0.10.1332'de onaylı "Search son filtrenin arkasında" yerleşimini değiştirir.</td><td class="rec">(a); (b) bir işlevin kaldırılması, ayrıca sorulur</td></tr>
+        <tr><td>K9</td><td>Sıfırla davranışı</td><td>Servisler</td><td class="opt">(a) Bütün süzgeçleri siler (cluster, namespace dahil); yalnız etkin süzgeç varken etkin (mockup: başta soluk). (b) Bugünkü: hep etkin, cluster / namespace / kıyas korunur.</td><td class="rec">(a); davranış değişikliği</td></tr>
+        <tr><td>K10</td><td>"Δ prior" kıyas kipi</td><td>Servisler</td><td class="opt">(a) Tablo üstü sağda "Δ Önceki dönem" anahtarı; P99 Δ kolonu yalnız açıkken. (b) Filtre satırında checkbox, P99 Δ hep görünür (bugün "—" dolu).</td><td class="rec">(a)</td></tr>
+        <tr><td>K11</td><td>Kayıtlı görünüm</td><td>Servisler</td><td class="opt">(a) Kayıtlı ▾ eklenir (<code>saved_views(page='services')</code>, yeni şema yok). (b) Yuva boş; paylaşım yalnız URL.</td><td class="rec">(a)</td></tr>
+        <tr><td>K12</td><td>Sabitleme yıldızı ve sparkline tıkı</td><td>Servisler</td><td class="opt">(a) İkisi de ⋯ menüsüne; sabit satır adın önünde ★ işaretiyle görünür (düğme değil). (b) Bugünkü satır içi düğme ve hücre içi gezinme (T7/T8'e aykırı).</td><td class="rec">(a)</td></tr>
+        <tr><td>K13</td><td>Çalışma zamanı rozeti</td><td>Servisler</td><td class="opt">(a) Ayrı "Teknoloji" kolonu; 1280'de sığmazsa gizlenir. (b) Ad hücresinde kalır (1280'de adların hepsi kırpılıyor, ölçüldü 50/50).</td><td class="rec">Kapandı: onaylı Services tasarımı (2026-12-16) adın yanında yalnız dil adı, sürüm ipucunda; ayrı kolon yok</td></tr>
+        <tr><td>K14</td><td>Hacim / gecikme grafiğinin yeri</td><td>Trace'ler</td><td class="opt">(a) Filtre satırı ile tablo arasında; süzgeçler grafiği de daraltıyor. (b) Bugünkü gibi filtrelerin üstünde. (c) Katlı başlar.</td><td class="rec">(a); dar ekranda katlı</td></tr>
+        <tr><td>K15</td><td>Anahtar = değer sorgusu (FilterQueryBox) ve Hızlı çipler</td><td>Trace'ler</td><td class="opt">(a) Diğer filtreler içinde; sorgu etkinse bölüm açık gelir ve sayıyı söyler. (b) Bugünkü gibi kendi satırında hep açık (tablo öncesi dört satır).</td><td class="rec">(a)</td></tr>
+        <tr><td>K16</td><td>Hangi kutu "arama"</td><td>Trace'ler</td><td class="opt">(a) İşlem / kimlik kutusu (OperationPicker) sol başta, <code>/</code> ona; Servis ikinci. (b) Bugünkü sıra: Servis önde, <code>/</code> Servis'e.</td><td class="rec">(a)</td></tr>
+        <tr><td>K17</td><td>Görünüm seçici ve Toplu ayarları</td><td>Trace'ler</td><td class="opt">(a) Trace'ler / Toplu / Şekiller tablo üstü sağda; Toplu'nun Group by, öznitelik ve HAVING'i tablonun üstünde ayrı şeritte. (b) Bugünkü gibi filtre satırının sağında, ayarlar onun yanında.</td><td class="rec">(a)</td></tr>
+        <tr><td>K18</td><td>Kolon araçları</td><td>Trace'ler</td><td class="opt">(a) Tek Kolonlar ▾; tablo üstündeki kolon çipleri (×) kalkar, aynı kaldırma menüde; yerleşik kolonlar da gizlenebilir (kimlik hariç). (b) Bugünkü dört parça.</td><td class="rec">(a); çip satırının kaldırılması soru</td></tr>
+        <tr><td>K19</td><td>Başlıktaki kolon hunileri</td><td>Trace'ler</td><td class="opt">(a) Kalır, başlığa gelince görünür. (b) Kalkar; süzgeçler yalnız filtre satırında.</td><td class="rec">(a)</td></tr>
+        <tr><td>K20</td><td>Kimlik kolonu ve zaman biçimi</td><td>Trace'ler</td><td class="opt">Kimlik: (a) Başlangıç (bugünkü sıra) (b) İşlem adı. Biçim: aralık tek günse "ss:dd:ss.mmm", gün aşarsa "gg.aa ss:dd:ss"; tam tarih ipucunda.</td><td class="rec">(a) + bu biçim</td></tr>
+        <tr><td>K21</td><td>Renk</td><td>Trace'ler</td><td class="opt">(a) Servis adı düz metin; renk yalnız sapmada (hata durumu, uzun süre). (b) Bugünkü servis başına renkli çip ve dolgulu ERROR rozeti.</td><td class="rec">(a)</td></tr>
+        <tr><td>K22</td><td>Koşullu satırlar (zorunlu servis bandı, Flatten)</td><td>Trace'ler</td><td class="opt">(a) Filtre satırının altında aynen. (b) Diğer filtreler içine.</td><td class="rec">(a)</td></tr>
+        <tr><td>K23</td><td>Ana düğme</td><td>Problemler</td><td class="opt">(a) Yok; yuva boş (mockup). (b) "Alarm kuralları" ana düğme olur.</td><td class="rec">(a)</td></tr>
+        <tr><td>K24</td><td>Toplu eylem çubuğu</td><td>Problemler</td><td class="opt">(a) Seçim varken tablo üstü şeridinin yerine geçer; Onayla (N) o an tek dolu düğme. (b) Bugünkü gibi filtrelerle sayım arasında ayrı satır.</td><td class="rec">(a)</td></tr>
+        <tr><td>K25</td><td>Durum (Açık / Kapalı / Yok sayılan / Tümü)</td><td>Problemler</td><td class="opt">(a) Önde süzgeç (Kapalı'da zaman kolonu "Kapandı" olur). (b) Tablo üstü sağda görünüm seçici.</td><td class="rec">(a)</td></tr>
+        <tr><td>K26</td><td>Kopya kontroller</td><td>Problemler</td><td class="opt">Alt şeritteki "Closed · Ignored" bağlantıları ve sağdaki team çipi aynı durumu ikinci kez gösteriyor. (a) Kaldırılır. (b) Kalır.</td><td class="rec">(a); işlev kaldırma, onay gerekir</td></tr>
+        <tr><td>K27</td><td>Satır eylemleri</td><td>Problemler</td><td class="opt">(a) Üstlen, Gerçek problem, Problem değil, Sinyaller ve Takım hücresinin tıkla-süz'ü (Bu takıma süz) ⋯ menüsünde; Atanan ve Takım kolonları yalnız gösterir. (b) Bugünkü satır içi düğmeler (Real / Noise yalnız hover'da; ≤1280'de Atanan gizlenince eylemler ekrandan kalkıyor).</td><td class="rec">(a)</td></tr>
+        <tr><td>K28</td><td>Satır yüksekliği</td><td>Problemler</td><td class="opt">(a) Tek satır (T11): konu · başlık · soluk ayrıntı; ayrıntı sondan kırpılır. (b) Bugünkü 69 px üç satır.</td><td class="rec">(a)</td></tr>
+        <tr><td>K29</td><td>Açıklama paragrafı</td><td>Problemler</td><td class="opt">(a) Sekmelerin yanında ⓘ. (b) Paragraf yerinde.</td><td class="rec">(a)</td></tr>
+        <tr><td>K30</td><td>Öncelik kolonunun yeri</td><td>Problemler</td><td class="opt">(a) Kimlik kolonunun solunda kalır (triyaj taraması). (b) Kimlik en solda, Öncelik ardında.</td><td class="rec">(a)</td></tr>
+        <tr><td>K31</td><td>Dar ekranda (≤640) üst çubuğun sığmayan kontrolleri</td><td>Hepsi</td><td class="opt">Ortam, cluster (Trace'ler), uzaklaştır, otomatik yenileme, genel arama, bağlantı, dil, yoğunluk, tema 390'da sığmıyor; mockup'ta çizilmedi. (a) Ortam ve cluster "Filtreler (N)" panelinin başına, gerisi ☰ menüsüne. (b) Hepsi ☰ menüsüne. Ürünün ≤640 üst çubuğu ölçülmedi.</td><td class="rec">(a); ortam bir süzgeç, Filtreler sayısına girer</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div>
+    <h3>Ölçülmeyenler ve kapsam</h3>
+    <ul>
+      <li>Kolon genişlikleri yerel ölçüme dayanıyor (servis p95 22 / en çok 25, pod p95 20 / en çok 29, işlem p95 33–39 karakter). Prod ad uzunlukları ölçülmedi; tablodaki 37 karakterlik servis adı kırpma davranışını göstermek için konmuş sentetik örnek.</li>
+      <li>Ürünün ≤640 px görünümü ekran görüntüsüyle ölçülmedi; dar düzen PageControls kodundan (telefon katmanı) ve şablondan türetildi.</li>
+      <li>Mockup'ta veri durağan; sayılar ve biçimler gösterim içindir, biçimleme kuralı (lib/format) değişmiyor. Renk eşikleri ürünün bugünkü eşikleri; bu mockup eşik kararı vermiyor.</li>
+      <li>Kapsam dışı: Loglar, Endpoint'ler, Veritabanları. Envanterdeki uyumsuzlukları ayrı turda ele alınacak.</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+/* JS yalnız: sayfa geçişi, tema, genişlik, açılır menüler/paneller ve satır seçimi. Veriler durağan. */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const S={page:'services',w:'auto',theme:'redhat',zones:false,mf:{},nopen:false,cmp:false,tview:'list',sel:new Set(),hidden:{},force:{},chartColl:false,chartN:false};
+const isNarrow=()=>S.w==='390'||(S.w==='auto'&&innerWidth<=640);
+
+/* ── yardımcılar ── */
+const IC={
+  search:'<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
+  fn:'<svg class="ic fn" viewBox="0 0 16 16" aria-hidden="true" style="width:12px;height:12px"><path d="M2.5 3h11L9.5 8v4.5l-3 1.5V8z"/></svg>',
+};
+function mid(s,n=8){ if(s.length<=n+6) return `<span class="tx" title="${esc(s)}">${esc(s)}</span>`;
+  return `<span class="mid" title="${esc(s)}"><span class="h">${esc(s.slice(0,-n))}</span><span class="t">${esc(s.slice(-n))}</span></span>`;}
+const end=s=>`<span class="tx" title="${esc(s)}">${esc(s)}</span>`;
+const SP=["0,10 5,8 10,11 15,6 20,9 25,7 30,12 35,5 40,9 45,8 50,10 55,6 60,9 64,8","0,12 5,11 10,9 15,10 20,6 25,8 30,4 35,7 40,10 45,9 50,5 55,8 60,7 64,9","0,8 5,9 10,7 15,8 20,7 25,9 30,8 35,7 40,8 45,9 50,7 55,8 60,9 64,8","0,13 5,12 10,13 15,11 20,12 25,9 30,10 35,7 40,8 45,5 50,6 55,4 60,5 64,3","0,6 5,10 10,4 15,11 20,5 25,12 30,6 35,10 40,4 45,11 50,7 55,9 60,5 64,10","0,11 5,11 10,10 15,11 20,10 25,11 30,3 35,11 40,10 45,11 50,10 55,11 60,10 64,11"];
+/* Services: mini grafik yalnız Hata oranı kolonunda; hata > 0 ise kırmızı çizgi + soluk alan, 0 ise düz nötr çizgi. */
+const spark=(i,e)=>{const p=e>0?SP[i%6]:'0,14 64,14';return `<svg class="spark${e>0?' dv':''}" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true">${e>0?`<polygon points="0,16 ${p} 64,16"/>`:''}<polyline points="${p}"/></svg>`;};
+const errCls=e=>e>=5?'err':e>=2?'warn':'';
+const svcErrCls=e=>e>5?'err':e>0?'warn':''; /* Services hata oranı: > 0 warn, > %5 err; yalnız metin rengi */
+const lang=t=>t.replace(/\s+[\d.]+$/,'');
+const apCls=a=>a<0.7?'err':a<0.85?'warn':'';
+function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2600);}
+
+/* ── veri (sentetik yerel demo adları) ── */
+const SV=[
+ {n:'portfolio-service',t:'Java 21.0.2',sp:'4.4K',e:0.14,a:'19.7ms',p:'479.7ms',d:'+3%',ap:0.99,ls:'50 sn önce'},
+ {n:'account-service',t:'Java 21.0.2',sp:'2.5K',e:0.48,a:'85.4ms',p:'415.1ms',d:'−2%',ap:0.95,ls:'20 sn önce'},
+ {n:'ledger-service',t:'Java 17.0.10',sp:'1.8K',e:0.96,a:'105.0ms',p:'449.3ms',d:'+6%',ap:0.93,ls:'17 sn önce'},
+ {n:'api-gateway',t:'Go 1.22.5',sp:'1.7K',e:0.11,a:'692.7ms',p:'4,433.1ms',d:'+112%',dc:'err',ap:0.60,ls:'17 sn önce',h:'bad'},
+ {n:'mobile-bff',t:'Node.js 20.11.1',sp:'1.6K',e:6.05,a:'713.2ms',p:'2,897.6ms',d:'+41%',dc:'warn',ap:0.44,ls:'17 sn önce'},
+ {n:'payments-orchestrator',t:'Go 1.22.5',sp:'1.1K',e:1.22,a:'248.5ms',p:'2,011.2ms',d:'+8%',ap:0.82,ls:'46 sn önce',pin:1},
+ {n:'checkout',t:'.NET 8.0.4',sp:'965',e:1.07,a:'121.8ms',p:'807.5ms',d:'−5%',ap:0.93,ls:'17 sn önce'},
+ {n:'notification-orchestrator',t:'Node.js 20.11.1',sp:'735',e:0.82,a:'104.0ms',p:'663.6ms',d:'+1%',ap:0.93,ls:'18 sn önce'},
+ {n:'customer-onboarding-document-verifier',t:'Python 3.12.2',sp:'574',e:1.22,a:'328.8ms',p:'2,884.0ms',d:'+12%',ap:0.82,ls:'35 sn önce'},
+ {n:'eft-settlement-listener',t:'Java 17.0.10',sp:'426',e:3.47,a:'74.8ms',p:'380.8ms',d:'0%',ap:0.96,ls:'22 sn önce'},
+ {n:'sanctions-screening-v2',t:'Python 3.12.2',sp:'338',e:0,a:'27.5ms',p:'111.9ms',d:'−1%',ap:1.00,ls:'21 sn önce'},
+ {n:'eod-batch-orchestrator',t:'Java 17.0.10',sp:'286',e:3.50,a:'973.4ms',p:'6,821.6ms',d:'+64%',dc:'err',ap:0.46,ls:'1 dk önce'},
+];
+const TR=[
+ {t:'03:54:58.412',s:'mobile-bff',n:'POST /transfers',m:'POST',r:'/api/v1/transfers',e:'uat',d:'1.91s',w:.13,st:1,sp:15},
+ {t:'03:54:57.980',s:'api-gateway',n:'POST /api/v1/payments/fast',m:'POST',r:'/api/v1/payments/fast',e:'prep',d:'1.26s',w:.08,st:1,sp:22},
+ {t:'03:54:57.311',s:'notification-orchestrator',n:'kafka.consume transfer.posted',m:'—',r:'—',e:'uat',d:'871.01ms',w:.06,sp:11},
+ {t:'03:54:56.702',s:'checkout',n:'POST /checkout/{id}/confirm',m:'POST',r:'/api/v1/checkout/{id}/confirm',e:'int',d:'642.18ms',w:.04,sp:9},
+ {t:'03:54:56.054',s:'payments-orchestrator',n:'PaymentsOrchestrator.RouteCrossBorder',m:'—',r:'—',e:'uat',d:'1.14s',w:.08,sp:16},
+ {t:'03:54:55.487',s:'portfolio-service',n:'GET /portfolio/{id}/positions',m:'GET',r:'/api/v1/portfolio/{id}/positions',e:'prep',d:'312.40ms',w:.02,sp:6},
+ {t:'03:54:54.903',s:'eod-batch-orchestrator',n:'EodBatch.RunNightlySettlement',m:'—',r:'—',e:'uat',d:'15.21s',w:1,dv:1,sp:17},
+ {t:'03:54:54.220',s:'mobile-bff',n:'GET /accounts/statement',m:'GET',r:'/api/v1/accounts/{id}/statement',e:'uat',d:'1.42s',w:.09,sp:11},
+ {t:'03:54:53.618',s:'eft-settlement-listener',n:'kafka.consume eft.settled',m:'—',r:'—',e:'prep',d:'442.37ms',w:.03,sp:8},
+ {t:'03:54:53.002',s:'api-gateway',n:'GET /open-banking/v4/aisp/accounts',m:'GET',r:'/open-banking/v4/aisp/accounts',e:'uat',d:'760.27ms',w:.05,sp:17},
+ {t:'03:54:52.477',s:'customer-onboarding-document-verifier',n:'DocumentVerifier.CheckIdentityDocument',m:'—',r:'—',e:'int',d:'13.23s',w:.87,dv:1,st:1,sp:17},
+ {t:'03:54:51.930',s:'fraud-scoring-v2',n:'kafka.consume payment.initiated',m:'—',r:'—',e:'uat',d:'1.21s',w:.08,sp:21},
+ {t:'03:54:51.305',s:'mobile-bff',n:'POST /loans/apply',m:'POST',r:'/api/v1/loans/apply',e:'int',d:'3.28s',w:.22,sp:22},
+ {t:'03:54:50.871',s:'sanctions-screening-v2',n:'POST /screening/check',m:'POST',r:'/api/v1/screening/check',e:'prep',d:'298.51ms',w:.02,sp:4},
+];
+const AG=[
+ {s:'api-gateway',n:'POST /api/v1/payments/fast',c:'1,204',e:2.1,p50:'412ms',p95:'1.31s',p99:'2.40s'},
+ {s:'mobile-bff',n:'POST /transfers',c:'986',e:4.8,p50:'655ms',p95:'1.92s',p99:'3.10s'},
+ {s:'payments-orchestrator',n:'PaymentsOrchestrator.RouteCrossBorder',c:'744',e:0.4,p50:'702ms',p95:'1.20s',p99:'1.88s'},
+ {s:'notification-orchestrator',n:'kafka.consume transfer.posted',c:'702',e:0,p50:'590ms',p95:'880ms',p99:'1.02s'},
+ {s:'eod-batch-orchestrator',n:'EodBatch.RunNightlySettlement',c:'12',e:8.3,p50:'12.9s',p95:'15.2s',p99:'15.2s'},
+];
+const IB=[
+ {p:2,sub:'api-gateway',t:"Pod'lar sonlandırıldı",tag:'açık',d:"span · örneklenmiş — 3 pod'dan 1'i 5 dakikadır hazır değil",im:'1/3 pod',imc:'err',c:'Orta',tm:'kanal-ekibi',si:'03:47 · 7 dk',as:'—',ev:'3 olay',sv:'api-gateway',k:'altyapı'},
+ {p:3,sub:'portfolio-service',t:'İstisna: bağlantı reddedildi',tag:'yeni',d:'istisna grubu — ConnectException: Connection refused (db-primary:5432)',im:'16 tekrar',c:'Orta',tm:'',si:'14.11 19:14 · 31 g',as:'—',ev:'16 olay',sv:'portfolio-service',k:'istisna'},
+ {p:3,sub:'checkout',t:'İstisna: okuma zaman aşımı',tag:'yeni',d:'istisna grubu — SocketTimeoutException: Read timed out after 30000 ms',im:'49 tekrar',c:'Orta',tm:'ödeme-ekibi',si:'15.11 22:21 · 30 g',as:'admin',ev:'49 olay',sv:'checkout',k:'istisna'},
+ {p:3,sub:'eft-settlement-listener',t:'Tüketici gecikmesi arttı',tag:'açık',d:'kuyruk — eft.settled tüketici gecikmesi 4 dk',im:'4 dk gecikme',imc:'warn',c:'Yüksek',tm:'ödeme-ekibi',si:'02:58 · 56 dk',as:'—',ev:'2 olay',sv:'eft-settlement-listener',k:'kuyruk'},
+ {p:3,sub:'customer-onboarding-document-verifier',t:'Hata oranı arttı',tag:'açık',d:'span — hata oranı %7,8 (taban %0,9)',im:'%7,8 hata',imc:'err',c:'Yüksek',tm:'kanal-ekibi',si:'03:12 · 42 dk',as:'—',ev:'5 olay',sv:'customer-onboarding-document-verifier',k:'hata oranı'},
+ {p:3,sub:'notification-orchestrator',t:'ML sinyali: log deseni',tag:'etkin',d:'log deseni — temel çizgi yok (ilk görülme)',im:'etki bilinmiyor',imc:'t3',c:'Orta',tm:'',si:'03:54 · şimdi',as:'—',ev:'1 olay',sv:'notification-orchestrator',k:'anomali'},
+];
+const BARS=[.52,.58,.49,.55,.41,.6,.57,.44,.53,.62,.47,.39,.88,.5,.63,.86,.56,.52,.58,.5,.71,.73,.52,.66,.5,.58,.79,.6,.4,.48,.82,.76,.55,.53,.7,.6,.62,.58,.64,.66,.77,.52,.68,.6,.71,.55,.58,.84];
+const EB={4:.05,7:.04,12:.06,15:.05,20:.04,27:.07,33:.04,41:.05,46:.06};
+
+/* ── sayfalar: kontroller ENVANTERDEKİ gerçek kontroller; yalnız yerleri şablona göre ── */
+const PAGES={
+ services:{
+  title:'Servisler', top:{range:true,cluster:false,refresh:'5 dk'},
+  search:{ph:'Servis ara…',w:240,picker:true},
+  front:()=>`
+    <select class="fld" aria-label="Sahip ekip"><option>Sahip ekip: tümü</option><option>ödeme-ekibi</option><option>kanal-ekibi</option></select>
+    <button type="button" class="fld" data-pop="tech" aria-haspopup="true" aria-expanded="false"><span class="lbl">Teknoloji:</span> tümü <span class="car">▾</span></button>
+    <label class="chk"><input type="checkbox"> Yalnız hatalı</label>`,
+  more:()=>`
+    <label class="mfg">Min span <input class="fld" type="number" placeholder="0" style="width:84px"></label>
+    <label class="mfg">Min P99 <input class="fld" type="number" placeholder="ms" style="width:84px"></label>
+    <select class="fld" aria-label="SRE ekibi"><option>SRE ekibi: tümü</option></select>
+    <select class="fld" aria-label="Cluster"><option>Tüm cluster'lar (5)</option></select>
+    <select class="fld" aria-label="Namespace"><option>Tüm namespace'ler (3)</option></select>`,
+  moreActive:0, narrowActive:0,
+  saved:['Hatalı servisler','Ödeme ekibi · P99 > 1 sn'],
+  sec:[{l:'Sıfırla',id:'reset',dis:true}],
+  pri:'Ara',
+  count:()=>`<b>103</b> servis`,
+  info:()=>`<div class="hd2">Bu liste hakkında</div><p>Sıra: <b>Span</b>, azalan. Filo sırası yalnız gösterilen değerlere göre.</p><p>Toplam (103) cluster süzgeci yokken bilinir; bilinmezse sayı "50+ servis" olur.</p><p>Sayfa başına 50 servis · sayfa 1 / 3.</p>`,
+  viewCtl:()=>`<button type="button" class="b sec sm" data-cmp aria-pressed="${S.cmp}" title="P99'u önceki dönemle kıyasla (P99 Δ kolonu)">Δ <span class="hide-n">Önceki dönem</span><span class="only-n" style="display:none">Kıyas</span></button>`,
+  cols:()=>[
+    {c:'svc',l:'Servis',id:1},
+    {c:'spans',l:'Span',w:96,num:1,n:1,sort:'▼'},
+    {c:'err',l:'Hata oranı',w:150,num:1},
+    {c:'avg',l:'Ort.',w:104,num:1,n:1},
+    {c:'p99',l:'P99',w:112,num:1},
+    ...(S.cmp?[{c:'d99',l:'P99 Δ',w:84,num:1,n:1}]:[]),
+    {c:'apdex',l:'Apdex',w:76,num:1,n:1},
+    {c:'seen',l:'Son görülme',w:110,num:1,n:1},
+    {c:'act',l:'',w:40},
+  ],
+  rows:()=>SV,
+  href:r=>'/services/'+r.n,
+  cell:{
+    svc:r=>`${r.pin?'<span class="pin" title="Sabitlenmiş">★</span>':''}<i class="hd ${r.h||''}" title="${r.h?'Açık problem var':'Açık problem yok'}"></i><span class="snm">${mid(r.n)}</span><span class="hint" title="${esc(r.t)}">${esc(lang(r.t))}</span>`,
+    spans:r=>`<span class="v">${r.sp}</span>`,
+    err:(r,i)=>`<span class="v ${svcErrCls(r.e)}">${r.e.toFixed(2)}%</span>${spark(i+1,r.e)}`,
+    avg:r=>`<span class="v">${r.a}</span>`,
+    p99:r=>`<span class="v">${r.p}</span>`,
+    d99:r=>`<span class="v ${r.dc||''}">${r.d}</span>`,
+    apdex:r=>`<span class="${apCls(r.ap)}">${r.ap.toFixed(2)}</span>`,
+    seen:r=>`<span class="t2">${r.ls}</span>`,
+  },
+  rowMenu:r=>[['Servisi aç'],['Yeni sekmede aç'],0,[r.pin?'Sabitlemeyi kaldır':'Sabitle'],0,["Trace'leri aç"],['Logları aç'],["Explore'da aç (sparkline)"],0,['Bağlantıyı kopyala']],
+  pager:`<button type="button" class="b sec sm" aria-disabled="true">← Önceki</button><span class="hide-n">Sayfa</span><input class="fld" value="1" aria-label="Sayfa"><span>/ 3</span><button type="button" class="b sec sm">Sonraki →</button><button type="button" class="b sec sm">Son ⇥</button>`,
+ },
+ traces:{
+  title:"Trace'ler", top:{range:true,cluster:true,refresh:'Kapalı · elle'},
+  search:{ph:'İşlem ya da trace kimliği…',w:280,wm:260,picker:true},
+  front:()=>`
+    <button type="button" class="fld" style="width:170px" data-toast="Servis seçici: sunucu taraflı arama (ServicePicker)"><span class="tx t3" style="flex:1;text-align:left">Servis…</span><span class="car">▾</span></button>
+    <label class="chk"><input type="checkbox"> Yalnız hatalı</label>
+    <label class="chk fold-m"><input type="checkbox"> Yalnız kök</label>`,
+  more:()=>`
+    <label class="chk only-m"><input type="checkbox"> Yalnız kök</label>
+    <label class="mfg">Süre <input class="fld" type="number" placeholder="en az ms" style="width:112px"> – <input class="fld" type="number" placeholder="en çok ms" style="width:112px"></label>
+    <div class="fq" title="↑↓ seç · Tab adım · Enter ekle · Esc vazgeç"><span class="t3">Sorgu</span><span class="chip">kind = server <button type="button" class="x" aria-label="Süzgeci kaldır">×</button></span><input placeholder="anahtar = değer… (http.route=/x)" aria-label="Anahtar = değer sorgusu"></div>
+    <div class="quick"><span class="t3">Hızlı:</span><button type="button" class="qc">status_code = error</button><button type="button" class="qc">http.method = POST</button><button type="button" class="qc">⟲ http.route = /api/v1/transfers</button></div>`,
+  moreActive:1, narrowActive:1,
+  saved:["Yavaş ödeme trace'leri",'Yalnız hatalı kök'],
+  sec:[{l:'Sıfırla',id:'reset'},{l:'⬇ CSV',id:'csv'}],
+  pri:'Ara',
+  count:()=>S.tview==='agg'?`<b>5</b> grup`:`<b>3.651</b> trace`,
+  info:()=>`<div class="hd2">Bu liste hakkında</div><p>Sıra: <b>başlangıç zamanı</b>, azalan. 3.651 = bu pencerede sunucu toplamı; sayfa başına 50.</p><p><a href="#" data-toast="Sorgu tanısı (yalnız yönetici)">Sorgu tanısı →</a> <span class="t3">yalnız yönetici</span></p>`,
+  viewCtl:()=>`<span class="seg sm" role="group" aria-label="Görünüm"><button type="button" data-tview="list" aria-pressed="${S.tview==='list'}">Trace'ler</button><button type="button" data-tview="agg" aria-pressed="${S.tview==='agg'}">Toplu</button><button type="button" data-tview="shapes" aria-pressed="${S.tview==='shapes'}">Şekiller</button></span>`,
+  cols:()=>S.tview==='agg'?[
+    {c:'svc',l:'Servis',id:1,w:220,wn2:1},{c:'op',l:'İşlem'},{c:'cnt',l:'Trace',w:96,num:1,sort:'▼'},{c:'err',l:'Hata %',w:90,num:1,n:1},{c:'p50',l:'P50',w:90,num:1,n:1},{c:'p95',l:'P95',w:90,num:1,n:1},{c:'p99',l:'P99',w:90,num:1,n:1},{c:'act',l:'',w:40}
+  ]:[
+    {c:'time',l:'Başlangıç',id:1,w:118,wn:1,sort:'▼'},
+    {c:'svc',l:'Servis',w:208,n:1,fn:1,mono:1},
+    {c:'name',l:'İşlem',fn:1,mono:1},
+    {c:'method',l:'http.method',w:124,m:1,n:1,fn:1,mono:1,attr:1},
+    {c:'route',l:'http.route',w:200,n:1,fn:1,mono:1,attr:1},
+    {c:'env',l:'deployment.environment',w:184,m:1,n:1,fn:1,mono:1,attr:1},
+    {c:'dur',l:'Süre',w:112,num:1,fn:1},
+    {c:'status',l:'Durum',w:80,n:1,fn:1},
+    {c:'spans',l:'Span',w:64,num:1,n:1},
+    {c:'act',l:'',w:40},
+  ],
+  rows:()=>S.tview==='agg'?AG:TR,
+  href:r=>S.tview==='agg'?'/traces?view=list&service='+r.s:'/trace/'+r.t.replace(/\D/g,''),
+  cell:{
+    time:r=>`<span class="mono tx" title="2026-12-16 ${r.t}">${r.t}</span>`,
+    svc:r=>S.tview==='agg'?`<span class="mono" style="display:flex;min-width:0">${mid(r.s)}</span>`:mid(r.s),
+    name:r=>`${r.st?'<span class="st err nerr" title="Durum: Hata">●<span class="sr-only"> Hata</span></span>':''}${end(r.n)}`,
+    op:r=>`<span class="mono tx" title="${esc(r.n)}">${esc(r.n)}</span>`,
+    method:r=>`<span class="${r.m==='—'?'t3':''}">${r.m}</span>`,
+    route:r=>r.r==='—'?'<span class="t3">—</span>':end(r.r),
+    env:r=>esc(r.e),
+    dur:r=>`<span class="dbar${r.dv?' dv':''}" aria-hidden="true"><i style="width:${Math.max(4,Math.round(r.w*100))}%"></i></span><span class="v${r.dv?' err':''}">${r.d}</span>`,
+    status:r=>r.st?'<span class="st err">● Hata</span>':'<span class="st t3">OK</span>',
+    spans:r=>String(r.sp),
+    cnt:r=>r.c, err:r=>`<span class="${errCls(r.e)}">${r.e.toFixed(1)}%</span>`, p50:r=>r.p50, p95:r=>r.p95, p99:r=>r.p99,
+  },
+  rowMenu:r=>S.tview==='agg'?[["Bu grubun trace'leri"],['Yeni sekmede aç'],0,['Bu servise süz'],['Bu işleme süz']]:[["Trace'i aç"],['Yeni sekmede aç'],["Trace kimliğini kopyala"],0,['Bu servise süz'],['Bu işleme süz'],0,['Logları aç']],
+  pager:`<button type="button" class="b sec sm" aria-disabled="true">← Önceki</button><span class="hide-n">Sayfa</span><input class="fld" value="1" aria-label="Sayfa"><button type="button" class="b sec sm">Sonraki →</button><button type="button" class="b sec sm">Son ⇥</button>`,
+ },
+ inbox:{
+  title:'Problemler', top:{range:false,cluster:false,refresh:'Kapalı · elle'},
+  tabs:true,
+  search:{ph:'Servis, başlık, kaynak…',w:240},
+  front:()=>`
+    <span class="seg" role="group" aria-label="Durum"><button type="button" aria-pressed="true">Açık</button><button type="button" aria-pressed="false">Kapalı</button><button type="button" aria-pressed="false">Yok sayılan</button><button type="button" aria-pressed="false">Tümü</button></span>
+    <select class="fld fold-m" aria-label="Takım"><option>Takım: tümü</option><option>ödeme-ekibi</option><option>kanal-ekibi</option></select>
+    <button type="button" class="fld" data-pop="prio" aria-haspopup="true" aria-expanded="false"><span class="lbl">Öncelik:</span> tümü <span class="car">▾</span></button>
+    <button type="button" class="fld fold-m" data-pop="kind" aria-haspopup="true" aria-expanded="false"><span class="lbl">Tür:</span> 3 seçili <span class="car">▾</span></button>`,
+  more:()=>`
+    <select class="fld only-m" aria-label="Takım"><option>Takım: tümü</option></select>
+    <button type="button" class="fld only-m" data-pop="kind" aria-haspopup="true" aria-expanded="false"><span class="lbl">Tür:</span> 3 seçili <span class="car">▾</span></button>
+    <span class="mfg">Öğrenilen <span class="seg sm" role="group" aria-label="Öğrenilen"><button type="button" aria-pressed="true">Triyaj</button><button type="button" aria-pressed="false">Problem değil <span class="n">(3)</span></button></span></span>
+    <span class="mfg">Konu <span class="seg sm" role="group" aria-label="Konu"><button type="button" aria-pressed="true">Servisler</button><button type="button" aria-pressed="false">Veritabanları <span class="n">(2)</span></button><button type="button" aria-pressed="false">Dış <span class="n">(1)</span></button></span></span>
+    <button type="button" class="fld" data-toast="Kategori: çoklu seçim"><span class="lbl">Kategori:</span> tümü <span class="car">▾</span></button>
+    <select class="fld" aria-label="İlk görülme"><option>İlk görülme: her zaman</option><option>Son 24 saat</option><option>Son 7 gün</option></select>
+    <select class="fld" aria-label="Sahip"><option>Sahip: tümü</option></select>
+    <select class="fld" aria-label="SRE"><option>SRE: tümü</option></select>
+    <span class="mfg">Tekrar tabanı: 10+ · 4 grup gizli <button type="button" class="b gh sm">tümünü göster</button></span>`,
+  moreActive:0, narrowActive:0,
+  saved:['Benim takımım','P1–P2 açık'],
+  sec:[{l:'Kırılım',id:'bd'},{l:'Alarm kuralları ↗',id:'rules'}],
+  pri:null,
+  count:()=>`<b>6</b> açık problem <span class="t3">· 1 P2 · 5 P3</span>`,
+  info:()=>`<div class="hd2">Bu liste hakkında</div><p>En eski açık problem <b>31 gündür</b> açık.</p><p>Liste sunucu sırasının ilk dilimi (öncelik, sonra etki); kırpılırsa burada "N / toplam" yazar.</p><p>Tekrar tabanı 10+; Diğer filtreler'de değişir.</p>`,
+  viewCtl:()=>``,
+  cols:()=>[
+    {c:'chk',l:'',w:36},
+    {c:'prio',l:'Öncelik',w:84,sort:'▲'},
+    {c:'what',l:'Ne bozuk',id:1},
+    {c:'impact',l:'Etki',w:120,n:1},
+    {c:'conf',l:'Güven',w:76,n:1},
+    {c:'team',l:'Takım',w:110,n:1},
+    {c:'since',l:'Başlangıç',w:124,n:1},
+    {c:'assignee',l:'Atanan',w:84,n:1},
+    {c:'evid',l:'Kanıt',w:80,m:1,n:1,num:1},
+    {c:'svc',l:'Servis',w:208,m:1,n:1,mono:1},
+    {c:'kind',l:'Tür',w:96,m:1,n:1},
+    {c:'act',l:'',w:40},
+  ],
+  rows:()=>IB,
+  href:(r,i)=>'/inbox?problem=p'+(i+1),
+  cell:{
+    prio:r=>`<b class="pr p${r.p}">P${r.p}</b>`,
+    what:r=>`<span class="ib-sub">${mid(r.sub)}</span><span class="ib-t">· ${esc(r.t)}</span><span class="tag">${r.tag}</span><span class="ib-d">${esc(r.d)}</span>`,
+    impact:r=>`<span class="tx ${r.imc||''}">${esc(r.im)}</span>`,
+    conf:r=>esc(r.c),
+    team:r=>r.tm?esc(r.tm):'<span class="t3">sahipsiz</span>',
+    since:r=>`<span class="tx">${esc(r.si)}</span>`,
+    assignee:r=>r.as==='—'?'<span class="t3">—</span>':esc(r.as),
+    evid:r=>esc(r.ev),
+    svc:r=>mid(r.sv),
+    kind:r=>`<span class="tx t2">${esc(r.k)}</span>`,
+  },
+  rowMenu:r=>[['Ayrıntıyı aç'],['Yeni sekmede aç'],0,['Üstlen'],['Gerçek problem'],['Problem değil'],['Sinyalleri göster'],['Servise git'],['Bu takıma süz'],0,['Kapat'],['Yok say']],
+  pager:null,
+ },
+};
+
+/* ── çizim ── */
+function topbar(P){
+  const t=P.top;
+  return `<button type="button" class="ib only-n" aria-label="Menü" data-toast="Mobil menü (mockup'ta etkin değil)">☰</button>
+  <div id="tb-title">${P.title}</div>
+  <div class="tb-search hide-n" aria-hidden="true">${IC.search}<span>Servis, trace kimliği, sayfa ya da ayar ara…</span><span class="kbd">⌘K</span></div>
+  <span class="sp"></span>
+  <select class="fld hide-n" aria-label="Ortam"><option>Tüm ortamlar</option><option>prep</option><option>uat</option></select>
+  ${t.cluster?`<select class="fld hide-n" aria-label="Cluster"><option>Cluster: tümü</option></select>`:''}
+  ${t.range?`<select class="fld" aria-label="Zaman aralığı"><option>Son 1 saat</option><option>Son 15 dakika</option><option>Son 24 saat</option></select><button type="button" class="ib hide-n" aria-label="Uzaklaştır (aralığı genişlet)" title="Uzaklaştır" data-toast="Zaman aralığı genişletildi (mockup)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14M5 7h4"/></svg></button>`:''}
+  <button type="button" class="ib" aria-label="Yenile" data-toast="Yenile">↻</button>
+  <select class="fld hide-n" aria-label="Otomatik yenileme"><option>${t.refresh}</option></select>
+  <span class="hide-n" style="display:flex;gap:4px;margin-left:6px"><button type="button" class="ib" aria-label="Bağlantıyı kopyala" data-toast="Bağlantı kopyalandı (mockup)">🔗</button><button type="button" class="ib" aria-label="Dil">TR</button><button type="button" class="ib" aria-label="Yoğunluk">≡</button><button type="button" class="ib" aria-label="Tema" data-themetoggle>◐</button></span>`;
+}
+function fbar(P,key){
+  const mfOpen=S.mf[key]??(P.moreActive>0);
+  const cnt=P.moreActive?`<span class="cnt">· ${P.moreActive} etkin</span>`:'';
+  const ncnt=P.narrowActive?` (${P.narrowActive})`:'';
+  const secs=P.sec.map(b=>`<button type="button" class="b sec hide-n" ${b.dis?'aria-disabled="true" title="Etkin süzgeç yok"':''} data-sec="${b.id}">${b.l}</button>`).join('');
+  return `<div class="fbar${S.nopen?' nopen':''}">
+    <div class="fb-l zone" data-zl="1 · Filtre satırı SOL: arama · süzgeçler · Diğer filtreler">
+      <span class="fld f-search" style="width:${P.search.w}px${P.search.wm?`;--fs-m:${P.search.wm}px`:''}">${IC.search}<input placeholder="${esc(P.search.ph)}" aria-label="${esc(P.search.ph)}">${P.search.picker?'<span class="car">▾</span>':''}<span class="kbd hide-n">/</span></span>
+      <button type="button" class="b sec pc-more" aria-expanded="${S.nopen}" data-nopen>Filtreler${ncnt}</button>
+      <div class="f-front" role="group" aria-label="Süzgeçler">${P.front()}
+        <button type="button" class="mf-trig" data-mf="${key}" aria-expanded="${mfOpen}"><span class="chev">›</span>Diğer filtreler ${cnt}</button>
+      </div>
+    </div>
+    <div class="fb-r zone" data-zl="2 · SAĞ: kayıtlı · ikincil · ana">
+      <button type="button" class="b sec" data-pop="saved" aria-haspopup="true" aria-expanded="false">Kayıtlı <span>▾</span></button>
+      ${secs}
+      <button type="button" class="b sec only-n" style="display:none" data-pop="over" aria-label="Diğer eylemler" aria-haspopup="true" aria-expanded="false">⋯</button>
+      ${P.pri?`<button type="button" class="b pri" data-toast="${P.pri}: taslak süzgeçler uygulanır">${P.pri}</button>`:'<span class="aid-slot" title="Mockup aracı">ana düğme yok (K23)</span>'}
+    </div>
+    <div class="f-more" ${mfOpen?'':'hidden'} role="group" aria-label="Diğer filtreler">${P.more()}</div>
+  </div>`;
+}
+function chart(){
+  const n=BARS.length,bw=960/n;
+  const bars=BARS.map((h,i)=>{const H=h*80,e=(EB[i]||0)*80;return `<rect class="bar" x="${(i*bw+2).toFixed(1)}" y="${(84-H).toFixed(1)}" width="${(bw-4).toFixed(1)}" height="${(H-e).toFixed(1)}"/>${e?`<rect class="ebar" x="${(i*bw+2).toFixed(1)}" y="${(84-e).toFixed(1)}" width="${(bw-4).toFixed(1)}" height="${e.toFixed(1)}"/>`:''}`}).join('');
+  const exp=isNarrow()?S.chartN:!S.chartColl;
+  return `<section class="ccard${S.chartColl?' coll':''}${S.chartN?' nopen':''}" aria-label="Hacim grafiği">
+    <div class="ch-h">
+      <button type="button" class="ib" style="min-width:24px;height:24px;border:0;background:transparent" data-chart aria-expanded="${exp}" aria-label="${exp?'Grafiği katla':'Grafiği aç'}">${S.chartColl?'▸':'▾'}</button>
+      <span class="seg sm" role="group" aria-label="Grafik"><button type="button" aria-pressed="true">Hacim</button><button type="button" aria-pressed="false">Gecikme</button></span>
+      <span class="t3 ch-note hide-n">istek / 1 dk · sürükle = zaman seç</span>
+      <span class="sp"></span>
+      <span class="stats"><span><b>15.7K</b> istek</span><span><b class="err">381</b> hatalı</span><span><b class="err">2.43%</b> hata</span><span><b>295.91ms</b> ort.</span></span>
+      <span class="seg sm hide-n" role="group" aria-label="Gecikme ölçüsü"><button type="button" aria-pressed="true">ort.</button><button type="button" aria-pressed="false">p50</button><button type="button" aria-pressed="false">p95</button><button type="button" aria-pressed="false">p99</button></span>
+    </div>
+    <div class="cbody"><svg viewBox="0 0 960 84" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>
+    <div class="cax"><span>02:55</span><span>03:05</span><span>03:15</span><span>03:25</span><span>03:35</span><span>03:45</span><span>03:55</span></div></div>
+  </section>`;
+}
+function table(P,key){
+  const cols=P.cols(), rows=P.rows();
+  const hid=S.hidden[hk(key)]||new Set(), frc=S.force[hk(key)]||new Set();
+  const cl=c=>[c.num?'num':'',c.m?'hm':'',c.n?'hn':'',c.wn?'w-n':'',c.wn2?'w-n2':'',c.c==='act'?'act':'',c.c==='chk'?'cb':'',c.mono?'mono':'',frc.has(c.c)?'force':''].filter(Boolean).join(' ');
+  const hide=c=>hid.has(c.c)?' hidden':'';
+  const allSel=key==='inbox'&&S.sel.size===rows.length;
+  const th=cols.map((c,ci)=>{
+    if(c.c==='act') return `<th class="${cl(c)} zone" data-zl="5 · ⋯" style="width:${c.w}px" data-c="act"><span class="sr-only">Eylemler</span></th>`;
+    if(c.c==='chk') return `<th class="${cl(c)}" style="width:${c.w}px" data-c="chk"><input type="checkbox" aria-label="Hepsini seç" data-selall ${allSel?'checked':''}></th>`;
+    return `<th class="${cl(c).replace(/\bmono\b/,'')}" data-c="${c.c}" ${c.w?`style="width:${c.w}px"`:''} title="${esc(c.l)}"${hide(c)}>${esc(c.l)}${c.sort?`<span class="arr">${c.sort}</span>`:''}${c.fn?IC.fn:''}</th>`;
+  }).join('');
+  let agg='';
+  if(P.agg&&!(key==='traces')){
+    agg=`<tr class="agg">${cols.map(c=>`<td class="${cl(c)}${c.c==='svc'?'':' c'}" data-c="${c.c}"${hide(c)}>${c.c==='svc'?P.agg.svc:`<span class="rl" style="display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:0 10px">${P.agg[c.c]??''}</span>`}</td>`).join('')}</tr>`;
+  }
+  const tr=rows.map((r,i)=>{
+    const href=P.href(r,i); let first=true;
+    const tds=cols.map(c=>{
+      if(c.c==='act') return `<td class="act" data-c="act"><button type="button" class="rowm" data-pop="row:${i}" aria-haspopup="true" aria-expanded="false" aria-label="Satır eylemleri">⋯</button></td>`;
+      if(c.c==='chk') return `<td class="cb" data-c="chk"><input type="checkbox" class="rchk" data-i="${i}" aria-label="Satırı seç" ${S.sel.has(i)?'checked':''}></td>`;
+      const f=c.cell||P.cell[c.c]; const inner=f?f(r,i):'';
+      const a=`<a class="rl" href="#go:${esc(href)}" data-go="${esc(href)}"${first?'':' tabindex="-1"'}>${inner}</a>`; first=false;
+      return `<td class="c ${cl(c)}" data-c="${c.c}"${hide(c)}>${a}</td>`;
+    }).join('');
+    return `<tr class="lk${S.sel.has(i)&&key==='inbox'?' sel':''}">${tds}</tr>`;
+  }).join('');
+  return `<div class="tscroll"><table class="dt"><thead><tr>${th}</tr></thead><tbody>${agg}${tr}</tbody></table></div>`;
+}
+const hk=key=>key==='traces'?key+':'+S.tview:key;
+function autoCount(P,which){return P.cols().filter(c=>which==='m'?c.m:(c.m||c.n)).length;}
+function ttop(P,key){
+  if(key==='inbox'&&S.sel.size){
+    const n=S.sel.size;
+    return `<div class="ttop bulk zone" data-zl="3–4 · seçim varken toplu eylem şeridi (K24)"><b>${n} seçili</b>
+      <button type="button" class="b pri sm" data-toast="Onaylandı (mockup)">Onayla (${n})</button>
+      <button type="button" class="b sec sm hide-n">Gerçek problem</button><button type="button" class="b sec sm hide-n">Gürültü</button><button type="button" class="b sec sm">Kapat</button><button type="button" class="b gh sm dng hide-n">Sil</button><button type="button" class="b sec sm only-n" style="display:none" data-pop="bulkover" aria-label="Diğer toplu eylemler" aria-haspopup="true" aria-expanded="false">⋯</button>
+      <span class="sp"></span><button type="button" class="b gh sm" data-clearsel>Seçimi temizle</button></div>`;
+  }
+  const am=autoCount(P,'m'), an=autoCount(P,'n');
+  return `<div class="ttop">
+    <div class="tt-l zone" data-zl="3 · Tablo üstü SOL: sonuç sayısı">${P.count()} <button type="button" class="info" data-pop="info" aria-label="Bu liste hakkında" aria-expanded="false">ⓘ</button></div>
+    <div class="tt-r zone" data-zl="4 · SAĞ: görünüm · kolonlar">${P.viewCtl()}
+      ${key==='traces'&&S.tview==='shapes'?'':`<button type="button" class="b sec sm" data-pop="cols" aria-haspopup="true" aria-expanded="false">Kolonlar${am?`<span class="only-m hide-n" style="display:none">+${am}</span>`:''}${an?`<span class="only-n" style="display:none">+${an}</span>`:''} ▾</button>`}
+    </div></div>`;
+}
+function vopts(){
+  return `<div class="vopts" aria-label="Toplu görünüm ayarları"><span>Grupla</span>
+    <select class="fld"><option>servis + işlem</option><option>servis</option><option>öznitelik…</option></select>
+    <button type="button" class="fld" data-toast="Öznitelik seçici (sunucu taraflı)"><span class="t3">öznitelik…</span> <span class="car">▾</span></button>
+    <span>HAVING</span><select class="fld"><option>count</option><option>p95</option><option>hata %</option></select><select class="fld"><option>&gt;</option><option>&lt;</option></select><input class="fld" value="10" style="width:60px;height:26px" aria-label="Eşik">
+    <button type="button" class="b gh sm">＋ HAVING</button></div>`;
+}
+function render(){
+  const key=S.page, P=PAGES[key];
+  document.documentElement.setAttribute('data-theme',S.theme);
+  document.body.classList.toggle('zones',S.zones);
+  $('#topbar').innerHTML=topbar(P);
+  document.querySelectorAll('[data-sb]').forEach(a=>a.classList.toggle('on',a.dataset.sb===key));
+  let h='';
+  if(P.tabs) h+=`<nav class="ptabs" aria-label="Problemler sekmeleri"><a href="#" aria-selected="true" data-toast="Problemler">Problemler</a><a href="#" aria-selected="false" data-toast="Sinyaller sekmesi bu mockup'ın kapsamı dışında">Sinyaller</a><button type="button" class="ib" data-pop="help" aria-label="Bu sayfa hakkında" aria-expanded="false">ⓘ</button></nav>`;
+  h+=fbar(P,key);
+  if(key==='traces') h+=chart();
+  h+=`<section class="tcard" aria-label="Liste">${ttop(P,key)}`;
+  if(key==='traces'&&S.tview==='agg') h+=vopts();
+  if(key==='traces'&&S.tview==='shapes') h+=`<div class="empty">Şekiller görünümü bu mockup'ta çizilmedi: içeriği değişmiyor, yalnız seçicinin yeri değişiyor (K17).</div>`;
+  else h+=table(P,key);
+  if(P.pager&&!(key==='traces'&&S.tview!=='list')) h+=`<div class="pager">${P.pager}</div>`;
+  h+=`</section>`;
+  $('#view').innerHTML=h;
+  // mockup araç çubuğu durumu
+  document.querySelectorAll('#a-page button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.nav===key));
+  document.querySelectorAll('#a-w button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===S.w));
+  document.querySelectorAll('#a-t button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===S.theme));
+  $('#a-z').checked=S.zones;
+  const fr=$('#frame'); fr.style.width=S.w==='auto'?'':S.w+'px'; fr.classList.toggle('fx',S.w!=='auto');
+  writeHash();
+}
+
+/* ── açılır menüler ── */
+const pop=$('#pop'); let popBtn=null;
+function mi(l,extra='',cls=''){return `<button type="button" class="mi${cls?' '+cls:''}" role="menuitem" ${extra}>${l}</button>`;}
+function popHtml(kind){
+  const key=S.page,P=PAGES[key];
+  if(kind==='saved') return `<div class="hd2">Kayıtlı görünümler</div>${P.saved.map(s=>mi(esc(s),`data-toast="Görünüm uygulandı: ${esc(s)}"`)).join('')}<div class="sepl"></div>${mi('＋ Geçerli görünümü kaydet…')}${mi('Görünümleri yönet…')}`;
+  if(kind==='info') return `<div class="blk">${P.info()}</div>`;
+  if(kind==='help') return `<div class="blk"><div class="hd2">Problemler</div><p>Bir insan gerektiren her şey: alarm kurallarından Problemler, açık istisna grupları ve etkin anomali tespitleri. Varsayılan: tüm öncelikler, P1 önce. Satıra tıklayınca ayrıntı açılır.</p></div>`;
+  if(kind==='tech') return `<div class="hd2">Teknoloji</div>${['Java','Go','Node.js','.NET','Python','Rust','Ruby'].map(t=>`<label class="mi"><input type="checkbox"> ${t}</label>`).join('')}`;
+  if(kind==='prio') return `<div class="hd2">Öncelik</div>${[['P1',0],['P2',1],['P3',5]].map(([p,n])=>`<label class="mi"><input type="checkbox" checked> ${p}<span class="note">${n}</span></label>`).join('')}`;
+  if(kind==='kind') return `<div class="hd2">Tür</div>${[['Hata oranı',1],['Gecikme',1],['İstisna',1],['Anomali',0]].map(([p,c])=>`<label class="mi"><input type="checkbox" ${c?'checked':''}> ${p}</label>`).join('')}`;
+  if(kind==='bulkover') return `<div class="hd2">Toplu eylemler</div>${mi('Gerçek problem')}${mi('Gürültü')}<div class="sepl"></div>${mi('Sil','','dng')}`;
+  if(kind==='over') return `<div class="hd2">Diğer eylemler</div>${P.sec.map(b=>mi(b.l,b.dis?'aria-disabled="true"':'',b.dis?'dis':'')).join('')}`;
+  if(kind==='cols'){
+    const cols=P.cols().filter(c=>c.c!=='act'&&c.c!=='chk');
+    const hid=S.hidden[hk(key)]||new Set();
+    const rowsA=cols.map(c=>`<label class="mi${c.m?' fold-m':''}${c.n?' hide-n':''}"><input type="checkbox" data-col="${c.c}" ${c.id?'checked disabled':(hid.has(c.c)?'':'checked')}> ${esc(c.l)}${c.id?'<span class="note">kimlik · hep görünür</span>':c.attr?'<span class="note">öznitelik</span>':''}</label>`).join('');
+    const mcols=cols.filter(c=>c.m), ncols=cols.filter(c=>c.m||c.n);
+    const fb=(list,cls)=>list.length?`<div class="${cls}" style="display:none;flex-direction:column"><div class="sepl"></div><div class="hd2">Bu genişlikte sığmadı</div>${list.map(c=>mi('Göster: '+esc(c.l),`data-force="${c.c}"`)).join('')}</div>`:'';
+    const extra=key==='traces'&&S.tview==='list'?`<div class="sepl"></div>${mi('＋ Öznitelik kolonu ekle…','data-toast="Öznitelik seçici: en çok 8 öznitelik kolonu"')}${mi('＋ K8s kolonları','data-toast="K8s kolonları eklenir (varlık katmanı açıkken)"')}`:'';
+    return `<div class="hd2">Kolonlar</div>${rowsA}${fb(mcols,'only-m hide-n')}${fb(ncols,'only-n')}${extra}<div class="sepl"></div>${mi('Kolonları sıfırla','data-resetcols')}${mi('Sırayı sıfırla')}`;
+  }
+  if(kind.startsWith('row:')){
+    const r=P.rows()[+kind.slice(4)];
+    return P.rowMenu(r).map(x=>x===0?'<div class="sepl"></div>':mi(esc(x[0]),`data-toast="${esc(x[0])} (mockup)"`)).join('');
+  }
+  return '';
+}
+function openPop(btn){
+  const kind=btn.dataset.pop;
+  if(popBtn===btn&&!pop.hidden){closePop();return;}
+  closePop();
+  pop.innerHTML=popHtml(kind); pop.hidden=false; popBtn=btn; btn.setAttribute('aria-expanded','true');
+  const fr=$('#frame').getBoundingClientRect(), b=btn.getBoundingClientRect();
+  const w=pop.offsetWidth; let left=b.left-fr.left;
+  if(left+w>fr.width-8) left=b.right-fr.left-w;
+  pop.style.left=Math.max(8,left)+'px'; pop.style.top=(b.bottom-fr.top+4)+'px';
+}
+function closePop(){ if(popBtn) popBtn.setAttribute('aria-expanded','false'); pop.hidden=true; popBtn=null; }
+
+/* ── olaylar ── */
+document.addEventListener('click',e=>{
+  const t=e.target;
+  const nav=t.closest('[data-nav]'); if(nav){e.preventDefault();S.page=nav.dataset.nav;S.nopen=false;S.sel.clear();closePop();render();return;}
+  const w=t.closest('[data-w]'); if(w){S.w=w.dataset.w;closePop();render();return;}
+  const th=t.closest('[data-t]'); if(th){S.theme=th.dataset.t;render();return;}
+  if(t.closest('[data-themetoggle]')){S.theme=S.theme==='redhat'?'dark':'redhat';render();return;}
+  if(t.closest('#a-notes')){$('#kararlar').scrollIntoView({behavior:'smooth'});return;}
+  const pb=t.closest('[data-pop]'); if(pb){e.preventDefault();openPop(pb);return;}
+  const go=t.closest('[data-go]'); if(go&&!(e.metaKey||e.ctrlKey||e.button===1)){e.preventDefault();toast('Gezinme (mockup): '+go.dataset.go);return;}
+  const mf=t.closest('[data-mf]'); if(mf){const k=mf.dataset.mf;const P=PAGES[k];S.mf[k]=!(S.mf[k]??(P.moreActive>0));render();return;}
+  if(t.closest('[data-nopen]')){S.nopen=!S.nopen;render();return;}
+  if(t.closest('[data-cmp]')){S.cmp=!S.cmp;render();return;}
+  const tv=t.closest('[data-tview]'); if(tv){S.tview=tv.dataset.tview;closePop();render();return;}
+  if(t.closest('[data-chart]')){if(isNarrow())S.chartN=!S.chartN;else S.chartColl=!S.chartColl;render();return;}
+  if(t.closest('[data-clearsel]')){S.sel.clear();render();return;}
+  const fc=t.closest('[data-force]'); if(fc){const k=hk(S.page);(S.force[k]??=new Set()).add(fc.dataset.force);closePop();render();return;}
+  if(t.closest('[data-resetcols]')){delete S.hidden[hk(S.page)];delete S.force[hk(S.page)];closePop();render();return;}
+  const ts=t.closest('[data-toast]'); if(ts){e.preventDefault();toast(ts.dataset.toast);if(pop.contains(ts))closePop();return;}
+  const seg=t.closest('.f-more .seg button, .f-front .seg button, .ch-h .seg button'); if(seg){seg.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===seg));return;}
+  const sec=t.closest('[data-sec]'); if(sec&&sec.getAttribute('aria-disabled')!=='true'){toast(sec.textContent.trim()+' (mockup)');return;}
+  if(!pop.contains(t)) closePop();
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.matches('#a-z')){S.zones=t.checked;render();return;}
+  if(t.matches('[data-col]')){const k=hk(S.page);const set=(S.hidden[k]??=new Set());t.checked?set.delete(t.dataset.col):set.add(t.dataset.col);
+    document.querySelectorAll(`#view [data-c="${t.dataset.col}"]`).forEach(el=>el.hidden=!t.checked);return;}
+  if(t.matches('.rchk')){const i=+t.dataset.i;t.checked?S.sel.add(i):S.sel.delete(i);render();return;}
+  if(t.matches('[data-selall]')){if(t.checked)PAGES.inbox.rows().forEach((_,i)=>S.sel.add(i));else S.sel.clear();render();return;}
+  if(t.closest('.fbar')&&!t.closest('.f-search')){const r=document.querySelector('[data-sec="reset"]');if(r){r.removeAttribute('aria-disabled');r.removeAttribute('title');}}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePop();});
+window.addEventListener('resize',closePop);
+
+/* ── adres: sayfa / genişlik / tema durumu paylaşılabilir (#p=traces&w=1280&t=dark&z=1) ── */
+function writeHash(){const q=new URLSearchParams({p:S.page,w:S.w,t:S.theme});if(S.zones)q.set('z','1');history.replaceState(null,'','#'+q.toString());}
+(function readHash(){
+  const q=new URLSearchParams(location.hash.slice(1));
+  if(PAGES[q.get('p')]) S.page=q.get('p');
+  if(['auto','1920','1280','390'].includes(q.get('w'))) S.w=q.get('w');
+  if(['redhat','dark'].includes(q.get('t'))) S.theme=q.get('t');
+  S.zones=q.get('z')==='1'; S.nopen=q.get('fo')==='1';
+  if(q.get('mf')) S.mf[S.page]=q.get('mf')==='1';
+  if(q.get('v')) S.tview=q.get('v');
+  if(q.get('cmp')==='1') S.cmp=true;
+  if(q.get('sel')) q.get('sel').split(',').forEach(i=>S.sel.add(+i));
+  render();
+  if(q.get('pop')){const b=document.querySelector(`[data-pop="${q.get('pop')}"]`);if(b)openPop(b);}
+})();
+</script>
+</body>
+</html>
