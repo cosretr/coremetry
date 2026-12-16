@@ -165,10 +165,15 @@ button,input{font-family:inherit;color:inherit}
 .views span{padding:3px 10px;font-size:12px;color:var(--text2);border-right:1px solid var(--border)}
 .views span:last-child{border-right:0}
 .views span.on{background:var(--accent);color:var(--on-accent);font-weight:600}
-.quick,.colsrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--text3)}
+/* Hızlı süzgeçler + Sütunlar TEK satır (operatör 2026-12-16): satır asla kırılmaz;
+   sığmayan hızlı çip "+N ▾" içine girer, Sütunlar sağda tek düğme. */
+.qrow{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0}
+.quick{display:flex;flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow:hidden;gap:6px;align-items:center;font-size:12px;color:var(--text3)}
+.quick .qlbl{flex:none}
+.quick .qmore{border-style:dashed}
+.colsend{flex:none;margin-left:auto;display:flex;gap:6px;align-items:center}
 .qchip{white-space:nowrap;flex-shrink:0;font:12px var(--font-mono);background:var(--bg2);border:1px solid var(--border);border-radius:999px;padding:0 8px;color:var(--text2);cursor:pointer;line-height:20px}
 .qchip:hover{background:var(--bg3);color:var(--text)}
-.colsrow .qchip{border-radius:var(--radius-xs)}
 .fb-sum{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--field-bg);font-size:13px;font-weight:600;cursor:pointer;flex:1;justify-content:space-between}
 .fb-sum .n{background:var(--accent-bg);color:var(--accent2);border-radius:999px;padding:0 7px;font-size:12px}
 
@@ -293,8 +298,9 @@ tr:hover .cf,.cf:focus-visible,.cf[aria-expanded="true"]{opacity:1}
   .add{height:36px;justify-content:center}
   .fb-end{justify-content:space-between}
   .ara.ph,.fb-end .btn{height:32px}
-  .quick{flex-wrap:nowrap;overflow-x:auto}
-  .colsrow{display:none}
+  .quick{overflow-x:auto}
+  .quick .qmore{display:none}
+  .colsend{display:none}
   .pop{left:8px!important;width:calc(100% - 16px)!important;min-width:0}
   .toast{left:8px;right:8px;width:auto}
 }
@@ -419,7 +425,7 @@ tr:hover .cf,.cf:focus-visible,.cf[aria-expanded="true"]{opacity:1}
           <li>Özet düğmesi süzgeç sayısını taşır; dokununca liste açılır ya da kapanır.</li>
           <li>Açılır parçalar tam genişlik (kenardan 8 px), yine Popover; ayrı ekran yok.</li>
           <li>Çip değeri satırın kalanını alır, uzun değer "…" ile kırpılır, tamamı ipucunda.</li>
-          <li>Sütun satırı gizlenir; hızlı süzgeçler yatay kayar.</li>
+          <li>"Sütunlar" düğmesi gizlenir; hızlı süzgeçler yatay kayar ("+N" yok).</li>
           <li>Tablo bugünkü gibi yatay kayar.</li>
         </ul>
       </div>
@@ -509,7 +515,7 @@ tr:hover .cf,.cf:focus-visible,.cf[aria-expanded="true"]{opacity:1}
         <tr><td>Search düğmesi</td><td>A: yok. B: "Ara" (⌘Enter da).</td></tr>
         <tr><td>FilterQueryBox satır içi ifade, ↑↓ / Tab / Enter / Esc</td><td>"+ Süzgeç" kutusunda ifade öğesi; ↑↓ Enter Esc Command'da, Tab çip parçaları arasında.</td></tr>
         <tr><td>Çip: düzenle, ters çevir, kapat, sabitle, sil</td><td>Parçalar (alan, işleç, değer) + × ; menüde değerleri düzenle, alanı değiştir, tersine çevir, kopyala (yeni), devre dışı bırak, sabitle, kaldır.</td></tr>
-        <tr><td>Hızlı (Quick) süzgeçler, Sütunlar / + Sütun / K8s sütunları</td><td>Aynen, çubuğun altında.</td></tr>
+        <tr><td>Hızlı (Quick) süzgeçler, Sütunlar / + Sütun / K8s sütunları</td><td>Çubuğun altında TEK satır, satır kırılmaz (operatör 2026-12-16): solda hızlı çipler, sığmayanlar "+N ▾" menüsünde; sağda "Sütunlar (N) ▾" — + Sütun, K8s sütunları ve eklenen sütunu kaldırma menüde (eklenen sütun çipindeki × menüye taşındı, işlev aynı).</td></tr>
         <tr><td>Sütun başlığı süzgeci (▾), kayıtlı görünümler, Sıfırla, CSV, Traces / Aggregated / Shapes</td><td>Aynen (yer değişmez).</td></tr>
         <tr><td>Gruplu AND/OR kurucu (<span class="mono">?filterGroup=</span>), requireServices çipleri, Aggregate satır tıkı</td><td>Değişmez; mockup'ta çizilmedi.</td></tr>
         <tr><td>(yok)</td><td>Sonuç hücresinden süzgece ekleme / hariç tutma (yeni).</td></tr>
@@ -666,7 +672,26 @@ Bar.prototype.render=function(){
   this.tbl.innerHTML=this.cfg.table?this.tableHTML(m,d):'';
   if(fk){var el=this.q(fk);if(el)el.focus();}
   if(this.pop)this.place();
+  fitQuick(this.main);
 };
+// Hızlı satırı tek satırda tutar: sığmayan çipler sondan "+N ▾" içine girer.
+// Dar ekranda (≤640) gizleme yok, satır yatay kayar.
+function fitQuick(root){
+  var rows=root.querySelectorAll('.quick');
+  for(var r=0;r<rows.length;r++){
+    var q=rows[r],chips=[].slice.call(q.querySelectorAll('.qchip:not(.qmore)')),more=q.querySelector('.qmore');
+    chips.forEach(function(c){c.hidden=false;});more.hidden=true;
+    // Dar çerçeve (@container fr ≤640) Sütunlar'ı gizler: orada kaydırma var, gizleme yok.
+    var ce=q.parentNode.querySelector('.colsend');
+    if(!ce||getComputedStyle(ce).display==='none'||q.clientWidth===0)continue;
+    var hid=[];
+    while(q.scrollWidth>q.clientWidth&&chips.length>hid.length){
+      var c=chips[chips.length-1-hid.length];c.hidden=true;hid.unshift(c.textContent);
+      more.hidden=false;more.textContent='+'+hid.length+' ▾';more.title='Menüde: '+hid.join(', ');
+    }
+  }
+}
+window.addEventListener('resize',function(){fitQuick(document);});
 Bar.prototype.qcHTML=function(m,d){
   var draft='';
   if(this.pop&&(this.pop.type==='value'||this.pop.type==='dur')&&this.popChanged())draft=' · <span class="pend">seçim sürüyor: '+(m==='A'?'kapanınca 1 tur':m==='B'?'Ara\'ya kadar sorgu yok':'A kapanınca 1 tur, B Ara\'yı bekler')+'</span>';
@@ -715,10 +740,10 @@ Bar.prototype.barHTML=function(m,d){
   if(m==='B')ara=(d?'<span class="pendtxt">● uygulanmadı</span>':'')+'<button type="button" class="btn primary" data-fk="ara" data-act="ara">Ara</button>';
   else if(!m)ara='<button type="button" class="ara ph" data-fk="ara" data-act="ara" title="Yalnız B seçeneğinde vardır">Ara · yalnız B'+(d?' <i>bekliyor</i>':'')+'</button>';
   var views='<div class="views" aria-hidden="true"><span class="on">Traces</span><span>Aggregated</span><span>Shapes</span></div>';
-  var quick='<div class="quick">Hızlı:'+[['status','eq','error'],['kind','eq','server'],['http.method','eq','POST'],['http.status_code','eq','500']].map(function(q){return '<button type="button" class="qchip" data-act="quick" data-q="'+esc(JSON.stringify(q))+'">'+esc(q[0]+' = '+q[2])+'</button>';}).join('')+'</div>';
-  var cols='<div class="colsrow"><button type="button" class="btn sm">Sütunlar ▾</button><button type="button" class="btn sm">+ Sütun</button><span>+ K8s sütunları</span><span class="qchip">http.method ×</span><span class="qchip">http.status_code ×</span></div>';
+  var quick='<div class="quick"><span class="qlbl">Hızlı:</span>'+[['status','eq','error'],['kind','eq','server'],['http.method','eq','POST'],['http.status_code','eq','500']].map(function(q){return '<button type="button" class="qchip" data-act="quick" data-q="'+esc(JSON.stringify(q))+'">'+esc(q[0]+' = '+q[2])+'</button>';}).join('')+'<button type="button" class="qchip qmore" hidden aria-haspopup="menu">+0 ▾</button></div>';
+  var cols='<div class="colsend"><button type="button" class="btn sm" aria-haspopup="menu" title="Menüde: + Sütun, K8s sütunları, eklenen sütunlar (http.method, http.status_code) ve kaldırma">Sütunlar (2) ▾</button></div>';
   var cp=this.cfg.compact;
-  return '<div class="card fbcard"><div class="fb-top">'+head+'<div class="fb" role="group" aria-label="Süzgeçler">'+h+'</div><div class="fb-end">'+ara+(cp?'':views)+'</div></div>'+(cp?'':quick+cols)+'</div>';
+  return '<div class="card fbcard"><div class="fb-top">'+head+'<div class="fb" role="group" aria-label="Süzgeçler">'+h+'</div><div class="fb-end">'+ara+(cp?'':views)+'</div></div>'+(cp?'':'<div class="qrow">'+quick+cols+'</div>')+'</div>';
 };
 Bar.prototype.chipHTML=function(c,i,pend){
   var v=c.v,op=c.op,p=this.pop;
