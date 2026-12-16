@@ -7,13 +7,13 @@ import { Topbar } from '@/components/Topbar';
 import { passesLocalDisplayFilters } from '@/lib/serviceFilters';
 import { ServicePicker } from '@/components/ServicePicker';
 import { Sparkline } from '@/components/Sparkline';
-import { ServiceRuntimeBadge, formatRuntime, friendlyLanguageName } from '@/components/ServiceRuntimeBadge';
+import { formatRuntime, friendlyLanguageName } from '@/components/ServiceRuntimeBadge';
 import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { Badge } from '@/components/ui/Badge';
 import {
-  SERVICE_COLS, DEFAULT_SERVICES_SORT,
+  SERVICE_COLS, DEFAULT_SERVICES_SORT, serviceColumns,
   sanitizeServicesSort, decodeLegacyServicesSort,
 } from '@/lib/servicesTable';
 import { useAllServiceRuntimes, useServicesMetadata } from '@/lib/queries';
@@ -21,7 +21,7 @@ import { useTableNav } from '@/lib/useTableNav';
 import { api } from '@/lib/api';
 import type { RangeParams, ServicesPageOpts } from '@/lib/api';
 import type { ServiceRedMetricRow, ServiceRedSparkRow, ServicesMetricRankPage } from '@/lib/types';
-import { servicesSortScope, servicesSortNote, resortByDisplayed, servicesAggregate, rowSpark, aggregateSpark, METRIC_SORT_COLS, FLEET_SORT_COLS, sparkIsMetric } from '@/lib/servicesMetricRed';
+import { servicesSortScope, servicesSortNote, resortByDisplayed, rowSpark, METRIC_SORT_COLS, FLEET_SORT_COLS, sparkIsMetric } from '@/lib/servicesMetricRed';
 import type { ServicesRankInfo, ServicesSortNote } from '@/lib/servicesMetricRed';
 import { t, tf, useLang, useT } from '@/lib/i18n';
 import { fmtNum, fmtFixed, timeRangeToNs, rowClickHandlers, tsLong, fmtAgoNs } from '@/lib/utils';
@@ -37,6 +37,7 @@ import { getItem, setItem } from '@/lib/storage';
 import { getPinnedServices, isServicePinned, toggleServicePin } from '@/lib/recentServices';
 import type { Service, SparklineBucket, TimeRange, SpanAgg } from '@/lib/types';
 import { PageControls } from '@/components/coremetry/PageControls';
+import { MoreFilters } from '@/components/coremetry/MoreFilters';
 import { serviceHref } from '@/lib/serviceHref';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { HealthDot, healthFromServer } from '@/components/coremetry/HealthDot';
@@ -259,8 +260,13 @@ export default function ServicesPage() {
   // links still land on the sender's sort. Read once at mount — the page
   // never writes the old params anymore.
   const legacySort = useMemo(() => decodeLegacyServicesSort(window.location.search), []);
+  // P99 Δ is drawn only while the prior-window comparison is on. A p99Delta
+  // sort switches the comparison on, but the sort lives in `dt`, so the last
+  // sort id is carried into the next render (React's derived-state pattern).
+  const [deltaSorted, setDeltaSorted] = useState(false);
+  const showDelta = searchParams.get('compare') === 'prior' || deltaSorted;
   const dt = useDataTable<Service>({
-    storageKey: 'services', columns: SERVICE_COLS, rows: sorted ?? [],
+    storageKey: 'services', columns: serviceColumns(showDelta), rows: sorted ?? [],
     serverSort: true,
     initialSort: DEFAULT_SERVICES_SORT,
     urlSortFallback: legacySort,
@@ -268,6 +274,7 @@ export default function ServicesPage() {
   // Sanitized ?sort/&dir pair for the fetch below — a stale persisted id
   // (old column schema, hand-edited URL) never reaches the backend ORDER BY.
   const { sort: sortBy, dir: sortDir } = sanitizeServicesSort(dt.sort);
+  if ((sortBy === 'p99Delta') !== deltaSorted) setDeltaSorted(sortBy === 'p99Delta');
   // v0.10.2633 — her sayfa kendi içinde gösterilen değerle dizilir
   // (lib/servicesMetricRed.ts resortByDisplayed). sortScope yalnız alt
   // şerit notunu seçer: tek sayfa / filo sırası / sayfalar span sırasıyla.
@@ -502,22 +509,6 @@ export default function ServicesPage() {
   const [techOpen, setTechOpen] = useState(false);
   const setTechSet = (s: Set<string>) => setTech(s.size === 0 || s.size === techOptions.length ? '' : [...s].sort().join(','));
 
-  // Aggregate row across the currently-visible (filtered) services.
-  // v0.10.2437 — GÖSTERİLEN değerlerden (metrik varsa metrik): istek toplam,
-  // hata / ortalama istek ağırlıklı, p99 en kötü servis, apdex span ağırlıklı.
-  // Metrik + span satırı birlikteyse `mixed` (iki ölçek) — satırda rozetli.
-  const agg = useMemo(() => servicesAggregate(displayRows, redMetric), [displayRows, redMetric]);
-
-  // Aggregate sparkline — metrik ve span kovaları farklı ızgarada, karışmaz:
-  // her satırın metrik eğrisi varsa metrik, yoksa span (servicesMetricRed.ts).
-  const aggSpark = useMemo(() => aggregateSpark(displayRows, sparklines, redSpark), [displayRows, sparklines, redSpark]);
-  const aggBuckets = aggSpark.buckets;
-  // v0.10.922 (sade palet adım 1) — toplam hata serisi bir kez türetilir:
-  // hem çizilir hem rengini (errSparkColor) belirler.
-  const aggErrSeries = useMemo(
-    () => aggBuckets.map(b => b.spans > 0 ? (b.errs / b.spans) * 100 : null),
-    [aggBuckets]);
-
   const goToService = (svc: string) =>
     navigate(serviceHref(svc, { range }));
 
@@ -647,14 +638,6 @@ export default function ServicesPage() {
             <ServicePicker value={serviceFilter} onChange={setServiceFilter}
               onEnter={apply}
               placeholder="Filter services…" width={220} optionMeta={pickerMeta} />
-            {/* v0.10.1332 — Enter iki sayı kutusunda da Search'ü tetikler
-                (v0.10.2217: görünür "Enter ↵" ipucu kalktı, davranış aynı). */}
-            <input placeholder="Min spans" aria-label="Minimum spans" value={minSpans} type="number"
-              onChange={e => setMinSpans(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') apply(); }} style={{ width: 100 }} />
-            <input placeholder="Min P99 (ms)" aria-label="Minimum P99 latency in milliseconds" value={minP99} type="number"
-              onChange={e => setMinP99(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') apply(); }} style={{ width: 110 }} />
             {/* Team dropdowns derived from the catalog. Server
                 resolves the selection to a service-name
                 allowlist so the filter is correct across all
@@ -699,53 +682,6 @@ export default function ServicesPage() {
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-            {/* Cluster filter — pulled from /api/clusters, which
-                derives the cluster name from any of
-                k8s.cluster.name / openshift.cluster.name /
-                cluster (resource attr first, then span attr).
-                Selecting forces the raw-span path on the backend
-                since the MV doesn't carry a cluster dim — slower
-                but bounded by the chosen cluster's volume. */}
-            <select value={cluster}
-              onChange={e => setCluster(e.target.value)}
-              style={{ minWidth: 160 }}
-              title={clusterOptions.length === 0
-                ? 'No clusters detected — set k8s.cluster.name / openshift.cluster.name on your OTel SDK resource attrs'
-                : `${clusterOptions.length} cluster${clusterOptions.length === 1 ? '' : 's'} detected`}>
-              <option value="">All clusters{clusterOptions.length > 0 ? ` (${clusterOptions.length})` : ''}</option>
-              {clusterOptions.map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-            <select value={namespace}
-              onChange={e => setNamespace(e.target.value)}
-              style={{ minWidth: 160 }}
-              title={namespaceOptions.length === 0
-                ? 'No namespaces detected — set service.namespace / k8s.namespace.name on your OTel SDK resource attrs'
-                : `${namespaceOptions.length} namespace${namespaceOptions.length === 1 ? '' : 's'} detected`}>
-              <option value="">All namespaces{namespaceOptions.length > 0 ? ` (${namespaceOptions.length})` : ''}</option>
-              {namespaceOptions.map(ns => (
-                <option key={ns} value={ns}>{ns}</option>
-              ))}
-            </select>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 5,
-                            color: 'var(--text2)', cursor: 'pointer' }}>
-              <input type="checkbox" checked={errorsOnly}
-                onChange={e => setErrorsOnly(e.target.checked)} />
-              Errors only
-            </label>
-            {/* v0.9.1111 (Faz 5) — önceki-pencere kıyası: her satıra
-                Prior* değerleri gelir, P99 Δ kolonu dolar. P99 Δ
-                sıralaması kıyası zorunlu kılar → o sırada kilitli. */}
-            <label style={{ display: 'flex', alignItems: 'center', gap: 5,
-                            color: 'var(--text2)', cursor: 'pointer' }}
-              title={sortBy === 'p99Delta'
-                ? 'P99 Δ sıralaması önceki-pencere kıyasını zorunlu kılar'
-                : 'Her satıra önceki eş-uzunluk pencerenin değerlerini getirir'}>
-              <input type="checkbox" checked={compare} disabled={sortBy === 'p99Delta'}
-                onChange={e => setCompare(e.target.checked)} />
-              Δ prior
-            </label>
             {/* v0.10.1332 (operatör onaylı mockup "Filtre barı · Search son
                 filtrenin arkasında") — Search SON filtrenin hemen arkasında,
                 md boy (üç barda tek Search boyu) + "Enter ↵" ipucu; Reset
@@ -774,6 +710,60 @@ export default function ServicesPage() {
                 `Pager` sözleşmesinde (v0.9.1014). */}
           </PageControls>
         )}
+        {/* Secondary filters sit in the shared "More filters" section (the
+            Problems/Inbox anatomy); it opens itself while one of them is set. */}
+        {data != null && (
+          <MoreFilters activeCount={[minSpans, minP99, cluster, namespace, errorsOnly, compare].filter(Boolean).length}>
+            <div className="facetbar">
+              <input placeholder="Min spans" aria-label="Minimum spans" value={minSpans} type="number"
+                onChange={e => setMinSpans(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
+              <input placeholder="Min P99 (ms)" aria-label="Minimum P99 latency in milliseconds" value={minP99} type="number"
+                onChange={e => setMinP99(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
+              {/* Clusters come from /api/clusters (k8s.cluster.name / openshift.cluster.name /
+                  cluster). The MV has no cluster dimension, so a selection takes the raw-span path. */}
+              <select value={cluster}
+                onChange={e => setCluster(e.target.value)}
+                style={{ minWidth: 160 }}
+                title={clusterOptions.length === 0
+                  ? 'No clusters detected — set k8s.cluster.name / openshift.cluster.name on your OTel SDK resource attrs'
+                  : `${clusterOptions.length} cluster${clusterOptions.length === 1 ? '' : 's'} detected`}>
+                <option value="">All clusters{clusterOptions.length > 0 ? ` (${clusterOptions.length})` : ''}</option>
+                {clusterOptions.map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <select value={namespace}
+                onChange={e => setNamespace(e.target.value)}
+                style={{ minWidth: 160 }}
+                title={namespaceOptions.length === 0
+                  ? 'No namespaces detected — set service.namespace / k8s.namespace.name on your OTel SDK resource attrs'
+                  : `${namespaceOptions.length} namespace${namespaceOptions.length === 1 ? '' : 's'} detected`}>
+                <option value="">All namespaces{namespaceOptions.length > 0 ? ` (${namespaceOptions.length})` : ''}</option>
+                {namespaceOptions.map(ns => (
+                  <option key={ns} value={ns}>{ns}</option>
+                ))}
+              </select>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5,
+                              color: 'var(--text2)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={errorsOnly}
+                  onChange={e => setErrorsOnly(e.target.checked)} />
+                Errors only
+              </label>
+              {/* A p99Delta sort needs the comparison, so the box is locked on then. */}
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5,
+                              color: 'var(--text2)', cursor: 'pointer' }}
+                title={sortBy === 'p99Delta'
+                  ? 'P99 Δ sıralaması önceki-pencere kıyasını zorunlu kılar'
+                  : 'Her satıra önceki eş-uzunluk pencerenin değerlerini getirir'}>
+                <input type="checkbox" checked={compare} disabled={sortBy === 'p99Delta'}
+                  onChange={e => setCompare(e.target.checked)} />
+                {tn('services.f.compare')}
+              </label>
+            </div>
+          </MoreFilters>
+        )}
 
         {/* v0.9.858 (UX denetimi K6) — BU sayfanın hata dalı denetimin en
             pahalı örneğiydi: /api/services hatası "No services yet — point
@@ -796,75 +786,9 @@ export default function ServicesPage() {
               : c.label} />
             <tbody>
               {shown.length === 0 && <DataTableState dt={dt} {...tableState} />}
-              {agg && (
-                <tr className="agg-row">
-                  {/* v0.9.281 (operatör) — etiket "All (50)" idi ve YANILTICIYDI:
-                      1125 servisli bir kurulumda bunu okuyan kişi toplamın 50
-                      olduğunu ya da satırın hepsini kapsadığını sanıyor. Satır
-                      zaten SAYFA kapsamlı — altındaki her hücrenin tooltip'i
-                      "across visible services" diyor — sadece başlığı öyle
-                      demiyordu. Toplam biliniyorsa ikisi yan yana gösteriliyor,
-                      böylece sayı hem doğru hem bağlamlı okunuyor. */}
-                  <td>
-                    <span style={{ fontWeight: 700, color: 'var(--text)' }}>
-                      This page ({shown.length})
-                    </span>
-                    {total != null && total > shown.length && (
-                      <span style={{ color: 'var(--text3)', fontSize: 11, marginLeft: 6 }}
-                            title={`${total} services match the current filters; this row sums only the ${shown.length} on screen.`}>
-                        of {fmtNum(total)}
-                      </span>
-                    )}
-                  </td>
-                  {/* v0.10.922 (sade palet adım 1) — toplam satırının
-                      mini-grafikleri de satırlarla aynı kuralda: nötr
-                      SPARK_NEUTRAL, hata serisi yalnız >0 kovada kırmızı. */}
-                  <td className="num">
-                    <SparkCell value={fmtNum(Math.round(agg.requests))}
-                               spark={aggBuckets.map(b => b.spans)}
-                               color={SPARK_NEUTRAL}
-                               title={aggSpark.metric
-                                 ? 'Total requests per step across visible services (unsampled metrics)'
-                                 : 'Total spans/5m across visible services (sampled spans)'}
-                               onClick={() => goToExplore('', 'rate')} />
-                  </td>
-                  <td className="num">
-                    <SparkCell value={<ErrRateValue pct={agg.errorRate} />}
-                    spark={aggErrSeries}
-                    color={errSparkColor(aggErrSeries)}
-                    title="Aggregate error rate (weighted by requests)"
-                    // v0.9.499 — çizgi moduna geri (operatör: "eskiden
-                    // spans ile aynı şekilde chart'tı, bar görünümüne
-                    // ihtiyaç yok"). M4'ün eşikli mini-bar'ı satırdaki
-                    // diğer dört hücreyle farklı bir dil konuşuyordu;
-                    // eşik sinyali zaten Err% rozetinde okunuyor.
-                    onClick={() => goToExplore('', 'error_rate')} />
-                  </td>
-                  <td className="num">
-                    <SparkCell value={`${fmtFixed(agg.avgMs, 1)}ms`}
-                               spark={aggBuckets.map(b => b.avgMs)}
-                               color={SPARK_NEUTRAL}
-                               title="Aggregate avg latency (weighted by requests)"
-                               onClick={() => goToExplore('', 'avg')} />
-                  </td>
-                  <td className="num">
-                    <SparkCell value={`${fmtFixed(agg.p99Ms, 1)}ms`}
-                               spark={aggBuckets.map(b => b.p99Ms)}
-                               color={SPARK_NEUTRAL}
-                               title="Worst-service P99 in each bucket"
-                               onClick={() => goToExplore('', 'p99')} />
-                  </td>
-                  {/* P99 Δ — sayfa-toplamı satırında anlamsız, boş. */}
-                  <td />
-                  <td className="num">
-                    <ApdexBadge value={agg.apdex} />
-                  </td>
-                  {/* Last seen — sayfa toplamının yaşam döngüsü yok. */}
-                  <td />
-                </tr>
-              )}
               {shown.map((s, i) => {
                 const rm = redMetric[s.name]; // v0.10.2434 — örneklenmemiş RED (yoksa span)
+                const rt = runtimes?.[s.name];
                 // v0.10.2437 — mini-grafikler metrik eğrisinden (varsa; hata /
                 // gecikme eğrisi ayrı ayrı span'e düşebilir), yoksa span kovaları.
                 // v0.10.922 — hata serisi bir kez: hem çizilir hem rengini belirler.
@@ -921,17 +845,12 @@ export default function ServicesPage() {
                         title={s.health ? healthTitle(s.health, s.healthReason, s.openProblems) : undefined}
                         style={{ marginRight: 8, verticalAlign: 'middle' }} />
                       {/* v0.10.2451 — metrik-yalnız servis: rozet YOK (v0.10.2445), yalnız ipucu. */}
-                      <span style={{ fontWeight: 600 }} title={s.metricOnly ? METRIC_ONLY_TIP : undefined}>{s.name}</span>
-                      {/* Runtime fingerprint pill — pulled from
-                          the per-list batch fetch (one query
-                          for every service vs N queries per
-                          row). Compact mode = small font, no
-                          glyph, just the language-coloured
-                          text. Hidden when the SDK didn't
-                          emit usable resource attributes. */}
-                      {runtimes && runtimes[s.name] && (
-                        <ServiceRuntimeBadge rt={runtimes[s.name]} compact
-                                             style={{ marginLeft: 8 }} />
+                      <span className="cell-strong cell-link-tone" title={s.metricOnly ? METRIC_ONLY_TIP : undefined}>{s.name}</span>
+                      {/* Language only; the runtime version is in the tooltip and on the service page. */}
+                      {rt && (
+                        <span className="cell-hint" title={formatRuntime(rt)}>
+                          {friendlyLanguageName((rt.language || '').toLowerCase()) || rt.runtimeName || formatRuntime(rt)}
+                        </span>
                       )}
                       {/* v0.10.1140 — namespace süzgeci açıkken servis birden çok
                           namespace'te koşuyorsa: service_summary_5m'de namespace
@@ -945,8 +864,6 @@ export default function ServicesPage() {
                     </td>
                     <td className="num">
                       <SparkCell value={rm ? fmtNum(Math.round(rm.requests)) : fmtNum(s.spanCount)}
-                                 spark={sp.count}
-                                 color={SPARK_NEUTRAL}
                                  title={sp.metric ? `Requests per step for ${s.name} (unsampled metric)` : `Spans/5m for ${s.name} (sampled spans)`}
                                  onClick={() => sparkClick(s.name, 'rate')} />
                     </td>
@@ -960,24 +877,19 @@ export default function ServicesPage() {
                     </td>
                     <td className="num">
                       <SparkCell value={`${fmtFixed(rm?.avgMs ?? s.avgDurationMs, 1)}ms`}
-                                 spark={sp.avg}
-                                 color={SPARK_NEUTRAL}
                                  title={`Avg latency (ms) for ${s.name}`}
                                  onClick={() => sparkClick(s.name, 'avg')} />
                     </td>
                     <td className="num">
                       <SparkCell value={`${fmtFixed(rm?.p99Ms ?? s.p99DurationMs, 1)}ms`}
-                                 spark={sp.p99}
-                                 color={SPARK_NEUTRAL}
                                  title={`P99 latency (ms) for ${s.name}`}
                                  onClick={() => sparkClick(s.name, 'p99')} />
                     </td>
-                    <td className="num">
-                      {compare
-                        ? <TrendDelta cur={s.p99DurationMs} prior={s.priorP99Ms} kind="lowerBetter" />
-                        : <span style={{ color: 'var(--text3)' }}
-                            title="Önceki pencereyle kıyas için Δ prior'u aç ya da bu kolonu sırala">—</span>}
-                    </td>
+                    {showDelta && (
+                      <td className="num">
+                        <TrendDelta cur={s.p99DurationMs} prior={s.priorP99Ms} kind="lowerBetter" />
+                      </td>
+                    )}
                     <td className="num">
                       <ApdexBadge value={s.metricOnly ? NaN : s.apdex} />
                     </td>
@@ -1019,11 +931,11 @@ export default function ServicesPage() {
           <Pager mode="offset" count="exact" total={total}
             page={page} pageSize={PAGE_SIZE} onPage={setPage}
             lastReachablePage={Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)}
-            extras={<ServicesPagerExtras shown={shown.length} sortBy={sortBy} sortDir={sortDir} env={env} sortNote={metricSortNote} rank={rank} />} />
+            extras={<ServicesPagerExtras shown={shown.length} total={total} sortBy={sortBy} sortDir={sortDir} env={env} sortNote={metricSortNote} rank={rank} />} />
         ) : (
           <Pager mode="offset" count="skip"
             page={page} pageSize={PAGE_SIZE} hasMore={hasMore} onPage={setPage}
-            extras={<ServicesPagerExtras shown={shown.length} sortBy={sortBy} sortDir={sortDir} env={env} sortNote={metricSortNote} rank={rank} />} />
+            extras={<ServicesPagerExtras shown={shown.length} total={total} sortBy={sortBy} sortDir={sortDir} env={env} sortNote={metricSortNote} rank={rank} />} />
         ))}
       </PageShell>
     </>
@@ -1049,8 +961,8 @@ function SparkCell({
   value, spark, color, title, onClick, mode, threshold,
 }: {
   value: React.ReactNode;
-  spark: (number | null)[]; // v0.10.386 — null = veri yok (Sparkline sözleşmesi)
-  color: string;
+  spark?: (number | null)[]; // v0.10.386 — null = veri yok (Sparkline sözleşmesi)
+  color?: string;
   title: string;
   onClick: () => void;
   // M4 granular sparklines — trend cells ride the 'area' default
@@ -1068,15 +980,17 @@ function SparkCell({
     <span
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end', cursor: 'pointer' }}>
-      <span>{value}</span>
-      <Sparkline
-        values={spark}
-        color={color}
-        title={`${title} — click to chart in Explore`}
-        onClick={onClick}
-        mode={mode}
-        threshold={threshold}
-      />
+      <span title={spark ? undefined : `${title} — click to chart in Explore`}>{value}</span>
+      {spark && (
+        <Sparkline
+          values={spark}
+          color={color ?? SPARK_NEUTRAL}
+          title={`${title} — click to chart in Explore`}
+          onClick={onClick}
+          mode={mode}
+          threshold={threshold}
+        />
+      )}
     </span>
   );
 }
@@ -1095,21 +1009,18 @@ function errSparkColor(series: (number | null)[]): string {
   return series.some(v => v != null && v > 0) ? 'var(--err)' : SPARK_NEUTRAL;
 }
 
-// v0.10.922 (sade palet adım 1) — Err% değeri. 0.00% sağlıklı/normal
-// durum: K5 gereği yeşil `b-ok` rozeti YOK, düz --text3 metin. >0 eski ton
-// kuralını (>5 err, >0 warn) aynen korur ve rozet TEK sinyaldir (hücreye
-// ayrıca renkli değer/zemin eklenmez). Sayı her durumda yazılı — renk tek
-// başına bilgi taşımaz.
+// Err% değeri: 0 nötr; >0 warn, >5 err — renk yalnız metinde, dolgu yok
+// (tablo standardı). Sayı her durumda yazılı, renk tek başına bilgi taşımaz.
 function ErrRateValue({ pct }: { pct: number }) {
-  if (!(pct > 0)) return <span style={{ color: 'var(--text3)' }}>{fmtFixed(pct, 2)}%</span>;
-  return <span className={`badge ${pct > 5 ? 'b-err' : 'b-warn'}`}>{fmtFixed(pct, 2)}%</span>;
+  if (!(pct > 0)) return <span className="cell-faint">{fmtFixed(pct, 2)}%</span>;
+  return <span className={pct > 5 ? 'cell-err' : 'cell-warn'}>{fmtFixed(pct, 2)}%</span>;
 }
 
 // Apdex score → yalnız ZAYIF skorlar sinyal taşır.
 //   ≥ 0.94  Excellent (nötr --text2 metin)
 //   ≥ 0.85  Good      (nötr --text2 metin)
-//   ≥ 0.70  Fair      (warn rozet)
-//   <  0.70 Poor      (err rozet)
+//   ≥ 0.70  Fair      (warn metin)
+//   <  0.70 Poor      (err metin)
 // v0.10.922 (sade palet adım 1) — eski yeşil `b-ok` (≥0.94) ve mavi
 // `b-info` (0.85–0.94) bantları kalktı: K5 gereği sağlıklı durum nötr,
 // "iyi" ile "çok iyi" arasındaki fark renk değil sayı. Bant adı title'da
@@ -1127,7 +1038,7 @@ function ApdexBadge({ value }: { value: number }) {
   if (value >= 0.85) {
     return <span style={{ color: 'var(--text2)' }} title={title}>{fmtFixed(value, 2)}</span>;
   }
-  return <span className={`badge ${value >= 0.70 ? 'b-warn' : 'b-err'}`} title={title}>{fmtFixed(value, 2)}</span>;
+  return <span className={value >= 0.70 ? 'cell-warn' : 'cell-err'} title={title}>{fmtFixed(value, 2)}</span>;
 }
 
 // TOUR_COL_ANCHOR — v0.10.1334: rehberli turun kolon başlığı çapaları
@@ -1163,26 +1074,33 @@ function servicesPageFetch(fleetSort: boolean): (r: RangeParams, o: ServicesPage
 // v0.10.2437 — sortNote: metrik değerli sütunda sıralamanın gerçek tabanı
 // ('metric' = tek sayfa, gösterilen değerle; 'spans' = sayfalı, sunucunun
 // örneklenmiş span sırası — metrik sayfalar arası sıralanamaz).
-function ServicesPagerExtras({ shown, sortBy, sortDir, env, sortNote, rank }: {
-  shown: number; sortBy: string; sortDir: string; env: string; sortNote: ServicesSortNote; rank: ServicesRankInfo | null;
+function ServicesPagerExtras({ shown, total, sortBy, sortDir, env, sortNote, rank }: {
+  shown: number; total: number | null | undefined; sortBy: string; sortDir: string; env: string;
+  sortNote: ServicesSortNote; rank: ServicesRankInfo | null;
 }) {
+  const lang = useLang();
+  const col = SERVICE_COLS.find(c => c.id === sortBy)?.label ?? sortBy;
+  const dir = t(sortDir === 'asc' ? 'services.pager.asc' : 'services.pager.desc', lang);
   return (
     <>
-      {shown} services · sorted by <b style={{ color: 'var(--text)' }}>{sortBy}</b> {sortDir}
+      {total != null
+        ? tf('services.pager.total', lang, { n: fmtNum(total) })
+        : tf('services.pager.page', lang, { n: shown })}
+      {' · '}{tf('services.pager.sorted', lang, { col, dir })}
       {sortNote === 'metric' && (
         <span title="All matching services fit on this page, so rows are ordered by the values shown (unsampled metric where present, sampled spans otherwise).">
-          {' '}(shown values)
+          {' '}{t('services.pager.noteMetric', lang)}
         </span>
       )}
       {sortNote === 'fleet' && rank && (
         <span title={`Ranked across all pages by the value shown in the column: the unsampled VictoriaMetrics value for the ${fmtNum(rank.metricRanked)} services that have one, the sampled span value (marked sampled) for the rest.`}>
-          {' '}(fleet rank on shown values)
+          {' '}{t('services.pager.noteFleet', lang)}
         </span>
       )}
       {sortNote === 'spans' && (
         <span title={'Which services are on each page follows the sampled span rank (metric values are read only for the visible page, so they cannot reorder across pages). Inside the page rows are ordered by the values shown.'
           + (rank?.notes?.length ? ' Fleet metric rank unavailable: ' + rank.notes.join('; ') : '')}>
-          {' '}(pages by sampled spans, rows by shown values)
+          {' '}{t('services.pager.noteSpans', lang)}
         </span>
       )}
       {/* v0.8.385 — empty-state honesty: the span sparkline source
@@ -1191,7 +1109,7 @@ function ServicesPagerExtras({ shown, sortBy, sortDir, env, sortNote, rank }: {
           unsampled metric source keep env-scoped metric sparklines. */}
       {env && (
         <span title="Span sparklines aggregate across all environments (their materialized view has no env dimension), so they are hidden while an environment filter is active. Metric sparklines are env-scoped and stay.">
-          {' '}· env <b style={{ color: 'var(--text)' }}>{env}</b> — span sparklines hidden (all-environment source)
+          {' · '}{tf('services.pager.env', lang, { env })}
         </span>
       )}
     </>

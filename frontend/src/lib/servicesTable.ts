@@ -53,6 +53,16 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   { id: 'lastSeen',  label: 'Last seen', width: 130, align: 'right', sortValue: s => s.lastSeen ?? 0 },
 ];
 
+// P99 Δ is drawn only while the prior-window comparison is on; without it
+// every cell would read "—". `headerHidden` keeps the column sortable but
+// out of <colgroup>/<thead>, and the page skips the body cell to match.
+const SERVICE_COLS_NO_DELTA: DataTableColumn<Service>[] =
+  SERVICE_COLS.map(c => (c.id === 'p99Delta' ? { ...c, headerHidden: true } : c));
+
+export function serviceColumns(showDelta: boolean): DataTableColumn<Service>[] {
+  return showDelta ? SERVICE_COLS : SERVICE_COLS_NO_DELTA;
+}
+
 // SORTABLE_SERVICE_COL_IDS — backend'in ?sort= olarak KABUL ETTİĞİ id'ler,
 // yani sortValue taşıyan kolonlar. sanitizeServicesSort bunun üzerinden
 // doğrular. v0.10.2631'den beri SERVICE_COLS'un tamamı; küme yine sortValue

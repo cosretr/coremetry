@@ -2068,6 +2068,9 @@ td.num.mono, th.num.mono { font-family: inherit; font-size: inherit; }
 /* v0.10.942 (tablo standardı dilim 3) — satırı KİMLİKLEYEN hücrenin ağırlığı
    (satır içi `fontWeight: 600`, 17 hücre); boyut/renk değil, yalnız ağırlık. */
 .cell-strong { font-weight: 600; }
+/* Kimlik metni bağlantı tonunda (--accent2; Problems'teki servis bağlantısıyla
+   aynı). a.cell-link'ten ayrı: o, gerçek bağlantı hücresinde rengi hücreden alır. */
+.cell-link-tone { color: var(--accent2); }
 /* v0.10.939 (tablo standardı T4) — <DataTableCell> değersiz hücresinin soluk
    "—" glifi (KeyValue `.keyval__val--empty` ile aynı ton): boş hücre boşluk
    değil, "değer yok" okunur. */

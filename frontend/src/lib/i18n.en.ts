@@ -581,6 +581,16 @@ export const EN: Record<string, string> = {
   'traceD.copyId': 'Copy trace ID',
   'services.f.tech': 'Technology', // v0.10.2618
   'services.f.techAll': 'All', // v0.10.2618
+  'services.f.compare': 'Compare with previous window',
+  'services.pager.total': '{n} services',
+  'services.pager.page': '{n} services on this page',
+  'services.pager.sorted': 'sorted by {col}, {dir}',
+  'services.pager.asc': 'ascending',
+  'services.pager.desc': 'descending',
+  'services.pager.noteMetric': '(by shown values)',
+  'services.pager.noteFleet': '(across all services, by shown values)',
+  'services.pager.noteSpans': '(pages by sampled span rank, rows by shown values)',
+  'services.pager.env': 'env {env}: span sparklines hidden (their source has no env dimension)',
   'search.traceId': 'Trace ID', // v0.10.2614
   'traceD.errSpan': '{n} error span',
   'traceD.errSpans': '{n} error spans',

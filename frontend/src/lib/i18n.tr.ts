@@ -615,6 +615,16 @@ export const TR: Record<string, string> = {
   'traceD.copyId': 'Trace ID\'yi kopyala',
   'services.f.tech': 'Teknoloji', // v0.10.2618
   'services.f.techAll': 'Tümü', // v0.10.2618
+  'services.f.compare': 'Önceki pencereyle kıyasla',
+  'services.pager.total': '{n} servis',
+  'services.pager.page': 'bu sayfada {n} servis',
+  'services.pager.sorted': 'sıralama: {col}, {dir}',
+  'services.pager.asc': 'artan',
+  'services.pager.desc': 'azalan',
+  'services.pager.noteMetric': '(gösterilen değerle)',
+  'services.pager.noteFleet': '(tüm servislerde, gösterilen değerle)',
+  'services.pager.noteSpans': '(sayfalar örneklenmiş span sırasıyla, satırlar gösterilen değerle)',
+  'services.pager.env': 'ortam {env}: span mini grafikleri gizli (kaynaklarında ortam boyutu yok)',
   'search.traceId': 'Trace ID', // v0.10.2614
   'traceD.errSpan': '{n} hatalı span',
   'traceD.errSpans': '{n} hatalı span',

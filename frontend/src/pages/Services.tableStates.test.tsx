@@ -97,7 +97,6 @@ async function mount(url = '/services'): Promise<HTMLElement> {
   return host!;
 }
 const stateRow = (el: HTMLElement) => el.querySelector('table tbody tr[data-dt-state]') as HTMLElement | null;
-// agg ("This page") satırı hariç servis satırları.
 const svcRows = (el: HTMLElement) => el.querySelectorAll('table tbody tr[data-row-idx]').length;
 const button = (el: ParentNode, text: string) =>
   [...el.querySelectorAll('button')].find(b => b.textContent?.trim().startsWith(text)) as HTMLButtonElement | undefined;
@@ -105,6 +104,11 @@ const errorsOnly = (el: HTMLElement) =>
   [...el.querySelectorAll('label')].find(l => l.textContent?.includes('Errors only'))!
     .querySelector('input') as HTMLInputElement;
 const click = async (b: HTMLElement) => { await act(async () => { b.click(); }); await wait(); };
+// "Errors only" lives in the "More filters" section, closed while none of its filters is set.
+const openMoreFilters = async (el: HTMLElement) => {
+  const trigger = el.querySelector('[data-testid="more-filters"] button') as HTMLElement;
+  if (trigger.getAttribute('aria-expanded') !== 'true') await click(trigger);
+};
 
 beforeEach(() => {
   m.rows = []; m.filtered = []; m.fail = false; m.pending = false; m.calls = [];
@@ -161,11 +165,10 @@ describe('/services — durumlar tablonun içinde (v0.10.967)', () => {
     m.rows = [svc('checkout', 0), svc('payments', 0)];
     const el = await mount();
     expect(svcRows(el)).toBe(2);
+    await openMoreFilters(el);
     await click(errorsOnly(el));
     expect(stateRow(el)?.dataset.dtState).toBe('no-match');
     expect(svcRows(el)).toBe(0);
-    // Toplam satırı ("This page") durum satırının yanında çizilmez.
-    expect(el.querySelector('tr.agg-row')).toBeNull();
     await click(button(stateRow(el)!, 'Filtreleri temizle')!);
     expect(errorsOnly(el).checked).toBe(false);
     expect(svcRows(el)).toBe(2);
@@ -193,6 +196,7 @@ describe('/services — durumlar tablonun içinde (v0.10.967)', () => {
     expect(svcRows(el)).toBe(2);
     expect(el.querySelector('.pager')).not.toBeNull();
     m.fail = true;
+    await openMoreFilters(el);
     await click(errorsOnly(el));
     expect(stateRow(el)?.dataset.dtState).toBe('error');
     expect(svcRows(el)).toBe(0);
