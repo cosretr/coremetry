@@ -9,8 +9,8 @@
 //     liste-sablonu.html, K1/K3/K9): Search en sağda tek ana düğme, Reset ikincil,
 //     kayıtlı görünüm compact; sıra ve hiza ListPage.layout.test.tsx'te mount ile
 //     çivili, burada yalnız yuvaların içeriği (v0.10.1332'nin Services sırası kalktı);
-//   · Traces: trace-id kutusunda "Go" düğmesi YOK (Enter + ✕ kaldı); filtre
-//     barında Search Root'tan sonra, boşluk + görünüm anahtarından önce;
+//   · Traces: filtre çubuğu FAZ 3'ten beri coremetry/FilterBar (TracesFilterRow):
+//     Ara son süzgeçten sonra, data-pc-pin; görünüm anahtarı actions yuvasında;
 //   · Logs: v0.10.1498'de Discover taslağıyla değişti (aşağıdaki blok).
 import { describe, it, expect } from 'vitest';
 import { readLegacyCss } from '@/styles/legacyCss';
@@ -103,30 +103,41 @@ describe('liste şablonu FAZ 2 — Services yuvaları (coremetry/ListPage)', () 
   });
 });
 
-describe('v0.10.1332 — Traces', () => {
+describe('v0.10.1332 — Traces (filtre çubuğu FAZ 3)', () => {
   const src = stripComments(read('pages/Traces.tsx'));
+  // FAZ 3 — süzgeç satırı pages/traces/TracesFilterRow: coremetry/FilterBar kabuk
+  // (LogsQueryBar emsali: chips={NO_CHIPS} onChange={noop}), yuvalar children'da.
+  const row = stripComments(read('pages/traces/TracesFilterRow.tsx'));
+  const a0 = row.indexOf('<FilterBar');
+  const seg = row.slice(a0, row.indexOf('</FilterBar>', a0));
 
   // v0.10.1423 — trace-lookup kutusu kalktı (operatör: "Search'ten zaten
-  // aranabiliyor"); v0.10.1332'nin Go/✕/Enter pinleri onunla gitti.
-  it('trace-lookup yok; operasyon kutusu Enter ile apply', () => {
+  // aranabiliyor"); operasyon kutusu artık Operasyon yuvasının araması.
+  it('trace-lookup yok; Traces.tsx PageControls / eski seçiciler / FilterQueryBox taşımıyor', () => {
     expect(src).not.toMatch(/trace-lookup/);
     expect(src).not.toMatch(/aria-label="Trace ID'yi temizle"/);
-    expect(src).toMatch(/<OperationPicker[\s\S]{0,400}?onEnter=\{\(\) => apply\(\)\}/);
+    expect(src).not.toMatch(/<PageControls|<ServicePicker|<OperationPicker|<FilterQueryBox/);
+    expect(src).toMatch(/<TracesFilterRow\b/);
   });
 
-  // v0.10.2202 (operatör) — Traces'te "Enter ↵" ipucu yok (Enter yine arar); Services'te kalır.
-  it('filtre barı: Search md, ipucusuz, Root\'tan SONRA, boşluk + görünüm anahtarından ÖNCE', () => {
-    const seg = bar(src);
-    expect(searchTag(seg)).not.toMatch(/size="sm"/);
-    expect(seg).toMatch(/<span className="search-go">\s*<Button variant="(?:primary|default)"(?:=>|[^>])*?>\{tl\('tracesP\.f\.search', lang\)\}<\/Button>\s*<\/span>/);
+  it('çubuk sırası: Servis → Operasyon → Süre → Yalnız hata → Yalnız kök → çipler / + Süzgeç → uygulanmadı / Ara (pinli)', () => {
+    expect(a0, 'FilterBar bulunamadı').toBeGreaterThanOrEqual(0);
+    expect(seg).toMatch(/<FilterBar chips=\{NO_CHIPS\} onChange=\{noop\} sticky className="trl-controls" actions=\{p\.actions\}>/);
+    const order = [
+      "label={tl('tracesP.slot.service', lang)}", "label={tl('tracesP.slot.op', lang)}", "label={tl('tracesP.slot.duration', lang)}",
+      "label={tl('tracesP.f.errorsOnly', lang)}", "label={tl('tracesP.f.rootOnly', lang)}",
+      'data-tour="traces-active-chips"', "{tl('fb.add', lang)}", '<FilterApply data-pc-pin',
+    ].map(n => at(seg, n));
+    expect(order).toEqual([...order].sort((x, y) => x - y));
     expect(src).not.toMatch(/<EnterHint/);
-    const iRoot = at(seg, ">{tl('tracesP.f.root', lang)}</span>" /* v0.10.2486 — katalogda */);
-    const iSearch = at(seg, ">{tl('tracesP.f.search', lang)}</Button>");
-    const iSpacer = at(seg, "<span style={{ marginLeft: 'auto' }} />");
-    const iSeg = at(seg, "aria-label={tl('trc.viewAria', lang)}"); // v0.10.2314 — katalog anahtarı ('Trace görünümü')
-    expect(iRoot).toBeLessThan(iSearch);
-    expect(iSearch).toBeLessThan(iSpacer);
-    expect(iSpacer).toBeLessThan(iSeg);
+  });
+
+  it('görünüm anahtarı FilterBar actions yuvasında; satır içi marginLeft boşluğu yok', () => {
+    expect(src).not.toContain("<span style={{ marginLeft: 'auto' }} />");
+    const a1 = at(src, '<TracesFilterRow');
+    const acts = src.slice(a1, src.indexOf('</>} />', a1));
+    const order = ["aria-label={tl('trc.viewAria', lang)}", "{view !== 'list' && pageActions}"].map(n => at(acts, n));
+    expect(order).toEqual([...order].sort((x, y) => x - y));
   });
 
   // v0.10.1524 (operatör: "'Saved: (none yet…) + Save current view' satırı
@@ -142,7 +153,6 @@ describe('v0.10.1332 — Traces', () => {
     expect(order).toEqual([...order].sort((x, y) => x - y));
     expect((src.match(/\{pageActions\}/g) ?? []).length).toBe(3); // volume, latency, iskelet
     expect(src).toMatch(/options=\{STRIP_STATS\.map\(st => \(\{ value: st, label: st \}\)\)\} \/>\s*\{pageActions\}/);
-    expect(bar(src)).toContain("{view !== 'list' && pageActions}");
   });
 });
 

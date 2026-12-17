@@ -103,12 +103,13 @@ const url = `/traces?service=svc-orders&filters=${encodeURIComponent(FILTERS)}&r
 describe('/traces — http.route_shape çipi (v0.10.1117)', () => {
   it('çip "route shape = <şekil>"; istek ham http.route_shape süzgecini taşır', async () => {
     await mountTraces(url);
-    const chips = [...host!.querySelectorAll('.fq-chip')];
+    // Filtre çubuğu FAZ 3 — üç parçalı çip (coremetry/FilterBar FilterChipParts).
+    const chips = [...host!.querySelectorAll('[data-chip-index]')];
     expect(chips.length).toBe(1);
     const c = chips[0];
-    expect(c.querySelector('.fq-k')!.textContent).toBe('route shape');
-    expect(c.querySelector('.fq-o')!.textContent).toBe('=');
-    expect(c.querySelector('.fq-v')!.textContent).toBe(SHAPE);
+    expect(c.querySelector('[data-part="key"]')!.textContent).toBe('route shape');
+    expect(c.querySelector('[data-part="op"]')!.textContent).toBe('=');
+    expect(c.querySelector('[data-part="value"]')!.textContent).toBe(SHAPE);
     expect(c.getAttribute('title')).toContain(`http.route_shape = ${SHAPE}`);
     const last = m.listParams[m.listParams.length - 1];
     expect(JSON.parse(String(last.filters))).toEqual(JSON.parse(FILTERS));
@@ -124,13 +125,20 @@ describe('/traces — http.route_shape çipi (v0.10.1117)', () => {
     expect(fs).toContainEqual({ k: 'kind', op: 'IN', v: ['server', 'consumer'] });
   });
 
-  it('✕ çipi kaldırır; sonraki liste isteği süzgeçsiz', async () => {
+  // Filtre çubuğu FAZ 3 (karar 5 "B") — × taslaktan kaldırır; sorgu Ara ile.
+  it('✕ çipi kaldırır; Ara\'dan sonraki liste isteği süzgeçsiz', async () => {
     await mountTraces(url);
-    const x = host!.querySelector('.fq-chip [aria-label="Filtreyi kaldır: http.route_shape"]') as HTMLElement;
+    const x = host!.querySelector('[data-chip-index] [aria-label^="Kaldır: http.route_shape eşittir"]') as HTMLElement;
     expect(x).not.toBeNull();
+    const before = m.listParams.length;
     await act(async () => { x.click(); });
     await settle();
-    expect(host!.querySelectorAll('.fq-chip').length).toBe(0);
+    expect(host!.querySelectorAll('[data-chip-index]').length).toBe(0);
+    expect(m.listParams.length).toBe(before);
+    const ara = host!.querySelector('.fb-apply button') as HTMLElement;
+    expect(ara.textContent).toBe('Ara');
+    await act(async () => { ara.click(); });
+    await settle();
     const last = m.listParams[m.listParams.length - 1];
     expect(last.filters).toBeUndefined();
   });

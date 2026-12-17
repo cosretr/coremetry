@@ -11,6 +11,7 @@
 //   3. eski ?traceId= derin bağlantısı bir kez yönlenir (32-hex → /trace,
 //      kimlik → ?search=), param düşer, geçmişe yeni kayıt eklenmez.
 import '@/test/pageJsdom'; // statik sayfa import'undan ÖNCE (matchMedia modül kapsamında)
+import '@/test/radixJsdom';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
@@ -65,7 +66,9 @@ class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopResizeObserver;
 
 const HEX = '0af7651916cd43dd8448eb211c80319c';
-const OP_PH = 'Operation, or an id (function_id / trace ID)…';
+// Filtre çubuğu FAZ 3 — operasyon kutusu "Operasyon" yuvasının açılır
+// aramasında (coremetry/FilterBar FilterSlotPicker); yer tutucu katalogda.
+const OP_PH = 'Search operations or paste a trace ID…';
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -101,7 +104,10 @@ async function typeInto(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-const opInput = () => host!.querySelector(`input[placeholder="${OP_PH}"]`) as HTMLInputElement | null;
+const opSlot = () => [...host!.querySelectorAll('button')].find(b => b.textContent?.startsWith('Operation')) as HTMLButtonElement | undefined;
+const opInput = () => document.querySelector(`input[placeholder="${OP_PH}"]`) as HTMLInputElement | null;
+async function openOp() { await act(async () => { opSlot()!.click(); }); await settle(); }
+const enter = (el: Element) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
 
 beforeEach(() => {
   m.listCalls = 0; m.lastList = null;
@@ -119,25 +125,36 @@ describe('/traces — Trace ID kutusu kalktı (v0.10.1423)', () => {
     await mountTraces('/traces');
     expect(host!.querySelector('.trace-lookup')).toBeNull();
     expect(host!.querySelector('input[placeholder="Trace ID veya function_id…"]')).toBeNull();
+    await openOp();
     expect(opInput()).not.toBeNull();
     const targets = host!.querySelectorAll('[data-shortcut-search]');
     expect(targets).toHaveLength(1);
-    expect((targets[0] as HTMLInputElement).placeholder).toBe('Filter by service…');
+    // FAZ 3 — `/` hedefi Servis yuvasının tetiği (GlobalShortcuts düğmeyi açar).
+    expect(targets[0].tagName).toBe('BUTTON');
+    expect(targets[0].textContent).toMatch(/^Service/);
   });
 
-  it('operasyon kutusuna 32-hex trace id → trace sayfasına atlar', async () => {
+  it('operasyon kutusuna 32-hex trace id → trace sayfasına atlar (Ara beklenmez)', async () => {
     await mountTraces('/traces');
+    await openOp();
     await typeInto(opInput()!, HEX.toUpperCase());
-    await settle(350); // 250 ms auto-apply
+    expect(document.body.textContent).toContain(`Go to trace: ${HEX.slice(0, 12)}…`);
+    enter(opInput()!);
+    await settle();
     expect(window.location.pathname).toBe('/trace');
     expect(new URLSearchParams(window.location.search).get('id')).toBe(HEX);
     expect(host!.querySelector('[data-testid="trace-page"]')).not.toBeNull();
   });
 
-  it('operasyon kutusuna function_id → arama terimi (liste + URL ?search=)', async () => {
+  it('operasyon kutusuna function_id → arama terimi (Ara ile liste + URL ?search=)', async () => {
     await mountTraces('/traces');
+    await openOp();
     await typeInto(opInput()!, 'KYC-ID-42');
-    await settle(350);
+    enter(opInput()!);
+    await settle();
+    expect(new URLSearchParams(window.location.search).get('search')).toBeNull(); // taslak (karar 5)
+    await act(async () => { (host!.querySelector('.fb-apply button') as HTMLElement).click(); });
+    await settle();
     expect(window.location.pathname).toBe('/traces');
     expect(new URLSearchParams(window.location.search).get('search')).toBe('KYC-ID-42');
     expect(m.lastList?.search).toBe('KYC-ID-42');
@@ -172,7 +189,7 @@ describe('/traces — eski ?traceId= derin bağlantısı (v0.10.1423)', () => {
     expect(m.lastList?.search).toBe('KYC-ID-42');
     expect(m.lastList?.traceId).toBeUndefined();
     expect(window.history.length).toBe(before);
-    // Operasyon kutusu kimliği gösteriyor — operatör neyle arandığını görür.
-    expect(opInput()?.value).toBe('KYC-ID-42');
+    // Operasyon yuvası kimliği gösteriyor — operatör neyle arandığını görür.
+    expect(opSlot()?.textContent).toContain('KYC-ID-42');
   });
 });

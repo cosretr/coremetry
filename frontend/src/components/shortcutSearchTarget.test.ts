@@ -40,9 +40,18 @@ describe('GlobalShortcuts — çözümleme sırası', () => {
 
 describe('/traces — işaret KONULDU (Ö31 kapandı)', () => {
   const traces = read('pages/Traces.tsx');
+  // Filtre çubuğu FAZ 3 — süzgeç satırı pages/traces/TracesFilterRow'da; `/`
+  // hedefi Servis YUVASININ tetiği (düğme). GlobalShortcuts düğme hedefini
+  // odaklar ve açar → odak yuvanın arama kutusuna iner.
+  const row = read('pages/traces/TracesFilterRow.tsx');
 
-  it('servis picker `/` hedefi olarak işaretli', () => {
-    expect(traces).toMatch(/<ServicePicker[\s\S]{0,400}?shortcutSearch\s*\/>/);
+  it('Servis yuvası `/` hedefi olarak işaretli', () => {
+    expect(row).toMatch(/<FilterSlot data-pc-lead data-shortcut-search data-tour="traces-service"/);
+  });
+
+  it('GlobalShortcuts düğme hedefini odaklar ve açar', () => {
+    const gs = read('components/GlobalShortcuts.tsx');
+    expect(gs).toMatch(/if \(!target && el\.matches\('button'\) && SELECT_VISIBLE\(el\)\) \{\s*el\.focus\(\);\s*el\.click\(\);/);
   });
 
   // v0.10.1423 — eski premise ("Trace ID kutusu DOM'da ÖNCE") kutuyla
@@ -52,7 +61,8 @@ describe('/traces — işaret KONULDU (Ö31 kapandı)', () => {
   it('Trace ID kutusu yok; sayfada TEK `/` hedefi servis picker', () => {
     expect(traces).not.toContain('Trace ID veya function_id…');
     expect(traces).not.toMatch(/className="trace-lookup"/);
-    expect((traces.match(/shortcutSearch\b/g) ?? []).length).toBe(1);
+    expect((traces.match(/shortcutSearch\b/g) ?? []).length).toBe(0);
+    expect((stripTsComments(row).match(/data-shortcut-search\b/g) ?? []).length).toBe(1);
   });
 });
 

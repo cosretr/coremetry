@@ -273,7 +273,9 @@ describe('S0 — satır sözleşmesi (yalnız tıklanabilen yer tıklanabilir g�
     const tr = bodyRows()[0];
     expect(tr.querySelectorAll('button.row-kiosk, [data-row-kiosk]')).toHaveLength(0);
     const nameIdx = headIds().indexOf('operation');
-    expect(tr.querySelectorAll('td')[nameIdx].querySelectorAll('button')).toHaveLength(0);
+    // Filtre çubuğu FAZ 3 (mockup onaylı) — tek izinli düğme hücrenin süzgeç
+    // menüsü ("+", .cellf-btn; bağlantının kardeşi, satırı açmaz).
+    expect(tr.querySelectorAll('td')[nameIdx].querySelectorAll('button:not(.cellf-btn)')).toHaveLength(0);
     expect(tr.textContent).not.toContain('⧉');
   });
 
@@ -384,4 +386,7 @@ describe('S0 — DOM yapı kaydı (sabit fikstür, ilk 3 satır; sınıf adı YO
 // S0'da ölçüldü (bu dosyanın ilk koşusu). Sıra headIds() ile aynı.
 // v0.10.2116 — Name (operation) 5 → 2: satır-içi kiosk düğmesi (button + iki
 // glif span'ı) operatör kararıyla kaldırıldı — bilinçli sadeleşme.
-const NODES_BASELINE: number[] = [2, 2, 2, 2, 2, 5, 2, 1];
+// Filtre çubuğu FAZ 3 (mockup filtre-cubugu.html onaylı, "sonuç satırından
+// ekleme") — değeri olan süzülebilir hücre +2 (menü kabı + "+" düğmesi):
+// service, operation ve iki öznitelik kolonu 2 → 4. Bilinçli artış.
+const NODES_BASELINE: number[] = [2, 4, 4, 4, 4, 5, 2, 1];

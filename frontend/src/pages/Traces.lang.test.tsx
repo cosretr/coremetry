@@ -107,8 +107,8 @@ describe('Traces sayfası — İngilizce arayüz (v0.10.2314)', () => {
       'is not present on any span in this window.', 'There is a key that differs only in letter case:', '— attribute keys are case-sensitive.',
       'No groups in this window — the aggregated view needs at least one trace',
       'The aggregate query timed out', 'No shapes in this window', 'drag = select time',
-      // v0.10.2317 — Pager + FilterQueryBox
-      'Quick:', ' select · ', ' cancel', 'Press Enter to go', 'Filter: type a key or http.route=/x',
+      // v0.10.2317 — Pager; filtre çubuğu FAZ 3 — coremetry/FilterBar yuvaları ve çip satırı
+      'Quick:', 'Press Enter to go', 'Service', 'Operation', 'Duration', 'Errors only', 'Root only', '+ Filter', 'Search',
     ]) expect(text, en).toContain(en);
   }, 30000);
 
@@ -129,6 +129,7 @@ describe('Traces sayfası — İngilizce arayüz (v0.10.2314)', () => {
       "bu pencerede hiçbir span'de yok.", 'Yalnız harf düzeni farklı olan bir anahtar var:', '— attribute anahtarları harf duyarlıdır.',
       'Bu pencerede grup yok — toplu görünüm gruplayacak en az bir trace ister',
       'Toplu sorgu zaman aşımına uğradı', 'Bu pencerede şekil yok', 'sürükle = zaman seç',
+      'Hızlı:', 'Servis', 'Operasyon', 'Süre', 'Yalnız hata', 'Yalnız kök', '+ Süzgeç',
     ]) expect(text, tr).toContain(tr);
   }, 30000);
 });

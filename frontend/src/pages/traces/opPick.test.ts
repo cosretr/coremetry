@@ -33,7 +33,9 @@ describe('opPick — kablolama', () => {
     expect(picker).toContain('onPick(next)');
     expect(traces).toContain("op:       searchParams.get('op')");
     expect(traces).toContain("['op',       filter.op]");
-    expect(traces).toContain('onPick={');
+    // Filtre çubuğu FAZ 3 — seçim Operasyon yuvasında (TracesFilterRow): op'a yazar, aramayı boşaltır.
+    const row = readFileSync(resolve(__dirname, 'TracesFilterRow.tsx'), 'utf8');
+    expect(row).toContain("onPick={v => { onDraft(d => patchBasic(d, { op: v, search: '' })); setOpen(null); }}");
     // Liste + toplu + sayım: ÜÇ istek de etkin çipleri (op dahil) gönderir; şerit de.
     // v0.10.1082 — liste ve Errors şeridi ortak süzgeç yardımcısından
     // (scopeParams.ts traceScopeParams, filtersEff: advFiltersEff); toplu + sayım doğrudan.

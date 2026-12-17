@@ -113,10 +113,11 @@ export const TOUR_ANCHORS: Record<string, string> = {
   'ops-normalized': 'pages/service/OperationsTable.tsx',
   'ops-table': 'pages/service/OperationsTable.tsx',
   // v0.10.1336 — adım 4 (traces)
-  'traces-service': 'pages/Traces.tsx',
-  'traces-min-ms': 'pages/Traces.tsx',
-  'traces-quick-chips': 'pages/Traces.tsx',
-  'traces-active-chips': 'pages/Traces.tsx',
+  // Filtre çubuğu FAZ 3 — süzgeç satırı pages/traces/TracesFilterRow.tsx'e taşındı.
+  'traces-service': 'pages/traces/TracesFilterRow.tsx',
+  'traces-min-ms': 'pages/traces/TracesFilterRow.tsx',
+  'traces-quick-chips': 'pages/traces/TracesFilterRow.tsx',
+  'traces-active-chips': 'pages/traces/TracesFilterRow.tsx',
   'traces-table': 'pages/Traces.tsx',
   // v0.10.1336 — adım 5 (cosre)
   'cosre-fab': 'components/ai/CopilotFab.tsx', // v0.10.1599 — FAB taşındı

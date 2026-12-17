@@ -68,6 +68,13 @@ function focusPageSearch(): void {
       }
       return;
     }
+    // Filtre çubuğu FAZ 3 — /traces'in Servis yuvası bir düğme (açılır arama
+    // kutusu yuvanın arkasında): `/` yuvayı açar, odak arama kutusuna iner.
+    if (!target && el.matches('button') && SELECT_VISIBLE(el)) {
+      el.focus();
+      el.click();
+      return;
+    }
   }
 
   // 2. Fallback — first visible text input or textarea.

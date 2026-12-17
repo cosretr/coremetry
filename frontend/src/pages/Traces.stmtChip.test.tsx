@@ -103,17 +103,19 @@ const url = (extra = '') => `/traces?filters=${encodeURIComponent(FILTERS)}&root
 describe('/traces — db_stmt_hash çipi insan etiketiyle (v0.10.1093)', () => {
   it('çip "statement #12345678"; ham kimlik çipte yok, istekte var', async () => {
     await mountTraces(url());
-    const chips = [...host!.querySelectorAll('.fq-chip')];
+    // Filtre çubuğu FAZ 3 — üç parçalı çip (coremetry/FilterBar FilterChipParts):
+    // işleç parçası artık her çipte gerçek düğme (işleci değiştirmek için), "=".
+    const chips = [...host!.querySelectorAll('[data-chip-index]')];
     expect(chips.length).toBe(2);
     const stmt = chips[0];
-    expect(stmt.querySelector('.fq-k')!.textContent).toBe('statement');
-    expect(stmt.querySelector('.fq-o')).toBeNull();
-    expect(stmt.querySelector('.fq-v')!.textContent).toBe('#12345678');
+    expect(stmt.querySelector('[data-part="key"]')!.textContent).toBe('statement');
+    expect(stmt.querySelector('[data-part="op"]')!.textContent).toBe('=');
+    expect(stmt.querySelector('[data-part="value"]')!.textContent).toBe('#12345678');
     expect(stmt.textContent).not.toContain(HASH);
     // title ham süzgeci açıklar (düzenleme / kopyalama için).
     expect(stmt.getAttribute('title')).toContain(`db_stmt_hash = ${HASH}`);
     // Komşu çip olduğu gibi.
-    expect(chips[1].querySelector('.fq-k')!.textContent).toBe('db.system');
+    expect(chips[1].querySelector('[data-part="key"]')!.textContent).toBe('db.system');
     // Liste isteği HAM kimliği taşır.
     const last = m.listParams[m.listParams.length - 1];
     expect(JSON.parse(String(last.filters))).toEqual(JSON.parse(FILTERS));

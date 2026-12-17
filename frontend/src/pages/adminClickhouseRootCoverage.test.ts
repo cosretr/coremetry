@@ -57,7 +57,10 @@ describe('kök tanımı (v0.10.733)', () => {
     expect(idx).toContain("export { useTraceRootDef, useSaveTraceRootDef } from './traceRootDef';");
     const traces = readFileSync(resolve(__dirname, 'Traces.tsx'), 'utf8');
     // v0.10.2314 — başlık katalogda (trc.f.rootTip); TR değeri aynen.
-    expect(traces).toContain("tf('trc.f.rootTip', lang, { def: rootDefLabel })");
+    // Filtre çubuğu FAZ 3 — 'Yalnız kök' anahtarı TracesFilterRow'a taşındı;
+    // etiket Traces.tsx'ten prop olarak iner.
+    expect(readFileSync(resolve(__dirname, 'traces/TracesFilterRow.tsx'), 'utf8')).toContain("tf('trc.f.rootTip', lang, { def: p.rootDefLabel })");
+    expect(traces).toContain('rootDefLabel={rootDefLabel}');
     expect(readFileSync(resolve(__dirname, '../lib/i18n.tr.ts'), 'utf8')).toContain('SUNUCU filtresi. Kök tanımı: {def} (Admin → ClickHouse → kök kapsaması).');
     expect(traces).toContain("rootDefQ.data?.def === 'entry'");
   });

@@ -26,11 +26,15 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { Topbar } from '@/components/Topbar';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { Spinner } from '@/components/Spinner';
-import { OperationPicker } from '@/components/OperationPicker';
-import { ServicePicker } from '@/components/ServicePicker';
-import { FilterQueryBox } from '@/components/FilterQueryBox';
-import { TRACES_EXTRA_FILTER_KEYS } from '@/lib/filterQuery'; // v0.10.1115 — op_group anahtar önerisi
 import { FilterGroupBuilder } from '@/components/FilterGroupBuilder';
+// Filtre çubuğu FAZ 3 — süzgeç satırı coremetry/FilterBar ailesiyle; taslak / uygulanmış (karar 5 "B").
+import { TracesFilterRow } from './traces/TracesFilterRow';
+import {
+  FILTER_SUGGESTED_VALUES, appliedFilters, fromApplied, netEqual, patchBasic, pendingMarks, withEnabledFilters,
+  EMPTY_BASIC, type TracesBasic, type TracesFilterState,
+} from './traces/filterDraft';
+import { applyRowAction, cellFilter } from './traces/rowFilterActions';
+import { CellFilterMenu, opShort } from '@/components/coremetry/FilterBar';
 // v0.10.1951 — shadcn Traces dilimi 1 (karar g = B: tablo motoru değişmez): ui Button → shadcn Button.
 // Eşleme: primary→default, secondary→outline, ghost→ghost; ui sm/xs (24 px) → shadcn xs (24 px) — yoğunluk birebir.
 import { Button } from '@/components/shadcn/button';
@@ -95,7 +99,6 @@ import { groupLeaves } from '@/lib/urlState';
 import { LatencyScatter } from '@/components/traces/LatencyScatter';
 import { ShapesView } from '@/components/traces/ShapesView';
 import { SvcBadge, DurationBar, fmtDur } from '@/components/traces/shared';
-import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useEntityEnabled, useTraceRootDef } from '@/lib/queries';
 import { isTraceK8sCol, withK8sColumns, canAddK8sColumns } from '@/lib/traceK8sLinks';
@@ -196,20 +199,8 @@ const EXTRA_COLS_LS_KEY = 'traces-extra-cols';
 // v0.10.1516 — kullanıcı sütun sırası (tam sıra; varsayılandayken anahtar yok).
 // Attribute listesi EXTRA_COLS_LS_KEY'de aynen kalır (geri dönüş güvenli).
 const COL_ORDER_LS_KEY = 'traces-col-order';
-// Shared value-suggestion seeds for the advanced filter builders (flat +
-// grouped). Hoisted so both render paths use the identical hints.
-// v0.10.264 — hızlı çipler (mockup A); son kullanılanlar tarayıcı-yerel.
-const TRACES_QUICK_FILTERS: FilterExpr[] = [
-  { k: 'status_code', op: '=', v: ['error'] },
-  { k: 'kind', op: '=', v: ['server'] },
-  { k: 'http.method', op: '=', v: ['POST'] },
-];
-const FILTER_SUGGESTED_VALUES: Record<string, string[]> = {
-  'kind': ['internal', 'server', 'client', 'producer', 'consumer'],
-  'status_code': ['ok', 'error', 'unset'],
-  'http.method': ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-  'db.system': ['postgresql', 'mysql', 'redis', 'mongodb', 'elasticsearch'],
-};
+// Değer tohumları ve hızlı süzgeçler: pages/traces/filterDraft (düz çubuk ve
+// gruplu kurucu aynı listeyi kullanır).
 // Which fixed columns map to a server SortColumn (others aren't server-sortable).
 const SERVER_SORTABLE: Partial<Record<string, SortColumn>> = {
   time: 'time', service: 'service', operation: 'operation',
@@ -372,7 +363,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     return () => clearTimeout(t);
   }, [having]);
 
-  const [filter, setFilter] = useState(() => ({
+  const [filter, setFilter] = useState<TracesBasic>(() => ({
     service:  searchParams.get('service') ?? '',
     search:   searchParams.get('search')  ?? '',
     // v0.10.752 — seçiciden SEÇİLEN operasyon: tam eşleşme çipi (opPick.ts).
@@ -388,7 +379,6 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     rootOnly: parseRootOnlyParam(searchParams.get('rootOnly')).rootOnly,
     requireServices: (searchParams.get('services') ?? '').split(',').map(s => s.trim()).filter(Boolean),
   }));
-  const [draft, setDraft] = useState(filter);
   // v0.9.1372 — sessiz root geri dönüşü KURULUMU. `?rootOnly=auto` ile gelen
   // pivotlar (endpoint / database) root seçili açılır; liste boş dönerse
   // filtre kendiliğinden düşer. Kurulum tek kullanımlık, aşağıdaki efekt
@@ -399,6 +389,20 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // v0.10.752 — istek çipleri = operatörün çipleri + seçilen operasyon (?op=).
   // URL'e advFilters yazılır (op kendi paramında); sunucuya bu gider.
   const advFiltersEff = useMemo<FilterExpr[]>(() => [...advFilters, ...opChipFor(filter.op)], [advFilters, filter.op]);
+  // Filtre çubuğu FAZ 3 (karar 5 "B: hepsi Ara ile") — süzgeç satırının
+  // TASLAĞI. `filter` + `advFilters` UYGULANMIŞ durumdur: URL, sorgular ve CSV
+  // yalnız ondan okur. Satırdaki her değişiklik taslağa; Ara / ⌘Enter tek
+  // turda uygular (apply). Anında yazan dış yazıcılar (Aggregated satır tıkı,
+  // kök geri dönüşü, requireServices bandı, Sıfırla) ikisini birlikte yazar.
+  // Ref: ⌘Enter açık parçanın taslağını bitirip AYNI olayda uygular — apply
+  // en son taslağı state'in yerleşmesini beklemeden okur.
+  const [fdraft, setFdraftState] = useState<TracesFilterState>(() => fromApplied(filter, advFilters));
+  const fdraftRef = useRef(fdraft);
+  const updateDraft = (fn: (d: TracesFilterState) => TracesFilterState) => {
+    const next = fn(fdraftRef.current);
+    fdraftRef.current = next;
+    setFdraftState(next);
+  };
   // v0.8.x gap-2 — grouped AND/OR builder. null = flat chip mode (the DEFAULT,
   // and what every existing saved view / shared URL decodes to). Non-null only
   // when the URL carries a real OR / nested `filterGroup`, or when the operator
@@ -931,27 +935,36 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // picker auto-commit race).
   // v0.10.1423 — operasyon kutusuna yazılan TAM 32-hex trace id arama değil
   // atlayış: trace'e gider (eski Trace ID kutusunun işi; traceIdJump.ts).
-  const apply = (overrideService?: string) => {
-    const tid = traceIdJump(draft.search);
+  // Filtre çubuğu FAZ 3 — 250 ms otomatik uygulama (autoApply) kalktı: Ara /
+  // ⌘Enter / Ctrl+Enter taslağı TEK turda uygular; net değişiklik yoksa istek
+  // yok. Gruplu kipte çipler kurucuda anında uygulanır (taslak yalnız temel
+  // alanlar için karşılaştırılır).
+  const apply = () => {
+    const d = fdraftRef.current;
+    const tid = traceIdJump(d.basic.search);
     if (tid) { navigate(traceHref(tid, { pageRange: range })); return; }
-    const next = overrideService != null ? { ...draft, service: overrideService } : draft;
+    const nextFilters = appliedFilters(d);
+    if (netEqual(d, filter, grouped ? nextFilters : advFilters)) return;
     setPage(0);
-    if (overrideService != null) setDraft(next);
-    setFilter(next);
+    setFilter({ ...d.basic, requireServices: [...d.basic.requireServices] });
+    if (!grouped) setAdvFilters(nextFilters);
   };
-  // Auto-apply 250ms after the last draft edit (Datadog/Honeycomb feel).
-  // apply useEffectEvent ile: zamanlayıcı ateşlendiği andaki draft/range'i okur.
-  const autoApply = useEffectEvent(() => apply());
-  useEffect(() => {
-    if (JSON.stringify(draft) === JSON.stringify(filter)) return;
-    const t = setTimeout(() => autoApply(), 250);
-    return () => clearTimeout(t);
-  }, [draft, filter]);
   const reset = () => {
-    const empty = { service: '', search: '', op: '', minMs: '', maxMs: '', hasError: false, rootOnly: false, requireServices: [] as string[] };
-    setDraft(empty); setFilter(empty); setPage(0);
+    const empty: TracesBasic = { ...EMPTY_BASIC, requireServices: [] };
+    setFilter(empty); setPage(0);
     setAdvFilters([]); setAdvGroup(null);
+    updateDraft(() => fromApplied(empty, []));
   };
+  // requireServices bandı (× / Tümünü temizle) anında; taslak da aynı listeyle
+  // (yoksa Ara kaldırılan servisi geri yazardı).
+  const setRequireServices = (list: string[]) => {
+    setFilter(f => ({ ...f, requireServices: list }));
+    updateDraft(d => patchBasic(d, { requireServices: list }));
+  };
+  // Bekleyen değişiklik: taslak uygulanmıştan NET olarak farklı.
+  const draftChipsApplied = grouped ? appliedFilters(fdraft) : advFilters;
+  const filterPending = !netEqual(fdraft, filter, draftChipsApplied);
+  const filterMarks = pendingMarks(fdraft, filter, draftChipsApplied);
   // v0.9.878 (tutarlılık denetimi BT6) — aggregate tablosu paylaşılan
   // primitife, `serverSort` kipinde. Sıralama bir görüntüleme tercihi DEĞİL:
   // `sort` API'ye gidiyor ve backend LIMIT 200 ile en ağır grupları
@@ -1063,7 +1076,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     setFilter(f => ({ ...f, rootOnly: false }));
     // Taslak da inmeli, yoksa kutu açık görünür ama sorgu kapalı koşar —
     // ekranın kendi hakkında yalan söylediği hâl.
-    setDraft(d => ({ ...d, rootOnly: false }));
+    updateDraft(d => patchBasic(d, { rootOnly: false }));
   }, [rootOnlyAuto, filter.rootOnly, view, data, listErr, traces.length]);
 
   const hasMore = data?.hasMore ?? false;
@@ -1237,18 +1250,23 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // service / op / hasError / minMs / maxMs + the chip list (grouped mode:
   // the group's top-level leaves). No new URL params — the URL effect above
   // serialises the result, so chips and share links are the filter bar's own.
+  // Filtre çubuğu FAZ 3 (mockup: "B'de sütun süzgeci de Ara'yı bekler") —
+  // düz kipte durum ve eylem TASLAKTAN: başlıktaki etkin işaret ve değer
+  // listesinin kapsamı bekleyen değişikliği de görür (açık soru 21). Gruplu
+  // kipte bugünkü gibi anında (kurucu anında uygular).
+  const colBasic = grouped ? filter : fdraft.basic;
   const colState: ColFilterState = {
-    service: filter.service, op: filter.op, hasError: filter.hasError,
-    minMs: filter.minMs, maxMs: filter.maxMs,
-    filters: grouped ? (advGroup?.filters ?? []) : advFilters,
+    service: colBasic.service, op: colBasic.op, hasError: colBasic.hasError,
+    minMs: colBasic.minMs, maxMs: colBasic.maxMs,
+    filters: grouped ? (advGroup?.filters ?? []) : appliedFilters(fdraft),
   };
   const onColAction = (colId: string, a: ColFilterAction) => {
     const next = applyColFilter(colState, colId, a);
     const patch = { service: next.service, op: next.op, hasError: next.hasError, minMs: next.minMs, maxMs: next.maxMs };
+    if (!grouped) { updateDraft(d => withEnabledFilters(patchBasic(d, patch), next.filters)); return; }
     setFilter(f => ({ ...f, ...patch }));
-    setDraft(d => ({ ...d, ...patch }));
-    if (grouped) setAdvGroup(g => (g ? { ...g, filters: next.filters } : g));
-    else setAdvFilters(next.filters);
+    updateDraft(d => patchBasic(d, patch));
+    setAdvGroup(g => (g ? { ...g, filters: next.filters } : g));
     setPage(0);
   };
   // Excel semantics: a column's value list is scoped by every OTHER filter —
@@ -1260,7 +1278,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     return {
       from: listRangeNs.from, to: listRangeNs.to,
       service: sc.service || undefined,
-      search: effectiveTraceSearch(filter),
+      search: effectiveTraceSearch(colBasic),
       hasError: sc.hasError || undefined,
       minMs: sc.minMs || undefined,
       maxMs: sc.maxMs || undefined,
@@ -1282,7 +1300,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         <ColumnFilter colId={c.id} label={c.label} status={colFilterStatus(colState, c.id)}
           scope={colScope(c.id)} onAction={a => onColAction(c.id, a)}
           chipBlocked={(kind === 'service' || kind === 'operation' || kind === 'attr') && colChipBlocked}
-          durationMin={filter.minMs} durationMax={filter.maxMs} />
+          durationMin={colBasic.minMs} durationMax={colBasic.maxMs} />
       </span>
     );
   };
@@ -1541,128 +1559,99 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
           );
         })()}
 
-        {/* View toggle + query fields — ONE row (v0.9.246,
-            onaylı Seçenek A). Görünüm kipi ve sorgu alanları iki ayrı
-            `.controls` sırasındaydı; ikisi de "hangi trace'ler" sorusunu
-            yanıtladığı için tek şeritte topluluyor (~43px kazanç). `.controls`
-            zaten flex-wrap, dar ekranda ikinci satıra kırılır. */}
-        <PageControls sticky className="trl-controls">
-              {/* v0.9.951 (E5/Ö31) — `/` kısayolunun AÇIK hedefi.
-                  İşaretsizken GlobalShortcuts "ilk görünür metin
-                  kutusu"na düşüyor ve bu sayfada o kutu DOM sırasında
-                  "Trace ID…": `/` basan operatör servis aramak isterken
-                  trace-id kutusunda buluyordu kendini. Mekanizma
-                  v0.5.454'te TAM bu vaka için yazılmıştı (yorumu da
-                  öyle diyor) ama işaret hiçbir sayfaya konmamıştı.
-                  v0.10.1423 — Trace ID kutusu kalktı; işaret yerinde: `/`
-                  hedefi DOM sırasına değil bu açık işarete bağlı kalır. */}
-              <ServicePicker value={draft.service} onChange={v => setDraft({ ...draft, service: v })}
-                placeholder={tl('tracesP.f.service', lang)} width={170} onEnter={(v) => apply(v)}
-                dataTour="traces-service" shortcutSearch />
-              <OperationPicker service={draft.service} value={draft.op || draft.search}
-                onChange={v => setDraft({ ...draft, search: v, op: '' })}
-                onPick={v => setDraft(d => ({ ...d, op: v, search: '' }))}
-                placeholder={tl('tracesP.f.op', lang)} width={240} onEnter={() => apply()} />
-              <input placeholder={tl('tracesP.f.minMs', lang)} data-tour="traces-min-ms" value={draft.minMs}
-                onChange={e => setDraft({ ...draft, minMs: e.target.value })} type="number" className="trl-ms" />
-              <input placeholder={tl('tracesP.f.maxMs', lang)} value={draft.maxMs}
-                onChange={e => setDraft({ ...draft, maxMs: e.target.value })} type="number" className="trl-ms" />
-              {/* v0.9.303 (operatör) — Errors only / Root traces artık
-                  Search'ün SOLUNDA, kendi satırlarında değil. İkisi de
-                  SUNUCU filtresi, yani tam olarak yanlarındaki alanlarla
-                  aynı şeyi yapıyorlar: sorguyu yeniden çalıştırırlar. Ayrı
-                  bir şeritte durmaları onları istemci-taraflı hızlı
-                  kısayollarla aynı görsel dile sokuyordu ve bir satır
-                  yüksekliği yiyordu. */}
-              <label className="trl-check"
-                title={tl('trc.f.errorsTip', lang)}>
-                <input type="checkbox" checked={draft.hasError}
-                  onChange={() => setDraft({ ...draft, hasError: !draft.hasError })} />
-                <span className={draft.hasError ? 'trl-check-l is-err' : 'trl-check-l'}>{tl('tracesP.f.errors', lang)}</span>
-              </label>
-              <label className="trl-check"
-                title={tf('trc.f.rootTip', lang, { def: rootDefLabel })}>
-                <input type="checkbox" checked={draft.rootOnly}
-                  onChange={() => setDraft({ ...draft, rootOnly: !draft.rootOnly })} />
-                <span className={draft.rootOnly ? 'trl-check-l is-on' : 'trl-check-l'}>{tl('tracesP.f.root', lang)}</span>
-              </label>
-              {/* v0.10.1332 (operatör onaylı mockup) — Search md (üç barda tek
-                  boy); son filtrenin (Errors / Root) hemen arkasında, ardından
-                  boşluk ve sağ küme (görünüm anahtarı). v0.10.2202 (operatör):
-                  "Enter ↵" ipucu Traces'te kalktı — Enter yine arar. */}
-              <span className="search-go">
-                <Button variant="default" onClick={() => apply()}>{tl('tracesP.f.search', lang)}</Button>
-              </span>
-          {/* v0.10.1088 (operatör: "Traces sayfasındaki service search sol başta
-              olabilir") — görünüm anahtarı (Traces / Aggregated / Shapes) ve
-              Aggregated'ın grup alanları şeridin SONUNA; servis seçici Services
-              sayfasındaki gibi en solda. */}
-          <span style={{ marginLeft: 'auto' }} />
-          <SegmentedControl aria-label={tl('trc.viewAria', lang)} value={view} onChange={setView} options={[
-            { value: 'list', label: tl('nav.traces', lang) },
-            { value: 'aggregate', label: tl('tracesP.view.agg', lang) },
-            { value: 'shapes', label: tl('tracesP.view.shapes', lang), title: tl('tracesP.view.shapesTip', lang) },
-          ]} />
-          {view === 'aggregate' && (
-            <>
-              <span className="trl-groupby-l">{tl('tracesP.groupBy', lang)}</span>
-              <select value={groupBy} onChange={e => setGroupBy(e.target.value as GroupBy)}>
-                {GROUP_OPTIONS.map(o => <option key={o.value} value={o.value}>{tl(o.label, lang)}</option>)}
-              </select>
-              {/* v0.9.933 (UX denetimi Ö14) — anahtar kutusu artık KEŞİF
-                  yapıyor. Çıplak bir <input>tü: operatör tam da "hangi
-                  attribute'a göre gruplasam?" diye sorarken anahtarı
-                  ezberden yazmak zorundaydı, oysa aynı sayfadaki
-                  FilterBuilder yirmi satır ötede o listeyi zaten çekiyordu.
-                  Yanlış yazımın bedeli sessiz: sorgu koşuyor, boş dönüyor
-                  ve aşağıdaki "bu pencerede hiçbir span'de yok" cümlesi
-                  "böyle veri yok" diye okunuyor, "adı farklı" diye değil.
-                  Liste sunucuda 500'e kapalı — eager katalog değil. */}
-              {groupBy === 'attr' && (
-                <Combobox value={groupAttr} onChange={setGroupAttr}
-                  options={attrKeys}
-                  placeholder={tl('tracesP.attrKeyPh', lang)} width={200} />
-              )}
-              {/* v0.8.453 (B2-c) — genel HAVING: grup metriği eşiği.
-                  Post-aggregate (MV fast-path hızını korur); koşullar
-                  AND'lenir, URL'de ?having= taşınır. */}
-              {having.map((h, i) => (
-                <span key={i} className="trl-having">
-                  <span className="trl-having-l">
-                    {i === 0 ? 'HAVING' : 'AND'}
-                  </span>
-                  <select value={h.metric} className="trl-fs12"
-                    onChange={e => setHaving(p => p.map((x, j) =>
-                      j === i ? { ...x, metric: e.target.value as HavingMetric } : x))}>
-                    {HAVING_METRICS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+        {/* Filtre çubuğu FAZ 3 (mockup onaylı) — süzgeç satırı coremetry/FilterBar
+            ailesiyle (pages/traces/TracesFilterRow): Servis · Operasyon · Süre ·
+            Yalnız hata · Yalnız kök | çipler · + Süzgeç | ● uygulanmadı · Ara.
+            Görünüm anahtarı ve Aggregated alanları FilterBar `actions`
+            yuvasında (sağ küme; anında — karar 5). Grafik başlığı olmayan
+            görünümlerde Saved ▾ / Reset / CSV aynı kümenin sonunda. */}
+        <TracesFilterRow draft={fdraft} marks={filterMarks} pending={filterPending} onDraft={updateDraft} onApply={apply}
+          onTraceJump={id => navigate(traceHref(id, { pageRange: range }))} grouped={grouped} rootDefLabel={rootDefLabel}
+          attrWindow={attrWindow} rangeNs={listRangeNs}
+          columns={view === 'list' ? (
+            // Filtre çubuğu FAZ 3 — tek "Sütunlar (N) ▾": sıra, eklenen sütunu
+            // kaldırma (×), "+ Sütun" ve K8s sütunları menüde; eski araç satırı
+            // (.trl-coltools: düğmeler + sütun çipleri) buraya taşındı.
+            <TracesColumnPicker order={colOrderIds} labelOf={id => colLabel(id, lang)} count={extraCols.length}
+              onChange={applyColOrder}
+              onRemove={id => setExtraCols(extraCols.filter(x => x !== id))}>
+              <div className="trl-colmenu-add">
+                <ColumnManager cols={extraCols}
+                  onAdd={k => { if (!extraCols.includes(k) && extraCols.length < 8) setExtraCols([...extraCols, k]); }} />
+                {/* v0.10.143 (DETAY SAYFALARI adım 6) — Kubernetes kolon seti tek tıkla;
+                    yalnız entity katmanı açıkken (hücreler entity sayfalarına link olur). */}
+                {k8sOn && canAddK8sColumns(extraCols) && (
+                  <Button type="button" variant="ghost" size="xs" title={tl('trc.k8sColsTip', lang)}
+                    onClick={() => setExtraCols(withK8sColumns(extraCols))}>{tl('tracesP.k8sCols', lang)}</Button>
+                )}
+              </div>
+            </TracesColumnPicker>
+          ) : undefined}
+          actions={<>
+              <SegmentedControl aria-label={tl('trc.viewAria', lang)} value={view} onChange={setView} options={[
+                { value: 'list', label: tl('nav.traces', lang) },
+                { value: 'aggregate', label: tl('tracesP.view.agg', lang) },
+                { value: 'shapes', label: tl('tracesP.view.shapes', lang), title: tl('tracesP.view.shapesTip', lang) },
+              ]} />
+              {view === 'aggregate' && (
+                <>
+                  <span className="trl-groupby-l">{tl('tracesP.groupBy', lang)}</span>
+                  <select value={groupBy} onChange={e => setGroupBy(e.target.value as GroupBy)}>
+                    {GROUP_OPTIONS.map(o => <option key={o.value} value={o.value}>{tl(o.label, lang)}</option>)}
                   </select>
-                  <select value={h.op} className="trl-fs12 trl-w52"
-                    onChange={e => setHaving(p => p.map((x, j) =>
-                      j === i ? { ...x, op: e.target.value as HavingOp } : x))}>
-                    {HAVING_OPS.map(o => <option key={o} value={o}>{o}</option>)}
-                  </select>
-                  <input type="number" value={Number.isFinite(h.value) ? h.value : 0}
-                    onChange={e => setHaving(p => p.map((x, j) =>
-                      j === i ? { ...x, value: Number(e.target.value) } : x))}
-                    className="trl-fs12 trl-w76" />
-                  <Button variant="outline" size="xs" aria-label={tl('trc.having.removeAria', lang)}
-                    onClick={() => setHaving(p => p.filter((_, j) => j !== i))}>✕</Button>
-                </span>
-              ))}
-              {having.length < 8 && (
-                <Button variant="outline" size="xs"
-                  title={tl('trc.having.addTip', lang)}
-                  onClick={() => setHaving(p => [...p, { metric: 'errorRate', op: '>', value: 1 }])}>
-                  {having.length === 0 ? '＋ Having' : '＋'}
-                </Button>
+                  {/* v0.9.933 (UX denetimi Ö14) — anahtar kutusu artık KEŞİF
+                      yapıyor. Çıplak bir <input>tü: operatör tam da "hangi
+                      attribute'a göre gruplasam?" diye sorarken anahtarı
+                      ezberden yazmak zorundaydı, oysa aynı sayfadaki
+                      FilterBuilder yirmi satır ötede o listeyi zaten çekiyordu.
+                      Yanlış yazımın bedeli sessiz: sorgu koşuyor, boş dönüyor
+                      ve aşağıdaki "bu pencerede hiçbir span'de yok" cümlesi
+                      "böyle veri yok" diye okunuyor, "adı farklı" diye değil.
+                      Liste sunucuda 500'e kapalı — eager katalog değil. */}
+                  {groupBy === 'attr' && (
+                    <Combobox value={groupAttr} onChange={setGroupAttr}
+                      options={attrKeys}
+                      placeholder={tl('tracesP.attrKeyPh', lang)} width={200} />
+                  )}
+                  {/* v0.8.453 (B2-c) — genel HAVING: grup metriği eşiği.
+                      Post-aggregate (MV fast-path hızını korur); koşullar
+                      AND'lenir, URL'de ?having= taşınır. */}
+                  {having.map((h, i) => (
+                    <span key={i} className="trl-having">
+                      <span className="trl-having-l">
+                        {i === 0 ? 'HAVING' : 'AND'}
+                      </span>
+                      <select value={h.metric} className="trl-fs12"
+                        onChange={e => setHaving(p => p.map((x, j) =>
+                          j === i ? { ...x, metric: e.target.value as HavingMetric } : x))}>
+                        {HAVING_METRICS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                      </select>
+                      <select value={h.op} className="trl-fs12 trl-w52"
+                        onChange={e => setHaving(p => p.map((x, j) =>
+                          j === i ? { ...x, op: e.target.value as HavingOp } : x))}>
+                        {HAVING_OPS.map(o => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                      <input type="number" value={Number.isFinite(h.value) ? h.value : 0}
+                        onChange={e => setHaving(p => p.map((x, j) =>
+                          j === i ? { ...x, value: Number(e.target.value) } : x))}
+                        className="trl-fs12 trl-w76" />
+                      <Button variant="outline" size="xs" aria-label={tl('trc.having.removeAria', lang)}
+                        onClick={() => setHaving(p => p.filter((_, j) => j !== i))}>✕</Button>
+                    </span>
+                  ))}
+                  {having.length < 8 && (
+                    <Button variant="outline" size="xs"
+                      title={tl('trc.having.addTip', lang)}
+                      onClick={() => setHaving(p => [...p, { metric: 'errorRate', op: '>', value: 1 }])}>
+                      {having.length === 0 ? '＋ Having' : '＋'}
+                    </Button>
+                  )}
+                </>
               )}
-            </>
-          )}
-          {/* v0.10.1524 — grafik başlığı yalnız Traces görünümünde; Aggregated /
-              Shapes'te Saved ▾ / Reset / CSV şeridin sonunda (yeni satır yok). */}
-          {view !== 'list' && pageActions}
-
-        </PageControls>
+              {/* v0.10.1524 — grafik başlığı yalnız Traces görünümünde; Aggregated /
+                  Shapes'te Saved ▾ / Reset / CSV şeridin sonunda (yeni satır yok). */}
+              {view !== 'list' && pageActions}
+          </>} />
 
 
 
@@ -1672,11 +1661,11 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
             <span className="trl-require-l">{tl('tracesP.require', lang)}</span>
             {filter.requireServices.map((s) => (
               <Chip key={s} className="mono" removeLabel={tf('tracesP.requireRemove', lang, { svc: s })}
-                onRemove={() => setFilter({ ...filter, requireServices: filter.requireServices.filter(x => x !== s) })}>
+                onRemove={() => setRequireServices(filter.requireServices.filter(x => x !== s))}>
                 {s}
               </Chip>
             ))}
-            <Button variant="outline" size="xs" onClick={() => setFilter({ ...filter, requireServices: [] })} className="trl-push">
+            <Button variant="outline" size="xs" onClick={() => setRequireServices([])} className="trl-push">
               {tl('tracesP.clearAll', lang)}
             </Button>
           </div>
@@ -1696,21 +1685,19 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
               <Button variant="ghost" size="xs"
                 title={tl('tracesP.flattenTip', lang)}
                 onClick={() => {
-                  setAdvFilters((advGroup?.filters ?? []).filter(f => f.k && f.k.trim()));
+                  const flat = (advGroup?.filters ?? []).filter(f => f.k && f.k.trim());
+                  setAdvFilters(flat);
                   setAdvGroup(null);
+                  // Düz çiplere dönüş anında (bugünkü gibi); taslak da aynı çiplerle.
+                  updateDraft(d => ({ ...d, chips: flat.map(expr => ({ expr })) }));
                 }}>
                 {tl('tracesP.flatten', lang)}
               </Button>
             )}
           </div>
-          {!grouped ? (
-            /* v0.10.264 (operatör: "add filter daha kullanışlı" → mockup A onayı) —
-               tek satır sorgu kutusu; FilterBuilder Explore/Logs'ta kalır. */
-            <FilterQueryBox value={advFilters} onChange={setAdvFilters}
-              suggestedValues={FILTER_SUGGESTED_VALUES} quick={TRACES_QUICK_FILTERS}
-              recentKey="traces-recent-filters" extraKeys={TRACES_EXTRA_FILTER_KEYS}
-              tourBar="traces-active-chips" tourQuick="traces-quick-chips" />
-          ) : (
+          {/* Filtre çubuğu FAZ 3 — düz kipte çipler çubuğun İÇİNDE (TracesFilterRow);
+              gruplu kip (?filterGroup=) bugünkü gibi kurucuyla, anında. */}
+          {grouped && (
             <FilterGroupBuilder value={advGroup ?? { join: 'AND', filters: [] }}
               onChange={setAdvGroup}
               suggestedValues={FILTER_SUGGESTED_VALUES} />
@@ -1722,8 +1709,10 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
             sayı etiketleri eskisi gibi yalnız satır varken. */}
         {/* v0.10.1336 — data-tour="traces-table": rehberli tur adım 4 (ilk satır, yedek: tablo). */}
         {view === 'list' && (
-          <div data-tour="traces-table" className={refreshing ? 'trl-busy is-busy' : 'trl-busy'}
+          <div data-tour="traces-table" className={(refreshing ? 'trl-busy is-busy' : 'trl-busy') + (filterPending ? ' trl-stale' : '')}
             aria-busy={refreshing}>
+            {/* Filtre çubuğu FAZ 3 (B) — sonuç UYGULANMIŞ süzgeçlere göre; bekleyen değişiklik bandı. */}
+            {filterPending && <div className="trl-stale-band" role="status">{tl('tracesP.stale', lang)}</div>}
             {/* v0.10.339 — Operator-reported: terfi kolonu uyuşmazlığı. Bu
                 satırlar dizi yolundan geldi (sunucu kolonun yalan söylediğini
                 ölçtü ve haritayı askıya aldı); host = onarım hedefi. */}
@@ -1733,32 +1722,6 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                 {(data.emptyDiag.promotedHosts ?? []).map(h => `${h.host}: ${h.arr.toLocaleString()}`).join(' · ')}{tl('trc.promoted.b', lang)}
               </div>
             )}
-            {/* Column toolbar — attribute columns are added via "+ Column"
-                (ColumnManager) and removed by their chips. VirtualTable's shared
-                header auto-renders the sortable/resizable data columns, so the
-                add/remove affordances live here above the table. */}
-            <div className="trl-coltools">
-              <TracesColumnPicker order={colOrderIds} labelOf={id => colLabel(id, lang)}
-                onChange={applyColOrder}
-                onRemove={id => setExtraCols(extraCols.filter(x => x !== id))} />
-              <ColumnManager cols={extraCols}
-                onAdd={k => { if (!extraCols.includes(k) && extraCols.length < 8) setExtraCols([...extraCols, k]); }} />
-              {/* v0.10.143 (DETAY SAYFALARI adım 6) — Kubernetes kolon seti tek tıkla;
-                  yalnız entity katmanı açıkken (hücreler entity sayfalarına link olur). */}
-              {k8sOn && canAddK8sColumns(extraCols) && (
-                <Button type="button" variant="ghost" size="xs" title={tl('trc.k8sColsTip', lang)}
-                  onClick={() => setExtraCols(withK8sColumns(extraCols))}>{tl('tracesP.k8sCols', lang)}</Button>
-              )}
-              {/* v0.10.924 — buton bütünlüğü Faz 2: elle kurulmuş kolon
-                  çipi + ham × yerine Chip onRemove (× içselleştirilmiş,
-                  erişilebilir adı removeLabel). */}
-              {extraCols.map(c => (
-                <Chip key={c} size="xs" className="mono" removeLabel={tf('tracesP.colRemove', lang, { col: c })}
-                  onRemove={() => setExtraCols(extraCols.filter(x => x !== c))}>
-                  {c}
-                </Chip>
-              ))}
-            </div>
               {/* v0.9.645 — operatör-bildirimli: "traceleri iframe içinde gibi
                 aşağıya çekmek yerine farklı bir çözüm olabilir mi?"
 
@@ -1821,15 +1784,29 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                       const cell = renderTraceCell(id, t, visibleMax, k8sOn, filter.op, serviceScoped, lang, bizName(id, t.extras?.[id]));
                       // v0.10.723 — sola sabit hücre: sınıf + kümülatif left (Endpoints deseni).
                       const stickyL = leftOffs[id];
+                      // Filtre çubuğu FAZ 3 — sonuç satırından ekleme: hücre "+" menüsü
+                      // (= / ≠) TASLAĞA yazar, Ara ile uygulanır. Gruplu kipte yok.
+                      const cf = grouped ? null : cellFilter(id, t, fdraft);
                       return (
                         <td key={id} onMouseEnter={() => prefetchTrace(t.traceId)}
-                          className={stickyL !== undefined ? 'row-cell sticky-left' : 'row-cell'}
+                          className={(stickyL !== undefined ? 'row-cell sticky-left' : 'row-cell') + (cf ? ' cellf-host' : '')}
                           // v0.10.922 (sade palet adım 1) — hatalı satırın kırmızı zemin
                           // tonu SÖKÜLDÜ: aynı gerçeği STATUS'taki ERROR rozeti zaten
                           // söylüyor (bir gerçek = bir sinyal). Sabit hücrenin opak
                           // zemini globals.css td.sticky-left (--bg1) kuralından gelir.
                           style={{ left: stickyL }}>
                           <Link to={href} state={{ from: loc.pathname + loc.search }} className={id === 'operation' ? 'row-link row-link--name' : 'row-link'}>{cell}</Link>
+                          {cf && (
+                            <CellFilterMenu header={`${cf.key}: ${cf.value}`} ariaLabel={tf('trc.rowf.menu', lang, { v: cf.value })}
+                              items={cf.actions.map((a, ai) => ({
+                                key: `${ai}`,
+                                label: a.kind === 'merge' ? tl('trc.rowf.merge', lang)
+                                  : id === 'status' ? tl('trc.rowf.errOnly', lang)
+                                  : `${a.op === '!=' ? '≠' : '='} ${cf.value}`,
+                                meta: a.kind === 'merge' ? `${opShort('in', lang)}: ${a.values.join(', ')}` : a.kind === 'chip' ? cf.key : undefined,
+                                onSelect: () => updateDraft(d => applyRowAction(d, a)),
+                              }))} />
+                          )}
                           {/* v0.10.2116 (operatör kararı 2026-11-13) — satır-içi kiosk ⧉
                               düğmesi KALDIRILDI; kiosk girişi yalnız trace detayında
                               (Trace.tsx kimlik menüsü). */}
@@ -1981,11 +1958,13 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         {/* Aggregate view. v0.10.967 — tablo HER durumda; yükleniyor / hata /
             boş (anahtar önerisi düğmesiyle) tablonun içinde (aggState). */}
         {view === 'aggregate' && (
-          <div className={aggRefreshing ? 'trl-busy is-busy' : 'trl-busy'} aria-busy={aggRefreshing}>
+          <div className={(aggRefreshing ? 'trl-busy is-busy' : 'trl-busy') + (filterPending ? ' trl-stale' : '')} aria-busy={aggRefreshing}>
+          {filterPending && <div className="trl-stale-band" role="status">{tl('tracesP.stale', lang)}</div>}
           <AggregateTable agg={agg ?? []} groupBy={groupBy} dt={aggDt} state={aggState}
             onDrill={(a) => {
-              if (groupBy === 'service') { setFilter({ ...filter, service: a.groupKey }); setDraft({ ...draft, service: a.groupKey }); }
-              else if (groupBy === 'operation') { setFilter({ ...filter, search: a.groupKey, service: a.groupExtra ?? filter.service }); setDraft({ ...draft, search: a.groupKey, service: a.groupExtra ?? draft.service }); }
+              // Filtre çubuğu FAZ 3 — anında (bugünkü gibi); uygulanmış durum ve taslak birlikte.
+              if (groupBy === 'service') { setFilter({ ...filter, service: a.groupKey }); updateDraft(d => patchBasic(d, { service: a.groupKey })); }
+              else if (groupBy === 'operation') { setFilter({ ...filter, search: a.groupKey, service: a.groupExtra ?? filter.service }); updateDraft(d => patchBasic(d, { search: a.groupKey, service: a.groupExtra ?? d.basic.service })); }
               else {
                 // v0.9.856 (UX denetimi K11) — attribute grubunda tıklanan
                 // DEĞER düşüyordu: yalnız servis taşınıyor, liste o servisin
@@ -1995,9 +1974,12 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                 // dönüşüyor: URL'de görünür, kaldırılabilir, paylaşılabilir.
                 if (groupBy === 'attr') {
                   if (grouped) setAdvGroup(g => (g ? { ...g, filters: upsertAttrFilter(g.filters, groupAttr, a.groupKey) } : g));
-                  else setAdvFilters(f => upsertAttrFilter(f, groupAttr, a.groupKey));
+                  else {
+                    setAdvFilters(f => upsertAttrFilter(f, groupAttr, a.groupKey));
+                    updateDraft(d => withEnabledFilters(d, upsertAttrFilter(appliedFilters(d), groupAttr, a.groupKey)));
+                  }
                 }
-                if (a.groupExtra) { setFilter({ ...filter, service: a.groupExtra }); setDraft({ ...draft, service: a.groupExtra }); }
+                if (a.groupExtra) { setFilter({ ...filter, service: a.groupExtra }); updateDraft(d => patchBasic(d, { service: a.groupExtra! })); }
               }
               setView('list'); setPage(0);
             }} />

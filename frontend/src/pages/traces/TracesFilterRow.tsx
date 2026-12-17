@@ -1,0 +1,290 @@
+// TracesFilterRow — filtre çubuğu FAZ 3 (mockup onaylı: docs/frontend/mockups/
+// filtre-cubugu.html). /traces'in süzgeç satırı coremetry/FilterBar ailesiyle:
+// FilterBar kabuk (LogsQueryBar emsali: chips=NO_CHIPS, onChange=noop; donuk
+// API değişmedi), yeni arayüz children yuvasında:
+//   Servis · Operasyon · Süre · Yalnız hata · Yalnız kök | çipler · + Süzgeç | ● uygulanmadı · Ara
+// Kardeşler (DOM sırası = Tab sırası): Geri al bildirimi, hızlı / son
+// kullanılan satırı. Sağ küme (görünüm anahtarı, Aggregated alanları, sayfa
+// eylemleri) FilterBar `actions` yuvasında.
+//
+// B modeli (karar 5): her değişiklik TASLAĞA (pages/traces/filterDraft);
+// sorgu yalnız Ara / ⌘Enter / Ctrl+Enter ile, tek tur. Bu bileşen sorgu
+// atmaz; yalnız öneri uçlarını (servis / operasyon adları, anahtar ve değer
+// önerileri) çağırır — açılır parça açıkken.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { api } from '@/lib/api';
+import {
+  FilterApply, FilterBar, FilterChipParts, FilterFieldPicker, FilterRangeForm, FilterSlot, FilterSlotPicker,
+  FilterQuickRow, FilterToggle, FilterUndo, FilterValuePicker, PartPopover, opShort, typeName, useApplyShortcut, useFilterUndo,
+  type FilterFieldSource, type RangeValue, type ValueDraft,
+} from '@/components/coremetry/FilterBar';
+import { Button } from '@/components/shadcn/button';
+import {
+  chipToExpr, chipWith, exprToChip, fieldType, formatInline, isNoValuePartOp, normalizeArity,
+  opsForField, parseExpression, type FilterPartChip,
+} from '@/lib/filterChipExpr';
+import {
+  OP_SHORT, TRACES_EXTRA_FILTER_KEYS, chipDisplay, chipValueLabel, filterKey, parseRecent, pushRecent, withExtraKeys,
+} from '@/lib/filterQuery';
+import { useAttributeKeys } from '@/lib/useAttributeKeys';
+import type { AttrKeyWindow } from '@/lib/attrKeyWindow';
+import { isHttpStatusKey } from '@/lib/httpStatusDisplay';
+import { duration } from '@/lib/format/duration';
+import { t as tl, tf, useLang } from '@/lib/i18n';
+import type { FilterExpr } from '@/lib/types';
+import { SERVICE_RECENT_KEY } from '@/components/ServicePicker';
+import { traceIdJump } from './traceIdJump';
+import { exprPlainText } from './chipText';
+import {
+  FILTER_SUGGESTED_VALUES, TRACES_QUICK_FILTERS, appliedFilters, patchBasic, removeChipAt, replaceChip, restoreChip, upsertChip,
+  type PendingMarks, type TracesFilterState,
+} from './filterDraft';
+
+const NO_CHIPS: never[] = [];
+const noop = () => {};
+
+const COMMON_KEYS = ['http.method', 'http.status_code', 'http.route', 'status_code', 'status', 'kind', 'duration_ms'];
+const RECENT_KEY = 'traces-recent-filters';
+const DURATION_PRESETS = ['100', '500', '1000', '5000'];
+
+type Slot = 'service' | 'op' | 'duration' | 'add' | null;
+type AddState = { step: 'field' } | { step: 'value'; key: string; draft: ValueDraft };
+
+export interface TracesFilterRowProps {
+  draft: TracesFilterState;
+  marks: PendingMarks;
+  pending: boolean;
+  onDraft(update: (d: TracesFilterState) => TracesFilterState): void;
+  onApply(): void;
+  onTraceJump(id: string): void;
+  /** Gruplu AND/OR kipinde çip satırı çubukta yok (FilterGroupBuilder altta). */
+  grouped: boolean;
+  rootDefLabel: string;
+  actions: ReactNode;
+  /** Hızlı satırın sağ ucu: "Sütunlar (N) ▾" (yalnız liste görünümünde). */
+  columns?: ReactNode;
+  attrWindow: AttrKeyWindow;
+  rangeNs: { from: number; to: number };
+}
+
+function loadRecent(): FilterExpr[] {
+  try { return parseRecent(localStorage.getItem(RECENT_KEY)); } catch { return []; }
+}
+
+const sameExpr = (a: FilterExpr, b: FilterExpr) => filterKey(a) === filterKey(b);
+
+export function TracesFilterRow(p: TracesFilterRowProps) {
+  const lang = useLang();
+  const { draft, marks, onDraft } = p;
+  const b = draft.basic;
+  const [open, setOpen] = useState<Slot>(null);
+  const [add, setAdd] = useState<AddState>({ step: 'field' });
+  const [range, setRange] = useState<RangeValue>({ min: '', max: '' });
+  const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [recent, setRecent] = useState<FilterExpr[]>(loadRecent);
+  const undo = useFilterUndo();
+  const groupRef = useRef<HTMLSpanElement>(null);
+  const focusAfterRemove = useRef<number | null>(null);
+  const onKeyDown = useApplyShortcut(p.onApply);
+
+  // Anahtar keşfi yalnız alan seçicisi açıkken (öneri isteği; sorgu turu değil).
+  const exprs = useMemo(() => appliedFilters(draft), [draft]);
+  const { keys, observed } = useAttributeKeys(exprs, p.attrWindow, fieldsOpen);
+  const source = useMemo<FilterFieldSource>(() => {
+    const counts = new Map(observed.map(o => [o.key, o.count]));
+    return {
+      fields: withExtraKeys(keys, TRACES_EXTRA_FILTER_KEYS).map(k => ({ key: k, count: counts.get(k) })),
+      commonKeys: COMMON_KEYS,
+      onFieldsOpen: setFieldsOpen,
+      opsFor: opsForField,
+      typeOf: fieldType,
+      suggest: (key, q) => api.attributeValues(key, '1h', 200, q || undefined, p.rangeNs)
+        .then(rows => (rows ?? []).map(r => ({ value: r.value, count: r.count }))),
+      seeds: key => FILTER_SUGGESTED_VALUES[key] ?? [],
+      valueLabel: (key, v) => (isHttpStatusKey(key) && v === '0' ? `0 — ${tl('trc.noHttpStatus', lang)}` : undefined),
+      parse: parseExpression,
+      applyHint: tl('fb.value.hint', lang),
+    };
+  }, [keys, observed, p.rangeNs, lang]);
+
+  // × sonrası odak: aynı konumdaki (sonraki) çipin ×'i, yoksa "+ Süzgeç".
+  useEffect(() => {
+    const i = focusAfterRemove.current;
+    if (i === null) return;
+    focusAfterRemove.current = null;
+    const g = groupRef.current;
+    const next = g?.querySelector<HTMLElement>(`[data-chip-index="${i}"] [data-part="x"]`) ?? g?.querySelector<HTMLElement>('[data-part="add"]');
+    next?.focus();
+  }, [draft.chips.length]);
+
+  const record = (f: FilterExpr) => {
+    const r = pushRecent(recent, f);
+    setRecent(r);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(r)); } catch { /* özel pencere */ }
+  };
+  const addExpr = (f: FilterExpr) => { onDraft(d => upsertChip(d, f)); record(f); };
+
+  const chipText = (f: FilterExpr) => exprPlainText(f, lang);
+  const removeChip = (i: number) => {
+    const { removed } = removeChipAt(draft, i);
+    if (!removed) return;
+    onDraft(d => removeChipAt(d, i).state);
+    focusAfterRemove.current = i;
+    undo.show({ message: tl('fb.undo.removed', lang), text: chipText(removed.chip.expr), undo: () => onDraft(d => restoreChip(d, removed)) });
+  };
+  const copyChip = (f: FilterExpr) => {
+    const r = exprToChip(f);
+    const out = r.ok ? formatInline(r.chip) : { text: chipText(f), exact: false };
+    void navigator.clipboard?.writeText(out.text).catch(() => undefined);
+    undo.show({ message: tl(out.exact ? 'fb.undo.copied' : 'fb.undo.copiedShown', lang), text: out.text });
+  };
+  const clearSlot = (slot: 'service' | 'op' | 'duration') => {
+    const prev = { ...b };
+    const patch = slot === 'service' ? { service: '' } : slot === 'op' ? { op: '', search: '' } : { minMs: '', maxMs: '' };
+    const label = tl(slot === 'service' ? 'tracesP.slot.service' : slot === 'op' ? 'tracesP.slot.op' : 'tracesP.slot.duration', lang);
+    const text = slot === 'service' ? prev.service : slot === 'op' ? (prev.op || prev.search) : durationSummary(prev.minMs, prev.maxMs);
+    onDraft(d => patchBasic(d, patch));
+    const back = slot === 'service' ? { service: prev.service } : slot === 'op' ? { op: prev.op, search: prev.search } : { minMs: prev.minMs, maxMs: prev.maxMs };
+    undo.show({ message: tl('fb.undo.removed', lang), text: `${label}: ${text}`, undo: () => onDraft(d => patchBasic(d, back)) });
+  };
+
+  const msText = (v: string) => duration(Number(v), lang);
+  const durationSummary = (min: string, max: string) =>
+    min && max ? `${msText(min)} – ${msText(max)}` : min ? `≥ ${msText(min)}` : max ? `≤ ${msText(max)}` : '';
+
+  // "+ Süzgeç": alan → değer (işleç "=" başlar); ifade doğrudan çip olur.
+  const closeAdd = () => { setOpen(null); setAdd({ step: 'field' }); };
+  const commitAdd = (key: string, d: ValueDraft) => {
+    closeAdd();
+    const op = normalizeArity(d.op, d.values.length);
+    if (!isNoValuePartOp(op) && d.values.length === 0) return;
+    addExpr(chipToExpr(chipWith(key, op, d.values)));
+  };
+  const addGhost = add.step === 'value' && open === 'add' ? add : null;
+
+  const chipParts = draft.chips.map((c, i) => {
+    const r = exprToChip(c.expr);
+    const disp = chipDisplay(c.expr);
+    const special = disp.key !== c.expr.k;
+    const chip: FilterPartChip = r.ok
+      ? { ...r.chip, ...(c.disabled ? { disabled: true } : {}), ...(c.pinned ? { pinned: true } : {}) }
+      : { key: c.expr.k, op: '=', ...(c.disabled ? { disabled: true } : {}) };
+    return (
+      <FilterChipParts key={`${i}:${filterKey(c.expr)}`} index={i} chip={chip} source={source} pending={marks.chips[i]}
+        raw={r.ok ? undefined : { opText: OP_SHORT[c.expr.op] ?? String(c.expr.op), valueText: c.expr.v.join(', '), reason: tl(`fb.reason.${r.reason}`, lang) }}
+        display={special ? { key: disp.key, value: disp.value } : undefined}
+        title={tf('fq.chipTip', lang, { k: c.expr.k, op: c.expr.op, v: chipValueLabel(c.expr) })}
+        onChange={next => {
+          const expr = chipToExpr(next);
+          onDraft(d => replaceChip(d, i, {
+            expr: d.chips[i] && sameExpr(d.chips[i].expr, expr) ? d.chips[i].expr : expr,
+            ...(next.disabled ? { disabled: true } : {}), ...(next.pinned ? { pinned: true } : {}),
+          }));
+          if (!sameExpr(c.expr, expr)) record(expr);
+        }}
+        onRemove={() => removeChip(i)} onCopy={() => copyChip(c.expr)} />
+    );
+  });
+
+  const quick = [...TRACES_QUICK_FILTERS, ...recent.filter(r => !TRACES_QUICK_FILTERS.some(q => sameExpr(q, r)))];
+
+  return (
+    <div className="trl-fbwrap" onKeyDown={onKeyDown}>
+      <FilterBar chips={NO_CHIPS} onChange={noop} sticky className="trl-controls" actions={p.actions}>
+        <FilterSlot data-pc-lead data-shortcut-search data-tour="traces-service" label={tl('tracesP.slot.service', lang)} value={b.service}
+          pending={marks.service} open={open === 'service'} onOpen={() => setOpen('service')} onClose={() => setOpen(null)}
+          onClear={() => clearSlot('service')} dialogLabel={tl('tracesP.slot.service', lang)}>
+          <FilterSlotPicker value={b.service} placeholder={tl('tracesP.slot.serviceSearch', lang)} recentKey={SERVICE_RECENT_KEY}
+            search={q => api.serviceNames(q, 200).then(r => ({ items: r.names, total: r.total }))}
+            typedLabel={q => tf('tracesP.slot.serviceTyped', lang, { q })} footer={tl('tracesP.slot.foot', lang)}
+            onPick={v => { onDraft(d => patchBasic(d, { service: v })); setOpen(null); }}
+            onTyped={q => { onDraft(d => patchBasic(d, { service: q })); setOpen(null); }} />
+        </FilterSlot>
+        <FilterSlot label={tl('tracesP.slot.op', lang)} value={b.op || b.search} pending={marks.operation}
+          open={open === 'op'} onOpen={() => setOpen('op')} onClose={() => setOpen(null)}
+          onClear={() => clearSlot('op')} dialogLabel={tl('tracesP.slot.op', lang)} contentClassName="w-96">
+          <FilterSlotPicker value={b.op} placeholder={tl('tracesP.slot.opSearch', lang)} scope={b.service}
+            recentKey={`operation:${b.service || '*'}`}
+            search={q => api.operationNames(b.service || undefined, q, 200).then(r => ({ items: r.names, total: r.total }))}
+            typedLabel={q => (traceIdJump(q) ? null : tf('tracesP.slot.opTyped', lang, { q }))}
+            extraItems={q => {
+              const tid = traceIdJump(q);
+              return tid ? [{ key: 'trace', label: tf('tracesP.slot.traceGo', lang, { id: `${tid.slice(0, 12)}…` }), onSelect: () => p.onTraceJump(tid) }] : [];
+            }}
+            footer={tl('tracesP.slot.foot', lang)}
+            onPick={v => { onDraft(d => patchBasic(d, { op: v, search: '' })); setOpen(null); }}
+            onTyped={q => {
+              const tid = traceIdJump(q);
+              if (tid) { p.onTraceJump(tid); return; }
+              onDraft(d => patchBasic(d, { search: q, op: '' }));
+              setOpen(null);
+            }} />
+        </FilterSlot>
+        <FilterSlot data-tour="traces-min-ms" label={tl('tracesP.slot.duration', lang)} value={durationSummary(b.minMs, b.maxMs)}
+          pending={marks.duration} open={open === 'duration'}
+          onOpen={() => { setRange({ min: b.minMs, max: b.maxMs }); setOpen('duration'); }}
+          onClose={how => {
+            setOpen(null);
+            if (how === 'commit') onDraft(d => patchBasic(d, { minMs: range.min, maxMs: range.max }));
+          }}
+          onClear={() => clearSlot('duration')} dialogLabel={tl('tracesP.slot.duration', lang)} contentClassName="w-72">
+          <FilterRangeForm value={range} onChange={setRange} hint={tl('fb.value.hint', lang)}
+            presets={DURATION_PRESETS.map(v => ({ min: v, label: `≥ ${msText(v)}` }))}
+            onDone={v => { setOpen(null); onDraft(d => patchBasic(d, { minMs: v.min, maxMs: v.max })); }} />
+        </FilterSlot>
+        <FilterToggle label={tl('tracesP.f.errorsOnly', lang)} title={tl('trc.f.errorsTip', lang)} tone="err"
+          pressed={b.hasError} pending={marks.hasError} onPressedChange={v => onDraft(d => patchBasic(d, { hasError: v }))} />
+        <FilterToggle label={tl('tracesP.f.rootOnly', lang)} title={tf('trc.f.rootTip', lang, { def: p.rootDefLabel })}
+          pressed={b.rootOnly} pending={marks.rootOnly} onPressedChange={v => onDraft(d => patchBasic(d, { rootOnly: v }))} />
+        {!p.grouped && (
+          <span ref={groupRef} className="trl-chips" role="group" aria-label={tl('fb.chips', lang)} data-tour="traces-active-chips">
+            {chipParts}
+            {addGhost && (
+              <span className="trl-ghost" aria-hidden="true">
+                <span className="mono">{addGhost.key}</span> <span>{opShort(normalizeArity(addGhost.draft.op, addGhost.draft.values.length), lang)}</span>{' '}
+                <span className="mono">{addGhost.draft.values.join(', ') || tl('fb.chip.valuePh', lang)}</span>
+              </span>
+            )}
+            <PartPopover open={open === 'add'} onOpen={() => { setAdd({ step: 'field' }); setOpen('add'); }}
+              onClose={how => {
+                if (how === 'commit' && add.step === 'value') { commitAdd(add.key, add.draft); return; }
+                closeAdd();
+              }}
+              ariaLabel={add.step === 'value' ? tf('fb.value.dialog', lang, { k: add.key }) : tl('fb.field.dialog', lang)}
+              className={add.step === 'value' ? 'w-[22rem]' : 'w-[26rem]'}
+              trigger={<Button size="xs" variant="ghost" className="trl-add" data-part="add">{tl('fb.add', lang)}</Button>}>
+              {add.step === 'field' ? (
+                <FilterFieldPicker fields={source.fields} commonKeys={source.commonKeys} typeOf={fieldType} parse={parseExpression}
+                  onActive={setFieldsOpen}
+                  onPick={key => setAdd({ step: 'value', key, draft: { op: '=', values: [] } })}
+                  onExpression={c => { closeAdd(); addExpr(chipToExpr(c)); }} />
+              ) : (
+                <FilterValuePicker field={add.key} draft={add.draft} opGroups={opsForField(add.key, add.draft.op)}
+                  typeLabel={typeName(fieldType(add.key), lang)} hint={source.applyHint}
+                  suggest={(q, s) => source.suggest!(add.key, q, s)} seeds={source.seeds?.(add.key)}
+                  valueLabel={v => source.valueLabel?.(add.key, v)}
+                  onChange={d2 => setAdd({ step: 'value', key: add.key, draft: d2 })}
+                  onDone={d2 => commitAdd(add.key, d2)} />
+              )}
+            </PartPopover>
+          </span>
+        )}
+        <FilterApply data-pc-pin pending={p.pending} onApply={p.onApply} />
+      </FilterBar>
+      <div className="trl-undo-wrap">
+        <FilterUndo entry={undo.entry} onDismiss={undo.dismiss} className="trl-undo" />
+      </div>
+      {/* Hızlı süzgeçler + sağda "Sütunlar (N) ▾" tek satır, sarmaz (FilterQuickRow). */}
+      {((!p.grouped && quick.length > 0) || p.columns) && (
+        <FilterQuickRow data-tour="traces-quick-chips" label={p.grouped ? '' : tl('fq.quick', lang)} end={p.columns}
+          items={p.grouped ? [] : quick.map((f, i) => {
+            const isQuick = i < TRACES_QUICK_FILTERS.length;
+            return {
+              key: `q:${filterKey(f)}`, label: `${isQuick ? '' : '⟲ '}${exprPlainText(f, lang)}`,
+              title: tl(isQuick ? 'fq.addTip' : 'fq.recentTip', lang), onSelect: () => addExpr(f),
+            };
+          })} />
+      )}
+    </div>
+  );
+}

@@ -46,7 +46,7 @@ const DELIBERATELY_OUT: Record<string, string> = {
   // Sayfanın arama kutusu artık sunucu-taraflı `OperationPicker` — trace
   // id'ye atlar, function_id'yi arar. Services'teki gibi picker; atom
   // değişikliği G3 hattında.
-  'pages/Traces.tsx': 'arama OperationPicker — Trace ID kutusu v0.10.1423te kalktı',
+  'pages/Traces.tsx': 'arama Operasyon yuvası (FilterSlotPicker, FAZ 3) — Trace ID kutusu v0.10.1423te kalktı',
 };
 
 describe('M8 — SearchField atomu', () => {
@@ -99,7 +99,11 @@ describe('M8 — dönüştürülen yüzeyler', () => {
     expect(read('pages/services/ServicesFilters.tsx')).toMatch(/<ServicePicker[\s\S]{0,300}?Filter services/);
     const traces = read('pages/Traces.tsx');
     expect(traces).not.toMatch(/trace-lookup/);
-    expect(traces).toMatch(/<OperationPicker[\s\S]{0,400}?placeholder=\{tl\('tracesP\.f\.op', lang\)\}/); // v0.10.2486 — yer tutucu katalogda ("…function_id / trace ID…")
+    // Filtre çubuğu FAZ 3 — arama, Traces'in Operasyon yuvasına taşındı
+    // (pages/traces/TracesFilterRow: FilterSlotPicker, sunucu taraflı
+    // operasyon araması + 32 haneli trace kimliğine atlama). Yine picker;
+    // atom değişikliği G3 hattında.
+    expect(read('pages/traces/TracesFilterRow.tsx')).toMatch(/<FilterSlotPicker[\s\S]{0,200}?placeholder=\{tl\('tracesP\.slot\.opSearch', lang\)\}/);
     expect(Object.keys(DELIBERATELY_OUT)).toHaveLength(2);
   });
 

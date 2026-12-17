@@ -27,7 +27,8 @@ describe('/traces satırı gerçek bir link', () => {
     const src = traces();
     const i = src.indexOf('renderRow={(t) =>');
     expect(i, 'renderRow kayboldu — kapı BAYAT, yeniden bul').toBeGreaterThan(-1);
-    const body = src.slice(i, i + 1600);
+    // FAZ 3: hücre süzgeç menüsü (cellFilter) gövdeyi uzattı; pencere 1600 → 2400.
+    const body = src.slice(i, i + 2400);
     expect(body).toContain("<Link to={href} state={{ from: loc.pathname + loc.search }} className={id === 'operation' ? 'row-link row-link--name' : 'row-link'}>");
     expect(body).not.toContain('onClick={() => openTrace');
     expect(body).not.toContain('onClick={(e) => { e.stopPropagation(); setExpanded');

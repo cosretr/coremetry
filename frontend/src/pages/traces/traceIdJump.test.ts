@@ -63,13 +63,18 @@ describe('kablolama (Traces.tsx)', () => {
     expect(src).not.toMatch(/draft\.traceId|filter\.traceId/);
     expect(src).not.toMatch(/\['traceId',/);
   });
+  // Filtre çubuğu FAZ 3 — apply en son TASLAĞI okur (karar 5 "B").
   it('apply operasyon kutusunun terimini atlayış için okur', () => {
-    expect(src).toContain('const tid = traceIdJump(draft.search);');
+    expect(src).toContain('const tid = traceIdJump(d.basic.search);');
     expect(src).toMatch(/if \(tid\) \{ navigate\(traceHref\(tid, \{ pageRange: range \}\)\); return; \}/);
   });
-  it('operasyon kutusu yazılanı search’e, seçileni op’a yazar ve id yer tutucusunu taşır', () => {
-    expect(src).toMatch(/<OperationPicker service=\{draft\.service\} value=\{draft\.op \|\| draft\.search\}\s*onChange=\{v => setDraft\(\{ \.\.\.draft, search: v, op: '' \}\)\}/);
-    expect(src).toContain("placeholder={tl('tracesP.f.op', lang)}"); // v0.10.2486 — katalogda (EN değeri aynen)
+  // FAZ 3 — operasyon kutusu "Operasyon" yuvasında (pages/traces/TracesFilterRow).
+  it('operasyon yuvası yazılanı search’e, seçileni op’a yazar; 32 hane anında trace’e gider', () => {
+    const row = readFileSync(resolve(__dirname, 'TracesFilterRow.tsx'), 'utf8');
+    expect(row).toContain("onPick={v => { onDraft(d => patchBasic(d, { op: v, search: '' })); setOpen(null); }}");
+    expect(row).toContain("onDraft(d => patchBasic(d, { search: q, op: '' }));");
+    expect(row).toMatch(/const tid = traceIdJump\(q\);\s*if \(tid\) \{ p\.onTraceJump\(tid\); return; \}/);
+    expect(row).toContain("placeholder={tl('tracesP.slot.opSearch', lang)}");
   });
   it('sarmalayıcı eski paramı iç sayfa monte olmadan, replace ile yönlendirir', () => {
     expect(src).toContain('const legacy = legacyTraceIdRedirect(search);');
