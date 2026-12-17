@@ -10,6 +10,7 @@
 // (＋ Save current view…), görünüm anahtarı Desenler (✨ Desenleri anlat —
 // v0.10.1499) / Şablonlar. Bir yetenek iki tık derine
 // düşerse ya da kaybolursa bu dosya düşer.
+import '@/test/radixJsdom'; // FAZ 4 — alan seçici (cmdk) scrollIntoView çağırır
 import '@/test/pageJsdom'; // statik sayfa import'undan ÖNCE (matchMedia modül kapsamında)
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
@@ -149,7 +150,8 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
     expect(btn('◆ With trace')).toBeTruthy();
     expect([...document.querySelectorAll('[role="dialog"] button')].some(b => b.textContent?.includes('My team: orders-team'))).toBe(true);
     await click(btn('+ Field filter'));
-    expect(document.querySelector('input[aria-label="Süzgeç alanı"]')).not.toBeNull();
+    // Filtre çubuğu FAZ 4 — alan seçici (FilterBar ailesi FilterFieldPicker).
+    expect(document.querySelector('[data-testid="fb-field"] input[aria-label="Search fields"]')).not.toBeNull();
   });
 
   it('Share ▾ (1 tık): Copy link + Discover in Elastic (gerçek dış bağlantı)', async () => {

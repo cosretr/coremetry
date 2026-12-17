@@ -7,7 +7,8 @@
 // anlat, CSV/NDJSON) ve çubuk 1280px'te üç satıra sarıyordu. Hepsi TEK
 // TIKLA ulaşılır kaldı (capabilityReach.test.tsx çiviliyor):
 //   • + Filter ▾  (dialog — içinde girdi var): Trace ID, ◆ With trace,
-//                 Takımım, + alan süzgeci (v0.10.1854: coremetry FilterChipEditor, yeni hap).
+//                 Takımım, + alan süzgeci (filtre çubuğu FAZ 4: alan seçici → değer
+//                 seçici, FilterBar ailesi; yeni çip TASLAĞA, Search ile uygulanır).
 //   • Share ▾     (menu): Copy link · ↗ Discover in Elastic (desen/takım
 //                 etkinken çizilmez — aynı dilim sözü tutmaz, bugünkü kural).
 //   • ⋯           (menu): Reset. (v0.10.1499: ✨ Desenleri anlat desen
@@ -18,15 +19,15 @@ import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { MenuItem } from '@/components/ui/Menu';
 import { Popover, PopoverHrefItem } from '@/components/ui/Popover';
-import { Popover as OverlayPopover, PopoverAnchor, PopoverContent } from '@/components/coremetry/overlay';
-import { FilterChipEditor } from '@/components/coremetry/FilterBar';
-import { chipToLogFilter, LOG_FILTER_OPS, type LogFilter } from '@/lib/logFilters';
-import { api } from '@/lib/api';
+import { FilterFieldPicker, FilterValuePicker, PartPopover, typeName, type ValueDraft } from '@/components/coremetry/FilterBar';
+import { chipWith, isNoValuePartOp, normalizeArity } from '@/lib/filterChipExpr';
+import type { LogFilter } from '@/lib/logFilters';
+import { logsChipSource, partToLogFilter } from './logsChips';
 import { copyToClipboard } from '@/lib/clipboard';
 import { absoluteShareHref } from '@/lib/shareUrl';
 import { logsShareHref, type LogsShareView } from '@/lib/logsShareView'; // v0.10.1899 (5.2)
 import { toast } from '@/lib/toast';
-import { useT } from '@/lib/i18n';
+import { t as tl, tf, useLang, useT } from '@/lib/i18n';
 
 // Share affordance — copies a link to the CURRENT filtered logs view
 // (filters live in the URL; recipients sign in to Coremetry). v0.8.102:
@@ -36,10 +37,7 @@ const LOG_SHARE_TITLE =
   'Copy a shareable link to this filtered logs view (filters are '
   + 'encoded in the URL; recipients sign in to Coremetry to open it)';
 
-// v0.10.1854 — yeni alan süzgeci coremetry FilterChipEditor'la (LogPillEditor silindi).
-const NEW_CHIP = { key: '', op: '=' as const, value: '' };
-const suggestValues = (since?: string) => (key: string, q: string, signal: AbortSignal) =>
-  api.logsFieldValues(key, q, 20, since, signal).then(r => r?.values ?? []);
+type AddState = { step: 'field' } | { step: 'value'; key: string; draft: ValueDraft };
 
 export interface LogsAddFilterMenuProps {
   traceIdDraft: string;
@@ -52,18 +50,36 @@ export interface LogsAddFilterMenuProps {
   /** Takım süzgeci zaten etkin mi (etkinse Takımım önerilmez). */
   teamActive: boolean;
   onApplyMyTeam: () => void;
+  /** Yeni alan hapı — çağıran taslağa ekler (Search ile uygulanır). */
   onAddPill: (f: LogFilter) => void;
   since?: string;
+  /** Alan seçici — /api/logs/fields durumu (ek istek yok). */
+  fields: string[];
+  types: Record<string, string>;
 }
 
 export function LogsAddFilterMenu(p: LogsAddFilterMenuProps) {
   const tr = useT();
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const lang = useLang();
   const [adding, setAdding] = useState(false);
+  const [add, setAdd] = useState<AddState>({ step: 'field' });
+  const source = logsChipSource(p.fields, p.types, p.since, tl('fb.value.hint', lang));
+  const closeAdd = () => { setAdding(false); setAdd({ step: 'field' }); };
+  // Değer adımında dışarı tık / Tab / Tamam uygular, Esc vazgeçer (PartPopover).
+  const commitAdd = (key: string, d: ValueDraft) => {
+    closeAdd();
+    const op = normalizeArity(d.op, d.values.length);
+    if (!isNoValuePartOp(op) && d.values.length === 0) return;
+    p.onAddPill(partToLogFilter(chipWith(key, op, d.values)));
+  };
   return (
-    <OverlayPopover open={adding} onOpenChange={setAdding}>
-    <PopoverAnchor asChild>
+    <PartPopover anchorOnly open={adding} onOpen={() => setAdding(true)}
+      onClose={how => { if (how === 'commit' && add.step === 'value') commitAdd(add.key, add.draft); else closeAdd(); }}
+      ariaLabel={add.step === 'value' ? tf('fb.value.dialog', lang, { k: add.key }) : tl('fb.field.dialog', lang)}
+      className={add.step === 'value' ? 'w-[22rem]' : 'w-[26rem]'}
+      trigger={
     <span className="ld-addf">
       <Button ref={anchorRef} variant="secondary" aria-haspopup="dialog" aria-expanded={open}
         title={tr('logs.dv.addFilterTitle')}
@@ -101,18 +117,23 @@ export function LogsAddFilterMenu(p: LogsAddFilterMenuProps) {
             </Button>
           )}
         </div>
-        <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setAdding(true); }}>
+        <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setAdd({ step: 'field' }); setAdding(true); }}>
           {tr('logs.dv.fieldFilter')}
         </Button>
       </Popover>
     </span>
-    </PopoverAnchor>
-    <PopoverContent align="start" className="w-auto p-3">
-      <FilterChipEditor chip={NEW_CHIP} ops={LOG_FILTER_OPS} suggestValues={suggestValues(p.since)}
-        onApply={c => { setAdding(false); if (c.key.trim()) p.onAddPill(chipToLogFilter(c)); }}
-        onCancel={() => setAdding(false)} />
-    </PopoverContent>
-    </OverlayPopover>
+      }>
+      {add.step === 'field' ? (
+        <FilterFieldPicker fields={source.fields} typeOf={source.typeOf}
+          onPick={key => setAdd({ step: 'value', key, draft: { op: '=', values: [] } })} />
+      ) : (
+        <FilterValuePicker field={add.key} draft={add.draft} opGroups={source.opsFor(add.key, add.draft.op)}
+          typeLabel={typeName(source.typeOf(add.key), lang)} hint={source.applyHint}
+          suggest={(q, s) => source.suggest!(add.key, q, s)}
+          onChange={d2 => setAdd({ step: 'value', key: add.key, draft: d2 })}
+          onDone={d2 => commitAdd(add.key, d2)} />
+      )}
+    </PartPopover>
   );
 }
 

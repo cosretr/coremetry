@@ -188,7 +188,8 @@ describe('v0.10.1498 / v0.10.1821 / FAZ 4 — Logs sorgu çubuğu (ListPage yuva
   });
 
   it('Search md + ipucu; ↻ aynı yuvada, ikisi de tek birincil (varyant/boy yazılmaz)', () => {
-    expect(primary).toMatch(/<span className="search-go">\s*\{refreshMode \? \(\s*<Button aria-label="Yenile"/);
+    // FAZ 4 — bekleyen çip taslağında düğmenin solunda "uygulanmadı" işareti (düğme değil).
+    expect(primary).toMatch(/<span className="search-go">\s*\{p\.pending && \([\s\S]*?\)\}\s*\{refreshMode \? \(\s*<Button aria-label="Yenile"/);
     expect(primary).toMatch(/: \(\s*<Button onClick=\{p\.onApply\}>Search<\/Button>\s*\)\}\s*<kbd className="kbd"/);
     expect((primary.match(/<Button\b/g) ?? []).length).toBe(2);
     expect(primary).not.toMatch(/<Button[^>]*\b(variant|size)=/);

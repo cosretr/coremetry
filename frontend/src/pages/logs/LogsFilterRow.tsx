@@ -11,18 +11,24 @@
 // önerisi sunucu `_terms_enum`, gecikmeli + iptalli). Sabit hap servis / sorgu
 // değişince, "Tümünü temizle"de ve ⋯ Sıfırla'da KALIR; URL'de ayrı `pins`.
 // Satır shadcn'e geçti: ui/ importu ve satır içi stil yok.
-import { useCallback, useState } from 'react';
+//
+// Filtre çubuğu FAZ 4 — alan hapları FilterBar ailesinin üç parçalı çipinde
+// (FilterChipParts: alan | işleç | değer, düz dil işleç, odaktaki çipte
+// Backspace / Delete, × sonrası "Geri al"). Çip düzenlemeleri TASLAKTA bekler
+// (Search / ⌘Enter ile uygulanır, uygulanmayan çip "uygulanmadı" işaretli);
+// taslak Logs.tsx'te (`onPills` güncelleyici alır). Trace kilidi, desen, takım,
+// with-trace ve kapsam çipleri bugünkü gibi anında uygular.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/coremetry/overlay';
-import { FilterChipRow } from '@/components/coremetry/FilterBar';
+import { FilterChipParts, FilterUndo, useApplyShortcut, useFilterUndo } from '@/components/coremetry/FilterBar';
 import { CopyButton } from '@/components/CopyButton';
 import { TeamPicker } from '@/components/TeamPicker';
-import { api } from '@/lib/api';
-import { chipToLogFilter, logFilterToChip, LOG_FILTER_OPS, type LogFilter } from '@/lib/logFilters';
-import type { FilterChip } from '@/lib/filterChips';
+import { compileSearch, keepPinned, type LogFilter } from '@/lib/logFilters';
 import type { LogsUrlFilter } from '@/lib/logsUrl';
 import { isSameTeam } from '@/lib/logsTeam';
-import { useT } from '@/lib/i18n';
+import { t as tl, useLang, useT } from '@/lib/i18n';
+import { logFilterToPart, logsChipSource, partToLogFilter } from './logsChips';
 
 export interface LogsFilterRowProps {
   filter: LogsUrlFilter;
@@ -38,12 +44,17 @@ export interface LogsFilterRowProps {
   onToggleTeamPicker: () => void;
   onSetTeam: (team: string) => void;
   onClearTeam: () => void;
-  /** Alan hapları (sabitler dahil). */
+  /** Alan hapları — TASLAK (sabitler dahil). */
   filters: LogFilter[];
-  /** Hap satırının her eylemi: yeni TAM liste (sıra korunur). */
-  onPills: (next: LogFilter[]) => void;
-  /** Tümünü temizle — sabit haplar kalır (çağıran karar verir). */
-  onClearPills: () => void;
+  /** Taslaktaki her hap için "uygulanmadı" işareti. */
+  pending: boolean[];
+  /** Hap satırının her eylemi taslağa: güncelleyici (sıra korunur). */
+  onPills: (update: (cur: LogFilter[]) => LogFilter[]) => void;
+  /** Search ile aynı yol (⌘Enter / Ctrl+Enter). */
+  onApply: () => void;
+  /** Alan seçici (Alanı değiştir…) ve tür başlığı — /api/logs/fields durumu. */
+  fields: string[];
+  types: Record<string, string>;
   since?: string;
   /** Backend'e giden `search=` cümlesi (pill'ler + serbest metin). */
   compiledSearch: string;
@@ -56,26 +67,52 @@ export interface LogsFilterRowProps {
 
 const CHIP = 'trace-lock';
 
+const clause = (f: LogFilter) => compileSearch([{ ...f, disabled: false }], '');
+
 export function LogsFilterRow(p: LogsFilterRowProps) {
   'use memo'; // React Compiler pilotu (annotation modu, vite.config.ts)
   const tr = useT();
+  const lang = useLang();
   const { filter, filters, compiledSearch, since } = p;
   const [kqlOpen, setKqlOpen] = useState(false);
+  const undo = useFilterUndo();
+  const onKeyDown = useApplyShortcut(p.onApply);
+  const groupRef = useRef<HTMLDivElement>(null);
+  const focusAfterRemove = useRef<number | null>(null);
   // Değer önerisi: mevcut `_terms_enum` ucu (pencereyle sınırlı, sunucuda 30 sn
-  // önbellek) — düzenleyici 180 ms gecikme + iptal sinyaliyle çağırır.
-  const suggestValues = useCallback((key: string, q: string, signal: AbortSignal) =>
-    api.logsFieldValues(key, q, 20, since, signal).then(r => r?.values ?? []), [since]);
+  // önbellek) — seçici gecikme + iptal sinyaliyle çağırır.
+  const source = useMemo(() => logsChipSource(p.fields, p.types, since, tl('fb.value.hint', lang)), [p.fields, p.types, since, lang]);
+  useEffect(() => {
+    const i = focusAfterRemove.current;
+    if (i === null) return;
+    focusAfterRemove.current = null;
+    groupRef.current?.querySelector<HTMLElement>(`[data-chip-index="${i}"] [data-part="x"]`)?.focus();
+  }, [filters.length]);
   const suggestTeam = !filter.team && !!p.myTeamName && !p.teamGate;
   const unpinned = filters.filter(f => !f.pinned).length;
   const any = !!p.scope || !!filter.traceId || !!filter.pattern || !!filter.team || filter.hasTrace
     || filters.length > 0 || suggestTeam || !!p.traceHint || !!compiledSearch;
-  if (!any) return null;
-  const chips: FilterChip[] = filters.map(logFilterToChip);
+  const removeAt = (i: number) => {
+    const gone = filters[i];
+    if (!gone) return;
+    p.onPills(cur => cur.filter((_, j) => j !== i));
+    focusAfterRemove.current = i;
+    undo.show({
+      message: tl('fb.undo.removed', lang), text: clause(gone),
+      undo: () => p.onPills(cur => [...cur.slice(0, i), gone, ...cur.slice(i)]),
+    });
+  };
+  const copy = (f: LogFilter) => {
+    const text = clause(f);
+    void navigator.clipboard?.writeText(text).catch(() => undefined);
+    undo.show({ message: tl('fb.undo.copied', lang), text });
+  };
+  // Tümünü temizle — sabit haplar kalır (taslağa).
+  const clearAll = () => p.onPills(cur => keepPinned(cur));
   return (
-    <FilterChipRow className="ld-frow" ariaLabel="Etkin süzgeçler"
-      chips={chips} ops={LOG_FILTER_OPS} suggestValues={suggestValues}
-      onChange={next => p.onPills(next.map(chipToLogFilter))}
-      leading={(
+    <>
+    {any && (
+    <div ref={groupRef} role="group" aria-label="Etkin süzgeçler" className="ld-frow" onKeyDown={onKeyDown}>
         <>
           {p.scope && (
             <span className={CHIP} data-testid="logs-scope-chip"
@@ -141,11 +178,18 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
             </span>
           )}
         </>
-      )}
-      trailing={(
+      {filters.map((f, i) => {
+        const part = logFilterToPart(f);
+        return (
+          <FilterChipParts key={`${i}:${f.key}`} index={i} chip={part.chip} source={source} pending={p.pending[i]} canPin
+            raw={part.raw ? { ...part.raw, reason: tr('logs.chip.rawReason') } : undefined}
+            onChange={c => p.onPills(cur => cur.map((x, j) => (j === i ? partToLogFilter(c, x) : x)))}
+            onRemove={() => removeAt(i)} onCopy={() => copy(f)} />
+        );
+      })}
         <>
           {unpinned > 0 && (
-            <Button variant="ghost" size="xs" onClick={p.onClearPills}
+            <Button variant="ghost" size="xs" onClick={clearAll}
               title="Sabit olmayan alan süzgeçlerini kaldır (sabit haplar ve serbest metin kalır)">
               Tümünü temizle
             </Button>
@@ -178,6 +222,9 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
             </Popover>
           )}
         </>
-      )} />
+    </div>
+    )}
+    <FilterUndo entry={undo.entry} onDismiss={undo.dismiss} />
+    </>
   );
 }

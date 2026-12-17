@@ -1,10 +1,7 @@
 export { FilterBar } from './FilterBar';
 export type { FilterBarProps, FilterChip, FilterOp } from './FilterBar';
-// v0.10.1854 (Log Search Faz 2 dilim 2.3) — hap satırı + çip düzenleyici.
-export { FilterChipRow, chipParts, isNegatedOp } from './FilterChipRow';
-export type { FilterChipRowProps } from './FilterChipRow';
-export { FilterChipEditor, FILTER_OP_LABELS } from './FilterChipEditor';
-export type { FilterChipEditorProps } from './FilterChipEditor';
+// v0.10.1854 FilterChipRow + FilterChipEditor (Logs hap satırı) filtre çubuğu FAZ 4'te
+// silindi: Logs da aşağıdaki üç parçalı çipe geçti, başka kullanan yoktu.
 // Filtre çubuğu FAZ 3 (Traces) — üç parçalı çip, alan / değer seçicileri,
 // sabit yuvalar, Ara (B modeli) ve Geri al. FilterBarProps değişmedi.
 export { FilterChipParts } from './FilterChipParts';

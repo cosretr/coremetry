@@ -55,7 +55,9 @@ describe('sabit haplar — URL', () => {
   it('sayfa: içe aktarma importPills + mevcut sabitler; Tümünü temizle / sıfırla keepPinned', () => {
     const src = readFileSync(resolve(__dirname, '../pages/Logs.tsx'), 'utf8');
     expect(src).toContain('importPills(filtersRaw, pinsRaw, filters)');
-    expect(src).toContain('onClearPills={() => applyPills(keepPinned(filters))}');
+    // Filtre çubuğu FAZ 4 — Tümünü temizle çip satırında, taslağa (LogsFilterRow clearAll).
+    const row = readFileSync(resolve(__dirname, '../pages/logs/LogsFilterRow.tsx'), 'utf8');
+    expect(row).toContain('const clearAll = () => p.onPills(cur => keepPinned(cur));');
     expect(src).toContain('const kept = keepPinned(filters);');
   });
 });

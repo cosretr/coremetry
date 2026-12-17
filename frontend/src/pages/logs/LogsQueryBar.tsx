@@ -36,6 +36,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-sel
 import type { LogsUrlFilter } from '@/lib/logsUrl';
 import type { LogQueryError, LogsQueryLang } from '@/lib/types';
 import { fmtClock } from '@/lib/utils';
+import { t as tl, useLang } from '@/lib/i18n';
 
 export interface LogsQueryBarProps {
   draft: LogsUrlFilter;
@@ -54,8 +55,10 @@ export interface LogsQueryBarProps {
   onApply: () => void;
   /** Pencereyi şimdiye taşı + yeniden sorgula (↻). */
   onRefresh: () => void;
-  /** Taslak uygulanan süzgeçten farklı mı (isDraftDirty). */
+  /** Taslak uygulanan süzgeçten farklı mı (isDraftDirty + çip taslağı). */
   dirty: boolean;
+  /** Filtre çubuğu FAZ 4 — çip taslağı uygulanmadı: Search'ün solunda işaret. */
+  pending?: boolean;
   /** Pencere sonu (ns) — ↻ etiketi; yoksa yalnız ↻. */
   to?: number;
   live: boolean;
@@ -86,6 +89,7 @@ export interface LogsQueryBarProps {
 
 export function LogsQueryBar(p: LogsQueryBarProps) {
   'use memo'; // React Compiler pilotu (annotation modu, vite.config.ts)
+  const lang = useLang();
   const { draft } = p;
   const refreshMode = !p.dirty && !p.live;
   return (
@@ -152,6 +156,9 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
            fetch zamanı değil (cevap 15 sn sunucu önbelleğinden gelebilir —
            v0.10.440 B3). Sağ küme ≤640px'te panele inmez (ListPage). */
         <span className="search-go">
+          {p.pending && (
+            <span role="status" className="text-xs whitespace-nowrap text-(--warn)" title={tl('fb.pendingTip', lang)}>{tl('fb.pending', lang)}</span>
+          )}
           {refreshMode ? (
             <Button aria-label="Yenile" onClick={p.onRefresh}
               title={p.to ? `Veri penceresi ${fmtClock(p.to / 1e6)} anında bitiyor — ↻ pencereyi şimdiye taşır ve yeniden sorgular` : 'Yeniden sorgula'}>

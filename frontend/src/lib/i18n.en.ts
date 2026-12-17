@@ -2477,6 +2477,7 @@ export const EN: Record<string, string> = {
   'logs.dv.addFilterTitle':   'Trace ID, with-trace, my team and field filters',
   'logs.dv.traceId':          'Trace ID (Enter applies)',
   'logs.dv.fieldFilter':      '+ Field filter…',
+  'logs.chip.rawReason':      'a negated range (NOT ≥ / ≤) cannot be edited as a chip; it is applied as is',
   'logs.dv.share':            'Share',
   'logs.dv.copyLink':         'Copy link',
   'logs.dv.linkCopied':       'Link copied — the time window is pinned to absolute times',

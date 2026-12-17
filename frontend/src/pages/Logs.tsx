@@ -77,6 +77,7 @@ import { LogsKeyHints } from './logs/LogsKeyHints';
 import { logRowKeyAction } from './logs/logsKeys';
 import { LogsAddFilterMenu, LogsShareMenu, LogsMoreMenu } from './logs/LogsActionsMenus';
 import { isDraftDirty, bareTraceIdOf } from './logs/logsQuery';
+import { pendingPills, samePills } from './logs/logsChips';
 import { LogsTableToolbar } from './logs/LogsTableToolbar';
 import { useAutoLoadMore } from './logs/useAutoLoadMore'; // v0.10.2238
 import { useLogsExplain, LogsExplainButton, LogsExplainResult } from './logs/LogsExplain'; // Log Search 6.3
@@ -358,6 +359,10 @@ function LogsInner() {
   // and SavedViewsBar reproduce them.
   // v0.10.1854 (dilim 2.3) — sabit haplar `pins`ten (pinned:true), ardından `filters`.
   const [filters, setFilters] = useState<LogFilter[]>(() => importPills(initialUrl.filtersRaw, initialUrl.pinsRaw, [])); // v0.10.1076 — ilk render URL'den
+  // Filtre çubuğu FAZ 4 — çip düzenlemelerinin TASLAĞI (null = uygulanan küme). Search /
+  // ⌘Enter uygular; `filters` (uygulanan) her tüketicinin (liste, histogram, alan, canlı,
+  // Kibana) tek kaynağı olarak kalır. Alan paneli değeri, satır + / − ve f / e anında uygular.
+  const [pillDraft, setPillDraft] = useState<LogFilter[] | null>(null);
   // Dynamic table columns (Discover revamp step 3). localStorage is
   // the operator's standing preference; the ?cols= URL param (only
   // written when non-default) wins on deep links so a shared view
@@ -579,6 +584,7 @@ function LogsInner() {
     // paylaşılan link gördüğünü taşısın.
     const pills = importPills(filtersRaw, pinsRaw, filters);
     setFilters(pills);
+    setPillDraft(null);
     if (!pinsRaw && keepPinned(pills).length > 0) {
       const enc = encodePillParams(pills);
       lastUrlSigRef.current = urlSig(next, enc.filtersRaw, colsRaw, enc.pinsRaw);
@@ -1004,13 +1010,16 @@ function LogsInner() {
     if (openPastedTrace()) return; // v0.10.1890
     // v0.10.1820 — uygulanan arama yerel geçmişe (son 20, tekil).
     if (draft.search.trim()) setQueryHistory(recordLogsQuery(userId, draft.search));
-    resetPaging(); setFilter(draft); writeUrl(draft, filters);
+    // FAZ 4 — çip taslağı da aynı tıkta uygulanır (tek URL yazımı, istek sayısı aynı).
+    const pills = pillDraft ?? filters;
+    if (pillDraft) { setFilters(pills); setPillDraft(null); }
+    resetPaging(); setFilter(draft); writeUrl(draft, pills);
     if (range.preset === 'custom') void staticQ.refetch(); else setNowTick(t => t + 1);
   };
   const reset = () => {
     const empty = { service: '', cluster: '', search: '', severity: 0, traceId: '', spanId: '', hasTrace: false, pattern: '', team: '' };
     const kept = keepPinned(filters); // v0.10.1854 — sabit haplar sıfırlamada kalır
-    setDraft(empty); setFilter(empty); setFilters(kept); resetPaging();
+    setDraft(empty); setFilter(empty); setFilters(kept); setPillDraft(null); resetPaging();
     writeUrl(empty, kept);
   };
   // v0.10.440 (B3) — sayfa-yerel ↻: göreli preset'in penceresi SON range
@@ -1021,7 +1030,9 @@ function LogsInner() {
   const refresh = () => {
     resetPaging(); if (range.preset === 'custom') void staticQ.refetch(); else setNowTick(t => t + 1);
   };
-  const draftDirty = isDraftDirty(draft, filter);
+  const draftPills = pillDraft ?? filters;
+  const pillsDirty = pillDraft !== null && !samePills(pillDraft, filters);
+  const draftDirty = isDraftDirty(draft, filter) || pillsDirty;
   // v0.10.1498 — KQL kutusunda çıplak bir trace id → "trace olarak süz"
   // önerisi (Trace ID kutusu artık + Filter ▾ içinde). Tık kutuyu boşaltır,
   // id'yi trace kilidine yazar ve uygular (Search ile aynı yol).
@@ -1054,17 +1065,25 @@ function LogsInner() {
     resetPaging();
     writeUrl(filter, next);
   };
-  // v0.10.1854 (dilim 2.3) — ters / kapat / sabitle / sil / düzenle hap
-  // satırında (coremetry FilterChipRow); her eylem tam listeyi applyPills'e verir.
+  // Filtre çubuğu FAZ 4 — ANINDA uygulayan yollar (alan paneli, satır + / −, f / e,
+  // + Filter ▾ Takımım …) uygulanan kümeye yazar; bekleyen bir çip taslağı varsa aynı
+  // değişiklik taslağa da işlenir (taslak kaybolmaz, uygulanmadı işareti sürer).
+  const applyPillsNow = (fn: (cur: LogFilter[]) => LogFilter[]) => {
+    applyPills(fn(filters));
+    if (pillDraft) setPillDraft(fn(pillDraft));
+  };
+  // Hap satırındaki çip düzenlemeleri (ters / kapat / sabitle / sil / düzenle /
+  // Tümünü temizle) ve + Filter ▾ → alan süzgeci TASLAĞA.
+  const editPills = (fn: (cur: LogFilter[]) => LogFilter[]) => setPillDraft(d => fn(d ?? filters));
 
   // Expanded-row KvRow click-to-filter handlers (v0.5.229 →
   // Discover pills). Operator clicks ⊕ on any attribute → adds a
   // pill; ⊖ → adds a negated pill. Toggle semantics (same polarity
   // removes, opposite flips) live in lib/logFilters.ts.
-  const addFromRow      = (key: string, value: string) => applyPills(toggleFilter(filters, key, value, false));
+  const addFromRow      = (key: string, value: string) => applyPillsNow(fs => toggleFilter(fs, key, value, false));
   // v0.9.1217 — varlık pill'i (alan paneli ∃ düğmeleri).
-  const existsFromPanel = (key: string, negated: boolean) => applyPills(toggleExistsFilter(filters, key, negated));
-  const excludeFromRow  = (key: string, value: string) => applyPills(toggleFilter(filters, key, value, true));
+  const existsFromPanel = (key: string, negated: boolean) => applyPillsNow(fs => toggleExistsFilter(fs, key, negated));
+  const excludeFromRow  = (key: string, value: string) => applyPillsNow(fs => toggleFilter(fs, key, value, true));
   // v0.8.406 — trace-only toggle. Auto-applies (facet-chip semantics,
   // not draft/Search): state + paging + URL in one step so Copy link
   // reproduces the view.
@@ -1329,7 +1348,10 @@ function LogsInner() {
     const a = logRowKeyAction(key, tableNav.selectedItem, filters);
     if (a.kind === 'none') return;
     e.preventDefault();
-    if (a.kind === 'pills') applyPills(a.next);
+    if (a.kind === 'pills') {
+      const row = tableNav.selectedItem;
+      applyPillsNow(fs => { const r = logRowKeyAction(key, row, fs); return r.kind === 'pills' ? r.next : fs; });
+    }
     // v0.10.1889 (3.6) — t: trace sayfası yerine birleşik görünüm (trace + loglar).
     else openTraceView(a.traceId, tableNav.selectedItem?.timestamp);
   };
@@ -1337,7 +1359,7 @@ function LogsInner() {
     { keys: 'f', label: 'Seçili satırın servisine süz', group: 'Logs', handler: e => runRowKey('f', e) },
     { keys: 'e', label: 'Seçili satırın servisini hariç tut', group: 'Logs', handler: e => runRowKey('e', e) },
     { keys: 't', label: "Seçili satırın trace + loglarını aç", group: 'Logs', handler: e => runRowKey('t', e) },
-  ], [tableNav.selectedItem, filters]);
+  ], [tableNav.selectedItem, filters, pillDraft]);
   // "Filtreleri temizle" (yerel daraltma) kendini kaldırınca odak kutuya döner.
   const narrowRef = useRef<HTMLInputElement>(null);
 
@@ -1568,7 +1590,7 @@ function LogsInner() {
           forcedLucene={lang === 'lucene'} onToggleLang={toggleLang}
           queryError={staticQ.isError ? queryErr : null} sentQuery={compiledSearch}
           lint={queryLint} onLint={setQueryLint}
-          onApply={apply} onRefresh={refresh} dirty={draftDirty} to={to}
+          onApply={apply} onRefresh={refresh} dirty={draftDirty} to={to} pending={pillsDirty}
           live={live} onToggleLive={toggleLive} liveGap={liveGap}
           addFilter={(
             <LogsAddFilterMenu
@@ -1577,8 +1599,8 @@ function LogsInner() {
               hasTrace={filter.hasTrace} onToggleHasTrace={toggleHasTrace}
               myTeamName={scopeGate ? '' : myTeamName} teamActive={!!filter.team}
               onApplyMyTeam={() => setTeam(myTeamName)}
-              onAddPill={f => applyPills([...filters, f])}
-              since={autocompleteSince} />
+              onAddPill={f => editPills(cur => [...cur, f])}
+              since={autocompleteSince} fields={fields} types={fieldTypes} />
           )}
           saved={<SavedViewsBar page="logs" variant="compact" />}
           menus={(
@@ -1604,8 +1626,8 @@ function LogsInner() {
           onToggleTeamPicker={() => { setTeamDraft(filter.team); setTeamPickerOpen(o => !o); }}
           onSetTeam={t => { setTeam(t); setTeamPickerOpen(false); }}
           onClearTeam={clearTeam}
-          filters={filters} onPills={applyPills}
-          onClearPills={() => applyPills(keepPinned(filters))}
+          filters={draftPills} pending={pendingPills(draftPills, filters)} onPills={editPills} onApply={apply}
+          fields={fields} types={fieldTypes}
           since={autocompleteSince}
           compiledSearch={compiledSearch}
           traceHint={traceHint} onUseTraceHint={applyTraceHint} />

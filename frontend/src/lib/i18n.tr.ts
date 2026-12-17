@@ -10,6 +10,7 @@ export const TR: Record<string, string> = {
   'logs.dv.addFilterTitle':   'Trace ID, trace\'li satırlar, takımım ve alan süzgeçleri',
   'logs.dv.traceId':          'Trace ID (Enter uygular)',
   'logs.dv.fieldFilter':      '+ Alan süzgeci…',
+  'logs.chip.rawReason':      'ters aralık (NOT ≥ / ≤) çipte düzenlenemez; sorguda aynen uygulanır',
   'logs.dv.share':            'Paylaş',
   'logs.dv.copyLink':         'Bağlantıyı kopyala',
   'logs.dv.linkCopied':       'Bağlantı kopyalandı — zaman penceresi mutlak zamana sabitlendi',

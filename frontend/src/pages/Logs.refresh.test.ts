@@ -23,7 +23,8 @@ describe('Logs ↻ refresh (B3)', () => {
     expect(block).toContain('staticQ.refetch()');
     expect(block).toContain('setNowTick(t => t + 1)');
     expect(src).toContain('onRefresh={refresh} dirty={draftDirty} to={to}');
-    expect(src).toContain('const draftDirty = isDraftDirty(draft, filter);');
+    // Filtre çubuğu FAZ 4 — bekleyen çip taslağı da düğmeyi "Search" yapar.
+    expect(src).toContain('const draftDirty = isDraftDirty(draft, filter) || pillsDirty;');
     const bar = readFileSync(resolve(__dirname, 'logs/LogsQueryBar.tsx'), 'utf8');
     expect(bar).toContain('const refreshMode = !p.dirty && !p.live;');
     const j = bar.indexOf('aria-label="Yenile"');
@@ -36,7 +37,7 @@ describe('Logs ↻ refresh (B3)', () => {
   it('Search always re-queries (v0.10.447): apply ticks on presets, refetches on custom', () => {
     const i = src.indexOf('const apply = () => {');
     expect(i).toBeGreaterThan(0);
-    const block = src.slice(i, i + 400);
+    const block = src.slice(i, src.indexOf('\n  };', i));
     expect(block).toContain('setNowTick(t => t + 1)');
     expect(block).toContain("range.preset === 'custom'");
     expect(block).toContain('staticQ.refetch()');
