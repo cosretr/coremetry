@@ -45,7 +45,7 @@ describe('/traces teşhis linki', () => {
     const close = src.indexOf('\n  );\n', i);
     expect(close, 'resultInfo düğümünün kapanışı bulunamadı').toBeGreaterThan(i);
     const extras = src.slice(i, close);
-    expect(src).toContain('resultInfo={resultInfo}');
+    expect(src).toContain(': resultInfo}'); // inceltme notu varsa önüne eklenir
     expect(extras).toContain('{explainHref && (');
     // v0.10.2314 — link metinleri katalogda (trc.explain / trc.explainLink); TR değerleri aynen.
     expect(extras).toContain(">{tl('trc.explain', lang)}</a>");

@@ -137,6 +137,7 @@ describe('/traces liste şablonu pini (FAZ 4)', () => {
         "getTraceRootDef("<obj>")",
         "savedViews("traces")",
         "spanMetricBatch({"from":"<t>","to":"<t>","step":60,"filters":"[{\\"k\\":\\"kind\\",\\"op\\":\\"IN\\",\\"v\\":[\\"server\\",\\"consumer\\"]}]","dsl":"service.name = \\"svc-a\\"","linePoints":160,"aggs":[{"name":"count","agg":"count"},{"name":"errors","agg":"errors"},{"name":"rt","agg":"avg","field":"duration_ms"}]}, "<obj>")",
+        "traceThinningCoverage()",
         "traces({"limit":50,"offset":0,"from":"<t>","to":"<t>","sort":"time","order":"desc","service":"svc-a","minMs":"100","count":"skip"}, "<obj>")",
         "tracesCount({"limit":50,"offset":0,"from":"<t>","to":"<t>","service":"svc-a","minMs":"100"}, "<obj>")",
         "tracesExtras({"traceIds":"00000000000000000000000000000001,00000000000000000000000000000002","extraAttrs":"http.method,http.route,deployment.environment","from":"<t>","to":"<t>","service":"svc-a"})",

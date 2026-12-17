@@ -262,6 +262,34 @@ type DeployImpact struct {
 	ErrorRateDeltaPct float64 `json:"errorRateDeltaPct"` // absolute pct points (after - before) * 100
 }
 
+const deployImpactRawSQL = `
+		SELECT
+		  countIf(time < ?)                                        AS bef_count,
+		  countIf(time >= ?)                                       AS aft_count,
+		  countIf(time < ?  AND status_code = 'error')             AS bef_err,
+		  countIf(time >= ? AND status_code = 'error')             AS aft_err,
+		  quantileIf(0.99)(duration, time < ?)  / 1e6              AS bef_p99,
+		  quantileIf(0.99)(duration, time >= ?) / 1e6              AS aft_p99,
+		  avgIf(duration,            time < ?)  / 1e6              AS bef_avg,
+		  avgIf(duration,            time >= ?) / 1e6              AS aft_avg
+		FROM spans
+		WHERE service_name = ? AND time >= ? AND time <= ?`
+
+// deployImpactSummarySQL — aynı sütunlar service_summary_5m'den (5 dk gren;
+// deploy anını içeren kova "sonra"ya sayılır).
+const deployImpactSummarySQL = `
+		SELECT
+		  countMergeIf(span_count_state, time_bucket < ?)          AS bef_count,
+		  countMergeIf(span_count_state, time_bucket >= ?)         AS aft_count,
+		  countIfMergeIf(error_count_state, time_bucket < ?)       AS bef_err,
+		  countIfMergeIf(error_count_state, time_bucket >= ?)      AS aft_err,
+		  toFloat64(quantilesTDigestMergeIf(0.5, 0.95, 0.99)(duration_q_state, time_bucket < ?)[3])  / 1e6 AS bef_p99,
+		  toFloat64(quantilesTDigestMergeIf(0.5, 0.95, 0.99)(duration_q_state, time_bucket >= ?)[3]) / 1e6 AS aft_p99,
+		  sumMergeIf(duration_sum_state, time_bucket < ?)  / bef_count / 1e6 AS bef_avg,
+		  sumMergeIf(duration_sum_state, time_bucket >= ?) / aft_count / 1e6 AS aft_avg
+		FROM service_summary_5m
+		WHERE service_name = ? AND time_bucket >= ? AND time_bucket < ?`
+
 // ComputeDeployImpact runs the side-by-side window comparison
 // for one (service, deployTime). Single CH pass via quantileIf /
 // countIf gates so before + after come back together without
@@ -280,25 +308,16 @@ func (s *Store) ComputeDeployImpact(
 	deployT := time.Unix(0, deployTimeNs)
 	beforeStart := deployT.Add(-time.Duration(windowSec) * time.Second)
 	afterEnd := deployT.Add(time.Duration(windowSec) * time.Second)
-	row := s.telemetryReadConn().QueryRow(ctx, `
-		SELECT
-		  countIf(time < ?)                                        AS bef_count,
-		  countIf(time >= ?)                                       AS aft_count,
-		  countIf(time < ?  AND status_code = 'error')             AS bef_err,
-		  countIf(time >= ? AND status_code = 'error')             AS aft_err,
-		  quantileIf(0.99)(duration, time < ?)  / 1e6              AS bef_p99,
-		  quantileIf(0.99)(duration, time >= ?) / 1e6              AS aft_p99,
-		  avgIf(duration,            time < ?)  / 1e6              AS bef_avg,
-		  avgIf(duration,            time >= ?) / 1e6              AS aft_avg
-		FROM spans
-		WHERE service_name = ? AND time >= ? AND time <= ?
+	// İnceltilmiş günde ham span'lerin çoğu yok ama hatalıların hepsi duruyor:
+	// hata oranı olduğundan yüksek çıkardı. O aralık silinmeyen özetten okunur.
+	src, args := deployImpactRawSQL, []any{deployT, deployT, deployT, deployT, deployT, deployT, deployT, deployT, service, beforeStart, afterEnd}
+	if full, _, terr := s.TraceFullSince(ctx); terr == nil && beforeStart.Before(full) {
+		cut := deployT.Truncate(5 * time.Minute)
+		src, args = deployImpactSummarySQL, []any{cut, cut, cut, cut, cut, cut, cut, cut, service, beforeStart.Truncate(5 * time.Minute), afterEnd}
+	}
+	row := s.telemetryReadConn().QueryRow(ctx, src+`
 		SETTINGS max_execution_time = 15,
-		         `+s.shardSkipSetting(),
-		deployT, deployT,
-		deployT, deployT,
-		deployT, deployT,
-		deployT, deployT,
-		service, beforeStart, afterEnd)
+		         `+s.shardSkipSetting(), args...)
 	var befCount, aftCount, befErr, aftErr uint64
 	var befP99, aftP99, befAvg, aftAvg float64
 	if err := row.Scan(&befCount, &aftCount, &befErr, &aftErr,

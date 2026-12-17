@@ -2594,6 +2594,8 @@ func canonicalTables(sd, ld, md int) []string {
 			version           UInt64 DEFAULT toUnixTimestamp64Nano(now64(9))
 		) ENGINE = ReplacingMergeTree(version)
 		ORDER BY instance_uid`,
+		thinKeepDDL, // trace inceltme: tutulacak trace listesi (trace_thinning_apply.go)
+
 		// Yalnız değişiklik olayları (heartbeat yazılmaz). Append-only arşiv:
 		// aylık partition + TTL (karar 7, OpampEventRetentionDays).
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS opamp_agent_events (

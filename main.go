@@ -930,6 +930,7 @@ func main() {
 		go store.StartAIChatSweeper(ctx, time.Hour, lockImpl)      // v0.10.561 — saved_views(page='ai-chat') süpürücüsü
 		go store.StartSkipMatWorker(ctx, 30*time.Second, lockImpl) // v0.10.2424 — arka plan MATERIALIZE INDEX|PROJECTION
 		go store.StartTraceThinningShadow(ctx, lockImpl)           // v0.10.2440 — trace inceltme gölge tahmini (silme yok)
+		go store.StartTraceThinning(ctx, lockImpl)                 // mode=on — ilk günden sonra trace'lerin %N'i + önemliler kalır
 		go cosrelearn.StartCaseBuilder(ctx, store, lockImpl)       // CoSRE öğrenme Faz 3 — vaka taslakları
 	}
 

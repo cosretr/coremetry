@@ -17,6 +17,9 @@
 --   backfill eski dakikaları yazar; çakışma penceresi (başlangıç anındaki
 --   açık dakika) için backfill 'to' sınırını MV'nin devreye girdiği andan
 --   ÖNCEKİ tam bucket'a çek.
+-- · Trace inceltme AÇIKSA (Ayarlar › Pipeline › Trace saklama) inceltilmiş
+--   günlerde KOŞMA: ham span'lerin çoğu silinmiştir, backfill tam olan özeti
+--   eksik sayılarla değiştirir. İnceltilmiş günler o kartın "Gün gün" tablosunda.
 -- · Öneri ayarlar: max_insert_threads=4, max_execution_time=600,
 --   optimize_on_insert=1 (parça içinde ön-birleştirme).
 

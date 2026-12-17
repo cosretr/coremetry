@@ -15,8 +15,11 @@ func TestThinningSettingsValidate(t *testing.T) {
 	if err := ok.Validate(); err != nil {
 		t.Fatalf("shadow geçerli olmalı: %v", err)
 	}
+	ok.Mode = ThinningModeOn
+	if err := ok.Validate(); err != nil {
+		t.Fatalf("on geçerli olmalı (onay yazımda aranır): %v", err)
+	}
 	bad := []ThinningSettings{
-		{Mode: ThinningModeOn, KeepPercent: 10, FullDays: 7}, // ayrılmış
 		{Mode: "delete", KeepPercent: 10, FullDays: 7},
 		{Mode: ThinningModeShadow, KeepPercent: 101, FullDays: 7},
 		{Mode: ThinningModeShadow, KeepPercent: -1, FullDays: 7},

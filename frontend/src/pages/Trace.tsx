@@ -49,6 +49,7 @@ import type { ExternalLink, LogRow, SpanRow, TimeRange, TraceAnalysis, TraceDeta
 import { TraceWaterfall, TraceServiceBreakdown } from '@/components/TraceWaterfall';
 import { serviceFocus } from '@/lib/traceServiceFocus'; // v0.10.1556
 import { SpanDetail } from '@/components/SpanDetail';
+import { useThinnedNote } from '@/components/traces/thinnedNote';
 import { TraceHonesty } from '@/components/traces/TraceHonesty';
 import { OracleOperationChip, TraceEntryCodes } from '@/components/traces/OracleOperationChip';
 import { TraceMeasures } from '@/components/traces/TraceMeasures'; // v0.10.1514
@@ -84,6 +85,7 @@ function TraceDetailInner() {
   const [searchParams] = useSearchParams();
   const id = searchParams.get('id') ?? '';
   const tr = useT();
+  const thinnedNote = useThinnedNote('missing');
   const lang = useLang(); // v0.10.2544 — kısmi bildirim sayıları
 
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
@@ -821,7 +823,7 @@ function TraceDetailInner() {
           </div>
         )}
         {spans && spans.length === 0 && source !== 'mv_only' && (
-          <Empty icon="⋮" title={tr('traceD.notFound')} />
+          <Empty icon="⋮" title={tr('traceD.notFound')}>{thinnedNote}</Empty>
         )}
         {spans && spans.length > 0 && (
           <>

@@ -5995,8 +5995,8 @@ export interface SkipMatJob {
 export interface SkipMatStatus {
   jobs: SkipMatJob[]; active: boolean; failing: boolean; health?: string; generated: number;
 }
-// v0.10.2440 — trace inceltme gölge modu (chstore/trace_thinning.go). Silme yok.
-export interface TraceThinningSettings { mode: 'off' | 'shadow' | 'on'; keepPercent: number; fullDays: number }
+// Trace inceltme (chstore/trace_thinning*.go): shadow yalnız ölçer, on eski trace'leri siler.
+export interface TraceThinningSettings { mode: 'off' | 'shadow' | 'on'; keepPercent: number; fullDays: number; confirmDelete?: boolean }
 export interface TraceThinningClassCount { traces: number; spans: number }
 export type TraceThinningClass = 'hash' | 'error' | 'ref' | 'slow';
 export interface TraceThinningDay {
@@ -6013,7 +6013,18 @@ export interface TraceThinningTotals {
 export interface TraceThinningStatus {
   settings: TraceThinningSettings; days: TraceThinningDay[]; totals: TraceThinningTotals;
   bandDays: number; pending: number; lastRunAt?: number; lastError?: string; generated: number;
+  run: TraceThinningRun; retentionDays: number;
 }
+export interface TraceThinningRunDay {
+  partition: string; percent: number; stage: 'keep' | 'delete' | 'done' | 'failed';
+  err?: string; doneAt?: number;
+  spansBefore?: number; bytesBefore?: number; spansAfter?: number; bytesAfter?: number;
+}
+export interface TraceThinningRun {
+  days: TraceThinningRunDay[]; active?: string; doneDays: number; bytesSaved: number; note?: string; lastError?: string;
+}
+/** fullSince (unix ms) öncesinde en az bir gün inceltildi; 0 = hiç. */
+export interface TraceThinningCoverage { fullSince: number; keepPercent: number }
 // v0.10.2425 — spans.db_statement n-gram indeksi kartı (spans_ngram_admin.go).
 export interface SpansNgramStatus {
   cluster: string; local: string; hosts: number; haveHosts: number;

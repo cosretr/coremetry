@@ -75,6 +75,7 @@ func smokeStore(t *testing.T) *Store {
 		Addr:        addr,
 		Database:    "default",
 		DialTimeout: "10s",
+		ClusterName: os.Getenv("CH_SMOKE_CLUSTER"), // boş = tek düğüm (CI)
 	}, config.RetentionConfig{})
 	if err != nil {
 		t.Fatalf("şema kurulamadı: %v", err)

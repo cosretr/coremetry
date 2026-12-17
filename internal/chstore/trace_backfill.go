@@ -217,6 +217,13 @@ func (s *Store) TraceBackfillDayRun(ctx context.Context, day string, spanRows ui
 	if err := BackfillDayAllowed(day, time.Now()); err != nil {
 		return err
 	}
+	// İnceltme o günü işlerken özet yeniden kurulamaz: kapsama ölçümü ve
+	// silme aynı partition'ı okuyor.
+	if run, err := s.loadThinRun(ctx); err != nil {
+		return err
+	} else if thinBusy(run, day) {
+		return fmt.Errorf("%s şu an inceltiliyor; bitince yeniden dene", day)
+	}
 	if progress == nil {
 		progress = func(BackfillProgress) {}
 	}

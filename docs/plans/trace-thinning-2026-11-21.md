@@ -1,7 +1,7 @@
-# Trace inceltme (kademeli trace saklama) — gölge mod
+# Trace inceltme (kademeli trace saklama)
 
-Sürüm: v0.10.2440 (2026-11-21). Durum: **yalnız gölge ölçüm**; gerçek silme
-kapsam dışı (`mode=on` ayrılmış, API reddeder).
+Gölge ölçüm: v0.10.2440 (2026-11-21). Gerçek silme: 2026-12-17 (aşağıda
+"Silme"). Varsayılan **kapalı**; `on` açık onay (`confirmDelete`) ister.
 
 ## Problem
 
@@ -14,7 +14,7 @@ açılmıyor; açılanlar ya hatalı, ya bir probleme/konuşmaya bağlı, ya da 
 
 | Yaş | Kalan |
 |---|---|
-| 0 – `fullDays` (7) gün | her şey |
+| 0 – `fullDays` (1; 2026-12-17'den önce 7) gün | her şey |
 | `fullDays` – retention (30) | deterministik `keepPercent` (%10) + önemli trace'ler |
 
 Bir trace şu sırayla İLK eşleşen sınıfa sayılır (toplam = kalanlar):
@@ -34,14 +34,16 @@ Kod: `ThinningClassify` (Go) ↔ `thinningClassSQL` (SQL ikizi; test eşler).
 
 ## Ayar ve durum
 
-- `system_settings['retention.thinning']` = `{mode: off|shadow|on, keepPercent: 10, fullDays: 7}`.
-  `on` ayrılmış — doğrulama reddeder. Yazım: `PUT /api/admin/trace-thinning/settings`
+- `system_settings['retention.thinning']` = `{mode: off|shadow|on, keepPercent: 10, fullDays: 1}`.
+  `on`, istekte `confirmDelete: true` yoksa reddedilir. Yazım: `PUT /api/admin/trace-thinning/settings`
   (admin, audit `trace_thinning.settings`). İşçi her tik blob'u yeniden okur
   (çok pod'lu kurulumda tek kaynak).
 - `system_settings['retention.thinning.shadow']` = gün başına tahmin listesi
   (band dışına düşen gün budanır). Yeni tablo yok.
-- Okuma: `GET /api/admin/trace-thinning` → System → ClickHouse "Trace inceltme ·
-  gölge tahmini" kartı (çevrilmez, silme düğmesi yok).
+- Okuma: `GET /api/admin/trace-thinning` → Ayarlar → Pipeline "Trace saklama"
+  kartı (çevrilmez; 2026-12-17'ye kadar System → ClickHouse'taydı).
+- `GET /api/trace-thinning/coverage` (her rol) → "şu tarihten eski günlerde
+  yalnız %N var" notu (`/traces` ve bulunamayan trace).
 
 ## Ölçüm (gün partition'ı başına)
 
@@ -102,6 +104,32 @@ arayla); kararlı hâlde ~1 yeni gün + 23/7 yeniden ölçüm ≈ 4–5 koşu/g�
 - Referanslar 2000 id ile sınırlı (kart "sınırda" der); `problems` /
   `incidents` satırları trace id taşımıyor, kanıt yalnız hipotez exemplar'ı.
 - `trace_id_ts` geriye dolmaz: MV'den önceki günlerde referans eşleşmesi 0.
-- Gerçek silme (mode=on) ayrı tasarım ister: `ALTER … DELETE` / lightweight
-  delete partition partition, mutasyon kısma (skipidx_materialize emsali),
-  MV'lerin (trace_summary_5m, trace_id_ts) tutarlılığı.
+
+## Silme (mode=on, 2026-12-17)
+
+Kod: `internal/chstore/trace_thinning_apply.go`. Lider işçi dakikada bir tik,
+tik başına en çok bir gün partition'ının tek adımı; yeni günden eskiye.
+
+1. **keep** — hatalı, referanslı ve kök operasyonunun p99'unu aşan trace'lerin
+   hash'i `trace_thin_keep` tablosuna yazılır (her sunucuda tam kopya).
+2. **delete** — tablo tablo `ALTER … DELETE IN PARTITION ID`: önce trace
+   indeksleri (özet MV'ler, link, exemplar), en son `spans`. Yarıda kalırsa
+   listede görünüp açılmayan trace kalmaz.
+3. **done** / **failed** — önce/sonra span ve byte `retention.thinning.run`'a
+   yazılır; kart oradan okur.
+
+Silme gönderilmeden önce hepsi tutmalı: partition'ın en yeni span'i en az
+`fullDays` × 24 saat eski; `trace_summary_5m` günün span'lerinin ≥ %99'unu
+kapsıyor; günde hata varsa listede de hata var; liste bütün sunucularda aynı;
+bütün shard'lar okunabiliyor; başka mutasyon, merge birikimi ya da dolu disk yok.
+
+Sınırlar:
+
+- Silinen trace geri gelmez. Yüzde artırmak inceltilmiş günü değiştirmez.
+- Servis, operasyon ve topoloji toplamları (5 dk özetler) tam kalır. Ham
+  span'den sayan okumalar (attribute filtresi, env filtreli Endpoints, DB
+  sorguları sekmesi, Aggregated) eski günlerde düşük sayı gösterir.
+- Eski grafiklerdeki örnek trace bağlantısı silinmiş trace'e gidebilir.
+- Trace özetinin geriye doldurması (`trace_backfill`) yalnız o an inceltilen
+  günü reddeder. `migrations/0004_backfill.sql` elle koşulur; inceltilmiş günde
+  koşulmaz, çünkü tam olan RED özetini eksik sayıyla değiştirir (uyarı dosyada).

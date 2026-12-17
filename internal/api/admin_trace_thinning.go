@@ -11,18 +11,19 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
-// admin_trace_thinning.go — v0.10.2440: kademeli trace saklama, GÖLGE MOD
-// (chstore/trace_thinning*.go). Silme yok; bu uçlar ayarı ve lider işçinin
-// gün başına tahminini okur / ayarı yazar.
+// admin_trace_thinning.go — kademeli trace saklama (chstore/trace_thinning*.go).
+// Silmeyi bu uçlar yapmaz: ayarı yazar, lider işçinin gün gün durumunu okur.
 //
 //	GET /api/admin/trace-thinning           admin — ayar + gün tahminleri + toplam
-//	PUT /api/admin/trace-thinning/settings  admin — {mode: off|shadow, keepPercent, fullDays} (audit; mode=on reddedilir)
+//	PUT /api/admin/trace-thinning/settings  admin — {mode: off|shadow|on, keepPercent, fullDays}; on yalnız confirmDelete=true ile (audit)
+//	GET /api/trace-thinning/coverage        herkes — trace'lerin bütün olduğu başlangıç anı (listeler "inceltildi" desin)
 func init() {
 	registerRoutesExtra("trace-thinning", (*Server).registerTraceThinningRoutes)
 }
 
 func (s *Server) registerTraceThinningRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/trace-thinning", auth.RequireRole(auth.RoleAdmin, s.getTraceThinning))
+	mux.HandleFunc("GET /api/trace-thinning/coverage", s.getTraceThinningCoverage)
 	mux.HandleFunc("PUT /api/admin/trace-thinning/settings", auth.RequireRole(auth.RoleAdmin, s.putTraceThinningSettings))
 }
 
@@ -59,4 +60,20 @@ func (s *Server) putTraceThinningSettings(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, st)
+}
+
+// traceThinningCoverage — fullSince unix ms; 0 = hiçbir gün inceltilmedi.
+type traceThinningCoverage struct {
+	FullSince   int64 `json:"fullSince"`
+	KeepPercent int   `json:"keepPercent"`
+}
+
+func (s *Server) getTraceThinningCoverage(w http.ResponseWriter, r *http.Request) {
+	s.serveCached(w, r, "trace-thinning-coverage", time.Minute, func(ctx context.Context) (any, error) {
+		since, percent, err := s.store.TraceFullSince(ctx)
+		if err != nil || since.IsZero() {
+			return traceThinningCoverage{}, err
+		}
+		return traceThinningCoverage{FullSince: since.UnixMilli(), KeepPercent: percent}, nil
+	})
 }

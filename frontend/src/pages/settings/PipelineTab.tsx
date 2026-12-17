@@ -16,7 +16,9 @@ import { api, type PipelineRule } from '@/lib/api';
 import type { MetricExclusionRule } from '@/lib/types';
 import { FlashBox, humanize } from './shared';
 import { buildPipelineRuleBody, describeCondition } from './pipelineRuleBody';
+import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { SamplingWeightPanel } from './SamplingWeightPanel'; // v0.10.2430
+import { TraceThinningCard } from './TraceThinningCard';
 
 // Faz 2 dilim 1 R14 — inline stil → Tailwind utility; ui/ DataTable kancası
 // → coremetry DataTable (renderCell), Modal → coremetry/overlay Dialog,
@@ -65,7 +67,25 @@ const SPAN_ROUTE_PREFILL: Partial<PipelineRule> = {
   when: { key: 'http.route', op: '=~', value: '' },
 };
 
+/** Pipeline sekmesi: üstte yalnız trace saklama; ingest kuralları, metrik
+ *  dışlamaları ve upstream ağırlığı kapalı "Gelişmiş" bölümünde (aynı işlevler,
+ *  açılınca yüklenir). Operatör 2026-12-17. */
 export function PipelineTab() {
+  const [advanced, setAdvanced] = useState(false);
+  return (
+    <div>
+      <TraceThinningCard />
+      <div className="mt-7">
+        <CollapsedSection title="Gelişmiş" summary="ingest kuralları, metrik dışlamaları, upstream örnekleme ağırlığı"
+          open={advanced} onOpenChange={setAdvanced}>
+          <div className="card-static"><PipelineAdvanced /></div>
+        </CollapsedSection>
+      </div>
+    </div>
+  );
+}
+
+function PipelineAdvanced() {
   const confirm = useConfirm();
   const [rules, setRules] = useState<PipelineRule[] | null | undefined>(undefined);
   const [editing, setEditing] = useState<PipelineRule | null>(null);

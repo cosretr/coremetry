@@ -17589,3 +17589,9 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Karar (operatör, 2026-12-14: "bütçeyi artırabilirsin"): `CSS_BUDGET_KB` varsayılanı 50 → **52** (`frontend/scripts/bundle-budget.mjs`, pin `bundleBudget.pin.test.ts`).
 - Gerekçe: giriş CSS'i ~51198 / 51200 B gz ölçüldü; pay kalmamıştı, Service › Infrastructure sekmesinin alt satır aralığı gibi küçük kurallar bile eklenemiyordu (son sürümlerde satır içi stile ya da tembel CSS dosyalarına kaçılıyordu).
 - Cırcır yönü değişmedi: bundan sonraki artış yine açık operatör kararı.
+
+## 2026-12-17 — Trace saklama kademeli: ilk gün %100, sonra %10, toplam 30 gün
+- Karar (operatör, 2026-12-17): eski günlerde trace'lerin yalnız `keepPercent` kadarı kalır; hatalı, çok yavaş ve referanslı (problem, paylaşım, CoSRE konuşması) trace'ler 30 gün durur. Geri alınan kısım: v0.10.2440 "yalnız gölge ölçüm, ilk 7 gün tam".
+- Varsayılan kapalı; açmak onay ister. Collector örneklemesi (hatalar + ~%5) değişmedi; artırılması ayrı adım.
+- Ayarlar › Pipeline'da üstte yalnız "Trace saklama" kartı var. Ingest kuralları, metrik dışlamaları ve upstream ağırlığı silinmedi, kapalı "Gelişmiş" bölümüne alındı; System › ClickHouse'taki inceltme paneli karta taşındı.
+- Silme ham satırda (`ALTER … DELETE IN PARTITION`), 5 dk özetlere dokunmaz: RED sayıları geçmişte de tam. Emniyet koşulları ve sınırlar: `docs/plans/trace-thinning-2026-11-21.md`.

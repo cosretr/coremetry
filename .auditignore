@@ -15,3 +15,8 @@
 # now carries a "no document.hidden applies server-side" comment within the
 # check's 5-line lookahead, so the awk pass clears it naturally and the entry
 # can't go stale on line drift again.)
+
+# CHECK 5: silme koşulunun alt sorgusu trace_thin_keep okur. State tablosu, her
+# sunucuda tam kopya (silmeden önce eşitliği denetlenir); mutasyon her replikada
+# yerel çalışır, GLOBAL gerekmez.
+trace_thinning_apply.go:131

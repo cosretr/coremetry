@@ -119,6 +119,8 @@ var telemetryPurgeTables = []string{
 	"service_meta_combo_5m", "db_receiver_instance_5m",
 	// trace_id → zaman aralığı araması (spans'tan yeniden doğar).
 	"trace_id_ts",
+	// trace inceltmenin tutulacaklar listesi (trace özetinden türer).
+	"trace_thin_keep",
 }
 
 // configPreserveTables is NOT consulted at runtime. It exists so the regression

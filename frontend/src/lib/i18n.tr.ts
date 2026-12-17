@@ -688,6 +688,8 @@ export const TR: Record<string, string> = {
   'traceD.kpi.duration': 'Süre',
   'traceD.kpi.started': 'Başlangıç',
   'traceD.notFound': 'Trace bulunamadı',
+  'traces.thinned.list': '{day} öncesinde trace\'lerin %{pct} kadarı ile hatalı, çok yavaş ve bir probleme bağlı olanlar saklanıyor',
+  'traces.thinned.missing': '{day} öncesinde trace\'lerin yalnız bir bölümü (%{pct}) saklanıyor; bu trace silinmiş olabilir.',
   'traceD.tabsAria': 'Trace görünümü',
   'traceD.eventsHint': 'Bu trace\'te {n} span event\'i var',
   'traceD.filter.aria': 'Span\'ları ada, servise veya attribute değerine göre süz',

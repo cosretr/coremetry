@@ -4562,7 +4562,9 @@ export const api = {
     request<import('./types').SkipMatStatus>(`/api/admin/skipidx-materialize/${action}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }),
     }),
-  // v0.10.2440 — trace inceltme gölge modu (admin_trace_thinning.go).
+  // Trace inceltme (admin_trace_thinning.go).
+  traceThinningCoverage: () =>
+    get<import('./types').TraceThinningCoverage>('/api/trace-thinning/coverage'),
   traceThinningStatus: () =>
     get<import('./types').TraceThinningStatus>('/api/admin/trace-thinning'),
   traceThinningSave: (settings: import('./types').TraceThinningSettings) =>

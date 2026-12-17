@@ -94,6 +94,7 @@ import type { TracesParams } from '@/lib/api';
 import type { TracesResponse, TraceRow, TimeRange, SortColumn, SortOrder, AggregateRow, FilterExpr, FilterGroup, SpanMetricSeries } from '@/lib/types';
 import { traceHref } from '@/lib/traceHref';
 
+import { useThinnedNote } from '@/components/traces/thinnedNote';
 import { VolumeChart } from '@/components/traces/VolumeChart';
 import { STRIP_STATS, STRIP_STAT_DEFAULT, parseStripStat, stripStatHeaderLabel, type StripStat } from '@/components/traces/stripStat';
 import { stripScope, stripRootOnly, volumeEmptyNote, volumeUnitFor, stripHeaderStats, errorStripUnit, errorStripHint } from '@/components/traces/volumeSeries';
@@ -895,6 +896,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
 
   // ── Aggregate fetch ──────────────────────────────────────────────────────
   const aggRangeNs = useMemo(() => timeRangeToNs(range), [range]);
+  const thinnedNote = useThinnedNote('list', aggRangeNs.from); // trace inceltme
   useEffect(() => {
     if (view !== 'aggregate') return;
     if (hasAggRows()) {
@@ -1638,7 +1640,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       <TracesFilterRow draft={fdraft} marks={filterMarks} pending={filterPending} onDraft={updateDraft} onApply={apply}
           onTraceJump={id => navigate(traceHref(id, { pageRange: range }))} grouped={grouped} rootDefLabel={rootDefLabel}
           attrWindow={attrWindow} rangeNs={listRangeNs}
-          header={chart} saved={savedNode} actions={pageActions} resultInfo={resultInfo}
+          header={chart} saved={savedNode} actions={pageActions} resultInfo={thinnedNote ? <>{resultInfo}{resultInfo && <span> · </span>}<span>{thinnedNote}</span></> : resultInfo}
           viewOptions={<>
               <SegmentedControl aria-label={tl('trc.viewAria', lang)} value={view} onChange={setView} options={[
                 { value: 'list', label: tl('nav.traces', lang) },

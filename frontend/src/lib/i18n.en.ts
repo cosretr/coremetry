@@ -648,6 +648,8 @@ export const EN: Record<string, string> = {
   'traceD.kpi.duration': 'Duration',
   'traceD.kpi.started': 'Started',
   'traceD.notFound': 'Trace not found',
+  'traces.thinned.list': 'Before {day}, only {pct}% of traces are kept, plus failed, very slow and problem-linked ones',
+  'traces.thinned.missing': 'Before {day}, only part of the traces ({pct}%) are kept; this one may have been deleted.',
   'traceD.tabsAria': 'Trace view',
   'traceD.eventsHint': 'This trace has {n} span events',
   'traceD.filter.aria': 'Filter spans by name, service, or attribute value',

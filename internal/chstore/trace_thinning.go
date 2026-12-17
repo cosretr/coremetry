@@ -11,9 +11,10 @@ import (
 	"time"
 )
 
-// trace_thinning.go — v0.10.2440: kademeli trace saklama ("trace inceltme"),
-// YALNIZ GÖLGE MOD. Hiçbir şey silinmez; iş 7–30 gün bandındaki her gün
-// partition'ı için "kural açık olsaydı ne kalırdı / ne kazanılırdı"yı ölçer.
+// trace_thinning.go — kademeli trace saklama ("trace inceltme"): kural, ayar
+// ve gölge tahmini. shadow hiçbir şey silmez; banttaki her gün partition'ı
+// için "kural açık olsaydı ne kalırdı / ne kazanılırdı"yı ölçer. on = gerçek
+// silme (trace_thinning_apply.go).
 //
 // Kural (operatör onaylı tasarım, docs/plans/trace-thinning-2026-11-21.md):
 //   - 0..fullDays gün: her şey kalır;
@@ -34,7 +35,7 @@ const (
 
 	ThinningModeOff    = "off"
 	ThinningModeShadow = "shadow"
-	ThinningModeOn     = "on" // ayrılmış — gerçek silme bu dilimde YOK
+	ThinningModeOn     = "on" // gerçek silme (trace_thinning_apply.go)
 
 	// Sınıflar — sıra = atfetme önceliği (bir trace yalnız ilk eşleşen
 	// sınıfa sayılır; toplam = tutulacaklar).
@@ -60,11 +61,13 @@ type ThinningSettings struct {
 	Mode        string `json:"mode"`
 	KeepPercent int    `json:"keepPercent"`
 	FullDays    int    `json:"fullDays"`
+	// ConfirmDelete — mode=on yazımında zorunlu açık onay; saklanmaz.
+	ConfirmDelete bool `json:"confirmDelete,omitempty"`
 }
 
-// DefaultThinningSettings — kapalı, %10, 7 gün.
+// DefaultThinningSettings — kapalı, %10, ilk gün bütün (operatör 2026-12-17).
 func DefaultThinningSettings() ThinningSettings {
-	return ThinningSettings{Mode: ThinningModeOff, KeepPercent: 10, FullDays: 7}
+	return ThinningSettings{Mode: ThinningModeOff, KeepPercent: 10, FullDays: 1}
 }
 
 // normalize — boş/sıfır alanlar varsayılana döner (eski blob'lar).
@@ -82,14 +85,11 @@ func (c ThinningSettings) normalize() ThinningSettings {
 	return c
 }
 
-// Validate — "on" ayrılmış, bu sürümde reddedilir.
 func (c ThinningSettings) Validate() error {
 	switch c.Mode {
-	case ThinningModeOff, ThinningModeShadow:
-	case ThinningModeOn:
-		return errors.New("mode=on ayrılmış: gerçek inceltme bu sürümde yok, yalnız off|shadow")
+	case ThinningModeOff, ThinningModeShadow, ThinningModeOn:
 	default:
-		return fmt.Errorf("mode off|shadow olmalı, %q geldi", c.Mode)
+		return fmt.Errorf("mode off|shadow|on olmalı, %q geldi", c.Mode)
 	}
 	if c.KeepPercent < 1 || c.KeepPercent > 100 {
 		return errors.New("keepPercent 1..100 olmalı")
@@ -122,6 +122,10 @@ func (s *Store) SaveThinningSettings(ctx context.Context, c ThinningSettings) (T
 	if err := c.Validate(); err != nil {
 		return c, err
 	}
+	if c.Mode == ThinningModeOn && !c.ConfirmDelete {
+		return c, ErrThinningConfirm
+	}
+	c.ConfirmDelete = false
 	raw, err := json.Marshal(c)
 	if err != nil {
 		return c, err
@@ -434,6 +438,9 @@ type ThinningStatus struct {
 	LastRunAt int64            `json:"lastRunAt,omitempty"`
 	LastError string           `json:"lastError,omitempty"`
 	Generated int64            `json:"generated"`
+	Run       ThinRunView      `json:"run"` // gerçek inceltme
+	// RetentionDays — spans saklama süresi (retention.spans; kart aynı ayarı yazar).
+	RetentionDays int `json:"retentionDays"`
 }
 
 // ThinningStatus — ayar + gölge sonuçları + toplam.
@@ -446,7 +453,12 @@ func (s *Store) ThinningStatus(ctx context.Context) (ThinningStatus, error) {
 	if err != nil {
 		return ThinningStatus{}, err
 	}
-	band := thinningBand(time.Now(), cfg.FullDays, s.spansRetentionDays(ctx))
+	run, err := s.loadThinRun(ctx)
+	if err != nil {
+		return ThinningStatus{}, err
+	}
+	retention := s.spansRetentionDays(ctx)
+	band := thinningBand(time.Now(), cfg.FullDays, retention)
 	days := thinningMergeDays(st.Days, band, nil)
 	have := map[string]bool{}
 	for _, d := range days {
@@ -463,6 +475,7 @@ func (s *Store) ThinningStatus(ctx context.Context) (ThinningStatus, error) {
 	return ThinningStatus{
 		Settings: cfg, Days: days, Totals: thinningTotals(days), BandDays: len(band), Pending: pending,
 		LastRunAt: st.LastRunAt, LastError: st.LastError, Generated: time.Now().Unix(),
+		Run: thinRunView(run), RetentionDays: retention,
 	}, nil
 }
 

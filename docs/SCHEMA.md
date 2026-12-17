@@ -110,6 +110,14 @@ TTL toDate(time)        + INTERVAL %d DAY    -- raw spans / logs / metrics
 TTL toDate(time_bucket) + INTERVAL 90 DAY    -- summary MVs
 ```
 
+**Trace thinning (`retention.thinning`, default off).** When on, the worker
+deletes most traces of days older than `fullDays` from `spans` and the trace
+index tables, partition by partition. `trace_thin_keep` (`ORDER BY (day, kind,
+h)`, TTL 120 d, full copy on every node) lists the traces that must stay:
+failing, very slow, referenced. Service / operation / topology summaries are
+not touched, so count from them, never from raw `spans`, on old days. See
+`docs/plans/trace-thinning-2026-11-21.md`.
+
 **Exception — trace MVs follow `retention.spans`.** `trace_summary_5m`
 and `trace_service_index_5m` hold per-trace rows (`trace_id` is in the
 key), not service aggregates: a row whose trace is gone is a dead link
