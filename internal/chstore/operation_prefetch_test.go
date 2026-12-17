@@ -82,3 +82,31 @@ func TestRouteREDQueryPins(t *testing.T) {
 		t.Errorf("servissiz sorgu servis süzgeci taşımamalı: %s %v", q2, args2)
 	}
 }
+
+// TestOpREDSeriesQueryPins — dilimli seyir ("ne zamandan beri?") RED ile aynı
+// MV'den ve aynı süzgeçle okunur: sınırlı, ham spans yok.
+func TestOpREDSeriesQueryPins(t *testing.T) {
+	from := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	to := from.Add(24 * time.Hour)
+	q, mv, args := opREDSeriesQuery("orders-api", "GET /orders", "", from, to, 1800)
+	for _, want := range []string{"INTERVAL 1800 SECOND", "countMerge(span_count_state), countMerge(error_count_state)",
+		"quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state)", "FROM operation_summary_5m",
+		"WHERE name = ? AND service_name = ? AND time_bucket >= ? AND time_bucket < ?", "GROUP BY tb", "LIMIT 200", "max_execution_time = 5"} {
+		if !strings.Contains(q, want) {
+			t.Errorf("SQL %q taşımalı:\n%s", want, q)
+		}
+	}
+	if mv != "operation_summary_5m" || len(args) != 4 || args[0] != "GET /orders" || args[1] != "orders-api" || args[2] != from || args[3] != to {
+		t.Errorf("mv=%s bind'ler=%v", mv, args)
+	}
+	q, mv, args = opREDSeriesQuery("", "", "/orders/{id}", from, to, 3600)
+	for _, want := range []string{"countMerge(calls_state), countMerge(error_state)", "quantilesTDigestMerge(0.5, 0.9, 0.95, 0.99)(duration_q_state)",
+		"FROM spanmetrics_1m", "WHERE http_route = ? AND kind NOT IN ('client', 'producer') AND time_bucket >= ?"} {
+		if !strings.Contains(q, want) {
+			t.Errorf("rota SQL'i %q taşımalı:\n%s", want, q)
+		}
+	}
+	if mv != "spanmetrics_1m" || len(args) != 3 || strings.Contains(q, "service_name") {
+		t.Errorf("mv=%s bind'ler=%v", mv, args)
+	}
+}

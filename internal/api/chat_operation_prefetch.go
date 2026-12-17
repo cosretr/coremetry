@@ -312,16 +312,19 @@ func opTargetFor(name string, cands []chstore.CatalogOperation) opTarget {
 // opPrefetch — getirilen paket (modele özet + Faz 3 kartı).
 type opPrefetch struct {
 	// loc — v0.10.2553: sohbetin dilimi (viewerLocFrom); nil = UTC (bugünkü bayt). JSON'a girmez.
-	loc        *time.Location
-	Operation  string                     `json:"operation"`
-	MatchKind  string                     `json:"matchKind"`
-	Services   []string                   `json:"services,omitempty"`
-	Codes      []string                   `json:"functionCodes,omitempty"`
-	RangeS     int64                      `json:"rangeS"`
-	From       time.Time                  `json:"from"`
-	To         time.Time                  `json:"to"`
-	Current    chstore.OpRED              `json:"current"`
-	Previous   chstore.OpRED              `json:"previous"`
+	loc       *time.Location
+	Operation string        `json:"operation"`
+	MatchKind string        `json:"matchKind"`
+	Services  []string      `json:"services,omitempty"`
+	Codes     []string      `json:"functionCodes,omitempty"`
+	RangeS    int64         `json:"rangeS"`
+	From      time.Time     `json:"from"`
+	To        time.Time     `json:"to"`
+	Current   chstore.OpRED `json:"current"`
+	Previous  chstore.OpRED `json:"previous"`
+	// history — RED penceresinden uzun dilimli seyir (chat_operation_onset.go);
+	// nil = okunmadı (rota / span operasyonu değil). JSON'a girmez.
+	history    *opHistory
 	Traces     []opTraceRow               `json:"traces"`
 	Oracle     []chstore.OracleErrorCount `json:"oracleErrors"`
 	TracesHref string                     `json:"tracesHref"`
@@ -507,6 +510,8 @@ func (p *opPrefetch) summary() string {
 		fmt.Fprintf(&b, "Çağrı %d (önceki eşit pencere %d, %s) · hata oranı %%%.2f (önce %%%.2f) · p99 %.0f ms (önce %.0f ms, %s)\n",
 			c.Calls, pr.Calls, opPctDelta(float64(c.Calls), float64(pr.Calls)), c.ErrorRate()*100, pr.ErrorRate()*100,
 			c.P99Ms, pr.P99Ms, opPctDelta(c.P99Ms, pr.P99Ms))
+		b.WriteString(opLatencyDetailTR(c, pr))
+		b.WriteString(p.history.onsetText(p.loc))
 	} else {
 		b.WriteString("RED ölçülemedi (bu kaynak için ön-özet yok).\n")
 	}
@@ -542,6 +547,7 @@ func (p *opPrefetch) summary() string {
 	if p.EndpointExceptionsChecked { // v0.10.1343
 		b.WriteString(renderEndpointExceptionsTR(p.EndpointExceptions, p.EndpointExceptionsErr, p.loc))
 	}
+	b.WriteString(p.history.table(p.loc)) // sonda: tavan önce bunu kırpar
 	return b.String()
 }
 
@@ -892,11 +898,13 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	case t.HasSpan:
 		jobs = append(jobs,
 			func() { p.Current, _ = s.store.SpanOperationRED(pctx, svc, t.Name, from, to) },
-			func() { p.Previous, _ = s.store.SpanOperationRED(pctx, svc, t.Name, prevFrom, from) })
+			func() { p.Previous, _ = s.store.SpanOperationRED(pctx, svc, t.Name, prevFrom, from) },
+			func() { p.history = s.readOpHistory(pctx, svc, t, rangeS, to) })
 	case t.HasRoute: // v0.10.1343 — yalnız http_route: spanmetrics_1m
 		jobs = append(jobs,
 			func() { p.Current, _ = s.store.RouteRED(pctx, svc, t.Route, from, to) },
-			func() { p.Previous, _ = s.store.RouteRED(pctx, svc, t.Route, prevFrom, from) })
+			func() { p.Previous, _ = s.store.RouteRED(pctx, svc, t.Route, prevFrom, from) },
+			func() { p.history = s.readOpHistory(pctx, svc, t, rangeS, to) })
 	case len(t.Codes) > 0:
 		jobs = append(jobs,
 			func() { p.Current, _ = s.store.FunctionCodeRED(pctx, t.Codes, from, to) },
@@ -966,6 +974,7 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	// filtreli Traces linki). seq yüksek: döngünün kendi blokları (b1…) önce.
 	if p.endpoint && cosreV2Marked(pctx) { // v0.10.1783 — deterministik değişim satırı (chat_endpoint_delta.go); v1 bayt bayt eski
 		p.DeltaText, _ = endpointDeltaTR(p.Current, p.Previous, rangeS)
+		p.DeltaText += p.history.onsetSentence(p.DeltaText, p.loc)
 	}
 	emit("block", map[string]any{"id": "op-prefetch", "type": blocks.TypeOperation, "seq": 1000, "final": true, "payload": p})
 	return p
