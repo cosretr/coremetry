@@ -193,3 +193,24 @@ describe('ListPage — header yuvası (FAZ 4, K7)', () => {
     expect(ordered([q(el, 'tabs'), el.querySelector('.controls')!, q(el, 'search'), q(el, 'count'), q(el, 'table')])).toBe(true);
   });
 });
+
+describe('ListPage — shell yuvası (FAZ 4, Inbox)', () => {
+  const norm = (h: string) => h.replace(/(«r[0-9a-z]+»|_r_[0-9a-z]+_|:r[0-9a-z]+:|radix-[^"]+)/g, 'ID');
+  const full = { header: <div role="tablist" data-t="tabs" /> };
+  it('verilmezse ya da true ise DOM aynı: tek #content kabı', () => {
+    const html = norm(render(full).innerHTML);
+    act(() => { root?.unmount(); }); host?.remove();
+    const el = render({ ...full, shell: true });
+    expect(norm(el.innerHTML)).toBe(html);
+    expect(el.querySelectorAll('#content')).toHaveLength(1);
+  });
+  it('shell={false}: #content yok, aynı çocuklar aynı sırada (kabın içeriği birebir)', () => {
+    const withShell = render(full);
+    const inner = norm(withShell.querySelector('#content')!.innerHTML);
+    act(() => { root?.unmount(); }); host?.remove();
+    const el = render({ ...full, shell: false });
+    expect(el.querySelector('#content')).toBeNull();
+    expect(norm(el.innerHTML)).toBe(inner);
+    expect(ordered([q(el, 'tabs'), el.querySelector('.controls')!, q(el, 'search'), q(el, 'count'), q(el, 'table')])).toBe(true);
+  });
+});

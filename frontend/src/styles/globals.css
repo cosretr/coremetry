@@ -5628,7 +5628,7 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
 .ib-team { color: var(--text2); white-space: nowrap; }
 .ib-occ { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* v0.10.2122 — S2 üst sayım cümlesi (tek satır, akışta; şerit değil). */
-.ib-summary { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text2); }
+.ib-summary { margin: 0; font-size: var(--fs-sm); color: var(--text2); }
 /* v0.10.2124 (S4) — Ekip açılırı (önde) + sayfa altı bağlantıları. */
 .ib-team-select { min-width: 130px; }
 .ib-foot { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-6) 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text3); }

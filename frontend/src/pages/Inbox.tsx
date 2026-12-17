@@ -17,7 +17,7 @@ import { inboxRowHeadline, inboxRowLabel, inboxKindLabel, inboxCountSentence } f
 import { teamOptionsCI } from '@/lib/teamOptions';
 import { parseSubjectLane } from '@/lib/problemSubject';
 import { decodeCsvSet, encodeCsvSet, readInboxTeam, INBOX_TEAM_PARAM, INBOX_CAT_PARAM, INBOX_CAT_ALL, INBOX_CAT_LABEL, inboxMoreFiltersActive, inboxStatusHref } from '@/lib/inboxUrl';
-import { MoreFilters } from '@/components/coremetry/MoreFilters';
+import { ListPage } from '@/components/coremetry/ListPage';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface'; // v0.10.2143 — alan zemini (--field-bg)
 import { cn } from 'cn';
@@ -125,8 +125,10 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
   const kindDefault = incidentsOn ? KIND_DEFAULT : KIND_DEFAULT_RETIRED;
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  // "/" focuses this filter via the shared table keyboard-nav.
-  const searchRef = useRef<HTMLInputElement>(null);
+  // Arama kutusunun ref'i. `/` artık ListPage'in arama yuvasından (data-shortcut-search) gelir;
+  // useDataTable'a ref verilmez (C3: tek sahip). Detay açıkken kuyruk gizli: GlobalShortcuts
+  // görünmeyen kutuyu atlar, yani eski "detayda searchRef yok" kuralı aynen sağlanır.
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // URL = source of truth (v0.8.291, Option B Slice 2). Every facet/filter is
   // derived straight from the query string — no useState mirror, so the
@@ -528,7 +530,7 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
   // Shared sortable + resizable table. Pre-sort by lastSeen desc so the
   // primitive's stable priority-desc sort reproduces the prior fixed
   // ordering (P1 first, newest within priority). Hook is unconditional.
-  // onOpen + searchRef wire the app-wide keyboard nav (j/k select,
+  // onOpen wires the app-wide keyboard nav (j/k select,
   // Enter/o open the source surface, "/" focuses the filter).
   // v0.9.319 — the lastSeen pre-sort is GONE. It existed to make the
   // primitive's client-side stable sort reproduce "P1 first, newest within
@@ -557,7 +559,6 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
     // gezinmesi KAPALI: yoksa detay sayfasında `j` + Enter görünmeyen bir
     // satırı açıyordu. onOpen yokken useDataTable gezinmeyi hiç kurmaz.
     onOpen: problemParam || anomalyParam ? undefined : openRow,
-    searchRef: problemParam || anomalyParam ? undefined : searchRef,
   });
 
   // Selection resolves against the rows actually on screen, so a row
@@ -760,270 +761,313 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
           DOM'da iki `#content` bulunurdu (geçersiz HTML + `getElementById`
           gizli olanı döndürür). Stil `#content` ile birebir aynı. */}
       <div className="page-body" style={problemParam || anomalyParam ? { display: 'none' } : undefined}>
-        {tabStrip}
-        {/* v0.10.1081 — varsayılan metni sabitlerden türer (elle yazılmaz). */}
-        <p style={{ color: 'var(--text2)', fontSize: 13, marginBottom: 14 }}>
-          Everything needing a human — Problems (alert rules), open Exception
-          groups, and active Anomaly detections. Default view:{' '}
-          <b>{PRIO_DEFAULT.length === PRIO_ALL.length ? 'all priorities' : `${PRIO_DEFAULT.join(' + ')} only`}</b>,{' '}
-          {kindDefault.map(k => KIND_LABEL[k]).join(' + ')}, P1 first. Click any row to open its detail page.
-        </p>
-
-        {/* One grouped facet bar (v0.8.38) — status pivot + priority + kind
-            chips share the shared .facet primitive (repo equivalent of the
-            design's .logbar/.facet). Handlers + state are unchanged: status
-            pivot single-select via setStatusFilter, priority/kind multi-
-            select via togglePrio/toggleKind. Search box leads the bar; service /
-            team chips stay pushed right with margin-left:auto. */}
-        <div className="facetbar">
-          {/* 2026-12-15 — arama kutusu çubuğun SOLUNDA (operatör: "Search solda
-              olsa daha iyi"). v0.9.251 — one box, matched SERVER-side across service +
-              title + source. Title was the gap: with thousands of open
-              items an operator could narrow to a service but never to
-              "timeout" or "OOMKilled". Client-side filtering wouldn't
-              have worked either — the list is a server-capped top slice,
-              so a term present only on row 900 would never arrive. */}
-          <SearchField ref={searchRef} value={searchFilter}
-            onChange={setSearchFilter}
-            placeholder="Search service, title, source…"
-            aria-label="Search service, title, source"
-            hint="/"
-            title="Case-insensitive substring match across the service, the title and the source label."
-            style={{ minWidth: 220 }} />
-          {/* Status pivot — single-select. v0.9.356: 'ignored' "All" diye
-              etiketleniyordu (iki anlamı belirsiz "All"). v0.10.2476 (operatör:
-              "problemler kapanınca ayrıca gözüksün aktifler arasında kalmasın")
-              — Açık · Kapanan · Susturulan · Tümü, "Diğer süzgeçler"den ana
-              çubuğa taşındı: kapanmış Problem'ler tek tıkla, ayrı görünümde. */}
-          <span className="facet-grp" role="radiogroup" aria-label={tl('inbox.f.status', lang)}>
-            <span className="gl">{tl('inbox.f.status', lang)}</span>
-            {STATUS_PIVOTS.map(s => (
-              <span key={s} role="radio" aria-checked={statusFilter === s} tabIndex={0}
-                onClick={() => setStatusFilter(s)}
-                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setStatusFilter(s); } }}
-                className={`facet${statusFilter === s ? ' on' : ''}`}>
-                {tl(STATUS_LABEL[s], lang)}
-              </span>
-            ))}
-          </span>
-          {/* v0.10.2124 (S4) — Ekip önde: `team` (owner VEYA SRE, v0.9.1246 /
-              DECISIONS:12118 kararı değişmez). Eski çipin yerini alır: seçili
-              takım açılırda GÖRÜNÜR; katalogda olmayan takım (sohbet derin
-              linki) seçenek olarak eklenir, sessizce düşmez. */}
-          <NativeSelect size="sm" value={teamFilter}
-            onChange={e => setTeamFilter(e.target.value)}
-            aria-label={tl('inbox.team.aria', lang)}
-            title={tl('inbox.team.title', lang)}
-            className={cn('ib-team-select', FIELD_SURFACE)}>
-            <NativeSelectOption value="">{tl('inbox.team.all', lang)}</NativeSelectOption>
-            {teamOptions.map(o => <NativeSelectOption key={o} value={o}>{o}</NativeSelectOption>)}
-          </NativeSelect>
-          {/* v0.9.357 (mockup C, operatör: "C daha uygun bizim kuruma") —
-              çip grupları sayılı multi-select dropdown'lara döndü; Owner/SRE
-              select'leriyle tek dil. v0.9.356'nın "sadece"/"tümü" jestleri
-              panelin içinde yaşıyor; sayılar da orada — yoğunluk bir tık
-              arkaya taşındı, kaybolmadı. */}
-          <FacetMultiSelect label={tl('inbox.f.priority', lang)}
-            options={(['P1', 'P2', 'P3'] as const).map(pp => ({
-              value: pp, label: pp, count: counts[pp] ?? 0 }))}
-            selected={prioSet}
-            onToggle={togglePrio} onSolo={soloPrio} onAll={allPrio} />
-          {/* v0.10.1081 — varsayılan yalnız P1; dışarıda kalan öncelikler TEK
-              tıkla açılır (açılır menüye girmeden), sayılarıyla. */}
-          {prioSet.size < PRIO_ALL.length && (
-            <Button variant="ghost" size="sm" onClick={allPrio}
-              title={tl('inbox.allPrio.title', lang)}>
-              {tf('inbox.allPrio', lang, { c: PRIO_ALL.reduce((n, pp) => n + (counts[pp] ?? 0), 0) })}
-            </Button>
-          )}
-
-          {/* v0.9.1342 — db şeridinde Tür facet'i GİZLİ ve bu bir
-              gizleme değil dürüstlük: o şeritte sunucu `kind`i
-              ["problem"]e zorluyor (db özneli satır yalnız problems
-              kaynağında var). Açık bırakmak, tıklandığında hiçbir şey
-              değiştirmeyen bir kontrol göstermek olurdu. */}
-          {subjectLane === 'service' && (
-            <FacetMultiSelect label={tl('inbox.f.kind', lang)}
-              options={kindAll.map(k => ({
-                value: k, label: tl(KIND_LABEL_KEY[k], lang), count: counts[k] ?? 0 }))}
-              selected={kindSet as Set<string>}
-              onToggle={k => toggleKind(k as InboxKind)}
-              onSolo={k => soloKind(k as InboxKind)} onAll={allKind} />
-          )}
-
-          {/* Env hint chip (v0.8.387) — non-interactive; the pick lives
-              in the Topbar EnvPicker. Surfaces the service-scoped
-              semantics so the operator doesn't read rows as per-env. */}
-          {/* v0.10.922 (sade palet adım 1) — bilgi çipi üst veri: nötr. */}
-          {env && (
-            <span className="badge b-gray" style={{ cursor: 'help' }}
-              title={`Showing items on services seen in "${env}" during the last hour (global environment picker). Triage rows carry no environment of their own — a row on a multi-env service still shows, and service-less (global) alerts always show. External-source problems (Oracle / Influx) follow the service they were mapped to; those with no mapped service have no environment and show only when no environment is selected — the lane and sidebar counts use the same rule.`}>
-              env: {env} — service-scoped
-            </span>
-          )}
-
-          <span style={{ marginLeft: 'auto' }} />
-
-          {serviceFilter && (
-            <Chip onRemove={() => setServiceFilter('')}
-              removeLabel={`Remove the ${serviceFilter} service filter`}
-              title="Service filter carried in the URL (?service=). Narrows on top of the search box.">
-              service: {serviceFilter}
-            </Chip>
-          )}
-          {/* v0.9.1246 — takım süzgeci GÖRÜNÜR çip (× ile temizlenir); v0.10.2124'ten
-              beri Ekip açılırı da aynı paramı gösterir, çip derin linkte kalır. */}
-          {teamFilter && (
-            <Chip onRemove={() => setTeamFilter('')}
-              removeLabel={tf('inbox.teamChip.remove', lang, { t: teamFilter })}
-              title={tl('inbox.teamChip.title', lang)}>
-              {tl('inbox.teamChip', lang)}{teamFilter}
-            </Chip>
-          )}
-        </div>
-
-        {/* v0.10.2124 (S4) — ikincil süzgeçler kapalı bölümde; varsayılan-dışı
-            bir değer etkinse açık gelir (inboxMoreFiltersActive). Hiçbir URL
-            paramı silinmedi: Durum, Öğrenilen, Özne, Kategori, First seen,
-            Owner/SRE, occurrence tabanı ve kayıtlı görünümler burada. */}
-        <MoreFilters activeCount={moreActive.length}>
-          {/* v0.9.255 — kayıtlı görünümler (yalnız queryString saklar);
-              v0.10.2124'ten beri bu bölümde. */}
-          <SavedViewsBar page="inbox" />
-          <div className="facetbar">
-            {/* v0.10.1015 (operatör: "hangisi gerçek problem hangisi değil zamanla
-                öğretelim") — öğretme görünümü. Tek-seçim, URL'de ?verdict=.
-                "Problem değil" işaretli imzalar varsayılanda gizlenir; sayısı
-                çipte hep görünür ve tek tıkla açılır (gizlenen şey saklanmaz). */}
-            <span className="facet-grp">
-              <span className="gl">{tl('inbox.f.learned', lang)}</span>
-              <span onClick={() => setVerdictView('triage')} className={`facet${verdictView === 'triage' ? ' on' : ''}`}
-                title={tl('inbox.v.triage.title', lang)}>
-                Triage
-              </span>
-              <span onClick={() => setVerdictView('noise')} className={`facet${verdictView === 'noise' ? ' on' : ''}`}
-                title={tl('inbox.v.noise.title', lang)}>
-                {tf('inbox.v.noise', lang, { c: noiseCount })}
-              </span>
-            </span>
-
-            {/* v0.9.1342 (operatör kararı) — ÖZNE şeridi. Durum pivotuyla
-                aynı dil: tek-seçim çip grubu, URL'de ?subject=.
-
-                Neden ayrı bir ŞERİT ve bir facet DEĞİL: bir facet seçimi
-                satırları aynı listede birleştirir ve db problemleri servis
-                problemleriyle öncelik sırasında YARIŞIRDI. Operatörün
-                istemediği tam olarak bu.
-
-                Sayı yalnız Veritabanları çipinde: o şerit TEK kaynaklı
-                (problems), yani sayı TAM. Servis şeridi dört kaynaklı ve
-                tek bir COUNT ile dürüstçe ifade edilemez — sunucu onu
-                iddia etmiyor, ekran da uydurmuyor.
-
-                v0.10.1026 — varsayılan (Servisler) şeridi dış kaynak
-                satırlarını da içeriyor; Dış kaynaklar çipi onların
-                daraltılmış görünümü. İkisi de title ile söyleniyor. */}
-            <span className="facet-grp">
-              <span className="gl">{tl('inbox.f.subject', lang)}</span>
-              {SUBJECT_LANES.map(l => (
-                <span key={l} onClick={() => setSubjectLane(l)}
-                  title={SUBJECT_TITLE[l] ? tl(SUBJECT_TITLE[l], lang) : undefined}
-                  className={`facet${subjectLane === l ? ' on' : ''}`}>
-                  {tl(SUBJECT_LABEL[l], lang)}
-                  {l === 'db' && dbLaneCount !== undefined && ` (${dbLaneCount})`}
-                  {l === 'external' && externalLaneCount !== undefined && ` (${externalLaneCount})`}
+        {/* Liste şablonu FAZ 4 (list-page-audit §5.1): `shell={false}` — kap yukarıdaki `.page-body`
+            (detay açıkken gizli ama mount'lu; ikinci `#content` olmasın). Sekmeler + açıklama
+            header'da (K7, K12), arama + Durum/Ekip/Öncelik/Tür önde, ikinciller Diğer süzgeçler'de,
+            kayıtlı görünüm compact sağ kümede, Alarm kuralları + Döküm ikincil eylem, ana düğme yok
+            (K2), sayım cümlesi + bayat / kırpma rozetleri sonuç bilgisi (K8). Toplu çubuk tablonun
+            hemen üstünde (mockup K24 açık karar); satır eylemleri aynen (K4). */}
+        <ListPage shell={false}
+        header={(
+          <>
+            {tabStrip}
+            {/* v0.10.1081 — varsayılan metni sabitlerden türer (elle yazılmaz). */}
+            <p style={{ color: 'var(--text2)', fontSize: 13, marginBottom: 14 }}>
+              Everything needing a human — Problems (alert rules), open Exception
+              groups, and active Anomaly detections. Default view:{' '}
+              <b>{PRIO_DEFAULT.length === PRIO_ALL.length ? 'all priorities' : `${PRIO_DEFAULT.join(' + ')} only`}</b>,{' '}
+              {kindDefault.map(k => KIND_LABEL[k]).join(' + ')}, P1 first. Click any row to open its detail page.
+            </p>
+          </>
+        )}
+        search={(
+          <>
+            {/* 2026-12-15 — arama kutusu çubuğun SOLUNDA (operatör: "Search solda
+                olsa daha iyi"). v0.9.251 — one box, matched SERVER-side across service +
+                title + source. Title was the gap: with thousands of open
+                items an operator could narrow to a service but never to
+                "timeout" or "OOMKilled". Client-side filtering wouldn't
+                have worked either — the list is a server-capped top slice,
+                so a term present only on row 900 would never arrive. */}
+            <SearchField ref={searchInputRef} value={searchFilter}
+              onChange={setSearchFilter}
+              placeholder="Search service, title, source…"
+              aria-label="Search service, title, source"
+              hint="/"
+              title="Case-insensitive substring match across the service, the title and the source label."
+              width={220} />
+          </>
+        )}
+        filters={(
+          <>
+            {/* Status pivot — single-select. v0.9.356: 'ignored' "All" diye
+                etiketleniyordu (iki anlamı belirsiz "All"). v0.10.2476 (operatör:
+                "problemler kapanınca ayrıca gözüksün aktifler arasında kalmasın")
+                — Açık · Kapanan · Susturulan · Tümü, "Diğer süzgeçler"den ana
+                çubuğa taşındı: kapanmış Problem'ler tek tıkla, ayrı görünümde. */}
+            <span className="facet-grp" role="radiogroup" aria-label={tl('inbox.f.status', lang)}>
+              <span className="gl">{tl('inbox.f.status', lang)}</span>
+              {STATUS_PIVOTS.map(s => (
+                <span key={s} role="radio" aria-checked={statusFilter === s} tabIndex={0}
+                  onClick={() => setStatusFilter(s)}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setStatusFilter(s); } }}
+                  className={`facet${statusFilter === s ? ' on' : ''}`}>
+                  {tl(STATUS_LABEL[s], lang)}
                 </span>
               ))}
             </span>
-            {/* v0.10.706 — kategori (Davis sınıfı). Sayılar sayfadaki
-                satırlardan (sunucu sayımı yok; sözlük küçük, ucuz). */}
-            <FacetMultiSelect label={tl('inbox.f.category', lang)}
-              options={INBOX_CAT_ALL.map(c => ({
-                value: c, label: INBOX_CAT_LABEL[c], count: catCounts[c] ?? 0 }))}
-              selected={catSet as Set<string>}
-              onToggle={toggleCat} onSolo={soloCat} onAll={allCat} />
+            {/* v0.10.2124 (S4) — Ekip önde: `team` (owner VEYA SRE, v0.9.1246 /
+                DECISIONS:12118 kararı değişmez). Eski çipin yerini alır: seçili
+                takım açılırda GÖRÜNÜR; katalogda olmayan takım (sohbet derin
+                linki) seçenek olarak eklenir, sessizce düşmez. */}
+            <NativeSelect size="sm" value={teamFilter}
+              onChange={e => setTeamFilter(e.target.value)}
+              aria-label={tl('inbox.team.aria', lang)}
+              title={tl('inbox.team.title', lang)}
+              className={cn('ib-team-select', FIELD_SURFACE)}>
+              <NativeSelectOption value="">{tl('inbox.team.all', lang)}</NativeSelectOption>
+              {teamOptions.map(o => <NativeSelectOption key={o} value={o}>{o}</NativeSelectOption>)}
+            </NativeSelect>
+            {/* v0.9.357 (mockup C, operatör: "C daha uygun bizim kuruma") —
+                çip grupları sayılı multi-select dropdown'lara döndü; Owner/SRE
+                select'leriyle tek dil. v0.9.356'nın "sadece"/"tümü" jestleri
+                panelin içinde yaşıyor; sayılar da orada — yoğunluk bir tık
+                arkaya taşındı, kaybolmadı. */}
+            <FacetMultiSelect label={tl('inbox.f.priority', lang)}
+              options={(['P1', 'P2', 'P3'] as const).map(pp => ({
+                value: pp, label: pp, count: counts[pp] ?? 0 }))}
+              selected={prioSet}
+              onToggle={togglePrio} onSolo={soloPrio} onAll={allPrio} />
+            {/* v0.10.1081 — varsayılan yalnız P1; dışarıda kalan öncelikler TEK
+                tıkla açılır (açılır menüye girmeden), sayılarıyla. */}
+            {prioSet.size < PRIO_ALL.length && (
+              <Button variant="ghost" size="sm" onClick={allPrio}
+                title={tl('inbox.allPrio.title', lang)}>
+                {tf('inbox.allPrio', lang, { c: PRIO_ALL.reduce((n, pp) => n + (counts[pp] ?? 0), 0) })}
+              </Button>
+            )}
 
-            {/* v0.9.525 — first-seen penceresi. Küçük sabit küme → düz
-                <select> (frontend-design-system, eski frontend-conventions: ≤10 değer picker istemez). */}
-            <select
-              value={sinceFilter}
-              onChange={e => setParam('since', e.target.value || null)}
-              title={tl(closedView ? 'inbox.closed.window.title' : 'inbox.since.title', lang)}
-              style={{
-                background: 'var(--field-bg)', color: 'var(--text)',
-                border: '1px solid var(--border)', borderRadius: 6,
-                fontSize: 12, padding: '4px 8px',
-              }}
-            >
-              {SINCE_OPTS.map(o => <option key={o.v} value={o.v}>{closedView && o.v === '' ? tl('inbox.closed.window.default', lang) : o.label}</option>)}
-            </select>
-            {/* Team filters (v0.5.234). Distinct values come from
-                the current result set so an operator can stack
-                owner + SRE narrows without losing the option list.
-                Empty option = "all". Server-side filter (no client
-                re-fetch shaping) so the result count drops
-                accurately as the operator narrows. */}
-            <select value={ownerFilter}
-              onChange={e => setOwnerFilter(e.target.value)}
-              title="Filter by service.ownerTeam"
-              style={{ fontSize: 12, padding: '4px 8px', minWidth: 130 }}>
-              <option value="">Owner: all</option>
-              {ownerOptions.map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-            <select value={sreFilter}
-              onChange={e => setSreFilter(e.target.value)}
-              title="Filter by service.sreTeam"
-              style={{ fontSize: 12, padding: '4px 8px', minWidth: 130 }}>
-              <option value="">SRE: all</option>
-              {sreOptions.map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </div>
-          {!inboxQ.isPending && !inboxQ.isError && (
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              fontSize: 11.5, color: 'var(--text3)', marginBottom: 8,
-            }}>
-              {minOcc > 0 && floorDefault ? (
-                // v0.10.949 — varsayılan kip: taban + çoklu-servis istisnası.
-                // Gizlenen = "tabanın altında, tek serviste"; istisnayla
-                // tutulanlar ayrıca sayılır (rastlantısal eşleşme görünür kalsın).
-                // Yayılım kapalıysa (spreadOff) düz taban dili: "Showing N+ groups · X hidden".
-                // v0.10.949 — regressed istisnası her iki dilde de (yayılımdan bağımsız).
-                <>
-                  <span title={spreadOff ? spreadOffFloorTitle(effFloor, lang) : defaultFloorTitle(effFloor, spreadWin, lang)}>
-                    Showing <b style={{ color: 'var(--text2)' }}>{effFloor}+</b> groups{spreadOff ? ' and regressed groups' : <>, regressed groups and groups (2+ occurrences) seen in ≥2 services at the same time{spreadWin ? ` (±${spreadWin} min)` : ''}</>}
-                    {floorLive && hiddenByMinOcc > 0 && <> · <b style={{ color: 'var(--text2)' }}>{hiddenByMinOcc}</b> {spreadOff ? 'hidden' : <>groups below {effFloor}, single service, hidden</>}</>}
-                    {!spreadOff && keptBySpread > 0 && <> · <b style={{ color: 'var(--text2)' }}>{keptBySpread}</b> multi-service groups shown although below {effFloor}</>}
-                    {keptRegressed > 0 && <> · <b style={{ color: 'var(--text2)' }}>{keptRegressed}</b> regressed groups shown although below {effFloor}</>}
+            {/* v0.9.1342 — db şeridinde Tür facet'i GİZLİ ve bu bir
+                gizleme değil dürüstlük: o şeritte sunucu `kind`i
+                ["problem"]e zorluyor (db özneli satır yalnız problems
+                kaynağında var). Açık bırakmak, tıklandığında hiçbir şey
+                değiştirmeyen bir kontrol göstermek olurdu. */}
+            {subjectLane === 'service' && (
+              <FacetMultiSelect label={tl('inbox.f.kind', lang)}
+                options={kindAll.map(k => ({
+                  value: k, label: tl(KIND_LABEL_KEY[k], lang), count: counts[k] ?? 0 }))}
+                selected={kindSet as Set<string>}
+                onToggle={k => toggleKind(k as InboxKind)}
+                onSolo={k => soloKind(k as InboxKind)} onAll={allKind} />
+            )}
+
+            {/* Env hint chip (v0.8.387) — non-interactive; the pick lives
+                in the Topbar EnvPicker. Surfaces the service-scoped
+                semantics so the operator doesn't read rows as per-env. */}
+            {/* v0.10.922 (sade palet adım 1) — bilgi çipi üst veri: nötr. Env, service ve team
+                çipleri süzgeçlerin hemen ardında (liste şablonu: sağa itme boşluğu kalktı, sağ küme
+                kayıtlı görünüm + eylemlerin). */}
+            {env && (
+              <span className="badge b-gray" style={{ cursor: 'help' }}
+                title={`Showing items on services seen in "${env}" during the last hour (global environment picker). Triage rows carry no environment of their own — a row on a multi-env service still shows, and service-less (global) alerts always show. External-source problems (Oracle / Influx) follow the service they were mapped to; those with no mapped service have no environment and show only when no environment is selected — the lane and sidebar counts use the same rule.`}>
+                env: {env} — service-scoped
+              </span>
+            )}
+
+            {serviceFilter && (
+              <Chip onRemove={() => setServiceFilter('')}
+                removeLabel={`Remove the ${serviceFilter} service filter`}
+                title="Service filter carried in the URL (?service=). Narrows on top of the search box.">
+                service: {serviceFilter}
+              </Chip>
+            )}
+            {/* v0.9.1246 — takım süzgeci GÖRÜNÜR çip (× ile temizlenir); v0.10.2124'ten
+                beri Ekip açılırı da aynı paramı gösterir, çip derin linkte kalır. */}
+            {teamFilter && (
+              <Chip onRemove={() => setTeamFilter('')}
+                removeLabel={tf('inbox.teamChip.remove', lang, { t: teamFilter })}
+                title={tl('inbox.teamChip.title', lang)}>
+                {tl('inbox.teamChip', lang)}{teamFilter}
+              </Chip>
+            )}
+          </>
+        )}
+        /* v0.10.2124 (S4) — ikincil süzgeçler kapalı bölümde; varsayılan-dışı
+            bir değer etkinse açık gelir (inboxMoreFiltersActive). Hiçbir URL
+            paramı silinmedi: Öğrenilen, Özne, Kategori, First seen, Owner/SRE
+            ve occurrence tabanı burada (Durum v0.10.2476'dan beri önde, kayıtlı
+            görünümler liste şablonu FAZ 4'ten beri sağ kümede). */
+        moreFilters={{
+          activeCount: moreActive.length,
+          content: (
+            <>
+              <div className="facetbar">
+                {/* v0.10.1015 (operatör: "hangisi gerçek problem hangisi değil zamanla
+                    öğretelim") — öğretme görünümü. Tek-seçim, URL'de ?verdict=.
+                    "Problem değil" işaretli imzalar varsayılanda gizlenir; sayısı
+                    çipte hep görünür ve tek tıkla açılır (gizlenen şey saklanmaz). */}
+                <span className="facet-grp">
+                  <span className="gl">{tl('inbox.f.learned', lang)}</span>
+                  <span onClick={() => setVerdictView('triage')} className={`facet${verdictView === 'triage' ? ' on' : ''}`}
+                    title={tl('inbox.v.triage.title', lang)}>
+                    Triage
                   </span>
-                  <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>show all</Button>
-                  <Button variant="ghost" size="sm" onClick={() => setMinOcc(10)}>10+</Button>
-                </>
-              ) : minOcc > 0 ? (
-                <>
-                  <span title={tl('inbox.minOcc.title', lang)}>
-                    Showing groups with <b style={{ color: 'var(--text2)' }}>{minOcc}+</b> occurrences
-                    {hiddenByMinOcc > 0 && <> — <b style={{ color: 'var(--text2)' }}>{hiddenByMinOcc}</b> hidden</>}
+                  <span onClick={() => setVerdictView('noise')} className={`facet${verdictView === 'noise' ? ' on' : ''}`}
+                    title={tl('inbox.v.noise.title', lang)}>
+                    {tf('inbox.v.noise', lang, { c: noiseCount })}
                   </span>
-                  <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>show all</Button>
-                  {minOcc !== 10 && (
-                    <Button variant="ghost" size="sm" onClick={() => setMinOcc(10)}>10+</Button>
+                </span>
+
+                {/* v0.9.1342 (operatör kararı) — ÖZNE şeridi. Durum pivotuyla
+                    aynı dil: tek-seçim çip grubu, URL'de ?subject=.
+
+                    Neden ayrı bir ŞERİT ve bir facet DEĞİL: bir facet seçimi
+                    satırları aynı listede birleştirir ve db problemleri servis
+                    problemleriyle öncelik sırasında YARIŞIRDI. Operatörün
+                    istemediği tam olarak bu.
+
+                    Sayı yalnız Veritabanları çipinde: o şerit TEK kaynaklı
+                    (problems), yani sayı TAM. Servis şeridi dört kaynaklı ve
+                    tek bir COUNT ile dürüstçe ifade edilemez — sunucu onu
+                    iddia etmiyor, ekran da uydurmuyor.
+
+                    v0.10.1026 — varsayılan (Servisler) şeridi dış kaynak
+                    satırlarını da içeriyor; Dış kaynaklar çipi onların
+                    daraltılmış görünümü. İkisi de title ile söyleniyor. */}
+                <span className="facet-grp">
+                  <span className="gl">{tl('inbox.f.subject', lang)}</span>
+                  {SUBJECT_LANES.map(l => (
+                    <span key={l} onClick={() => setSubjectLane(l)}
+                      title={SUBJECT_TITLE[l] ? tl(SUBJECT_TITLE[l], lang) : undefined}
+                      className={`facet${subjectLane === l ? ' on' : ''}`}>
+                      {tl(SUBJECT_LABEL[l], lang)}
+                      {l === 'db' && dbLaneCount !== undefined && ` (${dbLaneCount})`}
+                      {l === 'external' && externalLaneCount !== undefined && ` (${externalLaneCount})`}
+                    </span>
+                  ))}
+                </span>
+                {/* v0.10.706 — kategori (Davis sınıfı). Sayılar sayfadaki
+                    satırlardan (sunucu sayımı yok; sözlük küçük, ucuz). */}
+                <FacetMultiSelect label={tl('inbox.f.category', lang)}
+                  options={INBOX_CAT_ALL.map(c => ({
+                    value: c, label: INBOX_CAT_LABEL[c], count: catCounts[c] ?? 0 }))}
+                  selected={catSet as Set<string>}
+                  onToggle={toggleCat} onSolo={soloCat} onAll={allCat} />
+
+                {/* v0.9.525 — first-seen penceresi. Küçük sabit küme → düz
+                    <select> (frontend-design-system, eski frontend-conventions: ≤10 değer picker istemez). */}
+                <select
+                  value={sinceFilter}
+                  onChange={e => setParam('since', e.target.value || null)}
+                  title={tl(closedView ? 'inbox.closed.window.title' : 'inbox.since.title', lang)}
+                  style={{
+                    background: 'var(--field-bg)', color: 'var(--text)',
+                    border: '1px solid var(--border)', borderRadius: 6,
+                    fontSize: 12, padding: '4px 8px',
+                  }}
+                >
+                  {SINCE_OPTS.map(o => <option key={o.v} value={o.v}>{closedView && o.v === '' ? tl('inbox.closed.window.default', lang) : o.label}</option>)}
+                </select>
+                {/* Team filters (v0.5.234). Distinct values come from
+                    the current result set so an operator can stack
+                    owner + SRE narrows without losing the option list.
+                    Empty option = "all". Server-side filter (no client
+                    re-fetch shaping) so the result count drops
+                    accurately as the operator narrows. */}
+                <select value={ownerFilter}
+                  onChange={e => setOwnerFilter(e.target.value)}
+                  title="Filter by service.ownerTeam"
+                  style={{ fontSize: 12, padding: '4px 8px', minWidth: 130 }}>
+                  <option value="">Owner: all</option>
+                  {ownerOptions.map(o => <option key={o} value={o}>{o}</option>)}
+                </select>
+                <select value={sreFilter}
+                  onChange={e => setSreFilter(e.target.value)}
+                  title="Filter by service.sreTeam"
+                  style={{ fontSize: 12, padding: '4px 8px', minWidth: 130 }}>
+                  <option value="">SRE: all</option>
+                  {sreOptions.map(o => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+              {!inboxQ.isPending && !inboxQ.isError && (
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  fontSize: 11.5, color: 'var(--text3)', marginBottom: 8,
+                }}>
+                  {minOcc > 0 && floorDefault ? (
+                    // v0.10.949 — varsayılan kip: taban + çoklu-servis istisnası.
+                    // Gizlenen = "tabanın altında, tek serviste"; istisnayla
+                    // tutulanlar ayrıca sayılır (rastlantısal eşleşme görünür kalsın).
+                    // Yayılım kapalıysa (spreadOff) düz taban dili: "Showing N+ groups · X hidden".
+                    // v0.10.949 — regressed istisnası her iki dilde de (yayılımdan bağımsız).
+                    <>
+                      <span title={spreadOff ? spreadOffFloorTitle(effFloor, lang) : defaultFloorTitle(effFloor, spreadWin, lang)}>
+                        Showing <b style={{ color: 'var(--text2)' }}>{effFloor}+</b> groups{spreadOff ? ' and regressed groups' : <>, regressed groups and groups (2+ occurrences) seen in ≥2 services at the same time{spreadWin ? ` (±${spreadWin} min)` : ''}</>}
+                        {floorLive && hiddenByMinOcc > 0 && <> · <b style={{ color: 'var(--text2)' }}>{hiddenByMinOcc}</b> {spreadOff ? 'hidden' : <>groups below {effFloor}, single service, hidden</>}</>}
+                        {!spreadOff && keptBySpread > 0 && <> · <b style={{ color: 'var(--text2)' }}>{keptBySpread}</b> multi-service groups shown although below {effFloor}</>}
+                        {keptRegressed > 0 && <> · <b style={{ color: 'var(--text2)' }}>{keptRegressed}</b> regressed groups shown although below {effFloor}</>}
+                      </span>
+                      <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>show all</Button>
+                      <Button variant="ghost" size="sm" onClick={() => setMinOcc(10)}>10+</Button>
+                    </>
+                  ) : minOcc > 0 ? (
+                    <>
+                      <span title={tl('inbox.minOcc.title', lang)}>
+                        Showing groups with <b style={{ color: 'var(--text2)' }}>{minOcc}+</b> occurrences
+                        {hiddenByMinOcc > 0 && <> — <b style={{ color: 'var(--text2)' }}>{hiddenByMinOcc}</b> hidden</>}
+                      </span>
+                      <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>show all</Button>
+                      {minOcc !== 10 && (
+                        <Button variant="ghost" size="sm" onClick={() => setMinOcc(10)}>10+</Button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span>Showing <b style={{ color: 'var(--text2)' }}>every</b> row, including one-off exceptions</span>
+                      <Button variant="ghost" size="sm" onClick={() => setMinOcc(DEFAULT_MIN_OCC)}>{tf('inbox.minOcc.default', lang, { n: DEFAULT_MIN_OCC })}</Button>
+                    </>
                   )}
-                </>
-              ) : (
-                <>
-                  <span>Showing <b style={{ color: 'var(--text2)' }}>every</b> row, including one-off exceptions</span>
-                  <Button variant="ghost" size="sm" onClick={() => setMinOcc(DEFAULT_MIN_OCC)}>{tf('inbox.minOcc.default', lang, { n: DEFAULT_MIN_OCC })}</Button>
-                </>
+                  {/* v0.9.1332 — sürüklenmiş kolon genişliklerinin çıkmazı (operatör:
+                      "neden sayfa yatayda kayıyor"). v0.10.939 (tablo standardı S8):
+                      "Kolonları sıfırla" artık başlık satırının ⋯ menüsünde
+                      (DataTableHead), sayfa başına düğme yok. */}
+                </div>
               )}
-              {/* v0.9.1332 — sürüklenmiş kolon genişliklerinin çıkmazı (operatör:
-                  "neden sayfa yatayda kayıyor"). v0.10.939 (tablo standardı S8):
-                  "Kolonları sıfırla" artık başlık satırının ⋯ menüsünde
-                  (DataTableHead), sayfa başına düğme yok. */}
-            </div>
-          )}
-        </MoreFilters>
-
+            </>
+          ),
+        }}
+        // v0.9.255 — kayıtlı görünümler (yalnız queryString saklar); FAZ 4'te Diğer süzgeçler'den sağ kümeye.
+        saved={<SavedViewsBar page="inbox" variant="compact" />}
+        actions={(
+          <>
+            <Link to="/alerts" className="sec">{tl('inbox.foot.rules', lang)}</Link>
+            <ProblemSourceBreakdownEntry />{/* v0.10.2478 — kaynak dökümü (?view=breakdown) */}
+          </>
+        )}
+        resultInfo={(
+          <>
+            {showingStale && <span className="badge b-warn">{tl('inbox.stale', lang)}</span>}
+            {/* v0.9.487 — "bakmadığın türlerde" + "öncelik filtresi dışında"
+                şeritleri operatör kararıyla kaldırıldı; sayılar facet
+                chip'lerinde yaşıyor. */}
+            {/* v0.10.2122 (S2) — üst sayım cümlesi: tek satır, akışta (yapışkan değil). */}
+            {countSentence && <span className="ib-summary" data-testid="inbox-count-sentence">{countSentence}</span>}
+            {scanCapped && (
+              <span className="badge b-warn"
+                title={tl('inbox.scanCapped.title', lang)}>
+                {tl('inbox.scanCapped', lang)}
+              </span>
+            )}
+            {/* v0.10.1081 — kırpma SEÇİLİ sıralamaya göre (varsayılan ilk
+                görülme); öncelik süzgeci tavandan önce uygulanır. */}
+            {capped && (
+              <span className="badge b-warn"
+                title="The server filters by the chosen priorities, sorts the whole matching queue by the chosen column and returns the top slice. Narrow by service, team or environment to reach the rest.">
+                {tf('inbox.capped', lang, { total: capped.total, shown: capped.shown, sort: capSortLabel(srvSort.id, srvSort.dir, lang) })}
+              </span>
+            )}
+          </>
+        )}>
         {/* v0.9.252 — bulk acknowledge. Appears only with a selection so
             the toolbar above stays quiet during normal triage.
 
@@ -1096,36 +1140,6 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
           </div>
         )}
 
-        {showingStale && (
-          <div style={{ marginBottom: 8 }}>
-            <span className="badge b-warn">
-              {tl('inbox.stale', lang)}
-            </span>
-          </div>
-        )}
-        {/* v0.9.487 — "bakmadığın türlerde" + "öncelik filtresi dışında"
-            şeritleri operatör kararıyla kaldırıldı; sayılar facet
-            chip'lerinde yaşıyor. */}
-        {/* v0.10.2122 (S2) — üst sayım cümlesi: tek satır, akışta (yapışkan değil). */}
-        {countSentence && <p className="ib-summary" data-testid="inbox-count-sentence">{countSentence}</p>}
-        {scanCapped && (
-          <div style={{ marginBottom: 8 }}>
-            <span className="badge b-warn"
-              title={tl('inbox.scanCapped.title', lang)}>
-              {tl('inbox.scanCapped', lang)}
-            </span>
-          </div>
-        )}
-        {capped && (
-          <div style={{ marginBottom: 8 }}>
-            {/* v0.10.1081 — kırpma SEÇİLİ sıralamaya göre (varsayılan ilk
-                görülme); öncelik süzgeci tavandan önce uygulanır. */}
-            <span className="badge b-warn"
-              title="The server filters by the chosen priorities, sorts the whole matching queue by the chosen column and returns the top slice. Narrow by service, team or environment to reach the rest.">
-              {tf('inbox.capped', lang, { total: capped.total, shown: capped.shown, sort: capSortLabel(srvSort.id, srvSort.dir, lang) })}
-            </span>
-          </div>
-        )}
         {/* v0.10.1016 — "Problem değil" görünümü: bu işaret bildirimi de
             susturuyor mu (durum herkese; anahtar yalnız admin). */}
         {verdictView === 'noise' && <ProblemVerdictPolicyBar />}
@@ -1319,16 +1333,15 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
             aynı alarm problemleri yukarıdaki listede. "Take it" İlgilenen
             hücresinde; ROOT CAUSE rozeti ve "Ne oldu?" detayda (?problem=). */}
         {/* v0.10.2124 (S4) — sayfa altı bağlantıları (mockup): durum
-            görünümleri mevcut süzgeçleri korur; kural yönetimi /alerts. */}
+            görünümleri mevcut süzgeçleri korur. Liste şablonu FAZ 4: kural
+            yönetimi (/alerts) ve Döküm sağ kümede ikincil eylem; Closed /
+            Ignored burada kalır (mockup K26 açık karar). */}
         <nav className="ib-foot" aria-label={tl('inbox.foot', lang)}>
           <Link to={inboxStatusHref(searchParams, 'closed')}>{tl('inbox.foot.resolved', lang)}</Link>
           <span aria-hidden="true">·</span>
           <Link to={inboxStatusHref(searchParams, 'ignored')}>{tl('inbox.foot.ignored', lang)}</Link>
-          <span aria-hidden="true">·</span>
-          <Link to="/alerts">{tl('inbox.foot.rules', lang)}</Link>
-          <span aria-hidden="true">·</span>
-          <ProblemSourceBreakdownEntry />{/* v0.10.2478 — kaynak dökümü (?view=breakdown) */}
         </nav>
+      </ListPage>
       </div>
 
       {/* v0.10.1081 — yerinde triyaj çekmecesi (v0.8.292) KALDIRILDI; her

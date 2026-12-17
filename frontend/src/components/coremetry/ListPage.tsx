@@ -54,6 +54,9 @@ export interface ListPageProps {
   resultInfo?: ReactNode;
   /** Görünüm seçimi / kıyas / kolonlar — tablo üstü sağ. */
   viewOptions?: ReactNode;
+  /** false → PageShell (`#content`) çizilmez; aynı çocuklar aynı sırada, kabı sayfa kurar (FAZ 4
+   *  Inbox: detay açıkken gizli ama mount'lu `.page-body` kuyruğu, çift `#content` olmasın). Varsayılan true. */
+  shell?: boolean;
   /** false → filtre satırı çizilmez (ör. ilk yükleme ve okuma hatası). Varsayılan true. */
   controls?: boolean;
   /** Tablo + sayfalayıcı. */
@@ -66,7 +69,7 @@ const has = (n: ReactNode) => n != null && n !== false && n !== '';
 
 export function ListPage({
   header, search, filters, moreFilters, saved, actions, primaryAction, resultInfo, viewOptions,
-  controls = true, children,
+  shell = true, controls = true, children,
 }: ListPageProps) {
   // Dizi (Fragment değil): PageControls `Children.toArray` ile çocukları tek tek görür —
   // lead seçimi ve ≤640px paneli yuva başına çalışır.
@@ -89,8 +92,11 @@ export function ListPage({
   ) : undefined;
   const tableTop = has(resultInfo) || has(viewOptions);
 
-  return (
-    <PageShell>
+  // Kabuk (`#content`) filtre satırından ÖNCE yazılır: pageControls testi kabuk kabını kaynak
+  // sırasıyla arar; `shell={false}` iken kabı çağıran sayfa kurar (Inbox `.page-body`).
+  const wrap = (body: ReactNode) => (shell ? <PageShell>{body}</PageShell> : body);
+  return (wrap(
+    <>
       {has(header) && <div data-lp-slot="header" className="contents">{header}</div>}
       {controls && (
         <FilterBar sticky chips={NO_CHIPS} onChange={noop} actions={right}>
@@ -106,6 +112,6 @@ export function ListPage({
         </div>
       )}
       {children}
-    </PageShell>
-  );
+    </>,
+  ));
 }

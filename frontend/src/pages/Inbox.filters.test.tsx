@@ -118,7 +118,14 @@ const trigger = (el: HTMLElement) =>
 describe('Problems süzgeçleri — S4 (v0.10.2124)', () => {
   it('varsayılanda önde Ekip/Öncelik/Tür/arama; ikinciller kapalı bölümde', async () => {
     const el = await mount();
-    const bar = el.querySelector('.page-body .facetbar') as HTMLElement;
+    // Liste şablonu FAZ 4: ön süzgeçler ListPage'in arama + süzgeç yuvalarında (eski .facetbar).
+    const slots = [...el.querySelectorAll<HTMLElement>('.page-body [data-lp-slot="search"], .page-body [data-lp-slot="filters"]')];
+    expect(slots).toHaveLength(2);
+    const bar = {
+      textContent: slots.map(x => x.textContent).join(' '),
+      querySelector: (q: string) => slots.map(x => x.querySelector(q)).find(Boolean) ?? null,
+      querySelectorAll: (q: string) => slots.flatMap(x => [...x.querySelectorAll(q)]),
+    };
     expect(bar.querySelector('select[aria-label="Ekip"]')).not.toBeNull();
     expect(bar.textContent).toContain('Öncelik');
     expect(bar.textContent).toContain('Tür');
@@ -162,13 +169,15 @@ describe('Problems süzgeçleri — S4 (v0.10.2124)', () => {
   it('sayfa altı bağlantıları süzgeçleri korur', async () => {
     const el = await mount('/inbox?prio=P1,P2&q=timeout');
     const links = [...el.querySelectorAll<HTMLAnchorElement>('nav.ib-foot a')];
-    expect(links.map(a => a.textContent)).toEqual(['Kapananlar', 'Susturulanlar', 'Alarm kurallarını yönet']);
+    // Liste şablonu FAZ 4: "Alarm kurallarını yönet" sayfa altından sağ kümeye (ikincil eylem).
+    expect(links.map(a => a.textContent)).toEqual(['Kapananlar', 'Susturulanlar']);
+    const rules = el.querySelector<HTMLAnchorElement>('[data-lp-slot="actions"] a[href="/alerts"]');
+    expect(rules?.textContent).toBe('Alarm kurallarını yönet');
     const solved = new URL(links[0].getAttribute('href')!, 'http://x');
     expect(solved.pathname).toBe('/inbox');
     expect(solved.searchParams.get('status')).toBe('closed');
     expect(solved.searchParams.get('q')).toBe('timeout');
     expect(new URL(links[1].getAttribute('href')!, 'http://x').searchParams.get('status')).toBe('ignored');
-    expect(links[2].getAttribute('href')).toBe('/alerts');
   });
 });
 

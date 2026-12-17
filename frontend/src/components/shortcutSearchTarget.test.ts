@@ -164,7 +164,8 @@ describe('C3 — bir dosyada `/` için TEK sahip', () => {
     // koşuyor demektir. Eşikler bugünkü sayıların (8 / 5) altında
     // tutuldu ki normal dalgalanma testi kırmızıya çevirmesin.
     expect(marked.length).toBeGreaterThanOrEqual(6);
-    expect(refs.length).toBeGreaterThanOrEqual(4);
+    // Liste şablonu FAZ 4: Endpoints ve Inbox ListPage'e geçip searchRef'i bıraktı (bugün 3 dosya).
+    expect(refs.length).toBeGreaterThanOrEqual(3);
   });
 
   it('hiçbir dosya hem açık işaret hem searchRef taşımıyor', () => {
