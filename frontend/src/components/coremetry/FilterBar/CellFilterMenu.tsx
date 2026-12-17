@@ -4,10 +4,10 @@
 // çağıranın taslağına yazar; sorgu Ara ile. Hücrenin satır bağlantısı
 // dokunulmaz: menü bağlantının kardeşi, tıklama / tuş olayları satıra
 // kabarcıklanmaz (portal içeriği de React ağacında buradan geçer).
-import { useState, type SyntheticEvent } from 'react';
+import { Fragment, useState, type SyntheticEvent } from 'react';
 import { Button } from '@/components/shadcn/button';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/coremetry/overlay';
 
 export interface CellFilterItem {
@@ -15,6 +15,8 @@ export interface CellFilterItem {
   label: string;
   meta?: string;
   onSelect(): void;
+  /** Süzgeç olmayan eylem (Değeri kopyala): üstüne ayraç çizilir. */
+  separated?: boolean;
 }
 
 export interface CellFilterMenuProps {
@@ -37,10 +39,13 @@ export function CellFilterMenu({ header, ariaLabel, items }: CellFilterMenuProps
         <DropdownMenuContent align="end" className="w-64">
           <DropdownMenuLabel className="truncate font-mono text-xs">{header}</DropdownMenuLabel>
           {items.map(it => (
-            <DropdownMenuItem key={it.key} onSelect={it.onSelect}>
-              <span className="truncate font-mono">{it.label}</span>
-              {it.meta && <span className="ml-auto truncate text-xs text-muted-foreground">{it.meta}</span>}
-            </DropdownMenuItem>
+            <Fragment key={it.key}>
+              {it.separated && <DropdownMenuSeparator />}
+              <DropdownMenuItem onSelect={it.onSelect}>
+                <span className={it.separated ? 'truncate' : 'truncate font-mono'}>{it.label}</span>
+                {it.meta && <span className="ml-auto truncate text-xs text-muted-foreground">{it.meta}</span>}
+              </DropdownMenuItem>
+            </Fragment>
           ))}
         </DropdownMenuContent>
       </DropdownMenu>

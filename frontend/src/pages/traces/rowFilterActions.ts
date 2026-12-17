@@ -11,7 +11,7 @@ import { filterKey } from '@/lib/filterQuery';
 import { mergeRowValue, patchBasic, type TracesBasic, type TracesFilterState } from './filterDraft';
 
 export type RowFilterAction =
-  | { kind: 'basic'; op: '='; patch: Partial<TracesBasic> }
+  | { kind: 'basic'; op: '=' | '>=' | '<='; patch: Partial<TracesBasic> }
   | { kind: 'chip'; op: '='; expr: FilterExpr }
   | { kind: 'exclude'; op: '!has'; key: string; value: string }
   | { kind: 'merge'; op: 'in'; key: string; value: string; values: string[] };
@@ -23,8 +23,8 @@ export interface CellFilter {
   actions: RowFilterAction[];
 }
 
-// Süreli / sayılı / zaman sütunları menü almaz (≥ / ≤ mockup'ta; bu dilimde yok).
-const NO_FILTER = new Set(['time', 'duration', 'spans']);
+// Zaman ve span sayısı sütunları süzgeç karşılığı olmadığı için menü almaz.
+const NO_FILTER = new Set(['time', 'spans']);
 
 /** Hücre → eylemler; değeri olmayan hücre ya da süzülemeyen sütun null. */
 export function cellFilter(colId: string, row: TraceRow, s: TracesFilterState): CellFilter | null {
@@ -44,6 +44,17 @@ export function cellFilter(colId: string, row: TraceRow, s: TracesFilterState): 
       { kind: 'basic', op: '=', patch: { op: v, search: '' } },
       { kind: 'exclude', op: '!has', key: 'name', value: v },
     ] };
+  }
+  if (colId === 'duration') {
+    // Süre yuvası tam ms alır: aşağı / yukarı yuvarlanır ki tıklanan satır hep içeride kalsın.
+    const lo = Math.floor(row.durationMs), hi = Math.max(1, Math.ceil(row.durationMs));
+    if (!Number.isFinite(lo)) return null;
+    const { minMs, maxMs } = s.basic;
+    const actions: RowFilterAction[] = [];
+    // Öteki sınır yeni sınırla çelişirse temizlenir (sonuç hep boş olurdu).
+    if (lo >= 1) actions.push({ kind: 'basic', op: '>=', patch: { minMs: String(lo), maxMs: maxMs && Number(maxMs) < lo ? '' : maxMs } });
+    actions.push({ kind: 'basic', op: '<=', patch: { maxMs: String(hi), minMs: minMs && Number(minMs) > hi ? '' : minMs } });
+    return { key: 'duration', value: `${row.durationMs} ms`, actions };
   }
   if (colId === 'status') {
     // Sağlıklı satırda sinyal yok (hücre boş); hatalıda "Yalnız hata".

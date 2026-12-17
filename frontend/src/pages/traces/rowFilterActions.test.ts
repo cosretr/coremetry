@@ -26,12 +26,24 @@ describe('cellFilter', () => {
     expect(s.basic.search).toBe('');
     expect(c.actions[1]).toEqual({ kind: 'exclude', op: '!has', key: 'name', value: 'GET /orders' });
   });
+  it('süre: ≥ aşağı, ≤ yukarı yuvarlanır; çelişen öteki sınır temizlenir, uyumlu olan kalır', () => {
+    const row = { ...ROW, durationMs: 44.36 } as TraceRow;
+    const at = (min: string, max: string) => fromApplied({ ...EMPTY_BASIC, minMs: min, maxMs: max }, []);
+    const run = (s: ReturnType<typeof at>, i: number) => { const b = applyRowAction(s, cellFilter('duration', row, s)!.actions[i]).basic; return [b.minMs, b.maxMs]; };
+    expect(run(at('', ''), 0)).toEqual(['44', '']);
+    expect(run(at('', ''), 1)).toEqual(['', '45']);
+    expect(run(at('', '500'), 0)).toEqual(['44', '500']);
+    expect(run(at('', '10'), 0)).toEqual(['44', '']);
+    expect(run(at('100', ''), 1)).toEqual(['', '45']);
+    // 1 ms altı: "≥ 0" süzmez, yalnız ≤ sunulur
+    expect(cellFilter('duration', { ...ROW, durationMs: 0.4 } as TraceRow, EMPTY)!.actions.map(a => a.op)).toEqual(['<=']);
+  });
   it('durum: yalnız hatalı satırda, Yalnız hata anahtarı', () => {
     expect(applyRowAction(EMPTY, cellFilter('status', ROW, EMPTY)!.actions[0]).basic.hasError).toBe(true);
     expect(cellFilter('status', { ...ROW, hasError: false }, EMPTY)).toBeNull();
   });
   it('zaman / süre / span sayısı ve boş öznitelik menü almaz', () => {
-    for (const id of ['time', 'duration', 'spans', 'k8s.pod.name', 'missing']) expect(cellFilter(id, ROW, EMPTY)).toBeNull();
+    for (const id of ['time', 'spans', 'k8s.pod.name', 'missing']) expect(cellFilter(id, ROW, EMPTY)).toBeNull();
   });
   it('öznitelik: = ve ≠ çip; taslağa yazar, uygulanmış değişmez', () => {
     const c = cellFilter('http.method', ROW, EMPTY)!;

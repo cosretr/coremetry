@@ -5592,6 +5592,7 @@ export const TR: Record<string, string> = {
   'trc.rowf.menu': 'Süzgeç eylemleri: {v}',
   'trc.rowf.merge': 'Mevcut süzgece ekle',
   'trc.rowf.errOnly': 'Yalnız hatalı trace\'ler',
+  'trc.rowf.copy': 'Değeri kopyala',
   'traces.cols.triggerN': 'Sütunlar ({n})',
   // Filtre çubuğu FAZ 3 — coremetry/FilterBar ailesi (fb.*) + Traces yuvaları.
   'fb.op.eq': 'eşittir',

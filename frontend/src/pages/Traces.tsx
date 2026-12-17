@@ -35,6 +35,9 @@ import {
 } from './traces/filterDraft';
 import { applyRowAction, cellFilter } from './traces/rowFilterActions';
 import { CellFilterMenu, opShort } from '@/components/coremetry/FilterBar';
+import { toast } from '@/lib/toast';
+import { copyToClipboard } from '@/lib/clipboard';
+import { duration as durationText } from '@/lib/format/duration';
 // v0.10.1951 — shadcn Traces dilimi 1 (karar g = B: tablo motoru değişmez): ui Button → shadcn Button.
 // Eşleme: primary→default, secondary→outline, ghost→ghost; ui sm/xs (24 px) → shadcn xs (24 px) — yoğunluk birebir.
 import { Button } from '@/components/shadcn/button';
@@ -1187,10 +1190,10 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         id,
         label: colLabel(id, lang),
         width: COL_W[id] ?? ATTR_W,
+        ...(id === 'status' ? { minWidth: COL_W.status } : {}), // rozet sığdırmada kırpılmasın
         // v0.9.542 (operatör: "boşluklar güzel durmuyor, fit olsun") —
         // artan genişliği Operation emsin. table-layout:fixed artanı
         // aksi hâlde TÜM kolonlara serpiyor ve tablo dağılmış görünüyor
-        ...(id === 'status' ? { minWidth: COL_W.status } : {}), // rozet sığdırmada kırpılmasın
         // (v0.9.501 Trend kolonu sınıfı). Emici olarak Operation seçildi:
         // içerik olarak en uzun alan o ("INSERT db0p.TUK_TURUN_SEPET_
         // HEADER" gibi), yani fazladan piksel en çok orada işe yarıyor.
@@ -1860,14 +1863,18 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                           <Link to={href} state={{ from: loc.pathname + loc.search }} className={id === 'operation' ? 'row-link row-link--name' : 'row-link'}>{cell}</Link>
                           {cf && (
                             <CellFilterMenu header={`${cf.key}: ${cf.value}`} ariaLabel={tf('trc.rowf.menu', lang, { v: cf.value })}
-                              items={cf.actions.map((a, ai) => ({
+                              items={[...cf.actions.map((a, ai) => ({
                                 key: `${ai}`,
                                 label: a.kind === 'merge' ? tl('trc.rowf.merge', lang)
                                   : id === 'status' ? tl('trc.rowf.errOnly', lang)
+                                  : a.kind === 'basic' && a.op !== '=' ? `${a.op === '>=' ? '≥' : '≤'} ${durationText(Number(a.op === '>=' ? a.patch.minMs : a.patch.maxMs), lang)}`
                                   : `${a.kind === 'exclude' ? '≠' : '='} ${cf.value}`,
                                 meta: a.kind === 'merge' ? `${opShort('in', lang)}: ${a.values.join(', ')}` : a.kind === 'exclude' ? opShort(a.op, lang) : a.kind === 'chip' ? cf.key : undefined,
                                 onSelect: () => updateDraft(d => applyRowAction(d, a)),
-                              }))} />
+                              })), ...(id === 'status' ? [] : [{
+                                key: 'copy', label: tl('trc.rowf.copy', lang), separated: true,
+                                onSelect: () => { void copyToClipboard(cf.value).then(ok => { if (ok) toast.success(tl('fb.undo.copied', lang)); }); },
+                              }])]} />
                           )}
                           {/* v0.10.2116 (operatör kararı 2026-11-13) — satır-içi kiosk ⧉
                               düğmesi KALDIRILDI; kiosk girişi yalnız trace detayında

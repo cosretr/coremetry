@@ -389,4 +389,5 @@ describe('S0 — DOM yapı kaydı (sabit fikstür, ilk 3 satır; sınıf adı YO
 // Filtre çubuğu FAZ 3 (mockup filtre-cubugu.html onaylı, "sonuç satırından
 // ekleme") — değeri olan süzülebilir hücre +2 (menü kabı + "+" düğmesi):
 // service, operation ve iki öznitelik kolonu 2 → 4. Bilinçli artış.
-const NODES_BASELINE: number[] = [2, 4, 4, 4, 4, 5, 2, 1];
+// 2026-12-17 — süre hücresi de aynı menüyü aldı (≥ / ≤ / Değeri kopyala): 5 → 7.
+const NODES_BASELINE: number[] = [2, 4, 4, 4, 4, 7, 2, 1];

@@ -5662,6 +5662,7 @@ export const EN: Record<string, string> = {
   'trc.rowf.menu': 'Filter actions: {v}',
   'trc.rowf.merge': 'Add to current filter',
   'trc.rowf.errOnly': 'Only failed traces',
+  'trc.rowf.copy': 'Copy value',
   'traces.cols.triggerN': 'Columns ({n})',
   // Filter bar PHASE 3 — coremetry/FilterBar family (fb.*) + Traces slots.
   'fb.op.eq': 'equals',
