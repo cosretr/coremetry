@@ -194,11 +194,6 @@
       "count": 5
     }
   },
-  "src/pages/Messaging.tsx": {
-    "ui/no-raw-element": {
-      "count": 1
-    }
-  },
   "src/pages/Monitors.tsx": {
     "ui/no-raw-element": {
       "count": 2

@@ -13,7 +13,8 @@ import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { encodeDestinationParam, decodeDestinationParam } from './messaging/destinationParam';
 import { depRowKey } from '@/lib/depsTable';
 import type { MessagingInstance, MessagingOverview } from '@/lib/types';
-import { PageShell } from '@/components/coremetry/PageShell';
+import { ListPage } from '@/components/coremetry/ListPage';
+import { Button as ShButton } from '@/components/shadcn/button';
 import { useHttpPromql } from '@/lib/queries/httpMetrics';
 import { topicLagMap, sortByLag } from './messaging/topicLag'; // v0.10.1959
 import { KAFKA_LIST_ITEMS, kafkaTopicStats, kafkaListSummary, kafkaSvcNameItems, kafkaSvcNames, kafkaTopicKey, type KafkaListSummary, type KafkaTopicStat } from './messaging/kafkaOverview'; // v0.10.1961
@@ -232,23 +233,50 @@ export default function MessagingPage() {
   return (
     <>
       <Topbar title={tn('nav.messaging')} range={range} onRangeChange={setRange} />
-      <PageShell>
-        <div style={{ marginBottom: 14, fontSize: 12, color: 'var(--text2)' }}>
-          Every queue / topic the platform's services produced to or consumed from
-          in the selected window. Derived from spans with a populated
-          {' '}<code>messaging.system</code> attribute. {/* v0.9.256 — eski metin
-          "Click a row to drill into matching traces" diyordu; satır DRAWER
-          açıyor, trace'e gitmiyor. Yanlış vaat, operatörün "trace'e
-          erişemiyorum" şikayetinin bir parçasıydı. */}
-          {t('msg.clickHint', lang)}
-          {/* v0.9.405 — çakışan yüzey artık birbirine bağlı: consumer
-              span'leri endpoint (giriş) perspektifiyle de listelenir. */}
-          {' '}{t('msg.consumersHint', lang)}{' '}
-          <Link to="/endpoints?entry=rpc">Endpoints · RPC →</Link>
-        </div>
-        {/* v0.9.405 — URL-state taşıyan sayfa görünüm kaydedebilmeli
-            (saved_views şeması hazır; Endpoints emsali). */}
-        <SavedViewsBar page="messaging" />
+      {/* Liste şablonu FAZ 4 (list-page-audit §5.1; Databases emsali, ikisi de DependenciesTable):
+          açıklama paragrafı (K12) ve Kafka şeridi + Topics/Consumers sekmeleri (K7) şablonun üstünde,
+          bugünkü sırada. Filtre satırında yalnız kayıtlı görünüm (sağ küme); arama yuvası boş, sayfa
+          araması tablonun kendi şeridinde kalır (?q / ?msys, K6). Ana düğme yok (K2). Kıyas tablo
+          üstü sağda görünüm seçeneği (K3), bugünkü gibi yalnız Topics görünümünde. */}
+      <ListPage
+        header={(
+          <>
+            <div style={{ marginBottom: 14, fontSize: 12, color: 'var(--text2)' }}>
+              Every queue / topic the platform's services produced to or consumed from
+              in the selected window. Derived from spans with a populated
+              {' '}<code>messaging.system</code> attribute. {/* v0.9.256 — eski metin
+              "Click a row to drill into matching traces" diyordu; satır DRAWER
+              açıyor, trace'e gitmiyor. Yanlış vaat, operatörün "trace'e
+              erişemiyorum" şikayetinin bir parçasıydı. */}
+              {t('msg.clickHint', lang)}
+              {/* v0.9.405 — çakışan yüzey artık birbirine bağlı: consumer
+                  span'leri endpoint (giriş) perspektifiyle de listelenir. */}
+              {' '}{t('msg.consumersHint', lang)}{' '}
+              <Link to="/endpoints?entry=rpc">Endpoints · RPC →</Link>
+            </div>
+            {kSummary && <KafkaStrip s={kSummary} />}
+            {kSummary && (
+              <Tabs value={view} onValueChange={v => setView(v as MsgView)} className="msg-kafka-tabs">
+                <TabsList variant="line" aria-label={t('msg.tabs', lang)}>
+                  <TabsTrigger value="topics">Topics<span className="tab-count">{fmtNum(rows.length)}</span></TabsTrigger>
+                  <TabsTrigger value="consumers">Consumers<span className="tab-count">{fmtNum(kSummary.consumerServices)}</span></TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
+          </>
+        )}
+        search={null}
+        // v0.9.405 — URL-state taşıyan sayfa görünüm kaydedebilmeli (saved_views, Endpoints emsali).
+        saved={<SavedViewsBar page="messaging" variant="compact" />}
+        // K3: kıyas görünüm seçeneği. v0.10.1025 (R1) — /databases ile aynı ipucu: süren pencerede
+        // prior sayaçları (çağrı, hata, üretim/tüketim) dolu kısma oranlı.
+        viewOptions={view === 'topics' && (
+          <ShButton variant="secondary" size="xs" aria-pressed={compare}
+            title={t('msg.compareTitle', lang)}
+            onClick={() => setCompare(!compare)}>
+            Compare vs prior
+          </ShButton>
+        )}>
         {/* v0.9.834 — v0.9.814'ün KPI şeridi + üç grafiği KALDIRILDI
             (operatör: bu metrikler gereksiz). Sayfa tabloya döndü;
             /api/messaging/series ve okuyucusu da silindi — tüketicisi
@@ -261,9 +289,7 @@ export default function MessagingPage() {
         )}
         {/* v0.9.813 — TAVAN ŞERİDİ. Sunucu LIMIT'e dayandığında liste
             EKSİK ve bunu söylemeyen bir tablo "estate'in tamamı bu"
-            diye okunur. Şerit yalnız kesme GERÇEKTEN olduğunda çıkar;
-            eylem de veriyor (arama daraltır → sunucu değil istemci
-            filtresi, ama operatörün gördüğü küme netleşir). */}
+            diye okunur. Şerit yalnız kesme GERÇEKTEN olduğunda çıkar. */}
         {rowsCapped && (
           <div className="badge b-warn" style={{
             display: 'block', marginBottom: 10, padding: '7px 11px',
@@ -271,15 +297,6 @@ export default function MessagingPage() {
           }}>
             {tf('msg.capped', lang, { n: rowLimit })}
           </div>
-        )}
-        {kSummary && <KafkaStrip s={kSummary} />}
-        {kSummary && (
-          <Tabs value={view} onValueChange={v => setView(v as MsgView)} className="msg-kafka-tabs">
-            <TabsList variant="line" aria-label={t('msg.tabs', lang)}>
-              <TabsTrigger value="topics">Topics<span className="tab-count">{fmtNum(rows.length)}</span></TabsTrigger>
-              <TabsTrigger value="consumers">Consumers<span className="tab-count">{fmtNum(kSummary.consumerServices)}</span></TabsTrigger>
-            </TabsList>
-          </Tabs>
         )}
         {view === 'consumers' && <KafkaConsumersTable range={range} win={win} clusterOf={clusterOf} />}
         {view === 'topics' && <DependenciesTable
@@ -290,19 +307,8 @@ export default function MessagingPage() {
           compare={compare}
           openRowKey={openRowKey}
           onOpenRowChange={setOpenRow}
-          state={depState}
-          extraControls={
-            // v0.10.1025 (R1) — /databases ile aynı ipucu: süren pencerede
-            // prior sayaçları (çağrı, hata, üretim/tüketim) dolu kısma oranlı.
-            <label style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
-              title={t('msg.compareTitle', lang)}>
-              <input type="checkbox"
-                checked={compare}
-                onChange={e => setCompare(e.target.checked)} />
-              Compare vs prior
-            </label>
-          } />}
-      </PageShell>
+          state={depState} />}
+      </ListPage>
     </>
   );
 }
