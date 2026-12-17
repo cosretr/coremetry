@@ -2394,8 +2394,8 @@ a.dep-prob-mark:hover { text-decoration: none; }
    (RPC / DB / MQ) ya da adla başlayan iç span satırı 0–3px'ten; kardeş satırlar kayıktı. */
 .wf-toggle + .wf-link, .wf-leaf + .wf-link,
 .wf-toggle + .wf-name, .wf-leaf + .wf-name { margin-left: 4px; }
-/* v0.10.2562 — çağrı tipi ve cluster adın ARKASINDA; ad kırpılır, etiket kalır. */
-.wf-name ~ .wf-cat, .wf-name ~ .wf-cluster { margin: 0 0 0 8px; flex-shrink: 0; }
+/* v0.10.2562 — çağrı tipi adın ARKASINDA; ad kırpılır, etiket kalır. */
+.wf-name ~ .wf-cat { margin: 0 0 0 8px; flex-shrink: 0; }
 /* v0.10.2558 — adın yanında parantez içinde süre (Tempo); hata satırında da sönük kalır. */
 .wf-name-dur { margin-left: 6px; color: var(--text3); font-variant-numeric: tabular-nums; }
 /* Service badge — leading chip in every waterfall row. Background
@@ -2510,35 +2510,23 @@ a.dep-prob-mark:hover { text-decoration: none; }
   opacity: .85;
 }
 
-/* Cluster tag — root span only (v0.8.539). Shares the .wf-cat
-   outlined-pill geometry so the two sit as one chip group, is
-   upper-cased via .cluster-name in the mono face and takes muted/border tokens instead of
-   a per-category colour, so it reads as ambient context rather than
-   another classification. Tokens only — dark/light/redhat follow. */
+/* Küme rozeti — yalnız servis girişinde, servis adının hemen ardında. Simge +
+   dolgulu zemin: düz yazı olan çağrı tipinden (.wf-cat) ve çerçeveli log
+   sayacından ayrışır. Renk yok (sade palet), yalnız token. */
 /* v0.10.1663 — Küme adı rozetleri büyük harf (operatör). Yalnız gösterim:
    URL/süzgeç/kopya/title özgün yazımı taşır. */
 .cluster-name { text-transform: uppercase; }
 
 .wf-cluster {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
+  display: inline-flex; align-items: center; gap: 3px;
   /* .wf-name is flex:1 — without this the name column crushes the tag. */
-  flex-shrink: 0;
-  padding: 0 5px;
-  border-radius: 3px;
-  margin-right: 8px;
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  color: var(--text3);
-  background: transparent;
-  border: 0;
-  padding: 0;
-  line-height: 1.4;
+  flex-shrink: 0; max-width: 140px; height: 16px;
+  padding: 0 6px; margin-right: 8px; border-radius: 999px;
+  background: var(--bg3); color: var(--text2);
+  font: 600 9.5px/1 var(--font-sans); letter-spacing: 0.2px;
 }
+.wf-cluster svg { flex-shrink: 0; }
+.wf-cluster-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Tree connector lines — vertical guides for ancestor depths plus an
    L-shape elbow joining the row to its parent. Tempo (Grafana 11+)

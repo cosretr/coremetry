@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Server } from 'lucide-react';
 import { useVirtualizer, observeElementRect, observeElementOffset, elementScroll, observeWindowRect, observeWindowOffset, windowScroll, type VirtualizerOptions } from '@tanstack/react-virtual';
 import { findScrollParent, offsetWithinScrollParent } from '@/lib/scrollParent';
 import { Chip } from './ui/Chip';
@@ -953,6 +954,14 @@ export function TraceWaterfall({
                     {s.serviceName}
                   </span>
                 )}
+                {/* Küme, ait olduğu servisin yanında (operatör, 2026-12-17: çağrı tipiyle yan
+                    yana aynı gri yazı ayırt edilmiyordu). Küme özniteliği yoksa rozet yok. */}
+                {rootCluster && (
+                  <span className="wf-cluster cluster-name" title={`Cluster: ${rootCluster}`}>
+                    <Server size={10} aria-hidden="true" />
+                    <span className="wf-cluster-t">{rootCluster}</span>
+                  </span>
+                )}
                 {here && <span className="sr-only">{tt('trace.thisPod')}</span>}
                 {linkedSpanIds?.has(s.spanId) && (
                   /* v0.10.274 — span link rozeti; detay panelinde Links bölümü. */
@@ -991,21 +1000,14 @@ export function TraceWaterfall({
                     ×{count(groupCount, lang)}
                   </span>
                 )}
-                {/* v0.10.2562 (operatör: deneme B) — çağrı tipi (RPC / DB / HTTP) ve
-                    cluster adı ADIN ARKASINDA: satır her türde adla başlar, adlar
+                {/* v0.10.2562 (operatör: deneme B) — çağrı tipi (RPC / DB / HTTP)
+                    ADIN ARKASINDA: satır her türde adla başlar, adlar
                     aynı hizadan okunur (Tempo'da etiket yok; bizde sağda kalır). */}
                 {/* v0.10.922 (sade palet adım 1) — kategori başına renk yok;
                     v0.10.2557 — kutusuz sönük yazı, ton globals.css .wf-cat'te. */}
                 {cat && (
                   <span className="wf-cat" title={`Category: ${cat.tag}`}>
                     {cat.tag}
-                  </span>
-                )}
-                {/* Silent when the resource carries no cluster attribute —
-                    '' is falsy, so no placeholder chip is rendered. */}
-                {rootCluster && (
-                  <span className="wf-cluster cluster-name" title={`Cluster: ${rootCluster}`}>
-                    {rootCluster}
                   </span>
                 )}
                 {serverGroups?.loading?.has(s.spanId) && <span className="wf-sub" aria-hidden="true">…</span>}
