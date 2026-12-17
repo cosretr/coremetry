@@ -274,11 +274,12 @@ describe('/traces filtre çubuğu — B: süzgeçler Ara ile (FAZ 3)', () => {
     expect(undo).not.toContain(' IN ');
   }, 30000);
 
-  it('hızlı süzgeçler ve "Columns ▾" tek satırda; ayrı sütun araç satırı yok', async () => {
+  it('hızlı süzgeç satırı çubuğun altında; "Columns ▾" tablo üstü sağda (liste şablonu FAZ 4); ayrı sütun araç satırı yok', async () => {
     await mount('/traces?range=1h&extraAttrs=http.method');
     const row = host!.querySelector('[data-tour="traces-quick-chips"]')!;
     expect(row.querySelector('.fb-quick-list')).toBeTruthy();
-    const cols = row.querySelector('.fb-quick-end button') as HTMLElement;
+    expect(row.closest('[data-lp-slot="belowControls"]')).toBeTruthy();
+    const cols = [...host!.querySelectorAll<HTMLElement>('[data-lp-slot="viewOptions"] button')].find(b => b.textContent?.startsWith('Columns'))!;
     expect(cols.textContent).toMatch(/^Columns( \(\d\))? ▾$/);
     expect(host!.querySelector('.trl-coltools')).toBeNull();
     act(() => cols.click());

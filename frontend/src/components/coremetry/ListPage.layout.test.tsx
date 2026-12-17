@@ -214,3 +214,27 @@ describe('ListPage — shell yuvası (FAZ 4, Inbox)', () => {
     expect(ordered([q(el, 'tabs'), el.querySelector('.controls')!, q(el, 'search'), q(el, 'count'), q(el, 'table')])).toBe(true);
   });
 });
+
+describe('ListPage — belowControls yuvası (FAZ 4, Traces)', () => {
+  const norm = (h: string) => h.replace(/(«r[0-9a-z]+»|_r_[0-9a-z]+_|:r[0-9a-z]+:|radix-[^"]+)/g, 'ID');
+  it('verilmezse DOM aynı: yuva yok', () => {
+    const html = norm(render().innerHTML);
+    for (const belowControls of [null, false, ''] as const) {
+      act(() => { root?.unmount(); }); host?.remove();
+      const el = render({ belowControls });
+      expect(el.querySelector('[data-lp-slot="belowControls"]')).toBeNull();
+      expect(norm(el.innerHTML)).toBe(html);
+    }
+  });
+  it('verilirse filtre satırından sonra, tablo üstünden ve tablodan önce; çubuğun dışında', () => {
+    const el = render({ belowControls: <div data-t="quick" /> });
+    const slot = el.querySelector('[data-lp-slot="belowControls"]')!;
+    expect(slot.classList.contains('contents')).toBe(true);
+    expect(el.querySelector('.controls')!.contains(slot)).toBe(false);
+    expect(ordered([el.querySelector('.controls')!, q(el, 'quick'), q(el, 'count'), q(el, 'table')])).toBe(true);
+  });
+  it('controls={false} iken çizilmez', () => {
+    const el = render({ belowControls: <div data-t="quick" />, controls: false });
+    expect(q(el, 'quick')).toBeNull();
+  });
+});

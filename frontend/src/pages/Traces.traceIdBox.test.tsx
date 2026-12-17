@@ -127,11 +127,16 @@ describe('/traces — Trace ID kutusu kalktı (v0.10.1423)', () => {
     expect(host!.querySelector('input[placeholder="Trace ID veya function_id…"]')).toBeNull();
     await openOp();
     expect(opInput()).not.toBeNull();
-    const targets = host!.querySelectorAll('[data-shortcut-search]');
-    expect(targets).toHaveLength(1);
+    // Liste şablonu FAZ 4 — iki işaret: ListPage arama yuvasının sarmalayıcısı (metin
+    // kutusu yok, GlobalShortcuts geçer) ve içindeki Servis yuvasının tetiği.
+    const targets = [...host!.querySelectorAll<HTMLElement>('[data-shortcut-search]')];
+    expect(targets).toHaveLength(2);
+    expect(targets[0].getAttribute('data-lp-slot')).toBe('search');
+    expect(targets[0].querySelector('input, textarea')).toBeNull();
     // FAZ 3 — `/` hedefi Servis yuvasının tetiği (GlobalShortcuts düğmeyi açar).
-    expect(targets[0].tagName).toBe('BUTTON');
-    expect(targets[0].textContent).toMatch(/^Service/);
+    expect(targets[1].tagName).toBe('BUTTON');
+    expect(targets[1].textContent).toMatch(/^Service/);
+    expect(targets[0].contains(targets[1])).toBe(true);
   });
 
   it('operasyon kutusuna 32-hex trace id → trace sayfasına atlar (Ara beklenmez)', async () => {

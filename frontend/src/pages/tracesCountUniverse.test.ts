@@ -37,17 +37,15 @@ describe('/traces sayımı listeyle aynı evren', () => {
 // sayfada explain'e ulaşamadı ("steps rows göremedim"); link yalnız boş
 // sonuç bileşenindeydi.
 describe('/traces teşhis linki', () => {
-  it('Pager extras içinde explainHref varsa "teşhis" linki; boş sonuç bileşeninde de kalır', () => {
-    const i = src.indexOf('<Pager mode="offset" count="skip"');
+  it('sonuç bilgisinde (FAZ 4: Pager extras → ListPage resultInfo) explainHref varsa "teşhis" linki; boş sonuç bileşeninde de kalır', () => {
+    // Liste şablonu FAZ 4 — sayım + teşhis linki + rozetler Pager'ın `extras`
+    // yuvasından `const resultInfo = …` düğümüne taşındı; sınır düğümün kapanışı.
+    const i = src.indexOf('const resultInfo = ');
     expect(i).toBeGreaterThan(0);
-    // v0.10.831 — pencere ARTIK sabit 4000 karakter değil: Pager kendini
-    // kapatıyor (`</Pager>` hiç yok), yani eski kapı sihirli bir sayıya
-    // dayanıyordu ve elemana eklenen her yeni prop/şerh onu sessizce
-    // daraltıyordu — 831'in `reverse`/`reverseTitle`i tam olarak bunu yaptı.
-    // Sınır artık elemanın GERÇEK kapanışı (`extras={<>…</>}` + `} />`).
-    const close = src.indexOf('} />', i);
-    expect(close, 'Pager elemanının kapanışı bulunamadı').toBeGreaterThan(i);
+    const close = src.indexOf('\n  );\n', i);
+    expect(close, 'resultInfo düğümünün kapanışı bulunamadı').toBeGreaterThan(i);
     const extras = src.slice(i, close);
+    expect(src).toContain('resultInfo={resultInfo}');
     expect(extras).toContain('{explainHref && (');
     // v0.10.2314 — link metinleri katalogda (trc.explain / trc.explainLink); TR değerleri aynen.
     expect(extras).toContain(">{tl('trc.explain', lang)}</a>");

@@ -1,20 +1,33 @@
 // TracesFilterRow — filtre çubuğu FAZ 3 (mockup onaylı: docs/frontend/mockups/
 // filtre-cubugu.html). /traces'in süzgeç satırı coremetry/FilterBar ailesiyle:
-// FilterBar kabuk (LogsQueryBar emsali: chips=NO_CHIPS, onChange=noop; donuk
-// API değişmedi), yeni arayüz children yuvasında:
 //   Servis · Operasyon · Süre · Yalnız hata · Yalnız kök | çipler · + Süzgeç | ● uygulanmadı · Ara
 // Kardeşler (DOM sırası = Tab sırası): Geri al bildirimi, hızlı / son
-// kullanılan satırı. Sağ küme (görünüm anahtarı, Aggregated alanları, sayfa
-// eylemleri) FilterBar `actions` yuvasında.
+// kullanılan satırı.
+//
+// Liste şablonu FAZ 4 (audit §5.1 Traces satırı) — çubuk artık coremetry/ListPage'i
+// çizer (LogsQueryBar emsali; kabuk + çubuk, sayfa gövdesi `children`):
+//   header        grafik kartı (Volume / Latency; çubuğun ÜSTÜNDE, bugünkü sıra)
+//   search        Servis yuvası (`/` hedefi ve ≤640px'te ana yüzeyde kalan; FAZ 3
+//                 mockup'ındaki sıra korunur — §5.1'in "OperationPicker" önerisi
+//                 FAZ 3'ten önceydi)
+//   filters       Operasyon · Süre · Yalnız hata · Yalnız kök · çipler · + Süzgeç
+//   saved         Saved ▾          actions  Reset · ⬇ CSV       primaryAction  ● uygulanmadı · Ara
+//   belowControls Geri al bildirimi + hızlı süzgeç satırı (çubuğa bitişik kalır)
+//   resultInfo    "N total · sorted by" + dürüstlük rozetleri (Pager'dan)
+//   viewOptions   Traces / Aggregated / Shapes · Aggregated alanları · Sütunlar (N) ▾
+// ⌘Enter kapsamı bugünkü sarmalayıcıyla aynı: çubuk, hızlı satır, sağ küme ve
+// görünüm seçenekleri; grafik ve tablo değil. Her yuva içeriği kutu üretmeyen
+// `.trl-fbwrap` (display: contents) ile sarılır.
 //
 // B modeli (karar 5): her değişiklik TASLAĞA (pages/traces/filterDraft);
 // sorgu yalnız Ara / ⌘Enter / Ctrl+Enter ile, tek tur. Bu bileşen sorgu
 // atmaz; yalnız öneri uçlarını (servis / operasyon adları, anahtar ve değer
 // önerileri) çağırır — açılır parça açıkken.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ListPage } from '@/components/coremetry/ListPage';
 import { api } from '@/lib/api';
 import {
-  FilterApply, FilterBar, FilterChipParts, FilterFieldPicker, FilterRangeForm, FilterSlot, FilterSlotPicker,
+  FilterApply, FilterChipParts, FilterFieldPicker, FilterRangeForm, FilterSlot, FilterSlotPicker,
   FilterQuickRow, FilterToggle, FilterUndo, FilterValuePicker, PartPopover, opShort, typeName, useApplyShortcut, useFilterUndo,
   type FilterFieldSource, type RangeValue, type ValueDraft,
 } from '@/components/coremetry/FilterBar';
@@ -40,9 +53,6 @@ import {
   type PendingMarks, type TracesFilterState,
 } from './filterDraft';
 
-const NO_CHIPS: never[] = [];
-const noop = () => {};
-
 const COMMON_KEYS = ['http.method', 'http.status_code', 'http.route', 'status_code', 'status', 'kind', 'duration_ms'];
 const RECENT_KEY = 'traces-recent-filters';
 const DURATION_PRESETS = ['100', '500', '1000', '5000'];
@@ -60,9 +70,18 @@ export interface TracesFilterRowProps {
   /** Gruplu AND/OR kipinde çip satırı çubukta yok (FilterGroupBuilder altta). */
   grouped: boolean;
   rootDefLabel: string;
+  /** Grafik kartı (yalnız Traces görünümünde) — çubuğun üstü. */
+  header?: ReactNode;
+  /** Saved ▾ (SavedViewsBar compact). */
+  saved: ReactNode;
+  /** Reset · ⬇ CSV. */
   actions: ReactNode;
-  /** Hızlı satırın sağ ucu: "Sütunlar (N) ▾" (yalnız liste görünümünde). */
-  columns?: ReactNode;
+  /** Sonuç sayısı + sıralama + rozetler (yalnız satır varken). */
+  resultInfo?: ReactNode;
+  /** Görünüm anahtarı, Aggregated alanları, "Sütunlar (N) ▾". */
+  viewOptions: ReactNode;
+  /** Sayfa gövdesi (bantlar, gruplu kurucu, tablo + Pager). */
+  children: ReactNode;
   attrWindow: AttrKeyWindow;
   rangeNs: { from: number; to: number };
 }
@@ -188,9 +207,13 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
 
   const quick = [...TRACES_QUICK_FILTERS, ...recent.filter(r => !TRACES_QUICK_FILTERS.some(q => sameExpr(q, r)))];
 
+  // ⌘Enter dinleyicisi: kutu üretmeyen sarmalayıcı (`.trl-fbwrap`, display: contents).
+  const kd = (n: ReactNode) => <div className="trl-fbwrap" onKeyDown={onKeyDown}>{n}</div>;
+
   return (
-    <div className="trl-fbwrap" onKeyDown={onKeyDown}>
-      <FilterBar chips={NO_CHIPS} onChange={noop} sticky className="trl-controls" actions={p.actions}>
+    <ListPage
+      header={p.header}
+      search={kd(
         <FilterSlot data-pc-lead data-shortcut-search data-tour="traces-service" label={tl('tracesP.slot.service', lang)} value={b.service}
           pending={marks.service} open={open === 'service'} onOpen={() => setOpen('service')} onClose={() => setOpen(null)}
           onClear={() => clearSlot('service')} dialogLabel={tl('tracesP.slot.service', lang)}>
@@ -200,6 +223,8 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
             onPick={v => { onDraft(d => patchBasic(d, { service: v })); setOpen(null); }}
             onTyped={q => { onDraft(d => patchBasic(d, { service: q })); setOpen(null); }} />
         </FilterSlot>
+      )}
+      filters={kd(<>
         <FilterSlot label={tl('tracesP.slot.op', lang)} value={b.op || b.search} pending={marks.operation}
           open={open === 'op'} onOpen={() => setOpen('op')} onClose={() => setOpen(null)}
           onClear={() => clearSlot('op')} dialogLabel={tl('tracesP.slot.op', lang)} contentClassName="w-96">
@@ -269,22 +294,30 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
             </PartPopover>
           </span>
         )}
-        <FilterApply data-pc-pin pending={p.pending} onApply={p.onApply} />
-      </FilterBar>
-      <div className="trl-undo-wrap">
-        <FilterUndo entry={undo.entry} onDismiss={undo.dismiss} className="trl-undo" />
-      </div>
-      {/* Hızlı süzgeçler + sağda "Sütunlar (N) ▾" tek satır, sarmaz (FilterQuickRow). */}
-      {((!p.grouped && quick.length > 0) || p.columns) && (
-        <FilterQuickRow data-tour="traces-quick-chips" label={p.grouped ? '' : tl('fq.quick', lang)} end={p.columns}
-          items={p.grouped ? [] : quick.map((f, i) => {
-            const isQuick = i < TRACES_QUICK_FILTERS.length;
-            return {
-              key: `q:${filterKey(f)}`, label: `${isQuick ? '' : '⟲ '}${exprPlainText(f, lang)}`,
-              title: tl(isQuick ? 'fq.addTip' : 'fq.recentTip', lang), onSelect: () => addExpr(f),
-            };
-          })} />
-      )}
-    </div>
+      </>)}
+      saved={kd(p.saved)}
+      actions={kd(p.actions)}
+      primaryAction={kd(<FilterApply data-pc-pin pending={p.pending} onApply={p.onApply} />)}
+      belowControls={kd(<>
+        <div className="trl-undo-wrap">
+          <FilterUndo entry={undo.entry} onDismiss={undo.dismiss} className="trl-undo" />
+        </div>
+        {/* Hızlı süzgeçler tek satır, sarmaz (FilterQuickRow). "Sütunlar (N) ▾" FAZ 4'te
+            görünüm seçeneklerinde (tablo üstü sağ). */}
+        {!p.grouped && quick.length > 0 && (
+          <FilterQuickRow data-tour="traces-quick-chips" label={tl('fq.quick', lang)}
+            items={quick.map((f, i) => {
+              const isQuick = i < TRACES_QUICK_FILTERS.length;
+              return {
+                key: `q:${filterKey(f)}`, label: `${isQuick ? '' : '⟲ '}${exprPlainText(f, lang)}`,
+                title: tl(isQuick ? 'fq.addTip' : 'fq.recentTip', lang), onSelect: () => addExpr(f),
+              };
+            })} />
+        )}
+      </>)}
+      resultInfo={p.resultInfo}
+      viewOptions={kd(p.viewOptions)}>
+      {p.children}
+    </ListPage>
   );
 }

@@ -105,11 +105,13 @@ describe('liste şablonu FAZ 2 — Services yuvaları (coremetry/ListPage)', () 
 
 describe('v0.10.1332 — Traces (filtre çubuğu FAZ 3)', () => {
   const src = stripComments(read('pages/Traces.tsx'));
-  // FAZ 3 — süzgeç satırı pages/traces/TracesFilterRow: coremetry/FilterBar kabuk
-  // (LogsQueryBar emsali: chips={NO_CHIPS} onChange={noop}), yuvalar children'da.
+  // FAZ 3 — süzgeç satırı pages/traces/TracesFilterRow. Liste şablonu FAZ 4 — çubuk
+  // coremetry/ListPage yuvalarında (LogsQueryBar emsali): search = Servis yuvası,
+  // filters = Operasyon → Süre → Yalnız hata → Yalnız kök → çipler / + Süzgeç,
+  // saved = Saved ▾, actions = Reset · CSV, primaryAction = uygulanmadı / Ara.
   const row = stripComments(read('pages/traces/TracesFilterRow.tsx'));
-  const a0 = row.indexOf('<FilterBar');
-  const seg = row.slice(a0, row.indexOf('</FilterBar>', a0));
+  const a0 = row.indexOf('<ListPage');
+  const seg = row.slice(a0, row.indexOf('</ListPage>', a0));
 
   // v0.10.1423 — trace-lookup kutusu kalktı (operatör: "Search'ten zaten
   // aranabiliyor"); operasyon kutusu artık Operasyon yuvasının araması.
@@ -121,38 +123,43 @@ describe('v0.10.1332 — Traces (filtre çubuğu FAZ 3)', () => {
   });
 
   it('çubuk sırası: Servis → Operasyon → Süre → Yalnız hata → Yalnız kök → çipler / + Süzgeç → uygulanmadı / Ara (pinli)', () => {
-    expect(a0, 'FilterBar bulunamadı').toBeGreaterThanOrEqual(0);
-    expect(seg).toMatch(/<FilterBar chips=\{NO_CHIPS\} onChange=\{noop\} sticky className="trl-controls" actions=\{p\.actions\}>/);
+    expect(a0, 'ListPage bulunamadı').toBeGreaterThanOrEqual(0);
+    expect(row).not.toMatch(/<FilterBar\b/);
     const order = [
-      "label={tl('tracesP.slot.service', lang)}", "label={tl('tracesP.slot.op', lang)}", "label={tl('tracesP.slot.duration', lang)}",
+      'header={p.header}', 'search={kd(', "label={tl('tracesP.slot.service', lang)}",
+      'filters={kd(', "label={tl('tracesP.slot.op', lang)}", "label={tl('tracesP.slot.duration', lang)}",
       "label={tl('tracesP.f.errorsOnly', lang)}", "label={tl('tracesP.f.rootOnly', lang)}",
-      'data-tour="traces-active-chips"', "{tl('fb.add', lang)}", '<FilterApply data-pc-pin',
+      'data-tour="traces-active-chips"', "{tl('fb.add', lang)}",
+      'saved={kd(p.saved)}', 'actions={kd(p.actions)}', 'primaryAction={kd(<FilterApply data-pc-pin',
+      'belowControls={kd(', 'data-tour="traces-quick-chips"', 'resultInfo={p.resultInfo}', 'viewOptions={kd(p.viewOptions)}',
     ].map(n => at(seg, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
     expect(src).not.toMatch(/<EnterHint/);
   });
 
-  it('görünüm anahtarı FilterBar actions yuvasında; satır içi marginLeft boşluğu yok', () => {
+  it('görünüm anahtarı, Aggregated alanları ve Sütunlar viewOptions yuvasında; satır içi marginLeft boşluğu yok', () => {
     expect(src).not.toContain("<span style={{ marginLeft: 'auto' }} />");
-    const a1 = at(src, '<TracesFilterRow');
-    const acts = src.slice(a1, src.indexOf('</>} />', a1));
-    const order = ["aria-label={tl('trc.viewAria', lang)}", "{view !== 'list' && pageActions}"].map(n => at(acts, n));
+    const a1 = at(src, 'viewOptions={<>');
+    const vo = src.slice(a1, src.indexOf('</>}>', a1));
+    const order = ["aria-label={tl('trc.viewAria', lang)}", "{view === 'aggregate' && (", '<TracesColumnPicker'].map(n => at(vo, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(vo).not.toContain('pageActions');
   });
 
   // v0.10.1524 (operatör: "'Saved: (none yet…) + Save current view' satırı
-  // kalksın") — ayrı şerit (variant 'bar') yok; tek compact "Saved ▾" Reset /
-  // CSV ile pageActions kümesinde, o küme grafik başlığının sağında (Volume
-  // headerRight + Latency sağ kümesi) ve grafiksiz görünümlerde şeridin sonunda.
-  it('kayıtlı görünümler: tek compact mount, Reset/CSV ile aynı küme, ayrı satır yok', () => {
+  // kalksın") — ayrı şerit (variant 'bar') yok; tek compact "Saved ▾". Liste
+  // şablonu FAZ 4 — Saved ▾ `saved`, Reset + CSV `actions` yuvasında: üç
+  // görünümde de filtre satırının sağ kümesi (grafik başlığında değil).
+  it('kayıtlı görünümler: tek compact mount, Reset/CSV ile aynı sağ küme, ayrı satır yok', () => {
     const mounts = src.match(/<SavedViewsBar\b[^>]*\/>/g) ?? [];
     expect(mounts).toEqual(['<SavedViewsBar page="traces" variant="compact" size="sm" />']);
     expect(src).not.toMatch(/<SavedViewsBar[^>]*\bright=/);
+    expect(at(src, 'const savedNode = <SavedViewsBar')).toBeLessThan(at(src, 'const pageActions = ('));
     const acts = src.slice(at(src, 'const pageActions = ('), at(src, '⬇ CSV'));
-    const order = ['<SavedViewsBar', ">{tl('tracesP.reset', lang)}</Button>", '/api/traces/export.csv?'].map(n => at(acts, n));
+    const order = [">{tl('tracesP.reset', lang)}</Button>", '/api/traces/export.csv?'].map(n => at(acts, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
-    expect((src.match(/\{pageActions\}/g) ?? []).length).toBe(3); // volume, latency, iskelet
-    expect(src).toMatch(/options=\{STRIP_STATS\.map\(st => \(\{ value: st, label: st \}\)\)\} \/>\s*\{pageActions\}/);
+    expect(src).toContain('saved={savedNode} actions={pageActions}');
+    expect((src.match(/\{pageActions\}/g) ?? []).length).toBe(1);
   });
 });
 

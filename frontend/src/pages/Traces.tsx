@@ -99,7 +99,6 @@ import { groupLeaves } from '@/lib/urlState';
 import { LatencyScatter } from '@/components/traces/LatencyScatter';
 import { ShapesView } from '@/components/traces/ShapesView';
 import { SvcBadge, DurationBar, fmtDur } from '@/components/traces/shared';
-import { PageShell } from '@/components/coremetry/PageShell';
 import { useEntityEnabled, useTraceRootDef } from '@/lib/queries';
 import { isTraceK8sCol, withK8sColumns, canAddK8sColumns } from '@/lib/traceK8sLinks';
 import { businessCodeKindOfKey, pageBusinessCodes } from '@/lib/oracleFunctionOps'; // v0.10.2525
@@ -1403,9 +1402,11 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // başlığının SAĞ ucunda. Grafik başlığı olmayan görünümlerde (Aggregated /
   // Shapes) aynı küme filtre şeridinin sonunda — her yetenek ≤ 1 tık
   // (Traces.savedViewsReach.test.tsx).
+  // Liste şablonu FAZ 4 — Saved ▾ ListPage `saved` yuvasında, Reset + CSV `actions`
+  // yuvasında: üç görünümde de filtre satırının sağ kümesi (grafik başlığından indi).
+  const savedNode = <SavedViewsBar page="traces" variant="compact" size="sm" />;
   const pageActions = (
     <>
-      <SavedViewsBar page="traces" variant="compact" size="sm" />
       <Button variant="outline" size="xs" onClick={reset}>{tl('tracesP.reset', lang)}</Button>
       <a className="sec trl-csv"
       href={`/api/traces/export.csv?${(() => {
@@ -1434,160 +1435,207 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     </>
   );
 
+  // Liste şablonu FAZ 4 (audit §5.1) — grafik kartı ListPage `header` yuvasında: filtre
+  // satırının ÜSTÜNDE, bugünkü sıra (yalnız Traces görünümünde).
+  const chart = view === 'list' && (() => {
+    const vizToggle = (
+      <>
+        {/* v0.10.724 — katla/aç; şerit başlığının en solunda. */}
+        {/* Traces shadcn S4 — ui/IconButton → shadcn Button + coremetry Tooltip
+            (tek tip focus-visible halkası); 24 px, glif kabuğu aynı. */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-xs" aria-label={tl(stripCollapsed ? 'trc.strip.expandAria' : 'trc.strip.collapseAria', lang)}
+              aria-expanded={!stripCollapsed} onClick={toggleStrip}>
+              <span className="btn-icon-glyph" aria-hidden="true"><span aria-hidden="true">{stripCollapsed ? '▸' : '▾'}</span></span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{tl(stripCollapsed ? 'trc.strip.showTip' : 'trc.strip.collapseTip', lang)}</TooltipContent>
+        </Tooltip>
+        <SegmentedControl aria-label={tl('trc.strip.vizAria', lang)} value={viz} onChange={setViz} options={[
+          { value: 'volume', label: tl('tracesP.viz.volume', lang) }, { value: 'latency', label: tl('tracesP.viz.latency', lang) },
+        ]} />
+        {zoomDepth > 0 && (
+          <Button variant="outline" size="xs" onClick={clearBrush}
+            title={tl('tracesP.zoomBackTip', lang)}>
+            {tl('tracesP.zoomBack', lang)}{zoomDepth > 1 ? ` (${zoomDepth})` : ''}
+          </Button>
+        )}
+      </>
+    );
+    // RED stat group — mono, right-aligned, over the filtered rows.
+    const vizStats = (
+      <>
+        {/* v0.10.268 — giriş span'ı sayımı: servisli pencerede trace, servissiz istek. */}
+        {/* v0.10.1101 — Errors şeridinde başlık giriş span'i SAYMAZ; ipucu şeridin kendi tanımı. */}
+        <HeaderStat label={volumeUnit.toUpperCase()} value={fmtNum(headerStats.total)}
+          title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
+            : tl('trc.strip.totalTip', lang)} />
+        {/* v0.9.222 — scope spelled out. This counts error SPANS
+            across the whole window; the "Errors N" quick-chip below
+            counts error TRACES on the loaded page. Both were right
+            and both said "Errors", so 12.4k sitting a few hundred
+            pixels above 3 read as a broken number. */}
+        <HeaderStat label={'ERROR ' + volumeUnit.toUpperCase()} value={fmtNum(headerStats.err)}
+          tone={headerStats.err > 0 ? 'err' : undefined}
+          title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
+            : tl('trc.strip.errTip', lang)} />
+        <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={`${headerStats.errRate.toFixed(2)}%`} tone={headerStats.errRate > 0 ? 'err' : undefined} />
+        <HeaderStat label={stripStatHeaderLabel(stripStat)} value={headerStats.rtAvg ? fmtDur(headerStats.rtAvg) : '—'}
+          title={tf('trc.strip.rtTip', lang, { stat: stripStat })} />
+      </>
+    );
+    return data === undefined ? (
+      // v0.9.301 — the skeleton must match the real card, or the
+      // table jumps on every load. Tracks the persisted height
+      // (.trl-strip--skel 182px; katlı 40px — v0.10.486/513/724).
+      <div className={stripCollapsed ? 'trl-strip trl-strip--skel is-collapsed' : 'trl-strip trl-strip--skel'}>
+        <Spinner />
+      </div>
+    ) : viz === 'volume' ? ( // i18n-exempt: JSX ternary, not text
+      // slimmer + recedes — it's the brush/overview "tool", not the
+      // headline chart; the RED strip below carries the filtered numbers.
+      <VolumeChart count={volSeries?.count ?? null} errors={volSeries?.errors ?? null} latency={volSeries?.rt ?? null}
+        stat={stripStat} grid={volSeries?.grid}
+        // v0.10.268 — Dynatrace ölçeği (mockup A: 200 px).
+        // v0.10.486 (operatör: "histogram biraz daha shrink edilebilir") — kompakt 170 → 130.
+        // v0.10.513 — shrink/expand kaldırıldı; tek yükseklik.
+        // v0.10.1082 — "hata başka span'de" cümlesi yalnız DOĞRU olduğunda:
+        // metric-batch yolu (span düzeyi) + liste dolu. Errors şeridi listeyle
+        // aynı kümeyi saydığı için orada boş şerit = boş liste.
+        height={130} unit={volumeUnit} emptyNote={volumeEmptyNote(volumeUnit, filter.hasError, traces.length > 0, !!errStrip, lang)}
+        hint={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang) : undefined} onBrush={applyBrush} onZoomReset={clearBrush}
+        collapsed={stripCollapsed}
+        xRange={{ from: listRangeNs.from / 1e9, to: listRangeNs.to / 1e9 }}
+        header={vizToggle}
+        headerRight={<>{vizStats}
+          {/* v0.10.513 (operatör: "seçilebilir olsun, çok yer kaplamasın,
+              expand yerinde") — yanıt-süresi istatistiği seçici, eski
+              expand düğmesinin yerinde; `.segmented.sg-sm` yoğun rung. */}
+          <SegmentedControl size="sm" aria-label={tl('trc.strip.statAria', lang)} value={stripStat} onChange={setStripStat}
+            title={tl('trc.strip.statTip', lang)}
+            options={STRIP_STATS.map(st => ({ value: st, label: st }))} />
+        </>} />
+    ) : (
+      <div className="trl-strip trl-strip--lat">
+        <div className="trl-lat-head">
+          {vizToggle}
+          {/* v0.10.922 (sade palet adım 1) — lejant, LatencyScatter.tsx'in
+              nokta renkleriyle aynı ton (noktalar yarı saydam çizilir): ok
+              nötr (--text3), hata kırmızı. */}
+          <span className="trl-lat-legend">
+            <span className="trl-dot" /> {tl('tracesP.legend.ok', lang)}
+            <span className="trl-dot is-err" /> {tl('tracesP.legend.err', lang)}
+            <span className="trl-ml8">{tl('tracesP.legend.hint', lang)}</span>
+          </span>
+          <span className="trl-lat-right">
+            {vizStats}
+          </span>
+        </div>
+        {!stripCollapsed && <LatencyScatter rows={displayRows} onOpen={openTrace} onBrush={applyBrush} onZoomReset={clearBrush} />}
+      </div>
+    );
+  })();
+
+  // Liste şablonu FAZ 4 — "N total · sorted by" + dürüstlük rozetleri Pager'ın `extras`
+  // yuvasından ListPage `resultInfo` yuvasına (tablo üstü sol); koşul Pager'la aynı.
+  const resultInfo = view === 'list' && data && traces.length > 0 && (
+    <>
+      {countRes?.reason && !hasMore ? (
+        /* v0.10.520 — liste bitti: kesin toplam listenin kendisinden
+           (sayfa × 50 + bu sayfa); sunucu sayımı gerekmez. */
+        <span title={tl('trc.count.exactTip', lang)}>
+          {tf('tracesP.count.total', lang, { n: (page * 50 + traces.length).toLocaleString() })}
+        </span>
+      ) : countRes?.reason ? ( // i18n-exempt: JSX ternary, not text
+        <span title={traceCountReasonHint(countRes.reason, lang)}>
+          {tf('tracesP.count.showing', lang, { n: `${traces.length}${hasMore ? '+' : ''}` })}{tl('trc.count.noTotal', lang)}
+        </span>
+      ) : countRes ? ( // i18n-exempt: JSX ternary, not text
+        <span title={countRes.atLeast
+          ? tf('trc.count.capTip', lang, { n: countRes.value.toLocaleString() })
+          : tl('trc.count.matchTip', lang)}>
+          {tf('tracesP.count.total', lang, { n: `${countRes.value.toLocaleString()}${countRes.atLeast ? '+' : ''}` })}
+        </span>
+      ) : (
+        /* v0.10.654 — sayım yolda (otomatik); link yok. */
+        <span title={tl('trc.count.pending', lang)}>{tf('tracesP.count.showing', lang, { n: `${traces.length}${hasMore ? '+' : ''}` })}</span>
+      )}
+      {/* v0.10.522 (operatör: "steps rows göremedim") — teşhis linki
+          yalnız boş sonuçta vardı; dolu listede de admin'e (aynı
+          lastListParams, yeni sekme). */}
+      {explainHref && (
+        <>{' · '}<a href={explainHref} target="_blank" rel="noreferrer"
+          title={tl('trc.explainTip', lang)}>{tl('trc.explain', lang)}</a></>
+      )}
+      {' · '}sorted by <b>{sort}</b> {order}
+      {/* v0.10.124 — MV boşluğu: ham yoldan okundu, dürüstçe söyle. */}
+      {data?.mvGap && (
+        <span className="trl-mvgap"
+          title={tl('trc.mvGapTip', lang)}>
+          {tl('trc.mvGap', lang)}
+        </span>
+      )}
+      {/* v0.8.369 — Dynatrace-style honesty hint: non-time
+          sorts rank within the newest-N slice, not the
+          whole window. */}
+      {/* v0.9.297 — the backend could not afford the window
+          the operator picked and halved it. Loud, not a
+          footnote: these rows answer a DIFFERENT question. */}
+      {data?.partial ? (
+        <TracesPartialNote partial={data.partial} lang={lang} busy={refreshing}
+          onLongWait={() => setLongWaitSig(baseListSig)} />
+      ) : null}
+      {data?.narrowedFromNs ? (
+        <span className="badge b-err trl-ml6"
+          title={'This query ran out of memory or time over the range you selected, so the backend answered over a shorter, more recent window instead of failing.\nThe list below is NOT your full range — narrow the range or add a filter for an answer that covers it.'}>
+          ⚠ shortened to {tsLong(data.narrowedFromNs)} →
+        </span>
+      ) : null}
+      {/* v0.10.342 — kimlik-önce arama tuttu: liste o trace'ler. */}
+      {data?.identity?.hits ? (
+        <span className="badge b-info trl-ident"
+          title={tf('trc.ident.tip', lang, { key: data.identity.matchedKey ?? '?', search: filter.search, hits: data.identity.hits.toLocaleString(), cap: data.identity.bounded ? tl('trc.ident.cap', lang) : '', keys: data.identity.keys.join(', ') })}>
+          {tl('trc.ident.label', lang)}{data.identity.matchedKey ?? '?'}{data.identity.traceId ? '' : ` (${data.identity.hits.toLocaleString()})`}
+          {data.identity.anchorMs ? tf('trc.ident.anchor', lang, { t: tsLong(data.identity.anchorMs * 1e6) }) : ''}
+          {/* v0.10.753 — trace id: pencere trace zamanına çıpalandı (1 saat varsayılanı değil). */}
+          {data.identity.traceId && data.identity.windowFromNs ? tf('trc.ident.win', lang, { from: tsLong(data.identity.windowFromNs), to: tsLong(data.identity.windowToNs ?? data.identity.windowFromNs) }) : ''}
+        </span>
+      ) : null}
+      {data?.rankedWithinRecent ? (
+        <span title={sort === 'time'
+          /* v0.10.265 — servisli + filtreli liste en yeni N trace içinde süzülür.
+             v0.10.812 — Errors'ta N artık EŞLEŞEN hatalı trace'ler üzerinde (aday = hatalı + çip). */
+          ? `For speed, the list is ranked within the newest ${data.rankedWithinRecent.toLocaleString()} matching traces${filter.service ? ' of the service' : ' in the window'} — narrow the range to reach older ones.`
+          : `For speed, ${sort} ranks the newest ${data.rankedWithinRecent.toLocaleString()} traces in the window — an older trace beyond that slice won't appear. Sort by time for the full window.`}
+          className="trl-ranked">
+          · ranked within newest {data.rankedWithinRecent.toLocaleString()}
+        </span>
+      ) : null}
+    </>
+  );
+
   return (
     <>
       {/* v0.9.430 — Topbar seçimi out-of-band: hook yığını kendisi
           geçersizleştirir, elle temizlik gerekmez. */}
       <Topbar title={tn('nav.traces')} context={{ ctx: ctxForBar, envApplies: true, hidden: TRACES_CONTEXT_HIDDEN }} />
-      <PageShell>
-        {/* v0.10.1423 (operatör: "Sağ üst köşedeki trace ID / function ID
-            kısmına gerek yok artık. Search'ten zaten aranabiliyor.") — sağ
-            üstteki Trace ID kutusu kalktı; operasyon kutusu trace id'ye atlar,
-            function_id gibi kimlikleri arar (pages/traces/traceIdJump.ts). */}
-
-
-        {/* Header viz — Volume / Latency toggle (list view only; both derive
-            from the live, filtered list rows).
-
-            v0.9.246 (onaylı düzen sadeleştirmesi, Seçenek A) — bu blok
-            önce KARTIN ÜSTÜNDE ayrı bir satırdı. Grafiği kontrol eden
-            anahtar ve o grafiğin istatistikleri artık kartın kendi başlık
-            şeridinde: Grafana/Datadog'un panel-başlığı deseni, ve trace
-            tablosu ~37px yukarı geliyor. Tek düğüm olarak kurulup iki
-            grafik dalına da veriliyor — kip değişince şerit kaymıyor. */}
-        {view === 'list' && (() => {
-          const vizToggle = (
-            <>
-              {/* v0.10.724 — katla/aç; şerit başlığının en solunda. */}
-              {/* Traces shadcn S4 — ui/IconButton → shadcn Button + coremetry Tooltip
-                  (tek tip focus-visible halkası); 24 px, glif kabuğu aynı. */}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon-xs" aria-label={tl(stripCollapsed ? 'trc.strip.expandAria' : 'trc.strip.collapseAria', lang)}
-                    aria-expanded={!stripCollapsed} onClick={toggleStrip}>
-                    <span className="btn-icon-glyph" aria-hidden="true"><span aria-hidden="true">{stripCollapsed ? '▸' : '▾'}</span></span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{tl(stripCollapsed ? 'trc.strip.showTip' : 'trc.strip.collapseTip', lang)}</TooltipContent>
-              </Tooltip>
-              <SegmentedControl aria-label={tl('trc.strip.vizAria', lang)} value={viz} onChange={setViz} options={[
-                { value: 'volume', label: tl('tracesP.viz.volume', lang) }, { value: 'latency', label: tl('tracesP.viz.latency', lang) },
-              ]} />
-              {zoomDepth > 0 && (
-                <Button variant="outline" size="xs" onClick={clearBrush}
-                  title={tl('tracesP.zoomBackTip', lang)}>
-                  {tl('tracesP.zoomBack', lang)}{zoomDepth > 1 ? ` (${zoomDepth})` : ''}
-                </Button>
-              )}
-            </>
-          );
-          // RED stat group — mono, right-aligned, over the filtered rows.
-          const vizStats = (
-            <>
-              {/* v0.10.268 — giriş span'ı sayımı: servisli pencerede trace, servissiz istek. */}
-              {/* v0.10.1101 — Errors şeridinde başlık giriş span'i SAYMAZ; ipucu şeridin kendi tanımı. */}
-              <HeaderStat label={volumeUnit.toUpperCase()} value={fmtNum(headerStats.total)}
-                title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
-                  : tl('trc.strip.totalTip', lang)} />
-              {/* v0.9.222 — scope spelled out. This counts error SPANS
-                  across the whole window; the "Errors N" quick-chip below
-                  counts error TRACES on the loaded page. Both were right
-                  and both said "Errors", so 12.4k sitting a few hundred
-                  pixels above 3 read as a broken number. */}
-              <HeaderStat label={'ERROR ' + volumeUnit.toUpperCase()} value={fmtNum(headerStats.err)}
-                tone={headerStats.err > 0 ? 'err' : undefined}
-                title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
-                  : tl('trc.strip.errTip', lang)} />
-              <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={`${headerStats.errRate.toFixed(2)}%`} tone={headerStats.errRate > 0 ? 'err' : undefined} />
-              <HeaderStat label={stripStatHeaderLabel(stripStat)} value={headerStats.rtAvg ? fmtDur(headerStats.rtAvg) : '—'}
-                title={tf('trc.strip.rtTip', lang, { stat: stripStat })} />
-            </>
-          );
-          return data === undefined ? (
-            // v0.9.301 — the skeleton must match the real card, or the
-            // table jumps on every load. Tracks the persisted height
-            // (.trl-strip--skel 182px; katlı 40px — v0.10.486/513/724).
-            <div className={stripCollapsed ? 'trl-strip trl-strip--skel is-collapsed' : 'trl-strip trl-strip--skel'}>
-              <Spinner />
-              {/* v0.10.1524 — ilk yüklemede de Saved ▾ / Reset / CSV ulaşılır. */}
-              <span className="trl-strip-actions">{pageActions}</span>
-            </div>
-          ) : viz === 'volume' ? ( // i18n-exempt: JSX ternary, not text
-            // slimmer + recedes — it's the brush/overview "tool", not the
-            // headline chart; the RED strip below carries the filtered numbers.
-            <VolumeChart count={volSeries?.count ?? null} errors={volSeries?.errors ?? null} latency={volSeries?.rt ?? null}
-              stat={stripStat} grid={volSeries?.grid}
-              // v0.10.268 — Dynatrace ölçeği (mockup A: 200 px).
-              // v0.10.486 (operatör: "histogram biraz daha shrink edilebilir") — kompakt 170 → 130.
-              // v0.10.513 — shrink/expand kaldırıldı; tek yükseklik.
-              // v0.10.1082 — "hata başka span'de" cümlesi yalnız DOĞRU olduğunda:
-              // metric-batch yolu (span düzeyi) + liste dolu. Errors şeridi listeyle
-              // aynı kümeyi saydığı için orada boş şerit = boş liste.
-              height={130} unit={volumeUnit} emptyNote={volumeEmptyNote(volumeUnit, filter.hasError, traces.length > 0, !!errStrip, lang)}
-              hint={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang) : undefined} onBrush={applyBrush} onZoomReset={clearBrush}
-              collapsed={stripCollapsed}
-              xRange={{ from: listRangeNs.from / 1e9, to: listRangeNs.to / 1e9 }}
-              header={vizToggle}
-              headerRight={<>{vizStats}
-                {/* v0.10.513 (operatör: "seçilebilir olsun, çok yer kaplamasın,
-                    expand yerinde") — yanıt-süresi istatistiği seçici, eski
-                    expand düğmesinin yerinde; `.segmented.sg-sm` yoğun rung. */}
-                <SegmentedControl size="sm" aria-label={tl('trc.strip.statAria', lang)} value={stripStat} onChange={setStripStat}
-                  title={tl('trc.strip.statTip', lang)}
-                  options={STRIP_STATS.map(st => ({ value: st, label: st }))} />
-                {pageActions}
-              </>} />
-          ) : (
-            <div className="trl-strip trl-strip--lat">
-              <div className="trl-lat-head">
-                {vizToggle}
-                {/* v0.10.922 (sade palet adım 1) — lejant, LatencyScatter.tsx'in
-                    nokta renkleriyle aynı ton (noktalar yarı saydam çizilir): ok
-                    nötr (--text3), hata kırmızı. */}
-                <span className="trl-lat-legend">
-                  <span className="trl-dot" /> {tl('tracesP.legend.ok', lang)}
-                  <span className="trl-dot is-err" /> {tl('tracesP.legend.err', lang)}
-                  <span className="trl-ml8">{tl('tracesP.legend.hint', lang)}</span>
-                </span>
-                <span className="trl-lat-right">
-                  {vizStats}
-                  <span className="trl-inline8">{pageActions}</span>
-                </span>
-              </div>
-              {!stripCollapsed && <LatencyScatter rows={displayRows} onOpen={openTrace} onBrush={applyBrush} onZoomReset={clearBrush} />}
-            </div>
-          );
-        })()}
-
-        {/* Filtre çubuğu FAZ 3 (mockup onaylı) — süzgeç satırı coremetry/FilterBar
-            ailesiyle (pages/traces/TracesFilterRow): Servis · Operasyon · Süre ·
-            Yalnız hata · Yalnız kök | çipler · + Süzgeç | ● uygulanmadı · Ara.
-            Görünüm anahtarı ve Aggregated alanları FilterBar `actions`
-            yuvasında (sağ küme; anında — karar 5). Grafik başlığı olmayan
-            görünümlerde Saved ▾ / Reset / CSV aynı kümenin sonunda. */}
-        <TracesFilterRow draft={fdraft} marks={filterMarks} pending={filterPending} onDraft={updateDraft} onApply={apply}
+      {/* v0.10.1423 (operatör: "Sağ üst köşedeki trace ID / function ID
+          kısmına gerek yok artık. Search'ten zaten aranabiliyor.") — sağ
+          üstteki Trace ID kutusu kalktı; operasyon kutusu trace id'ye atlar,
+          function_id gibi kimlikleri arar (pages/traces/traceIdJump.ts). */}
+      {/* Liste şablonu FAZ 4 (audit §5.1) — TracesFilterRow coremetry/ListPage'i çizer
+          (kabuk + filtre çubuğu FAZ 3, Logs emsali). header = grafik kartı (Volume /
+          Latency, v0.9.246 panel-başlığı deseni; çubuğun üstünde), saved = Saved ▾,
+          actions = Reset · ⬇ CSV, primaryAction = ● uygulanmadı · Ara, resultInfo =
+          sayım + sıralama + rozetler, viewOptions = görünüm anahtarı + Aggregated
+          alanları (anında — karar 5) + Sütunlar (N) ▾. Gövde = bantlar, gruplu kurucu,
+          üç görünümün tablosu. */}
+      <TracesFilterRow draft={fdraft} marks={filterMarks} pending={filterPending} onDraft={updateDraft} onApply={apply}
           onTraceJump={id => navigate(traceHref(id, { pageRange: range }))} grouped={grouped} rootDefLabel={rootDefLabel}
           attrWindow={attrWindow} rangeNs={listRangeNs}
-          columns={view === 'list' ? (
-            // Filtre çubuğu FAZ 3 — tek "Sütunlar (N) ▾": sıra, eklenen sütunu
-            // kaldırma (×), "+ Sütun" ve K8s sütunları menüde; eski araç satırı
-            // (.trl-coltools: düğmeler + sütun çipleri) buraya taşındı.
-            <TracesColumnPicker order={colOrderIds} labelOf={id => colLabel(id, lang)} count={extraCols.length}
-              onChange={applyColOrder}
-              onRemove={id => setExtraCols(extraCols.filter(x => x !== id))}>
-              <div className="trl-colmenu-add">
-                <ColumnManager cols={extraCols}
-                  onAdd={k => { if (!extraCols.includes(k) && extraCols.length < 8) setExtraCols([...extraCols, k]); }} />
-                {/* v0.10.143 (DETAY SAYFALARI adım 6) — Kubernetes kolon seti tek tıkla;
-                    yalnız entity katmanı açıkken (hücreler entity sayfalarına link olur). */}
-                {k8sOn && canAddK8sColumns(extraCols) && (
-                  <Button type="button" variant="ghost" size="xs" title={tl('trc.k8sColsTip', lang)}
-                    onClick={() => setExtraCols(withK8sColumns(extraCols))}>{tl('tracesP.k8sCols', lang)}</Button>
-                )}
-              </div>
-            </TracesColumnPicker>
-          ) : undefined}
-          actions={<>
+          header={chart} saved={savedNode} actions={pageActions} resultInfo={resultInfo}
+          viewOptions={<>
               <SegmentedControl aria-label={tl('trc.viewAria', lang)} value={view} onChange={setView} options={[
                 { value: 'list', label: tl('nav.traces', lang) },
                 { value: 'aggregate', label: tl('tracesP.view.agg', lang) },
@@ -1648,13 +1696,26 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                   )}
                 </>
               )}
-              {/* v0.10.1524 — grafik başlığı yalnız Traces görünümünde; Aggregated /
-                  Shapes'te Saved ▾ / Reset / CSV şeridin sonunda (yeni satır yok). */}
-              {view !== 'list' && pageActions}
-          </>} />
-
-
-
+              {view === 'list' && (
+                // Filtre çubuğu FAZ 3 — tek "Sütunlar (N) ▾": sıra, eklenen sütunu
+                // kaldırma (×), "+ Sütun" ve K8s sütunları menüde; eski araç satırı
+                // (.trl-coltools: düğmeler + sütun çipleri) buraya taşındı.
+                <TracesColumnPicker order={colOrderIds} labelOf={id => colLabel(id, lang)} count={extraCols.length}
+                  onChange={applyColOrder}
+                  onRemove={id => setExtraCols(extraCols.filter(x => x !== id))}>
+                  <div className="trl-colmenu-add">
+                    <ColumnManager cols={extraCols}
+                      onAdd={k => { if (!extraCols.includes(k) && extraCols.length < 8) setExtraCols([...extraCols, k]); }} />
+                    {/* v0.10.143 (DETAY SAYFALARI adım 6) — Kubernetes kolon seti tek tıkla;
+                        yalnız entity katmanı açıkken (hücreler entity sayfalarına link olur). */}
+                    {k8sOn && canAddK8sColumns(extraCols) && (
+                      <Button type="button" variant="ghost" size="xs" title={tl('trc.k8sColsTip', lang)}
+                        onClick={() => setExtraCols(withK8sColumns(extraCols))}>{tl('tracesP.k8sCols', lang)}</Button>
+                    )}
+                  </div>
+                </TracesColumnPicker>
+              )}
+          </>}>
         {/* requireServices banner. */}
         {filter.requireServices.length > 0 && (
           <div className="trl-require">
@@ -1827,7 +1888,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                 sunulabilir tavanın içindeyse "Last" çiziliyor.
                 Gerekçe + sınır: lib/traceReach.ts */}
             {/* v0.9.1014 — count="skip": Pager'a total GEÇMİYOR (yukarıdaki
-                v0.9.638 gerekçesi). Sayı `extras` içinde bir ETİKET olarak
+                v0.9.638 gerekçesi). Sayı bir ETİKET olarak (FAZ 4: Pager
+                `extras`'tan ListPage `resultInfo`'ya, tablo üstü sol)
                 yaşıyor ve tavanlı olduğunda "+" ile öyle olduğunu söylüyor;
                 gezinme hasMore + lastReachablePage üzerinde. Artık bu bir
                 yorum değil, tipin kendisi: 'skip' `total`ı YASAKLIYOR. */}
@@ -1875,82 +1937,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                 // (zaman, süre, ad…) geçerli — "en eski önce" yalnız zamana
                 // göre sıralarken doğru olurdu.
                 reverseTitle={tl('trc.pager.reverseTip', lang)}
-                endTitle={tl(order === 'desc' ? 'trc.pager.endTip' : 'trc.pager.startTip', lang)}
-                extras={
-                  <>
-                    {countRes?.reason && !hasMore ? (
-                      /* v0.10.520 — liste bitti: kesin toplam listenin kendisinden
-                         (sayfa × 50 + bu sayfa); sunucu sayımı gerekmez. */
-                      <span title={tl('trc.count.exactTip', lang)}>
-                        {tf('tracesP.count.total', lang, { n: (page * 50 + traces.length).toLocaleString() })}
-                      </span>
-                    ) : countRes?.reason ? ( // i18n-exempt: JSX ternary, not text
-                      <span title={traceCountReasonHint(countRes.reason, lang)}>
-                        {tf('tracesP.count.showing', lang, { n: `${traces.length}${hasMore ? '+' : ''}` })}{tl('trc.count.noTotal', lang)}
-                      </span>
-                    ) : countRes ? ( // i18n-exempt: JSX ternary, not text
-                      <span title={countRes.atLeast
-                        ? tf('trc.count.capTip', lang, { n: countRes.value.toLocaleString() })
-                        : tl('trc.count.matchTip', lang)}>
-                        {tf('tracesP.count.total', lang, { n: `${countRes.value.toLocaleString()}${countRes.atLeast ? '+' : ''}` })}
-                      </span>
-                    ) : (
-                      /* v0.10.654 — sayım yolda (otomatik); link yok. */
-                      <span title={tl('trc.count.pending', lang)}>{tf('tracesP.count.showing', lang, { n: `${traces.length}${hasMore ? '+' : ''}` })}</span>
-                    )}
-                    {/* v0.10.522 (operatör: "steps rows göremedim") — teşhis linki
-                        yalnız boş sonuçta vardı; dolu listede de admin'e (aynı
-                        lastListParams, yeni sekme). */}
-                    {explainHref && (
-                      <>{' · '}<a href={explainHref} target="_blank" rel="noreferrer"
-                        title={tl('trc.explainTip', lang)}>{tl('trc.explain', lang)}</a></>
-                    )}
-                    {' · '}sorted by <b>{sort}</b> {order}
-                    {/* v0.10.124 — MV boşluğu: ham yoldan okundu, dürüstçe söyle. */}
-                    {data?.mvGap && (
-                      <span className="trl-mvgap"
-                        title={tl('trc.mvGapTip', lang)}>
-                        {tl('trc.mvGap', lang)}
-                      </span>
-                    )}
-                    {/* v0.8.369 — Dynatrace-style honesty hint: non-time
-                        sorts rank within the newest-N slice, not the
-                        whole window. */}
-                    {/* v0.9.297 — the backend could not afford the window
-                        the operator picked and halved it. Loud, not a
-                        footnote: these rows answer a DIFFERENT question. */}
-                    {data?.partial ? (
-                      <TracesPartialNote partial={data.partial} lang={lang} busy={refreshing}
-                        onLongWait={() => setLongWaitSig(baseListSig)} />
-                    ) : null}
-                    {data?.narrowedFromNs ? (
-                      <span className="badge b-err trl-ml6"
-                        title={'This query ran out of memory or time over the range you selected, so the backend answered over a shorter, more recent window instead of failing.\nThe list below is NOT your full range — narrow the range or add a filter for an answer that covers it.'}>
-                        ⚠ shortened to {tsLong(data.narrowedFromNs)} →
-                      </span>
-                    ) : null}
-                    {/* v0.10.342 — kimlik-önce arama tuttu: liste o trace'ler. */}
-                    {data?.identity?.hits ? (
-                      <span className="badge b-info trl-ident"
-                        title={tf('trc.ident.tip', lang, { key: data.identity.matchedKey ?? '?', search: filter.search, hits: data.identity.hits.toLocaleString(), cap: data.identity.bounded ? tl('trc.ident.cap', lang) : '', keys: data.identity.keys.join(', ') })}>
-                        {tl('trc.ident.label', lang)}{data.identity.matchedKey ?? '?'}{data.identity.traceId ? '' : ` (${data.identity.hits.toLocaleString()})`}
-                        {data.identity.anchorMs ? tf('trc.ident.anchor', lang, { t: tsLong(data.identity.anchorMs * 1e6) }) : ''}
-                        {/* v0.10.753 — trace id: pencere trace zamanına çıpalandı (1 saat varsayılanı değil). */}
-                        {data.identity.traceId && data.identity.windowFromNs ? tf('trc.ident.win', lang, { from: tsLong(data.identity.windowFromNs), to: tsLong(data.identity.windowToNs ?? data.identity.windowFromNs) }) : ''}
-                      </span>
-                    ) : null}
-                    {data?.rankedWithinRecent ? (
-                      <span title={sort === 'time'
-                        /* v0.10.265 — servisli + filtreli liste en yeni N trace içinde süzülür.
-                           v0.10.812 — Errors'ta N artık EŞLEŞEN hatalı trace'ler üzerinde (aday = hatalı + çip). */
-                        ? `For speed, the list is ranked within the newest ${data.rankedWithinRecent.toLocaleString()} matching traces${filter.service ? ' of the service' : ' in the window'} — narrow the range to reach older ones.`
-                        : `For speed, ${sort} ranks the newest ${data.rankedWithinRecent.toLocaleString()} traces in the window — an older trace beyond that slice won't appear. Sort by time for the full window.`}
-                        className="trl-ranked">
-                        · ranked within newest {data.rankedWithinRecent.toLocaleString()}
-                      </span>
-                    ) : null}
-                  </>
-                } />
+                endTitle={tl(order === 'desc' ? 'trc.pager.endTip' : 'trc.pager.startTip', lang)} />
             )}
           </div>
         )}
@@ -1988,7 +1975,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
 
         {/* Shapes view. */}
         {view === 'shapes' && <ShapesView range={range} service={filter.service || undefined} />}
-      </PageShell>
+      </TracesFilterRow>
     </>
   );
 }

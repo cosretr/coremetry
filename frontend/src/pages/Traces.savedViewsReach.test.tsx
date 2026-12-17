@@ -7,8 +7,9 @@
 // Ölçülenler:
 //   1. ?rt'siz açılış (v0.10.2477'dan beri) avg: başlık "AVG", seçici avg'de,
 //      şerit isteği `agg: 'avg'`; açık ?rt=p50 / p95 / p99 KAZANIR, URL'de kalır.
-//   2. Ayrı "Saved:" satırı yok; kayıtlı görünümler grafik başlığındaki tek
-//      "Saved ▾" düğmesinde (Reset / CSV yanında). Liste, 1-9 kısayolu,
+//   2. Ayrı "Saved:" satırı yok; kayıtlı görünümler tek "Saved ▾" düğmesinde
+//      (Reset / CSV yanında; liste şablonu FAZ 4'ten beri üç görünümde de
+//      filtre satırının sağ kümesinde, grafik başlığında değil). Liste, 1-9 kısayolu,
 //      "＋ Save current view…" ve "● modified" ≤ 1 tık. Aggregated
 //      görünümünde (grafik başlığı yok) aynı küme filtre şeridinde.
 import '@/test/pageJsdom'; // statik sayfa import'undan ÖNCE (matchMedia modül kapsamında)
@@ -167,7 +168,7 @@ describe('/traces — varsayılan yanıt-süresi istatistiği avg (v0.10.2477; �
 });
 
 describe('/traces — kayıtlı görünümler tek "Saved ▾" menüsünde (v0.10.1524)', () => {
-  it('ayrı "Saved:" satırı yok; Saved ▾ grafik başlığında Reset / CSV yanında', async () => {
+  it('ayrı "Saved:" satırı yok; Saved ▾ filtre satırının sağ kümesinde Reset / CSV yanında (liste şablonu FAZ 4)', async () => {
     await mountTraces('/traces');
     const txt = document.body.textContent ?? '';
     expect(txt).not.toContain('Saved:');
@@ -176,11 +177,14 @@ describe('/traces — kayıtlı görünümler tek "Saved ▾" menüsünde (v0.10
     expect(buttons().some(b => b.textContent === '＋ Save current view')).toBe(false);
     const sb = savedBtn();
     expect(sb).toBeTruthy();
-    // Reset ve CSV aynı başlık kümesinde, seçiciden SONRA
-    const header = statGroup()!.parentElement!;
-    expect(header.contains(sb!)).toBe(true);
-    expect([...header.querySelectorAll('button')].some(b => b.textContent === 'Sıfırla')).toBe(true);
-    expect(header.querySelector('a[href^="/api/traces/export.csv?"]')).not.toBeNull();
+    // Saved ▾ `saved` yuvasında; Reset ve CSV hemen ardından `actions` yuvasında, aynı sağ kümede
+    const right = document.querySelector('.controls .pc-actions')!;
+    expect(right.querySelector('[data-lp-slot="saved"]')!.contains(sb!)).toBe(true);
+    const acts = right.querySelector('[data-lp-slot="actions"]')!;
+    expect([...acts.querySelectorAll('button')].some(b => b.textContent === 'Sıfırla')).toBe(true);
+    expect(acts.querySelector('a[href^="/api/traces/export.csv?"]')).not.toBeNull();
+    // grafik başlığında artık yok
+    expect(statGroup()!.parentElement!.contains(sb!)).toBe(false);
   });
 
   it('Save current view ≤ 1 tık: Saved ▾ → "＋ Save current view…" → ad kutusu', async () => {
@@ -218,7 +222,7 @@ describe('/traces — kayıtlı görünümler tek "Saved ▾" menüsünde (v0.10
     expect(savedBtn()!.textContent).toContain('● Errors only');
   });
 
-  it('Aggregated görünümünde (grafik başlığı yok) Saved ▾ / Reset / CSV filtre şeridinde', async () => {
+  it('Aggregated görünümünde (grafik başlığı yok) Saved ▾ / Reset / CSV aynı sağ kümede', async () => {
     await mountTraces('/traces?view=aggregate');
     expect(statGroup()).toBeNull();
     expect(savedBtn()).toBeTruthy();

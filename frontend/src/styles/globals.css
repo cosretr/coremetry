@@ -4805,7 +4805,6 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .trl-strip--skel { margin-bottom: 8px; height: 182px; display: flex; align-items: center; justify-content: center; position: relative; }
 .trl-strip--skel.is-collapsed { height: 40px; }
 .trl-strip--lat { margin-bottom: 10px; }
-.trl-strip-actions { position: absolute; top: 8px; right: 12px; display: inline-flex; align-items: center; gap: 8px; }
 .trl-lat-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 0 2px; flex-wrap: wrap; }
 .trl-lat-legend { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--text3); }
 .trl-dot { width: 8px; height: 8px; background: var(--text3); border-radius: var(--radius); }
@@ -4813,11 +4812,11 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .trl-ml8 { margin-left: 8px; }
 .trl-ml6 { margin-left: 6px; }
 .trl-lat-right { margin-left: auto; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-.trl-inline8 { display: inline-flex; align-items: center; gap: 8px; }
-.controls.trl-controls { margin-bottom: 8px; align-items: center; }
+.controls:has(.trl-fbwrap) { margin-bottom: 8px; }
 /* Filtre çubuğu FAZ 3 (mockup filtre-cubugu.html) — çubuk coremetry/FilterBar
-   ailesi; sayfa yalnız yerleşimi verir. Sarmalayıcı kutu üretmez (yapışkan
-   çubuk #content'e yapışmaya devam eder; ⌘Enter dinleyicisi için kap). */
+   ailesi; sayfa yalnız yerleşimi verir. Liste şablonu FAZ 4: çubuk ListPage'in;
+   her yuva içeriği bu kutu üretmeyen sarmalayıcıda (⌘Enter dinleyicisi için kap,
+   ve `.controls:has(.trl-fbwrap)` = Traces çubuğu). */
 .trl-fbwrap { display: contents; }
 .trl-chips { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; padding-left: 8px; border-left: 1px solid var(--border); }
 .trl-add.trl-add { height: 28px; border: 1px dashed var(--border-control); border-radius: var(--radius-sm); color: var(--text2); font-weight: 400; }
@@ -4836,7 +4835,7 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 @media (max-width: 640px) {
   .trl-chips { padding-left: 0; border-left: 0; width: 100%; }
   .trl-chips .fb-chip, .fb-slot { max-width: 100%; }
-  .controls.trl-controls .fb-slot, .controls.trl-controls .fb-toggle, .controls.trl-controls .fb-chip, .controls.trl-controls .trl-add { min-height: 36px; }
+  .controls:has(.trl-fbwrap) .fb-slot, .controls:has(.trl-fbwrap) .fb-toggle, .controls:has(.trl-fbwrap) .fb-chip, .controls:has(.trl-fbwrap) .trl-add { min-height: 36px; }
   .fb-quick-list { overflow-x: auto; }
   .fb-quick-end { display: none; }
 }

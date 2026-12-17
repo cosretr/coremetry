@@ -6,6 +6,7 @@
 //   üst                 header (isteğe bağlı, FAZ 4 K7: kapsam sekmeleri) — PageShell içinde satırdan önce
 //   filtre satırı SOL   search → filters → "Diğer filtreler" (içerik satırın altında, tam genişlik)
 //   filtre satırı SAĞ   saved → actions → primaryAction (en sağda, tek)
+//   satır altı          belowControls (isteğe bağlı, FAZ 4 Traces: Geri al + hızlı süzgeç satırı)
 //   tablo üstü    SOL   resultInfo                 SAĞ  viewOptions
 //   gövde               children (tablo + Pager)
 //
@@ -50,6 +51,9 @@ export interface ListPageProps {
   actions?: ReactNode;
   /** Tek ana düğme — filtre satırının en sağı. */
   primaryAction?: ReactNode;
+  /** Filtre satırının hemen altı, tablo üstünden önce (FAZ 4 Traces: Geri al bildirimi + hızlı
+   *  süzgeç satırı çubuğa bitişik kalır). `controls={false}` iken çizilmez. Verilmezse DOM aynı. */
+  belowControls?: ReactNode;
   /** Sonuç sayısı — tablo üstü sol. */
   resultInfo?: ReactNode;
   /** Görünüm seçimi / kıyas / kolonlar — tablo üstü sağ. */
@@ -68,7 +72,7 @@ const noop = () => {};
 const has = (n: ReactNode) => n != null && n !== false && n !== '';
 
 export function ListPage({
-  header, search, filters, moreFilters, saved, actions, primaryAction, resultInfo, viewOptions,
+  header, search, filters, moreFilters, saved, actions, primaryAction, belowControls, resultInfo, viewOptions,
   shell = true, controls = true, children,
 }: ListPageProps) {
   // Dizi (Fragment değil): PageControls `Children.toArray` ile çocukları tek tek görür —
@@ -103,6 +107,7 @@ export function ListPage({
           {left}
         </FilterBar>
       )}
+      {controls && has(belowControls) && <div data-lp-slot="belowControls" className="contents">{belowControls}</div>}
       {tableTop && (
         <div data-lp-zone="tableTop" className="mb-2 flex flex-wrap items-center gap-2 text-[length:var(--fs-sm)] text-(--text2)">
           <div data-lp-slot="resultInfo" className="flex min-w-0 items-center gap-1.5">{resultInfo}</div>
