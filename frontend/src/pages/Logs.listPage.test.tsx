@@ -82,14 +82,12 @@ async function mount(url: string) {
       </QueryClientProvider>,
     );
   });
-  // Sabit süre yük altında yetmiyordu: istek sayısı art arda 4 tur değişmeyene
-  // kadar beklenir (en çok 60 tur).
-  let last = -1;
-  for (let i = 0, still = 0; i < 60 && still < 4; i++) {
-    await settle();
-    still = m.calls.length === last && last > 0 ? still + 1 : 0;
-    last = m.calls.length;
-  }
+  // Sabit süre yük altında yetmiyordu: ilk isteklerin en geç geleni (gecikmeli
+  // servis adı araması) görülene kadar beklenir, sonra bir tur daha.
+  const seen = (name: string) => m.calls.some(c => c.startsWith(`${name}(`));
+  for (let i = 0; i < 100 && !(seen('logs') && seen('logsTimeseries') && seen('serviceNames')); i++) await settle();
+  expect(seen('serviceNames')).toBe(true);
+  await settle();
 }
 
 const qs = () => new URLSearchParams(window.location.search);
@@ -134,6 +132,7 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "logsScope("<obj>")",
         "logsTimeseries({"from":"<t>","to":"<t>","service":"svc-a","search":"http.status:\\"500\\" AND level:error","groupBy":"severity","bucketSec":60}, "<obj>", )",
         "savedViews("logs")",
+        "serviceNames("svc-a", 200)",
       ]
     `);
   });
@@ -147,12 +146,20 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
     expect(qs().get('q')).toBe('service.name: orders-api');
     expect(taken()).toMatchInlineSnapshot(`
       [
-        "logs({"limit":500,"from":"<t>","to":"<t>","skipTotal":true,"service":"svc-a","paging":true}, "<obj>", )",
         "logs({"limit":500,"from":"<t>","to":"<t>","skipTotal":true,"service":"svc-a","search":"service.name: orders-api","paging":true}, "<obj>", )",
         "logsTimeseries({"from":"<t>","to":"<t>","service":"svc-a","search":"service.name: orders-api","groupBy":"severity","bucketSec":60}, "<obj>", )",
-        "serviceNames("svc-a", 200)",
       ]
     `);
+  });
+
+  it('Search: arama değişmediyse özel aralıkta yeniden sorgular (tek liste isteği)', async () => {
+    await mount(`/logs?service=svc-a&range=${RANGE}`);
+    m.calls = [];
+    await act(async () => { type(kql(), 'x'); });
+    await act(async () => { type(kql(), ''); });
+    await act(async () => { kql().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+    await settle(); await settle();
+    expect(taken().filter(c => c.startsWith('logs('))).toHaveLength(1);
   });
 
   it('↻: pencereyi şimdiye taşır, istek listesi birebir', async () => {
@@ -167,7 +174,6 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "annotations("svc-a", "<t>", "<t>")",
         "logs({"limit":500,"from":"<t>","to":"<t>","skipTotal":true,"service":"svc-a","paging":true}, "<obj>", )",
         "logsTimeseries({"from":"<t>","to":"<t>","service":"svc-a","groupBy":"severity","bucketSec":300}, "<obj>", )",
-        "serviceNames("svc-a", 200)",
       ]
     `);
   });

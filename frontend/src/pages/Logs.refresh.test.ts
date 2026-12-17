@@ -39,8 +39,10 @@ describe('Logs ↻ refresh (B3)', () => {
     expect(i).toBeGreaterThan(0);
     const block = src.slice(i, src.indexOf('\n  };', i));
     expect(block).toContain('setNowTick(t => t + 1)');
-    expect(block).toContain("range.preset === 'custom'");
-    expect(block).toContain('staticQ.refetch()');
+    // Özel aralıkta yalnız arama DEĞİŞMEDİYSE refetch: değiştiyse yeni anahtar
+    // zaten sorgular, refetch eski sorguyu boşa tekrarlardı.
+    expect(block).toContain("if (range.preset !== 'custom') setNowTick(t => t + 1)");
+    expect(block).toContain('else if (!changed) void staticQ.refetch()');
   });
   it('never adds an automatic interval around the tick', () => {
     expect(src).not.toMatch(/setInterval\([^)]*setNowTick/);

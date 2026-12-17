@@ -1012,9 +1012,13 @@ function LogsInner() {
     if (draft.search.trim()) setQueryHistory(recordLogsQuery(userId, draft.search));
     // FAZ 4 — çip taslağı da aynı tıkta uygulanır (tek URL yazımı, istek sayısı aynı).
     const pills = pillDraft ?? filters;
+    const changed = isDraftDirty(draft, filter) || !samePills(pills, filters);
     if (pillDraft) { setFilters(pills); setPillDraft(null); }
     resetPaging(); setFilter(draft); writeUrl(draft, pills);
-    if (range.preset === 'custom') void staticQ.refetch(); else setNowTick(t => t + 1);
+    // Özel aralıkta refetch ESKİ anahtarı yeniden çeker: arama değiştiyse yeni
+    // anahtar zaten sorgular, refetch log backend'ine boşa bir liste araması olurdu.
+    if (range.preset !== 'custom') setNowTick(t => t + 1);
+    else if (!changed) void staticQ.refetch();
   };
   const reset = () => {
     const empty = { service: '', cluster: '', search: '', severity: 0, traceId: '', spanId: '', hasTrace: false, pattern: '', team: '' };
