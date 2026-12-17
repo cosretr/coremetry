@@ -247,7 +247,7 @@ describe('/traces filtre çubuğu — B: süzgeçler Ara ile (FAZ 3)', () => {
     act(() => { trig.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })); });
     await settle(20);
     const items = [...document.querySelectorAll('[role="menuitem"]')] as HTMLElement[];
-    expect(items.map(i => i.textContent)).toEqual(['= svc-a', '≠ svc-aservice.name']);
+    expect(items.map(i => i.textContent)).toEqual(['= svc-a', '≠ svc-ano span has']);
     act(() => items[1].click());
     await settle(300);
     expect(m.list.length).toBe(base);
@@ -255,7 +255,7 @@ describe('/traces filtre çubuğu — B: süzgeçler Ara ile (FAZ 3)', () => {
     expect(pendingText()).toBe('● not applied');
     act(() => searchBtn().click());
     await settle();
-    expect(JSON.parse(String(m.list.at(-1)!.filters))).toEqual([{ k: 'service.name', op: '!=', v: ['svc-a'] }]);
+    expect(JSON.parse(String(m.list.at(-1)!.filters))).toEqual([{ k: 'service.name', op: 'NOT HAS', v: ['svc-a'] }]);
     } finally { vi.restoreAllMocks(); (globalThis as { ResizeObserver?: unknown }).ResizeObserver = ro; }
   }, 30000);
 

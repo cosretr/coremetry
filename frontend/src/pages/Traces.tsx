@@ -1802,8 +1802,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                                 key: `${ai}`,
                                 label: a.kind === 'merge' ? tl('trc.rowf.merge', lang)
                                   : id === 'status' ? tl('trc.rowf.errOnly', lang)
-                                  : `${a.op === '!=' ? '≠' : '='} ${cf.value}`,
-                                meta: a.kind === 'merge' ? `${opShort('in', lang)}: ${a.values.join(', ')}` : a.kind === 'chip' ? cf.key : undefined,
+                                  : `${a.kind === 'exclude' ? '≠' : '='} ${cf.value}`,
+                                meta: a.kind === 'merge' ? `${opShort('in', lang)}: ${a.values.join(', ')}` : a.kind === 'exclude' ? opShort(a.op, lang) : a.kind === 'chip' ? cf.key : undefined,
                                 onSelect: () => updateDraft(d => applyRowAction(d, a)),
                               }))} />
                           )}

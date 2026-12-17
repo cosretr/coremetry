@@ -4,13 +4,16 @@
 // TASLAĞA yazılır (B modeli): sorgu yalnız Ara ile, öteki çip düzenlemeleri
 // gibi. Servis ve operasyon "=" yuvaya gider (çubuktaki Servis / Operasyon),
 // hata durumu "Yalnız hata" anahtarına; ≠ ve öznitelik sütunları çip olur.
+// ≠ TRACE düzeyidir (NOT HAS: hiçbir span'de yok), sütun başlığı süzgeci
+// (colFilter.ts) gibi: span düzeyi != satırı çoğu zaman listede bırakırdı.
 import type { FilterExpr, TraceRow } from '@/lib/types';
 import { filterKey } from '@/lib/filterQuery';
 import { mergeRowValue, patchBasic, type TracesBasic, type TracesFilterState } from './filterDraft';
 
 export type RowFilterAction =
   | { kind: 'basic'; op: '='; patch: Partial<TracesBasic> }
-  | { kind: 'chip'; op: '=' | '!='; expr: FilterExpr }
+  | { kind: 'chip'; op: '='; expr: FilterExpr }
+  | { kind: 'exclude'; op: '!has'; key: string; value: string }
   | { kind: 'merge'; op: 'in'; key: string; value: string; values: string[] };
 
 export interface CellFilter {
@@ -31,7 +34,7 @@ export function cellFilter(colId: string, row: TraceRow, s: TracesFilterState): 
     if (!v) return null;
     return { key: 'service.name', value: v, actions: [
       { kind: 'basic', op: '=', patch: { service: v } },
-      { kind: 'chip', op: '!=', expr: { k: 'service.name', op: '!=', v: [v] } },
+      { kind: 'exclude', op: '!has', key: 'service.name', value: v },
     ] };
   }
   if (colId === 'operation') {
@@ -39,7 +42,7 @@ export function cellFilter(colId: string, row: TraceRow, s: TracesFilterState): 
     if (!v) return null;
     return { key: 'name', value: v, actions: [
       { kind: 'basic', op: '=', patch: { op: v, search: '' } },
-      { kind: 'chip', op: '!=', expr: { k: 'name', op: '!=', v: [v] } },
+      { kind: 'exclude', op: '!has', key: 'name', value: v },
     ] };
   }
   if (colId === 'status') {
@@ -52,7 +55,7 @@ export function cellFilter(colId: string, row: TraceRow, s: TracesFilterState): 
   const cur = s.chips.find(c => !c.disabled && c.expr.k === colId && (c.expr.op === '=' || c.expr.op === 'IN'));
   if (cur && !cur.expr.v.includes(v)) actions.push({ kind: 'merge', op: 'in', key: colId, value: v, values: [...cur.expr.v, v] });
   actions.push({ kind: 'chip', op: '=', expr: { k: colId, op: '=', v: [v] } });
-  actions.push({ kind: 'chip', op: '!=', expr: { k: colId, op: '!=', v: [v] } });
+  actions.push({ kind: 'exclude', op: '!has', key: colId, value: v });
   return { key: colId, value: v, actions };
 }
 
@@ -60,13 +63,34 @@ export function cellFilter(colId: string, row: TraceRow, s: TracesFilterState): 
 export function applyRowAction(s: TracesFilterState, a: RowFilterAction): TracesFilterState {
   if (a.kind === 'basic') return patchBasic(s, a.patch);
   if (a.kind === 'merge') return mergeRowValue(s, a.key, a.value);
+  if (a.kind === 'exclude') return excludeRowValue(s, a.key, a.value);
   const fk = filterKey(a.expr);
   if (s.chips.some(c => filterKey(c.expr) === fk)) {
     return { ...s, chips: s.chips.map(c => (filterKey(c.expr) === fk ? { ...c, disabled: undefined } : c)) };
   }
-  if (a.op === '=') {
-    const i = s.chips.findIndex(c => !c.disabled && c.expr.k === a.expr.k && (c.expr.op === '=' || c.expr.op === 'IN'));
-    if (i >= 0) return { ...s, chips: s.chips.map((c, j) => (j === i ? { ...c, expr: a.expr } : c)) };
-  }
+  const i = s.chips.findIndex(c => !c.disabled && c.expr.k === a.expr.k && (c.expr.op === '=' || c.expr.op === 'IN'));
+  if (i >= 0) return { ...s, chips: s.chips.map((c, j) => (j === i ? { ...c, expr: a.expr } : c)) };
   return { ...s, chips: [...s.chips, { expr: a.expr }] };
+}
+
+const EXCLUDE_OPS = new Set(['NOT HAS', '!=', 'NOT IN']);
+
+/**
+ * Değeri trace düzeyinde hariç tutar: aynı alandaki etkin hariç tutma çipleri
+ * tek NOT HAS çipinde birleşir (colFilter.ts `exclude` ile aynı kural). Aynı
+ * değeri isteyen yuva / `=` çipi kalkar, yoksa sonuç hep boş olurdu.
+ */
+function excludeRowValue(s: TracesFilterState, key: string, value: string): TracesFilterState {
+  const mine = (c: TracesFilterState['chips'][number]) => !c.disabled && c.expr.k === key;
+  const isEx = (c: TracesFilterState['chips'][number]) => mine(c) && EXCLUDE_OPS.has(c.expr.op);
+  const vals = [...new Set([...s.chips.filter(isEx).flatMap(c => c.expr.v), value])];
+  const at = s.chips.findIndex(isEx);
+  const chip = { ...(at >= 0 ? s.chips[at] : {}), expr: { k: key, op: 'NOT HAS' as const, v: vals } };
+  const chips = s.chips
+    .map((c, j) => (j === at ? chip : c))
+    .filter(c => c === chip || !(isEx(c) || (mine(c) && c.expr.op === '=' && c.expr.v[0] === value)));
+  const basic = { ...s.basic };
+  if (key === 'service.name' && basic.service === value) basic.service = '';
+  if (key === 'name' && basic.op === value) basic.op = '';
+  return { ...s, basic, chips: at >= 0 ? chips : [...chips, chip] };
 }
