@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,30 +28,25 @@ func setDeadlineSummary(t *testing.T, v string) {
 // v0.10.2533 (chat-improvement dilim 5) — süre özeti metni: araç başına tek
 // satır (sonuç / hata sınıfı / kanıt linki) + dürüst tek cümle; yorum yok.
 func TestChatDeadlineSummaryText(t *testing.T) {
-	steps := []chatDeadlineStep{
-		{Tool: "query_traces", OK: true, Preview: "{\n  \"service\": \"svc-a\",\n  \"p95_ms\": 1830\n}", Href: "/traces?service=svc-a"},
-		{Tool: "query_logs", OK: false, Preview: `{"error":"backend_unavailable","retryable":true,"hint":"…"}`},
-		{Tool: "get_trace", OK: true, Preview: "a`b"},
+	steps := []toolStepLine{
+		{Tool: "query_traces", Title: "Trace araması", Scope: "`svc-a`", Outcome: "12 kayıt", Href: "/traces?service=svc-a"},
+		{Tool: "query_logs", Title: "Log araması", Outcome: "kaynağa ulaşılamadı", Kind: stepOutcomeError},
 	}
 	got := chatDeadlineSummaryText(5*time.Minute, steps)
-	want := "Bu alışveriş 5 dakika tavanına dayandığı için cevap tamamlanmadı; aşağıda turda koşan araçların sonuçları var (model yorumu yok).\n" +
-		"\n- **query_traces** — `{ \"service\": \"svc-a\", \"p95_ms\": 1830 }` · [aç](/traces?service=svc-a)" +
-		"\n- **query_logs** — hata (backend_unavailable)" +
-		"\n- **get_trace** — `a'b`"
+	want := "Cevap süre sınırına (5 dakika) takıldı ve tamamlanmadı. Bu turda bakılan yerler ve sonuçları:\n" +
+		"\n- **Trace araması** (`svc-a`) — 12 kayıt · [aç](/traces?service=svc-a)" +
+		"\n- **Log araması** — kaynağa ulaşılamadı"
 	if got != want {
 		t.Fatalf("özet:\n%s\nwant:\n%s", got, want)
 	}
 	// Tavan: en çok 8 satır, kalan sayı.
-	many := make([]chatDeadlineStep, 11)
+	many := make([]toolStepLine, 11)
 	for i := range many {
-		many[i] = chatDeadlineStep{Tool: "list_services", OK: true, Preview: strings.Repeat("x", 400)}
+		many[i] = toolStepLine{Title: "Servis listesi", Outcome: strconv.Itoa(i) + " kayıt"}
 	}
 	got = chatDeadlineSummaryText(time.Minute, many)
-	if strings.Count(got, "**list_services**") != chatDeadlineSummarySteps || !strings.Contains(got, "… ve 3 araç daha") {
+	if strings.Count(got, "**Servis listesi**") != chatDeadlineSummarySteps || !strings.Contains(got, "… ve 3 satır daha") {
 		t.Fatalf("satır tavanı:\n%s", got)
-	}
-	if !strings.Contains(got, strings.Repeat("x", chatDeadlineSummaryLineRunes)+"…`") {
-		t.Fatal("satır rune tavanında kırpılır")
 	}
 }
 
@@ -60,9 +56,9 @@ func TestChatDeadlineSummaryText(t *testing.T) {
 func TestChatDeadlineDigestForEmpty(t *testing.T) {
 	const src = "\n\n_Kaynak: search_logs_"
 	final := chatEmptyAnswerTR + src
-	ran := &chatDeadlineDigest{steps: []chatDeadlineStep{
-		{Tool: "search_logs", OK: true, Preview: `{"count":77,"has_more":true}`, Href: "/logs?q=x"},
-		{Tool: "query_logs", OK: false, Preview: `{"error":"timeout"}`},
+	ran := &chatDeadlineDigest{steps: []toolStepLine{
+		{Tool: "search_logs", Title: "Log araması", Outcome: "en az 77 kayıt", Href: "/logs?q=x"},
+		{Tool: "query_logs", Title: "Log araması", Outcome: "zaman aşımına uğradı", Kind: stepOutcomeError},
 	}}
 	for _, c := range []struct {
 		name          string
@@ -80,8 +76,8 @@ func TestChatDeadlineDigestForEmpty(t *testing.T) {
 	}
 	got := ran.forEmpty(chatEmptyAnswerTR, final)
 	want := chatEmptySummaryHeadTR +
-		"\n- **search_logs** — `{\"count\":77,\"has_more\":true}` · [aç](/logs?q=x)" +
-		"\n- **query_logs** — hata (timeout)" + src
+		"\n- **Log araması** — en az 77 kayıt · [aç](/logs?q=x)" +
+		"\n- **Log araması** — zaman aşımına uğradı" + chatEmptySummaryTailTR + src
 	if got != want {
 		t.Fatalf("özet:\n%s\nwant:\n%s", got, want)
 	}
@@ -111,7 +107,7 @@ func TestChatDeadlineDigestGate(t *testing.T) {
 	if _, ok := d.answer(errors.New("boom"), time.Minute); ok {
 		t.Fatal("başka hata özet üretmez")
 	}
-	if txt, ok := d.answer(context.DeadlineExceeded, time.Minute); !ok || !strings.Contains(txt, "**query_logs**") {
+	if txt, ok := d.answer(context.DeadlineExceeded, time.Minute); !ok || !strings.Contains(txt, "**Log araması**") {
 		t.Fatalf("süre tavanı özet üretir: %q", txt)
 	}
 	// Kapı: off → nil; v2 işaretsiz → nil; varsayılan on.

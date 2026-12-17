@@ -169,15 +169,16 @@ func TestChatDegenDecide(t *testing.T) {
 
 func TestChatDegenFallbackAnswer(t *testing.T) {
 	pre := "Operasyon X otomatik getirildi.\nTrace: 3 (2 hatalı)."
-	big := strings.Repeat("a", 2000) + "```"
-	got := chatDegenFallbackAnswer(pre, []chatStepDigest{{Tool: "query_logs", Preview: `{"rows":2}`}, {Tool: "get_trace", Preview: big}, {Tool: "x", Preview: "  "}})
-	for _, want := range []string{"yinelenen metne düştüğü", "model yorumu yok", "**Operasyon ön-getirmesi**", pre, "**query_logs**", `{"rows":2}`, "**get_trace**", " …"} {
+	got := chatDegenFallbackAnswer(pre, []toolStepLine{
+		summarizeStep("query_logs", []byte(`{"service":"checkout"}`), `{"total":2,"logs":[{"body":"x"},{"body":"y"}]}`, false),
+		summarizeStep("get_trace", nil, strings.Repeat("a", 2000)+"```", false)})
+	for _, want := range []string{"yinelenen metne düştüğü", "model yorumu yok", "**Operasyon ön-getirmesi**", pre, "- **Log araması** (`checkout`) — 2 kayıt", "- **Trace ayrıntısı** — `aaa", "…`"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("eksik %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "**x**") || len(got) > 1500 || strings.Count(got, "```") != 4 {
-		t.Errorf("boş önizleme / kırpma / çit dengesi bozuk:\n%s", got)
+	if strings.Contains(got, `"total"`) || len(got) > 700 || strings.Contains(got, "```") {
+		t.Errorf("ham JSON / kırpma / çit:\n%s", got)
 	}
 	if empty := chatDegenFallbackAnswer("", nil); !strings.Contains(empty, "Toplanmış kanıt yok") {
 		t.Errorf("kanıtsız düşüş: %q", empty)

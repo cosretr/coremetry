@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -53,10 +52,8 @@ const (
 	chatDegenMinAnswerRunes = 80
 	// chatDegenRetryMaxTokens — araçsız yeniden denemenin completion tavanı.
 	chatDegenRetryMaxTokens = 700
-	// chatDegenFallbackSteps / chatDegenPreviewBytes — deterministik özetin
-	// en çok kaç araç önizlemesi ve önizleme başına kaç bayt taşıdığı.
-	chatDegenFallbackSteps = 6
-	chatDegenPreviewBytes  = 600
+	// chatDegenFallbackSteps — deterministik özetin en çok satırı.
+	chatDegenFallbackSteps = 8
 )
 
 // Operatöre görünen adım çipleri.
@@ -332,37 +329,19 @@ func chatDegenDecide(degenerated bool, dropped int, clean string, hadEvidence, d
 	return degenDeterministic
 }
 
-// chatStepDigest — deterministik özetin bir araç satırı (başarılı çağrı).
-type chatStepDigest struct {
-	Tool    string
-	Preview string
-}
-
 // chatDegenFallbackAnswer — model cevabı kullanılamazken gösterilen
-// deterministik metin: operasyon ön-getirme özeti (varsa) + araç başına
-// kırpık önizleme. "Kaynak:" künyesini çağıran ekler. Saf.
-func chatDegenFallbackAnswer(prefetchSummary string, steps []chatStepDigest) string {
+// deterministik metin: operasyon ön-getirme özeti (varsa) + çağrı başına
+// okunur bir satır (chat_step_summary_tr.go; ham JSON yok). "Kaynak:"
+// künyesini çağıran ekler. Saf.
+func chatDegenFallbackAnswer(prefetchSummary string, steps []toolStepLine) string {
 	var b strings.Builder
 	b.WriteString("Model cevabı yinelenen metne düştüğü için gösterilmedi; aşağıda toplanan kanıtın özeti var (model yorumu yok).\n")
-	if s := strings.TrimSpace(prefetchSummary); s != "" {
-		b.WriteString("\n**Operasyon ön-getirmesi**\n\n")
-		b.WriteString(s)
-		b.WriteString("\n")
+	pre := strings.TrimSpace(prefetchSummary)
+	if pre != "" {
+		b.WriteString("\n**Operasyon ön-getirmesi**\n\n" + pre + "\n")
 	}
-	n := 0
-	for _, st := range steps {
-		p := strings.TrimSpace(st.Preview)
-		if p == "" || n == chatDegenFallbackSteps {
-			continue
-		}
-		n++
-		clipped := clipBytes(p, chatDegenPreviewBytes)
-		if len(clipped) < len(p) {
-			clipped += " …"
-		}
-		fmt.Fprintf(&b, "\n**%s**\n\n```\n%s\n```\n", st.Tool, strings.ReplaceAll(clipped, "```", "'''"))
-	}
-	if strings.TrimSpace(prefetchSummary) == "" && n == 0 {
+	b.WriteString(stepSummaryLines(steps, chatDegenFallbackSteps))
+	if pre == "" && len(steps) == 0 {
 		b.WriteString("\nToplanmış kanıt yok — soruyu daraltıp yeniden deneyin.\n")
 	}
 	return strings.TrimRight(b.String(), "\n")

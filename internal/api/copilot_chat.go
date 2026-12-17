@@ -1314,9 +1314,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.1272 — kanıt zarflı araçların (query_metrics/traces/logs) kanıtı:
 	// step-result.evidence + answer.evidence[] (chat_evidence.go).
 	var loopEvidence []mcptools.ChatEvidence
-	// v0.10.1324 — başarılı araç önizlemeleri: yineleme düşüşünün deterministik
+	// v0.10.1324 — başarılı araçların özet satırları: yineleme düşüşünün deterministik
 	// kanıt özeti (chat_answer_degen.go chatDegenFallbackAnswer).
-	var stepDigests []chatStepDigest
+	var stepDigests []toolStepLine
 	// v0.9.528 Faz 2 — serbest döngünün sistem prompt'u da kiminle
 	// konuşulduğunu taşır. Ön-söz boşsa sabitin aynısı.
 	// v0.10.32 — EKRAN BAĞLAMI. İlk üç kademe req.Context.* alıyordu,
@@ -1694,6 +1694,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	}
 	// araç seti dilim 1 (chat_stop_event.go) — her break bir çıkış nedeni yazar.
 	exitReason, exitRounds := stopNone, 0
+	var reread ungroundedRetry // 2026-12-17 — veri okumadan yazılan rakamlı cevabın tek ek turu
 	// agent-core S5 — onay devamı: karar + (onaylıysa) tek yürütme + konuşma
 	// çifti; döngü jetonun taşıdığı kalan bütçeyle ve turdan sürer.
 	apStartRound := 0
@@ -1770,6 +1771,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				continue
 			}
 		}
+		if err != nil && reread.restore(dctx, &turn) {
+			err = nil // 2026-12-17 — ek tur hata verdi: ilk cevap işaretli hâliyle teslim edilir (chat_ungrounded_retry.go)
+		}
 		if err != nil {
 			lastErr = err
 			// Tavan dolduysa ham `context deadline exceeded` metni yanıltır:
@@ -1808,6 +1812,18 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			}
 			if emptyRetry {
 				emit("step", map[string]string{"label": chatEmptyRetryLabel})
+				continue
+			}
+			// 2026-12-17 — veri okumadan yazılan rakamlı cevap bir kez veriden yeniden istenir (chat_ungrounded_retry.go).
+			if honest != "" && reread.restore(dctx, &turn) {
+				honest = ""
+			}
+			reread.restoreUnusable(dctx, &turn)
+			if msgs := reread.next(ctx, ungroundedIn{Turn: turn, Tools: append(opPre.seededTools(), calledTools...), Round: round, Max: maxRounds, CallsLeft: callsLeft,
+				HasSpecs: len(specs) > 0, CodeTurn: ct.On, ApprovalRun: apCont.on}); msgs != nil {
+				conv = append(conv, msgs...)
+				emit("step", map[string]string{"label": chatUngroundedRetryLabel})
+				emit("delta", chatDeltaPayload(copilot.TextDelta{Reset: true}))
 				continue
 			}
 			// v0.10.29 — KAYNAK KÜNYESİ. Diğer üç kademede vardı, modelin
@@ -2076,8 +2092,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// v0.10.1050 — read_source_code'un başarılı sonucu tele YALNIZ referans
 			// olarak çıkar (chat_source_code.go chatStepPreview; kod modele gider).
 			preview, truncated := chatStepPreview(tc.Name, tr.Content, tr.IsError)
+			sum := summarizeLoopStep(tc.Name, cargs, oc.Content, preview, tr.IsError) // 2026-12-17 — okunur özet satırı (chat_step_summary_tr.go)
 			if !tr.IsError {
-				stepDigests = append(stepDigests, chatStepDigest{Tool: tc.Name, Preview: preview}) // v0.10.1324
+				stepDigests = append(stepDigests, sum) // v0.10.1324
 			}
 			if sum := chatCodeReadSummary(tc.Name, tr.Content, tr.IsError); sum != "" {
 				codeReads = append(codeReads, sum)
@@ -2158,6 +2175,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			if !tr.IsError {
 				markV2Skipped(stepEv, tc.Name, tr.Content) // dilim 3b — okunmadı → kind skipped
 			}
+			dsum.noteCall(sum)
 			emit("step-result", stepEv)
 			// v0.9.1230 — MODEL tarafındaki bütçe, çipten SONRA uygulanır:
 			// önizleme ve `bytes` kırpılmamış GERÇEK boyu göstermeye devam
@@ -2264,6 +2282,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			loopRounds.add(turn2.InputTokens)
 			totalCached += turn2.CachedTokens
 			totalOut += turn2.OutputTokens
+			if (err2 != nil || strings.TrimSpace(turn2.Text) == "") && reread.restore(dctx, &turn2) {
+				err2 = nil // 2026-12-17 — tavan turu cevapsız: ek turdan önceki cevap (chat_ungrounded_retry.go)
+			}
 			if err2 != nil {
 				lastErr = err2
 				// v0.10.61 — HATA SINIFLANDIRMASI BURADA DA.

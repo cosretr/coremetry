@@ -7,17 +7,15 @@ package api
 // hata cümlesini görüyordu; turda koşmuş araçların sonucu cevaba dönmüyordu.
 // Şimdi (v2 + cosre_conversation.deadlineSummary=on) süre tavanı dolduğunda
 // — kullanıcı iptali DEĞİL — turda koşan araçların step-result olaylarından
-// deterministik, kısa, Türkçe bir özet cevap olur: araç adı, tek satırlık
-// sonuç ya da hata sınıfı, varsa sunucunun kurduğu kanıt linki ve cevabın
+// deterministik, kısa, Türkçe bir özet cevap olur: neye bakıldığı, tek satırlık
+// sonuç ya da hata, varsa sunucunun kurduğu kanıt linki ve cevabın
 // tamamlanmadığını söyleyen tek cümle. Model çağrısı ve yorum yok. Araç
 // sonucu yoksa ya da ayar kapalıysa bugünkü hata cümlesi aynen çıkar;
 // künyedeki stop=deadline değişmez (başarısız tur kuyruğu onu okur).
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -26,10 +24,8 @@ import (
 )
 
 const (
-	// chatDeadlineSummarySteps — özetteki en çok araç satırı.
+	// chatDeadlineSummarySteps — özetteki en çok satır.
 	chatDeadlineSummarySteps = 8
-	// chatDeadlineSummaryLineRunes — bir sonuç satırının rune tavanı.
-	chatDeadlineSummaryLineRunes = 160
 )
 
 // chatToolRetryOn — cosre_conversation.toolRetry != off (v1 + v2: ortak yürütücü).
@@ -42,17 +38,12 @@ func chatDeadlineSummaryOn(ctx context.Context) bool {
 	return cosreV2Marked(ctx) && chstore.CurrentCosreConversation().DeadlineSummary != chstore.CosreArgFillOff
 }
 
-// chatDeadlineStep — özetin bir satırı (yürüyen çağrının step-result'ı).
-type chatDeadlineStep struct {
-	Tool    string
-	OK      bool
-	Preview string
-	Href    string
-}
-
 // chatDeadlineDigest — alışveriş boyunca yürüyen çağrıların özeti; nil = kapalı.
 type chatDeadlineDigest struct {
-	steps []chatDeadlineStep
+	steps []toolStepLine
+	// pending — 2026-12-17: yayınlanmak üzere olan çağrının TAM sonuçtan
+	// kurulan satırı (noteCall); olaydaki önizleme kırpık olabilir.
+	pending *toolStepLine
 }
 
 // newChatDeadlineDigest — kapalıyken nil (wrapEmit emit'i aynen döner).
@@ -76,17 +67,30 @@ func (d *chatDeadlineDigest) wrapEmit(emit func(string, any)) func(string, any) 
 	}
 }
 
+// noteCall — step-result'tan hemen önce: satır argüman ve tam sonuçtan kurulur.
+func (d *chatDeadlineDigest) noteCall(sum toolStepLine) {
+	if d != nil {
+		d.pending = &sum
+	}
+}
+
 // note — yalnız YÜRÜYEN çağrı: atlanan (skipped), kayıttan / önbellekten
 // karşılanan (served) ve load_skill satır olmaz.
 func (d *chatDeadlineDigest) note(ev map[string]any) {
+	pend := d.pending
+	d.pending = nil
 	tool, _ := ev["tool"].(string)
 	if tool == "" || tool == mcptools.LoadSkillToolName || ev["skipped"] != nil || ev["served"] != nil {
 		return
 	}
-	ok, _ := ev["ok"].(bool)
-	preview, _ := ev["preview"].(string)
-	href, _ := ev["href"].(string)
-	d.steps = append(d.steps, chatDeadlineStep{Tool: tool, OK: ok, Preview: preview, Href: href})
+	if pend == nil || pend.Tool != tool { // döngü dışı adım: yalnız önizleme var
+		ok, _ := ev["ok"].(bool)
+		preview, _ := ev["preview"].(string)
+		sum := summarizeStep(tool, nil, preview, !ok)
+		pend = &sum
+	}
+	pend.Href, _ = ev["href"].(string)
+	d.steps = append(d.steps, *pend)
 }
 
 // answer — süre tavanı dolduysa (err DeadlineExceeded; kullanıcı iptali
@@ -98,9 +102,12 @@ func (d *chatDeadlineDigest) answer(err error, limit time.Duration) (string, boo
 	return chatDeadlineSummaryText(limit, d.steps), true
 }
 
-// chatEmptySummaryHeadTR — boş cevap özetinin baş cümlesi (forEmpty).
-const chatEmptySummaryHeadTR = "Model bu soruya cevap metni üretmedi; aşağıda turda koşan araçların sonuçları var " +
-	"(model yorumu yok). Soruyu daha dar sorarak yeniden deneyebilirsin.\n"
+// Boş cevap özetinin baş ve son cümleleri (forEmpty).
+const (
+	chatEmptySummaryHeadTR   = "Model bu soruya cevap yazamadı. Bu turda bakılan yerler ve sonuçları:\n"
+	chatEmptySummaryNoDataTR = "Model bu soruya cevap yazamadı; yapılan aramalar da kayıt döndürmedi. Bakılan yerler:\n"
+	chatEmptySummaryTailTR   = "\n\nSoruyu daha dar sorarak yeniden deneyebilirsin."
+)
 
 // forEmpty — v0.10.2628 (prod eval, üç gece üst üste aynı vaka): model tavan
 // turunda ya da yeniden denemeden sonra boş dönünce kullanıcı yalnız
@@ -114,48 +121,16 @@ func (d *chatDeadlineDigest) forEmpty(honest, final string) string {
 	if d == nil || len(d.steps) == 0 || honest != chatEmptyAnswerTR {
 		return final
 	}
-	return strings.Replace(final, chatEmptyAnswerTR, chatStepSummaryText(chatEmptySummaryHeadTR, d.steps), 1)
+	head := chatEmptySummaryHeadTR
+	if stepsAllEmpty(d.steps) {
+		head = chatEmptySummaryNoDataTR
+	}
+	return strings.Replace(final, chatEmptyAnswerTR, head+stepSummaryLines(d.steps, chatDeadlineSummarySteps)+chatEmptySummaryTailTR, 1)
 }
 
-// chatDeadlineSummaryText — SAF: özet metni. Sonuç satırı ham önizlemenin
-// tek satıra indirilmiş, kırpılmış hâlidir (satır içi kod; yorum yok).
-func chatDeadlineSummaryText(limit time.Duration, steps []chatDeadlineStep) string {
-	return chatStepSummaryText("Bu alışveriş "+fmtChatDeadlineTR(limit)+" tavanına dayandığı için cevap tamamlanmadı; "+
-		"aşağıda turda koşan araçların sonuçları var (model yorumu yok).\n", steps)
-}
-
-// chatStepSummaryText — SAF: baş cümle + araç başına tek satır (süre özeti ve
-// boş cevap özeti aynı gövdeyi kullanır).
-func chatStepSummaryText(head string, steps []chatDeadlineStep) string {
-	var b strings.Builder
-	b.WriteString(head)
-	for i, st := range steps {
-		if i == chatDeadlineSummarySteps {
-			fmt.Fprintf(&b, "- … ve %d araç daha\n", len(steps)-i)
-			break
-		}
-		fmt.Fprintf(&b, "\n- **%s** — %s", st.Tool, chatDeadlineStepLine(st))
-		if st.Href != "" {
-			fmt.Fprintf(&b, " · [aç](%s)", st.Href)
-		}
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
-// chatDeadlineStepLine — SAF: bir çağrının tek satırı.
-func chatDeadlineStepLine(st chatDeadlineStep) string {
-	if !st.OK {
-		var te struct {
-			Error string `json:"error"`
-		}
-		if json.Unmarshal([]byte(st.Preview), &te) == nil && te.Error != "" {
-			return "hata (" + te.Error + ")"
-		}
-		return "hata"
-	}
-	line := clipRunes(oneLine(st.Preview), chatDeadlineSummaryLineRunes)
-	if line == "" {
-		return "boş sonuç"
-	}
-	return "`" + strings.ReplaceAll(line, "`", "'") + "`"
+// chatDeadlineSummaryText — SAF: süre sınırı özeti (satırlar
+// chat_step_summary_tr.go; boş cevap özeti aynı satırları kullanır).
+func chatDeadlineSummaryText(limit time.Duration, steps []toolStepLine) string {
+	return "Cevap süre sınırına (" + fmtChatDeadlineTR(limit) + ") takıldı ve tamamlanmadı. Bu turda bakılan yerler ve sonuçları:\n" +
+		stepSummaryLines(steps, chatDeadlineSummarySteps)
 }

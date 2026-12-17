@@ -5,7 +5,10 @@ package copilot
 // giden iki kısa not. İşaretsiz ctx'te (v1) hiçbiri etkili değil: istek
 // gövdesi bayt aynı.
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 type lenientToolArgsKey struct{}
 
@@ -39,4 +42,16 @@ func ChatTruncatedCallNote() string {
 // ChatEmptyAnswerNote — boş cevaptan sonraki tek yeniden deneme turunun eki.
 func ChatEmptyAnswerNote() string {
 	return "\n\nNOT: Önceki turun boş döndü (ne metin ne araç çağrısı). Şimdi soruya kısa ve doğrudan bir cevap yaz ya da gereken aracı çağır."
+}
+
+// ChatUngroundedValuesNote — veri okumadan yazılmış rakamlı cevaptan sonraki tek
+// ek turun düzeltme notu (api/chat_ungrounded_retry.go): values = bu turda
+// hiçbir araçtan okunmamış değerler; en çok altısı yazılır.
+func ChatUngroundedValuesNote(values []string) string {
+	if len(values) > 6 {
+		values = values[:6]
+	}
+	return "DÜZELTME: Bu turda hiçbir veri okumadın, ama cevabında şu değerler var: «" + strings.Join(values, "», «") +
+		"». Önceki cevaplardaki sayılar kanıt sayılmaz. Bu değerleri veren aracı şimdi çağır ve cevabı okuduğun değerlerle yeniden yaz. " +
+		"Hiçbir araçla okunamayan değeri yazma; okunamadığını tek cümleyle söyle. Bu düzeltmeden kullanıcıya söz etme."
 }

@@ -1,0 +1,104 @@
+package api
+
+// 2026-12-17 (prod dışa aktarımı): devam sorusunda model araç çağırmadan önceki
+// cevabın sayılarıyla tablo yazdı. GERÇEK v2 handler'ı + sahte model + sahte araç.
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/cilcenk/coremetry/internal/chstore"
+)
+
+const (
+	ungroundedDraft = "checkout p95 2.950 ms, p99 4.120 ms ve hata oranı %7,3."
+	ungroundedFixed = "checkout p95 1.830 ms."
+)
+
+// ungroundedRun — servis konuşmada çözülü; ilk cevap turunda araç yok.
+func ungroundedRun(t *testing.T, mode string, loop func(last string, n int) map[string]any, q string) (string, *verifyCapture, *stateRig) {
+	t.Helper()
+	loopFirstOff(t)
+	setVerification(t, mode)
+	vc := captureVerify(t)
+	rg := newStateRig(t, loop, nil)
+	return rg.ask(q, nil), vc, rg
+}
+
+// rereadLoop — önce araçsız draft; düzeltme notuna araç çağrısı, sonra fixed.
+func rereadLoop(draft, fixed string) func(string, int) map[string]any {
+	return func(last string, n int) map[string]any {
+		if !strings.HasPrefix(last, "DÜZELTME:") {
+			return answerMsg(draft)
+		}
+		if n == 0 {
+			return toolCallMsg([2]string{"compare_periods", `{"service":"checkout"}`})
+		}
+		return answerMsg(fixed)
+	}
+}
+
+func TestUngroundedAnswerIsReread(t *testing.T) {
+	body, vc, rg := ungroundedRun(t, chstore.CosreVerifyEnforce, rereadLoop(ungroundedDraft, ungroundedFixed), enforceQ)
+	got := v2AnswerText(body)
+	if !strings.HasPrefix(got, ungroundedFixed) || strings.Contains(got, "2.950") || strings.Contains(got, "hiçbir telemetri aracı") {
+		t.Fatalf("cevap: %q", got)
+	}
+	if !strings.Contains(body, chatUngroundedRetryLabel) || len(rg.tools.snapshot()) != 1 {
+		t.Fatalf("adım / araç: %+v", rg.tools.snapshot())
+	}
+	if len(vc.rows) != 1 || !strings.Contains(vc.rows[0].Verify, " reread=1") {
+		t.Fatalf("verify kolonu: %+v", vc.rows)
+	}
+	assertNoBareMismatch(t, body, "2.950 ms", "4.120 ms")
+}
+
+// Hak bir: ek turda da okumadan sayı yazarsa bugünkü işaretli cevap çıkar.
+func TestUngroundedRetryOnce(t *testing.T) {
+	body, _, rg := ungroundedRun(t, chstore.CosreVerifyEnforce, func(string, int) map[string]any { return answerMsg(ungroundedDraft) }, enforceQ)
+	got := v2AnswerText(body)
+	if strings.Count(body, chatUngroundedRetryLabel) != 1 || toolTurns(rg.llm) != 2 {
+		t.Fatalf("model turu %d", toolTurns(rg.llm))
+	}
+	if !strings.Contains(got, "2.950 ms "+verifyUnverifiedNote) || !strings.Contains(got, "hiçbir telemetri aracı çağrılmadı") {
+		t.Fatalf("cevap: %q", got)
+	}
+}
+
+// Ek tur boş dönerse ilk cevap (işaretli) teslim edilir; boş cevap cümlesi yok.
+func TestUngroundedRetryEmptyFallsBackToDraft(t *testing.T) {
+	setToolTransport(t, chstore.CosreToolTransportV2)
+	body, _, _ := ungroundedRun(t, chstore.CosreVerifyEnforce, func(last string, _ int) map[string]any {
+		if strings.HasPrefix(last, "DÜZELTME:") {
+			return answerMsg("")
+		}
+		return answerMsg(ungroundedDraft)
+	}, enforceQ)
+	got := v2AnswerText(body)
+	if !strings.Contains(got, "2.950 ms "+verifyUnverifiedNote) || strings.Contains(got, "cevap yazamadı") || strings.Contains(got, "boş cevap") {
+		t.Fatalf("cevap: %q", got)
+	}
+}
+
+// Ek tur doğurmayan hâller: araç okumuş tur, tek ölçüm, gölge kip, özne yok.
+func TestUngroundedRetrySkipped(t *testing.T) {
+	plain := func(a string) func(string, int) map[string]any {
+		return func(string, int) map[string]any { return answerMsg(a) }
+	}
+	for _, c := range []struct {
+		name, mode string
+		loop       func(string, int) map[string]any
+		q          string
+	}{
+		{"araç okudu", chstore.CosreVerifyEnforce, enforceLoop(ungroundedDraft, "regen"), enforceQ},
+		{"tek ölçüm", chstore.CosreVerifyEnforce, plain("checkout için istersen 25 trace daha çekeyim."), enforceQ},
+		{"gölge", chstore.CosreVerifyShadow, plain(ungroundedDraft), enforceQ},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			body, _, _ := ungroundedRun(t, c.mode, c.loop, c.q)
+			if strings.Contains(body, chatUngroundedRetryLabel) {
+				t.Fatalf("ek tur doğdu: %q", v2AnswerText(body))
+			}
+		})
+	}
+}

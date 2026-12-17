@@ -31,9 +31,9 @@ package api
 //     hemen ardına " (doğrulanmamış değer)" yazılır — cümle silinmez (karar 6),
 //     türetilen (derived) işaretlenmez. Sunucu metni işaretlenmez.
 //   - yeniden üretim: yalnız Derin kipte, alışveriş başına en çok BİR; aynı
-//     alışverişte yineleme düşüşü (chatDegenRetryLabel) ya da ağ geçidi
-//     yeniden denemesi (chatRoundRetryLabel) olduysa hiç — üç mekanizma
-//     üst üste binmez. Yeniden üretilen cevap da uyuşmazsa işaretlenir.
+//     alışverişte yineleme düşüşü (chatDegenRetryLabel), ağ geçidi
+//     yeniden denemesi (chatRoundRetryLabel) ya da veriden yeniden isteme
+//     (chatUngroundedRetryLabel) olduysa hiç — mekanizmalar üst üste binmez. Yeniden üretilen cevap da uyuşmazsa işaretlenir.
 //   - taslak: cümle cümle bırakılır; her cümle O ANA DEK toplanan kanıtla
 //     denetlenir ve yalnız bütün iddiaları "doğrulandı" ise görünür. İlk
 //     denetlenemeyen cümlede taslak DONAR (sonrası da tutulur); otoriter
@@ -186,10 +186,10 @@ func (g *answerSeam) resetDraftLocked() {
 	g.pending, g.firstDone, g.trimLead, g.frozen = "", false, false, false
 }
 
-// observeStep — E2: diğer iki yeniden deneme mekanizması bu alışverişte koştu mu.
+// observeStep — E2: diğer yeniden deneme mekanizmaları bu alışverişte koştu mu.
 func (g *answerSeam) observeStep(payload any) {
 	m, ok := payload.(map[string]string)
-	if !ok || (m["label"] != chatDegenRetryLabel && m["label"] != chatRoundRetryLabel) {
+	if !ok || (m["label"] != chatDegenRetryLabel && m["label"] != chatRoundRetryLabel && m["label"] != chatUngroundedRetryLabel) {
 		return
 	}
 	g.mu.Lock()

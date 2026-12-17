@@ -54,7 +54,7 @@ func TestChatLoopDegenerateFinalTurnFallsBackToEvidence(t *testing.T) {
 		t.Fatalf("answer sayısı %d", len(ans))
 	}
 	text, _ := ans[0]["text"].(string)
-	for _, want := range []string{"yinelenen metne düştüğü", "**compare_periods**", "1830", "Kaynak:"} {
+	for _, want := range []string{"yinelenen metne düştüğü", "**Dönem kıyası**", "1830", "Kaynak:"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("deterministik cevapta %q yok:\n%s", want, text)
 		}

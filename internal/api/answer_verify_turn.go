@@ -84,6 +84,8 @@ type answerVerifyTurn struct {
 	// serverTail — v0.10.2543: döngü-önce cevabın sunucu eki (chat_loopfirst_tail.go);
 	// dikiş onu modelin metninden ayırır (işaretlenmez, süzülmez).
 	serverTail string
+	// reread — 2026-12-17: veri okumadan yazılan rakamlı cevap yeniden istendi (chat_ungrounded_retry.go).
+	reread bool
 }
 
 // Zorla kipinin kayıt değerleri (verify kolonu "enforce=…").
@@ -348,9 +350,7 @@ func (v *answerVerifyTurn) draftPasses(tier, sentence string) bool {
 		return false
 	}
 	v.mu.Lock()
-	ev := verifyEvidence{Texts: append(append([]string(nil), v.texts...), v.draft...),
-		Numbers: append([]float64(nil), v.numbers...), Names: append([]string(nil), v.names...),
-		Times: append([]time.Time(nil), v.times...), Loc: v.loc, QuoteTexts: append([]string(nil), v.quoteTexts...)}
+	ev := v.evidenceLocked()
 	catalog := v.catalog
 	v.mu.Unlock()
 	for _, c := range verifyAnswer(tier, sentence, ev, catalog).Claims {
@@ -359,6 +359,13 @@ func (v *answerVerifyTurn) draftPasses(tier, sentence string) bool {
 		}
 	}
 	return true
+}
+
+// evidenceLocked — o ana dek toplanan kanıt + taslak kanıtı (kopya; v.mu tutulurken).
+func (v *answerVerifyTurn) evidenceLocked() verifyEvidence {
+	return verifyEvidence{Texts: append(append([]string(nil), v.texts...), v.draft...),
+		Numbers: append([]float64(nil), v.numbers...), Names: append([]string(nil), v.names...),
+		Times: append([]time.Time(nil), v.times...), Loc: v.loc, QuoteTexts: append([]string(nil), v.quoteTexts...)}
 }
 
 // evidenceTexts — v0.10.2533: link denetiminin kanıtı (kayıt kanıtı + taslak
@@ -525,7 +532,7 @@ func (v *answerVerifyTurn) finish() (verifyOutcome, bool) {
 		return verifyOutcome{}, false
 	}
 	v.mu.Lock()
-	tr, mode, first, links := v.truncated, v.enforce, v.first, v.links
+	tr, mode, first, links, reread := v.truncated, v.enforce, v.first, v.links, v.reread
 	v.mu.Unlock()
 	c := r.compact()
 	if _, by := r.totals(); by[verifyKindQuote].Checked > 0 { // v0.10.2461 — alıntı denetimi öz-gözlemi
@@ -538,6 +545,9 @@ func (v *answerVerifyTurn) finish() (verifyOutcome, bool) {
 	}
 	if mode != "" { // v0.10.2339 — zorla kipi: işaretlendi / yeniden üretildi
 		c += " enforce=" + mode
+	}
+	if reread {
+		c += " reread=1"
 	}
 	c += links.compact()          // v0.10.2535 — " links=denetlenen/değişen/sökülen/çıplak"; denetlenen yoksa ""
 	c += v.negVerdict().compact() // v0.10.2535 — " neg=ok" | " neg=flag:<tür>:<neden>"; iddia yoksa ""

@@ -17601,3 +17601,8 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Kaynak satırları modele yazdırılmaz: model dosya:satır söyler, sunucu okuduğu pencereden ekler (`internal/copilot/code_answer.go`, `devops.FindingQuote`). Öneri modelindir ve "derlenmedi, denenmedi" notuyla çizilir.
 - "Kodu da incele" çip değil, cevabın altında soru kartıdır (`CodeAskCard`): dosya:satır, exception, metot ve servisi söyler; yazıyla "evet" de aynı isteği gönderir.
 - Açıklama turunda kod okunduysa konuşma yerel modelde kalır (sohbetteki kod kuralının aynısı).
+
+## 2026-12-17 — CoSRE: okunmadan yazılan rakam yeniden istenir; cevapsız turun özeti okunur
+- Kaynak: prod dışa aktarımı, 5. ve 6. bulgu (operatör onayı 2026-12-17).
+- Rakamlı cevap (`internal/api/chat_ungrounded_retry.go`): alışverişte hiçbir veri okunmamışken cevap kanıtta olmayan en az iki ölçüm taşıyorsa model bir ek tur alır; aracı çağırır ya da o değerleri yazmaz. Hak alışveriş başına bir. Ek tur hata verir ya da boş dönerse ilk cevap bugünkü gibi `†` işaretli çıkar. Yalnız v2 + `verification=enforce` ve konuşmada bir telemetri öznesi varken; genel bilgi cevabı, kod turu ve onay devamı kapsam dışı. Kayıt: verify kolonunda ` reread=1`.
+- Cevapsız tur (`internal/api/chat_step_summary_tr.go`): boş cevap, süre sınırı ve yineleme düşüşü aynı satırları yazar: "**Trace araması** (`pod`, son 3 saat) — kayıt yok · aç". Araç adı ve ham JSON metne girmez; tanınmayan sonuç "veri okundu" olur. Bir kaynak okunamadıysa satır bunu söyler, "kayıt yok" tek başına kalmaz. Kaynak kod okumasının metni özete girmez.

@@ -88,9 +88,9 @@ func TestChatPipelineGolden(t *testing.T) {
 				if chatDegenDecide(ca.Repeated, ca.Dropped, ca.Text, true, false, false) != degenDeterministic {
 					return "KARAR: kullanılabilir sayıldı\n" + ca.Text
 				}
-				return chatDegenFallbackAnswer("Operasyon X otomatik getirildi.\nTrace: 3 (2 hatalı).", []chatStepDigest{{Tool: "query_logs", Preview: `{"rows":2}`}})
+				return chatDegenFallbackAnswer("Operasyon X otomatik getirildi.\nTrace: 3 (2 hatalı).", []toolStepLine{summarizeStep("query_logs", nil, `{"total":2}`, false)})
 			},
-			wantIn:    []string{"yinelenen metne düştüğü", "Operasyon X otomatik getirildi", "**query_logs**"},
+			wantIn:    []string{"yinelenen metne düştüğü", "Operasyon X otomatik getirildi", "**Log araması** — 2 kayıt"},
 			wantNotIn: []string{"KARAR:", "AKSİNİ SÖYLEMEDİKÇE"},
 		},
 		{
