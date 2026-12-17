@@ -4,7 +4,6 @@ import type { CSSProperties } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
-import { FilterQueryBox } from '@/components/FilterQueryBox';
 import { HeatmapCellExemplars, type HeatmapCellRef } from '@/components/HeatmapCellExemplars';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { useAuth } from '@/components/AuthProvider';
@@ -22,7 +21,7 @@ import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { pushZoom, popZoom } from '@/lib/chart/zoomHistory';
 import type { FilterExpr, LatencyHeatmap as Heatmap } from '@/lib/types';
 import {
-  REPEAT_PRESETS, STEP_OPTIONS,
+  REPEAT_PRESETS, STEP_OPTIONS, EXPLORE_STATIC_SEEDS,
   type ResultMode,
 } from './explore/presets';
 import { NLQueryBox } from './explore/NLQueryBox';
@@ -55,6 +54,7 @@ import { RowsCappedNote } from './explore/RowsCappedNote';
 import { heatmapQuerySig } from './explore/heatmapSig';
 import { histogramResultToHeatmap } from '@/components/dashboard/histogramHeatmap';
 import { QueryRow } from './explore/QueryRow';
+import { ExploreFilterChips } from './explore/ExploreFilterChips';
 import { FormulaRow } from './explore/FormulaRow';
 import { VizRail } from './explore/VizRail';
 import { SplitByPicker } from './explore/SplitByPicker';
@@ -387,6 +387,14 @@ function ExploreInner({ onSelfWrite }: {
       .then(s => setServices((s ?? []).map(x => x.name)))
       .catch(() => setServices([]));
   }, [range, hasParams, resultMode]);
+
+  // Değer önerisi tohumları (istemcide süzülür; canlı öneri sunucudan).
+  // Kimliği yalnız servis listesiyle değişir.
+  const suggestedValues = useMemo(() => ({
+    'service.name': services,
+    'resource.service.name': services,
+    ...EXPLORE_STATIC_SEEDS,
+  }), [services]);
 
   // ── Global daraltmalar (UX denetimi B2/K9, v0.9.942) ─────────────────────
   //
@@ -914,18 +922,11 @@ function ExploreInner({ onSelfWrite }: {
               </div>
               <div style={{ flex: 1, minWidth: 240 }}>
                 {mode === 'builder' && (
-                  /* v0.10.270 — Traces'ın tek satır sorgu kutusu (264) Explore'a;
-                     FilterBuilder yalnız gruplu (AND/OR) yaprakları için kalır. */
-                  <FilterQueryBox value={filters} onChange={setFilters}
-                    recentKey="explore-recent-filters"
-                    suggestedValues={{
-                      'service.name': services,
-                      'resource.service.name': services,
-                      'kind': ['internal', 'server', 'client', 'producer', 'consumer'],
-                      'status_code': ['ok', 'error', 'unset'],
-                      'http.method': ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-                      'db.system': ['postgresql', 'mysql', 'redis', 'mongodb', 'elasticsearch'],
-                    }} />
+                  /* Filtre çubuğu FAZ 4 — FilterBar ailesinin çipleri (alan / değer
+                     seçicisi, düzenle / tersine çevir / devre dışı, Geri al, son
+                     kullanılanlar). Sorgu bugünkü gibi ANINDA. */
+                  <ExploreFilterChips value={filters} onChange={setFilters}
+                    recentKey="explore-recent-filters" suggestedValues={suggestedValues} />
                 )}
                 {mode === 'advanced' && (
                   <div className="adv-query">

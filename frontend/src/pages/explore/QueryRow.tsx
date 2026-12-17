@@ -1,12 +1,12 @@
 import { Combobox } from '@/components/Combobox';
 import { ServicePicker } from '@/components/ServicePicker';
-import { FilterQueryBox } from '@/components/FilterQueryBox';
+import { ExploreFilterChips } from './ExploreFilterChips';
 import { FilterGroupBuilder } from '@/components/FilterGroupBuilder';
 import { Button } from '@/components/ui/Button';
 import { IconButton, SegmentedControl } from '@/components/ui';
 import { QueryRow as MxQueryRow } from '@/components/coremetry/metrics';
 import { EXPLORE_AGGS, EXPLORE_FIXED_SUM, EXPLORE_FNS, fromMx, toMx } from './mxAdapter';
-import { AGG_OPTIONS } from './presets';
+import { AGG_OPTIONS, EXPLORE_STATIC_SEEDS } from './presets';
 import { SplitByPicker } from './SplitByPicker';
 import {
   type BuilderQuery, type QuerySource,
@@ -161,10 +161,11 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
             <span className={CFG_LABEL}>{tn('exploreP.cfg.filter')}</span>
             <div className="row-grow">
               {/* Span sorgusu düz çipleri gruplu AND/OR oluşturucuya çevirebilir
-                  ((A OR B) AND C, gap-2); düz oluşturucu VARSAYILAN. */}
+                  ((A OR B) AND C, gap-2); düz oluşturucu VARSAYILAN. Filtre
+                  çubuğu FAZ 4: düz satır FilterBar çipleri, gruplu aynen. */}
               {!grouped ? (
-                <FilterQueryBox value={q.filters} onChange={f => onChange({ ...q, filters: f })}
-                  recentKey="explore-recent-filters" />
+                <ExploreFilterChips value={q.filters} onChange={f => onChange({ ...q, filters: f })}
+                  recentKey="explore-recent-filters" suggestedValues={EXPLORE_STATIC_SEEDS} />
               ) : (
                 <FilterGroupBuilder value={q.filterGroup ?? { join: 'AND', filters: [] }}
                   onChange={setGroup} />

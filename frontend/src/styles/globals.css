@@ -4826,6 +4826,11 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .trl-undo-wrap { position: relative; height: 0; }
 .trl-undo { position: absolute; top: -4px; right: 0; z-index: var(--z-tooltip); width: 340px; max-width: calc(100% - 16px); display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-pop); font-size: 12px; }
 .trl-undo b { font-weight: 600; }
+/* Filtre çubuğu FAZ 4 (Explore) — düz süzgeç satırı (pages/explore/ExploreFilterChips):
+   çipler + "+ Süzgeç" satırı, altında Geri al ve son kullanılanlar. Explore'un
+   kendi bölge etiketi solda olduğundan Traces'in sol çizgisi yok. */
+.xpf { display: grid; gap: 6px; min-width: 0; }
+.trl-chips.xpf-chips { padding-left: 0; border-left: 0; }
 .trl-stale-band { display: flex; align-items: center; gap: 8px; padding: 6px 12px; margin-bottom: 6px; font-size: 12px; color: var(--warn); background: var(--warn-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .trl-busy.trl-stale > :not(.trl-stale-band) { opacity: 0.5; }
 @media (max-width: 640px) {
