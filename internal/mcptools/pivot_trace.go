@@ -322,7 +322,7 @@ func pivotReadersFrom(d Deps) pivotReaders {
 	}
 	if st := d.Store; st != nil {
 		r.fetchTrace = func(ctx context.Context, id string) (pivotTraceFetch, error) {
-			return pivotFetchTraceStore(ctx, st, id)
+			return pivotFetchTraceStore(ctx, d, id)
 		}
 		r.searchTraces = st.GetTraces
 		if r.runtime == nil {
@@ -341,8 +341,9 @@ func pivotReadersFrom(d Deps) pivotReaders {
 
 // pivotFetchTraceStore — get_trace'in okuma yolu (trace_tools.go): Distributed
 // okuma → 0 span ise trace_summary_5m özeti → TTL içindeyse tüm-replika yedeği.
-func pivotFetchTraceStore(ctx context.Context, st *chstore.Store, id string) (pivotTraceFetch, error) {
-	spans, err := st.GetTrace(ctx, id)
+func pivotFetchTraceStore(ctx context.Context, d Deps, id string) (pivotTraceFetch, error) {
+	st := d.Store
+	spans, _, err := d.readTrace(ctx, id)
 	if err != nil {
 		return pivotTraceFetch{}, err
 	}

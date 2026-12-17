@@ -556,7 +556,7 @@ func traceToolPayloadScaled(traceID string, spans []chstore.SpanRow, scale int) 
 		Returned: listed, Limit: getTraceSpanCap, Truncated: listTruncated || storeCapped,
 	})
 	if len(spans) == 0 {
-		out["source"] = st.WithNote("Coremetry ClickHouse'ta bu trace yok — saklama süresi dışında, örneklenmiş ya da henüz yazılmamış olabilir (bu araç Tempo yedeğini denemez). Boş sonuç 'hata yok' demek DEĞİLDİR.", false)
+		out["source"] = st.WithNote("Coremetry ClickHouse'ta bu trace yok — saklama süresi dışında, örneklenmiş ya da henüz yazılmamış olabilir. Boş sonuç 'hata yok' demek DEĞİLDİR.", false)
 		return out
 	}
 	an := buildTraceToolAnalysisScaled(spans, storeCapped, scale)
@@ -570,6 +570,16 @@ func traceToolPayloadScaled(traceID string, spans []chstore.SpanRow, scale int) 
 	out["analysis"] = an
 	out["source"] = st
 	return out
+}
+
+// readFrom — SAF: marks a payload read from Tempo, so the answer does not name
+// ClickHouse as its source. A ClickHouse payload is unchanged.
+func (e traceToolEnvelope) readFrom(src string) traceToolEnvelope {
+	if st, ok := e["source"].(sourcestate.Status); ok && src == traceReadTempo {
+		st.Backend = traceReadTempo
+		e["source"], e["read_path"] = st, traceReadTempo
+	}
+	return e
 }
 
 // traceToolNotFoundPayload — SAF (v0.10.944): ham okuma da trace_summary_5m
@@ -675,7 +685,7 @@ func getTraceAnalyzedTool(d Deps) mcp.Tool {
 			"`source` reports the read state (ok | empty | partial | truncated | timeout | unreachable …). When the Distributed read returns no spans the tool checks the trace_summary_5m stub: " +
 			"stub_reason=replica_miss (state partial — the stub exists inside raw retention but spans could not be read; or state ok with read_path=clickhouse_all_replicas when the spans were recovered from all replicas) or " +
 			"stub_reason=aged_out (state empty — raw spans are past retention; `stub` carries root service/operation, span/error counts and start/end). " +
-			"No stub (a clean summary read) means Coremetry never received the trace; if the summary read itself fails, source carries timeout/unreachable with stub_reason=stub_unreadable and absence is NOT established — empty is not 'nothing failed'. Reads ClickHouse only (no Tempo fallback). No env argument: the trace ID is the scope.",
+			"No stub (a clean summary read) means Coremetry never received the trace; if the summary read itself fails, source carries timeout/unreachable with stub_reason=stub_unreadable and absence is NOT established — empty is not 'nothing failed'. Reads Tempo first when it is configured, then ClickHouse — the same order as the trace page; read_path=tempo marks a Tempo read. No env argument: the trace ID is the scope.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -698,7 +708,7 @@ func getTraceAnalyzedTool(d Deps) mcp.Tool {
 					"source": sourcestate.Status{Source: "traces", Backend: "clickhouse", State: sourcestate.NotConfigured},
 				}, nil
 			}
-			spans, err := d.Store.GetTrace(ctx, id)
+			spans, src, err := d.readTrace(ctx, id)
 			if err != nil {
 				if sourcestate.IsCancelled(err) {
 					return nil, err
@@ -709,7 +719,7 @@ func getTraceAnalyzedTool(d Deps) mcp.Tool {
 				}, nil
 			}
 			if len(spans) > 0 {
-				return traceToolPayloadScaled(id, spans, EvidenceScale(ctx)), nil // v0.10.2384 — kanıt ölçeği
+				return traceToolPayloadScaled(id, spans, EvidenceScale(ctx)).readFrom(src), nil // v0.10.2384 — kanıt ölçeği
 			}
 			// v0.10.944 — boş Distributed okuması: REST ucunun (trace_routes.go)
 			// stub → TTL → tüm-replika yolu. ctx ayrıca sorulur.

@@ -206,6 +206,9 @@ import (
 type Deps struct {
 	Store    *chstore.Store
 	LogStore logstore.Store
+	// ReadTrace — kimlikle trace okuması, trace sayfası ve ✨ Açıkla ile AYNI
+	// çözüm (Tempo → ClickHouse; trace_read.go). nil → yalnız Store.
+	ReadTrace TraceReader
 	// TraceWindow — v0.10.895 (operatör: CoSRE 36 saatlik trace'in logunu
 	// bulamadı): get_logs_for_trace penceresini TRACE'İN KENDİ zamanına
 	// oturtur (Trace › Logs sekmesinin traceLogWindow'u gibi). nil → Store.
@@ -880,7 +883,7 @@ func registerResources(srv *mcp.Server, d Deps) {
 			if tid == "" {
 				return "", fmt.Errorf("missing trace_id in URI %q", uri)
 			}
-			spans, err := d.Store.GetTrace(ctx, tid)
+			spans, _, err := d.readTrace(ctx, tid)
 			if err != nil {
 				return "", err
 			}

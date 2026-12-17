@@ -466,7 +466,7 @@ func traceWhereTool(d Deps) mcp.Tool {
 			}
 			var r traceWhereReader
 			if d.Store != nil {
-				r = d.Store
+				r = traceWhereStore{d}
 			}
 			return runTraceWhere(ctx, r, a)
 		},

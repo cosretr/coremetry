@@ -15,11 +15,13 @@ package api
 // hold the line.
 
 import (
+	"context"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
@@ -80,5 +82,19 @@ func TestOnlyOneMCPDepsConstructionSite(t *testing.T) {
 	if lit.MatchString(stripGoComments(string(raw))) {
 		t.Fatal("main.go mcptools.Deps{...} kuruyor — dış MCP sunucusu srv.MCPDeps() kullanmalı " +
 			"(ayrı literal varlık katmanını, cluster_metric'i ve VM metrik okumasını düşürüyordu)")
+	}
+}
+
+// Sohbet araçları trace'i sayfa ve Açıkla ile aynı çözümden okur (Tempo → CH).
+func TestMCPDepsReadTraceUsesSharedResolver(t *testing.T) {
+	reads := withCountingReader(t, nil)
+	s := &Server{store: &chstore.Store{}}
+	d := s.mcpDeps()
+	if d.ReadTrace == nil {
+		t.Fatal("ReadTrace bağlı değil: sohbet yalnız ClickHouse okur")
+	}
+	spans, src, err := d.ReadTrace(context.Background(), "abc")
+	if err != nil || len(spans) != 2 || src != traceSourceCH || reads.Load() != 1 {
+		t.Fatalf("spans=%d src=%s reads=%d err=%v", len(spans), src, reads.Load(), err)
 	}
 }

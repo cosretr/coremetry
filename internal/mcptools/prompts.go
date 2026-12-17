@@ -46,7 +46,7 @@ func registerPrompts(srv *mcp.Server, d Deps) {
 			{Name: "trace_id", Description: "32-char hex trace ID.", Required: true},
 		},
 		Renderer: func(ctx context.Context, args map[string]string) ([]mcp.PromptMessage, error) {
-			spans, err := d.Store.GetTrace(ctx, args["trace_id"])
+			spans, _, err := d.readTrace(ctx, args["trace_id"])
 			if err != nil {
 				return nil, err
 			}
@@ -176,14 +176,14 @@ func registerPrompts(srv *mcp.Server, d Deps) {
 			{Name: "trace_b", Description: "Second trace ID (typically the slow / broken one).", Required: true},
 		},
 		Renderer: func(ctx context.Context, args map[string]string) ([]mcp.PromptMessage, error) {
-			a, err := d.Store.GetTrace(ctx, args["trace_a"])
+			a, _, err := d.readTrace(ctx, args["trace_a"])
 			if err != nil {
 				return nil, err
 			}
 			if len(a) == 0 {
 				return nil, fmt.Errorf("trace_a %s not found", args["trace_a"])
 			}
-			b, err := d.Store.GetTrace(ctx, args["trace_b"])
+			b, _, err := d.readTrace(ctx, args["trace_b"])
 			if err != nil {
 				return nil, err
 			}

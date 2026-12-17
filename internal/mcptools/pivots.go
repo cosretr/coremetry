@@ -271,6 +271,9 @@ func traceLogsWindow(ctx context.Context, d Deps, traceID string, rangeS int) (f
 			return lo.Add(-time.Duration(pad) * time.Second), hi.Add(time.Duration(pad) * time.Second), "trace"
 		}
 	}
+	if lo, hi, ok := d.traceSpanWindow(ctx, traceID); ok { // yalnız Tempo'daki trace
+		return lo.Add(-time.Duration(pad) * time.Second), hi.Add(time.Duration(pad) * time.Second), "trace"
+	}
 	from, to = rangeWindow(ctx, rangeS)
 	return from, to, "anchor"
 }

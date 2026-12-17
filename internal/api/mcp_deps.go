@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/entity"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/metricsrc"
@@ -45,6 +46,7 @@ func (s *Server) mcpDeps() mcptools.Deps {
 	router := metricsrc.New(metricsrc.Backends{VM: s.vmetrics, CH: s.store, Thanos: s.thanos})
 	return mcptools.Deps{
 		Store: s.store, LogStore: s.logs, Metrics: s.metricSource(),
+		ReadTrace: s.mcpReadTrace, // trace sayfası ve Açıkla ile aynı çözüm (trace_read.go)
 		// v0.10.1271 (CoSRE adım 2) — query_metrics'in aile yönlendiricisi; RuntimePods
 		// ile AYNI çözümleyici (tek karar noktası).
 		MetricRouter:     router,
@@ -143,6 +145,14 @@ func (s *Server) mcpDeps() mcptools.Deps {
 			return s.copilot.ActiveModel()
 		},
 	}
+}
+
+// mcpReadTrace — sohbet araçlarının kimlikle trace okuması: resolveTraceReadNear
+// (Tempo → ClickHouse, tek uçuş + 60 sn bellek). Boş dilimde aracın kendi
+// özet / tüm-replika yedeği aynen sürer.
+func (s *Server) mcpReadTrace(ctx context.Context, id string) ([]chstore.SpanRow, string, error) {
+	r, src, err := s.resolveTraceReadNear(ctx, id, time.Time{})
+	return r.Spans, src, err
 }
 
 // serviceRefTTL — kimlik memo'su (karar 11: alışveriş başına bir çözüm; süreç içi 60 sn).

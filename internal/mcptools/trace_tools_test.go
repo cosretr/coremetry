@@ -329,7 +329,7 @@ func TestTraceToolMissPayload(t *testing.T) {
 // Açıklama yeni durumları sözleşme olarak taşır.
 func TestGetTraceDescriptionDeclaresReplicaMiss(t *testing.T) {
 	d := getTraceAnalyzedTool(Deps{}).Description
-	for _, want := range []string{"trace_summary_5m", "replica_miss", "aged_out", "clickhouse_all_replicas", "no Tempo fallback"} {
+	for _, want := range []string{"trace_summary_5m", "replica_miss", "aged_out", "clickhouse_all_replicas", "read_path=tempo"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("açıklama %q içermeli", want)
 		}

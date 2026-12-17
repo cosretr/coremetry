@@ -1086,13 +1086,13 @@ func explainTraceBaseTool(d Deps) mcp.Tool {
 			}
 			scale := EvidenceScale(ctx) // v0.10.2384 — kanıt ölçeği (memo kapanışının dışında okunur)
 			return v2Memo(ctx, d, key, etCacheTTL, func(c context.Context) (map[string]any, error) {
-				spans, err := d.Store.GetTrace(c, id)
+				spans, _, err := d.readTrace(c, id)
 				if err != nil {
 					return nil, err
 				}
 				if len(spans) == 0 {
 					return map[string]any{"trace_id": id, "found": false, "page_url": ExplainTracePageURL(id),
-						"reasons": []string{"no span in ClickHouse for this id (retention, sampling or not yet written) — get_trace diagnoses the miss"}}, nil
+						"reasons": []string{"no span for this id in the trace store (retention, sampling or not yet written) — get_trace diagnoses the miss"}}, nil
 				}
 				return explainTracePayloadScaled(id, buildTraceToolAnalysisScaled(spans, len(spans) >= traceStoreSpanCap, scale), scope, ev, scale), nil
 			})
