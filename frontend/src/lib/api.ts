@@ -984,6 +984,8 @@ export const api = {
     scope?: 'mine'; // v0.10.1855 — kullanıcının servisleri (sunucu çözer; yalnız ES)
     from?: number;
     to?: number;
+    fallbackFrom?: number; // karar 11 — traceId + göreli aralık (LogsParams notu)
+    fallbackTo?: number;
     severity?: number;
     traceId?: string;
     hasTrace?: boolean; // v0.8.406 — trace-only filter
@@ -1030,6 +1032,8 @@ export const api = {
     search?: string;
     from?: number;
     to?: number;
+    fallbackFrom?: number; // karar 11 — traceId + göreli aralık (LogsParams notu)
+    fallbackTo?: number;
     severity?: number;
     traceId?: string;
     spanId?: string;
@@ -5047,6 +5051,11 @@ export interface LogsParams {
   hasTrace?: boolean;
   from?: number;
   to?: number;
+  // fallbackFrom/fallbackTo (karar 11, log-search-v2-audit §4) — traceId +
+  // GÖRELİ aralıkta from/to gitmez (sunucu trace'in penceresini çözer); sayfanın
+  // aralığı buradan gider ve yalnız trace bulunamazsa (örneklenmiş) uygulanır.
+  fallbackFrom?: number;
+  fallbackTo?: number;
   limit?: number;
   // offset stays for back-compat (honored server-side only when
   // `after` is empty), but the UI no longer drives it — cursor

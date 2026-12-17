@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 describe('Logs ↻ refresh (B3)', () => {
   const src = readFileSync(resolve(__dirname, 'Logs.tsx'), 'utf8');
   it('nowTick drives the window memo', () => {
-    expect(src).toContain('[useTimeRange, range, nowTick]');
+    expect(src).toContain('[filter.traceId, range, nowTick]'); // karar 11 — traceId'li pencere kuralı (lib/logsTraceWindow.ts)
     expect(src).toContain('const [nowTick, setNowTick] = useState(0);');
   });
   it('the handler resets paging, refetches on custom, ticks on presets, hidden while live', () => {

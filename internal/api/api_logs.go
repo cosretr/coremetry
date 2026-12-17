@@ -462,7 +462,8 @@ func (s *Server) serveLogsSearch(w http.ResponseWriter, r *http.Request, q url.V
 		return
 	}
 	keyFrom, keyTo := snapLogsWindow(&f, q.Get("from"), q.Get("to"), 15*time.Second) // v0.10.446 (A6-V2: TTL kadar)
-	key := logsSearchKey(f, keyFrom, keyTo)
+	fb, fbKey := logsTraceFallbackParam(f, q, 15*time.Second)                        // karar 11 — örneklenmiş trace → göreli aralık
+	key := logsSearchKey(f, keyFrom, keyTo) + fbKey
 	s.serveCached(w, r, key, 15*time.Second, func(ctx context.Context) (any, error) {
 		// v0.8.330 (pivot Phase 2) — the TRACE-LOGS branch (?traceId=, the
 		// Trace Logs tab) must never block or 5xx the trace view on a slow/
@@ -478,13 +479,10 @@ func (s *Server) serveLogsSearch(w http.ResponseWriter, r *http.Request, q url.V
 			// (tüm saklama süresi) → ES 3 sn pivot bütçesini aşıp "backend yavaş";
 			// kiosk/trace sayfası span'lere çapalı pencereyle aynı logları alıyordu.
 			// Pencere yoksa trace'in kendi penceresi trace_summary_5m'den (kademeli,
-			// ≤3 sn; GetTrace ile aynı yol) → sorgu sınırlı. Bulunamazsa eski yol.
-			derived := false
-			if f.From.IsZero() && f.To.IsZero() {
-				if lo, hi, ok := s.store.TraceWindow(ctx, f.TraceID); ok {
-					f, derived = traceLogsWindowFallback(f, lo, hi)
-				}
-			}
+			// ≤3 sn; GetTrace ile aynı yol) → sorgu sınırlı. Karar 11: bulunamazsa
+			// (örneklenmiş trace) istemcinin göreli aralığı — tüm saklama süresi değil.
+			f, src := s.traceLogsWindow(ctx, f, fb)
+			derived := src == traceWinTrace
 			page, err := logstore.SearchWithTimeout(ctx, s.logs, f, 0)
 			if err != nil {
 				if errors.Is(err, logstore.ErrBackendSlow) {
@@ -1053,14 +1051,12 @@ func (s *Server) getLogsFieldStats(w http.ResponseWriter, r *http.Request) {
 	// v0.10.1852 (dilim 2.1) — `est` (istemcinin pencere toplamı) → örnekleme
 	// basamağı; yalnız örneklemli backend'de (ES) ve lift kapalıyken.
 	sampleP := s.logsFieldStatsSampleP(q.Get("est"), errorLift)
-	key := logsFieldStatsKeyLift(field, f, keyFrom, keyTo, size, errorLift) + logsFieldStatsSampleKey(sampleP)
+	fb, fbKey := logsTraceFallbackParam(f, q, 60*time.Second) // karar 11 — örneklenmiş trace → göreli aralık
+	key := logsFieldStatsKeyLift(field, f, keyFrom, keyTo, size, errorLift) + logsFieldStatsSampleKey(sampleP) + fbKey
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		tctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
-		f := f
-		if tf, ok := s.traceLogsWindow(tctx, f); ok { // liste (v0.10.690) ile aynı pencere
-			f = tf
-		}
+		f, _ := s.traceLogsWindow(tctx, f, fb) // liste (v0.10.690) ile aynı pencere
 		if errorLift {
 			// v0.10.509 (C5) — iki fieldstats (seçim = severity ≥ ERROR, taban =
 			// sayfa süzgeci) — yalnız genişletilen alan için, düğme açıkken;
@@ -1188,7 +1184,8 @@ func (s *Server) getLogsTimeseries(w http.ResponseWriter, r *http.Request) {
 	keyFrom, keyTo := snapLogsWindow(&f, q.Get("from"), q.Get("to"), 30*time.Second) // v0.10.446 (A6-V2: TTL kadar; taban kovadan ÖNCE)
 	bucketSec = floorBucketByWindow(bucketSec, f.From, f.To)
 	groupBy := normalizeLogsGroupBy(q.Get("groupBy"))
-	key := logsTimeseriesKey(f, keyFrom, keyTo, bucketSec, groupBy)
+	fb, fbKey := logsTraceFallbackParam(f, q, 30*time.Second) // karar 11 — örneklenmiş trace → göreli aralık
+	key := logsTimeseriesKey(f, keyFrom, keyTo, bucketSec, groupBy) + fbKey
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		// v0.8.3 — bound the Go goroutine on BOTH backends. CH already
 		// self-caps at 30s (max_execution_time); this gives the ES path
@@ -1198,9 +1195,10 @@ func (s *Server) getLogsTimeseries(w http.ResponseWriter, r *http.Request) {
 		tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		// Liste (v0.10.690) gibi: traceId + penceresiz istek trace'in kendi
-		// penceresine iner; yoksa histogram tüm saklama süresini tarar.
+		// penceresine, trace bulunamazsa göreli aralığa iner (karar 11); yoksa
+		// histogram clampWindow'un son 10 dk'sını tarardı.
 		f, bucketSec := f, bucketSec
-		if tf, ok := s.traceLogsWindow(tctx, f); ok {
+		if tf, src := s.traceLogsWindow(tctx, f, fb); src != "" {
 			f, bucketSec = tf, floorBucketByWindow(bucketSec, tf.From, tf.To)
 		}
 		series, err := s.logs.Histogram(tctx, f, bucketSec, groupBy)
@@ -1225,16 +1223,19 @@ func (s *Server) getLogsTimeseries(w http.ResponseWriter, r *http.Request) {
 
 // traceLogsWindow — traceId seçili ve istemci pencere göndermemişse trace'in
 // kendi penceresini (trace_summary_5m) uygular. Liste, histogram ve alan
-// istatistiği aynı pencereyi kullanır; trace bulunamazsa süzgeç değişmez.
-func (s *Server) traceLogsWindow(ctx context.Context, f logstore.Filter) (logstore.Filter, bool) {
-	if f.TraceID == "" || !f.From.IsZero() || !f.To.IsZero() || s.store == nil {
-		return f, false
+// istatistiği aynı pencereyi kullanır. Karar 11: trace bulunamazsa
+// (örneklenmiş trace) istemcinin göreli aralığı `fb` uygulanır — ES araması
+// zaman süzgeçsiz gitmez (logs_trace_fallback.go). Kaynak: trace | range | "".
+func (s *Server) traceLogsWindow(ctx context.Context, f logstore.Filter, fb logsWindow) (logstore.Filter, string) {
+	if f.TraceID == "" || !f.From.IsZero() || !f.To.IsZero() {
+		return f, ""
 	}
-	lo, hi, ok := s.store.TraceWindow(ctx, f.TraceID)
-	if !ok {
-		return f, false
+	var lo, hi time.Time
+	found := false
+	if s.store != nil {
+		lo, hi, found = s.store.TraceWindow(ctx, f.TraceID)
 	}
-	return traceLogsWindowFallback(f, lo, hi)
+	return traceLogsWindowResolve(f, lo, hi, found, fb)
 }
 
 // traceLogsWindowFallback — SAF (v0.10.690): yalnız İKİ sınır da boşken

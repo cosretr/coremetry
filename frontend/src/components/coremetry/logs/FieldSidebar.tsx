@@ -37,6 +37,8 @@ const LIFT_KEY = 'logs.fieldsPanel.lift'; // v0.10.509 (C5)
 export interface FieldStatsScope {
   from?: number;
   to?: number;
+  fallbackFrom?: number; // karar 11 — traceId + göreli aralık (LogsParams notu)
+  fallbackTo?: number;
   service?: string;
   cluster?: string;
   env?: string;

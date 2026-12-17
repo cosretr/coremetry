@@ -25,7 +25,7 @@ import { IconSparkles } from '@/components/icons';
 import { RenderedMarkdown } from '@/components/Markdown';
 import { Pager } from '@/components/Pager';
 import { buildKibanaURL, buildKQLFromFilter } from '@/lib/kibanaLink';
-import { logsUseTimeRange } from '@/lib/logsTraceWindow'; // v0.10.690
+import { logsRequestWindow, type LogsRequestWindow } from '@/lib/logsTraceWindow'; // v0.10.690; karar 11 — göreli aralık geri düşüşü
 import type { KibanaSettings } from '@/lib/types';
 import { useLogs, useLogsMyTeam, useLogsScope, useLogsSearchSettings, useLogsTracePreview, logsDocQuery } from '@/lib/queries';
 import { useQueryClient } from '@tanstack/react-query';
@@ -43,7 +43,7 @@ import { useTableNav } from '@/lib/useTableNav';
 import { useShortcuts } from '@/lib/keyboard';
 import { api } from '@/lib/api';
 import { logsBucketSec } from '@/lib/chartStep';
-import { tsShort, timeRangeToNs, sevName, sevClass, rangeToSince } from '@/lib/utils';
+import { tsShort, sevName, sevClass, rangeToSince } from '@/lib/utils';
 import { severityBandOf } from '@/lib/severityBand';
 import { accumulatePage, narrowLoaded } from '@/lib/logAccumulate';
 import { logsToCSV, logsToNDJSON, downloadText, exportFilename } from '@/lib/logsExport';
@@ -162,8 +162,8 @@ const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
 type DocRemote = { raw: string; id: number; params: LogsContextParams };
 
 // Liste penceresi (ns). `_refresh` (↻ sayacı) yalnız yeniden hesap anahtarı.
-function logsWindowNs(useTimeRange: boolean, range: TimeRange, _refresh: number): { from: number | undefined; to: number | undefined } {
-  return useTimeRange ? timeRangeToNs(range) : { from: undefined, to: undefined };
+function logsWindowNs(traceId: string, range: TimeRange, _refresh: number): LogsRequestWindow {
+  return logsRequestWindow(traceId, range);
 }
 
 function LogsInner() {
@@ -639,12 +639,13 @@ function LogsInner() {
   // refresh when the operator actually changes the inputs.
   // v0.10.690 — traceId + mutlak aralık → pencere gönderilir (derin bağlantı);
   // göreli aralıkta sunucu trace'in penceresini çözer (lib/logsTraceWindow.ts).
-  const useTimeRange = logsUseTimeRange(filter.traceId, range);
+  // Karar 11 — trace bulunamazsa (örneklenmiş) sunucu fallbackFrom/fallbackTo'yu
+  // (sayfanın göreli aralığı) uygular; liste, histogram, çipler, alanlar aynı.
   // nowTick: ↻ tıkı göreli pencereyi şimdiye taşır (v0.10.440, B3) — argüman
   // olarak geçer ki React Compiler'ın çıkardığı bağımlılıkta da bulunsun.
-  const { from, to } = useMemo(
-    () => logsWindowNs(useTimeRange, range, nowTick),
-    [useTimeRange, range, nowTick],
+  const { from, to, fallbackFrom, fallbackTo } = useMemo(
+    () => logsWindowNs(filter.traceId, range, nowTick),
+    [filter.traceId, range, nowTick],
   );
   // Pills + free text → the single query string every consumer
   // (table, facets, histogram, live tail, Kibana link) sends to the
@@ -675,6 +676,7 @@ function LogsInner() {
   // so the panel's useQuery keys only change when the slice does.
   const fieldStatsScope = useMemo(() => ({
     from, to,
+    fallbackFrom, fallbackTo, // karar 11 — örneklenmiş trace → göreli aralık
     service: filter.service || undefined,
     cluster: filter.cluster || undefined,
     env: env || undefined, // v0.8.400 — global env filter
@@ -686,9 +688,10 @@ function LogsInner() {
     traceId: filter.traceId || undefined,
     spanId: filter.spanId || undefined,
     lang: lang || undefined, // v0.10.1819
-  }), [from, to, filter.service, filter.cluster, env, compiledSearch, filter.pattern, filter.team, scopeParam, filter.severity, filter.traceId, filter.spanId, lang]);
+  }), [from, to, fallbackFrom, fallbackTo, filter.service, filter.cluster, env, compiledSearch, filter.pattern, filter.team, scopeParam, filter.severity, filter.traceId, filter.spanId, lang]);
   const staticQ = useLogs({
     limit: sample, after: cursor || undefined, from, to,
+    fallbackFrom, fallbackTo, // karar 11 — örneklenmiş trace → göreli aralık
     // v0.10.1831 — görünen kolon alanları (ES dar _source) + sayım yok
     // (pencere toplamı histogramdan / seviye sayımından).
     fields: logsSourceFieldsParam(requestColumns(logCols, smartCandidates)) || undefined, // v0.10.1856 — + iş alanı adayları (uygunken)
@@ -775,10 +778,11 @@ function LogsInner() {
   const volumeQ = useQuery({
     // v0.9.216 — cluster joins the key AND the request: without it the chips
     // counted every cluster while the table below showed one.
-    queryKey: ['logs', 'sev-volume', from, to, filter.service, filter.cluster, env, compiledSearch, filter.pattern, filter.team, scopeParam, filter.traceId, filter.hasTrace, volumeBucket, lang],
+    queryKey: ['logs', 'sev-volume', from, to, fallbackFrom, fallbackTo, filter.service, filter.cluster, env, compiledSearch, filter.pattern, filter.team, scopeParam, filter.traceId, filter.hasTrace, volumeBucket, lang],
     // v0.10.1822 — RQ sinyali: anahtar değişince / çıkışta ES işi iptal.
     queryFn: ({ signal }) => api.logsTimeseries({
       from, to,
+      fallbackFrom, fallbackTo, // karar 11
       service: filter.service || undefined,
       cluster: filter.cluster || undefined,
       env:     env || undefined, // v0.8.400 — global env filter
@@ -1647,7 +1651,7 @@ function LogsInner() {
             empty data. */}
         {/* v0.9.431 — brush/çift-tık hook üzerinden; ns→sn çeviri burada
             (LogsHistogram sınır sözleşmesi ns, hook saniye alır). */}
-        <LogsHistogram range={{ from, to }} filter={{ ...filter, env, search: compiledSearch, lang: lang || undefined, scope: scopeParam }}
+        <LogsHistogram range={{ from, to, fallbackFrom, fallbackTo }} filter={{ ...filter, env, search: compiledSearch, lang: lang || undefined, scope: scopeParam }}
           onRangeSelect={(fromNs, toNs) => handleZoom(fromNs / 1e9, toNs / 1e9)}
           onZoomReset={handleZoomReset}
           breakdown={breakdown} onBreakdown={setBreakdown}

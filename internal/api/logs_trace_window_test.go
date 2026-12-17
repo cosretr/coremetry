@@ -53,9 +53,19 @@ func TestLogsTraceBranchDerivesWindow(t *testing.T) {
 		t.Fatal("trace dalı bulunamadı")
 	}
 	block := s[i:j]
-	for _, want := range []string{"f.From.IsZero() && f.To.IsZero()", "s.store.TraceWindow(ctx, f.TraceID)", "traceLogsWindowFallback(f, lo, hi)"} {
-		if !strings.Contains(block, want) {
-			t.Errorf("trace dalı %q taşımalı", want)
+	// Karar 11: trace dalı histogram / alan istatistiğiyle aynı yardımcıdan
+	// geçer (trace penceresi → bulunamazsa göreli aralık).
+	if !strings.Contains(block, "s.traceLogsWindow(ctx, f, fb)") {
+		t.Error("trace dalı s.traceLogsWindow(ctx, f, fb) taşımalı")
+	}
+	k := strings.Index(s, "func (s *Server) traceLogsWindow(")
+	if k < 0 {
+		t.Fatal("traceLogsWindow bulunamadı")
+	}
+	helper := s[k : k+strings.Index(s[k:], "\n}\n")]
+	for _, want := range []string{"f.TraceID == \"\" || !f.From.IsZero() || !f.To.IsZero()", "s.store.TraceWindow(ctx, f.TraceID)", "traceLogsWindowResolve(f, lo, hi, found, fb)"} {
+		if !strings.Contains(helper, want) {
+			t.Errorf("traceLogsWindow %q taşımalı", want)
 		}
 	}
 	if !strings.Contains(s, `out["traceWindow"]`) {
@@ -77,7 +87,7 @@ func TestTraceWindowReachesHistogramAndFieldStats(t *testing.T) {
 			t.Fatalf("%s bulunamadı", fn)
 		}
 		end := strings.Index(s[i:], "\n}\n")
-		if !strings.Contains(s[i:i+end], "s.traceLogsWindow(tctx, f)") {
+		if !strings.Contains(s[i:i+end], "s.traceLogsWindow(tctx, f, fb)") {
 			t.Errorf("%s trace penceresini uygulamalı", fn)
 		}
 	}
@@ -85,7 +95,7 @@ func TestTraceWindowReachesHistogramAndFieldStats(t *testing.T) {
 	var srv Server
 	lo := time.Now().Add(-time.Hour)
 	for _, f := range []logstore.Filter{{}, {TraceID: "t", From: lo}, {TraceID: "t"}} {
-		if _, ok := srv.traceLogsWindow(context.Background(), f); ok {
+		if _, src := srv.traceLogsWindow(context.Background(), f, logsWindow{}); src != "" {
 			t.Errorf("pencere türetilmemeli: %+v", f)
 		}
 	}

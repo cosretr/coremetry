@@ -119,7 +119,9 @@ export function histogramFeedsChips(bd: LogsBreakdown, severityFloor: number): b
 }
 
 export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSeries, breakdown, onBreakdown, onSeriesPick, paused, height = 140, headerLeft, onPhase, cancelToken = 0, regions, onRegionClick, source = 'logs' }: {
-  range: { from?: number; to?: number };
+  // fallbackFrom/fallbackTo (karar 11) — traceId + göreli aralıkta sayfanın
+  // aralığı; sunucu yalnız trace'in penceresi çözülemezse uygular.
+  range: { from?: number; to?: number; fallbackFrom?: number; fallbackTo?: number };
   filter: Filter;
   // Drag-select a horizontal span → called with the selection as unix-ns
   // bounds; the parent narrows its time range. Omitted → hover-only.
@@ -213,6 +215,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
     report?.({ state: 'loading' });
     const params = {
       from: range.from, to: range.to,
+      fallbackFrom: range.fallbackFrom, fallbackTo: range.fallbackTo, // karar 11
       service: filter.service || undefined,
       cluster: filter.cluster || undefined, // v0.9.216
       env:     filter.env     || undefined, // v0.8.400 — global env filter
@@ -258,7 +261,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
         if (bd === 'severity') onSeriesRef.current?.(null);
       });
     return () => { alive = false; ctl.abort(); };
-  }, [range.from, range.to, filter.service, filter.cluster, filter.env, filter.search, filter.pattern, filter.team, filter.scope, filter.severity, filter.traceId, filter.hasTrace, filter.lang, bd, paused, source]);
+  }, [range.from, range.to, range.fallbackFrom, range.fallbackTo, filter.service, filter.cluster, filter.env, filter.search, filter.pattern, filter.team, filter.scope, filter.severity, filter.traceId, filter.hasTrace, filter.lang, bd, paused, source]);
 
   const { times, series, totals } = useMemo(
     // v0.9.1250 — seviye DIŞINDAKİ her eksen grup katlamasını kullanır
