@@ -127,7 +127,7 @@ const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
   { id: 'method',    label: 'Method',     width: 84, minWidth: 84, priority: 1 },
   { id: 'calls',     label: 'Calls',      sortValue: r => r.calls,     numeric: true, width: 84 },
   { id: 'errors',    label: 'Errors',     sortValue: r => r.errors,    numeric: true, width: 76 },
-  { id: 'errorRate', label: 'Error rate', sortValue: r => r.errorRate, numeric: true, width: 92 },
+  { id: 'errorRate', label: 'Error rate', sortValue: r => r.errorRate, numeric: true, width: 118, minWidth: 104 }, // rozet + "· N" hata sayısı
   { id: 'status',    label: 'Status',     width: 140 },
   { id: 'reqPerMin', label: 'Req/min',    sortValue: r => r.reqPerMin ?? 0, numeric: true, width: 84 },
   { id: 'avgMs',     label: 'Avg',        sortValue: r => r.avgMs,     numeric: true, width: 78 },
@@ -154,7 +154,7 @@ const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
   // v0.9.310 — widened from 76: the cell now carries the two exemplar
   // jumps beside "view →". 76px was already the fix for clipping that
   // one link (v0.8.573), so three affordances need the room.
-  { id: 'traces',    label: 'Traces',     width: 118, stickyRight: true },
+  { id: 'traces',    label: 'Traces',     width: 138, minWidth: 136, stickyRight: true },
   { id: 'impact',    label: 'Impact',     sortValue: impactOf, headerHidden: true },
 ];
 
@@ -940,7 +940,7 @@ export default function EndpointsPage() {
         <div className="table-wrap">
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} leading={[22]} />
-            <DataTableHead dt={dt} leading={<th style={{ width: 22 }} />} renderLabel={renderEpHead} />
+            <DataTableHead dt={dt} leading={<th className="cell-ctl" />} renderLabel={renderEpHead} />
             <tbody>
               {!hasRows ? <DataTableState dt={dt} leading={[22]} {...tableState} /> : dt.sortedRows.map((r, i) => {
                 // v0.10.929 (K5) — eşikler aynı; eşik altı sağlıklı dal nötr.
@@ -979,7 +979,7 @@ export default function EndpointsPage() {
                         sabit Traces hücresindeki opak ikizi) kalktı. Sapmayı
                         Error % rozeti (`errCls`, aynı eşik) işaretliyor; zemin
                         sabit sol kolonlara zaten hiç ulaşmıyordu (opak bg1). */}
-                    <td style={{ width: 22, textAlign: 'center' }}>
+                    <td className="cell-ctl">
                       {/* v0.5.417 — dependency strip expander.
                           Click ▶ → fetches the service's
                           downstream neighbours once (cached

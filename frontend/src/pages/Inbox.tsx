@@ -1163,7 +1163,7 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
                 browser silently keeps only the first. */}
             <DataTableColgroup dt={dt} leading={[34]} />
             <DataTableHead dt={dt} leading={
-              <th style={{ width: 34, textAlign: 'center' }}>
+              <th className="cell-ctl">
                 {/* Select-all covers the rows CURRENTLY on screen, not the
                     whole server-side queue — the list is a capped top
                     slice, so "all" can only honestly mean what is
@@ -1197,7 +1197,7 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
                     : { 'data-row-action': undefined })}
                   onMouseEnter={() => dt.nav.setSelected(i)}
                   className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}>
-                  <td style={{ textAlign: 'center' }}
+                  <td className="cell-ctl"
                     onClick={e => { e.stopPropagation(); }}>
                     {/* stopPropagation: the row itself opens the detail
                         page, and ticking a box must not also navigate. */}

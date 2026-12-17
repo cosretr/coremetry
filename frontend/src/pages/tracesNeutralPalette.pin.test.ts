@@ -25,8 +25,8 @@ describe('Traces listesi: K5 nötr sağlıklı satır (v0.10.922)', () => {
   it("status hücresi: hata → ERROR rozeti, sağlıklı → görsel boş (sr-only OK)", () => {
     const i = traces.indexOf("case 'status':    return t.hasError");
     expect(i).toBeGreaterThan(-1);
-    const cell = traces.slice(i, i + 300);
-    expect(cell).toContain('<span className="badge b-err">ERROR</span>');
+    const cell = traces.slice(i, i + 420);
+    expect(cell).toMatch(/<span className="badge b-err"[^\n]*>ERROR<\/span>/); // title: hatalı span sayısı
     expect(cell).toContain('<span className="sr-only">OK</span>');
     expect(traces).not.toContain('<span className="badge b-ok">OK</span>');
   });

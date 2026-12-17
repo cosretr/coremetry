@@ -175,7 +175,7 @@ const TRACES_CONTEXT_HIDDEN: ContextDim[] = ['service'];
 //   time     168 → 150  "2026-08-24 21:33:32…" zaten kırpılıyor
 //   duration 150 → 104  en uzun değer "44.36ms" / "4.14s"
 //   spans     72 →  58  tek haneli
-//   status    84 →  74  "ERROR" rozeti
+//   status    84 →  80  "ERROR" rozeti (53 px) + dolgu; 74'te rozet 3 px kırpılıyordu
 //   operation 260 → 210 "log.servi…" zaten kırpık; kimliği service taşıyor
 // Toplam kazanç 148px. Yeni sabit toplam 716 + 30 + 5×130 = 1396 — hâlâ
 // 1180'in üstünde, AMA v0.9.1334'ün kaba-sığdırması artık CANLI: aşan küme
@@ -187,7 +187,7 @@ const TRACES_CONTEXT_HIDDEN: ContextDim[] = ['service'];
 // tarafından sürüklenebilir ve tarayıcı başına kalıcı; bunlar yalnız hiç
 // sürüklememiş operatörün başlangıç noktası.
 const COL_W: Record<string, number> = {
-  time: 150, service: 190, operation: 210, duration: 104, spans: 58, status: 74, // v0.10.752 service 130→190 (operatör: alan dar)
+  time: 150, service: 190, operation: 210, duration: 104, spans: 58, status: 80, // v0.10.752 service 130→190 (operatör: alan dar)
   // v0.10.187 (görsel inceleme F11) — K8s kolonları ATTR_W'de kırpılıyordu (pod adı 40+ karakter)
   // v0.10.330 — çip kalkınca düz metin + üç nokta; başlangıç genişlikleri tablo
   // 1440 px'e sığsın diye daraltıldı (sürüklenebilir, tarayıcı başına kalıcı).
@@ -1190,6 +1190,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         // v0.9.542 (operatör: "boşluklar güzel durmuyor, fit olsun") —
         // artan genişliği Operation emsin. table-layout:fixed artanı
         // aksi hâlde TÜM kolonlara serpiyor ve tablo dağılmış görünüyor
+        ...(id === 'status' ? { minWidth: COL_W.status } : {}), // rozet sığdırmada kırpılmasın
         // (v0.9.501 Trend kolonu sınıfı). Emici olarak Operation seçildi:
         // içerik olarak en uzun alan o ("INSERT db0p.TUK_TURUN_SEPET_
         // HEADER" gibi), yani fazladan piksel en çok orada işe yarıyor.
@@ -2010,7 +2011,7 @@ function renderTraceCell(id: string, t: TraceRow, visibleMax: number, k8s = fals
     // yeşil "OK" rozeti kalktı, hücre görsel olarak boş (sapma olmayan satır
     // sinyal taşımaz). Kelime ekran okuyucuya kalır (sr-only).
     case 'status':    return t.hasError
-      ? <><span className="badge b-err">ERROR</span>{t.errorSpans ? <span className="cell-hint">{t.errorSpans} span</span> : null}</> // i18n-exempt: OTel status code (ERROR/OK)
+      ? <><span className="badge b-err" title={t.errorSpans ? tf(t.errorSpans === 1 ? 'traceD.errSpan' : 'traceD.errSpans', lang, { n: t.errorSpans }) : undefined}>ERROR</span>{t.errorSpans ? <span className="cell-hint">{t.errorSpans} span</span> : null}</> // i18n-exempt: OTel status code (ERROR/OK)
       : <span className="sr-only">OK</span>;
     default: {
       // Attribute-column values render at the SAME size as every other cell

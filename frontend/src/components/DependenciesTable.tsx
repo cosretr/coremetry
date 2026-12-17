@@ -353,7 +353,7 @@ export function DependenciesTable({
           { id: 'consumep95', label: 'Consume P95', sortValue: (r: DepRow) => r.consumeP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 104, minWidth: 96, priority: 3 } as DataTableColumn<DepRow>,
         ]
       : []),
-    { id: 'errorRate', label: 'Err %', sortValue: r => r.errorRate, numeric: true, naturalDir: NATURAL.errorRate, width: 96, minWidth: 72, priority: 2 },
+    { id: 'errorRate', label: 'Err %', sortValue: r => r.errorRate, numeric: true, naturalDir: NATURAL.errorRate, width: 96, minWidth: 92, priority: 2 }, // "12.34%" rozeti + dolgu
     { id: 'avg', label: 'Avg', sortValue: r => r.avgDurationMs, numeric: true, naturalDir: NATURAL.avg, width: 90, minWidth: 72, priority: 3 },
     // P50 + P95 alongside P99. v0.8.364 added P50 for queues only; v0.9.259
     // added P95 there; v0.9.262 opens both to the DB grid too, since
@@ -378,7 +378,7 @@ export function DependenciesTable({
     ...(trendsEnabled(kind)
       ? [{ id: 'trend', label: 'Trend', width: 140, minWidth: 120, priority: 4 } as DataTableColumn<DepRow>]
       : []),
-    { id: 'callers', label: 'Top callers', width: 240, minWidth: 160, priority: 3 },
+    { id: 'callers', label: 'Top callers', width: 240, minWidth: 140, priority: 3 },
   ], [hasClusterCol, hasLagCol, hasKafkaCols, kind]);
 
   // v0.10.2205 — kullanıcı kolon sırası (yalnız reorderable; kayıt yoksa tanım sırası).

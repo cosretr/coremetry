@@ -1903,6 +1903,14 @@ tbody td.td-full { max-width: none; white-space: normal; overflow: visible; text
    kaydırma çubuğunu çıkarıyordu. İkinci seçici (0,2,2) her yoğunlukta
    kazanır. */
 tbody td.row-cell, [data-density] tbody td.row-cell { padding: 0; }
+/* Yalnız bir kontrol taşıyan dar hücre (seçim kutusu, aç/kapa oku): dolgu yok,
+   ortalı, "…" yok — 22–34 px kolonda 12 px dolgu kontrolü kırpıyordu. */
+tbody td.cell-ctl, [data-density] tbody td.cell-ctl,
+thead th.cell-ctl, [data-density] thead th.cell-ctl { padding-left: 0; padding-right: 0; text-align: center; text-overflow: clip; }
+/* /traces Status: "ERROR" + "N span". İkisi birden sığmayınca ipucu yarım "…" değil,
+   hiç çizilmez; sayı hücrenin title'ında durur. Genişletince geri gelir. */
+.row-link:has(> .badge + .cell-hint) { container-type: inline-size; }
+@container (max-width: 104px) { .row-link > .badge + .cell-hint { display: none; } }
 /* v0.10.933 (tablo standardı T6) — >100 satırlı tablonun ekran dışı
    satırları için TEK sınıf: tahmin `--row-h` (yoğunlukla değişir).
    Satır içi containIntrinsicSize'ın 13 farklı değeri (22–44px, üç
