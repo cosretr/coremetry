@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"hash/fnv"
 	"log"
 	"strconv"
@@ -27,9 +28,31 @@ import (
 
 // tailEvent is one broadcast unit: a batch of new rows and/or a gap
 // marker ("some rows were skipped — you fell behind").
+//
+// notes (2026-12-17): the backend's "this filter was NOT applied" flags as
+// a JSON object, "" when they did not change for this subscriber. Without
+// them the live tail showed every level for severity=ERROR and said nothing.
 type tailEvent struct {
-	logs []*logstore.LogRecord
-	gap  bool
+	logs  []*logstore.LogRecord
+	gap   bool
+	notes string
+}
+
+// tailNoNotes is the payload of a page whose filters all applied.
+const tailNoNotes = "{}"
+
+// tailNotes projects a page's unapplied-filter flags onto the same field
+// names /api/logs uses (logsSearchPayload), so the UI reads both alike. Pure.
+func tailNotes(p *logstore.Page) string {
+	b, err := json.Marshal(struct {
+		Env      bool     `json:"envUnapplied,omitempty"`
+		HasTrace bool     `json:"hasTraceUnapplied,omitempty"`
+		Filters  []string `json:"unappliedFilters,omitempty"`
+	}{p.EnvUnapplied, p.HasTraceUnapplied, p.UnappliedFilters})
+	if err != nil {
+		return tailNoNotes
+	}
+	return string(b)
 }
 
 // tailSub is one SSE connection's mailbox. The channel is bounded so a
@@ -38,7 +61,8 @@ type tailEvent struct {
 // gap marker with the next event instead (no silent loss).
 type tailSub struct {
 	ch         chan tailEvent
-	overflowed bool // guarded by the owning group's mu
+	overflowed bool   // guarded by the owning group's mu
+	notes      string // last notes delivered to this subscriber; same guard
 }
 
 // tailSubBuf is the per-subscriber event buffer. Each event is a whole
@@ -80,6 +104,8 @@ type tailGroup struct {
 	mu   sync.Mutex
 	subs map[*tailSub]struct{}
 	refs int
+	// notes: the latest page's tailNotes; a late subscriber gets it at once.
+	notes string
 }
 
 type tailBroker struct {
@@ -103,13 +129,17 @@ func (b *tailBroker) subscribe(f logstore.Filter) (*tailSub, int64, func()) {
 	g := b.groups[key]
 	if g == nil {
 		ctx, cancel := context.WithCancel(context.Background())
-		g = &tailGroup{base: f, cancel: cancel, subs: map[*tailSub]struct{}{}}
+		g = &tailGroup{base: f, cancel: cancel, subs: map[*tailSub]struct{}{}, notes: tailNoNotes}
 		g.cursor.Store(time.Now().UnixNano())
 		b.groups[key] = g
 		go b.run(ctx, g)
 	}
-	sub := &tailSub{ch: make(chan tailEvent, tailSubBuf)}
+	sub := &tailSub{ch: make(chan tailEvent, tailSubBuf), notes: tailNoNotes}
 	g.mu.Lock()
+	if g.notes != sub.notes {
+		sub.notes = g.notes
+		sub.ch <- tailEvent{notes: g.notes} // fresh buffered channel: never blocks
+	}
 	g.subs[sub] = struct{}{}
 	g.refs++
 	g.mu.Unlock()
@@ -162,10 +192,11 @@ func (b *tailBroker) run(ctx context.Context, g *tailGroup) {
 			emit, nextSince, nextBoundary, gap := tailStep(sinceNs, boundary, page.Logs, logstore.LogsTailMax)
 			sinceNs, boundary = nextSince, nextBoundary
 			g.cursor.Store(sinceNs)
-			if len(emit) == 0 && !gap {
+			notes := tailNotes(page)
+			if len(emit) == 0 && !gap && !g.notesChanged(notes) {
 				continue
 			}
-			g.broadcast(tailEvent{logs: emit, gap: gap})
+			g.broadcast(tailEvent{logs: emit, gap: gap, notes: notes})
 		}
 	}
 }
@@ -173,20 +204,38 @@ func (b *tailBroker) run(ctx context.Context, g *tailGroup) {
 // broadcast fans one event to every subscriber without ever blocking:
 // a full mailbox marks the subscriber overflowed, and its next
 // delivered event carries gap=true so the client shows "fell behind"
-// instead of silently missing lines.
+// instead of silently missing lines. ev.notes is the page's current notes;
+// each subscriber receives them only when they differ from what it last got
+// (an overflowed one therefore gets them with its next event).
 func (g *tailGroup) broadcast(ev tailEvent) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if ev.notes != "" {
+		g.notes = ev.notes
+	}
 	for sub := range g.subs {
 		out := ev
+		out.notes = ""
+		if g.notes != sub.notes {
+			out.notes = g.notes
+		}
 		if sub.overflowed {
 			out.gap = true
 		}
 		select {
 		case sub.ch <- out:
 			sub.overflowed = false
+			sub.notes = g.notes
 		default:
 			sub.overflowed = true
 		}
 	}
+}
+
+// notesChanged reports whether a page's notes differ from the group's, so a
+// quiet stream still tells its subscribers that a filter was not applied.
+func (g *tailGroup) notesChanged(notes string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.notes != notes
 }

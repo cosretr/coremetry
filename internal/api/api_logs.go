@@ -194,6 +194,9 @@ func (s *Server) streamLogs(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, ": ping\n\n")
 			flusher.Flush()
 		case ev := <-sub.ch:
+			if ev.notes != "" { // uygulanamayan süzgeçler; satırlardan önce
+				fmt.Fprintf(w, "event: notes\ndata: %s\n\n", ev.notes)
+			}
 			for _, lg := range ev.logs {
 				if data, err := json.Marshal(lg); err == nil {
 					fmt.Fprintf(w, "event: log\ndata: %s\n\n", data)

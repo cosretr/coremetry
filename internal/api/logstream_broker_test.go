@@ -155,3 +155,71 @@ func TestTailBroadcastOverflowGap(t *testing.T) {
 		t.Fatal("gap flag must clear after a successful delivery")
 	}
 }
+
+// 2026-12-17 — the live tail dropped Page.UnappliedFilters: on ES without a
+// numeric severity field, severity=ERROR streamed every level with no warning.
+func TestTailNotes(t *testing.T) {
+	if got := tailNotes(&logstore.Page{}); got != tailNoNotes {
+		t.Fatalf("all filters applied: got %s", got)
+	}
+	got := tailNotes(&logstore.Page{EnvUnapplied: true, HasTraceUnapplied: true, UnappliedFilters: []string{logstore.FilterSeverity}})
+	if want := `{"envUnapplied":true,"hasTraceUnapplied":true,"unappliedFilters":["severity"]}`; got != want {
+		t.Fatalf("got %s want %s", got, want)
+	}
+}
+
+func TestTailNotesDelivery(t *testing.T) {
+	const sev = `{"unappliedFilters":["severity"]}`
+	b := newTailBroker(stubLogStore{})
+	f := logstore.Filter{SeverityMin: 17}
+	first, _, d1 := b.subscribe(f)
+	defer d1()
+	g := b.groups[tailFilterKey(f)]
+
+	if !g.notesChanged(sev) {
+		t.Fatal("new notes must wake a quiet stream")
+	}
+	g.broadcast(tailEvent{notes: sev})
+	if got := <-first.ch; got.notes != sev {
+		t.Fatalf("first subscriber: %q", got.notes)
+	}
+	// Unchanged notes are not repeated on every tick.
+	if g.notesChanged(sev) {
+		t.Fatal("same notes reported as a change")
+	}
+	g.broadcast(tailEvent{logs: []*logstore.LogRecord{{ID: 1}}, notes: sev})
+	if got := <-first.ch; got.notes != "" || len(got.logs) != 1 {
+		t.Fatalf("repeat: %+v", got)
+	}
+	// A later tab on the same filter gets them at once.
+	late, _, d2 := b.subscribe(f)
+	defer d2()
+	select {
+	case got := <-late.ch:
+		if got.notes != sev {
+			t.Fatalf("late subscriber: %q", got.notes)
+		}
+	default:
+		t.Fatal("late subscriber must get the current notes without waiting for a tick")
+	}
+	// Settings fixed: the empty payload clears the warning.
+	g.broadcast(tailEvent{notes: tailNoNotes})
+	if got := <-first.ch; got.notes != tailNoNotes {
+		t.Fatalf("clear: %q", got.notes)
+	}
+}
+
+// Notes lost with a dropped batch come back with the next delivered event.
+func TestTailNotesSurviveOverflow(t *testing.T) {
+	const sev = `{"unappliedFilters":["severity"]}`
+	g := &tailGroup{subs: map[*tailSub]struct{}{}, notes: tailNoNotes}
+	sub := &tailSub{ch: make(chan tailEvent, 1), notes: tailNoNotes}
+	g.subs[sub] = struct{}{}
+	g.broadcast(tailEvent{gap: true, notes: tailNoNotes})
+	g.broadcast(tailEvent{notes: sev}) // mailbox full → dropped
+	<-sub.ch
+	g.broadcast(tailEvent{logs: []*logstore.LogRecord{{ID: 1}}, notes: sev})
+	if got := <-sub.ch; got.notes != sev || !got.gap {
+		t.Fatalf("after overflow: %+v", got)
+	}
+}

@@ -56,7 +56,7 @@ import { logsUrlSig, writeLogsParams, readLogsUrlState, buildDocPermalink, parse
 import { decideLogsScope, parseLogsScope, logsScopeRequestParam, logsScopeGate, scopeHealthLabel } from '@/lib/logsScope'; // v0.10.1855 (dilim 2.4)
 import { useAuth } from '@/components/AuthProvider';
 import { useT } from '@/lib/i18n';
-import type { LogsResponse, LogRow, TimeRange, LogsQueryHistoryEntry, LogsDisplay, LoadPhase } from '@/lib/types';
+import type { LogsResponse, LogsNoticeFlags, LogRow, TimeRange, LogsQueryHistoryEntry, LogsDisplay, LoadPhase } from '@/lib/types';
 import { LogsQueryBar } from './logs/LogsQueryBar';
 import { parseLogQueryError, logQueryErrorMessage } from '@/lib/logQueryError';
 import { readLogsQueryHistory, recordLogsQuery } from '@/lib/logsQueryHistory';
@@ -834,12 +834,13 @@ function LogsInner() {
   const LIVE_CAP = 1000;
   const [liveBuffer, setLiveBuffer] = useState<LogRow[]>([]);
   const [liveGap, setLiveGap] = useState(false);
+  const [liveNotes, setLiveNotes] = useState<LogsNoticeFlags>(); // akışın uygulayamadığı süzgeçler
   const newestNsRef = useRef(0);
 
   useEffect(() => {
     // v0.10.1857 — kapsam kapısı canlı kuyruğa da: servis seçilmeden akış açılmaz (risk #2).
     if (!live || scopeGate || typeof EventSource === 'undefined') return;
-    setLiveBuffer([]); setLiveGap(false); newestNsRef.current = 0;
+    setLiveBuffer([]); setLiveGap(false); setLiveNotes(undefined); newestNsRef.current = 0;
     let es: EventSource | null = null;
     const open = () => {
       const p = new URLSearchParams();
@@ -871,6 +872,9 @@ function LogsInner() {
         });
       });
       es.addEventListener('gap', () => setLiveGap(true));
+      es.addEventListener('notes', (e) => {
+        try { setLiveNotes(JSON.parse((e as MessageEvent).data) as LogsNoticeFlags); } catch { /* bozuk olay: rozet eskisi gibi */ }
+      });
       // EventSource auto-reconnects on transport 'error'; the next 'open'
       // catches up forward via newestNsRef — nothing to do here.
     };
@@ -1637,7 +1641,7 @@ function LogsInner() {
           traceHint={traceHint} onUseTraceHint={applyTraceHint} />
         <LogsNotices live={live} env={env} team={filter.team} severity={filter.severity} hasTrace={filter.hasTrace}
           scopeFallback={scopeDecision.kind === 'fallback-all' ? scopeDecision.reason : ''} /* v0.10.1868 */
-          data={staticQ.data} />
+          data={live ? liveNotes : staticQ.data} />
 
         {/* Fields panel (Discover revamp step 2) to the left of the
             histogram + table. Replaces the old "ƒ Fields" chip row —

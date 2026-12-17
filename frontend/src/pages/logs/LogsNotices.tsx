@@ -5,8 +5,9 @@
 // partial / degraded) ve her biri kendi satırını yiyordu. Metinler ve
 // kapılar BAYT BAYT aynı — yalnız yerleşim tek sarılan satıra indi. Saf
 // sunum: durum Logs.tsx'te, burada yalnız `data` (statik sorgunun cevabı)
-// okunur. Canlı kuyruk bu bayrakları taşımaz (hepsi `!live`).
-import type { LogsResponse } from '@/lib/types';
+// okunur. Canlı kuyrukta `data`, akışın `notes` olayından gelir: süzgeç
+// uygulanamadı rozetleri orada da görünür, partial / degraded yalnız statikte.
+import type { LogsNoticeFlags } from '@/lib/types';
 import { scopeReasonText } from '@/lib/logsScope';
 import { useT } from '@/lib/i18n';
 
@@ -17,8 +18,8 @@ export interface LogsNoticesProps {
   /** Seviye tabanı (OTel severity number; 0 = süzgeç yok). */
   severity: number;
   hasTrace: boolean;
-  /** Statik liste sorgusunun cevabı (yükleniyorken undefined). */
-  data: LogsResponse | undefined;
+  /** Statik liste sorgusunun cevabı ya da canlı akışın son `notes` olayı (yokken undefined). */
+  data: LogsNoticeFlags | undefined;
   /** v0.10.1868 — "Servislerim" kapsamı çözülemedi: gerekçe kodu (no_team …);
    *  boşsa not çizilmez. Okuma tüm servislerde çalışır, bu satır nedenini söyler. */
   scopeFallback?: string;
@@ -40,7 +41,7 @@ export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFa
        the filter could NOT apply instead of silently answering unfiltered).
        The ES backend sets envUnapplied when ?env= was requested but no
        environment field resolved in the index mapping. Never set by CH. */
-    !live && !!env && !!data?.envUnapplied && (
+    !!env && !!data?.envUnapplied && (
       <span key="env" className="badge b-warn"
         title={'The env filter could not be applied on this log source: no deployment-environment field was found in the index mapping (self-discovery probed resource.deployment.environment[.name], deployment.environment[.name], labels.deployment_environment, env, environment).\nThe rows below are UNFILTERED — all environments.\nFix: set the Environment field in Settings → Elasticsearch → Document field map.'}>
         ⚠ env “{env}” not applied — this log source has no recognisable environment field
@@ -48,7 +49,7 @@ export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFa
     ),
     /* v0.10.1477 — HONEST team-filter chip (env çipinin eşi): takım alanı
        yapılandırılmamış ya da CH backend'i → sonuçlar takıma göre SÜZÜLMEMİŞ. */
-    !live && !!team && !!data?.unappliedFilters?.includes('team') && (
+    !!team && !!data?.unappliedFilters?.includes('team') && (
       <span key="team" className="badge b-warn" data-testid="logs-team-unapplied" title={tr('logs.team.unappliedTitle')}>
         ⚠ {tr('logs.team.unapplied')}
       </span>
@@ -57,14 +58,14 @@ export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFa
        ES'te sayısal seviye alanı (fields.severityNo) boşsa seviye tabanı
        uygulanmaz, sunucu unappliedFilters:["severity"] der → satırlar
        seviyeye göre SÜZÜLMEMİŞ. Ek istek yok; yalnız cevabı okur. */
-    !live && severity > 0 && !!data?.unappliedFilters?.includes('severity') && (
+    severity > 0 && !!data?.unappliedFilters?.includes('severity') && (
       <span key="severity" className="badge b-warn" data-testid="logs-severity-unapplied" title={tr('logs.severity.unappliedTitle')}>
         ⚠ {tr('logs.severity.unapplied')}
       </span>
     ),
     /* v0.9.1084 — HONEST with-trace chip: ES mapping'inde yapısal trace-id
        alanı yoksa exists filtresi hiçbir doc'la eşleşemez. */
-    !live && hasTrace && !!data?.hasTraceUnapplied && (
+    hasTrace && !!data?.hasTraceUnapplied && (
       <span key="trace" className="badge b-warn"
         title={'The with-trace filter could not be applied on this log source: none of the structural trace-id fields (trace.id, trace_id, traceId, TraceId or a configured override) exist in the index mapping — the trace ids likely live only inside the log message body.\nTrace→log pivots keep working via body match; this filter cannot.\nFix: map a trace-id field in Settings → Elasticsearch → Document field map (if your pipeline emits one).'}>
         ⚠ “with trace” not applied — this log source has no structural trace-id field

@@ -4645,6 +4645,11 @@ export interface LogsResponse {
   loadTiming?: LoadTiming;
 }
 
+// LogsNotices'in okuduğu dürüstlük bayrakları. Canlı akışın `notes` olayı
+// yalnız *Unapplied alanlarını taşır (logstream_broker.go tailNotes).
+export type LogsNoticeFlags = Partial<Pick<LogsResponse,
+  'envUnapplied' | 'hasTraceUnapplied' | 'unappliedFilters' | 'partial' | 'shardsFailed' | 'degraded' | 'reason'>>;
+
 // v0.10.1819 — sorgu çubuğu dil rozeti (KQL / Lucene).
 export type LogsQueryLang = 'kql' | 'lucene';
 

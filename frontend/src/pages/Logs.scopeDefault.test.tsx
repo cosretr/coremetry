@@ -245,6 +245,24 @@ describe('/logs seviye süzgeci uygulanamadı rozeti (audit §5 yan bulgu, karar
     await mountLogs(`/logs?range=${RANGE}`);
     expect(badge()).toBeNull();
   });
+  it('canlı modda rozet akışın `notes` olayından gelir; olay boşalınca kalkar', async () => {
+    const on = new Map<string, (e: MessageEvent) => void>();
+    vi.stubGlobal('EventSource', class {
+      addEventListener(t: string, f: (e: MessageEvent) => void) { on.set(t, f); }
+      close() {}
+    });
+    await mountLogs(`/logs?severity=17&range=${RANGE}`);
+    const live = [...host!.querySelectorAll('button[aria-pressed]')].find(b => /live|canlı/i.test(b.textContent ?? '')) as HTMLElement;
+    expect(live).toBeTruthy();
+    act(() => live.click());
+    await settle();
+    expect(badge()).toBeNull();
+    const notes = (data: string) => act(() => { on.get('notes')!(new MessageEvent('notes', { data })); });
+    notes('{"unappliedFilters":["severity"]}');
+    expect(badge()).not.toBeNull();
+    notes('{}');
+    expect(badge()).toBeNull();
+  });
   it('sunucu seviyeyi uyguladıysa (liste boş) rozet yok', async () => {
     await mountLogs(`/logs?severity=17&range=${RANGE}`);
     expect(badge()).toBeNull();

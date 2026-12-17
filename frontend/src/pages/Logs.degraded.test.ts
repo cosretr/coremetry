@@ -12,7 +12,7 @@ describe('degraded log backend surfaces (B1)', () => {
     const src = read('./Logs.tsx');
     // v0.10.1498 — rozet LogsNotices'a taşındı (aynı kapı; `data` = staticQ.data).
     expect(read('./logs/LogsNotices.tsx')).toContain("!live && !!data?.degraded && (");
-    expect(src).toContain('data={staticQ.data} />');
+    expect(src).toContain('data={live ? liveNotes : staticQ.data} />');
     // v0.10.967 — tablo standardı T12: degraded boş durumu artık tablonun
     // içinde hata satırı (⚠ + ↻ Retry); kapı aynı, metin logsState'te.
     expect(src).toContain('message: `Log backend yavaş — bu liste eksik:');
