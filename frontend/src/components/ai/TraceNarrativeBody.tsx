@@ -25,6 +25,7 @@ import { operationTracesHref } from '@/lib/pivotHref';
 import { formatTraceClock } from '@/lib/traceAiContext';
 import type { AICodeContext, TraceEvidenceHop, TraceEvidencePrevalence, TraceEvidenceStep, TraceEvidenceView } from '@/lib/types';
 import { CodeSourceFooter } from './CodeSourceFooter';
+import { CodeFinding } from './CodeFinding';
 import {
   TRACE_LABEL_KEY, fmtTraceMs, hasOtherEvidence, parseTraceNarrative, splitLogClocks, traceHeadStatus, traceHopNote,
   traceLogClockSet, traceLogsNote, traceOtherEvidence, tracePrevalenceKey,
@@ -152,7 +153,7 @@ export function TraceOtherEvidenceRows({ view, code, critical }: { view: TraceEv
         {view.others?.map((h, i) => <KeyValueRow key={`x${h.spanId}${i}`} k={`${tr('ai.tn.ev.others')} · ${h.service}`} v={callLine(h)} />)}
       </KeyValue>
       {/* v0.10.2482 — kod turunun KAYNAK künyesi (dosya, satır aralığı, işaretli satır, depo, DevOps
-          linki — mevcut CodeSourceFooter). Kod İÇERİĞİ yok (v0.9.1254 kuralı). */}
+          linki — mevcut CodeSourceFooter). Kodun kendisi CodeFinding'de. */}
       {codeFiles > 0 && code && <div data-tn-codesource=""><CodeSourceFooter code={code} /></div>}
     </>
   );
@@ -218,9 +219,7 @@ export function TraceNarrativeBody({ text, busy, view, traceId, code }: {
           <Link to={logsHref}>{tr('ai.tn.openLogs')}</Link>
         </div>
       )}
-      {n.code && (
-        <p className="cm-md-p" data-tn-code=""><b>{tr('ai.tn.code')}:</b> <HlText text={n.code} /></p>
-      )}
+      <CodeFinding code={n.code} codeBlock={n.codeBlock} fix={n.fix} fixBlock={n.fixBlock} tr={tr} renderText={t => <HlText text={t} />} />
       {n.next && (
         <p className="cm-md-p" data-tn-next=""><b>{tr('ai.tn.next')}:</b> <HlText text={n.next} /></p>
       )}

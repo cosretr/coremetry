@@ -89,7 +89,7 @@ func TestTraceNarrativeFollowUpAndCodePrompts(t *testing.T) {
 		if !strings.HasPrefix(p, systemTraceNarrativeBody) || !strings.HasSuffix(p, AnswerInTurkish) {
 			t.Errorf("%s: anlatım gövdesi + dil direktifi", name)
 		}
-		for _, must := range []string{"Kod bulgusu:", "Kod bloğu koyma", "ÇÖZÜLEMEDİ", "dört parça"} {
+		for _, must := range []string{"Kod bulgusu:", "Kod bloğu koyma", "ÇÖZÜLEMEDİ", "beş parça"} {
 			if !strings.Contains(p, must) {
 				t.Errorf("%s: %q yok", name, must)
 			}

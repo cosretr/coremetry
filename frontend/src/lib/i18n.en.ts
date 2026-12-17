@@ -1306,6 +1306,8 @@ export const EN: Record<string, string> = {
   // v0.10.2480 — trace açıklaması anlatım biçimi (TraceNarrativeBody)
   'ai.tn.verdict': 'Verdict',
   'ai.tn.next': 'Next step',
+  'ai.tn.fix': 'Suggested fix',
+  'ai.tn.fixNote': 'The suggested code is AI-generated; not compiled, not tested.',
   'ai.tn.code': 'Code finding', // v0.10.2482 — "Review the code" narrative turn
   'ai.tn.codeFiles': 'Code source · {n} file(s)',
   'ai.tn.loading': 'Loading evidence…',
@@ -1404,6 +1406,12 @@ export const EN: Record<string, string> = {
   'cosre.next.top_errors.ask': 'Which services have the most errors?',
   'cosre.next.trace_logs': 'Logs of this trace',
   'cosre.next.trace_logs.ask': 'Show the logs of trace {subject}',
+  // Code question under an explanation (CodeAskCard)
+  'cosre.codeAsk.file': 'The error comes from {at}. Shall I open the code and suggest a fix?',
+  'cosre.codeAsk.operation': 'This request runs the {operation} operation. Shall I open its code?',
+  'cosre.codeAsk.any': 'Shall I find the code of this request and look at it?',
+  'cosre.codeAsk.yes': 'Yes, show the code',
+  'cosre.codeAsk.tip': 'Shows the relevant lines and the suggested fix; the conversation stays on the local model',
   // v0.10.2540 — code review offer (api chat_code_offer.go; QuestionCard code_offer)
   'cosre.codeOffer.title': 'Shall I review the code too?',
   'cosre.codeOffer.detail': 'I will read the {service} repository; this conversation stays on the local model',

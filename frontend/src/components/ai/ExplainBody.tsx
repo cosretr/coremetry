@@ -20,7 +20,9 @@
 import { useMemo } from 'react';
 import { RenderedMarkdown, CodeBlock } from '@/components/Markdown';
 import type { IdLink } from '@/components/ai/inlineIdLinks';
-import { verdictLine, verdictSection, hoistCodeQuotes, dropVerdictSentence, dropLogStateBullet } from './explainAnatomy';
+import { useCatalogs } from '@/lib/i18n';
+import { tCosre } from './capabilityHints';
+import { verdictLine, verdictSection, hasFixBlock, hoistCodeQuotes, dropVerdictSentence, dropLogStateBullet } from './explainAnatomy';
 import { normalizeMathEscapes } from '@/components/mathEscapes'; // v0.10.1396
 import { HlText, ChainFlow } from './HlText'; // v0.10.2374 — Karar şeridi: otomatik vurgu + çağrı zinciri
 import { splitChain } from './callChain';
@@ -87,6 +89,7 @@ export function ExplainBody({ text: rawText, busy, links, evidence, verdict: wan
   }, [busy, text, verdict, section, logStateShown]);
   const ev = evidence && (evidence.spans > 0 || evidence.traces > 0 || (evidence.oracle ?? 0) > 0 || logPart) ? evidence : null;
   const hint = ev ? evidenceHint(ev) : '';
+  useCatalogs(); // katalog tembel yüklenince yeniden çizilir
   const tw = useTypewriter(hoisted.rest, revealAt != null && !busy ? { at: revealAt, from: 0 } : undefined);
   return (
     <>
@@ -115,6 +118,7 @@ export function ExplainBody({ text: rawText, busy, links, evidence, verdict: wan
         <RenderedMarkdown text={tw.text} idLinks={links} anatomy rich streaming={busy || tw.revealing} />
         {tw.revealing && <span className="cm-ai-cursor" />}
       </div>
+      {!busy && !tw.revealing && hasFixBlock(hoisted.rest) && <div className="field-hint" data-code-fixnote="">{tCosre('ai.tn.fixNote')}</div>}
     </>
   );
 }

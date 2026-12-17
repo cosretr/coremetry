@@ -10,7 +10,8 @@
 //      da pay ≥%50 iken.
 //   4. LOGLAR NE DİYOR — modelin 1-2 cümlesi + modelin KİMLİKLE seçtiği en çok
 //      iki satır; satır gerçek veriden (logIndex) basılır, model metni değil.
-//   5. Kod bulgusu (yalnız "Kodu da incele") ve SONRAKİ ADIM (≤2 madde).
+//   5. Kod bulgusu + kaynak satırlar, önerilen düzeltme + kod (yalnız "Kodu da
+//      incele"; CodeFinding) ve SONRAKİ ADIM (≤2 madde).
 //   6. "Kanıt ve teknik ayrıntı" — KAPALI: yaygınlık, tam hata zinciri / kritik
 //      yol, modele giden tüm log satırları, stack, iş verisi, Oracle, diğer
 //      hatalı çağrılar, hata kaynağı pod'u, giriş ucu, sayımlar, kod künyesi.
@@ -27,6 +28,7 @@ import { formatTraceClock } from '@/lib/traceAiContext';
 import type { AICodeContext, TraceEvidenceFlow, TraceEvidenceLogRef, TraceEvidenceView } from '@/lib/types';
 import { TRACE_LABEL_KEY, fmtTraceMs, traceLogsNote, traceOtherEvidence } from '@/lib/traceNarrative';
 import { inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
+import { CodeFinding } from './CodeFinding';
 import { ChainBlock, CriticalBlock, PrevalenceLine, TraceOtherEvidenceRows } from './TraceNarrativeBody';
 
 const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
@@ -150,7 +152,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
     const p = parseTraceChain(text, busy);
     // v0.10.2523 — metne sızan satır kimliği (Belirleyici satır hariç) saat + servis olur ya da düşer.
     const fix = (s: string) => replaceTraceLogIds(s, view?.logIndex, clockOf);
-    return { ...p, paras: p.paras.map(fix), logs: fix(p.logs), next: p.next.map(fix), code: fix(p.code) };
+    return { ...p, paras: p.paras.map(fix), logs: fix(p.logs), next: p.next.map(fix), code: fix(p.code), fix: fix(p.fix) };
   }, [text, busy, view]);
   const ids = useMemo(() => traceIdentityRows(view, fmtTraceMs), [view]);
   const decisive = useMemo(() => resolveTraceLogRefs(view, c.logRefs), [view, c.logRefs]);
@@ -234,7 +236,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
           )}
         </div>
       )}
-      {c.code && <p className="cm-md-p" data-tc-code=""><b>{tr('ai.tn.code')}:</b> <ChainText text={c.code} /></p>}
+      <CodeFinding code={c.code} codeBlock={c.codeBlock} fix={c.fix} fixBlock={c.fixBlock} tr={tr} renderText={t => <ChainText text={t} />} />
       {c.next.length > 0 && (
         <div className="cx-evidence" data-tc-next="" style={SECTION}>
           <div style={HEAD}>{tr('ai.tn.next')}</div>

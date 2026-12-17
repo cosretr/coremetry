@@ -10,6 +10,7 @@
 // copilot.SystemPromptTraceChain / ParseTraceChain aynası). Saf modül.
 import type { TraceEvidenceFlow, TraceEvidenceLogRef, TraceEvidenceView } from './types';
 import { matchTraceLabel, type TraceNarrativeLabel } from './traceNarrative';
+import { FIX_HEAD, liftFences, splitFences, unliftFlat, type CodeBlockText } from './codeAnswer';
 
 export interface TraceChain {
   label: TraceNarrativeLabel | null;
@@ -18,7 +19,11 @@ export interface TraceChain {
   logs: string;
   /** belirleyici satır kimlikleri ("L2"), tekil, ≤2 */
   logRefs: string[];
+  /** "Kod bulgusu" düzyazısı, kaynak bloğu; "Önerilen düzeltme" cümlesi, önerilen kod. */
   code: string;
+  codeBlock: CodeBlockText | null;
+  fix: string;
+  fixBlock: CodeBlockText | null;
   /** Sonraki adım maddeleri, ≤2 */
   next: string[];
 }
@@ -26,11 +31,12 @@ export interface TraceChain {
 const WAIT_LINE = /^\s*[*_#>\s]*dış bağımlılık bekleme:/i;
 const HEAD = String.raw`(?:^|\n)[ \t]*(?:[*_#>-]+[ \t]*)*`;
 const TAIL = String.raw`[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?`;
-const SECTIONS: { key: 'karar' | 'logs' | 'refs' | 'code' | 'next'; re: RegExp }[] = [
+const SECTIONS: { key: 'karar' | 'logs' | 'refs' | 'code' | 'fix' | 'next'; re: RegExp }[] = [
   { key: 'karar', re: new RegExp(`${HEAD}karar${TAIL}`, 'i') },
   { key: 'logs', re: new RegExp(`${HEAD}loglar(?:[ \\t]+ne[ \\t]+diyor)?${TAIL}`, 'i') },
   { key: 'refs', re: new RegExp(`${HEAD}belirleyici[ \\t]+satır(?:lar)?(?:ı)?${TAIL}`, 'i') },
   { key: 'code', re: new RegExp(`${HEAD}kod[ \\t]+bulgusu${TAIL}`, 'i') },
+  { key: 'fix', re: new RegExp(`${HEAD}${FIX_HEAD}${TAIL}`, 'i') },
   { key: 'next', re: new RegExp(`${HEAD}(?:önerilen[ \\t]+)?sonraki[ \\t]+adım${TAIL}`, 'i') },
 ];
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;
@@ -74,7 +80,7 @@ function bullets(s: string): string[] {
  * `streaming`: ilk satır henüz bitmediyse boş (yarım etiket metin gibi titremesin).
  */
 export function parseTraceChain(text: string, streaming = false): TraceChain {
-  const empty: TraceChain = { label: null, paras: [], logs: '', logRefs: [], code: '', next: [] };
+  const empty: TraceChain = { label: null, paras: [], logs: '', logRefs: [], code: '', codeBlock: null, fix: '', fixBlock: null, next: [] };
   const lines = (text ?? '').replace(/\r/g, '').split('\n').filter(l => !WAIT_LINE.test(l));
   let i = 0;
   while (i < lines.length && !lines[i].trim()) i++;
@@ -84,7 +90,7 @@ export function parseTraceChain(text: string, streaming = false): TraceChain {
     out.label = matchTraceLabel(lines[i]);
     if (out.label) i++;
   }
-  const rest = lines.slice(i).join('\n');
+  const { text: rest, blocks } = liftFences(lines.slice(i).join('\n'));
   const cuts = SECTIONS.map(s => {
     const m = s.re.exec(rest);
     return m ? { key: s.key, at: m.index, body: m.index + m[0].length } : null;
@@ -98,8 +104,13 @@ export function parseTraceChain(text: string, streaming = false): TraceChain {
   out.paras = paragraphs(karar ?? (cuts.length ? rest.slice(0, cuts[0].at) : rest));
   out.logs = flat(part('logs') ?? '');
   out.logRefs = parseTraceChainRefs(part('refs') ?? '');
-  out.code = flat(part('code') ?? '');
-  out.next = bullets(part('next') ?? '');
+  const code = splitFences(part('code') ?? '', blocks);
+  const fix = splitFences(part('fix') ?? '', blocks);
+  out.code = flat(code.prose); out.codeBlock = code.block;
+  out.fix = flat(fix.prose); out.fixBlock = fix.block;
+  out.paras = out.paras.map(p => unliftFlat(p, blocks));
+  out.logs = unliftFlat(out.logs, blocks);
+  out.next = bullets(part('next') ?? '').map(n => unliftFlat(n, blocks));
   return out;
 }
 

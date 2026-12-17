@@ -17595,3 +17595,9 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Varsayılan kapalı; açmak onay ister. Collector örneklemesi (hatalar + ~%5) değişmedi; artırılması ayrı adım.
 - Ayarlar › Pipeline'da üstte yalnız "Trace saklama" kartı var. Ingest kuralları, metrik dışlamaları ve upstream ağırlığı silinmedi, kapalı "Gelişmiş" bölümüne alındı; System › ClickHouse'taki inceltme paneli karta taşındı.
 - Silme ham satırda (`ALTER … DELETE IN PARTITION`), 5 dk özetlere dokunmaz: RED sayıları geçmişte de tam. Emniyet koşulları ve sınırlar: `docs/plans/trace-thinning-2026-11-21.md`.
+
+## 2026-12-17 — CoSRE kod incelemesi kaynak satırları ve önerilen düzeltmeyi gösterir
+- Karar (operatör, 2026-12-17): "kod bloğunu ve tavsiye edilen iyileştirmeyi de göstersin". v0.9.1254 "kod içeriği tarayıcıya gitmez" kuralı cevabın andığı satırlar için kalktı (±4 satır). `trace_evidence` bloğu, araç sonucu önizlemesi ve MCP yine kod taşımaz.
+- Kaynak satırları modele yazdırılmaz: model dosya:satır söyler, sunucu okuduğu pencereden ekler (`internal/copilot/code_answer.go`, `devops.FindingQuote`). Öneri modelindir ve "derlenmedi, denenmedi" notuyla çizilir.
+- "Kodu da incele" çip değil, cevabın altında soru kartıdır (`CodeAskCard`): dosya:satır, exception, metot ve servisi söyler; yazıyla "evet" de aynı isteği gönderir.
+- Açıklama turunda kod okunduysa konuşma yerel modelde kalır (sohbetteki kod kuralının aynısı).

@@ -18,8 +18,13 @@ type TraceChain struct {
 	Karar   string   // 1–2 paragraf, aralarında "\n\n"
 	Logs    string   // LOGLAR cümleleri
 	LogRefs []string // ["L2", "L1"] — tekil, ≤ TraceChainLogRefsMax, yazıldığı sırayla
-	Code    string
-	Next    []string // maddeler, ≤ TraceChainNextMax
+	Code    string   // "Kod bulgusu" düzyazısı
+	// CodeBlock / FixBlock — çitli bloklar (çit satırları dahil): kaynaktan alıntı
+	// ve modelin önerdiği kod. Fix — "Önerilen düzeltme" cümlesi.
+	CodeBlock string
+	Fix       string
+	FixBlock  string
+	Next      []string // maddeler, ≤ TraceChainNextMax
 }
 
 // Zincir cevabının tavanları (istemle aynı sayılar).
@@ -33,7 +38,7 @@ var (
 	tcRefsRe    = regexp.MustCompile(`(?im)^[ \t]*(?:[*_#>-]+[ \t]*)*belirleyici[ \t]+satır(?:lar)?(?:ı)?[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?`)
 	tcRefIDRe   = regexp.MustCompile(`\b[Ll](\d{1,3})\b`)
 	tcBulletRe  = regexp.MustCompile(`^\s*(?:[-*•]|\d+[.)])\s+`)
-	tcSectionRe = []*regexp.Regexp{tnKararRe, tcLogsRe, tcRefsRe, tnCodeRe, tnNextRe}
+	tcSectionRe = []*regexp.Regexp{tnKararRe, tcLogsRe, tcRefsRe, tnCodeRe, tnNextRe, tnFixRe}
 )
 
 // ParseTraceChain — SAF: model çıktısı → parçalar. Sıra dışı yazılmış
@@ -55,7 +60,7 @@ func ParseTraceChain(text string) TraceChain {
 			i++
 		}
 	}
-	rest := strings.Join(lines[i:], "\n")
+	rest, fences := liftFences(strings.Join(lines[i:], "\n"))
 	type cut struct{ at, body, idx int }
 	var cuts []cut
 	for k, re := range tcSectionRe {
@@ -98,10 +103,17 @@ func ParseTraceChain(text string) TraceChain {
 		out.LogRefs = ParseTraceChainRefs(s)
 	}
 	if s, ok := part(3); ok {
-		out.Code = tnFlat(s)
+		out.Code, out.CodeBlock = splitFences(s, fences)
+	}
+	if s, ok := part(5); ok {
+		out.Fix, out.FixBlock = splitFences(s, fences)
 	}
 	if s, ok := part(4); ok {
 		out.Next = tcBullets(s)
+	}
+	out.Karar, out.Logs = unliftFlat(out.Karar, fences), unliftFlat(out.Logs, fences)
+	for k := range out.Next {
+		out.Next[k] = unliftFlat(out.Next[k], fences)
 	}
 	return out
 }
@@ -160,7 +172,7 @@ func containsString(xs []string, s string) bool {
 var tcLeakIDRe = regexp.MustCompile(`\[?\bL(\d{1,3})\b\]?`)
 
 // tcHeadRes — bölüm başlıkları (Belirleyici satır bölümünün bittiği yer).
-var tcOtherHeadRes = []*regexp.Regexp{tnKararRe, tcLogsRe, tnCodeRe, tnNextRe}
+var tcOtherHeadRes = []*regexp.Regexp{tnKararRe, tcLogsRe, tnCodeRe, tnFixRe, tnNextRe}
 
 // TidyTraceChainLogIDs — SAF (v0.10.2523, operatör-bildirimli: "L2 ve L8
 // satırları …" okurun çözemediği kimlik metne sızdı). KARAR / LOGLAR /
@@ -170,8 +182,15 @@ var tcOtherHeadRes = []*regexp.Regexp{tnKararRe, tcLogsRe, tnCodeRe, tnNextRe}
 // çözer). FE traceChain.ts replaceTraceLogIds ikizi.
 func TidyTraceChainLogIDs(answer string, rows map[string]string) string {
 	lines := strings.Split(answer, "\n")
-	inRefs := false
+	inRefs, inFence := false, false
 	for i, ln := range lines {
+		if isFenceLine(ln) {
+			inFence = !inFence
+			continue
+		}
+		if inFence { // kodun içindeki "L2" satır kimliği değildir
+			continue
+		}
 		if tcRefsRe.MatchString(ln) {
 			inRefs = true
 			continue
@@ -247,6 +266,9 @@ func (c TraceChain) PlainText() string {
 	}
 	if c.Code != "" {
 		b.WriteString("Kod bulgusu: " + c.Code + "\n")
+	}
+	if c.Fix != "" {
+		b.WriteString("Önerilen düzeltme: " + c.Fix + "\n")
 	}
 	if len(c.Next) > 0 {
 		b.WriteString("Sonraki adım:\n- " + strings.Join(c.Next, "\n- ") + "\n")

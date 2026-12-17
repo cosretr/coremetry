@@ -36,6 +36,7 @@
 //   • `?ai=<özne>` (✨ Explain düğmeleri, nudge, derin linkler) → v0.10.1672
 //     (B7) v1 ile aynı TEK SEFERLİK niyet: Sheet açılır, açıklama SOHBET TURU
 //     olarak gider (context.explainAsk), `?ai=` (+ `?aicode=`) hemen düşer.
+import { codeAskReply } from '@/components/ai/codeQuestion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import '@/styles/cosreChat.css';
 import { useCatalogs } from '@/lib/i18n';
@@ -331,7 +332,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
     noteSuggestionsIgnored(messages, ignoredSent.current); // v0.10.2364 (I4) — çipler görünürken kullanıcı yazdı
     const picked = composer.chosen;
     composer.setInput(''); composer.setChosen([]); pinBottom();
-    send(text, { chosen: picked });
+    send(text, { chosen: picked, ...codeAskReply(live.current.turns[live.current.turns.length - 1]?.followups, text) });
   };
   // Takip / başlangıç çipi: composer seçimleri taşınmaz, çipin kapsamı gider (v1 askChip).
   const askChip = (text: string, so?: ChatSendOpts) => {

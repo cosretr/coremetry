@@ -121,6 +121,8 @@ type chatFollowup struct {
 	// (servis adı ya da trace kimliği). Önyüz, çipin türüyle (Kind) kataloğundan
 	// çizdiği etiket ve sorudaki "{subject}" yer tutucusunu bununla doldurur.
 	Subject string `json:"subject,omitempty"`
+	// CodeHint — kind "code" sorusunun verisi (explain_code_offer.go).
+	CodeHint *codeOfferHint `json:"codeHint,omitempty"`
 }
 
 // followupPick — v0.10.1515: seçici çipinin yükü. Template "{service}" yer

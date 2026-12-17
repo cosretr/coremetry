@@ -1341,6 +1341,8 @@ export const TR: Record<string, string> = {
   'ai.tn.verdict': 'Karar',
   'ai.tn.next': 'Sonraki adım',
   'ai.tn.code': 'Kod bulgusu', // v0.10.2482 — "Kodu da incele" anlatım turu
+  'ai.tn.fix': 'Önerilen düzeltme',
+  'ai.tn.fixNote': 'Önerilen kod AI üretimi; derlenmedi, denenmedi.',
   'ai.tn.codeFiles': 'Kod kaynağı · {n} dosya',
   'ai.tn.loading': 'Kanıt yükleniyor…',
   'ai.tn.fallbackNote': 'Otomatik özet — AI yazmadı',
@@ -1436,6 +1438,12 @@ export const TR: Record<string, string> = {
   'cosre.next.top_errors.ask': 'en çok hata veren servisler hangileri?',
   'cosre.next.trace_logs': 'Bu trace\'in logları',
   'cosre.next.trace_logs.ask': '{subject} trace\'inin loglarını göster',
+  // Açıklama cevabının altındaki kod sorusu (CodeAskCard)
+  'cosre.codeAsk.file': 'Hata {at} satırında çıkıyor. Kodu açıp düzeltme önereyim mi?',
+  'cosre.codeAsk.operation': 'Bu istek {operation} operasyonunu çalıştırıyor. Kodunu açıp bakayım mı?',
+  'cosre.codeAsk.any': 'Bu isteğin kodunu bulup bakayım mı?',
+  'cosre.codeAsk.yes': 'Evet, kodu göster',
+  'cosre.codeAsk.tip': 'İlgili satırları ve önerilen düzeltmeyi gösterir; konuşma yerel modelde kalır',
   // v0.10.2540 — kod inceleme teklifi (api chat_code_offer.go; QuestionCard code_offer)
   'cosre.codeOffer.title': 'Kodu da inceleyeyim mi?',
   'cosre.codeOffer.detail': '{service} deposunu okurum; bu konuşma yerel modelde kalır',

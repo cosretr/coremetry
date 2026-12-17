@@ -27,6 +27,8 @@ import { api } from '@/lib/api';
 import type { ChatFollowup } from '@/lib/types';
 import type { ChatSendOpts } from './useChatThread';
 import { followupSendOpts } from './followupSend';
+import { CodeAskCard } from '@/components/coremetry/CodeAskCard';
+import { codeAskOf } from './codeQuestion';
 import { nextStepText } from './nextStepChip';
 import { COSRE_LANG } from './capabilityHints';
 import { fillPickTemplate, isServicePick, pickSendOpts } from './followupPick';
@@ -96,8 +98,11 @@ function PickPanel({ f, disabled, onPick }: { f: ChatFollowup; disabled?: boolea
   );
 }
 
-export function FollowupChips({ followups, suggestions, fallback, exchangeId, disabled, onAsk }: FollowupChipsProps) {
+export function FollowupChips({ followups: all, suggestions, fallback, exchangeId, disabled, onAsk }: FollowupChipsProps) {
   const [openPick, setOpenPick] = useState<string | null>(null); // v0.10.1515 — açık seçici çipinin türü
+  // Kod sorusu çip değil kart (operatör, 2026-12-17); kalan takipler aynı kuralla.
+  const ask = codeAskOf(all);
+  const followups = ask ? all?.filter(f => f !== ask) : all;
   // v0.10.2548 — sonraki adım çipleri sohbetin sabit dilinde (COSRE_LANG): çip CoSRE'ye gönderilen bir
   // sorudur; operatör kararı 2026-12-04 "CoSRE Türkçe sorsun" (v0.10.2501'in arayüz dili seçimi geri alındı).
   const lang = COSRE_LANG;
@@ -137,17 +142,18 @@ export function FollowupChips({ followups, suggestions, fallback, exchangeId, di
       </Chip>
     );
   };
-  // v0.10.1406 — "Kodu da incele" (kind 'code') EK çiptir: açıklama turunun özne
-  // çiplerinin ("Bu neden oluyor?" …) yerine geçmez, önlerine eklenir. Yalnız
-  // kod çipi varsa aşağıdaki öneri/statik listesi de çizilir.
+  // Kod sorusu EK karttır: açıklama turunun özne çiplerinin ("Bu neden oluyor?" …)
+  // yerine geçmez, üstlerinde durur.
+  const askCard = ask && <CodeAskCard f={ask} disabled={disabled} onYes={() => { signal(ask.kind); onAsk(ask.text, followupSendOpts(ask)); }} />;
   // v0.10.2550 — öneri kabul çipi (kind 'offer', sunucu chat_offer_chip.go) de EK çiptir: modelin
   // önerisini "evet" diye kabul eder; öneri / statik listenin ÖNÜNE çizilir, toplam 3 soru çipi.
-  const extra = followups?.filter(f => f.kind === 'code' || f.kind === 'offer') ?? [];
+  const extra = followups?.filter(f => f.kind === 'offer') ?? [];
   const offers = extra.filter(f => f.kind === 'offer').length;
   if (followups?.length && extra.length < followups.length) {
     const picked = followups.find(f => f.pick && f.kind === openPick && isServicePick(f));
     return (
       <>
+        {askCard}
         {followups.map(chip)}
         {picked && (
           <PickPanel key={picked.kind} f={picked} disabled={disabled} onPick={svc => {
@@ -162,6 +168,7 @@ export function FollowupChips({ followups, suggestions, fallback, exchangeId, di
   const server = !!suggestions?.length;
   return (
     <>
+      {askCard}
       {extra.map(chip)}
       {(server ? suggestions ?? [] : fallback).slice(0, offers > 0 ? Math.max(0, FOLLOWUP_MAX - offers) : undefined).map(q => (
         <Chip key={q} pill disabled={disabled} onClick={() => { if (server) signal('guided'); onAsk(q); }}>↳ {q}</Chip>

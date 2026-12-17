@@ -462,25 +462,31 @@ func TraceFollowUpAddendumNarrativeFor(simple bool) string {
 
 // traceNarrativeCodeAddendum — v0.10.2482 (operatör onaylı): "Kodu da incele"
 // dalının anlatım hâli. Kod pencereleri bölümlü kod dalıyla AYNI blokla gelir
-// (devops PromptBlock / MissingBlock); kod tarayıcıya gitmez (v0.9.1254), UI
+// (devops PromptBlock / MissingBlock); yalnız cevabın andığı satırlar gösterilir (2026-12-17), UI
 // yalnız dosya/satır künyesini gösterir; model kodu yeniden yazmaz. Çıktı TÜR + KARAR + Kod bulgusu + Sonraki adım.
 const traceNarrativeCodeAddendum = `
 
 KOD BAĞLAMI: bu istekte depodaki kaynak kod pencereleri de var (gerçek satır
 numaralarıyla). Dosya ve satır aralıklarını ekran ayrıca gösteriyor.
-Bu istekte ÇIKTI dört parça: <TÜR>, KARAR (iki paragraf), Kod bulgusu
-(KARAR'ın 2. paragrafından sonra), Sonraki adım.
+Bu istekte ÇIKTI beş parça: <TÜR>, KARAR (iki paragraf), Kod bulgusu
+(KARAR'ın 2. paragrafından sonra), Önerilen düzeltme, Sonraki adım.
 Kod bulgusu: <1-2 cümle. <dosya>:<satır> — o satırdaki ifade başarısız
 değerle ne yapıyor; değer nereden geliyor, nereye gidiyor.>
-- Kod bloğu koyma, kodu yeniden yazma; yalnız dosya:satır ve ifade ya da
-  değişken adı.
+Önerilen düzeltme: <1 cümle: ne değişiyor, hatayı neden önlüyor.>
+` + fenceLit + `
+<değişen satırların yeni hâli>
+` + fenceLit + `
+- Kod bulgusu'na Kod bloğu koyma: o satırların kodunu ekran kaynaktan
+  kendisi gösteriyor. dosya:satır yazman ZORUNLU; kod ona göre açılır.
+` + codeFixRules + `
 - Satır numarası yalnız pencerede verilenlerden; pencerede görmediğin
   davranışı uydurma ("bu pencerede görünmüyor" doğru cevaptır).
 - Stacktrace yoksa (OPERASYON KODU) belirli bir satırı "hata burada" diye
   suçlama; hangi çağrının hangi span'e karşılık geldiğini söyle.
 - "KOD BAĞLAMI İSTENDİ — ÇÖZÜLEMEDİ" bloğu varsa: "Kod bulgusu: kaynak
-  çözülemedi: <dosya>".
-- Sonraki adım doğrulanabilir olsun: hangi dosyada neye bakılacak.`
+  çözülemedi: <dosya>"; Önerilen düzeltme'yi yazma.
+- Sonraki adım doğrulanabilir olsun: hangi dosyada neye bakılacak;
+  düzeltmeyi orada yineleme.`
 
 const systemTraceNarrativeCode = systemTraceNarrativeBody + traceNarrativeCodeAddendum + AnswerInTurkish
 const systemTraceNarrativeCandidate = systemTraceNarrativeBody + traceNarrativeCodeAddendum + systemOperationCandidateAddendum + AnswerInTurkish
@@ -619,10 +625,10 @@ func SystemPromptTraceChain() string { return systemTraceChain }
 // traceNarrativeCodeOrder / traceChainCodeOrder — v0.10.2511: kod dalının
 // ÇIKTI sırası cümlesi. Zincir kod dalı anlatım kod ekini bu cümle değişmiş
 // olarak kullanır (kod kuralları tek metinde kalır).
-const traceNarrativeCodeOrder = `Bu istekte ÇIKTI dört parça: <TÜR>, KARAR (iki paragraf), Kod bulgusu
-(KARAR'ın 2. paragrafından sonra), Sonraki adım.`
+const traceNarrativeCodeOrder = `Bu istekte ÇIKTI beş parça: <TÜR>, KARAR (iki paragraf), Kod bulgusu
+(KARAR'ın 2. paragrafından sonra), Önerilen düzeltme, Sonraki adım.`
 const traceChainCodeOrder = `Bu istekte ÇIKTI: <TÜR>, KARAR, LOGLAR, Belirleyici satır, Kod bulgusu
-(Belirleyici satır'dan sonra), Sonraki adım.`
+(Belirleyici satır'dan sonra), Önerilen düzeltme, Sonraki adım.`
 
 var (
 	systemTraceChainCode      = systemTraceChainBody + strings.Replace(traceNarrativeCodeAddendum, traceNarrativeCodeOrder, traceChainCodeOrder, 1) + AnswerInTurkish
@@ -1678,6 +1684,16 @@ func SystemPromptRCAVerdict() string { return systemRCAVerdict }
 // kılmazsak, gördüğü tek metottan tüm sınıfın davranışını uydurur.
 // Depo-çalışan sürüm farkı da gerçek: kod release branşından gelir,
 // hata prod'da çalışan sürümden.
+// codeFixRules — "Önerilen düzeltme" bloğunun kuralları (operatör, 2026-12-17);
+// bölümlü, anlatım ve zincir kod dalları ile sohbetin kod turu aynı metni alır.
+const codeFixRules = `- Önerilen düzeltme'nin kod bloğunda yalnız değişen satırların YENİ hâli var:
+  en çok 15 satır; satır numarası, satır işareti ve açıklama yok.
+- Düzeltmede yalnız pencerede GÖRDÜĞÜN sınıf, metot, alan ve değişken adlarını
+  kullan. Görmediğin bir şey gerekiyorsa adını uydurma; cümlede neyin eksik
+  olduğunu söyle.
+- Sorun kodda değilse (girdi hatası, bağımlılığın arızası) kod bloğu koyma:
+  "Önerilen düzeltme: kod değişikliği gerekmiyor; <neden>".`
+
 // fenceLit — üç ters-tırnak. AYRI bir literal, çünkü Go HAM dizesi
 // ters-tırnak İÇEREMEZ; prompt'a çit karakterlerini yazmanın tek yolu
 // birleştirme. (İlk yazımda ham dizenin içine koydum ve dize orada
@@ -1726,6 +1742,10 @@ depodaki kaynak kodu, gerçek satır numaralarıyla.
   desteklediğini/çürüttüğünü yaz.
 - Kod ile stacktrace çelişiyorsa (depodaki branş, çalışan sürümden
   farklı olabilir) bunu tek cümleyle söyle.
+- ÖNERİLEN DÜZELTME ZORUNLU. Son bölümden hemen önce ayrı satırda
+  "**Önerilen düzeltme:** <1 cümle: ne değişiyor, neden>" yaz, altına yeni kodu
+  ` + fenceLit + ` bloğu olarak koy.
+` + codeFixRules + `
 - Sonraki adım DOĞRULANABİLİR olsun: hangi dosyada ne kontrol edilecek,
   hangi span/attribute'a bakılacak. "Loglara bakın", "input doğrulaması
   ekleyin" gibi genel tavsiye YAZMA.`
@@ -1776,6 +1796,10 @@ numaralarıyla.
   yürütme; bir dosya sana verilmediyse "kaynak çözülemedi: <yol>" de.
 - Kod ile trace çelişiyorsa (depodaki sürüm çalışan sürümden farklı olabilir)
   bunu tek cümleyle söyle.
+- ÖNERİLEN DÜZELTME ZORUNLU. Son bölümden hemen önce ayrı satırda
+  "**Önerilen düzeltme:** <1 cümle: ne değişiyor, neden>" yaz, altına yeni kodu
+  ` + fenceLit + ` bloğu olarak koy.
+` + codeFixRules + `
 - Sonraki adım DOĞRULANABİLİR olsun: hangi dosyada ne kontrol edilecek, hangi
   span/attribute'a bakılacak. Genel tavsiye YAZMA.`
 
@@ -2975,9 +2999,12 @@ const codeReviewAddendum = `KOD HATASI: kullanıcı hata ya da inceleme isterse 
 satırlarda olası hataları ara: yutulan exception, eksik zaman aşımı / retry,
 eksik null kontrolü, yanlış HTTP durum kodu eşlemesi, kapatılmayan kaynak,
 döngü içinde uzak çağrı / sorgu, yanlış log seviyesi. Her bulguyu ayrı madde
-yaz: "Olası hata — dosya:satır: alıntı; ne yanlış; neden (varsa telemetrideki
-belirtiyle bağı); öneri". Okumadığın kod hakkında hüküm verme; bulgu yoksa
-"Okuduğum bölümde hata görmedim." yaz.`
+yaz: "Olası hata — dosya:satır: ne yanlış; neden (varsa telemetrideki
+belirtiyle bağı)". Altına o satırları kod bloğu olarak koy (ilk satır
+// <yol>:<başlangıç>-<bitiş>), sonra "Önerilen düzeltme: <1 cümle>" ve yeni kodun
+bloğu. Okumadığın kod hakkında hüküm verme; bulgu yoksa
+"Okuduğum bölümde hata görmedim." yaz.
+` + codeFixRules
 
 // CodeReviewAddendum — kod turu açıkken hata bulma eki.
 func CodeReviewAddendum() string { return codeReviewAddendum }

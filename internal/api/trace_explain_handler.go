@@ -89,7 +89,7 @@ func (s *Server) copilotExplainTrace(w http.ResponseWriter, r *http.Request) {
 	// v0.10.1406 — kod dalının hazırlığı tek kurucuda (traceCodeExplainPrep):
 	// sohbetteki "Kodu da incele" turu AYNI değeri kullanır → anahtar bayt bayt
 	// aynı, tek önbellek satırı.
-	// v0.10.2482 — kod dalı da biçime uyar (anlatım: Kod bulgusu; kod içeriği tarayıcıya gitmez).
+	// v0.10.2482 — kod dalı da biçime uyar (anlatım: Kod bulgusu; cevabın andığı satırları sunucu ekler, explain_code_offer.go).
 	narrative := traceExplainNarrativeOn()
 	if narrative {
 		r = r.WithContext(traceNarrativeCodeCtx(r.Context()))

@@ -112,7 +112,7 @@ type SourceRequest struct {
 
 // SourceRead — okumanın ürünü. Content YALNIZ modele gider: tarayıcıya,
 // ai_calls'a ve span'lere yalnız referans alanları (Repo, ref, Path, satır
-// aralığı) çıkar — "kod tarayıcıya gitmez" sözleşmesi (copilot_code.go).
+// aralığı) çıkar; ayrık durum cevabın andığı satırlar (FindingQuote).
 type SourceRead struct {
 	Outcome SourceOutcome
 	Repo    string

@@ -150,15 +150,16 @@ describe('?aicode=1 derin linki', () => {
   });
 });
 
-describe('"Kodu da incele" çipi', () => {
-  it('çip kod niyetini gönderir; kodsuz turda kaynak satırı yok', async () => {
+describe('kod sorusu kartı', () => {
+  it('düğme kod niyetini gönderir; kodsuz turda kaynak satırı yok', async () => {
     const chat = stubChat((n, ask) => (n === 1 ? { meta: traceMeta(), followups: [CHIP] } : { meta: traceMeta(ask?.code ? CODE : undefined) }));
     await mount(`/trace?id=${TRACE}&ai=trace`);
     expect(document.body.querySelector('[data-code-source]')).toBeNull();
     // Kod çipi EK: açıklamanın özne çipleri (yedek liste) yerinde kalır.
     expect(button('Bu neden oluyor?')).toBeTruthy();
-    expect(button('Kodu da incele')?.textContent).toContain('✨');
-    await act(async () => { button('Kodu da incele')?.click(); });
+    expect(document.body.querySelector('[data-code-ask]')?.textContent).toContain('kodunu bulup bakayım mı?');
+    expect(button('Kodu da incele')).toBeFalsy(); // çip değil, soru kartı
+    await act(async () => { button('Evet, kodu göster')?.click(); });
     expect(chat).toHaveBeenCalledTimes(2);
     expect(askOf(chat.mock.calls[1])).toEqual(CHIP.explainAsk);
     expect(lastUser(chat.mock.calls[1])).toBe('Kodu da incele');

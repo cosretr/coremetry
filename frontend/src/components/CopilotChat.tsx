@@ -22,6 +22,7 @@ import { ChatBubble } from './ai/ChatBubble';
 import { TraceExplainNudge } from './ai/TraceExplainNudge';
 import { useChatThread, type ChatSendOpts, type ChatThreadOpts } from './ai/useChatThread';
 import { useExplainContext } from './ai/useExplainContext'; // v0.10.1672 — v1 + v2 ortak takip bağlamı
+import { codeAskReply } from './ai/codeQuestion';
 import { FollowupChips } from './ai/FollowupChips'; // v0.10.1291 — kural-türevli takip çipleri
 import { useStickToBottomState } from './ai/stickToBottom'; // v0.10.1137 — atBottom → "↓ En alta"
 import { CosreSidebar } from './ai/CosreSidebar'; // v0.10.1137 — /cosre sol kenar çubuğu
@@ -355,7 +356,7 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
   const submit = (text: string) => {
     const picked = chosen;
     setInput(''); setChosen([]); pinBottom();
-    void send(text, { chosen: picked });
+    void send(text, { chosen: picked, ...codeAskReply(turns[turns.length - 1]?.followups, text) });
   };
   // v0.10.1291 — takip çipi: composer seçimleri TAŞINMAZ; çipin kendi kapsamı
   // (followups.scope/command) gider, yoksa düz metin (eski çip davranışı).

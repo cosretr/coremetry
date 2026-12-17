@@ -33,7 +33,7 @@ export function CodeSourceFooter({ code }: { code: AICodeContext | null | undefi
           {/* v0.10.353 (operatör) — dosya+satır DevOps'ta açılır (url sunucudan, FileURL). */}
           <SafeHref href={f.url} title={`DevOps'ta aç: ${f.path}${f.line ? ` satır ${f.line}` : ''}`}
             fallback={<>{f.path}:{f.fromLine}-{f.toLine}</>}>{f.path}:{f.fromLine}-{f.toLine} ↗</SafeHref>
-          {/* v0.9.1254 — modelin ">>>" ile işaretlendiği satır; içerik tarayıcıya gitmez, numara yeter. */}
+          {/* v0.9.1254 — modelin ">>>" ile işaretlendiği satır; künyede numara yeter; satırların kendisi cevaptaki kod bloğunda. */}
           {!!f.line && <span style={{ color: 'var(--text3)' }}> · hata satırı {f.line}</span>}
         </div>
       ))}

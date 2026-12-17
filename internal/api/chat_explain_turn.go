@@ -254,9 +254,11 @@ func (s *Server) explainCodeConfigured() bool {
 	return s != nil && s.devops != nil && s.devops.Configured()
 }
 
-// withExplainCodeChip — answer çerçevesine kod çipini ekler (çip yoksa aynen).
-func (s *Server) withExplainCodeChip(ans map[string]any, ask chatExplainAsk) map[string]any {
+// withExplainCodeChip — answer çerçevesine kod sorusunu ekler (yoksa aynen);
+// önyüz kartla sorar (FE ai/CodeOfferCard), eski istemci çip çizer.
+func (s *Server) withExplainCodeChip(ans map[string]any, ask chatExplainAsk, hint *codeOfferHint) map[string]any {
 	if c, ok := explainCodeChip(ask, s.explainCodeConfigured()); ok {
+		c.CodeHint = hint
 		return withAnswerFollowups(ans, []chatFollowup{c})
 	}
 	return ans
@@ -434,6 +436,7 @@ func (s *Server) emitTraceExplainTurn(ctx context.Context, emit func(string, any
 	var ok bool
 	var code *codeContextPayload
 	if prep != nil {
+		s.noteExplainCodeRead(ctx, emit, prep.CC)
 		res, ok = s.streamTraceExplainCodeCore(ctx, emit, aisurface.ExplainTraceChat, *prep, in.User, ask.Fresh) // v0.10.1630 — dış bağımlılık satırı
 		code = codePayload(prep.CC, true)
 	} else {
@@ -452,6 +455,10 @@ func (s *Server) emitTraceExplainTurn(ctx context.Context, emit func(string, any
 	if narrative {
 		meta.Renderer = explainRendererTraceNarrative // v0.10.2480
 	}
+	exType := ""
+	if in.View != nil && in.View.Frame != nil {
+		exType = in.View.Frame.ExType
+	}
 	ans := map[string]any{
 		"text": text, "exchangeId": res.Xid,
 		"suggestions":     guidedSuggestions(route),
@@ -459,7 +466,8 @@ func (s *Server) emitTraceExplainTurn(ctx context.Context, emit func(string, any
 		"evidenceSpanIds": in.Evidence, // v0.10.453 sözleşmesi (eski istemci)
 		"explain":         meta,
 	}
-	emit("answer", s.withExplainCodeChip(withExplainCached(ans, res), ask))
+	emit("answer", s.withExplainCodeChip(withExplainCached(ans, res), ask,
+		s.codeOfferHintFor(in.Stack, exType, in.StackService, in.MainOperation)))
 	return true, true
 }
 
@@ -485,6 +493,7 @@ func (s *Server) chatExplainExceptionTurn(ctx context.Context, emit func(string,
 	var code *codeContextPayload
 	if ask.Code && in.Oracle == nil {
 		p := s.exceptionCodeExplainPrep(ctx, g, in)
+		s.noteExplainCodeRead(ctx, emit, p.CC)
 		res, ok = s.streamExplainCodeCore(ctx, emit, aisurface.ExplainExceptionChat, p, in.User, ask.Fresh)
 		code = codePayload(p.CC, true)
 	} else {
@@ -506,7 +515,8 @@ func (s *Server) chatExplainExceptionTurn(ctx context.Context, emit func(string,
 		"evidenceSpanIds": in.EvSpans,
 		"explain":         meta,
 	}
-	emit("answer", s.withExplainCodeChip(withExplainCached(ans, res), ask))
+	emit("answer", s.withExplainCodeChip(withExplainCached(ans, res), ask,
+		s.codeOfferHintFor(in.Stack, g.Type, in.CodeService(g.Service), "")))
 	return true, true
 }
 

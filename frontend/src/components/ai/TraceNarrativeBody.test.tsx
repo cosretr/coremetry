@@ -126,14 +126,14 @@ describe('TraceNarrativeBody', () => {
       <MemoryRouter><TraceNarrativeBody text={TEXT.replace('\nSonraki adım', '\nKod bulgusu: Start.java:42 — numara boş geçiyor.\nSonraki adım')}
         busy={false} view={VIEW} traceId={T} code={code} /></MemoryRouter>,
     );
-    const order = ['data-tn-verdict', 'data-tn-code=', 'data-tn-next', 'data-tn-evidence', 'data-tn-codesource'].map(a => h.indexOf(a));
+    const order = ['data-tn-verdict', 'data-code-finding', 'data-tn-next', 'data-tn-evidence', 'data-tn-codesource'].map(a => h.indexOf(a));
     expect(order.every(i => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(h).toContain('src/Start.java:37-47');
     expect(h).toContain('hata satırı 42');
     expect(h).not.toContain('<pre');
     expect(h).toContain('Code finding');
-    expect(html(TEXT, VIEW)).not.toContain('data-tn-code');
+    expect(html(TEXT, VIEW)).not.toContain('data-code-finding');
   });
 
   it('saat izleyicinin diliminde (Window çipiyle aynı)', () => {

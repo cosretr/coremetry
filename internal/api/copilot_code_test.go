@@ -870,7 +870,7 @@ func TestExplainEvidenceExpandsQuotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(src)
-	if !strings.Contains(s, "return devops.ExpandQuotes(out, cc), nil") || !strings.Contains(s, "out = devops.ExpandQuotes(out, half)") {
+	if !strings.Contains(s, "return finishCodeAnswer(out, cc), nil") || !strings.Contains(s, "out = finishCodeAnswer(out, half)") {
 		t.Fatal("copilotExplainEvidence kod alıntılarını pencereden genişletmeli (her iki kodlu yol)")
 	}
 }

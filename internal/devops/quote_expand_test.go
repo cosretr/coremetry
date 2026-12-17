@@ -46,3 +46,29 @@ func TestExpandQuotes(t *testing.T) {
 		t.Fatal("parantezli başlık da çözülmeli")
 	}
 }
+
+func TestFindingQuote(t *testing.T) {
+	body := "38| a\n39| b\n40| c\n41| d\n>>> 42| map(x);\n43| e\n44| f\n45| g\n46| h\n47| i"
+	cc := CodeContext{Windows: []CodeWindow{{Path: "orders:src/OrderMapper.java", Line: 42, FromLine: 38, ToLine: 47, Content: body}}}
+	want := "```java\n// src/OrderMapper.java:38-46\n38| a\n39| b\n40| c\n41| d\n>>> 42| map(x);\n43| e\n44| f\n45| g\n46| h\n```"
+	for _, f := range []string{"OrderMapper.java:42 boş geçiyor", "src/OrderMapper.java:42", "OrderMapper.java:999 uydurma satır", "dosya anılmadı"} {
+		if got := cc.FindingQuote(f); got != want {
+			t.Errorf("%q:\n%s", f, got)
+		}
+	}
+	if got := cc.FindingQuote("OrderMapper.java:44-45 arası"); !strings.Contains(got, ">>> 44| f\n>>> 45| g\n46| h") {
+		t.Errorf("aralık:\n%s", got)
+	}
+	op := CodeContext{Windows: []CodeWindow{{Path: "A.cs", Operation: true, Content: "1| a\n2| b"}}}
+	if got := op.FindingQuote("A.cs:2"); got != "```csharp\n// A.cs:1-2\n1| a\n2| b\n```" {
+		t.Errorf("operasyon kodunda satır işaretlenmez:\n%s", got)
+	}
+	if op.FindingQuote("satır yok") != "" {
+		t.Error("operasyon kodunda anılmayan satır gösterilmez")
+	}
+	// Önerilen düzeltme bloğu kaynakla değiştirilmez.
+	fix := "**Önerilen düzeltme:** x\n```java\n// OrderMapper.java:42\nmap(y);\n```"
+	if got := ExpandQuotes(fix, cc); got != fix {
+		t.Errorf("öneri kaynakla ezildi:\n%s", got)
+	}
+}

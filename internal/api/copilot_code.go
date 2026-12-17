@@ -191,11 +191,10 @@ func pinReadDecision(repo string, found bool, err error) (pin, abort string) {
 	return strings.TrimSpace(repo), ""
 }
 
-// codeContextPayload — yanıtın `code` alanı. Kod GÖVDESİ tarayıcıya
-// gitmez; yalnız hangi depodan hangi dosyanın hangi aralığının
-// okunduğu. Operatör kaynağı görmek isterse zaten DevOps'ta açar; kodu
-// bir de API yanıtında taşımak, onu tarayıcı cache'ine ve HAR
-// dökümlerine kopyalamak olurdu.
+// codeContextPayload — yanıtın `code` alanı: hangi depodan hangi dosyanın
+// hangi aralığı okundu. Pencerelerin tamamı tarayıcıya gitmez; cevabın andığı
+// satırlar (±4) 2026-12-17 operatör kararıyla cevap METNİNDE gösterilir
+// (finishCodeAnswer).
 type codeContextPayload struct {
 	Repo   string           `json:"repo,omitempty"`
 	Branch string           `json:"branch,omitempty"`
@@ -384,7 +383,7 @@ func explainEvidenceRun(call explainMaskedCall, systemNoCode, systemWithCode, us
 	out, err := explainWithCodeBlock(call, systemWithCode, user, block+se.Block, cc.LogSummary()+se.Summary)
 	if err == nil {
 		// v0.10.544 — kod alıntıları ±1 satır bağlam + vurgu (pencereden).
-		return devops.ExpandQuotes(out, cc), nil
+		return finishCodeAnswer(out, cc), nil
 	}
 	if !isContextOverflowErr(err) {
 		return out, err
@@ -404,7 +403,7 @@ func explainEvidenceRun(call explainMaskedCall, systemNoCode, systemWithCode, us
 	}
 	out, err = explainWithCodeBlock(call, systemWithCode, user, hb+se.Block, half.LogSummary()+se.Summary)
 	if err == nil {
-		out = devops.ExpandQuotes(out, half) // v0.10.544
+		out = finishCodeAnswer(out, half)
 	}
 	return out, err
 }

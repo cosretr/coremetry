@@ -170,8 +170,11 @@ export function hoistCodeQuotes(text: string): { quotes: CodeQuote[]; rest: stri
   const quotes: CodeQuote[] = [];
   const out: string[] = [];
   let i = 0;
+  let fix = false; // "Önerilen düzeltme" altındaki blok kaynak alıntısı değildir, yerinde kalır
   while (i < src.length) {
     const line = src[i];
+    if (/^[\s*_#>-]*önerilen[ \t]+düzeltme/i.test(line)) fix = true;
+    else if (/^\s*(?:#{1,6}\s|\*\*)/.test(line)) fix = false;
     if (line.trimStart().startsWith('```')) {
       const lang = line.trimStart().slice(3).trim();
       const body: string[] = [];
@@ -179,7 +182,7 @@ export function hoistCodeQuotes(text: string): { quotes: CodeQuote[]; rest: stri
       while (j < src.length && !src[j].trimStart().startsWith('```')) { body.push(src[j]); j++; }
       const closed = j < src.length;
       const dedented = dedent(body);
-      const isQuote = closed && (hasGutter(dedented) || !!parseFileHeader(dedented[0]));
+      const isQuote = closed && !fix && (hasGutter(dedented) || !!parseFileHeader(dedented[0]));
       if (isQuote) {
         quotes.push({ lang, lines: dedented });
         // çitin yerinde işaret: madde/prose göndermeleri boşa düşmesin (#6)
@@ -199,3 +202,8 @@ export function hoistCodeQuotes(text: string): { quotes: CodeQuote[]; rest: stri
 }
 
 export { stripMarker };
+
+/** Cevapta "Önerilen düzeltme" altında kod bloğu var mı (altına "denenmedi" notu yazılır). */
+export function hasFixBlock(text: string): boolean {
+  return /(?:^|\n)[\s*_#>-]*önerilen[ \t]+düzeltme[^\n]*\n(?:(?![ \t]*(?:#{1,6}[ \t]|\*\*))[^\n]*\n)*?[ \t]*```/i.test(text);
+}

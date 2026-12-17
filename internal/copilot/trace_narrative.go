@@ -24,6 +24,10 @@ type TraceNarrative struct {
 	Karar string // v0.10.2483: 1–2 paragraf, aralarında "\n\n"
 	Code  string // "Kod bulgusu" (yalnız kod dalı)
 	Next  string
+	// CodeBlock / Fix / FixBlock — TraceChain ile aynı anlam (code_answer.go).
+	CodeBlock string
+	Fix       string
+	FixBlock  string
 }
 
 var (
@@ -88,18 +92,23 @@ func ParseTraceNarrative(text string) TraceNarrative {
 			i++
 		}
 	}
-	rest := strings.Join(lines[i:], "\n")
+	rest, fences := liftFences(strings.Join(lines[i:], "\n"))
 	head := rest
 	if m := tnNextRe.FindStringIndex(rest); m != nil {
 		head, out.Next = rest[:m[0]], tnFlat(rest[m[1]:])
 	}
+	if m := tnFixRe.FindStringIndex(head); m != nil {
+		out.Fix, out.FixBlock = splitFences(head[m[1]:], fences)
+		head = head[:m[0]]
+	}
 	if m := tnCodeRe.FindStringIndex(head); m != nil {
-		head, out.Code = head[:m[0]], tnFlat(head[m[1]:])
+		out.Code, out.CodeBlock = splitFences(head[m[1]:], fences)
+		head = head[:m[0]]
 	}
 	if m := tnKararRe.FindStringIndex(head); m != nil {
 		head = head[m[1]:]
 	}
-	out.Karar = tnParas(head)
+	out.Karar, out.Next = unliftFlat(tnParas(head), fences), unliftFlat(out.Next, fences)
 	return out
 }
 
@@ -139,6 +148,9 @@ func (n TraceNarrative) PlainText() string {
 	}
 	if n.Code != "" {
 		b.WriteString("Kod bulgusu: " + n.Code + "\n")
+	}
+	if n.Fix != "" {
+		b.WriteString("Önerilen düzeltme: " + n.Fix + "\n")
 	}
 	if n.Next != "" {
 		b.WriteString("Sonraki adım: " + n.Next + "\n")

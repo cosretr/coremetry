@@ -9216,6 +9216,8 @@ export interface ChatFollowup {
   pick?: { kind: 'service' | string; template: string; services?: string[] };
   /** v0.10.2503 — sonraki adım çipinin (tür `next_*`) öznesi: servis adı ya da trace kimliği; katalog sorusundaki "{subject}"i doldurur (components/ai/nextStepChip.ts). */
   subject?: string;
+  /** kind 'code' sorusunun verisi (Go codeOfferHint): hata satırı ya da ana operasyon. */
+  codeHint?: { file?: string; line?: number; method?: string; exType?: string; service?: string; operation?: string };
 }
 
 // One streamed event from the chat SSE. `step` = a tool the model

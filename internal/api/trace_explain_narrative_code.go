@@ -2,12 +2,12 @@ package api
 
 // trace_explain_narrative_code.go — v0.10.2482 (operatör onaylı): "Kodu da
 // incele" dalının ANLATIM hâli. Model TÜR + KARAR + kısa "Kod bulgusu"
-// (dosya:satır, kodun başarısız değerle ne yaptığı) + Sonraki adım yazar;
-// kodu yeniden yazmaz. v0.9.1254 kuralı AYNEN: kod İÇERİĞİ tarayıcıya gitmez —
-// `trace_evidence` bloğu kod alanı taşımaz; UI yalnız mevcut kod künyesini
-// (dosya, satır aralığı, işaretli satır numarası, depo, DevOps linki —
-// codePayload / CodeSourceFooter) katlanır parçada gösterir. Bölümlü biçim
-// (traceCodePromptAndKey) bayt bayt aynı.
+// (dosya:satır, kodun başarısız değerle ne yaptığı) + "Önerilen düzeltme"
+// (cümle + yeni kod) + Sonraki adım yazar. Bulgunun andığı satırları sunucu
+// okuduğu pencereden kod bloğu olarak ekler (operatör, 2026-12-17: "kod
+// bloğunu ve tavsiye edilen iyileştirmeyi de göstersin"; v0.9.1254'ün "kod
+// tarayıcıya gitmez" kuralı bu satırlar için kalktı). `trace_evidence` bloğu
+// ve MCP cevabı yine kod taşımaz.
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 )
 
 // traceNarrativeCodeMaxTokens — kod dalında Kod bulgusu için ek pay.
-const traceNarrativeCodeMaxTokens = 1700 // v0.10.2483: iki paragraflık KARAR + Kod bulgusu
+const traceNarrativeCodeMaxTokens = 2400 // iki paragraflık KARAR + Kod bulgusu + Önerilen düzeltme (≤15 satır kod)
 
 // traceNarrativeCodeCtx — kod dalının anlatım ctx'i (tavan daha geniş).
 func traceNarrativeCodeCtx(ctx context.Context) context.Context {
