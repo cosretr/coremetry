@@ -761,6 +761,13 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 12px; } /* v0.10.93
 }
 #topbar h1 { font-size: 15px; font-weight: 600; flex: 1; min-width: 0;
              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Dizüstü genişliğinde başlık 0 px'e iniyor, küme ve zaman seçicileri eziliyordu (1280, ölçüldü).
+   Yeri önce arama kutusu verir (yalnız gezinme); daha darda eski sıra. */
+@media (min-width: 1280px) {
+  #topbar h1 { min-width: 80px; }
+  #topbar .tb-search { flex-shrink: 1000; min-width: 96px; }
+  #topbar .trp-btn { white-space: nowrap; }
+}
 
 /* ——— Global aramanın görünür kapısı (v0.9.1019, G1) ———————————————
    Mockup: artifact 665d2658 (operatör onayı 2026-08-14).
