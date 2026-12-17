@@ -13,7 +13,7 @@
 //   · açıkken sorgu yok: değişiklik yalnız taslağa (çağıranın işi).
 // Öneriler YALNIZ çağıranın sunucu ucundan (200 ms gecikme + iptal); tohumlar
 // istemcide. ⌘Enter / Ctrl+Enter taslağı bitirir ve olayı çubuğa bırakır.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/shadcn/command';
 import { Checkbox } from '@/components/shadcn/checkbox';
 import { Button } from '@/components/shadcn/button';
@@ -94,18 +94,23 @@ function OpList({ groups, current, onPick }: { groups: FilterPartOp[][]; current
 function useSuggestions(field: string, q: string, suggest: FilterValuePickerProps['suggest']) {
   const [rows, setRows] = useState<ValueOption[]>([]);
   const [loading, setLoading] = useState(false);
+  // `suggest` kimliği üst bileşenin her çiziminde değişir: bağımlılık olursa her
+  // çizim isteği iptal edip yeniden atar (Logs'ta her biri ES araması). Yalnız
+  // alan ya da yazılan metin değişince sorulur.
+  const ask = useEffectEvent((text: string, signal: AbortSignal) => suggest?.(text, signal) ?? Promise.resolve([]));
+  const enabled = !!suggest;
   useEffect(() => {
-    if (!suggest || !field) { setRows([]); return; }
+    if (!enabled || !field) { setRows([]); return; }
     const ac = new AbortController();
     setLoading(true);
     const t = window.setTimeout(() => {
-      suggest(q.trim(), ac.signal)
+      ask(q.trim(), ac.signal)
         .then(r => { if (!ac.signal.aborted) setRows(r); })
         .catch(() => { if (!ac.signal.aborted) setRows([]); })
         .finally(() => { if (!ac.signal.aborted) setLoading(false); });
     }, SUGGEST_DEBOUNCE_MS);
     return () => { ac.abort(); window.clearTimeout(t); };
-  }, [field, q, suggest]);
+  }, [field, q, enabled]);
   return { rows, loading };
 }
 

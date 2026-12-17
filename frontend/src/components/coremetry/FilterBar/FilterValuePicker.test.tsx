@@ -51,6 +51,20 @@ describe('FilterValuePicker — FAZ 1 hataları', () => {
     expect(items().map(i => i.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('POST')]));
   });
 
+  it('değer seçmek (üst bileşen yeniden çizilir) öneriyi YENİDEN istemez; yazmak ister', async () => {
+    const { suggest, onChange } = mount({ op: 'in', values: ['GET'] });
+    await settle();
+    expect(suggest).toHaveBeenCalledTimes(1);
+    act(() => items().find(i => i.textContent?.includes('POST'))!.click());
+    expect(onChange).toHaveBeenLastCalledWith({ op: 'in', values: ['GET', 'POST'] });
+    await settle();
+    expect(suggest).toHaveBeenCalledTimes(1);
+    await type('PU');
+    await settle();
+    expect(suggest).toHaveBeenCalledTimes(2);
+    expect(suggest).toHaveBeenLastCalledWith('PU');
+  });
+
   it('Enter: ok kullanılmadıysa YAZILAN eklenir (ilk öneri değil)', async () => {
     const { onChange, onDone } = mount({ op: '=', values: [] });
     await settle();

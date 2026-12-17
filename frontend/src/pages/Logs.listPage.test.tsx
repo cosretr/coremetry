@@ -82,7 +82,14 @@ async function mount(url: string) {
       </QueryClientProvider>,
     );
   });
-  await settle(); await settle(); await settle();
+  // Sabit süre yük altında yetmiyordu: istek sayısı art arda 4 tur değişmeyene
+  // kadar beklenir (en çok 60 tur).
+  let last = -1;
+  for (let i = 0, still = 0; i < 60 && still < 4; i++) {
+    await settle();
+    still = m.calls.length === last && last > 0 ? still + 1 : 0;
+    last = m.calls.length;
+  }
 }
 
 const qs = () => new URLSearchParams(window.location.search);
