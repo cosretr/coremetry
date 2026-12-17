@@ -245,6 +245,12 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
   // sunucunun normalizeInboxSubject'iyle BİREBİR aynı sözleşme, yoksa
   // elle düzenlenmiş bir link burada bir şerit, orada başkasını açardı.
   const subjectLane: SubjectLane = parseSubjectLane(searchParams.get('subject'));
+  // Dar ekranda katlanan süzgeçlerden varsayılan DIŞI olanların sayısı ("Filtreler (2 etkin)").
+  const differs = (sel: ReadonlySet<string>, def: readonly string[]) => sel.size !== def.length || def.some(x => !sel.has(x));
+  const pivotsActive = [
+    statusFilter !== INBOX_STATUS_CODEC.decode(null), teamFilter, differs(prioSet, PRIO_DEFAULT),
+    subjectLane === 'service' && differs(kindSet, kindDefault), serviceFilter,
+  ].filter(Boolean).length;
   const setSubjectLane = (s: SubjectLane) =>
     setParam('subject', s === 'service' ? null : s);
 
@@ -798,6 +804,7 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
               width={220} />
           </>
         )}
+        filtersActive={pivotsActive}
         filters={(
           <>
             {/* Status pivot — single-select. v0.9.356: 'ignored' "All" diye

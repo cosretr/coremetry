@@ -789,6 +789,7 @@ export default function EndpointsPage() {
             aria-label="Filter endpoints by path"
             hint="/" width={280} />
         )}
+        filtersActive={(service ? 1 : 0) + (cluster ? 1 : 0)}
         filters={(
           <>
             <ServicePicker value={service} onChange={setService}

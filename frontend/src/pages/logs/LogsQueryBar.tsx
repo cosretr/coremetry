@@ -111,6 +111,7 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
           onSubmit={p.onApply}
           placeholder='Ara… (KQL: level:error and service.name:"orders-api")' />
       )}
+      filtersActive={(draft.service ? 1 : 0) + (draft.cluster ? 1 : 0)}
       filters={(
         <>
           <ServicePicker value={draft.service} onChange={v => p.onDraft({ ...draft, service: v })}

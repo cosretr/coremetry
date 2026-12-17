@@ -346,6 +346,7 @@ export default function DatabasesPage() {
             {systems.map(x => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
           </NativeSelect>
         )}
+        filtersActive={dbname ? 1 : 0}
         filters={(
           <NativeSelect size="sm" className={FIELD_SURFACE} value={dbname}
             onChange={e => setFilter('dbname', e.target.value)}

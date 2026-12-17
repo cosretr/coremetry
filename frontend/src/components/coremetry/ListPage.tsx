@@ -43,6 +43,9 @@ export interface ListPageProps {
   search: ReactNode;
   /** Sık kullanılan süzgeçler — aramanın sağında. */
   filters?: ReactNode;
+  /** `filters` içindeki ETKİN süzgeç sayısı. ≤640px'te o süzgeçler katlanır; düğme "Filtreler (2 etkin)"
+   *  yazar (moreFilters.activeCount eklenir). Verilmezse düğme bugünkü gibi alan sayısını yazar. */
+  filtersActive?: number;
   /** "Diğer filtreler": tetik süzgeçlerin sağında, içerik satırın altında. Etkin süzgeç varsa açık gelir. */
   moreFilters?: { activeCount: number; content: ReactNode; label?: string };
   /** Kayıtlı görünümler (SavedViewsBar compact) — sağ kümenin başı. */
@@ -72,7 +75,7 @@ const noop = () => {};
 const has = (n: ReactNode) => n != null && n !== false && n !== '';
 
 export function ListPage({
-  header, search, filters, moreFilters, saved, actions, primaryAction, belowControls, resultInfo, viewOptions,
+  header, search, filters, filtersActive, moreFilters, saved, actions, primaryAction, belowControls, resultInfo, viewOptions,
   shell = true, controls = true, children,
 }: ListPageProps) {
   // Dizi (Fragment değil): PageControls `Children.toArray` ile çocukları tek tek görür —
@@ -80,7 +83,8 @@ export function ListPage({
   const left = [
     <div key="search" data-lp-slot="search" data-pc-lead data-shortcut-search=""
       className="contents [&_input[role=combobox]]:h-8">{search}</div>,
-    has(filters) && <div key="filters" data-lp-slot="filters" className="contents">{filters}</div>,
+    has(filters) && <div key="filters" data-lp-slot="filters" className="contents"
+      data-pc-active={filtersActive === undefined ? undefined : filtersActive + (moreFilters?.activeCount ?? 0)}>{filters}</div>,
     moreFilters && (
       <MoreFilters key="more" inline activeCount={moreFilters.activeCount} label={moreFilters.label}>
         <div data-lp-slot="moreFilters" className="flex flex-wrap items-center gap-2">{moreFilters.content}</div>

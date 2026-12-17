@@ -223,7 +223,7 @@ describe('D6.4 — ≤640px\'te katlanıyor', () => {
     // Panelde select + number input = 2. Bilgilendirme span'i ve link
     // sayılsaydı 4 yazardı — operatör panelde iki alan bulup "diğer iki
     // filtre nerede" diye arardı.
-    expect(label()).toBe('Filtreler (2)');
+    expect(label()).toBe('Filters (2)');
   });
 
   it('sayılacak alan yoksa SAYI GÖSTERİLMİYOR', () => {
@@ -234,7 +234,23 @@ describe('D6.4 — ≤640px\'te katlanıyor', () => {
         <a href="https://example.invalid/x">link</a>
       </PageControls>,
     );
-    expect(label()).toBe('Filtreler');
+    expect(label()).toBe('Filters');
+  });
+
+  it('sayfa ETKİN süzgeç sayısını bildirirse düğme onu yazar; 0 ya da bildirim yoksa alan sayısı', () => {
+    const at = (n?: number) => render(
+      <PageControls>
+        <input placeholder="ara" />
+        <div data-pc-active={n}><select aria-label="küme"><option>a</option></select></div>
+      </PageControls>,
+    );
+    at(2);
+    expect(label()).toBe('Filters (2 active)');
+    expect(moreBtn()!.title).toBe('Active filters behind this button: 2');
+    at(0);
+    expect(label()).toBe('Filters (1)');
+    at();
+    expect(label()).toBe('Filters (1)');
   });
 
   it('katlanacak bir şey yoksa düğme HİÇ basılmıyor', () => {
@@ -341,7 +357,7 @@ describe('v0.10.1332 — data-pc-pin', () => {
         <span data-pc-pin><input placeholder="pinli" /></span>
       </PageControls>,
     );
-    expect(label()).toBe('Filtreler (1)');
+    expect(label()).toBe('Filters (1)');
   });
 
   it('işaret YOKSA dar ekran DOM\'u eski hâlle aynı (çocuk panelde)', () => {

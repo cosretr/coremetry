@@ -136,7 +136,7 @@ describe('v0.10.1319 K1 — dar ekran (≤640px)', () => {
       </PageControls>,
     );
     // Yalnız panel içindeki select sayılıyor.
-    expect(moreBtn()!.textContent).toContain('Filtreler (1)');
+    expect(moreBtn()!.textContent).toContain('Filters (1)');
   });
 
   it('actions yoksa dar ekranda da yuva/sınıf yok', () => {

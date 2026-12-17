@@ -2,6 +2,7 @@ import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState }
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import { useIsNarrow } from '@/lib/useNarrow';
 import { useEscLayer } from '@/lib/escLayer';
+import { t as tl, tf, useLang } from '@/lib/i18n';
 import { DisclosureButton } from '@/components/ui/DisclosureButton';
 
 // v0.9.639 — liste sayfalarının filtre barı için tek primitif.
@@ -161,6 +162,20 @@ export function hasPinMark(node: ReactNode): boolean {
   return v !== undefined && v !== false && v !== null;
 }
 
+// ≤640px'te katlanan süzgeçlerin ETKİN sayısı. Aşağıdaki "SAYAÇ" notu aktifliği
+// burada tahmin etmeyi yasaklar; bu yüzden sayıyı bilen sayfa söyler: katlanan
+// çocuk `data-pc-active={n}` taşır. Hiçbir çocuk taşımıyorsa null (bilinmiyor:
+// düğme alan sayısını yazar, davranış eski hâl).
+export function activeFilterCount(items: ReactNode[]): number | null {
+  let sum: number | null = null;
+  for (const n of items) {
+    if (!isValidElement(n)) continue;
+    const v = (n.props as Record<string, unknown> | null)?.['data-pc-active'];
+    if (typeof v === 'number') sum = (sum ?? 0) + v;
+  }
+  return sum;
+}
+
 export function leadChildIndex(items: ReactNode[]): number {
   // İşaretli çocuk KAZANIR. İşaret yoksa davranış bit-bit eski hâl —
   // geriye uyumlu, 14 tüketicinin 11'i tek satır bile değişmeden kalıyor.
@@ -174,6 +189,7 @@ export function PageControls({ children, sticky = false, className, style, actio
   const panelRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const narrow = useIsNarrow();
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   // Katlananlar arasındaki GERÇEK form kontrolü sayısı — DOM'dan.
   const [hiddenControls, setHiddenControls] = useState(0);
@@ -293,6 +309,9 @@ export function PageControls({ children, sticky = false, className, style, actio
   // v0.10.1332 — pinli çocuklar panelin DIŞINDA (sıra korunuyor).
   const pinned = items.filter((n, i) => i !== lead && hasPinMark(n));
   const restItems = items.filter((n, i) => i !== lead && !hasPinMark(n));
+  // Etkin süzgeç varsa düğme onu söyler (katlı panel etkin süzgeci saklamasın);
+  // yoksa arkadaki alan sayısı.
+  const active = activeFilterCount(restItems) ?? 0;
 
   return (
     <div {...rest} ref={ref} className={cls} style={style}>
@@ -303,11 +322,13 @@ export function PageControls({ children, sticky = false, className, style, actio
           className="pc-more"
           expanded={open}
           aria-controls={panelId}
-          title={hiddenControls > 0
-            ? `${hiddenControls} filtre alanı bu düğmenin arkasında`
-            : 'Kalan kontroller bu düğmenin arkasında'}
+          title={active > 0 ? tf('pc.activeTip', lang, { c: active })
+            : hiddenControls > 0 ? tf('pc.hiddenTip', lang, { c: hiddenControls })
+              : tl('pc.restTip', lang)}
           onClick={() => setOpen(o => !o)}>
-          Filtreler{hiddenControls > 0 ? ` (${hiddenControls})` : ''}
+          {tl('pc.filters', lang)}{active > 0
+            ? <span className="text-(--accent2)">{tf('moreFilters.active', lang, { c: active })}</span>
+            : hiddenControls > 0 ? ` (${hiddenControls})` : ''}
         </DisclosureButton>
       )}
       {pinned}
@@ -319,7 +340,7 @@ export function PageControls({ children, sticky = false, className, style, actio
           çocuklar mount kalsın ve sayaç kapalıyken de doğru olsun.
           Sıra korunuyor — filtreler barda hangi sırayla duruyorsa
           panelde de o sırayla dikey diziliyor. */}
-      <div ref={panelRef} id={panelId} role="group" aria-label="Filtreler"
+      <div ref={panelRef} id={panelId} role="group" aria-label={tl('pc.filters', lang)}
         className={open ? 'pc-panel is-open' : 'pc-panel'}>
         {restItems}
       </div>

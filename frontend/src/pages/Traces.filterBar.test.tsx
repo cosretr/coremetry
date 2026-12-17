@@ -197,6 +197,14 @@ describe('/traces filtre çubuğu — B: süzgeçler Ara ile (FAZ 3)', () => {
     expect(url().get('filters')).toBe(F);
   }, 30000);
 
+  it('katlanan süzgeçlerin etkin sayısı bildirilir (dar ekranda "Filtreler (N etkin)")', async () => {
+    const f = [{ k: 'http.method', op: '=', v: ['POST'] }, { k: 'db.system', op: 'EXISTS', v: [] }];
+    const active = () => document.querySelector('[data-lp-slot="filters"]')!.getAttribute('data-pc-active');
+    await mount(`/traces?service=svc-a&hasError=true&filters=${encodeURIComponent(JSON.stringify(f))}`);
+    // Servis ana yüzeyde kalır, sayılmaz.
+    expect(active()).toBe('3');
+  });
+
   it('hızlı süzgeç taslağa yazar; Ara uygular', async () => {
     await mount('/traces?range=1h');
     const base = m.list.length;

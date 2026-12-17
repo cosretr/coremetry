@@ -24,7 +24,7 @@ type FilterState = Pick<ReturnType<typeof useServicesPage>,
   | 'clusterOptions' | 'namespaceOptions' | 'compare' | 'setCompare' | 'sortBy' | 'dt'>;
 
 type ServicesSlots = Pick<ListPageProps,
-  'search' | 'filters' | 'moreFilters' | 'saved' | 'actions' | 'primaryAction' | 'viewOptions'>;
+  'search' | 'filters' | 'filtersActive' | 'moreFilters' | 'saved' | 'actions' | 'primaryAction' | 'viewOptions'>;
 
 // Hook sayfada hep bağlı: filtre satırı gizlenip geri gelirken (boş sonuçlu yeniden yükleme)
 // teknoloji menüsünün açıklığı korunur.
@@ -63,6 +63,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
         placeholder="Filter services…" width={220} optionMeta={p.pickerMeta} />
     ),
     // Ön süzgeçler (list-page-audit §5.1): sahip ekip, teknoloji, yalnız hatalı.
+    filtersActive: [uf.ownerTeam, !techAll, uf.err].filter(Boolean).length,
     filters: (
       <>
         {/* Takım seçimi sunucuda ad izin listesine çözülür: süzgeç tüm sayfalarda doğru. */}

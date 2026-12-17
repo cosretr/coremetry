@@ -224,6 +224,8 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
             onTyped={q => { onDraft(d => patchBasic(d, { service: q })); setOpen(null); }} />
         </FilterSlot>
       )}
+      filtersActive={[b.op || b.search, b.minMs || b.maxMs, b.hasError, b.rootOnly].filter(Boolean).length
+        + (p.grouped ? 0 : draft.chips.filter(c => !c.disabled).length)}
       filters={kd(<>
         <FilterSlot label={tl('tracesP.slot.op', lang)} value={b.op || b.search} pending={marks.operation}
           open={open === 'op'} onOpen={() => setOpen('op')} onClose={() => setOpen(null)}
