@@ -83,6 +83,7 @@ var traceIDInEvidenceRE = regexp.MustCompile(`(?m)^Trace (\S+) with \d+ spans`)
 
 // composeLatencyOwner — SAF: traceAnswerWithLatencyOwner'ın gövdesi + olay.
 func composeLatencyOwner(evidence, answer string) (string, latencyOwnerEvent) {
+	answer = fixTraceSlowLabel(evidence, answer)
 	line := tracechain.ExternalWaitLineFromBlock(evidence)
 	if line == "" && strings.TrimSpace(answer) != "" && strings.Contains(evidence, "KRİTİK YOL") {
 		// v0.10.2580 (prod eval 2026-12-05) — blok var ve en büyük pay dış
@@ -111,6 +112,31 @@ func composeLatencyOwner(evidence, answer string) (string, latencyOwnerEvent) {
 	ev.Action = prefixActionAdded
 	return line + "\n\n" + answer, ev
 }
+
+// fixTraceSlowLabel — SAF: sunucu isteği olağan sürede ölçtüyse (traceUsualPace;
+// yalnız hatasız trace'te hesaplanır) modelin ilk satıra yazdığı "Yavaşlık"
+// etiketi "Başarılı" olur; KARAR metnine dokunulmaz.
+func fixTraceSlowLabel(evidence, answer string) string {
+	if !traceUsualLineRe.MatchString(evidence) {
+		return answer
+	}
+	lines := strings.Split(answer, "\n")
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "" || externalWaitLineRE.MatchString(l) {
+			continue
+		}
+		if copilot.MatchTraceNarrativeLabel(l) == "Yavaşlık" {
+			lines[i] = "Başarılı"
+			return strings.Join(lines, "\n")
+		}
+		break // etiket yalnız baştadır
+	}
+	return answer
+}
+
+// traceUsualLineRe — sunucunun yazdığı YAYGINLIK satırındaki olgu (aynı sözler bir
+// log satırında geçerse sayılmaz).
+var traceUsualLineRe = regexp.MustCompile(`(?m)^YAYGINLIK \(sunucu hesapladı.*` + regexp.QuoteMeta(traceUsualPaceTR))
 
 // latencyLineTarget — SAF: "dış bağımlılık bekleme: <hedef> <sayı> <birim>"
 // → <hedef> (hedef boşluk taşıyabilir: "POST /charge").

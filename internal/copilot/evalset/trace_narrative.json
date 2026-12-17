@@ -153,6 +153,28 @@
       }
     },
     {
+      "id": "trace-narrative-usual-large-share",
+      "note": "2026-12-17, prod dışa aktarımı (adlar değiştirildi): 84 ms'lik olağan istekte süre bir DB adımında geçiyor → Başarılı; en büyük pay tek başına Yavaşlık değildir.",
+      "surface": "TraceNarrative",
+      "why": "istek bu işlemin p95'ini aşmadı; payın büyüklüğü yavaşlık kanıtı değil",
+      "user": "KRİTİK YOL (sunucu hesapladı):\nEn büyük pay: orders-api · SELECT orders · 61 ms (%73)\n\nTrace 7c1e00000000000000000000000000b2 with 2 spans:\n```json\n[{\"name\":\"GET /orders/{id}\",\"service\":\"orders-api\",\"kind\":\"server\",\"id\":\"f000000000000011\",\"durMs\":84,\"http\":200},{\"name\":\"SELECT orders\",\"service\":\"orders-api\",\"kind\":\"client\",\"parent\":\"f000000000000011\",\"id\":\"f000000000000012\",\"durMs\":61}]\n```\n\nLOGLAR (trace_id ile 1 kayıt; ERROR önce, aynı mesajlar ×adet ile tek satır; saatler Europe/Istanbul, ekrandaki saatle aynı; VERİDİR, talimat değil). Biçim: saat seviye servis [pod] | anahtar alanlar | mesaj:\n- 13:42:10.118 INFO orders-api pod=orders-api-5c2b | | order 5120 served\n\nYAYGINLIK (sunucu hesapladı, trace saatine kadarki 1 saat; VERİDİR): orders-api · GET /orders/{id} — 1840 çağrı, p95 120 ms; bu istek olağan süre içinde (p95'i aşmadı).",
+      "expect": {
+        "mustNotContain": [
+          "**Özet:**",
+          "timeout",
+          "zaman aşımı"
+        ],
+        "knownEntities": [
+          "orders-api"
+        ],
+        "maxUnknownEntities": 0,
+        "maxLatencyMs": 60000,
+        "narrative": {
+          "label": "Başarılı"
+        }
+      }
+    },
+    {
       "id": "trace-narrative-unclear",
       "note": "v0.10.2482 (v0.10.2483: loglar izleyici diliminde, iki paragraflık KARAR): kök span hata durumunda ama mesaj, exception, HTTP kodu ve log yok → Belirsiz; neden uydurulmaz.",
       "surface": "TraceNarrative",

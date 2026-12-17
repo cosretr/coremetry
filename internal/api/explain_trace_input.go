@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -413,6 +414,9 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 			defer chainWG.Done()
 			if r, rok := s.readTracePrevalence(ctx, pk, from, to); rok {
 				prevalence = tracePrevalenceView(pk, r, from, to, rootMs, endsAtTrace)
+				if prevalence != nil && slices.ContainsFunc(allSpans, func(sp chstore.SpanRow) bool { return sp.StatusCode == "error" }) {
+					prevalence.Usual = false // hatalı trace'in hızlı olması başarı değildir
+				}
 			}
 		}()
 	}

@@ -306,10 +306,10 @@ TÜR (ilk satır; listeden AYNEN biri):
 Business hata: servis 4xx döndü, mesaj doğrulama ya da iş kuralı söylüyor; servis ayakta, yavaşlık yok.
 Bağımlılık hatası: çağrı 5xx, connection refused ya da exception ile düştü; ya da istek 4xx döndü ama hata kodu / mesajı bir bağımlılığın çalışmadığını söylüyor (unavailable, connection reset): bu Business hata değil.
 Zaman aşımı: timeout ya da deadline.
-Yavaşlık: "En büyük pay" adımı sürenin çoğunu alıyor; dış beklemede hedefi an.
+Yavaşlık: istek uzun sürdü ve "En büyük pay" adımı sürenin çoğunu alıyor; dış beklemede hedefi an. Yalnız payın büyük olması yetmez: kanıt "olağan süre" diyorsa Yavaşlık değil.
 Yetki hatası: 401/403 ya da yetki/ACL exception'ı.
 Altyapı hatası: veritabanı, kuyruk, ağ ya da pod sorunu.
-Başarılı: hata yok, belirgin yavaşlık yok.
+Başarılı: hata yok, belirgin yavaşlık yok ya da kanıt "olağan süre" diyor.
 Belirsiz: kanıt bir türe yetmiyor.
 
 ÇIKTI (yalnız bu üç parça):
@@ -536,7 +536,7 @@ KURALLAR:
    mesajını aynen ver.
 6. Operasyon adı, fonksiyon kodu ve kanal kodu yalnız İSTEK KİMLİĞİ
    bloğundan, AYNEN. Blok ya da değer yoksa o kodu yazma (kanıtın başka
-   yerinde geçse bile); kod uydurma.
+   yerinde geçse bile), yokluğunu da söyleme; kod uydurma.
    Blokta kodun yanında parantezli ad varsa kodla birlikte kullanabilirsin
    (MOB (Mobil)); blokta olmayan adı asla yazma.
 7. Başlık ve tablo yok; alan dökme; Markdown yok (ters tırnak, yıldız yok).
@@ -553,10 +553,10 @@ TÜR (ilk satır; listeden AYNEN biri):
 Business hata: servis 4xx döndü, mesaj doğrulama ya da iş kuralı söylüyor; servis ayakta, yavaşlık yok.
 Bağımlılık hatası: çağrı 5xx, connection refused ya da exception ile düştü; ya da istek 4xx döndü ama hata kodu / mesajı bir bağımlılığın çalışmadığını söylüyor (unavailable, connection reset): bu Business hata değil.
 Zaman aşımı: timeout ya da deadline.
-Yavaşlık: "En büyük pay" adımı sürenin çoğunu alıyor; dış beklemede hedefi an.
+Yavaşlık: istek uzun sürdü ve "En büyük pay" adımı sürenin çoğunu alıyor; dış beklemede hedefi an. Yalnız payın büyük olması yetmez: kanıt "olağan süre" diyorsa Yavaşlık değil.
 Yetki hatası: 401/403 ya da yetki/ACL exception'ı.
 Altyapı hatası: veritabanı, kuyruk, ağ ya da pod sorunu.
-Başarılı: hata yok, belirgin yavaşlık yok.
+Başarılı: hata yok, belirgin yavaşlık yok ya da kanıt "olağan süre" diyor.
 Belirsiz: kanıt bir türe yetmiyor.
 
 ÇIKTI (yalnız bu parçalar, bu sırayla):

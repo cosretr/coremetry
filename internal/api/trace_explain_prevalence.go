@@ -133,19 +133,22 @@ func (s *Server) readTracePrevalence(ctx context.Context, k tracePrevalenceKey, 
 
 // traceEvPrevalence — `trace_evidence.prevalence` (FE TraceEvidencePrevalence).
 type traceEvPrevalence struct {
-	Kind        string  `json:"kind"` // error | op
-	Service     string  `json:"service"`
-	Op          string  `json:"op"`
-	FromNs      int64   `json:"fromNs"` // pencere (bağlantı için)
-	ToNs        int64   `json:"toNs"`
-	WindowMin   int     `json:"windowMin"`
-	Calls       uint64  `json:"calls"`
-	Errors      uint64  `json:"errors,omitempty"`
-	Over        uint64  `json:"over,omitempty"`
-	OverMs      int     `json:"overMs,omitempty"` // eşik; yalnız op ve kök süresi eşiği aştıysa
-	P95Ms       float64 `json:"p95Ms,omitempty"`
-	Wide        bool    `json:"wide"`
-	EndsAtTrace bool    `json:"endsAtTrace"` // pencere trace saatinde biter (false: şimdi)
+	Kind      string  `json:"kind"` // error | op
+	Service   string  `json:"service"`
+	Op        string  `json:"op"`
+	FromNs    int64   `json:"fromNs"` // pencere (bağlantı için)
+	ToNs      int64   `json:"toNs"`
+	WindowMin int     `json:"windowMin"`
+	Calls     uint64  `json:"calls"`
+	Errors    uint64  `json:"errors,omitempty"`
+	Over      uint64  `json:"over,omitempty"`
+	OverMs    int     `json:"overMs,omitempty"` // eşik; yalnız op ve kök süresi eşiği aştıysa
+	P95Ms     float64 `json:"p95Ms,omitempty"`
+	Wide      bool    `json:"wide"`
+	// Usual — hatasız istek, bu işlemin olağan süresinde (traceUsualPace); yalnız
+	// op. Kanıt satırına girer, arayüze gitmez.
+	Usual       bool `json:"-"`
+	EndsAtTrace bool `json:"endsAtTrace"` // pencere trace saatinde biter (false: şimdi)
 }
 
 // tracePrevalenceView — SAF: okuma → görünüm (nil: çizilmez; yanlış sıfır yok).
@@ -160,12 +163,28 @@ func tracePrevalenceView(k tracePrevalenceKey, r chstore.OpPrevalence, from, to 
 		p.Errors = r.Errors
 		p.Wide = r.Errors >= tracePrevalenceWideMin
 	default:
+		p.Usual = traceUsualPace(rootMs, r)
 		if rootMs > chstore.OpFrustratedMs {
 			p.Over, p.OverMs = r.Over, chstore.OpFrustratedMs
 			p.Wide = r.Over >= tracePrevalenceWideMin
 		}
 	}
 	return p
+}
+
+// traceUsualMinCalls — daha az çağrının p95'i karşılaştırma tabanı sayılmaz.
+const traceUsualMinCalls = 20
+
+// traceUsualPaceTR — kanıttaki süre olgusu (istem TÜR kuralı ve
+// fixTraceSlowLabel bu sözcüklerle tanır).
+const traceUsualPaceTR = "bu istek olağan süre içinde (p95'i aşmadı)"
+
+// traceUsualPace — SAF: istek yavaş SAYILAMAZ mı. Prod dışa aktarımı
+// 2026-12-17: onlarca ms'lik olağan istekler, en büyük payı bir adım aldığı için
+// Yavaşlık etiketi alıyordu. Mutlak sınır da var: hep yavaş bir işlemin p95'i
+// yüksektir, o işlemde "olağan" demek yavaşlığı gizlerdi.
+func traceUsualPace(rootMs float64, r chstore.OpPrevalence) bool {
+	return rootMs > 0 && r.Calls >= traceUsualMinCalls && r.P95Ms > 0 && rootMs <= r.P95Ms && rootMs <= chstore.OpFrustratedMs
 }
 
 // tracePrevalenceLine — SAF: modele giden TEK kanıt satırı ("" = yok).
@@ -200,6 +219,9 @@ func tracePrevalenceLine(p *traceEvPrevalence) string {
 			verdict = "birkaç kez"
 		}
 		s += fmt.Sprintf("; %d çağrı %d ms'yi aştı → %s", p.Over, p.OverMs, verdict)
+	}
+	if p.Usual {
+		s += "; " + traceUsualPaceTR
 	}
 	return s + "."
 }
