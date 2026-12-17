@@ -160,7 +160,7 @@ export type ExpressionParse =
 
 /**
  * Alan kutusuna yazılan ifade (`http.status_code=500`, `k in a,b`, `k > 499`).
- * Ayrıştırıcı bugünkü FilterQueryBox'unki (parseInlineFilter); sonuç
+ * Ayrıştırıcı parseInlineFilter (lib/filterQuery); sonuç
  * dönüştürücüden geçer. İfade değilse null (kutu alan araması olarak kalır).
  */
 export function parseExpression(text: string): ExpressionParse | null {

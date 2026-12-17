@@ -24,11 +24,6 @@
       "count": 1
     }
   },
-  "src/components/FilterQueryBox.tsx": {
-    "ui/no-raw-element": {
-      "count": 1
-    }
-  },
   "src/components/LogsHistogram.tsx": {
     "ui/no-raw-element": {
       "count": 1

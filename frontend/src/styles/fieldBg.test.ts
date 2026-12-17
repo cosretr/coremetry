@@ -84,7 +84,6 @@ describe('alan kontrolleri --field-bg okuyor', () => {
     'select',
     'select option',
     'textarea',
-    '.fq-bar',        // FilterQueryBox barı (Traces "Filtre")
     '.tb-search',     // topbar genel arama kutusu
     '.fsel-btn',      // FacetMultiSelect tetikleyicisi
     '.adv-query textarea', // Explore → Advanced DSL editörü
@@ -102,7 +101,6 @@ describe('alan kontrolleri --field-bg okuyor', () => {
     const base = rulesFor('input').find(b => /background/.test(b))!;
     expect(decl(base, 'border')).toBe('1px solid var(--border)');
     expect(rulesFor('input:focus').some(b => decl(b, 'border-color') === 'var(--focus)')).toBe(true);
-    expect(decl(rulesFor('.fq-bar').find(b => /background/.test(b))!, 'border')).toBe('1px solid var(--border)');
   });
 });
 

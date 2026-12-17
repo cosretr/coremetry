@@ -144,7 +144,7 @@ export const NAME_SHAPE_FILTER_KEY = 'name_shape';
 /**
  * TRACES_EXTRA_FILTER_KEYS — v0.10.1115: span attribute'u OLMAYAN ama /traces
  * süzgecinde geçerli sentetik anahtarlar; anahtar önerisinin sonuna eklenir
- * (FilterQueryBox `extraKeys`). Ortak SUGGESTED_KEYS'e girmez: o liste
+ * (`extraKeys`). Ortak SUGGESTED_KEYS'e girmez: o liste
  * aggregate "group by attribute" ve sütun önerilerini de besler, orada
  * op_group çözülmez. Değer önerisi yok (attribute-values onu dizi aramasıyla
  * arar, boş döner) — operatör şekli yazar ya da Operations'tan pivotlar.

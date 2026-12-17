@@ -156,7 +156,7 @@ yok; atoma sığmayan 9 yer (v0.10.927'de 17'den indi) gerekçeli satır
 istisnası taşır ve istisna sayısının da tavanı var (`buttonUnityRatchet`,
 yalnız azalır). Seçim listesi satırı → `OptionRow`; tıklanabilir karo →
 `TileButton` ya da `StatTile onClick`; girdi-güdümlü liste seçeneği →
-`div role=option` (Combobox/FilterQueryBox deseni).
+`div role=option` (Combobox deseni).
 Ham eleman gerektiren primitif `components/shadcn/` altındadır; yeni bileşik
 `components/coremetry/` altına yazılır (`ui/` donuk); tek seçim → `SegmentedControl`,
 eş eylemler → `ButtonGroup`, aç/kapa → `DisclosureButton`, sekme →

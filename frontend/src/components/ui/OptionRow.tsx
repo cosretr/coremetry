@@ -15,7 +15,7 @@ import { forwardRef, type ButtonHTMLAttributes } from 'react';
 // çağıranın (`mqe-optcol`, `.stmt-pick-row` gibi YALNIZ yerleşim
 // sınıfları). `selected` → `is-sel` + `aria-current` (listbox değil:
 // `role=option` + `aria-activedescendant` isteyen girdi-güdümlü listeler
-// Combobox / FilterQueryBox desenini kullanır).
+// Combobox desenini kullanır).
 export interface OptionRowProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Satır, alanın ŞU ANKİ değeri. */
   selected?: boolean;

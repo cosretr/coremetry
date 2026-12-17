@@ -8,7 +8,7 @@
 //      `data-tour={…}` yalnız izinli dosyada;
 //   3. TOUR_ANCHORS'ta ölü giriş yok (her çapa sahibinde gerçekten var).
 // v0.10.1336 (R2) — açık adımlar beş; çapa denetimi her adımın HER KARESİNE
-// (alt adım) uygulanır; geçirgen bileşenler (Combobox, FilterQueryBox) çapa
+// (alt adım) uygulanır; geçirgen bileşenler (Combobox) çapa
 // kimliğini çağırandan alır (dinamik data-tour izinli), kimlik literal olarak
 // sahibinde (Traces.tsx) durur.
 import { describe, it, expect } from 'vitest';
@@ -42,7 +42,7 @@ const hasLiteral = (src: string, id: string) =>
 
 // Dinamik `data-tour={…}` (harita / geçirgen prop üzerinden) taşıyabilen dosyalar.
 // v0.10.2488 — HealthDot çağıranın çapasını (data-tour) geçirir; çapa literal'i services/ServiceRow.tsx'te.
-const DYNAMIC_OK = new Set(['pages/Services.tsx', 'components/coremetry/HealthDot.tsx', 'components/Combobox.tsx', 'components/FilterQueryBox.tsx']);
+const DYNAMIC_OK = new Set(['pages/Services.tsx', 'components/coremetry/HealthDot.tsx', 'components/Combobox.tsx']);
 const FRAMES = ENABLED.flatMap(s => stepFrames(s).map(f => ({ id: `${s.id}/${f.key}`, target: f.target, fallbackTarget: f.fallbackTarget })));
 
 describe('tour çapaları (v0.10.1334)', () => {

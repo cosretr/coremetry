@@ -38,9 +38,8 @@ describe('httpStatusDisplay — saf', () => {
     expect(traces).toContain('const c = httpStatusCell(id, t.extras?.[id], lang);');
     expect(traces).toContain("groupBy === 'http_status'");
     expect(traces).toContain('httpStatusGroupLabel(a.groupKey, lang)');
-    const fq = readFileSync(resolve(__dirname, '../components/FilterQueryBox.tsx'), 'utf8');
-    expect(fq).toContain("isHttpStatusKey(draft.k) && r.value === '0'");
-    // commit yolu: seçilen değer r.value (yani "0"); IN / NOT IN'de listeye eklenir (filtre çubuğu FAZ 1).
-    expect(fq).toContain('v: isListOp(draft.op) ? listWithPick(draft, r.value) : [r.value]');
+    // Öneri etiketi "0 — yanıt yok"; seçilen değer r.value (yani "0") değişmeden yazılır.
+    const fq = readFileSync(resolve(__dirname, '../pages/explore/ExploreFilterChips.tsx'), 'utf8');
+    expect(fq).toContain("isHttpStatusKey(key) && v === '0'");
   });
 });

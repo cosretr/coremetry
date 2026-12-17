@@ -200,7 +200,7 @@ export function needsField(agg: SpanAgg): boolean {
   return !['count', 'rate', 'errors', 'error_rate'].includes(agg);
 }
 
-/** Explore'un sabit değer tohumları (bugünkü FilterQueryBox listesi; istemcide süzülür). */
+/** Explore'un sabit değer tohumları (istemcide süzülür). */
 export const EXPLORE_STATIC_SEEDS: Readonly<Record<string, readonly string[]>> = {
   'kind': ['internal', 'server', 'client', 'producer', 'consumer'],
   'status_code': ['ok', 'error', 'unset'],

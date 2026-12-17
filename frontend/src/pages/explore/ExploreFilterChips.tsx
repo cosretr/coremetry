@@ -8,9 +8,8 @@
 //
 // Explore'da sorgu ANINDA koşar (Run düğmesi yok; traces / repeats hemen,
 // metrik 300 ms gecikmeyle): her çip değişikliği doğrudan onChange'e gider,
-// taslak ve "Ara" yok (Traces'in B modeli burada yok). Sözleşme bugünkü
-// FilterQueryBox ile aynı: value / onChange = FilterExpr[]; URL ve istek
-// biçimi sayfada değişmedi.
+// taslak ve "Ara" yok (Traces'in B modeli burada yok). Sözleşme:
+// value / onChange = FilterExpr[]; URL ve istek biçimi sayfanındır.
 //
 // Devre dışı çip yalnız bu satırda tutulur (FilterExpr'de bayrak yok): sorguya
 // ve URL'e girmez; dışarıdan gelen değer (NL kutusu, satırdan pivot, kip
@@ -102,7 +101,7 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
       onFieldsOpen: setFieldsOpen,
       opsFor: opsForField,
       typeOf: fieldType,
-      // Sunucu araması (FilterValuePicker 200 ms gecikme + iptal); FilterQueryBox ile aynı uç.
+      // Sunucu araması (FilterValuePicker 200 ms gecikme + iptal).
       suggest: (key, q) => api.attributeValues(key, '1h', 200, q || undefined, rangeNs)
         .then(r => (r ?? []).map(x => ({ value: x.value, count: x.count }))),
       seeds: key => suggestedValues?.[key] ?? [],
@@ -127,7 +126,7 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
     setRecent(r);
     try { localStorage.setItem(recentKey, JSON.stringify(r)); } catch { /* özel pencere */ }
   };
-  // Aynı anahtar + işleç varsa yerinde değişir (FilterQueryBox upsertFilter sözleşmesi).
+  // Aynı anahtar + işleç varsa yerinde değişir (upsertFilter sözleşmesi).
   const addExpr = (f: FilterExpr) => {
     const en = upsertFilter(enabledOf(rows), f);
     const off = rows.filter(r => r.disabled && filterKey(r.expr) !== filterKey(f));

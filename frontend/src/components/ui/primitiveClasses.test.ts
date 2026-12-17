@@ -237,8 +237,11 @@ describe('primitiveClasses — atomun bastığı her sınıfın CSS karşılığ
 
     const offenders: string[] = [];
     for (const { base, button } of bases) {
+      // :hover atomun KENDİ bileşiğinde olmalı: `th:hover .btn-icon` başlığa gelince
+      // düğmeyi gösterir, düğmenin hover zeminini kurmaz.
+      const onSelf = new RegExp(`\\.${base}(?![\\w-])[^\\s>+~,]*:hover|[^\\s>+~,]*:hover[^\\s>+~,]*\\.${base}(?![\\w-])`);
       const mine = rules.filter(r => r.sel.includes(`.${base}`) && r.sel.includes(':hover')
-        && (button || HOVER_ON_BUTTON.test(r.sel)));
+        && (button ? onSelf.test(r.sel) : HOVER_ON_BUTTON.test(r.sel)));
       // Taban :hover kuralı = seçicide `.base` var, başka bir `.mod` yok.
       const baseHover = mine.filter(r =>
         new RegExp(`\\.${base}(?![\\w-])(:|,|\\s|$)`).test(r.sel) &&
