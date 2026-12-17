@@ -12,7 +12,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/pprof v0.0.0-20260402051712-545e8a4df936
 	github.com/google/uuid v1.6.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/ledongthuc/pdf v0.0.0-20250511090121-5959a4027728
 	github.com/open-telemetry/opamp-go v0.25.0
 	github.com/redis/go-redis/v9 v9.24.1
@@ -32,7 +32,7 @@ require (
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb
-	google.golang.org/grpc v1.85.1
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
 )
