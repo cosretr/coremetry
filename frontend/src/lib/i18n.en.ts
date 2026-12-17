@@ -2491,6 +2491,9 @@ export const EN: Record<string, string> = {
   'logs.dv.more':             'More actions',
   'logs.autoLoad.capped':     'auto-load stopped — use the button',
   'logs.autoLoad.cappedTitle':'Scrolling loads the next page automatically up to 2,000 rows; past that each page is one click so a long scroll cannot fan out into many log backend queries.',
+  // Log Search v2 S2 — expanded row "Surrounding logs" button
+  'logs.context.open':        'Surrounding logs',
+  'logs.context.openTitle':   'Logs before and after this one',
   'logs.dv.exportNone':       'No loaded rows to export yet',
   'logs.dv.appliedSearch':    'Applied search',
   'logs.dv.withTrace':        'with trace',

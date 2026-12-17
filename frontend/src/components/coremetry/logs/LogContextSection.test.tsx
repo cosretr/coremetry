@@ -76,6 +76,26 @@ describe('LogContextSection', () => {
     expect(m.calls.at(-1)).toMatchObject({ n: 200, pod: undefined });
   });
 
+  // Log Search v2 S2 — sunucu "öncesi"ni DESC döndürür ve iki yarı pivot anında
+  // kesişir: liste zaman sırasında, pivot ortada ve bir kez.
+  it('birleşim zaman sırasında; yarıların kesişimindeki kayıt bir kez', async () => {
+    m.next = {
+      pivotTs: TS, service: 'orders-api',
+      // ns > 2^53: aralık saniye ölçeğinde (float64 yuvarlaması sıralamayı eşitlemesin).
+      before: [PIVOT, row(3, -5e9, 'second before'), row(0, -10e9, 'first before')],
+      after: [PIVOT, row(2, 10e9, 'first after')],
+    } satisfies LogsContextResponse;
+    mount();
+    await act(async () => { (host!.querySelector('[data-testid="log-context-toggle"]') as HTMLButtonElement).click(); });
+    await settle();
+    const items = [...host!.querySelectorAll('[data-testid="log-context-rows"] li')];
+    expect(items.map(li => li.textContent)).toEqual([
+      expect.stringContaining('first before'), expect.stringContaining('second before'),
+      expect.stringContaining('OutOfMemoryError'), expect.stringContaining('first after'),
+    ]);
+    expect(items.map(li => li.getAttribute('aria-current'))).toEqual([null, null, 'true', null]);
+  });
+
   it('degraded dürüst: satır listesi yok, uyarı var', async () => {
     m.next = { pivotTs: TS, service: 'orders-api', before: [], after: [], degraded: true, reason: 'log backend slow/unreachable' };
     mount();

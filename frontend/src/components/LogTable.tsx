@@ -307,6 +307,8 @@ export function LogTable({
   // expanded row gets a "≡ ±50 context" button; clicking opens
   // the parent's LogContextModal with the 50 logs immediately
   // before + after the pivot. Datadog Context tab pattern.
+  // Log Search v2 S2 — /logs ve servis Logs sekmesi de geçirir: düğme
+  // "Çevre loglar", tık o kaydın çekmecesini çevre bölümü AÇIK açar.
   onContextOpen?: (pivot: LogRow) => void;
   // v0.9.1248 — kalıcı doküman linki üreticisi; yalnız /logs geçirir.
   permalink?: (l: LogRow) => string;
@@ -476,6 +478,20 @@ function LogLineExplain({ l }: { l: LogRow }) {
   return (
     <AIExplainButton subject={subject} size="sm" title={tr('ai.askCosreLogHint')}
       label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
+  );
+}
+
+// ContextOpenButton — Log Search v2 S2: açılan satırın "Çevre loglar"ı. Ayrı
+// bileşen: dil kancası yalnız açılan satırda koşar (LogLineExplain emsali).
+// İstek düğmede DEĞİL, ebeveynin açtığı çevre bölümünde ve yalnız bu tıkla.
+function ContextOpenButton({ l, onOpen }: { l: LogRow; onOpen: (pivot: LogRow) => void }) {
+  const tr = useT();
+  return (
+    <Button variant="accent" size="sm" data-testid="log-row-context"
+      onClick={e => { e.stopPropagation(); onOpen(l); }}
+      title={tr('logs.context.openTitle')}>
+      {tr('logs.context.open')}
+    </Button>
   );
 }
 
@@ -733,13 +749,8 @@ function LogRow({
               <TabStrip ariaLabel="Log kaydı görünümü" value={docTab} onChange={setDocTab} stopPropagation
                 tabs={[{ key: 'table', label: 'Table' }, { key: 'json', label: 'JSON' }]} />
               <div style={{ flex: 1 }} />
-              {onContextOpen && (
-                <Button variant="accent" size="sm"
-                  onClick={e => { e.stopPropagation(); onContextOpen(l); }}
-                  title="Show 50 logs before and after this one (same service)">
-                  ≡ View ±50 surrounding context
-                </Button>
-              )}
+              {/* span-event / Oracle satırı logstore'da yok → çevresi okunamaz, düğme yok. */}
+              {onContextOpen && !l.origin && <ContextOpenButton l={l} onOpen={onContextOpen} />}
               {/* v0.10.1291 — ✨ satırı açıkla (sunucu logstore'dan yeniden okur);
                   span-event / Oracle satırları logstore'da yok → buton yok.
                   v0.10.1512 (operatör: "buradaki ask cosre gerek yok") — trace

@@ -9,7 +9,7 @@
 // React Query sinyali (kapanış / kapsam değişimi uçuştaki aramayı keser),
 // staleTime = sunucu TTL. Satıra tık o kaydı çekmecede açar. Saf sunum + tek
 // sorgu; ui/ importu ve satır içi stil yok.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
@@ -32,7 +32,8 @@ export interface LogContextSectionProps {
   onOpenRow?(row: LogRow): void;
   /** "Bu pencereyi Logs'ta aç" — dönen satırların penceresi (ns) + servis. */
   onOpenWindow?(fromNs: number, toNs: number, service: string): void;
-  /** Başlangıçta açık mı (testler / derin link). */
+  /** Başlangıçta açık mı (testler / derin link / satırın "Çevre loglar" düğmesi).
+   *  Açık başlayan bölüm çekmecede görünür alana kaydırılır (alan tablosu uzun). */
   defaultOpen?: boolean;
 }
 
@@ -57,10 +58,21 @@ export function LogContextSection({ pivot, env, onOpenRow, onOpenWindow, default
   const d = q.data;
   const rows: LogRow[] = d ? [...(d.before ?? []), ...(d.after ?? [])] : [];
   const hasPivot = rows.some(r => r.id === pivot.id);
-  const all = hasPivot ? rows : [...rows, pivot].sort((a, b) => a.timestamp - b.timestamp);
+  // Log Search v2 S2 — "öncesi" yarısı sunucudan YENİDEN ESKİYE gelir (DESC LIMIT n,
+  // api_logs.go) ve iki yarı pivot anında kesişir (lte / gte): birleşim her zaman
+  // zamana göre sıralanır, aynı kayıt (ts + id) bir kez çizilir.
+  const seen = new Set<string>();
+  const all = (hasPivot ? rows : [...rows, pivot])
+    .filter(r => { const k = `${r.timestamp}:${r.id}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => a.timestamp - b.timestamp);
   const nextRung = CONTEXT_RUNGS.find(r => r > n);
+  // Log Search v2 S2 — satırdan açılınca bölüm alan tablosunun altında kalmasın.
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (defaultOpen) ref.current?.scrollIntoView?.({ block: 'start' });
+  }, [defaultOpen]);
   return (
-    <section aria-label="Çevre loglar" className="grid gap-2" data-testid="log-context">
+    <section ref={ref} aria-label="Çevre loglar" className="grid gap-2" data-testid="log-context">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen(o => !o)} className="px-1 font-semibold"
           data-testid="log-context-toggle">

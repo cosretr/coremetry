@@ -1109,12 +1109,18 @@ function LogsInner() {
   }, [scopeParam]);
   // v0.10.1880 (dilim 3.1) — satır tıkı / Enter detay ÇEKMECESİNİ açar (satır
   // içi genişleme /logs'ta kalktı; servis sekmesi / pod / trace panelleri aynen).
-  const openRow = (l: LogRow) => {
+  // Log Search v2 S2 — `withContext`: satır içi açılımın "Çevre loglar" düğmesi;
+  // çekmece o kaydın çevre bölümü AÇIK açılır (istek yalnız bu tıkla, uç aynı).
+  // Başka her açılış (j/k, ↑/↓, çevre satırı) bölümü kapalı başlatır.
+  const [ctxPivotKey, setCtxPivotKey] = useState<string | null>(null);
+  const openRow = (l: LogRow, withContext = false) => {
     const key = `${l.timestamp}.${l.id}`;
     docResolvedRef.current = key; setDocMiss(false);
     setDocRow(l); ensureFullDoc(l);
+    setCtxPivotKey(withContext ? key : null);
     setDocParam(key);
   };
+  const openContext = (l: LogRow) => openRow(l, true);
   // v0.10.1970 (operatör: "logs sayfasında drawer açılıyor, inline'dı eskiden, daha iyi") — satır tıkı /
   // Enter yeniden SATIR İÇİ genişlemedir (1880 öncesi). Dar okunmuş satır açılınca tam doküman (tek `ids`
   // sorgusu). Çekmece yalnız paylaşılan `?doc=` bağlantısı ve çevre loglardan açılan kayıt için kalır.
@@ -1125,6 +1131,7 @@ function LogsInner() {
     if (row) ensureFullDoc(row);
   };
   const closeRow = () => {
+    setCtxPivotKey(null);
     setSearchParams(prev => { const n = new URLSearchParams(prev); n.delete('doc'); n.delete('docsvc'); return n; }, { replace: true });
   };
 
@@ -1806,6 +1813,7 @@ function LogsInner() {
           onFilterExclude={excludeFromRow}
           onToggleColumn={toggleColumn}
           onTracePeek={tid => setPeekTraceId(tid)}
+          onContextOpen={openContext}
           permalink={l => buildDocPermalink(l, env)}
           />
         {/* Load more (v0.8.260 — replaced the Back/Next pager;
@@ -1890,6 +1898,7 @@ function LogsInner() {
         // kapalı başlar, istek açılınca; ±5 → ±50 → ±200; pod / servis kapsamı).
         context={sheetRow && !sheetRow.origin ? (
           <LogContextSection key={`${sheetRow.timestamp}.${sheetRow.id}`} pivot={sheetRow} env={env}
+            defaultOpen={ctxPivotKey === `${sheetRow.timestamp}.${sheetRow.id}`}
             onOpenRow={openRow}
             onOpenWindow={(fromNs, toNs, service) => navigate(logsHref({ window: { fromNs, toNs: toNs + 1_000_000 }, service }))} />
         ) : undefined} />

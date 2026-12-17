@@ -16,6 +16,9 @@ export const TR: Record<string, string> = {
   'logs.dv.more':             'Diğer eylemler',
   'logs.autoLoad.capped':     'otomatik yükleme durdu — düğmeyi kullanın',
   'logs.autoLoad.cappedTitle':'Kaydırma sonraki sayfayı 2.000 satıra kadar kendiliğinden yükler; sonrası tık başına bir sayfa, uzun bir kaydırma log backend\'ine çok sorguya dönüşmesin.',
+  // Log Search v2 S2 — açılan satırın "Çevre loglar" düğmesi
+  'logs.context.open':        'Çevre loglar',
+  'logs.context.openTitle':   'Bu kaydın öncesindeki ve sonrasındaki loglar',
   'logs.dv.exportNone':       'Henüz indirilecek yüklenmiş satır yok',
   'logs.dv.appliedSearch':    'Uygulanan arama',
   'logs.dv.withTrace':        'trace\'li',

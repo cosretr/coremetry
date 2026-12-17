@@ -214,7 +214,11 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
   // Satır detayı çekmecesi (`ldoc` = satır id).
   const [docParam, setDocParam] = useSheetParam('ldoc');
   const docRow = useMemo(() => (docParam ? rows.find(r => String(r.id) === docParam) ?? null : null), [docParam, rows]);
-  const openRow = (r: LogRow) => setDocParam(String(r.id));
+  // Log Search v2 S2 — satır içi açılımın "Çevre loglar"ı çekmeceyi o kaydın çevre
+  // bölümü AÇIK açar (istek yalnız bu tıkla, uç aynı); başka açılışlar kapalı başlatır.
+  const [ctxPivotId, setCtxPivotId] = useState<number | null>(null);
+  const openRow = (r: LogRow) => { setCtxPivotId(null); setDocParam(String(r.id)); };
+  const openContext = (r: LogRow) => { setCtxPivotId(r.id); setDocParam(String(r.id)); };
   // v0.10.1984 (operatör: "servis Logs sekmesinde loglar yandaki çekmeceden açılıyor, o da inline olsun") —
   // satır tıkı yeniden SATIR İÇİ (/logs 1970 ile aynı); çekmece yalnız paylaşılan ?doc= ve çevre loglardan.
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
@@ -292,7 +296,8 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
                 onOpen={tid => openTraceView(tid, l.timestamp)} />
             )}
             expandedIds={expanded}
-            onToggleExpand={toggleRow} />
+            onToggleExpand={toggleRow}
+            onContextOpen={openContext} />
           {showRows && (
             <Pager mode="cursor" count="skip" hasMore={!pagingDone} onMore={loadMore} loading={pagingBusy}
               loaded={logs.length} moreLabel="200 satır daha"
@@ -301,7 +306,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
           )}
         </div>
       </div>
-      <LogDetailSheet row={docRow} onClose={() => setDocParam(null)} columns={cols}
+      <LogDetailSheet row={docRow} onClose={() => { setCtxPivotId(null); setDocParam(null); }} columns={cols}
         resizeKey="svc.logs.detailSheet.w"
         onFilter={(k, v) => { setDocParam(null); addTerm(k, v, false); }}
         onExclude={(k, v) => { setDocParam(null); addTerm(k, v, true); }}
@@ -312,6 +317,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
         exception={docRow?.exception ? <LogExceptionSection row={docRow} /> : undefined}
         context={docRow && !docRow.origin ? (
           <LogContextSection key={docRow.id} pivot={docRow} env={env} onOpenRow={openRow}
+            defaultOpen={ctxPivotId === docRow.id}
             onOpenWindow={(f, t, svc) => navigate(logsHref({ window: { fromNs: f, toNs: t + 1_000_000 }, service: svc }))} />
         ) : undefined} />
     </div>
