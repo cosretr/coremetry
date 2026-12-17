@@ -487,7 +487,7 @@ func NewES(cfg ESConfig) (*ESStore, error) {
 	// user/pass, so a request never carries both an ApiKey header and
 	// basic-auth credentials.
 	apiKey, username, password := resolveESAuth(cfg)
-	cli, err := elasticsearch.NewClient(elasticsearch.Config{
+	escfg := elasticsearch.Config{
 		Addresses: cfg.Addresses,
 		Username:  username,
 		Password:  password,
@@ -495,10 +495,14 @@ func NewES(cfg ESConfig) (*ESStore, error) {
 		// v0.10.1817 — Server-Timing `es;dur=`: istek bağlamında kaydedici
 		// varsa (yalnız /api/logs* uçları bağlar) yanıt başlığına kadar
 		// geçen süre toplanır; yoksa saydam geçiş.
-		// v0.10.1878 — en dışta istek sayacı (es_meter.go): Coremetry'nin
-		// ES'e gönderdiği her istek tür × yüzey olarak sayılır.
+		// v0.10.1878 — istek sayacı (es_meter.go): Coremetry'nin ES'e
+		// gönderdiği her istek tür × yüzey olarak sayılır.
 		Transport: esMeterTransport(servertiming.Transport("es", transport)),
-	})
+	}
+	// Log Search v2 S1 — deneme politikası + X-Opaque-Id (es_retry.go);
+	// sarmalayıcı sayacın dışında, her gönderim yine sayılır.
+	withESRequestPolicy(&escfg, esLegacyRetry())
+	cli, err := elasticsearch.NewClient(escfg)
 	if err != nil {
 		return nil, fmt.Errorf("create ES client: %w", err)
 	}
