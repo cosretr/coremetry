@@ -171,14 +171,17 @@ var chatStateRedisless = func(s *Server) bool { return cache.IsNoop(s.cache) }
 
 // chatStateTurn — bir turun durum işlemi. nil = kapalı (her metot nil-güvenli).
 type chatStateTurn struct {
-	st        *chatContextState
-	res       stateResolveOut
-	svcNames  []string
-	loc       *time.Location
-	facts     []chatFact
-	offer     *chatOffer
-	answered  bool
-	finalized bool
+	st       *chatContextState
+	res      stateResolveOut
+	svcNames []string
+	loc      *time.Location
+	facts    []chatFact
+	offer    *chatOffer
+	answered bool
+	// otherSource — cevap konuşmanın dışında bir kaynağa dayandı (araç adımı ya
+	// da belge kaynağı): telemetri işareti biter. Araçsız cevap işareti korur.
+	otherSource bool
+	finalized   bool
 	// assumedSvc / assumedWin — v0.10.2332 (B): bu turda önceki turdan
 	// devralınıp isteğe UYGULANAN servis ve pencere etiketi (varsay ve söyle).
 	assumedSvc, assumedWin string
@@ -677,7 +680,7 @@ func (t *chatStateTurn) finalize() {
 	switch { // v0.10.2623 — telemetri turu işareti; başka cevap siler
 	case t.telemetry:
 		c.TelemetryAt = time.Now().UnixNano()
-	case t.answered:
+	case t.answered && (t.otherSource || c.GeneralAt != 0):
 		c.TelemetryAt = 0
 	}
 	if t.skills != nil { // v0.10.2501 — alışverişin kendi skill kümesi (boşsa devraldığı)

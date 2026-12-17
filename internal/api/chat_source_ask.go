@@ -388,6 +388,33 @@ func telemetryFollows(at int64, now time.Time, opts []string) bool {
 	return age >= -time.Minute && age <= telemetryFollowTTL
 }
 
+// telemetryContinues — SAF: önceki cevap telemetridendi (TelemetryAt, pencere
+// içinde) ve soru belgeyi adıyla anmıyor, tanım / nasıl-yapılır sorusu değil →
+// gevşek belge araması (ragChatAnswer) bu turu cevaplamaz. Prod dışa aktarımı
+// 2026-12-15: bir servis incelenirken sorulan "servisin gittiği endpoint ve
+// tablolar neler?" yüklü, ilgisiz bir entegrasyon belgesinden cevaplandı: belge
+// araması yalnız son mesajı görür. Öndeki kademeler (birebir satır, sahiplik,
+// keşif, kaynak sorusu) aynen koşar; döngüde belge / wiki araçları durur.
+func telemetryContinues(q string, at int64, now time.Time) bool {
+	if !telemetryFollows(at, now, []string{srcTelemetry}) || namedSourceKind(q) != "" {
+		return false
+	}
+	norm := normalizeGuidedMsg(q)
+	for _, t := range strings.Fields(foldWords(norm)) {
+		for _, st := range telemetryDocCueStems {
+			if strings.HasPrefix(t, st) {
+				return false
+			}
+		}
+	}
+	return !telemetryDefinitionShape(norm) && !hasHowToShape(guidedTokens(norm))
+}
+
+// telemetryTurn — konuşma durumundan telemetryContinues (nil-güvenli).
+func (st *chatContextState) telemetryTurn(msgs []copilot.ChatMessage) bool {
+	return st != nil && telemetryContinues(lastUserText(msgs), st.ctx.TelemetryAt, time.Now())
+}
+
 // sourceChoiceSurvives — SAF: keşif tek bir kaynağı kazanan seçtiğinde
 // hatırlanan seçim yaşar mı. Farklı VE güçlü (≥ discoverStrongMin) kazanan
 // "açıkça önde"dir → seçim biter. Exceptions telemetrinin parçasıdır.

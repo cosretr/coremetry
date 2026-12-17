@@ -351,8 +351,10 @@ func ragDocID(name string) string {
 // ragChatAnswer — guided telemetri router'ı eşleşmediğinde, serbest
 // tool döngüsünden önce denenen doküman yolu. handled=false → RAG
 // kapalı / doküman yok / soru dokümanlarla ilgisiz (skor tabanı) —
-// akış aynen devam eder.
-func (s *Server) ragChatAnswer(ctx context.Context, emit func(string, any), msgs []copilot.ChatMessage, ctxService string) (handled, ok bool) {
+// akış aynen devam eder. telemetryTurn (telemetryContinues): telemetri
+// konuşmasının devamı; satır eşleşmesi ve onun kaynak kaydı / çipleri aynen
+// koşar, benzerlikle bulunan belgeden anlatım yapılmaz.
+func (s *Server) ragChatAnswer(ctx context.Context, emit func(string, any), msgs []copilot.ChatMessage, ctxService string, telemetryTurn bool) (handled, ok bool) {
 	// v0.10.2465 (operator-reported) — telemetri zorlandıysa (açık telemetri
 	// sorusu, sağlık sorusu, /telemetri) doküman RAG'ı da cevaplamaz: yüklü
 	// envanterin benzer satırı "url'inde X içeren trace var mı" sorusunu
@@ -377,7 +379,7 @@ func (s *Server) ragChatAnswer(ctx context.Context, emit func(string, any), msgs
 		}
 	}
 	question := lastUserText(msgs)
-	if strings.TrimSpace(question) == "" {
+	if telemetryTurn || strings.TrimSpace(question) == "" {
 		return false, false
 	}
 	topK := 5

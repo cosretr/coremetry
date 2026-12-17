@@ -34,6 +34,7 @@ func TestTelemetryStep(t *testing.T) {
 		{map[string]any{"tool": mcptools.LFServiceHealthName, "preview": "ok"}, true},
 		{map[string]any{"tool": mcptools.SearchLogsV2Name, "ok": &no}, false},
 		{map[string]any{"tool": mcptools.FindTracesName, "error": "needs_scope"}, false},
+		{map[string]any{"tool": opPrefetchTool, "ok": true}, true},
 		{map[string]any{"tool": "resolve_entity"}, false},
 		{map[string]any{"tool": "search_knowledge"}, false},
 		{map[string]any{"tool": clarifyReplyTool}, false},
@@ -86,5 +87,68 @@ func TestFinalizeMarksTelemetryTurn(t *testing.T) {
 	next.finalize()
 	if st.ctx.TelemetryAt != 0 {
 		t.Fatalf("telemetrisiz cevap işareti silmeli: %d", st.ctx.TelemetryAt)
+	}
+}
+
+// Prod dışa aktarımı 2026-12-15: servis incelenirken sorulan devam sorusu
+// yüklü, ilgisiz bir belgeden cevaplandı.
+func TestTelemetryContinuesSkipsLooseDocs(t *testing.T) {
+	now := time.Now()
+	at := now.Add(-4 * time.Minute).UnixNano()
+	for q, want := range map[string]bool{
+		"servisin gittiği endpoint ve tablolar neler?": true,
+		"depolamaya fazla yüklenmesinden dolayı yani":  true,
+		"yoğun işlemler kaynaklı yani":                 true,
+		"envanterde bu servis kimin":                   false, // kaynağı adıyla anıyor
+		"dokümanda bu servis nasıl anlatılıyor":        false,
+		"commarea nedir":                               false, // tanım sorusu
+		"bu servise nasıl erişim alabilirim":           false, // nasıl yapılır
+	} {
+		if got := telemetryContinues(q, at, now); got != want {
+			t.Errorf("%q: got %v want %v", q, got, want)
+		}
+	}
+	if telemetryContinues("servisin gittiği tablolar neler", 0, now) ||
+		telemetryContinues("servisin gittiği tablolar neler", now.Add(-telemetryFollowTTL-time.Minute).UnixNano(), now) {
+		t.Error("telemetri turu yoksa ya da eskiyse belge araması aynen")
+	}
+	if (*chatContextState)(nil).telemetryTurn(nil) {
+		t.Error("nil durum: belge araması aynen")
+	}
+}
+
+// Araçsız cevap (önceki verinin tablosu) telemetri konuşmasını bitirmez;
+// belge kaynağı ve genel bilgi cevabı bitirir.
+func TestFinalizeKeepsTelemetryMarkOnToollessAnswer(t *testing.T) {
+	at := time.Now().Add(-time.Minute).UnixNano()
+	run := func(ctx ChatContext, events func(*chatStateTurn)) int64 {
+		st := &chatContextState{ctx: ctx}
+		turn := &chatStateTurn{st: st, answered: true}
+		events(turn)
+		turn.finalize()
+		return st.ctx.TelemetryAt
+	}
+	if got := run(ChatContext{TelemetryAt: at}, func(t *chatStateTurn) {
+		t.noteEvent("step-result", map[string]any{"tool": "bağlam", "ok": true, "context": true})
+		t.noteEvent("answer", map[string]any{"text": "| p99 | 195 ms |", "sources": []any{}})
+	}); got != at {
+		t.Errorf("araçsız cevap işareti korumalı: %d", got)
+	}
+	if got := run(ChatContext{TelemetryAt: at}, func(t *chatStateTurn) {
+		t.noteEvent("answer", map[string]any{"text": "x", "sources": []map[string]any{{"doc": "belge"}}})
+	}); got != 0 {
+		t.Errorf("belgeden gelen cevap işareti silmeli: %d", got)
+	}
+	if got := run(ChatContext{TelemetryAt: at, GeneralAt: at}, func(*chatStateTurn) {}); got != 0 {
+		t.Errorf("genel bilgi cevabı işareti silmeli: %d", got)
+	}
+}
+
+// İki çağrı yeri de konuşma durumunu geçirir.
+func TestLooseDocTierGatedByTelemetryTurn(t *testing.T) {
+	for _, f := range []string{"chat_loop_first.go", "copilot_chat.go"} {
+		if !strings.Contains(readSrc(t, f), "s.ragChatAnswer(ctx, emit, req.Messages, req.Context.Service, cst.telemetryTurn(req.Messages))") {
+			t.Errorf("%s: gevşek belge kademesi telemetri devamını bilmeli", f)
+		}
 	}
 }

@@ -940,7 +940,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// (skor tabanı) tek narration çağrısıyla kaynak atıflı cevap.
 			// Sıra bilinçli: telemetri şekilleri > dokümanlar > serbest döngü.
 			if !evm.skipGuided() { // v0.10.1476 — döngü sondası doküman RAG'ını da atlar
-				if handled, rok := s.ragChatAnswer(ctx, emit, req.Messages, req.Context.Service); handled {
+				if handled, rok := s.ragChatAnswer(ctx, emit, req.Messages, req.Context.Service, cst.telemetryTurn(req.Messages)); handled {
 					if sourceAsked(ctx) { // v0.10.2381 — gevşek satır eşleşmesi kaynak sorusuyla bitti
 						cspan.tier("clarify", rok)
 						emit("done", map[string]bool{"ok": rok})

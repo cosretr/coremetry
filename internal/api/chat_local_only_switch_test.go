@@ -180,12 +180,17 @@ func TestUploadedDocRAGWorksWithoutLocalProfile(t *testing.T) {
 		t.Fatal("fikstür: yerel profil olmamalı")
 	}
 	ev, emit := collectEmit()
-	h, ok := s.ragChatAnswer(sessionCtx(), emit, []copilot.ChatMessage{{Role: "user", Text: "kxzone-gw01 sunucusunda hangi uygulama var?"}}, "")
+	h, ok := s.ragChatAnswer(sessionCtx(), emit, []copilot.ChatMessage{{Role: "user", Text: "kxzone-gw01 sunucusunda hangi uygulama var?"}}, "", false)
 	if !h || !ok {
 		t.Fatalf("yüklenen belge RAG'i cevaplamadı: handled=%v ok=%v ev=%+v", h, ok, *ev)
 	}
 	if len(narrated) == 0 {
 		t.Fatal("anlatım çağrılmadı")
+	}
+	// Aynı belge, aynı soru; telemetri konuşmasının devamında anlatılmaz.
+	n := len(narrated)
+	if h, _ := s.ragChatAnswer(sessionCtx(), emit, []copilot.ChatMessage{{Role: "user", Text: "kxzone-gw01 sunucusunda hangi uygulama var?"}}, "", true); h || len(narrated) != n {
+		t.Fatalf("telemetri devamı belgeden cevaplandı: handled=%v anlatım=%d→%d", h, n, len(narrated))
 	}
 	for _, c := range narrated {
 		if k := copilot.SensitiveFromContext(c); k != "" {

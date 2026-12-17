@@ -459,7 +459,7 @@ func (s *Server) loopFirstFrontTiers(ctx context.Context, emit func(string, any)
 	if evm.skipGuided() {
 		return ctx, emit, false
 	}
-	handled, rok := s.ragChatAnswer(ctx, emit, req.Messages, req.Context.Service)
+	handled, rok := s.ragChatAnswer(ctx, emit, req.Messages, req.Context.Service, cst.telemetryTurn(req.Messages))
 	if !handled {
 		return ctx, emit, false
 	}

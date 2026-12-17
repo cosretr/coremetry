@@ -252,6 +252,10 @@ var telemetryStepTools = map[string]bool{
 	mcptools.SearchLogsV2Name: true, mcptools.ExplainTraceName: true, mcptools.LFTopErrorsName: true,
 	mcptools.LFTeamOverviewName: true, mcptools.LFMetricChartName: true, mcptools.LFCompareWindowsName: true,
 	mcptools.LFDependenciesName: true,
+	// 2026-12-17 — sunucunun döngüden önce koşturduğu endpoint / trace okumaları ve
+	// kimlikle trace: "… endpointine bak" turu çoğu kez yalnız bunlarla cevaplanır.
+	opPrefetchTool: true, opDrillTool: true, opEndpointExTool: true, "get_trace": true,
+	mcptools.TraceWhereName: true, mcptools.EndpointMetricsName: true,
 }
 
 // telemetryStep — SAF: step-result olayı başarılı bir telemetri okuması mı.
@@ -267,6 +271,22 @@ func telemetryStep(payload any) bool {
 	return telemetryStepTools[strings.TrimSpace(m.Tool)]
 }
 
+// contextStep — SAF: bağlam adımı (emitGuidedContextStep) çağrı sayılmaz.
+func contextStep(payload any) bool {
+	var m struct {
+		Context bool `json:"context"`
+	}
+	return json.Unmarshal(jsonOf(payload), &m) == nil && m.Context
+}
+
+// answerHasSources — SAF: cevap belge / wiki kaynağı taşıyor mu.
+func answerHasSources(payload any) bool {
+	var m struct {
+		Sources []json.RawMessage `json:"sources"`
+	}
+	return json.Unmarshal(jsonOf(payload), &m) == nil && len(m.Sources) > 0
+}
+
 // noteEvent — wrapEmit'in kancası: liste ve adım yakalama (nil-güvenli).
 func (t *chatStateTurn) noteEvent(kind string, payload any) {
 	if t == nil {
@@ -276,11 +296,13 @@ func (t *chatStateTurn) noteEvent(kind string, payload any) {
 		if telemetryStep(payload) {
 			t.telemetry = true // v0.10.2623 — devam sorusu kaynak sormaz (chat_source_ask.go)
 		}
+		t.otherSource = t.otherSource || !contextStep(payload)
 		if s := stepSummary(payload); s != "" && len(t.steps) < chatStepsMax {
 			t.steps = append(t.steps, s)
 		}
 		return
 	}
+	t.otherSource = t.otherSource || (kind == "answer" && answerHasSources(payload))
 	if len(t.rows) > 0 {
 		return // ilk liste kazanır
 	}
