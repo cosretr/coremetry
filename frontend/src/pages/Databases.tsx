@@ -36,7 +36,10 @@ const DB_STMT_COLS: ColumnDef<SlowQueryRow>[] = [
   { id: 'db',        label: 'DB',     sortValue: r => r.dbName || r.dbSystem, naturalDir: 'asc', width: 130 },
 ];
 import type { DBInstance, DatabasesOverview } from '@/lib/types';
-import { PageShell } from '@/components/coremetry/PageShell';
+import { ListPage } from '@/components/coremetry/ListPage';
+import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
+import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
+import { Button as ShButton } from '@/components/shadcn/button';
 
 // /databases — two distinct panels driven by data origin:
 //
@@ -331,50 +334,49 @@ export default function DatabasesPage() {
   return (
     <>
       <Topbar title={tn('nav.databases')} range={range} onRangeChange={setRange} envApplies />
-      <PageShell>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center' }}>
-          <select value={dbsys} onChange={e => setFilter('dbsys', e.target.value)}
-            style={{ fontSize: 12, padding: '3px 8px' }}
+      {/* Liste şablonu FAZ 4 (list-page-audit §5.1, K6): şablon üst süzgeç satırını ve ana tabloyu
+          sarar; receiver ve ifade tabloları gövdede aynen. Şeritteki arama (?q / ?msys) tablonun
+          kendi şeridinde kalır, ?dbsys / ?dbname ile birleşmez. Sağ uç boş (K2). */}
+      <ListPage
+        search={(
+          <NativeSelect size="sm" className={FIELD_SURFACE} value={dbsys}
+            onChange={e => setFilter('dbsys', e.target.value)}
             title="db.system'e göre filtrele">
-            <option value="">All types</option>
-            {systems.map(x => <option key={x} value={x}>{x}</option>)}
-          </select>
-          <select value={dbname} onChange={e => setFilter('dbname', e.target.value)}
-            style={{ fontSize: 12, padding: '3px 8px' }}
+            <NativeSelectOption value="">All types</NativeSelectOption>
+            {systems.map(x => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+          </NativeSelect>
+        )}
+        filters={(
+          <NativeSelect size="sm" className={FIELD_SURFACE} value={dbname}
+            onChange={e => setFilter('dbname', e.target.value)}
             title="db.name'e göre filtrele">
-            <option value="">All db names</option>
-            {dbNames.map(x => <option key={x} value={x}>{x}</option>)}
-          </select>
-          {(dbsys || dbname || dbinst || dbcaller) && (
-            <Button variant="secondary" size="sm" onClick={clearFilters}>Clear</Button>
-          )}
-          {/* v0.9.433 — Messaging'in compare toggle'ının birebiri.
-              v0.10.1025 (R1) — ipucu doğru olanı söylüyor: prior "eşit
-              uzunlukta" değil, aynı sayıda 5 dk kova; süren pencerede prior
-              sayaçları sunucuda dolu kısma oranlanıyor. */}
-          <label style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
-            title="Bu pencereyi bir önceki pencereyle karşılaştırır. Süren pencerede önceki pencerenin sayıları (çağrı, hata), süren pencerenin dolu kısmına oranlanır. İkinci bir sunucu okuması ekler; varsayılan kapalı.">
-            <input type="checkbox" checked={compare}
-              onChange={e => setCompare(e.target.checked)} />
+            <NativeSelectOption value="">All db names</NativeSelectOption>
+            {dbNames.map(x => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+          </NativeSelect>
+        )}
+        // v0.9.405 — URL-state taşıyan sayfa görünüm kaydedebilmeli (saved_views, Endpoints emsali).
+        saved={<SavedViewsBar page="databases" variant="compact" />}
+        // Clear yalnız süzgeç etkinken (K10: q / msys / compare'i korur, aynen).
+        actions={(
+          <>
+            {(dbsys || dbname || dbinst || dbcaller) && (
+              <Button variant="secondary" onClick={clearFilters}>Clear</Button>
+            )}
+            <Link to="/databases/slow-queries" className="sec"
+              title="Every statement class across services, sorted by total DB time (server-side, all pages)">
+              <Turtle size={14} strokeWidth={1.75} /> {tr('stmt.allStatements')} →
+            </Link>
+          </>
+        )}
+        // K3: kıyas görünüm seçeneği, tablo üstü sağ. v0.9.433 — Messaging'in kıyasının birebiri;
+        // v0.10.1025 (R1) — prior aynı sayıda 5 dk kova, süren pencerede dolu kısma oranlanır.
+        viewOptions={(
+          <ShButton variant="secondary" size="xs" aria-pressed={compare}
+            title="Bu pencereyi bir önceki pencereyle karşılaştırır. Süren pencerede önceki pencerenin sayıları (çağrı, hata), süren pencerenin dolu kısmına oranlanır. İkinci bir sunucu okuması ekler; varsayılan kapalı."
+            onClick={() => setCompare(!compare)}>
             Compare vs prior
-          </label>
-          <Link to="/databases/slow-queries" className="sec"
-            style={{
-              fontSize: 12, padding: '5px 12px', borderRadius: 6,
-              border: '1px solid var(--border)', background: 'var(--bg3)',
-              color: 'var(--accent2)', textDecoration: 'none',
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-            }}
-            title="Every statement class across services, sorted by total DB time (server-side, all pages)">
-            <Turtle size={14} strokeWidth={1.75} /> {tr('stmt.allStatements')} →
-          </Link>
-        </div>
-        {/* v0.9.405 (desen paritesi) — Spinner yerine tablo iskeleti:
-            gerçek tablo ~11 kolon; iskelet aynı kalıpta gelince veri
-            indiğinde düzen zıplamıyor (Endpoints deseni). */}
-        {/* v0.9.405 — URL-state taşıyan sayfa görünüm kaydedebilmeli
-            (saved_views şeması hazır; Endpoints emsali). */}
-        <SavedViewsBar page="databases" />
+          </ShButton>
+        )}>
         {/* v0.9.834 — v0.9.820'nin KPI şeridi + üç grafiği ve v0.9.822'nin
             doygunluk karosu KALDIRILDI (operatör: bu metrikler gereksiz).
             Doygunluk VERİSİ kaybolmadı: receiver satırının çekmecesinde
@@ -604,7 +606,7 @@ export default function DatabasesPage() {
             </div>
           </>
         )}
-      </PageShell>
+      </ListPage>
     </>
   );
 }
