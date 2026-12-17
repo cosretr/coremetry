@@ -119,7 +119,8 @@ afterEach(() => {
 });
 
 const dataRows = () => [...host!.querySelectorAll('tbody tr')].filter(tr => tr.querySelectorAll('td').length > 1);
-const shapeBox = () => [...host!.querySelectorAll('label')]
+// Liste şablonu FAZ 4: şekil gruplaması tablo üstü görünüm anahtarı (aria-pressed / aria-disabled).
+const shapeBox = () => [...host!.querySelectorAll('button')]
   .find(l => l.textContent?.includes('Group by shape'))!;
 
 describe('/endpoints metrik kipi = HTTP Metrics PromQL (v0.10.1359)', () => {
@@ -175,14 +176,14 @@ describe('/endpoints metrik kipi = HTTP Metrics PromQL (v0.10.1359)', () => {
   it('şekil gruplaması metrik kipinde devre dışı (gerekçe title\'da); URL shape=1 sorguyu değiştirmez', async () => {
     await mount(`/endpoints?src=metric&range=3h&service=${SVC}&shape=1`);
     const lab = shapeBox();
-    expect((lab.querySelector('input') as HTMLInputElement).disabled).toBe(true);
-    expect((lab.querySelector('input') as HTMLInputElement).checked).toBe(false);
+    expect(lab.getAttribute('aria-disabled')).toBe('true');
+    expect(lab.getAttribute('aria-pressed')).toBe('false');
     expect(lab.getAttribute('title')).toContain('Metrik kipinde şekle göre gruplama yok');
   });
 
   it('span kipinde şekil kutusu etkin', async () => {
     await mount('/endpoints?range=3h');
-    expect((shapeBox().querySelector('input') as HTMLInputElement).disabled).toBe(false);
+    expect(shapeBox().getAttribute('aria-disabled')).toBeNull();
     expect(m.prom).toHaveLength(0);
   });
 

@@ -179,11 +179,6 @@
       "count": 2
     }
   },
-  "src/pages/Endpoints.tsx": {
-    "ui/no-raw-element": {
-      "count": 5
-    }
-  },
   "src/pages/Events.tsx": {
     "ui/no-raw-element": {
       "count": 3

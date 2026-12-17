@@ -3,6 +3,7 @@
 //
 // BİLEŞİM, yeni kabuk değil: PageShell (`#content`) + FilterBar (→ PageControls: yapışkan sınıf,
 // `--controls-h`, ≤640px katlama) + MoreFilters. Sıra ve hiza BURADA belirlenir, sayfada değil:
+//   üst                 header (isteğe bağlı, FAZ 4 K7: kapsam sekmeleri) — PageShell içinde satırdan önce
 //   filtre satırı SOL   search → filters → "Diğer filtreler" (içerik satırın altında, tam genişlik)
 //   filtre satırı SAĞ   saved → actions → primaryAction (en sağda, tek)
 //   tablo üstü    SOL   resultInfo                 SAĞ  viewOptions
@@ -35,6 +36,8 @@ import { FilterBar, type FilterChip } from './FilterBar';
 import { MoreFilters } from './MoreFilters';
 
 export interface ListPageProps {
+  /** Filtre satırının üstü (FAZ 4, K7: Endpoints HTTP/RPC sekmeleri). Verilmezse DOM bugünküyle aynı. */
+  header?: ReactNode;
   /** Arama (seçici ya da kutu) — filtre satırının ilk elemanı; ≤640px'te katlanmaz. */
   search: ReactNode;
   /** Sık kullanılan süzgeçler — aramanın sağında. */
@@ -62,7 +65,7 @@ const noop = () => {};
 const has = (n: ReactNode) => n != null && n !== false && n !== '';
 
 export function ListPage({
-  search, filters, moreFilters, saved, actions, primaryAction, resultInfo, viewOptions,
+  header, search, filters, moreFilters, saved, actions, primaryAction, resultInfo, viewOptions,
   controls = true, children,
 }: ListPageProps) {
   // Dizi (Fragment değil): PageControls `Children.toArray` ile çocukları tek tek görür —
@@ -88,6 +91,7 @@ export function ListPage({
 
   return (
     <PageShell>
+      {has(header) && <div data-lp-slot="header" className="contents">{header}</div>}
       {controls && (
         <FilterBar sticky chips={NO_CHIPS} onChange={noop} actions={right}>
           {left}

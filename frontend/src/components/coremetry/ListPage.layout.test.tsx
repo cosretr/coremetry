@@ -168,3 +168,28 @@ describe('ListPage — ≤640px (PageControls katlaması)', () => {
     expect(bar.querySelector('.pc-actions')!.lastElementChild!.contains(q(bar, 'primary'))).toBe(true);
   });
 });
+
+describe('ListPage — header yuvası (FAZ 4, K7)', () => {
+  it('verilmezse DOM aynı: yuva yok, kabuğun ilk çocuğu filtre satırı', () => {
+    const el = render();
+    // useId kimlikleri her bağlamada değişir; karşılaştırmada soyulur.
+    const norm = (h: string) => h.replace(/(«r[0-9a-z]+»|_r_[0-9a-z]+_|:r[0-9a-z]+:|radix-[^"]+)/g, 'ID');
+    const html = norm(el.innerHTML);
+    expect(el.querySelector('[data-lp-slot="header"]')).toBeNull();
+    const shell = el.firstElementChild!;
+    expect(shell.firstElementChild!.matches('.controls') || shell.firstElementChild!.querySelector('.controls') !== null).toBe(true);
+    // Boş değerler de yuva açmaz: DOM birebir aynı.
+    for (const header of [null, false, ''] as const) {
+      act(() => { root?.unmount(); }); host?.remove();
+      expect(norm(render({ header }).innerHTML)).toBe(html);
+    }
+  });
+  it('verilirse kabuğun içinde, filtre satırından ve tablodan önce', () => {
+    const el = render({ header: <div role="tablist" data-t="tabs" /> });
+    const slot = el.querySelector('[data-lp-slot="header"]')!;
+    expect(slot.parentElement).toBe(el.firstElementChild);
+    expect(slot.parentElement!.firstElementChild).toBe(slot);
+    expect(slot.classList.contains('contents')).toBe(true);
+    expect(ordered([q(el, 'tabs'), el.querySelector('.controls')!, q(el, 'search'), q(el, 'count'), q(el, 'table')])).toBe(true);
+  });
+});

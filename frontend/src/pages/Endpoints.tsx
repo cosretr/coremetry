@@ -31,13 +31,15 @@ import { SearchField } from '@/components/ui/SearchField';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { EndpointRow } from '@/lib/types';
 import { traceHref } from '@/lib/traceHref';
-import { PageControls } from '@/components/coremetry/PageControls';
+import { ListPage } from '@/components/coremetry/ListPage';
+import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
+import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
+import { Button as ShButton } from '@/components/shadcn/button';
 import { Button } from '@/components/ui/Button';
 import { MethodBadge } from '@/components/ui'; // v0.10.1429 — method rozeti atomdan (v0.10.1425)
 import { IconButton } from '@/components/ui/IconButton';
 import { useAuth } from '@/components/AuthProvider';
 import { RouteAlertModal } from '@/pages/alerts/RouteAlertModal'; // v0.10.705
-import { PageShell } from '@/components/coremetry/PageShell';
 import { EndpointColumnFilter, type EndpointFilterCol } from './endpoints/EndpointColumnFilter'; // v0.10.2209
 import { endpointOrderKey, normMethod, normStatusClass } from './endpoints/endpointColFilter';
 import { parseStoredOrder } from '@/lib/depsTable';
@@ -235,8 +237,9 @@ export default function EndpointsPage() {
     if (urlSearch !== search) setSearch(urlSearch);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- yalnız URL değişiminde
   }, [urlSearch]);
-  // "/" focuses this filter via the shared table keyboard-nav.
-  const searchRef = useRef<HTMLInputElement>(null);
+  // Yol kutusu: "eşleşme yok" temizliğinde odak buraya döner. `/` artık ListPage'in arama
+  // yuvasından (data-shortcut-search) gelir; useDataTable'a ref verilmez (C3: tek sahip).
+  const pathInputRef = useRef<HTMLInputElement>(null);
   const cluster = params.get('cluster') ?? '';
   const setCluster = (v: string) => setParams(prev => {
     const next = new URLSearchParams(prev);
@@ -521,8 +524,8 @@ export default function EndpointsPage() {
       // would be a small lie repeated on every row.
       .map(c => (c.id === 'path' && entry === 'rpc' ? { ...c, label: 'Operation' } : c)),
     [visibleCols, entry, service, src]);
-  // onOpen + searchRef wire the app-wide keyboard nav: j/k select a
-  // row, Enter/o open its service detail, "/" focuses the path filter.
+  // onOpen wires the app-wide keyboard nav: j/k select a row, Enter/o
+  // open it; "/" comes from ListPage's search slot (liste şablonu FAZ 4).
   // v0.10.2209 — kolon yer değiştirme (/traces deseni): sıra sekme başına
   // localStorage'da; Service / Path sabit (stickyLeft), Traces sağda sabit.
   const orderKey = endpointOrderKey(ENDPOINTS_TABLE_KEY, entry);
@@ -560,7 +563,6 @@ export default function EndpointsPage() {
     // different questions from the same selected row; the drill-down
     // now has a page of its own and both affordances land on it.
     onOpen: openEndpointPage,
-    searchRef,
   });
   // v0.9.1256 — sola sabit kimlik kolonlarının kümülatif ofsetleri
   // (görünür kolonlar + resize'lı genişliklerle; saf çekirdek).
@@ -754,7 +756,7 @@ export default function EndpointsPage() {
     : filterClears.length > 0 ? {
       kind: 'no-match',
       onClearFilters: filterClears.length === 1 ? filterClears[0] : undefined,
-      returnFocusRef: searchRef,
+      returnFocusRef: pathInputRef,
     }
     : metricMode ? {
       // v0.10.1359
@@ -769,127 +771,62 @@ export default function EndpointsPage() {
   return (
     <>
       <Topbar title={tn('nav.endpoints')} range={range} onRangeChange={setRange} envApplies sampling="endpoints" />
-      <PageShell>
-        {/* v0.9.308 (brief N6c) — the page's whole selection already
-            lives in the URL: service, search, cluster, limit, compare,
-            shape, ?cols=, ?endpoint= and the s_endpoints sort pair.
-            Two comments in this file name SavedViewsBar as the REASON
-            that was done — the bar itself was simply never mounted.
-            Persistence rides the existing saved_views(page='…') table,
-            so this is one import and one line: no new schema, no new
-            endpoint, no new state. */}
-        <SavedViewsBar page="endpoints" />
-        {/* v0.9.313 (brief N1) — the table filtered `http_route != ''`
-            from day one, so gRPC servers and queue consumers were not
-            merely unlisted, they were INVISIBLE and nothing said so.
-            An operator read "these are all my entry points" and got an
-            incomplete truth. Two tabs, one MV: `name` and `kind` were
-            already dimensions on it, they simply never reached the
-            projection. */}
-        <TabStrip ariaLabel="Inbound surface" value={entry} onChange={setEntry} style={{ marginBottom: 10, fontSize: 12 }} tabs={[
-          { key: 'http', label: 'HTTP', title: 'Inbound requests carrying an http.route — the table as it has always been.' },
-          { key: 'rpc', label: 'RPC & Messaging', title: t('ep.tab.rpcTitle', lang) },
-        ]} />
-        <PageControls sticky>
-          <ServicePicker value={service} onChange={setService}
-            placeholder="Filter by service…" width={200} />
-          {/* v0.9.1004 (M2/O5) — dar ekranda yüzeyde kalan kontrol
-              sayfanın araması olsun; işaretsizken ServicePicker
-              seçiliyor ve yol filtresi popover'ın arkasına düşüyordu. */}
-          <SearchField ref={searchRef} value={search} data-pc-lead
+      {/* Liste şablonu FAZ 4 (list-page-audit §5.1): HTTP/RPC sekmeleri şablonun üstünde (K7),
+          ana düğme yok (K2), kıyas ve şekil tablo üstü sağda görünüm seçeneği (K3), limit sonuç
+          sayısının yanında (K8), başlık hunileri yerinde (K5). URL anahtarları aynı. */}
+      <ListPage
+        // v0.9.313 (brief N1) — gRPC sunucuları ve kuyruk tüketicileri ayrı sekmede (?entry=rpc).
+        header={(
+          <TabStrip ariaLabel="Inbound surface" value={entry} onChange={setEntry} tabs={[
+            { key: 'http', label: 'HTTP', title: 'Inbound requests carrying an http.route — the table as it has always been.' },
+            { key: 'rpc', label: 'RPC & Messaging', title: t('ep.tab.rpcTitle', lang) },
+          ]} />
+        )}
+        search={(
+          <SearchField ref={pathInputRef} value={search}
             onChange={v => { setSearch(v); setSearchParam(v); }}
             placeholder="Filter by path (substring)…"
             aria-label="Filter endpoints by path"
             hint="/" width={280} />
-          {/* Cluster filter — same source as the Services page so
-              an operator who picked a cluster there sees a
-              symmetric set here. Hidden when no cluster signal
-              is present in the window (resource attr keys
-              k8s.cluster.name / openshift.cluster.name / cluster
-              unset across all spans). */}
-          {clusterOptions.length > 0 && (
-            <select value={cluster}
-              onChange={e => setCluster(e.target.value)}
-              style={{ minWidth: 160 }}
-              title={`${clusterOptions.length} cluster${clusterOptions.length === 1 ? '' : 's'} detected`}>
-              <option value="">All clusters ({clusterOptions.length})</option>
-              {clusterOptions.map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          )}
-          <select value={src}
-            onChange={e => setSrc(e.target.value === 'metric' ? 'metric' : 'span')}
-            style={{ fontSize: 12 }}
-            aria-label={t('ep.srcSelect', lang)}
-            title={t(src === 'metric' ? 'ep.list.srcMetricTitle' : 'ep.list.srcSpanTitle', lang)}>
-            <option value="span">{t('ep.src.span', lang)}</option>
-            <option value="metric">{t('ep.src.metric', lang)}</option>
-          </select>
-          {metricMode && <InfraRoutesToggle hidden={infraHidden} />}
-          <span style={{ color: 'var(--text3)', fontSize: 12, marginLeft: 'auto' }}>
-            {rows && (
-              <>
-                Top {fmtNum(rows.length)} by{' '}
-                {ENDPOINT_COLS.find(c => c.id === sortBy)?.label.toLowerCase() ?? sortBy}
-                {/* v0.9.812 — havuz boyutu artık SUNUCUDAN gelir. Sabit
-                    "~1000" metni v0.9.762'den beri yanlıştı: havuz limit
-                    ile birlikte büyüyor. */}
-                {sortBy === 'p99Delta' && pool > 0 && (
-                  <span style={{ color: 'var(--text3)', marginLeft: 6 }}
-                        title={tf('ep.pool.title', lang, { n: pool })}>
-                    {tf('ep.pool.hint', lang, { n: fmtNum(pool) })}
-                  </span>
-                )}
-                {(rows.length >= limit || poolCapped) && (
-                  <span style={{ color: 'var(--warn)', marginLeft: 6 }}
-                        title={metricMode // v0.10.1359
-                          ? tf('ep.cap.metric', lang, { n: metricN })
-                          : poolCapped
-                          ? tf('ep.cap.pool', lang, { n: pool })
-                          : 'Result hit the limit — long-tail endpoints may be hidden'}>
-                    (capped)
-                  </span>
-                )}
-              </>
+        )}
+        filters={(
+          <>
+            <ServicePicker value={service} onChange={setService}
+              placeholder="Filter by service…" width={200} />
+            {/* Cluster seçimi Services ile aynı kaynaktan; pencerede cluster sinyali yoksa gizli. */}
+            {clusterOptions.length > 0 && (
+              <NativeSelect size="sm" className={FIELD_SURFACE} value={cluster}
+                onChange={e => setCluster(e.target.value)}
+                title={`${clusterOptions.length} cluster${clusterOptions.length === 1 ? '' : 's'} detected`}>
+                <NativeSelectOption value="">All clusters ({clusterOptions.length})</NativeSelectOption>
+                {clusterOptions.map(c => (
+                  <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>
+                ))}
+              </NativeSelect>
             )}
-          </span>
-          {/* Limit dropdown — operator pulls the long tail when
-              the table is at-cap and they want to see the lower-
-              traffic endpoints. Capped at 5000 server-side. */}
-          <select value={limit}
-            onChange={e => setLimit(Number(e.target.value))}
-            style={{ fontSize: 12 }}
-            title="Maximum rows returned by the backend">
-            <option value={100}>top 100</option>
-            <option value={500}>top 500</option>
-            <option value={1000}>top 1000</option>
-            <option value={2000}>top 2000</option>
-            <option value={5000}>top 5000</option>
-            <option value={10000}>All (10000)</option>
-          </select>
-          <label style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
-            title="Compare current window against the immediately-preceding equal-length window. Adds a second backend scan; off by default.">
-            <input type="checkbox"
-              checked={compare}
-              onChange={e => setCompare(e.target.checked)} />
-            Compare vs prior
-          </label>
-          {/* v0.10.1359 — metrik kipinde devre dışı: satır greni sekmeyle aynı (method, route). */}
-          <label style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4, cursor: metricMode ? 'not-allowed' : 'pointer', opacity: metricMode ? 0.6 : undefined }}
-            title={metricMode
-              ? t('ep.shapeMetric', lang)
-              : 'Group endpoints by normalized shape: paths carrying IDs (/orders/8421) collapse into one stable group (/orders/:id). p99/error-rate stay exact.'}>
-            <input type="checkbox"
-              checked={bySignature}
-              disabled={metricMode} // v0.10.1359
-              onChange={e => setBySignature(e.target.checked)} />
-            Group by shape
-          </label>
-          {/* v0.5.405 — fix-me-first preset. Sorts by composite
-              impact (calls × p99 × (1+errorRate)) so high-traffic
-              slow + erroring endpoints float to the top. */}
-          <Button size="sm"
+          </>
+        )}
+        // Kaynak (span / metrik) Diğer filtreler'de; metrik kipindeyse ya da açık seçildiyse açık gelir.
+        moreFilters={{
+          activeCount: explicitSrc !== null || metricMode ? 1 : 0,
+          content: (
+            <>
+              <NativeSelect size="sm" className={FIELD_SURFACE} value={src}
+                onChange={e => setSrc(e.target.value === 'metric' ? 'metric' : 'span')}
+                aria-label={t('ep.srcSelect', lang)}
+                title={t(src === 'metric' ? 'ep.list.srcMetricTitle' : 'ep.list.srcSpanTitle', lang)}>
+                <NativeSelectOption value="span">{t('ep.src.span', lang)}</NativeSelectOption>
+                <NativeSelectOption value="metric">{t('ep.src.metric', lang)}</NativeSelectOption>
+              </NativeSelect>
+              {metricMode && <InfraRoutesToggle hidden={infraHidden} />}
+            </>
+          ),
+        }}
+        // v0.9.308 (brief N6c) — sayfanın bütün seçimi URL'de; kayıtlı görünüm saved_views(page='endpoints').
+        saved={<SavedViewsBar page="endpoints" variant="compact" />}
+        // v0.5.405 — fix-me-first: calls × p99 × (1+errorRate) sıralaması.
+        actions={(
+          <Button
             variant={dt.sort.id === 'impact' ? 'accent' : 'secondary'}
             aria-pressed={dt.sort.id === 'impact'}
             onClick={() => dt.setSort({ id: 'impact', dir: 'desc' })}
@@ -897,11 +834,79 @@ export default function EndpointsPage() {
             leftIcon={<Zap size={12} strokeWidth={1.75} />}>
             Worst by impact
           </Button>
-          <ColumnToggle
-            columns={ENDPOINT_COLS.filter(c => !c.headerHidden).map(c => ({ id: c.id, label: c.label }))}
-            visible={visibleCols}
-            onChange={changeVisibleCols} />
-        </PageControls>
+        )}
+        resultInfo={(
+          <>
+            {rows && (
+              <span>
+                Top {fmtNum(rows.length)} by{' '}
+                {ENDPOINT_COLS.find(c => c.id === sortBy)?.label.toLowerCase() ?? sortBy}
+                {/* v0.9.812 — havuz boyutu SUNUCUDAN gelir (havuz limit ile büyür). */}
+                {sortBy === 'p99Delta' && pool > 0 && (
+                  <span className="cell-faint"
+                        title={tf('ep.pool.title', lang, { n: pool })}>
+                    {' '}{tf('ep.pool.hint', lang, { n: fmtNum(pool) })}
+                  </span>
+                )}
+                {(rows.length >= limit || poolCapped) && (
+                  <span className="cell-warn"
+                        title={metricMode // v0.10.1359
+                          ? tf('ep.cap.metric', lang, { n: metricN })
+                          : poolCapped
+                          ? tf('ep.cap.pool', lang, { n: pool })
+                          : 'Result hit the limit — long-tail endpoints may be hidden'}>
+                    {' '}(capped)
+                  </span>
+                )}
+              </span>
+            )}
+            {/* Listelenen çağrı / hata — KAPSAM SADECE GÖRÜNEN SATIRLAR (limit dışı endpoint'ler
+                burada YOK); v0.9.818'de kapatılan kapsam yalanı bu sayıyı filo geneli okutmaktı. */}
+            {hasRows && (
+              <span className="cell-faint"
+                title={tf('ep.listed.title', lang, { e: fmtNum(listed.errors), c: fmtNum(listed.calls) })}>
+                {' · '}{tf('ep.listed.a', lang, { n: fmtNum(listed.rows) })}
+                <b className="cell-muted">{fmtNum(listed.calls)}</b>{t('ep.listed.calls', lang)}
+                <b className={listed.errorRate >= 5 ? 'is-err'
+                  : listed.errorRate >= 1 ? 'cell-warn' : 'cell-muted'}>{fmtNum(listed.errors)}</b>{tf('ep.listed.errors', lang, { r: listed.errorRate.toFixed(2) })}
+              </span>
+            )}
+            {/* Limit (K8) — uzun kuyruk için; sabit runglar (ENDPOINT_LIMITS), sunucu 5000'de keser. */}
+            <NativeSelect size="sm" className={FIELD_SURFACE} value={limit}
+              onChange={e => setLimit(Number(e.target.value))}
+              title="Maximum rows returned by the backend">
+              <NativeSelectOption value={100}>top 100</NativeSelectOption>
+              <NativeSelectOption value={500}>top 500</NativeSelectOption>
+              <NativeSelectOption value={1000}>top 1000</NativeSelectOption>
+              <NativeSelectOption value={2000}>top 2000</NativeSelectOption>
+              <NativeSelectOption value={5000}>top 5000</NativeSelectOption>
+              <NativeSelectOption value={10000}>All (10000)</NativeSelectOption>
+            </NativeSelect>
+          </>
+        )}
+        // K3: görünüm seçenekleri (Services "Δ" anahtarıyla aynı düğme dili). Şekil gruplaması
+        // metrik kipinde kilitli (v0.10.1359: satır greni sekmeyle aynı (method, route)).
+        viewOptions={(
+          <>
+            <ShButton variant="secondary" size="xs" aria-pressed={bySignature}
+              aria-disabled={metricMode || undefined}
+              title={metricMode
+                ? t('ep.shapeMetric', lang)
+                : 'Group endpoints by normalized shape: paths carrying IDs (/orders/8421) collapse into one stable group (/orders/:id). p99/error-rate stay exact.'}
+              onClick={() => { if (!metricMode) setBySignature(!bySignature); }}>
+              Group by shape
+            </ShButton>
+            <ShButton variant="secondary" size="xs" aria-pressed={compare}
+              title="Compare current window against the immediately-preceding equal-length window. Adds a second backend scan; off by default."
+              onClick={() => setCompare(!compare)}>
+              Compare vs prior
+            </ShButton>
+            <ColumnToggle
+              columns={ENDPOINT_COLS.filter(c => !c.headerHidden).map(c => ({ id: c.id, label: c.label }))}
+              visible={visibleCols}
+              onChange={changeVisibleCols} />
+          </>
+        )}>
 
         {/* v0.9.812 — sıralama havuzu şeridi. "Kötüleşenler önce"
             sıralaması delta'yı SQL'de hesaplayamaz: sunucu çağrıya göre
@@ -931,32 +936,6 @@ export default function EndpointsPage() {
             combination EXPLICITLY rather than rendering an empty table
             under an "RPC & Messaging" heading; the reason rides the error
             row (rpcNeedsMv) so the refusal is actionable. */}
-        {/* v0.10.24xx (CLS) — "listelenen toplam" satırı satırlar gelince belirir ve
-            tabloyu ~29 px iterdi; yüklenirken aynı yükseklikte yer tutucu. */}
-        {rows === undefined && <div aria-hidden style={{ marginBottom: 12, minHeight: 17 }} />}
-        {hasRows && (
-          <>
-            {/* v0.9.834 — v0.9.818/819'un KPI şeridi + üç grafiği
-                KALDIRILDI (operatör: bu metrikler gereksiz). Sayfa
-                yeniden tablo-önce: aşağıdaki "listelenen toplam" satırı
-                ve satır içi sparkline'lar duruyor, /api/endpoints/series
-                ve okuyucusu ise silindi. */}
-            {/* Listelenen çağrı / hata — KAPSAM SADECE GÖRÜNEN SATIRLAR
-                (limit dışı endpoint'ler burada YOK). Cümle bunu açıkça
-                "Listelenen N satırın toplamı" diye kuruyor: v0.9.818'de
-                kapattığımız kapsam yalanı, tam da bu sayıyı filo geneli
-                gibi okutmaktı. */}
-            <div style={{ marginBottom: 12, fontSize: 11.5, color: 'var(--text3)' }}
-              title={tf('ep.listed.title', lang, { e: fmtNum(listed.errors), c: fmtNum(listed.calls) })}>
-              {tf('ep.listed.a', lang, { n: fmtNum(listed.rows) })}
-              <b style={{ color: 'var(--text2)' }}>{fmtNum(listed.calls)}</b>{t('ep.listed.calls', lang)}
-              <b style={{
-                color: listed.errorRate >= 5 ? 'var(--err)'
-                  : listed.errorRate >= 1 ? 'var(--warn)' : 'var(--text2)',
-              }}>{fmtNum(listed.errors)}</b>{tf('ep.listed.errors', lang, { r: listed.errorRate.toFixed(2) })}
-            </div>
-          </>
-        )}
         <div className="table-wrap">
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} leading={[22]} />
@@ -1266,7 +1245,7 @@ export default function EndpointsPage() {
           <RouteAlertModal open onClose={() => setAlertRow(null)} env={env || undefined}
             target={{ service: alertRow.service, route: alertRow.path }} />
         )}
-      </PageShell>
+      </ListPage>
     </>
   );
 }
