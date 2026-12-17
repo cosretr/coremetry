@@ -1604,7 +1604,7 @@ function LogsInner() {
           since={autocompleteSince}
           compiledSearch={compiledSearch}
           traceHint={traceHint} onUseTraceHint={applyTraceHint} />
-        <LogsNotices live={live} env={env} team={filter.team} hasTrace={filter.hasTrace}
+        <LogsNotices live={live} env={env} team={filter.team} severity={filter.severity} hasTrace={filter.hasTrace}
           scopeFallback={scopeDecision.kind === 'fallback-all' ? scopeDecision.reason : ''} /* v0.10.1868 */
           data={staticQ.data} />
 

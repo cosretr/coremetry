@@ -225,3 +225,28 @@ describe('/logs takım süzgeci elle (v0.10.1477 → v0.10.1855)', () => {
     expect(q('[data-testid="logs-team-unapplied"]')).not.toBeNull();
   });
 });
+
+// Bulgu (docs/logs/log-search-v2-audit.md §5 yan bulgu; operatör kararı 9,
+// 2026-12-16): ES'te sayısal seviye alanı (fields.severityNo) boşken sunucu
+// `unappliedFilters:["severity"]` döndürüyor, ama /logs bu listeden yalnız
+// `team`'i okuyordu → ERROR çipine basan kullanıcı tüm seviyeleri görüyor ve
+// süzgecin uygulanmadığını bilmiyordu. Takım çipinin eşi dürüst rozet.
+describe('/logs seviye süzgeci uygulanamadı rozeti (audit §5 yan bulgu, karar 9)', () => {
+  const badge = () => q('[data-testid="logs-severity-unapplied"]');
+  it('seviye tabanı + unappliedFilters:["severity"] → rozet görünür', async () => {
+    m.unapplied = ['severity'];
+    await mountLogs(`/logs?severity=17&range=${RANGE}`);
+    expect(m.logsCalls.at(-1)!.severity).toBe(17);
+    expect(badge()).not.toBeNull();
+    expect(badge()!.getAttribute('title')).toBeTruthy();
+  });
+  it('seviye tabanı yokken rozet çizilmez (bayat liste rozet doğurmaz)', async () => {
+    m.unapplied = ['severity'];
+    await mountLogs(`/logs?range=${RANGE}`);
+    expect(badge()).toBeNull();
+  });
+  it('sunucu seviyeyi uyguladıysa (liste boş) rozet yok', async () => {
+    await mountLogs(`/logs?severity=17&range=${RANGE}`);
+    expect(badge()).toBeNull();
+  });
+});

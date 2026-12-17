@@ -2395,6 +2395,8 @@ export const EN: Record<string, string> = {
   'logs.team.chipTitle':      'Exact match on the configured team field(s), every spelling of this team',
   'logs.team.unapplied':      'team filter not applied — no team field on this log source',
   'logs.team.unappliedTitle': 'The team filter could not be applied: the log backend is ClickHouse or no Team field is set in Settings → Elasticsearch. The rows below are NOT filtered by team.',
+  'logs.severity.unapplied':      'severity filter not applied — no numeric severity field on this log source',
+  'logs.severity.unappliedTitle': 'The severity filter could not be applied: no "Severity (number)" field is set in Settings → Elasticsearch → Document field map. The rows below are NOT filtered by severity; every level is listed.',
   // v0.10.1491 — operasyon kartı (R3 trace yarısı, /endpoint "Kod ve çağrılar")
   'endpoint.opcard.title':      'Code & calls',
   'endpoint.opcard.sub':        'sample · {n} traces',

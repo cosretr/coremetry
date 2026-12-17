@@ -14,6 +14,8 @@ export interface LogsNoticesProps {
   live: boolean;
   env: string;
   team: string;
+  /** Seviye tabanı (OTel severity number; 0 = süzgeç yok). */
+  severity: number;
   hasTrace: boolean;
   /** Statik liste sorgusunun cevabı (yükleniyorken undefined). */
   data: LogsResponse | undefined;
@@ -22,7 +24,7 @@ export interface LogsNoticesProps {
   scopeFallback?: string;
 }
 
-export function LogsNotices({ live, env, team, hasTrace, data, scopeFallback }: LogsNoticesProps) {
+export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFallback }: LogsNoticesProps) {
   const tr = useT();
   const shardsFailed = data?.shardsFailed ?? 0;
   const items = [
@@ -49,6 +51,15 @@ export function LogsNotices({ live, env, team, hasTrace, data, scopeFallback }: 
     !live && !!team && !!data?.unappliedFilters?.includes('team') && (
       <span key="team" className="badge b-warn" data-testid="logs-team-unapplied" title={tr('logs.team.unappliedTitle')}>
         ⚠ {tr('logs.team.unapplied')}
+      </span>
+    ),
+    /* Log Search v2 audit karar 9 — HONEST severity chip (takım çipinin eşi):
+       ES'te sayısal seviye alanı (fields.severityNo) boşsa seviye tabanı
+       uygulanmaz, sunucu unappliedFilters:["severity"] der → satırlar
+       seviyeye göre SÜZÜLMEMİŞ. Ek istek yok; yalnız cevabı okur. */
+    !live && severity > 0 && !!data?.unappliedFilters?.includes('severity') && (
+      <span key="severity" className="badge b-warn" data-testid="logs-severity-unapplied" title={tr('logs.severity.unappliedTitle')}>
+        ⚠ {tr('logs.severity.unapplied')}
       </span>
     ),
     /* v0.9.1084 — HONEST with-trace chip: ES mapping'inde yapısal trace-id

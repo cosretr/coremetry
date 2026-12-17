@@ -53,6 +53,8 @@ export const TR: Record<string, string> = {
   'logs.team.chipTitle':      'Yapılandırılmış takım alan(lar)ında bu takımın tüm yazımlarıyla tam eşleşme',
   'logs.team.unapplied':      'takım süzgeci uygulanmadı — bu log kaynağında takım alanı yok',
   'logs.team.unappliedTitle': 'Takım süzgeci uygulanamadı: log backend\'i ClickHouse ya da Ayarlar → Elasticsearch\'te Team alanı boş. Aşağıdaki satırlar takıma göre SÜZÜLMEMİŞTİR.',
+  'logs.severity.unapplied':      'seviye süzgeci uygulanmadı — bu log kaynağında sayısal seviye alanı yok',
+  'logs.severity.unappliedTitle': 'Seviye süzgeci uygulanamadı: Ayarlar → Elasticsearch → Document field map\'te "Severity (number)" alanı boş. Aşağıdaki satırlar seviyeye göre SÜZÜLMEMİŞTİR, tüm seviyeler listeleniyor.',
   // Sidebar group headings
   'navGroup.triage':     'Olay yönetimi',
   'navGroup.services':   'Servisler',
