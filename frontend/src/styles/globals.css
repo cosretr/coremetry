@@ -6159,8 +6159,9 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
    variant="compact". Tek blok; dilimler (v0.10.1498→1501) buraya ekler.
    Sorgu çubuğu: KQL kalan genişliği doldurur, eylem yuvası (.pc-actions)
    sağda. Süzgeç satırı: tüm etkin süzgeçler tek sarılan satırda çip. */
-.ld-qbar .ld-kql { flex: 1 1 320px; min-width: 240px; }
-.ld-qbar .ld-cluster { width: 160px; }
+/* Liste şablonu FAZ 4 — çubuk coremetry/ListPage (`.controls`); kök sınıf yok, kanca KQL kutusu. */
+.controls .ld-kql { flex: 1 1 320px; min-width: 240px; }
+.controls .ld-cluster { width: 160px; }
 .ld-addf { position: relative; display: inline-flex; }
 .ld-addf-label { display: grid; gap: var(--sp-2); color: var(--text2); font-size: var(--fs-xs); }
 .ld-addf-trace { width: 100%; font-size: var(--fs-sm); }
@@ -6190,16 +6191,16 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
 .ld-saved-row > .ld-saved-del { flex: 0 0 auto; width: auto; }
 .ld-saved-apply .kbd { margin-left: var(--sp-3); }
 .ld-saved-share { display: flex; align-items: center; gap: var(--sp-2); color: var(--text2); }
-.ld-qbar .pc-actions { flex-wrap: wrap; }
-.ld-qbar .pc-actions > * { white-space: nowrap; }
+.controls:has(.ld-kql) > .pc-actions { flex-wrap: wrap; }
+.controls:has(.ld-kql) > .pc-actions > * { white-space: nowrap; }
 /* v0.10.24xx (CLS) — 1440 px'te eylem yuvası zaten ikinci satıra sarılıyordu,
    ama ancak küme seçici / yazı yüzü gelince: satır SONRADAN kırılıp tüm
    sayfayı 40 px itiyordu (CLS 0,22–0,39). Sarma yazı yüzüne bağlı olduğundan
    (eşik kümesi {640,1024,1280} 1440'ı kapsamaz) yuva HER genişlikte baştan
    kendi satırında, sağa yaslı. */
-.ld-qbar .pc-actions { flex: 1 0 100%; justify-content: flex-end; margin-left: 0; }
+.controls:has(.ld-kql) > .pc-actions { flex: 1 0 100%; justify-content: flex-end; margin-left: 0; }
 @media (max-width: 640px) {
-  .ld-qbar .ld-kql { flex-basis: 100%; min-width: 0; }
+  .controls .ld-kql { flex-basis: 100%; min-width: 0; }
   .ld-kql-btn { margin-left: 0; }
 }
 /* v0.10.1499 (dilim 2) — görünüm anahtarı (Logs | Desenler | Şablonlar) ve

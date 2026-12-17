@@ -197,9 +197,9 @@ describe('sticky bar #content ağacında', () => {
     // İÇİNDE çizdiğini ayrıca çiviliyor.
     // Liste şablonu FAZ 2 — /services barı artık coremetry/ListPage'de (kabuk + `<FilterBar sticky`
     // aynı dosyada, aşağıdaki genel kurala tabi); ServicesFilters.tsx yalnız yuva içeriği.
-    const HOSTED_BY_PAGE: Record<string, [page: string, tag: string]> = {
-      'pages/logs/LogsQueryBar.tsx': ['pages/Logs.tsx', '<LogsQueryBar'],
-    };
+    // Liste şablonu FAZ 4 — /logs da ListPage'de (LogsQueryBar onu çizer; kabuk + bar ListPage.tsx'te),
+    // muafiyet kalktı. Yapı ileride başka bir saf sunum çubuğu için duruyor.
+    const HOSTED_BY_PAGE: Record<string, [page: string, tag: string]> = {};
     for (const [child, [page, tag]] of Object.entries(HOSTED_BY_PAGE)) {
       const host = readFileSync(join(SRCDIR, page), 'utf8');
       const shell = host.indexOf('<PageShell>');

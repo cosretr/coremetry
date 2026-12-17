@@ -165,43 +165,49 @@ describe('v0.10.1332 — Traces (filtre çubuğu FAZ 3)', () => {
 // dilimi: çubuk coremetry/FilterBar (PageControls bileşimi), sorgu kutusu
 // coremetry/logs/LogQueryInput, birincil = shadcn Button varsayılan varyantı
 // (md), Enter ipucu `.kbd`.
-describe('v0.10.1498 / v0.10.1821 — Logs sorgu çubuğu (Discover taslağı, shadcn)', () => {
+// Liste şablonu FAZ 4 — çubuk coremetry/ListPage yuvalarında (audit §5.1 Logs satırı):
+// arama = KQL, süzgeç = Service → Cluster → + Filter ▾, saved = Saved ▾, eylem =
+// Live tail → menüler, ana düğme = Search/↻ (tek birincil, en sağ, K1).
+describe('v0.10.1498 / v0.10.1821 / FAZ 4 — Logs sorgu çubuğu (ListPage yuvaları)', () => {
   const src = stripComments(read('pages/logs/LogsQueryBar.tsx'));
-  const a0 = src.indexOf('<FilterBar');
-  const seg = src.slice(a0, src.indexOf('</FilterBar>', a0));
-  const kids = seg.slice(at(seg, '<ServicePicker'));
-  const actions = seg.slice(0, at(seg, '<ServicePicker'));
+  const slot = (name: string, next: string) => src.slice(at(src, `${name}={(`), at(src, `${next}=`));
+  const search = slot('search', 'filters');
+  const filters = slot('filters', 'saved');
+  const actions = slot('actions', 'primaryAction');
+  const primary = src.slice(at(src, 'primaryAction={('));
 
-  it('çubuk sırası: Service → Cluster → KQL → Search/↻; başka filtre yok', () => {
-    expect(a0, 'FilterBar bulunamadı').toBeGreaterThanOrEqual(0);
-    const order = ['<ServicePicker', 'All clusters', '<LogQueryInput', '<span className="search-go" data-pc-pin>']
-      .map(n => at(kids, n));
+  it('arama yuvası yalnız KQL; süzgeç sırası Service → Cluster → + Filter', () => {
+    expect(src).toContain('<ListPage');
+    expect(search).toContain('<LogQueryInput');
+    expect(search).not.toContain('<ServicePicker');
+    const order = ['<ServicePicker', 'All clusters', '{p.addFilter}'].map(n => at(filters, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
     for (const n of ['Filter logs by trace ID', 'With trace', '>Reset<', '<ShareButton', 'Live tail', 'SavedViewsBar']) {
-      expect(kids, n).not.toContain(n);
+      expect(filters, n).not.toContain(n);
     }
   });
 
   it('Search md + ipucu; ↻ aynı yuvada, ikisi de tek birincil (varyant/boy yazılmaz)', () => {
-    expect(kids).toMatch(/<span className="search-go" data-pc-pin>\s*\{refreshMode \? \(\s*<Button aria-label="Yenile"/);
-    expect(kids).toMatch(/: \(\s*<Button onClick=\{p\.onApply\}>Search<\/Button>\s*\)\}\s*<kbd className="kbd"/);
-    expect((kids.match(/<Button\b/g) ?? []).length).toBe(2);
-    expect(kids).not.toMatch(/<Button[^>]*\b(variant|size)=/);
+    expect(primary).toMatch(/<span className="search-go">\s*\{refreshMode \? \(\s*<Button aria-label="Yenile"/);
+    expect(primary).toMatch(/: \(\s*<Button onClick=\{p\.onApply\}>Search<\/Button>\s*\)\}\s*<kbd className="kbd"/);
+    expect((primary.match(/<Button\b/g) ?? []).length).toBe(2);
+    expect(primary).not.toMatch(/<Button[^>]*\b(variant|size)=/);
   });
 
-  it('sağ küme actions yuvasında: + Filter → Live tail → menüler', () => {
-    const order = ['{p.addFilter}', "'▶ Live tail'", '{p.menus}'].map(n => at(actions, n));
+  it('sağ küme: Saved ▾ (saved) → Live tail → menüler', () => {
+    const order = ["'▶ Live tail'", '{p.menus}'].map(n => at(actions, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(src).toContain('saved={p.saved}');
     const page = stripComments(read('pages/Logs.tsx'));
+    expect(page).toContain('saved={<SavedViewsBar page="logs" variant="compact" />}');
     const menus = page.slice(at(page, 'menus={('));
-    const m = ['<SavedViewsBar page="logs" variant="compact" />', '<LogsShareMenu', '<LogsMoreMenu']
-      .map(n => at(menus, n));
+    const m = ['<LogsNLToggle', '<LogsShareMenu', '<LogsMoreMenu'].map(n => at(menus, n));
     expect(m).toEqual([...m].sort((x, y) => x - y));
     expect(page).toContain('addFilter={(\n            <LogsAddFilterMenu');
   });
 
   it('sağa itme tek yerde: barda satır-içi marginLeft: auto yok', () => {
-    expect(seg).not.toMatch(/marginLeft:\s*'auto'/);
+    expect(src).not.toMatch(/marginLeft:\s*'auto'/);
   });
 });
 

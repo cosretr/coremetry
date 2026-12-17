@@ -18,9 +18,17 @@
 // satırı (LogQueryErrorLine, role=alert). Süzgeç hapları ayrı satırda kalır
 // (LogsFilterRow) — FilterBar'ın çip listesi bu dilimde boş. ui/ importu
 // ve satır içi stil yok.
+//
+// Liste şablonu FAZ 4 (audit §5.1 Logs satırı) — çubuk artık coremetry/ListPage:
+// arama yuvası KQL kutusu (LogQueryInput, `/` hedefi), süzgeç yuvası Service ·
+// Cluster · + Filter ▾, kayıtlı görünüm Saved ▾ (compact), ikincil eylemler
+// Live tail (K7) · menüler, tek ana düğme Search / ↻ en sağda (K1; canlı
+// kuyrukta hep Search). Sayfa gövdesi (hata satırı, süzgeç satırı, rozetler,
+// alan paneli + histogram + tablo) `children` olarak aynen akar (K5, K10–K12).
+
 import type { ReactNode } from 'react';
 import { ServicePicker } from '@/components/ServicePicker';
-import { FilterBar } from '@/components/coremetry/FilterBar';
+import { ListPage } from '@/components/coremetry/ListPage';
 import { LogQueryInput, LogQueryErrorLine } from '@/components/coremetry/logs';
 import { Button } from '@/components/shadcn/button';
 import { Toggle } from '@/components/shadcn/toggle';
@@ -53,10 +61,14 @@ export interface LogsQueryBarProps {
   live: boolean;
   onToggleLive: () => void;
   liveGap: boolean;
-  /** + Filter ▾ — çubukta Live'ın solunda. */
+  /** + Filter ▾ — süzgeç yuvasında Cluster'ın sağında. */
   addFilter: ReactNode;
-  /** Saved ▾ · Share ▾ · ⋯ — Live'ın sağında. */
+  /** Saved ▾ (SavedViewsBar compact) — sağ kümenin başı. */
+  saved: ReactNode;
+  /** Doğal dille · Share ▾ · ⋯ — Live'ın sağında. */
   menus: ReactNode;
+  /** Sayfa gövdesi: hata satırının altında aynen akar. */
+  children: ReactNode;
   /** v0.10.1820 — yerel sorgu geçmişi (en yeni önde). */
   history?: string[];
   /** v0.10.1821 — dil rozeti: uygulanan aramanın ES'teki dili. */
@@ -72,18 +84,51 @@ export interface LogsQueryBarProps {
   onLint?: (msg: string | null) => void;
 }
 
-const NO_CHIPS: never[] = [];
-const noop = () => {};
-
 export function LogsQueryBar(p: LogsQueryBarProps) {
   'use memo'; // React Compiler pilotu (annotation modu, vite.config.ts)
   const { draft } = p;
   const refreshMode = !p.dirty && !p.live;
   return (
-    <>
-      <FilterBar chips={NO_CHIPS} onChange={noop} sticky className="ld-qbar" actions={(
+    <ListPage
+      search={(
+        <LogQueryInput
+          className="ld-kql"
+          // v0.9.291 — değer tamamlaması pencereyle sınırlı (Logs.tsx memo'su).
+          since={p.autocompleteSince}
+          // v0.9.955 / v0.9.970 — alan adları fields panelinin AYNI
+          // /api/logs/fields durumundan (ek ES turu yok) + gerçek yol sayısı.
+          fields={p.fields}
+          fieldsTotal={p.fieldsTotal}
+          history={p.history}
+          lang={p.queryLang} forcedLucene={p.forcedLucene} onToggleLang={p.onToggleLang}
+          onLint={p.onLint}
+          value={draft.search}
+          onChange={v => p.onDraft({ ...draft, search: v })}
+          onSubmit={p.onApply}
+          placeholder='Ara… (KQL: level:error and service.name:"orders-api")' />
+      )}
+      filters={(
         <>
+          <ServicePicker value={draft.service} onChange={v => p.onDraft({ ...draft, service: v })}
+            placeholder="Service…" width={170} onEnter={p.onApply}
+            preferred={p.preferredServices} optionMeta={p.serviceMeta} />
+          {/* v0.5.471 — cluster selector. /api/clusters: typically 1-5 entries
+              per install, so a plain select is the right shape. */}
+          {(p.clusters.length > 0 || p.clustersPending) && (
+            <NativeSelect size="sm" value={draft.cluster} aria-label="Cluster" disabled={p.clusters.length === 0}
+              onChange={e => p.onDraft({ ...draft, cluster: e.target.value })}
+              title="Filter logs to a single k8s/openshift cluster"
+              className="ld-cluster bg-field dark:bg-field">
+              <NativeSelectOption value="">All clusters</NativeSelectOption>
+              {p.clusters.map(c => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
+            </NativeSelect>
+          )}
           {p.addFilter}
+        </>
+      )}
+      saved={p.saved}
+      actions={(
+        <>
           {/* v0.10.1318 (K3) — canlı kuyruk bir KİP: tint + nabız noktası
               (.live-on yalnız yerleşim), birincil dolgu değil. v0.10.1821 —
               shadcn Toggle: açık hâl `pressed` (aria-pressed + data-state=on
@@ -101,42 +146,12 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
           )}
           {p.menus}
         </>
-      )}>
-        <ServicePicker value={draft.service} onChange={v => p.onDraft({ ...draft, service: v })}
-          placeholder="Service…" width={170} onEnter={p.onApply}
-          preferred={p.preferredServices} optionMeta={p.serviceMeta} />
-        {/* v0.5.471 — cluster selector. /api/clusters: typically 1-5 entries
-            per install, so a plain select is the right shape. */}
-        {(p.clusters.length > 0 || p.clustersPending) && (
-          <NativeSelect size="sm" value={draft.cluster} aria-label="Cluster" disabled={p.clusters.length === 0}
-            onChange={e => p.onDraft({ ...draft, cluster: e.target.value })}
-            title="Filter logs to a single k8s/openshift cluster"
-            className="ld-cluster bg-field dark:bg-field">
-            <NativeSelectOption value="">All clusters</NativeSelectOption>
-            {p.clusters.map(c => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
-          </NativeSelect>
-        )}
-        <LogQueryInput
-          className="ld-kql"
-          // v0.9.291 — değer tamamlaması pencereyle sınırlı (Logs.tsx memo'su).
-          since={p.autocompleteSince}
-          // v0.9.955 / v0.9.970 — alan adları fields panelinin AYNI
-          // /api/logs/fields durumundan (ek ES turu yok) + gerçek yol sayısı.
-          fields={p.fields}
-          fieldsTotal={p.fieldsTotal}
-          history={p.history}
-          // v0.9.1004 — telefonda yüzeyde kalır (PageControls lead işareti).
-          data-pc-lead
-          lang={p.queryLang} forcedLucene={p.forcedLucene} onToggleLang={p.onToggleLang}
-          onLint={p.onLint}
-          value={draft.search}
-          onChange={v => p.onDraft({ ...draft, search: v })}
-          onSubmit={p.onApply}
-          placeholder='Ara… (KQL: level:error and service.name:"orders-api")' />
-        {/* Tek birincil (K4). ↻ kipinde etiket PENCERE SONU (sorgulanan an),
-            fetch zamanı değil (cevap 15 sn sunucu önbelleğinden gelebilir —
-            v0.10.440 B3). `data-pc-pin`: telefonda panele inmez. */}
-        <span className="search-go" data-pc-pin>
+      )}
+      primaryAction={(
+        /* Tek birincil (K1/K4). ↻ kipinde etiket PENCERE SONU (sorgulanan an),
+           fetch zamanı değil (cevap 15 sn sunucu önbelleğinden gelebilir —
+           v0.10.440 B3). Sağ küme ≤640px'te panele inmez (ListPage). */
+        <span className="search-go">
           {refreshMode ? (
             <Button aria-label="Yenile" onClick={p.onRefresh}
               title={p.to ? `Veri penceresi ${fmtClock(p.to / 1e6)} anında bitiyor — ↻ pencereyi şimdiye taşır ve yeniden sorgular` : 'Yeniden sorgula'}>
@@ -149,8 +164,9 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
             Enter <span aria-hidden="true">↵</span>
           </kbd>
         </span>
-      </FilterBar>
+      )}>
       <LogQueryErrorLine lint={p.lint} error={p.queryError} query={p.sentQuery} />
-    </>
+      {p.children}
+    </ListPage>
   );
 }

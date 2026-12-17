@@ -57,7 +57,6 @@ import { decideLogsScope, parseLogsScope, logsScopeRequestParam, logsScopeGate, 
 import { useAuth } from '@/components/AuthProvider';
 import { useT } from '@/lib/i18n';
 import type { LogsResponse, LogRow, TimeRange, LogsQueryHistoryEntry, LogsDisplay, LoadPhase } from '@/lib/types';
-import { PageShell } from '@/components/coremetry/PageShell';
 import { LogsQueryBar } from './logs/LogsQueryBar';
 import { parseLogQueryError, logQueryErrorMessage } from '@/lib/logQueryError';
 import { readLogsQueryHistory, recordLogsQuery } from '@/lib/logsQueryHistory';
@@ -1556,15 +1555,10 @@ function LogsInner() {
           drops every row newer than it from page 1. resetPaging mirrors
           the apply/reset/search/URL-sync handlers. (v0.7.81 fix) */}
       <Topbar title={tn('nav.logs')} range={range} onRangeChange={(r) => { setRange(r); resetPaging(); }} envApplies />
-      <PageShell>
-        {/* v0.10.1498 (operatör onaylı taslak 2026-10-24, Kibana Discover) —
-            sayfanın üst kısmı üç parça: (1) sorgu çubuğu (Service · Cluster ·
-            KQL · Search/↻ + sağda + Filter ▾ · Live · Desenler · Saved ▾ ·
-            Share ▾ · ⋯), (2) etkin süzgeçlerin TEK satırı (trace kilidi, desen,
-            takım, with-trace, pill'ler, KQL ⓘ), (3) dürüstlük rozetleri.
-            Durumun tamamı burada; üç bileşen saf sunum (pages/logs/). Eskiden
-            Saved şeridi + Desenler/✨/Discover satırı + dört bant + pill şeridi +
-            "Uygulanan arama" bandı tabloyu ekranın yarısına itiyordu. */}
+        {/* Liste şablonu FAZ 4 — LogsQueryBar = coremetry/ListPage (kabuk + sorgu çubuğu
+            yuvaları, pages/logs/LogsQueryBar.tsx); sayfa gövdesi çocuk olarak aynen akar:
+            hata satırı → doğal dil satırı → süzgeç satırı → rozetler → alan paneli +
+            histogram + görünüm anahtarı + tablo (v0.10.1498 Discover sırası). */}
         <LogsQueryBar
           draft={draft} onDraft={setDraft}
           preferredServices={scopeNames} serviceMeta={serviceMeta}
@@ -1586,14 +1580,14 @@ function LogsInner() {
               onAddPill={f => applyPills([...filters, f])}
               since={autocompleteSince} />
           )}
+          saved={<SavedViewsBar page="logs" variant="compact" />}
           menus={(
             <>
               <LogsNLToggle open={nlOpen} onOpenChange={setNlOpen} />
-              <SavedViewsBar page="logs" variant="compact" />
               <LogsShareMenu kibanaHref={kibanaHref} view={shareView} /* v0.10.1899 (5.2) — link alıcıda aynı tabloyu açar */ />
               <LogsMoreMenu onReset={reset} />
             </>
-          )} />
+          )}>
         {nlOpen && !live && (
           <LogsNLQueryRow fields={fields} onClose={() => setNlOpen(false)}
             onUse={(q, sev) => setDraft(d => applyNLToDraft(d, q, sev))} />
@@ -1879,7 +1873,7 @@ function LogsInner() {
         </>)}
           </div>
         </div>
-      </PageShell>
+      </LogsQueryBar>
       <CorrelationContextDrawer
         anchor={peekTraceId ? { kind: 'trace', traceId: peekTraceId } : null}
         onClose={() => setPeekTraceId(null)} />
