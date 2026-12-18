@@ -3212,6 +3212,8 @@ export const TR: Record<string, string> = {
   'signals.why.leak_mode_signal': 'Sinyal kipinde: Problem açılmaz — sinyal kalırdı ({why})',
   'signals.why.leak_signal': 'Problem değil, yalnız sinyal ({why})',
   'signals.why.leak_signal_mode': 'Sinyal kipinde: Problem açılmaz',
+  'signals.why.throttle_signal_mode': 'Sinyal kipinde: Problem açılmaz',
+  'signals.why.throttle_mode_problem': 'Sinyal kipinde: Problem açılmaz — Problem olurdu ({p})',
   'signals.why.leak.no_limit': 'limit yok',
   'signals.why.leak.far': 'limite uzak',
   'signals.why.leak.cap': 'tavan',

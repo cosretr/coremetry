@@ -559,7 +559,7 @@ func StandardizeProblem(p Problem, f StdFacts) ProblemStandard {
 	// Problem'inde de ölçülmüş bir gerçektir (işaretsiz eski satırda aynen "na").
 	vmDecides := k.vmDecides || (mlMarked && src == StdSourceVM && isREDFamily(k.family))
 	ratio := stdBreachRatio(p)
-	if p.Metric == MLOOMMetric || p.Metric == MLMemLeakMetric { // v0.10.2476 / v0.10.2515: Value/Threshold oran değil
+	if p.Metric == MLOOMMetric || p.Metric == MLMemLeakMetric || p.Metric == MLCPUThrottleMetric { // v0.10.2476 / v0.10.2515 / CPU throttle: Value/Threshold oran değil
 		ratio = 0
 	}
 	if k.family == StdFamilyException && p.Priority == "P1" {
@@ -577,6 +577,9 @@ func StandardizeProblem(p Problem, f StdFacts) ProblemStandard {
 	}
 	if m, ok := memLeakImpact(p); ok { // v0.10.2515
 		std.Impact.Primary, std.Impact.Known = m, true
+	}
+	if m, ok := cpuThrottleImpact(p); ok { // CPU throttle (dilim 2): neden sinyali, etki doğrulanmadı
+		std.Impact.Primary, std.Impact.Known = m, false
 	}
 	head, hm := problemHeadline(p, k, std.Impact)
 	std.Headline, std.HeadlineMsg = clipHeadline(head), hm

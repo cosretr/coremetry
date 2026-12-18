@@ -14118,6 +14118,8 @@ export interface MLConfig {
   precisionShadow?: MLPrecisionShadow;
   /** v0.10.2517 — `ml.memLeak` (Go chstore.MLMemLeakSettings); mode yok = signal. */
   memLeak?: { mode?: 'signal' | 'problem'; lookbackHours?: number; evalEveryMin?: number; minGrowthPct?: number; minGrowthMiB?: number; minR2?: number; horizonHours?: number };
+  /** CPU throttle dilim 2 — `ml.cpuThrottle` (Go chstore.MLCPUThrottleSettings); mode yok / tanınmayan = problem. */
+  cpuThrottle?: { mode?: 'signal_only' | 'problem'; evalEveryMin?: number };
 }
 /** v0.10.2486 — `ml.precisionShadow` (Go chstore.MLPrecisionShadow). */
 export type MLPrecisionMode = 'off' | 'shadow' | 'on';

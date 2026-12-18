@@ -1,13 +1,16 @@
 package ml
 
-// pod_cpu_throttle_test.go — uzun süren CPU throttle (spec 2026-12-05,
-// dilim 1 = yalnız sinyal) sözleşmesi:
+// pod_cpu_throttle_test.go — uzun süren CPU throttle (spec 2026-12-05;
+// dilim 2 Problem kipi 2026-12-18) sözleşmesi:
 //   - oran container başına, pod değeri = en kötü container (dakika başına);
 //   - son 30 noktanın en az 25'inde ≥ %50 (periyotsuz dakika ihlal değil);
 //   - Thanos'a tek anlık ihlalci sorgusu (alt sorgu, topk tavanı) + yalnız
 //     ihlalciler için tek aralık sorgusu; cluster hatası ötekini durdurmaz;
 //   - pod → iş yükü → servis entity canlı dizininden; çözülemeyen sayılır;
-//   - Problem açılmaz (servis kapısı ve grup kuralı dışında).
+//   - kip problem (varsayılan): olay servis kapısından servisin tek ML
+//     Problem'ine girer (öncelik chstore.CPUThrottlePriority; servis olayı
+//     varken yalnız üye); kip signal: yalnız sinyal, ne olurdu kanıtta;
+//     grup kuralı iki kipte de dışarıda.
 // Ad / cluster değerleri uydurmadır.
 
 import (
@@ -245,7 +248,7 @@ func TestPodCPUThrottleTick(t *testing.T) {
 	}
 	var e map[string]any
 	_ = json.Unmarshal([]byte(ev.Evidence), &e)
-	if e["problem"] != false || e["mode"] != "signal" || e["cluster"] != tCid || e["namespace"] != "shop" || e["container"] != "app" ||
+	if e["problem"] != true || e["mode"] != "problem" || e["priority"] != "P3" || e["wouldProblem"] != true || e["statusLine"] != "" || e["cluster"] != tCid || e["namespace"] != "shop" || e["container"] != "app" ||
 		e["overMin"] != 30.0 || e["wouldPriority"] != "P3" || e["sinceMin"] != 30.0 {
 		t.Errorf("kanıt %+v", e)
 	}
@@ -256,14 +259,15 @@ func TestPodCPUThrottleTick(t *testing.T) {
 	if m, _ := e["sentenceMsg"].(map[string]any); m == nil || m["k"] != "h.mlCPUThrottle" {
 		t.Errorf("cümle anahtarı %+v", e["sentenceMsg"])
 	}
-	// Problem yolu yok: servis kapısı ve grup kuralı dışında.
-	if ds := decideSvcShadow(evs, nil, nil, chstore.DefaultProblemPriority(), thrNow); len(ds) != 0 || !groupExcluded(ev) {
-		t.Errorf("sinyal Problem yoluna girdi: %+v", ds)
+	// Problem kipi: servis kapısından geçer (P3), grup kuralı dışında.
+	if ds := decideSvcShadow(evs, nil, nil, chstore.DefaultProblemPriority(), thrNow); len(ds) != 1 || !ds[ev.ID].WouldOpen ||
+		ds[ev.ID].Priority != "P3" || ds[ev.ID].RuleID != chstore.MLSvcRulePrefix+"cart-api" || !groupExcluded(ev) {
+		t.Errorf("Problem kipi servis kapısı: %+v", ds)
 	}
 	if n := d.Unmeasured()[detPodCPUThrottle]; !strings.Contains(n, "test-cluster-2") || !strings.Contains(n, "1 pod") {
 		t.Errorf("not %q", n)
 	}
-	if r := d.Report()[detPodCPUThrottle]; r != "kip signal · cluster 2 (hata 1) · ihlalci pod 2 · iş yükü 1 (P2 olurdu 0) · atlanan 1 · tavan 0" {
+	if r := d.Report()[detPodCPUThrottle]; r != "kip problem · cluster 2 (hata 1) · ihlalci pod 2 · iş yükü 1 · Problem olurdu 1 (P3 1, P2 0) · atlanan 1 · tavan 0" {
 		t.Errorf("rapor %q", r)
 	}
 
@@ -323,5 +327,179 @@ func TestPodCPUThrottleSetting(t *testing.T) {
 	}
 	if evs, err := d.Tick(context.Background(), Deps{}, cfg, thrNow); evs != nil || err != nil || d.Unmeasured()[detPodCPUThrottle] == "" {
 		t.Error("kaynaksız: sessiz + ölçülemedi notu")
+	}
+}
+
+// thrWorkload — öncü pod'u verilen iş yükü (high = son 120 dakikada ≥ %90).
+func thrWorkload(svc, wl string, high int) throttleWorkload {
+	lead := throttleVerdict{leakKey: leakKey{"shop", wl + "-7f9c-a1"}, OK: true, Over: 28, High: high, RatioNow: 0.95, WorstCtr: "app", SinceMin: 140}
+	return throttleWorkload{ClusterID: tCid, ClusterName: "test-cluster", WorkloadID: tWL(wl), Kind: "Deployment", Namespace: "shop", Name: wl,
+		Service: svc, Lead: lead, All: []throttleVerdict{lead}, Pods: 1}
+}
+
+// thrEvent — kipi uygulanmış olay.
+func thrEvent(w throttleWorkload, mode string) chstore.MLEvent {
+	c := chstore.NormalizeMLCPUThrottle(chstore.MLCPUThrottleSettings{Mode: mode})
+	ws := []throttleWorkload{w}
+	throttleApplyMode(ws, c.ProblemMode())
+	return throttleEvent(ws[0], c, chstore.DefaultMLConfig(), thrNow)
+}
+
+// Kip: sinyal kipi Problem kararını siler ama ne olurdu alanlarını tutar;
+// Problem kipi kararı tutar. Öncelik TEK TANIMdan (100 / 120 sınırı).
+func TestThrottleApplyMode(t *testing.T) {
+	ws := []throttleWorkload{thrWorkload("cart-api", "cart", 99), thrWorkload("pay-api", "pay", 100)}
+	p3, p2 := throttleApplyMode(ws, false)
+	if p3 != 1 || p2 != 1 {
+		t.Errorf("sayım P3 %d P2 %d", p3, p2)
+	}
+	for _, w := range ws {
+		if w.Problem || w.Priority != "" || w.Reason != "" || !w.SignalMode || !w.WouldProblem || w.WouldReason == "" {
+			t.Errorf("sinyal kipi %+v", w)
+		}
+	}
+	if ws[0].WouldPriority != "P3" || ws[1].WouldPriority != "P2" {
+		t.Errorf("ne olurdu %s / %s", ws[0].WouldPriority, ws[1].WouldPriority)
+	}
+	if s := throttleStatusLine(ws[1]); !strings.HasPrefix(s, "Sinyal kipinde: Problem açılmaz — Problem olurdu (P2: ") {
+		t.Errorf("durum satırı %q", s)
+	}
+	ws = []throttleWorkload{thrWorkload("cart-api", "cart", 99), thrWorkload("pay-api", "pay", 100)}
+	throttleApplyMode(ws, true)
+	for i, want := range []string{"P3", "P2"} {
+		w := ws[i]
+		if !w.Problem || w.SignalMode || w.Priority != want || w.WouldPriority != want || throttleStatusLine(w) != "" {
+			t.Errorf("Problem kipi %+v", w)
+		}
+	}
+}
+
+// Yalnız-sinyal yüklemi (svc_shadow / why_not_problem kullanır): sinyal
+// kipi ve dilim 1 kaydı yalnız sinyal; Problem kipi değil; başka dedektör değil.
+func TestThrottleSignalOnly(t *testing.T) {
+	w := thrWorkload("cart-api", "cart", 0)
+	sig, prob := thrEvent(w, chstore.CPUThrottleModeSignal), thrEvent(w, "")
+	if !throttleSignalOnly(sig) || throttleSignalOnly(prob) {
+		t.Errorf("yüklem: sinyal %v problem %v", throttleSignalOnly(sig), throttleSignalOnly(prob))
+	}
+	old := sig
+	old.Evidence = `{"problem":false,"mode":"signal","wouldPriority":"P3"}` // dilim 1 kaydı
+	if !throttleSignalOnly(old) {
+		t.Error("dilim 1 kaydı yalnız sinyal kalmalı")
+	}
+	other := prob
+	other.Detector = detPodMemLeak
+	if throttleSignalOnly(other) {
+		t.Error("başka dedektör")
+	}
+	if ds := decideSvcShadow([]chstore.MLEvent{sig}, nil, nil, chstore.DefaultProblemPriority(), thrNow); len(ds) != 0 {
+		t.Errorf("sinyal kipi servis kapısına girdi: %+v", ds)
+	}
+	// neden Problem değil: sinyal kipi, ne olurdu öncelik
+	if wn, ok := WhyNotProblemOf([]chstore.MLEvent{sig}, WhyNotInput{Now: thrNow, Running: true}); !ok || wn.Code != WhyThrottleSignalMode ||
+		wn.WouldBe != "problem" || wn.Priority != "P3" || !wn.Running {
+		t.Errorf("neden-değil %+v ok=%v", wn, ok)
+	}
+	if _, ok := throttleWhy([]chstore.MLEvent{prob}, true); ok {
+		t.Error("Problem kipi olayı neden-değil taşımamalı")
+	}
+}
+
+// Öncelik bağlantısı: servis kapısı önceliği chstore.CPUThrottlePriority'den
+// (Threshold = ≥ %90 dakika); 99 → P3, 100 → P2; asla P1. Problem ölçüsü
+// cpu_throttle, cümle tek tanım.
+func TestThrottleSvcPriorityWiring(t *testing.T) {
+	for _, c := range []struct {
+		high int
+		want string
+	}{{0, "P3"}, {99, "P3"}, {100, "P2"}, {120, "P2"}} {
+		ev := thrEvent(thrWorkload("cart-api", "cart", c.high), "problem")
+		ds := decideSvcShadow([]chstore.MLEvent{ev}, nil, nil, chstore.DefaultProblemPriority(), thrNow)
+		if d := ds[ev.ID]; !d.WouldOpen || d.Priority != c.want || d.Value != float64(c.high) || d.Threshold != chstore.CPUThrottleHighMinMinutes {
+			t.Errorf("high=%d: %+v", c.high, d)
+		}
+		in := svcProblemInputs([]chstore.MLEvent{ev}, ds)
+		if len(in) != 1 || in[0].Metric != chstore.MLCPUThrottleMetric || !strings.Contains(in[0].Desc, "cart-7f9c-a1: app container'ı CPU limitine takılıyor") {
+			t.Errorf("girdi %+v", in)
+		}
+	}
+}
+
+// İnceleme bulgusu: oran (Value / Threshold) şiddetle BÜYÜMELİ — açık
+// satırın tazelemesi yalnız büyüyen oranda ölçüyü kopyalar (group_live) ve
+// manşet en büyük oranlı olaydır. ≥ %90 dakikası 10 → 110 olan iş yükü P2'ye
+// çıkar; aynı serviste iki iş yükünden P2 olacak olan manşette.
+func TestThrottleRatioGrowsWithSeverity(t *testing.T) {
+	lo := thrEvent(thrWorkload("cart-api", "cart", 10), "problem")
+	hi := thrEvent(thrWorkload("cart-api", "cart", 110), "problem")
+	zero := thrEvent(thrWorkload("cart-api", "cart", 0), "problem")
+	rlo, rhi, rzero := mlProblemRatio(svcValueThreshold(lo)), mlProblemRatio(svcValueThreshold(hi)), mlProblemRatio(svcValueThreshold(zero))
+	if !(rhi > rlo) || !(rhi > rzero) {
+		t.Errorf("oran şiddetle büyümeli: 0→%v 10→%v 110→%v", rzero, rlo, rhi)
+	}
+	v, th := svcValueThreshold(hi)
+	ps := chstore.EnrichProblemsWithPriority([]chstore.Problem{{RuleID: chstore.MLSvcRulePrefix + "cart-api", Severity: "warning", Service: "cart-api",
+		Metric: chstore.MLCPUThrottleMetric, Value: v, Threshold: th, Status: "open", StartedAt: thrNow.UnixNano()}})
+	if ps[0].Priority != "P2" {
+		t.Errorf("tazelenen satır P2 olmalı: %s", ps[0].Priority)
+	}
+	// iki iş yükü: A 110 dk / %95 (P2), B 0 dk / %60 (P3) → manşet A
+	a := thrWorkload("cart-api", "cart", 110)
+	b := thrWorkload("cart-api", "cart-worker", 0)
+	b.Lead.RatioNow, b.All[0].RatioNow = 0.6, 0.6
+	ea, eb := thrEvent(a, "problem"), thrEvent(b, "problem")
+	if lead := svcLeadEvents([]chstore.MLEvent{eb, ea}); len(lead) != 1 || lead[0].ID != ea.ID {
+		t.Errorf("manşet P2 olacak iş yükünden: %+v", lead)
+	}
+	ds := decideSvcShadow([]chstore.MLEvent{eb, ea}, nil, nil, chstore.DefaultProblemPriority(), thrNow)
+	if ds[ea.ID].Priority != "P2" {
+		t.Errorf("servis önceliği P2 olmalı: %+v", ds[ea.ID])
+	}
+}
+
+// İnceleme bulgusu: öncelik iş yükünün en yüksek ≥ %90 dakikasından — öncü
+// pod (en çok ihlal dakikası) değil; kardeş pod P2 kuralını karşılıyorsa P2.
+func TestThrottleApplyModeMaxHigh(t *testing.T) {
+	w := thrWorkload("cart-api", "cart", 40)
+	sib := w.Lead
+	sib.Pod, sib.RatioNow, sib.High = "cart-7f9c-b2", 0.9, 110
+	w.All = append(w.All, sib)
+	w.Pods = 2
+	ws := []throttleWorkload{w}
+	throttleApplyMode(ws, true)
+	if ws[0].Priority != "P2" {
+		t.Errorf("kardeş pod 110 dk → P2, gelen %s", ws[0].Priority)
+	}
+	if ev := throttleEvidenceOf(throttleEvent(ws[0], chstore.DefaultMLCPUThrottle(), chstore.DefaultMLConfig(), thrNow)); ev.HighMin != 110 {
+		t.Errorf("kanıt highMin %d", ev.HighMin)
+	}
+}
+
+// Neden, belirti değil: servisin hata oranı olayı varken throttle yalnız
+// üye — manşet, ölçü ve öncelik hata oranından; bellek sızıntısı varken de
+// manşette sızıntı (throttle en son kademe).
+func TestThrottleMemberOfServiceProblem(t *testing.T) {
+	thr := thrEvent(thrWorkload("cart-api", "cart", 120), "problem") // tek başına P2 olurdu
+	thr.StartedAt = svcEv("x", detSvcErrorRate, "cart-api", 0, 0, 0).StartedAt
+	errEv := svcEv("e1", detSvcErrorRate, "cart-api", 0, 0.01, 0.025)
+	now := time.Date(2026, 11, 13, 9, 30, 0, 0, time.UTC)
+	ds := decideSvcShadow([]chstore.MLEvent{errEv, thr}, nil, nil, chstore.DefaultProblemPriority(), now)
+	if ds[thr.ID].RuleID != ds[errEv.ID].RuleID || !ds[thr.ID].WouldOpen || ds[thr.ID].Priority != ds[errEv.ID].Priority {
+		t.Errorf("aynı Problem'e üye olmalı: %+v", ds)
+	}
+	if lead := svcLeadEvents([]chstore.MLEvent{errEv, thr}); len(lead) != 1 || lead[0].ID != errEv.ID {
+		t.Errorf("manşet hata oranından: %+v", lead)
+	}
+	in := svcProblemInputs([]chstore.MLEvent{errEv, thr}, ds)
+	if len(in) != 1 || in[0].Metric != "error_rate" || len(in[0].Events) != 2 || strings.Contains(in[0].Desc, "CPU limitine") {
+		t.Errorf("girdi %+v", in)
+	}
+	leak := svcEv("l1", detPodMemLeak, "cart-api", 0, 100, 200)
+	leak.Evidence = `{"problem":true,"usedPct":85,"etaH":10}`
+	if lead := svcLeadEvents([]chstore.MLEvent{leak, thr}); len(lead) != 1 || lead[0].ID != leak.ID {
+		t.Errorf("sızıntı varken throttle yalnız üye: %+v", lead)
+	}
+	if lead := svcLeadEvents([]chstore.MLEvent{thr}); len(lead) != 1 || lead[0].ID != thr.ID {
+		t.Errorf("tek başına manşette: %+v", lead)
 	}
 }

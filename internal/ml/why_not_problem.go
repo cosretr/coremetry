@@ -35,6 +35,9 @@ const (
 	// kural dışı (Reason: no_limit | far | cap).
 	WhyLeakSignalMode = "leak_signal_mode"
 	WhyLeakSignal     = "leak_signal"
+	// CPU throttle dilim 2 — kip sinyal: Problem açılmaz; ne olurdu (WouldBe
+	// problem + Priority; dilim 1 kaydında da wouldPriority var).
+	WhyThrottleSignalMode = "throttle_signal_mode"
 )
 
 // WhyNotProblem — satırın durumu. Running: satır sürüyor mu (liste bölümü).
@@ -80,6 +83,20 @@ func leakWhy(members []chstore.MLEvent, running bool) (WhyNotProblem, bool) {
 	return WhyNotProblem{}, false
 }
 
+// throttleWhy — SAF (CPU throttle dilim 2): üyeler arasında yalnız-sinyal
+// throttle olayı varsa durumu (kip sinyal; ne olurdu öncelik).
+func throttleWhy(members []chstore.MLEvent, running bool) (WhyNotProblem, bool) {
+	for _, e := range members {
+		if !throttleSignalOnly(e) {
+			continue
+		}
+		out := WhyNotProblem{Code: WhyThrottleSignalMode, Running: running, WouldBe: "problem"}
+		out.Priority = throttleEvidenceOf(e).WouldPriority
+		return out, true
+	}
+	return WhyNotProblem{}, false
+}
+
 // WhyNotInput — kapının dış girdileri + satır bağlamı.
 type WhyNotInput struct {
 	Gate    GroupGateInput
@@ -114,6 +131,9 @@ func WhyNotProblemOf(members []chstore.MLEvent, in WhyNotInput) (WhyNotProblem, 
 	}
 	if lw, ok := leakWhy(members, in.Running); ok { // v0.10.2517
 		return lw, true
+	}
+	if tw, ok := throttleWhy(members, in.Running); ok { // CPU throttle dilim 2
+		return tw, true
 	}
 	if !hasD {
 		return WhyNotProblem{}, false

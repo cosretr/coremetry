@@ -261,7 +261,8 @@ var (
 func groupExcluded(e chstore.MLEvent) bool {
 	// v0.10.2515: bellek sızıntısı grup kuralına girmez — Problem'i yalnız
 	// servis kapısından (svc_shadow; sinyal olayları orada da sayılmaz).
-	// pod_cpu_throttle (dilim 1, yalnız sinyal): Problem yolu hiç yok.
+	// pod_cpu_throttle (dilim 2): bellek sızıntısıyla aynı — Problem yalnız
+	// servis kapısından (sinyal kipinde orada da sayılmaz).
 	// v0.10.2590: endpoint_tail GÖLGE — hiçbir kolda sayılmaz (Problem / bildirim yok).
 	return chstore.MLOffFeedDetector(e.Detector) || e.Detector == detPodMemLeak || e.Detector == detPodCPUThrottle || e.Detector == detEndpointTail ||
 		e.Detector == detSvcDownstream // gölge: downstream CLIENT hata oranı (svc_downstream.go)

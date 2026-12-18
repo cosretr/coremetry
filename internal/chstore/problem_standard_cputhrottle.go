@@ -1,11 +1,19 @@
 package chstore
 
 // problem_standard_cputhrottle.go — uzun süren CPU throttle (operatör
-// onaylı spec 2026-12-05; dilim 1 = YALNIZ SİNYAL). ml pod_cpu_throttle
-// dedektörünün ayarı, öncelik kuralı (TEK TANIM; dilim 2 Problem kipi
-// kullanır) ve cümlesi (tek tanım; İngilizce arayüz için cümle anahtara geri
-// okunur → h.mlCPUThrottle*, pod_mem_leak'in MLPodMemLeakSentence /
-// mlMemLeakMsg düzeniyle aynı).
+// onaylı spec 2026-12-05; dilim 1 yalnız sinyal; dilim 2 Problem kipi,
+// operatör onayı 2026-12-18). ml pod_cpu_throttle dedektörünün ayarı, öncelik
+// kuralı (TEK TANIM), Problem ölçüsü ve cümlesi (tek tanım; İngilizce arayüz
+// için cümle anahtara geri okunur → h.mlCPUThrottle*, pod_mem_leak'in
+// MLPodMemLeakSentence / mlMemLeakMsg düzeniyle aynı).
+//
+// Problem ölçüsü (Metric cpu_throttle): Value = iş yükünün son 120 dakikada
+// oranın ≥ %90 olduğu dakika sayısı (podlarının en büyüğü), Threshold =
+// CPUThrottleHighMinMinutes (100). Oran (Value / Threshold) şiddetle BÜYÜR:
+// açık satırın tazelemesi yalnız büyüyen oranda ölçüyü kopyalar ve servis
+// manşeti en büyük oranlı olaydır — P3 → P2 terfisi buna dayanır. Oran ≥ 1
+// ⇔ P2. computePriorityMsg kendi dalından okur, büyük ihlal merdivenine
+// girmez. Şimdiki throttle oranı (%) açıklama cümlesinde.
 //
 // Kural (ml/pod_cpu_throttle.go): throttle oranı = kısılan periyot / toplam
 // periyot, container başına; pod değeri = en kötü container'ı. Son 30 bir
@@ -34,13 +42,26 @@ const (
 	CPUThrottleHighMinMinutes = 100
 )
 
-// pod_cpu_throttle kipi. Dilim 1: yalnız signal; problem değeri kabul edilmez,
-// signal'a normalize edilir (etkisiz). Dilim 2 Problem kipini ekler.
-const CPUThrottleModeSignal = "signal"
+// MLCPUThrottleMetric — uzun süren CPU throttle Problem'inin ölçüsü.
+const MLCPUThrottleMetric = "cpu_throttle"
+
+// pod_cpu_throttle kipleri. Dilim 2 (operatör onayı 2026-12-18): alan yok /
+// boş / tanınmayan = problem; açıkça seçilmiş yalnız-sinyal kalır.
+//
+// Yalnız-sinyalin KAYITLI değeri "signal_only", "signal" DEĞİL: dilim 1
+// (v0.10.2566) her ML ayarı kaydında kipi "signal"e zorluyordu — o sürümden
+// beri bir kez ML ayarı kaydetmiş her kurulumda "signal" yazılı ve bu bir
+// operatör seçimi değil (o gün seçenek yoktu). Eski "signal" bu yüzden
+// tanınmayan değer sayılır ve problem'e döner; Settings › ML'den seçilen
+// yalnız-sinyal "signal_only" olarak yazılır ve korunur.
+const (
+	CPUThrottleModeSignal  = "signal_only" // yalnız sinyal: Problem, üyelik, bildirim YOK
+	CPUThrottleModeProblem = "problem"     // kurala uyan iş yükü servis Problem'ine girer (varsayılan)
+)
 
 // MLCPUThrottleSettings — pod_cpu_throttle ayarı (ml.cpuThrottle). Sıfır değer = varsayılan.
 type MLCPUThrottleSettings struct {
-	// Mode — dilim 1'de yalnız signal (başka değer signal'a döner).
+	// Mode — signal_only | problem; alan yok / tanınmayan (dilim 1'in "signal"i dahil) = problem.
 	Mode string `json:"mode"`
 	// EvalEveryMin — değerlendirme aralığı (5..120, varsayılan 15; pod_mem_leak
 	// ile aynı); ara tiklerde süren olaylar bellekten sunulur.
@@ -49,18 +70,59 @@ type MLCPUThrottleSettings struct {
 
 // DefaultMLCPUThrottle — spec varsayılanları.
 func DefaultMLCPUThrottle() MLCPUThrottleSettings {
-	return MLCPUThrottleSettings{Mode: CPUThrottleModeSignal, EvalEveryMin: 15}
+	return MLCPUThrottleSettings{Mode: CPUThrottleModeProblem, EvalEveryMin: 15}
 }
 
-// NormalizeMLCPUThrottle — SAF: sınır dışı alan varsayılana; kip her zaman signal (dilim 1).
+// NormalizeMLCPUThrottle — SAF: sınır dışı alan varsayılana; kip signal
+// değilse problem (boş / tanınmayan dahil).
 func NormalizeMLCPUThrottle(c MLCPUThrottleSettings) MLCPUThrottleSettings {
-	c.Mode = CPUThrottleModeSignal
+	if c.Mode != CPUThrottleModeSignal {
+		c.Mode = CPUThrottleModeProblem
+	}
 	c.EvalEveryMin = clampInt(c.EvalEveryMin, 5, 120, DefaultMLCPUThrottle().EvalEveryMin)
 	return c
 }
 
-// ProblemMode — SAF: dilim 1'de daima false (Problem açılmaz).
-func (c MLCPUThrottleSettings) ProblemMode() bool { return false }
+// ProblemMode — SAF: kurala uyan iş yükü Problem açar mı (signal dışında).
+func (c MLCPUThrottleSettings) ProblemMode() bool { return c.Mode != CPUThrottleModeSignal }
+
+// ModeLabel — öz rapor ve olay kanıtındaki kısa ad ("signal" | "problem").
+func (c MLCPUThrottleSettings) ModeLabel() string {
+	if c.ProblemMode() {
+		return "problem"
+	}
+	return "signal"
+}
+
+// cpuThrottleProblemFacts — SAF: ≥ %90 dakika (Value); ok=false: CPU
+// throttle satırı değil.
+func cpuThrottleProblemFacts(p Problem) (highMin int, ok bool) {
+	if p.Metric != MLCPUThrottleMetric || !strings.HasPrefix(p.RuleID, PromotedAnomalyRulePrefix) {
+		return 0, false
+	}
+	return int(math.Round(math.Max(p.Value, 0))), true
+}
+
+// cpuThrottleProblemPriority — SAF: kendi kuralı (CPUThrottlePriority; P3 /
+// P2, asla P1 — açık kalma terfisi yok: neden sinyali, belirti değil).
+func cpuThrottleProblemPriority(p Problem) (string, string, *StdMsg, bool) {
+	high, ok := cpuThrottleProblemFacts(p)
+	if !ok {
+		return "", "", nil, false
+	}
+	prio, why, msg := CPUThrottlePriority(high)
+	return prio, why, msg, true
+}
+
+// cpuThrottleImpact — SAF: "Kim etkileniyor" — throttle kullanıcı etkisini
+// kendisi doğrulamaz (neden sinyali); değer / eşik satırı dakika sayısını
+// yüzde sanırdı. Mevcut "doğrulanmadı" ölçüsü (imp.unverified), sayısız.
+func cpuThrottleImpact(p Problem) (StdMeasure, bool) {
+	if _, ok := cpuThrottleProblemFacts(p); !ok {
+		return StdMeasure{}, false
+	}
+	return StdMeasure{Text: StdImpactUnverified, Msg: stdM("imp.unverified")}, true
+}
 
 // CPUThrottlePriority — SAF (TEK TANIM): P3; son 120 dakikanın en az 100'ünde
 // oran ≥ %90 → P2; asla P1. highMinutes = son 120 noktada ≥ %90 olan dakika.

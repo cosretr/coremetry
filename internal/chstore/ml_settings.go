@@ -348,7 +348,7 @@ var mlDefaultOnDetectors = map[string]bool{"op_latency": true, "dependency_error
 	"svc_downstream_error": true, // gölge (operatör 2026-12-15: BFF timeout patlaması; Problem açmaz)
 	MLDetPodOOM:            true, // v0.10.2476: OOMKilled pod → Problem (operatör 2026-11-26; Settings › ML'den kapatılır)
 	MLDetPodMemLeak:        true, // v0.10.2515: belleği düzenli artan pod (operatör 2026-11-30; Settings › ML'den kapatılır)
-	MLDetPodCPUThrottle:    true} // uzun süren CPU throttle (spec 2026-12-05: varsayılan signal kipi; Settings › ML'den kapatılır)
+	MLDetPodCPUThrottle:    true} // uzun süren CPU throttle (spec 2026-12-05; dilim 2 2026-12-18: varsayılan problem kipi; Settings › ML'den kapatılır)
 
 // MLDetectorDefaultOn — SAF: dedektörün varsayılan durumu.
 func MLDetectorDefaultOn(name string) bool { return mlDefaultOnDetectors[name] }

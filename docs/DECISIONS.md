@@ -17613,3 +17613,20 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Güvenlik payları: küme kipinde "kayıt yok" sonucu tüm replikaların yerel tablosuna yeniden sorulur, biri cevap vermezse ya da birinde kayıt varsa eski yol çalışır (tek replika geride ya da ayrışmış olabilir; bağımsız inceleme bulgusu); son 5 dakika her durumda aranır; arama sorgusu ulaşılamayan shard'ı atlamaz, hata verir; sorgu hatası, okunamayan kapsama ve kapsam kenarındaki kayıt "yok" sayılmaz. Kapsama işareti 1 dakika önbelleklenir. Kapatma: `COREMETRY_TRACE_ABSENCE=off`.
 - Bilinen kalan durumlar (eski tarama bulurdu, yenisi "yok" der): arama tablosu DROP + CREATE ile yeniden kurulurken o düğüme yazılan trace en çok 1 dakika; tablo DETACH / ATTACH edilirse aradaki trace'ler kalıcı olarak; trace inceltmenin silmek üzere işaretlediği trace, span'leri silinene kadar.
 - Doğrulama: saf testler + gerçek ClickHouse duman testi (`TestCHSmokeTraceAbsence`, CI seçiminde). Küme biçimi ve tüm replika sorgusu yerelde tek düğümlü test kümesiyle denendi (ölü replikada hata veriyor); prod'da ölçülmedi.
+
+## 2026-12-18 — Uzun süren CPU throttling dedektörü, dilim 2 (Problem kipi)
+- Kaynak: prod ölçümü, sinyal kipinde 14 gün: 4 olay, hepsi P3 olurdu, 2 iş yükü. Operatör onayı 2026-12-18 ("Problem kipine al").
+- Kip ayarı `ml.cpuThrottle.mode`: `problem` (varsayılan) ya da `signal_only`. Dilim 1 her ML ayarı kaydında kipi `signal` yazıyordu; o değer operatör seçimi değildir (seçenek yoktu), bu yüzden tanınmayan değer sayılır ve `problem` olur. Settings › ML'den seçilen yalnız-sinyal `signal_only` yazılır ve korunur.
+- Problem yolu bellek sızıntısıyla aynı: olay servis kapısından (`svc_shadow.go`) servisin tek ML Problem'ine girer. Serviste hata oranı ya da yanıt süresi olayı varsa throttle yalnız üyedir (manşet, ölçü, öncelik onlardan); yoksa Problem'i kendisi açar. Yeni gruplama düzeneği yok.
+- Öncelik tek tanımdan (`CPUThrottlePriority`): P3; son 120 dakikanın en az 100'ünde oran ≥ %90 ise P2; asla P1. Problem satırında değer = o dakika sayısı (iş yükünün en kötü pod'u), eşik = 100; oran büyüdükçe ciddiyet büyür (inceleme bulgusu: ilk yazımda ters yöndeydi, P2'ye hiç çıkmıyordu).
+- Sorgu bedeli değişmedi: küme başına değerlendirmede 1 anlık + (eşleşen varsa) 1 aralık sorgusu, en çok 200 pod. Problem tavanı yok (ölçülen hacim 14 günde 4).
+- Yeni bildirim metni yazılmadı; cümle ve öncelik gerekçesi dilim 1'deki tanımlar. Sinyaller sayfasına iki kısa "neden Problem değil" satırı eklendi.
+- Doğrulanmayan: gerçek Thanos, gerçek bildirim gönderimi, throttle'ın açtığı Problem'in canlı yazımı (saf işlevlerle test edildi).
+
+## 2026-12-18 — System › Overview: ClickHouse replika durumu
+- Operatör isteği 2026-12-18: "Replikalardan birinde sorun varsa bunu Overview sayfasında da anlamak isterim."
+- Yeni uç `GET /api/system/replica-health` (kendi dosyası, 30 sn önbellek) ve Overview'da "ClickHouse replicas" bölümü. Okuma ucuz: `system.clusters` + `clusterAllReplicas(system.replicas)` host başına toplam; `system.parts` taranmaz. Ana bağlantı, `skip_unavailable_shards = 1`, sorgu başına 8 sn.
+- Karar saf (`replicaHealthFor`): küme tanımında olup cevap vermeyen host "ulaşılamıyor"; salt okunur tablo, düşmüş Keeper oturumu, ≥ 300 sn çoğaltma gecikmesi kötü; ≥ 60 sn gecikme ve etkin replikası eksik tablo uyarı; kuyruk tek başına sorun değil. Kimlik sorgusuna cevap verip replika durumunu bildirmeyen host sağlıklı sayılmaz. Okunamayan durum "bilinmiyor" + neden; asla sağlıklı.
+- Görünürlük: admin host adı, shard / replika numarası ve nedeni görür. Admin olmayan rol yalnız özeti görür (kaç replikanın kaçı sağlıklı, shard sayısı); host adı ve ham hata metni gitmez. Bu sayfada admin olmayan önceden ClickHouse hakkında hiçbir şey görmüyordu; özet sayının görünmesi bilinçli (rol kuralı: viewer durumu görür).
+- Problem ya da bildirim üretmez; yalnız gösterir.
+- Doğrulama: saf testler + gerçek ClickHouse duman testi (`TestCHSmokeReplicaHealth`; yerelde bir host'u kapalı deneme kümesinde o host "ulaşılamıyor" çıktı). Gerçek çok düğümlü kümede denenmedi.

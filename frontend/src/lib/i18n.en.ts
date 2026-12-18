@@ -3237,6 +3237,8 @@ export const EN: Record<string, string> = {
   'signals.why.leak_mode_signal': 'Signal mode: no Problem is opened — would stay a signal ({why})',
   'signals.why.leak_signal': 'Not a Problem, signal only ({why})',
   'signals.why.leak_signal_mode': 'Signal mode: no Problem is opened',
+  'signals.why.throttle_signal_mode': 'Signal mode: no Problem is opened',
+  'signals.why.throttle_mode_problem': 'Signal mode: no Problem is opened — would be a Problem ({p})',
   'signals.why.leak.no_limit': 'no limit',
   'signals.why.leak.far': 'limit far away',
   'signals.why.leak.cap': 'cap reached',

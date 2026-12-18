@@ -41,6 +41,11 @@ describe('whyNotText', () => {
       'sürüyor · Sinyal kipinde: Problem açılmaz — sinyal kalırdı (limit yok)', 'ongoing · Signal mode: no Problem is opened — would stay a signal (no limit)'],
     ['sızıntı, problem kipinde tavan', { code: 'leak_signal', running: false, reason: 'cap' },
       'bitti · Problem değil, yalnız sinyal (tavan)', 'ended · Not a Problem, signal only (cap reached)'],
+    // CPU throttle dilim 2 — sinyal kipi: ne olurdu öncelik
+    ['throttle, Problem olurdu', { code: 'throttle_signal_mode', running: true, wouldBe: 'problem', priority: 'P2' },
+      'sürüyor · Sinyal kipinde: Problem açılmaz — Problem olurdu (P2)', 'ongoing · Signal mode: no Problem is opened — would be a Problem (P2)'],
+    ['throttle, öncelik yok', { code: 'throttle_signal_mode', running: false },
+      'bitti · Sinyal kipinde: Problem açılmaz', 'ended · Signal mode: no Problem is opened'],
     ['eski olay oranı', { code: 'legacy_below_ratio', running: false, ratio: 1.5 },
       'bitti · eşiğin altında kaldı (normalin 1,5 katı gerekir)', 'ended · stayed below the threshold (1.5× normal needed)'],
   ])('%s', (_n, w, tr, en) => {

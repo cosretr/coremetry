@@ -22,7 +22,7 @@ export const ML_DETECTOR_TR: Record<string, string> = {
   svc_downstream_error: 'Downstream hata oranı (gölge)',
   pod_oom: 'OOMKilled pod', // v0.10.2476 (kube-state-metrics; iş yükü başına, servisin Problem'ine üye)
   pod_mem_leak: 'Pod belleği düzenli artıyor', // v0.10.2515 (container working set eğilimi; OOM öncesi)
-  pod_cpu_throttle: 'Pod CPU throttle (uzun süren)', // CPU limitine uzun süre takılan pod (cAdvisor CFS; dilim 1 yalnız sinyal)
+  pod_cpu_throttle: 'Pod CPU throttle (uzun süren)', // CPU limitine uzun süre takılan pod (cAdvisor CFS; dilim 2: kip ayarı, varsayılan Problem)
   svc_volume_spike: 'Servis hacmi sıçradı', // v0.10.2119 — evaluator yazar (24 sa / önceki 24 sa span sayısı)
   svc_telemetry_volume: 'Telemetri hacmi', // v0.10.2242 (Dilim B) — ML hacim dedektörü (istek başına span)
 };

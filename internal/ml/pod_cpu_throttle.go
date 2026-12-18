@@ -1,9 +1,15 @@
 package ml
 
 // pod_cpu_throttle.go — uzun süren CPU throttle (operatör onaylı spec
-// 2026-12-05). DİLİM 1 = YALNIZ SİNYAL: olay yazılır, Problem / üyelik /
-// bildirim YOK (servis kapısı isSvcDetector'da değil, grup kuralı
-// groupExcluded'da dışarıda). Yapı pod_mem_leak.go'nun aynısı.
+// 2026-12-05). Dilim 1 yalnız sinyaldi; DİLİM 2 (operatör onayı 2026-12-18)
+// Problem kipi: kip problem iken (varsayılan) kurala uyan iş yükü olayı
+// bellek sızıntısıyla AYNI yoldan servis kapısına girer (isSvcDetector /
+// svcSecondary; decideSvcShadow) — servisin tek ML Problem'ine üye olur,
+// servis düzeyi (hata / gecikme) olayı varsa yalnız üye (neden, belirti
+// değil; manşet ve öncelik onlardan), yoksa Problem'i tek başına açar. Kip
+// signal iken olay yalnız sinyal (throttleSignalOnly: servis kapısı saymaz),
+// ne olurdu kanıtta. Grup kuralı (groupExcluded) iki kipte de dışarıda.
+// Yapı pod_mem_leak.go'nun aynısı (leakApplyMode / leakSignalOnly).
 //
 // KAYNAK: her etkin Remote Cluster (thanos.Service.WorkerQuery; cluster
 // etiketi + NamespaceFilter kalkanı orada). cAdvisor CFS sayaçları
@@ -30,8 +36,11 @@ package ml
 // pod atlanır ve sayılır. İş yükü başına tek olay; öncü pod en çok ihlal
 // dakikası olan.
 //
-// ÖNCELİK: chstore.CPUThrottlePriority (P3; ≥ %90 2 saat → P2; asla P1) —
-// bu dilimde yalnız kanıtta "ne olurdu" (wouldPriority).
+// ÖNCELİK: chstore.CPUThrottlePriority (P3; ≥ %90 2 saat → P2; asla P1).
+// Problem ölçüsü chstore.MLCPUThrottleMetric: Value = son 120 dakikada ≥ %90
+// dakika (iş yükü podlarının en büyüğü; öncelik bundan yeniden kurulur),
+// Threshold = 100 — oran şiddetle büyür (açık satır P3 → P2 tazelenir).
+// 120 nokta 180 noktalık aralık okumasının içinde: ek sorgu yok.
 
 import (
 	"context"
@@ -249,6 +258,54 @@ type throttleWorkload struct {
 	Lead                                                               throttleVerdict
 	All                                                                []throttleVerdict
 	Pods                                                               int
+	// Dilim 2 — kip: SignalMode iken Problem/Priority/Reason boş; ne olurdu
+	// Would* alanlarında (her iki kipte dolu). leakWorkload ile aynı düzen.
+	Problem                    bool
+	Priority, Reason           string
+	SignalMode                 bool
+	WouldProblem               bool
+	WouldPriority, WouldReason string
+}
+
+// throttleApplyMode — SAF: kurala uyan her iş yükü Problem olurdu (öncelik
+// TEK TANIM chstore.CPUThrottlePriority); ne olurdu alanları her iki kipte,
+// sinyal kipinde Problem kararı silinir. Sayımlar her iki kipte.
+func throttleApplyMode(ws []throttleWorkload, problemMode bool) (wouldP3, wouldP2 int) {
+	for i := range ws {
+		w := &ws[i]
+		w.Problem = true
+		w.Priority, w.Reason, _ = chstore.CPUThrottlePriority(throttleHighMax(*w))
+		w.WouldProblem, w.WouldPriority, w.WouldReason = w.Problem, w.Priority, w.Reason
+		if w.Priority == "P2" {
+			wouldP2++
+		} else {
+			wouldP3++
+		}
+		w.SignalMode = !problemMode
+		if !problemMode {
+			w.Problem, w.Priority, w.Reason = false, "", ""
+		}
+	}
+	return wouldP3, wouldP2
+}
+
+// throttleHighMax — SAF: iş yükü podlarının en büyük ≥ %90 dakikası
+// (öncelik bundan; öncü pod en çok ihlal dakikası olan, P2'yi kaçırabilir).
+func throttleHighMax(w throttleWorkload) int {
+	m := w.Lead.High
+	for _, v := range w.All {
+		m = max(m, v.High)
+	}
+	return m
+}
+
+// throttleStatusLine — SAF: sinyal kipinde durum satırı (kanıt statusLine);
+// Problem olan olayda "".
+func throttleStatusLine(w throttleWorkload) string {
+	if w.SignalMode && w.WouldProblem {
+		return "Sinyal kipinde: Problem açılmaz — Problem olurdu (" + w.WouldPriority + ": " + w.WouldReason + ")"
+	}
+	return ""
 }
 
 // throttleGroup — SAF: geçen pod'lar + canlı dizin → iş yükü kararları.
@@ -319,11 +376,10 @@ type throttlePodEv struct {
 	SinceMin  int     `json:"sinceMin"`
 }
 
-// throttleEvent — SAF: iş yükünün sinyal olayı. Taban = %50 eşik, gözlenen = şimdiki oran (%).
+// throttleEvent — SAF: iş yükünün olayı (kip throttleApplyMode'dan). Taban = %50 eşik, gözlenen = şimdiki oran (%).
 func throttleEvent(w throttleWorkload, c chstore.MLCPUThrottleSettings, cfg chstore.MLConfig, now time.Time) chstore.MLEvent {
 	l := w.Lead
 	f := throttleFacts(w)
-	prio, why, _ := chstore.CPUThrottlePriority(l.High)
 	var pods []throttlePodEv
 	for _, v := range w.All {
 		if len(pods) >= throttleMaxPodsEvidence {
@@ -334,8 +390,9 @@ func throttleEvent(w throttleWorkload, c chstore.MLCPUThrottleSettings, cfg chst
 	ev := map[string]any{"source": "cadvisor", "rule": "cpu_throttle", "cluster": w.ClusterID, "clusterName": w.ClusterName,
 		"workload": w.WorkloadID, "workloadKind": w.Kind, "namespace": l.NS, "pod": l.Pod, "container": l.WorstCtr,
 		"service": w.Service, "ratioPct": math.Round(l.RatioNow*1000) / 10, "overMin": l.Over, "windowMin": chstore.CPUThrottleWindowMin,
-		"highMin": l.High, "sinceMin": l.SinceMin, "sinceAtLeast": l.SinceAtLeast, "since": l.SinceUnix, "pods": pods, "throttledPods": w.Pods,
-		"problem": false, "mode": c.Mode, "wouldPriority": prio, "wouldPriorityReason": why,
+		"highMin": throttleHighMax(w), "sinceMin": l.SinceMin, "sinceAtLeast": l.SinceAtLeast, "since": l.SinceUnix, "pods": pods, "throttledPods": w.Pods,
+		"problem": w.Problem, "priority": w.Priority, "priorityReason": w.Reason, "mode": c.ModeLabel(),
+		"wouldProblem": w.WouldProblem, "wouldPriority": w.WouldPriority, "wouldPriorityReason": w.WouldReason, "statusLine": throttleStatusLine(w),
 		"sentence": chstore.MLPodCPUThrottleSentence(f), "sentenceMsg": chstore.CPUThrottleMsg(f)}
 	raw, _ := json.Marshal(ev)
 	return chstore.MLEvent{
@@ -347,13 +404,58 @@ func throttleEvent(w throttleWorkload, c chstore.MLCPUThrottleSettings, cfg chst
 
 // throttleStats — değerlendirme başına öz rapor sayımları.
 type throttleStats struct {
-	Clusters, Failed, Offenders, Workloads, WouldP2, Skipped, Capped int
+	Clusters, Failed, Offenders, Workloads, WouldP3, WouldP2, Skipped, Capped int
 }
 
-// throttleReportText — SAF: tik durumu satırı (signals[…].report) ve log gövdesi.
+// throttleReportText — SAF: tik durumu satırı (signals[…].report) ve log
+// gövdesi; "Problem olurdu" iki kipte de (leakReportText düzeni).
 func throttleReportText(mode string, s throttleStats) string {
-	return fmt.Sprintf("kip %s · cluster %d (hata %d) · ihlalci pod %d · iş yükü %d (P2 olurdu %d) · atlanan %d · tavan %d",
-		mode, s.Clusters, s.Failed, s.Offenders, s.Workloads, s.WouldP2, s.Skipped, s.Capped)
+	return fmt.Sprintf("kip %s · cluster %d (hata %d) · ihlalci pod %d · iş yükü %d · Problem olurdu %d (P3 %d, P2 %d) · atlanan %d · tavan %d",
+		mode, s.Clusters, s.Failed, s.Offenders, s.Workloads, s.WouldP3+s.WouldP2, s.WouldP3, s.WouldP2, s.Skipped, s.Capped)
+}
+
+// throttleEvidence — kanıt alanları (servis kapısı / cümle / neden-değil buradan okur).
+type throttleEvidence struct {
+	Problem       bool    `json:"problem"`
+	Mode          string  `json:"mode"`
+	WouldProblem  bool    `json:"wouldProblem"`
+	WouldPriority string  `json:"wouldPriority"`
+	Pod           string  `json:"pod"`
+	Container     string  `json:"container"`
+	Service       string  `json:"service"`
+	Namespace     string  `json:"namespace"`
+	ClusterName   string  `json:"clusterName"`
+	RatioPct      float64 `json:"ratioPct"`
+	OverMin       int     `json:"overMin"`
+	HighMin       int     `json:"highMin"`
+	SinceMin      int     `json:"sinceMin"`
+	SinceAtLeast  bool    `json:"sinceAtLeast"`
+}
+
+func throttleEvidenceOf(e chstore.MLEvent) throttleEvidence {
+	var ev throttleEvidence
+	_ = json.Unmarshal([]byte(e.Evidence), &ev)
+	return ev
+}
+
+// throttleSignalOnly — SAF: olay yalnız sinyal mi (servis kapısı saymaz).
+// Dilim 1 kaydı (problem=false) da yalnız sinyal kalır.
+func throttleSignalOnly(e chstore.MLEvent) bool {
+	return e.Detector == detPodCPUThrottle && !throttleEvidenceOf(e).Problem
+}
+
+// throttleSentence — SAF: Problem cümlesi (tek tanım chstore.MLPodCPUThrottleSentence).
+func throttleSentence(e chstore.MLEvent) string {
+	ev := throttleEvidenceOf(e)
+	return chstore.MLPodCPUThrottleSentence(chstore.CPUThrottleFacts{Pod: ev.Pod, Container: ev.Container, Service: ev.Service,
+		Namespace: ev.Namespace, Cluster: ev.ClusterName, RatioPct: ev.RatioPct, OverMin: ev.OverMin, SinceMin: ev.SinceMin, SinceAtLeast: ev.SinceAtLeast})
+}
+
+// throttleValueThreshold — SAF: Problem Value = son 120 dakikada ≥ %90
+// dakika, Threshold = chstore.CPUThrottleHighMinMinutes. Oran şiddetle
+// büyür (≥ 1 ⇔ P2): manşet seçimi ve açık satır tazelemesi büyüyen oranı alır.
+func throttleValueThreshold(e chstore.MLEvent) (float64, float64) {
+	return float64(throttleEvidenceOf(e).HighMin), chstore.CPUThrottleHighMinMinutes
 }
 
 // ── dedektör ve tik ──────────────────────────────────────────────────────
@@ -500,6 +602,8 @@ func (d *PodCPUThrottle) Tick(ctx context.Context, _ Deps, cfg chstore.MLConfig,
 		st.Offenders += len(okv)
 		ws, skipped := throttleGroup(r.c.ID, r.c.Name, okv, r.live)
 		st.Skipped += skipped
+		p3, p2 := throttleApplyMode(ws, c.ProblemMode())
+		st.WouldP3, st.WouldP2 = st.WouldP3+p3, st.WouldP2+p2
 		for _, w := range ws {
 			ev := throttleEvent(w, c, cfg, now)
 			if a := d.active[ev.ID]; a != nil && a.ev.StartedAt < ev.StartedAt {
@@ -508,9 +612,6 @@ func (d *PodCPUThrottle) Tick(ctx context.Context, _ Deps, cfg chstore.MLConfig,
 			d.active[ev.ID] = &throttleActive{ev: ev, cluster: r.c.ID}
 			seen[ev.ID] = true
 			st.Workloads++
-			if p, _, _ := chstore.CPUThrottlePriority(w.Lead.High); p == "P2" {
-				st.WouldP2++
-			}
 			out = append(out, ev)
 		}
 	}
@@ -532,7 +633,7 @@ func (d *PodCPUThrottle) Tick(ctx context.Context, _ Deps, cfg chstore.MLConfig,
 		notes = append(notes, fmt.Sprintf("%d cluster'da ihlalci pod tavanı (%d) aşıldı", st.Capped, throttleMaxOffenders))
 	}
 	d.note = strings.Join(notes, "; ")
-	d.report = throttleReportText(c.Mode, st)
+	d.report = throttleReportText(c.ModeLabel(), st)
 	log.Printf("[ml] pod_cpu_throttle değerlendirme: %s · süre %d ms", d.report, time.Since(t0).Milliseconds())
 	if len(failed) == len(cls) {
 		return out, fmt.Errorf("pod_cpu_throttle: tüm cluster sorguları başarısız (%s)", strings.Join(failed, ", "))

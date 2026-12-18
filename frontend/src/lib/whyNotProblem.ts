@@ -29,6 +29,7 @@ export interface WhyNotProblem {
 export const WHY_NOT_CODES = [
   'gate_passed', 'ended', 'batch', 'single', 'single_short', 'single_below_ratio', 'single_below_count', 'single_not_worsening',
   'leak_signal_mode', 'leak_signal', // v0.10.2517
+  'throttle_signal_mode', // CPU throttle dilim 2: sinyal kipi, ne olurdu öncelik
   'legacy_promotion_off', 'legacy_not_worsening', 'legacy_below_ratio', 'legacy_below_count', 'legacy_min_count', 'legacy_short',
 ] as const;
 
@@ -40,6 +41,10 @@ export function whyNotText(w: WhyNotProblem | undefined, lang: Lang, nowMs = Dat
   if (!w || !(WHY_NOT_CODES as readonly string[]).includes(w.code)) return '';
   const vars = { m: w.minutes ?? 0, r: fmtNum(w.ratio ?? 0, lang), n: fmtNum(w.count ?? 0, lang) };
   if (w.code === 'leak_signal_mode' || w.code === 'leak_signal') return `${tf(w.running ? 'signals.why.running' : 'signals.why.ended_prefix', lang)} · ${leakWhyText(w, lang)}`;
+  if (w.code === 'throttle_signal_mode') {
+    const body = w.priority ? tf('signals.why.throttle_mode_problem', lang, { p: w.priority }) : t('signals.why.throttle_signal_mode', lang);
+    return `${tf(w.running ? 'signals.why.running' : 'signals.why.ended_prefix', lang)} · ${body}`;
+  }
   let key = `signals.why.${w.code}`;
   let extra: Record<string, string | number> = {};
   if (w.code === 'single_short' || w.code === 'legacy_short') {

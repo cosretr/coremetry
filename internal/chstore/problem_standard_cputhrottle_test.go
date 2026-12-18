@@ -1,8 +1,8 @@
 package chstore
 
-// problem_standard_cputhrottle_test.go — CPU throttle dedektörü (dilim 1,
-// yalnız sinyal) sözleşmesi: öncelik (P3; ≥ %90 2 saat → P2; asla P1),
-// kip (problem bu dilimde etkisiz → signal), cümle + İngilizce anahtar.
+// problem_standard_cputhrottle_test.go — CPU throttle dedektörü (dilim 1 +
+// dilim 2 Problem kipi) sözleşmesi: öncelik (P3; ≥ %90 2 saat → P2; asla P1),
+// kip (boş / tanınmayan → problem, signal korunur), cümle + İngilizce anahtar.
 // Ad / cluster değerleri uydurmadır.
 
 import (
@@ -33,12 +33,20 @@ func TestCPUThrottlePriority(t *testing.T) {
 }
 
 func TestNormalizeMLCPUThrottle(t *testing.T) {
-	if c := NormalizeMLCPUThrottle(MLCPUThrottleSettings{}); c != DefaultMLCPUThrottle() || c.Mode != CPUThrottleModeSignal || c.EvalEveryMin != 15 {
+	// dilim 2 (operatör onayı 2026-12-18): alan yok / boş → problem
+	if c := NormalizeMLCPUThrottle(MLCPUThrottleSettings{}); c != DefaultMLCPUThrottle() || c.Mode != CPUThrottleModeProblem || c.EvalEveryMin != 15 || !c.ProblemMode() {
 		t.Errorf("varsayılan %+v", c)
 	}
-	// dilim 1: problem kipi etkisiz — signal'a normalize edilir
-	if c := NormalizeMLCPUThrottle(MLCPUThrottleSettings{Mode: "problem", EvalEveryMin: 1}); c.Mode != CPUThrottleModeSignal || c.EvalEveryMin != 15 || c.ProblemMode() {
-		t.Errorf("problem kipi etkisiz olmalı: %+v", c)
+	// açıkça seçilmiş yalnız-sinyal kalır
+	if c := NormalizeMLCPUThrottle(MLCPUThrottleSettings{Mode: "signal_only", EvalEveryMin: 1}); c.Mode != CPUThrottleModeSignal || c.EvalEveryMin != 15 || c.ProblemMode() || c.ModeLabel() != "signal" {
+		t.Errorf("signal_only korunmalı: %+v", c)
+	}
+	// dilim 1'in zorla yazdığı "signal" operatör seçimi değildir → problem;
+	// tanınmayan değer → problem
+	for _, m := range []string{"signal", "problem", "garbage", "SIGNAL", " signal"} {
+		if c := NormalizeMLCPUThrottle(MLCPUThrottleSettings{Mode: m}); c.Mode != CPUThrottleModeProblem || !c.ProblemMode() {
+			t.Errorf("%q → problem olmalı: %+v", m, c)
+		}
 	}
 	if c := NormalizeMLCPUThrottle(MLCPUThrottleSettings{EvalEveryMin: 30}); c.EvalEveryMin != 30 {
 		t.Errorf("geçerli aralık korunur: %+v", c)
@@ -87,5 +95,36 @@ func TestMLPodCPUThrottleSentence(t *testing.T) {
 	}
 	if mlCPUThrottleMsg("serbest metin") != nil {
 		t.Error("serbest metin anahtar almaz")
+	}
+}
+
+// Problem önceliği (dilim 2): computePriorityMsg kendi dalından okur —
+// Value = son 120 dakikada ≥ %90 dakika, Threshold = 100 (oran şiddetle
+// büyür); 99 → P3, 100 → P2; asla P1
+// (kritik şiddet ve büyük oran merdiveni de P1 yapmaz).
+func TestCPUThrottleProblemPriority(t *testing.T) {
+	cfg := DefaultProblemPriority()
+	now := int64(1_800_000_000) * 1e9
+	for _, c := range []struct {
+		high float64
+		want string
+	}{{0, "P3"}, {99, "P3"}, {100, "P2"}, {120, "P2"}} {
+		p := Problem{RuleID: MLSvcRulePrefix + "checkout", Severity: "critical", Service: "checkout", Metric: MLCPUThrottleMetric,
+			Value: c.high, Threshold: CPUThrottleHighMinMinutes, Status: "open", StartedAt: now - int64(48*3600)*1e9}
+		got, why, msg := computePriorityMsg(p, now, cfg)
+		want, wwhy, _ := CPUThrottlePriority(int(c.high))
+		if got != c.want || got != want || why != wwhy || msg == nil {
+			t.Errorf("high=%v: %s %q (beklenen %s)", c.high, got, why, c.want)
+		}
+	}
+	// ölçü başka ya da kural öneki yoksa dal devreye girmez
+	if _, _, _, ok := cpuThrottleProblemPriority(Problem{RuleID: "anomaly:x", Metric: MLCPUThrottleMetric}); ok {
+		t.Error("önek yokken dal girmemeli")
+	}
+	// etki: doğrulanmadı (Value dakika sayısı, yüzde değil)
+	std := StandardizeProblem(Problem{RuleID: MLSvcRulePrefix + "checkout", Severity: "critical", Service: "checkout", Metric: MLCPUThrottleMetric,
+		Value: 40, Threshold: CPUThrottleHighMinMinutes, Status: "open", StartedAt: now}, StdFacts{})
+	if std.Impact.Known || std.Impact.Primary.Text != StdImpactUnverified || std.Impact.Primary.Unit == "%" {
+		t.Errorf("etki %+v", std.Impact)
 	}
 }
