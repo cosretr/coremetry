@@ -61,7 +61,9 @@ func TestTraceWindowNearBounded(t *testing.T) {
 	// v0.10.2544 — gövde GetTraceNearRead'e taşındı (kısmi künye).
 	g := strings.Index(s, "func (s *Store) GetTraceNearRead(")
 	gb := s[g : g+strings.Index(s[g:], "\n}\n")]
-	if !strings.Contains(gb, "return s.GetTraceRead(ctx, traceID)") {
-		t.Error("GetTraceNear ıskada GetTrace'e düşmeli")
+	// 2026-12-18 — ıskada kademe doğrudan çağrılır (trace_id_ts ikinci kez
+	// aranmaz); yokluk sınırı kademeye ve penceresiz okumaya taşınır.
+	if !strings.Contains(gb, "s.traceWindowCascade(ctx, traceID, olderThan)") {
+		t.Error("GetTraceNear ıskada kademeli yola düşmeli")
 	}
 }

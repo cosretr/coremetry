@@ -436,6 +436,8 @@ type Store struct {
 	// priorCoverage — v0.10.1025: compare=prior okumalarının kaynak
 	// kapsama probları (prior_coverage.go; kaynak başına 60 s).
 	priorCoverage [priorSourceCount]coverageProbe
+	// idtsSince — 2026-12-18: trace_id_ts'in kuruluş anı önbelleği (trace_absence.go).
+	idtsSince idtsSinceProbe
 	// ctl — kontrol düzlemi FINAL okumalarının nesil sayaçlı önbelleği
 	// (ctlcache.go). nil = önbellek yok, her okuma CH'ye.
 	ctl *ctlCache

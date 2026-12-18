@@ -265,10 +265,10 @@ func orderPage(mode byte, cands []partialCand) []partialCand {
 func (s *Store) GetTracePage(ctx context.Context, id string, cur TraceCursor) (TraceRead, error) {
 	ctx = withTraceTimer(ctx)
 	t0 := time.Now()
-	lo, hi, ok := s.TraceWindow(ctx, id)
+	lo, hi, ok, olderThan := s.traceWindowOrAbsent(ctx, id)
 	servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
 	if !ok {
-		return s.readTrace(ctx, id, lo, hi, ok)
+		return s.readTraceUnknown(ctx, id, olderThan) // 2026-12-18 — yokluk sınırı (trace_absence.go)
 	}
 	t1 := time.Now()
 	tot, totOK := s.traceTotalsIn(ctx, id, lo, hi)

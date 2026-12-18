@@ -316,7 +316,10 @@ func TestGetTraceInQueryByteIdentical(t *testing.T) {
 	if traceSpanCols != cols {
 		t.Fatal("traceSpanCols değişti")
 	}
-	if !strings.Contains(s, "return s.readTrace(ctx, traceID, lo, hi, ok)") {
+	// 2026-12-18 — pencere bulunamayınca readTraceUnknown (trace_absence.go);
+	// o da kısmi kararlı okuyucudan (readTrace / readTraceWith) geçer.
+	g := strings.Index(s, "func (s *Store) GetTraceRead(")
+	if g < 0 || !strings.Contains(s[g:g+strings.Index(s[g:], "\n}\n")], "return s.readTrace(ctx, traceID, lo, hi, true)") {
 		t.Error("GetTraceRead kısmi kararlı okuyucudan geçmeli")
 	}
 }

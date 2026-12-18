@@ -4969,24 +4969,53 @@ func (s *Store) FindTraceIDBySpan(ctx context.Context, spanID string, from, to t
 // sınırsız arama). Bloom/granül budaması yok (trace_id ORDER BY sonunda), o
 // yüzden pencere daraltması partisyon budamasıdır.
 func (s *Store) TraceWindow(ctx context.Context, traceID string) (lo, hi time.Time, ok bool) {
+	lo, hi, ok, _ = s.traceWindowOrAbsent(ctx, traceID)
+	return lo, hi, ok
+}
+
+// traceWindowOrAbsent — 2026-12-18 (trace_absence.go): TraceWindow + yokluk
+// sınırı. ok=false ve olderThan dolu: trace_id_ts'te kayıt yok; trace varsa
+// bütünüyle olderThan'den öncedir (çağıran yalnız o dilime bakar).
+func (s *Store) traceWindowOrAbsent(ctx context.Context, traceID string) (lo, hi time.Time, ok bool, olderThan time.Time) {
 	// 2026-11-21 — önce trace_id_ts nokta araması (trace_id_ts.go); ıska ya
 	// da kapsam dışı → aşağıdaki kademeli trace_summary_5m yolu.
-	if lo, hi, ok := s.traceWindowFromIDTs(ctx, traceID); ok {
-		return lo, hi, true
+	lo, hi, st := s.traceIDTsLookup(ctx, traceID)
+	if st == idtsHit {
+		return lo, hi, true, time.Time{}
+	}
+	olderThan = s.traceAbsentBefore(ctx, st, traceID)
+	lo, hi, ok = s.traceWindowCascade(ctx, traceID, olderThan)
+	return lo, hi, ok, olderThan
+}
+
+// traceWindowCascade — trace_summary_5m kademesi (24 sa → 7 g → 90 g, adım
+// başına max_execution_time 3). olderThan doluysa her adım o andan öncesiyle
+// sınırlıdır ve penceresi tümüyle sonrasında kalan adım koşmaz.
+func (s *Store) traceWindowCascade(ctx context.Context, traceID string, olderThan time.Time) (lo, hi time.Time, ok bool) {
+	upper, upperArgs := "", []any(nil)
+	if !olderThan.IsZero() {
+		upper, upperArgs = " AND time_bucket < toDateTime(?, 'UTC')", []any{chDateTimeArg(olderThan)}
+		// Taze kuyruk: çoğaltma gecikmesinde MV satırı span'den geç görünebilir.
+		if lo, hi, ok := s.traceWindowFresh(ctx, traceID); ok {
+			return lo, hi, true
+		}
 	}
 	var winStart time.Time
 	var winEndNanos int64
 	for _, step := range traceWindowSteps {
-		since := time.Now().Add(-step)
+		since, skip := traceCascadeStep(time.Now(), step, olderThan)
+		if skip {
+			continue // pencere tümüyle trace_id_ts'in kapsadığı dönemde: ıska kesin
+		}
 		err := s.telemetryReadConn().QueryRow(ctx, `
 			SELECT minMerge(trace_start_state), toInt64(maxMerge(trace_end_state))
 			FROM trace_summary_5m
-			WHERE trace_id = ? AND time_bucket >= toDateTime(?, 'UTC')
+			WHERE trace_id = ? AND time_bucket >= toDateTime(?, 'UTC')`+upper+`
 			SETTINGS max_execution_time = 3`,
 			// time_bucket DateTime (DateTime64 DEĞİL): toStartOfInterval
 			// saniye grenli INTERVAL ile düz DateTime üretiyor. Nanosaniyeli
 			// bir argüman code 53 ile reddedilir — v0.9.578'de tam bu oldu.
-			traceID, chDateTimeArg(since)).Scan(&winStart, &winEndNanos)
+			append([]any{traceID, chDateTimeArg(since)}, upperArgs...)...).Scan(&winStart, &winEndNanos)
 		if err != nil {
 			// v0.10.2201 (operator-reported) — probe hatası kademeyi
 			// DURDURMAZ: dar pencerenin zaman aşımı/replika hatası
@@ -5006,6 +5035,23 @@ func (s *Store) TraceWindow(ctx context.Context, traceID string) (lo, hi time.Ti
 		// Satır yok: trace bu pencerede değil, bir sonrakini dene.
 	}
 	return time.Time{}, time.Time{}, false
+}
+
+// traceWindowFresh — 2026-12-18 (trace_absence.go) kademenin taze kuyruk probu: trace_id_ts ıskasına rağmen
+// son traceFreshTail'de trace_summary_5m satırı var mı (kova 5 dk → bir kova pay).
+func (s *Store) traceWindowFresh(ctx context.Context, traceID string) (lo, hi time.Time, ok bool) {
+	var winStart time.Time
+	var winEndNanos int64
+	err := s.telemetryReadConn().QueryRow(ctx, `
+		SELECT minMerge(trace_start_state), toInt64(maxMerge(trace_end_state))
+		FROM trace_summary_5m
+		WHERE trace_id = ? AND time_bucket >= toDateTime(?, 'UTC')
+		SETTINGS max_execution_time = 3`,
+		traceID, chDateTimeArg(time.Now().Add(-traceFreshTail-5*time.Minute))).Scan(&winStart, &winEndNanos)
+	if err != nil {
+		return time.Time{}, time.Time{}, false
+	}
+	return traceTimeBound(winStart, winEndNanos)
 }
 
 // traceHintHalfSpan — v0.10.1889 (Log Search 3.6, audit §4): bir log
@@ -5067,16 +5113,27 @@ func (s *Store) GetTraceNearRead(ctx context.Context, traceID string, hint time.
 	// 2026-11-21 — trace_id_ts isabeti ipucu probundan da ucuz (PK araması);
 	// ıskada GetTrace aynı aramayı bir kez daha yapar (0 satır, ~1 ms).
 	t0 := time.Now()
-	if lo, hi, ok := s.traceWindowFromIDTs(ctx, traceID); ok {
+	lo, hi, st := s.traceIDTsLookup(ctx, traceID)
+	if st == idtsHit {
 		servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
 		return s.readTrace(ctx, traceID, lo, hi, true)
 	}
-	if lo, hi, ok := s.traceWindowNear(ctx, traceID, hint); ok {
-		servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
-		return s.readTrace(ctx, traceID, lo, hi, true)
+	// 2026-12-18 — ıska kesinse (trace_absence.go) ipucu kapsanan dönemdeyken
+	// ±1 saat probu boşunadır; kademe de yalnız taze kuyruğa ve tablodan eski
+	// dilime bakar.
+	olderThan := s.traceAbsentBefore(ctx, st, traceID)
+	if traceHintWorthProbing(time.Now(), hint, olderThan) {
+		if lo, hi, ok := s.traceWindowNear(ctx, traceID, hint); ok {
+			servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
+			return s.readTrace(ctx, traceID, lo, hi, true)
+		}
 	}
+	lo, hi, ok := s.traceWindowCascade(ctx, traceID, olderThan)
 	servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
-	return s.GetTraceRead(ctx, traceID)
+	if !ok {
+		return s.readTraceUnknown(ctx, traceID, olderThan)
+	}
+	return s.readTrace(ctx, traceID, lo, hi, true)
 }
 
 func (s *Store) GetTrace(ctx context.Context, traceID string) ([]SpanRow, error) {
@@ -5124,9 +5181,12 @@ func (s *Store) GetTraceRead(ctx context.Context, traceID string) (TraceRead, er
 	// penceresiz trace araması da aynı sınırlı yolu kullanır.
 	ctx = withTraceTimer(ctx) // v0.10.2546
 	t0 := time.Now()
-	lo, hi, ok := s.TraceWindow(ctx, traceID)
+	lo, hi, ok, olderThan := s.traceWindowOrAbsent(ctx, traceID)
 	servertiming.Add(ctx, TraceTimingWindow, time.Since(t0))
-	return s.readTrace(ctx, traceID, lo, hi, ok)
+	if !ok {
+		return s.readTraceUnknown(ctx, traceID, olderThan) // 2026-12-18 — yokluk sınırı (trace_absence.go)
+	}
+	return s.readTrace(ctx, traceID, lo, hi, true)
 }
 
 // getTraceIn — GetTrace'in spans okuması (v0.10.1889: GetTraceNear ile
