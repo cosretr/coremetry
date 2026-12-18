@@ -54,6 +54,7 @@ import { httpEnvScopeNote, httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { ENDPOINT_LIST_POOL_MAX, endpointListRows, endpointListScope, listQueries, infraHiddenCountQuery, infraHiddenCount } from '@/lib/httpMetrics';
 import { useShowInfraRoutes, withInfraExclude, infraRouteRegexBody } from '@/lib/infraRoutes';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
+import { duration } from '@/lib/format/duration'; // 2026-12-18 (Endpoints tur 1, EP-8)
 import { t, tf, useLang, useT } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -128,13 +129,15 @@ const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
   { id: 'calls',     label: 'Calls',      sortValue: r => r.calls,     numeric: true, width: 84 },
   { id: 'errors',    label: 'Errors',     sortValue: r => r.errors,    numeric: true, width: 76 },
   { id: 'errorRate', label: 'Error rate', sortValue: r => r.errorRate, numeric: true, width: 118, minWidth: 104 }, // rozet + "· N" hata sayısı
-  { id: 'status',    label: 'Status',     width: 140 },
+  // 2026-12-18 — üç hap (2xx / 4xx / 5xx) 140 px'e sığmıyor, 5xx kırpılıyordu (tarayıcıda görüldü).
+  { id: 'status',    label: 'Status',     width: 200, minWidth: 140 },
   { id: 'reqPerMin', label: 'Req/min',    sortValue: r => r.reqPerMin ?? 0, numeric: true, width: 84 },
-  { id: 'avgMs',     label: 'Avg',        sortValue: r => r.avgMs,     numeric: true, width: 78 },
-  { id: 'p50Ms',     label: 'P50',        sortValue: r => r.p50Ms ?? 0, numeric: true, width: 72 },
-  { id: 'p90Ms',     label: 'P90',        sortValue: r => r.p90Ms ?? 0, numeric: true, width: 72 },
-  { id: 'p95Ms',     label: 'P95',        sortValue: r => r.p95Ms ?? 0, numeric: true, width: 72 },
-  { id: 'p99Ms',     label: 'P99',        sortValue: r => r.p99Ms,     numeric: true, width: 72 },
+  // 2026-12-18 (EP-8) — ortak süre biçimi "1.02 min" / "900 µs" yazar; 72 px kırpıyordu (tarayıcıda görüldü).
+  { id: 'avgMs',     label: 'Avg',        sortValue: r => r.avgMs,     numeric: true, width: 84 },
+  { id: 'p50Ms',     label: 'P50',        sortValue: r => r.p50Ms ?? 0, numeric: true, width: 84 },
+  { id: 'p90Ms',     label: 'P90',        sortValue: r => r.p90Ms ?? 0, numeric: true, width: 84 },
+  { id: 'p95Ms',     label: 'P95',        sortValue: r => r.p95Ms ?? 0, numeric: true, width: 84 },
+  { id: 'p99Ms',     label: 'P99',        sortValue: r => r.p99Ms,     numeric: true, width: 84 },
   // v0.9.761 (mockup: "kötüleşenler önce") — P99 kötüleşme yüzdesi;
   // sunucu sıralaması aday-havuzu desenli (çağrıya göre ilk ~1000
   // içinde en çok kötüleşenler; not tabloda).
@@ -727,11 +730,25 @@ export default function EndpointsPage() {
   // servis / cluster) boş döndürdüyse "eşleşme yok"; tek süzgeç etkinse
   // temizleme onun kendi setter'ı, birden fazlaysa düğme yok.
   const hasRows = !!rows && rows.length > 0;
+  // 2026-12-18 (Endpoints tur 1, EP-6): Method / Status başlık hunileri de
+  // kullanıcı süzgeci — eskiden sayılmadıkları için hiçbir şeyle eşleşmeyen
+  // bir huni "enstrümantasyonu kontrol edin" boş metnini gösteriyordu. İkisi
+  // tek URL yazımıyla temizlenir (art arda iki setParams birbirini ezer).
+  const funnelOn = !metricMode && entry === 'http';
+  const funnelMethod = funnelOn ? methodF : '';
+  const funnelStatus = funnelOn ? statusF : '';
+  const clearFunnels = () => setParams(prev => {
+    const next = new URLSearchParams(prev);
+    next.delete('method'); next.delete('status');
+    return next;
+  }, { replace: true });
   const filterClears = [
     search.trim() ? () => { setSearch(''); setSearchParam(''); } : null,
     service ? () => setService('') : null,
     cluster ? () => setCluster('') : null,
+    funnelMethod || funnelStatus ? clearFunnels : null,
   ].filter((f): f is () => void => f !== null);
+  const funnelOnly = filterClears.length === 1 && !!(funnelMethod || funnelStatus);
   const rpcNeedsMv = entry === 'rpc' && (cluster || env)
     ? tf('ep.rpcNeedsMv', lang, { f: cluster && env ? t('ep.clusterAndEnv', lang) : cluster ? 'cluster' : 'env' })
     : null;
@@ -755,6 +772,7 @@ export default function EndpointsPage() {
     }
     : filterClears.length > 0 ? {
       kind: 'no-match',
+      message: funnelOnly ? tf('ep.noMatchFunnel', lang, { f: [funnelMethod, funnelStatus].filter(Boolean).join(' + ') }) : undefined,
       onClearFilters: filterClears.length === 1 ? filterClears[0] : undefined,
       returnFocusRef: pathInputRef,
     }
@@ -789,7 +807,7 @@ export default function EndpointsPage() {
             aria-label="Filter endpoints by path"
             hint="/" width={280} />
         )}
-        filtersActive={(service ? 1 : 0) + (cluster ? 1 : 0)}
+        filtersActive={(service ? 1 : 0) + (cluster ? 1 : 0) + (funnelMethod ? 1 : 0) + (funnelStatus ? 1 : 0)}
         filters={(
           <>
             <ServicePicker value={service} onChange={setService}
@@ -1076,22 +1094,22 @@ export default function EndpointsPage() {
                         );
                         case 'avgMs': return (
                           <td className="num">
-                      {r.avgMs.toFixed(1)} ms
+                      {duration(r.avgMs, lang)}
                       {compare && <TrendDelta cur={r.avgMs} prior={r.priorAvgMs} kind="lowerBetter" />}
                     </td>
                         );
                         case 'p50Ms': return (
-                          <td className="num">{fmtMs(r.p50Ms)}</td>
+                          <td className="num">{duration(r.p50Ms, lang)}</td>
                         );
                         case 'p90Ms': return (
-                          <td className="num">{fmtMs(r.p90Ms)}</td>
+                          <td className="num">{duration(r.p90Ms, lang)}</td>
                         );
                         case 'p95Ms': return (
-                          <td className="num">{fmtMs(r.p95Ms)}</td>
+                          <td className="num">{duration(r.p95Ms, lang)}</td>
                         );
                         case 'p99Ms': return (
                           <td className="num">
-                      {r.p99Ms.toFixed(0)} ms
+                      {duration(r.p99Ms, lang)}
                       {compare && <TrendDelta cur={r.p99Ms} prior={r.priorP99Ms} kind="lowerBetter" />}
                     </td>
                         );
@@ -1401,13 +1419,8 @@ function fmtRate(v?: number): string {
   return v < 10 ? v.toFixed(1) : fmtNum(Math.round(v));
 }
 
-// fmtMs — P50/P95 cells (v0.8.356). One decimal under 10ms (cache
-// hits, health checks), whole ms above. "—" when the backend
-// predates the field (rolling deploy).
-function fmtMs(v?: number): string {
-  if (v === undefined || v === null) return '—';
-  return (v < 10 ? v.toFixed(1) : v.toFixed(0)) + ' ms';
-}
+// 2026-12-18 (Endpoints tur 1, EP-8) — sayfa-yerel fmtMs kalktı; süreler
+// lib/format/duration ile (Services / Databases ile aynı yazım).
 
 // v0.10.1424 — status-class pills use the shared fmtNum (K/M/B/T). The old
 // page-local compactNum (1 or 0 decimals by magnitude, lowercase k, no B)

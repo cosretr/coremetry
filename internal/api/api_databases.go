@@ -218,6 +218,22 @@ func dbDetailKey(system, instance, dbName, bucket string) string {
 	return fmt.Sprintf("db-detail:v2:%x:%s", h.Sum64(), bucket)
 }
 
+// msgDetailKey — messaging çekmece / topic detay cache anahtarı
+// (2026-12-18, Messaging tur 1, M11). Eskiden `:` ile birleşiyordu; cluster
+// çoğu zaman host:port, RabbitMQ / IBM MQ destination'ları da `:` taşıyabilir,
+// yani iki farklı (system, cluster, destination) üçlüsü aynı 30 sn yuvasını
+// paylaşabiliyordu. dbDetailKey gibi FNV digest + 0 baytlık ayırıcı; TÜM
+// girdiler (assumedCluster dahil) anahtarda. SAF; test msg_detail_key_test.go.
+func msgDetailKey(system, cluster, dest string, assumedCluster bool, bucket string) string {
+	h := fnv.New64a()
+	h.Write([]byte(system))
+	h.Write([]byte{0})
+	h.Write([]byte(cluster))
+	h.Write([]byte{0})
+	h.Write([]byte(dest))
+	return fmt.Sprintf("msg-detail:v2:%x:%t:%s", h.Sum64(), assumedCluster, bucket)
+}
+
 // getOracleMetrics returns the OracleDB-receiver drill-down for
 // one instance — sessions/processes utilisation, cumulative
 // counter rates, tablespace usage. Falls back to deterministic
@@ -413,7 +429,8 @@ func (s *Server) getMessagingDetail(w http.ResponseWriter, r *http.Request) {
 	// differ by one field. Sharing a key would let whichever ran first decide
 	// whether the other one admits the guess — the v0.5.187 cross-poisoning
 	// class, one boolean wide.
-	key := fmt.Sprintf("msg-detail:%s:%s:%s:%t:%s", system, cluster, dest, assumedCluster, cacheBucket(from, to))
+	// 2026-12-18 (Messaging tur 1, M11) — anahtar msgDetailKey ile (FNV).
+	key := msgDetailKey(system, cluster, dest, assumedCluster, cacheBucket(from, to))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		d, err := s.store.GetMessagingDetail(ctx, system, cluster, dest, from, to)
 		if err != nil || d == nil {

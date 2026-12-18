@@ -1401,6 +1401,41 @@ var msgTopCallersSQL = `
 	LIMIT ` + strconv.Itoa(msgOverviewRowLimit*msgTopCallersPerDest) + `
 	SETTINGS max_execution_time = 8`
 
+// msgKindSplitSQL — üretici / tüketici ayrımı (Produce/min, Consume/min,
+// iki P95 ve hata sayıları). v0.9.816: p95 AYNI merge'den (eleman 2);
+// ek tarama yok.
+//
+// 2026-12-18 (Messaging tur 1, M1): iki kusur birlikte düzeldi.
+//   - Ağırlık: bu okuma weighSQL'den geçmiyordu; örnekleme açıkken Calls
+//     ağırlıklı, Produce/Consume ham sayıydı. Artık msgKindSplitQuery ana
+//     okuma ve üst çağıranlarla aynı yeniden yazımı uyguluyor.
+//   - Tavan: LIMIT 2000 (destination, kind) ÇİFTİNİ sayıyordu, liste ise
+//     2000 destination döndürüyor; alt sıradaki topic'ler 0 görünüyordu.
+//     Destination başına en çok iki satır (producer + consumer) olduğundan
+//     tavan 2 × msgOverviewRowLimit. Sıralama bu tablonun kendi sayısına
+//     göre; ana liste messaging_summary_5m'e göre sıralı (orada başka
+//     kind'lar da var), bu yüzden sınırda tam örtüşme garanti değil.
+var msgKindSplitSQL = `
+	SELECT msg_system,
+	       cluster,
+	       destination,
+	       kind,
+	       countMerge(span_count_state)  AS c,
+	       countMerge(error_count_state) AS e,
+	       arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 2) / 1e6 AS p95_ms
+	FROM messaging_caller_summary_5m
+	WHERE time_bucket >= ? AND time_bucket < ?
+	  AND kind IN ('producer', 'consumer')
+	GROUP BY msg_system, cluster, destination, kind
+	ORDER BY c DESC
+	LIMIT ` + strconv.Itoa(2*msgOverviewRowLimit) + `
+	SETTINGS max_execution_time = 8`
+
+// msgKindSplitQuery — msgKindSplitSQL, sampling ağırlığıyla (weighSQL).
+func (s *Store) msgKindSplitQuery(bucketStart time.Time) string {
+	return s.weighSQL(msgKindSplitSQL, bucketStart, "messaging_caller_summary_5m")
+}
+
 // msgOverviewCapped — okunan satır sayısı tavana dayandı mı? SAF;
 // tablo-güdümlü test v0.9.813. `>=` bilinçli: CH tam LIMIT kadar satır
 // döndürdüğünde daha fazlası VAR MI bilinmiyor demektir, ve "bilmiyorum"
@@ -1541,28 +1576,10 @@ func (s *Store) getMessaging(ctx context.Context, from, to time.Time, includeCal
 	// dimension only exists on messaging_caller_summary_5m; one
 	// bounded merged-state GROUP BY per page load rolls it up to
 	// (system, cluster, destination, kind) and the fold distributes
-	// it onto the overview rows. Rows outside the top-200 overview
-	// simply don't match the index and are dropped. Failure is
-	// non-fatal — the split columns render as zero.
-	// v0.9.816 — p95 AYNI merge'den projekte edildi. duration_q_state
-	// quantilesTDigestState(0.5, 0.95, 0.99); eleman 2 = p95. Ek TARAMA
-	// yok (ölçüm: read_rows birebir aynı), ek TUR hiç yok — kolonlar
-	// zaten çalışan bu sorgunun içinde doğuyor. Ana MV'ye dokunulmadı.
-	kRows, err := s.telemetryReadConn().Query(ctx, `
-		SELECT msg_system,
-		       cluster,
-		       destination,
-		       kind,
-		       countMerge(span_count_state)  AS c,
-		       countMerge(error_count_state) AS e,
-		       arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 2) / 1e6 AS p95_ms
-		FROM messaging_caller_summary_5m
-		WHERE time_bucket >= ? AND time_bucket < ?
-		  AND kind IN ('producer', 'consumer')
-		GROUP BY msg_system, cluster, destination, kind
-		ORDER BY c DESC
-		LIMIT 2000
-		SETTINGS max_execution_time = 8`, bucketStart, to)
+	// it onto the overview rows. Rows outside the overview simply
+	// don't match the index and are dropped. Failure is non-fatal —
+	// the split columns render as zero. SQL: msgKindSplitSQL.
+	kRows, err := s.telemetryReadConn().Query(ctx, s.msgKindSplitQuery(bucketStart), bucketStart, to)
 	if err == nil {
 		for kRows.Next() {
 			var system, cluster, destination, kind string

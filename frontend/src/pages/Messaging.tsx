@@ -320,7 +320,9 @@ function KafkaStrip({ s }: { s: KafkaListSummary }) {
   const hint = t('msg.k.hint', lang);
   return (
     <div className="mtp-kafka-stats msg-kafka-strip">
-      <HttpStat label="Topics" title={hint} value={fmtNum(s.topics)} />
+      {/* 2026-12-18 (Messaging tur 1, M10) — sekmedeki "Topics" sayısı span satırı
+          (pencere), bu karo metrik etiketi (tüm cluster'lar, anlık): ad kaynağı söyler. */}
+      <HttpStat label={t('msg.k.topicsLabel', lang)} title={`${hint}${t('msg.k.topicsTitle', lang)}`} value={fmtNum(s.topics)} />
       <HttpStat label={t('msg.k.lagLabel', lang)} title={`${hint}${t('msg.k.lagTitle', lang)}`} value={fmtNum(s.lagged)} tone={s.lagged > 0 ? 'warn' : undefined} />
       <HttpStat label="Produce/s" title={`${hint}. kafka_producer_record_send_rate`} value={fmtSmart(s.produce, 'reqps')} />
       <HttpStat label="Consume/s" title={`${hint}. kafka_consumer_records_consumed_rate`} value={fmtSmart(s.consume, 'reqps')} />

@@ -284,8 +284,8 @@ const CEIL_RAW: Record<string, number> = {
   'pages/Databases.tsx': 2, // 2026-12-18 Databases tur 1 (D5) 4 → 2
   'pages/databases/databaseProblems.ts': 2,
   'pages/databases/errRateDelta.ts': 1,
-  'pages/EndpointDetail.tsx': 9,
-  'pages/Endpoints.tsx': 13,
+  'pages/EndpointDetail.tsx': 3, // 2026-12-18 Endpoints tur 1 (EP-8) 9 → 3
+  'pages/Endpoints.tsx': 9, // 2026-12-18 Endpoints tur 1 (EP-8) 13 → 9
   'pages/endpoints/detailSections.tsx': 19,
   'pages/endpoints/OperationCardSection.tsx': 2,
   'pages/Explore.tsx': 2,
@@ -300,7 +300,6 @@ const CEIL_RAW: Record<string, number> = {
   'pages/logs/LogsActionsMenus.tsx': 1,
   'pages/logs/LogsExplain.tsx': 1,
   'pages/logs/LogsTableToolbar.tsx': 6,
-  'pages/MessagingTopic.tsx': 7,
   'pages/Monitors.tsx': 2,
   'pages/pod/PodServicesTable.tsx': 3,
   'pages/Profile.tsx': 2,
@@ -418,7 +417,7 @@ const CEIL_DEF: Record<string, number> = {
   'pages/clusters/fleetSummary.ts': 1,
   'pages/clusters/thresholds.ts': 2,
   'pages/databases/horizonNotice.ts': 1,
-  'pages/Endpoints.tsx': 2,
+  'pages/Endpoints.tsx': 1, // 2026-12-18 Endpoints tur 1 (EP-8) 2 → 1
   'pages/endpoints/detailSections.tsx': 1,
   'pages/Events.tsx': 1,
   'pages/explore/stepAlign.ts': 1,

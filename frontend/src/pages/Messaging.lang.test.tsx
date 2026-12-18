@@ -161,3 +161,33 @@ describe('Messaging / topic / servis Messaging sekmesi — Türkçe arayüzde me
     ]) expect(r.text, tr).toContain(tr);
   });
 });
+
+// 2026-12-18 (Messaging tur 1): M10 — şerit karosu kaynağını adlandırır (sekme
+// "Topics" span sayısı, karo metrik etiketi); M9 — topic sayfası süre ve yüzdeyi
+// listeyle aynı lib/format biçimiyle yazar (ham "1.0ms" / "2.00 %" yok).
+describe('Messaging tur 1 — şerit adı (M10) ve topic sayfası biçimi (M9)', () => {
+  it('EN: karo "Kafka topics (metric)", ipucu pencereye bağlı olmadığını söyler', async () => {
+    await mount('/messaging', <MessagingPage />);
+    const tile = [...document.querySelectorAll('.msg-kafka-strip > div')][0];
+    expect(tile?.textContent).toContain('Kafka topics (metric)');
+    expect(tile?.getAttribute('title')).toContain('not bound to the selected window');
+  });
+  it('TR: karo "Kafka topic (metrik)"', async () => {
+    m.lang = 'tr';
+    await mount('/messaging', <MessagingPage />);
+    const tile = [...document.querySelectorAll('.msg-kafka-strip > div')][0];
+    expect(tile?.textContent).toContain('Kafka topic (metrik)');
+    expect(tile?.getAttribute('title')).toContain('seçili pencereye');
+  });
+  it('topic sayfası: lib/format süre + yüzde, ham toFixed biçimi yok', async () => {
+    await mount(`${TOPIC}&tab=traces`, <MessagingTopicPage />);
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('errors 2%');
+    expect(text).toContain('p95 9 ms');
+    expect(text).not.toMatch(/\d\.0ms|\d\.00%|\d\.00 %/);
+    close();
+    m.lang = 'tr';
+    await mount(`${TOPIC}&tab=traces`, <MessagingTopicPage />);
+    expect(document.body.textContent ?? '').toContain('hata %2');
+  });
+});

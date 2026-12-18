@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { navHref } from '@/lib/navHref';
 import { Topbar } from '@/components/Topbar';
 import { Card, LinkButton, MethodBadge, SegmentedControl, StatTile } from '@/components/ui';
+import { duration } from '@/lib/format/duration'; // 2026-12-18 (Endpoints tur 1, EP-8)
 import { Spinner, Empty } from '@/components/Spinner';
 import { TrendDelta } from '@/components/TrendDelta';
 import { useEndpoints, useEndpointDetail, useOperatorEvents } from '@/lib/queries';
@@ -387,8 +388,8 @@ export default function EndpointDetailPage() {
               serisi hâlâ p99 (MV'de avg sparkline yok), grafik başlığı
               bunu söyler. */}
           <MetricTile label="Avg latency" chartLabel={`${latQ.toUpperCase()} latency`} storageKey={latQ}
-            big={row ? `${row.avgMs.toFixed(0)} ms` : '—'}
-            sub={row ? `${latQ} ${((latQ === 'p50' ? row.p50Ms : latQ === 'p95' ? row.p95Ms : row.p99Ms) ?? 0).toFixed(0)} ms` : 'no row in window'}
+            big={row ? duration(row.avgMs, lang) : '—'}
+            sub={row ? `${latQ} ${duration((latQ === 'p50' ? row.p50Ms : latQ === 'p95' ? row.p95Ms : row.p99Ms) ?? 0, lang)}` : 'no row in window'}
             chartPicker={
               <SegmentedControl size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={setLatQ}
                 options={[{ value: 'p50', label: 'p50' }, { value: 'p95', label: 'p95' }, { value: 'p99', label: 'p99' }]} />
@@ -465,6 +466,7 @@ function REDStrip({ row, pending, compare, onToggleCompare }: {
   row: EndpointRow | undefined; pending: boolean;
   compare: boolean; onToggleCompare: () => void;
 }) {
+  const lang = useLang();
   if (pending && !row) {
     return <Card style={{ marginBottom: 12 }}><Spinner /></Card>;
   }
@@ -502,13 +504,13 @@ function REDStrip({ row, pending, compare, onToggleCompare }: {
         <StatTile label="Err rate" tone={tone}>{row.errorRate.toFixed(2)}%</StatTile>
         {row.reqPerMin != null && <StatTile label="Req/min">{row.reqPerMin.toFixed(1)}</StatTile>}
         <StatTile label="Avg">
-          {row.avgMs.toFixed(1)} ms
+          {duration(row.avgMs, lang)}
           {compare && <TrendDelta cur={row.avgMs} prior={row.priorAvgMs} kind="lowerBetter" />}
         </StatTile>
-        {row.p50Ms != null && <StatTile label="P50">{row.p50Ms.toFixed(0)} ms</StatTile>}
-        {row.p95Ms != null && <StatTile label="P95">{row.p95Ms.toFixed(0)} ms</StatTile>}
+        {row.p50Ms != null && <StatTile label="P50">{duration(row.p50Ms, lang)}</StatTile>}
+        {row.p95Ms != null && <StatTile label="P95">{duration(row.p95Ms, lang)}</StatTile>}
         <StatTile label="P99">
-          {row.p99Ms.toFixed(0)} ms
+          {duration(row.p99Ms, lang)}
           {compare && <TrendDelta cur={row.p99Ms} prior={row.priorP99Ms} kind="lowerBetter" />}
         </StatTile>
       </div>

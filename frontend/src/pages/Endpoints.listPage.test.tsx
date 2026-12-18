@@ -205,3 +205,47 @@ describe('/endpoints — eşleşme yok temizliği', () => {
     expect(document.activeElement).toBe(pathInput(el));
   });
 });
+
+// 2026-12-18 (Endpoints tur 1, EP-6): hiçbir şeyle eşleşmeyen Method / Status
+// hunisi "enstrümantasyon yok" boş metnini DEĞİL "eşleşme yok" + temizle
+// gösterir; huniler etkin süzgeç sayısına girer.
+describe('/endpoints — Method / Status hunisi eşleşme yok (EP-6)', () => {
+  it('iki huni: eşleşme yok metni, tek temizle iki anahtarı da siler, sayım 2', async () => {
+    m.rows = [];
+    const el = await mount('/endpoints?method=DELETE&status=5xx');
+    expect(el.textContent).not.toContain(t('ep.empty', 'en'));
+    expect(el.textContent).toContain('No endpoint matches DELETE + 5xx in this window.');
+    expect(el.querySelector('[data-pc-active]')?.getAttribute('data-pc-active')).toBe('2');
+    const clear = buttonByText(el, t('dataTable.state.clearFilters', 'en'));
+    expect(clear).toBeTruthy();
+    await click(clear!);
+    expect(qs().has('method')).toBe(false);
+    expect(qs().has('status')).toBe(false);
+    expect(last().method).toBeUndefined();
+    expect(last().status).toBeUndefined();
+  });
+  it('yalnız Status hunisi: sayım 1, temizle var', async () => {
+    m.rows = [];
+    const el = await mount('/endpoints?status=4xx');
+    expect(el.textContent).toContain('No endpoint matches 4xx in this window.');
+    expect(el.querySelector('[data-pc-active]')?.getAttribute('data-pc-active')).toBe('1');
+    expect(buttonByText(el, t('dataTable.state.clearFilters', 'en'))).toBeTruthy();
+  });
+  it('süzgeç yoksa boş metin aynı kalır', async () => {
+    m.rows = [];
+    const el = await mount('/endpoints');
+    expect(el.textContent).toContain(t('ep.empty', 'en'));
+  });
+});
+
+// 2026-12-18 (Endpoints tur 1, EP-8): süreler lib/format/duration ile —
+// "48213 ms" değil "48.2 s"; küçük değerde ms kalır.
+describe('/endpoints — süre biçimi (EP-8)', () => {
+  it('P50 / P95 hücreleri paylaşılan süre biçimiyle', async () => {
+    m.rows = [{ ...ROW, p50Ms: 1.24, p95Ms: 48213 }];
+    const el = await mount();
+    expect(el.textContent).toContain('48.2 s');
+    expect(el.textContent).not.toContain('48213 ms');
+    expect(el.textContent).toContain('1.24 ms');
+  });
+});

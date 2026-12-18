@@ -40,7 +40,9 @@ import { messagingTracesHref } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
 import { navHref } from '@/lib/navHref';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
-import { fmtNum, fmtNs, timeRangeToNs } from '@/lib/utils';
+import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { duration } from '@/lib/format/duration'; // 2026-12-18 (Messaging tur 1, M9) — liste ile aynı biçim
+import { percent } from '@/lib/format/percent';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { parseTopicRef, parseTopicTab, MSG_TOPIC_DEFAULT_TAB, type MsgTopicTab } from './messaging/topicHref';
 import type { DBOpStat, MsgOperationStat, TimeRange } from '@/lib/types';
@@ -188,7 +190,7 @@ export default function MessagingTopicPage() {
             <div className="mtp-cap">
               span producer / consumer <b>{producers.length}</b> / <b>{consumers.length}</b>
               {others.length > 0 && <>{t('mt.cap.others', lang)}<b>{others.length}</b></>}
-              {tf('mt.cap.tail', lang, { n: fmtNum(d.spanCount), r: d.errorRate.toFixed(2) })}
+              {tf('mt.cap.tail', lang, { n: fmtNum(d.spanCount), r: percent(d.errorRate, lang, { from: 'pct' }) })}
             </div>
             <div className="mtp-card">
               <E2EPanel e2e={e2e} range={range} xRange={xRange} syncKey={syncKey} />
@@ -238,9 +240,9 @@ function E2EPanel({ e2e, range, xRange, syncKey }: {
         <div className="kc-line">{t('mt.e2e.single', lang)}</div>
       )}
       <div className="mtp-e2e">
-        <span className="badge b-gray mono">p50 {fmtNs(e2e.p50Ms * 1e6)}</span>
-        <span className="badge b-gray mono">p95 {fmtNs(e2e.p95Ms * 1e6)}</span>
-        <span className="badge b-gray mono">p99 {fmtNs(e2e.p99Ms * 1e6)}</span>
+        <span className="badge b-gray mono">p50 {duration(e2e.p50Ms, lang)}</span>
+        <span className="badge b-gray mono">p95 {duration(e2e.p95Ms, lang)}</span>
+        <span className="badge b-gray mono">p99 {duration(e2e.p99Ms, lang)}</span>
         <span className="mtp-e2e-count">{tf('mt.e2e.count', lang, { n: fmtNum(e2e.count) })}</span>
         {e2e.slowestConsumerTraceId && (
           <Link to={traceHref(e2e.slowestConsumerTraceId, { pageRange: range })}
@@ -248,7 +250,7 @@ function E2EPanel({ e2e, range, xRange, syncKey }: {
               ? tf('mt.e2e.slowestP', lang, { id: e2e.slowestProducerTraceId })
               : t('mt.e2e.slowest', lang)}
             className="mtp-e2e-link">
-            {tf('mt.e2e.slowLink', lang, { d: fmtNs((e2e.slowestLagMs ?? 0) * 1e6) })}
+            {tf('mt.e2e.slowLink', lang, { d: duration(e2e.slowestLagMs ?? 0, lang) })}
           </Link>
         )}
       </div>
@@ -310,13 +312,13 @@ function OperationsTable({ rows }: { rows: MsgOperationStat[] }) {
                   <DataTableCell dt={dt} col="errRate" row={o}>
                     <span className={`badge b-${errCls}`} style={{ fontSize: 9 }}
                           title={tf('mt.errSpans', lang, { n: fmtNum(o.errorCount) })}>
-                      {o.errorRate.toFixed(2)}%
+                      {percent(o.errorRate, lang, { from: 'pct' })}
                     </span>
                   </DataTableCell>
-                  <DataTableCell dt={dt} col="avg" row={o} value={`${o.avgDurationMs.toFixed(1)}ms`} />
-                  <DataTableCell dt={dt} col="p50" row={o} value={`${o.p50DurationMs.toFixed(1)}ms`} />
-                  <DataTableCell dt={dt} col="p95" row={o} value={`${o.p95DurationMs.toFixed(1)}ms`} />
-                  <DataTableCell dt={dt} col="p99" row={o} value={`${o.p99DurationMs.toFixed(1)}ms`} />
+                  <DataTableCell dt={dt} col="avg" row={o} value={duration(o.avgDurationMs, lang)} />
+                  <DataTableCell dt={dt} col="p50" row={o} value={duration(o.p50DurationMs, lang)} />
+                  <DataTableCell dt={dt} col="p95" row={o} value={duration(o.p95DurationMs, lang)} />
+                  <DataTableCell dt={dt} col="p99" row={o} value={duration(o.p99DurationMs, lang)} />
                 </tr>
               );
             })}
@@ -386,7 +388,7 @@ function SpanNamesTable({ rows, range, system, destination }: {
                 </DataTableCell>
                 <DataTableCell dt={dt} col="op" row={o} className="mtp-op">{o.operation ?? '—'}</DataTableCell>
                 <DataTableCell dt={dt} col="count" row={o} value={fmtNum(o.count)} />
-                <DataTableCell dt={dt} col="avg" row={o} value={`${o.avgDurationMs.toFixed(1)}ms`} />
+                <DataTableCell dt={dt} col="avg" row={o} value={duration(o.avgDurationMs, lang)} />
               </tr>
             ))}
           </tbody>

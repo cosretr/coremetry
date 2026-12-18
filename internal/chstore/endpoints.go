@@ -691,7 +691,9 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 		// Best-effort decoration: a sidecar failure degrades the Status
 		// pills / Method chip to "—" instead of failing the whole table
 		// (the RED columns above are already final).
-		_ = s.endpointStatusSidecar(ctx, q, out)
+		// EP-5 (2026-12-18): pills on the same scale as Calls — weighted
+		// exactly when the MV read above was.
+		_ = s.endpointStatusSidecar(ctx, q, out, s.endpointPillsWeighted(from, sourceMV))
 	}
 	return out, nil
 }
@@ -706,7 +708,10 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 // max_execution_time. Uses the dedicated http_status UInt16 column
 // (minmax-indexed) — cheaper than the attr_values lookup the old
 // CTE did, same ingest source (internal/otlp/convert.go).
-func (s *Store) endpointStatusSidecar(ctx context.Context, q EndpointsQuery, rowsOut []EndpointRow) error {
+//
+// weighted (EP-5, 2026-12-18): the counts go through weighRawSQLWith so the
+// pills sit on the same sampling-weighted scale as the MV read's Calls.
+func (s *Store) endpointStatusSidecar(ctx context.Context, q EndpointsQuery, rowsOut []EndpointRow, weighted bool) error {
 	services := make([]string, 0, 16)
 	paths := make([]string, 0, len(rowsOut))
 	seenSvc := map[string]struct{}{}
@@ -743,23 +748,7 @@ func (s *Store) endpointStatusSidecar(ctx context.Context, q EndpointsQuery, row
 		args = append(args, opSigArgs()...)
 	}
 	args = append(args, paths, sidecarLimit)
-	rows, err := s.conn.Query(ctx, `
-		SELECT service_name,
-		       `+pathProj+`                              AS path,
-		       anyHeavy(http_method)                     AS method,
-		       countIf(http_status BETWEEN 200 AND 299)  AS http_2xx,
-		       countIf(http_status BETWEEN 300 AND 399)  AS http_3xx,
-		       countIf(http_status BETWEEN 400 AND 499)  AS http_4xx,
-		       countIf(http_status BETWEEN 500 AND 599)  AS http_5xx
-		FROM spans
-		WHERE time >= ? AND time <= ?
-		  AND `+endpointKindPred+`
-		  AND service_name IN (?)
-		  AND `+pathProj+` IN (?)
-		GROUP BY service_name, path
-		LIMIT ?
-		SETTINGS max_execution_time = 10`,
-		args...)
+	rows, err := s.conn.Query(ctx, endpointStatusSidecarSQL(pathProj, weighted), args...)
 	if err != nil {
 		return err
 	}
@@ -784,6 +773,37 @@ func (s *Store) endpointStatusSidecar(ctx context.Context, q EndpointsQuery, row
 		}
 	}
 	return rows.Err()
+}
+
+// endpointPillsWeighted — EP-5: the sidecar weighs exactly when the MV read
+// weighs Calls (mode on + MV marker) and the raw spans carry sample_weight.
+// A window straddling the MV switch weighs Calls only after it while the
+// pills weigh every span (pre-switch rows mostly carry weight 1).
+func (s *Store) endpointPillsWeighted(from time.Time, sourceMV string) bool {
+	return s.rawSpansWeighted() &&
+		weightedCoverage(CurrentIngestSampling().Mode, WeightedSinceMarkers(), from, sourceMV).on()
+}
+
+// endpointStatusSidecarSQL — SAF (2026-12-18, EP-5): the sidecar text, so the
+// weighted rewrite is testable without a connection. weighted=false gives the
+// pre-EP-5 text byte for byte.
+func endpointStatusSidecarSQL(pathProj string, weighted bool) string {
+	return weighRawSQLWith(weighted, `
+		SELECT service_name,
+		       `+pathProj+`                              AS path,
+		       anyHeavy(http_method)                     AS method,
+		       countIf(http_status BETWEEN 200 AND 299)  AS http_2xx,
+		       countIf(http_status BETWEEN 300 AND 399)  AS http_3xx,
+		       countIf(http_status BETWEEN 400 AND 499)  AS http_4xx,
+		       countIf(http_status BETWEEN 500 AND 599)  AS http_5xx
+		FROM spans
+		WHERE time >= ? AND time <= ?
+		  AND `+endpointKindPred+`
+		  AND service_name IN (?)
+		  AND `+pathProj+` IN (?)
+		GROUP BY service_name, path
+		LIMIT ?
+		SETTINGS max_execution_time = 10`)
 }
 
 // getEndpointsRaw is the legacy raw-spans read (the pre-v0.8.356
@@ -890,14 +910,14 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 	// Three sparkline arrayMaps, each parameterised by
 	// sparkBuckets → three ? placeholders for range(0, ?).
 	allArgs = append(allArgs, sparkBuckets, sparkBuckets, sparkBuckets, sparkBuckets, sparkBuckets, limit)
-	// v0.5.403 — http.status_code class breakdown. Read once into
-	// per-row `sc` so the four countIf clauses don't re-evaluate
-	// the attr_values[indexOf(…)] expression each time (CH does
-	// CSE on identical sub-expressions but the explicit alias is
-	// clearer + safer across CH versions). toUInt16OrZero returns
-	// 0 on non-numeric or missing values; the BETWEEN bounds
-	// naturally exclude 0 so non-HTTP spans don't bias any class.
-	const statusExpr = `toUInt16OrZero(attr_values[indexOf(attr_keys, 'http.status_code')])`
+	// v0.5.403 — HTTP status-class breakdown. 2026-12-18 (Endpoints tur 1,
+	// EP-1): reads the http_status COLUMN, the same source as the sidecar
+	// pills and the Status funnel (intDiv(http_status, 100)). The converter
+	// fills it from both http.response.status_code (current semconv) and
+	// http.status_code (old); the former attr lookup read only the old name,
+	// so under an env / cluster / method / status filter the pills of
+	// current-convention services went blank. 0 = no status, outside every
+	// BETWEEN bound.
 	// Group-by projection: raw path by default, normalized signature when the
 	// operator toggles "group by shape". Filtering (search, != '') stays on the
 	// raw pathExpr so the normalization only affects clustering.
@@ -917,10 +937,10 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 		         intDiv(toUnixTimestamp64Nano(time) - ?, ?)      AS b,
 		         count()                                         AS bv,
 		         countIf(status_code = 'error')                  AS bv_err,
-		         countIf(` + statusExpr + ` BETWEEN 200 AND 299) AS bv_2xx,
-		         countIf(` + statusExpr + ` BETWEEN 300 AND 399) AS bv_3xx,
-		         countIf(` + statusExpr + ` BETWEEN 400 AND 499) AS bv_4xx,
-		         countIf(` + statusExpr + ` BETWEEN 500 AND 599) AS bv_5xx,
+		         countIf(http_status BETWEEN 200 AND 299)          AS bv_2xx,
+		         countIf(http_status BETWEEN 300 AND 399)          AS bv_3xx,
+		         countIf(http_status BETWEEN 400 AND 499)          AS bv_4xx,
+		         countIf(http_status BETWEEN 500 AND 599)          AS bv_5xx,
 		         sum(duration)                                   AS bv_sum_dur,
 		         quantileTDigest(0.99)(duration) / 1e6           AS bv_p99,
 		         quantileTDigest(0.5)(duration) / 1e6            AS bv_p50,

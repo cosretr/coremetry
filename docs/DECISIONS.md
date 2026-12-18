@@ -17839,3 +17839,38 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
   StatefulSet yolları değişmedi. Geçmiş rollout_events satırları düzeltilmedi (veri değişikliği, operatör kararı).
   Deployment sayaçları RS spec'inden geç gelirse gerçek undo bir örnek geç yazılır. Prod'daki sahte rollback'lerin bu
   yoldan geldiği koddan çıkarıldı; prod'da sayaçlarla doğrulanacak.
+
+## 2026-12-18 — Endpoints tur 1: durum hapları, ağırlık, huni boş durumu, süre biçimi
+
+- EP-1: env / cluster / Method / Status süzgecinde ham yol 2xx–5xx haplarını yalnız eski 'http.status_code'
+  özniteliğinden sayıyordu; yeni semconv servislerinde haplar boş kalıyordu. Artık sidecar ve Status hunisiyle aynı
+  http_status kolonunu okuyor (dönüştürücü kolonu iki öznitelik adından da dolduruyor). Ham taramadaki span başına
+  öznitelik araması da kalktı.
+- EP-5: MV yolunda Calls örnekleme ağırlığıyla sayılırken sidecar hapları ağırlıksızdı. Artık sidecar, MV okuması
+  ağırlıklıyken (mod açık + MV işareti + sample_weight kolonu var) aynı ölçekte sayıyor. Ham yol zaten ağırlıklıydı.
+  Sınır: MV geçiş anını aşan pencerede Calls yalnız geçişten sonrasını ağırlıklı sayar, haplar her span'i sayar
+  (geçiş öncesi satırların ağırlığı çoğunlukla 1). Yerel ClickHouse'ta MV işareti olmadığından ağırlıklı MV dalı
+  gerçek CH'de koşmadı.
+- EP-6: hiçbir şeyle eşleşmeyen Method / Status hunisi "enstrümantasyonu kontrol edin" boş metnini gösteriyordu,
+  temizleme yoktu. Artık "Bu pencerede {f} süzgeciyle eşleşen endpoint yok." + tek "Filtreleri temizle" (iki
+  anahtarı tek URL yazımıyla siler) çıkıyor ve huniler etkin süzgeç sayısına giriyor. Sınır: huniyle birlikte başka
+  süzgeç de etkinse temizle düğmesi yine yok (mevcut kural).
+- EP-8: liste ve detay süreleri sayfa-yerel "48213 ms" biçimindeydi. Artık Services / Databases ile aynı
+  lib/format/duration ("48,2 s", "1,24 ms"). formatUnity tavanları EndpointDetail 9→3, Endpoints 13→9 (RAW) ve 2→1
+  (DEF). Sınır: pages/endpoints/detailSections.tsx bu turda yok.
+- Sütun genişliği (tarayıcıda görüldü): ortak süre biçimi "1.02 min" / "900 µs" yazdığı için Avg / P50 / P90 / P95 /
+  P99 72 → 84 px; üç durum hapı sığsın diye Status 140 → 200 px (5xx hapı kırpılıyordu).
+
+## 2026-12-18 — Messaging tur 1: üretici/tüketici ağırlığı, topic sayfası biçimi, şerit adı, çekmece cache anahtarı
+
+- M1: Produce/min, Consume/min, iki P95 ve hata sayıları örnekleme ağırlığını yok sayıyordu ve LIMIT 2000
+  (destination, kind) çiftini saydığı için alt sıradaki topic'ler 0 görünüyordu. Ayrım okuması artık weighSQL'den
+  geçiyor ve tavanı 2 × msgOverviewRowLimit. Sınır: ayrım kendi sayısına göre sıralı, liste messaging_summary_5m'e
+  göre; 2000. satır civarında tam örtüşme garanti değil.
+- M9: Topic sayfası ham toFixed yazıyordu ("1234.5ms"). Artık listeyle aynı lib/format duration / percent biçimini
+  kullanıyor (E2E rozetleri dahil). formatUnity tavanı 7 → 0.
+- M10: Şeritteki "Topics" (metrik etiketi, tüm cluster'lar, anlık) ile sekmedeki "Topics" (span satırı, pencere)
+  aynı adı taşıyordu. Karo artık "Kafka topic (metrik)" / "Kafka topics (metric)" adını taşıyor; ipucu pencereye
+  bağlı olmadığını söylüyor. Sayılar değişmedi.
+- M11: Messaging detay cache anahtarı ':' ile birleşiyordu ve iki farklı (system, cluster, destination) üçlüsü
+  çakışabiliyordu. Artık dbDetailKey gibi FNV + 0 bayt ayırıcı (msg-detail:v2:), assumedCluster ve kova anahtarda.
