@@ -3,6 +3,8 @@ import { Spinner } from '@/components/Spinner';
 import { Chip } from '@/components/ui/Chip';
 import { api } from '@/lib/api';
 import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { useLang } from '@/lib/i18n';
+import { bytes } from '@/lib/format/bytes';
 import type { TimeRange, RedisMetrics } from '@/lib/types';
 import {
   Stat, OracleMetricDrillModal,
@@ -13,6 +15,7 @@ import {
 // Split out of the DependenciesTable monolith (v0.8.252 refactor)
 // verbatim.
 export function RedisPanel({ instance, range }: { instance: string; range: TimeRange }) {
+  const lang = useLang();
   const [data, setData] = useState<RedisMetrics | null | undefined>(undefined);
   const [drill, setDrill] = useState<OracleDrill | null>(null);
   // 2026-12-18 (D7): tikte (aynı içerikli yeni range) veri kalır; geç gelen
@@ -48,10 +51,10 @@ export function RedisPanel({ instance, range }: { instance: string; range: TimeR
             <Stat label="Clients" value={fmtNum(data.clients.connected)}
               sub={data.clients.blocked > 0 ? `${fmtNum(data.clients.blocked)} blocked` : undefined}
               onClick={() => setDrill({ metric: 'redis.clients.connected', label: 'Clients connected' })} />
-            <Stat label="Memory used" value={fmtBytes(data.memory.usedBytes)}
+            <Stat label="Memory used" value={bytes(data.memory.usedBytes, lang)}
               sub={data.memory.maxBytes > 0 ? `${data.memory.usagePct.toFixed(1)}% of max` : undefined}
               tone={data.memory.usagePct >= 90 ? 'err' : data.memory.usagePct >= 75 ? 'warn' : 'ok'}
-              onClick={() => setDrill({ metric: 'redis.memory.used', label: 'Memory used', unit: 'B' })} />
+              onClick={() => setDrill({ metric: 'redis.memory.used', label: 'Memory used', unit: 'bytes' })} />
             <Stat label="Fragmentation" value={data.memory.fragmentationRatio.toFixed(2)}
               tone={data.memory.fragmentationRatio > 1.5 ? 'warn'
                   : data.memory.fragmentationRatio > 5 ? 'err' : 'ok'}
@@ -70,31 +73,31 @@ export function RedisPanel({ instance, range }: { instance: string; range: TimeR
               onClick={() => setDrill({ metric: 'redis.net.input', label: 'Net input', unit: 'B' })} />
             <Stat label="Net out/s" value={fmtBytes(data.netOutputBytesPerSec)}
               onClick={() => setDrill({ metric: 'redis.net.output', label: 'Net output', unit: 'B' })} />
-            <Stat label="Repl lag" value={fmtBytes(data.replicationLagBytes)}
+            <Stat label="Repl lag" value={bytes(data.replicationLagBytes, lang)}
               tone={data.replicationLagBytes > 64 * 1024 * 1024 ? 'warn' : 'ok'}
-              onClick={() => setDrill({ metric: 'redis.replication.replica_offset', label: 'Replication lag', unit: 'B' })} />
+              onClick={() => setDrill({ metric: 'redis.replication.replica_offset', label: 'Replication lag', unit: 'bytes' })} />
             <Stat label="Slowlog" value={fmtNum(data.slowlogEntries)}
               tone={data.slowlogEntries > 100 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'redis.slowlog.length', label: 'Slowlog entries' })} />
             <Stat label="Conn rejected/s" value={data.connectionsRejectedPerSec.toFixed(2)}
               tone={data.connectionsRejectedPerSec > 0 ? 'err' : 'ok'}
               onClick={() => setDrill({ metric: 'redis.connections.rejected', label: 'Connections rejected', unit: '/s' })} />
-            <Stat label="Memory RSS" value={fmtBytes(data.memory.rssBytes)}
-              onClick={() => setDrill({ metric: 'redis.memory.rss', label: 'Memory RSS', unit: 'B' })} />
-            <Stat label="Peak memory" value={fmtBytes(data.memory.peakBytes)}
-              onClick={() => setDrill({ metric: 'redis.memory.peak', label: 'Peak memory', unit: 'B' })} />
-            <Stat label="Lua memory" value={fmtBytes(data.memory.luaBytes)}
-              onClick={() => setDrill({ metric: 'redis.memory.lua', label: 'Lua memory', unit: 'B' })} />
+            <Stat label="Memory RSS" value={bytes(data.memory.rssBytes, lang)}
+              onClick={() => setDrill({ metric: 'redis.memory.rss', label: 'Memory RSS', unit: 'bytes' })} />
+            <Stat label="Peak memory" value={bytes(data.memory.peakBytes, lang)}
+              onClick={() => setDrill({ metric: 'redis.memory.peak', label: 'Peak memory', unit: 'bytes' })} />
+            <Stat label="Lua memory" value={bytes(data.memory.luaBytes, lang)}
+              onClick={() => setDrill({ metric: 'redis.memory.lua', label: 'Lua memory', unit: 'bytes' })} />
             <Stat label="Unsaved changes" value={fmtNum(data.changesSinceLastSave)}
               sub="since last save"
               tone={data.changesSinceLastSave > 10000 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'redis.rdb.changes_since_last_save', label: 'Changes since last save' })} />
             <Stat label="Uptime" value={fmtDuration(data.uptimeSec)}
               onClick={() => setDrill({ metric: 'redis.uptime', label: 'Uptime', unit: 's' })} />
-            <Stat label="Max client in-buf" value={fmtBytes(data.clients.maxInputBufferBytes)}
-              onClick={() => setDrill({ metric: 'redis.clients.max_input_buffer', label: 'Max client input buffer', unit: 'B' })} />
-            <Stat label="Max client out-buf" value={fmtBytes(data.clients.maxOutputBufferBytes)}
-              onClick={() => setDrill({ metric: 'redis.clients.max_output_buffer', label: 'Max client output buffer', unit: 'B' })} />
+            <Stat label="Max client in-buf" value={bytes(data.clients.maxInputBufferBytes, lang)}
+              onClick={() => setDrill({ metric: 'redis.clients.max_input_buffer', label: 'Max client input buffer', unit: 'bytes' })} />
+            <Stat label="Max client out-buf" value={bytes(data.clients.maxOutputBufferBytes, lang)}
+              onClick={() => setDrill({ metric: 'redis.clients.max_output_buffer', label: 'Max client output buffer', unit: 'bytes' })} />
           </div>
           {data.keyspaces.length > 0 && (
             <div>

@@ -3,6 +3,8 @@ import { rowActivation } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim
 import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
 import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { useLang } from '@/lib/i18n';
+import { bytes } from '@/lib/format/bytes';
 import type { TimeRange, PostgresMetrics } from '@/lib/types';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, type ColumnDef } from '@/components/ui/DataTable';
 
@@ -37,6 +39,7 @@ import {
 // OraclePanel's shape (status badge + KPI tiles + per-DB table).
 // Tile clicks open the same metric-chart modal used by Oracle.
 export function PostgresPanel({ instance, range }: { instance: string; range: TimeRange }) {
+  const lang = useLang();
   const [data, setData] = useState<PostgresMetrics | null | undefined>(undefined);
   const [drill, setDrill] = useState<OracleDrill | null>(null);
   // 2026-12-18 (D7): tikte (aynı içerikli yeni range) veri kalır; geç gelen
@@ -92,9 +95,9 @@ export function PostgresPanel({ instance, range }: { instance: string; range: Ti
             <Stat label="Temp files/s" value={data.tempFilesPerSec.toFixed(2)}
               tone={data.tempFilesPerSec > 1 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'postgresql.temp_files', label: 'Temp files', unit: '/s' })} />
-            <Stat label="WAL lag" value={fmtBytes(data.walLagBytes)}
+            <Stat label="WAL lag" value={bytes(data.walLagBytes, lang)}
               tone={data.walLagBytes > 64 * 1024 * 1024 ? 'warn' : 'ok'}
-              onClick={() => setDrill({ metric: 'postgresql.wal.lag', label: 'WAL lag', unit: 'B' })} />
+              onClick={() => setDrill({ metric: 'postgresql.wal.lag', label: 'WAL lag', unit: 'bytes' })} />
             <Stat label="Replication delay" value={`${data.replicationDelaySec.toFixed(1)}s`}
               tone={data.replicationDelaySec > 10 ? 'err'
                   : data.replicationDelaySec > 2 ? 'warn' : 'ok'}
@@ -128,11 +131,11 @@ export function PostgresPanel({ instance, range }: { instance: string; range: Ti
                         {...rowActivation(() => setDrill({
                           metric: 'postgresql.database.size',
                           label: `Database · ${d.name}`,
-                          unit: 'B',
+                          unit: 'bytes',
                           filters: [{ k: 'database', op: '=', v: [d.name] }],
                         }))}>
                         <DataTableCell dt={dbDt} col="name" row={d} value={d.name} className="cell-strong" />
-                        <DataTableCell dt={dbDt} col="size" row={d} value={fmtBytes(d.sizeBytes)} />
+                        <DataTableCell dt={dbDt} col="size" row={d} value={bytes(d.sizeBytes, lang)} />
                         <DataTableCell dt={dbDt} col="backends" row={d} value={fmtNum(d.backendCount)} />
                         <DataTableCell dt={dbDt} col="commits" row={d} value={fmtNum(d.commitsPerSec)} />
                         <DataTableCell dt={dbDt} col="rollbacks" row={d} value={fmtNum(d.rollbacksPerSec)} />

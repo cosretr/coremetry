@@ -69,7 +69,7 @@ describe('ölçü kipi: eksen ölçülen seriye oturur', () => {
       expect(hi).toBeLessThan(4.7 * GiB);
       expect(p.envelope).toBeUndefined();
       expect(p.thresholds).toBeUndefined();
-      expect(p.series[0].unit).toBe('iB');
+      expect(p.series[0].unit).toBe('bytes');
       act(() => { root?.unmount(); }); root = null;
     }
   });

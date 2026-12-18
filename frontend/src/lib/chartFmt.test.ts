@@ -81,9 +81,10 @@ describe('fmtSmart — percent', () => {
   });
 });
 
-describe('fmtSmart — bytes (decimal/1000, matches CH formatReadableSize)', () => {
-  it('1500 B → 1.5 kB', () => expect(fmtSmart(1500, 'B')).toBe('1.5 kB'));
-  it('2e6 bytes → 2 MB', () => expect(fmtSmart(2_000_000, 'bytes')).toBe('2 MB'));
+// 2026-12-18 (A7) — bayt IEC (lib/format `bytes`); ayrıntı chartFmt.bytes.test.ts.
+describe('fmtSmart — bytes (IEC, 1024)', () => {
+  it('1500 B → 1.46 KiB', () => expect(fmtSmart(1500, 'B')).toBe('1.46 KiB'));
+  it('2e6 bytes → 1.91 MiB', () => expect(fmtSmart(2_000_000, 'bytes')).toBe('1.91 MiB'));
 });
 
 describe('fmtSmart — throughput + default count', () => {
@@ -106,7 +107,7 @@ describe('fmtAxisTick — compact y-axis ticks', () => {
     expect(fmtAxisTick(125, 'ms')).toBe('125ms');
     expect(fmtAxisTick(1500, 'ms')).toBe('1.5s');
     expect(fmtAxisTick(12.5, '%')).toBe('12.5%');
-    expect(fmtAxisTick(1500, 'B')).toBe('1.5 kB');
+    expect(fmtAxisTick(1500, 'B')).toBe('1.46 KiB');
     expect(fmtAxisTick(250, ' ms')).toBe('250ms'); // leading-space unit trimmed
   });
 

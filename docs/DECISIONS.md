@@ -17796,3 +17796,24 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Sınırlar: yeni yoklama yok (yenileme olayın lastSeen dakikasıyla); arka uç değişmedi. Throttle dedektörü olay
   kaydı yazmadığı için ikinci grafik çıkmaz. Grup listesinde olmayan (24 saatten eski) olayda pencere bilinmediğinden
   grafik yok, eski boş durum kalır. Prod'da görülmedi.
+
+## 2026-12-18 — Grafikler baytı sayfa metniyle aynı birimde (IEC) yazar
+
+- Ne: grafik biçimleyicisi (`lib/chartFmt` fmtSmart / fmtAxisTick) her bayt MİKTARI birimini ('B', 'bytes', UCUM 'By')
+  `lib/format` `bytes` ile basar ("4,35 GiB"). Yerel ondalık fmtBytes ("4.67 GB") silindi; olay kaydı grafiğine özel
+  'iB' birimi genel yola katlandı ve kaldırıldı.
+- Eksen: TimeSeriesPanel'de sol ve sağ bayt ekseni oluğu ölçer, tick'ler gösterilen IEC biriminde yuvarlak
+  (iecTickPlan). TimeChart'ta yalnız DİKEY bayt ekseni (sağ, ya da `yAxisLeft`) yuvarlak plan kullanır; üst şerit
+  (varsayılan ana eksen) [0, yarı, tepe] kalır: yuvarlak plan 72 px kanıt kartında yalnız "0" bırakıyordu.
+- Motor panelleri (Postgres / Oracle / Redis): detay grafiği bayt miktarında 'bytes' geçirir (Grafana kataloğu 'B'yi
+  tanımıyor, eksen ham sayı basıyordu). Aynı panellerin bayt miktarı kutucukları, DB boyut sütunu ve tablespace çubuğu
+  da `bytes(v, lang)` basar.
+- Neden: A7 (v0.10.2484) baytı IEC'ye bağladı ama grafikler ondalık GB basıyordu; aynı değer ipucunda "4.67 GB",
+  metinde "4,35 GiB" okunuyordu (operatör, 2026-12-18).
+- Dokunulmadı: CorePanel ailesi (Grafana 'bytes' = IEC, zaten uyumlu); ipucu ondalığı orada eksenle aynı kalır
+  (v0.9.1368), bu yüzden kutucuk "3,95 GiB" derken ipucu "4 GiB" diyebilir. Dashboard birim seçicisinde SI / IEC
+  seçimi yok; 'bytes' artık IEC (etiket "B/KiB/MiB…").
+- Sınır: bayt HIZLARI (B/s, ağ trafiği; Postgres Temp bytes/s, Redis Net in / out) A7'de karara bağlanmadığı için
+  eski hallerinde. Sunucunun ML kart metni (`internal/ml/explain_card.go`) 1024'e bölüp "GB / MB" yazmayı sürdürür
+  (sayı aynı, sözcük farklı); istemcideki "Grafikteki tepe" satırı onun aynası olduğu için o da değişmedi. Sunucu
+  metni bildirime de gidebildiği için operatör kararı bekler.

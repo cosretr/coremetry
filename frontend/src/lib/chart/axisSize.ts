@@ -140,7 +140,7 @@ export function axisTickPlan(
   return { ticks: ticks.length ? ticks : [min, max], incr };
 }
 
-/** iecTickPlan — 2026-12-18: IEC bayt ekseni (birim 'iB') için tick kümesi.
+/** iecTickPlan — 2026-12-18: IEC bayt ekseni (chartFmt.isByteUnit) için tick kümesi.
  *  Ham bayt üzerinde [1,2,5]×10^k merdiveni "3.26 GiB / 3.73 GiB" gibi
  *  yuvarlak olmayan etiketler üretir (3.5e9 bayt). Merdiven GÖSTERİLEN
  *  birimde (1024^k) kurulur: 3.5 GiB / 4 GiB. 1 birimin altındaki açıklıkta

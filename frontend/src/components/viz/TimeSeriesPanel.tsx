@@ -3,7 +3,7 @@ import { rowKeyboard } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3
 import { useEscLayer } from '@/lib/escLayer';
 import uPlot from 'uplot';
 import { downsampleXY } from '@/lib/perf/lttb';
-import { fmtSmart, fmtXTicks, seriesColor, seriesColorsFor } from '@/lib/chartFmt';
+import { fmtSmart, fmtXTicks, isByteUnit, seriesColor, seriesColorsFor } from '@/lib/chartFmt';
 import { iecTickPlan, measuredAxisSize } from '@/lib/chart/axisSize';
 import { escapeHTML } from '@/lib/utils';
 import { placeTooltip } from '@/lib/chartTooltip';
@@ -202,6 +202,16 @@ function withAlpha(hex: string, aa: string): string {
 // envelopeFill — zarf dolgusu: token çözülür, hex ise ~%13 alfa eklenir.
 // uPlot'un varsayılan eksen yazısı (12 px system-ui); oluk ölçümü bununla yapılır.
 const IEC_AXIS_FONT = '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+// byteAxisOpts — y ekseninin oluk + tick kuralı: bayt biriminde ölçülen oluk ve
+// gösterilen IEC biriminde yuvarlak tick (iecTickPlan); başka birimde sabit 56 px.
+function byteAxisOpts(unit: string): Pick<uPlot.Axis, 'size' | 'splits'> {
+  if (!isByteUnit(unit)) return { size: 56 };
+  return {
+    size: measuredAxisSize(IEC_AXIS_FONT),
+    splits: (u: uPlot, _i: number, mn: number, mx: number) => iecTickPlan(mn, mx, u.bbox.height / (window.devicePixelRatio || 1)),
+  };
+}
 
 // Varsayılan --text3 (nötr gri); token çözülemezse yedek :root'taki gerçek değer.
 export function envelopeFill(fill?: string): string {
@@ -520,14 +530,11 @@ export function TimeSeriesPanel({
           grid: { stroke: grid, width: 1 },
           ticks: { stroke: grid, width: 1 },
           values: (_u, splits) => splits.map(v => fmtSmart(v, leftUnit)),
-          // 2026-12-18 — IEC bayt ('iB', olay kaydı grafiği): etiket "4.25 GiB"
+          // 2026-12-18 — IEC bayt (A7, her bayt birimi): etiket "4.25 GiB"
           // 56 px oluğa sığmıyor (ilk hane kesiliyordu) ve ham bayt merdiveni
-          // yuvarlak olmayan değer basıyordu. Yalnız bu birimde oluk ölçülür,
+          // yuvarlak olmayan değer basıyordu. Yalnız bayt ekseninde oluk ölçülür,
           // tick'ler gösterilen birimde kurulur; öteki birimler 56 px'te kalır.
-          ...(leftUnit === 'iB' ? {
-            size: measuredAxisSize(IEC_AXIS_FONT),
-            splits: (u: uPlot, _i: number, mn: number, mx: number) => iecTickPlan(mn, mx, u.bbox.height / (window.devicePixelRatio || 1)),
-          } : { size: 56 }),
+          ...byteAxisOpts(leftUnit),
         },
         ...(hasRight ? [{
           scale: 'yr',
@@ -536,7 +543,7 @@ export function TimeSeriesPanel({
           grid: { show: false },
           ticks: { stroke: grid, width: 1 },
           values: (_u: uPlot, splits: number[]) => splits.map(v => fmtSmart(v, rightUnit)),
-          size: 56,
+          ...byteAxisOpts(rightUnit),
         } satisfies uPlot.Axis] : []),
       ] as uPlot.Axis[],
       cursor: {

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
 import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { useLang } from '@/lib/i18n';
+import { bytes } from '@/lib/format/bytes';
 import type { TimeRange, OracleMetrics, FilterExpr } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import {
@@ -16,6 +18,7 @@ import {
 // chip is rendered so the operator knows the integration
 // isn't actually online yet.
 export function OraclePanel({ instance, range }: { instance: string; range: TimeRange }) {
+  const lang = useLang();
   const [data, setData] = useState<OracleMetrics | null | undefined>(undefined);
   // Drill-down modal state. null when closed; an OracleDrill when
   // the operator clicked a tile / wait class / tablespace row.
@@ -119,10 +122,10 @@ export function OraclePanel({ instance, range }: { instance: string; range: Time
                   onClick={() => setDrill({ metric: 'oracledb.parse_calls', label: 'Parse calls', unit: '/s' })} />
             <Stat label="CPU time"         value={`${data.cpuTimeSec.toFixed(0)}s`}
                   onClick={() => setDrill({ metric: 'oracledb.cpu_time', label: 'CPU time', unit: 's' })} />
-            <Stat label="SGA"              value={fmtBytes(data.sgaMemoryBytes)}
-                  onClick={() => setDrill({ metric: 'oracledb.sga_max_size', label: 'SGA size', unit: 'B' })} />
-            <Stat label="PGA memory"       value={fmtBytes(data.pgaMemoryBytes)}
-                  onClick={() => setDrill({ metric: 'oracledb.pga_memory', label: 'PGA memory', unit: 'B' })} />
+            <Stat label="SGA"              value={bytes(data.sgaMemoryBytes, lang)}
+                  onClick={() => setDrill({ metric: 'oracledb.sga_max_size', label: 'SGA size', unit: 'bytes' })} />
+            <Stat label="PGA memory"       value={bytes(data.pgaMemoryBytes, lang)}
+                  onClick={() => setDrill({ metric: 'oracledb.pga_memory', label: 'PGA memory', unit: 'bytes' })} />
           </div>
 
           {data.waitClasses.length > 0 && (
@@ -154,7 +157,7 @@ export function OraclePanel({ instance, range }: { instance: string; range: Time
                       onClick={() => setDrill({
                         metric: 'oracledb.tablespace_size.usage',
                         label: `Tablespace · ${t.name}`,
-                        unit: 'B',
+                        unit: 'bytes',
                         filters: tsFilters(t.name),
                       })} />
                   ))}
@@ -184,6 +187,7 @@ function TablespaceBar({ ts, onClick }: {
   ts: { name: string; usedBytes: number; maxBytes: number; usedPct: number };
   onClick?: () => void;
 }) {
+  const lang = useLang();
   const tone: 'ok' | 'warn' | 'err' =
     ts.usedPct >= 90 ? 'err' : ts.usedPct >= 75 ? 'warn' : 'ok';
   // v0.10.929 (K5) — %75 altı normal: çubuk nötr (GaugeStat ile aynı).
@@ -203,7 +207,7 @@ function TablespaceBar({ ts, onClick }: {
         }} />
       </div>
       <span style={{ color: 'var(--text2)', textAlign: 'right' }}>
-        {fmtBytes(ts.usedBytes)} / {fmtBytes(ts.maxBytes)}
+        {bytes(ts.usedBytes, lang)} / {bytes(ts.maxBytes, lang)}
       </span>
       <span style={{
         color: tone === 'ok' ? 'var(--text2)' : fill,

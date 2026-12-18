@@ -133,7 +133,7 @@ export function fmtRecordValue(v: number, unit: string, lang: Lang): string {
       return lang === 'tr' ? `%${s}` : `${s}%`;
     }
     // 2026-12-18 — paylaşılan IEC biçimleyici: grafik ekseni / ipucu (axisUnit
-    // 'bytes' → 'iB' → fmtSmart → aynı `bytes`) metinle birebir aynı yazar.
+    // 'bytes' → fmtSmart → aynı `bytes`) metinle birebir aynı yazar.
     case 'bytes': return bytes(v, lang);
   }
   const w = UNIT_WORD[unit];
@@ -197,10 +197,8 @@ export function sourceLabel(src: string): string {
  * (operatör ekranında "…est"); ölçü adı zaten grafik başlığında.
  */
 export function axisUnit(unit: string): string {
-  // 2026-12-18 (operatör: eksen "5 GB", metin "4,35 GiB") — bayt serisi grafiğe
-  // 'iB' olarak gider: fmtSmart onu lib/format `bytes` ile (1024 tabanı, dil
-  // ayırıcısı) basar; düz 'bytes' fmtSmart'ta ondalık GB'dir (diğer grafikler).
-  if (unit === 'bytes') return 'iB';
+  // 2026-12-18 (operatör: eksen "5 GB", metin "4,35 GiB") — 'bytes' olduğu gibi
+  // gider: fmtSmart her bayt birimini lib/format `bytes` ile (IEC) basar.
   const u = unit === 'percent' ? '%' : unit;
   return u && u.length > 6 ? '' : u;
 }

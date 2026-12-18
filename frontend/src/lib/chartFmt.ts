@@ -15,6 +15,13 @@ import { activeLang } from '@/lib/format/lang';
 // unit-aware. Axis ticks + tooltip values + KPI tiles all
 // share this so e.g. P99 latency reads "234ms" everywhere
 // rather than "234.567" in one place and "234ms" in another.
+// isByteUnit — bayt MİKTARI birimleri: 'B', 'bytes', UCUM 'By'. Hız birimleri
+// (B/s, Bps) burada DEĞİL: A7 hızlar için karar vermedi, eski hallerinde kalır.
+const BYTE_UNITS = new Set(['B', 'bytes', 'By']);
+export function isByteUnit(unit?: string): boolean {
+  return BYTE_UNITS.has((unit || '').trim());
+}
+
 export function fmtSmart(v: number | null | undefined, unit?: string): string {
   if (v == null || !isFinite(v)) return '—';
   const u = (unit || '').trim();
@@ -44,13 +51,10 @@ export function fmtSmart(v: number | null | undefined, unit?: string): string {
     return v.toFixed(2) + '%';
   }
 
-  // Bytes — IEC-style (1k = 1000) so it matches CH's
-  // formatReadableSize defaults the operator already sees in
-  // the cardinality dashboard.
-  if (u === 'B' || u === 'bytes') return fmtBytes(v);
-  // 2026-12-18 — 'iB': hane kuralı IEC bayt (lib/format `bytes`, "4,35 GiB");
-  // olay kaydı grafiği metniyle aynı değeri ve birimi basar.
-  if (u === 'iB') return bytes(v, activeLang());
+  // 2026-12-18 (A7) — bayt MİKTARI tek yoldan: lib/format `bytes` (IEC,
+  // 1024 tabanı, dil ayırıcısı: "4,35 GiB"). Grafik ekseni / ipucu / lejant
+  // sayfa metniyle aynı dizgiyi basar; eski yerel ondalık "4.67 GB" kalktı.
+  if (isByteUnit(u)) return bytes(v, activeLang());
 
   // Throughput-like — count + " unit"
   if (/^(rps|qps|eps|msg\/s|\/s|ops|ops\/s)$/i.test(u)) {
@@ -72,8 +76,8 @@ export function fmtSmart(v: number | null | undefined, unit?: string): string {
 // parity #3). Grafana puts a smart, unit-aware, SI-abbreviated value on the
 // axis; we do the same but tuned for our NARROW gutter (OVC 34px / TC 38px):
 //   • 0 → a clean "0" (bare fmtSmart would print "0.00ms" / "0.00%").
-//   • short units (ms/s/%/B) ride the shared fmtSmart, so a tick reads the
-//     same as the hover tooltip ("125ms", "12.5%", "1.5 kB").
+//   • short units (ms/s/%/bytes) ride the shared fmtSmart, so a tick reads the
+//     same as the hover tooltip ("125ms", "12.5%", "1.46 KiB").
 //   • counts + WIDE throughput units ("req/s", "ops/s") → SI number ONLY.
 //     Appending "1.2k req/s" would overrun the fixed gutter and force a wider
 //     axis — a LAYOUT change this format-only pass must not make; the unit
@@ -82,7 +86,7 @@ export function fmtSmart(v: number | null | undefined, unit?: string): string {
 export function fmtAxisTick(v: number, unit?: string): string {
   if (v === 0) return '0';
   const u = (unit || '').trim();
-  if (u === 'ms' || u === 's' || u === '%' || u === 'B' || u === 'bytes' || u === 'iB') {
+  if (u === 'ms' || u === 's' || u === '%' || isByteUnit(u)) {
     return fmtSmart(v, u);
   }
   const abs = Math.abs(v);
@@ -106,15 +110,6 @@ function fmtCount(v: number): string {
   if (abs >= 1)    return v.toFixed(2);
   if (abs > 0)     return v.toFixed(3);
   return '0';
-}
-
-function fmtBytes(v: number): string {
-  const abs = Math.abs(v);
-  if (abs >= 1e12) return trim(v / 1e12) + ' TB';
-  if (abs >= 1e9)  return trim(v / 1e9)  + ' GB';
-  if (abs >= 1e6)  return trim(v / 1e6)  + ' MB';
-  if (abs >= 1e3)  return trim(v / 1e3)  + ' kB';
-  return v.toFixed(0) + ' B';
 }
 
 // trim — drop trailing ".00" / ".50" → "0.5" so "1.00k"

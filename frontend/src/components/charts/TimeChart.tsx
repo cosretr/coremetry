@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEscLayer } from '@/lib/escLayer';
 import uPlot from 'uplot';
 import { useThemeTick } from '@/lib/useThemeTick';
-import { fmtXTicks, fmtAxisTick, fmtTooltipTime } from '@/lib/chartFmt';
+import { fmtXTicks, fmtAxisTick, fmtTooltipTime, isByteUnit } from '@/lib/chartFmt';
 import { integerSplits } from '@/lib/chart/integerSplits';
-import { measuredAxisSize } from '@/lib/chart/axisSize';
+import { iecTickPlan, measuredAxisSize } from '@/lib/chart/axisSize';
 import { timeChartBuildSignature } from '@/lib/chartBuildSig';
 import { resolveVar, chartMonoFont } from '@/lib/chart/resolveVar';
 import { yRangeHeadroom } from '@/lib/chart/yRange';
@@ -319,7 +319,16 @@ export function TimeChart({
       // için hangi sayının hangi çizgiye ait olduğu okunmuyordu (operatör:
       // "x y aksisleri belli belirsiz").
       ticks: { show: true, stroke: gridc, width: 1, size: 3 },
-      splits: u => { const mx = (u.scales[scale].max ?? 1); return integer ? integerSplits(mx) : [0, mx / 2, mx]; },
+      // 2026-12-18 (A7) — DİKEY bayt ekseni (sağ y2, ya da yAxisLeft ile sol):
+      // tick'ler gösterilen IEC biriminde yuvarlak ("2 GiB / 4 GiB"). ÜST şerit
+      // (side 0) [0, yarı, tepe] kalır: orada etiketler yatay dizilir, yuvarlak
+      // plan 72 px kartta yalnız "0" bırakıyordu (tarayıcıda görüldü).
+      splits: u => {
+        const mx = (u.scales[scale].max ?? 1);
+        if (integer) return integerSplits(mx);
+        if (side !== 0 && isByteUnit(unit)) return iecTickPlan(u.scales[scale].min ?? 0, mx, u.bbox.height / (window.devicePixelRatio || 1));
+        return [0, mx / 2, mx];
+      },
       // Consumer fmtLeft/fmtRight still wins; v0.9.102 (Grafana-parity #3) the
       // FALLBACK is now the shared unit-aware fmtAxisTick (was local kfmt) —
       // "125ms" / "1.2k" instead of a bare count.

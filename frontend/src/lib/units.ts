@@ -11,7 +11,7 @@ export const PANEL_UNITS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'ms', label: 'ms (milisaniye)' },
   { value: 's', label: 's (saniye)' },
   { value: '%', label: '% (yüzde)' },
-  { value: 'bytes', label: 'bytes (B/KB/MB…)' },
+  { value: 'bytes', label: 'bytes (B/KiB/MiB…)' },
   { value: 'rps', label: 'rps (istek/sn)' },
 ];
 
