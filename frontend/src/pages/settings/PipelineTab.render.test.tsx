@@ -112,6 +112,16 @@ const type = async (label: string, v: string) => {
   });
 };
 const tick = () => act(async () => { await new Promise(r => setTimeout(r, 0)); });
+// CI'da (2026-12-18, shard 1/4) onay penceresi tek tick'te DOM'a girmedi ve
+// test null okudu; pencere ve düğmesi görünene kadar beklenir.
+const dialog = async () => {
+  await vi.waitFor(async () => { await tick(); expect(document.querySelector('[role="alertdialog"],[role="dialog"]')).not.toBeNull(); }, { timeout: 4000 });
+  return document.querySelector('[role="alertdialog"],[role="dialog"]')!;
+};
+const btnWhenReady = async (txt: string) => {
+  await vi.waitFor(async () => { await tick(); expect(btn(txt)).toBeTruthy(); }, { timeout: 4000 });
+  return btn(txt);
+};
 
 describe('PipelineTab — trace saklama kartı', () => {
   it('açılışta yalnız kart: gelişmiş ayarlar kapalı ve okunmaz', async () => {
@@ -129,16 +139,15 @@ describe('PipelineTab — trace saklama kartı', () => {
     await render(false);
     await act(async () => { btn('Açık').click(); });
     await act(async () => { btn('Kaydet').click(); });
-    await tick();
-    const dlg = document.querySelector('[role="alertdialog"],[role="dialog"]')!;
+    const dlg = await dialog();
     expect(dlg.textContent).toContain('geri getirilemez');
     expect(dlg.textContent).toContain('%10');
     await act(async () => { [...dlg.querySelectorAll('button')].find(b => b.textContent !== 'Kaydet ve sil')!.click(); });
     await tick();
     expect(h.save).not.toHaveBeenCalled();
     await act(async () => { btn('Kaydet').click(); });
-    await tick();
-    await act(async () => { btn('Kaydet ve sil').click(); });
+    const confirmBtn = await btnWhenReady('Kaydet ve sil');
+    await act(async () => { confirmBtn.click(); });
     await tick();
     expect(h.save.mock.calls).toEqual([[{ mode: 'on', keepPercent: 10, fullDays: 1, confirmDelete: true }]]);
     expect(h.retention).not.toHaveBeenCalled();
