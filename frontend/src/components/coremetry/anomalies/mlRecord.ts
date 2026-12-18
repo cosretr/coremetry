@@ -170,6 +170,7 @@ export function measureKey(rec: MLRecordView): string | null {
     case 'spans_per_request': return 'mlRecord.measure.spansPerReq';
     case 'span_count': return 'mlRecord.measure.spans5m';
   }
+  if (rec.detector === 'pod_mem_leak') return 'mlRecord.measure.podMemory';
   if (s.unit === 'records') return 'mlRecord.measure.consumerLag';
   if (s.unit === 'ops') return 'mlRecord.measure.slowOps';
   if (rec.detector === 'trace_error_count') return 'mlRecord.measure.errorSpans';
@@ -264,5 +265,17 @@ export function fitRecordView(v: number[], lo: number[] | null, hi: number[] | n
 /** SAF: kaydın bandı [0, kapsayıcı limiti] mi (pod_mem_leak, Go leakBandLimit
  *  yöntemi). Bu bant "normal aralık" değil; grafik limiti ayrı çizer. */
 export function isLimitBand(rec: MLRecordView): boolean {
-  return rec.detector === 'pod_mem_leak' && rec.baseline.method === 'mem_limit' && rec.baseline.lo === 0 && rec.baseline.hi > 0;
+  return leakRef(rec)?.kind === 'limit';
+}
+
+/** SAF (2026-12-18): bellek sızıntısı kaydının REFERANSI. Bandı "beklenen
+ *  aralık" değildir: [0, kapsayıcı limiti] (mem_limit) ya da limit yokken
+ *  [0, pencere başındaki değer] (mem_window_start; Go leakRecord). Başlık,
+ *  kart ve grafik bu referansı adıyla yazar; "beklenen ≈" / "normal aralık"
+ *  demez. Alanlardan okunur (dedektör + yöntem + lo 0), etiket eşlemesi yok. */
+export function leakRef(rec: MLRecordView): { kind: 'limit' | 'start'; value: number } | null {
+  if (rec.detector !== 'pod_mem_leak' || rec.baseline.lo !== 0 || !(rec.baseline.hi > 0)) return null;
+  if (rec.baseline.method === 'mem_limit') return { kind: 'limit', value: rec.baseline.hi };
+  if (rec.baseline.method === 'mem_window_start') return { kind: 'start', value: rec.baseline.hi };
+  return null;
 }

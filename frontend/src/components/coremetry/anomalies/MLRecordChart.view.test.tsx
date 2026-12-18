@@ -82,6 +82,17 @@ describe('ölçü kipi: eksen ölçülen seriye oturur', () => {
     expect(p.thresholds![0].label).toBeUndefined();
     expect(p.yRange![1]).toBeGreaterThanOrEqual(4.5 * GiB);
   });
+  it('limitsiz sızıntı (pencere başı): gölge, kırmızı bölge ve eşik çizgisi yok; lejant "Pencere başı"', async () => {
+    const start = { ...leak, baseline: { ...leak.baseline, hi: lv[0], method: 'mem_window_start' }, snapshot: { ...leak.snapshot, hi: lv.map(() => lv[0]) } } as MLRecordView;
+    const el = await renderChart(start);
+    const p = lastPanel() as Panel & { regions?: unknown[] };
+    expect(p.envelope).toBeUndefined();
+    expect(p.regions ?? []).toHaveLength(0);
+    expect(p.thresholds).toBeUndefined(); // panel eşiğin üstünü gölgeler: tüm çizim gri olurdu
+    expect(legend(el)).toContain('Pencere başı 3,40 GiB');
+    expect(legend(el)).not.toContain('Normal aralık');
+    expect(legend(el)).not.toContain('Normalin dışında');
+  });
   it('uzak bant kenarı (limit dışı dedektör) kırpılmış zarf olarak gider', async () => {
     const other = { ...leak, detector: 'op_memory', baseline: { ...leak.baseline, method: 'm' } };
     await renderChart(other);

@@ -17768,3 +17768,18 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Sınırlar: pod listesi kanıttaki en çok 20 pod (pencerede yeniden başlayan pod kanıtta yoksa çizilmez). Adım > 5 dk
   iken noktalar 5 dakikalık oranın örnekleridir. Olay 30 günlük TTL'den düşmüşse ya da cluster etkin değilse kart
   "veri yok" der. Sinyal sayfasında (/anomalies/ml/<id>) aynı grafik yok. Prod'da görülmedi.
+
+## 2026-12-18 — Sızıntı sinyali: "beklenen ≈" yerine limit ve doluluk
+
+- Ne: bellek sızıntısı kaydında (pod_mem_leak) başlık, kart ve grafik referansı ADIYLA yazar. Limitli kayıt:
+  "Pod belleği şu an 4,34 GiB; limit 8,00 GiB (%54,3 dolu)." Limitsiz kayıt (mem_window_start): "…; pencere başında
+  3,40 GiB." Kart satırı "Beklenen (bant 0–limit)" yerine "Limit 8,00 GiB (%54,3 dolu)" / "Pencere başı"; bölüm adı
+  "Ölçülen ve limit". Teknik satır "Eğilim (uyum) 4,40 GiB · Limit 8,00 GiB · mem_limit".
+- Neden: `expectedValue` bu dedektörde eğilim uyumunun pencere sonundaki değeri (şimdiki değerle neredeyse aynı),
+  bant da [0, limit]; "beklenen ≈ 4,4 GiB" ve "bant 0 B–8 GiB" hiçbir şey söylemiyordu (operatör ekranı, 2026-12-18).
+- Nasıl: saf `leakRef` (`mlRecord.ts`) dedektör + `baseline.method` + lo 0'dan okur (etiket eşlemesi yok);
+  `isLimitBand` onun üstünde. Ölçü adı "değer" yerine "pod belleği".
+- Grafik: limitsiz kayıtta "Normal aralık" gölgesi ve "Normalin dışında" bölgesi yok, lejant "Pencere başı 3,40 GiB".
+  Pencere başına çizgi çizilmez (panel eşiğin üstünü gölgeler, tüm çizim gri olurdu).
+- Sınır: dedektör ve kayıt değişmedi; saatlik artış ve limite kalan süre hâlâ yalnız kanıt satırında.
+  Prod kaydıyla görülmedi.

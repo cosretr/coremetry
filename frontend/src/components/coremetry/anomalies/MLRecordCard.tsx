@@ -18,7 +18,8 @@ import { mlEventHref } from '@/lib/anomalyHref';
 import { ML_DETECTOR_TR } from '@/lib/mlDetectorLabels';
 import { GROUP_MEMBERS_OPEN_MAX, groupMemberRows } from './mlGroupMembers';
 import { MLRecordChart, measureLabel, stepText } from './MLRecordChart';
-import { fmtRecordNum, fmtRecordValue, sourceLabel } from './mlRecord';
+import { fmtRecordNum, fmtRecordValue, leakRef, sourceLabel } from './mlRecord';
+import { percent } from '@/lib/format/percent';
 import {
   contextBeforeAfter, evidenceTag, evidenceText, gateThresholdText, gateValueText, headlineValue, independentCount, ingestFactor,
   isTelemetryVolume, recordHeadline, recordOpen, recordStatus, recordTimeline,
@@ -88,13 +89,19 @@ export function MLRecordCard({ rec, actions, groupMembers, leadId = '', chart, d
   const measure = measureLabel(rec, t);
   const f = (v: number) => fmtRecordValue(v, rec.series.unit, lang);
   const open = recordOpen(rec);
+  const leak = leakRef(rec);
   const tv = isTelemetryVolume(rec);
   const ev = rec.evidence ?? [];
   const nInd = independentCount(rec);
   const k = ingestFactor(rec);
   const measured = [
     { k: t(open ? 'mlRecord.card.measuredNow' : 'mlRecord.card.measuredAtDetection'), v: f(headlineValue(rec)), mono: true },
-    { k: t('mlRecord.card.expected'), v: tf('mlRecord.card.expectedBand', lang, { exp: f(rec.expectedValue), lo: f(rec.baseline.lo), hi: f(rec.baseline.hi) }), mono: true },
+    // 2026-12-18 — sızıntı kaydında "Beklenen (bant 0–limit)" yerine referans adıyla.
+    leak
+      ? (leak.kind === 'limit'
+        ? { k: t('mlRecord.card.limit'), v: tf('mlRecord.card.limitUsed', lang, { limit: f(leak.value), pct: percent((headlineValue(rec) / leak.value) * 100, lang, { from: 'pct' }) }), mono: true }
+        : { k: t('mlRecord.card.windowStart'), v: f(leak.value), mono: true })
+      : { k: t('mlRecord.card.expected'), v: tf('mlRecord.card.expectedBand', lang, { exp: f(rec.expectedValue), lo: f(rec.baseline.lo), hi: f(rec.baseline.hi) }), mono: true },
     { k: t(rec.direction === 'down' ? 'mlRecord.card.dipLabel' : 'mlRecord.card.peakLabel'), v: f(rec.peakValue), mono: true },
     { k: t('mlRecord.card.volume'), v: rec.volume != null
       ? `${fmtRecordNum(rec.volume, lang, 0)} ${t(rec.detector === 'svc_telemetry_volume' ? 'mlRecord.card.spansUnit' : 'mlRecord.card.callsUnit')}`
@@ -129,7 +136,7 @@ export function MLRecordCard({ rec, actions, groupMembers, leadId = '', chart, d
         {/* v0.10.2370 — çağıran canlı kaynak panelini verebilir; yoksa kayıtlı görüntü. */}
         {chart ?? <MLRecordChart rec={rec} />}
       </Section>
-      <Section id="ml-measured" title={t('mlRecord.card.measuredTitle')}>
+      <Section id="ml-measured" title={t(leak ? (leak.kind === 'limit' ? 'mlRecord.card.measuredTitleLimit' : 'mlRecord.card.measuredTitleStart') : 'mlRecord.card.measuredTitle')}>
         <div className="rounded-md border border-border bg-card"><KeyValue labelWidth="wide" items={measured} /></div>
       </Section>
       <Section id="ml-evidence" title={t('mlRecord.card.evidence')}
@@ -178,7 +185,9 @@ export function MLRecordCard({ rec, actions, groupMembers, leadId = '', chart, d
           <KeyValue labelWidth="wide" items={[
             { k: t('mlRecord.card.testedSeries'), v: <span className="select-all [overflow-wrap:anywhere]">{rec.series.query}</span>, mono: true },
             { k: t('mlRecord.card.sourceUnitStep'), v: `${sourceLabel(rec.series.source)} · ${rec.series.unit} · ${stepText(rec.series.stepSec, lang)}` },
-            { k: t('mlRecord.card.band'), v: `${f(rec.expectedValue)} (${f(rec.baseline.lo)}–${f(rec.baseline.hi)}) · ${rec.baseline.method}`, mono: true },
+            leak
+              ? { k: t('mlRecord.card.trendFit'), v: `${f(rec.expectedValue)} · ${t(leak.kind === 'limit' ? 'mlRecord.card.limit' : 'mlRecord.card.windowStart')} ${f(leak.value)} · ${rec.baseline.method}`, mono: true }
+              : { k: t('mlRecord.card.band'), v: `${f(rec.expectedValue)} (${f(rec.baseline.lo)}–${f(rec.baseline.hi)}) · ${rec.baseline.method}`, mono: true },
             { k: t('mlRecord.card.times'), v: tf('mlRecord.card.timesValue', lang, {
               onset: hm(rec.onsetAt), det: hm(rec.detectedAt), delay: stepText(Math.max(0, Math.round((rec.detectedAt - rec.onsetAt) / 6e10)) * 60, lang),
               end: rec.endedAt ? hm(rec.endedAt) : t('mlRecord.card.ongoing') }) },

@@ -15,7 +15,7 @@ import { tf, useLang, useT } from '@/lib/i18n';
 import { fmtClock } from '@/lib/utils';
 import type { MLRecordView } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
-import { fmtRecordValue, measureKey, outsideRegions, recordBuckets, axisUnit, peakAtSec, fitRecordView, isLimitBand } from './mlRecord';
+import { fmtRecordValue, measureKey, outsideRegions, recordBuckets, axisUnit, peakAtSec, fitRecordView, leakRef } from './mlRecord';
 import { requestSeries } from './mlRequests';
 import { seriesRoleColor } from '@/lib/chart/seriesRole';
 import { MLRequestFigures } from './MLRequestFigures';
@@ -88,19 +88,23 @@ export function MLRecordChart({ rec, height = 200, frameless = false, extraRegio
   const view = useMemo(() => (rq ? null : fitRecordView(b.v, b.lo, b.hi)), [b, rq]);
   // Limit bandı (pod_mem_leak, [0, limit]) "normal aralık" değil: gölge yok,
   // limit görünüm içindeyse çizgi olarak çizilir.
-  const limitBand = !rq && isLimitBand(rec);
-  const limitInView = limitBand && !!view?.range && rec.baseline.hi <= view.range[1];
-  const limitText = limitBand ? tf('mlRecord.chart.limit', lang, { limit: fmtRecordValue(rec.baseline.hi, rec.series.unit, lang) }) : '';
+  const ref = useMemo(() => (rq ? null : leakRef(rec)), [rq, rec]);
+  const limitBand = !!ref;
+  // Çizgi yalnız LİMİT için: panel eşiğin üstünü gölgeler; pencere başında bu, tüm
+  // çizimi gri boyardı (tarayıcıda görüldü). Pencere başı lejantta değeriyle yazar.
+  const limitInView = ref?.kind === 'limit' && !!view?.range && ref.value <= view.range[1] && ref.value >= view.range[0];
+  const limitText = ref ? tf(ref.kind === 'limit' ? 'mlRecord.chart.limit' : 'mlRecord.chart.start', lang, { limit: fmtRecordValue(ref.value, rec.series.unit, lang) }) : '';
   // Çizgi etiketsiz: adı ve değeri lejantta ("┄ Limit 5 GiB"); çizim içi etiket
   // kesikli çizginin üstüne biniyordu (tarayıcıda görüldü).
-  const thresholds = useMemo<TSThreshold[] | undefined>(() => (limitInView ? [{ value: rec.baseline.hi, color: 'var(--warn)' }] : undefined), [limitInView, rec.baseline.hi]);
+  const thresholds = useMemo<TSThreshold[] | undefined>(() => (limitInView && ref ? [{ value: ref.value, color: 'var(--warn)' }] : undefined), [limitInView, ref]);
   const envelope = useMemo(() => (!rq && !limitBand && view?.lo && view.hi ? {
     lo: { label: 'lo', points: view.lo.map((v, i) => ({ time: b.t[i] * 1e9, value: v })) },
     hi: { label: 'hi', points: view.hi.map((v, i) => ({ time: b.t[i] * 1e9, value: v })) },
     fill: 'var(--accent)',
   } : undefined), [b, rq, limitBand, view]);
   const yRange = view && (view.clipped || limitBand) ? view.range : null;
-  const regions = useMemo(() => outsideRegions(b).map(r => ({ ...r, color: 'var(--err)', subtle: true })), [b]);
+  // Pencere başı referansında (limitsiz sızıntı) her kova "bant dışı"dır: kırmızı bölge bilgi taşımaz, çizilmez.
+  const regions = useMemo(() => (ref?.kind === 'start' ? [] : outsideRegions(b).map(r => ({ ...r, color: 'var(--err)', subtle: true }))), [b, ref]);
   const drawn = useMemo(() => (extraRegions?.length ? [...extraRegions, ...regions] : regions), [extraRegions, regions]);
   const fmt = (v: number) => fmtRecordValue(v, rec.series.unit, lang);
   const band = `${fmt(rec.baseline.lo)}–${fmt(rec.baseline.hi)}`;

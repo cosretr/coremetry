@@ -8,7 +8,8 @@ import { mlEventHref } from '@/lib/anomalyHref';
 import { serviceHref } from '@/lib/serviceHref';
 import { fmtClock, fmtDateTime } from '@/lib/utils';
 import type { MLRecordContext, MLRecordEvidence, MLRecordGate, MLRecordView } from '@/lib/types';
-import { fmtRecordNum, fmtRecordValue, peakAtSec, recordWindow, sourceLabel } from './mlRecord';
+import { fmtRecordNum, fmtRecordValue, leakRef, peakAtSec, recordWindow, sourceLabel } from './mlRecord';
+import { percent } from '@/lib/format/percent';
 import { leakWhyFromEvidence, leakWhyText } from '@/lib/whyNotProblem';
 
 const hm = (ns: number) => fmtClock(new Date(ns / 1e6)).slice(0, 5);
@@ -92,6 +93,18 @@ export function recordHeadline(r: MLRecordView, measure: string, lang: Lang): st
   // onaylandıktan sonra gelir): "tespit anında 4,94; beklenen ≈ 5,78" sorun
   // yokmuş gibi okunuyordu. O durumda başlık bant dışına çıkan uç değerle
   // (tepe / dip ve saati) başlar; tespit anı değeri ikinci cümleye iner.
+  // 2026-12-18 — bellek sızıntısı: "beklenen ≈" trend uyumunun ucuydu (şimdiki
+  // değerle neredeyse aynı) ve hiçbir şey söylemiyordu. Başlık referansı adıyla
+  // yazar: limit + doluluk, limit yoksa pencere başındaki değer.
+  const leak = leakRef(r);
+  if (leak) {
+    const v = headlineValue(r);
+    if (leak.kind === 'limit') {
+      return tf(open ? 'mlRecord.card.headLeakLimitNow' : 'mlRecord.card.headLeakLimitAt', lang,
+        { who, value: f(v), limit: f(leak.value), pct: percent((v / leak.value) * 100, lang, { from: 'pct' }) });
+    }
+    return tf(open ? 'mlRecord.card.headLeakStartNow' : 'mlRecord.card.headLeakStartAt', lang, { who, value: f(v), start: f(leak.value) });
+  }
   if (!open && backInBandAtDetection(r)) {
     const at = peakAtSec(r);
     return tf(r.direction === 'down' ? 'mlRecord.card.headDipBack' : 'mlRecord.card.headPeakBack', lang, {
