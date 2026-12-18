@@ -26,7 +26,7 @@ func TestCHSmokeTraceErrorHistogramEnvScope(t *testing.T) {
 
 	type sp struct {
 		trace, span, parent, svc, env, kind, status, name string
-		ago                                                time.Duration
+		ago                                               time.Duration
 	}
 	var seed []sp
 	add := func(s sp) { seed = append(seed, s) }
