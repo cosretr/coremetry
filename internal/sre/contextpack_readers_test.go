@@ -423,7 +423,7 @@ func TestDeployFactsCarryOrigin(t *testing.T) {
 	if df.Rows[0].Origin != "redeploy_older" || df.Rows[0].OriginConfidence != 60 || df.Rows[1].Origin != "" {
 		t.Fatalf("origin: %+v", df.Rows)
 	}
-	if originTR("redeploy_older", 60) != "eski yapının yeniden deploy'u %60" || originTR("unknown", 0) != "bilinmiyor" || originTR("", 0) != "" {
+	if originTR("redeploy_older", 60) != "eski revizyonun yeniden deploy'u %60" || originTR("unknown", 0) != "bilinmiyor" || originTR("", 0) != "" {
 		t.Fatal("origin etiketi")
 	}
 }

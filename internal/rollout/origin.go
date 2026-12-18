@@ -10,9 +10,22 @@ package rollout
 // (argocd_sync_events; webhook yazıcısı internal/argocd/sync_event.go):
 //
 //   - rollback       — Argo, DAHA ÖNCE senkronlanmış bir revizyona döndü (git geri)
-//   - redeploy_older — YENİ bir git revizyonu, ama yapı eski bir sürüme döndü
+//     VE KSM de bilinen ReplicaSet'e dönüş gördü (iki kaynak da "geri")
+//   - redeploy_older — iki kaynaktan YALNIZ BİRİ "geri" diyor: YENİ bir git
+//     revizyonu ama yapı eski bir sürüme döndü; ya da (2026-12-18) Argo eski bir
+//     senkron revizyonuna döndü ama KSM türü rollback değil (rollout: yeni
+//     ReplicaSet; config: imaj aynı — dedektörün R4'ü imajı değişmeyen
+//     bilinen-ReplicaSet dönüşünü de config yazar, gerekçe metni bu yüzden
+//     ayrıdır) — eski revizyonun yeniden deploy'u, teyitli geri alma değil
 //   - forward        — yeni revizyon, yeni yapı (ya da yalnız config)
 //   - unknown        — Argo kanıtı yok / belirsiz / aynı revizyon
+//
+// 2026-12-18 — Operator-reported ("bazen Rollback gösteriyor ama rollback'ler
+// hatalı gibi"): kural 4 eskiden KSM türü rollback DEĞİLKEN de (rollout /
+// config / initial) "eski ReplicaSet çöp toplanmış" varsayımıyla rollback / 75
+// veriyordu. SeenBefore uygulama düzeyinde bir kimlik tekrarıdır (Helm chart
+// sürümü ya da çok kaynaklı birleşik kimlik de olabilir); tek başına bu iş
+// yükünün geri alındığını göstermez → "Rollback (git)" yalnız kural 3'te.
 //
 // DEĞİŞMEZ (TestClassifyRolloutOriginNoArgoIsAlwaysUnknown): Argo kanıtı yoksa
 // sonuç HER ZAMAN unknown — imaj tag sırası tek başına geri alma kanıtı değildir
@@ -95,11 +108,17 @@ func ClassifyRolloutOrigin(in OriginInput) OriginResult {
 	}
 	depth := fmt.Sprintf("history depth %d", in.HistoryDepth)
 	if in.SeenBefore {
-		if ct == V2ChangeRollback { // 3
+		switch ct {
+		case V2ChangeRollback: // 3
 			return res(OriginRollback, 95, "Argo re-pointed to an earlier synced revision and Kubernetes re-activated the known ReplicaSet")
-		}
-		if ct == V2ChangeRollout || ct == V2ChangeConfig || ct == V2ChangeInitial { // 4
-			return res(OriginRollback, 75, "Argo re-pointed to an earlier synced revision (old ReplicaSet already garbage-collected)")
+		case V2ChangeRollout: // 4 — yalnız Argo "geri" diyor: rollback DEĞİL
+			return res(OriginRedeployOlder, 60, fmt.Sprintf("Argo re-pointed to an earlier synced revision, but Kubernetes did not record a rollback (change type %q): an older revision redeployed, not a confirmed rollback (%s)", ct, depth))
+		case V2ChangeConfig: // 4 — imaj aynı. Dedektör (R4) imajı değişmeyen
+			// "bilinen ReplicaSet'e dönüş"ü de config yazar: "Kubernetes geri alma
+			// görmedi" / "eski yapı deploy edildi" demek yanlış olurdu.
+			return res(OriginRedeployOlder, 60, fmt.Sprintf("Argo re-pointed to an earlier synced revision; Kubernetes change type %q: the image is unchanged (the pod template may have returned to an earlier one), so no older build was deployed and this is not a confirmed version rollback (%s)", ct, depth))
+		case V2ChangeInitial: // 4 — kıyaslanacak önceki rollout yok
+			return res(OriginUnknown, 0, "Argo re-pointed to an earlier synced revision, but this is the first rollout seen for this workload; nothing to compare")
 		}
 		return res(OriginUnknown, 0, fmt.Sprintf("Argo re-pointed to an earlier synced revision but the Kubernetes change type %q is unknown", ct))
 	}

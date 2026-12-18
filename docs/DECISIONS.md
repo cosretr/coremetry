@@ -17658,3 +17658,11 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Onaylanan sıra: Servis · Problem · Span · Hata oranı · Avg · P50 · P99 · Apdex · Son deploy. Takım ve Son görülme Sütunlar menüsünde, varsayılan kapalı (Son görülme silinmedi; operatör "çıkarabiliriz" dedi, en az yıkıcı yol seçildi).
 - Problem: en yüksek öncelik + açık sayı, tıklayınca servisin Problemleri; sıralanabilir. Son deploy: imaj etiketi + yaş, seçili aralıkta deploy aldıysa nokta; sayfa başına tek ek istek; sıralanamaz.
 - Bedel: sütun eklendiği için Services tablosunda elle ayarlanmış sütun genişlikleri bir kez varsayılana döner.
+
+## 2026-12-18 — Deploys: "Rollback" yalnız kanıtlıyken; dedektör ve Argo kaynağı kuralları
+- Operatör bildirimi (2026-12-18): "Bazen Rollback gösteriyor ama rollbackler sanki hatalı gibi geliyor." Önceki aile: v0.10.1421.
+- Yöntem: üç salt-okunur inceleme + karşı doğrulama (bulgular kod satırıyla), düzeltme, iki bağımsız inceleme, ikinci düzeltme turu.
+- Kurallar: (R1) hedefsiz START asla rollback değil; (R2) nesil artışı olmadan yerleşik yakınsama durumu onarır, rollback üretmez; (R3) bilinen ReplicaSet'e dönüş kanıtı daha yeni bir KSM örneğinde teyit edilir (satır 30–90 sn geç görünür, `started_at` değişmez), bekletme kapı süresiyle sınırlı; (R4) imaj aynıysa tür config; (R5) önceki olay yalnız tam olarak değiştirdiği revizyona, bilinen ve farklı imajla dönülürse `rolled_back`; (R6) DaemonSet'te bilinen hash yalnız tek başına kaldığında kanıt, kapı süresini aşan dönüş hedefli rollback; (R7) Argo "Rollback (git)" yalnız Kubernetes tarafı da rollback gördüyse, aksi hâlde "Redeploy (older)".
+- Bilinçli bedeller: Recreate stratejisinde nesil artışı bir tick önce soğurulmuş gerçek undo olay yazmaz (eskiden geç ve yanlış saatle yazılıyordu); atlamalı undo (`--to-revision`) önceki deploy'u `rolled_back` yapmaz (olay yine Rollback türünde); hedef imajı START tick'inde okunamazsa önceki olay `succeeded` kalır. Toplu sekmesindeki rollback oranı `status = rolled_back` saydığı için düşer.
+- Açık kalan yanlış durum: aynı tick'te iki şablon değişikliği + açık olaya binen HPA artışı hâlâ rollback START üretir. Düzeltmesi "rollout ortasında daha eski revizyona undo" durumunu rollout gösterir; ayrı iş.
+- Yazılmış satırlara dokunulmadı (geriye dönük düzeltme yok). v1 span yolu ve Toplu hesabı değişmedi.

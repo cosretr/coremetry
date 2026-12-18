@@ -26,13 +26,15 @@ import (
 //   Bootstrap sonrası ilk kez görülen iş yükü / yeni incarnation →
 //     change_type='initial' (initialEvents=false ise yalnız baseline).
 //   Kısmi okuma (Snapshot.Complete=false: truncated, partial, uyarılı, KSM
-//     down): HİÇBİR satır, yokluk sayılmaz, bellek aynen (§4.10).
+//     down): HİÇBİR satır, yokluk sayılmaz, yokluk sayaçları aynen (§4.10);
+//     bekletilen bilinen-revizyon kanıtı (R3) DÜŞER.
 //
 //   NESİL KAPISI (§4.4): generation > max(generation, pending_generation) →
 //     pending_generation = G, pending_started_at = o örneğin KSM zamanı
 //     (dayanıklı: failover START zamanını değiştirmez). Karar:
 //       kanıt (aşağıda) → START; generation = pending, started_at =
-//         pending_started_at.
+//         pending_started_at. Kanıt BİLİNEN bir revizyona dönüşse START
+//         hemen yazılmaz: daha yeni bir KSM örneğinde teyit beklenir (R3).
 //       kanıt yok + açık olay var → artış olayla birlikte bekler; olay
 //         kapanınca emilir ("ride along": rollout ortasında HPA).
 //       kanıt yok + paused → bekler, zaman aşımı yok (§4.4 adım 5).
@@ -44,13 +46,13 @@ import (
 //         daha ince kanıt mümkün değil (RS owner / pod hash ailesi yok, STS
 //         o tikte update_revision yok) → hemen GENEL START (new_revision
 //         boş; §4.11 DS kuralı).
-//       observedGenWaitTicks × tik dolunca: tutma varsa GENEL START
-//         (Deployment + RS owner + RS spec ailesi YOK: yeni RS görünmedi →
-//         bilinen RS'ye dönüş = rollback; v0.10.1421: spec ailesi varken
-//         rollout — dönüş Known kanıtıyla görülürdü, hedef geciken yeni RS)
-//         — ama hedef bilinmiyor + RS spec ailesi varsa emilir
-//         (bootstrap'ta rollout ortası + HPA: gerçek geri alma Known
-//         kanıtıyla zaten görülür); tutma yoksa emilir (gate_timeout).
+//       observedGenWaitTicks × tik dolunca: tutma varsa GENEL START —
+//         hedefi boş olduğu için türü HER ZAMAN rollout (R1, 2026-12-18:
+//         minimal profilde "yeni RS görünmedi → bilinen RS'ye dönüş"
+//         tahmini hedefsiz "Rollback" satırı yazıyordu) — ama hedef
+//         bilinmiyor + RS spec ailesi varsa emilir (bootstrap'ta rollout
+//         ortası + HPA: gerçek geri alma Known kanıtıyla zaten görülür);
+//         tutma yoksa emilir (gate_timeout).
 //   KANIT (revizyon kümesi farkı; known_revisions ÖNCEKİ durumdan):
 //       Deployment: bilinmeyen RS adı → rollout/config (a); RS spec ailesi
 //         varsa: açık olay YOKKEN hedef dışı TEK etkin (spec>0) bilinen RS →
@@ -61,16 +63,80 @@ import (
 //         RS'ye yakınsadı → rollback (rollout ortasında undo).
 //       StatefulSet: update_revision ≠ hedef → bilinmiyorsa rollout, biliniyorsa
 //         rollback (§4.6).
-//       DaemonSet: pod controller_revision_hash kümesi; Deployment ile aynı
-//         küme mantığı (hash ailesi yoksa yalnız genel START, rollback görünmez).
+//       DaemonSet: pod controller_revision_hash kümesi; bilinmeyen hash →
+//         rollout (Deployment gibi). Bilinen hash'e dönüş YALNIZ okumadaki
+//         TEK hash oysa kanıttır (R6: hedef dışı bilinen bir hash'e tam
+//         yakınsama) — hash sorgusunda faz / silinme süzgeci yok, oyalanan
+//         eski hash'li pod sonraki şablon değişiminde "yeniden etkin"
+//         görünürdü. Karışık küme (hedef + hedef dışı TEK bilinen hash)
+//         kapı süresince sürerse (çok düğümlü undo dakikalar sürer) ve en az
+//         bir pod güncel şablondaysa (updated > 0) kapı dolunca o hash'e
+//         HEDEFLİ rollback START yazılır (known_gate_start; hedefsiz genel
+//         START değil — yoksa gerçek geri alma "rollout" görünür, geri
+//         alınan deploy succeeded kalırdı). updated 0 ise (oyalanan eski pod
+//         + pod'ları kurulamayan yeni şablon) genel START kalır. Hash ailesi
+//         yoksa yalnız genel START, rollback görünmez.
 //     Hedef bilinmiyorsa (current_revision boş: bootstrap'ta rollout ortası)
 //     kanıt olay DEĞİL; iş yükü yerleşince hedef sessizce benimsenir.
 //     Artışsız YENİ revizyon (emilen artıştan sonra geç gelen RS, informer
 //     gecikmesi) → güncel generation'da olay yoksa geç START (kendi örnek
-//     zamanıyla, notlu). Artışsız yeniden etkin bilinen RS olay DEĞİLDİR.
-//   change_type: rollback; aksi hâlde imajlar (RevisionImages) aynıysa
-//     config, farklı ya da bilinmiyorsa rollout — açık olayda imaj sonradan
-//     okununca yeniden hesaplanır.
+//     zamanıyla, notlu). Artışsız yeniden etkin bilinen RS olay DEĞİLDİR
+//     (yerleşik yakınsamaysa hedef onarılır: aşağıda R2).
+//   ROLLBACK DOĞRULUĞU (2026-12-18, Operator-reported: "bazen Rollback
+//   gösteriyor ama rollback'ler hatalı gibi"):
+//     R2 KENDİNİ ONARMA — gerçek undo nesli artırır; nesil artışı BEKLEMİYORKEN
+//       bilinen başka bir revizyona yerleşik yakınsama (observed ≥
+//       generation, tutma yok, tek etkin revizyon; StatefulSet'te current ==
+//       update) operatör geri alması sayılmaz, yanlış current_revision
+//       sayılır (tek tikte iki şablon değişimi: dedektör ara RS'yi hedef
+//       seçti; emilen artıştan sonra değişen RS görünümü; olaydan yeniden
+//       kurulan durum). BİLİNEN SINIR: artışı bir tik ÖNCE emilmiş gerçek undo
+//       aynı biçimde okunur (Recreate stratejisi: eski pod'lar sonlanırken
+//       bütün RS'ler spec 0, tutma sinyali yok → artış scale_only emilir;
+//       sonraki örnekte eski RS tek etkin) → sessizce benimsenir, olay
+//       YAZILMAZ, geri alınan deploy succeeded kalır (yeni revizyonun aynı
+//       penceresini late_evidence kurtarır; bilinen revizyonun eşdeğeri yok —
+//       operatör kararı bekliyor). Açık olay varsa olay o
+//       revizyona YENİDEN HEDEFLENİR (new_revision + biliniyorsa imaj, notlu;
+//       yanlış revizyonda succeeded olmaz) — yakınsanan revizyon olayın eski
+//       revizyonuysa (değişiklik ve geri çevrilmesi tek tikte) olay
+//       superseded kapanır; açık olay yoksa hedef sessizce benimsenir, OLAY
+//       YAZILMAZ. Onarılmayan yanlış hedef, sonraki HER artışta (HPA dahil)
+//       sahte ROLLBACK + önceki deploy'a sahte "rolled_back" üretiyordu.
+//       BİLİNEN SINIR: R2 yalnız bekleyen artış YOKKEN çalışır. Tek tikte iki
+//       şablon değişiminin açık olayına bir nesil artışı binmişse (rollout
+//       sırasında HPA) gerçek RS'ye yakınsama R3 yolundan geçer ve bir örnek
+//       sonra ROLLBACK START olur (açık olay superseded; R5 onu rolled_back
+//       yapmaz). Hedef seçimi (setEvidence: birden çok bilinmeyen RS'de en
+//       büyük spec) değişmedi — operatör kararı bekliyor.
+//     R3 TEYİT BEKLETMESİ — bilinen revizyon kanıtı + bekleyen artış ilk
+//       görüldüğü tikte START yazmaz; AYNI hedef bir önceki tam okumada da
+//       bekletilmişse VE bu okuma DAHA YENİ bir KSM örneğiyse ROLLBACK START.
+//       Bekleme bir tik değil bir ÖRNEKTİR (V5: scrape 60 s, tik 30 s →
+//       varsayılanda iki tik; aynı örneğin yeniden okunması teyit değil).
+//       started_at = pending_started_at: teyit tiki başlangıcı kaydırmaz —
+//       ama bekletme sırasında gelen yeni bir nesil artışı pending_started_at'i
+//       o artışın örneğine taşır (nesil kapısının genel kuralı). Neden: RS
+//       owner ve spec>0 ayrı anlık sorgulardır; etkin örneği bir tik eksik
+//       kalan RS "spec 0" görünür ve etkin küme eski RS'ye "yakınsar".
+//       Bekletme tikinde bekleyen nesil EMİLMEZ / zaman aşımına UĞRAMAZ
+//       (decidePending çağrılmaz) ve açık olay succeeded sayılmaz. Bellek:
+//       V2Memory.KnownSeen (yalnız bellekte; failover ve ATLANAN tik — kısmi
+//       okuma, önceki durum okunamadı; işçide DetectV2'ye ulaşmayan her tik —
+//       bekletilen kanıtı düşürür: teyit ARDIŞIK tam okuma ister, teyit bir
+//       örnek gecikir). ÜST SINIR: hedef her okumada değişirse teyit hiç
+//       gelmez; kesintisiz bekletme kapı süresini (observedGenWaitTicks ×
+//       tik) doldurunca o tikin hedefiyle START yazılır (known_hold_cap).
+//       Bu neslin olayı aynı hedefle zaten yazılmışsa (START'ın durumu
+//       yazılamadı) bekletilmez → start_reused.
+//   change_type: imajlar (RevisionImages) aynıysa config, farklı ya da
+//     bilinmiyorsa rollout. Bilinen revizyona dönüş rollback — ama (R4)
+//     olayın imajı VE önceki imaj biliniyor, boş değil ve EŞİTSE config
+//     ("önceki şablona dönüş: imaj aynı" notuyla): env değeri geri çevrildi
+//     ya da GitOps elle yapılan değişikliği geri aldı, sürüm geri alınmadı.
+//     İmaj bilinmiyorsa rollback kalır. Açık olayda (evaluate) ve kapanmış
+//     olayda (backfillImages) imaj sonradan okununca aynı kuralla yeniden
+//     hesaplanır (v2TypeByImages).
 //   SUCCEEDED (§4.5, kubectl rollout status): observed ≥ generation VE
 //     Deployment: updated ≥ spec, status_replicas ≤ updated, available ≥
 //     updated, ProgressDeadlineExceeded yok; StatefulSet: ready ≥ replicas,
@@ -86,7 +152,19 @@ import (
 //     o olay rolled_back (açık ya da succeeded; finished_at boşsa = geri
 //     almanın started_at'i) — v0.10.1421: YALNIZ olumlu kanıtla
 //     (v2RollbackUnproven: somut hedef revizyon + olayın yeni imajı
-//     biliniyor); kanıtsızsa açık olay superseded, başarılı olay başarılı
+//     biliniyor); R5 (2026-12-18): START R4'ten SONRA hâlâ rollback olmalı,
+//     hedefi o olayın DEĞİŞTİRDİĞİ revizyon (old_revision) olmalı — tam olarak
+//     olayın yerini aldığı şeye dönüş — ve hedef imajı bilinmeli (sonradan
+//     okunup aynı çıkarsa START config'e iner; kapanmış olay geri
+//     çevrilemez). R5'in BİLİNEN SINIRLARI (geri alma satırı doğru yazılır,
+//     geri alınan deploy rolled_back İŞARETLENMEZ): (i) hedef imajı START
+//     tikinde okunamadıysa (imaj sorgusu o tik kullanılamaz, imaj tavanları,
+//     pod'ların container bilgisi henüz yok) imaj sonradan farklı çıksa da
+//     önceki olay düzeltilmez — yalnız en yeni olay yeniden değerlendirilir;
+//     (ii) atlamalı dönüş (a→b, b→c, sonra a'ya): b→c succeeded / açıksa
+//     superseded kalır; (iii) R2'nin yeniden hedeflediği olayın (a>c; ara
+//     RS b) `kubectl rollout undo`su b'ye iner — b olayın old_revision'ı
+//     değildir. Kanıtsızsa açık olay superseded, başarılı olay başarılı
 //     kalır, gerekçe notta. Başka START açık olayı superseded yapar
 //     (finished_at = yeni started_at). İş yükünde en fazla bir açık olay.
 //   YENİ INCARNATION (§4.3, karar 9): _created varsa ve ≥ incarnation_at+1dk
@@ -123,7 +201,10 @@ import (
 //     demektir (ilk-ever) — okuma hatasının yerine geçemez (tüm
 //     incarnation'lar yeniden basılır, açık olaylar superseded olur, yarım
 //     okumada sahte 'initial' yazılır).
-//   - Memory: yalnız bellekte (DDL'de kolonu yok); failover'da boş başlar.
+//   - Memory: yalnız bellekte (DDL'de kolonu yok); failover'da boş başlar
+//     (Absent: yokluk yeniden sayılır; KnownSeen: rollback teyidi bir örnek gecikir).
+//     İşçi, DetectV2'ye ulaşmayan tikte (sorgu hatası, kısmi okuma) KnownSeen'i
+//     kendisi düşürür (v2worker.go processCluster).
 //   - Yazım sırası: önce rollout_events, sonra rollout_workload_state — ikisi
 //     arasında düşerse sonraki tik aynı olay anahtarını yeniden türetir:
 //     bekleyen START ve geç START start_reused ile (hedef ilerler), mint
@@ -155,10 +236,11 @@ import (
 //      görünmez; tek kapı tikinde biten rollout scale_only emilir.
 //   V3 (K1.R, K3) kube_replicaset_owner{owner_kind="Deployment"} ve
 //      kube_replicaset_spec_replicas var ve WorkerLimits içinde kesilmeden
-//      gelir. Spec ailesi yoksa (minimal profil) yeniden-etkin RS rollback'i
-//      yalnız kapı süresi sonunda genel START ile görülür — BİLİNEN SINIR:
-//      aynı yol, bootstrap'ta rollout ortası + HPA artışını da genel
-//      rollback gösterir (ek durum olmadan ayrılamaz).
+//      gelir. Spec ailesi yoksa (minimal profil) yeniden-etkin RS'ye dönüş
+//      yalnız kapı süresi sonunda hedefsiz genel START ile görülür ve türü
+//      rollout'tur (R1, 2026-12-18) — BİLİNEN SINIR: minimal profilde
+//      rollback HİÇ görünmez; aynı yol, bootstrap'ta rollout ortası + HPA
+//      artışını da genel START gösterir (ek durum olmadan ayrılamaz).
 //   V4 (K1) _created serileri CMO'da YOK (denylist) → incarnation ilk tam
 //      okumadan; RS generation/observed_generation YOK ve BİLEREK
 //      kullanılmaz (Presence.RSGeneration yalnız teşhis).
@@ -196,7 +278,12 @@ import (
 //   V13 Namespace filtresi (nsMatcher) sabit: değişirse düşen iş yükleri K
 //      okuma sonra yeniden görünüşte yeni incarnation + initial olur.
 //   V14 (K2.2) RevisionImages: kube_pod_container_info{image} ⋈ kube_pod_owner
-//      → revizyon; yalnız açık olaylı iş yükleri için okunur (§4.11).
+//      → revizyon. Her iş yükü için OKUNMAZ (§4.11; V2ImageTargets,
+//      v2fetch.go): birincil hedefler açık olaylı, bekleyen artışlı
+//      (open_generation / pending_generation ≠ 0), nesli değişen, bilinmeyen
+//      revizyon gösteren ve durumu olmayan iş yükleridir (tik başına tavanlı);
+//      artan bütçeyle imajı hiç okunmamış durumlar doldurulur. R4 / R5 START
+//      tikindeki bu okumaya dayanır (okunamazsa: R5 sınırı (i)).
 //
 // ── TEŞHİS KODLARI (Diag.Counts; P2.2 rollout_worker_runs'a özetler) ──────
 //
@@ -208,6 +295,8 @@ import (
 //   scale_only_not_ignored gate_timeout adopt succeeded stuck absent gone
 //   family_absent ambiguous_revision no_revision known_over_bound rejected
 //   rollback_unproven images_backfill (v0.10.1421)
+//   known_debounce adopt_known retarget (2026-12-18, R2 / R3)
+//   known_hold_cap known_gate_start (2026-12-18, R3 üst sınırı / R6 tamamlayıcısı)
 
 // V2ReplicaSet — Deployment'a ait bir RS (kube_replicaset_owner ⋈ spec).
 type V2ReplicaSet struct {
@@ -279,6 +368,24 @@ type V2Snapshot struct {
 // ve _created kuralları dayanıklı kalır).
 type V2Memory struct {
 	Absent map[V2Key]int // ardışık TAM okumada yokluk
+	// KnownSeen — bir önceki TAM okumada, bekleyen nesil artışıyla birlikte
+	// görülüp BEKLETİLEN "bilinen revizyon hedef oldu" kanıtı (dosya başlığı
+	// "ROLLBACK DOĞRULUĞU" R3: teyit bekletmesi). Yalnız o tikte bekletilen
+	// iş yükleri; teyit edilen ya da kanıtı kaybolan düşer. ATLANAN tikte
+	// (kısmi okuma, önceki durum okunamadı) de düşer: teyit ARDIŞIK tam
+	// okuma ister. Failover'da boş başlar → teyit bir örnek gecikir.
+	KnownSeen map[V2Key]V2KnownSeen
+}
+
+// V2KnownSeen — bekletilen bilinen-revizyon kanıtı: hedef + görüldüğü KSM
+// örneğinin zamanı (teyit AYRI, daha yeni bir örnekten gelmeli; V5: scrape
+// 60 s, tik 30 s → art arda iki tik aynı örneği okuyabilir) + kesintisiz
+// bekletmenin başladığı örnek (Since: hedef değişse de taşınır; bekletme
+// üst sınırı buradan ölçülür — knownConfirmed).
+type V2KnownSeen struct {
+	Target   string
+	SampleAt time.Time
+	Since    time.Time
 }
 
 // V2Input — DetectV2 girdisi.
@@ -347,6 +454,8 @@ type v2Detector struct {
 	enabled map[string]bool
 	diag    V2Diag
 	rows    map[V2Key]*v2Rows
+	// knownSeen — bu tikte bekletilen bilinen-revizyon kanıtları (→ Memory.KnownSeen).
+	knownSeen map[V2Key]V2KnownSeen
 }
 
 type v2Rows struct {
@@ -385,12 +494,12 @@ func (d *v2Detector) run() V2Output {
 		// UnixNano'su taşar): bütün tik atlanır, bellek aynen.
 		d.diag.Skipped = "invalid_now"
 		d.count("invalid_now")
-		return V2Output{Memory: V2Memory{Absent: v2CopyAbsent(d.in.Memory.Absent)}, Diag: d.finishDiag()}
+		return V2Output{Memory: v2SkipMemory(d.in.Memory), Diag: d.finishDiag()}
 	}
 	if !d.in.Snapshot.Complete {
 		d.diag.Skipped = "partial"
 		d.count("skipped_partial")
-		return V2Output{Memory: V2Memory{Absent: v2CopyAbsent(d.in.Memory.Absent)}, Diag: d.finishDiag()}
+		return V2Output{Memory: v2SkipMemory(d.in.Memory), Diag: d.finishDiag()}
 	}
 	if d.in.PrevIncomplete {
 		// v0.10.963 — P2.1: durum/olay okuması hatalı ya da yarım. Çekirdek
@@ -399,7 +508,7 @@ func (d *v2Detector) run() V2Output {
 		// superseded olur, yarım okumada sahte 'initial' yazılır) → tik atlanır.
 		d.diag.Skipped = "prev_partial"
 		d.count("skipped_prev_partial")
-		return V2Output{Memory: V2Memory{Absent: v2CopyAbsent(d.in.Memory.Absent)}, Diag: d.finishDiag()}
+		return V2Output{Memory: v2SkipMemory(d.in.Memory), Diag: d.finishDiag()}
 	}
 
 	states := map[V2Key]V2WorkloadState{}
@@ -611,7 +720,7 @@ func (d *v2Detector) mint(k V2Key, o V2Observation, prev *V2WorkloadState, boots
 		e := V2Event{ClusterID: k.ClusterID, Namespace: k.Namespace, WorkloadKind: k.Kind, Workload: k.Workload,
 			IncarnationAt: inc, Generation: o.Generation, StartedAt: o.SampleAt, Status: V2StatusProgressing,
 			ChangeType: V2ChangeInitial, NewRevision: target, Images: v2ImagesOf(o, target)}
-		d.evaluate(&e, o, ns)
+		d.evaluate(&e, o, ns, false)
 		if v2IsOpen(e.Status) {
 			ns.OpenGeneration = e.Generation
 		}
@@ -634,6 +743,10 @@ type v2Work struct {
 	// holdUnknown — v0.10.982 — artışsız yeni revizyon (evidence_without_bump):
 	// bilinmeyen mevcut revizyonlar known_revisions'a KATILMAZ.
 	holdUnknown bool
+	// holdKnown — bilinen revizyon kanıtı bekleyen artışla İLK kez görüldü
+	// (R3): bu tik START yok, bekleyen nesil kararı yok (emilmez, zaman
+	// aşımına uğramaz), açık olay succeeded sayılmaz.
+	holdKnown bool
 }
 
 // open — iş yükünün açık olayı (bu tikte açılan ya da süren), yoksa nil.
@@ -665,7 +778,25 @@ func (d *v2Detector) advance(k V2Key, o V2Observation, st V2WorkloadState, last 
 	pending := w.ns.PendingGeneration != 0
 	switch {
 	case ev.kind == v2EvNone:
+	case pending && ev.kind == v2EvKnown && !d.knownConfirmed(w, ev.target):
+		// R3 — teyit bekletmesi: bilinen revizyon kanıtı bir KSM boşluğundan
+		// da doğar (RS owner ve spec>0 ayrı anlık sorgular: etkin örneği
+		// eksik RS "spec 0" görünür, etkin küme eski RS'ye "yakınsar"). Aynı
+		// hedef daha yeni bir KSM örneğinde de görülmeden ROLLBACK yazılmaz.
+		w.holdKnown = true
+		seen := V2KnownSeen{Target: ev.target, SampleAt: o.SampleAt, Since: o.SampleAt}
+		if prev, ok := d.in.Memory.KnownSeen[k]; ok && !prev.Since.IsZero() {
+			seen.Since = prev.Since // kesintisiz bekletme: üst sınır ilk bekletmeden ölçülür
+		}
+		if d.knownSeen == nil {
+			d.knownSeen = map[V2Key]V2KnownSeen{}
+		}
+		d.knownSeen[k] = seen
+		d.count("known_debounce")
+		d.entry(k, "known_debounce", ev.target)
 	case pending && ev.kind == v2EvKnown:
+		// started_at = pending_started_at (nesil artışının ilk KSM örneği):
+		// teyit tiki başlangıcı kaydırmaz.
 		d.start(w, w.ns.PendingGeneration, w.ns.PendingStartedAt, ev.target, V2ChangeRollback, "")
 	case pending:
 		d.start(w, w.ns.PendingGeneration, w.ns.PendingStartedAt, ev.target, V2ChangeRollout, "")
@@ -688,6 +819,11 @@ func (d *v2Detector) advance(k V2Key, o V2Observation, st V2WorkloadState, last 
 		d.count("evidence_without_bump")
 		d.entry(k, "evidence_without_bump", ev.target)
 		w.holdUnknown = true
+	case d.converged(o, ev.target):
+		// R2 — bekleyen nesil artışı YOKKEN bilinen başka bir revizyona yerleşik
+		// yakınsama: yanlış current_revision sayılır → onarılır (artışı bir tik
+		// önce emilmiş gerçek undo da böyle okunur: başlıktaki bilinen sınır).
+		d.adoptKnown(w, ev.target)
 	default:
 		d.count("reactivation_without_bump")
 		d.entry(k, "reactivation_without_bump", ev.target)
@@ -700,12 +836,12 @@ func (d *v2Detector) advance(k V2Key, o V2Observation, st V2WorkloadState, last 
 		}
 	}
 	if cur := w.open(); cur != nil {
-		d.evaluate(cur, o, w.ns)
+		d.evaluate(cur, o, w.ns, w.holdKnown)
 	}
-	if !w.started && w.ns.PendingGeneration != 0 {
+	if !w.started && !w.holdKnown && w.ns.PendingGeneration != 0 {
 		d.decidePending(w)
 		if w.fresh != nil {
-			d.evaluate(w.fresh, o, w.ns)
+			d.evaluate(w.fresh, o, w.ns, false)
 		}
 	}
 
@@ -748,10 +884,78 @@ func (d *v2Detector) backfillImages(e *V2Event, o V2Observation) {
 	if len(e.PrevImages) == 0 {
 		e.PrevImages = v2ImagesOf(o, e.OldRevision)
 	}
-	if e.ChangeType == V2ChangeRollout || e.ChangeType == V2ChangeConfig {
-		e.ChangeType = v2ChangeByImages(e.Images, e.PrevImages)
-	}
+	v2TypeByImages(e)
 	d.count("images_backfill")
+}
+
+// knownConfirmed — R3: bekleyen artışla gelen bilinen-revizyon kanıtı teyitli
+// mi. Teyit = aynı hedef bir önceki tam okumada da bekletilmişti (bellek) VE
+// bu okuma DAHA YENİ bir KSM örneği (aynı örneğin yeniden okunması teyit
+// değildir: tik scrape aralığından kısaysa bayat / eksik örnek iki tik üst
+// üste görülür) YA DA bu neslin olayı aynı hedefle zaten yazılmış (START'ın
+// durumu yazılamadı: start_reused yeniden türetir, ikinci kez bekletilmez).
+//
+// ÜST SINIR: hedef her okumada değişirse (iki yazar şablonu iki bilinen
+// revizyon arasında çeviriyor) teyit hiç gelmez; bekletme tikinde bekleyen
+// nesil ne başlar ne emilir ne zaman aşımına uğrar, açık olay da succeeded
+// olamaz. Kesintisiz bekletme kapı süresini (observedGenWaitTicks × tik)
+// doldurunca o tikin hedefiyle START yazılır (bekletmeden önceki davranış;
+// yeni bir şey uydurulmaz) → known_hold_cap.
+func (d *v2Detector) knownConfirmed(w *v2Work, target string) bool {
+	if prev, ok := d.in.Memory.KnownSeen[w.k]; ok {
+		if prev.Target == target && w.o.SampleAt.After(prev.SampleAt) {
+			return true
+		}
+		if !prev.Since.IsZero() && w.o.SampleAt.Sub(prev.Since) >= d.gateWait() {
+			d.count("known_hold_cap")
+			d.entry(w.k, "known_hold_cap", prev.Target+" → "+target)
+			return true
+		}
+	}
+	return w.last != nil && w.last.Generation == w.ns.PendingGeneration && w.last.NewRevision == target
+}
+
+// gateWait — nesil kapısının süresi (observedGenWaitTicks × tik; örnek zamanıyla ölçülür).
+func (d *v2Detector) gateWait() time.Duration {
+	return time.Duration(d.set.ObservedGenWaitTicks) * d.set.DetectorInterval
+}
+
+// converged — iş yükü TEK revizyona yerleşmiş ve o revizyon target mı:
+// Deployment / DaemonSet için settledTarget (observed ≥ generation, tutma
+// yok, tek etkin RS / tek hash). StatefulSet'te settledTarget yalnız
+// update_revision'dır (yerleşiklik aramaz) → burada ayrıca observed ≥
+// generation ve bütün pod'lar update revizyonunda (current == update).
+func (d *v2Detector) converged(o V2Observation, target string) bool {
+	if target == "" || d.settledTarget(o) != target {
+		return false
+	}
+	return o.Kind != V2KindStatefulSet || (o.ObservedGeneration >= o.Generation && o.CurrentRevision == o.UpdateRevision)
+}
+
+// adoptKnown — R2: nesil artışı olmadan bilinen başka bir revizyona yerleşik
+// yakınsama; current_revision oraya taşınır, ROLLBACK yazılmaz.
+//
+//	(a) açık olay: olay o revizyona yeniden hedeflenir (new_revision, imaj);
+//	    yanlış revizyonda "succeeded" olmaz. Yakınsanan revizyon olayın ESKİ
+//	    revizyonuysa (değişiklik ve geri çevrilmesi tek tikte) olay "A→A
+//	    succeeded" gösterilmez: superseded kapanır.
+//	(b) açık olay yok: yalnız durum; olay satırı yazılmaz.
+func (d *v2Detector) adoptKnown(w *v2Work, target string) {
+	if cur := w.open(); cur != nil {
+		d.count("retarget")
+		d.entry(w.k, "retarget", cur.NewRevision+" → "+target)
+		if target == cur.OldRevision {
+			cur.Status, cur.FinishedAt = V2StatusSuperseded, v2MaxTime(w.o.SampleAt, cur.StartedAt)
+			cur.Note = v2AppendNote(cur.Note, "vazgeçildi: iş yükü nesil artışı olmadan eski revizyona yakınsadı")
+		} else {
+			cur.NewRevision, cur.Images = target, v2ImagesOf(w.o, target)
+			cur.Note = v2AppendNote(cur.Note, "hedef düzeltildi: iş yükü "+target+" revizyonuna yakınsadı")
+		}
+	} else {
+		d.count("adopt_known")
+		d.entry(w.k, "adopt_known", w.ns.CurrentRevision+" → "+target)
+	}
+	w.ns.CurrentRevision = target
 }
 
 // decidePending — kanıtsız bekleyen artış (dosya başlığı "NESİL KAPISI").
@@ -759,7 +963,7 @@ func (d *v2Detector) decidePending(w *v2Work) {
 	o, ns := w.o, &w.ns
 	ready := o.ObservedGeneration >= ns.PendingGeneration
 	hold := v2Hold(o)
-	timeout := o.SampleAt.Sub(ns.PendingStartedAt) >= time.Duration(d.set.ObservedGenWaitTicks)*d.set.DetectorInterval
+	timeout := o.SampleAt.Sub(ns.PendingStartedAt) >= d.gateWait()
 	switch {
 	case w.open() != nil:
 		d.count("ride_along")
@@ -770,29 +974,59 @@ func (d *v2Detector) decidePending(w *v2Work) {
 	case ready && hold && !d.finerEvidencePossible(o):
 		d.count("generic_start")
 		d.start(w, ns.PendingGeneration, ns.PendingStartedAt, "", V2ChangeRollout, "")
+	case timeout && ready && hold && d.dsKnownReturn(w) != "":
+		// R6 tamamlayıcısı — DaemonSet bilinen bir hash'e dönüyor ama kapı
+		// süresince tek hash'e inemedi (çok düğümlü undo dakikalar sürer):
+		// R6 karışık kümeyi kanıt saymadığı için bu artış hedefsiz genel START
+		// (R1: rollout) oluyor, gerçek geri alma "rollout h2>h1" görünüyor,
+		// geri alınan deploy succeeded kalıyordu. Hedef biliniyor → hedefli
+		// START, tür rollback (R4 / R5 start içinde aynen uygulanır).
+		d.count("known_gate_start")
+		d.start(w, ns.PendingGeneration, ns.PendingStartedAt, d.dsKnownReturn(w), V2ChangeRollback, "bilinen revizyona dönüş kapı süresince sürdü")
 	case timeout && ready && hold && !(o.Kind == V2KindDeployment && d.pres.RSSpec && w.st.CurrentRevision == ""):
 		// v0.10.963 — P2.1: hedef bilinmiyorsa (bootstrap'ta rollout ortası)
 		// RS spec ailesi varken bilinen RS kanıtı olay değildir (§4.4 adım
 		// 3b/c): gerçek geri alma Known kanıtıyla zaten görülür; artış aşağıda
 		// gate_timeout ile emilir, yerleşince hedef sessizce benimsenir. Spec
 		// ailesi yoksa (V3 minimal profil) genel START korunur.
-		ct := V2ChangeRollout
-		if o.Kind == V2KindDeployment && d.pres.RSOwner && !d.pres.RSSpec {
-			// yeni RS görünmedi → hedef bilinen bir RS (YALNIZ minimal profil, V3).
-			// v0.10.1421 — RS spec ailesi varken bilinen RS'ye dönüş Known
-			// kanıtıyla zaten görülür; burada hedefi görünmeyen (geciken) yeni
-			// RS'dir — "rollback" tahmini önceki başarılı olayı sahte "geri
-			// alındı" yapıyordu. Genel START hiçbir zaman önceki olayı
-			// rolled_back yapmaz (v2RollbackUnproven: hedef boş).
-			ct = V2ChangeRollback
-		}
+		//
+		// R1 — genel START'ın hedefi boştur: tür HER ZAMAN rollout (imaj
+		// sonradan okunursa config). Minimal profilde (RS owner var, RS spec
+		// yok) "yeni RS görünmedi → bilinen RS'ye dönüş" tahmini hedefsiz
+		// "Rollback" satırı yazıyordu; o tikte yalnız RS spec sayım sorgusu
+		// boş dönse (v2fetch: Presence.RSSpec her tik yeniden hesaplanır)
+		// aynı dal tetiklenir. Hedefi görülmeyen değişiklik rollback değildir.
 		d.count("generic_start")
-		d.start(w, ns.PendingGeneration, ns.PendingStartedAt, "", ct, "zaman aşımı: şablon değişti ama hedef revizyon görülemedi")
+		d.start(w, ns.PendingGeneration, ns.PendingStartedAt, "", V2ChangeRollout, "zaman aşımı: şablon değişti ama hedef revizyon görülemedi")
 	case timeout:
 		d.absorb(w, "gate_timeout")
 	default:
 		d.count("waiting")
 	}
+}
+
+// dsKnownReturn — R6 tamamlayıcısı (decidePending zaman aşımı dalı): DaemonSet
+// hash kümesi hedef (current_revision) ile hedef dışı TEK bilinen hash'ten
+// oluşuyor ve en az bir pod güncel şablonda (updated > 0) → o hash; aksi
+// hâlde "". updated > 0 koşulu R6'nın amacını korur: oyalanan eski hash'li
+// pod + pod'ları henüz kurulamayan YENİ şablonda güncel pod yoktur (updated
+// 0), yeni hash görünseydi kapı içinde "bilinmeyen revizyon" kanıtı olurdu.
+func (d *v2Detector) dsKnownReturn(w *v2Work) string {
+	o, cur := w.o, w.st.CurrentRevision
+	if o.Kind != V2KindDaemonSet || !d.pres.PodRevisionHash || cur == "" || o.UpdatedReplicas == 0 {
+		return ""
+	}
+	target := ""
+	for _, h := range o.RevisionHashes {
+		switch {
+		case h == cur:
+		case target != "" || !v2Has(w.st.KnownRevisions, h):
+			return ""
+		default:
+			target = h
+		}
+	}
+	return target
 }
 
 func (d *v2Detector) absorb(w *v2Work, code string) {
@@ -814,9 +1048,21 @@ func (d *v2Detector) start(w *v2Work, gen uint64, at time.Time, target, ct, note
 	if l := w.lastUp; l != nil && l.Generation == gen {
 		d.count("start_reused") // olay yazıldı, durum yazılamadı: aynı anahtar yeniden türedi
 	} else {
+		prev := v2ImagesOf(w.o, oldRev)
+		if len(prev) == 0 {
+			prev = v2CloneStrings(w.st.Images)
+		}
+		e := V2Event{ClusterID: w.k.ClusterID, Namespace: w.k.Namespace, WorkloadKind: w.k.Kind, Workload: w.k.Workload,
+			IncarnationAt: w.st.IncarnationAt, Generation: gen, StartedAt: at, Status: V2StatusProgressing, ChangeType: ct,
+			NewRevision: target, OldRevision: oldRev, Images: v2ImagesOf(w.o, target), PrevImages: prev, Note: note}
+		// R4 — tür imajlardan: rollout/config ayrımı; bilinen revizyona dönüş
+		// imaj aynıysa config'e iner (v2TypeByImages).
+		v2TypeByImages(&e)
 		if l != nil {
 			fin := v2MaxTime(at, l.StartedAt)
-			rb := ct == V2ChangeRollback && l.ChangeType != V2ChangeInitial && l.NewRevision != "" && l.NewRevision == oldRev &&
+			// R5 — yalnız R4'ten SONRA hâlâ rollback olan START önceki olayı
+			// rolled_back yapabilir (aynı imajlı şablon dönüşü yapamaz).
+			rb := e.ChangeType == V2ChangeRollback && l.ChangeType != V2ChangeInitial && l.NewRevision != "" && l.NewRevision == oldRev &&
 				(v2IsOpen(l.Status) || l.Status == V2StatusSucceeded)
 			if rb && len(l.Images) == 0 {
 				// v0.10.1421 — olayın yeni revizyonu = durumun hedefi: imajı bu
@@ -826,6 +1072,12 @@ func (d *v2Detector) start(w *v2Work, gen uint64, at time.Time, target, ct, note
 				}
 			}
 			unproven := v2RollbackUnproven(*l, target)
+			if rb && unproven == "" && len(e.Images) == 0 {
+				// R4 ile tutarlılık: hedef imajı sonradan okunup öncekiyle AYNI
+				// çıkarsa bu START config'e iner; o zaman önceki olay geri
+				// alınmış sayılmamalıydı (kapanmış olay geri çevrilemez).
+				unproven = "hedef imajı bilinmiyor"
+			}
 			switch {
 			case rb && unproven == "":
 				l.Status = V2StatusRolledBack
@@ -847,16 +1099,6 @@ func (d *v2Detector) start(w *v2Work, gen uint64, at time.Time, target, ct, note
 				l.Note = v2AppendNote(l.Note, fmt.Sprintf("nesil %d geri alma sayılmadı: %s", gen, unproven))
 			}
 		}
-		prev := v2ImagesOf(w.o, oldRev)
-		if len(prev) == 0 {
-			prev = v2CloneStrings(w.st.Images)
-		}
-		e := V2Event{ClusterID: w.k.ClusterID, Namespace: w.k.Namespace, WorkloadKind: w.k.Kind, Workload: w.k.Workload,
-			IncarnationAt: w.st.IncarnationAt, Generation: gen, StartedAt: at, Status: V2StatusProgressing, ChangeType: ct,
-			NewRevision: target, OldRevision: oldRev, Images: v2ImagesOf(w.o, target), PrevImages: prev, Note: note}
-		if ct != V2ChangeRollback {
-			e.ChangeType = v2ChangeByImages(e.Images, e.PrevImages)
-		}
 		w.fresh = &e
 	}
 	w.ns.Generation = v2MaxU(w.ns.Generation, gen)
@@ -869,14 +1111,18 @@ func (d *v2Detector) start(w *v2Work, gen uint64, at time.Time, target, ct, note
 // yalnız OLUMLU kanıtla rolled_back yapar — hedef somut bir revizyondur
 // (genel START'ın boş hedefi tahmindir), olayın kendi yeni revizyonu
 // değildir ve olayın yeni imajı bilinir (imajı bilinmeyen bir rollout'un
-// "eski sürüme dönüldü" iddiası doğrulanamaz). Boş dönüş = kanıtlı; aksi
-// hâlde not için gerekçe.
+// "eski sürüme dönüldü" iddiası doğrulanamaz). R5 (2026-12-18): hedef, olayın
+// DEĞİŞTİRDİĞİ revizyondur (old_revision) — a→b, b→c'den sonra a'ya dönüş
+// b→c olayını "geri alınmış" yapmaz (c'den b'ye dönülmedi). Boş dönüş =
+// kanıtlı; aksi hâlde not için gerekçe.
 func v2RollbackUnproven(l V2Event, target string) string {
 	switch {
 	case target == "":
 		return "hedef revizyon görülmedi"
 	case target == l.NewRevision:
 		return "hedef bu olayın revizyonu"
+	case target != l.OldRevision:
+		return "hedef bu olayın eski revizyonu değil"
 	case len(l.Images) == 0:
 		return "yeni imaj bilinmiyor"
 	}
@@ -884,7 +1130,10 @@ func v2RollbackUnproven(l V2Event, target string) string {
 }
 
 // evaluate — açık olayın ilerlemesi: SUCCEEDED / STUCK (dosya başlığı).
-func (d *v2Detector) evaluate(e *V2Event, o V2Observation, ns V2WorkloadState) {
+// holdKnown (R3): bilinen revizyon kanıtı bu tik bekletiliyor — iş yükü
+// olayın hedefi olmayan bir revizyona yakınsamış görünüyor; teyit ya da
+// düzelme gelmeden olay succeeded sayılmaz (STUCK değerlendirmesi sürer).
+func (d *v2Detector) evaluate(e *V2Event, o V2Observation, ns V2WorkloadState, holdKnown bool) {
 	if !v2IsOpen(e.Status) {
 		return
 	}
@@ -899,10 +1148,8 @@ func (d *v2Detector) evaluate(e *V2Event, o V2Observation, ns V2WorkloadState) {
 	if len(e.PrevImages) == 0 {
 		e.PrevImages = v2ImagesOf(o, e.OldRevision)
 	}
-	if e.ChangeType == V2ChangeRollout || e.ChangeType == V2ChangeConfig {
-		e.ChangeType = v2ChangeByImages(e.Images, e.PrevImages)
-	}
-	if (e.NewRevision == "" || e.NewRevision == ns.CurrentRevision) && v2Succeeded(o, d.pres) {
+	v2TypeByImages(e)
+	if !holdKnown && (e.NewRevision == "" || e.NewRevision == ns.CurrentRevision) && v2Succeeded(o, d.pres) {
 		at := v2MaxTime(o.SampleAt, e.StartedAt)
 		e.Status, e.SucceededAt, e.FinishedAt = V2StatusSucceeded, at, at
 		d.count("succeeded")
@@ -1060,7 +1307,16 @@ func (d *v2Detector) evidence(k V2Key, o V2Observation, st V2WorkloadState, open
 		if !d.pres.PodRevisionHash || len(o.RevisionHashes) == 0 {
 			return v2Evidence{}
 		}
-		return d.setEvidence(k, o.RevisionHashes, o.RevisionHashes, true, st, open, nil)
+		ev := d.setEvidence(k, o.RevisionHashes, o.RevisionHashes, true, st, open, nil)
+		if ev.kind == v2EvKnown && len(o.RevisionHashes) != 1 {
+			// R6 — bilinen hash kanıtı yalnız okumadaki TEK hash ise (DaemonSet
+			// hedef dışı bilinen bir hash'e TAM yakınsadı). Hash sorgusunda faz /
+			// silinme süzgeci yok: sonlanan ya da tahliye edilmiş eski hash'li
+			// pod, sonraki şablon değişiminin nesil artışıyla birlikte
+			// "bilinen hash yeniden etkin" görünüp sahte ROLLBACK yazıyordu.
+			return v2Evidence{}
+		}
+		return ev
 	}
 	return v2Evidence{}
 }
@@ -1188,7 +1444,7 @@ func (d *v2Detector) putState(k V2Key, orig *V2WorkloadState, ns V2WorkloadState
 
 // output — iş yükü başına atomik doğrulama, deterministik sıra.
 func (d *v2Detector) output(mem map[V2Key]int) V2Output {
-	out := V2Output{Memory: V2Memory{Absent: mem}}
+	out := V2Output{Memory: V2Memory{Absent: mem, KnownSeen: d.knownSeen}}
 	for _, k := range v2SortedKeys(d.rows) {
 		r := d.rows[k]
 		var errs []string
@@ -1314,6 +1570,31 @@ func v2ChangeByImages(images, prev []string) string {
 	return V2ChangeRollout
 }
 
+// v2NoteSameImageReturn — R4: bilinen revizyona dönüş, imaj aynı.
+const v2NoteSameImageReturn = "önceki şablona dönüş: imaj aynı"
+
+// v2TypeByImages — change_type'ı imajlardan (yeniden) hesaplar; START'ta ve
+// imaj sonradan okunduğunda (açık olay: evaluate; kapanmış olay:
+// backfillImages) aynı kural:
+//
+//	rollout / config: imajlar biliniyor ve eşitse config, aksi hâlde rollout.
+//	rollback (R4): olayın imajı VE önceki imaj biliniyor, boş değil ve EŞİTSE
+//	  config + not — imajı değişmeyen dönüş (env değeri geri çevrildi, GitOps
+//	  elle değişikliği geri aldı) bir "geri alma" değil, önceki şablona dönen
+//	  bir config rollout'udur. İmaj bilinmiyorsa rollback kalır.
+//	initial: dokunulmaz.
+func v2TypeByImages(e *V2Event) {
+	switch e.ChangeType {
+	case V2ChangeRollout, V2ChangeConfig:
+		e.ChangeType = v2ChangeByImages(e.Images, e.PrevImages)
+	case V2ChangeRollback:
+		if v2ChangeByImages(e.Images, e.PrevImages) == V2ChangeConfig {
+			e.ChangeType = V2ChangeConfig
+			e.Note = v2AppendNote(e.Note, v2NoteSameImageReturn)
+		}
+	}
+}
+
 // v2Present — gözlemdeki revizyonlar (sıralı, tekil).
 func v2Present(o V2Observation) []string {
 	switch o.Kind {
@@ -1416,6 +1697,16 @@ func v2MaxTime(a, b time.Time) time.Time {
 		return a
 	}
 	return b
+}
+
+// v2SkipMemory — atlanan tikin belleği: yokluk sayaçları aynen (atlanan okuma
+// yokluk sayılmaz), bekletilen bilinen-revizyon kanıtları DÜŞER (R3: teyit
+// ARDIŞIK iki tam okuma ister). Kısmi okuma ile tek örneklik KSM boşluğu
+// aynı nedenden doğar (KSM / querier sorunu): araya atlanan tikler giren iki
+// boşluk birbirini teyit edip sahte ROLLBACK yazıyordu. Bedel: kısmi okumadan
+// hemen önce görülen gerçek geri alma bir örnek geç teyit edilir.
+func v2SkipMemory(m V2Memory) V2Memory {
+	return V2Memory{Absent: v2CopyAbsent(m.Absent)}
 }
 
 func v2CopyAbsent(m map[V2Key]int) map[V2Key]int {

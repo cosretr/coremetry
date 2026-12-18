@@ -1224,3 +1224,38 @@ func TestV2DetectorStampsUpdatedAtAtWrite(t *testing.T) {
 		t.Fatalf("v2StampWrite: %v %v", es[0].UpdatedAt, es[1].UpdatedAt)
 	}
 }
+
+// R3 (v2detect.go "ROLLBACK DOĞRULUĞU") — bekletilen bilinen-revizyon kanıtı
+// DetectV2'nin işlemediği tikte (burada kısmi KSM okuması: işçi DetectV2'yi
+// hiç çağırmaz) düşer. Araya kısmi okuma giren iki tek örneklik KSM boşluğu
+// birbirini teyit edip sahte ROLLBACK yazmaz.
+func TestV2DetectorSkippedTickDropsHeldRollbackEvidence(t *testing.T) {
+	h := newV2Harness(t)
+	img := map[string][]string{"api-a": {"reg/api:1"}, "api-b": {"reg/api:2"}}
+	h.dep("api", 1, 1, 3, 3, 3, 3, map[string]uint32{"api-a": 3}, img)
+	h.tick() // bootstrap
+	h.dep("api", 2, 2, 3, 4, 2, 3, map[string]uint32{"api-a": 2, "api-b": 2}, img)
+	h.tick() // START g2 api-a>api-b
+	h.dep("api", 3, 3, 4, 5, 3, 4, map[string]uint32{"api-a": 1, "api-b": 3}, img)
+	h.tick() // HPA 3→4: nesil 3 bekler (ride_along)
+	gap := func() { h.dep("api", 3, 3, 4, 5, 3, 4, map[string]uint32{"api-a": 1, "api-b": 0}, img) }
+	gap()
+	h.tick() // boşluk: api-b "spec 0" → bilinen api-a kanıtı bekletilir
+	if run := h.store.lastRun(t); !strings.Contains(run.Error, "known_debounce=1") {
+		t.Fatalf("ilk boşluk bekletilmeli: %q", run.Error)
+	}
+	h.ksm.partial[V2QRSOwner] = true
+	h.tick() // kısmi okuma: DetectV2 çağrılmaz
+	h.ksm.partial = map[string]bool{}
+	gap()
+	h.tick() // ikinci boşluk, daha yeni örnek: teyit DEĞİL, yeniden bekletilir
+	if run := h.store.lastRun(t); !strings.Contains(run.Error, "known_debounce=1") {
+		t.Fatalf("kısmi okumadan sonraki boşluk yeniden bekletilmeli: %q", run.Error)
+	}
+	h.dep("api", 3, 3, 4, 4, 4, 4, map[string]uint32{"api-a": 0, "api-b": 4}, img)
+	h.tick()
+	evs := h.store.eventList()
+	if len(evs) != 1 || evs[0].Status != V2StatusSucceeded || evs[0].ChangeType != V2ChangeRollout || evs[0].NewRevision != "api-b" {
+		t.Fatalf("sahte ROLLBACK yazılmamalı; tek olay api-a>api-b succeeded: %+v", evs)
+	}
+}

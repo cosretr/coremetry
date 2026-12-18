@@ -376,7 +376,7 @@ func TestDetectV2_Rules(t *testing.T) {
 					t.Fatalf("başarılı olayın finished_at'i korunur, not düşülür: %+v", e)
 				}
 			}},
-		{name: "GC'lenmiş RS aynı adla yeniden kurulur → ROLLBACK (§4.4 durum c)", imgs: true,
+		{name: "GC'lenmiş RS aynı adla yeniden kurulur → ROLLBACK START (§4.4 durum c); atlamalı dönüş: önceki olay succeeded kalır (R5)", imgs: true,
 			run: func(s *detSim) {
 				s.tick(0, detSteady("api", 0, 1, "api-a"))
 				s.tick(30, detRolling("api", 30, 2, 2, "api-a", "api-b"))
@@ -386,7 +386,10 @@ func TestDetectV2_Rules(t *testing.T) {
 				s.tick(150, detDep("api", 150, 4).reps(3, 4, 2, 3).rs("api-c", 2).rs("api-a", 2).V()) // api-a geri döndü
 				s.tick(180, detSteady("api", 180, 4, "api-a", "api-c"))
 			},
-			want: []string{"g2 rollout succeeded api-a>api-b", "g3 rollout rolled_back api-b>api-c", "g4 rollback succeeded api-c>api-a"}},
+			// 2026-12-18 (R5): hedef api-a, g3'ün değiştirdiği revizyon (api-b)
+			// değil → g3 rolled_back OLMAZ, başarılı kalır (gerekçe notta).
+			want:   []string{"g2 rollout succeeded api-a>api-b", "g3 rollout succeeded api-b>api-c", "g4 rollback succeeded api-c>api-a"},
+			counts: map[string]int{"rollback_unproven": 1, "known_debounce": 1}},
 		{name: "knownRevisionsMax geçmişten kısaysa GC'lenmiş dönüş rollout görünür (sınırın nedeni)",
 			tune: func(r *V2Resolved, _ *V2Presence) { r.KnownRevisionsMax = 2 },
 			run: func(s *detSim) {
@@ -449,9 +452,13 @@ func TestDetectV2_Rules(t *testing.T) {
 				s.tick(30, detRolling("api", 30, 2, 2, "api-a", "api-b"))
 				s.tick(60, detDep("api", 60, 3).reps(3, 4, 2, 3).rs("api-a", 2).rs("api-b", 2).V()) // undo
 				s.tick(90, detDep("api", 90, 3).rs("api-a", 3).rs("api-b", 0).V())
+				if e := s.ev(D, "api", 2); e.Status != V2StatusProgressing {
+					s.t.Fatalf("bekletme tikinde (R3) açık olay başka revizyonda succeeded sayılmaz: %+v", e)
+				}
+				s.tick(120, detDep("api", 120, 3).rs("api-a", 3).rs("api-b", 0).V()) // R3: ikinci görülme
 			},
 			want:   []string{"g2 rollout rolled_back api-a>api-b", "g3 rollback succeeded api-b>api-a"},
-			counts: map[string]int{"ride_along": 1},
+			counts: map[string]int{"ride_along": 1, "known_debounce": 1},
 			check: func(t *testing.T, s *detSim) {
 				if e := s.ev(D, "api", 3); !e.StartedAt.Equal(detAt(60)) {
 					t.Fatalf("geri alma, bekleyen artışın ilk örneğinde başlar: %v", e.StartedAt)
@@ -543,7 +550,7 @@ func TestDetectV2_Rules(t *testing.T) {
 			},
 			want:   []string{"g2 rollout succeeded >"},
 			counts: map[string]int{"generic_start": 1}},
-		{name: "RS spec ailesi yok: bilinen RS'ye dönüş kapı süresi sonunda ROLLBACK",
+		{name: "RS spec ailesi yok: kapı süresi sonunda hedefsiz genel START rollout'tur (R1: rollback tahmini yok)",
 			tune: func(_ *V2Resolved, p *V2Presence) { *p = V2Presence{RSOwner: true, ProgressingCondition: true} },
 			run: func(s *detSim) {
 				s.tick(0, detDep("api", 0, 1).rs("api-b", 0).rs("api-a", 0).V())
@@ -552,7 +559,7 @@ func TestDetectV2_Rules(t *testing.T) {
 				}
 				s.tick(360, detDep("api", 360, 2).rs("api-b", 0).rs("api-a", 0).V())
 			},
-			want:   []string{"g2 rollback succeeded >"},
+			want:   []string{"g2 rollout succeeded >"},
 			counts: map[string]int{"generic_start": 1},
 			check: func(t *testing.T, s *detSim) {
 				if e := s.ev(D, "api", 2); !e.StartedAt.Equal(detAt(30)) {
@@ -691,13 +698,17 @@ func TestDetectV2_Rules(t *testing.T) {
 				s.tick(60, detDs("agent", 60, 2, "h1", "h2").reps(3, 0, 1, 2).V())
 				s.tick(90, detDs("agent", 90, 2, "h2").V())
 				s.tick(120, detDs("agent", 120, 3, "h2").reps(3, 0, 0, 3).V())
-				s.tick(150, detDs("agent", 150, 3, "h2", "h1").reps(3, 0, 1, 2).V())
-				s.tick(180, detDs("agent", 180, 3, "h1").V())
+				s.tick(150, detDs("agent", 150, 3, "h2", "h1").reps(3, 0, 1, 2).V()) // R6: karışık küme kanıt değil
+				s.tick(180, detDs("agent", 180, 3, "h1").V())                        // R6: tek hash → ilk görülme
+				s.tick(210, detDs("agent", 210, 3, "h1").V())                        // R3: ikinci görülme
 			},
 			want: []string{"g2 rollout rolled_back h1>h2", "g3 rollback succeeded h2>h1"},
 			check: func(t *testing.T, s *detSim) {
 				if e := s.ev(DS, "agent", 2); !e.StartedAt.Equal(detAt(30)) {
 					t.Fatalf("DS START ilk artış örneğinde: %v", e.StartedAt)
+				}
+				if e := s.ev(DS, "agent", 3); !e.StartedAt.Equal(detAt(120)) {
+					t.Fatalf("DS geri alma bekleyen artışın ilk örneğinde başlar: %v", e.StartedAt)
 				}
 			}},
 		{name: "DaemonSet hash'siz: artış + updated < desired → hemen genel START (§4.11)",
@@ -774,7 +785,7 @@ func TestDetectV2_Rules(t *testing.T) {
 				s.tick(730, detDep("api", 730, 4).reps(3, 5, 1, 3).rs("api-a", 1).rs("api-b", 2).rs("api-c", 1).V())
 			},
 			want: []string{"g2 rollout superseded api-a>api-b", "g3 rollout stuck api-b>api-c stuck=timeout"}},
-		{name: "açık rollout'ta 3 etkin RS ile undo: yakınsayınca ROLLBACK, başlangıç bekleyen artışın ilk örneği", imgs: true,
+		{name: "açık rollout'ta 3 etkin RS ile undo: yakınsayınca ROLLBACK START, başlangıç bekleyen artışın ilk örneği; atlamalı dönüş: açık olay superseded kapanır (R5)", imgs: true,
 			run: func(s *detSim) {
 				s.tick(0, detSteady("api", 0, 1, "api-a"))
 				s.tick(30, detRolling("api", 30, 2, 2, "api-a", "api-b"))
@@ -783,8 +794,11 @@ func TestDetectV2_Rules(t *testing.T) {
 				s.tick(120, detDep("api", 120, 4).reps(3, 5, 1, 3).rs("api-a", 1).rs("api-b", 2).rs("api-c", 2).V()) // undo --to-revision api-a
 				s.tick(150, detDep("api", 150, 4).reps(3, 4, 2, 3).rs("api-a", 2).rs("api-b", 1).rs("api-c", 1).V())
 				s.tick(180, detSteady("api", 180, 4, "api-a", "api-b", "api-c"))
+				s.tick(210, detSteady("api", 210, 4, "api-a", "api-b", "api-c")) // R3: ikinci görülme
 			},
-			want: []string{"g2 rollout succeeded api-a>api-b", "g3 rollout rolled_back api-b>api-c", "g4 rollback succeeded api-c>api-a"},
+			// 2026-12-18 (R5): hedef api-a, açık g3'ün değiştirdiği revizyon
+			// (api-b) değil → g3 rolled_back değil superseded kapanır.
+			want: []string{"g2 rollout succeeded api-a>api-b", "g3 rollout superseded api-b>api-c", "g4 rollback succeeded api-c>api-a"},
 			check: func(t *testing.T, s *detSim) {
 				g3, g4 := s.ev(D, "api", 3), s.ev(D, "api", 4)
 				if !g4.StartedAt.Equal(detAt(120)) || !g3.FinishedAt.Equal(detAt(120)) {
@@ -1006,6 +1020,7 @@ func TestDetectV2_Rules(t *testing.T) {
 				s.tick(0, detSteady("web", 0, 1, "web-a"))
 				s.tick(30, detSteady("web", 30, 1, "web-a"), detSteady("api", 30, 1, "api-b", "api-a"))
 				s.tick(60, detSteady("web", 60, 1, "web-a"), detDep("api", 60, 2).reps(3, 4, 2, 3).rs("api-b", 2).rs("api-a", 2).V())
+				s.tick(90, detSteady("web", 90, 1, "web-a"), detDep("api", 90, 2).reps(3, 4, 2, 3).rs("api-b", 2).rs("api-a", 2).V()) // R3
 			},
 			want: []string{"g1 initial succeeded >api-b", "g2 rollback progressing api-b>api-a"}},
 		{name: "_created sonradan görünür, aynı dakika içinde: yeni incarnation değil (+1 dk toleransı)",
@@ -1080,7 +1095,7 @@ func TestDetectV2_Rules(t *testing.T) {
 			},
 			want:   []string{"g2 initial succeeded >api-a"},
 			counts: map[string]int{"new_incarnation": 1}},
-		{name: "new_revision boş olay ROLLBACK ile rolled_back olmaz (RS spec ailesi yok)",
+		{name: "RS spec ailesi yok: art arda hedefsiz genel START'lar rollout'tur, önceki olay succeeded kalır (R1)",
 			tune: func(_ *V2Resolved, p *V2Presence) { *p = V2Presence{RSOwner: true, ProgressingCondition: true} },
 			run: func(s *detSim) {
 				s.tick(0, detDep("api", 0, 1).rs("api-b", 0).rs("api-a", 0).V())
@@ -1092,7 +1107,7 @@ func TestDetectV2_Rules(t *testing.T) {
 					s.tick(at, detDep("api", at, 3).reps(3, 4, 1, 3).rs("api-b", 0).rs("api-a", 0).V())
 				}
 			},
-			want: []string{"g2 rollback succeeded >", "g3 rollback progressing >"}},
+			want: []string{"g2 rollout succeeded >", "g3 rollout progressing >"}},
 		{name: "benimsenen hedef boş new_revision'ı doldurur (RS spec ailesi yok)",
 			tune: func(_ *V2Resolved, p *V2Presence) { *p = V2Presence{RSOwner: true, ProgressingCondition: true} },
 			run: func(s *detSim) {
@@ -1102,7 +1117,7 @@ func TestDetectV2_Rules(t *testing.T) {
 				}
 				s.tick(360, detDep("api", 360, 2).rs("api-a", 0).V())
 			},
-			want:   []string{"g2 rollback succeeded >api-a"},
+			want:   []string{"g2 rollout succeeded >api-a"},
 			counts: map[string]int{"adopt": 1}},
 	}
 	// v0.10.963 — P2.1: her kural iki kez koşar — ikincisinde taşınan satırlar

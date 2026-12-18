@@ -123,7 +123,10 @@ export function changeKindTone(k: RolloutChangeKind): RolloutTone {
  * geri almayı (git eski revizyona döndü) eski bir yapının ileri commit'le
  * yeniden deploy'undan ayıramaz; ayrım Argo CD senkron kaydından gelir
  * (rollouts_origin.go). İkinci rozet YALNIZ sapmada: forward / unknown → null
- * (renk yalnız sapan değerde); çekmece hepsini gösterir (originSummary). */
+ * (renk yalnız sapan değerde); çekmece hepsini gösterir (originSummary).
+ * 2026-12-18 — "Rollback (git)" yalnız iki kaynak da geri dönüş gördüyse;
+ * yalnız biri gördüyse (yeni commit + eski yapı, ya da eski senkron revizyonu
+ * + KSM rollback görmedi) "Redeploy (older)". */
 export interface OriginBadge { label: string; tone: RolloutTone; title: string }
 
 /** git revizyonunu kısalt (sha → 7). */
@@ -151,7 +154,15 @@ export function originTitle(o: RolloutOrigin, lang: Lang = 'tr'): string {
       head = tf('ro.or.rollback', lang, { revs, first: o.firstSyncedAt ? tf('ro.or.firstSync', lang, { t: fmtDateTime(new Date(o.firstSyncedAt)) }) : '' });
       break;
     case 'redeploy_older':
-      head = tf('ro.or.redeploy', lang, { revs, img: o.prevTag || o.newTag ? tf('ro.or.img', lang, { a: o.prevTag || '?', b: o.newTag || '?' }) : '' });
+      // 2026-12-18 — Operator-reported ("rollback'ler hatalı gibi"): sunucu, Argo
+      // eski bir senkron revizyonuna döndüğü ama KSM türünün rollback olmadığı
+      // durumu (rollout; config = imaj aynı) artık "Rollback (git)" değil
+      // redeploy_older gönderir (origin.go kural 4). İpucu başı "Kubernetes geri
+      // alma görmedi" demez: ayrıntı sunucunun gerekçesinde (o.reason).
+      // O satırda firstSyncedAt doludur: revizyon YENİ değil, daha önce senkronlandı.
+      head = o.firstSyncedAt
+        ? tf('ro.or.redeployEarlier', lang, { revs, first: tf('ro.or.firstSync', lang, { t: fmtDateTime(new Date(o.firstSyncedAt)) }) })
+        : tf('ro.or.redeploy', lang, { revs, img: o.prevTag || o.newTag ? tf('ro.or.img', lang, { a: o.prevTag || '?', b: o.newTag || '?' }) : '' });
       break;
     case 'forward':
       head = tf('ro.or.forward', lang, { revs });

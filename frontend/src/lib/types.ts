@@ -11929,7 +11929,9 @@ export interface WorkloadRollout {
   origin?: RolloutOrigin;
 }
 /** v0.10.1445 — rollout.RolloutOrigin aynası. rollback = Argo daha önce senkronlanmış bir revizyona döndü;
- *  redeploy_older = YENİ git revizyonu ama yapı eski sürüme döndü; Argo kanıtı yoksa her zaman unknown. Zamanlar ms. */
+ *  redeploy_older = iki kaynaktan yalnız biri "geri" diyor: YENİ git revizyonu ama yapı eski sürüme döndü, ya da Argo daha
+ *  önce senkronlanmış bir revizyona döndü ama Kubernetes türü rollback değil (rollout / config: imaj aynı olabilir);
+ *  Argo kanıtı yoksa her zaman unknown. Zamanlar ms. */
 export interface RolloutOrigin {
   kind: 'rollback' | 'redeploy_older' | 'forward' | 'unknown' | string;
   confidence: number;
@@ -11938,7 +11940,7 @@ export interface RolloutOrigin {
   app?: { instanceId: string; appNamespace: string; appName: string; matchMethod?: string; matchClass?: string };
   prevRevision?: string; newRevision?: string;
   prevRevisionAt?: number; newRevisionAt?: number;
-  /** rollback: yeni revizyonun daha önceki (ilk) senkronu. */
+  /** rollback ve Argo'nun eski bir senkron revizyonuna döndüğü redeploy_older: yeni revizyonun daha önceki (ilk) senkronu. */
   firstSyncedAt?: number;
   prevTag?: string; newTag?: string;
   tagOrder?: 'older' | 'newer' | 'equal' | 'unordered' | string;

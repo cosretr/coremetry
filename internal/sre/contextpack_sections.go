@@ -148,7 +148,9 @@ func originTR(origin string, conf uint8) string {
 	case "rollback":
 		s = "geri alma (git)"
 	case "redeploy_older":
-		s = "eski yapının yeniden deploy'u"
+		// "yapı" değil "revizyon": sınıf, imajı DEĞİŞMEYEN eski bir senkron
+		// revizyonuna dönüşü de kapsar (rollout/origin.go kural 4, config).
+		s = "eski revizyonun yeniden deploy'u"
 	case "forward":
 		s = "ileri deploy"
 	case "unknown":

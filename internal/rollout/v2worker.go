@@ -692,6 +692,17 @@ func v2RunErrorText(notes []string, diag map[string]int) string {
 
 func (d *V2Detector) processCluster(ctx context.Context, set V2Resolved, ref V2ClusterRef, now time.Time, mem *v2ClusterMem) v2ClusterResult {
 	res := v2ClusterResult{diag: map[string]int{}}
+	// R3 (v2detect.go "ROLLBACK DOĞRULUĞU"): bilinen-revizyon kanıtının teyidi
+	// ARDIŞIK iki tam okuma ister. DetectV2'nin işlemediği her tik (önceki
+	// durum / KSM / imaj sorgusu hatası, kısmi okuma, dedektörün atladığı tik)
+	// bekletilen kanıtı düşürür — yoksa araya atlanan tikler giren iki tek
+	// örneklik KSM boşluğu birbirini teyit edip sahte ROLLBACK yazar.
+	detected := false
+	defer func() {
+		if !detected {
+			mem.memory.KnownSeen = nil
+		}
+	}()
 	refresh := mem.loaded && d.degraded != nil && d.degraded()
 	if !mem.loaded || refresh {
 		states, err := d.store.RolloutV2States(ctx, ref.ID)
@@ -839,6 +850,7 @@ func (d *V2Detector) processCluster(ctx context.Context, set V2Resolved, ref V2C
 		res.note = "dedektör tiki atladı: " + out.Diag.Skipped
 		return res
 	}
+	detected = true
 	if len(frozenKinds) > 0 {
 		if n := v2FreezeAbsence(&out, seen, frozenKinds, mem.memory); n > 0 {
 			res.diag["mass_absence_frozen"] += n

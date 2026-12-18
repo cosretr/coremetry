@@ -63,6 +63,7 @@ func TestDetectV2_RollbackNeedsPositiveEvidence(t *testing.T) {
 			run: func(s *detSim) {
 				rpLateStart(s)
 				s.tick(90, detDep(rpWL, 90, 19).reps(4, 5, 2, 4).rs(rpOld, 2).rs(rpNew, 2).V())
+				s.tick(120, detDep(rpWL, 120, 19).reps(4, 5, 2, 4).rs(rpOld, 2).rs(rpNew, 2).V()) // R3: ikinci görülme
 			},
 			g18: V2StatusSucceeded, g18Note: "nesil 19 geri alma sayılmadı: yeni imaj bilinmiyor", g19Type: V2ChangeRollback,
 			counts: map[string]int{"rollback_unproven": 1}},
@@ -71,6 +72,8 @@ func TestDetectV2_RollbackNeedsPositiveEvidence(t *testing.T) {
 				rpLateStart(s)
 				s.tick(90, detDep(rpWL, 90, 19).reps(4, 5, 2, 4).rs(rpOld, 2).rs(rpNew, 2).
 					img(rpOld, rpImgOld).img(rpNew, rpImgNew).V())
+				s.tick(120, detDep(rpWL, 120, 19).reps(4, 5, 2, 4).rs(rpOld, 2).rs(rpNew, 2).
+					img(rpOld, rpImgOld).img(rpNew, rpImgNew).V()) // R3: ikinci görülme
 			},
 			g18: V2StatusRolledBack, g18Note: "geri alındı: nesil 19", g19Type: V2ChangeRollback, g18Image: []string{rpImgNew},
 			counts: map[string]int{"rollback_unproven": 0}},
@@ -121,6 +124,7 @@ func TestDetectV2_StsRollbackWithoutImageNotRolledBack(t *testing.T) {
 	s.tick(30, detSts("db", 30, 2, "db-r1", "db-r2").reps(3, 3, 1, 3).V())
 	s.tick(60, detSts("db", 60, 2, "db-r2", "db-r2").V())
 	s.tick(90, detSts("db", 90, 3, "db-r2", "db-r1").reps(3, 3, 1, 3).V())
+	s.tick(120, detSts("db", 120, 3, "db-r2", "db-r1").reps(3, 3, 2, 3).V()) // R3: ikinci görülme
 	got := s.evs(V2KindStatefulSet, "db")
 	want := []string{"g2 rollout succeeded db-r1>db-r2", "g3 rollback progressing db-r2>db-r1"}
 	if !reflect.DeepEqual(got, want) {
@@ -129,7 +133,7 @@ func TestDetectV2_StsRollbackWithoutImageNotRolledBack(t *testing.T) {
 }
 
 func TestV2RollbackUnproven(t *testing.T) {
-	ev := func(images ...string) V2Event { return V2Event{NewRevision: rpNew, Images: images} }
+	ev := func(images ...string) V2Event { return V2Event{OldRevision: rpOld, NewRevision: rpNew, Images: images} }
 	cases := []struct {
 		name   string
 		e      V2Event
@@ -140,6 +144,8 @@ func TestV2RollbackUnproven(t *testing.T) {
 		{"genel START (hedef boş) tahmindir", ev(rpImgNew), "", "hedef revizyon görülmedi"},
 		{"hedef olayın kendi revizyonu", ev(rpImgNew), rpNew, "hedef bu olayın revizyonu"},
 		{"yeni imaj bilinmiyor", ev(), rpOld, "yeni imaj bilinmiyor"},
+		{"hedef olayın değiştirdiği revizyon değil (R5)", ev(rpImgNew), "orders-api-6f", "hedef bu olayın eski revizyonu değil"},
+		{"olayın eski revizyonu bilinmiyor (R5)", V2Event{NewRevision: rpNew, Images: []string{rpImgNew}}, rpOld, "hedef bu olayın eski revizyonu değil"},
 	}
 	for _, tc := range cases {
 		if got := v2RollbackUnproven(tc.e, tc.target); got != tc.want {

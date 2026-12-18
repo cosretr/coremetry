@@ -26,9 +26,14 @@ func TestClassifyRolloutOriginTable(t *testing.T) {
 		{"1 no argo (KSM rollback)", with(func(i *OriginInput) { i.ArgoNewRevision, i.KSMChangeType = "", V2ChangeRollback }), OriginUnknown, 0, "no Argo sync matched this rollout (±5m)"},
 		{"2 same revision", with(func(i *OriginInput) { i.ArgoPrevRevision, i.KSMChangeType = "4b7d0aa3", V2ChangeConfig }), OriginUnknown, 0, "same git revision"},
 		{"3 seen + KSM rollback", with(func(i *OriginInput) { i.SeenBefore, i.KSMChangeType = true, V2ChangeRollback }), OriginRollback, 95, "re-activated the known ReplicaSet"},
-		{"4 seen + rollout", with(func(i *OriginInput) { i.SeenBefore, i.KSMChangeType = true, V2ChangeRollout }), OriginRollback, 75, "garbage-collected"},
-		{"4 seen + config", with(func(i *OriginInput) { i.SeenBefore, i.KSMChangeType = true, V2ChangeConfig }), OriginRollback, 75, "garbage-collected"},
-		{"4 seen + initial", with(func(i *OriginInput) { i.SeenBefore, i.KSMChangeType = true, V2ChangeInitial }), OriginRollback, 75, "garbage-collected"},
+		// 2026-12-18 — kural 4: Argo eski bir senkron revizyonuna döndü ama KSM
+		// rollback görmedi → "Rollback (git)" DENMEZ (eskiden rollback / 75).
+		{"4 seen + rollout", with(func(i *OriginInput) { i.SeenBefore, i.KSMChangeType = true, V2ChangeRollout }), OriginRedeployOlder, 60, "not a confirmed rollback"},
+		// config: imaj aynı (R4 imajı değişmeyen bilinen-RS dönüşünü de config
+		// yazar) → gerekçe "Kubernetes geri alma kaydetmedi" DEMEZ.
+		{"4 seen + config", with(func(i *OriginInput) { i.SeenBefore, i.KSMChangeType = true, V2ChangeConfig }), OriginRedeployOlder, 60, "the image is unchanged"},
+		{"4 seen + initial", with(func(i *OriginInput) { i.SeenBefore, i.KSMChangeType = true, V2ChangeInitial }), OriginUnknown, 0, "first rollout seen for this workload"},
+		{"seen + unknown change type", with(func(i *OriginInput) { i.SeenBefore, i.KSMChangeType = true, "weird" }), OriginUnknown, 0, "is unknown"},
 		{"5 new rev + KSM rollback", with(func(i *OriginInput) { i.KSMChangeType = V2ChangeRollback }), OriginRedeployOlder, 85, "history depth 7"},
 		{"5 shallow history", with(func(i *OriginInput) { i.KSMChangeType, i.HistoryDepth = V2ChangeRollback, 2 }), OriginRedeployOlder, 70, "history depth 2"},
 		{"6 rollout + older tag", with(func(i *OriginInput) {
@@ -50,6 +55,28 @@ func TestClassifyRolloutOriginTable(t *testing.T) {
 		i.KSMChangeType, i.PrevTag, i.NewTag = V2ChangeRollout, "2026.10.18.3", "2026.10.17.1"
 	})); got.TagOrder != TagOlder {
 		t.Errorf("TagOrder: %s", got.TagOrder)
+	}
+}
+
+// 2026-12-18 — Operator-reported ("rollback'ler hatalı gibi"): "Rollback (git)"
+// yalnız KSM de rollback gördüyse (kural 3). KSM türü rollback değilken hiçbir
+// girdi kombinasyonu rollback sınıfı üretmez.
+func TestClassifyRolloutOriginRollbackNeedsKSMRollback(t *testing.T) {
+	for _, ct := range []string{V2ChangeRollout, V2ChangeConfig, V2ChangeInitial, "", "weird"} {
+		for _, seen := range []bool{false, true} {
+			for _, tg := range [][2]string{{"", ""}, {"2026.10.18.3", "2026.10.17.1"}, {"1.0.0", "2.0.0"}} {
+				for _, depth := range []int{0, 2, 10} {
+					in := OriginInput{KSMChangeType: ct, PrevTag: tg[0], NewTag: tg[1], ArgoNewRevision: "4b7d0aa3",
+						ArgoPrevRevision: "9f3c2e1b", SeenBefore: seen, HistoryDepth: depth, WindowMin: 5}
+					if got := ClassifyRolloutOrigin(in); got.Origin == OriginRollback {
+						t.Fatalf("KSM türü %q iken rollback sınıfı: %+v → %+v", ct, in, got)
+					}
+				}
+			}
+		}
+	}
+	if got := ClassifyRolloutOrigin(OriginInput{KSMChangeType: V2ChangeRollback, ArgoNewRevision: "4b7d0aa3", ArgoPrevRevision: "9f3c2e1b", SeenBefore: true}); got.Origin != OriginRollback || got.Confidence != 95 {
+		t.Fatalf("kural 3 korunur: %+v", got)
 	}
 }
 
