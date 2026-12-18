@@ -76,6 +76,7 @@ type operationCardParams struct {
 	Entry         string // http | rpc
 	Env, Cluster  string
 	Sample        string // slow | random
+	Method        string // EP-3 (2026-12-18): "" = every method of the route
 	Code          bool   // R4: kod yarısı (operation_card_code.go)
 	From, To      time.Time
 	Clamped       bool
@@ -96,6 +97,7 @@ func parseOperationCardParams(q map[string][]string, from, to time.Time) (operat
 		Env:     strings.TrimSpace(get("env")),
 		Cluster: strings.TrimSpace(get("cluster")),
 		Code:    get("code") == "1",
+		Method:  endpointsMethodFilter(get("method")), // EP-3
 	}
 	if p.Service == "" || p.Path == "" {
 		return p, "service ve path parametreleri zorunlu"
@@ -109,6 +111,7 @@ func parseOperationCardParams(q map[string][]string, from, to time.Time) (operat
 		p.Entry = "http"
 	case "rpc":
 		p.Entry = "rpc"
+		p.Method = "" // RPC kimliği span adı; HTTP fiili uygulanmaz
 	default:
 		return p, "entry yalnız http ya da rpc olabilir"
 	}
@@ -141,9 +144,9 @@ func operationCardKey(p operationCardParams) string {
 		h.Write([]byte(f))
 		h.Write([]byte{0})
 	}
-	return fmt.Sprintf("opcard:v1:d=%x:sig=%v:e=%s:smp=%s:code=%v:from=%d:to=%d",
+	return endpointMethodKey(fmt.Sprintf("opcard:v1:d=%x:sig=%v:e=%s:smp=%s:code=%v:from=%d:to=%d",
 		h.Sum64(), p.Sig, p.Entry, p.Sample, p.Code,
-		pivotMinuteBucket(p.From), pivotMinuteBucket(p.To))
+		pivotMinuteBucket(p.From), pivotMinuteBucket(p.To)), p.Method)
 }
 
 // operationCardPayload — kartın sözleşmesi (FE: lib/types.ts
@@ -192,6 +195,7 @@ func buildOperationCard(ctx context.Context, rd operationCardReader, p operation
 		EndpointDetailQuery: chstore.EndpointDetailQuery{
 			Service: p.Service, Path: p.Path, BySignature: p.Sig,
 			From: p.From, To: p.To, Env: p.Env, Cluster: p.Cluster, Sample: sample,
+			Method: p.Method,
 		},
 		Entry: entry,
 	})

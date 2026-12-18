@@ -83,9 +83,16 @@ export function endpointIdentityFilter(r: EndpointPivotRef): FilterExpr {
  */
 export function tracesLink(
   r: EndpointPivotRef, range: TimeRange, env?: string, cluster?: string,
+  // 2026-12-18 (Endpoints tur 2, EP-3) — detay sayfası bir method'a daralmışsa
+  // (metrik satırı GET /orders) Traces de o method'a: ikinci çip
+  // `http.method = GET`. Ayrı parametre bilinçli: satır nesnesindeki `method`
+  // span kipinde yalnız en sık method'dur, kapsam değil.
+  method?: string,
 ): string {
   // v0.10.1117 — kimlik çipi satırın kuruluşuna göre (endpointIdentityFilter).
-  const filters = encodeFilters([endpointIdentityFilter(r)]);
+  const chips: FilterExpr[] = [endpointIdentityFilter(r)];
+  if (method && r.entry !== 'rpc') chips.push({ k: 'http.method', op: '=', v: [method] });
+  const filters = encodeFilters(chips);
   return `/traces?${buildQuery([
     ['service', r.service],
     ['filters', filters],

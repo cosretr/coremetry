@@ -3018,19 +3018,7 @@ func endpointsPoolCapped(pool int, want bool, gotRows int) bool {
 	return want && gotRows >= pool
 }
 
-// endpointsListResponse — /api/endpoints zarfı (v0.9.812). Liste
-// eskiden çıplak dizi dönüyordu; p99Delta sıralamasının "evren = en çok
-// çağrılan ilk N" gerçeğini taşıyacak bir yer yoktu, UI da bunu
-// sabit "~1000" metniyle tahmin ediyordu. pool/poolCapped yalnız delta
-// sıralamasında dolar (diğer sıralamalarda havuz kavramı yok).
-type endpointsListResponse struct {
-	Rows []chstore.EndpointRow `json:"rows"`
-	// Pool — sıralama evreninin boyutu (çağrıya göre ilk N aday).
-	Pool int `json:"pool,omitempty"`
-	// PoolCapped — havuz tasarım niyetinden (limit×5) kısıldı VE
-	// gerçekten doldu: evrenin dışında kalan endpoint'ler var.
-	PoolCapped bool `json:"poolCapped,omitempty"`
-}
+// endpointsListResponse — 2026-12-18 endpoints_list.go'ya taşındı.
 
 // v0.9.812 — "v2" ad alanı, yanıtın çıplak diziden zarfa geçmesi
 // yüzünden ZORUNLU: yuvarlanan deploy sırasında eski ve yeni pod'lar

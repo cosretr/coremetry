@@ -100,6 +100,41 @@ func endpointSplitKey(service, path string, sig bool, by string, from, to time.T
 		pivotMinuteBucket(from), pivotMinuteBucket(to))
 }
 
+// endpointMethodKey — 2026-12-18 (Endpoints tur 2, EP-3): the method scope
+// rides every detail-family cache key. "" (every method) leaves the key
+// byte-identical to the pre-EP-3 one, so warm entries stay valid.
+func endpointMethodKey(key, method string) string {
+	if method == "" {
+		return key
+	}
+	return key + ":m=" + method
+}
+
+// endpointServiceProblems — 2026-12-18 (EP-11): the SERVICE's open-Problem
+// marker on Endpoints rows and the detail page. Same source and tone rule as
+// the Services list (openProblemCountsCached + problemHealth); service-level
+// by construction (a Problem carries a service, not a route).
+type endpointServiceProblems struct {
+	OpenProblems  int    `json:"openProblems"`
+	WorstPriority string `json:"worstPriority,omitempty"`
+	Health        string `json:"health"`
+}
+
+// serviceProblemsFor — SAF (EP-11): the marker for each listed service that
+// has open problems; services without any are left out (no marker).
+func serviceProblemsFor(services []string, counts map[string]chstore.OpenProblemCounts) map[string]endpointServiceProblems {
+	out := map[string]endpointServiceProblems{}
+	for _, svc := range services {
+		c, ok := counts[svc]
+		if !ok || c.Total() == 0 {
+			continue
+		}
+		h, _ := problemHealth(c)
+		out[svc] = endpointServiceProblems{OpenProblems: c.Total(), WorstPriority: c.WorstPriority, Health: h}
+	}
+	return out
+}
+
 // endpointHistogram is the drawer's 1-D latency distribution: log-scale
 // bin upper bounds in ms (the heatmap grid's Y axis) with the counts
 // summed across the window. SamplingRate < 1 means the counts are
@@ -132,6 +167,14 @@ type endpointDetailPayload struct {
 	TopExceptions   []chstore.EndpointException    `json:"topExceptions"`
 	FailingTraces   []chstore.EndpointFailingTrace `json:"failingTraces"`
 	Exemplars       *endpointExemplars             `json:"exemplars"`
+	// Method (EP-3) — the method scope every section above was read under
+	// ("" = every method). ExemplarsAllMethods: the exemplar links come
+	// from spanmetrics_1m, which has no http_method — they stay route-wide.
+	Method              string `json:"method,omitempty"`
+	ExemplarsAllMethods bool   `json:"exemplarsAllMethods,omitempty"`
+	// ServiceProblems (EP-11) — the service's open problems; nil when none
+	// or when the counts could not be read.
+	ServiceProblems *endpointServiceProblems `json:"serviceProblems,omitempty"`
 }
 
 // getEndpointDetail serves GET /api/endpoints/detail —
@@ -154,17 +197,19 @@ func (s *Server) getEndpointDetail(w http.ResponseWriter, r *http.Request) {
 	// v0.9.306 — the scope the table row was computed under.
 	env := strings.TrimSpace(q.Get("env"))
 	cluster := strings.TrimSpace(q.Get("cluster"))
+	method := endpointsMethodFilter(q.Get("method")) // EP-3
 
-	key := endpointDetailKey(service, path, sig, from, to, env, cluster)
+	key := endpointMethodKey(endpointDetailKey(service, path, sig, from, to, env, cluster), method)
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		eq := chstore.EndpointDetailQuery{
 			Service: service, Path: path, BySignature: sig,
 			From: from, To: to,
-			Env: env, Cluster: cluster,
+			Env: env, Cluster: cluster, Method: method,
 		}
 		out := endpointDetailPayload{
 			Service: service, Path: path,
 			FromNs: from.UnixNano(), ToNs: to.UnixNano(),
+			Method: method,
 		}
 		// Sections run sequentially (each is a PK-pruned single-endpoint
 		// read; the payload is cached 30s) with per-section error
@@ -202,6 +247,14 @@ func (s *Server) getEndpointDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		if slow, errTid, err := s.store.EndpointExemplars(ctx, eq); err == nil && (slow != "" || errTid != "") {
 			out.Exemplars = &endpointExemplars{SlowTraceID: slow, ErrorTraceID: errTid}
+			out.ExemplarsAllMethods = method != ""
+		}
+		// EP-11 — the service's open problems (30s shared map, no extra scan
+		// when warm). A failed read leaves the line off; never fails the page.
+		if counts, err := s.openProblemCountsCached(ctx); err == nil {
+			if sp, ok := serviceProblemsFor([]string{service}, counts)[service]; ok {
+				out.ServiceProblems = &sp
+			}
 		}
 		return out, nil
 	})
@@ -240,12 +293,14 @@ func (s *Server) getEndpointSplit(w http.ResponseWriter, r *http.Request) {
 	env := strings.TrimSpace(q.Get("env"))
 	cluster := strings.TrimSpace(q.Get("cluster"))
 
-	key := endpointSplitKey(service, path, sig, by, from, to, env, cluster)
+	method := endpointsMethodFilter(q.Get("method")) // EP-3
+
+	key := endpointMethodKey(endpointSplitKey(service, path, sig, by, from, to, env, cluster), method)
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		eq := chstore.EndpointDetailQuery{
 			Service: service, Path: path, BySignature: sig,
 			From: from, To: to,
-			Env: env, Cluster: cluster,
+			Env: env, Cluster: cluster, Method: method,
 		}
 		rows, err := s.store.EndpointSplit(ctx, eq, by, 10)
 		if err != nil {
@@ -288,12 +343,13 @@ func (s *Server) getEndpointDownstream(w http.ResponseWriter, r *http.Request) {
 	if q.Get("sample") == chstore.EndpointSampleRandom {
 		sample = chstore.EndpointSampleRandom
 	}
-	key := endpointDownstreamKey(service, path, sig, from, to, env, cluster, sample)
+	method := endpointsMethodFilter(q.Get("method")) // EP-3
+	key := endpointMethodKey(endpointDownstreamKey(service, path, sig, from, to, env, cluster, sample), method)
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		return s.store.EndpointWhereTheTimeGoes(ctx, chstore.EndpointDetailQuery{
 			Service: service, Path: path, BySignature: sig,
 			From: from, To: to,
-			Env: env, Cluster: cluster, Sample: sample,
+			Env: env, Cluster: cluster, Sample: sample, Method: method,
 		})
 	})
 }
@@ -332,12 +388,14 @@ func (s *Server) getEndpointCallers(w http.ResponseWriter, r *http.Request) {
 		limit = 20
 	}
 
-	key := endpointCallersKey(service, path, sig, from, to, env, cluster, limit)
+	method := endpointsMethodFilter(q.Get("method")) // EP-3
+
+	key := endpointMethodKey(endpointCallersKey(service, path, sig, from, to, env, cluster, limit), method)
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		return s.store.EndpointCallers(ctx, chstore.EndpointDetailQuery{
 			Service: service, Path: path, BySignature: sig,
 			From: from, To: to,
-			Env: env, Cluster: cluster,
+			Env: env, Cluster: cluster, Method: method,
 		}, limit)
 	})
 }

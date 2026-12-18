@@ -35,8 +35,10 @@ import { BusinessCode } from '@/components/coremetry/BusinessCode';
 // R4 (v0.10.1506): kod yarısı (giriş metodu imzası, istek/cevap alan adları
 // + tipleri, çağrı yerleri) kartın altındaki "Kod" açılır bölümünde
 // (OperationCardCodeSection, `data-opcard-slot="code"`); açılmadan istek yok.
-export function OperationCardSection({ refObj, entry, from, to, env, cluster }: {
+export function OperationCardSection({ refObj, entry, from, to, env, cluster, method }: {
   refObj: EndpointRef; entry?: 'rpc'; from: number; to: number; env?: string; cluster?: string;
+  /** 2026-12-18 (EP-3) — sayfanın method kapsamı; örneklem o method'un giriş span'leri. */
+  method?: string;
 }) {
   const tr = useT();
   const params = useMemo(() => ({
@@ -45,7 +47,8 @@ export function OperationCardSection({ refObj, entry, from, to, env, cluster }: 
     ...(entry ? { entry } : {}),
     ...(env ? { env } : {}),
     ...(cluster ? { cluster } : {}),
-  }), [refObj.service, refObj.path, refObj.sig, from, to, entry, env, cluster]);
+    ...(method ? { method } : {}),
+  }), [refObj.service, refObj.path, refObj.sig, from, to, entry, env, cluster, method]);
   const q = useOperationCard(params);
   const d = q.data;
   const tree = d?.tree ?? null;

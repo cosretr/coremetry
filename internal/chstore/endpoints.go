@@ -3,6 +3,7 @@ package chstore
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 )
@@ -62,9 +63,15 @@ type EndpointRow struct {
 	// Kind (v0.9.313, brief N1) — the entry span's kind on the RPC tab
 	// ("server" for gRPC, "consumer" for a queue). Empty on the HTTP
 	// tab, where the kind is implied by the route.
-	Kind         string `json:"kind,omitempty"`
-	SlowTraceID  string `json:"slowTraceId,omitempty"`
-	ErrorTraceID string `json:"errorTraceId,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	// Methods (2026-12-18, Endpoints tur 2, EP-9) — the route's distinct
+	// http_method values in the window, at most endpointMethodsCap, sorted
+	// with Method (the heaviest) first. A span-mode row is (service, route)
+	// over EVERY method; one badge made a GET+POST route look GET-only while
+	// its numbers carried the POSTs. Empty when the sidecar is skipped.
+	Methods      []string `json:"methods,omitempty"`
+	SlowTraceID  string   `json:"slowTraceId,omitempty"`
+	ErrorTraceID string   `json:"errorTraceId,omitempty"`
 	// v0.5.370 — call-rate sparkline (≤ SparklineBuckets slots across
 	// the requested window; MV grain floors the slot width so short
 	// windows ship fewer, real slots). Lets the operator eye-scan
@@ -204,6 +211,72 @@ type EndpointsQuery struct {
 	// ve http_status MV'de YOK: cluster/env gibi sınırlı ham yola zorlar.
 	// StatusClass "2xx".."5xx" (çağıran doğrular).
 	Method, StatusClass string
+	// OnlyServices / OnlyPaths (2026-12-18, Endpoints tur 2) — restrict the
+	// read to these (service, path) keys, compared on the row's own
+	// projection (the signature shape in group-by-shape mode). EP-4: the
+	// compare=prior read asks for exactly the current rows instead of running
+	// its own top-N (rows outside the prior top-N used to get no delta).
+	// EP-12: the detail page finds its row with one exact path instead of a
+	// substring top-200 search. The IN-lists are a cross product, so callers
+	// merge by (service, path) and size Limit with headroom. Empty = no
+	// restriction. Bounded by the caller (≤ the list limit, 10000).
+	OnlyServices, OnlyPaths []string
+}
+
+// endpointMethodsCap — EP-9: the method set a row carries is bounded.
+const endpointMethodsCap = 8
+
+// endpointsKeyFilter — SAF (2026-12-18, EP-4 / EP-12): the OnlyServices /
+// OnlyPaths conjuncts for a read whose row path is projected by pathExpr.
+// In signature mode the comparison runs on opSigWrap(pathExpr), so the
+// regex args come first, in placeholder order. Empty lists → no conjunct.
+func endpointsKeyFilter(pathExpr string, bySig bool, services, paths []string) (string, []any) {
+	var sql strings.Builder
+	var args []any
+	if len(services) > 0 {
+		sql.WriteString(" AND service_name IN (?)")
+		args = append(args, services)
+	}
+	if len(paths) > 0 {
+		proj := pathExpr
+		if bySig {
+			proj = opSigWrap(pathExpr)
+			args = append(args, opSigArgs()...)
+		}
+		sql.WriteString(" AND " + proj + " IN (?)")
+		args = append(args, paths)
+	}
+	return sql.String(), args
+}
+
+// sortEndpointMethods — SAF (EP-9): drop empties, put primary first, the
+// rest alphabetical, cap at endpointMethodsCap.
+func sortEndpointMethods(primary string, set []string) []string {
+	seen := map[string]struct{}{}
+	rest := make([]string, 0, len(set))
+	for _, m := range set {
+		if m == "" || m == primary {
+			continue
+		}
+		if _, ok := seen[m]; ok {
+			continue
+		}
+		seen[m] = struct{}{}
+		rest = append(rest, m)
+	}
+	sort.Strings(rest)
+	out := make([]string, 0, len(rest)+1)
+	if primary != "" {
+		out = append(out, primary)
+	}
+	out = append(out, rest...)
+	if len(out) > endpointMethodsCap {
+		out = out[:endpointMethodsCap]
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // forcesRaw reports whether the query carries a filter dimension the
@@ -572,6 +645,10 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 		where += " AND positionCaseInsensitive(" + dimCol + ", ?) > 0"
 		args = append(args, q.Search)
 	}
+	// EP-4 / EP-12 (2026-12-18) — only these (service, path) keys.
+	keySQL, keyArgs := endpointsKeyFilter(dimCol, q.BySignature, q.OnlyServices, q.OnlyPaths)
+	where += keySQL
+	args = append(args, keyArgs...)
 	args = append(args, nBuckets, nBuckets, nBuckets, nBuckets, nBuckets, q.Limit)
 
 	exSlowCol, exErrCol := smExemplarStateCols(sourceMV)
@@ -760,12 +837,14 @@ func (s *Store) endpointStatusSidecar(ctx context.Context, q EndpointsQuery, row
 	}
 	for rows.Next() {
 		var svc, path, method string
+		var methods []string
 		var h2, h3, h4, h5 uint64
-		if err := rows.Scan(&svc, &path, &method, &h2, &h3, &h4, &h5); err != nil {
+		if err := rows.Scan(&svc, &path, &method, &methods, &h2, &h3, &h4, &h5); err != nil {
 			return err
 		}
 		if i, ok := idx[key{svc, path}]; ok {
 			rowsOut[i].Method = method
+			rowsOut[i].Methods = sortEndpointMethods(method, methods)
 			rowsOut[i].Http2xx = h2
 			rowsOut[i].Http3xx = h3
 			rowsOut[i].Http4xx = h4
@@ -784,6 +863,11 @@ func (s *Store) endpointPillsWeighted(from time.Time, sourceMV string) bool {
 		weightedCoverage(CurrentIngestSampling().Mode, WeightedSinceMarkers(), from, sourceMV).on()
 }
 
+// endpointMethodsCapSQL — endpointMethodsCap as SQL text (groupUniqArray's
+// max_size parameter must be a literal; one more than the cap so an empty
+// method taking a slot cannot push a real one out).
+const endpointMethodsCapSQL = "9"
+
 // endpointStatusSidecarSQL — SAF (2026-12-18, EP-5): the sidecar text, so the
 // weighted rewrite is testable without a connection. weighted=false gives the
 // pre-EP-5 text byte for byte.
@@ -792,6 +876,7 @@ func endpointStatusSidecarSQL(pathProj string, weighted bool) string {
 		SELECT service_name,
 		       `+pathProj+`                              AS path,
 		       anyHeavy(http_method)                     AS method,
+		       groupUniqArray(`+endpointMethodsCapSQL+`)(http_method) AS methods,
 		       countIf(http_status BETWEEN 200 AND 299)  AS http_2xx,
 		       countIf(http_status BETWEEN 300 AND 399)  AS http_3xx,
 		       countIf(http_status BETWEEN 400 AND 499)  AS http_4xx,
@@ -883,6 +968,10 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 		''
 	)`
 	filterSQL, filterArgs := s.endpointsRawFilters(q, pathExpr)
+	// EP-4 / EP-12 (2026-12-18) — only these (service, path) keys.
+	keySQL, keyArgs := endpointsKeyFilter(pathExpr, bySignature, q.OnlyServices, q.OnlyPaths)
+	filterSQL += keySQL
+	filterArgs = append(filterArgs, keyArgs...)
 	args := append([]any{from, to}, filterArgs...)
 	// v0.5.370 — single-pass aggregation including sparkline.
 	// Inner per-bucket CTE keys on (service, path, b) and
@@ -951,7 +1040,8 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 		         -- okurdu (3'lüde index 2 = p95). Genişletince p95/p99'un
 		         -- ordinalleri de 2/3 → 3/4 kaydı.
 		         quantilesTDigestState(0.5, 0.9, 0.95, 0.99)(duration) AS q_state,
-		         anyHeavy(http_method)                           AS bv_method
+		         anyHeavy(http_method)                           AS bv_method,
+		         groupUniqArray(` + endpointMethodsCapSQL + `)(http_method) AS bv_methods
 		  FROM spans
 		  WHERE time >= ? AND time <= ?
 		    AND ` + endpointKindPred + `
@@ -961,6 +1051,7 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 		SELECT service_name,
 		       path,
 		       anyHeavy(bv_method)                              AS method,
+		       groupUniqArrayArray(` + endpointMethodsCapSQL + `)(bv_methods) AS methods,
 		       sum(bv)                                          AS calls,
 		       sum(bv_err)                                      AS errors,
 		       sum(bv_err) * 100.0 / nullIf(sum(bv), 0)         AS error_rate,
@@ -1009,14 +1100,16 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 		var r EndpointRow
 		var avgMs, p50Ms, p90Ms, p95Ms, p99Ms, errRate *float64
 		var sparkline, errorsSparkline, p99Sparkline, p50Sparkline, p95Sparkline []float64
+		var methods []string
 		if err := rows.Scan(
-			&r.Service, &r.Path, &r.Method,
+			&r.Service, &r.Path, &r.Method, &methods,
 			&r.Calls, &r.Errors, &errRate, &avgMs, &p50Ms, &p90Ms, &p95Ms, &p99Ms,
 			&r.Http2xx, &r.Http3xx, &r.Http4xx, &r.Http5xx,
 			&sparkline, &errorsSparkline, &p99Sparkline, &p50Sparkline, &p95Sparkline,
 		); err != nil {
 			return nil, err
 		}
+		r.Methods = sortEndpointMethods(r.Method, methods)
 		r.ErrorRate = safeF(errRate)
 		r.AvgMs = safeF(avgMs)
 		r.P50Ms = safeF(p50Ms)

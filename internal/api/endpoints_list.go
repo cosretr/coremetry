@@ -36,6 +36,56 @@ func endpointsStatusFilter(v string) string {
 	return ""
 }
 
+// endpointsListResponse — /api/endpoints zarfı (v0.9.812; 2026-12-18'de
+// api.go'dan buraya taşındı). Liste eskiden çıplak dizi dönüyordu;
+// p99Delta sıralamasının "evren = en çok çağrılan ilk N" gerçeğini
+// taşıyacak bir yer yoktu. pool/poolCapped yalnız delta sıralamasında dolar.
+type endpointsListResponse struct {
+	Rows []chstore.EndpointRow `json:"rows"`
+	// Pool — sıralama evreninin boyutu (çağrıya göre ilk N aday).
+	Pool int `json:"pool,omitempty"`
+	// PoolCapped — havuz tasarım niyetinden (limit×5) kısıldı VE
+	// gerçekten doldu: evrenin dışında kalan endpoint'ler var.
+	PoolCapped bool `json:"poolCapped,omitempty"`
+	// ServiceProblems (2026-12-18, EP-11) — listelenen servislerden açık
+	// Problem'i olanların servis düzeyi işareti (Services listesiyle aynı
+	// kaynak ve ton). Satır başına istek yok: liste yanıtının içinde gelir.
+	ServiceProblems map[string]endpointServiceProblems `json:"serviceProblems,omitempty"`
+}
+
+// endpointsPriorQuery — SAF (2026-12-18, EP-4): the compare=prior read for
+// the current rows. It used to clone the current query (same sort, same
+// top-N), so a row outside the PRIOR top-N got no delta although it had
+// traffic. Now it asks for exactly the current (service, path) keys —
+// the endpointStatusSidecar posture — with the same filters, a LIMIT with
+// cross-product headroom (two services sharing "/health"), capped at the
+// list maximum, and the cheap calls order (the merge is by key).
+func endpointsPriorQuery(eq chstore.EndpointsQuery, rows []chstore.EndpointRow) chstore.EndpointsQuery {
+	prior := eq
+	prior.From, prior.To = chstore.EndpointsPriorWindow(eq)
+	prior.SkipStatus = true
+	prior.Sort, prior.Dir = "calls", "desc"
+	svcs := make([]string, 0, 16)
+	paths := make([]string, 0, len(rows))
+	seenS, seenP := map[string]struct{}{}, map[string]struct{}{}
+	for _, r := range rows {
+		if _, ok := seenS[r.Service]; !ok {
+			seenS[r.Service] = struct{}{}
+			svcs = append(svcs, r.Service)
+		}
+		if _, ok := seenP[r.Path]; !ok {
+			seenP[r.Path] = struct{}{}
+			paths = append(paths, r.Path)
+		}
+	}
+	prior.OnlyServices, prior.OnlyPaths = svcs, paths
+	prior.Limit = 3*len(rows) + 100
+	if prior.Limit > 10000 {
+		prior.Limit = 10000
+	}
+	return prior
+}
+
 // getEndpoints — v0.5.365. Per-endpoint RED rollup driven from
 // the OTel http.route attribute on server / consumer spans.
 // Operator-asked: a /services-like top-level view, but keyed on
@@ -93,8 +143,17 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 	if entry == chstore.EntryRPC {
 		method, statusClass = "", ""
 	}
+	// 2026-12-18 (EP-12) — ?path= TAM yol (yalnız servisle): detay sayfası
+	// satırını alt dize + ilk 200 yerine tek yolla bulur. Anahtarda özetle.
+	exactPath := q.Get("path")
+	if service == "" {
+		exactPath = ""
+	}
 	key := endpointsListKey(cacheBucket(from, to), service, search, cluster, env, limit, compare, bySignature, sortBy, sortDir, string(entry)) +
 		fmt.Sprintf(":m=%s:st=%s", method, statusClass)
+	if exactPath != "" {
+		key += ":p=" + endpointKeyDigest(service, exactPath)
+	}
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		// v0.8.356 — default path reads the spanmetrics_1m MV; the raw
 		// CTE survives only behind the cluster + env filters
@@ -118,6 +177,9 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 			Entry:  entry,
 			Method: method, StatusClass: statusClass,
 		}
+		if exactPath != "" {
+			eq.OnlyServices, eq.OnlyPaths = []string{service}, []string{exactPath}
+		}
 		// v0.9.812 — havuz artık limit'e saygılı (endpointsPool);
 		// eski clamp(…, 1000) menünün üst üç seçeneğini ölü bırakıyordu.
 		pool, poolWantCapped := 0, false
@@ -138,6 +200,21 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 			resp.Pool = pool
 			resp.PoolCapped = endpointsPoolCapped(pool, poolWantCapped, len(rows))
 		}
+		// EP-11 — servis düzeyi açık Problem işareti; paylaşılan 30 sn'lik
+		// harita (sıcakken ek tarama yok). Okunamazsa işaret yok, liste düşmez.
+		if counts, perr := s.openProblemCountsCached(ctx); perr == nil {
+			svcs := make([]string, 0, 16)
+			seen := map[string]struct{}{}
+			for _, r := range rows {
+				if _, ok := seen[r.Service]; !ok {
+					seen[r.Service] = struct{}{}
+					svcs = append(svcs, r.Service)
+				}
+			}
+			if sp := serviceProblemsFor(svcs, counts); len(sp) > 0 {
+				resp.ServiceProblems = sp
+			}
+		}
 		if !compare || len(rows) == 0 {
 			return resp, nil
 		}
@@ -145,10 +222,9 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 		// ortak kova yok + eşit kova sayısı, ham yolda birebir süre kayması.
 		// SkipStatus: the delta merge only reads calls/errors/avg/p99,
 		// so the prior read skips the status/method sidecar.
-		prior := eq
-		prior.From, prior.To = chstore.EndpointsPriorWindow(eq)
-		prior.SkipStatus = true
-		priorRows, err := s.store.GetEndpoints(ctx, prior)
+		// EP-4 (2026-12-18) — prior okuma kendi top-N'i DEĞİL, bu satırların
+		// anahtarları (endpointsPriorQuery).
+		priorRows, err := s.store.GetEndpoints(ctx, endpointsPriorQuery(eq, rows))
 		if err != nil {
 			// Prior failure is non-fatal — return current rows
 			// without trends rather than 500'ing the page. Delta

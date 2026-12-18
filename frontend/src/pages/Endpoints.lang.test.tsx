@@ -143,7 +143,7 @@ describe('Endpoints / endpoint detayı / HTTP metrikleri — İngilizce arayüz 
     expect([methodRouteLegend({ http_request_method: 'GET' }), methodRouteLegend({ http_request_method: 'GET' }, false, undefined, 'en')]).toEqual(['GET (route yok)', 'GET (no route)']);
     expect(barsOf([ser({ x: '' }, 1)], 'x')[0].label).toBe('(boş)');
     expect(HTTP_QUANTILE_NOTE).toBe(httpQuantileNote());
-    expect(LIST_NEW_LABEL).toBe('listede yeni');
+    expect(LIST_NEW_LABEL).toBe('yeni'); // 2026-12-18 (EP-4): prior okuma artık satır anahtarlarıyla, "listede" ayrımı kalktı
     expect(endpointsSourceNote('c', 'e')).toBe("Kaynak: HAM spans — env + cluster filtresi spanmetrics rollup'ında olmayan bir boyut, okuma ham span'lere düşüyor. Bu liste MV yolunun birebir aynısı DEĞİL: rotasız client span'leri (url.path / http.target) buraya dahil olur.");
     expect(endpointsSourceNote('c', '', 'en')).toContain('Source: RAW spans — the cluster filter');
     const fam = { state: 'unknown' } as RedFamilyView;

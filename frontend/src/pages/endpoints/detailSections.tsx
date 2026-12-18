@@ -250,6 +250,17 @@ export function ExceptionsSection({ detail }: { detail: EndpointDetail }) {
   );
 }
 
+// AllMethodsBadge — 2026-12-18 (EP-3): sayfa bir method'a daralmışken
+// daralamayan bölümün işareti (ör. örnek trace'ler: kaynak MV'de method yok).
+export function AllMethodsBadge() {
+  const lang = useLang();
+  return (
+    <span className="badge b-gray" title={t('ep.allMethodsTitle', lang)}>
+      {t('ep.allMethods', lang)}
+    </span>
+  );
+}
+
 // FailingTracesSection — direct /trace pivots, worst first, plus the
 // slow/error exemplars off the metrics rollup.
 export function FailingTracesSection({ detail }: { detail: EndpointDetail }) {
@@ -271,6 +282,8 @@ export function FailingTracesSection({ detail }: { detail: EndpointDetail }) {
       <PanelTitle sub="worst first" right={
         (ex?.slowTraceId || ex?.errorTraceId) ? (
           <span style={{ fontSize: 11 }}>
+            {/* 2026-12-18 (EP-3) — örnek trace'ler spanmetrics_1m'den: method boyutu yok. */}
+            {detail.exemplarsAllMethods && <><AllMethodsBadge />{' '}</>}
             {ex?.slowTraceId && (
               <Link to={traceHref(ex.slowTraceId)}
                 style={{ color: 'var(--warn)', marginRight: 10 }}
@@ -363,8 +376,10 @@ const SPLIT_COLS: DataTableColumn<EndpointSplitValue>[] = [
 // SplitSection — pick a whitelisted attribute, get its top-10 values
 // with RED each. Fetches ONLY once a dimension is picked (enabled gate
 // in useEndpointSplit) so loading the page costs nothing here.
-export function SplitSection({ refObj, from, to, env, cluster }: {
+export function SplitSection({ refObj, from, to, env, cluster, method }: {
   refObj: EndpointRef; from: number; to: number; env?: string; cluster?: string;
+  /** 2026-12-18 (EP-3) — sayfanın method kapsamı (endpointScopeMethod); yoksa tüm methodlar. */
+  method?: string;
 }) {
   const lang = useLang();
   const loc = useLocation();
@@ -381,6 +396,7 @@ export function SplitSection({ refObj, from, to, env, cluster }: {
     ...(refObj.sig ? { sig: '1' as const } : {}),
     ...(env ? { env } : {}),
     ...(cluster ? { cluster } : {}),
+    ...(method ? { method } : {}),
   } : null);
   const rows = splitQ.data?.values ?? [];
   // v0.10.1003 — function_code kırılımında değer, Oracle operasyon adıyla
@@ -484,8 +500,10 @@ export function SplitSection({ refObj, from, to, env, cluster }: {
 // CallersSection below answers that question from an unbiased sample.
 // Two caller lists on one page that disagree would be exactly the class
 // of on-screen contradiction v0.9.306 was cut to remove.
-export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster }: {
+export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method }: {
   refObj: EndpointRef; from: number; to: number; env?: string; cluster?: string;
+  /** 2026-12-18 (EP-3) — sayfanın method kapsamı (endpointScopeMethod); yoksa tüm methodlar. */
+  method?: string;
 }) {
   // v0.10.1228 — örneklem: en yavaş (kuyruk, varsayılan) | rastgele (tipik).
   // URL'de (?wtg=random), paylaşılan link aynı örneği açar.
@@ -503,6 +521,7 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster }: {
     ...(env ? { env } : {}),
     ...(cluster ? { cluster } : {}),
     ...(random ? { sample: 'random' as const } : {}),
+    ...(method ? { method } : {}),
   });
   const p99Label = random ? 'p99' : 'tail p99';
   const d = q.data;
@@ -636,8 +655,10 @@ const CALLER_COLS: DataTableColumn<EndpointCaller>[] = [
 //   • directEntries — no parent span at all: an entry point.
 //   • unresolved    — a parent id that resolved to nothing.
 //   • sampled       — the window held more spans than were read.
-export function CallersSection({ refObj, from, to, env, cluster }: {
+export function CallersSection({ refObj, from, to, env, cluster, method }: {
   refObj: EndpointRef; from: number; to: number; env?: string; cluster?: string;
+  /** 2026-12-18 (EP-3) — sayfanın method kapsamı (endpointScopeMethod); yoksa tüm methodlar. */
+  method?: string;
 }) {
   const lang = useLang();
   const q = useEndpointCallers({
@@ -645,6 +666,7 @@ export function CallersSection({ refObj, from, to, env, cluster }: {
     ...(refObj.sig ? { sig: '1' as const } : {}),
     ...(env ? { env } : {}),
     ...(cluster ? { cluster } : {}),
+    ...(method ? { method } : {}),
   });
   const rows = q.data?.callers ?? [];
   const dt = useDataTable<EndpointCaller>({

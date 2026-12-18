@@ -17,15 +17,16 @@ import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import type { EndpointDetail, EndpointRow } from '@/lib/types';
 import {
-  parseEndpointPageRef, endpointSearchHint, type EndpointRef,
+  parseEndpointPageRef, endpointScopeMethod, type EndpointRef,
 } from '@/pages/endpoints/endpointParam';
 import { tracesLink } from '@/pages/endpoints/links';
 import { MetricTile } from '@/pages/endpoints/MetricTile';
 import { bucketsToSeries } from '@/pages/endpoints/series';
 import {
   HistogramSection, StatusSection, ExceptionsSection, FailingTracesSection,
-  SplitSection, WhereTheTimeGoesSection, CallersSection,
+  SplitSection, WhereTheTimeGoesSection, CallersSection, AllMethodsBadge,
 } from '@/pages/endpoints/detailSections';
+import { ServiceOpenProblemsLink } from '@/components/ServiceAttentionStrip'; // 2026-12-18 (EP-11)
 import { PageShell } from '@/components/coremetry/PageShell';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/components/AuthProvider';
@@ -89,6 +90,12 @@ export default function EndpointDetailPage() {
   const cluster = params.get('cluster') ?? '';
   const compare = params.get('compare') === '1';
   const entry = params.get('entry') === 'rpc' ? 'rpc' : undefined;
+  // 2026-12-18 (Endpoints tur 2, EP-3) — metrik satırı (method, route) ise
+  // HER bölüm ve Traces bağlantısı o method'a daralır; eskiden yalnız RED
+  // şeridi daralıyor, durum / hatalı trace'ler tüm methodları gösteriyordu.
+  // Tanınmayan method (ör. `_OTHER`) daraltmaz: başlıkta "tüm methodlar".
+  const scopeMethod = refObj ? endpointScopeMethod(refObj, entry) : '';
+  const methodUnscoped = !!refObj?.method && !scopeMethod && refObj.family !== 'grpc';
   // v0.10.454 (operatör 2026-09-06) — detayda BELİRLİ endpoint metrikten
   // okunabilir: üst RED şeridi /api/endpoints/metric'ten (OTel HTTP server
   // histogramı, örneklemeden bağımsız); grafikler ve alt bölümler span
@@ -145,18 +152,20 @@ export default function EndpointDetailPage() {
   // The row carries the RED numbers AND the three sparkline arrays, so
   // one list read feeds both the score strip and the charts.
   //
-  // The list is narrowed as hard as the identity allows: the service is
-  // exact, and `search` is a substring of the raw path dimension —
-  // which in signature mode has to be the literal prefix before the
-  // first ':' segment, since a collapsed path (/orders/:id) is not a
-  // substring of any raw one. endpointSearchHint owns that reasoning.
+  // 2026-12-18 (Endpoints tur 2, EP-12) — satır TAM yolla bulunur
+  // (?path=, sunucuda (service, path) anahtar süzgeci; şekil kipinde şeklin
+  // kendisi). Eskiden alt dize araması + çağrıya göre ilk 200 satırdı: "/"
+  // gibi kısa bir rota büyük serviste 200'ün dışında kalıp "pencerede satır
+  // yok" diyordu. Limit 5: anahtar tek, pay yalnız savunma. EP-3: method
+  // kapsamı satıra da uygulanır (span şeridi de o method'un sayıları).
   const rowsQ = useEndpoints(refObj && detailSrc === 'span' ? {
     from, to,
     service: refObj.service,
-    search: endpointSearchHint(refObj.path, refObj.sig) || undefined,
+    path: refObj.path,
     cluster: cluster || undefined,
     env: env || undefined,
-    limit: 200,
+    ...(scopeMethod && !entry ? { method: scopeMethod } : {}),
+    limit: 5,
     compare: compare ? 'prior' as const : undefined,
     groupBy: refObj.sig ? 'signature' as const : undefined,
     sort: 'calls',
@@ -188,7 +197,10 @@ export default function EndpointDetailPage() {
     ...(refObj.sig ? { sig: '1' as const } : {}),
     ...(env ? { env } : {}),
     ...(cluster ? { cluster } : {}),
+    ...(scopeMethod ? { method: scopeMethod } : {}),
   } : null);
+  // EP-12 — sunucunun hata metni (liste sayfası v0.10.362'den beri gösteriyor).
+  const detailErr = detailQ.error instanceof Error ? detailQ.error.message : '';
   const detail: EndpointDetail | null | undefined =
     detailQ.isPending ? undefined : detailQ.isError ? null : detailQ.data;
 
@@ -300,6 +312,13 @@ export default function EndpointDetailPage() {
               {env && `env=${env}`}{env && cluster && ' · '}{cluster && `cluster=${cluster}`}
             </span>
           )}
+          {/* EP-3 — method kapsamı başlıkta söylenir: daraldıysa hangi method'a, daralamadıysa "tüm methodlar". */}
+          {scopeMethod && (
+            <span className="badge b-info" title={tf('ep.methodScopeTitle', lang, { m: scopeMethod })}>
+              {tf('ep.methodScope', lang, { m: scopeMethod })}
+            </span>
+          )}
+          {methodUnscoped && <AllMethodsBadge />}
           {/* v0.9.1210 (operatör bildirimi) — pivotlar düz link değil
               bağlantı-düğme: "çok belli olmuyordu". v0.9.1372 (operatör
               isteği: "Traces Explore ve Service butonları mavi olabilir")
@@ -335,7 +354,7 @@ export default function EndpointDetailPage() {
             {/* v0.10.1117 — şekil (sig) ve RPC (entry) kimliği pivota taşınır:
                 `http.route_shape` / `name` / `name_shape` (endpoints/links.ts). */}
             <Link className="accent" style={{ fontSize: 12, padding: '3px 10px' }}
-              to={tracesLink({ ...refObj, entry }, range, env, cluster)}>Traces →</Link>
+              to={tracesLink({ ...refObj, entry }, range, env, cluster, scopeMethod || undefined)}>Traces →</Link>
           </span>
         </div>
 
@@ -400,12 +419,19 @@ export default function EndpointDetailPage() {
             onZoom={handleZoom} onZoomReset={handleZoomReset} />
         </div>}
 
+        {/* EP-11 — servisin açık Problem'leri (SERVİS düzeyi; rotaya atanmış değil). */}
+        {detail?.serviceProblems && detail.serviceProblems.openProblems > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, marginBottom: 10 }}
+            title={tf('ep.svcProbTitle', lang, { svc: refObj.service })}>
+            <span>{tf('ep.svcProbLine', lang, { svc: refObj.service })}</span>
+            <ServiceOpenProblemsLink service={refObj.service}
+              worst={detail.serviceProblems.worstPriority} count={detail.serviceProblems.openProblems} />
+          </div>
+        )}
         {detail === undefined && <Spinner />}
         {detail === null && (
-          <Empty icon="⚠" title="Detail query failed">
-            The backend /api/endpoints/detail request errored. The score
-            strip and charts above read from a different endpoint and are
-            still live.
+          <Empty icon="⚠" title={t('ep.detailFailed', lang)}>
+            {detailErr || t('ep.detailFailedBody', lang)}
           </Empty>
         )}
         {detail && (
@@ -425,12 +451,12 @@ export default function EndpointDetailPage() {
                   rung'lu pencere alır: global tik dakikada bir kaydırır,
                   bunlar en çok 5 dk'da bir yeniden taranır (v0.8.270). */}
               <WhereTheTimeGoesSection refObj={refObj} from={heavy.from} to={heavy.to}
-                env={env} cluster={cluster} />
+                env={env} cluster={cluster} method={scopeMethod || undefined} />
               <SplitSection refObj={refObj} from={from} to={to}
-                env={env} cluster={cluster} />
+                env={env} cluster={cluster} method={scopeMethod || undefined} />
             </div>
             <CallersSection refObj={refObj} from={heavy.from} to={heavy.to}
-              env={env} cluster={cluster} />
+              env={env} cluster={cluster} method={scopeMethod || undefined} />
             <FailingTracesSection detail={detail} />
             <ExceptionsSection detail={detail} />
           </>
@@ -439,7 +465,7 @@ export default function EndpointDetailPage() {
             detail okumasından BAĞIMSIZ (o düşse de çizilir). Rung'lu pencere
             (downstream/callers gibi iki ham geçiş); RPC girişinde span adı. */}
         <OperationCardSection refObj={refObj} entry={entry} from={heavy.from} to={heavy.to}
-          env={env} cluster={cluster} />
+          env={env} cluster={cluster} method={scopeMethod || undefined} />
 
         <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text3)', lineHeight: 1.6 }}>
           Endpoint identity is <code>http.route</code> (templated) with the
@@ -494,24 +520,24 @@ function REDStrip({ row, pending, compare, onToggleCompare }: {
       }}>
         <StatTile label="Calls">
           {fmtNum(row.calls)}
-          {compare && <TrendDelta cur={row.calls} prior={row.priorCalls} kind="neutral" />}
+          {compare && <TrendDelta cur={row.calls} prior={row.priorCalls} kind="neutral" zeroPrior="new" />}
         </StatTile>
         <StatTile label="Errors" tone={tone}>
           {fmtNum(row.errors)}
           {/* v0.10.2210 (operatör) — "listede yeni" rozeti yok: önceki 0 / yoksa delta çizilmez. */}
-          {compare && <TrendDelta cur={row.errors} prior={row.priorErrors || undefined} kind="lowerBetter" />}
+          {compare && <TrendDelta cur={row.errors} prior={row.priorErrors || undefined} kind="lowerBetter" zeroPrior="new" />}
         </StatTile>
         <StatTile label="Err rate" tone={tone}>{row.errorRate.toFixed(2)}%</StatTile>
         {row.reqPerMin != null && <StatTile label="Req/min">{row.reqPerMin.toFixed(1)}</StatTile>}
         <StatTile label="Avg">
           {duration(row.avgMs, lang)}
-          {compare && <TrendDelta cur={row.avgMs} prior={row.priorAvgMs} kind="lowerBetter" />}
+          {compare && <TrendDelta cur={row.avgMs} prior={row.priorAvgMs} kind="lowerBetter" zeroPrior="new" />}
         </StatTile>
         {row.p50Ms != null && <StatTile label="P50">{duration(row.p50Ms, lang)}</StatTile>}
         {row.p95Ms != null && <StatTile label="P95">{duration(row.p95Ms, lang)}</StatTile>}
         <StatTile label="P99">
           {duration(row.p99Ms, lang)}
-          {compare && <TrendDelta cur={row.p99Ms} prior={row.priorP99Ms} kind="lowerBetter" />}
+          {compare && <TrendDelta cur={row.p99Ms} prior={row.priorP99Ms} kind="lowerBetter" zeroPrior="new" />}
         </StatTile>
       </div>
       <LinkButton onClick={onToggleCompare}

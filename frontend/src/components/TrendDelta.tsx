@@ -37,9 +37,12 @@ import { t, useLang } from '@/lib/i18n'; // v0.10.2312 — rozet metni arayüz d
 // lowerBetter'da KÖTÜLEŞME (--err), neutral'da yön tonu (--accent2).
 // v0.10.2312 — metinler katalogda: td.wasZero / td.wasZeroTitle; "listede yeni"
 // ep.listNew / ep.listNewTitle (lib/endpointHonesty LIST_NEW_* ile aynı TR değer).
+// 2026-12-18 (Endpoints tur 2) — üçüncü kip 'new': önceki okuması satır ANAHTARLARIYLA yapılan tablo (Endpoints)
+// "yeni" der (ep.listNew: önceki pencerede çağrı yok). Varsayılan 'new-in-list' iki top-N okumasını kıyaslayan
+// tablolarda (Databases, Messaging) "listede yeni" olarak kalır (td.listNew): orada "yeni" kanıtsız bir iddia olurdu.
 export function TrendDelta({ cur, prior, kind, zeroPrior = 'new-in-list' }: {
   cur: number; prior?: number; kind: 'lowerBetter' | 'neutral';
-  zeroPrior?: 'new-in-list' | 'was-zero';
+  zeroPrior?: 'new-in-list' | 'was-zero' | 'new';
 }) {
   const lang = useLang();
   if (prior === undefined || prior === null) return null;
@@ -62,9 +65,9 @@ export function TrendDelta({ cur, prior, kind, zeroPrior = 'new-in-list' }: {
       );
     }
     return (
-      <span className="badge b-info" title={t('ep.listNewTitle', lang)}
+      <span className="badge b-info" title={t(zeroPrior === 'new' ? 'ep.listNewTitle' : 'td.listNewTitle', lang)}
         style={{ marginLeft: 4, fontSize: 9, textTransform: 'none', letterSpacing: 0 }}>
-        {t('ep.listNew', lang)}
+        {t(zeroPrior === 'new' ? 'ep.listNew' : 'td.listNew', lang)}
       </span>
     );
   }

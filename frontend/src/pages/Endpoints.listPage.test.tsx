@@ -242,8 +242,9 @@ describe('/endpoints — Method / Status hunisi eşleşme yok (EP-6)', () => {
 // "48213 ms" değil "48.2 s"; küçük değerde ms kalır.
 describe('/endpoints — süre biçimi (EP-8)', () => {
   it('P50 / P95 hücreleri paylaşılan süre biçimiyle', async () => {
+    // 2026-12-18 (EP-7): P95 varsayılan gizli — kolon ?cols= ile açılır.
     m.rows = [{ ...ROW, p50Ms: 1.24, p95Ms: 48213 }];
-    const el = await mount();
+    const el = await mount('/endpoints?cols=service,path,method,calls,p50Ms,p95Ms');
     expect(el.textContent).toContain('48.2 s');
     expect(el.textContent).not.toContain('48213 ms');
     expect(el.textContent).toContain('1.24 ms');

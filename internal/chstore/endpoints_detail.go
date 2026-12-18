@@ -55,6 +55,21 @@ type EndpointDetailQuery struct {
 	// "" = en yavaş trace'ler (varsayılan, kuyruk), "random" = pencereden
 	// tarafsız örnek (cityHash64(trace_id) sırası) — tipik dağılım.
 	Sample string
+	// Method (2026-12-18, Endpoints tur 2, EP-3) — a metric-mode list row is
+	// (method, route) and the detail carries ?method=. "" = every method of
+	// the route (span-mode rows). Callers pass an upper-case known verb only
+	// (api endpointsMethodFilter). spanmetrics_1m has no http_method, so the
+	// exemplar read (EndpointExemplars) cannot honour it — the handler says
+	// so in the payload instead of narrowing silently.
+	Method string
+}
+
+// endpointMethodPred — EP-3: the method conjunct (http_method is a typed
+// LowCardinality column on spans); "" adds nothing.
+func endpointMethodPred(wc *whereClause, method string) {
+	if method != "" {
+		wc.add("http_method = ?", method)
+	}
 }
 
 // endpointRoutePred appends the route-scoping predicate for q.Path.
@@ -83,6 +98,7 @@ func (s *Store) endpointDetailWhere(q EndpointDetailQuery) whereClause {
 	wc.add("service_name = ?", q.Service)
 	wc.add("kind NOT IN ('client', 'producer')")
 	endpointRoutePred(&wc, q.Path, q.BySignature)
+	endpointMethodPred(&wc, q.Method) // EP-3
 	// v0.9.306 — the drawer answers about the SAME slice the row did.
 	// Same conjuncts the table's raw path uses (endpointsRawFilters):
 	// deploy_env is typed, the cluster derive is the shared expression.
@@ -115,6 +131,7 @@ func (s *Store) EndpointLatencyHistogram(ctx context.Context, q EndpointDetailQu
 	wc.add("service_name = ?", q.Service)
 	wc.add("kind NOT IN ('client', 'producer')")
 	endpointRoutePred(&wc, q.Path, q.BySignature)
+	endpointMethodPred(&wc, q.Method) // EP-3
 	return s.latencyHeatmapWhere(ctx, wc, q.From, q.To, 60, sampleN)
 }
 
@@ -239,6 +256,7 @@ func (s *Store) EndpointTopExceptions(ctx context.Context, q EndpointDetailQuery
 	wc.add("service_name = ?", q.Service)
 	wc.add(f.Match)
 	wc.add("("+routeWC.conds[0]+" OR name = ?)", append(append([]any{}, routeWC.args...), q.Path)...)
+	endpointMethodPred(&wc, q.Method) // EP-3
 	args := append([]any{}, wc.args...)
 	args = append(args, limit)
 	// max(time) keeps the column's DateTime64 type so

@@ -179,6 +179,7 @@ func opCardWhere(q OpCallTreeQuery, clusterExpr string) whereClause {
 		}
 	} else {
 		endpointRoutePred(&wc, q.Path, q.BySignature)
+		endpointMethodPred(&wc, q.Method) // EP-3 (2026-12-18)
 	}
 	if q.Env != "" {
 		wc.add("deploy_env = ?", q.Env)

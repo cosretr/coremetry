@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TrendDelta } from './TrendDelta';
 import { LIST_NEW_LABEL, LIST_NEW_TITLE } from '@/lib/endpointHonesty';
+import { t } from '@/lib/i18n';
 // v0.10.2312 — rozet metni arayüz dilinde; bu test bugünkü Türkçe metni pinler.
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
 
@@ -20,10 +21,18 @@ const escapeAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/'/g, '&#x27;
 describe('TrendDelta zeroPrior — varsayılan davranış DEĞİŞMEDİ', () => {
   it('prop yokken prior 0 → "listede yeni" rozeti ve liste ipucu', () => {
     const out = html(<TrendDelta cur={5} prior={0} kind="lowerBetter" />);
-    expect(out).toContain(LIST_NEW_LABEL);
-    expect(out).toContain(escapeAttr(LIST_NEW_TITLE));
+    expect(out).toContain('>listede yeni<');
+    expect(out).toContain(escapeAttr(t('td.listNewTitle', 'tr')));
     expect(out).toContain('badge b-info');
     expect(out).not.toContain('önce 0');
+  });
+
+  // 2026-12-18 — 'new': önceki okuması satır anahtarlarıyla yapılan tablo (Endpoints) "yeni" der.
+  it("'new' kipi: rozet \"yeni\", ipucu önceki pencerede çağrı yok", () => {
+    const out = html(<TrendDelta cur={5} prior={0} kind="lowerBetter" zeroPrior="new" />);
+    expect(out).toContain(`>${LIST_NEW_LABEL}<`);
+    expect(out).toContain(escapeAttr(LIST_NEW_TITLE));
+    expect(out).not.toContain('listede yeni');
   });
 
   it("açık 'new-in-list' varsayılanla bayt bayt aynı", () => {

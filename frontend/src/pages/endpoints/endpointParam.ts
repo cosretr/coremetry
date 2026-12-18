@@ -52,6 +52,24 @@ export interface EndpointPageScope {
    *  The detail page needs it to look the row back up in the same
    *  population the table listed. */
   entry?: 'rpc';
+  /** 2026-12-18 (Endpoints tur 2, EP-2) — listenin o satırı okuduğu kaynak.
+   *  'span' yazılır (detay varsayılanı metrik); yoksa detayın kendi varsayılanı. */
+  src?: 'span';
+}
+
+/** HTTP_VERBS — sunucunun detay ailesinde kabul ettiği fiiller (api endpointsMethodFilter). */
+const HTTP_VERBS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+
+/**
+ * endpointScopeMethod — SAF (2026-12-18, EP-3): detay sayfasının bölümlerini
+ * daraltacak HTTP fiili, ya da ''. Yalnız HTTP girişi ve HTTP ailesi: gRPC
+ * metrik satırının `method`u rpc_service'tir, fiil değil; tanınmayan değer
+ * (ör. `_OTHER`) de daraltmaz — çağıran "tüm methodlar" rozetini gösterir.
+ */
+export function endpointScopeMethod(ref: Pick<EndpointRef, 'method' | 'family'>, entry?: 'rpc'): string {
+  if (entry === 'rpc' || ref.family === 'grpc') return '';
+  const m = (ref.method ?? '').trim().toUpperCase();
+  return (HTTP_VERBS as readonly string[]).includes(m) ? m : '';
 }
 
 /**
@@ -78,6 +96,7 @@ export function endpointDetailHref(
   if (scope.cluster) p.set('cluster', scope.cluster);
   if (scope.compare) p.set('compare', '1');
   if (scope.entry) p.set('entry', scope.entry);
+  if (scope.src === 'span') p.set('src', 'span'); // EP-2
   return `${ENDPOINT_PAGE}?${p.toString()}`;
 }
 

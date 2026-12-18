@@ -7187,6 +7187,9 @@ export interface EndpointRow {
   service: string;
   path: string;
   method?: string;
+  /** 2026-12-18 (Endpoints tur 2, EP-9) — rotanın penceredeki method KÜMESİ
+   *  (en çok 8; `method` önde). Span satırı tüm methodları toplar. */
+  methods?: string[];
   /** v0.10.1429 — metrik kipi gRPC satırı: path = rpc_method, method = rpc_service;
    *  sınıf sütunları ok→2xx, istemci→4xx, sunucu→5xx. Detay linki ?family=grpc taşır. */
   family?: 'grpc';
@@ -7263,6 +7266,17 @@ export interface EndpointsListResponse {
    * kaldırmak için var olduğu sessiz yanlışın aynısı olurdu.
    */
   poolCapped?: boolean;
+  /** 2026-12-18 (EP-11) — listelenen servislerden açık Problem'i olanların
+   *  SERVİS düzeyi işareti (Services listesiyle aynı kaynak ve ton). */
+  serviceProblems?: Record<string, EndpointServiceProblems>;
+}
+
+/** 2026-12-18 (EP-11) — servisin açık Problem özeti (rota düzeyi değil). */
+export interface EndpointServiceProblems {
+  openProblems: number;
+  worstPriority?: 'P1' | 'P2' | 'P3';
+  /** 'red' | 'yellow' — Services `health` ile aynı kural. */
+  health: string;
 }
 
 // EndpointWhereTheTimeGoes — v0.9.311 (brief N4). Where one route's
@@ -7529,6 +7543,12 @@ export interface EndpointDetail {
   topExceptions: EndpointExceptionRow[] | null;
   failingTraces: EndpointFailingTrace[] | null;
   exemplars: { slowTraceId?: string; errorTraceId?: string } | null;
+  /** 2026-12-18 (EP-3) — bölümlerin okunduğu method kapsamı (yoksa tüm methodlar). */
+  method?: string;
+  /** EP-3 — örnek trace bağlantıları spanmetrics_1m'den: method boyutu yok, rota geneli. */
+  exemplarsAllMethods?: boolean;
+  /** EP-11 — servisin açık Problem'leri (servis düzeyi). */
+  serviceProblems?: EndpointServiceProblems;
 }
 
 // One exception type observed on the endpoint's spans; fingerprint is

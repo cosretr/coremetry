@@ -4,8 +4,9 @@
 // ekran görüntüsü, servis acm-order-quote-allocation-prod):
 //
 //  1. "Endpoints sayfasında P99 ve P99 delta default kapalı gelsin." —
-//     varsayılan görünür kolonlar P99 / P99 Δ içermez; Columns seçicisi
-//     ikisini de sunar.
+//     2026-12-18 (Endpoints tur 2, EP-7) BİLİNÇLİ olarak tersine döndü: ev
+//     standardı (Services, Databases) Avg / P50 / P99 görünür, P95 / P90 ve
+//     P99 Δ Columns'ta kapalı.
 //  2. Varsayılan sıra P99 Δ ↓ → Calls ↓ (gizli kolona göre sıralı açılan
 //     tablo okunmaz); başlık notu "Top N by calls", aday havuzu notu yok.
 //  3. Kalıcı tercih anahtarı v2 (`endpoints-v2`): eski `dt.endpoints.sort`
@@ -149,12 +150,13 @@ const lastFetch = () => m.calls[m.calls.length - 1];
 const dataRows = () => [...host!.querySelectorAll('tbody tr')].filter(tr => tr.querySelectorAll('td').length > 1);
 
 describe('/endpoints varsayılan kolonlar + sıra (v0.10.1348)', () => {
-  it('P99 ve P99 Δ varsayılan gizli; sıra Calls ↓; not "by calls", havuz notu yok', async () => {
+  it('EP-7: Avg / P50 / P99 görünür, P95 / P90 / P99 Δ gizli; sıra Calls ↓; not "by calls", havuz notu yok', async () => {
     await mount('/endpoints?range=1h');
     const labels = headLabels();
-    expect(labels).not.toContain('P99');
+    expect(labels).not.toContain('P95');
+    expect(labels).not.toContain('P90');
     expect(labels).not.toContain('P99 Δ');
-    for (const l of ['Service', 'Path', 'Method', 'Calls', 'Error rate', 'Status', 'P50', 'P95', 'Traces']) {
+    for (const l of ['Service', 'Path', 'Method', 'Calls', 'Error rate', 'Status', 'Avg', 'P50', 'P99', 'Traces']) {
       expect(labels).toContain(l);
     }
     expect(lastFetch()).toMatchObject({ sort: 'calls', dir: 'desc' });
@@ -164,19 +166,20 @@ describe('/endpoints varsayılan kolonlar + sıra (v0.10.1348)', () => {
     expect(callsTh.getAttribute('aria-sort')).toBe('descending');
   });
 
-  it('Columns seçicisi P99 ve P99 Δ\'yı (işaretsiz) sunar; açınca kolon gelir', async () => {
+  it('Columns seçicisi P95 ve P99 Δ\'yı (işaretsiz) sunar; açınca kolon gelir', async () => {
     await mount('/endpoints?range=1h');
     const btn = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('Columns'))!;
-    expect(btn.textContent).toContain('(7 hidden)');
+    expect(btn.textContent).toContain('(6 hidden)');
     await act(async () => { btn.click(); });
     const box = (label: string) => [...host!.querySelectorAll('label')]
       .find(l => l.textContent?.trim() === label)?.querySelector('input') as HTMLInputElement | undefined;
-    expect(box('P99')?.checked).toBe(false);
+    expect(box('P95')?.checked).toBe(false);
     expect(box('P99 Δ')?.checked).toBe(false);
-    await act(async () => { box('P99')!.click(); });
+    expect(box('P99')?.checked).toBe(true);
+    await act(async () => { box('P95')!.click(); });
     await settle();
-    expect(headLabels()).toContain('P99');
-    expect(new URLSearchParams(window.location.search).get('cols')).toContain('p99Ms');
+    expect(headLabels()).toContain('P95');
+    expect(new URLSearchParams(window.location.search).get('cols')).toContain('p95Ms');
   });
 
   it('"Worst by impact" davranışı değişmedi', async () => {
@@ -196,7 +199,7 @@ describe('/endpoints kalıcı tercih anahtarı v2 (v0.10.1348)', () => {
     expect(lastFetch()).toMatchObject({ sort: 'calls', dir: 'desc' });
     expect(m.prefKeys).toContain('endpoints-v2');
     expect(m.prefKeys).not.toContain('endpoints');
-    expect(headLabels()).not.toContain('P99');
+    expect(headLabels()).not.toContain('P95'); // EP-7 varsayılanı
   });
 
   it('yeni anahtarlar uygulanır (sıra + sunucu kolon kümesi)', async () => {
@@ -265,7 +268,8 @@ describe('/endpoints başlık ↔ gövde hizası + Method rozeti (v0.10.1348)', 
 
   it('RPC sekmesi aynı varsayılanlar ve hiza', async () => {
     await mount('/endpoints?range=1h&entry=rpc');
-    expect(headLabels()).not.toContain('P99');
+    expect(headLabels()).toContain('P99');
+    expect(headLabels()).not.toContain('P95');
     expect(headLabels()).not.toContain('P99 Δ');
     expect(lastFetch()).toMatchObject({ sort: 'calls', dir: 'desc', entry: 'rpc' });
     const ths = [...host!.querySelectorAll('thead tr th')];

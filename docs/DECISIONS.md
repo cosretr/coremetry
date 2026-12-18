@@ -17911,3 +17911,37 @@ exemplar'ları okur; bu satırlarda 2xx-5xx hep 0, "Exemplars unavailable" çık
   istemedi); Traces sayfasındaki karşılıkları duruyor.
 - Süzgeç / grup başlığı / kaynak şeridi "Endpoint / Operation" (TR "Endpoint / Operasyon") yazar; rozet 78 px
   (başlıklar hizalı kalsın).
+
+## 2026-12-18 — Endpoints tur 2: method kapsamı, kıyas, method kümesi, tam yol, kaynak, kolonlar, Problem işareti
+- EP-3 (method kapsamı): Metrik satırından açılan detayda (GET /orders) yalnız RED şeridi method'a daralıyordu;
+  durum, hatalı trace'ler, kırılım, zaman dağılımı, çağıranlar, operasyon kartı ve Traces bağlantısı tüm methodları
+  gösteriyordu. Artık hepsi `http_method` ile daralıyor, önbellek anahtarları method'u taşıyor (method yokken
+  anahtar aynı) ve Traces'e `http.method` çipi gidiyor; başlıkta "method GET" yazıyor. Sınır: örnek trace
+  bağlantıları spanmetrics_1m'den geliyor, bu tabloda method boyutu yok; rota geneli kalıyor ve "tüm methodlar"
+  rozeti taşıyor. Tanınmayan method (ör. _OTHER) ve gRPC satırı daraltmıyor.
+- EP-4 (kıyas): Önceki pencere okuması kendi top-N'ini koşuyordu; o listeye girmeyen satırın deltası çıkmıyordu.
+  Artık önceki okuma yalnız mevcut satırların (servis, yol) anahtarlarını soruyor; IN listesi sınırlı, LIMIT 3n+100
+  (en çok 10000), max_execution_time aynı. "Varsayılan kapalı" diyen Compare ipucu düzeltildi; "listede yeni"
+  etiketi "yeni" oldu.
+- EP-9 (method kümesi): Birden çok method sunan rota tek rozet gösteriyordu. Sidecar ve ham yol artık method
+  kümesini döndürüyor (en çok 8, birincil önce); hücrede "GET +1" var, tam liste ipucunda. Method süzgeci aynı
+  çalışıyor. Sınır: ham yolda birincil method kova başına anyHeavy ile seçiliyor (eski davranış), eşitlikte hangisi
+  olacağı belirsiz.
+- EP-12 (detay hata ve satır bulma): Detayda sabit "Detail query failed" yerine sunucunun hata metni görünüyor.
+  Satır alt dize araması + ilk 200 yerine tam yolla (`/api/endpoints?path=`, servisle birlikte) bulunuyor; büyük
+  serviste "/" gibi kısa rota da bulunuyor.
+- EP-2 (kaynak): Span listesinden satır tıkı detayı metrikte açıyordu, sayılar farklı çıkıyordu. Artık detay satırın
+  kaynağında açılıyor (`src=span`); başka yerden gelen bağlantıların varsayılanı metrik kaldı, Kaynak seçicisi hâlâ
+  değiştiriyor.
+- EP-7 (kolonlar): Ev standardına uyuldu (Services, Databases): Avg, P50, P99 görünür; P95 ve P90 Columns menüsünde,
+  kapalı; P99 Δ kapalı kaldı. v0.10.1348'in "P99 ve P99 delta varsayılan kapalı" kararı P99 için bilinçli olarak
+  tersine döndü (P99 Δ kısmı geçerli). Hiçbir kolon silinmedi. Kayıtlı seçimler korunuyor, anahtar değişmedi
+  (endpoints-v2).
+- EP-11 (Problem işareti): Endpoint'lerde gezinirken açık Problem görünmüyordu. Liste yanıtı, listelenen servislerin
+  açık Problem özetini taşıyor (Services listesiyle aynı kaynak ve ton, ek istek yok). Service hücresinde HealthDot
+  var, yalnız açık Problem varsa; ipucu servis düzeyi olduğunu söylüyor. Detayda tek satır servisin Problemlerine
+  bağlanıyor. Sınır: servis süzgeci seçiliyken Service kolonu zaten gizli; işaret yalnız filo görünümünde, detay
+  satırı her kipte.
+- Ortak TrendDelta: "yeni" yalnız Endpoints'te (yeni `zeroPrior="new"` kipi). Varsayılan kip Databases ve Messaging
+  listelerinde "listede yeni" olarak kaldı (td.listNew / td.listNewTitle): o tablolar hâlâ iki top-N okumasını
+  kıyaslıyor, "yeni" orada kanıtsız iddia olurdu.

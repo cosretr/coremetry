@@ -30,6 +30,7 @@ import {
 import { SearchField } from '@/components/ui/SearchField';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { EndpointRow } from '@/lib/types';
+import { HealthDot, healthFromServer } from '@/components/coremetry/HealthDot'; // 2026-12-18 (EP-11)
 import { traceHref } from '@/lib/traceHref';
 import { ListPage } from '@/components/coremetry/ListPage';
 import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
@@ -206,9 +207,16 @@ const ALL_COL_IDS = ENDPOINT_COLS.filter(c => !c.headerHidden).map(c => c.id);
 //   spread     türetilmiş (p99/p50); değerli ama varsayılan olmak zorunda değil
 //   errors     mutlak sayı artık Error rate hücresinde ("%0,4 · 12")
 //   reqPerMin  Calls hücresinde ("1,2M · 340/dk")
-//   p99Ms      v0.10.1348 (operatör: "P99 ve P99 delta default kapalı
-//   p99Delta   gelsin") — P50/P95 kuyruğu taşıyor; ikisi Columns'ta
-const DEFAULT_HIDDEN_COL_IDS = ['avgMs', 'p90Ms', 'spread', 'errors', 'reqPerMin', 'p99Ms', 'p99Delta'] as const;
+//   p99Delta   v0.10.1348 (operatör: "P99 delta default kapalı") — Columns'ta
+//
+// 2026-12-18 (Endpoints tur 2, EP-7; ev standardı, Services ve Databases ile
+// aynı): Avg, P50, P99 GÖRÜNÜR; P95 ve P90 Columns'ta, kapalı. v0.10.1348'in
+// "P99 default kapalı" kararı BİLİNÇLİ olarak tersine döndü: servis satırından
+// endpoint'lerine geçen operatör aynı kuyruk yüzdeliğini (P99) okur. Hiçbir
+// kolon silinmedi. Kayıtlı seçimler korunur: ?cols= tam kümeyi yazar, sunucu
+// tercihi gizli listeyi açıkça tutar; anahtar değişmedi (endpoints-v2).
+//   p95Ms      P99 ve P50 varken üçüncü yüzdelik; Columns'ta bir tık ötede
+const DEFAULT_HIDDEN_COL_IDS = ['p90Ms', 'p95Ms', 'spread', 'errors', 'reqPerMin', 'p99Delta'] as const;
 const DEFAULT_COL_IDS = ALL_COL_IDS.filter(
   id => !(DEFAULT_HIDDEN_COL_IDS as readonly string[]).includes(id));
 
@@ -450,6 +458,10 @@ export default function EndpointsPage() {
       cluster: cluster || undefined,
       compare,
       entry: entry === 'rpc' ? 'rpc' : undefined,
+      // 2026-12-18 (EP-2) — detay, satırın okunduğu kaynakta açılır: span
+      // listesinin satırı metrik detaya düşüp başka sayılar göstermesin.
+      // Metrik satırında yazılmaz (detay varsayılanı zaten metrik).
+      src: metricMode ? undefined : 'span',
     },
   ));
 
@@ -693,6 +705,8 @@ export default function EndpointsPage() {
     [metricMode, service, metricPending, metricErr, metricRows, rowsQ.isPending, rowsQ.isError, rowsQ.data]); // v0.10.1359
   const pool = metricMode ? (service ? metricN : 0) : rowsQ.data?.pool ?? 0;
   const poolCapped = metricMode ? (!!service && metricRows.length >= metricN) : rowsQ.data?.poolCapped === true;
+  // EP-11 — liste yanıtının servis düzeyi Problem haritası (ek istek yok).
+  const svcProblems = metricMode ? undefined : rowsQ.data?.serviceProblems;
   useEffect(() => { setTableRows(metricMode ? metricRows : rowsQ.data?.rows ?? []); }, [metricMode, metricRows, rowsQ.data]);
 
   // Cluster picker options — mirror Services page so symmetry is
@@ -916,7 +930,7 @@ export default function EndpointsPage() {
               Group by shape
             </ShButton>
             <ShButton variant="secondary" size="xs" aria-pressed={compare}
-              title="Compare current window against the immediately-preceding equal-length window. Adds a second backend scan; off by default."
+              title={t('ep.compareTitle', lang)}
               onClick={() => setCompare(!compare)}>
               Compare vs prior
             </ShButton>
@@ -1033,6 +1047,14 @@ export default function EndpointsPage() {
                       <EntityLink to={{ kind: 'service', name: r.service, opts: { range, env } }} className="mono">
                         {r.service}
                       </EntityLink>
+                      {/* 2026-12-18 (EP-11) — SERVİS düzeyi açık Problem işareti (Services ile aynı kaynak ve ton; rotaya atanmış değil). */}
+                      {(() => {
+                        const sp = svcProblems?.[r.service];
+                        return sp && sp.openProblems > 0 ? (
+                          <>{' '}<HealthDot level={healthFromServer(sp.health)}
+                            title={tf('ep.svcProbDot', lang, { svc: r.service, n: sp.openProblems, p: sp.worstPriority ?? '' })} /></>
+                        ) : null;
+                      })()}
                     </td>
                         );
                         case 'path': return (
@@ -1049,6 +1071,13 @@ export default function EndpointsPage() {
                       {r.method
                         ? (r.family === 'grpc' ? <span className="mono" title="rpc_service (gRPC)">{r.method}</span> : <MethodBadge method={r.method} />)
                         : <span className="cell-muted">—</span>}
+                      {/* 2026-12-18 (EP-9) — rota birden çok method taşıyorsa "+N", tam liste ipucunda; sayılar hepsinin toplamı. */}
+                      {r.family !== 'grpc' && (r.methods?.length ?? 0) > 1 && (
+                        <>{' '}<span className="cell-muted"
+                          title={tf('ep.methodsMore', lang, { list: (r.methods ?? []).join(', ') })}>
+                          +{(r.methods?.length ?? 1) - 1}
+                        </span></>
+                      )}
                     </td>
                         );
                         case 'calls': return (
@@ -1063,13 +1092,13 @@ export default function EndpointsPage() {
                           · {fmtRate(r.reqPerMin)}
                         </span>
                       )}
-                      {compare && <TrendDelta cur={r.calls} prior={r.priorCalls} kind="neutral" />}
+                      {compare && <TrendDelta cur={r.calls} prior={r.priorCalls} kind="neutral" zeroPrior="new" />}
                     </td>
                         );
                         case 'errors': return (
                           <td className="num">
                       {fmtNum(r.errors)}
-                      {compare && <TrendDelta cur={r.errors} prior={r.priorErrors} kind="lowerBetter" />}
+                      {compare && <TrendDelta cur={r.errors} prior={r.priorErrors} kind="lowerBetter" zeroPrior="new" />}
                     </td>
                         );
                         case 'errorRate': return (
@@ -1095,7 +1124,7 @@ export default function EndpointsPage() {
                         case 'avgMs': return (
                           <td className="num">
                       {duration(r.avgMs, lang)}
-                      {compare && <TrendDelta cur={r.avgMs} prior={r.priorAvgMs} kind="lowerBetter" />}
+                      {compare && <TrendDelta cur={r.avgMs} prior={r.priorAvgMs} kind="lowerBetter" zeroPrior="new" />}
                     </td>
                         );
                         case 'p50Ms': return (
@@ -1110,7 +1139,7 @@ export default function EndpointsPage() {
                         case 'p99Ms': return (
                           <td className="num">
                       {duration(r.p99Ms, lang)}
-                      {compare && <TrendDelta cur={r.p99Ms} prior={r.priorP99Ms} kind="lowerBetter" />}
+                      {compare && <TrendDelta cur={r.p99Ms} prior={r.priorP99Ms} kind="lowerBetter" zeroPrior="new" />}
                     </td>
                         );
                         case 'p99Delta': return (
@@ -1123,6 +1152,8 @@ export default function EndpointsPage() {
                         // demek değil; "önceki pencerenin LİSTESİNE
                         // girmemiş" demek. İkisi çok farklı: birincisi
                         // yeni bir deploy, ikincisi sadece sıralama.
+                        // 2026-12-18 (EP-4): prior okuma artık bu satırların
+                        // anahtarlarıyla; boş prior = önceki pencerede çağrı yok.
                         const d = endpointP99Delta(r.p99Ms, r.priorP99Ms);
                         if (d.kind === 'listNew') {
                           return <span style={{ color: 'var(--text3)' }}

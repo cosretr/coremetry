@@ -3674,7 +3674,9 @@ export const api = {
     // pre-v0.9.313 table.
     entry?: 'rpc';
     // v0.10.2209 — başlık hunisi (HTTP sekmesi): metot ve durum sınıfı (2xx..5xx), sunucuda süzülür.
-    method?: string; status?: string }, signal?: AbortSignal) =>
+    method?: string; status?: string;
+    // 2026-12-18 (EP-12) — TAM yol (service ile): detay sayfası satırını alt dize araması yerine bununla bulur.
+    path?: string }, signal?: AbortSignal) =>
     // v0.9.812 — zarf: satırların yanında sıralama havuzunun boyutu ve
     // havuzun dolup dolmadığı (EndpointsListResponse).
     // v0.10.1361 — yalnız span türevli tablo; metrik kipi (liste + detay)
@@ -3686,7 +3688,7 @@ export const api = {
   // v0.9.306 — env/cluster carry the SAME scope the table row was
   // computed under. Without them the drawer aggregated every env for
   // the route while the table showed one: two truths, one screen.
-  endpointDetail: (params: { service: string; path: string; from: number; to: number; sig?: '1'; env?: string; cluster?: string }, signal?: AbortSignal) =>
+  endpointDetail: (params: { service: string; path: string; from: number; to: number; sig?: '1'; env?: string; cluster?: string; method?: string }, signal?: AbortSignal) =>
     get<EndpointDetail>(`/api/endpoints/detail?${qs(params)}`, signal),
   // v0.10.1335 — birleşik arama (GET /api/search, v0.10.1333 backend'i):
   // tek istek, altı kaynak, kaynak başına ≤20 satır; sunucu 15 sn cache.
@@ -3695,23 +3697,23 @@ export const api = {
   // v0.9.311 (brief N4) — "Where the time goes". SAMPLED over the
   // route's slowest traces; two raw-spans passes behind a 60s server
   // cache, so this is fetch-on-open and never polled.
-  endpointDownstream: (params: { service: string; path: string; from: number; to: number; sig?: '1'; env?: string; cluster?: string; sample?: 'random' }, signal?: AbortSignal) =>
+  endpointDownstream: (params: { service: string; path: string; from: number; to: number; sig?: '1'; env?: string; cluster?: string; sample?: 'random'; method?: string }, signal?: AbortSignal) =>
     get<EndpointDownstream>(`/api/endpoints/downstream?${qs(params)}`, signal),
   // v0.10.1491 — operasyon kartı (R3 trace yarısı): son ≤200 trace'ten
   // derinlik ≤3 çağrı ağacı. İki ham geçiş + MV, sunucu önbelleği 60 sn;
   // açılışta çekilir, yoklanmaz.
-  operationCard: (params: { service: string; path: string; from: number; to: number; sig?: '1'; entry?: 'rpc'; env?: string; cluster?: string; sample?: 'random'; code?: '1' }, signal?: AbortSignal) =>
+  operationCard: (params: { service: string; path: string; from: number; to: number; sig?: '1'; entry?: 'rpc'; env?: string; cluster?: string; sample?: 'random'; code?: '1'; method?: string }, signal?: AbortSignal) =>
     get<OperationCardPayload>(`/api/endpoints/operation-card?${qs(params)}`, signal),
   // v0.9.839 — "Who calls this endpoint" (operator ask). Same columns
   // as the /databases caller table. SAMPLED: no MV pairs route with
   // caller, so the backend resolves parents over a bounded, unbiased
   // sample of the route's entry spans — the payload says how many.
-  endpointCallers: (params: { service: string; path: string; from: number; to: number; sig?: '1'; env?: string; cluster?: string; limit?: number }, signal?: AbortSignal) =>
+  endpointCallers: (params: { service: string; path: string; from: number; to: number; sig?: '1'; env?: string; cluster?: string; limit?: number; method?: string }, signal?: AbortSignal) =>
     get<EndpointCallersResponse>(`/api/endpoints/callers?${qs(params)}`, signal),
   // v0.8.360 — split-by: top-10 values of one whitelisted attribute
   // with RED each. `by` must match the backend whitelist
   // (chstore.EndpointSplitDims — mirrored in ENDPOINT_SPLIT_DIMS).
-  endpointSplit: (params: { service: string; path: string; by: string; from: number; to: number; sig?: '1'; env?: string; cluster?: string }, signal?: AbortSignal) =>
+  endpointSplit: (params: { service: string; path: string; by: string; from: number; to: number; sig?: '1'; env?: string; cluster?: string; method?: string }, signal?: AbortSignal) =>
     get<EndpointSplitResponse>(`/api/endpoints/split?${qs(params)}`, signal),
   // spanmetricsServices SİLİNDİ — v0.9.1209: sıfır sayfa tüketicisi
   // (eski /metrics doorway kalıntısı); sunucu ucu da kaldırıldı, shim yok.
