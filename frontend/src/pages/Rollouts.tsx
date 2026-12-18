@@ -118,7 +118,7 @@ const COLS_V2 = (lang: Lang): ColumnDef<WorkloadRollout>[] => COLS(lang).flatMap
   : c.id === 'revision' ? [c, { id: 'gen', label: t('ro.col.gen', lang), width: 130, minWidth: 96, numeric: true, priority: 3 }]
   : [c]);
 
-// v0.10.2486 dilim 2 — sayfa adı menüyle tek anahtar (nav.rollouts: Değişiklikler / Changes).
+// v0.10.2486 dilim 2 — sayfa adı menüyle tek anahtar (nav.rollouts: Deploy’lar / Deploys; 2026-12-18).
 
 export default function RolloutsPage() {
   const lang = useLang();

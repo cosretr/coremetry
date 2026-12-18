@@ -56,7 +56,7 @@ export const PAGES: PaletteResult[] = [
   // v0.10.201 — Inbox/Incidents/Problems/Anomalies'in navKey'siz KOPYA bloğu silindi
   // (⌘K aynı dört sayfayı iki kez listeliyordu, dedup yok); Deployment Report → Rollouts.
   // v0.10.984 (Rollouts v2 P2.3) — sayfa adı «Deployment/Rollouts»; "deployments" araması da bulur.
-  { kind: 'page', label: 'Changes', navKey: 'nav.rollouts', aliases: ['deploy', 'deployments', 'deployment report', 'rollout', 'rollouts', 'changes', 'değişiklikler'], hint: 'Live workload rollouts + deploy stats', to: '/rollouts' },
+  { kind: 'page', label: 'Deploys', navKey: 'nav.rollouts', aliases: ['deploy', 'deploys', 'deployments', 'deployment report', 'rollout', 'rollouts', 'changes', 'değişiklikler'], hint: 'Live workload rollouts + deploy stats', to: '/rollouts' },
   // Services
   { kind: 'page', label: 'Services',    navKey: 'nav.services', hint: 'Per-service RED + latency', to: '/services' },
   { kind: 'page', label: 'Endpoints',   navKey: 'nav.endpoints', hint: 'Per-route RED', to: '/endpoints' },

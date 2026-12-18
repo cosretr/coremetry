@@ -47,7 +47,7 @@ export const EN: Record<string, string> = {
   'anomalies.view.load':          'Load and structure',
   'anomalies.view.loadHint':      'Load (traffic drop, service went silent, log volume) and structure (outlier pod, new log template) changes. They open no Problem on their own and are not in the anomaly list, its badge, the Inbox, reports or the CoSRE feed. Recording and detection continue.',
   'anomalies.view.loadEmpty':     'No load or structure change in the last 24 hours.',
-  'nav.rollouts':    'Changes', // v0.10.2486 slice 2; was 'Deployment/Rollouts' (v0.10.984)
+  'nav.rollouts':    'Deploys', // 2026-12-18 operator; was 'Changes' (v0.10.2486), 'Deployment/Rollouts' (v0.10.984)
   'nav.services':    'Services',
   // v0.10.2491 — Topology v2 (odak kipi)
   'topo.perMin':       '/min',

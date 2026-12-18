@@ -17638,3 +17638,9 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Span kaynağı: her sütun sunucuda span verisiyle tüm sayfalar boyunca sıralanır, istemci yeniden sıralamaz (sabitlenmişler sayfa içinde önde); hücreler ve mini grafikler span değeri; metrik uçlarına istek gitmez. Last seen sıralaması iki kaynakta da aynı uçtan (metrik arka ucu istemez).
 - Kaynak URL'de (`?source=metric`, varsayılan yazılmaz); Reset kaynağı değiştirmez.
 - Bedel: span örneklenirse ya da inceltilirse span sayısı gerçek istek sayısının altında kalır; gerçek hacmi görmek için Metrik kaynağı duruyor.
+
+## 2026-12-18 — Menü ve sayfa adı: Değişiklikler / Changes → Deploy’lar / Deploys
+- Operatör isteği (2026-12-18): "Changes sayfasının ismini Deploys yapalım."
+- Gerekçe: `/rollouts` yalnız iş yükü yayınlarını listeler (imaj değişimi, config rollout'u, geri dönüş, ilk görülme); "Changes" bundan fazlasını vaat ediyordu.
+- Geri alınan: 2026-11-28 v0.10.2486 "Tek adlar" girişindeki `nav.rollouts` → Değişiklikler / Changes satırı. O girişin öbür adları yerinde.
+- Değişmeyen: rota `/rollouts`; servis / pod sayfasındaki "Değişiklikler / Changes" sekmesi (annotation kayıtları: deploy dışı işaretler de taşır); ⌘K'da "changes" ve "değişiklikler" aramaları sayfayı bulmaya devam eder.

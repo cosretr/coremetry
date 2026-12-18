@@ -87,7 +87,7 @@ export const TR: Record<string, string> = {
   'anomalies.view.load':          'Yük ve yapı',
   'anomalies.view.loadHint':      'Yük (trafik düşüşü, servis sustu, log hacmi) ve yapı (aykırı pod, yeni log kalıbı) değişimleri. Tek başına Problem açmazlar; anomali listesinde, rozetinde, Inbox\'ta, raporlarda ve CoSRE akışında görünmezler. Kayıt ve tespit sürer.',
   'anomalies.view.loadEmpty':     'Son 24 saatte yük ya da yapı değişimi yok.',
-  'nav.rollouts':    'Değişiklikler', // v0.10.2486 dilim 2; önce 'Deployment/Rollout’lar' (v0.10.984)
+  'nav.rollouts':    'Deploy’lar', // 2026-12-18 operatör; önce 'Değişiklikler' (v0.10.2486), 'Deployment/Rollout’lar' (v0.10.984)
   'nav.services':    'Servisler',
   // v0.10.2491 — Topology v2 (odak kipi)
   'topo.perMin':       '/dk',
