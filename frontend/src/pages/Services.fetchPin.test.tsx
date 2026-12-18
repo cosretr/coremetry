@@ -510,7 +510,7 @@ const spanCell = (el: HTMLElement, name: string) =>
 describe('/services kaynak pini — span (varsayılan)', () => {
   it('RED sütunları /api/services\'ten, sıra ve yön sunucuya; metrik isteği yok', async () => {
     const el = await mount();
-    for (const [label, sort] of [['Error rate', 'errorRate'], ['Avg', 'avg'], ['P99', 'p99'], ['Spans', 'spanCount']] as const) {
+    for (const [label, sort] of [['Error rate', 'errorRate'], ['Avg', 'avg'], ['P50', 'p50'], ['P99', 'p99'], ['Spans', 'spanCount']] as const) {
       let n = m.calls.length;
       await click(headerCell(el, label));
       const first = pageFns(since(n));
@@ -558,6 +558,19 @@ describe('/services kaynak pini — span (varsayılan)', () => {
     n = m.calls.length;
     await click(headerCell(el, 'P99 Δ'));
     expect(pageFns(since(n))).toEqual([spanPage({ sort: 'p99Delta', dir: dir1 === 'asc' ? 'desc' : 'asc', compare: 'prior' })]);
+  });
+
+  // 2026-12-18 — P50 sütunu Avg ile P99 arasında; değer span'den, alanı olmayan satır "—".
+  it('P50: Avg ile P99 arasında; span değeri, alan yoksa "—"', async () => {
+    m.rows = [{ ...svc('svc-a', 300), p50DurationMs: 7.25 }, svc('svc-b', 200), svc('svc-c', 100)];
+    const el = await mount();
+    const heads = [...el.querySelectorAll('table thead th')].map(headLabel);
+    const i = heads.indexOf('P50');
+    expect(heads.slice(i - 1, i + 2)).toEqual(['Avg', 'P50', 'P99']);
+    const cell = (name: string) => svcRows(el).find(tr => tr.querySelector('.cell-strong')?.textContent === name)!
+      .querySelectorAll('td')[i].textContent?.trim();
+    expect(cell('svc-a')).toBe('7.3ms');
+    expect(cell('svc-b')).toBe('—');
   });
 
   it('alt şerit: sıra ve değerler span (ClickHouse)', async () => {
@@ -608,6 +621,18 @@ describe('/services kaynak pini — metrik (bugünkü davranış)', () => {
     n = m.calls.length;
     await click(headerCell(el, 'P99 Δ'));
     expect(pageFns(since(n))).toEqual([spanPage({ sort: 'p99Delta', dir: d2 === 'asc' ? 'desc' : 'asc', compare: 'prior' })]);
+  });
+
+  // 2026-12-18 — P50 Apdex gibi: metrik kaynağında da sıra /api/services?sort=p50 (filo ucu değil), iki yönde.
+  it('P50 sıralaması /api/services\'ten, iki yönde; filo ucu çağrılmaz', async () => {
+    const el = await mount('/services?source=metric');
+    let n = m.calls.length;
+    await click(headerCell(el, 'P50'));
+    expect(since(n)).toEqual([spanPage({ sort: 'p50', dir: 'desc' }), ...metricRowFetches()]);
+    n = m.calls.length;
+    await click(headerCell(el, 'P50'));
+    expect(since(n)).toEqual([spanPage({ sort: 'p50', dir: 'asc' }), ...metricRowFetches()]);
+    expect(m.calls.filter(c => c.fn === 'servicesMetricRank').length).toBe(1); // yalnız açılış (spanCount)
   });
 
   it('anahtar: Metrics bugünkü istekleri atar ve URL\'e yazar; Spans varsayılana döner ve paramı siler', async () => {

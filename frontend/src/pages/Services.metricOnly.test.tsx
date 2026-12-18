@@ -14,7 +14,7 @@ import type { Service } from '@/lib/types';
 
 const zero = { spanCount: 0, errorCount: 0, errorRate: 0, avgDurationMs: 0, p99DurationMs: 0, apdex: 0, apdexThresholdMs: 0 };
 const rows: Service[] = [
-  { name: 'svc-traced', spanCount: 100, errorCount: 0, errorRate: 0, avgDurationMs: 10, p99DurationMs: 20, apdex: 0.99, apdexThresholdMs: 200 },
+  { name: 'svc-traced', spanCount: 100, errorCount: 0, errorRate: 0, avgDurationMs: 10, p50DurationMs: 8, p99DurationMs: 20, apdex: 0.99, apdexThresholdMs: 200 },
   { name: 'svc-metric', ...zero, metricOnly: true },
 ];
 // Kaynak geçişi testi span sayfasını askıda tutar (yavaş /api/services).
@@ -86,6 +86,11 @@ describe('/services — metrik-yalnız servis satırı (v0.10.2451)', () => {
     expect(row.textContent).not.toMatch(/metric only|metrik-yalnız/i);
     // Apdex span'e ait: "—", kırmızı 0.00 rozeti değil.
     expect(row.querySelector('.badge.b-err')).toBeNull();
+    // P50 span'e ait (metrik sorgusu yok): metrik-yalnız satırda "—", izli satırda span değeri.
+    const heads = [...host.querySelectorAll('table thead th')].map(th => (th.textContent ?? '').replace(/[↕▲▼⋯]/g, '').trim());
+    const p50 = heads.indexOf('P50');
+    expect(row.querySelectorAll('td')[p50].textContent?.trim()).toBe('—');
+    expect(traced.querySelectorAll('td')[p50].textContent?.trim()).toBe('8.0ms');
     // İstek hücresi metrik değerini gösterir.
     expect(row.textContent).toContain('42');
     // Satır servis sayfasına gider.

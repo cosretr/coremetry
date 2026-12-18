@@ -339,6 +339,8 @@ func servicesSortExpr(sort, dir string) string {
 		col = "(error_count / nullIf(span_count, 0))"
 	case "avg", "avg_ms":
 		col = "avg_ms"
+	case "p50", "p50_ms":
+		col = "p50_ms"
 	case "p99", "p99_ms":
 		col = "p99_ms"
 	case "apdex":
@@ -1023,6 +1025,7 @@ func servicesRawSQL(where, having, orderBy, limitClause string) string {
 		       count()                                  AS span_count,
 		       countIf(status_code = 'error')           AS error_count,
 		       avg(duration) / 1e6                      AS avg_ms,
+		       quantile(0.5)(duration) / 1e6            AS p50_ms,
 		       quantile(0.99)(duration) / 1e6           AS p99_ms,
 		       (countIf(duration <= ?* 1e6) + countIf(duration > ? * 1e6 AND duration <= ? * 1e6) / 2)
 		         / nullIf(count(), 0)                   AS apdex
@@ -1063,12 +1066,13 @@ func (s *Store) GetServicesQuery(ctx context.Context, q ServicesQuery) ([]Servic
 	var out []ServiceSummary
 	for rows.Next() {
 		var sv ServiceSummary
-		var avgMs, p99Ms, apdex *float64
-		if err := rows.Scan(&sv.Name, &sv.SpanCount, &sv.ErrorCount, &avgMs, &p99Ms, &apdex); err != nil {
+		var avgMs, p50Ms, p99Ms, apdex *float64
+		if err := rows.Scan(&sv.Name, &sv.SpanCount, &sv.ErrorCount, &avgMs, &p50Ms, &p99Ms, &apdex); err != nil {
 			return nil, err
 		}
 		// v0.5.301 — NaN/Inf scrub before JSON marshal.
 		sv.AvgMs = safeF(avgMs)
+		sv.P50Ms = safeF(p50Ms)
 		sv.P99Ms = safeF(p99Ms)
 		sv.Apdex = safeF(apdex)
 		if sv.SpanCount > 0 {

@@ -17651,3 +17651,10 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Şerit kök nedeni: `trace_error_histogram` ham span yolunda kova ifadesi UInt64 dönüyor, Go `int64`'e Scan ediyordu; ortam / cluster seçiliyken ya da Errors only + çip varken okuma her seferinde hata veriyordu, önyüz hatayı sıfır çubuk olarak çiziyordu. İfade Int64; başarısız okuma artık "—" + kısa not.
 - Operation: sunucu `operation` ve `name` çipine aynı sonucu veriyor (gerçek ClickHouse testi). Fark üç yerdendi: seçim Ara'yı bekliyordu; liste tüm saklama süresini gösteriyordu (pencerede koşmamış operasyon seçilince boş sonuç); `opChipFor` adı kırpıyordu. `GET /api/operation-names` isteğe bağlı `from` / `to` alır; pencereliyken Redis autocomplete atlanır, önbellek anahtarı 5 dk'ya yuvarlı pencereyi taşır. Penceresiz çağıranlar (paylaşılan OperationPicker, ⌘K, MCP) aynen.
 - Bilinen kalan: servis değişince seçili operasyon kalır (bilinçli); ortam süzgeçli şerit ham span tarar (performansı prod `query_log` ile ölçülecek); pencereli + servissiz operasyon listesi prod ölçeğinde ölçülmedi.
+
+## 2026-12-18 — Services listesi: P50 sütunu; Problem, Son deploy, Takım sütunları mockup'la onaylandı
+- Operatör (2026-12-18): "kolonlar arası çok boşluk var … p50 süresini geri mi getirsek", sıra "Avg p50 p99 şeklinde". Sonra mockup (`docs/frontend/mockups/services-kolonlar.html`) onaylandı.
+- P50: `service_summary_5m`'deki mevcut TDigest durumundan (ek sorgu yok); sunucu sıralaması `sort=p50`; iki kaynakta da span değeri (Apdex gibi). Önceki dönem P50'si ve metrik P50'si yok.
+- Onaylanan sıra: Servis · Problem · Span · Hata oranı · Avg · P50 · P99 · Apdex · Son deploy. Takım ve Son görülme Sütunlar menüsünde, varsayılan kapalı (Son görülme silinmedi; operatör "çıkarabiliriz" dedi, en az yıkıcı yol seçildi).
+- Problem: en yüksek öncelik + açık sayı, tıklayınca servisin Problemleri; sıralanabilir. Son deploy: imaj etiketi + yaş, seçili aralıkta deploy aldıysa nokta; sayfa başına tek ek istek; sıralanamaz.
+- Bedel: sütun eklendiği için Services tablosunda elle ayarlanmış sütun genişlikleri bir kez varsayılana döner.

@@ -23,9 +23,11 @@ import {
 //    ORDER BY.
 
 describe('SERVICE_COLS — server-sort column contract', () => {
-  it('keeps the exact pre-migration ?sort= keys (+ p99Delta v0.9.1111, lastSeen v0.9.1317)', () => {
+  // 2026-12-18 — p50 (operatör: Services'e P50) Avg ile P99 arasına girdi;
+  // backend servicesSortExpr / servicesAggSortExpr 'p50' anahtarını tanır.
+  it('keeps the exact pre-migration ?sort= keys (+ p99Delta v0.9.1111, lastSeen v0.9.1317, p50 2026-12-18)', () => {
     expect(SERVICE_COLS.map(c => c.id))
-      .toEqual(['name', 'spanCount', 'errorRate', 'avg', 'p99', 'p99Delta', 'apdex', 'lastSeen']);
+      .toEqual(['name', 'spanCount', 'errorRate', 'avg', 'p50', 'p99', 'p99Delta', 'apdex', 'lastSeen']);
   });
   it('keeps the pre-migration natural directions (NATURAL_DIR parity)', () => {
     // name alphabetical asc; apdex asc (worst services first); the
@@ -35,7 +37,7 @@ describe('SERVICE_COLS — server-sort column contract', () => {
     const dirs = Object.fromEntries(SERVICE_COLS.map(c => [c.id, c.naturalDir ?? 'desc']));
     expect(dirs).toEqual({
       name: 'asc', spanCount: 'desc', errorRate: 'desc',
-      avg: 'desc', p99: 'desc', p99Delta: 'desc', apdex: 'asc',
+      avg: 'desc', p50: 'desc', p99: 'desc', p99Delta: 'desc', apdex: 'asc',
       lastSeen: 'desc',
     });
   });
@@ -52,7 +54,7 @@ describe('SERVICE_COLS — server-sort column contract', () => {
   // v0.10.2631 (operator: every column must sort) — lastSeen joined the set:
   // its order is built server-side over the whole matching universe by
   // /api/services-metric-rank (services_last_seen_sort.go), not by CH.
-  const BACKEND_SORT_KEYS = ['name', 'spanCount', 'errorRate', 'avg', 'p99', 'p99Delta', 'apdex', 'lastSeen'];
+  const BACKEND_SORT_KEYS = ['name', 'spanCount', 'errorRate', 'avg', 'p50', 'p99', 'p99Delta', 'apdex', 'lastSeen'];
 
   it('marks exactly the backend-sortable columns click-sortable (sortValue present)', () => {
     expect(SERVICE_COLS.filter(c => !!c.sortValue).map(c => c.id)).toEqual(BACKEND_SORT_KEYS);
@@ -71,6 +73,7 @@ describe('decodeLegacyServicesSort — old ?sort=&dir= link bridge', () => {
   it('falls back to the column natural direction when dir is missing', () => {
     expect(decodeLegacyServicesSort('?sort=spanCount')).toEqual({ id: 'spanCount', dir: 'desc' });
     expect(decodeLegacyServicesSort('?sort=apdex')).toEqual({ id: 'apdex', dir: 'asc' });
+    expect(decodeLegacyServicesSort('?sort=p50')).toEqual({ id: 'p50', dir: 'desc' });
   });
   it('falls back to the column natural direction when dir is malformed', () => {
     expect(decodeLegacyServicesSort('?sort=errorRate&dir=down')).toEqual({ id: 'errorRate', dir: 'desc' });
@@ -93,6 +96,7 @@ describe('decodeLegacyServicesSort — old ?sort=&dir= link bridge', () => {
 describe('sanitizeServicesSort — dt.sort → backend ORDER BY pair', () => {
   it('passes a known column id through with its direction', () => {
     expect(sanitizeServicesSort({ id: 'p99', dir: 'asc' })).toEqual({ sort: 'p99', dir: 'asc' });
+    expect(sanitizeServicesSort({ id: 'p50', dir: 'desc' })).toEqual({ sort: 'p50', dir: 'desc' });
   });
   it('falls back to the default PAIR for a stale/unknown id (dir is just as untrusted)', () => {
     // v0.8.259 — operator request: landing sort is span volume, not

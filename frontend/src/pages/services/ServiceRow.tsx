@@ -110,6 +110,12 @@ export function ServiceRow({
                    title={`Avg latency (ms) for ${s.name}`}
                    onClick={() => sparkClick(s.name, 'avg')} />
       </td>
+      {/* P50 yalnız span'den (metrik sorgusu yok); metrik-yalnız ya da alanı olmayan satır "—". */}
+      <td {...cellProps(s, 'p50')}>
+        {!s.metricOnly && s.p50DurationMs != null
+          ? <span title={`P50 latency (ms) for ${s.name} (sampled spans)`}>{fmtFixed(s.p50DurationMs, 1)}ms</span>
+          : <span className="cell-faint">—</span>}
+      </td>
       <td {...cellProps(s, 'p99')}>
         <SparkCell value={`${fmtFixed(rm?.p99Ms ?? s.p99DurationMs, 1)}ms`}
                    title={`P99 latency (ms) for ${s.name}`}

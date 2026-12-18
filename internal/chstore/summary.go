@@ -497,6 +497,8 @@ func servicesAggSortExpr(sort, dir string) string {
 		col = "(errs / nullIf(spans, 0))"
 	case "avg", "avg_ms":
 		col = "avg_ms"
+	case "p50", "p50_ms":
+		col = "p50_ms"
 	case "p99", "p99_ms":
 		col = "p99_ms"
 	case "apdex":
@@ -642,6 +644,7 @@ func servicesAggSQL(source, scopeClause, nameClause, aggHaving, orderBy, limitCl
 		       countMerge(span_count_state)                                            AS spans,
 		       countIfMerge(error_count_state)                                         AS errs,
 		       sumMerge(duration_sum_state) / nullIf(spans, 0) / 1e6                   AS avg_ms,
+		       arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 1) / 1e6 AS p50_ms,
 		       arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 3) / 1e6 AS p99_ms,
 		       (countIfMerge(apdex_satisfied_state) + countIfMerge(apdex_tolerating_state) / 2)
 		         / nullIf(spans, 0)                                                     AS apdex
@@ -719,16 +722,18 @@ func (s *Store) servicesAggFrom(ctx context.Context, source, cluster, env string
 		var (
 			sv    ServiceSummary
 			avg   *float64
+			p50   *float64
 			p99   *float64
 			apdex *float64
 		)
-		if err := rows.Scan(&sv.Name, &sv.SpanCount, &sv.ErrorCount, &avg, &p99, &apdex); err != nil {
+		if err := rows.Scan(&sv.Name, &sv.SpanCount, &sv.ErrorCount, &avg, &p50, &p99, &apdex); err != nil {
 			return nil, err
 		}
 		// v0.5.301 — same NaN-from-quantilesMerge guard as the
 		// operations path; encoding/json rejects NaN+Inf so a
 		// rogue float silently 500s the /services response.
 		sv.AvgMs = safeF(avg)
+		sv.P50Ms = safeF(p50)
 		sv.P99Ms = safeF(p99)
 		sv.Apdex = safeF(apdex)
 		if sv.SpanCount > 0 {

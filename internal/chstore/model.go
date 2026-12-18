@@ -225,7 +225,11 @@ type ServiceSummary struct {
 	ErrorCount uint64  `json:"errorCount"`
 	ErrorRate  float64 `json:"errorRate"`
 	AvgMs      float64 `json:"avgDurationMs"`
-	P99Ms      float64 `json:"p99DurationMs"`
+	// P50Ms — 2026-12-18 (operatör: Services listesine P50). Aynı TDigest
+	// durumunun 1. elemanı (MV) / quantile(0.5) (ham yol); ek sorgu yok.
+	// omitempty: metrik-yalnız satırda alan hiç yazılmaz, FE "—" basar.
+	P50Ms float64 `json:"p50DurationMs,omitempty"`
+	P99Ms float64 `json:"p99DurationMs"`
 	// Apdex score in [0, 1]. 1 = all satisfying; 0 = all frustrated.
 	//   satisfied  : duration ≤ T
 	//   tolerating : T < duration ≤ 4T

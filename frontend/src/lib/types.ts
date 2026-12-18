@@ -4,6 +4,9 @@ export interface Service {
   errorCount: number;
   errorRate: number;
   avgDurationMs: number;
+  // 2026-12-18 (operatör: Services'e P50) — span medyanı; metrik-yalnız
+  // satırda ve eski önbellek yanıtında yok (hücre "—").
+  p50DurationMs?: number;
   p99DurationMs: number;
   apdex: number;            // 0..1 user-satisfaction score
   apdexThresholdMs: number; // T (default 200)

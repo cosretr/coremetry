@@ -32,6 +32,12 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   // Mini-grafik 80 + aralık 8 = adornPx 88.
   { id: 'errorRate', label: 'Error rate', width: 130, sortValue: s => s.errorRate, type: 'number', adornPx: 88, priority: 2 },
   { id: 'avg',       label: 'Avg',        width: 120, sortValue: s => s.avgDurationMs, type: 'duration', priority: 3 },
+  // 2026-12-18 (operatör: "kolonlar arası çok boşluk, p50'yi getirelim") —
+  // span medyanı. Apdex gibi kaynak anahtarından bağımsız: değer iki kaynakta
+  // da span, sıra /api/services?sort=p50 (METRIC_SORT_COLS / FLEET_SORT_COLS
+  // dışında). Yeni id düzen imzasını değiştirir: kayıtlı sürüklenmiş
+  // genişlikler bir kez düşer, sıra / gizli seçimi kalır (columnModel).
+  { id: 'p50',       label: 'P50',        width: 120, sortValue: s => s.p50DurationMs ?? -Infinity, type: 'duration', priority: 3 },
   { id: 'p99',       label: 'P99',        width: 120, sortValue: s => s.p99DurationMs, type: 'duration', priority: 2 },
   // v0.9.1111 (Faz 5 "en çok kötüleşenler") — önceki pencereye göre göreli
   // p99 değişimi. Sıralama SUNUCUDA (sort=p99Delta aday-havuzu deseni;
