@@ -33,6 +33,7 @@ describe('sourcePanelFor', () => {
     ['trace pod sapması ölçüsüz → kayıtlı', ev('trace_pod_outlier', 'trace', ''), 'snapshot'],
     ['metrik olayı seri kimliksiz → kayıtlı', ev('metric_jvm', 'metric', ''), 'snapshot'],
     ['log, Logs bağlantısı yok → kayıtlı', ev('error_rate', 'log'), 'snapshot'],
+    ['CPU throttle → pod başına throttle grafiği (2026-12-18)', ev('pod_cpu_throttle', 'metric', ''), 'cpu-throttle'],
     ['JVM → dedektörün serisi (VM)', ev('metric_jvm', 'metric', 'metric_jvm|heap_used'), 'metric'],
     ['k8s Thanos → pod başına', ev('metric_k8s', 'metric', 'metric_k8s|memory@prod-east'), 'metric'],
   ])('%s', (_n, e, want) => {

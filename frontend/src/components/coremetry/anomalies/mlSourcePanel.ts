@@ -23,6 +23,7 @@
 //   log dışı kalanlar → kayıtlı görüntü
 import type { MLEvent, MLSnapshot, MLSourceSeries, SpanMetricSeries } from '@/lib/types';
 import type { StripStat } from '@/components/traces/stripStat';
+import { CPU_THROTTLE_DETECTOR } from '@/features/anomalies/cpuThrottleChart';
 import { t, tf, type Lang } from '@/lib/i18n'; // v0.10.2291 — görünen metin isteğe bağlı lang (varsayılan 'tr')
 
 export type SourcePanel =
@@ -35,6 +36,8 @@ export type SourcePanel =
     labels?: { svc: string; route: string; status?: string } }
   /** v0.10.2077 — servis düzeyi ML olayı: servis Overview panelinin serisi (ServiceRedChart). */
   | { kind: 'service-red'; service: string; agg: ServiceRedAgg; label: string }
+  /** 2026-12-18 — CPU throttle olayı: pod başına throttle grafiği (CpuThrottlePanel; Problem detayıyla aynı gövde, olay kimliğiyle). */
+  | { kind: 'cpu-throttle' }
   | { kind: 'snapshot'; reason: string };
 
 const MIN = 60e9;
@@ -63,6 +66,8 @@ export function sourcePanelFor(e: Pick<MLEvent, 'detector' | 'signal' | 'code' |
     return { kind: 'metric', detector: e.detector, service: e.service, code: measure, cluster: '',
       highlight: e.pod || str(ev.pod) || undefined, family: str(ev.family) || undefined };
   }
+  // 2026-12-18 — CPU throttle: dedektörün pod başına serisi (/api/ml/source-series, olay kimliğiyle).
+  if (e.detector === CPU_THROTTLE_DETECTOR) return { kind: 'cpu-throttle' };
   if (e.signal === 'log') return logsPanelFromHref(logsHref) ?? snapshot('logNoLink');
   // v0.10.2077 — servis hata oranı: Overview'ın hata oranı serisi (v0.10.2062 deseni).
   // v0.10.2086 — yaygın yavaşlama: Overview'ın p99 serisi (yavaş işlemler cümlede adıyla).

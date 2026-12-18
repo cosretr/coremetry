@@ -26,6 +26,7 @@ import { entryLatencyDSL } from '@/lib/entrySpans';
 import { metricRedSeries, metricRedUnit } from '@/components/cosreChartSpec';
 import { kafkaPanelLink } from '@/lib/kafkaMetrics'; // v0.10.2489 — lag grafiği Metrics açılışı
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — grafiğe tık → Metrics
+import { CpuThrottlePanel } from '@/features/anomalies/CpuThrottlePanel';
 import type { MLEvent, MLSourceSeries, SpanMetricSeries } from '@/lib/types';
 import type { Threshold } from '@/lib/chart/thresholdLines';
 import { highlightColors, liveGapLine, sourceGapReason, type ServiceRedAgg, thanosSourceText, panelWindow, peakInRange, sourcePanelFor, topContributors, type Contributors, type SourcePanel } from './mlSourcePanel';
@@ -60,6 +61,8 @@ export interface SourceChartProps {
   redAgg?: { agg: ServiceRedAgg; label: string };
   /** v0.10.2512 — işaret satırına ek not (ör. grafiğin gösterdiği istatistik). */
   note?: string;
+  /** 2026-12-18 — öncü olayın kimliği: kimlikle okunan paneller (CPU throttle) için; yoksa panel çizilemez. */
+  eventId?: string;
 }
 
 /** v0.10.2480 — canlı grafiğin denenen sorgusu: ifade, adım, etiketlerin
@@ -88,7 +91,7 @@ function Frame({ title, source, marks, link, children }: {
   );
 }
 
-export function MLSourceChart({ lead, open, fallback, onContributors, logsLink, onPeak, direction, onQuery, normalMs, redAgg, note }: SourceChartProps) {
+export function MLSourceChart({ lead, open, fallback, onContributors, logsLink, onPeak, direction, onQuery, normalMs, redAgg, note, eventId }: SourceChartProps) {
   const lang = useLang();
   const panel = useMemo(() => sourcePanelFor(lead, 1, logsLink, lang), [lead, logsLink, lang]);
   // Pencere bir kez (sayfa açılışı) sabitlenir: her render'da now() oynarsa sorgu anahtarı değişirdi.
@@ -99,6 +102,18 @@ export function MLSourceChart({ lead, open, fallback, onContributors, logsLink, 
   if (panel.kind === 'traces') return <TracesStrip panel={panel} win={win} marks={marks} fallback={fallback} />;
   if (panel.kind === 'metric') return <MetricSeries panel={panel} win={win} lead={lead} marks={marks} fallback={fallback} onPeak={onPeak} direction={direction} onQuery={onQuery} normalLine={normalLine} />;
   if (panel.kind === 'logs') return <LogsChart panel={panel} win={win} lead={lead} marks={marks} fallback={fallback} />;
+  // 2026-12-18 — CPU throttle: Problem detayının pod başına grafiği (tek grafik; kayıtlı görüntü yedeği yok,
+  // veri gelmezse kartın içinde "veri yok"). Pencere olayın kendisi; yeniden okuma olayın lastSeen dakikasıyla.
+  if (panel.kind === 'cpu-throttle') {
+    if (!eventId) return <Gap reason={tl('mlx.reason.noPanel', lang)}>{fallback}</Gap>;
+    return (
+      <div data-testid="ml-source-chart" className="rounded-md border border-border bg-card px-3 py-2.5">
+        <CpuThrottlePanel eventId={eventId} startNs={lead.startedAt} endNs={lead.lastSeen} open={open}
+          refreshKey={Math.floor(lead.lastSeen / 60e9)} variant="inline" storageKey="ml-cpu-throttle" />
+        <div data-testid="ml-source-marks" className="mt-1.5 text-xs text-muted-foreground">{marks}</div>
+      </div>
+    );
+  }
   if (panel.kind === 'service-red') {
     const r = redAgg ?? { agg: panel.agg, label: panel.label };
     return <ServiceRedChart service={panel.service} agg={r.agg} label={r.label} startedAt={lead.startedAt} lastSeen={lead.lastSeen} open={open} fallback={fallback}

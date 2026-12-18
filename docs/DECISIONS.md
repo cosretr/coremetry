@@ -17783,3 +17783,16 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
   Pencere başına çizgi çizilmez (panel eşiğin üstünü gölgeler, tüm çizim gri olurdu).
 - Sınır: dedektör ve kayıt değişmedi; saatlik artış ve limite kalan süre hâlâ yalnız kanıt satırında.
   Prod kaydıyla görülmedi.
+
+## 2026-12-18 — Sinyal sayfasında CPU throttle grafiği
+
+- Ne: pod_cpu_throttle olayının Sinyal sayfası (`/anomalies/ml/<id>`) Problem detayındaki pod başına throttle
+  grafiğini çizer. "Hazır servis paneli yok" satırı ve boş kayıtlı görüntü bu dedektörde gösterilmez.
+- Neden: aynı olay Problem detayında grafikle, Sinyal sayfasında "panel yok" ile görünüyordu.
+- Nasıl: grafik gövdesi tek bileşende (`features/anomalies/CpuThrottlePanel.tsx`; iki yerleşim: Problem kartı ve
+  Sinyal sayfasında kaynak kartının içi). `sourcePanelFor` bu dedektör için 'cpu-throttle' paneli döner,
+  `MLSourceChart` olay kimliğiyle çizer. Pencere kuralı tek yerde (`throttleWindowArgs`): from = başlangıç (sunucu
+  30 dk önünü ekler), olay bittiyse to = bitiş, sürüyorsa to yok.
+- Sınırlar: yeni yoklama yok (yenileme olayın lastSeen dakikasıyla); arka uç değişmedi. Throttle dedektörü olay
+  kaydı yazmadığı için ikinci grafik çıkmaz. Grup listesinde olmayan (24 saatten eski) olayda pencere bilinmediğinden
+  grafik yok, eski boş durum kalır. Prod'da görülmedi.

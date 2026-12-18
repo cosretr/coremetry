@@ -83,5 +83,5 @@ export function MLEventCourse({ id, open, window: win, stat, normalMs, onRange }
   const ownSeries = !!lead && sourcePanelFor(lead, 1, undefined, lang).kind === 'metric';
   const note = [windowText, stat === 'p90' && !ownSeries ? tf('pd.chart.stat', lang, { stat: 'p99' }) : ''].filter(Boolean).join(' · ');
   const normal = normalMs && normalMs > 0 ? { value: normalMs, label: tf('pd.chart.normal', lang, { v: duration(normalMs, lang) }) } : undefined;
-  return lead ? <MLSourceChart lead={lead} open={open} fallback={fallback} direction={q.data.card?.value?.direction} redAgg={redAgg} normalMs={normal} note={note} /> : none;
+  return lead ? <MLSourceChart lead={lead} open={open} eventId={id} fallback={fallback} direction={q.data.card?.value?.direction} redAgg={redAgg} normalMs={normal} note={note} /> : none;
 }

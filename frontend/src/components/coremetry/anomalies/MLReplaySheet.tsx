@@ -157,8 +157,8 @@ function Section({ id, title, sub, children }: { id: string; title: string; sub?
  *  olayda da ilk grafik servis sayfasındaki panelin aynısı (canlı kaynak, olayın
  *  başlangıcından 30 dk önce açılan pencere). Panel yoksa / veri gelmezse / hata
  *  olursa kayıtlı görüntü (MLRecordChart) çizilir. */
-function RecordCourse({ rec, lead, snap, open, logsLink, direction }: {
-  rec: MLRecordView; lead: MLEvent | null; snap: MLSnapshot | null; open: boolean; logsLink?: string; direction?: string;
+function RecordCourse({ rec, lead, snap, open, logsLink, direction, eventId }: {
+  rec: MLRecordView; lead: MLEvent | null; snap: MLSnapshot | null; open: boolean; logsLink?: string; direction?: string; eventId?: string;
 }) {
   const l = useMemo(() => {
     const base = lead ?? (snap ? leadFromSnapshot(snap) : null);
@@ -179,13 +179,13 @@ function RecordCourse({ rec, lead, snap, open, logsLink, direction }: {
         {l && (
           <div className="mt-2" data-testid="ml-course-context">
             <p className="m-0 mb-1 text-xs text-muted-foreground">{tl('mlCourse.context', lang)}</p>
-            <MLSourceChart lead={l} open={open} fallback={null} logsLink={logsLink} direction={direction} />
+            <MLSourceChart lead={l} open={open} eventId={eventId} fallback={null} logsLink={logsLink} direction={direction} />
           </div>
         )}
       </>
     );
   }
-  return l ? <MLSourceChart lead={l} open={open} fallback={stored} logsLink={logsLink} direction={direction} /> : stored;
+  return l ? <MLSourceChart lead={l} open={open} eventId={eventId} fallback={stored} logsLink={logsLink} direction={direction} /> : stored;
 }
 
 export function MLReplayContent({ id, autoPlay = false, group = null }: { id: string; autoPlay?: boolean; group?: MLGroupRow | null }) {
@@ -218,7 +218,7 @@ export function MLReplayContent({ id, autoPlay = false, group = null }: { id: st
           decisionChip={dec.chip && <span data-testid="ml-group-problem"><Chip link={dec.chip} /></span>}
           chart={<RecordCourse rec={rec} lead={group?.lead ?? null} snap={snap}
             open={detailStatus(group, { open: card.header.open && !rec.endedAt, status: card.header.status }, Date.now() * 1e6, lang).running}
-            logsLink={card.whereToLook.find(l => parseLogsLink(l.href))?.href} direction={card.value?.direction} />}
+            logsLink={card.whereToLook.find(l => parseLogsLink(l.href))?.href} direction={card.value?.direction} eventId={id} />}
           actions={<>
           <div className="mb-2 flex flex-wrap gap-2" data-testid="ml-where">
             {card.header.kind !== 'metric' && recSample?.traceId && <Chip link={{ label: t('mlRecord.card.sampleTrace'), href: traceHref(recSample.traceId) }} />}
@@ -278,7 +278,7 @@ export function MLReplayContent({ id, autoPlay = false, group = null }: { id: st
       <Section id="ml-course" title={tl('mlRecord.card.course', lang)}>
         {/* v0.10.2033 — servis sayfasındaki panelin aynısı (mlSourcePanel); yoksa kayıtlı 5 dakikalık görüntü. */}
         {chartLead ? (
-          <MLSourceChart lead={chartLead} open={running} onContributors={setContrib} fallback={snapshotView} onQuery={setChartQuery}
+          <MLSourceChart lead={chartLead} open={running} eventId={id} onContributors={setContrib} fallback={snapshotView} onQuery={setChartQuery}
             onPeak={setPeak} direction={card.value?.direction}
             logsLink={card.whereToLook.find(l => parseLogsLink(l.href))?.href} />
         ) : snapshotView}

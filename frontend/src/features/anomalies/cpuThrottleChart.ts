@@ -17,10 +17,15 @@ export function throttleMember(events: ProblemEvent[] | undefined): ProblemEvent
   return xs.reduce<ProblemEvent | null>((a, e) => (!a || e.lastSeen > a.lastSeen ? e : a), null);
 }
 
-/** SAF: sunucu argümanları. Sürüyorsa `to` yok (sunucu "şimdi" alır). */
+/** SAF: sunucu argümanları — TEK kural (Problem detayı ve Sinyal sayfası). `from` pencerenin
+ *  başlangıcı (sunucu 30 dk önünü ekler, ThrottleChartWindow); sürüyorsa `to` yok (sunucu "şimdi" alır). */
+export function throttleWindowArgs(eventId: string, w: { startNs: number; endNs?: number; open: boolean }) {
+  return { detector: CPU_THROTTLE_DETECTOR, id: eventId, from: w.startNs, to: w.open || !w.endNs ? undefined : w.endNs };
+}
+
+/** SAF: Problem penceresi → sunucu argümanları (throttleWindowArgs). */
 export function throttleSeriesArgs(p: Pick<Problem, 'startedAt' | 'resolvedAt' | 'status'>, eventId: string) {
-  const open = p.status !== 'resolved' || !p.resolvedAt;
-  return { detector: CPU_THROTTLE_DETECTOR, id: eventId, from: p.startedAt, to: open ? undefined : p.resolvedAt };
+  return throttleWindowArgs(eventId, { startNs: p.startedAt, endNs: p.resolvedAt, open: p.status !== 'resolved' });
 }
 
 /** SAF: şimdiki değer = çizilen pod'ların son noktalarının en büyüğü (%); veri yoksa null. */
