@@ -30,12 +30,16 @@
 //     same-origin /v1/traces). For deployments where the UI
 //     and backend are different hosts.
 
-import { trace, context, type Tracer } from '@opentelemetry/api';
-import { resourceFromAttributes } from '@opentelemetry/resources';
+import { trace, context, propagation, type Tracer } from '@opentelemetry/api';
 import {
-  WebTracerProvider,
-  BatchSpanProcessor,
-} from '@opentelemetry/sdk-trace-web';
+  CompositePropagator,
+  W3CBaggagePropagator,
+  W3CTraceContextPropagator,
+} from '@opentelemetry/core';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+// SDK 3: `@opentelemetry/sdk-trace-web` kaldırıldı; sağlayıcı ve işlemci
+// `@opentelemetry/sdk-trace`'ten gelir (WebTracerProvider → TracerProvider).
+import { TracerProvider, BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { ZoneContextManager } from '@opentelemetry/context-zone';
 import { registerInstrumentations } from '@opentelemetry/instrumentation';
@@ -71,15 +75,17 @@ export function initOtel(): void {
   // Span processor uses BatchSpanProcessor — accumulates spans
   // and flushes every 5s or 512 spans, whichever comes first.
   // Keeps network noise minimal even on a click-heavy page.
-  const provider = new WebTracerProvider({
+  const provider = new TracerProvider({
     resource,
     spanProcessors: [
-      new BatchSpanProcessor(new OTLPTraceExporter({
-        url: endpoint,
-        // The OTLP/HTTP endpoint accepts cookies via the same-
-        // origin auth check; a cross-origin endpoint would
-        // need explicit headers + CORS allow.
-      }), {
+      // SDK 3: exporter seçeneklerin içinde gelir (eskiden ilk argümandı).
+      new BatchSpanProcessor({
+        exporter: new OTLPTraceExporter({
+          url: endpoint,
+          // The OTLP/HTTP endpoint accepts cookies via the same-
+          // origin auth check; a cross-origin endpoint would
+          // need explicit headers + CORS allow.
+        }),
         maxQueueSize: 1024,
         maxExportBatchSize: 512,
         scheduledDelayMillis: 5000,
@@ -92,11 +98,19 @@ export function initOtel(): void {
   // FetchInstrumentation's fetch span lands UNDER the
   // user-interaction click span instead of as a top-level
   // sibling. Without this every fetch is orphaned.
-  provider.register({
-    contextManager: new ZoneContextManager(),
-  });
+  //
+  // SDK 3: `provider.register()` yok; onun yaptığı üç genel kayıt elle
+  // yapılır (sağlayıcı, bağlam yöneticisi, W3C traceparent + baggage
+  // yayıcısı). Yayıcı kurulmazsa giden fetch'lere traceparent yazılmaz ve
+  // arka uç izi aynı trace'e bağlanmaz.
+  trace.setGlobalTracerProvider(provider);
+  context.setGlobalContextManager(new ZoneContextManager().enable());
+  propagation.setGlobalPropagator(new CompositePropagator({
+    propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
+  }));
 
   registerInstrumentations({
+    tracerProvider: provider,
     instrumentations: [
       new DocumentLoadInstrumentation(),
       new FetchInstrumentation({
