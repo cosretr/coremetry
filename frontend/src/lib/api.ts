@@ -575,6 +575,10 @@ export const api = {
   // Coremetry meta-observability snapshot — drives /admin/stats.
   systemStats: () =>
     get<import('./types').SystemStats>('/api/admin/system-stats'),
+  // System › Overview replika sağlığı — her role açık; admin dışına sayılar
+  // (host adı yok). 30 s sunucu cache'i.
+  replicaHealth: () =>
+    get<import('./replicaHealth').ReplicaHealth>('/api/system/replica-health'),
 
   // Cardinality / cost report — drives /admin/cardinality. 5-min
   // server cache so a refresh-spamming admin doesn't trigger the

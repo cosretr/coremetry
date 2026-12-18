@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { keys } from './keys';
 import type { GoDuration } from '@/lib/utils';
+import type { ReplicaHealth } from '@/lib/replicaHealth';
 import type {
   CardinalityReport, SystemStats, PurgeStatus,
   StatusPageConfig, StatusComponent, StatusSubscriber,
@@ -19,6 +20,18 @@ export function useSystemStats() {
     queryFn: api.systemStats,
     staleTime: 60_000,
     refetchInterval: 60_000,
+  });
+}
+
+/** System › Overview "ClickHouse replicas" — ucuz uç (system.clusters +
+ *  system.replicas), her role açık. staleTime = sunucu TTL'i (30 s); poll
+ *  30 s, React Query gizli sekmede durdurur. */
+export function useReplicaHealth() {
+  return useQuery<ReplicaHealth>({
+    queryKey: keys.admin.replicaHealth,
+    queryFn: api.replicaHealth,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
   });
 }
 

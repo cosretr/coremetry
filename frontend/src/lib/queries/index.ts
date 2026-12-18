@@ -23,7 +23,7 @@ export {
   useServiceOperationRoutes,
 } from './services';
 export {
-  useSystemStats, useCardinality,
+  useSystemStats, useReplicaHealth, useCardinality,
   useAuditLog,
   useClickhouseHealth, useCHCoordinators, useDDLQueueHealth, useClusterMembers,
   useRollupStatus,

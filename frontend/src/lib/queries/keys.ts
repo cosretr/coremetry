@@ -154,6 +154,7 @@ export const keys = {
 
   admin: {
     systemStats: ['admin', 'system-stats'] as const,
+    replicaHealth: ['admin', 'replica-health'] as const,
     cardinality: ['admin', 'cardinality'] as const,
     purgeStatus: ['admin', 'purge-telemetry-status'] as const,
   },

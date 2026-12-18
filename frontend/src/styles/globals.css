@@ -6438,3 +6438,14 @@ tr:hover .ps-attr-act, .ps-attr-act:focus-visible { opacity: 1; }
 .mtp-kafka-compact-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .mtp-kafka--compact .mtp-kafka-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 .mtp-kafka--compact .mtp-kafka-grid { grid-template-columns: 1fr; }
+/* System › Overview "ClickHouse replicas" (operatör isteği 2026-12-18) —
+   komşu ClickHouse bölümleriyle aynı beyaz yüzey; sağlıklı hâl tek satır. */
+.rh-card { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px; margin-bottom: 18px; }
+.rh-line { display: flex; align-items: baseline; gap: var(--sp-6); font-size: var(--fs-sm); }
+.rh-summary { color: var(--text2); }
+.rh-summary.cell-err, .rh-summary.cell-warn { font-weight: 600; }
+.rh-link { margin-left: auto; font-size: var(--fs-xs); color: var(--accent2); }
+.rh-table { width: 100%; margin-top: var(--sp-6); border-collapse: collapse; font-size: var(--fs-sm); }
+.rh-table th { text-align: left; font-weight: 500; color: var(--text3); padding: 4px var(--sp-4) 4px 0; border-bottom: 1px solid var(--divider); }
+.rh-table td { padding: 6px var(--sp-4) 6px 0; border-bottom: 1px solid var(--divider); }
+.rh-table tr:last-child td { border-bottom: 0; }

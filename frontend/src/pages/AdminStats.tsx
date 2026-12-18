@@ -14,6 +14,7 @@ import type {
 } from '@/lib/types';
 import { SectionHeader, KPI, fmtBytes, fmtRate } from './adminstats/shared';
 import { statusHeadline, Banner, ComponentRow, Legend } from './adminstats/StatusSection';
+import { ReplicaHealthPanel } from './adminstats/ReplicaHealthPanel';
 import { DropsPanel, CodeFetchPanel, NotifyRoutingPanel, RedisPanel, ApiCachePanel, DistributionQueuePanel } from './adminstats/panels';
 
 // Row types for the shared sortable + resizable DataTable adoption.
@@ -113,6 +114,8 @@ export default function AdminStatsPage() {
   const traceCtx = traceCtxQ.data?.report;
   const setRefreshTick = (_n: number | ((p: number) => number)) => {
     qc.invalidateQueries({ queryKey: keys.admin.systemStats });
+    // Replica section lives in the same block; refresh it too.
+    qc.invalidateQueries({ queryKey: keys.admin.replicaHealth });
   };
 
   // v0.10.967 — sunucu depolama ve 30 günlük geçmiş sorgularını YUMUŞAK
@@ -177,6 +180,9 @@ export default function AdminStatsPage() {
 
         {data === undefined && <Spinner />}
         {data === null && <Empty icon="⚠" title="Failed to load system stats" />}
+        {/* system-stats is admin-only; the replica section has its own
+            every-role endpoint, so a viewer still sees the replica state. */}
+        {data === null && <ReplicaHealthPanel />}
         {data && (
           <>
             {/* ── Empty-MV health warning (v0.8.211) ────────────────── */}
@@ -352,6 +358,11 @@ export default function AdminStatsPage() {
 
             {/* ── API multi-tier cache effectiveness ──────────────── */}
             <ApiCachePanel data={cacheStats} />
+
+            {/* ── Replica health (operatör isteği 2026-12-18) ─────────
+                First of the ClickHouse sections: a broken replica explains
+                both failing reads and the pressure numbers below. */}
+            <ReplicaHealthPanel />
 
             {/* ── Node pressure (v0.9.290, operator ask) ──────────────
                 Memory + CPU of the ClickHouse nodes themselves. Sits

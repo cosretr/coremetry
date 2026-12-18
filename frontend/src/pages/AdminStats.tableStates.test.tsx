@@ -32,6 +32,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       },
       status: m.never,
       redisStats: m.never,
+      replicaHealth: m.never,
       cacheStats: m.never,
       adminLogstoreTraceContext: m.never,
       evaluatorHealth: m.never,
@@ -156,6 +157,18 @@ describe('AdminStats — depolama ve geçmiş tablolarının boş durumu tablonu
     expect(el.textContent).toContain('Failed to load system stats');
     expect(tableUnder(el, 'ClickHouse storage')).toBeNull();
     expect(tableUnder(el, 'Daily history')).toBeNull();
+  });
+
+  it('Refresh butonu replika bölümünü de tazeler (aynı "What\'s inside" bloğu)', async () => {
+    m.stats = stats();
+    const el = await mount();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    const btn = Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes('Refresh'));
+    expect(btn).toBeTruthy();
+    act(() => { btn!.click(); });
+    const invalidated = spy.mock.calls.map(c => JSON.stringify(c[0]?.queryKey));
+    expect(invalidated).toContain(JSON.stringify(keys.admin.systemStats));
+    expect(invalidated).toContain(JSON.stringify(keys.admin.replicaHealth));
   });
 
   it('ilk yükleme: sayfa düzeyi bekleme (tablolar henüz yok, durum satırı da yok)', async () => {
