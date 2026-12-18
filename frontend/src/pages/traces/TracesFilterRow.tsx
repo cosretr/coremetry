@@ -53,7 +53,7 @@ import { SERVICE_RECENT_KEY } from '@/components/ServicePicker';
 import { traceIdJump } from './traceIdJump';
 import { exprPlainText } from './chipText';
 import {
-  FILTER_SUGGESTED_VALUES, TRACES_QUICK_FILTERS, appliedFilters, patchBasic, removeChipAt, replaceChip, restoreChip, upsertChip,
+  FILTER_SUGGESTED_VALUES, TRACES_QUICK_FILTERS, appliedFilters, patchBasic, pickService, removeChipAt, replaceChip, restoreChip, upsertChip,
   type PendingMarks, type TracesFilterState,
 } from './filterDraft';
 
@@ -172,6 +172,19 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
     undo.show({ message: tl('fb.undo.removed', lang), text: `${label}: ${text}`, undo: () => onDraft(d => patchBasic(d, back)) });
   };
 
+  // Servis A → B: A'dan seçilmiş operasyon aynı uygulamada düşer (pickService);
+  // sessiz kalmasın diye Geri al'lı bildirim (Geri al servis + op'u birlikte döndürür).
+  const pickServiceSlot = (v: string) => {
+    const prevService = b.service;
+    const { droppedOp } = pickService(draft, v);
+    onDraft(d => pickService(d, v).state);
+    setOpen(null);
+    if (droppedOp) {
+      undo.show({ message: tl('fb.undo.removed', lang), text: `${tl('tracesP.slot.op', lang)}: ${droppedOp}`,
+        undo: () => onDraft(d => patchBasic(d, { service: prevService, op: droppedOp })) });
+    }
+  };
+
   const msText = (v: string) => duration(Number(v), lang);
   const durationSummary = (min: string, max: string) =>
     min && max ? `${msText(min)} – ${msText(max)}` : min ? `≥ ${msText(min)}` : max ? `≤ ${msText(max)}` : '';
@@ -233,8 +246,8 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
           <FilterSlotPicker value={b.service} placeholder={tl('tracesP.slot.serviceSearch', lang)} recentKey={SERVICE_RECENT_KEY}
             search={q => api.serviceNames(q, 200).then(r => ({ items: r.names, total: r.total }))}
             typedLabel={q => tf('tracesP.slot.serviceTyped', lang, { q })} footer={tl('tracesP.slot.foot', lang)}
-            onPick={v => { onDraft(d => patchBasic(d, { service: v })); setOpen(null); }}
-            onTyped={q => { onDraft(d => patchBasic(d, { service: q })); setOpen(null); }} />
+            onPick={v => pickServiceSlot(v)}
+            onTyped={q => pickServiceSlot(q)} />
         </FilterSlot>
       )}
       filtersActive={[b.op || b.search, b.minMs || b.maxMs, b.hasError, b.rootOnly].filter(Boolean).length

@@ -120,6 +120,26 @@ export function patchBasic(s: TracesFilterState, patch: Partial<TracesBasic>): T
   return { ...s, basic: { ...s.basic, ...patch } };
 }
 
+/**
+ * Servis yuvasından seçim (operatörün kuyruğu 2026-12-18). Servis A'dan
+ * BAŞKA bir B'ye geçince A'nın listesinden SEÇİLEN operasyon (`op`) aynı
+ * durum değişikliğinde düşer: B'de o ad büyük olasılıkla yok, liste
+ * nedensiz boş dönüyordu. Servis temizlenince (tüm servisler) op KALIR:
+ * seçici servissiz filo geneli arar (operationNames(undefined, …)), seçilen
+ * ad orada da geçerli bir tam eşleşme süzgecidir. Tüm servisler → B
+ * (daraltma) da op'u korur. Yazılan metin (`search`) ve çipler (sorgu
+ * kutusundaki `name = …` dahil) hiç düşmez. Servis + op'u birlikte yazan
+ * yollar (grup satırı tıkı, URL, kayıtlı görünüm) bunu çağırmaz.
+ */
+export function pickService(s: TracesFilterState, service: string): { state: TracesFilterState; droppedOp: string } {
+  const prev = s.basic.service;
+  const drop = !!s.basic.op && !!prev && !!service && service !== prev;
+  return {
+    state: patchBasic(s, drop ? { service, op: '' } : { service }),
+    droppedOp: drop ? s.basic.op : '',
+  };
+}
+
 export interface RemovedChip { index: number; chip: DraftChip }
 
 /** × — çipi kaldırır; Geri al için konumuyla döner. */

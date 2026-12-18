@@ -17699,3 +17699,17 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - D8: ayrı Problem sütunu (ÖNEM tonu + sayı; DB yüzeylerinde öncelik değil önem kararı duruyor), Avg · P50 · P99 varsayılan, P95 Sütunlar menüsünde kapalı başlar. Satır içi işaret Instance hücresinden sütuna taşındı (2026-10-01 dilim 4'ün "sütun yok, satır içi işaret" sunum kararı operatör onayıyla değişti). /messaging sütunları değişmedi.
 - Bilinen sınırlar: kayıtlı sütun genişlikleri bir kez sıfırlanır (receiver tablosu artık `deps-db-receivers` anahtarını kullanır, onunki de); Problem sütunu Services'teki gibi gizlenebilir, dar ekranda "+N" arkasına düşebilir.
 - Doğrulanmayan: prod maliyeti (servis süzgeci, oto-yenileme yükü), dağıtık ClickHouse.
+
+## 2026-12-18 — Traces: servis değişince seçilen operasyon düşer
+
+- Ne: servis yuvasında A'dan başka bir B servisine geçilince A'nın listesinden SEÇİLEN operasyon (`?op=`) aynı taslak
+  değişikliğinde düşer (`filterDraft.ts` `pickService`): tek uygulama, tek URL yazımı, tek istek.
+- Neden: op sunucuya tam eşleşme olarak gider; B'de o ad çoğunlukla yoktur, liste nedensiz boş dönüyordu (servis yuvası
+  yalnız `service` yazıyordu).
+- Servis temizlenince (tüm servisler) ve "tüm servisler → B" daraltmasında op KALIR: seçici servissiz filo geneli arar,
+  ad orada da geçerli bir süzgeçtir.
+- Yazılan serbest metin ve çipler (sorgu kutusundaki `name = …` dahil) hiç düşmez. Servis + op'u birlikte yazan yollar
+  (grup satırı tıkı, URL, derin link, kayıtlı görünüm, Geri/İleri) `pickService`'i çağırmaz.
+- Düşen op sessiz kalmaz: mevcut "Geri al" bildirimi operasyonu gösterir; geri al servisi ve op'u birlikte döndürür.
+- Sütun başlığı süzgeci ve Aggregated servis satırı tıkı eski davranışta bırakıldı: ikisi de op süzgeci altındaki
+  satırlardan servis seçer, yani seçilen serviste o operasyon vardır.
