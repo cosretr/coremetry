@@ -17666,3 +17666,11 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Bilinçli bedeller: Recreate stratejisinde nesil artışı bir tick önce soğurulmuş gerçek undo olay yazmaz (eskiden geç ve yanlış saatle yazılıyordu); atlamalı undo (`--to-revision`) önceki deploy'u `rolled_back` yapmaz (olay yine Rollback türünde); hedef imajı START tick'inde okunamazsa önceki olay `succeeded` kalır. Toplu sekmesindeki rollback oranı `status = rolled_back` saydığı için düşer.
 - Aynı tick'te iki şablon değişikliği + açık olaya binen HPA artışı (düzeltildi, aynı gün): iş yükü, olayın hedefiyle aynı tick'te ilk görülen bir revizyona oturduysa açık olayın hedefi düzeltilir, rollback yazılmaz. Stuck olmuş olay yeniden hedeflenmez. Rollout ortasında eski revizyona ya da olaydan önce bilinen bir revizyona undo hâlâ rollback. Bilinen sınır: iki değişiklikli tick'te en yeni revizyon seçilmişken rollout ortasında düz undo (ara revizyona) "rollout" görünür; KSM örnekleri ikisini ayırt etmiyor. Ayırt etme seçenekleri (binen artışta spec_replicas değişimi, ReplicaSet oluşturma zamanı) uygulanmadı.
 - Yazılmış satırlara dokunulmadı (geriye dönük düzeltme yok). v1 span yolu ve Toplu hesabı değişmedi.
+
+## 2026-12-18 — Traces: sorgu sürerken görünür gösterge (çip)
+
+- Operatör: "filtre yazınca sayfa yüklenirken herhangi bir loading ikonu çıkmıyor; beklendiği anlaşılmıyor". Kök neden: yeniden sorguda tablo yalnız soluyordu (`.trl-busy.is-busy`), başka işaret yoktu.
+- Liste ve Toplu görünümde sorgu sürerken tablonun üstünde, kaydırılsa da görünür alanda bir çip: hareketli mini histogram + "Trace'ler aranıyor" + 2. saniyeden itibaren geçen süre. İlk yüklemede (iskelet) de çıkar.
+- 350 ms'den kısa yanıtlarda çip çıkmaz (yanıp sönme olmasın). Hareket azaltma açıksa çubuklar durur.
+- Yüzde yazılmaz: sunucu ilerleme bildirmiyor, uydurma yüzde gösterilmez. Gerçek yüzde (ClickHouse ilerleme bilgisini tarayıcıya akıtmak) önerildi; operatör istemedi (2026-12-18), yapılmayacak.
+- Soldurma artık sarmalayıcıya değil çocuklarına uygulanır; çip soldurulmaz. Sınıf adları (`trl-busy`, `is-busy`) ve `aria-busy` aynı.

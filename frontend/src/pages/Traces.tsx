@@ -77,6 +77,7 @@ import { DEFAULT_TRACE_COLUMNS, FIXED_COLS, decodeTraceCols, encodeTraceCols, is
 import { TracesColumnPicker } from './traces/TracesColumnPicker'; // v0.10.1516 — sütun sırası
 import { opChipFor, opCellText, opCellTitle } from './traces/opPick'; // v0.10.752
 import { TracesPartialNote } from './traces/TracesPartialNote'; // v0.10.2466 — kısmi sonuç + "Daha uzun bekle"
+import { TracesBusyChip } from './traces/TracesBusyChip'; // sorgu sürerken görünür gösterge
 import { ColumnFilter, type ColumnFilterScope } from './traces/ColumnFilter'; // v0.10.1511 — header column filters
 import { applyColFilter, colFilterKind, colFilterStatus, type ColFilterAction, type ColFilterState } from './traces/colFilter';
 import { aggRowsOf, aggErrorHeadline } from './traces/aggResult'; // v0.10.1505 — boş cevap ≠ hata
@@ -1833,7 +1834,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         {/* v0.10.1336 — data-tour="traces-table": rehberli tur adım 4 (ilk satır, yedek: tablo). */}
         {view === 'list' && (
           <div data-tour="traces-table" className={(refreshing ? 'trl-busy is-busy' : 'trl-busy') + (filterPending ? ' trl-stale' : '')}
-            aria-busy={refreshing}>
+            aria-busy={refreshing || data === undefined}>
+            {(refreshing || data === undefined) && <TracesBusyChip lang={lang} />}
             {/* Filtre çubuğu FAZ 3 (B) — sonuç UYGULANMIŞ süzgeçlere göre; bekleyen değişiklik bandı. */}
             {filterPending && <div className="trl-stale-band" role="status">{tl('tracesP.stale', lang)}</div>}
             {/* v0.10.339 — Operator-reported: terfi kolonu uyuşmazlığı. Bu
@@ -2011,7 +2013,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         {/* Aggregate view. v0.10.967 — tablo HER durumda; yükleniyor / hata /
             boş (anahtar önerisi düğmesiyle) tablonun içinde (aggState). */}
         {view === 'aggregate' && (
-          <div className={(aggRefreshing ? 'trl-busy is-busy' : 'trl-busy') + (filterPending ? ' trl-stale' : '')} aria-busy={aggRefreshing}>
+          <div className={(aggRefreshing ? 'trl-busy is-busy' : 'trl-busy') + (filterPending ? ' trl-stale' : '')} aria-busy={aggRefreshing || agg === undefined}>
+          {(aggRefreshing || agg === undefined) && <TracesBusyChip lang={lang} />}
           {filterPending && <div className="trl-stale-band" role="status">{tl('tracesP.stale', lang)}</div>}
           <AggregateTable agg={agg ?? []} groupBy={groupBy} dt={aggDt} state={aggState}
             onDrill={(a) => {

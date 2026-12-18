@@ -5723,6 +5723,8 @@ export const TR: Record<string, string> = {
   'tracesP.f.errorsOnly': 'Yalnız hata',
   'tracesP.f.rootOnly': 'Yalnız kök',
   'tracesP.stale': 'Sonuçlar önceki süzgeçlere göre · Ara ya da ⌘Enter',
+  'tracesP.searching': 'Trace\'ler aranıyor',
+  'tracesP.sec': 'sn',
   'rcl.title': 'Kök neden',
   'rcl.by': '{who} · {at}',
   'rcl.empty': 'Henüz girilmedi. Çözümden sonra ekip gerçekte neyin bozduğunu yazsın — CoSRE doğruluğu buna göre ölçülür.',

@@ -72,6 +72,7 @@ const SET_INTERVAL_FILES = [
   'pages/adminch/AutoWizard.tsx',        // v0.10.2410 — arka plan işi sürerken 10 s yeniden probe (hidden guard)
   'pages/settings/KnowledgeTab.tsx',
   'pages/settings/WikiKnowledgeSection.tsx',
+  'pages/traces/TracesBusyChip.tsx',     // sorgu sürerken 1 sn geçen-süre sayacı (istek yok, hidden guard)
 ].sort();
 
 describe('v0.10.1430 — yoklama bütçesi', () => {

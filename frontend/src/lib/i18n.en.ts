@@ -5793,6 +5793,8 @@ export const EN: Record<string, string> = {
   'tracesP.f.errorsOnly': 'Errors only',
   'tracesP.f.rootOnly': 'Root only',
   'tracesP.stale': 'Results reflect the previous filters · Search or ⌘Enter',
+  'tracesP.searching': 'Searching traces',
+  'tracesP.sec': 's',
   // CoSRE phase E — team notes (memory)
   'cmem.title': 'CoSRE notes',
   'cmem.summary': '{n} notes',
