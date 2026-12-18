@@ -17,7 +17,7 @@ import (
 //
 // NEDEN AYRI OKUMA, /api/databases/trends DEĞİL: o uç filo geneli (her
 // veritabanının sparkline'ı + sağlık rozeti) ve /databases tablosu onu
-// 5 dk ızgarasıyla tüketiyor (dbTrendBucketSeconds, Cur* son TAM kova).
+// kendi ızgarasıyla tüketiyor (dbListTrendStepSec, Cur* son TAM kova).
 // Uca grenlik parametresi eklemek tablonun rozet kuralını da değiştirirdi;
 // burada kimlik üçlüsü PK önekinde süzülür, okuma tek DB'nin kovalarıdır.
 //
@@ -83,6 +83,12 @@ func (s *Store) DBDetailTrendGrain(ctx context.Context, from, to time.Time) DBTr
 // "bu instance'taki tüm veritabanları", karolarla AYNI kapsam).
 //
 // LIMIT 30000: 5m'de 90 gün = 25 920 kova; 1m yolu ≤ 181 kova.
+//
+// 2026-12-18 (Databases detay grafikleri) — süre grafiği Avg · P50 · P99
+// çizer (tablolarla aynı sıra). Üçü de AYNI okumadan: iki tablo da
+// duration_sum_state + quantilesTDigestState(0.5, 0.95, 0.99) taşır
+// (store.go db_summary_5m / db_summary_1m); ek sorgu yok, ham spans yok,
+// sınırlar aynı. Avg = sumMerge / countMerge (alert_target.go deseni).
 func dbDetailTrendSQL(table, nameSQL string) string {
 	if table != dbTrendTableFine {
 		table = dbTrendTableCoarse
@@ -91,7 +97,9 @@ func dbDetailTrendSQL(table, nameSQL string) string {
 		SELECT toUnixTimestamp64Nano(toDateTime64(time_bucket, 9))                     AS bucket_ns,
 		       countMerge(span_count_state)                                            AS span_count,
 		       countIfMerge(error_count_state)                                         AS error_count,
-		       arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 3) / 1e6 AS p99_ms
+		       arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 3) / 1e6 AS p99_ms,
+		       sumMerge(duration_sum_state) / nullIf(countMerge(span_count_state), 0) / 1e6 AS avg_ms,
+		       arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 1) / 1e6 AS p50_ms
 		FROM ` + table + `
 		WHERE db_system = ? AND instance = ?` + nameSQL + `
 		  AND time_bucket >= ? AND time_bucket < ?
@@ -101,12 +109,24 @@ func dbDetailTrendSQL(table, nameSQL string) string {
 		SETTINGS max_execution_time = 10`
 }
 
+// DBDetailTrendPoint — detay grafiğinin kovası: filo trendinin noktası
+// (DBTrendPoint, /databases sparkline'larıyla aynı alanlar) + süre
+// grafiğinin Avg ve P50'si. Gömülü yapı JSON'da düz alanlar olarak çıkar;
+// filo yükü (/api/databases/trends) DEĞİŞMEZ.
+type DBDetailTrendPoint struct {
+	DBTrendPoint
+	AvgMs float64 `json:"avgMs"`
+	P50Ms float64 `json:"p50Ms"`
+}
+
 // DBDetailTrend — /database detay grafiklerinin yükü. Points artan zamanlı,
-// boş kova yok (DBTrendPoint sözleşmesi); Rps = kova çağrısı / BucketSec.
+// boş kova yok (DBTrendPoint sözleşmesi; çağrısız dakika yükte YOKTUR —
+// ızgarayı istemci kurar: frontend pages/databases/trendGrid.ts);
+// Rps = kova çağrısı / BucketSec.
 type DBDetailTrend struct {
-	BucketSec int            `json:"bucketSec"`
-	Source    string         `json:"source"` // db_summary_1m | db_summary_5m
-	Points    []DBTrendPoint `json:"points"`
+	BucketSec int                  `json:"bucketSec"`
+	Source    string               `json:"source"` // db_summary_1m | db_summary_5m
+	Points    []DBDetailTrendPoint `json:"points"`
 }
 
 // GetDBDetailTrend — g'nin tablosundan (system, instance, dbName) kimliğinin
@@ -117,7 +137,7 @@ func (s *Store) GetDBDetailTrend(
 	if g.Table != dbTrendTableFine {
 		g = DBTrendGrain{Table: dbTrendTableCoarse, BucketSec: 300}
 	}
-	out := &DBDetailTrend{BucketSec: g.BucketSec, Source: g.Table, Points: []DBTrendPoint{}}
+	out := &DBDetailTrend{BucketSec: g.BucketSec, Source: g.Table, Points: []DBDetailTrendPoint{}}
 	if system == "" {
 		return out, nil
 	}
@@ -138,12 +158,16 @@ func (s *Store) GetDBDetailTrend(
 		var (
 			bucketNs              int64
 			spanCount, errorCount uint64
-			p99Ms                 *float64
+			p99Ms, avgMs, p50Ms   *float64
 		)
-		if err := rows.Scan(&bucketNs, &spanCount, &errorCount, &p99Ms); err != nil {
+		if err := rows.Scan(&bucketNs, &spanCount, &errorCount, &p99Ms, &avgMs, &p50Ms); err != nil {
 			return nil, err
 		}
-		out.Points = append(out.Points, dbTrendPointOf(bucketNs, spanCount, errorCount, p99Ms, g.BucketSec))
+		out.Points = append(out.Points, DBDetailTrendPoint{
+			DBTrendPoint: dbTrendPointOf(bucketNs, spanCount, errorCount, p99Ms, g.BucketSec),
+			AvgMs:        safeF(avgMs),
+			P50Ms:        safeF(p50Ms),
+		})
 	}
 	return out, rows.Err()
 }

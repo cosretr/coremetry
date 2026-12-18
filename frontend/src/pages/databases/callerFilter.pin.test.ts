@@ -19,6 +19,6 @@ describe('caller filter tek üretici', () => {
     expect(src).toContain("normalizeDepSearch(sp.get('q'))");
     expect(src).toContain("sp.get('msys')");
     expect(src).toContain('depRowMatches(r, callerTerm, callerSystem)');
-    expect(src).toContain('Called from services (${callerCountLabel})');
+    expect(src).toContain("`${tKey('dbList.spanTitle', lang)} (${callerCountLabel})`"); // 2026-12-18 tur 2: başlık katalogdan
   });
 });

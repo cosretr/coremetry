@@ -28,6 +28,7 @@ import { AXIS_FONT_SIZE, widestLabelPx } from '@/lib/chart/axisSize';
 import type { PanelMenuAction } from '@/lib/chart/panelMenu';
 import { MetricPanel } from '@/components/MetricPanel';
 import { metricQuery } from '@/lib/metricQuery';
+import { isolatedPointsFilter } from '@/lib/chart/gapPolicy';
 
 // jsdom'da window.matchMedia YOK ve uPlot onu MODÜL YÜKLENİRKEN çağırıyor
 // (setPxRatio, uPlot.cjs.js:80) — yani import zincirinden önce durmalı.
@@ -84,7 +85,7 @@ vi.mock('@grafana/ui', async (importOriginal) => {
     ...actual,
     UPlotChart: ({ config, width, height, plotRef }: {
       config: { getConfig: () => {
-        series?: { scale?: string }[]; bands?: { series?: unknown[]; fill?: unknown }[];
+        series?: { scale?: string; gaps?: unknown; points?: { filter?: unknown } }[]; bands?: { series?: unknown[]; fill?: unknown }[];
         axes?: { scale?: string; size?: unknown; side?: number; label?: string; grid?: { show?: boolean } }[];
         scales?: Record<string, { range?: unknown } | undefined>;
         cursor?: { points?: { size?: unknown; width?: unknown; show?: unknown }; drag?: { x?: unknown; y?: unknown; setScale?: unknown } };
@@ -141,6 +142,11 @@ vi.mock('@grafana/ui', async (importOriginal) => {
           // v0.10.2443 — sağ eksen + alt–üst bant KURULAN config'ten.
           data-axes={(cfg.axes ?? []).map(a => `${a.scale}:${a.side}:${a.grid?.show === false ? 'nogrid' : 'grid'}:${a.label ?? ''}`).join('|')}
           data-series-scales={(cfg.series ?? []).slice(1).map(x => x.scale ?? '').join(',')}
+          // 2026-12-18 — boşluk köprüsü KURULAN config'ten: 'strict' = gaps yok
+          // ve süzgeç SIKI yalıtık-nokta süzgeci; 'bridge' = köprü + köprülü süzgeç.
+          data-series-gaps={(cfg.series ?? []).slice(1).map(x =>
+            (typeof x.gaps === 'function' ? 'bridge' : 'strict')
+            + (x.points?.filter === isolatedPointsFilter ? ':iso' : ':other')).join(',')}
           data-band0={(cfg.bands ?? [])[0] ? `${JSON.stringify((cfg.bands ?? [])[0].series)}|${String((cfg.bands ?? [])[0].fill ?? '')}` : ''}
           data-yaxis-size={String(ySize)}
           data-cursor-pt={`${String(pts.size ?? '')}/${String(pts.width ?? '')}/${String(pts.show ?? '')}`}
@@ -314,6 +320,25 @@ describe('CorePanel render duman testi (UPlotChart vi.mock ile stub)', () => {
     // uPlot side: 1 = sağ; sağ eksen ızgarasız, etiketli.
     expect(p.getAttribute('data-axes')).toBe('x:2:grid:|y:3:grid:|y2:1:nogrid:p99 latency (ms)');
     expect(p.getAttribute('data-series-scales')).toBe('y,y2');
+  });
+
+  it('2026-12-18 boşluk doktrini: varsayılan SIKI, köprü yalnız bridgeNullRuns ile', () => {
+    const base = render(
+      <CorePanel title="Err" storageKey="smoke-gaps-0" data={{ state: 'ready', frames: TWO_SERIES }} />);
+    expect(base.querySelector('[data-testid="uplot"]')!.getAttribute('data-series-gaps'))
+      .toBe('strict:iso,strict:iso');
+    act(() => root!.unmount()); host?.remove(); root = null; holder.plot = null;
+
+    const zero = render(
+      <CorePanel title="Err" storageKey="smoke-gaps-z" bridgeNullRuns={0} data={{ state: 'ready', frames: TWO_SERIES }} />);
+    expect(zero.querySelector('[data-testid="uplot"]')!.getAttribute('data-series-gaps'))
+      .toBe('strict:iso,strict:iso');
+    act(() => root!.unmount()); host?.remove(); root = null; holder.plot = null;
+
+    const on = render(
+      <CorePanel title="Err" storageKey="smoke-gaps-5" bridgeNullRuns={5} data={{ state: 'ready', frames: TWO_SERIES }} />);
+    expect(on.querySelector('[data-testid="uplot"]')!.getAttribute('data-series-gaps'))
+      .toBe('bridge:other,bridge:other');
   });
 
   it('v0.10.2443 hepsi false rightAxis = sağ eksen yok', () => {

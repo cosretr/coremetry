@@ -150,6 +150,7 @@ const NATURAL: Record<SortKey, 'asc' | 'desc'> = {
 export function DependenciesTable({
   rows, kind, range, compare, extraControls, openRowKey, onOpenRowChange,
   rowHref, state, pageSize, onPageRows, reorderable = false, renderHeadLabel, storageKey,
+  hideFilterStrip = false, receiverColumns = false, trendNote,
 }: {
   rows: DepRow[];
   // 'db' → uses instance + filters by db.system; 'queue' → uses
@@ -209,6 +210,20 @@ export function DependenciesTable({
    *  (varsayılan `deps-<kind>`). /databases'te iki kind="db" tablosu var: aynı
    *  anahtarı paylaşınca biri yazınca öbürünün kolon seçimini eziyordu. */
   storageKey?: string;
+  /** 2026-12-18 (Databases tur 2, madde 3) — tablonun kendi süzgeç şeridini
+   *  (System seçicisi ?msys, arama ?q, "N of M" sayacı) çizme: /databases bu
+   *  süzgeçleri sayfa şeridinde (arama) ve başlık hunilerinde (System) tek
+   *  denetimle sunar. ?q / ?msys URL'den okunmaya DEVAM eder (eski bağlantılar
+   *  süzer); "Kolonlar ▾" menüsü (türlü tabloda) ince bir satırda kalır.
+   *  /messaging geçmez: şeridi aynen. */
+  hideFilterStrip?: boolean;
+  /** 2026-12-18 (tur 2, madde 2) — receiver satırları: RED / trend / çağıran
+   *  kolonları tanım gereği boş (metric_points keşfi, span yok). Yalnız
+   *  System · Instance · Problems çizilir. */
+  receiverColumns?: boolean;
+  /** 2026-12-18 (tur 2, madde 6) — Trend başlığına kapsam notu (ör. env
+   *  seçiliyken "tüm ortamlar": trend okuması env'e göre daralmaz). */
+  trendNote?: string;
 }) {
   // v0.9.813 — System filtresi + arama URL'e taşındı (?msys= / ?q=).
   //
@@ -303,7 +318,7 @@ export function DependenciesTable({
   // P50 / P95, sonra Top callers / Avg / ayrışmış P95'ler düşer ("+N sütun").
   // Destination/Instance esneyen kimlik kolonu (artanı o alır).
   const depCols = useMemo<DataTableColumn<DepRow>[]>(() => [
-    { id: 'system', label: 'System', sortValue: r => r.system, naturalDir: NATURAL.system, width: 150, minWidth: 110, priority: 1, stickyLeft: true },
+    { id: 'system', label: t('deps.col.system', lang), sortValue: r => r.system, naturalDir: NATURAL.system, width: receiverColumns ? 250 : 150, minWidth: receiverColumns ? 220 : 110, priority: 1, stickyLeft: true },
     ...(hasClusterCol
       ? [{ id: 'cluster', label: 'Cluster', sortValue: (r: DepRow) => r.cluster ?? '', naturalDir: NATURAL.cluster, width: 120, minWidth: 100, priority: 3 } as DataTableColumn<DepRow>]
       : []),
@@ -312,10 +327,10 @@ export function DependenciesTable({
     // v0.8.368 (operator-requested): Database sits BEFORE Instance —
     // System | Database | Instance | Calls reads engine → logical DB
     // → physical host, matching how operators scan the page.
-    ...(kind === 'db'
-      ? [{ id: 'database', label: 'Database', sortValue: (r: DepRow) => r.dbName ?? '', naturalDir: 'asc', width: 150, minWidth: 130, priority: 2 } as DataTableColumn<DepRow>]
+    ...(kind === 'db' && !receiverColumns
+      ? [{ id: 'database', label: t('deps.col.database', lang), sortValue: (r: DepRow) => r.dbName ?? '', naturalDir: 'asc', width: 150, minWidth: 130, priority: 2 } as DataTableColumn<DepRow>]
       : []),
-    { id: 'name', label: kind === 'db' ? 'Instance' : 'Destination', sortValue: r => nameOf(r), naturalDir: NATURAL.name, flex: true, minWidth: 180, priority: 1 },
+    { id: 'name', label: t(kind === 'db' ? 'deps.col.instance' : 'deps.col.destination', lang), sortValue: r => nameOf(r), naturalDir: NATURAL.name, flex: true, minWidth: 180, priority: 1 },
     // 2026-12-18 (Databases tur 1, D8; Services hizası) — açık problemler ayrı
     // kolon (eski satır içi işaret Instance hücresinden buraya taşındı). ÖNEM
     // tonu + sayı (db yüzeyi öncelik değil önem gösterir, v0.10.1027 kararı).
@@ -341,66 +356,70 @@ export function DependenciesTable({
     ...(hasLagCol
       ? [{ id: 'lag', label: 'Lag', sortValue: (r: DepRow) => r.lag ?? -1, numeric: true, naturalDir: 'desc', width: 96, minWidth: 80, priority: 1 } as DataTableColumn<DepRow>]
       : []),
-    { id: 'spanCount', label: 'Calls', sortValue: r => r.spanCount, numeric: true, naturalDir: NATURAL.spanCount, width: 96, minWidth: 72, priority: 2 },
-    // v0.8.364 (Stage-2 M1) — messaging-only producer/consumer
-    // split. Rates are precomputed by the page (it owns the window
-    // length); zero-produce / zero-consume destinations sort to the
-    // bottom naturally.
-    ...(kind === 'queue'
-      ? [
-          { id: 'produce', label: 'Produce/min', sortValue: (r: DepRow) => r.producePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 116, minWidth: 100, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
-          { id: 'consume', label: 'Consume/min', sortValue: (r: DepRow) => r.consumePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 116, minWidth: 100, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
-          // v0.9.835 — v0.9.815'in "Denge" kolonu KALDIRILDI. Broker
-          // metriği (consumer lag) OTel'e ingest edilmediği için
-          // span-türevli denge yanıltıcı sayılar üretiyordu (canlıda
-          // "boşalıyor %148"). Aşağıdaki P99 Δ sıralaması GECİKME
-          // tabanlı, dengeden bağımsız — o duruyor.
-          // v0.9.815 — P99 Δ. compare=prior açıkken önceki eşit pencereye
-          // göre kötüleşme oranı; kapalıyken HER satır null döner, sortRows
-          // hepsini kararlı bırakır ve sıra sunucudan gelen spanCount DESC
-          // olarak kalır (brief'teki "prior yoksa spanCount DESC'e düş").
-          { id: 'p99delta', label: 'P99 Δ', sortValue: (r: DepRow) => msgP99Delta(r.p99DurationMs, r.priorP99Ms), numeric: true, naturalDir: 'desc', width: 92, minWidth: 72, priority: 3 } as DataTableColumn<DepRow>,
-          // v0.9.816 — GECİKME AYRIŞMASI. Aşağıdaki tek P95 kolonu
-          // üretici + tüketici span'lerini TEK dağılımda topluyor:
-          // publish (broker'a yazma, hızlı) ile process (iş mantığı,
-          // yavaş) aynı sayıda eriyor ve "bu topic yavaş" deyip NEREDE
-          // yavaş olduğunu söylemiyor. Bu ikisi soruyu bitiriyor.
-          // sortValue null → ölçümsüz satırlar en alta (0 DEĞİL: 0 ms
-          // "anında" diye okunurdu, v0.9.262 dersi).
-          { id: 'producep95', label: 'Produce P95', sortValue: (r: DepRow) => r.produceP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 104, minWidth: 96, priority: 3 } as DataTableColumn<DepRow>,
-          { id: 'consumep95', label: 'Consume P95', sortValue: (r: DepRow) => r.consumeP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 104, minWidth: 96, priority: 3 } as DataTableColumn<DepRow>,
-        ]
-      : []),
-    { id: 'errorRate', label: 'Err %', sortValue: r => r.errorRate, numeric: true, naturalDir: NATURAL.errorRate, width: 96, minWidth: 92, priority: 2 }, // "12.34%" rozeti + dolgu
-    { id: 'avg', label: 'Avg', sortValue: r => r.avgDurationMs, numeric: true, naturalDir: NATURAL.avg, width: 90, minWidth: 72, priority: 3 },
-    // P50 + P95 alongside P99. v0.8.364 added P50 for queues only; v0.9.259
-    // added P95 there; v0.9.262 opens both to the DB grid too, since
-    // db_summary_5m carries the identical 3-wide TDigest state and
-    // GetDatabases now projects indices 1 and 2 off the same merge — no extra
-    // ClickHouse scan on either page. Order reads Avg → P50 → P95 → P99.
-    { id: 'p50', label: 'P50', sortValue: (r: DepRow) => r.p50DurationMs ?? 0, numeric: true, naturalDir: 'desc', width: 84, minWidth: 72, priority: 4 },
-    // 2026-12-18 (D8) — db'de varsayılan Avg · P50 · P99; P95 "Kolonlar ▾"da
-    // kapalı başlar (seçilebilir, seçim kalıcı). /messaging'de aynen görünür.
-    { id: 'p95', label: 'P95', sortValue: (r: DepRow) => r.p95DurationMs ?? 0, numeric: true, naturalDir: 'desc', width: 84, minWidth: 72, priority: 4,
-      ...(kind === 'db' ? { defaultHidden: true } : {}) },
-    { id: 'p99', label: 'P99', sortValue: r => r.p99DurationMs, numeric: true, naturalDir: NATURAL.p99, width: 90, minWidth: 72, priority: 2 },
-    // #1 — non-sortable RED sparkline column. No sortValue so the
-    // shared DataTable head renders it as a plain (un-clickable)
-    // header. Body cell joins the row to its DBTrend via trendFor.
-    //
-    // v0.9.258 — DB-only. The trend data comes from
-    // /api/databases/trends → db_summary_5m, whose MV is defined
-    // `WHERE db_system != ''` (store.go:2513). A messaging span
-    // carries messaging.system and leaves db_system empty, so a
-    // queue row's join key (`kafka|orders-topic|`) can never exist
-    // in that table. On /messaging this column rendered the muted
-    // '—' 100% of the time while the page paid a LIMIT 200000 scan
-    // for it on every range change.
-    ...(trendsEnabled(kind)
-      ? [{ id: 'trend', label: 'Trend', width: 140, minWidth: 120, priority: 4 } as DataTableColumn<DepRow>]
-      : []),
-    { id: 'callers', label: 'Top callers', width: 240, minWidth: 140, priority: 3 },
-  ], [hasClusterCol, hasLagCol, hasKafkaCols, kind, lang]);
+    // 2026-12-18 (tur 2, madde 2) — receiver tablosunda RED / trend / çağıran
+    // kolonları yok: o satırlar span taşımaz, hücreler hep 0 / '—' olurdu.
+    ...(receiverColumns ? [] : [
+      { id: 'spanCount', label: t('deps.col.calls', lang), sortValue: r => r.spanCount, numeric: true, naturalDir: NATURAL.spanCount, width: 96, minWidth: 72, priority: 2 },
+      // v0.8.364 (Stage-2 M1) — messaging-only producer/consumer
+      // split. Rates are precomputed by the page (it owns the window
+      // length); zero-produce / zero-consume destinations sort to the
+      // bottom naturally.
+      ...(kind === 'queue'
+        ? [
+            { id: 'produce', label: 'Produce/min', sortValue: (r: DepRow) => r.producePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 116, minWidth: 100, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
+            { id: 'consume', label: 'Consume/min', sortValue: (r: DepRow) => r.consumePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 116, minWidth: 100, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
+            // v0.9.835 — v0.9.815'in "Denge" kolonu KALDIRILDI. Broker
+            // metriği (consumer lag) OTel'e ingest edilmediği için
+            // span-türevli denge yanıltıcı sayılar üretiyordu (canlıda
+            // "boşalıyor %148"). Aşağıdaki P99 Δ sıralaması GECİKME
+            // tabanlı, dengeden bağımsız — o duruyor.
+            // v0.9.815 — P99 Δ. compare=prior açıkken önceki eşit pencereye
+            // göre kötüleşme oranı; kapalıyken HER satır null döner, sortRows
+            // hepsini kararlı bırakır ve sıra sunucudan gelen spanCount DESC
+            // olarak kalır (brief'teki "prior yoksa spanCount DESC'e düş").
+            { id: 'p99delta', label: 'P99 Δ', sortValue: (r: DepRow) => msgP99Delta(r.p99DurationMs, r.priorP99Ms), numeric: true, naturalDir: 'desc', width: 92, minWidth: 72, priority: 3 } as DataTableColumn<DepRow>,
+            // v0.9.816 — GECİKME AYRIŞMASI. Aşağıdaki tek P95 kolonu
+            // üretici + tüketici span'lerini TEK dağılımda topluyor:
+            // publish (broker'a yazma, hızlı) ile process (iş mantığı,
+            // yavaş) aynı sayıda eriyor ve "bu topic yavaş" deyip NEREDE
+            // yavaş olduğunu söylemiyor. Bu ikisi soruyu bitiriyor.
+            // sortValue null → ölçümsüz satırlar en alta (0 DEĞİL: 0 ms
+            // "anında" diye okunurdu, v0.9.262 dersi).
+            { id: 'producep95', label: 'Produce P95', sortValue: (r: DepRow) => r.produceP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 104, minWidth: 96, priority: 3 } as DataTableColumn<DepRow>,
+            { id: 'consumep95', label: 'Consume P95', sortValue: (r: DepRow) => r.consumeP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 104, minWidth: 96, priority: 3 } as DataTableColumn<DepRow>,
+          ]
+        : []),
+      { id: 'errorRate', label: t('deps.col.errorRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: NATURAL.errorRate, width: 96, minWidth: 92, priority: 2 }, // "12.34%" rozeti + dolgu
+      { id: 'avg', label: t('deps.col.avg', lang), sortValue: r => r.avgDurationMs, numeric: true, naturalDir: NATURAL.avg, width: 90, minWidth: 72, priority: 3 },
+      // P50 + P95 alongside P99. v0.8.364 added P50 for queues only; v0.9.259
+      // added P95 there; v0.9.262 opens both to the DB grid too, since
+      // db_summary_5m carries the identical 3-wide TDigest state and
+      // GetDatabases now projects indices 1 and 2 off the same merge — no extra
+      // ClickHouse scan on either page. Order reads Avg → P50 → P95 → P99.
+      { id: 'p50', label: 'P50', sortValue: (r: DepRow) => r.p50DurationMs ?? 0, numeric: true, naturalDir: 'desc', width: 84, minWidth: 72, priority: 4 },
+      // 2026-12-18 (D8) — db'de varsayılan Avg · P50 · P99; P95 "Kolonlar ▾"da
+      // kapalı başlar (seçilebilir, seçim kalıcı). /messaging'de aynen görünür.
+      { id: 'p95', label: 'P95', sortValue: (r: DepRow) => r.p95DurationMs ?? 0, numeric: true, naturalDir: 'desc', width: 84, minWidth: 72, priority: 4,
+        ...(kind === 'db' ? { defaultHidden: true } : {}) },
+      { id: 'p99', label: 'P99', sortValue: r => r.p99DurationMs, numeric: true, naturalDir: NATURAL.p99, width: 90, minWidth: 72, priority: 2 },
+      // #1 — non-sortable RED sparkline column. No sortValue so the
+      // shared DataTable head renders it as a plain (un-clickable)
+      // header. Body cell joins the row to its DBTrend via trendFor.
+      //
+      // v0.9.258 — DB-only. The trend data comes from
+      // /api/databases/trends → db_summary_5m, whose MV is defined
+      // `WHERE db_system != ''` (store.go:2513). A messaging span
+      // carries messaging.system and leaves db_system empty, so a
+      // queue row's join key (`kafka|orders-topic|`) can never exist
+      // in that table. On /messaging this column rendered the muted
+      // '—' 100% of the time while the page paid a LIMIT 200000 scan
+      // for it on every range change.
+      ...(trendsEnabled(kind)
+        ? [{ id: 'trend', label: trendNote ? `${t('deps.col.trend', lang)} · ${trendNote}` : t('deps.col.trend', lang), width: 140, minWidth: 120, priority: 4 } as DataTableColumn<DepRow>]
+        : []),
+      { id: 'callers', label: t('deps.col.callers', lang), width: 240, minWidth: 140, priority: 3 },
+    ] as DataTableColumn<DepRow>[]),
+  ], [hasClusterCol, hasLagCol, hasKafkaCols, kind, lang, receiverColumns, trendNote]);
 
   // v0.10.2205 — kullanıcı kolon sırası (yalnız reorderable; kayıt yoksa tanım sırası).
   const orderKey = `deps-${kind}:col-order`;
@@ -535,8 +554,11 @@ export function DependenciesTable({
   // Üç durum + join anahtarları SAF fonksiyonda (lib/depsTable.ts) ve testte
   // pinli: bileşenin içinde kalsalardı hiçbir kapı görmezdi.
   const trends = useMemo(
-    () => resolveTrends({ enabled: trendsOn, pending: trendsQ.isPending, list: trendsQ.data, kind }),
+    () => resolveTrends({ enabled: trendsOn, pending: trendsQ.isPending, list: trendsQ.data?.list, kind }),
     [trendsOn, trendsQ.isPending, trendsQ.data, kind]);
+  // 2026-12-18 (tur 2, madde 6) — trend okuması satır tavanına dayandı: trendi
+  // olmayan satır "bu pencerede trend yok" değil "tavan" der.
+  const trendsCapped = trendsQ.data?.capped === true;
 
 
   // trendFor — join one overview row to its DBTrend. Match on
@@ -561,7 +583,9 @@ export function DependenciesTable({
   // boşalma yalnız System / arama süzgecinden olabilir → eşleşme yok (tek
   // "temizle" eylemi yok: iki ayrı denetim, ikisi de üstte görünür).
   const tableState: Omit<DataTableStateProps<DepRow>, 'dt' | 'leading' | 'trailing'> =
-    rows.length > 0 ? { kind: 'no-match' }
+    // 2026-12-18 (tur 2) — şeritsiz kipte süzgeçler sayfada: "temizle" eylemi
+    // sayfanınki (state.onClearFilters). /messaging (şeritli) eskisi gibi.
+    rows.length > 0 ? { kind: 'no-match', ...(hideFilterStrip && state?.onClearFilters ? { onClearFilters: state.onClearFilters } : {}) }
     : state ?? {
       kind: 'empty',
       message: t(kind === 'db' ? 'deps.empty.db' : 'deps.empty.queue', lang),
@@ -570,22 +594,32 @@ export function DependenciesTable({
   return (
     <>
       {/* Süzgeç şeridi eski koşulunda: satır yokken "All (0)" / "0 of 0" basmaz. */}
-      {rows.length > 0 && (
+      {/* 2026-12-18 (tur 2, madde 3) — şeritsiz kipte yalnız "Kolonlar ▾" kalır. */}
+      {rows.length > 0 && hideFilterStrip && dt.typed && (
+        <div className="dep-cols-row">
+          <ColumnsMenu source={dt}>
+            {n => (
+              <ShButton variant="secondary" size="xs" aria-haspopup="menu">
+                {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : t('columnsMenu.trigger', lang)} ▾
+              </ShButton>
+            )}
+          </ColumnsMenu>
+        </div>
+      )}
+      {rows.length > 0 && !hideFilterStrip && (
         <div className="controls" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
-          <span style={{ color: 'var(--text2)', fontSize: 12 }}>System:</span>
+          <span style={{ color: 'var(--text2)', fontSize: 12 }}>{t('deps.strip.system', lang)}</span>
           <select value={systemFilter} onChange={e => setSystemFilter(e.target.value)}
                   style={{ fontSize: 12 }}>
-            <option value="">All ({rows.length})</option>
+            <option value="">{tf('deps.strip.all', lang, { n: rows.length })}</option>
             {systems.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           <input value={search} onChange={e => setSearch(e.target.value)}
-                 placeholder={kind === 'db'
-                   ? 'Search system / instance / caller…'
-                   : 'Search system / destination / caller…'}
+                 placeholder={t(kind === 'db' ? 'deps.strip.searchDb' : 'deps.strip.searchQueue', lang)}
                  style={{ width: 280 }} />
           {extraControls}
           <span style={{ color: 'var(--text3)', fontSize: 11, marginLeft: 'auto' }}>
-            {dt.sortedRows.length} of {rows.length}
+            {tf('deps.strip.count', lang, { n: dt.sortedRows.length, total: rows.length })}
           </span>
           {/* 2026-12-18 (D8) — yalnız türlü tabloda (kind='db'); /messaging'de yok. */}
           {dt.typed && (
@@ -605,7 +639,7 @@ export function DependenciesTable({
       <div className="table-wrap">
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} leading={[24]} />
-          <DataTableHead dt={dt} stickyLeftBase={24} renderLabel={renderHeadLabel} leading={<th className="sticky-left" style={{ width: 24, left: 0 }} aria-label="Expand"></th>} />
+          <DataTableHead dt={dt} stickyLeftBase={24} renderLabel={renderHeadLabel} leading={<th className="sticky-left" style={{ width: 24, left: 0 }} aria-label={t('deps.expand', lang)}></th>} />
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} leading={[24]} {...tableState} /> : pageRows.map((r, i) => {
               // v0.10.929 (K5) — %0 hata sağlıklı: nötr rozet.
@@ -637,7 +671,7 @@ export function DependenciesTable({
                     <td className="sticky-left cell-faint" style={{ textAlign: 'center', left: 0 }}>
                       {href
                         ? <Link to={href} onClick={stopRowClick} className="cell-link cell-link--block"
-                            title="Open the detail page" aria-label={`Open the detail page: ${nameOf(r) || r.system}`}>›</Link>
+                            title={t('deps.openDetail', lang)} aria-label={tf('deps.openDetailAria', lang, { name: nameOf(r) || r.system })}>›</Link>
                         : isOpen ? '▾' : '▸'}
                     </td>
                     {/* v0.10.2205 — hücreler başlıkla aynı kullanıcı sırasında (dt.visibleColumns; kolon yer değiştirme). */}
@@ -647,7 +681,7 @@ export function DependenciesTable({
                     <td className="sticky-left" style={{ left: leftOffs['system'] }}>
                       <SystemBadge system={r.system} kind={kind} />
                       {r.source === 'receiver' && (
-                        <span title="Discovered via OpenTelemetry database receiver (oracledb / postgres / mysql / …). No application spans yet — drill down to see receiver metrics directly."
+                        <span title={t('deps.viaReceiverTip', lang)}
                               style={{
                                 marginLeft: 6, fontSize: 9, padding: '1px 6px',
                                 borderRadius: 3, fontWeight: 600,
@@ -656,7 +690,7 @@ export function DependenciesTable({
                                 fontFamily: 'var(--font-mono)',
                                 textTransform: 'uppercase', letterSpacing: '.5px',
                                 verticalAlign: 'middle',
-                              }}>via receiver</span>
+                              }}>{t('deps.viaReceiver', lang)}</span>
                       )}
                     </td>
                         );
@@ -699,11 +733,11 @@ export function DependenciesTable({
                       <Link to={kind === 'db' && href ? href : exploreHref(r)} className="mono"
                             style={{ fontWeight: 500 }} onClick={kind === 'db' && href ? stopRowClick : undefined}
                             title={kind === 'db' && href ? t('deps.openDbDetail', lang) : r.instance === 'unknown'
-                              ? `peer.service was empty on these spans — label sourced from ${r.dbName && r.dbName !== 'default' ? 'db.name' : 'fallback'}`
+                              ? tf('deps.unknownLabelTip', lang, { src: r.dbName && r.dbName !== 'default' ? 'db.name' : 'fallback' })
                               : kind === 'queue'
                                 ? t('deps.openTopicDetail', lang)
-                                : 'Open in Explore (spans pre-filtered)'}>
-                        {nameOf(r) || <span style={{ color: 'var(--text3)' }}>(anonymous)</span>}
+                                : t('deps.openExplore', lang)}>
+                        {nameOf(r) || <span style={{ color: 'var(--text3)' }}>{t('deps.anonymous', lang)}</span>}
                       </Link>
                       {/* v0.9.257 — the destination label WAS the only
                           trace pivot on the row, and a bare monospace
@@ -722,7 +756,7 @@ export function DependenciesTable({
                           for fresh rows that carry a real
                           instance identifier. */}
                       {r.instance === 'unknown' && (
-                        <span title="peer.service missing on these spans — backend fell back to db.name / host / service_name"
+                        <span title={t('deps.fallbackTip', lang)}
                           style={{
                             marginLeft: 6, fontSize: 9,
                             padding: '1px 5px', borderRadius: 3,
@@ -732,7 +766,7 @@ export function DependenciesTable({
                             verticalAlign: 'middle',
                             fontWeight: 700,
                           }}>
-                          fallback
+                          {t('deps.fallback', lang)}
                         </span>
                       )}
                     </td>
@@ -814,7 +848,7 @@ export function DependenciesTable({
                         {r.source === 'receiver'
                           ? <span style={{ color: 'var(--text3)', fontSize: 11 }}
                               title={t('deps.receiverNoTrend', lang)}>—</span>
-                          : <TrendCell trend={trendFor(r)} loading={trends === undefined} />}
+                          : <TrendCell trend={trendFor(r)} loading={trends === undefined} capped={trendsCapped} />}
                       </td>
                         );
                         case 'callers': return (
@@ -856,8 +890,8 @@ export function DependenciesTable({
                             the page-level Esc handler on /messaging;
                             row re-click still toggles too). */}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
-                          <Button variant="ghost" size="sm" aria-label="Close detail"
-                            title="Close detail (Esc)"
+                          <Button variant="ghost" size="sm" aria-label={t('deps.closeDetail', lang)}
+                            title={t('deps.closeDetailTip', lang)}
                             onClick={() => setOpen(null, null)}>✕</Button>
                         </div>
                         {/* v0.9.821 — KİMLİK, ETİKET DEĞİL. nameOf(r)
@@ -1010,9 +1044,7 @@ function LatencyCell({ v, row, delta }: {
       {present
         ? <>{duration(v, lang)}</>
         : <span style={{ color: 'var(--text3)' }}
-                title={row.source === 'receiver'
-                  ? 'Receiver-discovered — no application spans, so no latency measurement'
-                  : 'Not reported by this backend version'}>—</span>}
+                title={t(row.source === 'receiver' ? 'deps.latency.receiver' : 'deps.latency.missing', lang)}>—</span>}
       {present && delta}
     </td>
   );
@@ -1026,14 +1058,17 @@ function LatencyCell({ v, row, delta }: {
 // latest-bucket gauge (curP99Ms tinted by threshold; the err
 // chip only shows when curErrorRate > 0). A missing trend (no
 // join / failed / still loading) renders a muted '—'.
-function TrendCell({ trend, loading }: {
+function TrendCell({ trend, loading, capped = false }: {
   trend: DBTrend | undefined;
   loading: boolean;
+  /** 2026-12-18 (tur 2) — trend okuması tavana dayandı. */
+  capped?: boolean;
 }) {
   const lang = useLang();
   if (!trend) {
     return (
-      <span title={loading ? 'loading trend…' : 'no trend in this window'}
+      <span data-trend-missing={loading ? 'loading' : capped ? 'capped' : 'none'}
+        title={t(loading ? 'deps.trend.loading' : capped ? 'deps.trend.capped' : 'deps.trend.none', lang)}
         style={{ color: 'var(--text3)', fontSize: 11 }}>—</span>
     );
   }
@@ -1051,13 +1086,12 @@ function TrendCell({ trend, loading }: {
     errTone === 'err' ? 'var(--err)'
     : errTone === 'warn' ? 'var(--warn)'
     : undefined; // undefined → Sparkline's default --accent2
-  // p99 chip tone — same ms thresholds the drawer's Stat tiles
-  // use elsewhere wouldn't fit (those are domain-specific); a
-  // generic latency band reads fine here: >500ms err, >200ms warn.
-  // v0.10.929 (K5) — ≤200ms normal gecikme: nötr çip.
-  const p99Tone: 'err' | 'warn' | 'gray' =
-    trend.curP99Ms > 500 ? 'err'
-    : trend.curP99Ms > 200 ? 'warn' : 'gray';
+  // 2026-12-18 (Databases tur 2, madde 1) — p99 çipi NÖTR. Eskiden mutlak
+  // eşikle boyanıyordu (>500 ms kırmızı, >200 ms sarı): doğal olarak 200 ms
+  // üstünde çalışan bir veritabanı taban çizgisinden bağımsız olarak hep
+  // "uyarı" görünüyordu. Tablo kuralı: renk yalnız sapan değerde — burada
+  // sapmayı ölçen bir taban yok. Renk hata çipinde ve Err % rozetinde kalır.
+  const p99Tone = 'gray' as const;
   // v0.9.820 — rozetler artık son TAM kovadan (backend
   // applyDBTrendCurrent). Tooltip'ler bunu SÖYLÜYOR, çünkü "şu an" ile
   // "son kapanmış 5 dakika" arasındaki fark bir olay sırasında kritik:
@@ -1068,9 +1102,11 @@ function TrendCell({ trend, loading }: {
   // aralık) — o zaman rozet dolmakta olandan okunuyor ve bunu ilan
   // ediyor. Yanlış bir sayıyı sessizce basmaktansa "henüz oturmadı".
   // v0.10.2450 — messaging trendi kısa pencerede 1 dk kovadan gelir
-  // (backend bucketSec); /databases daima 5 dk (alan yok → 300).
+  // (backend bucketSec). 2026-12-18 (tur 2 inceleme) — /databases liste
+  // trendi uzun pencerede 3 sa / 12 sa adımla çizer ama çipler son TAM 5 dk
+  // kovadan okunur: backend curBucketSec=300 yollar, not onu söyler.
   const bucketNote = tf(trend.curFromPartial ? 'deps.bucket.partial' : 'deps.bucket.full', lang,
-    { min: Math.round((trend.bucketSec ?? 300) / 60) });
+    { min: Math.round((trend.curBucketSec ?? trend.bucketSec ?? 300) / 60) });
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Sparkline
@@ -1126,42 +1162,18 @@ export function OpenProblemsMark({ row, href }: { row: DepRow; href?: string }) 
     : <span className="dep-prob-mark" title={tip}>{badge}</span>;
 }
 
-// SystemBadge renders the system name in its conventional colour
-// — Postgres blue, Redis red, Kafka dark, etc. — so an operator
-// scanning the list recognises the technology at a glance.
+// SystemBadge — sistemin adı, nötr çip (2026-12-18, Databases tur 2, madde 1).
+//
+// v0.8'den beri teknolojinin "geleneksel rengi"yle boyanıyordu (Oracle ve
+// Redis kırmızı, ClickHouse sarı …). Oracle ağırlıklı bir kurulumda System
+// sütununun neredeyse tamamı hata rengine yakın çiplerle doluyor, gerçek Err %
+// rozeti ve problem işareti gürültüde kayboluyordu. Tablo kuralı: renk yalnız
+// sapan değerde. Teknoloji adı + ikon tanıma için yeter; /messaging de aynı
+// çipi kullanır (Kafka / RabbitMQ rozetleri de nötr).
 function SystemBadge({ system, kind }: { system: string; kind: 'db' | 'queue' }) {
-  const s = system.toLowerCase();
-  const tone: Record<string, { bg: string; fg: string }> = {
-    postgresql: { bg: 'rgba(51,103,145,0.18)', fg: '#5b8fb9' },
-    postgres:   { bg: 'rgba(51,103,145,0.18)', fg: '#5b8fb9' },
-    mysql:      { bg: 'rgba(0,117,143,0.18)',  fg: '#21a0a0' },
-    mariadb:    { bg: 'rgba(0,117,143,0.18)',  fg: '#21a0a0' },
-    oracle:     { bg: 'rgba(216,72,57,0.18)',  fg: '#d84839' },
-    redis:      { bg: 'rgba(220,38,38,0.18)',  fg: '#dc2626' },
-    mongodb:    { bg: 'rgba(76,175,80,0.18)',  fg: '#5cb85c' },
-    mongo:      { bg: 'rgba(76,175,80,0.18)',  fg: '#5cb85c' },
-    cassandra:  { bg: 'rgba(34,87,180,0.18)',  fg: '#5b8fff' },
-    elasticsearch: { bg: 'rgba(0,127,127,0.18)', fg: '#1a8c8c' },
-    clickhouse: { bg: 'rgba(252,212,52,0.18)', fg: '#e0b400' },
-    kafka:      { bg: 'rgba(30,30,30,0.25)',   fg: 'var(--text)' },
-    rabbitmq:   { bg: 'rgba(255,102,0,0.18)',  fg: '#ff6600' },
-    ibmmq:      { bg: 'rgba(15,98,254,0.18)',  fg: '#0f62fe' },
-    nats:       { bg: 'rgba(39,174,96,0.18)',  fg: '#27ae60' },
-    sqs:        { bg: 'rgba(255,153,0,0.18)',  fg: '#ff9900' },
-    kinesis:    { bg: 'rgba(255,153,0,0.18)',  fg: '#ff9900' },
-  };
-  const t = tone[s] ?? { bg: 'var(--bg3)', fg: 'var(--text2)' };
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 6,
-      // v0.10.714 (operatör: "biraz daha büyük font olabilir") — 11 → 13,
-      // Database rozetiyle aynı ölçek; satır metniyle hizalı okunur.
-      padding: '2px 8px', borderRadius: 4, fontSize: 13, fontWeight: 600,
-      fontFamily: 'var(--font-mono)',
-      background: t.bg, color: t.fg,
-      border: `1px solid ${t.fg}33`,
-    }}>
-      <span aria-hidden style={{ fontSize: 12 }}>{kind === 'db' ? '⛁' : '⌬'}</span>
+    <span className="dep-sys-badge">
+      <span aria-hidden className="dep-sys-badge__icon">{kind === 'db' ? '⛁' : '⌬'}</span>
       {system}
     </span>
   );

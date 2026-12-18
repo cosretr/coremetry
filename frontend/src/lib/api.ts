@@ -2078,8 +2078,9 @@ export const api = {
   // cached server-side.
   // v0.10.576 — `signal`: satır-içi trend sütunu React Query'ye taşındı;
   // aralık/kind değişince eski istek GERÇEKTEN iptal olmalı.
+  // 2026-12-18 (Databases tur 2) — zarf: {trends, bucketSec, capped}.
   dbTrends: (fromNs: number, toNs: number, signal?: AbortSignal) =>
-    get<import('./types').DBTrend[] | null>(
+    get<import('./types').DBTrendsResult | null>(
       `/api/databases/trends?from=${fromNs}&to=${toNs}`, signal),
   // v0.9.434 — /messaging satır-içi trend (dbTrends'in ikizi; DBTrend
   // şekli paylaşılır: dbSystem=msg_system, instance=destination, cluster).

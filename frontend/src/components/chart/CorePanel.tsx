@@ -54,7 +54,7 @@ import {
 import { resolveVar } from '@/lib/chart/resolveVar';
 import { bandFillColor } from '@/lib/chart/bandFill';
 import { seriesFillOpacity } from '@/lib/chart/seriesFill';
-import { isolatedPointsFilter } from '@/lib/chart/gapPolicy';
+import { isolatedPointsFilter, bridgeGapsRefiner, bridgedPointsFilter } from '@/lib/chart/gapPolicy';
 import {
   drawThresholds, drawTimeRegions, drawExemplars, exemplarAt, regionAt, fmtRegionSpan, thresholdSoftRange, yScaleSoftMin,
   type ChartThreshold, type ChartTimeRegion, type ChartExemplar,
@@ -123,17 +123,34 @@ const ISOLATED_POINT_PX = 5;
 // measuredAxisSize ile değiştirilir; builder config'i önbelleğe aldığı için
 // yazım her çağrıda aynı nesneye iner (idempotent). Grafana yüzeyi değişmez:
 // aynı sınıf, yalnız getConfig'in son adımı.
+//
+// 2026-12-18 — `bridgeNullRuns` > 0 ise (açık tercih, CorePanelProps) çizgi
+// serilerine kısa boşluk köprüsü + köprüye duyarlı yalıtık-nokta süzgeci
+// aynı son adımda yazılır; @grafana/ui'nin seri kurucusu `gaps` alanını
+// taşımıyor. 0 / verilmedi → config bayt-aynı (SIKI doktrin).
 class MeasuredAxisConfigBuilder extends UPlotConfigBuilder {
   private readonly ySize: MeasuredAxisSize;
-  constructor(ySize: MeasuredAxisSize) {
+  private readonly bridgeRuns: number;
+  constructor(ySize: MeasuredAxisSize, bridgeRuns = 0) {
     super();
     this.ySize = ySize;
+    this.bridgeRuns = bridgeRuns;
   }
   getConfig() {
     const cfg = super.getConfig();
     for (const a of cfg.axes ?? []) {
       if (a.scale === 'y') a.size = this.ySize;
       if (a.scale === 'y2') a.size = this.ySize; // v0.10.2443 — sağ eksen de ölçülür
+    }
+    if (this.bridgeRuns > 0) {
+      const gaps = bridgeGapsRefiner(this.bridgeRuns);
+      const pts = bridgedPointsFilter(this.bridgeRuns);
+      for (const sr of (cfg.series ?? []).slice(1)) {
+        // Yalnız çizgi/alan dalı (yalıtık-nokta süzgeci orada kurulu); çubuk değil.
+        if (sr.points?.filter !== isolatedPointsFilter) continue;
+        sr.gaps = gaps;
+        sr.points.filter = pts;
+      }
     }
     return cfg;
   }
@@ -341,6 +358,13 @@ export interface CorePanelProps {
   // sağ eksen serisi). fillBetween bandı etkilenmez. PRİMİTİF boolean;
   // verilmezse config bayt-aynı. Karar: lib/chart/seriesFill.
   plain?: boolean;
+  // 2026-12-18 (operatör: /database detay grafikleri 1 dk kovada parça parça)
+  // — AÇIK KÖPRÜLEME: en çok bu kadar ardışık null kova komşuları arasında
+  // çizgiyle bağlanır, daha uzun sessizlik boşluk kalır; köprüyle bağlı örnek
+  // nokta basılmaz. Verilmezse / 0 → SIKI doktrin (spanNulls: false, her null
+  // kırar; operatör onayı 2026-08-06), config bayt-aynı. PRİMİTİF sayı.
+  // Tek tüketici: pages/databases DatabaseTrendCards (Hata % · süre).
+  bridgeNullRuns?: number;
 }
 
 /** fullNameOf — frame'in kısaltılmamış seri adı (v0.9.1369).
@@ -358,7 +382,7 @@ export function CorePanel({
   thresholds, regions, queryText,
   defaultHidden, xRange, note, onExpandClick, exemplars, onExemplarClick, onRegionClick, regionClickHint,
   onBucketClick, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
-  focusedLabel, menuExtra, onFocusChange, embedded, rightAxis, rightAxisLabel, fillBetween, plain,
+  focusedLabel, menuExtra, onFocusChange, embedded, rightAxis, rightAxisLabel, fillBetween, plain, bridgeNullRuns,
 }: CorePanelProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -675,7 +699,7 @@ export function CorePanel({
     // v0.10.1102 — ölçüm fontu = @grafana/ui'nin eksene yazdığı font
     // (UPlotAxisBuilder: `${12}px ${theme.typography.fontFamily}`).
     const b = new MeasuredAxisConfigBuilder(
-      measuredAxisSize(`${AXIS_FONT_SIZE}px ${theme.typography.fontFamily}`));
+      measuredAxisSize(`${AXIS_FONT_SIZE}px ${theme.typography.fontFamily}`), bridgeNullRuns ?? 0);
     b.addScale({
       scaleKey: 'x', isTime: true,
       orientation: ScaleOrientation.Horizontal, direction: ScaleDirection.Right,
@@ -1137,7 +1161,7 @@ export function CorePanel({
     // çıktı: oluk uPlot'un size geri çağrısında ölçülür, config kimliğine
     // girmez (measuredAxisSize).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aligned.names.join(' '), roles?.join(), colors?.join(), syncKey, effLog, zeroBase, themeTick, overlaySig, xRange?.from, xRange?.to, viz, dashed?.join(','), embedded, rightSig, rightAxisLabel, plain]);
+  }, [aligned.names.join(' '), roles?.join(), colors?.join(), syncKey, effLog, zeroBase, themeTick, overlaySig, xRange?.from, xRange?.to, viz, dashed?.join(','), embedded, rightSig, rightAxisLabel, plain, bridgeNullRuns]);
 
   // ── v0.9.793 — focusedLabel (lejant hover vurgusu) ───────────────────────
   //

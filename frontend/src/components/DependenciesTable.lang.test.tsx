@@ -21,7 +21,7 @@ const TREND: DBTrend = {
   curRps: 3, curErrorRate: 1, curP99Ms: 300,
 };
 vi.mock('@/lib/queries/dependencies', () => ({
-  useDepTrends: () => ({ isPending: false, data: [TREND] }),
+  useDepTrends: () => ({ isPending: false, data: { list: [TREND], capped: false } }),
   useDepDetail: () => ({ isPending: false, data: m.detail }),
 }));
 vi.mock('@/features/dependencies/KafkaTopicMetrics', () => ({ KafkaTopicMetrics: () => null }));

@@ -50,6 +50,8 @@ afterEach(() => {
 });
 
 /** Etiketi verilen karo (StatTile etiketi büyük harfe CSS'le çevriliyor; metin olduğu gibi). */
+// 2026-12-18 (Databases tur 2, madde 7) — karo etiketleri katalogdan; dosya
+// 'tr' kipinde çizer: Çağrı / Hata / Hata oranı / Ort. / Toplam süre.
 function tile(el: HTMLElement, label: string): HTMLElement {
   const t = Array.from(el.querySelectorAll('div'))
     .find(d => d.firstElementChild?.textContent === label && d.children.length === 2);
@@ -88,7 +90,7 @@ describe('DatabaseSignalStrip — önceki pencere farkları (v0.10.1025)', () =>
 
   it('sıfır prior\'lı Errors "önce 0" der, "listede yeni" DEMEZ — ve kötüleşme rengini alır', () => {
     const el = render(WITH_PRIOR);
-    const errs = tile(el, 'Errors');
+    const errs = tile(el, 'Hata');
     const badge = errs.querySelector('[data-trend-delta="was-zero"]') as HTMLElement | null;
     expect(badge?.textContent).toContain('önce 0');
     expect(badge?.getAttribute('title')).toBe("Önceki pencerede 0'dı.");
@@ -98,7 +100,7 @@ describe('DatabaseSignalStrip — önceki pencere farkları (v0.10.1025)', () =>
 
   it('iyileşme renksiz: Avg 20 → 10 ms nötr, P99 60 → 90 ms kırmızı', () => {
     const el = render(WITH_PRIOR);
-    const avg = tile(el, 'Avg').querySelector('[title^="Prior window"]') as HTMLElement;
+    const avg = tile(el, 'Ort.').querySelector('[title^="Prior window"]') as HTMLElement;
     expect(avg.textContent).toBe('50%');
     expect(avg.style.color).not.toBe('var(--err)');
     expect(avg.style.color).toBe('var(--text2)');
@@ -108,7 +110,7 @@ describe('DatabaseSignalStrip — önceki pencere farkları (v0.10.1025)', () =>
 
   it('Err rate YÜZDE PUAN: 0 → 3.33 % "+3.33 pp" kötüleşme', () => {
     const el = render(WITH_PRIOR);
-    const pp = tile(el, 'Err rate').querySelector('[data-pp-delta]') as HTMLElement;
+    const pp = tile(el, 'Hata oranı').querySelector('[data-pp-delta]') as HTMLElement;
     expect(pp.textContent).toBe('+3.33 pp');
     expect(pp.getAttribute('data-pp-delta')).toBe('worse');
     expect(pp.style.color).toBe('var(--err)');
@@ -116,18 +118,18 @@ describe('DatabaseSignalStrip — önceki pencere farkları (v0.10.1025)', () =>
 
   it('Err rate iyileşmesi nötr, çok küçük fark hiç çizilmez', () => {
     const better = render({ ...WITH_PRIOR, errorRate: 1, priorErrorRate: 2 });
-    const pp = tile(better, 'Err rate').querySelector('[data-pp-delta]') as HTMLElement;
+    const pp = tile(better, 'Hata oranı').querySelector('[data-pp-delta]') as HTMLElement;
     expect(pp.textContent).toBe('-1.00 pp');
     expect(pp.style.color).toBe('var(--text2)');
     act(() => { root?.unmount(); });
     host?.remove();
     const same = render({ ...WITH_PRIOR, errorRate: 2.003, priorErrorRate: 2 });
-    expect(tile(same, 'Err rate').querySelector('[data-pp-delta]')).toBeNull();
+    expect(tile(same, 'Hata oranı').querySelector('[data-pp-delta]')).toBeNull();
   });
 
   it('Total time farkı çağrı × avg çarpımından: 120×10 vs 100×20 → −40 %', () => {
     const el = render(WITH_PRIOR);
-    const tt = tile(el, 'Total time').querySelector('[title^="Prior window"]') as HTMLElement;
+    const tt = tile(el, 'Toplam süre').querySelector('[title^="Prior window"]') as HTMLElement;
     expect(tt.textContent).toBe('40%');
     // neutral tür: düşüş --text3, kırmızı değil.
     expect(tt.style.color).not.toBe('var(--err)');
@@ -157,19 +159,19 @@ describe('DatabaseSignalStrip — önceki pencere farkları (v0.10.1025)', () =>
       avgDurationMs: 0, p50DurationMs: 0, p95DurationMs: 0, p99DurationMs: 0,
       priorErrorCount: 4,
     });
-    for (const label of ['Avg', 'P50', 'P95', 'P99']) {
+    for (const label of ['Ort.', 'P50', 'P95', 'P99']) {
       const t = tile(el, label);
       expect(t.querySelector('[title^="Prior window"]'), `${label} farkı çizilmiş`).toBeNull();
       expect(t.textContent).not.toContain('100%');
     }
-    expect(tile(el, 'Calls').querySelector('[title^="Prior window"]')?.textContent).toBe('100%');
-    expect(tile(el, 'Errors').querySelector('[title^="Prior window"]')?.textContent).toBe('100%');
+    expect(tile(el, 'Çağrı').querySelector('[title^="Prior window"]')?.textContent).toBe('100%');
+    expect(tile(el, 'Hata').querySelector('[title^="Prior window"]')?.textContent).toBe('100%');
   });
 
   // R6b — "pp" 104 px'lik karoda tek başına alt satıra düşmesin.
   it('pp farkı satır kırmaz (nowrap)', () => {
     const el = render(WITH_PRIOR);
-    const pp = tile(el, 'Err rate').querySelector('[data-pp-delta]') as HTMLElement;
+    const pp = tile(el, 'Hata oranı').querySelector('[data-pp-delta]') as HTMLElement;
     expect(pp.style.whiteSpace).toBe('nowrap');
   });
 });

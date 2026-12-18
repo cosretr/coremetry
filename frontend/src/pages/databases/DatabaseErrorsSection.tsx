@@ -9,7 +9,7 @@ import { api } from '@/lib/api';
 import { dbTracesHref } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
 import { fmtAgoNs, fmtNum } from '@/lib/utils';
-import { useLang } from '@/lib/i18n';
+import { useLang, t, tf } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
 import type { DBErrorGroup, TimeRange } from '@/lib/types';
 import type { DatabaseRef } from './databaseParam';
@@ -57,7 +57,7 @@ export function DatabaseErrorsSection({ refObj, range, fromNs, toNs }: {
   const state: Omit<DataTableStateProps<DBErrorGroup>, 'dt'> =
     q.isPending ? { kind: 'loading' }
     : q.isError ? { kind: 'error', onRetry: () => { void q.refetch(); } }
-    : { kind: 'empty', message: 'Bu pencerede bu veritabanına giden hatalı çağrı yok' };
+    : { kind: 'empty', message: t('dbErr.empty', lang) };
 
   const allErrorsHref = dbTracesHref({
     window: range, system: refObj.system, instance: refObj.instance, dbName: refObj.dbName, hasError: true,
@@ -66,9 +66,9 @@ export function DatabaseErrorsSection({ refObj, range, fromNs, toNs }: {
   return (
     <Card header={
       <PanelTitle sub={rows.length > 0
-        ? `${fmtNum(total)} hatalı çağrı · ${rows.length} imza${q.data?.truncated ? ' (en sık olanlar)' : ''}`
-        : 'Oracle hata kodu → exception tipi → mesaj'}>
-        Errors on this database
+        ? tf('dbErr.sub', lang, { n: fmtNum(total), sig: rows.length }) + (q.data?.truncated ? t('dbErr.subTop', lang) : '')
+        : t('dbErr.subEmpty', lang)}>
+        {t('dbErr.title', lang)}
       </PanelTitle>
     }>
       <div className="table-wrap">
@@ -99,7 +99,7 @@ export function DatabaseErrorsSection({ refObj, range, fromNs, toNs }: {
                   <DataTableCell dt={dt} col="last" row={g} value={fmtAgoNs(g.lastSeen)} />
                   <DataTableCell dt={dt} col="trace" row={g}>
                     {g.sampleTraceId
-                      ? <Link to={traceHref(g.sampleTraceId)} title="Bu imzanın en son örnek trace'i">trace ↗</Link>
+                      ? <Link to={traceHref(g.sampleTraceId)} title={t('dbErr.sampleTip', lang)}>{t('dbErr.sample', lang)} ↗</Link>
                       : '—'}
                   </DataTableCell>
                 </tr>
@@ -110,8 +110,8 @@ export function DatabaseErrorsSection({ refObj, range, fromNs, toNs }: {
       </div>
       {rows.length > 0 && (
         <div className="field-hint" style={{ marginTop: 6 }}>
-          <Link to={allErrorsHref}>Bu veritabanının hatalı trace'lerini aç →</Link>
-          {q.data?.callersCapped && ' · Kırılım en çok hata üreten 200 çağıran servisle sınırlı.'}
+          <Link to={allErrorsHref}>{t('dbErr.all', lang)} →</Link>
+          {q.data?.callersCapped && t('dbErr.capped', lang)}
         </div>
       )}
     </Card>

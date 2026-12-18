@@ -76,7 +76,9 @@ func TestDBDetailTrendSQLGolden(t *testing.T) {
 	got := strings.Join(strings.Fields(dbDetailTrendSQL("db_summary_1m", nameSQL)), " ")
 	const want = "SELECT toUnixTimestamp64Nano(toDateTime64(time_bucket, 9)) AS bucket_ns, " +
 		"countMerge(span_count_state) AS span_count, countIfMerge(error_count_state) AS error_count, " +
-		"arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 3) / 1e6 AS p99_ms " +
+		"arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 3) / 1e6 AS p99_ms, " +
+		"sumMerge(duration_sum_state) / nullIf(countMerge(span_count_state), 0) / 1e6 AS avg_ms, " +
+		"arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 1) / 1e6 AS p50_ms " +
 		"FROM db_summary_1m WHERE db_system = ? AND instance = ? AND db_name = ? " +
 		"AND time_bucket >= ? AND time_bucket < ? GROUP BY time_bucket ORDER BY time_bucket " +
 		"LIMIT 30000 SETTINGS max_execution_time = 10"

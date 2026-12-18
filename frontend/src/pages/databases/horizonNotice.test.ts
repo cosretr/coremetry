@@ -9,30 +9,24 @@ import { receiverHorizonNotice, spanHorizonNotice, fmtHorizon } from './horizonN
 const D = 86400;
 
 describe('receiverHorizonNotice', () => {
-  it('OPERATÖRÜN YAŞADIĞI DURUM — 30g pencere, 7g saklama, boş panel', () => {
-    const n = receiverHorizonNotice(30 * D, 7, 0);
-    expect(n).not.toBeNull();
-    expect(n!.kind).toBe('explains-empty');
-    // Kritik: boş olmanın kurulum eksikliği OLMADIĞINI söylemeli.
-    expect(n!.text).toContain('GELMEZ');
-    expect(n!.text).toContain('7 gün');
+  it('2026-12-18 — boş panel çizilmez, ufku da ilan edilmez (30g pencere, 7g saklama)', () => {
+    expect(receiverHorizonNotice(30 * D, 7, 0)).toBeNull();
   });
 
   it('pencere ufkun İÇİNDEyse hiçbir şey ilan edilmez', () => {
     // Asimetri yoksa beyan gürültüdür.
-    expect(receiverHorizonNotice(6 * D, 7, 0)).toBeNull();
-    expect(receiverHorizonNotice(7 * D, 7, 0)).toBeNull();
+    expect(receiverHorizonNotice(6 * D, 7, 3)).toBeNull();
+    expect(receiverHorizonNotice(7 * D, 7, 3)).toBeNull();
   });
 
   it('sınırın bir saniye üstü ilan edilir', () => {
-    expect(receiverHorizonNotice(7 * D + 1, 7, 0)).not.toBeNull();
+    expect(receiverHorizonNotice(7 * D + 1, 7, 3)).not.toBeNull();
   });
 
-  it('dolu panelde ton değişir — açıklama değil, sınır bildirimi', () => {
+  it('dolu panelde sınır bildirimi', () => {
     const n = receiverHorizonNotice(30 * D, 7, 12);
     expect(n!.kind).toBe('declares-limit');
-    // Dolu panelde "boş olması ... GELMEZ" cümlesi anlamsız olurdu.
-    expect(n!.text).not.toContain('GELMEZ');
+    expect(n!.text).toContain('7 gün');
   });
 
   // ⚠ EN ÖNEMLİ DAL. Ufuk bilinmiyorsa SUSMAK zorunda.
@@ -46,22 +40,22 @@ describe('receiverHorizonNotice', () => {
       ['sıfır', 0],
       ['negatif', -1],
     ] as const) {
-      it(name, () => expect(receiverHorizonNotice(30 * D, h, 0)).toBeNull());
+      it(name, () => expect(receiverHorizonNotice(30 * D, h, 3)).toBeNull());
     }
   });
 
   it('bozuk pencere değerlerinde SUSAR', () => {
-    expect(receiverHorizonNotice(0, 7, 0)).toBeNull();
-    expect(receiverHorizonNotice(-5, 7, 0)).toBeNull();
-    expect(receiverHorizonNotice(NaN, 7, 0)).toBeNull();
-    expect(receiverHorizonNotice(Infinity, 7, 0)).toBeNull();
+    expect(receiverHorizonNotice(0, 7, 3)).toBeNull();
+    expect(receiverHorizonNotice(-5, 7, 3)).toBeNull();
+    expect(receiverHorizonNotice(NaN, 7, 3)).toBeNull();
+    expect(receiverHorizonNotice(Infinity, 7, 3)).toBeNull();
   });
 
   it('operatör saklamayı UZATTIYSA beyan kendiliğinden susar', () => {
     // Sunucu etkin değeri gönderdiği için, retention.metrics 90d'ye
     // çekildiğinde 30g pencerede asimetri kalmaz. Sabit "7 gün" yazan
     // bir sürüm burada YALAN söylemeye devam ederdi — bu testin sebebi o.
-    expect(receiverHorizonNotice(30 * D, 90, 0)).toBeNull();
+    expect(receiverHorizonNotice(30 * D, 90, 3)).toBeNull();
   });
 });
 
@@ -106,17 +100,9 @@ describe('Databases.tsx kablolaması', () => {
     expect(src).toContain('spanHorizonNotice(windowSec');
   });
 
-  it('YANLIŞ TEŞHİS metni ufuk dalına kapılanmış', () => {
-    // Asıl kusur buydu: pencere saklamayı aştığında boş panel
-    // "receiver kur" diyordu. Metin hâlâ var (ufuk içindeyken doğru)
-    // ama artık ÖNÜNDE explains-empty dalı olmak zorunda.
-    // v0.10.954 — tablo standardı T12: metin durum satırına taşındı ve
-    // Türkçeleşti ("receiver kur" öğüdü aynı); sıra iddiası aynen.
-    const misdiagnosis = src.indexOf("OpenTelemetry veritabanı receiver'ı");
-    expect(misdiagnosis).toBeGreaterThan(-1);
-    const guard = src.indexOf("receiverNotice?.kind === 'explains-empty'");
-    expect(guard).toBeGreaterThan(-1);
-    expect(guard).toBeLessThan(misdiagnosis);
+  it('YANLIŞ TEŞHİS metni ("receiver kur") sayfada yok — boş panel çizilmiyor (2026-12-18)', () => {
+    expect(src).not.toContain("'dbList.recv.empty'");
+    expect(src).not.toContain("'explains-empty'");
   });
 
   it('windowSec memoize — bare hesap her render yeni değer üretir', () => {

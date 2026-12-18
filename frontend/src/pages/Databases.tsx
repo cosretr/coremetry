@@ -4,6 +4,9 @@ import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Turtle } from 'lucide-react';
+import { HelpTip } from '@/components/coremetry/HelpTip';
+import { Input } from '@/components/shadcn/input';
+import type { Lang } from '@/lib/i18n';
 import { Topbar } from '@/components/Topbar';
 import { TableSkeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui/Button';
@@ -20,7 +23,7 @@ import { api } from '@/lib/api';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { encodeRange } from '@/lib/urlState';
 import { useUrlEnv } from '@/lib/useUrlEnv';
-import { timeRangeToNs, rowClickHandlers } from '@/lib/utils';
+import { timeRangeToNs, rowClickHandlers, fmtNum } from '@/lib/utils';
 import { stmtDetailHref } from '@/pages/slowqueries/stmtParam';
 import { useStmtParamRedirect } from '@/pages/slowqueries/useStmtParamRedirect';
 import type { SlowQueryRow } from '@/lib/types';
@@ -29,18 +32,19 @@ import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTabl
 // v0.9.874 (tutarlılık denetimi MT12) — "En pahalı ifadeler" tablosu.
 // Kardeşi /slow-queries çoktan primitifte; bu tablo hem sıralanamıyordu
 // hem de tanımsız `.tbl` sınıfıyla, kapsız çiziliyordu.
-const DB_STMT_COLS: ColumnDef<SlowQueryRow>[] = [
-  { id: 'statement', label: 'İfade',  sortValue: r => r.statement, naturalDir: 'asc', flex: true },
-  { id: 'service',   label: 'Service', sortValue: r => r.service,  naturalDir: 'asc', width: 170 },
-  { id: 'count',     label: 'Çağrı',  sortValue: r => r.count,     numeric: true, width: 95 },
+// 2026-12-18 (Databases tur 2, madde 7) — başlıklar katalogdan (eskiden
+// TR + EN karışık sabit metin).
+const dbStmtCols = (lang: Lang): ColumnDef<SlowQueryRow>[] => [
+  { id: 'statement', label: tKey('dbList.stmt.col.statement', lang), sortValue: r => r.statement, naturalDir: 'asc', flex: true },
+  { id: 'service',   label: tKey('dbList.stmt.col.service', lang),   sortValue: r => r.service,  naturalDir: 'asc', width: 170 },
+  { id: 'count',     label: tKey('dbList.stmt.col.calls', lang),     sortValue: r => r.count,     numeric: true, width: 95 },
   { id: 'p95',       label: 'P95',    sortValue: r => r.p95Ms,     numeric: true, width: 100 },
-  { id: 'total',     label: 'Toplam', sortValue: r => r.totalMs,   numeric: true, width: 105 },
+  { id: 'total',     label: tKey('dbList.stmt.col.total', lang),     sortValue: r => r.totalMs,   numeric: true, width: 105 },
   { id: 'db',        label: 'DB',     sortValue: r => r.dbName || r.dbSystem, naturalDir: 'asc', width: 130 },
 ];
 import type { DBInstance, DatabasesOverview } from '@/lib/types';
 import { ListPage } from '@/components/coremetry/ListPage';
 import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
-import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { Button as ShButton } from '@/components/shadcn/button';
 
 // /databases — two distinct panels driven by data origin:
@@ -90,6 +94,21 @@ export default function DatabasesPage() {
     if (target) navigate(target, { replace: true });
   }, [sp, navigate]);
 
+  // 2026-12-18 (Databases tur 2, madde 3) — tablonun eski şerit System
+  // seçicisi (?msys) kalktı; System süzgeci TEK: başlık hunisi (?dbsys). Eski
+  // ?msys bağlantıları (kayıtlı görünüm, paylaşılmış URL) ?dbsys'e çevrilir —
+  // ikisi de aynı süzgeç (iki tabloda db.system eşitliği). Her ikisi varsa
+  // ?dbsys kazanır, msys yalnız silinir.
+  useEffect(() => {
+    const msys = sp.get('msys');
+    if (msys === null) return;
+    setSp(prev => {
+      const next = new URLSearchParams(prev);
+      if (msys && !next.get('dbsys')) next.set('dbsys', msys);
+      next.delete('msys');
+      return next;
+    }, { replace: true });
+  }, [sp, setSp]);
   const dbsys = sp.get('dbsys') ?? '';
   const dbname = sp.get('dbname') ?? '';
   // v0.10.2205 — başlık hunisi: Instance / Top callers (System / Database
@@ -138,15 +157,26 @@ export default function DatabasesPage() {
     }),
     staleTime: 30_000,
   });
+  const lang = useLang();
+  const stmtCols = useMemo(() => dbStmtCols(lang), [lang]);
   const stmtDt = useDataTable<SlowQueryRow>({
-    storageKey: 'databases-top-statements', columns: DB_STMT_COLS,
+    storageKey: 'databases-top-statements', columns: stmtCols,
     rows: stmtsQ.data ?? [], initialSort: { id: 'total', dir: 'desc' },
   });
-  // Tip / db.name süzgeçlerini birlikte siler — "Clear" düğmesi ve tablo
-  // içi "Filtreleri temizle" AYNI URL yazımı (replace:true).
+  // Süzgeçleri birlikte siler — "Clear" düğmesi ve tablo içi "Filtreleri
+  // temizle" AYNI URL yazımı (replace:true). 2026-12-18 (tur 2, madde 3) —
+  // arama (?q) ve eski ?msys de silinir: eskiden Clear'dan sonra tablo
+  // şeritteki aramayla süzülü kalabiliyordu. compare bir görünüm seçeneği,
+  // süzgeç değil: korunur.
   const clearFilters = () => setSp(prev => {
     const next = new URLSearchParams(prev);
-    next.delete('dbsys'); next.delete('dbname'); next.delete('dbinst'); next.delete('dbcaller');
+    for (const k of ['dbsys', 'dbname', 'dbinst', 'dbcaller', 'q', 'msys']) next.delete(k);
+    return next;
+  }, { replace: true });
+  const searchRaw = sp.get('q') ?? '';
+  const setSearch = (v: string) => setSp(prev => {
+    const next = new URLSearchParams(prev);
+    if (v.trim()) next.set('q', v); else next.delete('q');
     return next;
   }, { replace: true });
   // v0.10.954 — tablo standardı T12: ifade tablosunun yükleniyor / hata /
@@ -157,8 +187,8 @@ export default function DatabasesPage() {
   const stmtState: Omit<DataTableStateProps<SlowQueryRow>, 'dt'> =
     stmtsQ.isPending ? { kind: 'loading', skeletonRows: 5 }
     : stmtsQ.isError ? { kind: 'error' }
-    : (dbsys || dbname || dbcaller) ? { kind: 'no-match', message: 'Bu pencerede eşleşen ifade yok', onClearFilters: clearFilters }
-    : { kind: 'empty', message: 'Bu pencerede eşleşen ifade yok' };
+    : (dbsys || dbname || dbcaller) ? { kind: 'no-match', message: tKey('dbList.stmt.empty', lang), onClearFilters: clearFilters }
+    : { kind: 'empty', message: tKey('dbList.stmt.empty', lang) };
 
   // Eski `?stmt=` linkleri (yer imi / paylaşılmış URL) sayfaya taşınır.
   useStmtParamRedirect(range);
@@ -179,7 +209,6 @@ export default function DatabasesPage() {
   // Ayrı bir sayfa-yerel select AÇILMADI: env tek bir kavram ve tek bir
   // doğruluk kaynağı olmalı (Topbar). İki seçici, iki gerçek demekti.
   const [env] = useUrlEnv();
-  const lang = useLang();
   // D1 — ifade kartına uygulanamayan etkin süzgeçler (tek kısa ifade, TR/EN).
   const stmtUnapplied = [dbinst && tKey('dbStmt.f.instance', lang), env && tKey('dbStmt.f.env', lang)].filter(Boolean).join(' / ');
   const q = useQuery({
@@ -232,8 +261,8 @@ export default function DatabasesPage() {
       // (kimlikleri instance seviyesinde), yani her db.name seçimi
       // receiver panelini sessizce boşaltıyor ve "bu filtreye uyan
       // receiver yok" gibi okunuyordu — oysa doğru cümle "receiver
-      // satırları bu boyutu hiç taşımaz". Panel artık FİLTRELENMEZ,
-      // GİZLENİR ve sebebi yazılır (aşağıdaki render).
+      // satırları bu boyutu hiç taşımaz". Panel FİLTRELENMEZ, GİZLENİR;
+      // 2026-12-18'den beri gizli panel hiç çizilmez (aşağıdaki render).
       if (dbname && d.source !== 'receiver' && d.dbName !== dbname) continue;
       if (d.source === 'receiver') { recv.push(d); continue; }
       // v0.10.2205 — Instance / Top callers hunileri yalnız span tablosunda.
@@ -259,12 +288,14 @@ export default function DatabasesPage() {
   // aynı memo zincirinde kalmalı (bare hesap = her render yeni değer).
   const windowSec = useMemo(() => (to - from) / 1e9, [from, to]);
   const receiverNotice = useMemo(
-    () => receiverHorizonNotice(windowSec, ov?.receiverHorizonDays, receiverRows.length),
-    [windowSec, ov?.receiverHorizonDays, receiverRows.length],
+    // 2026-12-18 — çizilmeyen panel için ufuk beyanı da yok (db.name süzgeci
+    // paneli gizler → 0 satır sayılır).
+    () => receiverHorizonNotice(windowSec, ov?.receiverHorizonDays, dbname ? 0 : receiverRows.length, lang),
+    [windowSec, ov?.receiverHorizonDays, receiverRows.length, dbname, lang],
   );
   const spanNotice = useMemo(
-    () => (ov?.source === 'raw' ? spanHorizonNotice(windowSec, ov?.spanHorizonDays) : null),
-    [windowSec, ov?.source, ov?.spanHorizonDays],
+    () => (ov?.source === 'raw' ? spanHorizonNotice(windowSec, ov?.spanHorizonDays, lang) : null),
+    [windowSec, ov?.source, ov?.spanHorizonDays, lang],
   );
 
 
@@ -343,40 +374,33 @@ export default function DatabasesPage() {
     return `${n} / ${tableRows.length}`;
   }, [tableRows, callerTerm, callerSystem]);
 
+  const filtersOn = !!(dbsys || dbname || dbinst || dbcaller || searchRaw.trim());
+
   return (
     <>
       <Topbar title={tn('nav.databases')} range={range} onRangeChange={setRange} envApplies />
-      {/* Liste şablonu FAZ 4 (list-page-audit §5.1, K6): şablon üst süzgeç satırını ve ana tabloyu
-          sarar; receiver ve ifade tabloları gövdede aynen. Şeritteki arama (?q / ?msys) tablonun
-          kendi şeridinde kalır, ?dbsys / ?dbname ile birleşmez. Sağ uç boş (K2). */}
+      {/* Liste şablonu FAZ 4 (list-page-audit §5.1, K6). 2026-12-18 (tur 2,
+          madde 3) — HER SÜZGEÇ TEK DENETİM: arama (?q) bu şeritte; System
+          (?dbsys), Database (?dbname), Instance (?dbinst), Top callers
+          (?dbcaller) yalnız tablo başlık hunilerinde. Kalkan kopyalar: şeritteki
+          "All types" ve "All db names" seçicileri (hunilerle aynı URL anahtarı)
+          ve tablonun kendi şeridi (System ?msys + arama + "N of M"). */}
       <ListPage
         search={(
-          <NativeSelect size="sm" className={FIELD_SURFACE} value={dbsys}
-            onChange={e => setFilter('dbsys', e.target.value)}
-            title="db.system'e göre filtrele">
-            <NativeSelectOption value="">All types</NativeSelectOption>
-            {systems.map(x => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
-          </NativeSelect>
-        )}
-        filtersActive={dbname ? 1 : 0}
-        filters={(
-          <NativeSelect size="sm" className={FIELD_SURFACE} value={dbname}
-            onChange={e => setFilter('dbname', e.target.value)}
-            title="db.name'e göre filtrele">
-            <NativeSelectOption value="">All db names</NativeSelectOption>
-            {dbNames.map(x => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
-          </NativeSelect>
+          <Input type="search" className={FIELD_SURFACE} value={searchRaw}
+            onChange={e => setSearch(e.target.value)}
+            placeholder={tKey('dbList.search', lang)} aria-label={tKey('dbList.search', lang)}
+            style={{ width: 280 }} />
         )}
         // v0.9.405 — URL-state taşıyan sayfa görünüm kaydedebilmeli (saved_views, Endpoints emsali).
         saved={<SavedViewsBar page="databases" variant="compact" />}
-        // Clear yalnız süzgeç etkinken (K10: q / msys / compare'i korur, aynen).
+        // Clear yalnız süzgeç etkinken; compare'i korur.
         actions={(
           <>
-            {(dbsys || dbname || dbinst || dbcaller) && (
-              <Button variant="secondary" onClick={clearFilters}>Clear</Button>
+            {filtersOn && (
+              <Button variant="secondary" onClick={clearFilters}>{tKey('dbList.clear', lang)}</Button>
             )}
-            <Link to="/databases/slow-queries" className="sec"
-              title="Every statement class across services, sorted by total DB time (server-side, all pages)">
+            <Link to="/databases/slow-queries" className="sec" title={tKey('dbList.allStmtTip', lang)}>
               <Turtle size={14} strokeWidth={1.75} /> {tr('stmt.allStatements')} →
             </Link>
           </>
@@ -385,199 +409,99 @@ export default function DatabasesPage() {
         // v0.10.1025 (R1) — prior aynı sayıda 5 dk kova, süren pencerede dolu kısma oranlanır.
         viewOptions={(
           <ShButton variant="secondary" size="xs" aria-pressed={compare}
-            title="Bu pencereyi bir önceki pencereyle karşılaştırır. Süren pencerede önceki pencerenin sayıları (çağrı, hata), süren pencerenin dolu kısmına oranlanır. İkinci bir sunucu okuması ekler; varsayılan kapalı."
+            title={tKey('dbList.compareTip', lang)}
             onClick={() => setCompare(!compare)}>
-            Compare vs prior
+            {tKey('dbList.compare', lang)}
           </ShButton>
         )}>
-        {/* v0.9.834 — v0.9.820'nin KPI şeridi + üç grafiği ve v0.9.822'nin
-            doygunluk karosu KALDIRILDI (operatör: bu metrikler gereksiz).
-            Doygunluk VERİSİ kaybolmadı: receiver satırının çekmecesinde
-            (oturumlar, wait class'ları, tablespace) yaşamaya devam
-            ediyor — giden yalnız karo ve karodan çekmeceye giden tık
-            kısayolu. /api/databases/series ile /api/databases/saturation
-            uçları ve okuyucuları da silindi. */}
-        {/* v0.9.821 — DÜRÜSTLÜK ŞERİTLERİ. Üçü de yalnız gerçekten
-            geçerliyken çıkar; her sayfada duran bir uyarı, hiçbir sayfada
-            okunmayan bir uyarıdır. */}
+        {/* v0.9.834 — KPI şeridi + grafikler + doygunluk karosu KALDIRILDI
+            (operatör); doygunluk verisi receiver detayında yaşıyor. */}
+        {/* v0.9.821 — DÜRÜSTLÜK ŞERİTLERİ, yalnız gerçekten geçerliyken.
+            2026-12-18 (tur 2, madde 7) — her biri tek cümle; ayrıntı HelpTip'te. */}
         {ov?.source === 'raw' && (
-          <HonestyStrip tone="var(--accent)">
-            Kaynak: <b>ham spans</b> — <code>env={env}</code> filtresi
-            db_summary_5m rollup&#39;ında olmayan bir boyut, okuma ham
-            span&#39;lere düşüyor. Sayılar rollup yolununkiyle birebir aynı
-            OLMAYABİLİR (quantile&#39;lar burada ham span&#39;lerden hesaplanıyor)
-            ve bu okuma prod ölçeğinde belirgin biçimde daha pahalı.
-            {ov?.receiversSkipped === 'env' && <> Receiver paneli bu modda
-            {' '}<b>doldurulmuyor</b>: metric_points <code>deploy_env</code>
-            {' '}taşımıyor, yani receiver satırları env&#39;e göre daraltılamaz
-            ve daraltılmamış satırları daraltılmış bir listenin yanına
-            koymak aynı yalan olurdu.</>}
+          <HonestyStrip info help={tKey('dbList.rawHelp', lang)
+            + (ov?.receiversSkipped === 'env' ? ' ' + tKey('dbList.rawHelpRecv', lang) : '')}>
+            {tf('dbList.raw', lang, { env })}
           </HonestyStrip>
         )}
         {ov?.rowsCapped && (
-          <HonestyStrip tone="var(--warn)">
-            Satır okuması <b>{ov.rowLimit?.toLocaleString()}</b> tavanına
-            dayandı — liste EKSİK olabilir. Tip / db.name filtresiyle
-            daraltın; aşağıdaki panel sayıları yalnız dönen satırları
-            anlatır.
+          <HonestyStrip help={tKey('dbList.rowsCappedHelp', lang)}>
+            {tf('dbList.rowsCapped', lang, { n: fmtNum(ov.rowLimit ?? 0) })}
           </HonestyStrip>
         )}
         {ov?.receiversCapped && (
-          <HonestyStrip tone="var(--warn)">
-            Receiver keşfi motor başına{' '}
-            <b>{ov.receiverLimit?.toLocaleString()}</b> instance tavanına
-            dayandı — en az veri yayanlar listeden düşmüş olabilir
-            (sıralama datapoint hacmine göre, alfabetik değil).
+          <HonestyStrip help={tKey('dbList.recvCappedHelp', lang)}>
+            {tf('dbList.recvCapped', lang, { n: fmtNum(ov.receiverLimit ?? 0) })}
           </HonestyStrip>
         )}
-        {/* v0.10.18 (F0.9a) — UFUK BEYANLARI. İki panel farklı saklamadan
-            okuyor ve bu hiçbir yerde söylenmiyordu; operatör ?range=30d
-            seçtiğinde üstteki dolu, alttaki boş çıkıyor ve nedenini
-            okumuyordu. Şerit yalnız pencere ufku GERÇEKTEN aştığında
-            çıkar — her zaman duran bir uyarı okunmayan bir uyarıdır. */}
-        {spanNotice && (
-          <HonestyStrip tone="var(--warn)">
-            {spanNotice.text}
-          </HonestyStrip>
-        )}
-        {receiverNotice?.kind === 'declares-limit' && (
-          <HonestyStrip tone="var(--warn)">
-            {receiverNotice.text}
-          </HonestyStrip>
-        )}
+        {/* v0.10.18 (F0.9a) — UFUK BEYANLARI, yalnız pencere ufku aştığında. */}
+        {spanNotice && <HonestyStrip>{spanNotice.text}</HonestyStrip>}
+        {receiverNotice?.kind === 'declares-limit' && <HonestyStrip>{receiverNotice.text}</HonestyStrip>}
         {q.isPending && <TableSkeleton rows={8} cols={11} wideFirst />}
         {q.isError && (
-          <div style={{ color: 'var(--err)', fontSize: 12 }}>
-            Failed to load databases overview.
-          </div>
+          <div className="dep-prob-note">{tKey('dbList.loadFailed', lang)}</div>
         )}
         {ov && (
           <>
-            <SectionHeader
-              title={`Called from services (${callerCountLabel})`}
-              subtitle={`Derived from spans with a populated `}
-              code="db.system"
-              tail=" attribute. Satır tıkı veritabanı detay SAYFASINI açar." />
-            {/* v0.10.954 — tablo standardı T12: boş / eşleşme yok paylaşılan
-                tablonun İÇİNDE (DependenciesTable `state`), başlık durur. Tip /
-                db.name süzgeci satırları elediyse "eşleşme yok" + Clear'ın aynısı. */}
-            {/* v0.10.1025 — compare GEÇİYOR. v0.9.433'ten beri "Compare vs
-                prior" kutusu sunucudan prior'u çekiyor, toRow prior*'ı
-                satıra kopyalıyordu ama bu mount `compare` geçmiyordu ve
-                DependenciesTable'ın her delta rozeti `compare &&` kapılı:
-                kutu ÖLÜYDÜ (Messaging.tsx geçiyordu). Pin:
-                databases/compareWiring.pin.test.ts. */}
-            {/* v0.10.1027 — işaret kümesi eksik olabilir: sunucu taraması
-                tavana dayandı. Yalnız o zaman çıkar; sessizce eksik bir
-                küme "bu veritabanında problem yok" diye okunurdu. */}
+            <SectionHeader title={`${tKey('dbList.spanTitle', lang)} (${callerCountLabel})`}
+              help={tKey('dbList.spanHelp', lang)} />
+            {/* v0.10.1027 — işaret kümesi eksik olabilir (tarama tavanı). */}
             {problemsQ.data?.truncated && (
-              <HonestyStrip tone="var(--warn)">
-                Problem işaretleri eksik olabilir — açık veritabanı problemi sayısı tarama tavanını aştı.
-              </HonestyStrip>
+              <HonestyStrip>{tKey('dbList.probTruncated', lang)}</HonestyStrip>
             )}
-            {/* İşaretsiz satırlar "problem yok" diye okunmasın — ama bir süsleme
-                için hata kutusu da basılmaz, liste engellenmez. */}
             {problemsLoadFailed && (
-              <div className="dep-prob-note">Problem işaretleri yüklenemedi.</div>
+              <div className="dep-prob-note">{tKey('dbList.probFailed', lang)}</div>
             )}
+            {/* v0.10.954 — T12: boş / eşleşme yok tablonun İÇİNDE. v0.10.1025 —
+                compare geçer (pin: databases/compareWiring.pin.test.ts).
+                2026-12-18 (tur 2) — şerit sayfada (hideFilterStrip); trend env'e
+                göre daralmaz, başlık söyler (trendNote). */}
             <DependenciesTable rows={tableRows} kind="db" range={range} compare={compare}
-              rowHref={databasePageHref}
+              rowHref={databasePageHref} hideFilterStrip
+              trendNote={env ? tKey('dbList.trendAllEnvs', lang) : undefined}
               reorderable renderHeadLabel={renderDbHead}
-              state={dbsys || dbname || dbinst || dbcaller
+              state={filtersOn
                 ? { kind: 'no-match', onClearFilters: clearFilters }
-                : { kind: 'empty', message: "Bu pencerede servislerin yaydığı veritabanı span'i yok — bu bölümün dolması için uygulama servislerinden birine bir OTel SDK bağla." }} />
+                : { kind: 'empty', message: tKey('dbList.spanEmpty', lang) }} />
 
-            <div style={{ height: 24 }} />
-
-            {/* v0.9.821 — db.name filtresi altında bu panel GİZLENİR.
-                Receiver satırları metric_points'ten geliyor ve db.name
-                TAŞIMAZ; filtre uygulandığında panel sessizce boşalıyor ve
-                "bu filtreye uyan receiver yok" diye okunuyordu. Doğru
-                cümle "receiver satırları bu boyutu hiç taşımaz" ve bunu
-                boş bir tablo söyleyemez. */}
-            {dbname ? (
-              <>
-                <SectionHeader
-                  title="DB receiver instances (gizli)"
-                  subtitle="Receiver satırları "
-                  code="db.name"
-                  tail=" taşımaz — kimlikleri instance seviyesindedir (metric_points'te böyle bir boyut yok)." />
-                <EmptyHint>
-                  <b>db.name = {dbname}</b> filtresi açıkken bu panel gizleniyor.
-                  Filtreyi uygulasaydık panel boşalır ve &quot;bu veritabanına ait
-                  receiver yok&quot; gibi okunurdu; oysa receiver satırları o
-                  boyutu hiç taşımıyor. Filtreyi temizleyin ({receiverRows.length}
-                  {' '}instance bekliyor).
-                </EmptyHint>
-              </>
-            ) : (
-              <>
-                <SectionHeader
-                  title={`DB receiver instances (${receiverRows.length})`}
-                  subtitle="OpenTelemetry database-receiver instances — discovered from "
-                  code="oracledb.* / postgresql.* / mysql.* / redis.*"
-                  tail=" metric_points. Satır tıkı detay sayfasını açar; motor paneli (oturumlar, wait class'ları, buffer pool, keyspace'ler…) orada." />
-                {/* v0.10.954 — tablo standardı T12: env kapısı ("SORULMADI") tablonun
-                    DIŞINDA kalır — sorgu hiç atılmadı, tablo anlamsız. Diğer boş
-                    hâller paylaşılan tablonun İÇİNDE (DependenciesTable `state`). */}
-                {/* v0.10.1025 — bu mount `compare` BİLEREK geçmiyor: receiver
-                    satırları metric_points'ten keşfediliyor, RED'leri tanım
-                    gereği SIFIR ve prior okuması (GetDatabasesRollup) receiver
-                    keşfini hiç yapmıyor — kimlikleri de db.name taşımaz (''),
-                    MV satırlarınınki ise 'default'a çözülür, yani mergeDBPrior
-                    bunlara prior yazmaz. Geçseydi de hiçbir rozet çizilmezdi;
-                    geçmemek, burada kıyas OLMADIĞINI koda yazıyor (pin:
-                    databases/compareWiring.pin.test.ts). */}
-                {receiverRows.length === 0 && ov?.receiversSkipped === 'env' ? (
-                  <EmptyHint>
-                    {`env=${env} filtresi açıkken receiver keşfi hiç çalışmıyor (metric_points deploy_env taşımıyor) — bu panel "boş" değil, SORULMADI.`}
-                  </EmptyHint>
-                ) : (
-                  <DependenciesTable rows={receiverRows.map(toRow)} kind="db" range={range}
-                    storageKey="deps-db-receivers"
-                    rowHref={databasePageHref}
-                    state={dbsys
-                      ? { kind: 'no-match', onClearFilters: clearFilters }
-                      /* v0.10.18 (F0.9a) — SIRA ÖNEMLİ. Pencere saklama
-                         ufkunu aşıyorsa boş panelin sebebi kurulum DEĞİL,
-                         TTL. Eski metin ("receiver kur") o durumda yanlış
-                         teşhis veriyor ve operatörü var olmayan bir kurulum
-                         sorununu kovalamaya gönderiyordu. */
-                      : receiverNotice?.kind === 'explains-empty'
-                        ? { kind: 'empty', message: receiverNotice.text }
-                        : { kind: 'empty', message: "Bu pencerede receiver'ın keşfettiği instance yok — veritabanlarından birine bir OpenTelemetry veritabanı receiver'ı (oracledb / postgresql / mysql / redis) yönelt; keşfedilen instance burada görünür." }} />
-                )}
-              </>
+            {/* 2026-12-18 (operatör: "Receiver paneli veri yokken açılmasın") —
+                gösterilecek receiver satırı yoksa (hiç yok, System süzgeci hepsini
+                eledi ya da db.name süzgeci açık: receiver satırları db.name
+                taşımaz, v0.9.821) panel HİÇ çizilmez: başlık, boş tablo, sebep
+                yok; satır gelince kendiliğinden belirir. Yükleme sürerken de
+                çizilmez (ov yokken bu blok yok). TEK istisna: receiver okuması
+                DÜŞTÜYSE (receiversFailed) bu "veri yok" değildir — tek kısa
+                "kullanılamıyor" satırı. Dolu panel dar kolonlarla (System ·
+                Instance · Problems). v0.10.1025 — bu mount compare BİLEREK
+                geçmez (pin: compareWiring.pin.test.ts). */}
+            {ov.receiversFailed && (
+              <div className="dep-prob-note" data-testid="db-recv-failed">{tKey('dbList.recvFailed', lang)}</div>
+            )}
+            {!dbname && receiverRows.length > 0 && (
+              <div className="dep-sec-gap">
+                <SectionHeader title={`${tKey('dbList.recvTitle', lang)} (${receiverRows.length})`}
+                  help={tKey('dbList.recvHelp', lang)} />
+                <DependenciesTable rows={receiverRows.map(toRow)} kind="db" range={range}
+                  storageKey="deps-db-receivers" receiverColumns hideFilterStrip
+                  rowHref={databasePageHref}
+                  state={{ kind: 'no-match', onClearFilters: clearFilters }} />
+              </div>
             )}
 
-            {/* v0.9.763 (mockup dilim 2) — EN PAHALI İFADELER sayfanın
-                içinde; dbsys/dbname filtreleri kapsamı daraltır, satır
-                tıkı ifade çekmecesini burada açar. Tam katalog linki
-                üstte duruyor. */}
-            <div style={{ marginTop: 18 }}>
+            {/* v0.9.763 (mockup dilim 2) — EN PAHALI İFADELER sayfanın içinde. */}
+            <div className="dep-sec-gap">
               <SectionHeader
-                title={`En pahalı ifadeler${dbname ? ` · ${dbname}` : dbsys ? ` · ${dbsys}` : ''} (ilk 10)`}
-                subtitle="Toplam süreye göre; satır tıkı ifade detayını açar ("
-                code="?stmt="
-                tail={` derin-linklenebilir). Tam katalog: ${tr('stmt.allStatements')} →`}
+                title={`${tKey('dbList.stmt.title', lang)}${dbname ? ` · ${dbname}` : dbsys ? ` · ${dbsys}` : ''} (${tKey('dbList.stmt.top10', lang)})`}
+                help={tKey('dbList.stmt.help', lang)}
                 note={stmtUnapplied ? tf('dbStmt.notApplied', lang, { f: stmtUnapplied }) : undefined} />
-              {/* v0.9.874 (tutarlılık denetimi MT12) — ÖNCE KAP, SONRA
-                  PRİMİTİF. Bu tablo `.tbl` sınıfıyla çiziliyordu; o sınıf
-                  globals.css'te TANIMSIZ (ölü sınıf, okuyanı yanıltıyordu)
-                  ve `.table-wrap` kabı da YOKTU. Sabit düzen + kap yokluğu
-                  = dar ekranda sayfanın yatay taşması (v0.9.640 sızıntısı). */}
+              {/* v0.9.874 (MT12) — önce kap, sonra primitif. */}
               <div className="table-wrap">
                 <table {...stmtDt.tableProps}>
                   <DataTableColgroup dt={stmtDt} />
                   <DataTableHead dt={stmtDt} />
                   <tbody>
                     {stmtDt.sortedRows.length === 0 ? <DataTableState dt={stmtDt} {...stmtState} /> : stmtDt.sortedRows.map((r, i) => {
-                      /* v0.10.933 (tablo standardı T2) — stmtHash'siz satır açılmaz:
-                         işaret (el imleci + hover) yalnız açılan satıra; satır içi
-                         koşullu cursor kalktı.
-                         v0.10.943 (T7) — tam ifade ipucu satırdan ifade hücresine;
-                         maxWidth sabit düzende etkisizdi (genişlik colgroup'ta).
-                         v0.10.1414 — açılan satır gerçek link (rowActivation → rowClickHandlers). */
+                      /* v0.10.933 (T2) — stmtHash'siz satır açılmaz. v0.10.1414 — açılan satır gerçek link. */
                       const href = stmtHref(r);
                       return (
                       <tr key={r.stmtHash ?? i}
@@ -591,21 +515,13 @@ export default function DatabasesPage() {
                         <DataTableCell dt={stmtDt} col="count" row={r} value={r.count} />
                         <DataTableCell dt={stmtDt} col="p95" row={r} value={duration(r.p95Ms, lang)} />
                         <DataTableCell dt={stmtDt} col="total" row={r}><b>{duration(r.totalMs, lang)}</b></DataTableCell>
-                        {/* v0.9.821 — ÇOK-DB BELİRSİZLİK İŞARETİ geri
-                            geldi. SlowQueries sayfası bunu v0.9.272'den
-                            beri çiziyordu ama bu KARDEŞ tablo yalnız adı
-                            basıyordu: aynı ifadenin pencerede birden çok
-                            veritabanına gittiği durumda burada tek bir ad
-                            görünüyor ve o veritabanına aitmiş gibi
-                            okunuyordu. Gruplama db_name'i katlıyor, yani
-                            gösterilen ad onlardan BİRİ. */}
+                        {/* v0.9.821 — ÇOK-DB BELİRSİZLİK İŞARETİ: gösterilen ad onlardan BİRİ. */}
                         <td className="num">
                           {r.dbName
                             ? <>
                                 {r.dbName}
                                 {r.dbNameCount > 1 && (
-                                  <span style={{ color: 'var(--text3)', marginLeft: 4 }}
-                                    title={`Bu ifade pencerede ${r.dbNameCount} farklı veritabanına gitti; gösterilen onlardan biri.`}>
+                                  <span className="dep-sec-note" title={tf('dbList.stmt.multiDb', lang, { n: r.dbNameCount })}>
                                     +{r.dbNameCount - 1}
                                   </span>
                                 )}
@@ -626,47 +542,30 @@ export default function DatabasesPage() {
   );
 }
 
-function SectionHeader({ title, subtitle, code, tail, note }: {
+// SectionHeader — 2026-12-18 (tur 2, madde 7): kısa başlık + HelpTip (+ soluk
+// not). Eskiden başlığın altında kalıcı bir açıklama cümlesi vardı.
+function SectionHeader({ title, help, note }: {
   title: string;
-  subtitle: string;
-  code: string;
-  tail: string;
+  help: string;
   /** 2026-12-18 (D1) — uygulanmayan süzgeç beyanı; başlık satırında soluk. */
   note?: string;
 }) {
   return (
-    <>
-      <div style={{
-        fontSize: 13, fontWeight: 700, marginBottom: 4,
-        color: 'var(--text)',
-      }}>{title}{note && <span data-testid="stmt-unapplied" style={{ marginLeft: 8, fontSize: 11.5, fontWeight: 400, color: 'var(--text3)' }}>· {note}</span>}</div>
-      <div style={{ marginBottom: 12, fontSize: 12, color: 'var(--text2)' }}>
-        {subtitle}<code>{code}</code>{tail}
-      </div>
-    </>
+    <div className="dep-sec-head">
+      <span>{title}</span>
+      <HelpTip text={help} />
+      {note && <span data-testid="stmt-unapplied" className="dep-sec-note">· {note}</span>}
+    </div>
   );
 }
 
-// HonestyStrip — kaynak / tavan şeritlerinin tek görsel dili
-// (v0.9.821). Endpoints'in havuz şeridiyle aynı anatomi: sol kenarda
-// renkli çubuk, yumuşak zemin, tek paragraf.
-function HonestyStrip({ tone, children }: { tone: string; children: React.ReactNode }) {
+// HonestyStrip — kaynak / tavan şeritlerinin tek görsel dili (v0.9.821).
+// 2026-12-18 (tur 2) — tek cümle; ayrıntı (varsa) HelpTip'te.
+function HonestyStrip({ info = false, help, children }: { info?: boolean; help?: string; children: ReactNode }) {
   return (
-    <div style={{
-      padding: '8px 12px', marginBottom: 10, fontSize: 11.5,
-      border: '1px solid var(--border)', borderLeft: `3px solid ${tone}`,
-      borderRadius: 6, background: 'var(--bg2)', color: 'var(--text2)',
-      lineHeight: 1.5,
-    }}>{children}</div>
-  );
-}
-
-function EmptyHint({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{
-      padding: 14, borderRadius: 6, marginBottom: 8,
-      background: 'var(--bg2)', border: '1px dashed var(--border)',
-      fontSize: 12, color: 'var(--text3)',
-    }}>{children}</div>
+    <div className={info ? 'dep-strip dep-strip--info' : 'dep-strip'}>
+      <span>{children}</span>
+      {help && <HelpTip text={help} />}
+    </div>
   );
 }

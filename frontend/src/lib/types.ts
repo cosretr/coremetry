@@ -226,10 +226,17 @@ export interface DBTrendPoint {
 // (chstore.DBDetailTrend, GET /api/databases/detail/trend). Pencere ≤ 3 sa
 // ve db_summary_1m kapsıyorsa bucketSec=60 (source 'db_summary_1m'), aksi
 // 300 (db_summary_5m). points'te rps = kova çağrısı / bucketSec.
+// 2026-12-18 — nokta Avg ve P50'yi de taşır (aynı okuma; süre grafiği
+// Avg · P50 · P99). Çağrısız kova yükte YOK; ızgarayı istemci kurar
+// (pages/databases/trendGrid.ts).
+export interface DBDetailTrendPoint extends DBTrendPoint {
+  avgMs?: number;
+  p50Ms?: number;
+}
 export interface DBDetailTrend {
   bucketSec: number;
   source: 'db_summary_1m' | 'db_summary_5m';
-  points: DBTrendPoint[];
+  points: DBDetailTrendPoint[];
 }
 
 // DBTrend — per-row sparkline (#1) + latest-bucket health snapshot
@@ -258,8 +265,26 @@ export interface DBTrend {
   curP99Ms: number;
   /** Pencerede tek bir TAM kova bile yoktu — rozet dolmakta olandan. */
   curFromPartial?: boolean;
-  /** v0.10.2450 — kova genişliği (sn); yalnız messaging trendi taşır (60 | 300). Yok → 300. */
+  /** v0.10.2450 — kova genişliği (sn); messaging 60 | 300; /databases liste
+   *  trendi 2026-12-18'den beri pencereden türer (300 … 86400). Yok → 300. */
   bucketSec?: number;
+  /** 2026-12-18 (tur 2 inceleme) — cur* kovası bucketSec'ten farklıysa (liste
+   *  trendi uzun pencerede; çip yine son TAM 5 dk kovadan) 300. Yok → bucketSec. */
+  curBucketSec?: number;
+}
+
+/** 2026-12-18 (Databases tur 2) — /api/databases/trends zarfı: seriler, kova
+ *  adımı ve satır tavanı bayrağı (capped iken bazı satırların trendi yok). */
+export interface DBTrendsResult {
+  trends: DBTrend[] | null;
+  bucketSec: number;
+  capped: boolean;
+}
+
+/** useDepTrends'in iki kind için ortak yükü. */
+export interface DepTrends {
+  list: DBTrend[] | null;
+  capped: boolean;
 }
 
 // DBCallerBreakdown — one row of the per-(service, pod)
@@ -911,6 +936,8 @@ export interface DatabasesOverview {
   source?: string;
   /** Receiver paneli neden hiç doldurulmadı ("env"). Boş = doldu. */
   receiversSkipped?: string;
+  /** 2026-12-18 — receiver keşfi bir motorda HATA verdi: panelin boşluğu "veri yok" değil. */
+  receiversFailed?: boolean;
   /**
    * v0.10.18 (F0.9a) — İKİ PANELİN VERİ UFKU FARKLI.
    *

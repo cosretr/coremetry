@@ -17945,3 +17945,86 @@ exemplar'ları okur; bu satırlarda 2xx-5xx hep 0, "Exemplars unavailable" çık
 - Ortak TrendDelta: "yeni" yalnız Endpoints'te (yeni `zeroPrior="new"` kipi). Varsayılan kip Databases ve Messaging
   listelerinde "listede yeni" olarak kaldı (td.listNew / td.listNewTitle): o tablolar hâlâ iki top-N okumasını
   kıyaslıyor, "yeni" orada kanıtsız iddia olurdu.
+
+## 2026-12-18 — Databases sayfası tur 2 (yedi madde)
+
+- **Renk yalnız sapan değerde:** System çipi teknoloji rengiyle boyanıyordu (Oracle ve Redis kırmızı, ClickHouse
+  sarı). Trend hücresindeki p99 çipi mutlak eşikle boyanıyordu (>500 ms kırmızı, >200 ms sarı). İkisi de artık nötr
+  gri; detay başlığındaki sistem rozeti de maviden griye geçti. Renk yalnız Err % rozetinde, hata çipinde ve problem
+  işaretinde kaldı. Çip paylaşılan bileşende olduğu için /messaging'deki Kafka ve RabbitMQ çipleri de nötr. Bu,
+  v0.8'deki "geleneksel teknoloji rengi" sunum kararını tersine çeviriyor.
+- **Receiver paneli:** Receiver satırları 13 kolonla çiziliyordu ve RED, trend ve çağıran hücreleri hep 0 ya da "—"
+  kalıyordu. Panel artık yalnız System · Instance · Problems gösteriyor. Gösterilecek satır yokken panel hiç
+  çizilmiyor (aşağıdaki "boş dakikalar ve Receiver paneli" girdisi); kalıcı paragraf ve boş tablo kalktı. Receiver
+  tablosunda System kolonu 250 px (VIA RECEIVER rozeti kırpılıyordu).
+- **Her süzgeç tek denetim:** Kalkan kopyalar:
+  - şeritteki "All types" (?dbsys) ve "All db names" (?dbname) seçicileri,
+  - tablonun kendi şeridi (System ?msys, arama, "N of M" sayacı).
+
+  İşlevlerin yeni yeri: System ve Database başlık hunilerinde (Instance ve Top callers hunileri zaten vardı), arama
+ListPage arama yuvasında (?q, iki tabloyu da süzer), sayaç bölüm başlığında ("X / N"). Eski ?msys bağlantısı
+?dbsys'e çevrilir; ikisi birden varsa ?dbsys kazanır. Clear artık q ve msys'i de siler, compare'i korur.
+/messaging'in şeridi aynen duruyor.
+- **İfade merceği:** Detay sayfasının ifade kartı yalnız toplam süreye göre sıralıydı. Artık Toplam süre / Hata /
+  P99 merceği var (?stmtLens). Hata ve P99 merceği, aynı ön-toplam ucundan (/api/databases/statements,
+  db_statement_summary_5m) sunucu sırasıyla ilk 10'u okur; yeni ham span okuması yok. P95 her mercekte duruyor; Hata
+  ya da P99 kolonu yalnız kendi merceğinde çıkıyor. Liste sayfasındaki ifade kartına mercek eklenmedi.
+- **Doğrudan trace bağlantıları:** dbTracesHref artık minMs ve sort alıyor. Üç yeni bağlantı:
+  - P99 karosunda "P99'dan yavaş" (minMs = floor(p99), en yavaş önce),
+  - Hata karosunda "hatalı trace'ler" (hasError),
+  - çağıran satırında "↗ trace'ler" (service = çağıran, bu DB süzgeciyle).
+
+  Bağlantı yalnız eşleşen trace olabildiğinde çıkar (çağrı ve ölçülmüş P99 varken, hata sayısı > 0 iken). Süre
+yüklemi ham yolda DB süzgeciyle aynı span'e uygulanır.
+- **Liste trend sütunu:** Her pencere 5 dk kovayla okunuyordu. LIMIT 200000 alfabetik sırayla sessizce kesiyordu (7
+  g ≈ 100 DB'de tavan aşılıyordu). Ayrıca env seçiliyken trend tüm ortamları gösterdiği hâlde bunu söylemiyordu.
+  Yeni hâl:
+  - Kova adımı pencereden türüyor: ≤ 5 sa pencerede 5 dk; daha uzun pencerede gün bölen basamaklardan biri (10 dk …
+1 g), DB başına en çok 60 nokta.
+  - Sağlık çipleri (p99, Err %, rps) her pencerede yine son TAM 5 dk kovadan okunuyor. 5 sa'ten uzun pencerede bunun
+için ayrı, sınırlı bir okuma var: aynı MV, DB başına tek satır (LIMIT 1 BY). Böylece 3 sa ya da 12 sa'lik kova yarım
+saat önceki bir arızayı seyreltmiyor. İpucu "5 dk" diyor (curBucketSec).
+  - Tavan dolarsa yarım kalmış son seri atılıyor ve yanıt capped taşıyor; hücre "tavan" der.
+  - /api/databases/trends yükü {trends, bucketSec, capped} zarfına geçti (önbellek anahtarı v2).
+  - env seçiliyken başlıkta "Trend · tüm ortamlar" yazıyor.
+
+  Kalan sınırlar: trend env'e göre daralmaz (db env MV ikizi ayrı iş); kesme sırası hâlâ alfabetik.
+- **TR / EN katalog:** Şu dosyalar katalogdan okuyor: Databases liste sayfası, Database detay sayfası, hata ve
+  problem kartları, ufuk beyanları, kova etiketi, paylaşılan tablonun metinleri. Açıklama cümleleri HelpTip'e
+  taşındı; dürüstlük şeritleri tek cümleye indi. Tablo başlıkları TR'de de İngilizce kaldı (Services v0.9.1329
+  kararıyla aynı); /messaging'in EN metinleri ve kolonları değişmedi. i18n mandalı TR 778 → 768, EN 1736 → 1688.
+
+## 2026-12-18 — Databases detay grafikleri: boş dakikalar ve Receiver paneli
+
+**Sorun (operatör):** /database detayında Süre ve Hata % grafikleri 1 dk kovada "parça parça" görünüyordu; ayrıca
+/databases Receiver paneli veri yokken de başlık + sebep satırıyla açılıyordu.
+
+**Kök neden:** `/api/databases/detail/trend` yalnız çağrı olan kovaları döndürür (boş kova yok sözleşmesi,
+`chstore/db_detail_trend.go`). Hiçbir katman zamanı ızgaraya oturtmuyordu: tek serili panelde `framesToAligned`
+null eklemez (`lib/chart/dataFrame.ts` sameGrid dalı), uPlot null görmediği için her sessizliği iki komşu örnek
+arasında çapraz çizgiyle birleştiriyordu. Az trafikli veritabanında Çağrı/s sessizlikte 0'a inmiyor, Hata % ve
+P99 tek örnekli dakikalar arasında testere dişi çiziyordu. Sağ kenardaki dolmakta olan kova da Çağrı/s'te sahte bir
+düşüş üretiyordu (kısmi sayı / tam kova genişliği).
+
+**Karar:**
+1. Çağrı/s: pencere içindeki çağrısız tam kova 0 çizilir (gerçek değer); dolmakta olan son kova çizilmez.
+2. Hata % ve süre: boş kova değersizdir (asla 0). En çok 5 kovalık sessizlik komşuları arasında çizgiyle
+   köprülenir, daha uzunu görünür boşluk kalır, komşusuz örnek nokta olarak görünür.
+3. Süre grafiği Avg · P50 · P99 (tablolarla aynı sıra). Üçü de aynı okumadan: db_summary_1m / db_summary_5m
+   `duration_sum_state` ve `quantilesTDigestState(0.5, 0.95, 0.99)` taşır; mevcut trend sorgusunun SELECT'i
+   genişledi, ek sorgu ve ham spans okuması yok, LIMIT / max_execution_time / zaman sınırları aynı.
+4. **SIKI boşluk kuralı (operatör onayı 2026-08-06, "null boşluk çizilir") yalnız bu iki grafik için
+   gevşetildi** (/database detayının Hata % ve Süre panelleri). Gevşetme `CorePanel` üzerinde açık bir tercihle
+   (`bridgeNullRuns`) yapılır; tek tüketicisi `DatabaseTrendCards`. Diğer her grafik SIKI varsayılanda kalır
+   (`spanNulls: false`); varsayılanı test sabitler (CorePanel.smoke.test.tsx).
+5. Receiver paneli: gösterilecek receiver satırı yoksa (hiç yok, System süzgeci hepsini eledi ya da db.name süzgeci
+   açık) panel hiç çizilmez: başlık, boş tablo, sebep metni, yer tutucu yok; satır gelince kendiliğinden belirir.
+   Yüklenirken de çizilmez. Tek istisna: receiver okuması düştüyse (`receiversFailed`, sunucu artık hatayı
+   sessizce yutmuyor) tek kısa "kullanılamıyor" satırı basılır; başarısızlık yokluk gibi gösterilmez.
+   Çizilmeyen panelin saklama ufku beyanı da basılmaz.
+
+**Kaldırılan:** boş receiver panelinin "(0)" ve "(gizli)" başlıkları ile HelpTip sebepleri (receiver kur önerisi,
+env atlandı, System eşleşmedi, db.name gizledi, saklama ufku boş paneli açıklıyor); katalogdan `dbList.recvTitleHidden`,
+`dbList.recvHiddenHelp`, `dbList.recv.empty`, `dbList.recv.envSkipped`, `dbList.recv.noMatch`, `dbHorizon.recvEmpty`,
+`dbDetail.chart.p99` (yerine `dbDetail.chart.duration`). env süzgecinde receiver keşfinin koşmadığı bilgisi üstteki
+"ham spans" şeridinin HelpTip'inde kalır.

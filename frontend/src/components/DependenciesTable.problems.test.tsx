@@ -18,7 +18,7 @@ import { DependenciesTable, OpenProblemsMark, type DepRow } from './Dependencies
 // v0.10.2311 — metinler arayüz dilinde; bu test bugünkü Türkçe metni pinler.
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
 vi.mock('@/lib/queries/dependencies', () => ({
-  useDepTrends: () => ({ isPending: false, data: [] }),
+  useDepTrends: () => ({ isPending: false, data: { list: [], capped: false } }),
   useDepDetail: () => ({ isPending: false, data: null }),
 }));
 vi.mock('@/features/dependencies/DetailDrawer', () => ({ DetailDrawer: () => null }));

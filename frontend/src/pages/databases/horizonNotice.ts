@@ -21,16 +21,18 @@
 // hangi cümlenin basılacağı bir doğruluk sorusu. Saf tutuluyor ki
 // canlı CH olmadan test edilebilsin.
 
+import { t, tf, type Lang } from '@/lib/i18n';
 export interface HorizonNotice {
-  /** Beyanın tonu: boş panelin sebebini AÇIKLIYOR mu, yoksa sadece sınır mı bildiriyor. */
-  kind: 'explains-empty' | 'declares-limit';
+  /** Beyanın tonu: yalnız sınır bildirimi. 2026-12-18 — 'explains-empty' kalktı:
+   *  boş receiver paneli artık hiç çizilmez (operatör), açıklanacak boşluk yok. */
+  kind: 'declares-limit';
   text: string;
 }
 
 /** Gün sayısını okunur süreye çevirir. */
-export function fmtHorizon(days: number): string {
-  if (days >= 2) return `${days} gün`;
-  return '1 gün';
+export function fmtHorizon(days: number, lang: Lang = 'tr'): string {
+  // 2026-12-18 (Databases tur 2, madde 7) — TR / EN katalog.
+  return days >= 2 ? tf('dbHorizon.days', lang, { n: days }) : t('dbHorizon.oneDay', lang);
 }
 
 /**
@@ -38,7 +40,7 @@ export function fmtHorizon(days: number): string {
  *
  * @param windowSec  operatörün seçtiği pencere (saniye)
  * @param horizonDays sunucunun bildirdiği ETKİN saklama (0 = bilinmiyor)
- * @param rowCount   panelde kaç satır var
+ * @param rowCount   panelde kaç satır var (0 = panel çizilmiyor)
  *
  * null dönerse hiçbir şey ilan edilmez.
  */
@@ -46,6 +48,7 @@ export function receiverHorizonNotice(
   windowSec: number,
   horizonDays: number | undefined,
   rowCount: number,
+  lang: Lang = 'tr',
 ): HorizonNotice | null {
   // Ufuk bilinmiyorsa SUS. Uydurma bir sayı ilan etmek, ilan etmemekten
   // kötüdür — düzeltmenin kendisi yeni bir yalan olur.
@@ -56,21 +59,12 @@ export function receiverHorizonNotice(
   // Pencere ufkun içindeyse ortada bir asimetri YOK; beyan gürültü olur.
   if (windowSec <= horizonSec) return null;
 
-  const h = fmtHorizon(horizonDays);
-  if (rowCount === 0) {
-    // ⚠ ASIL DÜZELTME. Boş panelin sebebi kurulum DEĞİL, saklama.
-    return {
-      kind: 'explains-empty',
-      text:
-        `Bu panel ham metric_points okuyor ve saklama ${h} — seçtiğin pencere daha uzun. ` +
-        `Panelin boş olması receiver'ın kurulu olmadığı anlamına GELMEZ; ` +
-        `${h} öncesinin verisi silinmiş olabilir. Pencereyi ${h} ya da altına indirip tekrar bak.`,
-    };
-  }
-  return {
-    kind: 'declares-limit',
-    text: `Bu panel ham metric_points okuyor; saklama ${h} — pencerenin daha eski kısmı boş görünür.`,
-  };
+  // 2026-12-18 (operatör: "Receiver paneli veri yokken açılmasın") — satır
+  // yoksa panel çizilmez; çizilmeyen panelin ufku da ilan edilmez. Eski
+  // 'explains-empty' dalı (boş paneli "kurulum değil saklama" diye açıklayan)
+  // boş panelle birlikte kalktı; "receiver kur" yanlış teşhisi de artık yok.
+  if (rowCount <= 0) return null;
+  return { kind: 'declares-limit', text: tf('dbHorizon.recvLimit', lang, { h: fmtHorizon(horizonDays, lang) }) };
 }
 
 /**
@@ -84,12 +78,10 @@ export function receiverHorizonNotice(
 export function spanHorizonNotice(
   windowSec: number,
   horizonDays: number | undefined,
+  lang: Lang = 'tr',
 ): HorizonNotice | null {
   if (!horizonDays || horizonDays <= 0) return null;
   if (!Number.isFinite(windowSec) || windowSec <= 0) return null;
   if (windowSec <= horizonDays * 86400) return null;
-  return {
-    kind: 'declares-limit',
-    text: `Bu panelin ufku ${fmtHorizon(horizonDays)} — seçtiğin pencerenin daha eski kısmı boş görünür.`,
-  };
+  return { kind: 'declares-limit', text: tf('dbHorizon.span', lang, { h: fmtHorizon(horizonDays, lang) }) };
 }

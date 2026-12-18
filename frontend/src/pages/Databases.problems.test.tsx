@@ -38,7 +38,7 @@ vi.mock('@/lib/api', () => {
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/SavedViewsBar', () => ({ SavedViewsBar: () => null }));
 vi.mock('@/lib/queries/dependencies', () => ({
-  useDepTrends: () => ({ isPending: false, data: [] }),
+  useDepTrends: () => ({ isPending: false, data: { list: [], capped: false } }),
   useDepDetail: () => ({ isPending: false, data: null }),
 }));
 vi.mock('@/features/dependencies/DetailDrawer', () => ({ DetailDrawer: () => null }));

@@ -227,6 +227,17 @@ describe('dbTracesHref', () => {
     return g ? JSON.parse(decodeURIComponent(g)) : null;
   }
 
+  // 2026-12-18 (Databases tur 2, madde 5) — "P99'dan yavaş çağrılar" pivotu.
+  it('minMs + sort geçer; verilmezse yazılmaz', () => {
+    const slow = q(dbTracesHref({ window: w, system: 'oracle', instance: 'orders-db', minMs: 120, sort: 'duration' }));
+    expect(slow.get('minMs')).toBe('120');
+    expect(slow.get('sort')).toBe('duration');
+    expect(slow.get('rootOnly')).toBe('false');
+    const plain = q(dbTracesHref({ window: w, system: 'oracle', instance: 'orders-db' }));
+    expect(plain.has('minMs')).toBe(false);
+    expect(plain.has('sort')).toBe(false);
+  });
+
   it('instance için MV coalesce zincirinin ALTI adını da OR ile sorar', () => {
     const g = decodeGroup(dbTracesHref({ window: w, system: 'clickhouse', instance: 'coremetry-monolithic' }));
     const or = (g.groups ?? []).find((x: { join: string }) => x.join === 'OR');

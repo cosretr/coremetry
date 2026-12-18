@@ -91,22 +91,36 @@ export function nearestFilledIdx(
 // TARAMA sınırıdır: pencere dışı noktalar çizilmez, ama pencere kenarındaki
 // örneğin komşusu pencere dışında doluysa çizgi oraya uzanıyordur ve nokta
 // basılmaz.
+//
+// 2026-12-18 — `maxRun` (varsayılan 0 = SIKI doktrin, davranış bayt-aynı):
+// köprüleme açık bir panelde (bridgeNullRuns) en çok `maxRun` null'lık bir
+// boşluğun ötesindeki dolu komşu çizgiyle bağlıdır; örnek ancak her iki
+// yanda o mesafede dolu komşu yoksa yalıtıktır.
 export function isolatedPointIdxs(
   values: ArrayLike<number | null | undefined>,
   i0 = 0,
   i1 = values.length - 1,
+  maxRun = 0,
 ): number[] | null {
   const filled = (i: number) => {
     const v = values[i];
     return v != null && Number.isFinite(v);
+  };
+  const reach = Math.max(0, Math.floor(maxRun)) + 1;
+  const linked = (i: number, dir: 1 | -1) => {
+    for (let d = 1; d <= reach; d++) {
+      const j = i + dir * d;
+      if (j < 0 || j >= values.length) return false;
+      if (filled(j)) return true;
+    }
+    return false;
   };
   const out: number[] = [];
   const lo = Math.max(0, i0);
   const hi = Math.min(values.length - 1, i1);
   for (let i = lo; i <= hi; i++) {
     if (!filled(i)) continue;
-    if (i > 0 && filled(i - 1)) continue;
-    if (i < values.length - 1 && filled(i + 1)) continue;
+    if (linked(i, -1) || linked(i, 1)) continue;
     out.push(i);
   }
   return out.length ? out : null;
@@ -116,9 +130,49 @@ export function isolatedPointIdxs(
 // `show` true iken (uPlot tüm noktaları zaten basıyor) karışmaz; false iken
 // yalnız yalıtık örneklerin indeksleri çizilir. Durum yok, bilgi u'dan.
 export function isolatedPointsFilter(u: uPlot, seriesIdx: number, show: boolean): number[] | null {
+  return isolatedFilterWith(u, seriesIdx, show, 0);
+}
+
+function isolatedFilterWith(u: uPlot, seriesIdx: number, show: boolean, maxRun: number): number[] | null {
   if (show) return null;
   const vals = u.data[seriesIdx] as ArrayLike<number | null | undefined> | undefined;
   if (!vals) return null;
   const idxs = (u.series[0] as { idxs?: [number, number] }).idxs;
-  return isolatedPointIdxs(vals, idxs?.[0] ?? 0, idxs?.[1] ?? vals.length - 1);
+  return isolatedPointIdxs(vals, idxs?.[0] ?? 0, idxs?.[1] ?? vals.length - 1, maxRun);
+}
+
+// ── 2026-12-18 — AÇIK KÖPRÜLEME (yalnız bridgeNullRuns veren panel) ───────
+//
+// SIKI doktrin (operatör onayı 2026-08-06) varsayılan olarak kalır. Bir panel
+// `bridgeNullRuns: N` verirse en çok N kovalık null dizisi komşuları arasında
+// çizgiyle köprülenir, daha uzunu boşluk olarak kalır. İlk tüketici /database
+// detayının Hata % ve süre grafikleri (DECISIONS 2026-12-18).
+//
+// uPlot boşluğu [önceki dolu x, sonraki dolu x] px aralığı olarak verir
+// (align 0): N null'luk dizide aralık (N+1)·step, yani null süresi N·step.
+// factor N + 0.5 → N köprülenir, N+1 köprülenmez (px yuvarlamasına pay).
+
+/** bridgeRunFactor — isBridgeableGap faktörü: en çok `maxRun` null köprülenir. */
+export function bridgeRunFactor(maxRun: number): number {
+  return Math.max(0, Math.floor(maxRun)) + 0.5;
+}
+
+/** bridgeGapsRefiner — uPlot series.gaps geri çağrısı (≤ maxRun null köprülenir). */
+export function bridgeGapsRefiner(maxRun: number) {
+  const factor = bridgeRunFactor(maxRun);
+  return (u: uPlot, _sidx: number, _idx0: number, _idx1: number, nullGaps: [number, number][]): [number, number][] => {
+    if (!nullGaps.length) return nullGaps;
+    const xs = u.data[0] as number[];
+    const step = medianStep(xs);
+    if (step <= 0) return nullGaps;
+    const x0 = u.scales.x.min ?? xs[0];
+    const pxPerSec = (u.valToPos(x0 + step, 'x', true) - u.valToPos(x0, 'x', true)) / step;
+    return filterGapsPx(nullGaps, pxPerSec, step, factor);
+  };
+}
+
+/** bridgedPointsFilter — köprülü panelde yalnız gerçekten yalıtık örnek nokta olur. */
+export function bridgedPointsFilter(maxRun: number) {
+  return (u: uPlot, seriesIdx: number, show: boolean): number[] | null =>
+    isolatedFilterWith(u, seriesIdx, show, maxRun);
 }

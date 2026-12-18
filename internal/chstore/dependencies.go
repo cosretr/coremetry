@@ -860,6 +860,10 @@ type DatabasesOverview struct {
 	// ReceiversSkipped — receiver paneli neden hiç doldurulmadı.
 	// Boş = doldu. Şu an tek sebep var: "env".
 	ReceiversSkipped string `json:"receiversSkipped,omitempty"`
+	// ReceiversFailed — 2026-12-18: receiver keşfi en az bir motorda HATA
+	// verdi (eskiden sessizce atlanıyordu). /databases boş receiver panelini
+	// hiç çizmez; bu bayrak "okunamadı"yı "veri yok"tan ayırır.
+	ReceiversFailed bool `json:"receiversFailed,omitempty"`
 	// v0.10.18 (F0.9a) — İKİ PANELİN UFKU FARKLI ve bu hiçbir yerde
 	// söylenmiyordu. Sayılar sunucuda hesaplanıyor çünkü etkin değer
 	// `system_settings`'ten geliyor; arayüzde sabit yazmak, operatör
@@ -1113,6 +1117,9 @@ func (s *Store) GetDatabases(ctx context.Context, q DatabasesQuery) (*DatabasesO
 			}
 			extra, capped, err := s.discoverReceiverInstances(ctx, from, to, prefix.metric, prefix.system, nil)
 			if err != nil {
+				if ctx.Err() == nil {
+					ov.ReceiversFailed = true
+				}
 				continue
 			}
 			if capped {

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router';
+import { useLang, t, tf } from '@/lib/i18n';
 import { Card, PanelTitle } from '@/components/ui';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
@@ -40,6 +41,7 @@ const PROBLEM_COLS: ColumnDef<Problem>[] = [
 ];
 
 export function DatabaseProblemsSection({ refObj, range }: { refObj: DatabaseRef; range: TimeRange }) {
+  const lang = useLang(); // 2026-12-18 (Databases tur 2, madde 7) — TR / EN katalog
   const subjects = useMemo(
     () => dbProblemSubjectForms({ system: refObj.system, instance: refObj.instance, dbName: refObj.dbName, source: refObj.source }),
     [refObj.system, refObj.instance, refObj.dbName, refObj.source]);
@@ -65,14 +67,14 @@ export function DatabaseProblemsSection({ refObj, range }: { refObj: DatabaseRef
   const state: Omit<DataTableStateProps<Problem>, 'dt'> =
     pending ? { kind: 'loading' }
     : failed && rows.length === 0 ? { kind: 'error' }
-    : { kind: 'empty', message: 'Bu pencerede bu veritabanı için açılmış problem yok — açık bir alarm da pencereyle kesişen çözülmüş bir alarm da bulunmuyor' };
+    : { kind: 'empty', message: t('dbProb.empty', lang) };
   const openCount = rows.filter(p => p.status !== 'resolved').length;
   const nowNs = Date.now() * 1e6;
 
   return (
     <Card header={
-      <PanelTitle sub={rows.length > 0 ? `${openCount} açık · ${rows.length - openCount} çözülmüş (bu pencerede)` : 'kapasite, yavaş ifade ve hedefli kurallar'}>
-        Problems on this database
+      <PanelTitle sub={rows.length > 0 ? tf('dbProb.sub', lang, { open: openCount, resolved: rows.length - openCount }) : t('dbProb.subEmpty', lang)}>
+        {t('dbProb.title', lang)}
       </PanelTitle>
     }>
       <div className="table-wrap">
@@ -88,7 +90,7 @@ export function DatabaseProblemsSection({ refObj, range }: { refObj: DatabaseRef
                 <DataTableCell dt={dt} col="status" row={p}>
                   {/* Renk yalnız sapan değerde: açık = uyarı, çözülmüş = nötr. */}
                   <span className={`badge ${p.status === 'resolved' ? 'b-gray' : 'b-warn'}`} style={{ fontSize: 9 }}>
-                    {p.status === 'resolved' ? 'çözüldü' : p.status === 'acknowledged' ? 'görüldü' : 'açık'}
+                    {t(p.status === 'resolved' ? 'dbProb.st.resolved' : p.status === 'acknowledged' ? 'dbProb.st.ack' : 'dbProb.st.open', lang)}
                   </span>
                 </DataTableCell>
                 <td title={p.description || p.ruleName}>
@@ -103,7 +105,7 @@ export function DatabaseProblemsSection({ refObj, range }: { refObj: DatabaseRef
       </div>
       {failed && rows.length > 0 && (
         <div role="alert" className="field-error" style={{ marginTop: 6 }}>
-          Problem okumalarından biri düştü — liste eksik olabilir.
+          {t('dbProb.partial', lang)}
         </div>
       )}
     </Card>

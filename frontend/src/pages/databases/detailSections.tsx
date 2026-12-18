@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, type KeyboardEvent } from 'react';
-import { useT, useLang, tf, t as tKey } from '@/lib/i18n';
+import { useT, useLang, tf, t as tKey, type Lang } from '@/lib/i18n';
+import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); 2026-12-18 satır linki
 import { rowClickHandlers } from '@/lib/utils';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
@@ -22,9 +23,10 @@ import { PostgresPanel } from '@/features/dependencies/panels/PostgresPanel';
 import { MySQLPanel } from '@/features/dependencies/panels/MySQLPanel';
 import { RedisPanel } from '@/features/dependencies/panels/RedisPanel';
 import type {
-  DBCallerBreakdown, DBDetail, DBDetailTrend, DBTrendPoint, SlowQueryRow, SpanMetricSeries, TimeRange,
+  DBCallerBreakdown, DBDetail, DBDetailTrend, SlowQueryRow, SpanMetricSeries, TimeRange,
 } from '@/lib/types';
 import { dbTrendPanelTitle } from './trendBucket';
+import { dbTrendGrid, DB_TREND_BRIDGE_BUCKETS, type DbTrendGrid } from './trendGrid';
 import type { DatabaseRef } from './databaseParam';
 import { addressScopeNotice } from './addressScope';
 import { errRatePpDelta } from './errRateDelta';
@@ -108,20 +110,22 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
         display: 'flex', alignItems: 'center', gap: 10,
         flexWrap: 'wrap', marginBottom: 4,
       }}>
-        <span className="badge b-info" style={{ fontSize: 10, textTransform: 'uppercase' }}>
+        {/* 2026-12-18 (tur 2, madde 1) — sistem rozeti nötr (b-info mavi
+            teknoloji adına renk veriyordu; renk yalnız sapan değerde). */}
+        <span className="badge b-gray" style={{ fontSize: 10, textTransform: 'uppercase' }}>
           {refObj.system}
         </span>
         <span className="mono" style={{ fontSize: 15, fontWeight: 600 }}>
           {refObj.dbName || refObj.instance}
         </span>
         <span className="badge b-gray mono" style={{ fontSize: 10 }}
-          title="db_summary_5m resolves the instance through six rungs (peer.service → server.address → net.peer.name → db.host → db.name → service.name); this is whichever one it found.">
+          title={tKey('dbDetail.instanceTip', lang)}>
           {refObj.instance}
         </span>
         {refObj.source === 'receiver' && (
-          <span className="badge b-info" style={{ fontSize: 10 }}
-            title="Discovered via an OpenTelemetry database receiver — the engine panel below reads its metrics directly.">
-            via receiver
+          <span className="badge b-gray" style={{ fontSize: 10 }}
+            title={tKey('dbDetail.viaReceiverTip', lang)}>
+            {tKey('deps.viaReceiver', lang)}
           </span>
         )}
         {/* 2026-12-18 (D2) — sayfa env'e göre DARALMAZ; rozet bunu söyler
@@ -143,7 +147,7 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
             to={dbTracesHref({
               window: range, system: refObj.system,
               instance: refObj.instance, dbName: refObj.dbName || undefined,
-            })}>Traces →</Link>
+            })}>{tKey('dbDetail.traces', lang)} →</Link>
           <Link className="accent" style={{ fontSize: 12, padding: '3px 10px', gap: 5 }}
             to={`/databases/slow-queries?dbsys=${encodeURIComponent(refObj.system)}`
               + (refObj.dbName ? `&dbname=${encodeURIComponent(refObj.dbName)}` : '')}>
@@ -156,13 +160,13 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
           empty db.name is a real state, not a missing value, and it
           means something much wider than the row label suggests. */}
       <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 12 }}>
-        Scope:{' '}
+        {tKey('dbDetail.scope', lang)}{' '}
         <span className="mono" style={{ color: 'var(--text2)' }}>
           {refObj.system} / {refObj.instance}
         </span>
         {refObj.dbName
-          ? <> · database <span className="mono" style={{ color: 'var(--text2)' }}>{refObj.dbName}</span></>
-          : <> · <b>every database</b> on this instance (all db.name values)</>}
+          ? <> · {tKey('dbDetail.scopeDb', lang)} <span className="mono" style={{ color: 'var(--text2)' }}>{refObj.dbName}</span></>
+          : <> · {tKey('dbDetail.scopeAll', lang)}</>}
         {/* v0.10.19 (F0.8) — ADRES KAPSAMI. Yalnız ÖLÇÜLDÜYSE çıkar;
             ölçülmemiş bir sonucu "tek adres" diye okumak tekilliği
             yanlış yere iddia etmek olurdu. */}
@@ -199,8 +203,26 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
  * "listede yeni" cümlesi yanlış olurdu. Renk yalnız kötüleşen değerde
  * (K5/T9) — TrendDelta ve PpDelta bu kuralı kendileri uygular.
  */
-export function DatabaseSignalStrip({ d }: { d: DBDetail }) {
+export function DatabaseSignalStrip({ d, refObj, range }: {
+  d: DBDetail;
+  /** 2026-12-18 (tur 2, madde 5) — karo içi trace bağlantıları için kimlik + pencere. */
+  refObj?: DatabaseRef;
+  range?: TimeRange;
+}) {
   const lang = useLang();
+  // 2026-12-18 (tur 2, madde 5) — "P99'dan yavaş çağrılar": bu DB'nin span'i
+  // P99'un altına inmeyen trace'ler (süre yüklemi span düzeyinde, en yavaş
+  // önce). Yalnız ölçülmüş bir P99 ve çağrı varken: aksi hâlde bağlantı boş
+  // bir listeye inerdi. Hata karosu aynı yoldan hasError ile.
+  const p99Floor = Math.floor(d.p99DurationMs);
+  const slowHref = refObj && range && d.spanCount > 0 && p99Floor > 0
+    ? dbTracesHref({ window: range, system: refObj.system, instance: refObj.instance,
+        dbName: refObj.dbName || undefined, minMs: p99Floor, sort: 'duration' })
+    : null;
+  const errHref = refObj && range && d.errorCount > 0
+    ? dbTracesHref({ window: range, system: refObj.system, instance: refObj.instance,
+        dbName: refObj.dbName || undefined, hasError: true })
+    : null;
   const cmp = d.hasPrior === true;
   // v0.10.1025 (inceleme R5) — current pencerede HİÇ çağrı yoksa gecikme
   // ölçülmemiştir: "0.0 ms" bir ölçüm değil, yokluk. Ona karşı çizilen
@@ -217,20 +239,21 @@ export function DatabaseSignalStrip({ d }: { d: DBDetail }) {
         display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(104px, 1fr))',
         gap: 8, marginBottom: cmp ? 6 : 14,
       }}>
-        <StatTile label="Calls">
+        <StatTile label={tKey('dbDetail.tile.calls', lang)}>
           {fmtNum(d.spanCount)}
           {cmp && <TrendDelta cur={d.spanCount} prior={d.priorSpanCount} kind="neutral" zeroPrior="was-zero" />}
         </StatTile>
-        <StatTile label="Errors">
+        <StatTile label={tKey('dbDetail.tile.errors', lang)}>
           {fmtNum(d.errorCount)}
           {cmp && <TrendDelta cur={d.errorCount} prior={d.priorErrorCount} kind="lowerBetter" zeroPrior="was-zero" />}
+          {errHref && <Link className="dep-tile-link" data-testid="db-err-traces" to={errHref}>{tKey('dbDetail.errTraces', lang)} →</Link>}
         </StatTile>
-        <StatTile label="Err rate"
+        <StatTile label={tKey('dbDetail.tile.errRate', lang)}
           tone={d.errorRate > 5 ? 'err' : d.errorRate > 0 ? 'warn' : undefined}>
           {percent(d.errorRate, lang, { from: 'pct' })}
           {cmp && d.priorErrorRate !== undefined && <PpDelta cur={d.errorRate} prior={d.priorErrorRate} />}
         </StatTile>
-        <StatTile label="Avg">
+        <StatTile label={tKey('dbDetail.tile.avg', lang)}>
           {duration(d.avgDurationMs, lang)}
           {cmpLatency && <TrendDelta cur={d.avgDurationMs} prior={d.priorAvgDurationMs} kind="lowerBetter" zeroPrior="was-zero" />}
         </StatTile>
@@ -247,13 +270,15 @@ export function DatabaseSignalStrip({ d }: { d: DBDetail }) {
         <StatTile label="P99">
           {duration(d.p99DurationMs, lang)}
           {cmpLatency && <TrendDelta cur={d.p99DurationMs} prior={d.priorP99DurationMs} kind="lowerBetter" zeroPrior="was-zero" />}
+          {slowHref && <Link className="dep-tile-link" data-testid="db-slow-traces" to={slowHref}
+            title={tf('dbDetail.slowTracesTip', lang, { ms: duration(p99Floor, lang) })}>{tKey('dbDetail.slowTraces', lang)} →</Link>}
         </StatTile>
         {/* Total time — the mockup's extra tile, and the number
             that actually ranks a database against its siblings:
             calls × avg is the wall-clock this DB cost the fleet
             inside the window. v0.10.1025 — prior aynı çarpım, neutral:
             daha çok toplam süre daha çok iş de olabilir. */}
-        <StatTile label="Total time">
+        <StatTile label={tKey('dbDetail.tile.total', lang)}>
           {duration(d.spanCount * d.avgDurationMs, lang)}
           {cmp && <TrendDelta cur={d.spanCount * d.avgDurationMs} prior={priorTotal} kind="neutral" zeroPrior="was-zero" />}
         </StatTile>
@@ -266,8 +291,8 @@ export function DatabaseSignalStrip({ d }: { d: DBDetail }) {
           cümle "bir önceki pencere"; sayaçlar oranlandıysa o da yazılır. */}
       {cmp && (
         <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 14 }}>
-          Karşılaştırma: bir önceki pencere
-          {scaled && ' · sayılar, süren pencerenin dolu kısmına oranlandı'}
+          {tKey('dbDetail.cmp', lang)}
+          {scaled && tKey('dbDetail.cmpScaled', lang)}
         </div>
       )}
     </>
@@ -291,7 +316,7 @@ function PpDelta({ cur, prior }: { cur: number; prior: number }) {
       // R6b — 104 px'lik karoda "pp" tek başına alt satıra düşmesin.
       whiteSpace: 'nowrap',
     }}
-      title={`Önceki pencere: ${percent(prior, lang, { from: 'pct' })} — fark yüzde PUAN (pp), göreli oran değil`}>
+      title={tf('dbDetail.ppTip', lang, { prior: percent(prior, lang, { from: 'pct' }) })}>
       {pp.text}
     </span>
   );
@@ -300,7 +325,7 @@ function PpDelta({ cur, prior }: { cur: number; prior: number }) {
 // ── üç seri kartı ────────────────────────────────────────────────────────
 
 /**
- * DatabaseTrendCards — Calls/s · Error % · P99.
+ * DatabaseTrendCards — Calls/s · Error % · süre (Avg · P50 · P99).
  *
  * v0.10.1095 — kaynak artık TEK veritabanının trend ucu
  * (`/api/databases/detail/trend`): ≤ 3 sa pencerede db_summary_1m'den 1 dk
@@ -308,36 +333,58 @@ function PpDelta({ cur, prior }: { cur: number; prior: number }) {
  * 2026-10-04). Eskiden filo geneli `/api/databases/trends` yükünün bu kimliğe
  * düşen satırıydı — 5 dk ızgarada 10 dakikalık bir olay tek nokta oluyordu.
  * Fetch hâlâ SAYFADA; başlık kova genişliğini söyler ("· 1 dk" / "· 5 dk").
+ *
+ * 2026-12-18 — kovalar pencere ızgarasına oturur (trendGrid.ts: çağrısız
+ * kova Çağrı/s'te 0, Hata % ve sürede değersiz); Hata % ve süre panelleri
+ * ≤ DB_TREND_BRIDGE_BUCKETS kovalık sessizliği köprüler (CorePanel
+ * bridgeNullRuns; SIKI doktrinin bu iki panele özgü gevşetmesi, DECISIONS
+ * 2026-12-18). Süre paneli Avg · P50 · P99, tablolarla aynı sıra.
  */
 export function DatabaseTrendCards({ trend, pending, xRange }: {
   trend: DBDetailTrend | null | undefined;
   pending: boolean;
   xRange: { from: number; to: number };
 }) {
-  const series = useMemo(() => trendSeries(trend?.points), [trend]);
+  const lang = useLang();
+  const grid = useMemo(
+    () => dbTrendGrid(trend?.points, trend?.bucketSec, xRange.from, xRange.to),
+    [trend, xRange.from, xRange.to]);
   const bucketSec = trend?.bucketSec;
+  const panels = useMemo(() => {
+    const one = (name: string, pts: DbTrendGrid['calls']): SpanMetricSeries[] =>
+      [{ groupKey: [name], points: pts }];
+    const calls = tKey('dbDetail.chart.calls', lang);
+    const errors = tKey('dbDetail.chart.errors', lang);
+    return [
+      { k: 'calls', title: calls, unit: 'reqps', bridge: undefined,
+        items: [{ name: calls, role: 'data' as const, series: one(calls, grid.calls) }] },
+      { k: 'errors', title: errors, unit: 'percent', bridge: DB_TREND_BRIDGE_BUCKETS,
+        items: [{ name: errors, role: 'error' as const, series: one(errors, grid.errors) }] },
+      { k: 'duration', title: tKey('dbDetail.chart.duration', lang), unit: 'ms', bridge: DB_TREND_BRIDGE_BUCKETS,
+        // Tablolarla aynı sıra: Avg · P50 · P99 (aynı okumadan, ek sorgu yok).
+        items: ([[tKey('dbDetail.tile.avg', lang), grid.avg], ['P50', grid.p50], ['P99', grid.p99]] as const)
+          .map(([name, pts]) => ({ name, role: 'data' as const, series: one(name, pts) })) },
+    ];
+  }, [grid, lang]);
+  const empty = grid.calls.length === 0;
   return (
     <div className="ov-grid ov-charts-3 ov-mb">
-      {(['calls', 'errors', 'p99'] as const).map(k => (
-        <LazyMount key={k} minHeight={170}>
+      {panels.map(p => (
+        <LazyMount key={p.k} minHeight={170}>
           <Suspense fallback={<div style={{ height: 170, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
             <CorePanelMultiLazy
-              title={dbTrendPanelTitle(SERIES_TITLE[k], bucketSec)}
-              storageKey={`database-detail-${k}`}
+              title={dbTrendPanelTitle(p.title, bucketSec, lang)}
+              storageKey={`database-detail-${p.k}`}
               height={150}
-              unit={SERIES_UNIT[k]}
+              unit={p.unit}
               xRange={xRange}
+              bridgeNullRuns={p.bridge}
               // '-ms' = engine namespace (v0.9.789); one group so
               // the crosshair correlates the three.
               syncKey={msSyncKey('database-detail')}
-              emptyReason={series[k].length ? undefined
-                : (pending ? 'Yükleniyor…'
-                  : 'Bu pencerede bu veritabanı için kova yok')}
-              items={[{
-                name: SERIES_TITLE[k],
-                role: k === 'errors' ? 'error' : 'data',
-                series: series[k],
-              }]} />
+              emptyReason={empty
+                ? tKey(pending ? 'dbDetail.chart.loading' : 'dbDetail.chart.empty', lang) : undefined}
+              items={p.items} />
           </Suspense>
         </LazyMount>
       ))}
@@ -389,8 +436,10 @@ export function DatabaseTrendCards({ trend, pending, xRange }: {
  * tek gövdeye inmesi yine de bir mockup kararı, mekanik birleştirme
  * değil.
  */
-export function DatabaseCallersSection({ callers, range, env }: {
+export function DatabaseCallersSection({ callers, range, env, refObj }: {
   callers: DBCallerBreakdown[];
+  /** 2026-12-18 (tur 2, madde 5) — satırın trace pivotu bu kimlikle süzer. */
+  refObj?: DatabaseRef;
   // v0.9.967 — the page window, so a caller pill opens the service on the
   // same slice these impact numbers were computed over.
   range: TimeRange;
@@ -401,14 +450,15 @@ export function DatabaseCallersSection({ callers, range, env }: {
   const total = useMemo(
     () => callers.reduce((s, c) => s + c.spanCount * c.avgDurationMs, 0),
     [callers]);
+  const callerCols = useMemo(() => callerColsFor(lang), [lang]);
   const dt = useDataTable<DBCallerBreakdown>({
     storageKey: 'database-detail-callers',
-    columns: CALLER_COLS,
+    columns: callerCols,
     rows: callers,
     initialSort: { id: 'impact', dir: 'desc' },
   });
   return (
-    <Card header={<PanelTitle sub="service · pod, by time share">Who calls this</PanelTitle>}>
+    <Card header={<PanelTitle sub={tKey('dbDetail.callers.sub', lang)}>{tKey('dbDetail.callers.title', lang)}</PanelTitle>}>
       <div className="table-wrap">
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
@@ -417,7 +467,7 @@ export function DatabaseCallersSection({ callers, range, env }: {
             {/* v0.10.954 — tablo standardı T12: boş durum tablonun İÇİNDE, başlık durur. */}
             {dt.sortedRows.length === 0 ? (
               <DataTableState dt={dt} kind="empty"
-                message="Bu pencerede çağıran yok — seçili aralıkta bu veritabanına hiçbir uygulama span'i ulaşmadı: ya kimse çağırmadı ya da çağıranlar enstrümante değil." />
+                message={tKey('dbDetail.callers.empty', lang)} />
             ) : dt.sortedRows.map((c, i) => {
               // v0.10.929 (K5) — %0 hata nötr (b-gray); eşikler aynı.
               const errCls = c.errorRate > 5 ? 'b-err' : c.errorRate > 0 ? 'b-warn' : 'b-gray';
@@ -434,14 +484,24 @@ export function DatabaseCallersSection({ callers, range, env }: {
                         emsali ("bir tık ötedeki eylem, bir kolon
                         harcamadan görünür olur"). */}
                     <Link to={logsHref({ window: range, service: c.service, env })}
-                      aria-label={`${c.service} loglarını aç`}
-                      title={`${c.service} loglarını bu pencerede aç.\n\nBUNLAR ÇAĞIRANIN LOGLARI, veritabanının DEĞİL: Coremetry motor logu ingest etmiyor, dolayısıyla bir veritabanının "kendi" logu yok. Bir DB yavaşladığında sorulan soru zaten bu — hangi istemci, ve o istemci bu pencerede ne yazdı.`}
-                      style={{
-                        marginLeft: 6, fontSize: 10, whiteSpace: 'nowrap',
-                        color: 'var(--accent2)', fontWeight: 500,
-                      }}>
-                      ≡ logs
+                      aria-label={tf('dbDetail.callers.logsAria', lang, { svc: c.service })}
+                      title={tf('dbDetail.callers.logsTip', lang, { svc: c.service })}
+                      className="dep-row-pivot">
+                      ≡ {tKey('dbDetail.callers.logs', lang)}
                     </Link>
+                    {/* 2026-12-18 (tur 2, madde 5) — bu çağıranın BU veritabanına
+                        yaptığı çağrıların trace'leri (service = çağıran, DB
+                        kimliği süzgeçte; DB span'i çağıranın client span'i). */}
+                    {refObj && (
+                      <Link to={dbTracesHref({ window: range, system: refObj.system, instance: refObj.instance,
+                          dbName: refObj.dbName || undefined, service: c.service })}
+                        data-testid="caller-traces"
+                        aria-label={tf('dbDetail.callers.tracesAria', lang, { svc: c.service })}
+                        title={tf('dbDetail.callers.tracesAria', lang, { svc: c.service })}
+                        className="dep-row-pivot">
+                        ↗ {tKey('dbDetail.callers.traces', lang)}
+                      </Link>
+                    )}
                   </td>
                   <DataTableCell dt={dt} col="pod" row={c} value={c.pod} />
                   <DataTableCell dt={dt} col="calls" row={c} value={fmtNum(c.spanCount)} />
@@ -453,7 +513,7 @@ export function DatabaseCallersSection({ callers, range, env }: {
                   <DataTableCell dt={dt} col="p95" row={c}
                     value={c.p95DurationMs === undefined ? null : duration(c.p95DurationMs, lang)} />
                   <DataTableCell dt={dt} col="impact" row={c}
-                    title={`Bu çağıranın duvar-saati payı (çağrı × ortalama).\n\nPAYDA YÜKLENMİŞ SATIRLAR: yüzdeler bu tablodaki çağıranların toplamına göre, veritabanının tüm trafiğine göre DEĞİL. Satır sayısı değişirse her yüzde değişir.`}
+                    title={tKey('dbDetail.callers.shareTip', lang)}
                     value={total > 0 ? percent(impact / total, lang, { from: 'ratio' }) : '—'} />
                 </tr>
               );
@@ -477,9 +537,13 @@ export function DatabaseCallersSection({ callers, range, env }: {
  * yeni sekme), klavye Enter/boşluk aynı adrese.
  */
 export function DatabaseStatementsSection({
-  refObj, rows, pending, error, errorMessage, onRetry, hrefOf,
+  refObj, rows, pending, error, errorMessage, onRetry, hrefOf, lens = 'total', onLensChange,
 }: {
   refObj: DatabaseRef;
+  /** 2026-12-18 (tur 2, madde 4) — sıralama merceği (?stmtLens): toplam süre /
+   *  hata / P99. Satırlar sayfadan, merceğe göre sunucu sırasıyla iner. */
+  lens?: DbStmtLens;
+  onLensChange?: (l: DbStmtLens) => void;
   rows: SlowQueryRow[] | undefined;
   pending: boolean;
   error: boolean;
@@ -498,26 +562,33 @@ export function DatabaseStatementsSection({
   // v0.9.874 (tutarlılık denetimi BT18) — kardeşi CallersCard primitifteydi,
   // bu tablo elle <thead>'liydi. Genişlikler eski <th style={{width}}>
   // değerlerinden AYNEN alındı; Statement kolonu esner.
+  // Kolon kümesi merceğe göre: P95 ve Toplam hep durur; Hata ve P99 yalnız
+  // kendi merceğinde (dar 340 px hücrede ifade metni sıkışmasın). Sıra kaydı
+  // mercek başına ayrı (bir merceğin sırası öbürünü ezmesin).
+  const cols = useMemo(() => dbDetailStmtCols(lang, lens), [lang, lens]);
+  const lensRows = useMemo(() => dbStmtLensRows(rows, lens), [rows, lens]);
   const dt = useDataTable<SlowQueryRow>({
-    storageKey: 'database-detail-statements', columns: DB_DETAIL_STMT_COLS,
-    rows: rows ?? [], initialSort: { id: 'total', dir: 'desc' },
+    storageKey: lens === 'total' ? 'database-detail-statements' : `database-detail-statements-${lens}`, columns: cols,
+    rows: lensRows ?? [], initialSort: { id: DB_STMT_LENS_SORT[lens], dir: 'desc' },
   });
   // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
   // İÇİNDE, başlık durur (eski üç kardeş dal, aynı öncelikle). Sunucu hata
   // metni satırda kalır; yeniden dene aynı onRetry. Satır VARKEN hata (eski
   // veriyle başarısız yenileme) eskisi gibi tablonun üstünde kutu — satırlar
   // kalır, hata gizlenmez.
-  const hasRows = (rows ?? []).length > 0;
+  const hasRows = (lensRows ?? []).length > 0;
   const { search } = useLocation();
   const allStatementsHref = navHref(
     `/databases/slow-queries?dbsys=${encodeURIComponent(refObj.system)}${refObj.dbName ? `&dbname=${encodeURIComponent(refObj.dbName)}` : ''}`,
     search);
   const tableState: Omit<DataTableStateProps<SlowQueryRow>, 'dt'> =
     pending ? { kind: 'loading', skeletonRows: 5 }
-    : error ? { kind: 'error', onRetry, message: errorMessage ? `İfade listesi okunamadı: ${errorMessage}` : undefined }
+    : error ? { kind: 'error', onRetry, message: errorMessage ? tf('dbDetail.stmt.readFailed', lang, { msg: errorMessage }) : undefined }
     : {
         kind: 'empty',
-        message: `Bu pencerede ifade yok — seçili aralıkta ${refObj.system}${refObj.dbName ? ` / ${refObj.dbName}` : ''} ile eşleşen yok.`,
+        message: lens === 'errors'
+          ? tKey('dbDetail.stmt.noErrors', lang)
+          : tf('dbDetail.stmt.empty', lang, { scope: `${refObj.system}${refObj.dbName ? ` / ${refObj.dbName}` : ''}` }),
       };
   return (
     // v0.9.961 (UX denetimi G6/Ö11) — KAPSAM BEYANI. Bu panel instance'ı
@@ -530,7 +601,7 @@ export function DatabaseStatementsSection({
     // aynı sayfadaki emsali gibi, kapsam ÖNCE söyleniyor.
     <Card header={
       <PanelTitle sub={tf('dbStmt.detailSub', lang, { db: refObj.dbName || tKey('dbStmt.everyDb', lang), sys: refObj.system })}>
-        Top statements
+        {tKey('dbDetail.stmt.title', lang)}
       </PanelTitle>
     }>
       {/* v0.9.865 (tutarlılık denetimi MT1) — hata dalı HİÇ YOKTU:
@@ -540,14 +611,22 @@ export function DatabaseStatementsSection({
           içinde (tableState); bu kutu yalnız eski satırların üstünde. */}
       {error && hasRows && (
         <QueryError onRetry={onRetry} message={errorMessage}>
-          Top statements could not be loaded — this is a failed read,
-          not an idle database.
+          {tKey('dbDetail.stmt.failed', lang)}
         </QueryError>
       )}
       {/* v0.10.1162 — bu liste ilk 10; tamamı (aranabilir, sayfalı, satır
           başına Traces bağlantılı) ifade sayfasında, aynı kapsamla. */}
-      <div style={{ textAlign: 'right', fontSize: 12, marginBottom: 6 }}>
-        <Link to={allStatementsHref}>Tüm sorgular →</Link>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, marginBottom: 6 }}>
+        {onLensChange && (
+          <SegmentedControl<DbStmtLens> size="sm" value={lens} onChange={onLensChange}
+            aria-label={tKey('dbDetail.stmt.lens', lang)}
+            options={[
+              { value: 'total', label: tKey('dbDetail.stmt.lens.total', lang) },
+              { value: 'errors', label: tKey('dbDetail.stmt.lens.errors', lang) },
+              { value: 'p99', label: 'P99' },
+            ]} />
+        )}
+        <Link to={allStatementsHref} style={{ marginLeft: 'auto' }}>{tKey('stmt.allStatements', lang)} →</Link>
       </div>
       <div className="table-wrap">
         <table {...dt.tableProps}>
@@ -568,13 +647,15 @@ export function DatabaseStatementsSection({
                   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
                 } } : {})}>
                 <td className="mono"
-                  title={`${r.sampleStatement || r.statement}\n\ncalled by ${r.service}`}>
+                  title={tf('dbDetail.stmt.rowTip', lang, { stmt: r.sampleStatement || r.statement, svc: r.service })}>
                   {href
                     ? <Link to={href} onClick={stopRowClick} className="cell-link cell-link--block">{r.statement}</Link>
                     : r.statement}
                 </td>
                 <DataTableCell dt={dt} col="calls" row={r} value={fmtNum(r.count)} />
+                {lens === 'errors' && <DataTableCell dt={dt} col="errors" row={r} value={fmtNum(r.errorCount)} />}
                 <DataTableCell dt={dt} col="p95" row={r} value={duration(r.p95Ms, lang)} />
+                {lens === 'p99' && <DataTableCell dt={dt} col="p99" row={r} value={duration(r.p99Ms, lang)} />}
                 <DataTableCell dt={dt} col="total" row={r}><b>{duration(r.totalMs, lang)}</b></DataTableCell>
               </tr>
               );
@@ -621,48 +702,41 @@ export function DatabaseEnginePanels({ refObj, range }: {
 // `minWidth: 0` ve `textTransform` yok), birleştirme görünür bir değişiklik
 // + bir prop yüzeyi kararı (`value` mü `children` mi) ister. Mockup şartı.
 
-const SERIES_TITLE = { calls: 'Calls / s', errors: 'Error %', p99: 'P99 latency' } as const;
-const SERIES_UNIT = { calls: 'reqps', errors: 'percent', p99: 'ms' } as const;
 
 // v0.9.874 (tutarlılık denetimi BT18). Genişlikler eski elle yazılmış
 // <th style={{width}}> değerlerinden AYNEN alındı.
-const DB_DETAIL_STMT_COLS: ColumnDef<SlowQueryRow>[] = [
-  { id: 'statement', label: 'Statement', sortValue: r => r.statement, naturalDir: 'asc', flex: true },
-  { id: 'calls',     label: 'Calls',     sortValue: r => r.count,     numeric: true, width: 80 },
-  { id: 'p95',       label: 'P95',       sortValue: r => r.p95Ms,     numeric: true, width: 90 },
-  { id: 'total',     label: 'Total',     sortValue: r => r.totalMs,   numeric: true, width: 90 },
-];
+// 2026-12-18 (tur 2) — başlıklar katalogdan; Hata / P99 kolonu yalnız kendi merceğinde.
+export type DbStmtLens = 'total' | 'errors' | 'p99';
+/** Merceğin sunucu sıra anahtarı (/api/databases/statements ?sort=, beyaz liste). */
+export const DB_STMT_LENS_SERVER_SORT: Record<Exclude<DbStmtLens, 'total'>, 'errorCount' | 'p99Ms'> = { errors: 'errorCount', p99: 'p99Ms' };
+const DB_STMT_LENS_SORT: Record<DbStmtLens, string> = { total: 'total', errors: 'errors', p99: 'p99' };
+/** SAF: merceğin gösterdiği satırlar — hata merceğinde hatasız ifade "ilk 10"a girmez. */
+export function dbStmtLensRows(rows: SlowQueryRow[] | undefined, lens: DbStmtLens): SlowQueryRow[] | undefined {
+  if (!rows || lens !== 'errors') return rows;
+  return rows.filter(r => r.errorCount > 0);
+}
+function dbDetailStmtCols(lang: Lang, lens: DbStmtLens): ColumnDef<SlowQueryRow>[] {
+  return [
+    { id: 'statement', label: tKey('dbList.stmt.col.statement', lang), sortValue: r => r.statement, naturalDir: 'asc', flex: true },
+    { id: 'calls',     label: tKey('dbList.stmt.col.calls', lang),     sortValue: r => r.count,     numeric: true, width: 80 },
+    ...(lens === 'errors' ? [{ id: 'errors', label: tKey('dbDetail.stmt.col.errors', lang), sortValue: (r: SlowQueryRow) => r.errorCount, numeric: true, width: 80 } as ColumnDef<SlowQueryRow>] : []),
+    { id: 'p95',       label: 'P95',       sortValue: r => r.p95Ms,     numeric: true, width: 90 },
+    ...(lens === 'p99' ? [{ id: 'p99', label: 'P99', sortValue: (r: SlowQueryRow) => r.p99Ms, numeric: true, width: 90 } as ColumnDef<SlowQueryRow>] : []),
+    { id: 'total',     label: tKey('dbList.stmt.col.total', lang),     sortValue: r => r.totalMs,   numeric: true, width: 90 },
+  ];
+}
 
 // v0.10.943 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında;
 // pod 11px yerine renkle ikincil (S3), sayılar arayüz fontunda (S2).
-const CALLER_COLS: ColumnDef<DBCallerBreakdown>[] = [
-  { id: 'service', label: 'Service',    sortValue: r => r.service,        naturalDir: 'asc', width: 190 },
-  { id: 'pod',     label: 'Pod / host', sortValue: r => r.pod,            naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
-  { id: 'calls',   label: 'Calls',      sortValue: r => r.spanCount,      numeric: true, width: 80 },
-  { id: 'errRate', label: 'Err %',      sortValue: r => r.errorRate,      numeric: true, width: 76 },
+const callerColsFor = (lang: Lang): ColumnDef<DBCallerBreakdown>[] => [
+  { id: 'service', label: tKey('dbList.stmt.col.service', lang), sortValue: r => r.service, naturalDir: 'asc', width: 230 },
+  { id: 'pod',     label: tKey('dbDetail.callers.col.pod', lang), sortValue: r => r.pod,    naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
+  { id: 'calls',   label: tKey('dbList.stmt.col.calls', lang),   sortValue: r => r.spanCount, numeric: true, width: 80 },
+  { id: 'errRate', label: tKey('deps.col.errorRate', lang),      sortValue: r => r.errorRate, numeric: true, width: 76 },
   { id: 'p95',     label: 'P95',        sortValue: r => r.p95DurationMs ?? 0, numeric: true, width: 82 },
   // v0.9.1376 — 'Impact' → 'Time %'. Eski başlık hangi büyüklüğü
   // gösterdiğini SÖYLEMİYORDU ve aynı kelime endpoints'te BAŞKA bir
   // sayının üstünde duruyordu. Hücre zaten yüzde basıyor
   // (impact / total × 100); değer DEĞİŞMEDİ, yalnız adı doğru oldu.
-  { id: 'impact',  label: 'Time %',     sortValue: r => r.spanCount * r.avgDurationMs, numeric: true, width: 80 },
+  { id: 'impact',  label: tKey('dbDetail.callers.col.share', lang), sortValue: r => r.spanCount * r.avgDurationMs, numeric: true, width: 80 },
 ];
-
-/** trendSeries — one database's buckets into the three CorePanel series.
- *  DBTrendPoint.t is already unix NANOSECONDS (the SpanMetricSeries
- *  contract), so there is no unit conversion here to get wrong. rps is
- *  per-second over the bucket's OWN width (the server divides by
- *  bucketSec), so 1 dk and 5 dk series share one axis unit. */
-function trendSeries(points: DBTrendPoint[] | undefined): {
-  calls: SpanMetricSeries[]; errors: SpanMetricSeries[]; p99: SpanMetricSeries[];
-} {
-  const pts = points ?? [];
-  if (pts.length === 0) return { calls: [], errors: [], p99: [] };
-  const build = (pick: (p: typeof pts[number]) => number, label: string): SpanMetricSeries[] =>
-    [{ groupKey: [label], points: pts.map(p => ({ time: p.t, value: pick(p) })) }];
-  return {
-    calls: build(p => p.rps, 'Calls / s'),
-    errors: build(p => p.errorRate, 'Error %'),
-    p99: build(p => p.p99Ms, 'P99 ms'),
-  };
-}

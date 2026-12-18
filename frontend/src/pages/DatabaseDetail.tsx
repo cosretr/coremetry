@@ -16,11 +16,20 @@ import {
   DatabaseIdentityHeader, DatabaseSignalStrip, DatabaseTrendCards,
   DatabaseCallersSection, DatabaseStatementsSection, DatabaseEnginePanels,
 } from '@/pages/databases/detailSections';
+import { DB_STMT_LENS_SERVER_SORT, type DbStmtLens } from '@/pages/databases/detailSections';
 import { DatabaseProblemsSection } from '@/pages/databases/DatabaseProblemsSection';
+import { urlSpec, zParam, z, useUrlParams } from '@/lib/urlSchema';
 import { DatabaseErrorsSection } from '@/pages/databases/DatabaseErrorsSection';
 import type { DBDetail, SlowQueryRow } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useT } from '@/lib/i18n';
+
+// 2026-12-18 (Databases tur 2, madde 4) — ifade kartının merceği URL'de
+// (?stmtLens=errors|p99; varsayılan "total" yazılmaz): paylaşılan bağlantı
+// aynı görünümü açar.
+const DB_DETAIL_URL_SPEC = urlSpec({
+  stmtLens: zParam<DbStmtLens>(z.enum(['total', 'errors', 'p99']), 'total'),
+});
 
 // /database — the full-page database detail (v0.9.840).
 //
@@ -102,6 +111,7 @@ export default function DatabaseDetailPage() {
     staleTime: 30_000,
   });
 
+  const [{ stmtLens }, setDetailParams] = useUrlParams(DB_DETAIL_URL_SPEC);
   const stmtsQ = useQuery({
     queryKey: ['database-statements', system, dbName, from, to],
     queryFn: () => api.slowQueries({
@@ -110,9 +120,28 @@ export default function DatabaseDetailPage() {
       db_name: dbName || undefined,
       limit: 10,
     }),
-    enabled: !!refObj,
+    enabled: !!refObj && stmtLens === 'total',
     staleTime: 30_000,
   });
+  // 2026-12-18 (tur 2, madde 4) — Hata / P99 merceği: AYNI ön-toplam okuması
+  // (db_statement_summary_5m, /api/databases/statements) sunucuda o anahtara
+  // göre sıralı ilk 10. Yeni ham span okuması yok; yalnız mercek seçilince.
+  const lensQ = useQuery({
+    queryKey: ['database-statements-lens', system, dbName, from, to, stmtLens],
+    queryFn: () => api.dbStatements({
+      from, to,
+      db_system: system || undefined,
+      db_name: dbName || undefined,
+      limit: 10,
+      sort: stmtLens === 'total' ? undefined : DB_STMT_LENS_SERVER_SORT[stmtLens],
+      dir: 'desc',
+    }),
+    enabled: !!refObj && stmtLens !== 'total',
+    staleTime: 30_000,
+  });
+  const stmtRead = stmtLens === 'total'
+    ? { rows: stmtsQ.data, pending: stmtsQ.isPending, error: stmtsQ.isError, err: stmtsQ.error, retry: stmtsQ.refetch }
+    : { rows: lensQ.data?.rows, pending: lensQ.isPending, error: lensQ.isError, err: lensQ.error, retry: lensQ.refetch };
 
   // v0.10.1083 — `#db-errors` çapası (db-health Problem'inin "Hata kırılımı"
   // pivotu): hata kartı detay yükü geldikten SONRA DOM'a girer, tarayıcı
@@ -138,9 +167,9 @@ export default function DatabaseDetailPage() {
       <>
         <Topbar title={tn('page.database')} />
         <PageShell>
-          <Empty icon="⚠" title="No database in this link">
-            The URL is missing <code>system</code> or <code>instance</code>.
-            {' '}<Link to={navHref('/databases', search)}>Back to Databases →</Link>
+          <Empty icon="⚠" title={tn('dbDetail.noRef')}>
+            {tn('dbDetail.noRefBody')}
+            {' '}<Link to={navHref('/databases', search)}>{tn('dbDetail.backList')} →</Link>
           </Empty>
         </PageShell>
       </>
@@ -160,7 +189,7 @@ export default function DatabaseDetailPage() {
               inen operatörü sticky pencereye düşürüyordu; bir geri
               linkinin bağlamı değiştirmesi, geri linki olmaktan çıkması
               demek (Pod.tsx:206-209, v0.9.965). */}
-          <Link to={navHref('/databases', search)}>Databases</Link> › database detail
+          <Link to={navHref('/databases', search)}>{tn('nav.databases')}</Link> › {tn('dbDetail.crumb')}
         </div>
 
         {/* v0.10.19 (F0.8) — adres kapsamı detay yükünden geliyor; `d`
@@ -170,15 +199,15 @@ export default function DatabaseDetailPage() {
 
         {d === undefined && <Spinner />}
         {d === null && (
-          <Empty icon="⚠" title="Detail query failed">
-            The /api/databases/detail request errored.
-            {' '}<Link to={navHref('/databases', search)}>Back to the overview →</Link>
+          <Empty icon="⚠" title={tn('dbDetail.failed')}>
+            {tn('dbDetail.failedBody')}
+            {' '}<Link to={navHref('/databases', search)}>{tn('dbDetail.backList')} →</Link>
           </Empty>
         )}
 
         {d && (
           <>
-            <DatabaseSignalStrip d={d} />
+            <DatabaseSignalStrip d={d} refObj={refObj} range={range} />
 
             {/* Üç seri — tek veritabanının trend ucundan; başlık kova
                 genişliğini söyler (1 dk / 5 dk, v0.10.1095). */}
@@ -188,7 +217,7 @@ export default function DatabaseDetailPage() {
               display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
               gap: 12,
             }}>
-              <DatabaseCallersSection callers={d.callers ?? []} range={range} env={env} />
+              <DatabaseCallersSection callers={d.callers ?? []} range={range} env={env} refObj={refObj} />
 
               {/* TOP STATEMENTS — v0.9.846 moved up into the grid, taking
                   the cell "Waits & locks" used to hold. The operator does
@@ -205,11 +234,13 @@ export default function DatabaseDetailPage() {
                   title alongside the sample statement. */}
               <DatabaseStatementsSection
                 refObj={refObj}
-                rows={stmtsQ.data}
-                pending={stmtsQ.isPending}
-                error={stmtsQ.isError}
-                errorMessage={stmtsQ.error instanceof Error ? stmtsQ.error.message : undefined}
-                onRetry={() => { void stmtsQ.refetch(); }}
+                rows={stmtRead.rows}
+                pending={stmtRead.pending}
+                error={stmtRead.error}
+                errorMessage={stmtRead.err instanceof Error ? stmtRead.err.message : undefined}
+                onRetry={() => { void stmtRead.retry(); }}
+                lens={stmtLens}
+                onLensChange={l => setDetailParams({ stmtLens: l })}
                 hrefOf={stmtHref} />
             </div>
 

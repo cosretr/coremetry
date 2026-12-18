@@ -162,7 +162,7 @@ func TestDBReadsExcludeUpperBucket(t *testing.T) {
 		},
 		{
 			"GetDBTrends (sparkline)",
-			funcSource(t, "db_trends.go", "func (s *Store) GetDBTrends("),
+			funcSource(t, "db_trends.go", "func dbTrendsSQL("),
 		},
 	}
 

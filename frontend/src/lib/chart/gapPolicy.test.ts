@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { medianStep, isBridgeableGap, filterGapsPx, nearestFilledIdx, isolatedPointIdxs } from './gapPolicy';
+import { medianStep, isBridgeableGap, filterGapsPx, nearestFilledIdx, isolatedPointIdxs, bridgeRunFactor, bridgeGapsRefiner } from './gapPolicy';
 
 // uPlot Aşama 2 madde 3+4 — gap köprüleme + cursor dolu-örnek snap'i.
 // Kontrat: tek kaçmış scrape köprülenir, gerçek kesinti kırık kalır;
@@ -101,5 +101,39 @@ describe('isolatedPointIdxs — yalıtık örnek noktası (v0.10.1355)', () => {
     expect(isolatedPointIdxs([N, 1, 2, N, 8, N], 2, 5)).toEqual([4]);
     // Pencere dışındaki yalıtık örnek çizilmez.
     expect(isolatedPointIdxs([3, N, N, N, 8, N], 2, 5)).toEqual([4]);
+  });
+});
+
+// 2026-12-18 — AÇIK köprüleme (bridgeNullRuns). Varsayılan SIKI kalır.
+describe('bridgeRunFactor / bridgeGapsRefiner — en çok N null köprülenir', () => {
+  const step = 60;
+  // N null'luk dizide uPlot boşluğu (N+1)·step genişliğinde.
+  const gapFor = (nulls: number) => (nulls + 1) * step;
+  it('N=5: 5 null köprülenir, 6 null boşluk kalır', () => {
+    const f = bridgeRunFactor(5);
+    expect(isBridgeableGap(gapFor(5), step, f)).toBe(true);
+    expect(isBridgeableGap(gapFor(6), step, f)).toBe(false);
+  });
+  it('varsayılan faktör (SIKI dışı eski eşik 1.5) 5 null\'u KÖPRÜLEMEZ — gevşetme yalnız açık tercihle', () => {
+    expect(isBridgeableGap(gapFor(5), step)).toBe(false);
+  });
+  it('refiner: kısa boşluk düşer, uzun boşluk kalır (1 px = 1 sn)', () => {
+    const xs = Array.from({ length: 20 }, (_, i) => i * step);
+    const u = { data: [xs], scales: { x: { min: 0 } }, valToPos: (v: number) => v } as unknown as Parameters<ReturnType<typeof bridgeGapsRefiner>>[0];
+    const short: [number, number] = [0, gapFor(5)];
+    const long: [number, number] = [step * 10, step * 10 + gapFor(6)];
+    expect(bridgeGapsRefiner(5)(u, 1, 0, 19, [short, long])).toEqual([long]);
+  });
+});
+
+describe('isolatedPointIdxs maxRun — köprülü panelde yalıtık örnek', () => {
+  const N = null;
+  it('maxRun=0 eski davranış (bayt-aynı)', () => {
+    expect(isolatedPointIdxs([3, N, N, 4, N])).toEqual([0, 3]);
+  });
+  it('köprüyle bağlı örnek nokta OLMAZ; köprü mesafesi ötesindeki örnek nokta olur', () => {
+    // 0 ile 3 arasında 2 null (≤5) → bağlı; 3 ile 10 arasında 6 null → kopuk.
+    const v = [3, N, N, 4, N, N, N, N, N, N, 9];
+    expect(isolatedPointIdxs(v, 0, v.length - 1, 5)).toEqual([10]);
   });
 });

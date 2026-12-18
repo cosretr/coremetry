@@ -138,6 +138,6 @@ describe('çağıran satırı → log pivotu', () => {
     // durur) ve Türkçe; anlam aynı ("bu pencerede çağıran yok").
     const state = host.querySelector('tbody tr[data-dt-state="empty"]');
     expect(state, 'boş durum satırı tablonun içinde').not.toBeNull();
-    expect(state!.textContent).toContain('Bu pencerede çağıran yok');
+    expect(state!.textContent).toContain('No callers in this window'); // 2026-12-18 tur 2: katalog (EN)
   });
 });

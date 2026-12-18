@@ -281,7 +281,6 @@ const CEIL_RAW: Record<string, number> = {
   'pages/Clusters.tsx': 2,
   'pages/clusters/podUsage.ts': 1,
   'pages/clusters/thresholds.ts': 2,
-  'pages/Databases.tsx': 2, // 2026-12-18 Databases tur 1 (D5) 4 → 2
   'pages/databases/databaseProblems.ts': 2,
   'pages/databases/errRateDelta.ts': 1,
   'pages/EndpointDetail.tsx': 3, // 2026-12-18 Endpoints tur 1 (EP-8) 9 → 3

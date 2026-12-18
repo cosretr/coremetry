@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { DBTrend, DBDetail, MessagingDetail } from '@/lib/types';
+import type { DepTrends, DBDetail, MessagingDetail } from '@/lib/types';
 
 // v0.10.576 — /databases ve /messaging'in PAYLAŞTIĞI iki okuma.
 //
@@ -22,11 +22,17 @@ import type { DBTrend, DBDetail, MessagingDetail } from '@/lib/types';
 export function useDepTrends(p: {
   kind: 'db' | 'queue'; fromNs: number; toNs: number; enabled?: boolean;
 }) {
-  return useQuery<DBTrend[] | null>({
+  // 2026-12-18 (Databases tur 2) — iki kind tek şekle iner: db ucu zarf
+  // ({trends, capped}), messaging ucu düz dizi (capped yok).
+  return useQuery<DepTrends>({
     queryKey: ['deps', 'trends', p.kind, p.fromNs, p.toNs],
-    queryFn: ({ signal }) => (p.kind === 'db'
-      ? api.dbTrends(p.fromNs, p.toNs, signal)
-      : api.msgTrends(p.fromNs, p.toNs, signal)),
+    queryFn: async ({ signal }) => {
+      if (p.kind === 'db') {
+        const r = await api.dbTrends(p.fromNs, p.toNs, signal);
+        return { list: r?.trends ?? null, capped: r?.capped === true };
+      }
+      return { list: await api.msgTrends(p.fromNs, p.toNs, signal), capped: false };
+    },
     enabled: p.enabled ?? true,
     staleTime: 30_000,
   });

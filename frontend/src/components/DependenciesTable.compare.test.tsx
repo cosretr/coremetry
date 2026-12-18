@@ -19,7 +19,7 @@ vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18
 // Trend sütunu ayrı bir uçtan (/api/databases/trends) gelir; bu test onu
 // ölçmüyor. Ağ yok, React Query sağlayıcısı yok: kanca sabit döner.
 vi.mock('@/lib/queries/dependencies', () => ({
-  useDepTrends: () => ({ isPending: false, data: [] }),
+  useDepTrends: () => ({ isPending: false, data: { list: [], capped: false } }),
   useDepDetail: () => ({ isPending: false, data: null }),
 }));
 // db tarafında satır-altı çekmece çalışma zamanında erişilemez

@@ -39,6 +39,6 @@ describe('kablo: sayfa tek-DB trend ucunu, kartlar kova başlığını kullanır
     expect(page).not.toContain('api.dbTrends(');
   });
   it('DatabaseTrendCards başlığı dbTrendPanelTitle ile kurar', () => {
-    expect(sections).toContain('title={dbTrendPanelTitle(SERIES_TITLE[k], bucketSec)}');
+    expect(sections).toContain('title={dbTrendPanelTitle(p.title, bucketSec, lang)}');
   });
 });

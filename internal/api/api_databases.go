@@ -142,9 +142,15 @@ func mergeDBPrior(cur, prior []chstore.DBInstance, scale float64) {
 // gate / audit. Cache key hashes the (minute-bucketed) window via
 // the shared cacheBucket helper; 30s TTL matches the overview so a
 // page load and its sparkline fetch share the same warm window.
+//
+// 2026-12-18 (Databases tur 2) — yük zarf oldu ({trends, bucketSec,
+// capped}); kova adımı pencereden türer (chstore.dbListTrendStepSec).
+// Anahtar "v2" ile ayrıldı: eski dizi yükü yeni istemciye servis edilmesin.
+// Adım (from, to)'nun saf fonksiyonu, yani pencere anahtarı onu zaten
+// taşıyor. env yok: db_summary_5m deploy_env taşımaz (sayfa beyan eder).
 func (s *Server) getDBTrends(w http.ResponseWriter, r *http.Request) {
 	from, to := parseFromTo(r, time.Hour)
-	key := "db-trends:" + cacheBucket(from, to)
+	key := "db-trends:v2:" + cacheBucket(from, to)
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		return s.store.GetDBTrends(ctx, from, to)
 	})

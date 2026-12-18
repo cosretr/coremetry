@@ -288,6 +288,12 @@ export function dbTracesHref(p: {
   dbName?: string;
   service?: string;
   hasError?: boolean;
+  /** 2026-12-18 (Databases tur 2, madde 5) — span süresi alt sınırı (ms).
+   *  Filtreli liste ham yoldan okunur ve süre yüklemi SPAN düzeyindedir
+   *  (repo.go `duration >= ?`, db.system süzgeciyle aynı WHERE): "P99'dan
+   *  yavaş DB çağrıları" o DB'nin yavaş span'ini taşıyan trace'lere iner. */
+  minMs?: number;
+  sort?: TracesPivot['sort'];
 }): string {
   const instanceFilters = [
     { k: 'peer.service', op: '=', v: [p.instance] },
@@ -321,6 +327,8 @@ export function dbTracesHref(p: {
     window: p.window,
     service: p.service,
     hasError: p.hasError,
+    minMs: p.minMs,
+    sort: p.sort,
     // A DB span is a CLIENT child — the rootOnly default would list nothing.
     rootOnly: false,
     view: 'list',

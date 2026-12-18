@@ -2238,6 +2238,26 @@ td.col-actions, th.col-actions { text-align: right; }
 .dep-prob-mark { margin-right: var(--sp-3); vertical-align: middle; }
 a.dep-prob-mark:hover { text-decoration: none; }
 .dep-prob-note { margin-bottom: var(--sp-4); font-size: var(--fs-xs); color: var(--text3); }
+/* 2026-12-18 (Databases tur 2) — System çipi NÖTR (renk yalnız sapan değerde;
+   eski teknoloji renkleri Oracle/Redis'i hata rengine yaklaştırıyordu).
+   .dep-cols-row: şeritsiz kipte "Kolonlar ▾" satırı. .dep-sec-*: /databases
+   bölüm başlığı (başlık + HelpTip + not). .dep-strip: tek cümlelik dürüstlük
+   şeridi. .dep-tile-link: detay karosu içindeki trace bağlantısı. */
+.dep-sys-badge { display: inline-flex; align-items: center; gap: var(--sp-3); padding: 2px var(--sp-4);
+  border-radius: var(--radius-xs); border: 1px solid var(--border); background: var(--bg3); color: var(--text2);
+  font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 600; }
+.dep-sys-badge__icon { font-size: var(--fs-sm); }
+.dep-cols-row { display: flex; justify-content: flex-end; margin-bottom: var(--sp-3); }
+.dep-sec-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4);
+  font-size: var(--fs-md); font-weight: 700; color: var(--text); }
+.dep-sec-note { margin-left: var(--sp-3); font-size: var(--fs-xs); font-weight: 400; color: var(--text3); }
+.dep-sec-gap { margin-top: var(--sp-8); }
+.dep-strip { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5); margin-bottom: var(--sp-4);
+  font-size: var(--fs-xs); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--radius-sm);
+  background: var(--bg2); color: var(--text2); }
+.dep-strip--info { border-left-color: var(--accent); }
+.dep-tile-link { display: block; margin-top: 2px; font-size: var(--fs-2xs); font-weight: 500; color: var(--accent2); }
+.dep-row-pivot { margin-left: var(--sp-3); font-size: var(--fs-2xs); white-space: nowrap; color: var(--accent2); font-weight: 500; }
 
 /* Severity */
 .s-trace { color: var(--text3); } .s-debug { color: var(--text2); } .s-info { color: var(--info); }
