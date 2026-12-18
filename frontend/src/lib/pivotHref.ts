@@ -1,5 +1,5 @@
 import { windowRangeParam, encodeFilterGroup, encodeFilters } from '@/lib/urlState';
-import type { TimeRange, FilterExpr } from '@/lib/types';
+import type { TimeRange, FilterExpr, FilterGroup } from '@/lib/types';
 import { STMT_HASH_FILTER_KEY } from '@/lib/filterQuery';
 
 // pivotHref — cross-signal deep links that CANNOT drop the time window.
@@ -212,10 +212,52 @@ export function functionCodeTracesHref(p: {
 // Hence the OR group: match the destination under ANY of the names the MV
 // itself accepts. Filtering on one name while the MV coalesces three is how
 // a link ends up pointing at rows that cannot exist.
+//
+// 2026-12-19 (Messaging tur 2, M7) — CLUSTER. Topic kimliği üçlü (system,
+// cluster, destination) ama pivot cluster'ı düşürüyordu: çok-cluster kurulumda
+// aynı adlı topic'in BÜTÜN cluster'larının span'leri listeleniyordu. Rollup
+// cluster'ı da bir coalesce zinciriyle türetiyor (chstore msgClusterExpr):
+//   server.address → messaging.kafka.bootstrap.servers → messaging.kafka.cluster.name
+// Tek anahtarlı bir filtre (ya da üç adın düz OR'u) BAŞKA bir küme gösterir:
+// server.address'i başka bir değer olan span, bootstrap.servers = X taşısa bile
+// rollup'ta X DEĞİLDİR. /traces filtresi tek seviye OR grubu kaldırıyor
+// (FilterGroup derinlik tavanı), o yüzden zincir CNF'ye açılıyor — kökteki AND
+// altında üç OR grubu, X dolu ve "(default)" değilken birebir eşdeğer:
+//   (sa = X ∨ sa boş) ∧ (sa = X ∨ bs = X ∨ bs boş) ∧ (sa = X ∨ bs = X ∨ cn = X)
+// "boş" = coalesce'un nullIf(…, '')'i: anahtar YOK ya da değeri ''. İkisi ayrı
+// yaprak, çünkü `= ''` bloom yolunda (attr_kvh) anahtarı olmayan span'i bulmaz
+// ve NOT EXISTS boş değerli anahtarı bulmaz; ikisinin OR'u tam olarak "boş".
+// "(default)" (rollup'un "cluster yok" kovası) için filtre BASILMAZ: o kova
+// "üç anahtar da boş" demek ve bugünkü davranış (cluster daraltması yok) korunur.
+/** Rollup'un "cluster türetilemedi" kovası (chstore msgClusterExpr son kademesi). */
+export const MSG_DEFAULT_CLUSTER = '(default)';
+
+export function msgClusterFilterGroups(cluster: string | undefined): FilterGroup[] {
+  if (!cluster || cluster === MSG_DEFAULT_CLUSTER) return [];
+  const eq = (k: string) => ({ k, op: '=' as const, v: [cluster] });
+  const empty = (k: string) => [
+    { k, op: 'NOT EXISTS' as const, v: [] as string[] },
+    { k, op: '=' as const, v: [''] },
+  ];
+  const SA = 'server.address';
+  const BS = 'messaging.kafka.bootstrap.servers';
+  const CN = 'messaging.kafka.cluster.name';
+  return [
+    { join: 'OR', filters: [eq(SA), ...empty(SA)] },
+    { join: 'OR', filters: [eq(SA), eq(BS), ...empty(BS)] },
+    { join: 'OR', filters: [eq(SA), eq(BS), eq(CN)] },
+  ];
+}
+
 export function messagingTracesHref(p: {
   window: TracesPivot['window'];
   system: string;
   destination: string;
+  /**
+   * 2026-12-19 (M7) — topic'in cluster'ı. Gerçek bir değerse /traces o
+   * cluster'a daralır (msgClusterFilterGroups); boş / "(default)" → daraltma yok.
+   */
+  cluster?: string;
   /** 'producer' | 'consumer' — omit for both sides of the topic. */
   role?: 'producer' | 'consumer';
   service?: string;
@@ -238,9 +280,12 @@ export function messagingTracesHref(p: {
     // Only worth an OR group when the destination is real. 'unknown' is the
     // MV's own fallback for a row it could not name, and pinning it would
     // filter on a literal string no span carries.
-    ...(p.destination && p.destination !== 'unknown'
-      ? { groups: [{ join: 'OR', filters: destFilters }] }
-      : {}),
+    groups: [
+      ...(p.destination && p.destination !== 'unknown'
+        ? [{ join: 'OR', filters: destFilters }]
+        : []),
+      ...msgClusterFilterGroups(p.cluster),
+    ],
   };
   // encodeFilterGroup returns '' for a FLAT-AND group by design (urlState:
   // back-compat — a group with no nested OR is carried by the legacy

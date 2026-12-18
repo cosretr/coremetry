@@ -13,11 +13,12 @@
 // bölüm" sözleşmesi).
 //
 // YENİ UÇ YOK. İki okuma da mevcut: /api/messaging/detail (skor şeridi, e2e,
-// çağıranlar, operasyonlar, span adları — TEK çağrı, açılışta) ve
+// çağıranlar, operasyonlar, span adları — TEK çağrı) ve
 // /api/messaging/clients (VM seam). MALİYET DİSİPLİNİ ikincisinde: açılışta
 // yalnız `set=chart` (İKİ soru — gönderim ve tüketim hızı), `set=clients`
-// (bağlantı/gecikme/rebalance) YALNIZ o sekme seçilince. Kalan üç sekme ek
-// istek YAPMAZ; verileri açılıştaki detay yükünden geliyor.
+// (bağlantı/gecikme/rebalance) YALNIZ o sekme seçilince. 2026-12-19 (M3):
+// detay yükü de artık açılışta DEĞİL, ilk span sekmesi (Consumers /
+// Producers / Traces) açılınca bir kez; sonraki sekmeler aynı önbelleği okur.
 //
 // KİMLİK ÜÇLÜ ve URL'de AÇIK: `?system=&cluster=&destination=`. Cluster
 // eksikse sayfa "linkte cluster yok" der — sessizce "(default)" VARSAYMAZ
@@ -85,8 +86,15 @@ export default function MessagingTopicPage() {
   // topic'in panelleri aynı gruba düşerse imleç komşunun grafiğinde gezer.
   const syncKey = msSyncKey(ref ? `msg-topic:${system}|${cluster}|${destination}` : '');
 
+  // 2026-12-19 (Messaging tur 2, M3) — span detayı (/api/messaging/detail:
+  // ham spans üstünde TopOps taraması + span_links × spans e2e birleşimi)
+  // YALNIZ onu gösteren sekmede istenir. Overview yalnız VM metrik
+  // panellerini çiziyor ve detay yükünden hiçbir alan okumuyor; sayfa her
+  // açılışta bu iki taramayı ödüyordu. Sorgu anahtarı sekmeyi taşımaz:
+  // sekmeler arası geçiş aynı önbelleği okur, istek bir kez gider.
   const detailQ = useMessagingTopicDetail({
-    system, cluster, destination, fromNs: from, toNs: to, enabled: !!ref,
+    system, cluster, destination, fromNs: from, toNs: to,
+    enabled: !!ref && tab !== MSG_TOPIC_DEFAULT_TAB,
   });
   if (!ref) {
     return (
@@ -94,6 +102,7 @@ export default function MessagingTopicPage() {
         <Topbar title={tn('page.topic')} range={range} onRangeChange={setRange} />
         <PageShell>
           <Empty icon="⚠" title={t('mt.noRef', lang)}>
+            {/* i18n-exempt: URL parametre adları (system / cluster / destination), çevrilmez */}
             {t('mt.noRef.a', lang)}<code>system</code>, <code>cluster</code>{t('mt.noRef.or', lang)}<code>destination</code>{t('mt.noRef.b', lang)}
             {' '}<Link to={navHref('/messaging', search)}>{t('mt.backToList', lang)}</Link>
           </Empty>
@@ -124,21 +133,23 @@ export default function MessagingTopicPage() {
         <div className="mtp-crumb">
           {/* Geri linki PENCEREYİ TAŞIR (navHref): bağlam değiştiren bir geri
               linki, geri linki olmaktan çıkar (Pod.tsx:206-209, v0.9.965). */}
-          <Link to={navHref('/messaging', search)}>Messaging</Link>{t('mt.crumb', lang)}
+          <Link to={navHref('/messaging', search)}>{t('nav.messaging', lang)}</Link>{t('mt.crumb', lang)}
         </div>
 
         {/* KİMLİK: sistem ve cluster soluk, destination vurgulu — operatörün
             aradığı sözcük, adresin taşıdığı üç alandan biri. */}
         <div className="mtp-id">
+          {/* i18n-exempt: öznitelik adı (messaging.system), çevrilmez */}
           <span className="mtp-id-dim mono" title="messaging.system">{system}</span>
           <span aria-hidden className="mtp-id-sep">›</span>
-          <span className="mtp-id-dim mono" title="messaging.kafka.cluster.name">{cluster}</span>
+          {/* 2026-12-19 (M7) — cluster tek öznitelikten değil, rollup'un zincirinden gelir; ipucu zinciri yazar. */}
+          <span className="mtp-id-dim mono" title={t('mt.clusterChain', lang)}>{cluster}</span>
           <span aria-hidden className="mtp-id-sep">›</span>
           <span className="mtp-id-name mono">{destination}</span>
           <Link className="ud-pill mtp-id-act"
-            to={messagingTracesHref({ window: range, system, destination })}
+            to={messagingTracesHref({ window: range, system, cluster, destination })}
             title={t('mt.tracesTitle', lang)}>
-            Traces →
+            {t('mt.tracesLink', lang)}
           </Link>
         </div>
 
@@ -188,7 +199,7 @@ export default function MessagingTopicPage() {
         {d && tab === 'traces' && (
           <>
             <div className="mtp-cap">
-              span producer / consumer <b>{producers.length}</b> / <b>{consumers.length}</b>
+              {t('mt.cap.head', lang)}<b>{producers.length}</b> / <b>{consumers.length}</b>
               {others.length > 0 && <>{t('mt.cap.others', lang)}<b>{others.length}</b></>}
               {tf('mt.cap.tail', lang, { n: fmtNum(d.spanCount), r: percent(d.errorRate, lang, { from: 'pct' }) })}
             </div>
@@ -196,7 +207,7 @@ export default function MessagingTopicPage() {
               <E2EPanel e2e={e2e} range={range} xRange={xRange} syncKey={syncKey} />
             </div>
             <OperationsTable rows={msgOps} />
-            <SpanNamesTable rows={topOps} range={range} system={system} destination={destination} />
+            <SpanNamesTable rows={topOps} range={range} system={system} cluster={cluster} destination={destination} />
           </>
         )}
       </PageShell>
@@ -338,8 +349,8 @@ function OperationsTable({ rows }: { rows: MsgOperationStat[] }) {
 // olurdu — pages/databases/detailSections.tsx başlığının DÖRT ısırıkla
 // reddettiği şey.
 
-function SpanNamesTable({ rows, range, system, destination }: {
-  rows: DBOpStat[]; range: TimeRange; system: string; destination: string;
+function SpanNamesTable({ rows, range, system, cluster, destination }: {
+  rows: DBOpStat[]; range: TimeRange; system: string; cluster: string; destination: string;
 }) {
   const lang = useLang();
   const cols = useMemo<ColumnDef<DBOpStat>[]>(() => [
@@ -376,11 +387,11 @@ function SpanNamesTable({ rows, range, system, destination }: {
                         {/* Span ADINA göre pivot — destination + name TAM
                             EŞLEŞME (v0.9.256'nın onardığı link). */}
                         <Link to={messagingTracesHref({
-                          window: range, system, destination, operation: o.statement,
+                          window: range, system, cluster, destination, operation: o.statement,
                         })}
                           title={t('mt.names.link', lang)}
                           className="mtp-row-link">
-                          → traces
+                          {t('dd.toTraces', lang)}
                         </Link>
                       </>
                     )

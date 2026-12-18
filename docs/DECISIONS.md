@@ -18060,3 +18060,25 @@ sorgusu, URL durumu ve davranış değişmedi.
   kayıtlı kolon genişlikleri bir kez sıfırlanır.
 - Tura girmeyen, görülen: Database detayında Error % / Duration grafiklerinde en sağdaki saat etiketi kırpık;
   Endpoints listesinde Source seçicisi ayrı satırda; Endpoint detayı "Break down by" başlıkları kırpık.
+
+## 2026-12-19 — Messaging tur 2: span detayı yalnız gereken sekmede, Traces geçişinde cluster, TR/EN
+
+- **M3 (ölçek).** Topic sayfası `/api/messaging/detail`'i (ham spans üstünde Top operations taraması + span_links ×
+  spans uçtan uca birleşimi; handler e2e'yi her çağrıda koşuyordu) artık yalnız Consumers / Producers / Traces
+  sekmesi açıkken ister. Overview bu yükten hiçbir alan okumuyordu, açılışta istek gitmez. Sorgu anahtarı sekmeyi
+  taşımaz, istek bir kez gider. Top operations Databases D6 ile aynı işlemi aldı: üst sınır yarı açık
+  (`time < ?`), sayım ve ortalama `weighRawSQL`'den geçer, örnekleme açıkken Count = Calls. Kapalıyken SQL aynı
+  kalır (sınır hariç). Uçtan uca okumanın üç penceresi de yarı açık. LIMIT, max_execution_time ve zaman sınırı
+  aynı. Top operations çekmecede ve topic Traces sekmesinde duruyor.
+- **M7 (doğruluk).** Topic sayfasının Traces geçişleri (başlık bağlantısı, span adı satırı) ve çekmecenin
+  View / Failed traces ve operasyon bağlantıları cluster'ı taşır. Rollup cluster'ı `server.address →
+  messaging.kafka.bootstrap.servers → messaging.kafka.cluster.name` zincirinden türetiyor. Tek anahtar ya da üç
+  adın düz OR'u başka bir küme gösterirdi. /traces tek seviye grup kaldırdığı için zincir CNF'ye açıldı: kök
+  AND altında üç OR grubu, "boş" = `NOT EXISTS ∨ = ''`. Gerçek ClickHouse'ta 64 bileşimde bloom ve dizi yolunda
+  zincirle aynı span kümesi (28 = 28 = kesişim). "(default)" kovası için filtre yok, bugünkü gibi.
+- **M8 (tutarlılık).** Messaging listesi, topic sayfası, satır çekmecesi, CallerSection, KafkaTopicMetrics ve
+  KafkaConsumersTable'daki sabit metin TR + EN katalogda. Açıklama paragrafı HelpTip'e indi, RPC bağlantısı
+  görünür kaldı. Kıyas düğmesi `dbList.compare`, şerit karoları topic sayfasıyla aynı ortak anahtarları
+  (`ktopic.p.*`, iki dilde aynı) kullanır. Ortak tablonun kolon başlıklarına dokunulmadı. Çekmecenin metinleri
+  iki kind'da da katalogda; /databases'in iki tablosu da `rowHref` ile detay sayfasına gittiği için db çekmecesi
+  oradan açılmıyor, Databases sayfaları değişmedi. i18n tavanları: altı dosya 0'a, TOTAL_EN 1679 → 1638.

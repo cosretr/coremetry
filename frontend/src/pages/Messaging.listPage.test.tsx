@@ -119,7 +119,10 @@ describe('/messaging — kontroller (liste şablonu FAZ 4 öncesi envanter)', ()
     const el = await mount();
     const rpc = Array.from(el.querySelectorAll('a')).find(a => a.getAttribute('href') === '/endpoints?entry=rpc');
     expect(rpc?.textContent).toContain('Endpoints · RPC');
-    expect(el.textContent).toContain('Every queue / topic the platform');
+    // 2026-12-19 (Messaging tur 2, M8) — açıklama paragrafı HelpTip'e indi: metin ipucunda, sayfada paragraf yok.
+    expect(el.querySelector('[data-testid="msg-help"]')?.getAttribute('aria-label')).toContain('Every queue / topic the platform');
+    expect(el.textContent).not.toContain('Every queue / topic the platform');
+    expect(rpc?.getAttribute('title')).toBe('To inspect consumers from the entry-point view');
     const saved = el.querySelectorAll('[data-testid="saved-views"]');
     expect(saved).toHaveLength(1);
     expect(saved[0].getAttribute('data-page')).toBe('messaging');

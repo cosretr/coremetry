@@ -102,6 +102,9 @@ const msgDestExpr = `coalesce(
 )`
 
 // msgE2ESQL — the single-scan e2e query (rationale in the file header).
+// 2026-12-19 (Messaging tur 2, M3): every window is half-open (`time < ?`),
+// like the MV reads' `time_bucket < to` — a span exactly at `to` belongs to
+// the next window.
 // Placeholder order is pinned by msgE2EArgs + TestMsgE2EArgsAlignment.
 var msgE2ESQL = fmt.Sprintf(`
 	SELECT toUnixTimestamp(b)                    AS t,
@@ -121,7 +124,7 @@ var msgE2ESQL = fmt.Sprintf(`
 		GLOBAL INNER JOIN (
 			SELECT trace_id, span_id
 			FROM spans
-			WHERE time >= ? AND time <= ?
+			WHERE time >= ? AND time < ?
 			  AND msg_system = ? AND %[1]s = ? AND %[2]s = ?
 			  AND kind = 'consumer'
 			LIMIT %[3]d
@@ -129,12 +132,12 @@ var msgE2ESQL = fmt.Sprintf(`
 		GLOBAL INNER JOIN (
 			SELECT trace_id, span_id, time, duration
 			FROM spans
-			WHERE time >= ? AND time <= ?
+			WHERE time >= ? AND time < ?
 			  AND msg_system = ? AND %[1]s = ? AND %[2]s = ?
 			  AND kind = 'producer'
 			LIMIT %[3]d
 		) AS p ON l.linked_trace_id = p.trace_id AND l.linked_span_id = p.span_id
-		WHERE l.time >= ? AND l.time <= ?
+		WHERE l.time >= ? AND l.time < ?
 		LIMIT %[4]d
 	)
 	GROUP BY b WITH ROLLUP

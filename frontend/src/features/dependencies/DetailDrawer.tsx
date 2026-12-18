@@ -154,7 +154,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
   if (data === undefined) return <Spinner />;
   if (data === null) return (
     <div style={{ fontSize: 12, color: 'var(--err)' }}>
-      Detail query failed.
+      {t('dd.failed', lang)}
     </div>
   );
 
@@ -247,18 +247,18 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
             {t('dd.detailPage', lang)}
           </EntityLink>
           <Link className="ud-pill"
-                to={messagingTracesHref({ window: range, system, destination: name })}
-                title="Open the traces behind this topic — same window, filters shown as editable chips">
-            View traces →
+                to={messagingTracesHref({ window: range, system, cluster, destination: name })}
+                title={t('dd.viewTracesTip', lang)}>
+            {t('dd.viewTraces', lang)}
           </Link>
           {data.errorCount > 0 && (
             <Link className="ud-pill"
                   style={{ color: 'var(--err)' }}
                   to={messagingTracesHref({
-                    window: range, system, destination: name, hasError: true,
+                    window: range, system, cluster, destination: name, hasError: true,
                   })}
-                  title="Only the failing spans on this topic">
-              Failed traces ({fmtNum(data.errorCount)}) →
+                  title={t('dd.failedTracesTip', lang)}>
+              {tf('dd.failedTraces', lang, { n: fmtNum(data.errorCount) })}
             </Link>
           )}
         </div>
@@ -291,18 +291,21 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
         display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
         gap: 10, marginBottom: 14,
       }}>
-        <Stat label="Calls"     value={fmtNum(data.spanCount)} />
-        <Stat label="Errors"    value={fmtNum(data.errorCount)} />
-        <Stat label="Err rate"  value={percent(data.errorRate, lang, { from: 'pct' })}
+        <Stat label={t('deps.col.calls', lang)} value={fmtNum(data.spanCount)} />
+        <Stat label={t('dd.stat.errors', lang)} value={fmtNum(data.errorCount)} />
+        <Stat label={t('dd.stat.errRate', lang)} value={percent(data.errorRate, lang, { from: 'pct' })}
               tone={data.errorRate > 5 ? 'err' : data.errorRate > 0 ? 'warn' : 'ok'} />
-        <Stat label="Avg"       value={duration(data.avgDurationMs, lang)} />
+        <Stat label={t('deps.col.avg', lang)} value={duration(data.avgDurationMs, lang)} />
         {/* v0.9.263 — P50 / P95 come off the SAME db_caller_summary_5m /
             messaging_caller_summary_5m TDigest merge that already produced
             P99 (indices 1 and 2 of the 3-wide state), so the drawer answers
             "typical vs tail" without a second query. '—' rather than 0.0 ms
             when a warm cached payload predates the fields. */}
+        {/* i18n-exempt: yüzdelik gösterimi (P50 / P95 / P99), iki dilde aynı */}
         <Stat label="P50"       value={duration(data.p50DurationMs, lang)} />
+        {/* i18n-exempt: yüzdelik gösterimi */}
         <Stat label="P95"       value={duration(data.p95DurationMs, lang)} />
+        {/* i18n-exempt: yüzdelik gösterimi */}
         <Stat label="P99"       value={duration(data.p99DurationMs, lang)} />
       </div>
 
@@ -353,13 +356,11 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text3)',
                         textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 4 }}>
-            End-to-end latency · produce → consume
+            {t('dd.e2eHead', lang)}
           </div>
           {e2e.linkless ? (
             <div style={{ fontSize: 12, color: 'var(--text3)' }}>
-              No producer→consumer span links in this window — the SDKs
-              aren&apos;t emitting messaging span links, so end-to-end latency
-              can&apos;t be correlated.
+              {t('dd.e2eLinkless', lang)}
             </div>
           ) : (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -373,17 +374,17 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                 p99 {fmtNs(e2e.p99Ms * 1e6)}
               </span>
               <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-                {fmtNum(e2e.count)} correlated {e2e.count === 1 ? 'pair' : 'pairs'}
+                {tf('dd.e2ePairs', lang, { n: fmtNum(e2e.count) })}
               </span>
               {e2e.slowestConsumerTraceId && (
                 <Link
                   to={traceHref(e2e.slowestConsumerTraceId, { pageRange: range })}
                   title={e2e.slowestProducerTraceId
-                    ? `Slowest correlated pair — opens the consumer's trace (producer trace ${e2e.slowestProducerTraceId})`
-                    : "Slowest correlated pair — opens the consumer's trace"}
+                    ? tf('dd.e2eSlowTipP', lang, { id: e2e.slowestProducerTraceId })
+                    : t('dd.e2eSlowTip', lang)}
                   style={{ fontSize: 11, color: 'var(--accent2)', fontWeight: 500,
                            whiteSpace: 'nowrap' }}>
-                  slowest {fmtNs((e2e.slowestLagMs ?? 0) * 1e6)} → trace
+                  {tf('dd.e2eSlowLink', lang, { d: fmtNs((e2e.slowestLagMs ?? 0) * 1e6) })}
                 </Link>
               )}
             </div>
@@ -421,18 +422,18 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
       {kind === 'queue' ? (
         <>
           <CallerSection
-            title={`Publishers · ${producers.length} ${producers.length === 1 ? 'row' : 'rows'}`}
+            title={tf('dd.publishers', lang, { n: producers.length })}
             rows={producers}
             emptyMessage={t('dd.noProducers', lang)}
             tone="producer" range={range} />
           <CallerSection
-            title={`Consumers · ${consumers.length} ${consumers.length === 1 ? 'row' : 'rows'}`}
+            title={tf('dd.consumers', lang, { n: consumers.length })}
             rows={consumers}
             emptyMessage={t('dd.noConsumers', lang)}
             tone="consumer" range={range} />
           {otherClients.length > 0 && (
             <CallerSection
-              title={`Other clients · ${otherClients.length}`}
+              title={tf('dd.otherClients', lang, { n: otherClients.length })}
               rows={otherClients}
               emptyMessage=""
               tone="other" range={range} />
@@ -524,7 +525,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                          color: 'var(--text2)' }}>
             {kind === 'db'
               ? `Top ${allTopOps.length} statements (first 80 chars)`
-              : `Top ${allTopOps.length} operations`}
+              : tf('dd.topOps', lang, { n: allTopOps.length })}
           </div>
           {/* v0.9.821 — KİMLİK FARKI TEK SATIRDA. Bu tablo ham
               db_statement'ın İLK 80 KARAKTERİNE göre grupluyor; sayfadaki
@@ -577,7 +578,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                             <Link to={kind === 'db'
                               ? statementTracesHref({ window: range, statement: o.statement })
                               : messagingTracesHref({
-                                window: range, system, destination: name,
+                                window: range, system, cluster, destination: name,
                                 operation: o.statement,
                               })}
                               title={kind === 'db'
@@ -587,11 +588,11 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                                 marginLeft: 8, fontSize: 10, whiteSpace: 'nowrap',
                                 color: 'var(--accent2)', fontWeight: 500,
                               }}>
-                              → traces
+                              {t('dd.toTraces', lang)}
                             </Link>
                           </>
                         )
-                        : <span style={{ color: 'var(--text3)' }}>(empty)</span>}
+                        : <span style={{ color: 'var(--text3)' }}>{t('hm.empty', lang)}</span>}
                     </td>
                     {kind === 'queue' && (
                       <DataTableCell dt={topOpsDt} col="op" row={o} value={o.operation} />

@@ -96,7 +96,7 @@ describe('metrik önce (v0.10.1539)', () => {
     }
   });
   it('lag bölümü partition tablosunu taşır', () => {
-    expect(comp).toContain('<section aria-label="Lag"');
+    expect(comp).toContain("<section aria-label={t('kmsg.lagHead', lang)}"); // 2026-12-19 (M8) — katalogda
     expect(comp).toContain('<PartitionLagTable system={system} cluster={cluster} destination={topic} range={range} />');
   });
 });

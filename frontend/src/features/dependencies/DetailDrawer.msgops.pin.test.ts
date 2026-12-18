@@ -15,7 +15,8 @@ const drawer = readFileSync(resolve(__dirname, 'DetailDrawer.tsx'), 'utf8');
 
 describe('Operasyonlar · MV bölümü (v0.10.563)', () => {
   it('queue dalında: Consumers SONRASI, Kafka topic metrikleri ÖNCESİ (v0.10.1557)', () => {
-    const consumers = drawer.indexOf('title={`Consumers ·');
+    // 2026-12-19 (Messaging tur 2, M8) — başlık katalogda (dd.consumers).
+    const consumers = drawer.indexOf("title={tf('dd.consumers', lang");
     // v0.10.2311 — başlık katalogda (dd.opsHead; TR değeri aynı).
     const sec = drawer.indexOf("tf('dd.opsHead', lang");
     const kafka = drawer.indexOf('<KafkaTopicMetrics');

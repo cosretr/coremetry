@@ -227,11 +227,16 @@ const msgOperationExpr = `coalesce(
 // msgTopOpsSQL — messaging çekmecesinin Top operations sorgusu (SAF;
 // messaging_topops_test.go pinler). Ham spans ama zaman-sınırlı + LIMIT +
 // max_execution_time; span adı ana pivot, operation ikinci boyut.
+//
+// 2026-12-19 (Messaging tur 2, M3) — Databases tur 1'in (D6) aynısı: üst sınır
+// yarı açık (`time < ?`, MV okumalarının `time_bucket < to`'su gibi) ve çağıran
+// SQL'i weighRawSQL'den geçirir: örnekleme açıkken Count, Calls ile aynı
+// temsil edilen span sayısıdır (eskiden ham count(), Calls'un 1/w'si).
 func msgTopOpsSQL(destExpr string) string {
 	return `
 		SELECT name AS stmt, ` + msgOperationExpr + ` AS operation, count(), avg(duration) / 1e6
 		FROM spans
-		WHERE time >= ? AND time <= ? AND msg_system = ?
+		WHERE time >= ? AND time < ? AND msg_system = ?
 		  AND ` + msgClusterExpr + ` = ?
 		  AND ` + destExpr + ` = ?
 		GROUP BY stmt, operation
@@ -777,7 +782,7 @@ func (s *Store) GetMessagingDetail(
 	// kafka.orders"). No truncation needed; OTel span names
 	// are short by spec.
 	// v0.10.553 — operation kırılımı (msgTopOpsSQL, test pinli).
-	opRows, err := s.telemetryReadConn().Query(ctx, msgTopOpsSQL(destExpr),
+	opRows, err := s.telemetryReadConn().Query(ctx, s.weighRawSQL(msgTopOpsSQL(destExpr)),
 		from, to, system, cluster, destination)
 	if err != nil {
 		return out, nil

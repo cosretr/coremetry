@@ -18,9 +18,10 @@ import MessagingTopicPage from './MessagingTopic';
 import { ServiceMessagingTab } from './service/ServiceMessagingTab';
 import { kafkaPanels, kafkaSectionTitle, KAFKA_SECTIONS } from '@/lib/kafkaMetrics';
 import { kafkaTopicPanels } from '@/lib/kafkaTopicMetrics';
+import { t } from '@/lib/i18n';
 import { opLabelTR, opMissingTitle, OP_MISSING_LABEL, OP_MISSING_TITLE } from '@/features/dependencies/msgOperations';
 
-const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr', kafka: true, overviewFail: false }));
+const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr', kafka: true, overviewFail: false, detailCalls: 0 }));
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
 vi.mock('@/lib/api', () => {
   const series = [{ groupKey: ['topic="topic-1"', 'service_name="svc-a"', 'client_id="c1"', 'host_name="pod-1"', 'partition="0"'], points: [{ time: 1, value: 12000 }, { time: 61, value: 12000 }] }];
@@ -31,12 +32,12 @@ vi.mock('@/lib/api', () => {
       rows: [{ system: 'kafka', cluster: 'cluster-1', destination: 'topic-1', spanCount: 100, errorCount: 2, errorRate: 2, avgDurationMs: 3, p99DurationMs: 9, callers: [] }],
       rowsCapped: true, rowLimit: 200,
     })),
-    messagingDetail: () => Promise.resolve({
+    messagingDetail: () => { m.detailCalls++; return Promise.resolve({
       system: 'kafka', cluster: 'cluster-1', destination: 'topic-1', spanCount: 100, errorCount: 2, errorRate: 2, avgDurationMs: 3, p99DurationMs: 9,
       callers: [caller('producer'), caller('consumer'), caller('internal')], topOps: [{ statement: '', count: 3, avgDurationMs: 2 }, { statement: 'topic-1 publish', count: 5, avgDurationMs: 1, operation: 'publish' }],
       operations: [{ operation: '', spanCount: 3, errorCount: 1, errorRate: 33, avgDurationMs: 1, p50DurationMs: 1, p95DurationMs: 2, p99DurationMs: 3 }],
       e2e: { count: 4, p50Ms: 5, p95Ms: 9, p99Ms: 12, series: [{ timeS: 1, count: 2, avgMs: 4 }], slowestLagMs: 12, slowestConsumerTraceId: 'abc', slowestProducerTraceId: 'def' },
-    }),
+    }); },
     messagingClients: () => Promise.resolve({ available: true, blocks: [], note: '' }),
     savedViews: () => Promise.resolve([]),
     getPreference: (k: unknown) => Promise.resolve({ key: k, model: null }),
@@ -82,12 +83,14 @@ function snap(): string {
 }
 
 const TOPIC = '/messaging/topic?system=kafka&cluster=cluster-1&destination=topic-1&range=1h';
+const DRAWER = encodeURIComponent('kafka|cluster-1|topic-1');
 async function all(): Promise<{ text: string; html: string }> {
   const out: string[] = []; const html: string[] = [];
   const take = () => { out.push(snap()); html.push(document.body.innerHTML); close(); };
   m.kafka = true; m.overviewFail = false;
   await mount('/messaging', <MessagingPage />); take();
   await mount('/messaging?view=consumers', <MessagingPage />); take();
+  await mount(`/messaging?destination=${DRAWER}`, <MessagingPage />); take(); // 2026-12-19 (M8) — satır çekmecesi
   m.overviewFail = true;
   await mount('/messaging', <MessagingPage />); take();
   m.overviewFail = false;
@@ -189,5 +192,109 @@ describe('Messaging tur 1 — şerit adı (M10) ve topic sayfası biçimi (M9)',
     m.lang = 'tr';
     await mount(`${TOPIC}&tab=traces`, <MessagingTopicPage />);
     expect(document.body.textContent ?? '').toContain('hata %2');
+  });
+});
+
+// 2026-12-19 (Messaging tur 2, M8) — kalan sabit metin katalogda: liste (sekmeler,
+// kıyas, şerit, hata), topic sayfası (kırıntı, Traces bağlantısı, span başlığı),
+// satır çekmecesi (eylemler, karolar, uçtan uca, çağıran tabloları), Kafka tabloları.
+// EN arayüzde Türkçe yok (yukarıdaki tarama çekmeceyi de kapsıyor); TR arayüzde Türkçe.
+describe('Messaging tur 2 — M8 katalog (TR + EN)', () => {
+  it('EN: yeni yüzey metinleri İngilizce', async () => {
+    const r = await all();
+    for (const en of ['Topics', 'Compare vs prior', 'Produce/s', 'Consume/s', 'Send errors/s',
+      'Messaging › topic detail', 'Traces →', 'span producer / consumer ',
+      'View traces →', 'Failed traces (2) →', 'Errors', 'Err rate', 'End-to-end latency · produce → consume',
+      '4 correlated pairs', 'Publishers · 1 row', 'Consumers · 1 row', 'Other clients · 1', 'Top 2 operations', '→ traces',
+      'Partitions', 'Producers', 'Lag',
+    ]) expect(r.text, en).toContain(en);
+    expect(r.text).not.toMatch(/Hatalı trace|Yayıncılar|Uçtan uca gecikme · üretim|Tüketiciler/);
+  });
+  it('TR: yeni yüzey metinleri Türkçe', async () => {
+    m.lang = 'tr';
+    const r = await all();
+    // Kafka metrik karoları (Produce/s, Consume/s, Send errors/s) topic sayfasındaki karoyla aynı ortak anahtar (ktopic.p.*), iki dilde aynı.
+    for (const tr of ["Topic'ler", 'Önceki pencereyle kıyasla', 'Produce/s', 'Tüketiciler',
+      'Mesajlaşma › topic detayı', "Trace'ler →", 'span üretici / tüketici ',
+      "Trace'leri gör →", "Hatalı trace'ler (2) →", 'Hata oranı', 'Uçtan uca gecikme · üretim → tüketim',
+      'Yayıncılar · 1 satır', 'Tüketiciler · 1 satır', 'Diğer istemciler · 1', 'En yoğun 2 operasyon', "→ trace'ler",
+      'Partition', 'Üreticiler',
+    ]) expect(r.text, tr).toContain(tr);
+    for (const en of ['View traces →', 'Failed traces', 'Publishers ·', 'Top 2 operations',
+      'correlated pair']) expect(r.text, en).not.toContain(en);
+    // Satırlar VARKEN yenileme hatası kutusu (bu sahte ağda çizilmiyor) ve çekmece hata satırı: katalogda iki dil.
+    expect([t('msg.errTitle', 'tr'), t('msg.errTitle', 'en'), t('dd.failed', 'tr'), t('dd.failed', 'en')])
+      .toEqual(['Mesajlaşma özeti yüklenemedi', "Couldn't load messaging overview", 'Detay sorgusu başarısız.', 'Detail query failed.']);
+  });
+  it('açıklama paragrafı yok, HelpTip var (iki dilde)', async () => {
+    for (const lang of ['en', 'tr'] as const) {
+      m.lang = lang;
+      await mount('/messaging', <MessagingPage />);
+      const tip = document.querySelector('[data-testid="msg-help"]');
+      expect(tip, lang).toBeTruthy();
+      expect(tip!.getAttribute('aria-label')).toContain(lang === 'en' ? 'derived from spans carrying messaging.system' : 'messaging.system taşıyan span');
+      const text = document.body.textContent ?? '';
+      expect(text).not.toContain('Every queue / topic');
+      expect(text).not.toContain('Platform servislerinin');
+      close();
+    }
+  });
+});
+
+// 2026-12-19 (Messaging tur 2, M3) — span detayı (/api/messaging/detail: ham
+// TopOps + e2e taraması) yalnız onu gösteren sekmede istenir.
+describe('Messaging tur 2 — M3 topic sayfası detay kapısı', () => {
+  const tabBtn = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
+    .find(el => el.textContent?.trim().startsWith(name));
+  it('Overview açılışı detay istemez; başka sekme bir kez ister; geri dönüş yeniden istemez', async () => {
+    m.detailCalls = 0;
+    await mount(TOPIC, <MessagingTopicPage />);
+    expect(m.detailCalls).toBe(0);
+    expect(document.body.textContent).not.toContain('Trace side (span)');
+    await act(async () => { tabBtn('Consumers')!.click(); }); await settle();
+    expect(m.detailCalls).toBe(1);
+    expect(document.body.textContent).toContain('Consumers · span · 1 row');
+    await act(async () => { tabBtn('Traces')!.click(); }); await settle();
+    await act(async () => { tabBtn('Overview')!.click(); }); await settle();
+    await act(async () => { tabBtn('Producers')!.click(); }); await settle();
+    expect(m.detailCalls).toBe(1);
+  });
+  it('span sekmesiyle açılan adres detayı hemen ister', async () => {
+    m.detailCalls = 0;
+    await mount(`${TOPIC}&tab=traces`, <MessagingTopicPage />);
+    expect(m.detailCalls).toBe(1);
+  });
+});
+
+// 2026-12-19 (Messaging tur 2, M7) — topic sayfasının iki Traces geçişi (başlık
+// bağlantısı + span adı satırı) topic'in cluster'ını taşır; "(default)" taşımaz.
+describe('Messaging tur 2 — M7 Traces geçişinde cluster', () => {
+  const groupsOf = (a: HTMLAnchorElement) => {
+    const g = new URL(a.href, 'http://x').searchParams.get('filterGroup');
+    return (g ? JSON.parse(g).groups : []) as Array<{ filters: Array<{ k: string; v: string[] }> }>;
+  };
+  const clusterVals = (a: HTMLAnchorElement) => groupsOf(a).flatMap(g => g.filters)
+    .filter(f => f.k === 'server.address').map(f => f.v[0]);
+  it('başlık ve span adı bağlantısı cluster-1 ile daralır', async () => {
+    await mount(`${TOPIC}&tab=traces`, <MessagingTopicPage />);
+    const head = document.querySelector<HTMLAnchorElement>('a.mtp-id-act')!;
+    const row = document.querySelector<HTMLAnchorElement>('a.mtp-row-link')!;
+    for (const a of [head, row]) {
+      expect(a.getAttribute('href')).toContain('/traces');
+      expect(groupsOf(a)).toHaveLength(4);
+      expect(clusterVals(a)).toContain('cluster-1');
+    }
+  });
+  it('satır çekmecesinin View traces / Failed traces bağlantıları da cluster taşır', async () => {
+    await mount(`/messaging?destination=${DRAWER}`, <MessagingPage />);
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a.ud-pill')].filter(a => a.getAttribute('href')?.startsWith('/traces'));
+    expect(links.length).toBe(2);
+    for (const a of links) expect(clusterVals(a)).toContain('cluster-1');
+  });
+  it("'(default)' cluster'lı topic: cluster daraltması yok", async () => {
+    await mount('/messaging/topic?system=kafka&cluster=%28default%29&destination=topic-1&range=1h&tab=traces', <MessagingTopicPage />);
+    const head = document.querySelector<HTMLAnchorElement>('a.mtp-id-act')!;
+    expect(groupsOf(head)).toHaveLength(1);
+    expect(clusterVals(head)).toEqual([]);
   });
 });

@@ -92,7 +92,9 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
       {!compact && tabs}
       <Empty icon="∅" title={t('kmsg.noTopicMetric', lang)}>
         {t('kmsg.noTopic.a', lang)}<span className="mono">topic=&quot;{topic}&quot;</span>{t('kmsg.noTopic.b', lang)}
+        {/* i18n-exempt: metrik adları (kafka_producer_record_send_rate / kafka_consumer_records_consumed_rate), çevrilmez */}
         {' '}<span className="mono">kafka_producer_record_send_rate</span> /{' '}
+        {/* i18n-exempt: metrik adı */}
         <span className="mono">kafka_consumer_records_consumed_rate</span>{t('kmsg.noTopic.c', lang)}
         {t(compact ? 'kmsg.noTopic.spanAbove' : 'kmsg.noTopic.spanTabs', lang)}
       </Empty>
@@ -126,10 +128,10 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
       {/* v0.10.1962 (Kafka UI düzeni) — kimlik karoları: partition / producer / consumer sayısı. */}
       {!compact && (
         <>
-          <HttpStat label="Partitions" value={parts == null ? '—' : fmtNum(parts)}
+          <HttpStat label={t('kmsg.stat.parts', lang)} value={parts == null ? '—' : fmtNum(parts)}
             title={t('kmsg.partsTitle', lang)} />
-          <HttpStat label="Producers" value={fmtNum(producerServices.size)} title={t('kmsg.prodTitle', lang)} />
-          <HttpStat label="Consumers" value={fmtNum(consumerServices.length)} title={t('kmsg.consTitle', lang)} />
+          <HttpStat label={t('kmsg.stat.producers', lang)} value={fmtNum(producerServices.size)} title={t('kmsg.prodTitle', lang)} />
+          <HttpStat label={t('kmsg.stat.consumers', lang)} value={fmtNum(consumerServices.length)} title={t('kmsg.consTitle', lang)} />
         </>
       )}
       {stats.map(p => {
@@ -175,9 +177,9 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
   // v0.10.1959 (operatör: "detay sayfasında da [lag] anlaşılsın") — lag eşiği aşıldıysa Lag bölümü
   // özet kartlarının hemen altına, akış grafiklerinin ÜSTÜNE gelir; aşılmadıysa sıra eskisi gibi.
   const lagSection = (
-    <section aria-label="Lag" data-testid="mtp-kafka-lag" className={lagAlarm ? 'mtp-kafka-lag mtp-kafka-lag--alarm' : 'mtp-kafka-lag'}>
+    <section aria-label={t('kmsg.lagHead', lang)} data-testid="mtp-kafka-lag" className={lagAlarm ? 'mtp-kafka-lag mtp-kafka-lag--alarm' : 'mtp-kafka-lag'}>
       <h3 className="mtp-kafka-h">
-        Lag{lagAlarm && <span className="badge b-warn" style={{ marginLeft: 8 }}>{t('kmsg.overThr', lang)}</span>}
+        {t('kmsg.lagHead', lang)}{lagAlarm && <span className="badge b-warn" style={{ marginLeft: 8 }}>{t('kmsg.overThr', lang)}</span>}
       </h3>
       <div className="mtp-kafka-grid">{chart(byId('lag_by_client'))}</div>
       <PartitionLagTable system={system} cluster={cluster} destination={topic} range={range} />

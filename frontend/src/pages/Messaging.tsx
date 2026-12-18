@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
 import { Empty } from '@/components/Spinner';
+import { HelpTip } from '@/components/coremetry/HelpTip';
 import { DependenciesTable, type DepRow } from '@/components/DependenciesTable';
 import type { DataTableStateProps } from '@/components/ui/DataTable';
 import { api } from '@/lib/api';
@@ -241,25 +242,20 @@ export default function MessagingPage() {
       <ListPage
         header={(
           <>
-            <div style={{ marginBottom: 14, fontSize: 12, color: 'var(--text2)' }}>
-              Every queue / topic the platform's services produced to or consumed from
-              in the selected window. Derived from spans with a populated
-              {' '}<code>messaging.system</code> attribute. {/* v0.9.256 — eski metin
-              "Click a row to drill into matching traces" diyordu; satır DRAWER
-              açıyor, trace'e gitmiyor. Yanlış vaat, operatörün "trace'e
-              erişemiyorum" şikayetinin bir parçasıydı. */}
-              {t('msg.clickHint', lang)}
-              {/* v0.9.405 — çakışan yüzey artık birbirine bağlı: consumer
-                  span'leri endpoint (giriş) perspektifiyle de listelenir. */}
-              {' '}{t('msg.consumersHint', lang)}{' '}
-              <Link to="/endpoints?entry=rpc">Endpoints · RPC →</Link>
+            {/* 2026-12-19 (Messaging tur 2, M8) — açıklama paragrafı HelpTip'e indi (ev kuralı:
+                açıklama paragrafı yok); metin katalogda TR + EN. RPC bağlantısı görünür kalır,
+                ne işe yaradığı kendi ipucunda (msg.consumersHint). v0.9.256 — satır DRAWER
+                açar, trace'e gitmez: ipucu bunu söyler (msg.clickHint). */}
+            <div className="msg-help-row">
+              <HelpTip text={`${t('msg.help', lang)} ${t('msg.clickHint', lang)}`} testId="msg-help" />
+              <Link to="/endpoints?entry=rpc" title={t('msg.consumersHint', lang)}>{t('msg.rpcLink', lang)}</Link>
             </div>
             {kSummary && <KafkaStrip s={kSummary} />}
             {kSummary && (
               <Tabs value={view} onValueChange={v => setView(v as MsgView)} className="msg-kafka-tabs">
                 <TabsList variant="line" aria-label={t('msg.tabs', lang)}>
-                  <TabsTrigger value="topics">Topics<span className="tab-count">{fmtNum(rows.length)}</span></TabsTrigger>
-                  <TabsTrigger value="consumers">Consumers<span className="tab-count">{fmtNum(kSummary.consumerServices)}</span></TabsTrigger>
+                  <TabsTrigger value="topics">{t('msg.tab.topics', lang)}<span className="tab-count">{fmtNum(rows.length)}</span></TabsTrigger>
+                  <TabsTrigger value="consumers">{t('tab.consumers', lang)}<span className="tab-count">{fmtNum(kSummary.consumerServices)}</span></TabsTrigger>
                 </TabsList>
               </Tabs>
             )}
@@ -274,7 +270,7 @@ export default function MessagingPage() {
           <ShButton variant="secondary" size="xs" aria-pressed={compare}
             title={t('msg.compareTitle', lang)}
             onClick={() => setCompare(!compare)}>
-            Compare vs prior
+            {t('dbList.compare', lang)}
           </ShButton>
         )}>
         {/* v0.9.834 — v0.9.814'ün KPI şeridi + üç grafiği KALDIRILDI
@@ -282,9 +278,8 @@ export default function MessagingPage() {
             /api/messaging/series ve okuyucusu da silindi — tüketicisi
             kalmayan bir uç, ödenen ama okunmayan bir CH taramasıdır. */}
         {q.isError && list.length > 0 && (
-          <Empty icon="⚠" title="Couldn't load messaging overview">
-            The messaging query failed. Check ClickHouse connectivity and retry —
-            the range selector above re-runs the fetch.
+          <Empty icon="⚠" title={t('msg.errTitle', lang)}>
+            {t('msg.errBody', lang)}
           </Empty>
         )}
         {/* v0.9.813 — TAVAN ŞERİDİ. Sunucu LIMIT'e dayandığında liste
@@ -324,10 +319,10 @@ function KafkaStrip({ s }: { s: KafkaListSummary }) {
           (pencere), bu karo metrik etiketi (tüm cluster'lar, anlık): ad kaynağı söyler. */}
       <HttpStat label={t('msg.k.topicsLabel', lang)} title={`${hint}${t('msg.k.topicsTitle', lang)}`} value={fmtNum(s.topics)} />
       <HttpStat label={t('msg.k.lagLabel', lang)} title={`${hint}${t('msg.k.lagTitle', lang)}`} value={fmtNum(s.lagged)} tone={s.lagged > 0 ? 'warn' : undefined} />
-      <HttpStat label="Produce/s" title={`${hint}. kafka_producer_record_send_rate`} value={fmtSmart(s.produce, 'reqps')} />
-      <HttpStat label="Consume/s" title={`${hint}. kafka_consumer_records_consumed_rate`} value={fmtSmart(s.consume, 'reqps')} />
-      <HttpStat label="Send errors/s" title={`${hint}. kafka_producer_record_error_rate`} value={fmtSmart(s.sendErr, 'reqps')} tone={s.sendErr > 0 ? 'err' : undefined} />
-      <HttpStat label="Consumers" title={`${hint}${t('msg.k.consTitle', lang)}`} value={fmtNum(s.consumerServices)} />
+      <HttpStat label={t('ktopic.p.send_rate', lang)} title={`${hint}. kafka_producer_record_send_rate`} value={fmtSmart(s.produce, 'reqps')} />
+      <HttpStat label={t('ktopic.p.consume_rate', lang)} title={`${hint}. kafka_consumer_records_consumed_rate`} value={fmtSmart(s.consume, 'reqps')} />
+      <HttpStat label={t('ktopic.p.send_errors', lang)} title={`${hint}. kafka_producer_record_error_rate`} value={fmtSmart(s.sendErr, 'reqps')} tone={s.sendErr > 0 ? 'err' : undefined} />
+      <HttpStat label={t('kmsg.stat.consumers', lang)} title={`${hint}${t('msg.k.consTitle', lang)}`} value={fmtNum(s.consumerServices)} />
     </div>
   );
 }

@@ -145,7 +145,7 @@ export function CallerSection({ title, rows, emptyMessage, tone, range, storageK
         {title}
         {rows.length > 10 && (
           <input ref={searchRef} value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="Search service / pod / role…"
+            placeholder={t('dd.callerSearch', lang)}
             style={{
               marginLeft: 'auto', fontSize: 11, padding: '3px 8px',
               width: 200, fontWeight: 400,

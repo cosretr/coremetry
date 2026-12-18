@@ -69,15 +69,15 @@ export function KafkaConsumersTable({ range, win, clusterOf }: {
     return null;
   };
   return (
-    <section aria-label="Kafka consumers" className="sec">
+    <section aria-label={t('kmsg.consumersAria', lang)} className="sec">
       {rows.length > 0 && (
         <div className="kc-line">
-          {fmtNum(rows.length)} consumer · topic
+          {tf('kmsg.consumerCount', lang, { n: fmtNum(rows.length) })}
           {total > rows.length && <span className="cell-hint">{tf('kmsg.topLag', lang, { n: fmtNum(rows.length), total: fmtNum(total) })}</span>}
           <span className="cell-hint">{t('kmsg.windowEnd', lang)}</span>
         </div>
       )}
-      <DataTable<KafkaConsumerRow> storageKey="msg-kafka-consumers" columns={cols} rows={rows} ariaLabel="Kafka consumers"
+      <DataTable<KafkaConsumerRow> storageKey="msg-kafka-consumers" columns={cols} rows={rows} ariaLabel={t('kmsg.consumersAria', lang)}
         getRowKey={r => r.key}
         sort={{ initial: { id: 'lag', dir: 'desc' } }}
         state={state}

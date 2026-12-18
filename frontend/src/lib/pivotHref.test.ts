@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { SLOW_QUERY_SNIPPET_LEN } from '@/pages/slowqueries/tracesHref';
-import { tracesPivotHref, messagingTracesHref, dbTracesHref, operationTracesHref,
+import { tracesPivotHref, messagingTracesHref, msgClusterFilterGroups, MSG_DEFAULT_CLUSTER, dbTracesHref, operationTracesHref,
   statementTracesHref, stmtIdentityTracesHref, STATEMENT_LIKE_PREFIX_LEN } from './pivotHref';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -210,6 +210,68 @@ describe('messagingTracesHref', () => {
       'messaging.destination',
       'peer.service',
     ]);
+  });
+});
+
+// 2026-12-19 (Messaging tur 2, M7) — topic kimliği (system, cluster, destination).
+// Rollup cluster'ı coalesce zinciriyle türetir (server.address → bootstrap.servers →
+// kafka.cluster.name); pivot bunu tek seviye OR gruplarının AND'i (CNF) olarak taşır.
+describe('messagingTracesHref — cluster (M7)', () => {
+  const w = { preset: '1h' } as never;
+  const groupOf = (href: string) => {
+    const g = new URLSearchParams(href.split('?')[1]).get('filterGroup');
+    return g ? JSON.parse(decodeURIComponent(g)) : null;
+  };
+  type Leaf = { k: string; op: string; v: string[] };
+  // Zincirin kendisi: rollup'un cluster'ı (boş = nullIf'in '' / anahtar yok).
+  const rollupCluster = (a: Record<string, string | undefined>) =>
+    a['server.address'] || a['messaging.kafka.bootstrap.servers'] || a['messaging.kafka.cluster.name'] || '(default)';
+  // Filtre grubunun yaprak anlamı (sunucu derlemesiyle aynı: = değer, NOT EXISTS anahtar yok).
+  const leaf = (f: Leaf, a: Record<string, string | undefined>) =>
+    f.op === 'NOT EXISTS' ? a[f.k] === undefined : (a[f.k] ?? null) === f.v[0];
+  const clusterGroupsMatch = (groups: Array<{ join: string; filters: Leaf[] }>, a: Record<string, string | undefined>) =>
+    groups.every(g => g.filters.some(f => leaf(f, a)));
+
+  it('cluster verilince üç OR grubu eklenir, destination grubu ilk sırada kalır', () => {
+    const g = groupOf(messagingTracesHref({ window: w, system: 'kafka', cluster: 'east-1', destination: 'orders.created' }));
+    expect(g.groups).toHaveLength(4);
+    expect(g.groups[0].filters.map((f: Leaf) => f.k)).toEqual(['messaging.destination.name', 'messaging.destination', 'peer.service']);
+    expect(g.groups.slice(1).every((x: { join: string }) => x.join === 'OR')).toBe(true);
+    expect(msgClusterFilterGroups('east-1')).toEqual(g.groups.slice(1));
+  });
+
+  it('CNF zincirle birebir: her öznitelik bileşiminde rollup cluster = X ⇔ filtre eşleşir', () => {
+    const groups = msgClusterFilterGroups('east-1') as Array<{ join: string; filters: Leaf[] }>;
+    const vals = [undefined, '', 'east-1', 'west-2'];
+    let n = 0;
+    for (const sa of vals) for (const bs of vals) for (const cn of vals) {
+      const a = { 'server.address': sa, 'messaging.kafka.bootstrap.servers': bs, 'messaging.kafka.cluster.name': cn };
+      expect(clusterGroupsMatch(groups, a), JSON.stringify(a)).toBe(rollupCluster(a) === 'east-1');
+      n++;
+    }
+    expect(n).toBe(64);
+  });
+
+  it("'(default)' ve boş cluster: daraltma yok (bugünkü davranış)", () => {
+    for (const cluster of ['(default)', '', undefined]) {
+      expect(msgClusterFilterGroups(cluster)).toEqual([]);
+      const g = groupOf(messagingTracesHref({ window: w, system: 'kafka', cluster, destination: 'orders.created' }));
+      expect(g.groups).toHaveLength(1);
+    }
+    expect(MSG_DEFAULT_CLUSTER).toBe('(default)');
+  });
+
+  it("cluster yokken çıktı eskisiyle aynı (destination 'unknown' → düz filters, cluster da yok)", () => {
+    expect(messagingTracesHref({ window: w, system: 'kafka', destination: 'orders.created' }))
+      .toBe(messagingTracesHref({ window: w, system: 'kafka', cluster: '(default)', destination: 'orders.created' }));
+    const q = new URLSearchParams(messagingTracesHref({ window: w, system: 'kafka', destination: 'unknown' }).split('?')[1]);
+    expect(q.get('filterGroup')).toBeNull();
+  });
+
+  it("destination 'unknown' + gerçek cluster: filterGroup yalnız cluster gruplarını taşır, messaging.system korunur", () => {
+    const g = groupOf(messagingTracesHref({ window: w, system: 'kafka', cluster: 'east-1', destination: 'unknown' }));
+    expect(g.groups).toHaveLength(3);
+    expect(g.filters.map((f: Leaf) => f.k)).toContain('messaging.system');
   });
 });
 

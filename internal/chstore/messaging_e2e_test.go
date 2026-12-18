@@ -36,7 +36,9 @@ func TestMsgE2ESQLShape(t *testing.T) {
 		{"producer semconv kind gate", "kind = 'producer'", 1},
 		{"system scoped on both spans sides", "msg_system = ?", 2},
 		{"destination resolution on both spans sides", "messaging.destination.name", 2},
-		{"link window on the driving table", "l.time >= ? AND l.time <= ?", 1},
+		{"link window on the driving table", "l.time >= ? AND l.time < ?", 1},
+		{"spans windows half-open", "WHERE time >= ? AND time < ?", 2},
+		{"no closed upper bound", "time <= ?", 0},
 		{"lag derives from producer END (time+duration)", "toUnixTimestamp64Nano(p.time) + p.duration", 1},
 	}
 	for _, c := range cases {
