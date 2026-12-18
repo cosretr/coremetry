@@ -11413,6 +11413,10 @@ export interface TraceCountResponse {
   value: number;
   atLeast: boolean;
   reason?: 'raw-path-filter' | 'duration-filter' | 'service+filter' | 'trace-exclude';
+  // 2026-12-18 — sayılan trace'lerin span toplamı (atLeast onu da kapsar).
+  // YOK = bu yolda gerçek toplam yok (servis / hata / kök filtresi, eski
+  // sunucu): satır ekrandaki trace'lerin spanCount toplamını yazar.
+  spans?: number;
 }
 
 // v0.10.1082 — GET /api/traces/error-histogram zarfı (Go:

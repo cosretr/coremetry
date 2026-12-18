@@ -17874,3 +17874,23 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
   bağlı olmadığını söylüyor. Sayılar değişmedi.
 - M11: Messaging detay cache anahtarı ':' ile birleşiyordu ve iki farklı (system, cluster, destination) üçlüsü
   çakışabiliyordu. Artık dbDetailKey gibi FNV + 0 bayt ayırıcı (msg-detail:v2:), assumedCluster ve kova anahtarda.
+
+## 2026-12-18 — Traces: span sayısı trace sayısının yanında
+
+- Ne: /traces sonuç satırı artık "12.345 trace · 345,0 bin span" yazar (EN "12,345 traces · 345.0K spans"); tavanda
+  iki sayı da "+" taşır, kesin span değeri ipucunda. Yanıta `spans` alanı eklendi (alan yoksa = gerçek toplam yok).
+- Nasıl: filtresiz trace_summary_5m yolunda sayım TEK sorgu oldu: DISTINCT+LIMIT yerine `GROUP BY trace_id` +
+  `countMerge(span_count_state)`, `max_rows_to_group_by = 10001`, `group_by_overflow_mode = 'break'`. İki kovaya
+  düşen trace tek anahtar, iki satırın span'ı toplanır (çift sayım ve kayıp yok); tavanda span toplamı alt sınırdır.
+- Gerçek toplam YOK: servis yolu (trace_service_index_5m yalnız o servisin span'ını taşır), hata / kök filtresi
+  (satır yüklemi sınırı aşan trace'in öbür kovasını düşürür), reason dolu yollar. Bunlarda sayım sorgusu değişmedi;
+  satır ekrandaki trace'lerin span toplamını yazar ("bu sayfada N span" / "N trace gösteriliyor · N span").
+- Maliyet: yerel CH 26.3'te 5M trace / 30M span / 7 gün tohumda read_rows eski ve yeni şekilde birebir aynı: 7g
+  24.576, 1s 16.384, 20dk (tavansız) 40.960. Pencereden bağımsızlık korunuyor.
+- Sınır: tavanda span sayısı okunan blokların trace'lerinin toplamıdır (≥10.001 trace), "+" ile alt sınır. Pencere
+  dışına taşan span'lar sayılmaz (trace sayısıyla aynı pencere).
+- Sayılar artık arayüz dilinde biçimleniyor (lib/format count / compact): TR'de tavan ipucu "10.000" yazar; metin
+  aynı.
+- Doğrulanmayan: prod dağıtık küme (yalnız tek yerel düğümde ölçüldü). Sürüm prod'a girince system.query_log'da
+  /api/traces/count sorgusunun read_rows değerine bakılacak; erken durmazsa sorgu 10 sn bütçesinde kesilir ve satır
+  "gösteriliyor" haline düşer.

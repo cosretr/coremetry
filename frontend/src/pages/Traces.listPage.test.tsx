@@ -325,7 +325,7 @@ describe('/traces liste şablonu pini (FAZ 4)', () => {
     expect(csv.getAttribute('href')!.replace(/=\d{12,}/g, '=<t>')).toBe(
       '/api/traces/export.csv?from=<t>&to=<t>&service=svc-a&extraAttrs=http.method%2Chttp.route%2Cdeployment.environment&sort=time&order=desc');
     // Sonuç sayısı + sıralama metni ekranda.
-    expect(host!.textContent).toContain('2 total');
+    expect(host!.textContent).toContain('2 traces · 8 spans on this page'); // 2026-12-18 — trace + span (sayım yanıtında spans yok → ekran toplamı)
     expect(host!.textContent).toContain('sorted by time desc');
   });
 

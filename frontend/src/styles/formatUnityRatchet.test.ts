@@ -347,7 +347,7 @@ const CEIL_RAW: Record<string, number> = {
   'pages/trace/traceMetricsFmt.ts': 3,
   'pages/TraceCompare.tsx': 1,
   'pages/TraceKiosk.tsx': 1,
-  'pages/Traces.tsx': 20,
+  'pages/Traces.tsx': 17, // 2026-12-18 sonuç satırı TraceCountLine'a (lib/format count / compact) 20 → 17
   'pages/traces/ColumnFilter.tsx': 1,
   'pages/traces/TracesPartialNote.tsx': 1,
 };

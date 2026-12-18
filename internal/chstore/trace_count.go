@@ -44,10 +44,16 @@ const traceCountCap = 10_000
 // (süre filtresi, servis+post-agg) MV'de ucuza sayılamıyor ve
 // "yanlış sayı, sayı yokluğundan kötüdür" ilkesinin devamı olarak
 // PAHALI sayı da dürüst bir retten kötüdür.
+//
+// Spans (2026-12-18): sayılan trace'lerin span toplamı. nil = bu yolda
+// gerçek toplam YOK (servis yolu, hata/kök filtresi, Reason dolu) — UI o
+// zaman ekrandaki satırların toplamını "bu sayfada" diye yazar. AtLeast
+// spanı da kapsar: tavanda span sayısı da alt sınırdır ("97K+").
 type TraceCount struct {
-	Value   uint64 `json:"value"`
-	AtLeast bool   `json:"atLeast"`          // tavana değdi → "10.000+"
-	Reason  string `json:"reason,omitempty"` // dolu ise Value anlamsız
+	Value   uint64  `json:"value"`
+	AtLeast bool    `json:"atLeast"`          // tavana değdi → "10.000+"
+	Reason  string  `json:"reason,omitempty"` // dolu ise Value anlamsız
+	Spans   *uint64 `json:"spans,omitempty"`  // nil = gerçek span toplamı yok
 }
 
 // Ret sebepleri — UI bunları metne çeviriyor.
@@ -131,7 +137,8 @@ func traceCountPlan(f TraceFilter, def TraceRootDef, entryCol bool) (source stri
 // trace_summary_5m ORDER BY (time_bucket, trace_id), yani trace_id
 // sıralama anahtarının ÖNEKİ DEĞİL. GROUP BY tüm pencereyi okutuyor
 // (v0.9.633'te EXPLAIN PIPELINE ile ölçüldü: aggregation-in-order
-// devreye girmiyor). DISTINCT + LIMIT ise erken durabiliyor.
+// devreye girmiyor). DISTINCT + LIMIT ise erken durabiliyor. (İstisna:
+// 'break' taşma kipiyle kesilen GROUP BY — buildTraceCountSpansSQL.)
 //
 // ORDER BY YASAK: maliyeti pencereye bağlıyor (ölçüldü, sıralı şekil
 // 6s'te 126k, 7g'de 913k satır). Bunun bedeli, tavan vurunca okunan alt
@@ -151,6 +158,46 @@ func buildTraceCountSQL(source string, preds []string) string {
 		source, strings.Join(preds, " AND "), traceCountCap+1)
 }
 
+// traceCountSpansOK — SAF (2026-12-18). Span toplamı hangi planda GERÇEK:
+// yalnız trace_summary_5m + satır yüklemi YOK (hata/kök filtresi kapalı).
+//
+//   - trace_service_index_5m'nin span_count_state'i yalnız O SERVİSİN
+//     span'ı; listenin spanCount'u trace'in tamamı → farklı evren.
+//   - hasError / rootOnly SATIR yüklemi: 5-dk sınırını aşan bir trace'in
+//     eşleşmeyen kovadaki satırı okunmaz, span'ları kaybolur. Yüklemi
+//     HAVING'e taşımak 'break' sınırını eşleşmeyen trace'lere harcatır ve
+//     trace sayısını bozar.
+//
+// Bu yollar span toplamı DÖNDÜRMEZ; UI ekrandaki satırları toplar.
+func traceCountSpansOK(source string, f TraceFilter) bool {
+	return source == "trace_summary_5m" && !f.HasError && !f.RootOnly
+}
+
+// buildTraceCountSpansSQL — trace sayısı + span toplamı TEK sorguda, erken
+// duruşla. SAF (tablo testli).
+//
+// GROUP BY trace_id YASAĞI (yukarıda) tam pencere okumasından doğuyordu;
+// group_by_overflow_mode = 'break' + max_rows_to_group_by = cap+1 o okumayı
+// kesiyor: anahtar kümesi cap+1'i AŞTIĞI blokta toplama "veri bitti" gibi
+// biter, kaynak okumayı bırakır. Ölçüldü (yerel CH 26.3, 5M trace / 30M
+// span / 7 gün tohum): DISTINCT ile BİREBİR aynı read_rows — 7g 24.576,
+// 1s 16.384, 20dk (tavansız) 40.960.
+//
+// Neden doğru: iki kovaya düşen trace iki satır → GROUP BY tek anahtar,
+// countMerge iki satırı toplar (çift sayım yok, span kaybı yok). Tavansız
+// durumda pencere bütünüyle toplanır → kesin. Tavanda dönen anahtar sayısı
+// ≥ cap+2 → Value=cap, AtLeast; span toplamı okunan satırlardaki eşleşen
+// trace'lerin span'ı, yani evrenin ALT SINIRI ("+" ile doğru).
+func buildTraceCountSpansSQL(source string, preds []string) string {
+	return fmt.Sprintf(`SELECT count(), sum(spans) FROM (
+		SELECT trace_id, countMerge(span_count_state) AS spans
+		FROM %s
+		WHERE %s
+		GROUP BY trace_id
+	) SETTINGS max_execution_time = 10, max_threads = 1, max_block_size = 8192, max_rows_to_group_by = %d, group_by_overflow_mode = 'break'`,
+		source, strings.Join(preds, " AND "), traceCountCap+1)
+}
+
 // CountTracesCapped — listeyle AYNI evreni tavana kadar sayar.
 func (s *Store) CountTracesCapped(ctx context.Context, f TraceFilter) (TraceCount, error) {
 	// v0.10.124 — liste ile AYNI kapı: MV boşluğunda plan ham yola düşer.
@@ -160,15 +207,26 @@ func (s *Store) CountTracesCapped(ctx context.Context, f TraceFilter) (TraceCoun
 	if reason != "" {
 		return TraceCount{Reason: reason}, nil
 	}
-	sql := buildTraceCountSQL(source, preds)
 	// count() UInt64 döner — int'e taramak derlenir, testleri geçer,
-	// yalnız canlıda patlar (v0.9.595 dersi).
+	// yalnız canlıda patlar (v0.9.595 dersi). sum(countMerge) da UInt64.
 	var n uint64
-	if err := s.telemetryReadConn().QueryRow(ctx, sql, args...).Scan(&n); err != nil {
+	var spans *uint64
+	if traceCountSpansOK(source, f) {
+		var sp uint64
+		if err := s.telemetryReadConn().QueryRow(ctx, buildTraceCountSpansSQL(source, preds), args...).Scan(&n, &sp); err != nil {
+			return TraceCount{}, err
+		}
+		spans = &sp
+	} else if err := s.telemetryReadConn().QueryRow(ctx, buildTraceCountSQL(source, preds), args...).Scan(&n); err != nil {
 		return TraceCount{}, err
 	}
+	return traceCountResult(n, spans), nil
+}
+
+// traceCountResult — SAF: ham sayıdan yanıt; tavan semantiği iki şekilde aynı.
+func traceCountResult(n uint64, spans *uint64) TraceCount {
 	if n > traceCountCap {
-		return TraceCount{Value: traceCountCap, AtLeast: true}, nil
+		return TraceCount{Value: traceCountCap, AtLeast: true, Spans: spans}
 	}
-	return TraceCount{Value: n}, nil
+	return TraceCount{Value: n, Spans: spans}
 }

@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const src = readFileSync(resolve(__dirname, './Traces.tsx'), 'utf8');
+const line = readFileSync(resolve(__dirname, './traces/TraceCountLine.tsx'), 'utf8');
 const cat = readFileSync(resolve(__dirname, '../lib/i18n.tr.ts'), 'utf8'); // v0.10.2314
 
 describe('/traces sayımı listeyle aynı evren', () => {
@@ -25,10 +26,12 @@ describe('/traces sayımı listeyle aynı evren', () => {
     expect(deps).not.toContain('filter.traceId');
   });
   it('liste bitmişse (hasMore=false) kesin toplam listeden; sayılamıyor metni yalnız devam eden listede', () => {
-    expect(src).toContain("{countRes?.reason && !hasMore ? (");
-    expect(src).toContain("{tf('tracesP.count.total', lang, { n: (page * 50 + traces.length).toLocaleString() })}"); // v0.10.2486 — katalogda
+    // 2026-12-18 — satır TraceCountLine'a taşındı (span sayısı eklendi); dallar aynı.
+    expect(src).toContain('<TraceCountLine countRes={countRes} rows={traces} page={page} hasMore={hasMore} lang={lang} />');
+    expect(line).toContain("if (countRes?.reason && !hasMore) {");
+    expect(line).toContain("{tf('trc.count.traces', lang, { n: count(page * PAGE_SIZE + rows.length, lang) })}");
     // v0.10.2314 — metin katalogda (trc.count.noTotal); TR değeri aynen.
-    expect(src).toContain("{tf('tracesP.count.showing', lang, { n: `${traces.length}${hasMore ? '+' : ''}` })}{tl('trc.count.noTotal', lang)}"); // v0.10.2486 — "showing N" katalogda
+    expect(line).toContain("{tf('trc.count.showingTraces', lang, { n: showing })}{pagePart(false)}{tl('trc.count.noTotal', lang)}");
     expect(cat).toContain("'trc.count.noTotal': ' · toplam sayılamıyor',");
   });
 });

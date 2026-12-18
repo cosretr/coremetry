@@ -60,7 +60,7 @@ import { useUrlEnv } from '@/lib/useUrlEnv';
 import { tsDateTime, tsLong, timeRangeToNs, fmtNum, fmtFixed } from '@/lib/utils';
 import { alignTraceWindow } from '@/lib/traceWindow';
 import { suggestAttrKey, type AttrKeySuggestion } from '@/lib/attrKeySuggest';
-import { traceCountReasonHint } from '@/lib/traceCountReason';
+import { TraceCountLine } from './traces/TraceCountLine';
 import { t as tl, tf, useLang, type Lang, useT } from '@/lib/i18n'; // v0.10.2314 — sayfa metni arayüz dilinde (trc.*; TR aynı)
 import { effectiveTraceSearch } from '@/lib/traceSearchTerm';
 import { lastReachablePage, reverseEndSort } from '@/lib/traceReach';
@@ -1604,26 +1604,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // yuvasından ListPage `resultInfo` yuvasına (tablo üstü sol); koşul Pager'la aynı.
   const resultInfo = view === 'list' && data && traces.length > 0 && (
     <>
-      {countRes?.reason && !hasMore ? (
-        /* v0.10.520 — liste bitti: kesin toplam listenin kendisinden
-           (sayfa × 50 + bu sayfa); sunucu sayımı gerekmez. */
-        <span title={tl('trc.count.exactTip', lang)}>
-          {tf('tracesP.count.total', lang, { n: (page * 50 + traces.length).toLocaleString() })}
-        </span>
-      ) : countRes?.reason ? ( // i18n-exempt: JSX ternary, not text
-        <span title={traceCountReasonHint(countRes.reason, lang)}>
-          {tf('tracesP.count.showing', lang, { n: `${traces.length}${hasMore ? '+' : ''}` })}{tl('trc.count.noTotal', lang)}
-        </span>
-      ) : countRes ? ( // i18n-exempt: JSX ternary, not text
-        <span title={countRes.atLeast
-          ? tf('trc.count.capTip', lang, { n: countRes.value.toLocaleString() })
-          : tl('trc.count.matchTip', lang)}>
-          {tf('tracesP.count.total', lang, { n: `${countRes.value.toLocaleString()}${countRes.atLeast ? '+' : ''}` })}
-        </span>
-      ) : (
-        /* v0.10.654 — sayım yolda (otomatik); link yok. */
-        <span title={tl('trc.count.pending', lang)}>{tf('tracesP.count.showing', lang, { n: `${traces.length}${hasMore ? '+' : ''}` })}</span>
-      )}
+      {/* 2026-12-18 — trace + span sayısı (dallar ve metin TraceCountLine'da). */}
+      <TraceCountLine countRes={countRes} rows={traces} page={page} hasMore={hasMore} lang={lang} />
       {/* v0.10.522 (operatör: "steps rows göremedim") — teşhis linki
           yalnız boş sonuçta vardı; dolu listede de admin'e (aynı
           lastListParams, yeni sekme). */}

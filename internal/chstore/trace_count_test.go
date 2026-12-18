@@ -1,6 +1,7 @@
 package chstore
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -184,5 +185,91 @@ func TestTraceCountRootPredicateMatchesListDefinition(t *testing.T) {
 	_, preds, _, reason := traceCountPlan(f, TraceRootDefEntry, true)
 	if reason != "" || !strings.Contains(strings.Join(preds, " "), "entry_service_state") {
 		t.Fatalf("entry tanımı MV planına girmedi: %v %q", preds, reason)
+	}
+}
+
+// 2026-12-18 — span toplamı: hangi plan gerçek toplam alır. Servis dizini
+// yalnız servisin span'ını taşır; hata/kök SATIR yüklemi sınırı aşan trace'in
+// öbür kovasını düşürür → ikisi de gerçek toplam DÖNDÜRMEZ.
+func TestTraceCountSpansOnlyOnUnfilteredSummary(t *testing.T) {
+	cases := []struct {
+		name string
+		mut  func(*TraceFilter)
+		want bool
+	}{
+		{"filtresiz", func(*TraceFilter) {}, true},
+		{"servis", func(f *TraceFilter) { f.Service = "svc-a" }, false},
+		{"hata", func(f *TraceFilter) { f.HasError = true }, false},
+		{"kök", func(f *TraceFilter) { f.RootOnly = true }, false},
+	}
+	for _, c := range cases {
+		f := okFilter()
+		c.mut(&f)
+		src, _, _, reason := traceCountPlan(f, TraceRootDefStrict, false)
+		if reason != "" {
+			t.Fatalf("%s: ön koşul — plan sayabilmeli, reason=%q", c.name, reason)
+		}
+		if got := traceCountSpansOK(src, f); got != c.want {
+			t.Errorf("%s: traceCountSpansOK=%v, beklenen %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Span'lı şekil erken duruşu 'break' ile korur: ORDER BY / LIMIT yok,
+// GROUP BY yalnız trace_id, sınır cap+1, tek iş parçacığı, 8192 blok.
+func TestTraceCountSpansSQLShape(t *testing.T) {
+	sql := buildTraceCountSpansSQL("trace_summary_5m", []string{"time_bucket >= ?", "time_bucket < ?"})
+	for _, want := range []string{
+		"SELECT count(), sum(spans) FROM (",
+		"countMerge(span_count_state) AS spans",
+		"GROUP BY trace_id\n",
+		"WHERE time_bucket >= ? AND time_bucket < ?",
+		"max_rows_to_group_by = 10001",
+		"group_by_overflow_mode = 'break'",
+		"max_threads = 1",
+		"max_block_size = 8192",
+		"max_execution_time = 10",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("eksik %q:\n%s", want, sql)
+		}
+	}
+	for _, bad := range []string{"ORDER BY", "LIMIT", "DISTINCT", "HAVING"} {
+		if strings.Contains(sql, bad) {
+			t.Errorf("%s olmamalı:\n%s", bad, sql)
+		}
+	}
+}
+
+// Tavan semantiği iki şekilde aynı; span toplamı tavanda da taşınır (AtLeast
+// onu da kapsar), nil ise nil kalır.
+func TestTraceCountResultCapAndSpans(t *testing.T) {
+	sp := uint64(97)
+	if got := traceCountResult(traceCountCap+2, &sp); got.Value != traceCountCap || !got.AtLeast || got.Spans == nil || *got.Spans != 97 {
+		t.Fatalf("tavan: %+v", got)
+	}
+	if got := traceCountResult(traceCountCap+1, nil); got.Value != traceCountCap || !got.AtLeast || got.Spans != nil {
+		t.Fatalf("tavan, span yok: %+v", got)
+	}
+	if got := traceCountResult(traceCountCap, &sp); got.Value != traceCountCap || got.AtLeast {
+		t.Fatalf("tam tavan sayısı kesin olmalı: %+v", got)
+	}
+	zero := uint64(0)
+	if got := traceCountResult(0, &zero); got.Value != 0 || got.AtLeast || got.Spans == nil || *got.Spans != 0 {
+		t.Fatalf("boş pencere: %+v", got)
+	}
+}
+
+// Yanıt şekli: span toplamı yoksa alan HİÇ yazılmaz (eski/yeni önyüz ayrımı
+// "alan yok = span kısmı yok" üzerinden), varsa 0 dahil yazılır.
+func TestTraceCountSpansJSON(t *testing.T) {
+	b, _ := json.Marshal(TraceCount{Value: 5})
+	if strings.Contains(string(b), "spans") {
+		t.Errorf("nil span yazılmamalı: %s", b)
+	}
+	zero := uint64(0)
+	b, _ = json.Marshal(TraceCount{Value: 0, Spans: &zero})
+	if !strings.Contains(string(b), `"spans":0`) {
+		t.Errorf("0 span yazılmalı: %s", b)
 	}
 }

@@ -96,7 +96,7 @@ describe('Traces sayfası — İngilizce arayüz (v0.10.2314)', () => {
     for (const en of [
       'Collapse chart', 'Chart type', 'Response time statistic', 'Trace view',
       'Failed traces only. SERVER filter', 'Root definition: entry root (full root or server/consumer entry span)',
-      `Counting stopped at ${(10000).toLocaleString()} traces — the real number is larger.`, 'diagnosis', '· MV gap: raw path',
+      'Counting stopped at 10,000 traces — the real number is larger.', 'diagnosis', '· MV gap: raw path',
       'identity: user.id', ' (capped). Keys tried: user.id',
       'Promoted column mismatch:', ' filter found 0 spans on the column path, on the array path',
       ' · total cannot be counted', 'The total cannot be counted cheaply while the duration filter',
@@ -118,7 +118,7 @@ describe('Traces sayfası — İngilizce arayüz (v0.10.2314)', () => {
     for (const tr of [
       'Grafiği katla', 'Grafik türü', 'Yanıt süresi istatistiği', 'Trace görünümü',
       "Yalnız hatalı trace'ler. SUNUCU filtresi", "Kök tanımı: giriş kökü (tam kök ya da server/consumer giriş span'i)",
-      `Sayım ${(10000).toLocaleString()} trace'te durduruldu — gerçek sayı daha büyük.`, 'teşhis', '· MV boşluğu: ham yol',
+      "Sayım 10.000 trace'te durduruldu — gerçek sayı daha büyük." /* 2026-12-18 — sayı arayüz dilinde (lib/format count) */, 'teşhis', '· MV boşluğu: ham yol',
       'kimlik: user.id', ' (tavan). Denenen anahtarlar: user.id',
       'Terfi kolonu uyuşmazlığı:', ' filtresi kolon yolunda 0 span buldu, dizi yolunda',
       ' · toplam sayılamıyor', 'Süre filtresi (min/max ms) açıkken toplam ucuza sayılamıyor',
