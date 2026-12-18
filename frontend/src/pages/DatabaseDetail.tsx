@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { navHref } from '@/lib/navHref';
 import { useQuery } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
@@ -71,7 +71,6 @@ import { useT } from '@/lib/i18n';
 export default function DatabaseDetailPage() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const search = params.toString();
   const refObj = useMemo(() => parseDatabasePageRef(search), [search]);
   const [env] = useUrlEnv();
@@ -130,10 +129,9 @@ export default function DatabaseDetailPage() {
   // Eski `?stmt=` linkleri (yer imi / paylaşılmış URL) sayfaya taşınır.
   useStmtParamRedirect(range);
   // v0.9.1374 — çekmece emekli, satır tıklaması sayfaya gidiyor.
-  const openStmt = (r: SlowQueryRow) => {
-    const href = stmtDetailHref({ hash: r.stmtHash, system: r.dbSystem }, range);
-    if (href) navigate(href);
-  };
+  // 2026-12-18 (D4) — adres bölüme iner; satır gerçek link olur.
+  const stmtHref = (r: SlowQueryRow): string | null =>
+    (r.stmtHash ? stmtDetailHref({ hash: r.stmtHash, system: r.dbSystem }, range) : null);
 
   if (!refObj) {
     return (
@@ -212,7 +210,7 @@ export default function DatabaseDetailPage() {
                 error={stmtsQ.isError}
                 errorMessage={stmtsQ.error instanceof Error ? stmtsQ.error.message : undefined}
                 onRetry={() => { void stmtsQ.refetch(); }}
-                onOpen={openStmt} />
+                hrefOf={stmtHref} />
             </div>
 
             {/* v0.10.1019 — bu veritabanının problemleri (Dynatrace varlık

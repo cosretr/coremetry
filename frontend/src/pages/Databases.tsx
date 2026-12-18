@@ -11,7 +11,9 @@ import { DependenciesTable, type DepRow } from '@/components/DependenciesTable';
 import { DbColumnFilter } from './databases/DbColumnFilter';
 import { depRowMatches, normalizeDepSearch } from '@/lib/depRowFilter';
 import { databaseDetailHref, legacyDatabaseRowTarget } from '@/pages/databases/databaseParam';
-import { useT } from '@/lib/i18n';
+import { useT, useLang, t as tKey, tf } from '@/lib/i18n';
+import { duration } from '@/lib/format/duration'; // 2026-12-18 (Databases tur 1, D5)
+import { LIVE_META } from '@/lib/autoRefresh';
 import { receiverHorizonNotice, spanHorizonNotice } from '@/pages/databases/horizonNotice';
 import { rowProblemSummary } from '@/pages/databases/databaseProblems';
 import { api } from '@/lib/api';
@@ -123,11 +125,15 @@ export default function DatabasesPage() {
   // dbsys/dbname filtreleri kapsamı daraltır; satır tıkı URL-first
   // ifade çekmecesini (?stmt=, v0.8.378 D2) BURADA açar. Tam katalog
   // linki duruyor. limit=10: özet görünüm; devamı katalogda.
+  // 2026-12-18 (Databases tur 1, D1) — çağıran süzgeci (?dbcaller) ifadelere
+  // de gider (MV ORDER BY'ında service_name önek). Instance ve env bu okumaya
+  // UYGULANAMAZ (db_statement_summary_5m'de yok): kart başlığı bunu söyler.
   const stmtsQ = useQuery({
-    queryKey: ['db-top-statements', from, to, dbsys, dbname],
+    queryKey: ['db-top-statements', from, to, dbsys, dbname, dbcaller],
     queryFn: () => api.slowQueries({
       from, to,
       db_system: dbsys || undefined, db_name: dbname || undefined,
+      service: dbcaller || undefined,
       limit: 10,
     }),
     staleTime: 30_000,
@@ -151,7 +157,7 @@ export default function DatabasesPage() {
   const stmtState: Omit<DataTableStateProps<SlowQueryRow>, 'dt'> =
     stmtsQ.isPending ? { kind: 'loading', skeletonRows: 5 }
     : stmtsQ.isError ? { kind: 'error' }
-    : (dbsys || dbname) ? { kind: 'no-match', message: 'Bu pencerede eşleşen ifade yok', onClearFilters: clearFilters }
+    : (dbsys || dbname || dbcaller) ? { kind: 'no-match', message: 'Bu pencerede eşleşen ifade yok', onClearFilters: clearFilters }
     : { kind: 'empty', message: 'Bu pencerede eşleşen ifade yok' };
 
   // Eski `?stmt=` linkleri (yer imi / paylaşılmış URL) sayfaya taşınır.
@@ -173,6 +179,9 @@ export default function DatabasesPage() {
   // Ayrı bir sayfa-yerel select AÇILMADI: env tek bir kavram ve tek bir
   // doğruluk kaynağı olmalı (Topbar). İki seçici, iki gerçek demekti.
   const [env] = useUrlEnv();
+  const lang = useLang();
+  // D1 — ifade kartına uygulanamayan etkin süzgeçler (tek kısa ifade, TR/EN).
+  const stmtUnapplied = [dbinst && tKey('dbStmt.f.instance', lang), env && tKey('dbStmt.f.env', lang)].filter(Boolean).join(' / ');
   const q = useQuery({
     queryKey: ['databases', from, to, compare, env],
     queryFn: () => api.databases(from, to, compare ? 'prior' : undefined, env || undefined),
@@ -188,10 +197,13 @@ export default function DatabasesPage() {
   // süsleme için spinner ya da hata kutusu basılmaz. İLK okuma düşerse tablonun
   // üstünde tek nötr satır söyler (problemsLoadFailed); eski veri varken düşen
   // bir tazeleme işaretleri korur ve hiçbir şey basmaz.
+  // 2026-12-18 (D7) — sayfa otomatik yenilenen rotalarda: statik anahtarlı bu
+  // okuma da saatin tikinde tazelenir (LIVE_META; gizli sekmede tik yok).
   const problemsQ = useQuery({
     queryKey: ['database-problems'],
     queryFn: ({ signal }) => api.databaseProblems(signal),
     staleTime: 30_000,
+    meta: LIVE_META,
   });
   const problemSubjects = problemsQ.data?.subjects;
   const problemsLoadFailed = problemsQ.isError && !problemsQ.data;
@@ -522,6 +534,7 @@ export default function DatabasesPage() {
                   </EmptyHint>
                 ) : (
                   <DependenciesTable rows={receiverRows.map(toRow)} kind="db" range={range}
+                    storageKey="deps-db-receivers"
                     rowHref={databasePageHref}
                     state={dbsys
                       ? { kind: 'no-match', onClearFilters: clearFilters }
@@ -546,7 +559,8 @@ export default function DatabasesPage() {
                 title={`En pahalı ifadeler${dbname ? ` · ${dbname}` : dbsys ? ` · ${dbsys}` : ''} (ilk 10)`}
                 subtitle="Toplam süreye göre; satır tıkı ifade detayını açar ("
                 code="?stmt="
-                tail={` derin-linklenebilir). Tam katalog: ${tr('stmt.allStatements')} →`} />
+                tail={` derin-linklenebilir). Tam katalog: ${tr('stmt.allStatements')} →`}
+                note={stmtUnapplied ? tf('dbStmt.notApplied', lang, { f: stmtUnapplied }) : undefined} />
               {/* v0.9.874 (tutarlılık denetimi MT12) — ÖNCE KAP, SONRA
                   PRİMİTİF. Bu tablo `.tbl` sınıfıyla çiziliyordu; o sınıf
                   globals.css'te TANIMSIZ (ölü sınıf, okuyanı yanıltıyordu)
@@ -575,8 +589,8 @@ export default function DatabasesPage() {
                         </td>
                         <td>{r.service}</td>
                         <DataTableCell dt={stmtDt} col="count" row={r} value={r.count} />
-                        <DataTableCell dt={stmtDt} col="p95" row={r} value={`${r.p95Ms.toFixed(1)} ms`} />
-                        <DataTableCell dt={stmtDt} col="total" row={r}><b>{(r.totalMs / 1000).toFixed(1)} s</b></DataTableCell>
+                        <DataTableCell dt={stmtDt} col="p95" row={r} value={duration(r.p95Ms, lang)} />
+                        <DataTableCell dt={stmtDt} col="total" row={r}><b>{duration(r.totalMs, lang)}</b></DataTableCell>
                         {/* v0.9.821 — ÇOK-DB BELİRSİZLİK İŞARETİ geri
                             geldi. SlowQueries sayfası bunu v0.9.272'den
                             beri çiziyordu ama bu KARDEŞ tablo yalnız adı
@@ -612,18 +626,20 @@ export default function DatabasesPage() {
   );
 }
 
-function SectionHeader({ title, subtitle, code, tail }: {
+function SectionHeader({ title, subtitle, code, tail, note }: {
   title: string;
   subtitle: string;
   code: string;
   tail: string;
+  /** 2026-12-18 (D1) — uygulanmayan süzgeç beyanı; başlık satırında soluk. */
+  note?: string;
 }) {
   return (
     <>
       <div style={{
         fontSize: 13, fontWeight: 700, marginBottom: 4,
         color: 'var(--text)',
-      }}>{title}</div>
+      }}>{title}{note && <span data-testid="stmt-unapplied" style={{ marginLeft: 8, fontSize: 11.5, fontWeight: 400, color: 'var(--text3)' }}>· {note}</span>}</div>
       <div style={{ marginBottom: 12, fontSize: 12, color: 'var(--text2)' }}>
         {subtitle}<code>{code}</code>{tail}
       </div>

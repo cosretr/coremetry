@@ -2,7 +2,7 @@
 // DependenciesTable.problems — v0.10.1027 (Databases dilim 4).
 //
 // NE ÇİVİLİYOR: kind="db" satırı açık problem taşıyorsa ad hücresinde, adın
-// ÖNÜNDE "2 problem" işareti çizilir — en ağır ÖNEME göre tonlu (öncelik
+// ÖNÜNDE "2 problem" işareti çizilir (2026-12-18'den beri kendi Problems kolonunda) — en ağır ÖNEME göre tonlu (öncelik
 // değil: /inbox exception dışını P3'e çiviliyor) — ve satır tıkının gittiği
 // detay sayfasına bağlanır; problemsiz satırda ve messaging (kind="queue")
 // tablosunda HİÇ çizilmez. Yeni kolon DEĞİL (kolon kümesi değişseydi `deps-db`
@@ -113,16 +113,13 @@ describe('DependenciesTable — açık problem işareti (v0.10.1027)', () => {
     expect(el.textContent).not.toContain('2 problem');
   });
 
-  it('yeni kolon yok; işaret ad hücresinde, adın ÖNÜNDE', () => {
+  // 2026-12-18 (Databases tur 1, D8) — işaret kendi `problems` kolonuna taşındı
+  // (v0.10.1027'nin "yeni kolon yok" kararı operatör onayıyla değişti); ad
+  // hücresinde artık işaret yok. Kolon testi: DependenciesTable.dbColumns.test.tsx.
+  it('işaret Problems kolonunda; ad hücresinde değil', () => {
     const el = mount('db', [WITH]);
-    const heads = Array.from(el.querySelectorAll('thead th'));
-    expect(rowOf(el, 'core-db').querySelectorAll(':scope > td').length).toBe(heads.length);
-    expect(heads.some(th => /problem|önem|öncelik|priority/i.test(th.textContent ?? ''))).toBe(false);
-    // Hücre nowrap + overflow:hidden: uzun bir adın arkasında işaret kırpılırdı.
-    const mark = el.querySelector('tbody .dep-prob-mark')!;
-    const cell = mark.closest('td')!;
-    const nameLink = Array.from(cell.querySelectorAll('a')).find(a => a.textContent === 'core-db')!;
-    expect(mark.compareDocumentPosition(nameLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const cell = el.querySelector('tbody .dep-prob-mark')!.closest('td')!;
+    expect(Array.from(cell.querySelectorAll('a')).some(a => a.textContent === 'core-db')).toBe(false);
   });
 });
 

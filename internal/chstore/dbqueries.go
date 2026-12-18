@@ -376,8 +376,13 @@ func pageDBStatements(rows []SlowQueryRow, search string, limit, offset int) DBS
 //
 // v0.10.1525 — sort: sunucu sırası (NormalizeDBStatementsSort); ham yolda
 // tavanlı küme Go'da aynı anahtarla sıralanır, sonra sayfalanır.
+//
+// 2026-12-18 (Databases tur 1, D1) — service: çağıran servis süzgeci
+// (/databases ?dbcaller=). Boş = tüm çağıranlar. MV yolunda ORDER BY
+// (db_system, db_name, service_name, …) önekinin üçüncü kolonu, ham yolda
+// spans birincil anahtarının ilk kolonu — iki yolda da budanır, yeni tarama yok.
 func (s *Store) GetDBStatements(
-	ctx context.Context, from, to time.Time, dbSystem, dbName, search string, limit, offset int, sort DBStatementsSort,
+	ctx context.Context, from, to time.Time, dbSystem, dbName, service, search string, limit, offset int, sort DBStatementsSort,
 ) (DBStatementsPage, error) {
 	limit, offset = ClampDBStatementsPage(limit, offset)
 	search = strings.TrimSpace(search)
@@ -385,14 +390,14 @@ func (s *Store) GetDBStatements(
 		sort = DefaultDBStatementsSort
 	}
 	if !slowQueriesUseMV(s.hasDBStmtHashCol, from, to) {
-		rows, err := s.GetSlowQueriesGlobal(ctx, from, to, dbSystem, dbName, dbStatementsRawCap)
+		rows, err := s.GetSlowQueriesGlobal(ctx, from, to, dbSystem, dbName, service, dbStatementsRawCap)
 		if err != nil {
 			return DBStatementsPage{}, err
 		}
 		sortDBStatementRows(rows, sort)
 		return pageDBStatements(rows, search, limit, offset), nil
 	}
-	rows, err := s.getSlowQueriesGlobalMV(ctx, from, to, dbSystem, dbName, limit+1, &dbStmtPage{search: search, offset: offset, sort: sort})
+	rows, err := s.getSlowQueriesGlobalMV(ctx, from, to, dbSystem, dbName, service, limit+1, &dbStmtPage{search: search, offset: offset, sort: sort})
 	if err != nil {
 		return DBStatementsPage{}, err
 	}
@@ -410,8 +415,10 @@ type dbStmtPage struct {
 	sort   DBStatementsSort
 }
 
+// GetSlowQueriesGlobal — service (2026-12-18, D1): çağıran servis süzgeci,
+// boş = hepsi (GetDBStatements notu: iki yolda da indeksli önek).
 func (s *Store) GetSlowQueriesGlobal(
-	ctx context.Context, from, to time.Time, dbSystem, dbName string, limit int,
+	ctx context.Context, from, to time.Time, dbSystem, dbName, service string, limit int,
 ) ([]SlowQueryRow, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -423,22 +430,10 @@ func (s *Store) GetSlowQueriesGlobal(
 	// installs where the db_stmt_hash column couldn't land (external
 	// Distributed cluster with cluster_name unset — probe-driven).
 	if slowQueriesUseMV(s.hasDBStmtHashCol, from, to) {
-		return s.getSlowQueriesGlobalMV(ctx, from, to, dbSystem, dbName, limit, nil)
+		return s.getSlowQueriesGlobalMV(ctx, from, to, dbSystem, dbName, service, limit, nil)
 	}
 	const placeholder = "__P__"
-	var wc whereClause
-	wc.add("time >= ?", from)
-	wc.add("time <= ?", to)
-	wc.add("db_statement != ''")
-	if dbSystem != "" {
-		wc.add("db_system = ?", dbSystem)
-	}
-	// v0.9.272 — narrowing by the actual database. On the raw path this is an
-	// attribute lookup, so it is a post-granule row predicate: it costs one
-	// indexOf per candidate row and does not widen the scan.
-	if dbName != "" {
-		wc.add("coalesce(nullIf(attr_values[indexOf(attr_keys, 'db.name')], ''), 'default') = ?", dbName)
-	}
+	wc := slowQueriesRawWhere(from, to, dbSystem, dbName, service)
 	sql := slowQueriesGlobalSQL(wc.sql(), s.shardSkipSetting())
 	args := append(wc.args, limit)
 	rows, err := s.conn.Query(ctx, sql, args...)
@@ -469,22 +464,34 @@ func (s *Store) GetSlowQueriesGlobal(
 	return out, rows.Err()
 }
 
-// getSlowQueriesGlobalMV is the db_statement_summary_5m read behind
-// GetSlowQueriesGlobal (v0.8.375, Stage-2 D1). Response shape is
-// byte-compatible with the raw path: Statement is the '?'-normalized
-// display form (re-derived from the bucket sample via
-// NormalizeDBStatement — any sample of a hash class normalizes to the
-// class's canonical form by construction), TotalMs comes straight from
-// the duration sum (≡ cnt×avg), and MaxMs from the dedicated max state.
-// safeF on every merged float: TDigest/aggregate merges can yield NaN on
-// edge-case states and encoding/json rejects NaN (the v0.5.301 500-class).
-func (s *Store) getSlowQueriesGlobalMV(
-	ctx context.Context, from, to time.Time, dbSystem, dbName string, limit int, page *dbStmtPage,
-) ([]SlowQueryRow, error) {
-	// Snap the window start DOWN to the MV's 5-minute grid so a rolling
-	// window covers whole buckets (the GetDBTrends trick — an unaligned
-	// cutoff would half-clip the first bucket).
-	bucketStart := from.Truncate(5 * time.Minute)
+// slowQueriesRawWhere — ham spans yolunun yüklemi (SAF; 2026-12-18'de
+// gövdeden çıktı ki service süzgeci tabloyla test edilebilsin). Sıra ve
+// metin eski gövdenin birebiri; service yalnız doluyken eklenir.
+func slowQueriesRawWhere(from, to time.Time, dbSystem, dbName, service string) whereClause {
+	var wc whereClause
+	wc.add("time >= ?", from)
+	wc.add("time <= ?", to)
+	wc.add("db_statement != ''")
+	if dbSystem != "" {
+		wc.add("db_system = ?", dbSystem)
+	}
+	// v0.9.272 — narrowing by the actual database. On the raw path this is an
+	// attribute lookup, so it is a post-granule row predicate: it costs one
+	// indexOf per candidate row and does not widen the scan.
+	if dbName != "" {
+		wc.add("coalesce(nullIf(attr_values[indexOf(attr_keys, 'db.name')], ''), 'default') = ?", dbName)
+	}
+	// 2026-12-18 (D1) — spans ORDER BY (service_name, time): birinci kolon,
+	// tarama budanır.
+	if service != "" {
+		wc.add("service_name = ?", service)
+	}
+	return wc
+}
+
+// slowQueriesMVWhere — db_statement_summary_5m yolunun yüklemi (SAF;
+// 2026-12-18'de getSlowQueriesGlobalMV gövdesinden çıktı).
+func slowQueriesMVWhere(bucketStart, to time.Time, dbSystem, dbName, service string) whereClause {
 	var wc whereClause
 	wc.add("time_bucket >= ?", bucketStart)
 	// Üst sınır DIŞLAYICI (v0.9.1167, v0.9.823/1156 sınıfı). `<= to`
@@ -503,6 +510,31 @@ func (s *Store) getSlowQueriesGlobalMV(
 	if dbName != "" {
 		wc.add("db_name = ?", dbName)
 	}
+	// 2026-12-18 (D1) — service_name aynı ORDER BY'ın üçüncü kolonu: sistem
+	// ve ad verildiğinde (sayfanın tek kullanımı) indeksli önek.
+	if service != "" {
+		wc.add("service_name = ?", service)
+	}
+	return wc
+}
+
+// getSlowQueriesGlobalMV is the db_statement_summary_5m read behind
+// GetSlowQueriesGlobal (v0.8.375, Stage-2 D1). Response shape is
+// byte-compatible with the raw path: Statement is the '?'-normalized
+// display form (re-derived from the bucket sample via
+// NormalizeDBStatement — any sample of a hash class normalizes to the
+// class's canonical form by construction), TotalMs comes straight from
+// the duration sum (≡ cnt×avg), and MaxMs from the dedicated max state.
+// safeF on every merged float: TDigest/aggregate merges can yield NaN on
+// edge-case states and encoding/json rejects NaN (the v0.5.301 500-class).
+func (s *Store) getSlowQueriesGlobalMV(
+	ctx context.Context, from, to time.Time, dbSystem, dbName, service string, limit int, page *dbStmtPage,
+) ([]SlowQueryRow, error) {
+	// Snap the window start DOWN to the MV's 5-minute grid so a rolling
+	// window covers whole buckets (the GetDBTrends trick — an unaligned
+	// cutoff would half-clip the first bucket).
+	bucketStart := from.Truncate(5 * time.Minute)
+	wc := slowQueriesMVWhere(bucketStart, to, dbSystem, dbName, service)
 	sql := slowQueriesGlobalMVSQL(wc.sql())
 	args := append(wc.args, limit)
 	if page != nil { // v0.10.1162 — sayfalı + aranabilir kip

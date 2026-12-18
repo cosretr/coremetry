@@ -2799,31 +2799,6 @@ func (s *Server) getServiceDBQueries(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// getSlowQueriesGlobal — cross-service slow-query catalog
-// (v0.5.165). One row per (service, normalized statement) pair
-// ordered by total wall-clock time. Filterable by db_system.
-// 60s cache because operators tend to refresh this page when
-// hunting "what's hot today" and the underlying GROUP BY is
-// expensive at billion-span scale.
-func (s *Server) getSlowQueriesGlobal(w http.ResponseWriter, r *http.Request) {
-	from, to := parseFromTo(r, time.Hour)
-	q := r.URL.Query()
-	dbSystem := strings.TrimSpace(q.Get("db_system"))
-	// v0.9.272 — narrow by the actual database (Oracle service name / SID,
-	// PostgreSQL or MongoDB database name), not just the engine.
-	dbName := strings.TrimSpace(q.Get("db_name"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	// dbName is part of the cache key: leaving it out would serve one
-	// database's rows for another's request — the cross-poisoning class
-	// CLAUDE.md calls out (v0.5.187).
-	// v0.10.2469 — dakika damgası yerine cacheBucket: canlı pencere sabit anahtar (ısıtılabilir).
-	key := fmt.Sprintf("slow-queries-global:%s:sys=%s:db=%s:limit=%d",
-		cacheBucket(from, to), dbSystem, dbName, limit)
-	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
-		return s.store.GetSlowQueriesGlobal(ctx, from, to, dbSystem, dbName, limit)
-	})
-}
-
 // getServiceBacktrace returns the inbound-callers detail for `name`
 // over the requested window — Dynatrace-style consumer view. Each
 // row is a unique (caller service × caller host/instance × client

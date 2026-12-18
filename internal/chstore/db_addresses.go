@@ -35,10 +35,11 @@ import "context"
 // (service_name IN (çağıranlar) + zaman sınırı + system/instance/db_name).
 // Marjinal maliyet, halihazırda ödenen taramanın bir eşi kadar.
 //
-// ⚠ BAĞIMLILIK: bu gerekçe `topOps` ham taramasının VARLIĞINA dayanıyor.
-// F0.1 o taramayı silmeyi ya da db_statement_summary_5m'e taşımayı
-// tartışıyor; öyle olursa bu prob tek başına kalan tek ham tarama olur ve
-// maliyet gerekçesi YENİDEN değerlendirilmelidir.
+// ⚠ BAĞIMLILIK: bu gerekçe `topOps` ham taramasının VARLIĞINA dayanıyordu.
+// 2026-12-18 (Databases tur 1, D3) o tarama KALDIRILDI: bu prob artık detay
+// ucunun TEK ham taraması. Yüklem aynı budanmış hâlde (service_name IN
+// (çağıranlar) + zaman + system/instance/db_name), çıktı groupUniqArray(6)
+// ile sınırlı; maliyeti prod'da ölçülmedi — ayrı bir karar konusu.
 //
 // ── SESSİZLİK SÖZLEŞMESİ ────────────────────────────────────────────────
 //

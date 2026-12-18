@@ -1,8 +1,9 @@
-import { lazy, Suspense, useMemo } from 'react';
-import { useT, useLang } from '@/lib/i18n';
-import { rowActivation } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
+import { lazy, Suspense, useMemo, type KeyboardEvent } from 'react';
+import { useT, useLang, tf, t as tKey } from '@/lib/i18n';
+import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); 2026-12-18 satır linki
+import { rowClickHandlers } from '@/lib/utils';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { navHref } from '@/lib/navHref';
 import { Turtle } from 'lucide-react';
 import { Card, PanelTitle, StatTile } from '@/components/ui';
@@ -96,6 +97,7 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
   physicalAddrs?: PhysicalAddrs;
 }) {
   const tr = useT(); // v0.10.1525 — "All statements" / "Tüm sorgular"
+  const lang = useLang();
   // v0.10.19 — `instance` bir MAKİNE DEĞİL, peer.service etiketi. Aynı
   // etiketi paylaşan adresler MV'de tek satıra çöküyor ve Scope satırı
   // bunu söylemiyordu (addressScope.ts).
@@ -122,10 +124,12 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
             via receiver
           </span>
         )}
+        {/* 2026-12-18 (D2) — sayfa env'e göre DARALMAZ; rozet bunu söyler
+            (eski "env=X" daraltılmış sayfa gibi okunuyordu). */}
         {env && (
-          <span className="badge b-info" style={{ fontSize: 10 }}
-            title="The overview this row came from was narrowed to this environment.">
-            env={env}
+          <span className="badge b-gray" style={{ fontSize: 10 }}
+            title={tf('dbDetail.envTip', lang, { env })}>
+            {tf('dbDetail.envBadge', lang, { env })}
           </span>
         )}
         {/* v0.9.1210 — EndpointDetail ile aynı bağlantı-düğme tedavisi
@@ -466,12 +470,14 @@ export function DatabaseCallersSection({ callers, range, env }: {
 /**
  * DatabaseStatementsSection — bu DB'ye daraltılmış ifade listesi.
  *
- * Sorgu durumu prop olarak iniyor (fetch sayfada); satır tıklaması
- * `onOpen`'a gidiyor çünkü `?stmt=` AÇILIŞ parametresi ve onun sahibi
- * ebeveyn (denetim §5.3(2)).
+ * Sorgu durumu prop olarak iniyor (fetch sayfada); satırın adresi
+ * `hrefOf`tan geliyor çünkü ifade adresinin (pencere dahil) sahibi ebeveyn
+ * (denetim §5.3(2)). 2026-12-18 (D4) — liste sayfası gibi gerçek bağlantı:
+ * ifade hücresi <Link>, satırın boş yeri rowClickHandlers (Ctrl/⌘/orta tık
+ * yeni sekme), klavye Enter/boşluk aynı adrese.
  */
 export function DatabaseStatementsSection({
-  refObj, rows, pending, error, errorMessage, onRetry, onOpen,
+  refObj, rows, pending, error, errorMessage, onRetry, hrefOf,
 }: {
   refObj: DatabaseRef;
   rows: SlowQueryRow[] | undefined;
@@ -485,9 +491,10 @@ export function DatabaseStatementsSection({
    */
   errorMessage?: string;
   onRetry: () => void;
-  onOpen: (r: SlowQueryRow) => void;
+  hrefOf: (r: SlowQueryRow) => string | null;
 }) {
   const lang = useLang();
+  const navigate = useNavigate();
   // v0.9.874 (tutarlılık denetimi BT18) — kardeşi CallersCard primitifteydi,
   // bu tablo elle <thead>'liydi. Genişlikler eski <th style={{width}}>
   // değerlerinden AYNEN alındı; Statement kolonu esner.
@@ -522,9 +529,7 @@ export function DatabaseStatementsSection({
     // kapsamla yaşa" (MV cerrahisi = 90g statement geçmişi feda). v0.9.821'in
     // aynı sayfadaki emsali gibi, kapsam ÖNCE söyleniyor.
     <Card header={
-      <PanelTitle sub={refObj.dbName
-        ? `${refObj.dbName} · all ${refObj.system} instances · click a row for detail`
-        : `every database here · all ${refObj.system} instances · click a row for detail`}>
+      <PanelTitle sub={tf('dbStmt.detailSub', lang, { db: refObj.dbName || tKey('dbStmt.everyDb', lang), sys: refObj.system })}>
         Top statements
       </PanelTitle>
     }>
@@ -549,20 +554,31 @@ export function DatabaseStatementsSection({
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />
           <tbody>
-            {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => (
-              /* v0.10.933 (tablo standardı T2) — stmtHash'siz satır açılmaz:
-                 rowActivation yalnız açılan satıra; koşullu cursor kalktı.
-                 v0.10.943 (T7) — tam ifade ipucu satırdan onu gösteren hücreye;
-                 maxWidth: 0 sabit düzende etkisizdi (genişlik colgroup'ta). */
+            {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
+              /* v0.10.933 (tablo standardı T2) — adressiz (stmtHash'siz) satır açılmaz:
+                 işaret yalnız açılan satıra; koşullu cursor yok.
+                 v0.10.943 (T7) — tam ifade ipucu satırdan onu gösteren hücreye.
+                 2026-12-18 (D4) — açılan satır gerçek link; klavye (Enter/boşluk) korunur. */
+              const href = hrefOf(r);
+              const go = () => { if (href) navigate(href); };
+              return (
               <tr key={r.stmtHash ?? i}
-                {...(r.stmtHash ? rowActivation(() => onOpen(r)) : {})}>
+                {...(href ? { ...rowClickHandlers(href, go), tabIndex: 0, onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+                } } : {})}>
                 <td className="mono"
-                  title={`${r.sampleStatement || r.statement}\n\ncalled by ${r.service}`}>{r.statement}</td>
+                  title={`${r.sampleStatement || r.statement}\n\ncalled by ${r.service}`}>
+                  {href
+                    ? <Link to={href} onClick={stopRowClick} className="cell-link cell-link--block">{r.statement}</Link>
+                    : r.statement}
+                </td>
                 <DataTableCell dt={dt} col="calls" row={r} value={fmtNum(r.count)} />
                 <DataTableCell dt={dt} col="p95" row={r} value={duration(r.p95Ms, lang)} />
                 <DataTableCell dt={dt} col="total" row={r}><b>{duration(r.totalMs, lang)}</b></DataTableCell>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

@@ -171,7 +171,7 @@ const CEIL_RAW: Record<string, number> = {
   'components/cosre/evidence/stepView.ts': 1,
   'components/dashboard/PanelRenderer.tsx': 7,
   'components/DBQueriesPanel.tsx': 7,
-  'components/DependenciesTable.tsx': 12,
+  'components/DependenciesTable.tsx': 8, // 2026-12-18 Databases tur 1 (D5) 12 → 8
   'components/ExternalPaths.tsx': 4,
   'components/FilterBuilder.tsx': 1,
   'components/FlameDiff.tsx': 8,
@@ -281,8 +281,7 @@ const CEIL_RAW: Record<string, number> = {
   'pages/Clusters.tsx': 2,
   'pages/clusters/podUsage.ts': 1,
   'pages/clusters/thresholds.ts': 2,
-  'pages/Databases.tsx': 4,
-  'pages/databases/DatabaseErrorsSection.tsx': 1,
+  'pages/Databases.tsx': 2, // 2026-12-18 Databases tur 1 (D5) 4 → 2
   'pages/databases/databaseProblems.ts': 2,
   'pages/databases/errRateDelta.ts': 1,
   'pages/EndpointDetail.tsx': 9,

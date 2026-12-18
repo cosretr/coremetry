@@ -252,6 +252,8 @@ describe('kablolama — /databases listesi (v0.10.1027)', () => {
     expect(call).toContain("queryKey: ['database-problems']");
     expect(call).toContain('api.databaseProblems(signal)');
     expect(call).not.toMatch(/refetchInterval/);
+    // 2026-12-18 (D7) — global yenileme saatinin tikinde tazelenir (gizli sekmede tik yok).
+    expect(call).toContain('meta: LIVE_META');
   });
   it('iki db mount noktası da işareti satır tıkıyla AYNI adrese bağlar', () => {
     expect(page.match(/rowHref=\{databasePageHref\}/g)?.length).toBe(2);

@@ -219,8 +219,10 @@ export function OracleMetricDrillModal({ drill, range, instance, engine, onClose
   onClose: () => void;
 }) {
   const [series, setSeries] = useState<SpanMetricSeries[] | null | undefined>(undefined);
+  const sig = rangeSig(range);
+  useEffect(() => { setSeries(undefined); }, [drill, instance, engine, sig]);
   useEffect(() => {
-    setSeries(undefined);
+    let live = true;
     const { from, to } = timeRangeToNs(range);
     const filterArg = drill.filters && drill.filters.length > 0
       ? JSON.stringify(drill.filters)
@@ -233,8 +235,9 @@ export function OracleMetricDrillModal({ drill, range, instance, engine, onClose
       agg: 'avg',
       from, to,
     })
-      .then(r => setSeries(r ?? []))
-      .catch(() => setSeries(null));
+      .then(r => { if (live) setSeries(r ?? []); })
+      .catch(() => { if (live) setSeries(null); });
+    return () => { live = false; };
   }, [drill, range, instance, engine]);
 
   return (
@@ -481,6 +484,13 @@ export function HostLink({ instance, range }: { instance: string; range?: TimeRa
       host ↗
     </EntityLink>
   );
+}
+
+/** rangeSig — pencerenin İÇERİĞİ (kimliği değil). 2026-12-18 (Databases tur 1,
+ *  D7): oto-yenileme tiki `range`e aynı içerikle yeni kimlik verir; paneller
+ *  tikte veriyi silip Spinner'a düşmesin, yalnız gerçek değişimde silsin. */
+export function rangeSig(r: TimeRange): string {
+  return `${r.preset}|${r.fromMs ?? ''}|${r.toMs ?? ''}`;
 }
 
 export function PanelErr() {

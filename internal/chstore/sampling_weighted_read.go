@@ -405,6 +405,7 @@ var (
 	reRawSumDur       = regexp.MustCompile(`\bsum\(\s*duration\s*\)`)
 	reRawAvgDur       = regexp.MustCompile(`\bavg\(\s*duration\s*\)`)
 	reRawQuantile     = regexp.MustCompile(`\bquantile(?:TDigest)?\(([0-9.]+)\)\(\s*duration\s*\)`)
+	reRawQuantiles    = regexp.MustCompile(`\bquantilesTDigest\(([0-9.,\s]+)\)\(\s*duration\s*\)`) // 2026-12-18 — /databases env ham yolu
 	reRawQState       = regexp.MustCompile(`\bquantileState\(([0-9.]+)\)\(\s*duration\s*\)(\s+AS\s+)(\w+)`)
 	reRawQsState      = regexp.MustCompile(`\bquantilesTDigestState\(([0-9.,\s]+)\)\(\s*duration\s*\)(\s+AS\s+)(\w+)`)
 	reRawQMergeOuter  = `\bquantileMerge\(([0-9.]+)\)\(\s*%s\s*\)`
@@ -442,6 +443,7 @@ func weighRawSQLWith(on bool, sql string) string {
 	sql = reRawSumDur.ReplaceAllString(sql, "toInt64(round(sum(duration * "+rawWeight+")))")
 	sql = reRawAvgDur.ReplaceAllString(sql, "(sum(duration * "+rawWeight+") / sum("+rawWeight+"))")
 	sql = reRawQuantile.ReplaceAllString(sql, "quantileTDigestWeighted(${1})(duration, "+wu+")")
+	sql = reRawQuantiles.ReplaceAllString(sql, "quantilesTDigestWeighted(${1})(duration, "+wu+")")
 	for _, st := range []struct {
 		re        *regexp.Regexp
 		fn, outer string

@@ -17687,3 +17687,15 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Kenar hover'ı artık pin / yerleşim anahtarıyla birlikte tutulur ve mousemove ile kurulur: yerleşim imlecin altında değişince bayat hover pin vurgusunu gizlemez.
 - Kenarlar kaymaz, yeni yerinde belirir (piller kayar). Bilinen sınır: sol alttaki ayrıntı kartı toplanan pillerin üstüne gelebilir (kart kapsam dışı); Fit / Recenter taban çerçeveyi ölçer.
 - Saf çekirdek `lib/topoPinGather`; genel harita bayt bayt aynı. Doğrulanmayan: otomatik kaydırmanın "sığmıyor" hali tarayıcıda (yalnız test), prod verisi.
+## 2026-12-18 — Databases sayfası tur 1 (D1–D8)
+
+- Operatör: "Databases sayfasında da iyileştirmeler yapabilir miyiz" → üç salt-okunur okuma + koda karşı doğrulama 21 aday çıkardı; sekizi onaylandı ("Olur"), geri kalanı sırada.
+- D1: liste sayfasındaki ifade / yavaş sorgu kartları çağıran servis süzgecine (`?dbcaller=`) uyar; okuma `db_statement_summary_5m` üzerinden, yeni pahalı okuma yok (service_name yalnız db_system + db_name ile birlikte dizinli önek, tek başına satır süzgeci). Uygulanamayan süzgeç (instance, ortam: MV'de sütunu yok) sessizce düşmez, kart başlığında söylenir. Önbellek anahtarı yeni parametreyi içerir.
+- D2: detay sayfası ortama göre daralmaz; rozet artık "liste ortama daraltıldı, bu sayfa tüm ortamlar" der. Ortama göre detay okuması yok (yeni prod maliyeti, onaylanmadı).
+- D3: detay ucundaki kullanılmayan ham TopOps taraması (spans, 15 sn bütçe) kaldırıldı; hiçbir ekran, MCP aracı ya da CoSRE bağlamı okumuyordu (kanıt commit raporunda). db için `topOps` hep `[]`; kuyruk detayı aynı.
+- D4: detayda ifade satırları gerçek bağlantı. D5: süre ve yüzde yalnız `lib/format`; /messaging'de yalnız sayı yazımı değişti.
+- D6: ortam süzgeçli ham okuma örnekleme ağırlığını MV yolu gibi uygular, üst sınır yarı açık; ağırlık 1 iken sayılar aynı.
+- D7: `/databases` ve `/database` global oto-yenilemede (operatör ek periyodik prod okumasını kabul etti). Motor panelleri (Oracle / Postgres / MySQL / Redis + drill) tikte veriyi korur, eski yanıtı yok sayar; aynı paneller AdminStats'ta da böyle davranır.
+- D8: ayrı Problem sütunu (ÖNEM tonu + sayı; DB yüzeylerinde öncelik değil önem kararı duruyor), Avg · P50 · P99 varsayılan, P95 Sütunlar menüsünde kapalı başlar. Satır içi işaret Instance hücresinden sütuna taşındı (2026-10-01 dilim 4'ün "sütun yok, satır içi işaret" sunum kararı operatör onayıyla değişti). /messaging sütunları değişmedi.
+- Bilinen sınırlar: kayıtlı sütun genişlikleri bir kez sıfırlanır (receiver tablosu artık `deps-db-receivers` anahtarını kullanır, onunki de); Problem sütunu Services'teki gibi gizlenebilir, dar ekranda "+N" arkasına düşebilir.
+- Doğrulanmayan: prod maliyeti (servis süzgeci, oto-yenileme yükü), dağıtık ClickHouse.

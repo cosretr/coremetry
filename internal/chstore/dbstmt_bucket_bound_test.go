@@ -61,8 +61,8 @@ func bucketUpperOp(t *testing.T, name, sql string) string {
 }
 
 // dbStmtBucketReads — sınıfın üç üyesi. İkisi GERÇEK üreticiden okunuyor
-// (paket-içi çağrı), biri kaynak diliminden: getSlowQueriesGlobalMV
-// yüklemi metot gövdesinde kuruyor, saf bir builder'ı yok.
+// (paket-içi çağrı); 2026-12-18'den beri getSlowQueriesGlobalMV'nin yüklemi
+// de saf builder'dan (slowQueriesMVWhere) okunuyor.
 func dbStmtBucketReads(t *testing.T, from, to time.Time) []struct {
 	name string
 	sql  string
@@ -70,14 +70,14 @@ func dbStmtBucketReads(t *testing.T, from, to time.Time) []struct {
 	t.Helper()
 	// Gerçek builder — kaynak taraması değil, çağrının kendisi.
 	wc := dbStmtDetailWhere(DBStmtDetailQuery{Hash: 0xC0FFEE, From: from, To: to})
+	slowWC := slowQueriesMVWhere(from.Truncate(5*time.Minute), to, "oracle", "orders-db", "billing-api")
 	return []struct {
 		name string
 		sql  string
 	}{
 		{
-			"getSlowQueriesGlobalMV (/slow-queries listesi)",
-			funcSource(t, "dbqueries.go",
-				"func (s *Store) getSlowQueriesGlobalMV("),
+			"slowQueriesMVWhere (/slow-queries listesi)",
+			slowWC.sql(),
 		},
 		{"dbStmtDetailWhere (summary+trend+callers)", wc.sql()},
 		{"dbStmtExemplarMVSQL (örnek trace)", dbStmtExemplarMVSQL},

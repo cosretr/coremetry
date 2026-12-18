@@ -6,7 +6,7 @@ import type { TimeRange, MySQLMetrics } from '@/lib/types';
 import {
   Stat, GaugeStat, OracleMetricDrillModal, TopSQLSection,
   PanelHeader, PanelErr, SubHeader,
-  type OracleDrill, DegradedBand } from './shared';
+  type OracleDrill, DegradedBand, rangeSig } from './shared';
 
 // MySQLPanel — drill-down for one MySQL/MariaDB instance.
 // Split out of the DependenciesTable monolith (v0.8.252 refactor)
@@ -14,12 +14,17 @@ import {
 export function MySQLPanel({ instance, range }: { instance: string; range: TimeRange }) {
   const [data, setData] = useState<MySQLMetrics | null | undefined>(undefined);
   const [drill, setDrill] = useState<OracleDrill | null>(null);
+  // 2026-12-18 (D7): tikte (aynı içerikli yeni range) veri kalır; geç gelen
+  // eski yanıt yenisini ezmez. Gerçek değişimde eskisi gibi Spinner.
+  const sig = rangeSig(range);
+  useEffect(() => { setData(undefined); }, [instance, sig]);
   useEffect(() => {
-    setData(undefined);
+    let live = true;
     const { from, to } = timeRangeToNs(range);
     api.mysqlMetrics(instance, from, to)
-      .then(r => setData(r ?? null))
-      .catch(() => setData(null));
+      .then(r => { if (live) setData(r ?? null); })
+      .catch(() => { if (live) setData(null); });
+    return () => { live = false; };
   }, [instance, range]);
   return (
     <div style={{

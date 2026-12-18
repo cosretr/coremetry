@@ -31,7 +31,7 @@ const PG_DB_COLS: ColumnDef<PGDatabase>[] = [
 import {
   Stat, GaugeStat, OracleMetricDrillModal, TopSQLSection,
   PanelHeader, PanelErr, SubHeader, fmtBytes,
-  type OracleDrill, DegradedBand } from './shared';
+  type OracleDrill, DegradedBand, rangeSig } from './shared';
 
 // PostgresPanel — drill-down for one Postgres instance, mirrors
 // OraclePanel's shape (status badge + KPI tiles + per-DB table).
@@ -39,12 +39,17 @@ import {
 export function PostgresPanel({ instance, range }: { instance: string; range: TimeRange }) {
   const [data, setData] = useState<PostgresMetrics | null | undefined>(undefined);
   const [drill, setDrill] = useState<OracleDrill | null>(null);
+  // 2026-12-18 (D7): tikte (aynı içerikli yeni range) veri kalır; geç gelen
+  // eski yanıt yenisini ezmez. Gerçek değişimde eskisi gibi Spinner.
+  const sig = rangeSig(range);
+  useEffect(() => { setData(undefined); }, [instance, sig]);
   useEffect(() => {
-    setData(undefined);
+    let live = true;
     const { from, to } = timeRangeToNs(range);
     api.postgresMetrics(instance, from, to)
-      .then(r => setData(r ?? null))
-      .catch(() => setData(null));
+      .then(r => { if (live) setData(r ?? null); })
+      .catch(() => { if (live) setData(null); });
+    return () => { live = false; };
   }, [instance, range]);
   const dbDt = useDataTable<PGDatabase>({
     storageKey: 'deps-postgres-databases', columns: PG_DB_COLS,

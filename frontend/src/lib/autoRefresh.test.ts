@@ -8,7 +8,7 @@
 // ağır sorgu rung kesmesi, mağaza (bump / hold).
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AUTO_REFRESH_ROUTES, DASHBOARD_REFRESH_MIN_SEC, DEFAULT_REFRESH_SEC, LIVE_META, REFRESH_CHOICES,
+  AUTO_REFRESH_EXACT_ROUTES, AUTO_REFRESH_ROUTES, DASHBOARD_REFRESH_MIN_SEC, DEFAULT_REFRESH_SEC, LIVE_META, REFRESH_CHOICES,
   REFRESH_CHOICE_SECONDS, REFRESH_MIN_SEC, __resetRefreshStore, bumpRefresh, clampRefresh,
   formatRefreshParam, heavyRungNs, holdRefresh, isLiveQuery, parseRefreshParam, refreshPolicy,
   refreshSnapshot, resolveRefresh, snapHeavyWindow,
@@ -93,7 +93,7 @@ describe('refreshPolicy — kapalı allowlist', () => {
 
   it('listede olmayan her şey manuel (log kuyruğu, trace şelalesi, explore, ayarlar…)', () => {
     for (const p of ['/', '/logs', '/traces', '/trace', '/explore', '/search', '/inbox', '/problems',
-      '/anomalies', '/databases', '/messaging', '/external', '/settings', '/settings/clusters', '/admin/stats',
+      '/anomalies', '/messaging', '/external', '/settings', '/settings/clusters', '/admin/stats',
       '/dashboards', '/pod', '/entity', '/servicesX']) {
       expect(refreshPolicy(p).mode, p).toBe('manual');
     }
@@ -102,8 +102,18 @@ describe('refreshPolicy — kapalı allowlist', () => {
   it('allowlist üyeleri gerçek rotalar (App.tsx) — bayat giriş kalmasın', () => {
     expect(AUTO_REFRESH_ROUTES).toEqual([
       '/services', '/service', '/endpoints', '/endpoint', '/metrics',
-      '/dashboard', '/service-map', '/topology', '/hosts', '/clusters',
+      '/dashboard', '/service-map', '/topology', '/hosts', '/clusters', '/database',
     ]);
+    expect(AUTO_REFRESH_EXACT_ROUTES).toEqual(['/databases']);
+  });
+
+  // 2026-12-18 (Databases tur 1, D7) — liste + detay auto; ifade sayfaları manuel.
+  it('/databases tam eşleşmeyle, /database önekle auto; /databases alt yolları manuel', () => {
+    expect(refreshPolicy('/databases')).toEqual({ mode: 'auto', minSec: 10 });
+    expect(refreshPolicy('/database')).toEqual({ mode: 'auto', minSec: 10 });
+    for (const p of ['/databases/slow-queries', '/databases/statement', '/databasesX']) {
+      expect(refreshPolicy(p).mode, p).toBe('manual');
+    }
   });
 });
 

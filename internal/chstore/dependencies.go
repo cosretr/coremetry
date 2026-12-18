@@ -260,7 +260,13 @@ type DBDetail struct {
 	P95Ms   float64             `json:"p95DurationMs"`
 	P99Ms   float64             `json:"p99DurationMs"`
 	Callers []DBCallerBreakdown `json:"callers"`
-	TopOps  []DBOpStat          `json:"topOps"`
+	// TopOps — 2026-12-18 (Databases tur 1, D3): HER ZAMAN BOŞ. Ham spans
+	// üstündeki "ilk 80 karakter" taraması kaldırıldı: tek okuyucusu
+	// /databases satır çekmecesinin db dalıydı ve db satırları detay
+	// sayfasına gittiği için (rowHref) o dal hiç çizilmiyordu; /database
+	// ifadeleri ayrı MV isteğinden (/api/databases/statements). Alan telde
+	// kalır ([]) ki eski SPA / rolling deploy null'a düşmesin.
+	TopOps []DBOpStat `json:"topOps"`
 	// v0.10.19 (F0.8) — bu kimlik KAÇ FİZİKSEL ADRESİ kapsıyor.
 	// `instance` aslında peer_service; MV aynı peer.service'i paylaşan
 	// farklı adresleri TEK satıra çöküyor ve sayfa bunu söylemiyordu
@@ -556,12 +562,9 @@ func (s *Store) GetDatabaseDetail(
 		out.Callers = append(out.Callers, b)
 	}
 
-	// Top operations — first 80 chars of db_statement. We collapse
-	// duplicate SQL by truncating because real-world SQL has
-	// inline parameters (`SELECT … WHERE id = 17`) that explode
-	// the cardinality; 80 chars catches the SELECT / UPDATE /
-	// INSERT prefix + table name which is what an SRE actually
-	// pivots on.
+	// 2026-12-18 (D3) — "Top operations" ham taraması (substring(db_statement,
+	// 1, 80) GROUP BY, 15 sn bütçe) KALDIRILDI; bkz. DBDetail.TopOps. Aşağıda
+	// yalnız adres probu kalır.
 	// v0.7.35 — scope the statement scan to the services that actually call
 	// this database (known cheaply from the caller breakdown above, which reads
 	// the db_caller_summary_5m MV). The spans primary key is (service_name,
@@ -589,30 +592,7 @@ func (s *Store) GetDatabaseDetail(
 	// v0.10.19 (F0.8) — ADRES PROBU. Aynı budanmış yüklem;
 	// `db_statement != ''` EKLENMEDEN önce koşuyor çünkü server.address
 	// ifadesi olmayan db span'lerinde de var.
-	out.PhysicalAddrs = s.probeDBAddresses(ctx, whereSQL, append([]any(nil), stmtArgs...))
-	stmtSQL := `
-		SELECT substring(db_statement, 1, 80) AS stmt,
-		       count(), avg(duration) / 1e6
-		FROM spans
-		WHERE ` + whereSQL + `
-		  AND db_statement != ''
-		GROUP BY stmt
-		ORDER BY count() DESC
-		LIMIT 20
-		SETTINGS max_execution_time = 15`
-	opRows, err := s.telemetryReadConn().Query(ctx, stmtSQL, stmtArgs...)
-	if err != nil {
-		return out, nil
-	}
-	defer opRows.Close()
-	for opRows.Next() {
-		var op DBOpStat
-		if err := opRows.Scan(&op.Statement, &op.Count, &op.AvgMs); err != nil {
-			continue
-		}
-		op.Statement = strings.TrimSpace(op.Statement)
-		out.TopOps = append(out.TopOps, op)
-	}
+	out.PhysicalAddrs = s.probeDBAddresses(ctx, whereSQL, stmtArgs)
 	return out, nil
 }
 
@@ -1145,6 +1125,43 @@ func (s *Store) GetDatabases(ctx context.Context, q DatabasesQuery) (*DatabasesO
 	return ov, nil
 }
 
+// dbListRawSQL — getDatabasesRaw'ın satır okuması (SAF metin; 2026-12-18'de
+// gövdeden çıktı). Üst sınır YARI AÇIK (`time < ?`, D6): MV yolu
+// `time_bucket < to` okur; kapalı sınır `to` anındaki span'i iki ardışık
+// pencereye (current + compare prior) birden sayardı. Bağlar: from, to, env.
+var dbListRawSQL = `
+		SELECT db_system,
+		       ` + dbInstanceExpr + ` AS instance,
+		       ` + dbNameExpr + `     AS db_name,
+		       count()                                        AS span_count,
+		       countIf(status_code = 'error')                 AS error_count,
+		       sum(duration) / 1e6 / nullIf(count(), 0)       AS avg_ms,
+		       arrayElement(quantilesTDigest(0.5, 0.95, 0.99)(duration), 1) / 1e6 AS p50_ms,
+		       arrayElement(quantilesTDigest(0.5, 0.95, 0.99)(duration), 2) / 1e6 AS p95_ms,
+		       arrayElement(quantilesTDigest(0.5, 0.95, 0.99)(duration), 3) / 1e6 AS p99_ms
+		FROM spans
+		WHERE time >= ? AND time < ? AND db_system != '' AND deploy_env = ?
+		GROUP BY db_system, instance, db_name
+		ORDER BY span_count DESC
+		LIMIT ` + strconv.Itoa(dbOverviewRowLimit) + `
+		SETTINGS max_execution_time = 15`
+
+// dbListRawCallersSQL — getDatabasesRaw'ın çağıran turu (SAF metin; aynı
+// sınır ve ağırlık kuralı). Bağlar: from, to, env.
+var dbListRawCallersSQL = `
+		SELECT db_system,
+		       ` + dbInstanceExpr + ` AS instance,
+		       ` + dbNameExpr + `     AS db_name,
+		       service_name,
+		       count() AS c
+		FROM spans
+		WHERE time >= ? AND time < ? AND db_system != '' AND deploy_env = ?
+		GROUP BY db_system, instance, db_name, service_name
+		ORDER BY c DESC
+		LIMIT ` + strconv.Itoa(dbTopCallersPerRow) + ` BY db_system, instance, db_name
+		LIMIT ` + strconv.Itoa(dbOverviewRowLimit*dbTopCallersPerRow) + `
+		SETTINGS max_execution_time = 10`
+
 // getDatabasesRaw — env filtresi altındaki HAM SPANS yolu (v0.9.821).
 //
 // db_summary_5m'de deploy_env BOYUTU YOK. Bugüne dek /databases global
@@ -1172,22 +1189,9 @@ func (s *Store) GetDatabases(ctx context.Context, q DatabasesQuery) (*DatabasesO
 func (s *Store) getDatabasesRaw(
 	ctx context.Context, q DatabasesQuery, from, to time.Time,
 ) (*DatabasesOverview, error) {
-	rows, err := s.telemetryReadConn().Query(ctx, `
-		SELECT db_system,
-		       `+dbInstanceExpr+` AS instance,
-		       `+dbNameExpr+`     AS db_name,
-		       count()                                        AS span_count,
-		       countIf(status_code = 'error')                 AS error_count,
-		       sum(duration) / 1e6 / nullIf(count(), 0)       AS avg_ms,
-		       arrayElement(quantilesTDigest(0.5, 0.95, 0.99)(duration), 1) / 1e6 AS p50_ms,
-		       arrayElement(quantilesTDigest(0.5, 0.95, 0.99)(duration), 2) / 1e6 AS p95_ms,
-		       arrayElement(quantilesTDigest(0.5, 0.95, 0.99)(duration), 3) / 1e6 AS p99_ms
-		FROM spans
-		WHERE time >= ? AND time <= ? AND db_system != '' AND deploy_env = ?
-		GROUP BY db_system, instance, db_name
-		ORDER BY span_count DESC
-		LIMIT `+strconv.Itoa(dbOverviewRowLimit)+`
-		SETTINGS max_execution_time = 15`, from, to, q.Env)
+	// 2026-12-18 (D6) — sampling ağırlığı (MV yolunun weighSQL'i gibi) ve
+	// yarı açık üst sınır; mod kapalıyken SQL birebir eski metin (sınır hariç).
+	rows, err := s.telemetryReadConn().Query(ctx, s.weighRawSQL(dbListRawSQL), from, to, q.Env)
 	if err != nil {
 		return nil, err
 	}
@@ -1233,19 +1237,7 @@ func (s *Store) getDatabasesRaw(
 	}
 	// Çağıranlar da ham yoldan, aynı `LIMIT n BY` disipliniyle: grup
 	// başına en yoğun 5, alfabetik kesme YOK.
-	cRows, err := s.telemetryReadConn().Query(ctx, `
-		SELECT db_system,
-		       `+dbInstanceExpr+` AS instance,
-		       `+dbNameExpr+`     AS db_name,
-		       service_name,
-		       count() AS c
-		FROM spans
-		WHERE time >= ? AND time <= ? AND db_system != '' AND deploy_env = ?
-		GROUP BY db_system, instance, db_name, service_name
-		ORDER BY c DESC
-		LIMIT `+strconv.Itoa(dbTopCallersPerRow)+` BY db_system, instance, db_name
-		LIMIT `+strconv.Itoa(dbOverviewRowLimit*dbTopCallersPerRow)+`
-		SETTINGS max_execution_time = 10`, from, to, q.Env)
+	cRows, err := s.telemetryReadConn().Query(ctx, s.weighRawSQL(dbListRawCallersSQL), from, to, q.Env)
 	if err != nil {
 		return ov, nil // çağıranlar opsiyonel
 	}

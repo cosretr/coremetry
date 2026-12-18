@@ -7,7 +7,7 @@ import type { TimeRange, RedisMetrics } from '@/lib/types';
 import {
   Stat, OracleMetricDrillModal,
   PanelHeader, PanelErr, SubHeader, fmtBytes, fmtDuration,
-  type OracleDrill, DegradedBand } from './shared';
+  type OracleDrill, DegradedBand, rangeSig } from './shared';
 
 // RedisPanel — drill-down for one Redis instance.
 // Split out of the DependenciesTable monolith (v0.8.252 refactor)
@@ -15,12 +15,17 @@ import {
 export function RedisPanel({ instance, range }: { instance: string; range: TimeRange }) {
   const [data, setData] = useState<RedisMetrics | null | undefined>(undefined);
   const [drill, setDrill] = useState<OracleDrill | null>(null);
+  // 2026-12-18 (D7): tikte (aynı içerikli yeni range) veri kalır; geç gelen
+  // eski yanıt yenisini ezmez. Gerçek değişimde eskisi gibi Spinner.
+  const sig = rangeSig(range);
+  useEffect(() => { setData(undefined); }, [instance, sig]);
   useEffect(() => {
-    setData(undefined);
+    let live = true;
     const { from, to } = timeRangeToNs(range);
     api.redisMetrics(instance, from, to)
-      .then(r => setData(r ?? null))
-      .catch(() => setData(null));
+      .then(r => { if (live) setData(r ?? null); })
+      .catch(() => { if (live) setData(null); });
+    return () => { live = false; };
   }, [instance, range]);
   return (
     <div style={{

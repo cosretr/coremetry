@@ -68,8 +68,11 @@ func TestProbeSharesTheStatementPredicate(t *testing.T) {
 	if !strings.Contains(src, "out.PhysicalAddrs = s.probeDBAddresses(ctx, whereSQL,") {
 		t.Error("prob paylaşılan whereSQL'i kullanmıyor — kapsam ayrışabilir")
 	}
-	if !strings.Contains(src, "WHERE ` + whereSQL + `") {
-		t.Error("ifade taraması paylaşılan whereSQL'i kullanmıyor — kapsam ayrışabilir")
+	// 2026-12-18 (D3) — ifade ("Top operations") ham taraması kaldırıldı;
+	// yüklemi paylaşan tek okuma artık prob. Geri gelirse aynı whereSQL'den
+	// beslenmeli — bugün yokluğu sabitlenir.
+	if strings.Contains(src, "substring(db_statement, 1, 80)") {
+		t.Error("detay ucunun ham Top operations taraması geri geldi (D3)")
 	}
 	// Budama, yüklem kurulurken ekleniyor; prob ondan SONRA çağrılmalı,
 	// yoksa budanmamış bir taramaya düşer.
@@ -85,22 +88,18 @@ func TestProbeSharesTheStatementPredicate(t *testing.T) {
 
 // TestProbeRunsBeforeTheStatementFilter — kapsam inceliği.
 //
-// `db_statement != ”` ifade taramasına özgü. Adres ise ifadesi olmayan
-// db span'lerinde de var; prob o filtreden ÖNCE koşmalı, yoksa adresleri
-// eksik sayar ve "1 adres" diyerek tekilliği yanlış yere iddia eder.
+// `db_statement != ”` ifade taramasına özgüydü. Adres ise ifadesi olmayan
+// db span'lerinde de var; probun yüklemi o filtreyi TAŞIMAMALI, yoksa
+// adresleri eksik sayar ve "1 adres" diyerek tekilliği yanlış yere iddia
+// eder. 2026-12-18 (D3): ifade taraması kalktı; GetDatabaseDetail gövdesinde
+// bu filtre hiç olmamalı.
 func TestProbeRunsBeforeTheStatementFilter(t *testing.T) {
-	b, err := os.ReadFile("dependencies.go")
-	if err != nil {
-		t.Fatalf("okunamadı: %v", err)
+	body := stripGoCommentsCH(funcSource(t, "dependencies.go", "func (s *Store) GetDatabaseDetail("))
+	if !strings.Contains(body, "s.probeDBAddresses(ctx, whereSQL,") {
+		t.Fatal("prob bulunamadı")
 	}
-	src := stripGoCommentsCH(string(b))
-	iProbe := strings.Index(src, "s.probeDBAddresses(ctx, whereSQL,")
-	iFilter := strings.Index(src, "AND db_statement != ''")
-	if iProbe < 0 || iFilter < 0 {
-		t.Fatal("prob ya da ifade filtresi bulunamadı")
-	}
-	if iProbe > iFilter {
-		t.Error("prob db_statement filtresinden SONRA — adresler eksik sayılır")
+	if strings.Contains(body, "db_statement != ''") {
+		t.Error("detay gövdesinde db_statement filtresi var — prob yüklemine sızarsa adresler eksik sayılır")
 	}
 }
 

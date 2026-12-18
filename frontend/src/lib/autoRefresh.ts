@@ -121,10 +121,18 @@ export interface RefreshPolicy { mode: RefreshMode; minSec: number }
 export const AUTO_REFRESH_ROUTES: readonly string[] = [
   '/services', '/service', '/endpoints', '/endpoint', '/metrics',
   '/dashboard', '/service-map', '/topology', '/hosts', '/clusters',
+  // 2026-12-18 (Databases tur 1, D7; operatör periyodik ek okumayı kabul etti) —
+  // veritabanı detayı (/database; alt yolu yok, '/databases'i KAPSAMAZ).
+  '/database',
 ];
 
+/** Yalnız TAM eşleşen rotalar: '/databases' listesi auto, alt yolları
+ *  ('/databases/slow-queries', '/databases/statement') manuel kalır. */
+export const AUTO_REFRESH_EXACT_ROUTES: readonly string[] = ['/databases'];
+
 export function refreshPolicy(pathname: string): RefreshPolicy {
-  const auto = AUTO_REFRESH_ROUTES.some(p => pathname === p || pathname.startsWith(p + '/'));
+  const auto = AUTO_REFRESH_EXACT_ROUTES.includes(pathname)
+    || AUTO_REFRESH_ROUTES.some(p => pathname === p || pathname.startsWith(p + '/'));
   if (!auto) return { mode: 'manual', minSec: REFRESH_MIN_SEC };
   const minSec = pathname === '/dashboard' || pathname.startsWith('/dashboard/')
     ? DASHBOARD_REFRESH_MIN_SEC : REFRESH_MIN_SEC;

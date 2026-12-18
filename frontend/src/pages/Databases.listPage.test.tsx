@@ -17,13 +17,14 @@ const m = vi.hoisted(() => ({
   overview: null as unknown,
   dbCalls: [] as unknown[][],
   stmtCalls: [] as unknown[],
+  stmts: [] as unknown[],
 }));
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'en' as const }));
 vi.mock('@/lib/api', () => {
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
     databases: (...a: unknown[]) => { m.dbCalls.push(a); return Promise.resolve(m.overview); },
     databaseProblems: () => Promise.resolve({ subjects: {}, truncated: false }),
-    slowQueries: (p: unknown) => { m.stmtCalls.push(p); return Promise.resolve([]); },
+    slowQueries: (p: unknown) => { m.stmtCalls.push(p); return Promise.resolve(m.stmts); },
   };
   return {
     api: new Proxy({}, { get: (_t, k: string) => stub[k] ?? (() => Promise.resolve(null)) }),
@@ -110,7 +111,7 @@ function compareCtl(el: HTMLElement): { on: () => boolean; click: () => Promise<
 }
 
 beforeEach(() => {
-  m.overview = OVERVIEW; m.dbCalls = []; m.stmtCalls = [];
+  m.overview = OVERVIEW; m.dbCalls = []; m.stmtCalls = []; m.stmts = [];
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
 afterEach(() => {
@@ -209,3 +210,34 @@ describe('/databases — Clear (K10: kısmi sıfırlama aynen)', () => {
     expect(buttons(el, 'Clear')).toHaveLength(1);
   });
 });
+
+// 2026-12-18 (Databases tur 1, D1/D5) — ifade kartı süzgeçleri.
+describe('/databases — ifade kartı süzgeçleri (D1)', () => {
+  it('?dbcaller ifade isteğine service olarak gider; süzgeç yokken service yok', async () => {
+    await mount();
+    expect(m.stmtCalls.at(-1)).toMatchObject({ service: undefined });
+    await mount('/databases?dbcaller=svc-a');
+    expect(m.stmtCalls.at(-1)).toMatchObject({ service: 'svc-a', limit: 10 });
+  });
+  it('instance / env seçiliyken kart başlığı uygulanmadığını söyler; yokken söylemez', async () => {
+    let el = await mount('/databases?dbcaller=svc-a');
+    expect(el.querySelector('[data-testid="stmt-unapplied"]')).toBeNull();
+    act(() => root!.unmount()); host?.remove(); root = null;
+    el = await mount('/databases?dbinst=core-db&env=uat');
+    expect(el.querySelector('[data-testid="stmt-unapplied"]')!.textContent)
+      .toBe('· instance / environment filter not applied to this list');
+    act(() => root!.unmount()); host?.remove(); root = null;
+    el = await mount('/databases?env=uat');
+    expect(el.querySelector('[data-testid="stmt-unapplied"]')!.textContent)
+      .toBe('· environment filter not applied to this list');
+  });
+  it('ifade süreleri lib/format ile', async () => {
+    m.stmts = [{ statement: 'SELECT ?', service: 'svc-a', count: 3, p95Ms: 2.5, totalMs: 1500, stmtHash: 'abc123',
+      dbSystem: 'oracle', dbName: 'CORE', dbNameCount: 1 }];
+    const el = await mount();
+    const tr = Array.from(el.querySelectorAll('tbody tr')).find(x => x.textContent?.includes('SELECT ?'))!;
+    expect(tr.textContent).toContain('2.5 ms');
+    expect(tr.textContent).toContain('1.5 s');
+  });
+});
+

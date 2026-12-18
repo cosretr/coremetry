@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import {
   Stat, GaugeStat, OracleMetricDrillModal, TopSQLTable, HostLink, fmtBytes,
   WaitClassesBar,
-  type OracleDrill, DegradedBand } from './shared';
+  type OracleDrill, DegradedBand, rangeSig } from './shared';
 
 // OraclePanel renders the OracleDB-receiver drill-down. Fetches
 // `/api/databases/oracle?instance=…` and shows a KPI grid +
@@ -22,12 +22,17 @@ export function OraclePanel({ instance, range }: { instance: string; range: Time
   // The modal queries /api/metrics/query for the metric over the
   // same window the panel is showing.
   const [drill, setDrill] = useState<OracleDrill | null>(null);
+  // 2026-12-18 (D7): tikte (aynı içerikli yeni range) veri kalır; geç gelen
+  // eski yanıt yenisini ezmez. Gerçek değişimde eskisi gibi Spinner.
+  const sig = rangeSig(range);
+  useEffect(() => { setData(undefined); }, [instance, sig]);
   useEffect(() => {
-    setData(undefined);
+    let live = true;
     const { from, to } = timeRangeToNs(range);
     api.oracleMetrics(instance, from, to)
-      .then(r => setData(r ?? null))
-      .catch(() => setData(null));
+      .then(r => { if (live) setData(r ?? null); })
+      .catch(() => { if (live) setData(null); });
+    return () => { live = false; };
   }, [instance, range]);
 
   const tsFilters = (name: string): FilterExpr[] =>

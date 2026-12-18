@@ -9,6 +9,8 @@ import { api } from '@/lib/api';
 import { dbTracesHref } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
 import { fmtAgoNs, fmtNum } from '@/lib/utils';
+import { useLang } from '@/lib/i18n';
+import { percent } from '@/lib/format/percent';
 import type { DBErrorGroup, TimeRange } from '@/lib/types';
 import type { DatabaseRef } from './databaseParam';
 import { dbErrorKindLabel, dbErrorLabel, dbErrorServicesText, dbErrorShare } from './databaseErrors';
@@ -38,6 +40,7 @@ export function DatabaseErrorsSection({ refObj, range, fromNs, toNs }: {
   fromNs: number;
   toNs: number;
 }) {
+  const lang = useLang();
   const q = useQuery({
     queryKey: ['database-errors', refObj.system, refObj.instance, refObj.dbName, fromNs, toNs],
     queryFn: ({ signal }) => api.databaseErrors(refObj.system, refObj.instance, refObj.dbName, fromNs, toNs, signal),
@@ -87,7 +90,7 @@ export function DatabaseErrorsSection({ refObj, range, fromNs, toNs }: {
                     )}
                   </td>
                   <DataTableCell dt={dt} col="count" row={g} value={fmtNum(g.count)} />
-                  <DataTableCell dt={dt} col="share" row={g} value={share === null ? '—' : `${share.toFixed(1)}%`} />
+                  <DataTableCell dt={dt} col="share" row={g} value={percent(share, lang, { from: 'pct', digits: 1 })} />
                   <DataTableCell dt={dt} col="services" row={g}>
                     {g.topService
                       ? <EntityLink to={{ kind: 'service', name: g.topService, opts: { range } }} className="mono" title={dbErrorServicesText(g)}>{dbErrorServicesText(g)}</EntityLink>

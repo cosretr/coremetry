@@ -413,6 +413,8 @@ export interface DBDetail {
   p95DurationMs?: number;
   p99DurationMs: number;
   callers: DBCallerBreakdown[];
+  // 2026-12-18 (D3) — db detayında HER ZAMAN [] (ham tarama kaldırıldı);
+  // alan telde kalır, eski yük / rolling deploy için.
   topOps: DBOpStat[];
   /**
    * v0.10.19 (F0.8) — bu kimlik KAÇ FİZİKSEL ADRESİ kapsıyor.

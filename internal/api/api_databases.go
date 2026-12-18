@@ -94,13 +94,12 @@ func dbListPriorScale(from, to, now time.Time, env string) float64 {
 // İki okuma yolu var ve prior'un şekli yolu izlemek ZORUNDA:
 //   - env yok → MV yolu (db_summary_5m, 5 dk kova). chstore.PriorWindow:
 //     ortak kova yok, iki pencere aynı sayıda kova.
-//   - env var → ham spans yolu (getDatabasesRaw, `time >= from AND time <=
+//   - env var → ham spans yolu (getDatabasesRaw, `time >= from AND time <
 //     to`, kova ızgarası YOK). Burada PriorWindow'un kovaya yuvarlanmış
 //     boyu (N × 5 dk) current'tan on dakikaya kadar UZUN olurdu ve sayaç
 //     deltası sahte bir düşüş basardı; doğru prior birebir aynı süre geri.
-//     (İki pencere yalnız `from` ANINI paylaşır — ham sınırlar iki uçta da
-//     kapalı; o anda tam düşen bir span iki kez sayılabilir. Kova değil,
-//     tek bir an; bu sürümde dokunulmadı.)
+//     (2026-12-18, D6 — ham üst sınır yarı açık oldu: `from` anındaki span
+//     artık yalnız current'a düşer, iki pencere ayrık.)
 func dbListPriorWindow(from, to time.Time, env string) (time.Time, time.Time) {
 	if env != "" {
 		return from.Add(-to.Sub(from)), from
@@ -170,7 +169,8 @@ func (s *Server) getMessagingTrends(w http.ResponseWriter, r *http.Request) {
 
 // getDatabaseDetail returns the drawer payload for one
 // (db_system, instance, db_name) TRIPLE — per-(service, pod) caller
-// breakdown plus the top db_statement prefixes. Cached 30s.
+// breakdown. Cached 30s. (2026-12-18 D3: the raw top db_statement
+// prefix scan is gone; topOps is always [] for databases.)
 //
 // v0.9.821 — ?dbName= imzaya girdi. Öncesinde uç yalnız (system,
 // instance) soruyordu, oysa TABLO SATIRI üçlü kimlikteydi: bir host'ta

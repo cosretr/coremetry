@@ -26,6 +26,10 @@ import { svcListLabel, type KafkaTopicStat } from '@/pages/messaging/kafkaOvervi
 import type { TimeRange, DBTrend } from '@/lib/types';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2311 — tablo + çekmece metinleri arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
+import { Button as ShButton } from '@/components/shadcn/button';
+import { duration } from '@/lib/format/duration'; // 2026-12-18 (Databases tur 1, D5)
+import { percent } from '@/lib/format/percent';
 
 // Row is the shape both /databases and /messaging hand to this
 // component. We type-erase the row-specific labelling (Instance
@@ -145,7 +149,7 @@ const NATURAL: Record<SortKey, 'asc' | 'desc'> = {
 // click lands on /explore scoped to that system+instance.
 export function DependenciesTable({
   rows, kind, range, compare, extraControls, openRowKey, onOpenRowChange,
-  rowHref, state, pageSize, onPageRows, reorderable = false, renderHeadLabel,
+  rowHref, state, pageSize, onPageRows, reorderable = false, renderHeadLabel, storageKey,
 }: {
   rows: DepRow[];
   // 'db' → uses instance + filters by db.system; 'queue' → uses
@@ -201,6 +205,10 @@ export function DependenciesTable({
   reorderable?: boolean;
   /** v0.10.2205 — başlık etiketi (sayfanın huni süzgeçleri; DataTableHead renderLabel). */
   renderHeadLabel?: (c: { id: string; label: string }) => ReactNode;
+  /** 2026-12-18 (Databases tur 1) — kolon genişliği / gizleme kaydının anahtarı
+   *  (varsayılan `deps-<kind>`). /databases'te iki kind="db" tablosu var: aynı
+   *  anahtarı paylaşınca biri yazınca öbürünün kolon seçimini eziyordu. */
+  storageKey?: string;
 }) {
   // v0.9.813 — System filtresi + arama URL'e taşındı (?msys= / ?q=).
   //
@@ -305,9 +313,19 @@ export function DependenciesTable({
     // System | Database | Instance | Calls reads engine → logical DB
     // → physical host, matching how operators scan the page.
     ...(kind === 'db'
-      ? [{ id: 'database', label: 'Database', sortValue: (r: DepRow) => r.dbName ?? '', naturalDir: 'asc', width: 120, minWidth: 100, priority: 2 } as DataTableColumn<DepRow>]
+      ? [{ id: 'database', label: 'Database', sortValue: (r: DepRow) => r.dbName ?? '', naturalDir: 'asc', width: 150, minWidth: 130, priority: 2 } as DataTableColumn<DepRow>]
       : []),
     { id: 'name', label: kind === 'db' ? 'Instance' : 'Destination', sortValue: r => nameOf(r), naturalDir: NATURAL.name, flex: true, minWidth: 180, priority: 1 },
+    // 2026-12-18 (Databases tur 1, D8; Services hizası) — açık problemler ayrı
+    // kolon (eski satır içi işaret Instance hücresinden buraya taşındı). ÖNEM
+    // tonu + sayı (db yüzeyi öncelik değil önem gösterir, v0.10.1027 kararı).
+    // Sıra: en ağır önem, eşitlikte çok problem; problemsiz satır null → hep
+    // altta. `type` kolonu türlü yapar: tablo yalnız kind='db'de türlüleşir
+    // ("Kolonlar ▾" + defaultHidden); /messaging türsüz kalır, davranışı aynı.
+    ...(kind === 'db'
+      ? [{ id: 'problems', label: t('services.col.problems', lang), type: 'status', minChars: 14, width: 136, priority: 2, naturalDir: 'desc',
+          sortValue: (r: DepRow) => dbProblemSortValue(r) } as DataTableColumn<DepRow>]
+      : []),
     // v0.10.1959 (operatör: lag olan topic'ler üstte) — yalnız lag verisi olan satır varsa; lag'siz satır -1 ile alta.
     // v0.10.1961 (Kafka UI düzeni, mockup onayı) — Topic · Partitions · Producers · Consumers · Produce/s ·
     // Consume/s · Lag. Span türevli Produce/min / Consume/min bu durumda önce düşer (öncelik 4).
@@ -361,7 +379,10 @@ export function DependenciesTable({
     // GetDatabases now projects indices 1 and 2 off the same merge — no extra
     // ClickHouse scan on either page. Order reads Avg → P50 → P95 → P99.
     { id: 'p50', label: 'P50', sortValue: (r: DepRow) => r.p50DurationMs ?? 0, numeric: true, naturalDir: 'desc', width: 84, minWidth: 72, priority: 4 },
-    { id: 'p95', label: 'P95', sortValue: (r: DepRow) => r.p95DurationMs ?? 0, numeric: true, naturalDir: 'desc', width: 84, minWidth: 72, priority: 4 },
+    // 2026-12-18 (D8) — db'de varsayılan Avg · P50 · P99; P95 "Kolonlar ▾"da
+    // kapalı başlar (seçilebilir, seçim kalıcı). /messaging'de aynen görünür.
+    { id: 'p95', label: 'P95', sortValue: (r: DepRow) => r.p95DurationMs ?? 0, numeric: true, naturalDir: 'desc', width: 84, minWidth: 72, priority: 4,
+      ...(kind === 'db' ? { defaultHidden: true } : {}) },
     { id: 'p99', label: 'P99', sortValue: r => r.p99DurationMs, numeric: true, naturalDir: NATURAL.p99, width: 90, minWidth: 72, priority: 2 },
     // #1 — non-sortable RED sparkline column. No sortValue so the
     // shared DataTable head renders it as a plain (un-clickable)
@@ -379,7 +400,7 @@ export function DependenciesTable({
       ? [{ id: 'trend', label: 'Trend', width: 140, minWidth: 120, priority: 4 } as DataTableColumn<DepRow>]
       : []),
     { id: 'callers', label: 'Top callers', width: 240, minWidth: 140, priority: 3 },
-  ], [hasClusterCol, hasLagCol, hasKafkaCols, kind]);
+  ], [hasClusterCol, hasLagCol, hasKafkaCols, kind, lang]);
 
   // v0.10.2205 — kullanıcı kolon sırası (yalnız reorderable; kayıt yoksa tanım sırası).
   const orderKey = `deps-${kind}:col-order`;
@@ -399,7 +420,7 @@ export function DependenciesTable({
   }, [reorderable, depCols, colOrder, kind, orderKey]);
 
   const dt = useDataTable<DepRow>({
-    storageKey: `deps-${kind}`,
+    storageKey: storageKey ?? `deps-${kind}`,
     columnModel: colModel,
     reorderable,
     columns: depCols,
@@ -566,6 +587,16 @@ export function DependenciesTable({
           <span style={{ color: 'var(--text3)', fontSize: 11, marginLeft: 'auto' }}>
             {dt.sortedRows.length} of {rows.length}
           </span>
+          {/* 2026-12-18 (D8) — yalnız türlü tabloda (kind='db'); /messaging'de yok. */}
+          {dt.typed && (
+            <ColumnsMenu source={dt}>
+              {n => (
+                <ShButton variant="secondary" size="xs" aria-haspopup="menu">
+                  {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : t('columnsMenu.trigger', lang)} ▾
+                </ShButton>
+              )}
+            </ColumnsMenu>
+          )}
         </div>
       )}
 
@@ -661,20 +692,8 @@ export function DependenciesTable({
                         );
                         case 'name': return (
                     <td onClick={e => e.stopPropagation()}>
-                      {/* v0.10.1027 — AÇIK PROBLEM İŞARETİ (Databases dilim 4).
-                          Yeni kolon DEĞİL: kolon kümesi değişirse useDataTable
-                          `deps-db` altında kayıtlı kolon genişliklerini sıfırlar.
-                          Adın ÖNÜNDE: `tbody td` nowrap + overflow:hidden; uzun bir
-                          instance adının ARKASINA konsaydı tam da o satırda
-                          kırpılırdı — böyle kırpılan ad olur, işaret değil.
-                          Yalnız db satırında ve yalnız problem varken; renk
-                          yalnız bu sapan değerde (ÖNEM tonu — öncelik değil:
-                          /inbox exception dışını P3'e çiviliyor). Bağlantı satır
-                          tıkının gittiği detay sayfasına. "Şimdi"yi anlatır,
-                          seçili pencereyi değil. */}
-                      {kind === 'db' && (r.openProblems ?? 0) > 0 && (
-                        <OpenProblemsMark row={r} href={rowHref?.(r)} />
-                      )}
+                      {/* v0.10.1027 açık problem işareti 2026-12-18'de (D8) kendi
+                          `problems` kolonuna taşındı — aynı bileşen, aynı bağlantı. */}
                       {/* v0.10.2205 (operatör) — gezinme kipinde (db) ad satır tıkıyla AYNI
                           detay SAYFASINI açar; Traces pivotu detay sayfasında. */}
                       <Link to={kind === 'db' && href ? href : exploreHref(r)} className="mono"
@@ -718,6 +737,13 @@ export function DependenciesTable({
                       )}
                     </td>
                         );
+                        case 'problems': return (
+                      <td onClick={e => e.stopPropagation()}>
+                        {(r.openProblems ?? 0) > 0
+                          ? <OpenProblemsMark row={r} href={rowHref?.(r)} />
+                          : <span style={{ color: 'var(--text3)' }}>—</span>}
+                      </td>
+                        );
                         case 'partitions': return kafkaCell('partitions', r.kafka, lang);
                         case 'producers': return kafkaCell('producers', r.kafka, lang);
                         case 'consumers': return kafkaCell('consumers', r.kafka, lang);
@@ -745,7 +771,7 @@ export function DependenciesTable({
                         case 'consumep95': return <KindP95Cell v={r.consumeP95Ms} what="consume (process)" />;
                         case 'errorRate': return (
                     <td className="num">
-                      <span className={`badge b-${errCls}`}>{r.errorRate.toFixed(2)}%</span>
+                      <span className={`badge b-${errCls}`}>{percent(r.errorRate, lang, { from: 'pct' })}</span>
                       {/* v0.10.1025 (inceleme R2) — zeroPrior="was-zero". Sayfalar
                           (Databases toRow, Messaging rows) EŞLEŞEN satırın omitempty
                           priorErrorCount'unu 0'a onarıyor; yani burada prior 0 =
@@ -977,11 +1003,12 @@ function LatencyCell({ v, row, delta }: {
   row: DepRow;
   delta?: React.ReactNode;
 }) {
+  const lang = useLang();
   const present = latencyPresent(row.source, v);
   return (
     <td className="num">
       {present
-        ? <>{v.toFixed(1)}ms</>
+        ? <>{duration(v, lang)}</>
         : <span style={{ color: 'var(--text3)' }}
                 title={row.source === 'receiver'
                   ? 'Receiver-discovered — no application spans, so no latency measurement'
@@ -1056,17 +1083,27 @@ function TrendCell({ trend, loading }: {
       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
         <span className={`badge b-${p99Tone}`} style={{ fontSize: 9 }}
           title={`p99 · ${bucketNote}`}>
-          {trend.curP99Ms.toFixed(0)}ms
+          {duration(trend.curP99Ms, lang)}
         </span>
         {trend.curErrorRate > 0 && (
           <span className={`badge b-${errTone}`} style={{ fontSize: 9 }}
             title={tf('deps.errRate', lang, { note: bucketNote })}>
-            {trend.curErrorRate.toFixed(1)}%
+            {percent(trend.curErrorRate, lang, { from: 'pct' })}
           </span>
         )}
       </div>
     </div>
   );
+}
+
+// dbProblemSortValue — 2026-12-18 (D8): Problems kolonunun sıra anahtarı.
+// En ağır önem önce (critical > warning > info), eşitlikte çok problem önce;
+// problemsiz satır null → sortRows onu iki yönde de en alta koyar.
+const SEVERITY_RANK: Record<NonNullable<DepRow['topSeverity']>, number> = { critical: 3, warning: 2, info: 1 };
+export function dbProblemSortValue(r: DepRow): number | null {
+  const n = r.openProblems ?? 0;
+  if (n <= 0) return null;
+  return (r.topSeverity ? SEVERITY_RANK[r.topSeverity] : 0) * 1e6 + n;
 }
 
 // OpenProblemsMark — v0.10.1027: db satırının ad hücresinde "2 problem"

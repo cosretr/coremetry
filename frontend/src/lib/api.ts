@@ -1326,12 +1326,13 @@ export const api = {
   // Global slow-query catalog (v0.5.165). One row per
   // (service, normalised statement) ordered by total wall-clock
   // time. Optional db_system narrows to one engine.
-  slowQueries: (params: { from?: number; to?: number; db_system?: string; db_name?: string; limit?: number }) =>
+  // 2026-12-18 (Databases tur 1, D1) — service: çağıran servis süzgeci (MV ORDER BY öneki).
+  slowQueries: (params: { from?: number; to?: number; db_system?: string; db_name?: string; service?: string; limit?: number }) =>
     get<import('./types').SlowQueryRow[]>(`/api/databases/slow-queries?${qs(params)}`),
   // v0.10.1162 — bir veritabanının TÜM ifadeleri: slow-queries ile aynı satır
   // şekli, sayfalı (limit/offset) + örnek SQL'de arama (q).
   // v0.10.1525 — sort/dir: sunucu sırası (DataTable serverSort, kolon kimliği).
-  dbStatements: (params: { from?: number; to?: number; db_system?: string; db_name?: string; q?: string; limit?: number; offset?: number; sort?: string; dir?: 'asc' | 'desc' }) =>
+  dbStatements: (params: { from?: number; to?: number; db_system?: string; db_name?: string; service?: string; q?: string; limit?: number; offset?: number; sort?: string; dir?: 'asc' | 'desc' }) =>
     get<import('./types').DBStatementsPage>(`/api/databases/statements?${qs(params)}`),
   // v0.8.378 — statement detail drill-down (Stage-2 slice D2). One
   // payload with per-section null tolerance, keyed on the v0.8.375
