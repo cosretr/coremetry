@@ -6,6 +6,7 @@
 // kovasına toplanır — bir kova bir nokta, beş ardışık dakika değil (Go
 // publish_gate.go outsideRunBuckets ile aynı kural).
 import type { Lang } from '@/lib/i18n';
+import { bytes } from '@/lib/format/bytes';
 import type { MLRecordSnapshot, MLRecordView } from '@/lib/types';
 
 export interface RecordBuckets {
@@ -131,13 +132,9 @@ export function fmtRecordValue(v: number, unit: string, lang: Lang): string {
       const s = numFmt(v, lang, Math.abs(v) >= 10 ? 1 : 2);
       return lang === 'tr' ? `%${s}` : `${s}%`;
     }
-    case 'bytes': {
-      const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-      let x = v;
-      let u = 0;
-      while (Math.abs(x) >= 1024 && u < units.length - 1) { x /= 1024; u++; }
-      return `${numFmt(x, lang)} ${units[u]}`;
-    }
+    // 2026-12-18 — paylaşılan IEC biçimleyici: grafik ekseni / ipucu (axisUnit
+    // 'bytes' → 'iB' → fmtSmart → aynı `bytes`) metinle birebir aynı yazar.
+    case 'bytes': return bytes(v, lang);
   }
   const w = UNIT_WORD[unit];
   const word = w ? (lang === 'tr' ? w[1] : w[0]) : unit;
@@ -199,6 +196,10 @@ export function sourceLabel(src: string): string {
  * (operatör ekranında "…est"); ölçü adı zaten grafik başlığında.
  */
 export function axisUnit(unit: string): string {
+  // 2026-12-18 (operatör: eksen "5 GB", metin "4,35 GiB") — bayt serisi grafiğe
+  // 'iB' olarak gider: fmtSmart onu lib/format `bytes` ile (1024 tabanı, dil
+  // ayırıcısı) basar; düz 'bytes' fmtSmart'ta ondalık GB'dir (diğer grafikler).
+  if (unit === 'bytes') return 'iB';
   const u = unit === 'percent' ? '%' : unit;
   return u && u.length > 6 ? '' : u;
 }
@@ -210,4 +211,58 @@ export function axisUnit(unit: string): string {
 export function measuredSeriesFirst(rec: MLRecordView): boolean {
   const a = rec.series.aggregation;
   return (a === 'spans_per_request' || a === 'span_count') && rec.snapshot.v.length > 0;
+}
+
+// ── görünüm aralığı (2026-12-18) ─────────────────────────────────────────
+
+/** Ölçülen serinin görünümü: y aralığı + eksene sığdırılmış bant kenarları. */
+export interface RecordView {
+  /** y ekseni [alt, üst]; ölçü yoksa null (panel kendi otomatik aralığı). */
+  range: [number, number] | null;
+  lo: number[] | null;
+  hi: number[] | null;
+  /** en az bir bant kenarı görünüme kırpıldı */
+  clipped: boolean;
+}
+
+/**
+ * SAF (2026-12-18, operatör: bellek sızıntısı grafiği düz çizgi): ekseni ölçülen
+ * seriye oturtur. Bant kenarı veriden çok uzaktaysa (ör. pod_mem_leak bandı
+ * 0 – limit) ekseni germez: görünüm kenarına kırpılır; gölge görünümle kesiştiği
+ * yerde kalır. Verinin içinde ya da yakınındaki kenar AYNEN kalır (sıradan
+ * anomali bugünkü gibi). "Uzak" = verinin dış tarafında, veri açıklığından ve
+ * seviyenin %25'inden fazla. Veriden tümüyle ayrı bant (değer bandın çok
+ * dışında) kırpılmaz: sapma görünür kalmalı.
+ * Pay: açıklığın %10'u, düz seride seviyenin %5'i (hepsi 0 ise 1).
+ */
+export function fitRecordView(v: number[], lo: number[] | null, hi: number[] | null): RecordView {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const x of v) if (Number.isFinite(x)) { if (x < min) min = x; if (x > max) max = x; }
+  if (min > max) return { range: null, lo, hi, clipped: false };
+  const span = max - min;
+  const level = Math.max(Math.abs(min), Math.abs(max));
+  const pad = Math.max(span * 0.1, level > 0 ? level * 0.05 : 1);
+  const near = Math.max(span, level * 0.25, pad);
+  // Veriden ayrı bant (kova i'de tümüyle verinin üstünde / altında) hiç kırpılmaz.
+  const apart = (i: number) => !!lo && !!hi && (lo[i] > max || hi[i] < min);
+  const farLo = (i: number) => !!lo && Number.isFinite(lo[i]) && lo[i] < min - near && !apart(i);
+  const farHi = (i: number) => !!hi && Number.isFinite(hi[i]) && hi[i] > max + near && !apart(i);
+  let vLo = min - pad;
+  let vHi = max + pad;
+  // Yakın kenarlar görünüme girer (kesilmez).
+  const take = (e: number) => { if (Number.isFinite(e)) { vLo = Math.min(vLo, e); vHi = Math.max(vHi, e); } };
+  lo?.forEach((e, i) => { if (!farLo(i)) take(e); });
+  hi?.forEach((e, i) => { if (!farHi(i)) take(e); });
+  if (min >= 0 && vLo < 0) vLo = 0; // negatif olmayan ölçü (bayt, süre) eksi eksene inmez
+  const cLo = lo && lo.map((e, i) => (farLo(i) ? vLo : e));
+  const cHi = hi && hi.map((e, i) => (farHi(i) ? vHi : e));
+  const clipped = (lo ?? []).some((_e, i) => farLo(i)) || (hi ?? []).some((_e, i) => farHi(i));
+  return { range: [vLo, vHi], lo: cLo, hi: cHi, clipped };
+}
+
+/** SAF: kaydın bandı [0, kapsayıcı limiti] mi (pod_mem_leak, Go leakBandLimit
+ *  yöntemi). Bu bant "normal aralık" değil; grafik limiti ayrı çizer. */
+export function isLimitBand(rec: MLRecordView): boolean {
+  return rec.detector === 'pod_mem_leak' && rec.baseline.method === 'mem_limit' && rec.baseline.lo === 0 && rec.baseline.hi > 0;
 }

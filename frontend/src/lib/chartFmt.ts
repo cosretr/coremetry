@@ -8,6 +8,8 @@
 import { currentTheme } from '@/lib/theme';
 import { expandHex } from '@/lib/chart/resolveVar';
 import { SERIES_PALETTE_SETS, byTheme, type Theme } from '@/lib/themeRegistry';
+import { bytes } from '@/lib/format/bytes';
+import { activeLang } from '@/lib/format/lang';
 
 // fmtSmart — turns a raw value into a human-readable label,
 // unit-aware. Axis ticks + tooltip values + KPI tiles all
@@ -46,6 +48,9 @@ export function fmtSmart(v: number | null | undefined, unit?: string): string {
   // formatReadableSize defaults the operator already sees in
   // the cardinality dashboard.
   if (u === 'B' || u === 'bytes') return fmtBytes(v);
+  // 2026-12-18 — 'iB': hane kuralı IEC bayt (lib/format `bytes`, "4,35 GiB");
+  // olay kaydı grafiği metniyle aynı değeri ve birimi basar.
+  if (u === 'iB') return bytes(v, activeLang());
 
   // Throughput-like — count + " unit"
   if (/^(rps|qps|eps|msg\/s|\/s|ops|ops\/s)$/i.test(u)) {
@@ -77,7 +82,7 @@ export function fmtSmart(v: number | null | undefined, unit?: string): string {
 export function fmtAxisTick(v: number, unit?: string): string {
   if (v === 0) return '0';
   const u = (unit || '').trim();
-  if (u === 'ms' || u === 's' || u === '%' || u === 'B' || u === 'bytes') {
+  if (u === 'ms' || u === 's' || u === '%' || u === 'B' || u === 'bytes' || u === 'iB') {
     return fmtSmart(v, u);
   }
   const abs = Math.abs(v);

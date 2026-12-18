@@ -58,7 +58,7 @@ describe('birim ve ölçü', () => {
     expect(fmtRecordValue(2.5, 'core', 'tr')).toBe('2,5 çekirdek');
     expect(fmtRecordValue(2.1, 'percent', 'en')).toBe('2.1%');
     expect(fmtRecordValue(2.1, 'percent', 'tr')).toBe('%2,1');
-    expect(fmtRecordValue(1536 * 1024 * 1024, 'bytes', 'en')).toBe('1.5 GiB');
+    expect(fmtRecordValue(1536 * 1024 * 1024, 'bytes', 'en')).toBe('1.50 GiB');
     expect(fmtRecordValue(26, 'span/request', 'en')).toBe('26 spans/request');
     expect(fmtRecordValue(1240, 'count', 'tr')).toBe('1.240');
   });

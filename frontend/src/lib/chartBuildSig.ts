@@ -158,6 +158,8 @@ export interface TSPBuildSigInput {
   envelope?: string;
   /** v0.10.2380 — y eksenleri 0'dan (ölçek build anında kurulur). */
   zeroBase?: boolean;
+  /** 2026-12-18 — sabit sol y aralığı (ölçek build anında kurulur). */
+  yRange?: [number, number];
 }
 export function timeSeriesPanelBuildSignature(p: TSPBuildSigInput): string {
   return JSON.stringify([
@@ -176,5 +178,6 @@ export function timeSeriesPanelBuildSignature(p: TSPBuildSigInput): string {
     regionsDigest(p.regions),
     p.envelope ?? '',
     !!p.zeroBase,
+    p.yRange ?? null,
   ]);
 }

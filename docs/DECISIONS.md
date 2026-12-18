@@ -17713,3 +17713,22 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Düşen op sessiz kalmaz: mevcut "Geri al" bildirimi operasyonu gösterir; geri al servisi ve op'u birlikte döndürür.
 - Sütun başlığı süzgeci ve Aggregated servis satırı tıkı eski davranışta bırakıldı: ikisi de op süzgeci altındaki
   satırlardan servis seçer, yani seçilen serviste o operasyon vardır.
+
+## 2026-12-18 — Sinyal grafiği: eksen ölçülen seriye oturur, bayt GiB, limit bandı "Limit"
+
+- Operator-reported: bellek sızıntısı sinyalinde (pod_mem_leak) metin 3,4 → 4,3 GiB artış derken grafik düz çizgiydi;
+  eksen 0–7,5 GB, ipucu "4.67 GB", metin "4,35 GiB" yazıyordu.
+- Kök neden: `MLRecordChart` kayıt bandını zarf olarak veriyordu; pod_mem_leak bandı [0, kapsayıcı limiti] olduğu için
+  zarf kenarları otomatik y aralığını 0–8 GiB'e geriyordu (artış yüksekliğin ~%11'i). Birim: `axisUnit('bytes')`
+  `fmtSmart`'ın ondalık GB yoluna gidiyordu.
+- Ne: saf `fitRecordView` (`mlRecord.ts`) ölçü kipinde görünümü ölçülen değerlerden ve paydan çıkarır; veriden uzak
+  bant kenarını görünüme kırpar. Yakın kenarlar ve veriden tümüyle ayrı bant aynen kalır. Kırpma olunca
+  `TimeSeriesPanel`'e yeni `yRange` verilir; istek kipi (zeroBase) ve sıradan anomaliler değişmedi.
+- Bayt serisi grafiğe `'iB'` gider: eksen, ipucu ve metin aynı `lib/format` `bytes`'ı kullanır (metinde "1,5 GiB"
+  artık "1,50 GiB"). Yalnız bu birimde sol oluk ölçülür (56 px'te ilk hane kesiliyordu) ve tick'ler gösterilen
+  birimde kurulur (`iecTickPlan`; ham bayt merdiveni "3.26 GiB" basıyordu).
+- Limit bandı (detector pod_mem_leak + `baseline.method` mem_limit + lo 0) gölgelenmez; lejant "Limit 8,00 GiB" yazar,
+  limit görünüm içindeyse etiketsiz kesikli çizgi çizilir (çizim içi etiket çizginin üstüne biniyordu).
+- Sınırlar: dedektör ve kayıt şekli değişmedi. Diğer grafiklerin `bytes` biçimi (ondalık GB) bu değişikliğin dışında.
+  Başlıktaki "beklenen ≈" ve "Beklenen (bant …)" satırı sızıntıda hâlâ trend uyumunun ucunu ve 0–limit bandını
+  gösteriyor; limitsiz kayıtta (mem_window_start) lejant hâlâ "Normal aralık" diyor. Prod kaydıyla görülmedi.

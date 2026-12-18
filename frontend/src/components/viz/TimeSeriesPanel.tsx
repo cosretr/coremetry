@@ -4,6 +4,7 @@ import { useEscLayer } from '@/lib/escLayer';
 import uPlot from 'uplot';
 import { downsampleXY } from '@/lib/perf/lttb';
 import { fmtSmart, fmtXTicks, seriesColor, seriesColorsFor } from '@/lib/chartFmt';
+import { iecTickPlan, measuredAxisSize } from '@/lib/chart/axisSize';
 import { escapeHTML } from '@/lib/utils';
 import { placeTooltip } from '@/lib/chartTooltip';
 import { DisclosureButton } from '@/components/ui';
@@ -167,6 +168,10 @@ interface TimeSeriesPanelProps {
   // (dakikada istek) otomatik aralıkta küçük bir düşüşü uçurum gibi gösterir;
   // sıfır tabanında oran doğru okunur. Verilmezse bugünkü otomatik aralık.
   zeroBase?: boolean;
+  // 2026-12-18 — ADDİTİF: sol y ekseninin sabit aralığı [alt, üst] (doğrusal,
+  // zeroBase yokken). Olay kaydı grafiği ekseni ölçülen seriye oturtur
+  // (mlRecord fitRecordView). Verilmezse bugünkü otomatik aralık.
+  yRange?: [number, number] | null;
   // v0.10.2490 — ADDİTİF (operatör: "tüm grafikler Metrics'te büyük açılsın").
   // Verilirse CorePanel sözleşmesi: düz tık (sürükleme ve çift tık elenir,
   // 250 ms bekleme) bunu çağırır; pin Shift/Alt+tık'a geçer. Verilmezse bugünkü
@@ -195,6 +200,9 @@ function withAlpha(hex: string, aa: string): string {
 }
 
 // envelopeFill — zarf dolgusu: token çözülür, hex ise ~%13 alfa eklenir.
+// uPlot'un varsayılan eksen yazısı (12 px system-ui); oluk ölçümü bununla yapılır.
+const IEC_AXIS_FONT = '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
 // Varsayılan --text3 (nötr gri); token çözülemezse yedek :root'taki gerçek değer.
 export function envelopeFill(fill?: string): string {
   const c = resolveColor(fill ?? 'var(--text3)');
@@ -219,7 +227,7 @@ interface LegendRow {
 
 export function TimeSeriesPanel({
   series, deploys, events, thresholds, regions, height, mode = 'line', logScale, syncKey, onZoom, onZoomReset, hideLegend, smooth,
-  zoomWindow, hiddenLabels, focusedLabel, onCursorTime, onExemplarClick, xRange, envelope, zeroBase, onExpandClick,
+  zoomWindow, hiddenLabels, focusedLabel, onCursorTime, onExemplarClick, xRange, envelope, zeroBase, yRange, onExpandClick,
 }: TimeSeriesPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Live per-series visibility, kept in a ref so legend clicks don't rebuild
@@ -384,6 +392,7 @@ export function TimeSeriesPanel({
     renderable: series.length > 0 && prepared.times.length > 0,
     envelope: envelope ? (envelope.fill ?? 'default') : undefined,
     zeroBase,
+    yRange: yRange ?? undefined,
   });
 
   // buildOptions — renkleri REBUILD ANINDA çöz (motor tema flip'te yeniden
@@ -415,7 +424,8 @@ export function TimeSeriesPanel({
     const cz = buildCursorOpts({ syncKey, onZoom });
 
     // v0.10.2380 — zeroBase: doğrusal y ölçeği 0'dan (log ölçekte anlamsız).
-    const yLinear: uPlot.Scale = zeroBase ? { range: (_u, _mn, mx) => zeroRange(mx) } : {};
+    const yLinear: uPlot.Scale = zeroBase ? { range: (_u, _mn, mx) => zeroRange(mx) }
+      : yRange ? { range: () => [yRange[0], yRange[1]] } : {};
     const yrLinear: uPlot.Scale = zeroBase ? { range: (_u, _mn, mx) => zeroRange(mx, ZERO_PAD_RIGHT) } : {};
     const opts: uPlot.Options = {
       width,
@@ -510,7 +520,14 @@ export function TimeSeriesPanel({
           grid: { stroke: grid, width: 1 },
           ticks: { stroke: grid, width: 1 },
           values: (_u, splits) => splits.map(v => fmtSmart(v, leftUnit)),
-          size: 56,
+          // 2026-12-18 — IEC bayt ('iB', olay kaydı grafiği): etiket "4.25 GiB"
+          // 56 px oluğa sığmıyor (ilk hane kesiliyordu) ve ham bayt merdiveni
+          // yuvarlak olmayan değer basıyordu. Yalnız bu birimde oluk ölçülür,
+          // tick'ler gösterilen birimde kurulur; öteki birimler 56 px'te kalır.
+          ...(leftUnit === 'iB' ? {
+            size: measuredAxisSize(IEC_AXIS_FONT),
+            splits: (u: uPlot, _i: number, mn: number, mx: number) => iecTickPlan(mn, mx, u.bbox.height / (window.devicePixelRatio || 1)),
+          } : { size: 56 }),
         },
         ...(hasRight ? [{
           scale: 'yr',

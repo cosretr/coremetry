@@ -1693,6 +1693,7 @@ export const EN: Record<string, string> = {
   'mlCourse.context':               'context: the service request rate (not the measured series)',
   // v0.10.2247 — ML olay kaydı grafiği (anomali kartı Dilim G)
   'mlRecord.chart.band':            'Normal range {band}',
+  'mlRecord.chart.limit':           'Limit {limit}',
   'mlRecord.chart.outside':         'Outside normal',
   'mlRecord.chart.onset':           'onset',
   'mlRecord.chart.thisSignal': 'This signal:',

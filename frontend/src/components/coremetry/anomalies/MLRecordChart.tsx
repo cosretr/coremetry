@@ -8,14 +8,14 @@
 // kaydın tüm snapshot'ı çizilir (olay öncesi elde olan her şey). Render'da ek
 // istek yok (ölçüt 9); servis paneli bağlantı olarak kalır.
 import { lazy, Suspense, useMemo, useState } from 'react';
-import type { TSSeries } from '@/components/viz/TimeSeriesPanel';
+import type { TSSeries, TSThreshold } from '@/components/viz/TimeSeriesPanel';
 import { Spinner } from '@/components/Spinner';
 import { Chip } from '@/components/ui/Chip';
 import { tf, useLang, useT } from '@/lib/i18n';
 import { fmtClock } from '@/lib/utils';
 import type { MLRecordView } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
-import { fmtRecordValue, measureKey, outsideRegions, recordBuckets, axisUnit, peakAtSec } from './mlRecord';
+import { fmtRecordValue, measureKey, outsideRegions, recordBuckets, axisUnit, peakAtSec, fitRecordView, isLimitBand } from './mlRecord';
 import { requestSeries } from './mlRequests';
 import { seriesRoleColor } from '@/lib/chart/seriesRole';
 import { MLRequestFigures } from './MLRequestFigures';
@@ -82,11 +82,24 @@ export function MLRecordChart({ rec, height = 200, frameless = false, extraRegio
   // v0.10.2366 — hacim gizli başlar; panelin kontrollü gizli-seri yolu (hiddenLabels).
   const [showVol, setShowVol] = useState(false);
   const hidden = useMemo(() => new Set(showVol ? [] : [volLabel]), [showVol, volLabel]);
-  const envelope = useMemo(() => (!rq && b.lo && b.hi ? {
-    lo: { label: 'lo', points: b.lo.map((v, i) => ({ time: b.t[i] * 1e9, value: v })) },
-    hi: { label: 'hi', points: b.hi.map((v, i) => ({ time: b.t[i] * 1e9, value: v })) },
+  // 2026-12-18 (operatör: sızıntı grafiği düz çizgi) — ölçü kipinde eksen
+  // ölçülen seriye oturur: veriden uzak bant kenarı (pod_mem_leak 0 – limit)
+  // görünüm kenarına kırpılır; yakın kenar aynen. İstek kipi zeroBase'de kalır.
+  const view = useMemo(() => (rq ? null : fitRecordView(b.v, b.lo, b.hi)), [b, rq]);
+  // Limit bandı (pod_mem_leak, [0, limit]) "normal aralık" değil: gölge yok,
+  // limit görünüm içindeyse çizgi olarak çizilir.
+  const limitBand = !rq && isLimitBand(rec);
+  const limitInView = limitBand && !!view?.range && rec.baseline.hi <= view.range[1];
+  const limitText = limitBand ? tf('mlRecord.chart.limit', lang, { limit: fmtRecordValue(rec.baseline.hi, rec.series.unit, lang) }) : '';
+  // Çizgi etiketsiz: adı ve değeri lejantta ("┄ Limit 5 GiB"); çizim içi etiket
+  // kesikli çizginin üstüne biniyordu (tarayıcıda görüldü).
+  const thresholds = useMemo<TSThreshold[] | undefined>(() => (limitInView ? [{ value: rec.baseline.hi, color: 'var(--warn)' }] : undefined), [limitInView, rec.baseline.hi]);
+  const envelope = useMemo(() => (!rq && !limitBand && view?.lo && view.hi ? {
+    lo: { label: 'lo', points: view.lo.map((v, i) => ({ time: b.t[i] * 1e9, value: v })) },
+    hi: { label: 'hi', points: view.hi.map((v, i) => ({ time: b.t[i] * 1e9, value: v })) },
     fill: 'var(--accent)',
-  } : undefined), [b, rq]);
+  } : undefined), [b, rq, limitBand, view]);
+  const yRange = view && (view.clipped || limitBand) ? view.range : null;
   const regions = useMemo(() => outsideRegions(b).map(r => ({ ...r, color: 'var(--err)', subtle: true })), [b]);
   const drawn = useMemo(() => (extraRegions?.length ? [...extraRegions, ...regions] : regions), [extraRegions, regions]);
   const fmt = (v: number) => fmtRecordValue(v, rec.series.unit, lang);
@@ -106,7 +119,7 @@ export function MLRecordChart({ rec, height = 200, frameless = false, extraRegio
         {rec.endedAt ? ` · ${t(rec.endReason === 'no_data' ? 'mlRecord.chart.noData' : 'mlRecord.chart.ended')} ${hm(rec.endedAt / 1e9)}` : ''}
       </p>
       <Suspense fallback={<Spinner />}>
-        <TimeSeriesPanel series={series} envelope={envelope} regions={drawn} height={height} hiddenLabels={rq ? undefined : hidden} hideLegend zeroBase={!!rq} />
+        <TimeSeriesPanel series={series} envelope={envelope} thresholds={thresholds} regions={drawn} height={height} hiddenLabels={rq ? undefined : hidden} hideLegend zeroBase={!!rq} yRange={yRange} />
       </Suspense>
       <p className="m-0 mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="ml-record-chart-legend">
         {rq ? (
@@ -118,7 +131,9 @@ export function MLRecordChart({ rec, height = 200, frameless = false, extraRegio
         ) : (
           <>
             <span>— {measure}</span>
-            <span>▒ {tf('mlRecord.chart.band', lang, { band })}</span>
+            {limitBand
+              ? <span data-testid="ml-record-chart-limit">{limitInView ? '┄ ' : ''}{limitText}</span>
+              : <span>▒ {tf('mlRecord.chart.band', lang, { band })}</span>}
             {extraLegend && <span data-testid="ml-record-chart-window">░ {extraLegend}</span>}
             {regions.length > 0 && <span className="text-[color:var(--err)]">▮ {t('mlRecord.chart.outside')}</span>}
             {b.n && (

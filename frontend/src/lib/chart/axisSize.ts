@@ -140,6 +140,19 @@ export function axisTickPlan(
   return { ticks: ticks.length ? ticks : [min, max], incr };
 }
 
+/** iecTickPlan — 2026-12-18: IEC bayt ekseni (birim 'iB') için tick kümesi.
+ *  Ham bayt üzerinde [1,2,5]×10^k merdiveni "3.26 GiB / 3.73 GiB" gibi
+ *  yuvarlak olmayan etiketler üretir (3.5e9 bayt). Merdiven GÖSTERİLEN
+ *  birimde (1024^k) kurulur: 3.5 GiB / 4 GiB. 1 birimin altındaki açıklıkta
+ *  bir alt birime inilmez (0.25 GiB adımı yeterince okunur). */
+export function iecTickPlan(min: number, max: number, plotHeightPx: number): number[] {
+  if (!isFinite(min) || !isFinite(max)) return [];
+  const top = Math.max(Math.abs(min), Math.abs(max));
+  const k = top >= 1 ? Math.min(5, Math.floor(Math.log(top) / Math.log(1024))) : 0;
+  const scale = Math.pow(1024, k);
+  return axisTickPlan(min / scale, max / scale, plotHeightPx).ticks.map(v => v * scale);
+}
+
 /** decimalsForIncr — @grafana/data'nın guessDecimals(roundDecimals(n,6))
  *  ifadesinin bu dosyadaki saf ikizi. Ekseni biçimlendiren Grafana kodu
  *  ondalığı TAM böyle türetiyor; oluk hesabı ile çizilen etiket

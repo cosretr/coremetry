@@ -1728,6 +1728,7 @@ export const TR: Record<string, string> = {
   'mlCourse.context':               'bağlam: servisin istek hızı (ölçülen seri değil)',
   // v0.10.2247 — ML olay kaydı grafiği (anomali kartı Dilim G)
   'mlRecord.chart.band':            'Normal aralık {band}',
+  'mlRecord.chart.limit':           'Limit {limit}',
   'mlRecord.chart.outside':         'Normalin dışında',
   'mlRecord.chart.onset':           'başlangıç',
   'mlRecord.chart.thisSignal': 'Bu sinyal:',
