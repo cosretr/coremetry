@@ -181,28 +181,34 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-// Bir sayfa isteğinin ardından gelen iki satır isteği (sparkline + RED metrik).
+// 2026-12-18 — varsayılan kaynak span: sayfa isteğinin ardından yalnız span mini-grafiği
+// (v0.10.2437 öncesi gibi); metrik kaynağında ek olarak RED metrik isteği.
 const NAMES = ['svc-a', 'svc-b', 'svc-c'];
-const rowFetches = (cluster = ''): Call[] => [
+const rowFetches = (): Call[] => [
   { fn: 'serviceSparklines', args: ['RANGE', NAMES, 80] },
+];
+const metricRowFetches = (cluster = ''): Call[] => [
+  ...rowFetches(),
   { fn: 'servicesRedMetric', args: ['RANGE', NAMES, { env: '', cluster }] },
 ];
 const base = { limit: 50, offset: 0, sort: 'spanCount', dir: 'desc', withTotal: '1' };
+const spanPage = (o: Record<string, unknown> = {}): Call => ({ fn: 'servicesPage', args: ['RANGE', { ...base, ...o }] });
 const rank = (o: Record<string, unknown> = {}): Call => ({ fn: 'servicesMetricRank', args: ['RANGE', { ...base, ...o }] });
+const METRIC_FNS = new Set(['servicesRedMetric', 'servicesRedMetricSpark', 'servicesMetricRank']);
 
 describe('/services istek pini — ilk açılış', () => {
-  it('istekler, sıra ve parametreler; URL\'e yazım yok', async () => {
+  it('istekler, sıra ve parametreler; URL\'e yazım yok; varsayılan span kaynağı metrik ucu çağırmaz', async () => {
     m.red = { 'svc-b': { source: 'http', requests: 5, errorRate: 0, avgMs: 1, p99Ms: 2 } };
     await mount();
     expect(own(m.calls)).toEqual([
       { fn: 'allServiceRuntimes', args: [] },
       { fn: 'servicesMetadata', args: [] },
-      rank(),
+      spanPage(),
       { fn: 'clusters', args: ['NS', 'NS'] },
       { fn: 'namespaces', args: ['NS', 'NS'] },
       ...rowFetches(),
-      { fn: 'servicesRedMetricSpark', args: ['RANGE', ['svc-b'], ['http'], 80, { env: '', cluster: '' }] },
     ]);
+    expect(m.calls.filter(c => METRIC_FNS.has(c.fn))).toEqual([]);
     expect(window.location.search).toBe('');
   });
 
@@ -211,13 +217,13 @@ describe('/services istek pini — ilk açılış', () => {
     expect(own(m.calls)).toEqual([
       { fn: 'allServiceRuntimes', args: [] },
       { fn: 'servicesMetadata', args: [] },
-      rank({
+      spanPage({
         name: 'svc', ownerTeam: 'team-a', sreTeam: 'sre-b', tech: 'java', errorsOnly: '1', compare: 'prior',
         minSpans: 5, minP99: 100, cluster: 'c1', namespace: 'ns1',
       }),
       { fn: 'clusters', args: ['NS', 'NS'] },
       { fn: 'namespaces', args: ['NS', 'NS'] },
-      ...rowFetches('c1'),
+      ...rowFetches(),
     ]);
     expect(selectByFirst(el, 'All owner teams').value).toBe('team-a');
     expect(selectByFirst(el, 'All SRE teams').value).toBe('sre-b');
@@ -233,7 +239,7 @@ describe('/services istek pini — ilk açılış', () => {
   it('URL\'deki sayfa ilk isteğin offset\'i', async () => {
     m.total = 120;
     await mount('/services?page=3');
-    expect(pageFns(own(m.calls))).toEqual([rank({ offset: 150 })]);
+    expect(pageFns(own(m.calls))).toEqual([spanPage({ offset: 150 })]);
   });
 });
 
@@ -242,17 +248,17 @@ describe('/services istek pini — süzgeç, sıralama, sayfa, kıyas', () => {
     const el = await mount();
     const n = m.calls.length; const h = history.length;
     await setValue(selectByFirst(el, 'All owner teams'), 'team-a');
-    expect(since(n)).toEqual([rank({ ownerTeam: 'team-a' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ ownerTeam: 'team-a' }), ...rowFetches()]);
     expect(window.location.search).toBe('?ownerTeam=team-a');
     expect(history.length - h).toBe(0);
   });
 
-  it('sıralama: metrik sütunu filo ucundan, ad sütunu /api/services; URL replace', async () => {
+  it('sıralama (span kaynağı): RED sütunu ve ad sütunu /api/services, sıra ve yön sunucuya; URL replace', async () => {
     const el = await mount();
     const h = history.length;
     let n = m.calls.length;
     await click(headerCell(el, 'P99'));
-    expect(since(n)).toEqual([rank({ sort: 'p99' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ sort: 'p99' }), ...rowFetches()]);
     expect(window.location.search).toBe('?s_services=p99.desc');
     n = m.calls.length;
     await click(headerCell(el, 'Service'));
@@ -269,11 +275,11 @@ describe('/services istek pini — süzgeç, sıralama, sayfa, kıyas', () => {
     const h = history.length;
     let n = m.calls.length;
     await click(button(el, 'Next')!);
-    expect(since(n)).toEqual([rank({ offset: 50 }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ offset: 50 }), ...rowFetches()]);
     expect(window.location.search).toBe('?page=1');
     n = m.calls.length;
     await setValue(selectByFirst(el, 'All owner teams'), 'team-a');
-    expect(since(n)).toEqual([rank({ ownerTeam: 'team-a' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ ownerTeam: 'team-a' }), ...rowFetches()]);
     expect(window.location.search).toBe('?ownerTeam=team-a');
     expect(history.length - h).toBe(0);
   });
@@ -286,13 +292,13 @@ describe('/services istek pini — süzgeç, sıralama, sayfa, kıyas', () => {
     expect(since(n)).toEqual([]);
     expect([...el.querySelectorAll('table thead th')].map(headLabel)).not.toContain('P99 Δ');
     await click(compareBtn(el));
-    expect(since(n)).toEqual([rank({ compare: 'prior' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ compare: 'prior' }), ...rowFetches()]);
     expect(window.location.search).toBe('?compare=prior');
     expect(isPressed(compareBtn(el))).toBe(true);
     expect([...el.querySelectorAll('table thead th')].map(headLabel)).toContain('P99 Δ');
     n = m.calls.length;
     await click(checkboxIn(el, 'Errors only'));
-    expect(since(n)).toEqual([rank({ errorsOnly: '1', compare: 'prior' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ errorsOnly: '1', compare: 'prior' }), ...rowFetches()]);
     expect(window.location.search).toBe('?compare=prior&err=1');
     expect(history.length - h).toBe(0);
   });
@@ -333,29 +339,29 @@ describe('/services istek pini — Enter / Search / Reset', () => {
     await setValue(inp, 'svc');
     expect(since(n)).toEqual([]);
     await pressEnter(inp);
-    expect(since(n)).toEqual([rank({ name: 'svc' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ name: 'svc' }), ...rowFetches()]);
     expect(window.location.search).toBe('?q=svc');
     await wait(400);
-    expect(since(n)).toEqual([rank({ name: 'svc' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ name: 'svc' }), ...rowFetches()]);
     n = m.calls.length;
     await setValue(inp, 'svc-b');
     await click(button(el, 'Search')!);
-    expect(since(n)).toEqual([rank({ name: 'svc-b' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ name: 'svc-b' }), ...rowFetches()]);
     await wait(400);
-    expect(since(n)).toEqual([rank({ name: 'svc-b' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ name: 'svc-b' }), ...rowFetches()]);
     // Sayı kutusunda Enter de aramayı uygular (taslak ad süzgeci).
     await openMoreFilters(el);
     const ms = el.querySelector('input[aria-label="Minimum spans"]') as HTMLInputElement;
     n = m.calls.length;
     await setValue(ms, '7');
-    expect(since(n)).toEqual([rank({ name: 'svc-b', minSpans: 7 }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ name: 'svc-b', minSpans: 7 }), ...rowFetches()]);
     expect(window.location.search).toBe('?q=svc-b&minSpans=7');
     n = m.calls.length;
     await setValue(inp, 'svc-c');
     await pressEnter(ms);
-    expect(since(n)).toEqual([rank({ name: 'svc-c', minSpans: 7 }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ name: 'svc-c', minSpans: 7 }), ...rowFetches()]);
     await wait(400);
-    expect(since(n)).toEqual([rank({ name: 'svc-c', minSpans: 7 }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ name: 'svc-c', minSpans: 7 }), ...rowFetches()]);
     expect(window.location.search).toBe('?q=svc-c&minSpans=7');
     expect(history.length - h).toBe(0);
   });
@@ -364,11 +370,11 @@ describe('/services istek pini — Enter / Search / Reset', () => {
     const el = await mount('/services?ownerTeam=team-a&err=1&minSpans=5&q=svc&cluster=c1&tech=java');
     const n = m.calls.length; const h = history.length;
     await click(button(el, 'Reset')!);
-    expect(since(n)).toEqual([rank({ cluster: 'c1' }), ...rowFetches('c1')]);
+    expect(since(n)).toEqual([spanPage({ cluster: 'c1' }), ...rowFetches()]);
     expect(window.location.search).toBe('?cluster=c1');
     expect((el.querySelector('input[placeholder="Filter services…"]') as HTMLInputElement).value).toBe('');
     await wait(400);
-    expect(since(n)).toEqual([rank({ cluster: 'c1' }), ...rowFetches('c1')]);
+    expect(since(n)).toEqual([spanPage({ cluster: 'c1' }), ...rowFetches()]);
     expect(history.length - h).toBe(0);
   });
 });
@@ -460,7 +466,7 @@ describe('/services kayıtlı görünüm pini — uygulama içi push gezinmesi',
     await act(async () => { nav!('/services?ownerTeam=team-a&err=1&compare=prior&q=svc-b&s_services=p99.desc'); });
     await wait();
     const applied = { name: 'svc-b', ownerTeam: 'team-a', errorsOnly: '1', compare: 'prior' };
-    expect(since(n)).toEqual([rank(applied), rank({ ...applied, sort: 'p99' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage(applied), spanPage({ ...applied, sort: 'p99' }), ...rowFetches()]);
     expect(history.length - h).toBe(1);
     expect(selectByFirst(el, 'All owner teams').value).toBe('team-a');
     expect(isChecked(checkboxIn(el, 'Errors only'))).toBe(true);
@@ -484,11 +490,155 @@ describe('/services kayıtlı görünüm pini — uygulama içi push gezinmesi',
     const item = [...document.querySelectorAll('[role="menuitem"]')]
       .find(b => b.textContent?.includes('Ekip A hatalı')) as HTMLElement;
     await click(item);
-    expect(since(n)).toEqual([rank({ ownerTeam: 'team-a', errorsOnly: '1' }), ...rowFetches()]);
+    expect(since(n)).toEqual([spanPage({ ownerTeam: 'team-a', errorsOnly: '1' }), ...rowFetches()]);
     expect(window.location.search).toBe('?ownerTeam=team-a&err=1');
     expect(history.length - h).toBe(1);
     expect(selectByFirst(el, 'All owner teams').value).toBe('team-a');
     expect(isChecked(checkboxIn(el, 'Errors only'))).toBe(true);
     expect(button(el, '✓ Ekip A hatalı')).toBeTruthy();
+  });
+});
+
+// ── 2026-12-18: liste kaynağı (Span varsayılan | Metrik) ──
+const sourceRadio = (el: HTMLElement, label: string) =>
+  [...el.querySelectorAll('[role="radiogroup"][aria-label="Source"] [role="radio"]')]
+    .find(b => b.textContent?.trim() === label) as HTMLElement;
+const spanCell = (el: HTMLElement, name: string) =>
+  svcRows(el).find(tr => tr.querySelector('.cell-strong')?.textContent === name)!
+    .querySelectorAll('td')[1].textContent?.trim();
+
+describe('/services kaynak pini — span (varsayılan)', () => {
+  it('RED sütunları /api/services\'ten, sıra ve yön sunucuya; metrik isteği yok', async () => {
+    const el = await mount();
+    for (const [label, sort] of [['Error rate', 'errorRate'], ['Avg', 'avg'], ['P99', 'p99'], ['Spans', 'spanCount']] as const) {
+      let n = m.calls.length;
+      await click(headerCell(el, label));
+      const first = pageFns(since(n));
+      expect(first).toHaveLength(1);
+      expect(first[0].fn).toBe('servicesPage');
+      const dir1 = (first[0].args[1] as { dir: string }).dir;
+      expect((first[0].args[1] as { sort: string }).sort).toBe(sort);
+      n = m.calls.length;
+      await click(headerCell(el, label));
+      const second = pageFns(since(n));
+      expect(second).toEqual([spanPage({ sort, dir: dir1 === 'asc' ? 'desc' : 'asc' })]);
+    }
+    expect(m.calls.filter(c => METRIC_FNS.has(c.fn))).toEqual([]);
+  });
+
+  it('satırlar sunucu sırasıyla (istemci yeniden dizmez), sabitlenen önde; hücre span değeri', async () => {
+    // Sunucu sırası bilerek hücre değerine göre sırasız: span kaynağı yine de aynen basar.
+    m.rows = [svc('svc-c', 100), svc('svc-a', 300), svc('svc-b', 200)];
+    m.red = { 'svc-c': { source: 'http', requests: 9999, errorRate: 0, avgMs: 1, p99Ms: 2 } };
+    localStorage.setItem('coremetry.pinnedServices', '["svc-b"]');
+    const el = await mount();
+    expect(rowNames(el)).toEqual(['svc-b', 'svc-c', 'svc-a']);
+    expect(spanCell(el, 'svc-c')).toBe('100');
+  });
+
+  it('Last seen filo sırası ucundan (metrik arka ucu gerekmez), iki yönde; satır isteği yalnız span', async () => {
+    const el = await mount();
+    let n = m.calls.length;
+    await click(headerCell(el, 'Last seen'));
+    const a = since(n);
+    const dir1 = (a[0].args[1] as { dir: string }).dir;
+    expect(a).toEqual([rank({ sort: 'lastSeen', dir: dir1 }), ...rowFetches()]);
+    n = m.calls.length;
+    await click(headerCell(el, 'Last seen'));
+    expect(since(n)).toEqual([rank({ sort: 'lastSeen', dir: dir1 === 'asc' ? 'desc' : 'asc' }), ...rowFetches()]);
+  });
+
+  it('P99 Δ /api/services (kıyas zorunlu), iki yönde', async () => {
+    const el = await mount('/services?compare=prior');
+    let n = m.calls.length;
+    await click(headerCell(el, 'P99 Δ'));
+    const a = pageFns(since(n));
+    const dir1 = (a[0].args[1] as { dir: string }).dir;
+    expect(a).toEqual([spanPage({ sort: 'p99Delta', dir: dir1, compare: 'prior' })]);
+    n = m.calls.length;
+    await click(headerCell(el, 'P99 Δ'));
+    expect(pageFns(since(n))).toEqual([spanPage({ sort: 'p99Delta', dir: dir1 === 'asc' ? 'desc' : 'asc', compare: 'prior' })]);
+  });
+
+  it('alt şerit: sıra ve değerler span (ClickHouse)', async () => {
+    const el = await mount();
+    expect(el.textContent).toContain('(spans, ClickHouse)');
+  });
+});
+
+describe('/services kaynak pini — metrik (bugünkü davranış)', () => {
+  it('derin link ?source=metric: filo ucu + RED istekleri, anahtar Metrics seçili', async () => {
+    m.red = { 'svc-b': { source: 'http', requests: 5, errorRate: 0, avgMs: 1, p99Ms: 2 } };
+    const el = await mount('/services?source=metric');
+    expect(own(m.calls)).toEqual([
+      { fn: 'allServiceRuntimes', args: [] },
+      { fn: 'servicesMetadata', args: [] },
+      rank(),
+      { fn: 'clusters', args: ['NS', 'NS'] },
+      { fn: 'namespaces', args: ['NS', 'NS'] },
+      ...metricRowFetches(),
+      { fn: 'servicesRedMetricSpark', args: ['RANGE', ['svc-b'], ['http'], 80, { env: '', cluster: '' }] },
+    ]);
+    expect(sourceRadio(el, 'Metrics').getAttribute('aria-checked')).toBe('true');
+    expect(spanCell(el, 'svc-b')).toBe('5');
+    expect(el.textContent).not.toContain('(spans, ClickHouse)');
+  });
+
+  it('sıralama: RED sütunu filo ucundan, ad sütunu /api/services; Last seen ve P99 Δ iki yönde', async () => {
+    const el = await mount('/services?source=metric&compare=prior');
+    let n = m.calls.length;
+    await click(headerCell(el, 'P99'));
+    expect(since(n)).toEqual([rank({ sort: 'p99', compare: 'prior' }), ...metricRowFetches()]);
+    n = m.calls.length;
+    await click(headerCell(el, 'Service'));
+    expect(since(n)).toEqual([spanPage({ sort: 'name', dir: 'asc', compare: 'prior' }), ...metricRowFetches()]);
+    n = m.calls.length;
+    await click(headerCell(el, 'Last seen'));
+    const ls = pageFns(since(n));
+    const d1 = (ls[0].args[1] as { dir: string }).dir;
+    expect(ls).toEqual([rank({ sort: 'lastSeen', dir: d1, compare: 'prior' })]);
+    n = m.calls.length;
+    await click(headerCell(el, 'Last seen'));
+    expect(pageFns(since(n))).toEqual([rank({ sort: 'lastSeen', dir: d1 === 'asc' ? 'desc' : 'asc', compare: 'prior' })]);
+    n = m.calls.length;
+    await click(headerCell(el, 'P99 Δ'));
+    const pd = pageFns(since(n));
+    const d2 = (pd[0].args[1] as { dir: string }).dir;
+    expect(pd).toEqual([spanPage({ sort: 'p99Delta', dir: d2, compare: 'prior' })]);
+    n = m.calls.length;
+    await click(headerCell(el, 'P99 Δ'));
+    expect(pageFns(since(n))).toEqual([spanPage({ sort: 'p99Delta', dir: d2 === 'asc' ? 'desc' : 'asc', compare: 'prior' })]);
+  });
+
+  it('anahtar: Metrics bugünkü istekleri atar ve URL\'e yazar; Spans varsayılana döner ve paramı siler', async () => {
+    const el = await mount();
+    expect(sourceRadio(el, 'Spans').getAttribute('aria-checked')).toBe('true');
+    let n = m.calls.length;
+    await click(sourceRadio(el, 'Metrics'));
+    expect(since(n)).toEqual([rank(), ...metricRowFetches()]);
+    expect(window.location.search).toBe('?source=metric');
+    n = m.calls.length;
+    await click(sourceRadio(el, 'Spans'));
+    expect(since(n)).toEqual([spanPage(), ...rowFetches()]);
+    expect(window.location.search).toBe('');
+  });
+
+  it('geri / ileri: kaynak URL\'den türetilir', async () => {
+    const el = await mount();
+    await act(async () => { nav!('/services?source=metric'); });
+    await wait();
+    expect(sourceRadio(el, 'Metrics').getAttribute('aria-checked')).toBe('true');
+    const n = m.calls.length;
+    await act(async () => { window.history.back(); });
+    await wait(80);
+    expect(window.location.search).toBe('');
+    expect(sourceRadio(el, 'Spans').getAttribute('aria-checked')).toBe('true');
+    expect(pageFns(since(n))).toEqual([spanPage()]);
+  });
+
+  it('Reset kaynağı korur', async () => {
+    const el = await mount('/services?source=metric&ownerTeam=team-a');
+    await click(button(el, 'Reset')!);
+    expect(window.location.search).toBe('?source=metric');
   });
 });

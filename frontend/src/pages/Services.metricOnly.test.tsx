@@ -3,6 +3,8 @@
 // v0.10.2451 — metrik-yalnız (span'siz) servis satırı: görünür rozet YOK
 // (v0.10.2445), ad hücresinde ipucu; span'e ait Apdex "—"; satır servis
 // sayfasına gider. Sahte olan yalnız AĞ katmanı.
+// 2026-12-18 — metrik-yalnız satır yalnız metrik kaynağında (?source=metric)
+// gelir (filo sırası ucu ekler); varsayılan span kaynağı o ucu RED sütununda çağırmaz.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -15,10 +17,14 @@ const rows: Service[] = [
   { name: 'svc-traced', spanCount: 100, errorCount: 0, errorRate: 0, avgDurationMs: 10, p99DurationMs: 20, apdex: 0.99, apdexThresholdMs: 200 },
   { name: 'svc-metric', ...zero, metricOnly: true },
 ];
+// Kaynak geçişi testi span sayfasını askıda tutar (yavaş /api/services).
+const gate: { hold: boolean } = { hold: false };
+const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr' }));
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
 vi.mock('@/lib/api', () => {
-  const page = () => Promise.resolve({ services: rows, hasMore: false, total: 2, ranked: true, metricRanked: 2, metricOnly: 1 });
+  const page = () => gate.hold ? new Promise(() => {}) : Promise.resolve({ services: rows, hasMore: false, total: 2, ranked: true, metricRanked: 2, metricOnly: 1 });
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
-    servicesPage: page,
+    servicesPage: (...a: unknown[]) => page(...(a as [])),
     servicesMetricRank: page,
     servicesRedMetric: () => Promise.resolve({ services: { 'svc-metric': { source: 'http', requests: 42, errorRate: 1, p99Ms: 30, avgMs: 12 } } }),
     clusters: () => Promise.resolve({ clusters: [] }),
@@ -35,6 +41,7 @@ vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/SavedViewsBar', () => ({ SavedViewsBar: () => null }));
 
 import ServicesPage from './Services';
+import { loadCatalog, t } from '@/lib/i18n';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -51,11 +58,13 @@ afterEach(() => {
   if (root) act(() => root!.unmount());
   host?.remove(); host = null; root = null;
   window.history.replaceState(null, '', '/');
+  gate.hold = false;
+  m.lang = 'en';
 });
 
 describe('/services — metrik-yalnız servis satırı (v0.10.2451)', () => {
   it('ipucu var, rozet yok, Apdex boş, satır servis sayfasına bağlı', async () => {
-    window.history.replaceState(null, '', '/services');
+    window.history.replaceState(null, '', '/services?source=metric');
     host = document.createElement('div');
     document.body.appendChild(host);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -83,5 +92,43 @@ describe('/services — metrik-yalnız servis satırı (v0.10.2451)', () => {
     act(() => { row.click(); });
     expect(window.location.pathname).toBe('/service');
     expect(new URLSearchParams(window.location.search).get('name')).toBe('svc-metric');
+  });
+
+  it('Metrik → Span geçişinde metrik sayfasının satırları yeni etiketle görünmez', async () => {
+    window.history.replaceState(null, '', '/services?source=metric');
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() => {
+      root = createRoot(host!);
+      root.render(<QueryClientProvider client={qc}><BrowserRouter><ServicesPage /></BrowserRouter></QueryClientProvider>);
+    });
+    await act(async () => { await new Promise(r => setTimeout(r, 40)); });
+    const rowText = () => [...host!.querySelectorAll('table tbody tr[data-row-idx]')].map(tr => tr.textContent).join('|');
+    expect(rowText()).toContain('svc-metric');
+    gate.hold = true;
+    const spans = [...host.querySelectorAll('[role="radiogroup"] button')].find(b => b.textContent === 'Spans') as HTMLButtonElement;
+    act(() => { spans.click(); });
+    expect(new URLSearchParams(window.location.search).get('source')).toBeNull();
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(rowText()).not.toContain('svc-metric');
+    expect(rowText()).not.toContain('42');
+  });
+
+  it('ortam süzgecinin ipucu katalogdan gelir (TR kullanıcı İngilizce görmez)', async () => {
+    await loadCatalog('tr');
+    m.lang = 'tr';
+    window.history.replaceState(null, '', '/services?env=env-a');
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() => {
+      root = createRoot(host!);
+      root.render(<QueryClientProvider client={qc}><BrowserRouter><ServicesPage /></BrowserRouter></QueryClientProvider>);
+    });
+    await act(async () => { await new Promise(r => setTimeout(r, 40)); });
+    const titles = [...host.querySelectorAll('[title]')].map(e => e.getAttribute('title') ?? '');
+    expect(titles.some(x => x.includes('Span sparklines'))).toBe(false);
+    expect(titles).toContain(t('services.pager.envTip', 'tr'));
   });
 });

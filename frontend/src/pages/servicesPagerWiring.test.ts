@@ -37,7 +37,7 @@ describe('/services sayfa şeridi kablolaması (v0.10.827)', () => {
     // Bu satır bilerek burada: `setPage` deps'te DURUYOR (exhaustive-deps
     // bastırılmıyor). Zararsız olmasının TEK sebebi hook'un kimlik sözleşmesi
     // — o bozulursa bug aynen geri gelir, bu yüzden ikisi birlikte pinli.
-    expect(hook).toContain('minSpans, minP99, compare, setPage]);');
+    expect(hook).toContain('minSpans, minP99, compare, source, setPage]);');
   });
 
   it('şeridin iki dalı da AYNI sayfa state\'ini sürüyor', () => {

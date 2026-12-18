@@ -136,11 +136,11 @@ export default function ServicesPage() {
           <Pager mode="offset" count="exact" total={total}
             page={page} pageSize={PAGE_SIZE} onPage={setPage}
             lastReachablePage={Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)}
-            extras={<ServicesPagerExtras sortBy={sortBy} sortDir={sortDir} env={env} sortNote={p.metricSortNote} rank={p.rank} />} />
+            extras={<ServicesPagerExtras sortBy={sortBy} sortDir={sortDir} env={env} spanSource={p.source === 'span'} sortNote={p.metricSortNote} rank={p.rank} />} />
         ) : (
           <Pager mode="offset" count="skip"
             page={page} pageSize={PAGE_SIZE} hasMore={hasMore} onPage={setPage}
-            extras={<ServicesPagerExtras sortBy={sortBy} sortDir={sortDir} env={env} sortNote={p.metricSortNote} rank={p.rank} />} />
+            extras={<ServicesPagerExtras sortBy={sortBy} sortDir={sortDir} env={env} spanSource={p.source === 'span'} sortNote={p.metricSortNote} rank={p.rank} />} />
         ))}
       </ListPage>
     </>
@@ -169,8 +169,8 @@ const TOUR_COL_ANCHOR: Record<string, string> = {
 
 // Pager'ın extras yuvası: sıralama ve sıralamanın gerçek tabanı ('fleet' filo sırası,
 // 'metric' tek sayfa gösterilen değerle, 'spans' sayfalar span sırasıyla). Toplam tablo üstünde.
-function ServicesPagerExtras({ sortBy, sortDir, env, sortNote, rank }: {
-  sortBy: string; sortDir: string; env: string;
+function ServicesPagerExtras({ sortBy, sortDir, env, spanSource, sortNote, rank }: {
+  sortBy: string; sortDir: string; env: string; spanSource: boolean;
   sortNote: ServicesSortNote; rank: ServicesRankInfo | null;
 }) {
   const lang = useLang();
@@ -179,6 +179,8 @@ function ServicesPagerExtras({ sortBy, sortDir, env, sortNote, rank }: {
   return (
     <>
       {tf('services.pager.sorted', lang, { col, dir })}
+      {/* Span kaynağı: sıra ve değerler tek kaynaktan (CH span), tüm sayfalarda. */}
+      {spanSource && <>{' '}{t('services.pager.noteSpanSource', lang)}</>}
       {sortNote === 'metric' && (
         <span title="All matching services fit on this page, so rows are ordered by the values shown (unsampled metric where present, sampled spans otherwise).">
           {' '}{t('services.pager.noteMetric', lang)}
@@ -197,7 +199,7 @@ function ServicesPagerExtras({ sortBy, sortDir, env, sortNote, rank }: {
       )}
       {/* Span mini-grafiklerinin MV'sinde env boyutu yok: env süzgecinde gizlenir; metrik olanlar kalır. */}
       {env && (
-        <span title="Span sparklines aggregate across all environments (their materialized view has no env dimension), so they are hidden while an environment filter is active. Metric sparklines are env-scoped and stay.">
+        <span title={t(spanSource ? 'services.pager.envTip' : 'services.pager.envTipMetric', lang)}>
           {' · '}{tf('services.pager.env', lang, { env })}
         </span>
       )}

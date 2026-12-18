@@ -17630,3 +17630,11 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Görünürlük: admin host adı, shard / replika numarası ve nedeni görür. Admin olmayan rol yalnız özeti görür (kaç replikanın kaçı sağlıklı, shard sayısı); host adı ve ham hata metni gitmez. Bu sayfada admin olmayan önceden ClickHouse hakkında hiçbir şey görmüyordu; özet sayının görünmesi bilinçli (rol kuralı: viewer durumu görür).
 - Problem ya da bildirim üretmez; yalnız gösterir.
 - Doğrulama: saf testler + gerçek ClickHouse duman testi (`TestCHSmokeReplicaHealth`; yerelde bir host'u kapalı deneme kümesinde o host "ulaşılamıyor" çıktı). Gerçek çok düğümlü kümede denenmedi.
+
+## 2026-12-18 — Services listesi: varsayılan kaynak ClickHouse span; sayfada Span / Metrik anahtarı
+- Operatör bildirimi (2026-12-18): "Services sayfasında metriğe göre sıralıyorduk ama sağlıklı çalışmıyor. Eskisi gibi span sayısına göre ClickHouse'a göre bakalım." Sıralama 2026-11-21'den beri üçüncü kez bildirildi (2026-12-13 ve 2026-12-14 girişleri).
+- Operatör seçimi: varsayılan span (sıra ve değerler ClickHouse'tan), sayfada küçük "Kaynak: Span | Metrik" anahtarı; Metrik seçilince bugünkü davranış. Hiçbir işlev kaldırılmadı.
+- Geri alınan varsayılan: 2026-11-22 v0.10.2444 "İstek / Hata % / Avg / P99 sütununda (varsayılan İstek dahil) filo geneli metrik sıralaması". O yol artık yalnız Metrik kaynağında.
+- Span kaynağı: her sütun sunucuda span verisiyle tüm sayfalar boyunca sıralanır, istemci yeniden sıralamaz (sabitlenmişler sayfa içinde önde); hücreler ve mini grafikler span değeri; metrik uçlarına istek gitmez. Last seen sıralaması iki kaynakta da aynı uçtan (metrik arka ucu istemez).
+- Kaynak URL'de (`?source=metric`, varsayılan yazılmaz); Reset kaynağı değiştirmez.
+- Bedel: span örneklenirse ya da inceltilirse span sayısı gerçek istek sayısının altında kalır; gerçek hacmi görmek için Metrik kaynağı duruyor.

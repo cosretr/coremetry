@@ -11,6 +11,7 @@ import { Button as ShButton } from '@/components/shadcn/button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
 import type { ListPageProps } from '@/components/coremetry/ListPage';
 import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
+import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { FIELD_SM, FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { Input } from '@/components/shadcn/input';
@@ -21,7 +22,7 @@ import type { useServicesPage } from './useServicesPage';
 
 type FilterState = Pick<ReturnType<typeof useServicesPage>,
   'uf' | 'setUf' | 'serviceFilter' | 'setServiceFilter' | 'apply' | 'reset' | 'pickerMeta' | 'catalog' | 'runtimes'
-  | 'clusterOptions' | 'namespaceOptions' | 'compare' | 'setCompare' | 'sortBy' | 'dt'>;
+  | 'clusterOptions' | 'namespaceOptions' | 'compare' | 'setCompare' | 'sortBy' | 'dt' | 'source' | 'setSource'>;
 
 type ServicesSlots = Pick<ListPageProps,
   'search' | 'filters' | 'filtersActive' | 'moreFilters' | 'saved' | 'actions' | 'primaryAction' | 'viewOptions'>;
@@ -163,6 +164,16 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
     // (aria-disabled: devre dışı düğme ipucunu göstermez).
     viewOptions: (
       <>
+        {/* 2026-12-18 — liste kaynağı: Span (varsayılan, CH sırası ve değerleri) | Metrik (metrik RED). */}
+        <span className="svc-source" title={tn('services.src.tip')}>
+          <span className="cell-hint">{tn('services.src.label')}:</span>
+          <SegmentedControl size="sm" aria-label={tn('services.src.label')}
+            value={p.source} onChange={p.setSource}
+            options={[
+              { value: 'span', label: tn('services.src.span') },
+              { value: 'metric', label: tn('services.src.metric') },
+            ]} />
+        </span>
         {/* shadcn düğmesi: Kolonlar tetiği DropdownMenuTrigger'dan data-slot alır ve evin
             `.sec` kuralı data-slot'lu düğmeye uygulanmaz; iki düğme aynı görünsün. */}
         <ShButton variant="secondary" size="xs" aria-pressed={p.compare}

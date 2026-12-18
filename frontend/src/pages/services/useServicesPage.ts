@@ -21,13 +21,15 @@ import { fmtNum, timeRangeToNs } from '@/lib/utils';
 import { encodeRange } from '@/lib/urlState';
 import { useUrlParams } from '@/lib/urlParams';
 import { SERVICES_URL_SPEC, SERVICES_FILTERS_EMPTY } from '@/lib/servicesUrlSpec';
+import { SERVICES_SOURCE_SPEC, type ServicesSource } from '@/lib/servicesSource';
 import { getItem } from '@/lib/storage';
 import { getPinnedServices, isServicePinned, toggleServicePin } from '@/lib/recentServices';
 
 // 50 servis / sayfa; tek seferde 10k+ servis tarayıcıyı kilitler.
 export const PAGE_SIZE = 50;
 
-// RED sütununda sayfa filo sırası ucundan (/api/services-metric-rank), diğerlerinde /api/services; parametreler aynı.
+// Metrik kaynağında RED sütunu + Last seen filo sırası ucundan (/api/services-metric-rank); span
+// kaynağında yalnız Last seen (CH o sütunu sıralayamaz, metrik arka ucu gerekmez); diğerleri /api/services.
 type ServicesPageResp = { services: Service[]; hasMore: boolean; total?: number } & Partial<Pick<ServicesMetricRankPage, 'ranked' | 'metricRanked' | 'notes'>>;
 function servicesPageFetch(fleetSort: boolean): (r: RangeParams, o: ServicesPageOpts) => Promise<ServicesPageResp> {
   return fleetSort ? api.servicesMetricRank : api.servicesPage;
@@ -97,6 +99,20 @@ export function useServicesPage(
   const cluster = uf.cluster;
   const namespace = uf.namespace;
   const tech = uf.tech;
+  // Liste kaynağı URL'de (varsayılan span; lib/servicesSource.ts).
+  const [{ source }, setSourceUrl] = useUrlParams(SERVICES_SOURCE_SPEC);
+  const setSource = (v: ServicesSource) => setSourceUrl({ source: v });
+  const metricSource = source === 'metric';
+  // Kaynak değişince (düğme, geri / ileri, derin link) öbür kaynağın satırları yeni etiketle
+  // bir an bile görünmesin: veri render sırasında temizlenir, iskelet yeni yanıta kadar durur.
+  const [shownSource, setShownSource] = useState(source);
+  if (shownSource !== source) {
+    setShownSource(source);
+    setData(undefined);
+    setRefreshing(false);
+    setRedMetric({});
+    setRedSpark({});
+  }
   const [clusterOptions, setClusterOptions] = useState<string[]>([]);
   const [namespaceOptions, setNamespaceOptions] = useState<string[]>([]);
 
@@ -147,11 +163,12 @@ export function useServicesPage(
   const { sort: sortBy, dir: sortDir } = sanitizeServicesSort(dt.sort);
   if ((sortBy === 'p99Delta') !== deltaSorted) setDeltaSorted(sortBy === 'p99Delta');
   // Her sayfa kendi içinde gösterilen değerle dizilir; kapsam yalnız alt şerit notunu seçer.
+  // Span kaynağında sıra sunucunun (CH ORDER BY, tüm sayfalar); istemci yeniden dizmez.
   const sortScope = rank?.ranked ? 'server' : servicesSortScope(page, total, hasMore, PAGE_SIZE);
   const displayRows = useMemo(
-    () => resortByDisplayed(sorted ?? [], redMetric, sortBy, sortDir, pinned),
-    [sorted, redMetric, sortBy, sortDir, pinned]);
-  const metricSortNote = servicesSortNote(sortBy, Object.keys(redMetric).length > 0, sortScope, rank);
+    () => (metricSource ? resortByDisplayed(sorted ?? [], redMetric, sortBy, sortDir, pinned) : sorted ?? []),
+    [metricSource, sorted, redMetric, sortBy, sortDir, pinned]);
+  const metricSortNote = metricSource ? servicesSortNote(sortBy, Object.keys(redMetric).length > 0, sortScope, rank) : null;
   // Önceki-pencere kıyası URL'de; p99Delta sıralaması onu zorunlu kılar (sunucu da zorlar).
   const compare = searchParams.get('compare') === 'prior' || sortBy === 'p99Delta';
   const setCompare = (v: boolean) => setSearchParams(prev => {
@@ -162,7 +179,7 @@ export function useServicesPage(
 
   useEffect(() => {
     // Sunucu süzgeçleri imzada: değişim hem yeniden çeker hem sayfa 0'a döner.
-    const sig = JSON.stringify([committedFilter, range, sortBy, sortDir, ownerTeam, sreTeam, tech, cluster, env, namespace, errorsOnly, minSpans, minP99, compare]);
+    const sig = JSON.stringify([committedFilter, range, sortBy, sortDir, ownerTeam, sreTeam, tech, cluster, env, namespace, errorsOnly, minSpans, minP99, compare, metricSource]);
     if (page !== 0 && fetchSigRef.current !== null && fetchSigRef.current !== sig) {
       // Sayfa-dışı girdi değişti, page hâlâ eski: sıfırlama efekti page=0 yapacak; bu tur boşa — atla.
       fetchSigRef.current = sig;
@@ -182,8 +199,8 @@ export function useServicesPage(
     let cancelled = false;
     const r = timeRangeToNs(range);
     // İki aşama: önce sayfa, sonra yalnız o adlar için satır istekleri (tümü için çok MB olurdu).
-    const rankByMetric = METRIC_SORT_COLS.has(sortBy);
-    servicesPageFetch(FLEET_SORT_COLS.has(sortBy))(r, {
+    const rankByMetric = metricSource && METRIC_SORT_COLS.has(sortBy);
+    servicesPageFetch(metricSource ? FLEET_SORT_COLS.has(sortBy) : sortBy === 'lastSeen')(r, {
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
       name: committedFilter || undefined,
@@ -214,8 +231,8 @@ export function useServicesPage(
       if (names.length > 0 && !env) {
         api.serviceSparklines(r, names, sparkMaxSlotsForWidth(SPARK_DEFAULT_WIDTH)).then(d => { if (!cancelled) setSparklines(d ?? {}); }).catch(() => {});
       }
-      // Sayfa başına tek RED çağrısı; başarısızsa span değerleri kalır.
-      if (names.length > 0) {
+      // Metrik kaynağında sayfa başına tek RED çağrısı; başarısızsa span değerleri kalır.
+      if (metricSource && names.length > 0) {
         api.servicesRedMetric(r, names, { env, cluster }).then(d => {
           if (cancelled) return;
           const rm = d?.services ?? {};
@@ -233,7 +250,7 @@ export function useServicesPage(
       setLoadErr(e instanceof Error ? e.message : String(e));
     });
     return () => { cancelled = true; };
-  }, [range, page, committedFilter, sortBy, sortDir, ownerTeam, sreTeam, tech, cluster, env, namespace, errorsOnly, minSpans, minP99, compare, retryNonce]);
+  }, [range, page, committedFilter, sortBy, sortDir, ownerTeam, sreTeam, tech, cluster, env, namespace, errorsOnly, minSpans, minP99, compare, metricSource, retryNonce]);
 
   // Girdi değişince sayfa 0. İlk koşu atlanır (paylaşılan ?page= silinmesin); range
   // kimliği değil dizgesi: auto-refresh tik'i operatörü 1. sayfaya fırlatmasın.
@@ -242,7 +259,7 @@ export function useServicesPage(
   useEffect(() => {
     if (!filtersMounted.current) { filtersMounted.current = true; return; }
     setPage(0);
-  }, [committedFilter, rangeSig, sortBy, sortDir, ownerTeam, sreTeam, tech, cluster, env, namespace, errorsOnly, minSpans, minP99, compare, setPage]);
+  }, [committedFilter, rangeSig, sortBy, sortDir, ownerTeam, sreTeam, tech, cluster, env, namespace, errorsOnly, minSpans, minP99, compare, source, setPage]);
 
   // Cluster / namespace seçenekleri aralık değişince (sunucuda 60 s önbellekli).
   useEffect(() => {
@@ -283,6 +300,7 @@ export function useServicesPage(
     pinned, togglePin, hasMore, total, rank,
     uf, setUf, clusterOptions, namespaceOptions,
     serviceFilter, setServiceFilter, apply, reset,
+    source, setSource,
     dt, sortBy, sortDir, showDelta, displayRows, metricSortNote, compare, setCompare,
     prefetchService,
   };

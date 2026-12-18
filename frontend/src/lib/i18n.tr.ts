@@ -632,7 +632,14 @@ export const TR: Record<string, string> = {
   'services.pager.noteMetric': '(gösterilen değerle)',
   'services.pager.noteFleet': '(tüm servislerde, gösterilen değerle)',
   'services.pager.noteSpans': '(sayfalar örneklenmiş span sırasıyla, satırlar gösterilen değerle)',
+  'services.src.label': 'Kaynak', // 2026-12-18 — liste kaynağı
+  'services.src.span': 'Span',
+  'services.src.metric': 'Metrik',
+  'services.src.tip': "Span: sıra ve değerler ClickHouse span'lerinden. Metrik: varsa örneklenmemiş metrik değerleri.",
+  'services.pager.noteSpanSource': '(span, ClickHouse)',
   'services.pager.env': 'ortam {env}: span mini grafikleri gizli (kaynaklarında ortam boyutu yok)',
+  'services.pager.envTip': "Span mini grafikleri tüm ortamları toplar (materialized view'larında ortam boyutu yok); ortam süzgeci açıkken gizlenir.",
+  'services.pager.envTipMetric': "Span mini grafikleri tüm ortamları toplar (materialized view'larında ortam boyutu yok); ortam süzgeci açıkken gizlenir. Metrik mini grafikleri ortama göre süzülür ve kalır.",
   'search.traceId': 'Trace ID', // v0.10.2614
   'traceD.errSpan': '{n} hatalı span',
   'traceD.errSpans': '{n} hatalı span',

@@ -592,7 +592,14 @@ export const EN: Record<string, string> = {
   'services.pager.noteMetric': '(by shown values)',
   'services.pager.noteFleet': '(across all services, by shown values)',
   'services.pager.noteSpans': '(pages by sampled span rank, rows by shown values)',
+  'services.src.label': 'Source', // 2026-12-18 — liste kaynağı
+  'services.src.span': 'Spans',
+  'services.src.metric': 'Metrics',
+  'services.src.tip': 'Spans: order and values from ClickHouse spans. Metrics: unsampled metric values where available.',
+  'services.pager.noteSpanSource': '(spans, ClickHouse)',
   'services.pager.env': 'env {env}: span sparklines hidden (their source has no env dimension)',
+  'services.pager.envTip': 'Span sparklines aggregate across all environments (their materialized view has no env dimension), so they are hidden while an environment filter is active.',
+  'services.pager.envTipMetric': 'Span sparklines aggregate across all environments (their materialized view has no env dimension), so they are hidden while an environment filter is active. Metric sparklines are env-scoped and stay.',
   'search.traceId': 'Trace ID', // v0.10.2614
   'traceD.errSpan': '{n} error span',
   'traceD.errSpans': '{n} error spans',

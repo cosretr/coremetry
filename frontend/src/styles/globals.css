@@ -1599,6 +1599,7 @@ button.btn-chip-label:hover { background: transparent; color: var(--accent2); }
 [data-slot="native-select-wrapper"]:has(> .svc-scope-select) { min-width: 160px; }
 .svc-num-field { display: inline-flex; }
 .svc-check { display: flex; align-items: center; gap: var(--sp-3); color: var(--text2); cursor: pointer; }
+.svc-source { display: inline-flex; align-items: center; gap: var(--sp-2); }
 /* v0.9.357 (mockup C) — the chip-level solo/all affordances moved into the
    FacetMultiSelect panel; their chip-side CSS was removed same-day so it
    never shipped as dead weight. */
