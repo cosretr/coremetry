@@ -18,6 +18,7 @@ package chstore
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/argocd"
@@ -250,6 +251,74 @@ func (s *Store) RevisionFirstSpans(ctx context.Context, refs []WorkloadRevisionR
 		if want[r] {
 			out[r] = first
 		}
+	}
+	return out, rows.Err()
+}
+
+// 2026-12-18 — Services "Son deploy" sütunu (service_last_deploy.go).
+// ServiceWorkloadRef — servis + iş yükü (span cluster değeriyle).
+type ServiceWorkloadRef struct {
+	Service string
+	WorkloadRevisionRef
+}
+
+// servicesWorkloadsPerService — SAF: servis başına iş yükü tavanı. Toplam
+// LIMIT'e (ServicesLastDeployMaxKeys) n servis birlikte sığar: alfabede önde
+// çok iş yüklü servisler tavanı yiyip sondakileri boş bırakamaz (inceleme
+// bulgusu 2026-12-18). En az 1, en çok ServiceWorkloadsMax.
+func servicesWorkloadsPerService(n int) int {
+	if n < 1 {
+		n = 1
+	}
+	return max(1, min(ServiceWorkloadsMax, ServicesLastDeployMaxKeys/n))
+}
+
+// servicesWorkloadsSQL — SAF: n servisin iş yükleri, zaman sınırlı,
+// servis başına LIMIT BY (servicesWorkloadsPerService; servis içinde en
+// son span üreten iş yükü önce — son rollout büyük olasılıkla onda),
+// toplam LIMIT, max_execution_time.
+func servicesWorkloadsSQL(n int) string {
+	holders := make([]string, n)
+	for i := range holders {
+		holders[i] = "?"
+	}
+	return `SELECT service_name, cluster, k8s_namespace, workload
+		FROM workload_revision_activity_1m
+		WHERE service_name IN (` + strings.Join(holders, ",") + `)
+		  AND bucket >= toDateTime64(?, 3, 'UTC') AND bucket <= toDateTime64(?, 3, 'UTC')
+		  AND workload != ''
+		GROUP BY service_name, cluster, k8s_namespace, workload
+		ORDER BY service_name, max(bucket) DESC, cluster, k8s_namespace, workload
+		LIMIT ` + fmt.Sprint(servicesWorkloadsPerService(n)) + ` BY service_name
+		LIMIT ` + fmt.Sprint(ServicesLastDeployMaxKeys) + ` SETTINGS max_execution_time = 10`
+}
+
+// ServicesWorkloads — verilen servislerin [from, to] içinde span ürettiği
+// iş yükleri. Boş liste → sorgu yok; liste tavanda kesilir.
+func (s *Store) ServicesWorkloads(ctx context.Context, services []string, from, to time.Time) ([]ServiceWorkloadRef, error) {
+	if len(services) == 0 {
+		return nil, nil
+	}
+	if len(services) > ServicesLastDeployMaxServices {
+		services = services[:ServicesLastDeployMaxServices]
+	}
+	args := make([]any, 0, len(services)+2)
+	for _, n := range services {
+		args = append(args, n)
+	}
+	args = append(args, chDateTime64Arg(from), chDateTime64Arg(to))
+	rows, err := s.telemetryReadConn().Query(ctx, servicesWorkloadsSQL(len(services)), args...)
+	if err != nil {
+		return nil, fmt.Errorf("services workloads: %w", err)
+	}
+	defer rows.Close()
+	var out []ServiceWorkloadRef
+	for rows.Next() {
+		var r ServiceWorkloadRef
+		if err := rows.Scan(&r.Service, &r.Cluster, &r.Namespace, &r.Workload); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
 	}
 	return out, rows.Err()
 }

@@ -1,5 +1,6 @@
 import type { Service } from './types';
 import type { DataTableColumn, SortState } from './dataTable';
+import { t, type Lang } from './i18n';
 
 // servicesTable — pure column defs + URL-sort helpers for pages/Services.tsx
 // (v0.8.251). /services was the primitive's resize-only adopter (v0.7.54)
@@ -28,6 +29,13 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   // P99 kalır). name: yıldız 26 + sağlık noktası 16 + dil ipucu ~49 = adornPx 91.
   { id: 'name',      label: 'Service',    width: 280, sortValue: s => s.name, naturalDir: 'asc',
     type: 'entity', adornPx: 91, priority: 1 },
+  // 2026-12-18 (operatör onaylı mockup services-kolonlar.html) — en yüksek
+  // açık öncelik + açık Problem sayısı. Sıra SUNUCUDA, tüm sayfalarda
+  // (/api/services-metric-rank sort=problems, internal/api/
+  // services_problem_sort.go): P1 önce, eşitlikte çok Problem önce,
+  // Problem'siz servisler iki yönde de sonda. naturalDir desc = en acil önce.
+  { id: 'problems',  label: 'Problems',   width: 100, type: 'status', minChars: 5, priority: 2,
+    sortValue: s => (s.openProblems ?? 0) > 0 ? (4 - prioRank(s.worstPriority)) * 1e6 + (s.openProblems ?? 0) : -Infinity },
   { id: 'spanCount', label: 'Spans',      width: 130, sortValue: s => s.spanCount, type: 'number', priority: 3 },
   // Mini-grafik 80 + aralık 8 = adornPx 88.
   { id: 'errorRate', label: 'Error rate', width: 130, sortValue: s => s.errorRate, type: 'number', adornPx: 88, priority: 2 },
@@ -63,17 +71,61 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   // kararı: tek Türkçe başlık tutarsızlık, 'Last seen' olsun. Hücre gövdesi
   // de agoTR → fmtAgoNs (aynı dosyadaki İngilizce kardeş; yeni kopya YOK).
   // Göreli zaman ("5m ago"): minChars 10.
-  { id: 'lastSeen',  label: 'Last seen', width: 130, sortValue: s => s.lastSeen ?? 0, type: 'time', minChars: 10, priority: 3 },
+  // 2026-12-18 — son rollout'un imaj etiketi + yaşı (sayfa geldikten sonra
+  // tek istek: /api/services-last-deploy). Sıralanmaz.
+  // minChars 20: 1440'ta Δ açıkken de sığar; dar kalırsa yalnız etiket kırpılır, nokta ve yaş kalır (.svc-deploy; tarayıcıda görüldü 2026-12-18).
+  { id: 'lastDeploy', label: 'Last deploy', width: 180, type: 'status', minChars: 20, priority: 3 },
+  // 2026-12-18 — sahip takım (sayfanın zaten çektiği servis kataloğundan).
+  // Varsayılan gizli, Kolonlar menüsünde. Sıralanmaz.
+  { id: 'team',      label: 'Team',       width: 140, type: 'status', minChars: 10, priority: 3, defaultHidden: true },
+  // 2026-12-18 — varsayılan görünümden çıktı (operatör), Kolonlar menüsünde
+  // kapalı durur; açılınca sıralaması aynen çalışır. Kayıtlı seçimi olan
+  // operatörün seçimi korunur (lib/dataTable.ts defaultHidden / unhidden).
+  { id: 'lastSeen',  label: 'Last seen', width: 130, sortValue: s => s.lastSeen ?? 0, type: 'time', minChars: 10, priority: 3,
+    defaultHidden: true },
 ];
+
+function prioRank(p: string | undefined): number {
+  return p === 'P1' ? 1 : p === 'P2' ? 2 : p === 'P3' ? 3 : 4;
+}
+
+// Çevrilen başlıklar (yeni sütunlar; diğer başlıklar v0.9.1329'dan beri İngilizce).
+const COL_LABEL_KEY: Record<string, string> = {
+  problems: 'services.col.problems',
+  lastDeploy: 'services.col.lastDeploy',
+  team: 'services.col.team',
+};
+
+/** Sütun başlığı (dile göre; anahtarı olmayan sütunda tanımdaki etiket). */
+export function serviceColLabel(id: string, lang: Lang): string {
+  const key = COL_LABEL_KEY[id];
+  if (key) return t(key, lang);
+  return SERVICE_COLS.find(c => c.id === id)?.label ?? id;
+}
 
 // P99 Δ is drawn only while the prior-window comparison is on; without it
 // every cell would read "—". `headerHidden` keeps the column sortable but
 // out of <colgroup>/<thead>, and the page skips the body cell to match.
-const SERVICE_COLS_NO_DELTA: DataTableColumn<Service>[] =
-  SERVICE_COLS.map(c => (c.id === 'p99Delta' ? { ...c, headerHidden: true } : c));
+// Dil başına bir kez kurulur (kimlik sabit: useDataTable kolon dizisini memo'luyor).
+const COLS_CACHE = new Map<string, DataTableColumn<Service>[]>();
 
-export function serviceColumns(showDelta: boolean): DataTableColumn<Service>[] {
-  return showDelta ? SERVICE_COLS : SERVICE_COLS_NO_DELTA;
+export function serviceColumns(showDelta: boolean, lang: Lang = 'en'): DataTableColumn<Service>[] {
+  const k = `${showDelta ? 1 : 0}:${lang}`;
+  let cols = COLS_CACHE.get(k);
+  if (!cols) {
+    cols = SERVICE_COLS.map(c => {
+      const label = COL_LABEL_KEY[c.id] ? t(COL_LABEL_KEY[c.id], lang) : c.label;
+      if (c.id === 'p99Delta') {
+        // İnceleme bulgusu (2026-12-18): operatör Δ'yı AÇIKÇA açınca P99 Δ dar
+        // kapta (1280) "+N sütun"a düşmesin — öncelik 2; yerine sağdaki
+        // öncelik-3 sayı sütunu (P50) düşer.
+        return showDelta ? { ...c, label, priority: 2 } : { ...c, label, headerHidden: true };
+      }
+      return label === c.label ? c : { ...c, label };
+    });
+    COLS_CACHE.set(k, cols);
+  }
+  return cols;
 }
 
 // SORTABLE_SERVICE_COL_IDS — backend'in ?sort= olarak KABUL ETTİĞİ id'ler,

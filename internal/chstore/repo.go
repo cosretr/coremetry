@@ -973,6 +973,12 @@ type ServiceDisplayFilters struct {
 	ErrorsOnly bool
 	MinSpans   uint64
 	MinP99Ms   float64
+	// ExcludeServices (2026-12-18, Services "Problem" sırası) — bu adlar
+	// sonuçtan düşer (`service_name NOT IN (...)`, HAVING'de: GROUP BY
+	// anahtarı). Kullanıcı süzgeci DEĞİL, Active()'e girmez: Problem sırası
+	// açık Problem'li servisleri önde Go'da dizer, kalan sayfaları normal
+	// span sırasından onlar hariç okur.
+	ExcludeServices []string
 }
 
 // Active reports whether any constraint is set — the caller uses it to decide
@@ -1003,6 +1009,14 @@ func (f ServiceDisplayFilters) having(spansCol, errsCol, p99Col string) (string,
 	if f.MinP99Ms > 0 {
 		parts = append(parts, p99Col+" >= ?")
 		args = append(args, f.MinP99Ms)
+	}
+	if len(f.ExcludeServices) > 0 {
+		holders := make([]string, len(f.ExcludeServices))
+		for i, n := range f.ExcludeServices {
+			holders[i] = "?"
+			args = append(args, n)
+		}
+		parts = append(parts, "service_name NOT IN ("+strings.Join(holders, ",")+")")
 	}
 	if len(parts) == 0 {
 		return "", nil

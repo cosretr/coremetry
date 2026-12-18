@@ -1,5 +1,6 @@
 // ServiceRow — /services tablosunun bir satırı ve hücre yardımcıları.
 import type { ComponentType, ReactNode } from 'react';
+import { Link } from 'react-router';
 import { Star } from 'lucide-react';
 import { TrendDelta } from '@/components/TrendDelta';
 import { Sparkline } from '@/components/Sparkline';
@@ -7,10 +8,14 @@ import { formatRuntime, friendlyLanguageName } from '@/components/ServiceRuntime
 import { IconButton } from '@/components/ui/IconButton';
 import { Badge } from '@/components/ui/Badge';
 import { HealthDot, healthFromServer } from '@/components/coremetry/HealthDot';
+import { ServiceOpenProblemsLink } from '@/components/ServiceAttentionStrip';
+import { encodeRolloutParam, shortRevision } from '@/lib/rolloutRow';
+import { relTime } from '@/lib/format/time';
+import { t, useLang } from '@/lib/i18n';
 import { rowSpark } from '@/lib/servicesMetricRed';
 import { fmtNum, fmtFixed, rowClickHandlers, tsLong, fmtAgoNs } from '@/lib/utils';
 import type { TableNav } from '@/lib/useTableNav';
-import type { Service, ServiceRedMetricRow, ServiceRedSparkRow, ServiceRuntime, SparklineBucket } from '@/lib/types';
+import type { Service, ServiceRedMetricRow, ServiceRedSparkRow, ServiceRuntime, SparklineBucket, WorkloadRollout } from '@/lib/types';
 
 export type SparkAgg = 'rate' | 'error_rate' | 'avg' | 'p99';
 
@@ -21,7 +26,7 @@ export type MiddleEllipsisLike = ComponentType<{ text: string; title?: string; c
 
 export function ServiceRow({
   s, i, tableNav, pinned, togglePin, prefetchService, href, onOpen, rt, rm, spanSpark, metricSpark, namespace, showDelta, sparkClick,
-  cellProps, Mid,
+  cellProps, Mid, deploy, rangeNs, team,
 }: {
   s: Service;
   i: number;
@@ -42,6 +47,12 @@ export function ServiceRow({
   /** Liste şablonu FAZ 3 — hiza/font kolon türünden (lib/servicesTable.ts). */
   cellProps: ServiceCellProps;
   Mid: MiddleEllipsisLike;
+  /** 2026-12-18 — servisin en son rollout'u (/api/services-last-deploy); yoksa "—". */
+  deploy?: WorkloadRollout;
+  /** Seçili aralık (unix ns): rollout bu aralıkta başladıysa bilgi noktası. */
+  rangeNs?: { from: number; to: number };
+  /** 2026-12-18 — sahip takım (servis kataloğu); yoksa "—". */
+  team?: string;
 }) {
   // Mini-grafik metrik eğrisinden (varsa), yoksa span kovalarından; hata serisi hem çizilir hem rengi belirler.
   const sp = rowSpark(spanSpark, metricSpark);
@@ -93,6 +104,10 @@ export function ServiceRow({
         )}
         </div>
       </td>
+      {/* Problem: en yüksek açık öncelik + sayı; hücre Problems sayfasına (servis süzgeci). */}
+      <td {...cellProps(s, 'problems')}>
+        <ServiceOpenProblemsLink service={s.name} worst={s.worstPriority} count={s.openProblems} />
+      </td>
       <td {...cellProps(s, 'spanCount')}>
         <SparkCell value={rm ? fmtNum(Math.round(rm.requests)) : fmtNum(s.spanCount)}
                    title={sp.metric ? `Requests per step for ${s.name} (unsampled metric)` : `Spans/5m for ${s.name} (sampled spans)`}
@@ -129,6 +144,12 @@ export function ServiceRow({
       <td {...cellProps(s, 'apdex')}>
         <ApdexBadge value={s.metricOnly ? NaN : s.apdex} />
       </td>
+      <td {...cellProps(s, 'lastDeploy')}>
+        <LastDeployCell deploy={deploy} rangeNs={rangeNs} />
+      </td>
+      <td {...cellProps(s, 'team')}>
+        {team ? <span title={team}>{team}</span> : <span className="cell-faint">—</span>}
+      </td>
       {/* firstSeen yoksa "unknown": MV yalnız ileri dolduğundan doğumu görülmemiş servis var, tarih uydurulmaz. */}
       <td {...cellProps(s, 'lastSeen')}>
         {s.lastSeen
@@ -141,6 +162,33 @@ export function ServiceRow({
       </td>
     </tr>
   );
+}
+
+// Son deploy: imaj etiketi (sürüm = imaj etiketi kuralı; etiket yoksa kısa
+// revizyon) + göreli yaş; Deploys sayfasında o rollout'un çekmecesine gider.
+// Rollout seçili aralıkta başladıysa bilgi renginde nokta (ipucuyla).
+function LastDeployCell({ deploy, rangeNs }: { deploy?: WorkloadRollout; rangeNs?: { from: number; to: number } }) {
+  const lang = useLang();
+  if (!deploy?.startedAt) return <span className="cell-faint">—</span>;
+  const tag = deploy.imageTag || shortRevision(deploy.revision || '', deploy.workload);
+  const startedNs = deploy.startedAt * 1e6;
+  const inRange = !!rangeNs && inNsRange(startedNs, rangeNs.from, rangeNs.to);
+  return (
+    <Link to={`/rollouts?rollout=${encodeRolloutParam(deploy)}`} className="cell-link cell-link--block svc-deploy"
+      title={`${tag ? `${tag} — ` : ''}${t('services.deploy.tip', lang)} — ${deploy.workload}`}>
+      {/* Nokta başta: uzun etiket kırpılsa da görünür kalır. */}
+      {inRange && (
+        <span className="svc-deploy-new" role="img" data-testid="svc-deploy-new"
+          title={t('services.deploy.inRange', lang)} aria-label={t('services.deploy.inRange', lang)} />
+      )}
+      <span className="mono svc-deploy-tag">{tag || '—'}</span>
+      <span className="cell-faint svc-deploy-age"> · {relTime(startedNs, lang)}</span>
+    </Link>
+  );
+}
+
+function inNsRange(ns: number, from: number, to: number): boolean {
+  return from <= ns && ns <= to;
 }
 
 // Değer + mini-grafik tek tık hedefi (grafiği açar); stopPropagation satırın servis

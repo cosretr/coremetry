@@ -98,6 +98,33 @@ function Row({ it }: { it: InboxItem }) {
   );
 }
 
+/**
+ * ServiceOpenProblemsLink — 2026-12-18 (Services listesi "Problem" sütunu,
+ * operatör onaylı mockup services-kolonlar.html). Servisin en yüksek açık
+ * önceliği (aynı PriorityBadge) + açık Problem sayısı; tüm hücre şeridin
+ * "tümü" bağlantısıyla AYNI hedefe (serviceInboxHref) gider. Açık Problem
+ * yoksa soluk "—", renk yok. Burada duruyor çünkü şerit ile aynı sözleşme
+ * (açık konu, aynı link, aynı rozet) — ikinci bir rozet içe aktaran açılmaz.
+ */
+export function ServiceOpenProblemsLink({ service, worst, count }: {
+  service: string;
+  worst?: 'P1' | 'P2' | 'P3' | string;
+  count?: number;
+}) {
+  const lang = useLang();
+  const incidentsOn = useIncidentsEnabled();
+  const n = count ?? 0;
+  if (n <= 0) return <span className="cell-faint">—</span>;
+  const p = worst === 'P1' || worst === 'P2' || worst === 'P3' ? worst : null;
+  return (
+    <Link to={serviceInboxHref(service, incidentsOn)} className="cell-link svc-prob-link"
+      title={tf('services.prob.tip', lang, { svc: service, n })}>
+      {p && <PriorityBadge p={p} />}
+      <span>{n}</span>
+    </Link>
+  );
+}
+
 export function ServiceAttentionStrip({ service, fallbackProblems }: {
   service: string;
   // Bundle'ın problem dilimi — yalnız Inbox okuması başarısız olunca.

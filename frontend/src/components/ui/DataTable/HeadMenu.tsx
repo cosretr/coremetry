@@ -6,6 +6,7 @@ import { Button } from '../Button';
 import { IconButton } from '../IconButton';
 import { MenuItem } from '../Menu';
 import { useEscLayer } from '@/lib/escLayer';
+import { hiddenChanged } from '@/lib/columnsMenu';
 import { useOutsideClose } from '@/lib/useOutsideClose';
 import { placeMenu } from './menuPlacement';
 import { t as tr, tf, useLang } from '@/lib/i18n'; // v0.10.2564 — metinler arayüz dilinde (DataTableState emsali)
@@ -96,7 +97,7 @@ export function DataTableHeadMenu<T>({ dt }: { dt: DataTable<T> }) {
     // temizler; kolon tanımının genişlikleri geri gelir. Sıralama
     // etkilenmez. v0.10.1068 — geri açılan kolonları da otomatiğe bırakır.
     // Kayıtlı bir şey yoksa devre dışı.
-    { key: 'reset', label: t('dataTable.menu.reset'), onSelect: dt.resetLayout, disabled: Object.keys(dt.colWidths).length === 0 && forcedCols.length === 0 && dt.userHidden.size === 0 },
+    { key: 'reset', label: t('dataTable.menu.reset'), onSelect: dt.resetLayout, disabled: Object.keys(dt.colWidths).length === 0 && forcedCols.length === 0 && !hiddenChanged(dt.userHidden, dt.defaultHidden) },
     // v0.10.1516 — opt-in kolon sırası (`reorderable`): sıra ayrı sıfırlanır
     // (genişlik sıfırlaması sırayı, sıra sıfırlaması genişliği bozmaz).
     ...(dt.reorder ? [{ key: 'reset-order', label: t('dataTable.menu.resetOrder'), onSelect: dt.reorder.reset, disabled: dt.reorder.isDefault }] : []),

@@ -17,6 +17,9 @@ export interface Service {
   health?: 'green' | 'yellow' | 'red';
   healthReason?: string;
   openProblems?: number;
+  // 2026-12-18 — açık Problem'lerin en yüksek önceliği (openProblems ile aynı
+  // anlık görüntüden); açık Problem yoksa alan yok.
+  worstPriority?: 'P1' | 'P2' | 'P3';
   // v0.9.1111 (Faz 5) — ?compare=prior açıkken bir önceki eş-uzunluk
   // pencerenin değerleri; kıyas kapalıyken backend alanları hiç yazmaz.
   priorSpanCount?: number;
@@ -11901,6 +11904,16 @@ export interface LogSpikeResult {
 // ── ROLLOUTS (v0.10.201) — chstore.RolloutRow / RolloutStats / rollout.Run ──
 /** workload_rollouts satırı; zamanlar ms (0 = yok). Ad WorkloadRollout:
  * eski `Rollout` (pod-churn deploy/restart marker'ı, v0.8.405) ile çakışmasın. */
+/** 2026-12-18 — GET /api/services-last-deploy (Go servicesLastDeployResponse):
+ *  servis → en son rollout satırı (rollout'u bilinmeyen servis anahtarda yok).
+ *  enabled=false: Rollouts kapalı. from/to ms (rollout penceresi). */
+export interface ServicesLastDeploy {
+  enabled: boolean;
+  from: number;
+  to: number;
+  services: Record<string, WorkloadRollout>;
+}
+
 export interface WorkloadRollout {
   clusterId: string; namespace: string; workload: string; kind: string; revision: string;
   startedAt: number; status: 'in_progress' | 'completed' | 'rolled_back' | 'superseded' | 'stalled' | string;

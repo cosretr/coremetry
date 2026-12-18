@@ -30,3 +30,16 @@ func problemHealth(c chstore.OpenProblemCounts) (string, string) {
 	}
 	return "green", ""
 }
+
+// applyOpenProblemCounts — servis satırlarına açık Problem sayısı, sağlık
+// noktası ve (2026-12-18, "Problem" sütunu) en yüksek açık öncelik. Tek
+// tanım: `/api/services` (api.go) ve `/api/services-metric-rank` aynı
+// haritadan (openProblemCountsCached) aynı alanları doldurur.
+func applyOpenProblemCounts(rows []chstore.ServiceSummary, counts map[string]chstore.OpenProblemCounts) {
+	for i := range rows {
+		c := counts[rows[i].Name]
+		rows[i].OpenProblems = c.Total()
+		rows[i].WorstPriority = c.WorstPriority
+		rows[i].Health, rows[i].HealthReason = problemHealth(c)
+	}
+}

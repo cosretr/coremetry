@@ -1865,11 +1865,7 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 		// problemHealth; single FINAL scan bounded by status=open.
 		counts, perr := s.openProblemCountsCached(ctx)
 		if perr == nil {
-			for i := range rows {
-				c := counts[rows[i].Name]
-				rows[i].OpenProblems = c.Critical + c.Warning + c.Info
-				rows[i].Health, rows[i].HealthReason = problemHealth(c)
-			}
+			applyOpenProblemCounts(rows, counts) // health_dot.go (+ en yüksek öncelik)
 		}
 		// v0.9.1317 (entity-model A2) — lifecycle pair onto the same page.
 		// This rides the existing response rather than a second endpoint:

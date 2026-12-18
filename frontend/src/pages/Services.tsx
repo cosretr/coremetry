@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { DataTableColgroup, DataTableHead, DataTableState, MiddleEllipsis, type DataTableStateProps } from '@/components/ui/DataTable';
-import { SERVICE_COLS } from '@/lib/servicesTable';
+import { SERVICE_COLS, serviceColLabel } from '@/lib/servicesTable';
 import type { ServicesRankInfo, ServicesSortNote } from '@/lib/servicesMetricRed';
 import { sparkIsMetric } from '@/lib/servicesMetricRed';
 import { useTableNav } from '@/lib/useTableNav';
@@ -28,7 +28,7 @@ export default function ServicesPage() {
   // Sayfa URL'de (paylaşılan link aynı sayfayı açar); setter kimliği sabit (lib/useUrlPage.ts).
   const [page, setPage] = useUrlPage();
   const p = useServicesPage(range, env, page, setPage);
-  const { data, dt, displayRows, redMetric, redSpark, sparklines, runtimes, total, hasMore, sortBy, sortDir } = p;
+  const { data, dt, displayRows, redMetric, redSpark, sparklines, lastDeploy, lastDeployRangeNs, runtimes, total, hasMore, sortBy, sortDir } = p;
   // Liste şablonu yuvaları (coremetry/ListPage); sıra ve hiza şablonda.
   const slots = useServicesFilters(p);
 
@@ -126,7 +126,8 @@ export default function ServicesPage() {
                   rt={runtimes?.[s.name]} rm={redMetric[s.name]}
                   spanSpark={sparklines[s.name] ?? []} metricSpark={redSpark[s.name]}
                   namespace={namespace} showDelta={p.showDelta} sparkClick={sparkClick}
-                  cellProps={dt.cellProps} Mid={MiddleEllipsis} />
+                  cellProps={dt.cellProps} Mid={MiddleEllipsis}
+                  deploy={lastDeploy[s.name]} rangeNs={lastDeployRangeNs ?? undefined} team={p.catalog[s.name]?.ownerTeam} />
               ))}
             </tbody>
           </table>
@@ -174,7 +175,7 @@ function ServicesPagerExtras({ sortBy, sortDir, env, spanSource, sortNote, rank 
   sortNote: ServicesSortNote; rank: ServicesRankInfo | null;
 }) {
   const lang = useLang();
-  const col = SERVICE_COLS.find(c => c.id === sortBy)?.label ?? sortBy;
+  const col = SERVICE_COLS.some(c => c.id === sortBy) ? serviceColLabel(sortBy, lang) : sortBy;
   const dir = t(sortDir === 'asc' ? 'services.pager.asc' : 'services.pager.desc', lang);
   return (
     <>

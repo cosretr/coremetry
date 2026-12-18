@@ -30,3 +30,15 @@ describe('columnsMenuModel', () => {
     expect(columnsMenuModel(src({ forcedShown: new Set(['apdex']) })).resettable).toBe(true);
   });
 });
+
+// 2026-12-18 — varsayılan gizli kolonlar (Services Team / Last seen).
+describe('defaultHidden', () => {
+  it('varsayılan gizli işaretsiz; varsayılan halde sıfırlama kapalı, sapınca açık', () => {
+    const def = new Set(['apdex']);
+    const m = columnsMenuModel(src({ userHidden: new Set(['apdex']), defaultHidden: def }));
+    expect(m.rows.find(r => r.id === 'apdex')!.checked).toBe(false);
+    expect(m.resettable).toBe(false);
+    expect(columnsMenuModel(src({ userHidden: new Set(), defaultHidden: def })).resettable).toBe(true);
+    expect(columnsMenuModel(src({ userHidden: new Set(['apdex', 'spans']), defaultHidden: def })).resettable).toBe(true);
+  });
+});

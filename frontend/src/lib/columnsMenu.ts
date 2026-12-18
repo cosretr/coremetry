@@ -6,6 +6,8 @@
 export interface ColumnsMenuSource {
   visibleColumns: readonly { id: string; label: string; kind?: string; hideable?: boolean }[];
   userHidden: ReadonlySet<string>;
+  /** 2026-12-18 — varsayılan gizli kolonlar (yoksa boş): sıfırlanabilirlik bunlara göre. */
+  defaultHidden?: ReadonlySet<string>;
   fitHidden: ReadonlySet<string>;
   forcedShown: ReadonlySet<string>;
   colWidths: Record<string, number>;
@@ -47,6 +49,14 @@ export function columnsMenuModel(src: ColumnsMenuSource): ColumnsMenuModel {
     rows,
     didntFit,
     hiddenCount: didntFit.length,
-    resettable: Object.keys(src.colWidths).length > 0 || src.forcedShown.size > 0 || src.userHidden.size > 0,
+    resettable: Object.keys(src.colWidths).length > 0 || src.forcedShown.size > 0 || hiddenChanged(src.userHidden, src.defaultHidden),
   };
+}
+
+/** SAF: kullanıcı-gizli küme varsayılan gizli kümeden farklı mı (sıfırlama anlamlı mı). */
+export function hiddenChanged(userHidden: ReadonlySet<string>, defaultHidden?: ReadonlySet<string>): boolean {
+  const def = defaultHidden ?? new Set<string>();
+  if (userHidden.size !== def.size) return true;
+  for (const id of userHidden) if (!def.has(id)) return true;
+  return false;
 }

@@ -4,6 +4,7 @@ import {
 } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { moveColumnOnto, orderColumnsByModel, type ColumnModel } from '@/lib/columnModel';
+import { hiddenChanged } from '@/lib/columnsMenu';
 import { EMPTY_SELECTION, toggleRow, rangeSelect, selectAll, pruneSelection, type SelectionState } from '@/lib/rowSelection';
 import { useTableNav, type TableNav } from '@/lib/useTableNav';
 import { useShortcuts } from '@/lib/keyboard';
@@ -16,7 +17,7 @@ import {
 } from '@/lib/columnType';
 import {
   buildTypedFitInputs, columnLayoutSig, computeSortedRows, defaultPriority, fitColumnWidths, fitFloor, fitTypedColumnWidths, formatSortParam,
-  hiddenCellCss, parseSortParam, pickFlexColumn, readClassWidths, readPersistedHidden, readPersistedShown, readPersistedWidths, resolveToggle, sortIdKnown, visibleColumns,
+  hiddenCellCss, parseSortParam, pickFlexColumn, readClassWidths, readPersistedHidden, readPersistedUnhidden, effectiveUserHidden, readPersistedShown, readPersistedWidths, resolveToggle, sortIdKnown, visibleColumns,
   writeClassLayout,
   type DataTableColumn, type FitResult, type SortState,
   stickyLeftOffsets,
@@ -244,6 +245,9 @@ export interface DataTable<T> {
   fitHidden: ReadonlySet<string>;
   /** Operatörün "Kolonlar ▾"dan gizlediği kolonlar (türlü tablo; kalıcı). */
   userHidden: ReadonlySet<string>;
+  /** 2026-12-18 — `defaultHidden` kolonlar (türlü tablo): sıfırlama düğmesi
+   *  userHidden bu kümeye eşitken "değişiklik yok" sayar. */
+  defaultHidden: ReadonlySet<string>;
   /** Kolonu gizle (true) / göster (false). Kimlik kolonu reddedilir; türsüz tabloda etkisiz. */
   setColumnHidden: (id: string, hidden: boolean) => void;
   /** v0.10.1516 — kolon sırası (yalnız `reorderable` + columnModel.onChange
@@ -424,6 +428,10 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
   }, [typedTable, widthCls, wstate.cls, widthLSKey, layoutSig]);
   const [userHiddenArr, setUserHiddenArr] = useState<string[]>(() =>
     (typedTable ? readPersistedHidden(getItem<unknown>(widthLSKey, null), layoutSig) : []));
+  // 2026-12-18 — `defaultHidden` kolonlardan operatörün açtıkları (kalıcı).
+  const [unhiddenArr, setUnhiddenArr] = useState<string[]>(() =>
+    (typedTable ? readPersistedUnhidden(getItem<unknown>(widthLSKey, null)) : []));
+  const defaultHiddenIds = useMemo(() => declaredColumns.filter(c => c.defaultHidden).map(c => c.id), [declaredColumns]);
   // Türlü tablo yalnız OPERATÖR EYLEMİYLE yazar (sürükle, sıfırla, göster/gizle).
   const dirtyRef = useRef(false);
   const clearRef = useRef(false);
@@ -459,8 +467,8 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     dirtyRef.current = false;
     const clear = clearRef.current;
     clearRef.current = false;
-    setItem(widthLSKey, writeClassLayout(getItem<unknown>(widthLSKey, null), layoutSig, wstate.cls, wstate.widths, forcedShownArr, userHiddenArr, clear));
-  }, [typedTable, wstate, forcedShownArr, userHiddenArr, widthLSKey, layoutSig]);
+    setItem(widthLSKey, writeClassLayout(getItem<unknown>(widthLSKey, null), layoutSig, wstate.cls, wstate.widths, forcedShownArr, userHiddenArr, clear, unhiddenArr));
+  }, [typedTable, wstate, forcedShownArr, userHiddenArr, unhiddenArr, widthLSKey, layoutSig]);
 
   // v0.10.1267 — ilkel değerler: sayfalar initialSort'u satır içi nesne
   // olarak geçebiliyor; nesneyi bağımlılığa koymak setSort'u her render'da
@@ -588,6 +596,7 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     setColWidths({});
     setForcedShownArr([]);
     setUserHiddenArr(prev => (prev.length ? [] : prev));
+    setUnhiddenArr(prev => (prev.length ? [] : prev));
   }, [setColWidths]);
   const setColumnShown = useCallback((id: string, on: boolean) => {
     dirtyRef.current = true;
@@ -778,7 +787,10 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
   }, []);
   const forcedShown = useMemo(() => new Set(forcedShownArr), [forcedShownArr]);
   const typed = useMemo(() => visible.some(c => c.type), [visible]);
-  const userHidden = useMemo(() => new Set(typed ? userHiddenArr : []), [typed, userHiddenArr]);
+  const userHidden = useMemo(
+    () => new Set(typed ? effectiveUserHidden(userHiddenArr, defaultHiddenIds, unhiddenArr) : []),
+    [typed, userHiddenArr, defaultHiddenIds, unhiddenArr]);
+  const defaultHidden = useMemo(() => new Set(typed ? defaultHiddenIds : []), [typed, defaultHiddenIds]);
   const fit = useMemo(() => {
     if (!layout.px) return null; // 0 = ölçüm yok (jsdom, ilk mount): fail-open
     if (typed) {
@@ -823,6 +835,12 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     // Kimlik (ilk görünür kolon ya da hideable:false) gizlenemez.
     if (on && (!col || visible[0]?.id === id || col.hideable === false)) return;
     dirtyRef.current = true;
+    if (col?.defaultHidden) {
+      // Varsayılan gizli kolon: seçim `unhidden`da (açık = listede).
+      setUnhiddenArr(prev => (on ? prev.filter(x => x !== id) : (prev.includes(id) ? prev : [...prev, id])));
+      if (!on) setUserHiddenArr(prev => (prev.includes(id) ? prev.filter(x => x !== id) : prev));
+      return;
+    }
     setUserHiddenArr(prev => (on ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter(x => x !== id)));
   }, [typed, visible]);
   const shownColumns = useMemo(
@@ -855,7 +873,7 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     allColumns: declaredColumns, selection: selectionApi, server: server ?? null, getRowHref: getRowHref ?? null,
     tableProps: TABLE_PROPS, cellProps, rowLink,
     fit, hiddenColumnIds, shownColumns, forcedShown, setColumnShown, reportLayout, reorder,
-    typed, reportMetrics, fitHidden, userHidden, setColumnHidden,
+    typed, reportMetrics, fitHidden, userHidden, defaultHidden, setColumnHidden,
   };
 }
 
@@ -1147,7 +1165,7 @@ export function DataTableHead<T>({ dt, leading, trailing, renderLabel, stickyLef
           const cls = [fl.numeric && !actions ? 'num' : '', sortable ? 'sortable' : '', active ? 'sorted' : '', c.stickyRight ? 'sticky-right' : '', c.stickyLeft ? 'sticky-left' : '', actions ? 'col-actions' : '', menuHost ? 'dt-menu-host' : '',
             // Kayıtlı genişlik varken ⋯ hep görünür: sıfırlanacak bir şey var ve
             // taşan tabloda son başlık kaydırılmış olabilir (eski görünür düğmenin işi).
-            menuHost && (Object.keys(dt.colWidths).length > 0 || dt.forcedShown.size > 0 || dt.userHidden.size > 0) ? 'dt-menu-host--dirty' : '',
+            menuHost && (Object.keys(dt.colWidths).length > 0 || dt.forcedShown.size > 0 || hiddenChanged(dt.userHidden, dt.defaultHidden)) ? 'dt-menu-host--dirty' : '',
             // v0.10.1068 — gizlenen kolon varken "+N sütun" tetiği hep görünür (yalnız sığmayan).
             menuHost && dt.fitHidden.size > 0 ? 'dt-menu-host--hidden' : '']
             .filter(Boolean).join(' ');

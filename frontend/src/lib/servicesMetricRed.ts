@@ -26,7 +26,8 @@ export const METRIC_SORT_COLS = new Set(['spanCount', 'errorRate', 'avg', 'p99']
  * sütunları + 'lastSeen' (CH ORDER BY'ı göremez; sıra sunucuda evren üstünde
  * kurulur). Diğer sütunlar /api/services (CH span sırası).
  */
-export const FLEET_SORT_COLS = new Set([...METRIC_SORT_COLS, 'lastSeen']);
+// 2026-12-18 — + 'problems' (açık Problem önceliği; sıra Go'da, services_problem_sort.go).
+export const FLEET_SORT_COLS = new Set([...METRIC_SORT_COLS, 'lastSeen', 'problems']);
 
 /** v0.10.2444 — /api/services-metric-rank sıralama bilgisi. */
 export interface ServicesRankInfo { ranked: boolean; metricRanked: number; notes?: string[] }

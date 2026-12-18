@@ -14,6 +14,7 @@ import { api } from '@/lib/api';
 import type { RangeParams, ServicesPageOpts } from '@/lib/api';
 import type {
   Service, ServiceMetadata, ServiceRedMetricRow, ServiceRedSparkRow, ServicesMetricRankPage, SparklineBucket, TimeRange,
+  WorkloadRollout,
 } from '@/lib/types';
 import { servicesSortScope, servicesSortNote, resortByDisplayed, METRIC_SORT_COLS, FLEET_SORT_COLS } from '@/lib/servicesMetricRed';
 import type { ServicesRankInfo } from '@/lib/servicesMetricRed';
@@ -24,12 +25,15 @@ import { SERVICES_URL_SPEC, SERVICES_FILTERS_EMPTY } from '@/lib/servicesUrlSpec
 import { SERVICES_SOURCE_SPEC, type ServicesSource } from '@/lib/servicesSource';
 import { getItem } from '@/lib/storage';
 import { getPinnedServices, isServicePinned, toggleServicePin } from '@/lib/recentServices';
+import { useLang } from '@/lib/i18n';
 
 // 50 servis / sayfa; tek seferde 10k+ servis tarayıcıyı kilitler.
 export const PAGE_SIZE = 50;
 
 // Metrik kaynağında RED sütunu + Last seen filo sırası ucundan (/api/services-metric-rank); span
 // kaynağında yalnız Last seen (CH o sütunu sıralayamaz, metrik arka ucu gerekmez); diğerleri /api/services.
+// 2026-12-18 — Problem sütunu da iki kaynakta o uçtan (sıra Go'da, services_problem_sort.go).
+export const SPAN_FLEET_SORT_COLS = new Set(['lastSeen', 'problems']);
 type ServicesPageResp = { services: Service[]; hasMore: boolean; total?: number } & Partial<Pick<ServicesMetricRankPage, 'ranked' | 'metricRanked' | 'notes'>>;
 function servicesPageFetch(fleetSort: boolean): (r: RangeParams, o: ServicesPageOpts) => Promise<ServicesPageResp> {
   return fleetSort ? api.servicesMetricRank : api.servicesPage;
@@ -53,6 +57,13 @@ export function useServicesPage(
   // Görünen servislerin örneklenmemiş RED'i ve metrik mini-grafikleri; yoksa span değeri.
   const [redMetric, setRedMetric] = useState<Record<string, ServiceRedMetricRow>>({});
   const [redSpark, setRedSpark] = useState<Record<string, ServiceRedSparkRow>>({});
+  // 2026-12-18 — "Son deploy": sayfadaki servislerin son rollout'u (tek istek; yoksa / hata "—").
+  const [lastDeploy, setLastDeploy] = useState<Record<string, WorkloadRollout>>({});
+  // Noktanın ölçütü: listeyi getiren İSTEĞİN aralığı (ns). Render'da memo'lanan
+  // aralık ön ayarlı pencerede (Son 1 sa) eski 'to'da kalır ve sonradan
+  // başlayan rollout noktasız çıkardı (inceleme bulgusu 2026-12-18).
+  const [lastDeployRangeNs, setLastDeployRangeNs] = useState<{ from: number; to: number } | null>(null);
+  const lang = useLang();
   const runtimes = useAllServiceRuntimes().data;
   // Seçici satırının ek etiketi ("Java 21 · 12.4K span"); yeni istek yok, yalnız eldeki veri.
   const pickerMeta = useMemo(() => {
@@ -154,7 +165,7 @@ export function useServicesPage(
   const [deltaSorted, setDeltaSorted] = useState(false);
   const showDelta = searchParams.get('compare') === 'prior' || deltaSorted;
   const dt = useDataTable<Service>({
-    storageKey: 'services', columns: serviceColumns(showDelta), rows: sorted ?? [],
+    storageKey: 'services', columns: serviceColumns(showDelta, lang), rows: sorted ?? [],
     serverSort: true,
     initialSort: DEFAULT_SERVICES_SORT,
     urlSortFallback: legacySort,
@@ -194,13 +205,14 @@ export function useServicesPage(
     setSparklines({});
     setRedMetric({});
     setRedSpark({});
+    setLastDeploy({});
     setRank(null);
     // Eski bir yanıt en son gelip taze sayfayı ezmesin.
     let cancelled = false;
     const r = timeRangeToNs(range);
     // İki aşama: önce sayfa, sonra yalnız o adlar için satır istekleri (tümü için çok MB olurdu).
     const rankByMetric = metricSource && METRIC_SORT_COLS.has(sortBy);
-    servicesPageFetch(metricSource ? FLEET_SORT_COLS.has(sortBy) : sortBy === 'lastSeen')(r, {
+    servicesPageFetch(metricSource ? FLEET_SORT_COLS.has(sortBy) : SPAN_FLEET_SORT_COLS.has(sortBy))(r, {
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
       name: committedFilter || undefined,
@@ -230,6 +242,14 @@ export function useServicesPage(
       // Span sparkline MV'sinde env boyutu yok: env süzgecinde istenmez (alt şerit nedenini söyler).
       if (names.length > 0 && !env) {
         api.serviceSparklines(r, names, sparkMaxSlotsForWidth(SPARK_DEFAULT_WIDTH)).then(d => { if (!cancelled) setSparklines(d ?? {}); }).catch(() => {});
+      }
+      // Son deploy: sayfa başına TEK istek, iki kaynakta da (metrik ucu yok); hata → "—".
+      if (names.length > 0) {
+        api.servicesLastDeploy(names).then(d => {
+          if (cancelled) return;
+          setLastDeploy(d?.enabled ? d.services ?? {} : {});
+          setLastDeployRangeNs(r);
+        }).catch(() => {});
       }
       // Metrik kaynağında sayfa başına tek RED çağrısı; başarısızsa span değerleri kalır.
       if (metricSource && names.length > 0) {
@@ -296,7 +316,7 @@ export function useServicesPage(
 
   return {
     data, refreshing, loadErr, retry: () => setRetryNonce(n => n + 1),
-    sparklines, redMetric, redSpark, runtimes, pickerMeta, catalog,
+    sparklines, redMetric, redSpark, lastDeploy, lastDeployRangeNs, runtimes, pickerMeta, catalog,
     pinned, togglePin, hasMore, total, rank,
     uf, setUf, clusterOptions, namespaceOptions,
     serviceFilter, setServiceFilter, apply, reset,

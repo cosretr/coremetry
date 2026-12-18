@@ -452,6 +452,54 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 				Sort: baseCol, Dir: baseDir, Limit: lim, Offset: off, Cluster: cluster, Env: env, Display: display,
 			})
 		}
+		// 2026-12-18 — "Problem" sırası (services_problem_sort.go): açık
+		// Problem'li küçük küme önde Go'da dizilir, kalan sayfalar span
+		// sırasından o küme hariç. Evren okunmaz.
+		if col == servicesProblemSortCol {
+			if counts, cerr := s.openProblemCountsCached(ctx); cerr == nil {
+				if pset := servicesProblemSet(counts, serviceIn, filtered); len(pset) <= servicesProblemSortMax {
+					scoped := func(in []string, excl []string, lim, off int) ([]chstore.ServiceSummary, error) {
+						d := display
+						d.ExcludeServices = excl
+						if useMV {
+							return s.store.GetServicesEnvAggFiltered(ctx, from, to, nameMatch, in, "spanCount", "desc", lim, off, d, cluster, env)
+						}
+						return s.store.GetServicesQuery(ctx, chstore.ServicesQuery{
+							Since: since, From: from, To: to, NameMatch: nameMatch, ServiceIn: in,
+							Sort: "spanCount", Dir: "desc", Limit: lim, Offset: off, Cluster: cluster, Env: env, Display: d,
+						})
+					}
+					var withProblems []chstore.ServiceSummary
+					if len(pset) > 0 {
+						got, perr := scoped(pset, nil, len(pset)+1, 0)
+						if perr != nil {
+							return nil, perr
+						}
+						withProblems = servicesProblemOrder(got, counts, dir)
+					}
+					page, hasMore, perr := servicesProblemPage(withProblems, offset, limit, func(lim, off int) ([]chstore.ServiceSummary, error) {
+						return scoped(serviceIn, pset, lim, off)
+					})
+					if perr != nil {
+						return nil, perr
+					}
+					resp.HasMore, resp.Ranked = hasMore, true
+					if useMV {
+						if total, terr := s.store.CountServicesEnvAgg(ctx, from, to, nameMatch, serviceIn, cluster, env); terr == nil {
+							resp.Total = &total
+						}
+					}
+					page = append([]chstore.ServiceSummary(nil), page...)
+					s.enrichServicesMetricRankPage(ctx, page, compare, useMV, since, from, to, cluster, env, namespace)
+					resp.Services = page
+					return resp, nil
+				}
+				resp.Notes = append(resp.Notes, fmt.Sprintf("%d'den fazla serviste açık Problem var — Problem sırası yapılmadı, sıra örneklenmiş span değerinden", servicesProblemSortMax))
+			} else {
+				resp.Notes = append(resp.Notes, "açık Problem verisi okunamadı — sıra örneklenmiş span değerinden")
+			}
+			baseCol, baseDir = "spanCount", "desc"
+		}
 		var page []chstore.ServiceSummary
 		ok, why := servicesMetricRankEligible(col, to.Sub(from))
 		if seenSort {
@@ -552,11 +600,7 @@ func (s *Server) enrichServicesMetricRankPage(ctx context.Context, rows []chstor
 		}
 	}
 	if counts, err := s.openProblemCountsCached(ctx); err == nil {
-		for i := range rows {
-			c := counts[rows[i].Name]
-			rows[i].OpenProblems = c.Critical + c.Warning + c.Info
-			rows[i].Health, rows[i].HealthReason = problemHealth(c)
-		}
+		applyOpenProblemCounts(rows, counts)
 	}
 	s.applyServiceSeen(ctx, rows)
 	s.applyServiceNamespaceCounts(ctx, rows, namespace, from, to)

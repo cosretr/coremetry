@@ -247,6 +247,9 @@ type ServiceSummary struct {
 	Health       string `json:"health,omitempty"`       // "" | "green" | "yellow" | "red"
 	HealthReason string `json:"healthReason,omitempty"` // short string e.g. "1 open critical"
 	OpenProblems int    `json:"openProblems,omitempty"` // count of all open problems on this service
+	// WorstPriority (2026-12-18) — highest priority among the open problems
+	// ("P1" | "P2" | "P3"); same snapshot read as OpenProblems. "" = none.
+	WorstPriority string `json:"worstPriority,omitempty"`
 	// v0.9.1111 (Faz 5 "en çok kötüleşenler") — compare=prior açıkken
 	// bir önceki eş-uzunluk pencerenin değerleri. omitempty: kıyas
 	// kapalıyken varsayılan /api/services yükü bayt bayt aynı kalır.

@@ -624,6 +624,12 @@ export const TR: Record<string, string> = {
   'services.f.compare': 'Δ Önceki dönem',
   'services.f.compareTip': "P99'u eş uzunluktaki önceki dönemle kıyasla (P99 Δ kolonu)",
   'services.f.compareLocked': 'P99 Δ sıralaması önceki dönem kıyasını gerektirir',
+  'services.col.problems': 'Problem', // 2026-12-18 — Services yeni sütunlar
+  'services.col.lastDeploy': 'Son deploy',
+  'services.col.team': 'Takım',
+  'services.prob.tip': '{svc} servisinin açık Problemleri ({n})',
+  'services.deploy.tip': 'Deploy kaydını aç',
+  'services.deploy.inRange': 'Seçili zaman aralığında deploy aldı',
   'services.pager.total': '{n} servis',
   'services.pager.page': 'bu sayfada {n} servis',
   'services.pager.sorted': 'sıralama: {col}, {dir}',

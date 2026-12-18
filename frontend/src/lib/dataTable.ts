@@ -36,6 +36,11 @@ export interface DataTableColumn<T> {
   // from <DataTableHead>/<DataTableColgroup>; still resolvable by
   // sortRows + setSort. Keeps body cells aligned to visible headers.
   headerHidden?: boolean;
+  // defaultHidden — 2026-12-18 (Services: Team / Last seen). Türlü tabloda
+  // kolon VARSAYILAN gizli başlar; "Kolonlar ▾"da işaretsiz durur. Operatör
+  // açarsa seçim `unhidden` olarak kalıcı (PersistedLayout); sıfırlama
+  // varsayılana döner. Türsüz tabloda etkisiz (Kolonlar menüsü yok).
+  defaultHidden?: boolean;
   // Pin this column to the RIGHT edge of the scroll container
   // (v0.8.573 — Endpoints "Traces"). Wide tables overflow .table-wrap's
   // horizontal scroll and the scrollbar sits below the rows, so a
@@ -328,8 +333,17 @@ export interface PersistedLayout {
   // değişince genişliklerle birlikte düşer).
   shown?: string[];
   // liste şablonu FAZ 3 (yalnız türlü tablo yazar) — ADDİTİF:
-  /** Operatörün "Kolonlar ▾"dan gizlediği kolonlar (aynı imzaya mühürlü). */
+  /** Operatörün "Kolonlar ▾"dan gizlediği kolonlar.
+   *  2026-12-18 — `hv: 1` taşıyan (bu sürümün yazdığı) kayıtta imzaya MÜHÜRLÜ
+   *  DEĞİL (genişlikler mühürlü kalır): kolon eklemek imzayı değiştirir ve
+   *  operatörün gizli seçimi o yüzden düşmemeli. İşaretsiz ESKİ kayıtta
+   *  mühürlü kalır: imzası çoktan bayatlamış, unutulmuş bir gizli liste
+   *  operatör hiçbir şey yapmadan geri gelmez. */
   hidden?: string[];
+  /** 2026-12-18 — `hidden` imzadan bağımsız okunur işareti (yalnız yeni yazım). */
+  hv?: 1;
+  /** 2026-12-18 — `defaultHidden` kolonlardan operatörün AÇTIKLARI (aynı kural). */
+  unhidden?: string[];
   /** Ekran genişliği sınıfına göre sürüklenmiş genişlikler. Okuma
    *  byClass[cls] ?? widths: eski düz `widths` o sınıfta ilk sürüklemeye dek
    *  yedektir ve hiç yeniden yazılmaz (eski sürüm onu okumaya devam eder). */
@@ -351,9 +365,31 @@ export function readClassWidths(stored: unknown, sig: string, cls: WidthClass): 
   return p.widths && typeof p.widths === 'object' ? p.widths : {};
 }
 
+function strList(stored: unknown, key: 'hidden' | 'unhidden'): string[] {
+  if (!stored || typeof stored !== 'object') return [];
+  const v = (stored as Partial<PersistedLayout>)[key];
+  return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
+}
+
+/** Gizli kolonlar — `hv` işaretli kayıtta imzadan bağımsız, işaretsiz eski
+ *  kayıtta yalnız imza tutarsa (PersistedLayout.hidden notu). */
 export function readPersistedHidden(stored: unknown, sig: string): string[] {
-  const p = sameSig(stored, sig);
-  return p && Array.isArray(p.hidden) ? p.hidden.filter((s): s is string => typeof s === 'string') : [];
+  if (!stored || typeof stored !== 'object') return [];
+  if ((stored as Partial<PersistedLayout>).hv !== 1 && !sameSig(stored, sig)) return [];
+  return strList(stored, 'hidden');
+}
+
+/** Varsayılan gizli olup operatörün açtığı kolonlar — imzadan bağımsız. */
+export function readPersistedUnhidden(stored: unknown): string[] {
+  return strList(stored, 'unhidden');
+}
+
+/** SAF: çizimde kullanıcı-gizli küme = kayıtlı gizliler ∪ (varsayılan gizli − açılanlar). */
+export function effectiveUserHidden(hidden: readonly string[], defaultHidden: readonly string[], unhidden: readonly string[]): string[] {
+  const out = new Set(hidden);
+  const un = new Set(unhidden);
+  for (const id of defaultHidden) if (!un.has(id)) out.add(id);
+  return [...out];
 }
 
 /** Türlü tablonun yazımı: yalnız `cls` sınıfı değişir; eski `widths` ve
@@ -361,7 +397,7 @@ export function readPersistedHidden(stored: unknown, sig: string): string[] {
  *  sıfırlama — genişlikler, sınıflar, shown ve hidden temizlenir. */
 export function writeClassLayout(
   stored: unknown, sig: string, cls: WidthClass,
-  widths: Record<string, number>, shown: string[], hidden: string[], clear = false,
+  widths: Record<string, number>, shown: string[], hidden: string[], clear = false, unhidden: string[] = [],
 ): PersistedLayout {
   const base = clear ? null : sameSig(stored, sig);
   const byClass = { ...(base?.byClass ?? {}), ...(clear ? {} : { [cls]: widths }) };
@@ -369,7 +405,8 @@ export function writeClassLayout(
     sig,
     widths: base?.widths && typeof base.widths === 'object' ? base.widths : {},
     ...(shown.length ? { shown } : {}),
-    ...(hidden.length ? { hidden } : {}),
+    ...(hidden.length ? { hidden, hv: 1 as const } : {}),
+    ...(unhidden.length ? { unhidden } : {}),
     ...(Object.keys(byClass).length ? { byClass } : {}),
   };
 }

@@ -698,6 +698,10 @@ export const api = {
   serviceSparklines: (r: RangeParams, services?: string[], maxSlots?: number) =>
     get<Record<string, SparklineBucket[]> | null>(
       `/api/services/sparklines?${qs({ ...r, services: services?.join(','), maxSlots })}`),
+  // 2026-12-18 — Services "Son deploy" sütunu: sayfadaki servislerin en son
+  // rollout'u, sayfa başına TEK istek (sunucu 500 adda keser, 60 s önbellek).
+  servicesLastDeploy: (services: string[]) =>
+    get<import('./types').ServicesLastDeploy>(`/api/services-last-deploy?${qs({ services: services.join(',') })}`),
   // v0.10.2434 — Services listesi RED'i örneklenmemiş metrikten (görünen servisler, ≤100).
   servicesRedMetric: (r: RangeParams, services: string[], opts?: { env?: string; cluster?: string }) =>
     get<import('./types').ServicesRedMetric>(

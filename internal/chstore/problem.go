@@ -1997,47 +1997,114 @@ func (s *Store) AcknowledgeProblems(ctx context.Context, ids []string, actor str
 // (v0.5.274). Powers the /services health badge. Counts the
 // max severity per service so the badge can flip yellow on a
 // warning AND red on a critical without a second query.
+//
+// WorstPriority (2026-12-18, Services "Problem" sütunu) — servisin açık
+// Problem'lerinin EN YÜKSEK önceliği (P1 < P2 < P3), Problems sayfasıyla
+// aynı hesap (computePriority, aynı vida). Açık Problem yoksa boş.
 type OpenProblemCounts struct {
-	Critical int `json:"critical"`
-	Warning  int `json:"warning"`
-	Info     int `json:"info"`
+	Critical      int    `json:"critical"`
+	Warning       int    `json:"warning"`
+	Info          int    `json:"info"`
+	WorstPriority string `json:"worstPriority,omitempty"`
+}
+
+// Total — açık Problem sayısı (üç şiddetin toplamı).
+func (c OpenProblemCounts) Total() int { return c.Critical + c.Warning + c.Info }
+
+// ProblemPriorityRank — "P1" → 1, "P2" → 2, "P3" → 3; bilinmeyen / boş → 4
+// (en düşük). Sıralama ve "en yüksek öncelik" seçimi tek yerden.
+func ProblemPriorityRank(p string) int {
+	switch p {
+	case "P1":
+		return 1
+	case "P2":
+		return 2
+	case "P3":
+		return 3
+	}
+	return 4
 }
 
 // GetOpenProblemCountsByService returns per-service tallies of
-// currently-open problems grouped by severity. Single FINAL
-// scan over the problems table — bounded by `status =
-// 'open'` so the row count is tiny even on a busy install
-// (open problems are a triage state, not a historical archive).
+// currently-open problems grouped by severity.
+//
+// 2026-12-18 — eski `GROUP BY service, severity` sorgusunun YERİNE tek dar
+// okuma (ek sorgu yok): öncelik okuma anında Go'da hesaplanır
+// (computePriority) ve satır alanlarını ister. Okuma yalnız önceliğin
+// girdilerini taşır (openProblemCountsSQL): ai_summary gibi geniş metinler
+// boş sabit gelir, böylece ayrı rollü API podunda (evaluator'ın 5 s
+// anlık görüntü memo'su paylaşılmaz) tam satır taşınmaz. Sayılar aynı kalır
+// (servis ↔ Problem bağı yine satırın `service` sütunu).
 func (s *Store) GetOpenProblemCountsByService(ctx context.Context) (map[string]OpenProblemCounts, error) {
-	rows, err := s.conn.Query(ctx, `
-		SELECT service, severity, count() AS c
-		FROM problems FINAL
-		WHERE status IN ('open', 'acknowledged')
-		GROUP BY service, severity
-		SETTINGS max_execution_time = 5`)
+	cols := s.problemCols()
+	rows, err := s.conn.Query(ctx, openProblemCountsSQL(cols))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]OpenProblemCounts{}
+	var list []Problem
 	for rows.Next() {
-		var service, severity string
-		var c uint64
-		if err := rows.Scan(&service, &severity, &c); err != nil {
+		p, err := scanProblemRow(rows, cols)
+		if err != nil {
 			return nil, err
 		}
-		entry := out[service]
-		switch severity {
-		case "critical":
-			entry.Critical += int(c)
-		case "warning":
-			entry.Warning += int(c)
-		default:
-			entry.Info += int(c)
-		}
-		out[service] = entry
+		list = append(list, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return OpenProblemCountsFromSnapshot(NewOpenProblems(list), CurrentProblemPriority(), time.Now().UnixNano()), nil
+}
+
+// openProblemCountsSQL — SAF: açık / onaylı Problem'lerin ÖNCELİK GİRDİLERİ.
+// Kolon sırası problemSelectExprFor ile birebir (scanProblemRow pozisyonel);
+// computePriority'nin okumadığı metinler (boş metin / 0 sabiti) taşınmaz.
+// description kalır: OOM ve ML gecikme satırlarının önceliği ondan ayrışır.
+func openProblemCountsSQL(c problemCols) string {
+	expr := `id, rule_id, '', severity, service, metric,
+		       value, threshold, status, description, '', '',
+		       toUnixTimestamp64Nano(started_at),
+		       resolved_at,
+		       '', toInt64(0)`
+	if c.Comparator {
+		expr += `, comparator`
+	}
+	if c.Kind {
+		expr += `, kind`
+	}
+	return `
+		SELECT ` + expr + `
+		FROM problems FINAL
+		WHERE status IN ('open', 'acknowledged')
+		LIMIT 50000
+		SETTINGS max_execution_time = 5`
+}
+
+// OpenProblemCountsFromSnapshot — SAF: anlık görüntü → servis başına
+// şiddet sayıları + en yüksek öncelik. Şiddet eşlemesi eski sorguyla aynı
+// (critical / warning / diğer her şey info). nil anlık görüntü → boş harita.
+func OpenProblemCountsFromSnapshot(snap *OpenProblems, cfg ProblemPriorityConfig, nowNs int64) map[string]OpenProblemCounts {
+	out := map[string]OpenProblemCounts{}
+	for _, p := range snap.All() {
+		if p == nil {
+			continue
+		}
+		entry := out[p.Service]
+		switch p.Severity {
+		case "critical":
+			entry.Critical++
+		case "warning":
+			entry.Warning++
+		default:
+			entry.Info++
+		}
+		prio, _ := computePriority(*p, nowNs, cfg)
+		if entry.WorstPriority == "" || ProblemPriorityRank(prio) < ProblemPriorityRank(entry.WorstPriority) {
+			entry.WorstPriority = prio
+		}
+		out[p.Service] = entry
+	}
+	return out
 }
 
 // GetProblem fetches a single problem by id, or nil when no

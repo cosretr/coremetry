@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   SERVICE_COLS, DEFAULT_SERVICES_SORT,
-  sanitizeServicesSort, decodeLegacyServicesSort,
+  sanitizeServicesSort, decodeLegacyServicesSort, serviceColumns, serviceColLabel,
 } from './servicesTable';
 
 // v0.8.251 — /services moved its hand-rolled server-sort header onto the
@@ -26,8 +26,11 @@ describe('SERVICE_COLS — server-sort column contract', () => {
   // 2026-12-18 — p50 (operatör: Services'e P50) Avg ile P99 arasına girdi;
   // backend servicesSortExpr / servicesAggSortExpr 'p50' anahtarını tanır.
   it('keeps the exact pre-migration ?sort= keys (+ p99Delta v0.9.1111, lastSeen v0.9.1317, p50 2026-12-18)', () => {
+    // 2026-12-18 (operatör onaylı mockup services-kolonlar.html) — problems
+    // adın hemen ardında; lastDeploy + team sonda; lastSeen en sona (mockup
+    // sırası; varsayılan gizli). Pin bu yüzden güncellendi.
     expect(SERVICE_COLS.map(c => c.id))
-      .toEqual(['name', 'spanCount', 'errorRate', 'avg', 'p50', 'p99', 'p99Delta', 'apdex', 'lastSeen']);
+      .toEqual(['name', 'problems', 'spanCount', 'errorRate', 'avg', 'p50', 'p99', 'p99Delta', 'apdex', 'lastDeploy', 'team', 'lastSeen']);
   });
   it('keeps the pre-migration natural directions (NATURAL_DIR parity)', () => {
     // name alphabetical asc; apdex asc (worst services first); the
@@ -38,7 +41,7 @@ describe('SERVICE_COLS — server-sort column contract', () => {
     expect(dirs).toEqual({
       name: 'asc', spanCount: 'desc', errorRate: 'desc',
       avg: 'desc', p50: 'desc', p99: 'desc', p99Delta: 'desc', apdex: 'asc',
-      lastSeen: 'desc',
+      lastSeen: 'desc', problems: 'desc', lastDeploy: 'desc', team: 'desc',
     });
   });
 
@@ -54,14 +57,41 @@ describe('SERVICE_COLS — server-sort column contract', () => {
   // v0.10.2631 (operator: every column must sort) — lastSeen joined the set:
   // its order is built server-side over the whole matching universe by
   // /api/services-metric-rank (services_last_seen_sort.go), not by CH.
-  const BACKEND_SORT_KEYS = ['name', 'spanCount', 'errorRate', 'avg', 'p50', 'p99', 'p99Delta', 'apdex', 'lastSeen'];
+  // 2026-12-18 — problems sıralanır (sunucu, services_problem_sort.go);
+  // lastDeploy ve team sıralanmaz (onaylı mockup).
+  const BACKEND_SORT_KEYS = ['name', 'problems', 'spanCount', 'errorRate', 'avg', 'p50', 'p99', 'p99Delta', 'apdex', 'lastSeen'];
 
   it('marks exactly the backend-sortable columns click-sortable (sortValue present)', () => {
     expect(SERVICE_COLS.filter(c => !!c.sortValue).map(c => c.id)).toEqual(BACKEND_SORT_KEYS);
   });
-  it('makes every Services column sortable (v0.10.2631)', () => {
-    expect(SERVICE_COLS.every(c => !!c.sortValue)).toBe(true);
+  // v0.10.2631'de "her sütun sıralanır"dı; 2026-12-18 onaylı mockup iki
+  // sıralanmayan sütun ekledi (Son deploy, Takım). Kalan sözleşme: o ikisi
+  // dışında her sütun sıralanır, ve ikisi sunucuya asla gitmez.
+  it('makes every Services column sortable except lastDeploy and team (2026-12-18)', () => {
+    expect(SERVICE_COLS.filter(c => !c.sortValue).map(c => c.id)).toEqual(['lastDeploy', 'team']);
     expect(sanitizeServicesSort({ id: 'lastSeen', dir: 'asc' })).toEqual({ sort: 'lastSeen', dir: 'asc' });
+    expect(sanitizeServicesSort({ id: 'problems', dir: 'asc' })).toEqual({ sort: 'problems', dir: 'asc' });
+    expect(sanitizeServicesSort({ id: 'lastDeploy', dir: 'desc' })).toEqual({ sort: 'spanCount', dir: 'desc' });
+    expect(sanitizeServicesSort({ id: 'team', dir: 'desc' })).toEqual({ sort: 'spanCount', dir: 'desc' });
+  });
+});
+
+describe('Services default view (2026-12-18 mockup)', () => {
+  it('default visible order and default-hidden set', () => {
+    const hidden = SERVICE_COLS.filter(c => c.defaultHidden).map(c => c.id);
+    expect(hidden).toEqual(['team', 'lastSeen']);
+    expect(serviceColumns(true).filter(c => !c.defaultHidden).map(c => c.id))
+      .toEqual(['name', 'problems', 'spanCount', 'errorRate', 'avg', 'p50', 'p99', 'p99Delta', 'apdex', 'lastDeploy']);
+  });
+  it('labels in both languages', () => {
+    expect(serviceColLabel('problems', 'tr')).toBe('Problem');
+    expect(serviceColLabel('problems', 'en')).toBe('Problems');
+    expect(serviceColLabel('lastDeploy', 'tr')).toBe('Son deploy');
+    expect(serviceColLabel('lastDeploy', 'en')).toBe('Last deploy');
+    expect(serviceColLabel('team', 'tr')).toBe('Takım');
+    expect(serviceColLabel('team', 'en')).toBe('Team');
+    expect(serviceColumns(false, 'tr').find(c => c.id === 'team')?.label).toBe('Takım');
+    expect(serviceColumns(false, 'tr')).toBe(serviceColumns(false, 'tr')); // kimlik sabit
   });
 });
 

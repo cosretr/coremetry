@@ -2099,6 +2099,13 @@ td.num.mono, th.num.mono { font-family: inherit; font-size: inherit; }
 .svc-pin { margin-right: var(--sp-3); vertical-align: middle; }
 .svc-health-dot { margin-right: var(--sp-4); vertical-align: middle; }
 .svc-ns-badge { margin-left: var(--sp-4); }
+/* 2026-12-18 — Services yeni sütunlar: Problem (rozet + sayı), Son deploy (seçili aralıkta deploy noktası). */
+.svc-prob-link { display: inline-flex; align-items: center; gap: var(--sp-3); font-variant-numeric: tabular-nums; }
+/* Son deploy hücresi: dar kalınca yalnız etiket kırpılır; aralık noktası ve yaş her zaman görünür. */
+a.cell-link--block.svc-deploy { display: flex; align-items: center; min-width: 0; }
+.svc-deploy-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-deploy-age { flex: none; white-space: pre; }
+.svc-deploy-new { flex: none; display: inline-block; width: 8px; height: 8px; margin-right: var(--sp-3); border-radius: 50%; background: var(--info); vertical-align: middle; }
 .svc-spark-cell { display: inline-flex; align-items: center; gap: var(--sp-4); justify-content: flex-end; cursor: pointer; }
 /* Liste şablonu FAZ 3 — ad hücresi tek satır esnek kutu: ad (entity türü) ortadan
    kırpılıp küçülür, yıldız / sağlık noktası / dil ipucu / ns rozeti küçülmez. */

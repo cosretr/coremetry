@@ -584,6 +584,12 @@ export const EN: Record<string, string> = {
   'services.f.compare': 'Δ Prior period',
   'services.f.compareTip': 'Compare P99 with the previous window of the same length (P99 Δ column)',
   'services.f.compareLocked': 'Sorting by P99 Δ needs the prior-period comparison',
+  'services.col.problems': 'Problems', // 2026-12-18 — Services new columns
+  'services.col.lastDeploy': 'Last deploy',
+  'services.col.team': 'Team',
+  'services.prob.tip': 'Open problems of {svc} ({n})',
+  'services.deploy.tip': 'Open the deploy record',
+  'services.deploy.inRange': 'Deployed in the selected time range',
   'services.pager.total': '{n} services',
   'services.pager.page': '{n} services on this page',
   'services.pager.sorted': 'sorted by {col}, {dir}',

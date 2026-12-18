@@ -22,6 +22,7 @@ const m = vi.hoisted(() => ({
   rows: [] as unknown[],
   red: {} as Record<string, unknown>,
   total: null as number | null,
+  deploy: null as unknown,
   calls: [] as { fn: string; args: unknown[] }[],
   views: [] as unknown[],
 }));
@@ -41,6 +42,7 @@ vi.mock('@/lib/api', () => {
     servicesPage: page('servicesPage'),
     servicesMetricRank: page('servicesMetricRank'),
     serviceSparklines: (...a) => { rec('serviceSparklines', a); return Promise.resolve({}); },
+    servicesLastDeploy: (...a) => { rec('servicesLastDeploy', a); return Promise.resolve(m.deploy ?? { enabled: true, from: 0, to: 0, services: {} }); },
     servicesRedMetric: (...a) => { rec('servicesRedMetric', a); return Promise.resolve({ services: m.red }); },
     servicesRedMetricSpark: (...a) => { rec('servicesRedMetricSpark', a); return Promise.resolve({ services: {} }); },
     clusters: (...a) => { rec('clusters', a, true); return Promise.resolve({ clusters: ['c1', 'c2'] }); },
@@ -170,6 +172,7 @@ beforeEach(() => {
   m.rows = [svc('svc-a', 300), svc('svc-b', 200), svc('svc-c', 100)];
   m.red = {};
   m.total = null;
+  m.deploy = null;
   m.calls = [];
   m.views = [];
   try { localStorage.clear(); } catch { /* jsdom */ }
@@ -184,8 +187,10 @@ afterEach(() => {
 // 2026-12-18 — varsayılan kaynak span: sayfa isteğinin ardından yalnız span mini-grafiği
 // (v0.10.2437 öncesi gibi); metrik kaynağında ek olarak RED metrik isteği.
 const NAMES = ['svc-a', 'svc-b', 'svc-c'];
+// 2026-12-18 — + Son deploy: sayfa başına TEK servicesLastDeploy (satır başına yok), iki kaynakta da.
 const rowFetches = (): Call[] => [
   { fn: 'serviceSparklines', args: ['RANGE', NAMES, 80] },
+  { fn: 'servicesLastDeploy', args: [NAMES] },
 ];
 const metricRowFetches = (cluster = ''): Call[] => [
   ...rowFetches(),
@@ -503,9 +508,12 @@ describe('/services kayıtlı görünüm pini — uygulama içi push gezinmesi',
 const sourceRadio = (el: HTMLElement, label: string) =>
   [...el.querySelectorAll('[role="radiogroup"][aria-label="Source"] [role="radio"]')]
     .find(b => b.textContent?.trim() === label) as HTMLElement;
+// 2026-12-18 — Problem sütunu adın ardına girdi: Spans artık 3. hücre.
 const spanCell = (el: HTMLElement, name: string) =>
   svcRows(el).find(tr => tr.querySelector('.cell-strong')?.textContent === name)!
-    .querySelectorAll('td')[1].textContent?.trim();
+    .querySelectorAll('td')[2].textContent?.trim();
+// 2026-12-18 — Last seen varsayılan gizli; operatörün açtığı hali (kalıcı `unhidden`).
+const showLastSeen = () => localStorage.setItem('dt.services.widths', JSON.stringify({ sig: 'old', widths: {}, unhidden: ['lastSeen'] }));
 
 describe('/services kaynak pini — span (varsayılan)', () => {
   it('RED sütunları /api/services\'ten, sıra ve yön sunucuya; metrik isteği yok', async () => {
@@ -537,6 +545,7 @@ describe('/services kaynak pini — span (varsayılan)', () => {
   });
 
   it('Last seen filo sırası ucundan (metrik arka ucu gerekmez), iki yönde; satır isteği yalnız span', async () => {
+    showLastSeen();
     const el = await mount();
     let n = m.calls.length;
     await click(headerCell(el, 'Last seen'));
@@ -598,6 +607,7 @@ describe('/services kaynak pini — metrik (bugünkü davranış)', () => {
   });
 
   it('sıralama: RED sütunu filo ucundan, ad sütunu /api/services; Last seen ve P99 Δ iki yönde', async () => {
+    showLastSeen();
     const el = await mount('/services?source=metric&compare=prior');
     let n = m.calls.length;
     await click(headerCell(el, 'P99'));
@@ -667,3 +677,106 @@ describe('/services kaynak pini — metrik (bugünkü davranış)', () => {
     expect(window.location.search).toBe('?source=metric');
   });
 });
+
+// 2026-12-18 — onaylı mockup services-kolonlar.html: Problem / Son deploy / Takım
+// sütunları; Takım ve Last seen varsayılan gizli.
+describe('/services yeni sütunlar (2026-12-18)', () => {
+  const MIN = 60_000;
+  const headLabels = (el: HTMLElement) => [...el.querySelectorAll('table thead th')].map(headLabel).filter(Boolean);
+  const cellOf = (el: HTMLElement, name: string, idx: number) =>
+    svcRows(el).find(tr => tr.querySelector('.cell-strong')?.textContent === name)!.querySelectorAll('td')[idx] as HTMLElement;
+  const rollout = (wl: string, tag: string, startedAt: number) => ({
+    clusterId: 'prod-a', namespace: 'pay', workload: wl, kind: 'Deployment', revision: `${wl}-7f`, startedAt,
+    status: 'completed', prevRevision: '', image: `reg/${wl}:${tag}`, imageTag: tag, prevImage: '', prevImageTag: '',
+    firstSpanAt: 0, trafficConfirmedAt: 0, ksmStartedAt: 0, podsReadyAt: 0, ksmNotReadySince: 0, completedAt: 0,
+    detectedBy: 'ksm', spanCount: 0, note: '', updatedAt: startedAt,
+  });
+
+  it('varsayılan sütun sırası; Team ve Last seen gizli', async () => {
+    const el = await mount();
+    expect(headLabels(el)).toEqual(['Service', 'Problems', 'Spans', 'Error rate', 'Avg', 'P50', 'P99', 'Apdex', 'Last deploy']);
+  });
+
+  it('Problem hücresi: en yüksek öncelik + sayı, Problems sayfasına servis süzgeciyle; yoksa —', async () => {
+    m.rows = [{ ...svc('svc-a', 300), openProblems: 2, worstPriority: 'P1' }, svc('svc-b', 200), svc('svc-c', 100)];
+    const el = await mount();
+    const a = cellOf(el, 'svc-a', 1).querySelector('a')!;
+    expect(a.getAttribute('href')).toBe('/inbox?service=svc-a&prio=P1,P2,P3&kind=problem&env=');
+    expect(a.querySelector('.badge')?.textContent).toBe('P1');
+    expect(a.textContent).toBe('P12');
+    expect(cellOf(el, 'svc-b', 1).querySelector('a')).toBeNull();
+    expect(cellOf(el, 'svc-b', 1).textContent).toBe('—');
+  });
+
+  it('Son deploy: etiket · yaş, Deploys çekmecesine link, nokta yalnız aralık içinde, yoksa —; sayfa başına tek istek', async () => {
+    const now = Date.now();
+    m.deploy = { enabled: true, from: 0, to: 0, services: {
+      'svc-a': rollout('svc-a', 'v3.18.2', now - 42 * MIN),
+      'svc-b': rollout('svc-b', 'v7.4.0', now - 3 * 24 * 60 * MIN),
+    } };
+    const el = await mount();
+    const LAST = 8; // name, problems, spans, err, avg, p50, p99, apdex, lastDeploy (Δ kapalı: hücre yok)
+    const a = cellOf(el, 'svc-a', LAST).querySelector('a')!;
+    expect(a.textContent).toBe('v3.18.2 · 42 min ago');
+    expect(a.getAttribute('href')).toBe(`/rollouts?rollout=prod-a|pay|svc-a|svc-a-7f|${now - 42 * MIN}`);
+    expect(a.querySelector('[data-testid="svc-deploy-new"]')?.getAttribute('title')).toBe('Deployed in the selected time range');
+    const b = cellOf(el, 'svc-b', LAST).querySelector('a')!;
+    expect(b.textContent).toBe('v7.4.0 · 3 days ago');
+    expect(b.querySelector('[data-testid="svc-deploy-new"]')).toBeNull();
+    expect(cellOf(el, 'svc-c', LAST).textContent).toBe('—');
+    expect(m.calls.filter(c => c.fn === 'servicesLastDeploy')).toEqual([{ fn: 'servicesLastDeploy', args: [NAMES] }]);
+  });
+
+  // İnceleme bulgusu (2026-12-18): nokta ölçütü listeyi getiren isteğin
+  // aralığı. Ön ayarlı pencere açık kalıp sayfa yeniden çekilince (sıralama,
+  // sayfa) sonradan başlayan rollout da noktayı alır; render anında memo'lanan
+  // eski 'to' onu dışarıda bırakıyordu.
+  it('Son deploy noktası: yeniden çekilen sayfada aralık o isteğin anından', async () => {
+    const el = await mount();
+    const real = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(real + 20 * MIN);
+    try {
+      m.deploy = { enabled: true, from: 0, to: 0, services: { 'svc-a': rollout('svc-a', 'v3.18.3', real + 10 * MIN) } };
+      await click(headerCell(el, 'P99'));
+      const a = cellOf(el, 'svc-a', 8).querySelector('a')!;
+      expect(a.textContent).toContain('v3.18.3');
+      expect(a.querySelector('[data-testid="svc-deploy-new"]')).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('Rollouts kapalı ya da okuma hatası: sütun —, sayfa çalışır', async () => {
+    m.deploy = { enabled: false, from: 0, to: 0, services: { 'svc-a': rollout('svc-a', 'v1', Date.now()) } };
+    const el = await mount();
+    expect(cellOf(el, 'svc-a', 8).textContent).toBe('—');
+    expect(rowNames(el)).toEqual(['svc-a', 'svc-b', 'svc-c']);
+  });
+
+  it('Team: Kolonlar menüsünden açılınca katalogdaki sahip takım, yoksa —', async () => {
+    localStorage.setItem('dt.services.widths', JSON.stringify({ sig: 'old', widths: {}, unhidden: ['team'] }));
+    const el = await mount();
+    expect(headLabels(el)).toEqual(['Service', 'Problems', 'Spans', 'Error rate', 'Avg', 'P50', 'P99', 'Apdex', 'Last deploy', 'Team']);
+    expect(cellOf(el, 'svc-a', 9).textContent).toBe('team-a');
+    expect(cellOf(el, 'svc-c', 9).textContent).toBe('—');
+  });
+
+  it('Problem sırası iki kaynakta filo ucundan, iki yönde', async () => {
+    const el = await mount();
+    let n = m.calls.length;
+    await click(headerCell(el, 'Problems'));
+    const d1 = (pageFns(since(n))[0].args[1] as { dir: string }).dir;
+    expect(d1).toBe('desc');
+    expect(since(n)).toEqual([rank({ sort: 'problems', dir: 'desc' }), ...rowFetches()]);
+    n = m.calls.length;
+    await click(headerCell(el, 'Problems'));
+    expect(pageFns(since(n))).toEqual([rank({ sort: 'problems', dir: 'asc' })]);
+  });
+
+  it('Türkçe başlıklar', async () => {
+    localStorage.setItem('coremetry.lang', 'tr');
+    const el = await mount();
+    expect(headLabels(el)).toEqual(['Service', 'Problem', 'Spans', 'Error rate', 'Avg', 'P50', 'P99', 'Apdex', 'Son deploy']);
+  });
+});
+

@@ -18,7 +18,7 @@ cd "$ROOT"
 
 # CI'nın koştuğu seçim. -run deseni ad İÇİNDE arar (çapasız), ci.yml ile aynı.
 run_tests() {
-  go test -count=1 -tags=chsmoke ./internal/chstore/ -run 'TestCHSmokeReads|TestAttachReopenedProblemSkipsResolvedIncident|TestAttachMatchesActiveLongRunningIncident|TestEnrichProblemsSeesPipelineDeployEvents|TestJoinOpenIncidentNeverCreates|TestCHSmokePurgeTelemetry|TestCHSmokeOpampTables|TestCHSmokeOpampRows|TestCHSmokeSpanMetricTopN|TestCHSmokeTraceAbsence|TestCHSmokeReplicaHealth|TestCHSmokeTraceOpPick|TestCHSmokeTraceErrorHistogramEnvScope|TestCHSmokeReadsServicesP50' -v
+  go test -count=1 -tags=chsmoke ./internal/chstore/ -run 'TestCHSmokeReads|TestAttachReopenedProblemSkipsResolvedIncident|TestAttachMatchesActiveLongRunningIncident|TestEnrichProblemsSeesPipelineDeployEvents|TestJoinOpenIncidentNeverCreates|TestCHSmokePurgeTelemetry|TestCHSmokeOpampTables|TestCHSmokeOpampRows|TestCHSmokeSpanMetricTopN|TestCHSmokeTraceAbsence|TestCHSmokeReplicaHealth|TestCHSmokeTraceOpPick|TestCHSmokeTraceErrorHistogramEnvScope|TestCHSmokeReadsServicesP50|TestCHSmokeServicesColumns' -v
   go test -count=1 -tags=chsmoke ./internal/anomaly/ -run 'TestRootCauseDeployEvidenceSurvivesAge|TestRolloutCausesReadsConfiguredSource|TestTraceOpDwellQueryOnCH' -v
   go test -count=1 -tags=chsmoke ./internal/logstore/ -run 'TestCountPatternsPrevWindowBoundaries' -v
 }
