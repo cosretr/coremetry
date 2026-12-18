@@ -201,6 +201,24 @@ import (
 //       tik) doldurunca o tikin hedefiyle START yazılır (known_hold_cap).
 //       Bu neslin olayı aynı hedefle zaten yazılmışsa (START'ın durumu
 //       yazılamadı) bekletilmez → start_reused.
+//     R7 YERLEŞİK KANIT (2026-12-18, Operator-reported: aylık toplu yayın
+//       gecesi ileri deploy'lar "rollout A>B" + 1-3 tik sonra "rollback → A"
+//       yazıldı, gerçek rollout rolled_back) — Deployment'ta AÇIK olay
+//       varken "etkin küme olayın dışındaki TEK bilinen RS" kanıtı ancak iş
+//       yükü o RS'ye YERLEŞİKSE (converged: observed ≥ generation, eski
+//       şablonlu pod yok, tek etkin RS) kurulur; değilse known_unsettled,
+//       kanıt yok. Neden: yeni RS spec 0 (maxSurge 0 + yavaş denetleyici)
+//       ya da etkin örneği eksik (owner / spec>0 ayrı sorgular) iken etkin
+//       küme eski RS'ye "yakınsar" — YOKLUKTAN kanıt; olaya binen artış
+//       (HPA, pipeline'ın pause/resume/scale çağrısı) bunu R3'ten geçirip
+//       ROLLBACK START yapıyordu. İleri deploy'da eski RS etkinken onun
+//       pod'ları eski şablonludur (status > updated: tutma), gerçek undo'da
+//       değildir — olumlu kanıt Deployment'ın kendi sayaçlarıdır. Durumsuz:
+//       failover'da kaybolan bellek yok. SUCCEEDED da RS spec verisi varken
+//       etkin kümenin TAM olarak olayın yeni revizyonu olmasını ister
+//       (onlyActive). BİLİNEN SINIR: açık olay YOKKEN (biten rollout'tan
+//       sonra undo) kural değişmedi — orada erken tanıma için tutmalı tik
+//       de kanıttır, koruma yalnız R3 teyidi.
 //   change_type: imajlar (RevisionImages) aynıysa config, farklı ya da
 //     bilinmiyorsa rollout. Bilinen revizyona dönüş rollback — ama (R4)
 //     olayın imajı VE önceki imaj biliniyor, boş değil ve EŞİTSE config
@@ -371,6 +389,9 @@ import (
 //   rollback_unproven images_backfill (v0.10.1421)
 //   known_debounce adopt_known retarget (2026-12-18, R2 / R3)
 //   known_hold_cap known_gate_start (2026-12-18, R3 üst sınırı / R6 tamamlayıcısı)
+//   known_unsettled rollback_start_open rollback_start_idle (2026-12-18, R7;
+//     ROLLBACK START yolları: rollback_start_open = açık olay ortasında,
+//     rollback_start_idle = olay yokken, known_gate_start = DaemonSet kapısı)
 
 // V2ReplicaSet — Deployment'a ait bir RS (kube_replicaset_owner ⋈ spec).
 type V2ReplicaSet struct {
@@ -878,7 +899,13 @@ func (d *v2Detector) advance(k V2Key, o V2Observation, st V2WorkloadState, last 
 		d.entry(k, "known_debounce", ev.target)
 	case pending && ev.kind == v2EvKnown:
 		// started_at = pending_started_at (nesil artışının ilk KSM örneği):
-		// teyit tiki başlangıcı kaydırmaz.
+		// teyit tiki başlangıcı kaydırmaz. Yol sayacı: açık olay ortasında
+		// geri alma (rollback_start_open) / olay yokken (rollback_start_idle).
+		if w.open() != nil {
+			d.count("rollback_start_open")
+		} else {
+			d.count("rollback_start_idle")
+		}
 		d.start(w, w.ns.PendingGeneration, w.ns.PendingStartedAt, ev.target, V2ChangeRollback, "")
 	case pending:
 		d.start(w, w.ns.PendingGeneration, w.ns.PendingStartedAt, ev.target, V2ChangeRollout, "")
@@ -1261,7 +1288,7 @@ func (d *v2Detector) evaluate(e *V2Event, o V2Observation, ns V2WorkloadState, h
 		e.PrevImages = v2ImagesOf(o, e.OldRevision)
 	}
 	v2TypeByImages(e)
-	if !holdKnown && (e.NewRevision == "" || e.NewRevision == ns.CurrentRevision) && v2Succeeded(o, d.pres) {
+	if !holdKnown && (e.NewRevision == "" || e.NewRevision == ns.CurrentRevision) && v2Succeeded(o, d.pres) && d.onlyActive(o, e.NewRevision) {
 		at := v2MaxTime(o.SampleAt, e.StartedAt)
 		e.Status, e.SucceededAt, e.FinishedAt = V2StatusSucceeded, at, at
 		d.count("succeeded")
@@ -1279,6 +1306,27 @@ func (d *v2Detector) evaluate(e *V2Event, o V2Observation, ns V2WorkloadState, h
 		e.Status, e.StuckReason, e.StuckAt = V2StatusStuck, V2StuckTimeout, o.SampleAt
 		d.count("stuck")
 	}
+}
+
+// onlyActive — R7 (2026-12-18): RS spec verisi olan Deployment'ta etkin
+// (spec > 0) RS kümesi TAM olarak olayın yeni revizyonu mu (sıfır replikalı
+// Deployment'ta boş küme de kabul). Sayaçlar başka bir RS'nin pod'larını da
+// "tamam" sayabilir (yanlış hedefli olay); hedefsiz olay ve öbür türler serbest.
+func (d *v2Detector) onlyActive(o V2Observation, rev string) bool {
+	if o.Kind != V2KindDeployment || !d.pres.RSOwner || !d.pres.RSSpec || rev == "" {
+		return true
+	}
+	seen := false
+	for _, rs := range o.ReplicaSets {
+		if rs.SpecReplicas == 0 {
+			continue
+		}
+		if rs.Name != rev {
+			return false
+		}
+		seen = true
+	}
+	return seen || o.SpecReplicas == 0
 }
 
 // v2Succeeded — §4.5 (kubectl rollout status eşdeğeri); hedef denetimi çağıranda.
@@ -1414,7 +1462,21 @@ func (d *v2Detector) evidence(k V2Key, o V2Observation, st V2WorkloadState, open
 				active = append(active, rs.Name)
 			}
 		}
-		return d.setEvidence(k, v2Present(o), active, d.pres.RSSpec, st, open, weight)
+		ev := d.setEvidence(k, v2Present(o), active, d.pres.RSSpec, st, open, weight)
+		if open != nil && ev.kind == v2EvKnown && !d.converged(o, ev.target) {
+			// R7 (2026-12-18) — açık olayda "eski RS'ye yakınsadı" kanıtı
+			// yokluktan kurulamaz: yeni RS'nin spec 0 görünmesi (maxSurge 0 +
+			// yavaş denetleyici) ya da etkin örneğinin eksik gelmesi (owner ve
+			// spec>0 ayrı sorgular) etkin kümeyi eski RS'ye "yakınsatır".
+			// Olumlu kanıt Deployment'ın KENDİ sayaçlarıdır: denetleyici artışı
+			// gördü (observed ≥ generation) ve eski şablonlu pod kalmadı (tutma
+			// yok) — ileri deploy'da eski RS etkinken onun pod'ları eski
+			// şablonludur (status > updated), gerçek undo'da değildir.
+			d.count("known_unsettled")
+			d.entry(k, "known_unsettled", ev.target)
+			return v2Evidence{}
+		}
+		return ev
 	case V2KindDaemonSet:
 		if !d.pres.PodRevisionHash || len(o.RevisionHashes) == 0 {
 			return v2Evidence{}

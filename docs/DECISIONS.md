@@ -17817,3 +17817,25 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
   eski hallerinde. Sunucunun ML kart metni (`internal/ml/explain_card.go`) 1024'e bölüp "GB / MB" yazmayı sürdürür
   (sayı aynı, sözcük farklı); istemcideki "Grafikteki tepe" satırı onun aynası olduğu için o da değişmedi. Sunucu
   metni bildirime de gidebildiği için operatör kararı bekler.
+
+## 2026-12-18 — Deploys: toplu yayında ileri deploy'lar artık Rollback değil (R7)
+
+- Ne yanlıştı (Operator-reported): 14 günde 541 rollback'in 313'ü, START'tan 2 dakika içinde rollout'un eski
+  revizyonuna "dönüş" idi; 246'sı tek saatte, aylık toplu yayın gecesinde. Gerçekte geri alma yoktu; gerçek rollout
+  rolled_back işaretlendi.
+- Kök neden: açık olay varken `setEvidence` "etkin küme hedef dışı TEK bilinen RS" görünce bunu geri alma kanıtı
+  sayıyordu. Kanıt yokluktan kuruluyordu: yeni RS spec 0'dı (maxSurge 0, yük altında yavaş denetleyici) ya da spec>0
+  örneği eksikti (owner ve spec ayrı sorgular). Olaya binen bir nesil artışı (HPA, pipeline'ın pause / resume / scale
+  çağrısı) bunu R3 teyidinden geçirip ROLLBACK START yapıyordu.
+- Kural şimdi: Deployment'ta açık olay varken bu kanıt yalnız iş yükü o RS'ye yerleşikse kurulur (observed ≥
+  generation, status ≤ updated, tek etkin RS); değilse `known_unsettled` sayılır, kanıt yok. İleri deploy'da eski
+  RS'nin pod'ları eski şablonludur (status > updated), gerçek undo'da değildir. R3 teyidi aynen uygulanır.
+- SUCCEEDED, RS spec verisi varken etkin kümenin tam olarak olayın yeni revizyonu olmasını ister (`onlyActive`).
+- Yanlış current_revision onarımı R2'de zaten vardı (olay ve bekleyen artış yokken tek yerleşik tikte adopt_known);
+  değişmedi, testle sabitlendi. İki tik beklemek araya giren HPA artışını rollback'e açardı.
+- Yeni teşhis sayaçları: `known_unsettled`, `rollback_start_open`, `rollback_start_idle`.
+- Kural durumsuzdur: failover'da yanlış tetiklenmez, kilitlenmez. Şema ve durum satırı değişmedi.
+- Sınırlar: açık olay yokken (biten rollout'tan sonra undo) kural değişmedi, koruma yalnız R3. DaemonSet ve
+  StatefulSet yolları değişmedi. Geçmiş rollout_events satırları düzeltilmedi (veri değişikliği, operatör kararı).
+  Deployment sayaçları RS spec'inden geç gelirse gerçek undo bir örnek geç yazılır. Prod'daki sahte rollback'lerin bu
+  yoldan geldiği koddan çıkarıldı; prod'da sayaçlarla doğrulanacak.

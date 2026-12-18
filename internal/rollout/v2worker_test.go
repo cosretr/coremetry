@@ -1238,7 +1238,9 @@ func TestV2DetectorSkippedTickDropsHeldRollbackEvidence(t *testing.T) {
 	h.tick() // START g2 api-a>api-b
 	h.dep("api", 3, 3, 4, 5, 3, 4, map[string]uint32{"api-a": 1, "api-b": 3}, img)
 	h.tick() // HPA 3→4: nesil 3 bekler (ride_along)
-	gap := func() { h.dep("api", 3, 3, 4, 5, 3, 4, map[string]uint32{"api-a": 1, "api-b": 0}, img) }
+	// R7: bekletme yalnız yerleşik görünen tikte olur (Deployment sayaçları
+	// eski şablonlu pod göstermiyor); boşluk sayaçları da öyle kurulur.
+	gap := func() { h.dep("api", 3, 3, 4, 4, 4, 4, map[string]uint32{"api-a": 1, "api-b": 0}, img) }
 	gap()
 	h.tick() // boşluk: api-b "spec 0" → bilinen api-a kanıtı bekletilir
 	if run := h.store.lastRun(t); !strings.Contains(run.Error, "known_debounce=1") {

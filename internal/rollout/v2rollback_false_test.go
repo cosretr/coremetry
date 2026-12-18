@@ -208,7 +208,9 @@ func TestDetectV2_SingleTickGapIsNotRollback(t *testing.T) {
 		if st := s.st(D, "checkout"); st.CurrentRevision != "checkout-b" || st.Generation != 3 || st.PendingGeneration != 0 {
 			t.Fatalf("durum: %+v", st)
 		}
-		if s.counts["known_debounce"] != 1 || s.counts["start"] != 1 {
+		// R7: boşluk tikinde eski şablonlu pod var (status > updated) → kanıt
+		// hiç kurulmaz (known_unsettled), R3 bekletmesine gerek kalmaz.
+		if s.counts["known_unsettled"] != 1 || s.counts["known_debounce"] != 0 || s.counts["start"] != 1 {
 			t.Fatalf("sayaçlar: %v", s.counts)
 		}
 	})
@@ -229,7 +231,7 @@ func TestDetectV2_SingleTickGapIsNotRollback(t *testing.T) {
 		}
 		s.tick(150, detDep("checkout", 150, 3).reps(4, 4, 4, 4).rs("checkout-a", 0).rs("checkout-b", 4).V())
 		rfWant(t, s, D, "checkout", "g2 rollout succeeded checkout-a>checkout-b")
-		if s.counts["known_debounce"] != 2 || s.counts["start"] != 1 {
+		if s.counts["known_unsettled"] != 2 || s.counts["known_debounce"] != 0 || s.counts["start"] != 1 { // R7
 			t.Fatalf("sayaçlar: %v", s.counts)
 		}
 	})
@@ -565,8 +567,8 @@ func TestDetectV2_SkippedTickDropsHeldEvidence(t *testing.T) {
 	const D = V2KindDeployment
 	s := newDetSim(t)
 	s.autoImg = true
-	gap := func(at int) V2Observation {
-		return detDep("checkout", at, 3).reps(4, 5, 3, 4).rs("checkout-a", 1).rs("checkout-b", 0).V()
+	gap := func(at int) V2Observation { // R7: sayaçlar yerleşik görünür (yoksa kanıt hiç kurulmaz)
+		return detDep("checkout", at, 3).reps(4, 4, 4, 4).rs("checkout-a", 1).rs("checkout-b", 0).V()
 	}
 	s.tick(0, detSteady("checkout", 0, 1, "checkout-a"))
 	s.tick(30, detRolling("checkout", 30, 2, 2, "checkout-a", "checkout-b"))
@@ -701,8 +703,8 @@ func TestDetectV2_RidingBumpConvergesOnSiblingRevision(t *testing.T) {
 		s.tick(60, rfSibling(60, 4, [4]uint32{8, 10, 4, 6}, 6, "checkout-b", 0, "checkout-c", 4).V())
 		s.tick(90, rfSibling(90, 4, [4]uint32{8, 9, 8, 8}, 0, "checkout-b", 0, "checkout-c", 8).V()) // status > updated: yerleşik değil
 		rfWant(t, s, D, "checkout", "g3 rollout progressing checkout-a>checkout-b")
-		if st := s.st(D, "checkout"); st.PendingGeneration != 4 || st.CurrentRevision != "checkout-b" || s.counts["known_debounce"] != 1 {
-			t.Fatalf("yerleşmeden yeniden hedeflenmez (R3 bekletir): %+v %v", st, s.counts)
+		if st := s.st(D, "checkout"); st.PendingGeneration != 4 || st.CurrentRevision != "checkout-b" || s.counts["known_unsettled"] != 1 {
+			t.Fatalf("yerleşmeden yeniden hedeflenmez (R7: kanıt kurulmaz): %+v %v", st, s.counts)
 		}
 		s.tick(120, rfSibling(120, 4, [4]uint32{8, 8, 8, 8}, 0, "checkout-b", 0, "checkout-c", 8).V())
 		s.tick(150, rfSibling(150, 4, [4]uint32{8, 8, 8, 8}, 0, "checkout-b", 0, "checkout-c", 8).V())
@@ -1025,11 +1027,12 @@ func TestDetectV2_RidingRetargetNeedsOldRevisionBeforeEventTarget(t *testing.T) 
 		gone := func(at int, status uint32) V2Observation { // checkout-a silindi
 			return detDep("checkout", at, 4).reps(8, status, 8, 8).rs("checkout-b", 0).rs("checkout-c", 8).V()
 		}
-		s.tick(90, gone(90, 9)) // status > updated: yerleşik değil → R3 bekletir
-		if k := s.st(D, "checkout").KnownRevisions; !reflect.DeepEqual(k, []string{"checkout-b", "checkout-c"}) || s.counts["known_debounce"] != 1 {
+		s.tick(90, gone(90, 9)) // status > updated: yerleşik değil → R7: kanıt kurulmaz
+		if k := s.st(D, "checkout").KnownRevisions; !reflect.DeepEqual(k, []string{"checkout-b", "checkout-c"}) || s.counts["known_unsettled"] != 1 {
 			t.Fatalf("eski revizyon atılmış olmalı: %v %v", k, s.counts)
 		}
-		s.tick(120, gone(120, 8)) // yerleşti; eski revizyon listede yok → yeniden hedefleme yok
+		s.tick(120, gone(120, 8)) // yerleşti → R3 bekletir
+		s.tick(150, gone(150, 8)) // teyit; eski revizyon listede yok → yeniden hedefleme yok
 		rfWant(t, s, D, "checkout", "g3 rollout superseded checkout-a>checkout-b", "g4 rollback succeeded checkout-b>checkout-c")
 		if st := s.st(D, "checkout"); st.CurrentRevision != "checkout-c" || st.Generation != 4 || st.PendingGeneration != 0 || s.counts["retarget"] != 0 {
 			t.Fatalf("durum: %+v %v", st, s.counts)
