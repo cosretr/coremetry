@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { SpanMetricSeries } from '@/lib/types';
-import { weightedStatAvg, buildVolumeSeries, volumeBucketCaption, fmtStepShort, fmtVolumeDuration, volumeUnitLabel, stripBarStep, stripScope, isEntrySpanKey, volumeUnitFor, volumeHint, dataExtent, stripRootOnly, volumeEmptyNote, VOLUME_EMPTY_DEFAULT, errorStripUnit, errorStripHint, stripHeaderStats } from './volumeSeries';
+import { weightedStatAvg, buildVolumeSeries, volumeBucketCaption, fmtStepShort, fmtVolumeDuration, volumeUnitLabel, stripBarStep, stripScope, isEntrySpanKey, volumeUnitFor, volumeHint, dataExtent, stripRootOnly, volumeEmptyNote, VOLUME_EMPTY_DEFAULT, errorStripUnit, errorStripHint, stripHeaderStats, stripReadState, stripStateNote } from './volumeSeries';
 
 const S = 1_000_000_000; // 1 saniye, ns
 const T0 = 1_700_000_000 * S;
@@ -345,6 +345,29 @@ describe('stripScope', () => {
   it('stripHeaderStats — cevap yok / boş seri → sıfırlar (NaN yok)', () => {
     expect(stripHeaderStats(null)).toEqual({ total: 0, err: 0, errRate: 0, rtAvg: 0 });
     expect(stripHeaderStats({ count: [], errors: [], rt: [] })).toEqual({ total: 0, err: 0, errRate: 0, rtAvg: 0 });
+  });
+  // 2026-12-18 (operator-reported, prod) — a strip request that failed (or
+  // has not answered yet) was drawn as "No traces in view to bucket." with
+  // REQUESTS 0 while the list showed error traces. A source that could not
+  // answer must say so; zeros are only data when the server answered.
+  it('stripReadState — no answer yet / failed / answered', () => {
+    expect(stripReadState(null)).toBe('loading');
+    expect(stripReadState(undefined)).toBe('loading');
+    expect(stripReadState({ failed: true })).toBe('failed');
+    expect(stripReadState({})).toBe('ok');
+    expect(stripReadState({ failed: false })).toBe('ok');
+  });
+  it('stripStateNote — loading / failed have their own text, never the empty-data sentence', () => {
+    expect(stripStateNote('ok')).toBeUndefined();
+    for (const st of ['loading', 'failed'] as const) {
+      for (const lang of ['tr', 'en'] as const) {
+        const note = stripStateNote(st, lang);
+        expect(note).toBeTruthy();
+        expect(note).not.toBe(VOLUME_EMPTY_DEFAULT);
+      }
+    }
+    expect(stripStateNote('failed', 'en')).toContain('not');
+    expect(stripStateNote('failed', 'tr')).not.toBe(stripStateNote('loading', 'tr'));
   });
   it('birim ve ipucu kapsamı söyler', () => {
     expect(volumeUnitFor(true, 'entry')).toBe('traces');

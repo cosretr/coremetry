@@ -2,7 +2,7 @@
 //
 // Traces.listPage.test.tsx — liste şablonu FAZ 4 (Traces) davranış pini.
 // Şablona geçişten ÖNCE bugünkü sayfada yazıldı ve geçti; geçişten sonra aynen
-// yeşil kalmalı. Çiviler: açılışta, Search'te (taslak → tek tur) ve görünüm
+// yeşil kalmalı. Çiviler: açılışta, seçimde (anında tek tur; 2026-12-18) ve görünüm
 // değişiminde atılan isteklerin TAM listesi (uç + parametre), URL yazımı,
 // sayfanın üç görünümdeki kontrol envanteri, CSV bağlantısı ve `/` kısayolunun
 // Service yuvasına inmesi. Sahte olan yalnız ağ katmanı.
@@ -145,13 +145,10 @@ describe('/traces liste şablonu pini (FAZ 4)', () => {
     `);
   });
 
-  it('Search: taslak uygulanır, tek tur; istek listesi ve URL birebir', async () => {
+  it('seçim anında uygulanır, tek tur; istek listesi ve URL birebir (2026-12-18)', async () => {
     await mount(`/traces?service=svc-a&range=${RANGE}`);
     m.calls = [];
     await act(async () => { btn('Errors only')!.click(); });
-    await settle();
-    expect(taken()).toEqual([]); // taslak istek atmaz
-    await act(async () => { host!.querySelector<HTMLButtonElement>('.fb-apply button')!.click(); });
     await until('traces', 'tracesCount');
     expect(qs().get('hasError')).toBe('true');
     expect(qs().get('service')).toBe('svc-a');
@@ -170,8 +167,9 @@ describe('/traces liste şablonu pini (FAZ 4)', () => {
     const cmdEnter = (el: Element) => act(async () => {
       el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
     });
+    // 2026-12-18 — bekleyen yokken ⌘Enter = Search = aynı sorguyu yenile.
     const toggle = btn('Errors only')!;
-    await act(async () => { toggle.click(); });
+    await settle();
     m.calls = [];
     await cmdEnter(host!.querySelector('[data-tour="traces-table"]')!);
     await cmdEnter([...host!.querySelectorAll('[role="radio"]')].find(e => e.textContent === 'Volume')!);
@@ -179,12 +177,11 @@ describe('/traces liste şablonu pini (FAZ 4)', () => {
     expect(taken().filter(c => c.startsWith('traces('))).toEqual([]);
     await cmdEnter(toggle);
     await until('traces');
-    expect(qs().get('hasError')).toBe('true');
-    await act(async () => { toggle.click(); });
+    expect(qs().get('hasError')).toBeNull();
     m.calls = [];
     await cmdEnter([...host!.querySelectorAll('[role="radio"]')].find(e => e.textContent === 'Traces')!);
     await until('traces');
-    expect(qs().get('hasError')).toBeNull();
+    expect(taken().filter(c => c.startsWith('traces('))).toHaveLength(1);
   });
 
   it('görünüm: Aggregated ve Shapes istekleri ve URL birebir', async () => {

@@ -716,9 +716,11 @@ export const api = {
   // Operations picker counterpart (v0.5.180). Service filter
   // recommended at scale — a global op list across 10k services
   // is past the point of being useful in a dropdown.
-  operationNames: (service?: string, q?: string, limit = 200, offset = 0) =>
+  // window (ns) — /traces Operation kutusu yalnız seçili aralıkta koşmuş
+  // operasyonları listeler (operatör 2026-12-18); öteki çağıranlar penceresiz.
+  operationNames: (service?: string, q?: string, limit = 200, offset = 0, win?: { from: number; to: number }) =>
     get<{ names: string[]; total: number; hasMore: boolean }>(
-      `/api/operation-names?${qs({ service, q, limit, offset })}`),
+      `/api/operation-names?${qs({ service, q, limit, offset, from: win?.from, to: win?.to })}`),
   // Metric names with server-side search (v0.5.181). When q
   // or limit/offset is present, the response shape switches to
   // {names: MetricInfo[], total, hasMore} for the

@@ -295,6 +295,27 @@ export function volumeEmptyNote(unit: string, hasError: boolean, listNonEmpty: b
   return VOLUME_EMPTY_DEFAULT;
 }
 
+/**
+ * stripReadState — SAF (2026-12-18, operator-reported, prod): one env +
+ * Errors only → list full, strip "No traces in view to bucket." with
+ * REQUESTS 0. The error-histogram call was failing on the server and the
+ * page's catch set the series to null — which was drawn exactly like an
+ * empty answer. null = no answer yet, `failed` = the request failed; only
+ * an answered strip ('ok') may show zeros as data.
+ */
+export type StripReadState = 'loading' | 'failed' | 'ok';
+export function stripReadState(vol: { failed?: boolean } | null | undefined): StripReadState {
+  if (!vol) return 'loading';
+  return vol.failed ? 'failed' : 'ok';
+}
+
+/** stripStateNote — SAF: the strip's text when it has no answer ('ok' → undefined). */
+export function stripStateNote(st: StripReadState, lang: Lang = 'tr'): string | undefined {
+  if (st === 'loading') return t('trc.vol.loading', lang);
+  if (st === 'failed') return t('trc.vol.failed', lang);
+  return undefined;
+}
+
 /** errorStripUnit — v0.10.1082: Errors şeridinin birimi sunucu kipinden. SAF. */
 export function errorStripUnit(mode: 'span' | 'trace' | 'chip'): string {
   return mode === 'span' ? 'spans' : 'traces';

@@ -35,4 +35,24 @@ describe('api.ts qs() çağrıları (v0.10.2200)', () => {
     expect(urls).toHaveLength(1);
     expect(urls[0]).toMatch(/\/api\/ml\/profiles\?offset=0&limit=50$/);
   });
+
+  it('operationNames: penceresiz from/to göndermez; pencereyle ikisini de gönderir', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', (url: unknown) => {
+      urls.push(String(url));
+      return Promise.resolve(new Response(JSON.stringify({ names: [], total: 0, hasMore: false }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      }));
+    });
+    await api.operationNames('login-api', 'post', 200);
+    await api.operationNames('login-api', 'post', 200, 0, { from: 1000, to: 2000 });
+    expect(urls).toHaveLength(2);
+    const p0 = new URLSearchParams(urls[0].split('?')[1]);
+    expect(p0.has('from')).toBe(false);
+    expect(p0.has('to')).toBe(false);
+    const p1 = new URLSearchParams(urls[1].split('?')[1]);
+    expect(p1.get('from')).toBe('1000');
+    expect(p1.get('to')).toBe('2000');
+    expect(p1.get('service')).toBe('login-api');
+  });
 });

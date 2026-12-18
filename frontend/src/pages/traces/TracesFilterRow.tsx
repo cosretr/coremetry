@@ -19,8 +19,12 @@
 // görünüm seçenekleri; grafik ve tablo değil. Her yuva içeriği kutu üretmeyen
 // `.trl-fbwrap` (display: contents) ile sarılır.
 //
-// B modeli (karar 5): her değişiklik TASLAĞA (pages/traces/filterDraft);
-// sorgu yalnız Ara / ⌘Enter / Ctrl+Enter ile, tek tur. Bu bileşen sorgu
+// 2026-12-18 (operatör: "her seferinde Ara'ya basmak zorundayım") — karar 5
+// "B" geri alındı: `onDraft` yalnız TAMAMLANMIŞ seçimlerde çağrılır ve sayfa
+// onu aynı olayda uygular (Traces.tsx commitDraft; tek tur, net değişiklik
+// yoksa istek yok). Yazılan metin (arama metni, süre sayıları, çip değeri)
+// açık parçanın yerel durumunda kalır; Enter / onay / seçim olmadan onDraft
+// çağrılmaz. Ara / ⌘Enter bekleyeni uygular, yoksa yeniler. Bu bileşen sorgu
 // atmaz; yalnız öneri uçlarını (servis / operasyon adları, anahtar ve değer
 // önerileri) çağırır — açılır parça açıkken.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -64,6 +68,7 @@ export interface TracesFilterRowProps {
   draft: TracesFilterState;
   marks: PendingMarks;
   pending: boolean;
+  /** Tamamlanmış seçim: sayfa taslağa yazar ve aynı olayda uygular. */
   onDraft(update: (d: TracesFilterState) => TracesFilterState): void;
   onApply(): void;
   onTraceJump(id: string): void;
@@ -122,7 +127,7 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
       seeds: key => FILTER_SUGGESTED_VALUES[key] ?? [],
       valueLabel: (key, v) => (isHttpStatusKey(key) && v === '0' ? `0 — ${tl('trc.noHttpStatus', lang)}` : undefined),
       parse: parseExpression,
-      applyHint: tl('fb.value.hint', lang),
+      // 2026-12-18 — "Ara ile gönderilir" ipucu düştü: onay anında uygular.
     };
   }, [keys, observed, p.rangeNs, lang]);
 
@@ -208,6 +213,14 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
   const quick = [...TRACES_QUICK_FILTERS, ...recent.filter(r => !TRACES_QUICK_FILTERS.some(q => sameExpr(q, r)))];
 
   // ⌘Enter dinleyicisi: kutu üretmeyen sarmalayıcı (`.trl-fbwrap`, display: contents).
+  // Operasyon kutusunda yazılan (henüz Enter'lanmamış) metin; açılışta sıfırlanır.
+  const opTypedRef = useRef('');
+  const onOpTyped = (q: string) => {
+    const tid = traceIdJump(q);
+    if (tid) { p.onTraceJump(tid); return; }
+    onDraft(d => patchBasic(d, { search: q, op: '' }));
+    setOpen(null);
+  };
   const kd = (n: ReactNode) => <div className="trl-fbwrap" onKeyDown={onKeyDown}>{n}</div>;
 
   return (
@@ -228,11 +241,19 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
         + (p.grouped ? 0 : draft.chips.filter(c => !c.disabled).length)}
       filters={kd(<>
         <FilterSlot label={tl('tracesP.slot.op', lang)} value={b.op || b.search} pending={marks.operation}
-          open={open === 'op'} onOpen={() => setOpen('op')} onClose={() => setOpen(null)}
+          open={open === 'op'} onOpen={() => { opTypedRef.current = ''; setOpen('op'); }}
+          onClose={how => {
+            // Dışarı tık / Ara tıkı (onay): okla seçim yapılmadan yazılan metin
+            // uygulanır, düşmez (Esc = vazgeç).
+            const q = opTypedRef.current.trim();
+            opTypedRef.current = '';
+            setOpen(null);
+            if (how === 'commit' && q) onOpTyped(q);
+          }}
           onClear={() => clearSlot('op')} dialogLabel={tl('tracesP.slot.op', lang)} contentClassName="w-96">
           <FilterSlotPicker value={b.op} placeholder={tl('tracesP.slot.opSearch', lang)} scope={b.service}
             recentKey={`operation:${b.service || '*'}`}
-            search={q => api.operationNames(b.service || undefined, q, 200).then(r => ({ items: r.names, total: r.total }))}
+            search={q => api.operationNames(b.service || undefined, q, 200, 0, p.rangeNs).then(r => ({ items: r.names, total: r.total }))}
             typedLabel={q => (traceIdJump(q) ? null : tf('tracesP.slot.opTyped', lang, { q }))}
             extraItems={q => {
               const tid = traceIdJump(q);
@@ -240,12 +261,8 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
             }}
             footer={tl('tracesP.slot.foot', lang)}
             onPick={v => { onDraft(d => patchBasic(d, { op: v, search: '' })); setOpen(null); }}
-            onTyped={q => {
-              const tid = traceIdJump(q);
-              if (tid) { p.onTraceJump(tid); return; }
-              onDraft(d => patchBasic(d, { search: q, op: '' }));
-              setOpen(null);
-            }} />
+            onQuery={q => { opTypedRef.current = q; }}
+            onTyped={q => { opTypedRef.current = ''; onOpTyped(q); }} />
         </FilterSlot>
         <FilterSlot data-tour="traces-min-ms" label={tl('tracesP.slot.duration', lang)} value={durationSummary(b.minMs, b.maxMs)}
           pending={marks.duration} open={open === 'duration'}
@@ -255,7 +272,7 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
             if (how === 'commit') onDraft(d => patchBasic(d, { minMs: range.min, maxMs: range.max }));
           }}
           onClear={() => clearSlot('duration')} dialogLabel={tl('tracesP.slot.duration', lang)} contentClassName="w-72">
-          <FilterRangeForm value={range} onChange={setRange} hint={tl('fb.value.hint', lang)}
+          <FilterRangeForm value={range} onChange={setRange} presetCommits
             presets={DURATION_PRESETS.map(v => ({ min: v, label: `≥ ${msText(v)}` }))}
             onDone={v => { setOpen(null); onDraft(d => patchBasic(d, { minMs: v.min, maxMs: v.max })); }} />
         </FilterSlot>

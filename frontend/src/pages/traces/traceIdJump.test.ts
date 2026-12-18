@@ -63,10 +63,11 @@ describe('kablolama (Traces.tsx)', () => {
     expect(src).not.toMatch(/draft\.traceId|filter\.traceId/);
     expect(src).not.toMatch(/\['traceId',/);
   });
-  // Filtre çubuğu FAZ 3 — apply en son TASLAĞI okur (karar 5 "B").
+  // Filtre çubuğu FAZ 3 — apply en son TASLAĞI okur. 2026-12-18: seçim anında
+  // uygular (commitDraft); atlayış yalnız Ara'da ya da yeni yazılan terimde.
   it('apply operasyon kutusunun terimini atlayış için okur', () => {
     expect(src).toContain('const tid = traceIdJump(d.basic.search);');
-    expect(src).toMatch(/if \(tid\) \{ navigate\(traceHref\(tid, \{ pageRange: range \}\)\); return; \}/);
+    expect(src).toMatch(/if \(tid && \(!commit \|\| d\.basic\.search !== cur\.filter\.search\)\) \{ navigate\(traceHref\(tid, \{ pageRange: range \}\)\); return; \}/);
   });
   // FAZ 3 — operasyon kutusu "Operasyon" yuvasında (pages/traces/TracesFilterRow).
   it('operasyon yuvası yazılanı search’e, seçileni op’a yazar; 32 hane anında trace’e gider', () => {

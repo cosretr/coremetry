@@ -1,9 +1,10 @@
-// filterDraft — filtre çubuğu FAZ 3 (Traces, karar 5 "B: hepsi Ara ile").
-// SAF taslak / uygulanmış modeli. Süzgeç satırındaki her değişiklik TASLAĞA
-// yazılır; sorgu ve URL UYGULANMIŞ durumdan okunur; "Ara" (⌘Enter /
-// Ctrl+Enter) taslağı tek turda uygular. Net değişiklik yoksa Ara istek
-// göndermez (netEqual). Zaman aralığı ve görünüm seçimi bu modelin dışında
-// (anında).
+// filterDraft — filtre çubuğu FAZ 3 (Traces). SAF taslak / uygulanmış modeli.
+// Sorgu ve URL UYGULANMIŞ durumdan okunur. 2026-12-18 (operatör) — karar 5
+// "B: hepsi Ara ile" geri alındı: tamamlanmış her seçim taslağa yazılır ve
+// sayfa onu aynı olayda uygular (Traces.tsx commitDraft); net değişiklik
+// yoksa istek gitmez (netEqual). "Ara" (⌘Enter / Ctrl+Enter) bekleyeni
+// uygular, yoksa aynı sorguyu yeniden koşar. Zaman aralığı ve görünüm
+// seçimi bu modelin dışında (anında).
 //
 // Çip = DraftChip { expr, disabled?, pinned? }. `expr` URL'den gelen
 // FilterExpr'in KENDİSİDİR: dokunulmamış çip özgün ifadeyi bayt bayt korur,

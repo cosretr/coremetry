@@ -363,7 +363,17 @@ func foldHeadBuckets(count, rt []SpanMetricPoint, first, stepNs int64) ([]SpanMe
 // (liste WHERE'i 5 dk hizalı başlar, buildGetTracesWhere) İLK kovaya katlanır;
 // x ekseni pencereye sabit, aksi hâlde eksen dışında kalıp toplamdan düşerlerdi.
 // Bind sırası: pencere başı (ns), step (ns), step (ns).
-const traceErrHistBucketExpr = "intDiv(greatest(toUnixTimestamp64Nano(time), ?), ?) * ?"
+//
+// 2026-12-18 (operator-reported, prod: one env + Errors only → list full,
+// strip "No traces in view to bucket.", REQUESTS 0) — the driver binds the
+// Go int64 values as bare literals; ClickHouse types a positive literal as
+// UInt64, so greatest(Int64, UInt64) and the product came back UInt64 and
+// rows.Scan into int64 failed ("converting UInt64 to *int64"). The raw span
+// path (① and ③ without the rollup: env / cluster scope) therefore errored
+// on EVERY non-empty window since v0.10.1082; only empty windows "worked".
+// toInt64() pins the bucket to Int64 (chsmoke:
+// TestCHSmokeTraceErrorHistogramEnvScope).
+const traceErrHistBucketExpr = "intDiv(greatest(toUnixTimestamp64Nano(time), toInt64(?)), toInt64(?)) * toInt64(?)"
 
 // traceErrHistSpanSQL — SAF: ① span kipi. Yer tutucu sırası: kova (3), WHERE.
 // q bind değil, SQL metnine sayı olarak girer (handler beyaz listesinden).

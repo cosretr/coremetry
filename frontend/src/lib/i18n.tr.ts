@@ -5182,6 +5182,8 @@ export const TR: Record<string, string> = {
   'trc.id.filtered': 'Trace {id} bulundu ama listeye girmedi: servis / süzgeç / Root / yalnız-hata seçimi onu eledi.',
   'trc.op.entry': 'Servis giriş span\'i',
   'trc.op.root': 'Kök',
+  'trc.vol.loading': 'Şerit yükleniyor…',
+  'trc.vol.failed': 'Şerit okunamadı — sayılar bilinmiyor (sıfır değil). Sayfayı yenileyin.',
   'trc.vol.errElsewhere': 'Süzgece uyan span\'lerin hiçbiri hatalı değil — hata aynı trace\'in başka bir span\'inde. Liste trace düzeyinde eşleşir; grafiği görmek için Errors\'u kaldırın.',
   'trc.vol.hint.chip': 'Liste ile aynı küme (çipler trace düzeyinde): çipler aynı trace\'in farklı span\'lerinde olabilir; şerit listenin trace\'lerini başlangıç zamanına göre sayar.',
   'trc.vol.hint.scope': 'Errors: kapsamdaki TÜM hatalı span\'ler sayılır (giriş, istemci, iç) — listenin yüklemiyle aynı (liste bu span\'leri taşıyan trace\'leri gösterir; liste tavanlıysa yalnız en yeni trace\'leri).',

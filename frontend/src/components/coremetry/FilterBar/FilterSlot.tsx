@@ -83,8 +83,10 @@ export interface FilterSlotPickerProps {
   extraItems?(q: string): SlotExtraItem[];
   /** Seçim (liste, son kullanılan, "Tümü" = ''). */
   onPick(value: string): void;
-  /** Yazılan metin: ok kullanılmadan Enter ya da yazılan öğesi. */
+  /** Yazılan metin: ok kullanılmadan Enter / ⌘Enter ya da yazılan öğesi. */
   onTyped(q: string): void;
+  /** Kutudaki metin her değiştiğinde (dışarı tıkla onayda yazılanı uygulamak için). */
+  onQuery?(q: string): void;
   footer?: string;
 }
 
@@ -106,7 +108,8 @@ export function FilterSlotPicker(p: FilterSlotPickerProps) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') { if (!nav) { e.preventDefault(); setNav(true); } return; }
     if (e.key !== 'Enter') return;
     // ⌘Enter / Ctrl+Enter çubuğun Ara'sıdır: cmdk gizli seçili öğeyi seçmesin, olay çubuğa gitsin.
-    if (e.metaKey || e.ctrlKey) { e.preventDefault(); return; }
+    // Ara bekleyeni uygular: ok yoksa yazılan metin önce uygulanır (yoksa Ara onu düşürürdü).
+    if (e.metaKey || e.ctrlKey) { e.preventDefault(); if (!nav && typed) p.onTyped(typed); return; }
     if (nav) return;
     e.preventDefault();
     if (typed) p.onTyped(typed); // ok yoksa yazılan (karar 1); boşsa hiçbir şey (karar 2)
@@ -116,7 +119,7 @@ export function FilterSlotPicker(p: FilterSlotPickerProps) {
     <div className="grid text-sm">
       <Command shouldFilter={false} disablePointerSelection onKeyDown={onKeyDown}
         className={cn('rounded-none bg-transparent', !nav && '**:data-[selected=true]:bg-transparent')}>
-        <CommandInput value={q} onValueChange={v => { setQ(v); setNav(false); }} placeholder={p.placeholder} aria-label={p.placeholder} />
+        <CommandInput value={q} onValueChange={v => { setQ(v); setNav(false); p.onQuery?.(v); }} placeholder={p.placeholder} aria-label={p.placeholder} />
         <CommandList>
           {extra.length > 0 && (
             <CommandGroup>
@@ -175,13 +178,15 @@ export interface FilterRangeFormProps {
   onChange(v: RangeValue): void;
   onDone(v: RangeValue): void;
   presets?: Array<{ label: string; min: string }>;
+  /** Hazır değer tıkı formu onaylar (onDone) — yalnız değeri doldurmak yerine (Traces, 2026-12-18). */
+  presetCommits?: boolean;
   hint?: string;
 }
 
 /** Ondalık kabul edilir (bugünkü number kutusu gibi; açık soru 22). */
 const num = (s: string) => s.replace(/[^\d.]/g, '');
 
-export function FilterRangeForm({ value, onChange, onDone, presets = [], hint }: FilterRangeFormProps) {
+export function FilterRangeForm({ value, onChange, onDone, presets = [], presetCommits, hint }: FilterRangeFormProps) {
   const lang = useLang();
   return (
     <form className="grid gap-2 p-3 text-xs" onSubmit={e => { e.preventDefault(); onDone(value); }}>
@@ -199,7 +204,7 @@ export function FilterRangeForm({ value, onChange, onDone, presets = [], hint }:
         <div className="flex flex-wrap gap-1">
           {presets.map(pr => (
             <Button key={pr.min} type="button" size="xs" variant="outline" aria-pressed={value.min === pr.min}
-              onClick={() => onChange({ ...value, min: pr.min })}>{pr.label}</Button>
+              onClick={() => (presetCommits ? onDone({ ...value, min: pr.min }) : onChange({ ...value, min: pr.min }))}>{pr.label}</Button>
           ))}
         </div>
       )}

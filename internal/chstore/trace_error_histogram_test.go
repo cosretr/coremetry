@@ -93,7 +93,7 @@ func TestTraceErrHistSpanSQLGolden(t *testing.T) {
 	}
 	got := traceErrHistSpanSQL(wc.sql(), 0.95)
 	want := `
-		SELECT intDiv(greatest(toUnixTimestamp64Nano(time), ?), ?) * ? AS bucket,
+		SELECT intDiv(greatest(toUnixTimestamp64Nano(time), toInt64(?)), toInt64(?)) * toInt64(?) AS bucket,
 		       count() AS n,
 		       toFloat64(quantileTDigest(0.95)(duration / 1e6)) AS rt
 		FROM spans ` + wantWhere + `

@@ -125,8 +125,8 @@ describe('/traces — op_group çipi (v0.10.1115)', () => {
     expect(fs.some(f => f.k === 'kind')).toBe(false);
   });
 
-  // Filtre çubuğu FAZ 3 (karar 5 "B") — × taslaktan kaldırır; sorgu Ara ile.
-  it('✕ çipi kaldırır; Ara\'dan sonraki liste isteği süzgeçsiz', async () => {
+  // 2026-12-18 — × çipi kaldırır ve anında uygular (karar 5 "B" geri alındı).
+  it('✕ çipi kaldırır; anında tek liste isteği, süzgeçsiz', async () => {
     await mountTraces(url);
     const x = host!.querySelector('[data-chip-index] [aria-label^="Kaldır: op_group eşittir"]') as HTMLElement;
     expect(x).not.toBeNull();
@@ -134,11 +134,8 @@ describe('/traces — op_group çipi (v0.10.1115)', () => {
     await act(async () => { x.click(); });
     await settle();
     expect(host!.querySelectorAll('[data-chip-index]').length).toBe(0);
-    expect(m.listParams.length).toBe(before);
-    const ara = host!.querySelector('.fb-apply button') as HTMLElement;
-    expect(ara.textContent).toBe('Ara');
-    await act(async () => { ara.click(); });
-    await settle();
+    // 2026-12-18 — × anında uygular: tek liste isteği, Ara gerekmez.
+    expect(m.listParams.length).toBe(before + 1);
     const last = m.listParams[m.listParams.length - 1];
     expect(last.filters).toBeUndefined();
   });

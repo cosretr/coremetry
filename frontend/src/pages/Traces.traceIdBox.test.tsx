@@ -151,14 +151,14 @@ describe('/traces — Trace ID kutusu kalktı (v0.10.1423)', () => {
     expect(host!.querySelector('[data-testid="trace-page"]')).not.toBeNull();
   });
 
-  it('operasyon kutusuna function_id → arama terimi (Ara ile liste + URL ?search=)', async () => {
+  it('operasyon kutusuna function_id → arama terimi (Enter anında liste + URL ?search=)', async () => {
     await mountTraces('/traces');
     await openOp();
     await typeInto(opInput()!, 'KYC-ID-42');
-    enter(opInput()!);
     await settle();
-    expect(new URLSearchParams(window.location.search).get('search')).toBeNull(); // taslak (karar 5)
-    await act(async () => { (host!.querySelector('.fb-apply button') as HTMLElement).click(); });
+    // 2026-12-18 — yazılan metin Enter'a kadar uygulanmaz.
+    expect(new URLSearchParams(window.location.search).get('search')).toBeNull();
+    enter(opInput()!);
     await settle();
     expect(window.location.pathname).toBe('/traces');
     expect(new URLSearchParams(window.location.search).get('search')).toBe('KYC-ID-42');

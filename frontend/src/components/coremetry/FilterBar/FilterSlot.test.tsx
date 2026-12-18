@@ -95,6 +95,20 @@ describe('FilterRangeForm / FilterToggle', () => {
     act(() => ([...host!.querySelectorAll('button')].find(b => b.textContent === 'Clear')!).click());
     expect(onDone).toHaveBeenLastCalledWith({ min: '', max: '' });
   });
+  it('presetCommits: hazır değer tıkı formu onaylar (yazılan en çok korunur)', async () => {
+    const onDone = vi.fn();
+    function H() {
+      const [v, setV] = useState<RangeValue>({ min: '', max: '' });
+      return <FilterRangeForm value={v} onChange={setV} onDone={onDone} presetCommits presets={[{ label: '≥ 500 ms', min: '500' }]} />;
+    }
+    render(<H />);
+    const [, max] = [...host!.querySelectorAll('input')] as HTMLInputElement[];
+    await type(max, '900');
+    expect(onDone).not.toHaveBeenCalled();
+    act(() => (host!.querySelector('button[aria-pressed]') as HTMLButtonElement).click());
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenLastCalledWith({ min: '500', max: '900' });
+  });
   it('toggle aria-pressed ve onPressedChange', () => {
     const on = vi.fn();
     render(<FilterToggle label="Errors only" pressed={false} onPressedChange={on} tone="err" />);

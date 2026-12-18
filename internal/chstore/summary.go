@@ -129,10 +129,21 @@ func operationNamesFallbackPlan(service, pattern string) (extra string, args []a
 }
 
 func (s *Store) ListOperationNames(ctx context.Context, service, pattern string, limit, offset int) ([]string, int, error) {
+	return s.ListOperationNamesInWindow(ctx, service, pattern, time.Time{}, time.Time{}, limit, offset)
+}
+
+// ListOperationNamesInWindow — ListOperationNames + isteğe bağlı pencere
+// (/traces Operation kutusu). Pencereli okuma sıfır ad dönerse liste BOŞ
+// döner, ham-span fallback'ine düşülmez — tek istisna: MV o servis (+ desen)
+// için penceresiz de boşsa (degrade kurulum, v0.8.234) bugünkü fallback
+// aynen koşar. Bunu bir ucuz LIMIT 1 yoklaması ayırır; yalnız pencereli
+// sonuç boşken koşar.
+func (s *Store) ListOperationNamesInWindow(ctx context.Context, service, pattern string, from, to time.Time, limit, offset int) ([]string, int, error) {
 	if limit <= 0 {
 		limit = 200
 	}
-	wc, orderBy := operationNamesQuery(service, pattern)
+	windowed := operationNamesWindowed(from, to)
+	wc, orderBy := operationNamesWindowQuery(service, pattern, from, to)
 
 	var total uint64
 	if err := s.telemetryReadConn().QueryRow(ctx,
@@ -142,6 +153,21 @@ func (s *Store) ListOperationNames(ctx context.Context, service, pattern string,
 		return nil, 0, err
 	}
 	if total == 0 {
+		if windowed {
+			// Pencerede ad yok: MV bu servis için penceresiz doluysa cevap
+			// gerçekten boş; değilse degrade kurulum → bugünkü fallback.
+			pwc, _ := operationNamesQuery(service, pattern)
+			var hasRows uint8
+			if err := s.telemetryReadConn().QueryRow(ctx,
+				"SELECT count() > 0 FROM (SELECT name FROM operation_summary_5m "+pwc.sql()+
+					" LIMIT 1) SETTINGS max_execution_time = 25",
+				pwc.args...).Scan(&hasRows); err != nil {
+				return nil, 0, err
+			}
+			if hasRows != 0 {
+				return []string{}, 0, nil
+			}
+		}
 		// v0.8.234 — same MV-empty fallback as ListServiceNames (see the
 		// comment there): degraded external-Distributed installs keep
 		// their OperationPicker instead of an empty dropdown.

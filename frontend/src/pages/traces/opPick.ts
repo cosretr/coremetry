@@ -16,10 +16,14 @@
 import type { FilterExpr } from '@/lib/types';
 import { t, type Lang } from '@/lib/i18n';
 
-/** `?op=` → sunucu çipi; boş → yok. */
+/**
+ * `?op=` → sunucu çipi; boş → yok. Operator-reported 2026-12-18: the value
+ * goes VERBATIM. The picker lists raw span names and the server matches
+ * `name = ?` exactly; trimming here missed spans whose name carries edge
+ * whitespace, while a hand-built `name = …` chip (raw value) matched them.
+ */
 export function opChipFor(op: string): FilterExpr[] {
-  const v = op.trim();
-  return v ? [{ k: 'operation', op: '=', v: [v] }] : [];
+  return op.trim() ? [{ k: 'operation', op: '=', v: [op] }] : [];
 }
 
 /** Name hücresinin metni: seçilen operasyon varsa o, yoksa kök adı, o da yoksa '—'. */

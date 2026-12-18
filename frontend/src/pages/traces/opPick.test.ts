@@ -10,6 +10,13 @@ describe('opPick — saf', () => {
     expect(opChipFor('  ')).toEqual([]);
     expect(opChipFor('SELECT shop.orders')).toEqual([{ k: 'operation', op: '=', v: ['SELECT shop.orders'] }]);
   });
+  it('operator-reported 2026-12-18: the picked name is sent verbatim (no trim) — span names may carry edge whitespace', () => {
+    // The picker lists raw span names; the server matches `name = ?` exactly
+    // (no trim). A trimmed value missed every span whose name ends or starts
+    // with whitespace, while a hand-built `name = …` chip (raw value) matched.
+    expect(opChipFor('POST /app/login/mobile/login ')).toEqual([{ k: 'operation', op: '=', v: ['POST /app/login/mobile/login '] }]);
+    expect(opChipFor(' SELECT users\n')).toEqual([{ k: 'operation', op: '=', v: [' SELECT users\n'] }]);
+  });
   it('Name hücresi: seçilen operasyon yazılır, kök farklıysa ipucunda', () => {
     expect(opCellText('', 'root-op')).toBe('root-op');
     expect(opCellText('', '')).toBe('—');

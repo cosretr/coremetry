@@ -19,8 +19,10 @@ package chstore
 // kaldırmak 2. testi düşürür.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOperationNamesQueryExcludesSelfTelemetryWhenUnscoped(t *testing.T) {
@@ -88,5 +90,41 @@ func TestOperationNamesFallbackPlanMatchesMVPath(t *testing.T) {
 	_, svcPage := rawPickerSQL("service_name", "")
 	if !strings.Contains(svcPage, "ORDER BY service_name") {
 		t.Fatalf("rawPickerSQL varsayılanı kolon sıralaması: %s", svcPage)
+	}
+}
+
+// Operatör 2026-12-18 (/traces): Operation kutusu seçili pencereye bağlı.
+// Pencere yoksa / geçersizse WHERE eskisinin aynısı; pencereliyse time_bucket
+// DateTime sınırı (alt sınır 5 dk kova başına inik, chDateTimeArg biçimi).
+func TestOperationNamesWindowQuery(t *testing.T) {
+	from := time.Date(2026, 12, 18, 9, 7, 42, 500, time.UTC)
+	to := time.Date(2026, 12, 18, 12, 7, 42, 900, time.UTC)
+	cases := []struct {
+		name     string
+		from, to time.Time
+		wantSQL  string
+		wantArgs []any
+	}{
+		{"no window", time.Time{}, time.Time{},
+			"WHERE service_name = ? AND name ILIKE ?", []any{"login-api", "%login%"}},
+		{"only from", from, time.Time{},
+			"WHERE service_name = ? AND name ILIKE ?", []any{"login-api", "%login%"}},
+		{"to before from", to, from,
+			"WHERE service_name = ? AND name ILIKE ?", []any{"login-api", "%login%"}},
+		{"window", from, to,
+			"WHERE service_name = ? AND name ILIKE ? AND time_bucket >= toDateTime(?, 'UTC') AND time_bucket <= toDateTime(?, 'UTC')",
+			[]any{"login-api", "%login%", "2026-12-18 09:05:00", "2026-12-18 12:07:42"}},
+	}
+	for _, c := range cases {
+		wc, order := operationNamesWindowQuery("login-api", "login", c.from, c.to)
+		if got := wc.sql(); got != c.wantSQL {
+			t.Errorf("%s: sql\n got %s\nwant %s", c.name, got, c.wantSQL)
+		}
+		if fmt.Sprint(wc.args) != fmt.Sprint(c.wantArgs) {
+			t.Errorf("%s: args got %v want %v", c.name, wc.args, c.wantArgs)
+		}
+		if !strings.Contains(order, "startsWith") {
+			t.Errorf("%s: prefix ordering lost: %q", c.name, order)
+		}
 	}
 }

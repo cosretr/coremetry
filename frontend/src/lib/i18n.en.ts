@@ -5244,6 +5244,8 @@ export const EN: Record<string, string> = {
   'trc.id.filtered': 'Trace {id} was found but did not make the list: the service / filter / Root / errors-only selection excluded it.',
   'trc.op.entry': 'Service entry span',
   'trc.op.root': 'Root',
+  'trc.vol.loading': 'Loading the strip…',
+  'trc.vol.failed': 'Could not load the strip — counts are unknown (not zero). Refresh the page.',
   'trc.vol.errElsewhere': 'None of the spans matching the filter failed — the error is on another span of the same trace. The list matches at trace level; turn off Errors to see the chart.',
   'trc.vol.hint.chip': 'Same set as the list (chips at trace level): chips may match different spans of the same trace; the strip counts the list traces by start time.',
   'trc.vol.hint.scope': 'Errors: ALL failed spans in scope are counted (entry, client, internal) — same predicate as the list (the list shows the traces carrying these spans; if the list is capped, only the newest traces).',

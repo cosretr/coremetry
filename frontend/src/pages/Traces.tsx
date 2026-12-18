@@ -17,7 +17,7 @@
 // Range is the SINGLE-source-of-truth via useUrlRange; timeRangeToNs(range)
 // only ever runs inside a useMemo([range]) (the v0.5.184 trap).
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, Suspense, Fragment } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, Suspense, Fragment } from 'react';
 import { ownedParamSig, nextUrlRemountKey, type UrlKeyState } from '@/lib/urlRemountKey';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { rowActivation } from '@/lib/a11y';
@@ -97,7 +97,7 @@ import { traceHref } from '@/lib/traceHref';
 import { useThinnedNote } from '@/components/traces/thinnedNote';
 import { VolumeChart } from '@/components/traces/VolumeChart';
 import { STRIP_STATS, STRIP_STAT_DEFAULT, parseStripStat, stripStatHeaderLabel, type StripStat } from '@/components/traces/stripStat';
-import { stripScope, stripRootOnly, volumeEmptyNote, volumeUnitFor, stripHeaderStats, errorStripUnit, errorStripHint } from '@/components/traces/volumeSeries';
+import { stripScope, stripRootOnly, volumeEmptyNote, volumeUnitFor, stripHeaderStats, errorStripUnit, errorStripHint, stripReadState, stripStateNote } from '@/components/traces/volumeSeries';
 import { traceScopeParams, errorStripEligible, errorStripScopeOnly, chipStripEligible } from './traces/scopeParams'; // v0.10.1082; v0.10.1101 çipsiz; v0.10.1801 çip-trace
 import { groupLeaves } from '@/lib/urlState';
 import { LatencyScatter } from '@/components/traces/LatencyScatter';
@@ -113,6 +113,8 @@ import { useBusinessCodeLabels } from '@/components/coremetry/BusinessCode'; // 
 // yoluydu ve kullanılmıyordu.
 type View = 'list' | 'aggregate' | 'shapes';
 const STRIP_COLLAPSED_KEY = 'traces-strip-collapsed'; // v0.10.724
+// 2026-12-18 — strip request failed: no series, counts unknown (stripReadState).
+const STRIP_FAILED = { count: null, errors: null, rt: null, failed: true } as const;
 type GroupBy =
   | 'operation' | 'service' | 'kind' | 'status'
   | 'http_method' | 'http_route' | 'http_status'
@@ -392,10 +394,10 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // v0.10.752 — istek çipleri = operatörün çipleri + seçilen operasyon (?op=).
   // URL'e advFilters yazılır (op kendi paramında); sunucuya bu gider.
   const advFiltersEff = useMemo<FilterExpr[]>(() => [...advFilters, ...opChipFor(filter.op)], [advFilters, filter.op]);
-  // Filtre çubuğu FAZ 3 (karar 5 "B: hepsi Ara ile") — süzgeç satırının
-  // TASLAĞI. `filter` + `advFilters` UYGULANMIŞ durumdur: URL, sorgular ve CSV
-  // yalnız ondan okur. Satırdaki her değişiklik taslağa; Ara / ⌘Enter tek
-  // turda uygular (apply). Anında yazan dış yazıcılar (Aggregated satır tıkı,
+  // Filtre çubuğu FAZ 3 — süzgeç satırının TASLAĞI. `filter` + `advFilters`
+  // UYGULANMIŞ durumdur: URL, sorgular ve CSV yalnız ondan okur. 2026-12-18:
+  // tamamlanmış her seçim taslağa yazılır ve aynı olayda uygulanır
+  // (commitDraft); Ara / ⌘Enter bekleyeni uygular ya da yeniler (apply). Anında yazan dış yazıcılar (Aggregated satır tıkı,
   // kök geri dönüşü, requireServices bandı, Sıfırla) ikisini birlikte yazar.
   // Ref: ⌘Enter açık parçanın taslağını bitirip AYNI olayda uygular — apply
   // en son taslağı state'in yerleşmesini beklemeden okur.
@@ -745,6 +747,9 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     // v0.10.2477 — seriler ince çizgi adımında (sunucunun stepSeconds'u);
     // çubuklar barStepSec'e istemcide toplanır (volumeSeries stripBarStep).
     grid?: { lineStepSec: number; barStepSec: number };
+    // 2026-12-18 — the request failed: counts are unknown, not zero
+    // (stripReadState; null = no answer yet).
+    failed?: boolean;
   } | null>(null);
   useEffect(() => {
     if (view !== 'list') return;
@@ -790,7 +795,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
             grid: gridFor(r.stepSeconds),
           });
         })
-        .catch((e: unknown) => { if (!cancelledE && !isCanceled(e)) setVolSeries(null); });
+        .catch((e: unknown) => { if (!cancelledE && !isCanceled(e)) setVolSeries(STRIP_FAILED); });
       return () => { cancelledE = true; ctlE.abort(); };
     }
     // v0.10.655 (operatör, prod: "filtreli sorguda 34 trace, histogram milyon")
@@ -871,9 +876,9 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
           grid: gridFor(r.stepSeconds),
         });
       })
-      .catch((e: unknown) => { if (!cancelled && !isCanceled(e)) setVolSeries(null); });
+      .catch((e: unknown) => { if (!cancelled && !isCanceled(e)) setVolSeries(STRIP_FAILED); });
     return () => { cancelled = true; ctl.abort(); };
-  }, [view, listRangeNs, filter, env, clusterScope, advFiltersEff, grouped, advGroupParam, advGroup, stripStat]); // v0.10.655 advGroupParam // v0.10.484, v0.10.513 stripStat, v0.10.523 traceId; v0.10.1082 filter (Errors şeridi uygunluğu süre/services'i de okur)
+  }, [view, listRangeNs, filter, env, clusterScope, advFiltersEff, grouped, advGroupParam, advGroup, stripStat, retryNonce]); // 2026-12-18 retryNonce (Ara = yenile) // v0.10.655 advGroupParam // v0.10.484, v0.10.513 stripStat, v0.10.523 traceId; v0.10.1082 filter (Errors şeridi uygunluğu süre/services'i de okur)
 
   // v0.9.637 — anahtar önerisi YALNIZ boş sonuçta çekilir. CLAUDE.md
   // ES/CH maliyet disiplini: liste boyunca prefetch yok, poll yok —
@@ -939,19 +944,65 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // picker auto-commit race).
   // v0.10.1423 — operasyon kutusuna yazılan TAM 32-hex trace id arama değil
   // atlayış: trace'e gider (eski Trace ID kutusunun işi; traceIdJump.ts).
-  // Filtre çubuğu FAZ 3 — 250 ms otomatik uygulama (autoApply) kalktı: Ara /
-  // ⌘Enter / Ctrl+Enter taslağı TEK turda uygular; net değişiklik yoksa istek
-  // yok. Gruplu kipte çipler kurucuda anında uygulanır (taslak yalnız temel
-  // alanlar için karşılaştırılır).
-  const apply = () => {
+  // 2026-12-18 (operator-reported: "every time I have to press Search") —
+  // FAZ 3 karar 5 "B: hepsi Ara ile" GERİ ALINDI. Süzgeç satırındaki her
+  // TAMAMLANMIŞ seçim (servis / operasyon seçimi ya da Enter, süre ön ayarı
+  // ya da formun onayı, Yalnız hata / Yalnız kök, hızlı çip, "+ Süzgeç"
+  // çipinin onayı, çip düzenleme / kaldırma / devre dışı, ×, Geri al, satır
+  // ve sütun başlığı süzgeçleri) commitDraft ile taslağa yazılır VE aynı
+  // olayda uygulanır: tek tur, net değişiklik yoksa istek yok. Yazılan metin
+  // (operasyon arama metni, süre sayıları, çip değeri) açık parçanın yerel
+  // durumunda kalır; Enter / onay / seçim olmadan taslağa bile girmez.
+  // Taslak ref'i eşzamanlı güncellendiği için seçim hemen ardından gelen
+  // uygulamada eski değeri değil seçilen değeri okur (auto-commit yarışı).
+  // Ara / ⌘Enter / Ctrl+Enter: bekleyen varsa uygular, yoksa aynı sorguyu
+  // yeniden koşar (yenile). Gruplu kipte çipler kurucuda anında uygulanır
+  // (taslak yalnız temel alanlar için karşılaştırılır).
+  // Uygulanmış durumun EN SON hâli: Geri al gibi önceki bir render'da
+  // yakalanmış geri çağrılar da bayat `filter` ile karşılaştırıp istek
+  // atlamasın (ya da aynı olaydaki ikinci uygulama çift yazmasın).
+  const appliedRef = useRef({ filter, advFilters });
+  useLayoutEffect(() => { appliedRef.current = { filter, advFilters }; }, [filter, advFilters]);
+  // Ara'nın tek tıkta ikinci tur atmaması için: net uygulama sayacı ve
+  // "bu olayda zaten uygulandı" işareti (bir sonraki görevde söner).
+  const appliedSeqRef = useRef(0);
+  const appliedThisTickRef = useRef(false);
+  const applyDraft = (commit: boolean) => {
     const d = fdraftRef.current;
+    const cur = appliedRef.current;
     const tid = traceIdJump(d.basic.search);
-    if (tid) { navigate(traceHref(tid, { pageRange: range })); return; }
+    // Bir çip ya da düğme seçimi, URL'den gelmiş (uygulanmış) 32-hex terimle
+    // sayfadan atlamaz: atlayış yalnız yeni yazılan terimde ya da Ara'da.
+    if (tid && (!commit || d.basic.search !== cur.filter.search)) { navigate(traceHref(tid, { pageRange: range })); return; }
     const nextFilters = appliedFilters(d);
-    if (netEqual(d, filter, grouped ? nextFilters : advFilters)) return;
+    if (netEqual(d, cur.filter, grouped ? nextFilters : cur.advFilters)) {
+      if (!commit) setRetryNonce(n => n + 1);
+      return;
+    }
+    const nextBasic = { ...d.basic, requireServices: [...d.basic.requireServices] };
+    appliedSeqRef.current += 1;
+    appliedThisTickRef.current = true;
+    window.setTimeout(() => { appliedThisTickRef.current = false; }, 0);
+    appliedRef.current = { filter: nextBasic, advFilters: grouped ? cur.advFilters : nextFilters };
     setPage(0);
-    setFilter({ ...d.basic, requireServices: [...d.basic.requireServices] });
+    setFilter(nextBasic);
     if (!grouped) setAdvFilters(nextFilters);
+  };
+  // Ara aynı olayda açık bir parçanın onayıyla birlikte gelebilir:
+  //   · Ara tıkı: Radix Popover dışarı tıkı click'e erteler ve belgedeki
+  //     dinleyicide onaylar (onClose('commit')) — Ara'nın onClick'inden SONRA;
+  //   · ⌘Enter kutuda: kutu yazılanı ÖNCE uygular, olay sonra çubuğa çıkar.
+  // Ara hemen koşsaydı ikisi tek tıkta iki tur atardı (eski sorguyu yenile +
+  // yeni sorgu). Karar olayın sonuna ertelenir; aynı olayda (önce ya da
+  // sonra) bir onay uygulandıysa Ara ayrıca yenilemez.
+  const apply = () => {
+    if (appliedThisTickRef.current) return;
+    const seq = appliedSeqRef.current;
+    window.setTimeout(() => { if (appliedSeqRef.current === seq) applyDraft(false); }, 0);
+  };
+  const commitDraft = (fn: (d: TracesFilterState) => TracesFilterState) => {
+    updateDraft(fn);
+    applyDraft(true);
   };
   const reset = () => {
     const empty: TracesBasic = { ...EMPTY_BASIC, requireServices: [] };
@@ -1123,6 +1174,11 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // v0.10.1101 — saf yardımcıya taşındı (stripHeaderStats, vitest'li): sayılar
   // şeridin KENDİ cevabından (Errors şeridinde error-histogram).
   const headerStats = useMemo(() => stripHeaderStats(volSeries), [volSeries]);
+  // 2026-12-18 (operator-reported, prod) — a failed / unanswered strip was
+  // drawn as "No traces in view" + zeros while the list had rows. Numbers
+  // are shown only when the strip answered; otherwise "—" and a state note.
+  const stripState = stripReadState(volSeries);
+  const stripKnown = stripState === 'ok';
 
   const openTrace = (t: TraceRow) => navigate(traceHref(t.traceId, { pageRange: range }));
 
@@ -1268,7 +1324,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   const onColAction = (colId: string, a: ColFilterAction) => {
     const next = applyColFilter(colState, colId, a);
     const patch = { service: next.service, op: next.op, hasError: next.hasError, minMs: next.minMs, maxMs: next.maxMs };
-    if (!grouped) { updateDraft(d => withEnabledFilters(patchBasic(d, patch), next.filters)); return; }
+    if (!grouped) { commitDraft(d => withEnabledFilters(patchBasic(d, patch), next.filters)); return; }
     setFilter(f => ({ ...f, ...patch }));
     updateDraft(d => patchBasic(d, patch));
     setAdvGroup(g => (g ? { ...g, filters: next.filters } : g));
@@ -1474,7 +1530,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       <>
         {/* v0.10.268 — giriş span'ı sayımı: servisli pencerede trace, servissiz istek. */}
         {/* v0.10.1101 — Errors şeridinde başlık giriş span'i SAYMAZ; ipucu şeridin kendi tanımı. */}
-        <HeaderStat label={volumeUnit.toUpperCase()} value={fmtNum(headerStats.total)}
+        <HeaderStat label={volumeUnit.toUpperCase()} value={stripKnown ? fmtNum(headerStats.total) : '—'}
           title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
             : tl('trc.strip.totalTip', lang)} />
         {/* v0.9.222 — scope spelled out. This counts error SPANS
@@ -1482,11 +1538,11 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
             counts error TRACES on the loaded page. Both were right
             and both said "Errors", so 12.4k sitting a few hundred
             pixels above 3 read as a broken number. */}
-        <HeaderStat label={'ERROR ' + volumeUnit.toUpperCase()} value={fmtNum(headerStats.err)}
+        <HeaderStat label={'ERROR ' + volumeUnit.toUpperCase()} value={stripKnown ? fmtNum(headerStats.err) : '—'}
           tone={headerStats.err > 0 ? 'err' : undefined}
           title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
             : tl('trc.strip.errTip', lang)} />
-        <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={`${headerStats.errRate.toFixed(2)}%`} tone={headerStats.errRate > 0 ? 'err' : undefined} />
+        <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={stripKnown ? `${headerStats.errRate.toFixed(2)}%` : '—'} tone={headerStats.errRate > 0 ? 'err' : undefined} />
         <HeaderStat label={stripStatHeaderLabel(stripStat)} value={headerStats.rtAvg ? fmtDur(headerStats.rtAvg) : '—'}
           title={tf('trc.strip.rtTip', lang, { stat: stripStat })} />
       </>
@@ -1509,7 +1565,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         // v0.10.1082 — "hata başka span'de" cümlesi yalnız DOĞRU olduğunda:
         // metric-batch yolu (span düzeyi) + liste dolu. Errors şeridi listeyle
         // aynı kümeyi saydığı için orada boş şerit = boş liste.
-        height={130} unit={volumeUnit} emptyNote={volumeEmptyNote(volumeUnit, filter.hasError, traces.length > 0, !!errStrip, lang)}
+        height={130} unit={volumeUnit} emptyNote={stripStateNote(stripState, lang) ?? volumeEmptyNote(volumeUnit, filter.hasError, traces.length > 0, !!errStrip, lang)}
         hint={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang) : undefined} onBrush={applyBrush} onZoomReset={clearBrush}
         collapsed={stripCollapsed}
         xRange={{ from: listRangeNs.from / 1e9, to: listRangeNs.to / 1e9 }}
@@ -1637,7 +1693,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
           sayım + sıralama + rozetler, viewOptions = görünüm anahtarı + Aggregated
           alanları (anında — karar 5) + Sütunlar (N) ▾. Gövde = bantlar, gruplu kurucu,
           üç görünümün tablosu. */}
-      <TracesFilterRow draft={fdraft} marks={filterMarks} pending={filterPending} onDraft={updateDraft} onApply={apply}
+      <TracesFilterRow draft={fdraft} marks={filterMarks} pending={filterPending} onDraft={commitDraft} onApply={apply}
           onTraceJump={id => navigate(traceHref(id, { pageRange: range }))} grouped={grouped} rootDefLabel={rootDefLabel}
           attrWindow={attrWindow} rangeNs={listRangeNs}
           header={chart} saved={savedNode} actions={pageActions} resultInfo={thinnedNote ? <>{resultInfo}{resultInfo && <span> · </span>}<span>{thinnedNote}</span></> : resultInfo}
@@ -1872,7 +1928,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                                   : a.kind === 'basic' && a.op !== '=' ? `${a.op === '>=' ? '≥' : '≤'} ${durationText(Number(a.op === '>=' ? a.patch.minMs : a.patch.maxMs), lang)}`
                                   : `${a.kind === 'exclude' ? '≠' : '='} ${cf.value}`,
                                 meta: a.kind === 'merge' ? `${opShort('in', lang)}: ${a.values.join(', ')}` : a.kind === 'exclude' ? opShort(a.op, lang) : a.kind === 'chip' ? cf.key : undefined,
-                                onSelect: () => updateDraft(d => applyRowAction(d, a)),
+                                onSelect: () => commitDraft(d => applyRowAction(d, a)),
                               })), ...(id === 'status' ? [] : [{
                                 key: 'copy', label: tl('trc.rowf.copy', lang), separated: true,
                                 onSelect: () => { void copyToClipboard(cf.value).then(ok => { if (ok) toast.success(tl('fb.undo.copied', lang)); }); },
