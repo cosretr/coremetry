@@ -34,7 +34,9 @@ import (
 //     (dayanıklı: failover START zamanını değiştirmez). Karar:
 //       kanıt (aşağıda) → START; generation = pending, started_at =
 //         pending_started_at. Kanıt BİLİNEN bir revizyona dönüşse START
-//         hemen yazılmaz: daha yeni bir KSM örneğinde teyit beklenir (R3).
+//         hemen yazılmaz: daha yeni bir KSM örneğinde teyit beklenir (R3) —
+//         açık olayın KARDEŞ revizyonuna yerleşik yakınsama hariç: o ROLLBACK
+//         değil, olayın yeniden hedeflenmesidir (R2 "binen artış").
 //       kanıt yok + açık olay var → artış olayla birlikte bekler; olay
 //         kapanınca emilir ("ride along": rollout ortasında HPA).
 //       kanıt yok + paused → bekler, zaman aşımı yok (§4.4 adım 5).
@@ -103,12 +105,82 @@ import (
 //       superseded kapanır; açık olay yoksa hedef sessizce benimsenir, OLAY
 //       YAZILMAZ. Onarılmayan yanlış hedef, sonraki HER artışta (HPA dahil)
 //       sahte ROLLBACK + önceki deploy'a sahte "rolled_back" üretiyordu.
-//       BİLİNEN SINIR: R2 yalnız bekleyen artış YOKKEN çalışır. Tek tikte iki
-//       şablon değişiminin açık olayına bir nesil artışı binmişse (rollout
-//       sırasında HPA) gerçek RS'ye yakınsama R3 yolundan geçer ve bir örnek
-//       sonra ROLLBACK START olur (açık olay superseded; R5 onu rolled_back
-//       yapmaz). Hedef seçimi (setEvidence: birden çok bilinmeyen RS'de en
-//       büyük spec) değişmedi — operatör kararı bekliyor.
+//       BİNEN ARTIŞ (2026-12-18; tik tik yeniden üretilen, incelemeden kalan
+//       yanlış durum) — tek tikte iki şablon değişiminin açık olayına bir
+//       nesil artışı binmişse (rollout sırasında HPA) gerçek RS'ye yakınsama
+//       BEKLEYEN artışla birlikte görülür; R3 yolundan geçip bir örnek sonra
+//       ROLLBACK START oluyordu: gerçek deploy superseded, EN YENİ revizyona
+//       HPA saatinde "Rollback" (ara RS ile imaj aynıysa "önceki şablona
+//       dönüş: imaj aynı" notlu config). Artık şu BEŞ koşul birlikteyse olay
+//       o revizyona yeniden hedeflenir (R2 (a) ile aynı yol: new_revision,
+//       imaj, not; R3 bekletmesi yok) ve binen artış, olay kapandıktan sonra
+//       gelen "ride along" artışı gibi işlenir (başka değişiklik yoksa
+//       scale_only emilir) — ridingRetarget:
+//         1. açık olay var ve türü rollback değil (geri alma olayının hedefi
+//            START'ta biliniyordu: seçim yapılmadı, kardeşi yok);
+//         2. iş yükü hedefe YERLEŞTİ (converged: observed ≥ generation, tutma
+//            yok, tek etkin revizyon);
+//         3. hedef, açık olayın eski revizyonu DEĞİL — tek şablon değişimli
+//            olayda rollout ortasında düz `kubectl rollout undo` oraya iner:
+//            R3 teyidiyle ROLLBACK, açık olay rolled_back (R5) — değişmedi
+//            (iki değişimli tikte undo ara revizyona iner: koşul 5, bedel (i));
+//         4. KARDEŞ KORUMASI: hedef, olayın START'ında BİLİNMİYORDU (olayın
+//            hedefiyle aynı tikte ilk görüldü: setEvidence birden çok
+//            bilinmeyen revizyondan birini seçti, bu öbürü). Olay başlamadan
+//            ÖNCE de bilinen bir revizyona dönüş (`undo --to-revision`, eski
+//            revizyon olayın eski revizyonundan da eski) gerçek geri almadır:
+//            R3 teyidiyle ROLLBACK, açık olay superseded (R5 sınırı (ii)) —
+//            değişmedi. Koruma olmasaydı bu geri alma "a>z rollout succeeded"
+//            görünürdü (yalnız 2 + 3 kuralının bedeli; koruma onu kaldırır);
+//         5. STUCK KORUMASI: olay stuck DEĞİL ve hiç stuck olmadı (stuck_at
+//            boş). Tek tikte iki değişimde (a→b→c) seçilen EN YENİ revizyonsa
+//            (c) düz undo ara revizyona (b) iner; b kardeştir, undo'nun kendi
+//            nesil artışı "binen artış" olur → koruma olmasaydı başarısız
+//            deploy "a>b succeeded" görünür, geri alma scale_only emilirdi.
+//            Stuck olayda R3 yolu: ROLLBACK c>b, açık olay superseded.
+//       Koşul 4'ün ayrı kaydı YOK; known_revisions'ın ilk görülme sırasından
+//       okunur: START'ta seçilen revizyon o tike kadar bilinen her şeyden
+//       SONRA, aynı tikte ilk görülen öbür revizyonlardan ÖNCE yazılır →
+//       sıra(olayın eski revizyonu) < sıra(olayın hedefi) < sıra(hedef).
+//       Hedefi boş olmayan açık olay sürerken listeye revizyon eklenmez
+//       (bilinmeyen revizyon ya yeni START'tır ya da evidence_without_bump
+//       ile listenin dışında tutulur) → olayın hedefinden sonra gelenler
+//       START'ta bilinmeyenlerdir. Bu, ÇAĞIRAN SÖZLEŞMESİNE dayanır: kanıt
+//       ailesi yokken (Presence.RSOwner / PodRevisionHash false → kanıt yok)
+//       gözlemde o ailenin revizyonu da yoktur — v2fetch bayrağı ve listeyi
+//       AYNI örnek kümesinden kurar; ayrı kuran bir çağıran, kanıtsız tikte
+//       bilinmeyen revizyonu listeye katıp sonradan "kardeş" saydırırdı.
+//       BİLİNEN SINIRLAR: (i) OPERATÖR KARARI BEKLİYOR (kabul edilen bedelin
+//       DIŞINDA; kabul edilen yalnız "olayın eski revizyonundan da eski
+//       revizyona `undo --to-revision`" idi ve koşul 4 onu zaten kaldırdı) —
+//       hiç stuck olmamış olayda kardeşe gerçek undo ayırt edilemez: tek
+//       tikte iki değişimde (a→b→c) seçilen c ise rollout ortasında düz undo
+//       ara revizyona (b) iner — KSM verisi aynıdır (binen artış + kardeşe
+//       yerleşme; RS yaratılma sırası okunmuyor) → "rollout a>b succeeded"
+//       görünür, rollback satırı yazılmaz (olası ayırıcı: binen artışta
+//       spec_replicas değişti mi — HPA değiştirir, undo değiştirmez; ek durum
+//       ister, uygulanmadı). Koşul 5'in bedeli: yanlış seçilmiş hedefli olay
+//       (seçilen ara RS) stuck olduysa (rollout stuckAfter'dan uzun sürdü /
+//       ProgressDeadlineExceeded görüldü) binen artışla gerçek hedefe
+//       yakınsama yeniden hedeflenmez → eski görünüm (superseded + en yeni
+//       revizyona Rollback) o dar durumda kalır;
+//       (ii) yalnız hedef etkin ama iş yükü iki ardışık örnekte de
+//       yerleşik değilse (tutma sinyali / observed geride) R3 teyidi yine
+//       ROLLBACK START yazar; (iii) R4'ün config'e indirdiği açık geri alma
+//       olayı koşul 1'den geçer: hedefi eski revizyonundan sonra ilk
+//       görülmüşse (geri almanın geri alınması) ondan sonra ilk görülen
+//       revizyona yerleşme yeniden hedeflenir; (iv) sıra yalnız bu sürümden
+//       sonra yazılan START'larda güvencelidir (önceki satırlarda kardeşler
+//       ad sırasındaydı: seçilen revizyon kardeşinden sonra yazılmışsa o açık
+//       olayda eski davranış) ve olaydan yeniden kurulan durumda (lost_state)
+//       kaybolur; (v) üç değişimli tikte yeniden hedeflenen olay yalnız
+//       listede daha sonraki kardeşe bir kez daha hedeflenir; (vi) olayın
+//       eski revizyonu listeden atılmışsa (knownRevisionsMax; eski RS silindi)
+//       ya da artışsız R2 (a) olayın hedefini listede eski revizyonundan
+//       ÖNCEki bir revizyona taşımışsa sıra kanıt değildir → yeniden
+//       hedefleme yok, R3 yolu (eski davranış).
+//       Hedef seçimi (setEvidence: birden çok bilinmeyen RS'de en büyük spec)
+//       değişmedi — operatör kararı bekliyor.
 //     R3 TEYİT BEKLETMESİ — bilinen revizyon kanıtı + bekleyen artış ilk
 //       görüldüğü tikte START yazmaz; AYNI hedef bir önceki tam okumada da
 //       bekletilmişse VE bu okuma DAHA YENİ bir KSM örneğiyse ROLLBACK START.
@@ -179,7 +251,9 @@ import (
 //     olayı da kapatır. Bir türün BÜTÜN ailesi okumada yoksa (KSM yeniden
 //     başladı) yokluk sayılmaz (family_absent).
 //   known_revisions: önceki + mevcut revizyonlar (+ hedef), ilk görülme
-//     sırası; knownRevisionsMax aşılınca EN ESKİ, mevcut olmayan ve hedef
+//     sırası — aynı tikte ilk görülenlerde HEDEF ÖNCE (R2 "binen artış"
+//     kardeş koruması bu sıradan okunur; sıra değiştirilirse o kural bozulur);
+//     knownRevisionsMax aşılınca EN ESKİ, mevcut olmayan ve hedef
 //     olmayan atılır — mevcut RS asla atılmaz (atılsa her tik "yeni RS" olurdu).
 //   Durum satırı yalnız değişince + günde bir dokunuş (last_seen_at TTL
 //     çapası); olay satırı yalnız değişince. version = max(tik ns, önceki+1),
@@ -778,6 +852,14 @@ func (d *v2Detector) advance(k V2Key, o V2Observation, st V2WorkloadState, last 
 	pending := w.ns.PendingGeneration != 0
 	switch {
 	case ev.kind == v2EvNone:
+	case pending && ev.kind == v2EvKnown && d.ridingRetarget(w, ev.target):
+		// R2 "binen artış" — açık olayın hedefi yanlış seçilmişti (tek tikte iki
+		// şablon değişimi) ve olaya bir nesil artışı binmiş (rollout sırasında
+		// HPA): iş yükü, olayın hedefiyle aynı tikte ilk görülen kardeş revizyona
+		// yerleşti. ROLLBACK için bekletilmez (R3'e girmez; KnownSeen düşer):
+		// olay yeniden hedeflenir, binen artış aşağıda olay kapanınca emilir
+		// (decidePending: önce ride_along, sonra scale_only).
+		d.adoptKnown(w, ev.target)
 	case pending && ev.kind == v2EvKnown && !d.knownConfirmed(w, ev.target):
 		// R3 — teyit bekletmesi: bilinen revizyon kanıtı bir KSM boşluğundan
 		// da doğar (RS owner ve spec>0 ayrı anlık sorgular: etkin örneği
@@ -849,7 +931,10 @@ func (d *v2Detector) advance(k V2Key, o V2Observation, st V2WorkloadState, last 
 	if w.holdUnknown {
 		present = v2OnlyKnown(present, st.KnownRevisions)
 	}
-	w.ns.KnownRevisions = d.boundKnown(k, v2Union(st.KnownRevisions, present, w.ns.CurrentRevision), present, w.ns.CurrentRevision)
+	// Hedef, bu tikte ilk görülen öbür revizyonlardan ÖNCE yazılır: START'ta
+	// seçilen revizyonun kardeşleri listede ondan sonra gelir (ridingRetarget
+	// kardeş korumasını bu sıradan okur).
+	w.ns.KnownRevisions = d.boundKnown(k, v2Union(v2Union(st.KnownRevisions, nil, w.ns.CurrentRevision), present, ""), present, w.ns.CurrentRevision)
 	if im := v2ImagesOf(o, w.ns.CurrentRevision); len(im) > 0 || w.ns.CurrentRevision != st.CurrentRevision {
 		w.ns.Images = im
 	}
@@ -930,6 +1015,33 @@ func (d *v2Detector) converged(o V2Observation, target string) bool {
 		return false
 	}
 	return o.Kind != V2KindStatefulSet || (o.ObservedGeneration >= o.Generation && o.CurrentRevision == o.UpdateRevision)
+}
+
+// ridingRetarget — R2 "binen artış" (dosya başlığı): bekleyen nesil artışıyla
+// gelen bilinen-revizyon kanıtı ROLLBACK değil, açık olayın YANLIŞ SEÇİLMİŞ
+// hedefinin düzeltilmesi mi. Koşullar: açık olay var, geri alma değil ve hiç
+// stuck olmadı; iş yükü hedefe yerleşti (converged); hedef olayın eski
+// revizyonu değil VE olayın START'ında bilinmiyordu (kardeş koruması).
+//
+// Stuck koruması: iki değişimli tikte EN YENİ revizyon seçilmişse düz undo ara
+// revizyona — bir kardeşe — iner ve kendi nesil artışı "binen artış" olur;
+// başarısız (stuck) deploy bu yoldan "succeeded" olmaz, geri alma R3 teyidiyle
+// ROLLBACK yazılır. Hiç stuck olmamış olayda aynı undo ayırt edilemez (başlık:
+// bilinen sınır (i), operatör kararı bekliyor).
+//
+// Son ikisi known_revisions'ın ilk görülme sırasından okunur: START'ta seçilen
+// revizyon o tike kadar bilinenlerden SONRA, aynı tikte ilk görülen
+// kardeşlerinden ÖNCE yazılır (advance'teki birleşim) → sıra(olayın eski
+// revizyonu) < sıra(olayın hedefi) < sıra(hedef). Eski revizyon ya da olayın
+// hedefi listede yoksa (boş, atılmış) yeniden hedefleme yok: R3 yolu.
+func (d *v2Detector) ridingRetarget(w *v2Work, target string) bool {
+	cur := w.open()
+	if cur == nil || cur.ChangeType == V2ChangeRollback || cur.Status == V2StatusStuck || !cur.StuckAt.IsZero() || !d.converged(w.o, target) {
+		return false
+	}
+	known := w.st.KnownRevisions
+	oldAt, newAt := v2IndexOf(known, cur.OldRevision), v2IndexOf(known, cur.NewRevision)
+	return oldAt >= 0 && oldAt < newAt && newAt < v2IndexOf(known, target)
 }
 
 // adoptKnown — R2: nesil artışı olmadan bilinen başka bir revizyona yerleşik
@@ -1642,6 +1754,19 @@ func v2ImagesOf(o V2Observation, rev string) []string {
 		return nil
 	}
 	return v2CloneStrings(o.RevisionImages[rev])
+}
+
+// v2IndexOf — s'nin listedeki yeri; yoksa (ya da s boşsa) -1.
+func v2IndexOf(list []string, s string) int {
+	if s == "" {
+		return -1
+	}
+	for i, x := range list {
+		if x == s {
+			return i
+		}
+	}
+	return -1
 }
 
 func v2Has(list []string, s string) bool {
