@@ -61,7 +61,7 @@ export const BLOCK_GAP = 12;
 // (adım 6 px, pil ~50 px yüksek → ±14 px içinde kalır).
 export const PORT_STEP = 6;
 export const PORT_SPREAD_MAX = 14;
-const PEER_BULGE = 22;                // peer yayının pil kenarından taşması (yaklaşık)
+export const PEER_BULGE = 22;                // peer yayının pil kenarından taşması (yaklaşık)
 // ±2+ sütunu ebeveyn hizasına kayarken en uzun doğal sütun yarı-boyunun en çok
 // bu kadar satır ötesine taşar (patolojik tek-ebeveynli kalabalık sütun tuvali
 // uzatmasın; normal grafta bağlamaz).

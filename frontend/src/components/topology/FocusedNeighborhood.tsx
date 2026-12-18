@@ -1,5 +1,5 @@
 import { usePivotCtx, withPivotCtx } from '@/lib/pivotContext';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -291,6 +291,26 @@ export function assignFocusColumns(edges: GraphEdge[], focus: string, hops: numb
   return col;
 }
 
+/**
+ * useScopedPin — düğüm pin'i, kapsamına (odak + hop) bağlı. Kapsam değişince ya
+ * da sabitlenen düğüm graftan çıkınca pin AYNI render'da düşer: effect ilk
+ * boyamadan sonra koşardı (yeni yerleşimde bir kare toplanmış görünüm + geri
+ * kayma), yalnız gizlenen pin ise sonraki bir tazelemede kendiliğinden geri
+ * gelirdi. `present` null = veri henüz yok (yükleniyor): pin'e dokunulmaz.
+ */
+type PinUpdate = SetStateAction<string | null>;
+export function useScopedPin(
+  scope: string,
+  present: ((id: string) => boolean) | null,
+): [string | null, (u: PinUpdate) => void] {
+  const [st, setSt] = useState<{ scope: string; pin: string | null }>({ scope, pin: null });
+  let pin = st.scope === scope ? st.pin : null;
+  if (pin && present && !present(pin)) pin = null;
+  if (pin !== st.pin || st.scope !== scope) setSt({ scope, pin });
+  const set = useCallback((u: PinUpdate) => setSt(s => ({ scope: s.scope, pin: typeof u === 'function' ? u(s.pin) : u })), []);
+  return [pin, set];
+}
+
 export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, onErrorsOnly, onRecenter, onClear, onDrillFocus }: {
   range: TimeRange;
   focus: string;
@@ -322,8 +342,6 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
   // v0.9.381 (redesign D5, mockup af7419e5) — pin'li inspector: düğüm
   // TIK = kart sabitlenir (📌/✕), hover-only davranış tamamlanır. Recenter
   // artık karttaki buton; tık-recenter kalktı.
-  const [pinned, setPinned] = useState<string | null>(null);
-  useEffect(() => { setPinned(null); }, [focus]);
 
   // v0.10.1294 — sütun başına "+N more ▸" (açılan sütunlar ?texp=-2,2) ve
   // "Yan bağlantılar" (?tside=1) URL'de (house rule §4: kopyalanan link aynı
@@ -391,6 +409,8 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
   // erken-return'lerin ALTINDAydı). Sebep: dış düğümün yol kırılımı bir
   // hook ve hook koşullu olamaz; gate'in girdisi de pin'li düğümün ta
   // kendisi.
+  const [pinned, setPinned] = useScopedPin(`${focus}|${hops}`,
+    graph.data ? (id => isMoreNode(id) || nb.nodes.some(n => n.id === id)) : null);
   const pinnedNode = pinned && !isMoreNode(pinned) ? nb.nodes.find(n => n.id === pinned) : null;
   const hoverNode = pinnedNode ?? (hover && !isMoreNode(hover) ? nb.nodes.find(n => n.id === hover) : null);
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { ROW_PITCH } from '@/lib/topoLayout';
 import { bfsBarycenterLayout, routeKind } from '@/lib/topoBfsLayout';
@@ -23,8 +23,12 @@ import {
 import { serviceBands, dependencyBands, bandServiceCounts } from '@/lib/topoBands';
 import {
   focusColumnLayout, focusPath, edgeVisibility, focusColumnLabel,
-  isMoreNode, moreNodeCol, HEADER_H, noCallersHeader, NO_CALLERS_LABEL, type EdgeClass,
+  isMoreNode, moreNodeCol, HEADER_H, noCallersHeader, NO_CALLERS_LABEL, PILL_W, type EdgeClass,
 } from '@/lib/topoFocusLayout';
+import {
+  gatherPinned, pillBounds, pinSwitchShift, revealPan, fitGatheredChips, chipWidth, chipCompactText, CHIP_ERR_FRAC, CHIP_FONT, PILL_CHROME, type GatheredLayout,
+} from '@/lib/topoPinGather';
+import { useEscLayer } from '@/lib/escLayer';
 
 // TopologyFlowGraph — prototipteki "pill düğüm + akış animasyonlu
 // bezier kenar" topoloji görünümü. (Öncülü ServiceMapGraph'ın props
@@ -85,6 +89,13 @@ import {
 //     servise çift tık o servisin topology'si (onOpenNode). Düğüm: tür ikonu
 //     + ad + tek satır özet (çağrı/dk · hata · p99). Kenarda p95 yok (MV
 //     yalnız p99 taşır) → etiket ve yavaş eşiği p99'dan.
+//
+//   • Pin toplanması (operatör 2026-12-18, mockup topoloji-secim-toplanma.html
+//     A) — YALNIZ odak kipi, odak dışı DÜĞÜM pin'i: aydınlık piller sütunlarında
+//     sabitlenen satıra bitişik blok olur, tam adlarını gösterir, kenarlar yeni
+//     yerlere çizilir (saf çekirdek lib/topoPinGather). Hover hiçbir şeyi
+//     oynatmaz. Taban koordinatları ve görünüm aynı kalır → sabitlenen pil
+//     ekranda kıpırdamaz; pin kalkınca taban yerleşim AYNEN döner. Esc bırakır.
 //
 // CSS bağımlılıkları globals.css'te zaten mevcut: .topo, .topo-edges,
 // .topo-node (+ .focus/.dim), .topo-name, .topo-sub, .topo-dot,
@@ -274,13 +285,12 @@ export function TopologyFlowGraph({
   // ileri kenarın `caller|callee`'si (indeks değil: 30 sn'lik tazelemede kayar).
   // Öncelik: hover düğüm > hover kenar > sabit düğüm > sabit kenar; düğüm ve
   // kenar sabiti birbirini dışlar (kenara tık düğüm pin'ini bırakır).
-  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+  // Kenar hover'ı kapsamıyla (pin + toplanma anahtarı) tutulur: yerleşim imlecin
+  // altından kayınca mouseleave gelmez; kapsam değişince bayat hover düşer.
+  const [hoverEdgeAt, setHoverEdgeAt] = useState<{ key: string; scope: string } | null>(null);
   const [pinnedEdge, setPinnedEdge] = useState<string | null>(null);
-  useEffect(() => { setPinnedEdge(null); setHoverEdge(null); }, [focus]);
+  useEffect(() => { setPinnedEdge(null); setHoverEdgeAt(null); }, [focus]);
   const pinNode = focusMode && pinnedNode && neighbours.has(pinnedNode) ? pinnedNode : null;
-  const hl = hoverNode ?? (hoverEdge ? null : pinNode);
-  const litEdge = hl ? null : (hoverEdge ?? pinnedEdge);
-  const oneHop = hl ? (neighbours.get(hl) ?? null) : null;
 
   // ── Katmanlı + namespace şeritli yerleşim ───────────────────────────
   // v0.10.1261 (operatör 2026-10-17: "aynı sütunda birbirini çağıran
@@ -323,10 +333,56 @@ export function TopologyFlowGraph({
     [focusMode, data, columns, focus, nsOf],
   );
 
+  // Pin toplanması — yalnız odak dışı düğüm pin'i (hover ve kenar pin'i
+  // yerleşimi oynatmaz). Aydınlık küme sönümdeki kuralın aynısı: 1-hop ∪ odağa
+  // yol (aşağıdaki `active`). Doğal genişlik yalnız aydınlık piller için ölçülür.
+  const gatherPin = !compact && focusLayout && pinNode && pinNode !== focus && !isMoreNode(pinNode) ? pinNode : null;
+  const pinLit = useMemo(() => {
+    const one = gatherPin ? neighbours.get(gatherPin) : undefined;
+    if (!gatherPin || !one) return null;
+    return new Set([...one, ...focusPath(gatherPin, data.edges, columns!).nodes]);
+  }, [gatherPin, neighbours, data.edges, columns]);
+  const pinWidths = useMemo(() => {
+    if (!pinLit) return null;
+    const m = new Map<string, number>();
+    for (const n of data.nodes) {
+      if (!pinLit.has(n.service) || isMoreNode(n.service)) continue;
+      const label = n.kind ? (depPills.get(n.service)?.title ?? displayLabel(n)) : displayLabel(n);
+      m.set(n.service, PILL_CHROME + textWidth(label, NAME_FONT) + (n.env ? ENV_CHIP_PAD + textWidth(n.env.toUpperCase(), ENV_FONT) : 0));
+    }
+    return m;
+  }, [pinLit, data.nodes, depPills]);
+  const shownLayout = useMemo<GatheredLayout | null>(
+    () => (focusLayout && gatherPin && pinLit
+      ? gatherPinned({
+        base: focusLayout, colOf: columns!, focus: focus!, pinned: gatherPin, lit: pinLit,
+        edges: data.edges, naturalWidth: pinWidths ?? undefined, showSecondary, pitch: ROW_PITCH,
+      })
+      : focusLayout),
+    [focusLayout, gatherPin, pinLit, pinWidths, data.edges, columns, focus, showSecondary],
+  );
+  // Hareket yalnız pin değişiminde (≈180 ms, globals.css .pin-move); veri
+  // tazelemesi ve ilk çizim sıçrar. Önceki değer state'te tutulur (render'da
+  // karşılaştırma): sınıf, konumların değiştiği AYNI commit'te gelmeli. `n`
+  // her pin değişiminde artar → kenar katmanının beliriş canlandırması yeniden
+  // başlar (katman yeniden KURULMAZ: kurulsaydı imlecin altındaki kenar
+  // mouseleave almadan sökülür, bayat kenar vurgusu kalırdı).
+  const gatherKey = shownLayout !== focusLayout ? gatherPin : null;
+  const [motion, setMotion] = useState({ base: focusLayout, key: gatherKey, on: false, n: 0 });
+  if (motion.base !== focusLayout || motion.key !== gatherKey) {
+    setMotion({ base: focusLayout, key: gatherKey, on: motion.base === focusLayout, n: motion.n + 1 });
+  }
+  const hoverScope = `${pinNode ?? ''}|${gatherKey ?? ''}`;
+  const hoverEdge = hoverEdgeAt && hoverEdgeAt.scope === hoverScope ? hoverEdgeAt.key : null;
+  const setHoverEdge = (k: string | null) => setHoverEdgeAt(k ? { key: k, scope: hoverScope } : null);
+  const hl = hoverNode ?? (hoverEdge ? null : pinNode);
+  const litEdge = hl ? null : (hoverEdge ?? pinnedEdge);
+  const oneHop = hl ? (neighbours.get(hl) ?? null) : null;
+
   const { positioned, layoutW, layoutH, bands, backEdges, routes } = useMemo(() => {
     if (focusLayout) {
       return {
-        positioned: focusLayout.pos, layoutW: focusLayout.lw, layoutH: focusLayout.lh,
+        positioned: (shownLayout ?? focusLayout).pos, layoutW: focusLayout.lw, layoutH: focusLayout.lh,
         bands: [], backEdges: new Set<string>(), routes: new Map<string, TopoPt[]>(),
       };
     }
@@ -339,7 +395,7 @@ export function TopologyFlowGraph({
     return { positioned: pos, layoutW: lw, layoutH: lh, bands: bs, backEdges: be, routes: rt };
     // v0.10.1305 — yerleşim içerikten (sabit sütun); width/height verilmez →
     // pencere yeniden boyutlanınca 500/20k yeniden yerleşmez.
-  }, [focusLayout, data, bandNs]);
+  }, [focusLayout, shownLayout, data, bandNs]);
 
   // v0.10.1294 — yol vurgusu (odak kipi): hover edilen düğümden odağa giden
   // flow zinciri (2-hop → ±1 ebeveyn → odak). Hover başına bir BFS (≤61 düğüm).
@@ -362,14 +418,14 @@ export function TopologyFlowGraph({
   //
   // v0.10.1294 — odak kipinde geometri yerleşimden gelir: uçlar pil kenarında
   // (port), skip/back tek şerit noktası, peer dış olukta tek kübik yay (ctrl).
-  type Geom = { pts: TopoPt[]; d: string; cls?: EdgeClass; ctrl?: [TopoPt, TopoPt] };
+  type Geom = { pts: TopoPt[]; d: string; cls?: EdgeClass; ctrl?: [TopoPt, TopoPt]; label?: TopoPt };
   const edgeGeom = useMemo<(Geom | null)[]>(() => renderedEdges.map(re => {
     const e = re.forward;
-    if (focusLayout) {
-      const g = focusLayout.edges.get(`${e.caller}|${e.callee}`);
+    if (shownLayout) {
+      const g = shownLayout.edges.get(`${e.caller}|${e.callee}`);
       if (!g) return null;
       const d = g.ctrl ? cubicD(g.pts[0], g.ctrl[0], g.ctrl[1], g.pts[1]) : edgePathD(g.pts);
-      return { pts: g.pts, d, cls: g.cls, ctrl: g.ctrl };
+      return { pts: g.pts, d, cls: g.cls, ctrl: g.ctrl, label: g.label };
     }
     const a = positioned.get(e.caller), b = positioned.get(e.callee);
     if (!a || !b) return null;
@@ -384,7 +440,7 @@ export function TopologyFlowGraph({
       return { pts: two, d: edgePathD(two) };
     }
     return { pts, d: lanePathD(pts) };
-  }), [renderedEdges, positioned, routes, focusLayout]);
+  }), [renderedEdges, positioned, routes, shownLayout]);
 
   // ── v0.8.296 — zoom/pan viewport ─────────────────────────────────────
   // Transform matematiği pure seam'de (lib/topoViewport.ts, vitest-pinli).
@@ -413,6 +469,41 @@ export function TopologyFlowGraph({
     setVp(openFit());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
+  // Pin toplanması görünüm kuralı: aydınlık piller görünüyorsa kaydırma YOK;
+  // değilse onları gösterecek en az öteleme; sığmıyorsa sabitlenen pil tam
+  // görünür kalır (lib/topoPinGather revealPan). Yalnız pin değişiminde koşar —
+  // tazeleme ve pin'in bırakılması görünümü oynatmaz.
+  // Pin A → B: B, A'nın toplanmış yerleşiminde çizildiği yerden kendi
+  // toplanmasının taban satırına kayardı (imlecin altından kaçar). Görünüm o
+  // farkı karşılar ve pillerle aynı 180 ms'de kayar (.vp-glide) → B ekranda
+  // yerinde, pin bırakılınca da taban yerleşim AYNEN döner.
+  // Son işlenen pin ref'te: effect tazelemede değil yalnız pin değişiminde iş yapar.
+  const panKeyRef = useRef<string | null>(null);
+  const prevShownRef = useRef<GatheredLayout | null>(shownLayout);
+  const [glide, setGlide] = useState(false);
+  useLayoutEffect(() => {
+    const prev = prevShownRef.current;
+    prevShownRef.current = shownLayout;
+    if (panKeyRef.current === gatherKey) return;
+    panKeyRef.current = gatherKey;
+    if (!gatherKey || !shownLayout || !pinLit) return;
+    // "+N more" kümede olsa da sönük sayılır: görünüm onun için kaymaz
+    const all = pillBounds(shownLayout, [...pinLit].filter(s => !isMoreNode(s))), must = pillBounds(shownLayout, [gatherKey]);
+    if (!all || !must) return;
+    const dy = motion.on && prev ? pinSwitchShift(prev, shownLayout, gatherKey) : 0;
+    const w = wrapRef.current?.clientWidth || width;
+    if (dy) setGlide(true);
+    setVp(v => revealPan(dy ? { ...v, y: v.y + dy * v.k } : v, all, must, w, height));
+  }, [gatherKey, shownLayout, pinLit, motion.on, width, height]);
+  useEffect(() => {
+    if (!glide) return;
+    const t = setTimeout(() => setGlide(false), 220);
+    return () => clearTimeout(t);
+  }, [glide]);
+  // Esc sabit vurguyu (düğüm ya da kenar) bırakır — Esc katmanı (lib/escLayer;
+  // tek document dinleyicisi keyboard.ts). Yalnız bir pin varken yığında.
+  const hasPin = focusMode && !compact && (!!pinNode || !!pinnedEdge);
+  useEscLayer(hasPin, () => { setPinnedEdge(null); onClearPin?.(); });
 
   // Wheel zoom — native listener: React'in onWheel'i passive olduğundan
   // preventDefault sayfa scroll'unu ancak böyle keser.
@@ -548,10 +639,54 @@ export function TopologyFlowGraph({
     return [...seen].sort().map(ns => ({ ns, color: nsColor.get(ns)! }));
   }, [focusMode, data.nodes, nsOf, nsColor]);
 
+  // Kenar chip'i çizilir mi (null = çizilmez) ve vurgulu mu — chip döngüsü ile
+  // toplanmış chip yerleşimi aynı kuralı okur.
+  const chipShown = (re: RenderedEdge, g: Geom | null): { hot: boolean } | null => {
+    const e = re.forward;
+    if (e.p99Ms == null || !g) return null;
+    const incident = !!hl && (e.caller === hl || e.callee === hl);
+    const hot = incident || onPath(re) || `${e.caller}|${e.callee}` === litEdge;
+    if (visOf(g, incident) === null) return null; // gizli ikincil kenar
+    const dimmed = active && (!active.has(e.caller) || !active.has(e.callee));
+    // v0.10.2491 — odak kipi: etiket vurguda/sabitte ya da "hep" kipinde.
+    if (dimmed || (focusMode ? edgeLabels !== 'always' && !hot : !labelAlways && !hot)) return null;
+    return { hot };
+  };
+  const dPctOf = (e: ServiceMapEdge) => (e.priorP99Ms && e.priorP99Ms > 0
+    ? ((e.p99Ms ?? 0) - e.priorP99Ms) / e.priorP99Ms * 100
+    : null);
+  // Odak kipi chip yazısı (JSX ile aynı içerik): tam ve kısa (hız; hata ≥ %1 ise + hata).
+  const chipText = (e: ServiceMapEdge) => {
+    const ef = errFracOf(e);
+    const rate = `${fmtNum(Math.round(e.rate ?? 0))}${tn('topo.perMin')}`;
+    const pct = percent(ef, lang, { from: 'ratio' });
+    const d = dPctOf(e);
+    return {
+      full: `${rate} · ${pct} · p99 ${duration(e.p99Ms, lang)}` +
+        (d != null && Math.abs(d) >= 5 ? ` · Δ${d > 0 ? '+' : ''}${Math.round(d)}%` : ''),
+      compact: chipCompactText(rate, pct, ef),
+    };
+  };
+  // Pin toplanması: bitişik sütunlar arası chip'ler oluğa sığdırılır (saf kural
+  // lib/topoPinGather fitGatheredChips); taban yerleşimde null → bugünkü davranış.
+  const chipMeasure = (t: string) => textWidth(t, CHIP_FONT);
+  const chipFit = focusMode && gatherKey && shownLayout && columns
+    ? fitGatheredChips(shownLayout, columns, focus!, renderedEdges.flatMap((re, i) => {
+      const g = edgeGeom[i];
+      if (!chipShown(re, g) || !g) return [];
+      const e = re.forward, tx = chipText(e);
+      return [{
+        key: `${e.caller}|${e.callee}`, caller: e.caller, callee: e.callee,
+        at: g.label ?? geomAt(g, 0.5), full: chipWidth(tx.full, chipMeasure), compact: chipWidth(tx.compact, chipMeasure),
+        weight: volOf(re),
+      }];
+    }))
+    : null;
+
   return (
     <div
       ref={wrapRef}
-      className={'topo ' + (compact ? 'compact' : panning ? 'panning' : 'pannable') + (focusMode ? ' focus-cols' : '') + (animate === 'hover' ? ' anim-hover' : '')}
+      className={'topo ' + (compact ? 'compact' : panning ? 'panning' : 'pannable') + (focusMode ? ' focus-cols' : '') + (animate === 'hover' ? ' anim-hover' : '') + (gatherKey ? ' gathered' : '') + (motion.on ? ' pin-move' : '') + (glide ? ' vp-glide' : '')}
       style={compact ? { height: layoutH, width: layoutW } : { height }}
       onPointerDown={compact ? undefined : onPointerDown}
       onPointerMove={compact ? undefined : onPointerMove}
@@ -566,7 +701,8 @@ export function TopologyFlowGraph({
       <div
         className="topo-viewport"
         style={{ width: layoutW, height: layoutH, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
-      <svg className="topo-edges" width={layoutW} height={layoutH}>
+      {/* pin toplanması: kenarlar yeni geometride belirir (.settle-a/-b dönüşümlü → canlandırma yeniden başlar) */}
+      <svg className={motion.on ? `topo-edges settle-${motion.n % 2 ? 'a' : 'b'}` : 'topo-edges'} width={layoutW} height={layoutH}>
         {/* v0.10.2491 — odak kipi ok uçları: tona göre küçük dolu üçgen, ucu
             hedef pil kenarından 1.5 px önce (refX 9 > uç 7.5). */}
         {focusMode && (
@@ -587,7 +723,7 @@ export function TopologyFlowGraph({
         ))}
         {/* v0.10.1294 — odak kipi ns ayracı: ±1 sütununda ≥2 üyeli bitişik
             koşunun yanında ince köşeli çizgi (şerit/kutu yok). */}
-        {focusLayout?.brackets.map(b => (
+        {shownLayout?.brackets.map(b => (
           <path key={`br-${b.col}-${b.ns}-${b.y0}`} className="topo-nsbracket"
             d={`M ${b.x - b.side * 4} ${b.y0} L ${b.x} ${b.y0} L ${b.x} ${b.y1} L ${b.x - b.side * 4} ${b.y1}`}
             stroke={nsColor.get(b.ns) ?? 'var(--text3)'} fill="none" />
@@ -704,9 +840,15 @@ export function TopologyFlowGraph({
                 tık sabitler (düğüm pin'i bırakılır). Pan burada başlamaz. */}
             {tone && (
               <path className="topo-hit" d={d}
-                onMouseEnter={() => setHoverEdge(ekey)}
+                // Hover yalnız GERÇEK imleç hareketiyle: yerleşim imlecin altında
+                // değişince Chrome mousemove'suz mouseover yollar (2026-12-18 ölçüldü);
+                // onMouseEnter onu kenar hover'ı sayar, pin kümesini gizlerdi.
+                onMouseMove={() => { if (hoverEdge !== ekey) setHoverEdge(ekey); }}
                 onMouseLeave={() => setHoverEdge(null)}
-                onClick={() => { onClearPin?.(); setPinnedEdge(p => (p === ekey ? null : ekey)); }} />
+                onClick={() => { onClearPin?.(); setPinnedEdge(p => (p === ekey ? null : ekey)); }}>
+                {/* toplanmada chip kısa ya da gizli: tam etiket hover'da (chip pointer-events: none) */}
+                {chipFit && (chipFit.get(ekey)?.mode ?? 'full') !== 'full' && <title>{chipText(e).full}</title>}
+              </path>
             )}
             </g>
           );
@@ -735,31 +877,37 @@ export function TopologyFlowGraph({
           labelAlways (<8 kenar) veya hover. pointer-events yok — dekor. */}
       {renderedEdges.map((re, i) => {
         const e = re.forward;
-        if (e.p99Ms == null) return null;
         const g = edgeGeom[i];
-        if (!g) return null;
-        const incident = !!hl && (e.caller === hl || e.callee === hl);
-        const hot = incident || onPath(re) || `${e.caller}|${e.callee}` === litEdge;
-        if (visOf(g, incident) === null) return null; // gizli ikincil kenar
-        const dimmed = active && (!active.has(e.caller) || !active.has(e.callee));
-        // v0.10.2491 — odak kipi: etiket vurguda/sabitte ya da "hep" kipinde.
-        if (dimmed || (focusMode ? edgeLabels !== 'always' && !hot : !labelAlways && !hot)) return null;
+        const shown = chipShown(re, g);
+        if (!shown || !g || e.p99Ms == null) return null;
+        const { hot } = shown;
         const errPct = (e.errorRate ?? 0) * 100;
         // v0.9.1112 (Faz 5) — compare=prior'da kenar p99 Δ'sı. Göreli
         // (%) — /services ve /endpoints p99Delta ile aynı dil. ±%5
         // altı gürültü sayılır ve basılmaz (TrendDelta eşiğiyle aynı).
-        const dPct = e.priorP99Ms && e.priorP99Ms > 0
-          ? ((e.p99Ms ?? 0) - e.priorP99Ms) / e.priorP99Ms * 100
-          : null;
+        const dPct = dPctOf(e);
         // v0.10.1269 — chip yolun ORTA noktasında (rotalı kenarda düz
         // a–b ortası düğüm üstüne düşebilirdi; iki noktada aynı yer).
-        const m = geomAt(g, 0.5);
+        // pin toplanması: aynı şeridi paylaşan atlayan kenarların etiketi yerleşimden (g.label).
+        const m = g.label ?? geomAt(g, 0.5);
         if (focusMode) {
           // v0.10.2491 — çağrı/dk · hata % · p99; renk yalnız sapan parçada.
           const ef = errFracOf(e);
+          // pin toplanması: bitişik sütun chip'i oluğa sığan biçimde (tam / kısa / yok)
+          const fit = chipFit?.get(`${e.caller}|${e.callee}`);
+          if (fit?.mode === 'hidden') return null;
+          if (fit?.mode === 'compact') {
+            return (
+              <div key={`chip-${i}`} className={'topo-chip v2' + (hot ? ' hot' : '')}
+                style={{ left: fit.x, top: fit.y }} title={chipText(e).full}>
+                {fmtNum(Math.round(e.rate ?? 0))}{tn('topo.perMin')}
+                {ef >= CHIP_ERR_FRAC && <>{' · '}<span className={ef >= ERR_EDGE_FRAC ? 'chip-err' : undefined}>{percent(ef, lang, { from: 'ratio' })}</span></>}
+              </div>
+            );
+          }
           return (
             <div key={`chip-${i}`} className={'topo-chip v2' + (hot ? ' hot' : '')}
-              style={{ left: m.x, top: m.y }}>
+              style={{ left: fit?.x ?? m.x, top: fit?.y ?? m.y }}>
               {fmtNum(Math.round(e.rate ?? 0))}{tn('topo.perMin')} · <span className={ef >= ERR_EDGE_FRAC ? 'chip-err' : undefined}>{percent(ef, lang, { from: 'ratio' })}</span>
               {' · '}<span className={(e.p99Ms ?? 0) > SLOW_EDGE_MS ? 'chip-slow' : undefined}>p99 {duration(e.p99Ms, lang)}</span>
               {dPct != null && Math.abs(dPct) >= 5 && (
@@ -788,7 +936,7 @@ export function TopologyFlowGraph({
 
       {/* v0.10.1294 — sütun başlıkları ("Çağıranlar · 2 hop" … "Bağımlılıklar")
           + ns ayraç etiketleri; dekor, pointer-events yok. */}
-      {focusLayout?.columns.map(c => (
+      {shownLayout?.columns.map(c => (
         <div key={`colhdr-${c.col}`} className="topo-colhdr" style={{ left: c.x, top: HEADER_H / 2 }}>
           {focusColumnLabel(c.col)}{c.col !== 0 ? ` · ${c.count}` : ''}
         </div>
@@ -800,7 +948,7 @@ export function TopologyFlowGraph({
           {NO_CALLERS_LABEL}
         </div>
       )}
-      {focusLayout?.brackets.map(b => (
+      {shownLayout?.brackets.map(b => (
         <div key={`brl-${b.col}-${b.ns}-${b.y0}`} className={'topo-nsbracket-label' + (b.side < 0 ? ' left' : '')}
           style={{ left: b.x + b.side * 3, top: (b.y0 + b.y1) / 2, color: nsColor.get(b.ns) ?? 'var(--text3)' }}>
           {b.ns}
@@ -883,6 +1031,9 @@ export function TopologyFlowGraph({
         // tipin zorunlu kıldığı savunma.
         const pill = isDep ? (depPills.get(n.service) ?? null) : null;
         const canOpen = !!onOpenNode && !isDep && n.service !== focus;
+        // pin toplanması: aydınlık pil tam ada kadar genişler (odaktan uzağa; p.x kutu merkezi)
+        const gw = shownLayout?.widths?.get(n.service);
+        const grown = gw !== undefined && gw !== PILL_W ? { width: gw, maxWidth: gw } : null;
         return (
           <div key={n.service}
             className={
@@ -893,16 +1044,16 @@ export function TopologyFlowGraph({
               (stripe ? ' ns-stripe' : '') +
               (pinNode === n.service ? ' pinned' : '')
             }
-            style={{ left: p.x, top: p.y, cursor: 'pointer', ...(stripe ? { ['--ns' as string]: stripe } : {}) }}
+            style={{ left: p.x, top: p.y, cursor: 'pointer', ...grown, ...(stripe ? { ['--ns' as string]: stripe } : {}) }}
             // eslint-disable-next-line ui/no-raw-element -- graf düğüm kartı: konumlu .topo-node pill'i, blok içerik; pan istisnası closest('.topo-node') — düğme atomu değil
             role="button" tabIndex={0}
             aria-label={n.service}
             onMouseEnter={() => onHoverNode(n.service)}
             onMouseLeave={() => onHoverNode(null)}
-            onClick={() => { setPinnedEdge(null); onSelectNode(n.service); }}
+            onClick={() => { setPinnedEdge(null); setHoverEdge(null); onSelectNode(n.service); }}
             // v0.10.2491 — çift tık: o servisin topology'si (odak, db/queue/dış hariç).
             onDoubleClick={canOpen ? () => onOpenNode!(n.service) : undefined}
-            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') onSelectNode(n.service); }}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { setHoverEdge(null); onSelectNode(n.service); } }}
             title={
               `${n.service}${n.kind ? ` · ${n.kind}` : ''}\n` +
               `${n.spanCount.toLocaleString()} spans · ${(n.errorRate * 100).toFixed(2)}% error` +
@@ -1036,6 +1187,24 @@ function NodeKindIcon({ kind }: { kind?: string }) {
   return <svg className="topo-kind" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">{body}</svg>;
 }
 const COMPACT_VIEW: Viewport = { x: 0, y: 0, k: 1 }; // v0.10.1392
+// Pin toplanması — tam adın genişliği (globals.css: .topo-name 12px/600; env
+// chip'i 8.5px/700, büyük harf + iç boşluk 8 + kenarlık 2 + sol boşluk 5 +
+// harf aralığı payı). Tuval ölçümü; tuval yoksa (SSR, test) harf başına kestirim.
+const NAME_FONT = { weight: 600, px: 12 };
+const ENV_FONT = { weight: 700, px: 8.5 };
+const ENV_CHIP_PAD = 19;
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+function textWidth(text: string, font: { weight: number; px: number }): number {
+  if (measureCtx === undefined) {
+    measureCtx = null;
+    if (typeof document !== 'undefined') {
+      try { measureCtx = document.createElement('canvas').getContext('2d') ?? null; } catch { measureCtx = null; }
+    }
+  }
+  if (!measureCtx) return Math.ceil(text.length * font.px * 0.6);
+  measureCtx.font = `${font.weight} ${font.px}px ${getComputedStyle(document.body).fontFamily || 'sans-serif'}`;
+  return Math.ceil(measureCtx.measureText(text).width);
+}
 const SECONDARY_LABEL: Record<Exclude<EdgeClass, 'flow'>, string> = {
   peer: '↕ aynı sütun içi çağrı (yan bağlantı)',
   skip: '⇢ sütun atlayan çağrı (yan bağlantı)',

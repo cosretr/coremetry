@@ -4067,6 +4067,21 @@ tbody td.infra-where-note { color: var(--text2); }
 .topo.focus-cols .topo-node.dim { opacity: .18; }
 .topo.focus-cols .topo-node.pinned { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-sm); }
 .topo.focus-cols .topo-node > .topo-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; }
+/* Pin toplanması (operatör 2026-12-18, lib/topoPinGather) — odak kipinde odak
+   dışı düğüm sabitlenince aydınlık piller satıra toplanır. .gathered: pil tuval
+   çerçevesinin dışına taşabilir (genişleyen dış sütun, aşağı itilen sönük) →
+   kenar katmanı kırpmaz. .pin-move: yalnız pin değişiminde ~180 ms kayma;
+   kenarlar yeni geometride belirir (settle-a/-b dönüşümlü: aynı canlandırma, ad
+   değişince yeniden başlar). Hareket azaltmada global kural sıçratır. */
+.topo.gathered .topo-edges { overflow: visible; }
+.topo.pin-move .topo-node { transition: left .18s ease, top .18s ease, width .18s ease, max-width .18s ease, opacity .12s ease, border-color .12s ease; }
+.topo.pin-move .topo-node:not(.dim) { z-index: var(--z-sticky-head); } /* kayan sönük pil aydınlığın (ve imlecin altındaki sabit pilin) ARKASINDAN geçer */
+.topo.pin-move .topo-more, .topo.pin-move .topo-chip { transition: left .18s ease, top .18s ease; }
+.topo.vp-glide .topo-viewport { transition: transform .18s ease; } /* pin A→B: görünüm pillerle aynı eğride kayar, sabitlenen pil ekranda yerinde */
+.topo.pin-move .topo-edges.settle-a { animation: topo-settle-a .18s ease; }
+.topo.pin-move .topo-edges.settle-b { animation: topo-settle-b .18s ease; }
+@keyframes topo-settle-a { from { opacity: 0; } }
+@keyframes topo-settle-b { from { opacity: 0; } }
 .topo-kind { flex: none; fill: none; stroke: var(--text2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .topo-sum { font-size: 10px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .topo-sum .sum-err, .topo-chip .chip-err { color: var(--err); font-weight: 600; }

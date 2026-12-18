@@ -17674,3 +17674,16 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - 350 ms'den kısa yanıtlarda çip çıkmaz (yanıp sönme olmasın). Hareket azaltma açıksa çubuklar durur.
 - Yüzde yazılmaz: sunucu ilerleme bildirmiyor, uydurma yüzde gösterilmez. Gerçek yüzde (ClickHouse ilerleme bilgisini tarayıcıya akıtmak) önerildi; operatör istemedi (2026-12-18), yapılmayacak.
 - Soldurma artık sarmalayıcıya değil çocuklarına uygulanır; çip soldurulmaz. Sınıf adları (`trl-busy`, `is-busy`) ve `aria-busy` aynı.
+
+## 2026-12-18 — Topoloji odak görünümü: seçilen servise göre yerinde toplanma (Öneri A)
+
+- Operatör: "bir servis seçtiğimde downstream karışık gözükebiliyor; servis isimleri seçilene göre hareket etse" → mockup `docs/frontend/mockups/topoloji-secim-toplanma.html` (Bugün / A / B), karar "A yapalım". B ("yalnız ilgili", ilgisizleri gizle) yapılmadı.
+- Odak dışı düğüm sabitlenince yanan piller (bileşenin zaten kullandığı küme: 1-hop ∪ odağa yol) kendi sütunlarında sabitlenen satıra bitişik blok olur; sütunlar (hop) değişmez, sönükler sırasını koruyup en az kayar, "+N more" hep sonda. Yukarıda yer yoksa sönükler başlık satırının üstüne itilmez, bloğun altına geçer.
+- Sabitlenen pil ekranda kıpırdamaz: pin konurken, bırakılırken ve A → B geçişinde (görünüm pillerle aynı 180 ms eğride kayar). Hover hiçbir şeyi oynatmaz.
+- Yanan pil tam ada kadar genişler (dış sütun 260, iç 240 px), odaktan uzağa. Çerçeve (lw / lh) taban kalır: taşma bilinçli (büyütmek yeniden sığdırma → pil kayması demek).
+- Bırakma: Esc (`lib/escLayer` katmanı; üstte açık bir katman varsa önce o kapanır), boşluğa tık, aynı düğüme tık, kenar pin'i, odak / hop değişimi, düğümün graftan çıkması. Hop değişimi eskiden pin'i bırakmıyordu; artık bırakır.
+- Görünüm: yananlar görünüyorsa kaydırma yok; değilse en az öteleme; sığmazsa sabitlenen pil görünür kalır (operatör kararı). Bırakınca geri kaydırma yok.
+- Toplanmış yerleşimde kenar etiketi pile ya da başka etikete binmez: sığarsa tam, sığmazsa yalnız hız (hata ≥ %1 ise o da), o da sığmazsa gizli; tam metin `title`'da.
+- Kenar hover'ı artık pin / yerleşim anahtarıyla birlikte tutulur ve mousemove ile kurulur: yerleşim imlecin altında değişince bayat hover pin vurgusunu gizlemez.
+- Kenarlar kaymaz, yeni yerinde belirir (piller kayar). Bilinen sınır: sol alttaki ayrıntı kartı toplanan pillerin üstüne gelebilir (kart kapsam dışı); Fit / Recenter taban çerçeveyi ölçer.
+- Saf çekirdek `lib/topoPinGather`; genel harita bayt bayt aynı. Doğrulanmayan: otomatik kaydırmanın "sığmıyor" hali tarayıcıda (yalnız test), prod verisi.
