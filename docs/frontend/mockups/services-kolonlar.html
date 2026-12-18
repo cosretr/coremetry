@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="tr" data-theme="redhat">
+<head>
+<meta charset="utf-8">
+<title>Servisler listesi — yeni sütunlar (tıklanabilir mockup)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Statik mockup; ürün kodu değildir. Belirteç DEĞERLERİ docs/frontend/mockups/liste-sablonu.html'deki
+   bloktan aynen alındı (o da frontend/src/styles/globals.css'ten kopyalanmıştı). Dış yükleme yok.
+   En küçük yazı 12px. JS yalnız tema, görünüm (sütun kümesi) ve bilgi paneli içindir. */
+:root{
+  --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sp-2:4px;--sp-3:6px;--sp-4:8px;--sp-5:10px;--sp-6:12px;--sp-7:16px;--sp-8:24px;
+  --fs-sm:12px;--fs-md:13px;--fs-lg:14px;--fs-xl:18px;
+  --row-h:36px;--hit-min:24px;
+}
+[data-theme="dark"]{
+  --bg0:#09090b;--bg1:#18181b;--bg2:#212125;--bg3:#27272a;--field-bg:var(--bg2);
+  --border:#3f3f46;--divider:#2c2c31;--border-strong:#71717a;--border-control:#52525b;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --brand:#E30613;--accent:#2d73d8;--accent2:#6ba6fb;--accent-hover:#1d65c9;--focus:#6ba6fb;--on-accent:#ffffff;
+  --accent-bg:#253040;--accent-border:#294d82;--accent-soft:color-mix(in srgb, #2d73d8 16%, transparent);
+  --ok:#4db96b;--err:#fe7f73;--warn:#f3b94c;--warn-solid:#f3b94c;--info:#6ba6fb;
+  --ok-bg:#293933;--warn-bg:#3d392f;--err-bg:#3e3234;--info-bg:#253040;--err-solid:#cc4740;
+  --purple:#a371f7;--teal:#39c5cf;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.25);--shadow-md:0 6px 20px rgba(0,0,0,.45);--shadow-pop:0 8px 24px rgba(0,0,0,.45);
+  --radius-xs:4px;--radius-sm:6px;--radius:8px;--radius-lg:12px;
+  color-scheme:dark;
+}
+[data-theme="redhat"]{
+  --bg0:#f4f4f5;--bg1:#ffffff;--bg2:#fafafa;--bg3:#ececee;--field-bg:var(--bg1);
+  --border:#e4e4e7;--divider:#ebebed;--border-strong:#71717a;--border-control:#a1a1aa;
+  --text:#09090b;--text2:#52525b;--text3:#63636b;--text-faint:#8b8b93;
+  --brand:#ee0000;--accent:#0066cc;--accent2:#0066cc;--accent-hover:#004080;--focus:#0066cc;--on-accent:#ffffff;
+  --accent-bg:#e7f1fa;--accent-border:#bee1f4;--accent-soft:rgba(0,102,204,.08);
+  --ok:#317928;--err:#c9190b;--warn:#795600;--warn-solid:#b08307;--info:#0066cc;
+  --ok-bg:#eef4ed;--warn-bg:#fdf5e0;--err-bg:#fbefee;--info-bg:#e7f1fa;--err-solid:#c9190b;
+  --purple:#8476d1;--teal:#009596;
+  --shadow-sm:0 1px 2px rgba(21,21,21,.08);--shadow-md:0 4px 16px rgba(21,21,21,.10);--shadow-pop:0 8px 24px rgba(21,21,21,.16);
+  --radius-xs:3px;--radius-sm:4px;--radius:6px;--radius-lg:8px;
+  color-scheme:light;
+}
+/* redhat: koyu kenar çubuğu — yüzey belirteçleri yalnız #sidebar içinde yeniden eşlenir (globals.css emsali) */
+[data-theme="redhat"] #sidebar{
+  --bg1:#18181b;--bg2:#212125;--bg3:#27272a;--border:#3f3f46;--divider:#2c2c31;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--accent2:#73bcf7;--accent-bg:#253040;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+body{margin:0;background:var(--bg0);color:var(--text);font-family:var(--font-sans);font-size:var(--fs-sm);line-height:1.45}
+a{color:var(--accent2);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--radius-xs)}
+.mono{font-family:var(--font-mono)}
+.t3{color:var(--text3)}.err{color:var(--err)}.warn{color:var(--warn)}
+.sp{flex:1}
+/* mockup araçları: ürün çerçevesinin dışında, mor kesikli çerçeve */
+.aid{border:2px dashed var(--purple);background:var(--bg1)}
+.aid-l{font-size:var(--fs-sm);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--purple)}
+#aidbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:6px 12px;border-width:0 0 2px}
+#aidbar .grp{display:inline-flex;align-items:center;gap:6px;color:var(--text2)}
+.aseg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden}
+.aseg button{all:unset;padding:3px 9px;cursor:pointer;color:var(--text2);border-left:1px solid var(--border-control)}
+.aseg button:first-child{border-left:0}
+.aseg button[aria-pressed="true"]{background:var(--bg3);color:var(--text);font-weight:700;box-shadow:inset 0 -2px 0 var(--purple)}
+.alink{all:unset;cursor:pointer;color:var(--purple);font-weight:600}
+#info{margin:12px 16px;padding:10px 14px;max-width:920px;color:var(--text2);font-size:var(--fs-md)}
+#info h3{margin:0 0 6px;font-size:var(--fs-md);color:var(--text)}
+#info ul{margin:0 0 8px;padding-left:18px}
+/* kabuk */
+#app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+#sidebar{background:var(--bg1);border-right:1px solid var(--border);color:var(--text2);font-size:var(--fs-md)}
+.sb-logo{display:flex;align-items:center;gap:8px;height:52px;padding:0 14px;border-bottom:1px solid var(--border);color:var(--text);font-weight:700;font-size:var(--fs-xl)}
+.sb-logo b{color:var(--brand)}
+.sb-g{font-size:var(--fs-sm);font-weight:600;letter-spacing:.06em;color:var(--text3);padding:14px 16px 4px}
+.sb-i{display:flex;align-items:center;gap:8px;padding:7px 16px 7px 20px;border-left:3px solid transparent;color:var(--text2)}
+a.sb-i:hover{text-decoration:none;color:var(--text);background:var(--bg2)}
+.sb-i.on{color:var(--accent2);background:var(--bg2);border-left-color:var(--accent2)}
+.main{min-width:0;display:flex;flex-direction:column}
+#topbar{height:52px;background:var(--bg1);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:0 16px}
+#tb-title{font-size:var(--fs-xl);font-weight:650;margin-right:8px}
+.tb-search{display:flex;align-items:center;flex:1 1 220px;max-width:420px;height:32px;border:1px solid var(--border-control);background:var(--field-bg);border-radius:var(--radius-sm);padding:0 10px;color:var(--text3);font-size:var(--fs-md)}
+#content{padding:12px 16px 40px;min-width:0}
+.fld{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--field-bg);color:var(--text);font-size:var(--fs-md);white-space:nowrap}
+.fld .t3{margin-left:2px}
+.chk{display:inline-flex;align-items:center;gap:6px;height:30px;color:var(--text2)}
+.b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;height:30px;padding:0 12px;border:1px solid transparent;border-radius:var(--radius-sm);font-size:var(--fs-md);cursor:pointer;white-space:nowrap}
+.b.pri{background:var(--accent);color:var(--on-accent)}
+.b.sec{background:var(--accent-bg);color:var(--accent2);border-color:var(--accent-border)}
+.b.sm{height:26px;padding:0 10px;font-size:var(--fs-sm)}
+.seg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden;background:var(--field-bg)}
+.seg button{all:unset;height:24px;padding:0 10px;color:var(--text2);cursor:pointer;border-left:1px solid var(--border-control);font-size:var(--fs-sm)}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 0 10px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.meta{display:flex;align-items:center;gap:10px;margin-bottom:8px;color:var(--text2);font-size:var(--fs-md)}
+/* tablo: beyaz yüzey üstünde, satır 36px */
+.card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
+th,td{height:var(--row-h);padding:0 10px;border-bottom:1px solid var(--divider);white-space:nowrap;text-align:left}
+th{font-size:var(--fs-sm);font-weight:600;color:var(--text2);border-bottom-color:var(--border)}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.num{font-family:var(--font-mono);font-size:var(--fs-sm)}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--bg2)}
+th .new{display:inline-block;margin-left:5px;padding:0 5px;border-radius:999px;border:1px dashed var(--purple);color:var(--purple);font-size:var(--fs-sm);font-weight:600}
+.c-name{width:18%}
+.c-name a{font-weight:600}
+.star{color:var(--text-faint);margin-right:8px}
+.hd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;border:1.5px solid var(--text-faint)}
+.hd.err{background:var(--err);border-color:var(--err)}.hd.warn{background:var(--warn-solid);border-color:var(--warn-solid)}
+.spk{width:76px;height:16px;margin-left:8px;vertical-align:middle;fill:none;stroke:var(--text3);stroke-width:1.2}
+.pb{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:var(--fs-sm);font-weight:600}
+.pr{display:inline-block;padding:0 5px;border-radius:var(--radius-xs);font-family:var(--font-sans);font-size:var(--fs-sm);font-weight:700}
+.pr.p1{background:var(--err-bg);color:var(--err)}.pr.p2{background:var(--warn-bg);color:var(--warn)}.pr.p3{background:var(--bg3);color:var(--text2)}
+.dep{color:var(--text)}
+.dep .mono{font-size:var(--fs-sm)}
+.nw{display:inline-block;width:8px;height:8px;margin-left:7px;border-radius:50%;background:var(--info);vertical-align:middle}
+.pager{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--text2);font-size:var(--fs-md)}
+/* görünüm: sütun kümeleri */
+body[data-view="bugun"] .n-new,body[data-view="bugun"] .n-team{display:none}
+body[data-view="oneri"] .n-team{display:none}
+body[data-view="oneri"] .n-seen,body[data-view="takim"] .n-seen{display:none}
+</style>
+</head>
+<body data-view="oneri">
+<div id="aidbar" class="aid">
+  <span class="aid-l">Mockup</span>
+  <span class="grp">Görünüm
+    <span class="aseg" id="vseg">
+      <button data-v="bugun" aria-pressed="false">Bugün</button>
+      <button data-v="oneri" aria-pressed="true">Öneri</button>
+      <button data-v="takim" aria-pressed="false">Öneri + Takım</button>
+    </span>
+  </span>
+  <span class="grp">Tema
+    <span class="aseg" id="tseg">
+      <button data-t="redhat" aria-pressed="true">Açık</button>
+      <button data-t="dark" aria-pressed="false">Koyu</button>
+    </span>
+  </span>
+  <span class="sp"></span>
+  <button class="alink" id="infobtn" aria-expanded="false">Notlar ve açık kararlar</button>
+</div>
+<div id="info" class="aid" hidden>
+  <h3>Yeni sütunlar</h3>
+  <ul>
+    <li><b>P50</b> — ortanca süre. Avg ile P99 arasında. Sıralanabilir.</li>
+    <li><b>Problem</b> — servisin açık Problem sayısı ve en yüksek önceliği. Tıklayınca o servisin Problemleri açılır. Açık Problem yoksa «—».</li>
+    <li><b>Son deploy</b> — son yayının imaj etiketi ve yaşı. Tıklayınca deploy kaydı açılır. Seçili zaman aralığında deploy aldıysa mavi nokta (üstüne gelince açıklama).</li>
+    <li><b>Takım</b> — sahip takım. Sütunlar menüsünde, varsayılan kapalı («Öneri + Takım» görünümü açık halini gösterir).</li>
+  </ul>
+  <h3>Veri kaynağı</h3>
+  <ul>
+    <li>P50: Avg ve P99 ile aynı özetten; ek sorgu yok.</li>
+    <li>Problem: satırla birlikte zaten geliyor; ek sorgu yok.</li>
+    <li>Takım: sayfada zaten çekilen servis bilgisinden; ek sorgu yok.</li>
+    <li>Son deploy: sayfadaki servisler için tek ek sorgu. Deploy kaydı olmayan serviste «—».</li>
+  </ul>
+  <h3>Açık kararlar</h3>
+  <ul>
+    <li>Problem sütununun yeri: servis adının hemen yanında (bu mockup) mı, sayıların sonunda mı?</li>
+    <li>Son deploy'daki mavi nokta kalsın mı? Kalırsa ölçüt: seçili zaman aralığı.</li>
+    <li>Problem ve Son deploy sıralanabilir olsun mu? (Mockup: Problem sıralanabilir, Son deploy değil.)</li>
+    <li>Dar ekranda ilk düşecek sütunlar: Takım, Apdex, Son deploy.</li>
+    <li>Son görülme (operatör, 2026-12-18): varsayılan görünümden çıkar, Sütunlar menüsünde kapalı olarak kalır; «Bugün» görünümü eski halini gösterir. Başka hiçbir sütun kaldırılmıyor.</li>
+  </ul>
+</div>
+<div id="app">
+  <nav id="sidebar" aria-label="Menü">
+    <div class="sb-logo"><span><b>Core</b>metry</span></div>
+    <div class="sb-g">TRIAGE</div>
+    <a class="sb-i" href="#">Problems</a><a class="sb-i" href="#">Errors</a><a class="sb-i" href="#">Deploys</a>
+    <div class="sb-g">SERVICES</div>
+    <a class="sb-i on" href="#">Services</a><a class="sb-i" href="#">Endpoints</a><a class="sb-i" href="#">Clusters</a><a class="sb-i" href="#">Databases</a><a class="sb-i" href="#">Messaging</a><a class="sb-i" href="#">Topology</a>
+    <div class="sb-g">SIGNALS</div>
+    <a class="sb-i" href="#">Traces</a><a class="sb-i" href="#">Logs</a><a class="sb-i" href="#">Metrics</a>
+  </nav>
+  <div class="main">
+    <div id="topbar">
+      <span id="tb-title">Services</span>
+      <span class="tb-search">Servis, trace ID, sayfa ya da ayar ara…</span>
+      <span class="sp"></span>
+      <span class="fld">Tüm ortamlar <span class="t3">▾</span></span>
+      <span class="fld">Son 3 saat <span class="t3">▾</span></span>
+    </div>
+    <div id="content">
+      <div class="fbar">
+        <span class="fld" style="min-width:200px;color:var(--text3)">Servis süz…</span>
+        <span class="fld">Tüm takımlar <span class="t3">▾</span></span>
+        <span class="fld">Teknoloji: Tümü <span class="t3">▾</span></span>
+        <label class="chk"><input type="checkbox"> Yalnız hatalı</label>
+        <span class="sp"></span>
+        <button class="b sec">Kayıtlı ▾</button><button class="b sec">Sıfırla</button><button class="b pri">Ara</button>
+      </div>
+      <div class="meta">
+        <span>8 servis</span><span class="sp"></span>
+        <span class="t3">Kaynak:</span>
+        <span class="seg"><button aria-pressed="true">Span</button><button aria-pressed="false">Metrik</button></span>
+        <button class="b sec sm">Δ Önceki dönem</button><button class="b sec sm">Sütunlar ▾</button>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr>
+            <th class="c-name">Servis</th>
+            <th class="n-new">Problem<span class="new">yeni</span></th>
+            <th class="num">▼ Span</th>
+            <th class="num">Hata oranı</th>
+            <th class="num">Avg</th>
+            <th class="num n-new">P50<span class="new">yeni</span></th>
+            <th class="num">P99</th>
+            <th class="num">Apdex</th>
+            <th class="n-new">Son deploy<span class="new">yeni</span></th>
+            <th class="n-team">Takım<span class="new">yeni</span></th>
+            <th class="num n-seen">Son görülme</th>
+          </tr></thead>
+          <tbody>
+<tr>
+<td class="c-name"><span class="star">☆</span><span class="hd err"></span><a href="#">checkout</a></td>
+<td class="c-prob n-new"><a class="pb" href="#" title="checkout servisinin açık Problemleri"><span class="pr p1">P1</span>2</a></td>
+<td class="num">480.0K</td>
+<td class="num c-err"><span class="err">2.10%</span><svg class="spk" viewBox="0 0 76 16" aria-hidden="true"><polyline points="2,14 10,9 18,12 26,6 34,10 42,4 50,8 58,3 66,5 74,2"/></svg></td>
+<td class="num">88.0ms</td>
+<td class="num n-new">41.0ms</td>
+<td class="num"><span class="">940.0ms</span></td>
+<td class="num">0.86</td>
+<td class="c-dep n-new"><a class="dep" href="#" title="Deploy kaydını aç"><span class="mono">v3.18.2</span><span class="t3"> · 42 dk önce</span><span class="nw" title="Seçili zaman aralığında deploy aldı"></span></a></td>
+<td class="c-team n-team">Ödeme</td>
+<td class="num t3 n-seen">şimdi</td>
+</tr>
+<tr>
+<td class="c-name"><span class="star">☆</span><span class="hd warn"></span><a href="#">web-bff</a></td>
+<td class="c-prob n-new"><a class="pb" href="#" title="web-bff servisinin açık Problemleri"><span class="pr p3">P3</span>1</a></td>
+<td class="num">260.0K</td>
+<td class="num c-err"><span class="warn">0.90%</span><svg class="spk" viewBox="0 0 76 16" aria-hidden="true"><polyline points="2,10 10,11 18,9 26,10 34,8 42,10 50,9 58,10 66,8 74,9"/></svg></td>
+<td class="num">55.0ms</td>
+<td class="num n-new">32.0ms</td>
+<td class="num"><span class="">400.0ms</span></td>
+<td class="num">0.93</td>
+<td class="c-dep n-new"><a class="dep" href="#" title="Deploy kaydını aç"><span class="mono">v7.4.0</span><span class="t3"> · 3 gün önce</span></a></td>
+<td class="c-team n-team">Kanal</td>
+<td class="num t3 n-seen">şimdi</td>
+</tr>
+<tr>
+<td class="c-name"><span class="star">☆</span><span class="hd ok"></span><a href="#">login-api</a></td>
+<td class="c-prob n-new"><span class="t3">—</span></td>
+<td class="num">120.0K</td>
+<td class="num c-err"><span class="">0.40%</span><svg class="spk" viewBox="0 0 76 16" aria-hidden="true"><polyline points="2,12 10,12 18,11 26,12 34,11 42,12 50,11 58,12 66,11 74,12"/></svg></td>
+<td class="num">42.0ms</td>
+<td class="num n-new">28.0ms</td>
+<td class="num"><span class="">310.0ms</span></td>
+<td class="num">0.95</td>
+<td class="c-dep n-new"><a class="dep" href="#" title="Deploy kaydını aç"><span class="mono">v2.41.0</span><span class="t3"> · 2 sa önce</span><span class="nw" title="Seçili zaman aralığında deploy aldı"></span></a></td>
+<td class="c-team n-team">Kimlik</td>
+<td class="num t3 n-seen">şimdi</td>
+</tr>
+<tr>
+<td class="c-name"><span class="star">☆</span><span class="hd err"></span><a href="#">customer-lookup</a></td>
+<td class="c-prob n-new"><a class="pb" href="#" title="customer-lookup servisinin açık Problemleri"><span class="pr p2">P2</span>3</a></td>
+<td class="num">61.0K</td>
+<td class="num c-err"><span class="err">5.50%</span><svg class="spk" viewBox="0 0 76 16" aria-hidden="true"><polyline points="2,13 10,12 18,10 26,7 34,8 42,4 50,5 58,3 66,4 74,2"/></svg></td>
+<td class="num">130.0ms</td>
+<td class="num n-new">64.0ms</td>
+<td class="num"><span class="err">1,800.0ms</span></td>
+<td class="num">0.71</td>
+<td class="c-dep n-new"><a class="dep" href="#" title="Deploy kaydını aç"><span class="mono">v1.9.7</span><span class="t3"> · 6 gün önce</span></a></td>
+<td class="c-team n-team">Müşteri</td>
+<td class="num t3 n-seen">şimdi</td>
+</tr>
+<tr>
+<td class="c-name"><span class="star">☆</span><span class="hd ok"></span><a href="#">payment-service</a></td>
+<td class="c-prob n-new"><span class="t3">—</span></td>
+<td class="num">38.4K</td>
+<td class="num c-err"><span class="">0.10%</span><svg class="spk" viewBox="0 0 76 16" aria-hidden="true"><polyline points="2,11 10,12 18,11 26,12 34,12 42,11 50,12 58,12 66,11 74,12"/></svg></td>
+<td class="num">71.0ms</td>
+<td class="num n-new">39.0ms</td>
+<td class="num"><span class="">520.0ms</span></td>
+<td class="num">0.91</td>
+<td class="c-dep n-new"><a class="dep" href="#" title="Deploy kaydını aç"><span class="mono">v5.2.1</span><span class="t3"> · 12 gün önce</span></a></td>
+<td class="c-team n-team">Ödeme</td>
+<td class="num t3 n-seen">şimdi</td>
+</tr>
+<tr>
+<td class="c-name"><span class="star">☆</span><span class="hd ok"></span><a href="#">card-service</a></td>
+<td class="c-prob n-new"><span class="t3">—</span></td>
+<td class="num">9.0K</td>
+<td class="num c-err"><span class="">0.00%</span><svg class="spk" viewBox="0 0 76 16" aria-hidden="true"><polyline points="2,12 10,12 18,12 26,12 34,12 42,12 50,12 58,12 66,12 74,12"/></svg></td>
+<td class="num">12.0ms</td>
+<td class="num n-new">8.0ms</td>
+<td class="num"><span class="">70.0ms</span></td>
+<td class="num">0.99</td>
+<td class="c-dep n-new"><a class="dep" href="#" title="Deploy kaydını aç"><span class="mono">v4.0.3</span><span class="t3"> · 1 gün önce</span></a></td>
+<td class="c-team n-team">Kart</td>
+<td class="num t3 n-seen">2 dk önce</td>
+</tr>
+<tr>
+<td class="c-name"><span class="star">☆</span><span class="hd warn"></span><a href="#">notification-worker</a></td>
+<td class="c-prob n-new"><a class="pb" href="#" title="notification-worker servisinin açık Problemleri"><span class="pr p3">P3</span>1</a></td>
+<td class="num">6.2K</td>
+<td class="num c-err"><span class="warn">1.30%</span><svg class="spk" viewBox="0 0 76 16" aria-hidden="true"><polyline points="2,12 10,11 18,12 26,9 34,10 42,8 50,9 58,7 66,9 74,8"/></svg></td>
+<td class="num">210.0ms</td>
+<td class="num n-new">150.0ms</td>
+<td class="num"><span class="">2,400.0ms</span></td>
+<td class="num">0.80</td>
+<td class="c-dep n-new"><a class="dep" href="#" title="Deploy kaydını aç"><span class="mono">v0.33.0</span><span class="t3"> · 19 dk önce</span><span class="nw" title="Seçili zaman aralığında deploy aldı"></span></a></td>
+<td class="c-team n-team">Bildirim</td>
+<td class="num t3 n-seen">şimdi</td>
+</tr>
+<tr>
+<td class="c-name"><span class="star">☆</span><span class="hd ok"></span><a href="#">search-api</a></td>
+<td class="c-prob n-new"><span class="t3">—</span></td>
+<td class="num">4.8K</td>
+<td class="num c-err"><span class="">0.20%</span><svg class="spk" viewBox="0 0 76 16" aria-hidden="true"><polyline points="2,12 10,11 18,12 26,12 34,11 42,12 50,12 58,11 66,12 74,12"/></svg></td>
+<td class="num">33.0ms</td>
+<td class="num n-new">21.0ms</td>
+<td class="num"><span class="">260.0ms</span></td>
+<td class="num">0.96</td>
+<td class="c-dep n-new"><span class="t3">—</span></td>
+<td class="c-team n-team">—</td>
+<td class="num t3 n-seen">8 dk önce</td>
+</tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><button class="b sec sm">← Önceki</button> Sayfa 1 / 1 <span class="t3">· Span'a göre azalan sırada</span> <button class="b sec sm">Sonraki →</button></div>
+    </div>
+  </div>
+</div>
+<script>
+// Yalnız tema, görünüm ve bilgi paneli. Veri üretimi, zamanlayıcı, istek yok.
+(function(){
+  function seg(id, attr, apply){
+    var el=document.getElementById(id);
+    el.addEventListener('click',function(e){
+      var b=e.target.closest('button'); if(!b) return;
+      el.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed', x===b ? 'true':'false');});
+      apply(b.getAttribute(attr));
+    });
+  }
+  seg('vseg','data-v',function(v){document.body.setAttribute('data-view',v);});
+  seg('tseg','data-t',function(t){document.documentElement.setAttribute('data-theme',t);});
+  var ib=document.getElementById('infobtn'), info=document.getElementById('info');
+  ib.addEventListener('click',function(){info.hidden=!info.hidden; ib.setAttribute('aria-expanded', String(!info.hidden));});
+})();
+</script>
+</body>
+</html>
