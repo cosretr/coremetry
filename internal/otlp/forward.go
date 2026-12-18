@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 
 	metricscollpb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/cilcenk/coremetry/internal/consumer"
@@ -107,7 +106,7 @@ func readMetricsBody(r *http.Request) (*metricscollpb.ExportMetricsServiceReques
 	var req metricscollpb.ExportMetricsServiceRequest
 	isJSON := strings.Contains(r.Header.Get("Content-Type"), "application/json")
 	if isJSON {
-		if err := protojson.Unmarshal(plain, &req); err != nil {
+		if err := unmarshalOTLPJSON(plain, &req); err != nil { // exemplar kimlikleri hex (json_ids.go)
 			return nil, MetricBody{}, err
 		}
 		pb, err := proto.Marshal(&req)

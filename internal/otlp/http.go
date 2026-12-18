@@ -501,7 +501,7 @@ func readProto(r *http.Request, msg proto.Message) error {
 		return errBodyTooLarge
 	}
 	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
-		err = protojson.Unmarshal(body, msg)
+		err = unmarshalOTLPJSON(body, msg) // hex kimlik + bilinmeyen alan (json_ids.go)
 	} else {
 		err = proto.Unmarshal(body, msg)
 	}
