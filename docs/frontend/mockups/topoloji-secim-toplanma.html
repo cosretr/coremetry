@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="tr" data-theme="redhat">
+<head>
+<meta charset="utf-8">
+<title>Topoloji — seçilen servise göre toplanma (tıklanabilir mockup)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Static decision mockup; not product code. Token VALUES copied from docs/frontend/mockups/services-kolonlar.html
+   (itself copied from frontend/src/styles/globals.css + tokens.css). Topology pill values from globals.css
+   (.topo-node, .topo.focus-cols) and lib/topoFocusLayout.ts (COL_W 280, PILL_W 170) / lib/topoLayout.ts (ROW_PITCH 64.25).
+   No external requests. Smallest text 12px. JS: theme, view switch, info panel, and the pin interaction itself. */
+:root{
+  --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --fs-sm:12px;--fs-md:13px;--fs-lg:14px;--fs-xl:18px;
+}
+[data-theme="dark"]{
+  --bg0:#09090b;--bg1:#18181b;--bg2:#212125;--bg3:#27272a;--field-bg:var(--bg2);
+  --border:#3f3f46;--divider:#2c2c31;--border-strong:#71717a;--border-control:#52525b;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --brand:#E30613;--accent:#2d73d8;--accent2:#6ba6fb;--accent-hover:#1d65c9;--focus:#6ba6fb;--on-accent:#ffffff;
+  --accent-bg:#253040;--accent-border:#294d82;
+  --ok:#4db96b;--err:#fe7f73;--warn:#f3b94c;--warn-solid:#f3b94c;--info:#6ba6fb;
+  --err-bg:#3e3234;--warn-bg:#3d392f;
+  --purple:#a371f7;--teal:#39c5cf;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.25);--shadow-md:0 6px 20px rgba(0,0,0,.45);
+  --radius-xs:4px;--radius-sm:6px;--radius:8px;--radius-lg:12px;
+  color-scheme:dark;
+}
+[data-theme="redhat"]{
+  --bg0:#f4f4f5;--bg1:#ffffff;--bg2:#fafafa;--bg3:#ececee;--field-bg:var(--bg1);
+  --border:#e4e4e7;--divider:#ebebed;--border-strong:#71717a;--border-control:#a1a1aa;
+  --text:#09090b;--text2:#52525b;--text3:#63636b;--text-faint:#8b8b93;
+  --brand:#ee0000;--accent:#0066cc;--accent2:#0066cc;--accent-hover:#004080;--focus:#0066cc;--on-accent:#ffffff;
+  --accent-bg:#e7f1fa;--accent-border:#bee1f4;
+  --ok:#317928;--err:#c9190b;--warn:#795600;--warn-solid:#b08307;--info:#0066cc;
+  --err-bg:#fbefee;--warn-bg:#fdf5e0;
+  --purple:#8476d1;--teal:#009596;
+  --shadow-sm:0 1px 2px rgba(21,21,21,.08);--shadow-md:0 4px 16px rgba(21,21,21,.10);
+  --radius-xs:3px;--radius-sm:4px;--radius:6px;--radius-lg:8px;
+  color-scheme:light;
+}
+[data-theme="redhat"] #sidebar{
+  --bg1:#18181b;--bg2:#212125;--bg3:#27272a;--border:#3f3f46;--divider:#2c2c31;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--accent2:#73bcf7;--accent-bg:#253040;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+body{margin:0;background:var(--bg0);color:var(--text);font-family:var(--font-sans);font-size:var(--fs-sm);line-height:1.45}
+a{color:var(--accent2);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--radius-xs)}
+.t3{color:var(--text3)}
+.sp{flex:1}
+/* mockup aids: outside the product frame, purple dashed */
+.aid{border:2px dashed var(--purple);background:var(--bg1)}
+.aid-l{font-size:var(--fs-sm);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--purple)}
+#aidbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:6px 12px;border-width:0 0 2px}
+#aidbar .grp{display:inline-flex;align-items:center;gap:6px;color:var(--text2)}
+.aseg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden}
+.aseg button{all:unset;padding:3px 9px;cursor:pointer;color:var(--text2);border-left:1px solid var(--border-control)}
+.aseg button:first-child{border-left:0}
+.aseg button[aria-pressed="true"]{background:var(--bg3);color:var(--text);font-weight:700;box-shadow:inset 0 -2px 0 var(--purple)}
+.abtn{all:unset;cursor:pointer;padding:3px 9px;border:1px solid var(--purple);border-radius:var(--radius-sm);color:var(--purple);font-weight:600}
+.ibtn{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--purple);color:var(--purple);font-weight:700;font-style:italic;text-align:center;line-height:20px;font-family:Georgia,serif}
+.ibtn[aria-expanded="true"]{background:var(--purple);color:var(--bg1)}
+#info{margin:12px 16px 0;padding:10px 14px;max-width:960px;color:var(--text2);font-size:var(--fs-md)}
+#info h3{margin:8px 0 4px;font-size:var(--fs-md);color:var(--text)}
+#info h3:first-child{margin-top:0}
+#info ul{margin:0 0 4px;padding-left:18px}
+#info code{font-family:var(--font-mono);font-size:var(--fs-sm)}
+/* shell */
+#app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+#sidebar{background:var(--bg1);border-right:1px solid var(--border);color:var(--text2);font-size:var(--fs-md)}
+.sb-logo{display:flex;align-items:center;gap:8px;height:52px;padding:0 14px;border-bottom:1px solid var(--border);color:var(--text);font-weight:700;font-size:var(--fs-xl)}
+.sb-logo b{color:var(--brand)}
+.sb-g{font-size:var(--fs-sm);font-weight:600;letter-spacing:.06em;color:var(--text3);padding:14px 16px 4px}
+.sb-i{display:flex;align-items:center;gap:8px;padding:7px 16px 7px 20px;border-left:3px solid transparent;color:var(--text2)}
+a.sb-i:hover{text-decoration:none;color:var(--text);background:var(--bg2)}
+.sb-i.on{color:var(--accent2);background:var(--bg2);border-left-color:var(--accent2)}
+.main{min-width:0;display:flex;flex-direction:column}
+#topbar{height:52px;background:var(--bg1);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:0 16px}
+#tb-title{font-size:var(--fs-xl);font-weight:650;margin-right:8px}
+.tb-search{display:flex;align-items:center;flex:1 1 220px;max-width:420px;height:32px;border:1px solid var(--border-control);background:var(--field-bg);border-radius:var(--radius-sm);padding:0 10px;color:var(--text3);font-size:var(--fs-md)}
+.fld{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--field-bg);color:var(--text);font-size:var(--fs-md);white-space:nowrap}
+#content{padding:0 16px 40px;min-width:0}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:12px;font-size:var(--fs-md)}
+.tabs span{padding:10px 12px;color:var(--text2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs span.on{color:var(--text);font-weight:600;border-bottom-color:var(--accent)}
+.card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);padding:10px}
+.tbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;color:var(--text2);font-size:var(--fs-md)}
+.seg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden;background:var(--field-bg)}
+.seg span{height:24px;line-height:24px;padding:0 10px;color:var(--text2);border-left:1px solid var(--border-control);font-size:var(--fs-sm)}
+.seg span:first-child{border-left:0}
+.seg span.on{background:var(--accent);color:var(--on-accent);font-weight:600}
+.lg{display:inline-flex;align-items:center;gap:5px;color:var(--text3);font-size:var(--fs-sm)}
+.lg i{display:inline-block;width:8px;height:8px;border-radius:50%}
+.lg svg{width:22px;height:8px}
+/* topology canvas */
+#wrap{position:relative}
+#scroller{overflow-x:auto;overflow-y:hidden;border-radius:var(--radius);background:var(--bg2)}
+#topo{position:relative;width:1600px;transition:height .18s ease}
+#edges{position:absolute;left:0;top:0;pointer-events:none}
+.colhdr{position:absolute;top:10px;transform:translateX(-50%);font-size:var(--fs-sm);font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);white-space:nowrap;pointer-events:none}
+.tn{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;height:52px;display:flex;align-items:center;gap:8px;padding:7px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg1);box-shadow:var(--shadow-sm);cursor:pointer;transition:opacity .12s ease,border-color .12s ease;z-index:2;color:var(--text)}
+.tn.ns{box-shadow:inset 3px 0 0 var(--ns),var(--shadow-sm)}
+.tn.focus{border:2px solid var(--accent);background:color-mix(in oklab,var(--accent) 12%,var(--bg1))}
+.tn.ext{border-style:dashed;background:var(--bg0)}
+.tn.more{justify-content:center;border-style:dashed;color:var(--text3);font-weight:600;cursor:default}
+.tn.dim{opacity:.18}
+.tn.pinned{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--shadow-sm)}
+.tn.gone{opacity:0;pointer-events:none}
+.tn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.tn .txt{min-width:0;display:flex;flex-direction:column}
+.tn .nm{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tn .sb{font-size:12px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tn .sb .e{color:var(--err);font-weight:600}.tn .sb .w{color:var(--warn);font-weight:600}
+.tn .dot{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%}
+.tn .kind{flex:none;width:14px;height:14px;fill:none;stroke:var(--text2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.hchip{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;height:28px;padding:0 12px;border:1px dashed var(--border-strong);border-radius:14px;background:var(--bg1);color:var(--text2);font-size:var(--fs-sm);font-weight:600;cursor:pointer;z-index:2;white-space:nowrap}
+.hchip:hover{color:var(--text);border-color:var(--accent)}
+/* edges */
+.e{fill:none;stroke-width:1.5}
+.e.neu{stroke:var(--border-strong);opacity:.7}
+.e.hi{stroke:var(--accent);opacity:1}
+.e.err{stroke:var(--err);opacity:1}
+.e.skip{stroke-dasharray:6 4}
+.e.dim{opacity:.18}
+/* detail card (FocusedNeighborhood inspector) */
+#dcard{position:absolute;left:10px;bottom:12px;z-index:5;width:250px;padding:12px;border-radius:8px;background:var(--bg2);border:1px solid var(--border);box-shadow:var(--shadow-md);font-size:12px}
+#dcard .hd{display:flex;align-items:center;gap:7px;margin-bottom:8px}
+#dcard .hd i{flex:none;width:9px;height:9px;border-radius:50%}
+#dcard .hd b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#dcard .g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+#dcard .g div{display:flex;flex-direction:column}
+#dcard .g span:first-child{color:var(--text3)}
+#dcard .g span:last-child{font-weight:600;font-variant-numeric:tabular-nums}
+#dcard .ln{display:flex;gap:12px}
+.b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid var(--accent-border);border-radius:var(--radius-sm);background:var(--accent-bg);color:var(--accent2);font-size:var(--fs-sm);cursor:pointer;white-space:nowrap}
+.x{all:unset;cursor:pointer;width:22px;height:22px;text-align:center;line-height:22px;border-radius:var(--radius-xs);color:var(--text3);font-size:14px}
+.x:hover{background:var(--bg3);color:var(--text)}
+#status{margin-top:8px;color:var(--text3);font-size:var(--fs-sm);min-height:18px}
+@media (prefers-reduced-motion: reduce){#topo{transition:none}.tn{transition:none}}
+</style>
+</head>
+<body data-view="a">
+<div id="aidbar" class="aid">
+  <span class="aid-l">Mockup</span>
+  <span class="grp">Görünüm
+    <span class="aseg" id="vseg">
+      <button data-v="today" aria-pressed="false">Bugün</button>
+      <button data-v="a" aria-pressed="true">Öneri A · Yerinde toplanma</button>
+      <button data-v="b" aria-pressed="false">Öneri B · Yalnız ilgili</button>
+    </span>
+  </span>
+  <span class="grp">Tema
+    <span class="aseg" id="tseg">
+      <button data-t="redhat" aria-pressed="true">Açık</button>
+      <button data-t="dark" aria-pressed="false">Koyu</button>
+    </span>
+  </span>
+  <button class="abtn" id="preset">Örnek: -2 çağıranı seç</button>
+  <span class="t3">Düğüme tıkla: seç (seçiliyken başka düğüm: ona geçer) · Esc ya da boş alan: bırak</span>
+  <span class="sp"></span>
+  <button class="ibtn" id="infobtn" aria-expanded="false" aria-label="Notlar ve açık kararlar" title="Notlar ve açık kararlar">i</button>
+</div>
+<div id="info" class="aid" hidden>
+  <h3>Ne değişir</h3>
+  <ul>
+    <li><b>A</b>: seçilen düğümün ilgilileri kendi sütununda, seçilen düğümün satırına doğru kayar ve sıkı bir blok olur (180 ms; hareket azaltma açıksa anında). Soluk düğümler yer açar, sıraları korunur. Yanan düğümlerde ad tam görünür (pil dış sütunda 260, iç sütunda 240 px'e kadar genişler, odağa bakan kenarı yerinde kalır). Kenarlar yeni yerlere çizilir: kısa ve yataya yakın; sütun atlayan kenar kesikli kalır ve bloğun hemen üstünden / altından açılan boşluktan geçer.</li>
+    <li><b>B</b>: A ile aynı yerleşim, ama ilgisiz düğümler gizlenir; her sütunda tek "+N gizli" (tıklayınca seçim bırakılır).</li>
+    <li>Odak seçilince toplanma yok: ±1 komşuları zaten odak çevresinde. A ve B'de yanan pillerde ad yine tam görünür (yalnız genişler, yer değiştirmez).</li>
+    <li>Seçimde (ve örnek düğmesinde) tuval yatay kayar: yanan küme sığıyorsa ortalanır; sığmıyorsa seçilen tam görünür kalacak kadar ortaya yaklaşır.</li>
+  </ul>
+  <h3>Ne değişmez</h3>
+  <ul>
+    <li>Sütunlar ve anlamları (odağa adım uzaklığı), odağın yatay yeri, URL, Ortala, ayrıntı kartı, renkler, "+N daha" pilleri.</li>
+    <li>Üzerine gelme: yalnız soluklaştırır, hiçbir şeyi kaydırmaz (seçiliyken başka düğümün üstüne gelmek de öyle).</li>
+  </ul>
+  <h3>Yanan küme kuralı (ürünle aynı)</h3>
+  <ul>
+    <li>Seçilen düğüm + doğrudan çağıranları ve çağırdıkları + seçilenden odağa uzanan akış zinciri. Kaynak: <code>TopologyFlowGraph.tsx</code> <code>active = oneHop ∪ focusPath</code> (<code>neighbours</code> 1 adım; <code>lib/topoFocusLayout.ts focusPath</code>). <code>lib/topoReach.ts</code> yalnız odaksız genel haritada kullanılıyor.</li>
+    <li>Kenar iki ucu da yanıyorsa yanar; seçilene bağlı ya da zincir üstündeyse mavi.</li>
+  </ul>
+  <h3>Açık kararlar</h3>
+  <ul>
+    <li>A mı B mi? Öneri: A (bağlam kalır, B'de gizli düğüm sayısı yalnız sayı olarak kalır).</li>
+    <li>Üzerine gelme de toplasın mı? Öneri: hayır, yalnız tıklama; yoksa piller imlecin altında zıplar.</li>
+    <li>Yanan pillerde tam ad: evet mi? Tavan 260 / 240 px uygun mu? (İç sütunda 260 olursa oluk 20 px'e iner.)</li>
+    <li>Seçimde otomatik yatay kaydırma olsun mu (mockup'ta var)? Öneri: evet, yanan küme ekranın dışına taşıyorsa; seçilen düğüm hep görünür kalır. 1280 px'te -2 → +1 kümesi (~1150 px) tuvale (~1000 px) sığmaz; seçilen mi öncelikli, uzak uç mu?</li>
+    <li>Seçilen düğüm tuvalin çok üstündeyse soluk piller yukarı taşar; o zaman tüm tuval aşağı kayar (seçilen de). Kabul mü, yoksa blok tuvale sığacak kadar aşağı mı hizalansın?</li>
+  </ul>
+  <h3>Mockup notu</h3>
+  <ul>
+    <li>Pil alt satırı 12 px (üründe 9,5 px; mockup kuralı en az 12 px). Ok ucu kenarın sonunda (üründe eğrinin %78'inde). Ortala ve bağlantılar mockup'ta işlevsiz. Sahte veri.</li>
+  </ul>
+</div>
+<div id="app">
+  <nav id="sidebar" aria-label="Menü">
+    <div class="sb-logo"><span><b>Core</b>metry</span></div>
+    <div class="sb-g">TRIAGE</div>
+    <a class="sb-i" href="#">Problems</a><a class="sb-i" href="#">Errors</a><a class="sb-i" href="#">Deploys</a>
+    <div class="sb-g">SERVICES</div>
+    <a class="sb-i on" href="#">Services</a><a class="sb-i" href="#">Endpoints</a><a class="sb-i" href="#">Clusters</a><a class="sb-i" href="#">Databases</a><a class="sb-i" href="#">Messaging</a><a class="sb-i" href="#">Topology</a>
+    <div class="sb-g">SIGNALS</div>
+    <a class="sb-i" href="#">Traces</a><a class="sb-i" href="#">Logs</a><a class="sb-i" href="#">Metrics</a>
+  </nav>
+  <div class="main">
+    <div id="topbar">
+      <span id="tb-title">content-api</span>
+      <span class="tb-search">Servis, trace ID, sayfa ya da ayar ara…</span>
+      <span class="sp"></span>
+      <span class="fld">Tüm ortamlar <span class="t3">▾</span></span>
+      <span class="fld">Son 3 saat <span class="t3">▾</span></span>
+    </div>
+    <div id="content">
+      <div class="tabs"><span>Genel bakış</span><span>Endpoint'ler</span><span>Trace'ler</span><span>Loglar</span><span class="on">Topoloji</span><span>Deploy'lar</span></div>
+      <div class="card">
+        <div class="tbar">
+          <span>Adım</span><span class="seg"><span>1</span><span class="on">2</span></span>
+          <label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox"> Yalnız hatalı</label>
+          <span class="sp"></span>
+          <span class="lg"><i style="background:var(--text3)"></i>sağlıklı</span>
+          <span class="lg"><i style="background:var(--warn-solid)"></i>&gt;%1 hata</span>
+          <span class="lg"><i style="background:var(--err)"></i>&gt;%5 hata</span>
+          <span class="lg"><svg viewBox="0 0 22 8"><path d="M1 4H21" stroke="var(--border-strong)" stroke-width="1.5" stroke-dasharray="6 4"/></svg>sütun atlayan</span>
+        </div>
+        <div id="wrap">
+          <div id="scroller"><div id="topo"><svg id="edges"></svg></div></div>
+          <div id="dcard" hidden></div>
+        </div>
+        <div id="status"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+// ── geometry (lib/topoFocusLayout.ts, lib/topoLayout.ts) ─────────────────
+var COL_W = 280, PILL_W = 170, HALF = 85, PITCH = 64, H = 52;
+var PAD_X = 240;                 // wider than product's 150 so outer pills can grow outward to 260 px
+var Y0 = 400, TOP_MIN = 44;      // focus row; pills never above the column header row
+var LANE = 30, GAP = 8;          // gathered: lane above / below the lit block for skip edges
+var CAP_OUTER = 260, CAP_INNER = 240;
+var ANIM_MS = 180;
+function colX(c){ return PAD_X + (c + 2) * COL_W; }
+
+// ── fake graph (neutral names) ───────────────────────────────────────────
+var NS = { ch:'var(--purple)', rt:'var(--teal)', core:'var(--info)', ops:'var(--warn-solid)' };
+// [id, col, kind, ns, rate(/dk), err%, p99 ms]
+var RAW = [
+  ['web-portal',-2,'svc','ch',3100,0.2,240],['atm-core',-2,'svc','ch',860,0.6,310],['mobile-app',-2,'svc','ch',5400,0.3,190],
+  ['branch-ui',-2,'svc','ch',410,0.1,280],['partner-gw',-2,'svc','ops',220,1.4,520],['batch-runner',-2,'svc','ops',40,0,1900],
+  ['sales-bff',-1,'svc','rt',1100,0.2,160],['card-bff',-1,'svc','rt',2300,0.4,210],['stock-bff',-1,'svc','rt',380,0.1,140],
+  ['invest-bff',-1,'svc','rt',520,0.3,260],['dashboard-bff',-1,'svc','rt',1600,1.8,330],['foryou-bff',-1,'svc','rt',900,0.2,180],
+  ['discovery-bff',-1,'svc','rt',640,0.1,150],['offer-api',-1,'svc','core',1000,0.5,220],
+  ['customer-digital-onboarding-api',-1,'svc','core',310,0.9,410],['campaign-api',-1,'svc','core',270,0.2,190],['more:-1',-1,'more',null,12],
+  ['content-api',0,'svc','core',9800,0.6,240],
+  ['enterprise-gateway-adapter',1,'svc','core',2100,0.7,380],['sales-api',1,'svc','rt',1400,0.2,120],['ora-core-01',1,'db',null,6200,0,18],
+  ['channel-api',1,'svc','core',1900,0.4,160],['insight-api',1,'svc','core',700,0.1,210],['ora-crm-02',1,'db',null,1100,2.3,45],
+  ['channel-integration-service',1,'svc','core',820,0.6,290],['cash-management-api',1,'svc','core',540,6.1,720],
+  ['bpm-api',1,'svc','ops',180,0.3,950],['config-server',1,'svc','ops',90,0,35],['more:1',1,'more',null,8],
+  ['ext-payments-provider',2,'ext',null,310,5.4,880],['identity-token-service',2,'svc','core',2400,0.1,40],['rules-engine',2,'svc','ops',260,0.2,90],
+  ['notification-hub',2,'svc','core',450,1.2,130],['document-store-api',2,'svc','core',300,0.3,210],['audit-log-writer',2,'svc','ops',700,0,25],
+  ['ledger-posting-service',2,'svc','core',380,0.8,460],['ora-ledger-03',2,'db',null,520,0,22],['fx-rate-service',2,'svc','core',150,0.1,70]
+];
+var EDGES_RAW = [
+  ['mobile-app','sales-bff'],['mobile-app','card-bff'],['mobile-app','stock-bff'],['mobile-app','invest-bff'],['mobile-app','foryou-bff'],
+  ['web-portal','dashboard-bff'],['web-portal','discovery-bff'],['web-portal','customer-digital-onboarding-api'],['web-portal','card-bff'],
+  ['atm-core','offer-api'],['branch-ui','campaign-api'],['branch-ui','customer-digital-onboarding-api'],
+  ['partner-gw','invest-bff'],['partner-gw','offer-api'],['batch-runner','campaign-api'],
+  // showcase: atm-core skips -1 and calls the focus and four +1 nodes directly
+  ['atm-core','content-api'],['atm-core','enterprise-gateway-adapter'],['atm-core','channel-api'],['atm-core','cash-management-api'],['atm-core','config-server'],
+  ['sales-bff','content-api'],['card-bff','content-api'],['stock-bff','content-api'],['invest-bff','content-api'],['dashboard-bff','content-api',1.8],
+  ['foryou-bff','content-api'],['discovery-bff','content-api'],['offer-api','content-api'],['customer-digital-onboarding-api','content-api'],['campaign-api','content-api'],
+  ['content-api','enterprise-gateway-adapter'],['content-api','sales-api'],['content-api','ora-core-01'],['content-api','channel-api'],['content-api','insight-api'],
+  ['content-api','ora-crm-02',2.3],['content-api','channel-integration-service'],['content-api','cash-management-api',6.1],['content-api','bpm-api'],['content-api','config-server'],
+  ['enterprise-gateway-adapter','ext-payments-provider',5.4],['enterprise-gateway-adapter','identity-token-service'],['sales-api','rules-engine'],
+  ['channel-api','notification-hub'],['channel-api','document-store-api'],['insight-api','audit-log-writer'],
+  ['channel-integration-service','notification-hub',1.2],['cash-management-api','ledger-posting-service'],['cash-management-api','ora-ledger-03'],
+  ['cash-management-api','fx-rate-service'],['bpm-api','rules-engine'],['bpm-api','document-store-api']
+];
+var FOCUS = 'content-api', SHOWCASE = 'atm-core';
+var nodes = {}, cols = {'-2':[],'-1':[],'0':[],'1':[],'2':[]};
+RAW.forEach(function(r){
+  var n = r[2]==='more'
+    ? { id:r[0], col:r[1], kind:'more', count:r[4], name:'+'+r[4]+' daha' }
+    : { id:r[0], col:r[1], kind:r[2], ns:r[3], rate:r[4], err:r[5], p99:r[6], name:r[0] };
+  nodes[n.id] = n; cols[n.col].push(n.id);
+});
+var edges = EDGES_RAW.map(function(e){ return { u:e[0], v:e[1], err:e[2]||0, span:nodes[e[1]].col - nodes[e[0]].col }; });
+
+// ── formatting (Turkish style) ───────────────────────────────────────────
+function dec(x){ return String(x).replace('.', ','); }
+function fRate(r){ return (r >= 1000 ? dec((r/1000).toFixed(1)).replace(',0','') + 'k' : r) + '/dk'; }
+function fMs(ms){ return ms >= 1000 ? dec((ms/1000).toFixed(1)) + ' s' : ms + ' ms'; }
+function fErr(e){ return '%' + dec(e.toFixed(1)); }
+function health(e){ return e >= 5 ? 'var(--err)' : e >= 1 ? 'var(--warn-solid)' : 'var(--text3)'; }
+
+// ── lit set: same rule as TopologyFlowGraph (active = oneHop ∪ focusPath) ──
+var nb = {};
+Object.keys(nodes).forEach(function(id){ nb[id] = new Set([id]); });
+edges.forEach(function(e){ nb[e.u].add(e.v); nb[e.v].add(e.u); });
+function focusPath(h){            // port of lib/topoFocusLayout.ts focusPath
+  var ns = new Set([h]), keys = new Set(), c0 = nodes[h].col;
+  if (c0 === 0) return { nodes:ns, edges:keys };
+  var down = c0 > 0, step = {};
+  edges.forEach(function(e){
+    if (e.span !== 1) return;
+    var k = down ? e.v : e.u; (step[k] = step[k] || []).push(e);
+  });
+  var fr = [h];
+  while (fr.length){
+    var nx = [];
+    fr.forEach(function(id){ (step[id] || []).forEach(function(e){
+      var o = down ? e.u : e.v, cn = nodes[o].col;
+      if (down ? cn < 0 : cn > 0) return;
+      keys.add(e.u + '|' + e.v);
+      if (!ns.has(o)){ ns.add(o); if (cn !== 0) nx.push(o); }
+    }); });
+    fr = nx;
+  }
+  return { nodes:ns, edges:keys };
+}
+function litOf(h){
+  if (!h) return null;
+  var p = focusPath(h), s = new Set(nb[h]);
+  p.nodes.forEach(function(x){ s.add(x); });
+  return { set:s, path:p.edges, h:h };
+}
+
+// ── natural width (full name) ────────────────────────────────────────────
+var mctx = document.createElement('canvas').getContext('2d');
+function textW(t, w){ mctx.font = w + ' 12px ' + getComputedStyle(document.body).fontFamily; return mctx.measureText(t).width; }
+function natW(n){
+  if (n.kind === 'more') return PILL_W;
+  var icon = (n.kind === 'db' || n.kind === 'ext') ? 22 : 0;
+  return Math.ceil(Math.max(textW(n.name, 600), textW(subText(n), 400)) + 24 + icon + 10);
+}
+function subText(n){ return fRate(n.rate) + ' · ' + fErr(n.err) + ' · ' + fMs(n.p99); }
+function capOf(c){ return c === 0 ? PILL_W : Math.abs(c) === 2 ? CAP_OUTER : CAP_INNER; }
+function leftOf(c, w){ return c < 0 ? colX(c) + HALF - w : colX(c) - HALF; } // grow away from the focus
+
+// ── DOM ──────────────────────────────────────────────────────────────────
+var topo = document.getElementById('topo'), svg = document.getElementById('edges');
+var scroller = document.getElementById('scroller'), dcard = document.getElementById('dcard'), statusEl = document.getElementById('status');
+var HDR = { '-2':'Çağıranlar · 2 adım', '-1':'Çağıranlar', '0':'Odak', '1':'Bağımlılıklar', '2':'Bağımlılıklar · 2 adım' };
+Object.keys(HDR).forEach(function(c){
+  var h = document.createElement('div'); h.className = 'colhdr'; h.textContent = HDR[c];
+  h.style.left = colX(+c) + 'px'; topo.appendChild(h);
+});
+var ICON = {
+  db:'<svg class="kind" viewBox="0 0 16 16"><ellipse cx="8" cy="3.5" rx="5.5" ry="2"/><path d="M2.5 3.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2"/></svg>',
+  ext:'<svg class="kind" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></svg>'
+};
+var els = {};
+Object.keys(nodes).forEach(function(id){
+  var n = nodes[id], el;
+  if (n.kind === 'more'){
+    el = document.createElement('div'); el.className = 'tn more'; el.textContent = n.name;
+  } else {
+    el = document.createElement('button'); el.type = 'button';
+    el.className = 'tn' + (id === FOCUS ? ' focus' : '') + (n.kind === 'ext' ? ' ext' : '') + (n.ns ? ' ns' : '');
+    if (n.ns) el.style.setProperty('--ns', NS[n.ns]);
+    var sub = fRate(n.rate) + ' · <span class="' + (n.err >= 5 ? 'e' : n.err >= 1 ? 'w' : '') + '">' + fErr(n.err) + '</span> · ' + fMs(n.p99);
+    el.innerHTML = (ICON[n.kind] || '') + '<span class="txt"><span class="nm">' + n.name + '</span><span class="sb">' + sub + '</span></span>' +
+      (n.err >= 1 ? '<span class="dot" style="background:' + health(n.err) + '"></span>' : '');
+    el.title = n.name;
+    el.addEventListener('click', function(ev){ ev.stopPropagation(); setPin(pin === id ? null : id); });
+    el.addEventListener('mouseenter', function(){ hover = id; paint(); });
+    el.addEventListener('mouseleave', function(){ if (hover === id){ hover = null; paint(); } });
+  }
+  els[id] = el; topo.appendChild(el);
+  n.natW = natW(n);
+});
+
+// ── state ────────────────────────────────────────────────────────────────
+var view = 'a', pin = null, hover = null;
+var cur = {}, tgt = {}, hidden = new Set(), chips = [], gatherInfo = null, animId = 0;
+
+// base layout: each column a compact stack centred on the focus row
+function baseLayout(){
+  var L = {};
+  Object.keys(cols).forEach(function(c){
+    c = +c; var ids = cols[c], n = ids.length;
+    ids.forEach(function(id, i){ L[id] = { y: Y0 + (i - (n - 1) / 2) * PITCH, w: PILL_W }; L[id].left = leftOf(c, PILL_W); });
+  });
+  return L;
+}
+var BASE = baseLayout();
+
+// gathered layout (A / B): lit pills of each column form a block centred on the pinned row
+function gatherLayout(lit, hideOthers){
+  var ay = BASE[pin].y, L = {}, lanes = {}, chipList = [], hid = new Set();
+  var litSkip = edges.filter(function(e){ return e.span >= 2 && lit.has(e.u) && lit.has(e.v); });
+  Object.keys(cols).forEach(function(c){
+    c = +c;
+    var ids = cols[c], litIds = ids.filter(function(id){ return lit.has(id); }), dimIds = ids.filter(function(id){ return !lit.has(id); });
+    var needLane = litSkip.some(function(e){ return nodes[e.u].col < c && c < nodes[e.v].col; });
+    var lane = needLane ? LANE : 0, h = litIds.length * PITCH, litTop = ay - h / 2;
+    litIds.forEach(function(id, i){
+      var n = nodes[id], w = Math.min(Math.max(n.natW, PILL_W), capOf(c));
+      L[id] = { y: litTop + (i + 0.5) * PITCH, w: w, left: leftOf(c, w) };
+    });
+    var bandTop = litTop - lane, bandBot = litTop + h + lane;
+    if (needLane) lanes[c] = { up: litTop - LANE / 2, down: litTop + h + LANE / 2 };
+    if (hideOthers){
+      var cnt = 0;
+      dimIds.forEach(function(id){ hid.add(id); L[id] = { y: BASE[id].y, w: PILL_W, left: leftOf(c, PILL_W) }; cnt += nodes[id].kind === 'more' ? nodes[id].count : 1; });
+      if (cnt) chipList.push({ col: c, n: cnt, y: litIds.length || lane ? bandBot + GAP + 14 : ay });
+      return;
+    }
+    // dimmed pills make room: minimal displacement, order preserved
+    var above = dimIds.filter(function(id){ return BASE[id].y < ay; }), below = dimIds.filter(function(id){ return BASE[id].y >= ay; });
+    if (!litIds.length && !lane){ above = []; below = dimIds; } // nothing to make room for
+    var lim = bandTop - GAP - PITCH / 2;
+    for (var i = above.length - 1; i >= 0; i--){ var y = Math.min(BASE[above[i]].y, lim); L[above[i]] = { y: y, w: PILL_W, left: leftOf(c, PILL_W) }; lim = y - PITCH; }
+    lim = (litIds.length || lane) ? bandBot + GAP + PITCH / 2 : -Infinity;
+    for (var j = 0; j < below.length; j++){ var y2 = Math.max(BASE[below[j]].y, lim); L[below[j]] = { y: y2, w: PILL_W, left: leftOf(c, PILL_W) }; lim = y2 + PITCH; }
+  });
+  // keep everything below the header row: shift the whole canvas if needed
+  var minY = Infinity;
+  Object.keys(L).forEach(function(id){ if (!hid.has(id)) minY = Math.min(minY, L[id].y); });
+  var dy = Math.max(0, TOP_MIN + H / 2 - minY);
+  if (dy){
+    Object.keys(L).forEach(function(id){ L[id].y += dy; });
+    Object.keys(lanes).forEach(function(c){ lanes[c].up += dy; lanes[c].down += dy; });
+    chipList.forEach(function(ch){ ch.y += dy; });
+  }
+  return { L: L, lanes: lanes, chips: chipList, hidden: hid, anchor: ay + dy };
+}
+
+function relayout(){
+  var lit = pin ? litOf(pin).set : null;
+  var gather = pin && pin !== FOCUS && view !== 'today';
+  if (gather){
+    var g = gatherLayout(lit, view === 'b');
+    tgt = g.L; hidden = g.hidden; chips = g.chips; gatherInfo = { lanes: g.lanes, anchor: g.anchor };
+  } else {
+    tgt = {}; Object.keys(BASE).forEach(function(id){ tgt[id] = Object.assign({}, BASE[id]); });
+    hidden = new Set(); chips = []; gatherInfo = null;
+    if (pin && view !== 'today') lit.forEach(function(id){ // focus pinned: full names, no move
+      var c = nodes[id].col, w = Math.min(Math.max(nodes[id].natW, PILL_W), capOf(c));
+      tgt[id].w = w; tgt[id].left = leftOf(c, w);
+    });
+  }
+  var maxY = 0;
+  Object.keys(tgt).forEach(function(id){ if (!hidden.has(id)) maxY = Math.max(maxY, tgt[id].y); });
+  chips.forEach(function(ch){ maxY = Math.max(maxY, ch.y); });
+  var hgt = Math.max(2 * Y0, maxY + H / 2 + 40);
+  topo.style.height = hgt + 'px'; svg.setAttribute('width', 1600); svg.setAttribute('height', hgt);
+  renderChips(); paint(); animate();
+}
+
+function animate(){
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var from = {}; Object.keys(tgt).forEach(function(id){ from[id] = cur[id] ? Object.assign({}, cur[id]) : Object.assign({}, tgt[id]); });
+  var id0 = ++animId, t0 = performance.now();
+  function frame(now){
+    if (id0 !== animId) return;
+    var k = reduce ? 1 : Math.min(1, (now - t0) / ANIM_MS), e = 1 - Math.pow(1 - k, 3);
+    Object.keys(tgt).forEach(function(id){
+      var a = from[id], b = tgt[id];
+      cur[id] = { y: a.y + (b.y - a.y) * e, w: a.w + (b.w - a.w) * e, left: a.left + (b.left - a.left) * e };
+    });
+    place(); drawEdges();
+    if (k < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+function place(){
+  Object.keys(cur).forEach(function(id){
+    var p = cur[id], el = els[id];
+    el.style.transform = 'translate(' + p.left.toFixed(1) + 'px,' + (p.y - H / 2).toFixed(1) + 'px)';
+    el.style.width = p.w.toFixed(1) + 'px';
+  });
+}
+
+// dim / pinned / hidden classes; hover only dims, never moves
+function paint(){
+  var hl = hover || pin, act = litOf(hl);
+  Object.keys(nodes).forEach(function(id){
+    var el = els[id], gone = hidden.has(id);
+    el.classList.toggle('gone', gone);
+    el.classList.toggle('dim', !gone && !!act && !act.set.has(id));
+    el.classList.toggle('pinned', id === pin);
+    if (el.tagName === 'BUTTON'){ el.tabIndex = gone ? -1 : 0; el.setAttribute('aria-pressed', id === pin ? 'true' : 'false'); }
+    if (gone) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden');
+  });
+  drawEdges(); card(hl);
+  statusEl.textContent = statusText();
+}
+function statusText(){
+  if (!pin) return 'Seçili düğüm yok.';
+  var n = litOf(pin).set.size - 1;
+  if (pin === FOCUS) return 'Odak seçili: ' + n + ' ilgili düğüm. Toplanma yok, ±1 komşular zaten odak çevresinde.';
+  return pin + ' seçili: ' + n + ' ilgili düğüm' + (view === 'today' ? ', yerleri değişmedi.' : view === 'a' ? ', seçilen satıra toplandı.' : ', ilgisizler gizlendi.');
+}
+
+// ── edges ────────────────────────────────────────────────────────────────
+function curve(a, b){ var mx = (a[0] + b[0]) / 2; return 'C' + mx + ' ' + a[1] + ' ' + mx + ' ' + b[1] + ' ' + b[0] + ' ' + b[1]; }
+function colExtent(c){
+  var lo = Infinity, hi = -Infinity, l = Infinity, r = -Infinity;
+  cols[c].forEach(function(id){ if (hidden.has(id) || !cur[id]) return; var p = cur[id];
+    lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); l = Math.min(l, p.left); r = Math.max(r, p.left + p.w); });
+  return { lo: lo, hi: hi, l: l, r: r };
+}
+function laneY(c, up){
+  if (gatherInfo && gatherInfo.lanes[c]){
+    // follow the animated lit block: offset from its current position
+    var litIds = cols[c].filter(function(id){ return tgt[id] && pin && litOf(pin).set.has(id); });
+    if (litIds.length){
+      var ys = litIds.map(function(id){ return cur[id].y; });
+      return up ? Math.min.apply(null, ys) - PITCH / 2 - LANE / 2 : Math.max.apply(null, ys) + PITCH / 2 + LANE / 2;
+    }
+    return gatherInfo.lanes[c][up ? 'up' : 'down'];
+  }
+  var ex = colExtent(c);
+  return up ? ex.lo - PITCH / 2 - 6 : ex.hi + PITCH / 2 + 6;
+}
+function drawEdges(){
+  var hl = hover || pin, act = litOf(hl);
+  var refY = gatherInfo ? gatherInfo.anchor : Y0;
+  // port spread at the focus (PORT_STEP 6, max ±14)
+  var inF = [], outF = [];
+  edges.forEach(function(e){ if (hidden.has(e.u) || hidden.has(e.v) || !cur[e.u] || !cur[e.v]) return;
+    if (e.v === FOCUS) inF.push(e); if (e.u === FOCUS) outF.push(e); });
+  var spread = {};
+  [[inF, 'u'], [outF, 'v']].forEach(function(pair){
+    var list = pair[0].slice().sort(function(a, b){ return cur[a[pair[1]]].y - cur[b[pair[1]]].y; });
+    list.forEach(function(e, i){ spread[e.u + '|' + e.v] = Math.max(-14, Math.min(14, (i - (list.length - 1) / 2) * 6)); });
+  });
+  var out = ['<defs>'];
+  ['neu','hi','err'].forEach(function(t){
+    var col = t === 'neu' ? 'var(--border-strong)' : t === 'hi' ? 'var(--accent)' : 'var(--err)';
+    out.push('<marker id="ar-' + t + '" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:' + col + '"/></marker>');
+  });
+  out.push('</defs>');
+  var lowers = [], uppers = [];
+  edges.forEach(function(e){
+    if (hidden.has(e.u) || hidden.has(e.v) || !cur[e.u] || !cur[e.v]) return;
+    var pu = cur[e.u], pv = cur[e.v], sp = spread[e.u + '|' + e.v] || 0;
+    var a = [pu.left + pu.w, pu.y + (e.u === FOCUS ? sp : 0)], b = [pv.left - 1, pv.y + (e.v === FOCUS ? sp : 0)];
+    var d = 'M' + a[0] + ' ' + a[1];
+    if (e.span >= 2){
+      var c1 = nodes[e.u].col + 1, c2 = nodes[e.v].col - 1, up = (a[1] + b[1]) / 2 <= refY, ly = up ? Infinity : -Infinity, l = Infinity, r = -Infinity;
+      for (var c = c1; c <= c2; c++){
+        var y = laneY(c, up); ly = up ? Math.min(ly, y) : Math.max(ly, y);
+        var ex = colExtent(c); l = Math.min(l, ex.l); r = Math.max(r, ex.r);
+      }
+      if (!isFinite(l)){ l = colX(c1) - HALF; r = colX(c2) + HALF; }
+      var p1 = [l - 12, ly], p2 = [r + 12, ly];
+      d += curve(a, p1) + 'L' + p2[0] + ' ' + p2[1] + curve(p2, b);
+    } else d += curve(a, b);
+    var key = e.u + '|' + e.v;
+    var lit = act && act.set.has(e.u) && act.set.has(e.v);
+    var hot = act && (e.u === hl || e.v === hl || act.path.has(key));
+    var tone = e.err >= 1 ? 'err' : hot ? 'hi' : 'neu';
+    var cls = 'e ' + tone + (e.span >= 2 ? ' skip' : '') + (act && !lit ? ' dim' : '');
+    (lit ? uppers : lowers).push('<path class="' + cls + '" d="' + d + '" marker-end="url(#ar-' + tone + ')"/>');
+  });
+  svg.innerHTML = out.join('') + lowers.join('') + uppers.join('');
+}
+
+// ── B: "+N gizli" chips ──────────────────────────────────────────────────
+function renderChips(){
+  topo.querySelectorAll('.hchip').forEach(function(x){ x.remove(); });
+  chips.forEach(function(ch){
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'hchip';
+    b.textContent = '+' + ch.n + ' gizli'; b.title = 'Seçimi bırak, hepsini göster';
+    b.addEventListener('click', function(ev){ ev.stopPropagation(); setPin(null); });
+    topo.appendChild(b);
+    var w = b.offsetWidth;
+    b.style.transform = 'translate(' + (colX(ch.col) - w / 2) + 'px,' + (ch.y - 14) + 'px)';
+  });
+}
+
+// ── detail card (name, calls / p99 / err, Ortala, links) ─────────────────
+function card(id){
+  if (!id){ dcard.hidden = true; return; }
+  var n = nodes[id];
+  dcard.innerHTML = '<div class="hd"><i style="background:' + health(n.err) + '"></i><b title="' + n.name + '">' + n.name + '</b>' +
+    '<span class="sp"></span>' + (n.kind === 'svc' && id !== FOCUS ? '<button class="b" type="button" title="Mockup\'ta işlevsiz">Ortala</button>' : '') +
+    (pin === id ? '<button class="x" type="button" id="unpin" aria-label="Seçimi bırak" title="Seçimi bırak">×</button>' : '') + '</div>' +
+    '<div class="g"><div><span>Çağrı</span><span>' + fRate(n.rate) + '</span></div><div><span>P99</span><span>' + fMs(n.p99) + '</span></div>' +
+    '<div><span>Hata</span><span style="color:' + (n.err >= 1 ? health(n.err) : 'inherit') + '">' + fErr(n.err) + '</span></div></div>' +
+    '<div class="ln">' + (n.kind === 'svc' ? '<a href="#">Servisi aç</a>' : '') + '<a href="#">Trace\'ler</a></div>';
+  dcard.hidden = false;
+  var u = document.getElementById('unpin'); if (u) u.addEventListener('click', function(ev){ ev.stopPropagation(); setPin(null); });
+}
+
+// horizontal auto-pan: centre the lit span; if it is wider than the viewport,
+// stay as close to centred as possible while the pinned pill stays fully visible
+function panToLit(){
+  if (!pin) return;
+  var lit = litOf(pin).set, l = Infinity, r = -Infinity, M = 8, cw = scroller.clientWidth;
+  lit.forEach(function(id){ if (hidden.has(id) || !tgt[id]) return; l = Math.min(l, tgt[id].left); r = Math.max(r, tgt[id].left + tgt[id].w); });
+  var p = tgt[pin], x, sl = scroller.scrollLeft;
+  if (l - M >= sl && r + M <= sl + cw) return;          // already in view: do not move under the cursor
+  x = (l + r) / 2 - cw / 2;                                              // centre the lit span
+  if (r - l + 2 * M > cw) x = Math.min(p.left - M, Math.max(p.left + p.w + M - cw, x)); // too wide: keep the pinned pill in view
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  scroller.scrollTo({ left: Math.max(0, x), behavior: reduce ? 'auto' : 'smooth' });
+}
+function setPin(id){ pin = id; hover = null; relayout(); panToLit(); }
+
+// ── wiring ───────────────────────────────────────────────────────────────
+topo.addEventListener('click', function(){ if (pin) setPin(null); });
+dcard.addEventListener('click', function(ev){ ev.stopPropagation(); });
+document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape' && pin) setPin(null); });
+function seg(id, attr, apply){
+  var el = document.getElementById(id);
+  el.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    el.querySelectorAll('button').forEach(function(x){ x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    apply(b.getAttribute(attr));
+  });
+}
+seg('vseg', 'data-v', function(v){ view = v; document.body.setAttribute('data-view', v); relayout(); });
+seg('tseg', 'data-t', function(t){ document.documentElement.setAttribute('data-theme', t); });
+document.getElementById('preset').addEventListener('click', function(){
+  setPin(SHOWCASE);
+});
+var ib = document.getElementById('infobtn'), info = document.getElementById('info');
+ib.addEventListener('click', function(){ info.hidden = !info.hidden; ib.setAttribute('aria-expanded', String(!info.hidden)); });
+
+relayout();
+scroller.scrollLeft = Math.max(0, colX(0) - scroller.clientWidth / 2);
+})();
+</script>
+</body>
+</html>
