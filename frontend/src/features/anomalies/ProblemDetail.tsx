@@ -71,6 +71,7 @@ import { ProblemMeasureSection } from './ProblemMeasureSection'; // v0.10.2510
 import { problemRedScope } from './problemRedScope'; // v0.10.2512
 import { panelWindow } from '@/components/coremetry/anomalies/mlSourcePanel';
 import { alertWhoText, alertCause, isMLAnomalyProblem, alertPlainWhat, alertDetailLines, alertWhatPlainText, alertWhoPlainText } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
+import { ProblemCpuThrottleSection } from './ProblemCpuThrottleSection'; // CPU throttle dilim 3
 import { AlertMetricChartSection } from './AlertMetricChartSection'; // v0.10.1064
 import { PromotedLogPatternCount, PromotedPatternLogsLink } from './PromotedPatternSection'; // v0.10.1106
 import { ProblemNewLogTemplates } from './ProblemNewLogTemplates'; // v0.10.1113
@@ -1295,6 +1296,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
       <ProblemRequestsSection problemId={problem.id} />
       <PromotedLogPatternCount problem={problem} />
       <ProblemMeasureSection problem={problem} window={chartWindow} live={isProblemLive(problem)} stat={plainTop?.stat} normalMs={plainTop?.normalMs} onRange={setMainRange} />
+      <ProblemCpuThrottleSection problem={problem} />
       {/* v0.10.2512 — yan satır: servisin (ya da uç noktanın) yanıt süresi · hata oranı ·
           istek hızı; ana grafiğin sinyali tekrar çizilmez. Öznesi servis olmayan
           Problem'de mount edilmez (istek yok). */}

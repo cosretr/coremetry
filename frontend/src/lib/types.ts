@@ -14046,7 +14046,9 @@ export interface MLQuality {
 export interface MLSourceQuery { expr: string; cluster?: string; unit?: string; label: string; by?: string; panel?: 'pods-resource' | 'pods' }
 /** reason (v0.10.2061): canlı seri yokken neden (tek düz cümle; sunucu ml_source_series.go). */
 /** v0.10.2480 — reasonCode: canlı seri yokken nedenin sınıfı; detail: kaynağın hata metni (URL'siz); labels: ifadenin etiketleri olay kanıtından mı keşiften mi. */
-export interface MLSourceSeries { query: MLSourceQuery; stepSec: number; series: SpanMetricSeries[]; truncated?: boolean; reason?: string; reasonCode?: string; detail?: string; labels?: 'event' | 'discovery' | string }
+export interface MLSourceSeries { query: MLSourceQuery; stepSec: number; series: SpanMetricSeries[]; truncated?: boolean; reason?: string; reasonCode?: string; detail?: string; labels?: 'event' | 'discovery' | string;
+  /** CPU throttle grafiği (2026-12-18): çizilmeyen pod sayısı ve eşik (%). */
+  more?: number; threshold?: number }
 /** v0.10.2035 — logstore.LogSeries aynası (/api/anomalies/log-chart; seviye bandı başına bir seri). */
 export interface LogHistogramSeries { name: string; points: { t: number; v: number }[] }
 export interface MLSnapshot {

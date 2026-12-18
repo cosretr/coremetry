@@ -15,6 +15,7 @@ import type { Problem } from '@/lib/types';
 import { Sect } from './detailSections';
 import { problemChartLead } from './problemEvents';
 import { isMLAnomalyProblem } from './alertDetailBoxes';
+import { CPU_THROTTLE_DETECTOR } from './cpuThrottleChart';
 
 // Grafik parçası ayrı yüklenir (MLRecordChart / MLSourceChart zinciri).
 const MLEventCourse = lazy(() => import('@/components/coremetry/anomalies/MLEventCourse').then(m => ({ default: m.MLEventCourse })));
@@ -33,7 +34,8 @@ export function ProblemMeasureSection({ problem, window: win, live, stat, normal
   const q = useProblemEvents(problem.id, ml);
   const lang = useLang();
   const items = q.data?.items;
-  const skip = items?.some(it => requestsCapable(it.record)) ?? false;
+  // CPU throttle dilim 3 — öncü olay throttle ise grafiği ProblemCpuThrottleSection çizer (iki kutu yok).
+  const skip = (items?.some(it => requestsCapable(it.record)) ?? false) || problemChartLead(items)?.detector === CPU_THROTTLE_DETECTOR;
   const noChart = !ml || skip || q.isError || (!q.isPending && !problemChartLead(items)?.eventId);
   // Yalnız ML Problem'inde bildirir (alarm kuralı grafiği kendi aralığını bildirir).
   useEffect(() => { if (ml && noChart) onRange?.(null); }, [ml, noChart, onRange]);

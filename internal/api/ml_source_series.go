@@ -69,6 +69,10 @@ type mlSourceSeriesResponse struct {
 	// Labels — v0.10.2480: endpoint ifadesinin etiketleri nereden geldi:
 	// "event" (olay kanıtı, dedektörün tik anındaki etiketleri) | "discovery".
 	Labels string `json:"labels,omitempty"`
+	// More / Threshold — CPU throttle grafiği (ml_source_series_throttle.go):
+	// çizilmeyen pod sayısı ve eşik çizgisi (%).
+	More      int     `json:"more,omitempty"`
+	Threshold float64 `json:"threshold,omitempty"`
 }
 
 // Canlı seri yokken detayın tek satırı (v0.10.2061; eskiden kayıtlı görüntüye
@@ -172,6 +176,10 @@ func mlSourceSeriesKey(detector, service, code, family string, from, to time.Tim
 
 func (s *Server) getMLSourceSeries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if strings.TrimSpace(q.Get("detector")) == chstore.MLDetPodCPUThrottle {
+		s.getMLThrottleSourceSeries(w, r) // olay kimliğiyle; servis / code gerekmez
+		return
+	}
 	det, svc, code := strings.TrimSpace(q.Get("detector")), strings.TrimSpace(q.Get("service")), strings.TrimSpace(q.Get("code"))
 	if det == "" || svc == "" || code == "" {
 		writeJSONError(w, http.StatusBadRequest, "detector, service ve code zorunlu")

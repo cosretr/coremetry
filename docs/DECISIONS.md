@@ -17743,7 +17743,28 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
   eski `revealPan`.
 - Kart ölçümü: `FocusedNeighborhood` kart öğesini `occluder` olarak verir; boyut değişimi ResizeObserver ile izlenir
   (interval yok). Pin'le aynı commit'te açılan kart boyamadan önce hesaba girer; kayma `.vp-glide` ile olur.
-- Hover, bırakma ve kartın kapanması görünümü oynatmaz (pin varken kart sabitlenen düğümü gösterir, hover kartı
-  değiştirmez). Kart olmayan yüzeyler (genel harita, sohbet kartı) aynı.
+- Hover görünümü oynatmaz (pin varken kart sabitlenen düğümü gösterir, hover kartı değiştirmez). Pin bırakılınca
+  KARTIN yol açtığı kayma geri alınır (görünüm pin öncesi yerine kayar); kullanıcı arada görünümü elle oynattıysa
+  ya da kayma kart kaynaklı değilse (görünüm dışı pil, pin A → B) görünüm yerinde kalır. Kart olmayan yüzeyler
+  (genel harita, sohbet kartı) aynı.
 - Sınır: kaydırma kademenin sınır kutusuyla ölçülür, gerekenden biraz fazla kaydırabilir. Kullanıcı elle kaydırdıktan
   sonra kart büyür ve bir pili örterse görünüm yine kayar.
+
+## 2026-12-18 — CPU throttle dilim 3: Problem detayında throttle grafiği
+
+- Ne: CPU throttle üyesi olan ML Problem'inin detayında tek kart: pod başına throttle oranı (%), %50 eşik çizgisi
+  (kesik, etiketsiz: çizim içi etiket çizginin üstüne biniyordu; değer eksende), şimdiki değer ve en çok 6 pod;
+  fazlası "+N pod". Açıklama HelpTip'te.
+- Neden: pod_cpu_throttle olayı için grafik yolu yoktu; `sourcePanelFor` 'noPanel'e düşüyor, Problem detayı "canlı
+  panel yok" ve boş görüntü gösteriyordu.
+- Nasıl: yeni rota yok. `/api/ml/source-series` `detector=pod_cpu_throttle&id=<olay>` dalına
+  (`ml_source_series_throttle.go`) gider. Kaynak ve ifade dedektörünki (Remote Cluster WorkerQuery,
+  `throttleRangeExpr`, pod başına en kötü container). Pod'lar ve cluster olay kanıtından gelir (dedektör entity
+  modeliyle çözmüştü; ad eşlemesi yok).
+- Pencere: Problem başlangıcı − 30 dk → bitiş ya da şimdi, en çok 7 gün. Adım 1 dk'nın katı, seri başına ≤ 300 nokta.
+  Önbellek 30 s; anahtar olay kimliği, from, to ve adım.
+- Önyüz: öncü olay throttle ise genel ölçüm kutusu çizilmez (iki grafik yok); throttle yalnız üye ise ölçüm
+  grafiğinin altında ayrı kart çıkar. Yeni yoklama yok; grafik üye olaylar tazelenince tazelenir.
+- Sınırlar: pod listesi kanıttaki en çok 20 pod (pencerede yeniden başlayan pod kanıtta yoksa çizilmez). Adım > 5 dk
+  iken noktalar 5 dakikalık oranın örnekleridir. Olay 30 günlük TTL'den düşmüşse ya da cluster etkin değilse kart
+  "veri yok" der. Sinyal sayfasında (/anomalies/ml/<id>) aynı grafik yok. Prod'da görülmedi.
