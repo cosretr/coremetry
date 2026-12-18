@@ -17732,3 +17732,18 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Sınırlar: dedektör ve kayıt şekli değişmedi. Diğer grafiklerin `bytes` biçimi (ondalık GB) bu değişikliğin dışında.
   Başlıktaki "beklenen ≈" ve "Beklenen (bant …)" satırı sızıntıda hâlâ trend uyumunun ucunu ve 0–limit bandını
   gösteriyor; limitsiz kayıtta (mem_window_start) lejant hâlâ "Normal aralık" diyor. Prod kaydıyla görülmedi.
+
+## 2026-12-18 — Topoloji: detay kartı toplanmış pilleri örtmez
+
+- Ne: pin detay kartını da açıyor; kart toplanmış aydınlık pillerin üstüne binebiliyordu. Pin görünüm kuralı artık
+  kartın dikdörtgenini görünür alan saymıyor (`lib/topoPinGather` `revealPanBeside`).
+- Nasıl: kart altında aydınlık pil yoksa ve küme görünümdeyse görünüm kıpırdamaz. Varsa kartın dört yanındaki
+  şeritlerden (sağ, sol, üst, alt) en az kaydırmayla sığılan seçilir.
+- Kademe: önce tüm aydınlık küme, sığmazsa sabitlenen + doğrudan komşular, sonra yalnız sabitlenen; o da sığmazsa
+  eski `revealPan`.
+- Kart ölçümü: `FocusedNeighborhood` kart öğesini `occluder` olarak verir; boyut değişimi ResizeObserver ile izlenir
+  (interval yok). Pin'le aynı commit'te açılan kart boyamadan önce hesaba girer; kayma `.vp-glide` ile olur.
+- Hover, bırakma ve kartın kapanması görünümü oynatmaz (pin varken kart sabitlenen düğümü gösterir, hover kartı
+  değiştirmez). Kart olmayan yüzeyler (genel harita, sohbet kartı) aynı.
+- Sınır: kaydırma kademenin sınır kutusuyla ölçülür, gerekenden biraz fazla kaydırabilir. Kullanıcı elle kaydırdıktan
+  sonra kart büyür ve bir pili örterse görünüm yine kayar.

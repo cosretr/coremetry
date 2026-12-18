@@ -403,3 +403,150 @@ describe('toplanmada kenar chip\'i oluğa sığar', () => {
     expect(html()).toEqual(before);
   });
 });
+
+// ── detay kartı (FocusedNeighborhood'un yüzen kartı) ────────────────────────
+// Kartın dikdörtgeni görünür alan sayılmaz: pin'den sonra sabitlenen ve aydınlık
+// piller kartın altında kalmaz. Kart bir şey örtmüyorsa görünüm kıpırdamaz.
+describe('detay kartı aydınlık pilleri örtmez', () => {
+  type Rect = { x0: number; y0: number; x1: number; y1: number };
+  let cardRect: Rect | null = null;
+  const roCbs = new Map<Element, () => void>();
+  let RealRO: unknown;
+  beforeAll(() => {
+    RealRO = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+  });
+  afterEach(() => {
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = RealRO;
+    roCbs.clear();
+    cardRect = null;
+  });
+  const recordRO = () => {
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      cb: () => void;
+      constructor(cb: () => void) { this.cb = cb; }
+      observe(el: Element) { roCbs.set(el, this.cb); }
+      unobserve() {}
+      disconnect() {}
+    };
+  };
+  const domRect = (r: Rect) => ({
+    left: r.x0, top: r.y0, right: r.x1, bottom: r.y1, x: r.x0, y: r.y0, width: r.x1 - r.x0, height: r.y1 - r.y0, toJSON() {},
+  }) as DOMRect;
+
+  function CardHarness({ cardOpen }: { cardOpen: 'pin' | 'always' | 'never' }) {
+    const [pinned, setPinned] = useState<string | null>(null);
+    const [hover, setHover] = useState<string | null>(null);
+    const [cardEl, setCardEl] = useState<HTMLDivElement | null>(null);
+    useKeyChannel();
+    const show = cardOpen === 'always' || (cardOpen === 'pin' && !!pinned);
+    return (
+      <div style={{ position: 'relative' }}>
+        <TopologyFlowGraph data={data0} focus={F} hoverNode={hover} onHoverNode={setHover}
+          onSelectNode={id => { if (id !== F) setPinned(p => (p === id ? null : id)); }}
+          pinnedNode={pinned} onClearPin={() => setPinned(null)} height={600}
+          dropMessaging={false} columns={columns} animate="hover" showSecondary occluder={cardEl} />
+        {show && (
+          <div className="test-card" ref={el => {
+            if (el) el.getBoundingClientRect = () => domRect(cardRect ?? { x0: 0, y0: 0, x1: 0, y1: 0 });
+            setCardEl(el);
+          }} />
+        )}
+      </div>
+    );
+  }
+  const mountCard = (cardOpen: 'pin' | 'always' | 'never') => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => { root!.render(wrap(<CardHarness cardOpen={cardOpen} />)); });
+  };
+  const view = () => {
+    const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(transform())!;
+    return { x: Number(m[1]), y: Number(m[2]), k: Number(m[3]) };
+  };
+  /** pilin ekran kutusu (tuvale göre) */
+  const screenOf = (name: string): Rect => {
+    const v = view(), el = pill(name);
+    const cx = v.x + px(el.style.left) * v.k, cy = v.y + px(el.style.top) * v.k;
+    const hw = px(el.style.width || `${PILL_W}`) / 2 * v.k, hh = NODE_H_FOCUS / 2 * v.k;
+    return { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
+  };
+  const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const litNames = () => [...litOf(PIN)].filter(s => s !== MORE);
+  const around = (r: Rect, pad = 4): Rect => ({ x0: r.x0 - pad, y0: r.y0 - pad, x1: r.x1 + pad, y1: r.y1 + pad });
+
+  it('kart hiçbir aydınlık pili örtmüyor: görünüm kıpırdamaz, sabitlenen pil ekranda yerinde', () => {
+    mountCard('always');
+    cardRect = { x0: 2000, y0: 2000, x1: 2240, y1: 2150 }; // görünüm dışında
+    const before = transform();
+    click(pill(PIN));
+    expect(transform()).toBe(before);
+    expect(topo().className).not.toContain('vp-glide');
+  });
+
+  it('kart sabitlenen pili örtüyor: görünüm kayar, hiçbir aydınlık pil kartın altında kalmaz; hover oynatmaz, bırakınca görünüm eski yerine döner', () => {
+    mountCard('always');
+    const pinScreen = screenOf(PIN); // taban yerleşimde; sabitlenen pil toplanmada ekranda kıpırdamaz
+    cardRect = around(pinScreen);
+    const before = transform();
+    click(pill(PIN));
+    expect(transform()).not.toBe(before);
+    expect(topo().className).toContain('vp-glide');
+    for (const s of litNames()) expect(overlaps(screenOf(s), cardRect), s).toBe(false);
+    const after = transform();
+    hover(pill('offer-api'));
+    expect(transform()).toBe(after);
+    hover(pill('offer-api'), false);
+    esc();
+    expect(topo().className).not.toContain('gathered');
+    // kartın yol açtığı kayma geri alınır (kart da kapanır): pin öncesi görünüm
+    expect(transform()).toBe(before);
+    expect(topo().className).toContain('vp-glide');
+  });
+
+  it('kart kaynaklı kaymadan sonra kullanıcı görünümü elle oynattıysa bırakma geri almaz', () => {
+    mountCard('always');
+    cardRect = around(screenOf(PIN));
+    click(pill(PIN));
+    const svg = topo();
+    act(() => { svg.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true, clientX: 300, clientY: 200 })); });
+    const moved = transform();
+    esc();
+    expect(topo().className).not.toContain('gathered');
+    expect(transform()).toBe(moved);
+  });
+
+  it('kart pin\'le aynı anda açılıyor (önceden hover kartı yok): tek değerlendirmede yerine oturur', () => {
+    mountCard('pin');
+    cardRect = around(screenOf(PIN));
+    click(pill(PIN));
+    expect(host!.querySelector('.test-card')).not.toBeNull();
+    for (const s of litNames()) expect(overlaps(screenOf(s), cardRect), s).toBe(false);
+  });
+
+  it('kart sonradan büyüyünce yeniden değerlendirilir; örtmüyorsa kıpırdamaz', () => {
+    recordRO();
+    mountCard('always');
+    cardRect = { x0: 2000, y0: 2000, x1: 2240, y1: 2150 };
+    click(pill(PIN));
+    const stay = transform();
+    const card = host!.querySelector('.test-card')!;
+    expect(roCbs.has(card)).toBe(true);
+    // boyut değişimi örtmüyor: aynı görünüm
+    act(() => { roCbs.get(card)!(); });
+    expect(transform()).toBe(stay);
+    // kart büyüdü ve aydınlık bir pili örttü: kayar
+    const target = screenOf('channel-api');
+    cardRect = around(target);
+    act(() => { roCbs.get(card)!(); });
+    expect(transform()).not.toBe(stay);
+    for (const s of litNames()) expect(overlaps(screenOf(s), cardRect), s).toBe(false);
+  });
+
+  it('kart yokken (occluder verilmez) davranış aynen: görünür pil için kaydırma yok', () => {
+    mountCard('never');
+    const before = transform();
+    click(pill(PIN));
+    expect(transform()).toBe(before);
+  });
+});

@@ -26,7 +26,7 @@ import {
   isMoreNode, moreNodeCol, HEADER_H, noCallersHeader, NO_CALLERS_LABEL, PILL_W, type EdgeClass,
 } from '@/lib/topoFocusLayout';
 import {
-  gatherPinned, pillBounds, pinSwitchShift, revealPan, fitGatheredChips, chipWidth, chipCompactText, CHIP_ERR_FRAC, CHIP_FONT, PILL_CHROME, type GatheredLayout,
+  gatherPinned, pillBounds, pinSwitchShift, revealPanBeside, fitGatheredChips, chipWidth, chipCompactText, CHIP_ERR_FRAC, CHIP_FONT, PILL_CHROME, type GatheredLayout, type TopoRect,
 } from '@/lib/topoPinGather';
 import { useEscLayer } from '@/lib/escLayer';
 
@@ -112,7 +112,7 @@ const NEW_EDGE_DASH = '12 4';
 export function TopologyFlowGraph({
   data: rawData, focus, hoverNode, onHoverNode, onSelectNode, height = 560,
   dropMessaging = true, columns, animate = 'hover', showSecondary = false, onExpandColumn, legend, compact = false,
-  pinnedNode = null, onClearPin, onOpenNode, edgeLabels = 'hover',
+  pinnedNode = null, onClearPin, onOpenNode, edgeLabels = 'hover', occluder = null,
 }: {
   data: ServiceMap;
   focus: string | null;
@@ -144,6 +144,12 @@ export function TopologyFlowGraph({
   onOpenNode?: (id: string) => void;
   /** v0.10.2491 — odak kipi kenar etiketi: 'hover' = vurguda/sabitte, 'always' = hep */
   edgeLabels?: 'hover' | 'always';
+  /**
+   * Tuvalin üstünde yüzen detay kartı (FocusedNeighborhood). Pin toplanmasında
+   * kartın dikdörtgeni görünür alan SAYILMAZ: altında kalan aydınlık pil için
+   * görünüm kayar (lib/topoPinGather revealPanBeside). Yoksa davranış aynen.
+   */
+  occluder?: HTMLElement | null;
 }) {
   const focusMode = !!columns && !!focus;
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -481,20 +487,72 @@ export function TopologyFlowGraph({
   const panKeyRef = useRef<string | null>(null);
   const prevShownRef = useRef<GatheredLayout | null>(shownLayout);
   const [glide, setGlide] = useState(false);
+  // Detay kartı: boyutu değişince (dış düğümün yol tablosu yüklenir) yeniden
+  // değerlendirilir. Kart pin'le AYNI commit'te gelirse (önce hover kartı yoksa)
+  // FocusedNeighborhood'un ref geri çağrısı onu commit sırasında verir → ikinci
+  // değerlendirme boyamadan önce koşar, görünüm tek seferde yerine oturur.
+  const [occRev, setOccRev] = useState(0);
+  useEffect(() => {
+    if (!occluder || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setOccRev(r => r + 1));
+    ro.observe(occluder);
+    return () => ro.disconnect();
+  }, [occluder]);
+  const occKeyRef = useRef(-1);
+  const cardPanRef = useRef<{ from: typeof vp; to: typeof vp } | null>(null);
   useLayoutEffect(() => {
     const prev = prevShownRef.current;
     prevShownRef.current = shownLayout;
-    if (panKeyRef.current === gatherKey) return;
+    // kart yok = 0; varken her boyut bildirimi (ilk gözlem dahil) yeni anahtar
+    const occKey = occluder ? occRev + 1 : 0;
+    const pinChanged = panKeyRef.current !== gatherKey;
+    const occChanged = occKeyRef.current !== occKey;
+    if (!pinChanged && !occChanged) return;
     panKeyRef.current = gatherKey;
-    if (!gatherKey || !shownLayout || !pinLit) return;
+    occKeyRef.current = occKey;
+    if (!gatherKey || !shownLayout || !pinLit) {
+      // Pin bırakıldı: KARTIN yol açtığı kayma geri alınır (kart da kapanıyor) —
+      // kullanıcı arada görünümü elle oynatmadıysa. Kart kaynaklı olmayan
+      // kaymalar (görünüm dışı pil, pin A → B) eskisi gibi yerinde kalır.
+      const cp = cardPanRef.current;
+      cardPanRef.current = null;
+      if (pinChanged && cp && cp.to === vp) { setGlide(true); setVp(cp.from); }
+      return;
+    }
+    const wrap = wrapRef.current;
+    // kart kapandıysa ya da pin aynıyken kart yoksa yapılacak bir şey yok (bırakma görünümü oynatmaz)
+    if (!pinChanged && !occluder) return;
     // "+N more" kümede olsa da sönük sayılır: görünüm onun için kaymaz
-    const all = pillBounds(shownLayout, [...pinLit].filter(s => !isMoreNode(s))), must = pillBounds(shownLayout, [gatherKey]);
-    if (!all || !must) return;
-    const dy = motion.on && prev ? pinSwitchShift(prev, shownLayout, gatherKey) : 0;
-    const w = wrapRef.current?.clientWidth || width;
-    if (dy) setGlide(true);
-    setVp(v => revealPan(dy ? { ...v, y: v.y + dy * v.k } : v, all, must, w, height));
-  }, [gatherKey, shownLayout, pinLit, motion.on, width, height]);
+    const litIds = [...pinLit].filter(s => !isMoreNode(s));
+    const nearIds = [gatherKey, ...[...(neighbours.get(gatherKey) ?? [])].filter(s => pinLit.has(s) && !isMoreNode(s))];
+    const all = pillBounds(shownLayout, litIds), must = pillBounds(shownLayout, [gatherKey]);
+    const near = pillBounds(shownLayout, nearIds);
+    if (!all || !must || !near) return;
+    const pills: TopoRect[] = [];
+    for (const s of litIds) {
+      const r = pillBounds(shownLayout, [s]);
+      if (r) pills.push(r);
+    }
+    const dy = pinChanged && motion.on && prev ? pinSwitchShift(prev, shownLayout, gatherKey) : 0;
+    const w = wrap?.clientWidth || width;
+    let card: TopoRect | null = null;
+    if (occluder && wrap) {
+      const o = occluder.getBoundingClientRect(), r = wrap.getBoundingClientRect();
+      card = { x0: o.left - r.left, y0: o.top - r.top, x1: o.right - r.left, y1: o.bottom - r.top };
+    }
+    const sets = { pills, all, near, must };
+    const next = revealPanBeside(dy ? { ...vp, y: vp.y + dy * vp.k } : vp, sets, w, height, card);
+    if (next === vp) return;
+    // Yalnız kartın yol açtığı kayma hatırlanır: kart olmasa görünüm kıpırdamayacaktı
+    // ve pin değişim farkı (dy) yok. Zincirde (kart büyür, yeniden kayar) ilk çıkış yeri korunur.
+    if (card && !dy && revealPanBeside(vp, sets, w, height, null) === vp) {
+      const cp = cardPanRef.current;
+      cardPanRef.current = { from: cp && cp.to === vp ? cp.from : vp, to: next };
+    } else cardPanRef.current = null;
+    // pin A→B farkı ve kartın yol açtığı kayma pillerle aynı eğride kayar (sıçramaz)
+    if (dy || card) setGlide(true);
+    setVp(next);
+  }, [gatherKey, shownLayout, pinLit, neighbours, motion.on, width, height, occluder, occRev, vp]);
   useEffect(() => {
     if (!glide) return;
     const t = setTimeout(() => setGlide(false), 220);

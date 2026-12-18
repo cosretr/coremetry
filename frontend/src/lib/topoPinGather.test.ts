@@ -20,7 +20,7 @@ import {
 import { ROW_PITCH, NODE_H_FOCUS } from './topoLayout';
 import type { TopoPt } from './topoArrow';
 import {
-  gatherPinned, revealPan, pillBounds, pinSwitchShift, fitGatheredChips, chipWidth, chipCompactText,
+  gatherPinned, revealPan, revealPanBeside, clipCard, bandsBeside, pillBounds, pinSwitchShift, fitGatheredChips, chipWidth, chipCompactText,
   GATHER_CAP_INNER, GATHER_CAP_OUTER, GATHER_LANE, CHIP_H, CHIP_MARGIN, type GatheredLayout, type ChipIn,
 } from './topoPinGather';
 import { pathArrow, cubicArrow } from './topoArrow';
@@ -875,5 +875,78 @@ describe('fitGatheredChips — üretilmiş graflar', () => {
     expect(kinds.full).toBeGreaterThan(0);
     expect(kinds.compact).toBeGreaterThan(0);
     expect(kinds.hidden).toBeGreaterThan(0);
+  });
+});
+
+// ── detay kartı: kartın dikdörtgeni görünür alan sayılmaz ────────────────────
+describe('revealPanBeside — kart altındaki pil görünür sayılmaz', () => {
+  const vp = { k: 1, x: 0, y: 0 };
+  const W = 900, H = 500;
+  // kart sol altta (FocusedNeighborhood: left 10, bottom 44, 240 geniş)
+  const card = { x0: 10, y0: 300, x1: 250, y1: 456 };
+  const box = (x: number, y: number, w = 170) => ({ x0: x, y0: y, x1: x + w, y1: y + 50 });
+  const set = (pills: ReturnType<typeof box>[], must: ReturnType<typeof box>, near = must) => {
+    const all = pills.reduce((a, r) => ({ x0: Math.min(a.x0, r.x0), y0: Math.min(a.y0, r.y0), x1: Math.max(a.x1, r.x1), y1: Math.max(a.y1, r.y1) }));
+    return { pills, all, near, must };
+  };
+
+  it('kart yok / görünüm dışında / boş: revealPan\'in aynısı', () => {
+    const s = set([box(300, 100), box(500, 100)], box(300, 100));
+    expect(revealPanBeside(vp, s, W, H, null)).toBe(vp);
+    const off = set([box(300, -40), box(500, 100)], box(500, 100));
+    expect(revealPanBeside(vp, off, W, H, null)).toEqual(revealPan(vp, off.all, off.must, W, H));
+    expect(revealPanBeside(vp, off, W, H, { x0: 950, y0: 0, x1: 1200, y1: 200 })).toEqual(revealPan(vp, off.all, off.must, W, H));
+    expect(clipCard({ x0: 10, y0: 10, x1: 10.5, y1: 200 }, W, H)).toBeNull();
+    expect(clipCard({ x0: -20, y0: 400, x1: 100, y1: 600 }, W, H)).toEqual({ x0: 0, y0: 400, x1: 100, y1: 500 });
+  });
+
+  it('hiçbir pil kartın altında değil: AYNI görünüm (sınır kutusu kartı kesse bile)', () => {
+    // biri kartın üstünde, biri sağında: kutu kartı keser, piller kesmez
+    const s = set([box(20, 100), box(400, 380)], box(20, 100));
+    expect(revealPanBeside(vp, s, W, H, card)).toBe(vp);
+  });
+
+  it('kartın altındaki pil: en az kaydırmayla karta değmeyen şeride taşınır', () => {
+    const s = set([box(40, 340), box(300, 340)], box(300, 340));
+    const out = revealPanBeside(vp, s, W, H, card, 16);
+    expect(out.k).toBe(1);
+    // sağ şerit (250..900): x + 226 gerekir; üst şerit (0..300): alt kenar 390 → 284, y − 106 → üst seçilir
+    expect(out).toEqual({ k: 1, x: 0, y: 284 - 390 });
+    for (const p of s.pills) {
+      const r = { x0: p.x0 + out.x, y0: p.y0 + out.y, x1: p.x1 + out.x, y1: p.y1 + out.y };
+      expect(r.x0 < card.x1 && card.x0 < r.x1 && r.y0 < card.y1 && card.y0 < r.y1).toBe(false);
+    }
+  });
+
+  it('ölçek hesaba katılır', () => {
+    const s = set([box(80, 700)], box(80, 700));
+    const out = revealPanBeside({ k: 0.5, x: 0, y: 0 }, s, W, H, card, 16);
+    // ekranda 40..125 × 350..375 → sağ şerit: x + 226 ; üst şerit: y − (375 − 284) = −91 → üst
+    expect(out).toEqual({ k: 0.5, x: 0, y: -91 });
+  });
+
+  it('küme kartın yanına sığmıyor: önce sabitlenen + doğrudan komşular, sonra yalnız sabitlenen', () => {
+    const narrowCard = { x0: 10, y0: 40, x1: 250, y1: 456 }; // uzun kart: üst şerit 40 px
+    const pin = box(100, 300), nb = box(400, 300);
+    // üç sütunluk küme 100..1000: sağ şeride (250..900) sığmaz
+    const s = set([pin, nb, box(830, 300)], pin, { x0: 100, y0: 300, x1: 570, y1: 350 });
+    const out = revealPanBeside(vp, s, W, H, narrowCard, 16);
+    expect(out).toEqual({ k: 1, x: 266 - 100, y: 0 }); // near (100..570) sağ şeride
+    // near da sığmıyorsa yalnız sabitlenen
+    const s2 = { ...s, near: { x0: 100, y0: 300, x1: 800, y1: 350 } };
+    expect(revealPanBeside(vp, s2, W, H, narrowCard, 16)).toEqual({ k: 1, x: 166, y: 0 });
+  });
+
+  it('tuval kartın yanında sabitlenen pile bile yer bırakmıyor: revealPan\'e düşer', () => {
+    const big = { x0: 0, y0: 0, x1: 800, y1: 500 }; // sağda 100 px: 170'lik pil sığmaz
+    const s = set([box(100, 100)], box(100, 100));
+    expect(revealPanBeside(vp, s, W, H, big)).toEqual(revealPan(vp, s.all, s.must, W, H));
+  });
+
+  it('şeritler: sağ, sol, üst, alt', () => {
+    expect(bandsBeside(card, W, H)).toEqual([
+      { x0: 250, y0: 0, x1: 900, y1: 500 }, { x0: 0, y0: 0, x1: 10, y1: 500 },
+      { x0: 0, y0: 0, x1: 900, y1: 300 }, { x0: 0, y0: 456, x1: 900, y1: 500 },
+    ]);
   });
 });

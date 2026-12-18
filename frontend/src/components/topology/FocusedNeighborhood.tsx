@@ -404,6 +404,10 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
   const [hover, setHover] = useState<string | null>(null);
   // v0.10.2491 — kenar etiketi kipi: varsayılan vurguda/sabitte, "hep" seçenek.
   const [labelsAlways, setLabelsAlways] = useState(false);
+  // Detay kartı öğesi: grafik pin toplanmasında kartın altını görünür saymaz
+  // (TopologyFlowGraph `occluder`). Ref geri çağrısı commit sırasında koşar →
+  // pin'le aynı anda açılan kart da boyamadan önce hesaba girer.
+  const [cardEl, setCardEl] = useState<HTMLDivElement | null>(null);
 
   // v0.9.1255 — pin'li düğüm + hover düğümü ERKEN türetiliyor (eskiden
   // erken-return'lerin ALTINDAydı). Sebep: dış düğümün yol kırılımı bir
@@ -540,6 +544,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
         pinnedNode={pinned}
         onClearPin={() => setPinned(null)}
         edgeLabels={labelsAlways ? 'always' : 'hover'}
+        occluder={cardEl}
         onOpenNode={id => {
           const n = nb.nodes.find(x => x.id === id);
           if (!n || n.kind !== 'service' || id === focus) return;
@@ -559,7 +564,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
           tablosu 240px'e sığmıyor ve sığdırmak için yolu daha da
           kırpmak, kırpmanın çözdüğü sorunu geri getirirdi. */}
       {hoverNode && (
-        <div style={{ position: 'absolute', left: 10, bottom: 44, zIndex: 5, width: extHost ? 300 : 240, padding: 12, borderRadius: 8, background: 'var(--bg2)', border: '1px solid var(--border)', boxShadow: '0 6px 20px rgba(0,0,0,.28)', fontSize: 12 }}>
+        <div ref={setCardEl} style={{ position: 'absolute', left: 10, bottom: 44, zIndex: 5, width: extHost ? 300 : 240, padding: 12, borderRadius: 8, background: 'var(--bg2)', border: '1px solid var(--border)', boxShadow: '0 6px 20px rgba(0,0,0,.28)', fontSize: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
             <span style={{ width: 9, height: 9, borderRadius: '50%', background: healthToken(hoverNode.errorRate) }} />
             <span style={{ fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{hoverNode.name}</span>

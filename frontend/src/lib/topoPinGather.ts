@@ -456,6 +456,82 @@ export function revealPan(vp: Viewport, all: TopoRect, must: TopoRect, viewW: nu
   return dx === 0 && dy === 0 ? vp : { k: vp.k, x: vp.x + dx, y: vp.y + dy };
 }
 
+// ── Detay kartı (tuvalin üstünde yüzen kart) ──────────────────────────────
+// Tarayıcı bulgusu 2026-12-18: pin detay kartını da açar; kart toplanmış aydınlık
+// pillerin üstüne binebiliyordu. Kural: kartın dikdörtgeni görünümün parçası
+// SAYILMAZ. Görünümden kart çıkınca kalan alan dikdörtgen değildir; kartın dört
+// yanındaki şeritler (sağ, sol, üst, alt) aday alanlardır.
+
+/** Kademeler: önce tüm aydınlık küme, sığmazsa sabitlenen + doğrudan komşular, sonra yalnız sabitlenen. */
+export interface RevealSet {
+  /** her aydınlık pilin kutusu (yerleşim koordinatı): örtülme bunlarla ölçülür */
+  pills: readonly TopoRect[];
+  all: TopoRect;
+  /** sabitlenen + doğrudan (1-hop) komşular */
+  near: TopoRect;
+  /** sabitlenen pil */
+  must: TopoRect;
+}
+
+const hits = (a: TopoRect, b: TopoRect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** Kartı görünüme kırpar; görünümle kesişmiyorsa ya da boşsa null. Ekran koordinatı. */
+export function clipCard(card: TopoRect | null | undefined, viewW: number, viewH: number): TopoRect | null {
+  if (!card) return null;
+  const c = { x0: Math.max(0, card.x0), y0: Math.max(0, card.y0), x1: Math.min(viewW, card.x1), y1: Math.min(viewH, card.y1) };
+  return c.x1 - c.x0 < 1 || c.y1 - c.y0 < 1 ? null : c;
+}
+
+/** Kartın dört yanındaki görünür şeritler (ekran koordinatı): sağ, sol, üst, alt. */
+export function bandsBeside(card: TopoRect, viewW: number, viewH: number): TopoRect[] {
+  return [
+    { x0: card.x1, y0: 0, x1: viewW, y1: viewH },
+    { x0: 0, y0: 0, x1: card.x0, y1: viewH },
+    { x0: 0, y0: 0, x1: viewW, y1: card.y0 },
+    { x0: 0, y0: card.y1, x1: viewW, y1: viewH },
+  ];
+}
+
+// [a0, a1] aralığını [r0, r1] içine alan en az öteleme (içindeyse 0, değilse paya); sığmıyorsa null.
+function fitShift(a0: number, a1: number, r0: number, r1: number, margin: number): number | null {
+  if (a0 >= r0 && a1 <= r1) return 0;
+  if (a1 - a0 > r1 - r0 - 2 * margin) return null;
+  return a0 < r0 + margin ? r0 + margin - a0 : r1 - margin - a1;
+}
+
+/**
+ * revealPanBeside — revealPan'in kartlı hali. `card` (ekran koordinatı, tuvale
+ * göre) yoksa ya da görünüme düşmüyorsa revealPan'in AYNISI. Varsa:
+ *  • hiçbir aydınlık pil kartın altında değil ve küme görünümdeyse AYNI görünüm;
+ *  • değilse kademe kademe (all → near → must) ilk sığan kademe, kartın yanındaki
+ *    şeritlerden en az kaydırmayla sığdığına taşınır (eşitlikte sağ, sol, üst, alt);
+ *  • hiçbiri sığmıyorsa (tuval çok dar) revealPan'e düşer: sabitlenen pil görünür.
+ * Ölçek değişmez.
+ */
+export function revealPanBeside(
+  vp: Viewport, set: RevealSet, viewW: number, viewH: number, card: TopoRect | null | undefined, margin = 16,
+): Viewport {
+  const c = clipCard(card, viewW, viewH);
+  if (!c) return revealPan(vp, set.all, set.must, viewW, viewH, margin);
+  const scr = (r: TopoRect): TopoRect => ({ x0: vp.x + r.x0 * vp.k, y0: vp.y + r.y0 * vp.k, x1: vp.x + r.x1 * vp.k, y1: vp.y + r.y1 * vp.k });
+  const a = scr(set.all);
+  const inView = a.x0 >= 0 && a.x1 <= viewW && a.y0 >= 0 && a.y1 <= viewH;
+  if (inView && !set.pills.some(p => hits(scr(p), c))) return vp;
+  const bands = bandsBeside(c, viewW, viewH);
+  for (const tier of [set.all, set.near, set.must]) {
+    const t = scr(tier);
+    let best: { dx: number; dy: number } | null = null;
+    for (const b of bands) {
+      const dx = fitShift(t.x0, t.x1, b.x0, b.x1, margin);
+      const dy = fitShift(t.y0, t.y1, b.y0, b.y1, margin);
+      if (dx === null || dy === null) continue;
+      if (!best || Math.abs(dx) + Math.abs(dy) < Math.abs(best.dx) + Math.abs(best.dy)) best = { dx, dy };
+    }
+    if (best) return best.dx === 0 && best.dy === 0 ? vp : { k: vp.k, x: vp.x + best.dx, y: vp.y + best.dy };
+  }
+  return revealPan(vp, set.all, set.must, viewW, viewH, margin);
+}
+
 // ── Kenar chip'leri (toplanmış yerleşim) ──────────────────────────────────
 // Tarayıcı bulgusu 2026-12-18: toplanınca bitişik sütunlar arasındaki aydınlık
 // kenar kısa ve yataydır; chip'i ("121/min · 0% · p99 129 ms", ~150 px) iki pil
