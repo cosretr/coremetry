@@ -8,6 +8,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { navHref } from '@/lib/navHref';
 import { Turtle } from 'lucide-react';
 import { Card, PanelTitle, StatTile } from '@/components/ui';
+import { HelpTip } from '@/components/coremetry/HelpTip'; // 2026-12-19 (D4)
 import { Spinner } from '@/components/Spinner';
 import { QueryError } from '@/components/QueryError';
 import { LazyMount } from '@/components/LazyMount';
@@ -599,8 +600,10 @@ export function DatabaseStatementsSection({
     // opsiyonel instance) OPERATÖR KARARIYLA kapsam dışı — G6, "bugünkü
     // kapsamla yaşa" (MV cerrahisi = 90g statement geçmişi feda). v0.9.821'in
     // aynı sayfadaki emsali gibi, kapsam ÖNCE söyleniyor.
+    // 2026-12-19 (tasarım turu D4) — kapsam cümlesi başlığın yanında iki satıra taşıyordu; içerik aynen
+    // HelpTip balonunda (ekran okuyucu düğmenin adı olarak okur).
     <Card header={
-      <PanelTitle sub={tf('dbStmt.detailSub', lang, { db: refObj.dbName || tKey('dbStmt.everyDb', lang), sys: refObj.system })}>
+      <PanelTitle sub={<HelpTip text={tf('dbStmt.detailSub', lang, { db: refObj.dbName || tKey('dbStmt.everyDb', lang), sys: refObj.system })} />}>
         {tKey('dbDetail.stmt.title', lang)}
       </PanelTitle>
     }>
@@ -728,15 +731,18 @@ function dbDetailStmtCols(lang: Lang, lens: DbStmtLens): ColumnDef<SlowQueryRow>
 
 // v0.10.943 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında;
 // pod 11px yerine renkle ikincil (S3), sayılar arayüz fontunda (S2).
-const callerColsFor = (lang: Lang): ColumnDef<DBCallerBreakdown>[] => [
-  { id: 'service', label: tKey('dbList.stmt.col.service', lang), sortValue: r => r.service, naturalDir: 'asc', width: 230 },
-  { id: 'pod',     label: tKey('dbDetail.callers.col.pod', lang), sortValue: r => r.pod,    naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
-  { id: 'calls',   label: tKey('dbList.stmt.col.calls', lang),   sortValue: r => r.spanCount, numeric: true, width: 80 },
-  { id: 'errRate', label: tKey('deps.col.errorRate', lang),      sortValue: r => r.errorRate, numeric: true, width: 76 },
-  { id: 'p95',     label: 'P95',        sortValue: r => r.p95DurationMs ?? 0, numeric: true, width: 82 },
+// 2026-12-19 (tasarım turu D4) — ~555 px'lik kartta 718 px'lik tanım orantılı eziliyor, "Err %" ve "Time %"
+// başlıkları "Err…" / "Ti…" okunuyordu; kısa servis / pod değerlerinin yanında boşluk kalıyordu. Sayı
+// kolonlarına başlık tabanı (metin + sıralama oku yeri + dolgu), Service ve Pod daha dar tercih.
+export const callerColsFor = (lang: Lang): ColumnDef<DBCallerBreakdown>[] => [
+  { id: 'service', label: tKey('dbList.stmt.col.service', lang), sortValue: r => r.service, naturalDir: 'asc', width: 190, minWidth: 152 },
+  { id: 'pod',     label: tKey('dbDetail.callers.col.pod', lang), sortValue: r => r.pod,    naturalDir: 'asc', width: 130, minWidth: 96, mono: true, tone: () => 'muted' },
+  { id: 'calls',   label: tKey('dbList.stmt.col.calls', lang),   sortValue: r => r.spanCount, numeric: true, width: 76, minWidth: 68 },
+  { id: 'errRate', label: tKey('deps.col.errorRate', lang),      sortValue: r => r.errorRate, numeric: true, width: 80, minWidth: 76 },
+  { id: 'p95',     label: 'P95',        sortValue: r => r.p95DurationMs ?? 0, numeric: true, width: 72, minWidth: 64 },
   // v0.9.1376 — 'Impact' → 'Time %'. Eski başlık hangi büyüklüğü
   // gösterdiğini SÖYLEMİYORDU ve aynı kelime endpoints'te BAŞKA bir
   // sayının üstünde duruyordu. Hücre zaten yüzde basıyor
   // (impact / total × 100); değer DEĞİŞMEDİ, yalnız adı doğru oldu.
-  { id: 'impact',  label: tKey('dbDetail.callers.col.share', lang), sortValue: r => r.spanCount * r.avgDurationMs, numeric: true, width: 80 },
+  { id: 'impact',  label: tKey('dbDetail.callers.col.share', lang), sortValue: r => r.spanCount * r.avgDurationMs, numeric: true, width: 100, minWidth: 96 }, // "▼ Time %" + kolon menüsü: 80 px'te "Time …"
 ];

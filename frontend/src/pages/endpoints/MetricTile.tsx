@@ -23,13 +23,12 @@ const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
 export function MetricTile({
-  label, big, sub, subCls, series, unit, role, storageKey, range,
-  emptyLabel, onZoom, onZoomReset, regions, chartLabel, chartPicker,
+  label, series, unit, role, storageKey, range,
+  emptyLabel, onZoom, onZoomReset, regions, chartPicker,
 }: {
-  label: string; big: string; sub: string; subCls?: string;
-  /** v0.10.1094 — grafik başlığı/serisi tile etiketinden ayrıysa (ör. tile
-   *  "Avg latency" ama kova serisi p99: avg kova serisi MV'de yok). */
-  chartLabel?: string;
+  /** Kartın TEK başlığı (grafik paneli başlığı). 2026-12-19 (tasarım turu E2): büyük sayı + alt
+   *  satır + dış çerçeve kalktı — aynı sayılar hemen üstteki RED karo şeridinde. */
+  label: string;
   series: SpanMetricSeries[]; unit?: string;
   /** Role comes from the CALLER, never guessed from the label. */
   role?: 'data' | 'error' | 'success' | 'muted';
@@ -40,11 +39,9 @@ export function MetricTile({
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
   // v0.9.1044 (Ş3 paritesi) — operatör olayları chart-İÇİ bölge olarak
-  // gelir (sayfa TEK fetch atar, eventRegions çevirir). Eski DOM-overlay
-  // EventMarkers söküldü: karo başına ayrı /api/events fetch'i (3 karo =
-  // 3 istek) + grafiğin x-scale'inden habersiz mutlak-konum çizgiler.
+  // gelir (sayfa TEK fetch atar, eventRegions çevirir).
   regions?: ChartTimeRegion[];
-  /** v0.10.1199 — grafik üstünde seçici (gecikme kartı: p50/p95/p99). */
+  /** v0.10.1199 — grafik başlık satırında seçici (gecikme kartı: p50/p95/p99). */
   chartPicker?: ReactNode;
 }) {
   const lang = useLang();
@@ -60,35 +57,30 @@ export function MetricTile({
     () => (bounds ? { from: bounds.from / 1e9, to: bounds.to / 1e9 } : null),
     [bounds]);
   const hasData = series.length > 0 && series[0].points.length > 0;
+  // 2026-12-19 (E2) — kart TEK yüzey: panelin kendi kartı (.card), başlığı ve ⋯ menüsü. Seçici
+  // panelin başlık satırına, ⋯ düğmesinin soluna oturur (CorePanel'de başlık yuvası yok).
   return (
-    <div style={{
-      padding: '10px 12px', border: '1px solid var(--border)',
-      borderRadius: 6, background: 'var(--bg1)', minWidth: 0,
-    }}>
-      <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 600, marginBottom: 2 }}>{big}</div>
-      <div style={{
-        fontSize: 11, marginBottom: 8,
-        color: subCls === 'err' ? 'var(--err)' : subCls === 'warn' ? 'var(--warn)' : 'var(--text3)',
-      }}>{sub}</div>
-      {chartPicker && <div style={{ marginBottom: 6 }}>{chartPicker}</div>}
-      <div style={{ position: 'relative' }}>
-        <Suspense fallback={<div style={{ height: 140, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
-          <CorePanelMultiLazy
-            title={chartLabel ?? label}
-            storageKey={`endpoint-detail-${storageKey}`}
-            height={140}
-            unit={unit}
-            xRange={xRange}
-            // The '-ms' suffix is the ENGINE NAMESPACE (v0.9.789).
-            syncKey={msSyncKey('endpoint-detail')}
-            emptyReason={hasData ? undefined : (emptyLabel ?? t('ep.tileEmpty', lang))}
-            items={[{ name: chartLabel ?? label, role: role ?? 'data', series }]}
-            regions={regions}
-            onZoom={onZoom}
-            onZoomReset={onZoomReset} />
-        </Suspense>
-      </div>
+    <div style={{ position: 'relative', minWidth: 0 }}>
+      <Suspense fallback={<div className="card" style={{ height: 140, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
+        <CorePanelMultiLazy
+          title={label}
+          storageKey={`endpoint-detail-${storageKey}`}
+          height={140}
+          unit={unit}
+          xRange={xRange}
+          // The '-ms' suffix is the ENGINE NAMESPACE (v0.9.789).
+          syncKey={msSyncKey('endpoint-detail')}
+          emptyReason={hasData ? undefined : (emptyLabel ?? t('ep.tileEmpty', lang))}
+          items={[{ name: label, role: role ?? 'data', series }]}
+          regions={regions}
+          onZoom={onZoom}
+          onZoomReset={onZoomReset} />
+      </Suspense>
+      {chartPicker && (
+        <div data-metric-tile-picker="" style={{ position: 'absolute', top: 'var(--sp-5)', right: 'calc(var(--sp-7) + var(--sp-8) + var(--sp-2))' }}>
+          {chartPicker}
+        </div>
+      )}
     </div>
   );
 }

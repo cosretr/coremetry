@@ -51,9 +51,11 @@ const section = () => render(
   <DatabaseStatementsSection refObj={REF} rows={ROWS} pending={false} error={false} onRetry={() => {}} hrefOf={hrefOf} />);
 
 describe('DatabaseStatementsSection (D1 + D4)', () => {
-  it('başlık instance süzgecinin uygulanmadığını söyler', () => {
+  it('başlık instance süzgecinin uygulanmadığını söyler (2026-12-19 D4: HelpTip balonunda)', () => {
     const el = section();
-    expect(el.textContent).toContain('orders · all postgresql instances (instance filter not applied)');
+    const tip = Array.from(el.querySelectorAll('button[aria-label]'))
+      .find(b => b.getAttribute('aria-label')?.startsWith('orders · all postgresql instances (instance filter not applied)'));
+    expect(tip).toBeTruthy();
   });
   it('adresli satırın ifade hücresi gerçek anchor; adressiz satır bağlantısız', () => {
     const el = section();

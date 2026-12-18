@@ -227,7 +227,8 @@ describe('önem tonu (öncelik değil)', () => {
   });
   it('detay kartı Önem sütunu, PriorityBadge yok; biçim süzgeci okumalarda', () => {
     const sec = readFileSync(resolve(__dirname, './DatabaseProblemsSection.tsx'), 'utf8');
-    expect(sec).toContain("{ id: 'severity', label: 'Önem', width: 96, sortValue: p => dbSeverityRank(p.severity) }");
+    // 2026-12-19 (D1) — başlık katalogdan (dbProb.col.severity: TR "Önem").
+    expect(sec).toContain("{ id: 'severity', label: t('dbProb.col.severity', lang), width: 96, sortValue: p => dbSeverityRank(p.severity) }");
     expect(sec).toContain('<span className={dbSeverityBadgeClass(p.severity)}>');
     expect(sec).not.toContain('PriorityBadge');
     expect(sec).toContain('keepProblemForms(first.data?.items, subjects[0]?.forms)');

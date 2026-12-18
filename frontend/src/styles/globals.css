@@ -2087,6 +2087,9 @@ td.num.mono, th.num.mono { font-family: inherit; font-size: inherit; }
    ikincil metin --text2, soluk metin --text3 (satır içi `color: var(--text2|
    --text3)` 116 hücre; göçü dilim 3). ColumnDef `tone(row)` → dt.cellProps. */
 .cell-muted { color: var(--text2); }
+/* 2026-12-19 (tasarım turu E1) — kıyas farkı sayının ALTINDA: yan yana durunca dar kolonda değeri kırpıyordu
+   ("4.0K…"). Blok satır; rozetin kendi sol boşluğu sağa yaslı hücrede zararsız. */
+.cell-delta { display: block; line-height: 1.2; }
 .cell-faint { color: var(--text3); }
 /* v0.10.942 (tablo standardı dilim 3) — satırı KİMLİKLEYEN hücrenin ağırlığı
    (satır içi `fontWeight: 600`, 17 hücre); boyut/renk değil, yalnız ağırlık. */
@@ -2247,7 +2250,9 @@ a.dep-prob-mark:hover { text-decoration: none; }
   border-radius: var(--radius-xs); border: 1px solid var(--border); background: var(--bg3); color: var(--text2);
   font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 600; }
 .dep-sys-badge__icon { font-size: var(--fs-sm); }
-.dep-cols-row { display: flex; justify-content: flex-end; margin-bottom: var(--sp-3); }
+.dep-cols-row { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-4); margin-bottom: var(--sp-3); }
+/* 2026-12-19 (tasarım turu D2) — bölüm başlığı satırın solunda, denetimler sağda (tek satır). */
+.dep-cols-row > .dep-sec-head { margin: 0 auto 0 0; }
 .dep-sec-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4);
   font-size: var(--fs-md); font-weight: 700; color: var(--text); }
 .dep-sec-note { margin-left: var(--sp-3); font-size: var(--fs-xs); font-weight: 400; color: var(--text3); }

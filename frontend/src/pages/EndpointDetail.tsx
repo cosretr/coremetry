@@ -287,6 +287,13 @@ export default function EndpointDetailPage() {
             className="mono" style={{ fontSize: 12 }}>
             {refObj.service} →
           </EntityLink>
+          {/* EP-11 → 2026-12-19 (tasarım turu E3) — servisin açık Problem'leri servis bağlantısının
+              yanında, Services listesindeki işaret ve ipucuyla (öncelik rozeti + sayı → Problems).
+              Servis düzeyi: rotaya atanmış değil. Açık Problem yoksa hiçbir şey çizilmez. */}
+          {detail?.serviceProblems && detail.serviceProblems.openProblems > 0 && (
+            <ServiceOpenProblemsLink service={refObj.service}
+              worst={detail.serviceProblems.worstPriority} count={detail.serviceProblems.openProblems} />
+          )}
           {/* v0.10.2498 — "Yeni görünüm": yalnız kurulum anahtarı (ui.entityView) açıkken çizilir. */}
           <EntityViewSwitch kind="endpoint" to="new" />
           {refObj.sig && (
@@ -387,28 +394,20 @@ export default function EndpointDetailPage() {
           display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
           gap: 12, marginBottom: 12,
         }}>
+          {/* 2026-12-19 (tasarım turu E2) — kart = kısa başlık + grafik. Büyük sayı ve alt satır kalktı:
+              Calls / Errors / Err rate / Avg / P50 / P95 / P99 hemen üstteki RED şeridinde; kova tepesi
+              grafiğin kendisinde (ipucu). Gecikme serisi seçiciyle (p50 / p95 / p99, ?lat=). */}
           <MetricTile label="Calls" storageKey="calls"
-            big={row ? fmtNum(row.calls) : '—'}
-            sub={row ? `peak ${fmtNum(Math.max(0, ...(row.sparkline ?? [0])))} / bucket` : 'no row in window'}
             series={series.calls} unit="reqps"
             range={range} regions={eventRegions}
             emptyLabel={row ? undefined : 'endpoint not in the current window'}
             onZoom={handleZoom} onZoomReset={handleZoomReset} />
           <MetricTile label="Errors" storageKey="errors"
-            big={row ? fmtNum(row.errors) : '—'}
-            sub={row ? `${row.errorRate.toFixed(2)}% rate` : 'no row in window'}
-            subCls={row ? (row.errorRate >= 5 ? 'err' : row.errorRate >= 1 ? 'warn' : '') : ''}
             series={series.errors} unit="percent" role="error"
             range={range} regions={eventRegions}
             emptyLabel={row ? undefined : 'endpoint not in the current window'}
             onZoom={handleZoom} onZoomReset={handleZoomReset} />
-          {/* v0.10.1094 (operatör: "13 ms yerine average yazsın; avg ile p99
-              yer değiştirsin") — büyük sayı ORTALAMA, alt satır p99. Kova
-              serisi hâlâ p99 (MV'de avg sparkline yok), grafik başlığı
-              bunu söyler. */}
-          <MetricTile label="Avg latency" chartLabel={`${latQ.toUpperCase()} latency`} storageKey={latQ}
-            big={row ? duration(row.avgMs, lang) : '—'}
-            sub={row ? `${latQ} ${duration((latQ === 'p50' ? row.p50Ms : latQ === 'p95' ? row.p95Ms : row.p99Ms) ?? 0, lang)}` : 'no row in window'}
+          <MetricTile label={`${latQ.toUpperCase()} latency`} storageKey={latQ}
             chartPicker={
               <SegmentedControl size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={setLatQ}
                 options={[{ value: 'p50', label: 'p50' }, { value: 'p95', label: 'p95' }, { value: 'p99', label: 'p99' }]} />
@@ -419,15 +418,6 @@ export default function EndpointDetailPage() {
             onZoom={handleZoom} onZoomReset={handleZoomReset} />
         </div>}
 
-        {/* EP-11 — servisin açık Problem'leri (SERVİS düzeyi; rotaya atanmış değil). */}
-        {detail?.serviceProblems && detail.serviceProblems.openProblems > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, marginBottom: 10 }}
-            title={tf('ep.svcProbTitle', lang, { svc: refObj.service })}>
-            <span>{tf('ep.svcProbLine', lang, { svc: refObj.service })}</span>
-            <ServiceOpenProblemsLink service={refObj.service}
-              worst={detail.serviceProblems.worstPriority} count={detail.serviceProblems.openProblems} />
-          </div>
-        )}
         {detail === undefined && <Spinner />}
         {detail === null && (
           <Empty icon="⚠" title={t('ep.detailFailed', lang)}>

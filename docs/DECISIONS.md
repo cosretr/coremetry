@@ -18028,3 +18028,35 @@ env atlandı, System eşleşmedi, db.name gizledi, saklama ufku boş paneli aç�
 `dbList.recvHiddenHelp`, `dbList.recv.empty`, `dbList.recv.envSkipped`, `dbList.recv.noMatch`, `dbHorizon.recvEmpty`,
 `dbDetail.chart.p99` (yerine `dbDetail.chart.duration`). env süzgecinde receiver keşfinin koşmadığı bilgisi üstteki
 "ham spans" şeridinin HelpTip'inde kalır.
+
+## 2026-12-19 — Tasarım turu: Endpoints ve Databases (on satır)
+
+Operatör onayıyla (ekran görüntüsü eleştirisi, sahte veri, 1440 px, iki tema) on satır uygulandı; yalnız önyüz. Veri
+sorgusu, URL durumu ve davranış değişmedi.
+
+- E1 (Endpoints listesi): Compare açıkken fark rozeti değerin YANINDA durup dar kolonda değeri kırpıyordu ("4.0K…",
+  "1.23 m…"). Rozet artık değerin ALTINDA, kendi satırında (`.cell-delta`); satır 43 → 51 px. İlk deneme sayı
+  kolonlarını genişletmekti (112 / 108 px taban): tarayıcıda Service, Method ve Status'u sıkıştırdığı görüldü, geri
+  alındı. Tabanlar: Service 112, Path 168 (esnek), Method 104, Calls 92, Status 190, Avg / P99 84, P50 76, Traces
+  124. 1440 px'te (içerik ≈ 1156 px) varsayılan kolonların hepsi sığar; Path ve uzun servis adı ellipsis'le kalır.
+- E2 (Endpoint detayı): grafik kartlarındaki büyük sayı, alt satır ("peak N / bucket", "x% rate", "pNN …") ve iç
+  çerçeve kalktı; kart = başlık + grafik. Aynı sayılar üstteki RED karolarında, kova değerleri grafik ipucunda.
+  p50 / p95 / p99 seçici grafiğin başlık satırında.
+- E3 (Endpoint detayı): servisin açık Problem işareti (Services listesindeki rozet + sayı) başlıkta servis
+  bağlantısının yanında; kartların arasındaki tek satır kalktı.
+- E4 (Endpoints listesi): tablo altındaki "Path source priority …" cümlesi Path başlığındaki HelpTip'te (cluster /
+  env seçiliyken url.path adımı dahil), TR + EN katalogda.
+- E5: Method kolonu 84 → 104 px (başlık + süzgeç hunisi).
+- D1 (Database detayı): "Errors on this database" ve "Problems on this database" tablolarının sabit Türkçe
+  başlıkları TR + EN kataloğa alındı (dbErr.col.*, dbProb.col.*).
+- D2 (Databases listesi): "Compare vs prior" ve "Columns" bölüm başlığı satırına taşındı (dört kontrol satırı →
+  iki). Tablo çizilemezse (okuma hatası) Compare eski yerinde kalır, kapatılabilir.
+- D3: System kolonu db tablosunda 160 px, taban 132 (çip tarayıcıda ≈ 122 px). Taban 150 denendi: 1440 px'te Trend
+  kolonu sığmayıp gizlendi; Database tabanı 130 → 118, Top callers tabanı db tablosunda 140 → 128. /messaging aynı.
+- D4 (Database detayı): "Top statements" kapsam cümlesi HelpTip'te. "Who calls this" tabanları: Service 152, Pod
+  96, Calls 68, Err % 76, P95 64, Time % 96; ≈ 553 px'lik kartta altı başlık da tam okunur.
+- D5 (Databases listesi, Top statements): Calls lib/format ile ("4.2K"); DB hücresi başlığıyla aynı hizada (sol).
+- Yan etki: kolon genişliği değişen tablolarda (Endpoints listesi, Databases listesi, Who calls this) kullanıcının
+  kayıtlı kolon genişlikleri bir kez sıfırlanır.
+- Tura girmeyen, görülen: Database detayında Error % / Duration grafiklerinde en sağdaki saat etiketi kırpık;
+  Endpoints listesinde Source seçicisi ayrı satırda; Endpoint detayı "Break down by" başlıkları kırpık.

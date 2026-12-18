@@ -8,7 +8,8 @@
 //         Tanınmayan method daraltmaz, başlık "tüm methodlar" der.
 //   EP-12 sunucunun hata metni gösterilir; span kipinde satır TAM yolla
 //         (?path=) aranır, alt dize + ilk 200 değil.
-//   EP-11 servisin açık Problem'lerine tek satır (servis düzeyi).
+//   EP-11 servisin açık Problem'leri (2026-12-19 E3: başlıkta, servis bağlantısının yanında).
+//   E2    grafik kartları tek yüzey (2026-12-19).
 //   EP-2  endpointDetailHref src=span yazar, metrikte yazmaz.
 import '@/test/pageJsdom';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
@@ -26,6 +27,7 @@ const m = vi.hoisted(() => ({
   calls: [] as Call[],
   detail: null as unknown,
   detailErr: '' as string,
+  rows: [] as unknown[],
 }));
 
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
@@ -47,7 +49,10 @@ vi.mock('@/lib/api', () => {
     endpointDownstream: rec('endpointDownstream', { downstream: [], backends: [], totalMs: 0, sampledFrom: 0 }),
     endpointCallers: rec('endpointCallers', { callers: [], sampled: false, sampledSpans: 0 }),
     operationCard: rec('operationCard', null),
-    endpoints: rec('endpoints', { rows: [] }),
+    endpoints: (p: unknown) => {
+      m.calls.push({ fn: 'endpoints', p: (p ?? {}) as Record<string, unknown> });
+      return Promise.resolve({ rows: m.rows });
+    },
     httpMetricsPromql: () => Promise.resolve([]),
     serviceRedFamily: (svc: unknown) => Promise.resolve({ service: svc, state: 'known', primary: 'http', http: { id: 'http', kind: 'http' }, tried: [] }),
   };
@@ -88,7 +93,7 @@ async function mount(extra = '') {
   await settle();
 }
 
-beforeEach(() => { m.calls = []; m.detail = DETAIL; m.detailErr = ''; });
+beforeEach(() => { m.calls = []; m.detail = DETAIL; m.detailErr = ''; m.rows = []; });
 afterEach(() => {
   act(() => { root?.unmount(); });
   host?.remove();
@@ -156,18 +161,45 @@ describe('/endpoint tur 2 — EP-12', () => {
   });
 });
 
-describe('/endpoint tur 2 — EP-11 servis Problem satırı', () => {
-  it('servisin açık Problem\'leri tek satır, Problems listesine bağlantı', async () => {
+// 2026-12-19 (tasarım turu E3) — EP-11'in tek başına satırı ("Servis X: P1 2") kalktı; işaret başlıkta
+// servis bağlantısının yanında, Services listesiyle aynı bileşen (öncelik rozeti + sayı → Problems).
+describe('/endpoint E3 — servisin açık Problem\'leri başlıkta', () => {
+  it('işaret servis bağlantısıyla aynı başlık satırında; ayrı satır yok', async () => {
     m.detail = { ...DETAIL, serviceProblems: { openProblems: 3, worstPriority: 'P2', health: 'yellow' } };
     await mount();
-    expect(host!.textContent).toContain('Servis orders-api:');
+    expect(host!.textContent).not.toContain('Servis orders-api:');
     const a = [...host!.querySelectorAll('a')].find(x => x.getAttribute('href')?.startsWith('/inbox?service=orders-api'));
     expect(a?.textContent).toContain('3');
+    expect(a?.textContent).toContain('P2');
+    expect(a?.className).toContain('svc-prob-link');
+    const svc = [...host!.querySelectorAll('a')].find(x => x.textContent?.trim() === 'orders-api →');
+    expect(svc).toBeTruthy();
+    expect(a!.parentElement).toBe(svc!.parentElement);
   });
 
-  it('açık Problem yoksa satır yok', async () => {
+  it('açık Problem yoksa hiçbir şey çizilmez', async () => {
     await mount();
     expect(host!.textContent).not.toContain('Servis orders-api:');
+    expect([...host!.querySelectorAll('a')].some(x => x.getAttribute('href')?.startsWith('/inbox?service=orders-api'))).toBe(false);
+  });
+});
+
+// 2026-12-19 (tasarım turu E2) — grafik kartları tek yüzey: büyük sayı + alt satır yok (aynı sayılar
+// üstteki RED şeridinde), gecikme seçicisi (p50 / p95 / p99) kalır.
+describe('/endpoint E2 — grafik kartlarında tekrar eden sayı yok', () => {
+  it('Calls / Errors / Avg sayıları yalnız RED şeridinde; "peak" ve "% rate" alt satırları yok', async () => {
+    m.rows = [{ service: 'orders-api', path: '/orders', calls: 3500, errors: 7, errorRate: 0.2, avgMs: 1.24, p50Ms: 1, p95Ms: 2, p99Ms: 3,
+      sparkline: [1, 2], errorsSparkline: [0, 1], p99Sparkline: [3, 3], p50Sparkline: [1, 1], p95Sparkline: [2, 2] }];
+    await mount('&src=span');
+    const txt = host!.textContent ?? '';
+    expect(txt).toContain('Calls'); // şerit karosu
+    expect(txt.split('3.5K').length - 1).toBe(1); // sayı bir kez: şeritte
+    expect(txt).not.toContain('/ bucket');
+    expect(txt).not.toContain('% rate');
+    expect(txt).not.toContain('Avg latency');
+    expect(txt).not.toContain('no row in window');
+    // p50 / p95 / p99 seçicisi grafik kartında duruyor.
+    expect(host!.querySelector('[data-metric-tile-picker] [aria-label="Gecikme yüzdeliği"]')).not.toBeNull();
   });
 });
 

@@ -24,6 +24,7 @@ import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { encodeRange } from '@/lib/urlState';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { timeRangeToNs, rowClickHandlers, fmtNum } from '@/lib/utils';
+import { compact } from '@/lib/format/number';
 import { stmtDetailHref } from '@/pages/slowqueries/stmtParam';
 import { useStmtParamRedirect } from '@/pages/slowqueries/useStmtParamRedirect';
 import type { SlowQueryRow } from '@/lib/types';
@@ -376,6 +377,16 @@ export default function DatabasesPage() {
 
   const filtersOn = !!(dbsys || dbname || dbinst || dbcaller || searchRaw.trim());
 
+  // v0.9.433 — Messaging'in kıyasının birebiri; v0.10.1025 (R1) — prior aynı sayıda 5 dk kova,
+  // süren pencerede dolu kısma oranlanır. 2026-12-19 (D2) — tek tanım, iki yer (aşağıda).
+  const compareButton = (
+    <ShButton variant="secondary" size="xs" aria-pressed={compare}
+      title={tKey('dbList.compareTip', lang)}
+      onClick={() => setCompare(!compare)}>
+      {tKey('dbList.compare', lang)}
+    </ShButton>
+  );
+
   return (
     <>
       <Topbar title={tn('nav.databases')} range={range} onRangeChange={setRange} envApplies />
@@ -405,15 +416,12 @@ export default function DatabasesPage() {
             </Link>
           </>
         )}
-        // K3: kıyas görünüm seçeneği, tablo üstü sağ. v0.9.433 — Messaging'in kıyasının birebiri;
-        // v0.10.1025 (R1) — prior aynı sayıda 5 dk kova, süren pencerede dolu kısma oranlanır.
-        viewOptions={(
-          <ShButton variant="secondary" size="xs" aria-pressed={compare}
-            title={tKey('dbList.compareTip', lang)}
-            onClick={() => setCompare(!compare)}>
-            {tKey('dbList.compare', lang)}
-          </ShButton>
-        )}>
+        // 2026-12-19 (tasarım turu D2) — kıyas düğmesi ListPage'in tablo üstü satırından (viewOptions)
+        // bölüm başlığı satırına taşındı (aşağıda, DependenciesTable extraControls); "Kolonlar ▾" da
+        // aynı satırda. Davranış ve URL (?compare=prior) aynı. Tablo çizilemediğinde (okuma hatası /
+        // boş yanıt) düğme eski yerinde kalır: ?compare=prior ile düşen okuma sayfadan kapatılabilsin.
+        viewOptions={!ov && !q.isPending ? compareButton : undefined}
+        >
         {/* v0.9.834 — KPI şeridi + grafikler + doygunluk karosu KALDIRILDI
             (operatör); doygunluk verisi receiver detayında yaşıyor. */}
         {/* v0.9.821 — DÜRÜSTLÜK ŞERİTLERİ, yalnız gerçekten geçerliyken.
@@ -443,8 +451,6 @@ export default function DatabasesPage() {
         )}
         {ov && (
           <>
-            <SectionHeader title={`${tKey('dbList.spanTitle', lang)} (${callerCountLabel})`}
-              help={tKey('dbList.spanHelp', lang)} />
             {/* v0.10.1027 — işaret kümesi eksik olabilir (tarama tavanı). */}
             {problemsQ.data?.truncated && (
               <HonestyStrip>{tKey('dbList.probTruncated', lang)}</HonestyStrip>
@@ -456,8 +462,12 @@ export default function DatabasesPage() {
                 compare geçer (pin: databases/compareWiring.pin.test.ts).
                 2026-12-18 (tur 2) — şerit sayfada (hideFilterStrip); trend env'e
                 göre daralmaz, başlık söyler (trendNote). */}
+            {/* 2026-12-19 (D2) — bölüm başlığı + kıyas + "Kolonlar ▾" TEK satır (head + extraControls). */}
             <DependenciesTable rows={tableRows} kind="db" range={range} compare={compare}
               rowHref={databasePageHref} hideFilterStrip
+              head={<SectionHeader title={`${tKey('dbList.spanTitle', lang)} (${callerCountLabel})`}
+                help={tKey('dbList.spanHelp', lang)} />}
+              extraControls={compareButton}
               trendNote={env ? tKey('dbList.trendAllEnvs', lang) : undefined}
               reorderable renderHeadLabel={renderDbHead}
               state={filtersOn
@@ -512,11 +522,13 @@ export default function DatabasesPage() {
                             : r.statement}
                         </td>
                         <td>{r.service}</td>
-                        <DataTableCell dt={stmtDt} col="count" row={r} value={r.count} />
+                        {/* 2026-12-19 (tasarım turu D5) — sayı ortak biçimle (üst tablo gibi "9.0K"), ham "4200" değil. */}
+                        <DataTableCell dt={stmtDt} col="count" row={r} value={compact(r.count, lang)} />
                         <DataTableCell dt={stmtDt} col="p95" row={r} value={duration(r.p95Ms, lang)} />
                         <DataTableCell dt={stmtDt} col="total" row={r}><b>{duration(r.totalMs, lang)}</b></DataTableCell>
-                        {/* v0.9.821 — ÇOK-DB BELİRSİZLİK İŞARETİ: gösterilen ad onlardan BİRİ. */}
-                        <td className="num">
+                        {/* v0.9.821 — ÇOK-DB BELİRSİZLİK İŞARETİ: gösterilen ad onlardan BİRİ.
+                            2026-12-19 (D5) — metin kolonu: başlık gibi sola yaslı (eskiden hücre sağda). */}
+                        <td>
                           {r.dbName
                             ? <>
                                 {r.dbName}

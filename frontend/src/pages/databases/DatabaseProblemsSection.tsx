@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import { useLang, t, tf } from '@/lib/i18n';
+import { useLang, t, tf, type Lang } from '@/lib/i18n';
 import { Card, PanelTitle } from '@/components/ui';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
@@ -31,14 +31,17 @@ import {
 // P3'e çiviliyor (operatör kararı v0.9.487), burada basılan "P1" Problems
 // sekmesiyle çelişiyordu. Sıra critical > warning > info; renk yalnız sapanda.
 
-const PROBLEM_COLS: ColumnDef<Problem>[] = [
-  { id: 'severity', label: 'Önem', width: 96, sortValue: p => dbSeverityRank(p.severity) },
-  { id: 'status', label: 'Durum', width: 86, sortValue: p => (p.status === 'resolved' ? 0 : 1) },
-  { id: 'problem', label: 'Problem', sortValue: p => p.ruleName },
-  { id: 'started', label: 'Başladı', width: 150, sortValue: p => p.startedAt, numeric: true },
-  { id: 'duration', label: 'Süre', width: 80, numeric: true,
-    sortValue: p => (p.status === 'resolved' ? (p.resolvedAt ?? p.startedAt) : Date.now() * 1e6) - p.startedAt },
-];
+// 2026-12-19 (tasarım turu D1) — başlıklar TR + EN katalogda (İngilizce arayüzde Türkçe kalıyordu).
+function problemCols(lang: Lang): ColumnDef<Problem>[] {
+  return [
+    { id: 'severity', label: t('dbProb.col.severity', lang), width: 96, sortValue: p => dbSeverityRank(p.severity) },
+    { id: 'status', label: t('dbProb.col.status', lang), width: 86, sortValue: p => (p.status === 'resolved' ? 0 : 1) },
+    { id: 'problem', label: t('dbProb.col.problem', lang), sortValue: p => p.ruleName },
+    { id: 'started', label: t('dbProb.col.started', lang), width: 150, sortValue: p => p.startedAt, numeric: true },
+    { id: 'duration', label: t('dbProb.col.duration', lang), width: 80, numeric: true,
+      sortValue: p => (p.status === 'resolved' ? (p.resolvedAt ?? p.startedAt) : Date.now() * 1e6) - p.startedAt },
+  ];
+}
 
 export function DatabaseProblemsSection({ refObj, range }: { refObj: DatabaseRef; range: TimeRange }) {
   const lang = useLang(); // 2026-12-18 (Databases tur 2, madde 7) — TR / EN katalog
@@ -56,9 +59,10 @@ export function DatabaseProblemsSection({ refObj, range }: { refObj: DatabaseRef
     ], from, to);
   }, [first.data, second.data, subjects, range]);
 
+  const columns = useMemo(() => problemCols(lang), [lang]);
   const dt = useDataTable<Problem>({
     storageKey: 'database-detail-problems',
-    columns: PROBLEM_COLS,
+    columns,
     rows,
   });
 

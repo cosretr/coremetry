@@ -137,6 +137,16 @@ export interface DepRow {
   topSeverity?: 'critical' | 'warning' | 'info';
 }
 
+/** 2026-12-19 (D3) — System kolonunun genişliği tablo türüne göre (saf; kolon tanımı testi pinler).
+ *  db: çip (mono 13 px, 10 harf + simge + dolgu) tarayıcıda ≈ 122 px ölçüldü → taban 132. Taban 150 iken 1440 px'te
+ *  Trend kolonu sığmayıp gizleniyordu (tabanlar toplamı 1218 > 1180); db tablosunda Database ve Top callers
+ *  tabanları da bu yüzden biraz indi. queue (/messaging) ve receiver eskisi gibi. */
+export const DEP_SYSTEM_COL_W = {
+  receiver: { width: 250, minWidth: 220 },
+  db: { width: 160, minWidth: 132 },
+  queue: { width: 150, minWidth: 110 },
+} as const;
+
 type SortKey = 'system' | 'cluster' | 'name' | 'spanCount' | 'errorRate' | 'avg' | 'p99';
 const NATURAL: Record<SortKey, 'asc' | 'desc'> = {
   system: 'asc', cluster: 'asc', name: 'asc', spanCount: 'desc',
@@ -150,7 +160,7 @@ const NATURAL: Record<SortKey, 'asc' | 'desc'> = {
 export function DependenciesTable({
   rows, kind, range, compare, extraControls, openRowKey, onOpenRowChange,
   rowHref, state, pageSize, onPageRows, reorderable = false, renderHeadLabel, storageKey,
-  hideFilterStrip = false, receiverColumns = false, trendNote,
+  hideFilterStrip = false, receiverColumns = false, trendNote, head,
 }: {
   rows: DepRow[];
   // 'db' → uses instance + filters by db.system; 'queue' → uses
@@ -224,6 +234,10 @@ export function DependenciesTable({
   /** 2026-12-18 (tur 2, madde 6) — Trend başlığına kapsam notu (ör. env
    *  seçiliyken "tüm ortamlar": trend okuması env'e göre daralmaz). */
   trendNote?: string;
+  /** 2026-12-19 (tasarım turu D2) — yalnız şeritsiz kipte (`hideFilterStrip`): bölüm başlığı,
+   *  `extraControls` ve "Kolonlar ▾" ile TEK satırda (tablo daha yukarıda başlar). Satır yokken
+   *  de çizilir (başlık kalır). /messaging geçmez: görünümü aynı. */
+  head?: ReactNode;
 }) {
   // v0.9.813 — System filtresi + arama URL'e taşındı (?msys= / ?q=).
   //
@@ -318,7 +332,9 @@ export function DependenciesTable({
   // P50 / P95, sonra Top callers / Avg / ayrışmış P95'ler düşer ("+N sütun").
   // Destination/Instance esneyen kimlik kolonu (artanı o alır).
   const depCols = useMemo<DataTableColumn<DepRow>[]>(() => [
-    { id: 'system', label: t('deps.col.system', lang), sortValue: r => r.system, naturalDir: NATURAL.system, width: receiverColumns ? 250 : 150, minWidth: receiverColumns ? 220 : 110, priority: 1, stickyLeft: true },
+    // 2026-12-19 (tasarım turu D3) — /databases span tablosunda System çipi ("postgresql" + simge) 110 px
+    // tabanda kırpılıyordu ("postgresq"); genişlik DEP_SYSTEM_COL_W'de, /messaging (queue) aynı.
+    { id: 'system', label: t('deps.col.system', lang), sortValue: r => r.system, naturalDir: NATURAL.system, ...DEP_SYSTEM_COL_W[receiverColumns ? 'receiver' : kind], priority: 1, stickyLeft: true },
     ...(hasClusterCol
       ? [{ id: 'cluster', label: 'Cluster', sortValue: (r: DepRow) => r.cluster ?? '', naturalDir: NATURAL.cluster, width: 120, minWidth: 100, priority: 3 } as DataTableColumn<DepRow>]
       : []),
@@ -328,7 +344,7 @@ export function DependenciesTable({
     // System | Database | Instance | Calls reads engine → logical DB
     // → physical host, matching how operators scan the page.
     ...(kind === 'db' && !receiverColumns
-      ? [{ id: 'database', label: t('deps.col.database', lang), sortValue: (r: DepRow) => r.dbName ?? '', naturalDir: 'asc', width: 150, minWidth: 130, priority: 2 } as DataTableColumn<DepRow>]
+      ? [{ id: 'database', label: t('deps.col.database', lang), sortValue: (r: DepRow) => r.dbName ?? '', naturalDir: 'asc', width: 150, minWidth: 118, priority: 2 } as DataTableColumn<DepRow>]
       : []),
     { id: 'name', label: t(kind === 'db' ? 'deps.col.instance' : 'deps.col.destination', lang), sortValue: r => nameOf(r), naturalDir: NATURAL.name, flex: true, minWidth: 180, priority: 1 },
     // 2026-12-18 (Databases tur 1, D8; Services hizası) — açık problemler ayrı
@@ -417,7 +433,7 @@ export function DependenciesTable({
       ...(trendsEnabled(kind)
         ? [{ id: 'trend', label: trendNote ? `${t('deps.col.trend', lang)} · ${trendNote}` : t('deps.col.trend', lang), width: 140, minWidth: 120, priority: 4 } as DataTableColumn<DepRow>]
         : []),
-      { id: 'callers', label: t('deps.col.callers', lang), width: 240, minWidth: 140, priority: 3 },
+      { id: 'callers', label: t('deps.col.callers', lang), width: 240, minWidth: kind === 'db' ? 128 : 140, priority: 3 },
     ] as DataTableColumn<DepRow>[]),
   ], [hasClusterCol, hasLagCol, hasKafkaCols, kind, lang, receiverColumns, trendNote]);
 
@@ -595,15 +611,20 @@ export function DependenciesTable({
     <>
       {/* Süzgeç şeridi eski koşulunda: satır yokken "All (0)" / "0 of 0" basmaz. */}
       {/* 2026-12-18 (tur 2, madde 3) — şeritsiz kipte yalnız "Kolonlar ▾" kalır. */}
-      {rows.length > 0 && hideFilterStrip && dt.typed && (
+      {/* 2026-12-19 (D2) — başlık (head) + sayfanın denetimleri (extraControls) aynı satırda. */}
+      {hideFilterStrip && (head != null || extraControls != null || (rows.length > 0 && dt.typed)) && (
         <div className="dep-cols-row">
-          <ColumnsMenu source={dt}>
-            {n => (
-              <ShButton variant="secondary" size="xs" aria-haspopup="menu">
-                {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : t('columnsMenu.trigger', lang)} ▾
-              </ShButton>
-            )}
-          </ColumnsMenu>
+          {head}
+          {extraControls}
+          {rows.length > 0 && dt.typed && (
+            <ColumnsMenu source={dt}>
+              {n => (
+                <ShButton variant="secondary" size="xs" aria-haspopup="menu">
+                  {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : t('columnsMenu.trigger', lang)} ▾
+                </ShButton>
+              )}
+            </ColumnsMenu>
+          )}
         </div>
       )}
       {rows.length > 0 && !hideFilterStrip && (

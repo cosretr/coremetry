@@ -316,3 +316,40 @@ describe('/databases — açıklama cümleleri HelpTip\'te (madde 7)', () => {
     expect(el.textContent).toContain('Trend · all environments');
   });
 });
+
+// 2026-12-19 tasarım turu — D2: bölüm başlığı, kıyas ve "Columns ▾" TEK satırda (tablo üstü ikinci satır
+// yok); D5: "Top statements" Calls ortak sayı biçimiyle, DB hücresi başlığı gibi sola yaslı.
+describe('/databases — tasarım turu (D2 / D5)', () => {
+  it('D2: başlık + Compare vs prior + Columns aynı satırda; ListPage tablo üstü satırı yok', async () => {
+    const el = await mount();
+    const compare = buttons(el, 'Compare vs prior')[0];
+    expect(compare).toBeTruthy();
+    const row = compare.closest('.dep-cols-row')!;
+    expect(row).not.toBeNull();
+    expect(row.querySelector('.dep-sec-head')?.textContent).toContain('Called from services (2)');
+    expect(row.querySelector('button[aria-haspopup="menu"]')).not.toBeNull();
+    expect(el.querySelector('[data-lp-zone="tableTop"]')).toBeNull();
+  });
+  it('D2: tablo çizilemezse (boş / düşen okuma) Compare eski yerinde kalır ve kapatılabilir', async () => {
+    m.overview = null;
+    const el = await mount('/databases?compare=prior');
+    const compare = buttons(el, 'Compare vs prior');
+    expect(compare).toHaveLength(1);
+    expect(compare[0].closest('[data-lp-zone="tableTop"]')).not.toBeNull();
+    expect(compare[0].getAttribute('aria-pressed')).toBe('true');
+    await act(async () => { compare[0].click(); });
+    await wait();
+    expect(qs().get('compare')).toBeNull();
+  });
+  it('D5: Calls "4.2K" (ham "4200" değil), DB hücresi sola yaslı', async () => {
+    m.stmts = [{ statement: 'SELECT ?', service: 'svc-a', count: 4200, p95Ms: 2.5, totalMs: 1500, stmtHash: 'abc123',
+      dbSystem: 'oracle', dbName: 'CORE', dbNameCount: 1 }];
+    const el = await mount();
+    const tr = Array.from(el.querySelectorAll('tbody tr')).find(x => x.textContent?.includes('SELECT ?'))!;
+    expect(tr.textContent).not.toContain('4200');
+    expect(tr.textContent).toContain('4.2K');
+    const dbCell = Array.from(tr.querySelectorAll('td')).at(-1)!;
+    expect(dbCell.textContent).toBe('CORE');
+    expect(dbCell.className).not.toContain('num');
+  });
+});

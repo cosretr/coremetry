@@ -56,6 +56,8 @@ import { ENDPOINT_LIST_POOL_MAX, endpointListRows, endpointListScope, listQuerie
 import { useShowInfraRoutes, withInfraExclude, infraRouteRegexBody } from '@/lib/infraRoutes';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
 import { duration } from '@/lib/format/duration'; // 2026-12-18 (Endpoints tur 1, EP-8)
+import { HelpTip } from '@/components/coremetry/HelpTip'; // 2026-12-19 (E4)
+import { stopRowClick } from '@/lib/a11y';
 import { t, tf, useLang, useT } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -115,8 +117,8 @@ function spreadOf(r: EndpointRow): number {
 // lockstep with the backend whitelist (chstore.endpointsOrderBy);
 // SORT_KEYS below sanitizes stale persisted ids before they reach
 // the fetch. New MV-backed columns: Req/min, P50, P95.
-const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
-  { id: 'service',   label: 'Service',    sortValue: r => r.service,   naturalDir: 'asc', width: 150, stickyLeft: true },
+export const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
+  { id: 'service',   label: 'Service',    sortValue: r => r.service,   naturalDir: 'asc', width: 150, minWidth: 112, stickyLeft: true },
   // v0.9.313 — the header reads "Path" on the HTTP surface and
   // "Operation" on the RPC one: the column carries http.route there and
   // the span NAME here, and calling a gRPC method a "path" would be a
@@ -125,20 +127,26 @@ const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
   // genişliği alan TEK flex kolon (ellipsis + title'da tam değer); Method
   // kendi dar kolonunda rozet, asla kırpılmaz/gizlenmez (minWidth = width,
   // priority 1). OPTIONS rozeti ≈ 58px + hücre dolgusu.
-  { id: 'path',      label: 'Path',       sortValue: r => r.path,      naturalDir: 'asc', width: 260, minWidth: 200, flex: true, priority: 1, stickyLeft: true },
-  { id: 'method',    label: 'Method',     width: 84, minWidth: 84, priority: 1 },
-  { id: 'calls',     label: 'Calls',      sortValue: r => r.calls,     numeric: true, width: 84 },
+  // 2026-12-19 (tasarım turu E1) — Path tabanı 200 → 168: 1440 px'te (içerik ≈ 1156 px) Compare açıkken
+  // sayı kolonlarının tabanları ve Path birlikte sığsın; Path yine kalan genişliği alan tek esnek kolon.
+  { id: 'path',      label: 'Path',       sortValue: r => r.path,      naturalDir: 'asc', width: 260, minWidth: 168, flex: true, priority: 1, stickyLeft: true },
+  // 2026-12-19 (E5) — başlık "Method" + süzgeç hunisi (24 px) + hücre dolgusu 84 px'e sığmıyordu ("M…").
+  { id: 'method',    label: 'Method',     width: 104, minWidth: 104, priority: 1 },
+  // 2026-12-19 (E1) — Compare varsayılan açık: değer + "· hız" + Δ rozeti ("4.0K · 66.7 ↑12%"). Taban
+  // olmadan sığdırma kolonu genişliğin %60'ına indiriyor, değer kırpılıyordu ("4.0K…").
+  { id: 'calls',     label: 'Calls',      sortValue: r => r.calls,     numeric: true, width: 92, minWidth: 92 },
   { id: 'errors',    label: 'Errors',     sortValue: r => r.errors,    numeric: true, width: 76 },
   { id: 'errorRate', label: 'Error rate', sortValue: r => r.errorRate, numeric: true, width: 118, minWidth: 104 }, // rozet + "· N" hata sayısı
   // 2026-12-18 — üç hap (2xx / 4xx / 5xx) 140 px'e sığmıyor, 5xx kırpılıyordu (tarayıcıda görüldü).
-  { id: 'status',    label: 'Status',     width: 200, minWidth: 140 },
+  { id: 'status',    label: 'Status',     width: 200, minWidth: 190 },
   { id: 'reqPerMin', label: 'Req/min',    sortValue: r => r.reqPerMin ?? 0, numeric: true, width: 84 },
   // 2026-12-18 (EP-8) — ortak süre biçimi "1.02 min" / "900 µs" yazar; 72 px kırpıyordu (tarayıcıda görüldü).
-  { id: 'avgMs',     label: 'Avg',        sortValue: r => r.avgMs,     numeric: true, width: 84 },
-  { id: 'p50Ms',     label: 'P50',        sortValue: r => r.p50Ms ?? 0, numeric: true, width: 84 },
+  // 2026-12-19 (E1) — Avg / P99 Δ rozeti taşır ("1.23 min ↑12%"); P50 rozetsiz ama "1.23 min" tabanı ister.
+  { id: 'avgMs',     label: 'Avg',        sortValue: r => r.avgMs,     numeric: true, width: 84, minWidth: 84 },
+  { id: 'p50Ms',     label: 'P50',        sortValue: r => r.p50Ms ?? 0, numeric: true, width: 84, minWidth: 76 },
   { id: 'p90Ms',     label: 'P90',        sortValue: r => r.p90Ms ?? 0, numeric: true, width: 84 },
   { id: 'p95Ms',     label: 'P95',        sortValue: r => r.p95Ms ?? 0, numeric: true, width: 84 },
-  { id: 'p99Ms',     label: 'P99',        sortValue: r => r.p99Ms,     numeric: true, width: 84 },
+  { id: 'p99Ms',     label: 'P99',        sortValue: r => r.p99Ms,     numeric: true, width: 84, minWidth: 84 },
   // v0.9.761 (mockup: "kötüleşenler önce") — P99 kötüleşme yüzdesi;
   // sunucu sıralaması aday-havuzu desenli (çağrıya göre ilk ~1000
   // içinde en çok kötüleşenler; not tabloda).
@@ -158,7 +166,7 @@ const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
   // v0.9.310 — widened from 76: the cell now carries the two exemplar
   // jumps beside "view →". 76px was already the fix for clipping that
   // one link (v0.8.573), so three affordances need the room.
-  { id: 'traces',    label: 'Traces',     width: 138, minWidth: 136, stickyRight: true },
+  { id: 'traces',    label: 'Traces',     width: 124, minWidth: 124, stickyRight: true },
   { id: 'impact',    label: 'Impact',     sortValue: impactOf, headerHidden: true },
 ];
 
@@ -217,7 +225,7 @@ const ALL_COL_IDS = ENDPOINT_COLS.filter(c => !c.headerHidden).map(c => c.id);
 // tercihi gizli listeyi açıkça tutar; anahtar değişmedi (endpoints-v2).
 //   p95Ms      P99 ve P50 varken üçüncü yüzdelik; Columns'ta bir tık ötede
 const DEFAULT_HIDDEN_COL_IDS = ['p90Ms', 'p95Ms', 'spread', 'errors', 'reqPerMin', 'p99Delta'] as const;
-const DEFAULT_COL_IDS = ALL_COL_IDS.filter(
+export const DEFAULT_COL_IDS = ALL_COL_IDS.filter(
   id => !(DEFAULT_HIDDEN_COL_IDS as readonly string[]).includes(id));
 
 // ?limit= sabit runglara snap'li — URL sınırsız kardinaliteyi server cache
@@ -597,6 +605,13 @@ export default function EndpointsPage() {
       <span className="tcf-th">
         <span className="tcf-th-l">{c.label}</span>
         <EndpointColumnFilter col={c.id as EndpointFilterCol} label={c.label} value={f.v} onChange={f.set} />
+        {/* 2026-12-19 (tasarım turu E4) — tablo altındaki "Path source priority" cümlesi buraya
+            taşındı (span kaynağı; metrik kipinin dipnotu yerinde). Tık / tuş başlığı sıralamaz. */}
+        {c.id === 'path' && !metricMode && (
+          <span onClick={stopRowClick} onKeyDown={e => e.stopPropagation()}>
+            <HelpTip text={t((cluster || env) ? 'ep.pathSrcTip.raw' : 'ep.pathSrcTip.mv', lang)} />
+          </span>
+        )}
       </span>
     );
   };
@@ -1092,13 +1107,13 @@ export default function EndpointsPage() {
                           · {fmtRate(r.reqPerMin)}
                         </span>
                       )}
-                      {compare && <TrendDelta cur={r.calls} prior={r.priorCalls} kind="neutral" zeroPrior="new" />}
+                      {compare && <span className="cell-delta"><TrendDelta cur={r.calls} prior={r.priorCalls} kind="neutral" zeroPrior="new" /></span>}
                     </td>
                         );
                         case 'errors': return (
                           <td className="num">
                       {fmtNum(r.errors)}
-                      {compare && <TrendDelta cur={r.errors} prior={r.priorErrors} kind="lowerBetter" zeroPrior="new" />}
+                      {compare && <span className="cell-delta"><TrendDelta cur={r.errors} prior={r.priorErrors} kind="lowerBetter" zeroPrior="new" /></span>}
                     </td>
                         );
                         case 'errorRate': return (
@@ -1124,7 +1139,7 @@ export default function EndpointsPage() {
                         case 'avgMs': return (
                           <td className="num">
                       {duration(r.avgMs, lang)}
-                      {compare && <TrendDelta cur={r.avgMs} prior={r.priorAvgMs} kind="lowerBetter" zeroPrior="new" />}
+                      {compare && <span className="cell-delta"><TrendDelta cur={r.avgMs} prior={r.priorAvgMs} kind="lowerBetter" zeroPrior="new" /></span>}
                     </td>
                         );
                         case 'p50Ms': return (
@@ -1139,7 +1154,7 @@ export default function EndpointsPage() {
                         case 'p99Ms': return (
                           <td className="num">
                       {duration(r.p99Ms, lang)}
-                      {compare && <TrendDelta cur={r.p99Ms} prior={r.priorP99Ms} kind="lowerBetter" zeroPrior="new" />}
+                      {compare && <span className="cell-delta"><TrendDelta cur={r.p99Ms} prior={r.priorP99Ms} kind="lowerBetter" zeroPrior="new" /></span>}
                     </td>
                         );
                         case 'p99Delta': return (
@@ -1269,26 +1284,16 @@ export default function EndpointsPage() {
             {familyNote && (
               <div style={{ marginTop: 8, fontSize: 11, padding: '6px 8px', borderRadius: 6, background: 'var(--bg2)', color: 'var(--text2)', lineHeight: 1.5 }}>{familyNote}</div>
             )}
-            {src === 'metric' ? (
+            {src === 'metric' && (
               <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text3)' }}>
                 {/* v0.10.1359 — sayılar HTTP Metrics sekmesinin AYNI PromQL'i. */}
                 Path = <code>http_route</code>, Method = <code>http_request_method</code>{t('ep.mfoot.a', lang)}<code>increase[W]</code>{t('ep.mfoot.b', lang)}<code>histogram_quantile</code>{tf('ep.mfoot.c', lang, { n: fmtNum(metricN) })}
               </div>
-            ) : (
-            <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text3)' }}>
-              {/* v0.8.356 — the default read rides the spanmetrics_1m MV,
-                  whose route dimension is filled from http.route with an
-                  http.target fallback at ingest; the url.path fallback only
-                  applies on the raw path, which the cluster filter (v0.8.356)
-                  and the env filter (v0.8.385) both force. */}
-              Path source priority: {(cluster || env)
-                ? <><code>http.route</code> (templated) → <code>url.path</code> → <code>http.target</code></>
-                : <><code>http.route</code> (templated) → <code>http.target</code></>}.
-              Server / consumer spans only — outbound client spans count under
-              the callee's row. P50/P95/P99 are true window quantiles
-              (tdigest).
-            </div>
             )}
+            {/* v0.8.356 — the default read rides the spanmetrics_1m MV, whose route dimension is filled
+                from http.route with an http.target fallback at ingest; the url.path fallback only applies
+                on the raw path, which the cluster and env filters both force. 2026-12-19 (E4): bu açıklama
+                Path başlığındaki HelpTip'te (ep.pathSrcTip.raw / .mv). */}
           </>
         )}
         {alertRow && (

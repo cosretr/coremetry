@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Card, PanelTitle } from '@/components/ui';
@@ -9,7 +10,7 @@ import { api } from '@/lib/api';
 import { dbTracesHref } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
 import { fmtAgoNs, fmtNum } from '@/lib/utils';
-import { useLang, t, tf } from '@/lib/i18n';
+import { useLang, t, tf, type Lang } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
 import type { DBErrorGroup, TimeRange } from '@/lib/types';
 import type { DatabaseRef } from './databaseParam';
@@ -25,14 +26,18 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // yükünü geciktirmesin diye ayrı ve paralel. Pencere ns'leri kabuktan iner
 // (timeRangeToNs kabukta, useMemo içinde).
 
-const ERROR_COLS: ColumnDef<DBErrorGroup>[] = [
-  { id: 'error', label: 'Hata', sortValue: g => dbErrorLabel(g) },
-  { id: 'count', label: 'Adet', width: 80, numeric: true, sortValue: g => g.count },
-  { id: 'share', label: 'Pay', width: 70, numeric: true, sortValue: g => g.count },
-  { id: 'services', label: 'Çağıran', width: 190, sortValue: g => g.topService },
-  { id: 'last', label: 'Son görülme', width: 110, numeric: true, sortValue: g => g.lastSeen },
-  { id: 'trace', label: 'Örnek', width: 70 },
-];
+// 2026-12-19 (tasarım turu D1) — başlıklar TR + EN katalogda (İngilizce arayüzde Türkçe kalıyordu).
+// Kimlik ve genişlikler aynı: kayıtlı kolon genişlikleri (imza id + genişlik) korunur.
+function errorCols(lang: Lang): ColumnDef<DBErrorGroup>[] {
+  return [
+    { id: 'error', label: t('dbErr.col.error', lang), sortValue: g => dbErrorLabel(g) },
+    { id: 'count', label: t('dbErr.col.count', lang), width: 80, numeric: true, sortValue: g => g.count },
+    { id: 'share', label: t('dbErr.col.share', lang), width: 70, numeric: true, sortValue: g => g.count },
+    { id: 'services', label: t('dbErr.col.services', lang), width: 190, sortValue: g => g.topService },
+    { id: 'last', label: t('dbErr.col.last', lang), width: 110, numeric: true, sortValue: g => g.lastSeen },
+    { id: 'trace', label: t('dbErr.col.trace', lang), width: 70 },
+  ];
+}
 
 export function DatabaseErrorsSection({ refObj, range, fromNs, toNs }: {
   refObj: DatabaseRef;
@@ -48,9 +53,10 @@ export function DatabaseErrorsSection({ refObj, range, fromNs, toNs }: {
   });
   const rows = q.data?.groups ?? [];
   const total = q.data?.total ?? 0;
+  const columns = useMemo(() => errorCols(lang), [lang]);
   const dt = useDataTable<DBErrorGroup>({
     storageKey: 'database-detail-errors',
-    columns: ERROR_COLS,
+    columns,
     rows,
     initialSort: { id: 'count', dir: 'desc' },
   });
