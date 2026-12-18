@@ -3,7 +3,8 @@
 // v0.10.2481 — Problem satırının sinyalleri yerinde: kapalı başlar, istek
 // yalnız İLK açılışta (kapat / aç tekrar okumaz), en çok 5 satır
 // "saat · servis · ne oldu (normalde X → şimdi Y)" + "tümünü gör" Problem
-// sayfasına; düğme aria-expanded taşır ve satır tıkını tetiklemez.
+// sayfasına. Liste şablonu K27 (2026-12-18): aç / kapa satırın ⋯ menüsünde
+// (InboxRowMenu testleri); burada açma düğmesi yalnız toggle'ı sürer.
 // Servis adları SENTETİK.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, useEffect } from 'react';
@@ -23,7 +24,7 @@ vi.mock('@/lib/queries/problems', () => ({
   },
 }));
 
-import { ProblemSignalsRow, ProblemSignalsToggle, useRowExpand } from './ProblemSignals';
+import { ProblemSignalsRow, useRowExpand } from './ProblemSignals';
 import { problemSignalLines } from '@/features/anomalies/problemEvents';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,7 +43,8 @@ function Harness({ onRow }: { onRow: () => void }) {
   const id = 'problem:p1';
   return (
     <table><tbody>
-      <tr onClick={onRow}><td><ProblemSignalsToggle n={7} open={expand.isOpen(id)} controls="ib-sig-p1" onToggle={() => expand.toggle(id)} /></td></tr>
+      <tr onClick={onRow}><td><button type="button" aria-expanded={expand.isOpen(id)} aria-controls="ib-sig-p1"
+        onClick={e => { e.stopPropagation(); expand.toggle(id); }}>7</button></td></tr>
       {expand.wasOpened(id) && <ProblemSignalsRow id="ib-sig-p1" open={expand.isOpen(id)} problemId="p1" service="checkout-api" href="/inbox?problem=p1" colSpan={3} />}
       <tr><td>sonraki satır</td></tr>
     </tbody></table>

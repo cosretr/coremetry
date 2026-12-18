@@ -87,13 +87,7 @@ export function inboxMoreFiltersActive(sp: URLSearchParams): string[] {
   return out;
 }
 
-// v0.10.2124 (S4) — sayfa altı bağlantıları: mevcut görünümü (süzgeçler)
-// korur, yalnız `status`u yazar; açık detay paramlarını düşürür.
 // v0.10.2476 — durum pivotu (Açık · Kapanan · Susturulan · Tümü) ana süzgeç
-// çubuğunda görünür; "Diğer süzgeçler" sayısına girmez.
-export function inboxStatusHref(sp: URLSearchParams, status: 'closed' | 'all' | 'ignored'): string {
-  const p = new URLSearchParams(sp);
-  p.delete('problem'); p.delete('anomaly'); p.delete('item');
-  p.set('status', status);
-  return `/inbox?${p.toString()}`;
-}
+// çubuğunda görünür; "Diğer süzgeçler" sayısına girmez. Sayfa altı Closed /
+// Ignored bağlantılarının yardımcısı (inboxStatusHref) liste şablonu K26 (a),
+// 2026-12-18 ile kalktı: aynı `status` değerini Durum süzgeci yazar.

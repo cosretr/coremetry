@@ -107,10 +107,14 @@ describe('Inbox sayfası ?team= kablolaması', () => {
     expect(src).toContain('team: teamFilter || undefined');
   });
 
-  it('süzgeç GÖRÜNÜR: çip + × temizleme', () => {
-    expect(src).toContain("{tl('inbox.teamChip', lang)}{teamFilter}"); // v0.10.2283 — TR "takım: "
-    expect(src).toContain("setTeamFilter('')");
+  // Liste şablonu K26 (a), 2026-12-18 — ayrı "takım: X" çipi kalktı (Ekip açılırının
+  // kopyası); süzgeç açılırda GÖRÜNÜR ("Ekip: hepsi" temizler). Render pini:
+  // Inbox.listPage.test "K26".
+  it('süzgeç GÖRÜNÜR: Ekip açılırı paramı gösterir ve yazar', () => {
+    expect(src).toContain('value={teamFilter}');
+    expect(src).toContain('onChange={e => setTeamFilter(e.target.value)}');
     expect(src).toContain('setParam(INBOX_TEAM_PARAM,');
+    expect(src).not.toContain("tl('inbox.teamChip'");
   });
 
   it('daraltma sayıldığı yerde de sayılıyor (scanCapped uyarısı)', () => {
@@ -130,8 +134,8 @@ describe('inbox kategori çipi', () => {
   });
 });
 
-// v0.10.2124 (S4) — "Diğer süzgeçler" açık gelme kuralı + sayfa altı linkleri.
-import { inboxMoreFiltersActive, inboxStatusHref } from './inboxUrl';
+// v0.10.2124 (S4) — "Diğer süzgeçler" açık gelme kuralı. (Sayfa altı linkleri K26'da kalktı.)
+import { inboxMoreFiltersActive } from './inboxUrl';
 describe('inboxMoreFiltersActive', () => {
   const act = (q: string) => inboxMoreFiltersActive(new URLSearchParams(q));
   it('varsayılanlar ve öndeki süzgeçler bölümü açmaz', () => {
@@ -149,13 +153,5 @@ describe('inboxMoreFiltersActive', () => {
       ['minOcc=0', 'minOcc'], ['minOcc=10', 'minOcc'],
     ];
     for (const [q, want] of cases) expect(act(q), q).toEqual([want]);
-  });
-  it('sayfa altı linki yalnız status yazar, detay paramını düşürür', () => {
-    const h = inboxStatusHref(new URLSearchParams('q=x&problem=p1&anomaly=a&item=i&status=open'), 'ignored');
-    const u = new URL(h, 'http://x');
-    expect(u.pathname).toBe('/inbox');
-    expect(u.searchParams.get('status')).toBe('ignored');
-    expect(u.searchParams.get('q')).toBe('x');
-    expect(u.searchParams.has('problem') || u.searchParams.has('anomaly') || u.searchParams.has('item')).toBe(false);
   });
 });

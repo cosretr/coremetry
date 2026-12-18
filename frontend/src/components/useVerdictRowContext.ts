@@ -7,7 +7,7 @@ import type { ProblemVerdictInput, ProblemVerdictKind } from '@/lib/types';
 
 // useVerdictRowContext — v0.10.1626 (perf denetimi §10 i). Liste tablosunun
 // sahibi (Inbox) karar sorgusunu, imza dizinini ve mutation'ı BİR kez kurar;
-// satır hücreleri (ProblemVerdictRow) yalnız bakar. Eskiden her satır kendi
+// satır hücreleri (ProblemVerdictState, InboxRowMenu) yalnız bakar. Eskiden her satır kendi
 // sorgu + mutation örneğini açıp verdictIndex'i satır başına yeniden kuruyordu.
 
 /** PUT gövdesi: imza + üst veri; gerekçe yalnız "noise"te. */
@@ -19,7 +19,7 @@ export function verdictInput(subj: VerdictSubject, verdict: ProblemVerdictKind |
   };
 }
 
-/** Tablo düzeyinde BİR kez kurulan karar bağlamı (ProblemVerdictRow). */
+/** Tablo düzeyinde BİR kez kurulan karar bağlamı (ProblemVerdictState, InboxRowMenu). */
 export interface VerdictRowContext {
   index: VerdictIndex;
   isEditor: boolean;

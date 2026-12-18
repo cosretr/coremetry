@@ -16,7 +16,8 @@ import { inboxTabSearch, type InboxTab } from '@/lib/inboxTabs';
 
 const SignalsPanel = lazy(() => import('@/features/anomalies/AnomalyStreamsPage'));
 
-export function InboxTabStrip({ tab }: { tab: InboxTab }) {
+/** `aside`: sekmelerin yanındaki ek (Problemler: açıklama ⓘ, liste şablonu K29). */
+export function InboxTabStrip({ tab, aside }: { tab: InboxTab; aside?: ReactNode }) {
   const tr = useT();
   const [, setSp] = useSearchParams();
   const onTab = (k: string) => {
@@ -24,14 +25,16 @@ export function InboxTabStrip({ tab }: { tab: InboxTab }) {
     if (next === tab) return;
     setSp(() => new URLSearchParams(inboxTabSearch(window.location.search, next)), { replace: true });
   };
-  return (
-    <Tabs value={tab} onValueChange={onTab} className="ib-tabs">
+  const tabs = (
+    <Tabs value={tab} onValueChange={onTab} className={aside ? undefined : 'ib-tabs'}>
       <TabsList variant="line" aria-label={tr('inbox.tab.aria')}>
         <TabsTrigger value="problems">{tr('inbox.tab.problems')}</TabsTrigger>
         <TabsTrigger value="signals">{tr('inbox.tab.signals')}</TabsTrigger>
       </TabsList>
     </Tabs>
   );
+  if (!aside) return tabs;
+  return <div className="ib-tabs ib-tabs--aside">{tabs}{aside}</div>;
 }
 
 /** Sinyaller sekmesi: başlık "Problems · Sinyaller" (tek sayfa).

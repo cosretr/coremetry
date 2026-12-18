@@ -82,6 +82,7 @@ describe('Sinyaller sekmesi üst çubuğu ve detay bağlantıları', () => {
   it('?problem= / ?anomaly= iki sekmeden de açılır (detay sahibi Problemler)', () => {
     const src = readFileSync(resolve(__dirname, '../../pages/Inbox.tsx'), 'utf8');
     expect(src).toContain('const detail = readInboxDetail(sp) != null;');
-    expect(src).toContain("tab === 'signals' && !detail ? <SignalsTab strip={strip} /> : <ProblemsTab tabStrip={strip} />");
+    // K29 (2026-12-18): Problemler sekme şeridini kendisi kurar (açıklama ⓘ'si yanında).
+    expect(src).toContain("tab === 'signals' && !detail ? <SignalsTab strip={strip} /> : <ProblemsTab tab={tab} />");
   });
 });

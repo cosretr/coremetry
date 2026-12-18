@@ -8,6 +8,7 @@
 //   filtre satırı SAĞ   saved → actions → primaryAction (en sağda, tek)
 //   satır altı          belowControls (isteğe bağlı, FAZ 4 Traces: Geri al + hızlı süzgeç satırı)
 //   tablo üstü    SOL   resultInfo                 SAĞ  viewOptions
+//                       (bulkBar verilirse şeridin YERİNE o — seçim varken toplu eylem çubuğu, K24)
 //   gövde               children (tablo + Pager)
 //
 // Sağ küme FilterBar'ın `actions` yuvasından PageControls'ün eylem yuvasına (`.pc-actions`) gider:
@@ -61,6 +62,10 @@ export interface ListPageProps {
   resultInfo?: ReactNode;
   /** Görünüm seçimi / kıyas / kolonlar — tablo üstü sağ. */
   viewOptions?: ReactNode;
+  /** Toplu eylem çubuğu (liste şablonu K24 (a), Problemler): verilirse tablo üstü şeridinin
+   *  (resultInfo + viewOptions) YERİNE çizilir; sayfa yalnız seçim varken verir, seçim boşalınca
+   *  şerit geri gelir. Verilmezse DOM aynı. */
+  bulkBar?: ReactNode;
   /** false → PageShell (`#content`) çizilmez; aynı çocuklar aynı sırada, kabı sayfa kurar (FAZ 4
    *  Inbox: detay açıkken gizli ama mount'lu `.page-body` kuyruğu, çift `#content` olmasın). Varsayılan true. */
   shell?: boolean;
@@ -75,7 +80,7 @@ const noop = () => {};
 const has = (n: ReactNode) => n != null && n !== false && n !== '';
 
 export function ListPage({
-  header, search, filters, filtersActive, moreFilters, saved, actions, primaryAction, belowControls, resultInfo, viewOptions,
+  header, search, filters, filtersActive, moreFilters, saved, actions, primaryAction, belowControls, resultInfo, viewOptions, bulkBar,
   shell = true, controls = true, children,
 }: ListPageProps) {
   // Dizi (Fragment değil): PageControls `Children.toArray` ile çocukları tek tek görür —
@@ -112,7 +117,9 @@ export function ListPage({
         </FilterBar>
       )}
       {controls && has(belowControls) && <div data-lp-slot="belowControls" className="contents">{belowControls}</div>}
-      {tableTop && (
+      {has(bulkBar) ? (
+        <div data-lp-zone="tableTop" data-lp-slot="bulkBar">{bulkBar}</div>
+      ) : tableTop && (
         <div data-lp-zone="tableTop" className="mb-2 flex flex-wrap items-center gap-2 text-[length:var(--fs-sm)] text-(--text2)">
           <div data-lp-slot="resultInfo" className="flex min-w-0 items-center gap-1.5">{resultInfo}</div>
           {has(viewOptions) && (

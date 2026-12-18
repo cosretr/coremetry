@@ -17,6 +17,7 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import type { InboxItem } from '@/lib/types';
+import { openRowMenu } from '@/test/rowMenu';
 
 const m = vi.hoisted(() => {
   window.matchMedia = ((q: string) => ({
@@ -166,32 +167,41 @@ describe('Problems süzgeçleri — S4 (v0.10.2124)', () => {
     expect(sel.value).toBe('team-x');
   });
 
-  it('sayfa altı bağlantıları süzgeçleri korur', async () => {
+  // Liste şablonu K26 (a), 2026-12-18 — sayfa altı "Kapananlar · Susturulanlar" kalktı (Durum
+  // süzgecinin kopyası); Alarm kuralları + Döküm sağ ikincil yuvada.
+  it('sayfa altı bağlantıları yok; Durum süzgeci Kapanan / Susturulan görünümünü açar, süzgeçler korunur', async () => {
+    m.calls = [];
     const el = await mount('/inbox?prio=P1,P2&q=timeout');
-    const links = [...el.querySelectorAll<HTMLAnchorElement>('nav.ib-foot a')];
-    // Liste şablonu FAZ 4: "Alarm kurallarını yönet" sayfa altından sağ kümeye (ikincil eylem).
-    expect(links.map(a => a.textContent)).toEqual(['Kapananlar', 'Susturulanlar']);
+    expect(el.querySelector('nav.ib-foot')).toBeNull();
+    expect([...el.querySelectorAll('a')].some(a => a.textContent === 'Kapananlar' || a.textContent === 'Susturulanlar')).toBe(false);
     const rules = el.querySelector<HTMLAnchorElement>('[data-lp-slot="actions"] a[href="/alerts"]');
     expect(rules?.textContent).toBe('Alarm kurallarını yönet');
-    const solved = new URL(links[0].getAttribute('href')!, 'http://x');
-    expect(solved.pathname).toBe('/inbox');
-    expect(solved.searchParams.get('status')).toBe('closed');
-    expect(solved.searchParams.get('q')).toBe('timeout');
-    expect(new URL(links[1].getAttribute('href')!, 'http://x').searchParams.get('status')).toBe('ignored');
+    const radio = (l: string) => [...el.querySelectorAll<HTMLElement>('[role="radio"]')].find(r => r.textContent === l)!;
+    await act(async () => { radio('Kapanan').click(); });
+    await settle();
+    expect(m.calls.at(-1)).toMatchObject({ status: 'closed', q: 'timeout' });
+    await act(async () => { radio('Susturulan').click(); });
+    await settle();
+    expect(m.calls.at(-1)).toMatchObject({ status: 'ignored', q: 'timeout' });
   });
 });
 
-// v0.10.2125 (S5) — alt "Alert rules" tablosu kalktı; "Take it" İlgilenen
-// hücresinde, yalnız alarm probleminde (editor+; sunucu da editor kapılı).
+// v0.10.2125 (S5) — alt "Alert rules" tablosu kalktı; "Take it" yalnız alarm probleminde
+// (editor+; sunucu da editor kapılı). Liste şablonu K27 (2026-12-18): satırın ⋯ menüsünde "Üstlen".
 describe('Problems — S5 (v0.10.2125)', () => {
-  it('alarm probleminde Take it İlgilenen hücresinde; diğer türlerde yok', async () => {
+  it('alarm probleminde Üstlen satır menüsünde; diğer türlerde yok', async () => {
     const el = await mount('/inbox?prio=P1,P2,P3&kind=problem,exception,httperror,anomaly');
     const rows = [...el.querySelectorAll<HTMLTableRowElement>('.page-body tbody tr')];
     const row = (needle: string) => rows.find(r => r.textContent?.includes(needle))!;
-    const lastCell = (r: HTMLTableRowElement) => r.querySelectorAll('td')[r.querySelectorAll('td').length - 1];
-    expect(lastCell(row('payments-api')).textContent).toContain('Take it');
-    expect(lastCell(row('checkout')).textContent).not.toContain('Take it');
-    expect(lastCell(row('orders-api')).textContent).not.toContain('Take it');
+    const labels = async (needle: string) => {
+      const items = (await openRowMenu(row(needle))).map(i => i.textContent);
+      await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+      await settle();
+      return items;
+    };
+    expect(await labels('payments-api')).toContain('Üstlen');
+    expect(await labels('checkout')).not.toContain('Üstlen');
+    expect(await labels('orders-api')).not.toContain('Üstlen');
   });
 
   it('sayfa ProblemsSection mount etmiyor (alt tablo yok)', () => {

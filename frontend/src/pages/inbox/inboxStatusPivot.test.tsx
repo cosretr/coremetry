@@ -13,7 +13,6 @@ import { STATUS_PIVOTS, STATUS_LABEL, INBOX_STATUS_CODEC } from './inboxFilters'
 import { ClosedWhen } from './InboxCells';
 import { inboxCols } from './inboxColumns';
 import { t } from '@/lib/i18n';
-import { inboxStatusHref } from '@/lib/inboxUrl';
 
 describe('Problems durum pivotu', () => {
   it('sıra Açık · Kapanan · Susturulan · Tümü, iki dilde', () => {
@@ -30,12 +29,19 @@ describe('Problems durum pivotu', () => {
     expect(INBOX_STATUS_CODEC.encode('open')).toBe(''); // varsayılan → param silinir
   });
 
-  it('sayfa altı "Kapananlar" linki Kapanan görünümünü açar', () => {
-    const u = new URL(inboxStatusHref(new URLSearchParams('q=x&problem=p1'), 'closed'), 'http://x');
-    expect(u.searchParams.get('status')).toBe('closed');
-    expect(u.searchParams.has('problem')).toBe(false);
+  // Liste şablonu K26 (a), 2026-12-18 — sayfa altı "Kapananlar · Susturulanlar" bağlantıları
+  // kalktı. Kanıt: bağlantıların yazabildiği her `status` değeri (closed, ignored) Durum
+  // süzgecinin seçeneği; süzgeç aynı paramı aynı codec'le yazar ve okur (render pini:
+  // Inbox.listPage.test "K26").
+  it('Durum süzgeci sayfa altı bağlantılarının her durumunu yazar; bağlantılar yok', () => {
+    for (const s of ['closed', 'ignored'] as const) {
+      expect(STATUS_PIVOTS).toContain(s);
+      expect(INBOX_STATUS_CODEC.decode(INBOX_STATUS_CODEC.encode(s))).toBe(s);
+    }
     const page = readFileSync(join(__dirname, '..', 'Inbox.tsx'), 'utf8');
-    expect(page).toContain("inboxStatusHref(searchParams, 'closed')");
+    expect(page).not.toContain('inboxStatusHref');
+    expect(page).not.toContain('ib-foot');
+    expect(page).toContain("const setStatusFilter = (s: InboxStatus) => setParam('status', INBOX_STATUS_CODEC.encode(s) || null);");
     // pivot ana çubukta, codec'ten okunur ve sunucuya gider (anahtar = filter nesnesi)
     expect(page).toContain("INBOX_STATUS_CODEC.decode(searchParams.get('status'))");
     expect(page).toContain('status: statusFilter,');

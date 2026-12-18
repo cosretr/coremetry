@@ -2,7 +2,7 @@
 // v0.10.2170 (Problems S10, docs/frontend/problems-page-plan.md) — Inbox.tsx'ten
 // taşındı; içerik aynen (davranış değişmez).
 import { inboxRowHeadline, inboxOccurrencesLabel } from '@/lib/inboxRowText';
-import type { DataTableColumn } from '@/lib/dataTable';
+import type { ColumnDef } from '@/components/ui/DataTable';
 import { stdConfidenceRank } from '@/lib/problemStandardView';
 import { impactSortValue } from '@/lib/impactSummaryView';
 import type { InboxItem } from '@/lib/types';
@@ -49,7 +49,9 @@ const PRIO_RANK: Record<string, number> = { P1: 3, P2: 2, P3: 1 };
 // düşme sırası Tür (4) → Kanıt (4) → Servis (3; std manşeti özneyi zaten
 // taşıyor) — Etki / Güven / İlgilenen kalır, düşenler "+N sütun"dan açılır.
 // v0.10.2476 — closed: Kapanan görünümü; zaman kolonu kapanış + süreyi çizer.
-export const inboxCols = (lang: Lang, closed = false): DataTableColumn<InboxItem>[] => [
+// Liste şablonu K27 (2026-12-18): İlgilenen'deki satır triyajı ve diğer satır eylemleri
+// son `actions` kolonundaki ⋯ menüsüne taşındı; İlgilenen ve Ekip yalnız gösterir.
+export const inboxCols = (lang: Lang, closed = false): ColumnDef<InboxItem>[] => [
   { id: 'priority', label: t('inbox.col.priority', lang), sortValue: it => PRIO_RANK[it.priority] ?? 0, naturalDir: 'desc', width: 84, minWidth: 80, priority: 1 },
   // v0.9.648 — ESNEK kolon: başlık serbest metin ve en geniş olan.
   { id: 'detail',   label: t('inbox.col.detail', lang),  sortValue: it => it.std?.headline ?? inboxRowHeadline(it), naturalDir: 'asc', flex: true, minWidth: 260, priority: 1 },
@@ -62,6 +64,9 @@ export const inboxCols = (lang: Lang, closed = false): DataTableColumn<InboxItem
   { id: 'kind',     label: t('inbox.col.kind', lang), width: 110, minWidth: 90, priority: 4 },
   { id: 'firstSeen', label: t(closed ? 'inbox.col.closedAt' : 'inbox.col.firstSeen', lang), sortValue: it => it.startedAt, naturalDir: 'desc', width: 160, minWidth: 140, priority: 2 },
   { id: 'assignee', label: t('inbox.col.assignee', lang), sortValue: it => it.assignee ?? '', naturalDir: 'asc', width: 236, minWidth: 150, priority: 2 },
+  // Liste şablonu K27 (a), 2026-12-18 — satır eylemleri tek sağ sütunda ⋯ (tablo standardı;
+  // mockup `act` 40 px). Başlıksız, sıralanmaz, gizlenmez (kind 'actions').
+  { id: 'actions', label: '', kind: 'actions', width: 44, minWidth: 44 },
 ];
 
 // capSortLabel — v0.10.1081: kırpma rozetinin "neye göre" yarısı. Sunucu

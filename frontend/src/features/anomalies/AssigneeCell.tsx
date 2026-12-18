@@ -3,6 +3,7 @@ import { Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/shadcn/button';
 import type { Problem } from '@/lib/types';
+import { askAssignee } from './askAssignee';
 
 // AssigneeCell — v0.5.209 triage column. Renders the current
 // assignee (team name auto-set on open from service_metadata.
@@ -35,9 +36,9 @@ export function AssigneeCell({ problem, currentUserEmail, onChanged }: {
     finally { setBusy(false); }
   };
   const editPrompt = () => {
-    const v = window.prompt('Assignee (email or team name; empty = unassign):', assignee);
+    const v = askAssignee(assignee);
     if (v === null) return;
-    void set(v.trim());
+    void set(v);
   };
 
   return (

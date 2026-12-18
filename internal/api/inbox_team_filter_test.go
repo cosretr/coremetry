@@ -180,9 +180,13 @@ func TestInboxTeamParamPairing(t *testing.T) {
 	if !strings.Contains(src, "team: teamFilter || undefined") {
 		t.Error("okunan takım /api/inbox isteğine geçmiyor — URL'de görünüp hiçbir şeyi daraltmayan bir param")
 	}
-	// GÖRÜNÜRLÜK: filtre çip olarak basılmalı. Görünmeyen bir daraltma,
-	// kısa listeyi "kuyrukta bir şey yok" diye okutur.
-	if !strings.Contains(src, "{tl('inbox.teamChip', lang)}{teamFilter}") || !strings.Contains(src, "setTeamFilter('')") {
-		t.Error("takım süzgeci çipi (ya da × temizleme) yok — sessiz daraltma")
+	// GÖRÜNÜRLÜK: filtre görünür basılmalı. Görünmeyen bir daraltma,
+	// kısa listeyi "kuyrukta bir şey yok" diye okutur. Liste şablonu K26
+	// (2026-12-18): ayrı "takım: X" çipi kalktı (kopyaydı); seçili takım Ekip
+	// açılırında görünür (derin link takımı seçenek olarak eklenir) ve
+	// "Ekip: hepsi" (boş değer) temizler.
+	if !strings.Contains(src, "value={teamFilter}") || !strings.Contains(src, "onChange={e => setTeamFilter(e.target.value)}") ||
+		!strings.Contains(src, "teamFilter && !opts.includes(teamFilter) ? [teamFilter, ...opts]") {
+		t.Error("takım süzgeci Ekip açılırında görünmüyor (ya da temizlenemiyor) — sessiz daraltma")
 	}
 }

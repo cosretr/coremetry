@@ -131,45 +131,34 @@ export function ProblemVerdictActions({ item, subject, onDone, flush, compact }:
   );
 }
 
-// ProblemVerdictRow — v0.10.1529 (Problem standardı R2, D1) liste satırının
-// Karar hücresi: yalnız iki düğme (seçili olan `active`). Satır hover/focus'ta
-// görünür (globals.css `.pv-row`); işaretli satırda her zaman. Viewer yalnız
-// işaretli durumu okur. Satır tıkı (detay açma) burada tetiklenmez.
-//
-// v0.10.1626 (perf denetimi §10 i) — eskiden ProblemVerdictActions `row` kipi:
-// her satır kendi karar sorgusu + mutation örneğini açıp verdictIndex'i satır
-// başına yeniden kuruyordu (300 satır = 300 harita). Artık dizin, sorgu ve
-// mutation tablo düzeyinde bir kez (useVerdictRowContext); satır yalnız bakar.
-export function ProblemVerdictRow({ item, ctx }: { item: InboxItem; ctx: VerdictRowContext }) {
+// ProblemVerdictState — v0.10.1529 (Problem standardı R2, D1) liste satırının
+// karar DURUMU. v0.10.1626 (perf denetimi §10 i) — dizin, sorgu ve mutation
+// tablo düzeyinde bir kez (useVerdictRowContext); satır yalnız bakar.
+// Liste şablonu K27 (a), 2026-12-18 — "Gerçek problem" / "Problem değil"
+// düğmeleri satırın ⋯ menüsüne taşındı (components/coremetry/problems/InboxRowMenu); bu hücre
+// yalnız gösterir: işaretli durum (her rol aynı metni okur; viewer düğme
+// görmediği için durumu buradan okur), yazım sürerken `aria-busy`, yazım
+// hatası yalnız o satırda.
+export function ProblemVerdictState({ item, ctx }: { item: InboxItem; ctx: VerdictRowContext }) {
   const lang = useLang(); // v0.10.2283 — satır triyajı arayüz dilinde (TR aynı)
   const subj = inboxVerdictSubject(item);
   if (!subj) return null;
   const sig = subj.signature;
   const current = ctx.index.get(sig);
   const pending = ctx.pendingSig === sig;
-  const write = (verdict: ProblemVerdictKind | '', noise?: NoiseReasonChoice) => ctx.write(verdictInput(subj, verdict, noise));
+  const failed = ctx.errorSig === sig;
+  if (!current && !pending && !failed) return null;
   const noiseDetail = current?.verdict === 'noise'
     ? [noiseReasonLabel(current.reason, lang), current.permanent ? t('verdict.permanent', lang) : ''].filter(Boolean).join(' · ')
     : '';
-  const label = item.title ?? subj.label;
   return (
-    <span className={current ? 'pv-row is-set' : 'pv-row'} onClick={e => e.stopPropagation()}>
-      {ctx.isEditor ? (
-        <>
-          <Button size="sm" variant="secondary" active={current?.verdict === 'real'}
-            aria-label={tf('verdict.realAria', lang, { l: label })}
-            loading={pending} disabled={current?.verdict === 'real'} onClick={() => write('real')}>
-            {t('verdict.real', lang)}
-          </Button>
-          <NoiseReasonButton label={t('verdict.noise', lang)} ariaLabel={tf('verdict.noiseAria', lang, { l: label })} isAdmin={ctx.isAdmin}
-            active={current?.verdict === 'noise'} loading={pending} disabled={current?.verdict === 'noise'}
-            onConfirm={c => write('noise', c)} />
-          {noiseDetail && <span className="pv-compact__state" title={current?.note || undefined}>{noiseDetail}</span>}
-        </>
-      ) : current ? (
-        <span className="pv-compact__state">{current.verdict === 'real' ? t('verdict.realState', lang) : `${t('verdict.noiseState', lang)}${noiseDetail ? ` · ${noiseDetail}` : ''}`}</span>
-      ) : null}
-      {ctx.errorSig === sig && <span role="alert" className="field-error">{t('verdict.writeFailed', lang)}</span>}
+    <span className={current ? 'pv-row is-set' : 'pv-row'} aria-busy={pending || undefined}>
+      {current && (
+        <span className="pv-compact__state" title={current.note || undefined}>
+          {current.verdict === 'real' ? t('verdict.realState', lang) : `${t('verdict.noiseState', lang)}${noiseDetail ? ` · ${noiseDetail}` : ''}`}
+        </span>
+      )}
+      {failed && <span role="alert" className="field-error">{t('verdict.writeFailed', lang)}</span>}
     </span>
   );
 }

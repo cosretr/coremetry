@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // v0.10.2283 — metinler arayüz dilinde; bu test bugünkü Türkçe metni pinler.
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
 import { act } from 'react';
+import { openRowMenu, pickRowMenuItem } from '@/test/rowMenu';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -106,9 +107,8 @@ async function mount(): Promise<HTMLElement> {
 }
 const rows = (el: HTMLElement) => Array.from(el.querySelectorAll('.page-body table tbody tr:not([data-dt-state])'));
 const rowOf = (el: HTMLElement, fp: string) => rows(el).find(x => x.textContent?.includes(`SocketTimeout ${fp}`))!;
-const realBtn = (row: Element) =>
-  Array.from(row.querySelectorAll('button')).find(b => b.textContent?.includes('Gerçek problem')) as HTMLButtonElement;
-
+// Liste şablonu K27 (a), 2026-12-18 — "Gerçek problem" satırın ⋯ menüsünde.
+const markReal = async (row: Element) => pickRowMenuItem(await openRowMenu(row), 'Gerçek problem');
 const N = 60;
 beforeEach(() => {
   m.items = Array.from({ length: N }, (_, i) => item(`fp${i}`));
@@ -135,21 +135,24 @@ describe('Inbox — karar dizini tablo düzeyinde bir kez (v0.10.1626)', () => {
     const setRows = rows(el).filter(x => x.querySelector('.pv-row.is-set'));
     expect(setRows.length).toBe(1);
     expect(setRows[0].textContent).toContain('SocketTimeout fp3');
-    expect(realBtn(setRows[0]).disabled).toBe(true);
+    const items = await openRowMenu(setRows[0]);
+    expect(items.find(i => i.textContent === 'Gerçek problem')?.hasAttribute('data-disabled')).toBe(true);
+    await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await settle();
 
     m.putHold = true;
-    await act(async () => { realBtn(rowOf(el, 'fp7')).click(); });
+    await markReal(rowOf(el, 'fp7'));
     await settle();
     expect(m.put).toHaveLength(1);
     expect((m.put[0] as { signature: string }).signature).toBe(exceptionSignature({ fingerprint: 'fp7' }));
-    expect(realBtn(rowOf(el, 'fp7')).getAttribute('aria-busy')).toBe('true');
-    expect(realBtn(rowOf(el, 'fp8')).getAttribute('aria-busy'), 'başka satır yükleniyor olmamalı').toBeNull();
+    expect(rowOf(el, 'fp7').querySelector('.pv-row')?.getAttribute('aria-busy')).toBe('true');
+    expect(rowOf(el, 'fp8').querySelector('.pv-row'), 'başka satır yükleniyor olmamalı').toBeNull();
   });
 
   it('hata yalnız tıklanan satırda', async () => {
     m.putFail = true;
     const el = await mount();
-    await act(async () => { realBtn(rowOf(el, 'fp9')).click(); });
+    await markReal(rowOf(el, 'fp9'));
     await settle();
     expect(el.querySelectorAll('.pv-row [role="alert"]').length).toBe(1);
     expect(rowOf(el, 'fp9').querySelector('[role="alert"]')).not.toBeNull();

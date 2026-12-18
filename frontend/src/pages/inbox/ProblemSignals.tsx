@@ -1,15 +1,14 @@
 // ProblemSignals — v0.10.2481 (Problems tek sayfa): Problem satırı kendi
-// sinyallerini YERİNDE gösterir. "Kanıt" hücresindeki sayı gerçek bir düğme
-// (aria-expanded / aria-controls; klavyeyle açılır, satır tıkını
-// tetiklemez); kapalı başlar. İlk açılışta Problem detayının olay çizelgesi
+// sinyallerini YERİNDE gösterir; kapalı başlar. Liste şablonu K27 (a),
+// 2026-12-18: aç / kapa "Kanıt" hücresindeki düğmeden satırın ⋯ menüsüne
+// taşındı ("Sinyalleri göster / gizle", components/coremetry/problems/InboxRowMenu; klavyeyle
+// açılır, satır tıkını tetiklemez); Kanıt hücresi yalnız sayıyı gösterir. İlk açılışta Problem detayının olay çizelgesi
 // ucu okunur (GET /api/problems/{id}/events — useProblemEvents, aynı satır
 // verisi); kapatınca satır DOM'da gizli kalır → tekrar açmak istek atmaz.
 // En çok 5 kısa satır + "tümünü gör" (Problem sayfası). Liste önceden
 // getirme yapmaz (ES-cost kuralı: yalnız açılınca).
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Button } from '@/components/shadcn/button';
 import { useProblemEvents } from '@/lib/queries/problems';
 import { fmtClock } from '@/lib/utils';
 import { t, tf, useLang } from '@/lib/i18n';
@@ -30,17 +29,6 @@ export function useRowExpand() {
   return { isOpen: (id: string) => open.has(id), wasOpened: (id: string) => seen.has(id), toggle };
 }
 
-export function ProblemSignalsToggle({ n, open, controls, onToggle }: { n: number; open: boolean; controls: string; onToggle: () => void }) {
-  const lang = useLang();
-  return (
-    <Button variant="ghost" size="xs" aria-expanded={open} aria-controls={controls}
-      aria-label={tf('inbox.sig.toggle', lang, { n })}
-      onClick={e => { e.stopPropagation(); onToggle(); }}>
-      {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-      {tf('inbox.evidence', lang, { n })}
-    </Button>
-  );
-}
 
 const clock = (ns: number) => fmtClock(new Date(ns / 1e6)).slice(0, 5);
 

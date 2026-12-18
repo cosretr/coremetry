@@ -217,10 +217,16 @@ describe('Kapı B — yıkıcı dosyalarda kırmızı dil', () => {
     expect(dz.src).toMatch(/phrase\.trim\(\)\s*!==\s*CONFIRM/);
   });
 
+  // Liste şablonu K24 (2026-12-18): toplu çubuk ve onay diyaloğu coremetry/problems/InboxBulkBar'a
+  // taşındı; Inbox silmeyi yalnız o diyaloğun onayına (onDelete) bağlar.
   it('Inbox muafiyeti hâlâ AlertDialog onayına dayanıyor (v0.10.1778)', () => {
     const ib = FILES.find(f => f.rel === 'pages/Inbox.tsx')!;
-    expect(ib.src).toMatch(/<AlertDialogAction[^>]*onClick=\{\(\) => \{ void bulkDelete\(\); \}\}/);
+    expect(ib.src).toContain('onDelete={() => { void bulkDelete(); }}');
+    expect(ib.src.match(/bulkDelete\(/g)).toHaveLength(1);
     expect(ib.src).toContain("deleteProblemsBulk");
+    const bar = FILES.find(f => f.rel === 'components/coremetry/problems/InboxBulkBar.tsx')!;
+    expect(bar.src).toMatch(/<AlertDialogAction[^>]*onClick=\{p\.onDelete\}/);
+    expect(bar.src.match(/p\.onDelete/g)).toHaveLength(1);
   });
 
   it('Dashboards muafiyeti hâlâ YALNIZ deleteSavedView’a dayanıyor', () => {

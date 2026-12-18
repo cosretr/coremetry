@@ -238,3 +238,25 @@ describe('ListPage — belowControls yuvası (FAZ 4, Traces)', () => {
     expect(q(el, 'quick')).toBeNull();
   });
 });
+
+describe('ListPage — bulkBar yuvası (liste şablonu K24, Problemler)', () => {
+  const norm = (h: string) => h.replace(/(«r[0-9a-z]+»|_r_[0-9a-z]+_|:r[0-9a-z]+:|radix-[^"]+)/g, 'ID');
+  it('verilmezse ya da boşsa DOM aynı: tablo üstü şeridi resultInfo + viewOptions', () => {
+    const html = norm(render().innerHTML);
+    for (const bulkBar of [null, false, ''] as const) {
+      act(() => { root?.unmount(); }); host?.remove();
+      const el = render({ bulkBar });
+      expect(el.querySelector('[data-lp-slot="bulkBar"]')).toBeNull();
+      expect(norm(el.innerHTML)).toBe(html);
+    }
+  });
+  it('verilirse tablo üstü şeridinin YERİNE: sonuç sayısı ve görünüm seçenekleri çizilmez, tablodan önce', () => {
+    const el = render({ bulkBar: <div data-t="bulk">2 seçili</div> });
+    const zones = el.querySelectorAll('[data-lp-zone="tableTop"]');
+    expect(zones).toHaveLength(1);
+    expect(zones[0].contains(q(el, 'bulk'))).toBe(true);
+    expect(q(el, 'count')).toBeNull();
+    expect(q(el, 'view')).toBeNull();
+    expect(ordered([el.querySelector('.controls')!, q(el, 'bulk'), q(el, 'table')])).toBe(true);
+  });
+});

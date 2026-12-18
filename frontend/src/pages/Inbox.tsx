@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
 import { PriorityBadge } from '@/components/ui/PriorityBadge';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/coremetry/overlay';
 import { Button, Chip, SearchField } from '@/components/ui';
+import { HelpTip } from '@/components/coremetry/HelpTip'; // liste şablonu K29 — açıklama ⓘ
 import { Link, useLocation, useNavigate, useSearchParams, Navigate } from 'react-router';
 import { ProblemSourceBreakdownEntry } from '@/components/coremetry/problems/ProblemSourceBreakdown'; // v0.10.2478
 import { anomalyEventHref } from '@/lib/anomalyHref';
@@ -16,7 +16,7 @@ import { TriageTitleCell } from '@/features/anomalies/TriageTitleCell';
 import { inboxRowHeadline, inboxRowLabel, inboxKindLabel, inboxCountSentence } from '@/lib/inboxRowText';
 import { teamOptionsCI } from '@/lib/teamOptions';
 import { parseSubjectLane } from '@/lib/problemSubject';
-import { decodeCsvSet, encodeCsvSet, readInboxTeam, INBOX_TEAM_PARAM, INBOX_CAT_PARAM, INBOX_CAT_ALL, INBOX_CAT_LABEL, inboxMoreFiltersActive, inboxStatusHref } from '@/lib/inboxUrl';
+import { decodeCsvSet, encodeCsvSet, readInboxTeam, INBOX_TEAM_PARAM, INBOX_CAT_PARAM, INBOX_CAT_ALL, INBOX_CAT_LABEL, inboxMoreFiltersActive } from '@/lib/inboxUrl';
 import { ListPage } from '@/components/coremetry/ListPage';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface'; // v0.10.2143 — alan zemini (--field-bg)
@@ -36,19 +36,19 @@ import {
 // parçası, exception kuyruğunun değil. Modül yolundan import (barrel
 // değil): barrel AnomaliesPage'i de /inbox chunk'ına sürüklerdi.
 import { AlertProblemHost } from '@/features/anomalies/ProblemsSection';
-import { AssigneeCell } from '@/features/anomalies/AssigneeCell'; // v0.10.2125 (S5) — Take it İlgilenen hücresinde
+import { askAssignee } from '@/features/anomalies/askAssignee'; // v0.10.2125 (S5); K27 — Take it / yeniden ata satır ⋯ menüsünde
 import { useAuth } from '@/components/AuthProvider';
 import type { InboxItem, InboxKind } from '@/lib/types';
 import { stripMarkdown } from '@/components/Markdown';
-import { serviceHref, inboxItemWindow } from '@/lib/serviceHref';
+import { inboxItemWindow } from '@/lib/serviceHref';
 import { spreadOf, spreadTitle, defaultFloorTitle, spreadOffFloorTitle } from '@/features/anomalies/spread'; // v0.10.949
 import { isOracleGroup, isSyntheticOracleService, oracleInboxDetail } from '@/features/anomalies/oracleGroup'; // v0.10.1109
 import { useBranding } from '@/lib/branding'; // v0.10.1109 — Oracle grubu görünen adı
 import type { SubjectLane } from '@/lib/types';
 import { ProblemVerdictPolicyBar } from '@/components/ProblemVerdictPolicyBar';
-import { ProblemVerdictRow } from '@/components/ProblemVerdictActions';
-import { useVerdictRowContext } from '@/components/useVerdictRowContext'; // v0.10.1529 — satır Karar hücresi (D1); v0.10.1626 tek dizin
-import { NoiseReasonButton, type NoiseReasonChoice } from '@/components/NoiseReasonButton'; // v0.10.1531 — toplu triyaj
+import { ProblemVerdictState } from '@/components/ProblemVerdictActions';
+import { useVerdictRowContext, verdictInput } from '@/components/useVerdictRowContext'; // v0.10.1529 — satır Karar hücresi (D1); v0.10.1626 tek dizin
+import type { NoiseReasonChoice } from '@/components/NoiseReasonButton'; // v0.10.1531 — toplu triyaj
 import {
   stdSourceChip, stdSourceName, stdSamplingNote, stdSinceLine, stdDurationLine, prioReasonView, stdContextView,
 } from '@/lib/problemStandardView'; // v0.10.1529 — Problem standardı R2; v0.10.2299 EN anahtardan
@@ -58,9 +58,12 @@ import { ProblemTitleText } from '@/features/anomalies/ProblemTitleText';
 import { verdictOf, countNoise, filterByVerdictView, parseVerdictView, inboxVerdictSubject, type VerdictView } from '@/lib/problemVerdict';
 import { rowPassesKindFacet } from '@/lib/inboxBuckets'; // v0.10.1803 — Oracle P1 problem kovasında
 import { useUrlParams } from '@/lib/urlSchema';
-import { INBOX_TAB_SPEC, resolveInboxTab } from '@/lib/inboxTabs'; // v0.10.2481 — Problemler / Sinyaller
+import { INBOX_TAB_SPEC, resolveInboxTab, type InboxTab } from '@/lib/inboxTabs'; // v0.10.2481 — Problemler / Sinyaller
 import { InboxTabStrip, SignalsTab } from './inbox/InboxTabs';
-import { ProblemSignalsToggle, ProblemSignalsRow, useRowExpand } from './inbox/ProblemSignals'; // v0.10.2481
+import { ProblemSignalsRow, useRowExpand } from './inbox/ProblemSignals'; // v0.10.2481
+import { InboxRowMenu } from '@/components/coremetry/problems/InboxRowMenu'; // liste şablonu K27
+import { inboxRowActions, inboxRowServiceHref } from '@/components/coremetry/problems/inboxRowActions';
+import { InboxBulkBar } from '@/components/coremetry/problems/InboxBulkBar'; // liste şablonu K24
 
 // v0.10.2170 (Problems S10) — süzgeç sözlükleri/varsayılanları ve kolonlar +
 // satır hücreleri kendi dosyalarında (davranış değişmez).
@@ -110,10 +113,10 @@ export default function InboxPage() {
   // v0.10.2482 — ?problem= / ?anomaly= detayı iki sekmeden de açılır (detay
   // sahibi ProblemsTab); kapanınca param düşer, ?tab=signals Sinyaller'e döner.
   const detail = readInboxDetail(sp) != null;
-  return tab === 'signals' && !detail ? <SignalsTab strip={strip} /> : <ProblemsTab tabStrip={strip} />;
+  return tab === 'signals' && !detail ? <SignalsTab strip={strip} /> : <ProblemsTab tab={tab} />;
 }
 
-function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
+function ProblemsTab({ tab }: { tab: InboxTab }) {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const navigate = useNavigate();
   // v0.10.1827 — tür sözlüğü + varsayılan Incidents ana anahtarına bağlı
@@ -160,7 +163,6 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
   // shared link should reproduce the VIEW, not a half-finished
   // multi-select someone else is about to act on. Named `picked` to
   // stay clear of `selected`, which is the DRAWER's row (?item=).
-  const [delOpen, setDelOpen] = useState(false); // v0.10.1777 kalıcı sil onayı
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkNote, setBulkNote] = useState<string | null>(null);
@@ -449,6 +451,19 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
     subject: subjectLane,
   });
 
+  // K24 — toplu eylem notu şeritte seçim boşaldıktan sonra da kalır; liste başka bir
+  // kümeye döndüğünde (süzgeç, durum, takım, arama, ortam, görünüm) silinir — not artık
+  // ekrandaki listeyi anlatmıyor. Sıralama ve yeniden yükleme notu silmez.
+  const noteListKey = [statusFilter, serviceFilter, searchFilter, ownerFilter, sreFilter, teamFilter, env,
+    searchParams.get('minOcc') ?? '', sinceFilter, [...kindSet].join(','), [...prioSet].join(','), subjectLane, verdictView]
+    .join('\u0001');
+  const noteListKeyRef = useRef(noteListKey);
+  useEffect(() => {
+    if (noteListKeyRef.current === noteListKey) return;
+    noteListKeyRef.current = noteListKey;
+    setBulkNote(null);
+  }, [noteListKey]);
+
   // Şerit çipinin sayısı SUNUCUDAN gelir (tek COUNT, cap'ten ÖNCE).
   // Dönen sayfadan saymak "Exceptions 0" yalanının aynısı olurdu: servis
   // şeridindeyken db satırları o sayfada zaten YOK, yani sayfadan
@@ -583,7 +598,6 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
   // v0.10.2075 — Incidents emekli: /api/incidents/* her metotta 410. Eski
   // incident satırı toplu onaylanmaz; sayaçta "atlanacak" olarak görünür.
   const ackable = ackProblemIds.length + ackExceptionFps.length;
-  const skipped = selCount - ackable;
   const allPickedOnScreen = (filtered?.length ?? 0) > 0
     && (filtered ?? []).every((r: InboxItem) => picked.has(r.id));
 
@@ -633,7 +647,6 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
     }
   };
   const bulkDelete = async () => {
-    setDelOpen(false);
     setBulkBusy(true); setBulkNote(null);
     try {
       const r = await api.deleteProblemsBulk(bulkIds);
@@ -691,6 +704,22 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
     setPicked(new Set());
     void qc.invalidateQueries({ queryKey: ['problem-verdicts'] });
     setBulkBusy(false);
+  };
+
+  // Liste şablonu K27 (a), 2026-12-18 — satır ⋯ menüsünün yazma eylemleri. Üstlen /
+  // yeniden ata AssigneeCell'in yaptığının aynısı (PATCH /assignee, sunucu editor
+  // kapılı, audit var; ardından liste tazelenir); karar satır bağlamının tek
+  // mutation'ı (useVerdictRowContext, v0.10.1626).
+  const [assigning, setAssigning] = useState<string | null>(null);
+  const assignProblem = async (id: string, next: string, current: string) => {
+    if (assigning || next === current) return;
+    setAssigning(id);
+    try { await api.setProblemAssignee(id, next); void qc.invalidateQueries({ queryKey: ['inbox'] }); }
+    finally { setAssigning(null); }
+  };
+  const rowVerdict = (it: InboxItem, v: 'real' | 'noise', noise?: NoiseReasonChoice) => {
+    const subj = inboxVerdictSubject(it);
+    if (subj) verdictCtx.write(verdictInput(subj, v, noise));
   };
 
   // v0.9.330 — chips render SERVER counts, computed over the pre-facet,
@@ -768,23 +797,23 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
           gizli olanı döndürür). Stil `#content` ile birebir aynı. */}
       <div className="page-body" style={problemParam || anomalyParam ? { display: 'none' } : undefined}>
         {/* Liste şablonu FAZ 4 (list-page-audit §5.1): `shell={false}` — kap yukarıdaki `.page-body`
-            (detay açıkken gizli ama mount'lu; ikinci `#content` olmasın). Sekmeler + açıklama
-            header'da (K7, K12), arama + Durum/Ekip/Öncelik/Tür önde, ikinciller Diğer süzgeçler'de,
-            kayıtlı görünüm compact sağ kümede, Alarm kuralları + Döküm ikincil eylem, ana düğme yok
-            (K2), sayım cümlesi + bayat / kırpma rozetleri sonuç bilgisi (K8). Toplu çubuk tablonun
-            hemen üstünde (mockup K24 açık karar); satır eylemleri aynen (K4). */}
+            (detay açıkken gizli ama mount'lu; ikinci `#content` olmasın). Sekmeler header'da (K7),
+            açıklama sekmelerin yanında ⓘ (K29), arama + Durum/Ekip/Öncelik/Tür önde, ikinciller
+            Diğer süzgeçler'de, kayıtlı görünüm compact sağ kümede, Alarm kuralları + Döküm ikincil
+            eylem, ana düğme yok (K2), sayım cümlesi + bayat / kırpma rozetleri sonuç bilgisi (K8).
+            Seçim varken toplu çubuk sonuç bilgisi şeridinin YERİNE geçer (K24); satır eylemleri
+            satırın ⋯ menüsünde (K27); sayfa altı Closed · Ignored ve team çipi kalktı (K26). */}
         <ListPage shell={false}
         header={(
-          <>
-            {tabStrip}
-            {/* v0.10.1081 — varsayılan metni sabitlerden türer (elle yazılmaz). */}
-            <p style={{ color: 'var(--text2)', fontSize: 13, marginBottom: 14 }}>
-              Everything needing a human — Problems (alert rules), open Exception
-              groups, and active Anomaly detections. Default view:{' '}
-              <b>{PRIO_DEFAULT.length === PRIO_ALL.length ? 'all priorities' : `${PRIO_DEFAULT.join(' + ')} only`}</b>,{' '}
-              {kindDefault.map(k => KIND_LABEL[k]).join(' + ')}, P1 first. Click any row to open its detail page.
-            </p>
-          </>
+          // Liste şablonu K29 (a), 2026-12-18 — iki satırlık açıklama paragrafı sekmelerin
+          // yanında ⓘ ipucu (HelpTip: metin düğmenin erişilebilir adı, odakta / üzerine gelince
+          // açılır). v0.10.1081 — varsayılan metni sabitlerden türer (elle yazılmaz).
+          <InboxTabStrip tab={tab} aside={
+            <HelpTip testId="inbox-desc-tip" text={tf('inbox.desc', lang, {
+              prio: PRIO_DEFAULT.length === PRIO_ALL.length ? tl('inbox.desc.allPrio', lang) : tf('inbox.desc.onlyPrio', lang, { p: PRIO_DEFAULT.join(' + ') }),
+              kinds: kindDefault.map(k => (lang === 'en' ? KIND_LABEL[k] : tl(KIND_LABEL_KEY[k], lang))).join(' + '),
+            })} />
+          } />
         )}
         search={(
           <>
@@ -871,9 +900,11 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
             {/* Env hint chip (v0.8.387) — non-interactive; the pick lives
                 in the Topbar EnvPicker. Surfaces the service-scoped
                 semantics so the operator doesn't read rows as per-env. */}
-            {/* v0.10.922 (sade palet adım 1) — bilgi çipi üst veri: nötr. Env, service ve team
+            {/* v0.10.922 (sade palet adım 1) — bilgi çipi üst veri: nötr. Env ve service
                 çipleri süzgeçlerin hemen ardında (liste şablonu: sağa itme boşluğu kalktı, sağ küme
-                kayıtlı görünüm + eylemlerin). */}
+                kayıtlı görünüm + eylemlerin). Team çipi K26 (a), 2026-12-18 kalktı: Ekip açılırının
+                kopyasıydı — seçili takım (katalogda olmayan derin link takımı dahil) açılırda görünür,
+                "Ekip: hepsi" temizler. */}
             {env && (
               <span className="badge b-gray" style={{ cursor: 'help' }}
                 title={`Showing items on services seen in "${env}" during the last hour (global environment picker). Triage rows carry no environment of their own — a row on a multi-env service still shows, and service-less (global) alerts always show. External-source problems (Oracle / Influx) follow the service they were mapped to; those with no mapped service have no environment and show only when no environment is selected — the lane and sidebar counts use the same rule.`}>
@@ -886,15 +917,6 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
                 removeLabel={`Remove the ${serviceFilter} service filter`}
                 title="Service filter carried in the URL (?service=). Narrows on top of the search box.">
                 service: {serviceFilter}
-              </Chip>
-            )}
-            {/* v0.9.1246 — takım süzgeci GÖRÜNÜR çip (× ile temizlenir); v0.10.2124'ten
-                beri Ekip açılırı da aynı paramı gösterir, çip derin linkte kalır. */}
-            {teamFilter && (
-              <Chip onRemove={() => setTeamFilter('')}
-                removeLabel={tf('inbox.teamChip.remove', lang, { t: teamFilter })}
-                title={tl('inbox.teamChip.title', lang)}>
-                {tl('inbox.teamChip', lang)}{teamFilter}
               </Chip>
             )}
           </>
@@ -1045,6 +1067,8 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
         }}
         // v0.9.255 — kayıtlı görünümler (yalnız queryString saklar); FAZ 4'te Diğer süzgeçler'den sağ kümeye.
         saved={<SavedViewsBar page="inbox" variant="compact" />}
+        // Sağ ikincil yuva (K26 (a), 2026-12-18): Alarm kuralları + Döküm burada kalır; sayfa altı
+        // Closed · Ignored bağlantıları kalktı (Durum süzgecinin kopyası).
         actions={(
           <>
             <Link to="/alerts" className="sec">{tl('inbox.foot.rules', lang)}</Link>
@@ -1059,6 +1083,9 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
                 chip'lerinde yaşıyor. */}
             {/* v0.10.2122 (S2) — üst sayım cümlesi: tek satır, akışta (yapışkan değil). */}
             {countSentence && <span className="ib-summary" data-testid="inbox-count-sentence">{countSentence}</span>}
+            {/* K24 — toplu eylemin sonucu: işlemden sonra seçim boşalır ve çubuk şeride döner;
+                not burada kalır (eskiden çubukla birlikte kayboluyordu). */}
+            {bulkNote && <span className="bulk-bar-meta" role="status">{bulkNote}</span>}
             {scanCapped && (
               <span className="badge b-warn"
                 title={tl('inbox.scanCapped.title', lang)}>
@@ -1074,79 +1101,21 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
               </span>
             )}
           </>
-        )}>
-        {/* v0.9.252 — bulk acknowledge. Appears only with a selection so
-            the toolbar above stays quiet during normal triage.
-
-            Scope is explicit rather than silent: problems and exception
-            groups both have an "acknowledged" state and are sent to
-            their respective BULK endpoints (one request, one audit row
-            each); anomalies have no ack — they are silenced, which is a
-            different decision — so they are counted out loud instead of
-            being dropped without a word. */}
-        {selCount > 0 && (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-            padding: '8px 12px', marginBottom: 8, borderRadius: 6,
-            background: 'var(--bg2)', border: '1px solid var(--accent)',
-          }}>
-            <b style={{ fontSize: 12 }}>{tf('inbox.bulk.selected', lang, { c: selCount })}</b>
-            <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-              {tf('inbox.bulk.ackable', lang, { c: ackable })}
-              {/* Onay yolu yalnız problem + exception grubunda; anomali
-                  susturma ister, eski incident emekli (v0.10.2075). */}
-              {skipped > 0 && tf('inbox.bulk.skipped', lang, { c: skipped })}
-            </span>
-            <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-              {bulkNote && <span style={{ fontSize: 11, color: 'var(--text2)' }}>{bulkNote}</span>}
-              <Button variant="primary" size="sm" disabled={ackable === 0}
-                onClick={bulkAcknowledge} loading={bulkBusy}>
-                {tf('inbox.bulk.ack', lang, { c: ackable })}
-              </Button>
-              {/* v0.10.1531 (R3, D1) — toplu triyaj; yalnız editor/admin (sunucu da kapalı). */}
-              {isAdmin && (
-                <>
-                  <Button variant="secondary" size="sm" disabled={verdictSubjects.length === 0 || bulkBusy}
-                    onClick={() => { void bulkVerdict('real'); }}>
-                    {tf('inbox.bulk.real', lang, { c: verdictSubjects.length })}
-                  </Button>
-                  <NoiseReasonButton label={tf('inbox.bulk.noise', lang, { c: verdictSubjects.length })} isAdmin={user?.role === 'admin'}
-                    disabled={verdictSubjects.length === 0 || bulkBusy}
-                    onConfirm={c => { void bulkVerdict('noise', c); }} />
-                </>
-              )}
-              {isAdmin && (
-                <Button variant="secondary" size="sm" disabled={bulkCloseable === 0 || bulkBusy}
-                  onClick={() => { void bulkResolve(); }} data-testid="bulk-resolve">
-                  {tf('inbox.bulk.close', lang, { c: bulkCloseable })}
-                </Button>
-              )}
-              {user?.role === 'admin' && (
-                <Button variant="danger" size="sm" disabled={bulkCloseable === 0 || bulkBusy}
-                  onClick={() => setDelOpen(true)} data-testid="bulk-delete">
-                  {tf('inbox.bulk.delete', lang, { c: bulkCloseable })}
-                </Button>
-              )}
-              <AlertDialog open={delOpen} onOpenChange={setDelOpen}>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>{tf('inbox.del.title', lang, { c: bulkCloseable })}</AlertDialogTitle>
-                    <AlertDialogDescription>{tl('inbox.del.body', lang)}</AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>{tl('inbox.del.cancel', lang)}</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => { void bulkDelete(); }} data-testid="bulk-delete-confirm">{tl('inbox.del.confirm', lang)}</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-              <Button variant="secondary" size="sm" disabled={bulkBusy}
-                onClick={() => { setPicked(new Set()); setBulkNote(null); }}>
-                {tl('inbox.bulk.clear', lang)}
-              </Button>
-            </span>
-          </div>
         )}
-
+        // Liste şablonu K24 (a), 2026-12-18 — seçim varken toplu çubuk tablo üstü şeridinin
+        // (sayım cümlesi + rozetler) YERİNE geçer; Onayla (N) tek dolu düğme, dar ekranda
+        // Gerçek problem / Problem değil / Kalıcı sil "⋯" menüsünde (components/coremetry/problems/InboxBulkBar).
+        // v0.9.252 — kapsam açık: onaylanamayan satırlar sayılır, sessizce düşmez.
+        bulkBar={selCount > 0 && (
+          <InboxBulkBar lang={lang} count={selCount} ackable={ackable} closeable={bulkCloseable}
+            verdictable={verdictSubjects.length} busy={bulkBusy} note={bulkNote}
+            canTriage={isAdmin} isAdmin={user?.role === 'admin'}
+            onAck={() => { void bulkAcknowledge(); }}
+            onVerdict={(v, c) => { void bulkVerdict(v, c); }}
+            onResolve={() => { void bulkResolve(); }}
+            onDelete={() => { void bulkDelete(); }}
+            onClear={() => { setPicked(new Set()); setBulkNote(null); }} />
+        )}>
         {/* v0.10.1016 — "Problem değil" görünümü: bu işaret bildirimi de
             susturuyor mu (durum herkese; anahtar yalnız admin). */}
         {verdictView === 'noise' && <ProblemVerdictPolicyBar />}
@@ -1188,6 +1157,7 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
                 const spread = spreadOf(it.exception); // v0.10.949
                 // v0.10.1109 — Oracle hata tablosu grubu: Exceptions'taki etiket.
                 const ora = isExcFamily(it) && isOracleGroup(it.exception!.fingerprint);
+                const vSig = inboxVerdictSubject(it)?.signature ?? null; // K27 satır menüsü
                 return (
                 <Fragment key={it.id}>
                 <tr
@@ -1274,7 +1244,8 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
                   <td><ImpactCell std={it.std} /></td>
                   <td><ConfidenceCell std={it.std} /></td>
                   {/* v0.10.2481 — Problem satırı sinyallerini yerinde açar (kapalı başlar). */}
-                  <td className="num">{signalsOf(it) ? <ProblemSignalsToggle n={it.eventCount ?? 0} open={expand.isOpen(it.id)} controls={`ib-sig-${it.id}`} onToggle={() => expand.toggle(it.id)} /> : <EvidenceCell it={it} />}</td>
+                  {/* K27 — sinyal aç / kapa satırın ⋯ menüsünde; hücre yalnız sayıyı gösterir. */}
+                  <td className="num"><EvidenceCell it={it} /></td>
                   <td>
                     {ora && isSyntheticOracleService(it.service) ? (
                       <span className="mono cell-faint" title={tl('inbox.oraNoSvc', lang)}>{it.service}</span>
@@ -1285,7 +1256,7 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
                     )}
                   </td>
                   <td>
-                    <TeamCell it={it} active={teamFilter} onPick={setTeamFilter} />
+                    <TeamCell it={it} />
                   </td>
                   <td>{inboxKindLabel(it, lang)}</td>
                   {/* v0.10.736 — 13 px mono damga sınıfta (ib-when). v0.10.1529 —
@@ -1307,22 +1278,33 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
                   </td>
                   <td>
                     <div className="ib-owner">
-                      {/* v0.10.2125 (S5) — alt "Alert rules" tablosunun "Take it"i
-                          buraya taşındı: alarm probleminde editor+ kendine alır /
-                          yeniden atar (PATCH /assignee, sunucu editor kapılı, audit
-                          var). Viewer ve diğer türler salt okunur. */}
-                      {it.kind === 'problem' && it.problem?.id && isAdmin
-                        ? <span onClick={stopRowClick}>
-                            <AssigneeCell problem={{ id: it.problem.id, assignee: it.assignee }}
-                              currentUserEmail={user?.email ?? ''}
-                              onChanged={() => { void qc.invalidateQueries({ queryKey: ['inbox'] }); }} />
-                          </span>
-                        : it.assignee
-                          ? <AssigneePill v={it.assignee} />
-                          : <span className="cell-faint">—</span>}
-                      {/* v0.10.1529 (D1) — satır triyajı hover/focus'ta (pv-row). */}
-                      <ProblemVerdictRow item={it} ctx={verdictCtx} />
+                      {/* Liste şablonu K27 (a), 2026-12-18 — yalnız gösterir: atanan (yoksa soluk
+                          "—") + karar durumu. Üstlen / yeniden ata (v0.10.2125 S5, editor+) ve
+                          Gerçek problem / Problem değil (v0.10.1529 D1) satırın ⋯ menüsünde. */}
+                      {it.assignee ? <AssigneePill v={it.assignee} /> : <span className="cell-faint">—</span>}
+                      <ProblemVerdictState item={it} ctx={verdictCtx} />
                     </div>
+                  </td>
+                  <td className="col-actions">
+                    <InboxRowMenu label={tf('inbox.row.menu', lang, { t: it.title })} isAdmin={user?.role === 'admin'}
+                      signalsControls={signalsOf(it) ? `ib-sig-${it.id}` : undefined} signalsOpen={expand.isOpen(it.id)}
+                      actions={inboxRowActions({
+                        it, lang, canTriage: isAdmin, userEmail: user?.email ?? '',
+                        hasVerdictSubject: vSig !== null,
+                        verdict: vSig ? verdicts.get(vSig)?.verdict : undefined,
+                        verdictPending: vSig !== null && verdictCtx.pendingSig === vSig,
+                        assignBusy: assigning !== null,
+                        signalsOpen: signalsOf(it) ? expand.isOpen(it.id) : null,
+                        teamFilter,
+                        serviceHref: inboxRowServiceHref(it, { range: inboxItemWindow(it) }, ora && isSyntheticOracleService(it.service)),
+                        on: {
+                          take: id => { void assignProblem(id, user?.email ?? '', it.assignee ?? ''); },
+                          reassign: (id, cur) => { const v = askAssignee(cur); if (v !== null) void assignProblem(id, v, cur); },
+                          verdict: (v, c) => rowVerdict(it, v, c),
+                          toggleSignals: () => expand.toggle(it.id),
+                          setTeam: setTeamFilter,
+                        },
+                      })} />
                   </td>
                 </tr>
                 {signalsOf(it) && expand.wasOpened(it.id) && (
@@ -1339,15 +1321,9 @@ function ProblemsTab({ tabStrip }: { tabStrip: ReactNode }) {
         {/* v0.10.2125 (S5) — alt "Alert rules" tablosu (v0.9.837) KALDIRILDI:
             aynı alarm problemleri yukarıdaki listede. "Take it" İlgilenen
             hücresinde; ROOT CAUSE rozeti ve "Ne oldu?" detayda (?problem=). */}
-        {/* v0.10.2124 (S4) — sayfa altı bağlantıları (mockup): durum
-            görünümleri mevcut süzgeçleri korur. Liste şablonu FAZ 4: kural
-            yönetimi (/alerts) ve Döküm sağ kümede ikincil eylem; Closed /
-            Ignored burada kalır (mockup K26 açık karar). */}
-        <nav className="ib-foot" aria-label={tl('inbox.foot', lang)}>
-          <Link to={inboxStatusHref(searchParams, 'closed')}>{tl('inbox.foot.resolved', lang)}</Link>
-          <span aria-hidden="true">·</span>
-          <Link to={inboxStatusHref(searchParams, 'ignored')}>{tl('inbox.foot.ignored', lang)}</Link>
-        </nav>
+        {/* v0.10.2124 (S4) sayfa altı Closed · Ignored bağlantıları liste şablonu K26 (a),
+            2026-12-18 ile kalktı: Durum süzgecinin (Açık · Kapanan · Susturulan · Tümü, ?status=)
+            kopyasıydı; aynı URL durumu süzgeçten yazılır. */}
       </ListPage>
       </div>
 

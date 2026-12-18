@@ -25,6 +25,7 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import type { InboxItem } from '@/lib/types';
+import { openRowMenu } from '@/test/rowMenu';
 
 const m = vi.hoisted(() => {
   window.matchMedia = ((q: string) => ({
@@ -152,13 +153,12 @@ describe('Problems sayfası — S0 karakterizasyon (v0.10.2120)', () => {
     expect(rowOf(el, 'SocketTimeoutException').textContent).toMatch(/4[.,]?321/);
   });
 
-  it('satır triyajı (D1) satırda kalır: editor iki düğmeyi görür', async () => {
+  // Liste şablonu K27 (a), 2026-12-18 — satır triyajı satırın ⋯ menüsünde.
+  it('satır triyajı (D1) satırda kalır: editor iki eylemi satır menüsünde görür', async () => {
     const el = await mount();
-    const pv = rowOf(el, 'hata oranı eşiği aştı').querySelector('.pv-row');
-    expect(pv).not.toBeNull();
-    const labels = [...pv!.querySelectorAll('button')].map(b => b.textContent);
+    const labels = (await openRowMenu(rowOf(el, 'hata oranı eşiği aştı'))).map(i => i.textContent);
     expect(labels).toContain('Gerçek problem');
-    expect(labels.some(l => l?.startsWith('Problem değil'))).toBe(true);
+    expect(labels).toContain('Problem değil');
   });
 
   it('>100 satır kuralı: her satır cv-row, sınıf content-visibility:auto', async () => {

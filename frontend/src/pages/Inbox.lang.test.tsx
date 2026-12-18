@@ -8,6 +8,7 @@
 // şeklinde. Sunucu metni (std manşet / kanıt / bağlam) burada İngilizce fikstür.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
+import { openRowMenu, pickRowMenuItem } from '@/test/rowMenu';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -130,24 +131,31 @@ const leaked = (r: { text: string; html: string }) => TR_LABELS.filter(l => r.te
 describe('Problems listesi — İngilizce arayüz (v0.10.2283)', () => {
   it('süzgeçler, kolonlar, satırlar, rozetler ve toplu eylem çubuğu: Türkçe etiket yok', async () => {
     const el = await mount(ALL);
+    // K24 — seçim varken toplu çubuk sayım şeridinin yerine geçer: şerit metinleri seçimden önce.
+    const strip = snap(el);
+    expect(leaked(strip)).toEqual([]);
+    for (const en of [
+      '3 open problems: 2 P1, 1 P2, 0 P3. The oldest has been open for 3 days.',
+      '⚠ The filter ran over the scanned candidates — the queue may be larger than this',
+      '⚠ Showing the first 3 of 43 items — cut by priority order',
+    ]) expect(strip.text, en).toContain(en);
     await pickFirstRow(el);
     const r = snap(el);
     expect(leaked(r), `Türkçe etiket İngilizce arayüzde: ${leaked(r).join(' | ')}`).toEqual([]);
     for (const en of [
-      'Team: all', 'all priorities (3)', 'team: team-x', 'Status', 'Learned', 'Not a problem (0)', 'Subject', 'Services',
+      'Team: all', 'all priorities (3)', 'Status', 'Learned', 'Not a problem (0)', 'Subject', 'Services',
       'Databases', 'External sources', 'More filters', ' active)', 'What is broken', 'Since', 'Assignee',
       'Impact', 'Confidence', 'Evidence', // v0.10.2395
-      '3 open problems: 2 P1, 1 P2, 0 P3. The oldest has been open for 3 days.',
-      '⚠ The filter ran over the scanned candidates — the queue may be larger than this',
-      '⚠ Showing the first 3 of 43 items — cut by priority order',
       'VM · not sampled', '5 h 40 min · ongoing · episode 3', '3 events', '42 occurrences', '3 services', '2 teams', 'unowned',
       'Rule', '1 selected', '1 can be acknowledged', 'Acknowledge (1)', 'Real problem (0)', 'Not a problem (0)', 'Close (1)',
-      'Delete permanently (1)', 'Clear selection', 'Closed', 'Ignored', 'Open', 'All', 'Manage alert rules',
+      'Delete permanently (1)', 'Clear selection', 'Closed', 'Ignored', 'Open', 'All', 'Manage alert rules', // K26: Closed / Ignored Durum süzgecinde
     ]) expect(r.text, en).toContain(en);
     expect(r.text).toMatch(/since \d{2}[.:]\d{2}/);
-    for (const en of ['Select every visible row', 'Select: svc-a error rate', 'Other views', 'Source: VictoriaMetrics · not sampled',
+    // Liste şablonu (2026-12-18): K26 team çipi ve sayfa altı "Other views" kalktı; K27 satır ⋯
+    // menüsü erişilebilir adı; K29 açıklama ⓘ (HelpTip adı = metin).
+    for (const en of ['Select every visible row', 'Select: svc-a error rate', 'Source: VictoriaMetrics · not sampled',
       'The same exception in 3 services at the same time', 'Open runbook', 'Status: open', 'Default rule: groups with 5+ occurrences',
-      'Remove the team-x team filter', 'Real problem: java.net.SocketTimeoutException']) {
+      'Row actions: java.net.SocketTimeoutException', 'Everything needing a human — Problems (alert rules)']) {
       expect(r.html, en).toContain(en);
     }
   });
@@ -164,8 +172,10 @@ describe('Problems listesi — İngilizce arayüz (v0.10.2283)', () => {
     expect(r.text).toContain('Cancel');
     expect(leaked(r)).toEqual([]);
     await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-    const noise = el.querySelector<HTMLButtonElement>('button[aria-label^="Not a problem: "]')!;
-    await act(async () => { noise.click(); });
+    await settle();
+    // K27 — gerekçe diyaloğu satırın ⋯ menüsündeki "Not a problem"dan açılır.
+    const exc = [...el.querySelectorAll('.page-body tbody tr')].find(x => x.textContent?.includes('SocketTimeoutException'))!;
+    await pickRowMenuItem(await openRowMenu(exc), 'Not a problem');
     await settle();
     r = snap(el);
     for (const en of ['Why is it not a problem?', 'Expected behaviour', 'Threshold too sensitive', 'Note (optional)',
@@ -195,22 +205,25 @@ describe('Problems listesi — Türkçe arayüzde metin aynen (v0.10.2283)', () 
   it('sayfa', async () => {
     m.lang = 'tr';
     const el = await mount(ALL);
-    await pickFirstRow(el);
-    const r = snap(el);
+    const strip = snap(el); // K24 — şerit metinleri seçimden önce
     for (const tr of [
-      'Ekip: hepsi', 'tüm öncelikler (3)', 'takım: team-x', 'Durum', 'Öğrenilen', 'Problem değil (0)', 'Özne', 'Servisler',
-      'Diğer süzgeçler', ' etkin)', 'Ne bozuk', 'Ne zamandan beri', 'İlgilenen', 'Etki', 'Güven', 'Kanıt', 'YÜKSEK', // v0.10.2395
       '3 açık problem: 2 P1, 1 P2, 0 P3. En eskisi 3 gündür açık.',
       '⚠ Filtre taranan adaylar üzerinde çalıştı — kuyruk bundan büyük olabilir',
       "⚠ 43 kalemden ilk 3'i gösteriliyor — öncelik sırasına göre kırpıldı",
+    ]) expect(strip.text, tr).toContain(tr);
+    await pickFirstRow(el);
+    const r = snap(el);
+    for (const tr of [
+      'Ekip: hepsi', 'tüm öncelikler (3)', 'Durum', 'Öğrenilen', 'Problem değil (0)', 'Özne', 'Servisler',
+      'Diğer süzgeçler', ' etkin)', 'Ne bozuk', 'Ne zamandan beri', 'İlgilenen', 'Etki', 'Güven', 'Kanıt', 'YÜKSEK', // v0.10.2395
       'VM · örneklenmemiş', '5 sa 40 dk · sürüyor · 3. kez', '3 kanıt', // v0.10.2395: "N olay" Kanıt kolonunda
       '42 oluşum', '3 servis', '2 ekip', 'sahipsiz', 'Alarm',
       '1 seçili', '1 onaylanabilir', 'Onayla (1)', 'Gerçek problem (0)', 'Problem değil (0)', 'Kapat (1)', 'Kalıcı sil (1)',
-      'Seçimi temizle', 'Kapananlar', 'Susturulanlar', 'Açık', 'Kapanan', 'Tümü', 'Alarm kurallarını yönet',
+      'Seçimi temizle', 'Açık', 'Kapanan', 'Susturulan', 'Tümü', 'Alarm kurallarını yönet', // K26: sayfa altı Kapananlar / Susturulanlar kalktı
     ]) expect(r.text, tr).toContain(tr);
     expect(r.text).toMatch(/\d{2}:\d{2}'(?:ten|den|tan|dan) beri/);
     for (const tr of ['Görünen satırların hepsini seç', 'Seç: svc-a error rate', 'Kaynak: VictoriaMetrics · örneklenmemiş',
       'Aynı exception aynı anda 3 serviste: svc-c (+1)', 'Runbook aç', 'Durum: open', 'Varsayılan kural: 5+ oluşumlu gruplar',
-      'team-x takım filtresini kaldır']) expect(r.html, tr).toContain(tr);
+      'Satır eylemleri: java.net.SocketTimeoutException', 'İnsan gerektiren her şey — Problemler (alarm kuralları)']) expect(r.html, tr).toContain(tr);
   });
 });

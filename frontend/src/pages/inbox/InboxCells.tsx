@@ -2,7 +2,6 @@
 // v0.10.2170 (Problems S10, docs/frontend/problems-page-plan.md) — Inbox.tsx'ten
 // taşındı; içerik aynen (davranış değişmez).
 import { SafeHref } from '@/components/ui/SafeHref'; // v0.10.1315 — olay/katalog linki XSS kapısı
-import { Chip } from '@/components/ui';
 import { Users, Shield } from 'lucide-react';
 import { tsLong, tsCompact, fmtFixed, fmtDurShort } from '@/lib/utils';
 import { inboxRowLabel } from '@/lib/inboxRowText';
@@ -25,19 +24,17 @@ import { ImpactSummaryLine } from '@/features/anomalies/ImpactSummaryLine'; // v
 import { impactSummaryText, impactNoneTitle } from '@/lib/impactSummaryView';
 import { graphRowSubText, type ProblemGraphRowSummary } from '@/lib/problemGraph';
 import { FrequentChip } from '@/components/coremetry/problems/ProblemRepeatBlock';
+import { inboxRowTeam } from '@/components/coremetry/problems/inboxRowActions';
 
 const isExcFamily = isInboxExcFamily;
 
-// teamChipTitle — ekip rozetinin title'ı (v0.9.1345).
-//
-// Rozet TIKLANABİLİR olduğu için title zaten bir süzgeç ipucu taşıyor;
-// takım TÜRETİLMİŞSE (db konuları) çekince o ipucunun ÖNÜNE geçiyor —
-// operatörün önce okuması gereken şey değerin kesin olmadığıdır.
-// Rozette ayrıca görünür bir '≈' var: yalnız tooltip'e saklamak, üstüne
-// gelmeyen operatör için kesin bir atıftan farksız olurdu.
-function teamChipTitle(it: InboxItem, filterHint: string, lang: 'en' | 'tr'): string {
-  if (!it.teamsVia) return filterHint;
-  return `${derivedTeamTitle(it.teamsVia, it.service, lang)}\n\n${filterHint}`;
+// teamTitle — ekip hücresinin title'ı (v0.9.1345). Takım TÜRETİLMİŞSE (db
+// konuları) title bunu söyler; hücrede ayrıca görünür bir '≈' var: yalnız
+// tooltip'e saklamak, üstüne gelmeyen operatör için kesin bir atıftan
+// farksız olurdu. Liste şablonu K27 (2026-12-18): hücre artık tıklanmaz
+// (süzme satırın ⋯ menüsünde, "Bu takıma süz"), title süzgeç ipucu taşımaz.
+function teamTitle(it: InboxItem, lang: 'en' | 'tr'): string | undefined {
+  return it.teamsVia ? derivedTeamTitle(it.teamsVia, it.service, lang) : undefined;
 }
 
 // v0.9.255 — durum rozeti. Üç kaynağın state sözlükleri farklı (problem:
@@ -62,23 +59,21 @@ function StatusBadge({ s }: { s?: string }) {
 }
 
 // v0.10.922 (sade palet adım 1) — atanan kişi/takım üst veri: mavi değil nötr.
-// TeamCell — v0.10.2121 "Ekip" kolonu (plan §4): tek ekip → ad (tık: ?team=
-// süzgeci, owner VEYA SRE); çok ekipli exception → "N ekip" (liste title'da);
-// eşleme yok → soluk "sahipsiz". Owner yoksa SRE.
-export function TeamCell({ it, active, onPick }: { it: InboxItem; active: string; onPick: (v: string) => void }) {
+// TeamCell — v0.10.2121 "Ekip" kolonu (plan §4): tek ekip → ad; çok ekipli
+// exception → "N ekip" (liste title'da); eşleme yok → soluk "sahipsiz". Owner
+// yoksa SRE. Liste şablonu K27 (a), 2026-12-18: yalnız gösterir; tıkla-süz
+// (?team=, owner VEYA SRE) satırın ⋯ menüsünde "Bu takıma süz" (InboxRowMenu).
+export function TeamCell({ it }: { it: InboxItem }) {
   const lang = useLang();
   if (it.teams && it.teams.length >= 2) {
     return <span className="ib-team" title={it.teams.join(', ')}>{tf('inbox.cell.teams', lang, { n: it.teams.length })}</span>;
   }
-  const team = it.ownerTeam || it.sreTeam;
+  const team = inboxRowTeam(it);
   if (!team) return <span className="cell-faint">{t('inbox.cell.unowned', lang)}</span>;
-  const on = active === team;
   return (
-    <Chip size="xs" active={on}
-      onClick={e => { e.stopPropagation(); onPick(on ? '' : team); }}
-      title={teamChipTitle(it, on ? t('inbox.cell.teamOff', lang) : tf('inbox.cell.teamOnly', lang, { t: team }), lang)}>
-      {it.ownerTeam ? <Users size={11} strokeWidth={1.75} /> : <Shield size={11} strokeWidth={1.75} />} {it.teamsVia ? '≈ ' : ''}{team}
-    </Chip>
+    <span className="ib-team" title={teamTitle(it, lang)}>
+      {it.ownerTeam ? <Users size={11} strokeWidth={1.75} aria-hidden="true" /> : <Shield size={11} strokeWidth={1.75} aria-hidden="true" />} {it.teamsVia ? '≈ ' : ''}{team}
+    </span>
   );
 }
 

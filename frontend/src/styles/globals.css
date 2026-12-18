@@ -4416,13 +4416,10 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .pv-compact__q { font-weight: 600; color: var(--text2); }
 .pv-compact__state { color: var(--text3); }
 .pv-compact__hint { color: var(--text3); font-size: 11px; }
-/* v0.10.1529 (Problem standardı R2, D1) — liste satırının Karar hücresi:
-   düğmeler satır hover/focus'ta görünür; işaretli satırda (is-set) her zaman.
-   Dokunmatikte hover yok → her zaman görünür. opacity (display değil): satır
-   yüksekliği hover'da zıplamasın, Tab ile odak yine ulaşsın. */
-.pv-row { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; opacity: 0; transition: opacity 120ms; }
-tr:hover .pv-row, tr:focus-within .pv-row, .pv-row.is-set, .pv-row:focus-within { opacity: 1; }
-@media (hover: none) { .pv-row { opacity: 1; } }
+/* v0.10.1529 (Problem standardı R2, D1) — liste satırının karar durumu. Liste
+   şablonu K27 (2026-12-18): düğmeler satırın ⋯ menüsünde; burada yalnız durum
+   metni ve yazım hatası (hover gizlemesi kalktı, gizlenecek düğme yok). */
+.pv-row { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 /* v0.10.1529 — standart satır hücreleri (pages/Inbox.tsx StdCells) ve detay
    başlığı (features/anomalies/ProblemStandardHeader.tsx). */
 .std-subject { font-family: var(--font-mono); font-weight: 500; }
@@ -5588,12 +5585,12 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
 .ib-occ { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* v0.10.2122 — S2 üst sayım cümlesi (tek satır, akışta; şerit değil). */
 .ib-summary { margin: 0; font-size: var(--fs-sm); color: var(--text2); }
-/* v0.10.2124 (S4) — Ekip açılırı (önde) + sayfa altı bağlantıları. */
+/* v0.10.2124 (S4) — Ekip açılırı (önde). Sayfa altı bağlantıları K26'da kalktı. */
 .ib-team-select { min-width: 130px; }
-.ib-foot { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-6) 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text3); }
-.ib-foot a { color: var(--accent2); }
 /* v0.10.2481 — Problems › Sinyaller sekmesi + Problem satırının yerinde açılan sinyalleri. */
 .ib-tabs { margin-bottom: var(--sp-3); }
+/* Liste şablonu K29 — Problemler sekmelerinin yanında açıklama ⓘ (HelpTip). */
+.ib-tabs--aside { display: flex; align-items: center; gap: var(--sp-1); }
 .ib-signals { display: flex; flex-direction: column; gap: var(--sp-3); }
 .ib-signals__hint { margin: 0; font-size: var(--fs-sm); color: var(--text2); }
 .ib-sig-row > td { background: var(--bg1); }

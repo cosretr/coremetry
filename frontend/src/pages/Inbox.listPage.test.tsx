@@ -16,6 +16,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import type { InboxItem } from '@/lib/types';
+import { openRowMenu, pickRowMenuItem, rowMenuTrigger } from '@/test/rowMenu';
 
 const m = vi.hoisted(() => {
   window.matchMedia = ((q: string) => ({
@@ -23,7 +24,12 @@ const m = vi.hoisted(() => {
     addListener: () => {}, removeListener: () => {},
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
-  return { items: [] as unknown[], calls: [] as Array<Record<string, unknown>>, truncated: false };
+  return {
+    items: [] as unknown[], calls: [] as Array<Record<string, unknown>>, truncated: false,
+    role: 'editor' as 'admin' | 'editor' | 'viewer',
+    // K27 — satır menüsünün çağırdığı uçlar (ad + argümanlar).
+    api: [] as Array<[string, unknown[]]>,
+  };
 });
 vi.mock('@/lib/api', () => {
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
@@ -36,12 +42,12 @@ vi.mock('@/lib/api', () => {
     problemVerdicts: async () => ({ verdicts: [] }),
   };
   return {
-    api: new Proxy({}, { get: (_t, k: string) => stub[k] ?? (() => Promise.resolve(null)) }),
+    api: new Proxy({}, { get: (_t, k: string) => stub[k] ?? ((...a: unknown[]) => { m.api.push([k, a]); return Promise.resolve(null); }) }),
     isCanceled: () => false,
   };
 });
 vi.mock('@/components/AuthProvider', () => ({
-  useAuth: () => ({ user: { username: 'op', email: 'op@x', role: 'editor' }, loading: false }),
+  useAuth: () => ({ user: { username: 'op', email: 'op@x', role: m.role }, loading: false }),
 }));
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/SavedViewsBar', () => ({
@@ -128,7 +134,7 @@ async function type(input: HTMLInputElement, v: string) {
 }
 
 beforeEach(() => {
-  m.items = [PROBLEM, EXC]; m.calls = []; m.truncated = false;
+  m.items = [PROBLEM, EXC]; m.calls = []; m.truncated = false; m.role = 'editor'; m.api = [];
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
 afterEach(() => {
@@ -142,7 +148,9 @@ describe('/inbox — kontroller (liste şablonu FAZ 4 öncesi envanter)', () => 
     const el = await mount();
     expect([...el.querySelectorAll('[role="tab"]')].map(t => t.textContent)).toEqual(['Problems', 'Signals']);
     expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Problems');
-    expect(el.textContent).toContain('Everything needing a human');
+    // K29 — açıklama paragrafı yok; metin sekmelerin yanındaki ⓘ'nin erişilebilir adında.
+    expect(el.textContent).not.toContain('Everything needing a human');
+    expect(el.querySelector('[data-testid="inbox-desc-tip"]')?.getAttribute('aria-label')).toContain('Everything needing a human');
     expect(searchBox(el)).toBeTruthy();
     expect(radios(el).map(r => r.textContent)).toEqual(['Open', 'Closed', 'Ignored', 'All']);
     expect(el.querySelector('select[aria-label="Team"]')).toBeTruthy();
@@ -158,12 +166,17 @@ describe('/inbox — kontroller (liste şablonu FAZ 4 öncesi envanter)', () => 
     expect(saved).toHaveLength(1);
     expect(saved[0].getAttribute('data-page')).toBe('inbox');
     const hrefOf = (t: string) => byText(el, 'a', t)?.getAttribute('href') ?? '';
-    expect(new URL(hrefOf('Closed'), 'http://x').searchParams.get('status')).toBe('closed');
-    expect(new URL(hrefOf('Ignored'), 'http://x').searchParams.get('status')).toBe('ignored');
+    // K26 — sayfa altı Closed / Ignored bağlantıları kalktı (Durum süzgecinde; aşağıdaki "K26" testi).
+    expect(byText(el, 'a', 'Closed')).toBeUndefined();
+    expect(byText(el, 'a', 'Ignored')).toBeUndefined();
+    // K26 — Alarm kuralları + Döküm sağ ikincil yuvada.
     expect(hrefOf('Manage alert rules')).toBe('/alerts');
+    expect(el.querySelector('[data-lp-slot="actions"] a[href="/alerts"]')).toBeTruthy();
     expect(byText(el, 'button', 'Breakdown')).toBeTruthy();
+    expect(el.querySelector('[data-lp-slot="actions"]')!.textContent).toContain('Breakdown');
     expect(el.querySelector('[data-testid="inbox-count-sentence"]')).toBeTruthy();
-    expect(row(el, 'svc-pay error rate').textContent).toContain('Take it');
+    // K27 — Take it satırın ⋯ menüsünde.
+    expect((await openRowMenu(row(el, 'svc-pay error rate'))).map(i => i.textContent)).toContain('Take it');
   });
   it('kırpma rozeti yalnız sunucu kırptığında', async () => {
     const el = await mount();
@@ -202,16 +215,206 @@ describe('/inbox — URL yazımı', () => {
 });
 
 describe('/inbox — toplu seçim', () => {
-  it('satır seçilince toplu çubuk; Clear selection kapatır', async () => {
+  // Liste şablonu K24 (a), 2026-12-18 — çubuk tablo üstü şeridinin YERİNE geçer.
+  it('satır seçilince toplu çubuk sayım şeridinin yerine geçer; Clear selection şeridi geri getirir', async () => {
     const el = await mount();
+    const zone = () => el.querySelectorAll('[data-lp-zone="tableTop"]');
+    expect(zone()).toHaveLength(1);
+    expect(zone()[0].querySelector('[data-testid="inbox-count-sentence"]')).toBeTruthy();
     const box = row(el, 'SocketTimeoutException').querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     act(() => { box.click(); });
     await settle();
     expect(el.textContent).toContain('1 selected');
+    expect(zone()).toHaveLength(1);
+    const bar = zone()[0].querySelector('[data-testid="inbox-bulk-bar"]')!;
+    expect(bar).toBeTruthy();
+    expect(el.querySelector('[data-testid="inbox-count-sentence"]')).toBeNull();
+    // çubuk filtre satırından sonra, tablodan önce (ayrı bir ara satır değil)
+    expect(bar.compareDocumentPosition(el.querySelector('.page-body table')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Onayla (N) o an tek dolu düğme; Kalıcı sil sessiz yıkıcı (editor görmez — admin testi aşağıda).
+    // ui/Button: birincil sınıfsız ("dolu"), diğer kipler sec / ghost / ghost-danger / accent; danger dolu kırmızı.
+    const QUIET = ['sec', 'ghost', 'ghost-danger', 'accent'];
+    const filled = [...bar.querySelectorAll('button')].filter(b => !QUIET.some(c => b.classList.contains(c)));
+    expect(filled.map(b => b.textContent)).toEqual(['Acknowledge (1)']);
     const clear = byText(el, 'button', 'Clear selection')!;
     act(() => { clear.click(); });
     await settle();
     expect(el.textContent).not.toContain('1 selected');
+    expect(el.querySelector('[data-testid="inbox-bulk-bar"]')).toBeNull();
+    expect(zone()[0].querySelector('[data-testid="inbox-count-sentence"]')).toBeTruthy();
+  });
+
+  it('toplu eylem notu şeritte kalır; liste süzgeci değişince silinir', async () => {
+    const el = await mount();
+    const note = () => el.querySelector('[data-lp-zone="tableTop"] [role="status"]');
+    act(() => { row(el, 'svc-pay error rate').querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+    await settle();
+    await act(async () => { byText(el, 'button', 'Acknowledge (1)')!.click(); });
+    await settle();
+    expect(el.querySelector('[data-testid="inbox-bulk-bar"]')).toBeNull();
+    expect(note()?.textContent).toBe('1 acknowledged');
+    await act(async () => { radios(el).find(x => x.textContent === 'Closed')!.click(); });
+    await settle();
+    expect(note()).toBeNull();
+  });
+
+  it('admin: Kalıcı sil ghost-danger; dar ekran ⋯ menüsü Gerçek problem / Not a problem / Kalıcı sil taşır', async () => {
+    m.role = 'admin';
+    const el = await mount();
+    act(() => { row(el, 'SocketTimeoutException').querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+    await settle();
+    const del = el.querySelector<HTMLButtonElement>('[data-testid="bulk-delete"]')!;
+    expect(del.classList.contains('ghost-danger')).toBe(true);
+    // geniş ekrandaki üç düğme dar ekranda gizlenen kapta, ⋯ yalnız dar ekranda görünen kapta
+    expect(del.closest('[data-bulk-wide]')?.className).toContain('max-sm:hidden');
+    const more = el.querySelector<HTMLButtonElement>('[data-bulk-narrow] button[aria-label="More bulk actions"]')!;
+    expect(more.closest('[data-bulk-narrow]')?.className).toContain('sm:hidden');
+    act(() => { more.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })); });
+    await settle();
+    expect([...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map(i => i.textContent))
+      .toEqual(['Real problem (1)', 'Not a problem (1)', 'Delete permanently (1)']);
+  });
+});
+
+// Liste şablonu K26 (a), 2026-12-18 — sayfa altı Closed · Ignored ve team çipi kalktı; aynı
+// durumlar Durum süzgecinden ve Ekip açılırından yazılır (URL paramı aynı).
+describe('/inbox — K26 kopya kontroller', () => {
+  it('sayfa altı bağlantıları ve team çipi yok; Durum süzgeci closed / ignored / all yazar', async () => {
+    const el = await mount('/inbox?team=team-x&q=timeout');
+    expect(el.querySelector('nav.ib-foot')).toBeNull();
+    expect(el.textContent).not.toContain('team: team-x');
+    expect(el.querySelector('button[aria-label="Remove the team-x team filter"]')).toBeNull();
+    expect(el.querySelector<HTMLSelectElement>('select[aria-label="Team"]')!.value).toBe('team-x');
+    const radio = (l: string) => radios(el).find(r => r.textContent === l)!;
+    for (const [label, want] of [['Closed', 'closed'], ['Ignored', 'ignored'], ['All', 'all']] as const) {
+      await act(async () => { radio(label).click(); });
+      await settle();
+      expect(params(el).get('status')).toBe(want);
+      expect(params(el).get('q')).toBe('timeout');
+      expect(m.calls.at(-1)).toMatchObject({ status: want, team: 'team-x' });
+    }
+    await act(async () => { radio('Open').click(); });
+    await settle();
+    expect(params(el).has('status')).toBe(false);
+  });
+
+  it('başka sayfadan gelen ?status= derin linki aynen çalışır', async () => {
+    for (const st of ['closed', 'ignored', 'all']) {
+      m.calls = [];
+      const el = await mount(`/inbox?service=svc-a&status=${st}`);
+      expect(m.calls.at(-1)).toMatchObject({ status: st });
+      expect(el.querySelector('[role="radio"][aria-checked="true"]')?.textContent?.toLowerCase()).toBe(st);
+      act(() => { root?.unmount(); }); host?.remove();
+    }
+  });
+});
+
+// Liste şablonu K27 (a), 2026-12-18 — satır eylemleri tek ⋯ menüsünde; İlgilenen ve Ekip yalnız gösterir.
+describe('/inbox — K27 satır menüsü', () => {
+  it('editor: altı eylem (+ yeniden ata) menüde; her biri bugünkü işleyiciyi çağırır', async () => {
+    m.items = [{ ...PROBLEM, eventCount: 2 }, EXC];
+    const el = await mount('/inbox?prio=P1,P2,P3');
+    const r = () => row(el, 'svc-pay error rate');
+    // İlgilenen ve Ekip hücrelerinde düğme yok
+    const cells = () => r().querySelectorAll('td');
+    const head = [...el.querySelectorAll('.page-body thead th')].map(th => th.textContent?.trim() ?? '');
+    const at = (l: string) => head.findIndex(h => h.includes(l));
+    expect(cells()[at('Assignee')].querySelectorAll('button')).toHaveLength(0);
+    expect(cells()[at('Team')].querySelectorAll('button, [role="button"]')).toHaveLength(0);
+    expect(cells()[at('Evidence')].querySelectorAll('button')).toHaveLength(0);
+    const svcHref = cells()[at('Service')].querySelector('a')!.getAttribute('href');
+
+    let items = await openRowMenu(r());
+    expect(items.map(i => i.textContent)).toEqual([
+      'Take it', 'Reassign…', 'Real problem', 'Not a problem', 'Show signals (2)', 'Go to service', 'Filter to this team: team-a',
+    ]);
+    // Servise git: Servis hücresinin bağlantısıyla aynı hedef, gerçek bağlantı
+    expect(items.find(i => i.textContent === 'Go to service')!.getAttribute('href')).toBe(svcHref);
+
+    await pickRowMenuItem(items, 'Take it');
+    expect(m.api.find(([k]) => k === 'setProblemAssignee')?.[1]).toEqual(['p1', 'op@x']);
+
+    items = await openRowMenu(r());
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('  team-z ');
+    await pickRowMenuItem(items, 'Reassign…');
+    expect(prompt).toHaveBeenCalledWith('Assignee (email or team name; empty = unassign):', '');
+    expect(m.api.filter(([k]) => k === 'setProblemAssignee').at(-1)?.[1]).toEqual(['p1', 'team-z']);
+    prompt.mockRestore();
+
+    await pickRowMenuItem(await openRowMenu(r()), 'Real problem');
+    expect(m.api.find(([k]) => k === 'putProblemVerdict')?.[1][0]).toMatchObject({ verdict: 'real' });
+
+    await pickRowMenuItem(await openRowMenu(r()), 'Not a problem');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Why is it not a problem?');
+    // Esc diyaloğun İÇİNDEN basılır (odak ilk gerekçede): menü kabının keydown durdurucusu
+    // Esc'i yutarsa document'taki Esc katmanı koşmaz ve diyalog açık kalır.
+    const dlg = () => document.querySelector('[role="dialog"]');
+    const inDlg = dlg()!.contains(document.activeElement) ? document.activeElement! : dlg()!.querySelector('input')!;
+    await act(async () => { inDlg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    await settle();
+    expect(dlg()).toBeNull();
+    // Gerekçe seç + onayla → satırın kararı 'noise' ve gerekçesiyle yazılır.
+    await pickRowMenuItem(await openRowMenu(r()), 'Not a problem');
+    await act(async () => { dlg()!.querySelector<HTMLInputElement>('input[type="radio"][value="expected"]')!.click(); });
+    await act(async () => { byText(dlg() as HTMLElement, 'button', 'Mark as not a problem')!.click(); });
+    await settle();
+    expect(dlg()).toBeNull();
+    expect(m.api.filter(([k]) => k === 'putProblemVerdict').at(-1)?.[1][0]).toMatchObject({ verdict: 'noise', reason: 'expected' });
+    expect(params(el).has('problem')).toBe(false);
+
+    await pickRowMenuItem(await openRowMenu(r()), 'Show signals');
+    expect(el.querySelector('[data-testid="problem-signals"]')?.hasAttribute('hidden')).toBe(false);
+    expect((await openRowMenu(r())).map(i => i.textContent)).toContain('Hide signals');
+    await pickRowMenuItem([...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')], 'Hide signals');
+    expect(el.querySelector('[data-testid="problem-signals"]')?.hasAttribute('hidden')).toBe(true);
+
+    await pickRowMenuItem(await openRowMenu(r()), 'Filter to this team');
+    expect(params(el).get('team')).toBe('team-a');
+    expect((await openRowMenu(r())).map(i => i.textContent)).toContain('Remove the team filter');
+    await pickRowMenuItem([...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')], 'Remove the team filter');
+    expect(params(el).has('team')).toBe(false);
+
+    // satır tıkı hiçbir menü eyleminde tetiklenmedi
+    expect(params(el).has('problem')).toBe(false);
+  });
+
+  it('klavye: tetik Tab durağı, Enter menüyü açar, satırı açmaz', async () => {
+    const el = await mount();
+    const trig = rowMenuTrigger(row(el, 'svc-pay error rate'))!;
+    expect(trig.tagName).toBe('BUTTON');
+    expect(trig.getAttribute('aria-label')).toBe('Row actions: svc-pay error rate');
+    expect(trig.tabIndex).toBe(0);
+    trig.focus();
+    await act(async () => { trig.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+    await settle();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    expect(params(el).has('problem')).toBe(false);
+  });
+
+  it('viewer: yazma eylemi yok, okuma eylemleri var; atanan ve karar durumu salt okunur', async () => {
+    m.role = 'viewer';
+    m.items = [{ ...PROBLEM, assignee: 'team-a', eventCount: 2 }, EXC];
+    const el = await mount('/inbox?prio=P1,P2,P3');
+    const r = row(el, 'svc-pay error rate');
+    const head = [...el.querySelectorAll('.page-body thead th')].map(th => th.textContent?.trim() ?? '');
+    expect(r.querySelectorAll('td')[head.findIndex(h => h.includes('Assignee'))].textContent).toContain('team-a');
+    const labels = (await openRowMenu(r)).map(i => i.textContent);
+    for (const w of ['Take it', 'Reassign…', 'Real problem', 'Not a problem']) expect(labels).not.toContain(w);
+    expect(labels).toEqual(['Show signals (2)', 'Go to service', 'Filter to this team: team-a']);
+  });
+});
+
+// Liste şablonu K29 (a), 2026-12-18 — açıklama paragrafı sekmelerin yanında ⓘ.
+describe('/inbox — K29 açıklama ipucu', () => {
+  it('ipucu düğmesi sekmelerin yanında, klavyeyle odaklanır, adı açıklama metninin tamamı', async () => {
+    const el = await mount();
+    const tip = el.querySelector<HTMLButtonElement>('[data-testid="inbox-desc-tip"]')!;
+    expect(tip.tagName).toBe('BUTTON');
+    expect(tip.closest('.ib-tabs')?.querySelector('[role="tablist"]')).toBeTruthy();
+    expect(tip.getAttribute('aria-label')).toBe('Everything needing a human — Problems (alert rules), open Exception groups, and active Anomaly detections. Default view: all priorities, Rules + Errors + Signals, P1 first. Click any row to open its detail page.');
+    tip.focus();
+    expect(document.activeElement).toBe(tip);
+    expect(el.querySelector('.page-body p')).toBeNull();
   });
 });
 

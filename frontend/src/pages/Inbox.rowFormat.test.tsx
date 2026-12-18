@@ -24,6 +24,7 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import type { InboxItem } from '@/lib/types';
+import { openRowMenu } from '@/test/rowMenu';
 
 const m = vi.hoisted(() => {
   window.matchMedia = ((q: string) => ({
@@ -195,14 +196,16 @@ describe('Problems satırı — Exceptions biçimi (v0.10.1084)', () => {
     expect(cells[8].textContent).toBe('Kural') // v0.10.2486 — tek ad (alarm kuralı = Kural);
     expect(cells[9].textContent).toContain('beri');
     expect(cells[9].textContent).toContain('5 sa 40 dk · sürüyor');
-    // D1 — editor iki düğmeyi görür; satır hover/focus'ta görünür (pv-row) —
-    // v0.10.2121: Karar kolonu kalktı, triyaj İlgilenen hücresinde.
-    const pv = cells[10].querySelector('.pv-row')!;
-    expect([...pv.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Gerçek problem', 'Problem değil ▾']); // v0.10.1531 — gerekçe diyaloğu
-    expect(pv.classList.contains('is-set')).toBe(false);
+    // D1 — liste şablonu K27 (a), 2026-12-18: İlgilenen yalnız gösterir (atanan yok → "—",
+    // karar yok → durum yazısı yok, düğme yok); editor triyajı satırın ⋯ menüsünde.
+    expect(cells[10].textContent).toBe('—');
+    expect(cells[10].querySelectorAll('button')).toHaveLength(0);
+    expect(cells[11].classList.contains('col-actions')).toBe(true);
+    const items = (await openRowMenu(r)).map(i => i.textContent);
+    expect(items).toEqual(expect.arrayContaining(['Gerçek problem', 'Problem değil']));
   });
 
-  it('v0.10.2121 — Ekip: çok ekipli satır "N ekip" (liste title\'da), tek ekip çip, sahipsiz soluk', async () => {
+  it('v0.10.2121 — Ekip: çok ekipli satır "N ekip" (liste title\'da), tek ekip adı (yalnız gösterir), sahipsiz soluk', async () => {
     m.items = [
       { ...EXC, ownerTeam: 'team-a', teams: ['team-a', 'team-b', 'team-c'] },
       { ...EXC, id: 'exception:fp2', title: 'java.lang.IllegalStateException', ownerTeam: 'team-a',
@@ -214,8 +217,10 @@ describe('Problems satırı — Exceptions biçimi (v0.10.1084)', () => {
     const multi = rowOf(el, 'SocketTimeoutException').querySelectorAll('td')[7];
     expect(multi.textContent).toBe('3 ekip');
     expect(multi.querySelector('[title]')?.getAttribute('title')).toBe('team-a, team-b, team-c');
+    // Liste şablonu K27 (a): Ekip hücresi yalnız gösterir (tıkla-süz satırın ⋯ menüsünde).
     const single = rowOf(el, 'IllegalStateException').querySelectorAll('td')[7];
-    expect(single.querySelector('.btn-chip')?.textContent).toContain('team-a');
+    expect(single.querySelector('.ib-team')?.textContent).toContain('team-a');
+    expect(single.querySelectorAll('button, [role="button"]')).toHaveLength(0);
     expect(rowOf(el, 'NullPointerException').querySelectorAll('td')[7].textContent).toBe('sahipsiz');
   });
 
