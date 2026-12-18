@@ -10,7 +10,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import type { SearchFacets, SearchResult, SearchResultType, SearchResponse } from '@/lib/types';
 import { SEARCH_TYPES, type SearchGroup } from '@/lib/searchUrl';
 import { ResultRow } from './ResultRow';
-import { focusRow, sourceNote, typeCountLabel, type SourceNote } from './searchText';
+import { focusRow, rowTypeKey, sourceNote, typeCountLabel, type SourceNote } from './searchText';
 
 export function ResultList({ rows, group, facets, terms, selected, t, openTarget, onOpen, onSelect, listRef }: {
   rows: SearchResult[];
@@ -50,7 +50,7 @@ export function ResultList({ rows, group, facets, terms, selected, t, openTarget
     const target = openTarget(r);
     out.push(
       <ResultRow key={`${r.type}:${r.id}:${i}`} r={r} idx={i} selected={i === selected} terms={terms}
-        typeLabel={t(`search.type.${r.type}`)}
+        typeLabel={t(rowTypeKey(r))}
         openHref={target?.href ?? null} openLabel={target?.label ?? ''}
         onOpen={onOpen} />,
     );

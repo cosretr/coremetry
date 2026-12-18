@@ -6044,7 +6044,7 @@ code.cm-hl-kv .cm-hl-k { color: var(--text2); font-weight: 400; }
   content-visibility: auto; contain-intrinsic-size: auto var(--row-h);
 }
 .srch-row .srch-main { flex: 1; min-width: 0; min-height: var(--row-h); gap: var(--sp-4); }
-.srch-type { flex: none; min-width: 64px; justify-content: center; }
+.srch-type { flex: none; min-width: 78px; justify-content: center; }
 .srch-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .srch-title, .srch-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srch-title { color: var(--text); }

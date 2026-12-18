@@ -108,3 +108,16 @@ export function endpointMethodOf(name: string): string {
   const m = /^([A-Z]+)\s+\//.exec(name);
   return m ? m[1] : '';
 }
+
+/** Operasyon satırı — "endpoint" kaynağı operation_summary_5m'deki HER span adını döndürür (SQL, mesaj,
+ * RPC dahil). Rota biçiminde olmayan ad ("GET /x" ya da "/x" değil) endpoint değildir: HTTP durum
+ * çekmecesi ona boş kalır → satır "Operasyon" yazar ve doğrudan trace listesine gider (operatör 2026-12-18). */
+export function isOperationRow(r: SearchResult): boolean {
+  return r.type === 'endpoint' && !/^(?:[A-Z]+\s+)?\//.test(r.payload?.name || r.title);
+}
+
+/** Satır rozetinin i18n anahtarı; süzgeç / grup başlığı `search.type.*` olarak kalır. */
+export function rowTypeKey(r: SearchResult): string {
+  if (r.type !== 'endpoint') return `search.type.${r.type}`;
+  return isOperationRow(r) ? 'search.row.operation' : 'search.row.endpoint';
+}

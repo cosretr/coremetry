@@ -35,7 +35,7 @@ import type { SearchSel } from '@/lib/searchUrl';
 import type { SearchResult, TimeRange } from '@/lib/types';
 import { fmtNum, tsLong } from '@/lib/utils';
 import { resultOpenTarget, resultSubject } from './resultSubject';
-import { endpointPathOf, rowForSel } from './searchText';
+import { endpointPathOf, rowForSel, rowTypeKey } from './searchText';
 import { ResultSeverity } from './ResultRow';
 
 const DETAIL_STALE_MS = 30_000;
@@ -65,10 +65,10 @@ export function SearchDetailDrawer({ sel, row, range, env, q, win, t, onClose }:
   const target = resultOpenTarget(r, { range, env, q });
 
   return (
-    <Drawer onClose={onClose} width={560} ariaLabel={`${t(`search.type.${r.type}`)} — ${r.title}`}
+    <Drawer onClose={onClose} width={560} ariaLabel={`${t(rowTypeKey(r))} — ${r.title}`}
       header={
         <span className="srch-dh">
-          <Badge tone="neutral">{t(`search.type.${r.type}`)}</Badge>
+          <Badge tone="neutral">{t(rowTypeKey(r))}</Badge>
           <ResultSeverity r={r} />
           <span className="srch-dh-title" title={r.title}>{r.title}</span>
         </span>

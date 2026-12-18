@@ -15,7 +15,7 @@
 // (timeout)" ≠ "sonuç yok"). Detay çekmecesi ?sel= ile; "Ask CoSRE" ?ai=
 // yazınca sel silinir ve çekmece çizilmez (iki odak tuzağı üst üste binmez).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
 import { Empty, Spinner } from '@/components/Spinner';
@@ -40,7 +40,7 @@ import { FacetRail } from './search/FacetRail';
 import { ResultList, SourceStrip } from './search/ResultList';
 import { SearchDetailDrawer } from './search/SearchDetailDrawer';
 import { resultOpenTarget } from './search/resultSubject';
-import { fmt, focusRow, highlightTerms, orderResults } from './search/searchText';
+import { fmt, focusRow, highlightTerms, isOperationRow, orderResults } from './search/searchText';
 
 export const SEARCH_DEBOUNCE_MS = 180;
 
@@ -93,10 +93,23 @@ export default function SearchPage() {
   const terms = useMemo(() => highlightTerms(params.q), [params.q]);
 
   // ── Seçim / çekmece ────────────────────────────────────────────────────
-  const drawerOpen = !!state.sel && !aiRaw;
+  // Operasyon satırı (rota olmayan span adı) çekmece açmaz: HTTP durum gövdesi ona boş kalır →
+  // doğrudan operasyonun trace listesine gider (operatör 2026-12-18). Eski ?sel= bağlantısı da çizilmez.
+  const navigate = useNavigate();
+  const selIsOperation = useMemo(() => {
+    const s = state.sel;
+    if (!s) return false;
+    const r = (data?.results ?? []).find(x => x.type === s.type && x.id === s.id);
+    return !!r && isOperationRow(r);
+  }, [state.sel, data]);
+  const drawerOpen = !!state.sel && !aiRaw && !selIsOperation;
   const openRow = useCallback((r: SearchResult) => {
+    if (isOperationRow(r)) {
+      const tg = resultOpenTarget(r, { range, env, q: params.q });
+      if (tg) { navigate(tg.href); return; }
+    }
     patch({ sel: { type: r.type, id: r.id } });
-  }, [patch]);
+  }, [patch, navigate, range, env, params.q]);
   const nav = useTableNav<SearchResult>(rows, {
     onOpen: r => openRow(r),
     enabled: !drawerOpen,

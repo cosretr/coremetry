@@ -17894,3 +17894,20 @@ Kaynak: 2026-12-13 prod dışa aktarımı (30 gün, 2385 etkileşim, 49 eval ko�
 - Doğrulanmayan: prod dağıtık küme (yalnız tek yerel düğümde ölçüldü). Sürüm prod'a girince system.query_log'da
   /api/traces/count sorgusunun read_rows değerine bakılacak; erken durmazsa sorgu 10 sn bütçesinde kesilir ve satır
   "gösteriliyor" haline düşer.
+
+## 2026-12-18 — Arama: rota olmayan span adı "Operasyon"dur, çekmece açmaz
+
+Operatör-raporlu (prod ekranı): aramada "Endpoint" diye listelenen satırların çoğu SQL / mesaj / RPC span adıydı
+(kaynak operation_summary_5m'deki her span adını döndürür). Tıklayınca açılan çekmece HTTP durum sayılarını ve
+exemplar'ları okur; bu satırlarda 2xx-5xx hep 0, "Exemplars unavailable" çıkıyordu.
+
+- Ayrım istemcide, ad biçiminden: "FİİL /yol" ya da "/yol" → Endpoint; gerisi → Operasyon (isOperationRow,
+  pages/search/searchText.ts). operation_summary_5m span türü taşımadığı için sunucuda ayrım yok; aynı biçim kuralı
+  resultSubject'te zaten vardı (rota değilse servis öznesi).
+- Operasyon satırı: rozet "Operation" / "Operasyon"; tıklama ve Enter çekmece açmaz, satırın ↗ hedefiyle aynı yere
+  gider (kesin span adı süzgeciyle Traces). Eski ?sel= bağlantısı operasyon satırını gösteriyorsa çekmece çizilmez.
+- Rota satırı değişmedi: çekmece, durum sayıları, CoSRE'ye sor.
+- Bilinçli sonuç: operasyon satırında çekmecedeki "CoSRE'ye sor" ve bağlantı kopyalama artık yok (operatör çekmeceyi
+  istemedi); Traces sayfasındaki karşılıkları duruyor.
+- Süzgeç / grup başlığı / kaynak şeridi "Endpoint / Operation" (TR "Endpoint / Operasyon") yazar; rozet 78 px
+  (başlıklar hizalı kalsın).

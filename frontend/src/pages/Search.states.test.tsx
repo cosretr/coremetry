@@ -14,7 +14,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SearchQueryParams, SearchResponse, SearchResult } from '@/lib/types';
 
@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   search: { data: undefined, isPending: true, isError: false, error: null, isFetching: true, isPlaceholderData: false } as FakeSearch,
   lastParams: null as SearchQueryParams | null,
   trace: vi.fn(),
+  loc: '',
 }));
 
 vi.mock('@/lib/queries/search', async (importOriginal) => {
@@ -36,12 +37,19 @@ vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<{ api: Record<string, unknown> }>();
   return { ...mod, api: { ...mod.api, trace: h.trace } };
 });
+vi.mock('@/lib/queries/endpoints', async (importOriginal) => {
+  const mod = await importOriginal<Record<string, unknown>>();
+  return { ...mod, useEndpointDetail: () => ({ data: undefined, isPending: true, isError: false, error: null }) };
+});
 vi.mock('@/lib/branding', () => ({ useBranding: () => ({ language: 'en' }) }));
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/ai/useCopilotEnabled', () => ({ useCopilotEnabled: () => true }));
 
 import SearchPage from './Search';
 import { keys } from '@/lib/queries/keys';
+import { encodeSel } from '@/lib/searchUrl';
+
+function LocProbe() { const l = useLocation(); h.loc = l.pathname + l.search; return null; }
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = ((q: string) => ({
@@ -86,7 +94,7 @@ function mount(url: string, seed?: (qc: QueryClient) => void): HTMLElement {
   act(() => {
     root!.render(
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={[url]}><SearchPage /></MemoryRouter>
+        <MemoryRouter initialEntries={[url]}><SearchPage /><LocProbe /></MemoryRouter>
       </QueryClientProvider>,
     );
   });
@@ -99,6 +107,7 @@ afterEach(() => {
   host = null; root = null;
   h.search = { data: undefined, isPending: true, isError: false, error: null, isFetching: true, isPlaceholderData: false };
   h.lastParams = null;
+  h.loc = '';
   h.trace.mockReset();
   document.body.innerHTML = '';
   try { localStorage.clear(); sessionStorage.clear(); } catch { /* özel pencere */ }
@@ -199,5 +208,54 @@ describe('Search — çekmece ?sel= ile, gövde YALNIZ açılışta', () => {
     mount(`/search?q=cart&${RANGE}&sel=trace:${TRACE_ID}&ai=trace:${TRACE_ID}`);
     expect(document.querySelector('.srch-drawer')).toBeNull();
     expect(h.trace).not.toHaveBeenCalled();
+  });
+});
+
+// Operatör 2026-12-18 — "endpoint" kaynağı her span adını döndürür; rota olmayan ad (SQL, mesaj, RPC)
+// operasyondur: satır "Operation" yazar, tıklama çekmece AÇMAZ, doğrudan operasyonun trace listesine gider.
+describe('Search — operasyon satırı çekmece açmaz', () => {
+  const OP_NAME = 'INSERT app.orders_hst';
+  const OP_ROW: SearchResult = {
+    type: 'endpoint', id: `orders-api\x1f${OP_NAME}`, title: OP_NAME, subtitle: 'orders-api', service: 'orders-api',
+    href: '/traces', payload: { service: 'orders-api', name: OP_NAME },
+  };
+  const ROUTE_ROW: SearchResult = {
+    type: 'endpoint', id: 'orders-api\x1fGET /orders', title: 'GET /orders', subtitle: 'orders-api', service: 'orders-api',
+    href: '/traces', payload: { service: 'orders-api', name: 'GET /orders' },
+  };
+  const rowBtn = (el: HTMLElement, title: string) =>
+    Array.from(el.querySelectorAll<HTMLElement>('.srch-main')).find(b => b.textContent?.includes(title))!;
+
+  it('rozet: rota → Endpoint, diğer span adı → Operation', () => {
+    h.search = ready(resp({ results: [OP_ROW, ROUTE_ROW], total: 2 }));
+    const el = mount(`/search?q=orders&${RANGE}`);
+    expect(rowBtn(el, OP_NAME).querySelector('.srch-type')!.textContent).toBe('Operation');
+    expect(rowBtn(el, 'GET /orders').querySelector('.srch-type')!.textContent).toBe('Endpoint');
+  });
+
+  it('operasyon satırına tıklama: çekmece yok, kesin ad süzgeciyle /traces', () => {
+    h.search = ready(resp({ results: [OP_ROW, ROUTE_ROW], total: 2 }));
+    const el = mount(`/search?q=orders&${RANGE}`);
+    act(() => { rowBtn(el, OP_NAME).click(); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(h.loc.startsWith('/traces?')).toBe(true);
+    const sp = new URLSearchParams(h.loc.slice(h.loc.indexOf('?')));
+    expect(sp.get('service')).toBe('orders-api');
+    expect(JSON.parse(sp.get('filters')!)).toEqual([{ k: 'name', op: '=', v: [OP_NAME] }]);
+    expect(sp.has('sel')).toBe(false);
+  });
+
+  it('rota satırına tıklama çekmeceyi açmaya devam eder', () => {
+    h.search = ready(resp({ results: [OP_ROW, ROUTE_ROW], total: 2 }));
+    const el = mount(`/search?q=orders&${RANGE}`);
+    act(() => { rowBtn(el, 'GET /orders').click(); });
+    expect(h.loc.startsWith('/search?')).toBe(true);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('eski ?sel= bağlantısı operasyon satırını gösteriyorsa çekmece çizilmez', () => {
+    h.search = ready(resp({ results: [OP_ROW], total: 1 }));
+    mount(`/search?q=orders&${RANGE}&sel=${encodeURIComponent(encodeSel({ type: 'endpoint', id: OP_ROW.id }))}`);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
