@@ -12,6 +12,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/cilcenk/coremetry/internal/ai/modelcaps"
 )
 
 // fourBuilders — openai-uyumlu gövdeyi kuran dört yol.
@@ -71,6 +73,51 @@ func TestThinkingSwitchKindReasoningBodies(t *testing.T) {
 				t.Errorf("%s / %s: reasoning=%v, want %v", c.name, name, got, c.want)
 			}
 		}
+	}
+}
+
+// "enable_thinking" seçili uç: dört gövde kurucusu ve düşünmeyi kapatan alt
+// görevler üst düzey boolean alanı gönderir; şablon alanı ve reasoning
+// nesnesi inmez; profil boşken gövdeye dokunulmaz. Örnekleme düşüşü bu
+// alanı sökmez (SamplingKeys dışında).
+func TestThinkingSwitchKindEnableThinkingBodies(t *testing.T) {
+	cases := []struct {
+		name    string
+		profile ModelProfile
+		ctx     func(context.Context) context.Context
+		want    any // body["enable_thinking"]; nil = alan yok
+	}{
+		{"profil off", ModelProfile{Model: tuneQwen, Thinking: "off", ThinkingSwitchKind: "enable_thinking"}, nil, false},
+		{"profil on", ModelProfile{Model: tuneQwen, Thinking: "on", ThinkingSwitchKind: "enable_thinking"}, nil, true},
+		{"profil boş: gövdeye dokunma", ModelProfile{Model: tuneQwen, ThinkingSwitchKind: "enable_thinking"}, nil, nil},
+		{"basit tur düşünmeyi kapatır", ModelProfile{Model: tuneQwen, Thinking: "on", ThinkingSwitchKind: "enable_thinking"}, WithFastThinking, false},
+		{"katı JSON alt görevi, düşünme kapalı", ModelProfile{Model: tuneQwen, Thinking: "off", ThinkingSwitchKind: "enable_thinking"}, WithJSONMode, false},
+		{"ad tanınmasa da beyan geçerli", ModelProfile{Model: "router-alias", Thinking: "on", ThinkingSwitchKind: "enable_thinking"}, nil, true},
+	}
+	for _, c := range cases {
+		for name, call := range fourBuilders() {
+			llm := newTuneLLM(t)
+			ctx := context.Background()
+			if c.ctx != nil {
+				ctx = c.ctx(ctx)
+			}
+			if err := call(llm.service(c.profile), ctx); err != nil {
+				t.Fatalf("%s / %s: %v", c.name, name, err)
+			}
+			body, _ := llm.last(t)
+			if body["chat_template_kwargs"] != nil || body["reasoning"] != nil {
+				t.Errorf("%s / %s: başka anahtar gövdede: %v", c.name, name, tuningKeys(body))
+			}
+			if got := body["enable_thinking"]; !reflect.DeepEqual(got, c.want) {
+				t.Errorf("%s / %s: enable_thinking=%v, want %v", c.name, name, got, c.want)
+			}
+		}
+	}
+	// örnekleme düşüşü alanı korur
+	raw := []byte(`{"enable_thinking":false,"model":"m","top_p":0.8}`)
+	stripped, _, ok := modelcaps.StripSampling(raw)
+	if !ok || !strings.Contains(string(stripped), `"enable_thinking":false`) || strings.Contains(string(stripped), "top_p") {
+		t.Errorf("StripSampling: %s %v", stripped, ok)
 	}
 }
 
@@ -190,7 +237,7 @@ func TestThinkingSwitchKindPersistRoundTrip(t *testing.T) {
 
 func TestThinkingSwitchKindValidate(t *testing.T) {
 	ok := ModelProfile{ID: "a", Provider: ProviderOpenAI, BaseURL: "http://x.invalid/v1", Model: "m"}
-	for _, k := range []string{"", "chat_template_kwargs", "reasoning"} {
+	for _, k := range []string{"", "chat_template_kwargs", "reasoning", "enable_thinking"} {
 		p := ok
 		p.ThinkingSwitchKind = k
 		if err := ValidateProfile(p); err != nil {
@@ -205,6 +252,13 @@ func TestThinkingSwitchKindValidate(t *testing.T) {
 	p = ModelProfile{ID: "b", Provider: ProviderAnthropic, Model: "m", ThinkingSwitchKind: "reasoning"}
 	if ValidateProfile(p) == nil {
 		t.Error("anthropic profilde tür kabul edildi")
+	}
+	p = ModelProfile{ID: "c", Provider: ProviderAnthropic, Model: "m", ThinkingSwitchKind: "enable_thinking"}
+	if ValidateProfile(p) == nil {
+		t.Error("anthropic profilde enable_thinking kabul edildi")
+	}
+	if !ProfileHasThinkingSwitch(ModelProfile{Model: "router-alias", ThinkingSwitchKind: "enable_thinking"}) {
+		t.Error("ProfileHasThinkingSwitch enable_thinking")
 	}
 	if !ProfileHasThinkingSwitch(ModelProfile{Model: "router-alias", ThinkingSwitchKind: "reasoning"}) || ProfileHasThinkingSwitch(ModelProfile{Model: "router-alias"}) {
 		t.Error("ProfileHasThinkingSwitch")

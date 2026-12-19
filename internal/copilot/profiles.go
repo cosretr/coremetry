@@ -72,8 +72,8 @@ type ModelProfile struct {
 	// ThinkingSwitchKind — v0.10.2656: admin BEYANI, UCUN anladığı düşünme
 	// anahtarı: "" = otomatik (model ailesi + ThinkingSwitch; bugünkü gövde
 	// bayt bayt aynı) | "chat_template_kwargs" (şablon alanı) | "reasoning"
-	// (üst düzey reasoning nesnesi). Boş değilse aileyi ve ThinkingSwitch'i
-	// ezer. Model / host adından çıkarım YOK; yalnız openai-uyumlu profil.
+	// (üst düzey reasoning nesnesi) | "enable_thinking" (üst düzey boolean
+	// alan). Boş değilse aileyi ve ThinkingSwitch'i ezer. Model / host adından çıkarım YOK; yalnız openai-uyumlu profil.
 	ThinkingSwitchKind string `json:"thinkingSwitchKind,omitempty"`
 	// Toolset — v0.10.1302 (modelcaps): CoSRE sohbet kataloğu "" otomatik
 	// (model adı ≤12B → simple, aksi/bilinmeyen → full) | "simple" (serbest-
@@ -239,7 +239,7 @@ func ValidateProfile(p ModelProfile) error {
 		return errors.New("thinking boş, 'off' ya da 'on' olmalı")
 	}
 	if !modelcaps.ValidSwitch(p.ThinkingSwitchKind) { // v0.10.2656
-		return errors.New("thinkingSwitchKind boş (otomatik), 'chat_template_kwargs' ya da 'reasoning' olmalı")
+		return errors.New("thinkingSwitchKind boş (otomatik), 'chat_template_kwargs', 'reasoning' ya da 'enable_thinking' olmalı")
 	}
 	if p.ThinkingSwitchKind != "" && p.Provider != ProviderOpenAI {
 		return errors.New("thinkingSwitchKind yalnız openai-uyumlu profilde")

@@ -69,6 +69,19 @@ describe('AiProfilesPanel thinkingSwitchKind', () => {
     await submit();
     expect(api.putAIProfile).toHaveBeenCalledWith('old', expect.objectContaining({ thinkingSwitchKind: 'reasoning' }));
   });
+  it('üst düzey enable_thinking seçeneği var ve gövdeye gider', async () => {
+    const h = render();
+    act(() => { editBtn(h, 'Old router').click(); });
+    const sel = kindSelect()!;
+    const opt = Array.from(sel.options).find(o => o.value === 'enable_thinking');
+    expect(opt?.textContent).toBe('Top-level field (enable_thinking)');
+    act(() => {
+      sel.value = 'enable_thinking';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await submit();
+    expect(api.putAIProfile).toHaveBeenCalledWith('old', expect.objectContaining({ thinkingSwitchKind: 'enable_thinking' }));
+  });
   it('dokunulmayan eski profil otomatik olarak kaydedilir', async () => {
     const h = render();
     act(() => { editBtn(h, 'Old router').click(); });

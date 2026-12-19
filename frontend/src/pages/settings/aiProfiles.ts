@@ -89,4 +89,5 @@ export const THINKING_SWITCH_KIND_OPTIONS: ReadonlyArray<{ value: AIThinkingSwit
   { value: '', label: 'Automatic (by model family)' },
   { value: 'chat_template_kwargs', label: 'Chat template (chat_template_kwargs.enable_thinking)' },
   { value: 'reasoning', label: 'Reasoning object (reasoning.effort / enabled)' },
+  { value: 'enable_thinking', label: 'Top-level field (enable_thinking)' },
 ];

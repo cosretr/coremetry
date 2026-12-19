@@ -56,7 +56,7 @@ type aiProfileView struct {
 	Thinking    string   `json:"thinking,omitempty"` // v0.10.534 (modelcaps): "" | off | on
 	// v0.10.2458 — admin beyanı: uç Qwen3 enable_thinking anahtarını kabul eder.
 	ThinkingSwitch bool `json:"thinkingSwitch,omitempty"`
-	// v0.10.2656 — ucun düşünme anahtarı türü: "" otomatik | chat_template_kwargs | reasoning.
+	// v0.10.2656 — ucun düşünme anahtarı türü: "" otomatik | chat_template_kwargs | reasoning | enable_thinking.
 	ThinkingSwitchKind string `json:"thinkingSwitchKind,omitempty"`
 	// v0.10.1302 — CoSRE araç seti: Toolset ayarın kendisi ("" otomatik |
 	// simple | full); EffectiveToolset otomatik kuralın sonucu dahil yürürlükteki

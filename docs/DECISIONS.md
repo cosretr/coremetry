@@ -18191,3 +18191,15 @@ Karar:
 Açık nokta: yönlendirici Qwen3.8 Flash adıyla gelince ad tablosu örnekleme alanlarını (top_p / top_k /
 presence_penalty) ekler. Bu alanlar reddedilirse sökülüp yeniden denenir (sampling_fallback). "Reasoning" seçili
 profilde şablon alanı hiç inmez. Otomatikte inen şablon alanı ise o geri düşüşün kapsamında değil.
+
+## 2026-12-19 — CoSRE profili: düşünme anahtarının üçüncü türü (gövdede doğrudan enable_thinking)
+
+Bazı OpenAI-uyumlu uçlar düşünmeyi şablon alanı ya da reasoning nesnesiyle değil, isteğin en üst düzeyindeki
+`enable_thinking` alanıyla açıp kapatır. Profildeki "Thinking switch" seçimine üçüncü değer eklendi.
+
+- Yeni değer `enable_thinking`: kapalı → `{"enable_thinking":false}`, açık → `{"enable_thinking":true}`; başka alan
+  eklenmez. Profilde düşünme "varsayılan" ise gövde değişmez.
+- Seçim yine admin beyanıdır; model ya da host adından çıkarım yok, yalnız OpenAI-uyumlu profilde kabul edilir.
+- Dolu tür eski "Accepts enable_thinking" kutusunu ezer; şablon alanı ile üst düzey alan aynı istekte birlikte inmez.
+- Örnekleme geri düşüşü yalnız top_p / top_k / presence_penalty söker; `enable_thinking` yeniden denemede kalır
+  (testle sabitlendi).

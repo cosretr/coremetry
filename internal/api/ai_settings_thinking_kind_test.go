@@ -51,6 +51,13 @@ func TestProfileThinkingSwitchKindViewInputAudit(t *testing.T) {
 	if got := aiProfileUpsertAudit(copilot.ModelProfile{Provider: "openai", ThinkingSwitchKind: "reasoning"}, false); !strings.HasSuffix(got, " thinkingSwitchKind=reasoning") {
 		t.Fatalf("audit %q", got)
 	}
+	if got := aiProfileUpsertAudit(copilot.ModelProfile{Provider: "openai", ThinkingSwitchKind: "enable_thinking"}, false); !strings.HasSuffix(got, " thinkingSwitchKind=enable_thinking") {
+		t.Fatalf("audit %q", got)
+	}
+	b, _ = json.Marshal(aiProfileViews([]copilot.ModelProfile{{ID: "e", Provider: "openai", ThinkingSwitchKind: "enable_thinking"}}, "e")[0])
+	if !strings.Contains(string(b), `"thinkingSwitchKind":"enable_thinking"`) {
+		t.Fatalf("görünüm enable_thinking: %s", b)
+	}
 	if got := aiProfileUpsertAudit(copilot.ModelProfile{Provider: "openai"}, false); strings.Contains(got, "thinkingSwitchKind") {
 		t.Fatalf("otomatikte audit satırı eski: %q", got)
 	}

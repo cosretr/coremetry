@@ -1525,8 +1525,8 @@ export type AIThinking = '' | 'off' | 'on';
 export type AIToolset = '' | 'simple' | 'full';
 /** v0.10.2495, üç değer v0.10.2499 — profil textToolCalls: '' = otomatik (ayrıştırıcı emniyet ağı, akışta bekletme yok), 'on' = ayrıştırıcı + akış satır muhafızı, 'off' = ikisi de yok. */
 export type AITextToolCalls = '' | 'on' | 'off';
-/** v0.10.2656 — ucun anladığı düşünme anahtarı: '' otomatik (model ailesi), şablon alanı ya da üst düzey reasoning nesnesi. */
-export type AIThinkingSwitchKind = '' | 'chat_template_kwargs' | 'reasoning';
+/** v0.10.2656 — ucun anladığı düşünme anahtarı: '' otomatik (model ailesi), şablon alanı, üst düzey reasoning nesnesi ya da üst düzey enable_thinking alanı. */
+export type AIThinkingSwitchKind = '' | 'chat_template_kwargs' | 'reasoning' | 'enable_thinking';
 export interface AIModelProfile {
   id: string;
   label?: string;
