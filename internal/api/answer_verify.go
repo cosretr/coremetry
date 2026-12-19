@@ -796,7 +796,13 @@ func verifyScales(kind string) []float64 {
 
 func (v verifyVal) holds(x float64) bool {
 	eps := 1e-9 * math.Max(1, math.Abs(v.v))
-	return x >= v.v-v.half-eps && x < v.v+v.half-eps || math.Abs(x-v.v) <= eps
+	if x >= v.v-v.half-eps && x < v.v+v.half-eps || math.Abs(x-v.v) <= eps {
+		return true
+	}
+	// Kesme (ondalık atılmış) yalnız göreli fark %0,5'in altındaysa: kanıt
+	// 392.59 ms, cevap "392 ms" (QA 2026-12-19 tur 5c). Kaba yuvarlama
+	// ("3,66 → 3,6", "2,6 sn → iki saniye") yine uyuşmaz.
+	return x > v.v && x < v.v+2*v.half && (x-v.v) < 0.005*math.Abs(x)
 }
 
 // matchNumber — doğrudan eşleşme; eşleşen ham kanıt değeriyle.
@@ -900,6 +906,9 @@ func verifyClockAt(s string, i, j int) (int, bool) {
 	return h*60 + m, true
 }
 
+// verifyDMClockRe — QA 2026-12-19 tur 5c: "20.12 00:05" (gün.ay + saat).
+var verifyDMClockRe = regexp.MustCompile(`\b(\d{1,2})\.(\d{1,2})(\s+\d{1,2}:\d{2})\b`)
+
 // verifyDateClaims — ISO tarih (saatli ISO'nun saati ayrıca iddia), GG.AA.YYYY, "18 Kasım [2026]".
 func verifyDateClaims(s string) ([]verifyDate, string) {
 	var out []verifyDate
@@ -924,6 +933,18 @@ func verifyDateClaims(s string) ([]verifyDate, string) {
 		}
 		out = append(out, verifyDate{text: m, y: y, m: mo, d: d})
 		return " "
+	})
+	// GG.AA + saat ("19.12 00:05 → 20.12 00:05"): yılsız tarih; saat ayrı iddia
+	// olarak kalır. Saatsiz "20.12" ondalık sayı olabilir, dokunulmaz.
+	s = verifyDMClockRe.ReplaceAllStringFunc(s, func(m string) string {
+		sm := verifyDMClockRe.FindStringSubmatch(m)
+		d, _ := strconv.Atoi(sm[1])
+		mo, _ := strconv.Atoi(sm[2])
+		if mo < 1 || mo > 12 || d < 1 || d > 31 {
+			return m
+		}
+		out = append(out, verifyDate{text: sm[1] + "." + sm[2], m: mo, d: d})
+		return " " + sm[3]
 	})
 	s = verifyDayMonRe.ReplaceAllStringFunc(s, func(m string) string {
 		sm := verifyDayMonRe.FindStringSubmatch(m)

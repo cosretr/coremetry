@@ -54,3 +54,26 @@ func joinLines(s []string) string {
 	}
 	return out
 }
+
+// Tur 5c: kanıt 392.59 / 628.59 / 2104.54, cevap ondalığı atmış.
+func TestVerifyTruncatedNumber(t *testing.T) {
+	ev := verifyEvidence{Texts: []string{`"p50_ms":628.59072, "max_ms":2104.537248, eşik 392.59 ms`}}
+	r := verifyAnswer(verifyTierLoop, "p50 628 ms, maks 2.104 ms, eşik 392 ms.", ev, nil)
+	if m := r.mismatches(); len(m) > 0 {
+		t.Fatalf("kesilmiş sayı tutmadı: %+v", m)
+	}
+	if m := verifyAnswer(verifyTierLoop, "p50 640 ms.", ev, nil).mismatches(); len(m) == 0 {
+		t.Fatal("uzak sayı işaretlenmeliydi")
+	}
+}
+
+// Tur 5c: "19.12 00:05 → 20.12 00:05" pencere etiketi tarih, sayı değil.
+func TestVerifyDayMonthWithClock(t *testing.T) {
+	ist, _ := time.LoadLocation("Europe/Istanbul")
+	from := time.Date(2026, 12, 19, 0, 5, 0, 0, ist)
+	ev := verifyEvidence{Texts: []string{"pencere"}, Numbers: []float64{86400}, Times: []time.Time{from, from.Add(24 * time.Hour)}, Loc: ist}
+	r := verifyAnswer(verifyTierLoop, "Son 24 saat (19.12 00:05 → 20.12 00:05) sakin.", ev, nil)
+	if m := r.mismatches(); len(m) > 0 {
+		t.Fatalf("gün.ay + saat yanlış işaretlendi: %+v", m)
+	}
+}
