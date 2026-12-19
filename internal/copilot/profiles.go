@@ -118,7 +118,20 @@ type ModelProfile struct {
 	// Kapı host anahtarlı: aynı host'u kullanan profillerin EN BÜYÜĞÜ geçerli
 	// (hostInteractiveLimits). Arka plan sınırı değişmez.
 	MaxConcurrent int `json:"maxConcurrent,omitempty"`
+	// PresencePenalty — QA 2026-12-19 ayar deneyi: model kartının DOĞRUDAN
+	// (düşünme kapalı) kip önerisindeki presence_penalty'yi ezer (Qwen 3.8
+	// Flash ailesinde bugün 1.5). nil = kartın değeri (gövde bayt bayt aynı).
+	// Yalnız önerilen örneklemesi olan modelde ve aynı yoldan iner
+	// (modelcaps.WithSampling); uç reddederse aynı düşüşle sökülür
+	// (sampling_fallback.go). Katı JSON çağrısında örnekleme hiç inmez.
+	PresencePenalty *float64 `json:"presencePenalty,omitempty"`
 }
+
+// PresencePenaltyMin / PresencePenaltyMax — openai-uyumlu alanın aralığı.
+const (
+	PresencePenaltyMin = -2.0
+	PresencePenaltyMax = 2.0
+)
 
 // MaxConcurrentLimit — profil maxConcurrent üst sınırı (0 = varsayılan, 1..32).
 const MaxConcurrentLimit = 32
@@ -187,10 +200,18 @@ func sameProfile(a, b ModelProfile) bool {
 		a.MaxConcurrent != b.MaxConcurrent || !sameHeaders(a.Headers, b.Headers) {
 		return false
 	}
-	if (a.Temperature == nil) != (b.Temperature == nil) {
+	if !sameFloatPtr(a.PresencePenalty, b.PresencePenalty) {
 		return false
 	}
-	return a.Temperature == nil || *a.Temperature == *b.Temperature
+	return sameFloatPtr(a.Temperature, b.Temperature)
+}
+
+// sameFloatPtr — iki isteğe bağlı sayı aynı mı (ikisi de nil ya da eşit).
+func sameFloatPtr(a, b *float64) bool {
+	if (a == nil) != (b == nil) {
+		return false
+	}
+	return a == nil || *a == *b
 }
 
 type profileRuntime struct {
@@ -262,6 +283,9 @@ func ValidateProfile(p ModelProfile) error {
 	}
 	if p.MaxConcurrent < 0 || p.MaxConcurrent > MaxConcurrentLimit {
 		return fmt.Errorf("maxConcurrent 0 (varsayılan) ya da 1..%d olmalı", MaxConcurrentLimit)
+	}
+	if pp := p.PresencePenalty; pp != nil && !(*pp >= PresencePenaltyMin && *pp <= PresencePenaltyMax) { // NaN da reddedilir
+		return fmt.Errorf("presencePenalty boş (model kartı) ya da %g..%g olmalı", PresencePenaltyMin, PresencePenaltyMax)
 	}
 	if len([]rune(p.Description)) > 120 {
 		return errors.New("description ≤ 120 karakter")

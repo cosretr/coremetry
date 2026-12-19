@@ -81,6 +81,7 @@ func (s *Service) callSnapshot(ctx context.Context) (cfg provider.Config, req pr
 	// v0.10.2375 — sıcaklık: profil > küresel (operatör) > modelin önerisi >
 	// 0.2. Öneri yoksa (gemma, bilinmeyen, katı JSON çağrısı) eski değer aynen.
 	rec, hasRec := recommendedSampling(ctx, caps, thinking)
+	rec = withPresenceOverride(rec, hasRec, thinking, p.PresencePenalty) // QA 2026-12-19 — profil ezer (nil = kart)
 	temp := resolveTemperature(p.Temperature, s.temperature, rec, hasRec)
 	req.Temperature = &temp
 	// v0.10.534 — model-farkında yetenekler (modelcaps): profilin thinking

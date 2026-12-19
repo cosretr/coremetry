@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 const topErrorRows = 10
@@ -69,7 +70,111 @@ func (s *Server) guidedTopErrorServicesFleet(ctx context.Context, emit func(stri
 	return ev, "servis hata sıralaması (service_summary_5m)", rows, err
 }
 
-func (s *Server) guidedTopErrorOpsBundle(ctx context.Context, emit func(string, any), service string, from, to time.Time) (string, string, error) {
+// topErrWorstClassMax — en kötü operasyonun gösterilen hata sınıfı tavanı.
+const topErrWorstClassMax = 3
+
+// topErrorsExplainAsk — SAF (QA 2026-12-19 q11): sıralama sorusu en
+// kötüsünün AÇIKLAMASINI da istiyor mu ("…sırala, en kötüsünü açıkla",
+// "neden hata veriyor"). Yalnız açık açıklama fiili / neden sorusu; sıralama
+// sözcükleri ("en kötü", "worst", "detaylı listele") düz sıralama çipiyle
+// aynı tek okumalı yolda kalır.
+func topErrorsExplainAsk(question string) bool {
+	toks := guidedTokens(normalizeGuidedMsg(question))
+	return hasWhySignal(toks) || tokenHasPrefix(toks, "açıkla", "acikla", "anlat", "incele", "explain", "describe")
+}
+
+// topErrWorstProfileSeam — test dikişi (nil → s.store.ServiceOperationErrorProfile).
+var topErrWorstProfileSeam func(ctx context.Context, service, op string, from, to time.Time) (chstore.ErrorProfile, error)
+
+// topErrWorstCacheTTL — en kötü operasyon profilinin kısa önbelleği (aynı
+// soru / çip tekrarında ham okuma yinelenmesin).
+const topErrWorstCacheTTL = 60 * time.Second
+
+// worstOpCacheKey — SAF: önbellek anahtarı BÜTÜN girdileri hash'ler (servis,
+// operasyon, ortam, dakikaya yuvarlanmış from / to — pencere bunlardan çıkar).
+func worstOpCacheKey(service, op, env string, from, to time.Time) string {
+	return "copilot:toperr-worst:v1:" + fnvStr(service, op, env, fmt.Sprint(from.Unix()/60), fmt.Sprint(to.Unix()/60))
+}
+
+// renderWorstOpErrorsTR — SAF: en kötü operasyonun hata sınıfları (error.type /
+// HTTP / gRPC / DB), örnek status mesajı ve örnek hatalı trace kimliği.
+// Okuma operasyona daraltılmış, sıralamanın penceresinden ama ham okuma
+// kuralıyla en çok 1 sa (chstore.HealthErrProfileMax), satır / süre tavanlı
+// (read_overflow_mode=break) — bu yüzden satır gelmemesi ASLA "yok" diye
+// yazılmaz; grup tavanı dolduysa kesildiği söylenir. rankS = sıralama penceresi.
+func renderWorstOpErrorsTR(op string, p chstore.ErrorProfile, err error, rankS int64) string {
+	var b strings.Builder
+	if err != nil {
+		fmt.Fprintf(&b, "EN KÖTÜ OPERASYON — %s: hatalı span profili OKUNAMADI (okunamadı ≠ hata yok): %v. Açıklamayı yalnız sıralamadaki sayılarla yap.\n", op, err)
+		return b.String()
+	}
+	win := "son " + fmtAgoTR(int64(p.To.Sub(p.From).Seconds()))
+	if p.Clamped {
+		win += fmt.Sprintf("; sıralama penceresi %s, ham okuma en çok 1 sa", fmtAgoTR(rankS))
+	}
+	var rows []chstore.ErrorProfileRow
+	for _, r := range p.Rows {
+		if r.Operation == op {
+			rows = append(rows, r)
+		}
+	}
+	if len(rows) == 0 {
+		fmt.Fprintf(&b, "EN KÖTÜ OPERASYON — %s: hatalı span profili okumasından (%s, satır / süre tavanlı) bu operasyon için satır gelmedi — bu YOKLUK KANITI DEĞİL; sıralamadaki sayılar geçerli. Hata sınıfı / örnek mesaj bu turda bilinmiyor, uydurma.\n", op, win)
+		return b.String()
+	}
+	trunc := ""
+	if p.Truncated {
+		trunc = "; grup tavanı doldu, liste KESİK"
+	}
+	fmt.Fprintf(&b, "EN KÖTÜ OPERASYON — %s (hatalı span profili, %s%s):\n", op, win, trunc)
+	for i, r := range rows {
+		if i >= topErrWorstClassMax {
+			fmt.Fprintf(&b, "- (+%d sınıf daha)\n", len(rows)-i)
+			break
+		}
+		fmt.Fprintf(&b, "- %s: %d hata / %d trace", mcptools.ErrorClassLabel(r), r.Errors, r.Traces)
+		if m := oneLine(r.Message); m != "" {
+			fmt.Fprintf(&b, " · örnek mesaj: %q", m)
+		}
+		if r.Sample != "" {
+			fmt.Fprintf(&b, " · örnek hatalı trace: %s", r.Sample)
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("Sıralamadan sonra en kötü operasyonu bu hata sınıfları, örnek mesaj ve örnek trace ile açıkla; burada olmayan neden uydurma.\n")
+	return b.String()
+}
+
+// topErrorWorstOpDetail — en kötü operasyonun hata açıklaması kanıtı: tek
+// sınırlı ham okuma (ServiceOperationErrorProfile — operasyona daraltılmış,
+// ≤1 sa, LIMIT + max_execution_time + satır tavanı), 60 sn önbellekli.
+func (s *Server) topErrorWorstOpDetail(ctx context.Context, emit func(string, any), service, op string, from, to time.Time) string {
+	read := topErrWorstProfileSeam
+	if read == nil {
+		if s == nil || s.store == nil {
+			return ""
+		}
+		read = func(ctx context.Context, service, op string, from, to time.Time) (chstore.ErrorProfile, error) {
+			key := worstOpCacheKey(service, op, "", from, to)
+			var p chstore.ErrorProfile
+			if s.metricChartCacheGet(ctx, key, &p) {
+				return p, nil
+			}
+			p, err := s.store.ServiceOperationErrorProfile(ctx, service, op, "", from, to)
+			if err == nil {
+				s.metricChartCacheSet(ctx, key, p, topErrWorstCacheTTL)
+			}
+			return p, err
+		}
+	}
+	n := emitGuidedStep(emit, "worst_operation_errors", `{"service":`+jsonStr(service)+`,"operation":`+jsonStr(op)+`}`)
+	p, err := read(ctx, service, op, from, to)
+	ev := renderWorstOpErrorsTR(op, p, err, int64(to.Sub(from).Seconds()))
+	emitGuidedStepResult(emit, n, "worst_operation_errors", ev, err)
+	return ev
+}
+
+func (s *Server) guidedTopErrorOpsBundle(ctx context.Context, emit func(string, any), service string, from, to time.Time, explainWorst bool) (string, string, error) {
 	n := emitGuidedStep(emit, "top_error_operations", `{"service":`+jsonStr(service)+`}`)
 	rows, err := s.store.TopErrorOperations(ctx, service, from, to, topErrorRows)
 	if err != nil {
@@ -79,6 +184,10 @@ func (s *Server) guidedTopErrorOpsBundle(ctx context.Context, emit func(string, 
 	ev := renderTopErrorsTR(service+" en hatalı operasyonları", rows, int64(to.Sub(from).Seconds()), "operasyon")
 	stateTurnFrom(ctx).noteRows(operationRows(service, errorRankNames(rows))) // v0.10.2473 — "ikincisini aç" (chat_turn_rows.go)
 	emitGuidedStepResult(emit, n, "top_error_operations", ev, nil)
+	if explainWorst && len(rows) > 0 && rows[0].Errors > 0 { // QA 2026-12-19 q11 — "en kötüsünü açıkla"
+		ev += s.topErrorWorstOpDetail(ctx, emit, service, rows[0].Name, from, to)
+		return ev, "operasyon hata sıralaması (operation_summary_5m) + en kötü operasyonun hatalı span profili (spans)", nil
+	}
 	return ev, "operasyon hata sıralaması (operation_summary_5m)", nil
 }
 

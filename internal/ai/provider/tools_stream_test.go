@@ -75,7 +75,7 @@ func TestThinkStripperChunkBoundaries(t *testing.T) {
 		{"başıboş kapanış", "çalışma notu</think>Cevap.", "Cevap."},
 		{"iki blok", "<think>a</think>A<think>b</think>B", "B"},
 		{"kapanmamış blok gizli kalır", "Cevap <think>yarım düşünce", "Cevap "},
-		{"benzer ama etiket değil", "a <thinking> b <thin c", "a <thinking> b <thin c"},
+		{"benzer ama etiket değil", "a <thinkpad> b <thin c", "a <thinkpad> b <thin c"},
 		{"küçüktür işareti", "p95 < 200ms ve x<t", "p95 < 200ms ve x<t"},
 		{"gemma kanal düşüncesi", "<|channel>thought plan<channel|>Cevap.", "Cevap."},
 	}

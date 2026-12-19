@@ -65,6 +65,37 @@ func recommendedSampling(ctx context.Context, caps modelcaps.Caps, thinking stri
 	return modelcaps.SamplingFor(caps, modelcaps.Thinking(thinking))
 }
 
+// withPresenceOverride — SAF (QA 2026-12-19 ayar deneyi): profilin
+// presencePenalty'si modelin DOĞRUDAN kip önerisini ezer. Öneri yoksa (katı
+// JSON çağrısı, yeteneksiz model), düşünme kapalı değilse ya da profil değeri
+// yoksa öneri aynen döner — gövde bayt bayt bugünkü.
+func withPresenceOverride(rec modelcaps.Sampling, hasRec bool, thinking string, pp *float64) modelcaps.Sampling {
+	if !hasRec || pp == nil || modelcaps.Thinking(thinking) != modelcaps.ThinkingOff {
+		return rec
+	}
+	rec.PresencePenalty = *pp
+	return rec
+}
+
+// PresencePenaltyNote — SAF (QA 2026-12-19): profilin presencePenalty ezmesi
+// bu profilde uygulanıyor mu; Ayarlar görünümü ayarı sessizce kabul etmesin.
+// "" = ayar yok ya da her çağrıda (düşünme kapalı) uygulanır.
+func PresencePenaltyNote(p ModelProfile) string {
+	if p.PresencePenalty == nil {
+		return ""
+	}
+	if !capsForProfile(p).RecommendedSampling {
+		return "uygulanmaz: bu modelin önerilen örneklemesi yok, alan gövdeye inmez"
+	}
+	switch modelcaps.Thinking(p.Thinking) {
+	case modelcaps.ThinkingOff:
+		return ""
+	case modelcaps.ThinkingOn:
+		return "uygulanmaz: profil düşünmesi açık; yalnız düşünme kapalı çağrılarda iner"
+	}
+	return "koşullu: yalnız düşünme kapalı çağrılarda iner (yüzeyin düşünme ayarına bağlı)"
+}
+
 // resolveTemperature — SAF: profil > küresel (operatör) > model önerisi >
 // defaultTemperature.
 func resolveTemperature(profileTemp, globalTemp *float64, rec modelcaps.Sampling, hasRec bool) float64 {

@@ -18390,3 +18390,19 @@ için yeni İngilizce etiket admin sayacını 1593 → 1594 yükseltti.
 Operatör kararı ("prod ayarını da varsayılan yap"). maxConcurrent boşken OpenAI-uyumlu ve base URL'i admin'ce girilmiş
 profil 8 eşzamanlı etkileşimli çağrı alır (prod yerel LLM ağ geçidi); base URL'i boş bulut varsayılanları (Anthropic /
 OpenAI / GitHub) 2'de kalır. Host adına bakılmaz. Açık değer her zaman kazanır; aynı host'ta en büyük değer geçerli.
+
+## 2026-12-19 — CoSRE canlı soru turu 4: sıfat operasyon adı değil, en kötü operasyon açıklaması, çıktı temizliği, ayar düğmeleri
+
+- "en <sıfat> operasyonu" kalıbında sıfat (tam sözcük kümesi) operasyon adı sayılmaz; tanımlayıcı biçimli ve tireli adlar
+  etkilenmez. Operasyonun kendisi sıralanıyor ve harita / graf / topoloji sözcüğü yoksa tur topolojiden araç döngüsüne
+  gider; "X operasyonunun bağımlılıkları" topolojide kalır.
+- En hatalı operasyonlar sorusunda açık bir açıklama isteği (açıkla / anlat / incele / neden …) varsa en kötü operasyonun
+  hata profili operasyona daraltılmış tek sınırlı ham okumayla eklenir (sıralama penceresi, en çok 1 sa; 60 sn önbellek);
+  kesik liste "KESİK", boş sonuç "YOKLUK KANITI DEĞİL" yazılır. Düz sıralama tek okumada kalır.
+- `<thinking>` yalnız içeriğin başında açılırsa düşünce bloğu sayılır ve soyulur; yalnız ondan oluşan cevap boştur.
+  Düz metindeki ya da koddaki söz edişi kalır. `<think>` davranışı aynen.
+- Latin yazılı cevapta kanıtta ve soruda geçmeyen CJK parçası varsa metin silinmez, tek dipnot eklenir.
+- Profil başına presencePenalty (-2..2; yalnız düşünmesiz kipte, önerilen örneklemesi olan modelde uygulanır; ayar
+  görünümü uygulanmayacağı durumu söyler). Alan gönderilmezse saklanan değer korunur, null temizler.
+- Döngü araç metni (toolTextBytes) kod varsayılanının üstüne çıkabilir: tavan 64 KiB ve pencere/4 bayt; yalnız yeni
+  bayrakla kaydedilmiş değer yükseltir, eski kayıtlar yalnız daraltır.

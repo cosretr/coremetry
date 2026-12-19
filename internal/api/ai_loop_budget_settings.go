@@ -8,7 +8,11 @@ package api
 //                                                   admin · audit settings.ai_loop_budget.update
 //
 // Sözleşme stopAny ile aynı: koddaki sabitler TAVANDIR, ayar yalnız
-// daraltır; ≤0 / eksik alan sabite düşer (narrowLoopBudget). Tavanlar:
+// daraltır (TEK İSTİSNA araç metni, QA 2026-12-19 ayar deneyi: toolTextBytes
+// kod varsayılanının ÜSTÜNE de çıkabilir — yalnız bu sürümden sonra PUT ile
+// yazılmış değer (toolTextRaise bayrağı; eski blob yalnız daraltır), sert tavan loopToolTextRaiseMax —
+// en çok 64 KiB ve modelin penceresinin ≈1/16'sı; pencere bilinmiyorsa
+// yükseltme yok); ≤0 / eksik alan sabite düşer (narrowLoopBudget). Tavanlar:
 // çağrı/tur = deepMode tavanı (chatMaxToolCalls/Rounds, Derin'de ölçekli),
 // süre = chatExchangeTimeout, araç metni = chatV2ToolTextMaxBytes (2 KB, v2
 // varsayılanı da bu), token = sabit yok (0 = kapalı; ayar stopAtTokens'ı açar).
@@ -19,12 +23,14 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 	"unicode/utf8"
 
 	"github.com/cilcenk/coremetry/internal/auth"
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 func init() { registerRoutesExtra("ai-loop-budget", (*Server).registerAILoopBudgetRoutes) }
@@ -46,6 +52,39 @@ type loopBudget struct {
 	MaxTokens     uint64
 	MaxTime       time.Duration
 	ToolTextBytes int
+	// ToolTextDefault / ToolTextMax — QA 2026-12-19: araç metni tavanının kod
+	// varsayılanı (ölçekli) ve admin YÜKSELTMESİNİN sert tavanı
+	// (withToolTextRaise). 0 = yükseltme yok (ayar yalnız daraltır, bugünkü).
+	ToolTextDefault int
+	ToolTextMax     int
+}
+
+// loopToolTextAbsMax — araç metni yükseltmesinin mutlak tavanı.
+const loopToolTextAbsMax = 64 << 10
+
+// loopToolTextRaiseMax — SAF: admin yükseltmesinin sert tavanı. Pencere
+// (jeton) biliniyorsa min(64 KiB, pencere/4 bayt ≈ pencerenin 1/16'sı, jeton
+// başına ~4 bayt); hiçbir zaman kod varsayılanının altında değil. Pencere
+// bilinmiyorsa (0) varsayılanın kendisi = yükseltme yok.
+func loopToolTextRaiseMax(def, window int) int {
+	if window <= 0 {
+		return def
+	}
+	return max(def, min(loopToolTextAbsMax, window/4))
+}
+
+// withToolTextRaise — SAF: tavanlara yükseltme sınırını ekler (pencere =
+// çağrının profilinin yürürlükteki penceresi, evidenceBudgetOf).
+func withToolTextRaise(c loopBudget, window int) loopBudget {
+	c.ToolTextDefault = c.ToolTextBytes
+	c.ToolTextMax = loopToolTextRaiseMax(c.ToolTextBytes, window)
+	return c
+}
+
+// toolTextRaised — plan araç metni tavanı admin yükseltmesiyle kod
+// varsayılanının üstünde mi.
+func (b loopBudget) toolTextRaised() bool {
+	return b.ToolTextDefault > 0 && b.ToolTextBytes > b.ToolTextDefault
 }
 
 // narrowInt — SAF: v ≤ 0 → tavan; v > tavan → tavan; değilse v.
@@ -62,6 +101,9 @@ func narrowLoopBudget(set chstore.AILoopBudget, ceil loopBudget) loopBudget {
 	out.MaxCalls = narrowInt(set.MaxCalls, ceil.MaxCalls)
 	out.MaxRounds = narrowInt(set.MaxRounds, ceil.MaxRounds)
 	out.ToolTextBytes = narrowInt(set.ToolTextBytes, ceil.ToolTextBytes)
+	if set.ToolTextRaise && set.ToolTextBytes > ceil.ToolTextBytes && ceil.ToolTextMax > ceil.ToolTextBytes { // QA 2026-12-19 — yükseltme (yalnız yeni yazılmış değer), sert tavanla
+		out.ToolTextBytes = min(set.ToolTextBytes, ceil.ToolTextMax)
+	}
 	if set.MaxTokens > 0 && (ceil.MaxTokens == 0 || uint64(set.MaxTokens) < ceil.MaxTokens) {
 		out.MaxTokens = uint64(set.MaxTokens)
 	}
@@ -111,12 +153,29 @@ func v2LoopCeilings(dm deepMode, exchangeMax time.Duration, scale int) loopBudge
 }
 
 // aiLoopBudgetCeilings — GET'in gösterdiği tavanlar (Derin kapalı).
+// ToolTextBytes = kod varsayılanı (ölçekli); ToolTextBytesMax = admin
+// yükseltmesinin sert tavanı; ToolTextBytesEffective = ayar uygulanmış
+// yürürlükteki değer; ToolScale = araçların kendi alan tavanlarının çarpanı
+// (toolEvidenceScale; mcptools tavanı 8).
 type aiLoopBudgetCeilings struct {
-	MaxCalls      int   `json:"maxCalls"`
-	MaxRounds     int   `json:"maxRounds"`
-	MaxTokens     int64 `json:"maxTokens"`
-	MaxSeconds    int64 `json:"maxSeconds"`
-	ToolTextBytes int   `json:"toolTextBytes"`
+	MaxCalls               int   `json:"maxCalls"`
+	MaxRounds              int   `json:"maxRounds"`
+	MaxTokens              int64 `json:"maxTokens"`
+	MaxSeconds             int64 `json:"maxSeconds"`
+	ToolTextBytes          int   `json:"toolTextBytes"`
+	ToolTextBytesMax       int   `json:"toolTextBytesMax"`
+	ToolTextBytesEffective int   `json:"toolTextBytesEffective"`
+	ToolScale              int   `json:"toolScale"`
+}
+
+// loopBudgetCeilingsView — SAF: GET gövdesinin tavan bölümü.
+func loopBudgetCeilingsView(set chstore.AILoopBudget, c loopBudget, scale int) aiLoopBudgetCeilings {
+	eff := narrowLoopBudget(set, c)
+	return aiLoopBudgetCeilings{
+		MaxCalls: c.MaxCalls, MaxRounds: c.MaxRounds, MaxSeconds: int64(c.MaxTime / time.Second), ToolTextBytes: c.ToolTextBytes,
+		ToolTextBytesMax: c.ToolTextMax, ToolTextBytesEffective: eff.ToolTextBytes,
+		ToolScale: min(toolEvidenceScale(&v2LoopPlan{Budget: eff}, scale), mcptools.EvidenceScaleMax),
+	}
 }
 
 type aiLoopBudgetResponse struct {
@@ -134,14 +193,11 @@ func (s *Server) chatExchangeMax() time.Duration {
 
 func (s *Server) getAILoopBudget(w http.ResponseWriter, r *http.Request) {
 	// v0.10.2378 — gösterilen araç metni tavanı sohbet profilinin gerçek (ölçekli) tavanı.
-	scale := s.evidenceScaleSurface(r.Context(), "chat")
-	c := v2LoopCeilings(deepMode{loopScale: scale}, s.chatExchangeMax(), scale) // v0.10.2473 — çağrı / tur da ölçekli
-	writeJSON(w, aiLoopBudgetResponse{
-		Setting: chstore.CurrentAILoopBudget(),
-		Ceilings: aiLoopBudgetCeilings{
-			MaxCalls: c.MaxCalls, MaxRounds: c.MaxRounds, MaxSeconds: int64(c.MaxTime / time.Second), ToolTextBytes: c.ToolTextBytes,
-		},
-	})
+	eb := s.evidenceBudgetSurface(r.Context(), "chat")
+	scale := max(1, eb.Scale)
+	c := withToolTextRaise(v2LoopCeilings(deepMode{loopScale: scale}, s.chatExchangeMax(), scale), eb.Window) // v0.10.2473 — çağrı / tur da ölçekli
+	set := chstore.CurrentAILoopBudget()
+	writeJSON(w, aiLoopBudgetResponse{Setting: set, Ceilings: loopBudgetCeilingsView(set, c, scale)})
 }
 
 // aiLoopBudgetPut — PUT gövdesi; nil alan = mevcut korunur.
@@ -170,6 +226,7 @@ func mergeLoopBudgetPut(cur chstore.AILoopBudget, in aiLoopBudgetPut) chstore.AI
 	}
 	if in.ToolTextBytes != nil {
 		out.ToolTextBytes = *in.ToolTextBytes
+		out.ToolTextRaise = true // QA 2026-12-19 — yeniden kaydedilen değer yükseltebilir (sıfır Normalize'da düşer)
 	}
 	return chstore.NormalizeAILoopBudget(out)
 }
@@ -196,6 +253,10 @@ func (s *Server) putAILoopBudget(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "geçersiz JSON: "+err.Error())
+		return
+	}
+	if in.ToolTextBytes != nil && *in.ToolTextBytes > loopToolTextAbsMax { // QA 2026-12-19 — yükseltmenin mutlak tavanı (pencere tavanı kullanımda uygulanır)
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("toolTextBytes en çok %d (64 KiB); yürürlükteki tavan GET ceilings.toolTextBytesMax", loopToolTextAbsMax))
 		return
 	}
 	prev := chstore.CurrentAILoopBudget()

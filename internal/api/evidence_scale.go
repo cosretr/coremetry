@@ -94,12 +94,17 @@ func (s *Server) evidenceScale(ctx context.Context) int {
 // ✨ düğmesinde yüzey istek yolundan) ölçek o yüzeyin profilinden çözülür.
 // Açık profil seçimi (WithProfile) yüzeyi yine ezer.
 func (s *Server) evidenceScaleSurface(ctx context.Context, surface string) int {
+	return max(1, s.evidenceBudgetSurface(ctx, surface).Scale)
+}
+
+// evidenceBudgetSurface — evidenceScaleSurface'ın bütçe hâli (pencere dahil).
+func (s *Server) evidenceBudgetSurface(ctx context.Context, surface string) copilot.EvidenceBudget {
 	if surface != "" {
 		m := copilot.MetaFromContext(ctx)
 		m.Surface = surface
 		ctx = copilot.WithMeta(ctx, m)
 	}
-	return s.evidenceScale(ctx)
+	return s.evidenceBudgetOf(ctx)
 }
 
 // chatEntryEvidenceScale — sohbet isteğinin GİRİŞ ölçeği: geçmiş kırpması
@@ -120,7 +125,14 @@ func (s *Server) chatEntryEvidenceScale(ctx context.Context, profile string) int
 // planın araç metni tavanının (operatör daraltmış olabilir) izin verdiği
 // çarpanı aşmaz: araç bütçesi (V2ToolMaxBytes × n) ≤ plan tavanı. v1'de
 // çarpanlar zaten aynı (5800 × n < 6000 × n). Ölçek 1 → 1.
+//
+// QA 2026-12-19 — admin araç metnini kod varsayılanının ÜSTÜNE çıkardıysa
+// (loopBudget.toolTextRaised) araç çarpanı plan tavanının izin verdiği kata
+// çıkar (ölçek 1'deki modelde de); mcptools.WithEvidenceScale yine 8'de keser.
 func toolEvidenceScale(v2 *v2LoopPlan, scale int) int {
+	if v2 != nil && v2.Budget.toolTextRaised() {
+		return max(1, scale, v2.Budget.ToolTextBytes/chatV2ToolTextMaxBytes)
+	}
 	if scale <= 1 {
 		return 1
 	}
@@ -242,7 +254,11 @@ func loopToolBytesAt(v2 *v2LoopPlan, scale int) int {
 	if v2 == nil || v2.Budget.ToolTextBytes <= 0 {
 		return 0
 	}
-	return min(v2.Budget.ToolTextBytes, scaleCap(chatV2ToolTextMaxBytes, scale))
+	c := scaleCap(chatV2ToolTextMaxBytes, scale)
+	if v2.Budget.toolTextRaised() && c >= v2.Budget.ToolTextDefault { // QA 2026-12-19 — admin yükseltmesi planın kendi ölçeğinde korunur; taban (ölçek 1) inişi yine tabana
+		return v2.Budget.ToolTextBytes
+	}
+	return min(v2.Budget.ToolTextBytes, c)
 }
 
 // evidenceConvAt — SAF: konuşmanın verilen ölçeğin bütçesine inmiş kopyası

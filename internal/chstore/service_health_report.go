@@ -64,10 +64,22 @@ func ServiceErrorProfileSQL(env bool) string { return ServiceErrorProfileSQLW(en
 // ServiceErrorProfileSQLW — SAF (v0.10.2457). w: count() → Σ sample_weight
 // (inner projection carries the column); uniq(trace_id) stays stored.
 // w=false is the pre-v0.10.2457 text byte for byte.
-func ServiceErrorProfileSQLW(env, w bool) string {
+func ServiceErrorProfileSQLW(env, w bool) string { return serviceErrorProfileSQL(env, false, w) }
+
+// ServiceOperationErrorProfileSQLW — SAF (QA 2026-12-19): aynı sınırlı okuma,
+// tek operasyona daraltılmış (PREWHERE … AND name = ?). Bind: service, [env],
+// operation, from, to, limit.
+func ServiceOperationErrorProfileSQLW(env, w bool) string {
+	return serviceErrorProfileSQL(env, true, w)
+}
+
+func serviceErrorProfileSQL(env, op, w bool) string {
 	envCond := ""
 	if env {
 		envCond = " AND deploy_env = ?"
+	}
+	if op {
+		envCond += " AND name = ?"
 	}
 	return weighRawSQLWith(w, `SELECT grouping(name) AS is_total, name, err_type, http_status, grpc_code, db_system,
        count() AS errors, uniq(trace_id) AS traces, any(trace_id) AS sample,
@@ -95,9 +107,32 @@ func ServiceErrorProfileArgs(service, env string, from, to time.Time) []any {
 	return append(args, from, to, HealthErrProfileGroups+2)
 }
 
+// ServiceOperationErrorProfileArgs — SAF: bind sırası ServiceOperationErrorProfileSQLW ile aynı.
+func ServiceOperationErrorProfileArgs(service, operation, env string, from, to time.Time) []any {
+	args := []any{service}
+	if env != "" {
+		args = append(args, env)
+	}
+	return append(args, operation, from, to, HealthErrProfileGroups+2)
+}
+
 // ServiceErrorProfile — servisin hatalı span'lerinin operasyon × sınıf
 // dağılımı + toplam hata / ayrık hatalı trace.
 func (s *Store) ServiceErrorProfile(ctx context.Context, service, env string, from, to time.Time) (ErrorProfile, error) {
+	return s.serviceErrorProfile(ctx, service, "", env, from, to)
+}
+
+// ServiceOperationErrorProfile — QA 2026-12-19: ServiceErrorProfile'ın tek
+// operasyona daraltılmış hâli (aynı pencere tavanı HealthErrProfileMax, aynı
+// satır / süre sınırları). Grup tavanı operasyonun kendi sınıflarına kalır.
+func (s *Store) ServiceOperationErrorProfile(ctx context.Context, service, operation, env string, from, to time.Time) (ErrorProfile, error) {
+	if strings.TrimSpace(operation) == "" {
+		return ErrorProfile{}, fmt.Errorf("operation required")
+	}
+	return s.serviceErrorProfile(ctx, service, operation, env, from, to)
+}
+
+func (s *Store) serviceErrorProfile(ctx context.Context, service, operation, env string, from, to time.Time) (ErrorProfile, error) {
 	var p ErrorProfile
 	service, env = strings.TrimSpace(service), strings.TrimSpace(env)
 	if service == "" {
@@ -105,7 +140,11 @@ func (s *Store) ServiceErrorProfile(ctx context.Context, service, env string, fr
 	}
 	p.From, p.To, p.Clamped = ClampLookupWindow(from, to, HealthErrProfileMax)
 	p.Weighted = s.rawSpansWeighted()
-	rows, err := s.telemetryReadConn().Query(ctx, ServiceErrorProfileSQLW(env != "", p.Weighted), ServiceErrorProfileArgs(service, env, p.From, p.To)...)
+	q, args := ServiceErrorProfileSQLW(env != "", p.Weighted), ServiceErrorProfileArgs(service, env, p.From, p.To)
+	if operation != "" {
+		q, args = ServiceOperationErrorProfileSQLW(env != "", p.Weighted), ServiceOperationErrorProfileArgs(service, operation, env, p.From, p.To)
+	}
+	rows, err := s.telemetryReadConn().Query(ctx, q, args...)
 	if err != nil {
 		return p, err
 	}

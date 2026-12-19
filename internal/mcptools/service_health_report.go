@@ -574,6 +574,10 @@ func assembleTraceErrors(raw hrRaw) HRTraceErrors {
 	return t
 }
 
+// ErrorClassLabel — hrClassLabel'ın dışa açık adı (api: en kötü operasyonun
+// hata sınıfları, copilot_top_errors.go). Tek etiket kuralı.
+func ErrorClassLabel(r chstore.ErrorProfileRow) string { return hrClassLabel(r) }
+
 // hrClassLabel — SAF: satırın hata sınıfı (error.type · HTTP · gRPC · DB).
 func hrClassLabel(r chstore.ErrorProfileRow) string {
 	var parts []string

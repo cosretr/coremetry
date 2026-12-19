@@ -324,6 +324,9 @@ func (g *answerSeam) answer(payload any) any {
 	if g.neg { // v0.10.2535 — dilim 4: dayanaksız "yok" iddiasına tek dipnot (zorla dipnotundan önce)
 		text = withNegClaimNote(text, verifyTurnFrom(g.ctx).negVerdict())
 	}
+	if model != "" { // QA 2026-12-19 — Türkçe/İngilizce cevapta yabancı yazı (CJK) parçası: metin aynen, tek dipnot (answer_seam_script.go)
+		text = withForeignScriptNote(text, foreignScriptRuns(model, append(verifyTurnFrom(g.ctx).evidenceTexts(), t.questionText())))
+	}
 	if len(left) > 0 { // v0.10.2439 — işaretli cevap sessiz kalmaz: not + takip çipi; v0.10.2480 — not = tek dipnot satırı
 		text = seamWithEnforceNote(text, left)
 	}

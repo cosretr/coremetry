@@ -200,7 +200,7 @@ func topologyOpMention(raw string, services, envs []string) string {
 			continue
 		}
 		if i > 0 {
-			if c := topoOpCleanWord(words[i-1]); usable(c) {
+			if c := topoOpCleanWord(words[i-1]); usable(c) && !topoOpAdjectival(words, i-1, c) {
 				return c
 			}
 		}
@@ -216,6 +216,97 @@ func topologyOpMention(raw string, services, envs []string) string {
 		}
 	}
 	return ""
+}
+
+// topoOpSuperlative — "en / most / least" derece belirteçleri: ardından gelen
+// sözcük sıfattır ("en yavaş operasyonu"), operasyon adı değil.
+var topoOpSuperlative = map[string]bool{"en": true, "most": true, "least": true}
+
+// topoOpAdjectiveWords — sıfat konumunda operasyon adı sanılmaması gereken
+// bozulma / sıralama sözcükleri (TAM sözcük, normalize; önek değil:
+// "failover", "slowquery", "errorlog" gerçek operasyon adı olabilir).
+var topoOpAdjectiveWords = map[string]bool{
+	"yavaş": true, "yavas": true, "hızlı": true, "hizli": true, "kötü": true, "kotu": true, "sorunlu": true,
+	"hatalı": true, "hatali": true, "başarısız": true, "basarisiz": true, "yoğun": true, "yogun": true,
+	"slow": true, "slowest": true, "fast": true, "fastest": true, "worst": true, "failing": true, "failed": true, "erroneous": true,
+}
+
+// topoOpAdjectival — SAF (QA 2026-12-19 q15): "operasyon" sözcüğünden önceki
+// DÜZ sözcük ("fraud-service'in en yavaş operasyonu") sıfat konumunda mı.
+// Derece belirtecinden ("en") sonra gelen ya da kendisi tam sözcük olarak
+// bozulma / sıralama sıfatı olan düz sözcük operasyon anması sayılmaz.
+// Tanımlayıcı biçimli ad ('_' '-' '.' rakam iç büyük harf: PAYMENT_CREATE,
+// Payment.Create, charge-v2) bu kuraldan hiç etkilenmez.
+func topoOpAdjectival(words []string, i int, c string) bool {
+	if opCodeShapeRe.MatchString(c) || identifierLike(c) || strings.ContainsRune(c, '-') {
+		return false
+	}
+	if i > 0 && topoOpSuperlative[normalizeGuidedMsg(topoOpCleanWord(words[i-1]))] {
+		return true
+	}
+	return topoOpAdjectiveWords[normalizeGuidedMsg(c)]
+}
+
+// topoRankGraphWords — açık harita / graf sözcükleri: bunlardan biri varsa
+// sıralama sorusu da topolojide kalır.
+var topoRankGraphWords = []string{"topolo", "topology", "harita", "map", "graf", "graph"}
+
+// topologyYieldsToRank — SAF (QA 2026-12-19 q15): "X'in en yavaş operasyonu
+// hangisi, bağımlılıklarından mı kaynaklanıyor?" operasyon SIRALAMA sorusudur;
+// "bağımlılık" sözcüğü şüpheliyi adlandırır, harita istemez. Dar kapı:
+// döngü işaretinin sıralama kalıbı (chat_loop_cue.go) + sorulan ÖZNE sıralanan
+// operasyonun kendisi (rankModifiesOpSubject) + açık harita / graf sözcüğü
+// yok. "X en yavaş operasyonunun bağımlılıkları" (özne bağımlılıklar) ve
+// "bağımlılık grafiği … en çok çağrılan endpoint'ler" topolojide kalır.
+// Tur en yavaş operasyon + öz / downstream süre payı için araç döngüsüne iner.
+func topologyYieldsToRank(raw string, toks []string) bool {
+	if tokenHasPrefix(toks, topoRankGraphWords...) {
+		return false
+	}
+	f := foldWords(raw)
+	ft := strings.Fields(f)
+	return loopCueRankAsk(f, ft) && rankModifiesOpSubject(ft)
+}
+
+// rankOpNoun — katlanmış jeton sıralanan operasyon / endpoint adı mı.
+func rankOpNoun(t string) bool {
+	return strings.HasPrefix(t, "operasyon") || strings.HasPrefix(t, "operation") || strings.HasPrefix(t, "endpoint")
+}
+
+// rankOpGenitive — SAF: "operasyonunun / operasyonlarının / endpoint'inin"
+// tamlayan eki (özne başka şey: "…operasyonunun bağımlılıkları"); İngilizce
+// iyelik ("operation's" → "operation" "s") çağıran tarafından bakılır.
+func rankOpGenitive(t string) bool {
+	for _, suf := range []string{"nun", "nin", "nın", "nün", "unun", "inin"} {
+		if strings.HasSuffix(t, suf) {
+			return true
+		}
+	}
+	return false
+}
+
+// rankModifiesOpSubject — SAF: sıralama sözcüğü sorulan operasyon öznesini mi
+// niteliyor. Türkçe: "en <sıfat> operasyon(u/ları)" — tamlayan ekli değil.
+// İngilizce: "slowest/most … operation(s)" (en çok iki jeton arayla) ya da
+// "which/what operation … slowest"; iyelik ("operation's") özne değildir.
+func rankModifiesOpSubject(ft []string) bool {
+	genitive := func(j int) bool {
+		return rankOpGenitive(ft[j]) || (j+1 < len(ft) && ft[j+1] == "s")
+	}
+	for i, t := range ft {
+		if !rankOpNoun(t) || genitive(i) {
+			continue
+		}
+		for k := max(0, i-3); k < i; k++ {
+			switch ft[k] {
+			case "en", "which", "what":
+				return true
+			case "slowest", "fastest", "most", "highest", "lowest", "worst", "busiest", "top":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // topologyYieldsToRootCause — SAF (v0.10.1479): "X neden yavaşladı, hangi
@@ -244,7 +335,7 @@ func topologyYieldsToRootCause(toks []string) bool {
 // kökü. Servis çözümü: mesaj → tek aday → çok aday (ask_service, seçenekli) →
 // ekran servisi → ask_service.
 func routeTopologyAsk(raw, msg string, toks []string, svc, env string, services, envs []string, ctxService string) (guidedRoute, bool) {
-	if !hasTopologySignal(toks) || hasTeamSelfSignal(toks) || topologyYieldsToRootCause(toks) {
+	if !hasTopologySignal(toks) || hasTeamSelfSignal(toks) || topologyYieldsToRootCause(toks) || topologyYieldsToRank(raw, toks) {
 		return guidedRoute{}, false
 	}
 	if !hasStrongTopologySignal(toks) {

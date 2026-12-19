@@ -2656,7 +2656,7 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 	case guidedTeamTopErrors: // v0.10.1402
 		evidence, sources, err = s.guidedTeamTopErrorsBundle(ctx, emit, &route, from, to, rangeS)
 	case guidedTopErrorOps:
-		evidence, sources, err = s.guidedTopErrorOpsBundle(ctx, emit, route.Service, from, to)
+		evidence, sources, err = s.guidedTopErrorOpsBundle(ctx, emit, route.Service, from, to, topErrorsExplainAsk(question))
 	case guidedTeamServices:
 		evidence, sources, _, err = s.guidedTeamServicesBundle(ctx, emit, &route, from, to, rangeS)
 	case guidedPodHealth:

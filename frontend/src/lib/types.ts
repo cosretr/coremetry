@@ -1562,6 +1562,10 @@ export interface AIModelProfile {
   textToolCalls?: AITextToolCalls;
   /** 2026-12-19 — sunucuya aynı anda en çok etkileşimli çağrı (1..32); yok = 2; aynı host'u kullanan profillerin en büyüğü geçerli */
   maxConcurrent?: number;
+  /** QA 2026-12-19 — doğrudan (düşünme kapalı) kip presence_penalty ezmesi (-2..2); yok = model kartı */
+  presencePenalty?: number | null;
+  /** QA 2026-12-19 — ayar bu profilde uygulanmıyor / koşullu ise sunucunun notu */
+  presencePenaltyNote?: string;
 }
 /** v0.10.1451 — /api/copilot/config kod okuma durumu (yalnız DevOps bağlıyken; adres yok). */
 export interface CopilotCodeRead { available: boolean; reason?: string; profileLabel?: string }
@@ -1592,6 +1596,7 @@ export interface AIModelProfileInput {
   localOnly?: boolean;  // v0.10.1451 — admin beyanı; yalnız openai-uyumlu + özel host
   textToolCalls?: AITextToolCalls; // v0.10.2495 — '' otomatik | on | off
   maxConcurrent?: number; // 2026-12-19 — 0 = varsayılan (2); yok = saklanan korunur
+  presencePenalty?: number | null; // QA 2026-12-19 — yok = saklanan korunur; null = temizle (model kartı)
 }
 /** v0.10.2458 — yüzey başına düşünme kipi (GET/PUT /api/settings/ai/thinking). */
 export type AIThinkMode = 'off' | 'on' | 'inherit';
@@ -9944,6 +9949,8 @@ export interface AILoopBudget {
   maxTokens: number;
   maxSeconds: number;
   toolTextBytes: number;
+  /** QA 2026-12-19 — değer bu sürümden sonra yazıldı: varsayılanın üstü yükseltme sayılır (bayraksız eski değer yalnız daraltır). */
+  toolTextRaise?: boolean;
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -9951,7 +9958,14 @@ export interface AILoopBudget {
 /** GET /api/ai/loop-budget — kayıtlı ayar + tavanlar (Derin kapalı; maxTokens 0 = sabit yok). */
 export interface AILoopBudgetResponse {
   setting: AILoopBudget;
-  ceilings: Pick<AILoopBudget, 'maxCalls' | 'maxRounds' | 'maxTokens' | 'maxSeconds' | 'toolTextBytes'>;
+  ceilings: Pick<AILoopBudget, 'maxCalls' | 'maxRounds' | 'maxTokens' | 'maxSeconds' | 'toolTextBytes'> & {
+    /** QA 2026-12-19 — admin yükseltmesinin sert tavanı (≤64 KiB, pencerenin ≈1/16'sı) */
+    toolTextBytesMax: number;
+    /** ayar uygulanmış yürürlükteki araç metni tavanı */
+    toolTextBytesEffective: number;
+    /** araçların kendi alan tavanlarının çarpanı (en çok 8) */
+    toolScale: number;
+  };
 }
 
 /** PUT /api/ai/loop-budget — gönderilmeyen alan mevcut değeri korur. */

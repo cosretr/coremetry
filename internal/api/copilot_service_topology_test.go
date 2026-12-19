@@ -154,6 +154,17 @@ func TestTopologyOpMention(t *testing.T) {
 		"payment-service topolojisi":                  "",
 		"bu operasyonun topolojisi":                   "", // kısa / durak sözcük
 		"PROD operasyonu topolojisi":                  "", // ortam adı
+		// QA 2026-12-19 q15 — sıfat konumundaki düz sözcük operasyon adı değil.
+		"payment-service'in en yavaş operasyonu hangisi, bağımlılıklarından mı kaynaklanıyor?": "",
+		"payment-service'in en sorunlu operasyonunun topolojisi":                               "",
+		"payment-service hatalı operasyonların topolojisi":                                     "",
+		"payment-service slow operation topology":                                              "",
+		"en yavaş PAYMENT_CREATE operasyonunun topolojisi":                                     "PAYMENT_CREATE",
+		"en yavaş Payment.Create operasyonunun topolojisi":                                     "Payment.Create",
+		"failover operasyonunun topolojisi":                                                    "failover",
+		"slowquery operasyonunun topolojisi":                                                   "slowquery",
+		"errorlog operasyonu topolojisi":                                                       "errorlog",
+		"charge-v2 operasyonunun topolojisi":                                                   "charge-v2",
 	}
 	for q, want := range cases {
 		if got := topologyOpMention(q, topoServices, []string{"prod", "uat"}); got != want {
@@ -564,6 +575,40 @@ func TestTopologyYieldsToRootCause(t *testing.T) {
 	} {
 		if got := topologyYieldsToRootCause(guidedTokens(normalizeGuidedMsg(q))); got != want {
 			t.Errorf("%q: got %v want %v", q, got, want)
+		}
+	}
+}
+
+// TestRouteTopologyYieldsToOperationRank — QA 2026-12-19 q15: operasyon
+// sıralama sorusundaki "bağımlılık" sözcüğü topoloji rotasını (ve sahte
+// operasyon anmasını) tetiklemez; açık harita sözcüğü topolojide kalır.
+func TestRouteTopologyYieldsToOperationRank(t *testing.T) {
+	yield := []string{
+		"payment-service'in en yavaş operasyonu hangisi, bağımlılıklarından mı kaynaklanıyor?",
+		"payment-service slowest operation, is it the dependencies?",
+		"payment-service which operation is the slowest, is it the dependencies?",
+	}
+	for _, q := range yield {
+		r := routeGuidedIntent(q, topoServices, topoEnvs, nil, "")
+		if r.Intent == guidedServiceTopology || r.Intent == guidedTraceTopology || r.TopoOperation != "" {
+			t.Errorf("%q → %s op=%q, topoloji almamalı", q, r.Intent, r.TopoOperation)
+		}
+		if got := loopCueGuidedRoute(q, r); got.Intent != "" {
+			t.Errorf("%q → guided %s, döngüye inmeli", q, got.Intent)
+		}
+	}
+	keep := map[string]guidedIntent{
+		"payment-service en yavaş operasyonunun topolojisi":                guidedServiceTopology,
+		"payment-service bağımlılıkları neler":                             guidedServiceTopology,
+		"PAYMENT_CREATE operasyonunun topolojisi":                          guidedTraceTopology,
+		"payment-service en yavaş operasyonunun bağımlılıkları":            guidedServiceTopology,
+		"payment-service bağımlılık grafiği, en çok çağrılan endpoint'ler": guidedServiceTopology,
+		"payment-service dependency graph with most called endpoints":      guidedServiceTopology,
+		"payment-service slowest operation's dependencies":                 guidedServiceTopology,
+	}
+	for q, want := range keep {
+		if r := routeGuidedIntent(q, topoServices, topoEnvs, nil, ""); r.Intent != want {
+			t.Errorf("%q → %s, want %s", q, r.Intent, want)
 		}
 	}
 }

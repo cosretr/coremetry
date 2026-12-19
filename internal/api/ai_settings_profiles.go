@@ -78,6 +78,11 @@ type aiProfileView struct {
 	TextToolCalls string `json:"textToolCalls,omitempty"`
 	// 2026-12-19 — host başına etkileşimli çağrı sınırı (0/boş = 2).
 	MaxConcurrent int `json:"maxConcurrent,omitempty"`
+	// QA 2026-12-19 — doğrudan kip presence_penalty ezmesi (yok = model kartı).
+	PresencePenalty *float64 `json:"presencePenalty,omitempty"`
+	// PresencePenaltyNote — ayar var ama bu profilde uygulanmıyor / koşullu
+	// (copilot.PresencePenaltyNote); "" = uygulanır ya da ayar yok.
+	PresencePenaltyNote string `json:"presencePenaltyNote,omitempty"`
 }
 
 func aiProfileViews(profiles []copilot.ModelProfile, defaultID string) []aiProfileView {
@@ -90,10 +95,12 @@ func aiProfileViews(profiles []copilot.ModelProfile, defaultID string) []aiProfi
 			ThinkingSwitchKind: p.ThinkingSwitchKind,                                                      // v0.10.2656
 			Toolset:            p.Toolset, EffectiveToolset: modelcaps.ResolveToolset(p.Toolset, p.Model), // v0.10.1302
 			Description: p.Description, Roles: p.Roles, Deep: p.Deep, Headers: p.Headers,
-			LocalOnly:      p.LocalOnly,      // v0.10.1451
-			StrictToolArgs: p.StrictToolArgs, // v0.10.1456 (C1)
-			TextToolCalls:  p.TextToolCalls,  // v0.10.2495
-			MaxConcurrent:  p.MaxConcurrent,  // 2026-12-19
+			LocalOnly:           p.LocalOnly,                    // v0.10.1451
+			StrictToolArgs:      p.StrictToolArgs,               // v0.10.1456 (C1)
+			TextToolCalls:       p.TextToolCalls,                // v0.10.2495
+			MaxConcurrent:       p.MaxConcurrent,                // 2026-12-19
+			PresencePenalty:     p.PresencePenalty,              // QA 2026-12-19
+			PresencePenaltyNote: copilot.PresencePenaltyNote(p), // QA 2026-12-19 — sessiz yok sayma yok
 		})
 	}
 	return out
@@ -163,6 +170,9 @@ type aiProfileInput struct {
 	TextToolCalls string `json:"textToolCalls"`
 	// 2026-12-19 — nil = MEVCUT değer korunur; 0 = varsayılan (2).
 	MaxConcurrent *int `json:"maxConcurrent"`
+	// QA 2026-12-19 — alan YOK = saklanan değer korunur (maxConcurrent emsali);
+	// açık null = temizle (model kartı); sayı = ezme.
+	PresencePenalty json.RawMessage `json:"presencePenalty"`
 }
 
 // aiProfileFromInput — SAF: gövdeden profil (kırpma + normalizasyon;
@@ -210,6 +220,12 @@ func (s *Server) putAIProfile(w http.ResponseWriter, r *http.Request) {
 	p.ThinkingSwitch = resolveThinkingSwitch(in.ThinkingSwitch, id, existing)             // v0.10.2458
 	p.ThinkingSwitchKind = resolveThinkingSwitchKind(in.ThinkingSwitchKind, id, existing) // v0.10.2656
 	p.MaxConcurrent = resolveMaxConcurrent(in.MaxConcurrent, id, existing)                // 2026-12-19
+	pp, err := resolvePresencePenalty(in.PresencePenalty, id, existing)                   // QA 2026-12-19
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	p.PresencePenalty = pp
 	if err := copilot.ValidateProfile(p); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -277,7 +293,16 @@ func aiProfileUpsertAudit(p copilot.ModelProfile, hasKey bool) string {
 	return fmt.Sprintf("provider=%s model=%s baseUrl=%s hasKey=%v roles=%s", p.Provider, p.Model, p.BaseURL, hasKey, profileRolesAudit(p.Roles)) +
 		profileDeepAudit(p.Deep) + profileToolsetAudit(p.Toolset) + profileHeadersAudit(p.Headers) + profileLocalOnlyAudit(p.LocalOnly) + profileStrictAudit(p.StrictToolArgs) +
 		profileThinkingSwitchAudit(p.ThinkingSwitch) + profileTextToolCallsAudit(p.TextToolCalls) +
-		profileThinkingSwitchKindAudit(p.ThinkingSwitchKind) + profileMaxConcurrentAudit(p.MaxConcurrent)
+		profileThinkingSwitchKindAudit(p.ThinkingSwitchKind) + profileMaxConcurrentAudit(p.MaxConcurrent) +
+		profilePresencePenaltyAudit(p.PresencePenalty)
+}
+
+// profilePresencePenaltyAudit — QA 2026-12-19, SAF: yalnız ayarlıyken (varsayılanda satır bayt bayt eski).
+func profilePresencePenaltyAudit(pp *float64) string {
+	if pp == nil {
+		return ""
+	}
+	return fmt.Sprintf(" presencePenalty=%g", *pp)
 }
 
 // profileMaxConcurrentAudit — 2026-12-19, SAF: yalnız ayarlıyken (varsayılanda satır bayt bayt eski).
@@ -286,6 +311,27 @@ func profileMaxConcurrentAudit(n int) string {
 		return ""
 	}
 	return fmt.Sprintf(" maxConcurrent=%d", n)
+}
+
+// resolvePresencePenalty — QA 2026-12-19, SAF: alan yok → saklanan değer;
+// null → nil (model kartı); sayı → o değer (aralık ValidateProfile'da).
+func resolvePresencePenalty(raw json.RawMessage, id string, existing []copilot.ModelProfile) (*float64, error) {
+	if len(raw) == 0 {
+		for _, p := range existing {
+			if p.ID == id {
+				return p.PresencePenalty, nil
+			}
+		}
+		return nil, nil
+	}
+	if string(raw) == "null" {
+		return nil, nil
+	}
+	var v float64
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return nil, fmt.Errorf("presencePenalty sayı ya da null olmalı")
+	}
+	return &v, nil
 }
 
 // resolveMaxConcurrent — 2026-12-19, SAF: gövdede yoksa saklanan değer.

@@ -53,11 +53,13 @@ const TEXT_CALLS_OPTIONS: ReadonlyArray<{ value: AITextToolCalls; label: string 
   { value: 'off', label: 'kapalı' },
 ];
 
-type Draft = { id: string; label: string; provider: AIProvider; baseUrl: string; apiKey: string; model: string; skipTls: boolean; maxTokens: string; temperature: string; timeoutS: string; maxConcurrent: string; thinking: AIThinking; thinkingSwitch: boolean; thinkingSwitchKind: AIThinkingSwitchKind; toolset: AIToolset; description: string; roles: Role[]; deep: boolean; headers: string; localOnly: boolean; textToolCalls: AITextToolCalls };
-const emptyDraft = (): Draft => ({ id: '', label: '', provider: 'openai', baseUrl: '', apiKey: '', model: '', skipTls: false, maxTokens: '', temperature: '', timeoutS: '', maxConcurrent: '', thinking: '', thinkingSwitch: false, thinkingSwitchKind: '', toolset: '', description: '', roles: [], deep: false, headers: '', localOnly: false, textToolCalls: '' });
+type Draft = { id: string; label: string; provider: AIProvider; baseUrl: string; apiKey: string; model: string; skipTls: boolean; maxTokens: string; temperature: string; presencePenalty: string; timeoutS: string; maxConcurrent: string; thinking: AIThinking; thinkingSwitch: boolean; thinkingSwitchKind: AIThinkingSwitchKind; toolset: AIToolset; description: string; roles: Role[]; deep: boolean; headers: string; localOnly: boolean; textToolCalls: AITextToolCalls };
+const emptyDraft = (): Draft => ({ id: '', label: '', provider: 'openai', baseUrl: '', apiKey: '', model: '', skipTls: false, maxTokens: '', temperature: '', presencePenalty: '', timeoutS: '', maxConcurrent: '', thinking: '', thinkingSwitch: false, thinkingSwitchKind: '', toolset: '', description: '', roles: [], deep: false, headers: '', localOnly: false, textToolCalls: '' });
 const draftOf = (p: AIModelProfile): Draft => ({
   id: p.id, label: p.label ?? '', provider: p.provider, baseUrl: p.baseUrl ?? '', apiKey: '', model: p.model ?? '', skipTls: !!p.skipTls,
-  maxTokens: p.maxTokens ? String(p.maxTokens) : '', temperature: p.temperature === undefined || p.temperature === null ? '' : String(p.temperature), timeoutS: p.timeoutS ? String(p.timeoutS) : '',
+  maxTokens: p.maxTokens ? String(p.maxTokens) : '', temperature: p.temperature === undefined || p.temperature === null ? '' : String(p.temperature),
+  presencePenalty: p.presencePenalty === undefined || p.presencePenalty === null ? '' : String(p.presencePenalty), // QA 2026-12-19
+  timeoutS: p.timeoutS ? String(p.timeoutS) : '',
   maxConcurrent: p.maxConcurrent ? String(p.maxConcurrent) : '', // 2026-12-19
   thinking: p.thinking ?? '',
   thinkingSwitch: !!p.thinkingSwitch, // v0.10.2458
@@ -104,6 +106,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
       apiKey: draft.apiKey || undefined, model: draft.model.trim() || undefined, skipTls: draft.skipTls,
       maxTokens: draft.maxTokens ? Number(draft.maxTokens) : undefined,
       temperature: draft.temperature === '' ? undefined : Number(draft.temperature),
+      presencePenalty: draft.presencePenalty.trim() === '' ? null : Number(draft.presencePenalty), // QA 2026-12-19 — boş = null (temizle → model kartı); alan yoksa sunucu saklananı korur
       timeoutS: draft.timeoutS ? Number(draft.timeoutS) : undefined,
       maxConcurrent: draft.maxConcurrent.trim() ? Number(draft.maxConcurrent) : 0, // 2026-12-19 — boş = 0 (varsayılan 2; gönderilir: eski ayar temizlenebilsin)
       thinking: draft.thinking || undefined,
@@ -134,6 +137,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
   const saveSurface = () => run(() => api.putAISurfaceMap({ intent: surface.intent, background: surface.background, research: surface.research }), 'Yüzey eşlemesi kaydedildi');
   const options = payload.profiles.map(p => <option key={p.id} value={p.id}>{p.label || p.id}</option>);
   const draftHasKey = !!draft && !isNew && payload.profiles.some(p => p.id === draft.id && p.hasKey); // v0.10.2496
+  const draftPPNote = draft && !isNew ? payload.profiles.find(p => p.id === draft.id)?.presencePenaltyNote : undefined; // QA 2026-12-19
 
   // Faz 2 dilim 1 R11 — hücreler coremetry DataTable'ın renderCell'inde (kolonlar,
   // sıra, genişlikler aynı). undefined = DataTableCell'in soluk "—"sı.
@@ -269,6 +273,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
               <div className="flex flex-wrap items-start gap-3">
                 <Field label="Max tokens" small hint="boş = küresel" value={draft.maxTokens} onChange={e => set({ maxTokens: e.target.value })} inputMode="numeric" />
                 <Field label="Temperature" small hint="boş = küresel; 0 bir değerdir; Anthropic profillerinde uygulanmaz" value={draft.temperature} onChange={e => set({ temperature: e.target.value })} inputMode="decimal" />
+                <Field label="Presence penalty" small hint={draftPPNote || 'boş = model kartı; -2..2; yalnız düşünme kapalı kipte'} value={draft.presencePenalty} onChange={e => set({ presencePenalty: e.target.value })} inputMode="decimal" />
                 <Field label="Timeout (s)" small hint="boş = küresel" value={draft.timeoutS} onChange={e => set({ timeoutS: e.target.value })} inputMode="numeric" />
                 <Field label="Max concurrent calls" small hint="boş = 8 (özel base URL) ya da 2 (bulut); aynı sunucuyu kullanan profillerin en büyüğü geçerli" value={draft.maxConcurrent} onChange={e => set({ maxConcurrent: e.target.value })} inputMode="numeric" />
               </div>

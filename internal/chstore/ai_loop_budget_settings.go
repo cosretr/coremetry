@@ -24,11 +24,16 @@ const AILoopBudgetKey = "ai.loopBudget"
 
 // AILoopBudget — blob. Tüm sayılar 0 = sabit (ayar yok).
 type AILoopBudget struct {
-	MaxCalls      int       `json:"maxCalls"`
-	MaxRounds     int       `json:"maxRounds"`
-	MaxTokens     int64     `json:"maxTokens"`
-	MaxSeconds    int64     `json:"maxSeconds"`
-	ToolTextBytes int       `json:"toolTextBytes"`
+	MaxCalls      int   `json:"maxCalls"`
+	MaxRounds     int   `json:"maxRounds"`
+	MaxTokens     int64 `json:"maxTokens"`
+	MaxSeconds    int64 `json:"maxSeconds"`
+	ToolTextBytes int   `json:"toolTextBytes"`
+	// ToolTextRaise — QA 2026-12-19: toolTextBytes bu değişiklikten SONRA
+	// yazıldı (PUT alanı taşıdı) → kod varsayılanının üstündeki değer
+	// yükseltme sayılır. Bayraksız eski blob yalnız daraltır (eski anlam:
+	// varsayılanı aşan eski değer bugün de tavana kırpılıyordu).
+	ToolTextRaise bool      `json:"toolTextRaise,omitempty"`
 	UpdatedBy     string    `json:"updatedBy,omitempty"`
 	UpdatedAt     time.Time `json:"updatedAt,omitzero"`
 }
@@ -40,6 +45,9 @@ func NormalizeAILoopBudget(b AILoopBudget) AILoopBudget {
 	b.MaxTokens = max(b.MaxTokens, 0)
 	b.MaxSeconds = max(b.MaxSeconds, 0)
 	b.ToolTextBytes = max(b.ToolTextBytes, 0)
+	if b.ToolTextBytes == 0 {
+		b.ToolTextRaise = false
+	}
 	return b
 }
 

@@ -482,8 +482,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if label := applyProblemWindow(&req, stt, probScope, time.Now()); label != "" {
 		emit("step", map[string]string{"label": label})
 	}
-	ctx = withAnswerStyle(ctx, stt)                 // v0.10.2331 — B: cevap sınıfı (chat_answer_class.go); v1'de ctx aynen
-	emit = answerStyleFrom(ctx).wrapEmit(ctx, emit) // v0.10.2331 — üslup kapalıyken emit aynen
+	ctx = withAnswerStyle(ctx, stt)                              // v0.10.2331 — B: cevap sınıfı (chat_answer_class.go); v1'de ctx aynen
+	answerStyleFrom(ctx).setQuestion(lastUserText(req.Messages)) // QA 2026-12-19 — yabancı yazı dipnotu soruyu hariç tutar
+	emit = answerStyleFrom(ctx).wrapEmit(ctx, emit)              // v0.10.2331 — üslup kapalıyken emit aynen
 	// v0.10.2353 — I5 onaylı aksiyon kartı (chat_action_card.go); interaction kapalıyken emit aynen.
 	emit = s.beginChatActionTurn(ctx, exchangeID, agentctx.Sanitize(req.Context.Page)).wrapEmit(ctx, emit)
 	stepT := s.beginChatStepTurn(ctx, exchangeID, req.Context.Conversation, evm != nil) // v0.10.2363 — I1 adım sözleşmesi; kapalıyken nil, emit aynen
@@ -1505,7 +1506,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		v2p := &v2LoopPlan{Scope: us, Addendum: scopeAddendumFor(us, req.Messages, need, req.Context.Unscoped) +
 			s.briefingAskAddendum(ctx, us, req.Context.Env, req.Context.BriefingID, req.Context.BriefingLine) +
 			generalQuestionLoopAddendum(chstore.CurrentAIGeneralQuestions().Allow, lastUserText(req.Messages)), // v0.10.2123
-			Budget: narrowLoopBudget(chstore.CurrentAILoopBudget(), v2LoopCeilings(dm, exchangeMax, s.evidenceScale(ctx)))} // dilim 4; v0.10.2378 — araç metni tavanı ölçekli
+			Budget: narrowLoopBudget(chstore.CurrentAILoopBudget(), withToolTextRaise(v2LoopCeilings(dm, exchangeMax, s.evidenceScale(ctx)), s.evidenceBudgetOf(ctx).Window))} // dilim 4; v0.10.2378 — araç metni tavanı ölçekli; QA 2026-12-19 — admin yükseltmesi
 		if rtPlan != nil { // v0.10.1738 — rota grafikleri (CosreChart source=route) + ek + çipler
 			for _, sp := range rtPlan.Specs {
 				emit("block", blockSeq.Next(blocks.TypeChart, sp))

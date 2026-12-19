@@ -39,12 +39,18 @@ func playLiveGate(chunks []string) (joined string, pieces []string) {
 
 // blockInners — girdideki açık düşünce bloklarının İÇİ (kapanmamış blok
 // dâhil). Soyucudan bağımsız, düz tarama: en erken açılış, onun kapanışı.
+// leadingOnly etiket (QA 2026-12-19) yalnız öncesinde görünür metin yokken açılır.
 func blockInners(s string) []string {
 	var out []string
+	vis := ""
 	for {
 		at, which := -1, -1
 		for k, p := range thinkTagPairs {
-			if i := strings.Index(s, p.open); i >= 0 && (at < 0 || i < at) {
+			i := strings.Index(s, p.open)
+			if i >= 0 && p.leadingOnly && strings.TrimSpace(vis+s[:i]) != "" {
+				continue
+			}
+			if i >= 0 && (at < 0 || i < at) {
 				at, which = i, k
 			}
 		}
@@ -52,6 +58,7 @@ func blockInners(s string) []string {
 			return out
 		}
 		p := thinkTagPairs[which]
+		vis += s[:at]
 		s = s[at+len(p.open):]
 		j := strings.Index(s, p.close)
 		if j < 0 {
@@ -59,6 +66,9 @@ func blockInners(s string) []string {
 		}
 		out = append(out, s[:j])
 		s = s[j+len(p.close):]
+		if p.resetOnClose {
+			vis = ""
+		}
 	}
 }
 

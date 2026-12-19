@@ -221,6 +221,29 @@ type answerStyleTurn struct {
 	tier      string
 	regenTier string
 	regen     func(note string) (string, error)
+	// question — QA 2026-12-19: kullanıcının bu turdaki sorusu (yabancı yazı
+	// dipnotu kullanıcının yazdığı metni işaretlemesin; answer_seam_script.go).
+	question string
+}
+
+// setQuestion — turun kullanıcı sorusu (nil alıcıda no-op).
+func (t *answerStyleTurn) setQuestion(q string) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	t.question = q
+	t.mu.Unlock()
+}
+
+// questionText — turun kullanıcı sorusu ("" = bilinmiyor).
+func (t *answerStyleTurn) questionText() string {
+	if t == nil {
+		return ""
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.question
 }
 
 // markNarrating — anlatım kademesi (guided, genel cevap, döngü) başlıyor;

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -32,7 +33,18 @@ var thinkParityCases = []struct {
 	{"iki think bloğu", "<think>a</think>A<think>b</think>B", "B"},
 	{"kapanmamış think gizli", "Cevap <think>yarım düşünce", "Cevap"},
 	{"yalnız kapanmamış think", "<think>yarım düşünce", ""},
-	{"benzer ama etiket değil", "a <thinking> b <thin c", "a <thinking> b <thin c"},
+	{"benzer ama etiket değil", "a <thinkpad> b <thin c", "a <thinkpad> b <thin c"},
+	// QA 2026-12-19 — <thinking> yalnız BAŞTA düşünce bloğudur (içi düşer);
+	// düzyazı / satır içi kod / çitli kod / ikinci anma düz metin kalır.
+	{"baştaki thinking", "<thinking>I have all the data.</thinking>\n\n**Özet:** yavaş.", "**Özet:** yavaş."},
+	{"boşluktan sonra baştaki thinking", "\n  <thinking>plan</thinking>Cevap.", "Cevap."},
+	{"düzyazıda thinking", "Model bazen <thinking> yazar; cevap sürer.", "Model bazen <thinking> yazar; cevap sürer."},
+	{"satır içi kodda thinking", "Etiket `<thinking>` soyulur, sonra `</thinking>` gelir.", "Etiket `<thinking>` soyulur, sonra `</thinking>` gelir."},
+	{"çitli kodda thinking", "Örnek:\n```\n<thinking>x</thinking>\n```\nSon.", "Örnek:\n```\n<thinking>x</thinking>\n```\nSon."},
+	{"iki thinking anması", "a <thinking> b <thinking> c", "a <thinking> b <thinking> c"},
+	{"ortadaki thinking düz metin", "Özet: <thinking>plan</thinking>yavaş.", "Özet: <thinking>plan</thinking>yavaş."},
+	{"baştaki bloktan sonra anma düz", "<thinking>plan notu</thinking>Cevap: <thinking> etiketi.", "Cevap: <thinking> etiketi."},
+	{"thinking sonra think", "<thinking>a</thinking>X<think>t</think>Y", "Y"},
 	{"küçüktür işareti", "p95 < 200ms ve x<t", "p95 < 200ms ve x<t"},
 	{"gemma baştaki", "<|channel>thought plan<channel|>Cevap.", "Cevap."},
 	{"gemma boşluklu", "<|channel>thought\nservis yavaş mı?\n<channel|>\n\nCevap: evet.", "Cevap: evet."},
@@ -158,4 +170,32 @@ func TestGemmaThoughtNeverReachesFinalAnswer(t *testing.T) {
 			}
 		}
 	})
+}
+
+// QA 2026-12-19 — `<thinking>` çalışma notu nihai cevaba girmez; yalnız
+// nottan oluşan cevap KURTARILMAZ (boş → çağıranın boş-cevap yolu).
+func TestThinkingBlockNeverReachesFinalAnswer(t *testing.T) {
+	const content = "<thinking>I have all the data I need. Let me now create the response.</thinking>\n\n**Özet:** gateway yavaş."
+	body := `{"choices":[{"message":{"content":` + strconv.Quote(content) + `},"finish_reason":"stop"}]}`
+	out, err := parseOpenAIToolsChat([]byte(body), labelOpenAI, offeredT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Text != "**Özet:** gateway yavaş." {
+		t.Fatalf("free loop Text=%q", out.Text)
+	}
+	only := `{"choices":[{"message":{"content":"<thinking>Let me now create the response.</thinking>"},"finish_reason":"stop"}]}`
+	out, err = parseOpenAIToolsChat([]byte(only), labelOpenAI, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Text != "" {
+		t.Fatalf("yalnız not kurtarıldı: %q", out.Text)
+	}
+	if got := SalvageAnswer("<thinking>plan</thinking>", "", ""); got != "" {
+		t.Fatalf("SalvageAnswer notu kurtardı: %q", got)
+	}
+	if _, err := ParseOpenAIChat([]byte(only)); err == nil {
+		t.Fatal("yalnız not boş cevap (EmptyAnswerError) sayılmadı")
+	}
 }

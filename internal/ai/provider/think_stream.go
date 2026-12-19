@@ -16,7 +16,8 @@ import "strings"
 //     parçaları geri alır). Ortadaki tek düşünce bloğu da bu yüzden
 //     güvenli: blok kapanınca öncesi geri alınır.
 //
-// Gemma kanal biçimi (`<|channel>thought … <channel|>`) da gizlenir.
+// Gemma kanal biçimi (`<|channel>thought … <channel|>`) ve `<thinking>…
+// </thinking>` (QA 2026-12-19) da gizlenir.
 //
 // Kapanmamış blok (akış `<think>…` ortasında bitti): içi gizli kalır.
 //
@@ -31,17 +32,38 @@ type thinkTagPair struct {
 	// resetOnClose — kapanış, buffered StripThinking'in "son </think>
 	// sonrası" kuralını tetikler (öncesi geri alınır).
 	resetOnClose bool
+	// noSalvage — blok yalnız ÇALIŞMA NOTUDUR: metin yalnız bu bloktan
+	// oluşuyorsa ThinkingContent onu cevap diye kurtarmaz → boş cevap
+	// (çağıranın mevcut boş-cevap yolu: EmptyAnswerError / döngünün boş tur
+	// işlemi). QA 2026-12-19: Qwen sınıfı model `<thinking>I have all the
+	// data… Let me now create the response…</thinking>` yazıyor; bu İngilizce
+	// plan notu kurtarılırsa nihai cevap kılığına girer.
+	noSalvage bool
+	// leadingOnly — QA 2026-12-19 (inceleme): etiket yalnız içeriğin / akışın
+	// BAŞINDA (öncesinde yalnız boşluk, henüz görünür metin yok) açılırsa
+	// düşüncedir. Düzyazıda, satır içi kodda (`<thinking>`) ya da çitli kod
+	// bloğunda geçen anma düz metin kalır: aksi hâlde kapanmamış "blok"
+	// cevabın geri kalanını gizler, iki anma arası silinirdi.
+	leadingOnly bool
 }
 
 var thinkTagPairs = []thinkTagPair{
 	{open: thinkOpen, close: thinkClose, resetOnClose: true},
 	{open: "<|channel>thought", close: "<channel|>"},
+	// QA 2026-12-19 (tune koşusu, q05) — `<thinking>…</thinking>` nihai
+	// cevaba sızıyordu (tablo yalnız <think> ve Gemma kanalını tanıyordu).
+	// Kapanışı öncesini geri ALMAZ (</think>'in "son kapanış sonrası" kuralı
+	// yalnız <think> içindir): yalnız bloğun içi düşer.
+	{open: "<thinking>", close: "</thinking>", noSalvage: true, leadingOnly: true},
 }
 
 // thinkStripper — sıfır değeri kullanıma hazır.
 type thinkStripper struct {
 	buf string // henüz karar verilmemiş kuyruk (etiket öneki olabilir)
 	in  int    // 0 = dışarıda; aksi hâlde thinkTagPairs indeksi+1
+	// seen — boşluk dışı görünür metin yayınlandı (leadingOnly etiketler artık
+	// açılmaz). Bir reset (</think>) öncesini geri aldığı için sıfırlar.
+	seen bool
 }
 
 // Feed bir içerik parçasını tüketir. out: şimdi yayınlanabilecek görünür
@@ -58,6 +80,7 @@ func (t *thinkStripper) Feed(s string) (out string, reset bool) {
 				if p.resetOnClose {
 					reset = true
 					vis.Reset()
+					t.seen = false
 				}
 				continue
 			}
@@ -68,7 +91,11 @@ func (t *thinkStripper) Feed(s string) (out string, reset bool) {
 		// dışarıda: en erken açılış (ya da başıboş </think>) etiketini bul
 		at, which, stray := -1, 0, false
 		for k, p := range thinkTagPairs {
-			if i := strings.Index(t.buf, p.open); i >= 0 && (at < 0 || i < at) {
+			i := strings.Index(t.buf, p.open)
+			if i >= 0 && p.leadingOnly && (t.seen || strings.TrimSpace(vis.String()+t.buf[:i]) != "") {
+				continue // başta değil: düz metin
+			}
+			if i >= 0 && (at < 0 || i < at) {
 				at, which, stray = i, k+1, false
 			}
 		}
@@ -86,13 +113,18 @@ func (t *thinkStripper) Feed(s string) (out string, reset bool) {
 			t.buf = t.buf[at+len(thinkClose):]
 			reset = true
 			vis.Reset()
+			t.seen = false
 			continue
 		}
 		vis.WriteString(t.buf[:at])
 		t.buf = t.buf[at+len(thinkTagPairs[which-1].open):]
 		t.in = which
 	}
-	return vis.String(), reset
+	out = vis.String()
+	if strings.TrimSpace(out) != "" {
+		t.seen = true
+	}
+	return out, reset
 }
 
 // Flush akışın sonunda tutulan kuyruğu boşaltır. Blok içindeysek (kapanmamış

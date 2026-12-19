@@ -54,3 +54,39 @@ func TestServiceOpTotalsSQLBounds(t *testing.T) {
 		t.Fatal("alt sorgu / ham span okuması olmamalı")
 	}
 }
+
+// QA 2026-12-19 — operasyona daraltılmış hata profili: aynı sınırlar + name koşulu,
+// bind sırası yer tutucularla aynı; daraltmasız SQL bayt bayt eski.
+func TestServiceOperationErrorProfileSQL(t *testing.T) {
+	from := time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
+	to := from.Add(30 * time.Minute)
+	for _, env := range []string{"", "prep"} {
+		for _, w := range []bool{false, true} {
+			sql := ServiceOperationErrorProfileSQLW(env != "", w)
+			args := ServiceOperationErrorProfileArgs("orders-api", "Orders.Create", env, from, to)
+			if n := strings.Count(sql, "?"); n != len(args) {
+				t.Fatalf("env=%q w=%v: %d yer tutucu, %d bind", env, w, n, len(args))
+			}
+			pre := "PREWHERE service_name = ? AND status_code = 'error'"
+			if env != "" {
+				pre += " AND deploy_env = ?"
+			}
+			for _, s := range []string{pre + " AND name = ?", "WHERE time >= ? AND time < ?", "LIMIT ?", "max_execution_time = 8", "read_overflow_mode = 'break'"} {
+				if !strings.Contains(sql, s) {
+					t.Errorf("env=%q w=%v: %q yok", env, w, s)
+				}
+			}
+			if i := 1; env != "" {
+				i = 2
+				if args[i] != "Orders.Create" {
+					t.Fatalf("bind sırası: %v", args)
+				}
+			} else if args[i] != "Orders.Create" {
+				t.Fatalf("bind sırası: %v", args)
+			}
+			if strings.Contains(ServiceErrorProfileSQLW(env != "", w), " AND name = ?") {
+				t.Fatal("servis profili daraltıldı")
+			}
+		}
+	}
+}

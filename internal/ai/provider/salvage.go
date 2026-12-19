@@ -50,6 +50,9 @@ func StripThinking(s string) string {
 func ThinkingContent(s string) string {
 	at, pair := -1, thinkTagPair{}
 	for _, p := range thinkTagPairs {
+		if p.noSalvage { // QA 2026-12-19 — çalışma notu bloğu kurtarılmaz (think_stream.go)
+			continue
+		}
 		if i := strings.Index(s, p.open); i >= 0 && (at < 0 || i < at) {
 			at, pair = i, p
 		}
