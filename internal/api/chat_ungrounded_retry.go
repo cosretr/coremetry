@@ -63,6 +63,10 @@ type ungroundedIn struct {
 	HasSpecs    bool
 	CodeTurn    bool
 	ApprovalRun bool
+	// FollowUp / Question — QA 2026-12-19: konuşmanın ilk turu değil ve
+	// kullanıcının bu turdaki sorusu (araçsız devam cevabı kapısı).
+	FollowUp bool
+	Question string
 }
 
 // next — cevap turu ek tur gerektiriyorsa konuşmaya eklenecek iki mesaj
@@ -81,14 +85,39 @@ func (u *ungroundedRetry) next(ctx context.Context, in ungroundedIn) []copilot.C
 	if dl, ok := ctx.Deadline(); ctx.Err() != nil || (ok && time.Until(dl) < ungroundedMinTime) {
 		return nil
 	}
-	toks := verifyTurnFrom(ctx).ungroundedValues(text)
-	if len(toks) < ungroundedMinClaims {
+	var note string
+	if toks := verifyTurnFrom(ctx).ungroundedValues(text); len(toks) >= ungroundedMinClaims {
+		note = copilot.ChatUngroundedValuesNote(toks)
+	} else if st := chatContextFromCtx(ctx); st != nil && noToolTelemetryAnswer(in.FollowUp, len(in.Tools), in.Question, st.ctx, text) {
+		note = copilot.ChatNoToolReadNote() // QA 2026-12-19 — rakamsız iddia ya da yer tutucu
+	}
+	if note == "" {
 		return nil
 	}
 	draft := in.Turn
 	u.used, u.draft = true, &draft
 	verifyTurnFrom(ctx).noteReread()
-	return []copilot.ChatMessage{{Role: "assistant", Text: text}, {Role: "user", Text: copilot.ChatUngroundedValuesNote(toks)}}
+	return []copilot.ChatMessage{{Role: "assistant", Text: text}, {Role: "user", Text: note}}
+}
+
+// noToolTelemetryAnswer — SAF (QA 2026-12-19): devam turunda hiçbir araç
+// çağrılmadan yazılmış telemetri cevabı. Canlı örnekler: "deploy oldu mu?"
+// → "son 1 saatte deploy yok." ve "son 6 saatte de böyle miydi?" → "6 saati
+// 1 saate kıyasladım; sayıları okuyorum." — ikisinde de rakamlı iddia yok
+// (ungroundedMinClaims kapısına takılmaz), ama soru canlı veri istiyor.
+// Soru sınıfı durum / hata avı / karşılaştırma ve konuşmanın öznesi var;
+// cevap kullanıcıya geri sorulan tek bir soru ise (açıklama isteği) ek tur yok.
+func noToolTelemetryAnswer(followUp bool, tools int, question string, st ChatContext, answer string) bool {
+	if !followUp || tools > 0 || !stateHasSubject(st) {
+		return false
+	}
+	switch answerClassHint(question, st, false) {
+	case classStatus, classErrorHunt, classCompare:
+	default:
+		return false
+	}
+	a := strings.TrimSpace(answer)
+	return !(strings.HasSuffix(a, "?") && !strings.ContainsAny(a, ".!\n") && !strings.ContainsAny(a, "0123456789"))
 }
 
 // restore — ek turdan sonra döngü cevapsız kaldıysa ilk cevap geri gelir.

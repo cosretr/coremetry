@@ -157,7 +157,7 @@ func withAssumeClause(payload any, clause string) any {
 	for k, v := range m {
 		out[k] = v
 	}
-	out["text"] = clause + "\n\n" + text
+	out["text"] = clause + "\n\n" + dropNamedPrefix(text, clause) // QA 2026-12-19 — servis iki kez anılmaz (chat_answer_echo.go)
 	return out
 }
 

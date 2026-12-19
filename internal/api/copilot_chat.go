@@ -1842,7 +1842,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			}
 			reread.restoreUnusable(dctx, &turn)
 			if msgs := reread.next(ctx, ungroundedIn{Turn: turn, Tools: append(opPre.seededTools(), calledTools...), Round: round, Max: maxRounds, CallsLeft: callsLeft,
-				HasSpecs: len(specs) > 0, CodeTurn: ct.On, ApprovalRun: apCont.on}); msgs != nil {
+				HasSpecs: len(specs) > 0, CodeTurn: ct.On, ApprovalRun: apCont.on,
+				FollowUp: lf.On && chatUserTurns(req.Messages) > 1, Question: lastUserText(req.Messages)}); msgs != nil { // QA 2026-12-19 — araçsız devam cevabı (döngü-önce)
 				conv = append(conv, msgs...)
 				emit("step", map[string]string{"label": chatUngroundedRetryLabel})
 				emit("delta", chatDeltaPayload(copilot.TextDelta{Reset: true}))
@@ -1859,7 +1860,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// v0.10.1324 — yineleme/yankı süzgeci + düşüş, sanitizeAnswerLinks'ten ÖNCE.
 			answerText := honest
 			if honest == "" {
-				answerText = finalAnswerText(turn, loopPrompt, round)
+				answerText = stripServerEchoes(finalAnswerText(turn, loopPrompt, round)) // QA 2026-12-19 — künye / varsayım cümlesi yankısı (chat_answer_echo.go)
 			}
 			// v0.10.2331 — B: sınıf tavanı dolduysa son tam cümlede biter (üslup kapalıyken aynen).
 			answerText = answerEndClean(ctx, answerText)

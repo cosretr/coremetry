@@ -172,6 +172,7 @@ var chatStateRedisless = func(s *Server) bool { return cache.IsNoop(s.cache) }
 // chatStateTurn — bir turun durum işlemi. nil = kapalı (her metot nil-güvenli).
 type chatStateTurn struct {
 	st       *chatContextState
+	verify   *answerVerifyTurn // QA 2026-12-19 — turun doğrulayıcısı (nil = kapalı); finalize doğrulanmış değerleri taşır
 	res      stateResolveOut
 	svcNames []string
 	loc      *time.Location
@@ -251,7 +252,7 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 			st.ctx, st.dirty = next, true
 		}
 	}
-	stt := &chatStateTurn{st: st, svcNames: svcs, loc: loc, s: s}
+	stt := &chatStateTurn{st: st, svcNames: svcs, loc: loc, s: s, verify: verifyTurnFrom(ctx)}
 	// v0.10.2334 (G) — kullanıcının kaydı (önbellekli tek nokta okuma; değerlendirmede yok).
 	uid, prefs := s.cosreUserTurnPrefs(ctx)
 	stt.uid = uid
@@ -690,6 +691,7 @@ func (t *chatStateTurn) finalize() {
 	if len(c.Ledger) == 0 {
 		c.Ledger = nil
 	}
+	c.Grounded = carryGrounded(t.verify.groundedValues(), c.Grounded)           // QA 2026-12-19 — doğrulanmış değerler sonraki turun kanıtı
 	c.Rows, c.Steps, c.Picked = finalRows(c.Rows, t.rows, t.picked), t.steps, 0 // v0.10.2472
 	if len(t.rows) == 0 && t.picked > 0 {
 		c.Picked = t.picked

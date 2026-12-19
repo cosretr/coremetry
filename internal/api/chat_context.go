@@ -108,6 +108,11 @@ type ChatContext struct {
 	Address      string     `json:"address,omitempty"` // sen | siz
 	Offer        *chatOffer `json:"offer,omitempty"`   // sunucunun/asistanın önerdiği sonraki adım
 	Ledger       []chatFact `json:"ledger,omitempty"`  // son turun ≤5 olgusu (kanıt defteri)
+	// Grounded — QA 2026-12-19 (answer_verify_carry.go): önceki turların
+	// cevabında doğrulayıcıdan geçmiş ölçümler ve adlar ("443 ms", "%8,68"; en yenisi
+	// başta, ≤ verifyGroundedMax). Sonraki turda aynı değer yeniden yazılınca
+	// "bu turun verisinde bulunamadı" işareti almaz. İstemciye yansımaz.
+	Grounded []string `json:"grounded,omitempty"`
 	// Corrections — v0.10.2334 (G, chat_state_correction.go): bu konuşmanın
 	// varlık düzeltmeleri (≤5); aynı deyim konuşmada doğrudan yeni varlığa
 	// çözülür, öneri kartı bir kez çıkar. Yalnız v2 + durum açıkken yazılır.

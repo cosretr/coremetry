@@ -180,6 +180,7 @@ func verifyAnswer(tier, answer string, ev verifyEvidence, catalog []string) veri
 		quotes, text = verifyQuotePass(text, func() string { return verifyNormEvidence(ev) })
 		res.Claims = append(res.Claims, quotes...)
 	}
+	text = verifyMaskOffers(text) // QA 2026-12-19 — öneri cümlesi iddia değil
 	names, text := verifyNameClaims(text, catalog, general)
 	for _, n := range names {
 		st := verifyMismatch
@@ -1053,6 +1054,43 @@ func verifyNameClaims(s string, catalog []string, general bool) ([]string, strin
 		}
 	}
 	return out, s
+}
+
+// verifyOfferStopRe — cümle sonu (nokta / soru / ünlem / üç nokta + boşluk ya da metin sonu).
+var verifyOfferStopRe = regexp.MustCompile(`[.!?…]+(\s|$)`)
+
+// verifyMaskOffers — SAF (QA 2026-12-19): cevabın SON paragrafındaki öneri
+// cümlesi ("İstersen son 24 saate genişletip bakayım.", "Pencereyi 16–17
+// Aralık'a kaydırıp tekrarlayayım mı?") iddia değil, teklif: içindeki pencere,
+// tarih ve ad bu turun verisinde aranmaz. Öneri = "istersen / isterseniz" ile
+// başlayan ya da soru işaretiyle biten cümle. Gövde cümleleri aynen denetlenir.
+func verifyMaskOffers(s string) string {
+	start := 0
+	if i := strings.LastIndex(strings.TrimRight(s, " \t\r\n"), "\n\n"); i >= 0 {
+		start = i + 2
+	}
+	para := s[start:]
+	var b strings.Builder
+	b.WriteString(s[:start])
+	prev := 0
+	emit := func(sent string) {
+		t := strings.TrimSpace(sent)
+		low := strings.ToLower(strings.TrimLeft(t, "-*> "))
+		offer := strings.HasSuffix(t, "?") || strings.HasPrefix(low, "istersen") || strings.HasPrefix(low, "i̇stersen")
+		if offer {
+			b.WriteString(" ")
+			return
+		}
+		b.WriteString(sent)
+	}
+	for _, m := range verifyOfferStopRe.FindAllStringIndex(para, -1) {
+		emit(para[prev:m[1]])
+		prev = m[1]
+	}
+	if prev < len(para) {
+		emit(para[prev:])
+	}
+	return b.String()
 }
 
 // ── metin hazırlığı ──────────────────────────────────────────────────────

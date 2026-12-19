@@ -75,8 +75,12 @@ func TestResolveTurnWindowTable(t *testing.T) {
 
 func TestResolveInheritanceGuards(t *testing.T) {
 	prev := ChatContext{Service: "checkout", Env: "prod", RangeS: 3600, RangeExplicit: true, Operation: "GET /cart", Trace: strings.Repeat("a", 32)}
-	if out := resolveQ("deploy mu vardı", prev); !out.InheritService || !out.InheritEnv || !out.InheritWindow || out.ServiceSet {
+	if out := resolveQ("hata mı vardı", prev); !out.InheritService || !out.InheritEnv || !out.InheritWindow || out.ServiceSet {
 		t.Fatalf("kısa devam devralmalı: %+v", out)
+	}
+	// QA 2026-12-19 — deploy sorusu servis / ortamı devralır, kısa pencereyi değil (24 sa taban).
+	if out := resolveQ("deploy mu vardı", prev); !out.InheritService || !out.InheritEnv || out.InheritWindow || out.Next.RangeS != 86400 || out.ServiceSet {
+		t.Fatalf("deploy devamı: %+v", out)
 	}
 	out := resolveQ("payments'ta deploy mu vardı", prev)
 	if !out.ServiceSet || out.InheritService || out.Next.Service != "payments" || out.Next.Operation != "" || out.Next.Trace != "" {

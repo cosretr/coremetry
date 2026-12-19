@@ -223,6 +223,10 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	out.InheritService = follow && !out.ServiceSet && prev.Service != ""
 	out.InheritEnv = follow && !out.EnvSet && prev.Env != ""
 	out.InheritWindow = follow && !out.WindowSet && prev.RangeExplicit && prev.RangeS > 0
+	if rs := deployWindowFloor(toks, out.WindowSet, out.Next); rs > 0 { // QA 2026-12-19 — deploy sorusu kısa pencereyi devralmaz
+		out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = rs, 0, fmtRangeTR(rs), true
+		out.WindowSet, out.InheritWindow = true, false
+	}
 	// Arama yuvaları (IP, uç nokta, süzgeç) kısa devam kuralında kalır: uzun
 	// soru yeni bir arama tarif ediyor olabilir ("aynı endpoint" ayrıca devralır).
 	short := follow && utf8.RuneCountInString(norm) <= followUpMaxRunes
@@ -569,4 +573,18 @@ func addressMarker(toks []string) string {
 		return addressSen
 	}
 	return ""
+}
+
+// deployWindowFloor — SAF (QA 2026-12-19): pencere yazmayan deploy sorusu
+// ("deploy oldu mu?") önceki turun kısa penceresini (son 1 saat) devralmaz;
+// deploy aramasının tabanı guidedDeployMinLookback (24 sa) uygulanır. Canlı
+// örnek: servis ~2 saat önce deploy olmuştu, cevap "son 1 saatte deploy yok"
+// dedi. Dönüş = yeni pencere (s); 0 = dokunma (soruda pencere var, deploy
+// sorusu değil, geçmişte biten pencere ya da pencere zaten ≥ taban).
+func deployWindowFloor(toks []string, windowSet bool, c ChatContext) int64 {
+	floor := int64(guidedDeployMinLookback / time.Second)
+	if windowSet || c.WinToMs != 0 || c.RangeS <= 0 || c.RangeS >= floor || !tokenHasPrefix(toks, "deploy", "rollout") {
+		return 0
+	}
+	return floor
 }

@@ -44,6 +44,16 @@ func ChatEmptyAnswerNote() string {
 	return "\n\nNOT: Önceki turun boş döndü (ne metin ne araç çağrısı). Şimdi soruya kısa ve doğrudan bir cevap yaz ya da gereken aracı çağır."
 }
 
+// ChatNoToolReadNote — devam sorusuna hiçbir araç çağırmadan verilmiş
+// telemetri cevabından sonraki tek ek turun düzeltme notu (api/chat_ungrounded_retry.go):
+// "deploy yok", "sayıları okuyorum" gibi okunmamış iddia ya da yer tutucu
+// cümle teslim edilmez; model aracı çağırır.
+func ChatNoToolReadNote() string {
+	return "DÜZELTME: Bu soru canlı telemetri istiyor ama bu turda hiçbir araç çağırmadın; önceki cevaplar ve " +
+		"konuşma geçmişi bu sorunun kanıtı değil. Gereken aracı ŞİMDİ çağır ve cevabı yalnız okuduğun veriyle yaz. " +
+		"\"bakıyorum / okuyorum\" gibi yapılmamış bir okumayı duyuran cümle yazma. Bu düzeltmeden kullanıcıya söz etme."
+}
+
 // ChatUngroundedValuesNote — veri okumadan yazılmış rakamlı cevaptan sonraki tek
 // ek turun düzeltme notu (api/chat_ungrounded_retry.go): values = bu turda
 // hiçbir araçtan okunmamış değerler; en çok altısı yazılır.

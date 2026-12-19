@@ -102,3 +102,46 @@ func TestUngroundedRetrySkipped(t *testing.T) {
 		})
 	}
 }
+
+// QA 2026-12-19 — döngü-önce devam turu: model araç çağırmadan rakamsız
+// telemetri iddiası yazdı ("deploy yok"); ≥2 ölçüm kapısına takılmadığı için
+// "⚠ hiçbir telemetri aracı çağrılmadı" notuyla teslim ediliyordu. Şimdi tek
+// ek tur aracı ister; ikinci kez de araçsız kalırsa bugünkü notlu cevap çıkar.
+func TestNoToolFollowUpIsReread(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		obeys     bool
+		wantTools int
+	}{{"araç çağırır", true, 2}, {"yine araçsız", false, 1}} {
+		t.Run(c.name, func(t *testing.T) {
+			setLoopFirst(t, chstore.CosreLoopFirstAll)
+			setVerification(t, chstore.CosreVerifyEnforce)
+			rg := newStateRig(t, func(last string, n int) map[string]any {
+				switch {
+				case strings.HasPrefix(last, "DÜZELTME:") && c.obeys && n == 0:
+					return toolCallMsg([2]string{"compare_periods", `{"service":"checkout"}`})
+				case strings.HasPrefix(last, "DÜZELTME:") && c.obeys:
+					return answerMsg("Son 24 saatte bir deploy var.")
+				case strings.Contains(last, "deploy") || strings.HasPrefix(last, "DÜZELTME:"):
+					return answerMsg("Son 1 saatte deploy yok.")
+				case n == 0:
+					return toolCallMsg([2]string{"compare_periods", `{"service":"checkout"}`})
+				}
+				return answerMsg("checkout sakin görünüyor.")
+			}, nil)
+			rg.ask("checkout son 1 saatte nasıl?", nil)
+			body := rg.ask("deploy oldu mu?", nil)
+			got := v2AnswerText(body)
+			if strings.Count(body, chatUngroundedRetryLabel) != 1 {
+				t.Fatalf("tek ek tur beklenirdi: %q", got)
+			}
+			if n := len(rg.tools.snapshot()); n != c.wantTools {
+				t.Fatalf("araç sayısı %d, want %d", n, c.wantTools)
+			}
+			noTool := strings.Contains(got, "hiçbir telemetri aracı çağrılmadı")
+			if c.obeys == noTool || strings.Count(got, "⚠ Kaynak:") > 1 {
+				t.Fatalf("cevap: %q", got)
+			}
+		})
+	}
+}
