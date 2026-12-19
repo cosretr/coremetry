@@ -31,6 +31,9 @@ export interface KafkaFamilyResolution {
   consume: boolean;
   tried: string[];
   reason?: string;
+  /** 2026-12-19 (Messaging tur 3, M6) — env/cluster verilince ailenin tüketim (yoksa üretim) metriğine karşı
+   *  çözülen ortam kapsamı (RED ailesinin envScope'uyla aynı şekil); terim yoksa ya da aile yoksa gelmez. */
+  envScope?: import('./types').HttpEnvScope;
 }
 
 export interface ServiceMsgTopic {

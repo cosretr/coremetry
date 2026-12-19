@@ -2091,6 +2091,9 @@ td.num.mono, th.num.mono { font-family: inherit; font-size: inherit; }
    ("4.0K…"). Blok satır; rozetin kendi sol boşluğu sağa yaslı hücrede zararsız. */
 .cell-delta { display: block; line-height: 1.2; }
 .cell-faint { color: var(--text3); }
+/* 2026-12-19 (Messaging tur 3, M2) — ortak topic değeri işareti: soluk noktalı alt çizgi; genişlik ve satır
+   boyu almaz, alarm rengi yok. Anlamı hücrenin ipucunda (DependenciesTable kafkaCell). */
+.dep-shared { text-decoration: underline dotted var(--text3); text-underline-offset: 3px; }
 /* v0.10.942 (tablo standardı dilim 3) — satırı KİMLİKLEYEN hücrenin ağırlığı
    (satır içi `fontWeight: 600`, 17 hücre); boyut/renk değil, yalnız ağırlık. */
 .cell-strong { font-weight: 600; }

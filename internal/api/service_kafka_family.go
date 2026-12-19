@@ -5,7 +5,7 @@ package api
 // örneklenmemiş), sonra span'leri okur — RED'in metrik-önce ilkesi
 // (red_family.go, v0.10.2435) messaging'e.
 //
-//	GET /api/services/{name}/kafka-family?to=            (metricsrc=vm)
+//	GET /api/services/{name}/kafka-family?to=[&env=&cluster=]  (metricsrc=vm)
 //	GET /api/services/{name}/messaging-spans?from=&to=   (span yedeği)
 //
 // Aile kataloğu SAF ve sıralı; VM'deki Prometheus yazımları:
@@ -25,8 +25,15 @@ package api
 // Yoklama hatası → state "unknown" (okunamadı ≠ yok); FE bugünkü panoyu
 // çizer, span yedeğine SESSİZCE geçmez.
 //
+// 2026-12-19 (Messaging tur 3, M6) — env / cluster verilince seçilen ailenin
+// tüketim (yoksa üretim) metriğine karşı ortam kapsamı çözülür: RED ailesiyle
+// AYNI çözücü (resolveMetricEnvScopeMapped — etiket o metrikte keşfedilir,
+// tahmin edilmez) ve aynı cevap şekli (envScope). Terim yoksa alan yok ve
+// anahtar eskisiyle aynı.
+//
 // Sınırlar: servis süzgeci kesin (service_name), yoklama [1h] pencereli,
-// sonuç 60 sn önbellekte (anahtar servis + 10 dk'lık `to` kovası). Span
+// sonuç 60 sn önbellekte (anahtar servis + 10 dk'lık `to` kovası; terim
+// varsa + env/cluster ve cluster'ın span ortamları). Span
 // yedeği serveCached 30 sn, anahtar servis + pencere + grenlik.
 
 import (
@@ -99,6 +106,9 @@ type kafkaFamilyResolution struct {
 	Consume bool         `json:"consume"`
 	Tried   []string     `json:"tried"`
 	Reason  string       `json:"reason,omitempty"`
+	// EnvScope — 2026-12-19 (M6): yalnız env/cluster terimi varken ve aile
+	// metrikse; RED ailesinin envScope'uyla aynı şekil (FE httpEnvScopeView).
+	EnvScope *httpEnvScope `json:"envScope,omitempty"`
 }
 
 // kafkaPromStr — SAF: PromQL dize değişmezi (çift tırnak, kaçışlı).
@@ -187,10 +197,59 @@ func resolveServiceKafkaFamily(ctx context.Context, rd kafkaInstantReader, servi
 }
 
 // kafkaFamilyKey — önbellek anahtarı: servis (hash) + 10 dk'lık `to` kovası.
-func kafkaFamilyKey(service string, to time.Time) string {
+// scope: ortam terimleri + cluster'ın span ortamları (kafkaScopeSig); boşsa
+// anahtar v1 ile bayt bayt aynı.
+func kafkaFamilyKey(service string, to time.Time, scope string) string {
 	h := fnv.New64a()
 	h.Write([]byte(service))
-	return fmt.Sprintf("svc-kafka-family:v1:%x:%d", h.Sum64(), to.Truncate(10*time.Minute).Unix())
+	if scope == "" {
+		return fmt.Sprintf("svc-kafka-family:v1:%x:%d", h.Sum64(), to.Truncate(10*time.Minute).Unix())
+	}
+	g := fnv.New64a()
+	g.Write([]byte(scope))
+	return fmt.Sprintf("svc-kafka-family:v2:%x:%d:s=%x", h.Sum64(), to.Truncate(10*time.Minute).Unix(), g.Sum64())
+}
+
+// kafkaScopeSig — SAF: anahtarın kapsam parçası (env, cluster, span ortamları).
+func kafkaScopeSig(env, cluster string, clusterEnvs []string) string {
+	if env == "" && cluster == "" {
+		return ""
+	}
+	return env + "\x00" + cluster + "\x00" + strings.Join(clusterEnvs, "|")
+}
+
+// kafkaEnvScopeMetric — SAF: ortam kapsamının çözüleceği metrik — seçilen
+// ailenin tüketim metriği, servis yalnız üretiyorsa üretim metriği. Aile yoksa
+// "" (kapsam çözülemez; FE bandı "uygulanmadı" der).
+func kafkaEnvScopeMetric(res kafkaFamilyResolution) string {
+	if res.State != kafkaSrcMetric || res.Family == nil {
+		return ""
+	}
+	if res.Consume {
+		return res.Family.Consume
+	}
+	if res.Produce {
+		return res.Family.Produce
+	}
+	return ""
+}
+
+// kafkaFamilyEnvScope — terim yoksa nil; ailesiz çözümde nil (FE: unresolved);
+// etiket okuması başarısızsa Failed kapsam (FE: error bandı).
+func (s *Server) kafkaFamilyEnvScope(ctx context.Context, vm httpEnvLabelReader, res kafkaFamilyResolution, terms map[string]string, clusterEnvs []string, at time.Time) *httpEnvScope {
+	if len(terms) == 0 {
+		return nil
+	}
+	m := kafkaEnvScopeMetric(res)
+	if m == "" {
+		return nil
+	}
+	sc, err := s.resolveMetricEnvScopeMapped(ctx, vm, m, terms, clusterEnvs, at)
+	if err != nil {
+		fs := httpEnvScopeFailed(err)
+		return &fs
+	}
+	return &sc
 }
 
 // getServiceKafkaFamily — GET /api/services/{name}/kafka-family
@@ -211,19 +270,30 @@ func (s *Server) getServiceKafkaFamily(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, kafkaFamilyResolution{State: kafkaSrcSpans, Tried: []string{}, Reason: "metricsrc≠vm"})
 		return
 	}
+	q := r.URL.Query()
+	env := strings.TrimSpace(q.Get("env"))
+	cluster := strings.TrimSpace(q.Get("cluster"))
+	if len(env) > httpEnvScopeTermMax || len(cluster) > httpEnvScopeTermMax {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("env/cluster en çok %d karakter", httpEnvScopeTermMax))
+		return
+	}
 	now := time.Now()
-	to := parseTime(r.URL.Query().Get("to"))
+	to := parseTime(q.Get("to"))
 	if to.IsZero() || to.After(now) {
 		to = now
 	}
-	s.serveCached(w, r, kafkaFamilyKey(name, to), 60*time.Second, func(ctx context.Context) (any, error) {
+	terms := httpEnvScopeTerms(env, cluster)
+	clusterEnvs := s.serviceClusterEnvs(r.Context(), name, cluster, to)
+	s.serveCached(w, r, kafkaFamilyKey(name, to, kafkaScopeSig(env, cluster, clusterEnvs)), 60*time.Second, func(ctx context.Context) (any, error) {
 		res, rerr := resolveServiceKafkaFamily(ctx, vm, name, to)
 		if rerr != nil {
 			if errors.Is(rerr, context.Canceled) {
 				return nil, rerr
 			}
 			res.Reason = "VictoriaMetrics okuması BAŞARISIZ (okunamadı ≠ yok): " + string(sourcestate.Classify(rerr))
+			return res, nil
 		}
+		res.EnvScope = s.kafkaFamilyEnvScope(ctx, vm, res, terms, clusterEnvs, to)
 		return res, nil
 	})
 }

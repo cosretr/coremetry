@@ -42,27 +42,50 @@ export function lagTone(lag: number | undefined): string {
 }
 
 /** v0.10.1961 — Kafka UI kolon hücreleri (Partitions · Producers · Consumers · Produce/s · Consume/s);
- *  v0.10.2205: kolon kimliğiyle tek hücre (kullanıcı kolon sırası). */
-function kafkaCell(id: string, k: KafkaTopicStat | undefined, lang: Lang = 'tr'): ReactNode {
+ *  v0.10.2205: kolon kimliğiyle tek hücre (kullanıcı kolon sırası).
+ *  2026-12-19 (Messaging tur 3, M2) — `shared`: aynı topic adı listede birden çok satırda; okuma yalnız
+ *  topic adına göre olduğundan değer bu satırın değil, o adı taşıyan bütün satırların ortak değeri. Değer
+ *  soluk noktalı alt çizgi (genişlik almaz: dar sayı hücresi kırpılmaz) ve ipucu alır; renk / kolon / satır
+ *  boyu değişmez. (Satır içi "Σ" glifi 1440 px'te "413 re…" / "Σ…" kırpıyordu — tarayıcıda görüldü.) */
+function kafkaCell(id: string, k: KafkaTopicStat | undefined, lang: Lang = 'tr', shared = false): ReactNode {
   const none = <span className="cell-muted">—</span>;
-  const rate = (v: number | undefined) => (v == null ? none : fmtSmart(v, 'reqps'));
+  const mark = (v: ReactNode) => (shared ? <SharedMark>{v}</SharedMark> : v);
+  const rate = (v: number | undefined) => (v == null ? none : mark(fmtSmart(v, 'reqps')));
+  const tip = (base: string) => sharedTip(base, shared, 'total', lang);
   // v0.10.1974 — adlar yalnız görünen sayfa için okunur; gelmeden ya da adsız topic'te servis SAYISI.
   const svcs = (list: string[] | undefined, n: number | undefined, what: string) => (list?.length
-    ? <td title={`${what}: ${list.join(', ')}`}><span className="cell-ellipsis mono">{svcListLabel(list)}</span></td>
-    : n ? <td title={tf('deps.svcLoading', lang, { n, what })}>{tf('deps.svcCount', lang, { n })}</td>
+    ? <td title={tip(`${what}: ${list.join(', ')}`)}><span className={shared ? 'cell-ellipsis mono dep-shared' : 'cell-ellipsis mono'} data-testid={shared ? 'dep-shared-mark' : undefined}>{svcListLabel(list)}</span></td>
+    : n ? <td title={tip(tf('deps.svcLoading', lang, { n, what }))}>{mark(tf('deps.svcCount', lang, { n }))}</td>
     : <td title={tf('deps.noVmMetric', lang, { what })}>{none}</td>);
   switch (id) {
     case 'partitions': return (
-      <td className="num" title={t('deps.partitionsTip', lang)}>
-        {k?.partitions != null ? fmtNum(k.partitions) : none}
+      <td className="num" title={tip(t('deps.partitionsTip', lang))}>
+        {k?.partitions != null ? mark(fmtNum(k.partitions)) : none}
       </td>
     );
     case 'producers': return svcs(k?.producers, k?.producerCount, 'producer');
     case 'consumers': return svcs(k?.consumers, k?.consumerCount, 'consumer');
-    case 'kproduce': return <td className="num" title={t('deps.kproduceTip', lang)}>{rate(k?.produce)}</td>;
-    case 'kconsume': return <td className="num" title={t('deps.kconsumeTip', lang)}>{rate(k?.consume)}</td>;
+    case 'kproduce': return <td className="num" title={tip(t('deps.kproduceTip', lang))}>{rate(k?.produce)}</td>;
+    case 'kconsume': return <td className="num" title={tip(t('deps.kconsumeTip', lang))}>{rate(k?.consume)}</td>;
   }
   return <td />;
+}
+
+/** 2026-12-19 (M2) — ortak topic değeri: soluk noktalı alt çizgi; anlamı hücrenin ipucunda. */
+function SharedMark({ children }: { children: ReactNode }) {
+  return <span className="dep-shared" data-testid="dep-shared-mark">{children}</span>;
+}
+
+/** Lag hücresinin içeriği: değer yoksa soluk "—"; ortak topic ise işaretli (M2). */
+function lagBody(r: { lag?: number; kafkaShared?: boolean }): ReactNode {
+  if (r.lag == null) return <span className="cell-muted">—</span>;
+  if (r.kafkaShared) return <SharedMark>{fmtNum(r.lag)}</SharedMark>;
+  return fmtNum(r.lag);
+}
+
+/** 2026-12-19 (M2) — SAF: ortak topic hücresinin ipucu (ortak değilse taban metin aynen). */
+export function sharedTip(base: string, shared: boolean, how: 'total' | 'max', lang: Lang): string {
+  return shared ? `${t(how === 'max' ? 'deps.sharedMax' : 'deps.sharedTotal', lang)}\n${base}` : base;
 }
 
 export interface DepRow {
@@ -71,6 +94,9 @@ export interface DepRow {
   lag?: number;
   /** v0.10.1961 — Kafka UI kolonları (VM, topic etiketli istemci metrikleri; pages/messaging/kafkaOverview). */
   kafka?: KafkaTopicStat;
+  /** 2026-12-19 (Messaging tur 3, M2) — bu satırın topic adı listede başka satırda da var: `kafka` ve `lag`
+   *  bütün o cluster'ların ortak değeri (okuma yalnız topic adına göre). Hücreler işaret + ipucu alır. */
+  kafkaShared?: boolean;
   // Messaging-only — physical cluster identifier. Empty / undefined
   // for DB rows. Surfaced as a Cluster column when any row in
   // the set has it populated so a Kafka deployment with one
@@ -346,13 +372,17 @@ export function DependenciesTable({
     ...(kind === 'db' && !receiverColumns
       ? [{ id: 'database', label: t('deps.col.database', lang), sortValue: (r: DepRow) => r.dbName ?? '', naturalDir: 'asc', width: 150, minWidth: 118, priority: 2 } as DataTableColumn<DepRow>]
       : []),
-    { id: 'name', label: t(kind === 'db' ? 'deps.col.instance' : 'deps.col.destination', lang), sortValue: r => nameOf(r), naturalDir: NATURAL.name, flex: true, minWidth: 180, priority: 1 },
+    // 2026-12-19 (Messaging tur 3, M5) — kuyrukta ad kolonu TÜRLÜ ('entity'): tablo türlüleşir, "Kolonlar ▾"
+    // menüsü ve defaultHidden (P95) /messaging'de de çalışır. Açık minWidth türün tabanını ezer (180, eskisi
+    // gibi); tür imzaya (columnLayoutSig) girmez → kayıtlı genişlikler korunur. db türlü zaten (problems).
+    { id: 'name', label: t(kind === 'db' ? 'deps.col.instance' : 'deps.col.destination', lang), sortValue: r => nameOf(r), naturalDir: NATURAL.name, flex: true, minWidth: 180, priority: 1,
+      ...(kind === 'queue' ? { type: 'entity' as const } : {}) },
     // 2026-12-18 (Databases tur 1, D8; Services hizası) — açık problemler ayrı
     // kolon (eski satır içi işaret Instance hücresinden buraya taşındı). ÖNEM
     // tonu + sayı (db yüzeyi öncelik değil önem gösterir, v0.10.1027 kararı).
     // Sıra: en ağır önem, eşitlikte çok problem; problemsiz satır null → hep
-    // altta. `type` kolonu türlü yapar: tablo yalnız kind='db'de türlüleşir
-    // ("Kolonlar ▾" + defaultHidden); /messaging türsüz kalır, davranışı aynı.
+    // altta. `type` kolonu türlü yapar ("Kolonlar ▾" + defaultHidden); 2026-12-19'dan beri
+    // /messaging de türlü (ad kolonu 'entity', M5).
     ...(kind === 'db'
       ? [{ id: 'problems', label: t('services.col.problems', lang), type: 'status', minChars: 14, width: 136, priority: 2, naturalDir: 'desc',
           sortValue: (r: DepRow) => dbProblemSortValue(r) } as DataTableColumn<DepRow>]
@@ -366,7 +396,10 @@ export function DependenciesTable({
           { id: 'producers', label: 'Producers', sortValue: (r: DepRow) => r.kafka?.producerCount ?? r.kafka?.producers.length ?? -1, naturalDir: 'desc', width: 190, minWidth: 130, priority: 2 } as DataTableColumn<DepRow>,
           { id: 'consumers', label: 'Consumers', sortValue: (r: DepRow) => r.kafka?.consumerCount ?? r.kafka?.consumers.length ?? -1, naturalDir: 'desc', width: 190, minWidth: 130, priority: 2 } as DataTableColumn<DepRow>,
           { id: 'kproduce', label: 'Produce/s', sortValue: (r: DepRow) => r.kafka?.produce ?? -1, numeric: true, naturalDir: 'desc', width: 104, minWidth: 90, priority: 1 } as DataTableColumn<DepRow>,
-          { id: 'kconsume', label: 'Consume/s', sortValue: (r: DepRow) => r.kafka?.consume ?? -1, numeric: true, naturalDir: 'desc', width: 104, minWidth: 90, priority: 1 } as DataTableColumn<DepRow>,
+          // 2026-12-19 (Messaging tur 3, görünüm a) — 1440 px'te başlık "Consum…" kırpılıyordu: etiket 61 px +
+          // dolgu 24 + sıralama oku ≈ 95 px > taban 90. Taban 98; artan 8 px Producers/Consumers'ın tabanüstü
+          // payından gelir (137 → 133, taban 130): gizlenen kolon yok. Produce/s (55 px etiket) 90'da sığıyor.
+          { id: 'kconsume', label: 'Consume/s', sortValue: (r: DepRow) => r.kafka?.consume ?? -1, numeric: true, naturalDir: 'desc', width: 104, minWidth: 98, priority: 1 } as DataTableColumn<DepRow>,
         ]
       : []),
     ...(hasLagCol
@@ -414,9 +447,10 @@ export function DependenciesTable({
       // ClickHouse scan on either page. Order reads Avg → P50 → P95 → P99.
       { id: 'p50', label: 'P50', sortValue: (r: DepRow) => r.p50DurationMs ?? 0, numeric: true, naturalDir: 'desc', width: 84, minWidth: 72, priority: 4 },
       // 2026-12-18 (D8) — db'de varsayılan Avg · P50 · P99; P95 "Kolonlar ▾"da
-      // kapalı başlar (seçilebilir, seçim kalıcı). /messaging'de aynen görünür.
+      // kapalı başlar (seçilebilir, seçim kalıcı). 2026-12-19 (Messaging tur 3, M5) —
+      // /messaging (queue) de aynı ev standardında. defaultHidden imzaya girmez.
       { id: 'p95', label: 'P95', sortValue: (r: DepRow) => r.p95DurationMs ?? 0, numeric: true, naturalDir: 'desc', width: 84, minWidth: 72, priority: 4,
-        ...(kind === 'db' ? { defaultHidden: true } : {}) },
+        defaultHidden: true },
       { id: 'p99', label: 'P99', sortValue: r => r.p99DurationMs, numeric: true, naturalDir: NATURAL.p99, width: 90, minWidth: 72, priority: 2 },
       // #1 — non-sortable RED sparkline column. No sortValue so the
       // shared DataTable head renders it as a plain (un-clickable)
@@ -642,7 +676,7 @@ export function DependenciesTable({
           <span style={{ color: 'var(--text3)', fontSize: 11, marginLeft: 'auto' }}>
             {tf('deps.strip.count', lang, { n: dt.sortedRows.length, total: rows.length })}
           </span>
-          {/* 2026-12-18 (D8) — yalnız türlü tabloda (kind='db'); /messaging'de yok. */}
+          {/* 2026-12-18 (D8) — yalnız türlü tabloda; 2026-12-19 (M5) /messaging de türlü. */}
           {dt.typed && (
             <ColumnsMenu source={dt}>
               {n => (
@@ -799,14 +833,14 @@ export function DependenciesTable({
                           : <span style={{ color: 'var(--text3)' }}>—</span>}
                       </td>
                         );
-                        case 'partitions': return kafkaCell('partitions', r.kafka, lang);
-                        case 'producers': return kafkaCell('producers', r.kafka, lang);
-                        case 'consumers': return kafkaCell('consumers', r.kafka, lang);
-                        case 'kproduce': return kafkaCell('kproduce', r.kafka, lang);
-                        case 'kconsume': return kafkaCell('kconsume', r.kafka, lang);
+                        case 'partitions': return kafkaCell('partitions', r.kafka, lang, r.kafkaShared);
+                        case 'producers': return kafkaCell('producers', r.kafka, lang, r.kafkaShared);
+                        case 'consumers': return kafkaCell('consumers', r.kafka, lang, r.kafkaShared);
+                        case 'kproduce': return kafkaCell('kproduce', r.kafka, lang, r.kafkaShared);
+                        case 'kconsume': return kafkaCell('kconsume', r.kafka, lang, r.kafkaShared);
                         case 'lag': return (
-                      <td className={`num ${lagTone(r.lag)}`} title={t(r.lag != null ? 'deps.lagTip' : 'deps.noLag', lang)}>
-                        {r.lag != null ? fmtNum(r.lag) : <span className="cell-muted">—</span>}
+                      <td className={`num ${lagTone(r.lag)}`} title={r.lag != null ? sharedTip(t('deps.lagTip', lang), !!r.kafkaShared, 'max', lang) : t('deps.noLag', lang)}>
+                        {lagBody(r)}
                       </td>
                         );
                         case 'spanCount': return (

@@ -647,7 +647,7 @@ function ServiceDetailInner() {
                 (iş yükü 24 sa, rollout 7 gün); sayfa aralığını okumaz. */}
             {tab === 'gitops' && <ServiceGitOpsTab service={svc} />}
             {tab === 'http' && <ServiceHttpMetricsTab service={svc} range={range} env={env} cluster={scopeCluster} />}
-            {tab === 'messaging' && <ServiceMessagingTab service={svc} range={range} />}
+            {tab === 'messaging' && <ServiceMessagingTab service={svc} range={range} env={env} cluster={scopeCluster} />}
             {/* v0.9.63 — v0.9.62'nin sekme-tepesi RED üçlüsü OPERATÖR
                 KARARIYLA geri alındı ("gereksiz olmuş"); Operations sekmesi
                 tabloya odaklı kalır. v0.10.2154 — aynı üçlünün Details'teki

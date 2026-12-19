@@ -7,8 +7,8 @@
 //     seçilebilir ve seçim kalıcı; operatörün kendi gizlediği kolon da kalır.
 //   · Problems hücresi: ÖNEM tonu + sayı, bağlantı eski satır içi işaretinkiyle
 //     aynı adres (rowHref); sıra en ağır önem, eşitlikte sayı; problemsiz alta.
-//   · /messaging (kind="queue") kolonları, sırası ve menüsü DEĞİŞMEDİ (yalnız
-//     D5 sayı biçimi: lib/format duration / percent).
+//   · /messaging (kind="queue"): 2026-12-19 (M5) P95 varsayılan kapalı, "Columns ▾"
+//     menüsü var; diğer kolonlar ve sıra aynı.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -180,25 +180,42 @@ describe('kind="db" kolonları (D8)', () => {
   });
 });
 
-describe('/messaging (kind="queue") değişmedi', () => {
+// 2026-12-19 (Messaging tur 3, M5) — /messaging de ev standardında: Avg · P50 · P99 görünür, P95 "Columns ▾"
+// menüsünde kapalı başlar ve seçilebilir. Tablo türlü (ad kolonu 'entity'); kalan kolonlar ve sıra aynı,
+// Problems kolonu yok (ayrı karar).
+describe('/messaging (kind="queue") — M5', () => {
   const Q: DepRow = { ...BASE, system: 'kafka', instance: undefined, dbName: undefined, destination: 'orders-topic',
     producePerMin: 3, consumePerMin: 2, openProblems: 2, topSeverity: 'critical' };
-  it('kolonlar ve sırası bugünküyle aynı; Problems kolonu ve Columns menüsü yok; P95 görünür', () => {
-    const el = mount(<DependenciesTable rows={[Q]} kind="queue" range={RANGE} reorderable renderHeadLabel={label} />);
+  const mountQ = () => mount(<DependenciesTable rows={[Q]} kind="queue" range={RANGE} reorderable renderHeadLabel={label} />);
+  it('varsayılan gecikme kolonları Avg · P50 · P99; P95 kapalı; diğer kolonlar ve sıra aynı; Problems yok', () => {
+    const el = mountQ();
     expect(heads(el)).toEqual([
       'system', 'name', 'spanCount', 'produce', 'consume', 'p99delta', 'producep95', 'consumep95',
-      'errorRate', 'avg', 'p50', 'p95', 'p99', 'trend', 'callers',
+      'errorRate', 'avg', 'p50', 'p99', 'trend', 'callers',
     ]);
-    expect(colsBtn(el)).toBeUndefined();
+    expect(colsBtn(el)).toBeTruthy();
     expect(el.querySelector('.dep-prob-mark')).toBeNull();
-    // Türsüz kalır: kayıt biçimi eski ({sig, widths}), `byClass` / `hidden` yazılmaz.
-    expect([...store.keys()].some(k => k.includes('deps-queue') && /byClass|hv/.test(store.get(k) ?? ''))).toBe(false);
+    // Operatör eylemi yokken kayıt yazılmaz (türlü tablo yalnız eylemle yazar): kayıtlı düzen ezilmez.
+    expect([...store.keys()].some(k => k.includes('deps-queue') && /byClass|hv|unhidden/.test(store.get(k) ?? ''))).toBe(false);
   });
-  it('biçim yalnız sayı yazımında değişti (D5)', () => {
+  it('P95 "Columns" menüsünden seçilebilir; P50\'nin ardına gelir ve yeniden mount\'ta kalır', async () => {
+    const el = mountQ();
+    await openMenu(el);
+    const p95 = menuRows().find(r => r.textContent === 'P95')!;
+    expect(p95.getAttribute('aria-checked')).toBe('false');
+    await act(async () => { p95.click(); });
+    expect(heads(el)).toContain('p95');
+    expect(heads(el).indexOf('p95')).toBe(heads(el).indexOf('p50') + 1);
+    unmount();
+    expect(heads(mountQ())).toContain('p95');
+  });
+  it('biçim: P95 kapalıyken de hücre gövdede (CSS ile düşer); sayı yazımı lib/format', () => {
     const el = mount(<DependenciesTable rows={[Q]} kind="queue" range={RANGE} renderHeadLabel={label} />);
     const cells = Array.from(el.querySelectorAll('tbody tr > td'));
-    const at = (id: string) => cells[1 + heads(el).indexOf(id)].textContent ?? '';
-    expect(at('p95')).toBe('40 ms');
-    expect(at('errorRate')).toBe('2.5%');
+    expect(cells).toHaveLength(1 + heads(el).length + 1); // + gizli P95 hücresi
+    const text = cells.map(c => c.textContent ?? '');
+    expect(text).toContain('40 ms');
+    expect(text).toContain('1.23 s');
+    expect(text).toContain('2.5%');
   });
 });

@@ -55,11 +55,16 @@ export function useServiceKafkaClients(p: { service: string; fromNs: number; toN
 // v0.10.2450 — Service → Messaging metrik-önce: Kafka istemci metrik ailesi.
 // `to` 10 dk'ya yuvarlanır (sunucu yoklama kovası); staleTime = sunucu TTL;
 // retry yok (hata → state unknown, sekme bugünkü panoyu çizer).
-export function useServiceKafkaFamily(service: string, toNs: number) {
+// 2026-12-19 (Messaging tur 3, M6) — env / cluster: ailenin metriğine karşı ortam kapsamı (envScope). Boşken
+// anahtar ve istek bugünküyle aynı; doluyken anahtar ikisini de taşır.
+export function useServiceKafkaFamily(service: string, toNs: number, env = '', cluster = '') {
   const snapped = Math.floor(toNs / 600e9) * 600e9;
+  const e = env.trim();
+  const c = cluster.trim();
+  const scoped = !!(e || c);
   return useQuery({
-    queryKey: ['service', 'kafka-family', service, snapped],
-    queryFn: ({ signal }) => api.serviceKafkaFamily(service, snapped, signal),
+    queryKey: scoped ? ['service', 'kafka-family', service, snapped, e, c] : ['service', 'kafka-family', service, snapped],
+    queryFn: ({ signal }) => (scoped ? api.serviceKafkaFamily(service, snapped, signal, { env: e, cluster: c }) : api.serviceKafkaFamily(service, snapped, signal)),
     enabled: !!service,
     staleTime: 60_000,
     retry: false,

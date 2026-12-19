@@ -257,7 +257,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
       );
       case 'gitops': return <ServiceGitOpsTab service={service} />;
       case 'http': return <ServiceHttpMetricsTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} />;
-      case 'mesaj': return <ServiceMessagingTab service={service} range={w.range} />;
+      case 'mesaj': return <ServiceMessagingTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} />; // 2026-12-19 (M6) — HTTP sekmesiyle aynı kapsam
       default: return null;
     }
   };

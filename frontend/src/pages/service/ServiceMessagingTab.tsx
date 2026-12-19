@@ -33,10 +33,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { DisclosureButton, SelectField } from '@/components/ui';
 import { Empty, Spinner } from '@/components/Spinner';
-import { HttpStat, HttpChartPanel } from './httpMetricsViz';
+import { HttpStat, HttpChartPanel, HttpEnvScopeBand } from './httpMetricsViz';
 import { useHttpPromql, type HttpPromqlItem } from '@/lib/queries/httpMetrics';
 import { relabel, scalarOf, sparkValues, seriesLabels, stepSeconds } from '@/lib/httpMetrics';
-import { kafkaPanelLink, kafkaPanels, kafkaOptionQueries, kafkaOptionValues, kafkaSectionTitle, KAFKA_SECTIONS, type KafkaPanel, type KafkaSection } from '@/lib/kafkaMetrics';
+import { kafkaEnvScopeView, kafkaPanelLink, kafkaPanels, kafkaOptionQueries, kafkaOptionValues, kafkaSectionTitle, KAFKA_SECTIONS, type KafkaPanel, type KafkaSection } from '@/lib/kafkaMetrics';
 import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2306 — sekme metinleri arayüz dilinde (TR aynı)
 import { fmtSmart } from '@/lib/chartFmt';
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — tek açılış deseni
@@ -46,6 +46,7 @@ import { KAFKA_FILTER_SPEC } from '@/lib/kafkaFilterSpec';
 import { api } from '@/lib/api';
 import { useThemeTick } from '@/lib/useThemeTick';
 import type { TimeRange } from '@/lib/types';
+import { httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { useServiceKafkaFamily, useServiceMessagingSpans } from '@/lib/queries/messaging'; // v0.10.2450 — metrik önce, span sonra
 import { kafkaTopicMatch } from '@/lib/kafkaMetrics';
 import { kafkaSpanTopics } from '@/lib/kafkaTopics';
@@ -61,7 +62,10 @@ function itemsOf(panels: KafkaPanel[]): HttpPromqlItem[] {
   return panels.flatMap(p => p.queries.map((q, i) => ({ id: `${p.id}#${i}`, expr: q.expr, instant: false })));
 }
 
-export function ServiceMessagingTab({ service, range }: { service: string; range: TimeRange }) {
+// 2026-12-19 (Messaging tur 3, M6) — env / cluster (HTTP sekmesiyle aynı kaynak): eşleyici sunucuda ailenin
+// Kafka metriğine karşı çözülür (kafkaEnvScopeView); uygulanınca her Kafka seçicisine girer (sorgu anahtarı
+// ifadenin kendisi), uygulanamazsa HTTP'deki bant "tüm ortamlar" der. İkisi de boşken sorgular ve görünüm aynı.
+export function ServiceMessagingTab({ service, range, env = '', cluster = '' }: { service: string; range: TimeRange; env?: string; cluster?: string }) {
   useThemeTick();
   const win = useMemo(() => timeRangeToNs(range), [range]);
   const windowSec = Math.max(60, Math.round((win.to - win.from) / 1e9));
@@ -73,26 +77,29 @@ export function ServiceMessagingTab({ service, range }: { service: string; range
   const [searchParams] = useSearchParams();
   const rangeParam = searchParams.get('range');
 
-  // Süzgeç seçenekleri (anlık, süzgeçsiz).
-  const optQ = useMemo(() => kafkaOptionQueries(service), [service]);
+  const famQ = useServiceKafkaFamily(service, win.to, env, cluster);
+  const fam = famQ.data;
+  const envView = kafkaEnvScopeView(env, cluster, { data: fam, error: (famQ.error as Error | null) ?? null, pending: famQ.isPending }, lang);
+  const envSel = envView.envSel;
+  const envReady = httpEnvScopeReady(envView);
+  // Süzgeç seçenekleri (anlık, pod / client süzgeçsiz; ortam kapsamı uygulanmışsa o ortamın).
+  const optQ = useMemo(() => kafkaOptionQueries(service, envSel), [service, envSel]);
   const opts = useHttpPromql([
     { id: 'cons', expr: optQ.consumers, instant: true },
     { id: 'prod', expr: optQ.producers, instant: true },
-  ], win);
+  ], win, envReady);
   const consRows = (opts.data.cons ?? []).map(seriesLabels);
   const prodRows = (opts.data.prod ?? []).map(seriesLabels);
   const hosts = kafkaOptionValues([...consRows, ...prodRows], 'host_name');
   const consumers = kafkaOptionValues(consRows, 'client_id');
   const producers = kafkaOptionValues(prodRows, 'client_id');
   const noKafka = !opts.pending('cons') && !opts.pending('prod') && consRows.length === 0 && prodRows.length === 0;
-  const famQ = useServiceKafkaFamily(service, win.to);
-  const fam = famQ.data;
   const spansMode = fam?.state === 'spans';
   // v0.10.2467 — span yedeği sekmede okunur: grafikler, rozet ve Topic listesi aynı veri.
   const sq = useServiceMessagingSpans({ service, fromNs: win.from, toNs: win.to, enabled: spansMode });
 
-  const scope = useMemo(() => ({ service, host: f.khost, consumer: f.kcons, producer: f.kprod, topic: f.ktopic }),
-    [service, f.khost, f.kcons, f.kprod, f.ktopic]);
+  const scope = useMemo(() => ({ service, host: f.khost, consumer: f.kcons, producer: f.kprod, topic: f.ktopic, ...(envSel ? { envSel } : {}) }),
+    [service, f.khost, f.kcons, f.kprod, f.ktopic, envSel]);
   const panels = useMemo(() => kafkaPanels(scope, lang), [scope, lang]);
   const linkCtx = useMemo(() => ({ service, rangeParam, range, src: 'vm' as const }), [service, rangeParam, range]);
   const expand = useMetricsExpand(linkCtx);
@@ -105,15 +112,15 @@ export function ServiceMessagingTab({ service, range }: { service: string; range
       const hits = spanTopics.filter(x => x.toLowerCase().includes(needle.toLowerCase()));
       return Promise.resolve({ items: hits.slice(0, TOPIC_PICK_LIMIT), total: hits.length });
     }
-    return api.metricsDiscoverLabelValues({ label: 'topic', match: kafkaTopicMatch(service), q: needle || undefined, limit: TOPIC_PICK_LIMIT, src: 'vm' })
+    return api.metricsDiscoverLabelValues({ label: 'topic', match: kafkaTopicMatch(service, envSel), q: needle || undefined, limit: TOPIC_PICK_LIMIT, src: 'vm' })
       .then(d => (d.supported ? { items: d.values, total: d.values.length + (d.hasMore ? 1 : 0) } : { items: [], total: 0 }));
-  }, [spansMode, spanTopics, service]);
+  }, [spansMode, spanTopics, service, envSel]);
   const bySection = (s: KafkaSection) => panels.filter(p => p.section === s);
   // Bölüm başına ayrı kanca: kapalı bölüm sorgu atmaz (enabled=false).
-  const ov = useHttpPromql(itemsOf(bySection('overview')), win, !noKafka);
-  const he = useHttpPromql(itemsOf(bySection('health')), win, !noKafka && open.has('health'));
-  const de = useHttpPromql(itemsOf(bySection('detail')), win, !noKafka && open.has('detail'));
-  const mo = useHttpPromql(itemsOf(bySection('more')), win, !noKafka && open.has('more')); // v0.10.1545
+  const ov = useHttpPromql(itemsOf(bySection('overview')), win, envReady && !noKafka);
+  const he = useHttpPromql(itemsOf(bySection('health')), win, envReady && !noKafka && open.has('health'));
+  const de = useHttpPromql(itemsOf(bySection('detail')), win, envReady && !noKafka && open.has('detail'));
+  const mo = useHttpPromql(itemsOf(bySection('more')), win, envReady && !noKafka && open.has('more')); // v0.10.1545
   const res: Record<KafkaSection, typeof ov> = { overview: ov, health: he, detail: de, more: mo };
 
   if (opts.pending('cons') && opts.pending('prod')) return <Spinner />;
@@ -137,9 +144,12 @@ export function ServiceMessagingTab({ service, range }: { service: string; range
     <ServiceKafkaTopics scope={scope} win={win} step={step} fam={fam} spans={sq.data} spansPending={sq.isPending} linkCtx={linkCtx} />
   );
 
+  // 2026-12-19 (M6) — HTTP sekmesinin bandı: yalnız kapsam uygulanamadı / çözülemedi hâlinde çizilir.
+  const envBand = <HttpEnvScopeBand view={envView} style={{ display: 'block', marginBottom: 8 }} />;
   if (noKafka && fam && fam.state !== 'unknown') {
     return (
       <div>
+        {envBand}
         {fam.state === 'spans' && <div className="field-hint" style={{ marginBottom: 8 }}>{t('ktop.noMetric', lang)}</div>}
         <div className="svc-kafka-filters">{topicField}{badgeCell}</div>
         {topics}
@@ -149,10 +159,13 @@ export function ServiceMessagingTab({ service, range }: { service: string; range
   if (noKafka && famQ.isPending) return <Spinner />;
   if (noKafka) {
     return (
+      <>
+      {envBand}
       <Empty icon="∅" title={t('kmsg.noSvcMetric', lang)}>
         {t('kmsg.noTopic.a', lang)}<span className="mono">service_name=&quot;{service}&quot;</span>{t('kmsg.noSvc.b', lang)}
         {' '}<span className="mono">kafka_consumer_*</span> / <span className="mono">kafka_producer_*</span>{t('kmsg.noSvc.c', lang)}
       </Empty>
+      </>
     );
   }
 
@@ -187,6 +200,7 @@ export function ServiceMessagingTab({ service, range }: { service: string; range
 
   return (
     <div>
+      {envBand}
       <div className="svc-kafka-filters">
         <SelectField label="Pod (host_name)" value={f.khost} onChange={e => setF({ khost: e.target.value })}>
           <option value="">{t('anomalies.signal.all', lang)}</option>

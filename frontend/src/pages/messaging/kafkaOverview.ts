@@ -132,6 +132,22 @@ export function kafkaListSummary(stats: Map<string, KafkaTopicStat>, lag: Map<st
   return { topics: topics.size, lagged, produce, consume, sendErr, consumerServices };
 }
 
+/**
+ * 2026-12-19 (Messaging tur 3, M2) — Kafka metrik okumaları (KAFKA_LIST_ITEMS, lag, ad sorguları) yalnız
+ * TOPIC ADINA göre toplanır; cluster etiketi bilinmiyor. Aynı ad (kafkaTopicKey) listede birden çok Kafka
+ * satırında geçiyorsa o satırların Kafka hücreleri ortak toplamı gösterir: bu küme işaretlenecek anahtarlar.
+ * Sayfanın elindeki TÜM satırlar üzerinden (görünen sayfa değil).
+ */
+export function sharedKafkaTopicKeys(rows: readonly { system: string; destination?: string }[]): Set<string> {
+  const seen = new Map<string, number>();
+  for (const r of rows) {
+    if (r.system !== 'kafka' || !r.destination) continue;
+    const k = kafkaTopicKey(r.destination);
+    seen.set(k, (seen.get(k) ?? 0) + 1);
+  }
+  return new Set([...seen].filter(([, n]) => n > 1).map(([k]) => k));
+}
+
 /** Hücre metni: ilk iki servis + "+N"; tam liste ipucunda. */
 export function svcListLabel(svcs: readonly string[]): string {
   if (svcs.length <= 2) return svcs.join(', ');

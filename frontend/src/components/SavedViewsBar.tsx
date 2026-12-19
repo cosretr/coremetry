@@ -193,10 +193,11 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery }:
           disabled={views === undefined}
           title={activeView ? `Saved view: ${activeView.name}`
             : modifiedView ? `Drifted from saved view "${modifiedView.name}" — open to restore`
-            : 'Saved views — apply, save or delete a filter combo'}
+            : tl('svb.savedTitle', lang)}
           onClick={() => { setShowSaver(false); setMenuOpen(o => !o); }}>
           <span className="ld-saved-label">
-            {activeView ? `✓ ${activeView.name}` : modifiedView ? `● ${modifiedView.name}` : 'Saved'}
+            {/* 2026-12-19 (Messaging tur 3) — düğme etiketi katalogdan (TR'de İngilizce kalıyordu); EN aynı. */}
+            {activeView ? `✓ ${activeView.name}` : modifiedView ? `● ${modifiedView.name}` : tl('svb.saved', lang)}
           </span> ▾
         </Button>
         <Popover anchorRef={menuAnchorRef} open={menuOpen} onClose={() => setMenuOpen(false)} kind="menu"

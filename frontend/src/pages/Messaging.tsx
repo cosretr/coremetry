@@ -18,7 +18,7 @@ import { ListPage } from '@/components/coremetry/ListPage';
 import { Button as ShButton } from '@/components/shadcn/button';
 import { useHttpPromql } from '@/lib/queries/httpMetrics';
 import { topicLagMap, sortByLag } from './messaging/topicLag'; // v0.10.1959
-import { KAFKA_LIST_ITEMS, kafkaTopicStats, kafkaListSummary, kafkaSvcNameItems, kafkaSvcNames, kafkaTopicKey, type KafkaListSummary, type KafkaTopicStat } from './messaging/kafkaOverview'; // v0.10.1961
+import { KAFKA_LIST_ITEMS, kafkaTopicStats, kafkaListSummary, kafkaSvcNameItems, kafkaSvcNames, kafkaTopicKey, sharedKafkaTopicKeys, type KafkaListSummary, type KafkaTopicStat } from './messaging/kafkaOverview'; // v0.10.1961
 import { KafkaConsumersTable } from './messaging/KafkaConsumersTable';
 import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { HttpStat } from '@/pages/service/httpMetricsViz';
@@ -159,6 +159,9 @@ export default function MessagingPage() {
   const list = useMemo(() => ov?.rows ?? [], [ov]);
   const rowsCapped = ov?.rowsCapped === true;
   const rowLimit = ov?.rowLimit ?? 0;
+  // 2026-12-19 (Messaging tur 3, M2) — Kafka okumaları yalnız topic adına göre: aynı ad birden çok satırda
+  // geçiyorsa o satırların Kafka hücreleri ortak değeri gösterir ve işaretlenir. Sayfanın TÜM satırları.
+  const sharedTopics = useMemo(() => sharedKafkaTopicKeys(list), [list]);
   const rows = useMemo<DepRow[]>(() => {
     const mapped = list.map((d: MessagingInstance): DepRow => {
       const hasPrior = d.priorSpanCount !== undefined;
@@ -197,11 +200,12 @@ export default function MessagingPage() {
         // v0.10.1974 — eşleme anahtarı: consumer metriği topic adında "." yerine "_" yazar.
         lag: d.system === 'kafka' ? lagMap.get(kafkaTopicKey(d.destination)) : undefined,
         kafka: d.system === 'kafka' ? withNames(kStats.get(kafkaTopicKey(d.destination)), svcNames.get(kafkaTopicKey(d.destination))) : undefined,
+        ...(d.system === 'kafka' && sharedTopics.has(kafkaTopicKey(d.destination)) ? { kafkaShared: true } : {}),
       };
     });
     // v0.10.1959 — lag'i olan topic'ler üstte (azalan), gerisi çağrı hacmine göre.
     return sortByLag(mapped);
-  }, [list, windowMins, lagMap, kStats, svcNames]);
+  }, [list, windowMins, lagMap, kStats, svcNames, sharedTopics]);
   // Consumers sekmesinde topic bağlantısı: span tarafında topic tek cluster'daysa o cluster.
   const clusterOf = useMemo(() => {
     const m = new Map<string, string | null>();

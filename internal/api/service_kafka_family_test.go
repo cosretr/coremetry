@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
 // service_kafka_family_test.go — v0.10.2450: Service → Messaging metric-first
@@ -143,13 +144,88 @@ func TestKafkaPickTieKeepsCatalogueOrder(t *testing.T) {
 
 func TestKafkaCacheKeysHashAllInputs(t *testing.T) {
 	at := time.Date(2026, 11, 22, 12, 3, 0, 0, time.UTC)
-	if kafkaFamilyKey("orders-api", at) == kafkaFamilyKey("payments-api", at) ||
-		kafkaFamilyKey("orders-api", at) == kafkaFamilyKey("orders-api", at.Add(15*time.Minute)) {
+	if kafkaFamilyKey("orders-api", at, "") == kafkaFamilyKey("payments-api", at, "") ||
+		kafkaFamilyKey("orders-api", at, "") == kafkaFamilyKey("orders-api", at.Add(15*time.Minute), "") {
 		t.Fatal("aile anahtarı servis ve zaman kovasını taşımalı")
+	}
+	// 2026-12-19 (M6) — kapsamsız anahtar eskisiyle aynı; kapsam her girdisiyle ayrışır.
+	if got := kafkaFamilyKey("orders-api", at, ""); !strings.HasPrefix(got, "svc-kafka-family:v1:") || strings.Contains(got, ":s=") {
+		t.Fatalf("kapsamsız anahtar v1 kalmalı: %s", got)
+	}
+	sigs := []string{
+		kafkaScopeSig("prod", "", nil), kafkaScopeSig("test", "", nil), kafkaScopeSig("", "east-1", nil),
+		kafkaScopeSig("", "east-1", []string{"prod-east-1"}), kafkaScopeSig("prod", "east-1", nil),
+	}
+	seen := map[string]bool{kafkaFamilyKey("orders-api", at, ""): true}
+	for _, sg := range sigs {
+		k := kafkaFamilyKey("orders-api", at, sg)
+		if seen[k] {
+			t.Fatalf("kapsam anahtarı çakıştı: %q", sg)
+		}
+		seen[k] = true
+	}
+	if kafkaScopeSig("", "", []string{"x"}) != "" {
+		t.Fatal("terimsiz kapsam boş olmalı")
 	}
 	if serviceMsgSpansKey("orders-api", 60, "b") == serviceMsgSpansKey("orders-api", 300, "b") ||
 		serviceMsgSpansKey("orders-api", 60, "b") == serviceMsgSpansKey("payments-api", 60, "b") ||
 		serviceMsgSpansKey("orders-api", 60, "b") == serviceMsgSpansKey("orders-api", 60, "c") {
 		t.Fatal("span anahtarı servis + grenlik + pencereyi taşımalı")
+	}
+}
+
+// fakeKafkaEnvVM — 2026-12-19 (M6): Kafka metriğinin etiket değerleri.
+type fakeKafkaEnvVM struct {
+	values  map[string]map[string][]string // metric → label → values
+	err     error
+	metrics []string
+}
+
+func (f *fakeKafkaEnvVM) MetricLabelValuesIn(_ context.Context, metric, label string, _, _ time.Time, _ int) ([]string, bool, error) {
+	f.metrics = append(f.metrics, metric)
+	if f.err != nil {
+		return nil, false, f.err
+	}
+	return f.values[metric][label], false, nil
+}
+
+func (f *fakeKafkaEnvVM) MetricLabelMap() vmetrics.LabelMap { return vmetrics.LabelMap{} }
+
+func TestKafkaFamilyEnvScope(t *testing.T) {
+	at := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	fam := kafkaFamilies[0]
+	metric := kafkaFamilyResolution{State: kafkaSrcMetric, Family: &fam, Consume: true, Produce: true}
+	env := map[string]string{vmetrics.RoleEnv: "prod"}
+	vm := &fakeKafkaEnvVM{values: map[string]map[string][]string{
+		fam.Consume: {"deployment_environment_name": {"prod", "test"}},
+	}}
+	s := &Server{}
+	if got := s.kafkaFamilyEnvScope(context.Background(), vm, metric, nil, nil, at); got != nil || len(vm.metrics) != 0 {
+		t.Fatalf("terim yoksa kapsam yok ve okuma yok: %+v %v", got, vm.metrics)
+	}
+	sc := s.kafkaFamilyEnvScope(context.Background(), vm, metric, env, nil, at)
+	if sc == nil || !sc.Applied || sc.Matcher != `deployment_environment_name="prod"` {
+		t.Fatalf("tüketim metriğinde çözülmeli: %+v", sc)
+	}
+	if vm.metrics[0] != fam.Consume {
+		t.Fatalf("etiket tüketim metriğinde keşfedilmeli: %v", vm.metrics)
+	}
+	// Yalnız üretici: üretim metriği.
+	prodOnly := kafkaFamilyResolution{State: kafkaSrcMetric, Family: &fam, Produce: true}
+	if kafkaEnvScopeMetric(prodOnly) != fam.Produce {
+		t.Fatal("yalnız üretici → üretim metriği")
+	}
+	// Ailesiz (span yedeği) → nil: FE "uygulanmadı" bandı.
+	if got := s.kafkaFamilyEnvScope(context.Background(), vm, kafkaFamilyResolution{State: kafkaSrcSpans}, env, nil, at); got != nil {
+		t.Fatalf("span yedeğinde kapsam yok: %+v", got)
+	}
+	// Ortam metrikte yok → uygulanmaz (sessiz düşme yok: Applied=false).
+	if sc := s.kafkaFamilyEnvScope(context.Background(), vm, metric, map[string]string{vmetrics.RoleEnv: "qa"}, nil, at); sc == nil || sc.Applied {
+		t.Fatalf("eşleşmeyen ortam uygulanmamalı: %+v", sc)
+	}
+	// Okuma hatası → Failed.
+	bad := &fakeKafkaEnvVM{err: errors.New("dial tcp: connection refused")}
+	if sc := s.kafkaFamilyEnvScope(context.Background(), bad, metric, env, nil, at); sc == nil || !sc.Failed || sc.Applied {
+		t.Fatalf("okuma hatası Failed olmalı: %+v", sc)
 	}
 }

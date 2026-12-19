@@ -94,7 +94,8 @@ async function mountTraces(url: string) {
 
 const buttons = () => [...document.body.querySelectorAll('button')] as HTMLButtonElement[];
 const savedBtn = () => buttons().find(b => b.getAttribute('aria-haspopup') === 'menu'
-  && /Saved|✓|●/.test(b.textContent ?? '') && (b.title ?? '').toLowerCase().includes('saved view'));
+  // 2026-12-19 — düğme etiketi / ipucu katalogdan (TR "Kayıtlı", EN "Saved"; svb.saved / svb.savedTitle).
+  && /Saved|Kayıtlı|✓|●/.test(b.textContent ?? '') && /saved view|kayıtlı görünüm/.test((b.title ?? '').toLowerCase()));
 const menuItems = () => [...document.body.querySelectorAll('[role="menuitem"]')].map(e => e.textContent ?? '');
 const statGroup = () => document.querySelector('[role="radiogroup"][aria-label="Yanıt süresi istatistiği"]');
 const checkedStat = () => statGroup()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent;

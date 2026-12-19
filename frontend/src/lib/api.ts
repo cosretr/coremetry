@@ -3648,8 +3648,9 @@ export const api = {
   // Yalnız VM (metrik kipi yüzeyleri gibi sabit); `to` ns, sunucu 10 dk'ya yuvarlar.
   // v0.10.2450 — Service → Messaging metrik-önce: servisin Kafka istemci metrik
   // ailesi (OTel Java / Micrometer; yoksa state=spans). Yalnız VM; sunucu 60 sn.
-  serviceKafkaFamily: (svc: string, toNs: number, signal?: AbortSignal) =>
-    get<import('./kafkaTopics').KafkaFamilyResolution>(withMetricSource(`/api/services/${encodeURIComponent(svc)}/kafka-family?to=${toNs}`, 'vm'), signal),
+  // 2026-12-19 (M6) — env/cluster yalnız doluysa eklenir (boşken istek bayt bayt eski).
+  serviceKafkaFamily: (svc: string, toNs: number, signal?: AbortSignal, scope?: { env?: string; cluster?: string }) =>
+    get<import('./kafkaTopics').KafkaFamilyResolution>(withMetricSource(`/api/services/${encodeURIComponent(svc)}/kafka-family?to=${toNs}${scope?.env ? `&env=${encodeURIComponent(scope.env)}` : ''}${scope?.cluster ? `&cluster=${encodeURIComponent(scope.cluster)}` : ''}`, 'vm'), signal),
   // v0.10.2450 — span yedeği: messaging_caller_summary_{1m,5m}, servis süzgeçli.
   serviceMessagingSpans: (svc: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<import('./kafkaTopics').ServiceMessagingSpans>(`/api/services/${encodeURIComponent(svc)}/messaging-spans?from=${fromNs}&to=${toNs}`, signal),

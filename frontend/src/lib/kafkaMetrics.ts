@@ -21,6 +21,8 @@ import { promStr } from './httpMetrics';
 import type { MxFilter } from './metricsExplorer/model';
 import type { MetricsLinkQuery, MetricsLinkSpec } from './metricsLink';
 import { t, type Lang } from './i18n'; // v0.10.2306 — panel metinleri isteğe bağlı lang (varsayılan 'tr')
+import { httpEnvScopeView, type HttpEnvScopeView } from './httpEnvScopeNote';
+import type { KafkaFamilyResolution } from './kafkaTopics';
 
 export interface KafkaScope {
   service: string;
@@ -29,6 +31,9 @@ export interface KafkaScope {
   producer?: string;
   /** v0.10.2467 — ?ktopic (boş = hepsi). */
   topic?: string;
+  /** 2026-12-19 (Messaging tur 3, M6) — sunucunun çözdüğü ortam eşleyicisi (HttpEnvScopeView.envSel,
+   *  yalnız applied); service_name'in hemen ardına girer. Yoksa seçiciler bayt bayt eski. */
+  envSel?: string;
 }
 
 // v0.10.1540 — operatör: "panoyu baz alarak daha anlamlı, sade grafikler;
@@ -73,10 +78,37 @@ export const KAFKA_SECTIONS: { id: KafkaSection; title: string }[] = [
 /** Seçici: service_name kesin; host/client yalnız seçiliyse (panonun "All"u). */
 export function kafkaSel(s: KafkaScope, side: 'consumer' | 'producer'): string {
   const parts = [`service_name=${promStr(s.service)}`];
+  if (s.envSel) parts.push(s.envSel);
   if (s.host) parts.push(`host_name=${promStr(s.host)}`);
   const client = side === 'consumer' ? s.consumer : s.producer;
   if (client) parts.push(`client_id=${promStr(client)}`);
   return `{${parts.join(', ')}}`;
+}
+
+/**
+ * 2026-12-19 (Messaging tur 3, M6) — Service → Messaging sekmesinin ortam kapsamı (HTTP sekmesiyle aynı
+ * durumlar ve bant, lib/httpEnvScopeNote). Eşleyici sunucuda ailenin Kafka metriğine karşı çözülür
+ * (GET …/kafka-family?env=&cluster= → envScope); etiket tahmin edilmez.
+ *   off        — env/cluster yok: sorgular bayt bayt eski, bant yok;
+ *   pending    — aile + kapsam bekleniyor: Kafka sorguları BEKLER;
+ *   applied    — envSel her Kafka seçicisine girer;
+ *   unresolved — aile yok (span yedeği) ya da metrikte bu ortam yok: süzgeçsiz, bant söyler;
+ *   error      — aile / etiket okuması başarısız: süzgeçsiz, bant söyler.
+ */
+export function kafkaEnvScopeView(
+  env: string, cluster: string,
+  fam: { data?: KafkaFamilyResolution | null; error?: Error | null; pending: boolean },
+  lang: Lang = 'tr',
+): HttpEnvScopeView {
+  if (!(env.trim() || cluster.trim())) return { state: 'off' };
+  if (fam.error) return { state: 'error', reason: fam.error.message };
+  if (fam.pending) return { state: 'pending' };
+  const d = fam.data;
+  if (!d || d.state === 'unknown') return { state: 'error', reason: d?.reason ?? t('hm.env.unknownErr', lang) };
+  if (d.state !== 'metric' || !d.envScope) {
+    return { state: 'unresolved', scope: { label: '', source: '', terms: null, applied: false, reason: t('kmsg.env.noFamily', lang) } };
+  }
+  return httpEnvScopeView(env, cluster, { data: d.envScope, error: null });
 }
 
 /** v0.10.2346 — kafkaSel'in service_name SONRASI eşleyicileri (Metrics açılışı). */
@@ -110,8 +142,8 @@ export function kafkaTopicScoped(expr: string, s: KafkaScope, side: 'consumer' |
 }
 
 /** v0.10.2467 — Topic seçicisinin sunucu araması için `match` (label-values, topic). */
-export function kafkaTopicMatch(service: string): string {
-  return `{__name__=~"kafka_(consumer|producer)_.+", service_name=${promStr(service)}, topic!=""}`;
+export function kafkaTopicMatch(service: string, envSel?: string): string {
+  return `{__name__=~"kafka_(consumer|producer)_.+", service_name=${promStr(service)}${envSel ? `, ${envSel}` : ''}, topic!=""}`;
 }
 
 /**
@@ -214,7 +246,9 @@ function kafkaPanelsTR(s: KafkaScope): KafkaPanel[] {
   // (kafkaPanelLink → kafkaCodeOf).
   const topicF: MxFilter[] = s.topic ? [{ k: 'topic', op: '=', v: s.topic }] : [];
   const filtersOf = (m: string, side: Side) => [...kafkaFilters(s, side), ...(isTopic(m) ? topicF : [])];
-  const canOpen = (m: string, extra?: string) => (s.topic ? isTopic(m) : !extra);
+  // 2026-12-19 (M6) — ortam eşleyicisi (çok değerli olabilir) builder süzgecine çevrilmez: kapsam uygulanmışken
+  // her panel birebir PromQL ile (kod kipi) açılır, açılan grafik de kapsamlı kalır.
+  const canOpen = (m: string, extra?: string) => !s.envSel && (s.topic ? isTopic(m) : !extra);
   const open = (agg: KafkaAgg, m: string, filters: MxFilter[], by: string[] = ['client_id']): MetricsLinkQuery =>
     ({ metric: m, agg, by, ...(filters.length ? { filters } : {}) });
   const by = (side: Side) => (agg: KafkaAgg, m: string, legend: string, extra?: string): KafkaQuery =>
@@ -277,7 +311,7 @@ function kafkaPanelsTR(s: KafkaScope): KafkaPanel[] {
     { id: 'buffer', section: 'detail', kind: 'chart', title: 'Producer buffer doluluğu %', unit: '%',
       hint: '1 − buffer_available_bytes / buffer_total_bytes. %100\'e yaklaşınca send() bloklanır.',
       queries: [{ expr: `100 * (1 - ${bufferAvail} / ${bufferTotal})`, legend: CL }],
-      ...(s.topic ? {} : { link: { queries: [{ ...open('sum', 'kafka_producer_buffer_available_bytes', pf), hidden: true }, { ...open('sum', 'kafka_producer_buffer_total_bytes', pf), hidden: true }],
+      ...(s.topic || s.envSel ? {} : { link: { queries: [{ ...open('sum', 'kafka_producer_buffer_available_bytes', pf), hidden: true }, { ...open('sum', 'kafka_producer_buffer_total_bytes', pf), hidden: true }],
         formula: { expr: '100 * (1 - A / B)', unit: '%' } } }) },
     { id: 'bytes', section: 'detail', kind: 'chart', title: 'Ağ trafiği (gelen / giden)', unit: 'bytes',
       hint: 'İstemci düzeyi kafka_consumer_incoming_byte_rate / kafka_producer_outgoing_byte_rate (bayt/sn; broker-node serileri hariç).',
@@ -286,7 +320,7 @@ function kafkaPanelsTR(s: KafkaScope): KafkaPanel[] {
     { id: 'partition_lag', section: 'detail', kind: 'chart', title: 'Partition başına lag (en yüksek 10)', unit: '',
       hint: 'kafka_consumer_records_lag, topic-partition başına (pod\'lar arasında maks.).',
       queries: [{ expr: `topk(10, max by (topic, partition) (${vec('kafka_consumer_records_lag', 'consumer')}))`, legend: '{{topic}}-{{partition}}',
-        open: open('max', 'kafka_consumer_records_lag', filtersOf('kafka_consumer_records_lag', 'consumer'), ['topic', 'partition']) }] },
+        ...(s.envSel ? {} : { open: open('max', 'kafka_consumer_records_lag', filtersOf('kafka_consumer_records_lag', 'consumer'), ['topic', 'partition']) }) }] },
 
     // ── Diğer pano panelleri (kapalı) — "OTel Java - Kafka Client Metrics"in
     // Sağlık/Ayrıntı'da olmayan panelleri; client_id kırılımı, istemci + node
@@ -340,8 +374,8 @@ function kafkaPanelsTR(s: KafkaScope): KafkaPanel[] {
 }
 
 /** Süzgeç seçenekleri: host + consumer/producer client_id (anlık, süzgeçsiz). */
-export function kafkaOptionQueries(service: string): { consumers: string; producers: string } {
-  const sel = `{service_name=${promStr(service)}}`;
+export function kafkaOptionQueries(service: string, envSel?: string): { consumers: string; producers: string } {
+  const sel = `{service_name=${promStr(service)}${envSel ? `, ${envSel}` : ''}}`;
   return {
     consumers: `count by (host_name, client_id) (kafka_consumer_connection_count${sel})`,
     producers: `count by (host_name, client_id) (kafka_producer_connection_count${sel})`,
