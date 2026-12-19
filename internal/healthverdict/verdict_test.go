@@ -192,3 +192,44 @@ func TestRowSplitBelowBaselineNotAProblem(t *testing.T) {
 		}
 	}
 }
+
+// TestServiceBelowBaselineNotAProblem — 2026-12-19: servis hükmü RowSplit'in
+// kuralına çekildi. Yüksek ama düşen oran Dikkat ("düşüyor"); %5 altı ve düşen
+// oran hata bulgusu değil; yükselen / sabit ≥%5 ve baseline'sız ≥%5 Sorunlu.
+// Açık problem kolu değişmedi (tek başına Dikkat).
+func TestServiceBelowBaselineNotAProblem(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		cur, base float64
+		baseSpans uint64
+		open      int
+		want      string
+		reason    string
+		noReason  string
+	}{
+		{"falling but high", 8.59, 10, 1000, 0, LabelWarn, "hata oranı %8.59 yüksek ama düşüyor (baseline %10.00)", ""},
+		{"falling below abs", 3, 4.5, 1000, 0, LabelHealthy, "baseline içinde", "düşüyor"},
+		{"rising above abs", 7.43, 4.89, 1000, 0, LabelCrit, "hata oranı %7.43 (baseline %4.89)", "düşüyor"},
+		{"flat at abs", 6, 6, 1000, 0, LabelCrit, "hata oranı %6.00 (baseline %6.00)", "düşüyor"},
+		{"no baseline, abs", 8, 0, 0, 0, LabelCrit, "hata oranı %8.00 (baseline %0.00)", ""},
+		{"open problem + falling high", 8.59, 10, 1000, 1, LabelWarn, "1 açık problem", ""},
+		{"open problem + rising high", 7.43, 4.89, 1000, 1, LabelCrit, "1 açık problem", ""},
+	} {
+		cur := RED{Spans: 1000, ErrorRate: c.cur, P99Ms: 100}
+		base := RED{Spans: c.baseSpans, ErrorRate: c.base, P99Ms: 100}
+		if c.baseSpans == 0 {
+			base = RED{}
+		}
+		l, rs, _ := Service(cur, base, nil, c.open, 0)
+		joined := strings.Join(rs, ";")
+		if l != c.want || !strings.Contains(joined, c.reason) || (c.noReason != "" && strings.Contains(joined, c.noReason)) {
+			t.Errorf("%s: got %s %v", c.name, l, rs)
+		}
+		// Servis ↔ satır aynı hata kolu (açık problem yalnız serviste).
+		if c.open == 0 && c.baseSpans > 0 {
+			if rl, _, _, _ := Row(cur, base, true); LabelForLevel(rl) != l {
+				t.Errorf("%s: servis %s ≠ satır %s", c.name, l, rl)
+			}
+		}
+	}
+}

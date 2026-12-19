@@ -202,13 +202,16 @@ func Service(cur, base RED, curErr error, openProblems, errTraces int) (label st
 	crit, warn := false, false
 	errUp := cur.ErrorRate - base.ErrorRate
 	latUp := false
-	switch {
-	case errUp >= ErrCritPt || cur.ErrorRate >= ErrCritAbs:
+	// 2026-12-19 — hata kolu RowSplit ile ortak (errorArm): baseline altındaki
+	// ≥ ErrCritAbs oran Dikkat ("yüksek ama düşüyor"). Baseline yok (base sıfır)
+	// → errUp = cur ≥ 0 → mutlak kol bugünkü gibi Sorunlu.
+	switch lv, why := errorArm(cur, base); lv {
+	case LevelCrit:
 		crit = true
-		reasons = append(reasons, fmt.Sprintf("hata oranı %%%.2f (baseline %%%.2f)", cur.ErrorRate, base.ErrorRate))
-	case errUp >= ErrWarnPt:
+		reasons = append(reasons, why)
+	case LevelWarn:
 		warn = true
-		reasons = append(reasons, fmt.Sprintf("hata oranı %%%.2f, baseline'dan +%.1f puan", cur.ErrorRate, errUp))
+		reasons = append(reasons, why)
 	}
 	// v0.10.1299 — gecikme kolu LatencyLevel kapılarından geçer (servis
 	// düzeyinde kova serisi yok → oynaklık kolu atlanır).
@@ -255,6 +258,25 @@ func Service(cur, base RED, curErr error, openProblems, errTraces int) (label st
 		next = "Hatalı trace'ler ve error loglarına bakın."
 	}
 	return label, reasons, next
+}
+
+// errorArm — SAF: baseline'lı hata kolu (Service ve RowSplit ortak).
+// Mutlak kol (≥ ErrCritAbs) oran baseline'ın ALTINDAYKEN Sorunlu değil
+// Dikkat: hâlâ yüksek ama düşüyor — yeni sorun gibi sunulmaz, gizlenmez de
+// (canlı soru turu 2: "%8.59 (baseline %10.00)" Sorunlu gerekçesi oluyordu;
+// servis hükmü 2026-12-19'da aynı kurala çekildi). %5 altı ve düşen oran bulgu
+// değil. Dönen level LevelOK ise gerekçe "".
+func errorArm(cur, base RED) (level, reason string) {
+	errUp := cur.ErrorRate - base.ErrorRate
+	switch {
+	case errUp >= ErrCritPt || (cur.ErrorRate >= ErrCritAbs && errUp >= 0):
+		return LevelCrit, fmt.Sprintf("hata oranı %%%.2f (baseline %%%.2f)", cur.ErrorRate, base.ErrorRate)
+	case cur.ErrorRate >= ErrCritAbs:
+		return LevelWarn, fmt.Sprintf("hata oranı %%%.2f yüksek ama düşüyor (baseline %%%.2f)", cur.ErrorRate, base.ErrorRate)
+	case errUp >= ErrWarnPt:
+		return LevelWarn, fmt.Sprintf("hata oranı %%%.2f, baseline'dan +%.1f puan", cur.ErrorRate, errUp)
+	}
+	return LevelOK, ""
 }
 
 // RenderTR — SAF: kanıtın İLK satırı (model bunu anlatır).
@@ -325,20 +347,9 @@ func RowSplit(cur, base RED, hasBase bool, priorBucketP99 []float64) (v RowVerdi
 		return v
 	}
 	errUp := cur.ErrorRate - base.ErrorRate
-	// Mutlak kol (≥ ErrCritAbs) oran baseline'ın ALTINDAYKEN Sorunlu değil
-	// Dikkat: hâlâ yüksek ama düşüyor — yeni sorun gibi sunulmaz, gizlenmez de
-	// (canlı soru turu 2: "%8.59 (baseline %10.00)" Sorunlu gerekçesi oluyordu).
-	// Servis düzeyi Service() bu kolu değiştirmez.
-	switch {
-	case errUp >= ErrCritPt || (cur.ErrorRate >= ErrCritAbs && errUp >= 0):
-		v.ErrLevel = LevelCrit
-		v.ErrReasons = append(v.ErrReasons, fmt.Sprintf("hata oranı %%%.2f (baseline %%%.2f)", cur.ErrorRate, base.ErrorRate))
-	case cur.ErrorRate >= ErrCritAbs:
-		v.ErrLevel = LevelWarn
-		v.ErrReasons = append(v.ErrReasons, fmt.Sprintf("hata oranı %%%.2f yüksek ama düşüyor (baseline %%%.2f)", cur.ErrorRate, base.ErrorRate))
-	case errUp >= ErrWarnPt:
-		v.ErrLevel = LevelWarn
-		v.ErrReasons = append(v.ErrReasons, fmt.Sprintf("hata oranı %%%.2f, baseline'dan +%.1f puan", cur.ErrorRate, errUp))
+	if lv, why := errorArm(cur, base); lv != LevelOK {
+		v.ErrLevel = lv
+		v.ErrReasons = append(v.ErrReasons, why)
 	}
 	if errUp > 0 && v.ErrLevel != LevelOK {
 		v.ErrDelta = errUp

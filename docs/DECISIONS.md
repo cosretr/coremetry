@@ -18233,3 +18233,10 @@ Yerel demo verisinde barındırılan Qwen 3.8 Flash profiliyle 32 soru soruldu; 
 - Tarama hükmünde servisin giden çağrısı (CLIENT / PRODUCER) "aşağı hedef" diye anılır.
 - Satır hükmünde baseline'ın altındaki hata oranı Sorunlu gerekçesi olmaz: %5 ve üstündeyse "yüksek ama düşüyor"
   (Dikkat), altındaysa bulgu değil. Servis düzeyi hüküm değişmedi.
+
+## 2026-12-19 — Servis hükmü de düşen hata oranı kuralına çekildi
+
+Operatör kararı. healthverdict.Service satır hükmüyle aynı hata kuralını kullanır (tek yardımcı errorArm): %5 ve
+üstü ama baseline'ın altındaki oran "Dikkat — yüksek ama düşüyor"; %5 altında düşen oran bulgu değil; yükselen,
+sabit ya da baseline'sız ≥%5 Sorunlu kalır. Açık problem kolu değişmedi (tek başına Dikkat). Yalnız CoSRE servis
+sağlığı cevabı, tarama aracı ve servis raporu etkilenir; Problem, bildirim ve alarm yolu bu hükmü kullanmaz.
