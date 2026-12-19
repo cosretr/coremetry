@@ -301,6 +301,12 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	})
 	// Kanıt metnindeki "GG.AA HH:MM" (pencere etiketi, chat_tool_local_time.go):
 	// gün ve ay kanıttır; yıl turun yılı (etiket yılsız).
+	for _, sm := range verifyDayMonRe.FindAllStringSubmatch(masked, -1) { // "19 Aralık 23:14" (pencere etiketi)
+		if mo := verifyMonths[strings.ToLower(sm[2])]; mo > 0 {
+			d, _ := strconv.Atoi(sm[1])
+			p.addDate(time.Now().In(loc).Year(), mo, d)
+		}
+	}
 	for _, sm := range verifyDMClockRe.FindAllStringSubmatch(masked, -1) {
 		d, _ := strconv.Atoi(sm[1])
 		mo, _ := strconv.Atoi(sm[2])

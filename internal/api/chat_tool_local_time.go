@@ -26,6 +26,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -127,9 +128,17 @@ func toolWindowLocalLabel(raw string, window func(rangeS int) (time.Time, time.T
 	// "19.12 00:14–00:14" modele günü tahmin ettiriyordu (QA 2026-12-20 tur 5d:
 	// "son 1 gün" 18.12–19.12 diye yazıldı, doğrusu 19.12–20.12).
 	if lf, lt := from.In(loc), to.In(loc); lf.YearDay() != lt.YearDay() || lf.Year() != lt.Year() {
-		return withZoneTR(lf.Format("02.01 15:04")+"–"+lt.Format("02.01 15:04"), loc)
+		return withZoneTR(dayMonClockTR(lf)+" – "+dayMonClockTR(lt), loc)
 	}
 	return withZoneTR(clockStampTR(from, now, loc)+"–"+clockStampTR(to, now, loc), loc)
+}
+
+// dayMonClockTR: "19.12 23:14" modelce "19:23" diye okunuyordu (QA
+// 2026-12-20 tur 5e); ay adı (chat_howto_route.go trMonthNames) karışmaz.
+
+// dayMonClockTR — SAF: "19 Aralık 23:14".
+func dayMonClockTR(t time.Time) string {
+	return fmt.Sprintf("%d %s %s", t.Day(), trMonthNames[t.Month()], t.Format("15:04"))
 }
 
 // prependWindowLocal — SAF: etiketi JSON nesnenin İLK alanı yapar (kırpma
