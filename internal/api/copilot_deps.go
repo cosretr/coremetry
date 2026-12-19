@@ -51,6 +51,13 @@ func (s *Server) guidedDBHealthBundle(ctx context.Context, emit func(string, any
 		emitGuidedStepResult(emit, nDB, "db_summary", "", err)
 		return "", "", err
 	}
+	// QA 2026-12-19 (d3) — "DB X'i kim çağırıyor / hangisi en yavaş": hedefin
+	// çağıranları kenar gecikmesiyle tek MV okumasından (chat_db_callers.go).
+	cev, csrc, cok, cnote := s.guidedDBCallersEvidence(ctx, data, target, question, from, to, rangeS)
+	if cok {
+		emitGuidedStepResult(emit, nDB, "db_summary", cev, nil)
+		return cev, csrc, nil
+	}
 	var ev, src string
 	var rerr error
 	switch {
@@ -65,6 +72,7 @@ func (s *Server) guidedDBHealthBundle(ctx context.Context, emit func(string, any
 			ev, src = depTargetFirstTR(tev, ev), tsrc+" + "+src
 		}
 	}
+	ev = cnote + ev // hedef bulunamadı + katalog tavanlı: sessiz düşüş yok
 	emitGuidedStepResult(emit, nDB, "db_summary", ev, rerr)
 	return ev, src, rerr
 }

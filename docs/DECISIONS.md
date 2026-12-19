@@ -18264,3 +18264,12 @@ bugünkü gibi Dikkat. Öncelik çağıranın zaten okuduğu veriden gelir: tara
 kind=problem), servis sağlığı ve servis raporu enrichProblemsForRead önceliğinden. Liste tavanına (10) dayanan
 okumada P1/P2 sayımı aynı süzgeçle en çok 500 satırlık ikinci okumadan yapılır (öncelik CH sütunu değil). Problem,
 bildirim ve alarm yolları bu hükmü çağırmaz.
+
+## 2026-12-19 — CoSRE: "DB X'i kim çağırıyor" tek okuma, iki servis kıyasında anlamlılık
+
+- "DB X'i kim çağırıyor / hangi çağıran en yavaş" sorusu modele bırakılmaz: db_health rotasında db_caller_summary_5m'den
+  tek sınırlı okuma (LIMIT 201, max_execution_time 8, 60 sn önbellek), kenar p95'ine göre sıralı. En yavaş çağıran
+  yalnız hacim tabanını (max(10, toplamın %1'i)) geçenler arasından adlandırılır. Yalnız fiil biçimleri tetikler;
+  hata soruları ve DB ipucu olmayan "kim kullanıyor" soruları bu yola girmez, katalog okuması da yapılmaz.
+- İki servis adıyla anılan kıyasta p50 / p99 / hata farkı anlamlılıkla yazılır: gecikmede %25 ve 50 ms, hatada 1 puan
+  (healthverdict eşikleri), iki tarafta en az 100 span; altında "anlamlı bir fark yok" ya da "örnek az".

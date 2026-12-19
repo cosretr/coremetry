@@ -1353,6 +1353,11 @@ func routeGuidedIntentExt(raw string, services, envs, teams []string, ctxService
 	if r, ok := routeServiceHealthcheck(msg, svc, env, ctxService); ok {
 		return r
 	}
+	// QA 2026-12-19 (d3) — "Oracle'ı hangi servisler çağırıyor?": DB'nin
+	// çağıranları (chat_db_callers.go); servis anılan soru ters yöndür, girmez.
+	if r, ok := dbCallersRoute(raw, toks, svc, env); ok {
+		return r
+	}
 	// v0.10.1455 — giden çağrı R2 (copilot_outbound_call_route.go): hedef
 	// sözcüğü (canlı dış host / esb·mainframe… / "dış servis") + ölçü ipucu
 	// topolojiden ve metrik grafiğinden ÖNCE ("ESB gecikme grafiği" sunucu
@@ -2005,7 +2010,7 @@ func (s *Server) copilotChatGuided(ctx context.Context, emit func(string, any), 
 	}
 	pasted = pasted || fenced || paramsDump
 	if !hasGuidedSignal(norm) && !followCue && !mayNameTeam(norm) && !absShape && !findCue && !peerCue && !affirm && !pasted &&
-		!(v2 && hasLatencyGrowthSignal(norm)) && !v2Cue && !(v2 && v2HowToGate(norm)) && !(v2 && d3fShape(question)) { // v0.10.2197 — D3-F
+		!(v2 && hasLatencyGrowthSignal(norm)) && !dbCallersCandidate(question) && !v2Cue && !(v2 && v2HowToGate(norm)) && !(v2 && d3fShape(question)) { // v0.10.2197 — D3-F
 		return false, false // zero-cost fast path: no catalogue read
 	}
 	svcNames, envNames := s.guidedServiceNames(ctx), s.guidedEnvNames(ctx)
@@ -2029,6 +2034,10 @@ func (s *Server) copilotChatGuided(ctx context.Context, emit func(string, any), 
 	// çok parçalı soru problems / slow_traces listesine düşmez, döngüye iner.
 	// Kullanıcının metni üzerinde (v2 kanonik eki "en uzun" işaret sayılmaz).
 	route = loopCueGuidedRoute(question, route)
+	// QA 2026-12-19 — "COREBANK'ı kim kullanıyor?": DB işareti yok, katalogdaki
+	// DB adı var → çağıranlar (chat_db_callers.go; katalog yalnız şekil varken).
+	route, _ = dbCallersCatalogRoute(route, question, extractServiceEntity(norm, svcNames, envNames) != "",
+		func() []string { return s.depTargetNames(ctx, guidedDBHealth, anchorTo) })
 	route = promoteProblemsRootCause(route, norm, v2)   // v0.10.2135 — yalnız v2 (chat_problems_root_cause.go)
 	route = v2WhyOverReport(route, norm, v2)            // v0.10.2136 — karar 5: neden > rapor, yalnız v2
 	if v2 && route.Intent == guidedNone && paramsDump { // v0.10.2139 — D6: "<Ad> Params: {…}" dökümü → log_field
@@ -2598,7 +2607,7 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 			evidence, sources, facts, err = s.guidedServiceHealthBundle(ctx, emit, route.Service, route.Env, from, to, rangeS, route.Deep, loc)
 		}
 	case guidedFamilyHealth:
-		evidence, sources, err = s.guidedFamilyHealthBundle(ctx, emit, route.Family, route.Env, from, to, rangeS)
+		evidence, sources, err = s.guidedFamilyHealthBundle(ctx, emit, route.Family, route.Env, from, to, rangeS, pairNamedInQuestion(question, route.Family))
 	case guidedServiceSet: // v0.10.2471 — servis adı kalıbı kümesi (chat_service_set.go)
 		evidence, sources, err = s.guidedServiceSetBundle(ctx, emit, &route, from, to, rangeS)
 	case guidedSlowTraces:
@@ -3836,7 +3845,7 @@ func jsonStr(s string) string {
 // — no per-service fan-out. Evidence is error-ranked so the narration
 // can answer "hangisinde" directly; the worst service gets a live
 // error_rate chart.
-func (s *Server) guidedFamilyHealthBundle(ctx context.Context, emit func(string, any), family []string, env string, from, to time.Time, rangeS int64) (string, string, error) {
+func (s *Server) guidedFamilyHealthBundle(ctx context.Context, emit func(string, any), family []string, env string, from, to time.Time, rangeS int64, namedPair bool) (string, string, error) {
 	nFam := 0
 	if argsB, merr := json.Marshal(map[string]any{"services": family}); merr == nil {
 		nFam = emitGuidedStep(emit, "family_context", string(argsB))
@@ -3879,6 +3888,11 @@ func (s *Server) guidedFamilyHealthBundle(ctx context.Context, emit func(string,
 	}
 	if len(rows) == 0 {
 		b.WriteString("Bu pencerede ailenin hiçbir servisinden span verisi yok.\n")
+	}
+	// QA 2026-12-19 (c2) — iki servisli kıyas: p50 / p99 / hata oranı ve farkın
+	// anlamlı olup olmadığı deterministik (chat_pair_compare.go).
+	if namedPair && len(rows) == 2 {
+		b.WriteString(renderPairCompareTR(rows[0], rows[1]))
 	}
 	// v0.9.1229 — kanıt, grafik bloğundan ÖNCEKİ metin: ```chart``` fence'i
 	// okumanın çıktısı değil, ondan türetilmiş bir görselleştirme talimatı.

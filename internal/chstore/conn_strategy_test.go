@@ -366,6 +366,9 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// 2026-12-19 (Messaging tur 4, M12) — SAF telemetri: /messaging env yolu, tek FROM'u spans
 		// (zaman sınırlı, LIMIT, max_execution_time); ufuk okuması (system_settings) ana bağlantıda.
 		"messaging_env.go": true,
+		// 2026-12-19 (CoSRE QA d3) — SAF telemetri: DB hedefinin çağıranları, tek
+		// FROM'u db_caller_summary_5m (zaman sınırlı, LIMIT, max_execution_time).
+		"db_target_callers.go": true,
 		// TAŞINMAZ ÜÇÜNCÜ SINIF: sysstats.go + cluster.go system.* okuyor.
 		// Bunlar NODE-LOKAL tablolar; RoundRobin'e verilirse disk/utilizasyon
 		// panelleri her çağrıda BAŞKA node'u raporlar (SQL konsolunun in-order
