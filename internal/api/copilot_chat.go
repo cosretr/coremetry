@@ -391,6 +391,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	xch.verify = s.newAnswerVerifyTurn(r.Context(), &req)
 	ctx = withChatExchange(ctx, xch)
 	ctx = copilot.WithCallSink(ctx, xch.noteModelCall)
+	ctx = withErrRateChartTurn(ctx) // 2026-12-19 — cevap başına tek hata oranı grafiği
 	emit = xch.tap(emit)
 	defer func() { s.recordChatExchange(ctx, xch, cspan) }()
 	// CoSRE kişi başı tur sınırı (chat_turn_limit.go): sınırda model çağrısı
@@ -2071,7 +2072,13 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 					}
 				}
 			}
+			// 2026-12-19 — servis RED serisi taşıyan araç: hata oranı artıyorsa grafik
+			// bloğu (render_chart ile ortak chartSeen); model notu araç sonucuna eklenir.
+			errChartNote := loopErrRateChartStep(tc.Name, oc.Content, oc.IsError, chartSeen, func(svc string, w *errRateWindows) string {
+				return s.emitErrRateChart(ctx, emit, svc, errRateScope{}, w) // aracın okuması ortam-kör
+			})
 			tr := copilot.ToolResult{CallID: tc.ID, Name: tc.Name, IsError: oc.IsError, Content: oc.Content}
+			tr.Content = annotateErrRateChart(tr.Content, errChartNote) // model grafiğin çizildiğini bilsin
 			if !tr.IsError && scopeApplied.EnvNotApplied != "" {
 				// v0.10.1274 — env-kör araç: model sonucu ekran env'ine daraltılmış sanmasın.
 				tr.Content = annotateEnvBlind(tr.Content, scopeApplied.EnvNotApplied, scopeApplied.ScreenEnv)

@@ -10,6 +10,7 @@
 
 import type { CosreRouteRED, ServiceMetricRED, SpanMetricSeries } from '@/lib/types';
 import type { CorePanelMultiItem } from '@/components/chart/corePanelEntry';
+import { isSafeAppPath } from '@/lib/safeAppPath';
 
 export interface CosreChartSpec {
   title?: string;
@@ -31,7 +32,23 @@ export interface CosreChartSpec {
   // ikinci seri ("dün aynı saat"); source: 'metric' = metrik deposu (VM) /metric-red,
   // boş/'span' = span rollup (spanMetricBatch). Operatör kararı: karşılaştırma VM'den.
   compare?: { kind?: string; shiftS: number };
-  source?: 'span' | 'metric' | 'route';
+  source?: 'span' | 'metric' | 'route' | 'error_rate';
+  // 2026-12-19 — source 'error_rate': sunucunun deterministik hata oranı grafiği
+  // (api/chat_error_rate_chart.go). Veri GÖMÜLÜ (istemci okuma yapmaz): cari pencere
+  // noktaları, önceki pencere (zamanı kaydırılmış), pencere oranları, servis linki.
+  points?: { time: number; value: number }[];
+  baseline?: { time: number; value: number }[];
+  current?: number;
+  baselineValue?: number;
+  deltaPt?: number;
+  href?: string;
+  stepS?: number;
+  /** ortam soruldu ama uygulanmadı (grafik hükümle aynı kapsamda: tüm ortamlar). */
+  allEnvs?: boolean;
+  /** döngü yolu: pencere bir span'in çevresi (±s), sorulan pencere değil. */
+  spanHalfS?: number;
+  /** kıyas penceresinin boyu farklı (kesikli çizgi cari pencerede kırpıldı). */
+  unequal?: boolean;
   // v0.10.1738 — source 'route': CoSRE v2 rota incelemesi (GET /api/cosre/v2/route-red).
   // agg 'rate' = Throughput (toplam + 5xx req/s), 'p95' = Response time (p50 + p95 ms);
   // src = okunan kaynağın etiketi (VM / CH), sunucu yazar.
@@ -230,4 +247,36 @@ export function routeChartParams(spec: CosreChartSpec, nowNs: number): { service
   const from = abs ? spec.fromNs! : to - (spec.rangeS && spec.rangeS > 0 ? spec.rangeS : 3600) * 1e9;
   return { service: spec.service, route: spec.route ?? '', from, to,
     ...(spec.method ? { method: spec.method } : {}), ...(spec.env ? { env: spec.env } : {}) };
+}
+
+// ── 2026-12-19 — hata oranı grafiği (source 'error_rate') ──────────────
+
+/** Biçimli nokta dizisi mi (zaman + sonlu değer). */
+function cleanPoints(ps: unknown): { time: number; value: number }[] {
+  if (!Array.isArray(ps)) return [];
+  return ps.filter((p): p is { time: number; value: number } =>
+    !!p && typeof p.time === 'number' && typeof p.value === 'number' && Number.isFinite(p.value));
+}
+
+/** Gömülü veriden çizgiler: cari (hata rolü) + önceki pencere (kesikli, soluk). Cari boşsa []. */
+export function errRateChartItems(spec: CosreChartSpec, names: { current: string; baseline: string }): CorePanelMultiItem[] {
+  const cur = cleanPoints(spec.points);
+  if (cur.length === 0) return [];
+  const items: CorePanelMultiItem[] = [{ series: [{ groupKey: [names.current], points: cur }], name: names.current, role: 'error' }];
+  const base = cleanPoints(spec.baseline);
+  if (base.length > 0) items.push({ series: [{ groupKey: [names.baseline], points: base }], name: names.baseline, role: 'muted', dashed: true });
+  return items;
+}
+
+/** Kapsam çipi: ortam / tüm ortamlar / span çevresi penceresi (yoksa null). Metin çağırandan (i18n). */
+export function errRateChartScope(spec: CosreChartSpec): { kind: 'env'; env: string } | { kind: 'allEnvs' } | { kind: 'span'; min: number } | null {
+  if (typeof spec.spanHalfS === 'number' && spec.spanHalfS > 0) return { kind: 'span', min: Math.max(1, Math.round(spec.spanHalfS / 60)) };
+  if (typeof spec.env === 'string' && spec.env) return { kind: 'env', env: spec.env };
+  if (spec.allEnvs) return { kind: 'allEnvs' };
+  return null;
+}
+
+/** Bağlantı yalnız uygulama içi yol (sunucu yazar; yine de doğrulanır). */
+export function errRateChartHref(spec: CosreChartSpec): string | undefined {
+  return typeof spec.href === 'string' && isSafeAppPath(spec.href) ? spec.href : undefined;
 }

@@ -304,6 +304,9 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// operation_summary_5m + service_summary_5m. Problem satırları evaluator
 		// → problem.go'da, ana bağlantıda kalır.
 		"service_slowdown.go": true,
+		// 2026-12-19 — SAF telemetri: CoSRE hata oranı grafiğinin kova okuması,
+		// FROM service_summary_5m / service_env_summary_5m. State okumaz.
+		"service_error_buckets.go": true,
 		// v0.10.1118 — SAF telemetri: operasyon pivotunun üç okuması (eski tek
 		// geçiş, cari kovalar, 24 sa taban önbelleği tazelemesi), tek FROM'ları
 		// operation_summary_5m. State okumaz/yazmaz; önbellek süreç belleğinde.
@@ -449,6 +452,7 @@ func TestTelemetryReadFilesTouchNoStateTables(t *testing.T) {
 		"deploys.go", "oracle.go", "profile.go", "spanmetric.go", "dbstmt_detail.go",
 		"db_capacity.go", "endpoints_detail.go", "business_dims.go",
 		"endpoints_callers.go", "repeats.go", "service_seen.go", "compare_periods.go",
+		"service_error_buckets.go",
 		"logs_sort.go",
 		"self_es_series.go",
 		"self_activity_series.go",

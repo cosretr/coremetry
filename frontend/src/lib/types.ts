@@ -9573,7 +9573,9 @@ export interface ChatTopologyPayload {
   note?: string;
 }
 /** chart bloğunun gövdesi — components/cosreChartSpec.ts CosreChartSpec ile aynı alanlar (Go guidedChartSpec). */
-export interface CosreChartSpecLike { title?: string; service: string; operation?: string; agg: string; unit?: string; rangeS?: number; groupBy?: string; fromNs?: number; toNs?: number; compare?: { kind?: string; shiftS: number }; source?: 'span' | 'metric' | 'route';
+export interface CosreChartSpecLike { title?: string; service: string; operation?: string; agg: string; unit?: string; rangeS?: number; groupBy?: string; fromNs?: number; toNs?: number; compare?: { kind?: string; shiftS: number }; source?: 'span' | 'metric' | 'route' | 'error_rate';
+  /** 2026-12-19 — source 'error_rate': gömülü hata oranı grafiği (api/chat_error_rate_chart.go). */
+  points?: { time: number; value: number }[]; baseline?: { time: number; value: number }[]; current?: number; baselineValue?: number; deltaPt?: number; href?: string; stepS?: number; allEnvs?: boolean; spanHalfS?: number; unequal?: boolean;
   /** v0.10.1738 — source 'route': rota RED grafiği (GET /api/cosre/v2/route-red); src okunan kaynağın etiketi. */
   route?: string; method?: string; env?: string; src?: 'VM' | 'CH' }
 

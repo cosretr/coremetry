@@ -26,6 +26,8 @@ const CorePanelMulti = lazy(() =>
 
 // v0.10.1738 — rota RED grafiği (CoSRE v2 rota incelemesi) ayrı, tembel parça.
 const CosreRouteChart = lazy(() => import('@/components/cosre/CosreRouteChart').then(m => ({ default: m.CosreRouteChart })));
+// 2026-12-19 — hata oranı artış grafiği (veri gömülü; api/chat_error_rate_chart.go).
+const CosreErrorRateCard = lazy(() => import('@/components/cosre/CosreErrorRateCard').then(m => ({ default: m.CosreErrorRateCard })));
 
 export type { CosreChartSpec } from './cosreChartSpec';
 import type { CosreChartSpec } from './cosreChartSpec';
@@ -47,6 +49,7 @@ export interface CosreChartPresentation {
 export function CosreChart({ spec, presentation }: { spec: CosreChartSpec; presentation?: CosreChartPresentation }) {
   // v0.10.1738 — rota RED grafiği (CoSRE v2 rota incelemesi): veri ayrı uçtan.
   if (spec.source === 'route') return <Suspense fallback={<Spinner />}><CosreRouteChart spec={spec} /></Suspense>;
+  if (spec.source === 'error_rate') return <Suspense fallback={<Spinner />}><CosreErrorRateCard spec={spec} /></Suspense>;
   return <CosreSpanChart spec={spec} presentation={presentation} />;
 }
 

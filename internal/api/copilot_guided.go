@@ -2566,6 +2566,8 @@ func (s *Server) runGuidedRoute(ctx context.Context, emit func(string, any), rou
 func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *guidedRoute, question, ctxOperation, followBase string, from, to time.Time, rangeS int64, anchorTo time.Time, loc *time.Location) (evidence, sources string, facts guidedSummaryFacts, err error) {
 	route := *rp
 	defer func() { *rp = route }()
+	var errChart *errRateWindows               // 2026-12-19 — hata oranı grafiği adayı (chat_error_rate_chart.go)
+	errScope := errRateScope{Asked: route.Env} // hükmün kapsamı: ortam-kör RED (buildServiceContext); pencere kıyası ortamı uygular
 	// v0.10.2322 — konuşma kipinde sahte paket (ai_evalset_conv_seam.go); üretimde route.Intent.
 	switch evalGuidedBundleIntent(ctx, route.Intent) {
 	case guidedEvalStub:
@@ -2576,6 +2578,7 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 			break
 		}
 		qn := normalizeGuidedMsg(question)
+		errChart = priorErrRateWindows(from, to)
 		evidence, sources, err = s.guidedRootCauseBundle(ctx, emit, route.Service, route.Env, from, to, rangeS,
 			hasLatencyAsk(qn) || (cosreV2Marked(ctx) && hasLatencyGrowthSignal(qn)), // v0.10.2136 — v2 gecikme büyümesi sözcükleri
 			rootCauseErrorAsk(qn))
@@ -2604,6 +2607,7 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 		if op != "" {
 			evidence, sources, err = s.guidedOperationHealthBundle(ctx, emit, route.Service, op, route.Env, from, to, rangeS)
 		} else {
+			errChart = priorErrRateWindows(from, to)
 			evidence, sources, facts, err = s.guidedServiceHealthBundle(ctx, emit, route.Service, route.Env, from, to, rangeS, route.Deep, loc)
 		}
 	case guidedFamilyHealth:
@@ -2613,6 +2617,9 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 	case guidedSlowTraces:
 		evidence, sources, err = s.guidedSlowTracesBundle(ctx, emit, route.Service, route.Env, from, to, rangeS)
 	case guidedTraceDrill: // v0.10.1327 — en yavaş trace kritik yolu + o trace'lerin logları
+		if errorAttributionAsk(normalizeGuidedMsg(question)) { // hata kaynağı sorusu
+			errChart = priorErrRateWindows(from, to)
+		}
 		evidence, sources, err = s.guidedTraceDrillBundleFor(ctx, emit, route.Service, route.Env, question, from, to, rangeS) // QA 2026-12-19 — hata kaynağı sorusu ayrı demet
 	case guidedServiceReport: // v0.10.1337 — operasyonlar + teknik hatalar + trace/log kanıtı (copilot_service_report.go)
 		evidence, sources, err = s.guidedServiceReportBundle(ctx, emit, route, from, to, rangeS, loc) // v0.10.1415 — loc: HTTP grafik özeti saatleri
@@ -2630,6 +2637,8 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 		evidence, sources, err = s.guidedFamilyTracesBundle(ctx, emit, &route, from, to, rangeS)
 	case guidedWindowCompare: // v0.10.437 (D6)
 		evidence, sources, err = s.guidedWindowCompareBundle(ctx, emit, &route)
+		errChart = compareErrRateWindows(route.Windows)
+		errScope.Env = route.Env // demetle aynı kural: MV iki pencereyi kapsıyorsa ortamlı (readErrRateBuckets)
 	case guidedCallPeriod: // v0.10.438 (D3)
 		evidence, sources, err = s.guidedCallPeriodBundle(ctx, emit, &route, to, loc) // v0.10.758
 	case guidedFanout: // v0.10.439 (D4)
@@ -2685,6 +2694,9 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 		// sınıflandırıcı) ya da buradan (açık problemi olan servisler).
 		evidence, sources, err = s.guidedAskServiceEvidence(ctx, &route, question)
 	}
+	evidence = appendErrRateChart(evidence, err, errChart, route, func() string {
+		return s.emitErrRateChart(ctx, emit, route.Service, errScope, errChart)
+	})
 	return evidence, sources, facts, err
 }
 

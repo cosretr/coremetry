@@ -18406,3 +18406,13 @@ OpenAI / GitHub) 2'de kalır. Host adına bakılmaz. Açık değer her zaman kaz
   görünümü uygulanmayacağı durumu söyler). Alan gönderilmezse saklanan değer korunur, null temizler.
 - Döngü araç metni (toolTextBytes) kod varsayılanının üstüne çıkabilir: tavan 64 KiB ve pencere/4 bayt; yalnız yeni
   bayrakla kaydedilmiş değer yükseltir, eski kayıtlar yalnız daraltır.
+
+## 2026-12-19 — CoSRE cevabında hata oranı artış grafiği
+
+Operatör isteği. Hata kolu "artıyor" derse (cari ≥ baseline + 1 puan, iki pencerede de 100'den fazla span) cevabın
+altına tek deterministik grafik eklenir (model yalnız metin yazar). Kapsam: servis sağlığı, kök neden, hata kaynağı,
+pencere kıyası; döngüde get_metrics_for_span (pencere span çevresi, kartta yazar). Kaynak service_summary_5m (pencere
+kıyasında ortam MV kapsıyorsa service_env_summary_5m) — kapsam üstündeki hükümle aynı, kartta çiple gösterilir; ad
+"Hatalı span payı (4xx dahil)". Önceki eşit pencere kesikli çizilir; VM okuması eklenmez; 60 sn önbellek. Cevap başına
+en çok bir grafik, 24 saatten uzun pencerede yok, operasyon düzeyinde yok. Döngüde modele "çizildi, render_chart çağırma"
+notu gider. Hüküm ve istemler değişmedi.
