@@ -3,14 +3,11 @@ package api
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/anomaly"
 	"github.com/cilcenk/coremetry/internal/chstore"
-	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/logstore"
 )
 
@@ -42,64 +39,70 @@ type logPatternsScope struct {
 	Service, Cluster, Env, Search string
 	From, To                      time.Time
 	Severity                      int
+	// Pattern — 2026-12-19 (S16): dedektör deseni adı (Filter.Pattern; Sinyaller
+	// içgörü kartı ve /logs?pattern=). Yalnız "Bu desen" doldurur; boşken paket
+	// eski "Desenleri anlat"ınkiyle bayt aynı.
+	Pattern string
 }
 
 func (sc logPatternsScope) empty() bool {
-	return sc.Service == "" && sc.Cluster == "" && sc.Env == "" && sc.Search == "" && sc.Severity == 0
+	return sc.Service == "" && sc.Cluster == "" && sc.Env == "" && sc.Search == "" && sc.Severity == 0 && sc.Pattern == ""
 }
 
 const logPatternsExplainScopeTop = 8
 
-// logPatternsScopeFromQuery — getLogsPatterns ile aynı parametre adları.
-func logPatternsScopeFromQuery(get func(string) string) logPatternsScope {
-	sev, _ := strconv.Atoi(get("severity"))
-	return logPatternsScope{
-		Service: get("service"), Cluster: get("cluster"), Env: strings.TrimSpace(get("env")),
-		Search: get("search"), From: parseTime(get("from")), To: parseTime(get("to")), Severity: sev,
-	}
-}
-
-func (s *Server) explainLogPatterns(w http.ResponseWriter, r *http.Request) {
-	window := snapAnomalyWindow(parseDuration(r.URL.Query().Get("window"), 30*time.Minute))
-	scope := logPatternsScopeFromQuery(r.URL.Query().Get)
-
+// buildLogPatternsEvidence — desen anlatımının TEK kanıt katmanı; sohbetin
+// desen kapsamı (chat_explain_logs.go, S16) okur. 2026-12-19 — eski HTTP ucu
+// (POST /api/copilot/explain-log-patterns) kaldırıldı. focus boşsa ("Bu
+// kapsamdaki desenler") paket o ucunkiyle bayt bayt aynı; doluysa
+// paketin başına operatörün seçtiği desen yazılır (kapsam örneklemesi zaten
+// o desene daraltılmış gelir: arama AND'i ya da dedektör yüklemi).
+// Dönen kapsam GERÇEK pencereyi taşır (rung değil).
+func (s *Server) buildLogPatternsEvidence(ctx context.Context, window time.Duration, scope logPatternsScope, focus string) (string, logPatternsScope, error) {
 	// v0.10.507 (C7) — kapsamın kendi desen örneklemesi: sayfa süzgeci +
 	// seçili pencere (rung'lanmaz; pencere yoksa son `window`). Tek ES sayfası.
 	sf := logstore.Filter{Service: scope.Service, Cluster: scope.Cluster, Env: scope.Env, Search: scope.Search,
 		From: scope.From, To: scope.To, SeverityMin: uint8(scope.Severity)}
+	if scope.Pattern != "" {
+		spec, ok := logsPatternFromQuery(scope.Pattern)
+		if !ok {
+			return "", scope, explainBadArgs("bilinmeyen log deseni")
+		}
+		sf.Pattern = spec
+	}
 	if sf.To.IsZero() {
 		sf.To = time.Now()
 	}
 	if sf.From.IsZero() {
 		sf.From = sf.To.Add(-window)
 	}
-	pctx, pcancel := context.WithTimeout(r.Context(), 15*time.Second)
+	pctx, pcancel := context.WithTimeout(ctx, 15*time.Second)
 	pats, patsErr := logstore.GroupBySignatureN(pctx, s.logs, sf, logPatternsExplainScopeTop, logsPatternsSample(500))
 	pcancel()
 
-	hits, hitsErr := anomaly.DetectLogPatterns(r.Context(), s.logs, window)
-	tpls, tplsErr := s.store.ListLogTemplates(r.Context(), chstore.ListLogTemplatesFilter{
+	hits, hitsErr := anomaly.DetectLogPatterns(ctx, s.logs, window)
+	tpls, tplsErr := s.store.ListLogTemplates(ctx, chstore.ListLogTemplatesFilter{
 		SinceNs: time.Now().Add(-24 * time.Hour).UnixNano(),
 		SortBy:  "count",
 		Limit:   logPatternsExplainTopTpls,
 		Service: scope.Service, // v0.10.507 — şablon kataloğu da seçili servise
 	})
 	if hitsErr != nil && tplsErr != nil && patsErr != nil {
-		writeErr(w, fmt.Errorf("log patterns: %v · templates: %v · scope: %v", hitsErr, tplsErr, patsErr))
-		return
+		return "", scope, fmt.Errorf("log patterns: %v · templates: %v · scope: %v", hitsErr, tplsErr, patsErr)
 	}
 	scope.From, scope.To = sf.From, sf.To
-	evidence := renderLogPatternsScopeEvidence(scope, pats, patsErr == nil) +
+	evidence := renderLogPatternsFocusTR(focus) + renderLogPatternsScopeEvidence(scope, pats, patsErr == nil) +
 		renderLogPatternsEvidence(window, hits, tpls, hitsErr == nil, tplsErr == nil)
-	r, xid := withExchange(r)
-	out, err := s.copilotExplain(r, copilot.SystemPromptLogPatterns(), evidence)
-	if err != nil {
-		writeErr(w, err)
-		return
+	return evidence, scope, nil
+}
+
+// renderLogPatternsFocusTR — SAF (S16): "Bu desen" kapsamının odak satırı.
+// Boş odak → "" (HTTP paketi bayt aynı).
+func renderLogPatternsFocusTR(focus string) string {
+	if focus = oneLineSample(focus, 160); focus == "" {
+		return ""
 	}
-	writeJSON(w, map[string]any{"explanation": out, "exchangeId": xid,
-		"windowSec": int(scope.To.Sub(scope.From).Seconds()), // v0.10.507 — GERÇEK pencere, rung değil
-		"scope":     scope.label()})
+	return fmt.Sprintf("ODAK DESEN — operatörün seçtiği desen: %q. Aşağıdaki kapsam örneklemesi yalnız bu desene uyan satırlardır; filo geneli bölümlerde bu desen geçiyorsa ona odaklan.\n", focus)
 }
 
 // label — UI başlığı için kısa kapsam metni ("payments · prod · 6 sa").
@@ -145,6 +148,9 @@ func renderLogPatternsScopeEvidence(sc logPatternsScope, pats *logstore.Patterns
 		}
 		if sc.Severity > 0 {
 			fields = append(fields, fmt.Sprintf("severity≥%d", sc.Severity))
+		}
+		if sc.Pattern != "" { // S16 — dedektör deseni (yalnız sohbetin "Bu desen" kapsamı)
+			fields = append(fields, "desen="+oneLineSample(sc.Pattern, 80))
 		}
 		if sc.Search != "" {
 			fields = append(fields, "arama="+oneLineSample(sc.Search, 80))

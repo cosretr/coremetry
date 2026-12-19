@@ -42,7 +42,7 @@ import { LogQueryInput } from './LogQueryInput';
 import { FieldSidebar } from './FieldSidebar';
 import { LogDetailSheet } from './LogDetailSheet';
 import { LogContextSection } from './LogContextSection';
-import { useServiceLogSummary, ServiceLogSummaryButton, ServiceLogSummaryResult } from './ServiceLogSummary';
+import { LogsExplainControl } from './LogsExplainControl'; // 2026-12-19 (S16) — tek "Logları açıkla" (eski "Log özeti")
 import { LogExceptionSection } from './StackBlock';
 import { TraceChip } from './TraceChip';
 import { traceHref } from '@/lib/traceHref';
@@ -244,8 +244,12 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
     ...LOG_LEVEL_BANDS.map(l => ({ value: l, label: `${l.toUpperCase()} · ${(counts[l] ?? 0).toLocaleString('tr-TR')}` })),
   ];
   const href = compactLogsHref({ service, search, lvl, rangeParam, env, lucene, cols });
-  // Log Search 6.7 — "Log özeti" (yalnız tıkla; 6.3 ile ortak sunucu katmanı).
-  const summary = useServiceLogSummary({ service, env, from, to });
+  // 2026-12-19 (S16) — eski "Log özeti" → "Logları açıkla" (Bu sorgunun sonucu /
+  // Servis logları); servis kapsamında arama / seviye gitmez ve denetim bunu yazar.
+  const explainCtx = useMemo(() => ({
+    service, env: env || undefined, search: search || undefined, lang: lang || undefined,
+    severity: minSev || undefined, fromNs: from, toNs: to,
+  }), [service, env, search, lang, minSev, from, to]);
   const total = q.data?.total ?? 0;
 
   return (
@@ -261,9 +265,8 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
         <Button variant="outline" size="sm" asChild>
           <Link to={href} title="Aynı arama, seviye, pencere ve kolonlarla Log Search">Logs'ta aç →</Link>
         </Button>
-        <ServiceLogSummaryButton ctl={summary} />
+        <LogsExplainControl ctx={explainCtx} surface="service-tab" scopes={['query', 'service']} />
       </div>
-      <ServiceLogSummaryResult ctl={summary} service={service} onSearchPattern={q => applySearch(mergePatternQuery(search, q, false))} />
       <div className="cls-levels">
         <SegmentedControl<'all' | LogLevelBand> aria-label="Log seviyesi" size="sm" value={lvl}
           onChange={v => setParam('llvl', v === 'all' ? null : v)} options={lvlOptions} />

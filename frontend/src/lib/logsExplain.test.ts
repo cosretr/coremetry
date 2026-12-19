@@ -22,11 +22,14 @@ describe('explainRowsOf', () => {
   });
 });
 
-describe('LogsExplain ES yük kuralı', () => {
-  const src = readFileSync(resolve(__dirname, '../pages/logs/LogsExplain.tsx'), 'utf8');
-  it('istek yalnız run() içinde (useQuery / mount effect yok)', () => {
+// 2026-12-19 (S16) — ES yük kuralı: istek yalnız "Sohbette açıkla" tıkıyla
+// (LogsExplainControl; useQuery / mount effect yok, tek gönderim yolu).
+describe('Logları açıkla ES yük kuralı', () => {
+  const src = readFileSync(resolve(__dirname, '../components/coremetry/logs/LogsExplainControl.tsx'), 'utf8');
+  it('gönderim yalnız send() içinde', () => {
     expect(src).not.toContain('useQuery');
-    expect(src.match(/api\.explainLogs\(/g)).toHaveLength(1);
-    expect(src).toMatch(/const run = \(\) => \{[\s\S]*api\.explainLogs\(/);
+    expect(src).not.toContain('useEffect');
+    expect(src.match(/emitExplainTurn\(/g)).toHaveLength(1);
+    expect(src).toMatch(/const send = \(\) => \{[\s\S]*emitExplainTurn\(/);
   });
 });

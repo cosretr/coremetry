@@ -53,6 +53,9 @@ type aiSubject struct {
 	// Panel — v0.10.1435: niyetin yapısal yükü (chatExplainAsk.Panel). KODEKTE
 	// YOK: yalnız kayıt turu (chatExplainRegistryTurn) niyetten doldurur.
 	Panel *metricPanelAsk
+	// Logs — 2026-12-19 (S16): "Logları açıkla" niyetinin yükü
+	// (chatExplainAsk.Logs). KODEKTE YOK: yalnız kayıt turu doldurur.
+	Logs *logsExplainAsk
 	// Loc — v0.10.1435: operatörün saat dilimi (kodekte YOK; kayıt turu
 	// isteğin tz'sinden doldurur — ölçüm saatleri grafikteki yerel saatle aynı).
 	Loc *time.Location

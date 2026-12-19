@@ -72,6 +72,9 @@ type chatExplainAsk struct {
 	// yapısal yükü (≤8 KiB). Kodek konum taşır, sorgu buradadır; dashboard
 	// panelinde sunucu yalnız `vars`'a güvenir. Arşive girmez (künyede yok).
 	Panel *metricPanelAsk `json:"panel,omitempty"`
+	// Logs — 2026-12-19 (S16, chat_explain_logs.go): "Logları açıkla"
+	// niyetinin kapsamı + ekranın süzgeci (≤64 KiB). Arşive girmez.
+	Logs *logsExplainAsk `json:"logs,omitempty"`
 	// StartMs — v0.10.2201: trace sayfasının yüklediği trace'in başlangıcı
 	// (unix ms; yalnız trace türünde). Sunucu CH pencere aramasının İLK
 	// probe'u olarak kullanır (explainTraceHint); arşive girmez.
@@ -207,6 +210,22 @@ func normalizeExplainAsk(a *chatExplainAsk) (chatExplainAsk, bool) {
 			return chatExplainAsk{}, false
 		}
 		return chatExplainAsk{Kind: kind, ID: subj.ID, Subject: formatAiSubject(subj), Src: src, Fresh: a.Fresh, Panel: panel}, true
+	case explainAskLogs:
+		// 2026-12-19 (S16) — kimlik = kapsam. Yük verildiyse biçimli olmalı
+		// (aksi niyet reddi); yüksüz niyet yalnız arşiv künyesi (kurucu dürüst
+		// "yeniden gönderilemez" der).
+		if !logsExplainScopeOK(id) || rawSubj != "" {
+			return chatExplainAsk{}, false
+		}
+		out := chatExplainAsk{Kind: kind, ID: id, Src: src, Fresh: a.Fresh}
+		if a.Logs != nil {
+			p, ok := normalizeLogsExplainAsk(a.Logs)
+			if !ok || p.Scope != id {
+				return chatExplainAsk{}, false
+			}
+			out.Logs = p
+		}
+		return out, true
 	default:
 		return chatExplainAsk{}, false
 	}

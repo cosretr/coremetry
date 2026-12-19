@@ -7,7 +7,7 @@
 // Search/↻, Live tail, Desenler, seviye çipleri ve menü tetikleyicileri. Tek
 // tık: + Filter ▾ (Trace ID, ◆ With trace, Takımım, alan süzgeci), Share ▾
 // (Copy link, ↗ Discover in Elastic), ⋯ (Reset, Export CSV/NDJSON), Saved ▾
-// (＋ Save current view…), görünüm anahtarı Desenler (✨ Desenleri anlat —
+// (＋ Save current view…), görünüm anahtarı Desenler (✨ Logları açıkla, S16 —
 // v0.10.1499) / Şablonlar. Bir yetenek iki tık derine
 // düşerse ya da kaybolursa bu dosya düşer.
 import '@/test/radixJsdom'; // FAZ 4 — alan seçici (cmdk) scrollIntoView çağırır
@@ -204,14 +204,16 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
     expect(btn('+ k8s.pod.name')).toBeTruthy();
   });
 
-  it('görünüm anahtarı (1 tık): Desenler → ✨ Desenleri anlat; Şablonlar; Logs geri', async () => {
+  it('görünüm anahtarı (1 tık): Desenler; Şablonlar; Logs geri', async () => {
     await mountLogs(`/logs?range=${RANGE}`);
     const seg = () => document.querySelector('[role="radiogroup"][aria-label="Logs görünümü"]');
     expect(seg()).not.toBeNull();
     const opt = (t: string) => [...seg()!.querySelectorAll('button')].find(b => b.textContent === t);
     await click(opt('Desenler'));
     expect(new URLSearchParams(window.location.search).get('panel')).toBe('patterns');
-    expect(btn('Desenleri anlat')).toBeTruthy();
+    // 2026-12-19 (S16) — eski "✨ Desenleri anlat" kalktı; tek "✨ Logları açıkla"
+    // copilot kapalıyken çizilmez (LogsExplainControl.test kapsar).
+    expect(document.querySelector('[data-testid="logs-explain"]')).toBeNull();
     expect(document.querySelector('table.logtbl-dense')).toBeNull();
     await click(opt('Şablonlar'));
     expect(new URLSearchParams(window.location.search).get('panel')).toBe('templates');

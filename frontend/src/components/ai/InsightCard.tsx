@@ -11,6 +11,12 @@ import {
 } from '@/lib/insightCard';
 import type { InsightKind, InsightResponse, InsightSignal } from '@/lib/types';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
+import { emitExplainTurn } from './aiEvents';
+import { logsExplainIntent } from '@/lib/logsExplainScope';
+import { currentLang } from '@/lib/i18n';
+
+/** S16 — log-pattern kartının penceresi (dedektörün 5 dk'sı; streams.tsx satırıyla aynı). */
+const LOG_PATTERN_INSIGHT_WINDOW_NS = 5 * 60 * 1e9;
 
 // InsightCard — gömülü bağlamsal açıklama kartı (v0.9.1130, AI Faz 2.2;
 // onaylı mockup "InsightCard — mockup", docs/plans/ai-assistant-design-2026-08-16.md §2.3).
@@ -155,10 +161,21 @@ export function InsightCard({ kind, id, windowSec, onClose }: {
   // aiSubjectQuestion doğrudan çağrılabiliyordu; iki yeni yuva o ilişkiyi
   // kırdı ve aiSubjectQuestion'ın `default` dalı bilinmeyen türü "Bu
   // trace'i açıkla" yapıyor. Tüketici switch gerekçesi lib/insightCard.ts'te.
-  const askInChat = () =>
+  //
+  // 2026-12-19 (S16) — log-pattern kartının "Sohbette sor"u serbest soru değil,
+  // "Logları açıkla › Bu desen" turu (dedektör deseni + kartın 5 dk penceresi;
+  // aynı kanıt katmanı, chat_explain_logs.go). Diğer türler eskisi gibi.
+  const askInChat = () => {
+    if (kind === 'log-pattern') {
+      const toNs = Date.now() * 1e6;
+      const x = logsExplainIntent('pattern', { pattern: id, fromNs: toNs - LOG_PATTERN_INSIGHT_WINDOW_NS, toNs }, currentLang());
+      emitExplainTurn(x.userText, x.explainAsk);
+      return;
+    }
     window.dispatchEvent(new CustomEvent('coremetry:ai-ask', {
       detail: { question: insightQuestion(kind, id) },
     }));
+  };
 
   // İlk çerçeveden ÖNCE patlayan istek (404, 503, ağ): çizecek kanıt yok.
   if (err !== null && base === null) {

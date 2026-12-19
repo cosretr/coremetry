@@ -2641,24 +2641,9 @@ export const api = {
   explainAlertNoise: () =>
     request<{ explanation: string; exchangeId?: string; window: string }>(
       '/api/copilot/explain-alert-noise?since=24h', { method: 'POST' }),
-  // v0.9.1100 (F3.5) — log desen/şablon anlatımı; pencere sunucuda
-  // rung'lanır (v0.8.270 disiplini).
-  // v0.10.507 (log arama denetimi C7) — sayfa süzgeci + gerçek pencere de
-  // gider; sunucu kapsamın kendi desen örneklemesini kanıta koyar.
-  explainLogPatterns: (windowSec: number, scope?: { service?: string; cluster?: string; env?: string; search?: string; severity?: number; fromNs?: number; toNs?: number }) => {
-    const p = new URLSearchParams({ window: `${windowSec}s` });
-    if (scope?.service) p.set('service', scope.service);
-    if (scope?.cluster) p.set('cluster', scope.cluster);
-    if (scope?.env) p.set('env', scope.env);
-    if (scope?.search) p.set('search', scope.search);
-    if (scope?.severity && scope.severity > 0) p.set('severity', String(scope.severity));
-    if (scope?.fromNs && scope?.toNs) { p.set('from', String(scope.fromNs)); p.set('to', String(scope.toNs)); }
-    return request<{ explanation: string; exchangeId?: string; windowSec: number; scope?: string }>(
-      `/api/copilot/explain-log-patterns?${p.toString()}`, { method: 'POST' });
-  },
-  // Log Search 6.3 — "Bu logları açıkla": sayfanın süzgeci (Desenler ile aynı
-  // paramlar) + kullanıcının açtığı satırlar (≤12). Yalnız tıkla; sunucu 2 ES
-  // araması yapar (pencere + önceki pencere örneklemi).
+  // 2026-12-19 (S16, operatör kararı) — explainLogPatterns / explainLogs /
+  // explainServiceLogs ve üç HTTP ucu kaldırıldı: tek "Logları açıkla" sohbet
+  // turu (components/coremetry/logs/LogsExplainControl, Go chat_explain_logs.go).
   // Log Search 6.6 — cümle → KQL önerisi. Uç sorgu ÇALIŞTIRMAZ (ES isteği yok);
   // alan adları sayfanın zaten yüklediği listeden (≤80).
   logsNLQuery: (prompt: string, fields: readonly string[], signal?: AbortSignal) =>
@@ -2666,17 +2651,6 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, fields }),
-      signal,
-    }),
-  // Log Search 6.7 — servis log özeti (servis Logs sekmesi). Yalnız tıkla; sunucu
-  // 2 ES araması (pencere + önceki pencere). Arama / seviye bilerek gitmez.
-  explainServiceLogs: (p: { service: string; env?: string; from: number; to: number }, signal?: AbortSignal) =>
-    request<import('./types').ServiceLogSummaryResponse>(`/api/copilot/explain-service-logs?${qs(p)}`, { method: 'POST', signal }),
-  explainLogs: (params: LogsParams, rows: import('./types').ExplainLogsRow[], signal?: AbortSignal) =>
-    request<import('./types').ExplainLogsResponse>(`/api/copilot/explain-logs?${qs(params)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rows }),
       signal,
     }),
 

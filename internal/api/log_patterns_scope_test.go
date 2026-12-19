@@ -60,8 +60,9 @@ func TestRenderLogPatternsScopeEvidence(t *testing.T) {
 	})
 }
 
-// Kaynak pini: handler kapsam örneklemesini sayfa süzgeciyle çeker (tek ES
-// sayfası), şablon kataloğunu servise daraltır, windowSec gerçek pencere.
+// Kaynak pini: kurucu (buildLogPatternsEvidence) kapsam örneklemesini sayfa
+// süzgeciyle çeker (tek ES sayfası), şablon kataloğunu servise daraltır.
+// 2026-12-19 (S16) — HTTP ucu ve onun windowSec alanı kalktı.
 func TestExplainLogPatternsUsesScope(t *testing.T) {
 	b, err := os.ReadFile("log_patterns_explain.go")
 	if err != nil {
@@ -72,10 +73,9 @@ func TestExplainLogPatternsUsesScope(t *testing.T) {
 		"logstore.GroupBySignatureN(pctx, s.logs, sf, logPatternsExplainScopeTop, logsPatternsSample(500))",
 		"Service: scope.Service, // v0.10.507",
 		"renderLogPatternsScopeEvidence(scope, pats, patsErr == nil) +",
-		`"windowSec": int(scope.To.Sub(scope.From).Seconds())`,
 	} {
 		if !strings.Contains(src, want) {
-			t.Fatalf("explainLogPatterns missing %q", want)
+			t.Fatalf("buildLogPatternsEvidence missing %q", want)
 		}
 	}
 }

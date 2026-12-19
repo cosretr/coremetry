@@ -5,7 +5,9 @@ package api
 // pencere farkı. … LLM yalnız anlatır."; §8 kabul: "Aynı fonksiyon iki yerde
 // (test)").
 //
-//   POST /api/copilot/explain-service-logs?service=&env=&from=&to=
+// 2026-12-19 (S16) — HTTP ucu (POST /api/copilot/explain-service-logs)
+// kaldırıldı; kanıt "Logları açıkla" sohbet turunun "Servis logları"
+// kapsamında (chat_explain_logs.go buildLogsServiceScope).
 //
 // Servis sayfasının Logs sekmesindeki "Log özeti": servisin penceredeki
 // loglarının üç cümlelik durumu. Kanıt "Bu logları açıkla" (6.3) ile AYNI
@@ -18,11 +20,8 @@ package api
 // ES: yalnız tıkla, 2 `_search` (pencere + önceki pencere, servis indeksi).
 
 import (
-	"net/http"
 	"net/url"
 	"strings"
-
-	"github.com/cilcenk/coremetry/internal/copilot"
 )
 
 const serviceLogsPatLinks = 4
@@ -46,43 +45,4 @@ func serviceLogsSummaryQuery(q url.Values) (url.Values, bool) {
 // renderServiceLogSummaryTR — SAF: servis başlığı + ortak kanıt bölümü.
 func renderServiceLogSummaryTR(service string, d logDigest) string {
 	return "SERVİS: " + oneLineSample(service, 120) + "\n" + renderLogDigestTR(d)
-}
-
-func (s *Server) copilotExplainServiceLogs(w http.ResponseWriter, r *http.Request) {
-	if s.logs == nil {
-		writeJSONError(w, http.StatusServiceUnavailable, errExplainLogsUnconfigured.Error())
-		return
-	}
-	q, ok := serviceLogsSummaryQuery(r.URL.Query())
-	if !ok {
-		writeJSONError(w, http.StatusBadRequest, "service gerekli")
-		return
-	}
-	r = withRouteQueryTag(r)
-	f, ok := s.logsPatternsFilter(w, r, q)
-	if !ok {
-		return
-	}
-	d := s.buildLogDigest(r.Context(), f)
-	if d.unavailable() {
-		if !d.slow() {
-			writeErr(w, d.CurErr)
-			return
-		}
-		writeJSON(w, map[string]any{"explanation": "", "degraded": true, "reason": "log backend slow/unreachable",
-			"patterns": []logsExplainPatternLink{}})
-		return
-	}
-	if len(d.Cur.Groups) == 0 {
-		writeJSON(w, map[string]any{"explanation": "", "sampled": 0, "patterns": []logsExplainPatternLink{}})
-		return
-	}
-	r, xid := withExchange(r)
-	out, err := s.copilotExplain(r, copilot.SystemPromptServiceLogSummary(), renderServiceLogSummaryTR(f.Service, d))
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, map[string]any{"explanation": out, "exchangeId": xid, "sampled": d.Cur.Sampled,
-		"patterns": digestPatternLinks(d, serviceLogsPatLinks)})
 }

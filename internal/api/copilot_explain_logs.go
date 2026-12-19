@@ -3,9 +3,11 @@ package api
 // copilot_explain_logs.go — Log Search Faz 6 dilim 6.3 (audit §7 "Bu logları
 // açıkla", §8 kabul: "Cevap 5 başlıklı; linkler süzgeçli").
 //
-//   POST /api/copilot/explain-logs?<Desenler süzgeci: service, cluster, env,
-//        search, lang, severity, team, scope, traceId, from, to>
-//   gövde: {"rows": [{tsNs, service, severity, body, traceId}]}  (≤12)
+// 2026-12-19 (S16) — HTTP ucu (POST /api/copilot/explain-logs) kaldırıldı;
+// kanıt katmanı "Logları açıkla" sohbet turunun "Seçili satırlar" / "Bu
+// sorgunun sonucu" kapsamlarında yaşıyor (chat_explain_logs.go). Girdi:
+// Desenler süzgeci + istemcinin satırları {tsNs, service, severity, body,
+// traceId} (≤12).
 //
 // Mevcut explain-log-patterns (filo geneli anomali + şablon kataloğu) ve
 // explain-log (tek satır) DEĞİŞMEDİ; bu yeni bir giriş noktası. Kanıt:
@@ -24,16 +26,12 @@ package api
 // aynı satırları /logs'ta zaten görüyor.
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/logstore"
 )
 
@@ -178,57 +176,30 @@ func explainLogsTraceLinks(rows []explainLogsRow, n int) []guidedAnswerLink {
 	return out
 }
 
-func (s *Server) copilotExplainLogs(w http.ResponseWriter, r *http.Request) {
-	if s.logs == nil {
-		writeJSONError(w, http.StatusServiceUnavailable, errExplainLogsUnconfigured.Error())
-		return
+// logsQueryEvidence — "Bu logları açıkla" kanıt katmanının çıktısı; sohbet
+// turunun "Seçili satırlar" / "Bu sorgunun sonucu" kapsamları
+// (chat_explain_logs.go, S16) okur.
+type logsQueryEvidence struct {
+	Rows     []explainLogsRow
+	Selected bool
+	// NoEvidence — desen özeti okunamadı ve seçili satır yok: model çağrılmaz.
+	NoEvidence bool
+	User       string
+}
+
+// buildLogsQueryEvidence — SAF: digest + istemci satırları → modelin kanıt
+// paketi. Seçim yoksa temsili satırlar desenlerden.
+func buildLogsQueryEvidence(f logstore.Filter, d logDigest, raw []explainLogsRow, loc *time.Location) logsQueryEvidence {
+	rows, dropped := cleanExplainLogsRows(raw)
+	ev := logsQueryEvidence{Selected: len(rows) > 0}
+	if d.unavailable() && !ev.Selected {
+		ev.NoEvidence = true
+		return ev
 	}
-	r = withRouteQueryTag(r)
-	var body struct {
-		Rows []explainLogsRow `json:"rows"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, explainLogsBodyLimit)).Decode(&body); err != nil && err != io.EOF {
-		writeJSONError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-		return
-	}
-	f, ok := s.logsPatternsFilter(w, r, r.URL.Query())
-	if !ok {
-		return
-	}
-	d := s.buildLogDigest(r.Context(), f)
-	if d.unavailable() && !d.slow() {
-		writeErr(w, logsQueryErr(d.CurErr, f.Search))
-		return
-	}
-	rows, dropped := cleanExplainLogsRows(body.Rows)
-	selected := len(rows) > 0
-	if d.unavailable() && !selected {
-		// Anlatılacak kanıt yok: modeli boşa çağırma; arayüz "okunamadı" der.
-		writeJSON(w, map[string]any{"explanation": "", "degraded": true, "reason": "log backend slow/unreachable",
-			"traces": []guidedAnswerLink{}, "patterns": []logsExplainPatternLink{}})
-		return
-	}
-	if !selected {
+	if !ev.Selected {
 		rows = representativeRows(d, explainLogsRepRows)
 	}
-	user := renderExplainLogsTR(f, d, rows, selected, dropped, v2Loc(r.Context())) // v0.10.2553 — v2 sohbet dışı (bu uç): nil, bayt aynı
-	r, xid := withExchange(r)
-	out, err := s.copilotExplain(r, copilot.SystemPromptExplainLogs(), user)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	resp := map[string]any{
-		"explanation": out, "exchangeId": xid,
-		"selected": selected, "rows": len(rows),
-		"traces":   explainLogsTraceLinks(rows, explainLogsTraceMax),
-		"patterns": digestPatternLinks(d, explainLogsPatLinks),
-	}
-	if !d.unavailable() {
-		resp["sampled"] = d.Cur.Sampled
-	}
-	if d.slow() {
-		resp["degraded"] = true
-	}
-	writeJSON(w, resp)
+	ev.Rows = rows
+	ev.User = renderExplainLogsTR(f, d, rows, ev.Selected, dropped, loc)
+	return ev
 }

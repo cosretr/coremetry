@@ -224,6 +224,7 @@ func TestExplainRegistryKindsRegistered(t *testing.T) {
 		"service-health": "explain-service", "runbook": "runbook", "log": "explain-log",
 		"trace": "explain-trace", "exception": "explain-exception",
 		"metric_panel": "explain-metric-panel", // v0.10.1435 — HTTP ikizi yok; etiket aynı aileden
+		"logs":         "explain-logs",         // S16 — eval ailesi eski explain-logs etiketiyle aynı (HTTP ucu 2026-12-19 kalktı)
 	}
 	for _, kind := range explainTurnKinds {
 		k, ok := explainKindFor(kind)

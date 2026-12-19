@@ -15,6 +15,7 @@ import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { rowActivation } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
 import { useLogsPatterns, useLogsTemplates } from '@/lib/queries';
 import type { LogsParams } from '@/lib/api';
+import type { LogsPatternPick } from '@/lib/logsExplainScope';
 import type { LogPatternGroup, LogTemplate } from '@/lib/types';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
@@ -31,7 +32,7 @@ import { IconButton } from '@/components/ui/IconButton'; // v0.10.502 (B6)
 import { sevClass, sevName, tsLong, tsShort } from '@/lib/utils';
 import type { LogPatternsResult } from '@/lib/types';
 import { getRaw, setRaw } from '@/lib/storage';
-import { tf, type Lang } from '@/lib/i18n'; // v0.10.2286 — coveredLabel lang alır (varsayılan 'tr')
+import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2286 — coveredLabel lang alır (varsayılan 'tr')
 
 export function agoLabel(ns: number, nowMs = Date.now()): string {
   const s = Math.max(0, Math.round((nowMs - ns / 1e6) / 1000));
@@ -89,7 +90,7 @@ const COLS: ColumnDef<LogPatternGroup>[] = [
   { id: 'services', label: 'Servisler', sortValue: r => r.services.join(','), naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
   { id: 'lastSeen', label: 'Son', sortValue: r => r.lastSeen, numeric: true, width: 96, tone: () => 'muted' },
   // v0.10.945 — eylem kolonu boyutlanmaz (T8): genişlik Ara + ⊕ + ⊖ içeriğine göre; 64px'te ⊖ kırpılıyordu.
-  { id: 'act', label: 'Eylemler', kind: 'actions', width: 108, minWidth: 108 },
+  { id: 'act', label: 'Eylemler', kind: 'actions', width: 132, minWidth: 132 }, // S16 — + desen seçici
 ];
 
 // v0.10.1896 (4.2) — eğilim sütunu yalnız `logs_search.patternInsights` açıkken
@@ -109,7 +110,11 @@ const TCOLS: ColumnDef<LogTemplate>[] = [
   { id: 'act', label: 'Eylemler', kind: 'actions', width: 64 },
 ];
 
-export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, embedded = false, toolbar, aside, insights = false, compare = null, onCompare }: {
+export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, embedded = false, toolbar, aside, insights = false, compare = null, onCompare, picked, onPick }: {
+  /** 2026-12-19 (S16) — seçili desenin arama dizesi + seçici: "Logları açıkla › Bu desen"
+   *  kapsamı. onPick verilmezse seçici çizilmez (satır tıkı eskisi gibi arar). */
+  picked?: string;
+  onPick?: (p: LogsPatternPick | null) => void;
   params: LogsParams;
   /** v0.10.1897 (Faz 4 dilim 4.4) — iki aralık karşılaştırması (URL `cmp`). Seçiliyken
    *  desen tablosu yerine Yeni / Artan / Kaybolan çizilir ve tek-aralık desen isteği
@@ -125,7 +130,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
    *  panel tablonun YERİNE oturur (kart boşluğu yok). Varsayılan false =
    *  bağımsız panel, bayt bayt eski hâl. */
   embedded?: boolean;
-  /** Başlık satırının sağ ucu (embedded: ✨ Desenleri anlat). */
+  /** Başlık satırının sağ ucu (embedded: ✨ Logları açıkla, S16). */
   toolbar?: ReactNode;
   /** Başlığın altı, tablonun üstü (embedded: AI desen anlatımı kutusu). */
   aside?: ReactNode;
@@ -138,6 +143,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
 }) {
   const [localTab, setLocalTab] = useState<PanelTab>(() => (getRaw(TAB_KEY) === 'templates' ? 'templates' : 'patterns'));
   const tab = tabProp ?? localTab;
+  const lang = useLang();
   const switchTab = (t: PanelTab) => { setRaw(TAB_KEY, t); setLocalTab(t); onTab?.(t); };
   const since = useMemo(() => templatesSinceRung(params.from), [params.from]);
 
@@ -260,7 +266,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                   const share = maxCount > 0 ? (r.count / maxCount) * 100 : 0;
                   return (
                     // v0.10.945 — örnek satır ipucu satırdan şablon hücresine (T7).
-                    <tr key={r.hash} className="lp-row cv-row"
+                    <tr key={r.hash} className={picked && picked === r.query ? 'lp-row cv-row row-selected' : 'lp-row cv-row'}
                       {...(r.query ? rowActivation(() => onSearch(r.query)) : {})}>
                       <DataTableCell dt={dt} col="template" row={r} value={r.template} title={r.sample} />
                       <td className="num">
@@ -311,6 +317,14 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                             <IconButton variant="bare" size="xs" className="ib-not"
                               tooltip={`Hariç tut: NOT (${r.query})`} aria-label={`Hariç tut: NOT (${r.query})`}
                               onClick={e => { e.stopPropagation(); onSearch(r.query, 'not'); }} icon="⊖" />
+                            {/* 2026-12-19 (S16) — "Logları açıkla › Bu desen" seçimi (aç / kapa) */}
+                            {onPick && (
+                              <IconButton variant="bare" size="xs" data-testid="pattern-pick"
+                                active={picked === r.query}
+                                tooltip={t(picked === r.query ? 'logs.ai.unpick' : 'logs.ai.pick', lang)} aria-label={t(picked === r.query ? 'logs.ai.unpick' : 'logs.ai.pick', lang)}
+                                onClick={e => { e.stopPropagation(); onPick(picked === r.query ? null : { label: r.template, query: r.query }); }}
+                                icon={picked === r.query ? '◉' : '○'} />
+                            )}
                           </span>
                         )}
                       </DataTableCell>

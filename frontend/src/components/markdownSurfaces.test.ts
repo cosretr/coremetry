@@ -139,7 +139,7 @@ describe('sayfa-içi AI anlatım panelleri markdown basıyor', () => {
   const PANELS = [
     { rel: '../pages/Shift.tsx', access: /\bai\.text\b/, heading: 'AI VARDİYA ANLATIMI' },
     { rel: '../pages/alerts/NoisyRulesPanel.tsx', access: /\bai\.text\b/, heading: 'AI GÜRÜLTÜ ANLATIMI' },
-    { rel: '../pages/Logs.tsx', access: /\baiPat\.text\b/, heading: 'AI DESEN ANLATIMI' },
+    // 2026-12-19 (S16) — Logs.tsx'in AI DESEN ANLATIMI kutusu kalktı (cevap CoSRE sohbet turu).
   ];
 
   // Erişimi AKLAYAN devam işaretleri: metin burada test ediliyor ya da

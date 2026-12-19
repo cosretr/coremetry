@@ -8976,6 +8976,36 @@ export interface ChatExplainAsk {
    * Sunucu CH pencere aramasının ilk probe'u yapar (lib/traceStartHint).
    */
   startMs?: number;
+  /**
+   * 2026-12-19 (S16) — "Logları açıkla" niyetinin yükü (Go chat_explain_logs.go
+   * logsExplainAsk, ≤64 KiB): kapsam + ekranın süzgeci (+ seçili satırlar).
+   * Kodekte yok; arşive girmez.
+   */
+  logs?: LogsExplainAsk;
+}
+
+/** S16 — "Logları açıkla" kapsamı (lib/logsExplainScope). */
+export type LogsExplainScope = 'rows' | 'pattern' | 'query' | 'service';
+/** S16 — niyetin yükü; alan adları LogsParams'la aynı (`mine` = scope "mine"). */
+export interface LogsExplainAsk {
+  scope: LogsExplainScope;
+  service?: string;
+  cluster?: string;
+  env?: string;
+  search?: string;
+  lang?: string;
+  team?: string;
+  mine?: boolean;
+  traceId?: string;
+  spanId?: string;
+  /** dedektör deseni adı (Sinyaller / `?pattern=`) */
+  pattern?: string;
+  /** Desenler satırının şablonu (görünen) */
+  patternLabel?: string;
+  severity?: number;
+  fromNs?: number;
+  toNs?: number;
+  rows?: ExplainLogsRow[];
 }
 
 // ── v0.10.1435 — panelden "Bu grafiği açıkla" ──────────────────────────────
@@ -9034,7 +9064,8 @@ export type LegacyExplainKind = 'span' | 'incident' | 'charts' | 'log-spike';
 export type ChatExplainKind =
   | 'trace' | 'exception' | 'problem' | 'anomaly'
   | 'service-health' | 'runbook' | 'log'
-  | 'metric_panel'; // v0.10.1435; 2026-12-19 (S15) — span / incident / charts / log-spike kalktı
+  | 'metric_panel' // v0.10.1435
+  | 'logs'; // 2026-12-19 (S16) — tek "Logları açıkla"; (S15) — span / incident / charts / log-spike kalktı
 
 /**
  * v0.10.1405 — künyenin çizim kipi (yok = body). v0.10.1407 — 'charts' /
@@ -12589,28 +12620,16 @@ export interface LogPatternsCompareResult {
   degraded?: boolean;
   reason?: string;
 }
-// Log Search Faz 6 dilim 6.3 — POST /api/copilot/explain-logs (Go
-// copilot_explain_logs.go). Satır = kullanıcının açtığı log; tsNs ondalık metin
-// (2^53 üstü), gövde sunucuda ≤1000 rune'a kesilir, ≤12 satır.
+// Log Search Faz 6 dilim 6.3 — "Logları açıkla" satırı (2026-12-19: HTTP ucu
+// kalktı; LogsExplainAsk.rows, Go copilot_explain_logs.go explainLogsRow).
+// Satır = kullanıcının açtığı log; tsNs ondalık metin (2^53 üstü), gövde
+// sunucuda ≤1000 rune'a kesilir, ≤12 satır.
 export interface ExplainLogsRow {
   tsNs: string;
   service: string;
   severity: string;
   body: string;
   traceId: string;
-}
-/** Yeni / artan desenin arama dizesi — arayüz mevcut süzgece AND'ler. */
-export interface LogsExplainPatternLink { kind: 'new' | 'rising'; label: string; query: string }
-export interface ExplainLogsResponse {
-  explanation: string;
-  exchangeId?: string;
-  selected?: boolean;
-  rows?: number;
-  sampled?: number;
-  degraded?: boolean;
-  reason?: string;
-  traces: ChatAnswerLink[];
-  patterns: LogsExplainPatternLink[];
 }
 // Log Search Faz 6 dilim 6.6 — POST /api/copilot/logs-nl-query (Go
 // copilot_logs_nl_query.go). Sorgu GÖSTERİLİR; çalıştırılmaz.
@@ -12623,16 +12642,6 @@ export interface LogsNLQueryResponse {
   explain: string;
   valid: boolean;
   error?: string;
-}
-// Log Search Faz 6 dilim 6.7 — POST /api/copilot/explain-service-logs (Go
-// copilot_explain_service_logs.go; 6.3 ile ortak kanıt katmanı).
-export interface ServiceLogSummaryResponse {
-  explanation: string;
-  exchangeId?: string;
-  sampled?: number;
-  degraded?: boolean;
-  reason?: string;
-  patterns: LogsExplainPatternLink[];
 }
 export interface LogPatternsBaseline {
   fromNs: number;

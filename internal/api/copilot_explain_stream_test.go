@@ -340,19 +340,16 @@ var explainStreamWired = []string{
 // gövdesinden akan yüzeyleri kapsıyor; aşağıdakiler kendi küçük
 // panellerinde/farklı sözleşmelerde yaşıyor ve ayrı dilimde bağlanacak.
 var explainStreamDeferred = map[string]string{
-	"copilotChat":        "zaten SSE (kendi akışı)",
-	"copilotNLToQuery":   "JSON kipi — akan token anlamsız",
-	"explainShift":       "bağımsız küçük panel — Faz 1.5 takibi",
-	"explainAlertNoise":  "bağımsız küçük panel — Faz 1.5 takibi",
-	"explainLogPatterns": "bağımsız küçük panel — Faz 1.5 takibi",
-	// Log Search Faz 6 — /logs cevap kartı (coremetry/logs/LogsAiAnswer):
-	// anlatım + sunucunun deterministik bağlantıları tek JSON.
-	"copilotExplainLogs":        "Logs cevap kartı — anlatım + bağlantılar tek JSON (Log Search 6.3)",
-	"copilotLogsNLQuery":        "JSON kipi — akan token anlamsız (Log Search 6.6)",
-	"copilotExplainServiceLogs": "servis Logs sekmesi cevap kartı — anlatım + desen bağlantıları tek JSON (Log Search 6.7)",
-	"copilotCompareTraces":      "bağımsız küçük panel — Faz 1.5 takibi",
-	"copilotDeployImpact":       "bağımsız küçük panel — Faz 1.5 takibi",
-	"copilotExplainSLO":         "bağımsız küçük panel — Faz 1.5 takibi",
+	"copilotChat":       "zaten SSE (kendi akışı)",
+	"copilotNLToQuery":  "JSON kipi — akan token anlamsız",
+	"explainShift":      "bağımsız küçük panel — Faz 1.5 takibi",
+	"explainAlertNoise": "bağımsız küçük panel — Faz 1.5 takibi",
+	// 2026-12-19 (S16) — copilotExplainLogs / explainLogPatterns /
+	// copilotExplainServiceLogs SİLİNDİ: "Logları açıkla" sohbet turu (akan yol).
+	"copilotLogsNLQuery":   "JSON kipi — akan token anlamsız (Log Search 6.6)",
+	"copilotCompareTraces": "bağımsız küçük panel — Faz 1.5 takibi",
+	"copilotDeployImpact":  "bağımsız küçük panel — Faz 1.5 takibi",
+	"copilotExplainSLO":    "bağımsız küçük panel — Faz 1.5 takibi",
 	// copilotExplainSlowQuery SİLİNDİ — v0.9.1209: FE tüketicisi v0.9.1137'de
 	// insight kartına devredilmişti, uç 72 gün sıfır-çağrılı yaşadı.
 	"copilotSuggestServiceTags": "JSON kipi — prose değil",

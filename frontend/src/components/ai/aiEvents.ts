@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { ChatExplainAsk } from '@/lib/types';
 
 // AI-drawer ↔ sayfa köprüsü (v0.9.477). Çekmece AppShell'de, TEK yerde
 // mount edilir; kanıt (evidence) sözleşmesini kullanan waterfall / örnek-
@@ -45,6 +46,18 @@ export function emitCosrePanel(mode: CosrePanelDetail['mode']) {
 /** Olayın açık/kapalı geçişi (saf): toggle tersine çevirir, open her zaman açar. */
 export function nextPanelOpen(open: boolean, d: CosrePanelDetail | undefined): boolean {
   return d?.mode === 'toggle' ? !open : true;
+}
+
+// 2026-12-19 (S16) — `coremetry:ai-ask` köprüsünün yapısal hâli: sayfa bir
+// açıklama TURU ister (görünen metin + context.explainAsk; ilk tüketici
+// "✨ Logları açıkla"). Sohbet (v1 / v2) açılır ve soruyu niyetle gönderir;
+// kapı (CopilotChatGate) sohbet yüklenmemişken olayı aynen sıraya alır.
+export const AI_ASK_EVENT = 'coremetry:ai-ask';
+export type AIAskDetail = { question?: string; explainAsk?: ChatExplainAsk };
+
+export function emitExplainTurn(question: string, explainAsk: ChatExplainAsk) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<AIAskDetail>(AI_ASK_EVENT, { detail: { question, explainAsk } }));
 }
 
 export function emitAiPrefill(detail: AIPrefillDetail) {

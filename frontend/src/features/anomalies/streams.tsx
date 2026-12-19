@@ -444,7 +444,7 @@ function AnomalyTable({ rows, storageKey, rowRefs, highlight, title, state }: {
 // TASARIM DOKÜMANI /logs DİYORDU, YUVA BURADA. Dokümanın 2.4 satırı "log
 // paneli" diyor ama /logs'ta desen LİSTESİ YOK: LogPatternStrip v0.8.35'te
 // operatör kararıyla KALDIRILDI (declutter + ES maliyeti) ve o sayfada
-// bugün yalnız panel-düzeyi "✨ Desenleri anlat" özeti var — o özet
+// bugün yalnız panel-düzeyi "✨ Logları açıkla" (S16; eski "Desenleri anlat") var — o anlatım
 // YERİNDE KALIYOR (kaldırmak kararı geri almak olurdu). Desen SATIRLARI
 // bu sayfada yaşıyor, dolayısıyla satır-kartı da burada.
 //

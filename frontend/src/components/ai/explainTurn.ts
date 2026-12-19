@@ -314,6 +314,7 @@ export function explainContextLabel(meta: Pick<ChatExplainMeta, 'kind' | 'id' | 
     case 'runbook':        return `✨ runbook ${shortExplainId(meta.id)}`;
     case 'log':            return `✨ log ${meta.id}`;
     case 'metric_panel':   return `✨ grafik ${l || metricPanelLocLabel(meta.id)}`; // v0.10.1435
+    case 'logs':           return `✨ loglar · ${l || meta.id}`; // S16 — kapsam etiketi (sunucu künyesi)
     default:               return `✨ ${shortExplainId(meta.id)}`;
   }
 }

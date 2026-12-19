@@ -22,7 +22,6 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { IconSparkles } from '@/components/icons';
-import { RenderedMarkdown } from '@/components/Markdown';
 import { Pager } from '@/components/Pager';
 import { buildKibanaURL, buildKQLFromFilter } from '@/lib/kibanaLink';
 import { logsRequestWindow, type LogsRequestWindow } from '@/lib/logsTraceWindow'; // v0.10.690; karar 11 — göreli aralık geri düşüşü
@@ -81,11 +80,12 @@ import { isDraftDirty, bareTraceIdOf } from './logs/logsQuery';
 import { pendingPills, samePills } from './logs/logsChips';
 import { LogsTableToolbar } from './logs/LogsTableToolbar';
 import { useAutoLoadMore } from './logs/useAutoLoadMore'; // v0.10.2238
-import { useLogsExplain, LogsExplainButton, LogsExplainResult } from './logs/LogsExplain'; // Log Search 6.3
+import { LogsExplainControl } from '@/components/coremetry/logs/LogsExplainControl'; // 2026-12-19 (S16) — tek "Logları açıkla"
+import { explainRowsOf } from '@/lib/logsExplain';
+import type { LogsExplainContext, LogsPatternPick } from '@/lib/logsExplainScope';
 import { LogsNLToggle, LogsNLQueryRow } from './logs/LogsNLQuery'; // Log Search 6.6
 import { applyNLToDraft } from '@/lib/logsNLQuery';
 import { parseLogsView, effectiveLogsView, writeLogsView, writeTraceView, readTraceViewTarget, logsListEnabled, type LogsView } from './logs/logsView';
-import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 
 // v0.10.1498 — Share affordance (Copy link) moved into pages/logs/LogsActionsMenus.tsx (Share ▾).
 
@@ -157,8 +157,6 @@ function pickVolumeBucket(from?: number, to?: number): number {
 // become per-field clauses; the free-text search string passes
 // through verbatim (it's already KQL on this page). Returned
 // string may be empty — Kibana handles "no query" cleanly.
-
-const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 type DocRemote = { raw: string; id: number; params: LogsContextParams };
 
@@ -351,7 +349,8 @@ function LogsInner() {
     displayPref.save(viewToPref({ ...display, ...patch }, sample)); // v0.10.1832
   };
   // v0.9.1100 (F3.5) — ✨ desen anlatımı durumu (Shift emsali).
-  const [aiPat, setAiPat] = useState<{ busy: boolean; text: string | null; err: string | null }>({ busy: false, text: null, err: null });
+  // 2026-12-19 (S16) — Desenler görünümünde seçili desen ("Logları açıkla › Bu desen").
+  const [patternPick, setPatternPick] = useState<LogsPatternPick | null>(null);
 
   // Structured field filters (Kibana Discover pill model) — separate
   // from the free-text `search`. Compiled together right before any
@@ -741,23 +740,6 @@ function LogsInner() {
     // v0.10.1499 — satır / "Ara" (replace) sorguyu yazar VE Logs görünümüne
     // geçer (tek URL yazımı); ⊕ / ⊖ desen görünümünde kalır (süzmeye devam).
     setFilter(next); setDraft(next); resetPaging(); writeUrl(next, filters, undefined, mode === 'replace' ? 'logs' : undefined);
-  };
-  // (try dışındaki hesaplar: React Compiler try içinde değer bloklarını derlemiyor.)
-  const explainPatterns = async () => {
-    setAiPat({ busy: true, text: null, err: null });
-    const winSec = from && to ? Math.max(60, Math.round((to - from) / 1e9)) : 1800;
-    // v0.10.507 (C7) — ekrandaki süzgeç ve pencere de gider; cevap "bakılan
-    // kapsam"ı anlatır, filo geneli bölümler ayrı etiketlenir.
-    const scope = {
-      service: filter.service, cluster: filter.cluster, env, search: compiledSearch,
-      severity: filter.severity, fromNs: from ?? undefined, toNs: to ?? undefined,
-    };
-    try {
-      const r = await api.explainLogPatterns(winSec, scope);
-      setAiPat({ busy: false, text: r.explanation, err: null });
-    } catch (e) {
-      setAiPat({ busy: false, text: null, err: errText(e, 'Anlatım alınamadı') });
-    }
   };
   // v0.9.1220 — çift-fetch katlaması: severity=0 + seviye-kırılımında bu
   // sorgu LogsHistogram'ın iç fetch'iyle BAYT-BAYT aynıydı (aynı uç, aynı
@@ -1327,7 +1309,7 @@ function LogsInner() {
   const sheetFullState: 'loading' | 'error' | undefined = docRow?.partial
     ? (sheetFull === 'error' ? 'error' : sheetFull ? undefined : 'loading') : undefined;
   // Log Search 6.3 — "Bu logları açıkla": kullanıcının AÇTIĞI satırlar (satır
-  // içi + çekmece) seçim sayılır; istek yalnız tıkla (pages/logs/LogsExplain).
+  // içi + çekmece) seçim sayılır; istek yalnız tıkla (LogsExplainControl, S16).
   const openedRows = useMemo(() => {
     const out: LogRow[] = sheetRow ? [sheetRow] : [];
     if (expanded.size > 0) {
@@ -1339,7 +1321,16 @@ function LogsInner() {
     }
     return out;
   }, [sheetRow, expanded, loadedRows, fullDocs]);
-  const explainCtl = useLogsExplain(fieldStatsScope, openedRows);
+  // 2026-12-19 (S16) — "Logları açıkla" bağlamı: süzgeç + pencere + açılan
+  // satırlar (eski "Bu logları açıkla"nın seçimi) + seçili desen. İstek yalnız tıkla.
+  const explainCtx = useMemo<LogsExplainContext>(() => ({
+    service: filter.service || undefined, cluster: filter.cluster || undefined, env: env || undefined,
+    search: compiledSearch || undefined, lang: lang || undefined, team: filter.team || undefined,
+    mine: scopeParam === 'mine', traceId: filter.traceId || undefined, spanId: filter.spanId || undefined,
+    pattern: filter.pattern || undefined, severity: filter.severity > 0 ? filter.severity : undefined,
+    fromNs: from ?? undefined, toNs: to ?? undefined,
+    rows: explainRowsOf(openedRows), patternPick,
+  }), [filter.service, filter.cluster, env, compiledSearch, lang, filter.team, scopeParam, filter.traceId, filter.spanId, filter.pattern, filter.severity, from, to, openedRows, patternPick]);
   const sheetStep = (dir: -1 | 1) => {
     if (!docRow) return;
     const n = neighborRow(shownLogs, docRow.id, dir);
@@ -1734,35 +1725,11 @@ function LogsInner() {
           <LogPatternsPanel embedded open={!scopeGate && searchSettingsQ.status !== 'pending'} onSearch={searchFromPattern} tab={view} insights={!!searchSettingsQ.data?.patternInsights} /* v0.10.1896 (4.2) — ayar açıkken eğilim + ilk görülme */
             compare={patternCompare} onCompare={setPatternCompare} /* v0.10.1897 (4.4) */
             params={{ ...filter, env, search: compiledSearch, lang: lang || undefined, scope: scopeParam, from: from ?? undefined, to: to ?? undefined }}
+            picked={patternPick?.query} onPick={setPatternPick} /* S16 — "Bu desen" kapsamının seçimi */
             toolbar={(
-              /* v0.9.1100 (F3.5) — ✨ desen anlatımı; fetch YALNIZ tıkla (ES-maliyet disiplini). */
-              <Button variant="secondary" size="sm" disabled={aiPat.busy}
-                onClick={() => void explainPatterns()}
-                title="Seçili süzgeç ve penceredeki log desenlerini AI anlatır; filo geneli yeni/patlayan desenler ve sürekli gürültü şablonları ayrıca etiketlenir">
-                <IconSparkles /> Desenleri anlat
-              </Button>
-            )}
-            aside={(
-              <>
-            {/* Faz 0.5 — ham metin yerine markdown. Bkz. Shift.tsx'teki aynı
-                düzeltme; pre-wrap kalkıyor çünkü RenderedMarkdown kendi blok
-                düzenini kuruyor. AŞAĞIDAKİ "Query failed" hata kutusundaki
-                pre-wrap KALIYOR: o AI metni değil, ham backend hata gövdesi. */}
-            {(aiPat.busy || aiPat.text || aiPat.err) && (
-              <div style={{
-                padding: '12px 14px', marginBottom: 10, borderRadius: 6,
-                background: 'var(--bg2)', border: '1px solid var(--border)',
-                fontSize: 12.5, lineHeight: 1.55,
-              }}>
-                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4, color: 'var(--text2)', marginBottom: 6 }}>
-                  AI DESEN ANLATIMI {aiPat.text && <AiGeneratedMark />}
-                </div>
-                {aiPat.busy && <Spinner />}
-                {aiPat.err && <span style={{ color: 'var(--err)' }}>{aiPat.err}</span>}
-                {aiPat.text && <RenderedMarkdown text={aiPat.text} />}
-              </div>
-            )}
-              </>
+              /* 2026-12-19 (S16) — eski "✨ Desenleri anlat" + AI DESEN ANLATIMI kutusu
+                 yerine tek denetim; cevap CoSRE sohbet turu. */
+              <LogsExplainControl ctx={explainCtx} surface="patterns" disabled={live || scopeGate} />
             )} />
         ) : (<>
 
@@ -1790,9 +1757,8 @@ function LogsInner() {
               { key: 'fields', label: 'Alan istatistikleri', phase: fieldsPhase },
             ]} />
           )}
-          explain={<LogsExplainButton ctl={explainCtl} disabled={live || scopeGate} openCount={openedRows.length} />}
+          explain={<LogsExplainControl ctx={explainCtx} surface="logs" disabled={live || scopeGate} />}
           onExport={exportLoaded} />
-        <LogsExplainResult ctl={explainCtl} onSearchPattern={q => searchFromPattern(q, 'and')} />
         {/* v0.10.967 — tablo HER durumda (başlık kalır); durum satırı
             logsState'ten. Pager eskisi gibi yalnız satır varken. */}
         <LogTable logs={shownLogs} nav={tableNav} state={logsState}

@@ -238,6 +238,11 @@ func explainKindFor(kind string) (explainKind, bool) {
 				}
 				return s.buildLogLineExplain(ctx, body)
 			}}, true
+	case explainAskLogs: // 2026-12-19 (S16) — tek "Logları açıkla" (chat_explain_logs.go)
+		return explainKind{Kind: kind, Surface: aisurface.ExplainLogsChat, Step: "logs_explain",
+			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
+				return s.buildLogsScopeExplain(ctx, subj)
+			}}, true
 	case explainAskMetricPanel: // v0.10.1435 — panelden "Bu grafiği açıkla"
 		return explainKind{Kind: kind, Surface: aisurface.ExplainMetricPanelChat, Step: "metric_panel",
 			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
@@ -250,7 +255,7 @@ func explainKindFor(kind string) (explainKind, bool) {
 // explainTurnKinds — kayıttaki türler (testler + sanitize belgesi).
 var explainTurnKinds = []string{explainAskTrace, explainAskException, explainAskProblem,
 	explainAskAnomaly, explainAskServiceHealth, explainAskRunbook, explainAskLog,
-	explainAskMetricPanel}
+	explainAskMetricPanel, explainAskLogs}
 
 // explainKindTR — bulunamadı cevabındaki tür adı.
 var explainKindTR = map[string]string{
@@ -268,7 +273,7 @@ func (s *Server) chatExplainRegistryTurn(ctx context.Context, emit func(string, 
 		return false, false
 	}
 	// v0.10.1435 — kodek dışı alanlar: yapısal yük (metric_panel) + tz.
-	subj.Panel, subj.Loc = ask.Panel, loc
+	subj.Panel, subj.Logs, subj.Loc = ask.Panel, ask.Logs, loc // S16 — log kapsamı yükü
 	args, _ := json.Marshal(map[string]any{"kind": ask.Kind, "id": ask.ID})
 	n := emitGuidedStep(emit, k.Step, string(args))
 	b, err := k.Build(ctx, s, subj)

@@ -80,6 +80,10 @@ const (
 	// (Metrics / Explore / dashboard paneli; api/explain_metric_panel.go). HTTP
 	// ikizi yok; istem SystemPromptServiceCharts (yeni sabit yok).
 	ExplainMetricPanelChat = "explain-metric-panel:chat"
+	// ExplainLogsChat — 2026-12-19 (S16): tek "✨ Logları açıkla" (seçili
+	// satırlar / bu desen / bu sorgunun sonucu / servis logları;
+	// api/chat_explain_logs.go). Kanıt ve istem eski HTTP girişlerinin.
+	ExplainLogsChat = "explain-logs:chat"
 	// ChatRule — v0.10.1289: "bunu hatırla" → son soru + cevaptan tek cümlelik
 	// kural önerisi (hafıza kademesi, api/chat_memory.go). Öneri kaydedilmez;
 	// operatör onay kartında düzenleyip kaydeder.
@@ -155,6 +159,8 @@ var registry = []Spec{
 	{Label: ExplainLogChat, Role: RoleAnswer},
 	// v0.10.1435 — panel açıklaması: evalset vakası yok (girdi canlı sorgudan).
 	{Label: ExplainMetricPanelChat, Role: RoleAnswer},
+	// S16 — log açıklaması: evalset vakası yok (kanıt canlı log örneklemesinden).
+	{Label: ExplainLogsChat, Role: RoleAnswer},
 	// v0.10.1289 — kural önerisi cevabın kendisi (RoleAnswer); KB'ye terfi
 	// edemez (kanıt değil, öneri) ve evalset vakası olamaz (girdi sohbetin
 	// son turundan istek anında kurulur).

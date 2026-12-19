@@ -66,7 +66,7 @@ import { useCosreChat } from '@/lib/cosre/useCosreChat';
 import { hasCodeLock, hasCompletedExchange, toPersistMessages } from '@/lib/cosre/cosrePersist';
 import { isPlainLeftClick } from '@/lib/a11y';
 import { toast } from '@/lib/toast';
-import { AI_PREFILL_EVENT, COSRE_PANEL_EVENT, nextPanelOpen, type AIPrefillDetail, type CosrePanelDetail } from '@/components/ai/aiEvents';
+import { AI_PREFILL_EVENT, COSRE_PANEL_EVENT, nextPanelOpen, type AIAskDetail, type AIPrefillDetail, type CosrePanelDetail } from '@/components/ai/aiEvents';
 import { tCosre } from '@/components/ai/capabilityHints'; // sohbetin dili (karşılamayla aynı)
 import { pageStarters as buildPageStarters } from '@/lib/cosre/pageStarters'; // wave 3 — sayfa türüne göre hazır sorular
 import { useCosreDock, useCosreDockPref } from '@/lib/cosre/dock'; // v0.10.2459 — docked isteğe bağlı
@@ -457,8 +457,9 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   useEffect(() => {
     const onAsk = (e: Event) => {
       setOpen(true);
-      const q = (e as CustomEvent<{ question?: string }>).detail?.question;
-      if (q) { live.current.pinBottom(); sendRef.current(q); }
+      const d = (e as CustomEvent<AIAskDetail>).detail;
+      const q = d?.question;
+      if (q) { live.current.pinBottom(); sendRef.current(q, d.explainAsk ? { explainAsk: d.explainAsk } : undefined); } // S16
     };
     const onPrefill = (e: Event) => {
       setOpen(true);

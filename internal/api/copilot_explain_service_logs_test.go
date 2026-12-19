@@ -23,12 +23,13 @@ func TestLogDigestSharedBySurfaces(t *testing.T) {
 	if !strings.HasPrefix(summary, "SERVİS: checkout\n") {
 		t.Fatalf("servis başlığı: %q", summary)
 	}
-	// İki handler da aynı okuyucuyu çağırır (kanıt aynı sorgudan).
+	// İki kapsam da aynı okuyucuyu çağırır (kanıt aynı sorgudan). 2026-12-19
+	// (S16) — HTTP uçları kalktı; pin sohbet turunun kurucularında.
 	bodies := serverFuncBodies(t)
-	for _, h := range []string{"copilotExplainLogs", "copilotExplainServiceLogs"} {
+	for _, h := range []string{"buildLogsQueryScope", "buildLogsServiceScope"} {
 		b, ok := bodies[h]
 		if !ok {
-			t.Fatalf("handler %q yok", h)
+			t.Fatalf("kurucu %q yok", h)
 		}
 		if !strings.Contains(b, "s.buildLogDigest(") {
 			t.Errorf("%s ortak katmanı (buildLogDigest) çağırmıyor", h)

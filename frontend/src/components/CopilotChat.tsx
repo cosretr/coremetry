@@ -39,7 +39,7 @@ import { cosreFullPageHref } from './ai/drawerFullPage'; // v0.10.1138 — "Tam 
 import { isPlainLeftClick } from '@/lib/a11y';
 import { toast } from '@/lib/toast'; // v0.10.1139 — tam sayfa kayıt hatası
 import { useCosreAskContext, useCosreComposerInput, useCosreWelcomeData, type CosreAskContext, type CosreComposerInput, type CosreWelcomeData } from './ai/cosreAsk'; // v0.10.1648 — v1/v2 ortak kancalar
-import { AI_PREFILL_EVENT, COSRE_PANEL_EVENT, nextPanelOpen, type AIPrefillDetail, type CosrePanelDetail } from './ai/aiEvents'; // v0.10.1336 — tur: aç + doldur, gönderme
+import { AI_PREFILL_EVENT, COSRE_PANEL_EVENT, nextPanelOpen, type AIAskDetail, type AIPrefillDetail, type CosrePanelDetail } from './ai/aiEvents'; // v0.10.1336 — tur: aç + doldur, gönderme
 import { useCosreDock, useCosreDockPref } from '@/lib/cosre/dock'; // v0.10.2459 — docked isteğe bağlı
 import { COSRE_DRAWER_WIDTH_KEY, cosreSheetWidth } from '@/lib/cosre/sheetWidth';
 import { getRaw } from '@/lib/storage';
@@ -269,10 +269,11 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
   // cevap). send stabil kimlikli olduğu için listener doğrudan onu çağırır.
   useEffect(() => {
     const h = (e: Event) => {
-      const q = (e as CustomEvent<{ question?: string }>).detail?.question;
+      const d = (e as CustomEvent<AIAskDetail>).detail;
+      const q = d?.question;
       if (!q) return;
       setOpen(true);
-      void send(q);
+      void send(q, d.explainAsk ? { explainAsk: d.explainAsk } : undefined); // S16 — yapısal açıklama turu (emitExplainTurn)
     };
     window.addEventListener('coremetry:ai-ask', h);
     return () => window.removeEventListener('coremetry:ai-ask', h);

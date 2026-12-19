@@ -47,7 +47,7 @@ export interface LogsTableToolbarProps {
   asc: boolean;
   onToggleAsc: () => void;
   onExport: (kind: 'csv' | 'ndjson') => void;
-  /** Log Search 6.3 — "Bu logları açıkla" (pages/logs/LogsExplain); sağ grubun başında. */
+  /** 2026-12-19 (S16) — "✨ Logları açıkla" (LogsExplainControl); sağ grubun başında. */
   explain?: ReactNode;
 }
 

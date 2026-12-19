@@ -129,13 +129,13 @@ func (s *Server) registerAIRoutes(mux *http.ServeMux) {
 	// 2026-12-19 (Denetim S13/S14/S15, operatör kararı) — çağıranı kalmayan
 	// explain-span, explain-incident, explain-charts ve explain-log-spike
 	// kaldırıldı; istemleri evalset'te (Span / Incident / ServiceCharts) yaşıyor.
-	mux.HandleFunc("POST   /api/copilot/explain-shift", s.requireCopilot(s.explainShift))                     // v0.9.1071 — /shift ✨
-	mux.HandleFunc("POST   /api/copilot/explain-alert-noise", s.requireCopilot(s.explainAlertNoise))          // v0.9.1080 — F3.3 gürültü anlatıcısı ✨
-	mux.HandleFunc("POST   /api/copilot/explain-log-patterns", s.requireCopilot(s.explainLogPatterns))        // v0.9.1100 — F3.5 desen anlatıcısı ✨
-	mux.HandleFunc("POST   /api/copilot/explain-log", s.requireCopilot(s.copilotExplainLog))                  // v0.10.1291 — CoSRE: tek log satırı ✨ (logstore üzerinden yeniden okur)
-	mux.HandleFunc("POST   /api/copilot/explain-logs", s.requireCopilot(s.copilotExplainLogs))                // Log Search 6.3 — "Bu logları açıkla" (desen özeti + seçili satırlar)
-	mux.HandleFunc("POST   /api/copilot/logs-nl-query", s.requireCopilot(s.copilotLogsNLQuery))               // Log Search 6.6 — cümle → KQL önerisi (çalıştırmaz)
-	mux.HandleFunc("POST   /api/copilot/explain-service-logs", s.requireCopilot(s.copilotExplainServiceLogs)) // Log Search 6.7 — servis log özeti (6.3 ile ortak katman)
+	mux.HandleFunc("POST   /api/copilot/explain-shift", s.requireCopilot(s.explainShift))            // v0.9.1071 — /shift ✨
+	mux.HandleFunc("POST   /api/copilot/explain-alert-noise", s.requireCopilot(s.explainAlertNoise)) // v0.9.1080 — F3.3 gürültü anlatıcısı ✨
+	// 2026-12-19 (S16, operatör kararı) — explain-log-patterns / explain-logs /
+	// explain-service-logs HTTP uçları kaldırıldı: tek "Logları açıkla" sohbet turu
+	// (chat_explain_logs.go) aynı kanıt kurucularını ve istemleri kullanıyor.
+	mux.HandleFunc("POST   /api/copilot/explain-log", s.requireCopilot(s.copilotExplainLog))    // v0.10.1291 — CoSRE: tek log satırı ✨ (logstore üzerinden yeniden okur)
+	mux.HandleFunc("POST   /api/copilot/logs-nl-query", s.requireCopilot(s.copilotLogsNLQuery)) // Log Search 6.6 — cümle → KQL önerisi (çalıştırmaz)
 	mux.HandleFunc("POST   /api/copilot/runbook/{id}", s.requireCopilot(s.copilotRunbook))
 	// v0.9.1198 (Faz 5.5) — probleme bağlı koşudan runbook güncelleme
 	// önerisi ({id} = execution). Rol kapısı yok — copilotRunbook emsali.

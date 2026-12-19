@@ -18340,3 +18340,14 @@ systemLogSpike istemi de silindi (prompt_version değişir). Kalanlar: SystemPro
 (evalset; ServiceCharts panel açıklamasında da), MCP explain_log_spike aracı ve RunLogSpike (sohbet + SRE), eski
 konuşmaları çizen charts_signals / log_spike blok türleri ve kartlar, eski ai_calls etiketlerinin evalset eşlemesi.
 Ortak biçimleyiciler internal/api/text_tr.go'ya taşındı.
+
+## 2026-12-19 — Denetim S16: log AI girişleri tek "✨ Logları açıkla" (CoSRE sohbet turu)
+
+Operatör onayı (mockup docs/frontend/mockups/logs-ai-explain.html). Dört log AI girişi (A10–A13) tek denetimde
+birleşti; kapsam: Seçili satırlar / Bu desen (desen seçili değilse "Bu kapsamdaki desenler", eski A11 aynen) / Bu
+sorgunun sonucu / Servis logları. Cevap CoSRE sohbet turu (explainAsk.kind=logs, yüzey explain-logs:chat); ayrı log
+AI paneli kalktı. Her kapsam eski girişin kanıt kurucusunu ve istemini kullanır. Servis logları kapsamı ekrandaki
+arama ve seviyeyi taşımaz, bu seçimin yanında üstü çizili çip ve notla görünür. İçgörü kartı kalır, "Sohbette sor"
+"Bu desen" turunu açar. Desenler görünümüne desen seçici eklendi. Çağıransız kalan explain-logs /
+explain-log-patterns / explain-service-logs HTTP uçları operatör kararıyla kaldırıldı; ES/CH sorgu etiketi artık
+chat:logs-explain:<kapsam>.

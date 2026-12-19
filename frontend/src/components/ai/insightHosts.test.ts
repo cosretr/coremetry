@@ -120,13 +120,11 @@ describe('log deseni — ızgara yuvası (streams.tsx)', () => {
   it('/logs panel-düzeyi anlatıcısı YERİNDE (yuva onun yerine geçmedi)', () => {
     // Tasarım dokümanı "log paneli" diyordu; /logs'ta desen LİSTESİ yok
     // (LogPatternStrip v0.8.35'te operatör kararıyla kaldırıldı), o yüzden
-    // yuva desen satırlarının yaşadığı yere kuruldu. Panel özeti KALMALI:
-    // silmek v0.9.1100'ü sessizce geri almak olurdu.
+    // yuva desen satırlarının yaşadığı yere kuruldu. Panel anlatımı KALMALI.
+    // 2026-12-19 (S16, D9 a) — "Desenleri anlat" tek "Logları açıkla"
+    // denetimine indi: desen görünümünün araç çubuğunda, "Bu desen" kapsamı.
     const logs = read('pages/Logs.tsx');
-    expect(logs, '/logs panel anlatıcısı kaldırılmış').toContain('explainLogPatterns');
-    // v0.10.1499 — düğme desen görünümünün araç çubuğunda (LogPatternsPanel toolbar).
-    expect(logs).toContain('Desenleri anlat');
-    expect(logs).toContain('onClick={() => void explainPatterns()}');
+    expect(logs, '/logs panel anlatıcısı kaldırılmış').toContain('<LogsExplainControl ctx={explainCtx} surface="patterns"');
     // Ve /logs'a desen listesi GERİ GELMEDİ (ES maliyeti + v0.8.35 kararı).
     expect(logs, '/logs\'a desen listesi geri eklenmiş')
       .not.toContain('useLogPatternAnomalies');

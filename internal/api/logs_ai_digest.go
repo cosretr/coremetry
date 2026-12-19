@@ -10,18 +10,16 @@ package api
 // TEK sayfa (500 satır, dar `_source`) = 2 `_search`, paralel, 10 sn bütçe.
 // Doğrulama `_msearch`'ü (Desenler karşılaştırması) YOK — burada "yeni" =
 // önceki pencerenin örnekleminde yok (ipucu; model "ilk kez" demez).
-// İstekler ES sayacına isteğin rota etiketiyle düşer (withRouteQueryTag).
+// İstekler ES sayacına isteğin rota etiketiyle düşer (2026-12-19 S16: HTTP uçları kalktı; sohbet turu etiketi logsExplainQueryTag).
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/logstore"
 )
 
@@ -53,13 +51,6 @@ func logDigestPrevWindow(from, to time.Time) (time.Time, time.Time) {
 		return time.Time{}, time.Time{}
 	}
 	return from.Add(-to.Sub(from)), from
-}
-
-// withRouteQueryTag — POST copilot uçları serveCached'ten geçmez; ES sayacı
-// (Admin → Elasticsearch, yüzey × tür) ve CH log_comment isteği rota adıyla
-// görsün diye ctx'e aynı etiketi koyar.
-func withRouteQueryTag(r *http.Request) *http.Request {
-	return r.WithContext(chstore.WithQueryTag(r.Context(), chstore.RouteQueryTag(r.Pattern, r.URL.Path)))
 }
 
 // buildLogDigest — iki örneklem paralel; önceki pencere okunamazsa fark

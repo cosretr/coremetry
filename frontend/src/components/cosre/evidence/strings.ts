@@ -111,6 +111,7 @@ export const TOOL_TITLES: Record<string, string> = {
   compare_baseline: 'Ne değişti (taban karşılaştırması)',
   get_log_anomalies: 'ML anomalileri', // v0.10.1875
   explain_ml_event: 'ML olayı', // v0.10.1875
+  logs_explain: 'Log açıklaması', // 2026-12-19 (S16) — "Logları açıkla" turunun adım çipi
 };
 
 /** page_url bağlantısının etiketi (bilinmeyen araç: PAGE_LABEL_DEFAULT). */
