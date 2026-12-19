@@ -18165,3 +18165,29 @@ sorgusu, URL durumu ve davranış değişmedi.
   biçimi zaten IEC yazıyordu. Daha önce terfi etmiş problemlerin saklı metni GB / MB olarak kalır.
 - Dokunulmadı, ayrı karar: internal/runtimesig/detect.go bellek sızıntısı eğilim metni 1024 tabanıyla bölüp "MB"
   yazıyor (ayrı dedektör, ayrı problem).
+
+## 2026-12-19 — CoSRE profili: düşünme anahtarı türü seçilebilir (şablon alanı ya da reasoning nesnesi)
+
+Bağlam: CoSRE düşünmeyi Qwen3 ailesinde vLLM şablon alanıyla açıp kapatıyor
+({"chat_template_kwargs": {"enable_thinking": bool}}). Yerel geliştirme yığınını aynı aileyi sunan barındırılan bir
+openai-uyumlu yönlendiriciye bağlamak isteniyor; o uç şablon alanını tanımıyor, belgelenmiş denetimi gövdenin üst
+düzey "reasoning" nesnesi. Bugün böyle bir uçta profilin "düşünme kapalı" ayarı ve düşünmeyi kapatan her iç çağrı
+sessizce etkisiz kalıyordu.
+
+Karar:
+- modelcaps'e ikinci anahtar türü: SwitchReasoning ("reasoning"). Kapalı → {"reasoning": {"effort": "none"}},
+  açık → {"reasoning": {"enabled": true}}; varsayılan kip gövdeye bir şey eklemez. Ad gövde alanından; satıcı adı yok.
+- Model profiline isteğe bağlı thinkingSwitchKind: "" = otomatik (model ailesi + thinkingSwitch beyanı; bugünkü
+  davranış, sıfır değer), "chat_template_kwargs" ya da "reasoning". Doluysa aileyi ve thinkingSwitch'i ezer. Yalnız
+  openai-uyumlu profilde kabul edilir; model ya da host adından çıkarım YOK, admin beyanıdır.
+- Profil verisi olarak system_settings blobunda saklanır, /api/settings/ai'da döner, PUT gövdesinde yoksa saklanan
+  değer korunur, audit satırına yalnız doluyken eklenir.
+- Tek karar noktası capsForProfile: tek atış, akış, araçlı döngü, akışlı araçlı döngü, basit tur ve katı JSON alt
+  görevi aynı yoldan geçer.
+- Settings › AI profil formunda tek seçim ("Thinking switch", İngilizce, yalnız OpenAI-uyumlu sağlayıcıda); alanı
+  olmayan eski profil "Automatic" gösterir.
+- Alanı olmayan profil her model ailesi için bugünküyle bayt bayt aynı gövdeyi üretir (testle sabitlendi).
+
+Açık nokta: yönlendirici Qwen3.8 Flash adıyla gelince ad tablosu örnekleme alanlarını (top_p / top_k /
+presence_penalty) ekler. Bu alanlar reddedilirse sökülüp yeniden denenir (sampling_fallback). "Reasoning" seçili
+profilde şablon alanı hiç inmez. Otomatikte inen şablon alanı ise o geri düşüşün kapsamında değil.

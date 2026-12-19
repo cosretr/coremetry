@@ -1,6 +1,6 @@
 // aiProfiles.ts — v0.10.176: AI model profilleri paneli için saf yardımcılar
 // (AiProfilesPanel.tsx). Test: aiProfiles.test.ts.
-import type { AIModelProfile, AIProvider, Role } from '@/lib/types';
+import type { AIModelProfile, AIProvider, AIThinkingSwitchKind, Role } from '@/lib/types';
 
 /** v0.10.1138 — profil rol allowlist'inin seçenekleri (sunucu ValidateProfile ile aynı). */
 export const PROFILE_ROLES: Role[] = ['admin', 'editor', 'viewer'];
@@ -81,3 +81,12 @@ export function parseHeaderLines(text: string): { headers: Record<string, string
   }
   return { headers };
 }
+
+// v0.10.2656 — ucun düşünme anahtarı türü (yönetim ekranı, İngilizce kalır).
+export const THINKING_SWITCH_KIND_LABEL = 'Thinking switch';
+export const THINKING_SWITCH_KIND_HINT = 'Which body field the endpoint reads to turn thinking on or off; Automatic decides by model family.';
+export const THINKING_SWITCH_KIND_OPTIONS: ReadonlyArray<{ value: AIThinkingSwitchKind; label: string }> = [
+  { value: '', label: 'Automatic (by model family)' },
+  { value: 'chat_template_kwargs', label: 'Chat template (chat_template_kwargs.enable_thinking)' },
+  { value: 'reasoning', label: 'Reasoning object (reasoning.effort / enabled)' },
+];

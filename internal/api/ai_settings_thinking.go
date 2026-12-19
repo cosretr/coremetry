@@ -23,7 +23,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cilcenk/coremetry/internal/ai/modelcaps"
 	"github.com/cilcenk/coremetry/internal/auth"
 	"github.com/cilcenk/coremetry/internal/copilot"
 )
@@ -67,7 +66,7 @@ func (s *Server) aiThinkingPayload() map[string]any {
 	pv := make([]aiThinkingProfileView, 0, len(profiles))
 	for _, p := range profiles {
 		pv = append(pv, aiThinkingProfileView{ID: p.ID, Label: p.Label, Model: p.Model, Thinking: p.Thinking,
-			Switch: p.ThinkingSwitch || modelcaps.For(p.Model).ThinkingSwitch != ""})
+			Switch: copilot.ProfileHasThinkingSwitch(p)}) // v0.10.2656 — thinkingSwitchKind dahil
 	}
 	return map[string]any{"surfaces": surfaces, "stats": s.copilot.ThinkingStats(), "profiles": pv}
 }

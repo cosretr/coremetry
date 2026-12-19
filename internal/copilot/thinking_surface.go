@@ -408,12 +408,27 @@ func (s *Service) effectiveThinking(ctx context.Context, p ModelProfile) (thinki
 
 // capsForProfile — modelcaps + profil beyanı: `thinkingSwitch` işaretli
 // profilde ad tanınmasa da Qwen3 şablon anahtarı gönderilir.
+//
+// v0.10.2656 — `thinkingSwitchKind` doluysa ucun anahtarı odur (aile ve
+// thinkingSwitch ezilir); boşsa yol bugünküyle aynı. Gövdeyi kuran her
+// çağrı (tek atış, akış, araçlı döngü, düşünmeyi kapatan alt görevler)
+// callSnapshot → thinkingBody üzerinden buradan geçer.
 func capsForProfile(p ModelProfile) modelcaps.Caps {
 	c := modelcaps.For(p.Model)
+	if p.ThinkingSwitchKind != "" {
+		c.ThinkingSwitch = p.ThinkingSwitchKind
+		return c
+	}
 	if p.ThinkingSwitch && c.ThinkingSwitch == "" {
 		c.ThinkingSwitch = modelcaps.SwitchChatTemplate
 	}
 	return c
+}
+
+// ProfileHasThinkingSwitch — v0.10.2656: gövdeye düşünme anahtarı iner mi
+// (aile, thinkingSwitch ya da thinkingSwitchKind beyanı). Ayar ekranı okur.
+func ProfileHasThinkingSwitch(p ModelProfile) bool {
+	return capsForProfile(p).ThinkingSwitch != ""
 }
 
 // thinkingLabel — SAF: metrik etiketi. on | off | model_default (gövde

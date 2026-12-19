@@ -53,6 +53,17 @@ func ValidThinking(s string) bool {
 // {"chat_template_kwargs": {"enable_thinking": bool}} (openai-uyumlu gövde).
 const SwitchChatTemplate = "chat_template_kwargs"
 
+// SwitchReasoning — v0.10.2656: gövdenin üst düzey "reasoning" nesnesi
+// (barındırılan openai-uyumlu yönlendiricilerin belgelenmiş denetimi):
+// kapalı {"reasoning": {"effort": "none"}}, açık {"reasoning": {"enabled": true}}.
+// Model adından çıkarılmaz; yalnız profil beyanıyla seçilir.
+const SwitchReasoning = "reasoning"
+
+// ValidSwitch — SAF: profilde beyan edilebilen anahtar türleri ("" = otomatik).
+func ValidSwitch(s string) bool {
+	return s == "" || s == SwitchChatTemplate || s == SwitchReasoning
+}
+
 // Caps — bir modelin bilinen yetenekleri.
 type Caps struct {
 	Family Family
@@ -129,6 +140,11 @@ func ExtraBody(c Caps, th Thinking) (map[string]any, bool) {
 	switch c.ThinkingSwitch {
 	case SwitchChatTemplate:
 		return map[string]any{SwitchChatTemplate: map[string]any{"enable_thinking": th == ThinkingOn}}, true
+	case SwitchReasoning:
+		if th == ThinkingOn {
+			return map[string]any{SwitchReasoning: map[string]any{"enabled": true}}, true
+		}
+		return map[string]any{SwitchReasoning: map[string]any{"effort": "none"}}, true
 	}
 	return nil, false
 }

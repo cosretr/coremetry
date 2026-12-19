@@ -69,6 +69,12 @@ type ModelProfile struct {
 	// (chat_template_kwargs.enable_thinking) kabul eder" — geçit takma adı
 	// model ailesini saklıyorsa. Ad Qwen3 ise gereksiz (modelcaps zaten bilir).
 	ThinkingSwitch bool `json:"thinkingSwitch,omitempty"`
+	// ThinkingSwitchKind — v0.10.2656: admin BEYANI, UCUN anladığı düşünme
+	// anahtarı: "" = otomatik (model ailesi + ThinkingSwitch; bugünkü gövde
+	// bayt bayt aynı) | "chat_template_kwargs" (şablon alanı) | "reasoning"
+	// (üst düzey reasoning nesnesi). Boş değilse aileyi ve ThinkingSwitch'i
+	// ezer. Model / host adından çıkarım YOK; yalnız openai-uyumlu profil.
+	ThinkingSwitchKind string `json:"thinkingSwitchKind,omitempty"`
 	// Toolset — v0.10.1302 (modelcaps): CoSRE sohbet kataloğu "" otomatik
 	// (model adı ≤12B → simple, aksi/bilinmeyen → full) | "simple" (serbest-
 	// sorgu araçları gizli) | "full". Çözüm: (*Service).ToolsetFor.
@@ -166,7 +172,7 @@ func sameHeaders(a, b map[string]string) bool {
 func sameProfile(a, b ModelProfile) bool {
 	if a.ID != b.ID || a.Label != b.Label || a.Provider != b.Provider || a.BaseURL != b.BaseURL ||
 		a.APIKey != b.APIKey || a.Model != b.Model || a.SkipTLS != b.SkipTLS ||
-		a.MaxTokens != b.MaxTokens || a.TimeoutS != b.TimeoutS || a.Thinking != b.Thinking || a.ThinkingSwitch != b.ThinkingSwitch || a.Toolset != b.Toolset ||
+		a.MaxTokens != b.MaxTokens || a.TimeoutS != b.TimeoutS || a.Thinking != b.Thinking || a.ThinkingSwitch != b.ThinkingSwitch || a.ThinkingSwitchKind != b.ThinkingSwitchKind || a.Toolset != b.Toolset ||
 		a.Description != b.Description || !sameStrings(a.Roles, b.Roles) || a.Deep != b.Deep || a.LocalOnly != b.LocalOnly || a.StrictToolArgs != b.StrictToolArgs || a.TextToolCalls != b.TextToolCalls ||
 		!sameHeaders(a.Headers, b.Headers) {
 		return false
@@ -231,6 +237,12 @@ func ValidateProfile(p ModelProfile) error {
 	}
 	if !modelcaps.ValidThinking(p.Thinking) {
 		return errors.New("thinking boş, 'off' ya da 'on' olmalı")
+	}
+	if !modelcaps.ValidSwitch(p.ThinkingSwitchKind) { // v0.10.2656
+		return errors.New("thinkingSwitchKind boş (otomatik), 'chat_template_kwargs' ya da 'reasoning' olmalı")
+	}
+	if p.ThinkingSwitchKind != "" && p.Provider != ProviderOpenAI {
+		return errors.New("thinkingSwitchKind yalnız openai-uyumlu profilde")
 	}
 	if !modelcaps.ValidToolset(p.Toolset) { // v0.10.1302
 		return errors.New("toolset boş (otomatik), 'simple' ya da 'full' olmalı")

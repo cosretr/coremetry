@@ -56,6 +56,8 @@ type aiProfileView struct {
 	Thinking    string   `json:"thinking,omitempty"` // v0.10.534 (modelcaps): "" | off | on
 	// v0.10.2458 — admin beyanı: uç Qwen3 enable_thinking anahtarını kabul eder.
 	ThinkingSwitch bool `json:"thinkingSwitch,omitempty"`
+	// v0.10.2656 — ucun düşünme anahtarı türü: "" otomatik | chat_template_kwargs | reasoning.
+	ThinkingSwitchKind string `json:"thinkingSwitchKind,omitempty"`
 	// v0.10.1302 — CoSRE araç seti: Toolset ayarın kendisi ("" otomatik |
 	// simple | full); EffectiveToolset otomatik kuralın sonucu dahil yürürlükteki
 	// değer (rozet için; model adından, modelcaps.ResolveToolset).
@@ -83,7 +85,8 @@ func aiProfileViews(profiles []copilot.ModelProfile, defaultID string) []aiProfi
 			ID: p.ID, Label: p.Label, Provider: p.Provider, BaseURL: p.BaseURL, Model: p.Model, SkipTLS: p.SkipTLS,
 			HasKey: p.APIKey != "", MaxTokens: p.MaxTokens, Temperature: p.Temperature, TimeoutS: p.TimeoutS,
 			Thinking: p.Thinking, ThinkingSwitch: p.ThinkingSwitch, Default: p.ID == defaultID,
-			Toolset: p.Toolset, EffectiveToolset: modelcaps.ResolveToolset(p.Toolset, p.Model), // v0.10.1302
+			ThinkingSwitchKind: p.ThinkingSwitchKind,                                                      // v0.10.2656
+			Toolset:            p.Toolset, EffectiveToolset: modelcaps.ResolveToolset(p.Toolset, p.Model), // v0.10.1302
 			Description: p.Description, Roles: p.Roles, Deep: p.Deep, Headers: p.Headers,
 			LocalOnly:      p.LocalOnly,      // v0.10.1451
 			StrictToolArgs: p.StrictToolArgs, // v0.10.1456 (C1)
@@ -139,11 +142,13 @@ type aiProfileInput struct {
 	TimeoutS    int      `json:"timeoutS"`
 	Thinking    string   `json:"thinking"` // v0.10.534
 	// v0.10.2458 — nil = MEVCUT değer korunur (StrictToolArgs emsali).
-	ThinkingSwitch *bool    `json:"thinkingSwitch"`
-	Toolset        string   `json:"toolset"`     // v0.10.1302 — "" otomatik | simple | full
-	Description    string   `json:"description"` // v0.10.1138 — seçicideki kısa açıklama
-	Roles          []string `json:"roles"`       // v0.10.1138 — boş = herkes
-	Deep           bool     `json:"deep"`        // v0.10.1150 — "Derin düşün" profili (tek)
+	ThinkingSwitch *bool `json:"thinkingSwitch"`
+	// v0.10.2656 — nil = MEVCUT değer korunur; "" = otomatik.
+	ThinkingSwitchKind *string  `json:"thinkingSwitchKind"`
+	Toolset            string   `json:"toolset"`     // v0.10.1302 — "" otomatik | simple | full
+	Description        string   `json:"description"` // v0.10.1138 — seçicideki kısa açıklama
+	Roles              []string `json:"roles"`       // v0.10.1138 — boş = herkes
+	Deep               bool     `json:"deep"`        // v0.10.1150 — "Derin düşün" profili (tek)
 	// v0.10.1238 — ek HTTP başlıkları; tam liste (gönderilmeyen = silinir).
 	Headers map[string]string `json:"headers"`
 	// v0.10.1451 — admin beyanı (yalnız openai-uyumlu + özel host; ValidateProfile).
@@ -197,7 +202,8 @@ func (s *Server) putAIProfile(w http.ResponseWriter, r *http.Request) {
 	p := aiProfileFromInput(id, in)
 	existing, _, _ := s.copilot.ProfilesSnapshot()
 	p.StrictToolArgs = resolveStrictToolArgs(in.StrictToolArgs, id, existing)
-	p.ThinkingSwitch = resolveThinkingSwitch(in.ThinkingSwitch, id, existing) // v0.10.2458
+	p.ThinkingSwitch = resolveThinkingSwitch(in.ThinkingSwitch, id, existing)             // v0.10.2458
+	p.ThinkingSwitchKind = resolveThinkingSwitchKind(in.ThinkingSwitchKind, id, existing) // v0.10.2656
 	if err := copilot.ValidateProfile(p); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -264,7 +270,29 @@ func profileHeadersAudit(h map[string]string) string {
 func aiProfileUpsertAudit(p copilot.ModelProfile, hasKey bool) string {
 	return fmt.Sprintf("provider=%s model=%s baseUrl=%s hasKey=%v roles=%s", p.Provider, p.Model, p.BaseURL, hasKey, profileRolesAudit(p.Roles)) +
 		profileDeepAudit(p.Deep) + profileToolsetAudit(p.Toolset) + profileHeadersAudit(p.Headers) + profileLocalOnlyAudit(p.LocalOnly) + profileStrictAudit(p.StrictToolArgs) +
-		profileThinkingSwitchAudit(p.ThinkingSwitch) + profileTextToolCallsAudit(p.TextToolCalls)
+		profileThinkingSwitchAudit(p.ThinkingSwitch) + profileTextToolCallsAudit(p.TextToolCalls) +
+		profileThinkingSwitchKindAudit(p.ThinkingSwitchKind)
+}
+
+// profileThinkingSwitchKindAudit — v0.10.2656, SAF: yalnız beyan varken (otomatikte satır bayt bayt eski).
+func profileThinkingSwitchKindAudit(v string) string {
+	if v == "" {
+		return ""
+	}
+	return " thinkingSwitchKind=" + v
+}
+
+// resolveThinkingSwitchKind — v0.10.2656, SAF: gövdede yoksa saklanan değer.
+func resolveThinkingSwitchKind(in *string, id string, existing []copilot.ModelProfile) string {
+	if in != nil {
+		return strings.TrimSpace(*in)
+	}
+	for _, p := range existing {
+		if p.ID == id {
+			return p.ThinkingSwitchKind
+		}
+	}
+	return ""
 }
 
 // profileTextToolCallsAudit — v0.10.2495, SAF: yalnız "on" / "off" iken (boş = otomatik, satır bayt bayt eski).

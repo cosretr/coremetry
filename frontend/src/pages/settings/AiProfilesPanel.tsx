@@ -13,11 +13,12 @@ import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/coremetry/overlay';
 import { useConfirm } from '@/components/coremetry/Confirm';
 import { api } from '@/lib/api';
-import type { AIModelProfile, AIModelProfileInput, AIProfilesPayload, AIProvider, AIProfileTestResult, AITextToolCalls, AIThinking, AIToolset, Role } from '@/lib/types';
+import type { AIModelProfile, AIModelProfileInput, AIProfilesPayload, AIProvider, AIProfileTestResult, AITextToolCalls, AIThinking, AIThinkingSwitchKind, AIToolset, Role } from '@/lib/types';
+import { HelpTip } from '@/components/coremetry/HelpTip';
 import { FlashBox } from './shared';
 import { AiKeyField } from './AiKeyField';
 import { AiToolCheck, TOOL_CHECK_BUTTON, TOOL_CHECK_BUTTON_HINT, type ToolCheckState } from './AiToolCheck';
-import { slugifyProfileId, PROFILE_ID_RE, tuningSummary, endpointLabel, profileUsable, PROFILE_ROLES, rolesSummary, toggleRole, defaultRolesWarning, DEFAULT_ROLES_WARNING, formatHeaderLines, parseHeaderLines } from './aiProfiles';
+import { slugifyProfileId, PROFILE_ID_RE, tuningSummary, endpointLabel, profileUsable, PROFILE_ROLES, rolesSummary, toggleRole, defaultRolesWarning, DEFAULT_ROLES_WARNING, formatHeaderLines, parseHeaderLines, THINKING_SWITCH_KIND_LABEL, THINKING_SWITCH_KIND_HINT, THINKING_SWITCH_KIND_OPTIONS } from './aiProfiles';
 
 // v0.10.1139 — varsayılan profilin rol kısıtı uyarısı (FlashBox'ın uyarı tonu).
 function RolesWarning({ text }: { text: string }) {
@@ -52,13 +53,14 @@ const TEXT_CALLS_OPTIONS: ReadonlyArray<{ value: AITextToolCalls; label: string 
   { value: 'off', label: 'kapalı' },
 ];
 
-type Draft = { id: string; label: string; provider: AIProvider; baseUrl: string; apiKey: string; model: string; skipTls: boolean; maxTokens: string; temperature: string; timeoutS: string; thinking: AIThinking; thinkingSwitch: boolean; toolset: AIToolset; description: string; roles: Role[]; deep: boolean; headers: string; localOnly: boolean; textToolCalls: AITextToolCalls };
-const emptyDraft = (): Draft => ({ id: '', label: '', provider: 'openai', baseUrl: '', apiKey: '', model: '', skipTls: false, maxTokens: '', temperature: '', timeoutS: '', thinking: '', thinkingSwitch: false, toolset: '', description: '', roles: [], deep: false, headers: '', localOnly: false, textToolCalls: '' });
+type Draft = { id: string; label: string; provider: AIProvider; baseUrl: string; apiKey: string; model: string; skipTls: boolean; maxTokens: string; temperature: string; timeoutS: string; thinking: AIThinking; thinkingSwitch: boolean; thinkingSwitchKind: AIThinkingSwitchKind; toolset: AIToolset; description: string; roles: Role[]; deep: boolean; headers: string; localOnly: boolean; textToolCalls: AITextToolCalls };
+const emptyDraft = (): Draft => ({ id: '', label: '', provider: 'openai', baseUrl: '', apiKey: '', model: '', skipTls: false, maxTokens: '', temperature: '', timeoutS: '', thinking: '', thinkingSwitch: false, thinkingSwitchKind: '', toolset: '', description: '', roles: [], deep: false, headers: '', localOnly: false, textToolCalls: '' });
 const draftOf = (p: AIModelProfile): Draft => ({
   id: p.id, label: p.label ?? '', provider: p.provider, baseUrl: p.baseUrl ?? '', apiKey: '', model: p.model ?? '', skipTls: !!p.skipTls,
   maxTokens: p.maxTokens ? String(p.maxTokens) : '', temperature: p.temperature === undefined || p.temperature === null ? '' : String(p.temperature), timeoutS: p.timeoutS ? String(p.timeoutS) : '',
   thinking: p.thinking ?? '',
   thinkingSwitch: !!p.thinkingSwitch, // v0.10.2458
+  thinkingSwitchKind: p.thinkingSwitchKind ?? '', // v0.10.2656 — alan yok = otomatik
   toolset: p.toolset ?? '', // v0.10.1302
   description: p.description ?? '', roles: p.roles ?? [], // v0.10.1138
   deep: !!p.deep, // v0.10.1150
@@ -104,6 +106,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
       timeoutS: draft.timeoutS ? Number(draft.timeoutS) : undefined,
       thinking: draft.thinking || undefined,
       thinkingSwitch: draft.provider === 'openai' && draft.thinkingSwitch, // v0.10.2458
+      thinkingSwitchKind: draft.provider === 'openai' ? draft.thinkingSwitchKind : '', // v0.10.2656 — '' = otomatik (sunucu openai dışını reddeder)
       toolset: draft.toolset, // v0.10.1302 — '' = otomatik (gönderilir: eski açık ayar temizlenebilsin)
       description: draft.description.trim() || undefined, // v0.10.1138 — sohbet seçicisindeki kısa açıklama
       roles: draft.roles, // v0.10.1138 — boş = herkes (sunucu üçü de seçiliyse boşa indirir)
@@ -281,6 +284,13 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
               {draft.provider === 'openai' && (
                 <CheckboxField label="Accepts enable_thinking (Qwen3 chat template)" checked={draft.thinkingSwitch} onCheckedChange={v => set({ thinkingSwitch: v })}
                   hint="Only for gateway aliases that hide a Qwen3 model name. Qwen3 names are detected automatically; leave unchecked for gemma / llama." />
+              )}
+              {/* v0.10.2656 — ucun anladığı düşünme anahtarı (otomatik = model ailesi; bugünkü gövde) */}
+              {draft.provider === 'openai' && (
+                <SelectField label={THINKING_SWITCH_KIND_LABEL} labelAside={<HelpTip text={THINKING_SWITCH_KIND_HINT} />} value={draft.thinkingSwitchKind}
+                  onChange={e => set({ thinkingSwitchKind: e.target.value as AIThinkingSwitchKind })}>
+                  {THINKING_SWITCH_KIND_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </SelectField>
               )}
               {/* v0.10.1302 — CoSRE araç seti: küçük modelde serbest-sorgu araçları gizlenir;
                   dış MCP sunucusu ve guided/niyet kademeleri etkilenmez. */}

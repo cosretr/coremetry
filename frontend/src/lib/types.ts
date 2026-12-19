@@ -1525,6 +1525,8 @@ export type AIThinking = '' | 'off' | 'on';
 export type AIToolset = '' | 'simple' | 'full';
 /** v0.10.2495, üç değer v0.10.2499 — profil textToolCalls: '' = otomatik (ayrıştırıcı emniyet ağı, akışta bekletme yok), 'on' = ayrıştırıcı + akış satır muhafızı, 'off' = ikisi de yok. */
 export type AITextToolCalls = '' | 'on' | 'off';
+/** v0.10.2656 — ucun anladığı düşünme anahtarı: '' otomatik (model ailesi), şablon alanı ya da üst düzey reasoning nesnesi. */
+export type AIThinkingSwitchKind = '' | 'chat_template_kwargs' | 'reasoning';
 export interface AIModelProfile {
   id: string;
   label?: string;
@@ -1540,6 +1542,8 @@ export interface AIModelProfile {
   thinking?: AIThinking; // v0.10.534
   /** v0.10.2458 — admin beyanı: uç Qwen3 enable_thinking anahtarını kabul eder (geçit takma adı) */
   thinkingSwitch?: boolean;
+  /** v0.10.2656 — ucun düşünme anahtarı türü; yok = otomatik */
+  thinkingSwitchKind?: AIThinkingSwitchKind;
   toolset?: AIToolset; // v0.10.1302 — ayarın kendisi; yok = otomatik
   /** v0.10.1302 — yürürlükteki araç seti (otomatik kural dahil; sunucu çözer) */
   effectiveToolset?: Exclude<AIToolset, ''>;
@@ -1577,6 +1581,7 @@ export interface AIModelProfileInput {
   timeoutS?: number;
   thinking?: AIThinking; // v0.10.534
   thinkingSwitch?: boolean; // v0.10.2458
+  thinkingSwitchKind?: AIThinkingSwitchKind; // v0.10.2656 — '' otomatik (gönderilir: eski beyan temizlenebilsin)
   toolset?: AIToolset;  // v0.10.1302 — '' otomatik | simple | full
   description?: string; // v0.10.1138
   roles?: Role[];       // v0.10.1138 — boş = herkes
