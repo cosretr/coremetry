@@ -41,6 +41,9 @@ var qwen38FlashNext = Caps{
 	DefaultMaxTokens:    32768,
 	RecommendedSampling: true,
 	EvidenceScaling:     true, // v0.10.2378 — kanıt bütçeleri pencereyle ölçeklenir
+	// v0.10.2658 — operatör 2026-12-19: döngü düşünmesi kapalıyken ortalama
+	// cevap 32,7 → 15,4 sn (p90 75 → 34), otomatik denetimlerde kayıp yok.
+	LoopThinkingDefault: ThinkingOff,
 	SamplingThinking:    Sampling{Temperature: 1.0, TopP: 0.95, TopK: 20, PresencePenalty: 0},
 	SamplingDirect:      Sampling{Temperature: 0.7, TopP: 0.8, TopK: 20, PresencePenalty: 1.5},
 }

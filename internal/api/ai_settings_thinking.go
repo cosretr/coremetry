@@ -3,7 +3,11 @@ package api
 // ai_settings_thinking.go — v0.10.2458 (operatör kararı 2026-11-22: Qwen
 // düşünme kipi varsayılan KAPALI; yüzey başına ayar).
 //
-//	GET /api/settings/ai/thinking   {surfaces:[{id,label,hint,mode}], stats:[…], profiles:[…]}
+//	GET /api/settings/ai/thinking   {surfaces:[{id,label,hint,mode,stored,default,defaultSource,model}], stats:[…], profiles:[…]}
+//
+// v0.10.2658 — mode: yüzeyi karşılayan profile göre yürürlükteki kip (Derin
+// olmayan tur); stored=false iken default ile aynı. defaultSource "model" =
+// kayıtsız varsayılanı model kartı belirledi (Qwen3.8 Flash döngüsü "off").
 //	PUT /api/settings/ai/thinking   {"<surface>": "off|on|inherit", …} (kısmi; verilmeyen korunur)
 //
 // Ayar copilot paketinde (thinking_surface.go): system_settings anahtarı
@@ -43,6 +47,11 @@ var aiThinkingStoreOf = func(s *Server) copilot.SettingsStore {
 type aiThinkingSurfaceView struct {
 	copilot.ThinkSurfaceInfo
 	Mode string `json:"mode"`
+	// v0.10.2658 — kayıtlı mı (admin seçimi) ve kayıtsız varsayılan + kaynağı.
+	Stored        bool   `json:"stored"`
+	Default       string `json:"default"`
+	DefaultSource string `json:"defaultSource"`
+	Model         string `json:"model,omitempty"` // yüzeyi karşılayan profilin modeli
 }
 
 // aiThinkingProfileView — inherit'in neye çözüleceğini kart gösterir.
@@ -56,11 +65,13 @@ type aiThinkingProfileView struct {
 }
 
 func (s *Server) aiThinkingPayload() map[string]any {
-	modes := s.copilot.ThinkingModes()
+	states := s.copilot.ThinkingSurfaceStates()
 	infos := copilot.ThinkSurfaces()
 	surfaces := make([]aiThinkingSurfaceView, 0, len(infos))
 	for _, i := range infos {
-		surfaces = append(surfaces, aiThinkingSurfaceView{ThinkSurfaceInfo: i, Mode: modes[string(i.ID)]})
+		st := states[string(i.ID)]
+		surfaces = append(surfaces, aiThinkingSurfaceView{ThinkSurfaceInfo: i, Mode: st.Mode,
+			Stored: st.Stored, Default: st.Default, DefaultSource: st.DefaultSource, Model: st.Model})
 	}
 	profiles, _, _ := s.copilot.ProfilesSnapshot()
 	pv := make([]aiThinkingProfileView, 0, len(profiles))

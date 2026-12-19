@@ -1592,7 +1592,11 @@ export interface AIModelProfileInput {
 }
 /** v0.10.2458 — yüzey başına düşünme kipi (GET/PUT /api/settings/ai/thinking). */
 export type AIThinkMode = 'off' | 'on' | 'inherit';
-export interface AIThinkingSurface { id: string; label: string; hint: string; mode: AIThinkMode }
+export interface AIThinkingSurface {
+  id: string; label: string; hint: string; mode: AIThinkMode;
+  // v0.10.2658 — saved by an admin, and the unsaved default + its source ('model' = model card, e.g. Qwen 3.8 Flash loop off).
+  stored?: boolean; default?: AIThinkMode; defaultSource?: 'surface' | 'model'; model?: string;
+}
 /** Bu pod, açılıştan beri: yüzey × düşünme etiketi (on | off | model_default | unsupported). */
 export interface AIThinkingStat { surface: string; thinking: string; calls: number; errors: number; avgMs: number }
 export interface AIThinkingProfile { id: string; label?: string; model?: string; thinking?: AIThinking; switch: boolean }

@@ -16,7 +16,7 @@ import { ActionRow } from '@/components/coremetry/ActionRow';
 import { api } from '@/lib/api';
 import type { AIThinkingPayload, AIThinkMode } from '@/lib/types';
 import { FlashBox, SectionTitle, humanize } from './shared';
-import { inheritSummary, thinkingStatsLine } from './aiThinking';
+import { inheritSummary, surfaceDefaultNote, thinkingStatsLine } from './aiThinking';
 
 const CARD = 'mt-[18px] max-w-[880px] rounded-lg border border-(--border) bg-(--bg2) p-4';
 const INTRO = 'mb-2.5 text-[length:var(--fs-sm)] text-(--text2)';
@@ -57,6 +57,7 @@ export function AiThinkingPanel() {
         Qwen3 thinking (<code>enable_thinking</code>) per call surface. Default is <b>on</b> for investigation,
         verifier and other, and <b>off</b> for narration, explanation and the intent / router classifier
         (the evidence is prepared by the server, thinking only adds latency; Deep mode keeps trace thinking).
+        Some models change an unsaved default (Qwen 3.8 Flash: investigation off); Deep turns still think there.
         A saved choice always wins over the default, and the surface mode wins over the model profile&apos;s Thinking setting:
         the profile applies only while the surface is <b>inherit</b>. The key is sent only to models that accept it
         (Qwen3 family, or a profile marked &quot;accepts enable_thinking&quot;); gemma and other models ignore this setting.
@@ -88,6 +89,7 @@ export function AiThinkingPanel() {
                   <option value="on">on</option>
                   <option value="inherit">inherit (profile)</option>
                 </NativeSelect>
+                {surfaceDefaultNote(s) && <div className="field-hint" data-default-note="">{surfaceDefaultNote(s)}</div>}
               </TableCell>
               <TableCell className="field-hint whitespace-normal">{thinkingStatsLine(data?.stats ?? [], s.id) || '—'}</TableCell>
             </TableRow>

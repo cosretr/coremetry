@@ -16,7 +16,8 @@ func TestQwen38FlashNextCaps(t *testing.T) {
 		RecommendedSampling: true,
 		SamplingThinking:    Sampling{Temperature: 1.0, TopP: 0.95, TopK: 20, PresencePenalty: 0},
 		SamplingDirect:      Sampling{Temperature: 0.7, TopP: 0.8, TopK: 20, PresencePenalty: 1.5},
-		EvidenceScaling:     true, // v0.10.2378
+		EvidenceScaling:     true,        // v0.10.2378
+		LoopThinkingDefault: ThinkingOff, // v0.10.2658
 	}
 	for _, m := range []string{
 		"Qwen/Qwen3.8-Flash-Next-FP8", "qwen38-flash-next-fp8", "QWEN38-FLASH", "qwen3.8-flash", "  qwen38_flash_next  ",
@@ -204,6 +205,22 @@ func TestEvidenceScale(t *testing.T) {
 	for _, m := range []string{"qwen3-30b", "qwq-32b", "deepseek-r1", "gemma-4-31b", "llama-4", "mistral-large", "gpt-5", "o3", "claude-fable-5", "x"} {
 		if For(m).EvidenceScaling {
 			t.Errorf("%q kanıt ölçeği yeteneği taşımamalı", m)
+		}
+	}
+}
+
+// v0.10.2658 — döngü düşünme varsayılanı yalnız Qwen3.8 Flash satırında "off";
+// öteki her satır boş (yüzeyin genel varsayılanı, gövde aynı).
+func TestLoopThinkingDefaultOnlyQwen38Flash(t *testing.T) {
+	for _, m := range []string{"qwen38-flash-next-fp8", "Qwen/Qwen3.8-Flash-Next-FP8"} {
+		if got := For(m).LoopThinkingDefault; got != ThinkingOff {
+			t.Errorf("For(%q).LoopThinkingDefault = %q, want off", m, got)
+		}
+	}
+	for _, m := range []string{"", "qwen3-30b", "qwen3.8-plus", "qwq-32b", "deepseek-r1", "gemma-4-31b-it",
+		"llama-3.1-70b", "mistral-large", "o3-mini", "gpt-5", "gpt-4o", "claude-opus-5", "unknown-model"} {
+		if got := For(m).LoopThinkingDefault; got != "" {
+			t.Errorf("For(%q).LoopThinkingDefault = %q, want empty", m, got)
 		}
 	}
 }

@@ -52,22 +52,35 @@ func TestAIThinkingSettingsRolesAuditRoundTrip(t *testing.T) {
 	w := rulesDo(mux, "GET", "/api/settings/ai/thinking", "", auth.RoleAdmin, "")
 	var body struct {
 		Surfaces []struct {
-			ID, Label, Mode string
+			ID, Label, Mode, Default, DefaultSource, Model string
+			Stored                                         bool
 		} `json:"surfaces"`
 	}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &body) != nil || len(body.Surfaces) != len(copilot.ThinkSurfaces()) {
 		t.Fatalf("GET %d: %s", w.Code, w.Body)
 	}
 	for _, sf := range body.Surfaces { // v0.10.2503 — araştırma / doğrulayıcı / other açık, anlatım yüzeyleri kapalı
-		on := sf.ID == "investigation" || sf.ID == "verifier" || sf.ID == "other"
-		if want := copilot.DefaultThinkingModes()[sf.ID]; sf.Mode != want || on != (sf.Mode == "on") {
-			t.Fatalf("default must be on only for investigation / verifier / other: %+v (want %s)", sf, want)
+		if sf.Stored || sf.Mode != sf.Default {
+			t.Fatalf("fresh install: nothing stored, mode = default: %+v", sf)
+		}
+		if sf.ID == "investigation" { // v0.10.2658 — Qwen3.8 Flash kartı döngüyü kapatır
+			if sf.Mode != "off" || sf.DefaultSource != copilot.ThinkDefaultModel || sf.Model != "qwen38-flash-next" {
+				t.Fatalf("investigation on Qwen3.8 Flash: off (model default): %+v", sf)
+			}
+			continue
+		}
+		on := sf.ID == "verifier" || sf.ID == "other"
+		if want := copilot.DefaultThinkingModes()[sf.ID]; sf.Mode != want || on != (sf.Mode == "on") || sf.DefaultSource != copilot.ThinkDefaultSurface {
+			t.Fatalf("default must be on only for verifier / other: %+v (want %s)", sf, want)
 		}
 	}
 
 	w = rulesDo(mux, "PUT", "/api/settings/ai/thinking", `{"trace":" on ","investigation":"inherit"}`, auth.RoleAdmin, "")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"id":"trace"`) {
 		t.Fatalf("admin PUT %d: %s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), `"id":"investigation"`) || !strings.Contains(w.Body.String(), `"mode":"inherit","stored":true,"default":"off","defaultSource":"model"`) {
+		t.Fatalf("saved investigation must show stored + model default: %s", w.Body)
 	}
 	if m := cop.ThinkingModes(); m["trace"] != "on" || m["investigation"] != "inherit" || m["intent"] != "off" {
 		t.Fatalf("live modes %v", m)
@@ -133,5 +146,16 @@ func TestProfileThinkingSwitchPreservedAndAudited(t *testing.T) {
 	}
 	if got := aiProfileUpsertAudit(copilot.ModelProfile{Provider: "openai"}, false); strings.Contains(got, "thinkingSwitch") {
 		t.Fatalf("unset flag keeps old audit line: %q", got)
+	}
+}
+
+// v0.10.2658 — kartı boş model (gemma): investigation kayıtsız "on", kaynak yüzey.
+func TestAIThinkingViewNonQwenDefault(t *testing.T) {
+	c, _ := cache.NewNoop()
+	s := &Server{cache: c, l1: newL1Cache(16), stats: newCacheStats(), copilot: copilot.New(copilot.ProviderOpenAI, "", "gemma-4-31b-it")}
+	for _, sf := range s.aiThinkingPayload()["surfaces"].([]aiThinkingSurfaceView) {
+		if sf.ID == copilot.ThinkInvestigation && (sf.Mode != "on" || sf.Stored || sf.DefaultSource != copilot.ThinkDefaultSurface) {
+			t.Fatalf("gemma investigation: %+v", sf)
+		}
 	}
 }

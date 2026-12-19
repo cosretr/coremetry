@@ -200,7 +200,8 @@ func TestProviderBodyPerSurfaceThinking(t *testing.T) {
 	}{
 		{"qwen3", ModelProfile{Model: tuneQwen}, []step{
 			{nil, "explain-trace", off},
-			{nil, "chat", on},
+			{nil, "chat", off}, // v0.10.2658 — Qwen3.8 Flash kartı: kayıtsız döngü kapalı
+			{map[string]string{"investigation": "on"}, "chat", on},
 			{nil, "explain-trace:chat", off},
 			{nil, "chat-intent", off},
 			{map[string]string{"trace": "off"}, "explain-trace", off},
@@ -534,4 +535,107 @@ func (l *tuneLLM) lastRaw(t *testing.T) string {
 		t.Fatal("uç hiç istek almadı")
 	}
 	return string(l.bodies[len(l.bodies)-1])
+}
+
+// v0.10.2658 (operatör kararı 2026-12-19) — model kartının döngü varsayılanı:
+// Qwen3.8 Flash'ta kayıtsız investigation kapalı, öteki ailelerde açık; kayıtlı
+// on / off / inherit her ailede kazanır; Derin turu (kayıtsızken) düşünür,
+// kayıtlı "off" Derin'de de kazanır. Diğer yüzeyler etkilenmez.
+func TestLoopThinkingModelDefault(t *testing.T) {
+	off := map[string]any{"enable_thinking": false}
+	on := map[string]any{"enable_thinking": true}
+	deep := func(label string) context.Context { return WithDeepAnswer(surfaceCtx(label)) }
+	type step struct {
+		modes map[string]string
+		ctx   context.Context
+		want  any
+	}
+	for _, c := range []struct {
+		model string
+		steps []step
+	}{
+		{tuneQwen, []step{
+			{nil, surfaceCtx("chat"), off},
+			{nil, surfaceCtx("sre-investigate"), off},
+			{nil, surfaceCtx(SurfaceChatResearch), off},
+			{nil, deep("chat"), on},
+			{nil, WithoutDeepAnswer(deep("chat")), off},
+			{map[string]string{"investigation": "on"}, surfaceCtx("chat"), on},
+			{map[string]string{"investigation": "off"}, deep("chat"), off}, // kayıtlı off Derin'de de kazanır
+			{map[string]string{"investigation": "inherit"}, surfaceCtx("chat"), nil},
+			{nil, WithThinkingSurface(surfaceCtx("chat"), ThinkVerifier), on},
+			{nil, surfaceCtx("nl-query"), on}, // other
+			{nil, surfaceCtx("chat-guided"), off},
+		}},
+		{"qwen3-30b", []step{
+			{nil, surfaceCtx("chat"), on},
+			{nil, deep("chat"), on},
+			{map[string]string{"investigation": "off"}, surfaceCtx("chat"), off},
+		}},
+	} {
+		llm := newTuneLLM(t)
+		s := llm.service(ModelProfile{Model: c.model})
+		for i, st := range c.steps {
+			s.SetThinkingModes(st.modes)
+			if _, err := s.Explain(st.ctx, "sys", "user"); err != nil {
+				t.Fatalf("%s #%d: %v", c.model, i, err)
+			}
+			if got := thinkingKwargs(t, llm); !reflect.DeepEqual(got, st.want) {
+				t.Errorf("%s #%d (%v): chat_template_kwargs=%v, want %v", c.model, i, st.modes, got, st.want)
+			}
+		}
+	}
+	// Admin görünümü: kayıtsız → model varsayılanı; kayıtlı → stored.
+	llm := newTuneLLM(t)
+	s := llm.service(ModelProfile{Model: tuneQwen})
+	s.SetThinkingModes(nil)
+	if st := s.ThinkingSurfaceStates()["investigation"]; st.Mode != "off" || st.Stored || st.Default != "off" || st.DefaultSource != ThinkDefaultModel {
+		t.Fatalf("unsaved Qwen3.8 Flash investigation: %+v", st)
+	}
+	s.SetThinkingModes(map[string]string{"investigation": "on"})
+	if st := s.ThinkingSurfaceStates()["investigation"]; st.Mode != "on" || !st.Stored || st.Default != "off" {
+		t.Fatalf("saved on wins: %+v", st)
+	}
+}
+
+// v0.10.2658 — kartı boş ailelerde istek gövdesi bayt bayt aynı: kayıtsız
+// investigation gövdesi (Derin olsun olmasın) eski varsayılanın — kayıtlı "on" —
+// gövdesiyle aynı; çözüm her yüzey × Derin için eski kuralla (Derin + trace →
+// on, yoksa defaultThinkMode) eşit.
+func TestLoopThinkingDefaultBodyUnchangedOtherFamilies(t *testing.T) {
+	for _, m := range []string{tuneGemma, "qwen3-30b", "cosre-default", "gpt-4o", ""} {
+		c := capsForProfile(ModelProfile{Model: m})
+		for _, inf := range ThinkSurfaces() {
+			for _, deep := range []bool{false, true} {
+				old := defaultThinkMode(inf.ID)
+				if deep && inf.ID == ThinkTrace {
+					old = ThinkModeOn
+				}
+				if got, _ := unsavedThinkMode(inf.ID, c, deep); got != old {
+					t.Errorf("%q %s deep=%v: %s, want %s (pre-2658)", m, inf.ID, deep, got, old)
+				}
+			}
+		}
+	}
+	for _, m := range []string{tuneGemma, "qwen3-30b", "cosre-default"} {
+		for _, deep := range []bool{false, true} {
+			llm := newTuneLLM(t)
+			s := llm.service(ModelProfile{Model: m})
+			ctx := surfaceCtx("chat")
+			if deep {
+				ctx = WithDeepAnswer(ctx)
+			}
+			var bodies [2]string
+			for i, modes := range []map[string]string{nil, {"investigation": "on"}} {
+				s.SetThinkingModes(modes)
+				if _, err := s.Explain(ctx, "sys", "user"); err != nil {
+					t.Fatal(err)
+				}
+				bodies[i] = llm.lastRaw(t)
+			}
+			if bodies[0] != bodies[1] {
+				t.Errorf("%s deep=%v: unsaved body %s != saved-on body %s", m, deep, bodies[0], bodies[1])
+			}
+		}
+	}
 }

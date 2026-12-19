@@ -1,5 +1,5 @@
 // aiThinking.ts — v0.10.2458: AiThinkingPanel pure helpers (stats line, inherit summary).
-import type { AIThinkingProfile, AIThinkingStat } from '@/lib/types';
+import type { AIThinkingProfile, AIThinkingStat, AIThinkingSurface } from '@/lib/types';
 
 /** One compact line per surface: "off 40 · 0.9 s avg | on 12 · 3.4 s avg (1 err)". */
 export function thinkingStatsLine(stats: AIThinkingStat[], surface: string): string {
@@ -15,4 +15,11 @@ export function inheritSummary(profiles: AIThinkingProfile[]): string {
   return profiles
     .map(p => `${p.label || p.id}: ${p.switch ? (p.thinking ? `thinking=${p.thinking}` : 'model default') : 'no thinking key (ignored)'}`)
     .join(' · ');
+}
+
+/** v0.10.2658 — why the mode is what it is: "saved", "off (model default: qwen38-flash)" or "" (surface default). */
+export function surfaceDefaultNote(s: AIThinkingSurface): string {
+  if (s.stored) return 'saved';
+  if (s.defaultSource === 'model' && s.default) return `${s.default} (model default${s.model ? `: ${s.model}` : ''})`;
+  return '';
 }

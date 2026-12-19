@@ -98,6 +98,13 @@ type Caps struct {
 	// log, araç sonucu, geçmiş) yürürlükteki pencereyle ölçeklenir
 	// (EvidenceScale, tuning.go). false = bütçeler bugünkü sabitler.
 	EvidenceScaling bool
+	// LoopThinkingDefault — v0.10.2658 (operatör kararı 2026-12-19, 8 kollu
+	// yerel deney, 26 cevap/kol): serbest araç döngüsü (copilot
+	// ThinkInvestigation) yüzeyinin KAYITSIZ varsayılanı. "off" = admin o
+	// yüzeyi kaydetmediyse ve tur Derin değilse düşünme kapalı; "" = yüzeyin
+	// genel varsayılanı (bugünkü davranış, gövde bayt bayt aynı). Kayıtlı
+	// admin kipi her zaman kazanır (copilot/thinking_surface.go).
+	LoopThinkingDefault Thinking
 }
 
 // For — model adından yetenek. Bilinmeyen ad: Unknown, Reasoning=false.

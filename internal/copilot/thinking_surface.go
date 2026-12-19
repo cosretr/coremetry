@@ -23,6 +23,14 @@ package copilot
 //	inherit  → profilin `Thinking` alanı ("" = modele dokunma — v0.10.534'ün
 //	           davranışı bayt bayt)
 //
+// v0.10.2658 (operatör kararı 2026-12-19): model kartı
+// (modelcaps.Caps.LoopThinkingDefault, yalnız Qwen3.8 Flash satırı "off")
+// KAYITSIZ investigation yüzeyini kapatır; Derin turu düşünür; kayıtlı kip
+// kazanır (unsavedThinkMode). "Kayıtlı mı" ayrımı tablonun kendisidir:
+// ai_thinking_surfaces yalnız admin'in açıkça değiştirdiği yüzeyleri taşır
+// (v0.10.2471 kısmi yazım, v0.10.2503 kuşak damgası) — kayıtta olmayan yüzey
+// varsayılandadır, kayıttaki "on" bir admin seçimidir.
+//
 // Çözüm sırası: ctx'te AÇIK yüzey (WithThinkingSurface — çağıran yer bilir:
 // sağlık raporu anlatımı, doğrulayıcı) > CallMeta.Surface etiketinden SAF
 // sınıflama (ClassifyThinkSurface). Ayar tek yerde uygulanır: callSnapshot
@@ -109,7 +117,7 @@ var thinkSurfaceInfos = []ThinkSurfaceInfo{
 	{ThinkExplain, "Short ✨ explains", "explain-* buttons, runbook, insight cards, auto-explain workers"},
 	{ThinkTrace, "Trace explain", "explain-trace (button and chat), compare-traces; off by default, Deep mode keeps thinking unless a mode is saved here"},
 	{ThinkTraceNarrative, "Trace explain (narrative style)", "explain-trace in the default narrative style: label + 2-3 sentence verdict + next step"},
-	{ThinkInvestigation, "CoSRE free loop / investigation", "chat agent loop, research, AI SRE investigation, root-cause verdicts"},
+	{ThinkInvestigation, "CoSRE free loop / investigation", "chat agent loop, research, AI SRE investigation, root-cause verdicts; models whose card says so (Qwen 3.8 Flash) default to off, Deep mode keeps thinking unless a mode is saved here"},
 	{ThinkVerifier, "Verifier regeneration", "one buffered re-answer after a verifier mismatch (Deep + enforce)"},
 	{ThinkOther, "Other", "general chat, wiki / RAG chat, NL query, settings probe, replay judge"},
 }
@@ -228,10 +236,40 @@ func defaultThinkMode(surface ThinkSurface) string {
 }
 
 // deepKeepsThinking — SAF (v0.10.2505): Derin kipte KAYITSIZ varsayılanı
-// "on"a çeviren yüzeyler. Yalnız ThinkTrace: Derin'i açan operatör uzun
-// düşünmeyi bilerek ister; v0.10.2505 öncesi istek gövdesi aynen korunur.
-// ThinkTraceNarrative ve intent Derin'de de eskisi gibi kapalı.
-func deepKeepsThinking(surface ThinkSurface) bool { return surface == ThinkTrace }
+// "on"a çeviren yüzeyler. ThinkTrace: Derin'i açan operatör uzun düşünmeyi
+// bilerek ister; v0.10.2505 öncesi istek gövdesi aynen korunur.
+// v0.10.2658 — ThinkInvestigation da: model kartı döngü düşünmesini kapatsa
+// (LoopThinkingDefault "off") Derin turu düşünür (operatör: "düşünme yalnız
+// kullanıcı derinlik istediğinde"). Kartı boş modelde yüzeyin varsayılanı
+// zaten "on" — gövde bayt bayt aynı. ThinkTraceNarrative ve intent Derin'de
+// de eskisi gibi kapalı.
+func deepKeepsThinking(surface ThinkSurface) bool {
+	return surface == ThinkTrace || surface == ThinkInvestigation
+}
+
+// Kayıtsız varsayılanın kaynağı (admin görünümü).
+const (
+	ThinkDefaultSurface = "surface" // defaultThinkMode
+	ThinkDefaultModel   = "model"   // modelcaps.Caps.LoopThinkingDefault
+)
+
+// unsavedThinkMode — SAF (v0.10.2658): admin KAYDETMEDİĞİ yüzeyin kipi ve
+// kaynağı. Sıra: Derin turu (deepKeepsThinking) > model kartının döngü
+// varsayılanı (yalnız ThinkInvestigation — serbest araç döngüsü; ölçüm o
+// yüzeyde yapıldı) > yüzeyin genel varsayılanı.
+//
+// Neden yalnız investigation: verifier yalnız Derin + zorla kipinde koşar
+// (answer_seam.go) — kullanıcı derinlik istemiştir, "on" kalır; other (genel /
+// wiki sohbeti, NL sorgu, replay hakemi) deneyde ölçülmedi, "on" kalır.
+func unsavedThinkMode(surface ThinkSurface, c modelcaps.Caps, deep bool) (mode, source string) {
+	if deep && deepKeepsThinking(surface) {
+		return ThinkModeOn, ThinkDefaultSurface
+	}
+	if surface == ThinkInvestigation && c.LoopThinkingDefault == modelcaps.ThinkingOff {
+		return ThinkModeOff, ThinkDefaultModel
+	}
+	return defaultThinkMode(surface), ThinkDefaultSurface
+}
 
 // DefaultThinkingModes — her yüzeyin varsayılan kipi (admin kartı ve testler).
 func DefaultThinkingModes() map[string]string {
@@ -277,6 +315,46 @@ func (s *Service) ThinkingModes() map[string]string {
 	out := make(map[string]string, len(thinkSurfaceInfos))
 	for _, i := range thinkSurfaceInfos {
 		out[string(i.ID)] = s.thinkingModeFor(i.ID)
+	}
+	return out
+}
+
+// ThinkSurfaceState — v0.10.2658 admin görünümü: yüzeyi karşılayan profile
+// göre yürürlükteki kip (Derin olmayan tur), kayıtlı mı, kayıtsız varsayılan
+// ve kaynağı ("surface" | "model").
+type ThinkSurfaceState struct {
+	Mode          string
+	Stored        bool
+	Default       string
+	DefaultSource string
+	Profile       string // yüzeyi karşılayan profil kimliği
+	Model         string
+}
+
+// thinkSurfaceProbeLabel — yüzeyin profilini çözmek için temsilî ai_calls
+// etiketi (investigation → "chat": serbest döngü). "" = varsayılan profil.
+func thinkSurfaceProbeLabel(surface ThinkSurface) string {
+	if surface == ThinkInvestigation {
+		return "chat"
+	}
+	return ""
+}
+
+// ThinkingSurfaceStates — her yüzeyin admin görünümü (tek çözücü:
+// resolveProfileLocked + unsavedThinkMode; Derin olmayan tur).
+func (s *Service) ThinkingSurfaceStates() map[string]ThinkSurfaceState {
+	out := make(map[string]ThinkSurfaceState, len(thinkSurfaceInfos))
+	for _, i := range thinkSurfaceInfos {
+		s.mu.RLock()
+		p := s.resolveProfileLocked(WithMeta(context.Background(), CallMeta{Surface: thinkSurfaceProbeLabel(i.ID)})).cfg
+		s.mu.RUnlock()
+		def, src := unsavedThinkMode(i.ID, capsForProfile(p), false)
+		st := ThinkSurfaceState{Default: def, DefaultSource: src, Profile: p.ID, Model: p.Model}
+		st.Mode, st.Stored = s.thinkingModeStored(i.ID)
+		if !st.Stored {
+			st.Mode = def
+		}
+		out[string(i.ID)] = st
 	}
 	return out
 }
@@ -387,6 +465,8 @@ func (s *Service) SaveThinkingModes(ctx context.Context, store SettingsStore, pa
 //
 // v0.10.2505 — Derin kip (DeepAnswerFrom) KAYITSIZ ThinkTrace varsayılanını
 // "on"a çevirir; kayıtlı kip (off dahil) Derin'de de aynen uygulanır.
+// v0.10.2658 — kayıtsız yüzey unsavedThinkMode'dan: model kartının döngü
+// varsayılanı + Derin turu (investigation da). Kayıtlı kip yine kazanır.
 func (s *Service) effectiveThinking(ctx context.Context, p ModelProfile) (thinking string, fromProfile bool) {
 	// v0.10.2513 — değerlendirme koşusunun açık seçimi (eval_thinking.go) basit
 	// tur kısaltmasından önce; üretim ctx'inde anahtar yok → aşağıdaki yol aynen.
@@ -400,8 +480,8 @@ func (s *Service) effectiveThinking(ctx context.Context, p ModelProfile) (thinki
 	}
 	surface := ThinkSurfaceOf(ctx)
 	mode, stored := s.thinkingModeStored(surface)
-	if !stored && deepKeepsThinking(surface) && DeepAnswerFrom(ctx) {
-		mode = ThinkModeOn
+	if !stored {
+		mode, _ = unsavedThinkMode(surface, capsForProfile(p), DeepAnswerFrom(ctx))
 	}
 	return ResolveSurfaceThinking(mode, p.Thinking), mode == ThinkModeInherit
 }

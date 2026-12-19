@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/lib/api', () => ({ api }));
 
 import { AiThinkingPanel } from './AiThinkingPanel';
-import { thinkingStatsLine, inheritSummary } from './aiThinking';
+import { thinkingStatsLine, inheritSummary, surfaceDefaultNote } from './aiThinking';
 
 const payload = (trace: 'off' | 'on' | 'inherit' = 'off'): AIThinkingPayload => ({
   surfaces: [
@@ -77,5 +77,15 @@ describe('AiThinkingPanel', () => {
     expect(thinkingStatsLine(payload().stats, 'trace')).toBe('off 4 · 900 ms avg | on 2 · 3.4 s avg (1 err)');
     expect(thinkingStatsLine(payload().stats, 'intent')).toBe('');
     expect(inheritSummary(payload().profiles)).toBe('qwen: model default · gemma: no thinking key (ignored)');
+  });
+  it('notes saved and model-default modes (v0.10.2658)', async () => {
+    const p = payload();
+    p.surfaces.push({ id: 'investigation', label: 'CoSRE free loop / investigation', hint: 'chat', mode: 'off', stored: false, default: 'off', defaultSource: 'model', model: 'qwen38-flash' });
+    p.surfaces[1] = { ...p.surfaces[1], stored: true };
+    api.aiThinking.mockResolvedValueOnce(p);
+    const el = render();
+    await tick();
+    expect(Array.from(el.querySelectorAll('[data-default-note]')).map(n => n.textContent)).toEqual(['saved', 'off (model default: qwen38-flash)']);
+    expect(surfaceDefaultNote({ id: 'x', label: '', hint: '', mode: 'on', stored: false, default: 'on', defaultSource: 'surface' })).toBe('');
   });
 });

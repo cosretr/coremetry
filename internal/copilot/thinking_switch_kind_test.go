@@ -122,21 +122,25 @@ func TestThinkingSwitchKindEnableThinkingBodies(t *testing.T) {
 }
 
 // Yüzey varsayılanı (gerçek tablo) da aynı anahtardan iner: anlatım off,
-// araştırma on.
+// araştırma on (v0.10.2658: Qwen3.8 Flash kartında döngü off, Derin turu on).
 func TestThinkingSwitchKindSurfaceDefaults(t *testing.T) {
 	llm := newTuneLLM(t)
 	s := llm.service(ModelProfile{Model: tuneQwen, ThinkingSwitchKind: "reasoning"})
 	s.SetThinkingModes(nil)
 	for _, c := range []struct {
-		label string
-		want  any
-	}{{"chat-guided", map[string]any{"effort": "none"}}, {"chat", map[string]any{"enabled": true}}} {
-		if _, err := s.Explain(surfaceCtx(c.label), "sys", "user"); err != nil {
+		ctx  context.Context
+		want any
+	}{
+		{surfaceCtx("chat-guided"), map[string]any{"effort": "none"}},
+		{surfaceCtx("chat"), map[string]any{"effort": "none"}},
+		{WithDeepAnswer(surfaceCtx("chat")), map[string]any{"enabled": true}},
+	} {
+		if _, err := s.Explain(c.ctx, "sys", "user"); err != nil {
 			t.Fatal(err)
 		}
 		body, _ := llm.last(t)
 		if !reflect.DeepEqual(body["reasoning"], c.want) || body["chat_template_kwargs"] != nil {
-			t.Errorf("%s: %v", c.label, tuningKeys(body))
+			t.Errorf("%s deep=%v: %v", MetaFromContext(c.ctx).Surface, DeepAnswerFrom(c.ctx), tuningKeys(body))
 		}
 	}
 }

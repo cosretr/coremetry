@@ -18368,3 +18368,11 @@ Operatör onayı; spec docs/specs/cosre-code-scope-2026-12-19.md. Kod turunda ku
 
 Operatör kararı: kod araması (search_code) servis adını depoya çevirirken konuşmanın servisiyle sınırlanmaz; bugünkü
 davranış (v0.10.1208) bilinçli olarak korunur. Referans depo / derin okuma genişlemesi bu kararı değiştirmez.
+
+## 2026-12-19 — Qwen 3.8 Flash ailesinde araç döngüsü varsayılan düşünmesiz
+
+Operatör kararı; yerel deney (8 kol × 26 cevap, kör yargıç): döngü düşünmesi kapalıyken ortalama cevap 32,7 → 15,4 sn
+(p90 75 → 34 sn), yargıç puanı 3,62 → 3,81 (iki temel kol 3,62 / 3,62), otomatik denetimlerde kayıp yok. Model
+yetenek tablosunda LoopThinkingDefault="off" (yalnız qwen38FlashNext satırı); admin kaydı yoksa investigation yüzeyi
+düşünmesiz koşar. "Derin düşün" turunda döngü düşünür; kayıtlı admin kipi her zaman kazanır. Verifier ve other "on"
+kalır. Öteki ailelerde istek gövdesi bayt bayt aynı. Ayarlar › CoSRE düşünme tablosu model varsayılanını gösterir.
