@@ -46,3 +46,15 @@ func TestResolveServiceAmong(t *testing.T) {
 		t.Fatalf("boş ifade → boş: %q %v", ex, c)
 	}
 }
+
+// QA 2026-12-19: katalogda olmayan "order-service" yalnız kataloğun çoğunda
+// geçen "service" jetonuyla her "*-service"i aday yapıyordu.
+func TestNearNamesCommonTokenNotEnough(t *testing.T) {
+	live := []string{"billing-service", "ledger-service", "audit-service", "auth-service", "orders-api", "content-api"}
+	if got := NearNames("invoice-service", live, 8); len(got) != 0 {
+		t.Errorf("ortak jeton aday üretmemeli: %v", got)
+	}
+	if got := NearNames("billing-worker", live, 8); len(got) != 1 || got[0] != "billing-service" {
+		t.Errorf("ayırt edici jeton yarım kapsamada kalmalı: %v", got)
+	}
+}

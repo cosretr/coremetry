@@ -78,17 +78,46 @@ func gateClassOf(surface string) gateClass {
 }
 
 // hostGate — tek sağlayıcı sunucusunun sayaçları.
+//
+// Etkileşimli bekleyenler SIRAYLA (FIFO) girer: queue bekleyenlerin bilet
+// numaraları, geliş sırasıyla. Eskiden slot boşalınca tüm bekleyenler
+// uyandırılıyor ve kilidi ilk kapan giriyordu; yeni gelen çağrı (ör. başka
+// bir sohbetin bir sonraki döngü turu) da sırayı atlayabiliyordu. Yerel
+// QA'da (4 eşzamanlı sohbet) kısa bir kılavuzlu anlatım 56,6 sn slot
+// bekledi, aynı anda diğerleri 2–9 sn — bekleme sınırsızdı.
 type hostGate struct {
-	inter, back int // uçuşta
-	interWait   int // bekleyen etkileşimli
+	inter, back int      // uçuşta
+	interWait   int      // bekleyen etkileşimli (= len(queue))
+	queue       []uint64 // bekleyen etkileşimli biletleri, geliş sırasıyla
+	nextTicket  uint64
 }
 
-// canStart — SAF: bu sınıf şimdi başlayabilir mi.
-func (g *hostGate) canStart(c gateClass) bool {
+// canStart — SAF: bu sınıf şimdi başlayabilir mi. Etkileşimli için rank,
+// çağıranın sıradaki yeri (yeni gelen için len(queue): herkesin arkası);
+// önündeki bekleyenler boş slotları önce alır.
+func (g *hostGate) canStart(c gateClass, rank int) bool {
 	if c == gateBackground {
 		return g.back < gateBackgroundMax && g.inter == 0 && g.interWait == 0
 	}
-	return g.inter < gateInteractiveMax
+	return g.inter+rank < gateInteractiveMax
+}
+
+// rankOf — biletin sıradaki yeri; yoksa -1.
+func (g *hostGate) rankOf(ticket uint64) int {
+	for i, t := range g.queue {
+		if t == ticket {
+			return i
+		}
+	}
+	return -1
+}
+
+// dequeue — bileti sıradan çıkarır (başladı ya da vazgeçti).
+func (g *hostGate) dequeue(ticket uint64) {
+	if i := g.rankOf(ticket); i >= 0 {
+		g.queue = append(g.queue[:i], g.queue[i+1:]...)
+		g.interWait--
+	}
 }
 
 // providerGate — host → sayaç; durum değişince bekleyenler uyandırılır
@@ -127,9 +156,19 @@ func (p *providerGate) acquire(ctx context.Context, host string, c gateClass) (f
 	p.mu.Lock()
 	g := p.host(host)
 	waiting := false
-	for !g.canStart(c) {
+	var ticket uint64
+	rank := func() int {
+		if waiting {
+			return g.rankOf(ticket)
+		}
+		return len(g.queue) // yeni gelen: sıranın arkası
+	}
+	for !g.canStart(c, rank()) {
 		if c == gateInteractive && !waiting {
 			waiting = true
+			ticket = g.nextTicket
+			g.nextTicket++
+			g.queue = append(g.queue, ticket)
 			g.interWait++
 		}
 		ch := p.changed
@@ -138,8 +177,8 @@ func (p *providerGate) acquire(ctx context.Context, host string, c gateClass) (f
 		case <-ctx.Done():
 			p.mu.Lock()
 			if waiting {
-				g.interWait--
-				p.broadcastLocked() // arka plan bekleyeni artık başlayabilir
+				g.dequeue(ticket)
+				p.broadcastLocked() // arkadaki etkileşimli / arka plan bekleyeni artık başlayabilir
 			}
 			p.mu.Unlock()
 			return nil, time.Since(start), ctx.Err()
@@ -148,7 +187,7 @@ func (p *providerGate) acquire(ctx context.Context, host string, c gateClass) (f
 		p.mu.Lock()
 	}
 	if waiting {
-		g.interWait--
+		g.dequeue(ticket)
 	}
 	if c == gateBackground {
 		g.back++

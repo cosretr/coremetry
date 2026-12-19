@@ -205,8 +205,9 @@ func traceStatsTool(d Deps) mcp.Tool {
 				rows = rows[:gate.Limit]
 			}
 			f.Limit = gate.Limit
+			statsRows := traceStatsRows(rows)
 			out := map[string]any{
-				"group_by": groupBy, "rows": traceStatsRows(rows), "count": len(rows),
+				"group_by": groupBy, "rows": statsRows, "count": len(rows),
 				"window_s": int(to.Sub(from).Seconds()), "has_more": hasMore,
 				"deep_link": aggregateDeepLink(f, from, to),
 			}
@@ -218,6 +219,9 @@ func traceStatsTool(d Deps) mcp.Tool {
 			}
 			if gate.Reason != "" {
 				out["window_clamped_reason"] = gate.Reason
+			}
+			if note := traceStatsRootNote(strings.TrimSpace(a.Service), groupBy, statsRows); note != "" {
+				out["scope_note"] = note
 			}
 			if len(rows) == 0 {
 				out["hint"] = "Bu kapsam/pencerede trace yok — kapsamı (resolve_entity) ve pencereyi doğrula; sayı UYDURMA."
@@ -266,4 +270,34 @@ func clampUnscopedSearch(g searchGate, search, hasScope bool) searchGate {
 	g.RangeS = searchWindowUnindexedMax
 	g.Reason = "kapsamsız serbest metin araması ham yol: pencere ≤ 1 saat — daha geniş pencere için service ver (resolve_entity / resolve_business_code)"
 	return g
+}
+
+// traceStatsRootNote — SAF (QA 2026-12-19). Gruplama trace'in KÖK span'inden
+// okunur (group = giriş operasyonu, extra = kök servis); service kapsamı
+// "bu servise dokunan trace'ler" demektir. gRPC arka uç servisinde tek satır
+// çağıran BFF'nin HTTP girişiydi ("POST /orders/apply · mobile-bff") ve model
+// onu servisin "en yavaş endpoint'i" diye sundu, uçtan uca trace süresini
+// servisin süresi saydı. Kök servis kapsamdan farklıysa not düşülür.
+func traceStatsRootNote(service, groupBy string, rows []traceStatsRow) string {
+	if service == "" || (groupBy != "operation" && groupBy != "service") {
+		return ""
+	}
+	foreign := ""
+	for _, r := range rows {
+		root := r.Extra
+		if groupBy == "service" {
+			root = r.Group
+		}
+		if root != "" && root != service {
+			foreign = root
+			break
+		}
+	}
+	if foreign == "" {
+		return ""
+	}
+	return fmt.Sprintf("Rows group traces by their ROOT span: `group` is the entry operation that started the trace and `extra` its root service "+
+		"(e.g. %q), NOT an operation or endpoint of %q. Latencies are end-to-end trace durations, not %q's own time. Do not present these rows "+
+		"as %q's endpoints; for its own operations use get_operation_health (HTTP routes) or trace_where (service=%q) for its own spans.",
+		foreign, service, service, service, service)
 }

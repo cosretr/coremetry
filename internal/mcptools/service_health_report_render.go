@@ -118,59 +118,7 @@ func RenderServiceHealthReportTR(r ServiceHealthReport) string {
 		b.WriteString(". " + t.Note + "\n")
 	}
 
-	o := r.ErrorOps
-	fmt.Fprintf(&b, "3) En çok hata veren operasyonlar [%s]: ", o.Source)
-	if s := hrStatusTR(o.Status, o.Note); s != "" {
-		b.WriteString(s + "\n")
-	} else {
-		if o.Note != "" {
-			b.WriteString("(" + o.Note + ")")
-		}
-		b.WriteString("\n")
-		for _, x := range o.Rows {
-			fmt.Fprintf(&b, "- %s: %d hata", x.Operation, x.Errors)
-			if x.ErrorPct != nil {
-				fmt.Fprintf(&b, " (hata %%%s)", hrNum(*x.ErrorPct))
-			}
-			fmt.Fprintf(&b, ", baskın %s (%%%s)", x.Dominant, hrNum(x.DominantPct))
-			if x.SampleTrace != "" {
-				b.WriteString(", örnek trace " + x.SampleTrace)
-			}
-			b.WriteString("\n")
-		}
-	}
-
-	te := r.Technical
-	fmt.Fprintf(&b, "4) Teknik hatalar [%s]: ", te.Source)
-	if s := hrStatusTR(te.Status, te.Note); s != "" {
-		b.WriteString(s)
-	} else {
-		var parts []string
-		for _, p := range []string{hrCountsTR("error.type", te.ErrorType), hrCountsTR("HTTP", te.HTTPStatus), hrCountsTR("gRPC", te.GRPCStatus), hrCountsTR("DB", te.DB)} {
-			if p != "" {
-				parts = append(parts, p)
-			}
-		}
-		if len(parts) == 0 {
-			parts = append(parts, "hatalarda error.type / HTTP / gRPC / DB etiketi yok")
-		}
-		b.WriteString(strings.Join(parts, "; "))
-	}
-	b.WriteString("; aşağı hedefler: ")
-	if len(te.Downstream) == 0 {
-		b.WriteString(te.DownstreamStatus)
-	} else {
-		parts := make([]string, 0, len(te.Downstream))
-		for _, x := range te.Downstream {
-			s := fmt.Sprintf("%s hata %%%s (%s)", x.Target, hrNum(x.ErrorPct), x.Source)
-			if x.Dominant != "" {
-				s += " baskın " + x.Dominant
-			}
-			parts = append(parts, s)
-		}
-		b.WriteString(strings.Join(parts, ", ") + " — " + te.DownstreamStatus)
-	}
-	b.WriteString("\n")
+	writeErrorSectionsTR(&b, r)
 
 	e := r.Exceptions
 	fmt.Fprintf(&b, "5) Exception'lar [%s]: ", e.Source)
@@ -256,4 +204,70 @@ func RenderServiceHealthReportTR(r ServiceHealthReport) string {
 	}
 	b.WriteString(strings.Join(cp, "; ") + ".\n")
 	return b.String()
+}
+
+// RenderErrorSectionsTR — SAF: raporun yalnız 3) hatalı operasyonlar ve
+// 4) teknik hatalar + aşağı hedefler bölümleri (tam raporla bayt bayt aynı
+// satırlar). Kök-neden demeti hata sorusunda bunu ekler: "neden hata
+// veriyor" sorusunun kanıtı hangi operasyon / sınıf / hedefte yoğunlaştığıdır.
+func RenderErrorSectionsTR(r ServiceHealthReport) string {
+	var b strings.Builder
+	writeErrorSectionsTR(&b, r)
+	return b.String()
+}
+
+func writeErrorSectionsTR(b *strings.Builder, r ServiceHealthReport) {
+	o := r.ErrorOps
+	fmt.Fprintf(b, "3) En çok hata veren operasyonlar [%s]: ", o.Source)
+	if s := hrStatusTR(o.Status, o.Note); s != "" {
+		b.WriteString(s + "\n")
+	} else {
+		if o.Note != "" {
+			b.WriteString("(" + o.Note + ")")
+		}
+		b.WriteString("\n")
+		for _, x := range o.Rows {
+			fmt.Fprintf(b, "- %s: %d hata", x.Operation, x.Errors)
+			if x.ErrorPct != nil {
+				fmt.Fprintf(b, " (hata %%%s)", hrNum(*x.ErrorPct))
+			}
+			fmt.Fprintf(b, ", baskın %s (%%%s)", x.Dominant, hrNum(x.DominantPct))
+			if x.SampleTrace != "" {
+				b.WriteString(", örnek trace " + x.SampleTrace)
+			}
+			b.WriteString("\n")
+		}
+	}
+
+	te := r.Technical
+	fmt.Fprintf(b, "4) Teknik hatalar [%s]: ", te.Source)
+	if s := hrStatusTR(te.Status, te.Note); s != "" {
+		b.WriteString(s)
+	} else {
+		var parts []string
+		for _, p := range []string{hrCountsTR("error.type", te.ErrorType), hrCountsTR("HTTP", te.HTTPStatus), hrCountsTR("gRPC", te.GRPCStatus), hrCountsTR("DB", te.DB)} {
+			if p != "" {
+				parts = append(parts, p)
+			}
+		}
+		if len(parts) == 0 {
+			parts = append(parts, "hatalarda error.type / HTTP / gRPC / DB etiketi yok")
+		}
+		b.WriteString(strings.Join(parts, "; "))
+	}
+	b.WriteString("; aşağı hedefler: ")
+	if len(te.Downstream) == 0 {
+		b.WriteString(te.DownstreamStatus)
+	} else {
+		parts := make([]string, 0, len(te.Downstream))
+		for _, x := range te.Downstream {
+			s := fmt.Sprintf("%s hata %%%s (%s)", x.Target, hrNum(x.ErrorPct), x.Source)
+			if x.Dominant != "" {
+				s += " baskın " + x.Dominant
+			}
+			parts = append(parts, s)
+		}
+		b.WriteString(strings.Join(parts, ", ") + " — " + te.DownstreamStatus)
+	}
+	b.WriteString("\n")
 }

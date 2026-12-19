@@ -70,12 +70,18 @@ func isFollowUpCue(norm string) bool {
 	if utf8.RuneCountInString(norm) > followUpMaxRunes {
 		return false
 	}
-	toks := guidedTokens(norm)
-	if tokenHasPrefix(toks, "peki", "aynı", "ayni", "tekrar", "again", "onun", "bunun", "onu", "bunu") {
+	if hasFollowUpWord(guidedTokens(norm)) {
 		return true
 	}
 	_, explicit := guidedRangeSExplicit(norm)
 	return explicit
+}
+
+// hasFollowUpWord — mesaj açık bir takip sözcüğü taşıyor ("peki",
+// "onun" …). Yalnız pencere belirten kısa soru ("son 1 saatte en yavaş
+// trace'ler?") bu sayılmaz: zincir doldurmada o tur filo sorusu olabilir.
+func hasFollowUpWord(toks []string) bool {
+	return tokenHasPrefix(toks, "peki", "aynı", "ayni", "tekrar", "again", "onun", "bunun", "onu", "bunu")
 }
 
 // wantsFleetScope — operatör açıkça filo genelini istiyor; servis
@@ -841,7 +847,7 @@ func guidedAnswerLinkTargets(route guidedRoute) []guidedAnswerLink {
 		}
 		return links
 	case guidedDBHealth:
-		return []guidedAnswerLink{{Label: "Databases", Href: "/databases"}}
+		return []guidedAnswerLink{{Label: "Databases", Href: "/databases"}, {Label: "Yavaş sorgular", Href: "/databases/slow-queries"}}
 	case guidedMessagingHealth:
 		return []guidedAnswerLink{{Label: "Messaging", Href: "/messaging"}}
 	}
@@ -892,13 +898,26 @@ func applyFollowUpContext(route guidedRoute, question string, prior []string, se
 	if curSvc == "" && curEnv == "" && !curExplicit && !hasGuidedSignal(msg) {
 		return route, 0, "", false
 	}
-	for _, p := range prior {
+	for i, p := range prior {
 		pr := routeGuidedIntent(p, services, envs, teams, "")
 		if pr.Intent == guidedNone {
 			continue
 		}
 		if curSvc != "" {
 			pr.Service, pr.Family = curSvc, nil
+		} else if pr.Service == "" && len(pr.Family) == 0 && followUpFillable[pr.Intent] &&
+			!wantsFleetScope(toks) && isChainFollowUp(p) {
+			// Zincir takip ("mobile-bff durumu?" → "peki en yavaş çağrısı?" →
+			// "onun örnek trace'i"): devralınan tur da konusuz bir TAKİPti;
+			// servis daha eski turdan dolar. Devralınan tur kendi başına bir
+			// soruysa ("en yavaş trace'ler hangileri?") bilinçli filo sorusudur;
+			// kapsamı daraltılmaz.
+			for _, older := range prior[i+1:] {
+				if svc := extractServiceEntity(normalizeGuidedMsg(older), services, envs); svc != "" {
+					pr.Service = svc
+					break
+				}
+			}
 		}
 		if curEnv != "" {
 			pr.Env = curEnv
@@ -912,6 +931,14 @@ func applyFollowUpContext(route guidedRoute, question string, prior []string, se
 		return pr, rangeS, p, true
 	}
 	return route, 0, "", false
+}
+
+// isChainFollowUp — devralınan önceki tur kendisi açık sözcüklü bir
+// takip mi (ve filo kapsamı istemiyor mu). Takip sözcüğü olmayan konusuz
+// soru bilinçli filo-geneli soru sayılır.
+func isChainFollowUp(p string) bool {
+	toks := guidedTokens(normalizeGuidedMsg(p))
+	return hasFollowUpWord(toks) && !wantsFleetScope(toks)
 }
 
 // askServiceChip — v0.10.429 (D1): aday servis + sorulan niyet → router'ın

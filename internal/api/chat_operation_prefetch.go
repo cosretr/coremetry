@@ -820,7 +820,7 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 		}
 		m := matchOperationsIn(raw, toks, cands)
 		switch {
-		case len(m.Ops) == 0:
+		case len(m.Ops) == 0, subjectVetoesFuzzyOp(raw, m): // DB / kuyruk sorusu bulanık eşleşmeye kapılmaz (chat_op_subject_veto.go)
 			return nil, false
 		case len(m.Ops) > 1:
 			ops := m.Ops
@@ -832,7 +832,7 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 				sugg[i] = op + " operasyonuna bak"
 			}
 			emit("answer", map[string]any{
-				"text":        fmt.Sprintf("%s %d operasyonla eşleşti; hangisine bakayım?", opMatchSubjectTR(stateTurnFrom(ctx).addressSiz()), len(m.Ops)), // v0.10.2550 — hitap
+				"text":        opMultiMatchTextTR(stateTurnFrom(ctx).addressSiz(), len(m.Ops), ops), // v0.10.2550 — hitap; adaylar metinde de
 				"exchangeId":  copilot.MetaFromContext(ctx).ExchangeID,
 				"suggestions": sugg,
 			})

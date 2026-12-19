@@ -250,7 +250,9 @@ func parseIntentJSON(raw string, services, envs, teams []string, ctxService stri
 	if strings.TrimSpace(in.Service) != "" {
 		if route.Service = matchLiveName(in.Service, services); route.Service == "" {
 			if opts := nearNames(in.Service, services, guidedServiceAskMax); len(opts) > 0 {
-				return ask(opts), 0, true
+				r := ask(opts)
+				r.AskQuery = strings.TrimSpace(in.Service) // ad katalogda yok: soru bunu söyler
+				return r, 0, true
 			}
 			return guidedRoute{}, 0, false // katalogda yakın ad bile yok: uydurulmuş
 		}

@@ -87,6 +87,7 @@ func NearNames(query string, live []string, max int) []string {
 		name  string
 		score int
 	}
+	common := commonNameTokens(live)
 	var cands []cand
 	for _, n := range live {
 		ln := strings.ToLower(n)
@@ -100,7 +101,7 @@ func NearNames(query string, live []string, max int) []string {
 			score = 70
 		default:
 			nt := NameTokens(ln)
-			matched := 0
+			matched, distinct := 0, 0
 			for _, t := range qt {
 				hit := false
 				for _, x := range nt {
@@ -111,12 +112,18 @@ func NearNames(query string, live []string, max int) []string {
 				}
 				if hit {
 					matched++
+					if !common[t] {
+						distinct++
+					}
 				}
 			}
 			switch {
 			case len(qt) > 0 && matched == len(qt):
 				score = 60 + matched
-			case matched > 0 && matched*2 >= len(qt):
+			// Yarım kapsama yalnız AYIRT EDİCİ bir jetonla: "order-service" katalogda
+			// yokken kataloğun çoğunda geçen "service" jetonu tek başına her
+			// "*-service"i aday yapıyordu (alfabetik, alakasız liste).
+			case distinct > 0 && matched*2 >= len(qt):
 				score = 30 + matched
 			}
 			// Düzenleme mesafesi jeton kapsamasından BAĞIMSIZ hesaplanır ve
@@ -129,7 +136,7 @@ func NearNames(query string, live []string, max int) []string {
 				}
 			} else if score == 0 {
 				for _, t := range qt {
-					if len(t) < 4 {
+					if len(t) < 4 || common[t] { // ortak jeton yazım hatası adayı da üretmez
 						continue
 					}
 					for _, x := range nt {
@@ -172,6 +179,28 @@ func NearNames(query string, live []string, max int) []string {
 	out := make([]string, 0, len(cands))
 	for _, c := range cands {
 		out = append(out, c.name)
+	}
+	return out
+}
+
+// commonNameTokens — SAF: canlı adların çoğunda geçen (ayırt etmeyen) jetonlar:
+// en az 3 adda VE adların %20'sinden fazlasında ("service", "api" gibi ekler).
+func commonNameTokens(live []string) map[string]bool {
+	df := map[string]int{}
+	for _, n := range live {
+		seen := map[string]bool{}
+		for _, t := range NameTokens(n) {
+			if !seen[t] {
+				seen[t] = true
+				df[t]++
+			}
+		}
+	}
+	out := map[string]bool{}
+	for t, c := range df {
+		if c >= 3 && c*5 > len(live) {
+			out[t] = true
+		}
 	}
 	return out
 }

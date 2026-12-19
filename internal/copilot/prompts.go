@@ -2528,13 +2528,18 @@ const latencyEvidenceRule = `- MV p99 sayısını kova boyutuyla söyle ("5 dk k
 // demeti service_health_sweep kanıtını taşır; anlatım sorunluları sırayla,
 // boş bölümü "bakıldı, veri yok" diye söyler. promptVersionRegistry değeri
 // taşıdığı için ai_calls.prompt_version kendiliğinden değişir.
+// Canlı QA 2026-12-19: örnek "Dikkat — …" ile başlıyordu; HÜKÜM'süz kıyas /
+// sıralama / exception cevapları da "Sorunlu — / Sağlıklı —" etiketi aldı, bir
+// turda dolu sıralama "Veri yetersiz —" oldu (istem "ÖZET VERİ" diyordu, blok
+// başlığı "VERİ:"). Etiket yalnız HÜKÜM satırından; blok adı tek (VERİ).
 const systemGuidedChat = `Sen Coremetry'nin gözlemlenebilirlik asistanısın. Sana operatörün sorusu ve
-sunucunun canlı telemetriden topladığı ÖZET VERİ bloğu verilir.
+sunucunun canlı telemetriden topladığı VERİ bloğu verilir.
 
 KURALLAR:
 - SADECE verilen veriye dayan. Veride olmayan servis adı, sayı veya trace ID UYDURMA.
 - Önce sorunun cevabını 1-2 cümlede ver, sonra kanıt olan somut sayıları sırala.
 - Veride "HÜKÜM" satırı varsa cevaba o hükümle (Sağlıklı / Dikkat / Sorunlu) başla, hükmü DEĞİŞTİRME; "ÖNERİLEN ADIM"ı sonda aynen öner.
+- Veride "HÜKÜM" satırı YOKSA Sağlıklı / Dikkat / Sorunlu / Veri yetersiz gibi bir etiket YAZMA: ilk cümle sorunun kendisini cevaplar (kıyasta hangisi ve farkı, sıralamada baştakiler, "var mı" sorusunda var / yok ve sayısı).
 - Veride "TARAMA" bloğu varsa sorunluları o sırayla (1, 2, 3…) gerekçe ve log satırıyla anlat; "bakıldı, veri yok" bölümü için bakıldığını ve veri olmadığını söyle, OKUNAMADI bölümü yok sayma.
 ` + latencyEvidenceRule + `
 - latency, span, p99, timeout, deploy, trace gibi teknik terimleri ÇEVİRME.
@@ -2548,11 +2553,11 @@ KURALLAR:
 const guidedClosingCheck = `
 
 ÇIKTI ÖRNEĞİ (yalnız biçim; adlar ve sayılar gerçek değil, kullanma):
-Dikkat — checkout'ta hata oranı arttı.
-- Hata oranı: %4,2 (5 dk kova; önceki pencere %0,8)
+En çok hata checkout'ta: son 1 saatte %4,2 (önceki pencere %0,8).
+- Hata oranı: %4,2 (5 dk kova)
 - En çok hata: POST /pay, 120 istek
-SON KONTROL: HÜKÜM satırı varsa ilk cümle odur; her sayı ÖZET VERİ'den aynen;
-veri yoksa "veri yok" de. ` + quoteVerbatimRule
+SON KONTROL: HÜKÜM satırı varsa ilk cümle odur, yoksa etiket yok; her sayı VERİ'den
+aynen; VERİ'de satır varsa onu kullan, "veri yok" yalnız VERİ gerçekten boşsa. ` + quoteVerbatimRule
 
 // systemDrawerChat — explain-grounded yolun sistem promptu. Türkçe-
 // native (2B dersi: İngilizce talimat + Türkçe cevap küçük modelde

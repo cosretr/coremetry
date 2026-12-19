@@ -119,6 +119,63 @@ func TestProviderGateLimits(t *testing.T) {
 	p.mu.Unlock()
 }
 
+// Etkileşimli bekleyenler FIFO girer: slot boşalınca sıranın başı girer,
+// yeni gelen çağrı bekleyenlerin önüne geçemez (QA 2026-12-19: kısa bir
+// kılavuzlu anlatım 56,6 sn slot bekledi, diğerleri 2–9 sn).
+func TestHostGateInteractiveRank(t *testing.T) {
+	g := &hostGate{inter: 1, queue: []uint64{7}, interWait: 1}
+	if !g.canStart(gateInteractive, 0) {
+		t.Error("sıranın başı boş slotu almalı")
+	}
+	if g.canStart(gateInteractive, len(g.queue)) {
+		t.Error("yeni gelen, bekleyen varken boş slotu kapmamalı")
+	}
+	g = &hostGate{inter: 0, queue: []uint64{1, 2}, interWait: 2}
+	if !g.canStart(gateInteractive, 1) || g.canStart(gateInteractive, 2) {
+		t.Error("iki boş slot: ilk iki bekleyen girer, yeni gelen girmez")
+	}
+}
+
+func waitQueued(t *testing.T, p *providerGate, n int) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		p.mu.Lock()
+		got := p.hosts["gpu:8000"].interWait
+		p.mu.Unlock()
+		if got >= n {
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("%d bekleyen sıraya girmedi", n)
+}
+
+func TestProviderGateInteractiveFIFO(t *testing.T) {
+	p := newProviderGate()
+	ctx := context.Background()
+	hold, _, _ := p.acquire(ctx, "gpu:8000", gateInteractive)
+	defer hold()
+	for n := 0; n < 20; n++ { // eski kapıda kazanan rastgeleydi
+		slot, _, _ := p.acquire(ctx, "gpu:8000", gateInteractive)
+		a, _ := started(p, gateInteractive, ctx)
+		waitQueued(t, p, 1)
+		b, _ := started(p, gateInteractive, ctx)
+		waitQueued(t, p, 2)
+		slot()
+		ra := mustStart(t, a, "ilk bekleyen")
+		mustNotStart(t, b, "ikinci bekleyen (slot ilkine)")
+		ra()
+		mustStart(t, b, "sıradaki bekleyen")()
+	}
+	p.mu.Lock()
+	g := p.hosts["gpu:8000"]
+	if g.inter != 1 || g.interWait != 0 || len(g.queue) != 0 {
+		t.Errorf("yalnız tutulan slot kalmalı: %+v", *g)
+	}
+	p.mu.Unlock()
+}
+
 // İptal edilen etkileşimli bekleyen, bekleme sayacını bırakır ve arka planı
 // uyandırır — yoksa arka plan sonsuza dek beklerdi.
 func TestProviderGateCancelledWaiterUnblocksBackground(t *testing.T) {

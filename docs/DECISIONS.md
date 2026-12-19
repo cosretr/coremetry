@@ -18203,3 +18203,23 @@ Bazı OpenAI-uyumlu uçlar düşünmeyi şablon alanı ya da reasoning nesnesiyl
 - Dolu tür eski "Accepts enable_thinking" kutusunu ezer; şablon alanı ile üst düzey alan aynı istekte birlikte inmez.
 - Örnekleme geri düşüşü yalnız top_p / top_k / presence_penalty söker; `enable_thinking` yeniden denemede kalır
   (testle sabitlendi).
+
+## 2026-12-19 — CoSRE canlı soru turu 1: yönlendirme, hüküm etiketi, takip zinciri, sağlayıcı sırası
+
+Yerel demo verisinde barındırılan Qwen 3.8 Flash profiliyle 32 soru soruldu; kusurlar dört grupta düzeltildi.
+
+- DB / kuyruk sinyali taşıyan, "operasyon" sözcüğü geçmeyen mesajda bulanık operasyon eşleşmesi turu sahiplenmez (tam
+  ad eşleşmesi aynen); çok eşleşme sorusu adayları metinde de sayar.
+- "en yavaş" kalıbı trace sözcüğü olmadan DB / kuyruk sorusunda bağımlılık sağlığına gider; DB cevabına Yavaş
+  sorgular bağlantısı eklendi.
+- Sözlük "A ile B arasındaki fark" sorusunu iki tanımla cevaplar (LLM yok).
+- Yakın ad eşleştirici kataloğun çoğunda geçen jetonla ("service") aday üretmez; ad katalogda yoksa önce "bulamadım".
+- Topoloji notunda iç tablo adı yazmaz.
+- Guided anlatım Sağlıklı / Dikkat / Sorunlu etiketini yalnız kanıtta HÜKÜM satırı varken yazar; kök-neden demeti de
+  hüküm uydurmaz. Kanıt bloğu gerçek adıyla anılır (eski ad dolu sıralamayı "Veri yetersiz" yaptırıyordu).
+- Exception kanıtı boşken "exception yok = sağlıklı değil" notu; deploy etkisinde trafiksiz pencere kıyas sayılmaz.
+- Hata soran kök-neden sorusu hatalı operasyon / teknik hata / aşağı hedef bölümlerini kanıta katar.
+- Zincir takipte (servis → konusuz takip → zamirli takip) servis daha eski turdan devralınır.
+- trace_stats servis kapsamında kök servisi başka olan satıra kapsam notu ekler (giriş operasyonu, uçtan uca süre).
+- Sağlayıcı kapısında etkileşimli bekleyenler geliş sırasıyla girer; sınırlar (2 / 1) değişmedi. Gerekçe: eşzamanlı
+  yükte kısa bir anlatım 56,6 sn slot bekledi.

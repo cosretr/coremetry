@@ -67,6 +67,11 @@ func (s *Server) guidedServiceExceptionsBundle(ctx context.Context, emit func(st
 	return ev, fmt.Sprintf("%s exception grupları (teknik hatalar, son %s)", service, fmtAgoTR(int64(to.Sub(from).Seconds()))), nil
 }
 
+// noExceptionScopeNoteTR — QA 2026-12-19: exception grubu olmaması hatasızlık
+// değildir; span hata oranı / hata logları bu okumada yok. Not olmadan anlatım
+// %5 span hatalı bir servise "Sağlıklı — exception yok" dedi.
+const noExceptionScopeNoteTR = "Not: bu okuma yalnız exception gruplarıdır; span hata oranı ve hata logları burada yok — exception olmaması servisin hatasız ya da sağlıklı olduğunu göstermez, sağlık hükmü verme.\n"
+
 // renderServiceExceptionsTR — SAF (zaman bilgisiz; eski çıktı bayt bayt).
 func renderServiceExceptionsTR(service string, exs []chstore.ExceptionRow, rangeS int64) string {
 	return renderServiceExceptionsAt(service, exs, rangeS, nil)
@@ -80,6 +85,7 @@ func renderServiceExceptionsAt(service string, exs []chstore.ExceptionRow, range
 	var b strings.Builder
 	if len(exs) == 0 {
 		fmt.Fprintf(&b, "%s servisinde son %s içinde teknik hata (exception) yok.\n", service, fmtAgoTR(rangeS))
+		b.WriteString(noExceptionScopeNoteTR)
 		return b.String()
 	}
 	total := uint64(0)

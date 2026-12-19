@@ -43,6 +43,20 @@ func TestApplyFollowUpContext(t *testing.T) {
 		{"A yönlenemeyen geçmiş", "peki payments?",
 			[]string{"merhaba", "bugün hava nasıl"},
 			guidedNone, "", 0, false},
+		// Şekil A, iki adımlı zincir: önceki tur da konusuz takipti ("peki en
+		// yavaş çağrısı?"); onun rotası devralınır, servis daha eski turdan
+		// dolar — boş servisle filo geneli taramaya düşmez.
+		{"A zincir servisi eski turdan", "onun örnek bir trace'ini göster",
+			[]string{"peki en yavaş çağrısı hangisi?", "mobile-bff'in durumu nedir?"},
+			guidedSlowTraces, "mobile-bff", 1800, true},
+		// Devralınan tur takip sözcüğü taşımayan bilinçli filo sorusuysa
+		// ("en yavaş trace'ler hangileri?") eski turun servisi doldurulmaz.
+		{"A zincir filo sorusu daraltılmaz", "onun örnek bir trace'ini göster",
+			[]string{"en yavaş trace'ler hangileri?", "mobile-bff'in durumu nedir?"},
+			guidedSlowTraces, "", 1800, true},
+		{"A zincir pencereli filo sorusu daraltılmaz", "onun örnek bir trace'ini göster",
+			[]string{"son 1 saatte en yavaş trace'ler hangileri?", "mobile-bff'in durumu nedir?"},
+			guidedSlowTraces, "", 3600, true},
 		// Uzun mesaj takip değildir.
 		{"uzun mesaj", "peki payments servisinin son günlerdeki genel durumunu, hatalarını ve yavaşlamalarını bütün detaylarıyla anlatır mısın",
 			[]string{"checkout-service nasıl?"},

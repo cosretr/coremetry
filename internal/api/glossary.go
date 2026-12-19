@@ -164,6 +164,48 @@ func glossaryLookup(norm string) (term string, entry glossaryEntry, ok bool) {
 	} else {
 		return "", glossaryEntry{}, false
 	}
+	if k, e, ok := glossaryCompare(raw); ok { // "p99 ile p95 arasındaki fark"
+		return k, e, true
+	}
+	return glossaryTerm(raw)
+}
+
+// glossaryCompareTRRe / glossaryCompareENRe — iki terimin farkı: "A ile B
+// arasındaki fark", "A ve B farkı", "difference between A and B".
+var (
+	glossaryCompareTRRe = regexp.MustCompile(`^(.+?)\s+(?:ile|ve|vs\.?)\s+(.+?)\s+(?:aras[ıi]ndaki\s+)?fark(?:[ıi]|lar[ıi])?$`)
+	glossaryCompareENRe = regexp.MustCompile(`^difference between\s+(.+?)\s+and\s+(.+?)$`)
+)
+
+// glossaryCompare — SAF: iki sözlük teriminin kıyas sorusu → iki tanım art
+// arda (bağlantılar tekilleştirilir). İki terimden biri sözlükte yoksa ya da
+// ikisi aynı kanonik terimse ok=false (alt katmanlar sürer).
+func glossaryCompare(raw string) (string, glossaryEntry, bool) {
+	m := glossaryCompareTRRe.FindStringSubmatch(raw)
+	if m == nil {
+		m = glossaryCompareENRe.FindStringSubmatch(raw)
+	}
+	if m == nil {
+		return "", glossaryEntry{}, false
+	}
+	ka, ea, oka := glossaryTerm(m[1])
+	kb, eb, okb := glossaryTerm(m[2])
+	if !oka || !okb || ka == kb {
+		return "", glossaryEntry{}, false
+	}
+	out := glossaryEntry{Text: ea.Text + "\n\n" + eb.Text}
+	seen := map[string]bool{}
+	for _, l := range append(append([]guidedAnswerLink(nil), ea.Links...), eb.Links...) {
+		if !seen[l.Href] {
+			seen[l.Href] = true
+			out.Links = append(out.Links, l)
+		}
+	}
+	return ka + "+" + kb, out, true
+}
+
+// glossaryTerm — SAF: tek terim ifadesi → kanonik anahtar + tanım (ek kırpmalı).
+func glossaryTerm(raw string) (string, glossaryEntry, bool) {
 	key := glossaryKey(raw)
 	if key == "" || len(key) > 40 {
 		return "", glossaryEntry{}, false

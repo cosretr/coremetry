@@ -38,3 +38,32 @@ func TestTraceStatsArgGates(t *testing.T) {
 		t.Error("izin listeleri")
 	}
 }
+
+// QA 2026-12-19 — kapsamlı trace_stats satırı başka bir kök servisin giriş
+// operasyonuysa model onu kapsam servisinin endpoint'i sanmasın.
+func TestTraceStatsRootNote(t *testing.T) {
+	foreignRoot := []traceStatsRow{{Group: "POST /orders/apply", Extra: "mobile-bff"}}
+	ownRoot := []traceStatsRow{{Group: "GET /orders/{id}", Extra: "orders-api"}}
+	cases := []struct {
+		name, service, groupBy string
+		rows                   []traceStatsRow
+		wantNote               bool
+	}{
+		{"kök başka servis", "orders-api", "operation", foreignRoot, true},
+		{"kök kapsamın kendisi", "orders-api", "operation", ownRoot, false},
+		{"kapsamsız", "", "operation", foreignRoot, false},
+		{"service gruplaması, kök başka", "orders-api", "service", []traceStatsRow{{Group: "mobile-bff"}}, true},
+		{"service gruplaması, kök kendisi", "orders-api", "service", []traceStatsRow{{Group: "orders-api"}}, false},
+		{"status gruplaması", "orders-api", "status", foreignRoot, false},
+		{"boş", "orders-api", "operation", nil, false},
+	}
+	for _, c := range cases {
+		note := traceStatsRootNote(c.service, c.groupBy, c.rows)
+		if (note != "") != c.wantNote {
+			t.Errorf("%s: note=%q, want note=%v", c.name, note, c.wantNote)
+		}
+		if note != "" && (!strings.Contains(note, "ROOT") || !strings.Contains(note, c.service)) {
+			t.Errorf("%s: not kök anlamını ve servisi söylemeli: %q", c.name, note)
+		}
+	}
+}

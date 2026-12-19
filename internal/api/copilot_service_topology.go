@@ -631,12 +631,24 @@ func renderTopologyEvidenceTR(focus string, nb topoNeighbourhood, hops int, rang
 	if nb.SideLinks > 0 {
 		fmt.Fprintf(&b, "Komşular arası %d yan bağlantı (aynı sütun / sütun atlayan / döngü) çizilmedi ve sayılmadı — Topology sekmesinde \"Yan bağlantılar\".\n", nb.SideLinks)
 	}
-	note := "Not: kenar gecikmesi p99 (topology_edges_5m); (dış) hedefler enstrümante değil"
+	note := topoNoteTR(g)
 	if env != "" {
 		note += fmt.Sprintf("; ortam (%s) topolojide süzgeç DEĞİL — kenarlar tüm ortamları kapsar", env)
 	}
 	b.WriteString(note + ".")
 	return b.String()
+}
+
+// topoNoteTR — SAF: kart notu. İç tablo adı kullanıcı metnine yazılmaz; "(dış)"
+// açıklaması yalnız grafta dış hedef varsa.
+func topoNoteTR(g ServiceGraphResponse) string {
+	note := "Not: kenar gecikmesi p99 (5 dakikalık topoloji özeti)"
+	for _, n := range g.Nodes {
+		if n.Kind == "external" && !topoIsMore(n.ID) {
+			return note + "; (dış) hedefler enstrümante değil"
+		}
+	}
+	return note
 }
 
 // topoHasErrEdge — SAF: grafta hata taşıyan kenar var mı.
@@ -1081,7 +1093,7 @@ func (s *Server) serviceTopologyRun(ctx context.Context, emit func(string, any),
 		return text, nil
 	}
 	win := linkWindowBetween(from, to)
-	note := "kenar gecikmesi p99 · topology_edges_5m"
+	note := "kenar gecikmesi p99 · 5 dk topoloji özeti"
 	if route.Env != "" {
 		note += " · ortam süzgeç değil"
 	}

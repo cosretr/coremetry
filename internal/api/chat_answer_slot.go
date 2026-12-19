@@ -212,7 +212,7 @@ func slotTrimAsk(ctx context.Context, route guidedRoute) guidedRoute {
 		return route
 	}
 	route.ServiceOptions = append([]string(nil), route.ServiceOptions[:uistream.QuestionSlotMaxOptions]...)
-	route.DirectAnswer = askServiceAnswerTR(route.ServiceOptions)
+	route.DirectAnswer = askServiceAnswerForTR(route.AskQuery, route.ServiceOptions)
 	return route
 }
 

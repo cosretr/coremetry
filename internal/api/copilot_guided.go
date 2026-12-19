@@ -266,6 +266,9 @@ type guidedRoute struct {
 	// kılavuz cümle ("<svc> sağlığı nasıl?") — çıplak ad kapıdan geçmez.
 	ServiceOptions []string
 	AskIntent      guidedIntent
+	// AskQuery — soruda anılan ama katalogda TAM karşılığı olmayan servis adı
+	// (yalnız yakın adlar bulundu): soru "X adında servis bulamadım" diye başlar.
+	AskQuery string
 	// LogField / LogValue / LogContains (v0.10.433, D5) — alan süzgeçli log
 	// araması; LogQuery bundle'ın KOŞTUĞU sorgu (backend'e göre şekil), link
 	// aynı sorguyu taşır (ReqWindowFromMs deseni: rota alanı bundle çıktısı).
@@ -1673,6 +1676,11 @@ func routeGuidedIntentExt(raw string, services, envs, teams []string, ctxService
 		return guidedRoute{Intent: guidedServiceReport, Service: svc, Env: env}
 	case svc != "" && hasWhySignal(toks):
 		return guidedRoute{Intent: guidedRootCause, Service: svc, Env: env}
+	// QA 2026-12-19 — "<db> veritabanında en yavaş sorgular": "en yavaş" kalıbı
+	// trace sözcüğü olmadan DB / kuyruk sorusunda filo geneli trace listesine
+	// değil o bağımlılığın sağlığına gider (dbOrMsgSlowRoute).
+	case hasSlowTraceSignal(msg) && slowSubjectIsDependency(toks, svc):
+		return dbOrMsgSlowRoute(toks, svc, env)
 	case hasSlowTraceSignal(msg):
 		return guidedRoute{Intent: guidedSlowTraces, Service: svc, Env: env}
 	case hasDeploySignal(toks):
@@ -2547,7 +2555,8 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 		}
 		qn := normalizeGuidedMsg(question)
 		evidence, sources, err = s.guidedRootCauseBundle(ctx, emit, route.Service, route.Env, from, to, rangeS,
-			hasLatencyAsk(qn) || (cosreV2Marked(ctx) && hasLatencyGrowthSignal(qn))) // v0.10.2136 — v2 gecikme büyümesi sözcükleri
+			hasLatencyAsk(qn) || (cosreV2Marked(ctx) && hasLatencyGrowthSignal(qn)), // v0.10.2136 — v2 gecikme büyümesi sözcükleri
+			rootCauseErrorAsk(qn))
 	case guidedProblems:
 		if route.ProblemsRootCause { // v0.10.2135 — v2 "açık problemlerin kök nedeni" (chat_problems_root_cause.go)
 			evidence, sources, facts, err = s.guidedProblemsRootCauseBundle(ctx, emit, &route, to)
@@ -2932,7 +2941,9 @@ func guidedTraceFilter(service, env string, from, to time.Time) chstore.TraceFil
 // verir.
 // slowAsk (v0.10.1327) — soru yavaşlık/timeout soruyor (hasLatencyAsk); p99
 // yükselmesiyle birlikte en yavaş trace kırılımının kapısı.
-func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64, slowAsk bool) (string, string, error) {
+// errAsk (QA 2026-12-19) — soru hata soruyor (rootCauseErrorAsk): hatalı
+// operasyon / sınıf / aşağı hedef dağılımı eklenir (chat_root_cause_errors.go).
+func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64, slowAsk, errAsk bool) (string, string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "SORU ŞEKLİ: nedensellik — %q servisinde NE OLDU değil NEDEN OLDU sorusu.\n\n", service)
 
@@ -2992,6 +3003,9 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 	// sürümde yoğunlaşıyor. RED'den hemen sonra: "ne değişti"nin ardından
 	// "nerede". Ortam süzgeci uygulanmaz (RED notu gibi, tüm ortamlar).
 	s.guidedBubbleUpStep(ctx, emit, &b, service, probs, cx, to)
+	if errAsk {
+		s.guidedRootCauseErrorStep(ctx, emit, &b, service, env, from, to)
+	}
 
 	// Deploy: "neden bozuldu" sorusunun en sık cevabı. Ayrı bir adım
 	// olarak emit ediliyor ki operatör hangi kanıtın çekildiğini görsün.
@@ -3054,11 +3068,12 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 	// v0.10.557 — yapısal kanıt bloğu (FE kartı; anlatımdan bağımsız, tek sıralayıcı).
 	emit("evidence", guidedEvidencePayload(service, rangeS, cx, probs, probErr, changes, pats))
 
-	b.WriteString("\nKURAL: Yukarıdaki kök-neden hipotezi HESAPLANMIŞ bir sıralamadır, tahmin değil. " +
-		"Onu anlat ve güven skorunu birlikte ver. Hipotez yoksa ya da güveni düşükse sebep UYDURMA — " +
-		"hangi kanıta baktığını yaz ve 'kesin sebep için yeterli kanıt yok' de.\n")
+	b.WriteString(rootCauseNarrationRuleTR)
 
 	src := fmt.Sprintf("SLO durumu + kök-neden hipotezi + açık problemler + servis RED değişimi + ayrışan boyutlar (BubbleUp) + deploy geçmişi + pencere değişiklikleri (rollout) + log desenleri (son %s)", fmtAgoTR(rangeS))
+	if errAsk {
+		src += " + hata dağılımı (hatalı operasyonlar, teknik hatalar, aşağı hedefler)"
+	}
 	if drilled {
 		src += " + en yavaş trace kritik yolu + o trace'lerin logları"
 	}
@@ -3624,6 +3639,17 @@ func askServiceAnswerTR(opts []string) string {
 	}
 	return fmt.Sprintf("Hangi servisi kastettin? Adaylar: %s. Alttaki çiplerden birine tıkla ya da listede yoksa adı yaz.",
 		strings.Join(opts, ", "))
+}
+
+// askServiceAnswerForTR — SAF: anılan ad (query) katalogda yoksa önce bunu
+// söyler, sonra yakın adları (benzerlik sırasıyla) sorar.
+func askServiceAnswerForTR(query string, opts []string) string {
+	q := strings.TrimSpace(query)
+	if q == "" || len(opts) == 0 {
+		return askServiceAnswerTR(opts)
+	}
+	return fmt.Sprintf("%q adında bir servis bulamadım. En yakın adlar: %s. Bunlardan biri mi? Alttaki çiplerden birine tıkla ya da doğru adı yaz.",
+		q, strings.Join(opts, ", "))
 }
 
 // teamServicesMaxRows — kanıtta listelenen servis satırı tavanı. Üstü
@@ -4603,6 +4629,12 @@ func renderDeployEvidenceTR(refs []guidedDeployRef, impacts []*chstore.DeployImp
 			fmtAgoTR(now.UnixNano()/1e9-ref.TimeNs/1e9))
 		if i < len(impacts) && impacts[i] != nil {
 			imp := impacts[i]
+			// QA 2026-12-19: bir pencerede trafik yoksa "p99 0ms→1399ms, error
+			// %0→%20" sahte bir kıyas; sıfır yerine "trafik yok" yazılır.
+			if line, ok := deployImpactNoTrafficTR(imp); ok {
+				b.WriteString(line + "\n")
+				continue
+			}
 			fmt.Fprintf(&b, " | etki (±10dk): p99 %.0fms→%.0fms (%%%+.1f), error %%%.2f→%%%.2f, rps %.1f→%.1f",
 				imp.Before.P99Ms, imp.After.P99Ms, imp.P99DeltaPct,
 				imp.Before.ErrorRate*100, imp.After.ErrorRate*100,
@@ -4611,6 +4643,23 @@ func renderDeployEvidenceTR(refs []guidedDeployRef, impacts []*chstore.DeployImp
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// deployImpactNoTrafficTR — SAF: önce ya da sonra penceresinde hiç span
+// yoksa kıyas satırı yerine o pencerenin "trafik yok" olduğu yazılır.
+func deployImpactNoTrafficTR(imp *chstore.DeployImpact) (string, bool) {
+	empty := func(w chstore.DeployImpactStats) bool { return w.Count == 0 && w.RPS == 0 }
+	switch {
+	case empty(imp.Before) && empty(imp.After):
+		return " | etki (±10dk): öncesinde ve sonrasında trafik yok — kıyas yapılamaz", true
+	case empty(imp.Before):
+		return fmt.Sprintf(" | etki (±10dk): öncesinde trafik yok — kıyas yapılamaz; sonrası %d span, p99 %.0fms, error %%%.2f",
+			imp.After.Count, imp.After.P99Ms, imp.After.ErrorRate*100), true
+	case empty(imp.After):
+		return fmt.Sprintf(" | etki (±10dk): sonrasında trafik yok — kıyas yapılamaz; öncesi %d span, p99 %.0fms, error %%%.2f",
+			imp.Before.Count, imp.Before.P99Ms, imp.Before.ErrorRate*100), true
+	}
+	return "", false
 }
 
 // guidedSeverityOrder pins the histogram render order worst-first so
@@ -4914,7 +4963,7 @@ func (s *Server) guidedAskServiceEvidence(ctx context.Context, route *guidedRout
 	var b strings.Builder
 	b.WriteString("Operatörün sorusu bir SERVİS gerektiriyor ama adı çözülemedi ya da birden çok servise oturuyor.\n")
 	fmt.Fprintf(&b, "Soru: %q\n", strings.TrimSpace(question))
-	route.DirectAnswer = askServiceAnswerTR(route.ServiceOptions) // anlatım çağrısı yok
+	route.DirectAnswer = askServiceAnswerForTR(route.AskQuery, route.ServiceOptions) // anlatım çağrısı yok
 	if len(route.ServiceOptions) == 0 {
 		b.WriteString("Katalogda aday yok. KULLANICIYA SÖYLE: servis adını yazsın (Servisler sayfasından kopyalayabilir).\n")
 		return b.String(), src, nil
