@@ -43,12 +43,13 @@ afterEach(() => {
   host?.remove(); host = null; root = null;
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
-// Başlık sırasıyla gövde hücresi (P95 gizli hücresi Kafka kolonlarından sonra: indeksler kaymaz).
+// Başlık sırasıyla gövde hücresi. P95 gizli hücresi Kafka kolonlarından sonra (indeks kaydırmaz); 2026-12-19
+// (tur 4, M5) gizli Problems hücresi ad kolonundan hemen sonra, Kafka kolonlarından ÖNCE → +1.
 function cellsOf(el: HTMLElement, tr: Element): Record<string, HTMLElement> {
   const hs = [...el.querySelectorAll('thead th')].map(th => (th.textContent ?? '').replace(/[↕▼▲⋯]/g, ''));
   const tds = [...tr.querySelectorAll('td')] as HTMLElement[];
   const out: Record<string, HTMLElement> = {};
-  for (const c of KAFKA_COLS) out[c] = tds[hs.indexOf(c)];
+  for (const c of KAFKA_COLS) out[c] = tds[hs.indexOf(c) + 1];
   return out;
 }
 

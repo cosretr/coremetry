@@ -323,10 +323,15 @@ func (s *Server) getMessaging(w http.ResponseWriter, r *http.Request) {
 	// sırasında eski dizi payload'ı 30 sn boyunca yeni SPA'ya servis
 	// edilir ve sayfa boş açılırdı (v0.9.443/458 dersi). Warm loop
 	// (api.go) aynı öneki kullanır — yoksa ısıtılan slot hiç okunmaz.
-	key := "messaging:v2:" + cacheBucket(from, to)
-	if compare {
-		key = "messaging:v2:cmp:" + cacheBucket(from, to)
+	// 2026-12-19 (Messaging tur 4, M12) — global Topbar env süzgeci. env yokken
+	// anahtar, okuma ve zarf BAYT BAYT bugünkü (MV yolu, ısıtılan slot aynı);
+	// env varken liste ham spans'e düşer (getMessagingEnv) ve anahtar env'i taşır.
+	env := strings.TrimSpace(r.URL.Query().Get("env"))
+	if env != "" {
+		s.getMessagingEnv(w, r, from, to, env, compare)
+		return
 	}
+	key := messagingCacheKey(cacheBucket(from, to), "", compare)
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		ov, err := s.store.GetMessaging(ctx, from, to)
 		if err != nil {

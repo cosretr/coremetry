@@ -6,6 +6,9 @@ import { Spinner } from '@/components/Spinner';
 import { LazyMount } from '@/components/LazyMount';
 import { useDepDetail } from '@/lib/queries/dependencies';
 import { fmtNum, fmtNs, timeRangeToNs } from '@/lib/utils';
+import { heavyWindowWhileLive } from '@/lib/autoRefresh';
+import { isClockRunning, useRefreshSettings } from '@/lib/useAutoRefresh';
+import { useUrlEnv } from '@/lib/useUrlEnv';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
 import type { TimeRange, DBDetail, MessagingDetail, DBOpStat, MsgOperationStat } from '@/lib/types';
 import { Stat } from './panels/shared';
@@ -65,6 +68,9 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
 }) {
   type D = DBDetail | MessagingDetail;
   const lang = useLang();
+  // 2026-12-19 (Messaging tur 4, M12) — liste ortama daralabilir, çekmece DARALMAZ (ortamlı detay okuması
+  // onaylanmadı; Databases D2 emsali): ortam seçiliyken rozet bunu söyler.
+  const [env] = useUrlEnv();
   // v0.10.576 — React Query. Eskisi çıplak useEffect + then/catch idi ve
   // iptal YOKTU: operatör çekmeceyi kapatınca ya da başka satıra geçince
   // sunucudaki okuma sonuna kadar koşuyordu. Artık signal iletiliyor.
@@ -73,7 +79,14 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
   // veri = yük. Çekmece yalnız AÇIKKEN mount ediliyor, o yüzden ayrı bir
   // `enabled` kapısına gerek yok — fetch-on-open zaten sağlanmış durumda.
   // timeRangeToNs MEMO içinde: çıplak JSX'te sonsuz refetch (v0.5.184).
-  const detailWindow = useMemo(() => timeRangeToNs(range), [range]);
+  // 2026-12-19 (Messaging tur 4, M4) — /messaging oto-yenilemede: ham-spans detay okuması rung'lu
+  // (snapHeavyWindow) — her tikte değil, pencerenin 1 / 5 dk basamağında yeniden anahtarlanır.
+  // YALNIZ kuyruk çekmecesi ve YALNIZ saat koşarken: /databases çekmecesi bugünkü gibi tam pencere,
+  // saat kapalıyken kuyruk çekmecesi de tam pencere (liste satırıyla aynı aralık, ↻ yeniden okur).
+  const clockRunning = isClockRunning(useRefreshSettings());
+  const snapDetail = kind === 'queue' && clockRunning;
+  const detailWindow = useMemo(
+    () => heavyWindowWhileLive(range, timeRangeToNs(range), snapDetail), [range, snapDetail]);
   // v0.9.821 — kimlik ÜÇLÜ ve GÖRÜNEN ETİKETTEN bağımsız: (system, instance,
   // dbName). instance verilmemişse (messaging tarafı, eski çağıranlar)
   // etikete düşülür; bu dallanma artık hook'un içinde, tek yerde.
@@ -246,6 +259,12 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                 title={t('dd.detailPageTip', lang)}>
             {t('dd.detailPage', lang)}
           </EntityLink>
+          {env && (
+            <span className="badge b-gray" style={{ fontSize: 10, alignSelf: 'center' }}
+              data-testid="msg-drawer-env" title={tf('dbDetail.envTip', lang, { env })}>
+              {tf('dbDetail.envBadge', lang, { env })}
+            </span>
+          )}
           <Link className="ud-pill"
                 to={messagingTracesHref({ window: range, system, cluster, destination: name })}
                 title={t('dd.viewTracesTip', lang)}>

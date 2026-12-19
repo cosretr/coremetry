@@ -8,7 +8,8 @@
 //   · Problems hücresi: ÖNEM tonu + sayı, bağlantı eski satır içi işaretinkiyle
 //     aynı adres (rowHref); sıra en ağır önem, eşitlikte sayı; problemsiz alta.
 //   · /messaging (kind="queue"): 2026-12-19 (M5) P95 varsayılan kapalı, "Columns ▾"
-//     menüsü var; diğer kolonlar ve sıra aynı.
+//     menüsü var; diğer kolonlar ve sıra aynı. 2026-12-19 (tur 4, M5) — Problems kolonu
+//     menüde KAPALI başlar; açılınca önem tonu, kendi adresi (problemHref) ve ipucu.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -187,14 +188,14 @@ describe('/messaging (kind="queue") — M5', () => {
   const Q: DepRow = { ...BASE, system: 'kafka', instance: undefined, dbName: undefined, destination: 'orders-topic',
     producePerMin: 3, consumePerMin: 2, openProblems: 2, topSeverity: 'critical' };
   const mountQ = () => mount(<DependenciesTable rows={[Q]} kind="queue" range={RANGE} reorderable renderHeadLabel={label} />);
-  it('varsayılan gecikme kolonları Avg · P50 · P99; P95 kapalı; diğer kolonlar ve sıra aynı; Problems yok', () => {
+  it('varsayılan gecikme kolonları Avg · P50 · P99; P95 ve Problems kapalı; diğer kolonlar ve sıra aynı', () => {
     const el = mountQ();
     expect(heads(el)).toEqual([
       'system', 'name', 'spanCount', 'produce', 'consume', 'p99delta', 'producep95', 'consumep95',
       'errorRate', 'avg', 'p50', 'p99', 'trend', 'callers',
     ]);
     expect(colsBtn(el)).toBeTruthy();
-    expect(el.querySelector('.dep-prob-mark')).toBeNull();
+    expect(heads(el)).not.toContain('problems');
     // Operatör eylemi yokken kayıt yazılmaz (türlü tablo yalnız eylemle yazar): kayıtlı düzen ezilmez.
     expect([...store.keys()].some(k => k.includes('deps-queue') && /byClass|hv|unhidden/.test(store.get(k) ?? ''))).toBe(false);
   });
@@ -212,10 +213,34 @@ describe('/messaging (kind="queue") — M5', () => {
   it('biçim: P95 kapalıyken de hücre gövdede (CSS ile düşer); sayı yazımı lib/format', () => {
     const el = mount(<DependenciesTable rows={[Q]} kind="queue" range={RANGE} renderHeadLabel={label} />);
     const cells = Array.from(el.querySelectorAll('tbody tr > td'));
-    expect(cells).toHaveLength(1 + heads(el).length + 1); // + gizli P95 hücresi
+    expect(cells).toHaveLength(1 + heads(el).length + 2); // + gizli Problems ve P95 hücreleri
     const text = cells.map(c => c.textContent ?? '');
     expect(text).toContain('40 ms');
     expect(text).toContain('1.23 s');
     expect(text).toContain('2.5%');
+  });
+  // 2026-12-19 (Messaging tur 4, M5) — Problems kolonu.
+  it('Problems "Columns" menüsünde işaretsiz; açılınca önem tonu, problemHref bağlantısı ve kuyruk ipucu; problemsiz tire', async () => {
+    const rows: DepRow[] = [
+      { ...Q, problemHref: '/problems?problem=p-1', problemTip: ' cluster-note.' },
+      { ...Q, destination: 'billing-topic', openProblems: undefined, topSeverity: undefined },
+    ];
+    const el = mount(<DependenciesTable rows={rows} kind="queue" range={RANGE} reorderable renderHeadLabel={label} />);
+    await openMenu(el);
+    const prob = menuRows().find(r => r.textContent === 'Problems')!;
+    expect(prob, 'Problems menüde').toBeTruthy();
+    expect(prob.getAttribute('aria-checked')).toBe('false');
+    await act(async () => { prob.click(); });
+    expect(heads(el)).toContain('problems');
+    const trs = Array.from(el.querySelectorAll('tbody tr')).filter(tr => tr.querySelectorAll(':scope > td').length > 3);
+    const all = ['system', 'name', 'problems'];
+    const probCell = (tr: Element) => tr.querySelectorAll(':scope > td')[1 + all.indexOf('problems')];
+    const withProb = trs.find(tr => tr.textContent?.includes('orders-topic'))!;
+    const mark = probCell(withProb).querySelector('a.dep-prob-mark')!;
+    expect(mark.getAttribute('href')).toBe('/problems?problem=p-1');
+    expect(mark.querySelector('.badge')!.className).toBe('badge b-err');
+    expect(mark.getAttribute('title')).toContain('cluster-note.');
+    const none = trs.find(tr => tr.textContent?.includes('billing-topic'))!;
+    expect(probCell(none).textContent).toBe('—');
   });
 });

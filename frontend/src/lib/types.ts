@@ -916,6 +916,26 @@ export interface MessagingOverview {
   rows: MessagingInstance[];
   rowsCapped?: boolean;
   rowLimit?: number;
+  /** 2026-12-19 (Messaging tur 4, M12) — 'raw' = ortam süzgeçli ham spans okuması; yoksa MV. */
+  source?: 'raw';
+  /** Ham yolun ufku (span saklaması, gün); 0 / yok = bilinmiyor. */
+  spanHorizonDays?: number;
+  /** Ham okuma süre / bellek sınırını aştı; satır yok. */
+  timedOut?: boolean;
+}
+
+/** 2026-12-19 (Messaging tur 4, M5) — GET /api/messaging/problems (Go internal/api/messaging_problems.go
+ *  msgProblemsResponse). subjects anahtarı chstore.QueueSubjectID (`queue:<system>@<destination>`, cluster yok).
+ *  subjectOwned: öznenin bütün problemleri özne kimliğiyle yazılmış (Problems listesi özneyle süzülebilir). */
+export interface MsgProblemSummary {
+  open: number;
+  topSeverity: DBProblemSeverity;
+  problemId: string;
+  subjectOwned: boolean;
+}
+export interface MsgProblemsResponse {
+  subjects: Record<string, MsgProblemSummary>;
+  truncated: boolean;
 }
 
 // DatabasesOverview — /api/databases zarfı (v0.9.821).

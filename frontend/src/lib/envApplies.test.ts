@@ -72,6 +72,9 @@ const APPLIES = new Set([
   'pages/Endpoints.tsx',
   'pages/Inbox.tsx',
   'pages/Logs.tsx',
+  // 2026-12-19 (Messaging tur 4, M12) — /messaging listesi: env /api/messaging'e gider (ham spans yolu,
+  // zarf source:'raw'); Kafka şeridi / kolonları ortamsız, sayfa bantla söyler.
+  'pages/Messaging.tsx',
   // v0.9.1041 (env(a)) — the Service detail page moved out of the
   // link-only bucket: env now narrows the RED tiles + 3 RED charts +
   // Operations table + latency heatmap (span AND
@@ -96,6 +99,9 @@ const APPLIES = new Set([
 // söylüyor. Bu satırlar o farkı kalıcı kılar.
 const READS_BUT_DOES_NOT_APPLY = new Set([
   'pages/DatabaseDetail.tsx',
+  // 2026-12-19 (Messaging tur 4, M12) — topic sayfası env'i yalnız "liste daraltılmıştı, bu sayfa tüm
+  // ortamlar" rozeti için okur; ortamlı detay okuması onaylanmadı (Databases D2 emsali).
+  'pages/MessagingTopic.tsx',
 ]);
 
 describe('envApplies — §4.3 (b) dürüstlük sözleşmesi', () => {

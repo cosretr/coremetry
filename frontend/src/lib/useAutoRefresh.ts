@@ -70,6 +70,13 @@ export function useRefreshSettings(): RefreshSettings {
   return { mode: policy.mode, minSec: policy.minSec, sec, paused, lastRefreshAt, setSec };
 }
 
+/** isClockRunning — the picker's resolved state says the clock ticks on this page
+ *  (auto route, interval > 0, no pause). document.hidden is not part of it: a hidden tab
+ *  does not fetch anyway. */
+export function isClockRunning(s: Pick<RefreshSettings, 'mode' | 'sec' | 'paused'>): boolean {
+  return s.mode === 'auto' && s.sec > 0 && s.paused === null;
+}
+
 /** useAutoRefresh — the clock. Mount ONCE (AppShell). */
 export function useAutoRefresh(enabled: boolean): void {
   const qc = useQueryClient();

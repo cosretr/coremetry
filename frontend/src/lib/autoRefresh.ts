@@ -127,8 +127,11 @@ export const AUTO_REFRESH_ROUTES: readonly string[] = [
 ];
 
 /** Yalnız TAM eşleşen rotalar: '/databases' listesi auto, alt yolları
- *  ('/databases/slow-queries', '/databases/statement') manuel kalır. */
-export const AUTO_REFRESH_EXACT_ROUTES: readonly string[] = ['/databases'];
+ *  ('/databases/slow-queries', '/databases/statement') manuel kalır.
+ *  2026-12-19 (Messaging tur 4, M4) — '/messaging' listesi ve '/messaging/topic'
+ *  sayfası da (D7'nin aynısı: liste, Kafka şeridi, Lag ve topic panelleri tikte
+ *  kayar; ham-spans detay okuması snapHeavyWindow ile rung'lu). */
+export const AUTO_REFRESH_EXACT_ROUTES: readonly string[] = ['/databases', '/messaging', '/messaging/topic'];
 
 export function refreshPolicy(pathname: string): RefreshPolicy {
   const auto = AUTO_REFRESH_EXACT_ROUTES.includes(pathname)
@@ -172,6 +175,14 @@ export function snapHeavyWindow(range: TimeRange, win: { from: number; to: numbe
   const d = win.to % rung;
   if (d === 0) return win;
   return { from: win.from - d, to: win.to - d };
+}
+
+/** heavyWindowWhileLive — 2026-12-19 (Messaging tur 4, inceleme) — snapHeavyWindow YALNIZ saat
+ *  koşarken: saat kapalıyken (Off · manuel, mutlak pencere, bekletme) pencere TAM sınırlarıyla
+ *  gider, ↻ basınca ağır okuma da yeni pencereyle yeniden okunur ve liste satırıyla aynı aralığı
+ *  sayar. Saat koşarken her tikte değil rung'da yeniden anahtarlanır. */
+export function heavyWindowWhileLive(range: TimeRange, win: { from: number; to: number }, clockRunning: boolean): { from: number; to: number } {
+  return clockRunning ? snapHeavyWindow(range, win) : win;
 }
 
 // ── Store ────────────────────────────────────────────────────────────

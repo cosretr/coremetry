@@ -161,6 +161,10 @@ export interface DepRow {
   // gelmedi/düştü → işaret çizilmez.
   openProblems?: number;
   topSeverity?: 'critical' | 'warning' | 'info';
+  // 2026-12-19 (Messaging tur 4, M5) — queue: işaretin kendi adresi (Problems listesi / problem çekmecesi;
+  // satırın tıkı çekmece açtığı için rowHref yok) ve ipucuna eklenen cümle (cluster notu + tık hedefi).
+  problemHref?: string;
+  problemTip?: string;
 }
 
 /** 2026-12-19 (D3) — System kolonunun genişliği tablo türüne göre (saf; kolon tanımı testi pinler).
@@ -386,6 +390,15 @@ export function DependenciesTable({
     ...(kind === 'db'
       ? [{ id: 'problems', label: t('services.col.problems', lang), type: 'status', minChars: 14, width: 136, priority: 2, naturalDir: 'desc',
           sortValue: (r: DepRow) => dbProblemSortValue(r) } as DataTableColumn<DepRow>]
+      : []),
+    // 2026-12-19 (Messaging tur 4, M5) — /messaging'de de Problem kolonu, ama "Kolonlar ▾" menüsünde KAPALI başlar:
+    // 1440 px'te (tablo 1180 px) bugün görünen kolonların tabanları yeri dolduruyor; varsayılan görünür olsaydı
+    // System…Err % kümesinden biri "+N" arkasına düşerdi. Kuyruk öznesi gölgede olduğu için çoğu satır "—".
+    // Taban 112: "12 problems" rozeti tarayıcıda ≈ 85 px + dolgu 24. Operatör açınca (öncelik 2, eşitlikte sağdaki
+    // önce düşer) 1440 px'te Calls ve Err % "+N" arkasına geçer — ölçüldü; bu seçim operatörün.
+    ...(kind === 'queue'
+      ? [{ id: 'problems', label: t('services.col.problems', lang), type: 'status', width: 116, minWidth: 112, priority: 2, naturalDir: 'desc',
+          defaultHidden: true, sortValue: (r: DepRow) => dbProblemSortValue(r) } as DataTableColumn<DepRow>]
       : []),
     // v0.10.1959 (operatör: lag olan topic'ler üstte) — yalnız lag verisi olan satır varsa; lag'siz satır -1 ile alta.
     // v0.10.1961 (Kafka UI düzeni, mockup onayı) — Topic · Partitions · Producers · Consumers · Produce/s ·
@@ -829,7 +842,7 @@ export function DependenciesTable({
                         case 'problems': return (
                       <td onClick={e => e.stopPropagation()}>
                         {(r.openProblems ?? 0) > 0
-                          ? <OpenProblemsMark row={r} href={rowHref?.(r)} />
+                          ? <OpenProblemsMark row={r} href={r.problemHref ?? rowHref?.(r)} extraTip={r.problemTip} />
                           : <span style={{ color: 'var(--text3)' }}>—</span>}
                       </td>
                         );
@@ -1203,12 +1216,13 @@ export function dbProblemSortValue(r: DepRow): number | null {
 // pencereyi listeler. aria-label görünen metinle BAŞLAR (WCAG label-in-name).
 // Bağlantı satırın kendi tıkını tetiklemesin diye yayılımı keser — hücre de
 // keser, ama işaret kendi başına doğru davranmalı (testi hücresiz çizer).
-export function OpenProblemsMark({ row, href }: { row: DepRow; href?: string }) {
+export function OpenProblemsMark({ row, href, extraTip }: { row: DepRow; href?: string; extraTip?: string }) {
   const lang = useLang();
   const open = row.openProblems ?? 0;
   const text = tf('deps.prob.count', lang, { n: open });
+  // extraTip (queue, M5) tık hedefini kendisi söyler; yoksa db cümlesi ("veritabanı detayı açılır").
   const tip = tf('deps.prob.tip', lang, { n: open })
-    + (href ? t('deps.prob.click', lang) : '');
+    + (extraTip ?? (href ? t('deps.prob.click', lang) : ''));
   const badge = <span className={dbSeverityBadgeClass(row.topSeverity)}>{text}</span>;
   return href
     ? <Link to={href} className="dep-prob-mark" title={tip}

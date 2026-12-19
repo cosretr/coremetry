@@ -54,7 +54,8 @@ describe('Kafka UI kolonları', () => {
     for (const l of ['Partitions', 'Producers', 'Consumers', 'Produce/s', 'Consume/s']) expect(h.some(x => x.includes(l))).toBe(true);
     const row = el.querySelector('tbody tr')!;
     // 2026-12-19 (M5) — P95 varsayılan kapalı: gövde hücresi durur (CSS ile düşer), başlık yok → +1.
-    expect(row.querySelectorAll('td').length).toBe(el.querySelectorAll('thead th').length + 1);
+    // 2026-12-19 (tur 4, M5) — Problems de varsayılan kapalı → +2.
+    expect(row.querySelectorAll('td').length).toBe(el.querySelectorAll('thead th').length + 2);
     expect(row.textContent).toContain('a, b +1');
     expect(row.textContent).toContain('12');
   });

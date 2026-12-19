@@ -18124,3 +18124,44 @@ sorgusu, URL durumu ve davranış değişmedi.
   ölçülerek yazıldı: Value 100, Calls 66, Errors 72, Err % 72, Avg / P50 / P99 76; toplam 538 px, 1440 px'te
   tablo 542-554 px. Hiçbir kolon gizlenmiyor, başlık ve gövdede kırpılan hücre yok (1416 ve 1440 px'te ölçüldü).
 
+
+## 2026-12-19 — Messaging tur 4: oto-yenileme (M4), ortam süzgeci (M12), Problem kolonu (M5)
+
+- **M4 — /messaging ve /messaging/topic ortak saate katıldı.** `AUTO_REFRESH_EXACT_ROUTES` = `/databases`,
+  `/messaging`, `/messaging/topic` (yalnız tam eşleşme). D7'nin aynısı: liste, Kafka şeridi, Lag kolonu ve topic
+  panelleri her tikte kayan pencereyle yeniden okunur, document.hidden'da durur, taban 10 s. Yeniden okuma sırasında
+  önceki satırlar ekranda kalır. Üst çubuktaki "Off · manual" seçimi /databases ile aynı seçenekleri sunar. Ağır
+  ham-span detay okuması (kuyruk çekmecesi TopOps, topic sayfası TopOps + e2e) **yalnız saat koşarken**
+  `snapHeavyWindow` basamağıyla yeniden anahtarlanır (pencere 1 sa altındaysa 1 dk, 1 sa ve üstündeyse 5 dk;
+  `heavyWindowWhileLive` + `isClockRunning`). Saat kapalıyken ya da bekletilmişken tam pencere kullanılır: liste
+  satırıyla aynı aralığı sayar ve ↻ yeniden okur. /databases çekmecesi bundan etkilenmez, tam pencereyle kalır
+  (çekmece paylaşılıyor, kesme `kind === 'queue'` ile sınırlı; inceleme bulgusu).
+- **M12 — /messaging listesi ortama daralır (Databases liste emsali).** Ortam seçiliyse liste ve karşılaştırma
+  (önceki pencere) okuması sınırlı ham-span yoluna gider: örnekleme ağırlıklı, yarı açık zaman sınırları, açık UTC
+  dönüşümü, LIMIT, `SETTINGS max_execution_time`, zaman sınırlı WHERE, Databases ile aynı ortam özniteliği çözümü.
+  Zarf `source:'raw'` der, süre aşımında `timedOut` der. Sayfa bilgi şeridini, süre aşımı şeridini ve span ufku
+  notunu gösterir. Önbellek anahtarı ortamı taşır. Ortam seçili değilken istek, SQL ve anahtar bugünküyle byte byte
+  aynıdır (MV yolu). Şema ve MV değişmedi. Kafka şeridi ve hücreleri (VictoriaMetrics, topic adıyla anahtarlı)
+  ortama daralmaz: `HttpEnvScopeBand` bunu söyler. Çekmece ve topic sayfası daralmaz (ortamlı detay okuması
+  onaylanmadı), ortam seçiliyken rozet bunu söyler.
+- **M5 — /messaging Problem kolonu.** `GET /api/messaging/problems` parametresizdir, statik anahtarla 15 s önbelleğe
+  alınır. Kuyruk öznesi başına AÇIK problemleri verir, özne modeliyle çalışır ve ad eşleştirmesi yapmaz. Span
+  tabanlı öznede `Problem.Service` zaten `QueueSubjectID`'dir. Kafka lag öznesinin kimliği terfi etmiş anomali
+  olayının `subject_id` alanından tek sınırlı okumayla gelir. Bitmemiş tanımı ve terfi öneki LIMIT'ten önce
+  SQL'dedir. Kuyruk kimliği cluster taşımadığı için problem aynı system + destination'lı her satırda görünür. Hücre
+  ipucu bunu söyler, cluster tahmin edilmez. Hücre, Problems listesine o özneyle süzülmüş olarak bağlanır. Boş hücre
+  sessiz "—" gösterir. Kolon Kolonlar menüsünde varsayılan KAPALI gelir: 1440 px'te (tablo 1180 px) açık gelseydi
+  Calls ve Err % "+N" arkasına düşerdi.
+
+## 2026-12-19 — ML kartında bayt birimleri: GB / MB / KB yerine GiB / MiB / KiB
+
+- Sunucudaki ML açıklama kartı (internal/ml/explain_card.go newValueFmt) baytı zaten 1024 tabanıyla ölçekliyor ama
+  GB / MB / KB yazıyordu; artık GiB / MiB / KiB yazar, sayılar değişmez (operatör onayı, 2026-12-19). Replay
+  sayfasındaki tepe satırı (önyüz mlSourcePanel.ts peakValueText, sunucu biçiminin aynası) aynı değişikliği aldı;
+  yoksa tek sayfada iki birim adı yan yana dururdu (inceleme bulgusu).
+- Yeni adların göründüğü yerler: ML olay listesi özeti, replay sayfasındaki kart ve tepe satırı, CoSRE / MCP
+  araçları (list_ml_events, explain_ml_event) ve terfi etmiş ML probleminin başlığı (e-posta ve sohbet
+  bildirimlerinin konusu, durum sayfası başlığı). Bellek sızıntısı problem başlığı ve önyüzün lib/format/bytes
+  biçimi zaten IEC yazıyordu. Daha önce terfi etmiş problemlerin saklı metni GB / MB olarak kalır.
+- Dokunulmadı, ayrı karar: internal/runtimesig/detect.go bellek sızıntısı eğilim metni 1024 tabanıyla bölüp "MB"
+  yazıyor (ayrı dedektör, ayrı problem).

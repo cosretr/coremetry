@@ -45,6 +45,9 @@ import { fmtNum, timeRangeToNs } from '@/lib/utils';
 import { duration } from '@/lib/format/duration'; // 2026-12-18 (Messaging tur 1, M9) — liste ile aynı biçim
 import { percent } from '@/lib/format/percent';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
+import { heavyWindowWhileLive } from '@/lib/autoRefresh';
+import { isClockRunning, useRefreshSettings } from '@/lib/useAutoRefresh';
+import { useUrlEnv } from '@/lib/useUrlEnv';
 import { parseTopicRef, parseTopicTab, MSG_TOPIC_DEFAULT_TAB, type MsgTopicTab } from './messaging/topicHref';
 import type { DBOpStat, MsgOperationStat, TimeRange } from '@/lib/types';
 import { t, tf, useLang, useT } from '@/lib/i18n'; // v0.10.2306 — sayfa metinleri arayüz dilinde (TR aynı)
@@ -59,6 +62,9 @@ export default function MessagingTopicPage() {
   const lang = useLang();
   const [params, setParams] = useSearchParams();
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
+  // 2026-12-19 (Messaging tur 4, M12) — liste ortama daralabilir, bu sayfa DARALMAZ (ortamlı detay okuması
+  // onaylanmadı; Databases D2 emsali): ortam seçiliyken kimlik satırında rozet söyler.
+  const [env] = useUrlEnv();
   // `search` bir STRING: memo kimliği ancak URL gerçekten değişince değişir
   // (useSearchParams her render'da yeni bir nesne verir).
   const search = params.toString();
@@ -92,8 +98,13 @@ export default function MessagingTopicPage() {
   // panellerini çiziyor ve detay yükünden hiçbir alan okumuyor; sayfa her
   // açılışta bu iki taramayı ödüyordu. Sorgu anahtarı sekmeyi taşımaz:
   // sekmeler arası geçiş aynı önbelleği okur, istek bir kez gider.
+  // 2026-12-19 (Messaging tur 4, M4) — sayfa oto-yenilemede: ham-spans detay okuması her tikte değil, pencere
+  // rung'unda (≥ 1 sa → 5 dk, kısa → 1 dk) yeniden anahtarlanır (snapHeavyWindow; EndpointPage emsali).
+  // Saat kapalıyken tam pencere: ↻ ağır okumayı da yeniler (inceleme bulgusu, 2026-12-19).
+  const clockRunning = isClockRunning(useRefreshSettings());
+  const heavy = useMemo(() => heavyWindowWhileLive(range, { from, to }, clockRunning), [range, from, to, clockRunning]);
   const detailQ = useMessagingTopicDetail({
-    system, cluster, destination, fromNs: from, toNs: to,
+    system, cluster, destination, fromNs: heavy.from, toNs: heavy.to,
     enabled: !!ref && tab !== MSG_TOPIC_DEFAULT_TAB,
   });
   if (!ref) {
@@ -151,6 +162,12 @@ export default function MessagingTopicPage() {
             title={t('mt.tracesTitle', lang)}>
             {t('mt.tracesLink', lang)}
           </Link>
+          {env && (
+            <span className="badge b-gray" style={{ fontSize: 10, alignSelf: 'center' }}
+              data-testid="mtp-env" title={tf('dbDetail.envTip', lang, { env })}>
+              {tf('dbDetail.envBadge', lang, { env })}
+            </span>
+          )}
         </div>
 
         {/* v0.10.1539 — ÖNCE METRİK (operatör: "topic'e girince kullanıcı önce

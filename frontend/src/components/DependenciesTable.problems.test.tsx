@@ -107,10 +107,11 @@ describe('DependenciesTable — açık problem işareti (v0.10.1027)', () => {
     expect(mark.getAttribute('title')).not.toContain('Tıklayınca');
   });
 
-  it('aynı satır nesnesi kind="queue" altında → işaret YOK', () => {
+  // 2026-12-19 (Messaging tur 4, M5) — queue tablosunda da Problems kolonu var ama "Columns ▾" menüsünde KAPALI
+  // başlar: başlıkta yok (gövde hücresi CSS ile düşer). Açılınca davranış dbColumns testinde.
+  it('aynı satır nesnesi kind="queue" altında → Problems kolonu varsayılan kapalı', () => {
     const el = mount('queue', [{ ...WITH, destination: 'orders-topic' }]);
-    expect(marks(el).length).toBe(0);
-    expect(el.textContent).not.toContain('2 problem');
+    expect([...el.querySelectorAll('thead th')].some(th => th.textContent?.startsWith('Problem'))).toBe(false);
   });
 
   // 2026-12-18 (Databases tur 1, D8) — işaret kendi `problems` kolonuna taşındı

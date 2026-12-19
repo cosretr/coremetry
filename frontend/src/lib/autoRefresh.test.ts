@@ -11,8 +11,11 @@ import {
   AUTO_REFRESH_EXACT_ROUTES, AUTO_REFRESH_ROUTES, DASHBOARD_REFRESH_MIN_SEC, DEFAULT_REFRESH_SEC, LIVE_META, REFRESH_CHOICES,
   REFRESH_CHOICE_SECONDS, REFRESH_MIN_SEC, __resetRefreshStore, bumpRefresh, clampRefresh,
   formatRefreshParam, heavyRungNs, holdRefresh, isLiveQuery, parseRefreshParam, refreshPolicy,
-  refreshSnapshot, resolveRefresh, snapHeavyWindow,
+  refreshSnapshot, resolveRefresh, snapHeavyWindow, heavyWindowWhileLive,
 } from './autoRefresh';
+import { isClockRunning } from './useAutoRefresh';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 afterEach(() => { __resetRefreshStore(); });
 
@@ -93,7 +96,7 @@ describe('refreshPolicy — kapalı allowlist', () => {
 
   it('listede olmayan her şey manuel (log kuyruğu, trace şelalesi, explore, ayarlar…)', () => {
     for (const p of ['/', '/logs', '/traces', '/trace', '/explore', '/search', '/inbox', '/problems',
-      '/anomalies', '/messaging', '/external', '/settings', '/settings/clusters', '/admin/stats',
+      '/anomalies', '/external', '/settings', '/settings/clusters', '/admin/stats',
       '/dashboards', '/pod', '/entity', '/servicesX']) {
       expect(refreshPolicy(p).mode, p).toBe('manual');
     }
@@ -104,7 +107,7 @@ describe('refreshPolicy — kapalı allowlist', () => {
       '/services', '/service', '/endpoints', '/endpoint', '/metrics',
       '/dashboard', '/service-map', '/topology', '/hosts', '/clusters', '/database',
     ]);
-    expect(AUTO_REFRESH_EXACT_ROUTES).toEqual(['/databases']);
+    expect(AUTO_REFRESH_EXACT_ROUTES).toEqual(['/databases', '/messaging', '/messaging/topic']);
   });
 
   // 2026-12-18 (Databases tur 1, D7) — liste + detay auto; ifade sayfaları manuel.
@@ -112,6 +115,15 @@ describe('refreshPolicy — kapalı allowlist', () => {
     expect(refreshPolicy('/databases')).toEqual({ mode: 'auto', minSec: 10 });
     expect(refreshPolicy('/database')).toEqual({ mode: 'auto', minSec: 10 });
     for (const p of ['/databases/slow-queries', '/databases/statement', '/databasesX']) {
+      expect(refreshPolicy(p).mode, p).toBe('manual');
+    }
+  });
+
+  // 2026-12-19 (Messaging tur 4, M4) — liste ve topic sayfası auto (10 s tabanı), başka alt yol yok.
+  it('/messaging ve /messaging/topic tam eşleşmeyle auto; başka alt yollar manuel', () => {
+    expect(refreshPolicy('/messaging')).toEqual({ mode: 'auto', minSec: 10 });
+    expect(refreshPolicy('/messaging/topic')).toEqual({ mode: 'auto', minSec: 10 });
+    for (const p of ['/messaging/other', '/messagingX', '/messaging/topic/x']) {
       expect(refreshPolicy(p).mode, p).toBe('manual');
     }
   });
@@ -155,6 +167,34 @@ describe('snapHeavyWindow — v0.8.270 rung disiplini', () => {
     const a = snapHeavyWindow({ preset: '3h' }, { from: base - 3 * H + 10e9, to: base + 10e9 });
     const b = snapHeavyWindow({ preset: '3h' }, { from: base - 3 * H + 70e9, to: base + 70e9 });
     expect(a).toEqual(b);
+  });
+});
+
+// 2026-12-19 (Messaging tur 4, inceleme) — rung kesmesi YALNIZ saat koşarken ve YALNIZ kuyruk
+// çekmecesinde: /databases çekmecesi bugünkü tam pencereyle kalır; saat kapalıyken ↻ ağır okumayı yeniler.
+describe('heavyWindowWhileLive — saat kapalıyken tam pencere', () => {
+  const to = 1_700_000_000_000e6 + 123e9;
+  const win = { from: to - 3600e9, to };
+  it('saat koşmuyorsa pencere aynen geçer, koşuyorsa runga oturur', () => {
+    expect(heavyWindowWhileLive({ preset: '1h' }, win, false)).toBe(win);
+    const live = heavyWindowWhileLive({ preset: '1h' }, win, true);
+    expect(live.to % 300e9).toBe(0);
+    expect(live.to).toBeLessThan(to);
+  });
+  it('isClockRunning: auto + sec > 0 + bekletme yok', () => {
+    expect(isClockRunning({ mode: 'auto', sec: 300, paused: null })).toBe(true);
+    expect(isClockRunning({ mode: 'auto', sec: 0, paused: null })).toBe(false);
+    expect(isClockRunning({ mode: 'manual', sec: 300, paused: null })).toBe(false);
+    expect(isClockRunning({ mode: 'auto', sec: 300, paused: 'absolute' })).toBe(false);
+  });
+  it('çekmece kesmeyi kind === queue ve saat koşmasına bağlar; topic sayfası saate bağlar', () => {
+    const dd = readFileSync(resolve(__dirname, '../features/dependencies/DetailDrawer.tsx'), 'utf8');
+    expect(dd).toContain("const snapDetail = kind === 'queue' && clockRunning;");
+    expect(dd).toContain('heavyWindowWhileLive(range, timeRangeToNs(range), snapDetail)');
+    expect(dd).not.toMatch(/snapHeavyWindow\(/);
+    const mt = readFileSync(resolve(__dirname, '../pages/MessagingTopic.tsx'), 'utf8');
+    expect(mt).toContain('heavyWindowWhileLive(range, { from, to }, clockRunning)');
+    expect(mt).not.toMatch(/snapHeavyWindow\(/);
   });
 });
 

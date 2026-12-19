@@ -1382,6 +1382,13 @@ type MessagingOverview struct {
 	RowsCapped bool `json:"rowsCapped,omitempty"`
 	// RowLimit — tavanın kendisi; UI şeridi sayıyı hardcode etmesin.
 	RowLimit int `json:"rowLimit,omitempty"`
+	// 2026-12-19 (Messaging tur 4, M12) — env yolu (messaging_env.go). Üçü de
+	// omitempty: ortam seçili değilken (MV yolu) zarf bayt bayt bugünkü gibi.
+	// Source "raw" = liste ham spans'ten; SpanHorizonDays ham span saklaması
+	// (0 = bilinmiyor); TimedOut = ham okuma süre / bellek sınırını aştı, satır yok.
+	Source          string `json:"source,omitempty"`
+	SpanHorizonDays int    `json:"spanHorizonDays,omitempty"`
+	TimedOut        bool   `json:"timedOut,omitempty"`
 }
 
 // msgTopCallersSQL — satır başına ÜST çağıranlar (v0.9.813).

@@ -2095,9 +2095,14 @@ export const api = {
   // v0.9.813 — zarf: çıplak dizi yerine {rows, rowsCapped, rowLimit}.
   // Sunucu anahtar öneki de v2'ye çıktı, yani rolling deploy sırasında
   // eski dizi payload'ı bu koda servis EDİLEMEZ.
-  messaging: (fromNs: number, toNs: number, compare?: 'prior') =>
+  // 2026-12-19 (Messaging tur 4, M12) — env: ortam süzgeci (ham spans yolu); boşken URL bugünküyle aynı.
+  messaging: (fromNs: number, toNs: number, compare?: 'prior', env?: string) =>
     get<import('./types').MessagingOverview | null>(
-      `/api/messaging?from=${fromNs}&to=${toNs}${compare ? `&compare=${compare}` : ''}`),
+      `/api/messaging?from=${fromNs}&to=${toNs}${compare ? `&compare=${compare}` : ''}`
+      + (env ? `&env=${encodeURIComponent(env)}` : '')),
+  // 2026-12-19 (Messaging tur 4, M5) — satır başına açık problem (parametresiz, sunucu 15 sn önbellek).
+  messagingProblems: (signal?: AbortSignal) =>
+    get<import('./types').MsgProblemsResponse | null>('/api/messaging/problems', signal),
   // /external overview — one row per third-party destination in the
   // window, from topology_edges_5m external edges (v0.8.446, Wave 3 A1).
   external: (fromNs: number, toNs: number) =>

@@ -363,6 +363,9 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// v0.10.2430 — SAF telemetri: sample_weight dağılımı, tek FROM'u spans
 		// (≤ 15 dk, LIMIT). Kolon probu metadata'dan (columnPresentAllHosts).
 		"sample_weight.go": true,
+		// 2026-12-19 (Messaging tur 4, M12) — SAF telemetri: /messaging env yolu, tek FROM'u spans
+		// (zaman sınırlı, LIMIT, max_execution_time); ufuk okuması (system_settings) ana bağlantıda.
+		"messaging_env.go": true,
 		// TAŞINMAZ ÜÇÜNCÜ SINIF: sysstats.go + cluster.go system.* okuyor.
 		// Bunlar NODE-LOKAL tablolar; RoundRobin'e verilirse disk/utilizasyon
 		// panelleri her çağrıda BAŞKA node'u raporlar (SQL konsolunun in-order
