@@ -5,7 +5,9 @@ package chstore
 //
 //	{"perHour":60,"perDay":300,"disabled":false,"exemptAdmins":false}
 //
-// 0 / eksik sayı = varsayılan (60 / saat, 300 / 24 sa). Yalnız etkileşimli
+// 0 / eksik sayı = varsayılan (60 / saat, 300 / 24 sa). Kayıtlı blob yoksa sınır
+// KAPALI (operatör 2026-12-19: kişi başı soru sınırı varsayılan uygulanmaz);
+// admin Ayarlar'dan açabilir, kaydedilmiş blob kendi değerini korur. Yalnız etkileşimli
 // sohbet turu sayılır (arka plan SRE koşularının kendi saatlik bütçesi var:
 // sre_agent.maxLLMCallsPerHour). Şablon ai_loop_budget_settings.go: boot'ta
 // yükle + 30 s cfgRefresh, süreç-içi atomic; yazma yolu
@@ -58,7 +60,13 @@ func CurrentAITurnLimits() AITurnLimits {
 	if b := aiTurnLimitsCur.Load(); b != nil {
 		return *b
 	}
-	return NormalizeAITurnLimits(AITurnLimits{})
+	return defaultAITurnLimits()
+}
+
+// defaultAITurnLimits — kayıt yokken geçerli ayar: sınır kapalı, sayılar
+// açılırsa kullanılacak varsayılanlarla dolu.
+func defaultAITurnLimits() AITurnLimits {
+	return NormalizeAITurnLimits(AITurnLimits{Disabled: true})
 }
 
 // SetAITurnLimits — yazımdan sonra bu pod'u hemen günceller.
@@ -70,7 +78,7 @@ func SetAITurnLimits(b AITurnLimits) {
 // parseAITurnLimits — SAF: boş blob varsayılan, bozuk blob ok=false.
 func parseAITurnLimits(raw []byte) (AITurnLimits, bool) {
 	if len(raw) == 0 {
-		return NormalizeAITurnLimits(AITurnLimits{}), true
+		return defaultAITurnLimits(), true
 	}
 	var b AITurnLimits
 	if err := json.Unmarshal(raw, &b); err != nil {

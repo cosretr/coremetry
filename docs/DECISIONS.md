@@ -18273,3 +18273,10 @@ bildirim ve alarm yolları bu hükmü çağırmaz.
   hata soruları ve DB ipucu olmayan "kim kullanıyor" soruları bu yola girmez, katalog okuması da yapılmaz.
 - İki servis adıyla anılan kıyasta p50 / p99 / hata farkı anlamlılıkla yazılır: gecikmede %25 ve 50 ms, hatada 1 puan
   (healthverdict eşikleri), iki tarafta en az 100 span; altında "anlamlı bir fark yok" ya da "örnek az".
+
+## 2026-12-19 — CoSRE kişi başı soru sınırı varsayılan kapalı
+
+Operatör kararı; 2026-11-21 sınır kararının varsayılanını değiştirir. Kayıtlı `ai.turnLimits` ayarı yoksa sınır
+uygulanmaz (Disabled); sayılar (60 / saat, 300 / 24 sa) admin Ayarlar'dan açarsa kullanılır. Daha önce kaydedilmiş
+ayar kendi değerini korur: prod'da ayar daha önce kaydedildiyse sınırı Ayarlar › CoSRE tur sınırı › "Sınırı kapat"
+ile kapatmak gerekir.
