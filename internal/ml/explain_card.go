@@ -359,7 +359,7 @@ func newValueFmt(sp detSpec, in CardInput, ref float64) valueFmt {
 			for _, s := range []struct {
 				sc float64
 				u  string
-			}{{1 << 30, "GB"}, {1 << 20, "MB"}, {1 << 10, "KB"}} {
+			}{{1 << 30, "GiB"}, {1 << 20, "MiB"}, {1 << 10, "KiB"}} {
 				if ref >= s.sc {
 					f.byteSc, f.byteU = s.sc, s.u
 					break

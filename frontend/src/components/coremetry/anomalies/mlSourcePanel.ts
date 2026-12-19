@@ -216,7 +216,7 @@ export function peakInRange(series: SpanMetricSeries[], fromNs: number, toNs: nu
 // v0.10.2329 (audit B8) — panel tepesi başlığa YAZILMAZ (başlık dedektörün
 // kaydettiği değer); ayrı, etiketli satırda gösterilir. Birim biçimi eski
 // kartın değer parçasıyla aynı (sunucu valueFmt.one aynası; eski mlValueText).
-const BYTE_UNITS: [number, string][] = [[2 ** 30, 'GB'], [2 ** 20, 'MB'], [2 ** 10, 'KB']];
+const BYTE_UNITS: [number, string][] = [[2 ** 30, 'GiB'], [2 ** 20, 'MiB'], [2 ** 10, 'KiB']];
 
 /** SAF: en çok `dec` ondalık, sondaki sıfırlar atılır; TR "2.800" / "1,34", EN "2,800" / "1.34". */
 function peakNum(v: number, dec: number, lang: Lang): string {

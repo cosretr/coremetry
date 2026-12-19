@@ -28,7 +28,7 @@ func TestMetricSummary(t *testing.T) {
 		{"birimli düşüş", func(in *CardInput) {
 			in.MetricLabel, in.MetricUnit, in.Part, in.Detector = "Bellek (working set)", "bytes", "metric_k8s|memory", "metric_k8s"
 			in.Observed, in.Baseline, in.Direction = 512e6, 2e9, "down"
-		}, "orders-consumer: Bellek (working set) 488,3 MB seviyesine düştü (5 dakikalık ölçüm); normalde yaklaşık 1.907,3 MB. 16:00'dan beri sürüyor (12 dakika)."},
+		}, "orders-consumer: Bellek (working set) 488,3 MiB seviyesine düştü (5 dakikalık ölçüm); normalde yaklaşık 1.907,3 MiB. 16:00'dan beri sürüyor (12 dakika)."},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
