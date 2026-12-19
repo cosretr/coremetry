@@ -250,6 +250,10 @@ type v2LoopPlan struct {
 	// ("tüm servisler", "tüm filo", "filo geneli" — setClearPhrases); sıralama
 	// aracı takım kapsamına çevrilmez.
 	FleetAsked bool
+	// MetricAsk — 2026-12-19 (qa5, service_health_brief.go): soru tek bir RED
+	// ölçüsünü soruyor (singleMetricAsk); service_health genel görünümü kısa
+	// (hüküm + RED + baseline) döner.
+	MetricAsk bool
 }
 
 func withV2LoopPlan(ctx context.Context, p *v2LoopPlan) context.Context {

@@ -212,6 +212,11 @@ type guidedRoute struct {
 	// guidedServiceHealthBundle service_health_sweep'i derin kipte koşar
 	// (ilk 5 bulgu + code.* örneklemi). Yeni intent YOK — aynı rota.
 	Deep bool
+	// RedOnly (2026-12-19, qa5) — servis-sağlık rotasında tek ölçü sorusu
+	// ("hata oranı kaç?", "p99 ne?"; singleMetricAsk): demet okumaları aynı
+	// (hüküm değişmez), log okumaları atlanır, modele yalnız hüküm + RED +
+	// baseline gider (service_health_brief.go).
+	RedOnly bool
 	// Family (v0.9.192) — the resolved service list for a
 	// guidedFamilyHealth route ("mobile bff'ler"); nil otherwise.
 	Family []string
@@ -2608,7 +2613,8 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 			evidence, sources, err = s.guidedOperationHealthBundle(ctx, emit, route.Service, op, route.Env, from, to, rangeS)
 		} else {
 			errChart = priorErrRateWindows(from, to)
-			evidence, sources, facts, err = s.guidedServiceHealthBundle(ctx, emit, route.Service, route.Env, from, to, rangeS, route.Deep, loc)
+			evidence, sources, facts, err = s.guidedServiceHealthBundle(ctx, emit, route.Service, route.Env, from, to, rangeS, route.Deep,
+				route.RedOnly || (!route.Deep && singleMetricAsk(normalizeGuidedMsg(question))), loc) // qa5 — tek ölçü sorusu
 		}
 	case guidedFamilyHealth:
 		evidence, sources, err = s.guidedFamilyHealthBundle(ctx, emit, route.Family, route.Env, from, to, rangeS, pairNamedInQuestion(question, route.Family))
@@ -3200,7 +3206,7 @@ func guidedEnvREDLineTR(env string, rangeS int64, w chstore.ServiceSummary, foun
 // örneklemi). Adımı `service_health_sweep` çipi: step-result tarama JSON'u
 // (bileşik kanıt listesi → bölüm başına çip), blokları ev_block ile; kanıt
 // metnine "TARAMA:" bloğu; hüküm ikisinin KÖTÜSÜ (mergeSweepVerdict).
-func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64, deep bool, loc *time.Location) (string, string, guidedSummaryFacts, error) {
+func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64, deep, redOnly bool, loc *time.Location) (string, string, guidedSummaryFacts, error) {
 	// v0.10.1391 — servisin gelen HTTP RED'i VictoriaMetrics'ten (örneklenmemiş),
 	// tarama ile PARALEL; varsa span grafiklerinin YERİNE geçer
 	// (copilot_service_http_red.go). Goroutine emit etmez.
@@ -3233,15 +3239,22 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	var b strings.Builder
 	// v0.10.2101 — özet kartı (chat_summary_card.go); yalnız aşağıda zaten okunan değerler.
 	facts := guidedSummaryFacts{Scope: service}
-	s.guidedSLOStep(ctx, emit, &b, service) // v0.10.808 (V4) — oryantasyon SLO'yla başlar
+	// 2026-12-19 (qa5) — modele giden metin parçaları (service_health_brief.go);
+	// b adım çiplerinin segmentlerini taşır, modele gitmez.
+	parts := svcHealthParts{Service: service, RangeS: rangeS, RedOnly: redOnly}
+	atSLO := b.Len()
+	sloSet := s.guidedSLOStep(ctx, emit, &b, service) // v0.10.808 (V4) — oryantasyon SLO'yla başlar
+	parts.SLOText, parts.SLOSet = guidedStepSegment(&b, atSLO), sloSet.Total > 0
 	nCtx := emitGuidedStep(emit, "service_context", `{"service":"`+service+`"}`)
 	cx := s.buildServiceContext(ctx, service, from, to)
+	parts.Cx = cx
 	if env != "" {
 		// v0.10.1274 — ortam RED'i AYRI bir okumayla (get_service_health'in yolu):
 		// servis bağlamı (kıyas + deploy + komşular) ortam kırılımı yapmıyor,
 		// ama başlık sayıları artık ekrandaki ortamdan.
 		ew, found, eerr := mcptools.ReadServiceEnvRED(ctx, s.mcpDeps(), service, env, from, to)
-		b.WriteString(guidedEnvREDLineTR(env, rangeS, ew, found, eerr))
+		parts.EnvLine = guidedEnvREDLineTR(env, rangeS, ew, found, eerr)
+		b.WriteString(parts.EnvLine)
 		if eerr == nil && found && ew.SpanCount > 0 {
 			facts.REDKnown, facts.ErrorRatePct, facts.P99Ms = true, ew.ErrorRate, ew.P99Ms
 		}
@@ -3262,10 +3275,12 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 		facts.ProblemsKnown = true
 		facts.Problems, facts.ProblemsExact = summaryProblemCount(probTotal, len(probs))
 		atProb := b.Len()
+		parts.ProbsRead = true
 		if len(probs) == 0 {
 			b.WriteString("Açık problem yok.\n")
 		} else {
-			b.WriteString(renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal))
+			parts.ProbsText = renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal)
+			b.WriteString(parts.ProbsText)
 		}
 		emitGuidedStepResult(emit, nProb, "list_problems", guidedStepSegment(&b, atProb), nil)
 	} else {
@@ -3283,6 +3298,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	errTraces := 0
 	if rows, _, _, terr := s.store.GetTraces(ctx, tf); terr == nil {
 		errTraces = len(rows)
+		parts.TracesRead, parts.Traces = true, rows
 		at := b.Len()
 		if len(rows) == 0 {
 			b.WriteString("Hatalı trace yok.\n")
@@ -3296,8 +3312,11 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	} else {
 		emitGuidedStepResult(emit, nTr, "trace_search", "", terr)
 	}
-	if logEv, _, lerr := s.guidedLogErrorsBundle(ctx, emit, service, env, from, to, rangeS); lerr == nil && strings.TrimSpace(logEv) != "" {
-		b.WriteString(logEv)
+	// qa5 — tek ölçü sorusunda log okumaları koşmaz (hükme girmez; önceki tur gösterdi).
+	if !redOnly {
+		if lp, lerr := s.guidedLogErrorsRead(ctx, emit, service, env, from, to, rangeS); lerr == nil && strings.TrimSpace(lp.ev) != "" {
+			parts.Logs = &lp
+		}
 	}
 	var openN healthverdict.OpenProblems
 	if perr == nil {
@@ -3324,7 +3343,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 		if body, merr := json.Marshal(sw.res); merr == nil {
 			emitGuidedCompositeResult(emit, nSw, mcptools.ServiceHealthSweepName, string(body))
 		}
-		b.WriteString(renderSweepEvidenceTR(sw.res))
+		parts.Sweep = &sw.res
 	} else {
 		serr := sw.err
 		if serr == nil {
@@ -3346,17 +3365,16 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	reportText := ""
 	if ro.err == nil {
 		reportText = mcptools.RenderServiceHealthReportTR(ro.rep)
+		parts.Report = &ro.rep
 	}
 	emitGuidedStepResult(emit, nRep, "get_service_health", reportText, ro.err)
 	verdict := renderServiceHealthVerdictTR(vl, vr, vn) + verdictErrSourceNoteTR // S4: HÜKÜM hangi orana dayanır
 	facts.Verdict = vl
 	nV := emitGuidedStep(emit, "health_verdict", `{"service":"`+service+`"}`)
 	emitGuidedStepResult(emit, nV, "health_verdict", verdict, nil)
-	body := b.String()
+	parts.Verdict = verdict
 	b.Reset()
-	b.WriteString(verdict)
-	b.WriteString(reportText)
-	b.WriteString(body)
+	b.WriteString(composeServiceHealthEvidenceTR(parts))
 	routeDrawn := false
 	if httpRED.UseVM {
 		// v0.10.1391 — servisin gelen HTTP RED'i: istek hızı · 5xx % · p95/p99,
@@ -4384,6 +4402,30 @@ func (s *Server) guidedDeployBundle(ctx context.Context, emit func(string, any),
 // answered honestly via guidedEnvlessNoteTR instead of silently
 // ignored; the step echo omits env because the filter was not applied.
 func (s *Server) guidedLogErrorsBundle(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64) (string, string, error) {
+	p, err := s.guidedLogErrorsRead(ctx, emit, service, env, from, to, rangeS)
+	if err != nil {
+		return "", "", err
+	}
+	return p.ev, p.src, nil
+}
+
+// guidedLogParts — log demetinin okumaları (2026-12-19, qa5): servis sağlığı
+// demeti modele sıkıştırılmış TEK log bloğu yazar (renderLogBriefTR); çipler
+// ve guided log rotası eski bloğu (ev) aynen kullanır.
+type guidedLogParts struct {
+	ev, src  string
+	series   []logstore.LogSeries
+	pats     []anomaly.LogPatternAnomaly
+	recs     []*logstore.LogRecord
+	fallback bool
+	sampleOK bool
+	tpls     []anomaly.LogTemplateEvidence
+	tsvcs    []string
+	tplOK    bool
+}
+
+// guidedLogErrorsRead — log okumaları + dört adım çipi (eski guidedLogErrorsBundle gövdesi, davranış aynı).
+func (s *Server) guidedLogErrorsRead(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64) (guidedLogParts, error) {
 	nHist := emitGuidedStep(emit, "log_severity_histogram", `{"service":"`+service+`"}`)
 	bucketSec := int(rangeS / 30)
 	if bucketSec < 60 {
@@ -4392,7 +4434,7 @@ func (s *Server) guidedLogErrorsBundle(ctx context.Context, emit func(string, an
 	series, err := s.logs.Histogram(ctx, logstore.Filter{Service: service, From: from, To: to}, bucketSec, "severity")
 	if err != nil {
 		emitGuidedStepResult(emit, nHist, "log_severity_histogram", "", err)
-		return "", "", err
+		return guidedLogParts{}, err
 	}
 	nPat := emitGuidedStep(emit, "log_patterns", "")
 	pats, perr := s.guidedServicePatterns(ctx, service, rangeS) // v0.10.557 — ortak yardımcı
@@ -4422,7 +4464,8 @@ func (s *Server) guidedLogErrorsBundle(ctx context.Context, emit func(string, an
 	// Pattern okuması yumuşak-düşer (pats=nil) — çip bunu ok=false ile SÖYLER.
 	emitGuidedStepResult(emit, nHist, "log_severity_histogram", ev, nil)
 	emitGuidedStepResult(emit, nPat, "log_patterns", ev, perr)
-	return ev, src, nil
+	return guidedLogParts{ev: ev, src: src, series: series, pats: pats, recs: recs, fallback: fb, sampleOK: serr == nil,
+		tpls: tpls, tsvcs: tsvcs, tplOK: terr == nil}, nil
 }
 
 // ─── Evidence renderers (pure, table-tested) ────────────────────────

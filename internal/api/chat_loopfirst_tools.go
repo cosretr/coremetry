@@ -738,6 +738,7 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 	if p := v2LoopPlanFrom(ctx); p != nil && c.Tool == mcptools.LFTopErrorsName { // v0.10.2550 — takım kapsamı sıralamaya (chat_rank_tail.go)
 		route = rankScopeRoute(route, p.Scope, p.FleetAsked)
 	}
+	route.RedOnly = route.RedOnly || lfHealthRedOnly(v2LoopPlanFrom(ctx), c.Tool, route.Intent) // qa5 — tek ölçü sorusu
 	if c.Baseline != "" {
 		route.Windows = lfCompareWindows(c.Baseline, from, to, c.RangeS, loc)
 	}
@@ -809,6 +810,13 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 	lfTurnFrom(ctx).add(lfOut{charts: charts, links: links, events: rec.events, route: route, facts: facts, ask: res.Ask != "",
 		tail: route.AnswerTail, tailKey: lfTailKey(c, route)})
 	return res, nil
+}
+
+// lfHealthRedOnly — SAF (qa5): service_health genel görünümü kısa mı koşar
+// (turun sorusu tek RED ölçüsü — v2LoopPlan.MetricAsk). Diğer araç ve
+// görünümler (pods, report, …) ve çoklu servis aynen.
+func lfHealthRedOnly(p *v2LoopPlan, tool string, intent guidedIntent) bool {
+	return p != nil && p.MetricAsk && tool == mcptools.LFServiceHealthName && intent == guidedServiceHealth
 }
 
 // lfAnswer — LLM'siz rotalar: cevap işlevinin kendisi, kaydeden emit ile.

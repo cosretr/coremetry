@@ -343,7 +343,7 @@ func TestSweepSpanKindTR(t *testing.T) {
 		}
 	}
 	sw := mcptools.SweepResult{Findings: []mcptools.SweepFinding{{Rank: 1, Kind: "operation", Name: "inventory.StockService/Reserve", SpanKind: "CLIENT", Level: "warn", Reasons: []string{"hata %12"}}}}
-	if txt := renderSweepEvidenceTR(sw); !strings.Contains(txt, "operasyon inventory.StockService/Reserve (giden çağrı · CLIENT) [warn]") {
+	if txt, _ := renderSweepBriefTR(sw); !strings.Contains(txt, "operasyon inventory.StockService/Reserve (giden çağrı · CLIENT) [warn]") {
 		t.Errorf("tarama kanıtı:\n%s", txt)
 	}
 }

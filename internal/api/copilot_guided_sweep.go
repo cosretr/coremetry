@@ -6,7 +6,7 @@ package api
 //   - emitGuidedCompositeResult — bileşik aracın step-result'ı (bölüm başına
 //     kanıt çipi, attachStepEvidenceList) + sohbet içi blokları (ev_block →
 //     withBlockSeq; serbest döngünün ToolResultBlocks yoluyla aynı).
-//   - renderSweepEvidenceTR — modelin okuduğu "TARAMA:" bloğu (SAF).
+//   - modelin okuduğu "TARAMA:" bloğu: renderSweepBriefTR (service_health_brief.go).
 //   - mergeSweepVerdict — servis HÜKMÜ + tarama bulguları → kötüsü (SAF).
 
 import (
@@ -57,57 +57,6 @@ func sweepSectionLineTR(sec mcptools.SweepSection) string {
 		line += " [not: " + sec.Note + "]"
 	}
 	return line + "\n"
-}
-
-// renderSweepEvidenceTR — SAF: taramanın kanıt bloğu. Sıra: özet satırı
-// ("TARAMA: N pod, M operasyon, K fonksiyon; sorunlular: 1)… 2)…"), bulgular
-// (gerekçe + logları), bölüm durumları.
-func renderSweepEvidenceTR(sw mcptools.SweepResult) string {
-	var b strings.Builder
-	sc := sw.Scanned
-	fmt.Fprintf(&b, "TARAMA (deterministik eşik, model değil): %d pod, %d operasyon, %d fonksiyon (%s), %d JVM pod'u",
-		sc.Pods, sc.Operations, sc.Functions, sc.FunctionsSource, sc.JVMPods)
-	if len(sw.Findings) == 0 {
-		b.WriteString("; sorunlu bulgu yok.\n")
-	} else {
-		b.WriteString("; sorunlular: ")
-		for i, f := range sw.Findings {
-			if i > 0 {
-				b.WriteString(" ")
-			}
-			fmt.Fprintf(&b, "%d) %s %s%s [%s]", f.Rank, mcptools.SweepFindingLabelTR(f.Kind, ""), f.Name, sweepSpanKindTR(f.SpanKind), f.Level)
-		}
-		if sw.FindingsHasMore {
-			b.WriteString(" (+ daha fazlası)")
-		}
-		b.WriteString(".\n")
-		for _, f := range sw.Findings {
-			where := ""
-			if f.Cluster != "" {
-				where = " (" + f.Cluster
-				if f.Namespace != "" {
-					where += "/" + f.Namespace
-				}
-				where += ")"
-			}
-			fmt.Fprintf(&b, "%d) %s %s%s%s — %s: %s\n", f.Rank, mcptools.SweepFindingLabelTR(f.Kind, ""), f.Name, sweepSpanKindTR(f.SpanKind), where, f.Level, strings.Join(f.Reasons, "; "))
-			if f.Logs != nil {
-				fmt.Fprintf(&b, "   loglar: %s\n", f.Logs.Summary)
-				for k, l := range f.Logs.Rows {
-					if k >= 2 {
-						break
-					}
-					// v0.10.1299 — ham JSON değil kısa insan satırı (ham gövde açılır tabloda).
-					fmt.Fprintf(&b, "   · %s %s\n", l.Severity, mcptools.LogBodyPreview(l.Body, 200))
-				}
-			}
-		}
-	}
-	b.WriteString("Taranan bölümler:\n")
-	for _, sec := range sw.Sections {
-		b.WriteString(sweepSectionLineTR(sec))
-	}
-	return b.String()
 }
 
 // sweepSpanKindTR — SAF (v0.10.1391): operasyon bulgusunun span türü eki.

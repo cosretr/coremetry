@@ -1522,6 +1522,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		v2p.Gate = s.newScopeGate(ctx, us, lastUserText(req.Messages), []string{req.Context.Service, toolScope.Service}, cst.ctx, isTraceFollowUp, exchangeID) // v0.10.2355 — S1 kapsam kararı (evidence off: nil)
 		v2p.Evidence = newEvidenceTurn(ctx, lastUserText(req.Messages))                                                                                        // v0.10.2360 — S3 kanıt blokları (off: nil)
 		v2p.FleetAsked = clearsServiceSet(normalizeGuidedMsg(lastUserText(req.Messages)))                                                                      // v0.10.2550 — sıralama takım kapsamında kalır mı (chat_rank_tail.go)
+		v2p.MetricAsk = singleMetricAsk(normalizeGuidedMsg(lastUserText(req.Messages)))                                                                        // qa5 — tek ölçü sorusu: service_health kısa görünüm
 		v2p.LoopFirst = lf.step(extNames, sk)                                                                                                                  // v0.10.2497 — döngü-önce turun listesi prepareStep'te (kapalı: nil)
 		xch.noteToolExamples(toolExamplesShadow(lf, lastUserText(req.Messages), us, tools, sk))                                                                // araç dizisi örnekleri dilim 1 — yalnız künye, istem değişmez (chat_tool_examples.go)
 		ctx = withV2LoopPlan(ctx, v2p)

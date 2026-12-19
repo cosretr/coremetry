@@ -92,25 +92,32 @@ func TestMergeSweepVerdict(t *testing.T) {
 	}
 }
 
-func TestRenderSweepEvidenceTR(t *testing.T) {
+func TestRenderSweepBriefTR(t *testing.T) {
 	sw := mcptools.SweepResult{OK: true,
 		Scanned: mcptools.SweepScanned{Pods: 4, Operations: 12, Functions: 3, FunctionsSource: "rollup", JVMPods: 2},
 		Findings: []mcptools.SweepFinding{{Rank: 1, Kind: "pod", Name: "p-1", Cluster: "c1", Namespace: "ns", Level: "crit",
 			Reasons: []string{"son sonlanma OOMKilled"}, Logs: &mcptools.SweepLogs{State: "ok", Summary: "3 ERROR+ log; ilki: boom"}}},
-		Sections: []mcptools.SweepSection{{Name: "pods", State: "ok", Summary: "4 pod"}, {Name: "functions", State: "empty", Summary: "fonksiyon verisi yok"},
-			{Name: "jvm", State: "error", Summary: "JVM metriği okunamadı"}}}
-	out := renderSweepEvidenceTR(sw)
+		Sections: []mcptools.SweepSection{{Name: "red", State: "ok", Summary: "100 span"}, {Name: "pods", State: "ok", Summary: "4 pod", Note: "uzun not"},
+			{Name: "functions", State: "empty", Summary: "fonksiyon verisi yok"}, {Name: "jvm", State: "error", Summary: "JVM metriği okunamadı"}}}
+	out, empty := renderSweepBriefTR(sw)
 	for _, want := range []string{
 		"TARAMA (deterministik eşik, model değil): 4 pod, 12 operasyon, 3 fonksiyon (rollup)",
-		"sorunlular: 1) pod p-1 [crit].",
-		"1) pod p-1 (c1/ns) — crit: son sonlanma OOMKilled",
-		"loglar: 3 ERROR+ log; ilki: boom",
-		"- fonksiyonlar: bakıldı, veri yok — fonksiyon verisi yok",
-		"- JVM: OKUNAMADI (error, okunamadı ≠ yok)",
+		"1) pod p-1 (c1/ns) [crit]; loglar: 3 ERROR+ log; ilki: boom",
+		"pod'lar: 4 pod",
+		"JVM: OKUNAMADI (error, okunamadı ≠ yok)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("kanıtta yok: %q\n%s", want, out)
 		}
+	}
+	// İlk 3 bulgunun gerekçesi hükümde; RED bölümü RED satırında; dolu bölüm notu düşer.
+	for _, no := range []string{"OOMKilled", "servis RED", "uzun not", "fonksiyonlar"} {
+		if strings.Contains(out, no) {
+			t.Errorf("tekrar / boş bölüm metinde: %q\n%s", no, out)
+		}
+	}
+	if len(empty) != 1 || empty[0] != "tarama: fonksiyonlar" {
+		t.Errorf("boş bölüm 'Boş adımlar'a: %v", empty)
 	}
 }
 
