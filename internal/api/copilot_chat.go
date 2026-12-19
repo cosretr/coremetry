@@ -2219,6 +2219,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			tr.Content = srs.clampForLoop(v2Plan, tc.Name, tr.Content, evScale)                    // dilim 4 — v2 bayt tavanı; v0.10.2378 — kanıt ölçeği; v0.10.2493 — C5 saklanan sonuç (kapalı → aynen)
 			tr.Content = stuck.annotate(tc.Name, cargs, oc.Content, oc.IsError, tr.Content)        // v0.10.2493 — C4: tıkanma ipucu tavandan sonra (kırpılmaz)
 			tr.Content = errSig.annotate(tc.Name, oc.Content, oc.IsError, tr.Content)              // v0.10.2494 — K14 a: hata sinyali ipucu (nil → aynen)
+			tr.Content = localizeToolResultForModel(ctx, oc.Content, tr.Content, tr.IsError)       // 2026-12-19 — saatler kullanıcının diliminde (chat_tool_local_time.go)
 			xch.noteToolModelView(stepN, tr.Content)                                               // replay dilim 1 — satıra modelin gördüğü metin
 			results = append(results, tr)
 		}

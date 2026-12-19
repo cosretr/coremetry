@@ -1,0 +1,163 @@
+package api
+
+// chat_tool_local_time.go — 2026-12-19 (canlı QA, döngü-önce yolu): modele
+// giden ARAÇ SONUÇLARINDAKİ saatler kullanıcının diliminde.
+//
+// Kök neden 1: mcptools araçları insan-okur zaman alanlarını UTC yazıyor
+// (service_health_report.go nsISO → "son deploy … (2026-12-19T17:57:26Z)",
+// list_deployments / list_deploys TimeISO, compare_periods from_iso …).
+// v0.10.2550 kuralı (chat_local_time.go) yalnız sunucunun kendi bloklarını
+// yerelleştirdi; araç sonucu modele UTC gitti, model "Z"yi atıp duvar
+// saatini kopyaladı: Istanbul'da 20:57 olan deploy cevapta "17:57" oldu.
+//
+// Kök neden 2: pencere taşıyan araçlar (trace_stats, get_blast_radius,
+// endpoint_metrics …) yalnız `window_s` döndürüyor; saat yok. Model pencereyi
+// kendi hesapladı ve uydurdu ("son 1 saatte (18:19–19:19)", gerçek pencere
+// 22:14–23:14 Istanbul).
+//
+// Düzeltme tek geçitte (döngünün modele giden kopyası, copilot_chat.go): UTC
+// "Z" damgaları turun diliminde AÇIK ofsetle yazılır (aynı an, bayt değişir:
+// "2026-12-19T20:57:26+03:00"); `window_s` taşıyan JSON sonucun başına
+// yerel pencere etiketi eklenir ("window_local": "22:14–23:14
+// (Europe/Istanbul)"). Epoch ms / ns alanları, URL içindeki damgalar
+// (`=`/`/` sonrası) ve araçların kendi verisi dokunulmaz; dilim bilinmiyorsa
+// (v2 dışı sohbet, v2Loc nil) bayt aynı.
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/cilcenk/coremetry/internal/mcptools"
+)
+
+// toolISOZRe — UTC ("Z") ISO-8601 damgası; saniye ve kesir isteğe bağlı.
+var toolISOZRe = regexp.MustCompile(`(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(:\d{2})?(\.\d{1,9})?Z`)
+
+// localizeToolISOClocks — SAF: metindeki UTC "Z" damgalarını loc'ta açık
+// ofsetle yazar. loc nil → aynen. O anda ofseti 0 olan dilim (UTC) → aynen.
+// URL parçası sayılan damga (önünde `=` ya da `/`) ve rakam/harf bitişik
+// olanlar dokunulmaz (bağlantı bozulmasın: "+" sorguda boşluk olur).
+func localizeToolISOClocks(s string, loc *time.Location) string {
+	if loc == nil || !strings.Contains(s, "Z") {
+		return s
+	}
+	idx := toolISOZRe.FindAllStringSubmatchIndex(s, -1)
+	if len(idx) == 0 {
+		return s
+	}
+	var b strings.Builder
+	last := 0
+	for _, m := range idx {
+		start, end := m[0], m[1]
+		if start > 0 {
+			if p := s[start-1]; p == '=' || p == '/' || isASCIIAlnum(p) {
+				continue
+			}
+		}
+		if end < len(s) && isASCIIAlnum(s[end]) {
+			continue
+		}
+		sec, frac := "", ""
+		if m[12] >= 0 {
+			sec = s[m[12]:m[13]]
+		}
+		if m[14] >= 0 {
+			frac = s[m[14]:m[15]]
+		}
+		layout := "2006-01-02T15:04"
+		parse := s[start : start+16]
+		if sec != "" {
+			layout += ":05"
+			parse += sec
+		}
+		t, err := time.ParseInLocation(layout, parse, time.UTC)
+		if err != nil {
+			continue
+		}
+		lt := t.In(loc)
+		if _, off := lt.Zone(); off == 0 {
+			continue
+		}
+		b.WriteString(s[last:start])
+		b.WriteString(lt.Format(layout))
+		b.WriteString(frac)
+		b.WriteString(lt.Format("-07:00"))
+		last = end
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+func isASCIIAlnum(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// toolWindowFields — pencere etiketinin okunduğu üst düzey alanlar.
+type toolWindowFields struct {
+	WindowS     *int64          `json:"window_s"`
+	WindowLocal json.RawMessage `json:"window_local"`
+	FromISO     json.RawMessage `json:"from_iso"`
+}
+
+// toolWindowLocalLabel — SAF: JSON nesne sonucunun `window_s`'inden yerel
+// pencere etiketi ("22:14–23:14 (Europe/Istanbul)"). Etiket yoksa "":
+// nesne değil / çözülmedi / window_s yok / zaten from_iso ya da window_local var.
+func toolWindowLocalLabel(raw string, window func(rangeS int) (time.Time, time.Time), now time.Time, loc *time.Location) string {
+	if loc == nil || !strings.HasPrefix(strings.TrimSpace(raw), "{") {
+		return ""
+	}
+	var f toolWindowFields
+	if json.Unmarshal([]byte(raw), &f) != nil || f.WindowS == nil || *f.WindowS <= 0 {
+		return ""
+	}
+	if len(f.WindowLocal) > 0 || len(f.FromISO) > 0 {
+		return ""
+	}
+	from, to := window(int(*f.WindowS))
+	if from.IsZero() || to.IsZero() {
+		return ""
+	}
+	return withZoneTR(clockStampTR(from, now, loc)+"–"+clockStampTR(to, now, loc), loc)
+}
+
+// prependWindowLocal — SAF: etiketi JSON nesnenin İLK alanı yapar (kırpma
+// tavanı sonu keser; baştaki alan kalır). Nesne değilse aynen.
+func prependWindowLocal(content, label string) string {
+	if label == "" {
+		return content
+	}
+	trim := strings.TrimLeft(content, " \t\r\n")
+	if !strings.HasPrefix(trim, "{") {
+		return content
+	}
+	q, _ := json.Marshal(label)
+	rest := strings.TrimLeft(trim[1:], " \t\r\n")
+	sep := ","
+	if strings.HasPrefix(rest, "}") {
+		sep = ""
+	}
+	return `{"window_local":` + string(q) + sep + rest
+}
+
+// localizeToolResultForModel — döngünün modele giden kopyası: önce pencere
+// etiketi (ham, kırpılmamış çıktıdan), sonra UTC damgaların yerelleştirilmesi.
+// Dilim yalnız v2 sohbetinde (v2Loc); aksi hâlde bayt aynı.
+func localizeToolResultForModel(ctx context.Context, raw, content string, isErr bool) string {
+	loc := v2Loc(ctx)
+	if loc == nil {
+		return content
+	}
+	if !isErr {
+		label := toolWindowLocalLabel(raw, func(rangeS int) (time.Time, time.Time) {
+			return mcptools.LoopFirstWindow(ctx, rangeS)
+		}, time.Now(), loc)
+		content = prependWindowLocal(content, label)
+	}
+	return localizeToolISOClocks(content, loc)
+}
