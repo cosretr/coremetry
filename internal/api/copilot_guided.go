@@ -2198,6 +2198,15 @@ func (s *Server) copilotChatGuided(ctx context.Context, emit func(string, any), 
 			}
 		}
 	}
+	// QA 2026-12-19 — tek servis + göreli önceki pencere kıyası → window_compare (chat_relative_compare.go)
+	if rr, rto, rrs, label, ok := relativeCompareRoute(route, norm, ctxService, svcNames, anchorTo, rangeS, explicitRange, chatLocationNamed(tzName, tzOffsetMin)); ok {
+		route, anchorTo, rangeS = rr, rto, rrs
+		emitGuidedContextStep(emit, label)
+	}
+	// QA 2026-12-19 — ilk tur hata + kaynak sorusu → hata kaynağı kırılımı (chat_error_attribution.go)
+	if dr, ok := errorAttributionRoute(route, norm, extractServiceEntity(norm, svcNames, envNames), ctxService); ok {
+		route = dr
+	}
 	// v0.10.434 (D7b) — "sayfasını aç" öznesiz: takip ipucu olmasa da
 	// önceki turun servisi devralınır; o da yoksa runGuidedRoute sorar.
 	if route.Intent == guidedOpenPage && route.Service == "" && route.Page == "overview" {
@@ -2594,7 +2603,7 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 	case guidedSlowTraces:
 		evidence, sources, err = s.guidedSlowTracesBundle(ctx, emit, route.Service, route.Env, from, to, rangeS)
 	case guidedTraceDrill: // v0.10.1327 — en yavaş trace kritik yolu + o trace'lerin logları
-		evidence, sources, err = s.guidedTraceDrillBundle(ctx, emit, route.Service, route.Env, from, to, rangeS)
+		evidence, sources, err = s.guidedTraceDrillBundleFor(ctx, emit, route.Service, route.Env, question, from, to, rangeS) // QA 2026-12-19 — hata kaynağı sorusu ayrı demet
 	case guidedServiceReport: // v0.10.1337 — operasyonlar + teknik hatalar + trace/log kanıtı (copilot_service_report.go)
 		evidence, sources, err = s.guidedServiceReportBundle(ctx, emit, route, from, to, rangeS, loc) // v0.10.1415 — loc: HTTP grafik özeti saatleri
 	case guidedDeployImpact:

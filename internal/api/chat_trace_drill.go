@@ -621,12 +621,15 @@ func intentTraceDrillUpgrade(route guidedRoute, question string) guidedRoute {
 }
 
 // hasLatencyAsk — SAF: soru yavaşlık/timeout soruyor mu (kök-neden demetinin
-// kırılım kapısı).
+// kırılım kapısı). QA 2026-12-19: "neden bu kadar uzun sürüyor" (hasLongRunPhrase)
+// v1'de de gecikme sorusudur — v0.10.2136'nın "yalnız v2" sınırı bu ifade için
+// kalktı; kalan büyüme sözcükleri (uzuyor, gecikiyor, süre artışı) yalnız v2.
 func hasLatencyAsk(norm string) bool {
 	if hasSlowTraceSignal(norm) {
 		return true
 	}
-	if tokenHasPrefix(guidedTokens(norm), "yavaş", "yavas", "slow", "gecikme", "latency", "p99", "p95", "takıl") {
+	toks := guidedTokens(norm)
+	if tokenHasPrefix(toks, "yavaş", "yavas", "slow", "gecikme", "latency", "p99", "p95", "takıl") || hasLongRunPhrase(toks) {
 		return true
 	}
 	for _, s := range []string{"timeout", "timed out", "zaman aşım"} {

@@ -18240,3 +18240,18 @@ Operatör kararı. healthverdict.Service satır hükmüyle aynı hata kuralını
 üstü ama baseline'ın altındaki oran "Dikkat — yüksek ama düşüyor"; %5 altında düşen oran bulgu değil; yükselen,
 sabit ya da baseline'sız ≥%5 Sorunlu kalır. Açık problem kolu değişmedi (tek başına Dikkat). Yalnız CoSRE servis
 sağlığı cevabı, tarama aracı ve servis raporu etkilenir; Problem, bildirim ve alarm yolu bu hükmü kullanmaz.
+
+## 2026-12-19 — CoSRE canlı soru turu 3: göreli kıyas, hata kaynağı, "uzun sürüyor", JVM metni
+
+Operatör onayıyla üç eski yönlendirme kararı değişti.
+
+- Tek servis + göreli önceki pencere kıyası ("önceki saatle", "dünkü aynı saat", "geçen hafta"; kıyas fiili ya da
+  oran / p95 / gecikme / trafik adı gerekir) sağlık süpürmesine ve döngüye gitmez, iki pencerelik RED kıyas
+  demetine gider. "2026-11-26 — v0.10.2473" tırmanma kararının kıyas kolu bu soru için geçersiz.
+- Hata + kaynak işareti (kaynaklan, giderken, downstream, alt servis, "hangi servisten") ilk turda da trace_drill'e
+  gider; demet aşağı çağrı hata payı (çağrıya göre ilk 30 hedef) + hata dağılımı + hatalı trace örneği okur.
+  Filo sorusu ("hangi servis hata veriyor"), sahiplik ("kime ait") ve log sorusu bu yola girmez.
+  "2026-10-18 — v0.10.1327" kararının "geçmişsiz aynı soru bugünkü yolunda" ilkesi hata kaynağı için kalktı.
+- v1'de de "uzun sür*" gecikme sorusudur; "v0.10.2136 — YALNIZ v2" kararı bu ifade için kalktı.
+- JVM metriği yokken kullanıcı tek cümle görür; denenen metrik adları yalnız adım önizlemesinde kalır
+  ("2026-10-22 — v0.10.1432" kararındaki metin).

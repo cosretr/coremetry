@@ -835,7 +835,7 @@ func (s *Server) resourceJVMStage(ctx context.Context, emit func(string, any), r
 	case scopeWhy != "":
 		return stats, []string{"JVM/GC: " + scopeWhy + " — JVM/GC yorumu YAPMA."}, ""
 	case !present:
-		return stats, []string{"JVM/GC: VictoriaMetrics'te JVM metriği yok (son 24 sa; denenen yazımlar: " + tried + ") — JVM/GC yorumu YAPMA."}, ""
+		return stats, []string{resJVMAbsentPrefix + " (son 24 sa; denenen yazımlar: " + tried + ") — JVM/GC yorumu YAPMA."}, ""
 	}
 	if !force {
 		drill, why := decideResJVMDrill(resDrillFromStats(stats, true, route.ResDrillAsk))
@@ -933,8 +933,8 @@ func (s *Server) resourceJVMOnly(ctx context.Context, emit func(string, any), ro
 	if len(stats) == 0 {
 		text := strings.Join(lines, "\n")
 		text = strings.TrimSuffix(strings.Replace(text, " — JVM/GC yorumu YAPMA.", ".", 1), "\n")
-		route.DirectAnswer = text
-		emitGuidedStepResult(emit, n, "resource_investigation", text, nil)
+		route.DirectAnswer = resJVMDirectAnswerTR(text, route)
+		emitGuidedStepResult(emit, n, "resource_investigation", text, nil) // adım önizlemesi denenen yazımları taşır
 		return text, "VictoriaMetrics (JVM okunamadı/yok)", nil
 	}
 	var b strings.Builder
@@ -953,4 +953,30 @@ func (s *Server) resourceJVMOnly(ctx context.Context, emit func(string, any), ro
 	text := b.String()
 	emitGuidedStepResult(emit, n, "resource_investigation", text, nil)
 	return text, "VictoriaMetrics JVM · resource_investigation/jvm", nil
+}
+
+// resJVMAbsentPrefix — "JVM metriği yok" satırının başı (resJVMDirectAnswerTR
+// bu satırı tanır).
+const resJVMAbsentPrefix = "JVM/GC: VictoriaMetrics'te JVM metriği yok"
+
+// resJVMDirectAnswerTR — SAF (QA 2026-12-19, DECISIONS v0.10.1432 R2'nin
+// kullanıcı metni ters çevrildi): JVM metriği hiç yoksa kullanıcı denenen
+// metrik yazımlarını değil kısa hükmü görür; yazımlar adım önizlemesinde
+// kalır. Okunamadı / kapsam / yapılandırma satırları aynen döner.
+func resJVMDirectAnswerTR(text string, route *guidedRoute) string {
+	if !strings.HasPrefix(text, resJVMAbsentPrefix) {
+		return text
+	}
+	target := route.Service
+	if target == "" || route.ResKind == resKindPod || route.ResKind == resKindWorkload {
+		target = route.ResTarget
+	}
+	why := "JVM değil ya da metrik toplanmıyor" // pod / workload / adsız hedef: özne nötr
+	if route.ResKind == resKindService || (route.ResKind == "" && route.Service != "") {
+		why = "servis JVM değil ya da metrik toplanmıyor"
+	}
+	if target == "" {
+		return "Son 24 saatte JVM heap metriği bulunamadı (" + why + ")."
+	}
+	return target + " için son 24 saatte JVM heap metriği bulunamadı (" + why + ")."
 }

@@ -441,6 +441,13 @@ func TestRootCauseWantsTraceDrill(t *testing.T) {
 		"neden socketimeoutexception almış": true,
 		"zaman aşımı neden oluyor":          true,
 		"payments neden patladı":            false,
+		// QA 2026-12-19 — "uzun sür*" v1'de de gecikme sorusu (hasLongRunPhrase).
+		tdSvc + " neden bu kadar uzun sürüyor?": true,
+		"batch işi neden uzun sürdü":            true,
+		tdSvc + " durumu nasıl":                 false,
+		tdSvc + " hataları neler":               false,
+		"uzun süredir hata var mı":              false,
+		tdSvc + " sürümü ne":                    false,
 	} {
 		if got := hasLatencyAsk(normalizeGuidedMsg(q)); got != want {
 			t.Errorf("hasLatencyAsk(%q)=%v", q, got)

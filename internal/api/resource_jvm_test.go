@@ -589,9 +589,21 @@ func TestResourceJVMRunPartialAndAbsent(t *testing.T) {
 	// JVM metriği yok → dürüst cevap, anlatım yok, sorgu yok.
 	vm = &fakeJVMReader{fakeChartReader: &fakeChartReader{labels: map[string][]string{}}}
 	route = riRoute(resKindService, "orders-api", "orders-api", resFamJVM)
-	_, _, _ = (&Server{}).resourceRun(context.Background(), (&mcEvents{}).emit(), route, resourceDeps{VM: vm, IsVM: true}, riTo, 3600, time.UTC)
-	if !strings.Contains(route.DirectAnswer, "VictoriaMetrics'te JVM metriği yok (son 24 sa; denenen yazımlar: jvm.memory.used, jvm_memory_used") || len(vm.queries()) != 0 {
+	absentEv := &mcEvents{}
+	_, _, _ = (&Server{}).resourceRun(context.Background(), absentEv.emit(), route, resourceDeps{VM: vm, IsVM: true}, riTo, 3600, time.UTC)
+	if preview := mustJSON(t, absentEv.steps); !strings.Contains(preview, "denenen yazımlar: jvm.memory.used, jvm_memory_used") {
+		t.Errorf("JVM yok: adım önizlemesi denenen yazımları taşımalı: %s", preview)
+	}
+	// QA 2026-12-19: kullanıcı kısa hükmü görür; denenen yazımlar yalnız adım önizlemesinde.
+	if route.DirectAnswer != "orders-api için son 24 saatte JVM heap metriği bulunamadı (servis JVM değil ya da metrik toplanmıyor)." || len(vm.queries()) != 0 {
 		t.Errorf("JVM yok: %q %v", route.DirectAnswer, vm.queries())
+	}
+	if strings.Contains(route.DirectAnswer, "jvm_memory_used") {
+		t.Errorf("JVM yok: kullanıcı metni denenen yazımları taşımamalı: %q", route.DirectAnswer)
+	}
+	// Pod hedefi: özne nötr ("servis" denmez).
+	if got := resJVMDirectAnswerTR(resJVMAbsentPrefix+" (…)", &guidedRoute{ResKind: resKindPod, ResTarget: "orders-api-7d9f-x2k", Service: "orders-api"}); got != "orders-api-7d9f-x2k için son 24 saatte JVM heap metriği bulunamadı (JVM değil ya da metrik toplanmıyor)." {
+		t.Errorf("pod hedefi: %q", got)
 	}
 	// VM yok → dürüst "yapılandırılmamış".
 	route = riRoute(resKindService, "orders-api", "orders-api", resFamJVM)
