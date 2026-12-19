@@ -39,11 +39,12 @@ type fastThinkIn struct {
 	ProblemScope bool           // sohbet bağlamında problemId (araştırma)
 	Tier         complexityTier // karmaşıklık kademesi
 	Route        string         // chatWouldRoute: fast | investigation
+	Health       bool           // servis / takım sağlığı sorusu (chat_health_thinking.go) — düşünür
 }
 
 // fastThinkingTurn — SAF karar tablosu (TestFastThinkingTurn).
 func fastThinkingTurn(on bool, in fastThinkIn) bool {
-	return on && !in.Deep && !in.ProblemScope && in.Tier == complexitySimple && in.Route == wouldRouteFast
+	return on && !in.Deep && !in.ProblemScope && !in.Health && in.Tier == complexitySimple && in.Route == wouldRouteFast
 }
 
 type fastThinkTurnKey struct{}

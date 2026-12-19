@@ -481,7 +481,7 @@ func (s *Service) effectiveThinking(ctx context.Context, p ModelProfile) (thinki
 	surface := ThinkSurfaceOf(ctx)
 	mode, stored := s.thinkingModeStored(surface)
 	if !stored {
-		mode, _ = unsavedThinkMode(surface, capsForProfile(p), DeepAnswerFrom(ctx))
+		mode, _ = unsavedThinkMode(surface, capsForProfile(p), DeepAnswerFrom(ctx) || (surface == ThinkInvestigation && healthThinkingFrom(ctx)))
 	}
 	return ResolveSurfaceThinking(mode, p.Thinking), mode == ThinkModeInherit
 }

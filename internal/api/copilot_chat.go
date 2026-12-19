@@ -1281,7 +1281,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	dm.problemScope = pageCtx != nil && pageCtx.ProblemID != ""
 	dm.complexity = loopCx.Tier
 	xch.noteComplexity(loopCx)
-	ctx = s.chatFastThinking(ctx, xch, fastThinkIn{Deep: dm.On, ProblemScope: dm.problemScope, Tier: loopCx.Tier, Route: chatWouldRoute(lastUserText(req.Messages))}) // v0.10.2499 — basit tur: düşünme kapalı (chat_fast_thinking.go); ayar kapalıyken ctx aynen
+	healthAsk := healthThinkAsk(lastUserText(req.Messages), s.guidedServiceNames(ctx), s.guidedEnvNames(ctx)) // operatör 2026-12-19 — sağlık sorusu düşünür
+	if healthAsk {
+		ctx = copilot.WithHealthThinking(ctx)
+	}
+	ctx = s.chatFastThinking(ctx, xch, fastThinkIn{Deep: dm.On, ProblemScope: dm.problemScope, Tier: loopCx.Tier, Route: chatWouldRoute(lastUserText(req.Messages)), Health: healthAsk}) // v0.10.2499 — basit tur: düşünme kapalı (chat_fast_thinking.go); ayar kapalıyken ctx aynen
 	if len(loopCx.Subs) > 0 {
 		emitGuidedContextStep(emit, planStepLabelTR(len(loopCx.Subs))) // adım, çağrı değil
 	}
