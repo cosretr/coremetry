@@ -270,7 +270,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
                 <Field label="Max tokens" small hint="boş = küresel" value={draft.maxTokens} onChange={e => set({ maxTokens: e.target.value })} inputMode="numeric" />
                 <Field label="Temperature" small hint="boş = küresel; 0 bir değerdir; Anthropic profillerinde uygulanmaz" value={draft.temperature} onChange={e => set({ temperature: e.target.value })} inputMode="decimal" />
                 <Field label="Timeout (s)" small hint="boş = küresel" value={draft.timeoutS} onChange={e => set({ timeoutS: e.target.value })} inputMode="numeric" />
-                <Field label="Max concurrent calls" small hint="boş = 2; aynı sunucuyu kullanan profillerin en büyüğü geçerli" value={draft.maxConcurrent} onChange={e => set({ maxConcurrent: e.target.value })} inputMode="numeric" />
+                <Field label="Max concurrent calls" small hint="boş = 8 (özel base URL) ya da 2 (bulut); aynı sunucuyu kullanan profillerin en büyüğü geçerli" value={draft.maxConcurrent} onChange={e => set({ maxConcurrent: e.target.value })} inputMode="numeric" />
               </div>
               {/* v0.10.534 (modelcaps) — düşünme anahtarı modelin ailesine göre gövdeye iner
                   (Qwen3: chat_template_kwargs.enable_thinking); anahtarı bilinmeyen ailede

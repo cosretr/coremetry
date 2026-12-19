@@ -70,8 +70,8 @@ func TestHostInteractiveLimits(t *testing.T) {
 	got := hostInteractiveLimits([]ModelProfile{
 		{ID: "a", Provider: ProviderOpenAI, BaseURL: "http://gw.local:8000/v1", MaxConcurrent: 4},
 		{ID: "b", Provider: ProviderOpenAI, BaseURL: "http://gw.local:8000/v1/", MaxConcurrent: 8},
-		{ID: "c", Provider: ProviderOpenAI, BaseURL: "http://gw.local:8000/v1"},                   // ayarsız: düşürmez
-		{ID: "d", Provider: ProviderOpenAI, BaseURL: "http://other:9000/v1"},                      // ayarsız host: yok
+		{ID: "c", Provider: ProviderOpenAI, BaseURL: "http://gw.local:8000/v1"},                   // ayarsız özel uç: SelfHostedMaxConcurrent
+		{ID: "d", Provider: ProviderOpenAI, BaseURL: "http://other:9000/v1"},                      // ayarsız özel uç: 8
 		{ID: "e", Provider: ProviderAnthropic, MaxConcurrent: 3},                                  // bulut varsayılanı
 		{ID: "f", Provider: ProviderOpenAI, MaxConcurrent: 6},                                     // bulut varsayılanı
 		{ID: "g", Provider: ProviderOpenAI, BaseURL: "http://gw.local:8001/v1", MaxConcurrent: 1}, // port ayrı host
@@ -79,7 +79,7 @@ func TestHostInteractiveLimits(t *testing.T) {
 		{ID: "i", Provider: ProviderGitHub, MaxConcurrent: 2},                                     // github bulutu
 		{ID: "j", Provider: ProviderOpenAI, BaseURL: "://bad", MaxConcurrent: 9},                  // ayrışmayan uç atlanır
 	})
-	want := map[string]int{"gw.local:8000": 8, "api.anthropic.com": 3, "api.openai.com": 6, "gw.local:8001": 1, "api.githubcopilot.com": 2}
+	want := map[string]int{"gw.local:8000": 8, "other:9000": SelfHostedMaxConcurrent, "api.anthropic.com": 3, "api.openai.com": 6, "gw.local:8001": 1, "api.githubcopilot.com": 2}
 	if len(got) != len(want) {
 		t.Fatalf("got %v want %v", got, want)
 	}
@@ -104,8 +104,8 @@ func TestSetProfilesRecomputesGateLimits(t *testing.T) {
 	s := &Service{}
 	gw := "http://gw.local:8000/v1"
 	s.SetProfiles([]ModelProfile{{ID: "a", Provider: ProviderOpenAI, BaseURL: gw}}, "a", nil)
-	if n := limit("gw.local:8000"); n != gateInteractiveMax {
-		t.Fatalf("ayarsız: %d", n)
+	if n := limit("gw.local:8000"); n != SelfHostedMaxConcurrent {
+		t.Fatalf("ayarsız özel uç (operatör 2026-12-19): %d", n)
 	}
 	s.SetProfiles([]ModelProfile{
 		{ID: "a", Provider: ProviderOpenAI, BaseURL: gw, MaxConcurrent: 4},
@@ -119,8 +119,12 @@ func TestSetProfilesRecomputesGateLimits(t *testing.T) {
 		t.Fatalf("b silindi: %d", n)
 	}
 	s.SetProfiles([]ModelProfile{{ID: "a", Provider: ProviderOpenAI, BaseURL: gw}}, "a", nil)
-	if n := limit("gw.local:8000"); n != gateInteractiveMax {
-		t.Fatalf("temizlenince varsayılan: %d", n)
+	if n := limit("gw.local:8000"); n != SelfHostedMaxConcurrent {
+		t.Fatalf("temizlenince özel uç varsayılanı: %d", n)
+	}
+	s.SetProfiles([]ModelProfile{{ID: "a", Provider: ProviderAnthropic}}, "a", nil)
+	if n := limit("api.anthropic.com"); n != gateInteractiveMax {
+		t.Fatalf("bulut varsayılanı 2 kalır: %d", n)
 	}
 }
 

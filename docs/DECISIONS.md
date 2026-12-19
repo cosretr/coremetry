@@ -18384,3 +18384,9 @@ Operatör kararı (prod ağ geçidi daha fazla eşzamanlı çağrıyı kaldırı
 düşürmez. Profil kaydında ve config reload'da yeniden hesaplanır; yükselen sınır bekleyenleri FIFO sırasıyla başlatır,
 düşen sınır uçuştaki çağrıyı kesmez. Arka plan sınırı (1) değişmedi. Ayar yokken davranış aynı. Settings çevrilmediği
 için yeni İngilizce etiket admin sayacını 1593 → 1594 yükseltti.
+
+## 2026-12-19 — Özel ağ geçidi profillerinde eşzamanlılık varsayılanı 8
+
+Operatör kararı ("prod ayarını da varsayılan yap"). maxConcurrent boşken OpenAI-uyumlu ve base URL'i admin'ce girilmiş
+profil 8 eşzamanlı etkileşimli çağrı alır (prod yerel LLM ağ geçidi); base URL'i boş bulut varsayılanları (Anthropic /
+OpenAI / GitHub) 2'de kalır. Host adına bakılmaz. Açık değer her zaman kazanır; aynı host'ta en büyük değer geçerli.

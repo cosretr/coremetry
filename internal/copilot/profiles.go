@@ -355,18 +355,40 @@ func (s *Service) setProfilesLocked(profiles []ModelProfile, defaultID string, s
 func hostInteractiveLimits(profiles []ModelProfile) map[string]int {
 	out := map[string]int{}
 	for _, p := range profiles {
-		if p.MaxConcurrent <= 0 {
+		n := effectiveMaxConcurrent(p)
+		if n <= 0 {
 			continue
 		}
 		h := profileHost(p)
 		if h == "" {
 			continue
 		}
-		if p.MaxConcurrent > out[h] {
-			out[h] = p.MaxConcurrent
+		if n > out[h] {
+			out[h] = n
 		}
 	}
 	return out
+}
+
+// SelfHostedMaxConcurrent — operatör kararı 2026-12-19: kendi ağ geçidine
+// (OpenAI-uyumlu, özel base URL) bağlı profilin maxConcurrent boşken
+// varsayılanı. Prod'daki yerel LLM ağ geçidi paralel çağrıyı kaldırır; bulut
+// sağlayıcı varsayılanları (base URL boş: Anthropic / OpenAI / GitHub) 2'de
+// kalır (gateInteractiveMax) — hız sınırı hatası riski.
+const SelfHostedMaxConcurrent = 8
+
+// effectiveMaxConcurrent — SAF: profilin kapıya önerdiği etkileşimli sınır.
+// Açık değer kazanır; boşsa özel base URL'li OpenAI-uyumlu profil
+// SelfHostedMaxConcurrent, diğerleri 0 (= kapı varsayılanı 2). Host adına
+// bakılmaz: ayrım yalnız sağlayıcı türü + base URL'in admin'ce girilmiş olması.
+func effectiveMaxConcurrent(p ModelProfile) int {
+	if p.MaxConcurrent > 0 {
+		return p.MaxConcurrent
+	}
+	if p.Provider == ProviderOpenAI && strings.TrimSpace(p.BaseURL) != "" {
+		return SelfHostedMaxConcurrent
+	}
+	return 0
 }
 
 // profileHost — SAF: profilin çağrı host'u (kapı anahtarı).
