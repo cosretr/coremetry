@@ -424,40 +424,6 @@ func TestTraceEventBudgetsScale(t *testing.T) {
 	}
 }
 
-func TestSpanExplainBudgetsScale(t *testing.T) {
-	var spans []chstore.SpanRow
-	root := chstore.SpanRow{SpanID: "aaaaaaaaaaaa0000", Name: "GET /orders", ServiceName: "orders-api", Kind: "server", StartTime: 0, EndTime: 500_000_000}
-	root.Attributes = map[string]string{}
-	for i := 0; i < 60; i++ {
-		root.Attributes[fmt.Sprintf("attr.%02d", i)] = esText("değer", 700)
-	}
-	spans = append(spans, root)
-	for i := 1; i < 120; i++ {
-		spans = append(spans, chstore.SpanRow{SpanID: fmt.Sprintf("aaaaaaaaaaaa%04x", i), ParentSpanID: root.SpanID, Name: fmt.Sprintf("step %03d", i),
-			ServiceName: "orders-api", Kind: "internal", StartTime: int64(i) * 1_000_000, EndTime: int64(i)*1_000_000 + 2_000_000})
-	}
-	u1, u8 := spanExplainUserScaled(esTrace, spans, root, 1), spanExplainUserScaled(esTrace, spans, root, 8)
-	if u1 != spanExplainUser(esTrace, spans, root) {
-		t.Fatal("ölçek 1 = bugünkü fonksiyon")
-	}
-	for _, want := range []string{`"listed":40`, `"childrenOmitted":104`, `"attrsOmitted":20`} {
-		if !strings.Contains(u1, want) {
-			t.Errorf("ölçek 1: %s beklenir (bugünkü tavanlar 40 / 15 / 40)", want)
-		}
-	}
-	if strings.Contains(u1, root.Attributes["attr.00"]) || !strings.Contains(u1, string([]rune(root.Attributes["attr.00"])[:300])+"…") {
-		t.Error("ölçek 1: attribute 300 rune'da kesilir")
-	}
-	for _, want := range []string{`"listed":120`, `"childrenOmitted":`, `"attrsOmitted":`} {
-		if has := strings.Contains(u8, want); has != (want == `"listed":120`) {
-			t.Errorf("ölçek 8: %s (var=%v)", want, has)
-		}
-	}
-	if !strings.Contains(u8, root.Attributes["attr.59"]) {
-		t.Error("ölçek 8: 60 attribute tam değerleriyle")
-	}
-}
-
 func TestOracleBlockBudgetScales(t *testing.T) {
 	names := map[string]string{"src1": "hata-tablosu"}
 	rows := func(n int) []chstore.OracleErrorRow {
@@ -1050,7 +1016,7 @@ func TestRoundBudgetNarrowProfileGetsOwnScale(t *testing.T) {
 // Model adı modelcaps DIŞINDA aranmaz: bütçe yerleri yalnız erişimciyi sorar.
 func TestEvidenceScaleNoModelNamesOutsideModelcaps(t *testing.T) {
 	for _, f := range []string{"evidence_scale.go", "chat_tool_budget.go", "explain_trace_events.go", "explain_trace_input.go",
-		"explain_span.go", "copilot_drawer.go", "chat_trace_drill.go", "chat_source_discovery.go", "chat_round_budget.go"} {
+		"copilot_drawer.go", "chat_trace_drill.go", "chat_source_discovery.go", "chat_round_budget.go"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -1066,7 +1032,6 @@ func TestEvidenceScaleNoModelNamesOutsideModelcaps(t *testing.T) {
 		"explain_trace_input.go":   {"evScale := s.evidenceScale(ctx)", "scaleCap(traceExplainSpanCap, evScale)", "traceEventLimitsFor(evScale)"},
 		"explain_trace_logs.go":    {"scaleCap(traceExplainLogLines, evScale)", "scaleCap(traceExplainLogsBlockBytes, evScale)"},
 		"explain_trace_events.go":  {"evScale := s.evidenceScale(ctx)"},
-		"explain_span.go":          {"spanExplainUserScaled(traceID, spans, *target, s.evidenceScale(ctx))"},
 		"copilot_drawer.go":        {`s.evidenceScaleSurface(ctx, "chat-drawer")`, "clampDrawerEvidenceScaled(in.User, in.LogsBlock, evScale)"},
 		"copilot_guided.go":        {`s.evidenceScaleSurface(ctx, "chat-guided")`},
 		"chat_source_discovery.go": {"s.evidenceScaleSurface(ctx, aisurface.ChatRecords)"},

@@ -32,11 +32,12 @@ const (
 	TypeTopology = "topology"
 	// TypeChartsSignals — v0.10.1407 (Tek CoSRE adım 4): Service → Details
 	// grafik açıklamasının ölçülmüş sinyalleri (deploy/problem/anomali/op-delta)
-	// + pencere/kapsam (api/copilot_service_charts.go; FE ChartsSignalsCard).
+	// + pencere/kapsam (FE ChartsSignalsCard). 2026-12-19 — üreticisi
+	// (explain-charts) silindi; tür arşivdeki eski turları çizmek için kalır.
 	TypeChartsSignals = "charts_signals"
 	// TypeLogSpike — v0.10.1407: log artışı açıklamasının deterministik kanıtı
-	// (mcptools.LogSpikeResult + kapsam; api/copilot_explain_log_spike.go;
-	// FE LogSpikeCard).
+	// (mcptools.LogSpikeResult + kapsam; FE LogSpikeCard). 2026-12-19 —
+	// üreticisi (explain-log-spike) silindi; tür arşiv çizimi için kalır.
 	TypeLogSpike = "log_spike"
 	// TypeMetricPanel — v0.10.1435: panelden "Bu grafiği açıkla" turunun
 	// kanıtı (grafik + brush bölgesi + ölçüm; api/explain_metric_panel.go;

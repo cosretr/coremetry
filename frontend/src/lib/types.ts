@@ -11890,7 +11890,8 @@ export interface BehaviorChangeDetails {
 }
 
 // ── ServiceCharts AI çekmecesi (v0.9.1031, onaylı mockup) ──────────────
-// /api/copilot/explain-charts yanıtı. Anlatım (explanation) ile KANIT
+// Eski /api/copilot/explain-charts yanıtı (uç 2026-12-19'da silindi; tipler
+// arşivdeki charts_signals bloğunu çizen ChartsSignalsCard için). Anlatım ile KANIT
 // (signals) AYRI yollardan gelir: sinyaller CH'den deterministik toplanır,
 // yalnız düzyazı LLM'den. Model hata verse bile tablo doğru kalır.
 

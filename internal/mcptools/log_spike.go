@@ -3,10 +3,10 @@ package mcptools
 // log_spike.go — v0.10.1284 (AI SRE Faz 1a): explain_log_spike — "log artışını
 // ne açıklıyor".
 //
-// TEK çekirdek, üç tüketici (ReadServiceSweep deseni): RunLogSpike →
-// (a) MCP / sohbet aracı explain_log_spike (JSON), (b) Logs sayfasının ✨
-// yüzeyi (/api/copilot/explain-log-spike → Türkçe kanıt + anlatım), (c) Faz
-// 1b orkestratörü (internal/sre, sohbet katmanı olmadan, süreç içi).
+// TEK çekirdek (ReadServiceSweep deseni): RunLogSpike → (a) MCP / sohbet
+// aracı explain_log_spike (JSON), (b) Faz 1b orkestratörü (internal/sre,
+// sohbet katmanı olmadan, süreç içi). Logs sayfasının ✨ HTTP yüzeyi
+// (/api/copilot/explain-log-spike) 2026-12-19'da silindi (çağıranı yoktu).
 //
 // Akış (bütçe 15 s; halka tavanları hopDeadline ile):
 //

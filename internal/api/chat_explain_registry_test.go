@@ -348,10 +348,7 @@ func TestExplainRegistryHandlersUnchanged(t *testing.T) {
 	}{
 		{"problem", xrPost("/x", "", map[string]string{"id": "nope"}, (*Server).copilotExplainProblem, s), 404, "problem not found\n"},
 		{"runbook", xrPost("/x", "", map[string]string{"id": "nope"}, (*Server).copilotRunbook, s), 404, "problem not found\n"},
-		{"incident", xrPost("/x", "", map[string]string{"id": "nope"}, (*Server).copilotExplainIncident, s), 404, "incident not found\n"},
 		{"anomaly", xrPost("/x", "", map[string]string{"id": "nope"}, (*Server).copilotExplainAnomaly, s), 404, "anomaly not found\n"},
-		{"span parametresiz", xrPost("/x", "", map[string]string{"traceId": defTestTrace}, (*Server).copilotExplainSpan, s), 400, "span query param required\n"},
-		{"span trace'te yok", xrPost("/x?span=ffffffffffffffff", "", map[string]string{"traceId": defTestTrace}, (*Server).copilotExplainSpan, s), 404, "span not found in trace\n"},
 		{"log arka ucu yok", xrPost("/x", `{"tsNs":"1700000000000000000","service":"orders-api"}`, nil, (*Server).copilotExplainLog, s), 503, ""},
 	} {
 		if c.w.Code != c.code || (c.body != "" && c.w.Body.String() != c.body) {

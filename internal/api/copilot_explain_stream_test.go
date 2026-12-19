@@ -312,7 +312,7 @@ func TestExplainWantsStream(t *testing.T) {
 		{"?span=abc&stream=1", true},
 	}
 	for _, tc := range cases {
-		r := httptest.NewRequest(http.MethodPost, "/api/copilot/explain-span/t1"+tc.q, nil)
+		r := httptest.NewRequest(http.MethodPost, "/api/copilot/explain-trace/t1"+tc.q, nil)
 		if got := explainWantsStream(r); got != tc.want {
 			t.Errorf("explainWantsStream(%q) = %v; want %v", tc.q, got, tc.want)
 		}
@@ -327,9 +327,7 @@ func TestExplainWantsStream(t *testing.T) {
 // explainStreamWired — deliverExplain'e bağlı tek-atış ✨ handler'ları.
 var explainStreamWired = []string{
 	"copilotExplainTrace",
-	"copilotExplainSpan",
 	"copilotExplainProblem",
-	"copilotExplainIncident",
 	"copilotExplainAnomaly",
 	"copilotExplainException",
 	"copilotRunbook",
@@ -342,17 +340,11 @@ var explainStreamWired = []string{
 // gövdesinden akan yüzeyleri kapsıyor; aşağıdakiler kendi küçük
 // panellerinde/farklı sözleşmelerde yaşıyor ve ayrı dilimde bağlanacak.
 var explainStreamDeferred = map[string]string{
-	"copilotChat":      "zaten SSE (kendi akışı)",
-	"copilotNLToQuery": "JSON kipi — akan token anlamsız",
-	// v0.10.1407 — ✨ düğmesi artık sohbete tur gönderir (akan cevap orada); HTTP
-	// ucu kanıt + anlatım tek JSON, explain önbelleğinde sohbetle tek satır.
-	"copilotExplainCharts": "kanıt + anlatım tek JSON; akan yol sohbet turu (v0.10.1407)",
-	// v0.10.1284 — explain-charts emsali: kanıt (grafik + katkı tablosu) + anlatım
-	// TEK JSON'da, model düşse de kanıt döner.
-	"copilotExplainLogSpike": "kanıt + anlatım tek JSON; akan yol sohbet turu (v0.10.1407)",
-	"explainShift":           "bağımsız küçük panel — Faz 1.5 takibi",
-	"explainAlertNoise":      "bağımsız küçük panel — Faz 1.5 takibi",
-	"explainLogPatterns":     "bağımsız küçük panel — Faz 1.5 takibi",
+	"copilotChat":        "zaten SSE (kendi akışı)",
+	"copilotNLToQuery":   "JSON kipi — akan token anlamsız",
+	"explainShift":       "bağımsız küçük panel — Faz 1.5 takibi",
+	"explainAlertNoise":  "bağımsız küçük panel — Faz 1.5 takibi",
+	"explainLogPatterns": "bağımsız küçük panel — Faz 1.5 takibi",
 	// Log Search Faz 6 — /logs cevap kartı (coremetry/logs/LogsAiAnswer):
 	// anlatım + sunucunun deterministik bağlantıları tek JSON.
 	"copilotExplainLogs":        "Logs cevap kartı — anlatım + bağlantılar tek JSON (Log Search 6.3)",

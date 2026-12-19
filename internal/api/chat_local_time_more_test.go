@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/logstore"
-	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 func TestRemainingModelInputsLocalTime(t *testing.T) {
@@ -68,15 +67,6 @@ func TestRemainingModelInputsLocalTime(t *testing.T) {
 	got := renderExplainLogsTR(logstore.Filter{Service: "svc-a"}, logDigest{}, lr, true, 0, ist)
 	if !strings.Contains(got, "Saatler Europe/Istanbul diliminde.") || !strings.Contains(got, "- 22:37:00.000 ERROR") || !strings.Contains(got, "2026-12-03T19:37:00Z timeout") {
 		t.Errorf("log satırı yerel değil ya da gövde değişti:\n%s", got)
-	}
-
-	// Log artışı.
-	sp := mcptools.LogSpikeResult{Request: map[string]any{}, Spike: &mcptools.LogSpikeWindow{FromMs: from.UnixMilli(), ToMs: at.UnixMilli(), Source: "given", BaseFromMs: from.Add(-time.Hour).UnixMilli(), BaseToMs: from.UnixMilli()}}
-	if got := renderLogSpikeTR(sp, nil); !strings.Contains(got, "ARTIŞ: 18:37–19:37 UTC (") {
-		t.Errorf("nil dilim baytı:\n%s", got)
-	}
-	if got := renderLogSpikeTR(sp, ist); !strings.Contains(got, "ARTIŞ: 21:37–22:37 (Europe/Istanbul) (") || !strings.Contains(got, "taban 20:37–21:37") {
-		t.Errorf("artış yerel değil:\n%s", got)
 	}
 
 	// Trace drill log satırı.

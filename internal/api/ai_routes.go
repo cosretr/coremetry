@@ -121,19 +121,17 @@ func (s *Server) registerAIRoutes(mux *http.ServeMux) {
 	// v0.5.255 — natural-language → DSL filter converter. /explore
 	// gets a "✦ Natural language" input that feeds this endpoint.
 	mux.HandleFunc("POST   /api/copilot/nl-to-query", s.requireCopilot(s.copilotNLToQuery))
-	mux.HandleFunc("POST   /api/copilot/explain-span/{traceId}", s.requireCopilot(s.copilotExplainSpan))
 	mux.HandleFunc("POST   /api/copilot/explain-problem/{id}", s.requireCopilot(s.copilotExplainProblem))
-	mux.HandleFunc("POST   /api/copilot/explain-incident/{id}", s.requireCopilot(s.copilotExplainIncident))
 	mux.HandleFunc("POST   /api/copilot/explain-anomaly/{id}", s.requireCopilot(s.copilotExplainAnomaly))
 	// 2026-12-19 (S15, D8 a) — POST /api/copilot/explain-service kaldırıldı
 	// (istemcide çağıranı yoktu); kurucusu sohbet turunda yaşıyor
-	// (explain_service_health.go). v0.9.1031 — ServiceCharts AI çekmecesi;
-	// ai_calls'ta "explain-charts" olarak AYRI görünür.
-	mux.HandleFunc("POST   /api/copilot/explain-charts", s.requireCopilot(s.copilotExplainCharts))
+	// (explain_service_health.go).
+	// 2026-12-19 (Denetim S13/S14/S15, operatör kararı) — çağıranı kalmayan
+	// explain-span, explain-incident, explain-charts ve explain-log-spike
+	// kaldırıldı; istemleri evalset'te (Span / Incident / ServiceCharts) yaşıyor.
 	mux.HandleFunc("POST   /api/copilot/explain-shift", s.requireCopilot(s.explainShift))                     // v0.9.1071 — /shift ✨
 	mux.HandleFunc("POST   /api/copilot/explain-alert-noise", s.requireCopilot(s.explainAlertNoise))          // v0.9.1080 — F3.3 gürültü anlatıcısı ✨
 	mux.HandleFunc("POST   /api/copilot/explain-log-patterns", s.requireCopilot(s.explainLogPatterns))        // v0.9.1100 — F3.5 desen anlatıcısı ✨
-	mux.HandleFunc("POST   /api/copilot/explain-log-spike", s.requireCopilot(s.copilotExplainLogSpike))       // v0.10.1284 — AI SRE Faz 1a: log artışını ne açıklıyor ✨
 	mux.HandleFunc("POST   /api/copilot/explain-log", s.requireCopilot(s.copilotExplainLog))                  // v0.10.1291 — CoSRE: tek log satırı ✨ (logstore üzerinden yeniden okur)
 	mux.HandleFunc("POST   /api/copilot/explain-logs", s.requireCopilot(s.copilotExplainLogs))                // Log Search 6.3 — "Bu logları açıkla" (desen özeti + seçili satırlar)
 	mux.HandleFunc("POST   /api/copilot/logs-nl-query", s.requireCopilot(s.copilotLogsNLQuery))               // Log Search 6.6 — cümle → KQL önerisi (çalıştırmaz)

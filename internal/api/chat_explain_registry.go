@@ -12,8 +12,7 @@ package api
 //   tür → {yüzey (explain-…:chat, aisurface kayıtlı), adım çipi, kurucu}
 //
 // Kurucular (build*Explain) ✨ HTTP düğmesinin KENDİ kurucularıdır
-// (explain_span.go, explain_problem.go, explain_incident.go,
-// explain_anomaly.go, explain_service_health.go, explain_runbook.go,
+// (explain_problem.go, explain_anomaly.go, explain_service_health.go, explain_runbook.go,
 // copilot_explain_log.go): düğme ve sohbet AYNI explainBuilt'i kullanır,
 // yani istem çifti ve önbellek anahtarı (explainCacheKey(system, user, ""))
 // BAYT BAYT aynı → tek önbellek satırı; ikinci çağrı LLM'siz isabet
@@ -21,11 +20,10 @@ package api
 // v0.10.1400'ün kendi turlarıyla (chat_explain_turn.go) kayıtta durur.
 //
 // v0.10.1407 (Tek CoSRE adım 4) — charts (Service → Details grafik ✨'ları)
-// ve log-spike (Logs histogramı ✨) da kayıtta: kurucuları
-// buildChartsExplain / buildLogSpikeExplain (HTTP düğmesiyle ortak), cevabı
-// ölçülmüş kanıtın tipli bloğuyla (charts_signals / log_spike) birlikte
-// döner; künyenin renderer'ı "charts" / "log-spike" → istemci kartı çizer.
-// Bu iki tür KANIT-ÖNCE: model düşse de blok + dürüst satır cevaptır.
+// ve log-spike (Logs histogramı ✨) kayda girmişti; 2026-12-19'da sohbet
+// turları (S15) ve HTTP uçları (S13/S14/S15: explain-span, explain-incident,
+// explain-charts, explain-log-spike) kurucularıyla birlikte silindi. Arşivde
+// kalan charts_signals / log_spike blokları istemci kartlarıyla çizilir.
 //
 // Endpoint kayıtta YOK: ayrı bir explain yüzeyi/istemi yok — istemci görünür
 // soruyu (endpointAskQuestion) pencereyle gönderir, operasyon ön-getirmesi
@@ -87,7 +85,7 @@ type explainBuilt struct {
 	Renderer string
 	// Blocks — v0.10.1407: cevapla birlikte yayılan tipli kanıt blokları
 	// (charts_signals / log_spike). Doluysa tür KANIT-ÖNCE: model düşse de
-	// bloklar + dürüst satır cevaptır (buildChartsResult sözleşmesi).
+	// bloklar + dürüst satır cevaptır (eski buildChartsResult sözleşmesi).
 	Blocks []explainBlock
 	// Unexplained — v0.10.1407: anlatılacak ölçüm yok (log-spike kanıtı
 	// okunamadı); LLM çağrılmaz, bu metin cevaptır (bloklar yine yayılır).
@@ -163,17 +161,14 @@ type explainStore interface {
 	// eski ServiceNeighbors (ham spans, DB/dış çağrıya kör) silindi.
 	ReadServiceTopologyAggForFocus(ctx context.Context, from, to time.Time, focus string, hops, limit int) ([]chstore.ServiceTopologyEdge, error)
 	GetTraces(ctx context.Context, f chstore.TraceFilter) ([]chstore.TraceRow, uint64, bool, error)
-	GetIncident(ctx context.Context, id string) (*chstore.Incident, error)
-	IncidentProblems(ctx context.Context, incidentID string) ([]string, error)
 	ListProblems(ctx context.Context, f chstore.ProblemFilter) ([]chstore.Problem, error)
 	GetAnomalyEvent(ctx context.Context, id string, activeAge time.Duration) (*chstore.AnomalyEvent, error)
 	GetServiceDeploys(ctx context.Context, service string, from, to time.Time) ([]chstore.Deploy, error)
 	QuerySpanMetricMulti(ctx context.Context, f chstore.SpanMetricBatchFilter) (map[string][]chstore.SpanMetricSeries, int, error)
 	FindSimilarResolvedProblems(ctx context.Context, service, ruleID string, limit int) ([]chstore.Problem, error)
-	// v0.10.1407 — grafik kanıtı (buildServiceChartsInput).
-	// v0.10.2081 — eski olaylar + ML olayları (chstore.ListAnomalyFeed).
-	ListAnomalyFeed(ctx context.Context, f chstore.ListAnomalyEventsFilter) ([]chstore.AnomalyEvent, error)
-	GetOperationSummaryCompared(ctx context.Context, service string, since time.Duration, from, to time.Time, normalized bool, env string) ([]chstore.OperationSummary, error)
+	// 2026-12-19 — GetIncident / IncidentProblems / ListAnomalyFeed /
+	// GetOperationSummaryCompared çıktı: okuyanları explain-incident ve
+	// explain-charts kurucularıydı (uçlarla birlikte silindi).
 	// 2026-12-19 (S13) — servis sağlığı ✨ HÜKÜM'ü guided ile aynı RED çiftinden.
 	ServiceWindowRED(ctx context.Context, service string, from, to time.Time) (chstore.ServiceWindowRED, error)
 }
@@ -318,7 +313,7 @@ func (s *Server) chatExplainRegistryTurn(ctx context.Context, emit func(string, 
 	}
 	// Düğmenin kurucusundan gelen anahtar (explainCacheKey(system, user, "")).
 	// v0.10.1407 — kanıt-önce türde model hatası turu düşürmez: `error` yerine
-	// bloklar + dürüst satır (HTTP buildChartsResult sözleşmesinin sohbet ikizi).
+	// bloklar + dürüst satır (silinen HTTP buildChartsResult sözleşmesinin sohbet ikizi).
 	coreEmit, narrErr := emit, ""
 	if len(b.Blocks) > 0 {
 		coreEmit = func(kind string, p any) {

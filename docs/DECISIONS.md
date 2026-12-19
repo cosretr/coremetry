@@ -18331,3 +18331,12 @@ grafiğinde lejant eşiği ve gölge Problem'in kayıtlı eşiğinden okunur.
   hazır sorular.
 - S16 (D9 = a): log AI girişlerinin birleşmesi için mockup (docs/frontend/mockups/logs-ai-explain.html); ürün kodu yok.
 - S12 (explain_problem girdisi) S1 ile zaten düzeldi; ayrı değişiklik yok.
+
+## 2026-12-19 — Çağıranı olmayan dört AI ucu kaldırıldı
+
+Operatör kararı. POST /api/copilot/explain-span/{traceId}, explain-incident/{id}, explain-charts, explain-log-spike
+uçları ve yalnız onların kullandığı kurucular silindi (çağıran taraması: frontend, internal, cmd, charts, docs → 0).
+systemLogSpike istemi de silindi (prompt_version değişir). Kalanlar: SystemPromptSpan / Incident / ServiceCharts
+(evalset; ServiceCharts panel açıklamasında da), MCP explain_log_spike aracı ve RunLogSpike (sohbet + SRE), eski
+konuşmaları çizen charts_signals / log_spike blok türleri ve kartlar, eski ai_calls etiketlerinin evalset eşlemesi.
+Ortak biçimleyiciler internal/api/text_tr.go'ya taşındı.

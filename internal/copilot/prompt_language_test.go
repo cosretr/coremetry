@@ -112,7 +112,6 @@ func promptRegistry() map[string]promptClass {
 		"ShiftSummary":      classTurkishNative,
 		"AlertNoise":        classTurkishNative,
 		"LogPatterns":       classTurkishNative,
-		"LogSpike":          classTurkishNative, // v0.10.1284 — AI SRE Faz 1a, sabit dört bölüm + tek örnek
 		"LogLine":           classTurkishNative, // v0.10.1291 — ✨ log satırı, sabit dört bölüm + tek örnek
 		"ExplainLogs":       classTurkishNative, // Log Search 6.3 — "Bu logları açıkla", sabit beş bölüm + tek örnek
 		"LogsNLQuery":       classTurkishNative, // Log Search 6.6 — JSON çıktı, Türkçe talimat (WikiSelect emsali)
@@ -166,7 +165,6 @@ func promptTexts() map[string]string {
 		"WikiFollowUp": SystemPromptWikiFollowUp(),
 		"WikiSelect":   SystemPromptWikiSelect(), "RAGChatWiki": SystemPromptRAGChatWiki(),
 		"AlertNoise": SystemPromptAlertNoise(), "LogPatterns": SystemPromptLogPatterns(),
-		"LogSpike":          SystemPromptLogSpike(),
 		"LogLine":           SystemPromptLogLine(),
 		"ExplainLogs":       SystemPromptExplainLogs(),
 		"LogsNLQuery":       SystemPromptLogsNLQuery(),

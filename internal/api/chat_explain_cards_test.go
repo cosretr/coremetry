@@ -5,7 +5,9 @@ package api
 // sanki ayrı drawer hissi, CoSRE bütünselliğine uymuyor."
 //
 // 2026-12-19 (S15, D8 a) — charts / log-spike sohbet turu kaldırıldı (üreticisi
-// yoktu); aşağıdaki pinlerden yalnız HTTP ve blok sıralayıcı kısmı yaşıyor.
+// yoktu); aşağıdaki pinlerden yalnız blok sıralayıcı kısmı yaşıyor (HTTP
+// uçları da 2026-12-19 Denetim S13/S14/S15 kararıyla silindi; arşiv kartları
+// charts_signals / log_spike bloklarını çizmeye devam eder).
 // Eski pinler:
 //   - düğme ↔ sohbet TEK önbellek satırı: HTTP üretir → sohbet cached:true,
 //     sıfır LLM, saklanan exchangeId (ve ters yön) — charts'ın v0.9.1031
@@ -22,59 +24,10 @@ package api
 // Sentetik adlar: orders-api, checkout, db.example.test.
 
 import (
-	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/cilcenk/coremetry/internal/ai/agent/blocks"
-	"github.com/cilcenk/coremetry/internal/mcptools"
 )
-
-var (
-	xcFrom = xrT0.Add(-time.Hour)
-	xcTo   = xrT0
-)
-
-func xcLogSpikeSeam(t *testing.T, res mcptools.LogSpikeResult) *int {
-	t.Helper()
-	n := 0
-	logSpikeRunSeam = func(context.Context, mcptools.LogSpikeRequest) (mcptools.LogSpikeResult, error) {
-		n++
-		return res, nil
-	}
-	t.Cleanup(func() { logSpikeRunSeam = nil })
-	return &n
-}
-
-func xcLogSpikeHTTP(s *Server) *httptest.ResponseRecorder {
-	body, _ := json.Marshal(logSpikeExplainBody{Service: "checkout", Env: "prod", Query: "timeout", Level: "all", Mode: "auto",
-		FromNs: xcFrom.UnixNano(), ToNs: xcTo.UnixNano()})
-	return xrPost("/api/copilot/explain-log-spike", string(body), nil, (*Server).copilotExplainLogSpike, s)
-}
-
-// Log artışı kanıtı okunamadı → LLM yok, dürüst gövde (HTTP).
-// Geçersiz argüman → HTTP 400 JSON (v0.10.1284 gövdesi), sohbette dürüst cevap.
-func TestExplainLogSpikeUnexplainedAndBadArgs(t *testing.T) {
-	p := newDefProvider(t, "x")
-	s := xrServer(t, p)
-	var bad mcptools.LogSpikeResult
-	_ = json.Unmarshal([]byte(`{"tool":"explain_log_spike","error":{"code":"backend_error","message":"ES zaman aşımı"}}`), &bad)
-	xcLogSpikeSeam(t, bad)
-	var body map[string]any
-	_ = json.Unmarshal(xcLogSpikeHTTP(s).Body.Bytes(), &body)
-	if body["explanation"] != "" || body["error"] != "ES zaman aşımı" || p.requests() != 0 {
-		t.Fatalf("HTTP gövdesi %v calls=%d", body, p.requests())
-	}
-
-	w := xrPost("/x", `{"mode":"auto","fromNs":2,"toNs":1}`, nil, (*Server).copilotExplainLogSpike, s)
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "fromNs/toNs geçersiz") {
-		t.Fatalf("400 bekleniyor: %d %s", w.Code, w.Body.String())
-	}
-}
 
 // withBlockSeq — iki kart bloğu sohbetin TEK sıralayıcısından geçer.
 func TestWithBlockSeqExplainCards(t *testing.T) {
@@ -85,8 +38,8 @@ func TestWithBlockSeqExplainCards(t *testing.T) {
 			got = append(got, v.(map[string]any))
 		}
 	}, &seq)
-	emit(blocks.TypeChartsSignals, chartsSignalsBlockPayload{Service: "orders-api"})
-	emit(blocks.TypeLogSpike, logSpikeBlockPayload{Service: "checkout"})
+	emit(blocks.TypeChartsSignals, map[string]any{"service": "orders-api"})
+	emit(blocks.TypeLogSpike, map[string]any{"service": "checkout"})
 	if len(got) != 2 || got[0]["type"] != "charts_signals" || got[1]["type"] != "log_spike" || got[1]["seq"] != 2 {
 		t.Fatalf("bloklar %v", got)
 	}
@@ -94,7 +47,7 @@ func TestWithBlockSeqExplainCards(t *testing.T) {
 
 // 2026-12-19 (S15, D8 a) — charts / log-spike açıklama turu kalktı (`?ai=`
 // kodeğinde üreticisi yoktu): niyet reddedilir, arşiv künyesi düşer (mesaj
-// düz metin kalır). HTTP uçları ayrı karar (rapor: Ö5 adayı).
+// düz metin kalır). HTTP uçları da 2026-12-19'da silindi (S13/S14/S15).
 func TestNormalizeExplainAskCardKindsRemoved(t *testing.T) {
 	for _, in := range []chatExplainAsk{
 		{Kind: "log-spike", Subject: "log-spike:*:1000:2000:sel:::all"},
