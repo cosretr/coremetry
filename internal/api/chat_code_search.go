@@ -51,6 +51,9 @@ func (s *Server) searchServiceCode(ctx context.Context, service, query string, l
 	if t := codeTargetFor(ctx, service); t != nil { // v0.10.2542 — kod turunun sunucu-çözümlü hedefi
 		res = codeTargetResolution(t, res)
 	}
+	if t := refTargetFor(ctx, service); t != nil { // 2026-12-19 — açılmış referans depo
+		res = refResolution(t)
+	}
 	out.Repo, out.RepoSource = res.Repo, res.Source
 	if res.Repo == "" {
 		out.Outcome, out.Hint = "no_repo", strings.TrimSpace("servisin deposu çözülemedi: "+res.Reason)

@@ -1030,6 +1030,19 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			ctx = withCodeTarget(ctx, *codeTgt)
 		}
 	}
+	// 2026-12-19 — açık-istek genişlemeleri (chat_code_scope_ext.go): referans
+	// depo + derin okuma bütçesi; YALNIZ açık kod turunda ve kullanıcı o turda
+	// açıkça istediyse (istek yoksa nil → her şey bayt bayt eski).
+	var cext *codeExt
+	if ct.On && !isTraceFollowUp && s.devops != nil {
+		snap := s.devops.Snapshot()
+		cext = s.startCodeExt(ctx, decideCodeExt(lastUserText(req.Messages), snap.EffectiveLookupLimit, snap.EffectiveCodeBudgetRunes),
+			emit, codeTurnSeeds(req.Context.Service, codeTargetKeyOf(codeTgt)))
+		ctx = withCodeExt(ctx, cext)
+		if cext != nil { // tur sonu: açılan depolar + okunan dosyalar (araç audit kancasından bağımsız)
+			defer func() { s.audit(r, "copilot.code_scope_ext", "chat", exchangeID, cext.finalAuditDetails()) }()
+		}
+	}
 	psplit := s.planProfileSplit(ctx, &req, evm, cst.ctx, dm.On, isTraceFollowUp, ct.On, rtPlan != nil || req.Context.Explain != "") // v0.10.2365 — S6 (chat_profile_split.go); eşleme yoksa nil
 	ctx = withProfileSplit(ctx, psplit)
 	toolset := s.copilot.ToolsetFor(ctx)
@@ -1435,6 +1448,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		chatSourceCodePromptTR(tools) + // v0.10.1050 — read_source_code sunulmuyorsa ""
 		chatCodeTurnPromptTR(ct.On && hasTool(tools, mcptools.SourceCodeToolName)) + // v0.10.1461 — kod turu yoksa ""
 		codeTargetPromptTR(codeTargetIf(ct.On && hasTool(tools, mcptools.SourceCodeToolName), codeTgt)) + // v0.10.2542 — hedef yoksa ""
+		codeExtIf(hasTool(tools, mcptools.SourceCodeToolName), cext).promptTR() + // 2026-12-19 — açık istek yoksa ""
 		chatWikiPromptTR(tools) + // v0.10.1122 — wiki araçları sunulmuyorsa ""
 		chatCodeResolvePromptTR(tools) + // v0.10.1210 — iş kodu / kod arama eki
 		opPre.exceptionsPromptTR() + // v0.10.1331 — operasyonun Exceptions grubu yoksa ""
@@ -1544,7 +1558,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		rs.add(seeds...)
 		extServers, extDropped := s.externalToolsCached()
 		s.audit(r, "copilot.code_turn", "chat", exchangeID,
-			codeTurnAuditDetails(ct.Profile, extServers, extDropped, seeds, hasTool(tools, mcptools.WikiReadToolName)))
+			withCodeExtAudit(codeTurnAuditDetails(ct.Profile, extServers, extDropped, seeds, hasTool(tools, mcptools.WikiReadToolName)), cext)) // 2026-12-19 — genişleme künyesi
 	}
 	if chatLoopHandlerSeam != nil { // v0.10.948 — yalnız testte dolu
 		for n, h := range byName {
@@ -1559,7 +1573,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	wrapTraceSearchScope(ctx, byName) // v0.10.2294 — trace takibi: YALNIZ search_code besler (dikişin üstünde: testin sahte sonucu da)
 	// v0.10.1465 — başarılı kod okuması konuşmayı yapışkan yapar (trace takibi dahil).
 	wrapCodeReadHandlers(byName, func() { noteCodeRead(cst, emit) })
-	wrapLongWaitHandlers(byName) // v0.10.2466 — araç zaman aşımı → "daha uzun bekleyeyim mi?" (chat_long_wait.go)
+	if cext != nil {
+		cext.emit = emit
+	}
+	wrapCodeExtReads(byName, cext) // 2026-12-19 — okunan dosya listesi + derin bütçe defteri; nil → dokunmaz
+	wrapLongWaitHandlers(byName)   // v0.10.2466 — araç zaman aşımı → "daha uzun bekleyeyim mi?" (chat_long_wait.go)
 	execHooks := agenttools.Hooks{
 		Span: cspan.tool,
 		Audit: func(name string, args json.RawMessage, dur time.Duration, err error, bytes int) {
@@ -1623,6 +1641,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		// araç seti dilim 4 — v2 bütçesi prepareStep girdisindeki planla (stepInput.V2) aynı.
 		maxCalls, maxRounds = v2Plan.Budget.MaxCalls, v2Plan.Budget.MaxRounds
 	}
+	maxCalls, maxRounds = cext.loopBudget(maxCalls, maxRounds) // 2026-12-19 — derin kod turu; değilse aynen
 	callsLeft := maxCalls
 	// v0.10.2493 (C2) — istemdeki tavan cümlesi = alışverişin gerçek bütçesi.
 	loopPrompt = copilot.WithLoopBudget(loopPrompt, maxCalls, maxRounds)

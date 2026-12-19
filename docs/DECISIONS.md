@@ -18351,3 +18351,15 @@ arama ve seviyeyi taşımaz, bu seçimin yanında üstü çizili çip ve notla g
 "Bu desen" turunu açar. Desenler görünümüne desen seçici eklendi. Çağıransız kalan explain-logs /
 explain-log-patterns / explain-service-logs HTTP uçları operatör kararıyla kaldırıldı; ES/CH sorgu etiketi artık
 chat:logs-explain:<kapsam>.
+
+## 2026-12-19 — CoSRE kod turu: referans depo ve derin okuma (yalnız açık istekle)
+
+Operatör onayı; spec docs/specs/cosre-code-scope-2026-12-19.md. Kod turunda kullanıcı o turda açıkça isterse:
+- Referans depo: servisin derleme dosyası koordinatından tam ad eşleşmesiyle (artifactId / Go modül son parçası /
+  npm paket adı) aynı projedeki depo açılır; soruda adıyla anılan katalog deposu da (servisin kendi deposu değilse).
+  Bulanık eşleşme yok; tavan taban başına 5, tur başına 8.
+- Derin okuma: dosya ×2,5 (tavan 30), kod karakteri ×3 (tavan 60 000); kalan bütçe her okumadan önce kesilir.
+- Olumsuz cümle (bakma, gerek yok, istemiyorum, don't …) ikisini de kapatır; tetik yalnız o tur.
+- Kapılar (oturum kullanıcısı, DevOps, devops-code araç seti, localOnly profil) ve hız sınırı aynen. Açılan her depo ve
+  okunan her dosya adımda listelenir; tur sonunda copilot.code_scope_ext audit satırı yazılır.
+- Açık nokta (ayrı karar): search_code servis adını kapsam denetimi olmadan depoya çeviriyor (v0.10.1208'den beri).

@@ -45,6 +45,10 @@ const repoOverviewDataNote = "overview depo ağacının yollarından ve bağıml
 type RepoOverviewRead struct {
 	devops.RepoOverview
 	RepoSource string
+	// Referenced — 2026-12-19 (spec cosre-code-scope): kullanıcı referans
+	// depoya bakmayı AÇIKÇA istediyse bağımlılık koordinatlarından çözülen
+	// depolar (devops.MatchReferencedRepos). Boş → alan zarfta yok (bayt bayt eski).
+	Referenced []devops.ReferencedRepo
 }
 
 // RepoOverviewReader — api tarafındaki okuyucu (api/chat_repo_overview.go):
@@ -66,8 +70,11 @@ type repoOverviewResult struct {
 	Ref      string             `json:"ref,omitempty"`
 	DataNote string             `json:"data_note,omitempty"`
 	Overview string             `json:"overview,omitempty"`
-	Hint     string             `json:"hint,omitempty"`
-	Notes    []string           `json:"notes,omitempty"`
+	// ReferencedRepos — 2026-12-19: bu turda açılan referans depolar (service
+	// argümanı olarak depo adı verilir); boşsa alan yok.
+	ReferencedRepos []devops.ReferencedRepo `json:"referenced_repos,omitempty"`
+	Hint            string                  `json:"hint,omitempty"`
+	Notes           []string                `json:"notes,omitempty"`
 }
 
 func repoOverviewTool(d Deps) mcp.Tool {
@@ -163,6 +170,10 @@ func repoOverviewResultFor(svc string, rd RepoOverviewRead) repoOverviewResult {
 	}
 	res.DataNote = repoOverviewDataNote
 	res.Hint = "Genel incelemede en ilgili birkaç dosyayı read_source_code ile oku; yorumları dosya:satır ile alıntıla."
+	if len(rd.Referenced) > 0 {
+		res.ReferencedRepos = rd.Referenced
+		res.Hint += " Referans depoları okumak için search_code / read_source_code'a service olarak referenced_repos'taki depo adını ver."
+	}
 	res.Notes = notes
 	for i, lim := range overviewShrink {
 		res.Overview = formatRepoOverview(rd.RepoOverview, lim)
@@ -313,10 +324,11 @@ type repoOverviewRefView struct {
 	Source struct {
 		Detail string `json:"detail"`
 	} `json:"source"`
-	Outcome string `json:"outcome"`
-	Service string `json:"service"`
-	Repo    string `json:"repo"`
-	Ref     string `json:"ref"`
+	Outcome string                  `json:"outcome"`
+	Service string                  `json:"service"`
+	Repo    string                  `json:"repo"`
+	Ref     string                  `json:"ref"`
+	Refs    []devops.ReferencedRepo `json:"referenced_repos"`
 }
 
 // RepoOverviewReference — SAF: repo_overview sonucunun TARAYICIYA giden hâli
@@ -333,8 +345,15 @@ func RepoOverviewReference(content string) string {
 		}
 		return s
 	}
-	return "depo özeti: " + v.Source.Detail + " · servis: " + v.Service +
-		"\nözet yalnız modele gider — tarayıcıya gönderilmez"
+	out := "depo özeti: " + v.Source.Detail + " · servis: " + v.Service
+	if len(v.Refs) > 0 { // 2026-12-19 — açılan referans depolar görünür listelenir
+		parts := make([]string, 0, len(v.Refs))
+		for _, r := range v.Refs {
+			parts = append(parts, r.Repo+" ("+r.Coord+")")
+		}
+		out += "\nreferans depolar: " + strings.Join(parts, ", ")
+	}
+	return out + "\nözet yalnız modele gider — tarayıcıya gönderilmez"
 }
 
 // RepoOverviewRefLine — SAF: sonucun TEK satırlık künyesi (depo · ref;

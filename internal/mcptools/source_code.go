@@ -97,6 +97,10 @@ type SourceCodeRead struct {
 	devops.SourceRead
 	RepoSource   string // devops.RepoSourcePin | RepoSourceConvention
 	VersionBasis string // "sohbet öznesi (trace)" | ""
+	// ScopeBasis — 2026-12-19 (spec cosre-code-scope): servis olağan kapsamın
+	// DIŞINDAN, kullanıcının açık isteğiyle açılan bir referans depoysa neden
+	// ("referans depo: ledger-service → com.bank:bank-common"); "" = olağan.
+	ScopeBasis string
 }
 
 // SourceCodeReader — api tarafındaki okuyucu (api/chat_source_code.go): trace
@@ -121,6 +125,7 @@ type sourceCodeResult struct {
 	Repo            string             `json:"repo,omitempty"`
 	Ref             string             `json:"ref,omitempty"`
 	RefBasis        string             `json:"ref_basis,omitempty"`
+	ScopeBasis      string             `json:"scope_basis,omitempty"` // 2026-12-19 — referans depo; "" = alan yok
 	Path            string             `json:"path,omitempty"`
 	TotalLines      int                `json:"total_lines,omitempty"`
 	FileTruncated   bool               `json:"file_truncated,omitempty"` // total_lines dosyanın tamamı değil
@@ -191,7 +196,11 @@ func readSourceCodeTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return sourceCodeResultScaled(req, sr, notes, EvidenceScale(ctx)), nil // v0.10.2384 — kanıt ölçeği
+			res := sourceCodeResultScaled(req, sr, notes, EvidenceScale(ctx)) // v0.10.2384 — kanıt ölçeği
+			if c, ok := SourceCodeRuneCap(ctx); ok {                          // 2026-12-19 — derin kod bütçesinin kalanı
+				capSourceCodeRunes(&res, sr, c)
+			}
+			return res, nil
 		},
 	}
 }
@@ -258,7 +267,7 @@ func sourceCodeResultFor(req SourceCodeRequest, sr SourceCodeRead, notes []strin
 func sourceCodeResultScaled(req SourceCodeRequest, sr SourceCodeRead, notes []string, scale int) sourceCodeResult {
 	res := sourceCodeResult{
 		Outcome: string(sr.Outcome), Service: req.Service, Repo: sr.Repo,
-		Ref: sr.RefLabel(), RefBasis: sourceRefBasis(sr), Path: sr.Path,
+		Ref: sr.RefLabel(), RefBasis: sourceRefBasis(sr), ScopeBasis: sr.ScopeBasis, Path: sr.Path,
 	}
 	if r := strings.TrimSpace(sr.Reason); r != "" {
 		notes = append(notes, r)
@@ -407,6 +416,7 @@ type sourceCodeRefView struct {
 	Repo            string   `json:"repo"`
 	Ref             string   `json:"ref"`
 	RefBasis        string   `json:"ref_basis"`
+	ScopeBasis      string   `json:"scope_basis"`
 	Path            string   `json:"path"`
 	TotalLines      int      `json:"total_lines"`
 	FileTruncated   bool     `json:"file_truncated"`
@@ -438,6 +448,9 @@ func SourceCodeReference(content string) string {
 		fmt.Fprintf(&b, "\ndepo: %s · servis: %s · %s", v.Repo, v.Service, lines)
 		if v.RefBasis != "" {
 			b.WriteString(" · " + v.RefBasis)
+		}
+		if v.ScopeBasis != "" {
+			b.WriteString(" · " + v.ScopeBasis)
 		}
 		b.WriteString("\nkod içeriği yalnız modele gider — tarayıcıya gönderilmez")
 	case devops.SourceAmbiguous:
@@ -514,4 +527,58 @@ func SourceCodeVerifyEvidence(content string) (code string, from, to int) {
 		b.WriteByte('\n')
 	}
 	return b.String(), v.FromLine, v.ToLine
+}
+
+// SourceCodeReadStats — SAF (2026-12-19, spec cosre-code-scope): başarılı
+// read_source_code sonucunun künyesi + modele giden kodun rune sayısı (derin
+// kod turunun bütçe defteri). Başarısız ya da çözülemeyen sonuç → ok=false.
+func SourceCodeReadStats(content string) (repo, path string, from, to, codeRunes int, ok bool) {
+	var v struct {
+		Outcome  string `json:"outcome"`
+		Repo     string `json:"repo"`
+		Path     string `json:"path"`
+		FromLine int    `json:"from_line"`
+		ToLine   int    `json:"to_line"`
+		Code     string `json:"code"`
+	}
+	if json.Unmarshal([]byte(content), &v) != nil || devops.SourceOutcome(v.Outcome) != devops.SourceOK {
+		return "", "", 0, 0, 0, false
+	}
+	return v.Repo, v.Path, v.FromLine, v.ToLine, utf8.RuneCountInString(v.Code), true
+}
+
+type sourceRuneCapKey struct{}
+
+// WithSourceCodeRuneCap — 2026-12-19 (spec cosre-code-scope): bu çağrıda
+// modele giden KOD alanının rune tavanı (derin kod turunun kalan bütçesi).
+// n <= 0 → kod hiç verilmez. Tavansız ctx'te davranış aynen.
+func WithSourceCodeRuneCap(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, sourceRuneCapKey{}, max(n, 0))
+}
+
+// SourceCodeRuneCap — ctx'teki kod tavanı (WithSourceCodeRuneCap); yoksa ok=false.
+func SourceCodeRuneCap(ctx context.Context) (int, bool) {
+	c, ok := ctx.Value(sourceRuneCapKey{}).(int)
+	return c, ok
+}
+
+// capSourceCodeRunes — SAF: kod alanını c rune'a (merkez satır korunarak)
+// indirir; hiçbir satır sığmazsa kod düşer. Not söyler.
+func capSourceCodeRunes(res *sourceCodeResult, sr SourceCodeRead, c int) {
+	if res.Code == "" || utf8.RuneCountInString(res.Code) <= c {
+		return
+	}
+	cut, from, to := "", 0, 0
+	if c > 0 {
+		cut, from, to = devops.ClipSourceWindow(res.Code, sr.Line, c)
+	}
+	if cut == "" {
+		res.Code, res.Signature, res.SignatureLine, res.DataNote = "", "", 0, ""
+		res.Notes = append(res.Notes, "derin kod bütçesinin kalanı bu pencereye yetmedi — kod verilmedi")
+		res.Source = sourceCodeStatus(sr, *res, true)
+		return
+	}
+	res.Code, res.FromLine, res.ToLine = cut, from, to
+	res.Notes = append(res.Notes, fmt.Sprintf("derin kod bütçesinin kalanına göre %d–%d satırlarına daraltıldı", from, to))
+	res.Source = sourceCodeStatus(sr, *res, true)
 }

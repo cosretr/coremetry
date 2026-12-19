@@ -68,5 +68,6 @@ func (s *Server) readRepoOverview(ctx context.Context, svc string) (mcptools.Rep
 		return ok
 	}
 	out.RepoOverview = s.devops.RepoOverview(ctx, devops.OverviewRequest{Repo: res.Repo, Hint: res.Project, Service: svc}, allow)
+	out.Referenced = s.registerOverviewRefs(ctx, svc, out.RepoOverview) // 2026-12-19 — yalnız açık referans isteğinde dolu
 	return out, nil
 }

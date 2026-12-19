@@ -162,7 +162,11 @@ func (s *Server) readSourceCode(ctx context.Context, req mcptools.SourceCodeRequ
 		out.Outcome, out.Reason = v.miss, v.reason
 		return out, nil
 	}
-	return s.readScopedSource(ctx, req, v.version, v.basis), nil
+	out = s.readScopedSource(ctx, req, v.version, v.basis)
+	if t := refTargetFor(ctx, req.Service); t != nil { // 2026-12-19 — referans depo görünür
+		out.ScopeBasis = "referans depo: " + t.Label
+	}
+	return out, nil
 }
 
 // sourceScopeVerdict — kod kapsamı kararı (read_source_code ve v0.10.2540
@@ -201,6 +205,11 @@ func (s *Server) sourceScopeFor(ctx context.Context, svc string) sourceScopeVerd
 		if rs := resolvedCodeScopeFrom(ctx); rs != nil {
 			if rs.has(svc) {
 				return sourceScopeVerdict{basis: "kod turu: ekrandaki ya da araç sonucuyla çözülen servis (dal ucu)"}
+			}
+			// 2026-12-19 — kullanıcı AÇIKÇA referans depo istediyse (chat_code_scope_ext.go):
+			// kapsamdaki servisin derleme dosyasının işaret ettiği ya da soruda adı geçen depo.
+			if t := s.refScopeFor(ctx, svc, rs.list()); t != nil {
+				return sourceScopeVerdict{basis: "referans depo (kullanıcı istedi): " + t.Label}
 			}
 			return sourceScopeVerdict{miss: devops.SourceOutOfScope, reason: "servis bu turda çözülmedi — servis adını ekrandan ya da list_services / resolve_entity / search_code sonucundan alın"}
 		}
@@ -303,6 +312,9 @@ func (s *Server) readScopedSource(ctx context.Context, req mcptools.SourceCodeRe
 func (s *Server) sourceRepoFor(ctx context.Context, svc string) (devops.RepoResolution, devops.SourceOutcome, string) {
 	// v0.10.2542 — kod turunun sunucu-çözümlü hedefi (chat_code_target.go):
 	// kod araması adayında depo + proje doğrudan (pin / konvansiyon yok).
+	if t := refTargetFor(ctx, svc); t != nil { // 2026-12-19 — açılmış referans depo (chat_code_scope_ext.go)
+		return refResolution(t), "", ""
+	}
 	tgt := codeTargetFor(ctx, svc)
 	if tgt != nil && tgt.Repo != "" && tgt.Service == "" {
 		return codeTargetResolution(tgt, devops.RepoResolution{}), "", ""
