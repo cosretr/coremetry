@@ -854,22 +854,13 @@ export default function EndpointsPage() {
             )}
           </>
         )}
-        // Kaynak (span / metrik) Diğer filtreler'de; metrik kipindeyse ya da açık seçildiyse açık gelir.
-        moreFilters={{
-          activeCount: explicitSrc !== null || metricMode ? 1 : 0,
-          content: (
-            <>
-              <NativeSelect size="sm" className={FIELD_SURFACE} value={src}
-                onChange={e => setSrc(e.target.value === 'metric' ? 'metric' : 'span')}
-                aria-label={t('ep.srcSelect', lang)}
-                title={t(src === 'metric' ? 'ep.list.srcMetricTitle' : 'ep.list.srcSpanTitle', lang)}>
-                <NativeSelectOption value="span">{t('ep.src.span', lang)}</NativeSelectOption>
-                <NativeSelectOption value="metric">{t('ep.src.metric', lang)}</NativeSelectOption>
-              </NativeSelect>
-              {metricMode && <InfraRoutesToggle hidden={infraHidden} />}
-            </>
-          ),
-        }}
+        // 2026-12-19 — Kaynak (span / metrik) seçici "Diğer filtreler"den tablo üstü satıra
+        // (viewOptions) taşındı: açık seçilince kendi satırında tek başına duruyordu. Diğer
+        // filtreler yalnız metrik kipinde (altyapı rotaları anahtarı) kalır.
+        moreFilters={metricMode ? {
+          activeCount: 1,
+          content: <InfraRoutesToggle hidden={infraHidden} />,
+        } : undefined}
         // v0.9.308 (brief N6c) — sayfanın bütün seçimi URL'de; kayıtlı görünüm saved_views(page='endpoints').
         saved={<SavedViewsBar page="endpoints" variant="compact" />}
         // v0.5.405 — fix-me-first: calls × p99 × (1+errorRate) sıralaması.
@@ -936,6 +927,14 @@ export default function EndpointsPage() {
         // metrik kipinde kilitli (v0.10.1359: satır greni sekmeyle aynı (method, route)).
         viewOptions={(
           <>
+            {/* 2026-12-19 — kaynak seçici; tablo çizilemese de (hata / boş) bu satır durur. */}
+            <NativeSelect size="sm" className={FIELD_SURFACE} value={src}
+              onChange={e => setSrc(e.target.value === 'metric' ? 'metric' : 'span')}
+              aria-label={t('ep.srcSelect', lang)}
+              title={t(src === 'metric' ? 'ep.list.srcMetricTitle' : 'ep.list.srcSpanTitle', lang)}>
+              <NativeSelectOption value="span">{t('ep.src.span', lang)}</NativeSelectOption>
+              <NativeSelectOption value="metric">{t('ep.src.metric', lang)}</NativeSelectOption>
+            </NativeSelect>
             <ShButton variant="secondary" size="xs" aria-pressed={bySignature}
               aria-disabled={metricMode || undefined}
               title={metricMode

@@ -6,6 +6,7 @@ import {
   estimateLabelWidthPx, axisSizePx, widestLabelPx, measuredAxisSize,
   seriesExtent, paddedExtent, decimalsForScaledIncr, displayScaleOf, scaleRefTick,
   labelWidthFloorPx, AXIS_EM_PER_CHAR_FLOOR, AXIS_FONT_SIZE,
+  rightEdgePadPx, measuredRightPad, EDGE_PAD_MIN_PX,
 } from './axisSize';
 
 // v0.9.799 — İKİ operatör-bildirimli kusurun saf çekirdeği:
@@ -335,3 +336,43 @@ describe('labelWidthFloorPx (v0.10.191)', () => {
   });
 });
 
+
+// 2026-12-19 — /database detay: son x etiketi ("10:00") sağ kenarda kırpıktı
+// (@grafana/ui sağ payı sabit 8 px, etiket tick'e ortalı).
+describe('rightEdgePadPx / measuredRightPad — son x etiketi tuvalden taşmaz', () => {
+  it('tick tam uçta: pay etiketin yarısı + 1', () => {
+    expect(rightEdgePadPx(16, 0, 300)).toBe(17);
+  });
+  it('etiket sığıyorsa pay @grafana/ui tabanı (8 px) kalır', () => {
+    expect(rightEdgePadPx(16, 0.2, 300)).toBe(EDGE_PAD_MIN_PX);
+    expect(rightEdgePadPx(0, 0, 300)).toBe(EDGE_PAD_MIN_PX);
+  });
+  it('kapalı biçim: pay p iken tick uca p + frac·(avail − p) uzakta ve bu yarıyı karşılar', () => {
+    const half = 34, frac = 0.02, avail = 300;
+    const p = rightEdgePadPx(half, frac, avail);
+    expect(p + frac * (avail - p)).toBeGreaterThanOrEqual(half);
+    expect(p - 1 + frac * (avail - p + 1)).toBeLessThan(half + 1);
+  });
+  it('tavan: tek bir aşırı uzun etiket grafiği yutmaz', () => {
+    expect(rightEdgePadPx(500, 0, 300)).toBe(AXIS_MAX_SIZE_PX / 2);
+  });
+  const fake = (over: Partial<Record<string, unknown>> = {}) => ({
+    width: 353,
+    _padding: [8, 8, 0, 0],
+    scales: { x: { min: 0, max: 100 } },
+    axes: [
+      { scale: 'x', side: 2, _splits: [20, 60, 100], _values: ['06:00', '08:00', '10:00'] },
+      { scale: 'y', side: 3, _size: 60 },
+    ],
+    ...over,
+  }) as unknown as uPlot;
+  const font = `${AXIS_FONT_SIZE}px sans-serif`;
+  it('son tick ölçeğin ucundaysa pay > 8 px (etiketin yarısı)', () => {
+    expect(measuredRightPad(font)(fake(), 1, [false, false, true, true], 1)).toBeGreaterThan(EDGE_PAD_MIN_PX);
+  });
+  it('sağda eksen varsa 0 (y2 oluğu kenarı taşır); değer yoksa taban', () => {
+    expect(measuredRightPad(font)(fake(), 1, [false, true, true, true], 1)).toBe(0);
+    expect(measuredRightPad(font)(fake({ axes: [{ scale: 'x', side: 2 }] }), 1, [false, false, true, true], 0))
+      .toBe(EDGE_PAD_MIN_PX);
+  });
+});

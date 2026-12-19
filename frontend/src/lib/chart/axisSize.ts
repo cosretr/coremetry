@@ -361,3 +361,62 @@ export function paddedExtent([lo, hi]: [number, number], pad = 0.1): [number, nu
   const d = (hi - lo) * pad;
   return [lo >= 0 ? Math.max(0, lo - d) : lo - d, hi + d];
 }
+
+// ── Sağ kenar payı: son x etiketi kırpılmasın (2026-12-19) ────────────────
+//
+// Operatör (1440 px, /database detay Error % · Duration): son x etiketi
+// ("10:00") kartın sağ kenarında yarım. KÖK NEDEN, ölçülmüş (6 sa pencere,
+// 353 px tuval): @grafana/ui DEFAULT_PLOT_CONFIG sağ payı 8 px yazıyor
+// (utils.mjs paddingSide), uPlot zaman etiketini tick'e ORTALI çiziyor. Son
+// tick çizim alanının sağ ucuna 8 px'ten yakınsa etiketin yarısı (HH:mm ≈ 16
+// px, MM/DD HH:mm ≈ 34 px) tuvalden taşar ve tuval kırpar. Pay her CorePanel
+// için ÖLÇÜLEN son etiketten hesaplanır; etiket sığıyorsa pay 8 px kalır.
+
+/** EDGE_PAD_MIN_PX — @grafana/ui paddingSide'ın sağ payı (değişmeyen taban). */
+export const EDGE_PAD_MIN_PX = 8;
+
+/** rightEdgePadPx — son tick'e ortalı etiketin tuvalden taşmaması için sağ pay.
+ *  SAF. `halfLabelPx` etiketin yarı genişliği, `frac` son tick'in ölçeğin
+ *  sağ ucuna uzaklığı (0 = tam uçta, aralığın oranı), `availPx` sol oluk ve
+ *  sol pay düşülmüş genişlik (sağ pay DAHİL). Pay p iken tick'in sağ uca
+ *  uzaklığı p + frac·(availPx − p); bunun halfLabelPx'i karşılaması gerekir:
+ *  p ≥ (half − frac·avail) / (1 − frac). Kapalı biçim: pay büyüyünce tick sola
+ *  kayar ve bu hesaba zaten dahil, yani uPlot'un yakınsama döngüsü salınmaz. */
+export function rightEdgePadPx(halfLabelPx: number, frac: number, availPx: number,
+  minPad: number = EDGE_PAD_MIN_PX): number {
+  if (!(halfLabelPx > 0) || !isFinite(halfLabelPx) || !(availPx > 0)) return minPad;
+  const f = isFinite(frac) ? Math.min(Math.max(frac, 0), 0.99) : 0;
+  const need = Math.ceil((halfLabelPx + 1 - f * availPx) / (1 - f));
+  // Tavan: tek bir aşırı uzun etiket dar hücredeki grafiği yutmasın.
+  return Math.max(minPad, Math.min(need, AXIS_MAX_SIZE_PX / 2));
+}
+
+/** uPlot.Padding sağ kenar geri çağrısı. Sağda eksen varsa (y2) ya da alt
+ *  eksen yoksa @grafana/ui davranışı aynen: 0 / 8. `font` ekseni çizen font. */
+export type EdgePadFn = (self: uPlot, side: number, sidesWithAxes: boolean[], cycleNum: number) => number;
+export function measuredRightPad(font: string): EdgePadFn {
+  return (self, _side, sidesWithAxes) => {
+    if (sidesWithAxes[1]) return 0;
+    if (!sidesWithAxes[2]) return sidesWithAxes[0] ? EDGE_PAD_MIN_PX : 0;
+    const axes = self.axes ?? [];
+    const x = axes.find(a => a.scale === 'x' && a.side === 2) as
+      (uPlot.Axis & { _splits?: number[]; _values?: (string | number | null)[] }) | undefined;
+    const sc = self.scales?.x;
+    const splits = x?._splits, values = x?._values;
+    if (!splits?.length || !values?.length || sc?.min == null || sc?.max == null || !(sc.max > sc.min)) {
+      return EDGE_PAD_MIN_PX;
+    }
+    let i = Math.min(splits.length, values.length) - 1;
+    while (i >= 0 && (values[i] == null || values[i] === '')) i--;
+    if (i < 0) return EDGE_PAD_MIN_PX;
+    const frac = (sc.max - splits[i]) / (sc.max - sc.min);
+    // uPlot'un iç alanları (_padding, _size, _splits, _values) tiplerde yok.
+    let left = (self as unknown as { _padding?: number[] })._padding?.[3] ?? 0;
+    for (const a of axes) {
+      const ax = a as uPlot.Axis & { _size?: number };
+      if (ax.side === 3 && ax.show !== false) left += (ax._size ?? 0) + (a.label != null ? (a.labelSize ?? 0) : 0);
+    }
+    const half = measureLabelWidthPx(String(values[i]), font) / 2;
+    return rightEdgePadPx(half, frac, (self.width ?? 0) - left);
+  };
+}

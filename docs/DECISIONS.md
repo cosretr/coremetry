@@ -18082,3 +18082,45 @@ sorgusu, URL durumu ve davranış değişmedi.
   (`ktopic.p.*`, iki dilde aynı) kullanır. Ortak tablonun kolon başlıklarına dokunulmadı. Çekmecenin metinleri
   iki kind'da da katalogda; /databases'in iki tablosu da `rowHref` ile detay sayfasına gittiği için db çekmecesi
   oradan açılmıyor, Databases sayfaları değişmedi. i18n tavanları: altı dosya 0'a, TOTAL_EN 1679 → 1638.
+
+## 2026-12-19 — Messaging tur 3: ortak Kafka değerleri işaretli, P95 varsayılan kapalı, servis sekmesinde ortam kapsamı
+
+- **M2 — ortak topic değeri işaretli.** /messaging'in Kafka okumaları (Produce/s, Consume/s, Partitions,
+  Producers, Consumers, Lag) yalnız topic adına göre toplanıyor; prod kafka_* serilerinde cluster'ı hangi
+  etiketin taşıdığı bilinmiyor. Sorgular DEĞİŞMEDİ, etiket tahmin edilmedi. Aynı ad (nokta / alt çizgi yazımı
+  aynı sayılır) sayfanın elindeki tüm satırlarda birden çok Kafka satırında geçiyorsa o satırların Kafka
+  hücreleri soluk noktalı alt çizgi ve ipucu alır: "değer bu satırın değil, o adı taşıyan bütün satırların
+  ortak toplamı" (Lag için "en yüksek lag"). Tekil ad bugünkü gibi. Satır içi "Σ" glifi denendi, 1440 px'te dar
+  sayı hücresini kırptığı için alt çizgiye dönüldü. Gerçek düzeltme (cluster etiketiyle eşleme) prod'da
+  etiket görülünce.
+- **M5 — /messaging'de P95 varsayılan kapalı.** Ev standardı: Avg / P50 / P99 görünür, P95 "Kolonlar ▾"
+  menüsünde. Bunun için kuyruk tablosu türlü oldu (ad kolonu 'entity'; taban 180 aynı) ve menü /messaging'e
+  geldi. Problem kolonu yok (ayrı karar).
+- **Görünüm.** Consume/s başlığı 1440 px'te kırpılıyordu (gereken ≈95 px, taban 90): taban 98; fark Producers /
+  Consumers'ın tabanüstü payından (137 → 133), gizlenen kolon yok. Consume/s tabanı değiştiği için kuyruk
+  tablosunun kayıtlı kolon genişlikleri bir kez varsayılana döner. "Saved" düğmesi (ortak SavedViewsBar)
+  katalogdan: TR "Kayıtlı", EN aynı.
+- **M6 — Service → Messaging ortam / cluster kapsamı.** GET /api/services/{name}/kafka-family env ve cluster
+  alır; kapsam ailenin tüketim (yoksa üretim) metriğine karşı RED ailesiyle aynı çözücüyle çözülür (etiket o
+  metrikte keşfedilir), cevap envScope. Uygulanınca eşleyici sekmenin her Kafka seçicisine, seçenek ve topic
+  aramasına girer; Metrics açılışı kapsamı korumak için ham PromQL ile. Uygulanamazsa (metrikte yok, span yedeği,
+  okuma hatası) HTTP sekmesindeki "tüm ortamlar" bandı çizilir. Env / cluster seçili değilken istek, sorgular ve
+  görünüm bugünküyle aynı. Eşleyici tek metrikte çözülüp aynı istemcinin diğer kafka_* serilerine uygulanıyor.
+
+## 2026-12-19 — Görünüm düzeltmeleri: Database detay grafiği son etiket, Endpoints Source satırı, Break down by başlıkları
+
+- **Database detay grafiği, son x etiketi.** Kök neden ölçüldü: @grafana/ui varsayılan sağ payı 8 px; uPlot zaman
+  etiketini tick'e ortalı çiziyor, son tick sağ uca yarım etiketten yakınsa etiket tuvalden taşıp kırpılıyordu
+  (6 sa pencerede "10:00", üç kartta da). Düzeltme ortak panelde (CorePanel): sağ pay, çizilen son x etiketinden
+  ölçülür (axisSize.measuredRightPad / rightEdgePadPx, kapalı biçim, yakınsama salınmaz). Etiket sığıyorsa pay 8 px
+  kalır; sağda eksen varsa davranış aynı. Bütün CorePanel grafiklerinde yalnız kırpılacak durumda pay büyür
+  (ölçülen 11-15 px).
+- **Endpoints Source seçicisi.** "Diğer filtreler"den tablo üstü satıra (top N · Group by shape · Compare · Columns)
+  taşındı; etiket, seçenekler, ?src ve title aynı; tablo boş / hatalıyken de satır duruyor. "Diğer filtreler" artık
+  yalnız metrik kipinde (altyapı rotaları anahtarı); span kipinde düğme yok, çünkü tek içeriği taşındı.
+- **Endpoint detay "Break down by" tablosu.** Başlıklar 1440 px'te kırpılıyordu ("Err…"), gövdedeki ham
+  "312.6ms" / "73500.2ms" de dar kolonda "312.…" oluyordu. Süreler ve yüzde rozeti ev biçimine geçti
+  (lib/format: "313 ms", "1.23 min", "2.22%"; liste sayfasıyla aynı yazım) ve kolon tabanları tarayıcıda
+  ölçülerek yazıldı: Value 100, Calls 66, Errors 72, Err % 72, Avg / P50 / P99 76; toplam 538 px, 1440 px'te
+  tablo 542-554 px. Hiçbir kolon gizlenmiyor, başlık ve gövdede kırpılan hücre yok (1416 ve 1440 px'te ölçüldü).
+

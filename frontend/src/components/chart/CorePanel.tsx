@@ -39,6 +39,7 @@ import type { DataFrame, DecimalCount } from '@grafana/data';
 import { framesToAligned, chartTheme } from '@/lib/chart/dataFrame';
 import {
   AXIS_FONT_SIZE, axisTickPlan, decimalsForIncr, measuredAxisSize, type MeasuredAxisSize,
+  measuredRightPad, type EdgePadFn,
   decimalsForScaledIncr, displayScaleOf, scaleRefTick,
   seriesExtent, paddedExtent,
 } from '@/lib/chart/axisSize';
@@ -128,16 +129,25 @@ const ISOLATED_POINT_PX = 5;
 // serilerine kısa boşluk köprüsü + köprüye duyarlı yalıtık-nokta süzgeci
 // aynı son adımda yazılır; @grafana/ui'nin seri kurucusu `gaps` alanını
 // taşımıyor. 0 / verilmedi → config bayt-aynı (SIKI doktrin).
+//
+// 2026-12-19 — sağ pay ÖLÇÜLÜR (axisSize.measuredRightPad): @grafana/ui'nin
+// sabit 8 px sağ payı, sağ uca yakın son x etiketini tuvalde kırpıyordu.
+// Diğer kenarlar @grafana/ui varsayılanı; dizi KOPYALANIR (DEFAULT_PLOT_CONFIG
+// paylaşılan nesne, yerinde değiştirilmez).
 class MeasuredAxisConfigBuilder extends UPlotConfigBuilder {
   private readonly ySize: MeasuredAxisSize;
   private readonly bridgeRuns: number;
-  constructor(ySize: MeasuredAxisSize, bridgeRuns = 0) {
+  private readonly rightPad: EdgePadFn;
+  constructor(ySize: MeasuredAxisSize, bridgeRuns = 0, rightPad: EdgePadFn) {
     super();
     this.ySize = ySize;
     this.bridgeRuns = bridgeRuns;
+    this.rightPad = rightPad;
   }
   getConfig() {
     const cfg = super.getConfig();
+    const pad = cfg.padding ?? [null, null, null, null];
+    cfg.padding = [pad[0], this.rightPad, pad[2], pad[3]];
     for (const a of cfg.axes ?? []) {
       if (a.scale === 'y') a.size = this.ySize;
       if (a.scale === 'y2') a.size = this.ySize; // v0.10.2443 — sağ eksen de ölçülür
@@ -698,8 +708,9 @@ export function CorePanel({
     const theme = chartTheme();
     // v0.10.1102 — ölçüm fontu = @grafana/ui'nin eksene yazdığı font
     // (UPlotAxisBuilder: `${12}px ${theme.typography.fontFamily}`).
+    const axisFont = `${AXIS_FONT_SIZE}px ${theme.typography.fontFamily}`;
     const b = new MeasuredAxisConfigBuilder(
-      measuredAxisSize(`${AXIS_FONT_SIZE}px ${theme.typography.fontFamily}`), bridgeNullRuns ?? 0);
+      measuredAxisSize(axisFont), bridgeNullRuns ?? 0, measuredRightPad(axisFont));
     b.addScale({
       scaleKey: 'x', isTime: true,
       orientation: ScaleOrientation.Horizontal, direction: ScaleDirection.Right,

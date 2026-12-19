@@ -7,6 +7,8 @@ import {
 } from '@/components/ui/DataTable';
 import { useEndpointSplit, useEndpointDownstream, useEndpointCallers, useOracleFunctionCodes } from '@/lib/queries';
 import { fmtNum, tsLong } from '@/lib/utils';
+import { duration } from '@/lib/format/duration';
+import { percent } from '@/lib/format/percent';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { EndpointDetail, EndpointSplitValue, EndpointCaller, EndpointFailingTrace } from '@/lib/types';
 import { functionCodeOpSuffix, functionCodeTitle } from '@/lib/oracleFunctionOps';
@@ -363,14 +365,22 @@ const ENDPOINT_SPLIT_DIMS = [
   'status_code',
 ] as const;
 
+// 2026-12-19 (1440 px'te "Err…" / "Err …" kırpık başlıklar) — kart yarım genişlik (~554 px
+// tablo); Value esneyen kolon (taban 160), altı sayı kolonu 394 px'i paylaşıyor. Eskiden
+// genişlikler tabansızdı ve sığdırma hepsini orantılı daraltıp Errors'ı 63 px'e indiriyordu
+// (başlık 66 px ister). minWidth = başlığın ÖLÇÜLEN ihtiyacı, SIRALI hâlde (▼ ok ↕'dan geniş):
+// 12+12 dolgu + ok 15 + metin (600 11px: Calls 26 · Errors 32 · Err % 29 · Avg 20 · P50/P99 21).
+// Gövde de sığmalı (tarayıcıda ölçüldü): süre hücreleri ev biçimiyle ("313 ms", "1.23 min") 76 px,
+// yüzde rozeti ("2.22%") 72 px ister; Value tabanı 100 (ortam / kod değerleri kısa, uzunu kısalır):
+// 100 + 66 + 72 + 72 + 76×3 = 538 px; kenar çubuğu açık 1440 px'te tablo 542-554 px, kolon gizlenmez.
 const SPLIT_COLS: DataTableColumn<EndpointSplitValue>[] = [
-  { id: 'value',     label: 'Value',  sortValue: r => r.value,     naturalDir: 'asc', width: 180 },
-  { id: 'calls',     label: 'Calls',  sortValue: r => r.calls,     numeric: true, width: 70 },
-  { id: 'errors',    label: 'Errors', sortValue: r => r.errors,    numeric: true, width: 64 },
-  { id: 'errorRate', label: 'Err %',  sortValue: r => r.errorRate, numeric: true, width: 64 },
-  { id: 'avgMs',     label: 'Avg',    sortValue: r => r.avgMs,     numeric: true, width: 66 },
-  { id: 'p50Ms',     label: 'P50',    sortValue: r => r.p50Ms ?? 0, numeric: true, width: 66 },
-  { id: 'p99Ms',     label: 'P99',    sortValue: r => r.p99Ms,     numeric: true, width: 66 },
+  { id: 'value',     label: 'Value',  sortValue: r => r.value,     naturalDir: 'asc', width: 160, minWidth: 100 },
+  { id: 'calls',     label: 'Calls',  sortValue: r => r.calls,     numeric: true, width: 70, minWidth: 66 },
+  { id: 'errors',    label: 'Errors', sortValue: r => r.errors,    numeric: true, width: 72, minWidth: 72 },
+  { id: 'errorRate', label: 'Err %',  sortValue: r => r.errorRate, numeric: true, width: 74, minWidth: 72 },
+  { id: 'avgMs',     label: 'Avg',    sortValue: r => r.avgMs,     numeric: true, width: 78, minWidth: 76 },
+  { id: 'p50Ms',     label: 'P50',    sortValue: r => r.p50Ms ?? 0, numeric: true, width: 78, minWidth: 76 },
+  { id: 'p99Ms',     label: 'P99',    sortValue: r => r.p99Ms,     numeric: true, width: 78, minWidth: 76 },
 ];
 
 // SplitSection — pick a whitelisted attribute, get its top-10 values
@@ -463,12 +473,14 @@ export function SplitSection({ refObj, from, to, env, cluster, method }: {
                     <td className="num">{fmtNum(r.errors)}</td>
                     <td className="num">
                       <span className={`badge ${errCls}`} style={{ fontSize: 9 }}>
-                        {r.errorRate.toFixed(2)}%
+                        {percent(r.errorRate, lang, { from: 'pct' })}
                       </span>
                     </td>
-                    <td className="num">{r.avgMs.toFixed(1)}ms</td>
-                    <td className="num">{r.p50Ms != null ? `${r.p50Ms.toFixed(1)}ms` : '—'}</td>
-                    <td className="num">{r.p99Ms.toFixed(1)}ms</td>
+                    {/* 2026-12-19 — ham "312.6ms" dar kolonda "312.…" diye kırpılıyordu; süreler
+                        ev biçimiyle (lib/format/duration: "313 ms", "48.2 s"), liste sayfasıyla aynı. */}
+                    <td className="num">{duration(r.avgMs, lang)}</td>
+                    <td className="num">{r.p50Ms != null ? duration(r.p50Ms, lang) : '—'}</td>
+                    <td className="num">{duration(r.p99Ms, lang)}</td>
                   </tr>
                 );
               })}
