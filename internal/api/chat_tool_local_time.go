@@ -123,6 +123,12 @@ func toolWindowLocalLabel(raw string, window func(rangeS int) (time.Time, time.T
 	if from.IsZero() || to.IsZero() {
 		return ""
 	}
+	// Gün sınırını geçen pencerede İKİ uç da tarihli: "19.12 23:14–00:14" ve
+	// "19.12 00:14–00:14" modele günü tahmin ettiriyordu (QA 2026-12-20 tur 5d:
+	// "son 1 gün" 18.12–19.12 diye yazıldı, doğrusu 19.12–20.12).
+	if lf, lt := from.In(loc), to.In(loc); lf.YearDay() != lt.YearDay() || lf.Year() != lt.Year() {
+		return withZoneTR(lf.Format("02.01 15:04")+"–"+lt.Format("02.01 15:04"), loc)
+	}
 	return withZoneTR(clockStampTR(from, now, loc)+"–"+clockStampTR(to, now, loc), loc)
 }
 

@@ -35,7 +35,7 @@ func (v *answerVerifyTurn) groundedValues() []string {
 	var out []string
 	for _, c := range r.Claims {
 		switch c.Kind {
-		case verifyKindNumber, verifyKindPercent, verifyKindDuration, verifyKindName, verifyKindTime, verifyKindDate: // saat / tarih de (önceki turun deploy saati, pencere başı)
+		case verifyKindNumber, verifyKindPercent, verifyKindDuration, verifyKindName, verifyKindTime, verifyKindDate, verifyKindQuote: // saat / tarih de (önceki turun deploy saati, pencere başı)
 		default:
 			continue
 		}

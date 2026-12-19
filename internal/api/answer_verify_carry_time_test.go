@@ -77,3 +77,33 @@ func TestVerifyDayMonthWithClock(t *testing.T) {
 		t.Fatalf("gün.ay + saat yanlış işaretlendi: %+v", m)
 	}
 }
+
+// Tur 5d: gün sınırını geçen pencere etiketi iki ucu tarihli verir; doğru
+// tarihi yazan cevap tutar, bir gün kaydıran cevap işaretlenir.
+func TestVerifyDatedWindowLabel(t *testing.T) {
+	ist, _ := time.LoadLocation("Europe/Istanbul")
+	ev := verifyEvidence{Texts: []string{`{"window_local":"19.12 00:14–20.12 00:14 (Europe/Istanbul)"}`}, Loc: ist}
+	if m := verifyAnswer(verifyTierLoop, "Son 1 gün (19.12 00:14 – 20.12 00:14) sakin.", ev, nil).mismatches(); len(m) > 0 {
+		t.Fatalf("doğru tarih işaretlendi: %+v", m)
+	}
+	if m := verifyAnswer(verifyTierLoop, "Son 1 gün (18.12 00:14 – 19.12 00:14) sakin.", ev, nil).mismatches(); len(m) == 0 {
+		t.Fatal("bir gün kaymış tarih işaretlenmeliydi")
+	}
+}
+
+func TestToolWindowLabelDatesAcrossMidnight(t *testing.T) {
+	ist, _ := time.LoadLocation("Europe/Istanbul")
+	now := time.Date(2026, 12, 20, 0, 14, 0, 0, ist)
+	win := func(s int) (time.Time, time.Time) { return now.Add(-time.Duration(s) * time.Second), now }
+	if got := toolWindowLocalLabel(`{"window_s":86400}`, win, now, ist); got != "19.12 00:14–20.12 00:14 (Europe/Istanbul)" {
+		t.Fatalf("24 sa: %q", got)
+	}
+	if got := toolWindowLocalLabel(`{"window_s":3600}`, win, now, ist); got != "19.12 23:14–20.12 00:14 (Europe/Istanbul)" {
+		t.Fatalf("1 sa gece yarısı: %q", got)
+	}
+	day := time.Date(2026, 12, 19, 23, 0, 0, 0, ist)
+	win2 := func(s int) (time.Time, time.Time) { return day.Add(-time.Duration(s) * time.Second), day }
+	if got := toolWindowLocalLabel(`{"window_s":3600}`, win2, day, ist); got != "22:00–23:00 (Europe/Istanbul)" {
+		t.Fatalf("aynı gün: %q", got)
+	}
+}
