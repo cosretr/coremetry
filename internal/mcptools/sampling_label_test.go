@@ -227,3 +227,23 @@ func TestFinishMessagingLagCapsAndUnread(t *testing.T) {
 		t.Errorf("cap / order: %d first %v", len(l.Rows), l.Rows[0].Max)
 	}
 }
+
+// TestDestinationLagServicesConsumersFirst — hedefin tüketicisi, çağıran
+// listesinde üreticilerden sonra gelse de lag okumasına girer.
+func TestDestinationLagServicesConsumersFirst(t *testing.T) {
+	rows := []MessagingHealthRow{{Destination: "orders.created", ConsumeCalls: 5,
+		Callers: []string{"orders-api", "audit-api", "billing-api", "notify-worker"}}}
+	flow := []chstore.MessagingFlowRow{
+		{Destination: "orders.created", Service: "orders-api", Role: "producer", Spans: 900},
+		{Destination: "orders.created", Service: "notify-worker", Role: "consumer", Spans: 40},
+		{Destination: "orders.created.dlq", Service: "dlq-worker", Role: "consumer", Spans: 999}, // alt-dize eşi: hedef değil
+		{Destination: "orders.created", Service: "billing-api", Role: "consumer", Spans: 80},
+	}
+	got := strings.Join(destinationLagServices(rows, flow, "orders.created"), ",")
+	if got != "billing-api,notify-worker,orders-api" {
+		t.Fatalf("got %q", got)
+	}
+	if got := strings.Join(destinationLagServices(rows, nil, "orders.created"), ","); got != "orders-api,audit-api,billing-api" {
+		t.Fatalf("flow okunamadı → çağıran sırası, got %q", got)
+	}
+}

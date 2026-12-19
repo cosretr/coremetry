@@ -325,10 +325,17 @@ func RowSplit(cur, base RED, hasBase bool, priorBucketP99 []float64) (v RowVerdi
 		return v
 	}
 	errUp := cur.ErrorRate - base.ErrorRate
+	// Mutlak kol (≥ ErrCritAbs) oran baseline'ın ALTINDAYKEN Sorunlu değil
+	// Dikkat: hâlâ yüksek ama düşüyor — yeni sorun gibi sunulmaz, gizlenmez de
+	// (canlı soru turu 2: "%8.59 (baseline %10.00)" Sorunlu gerekçesi oluyordu).
+	// Servis düzeyi Service() bu kolu değiştirmez.
 	switch {
-	case errUp >= ErrCritPt || cur.ErrorRate >= ErrCritAbs:
+	case errUp >= ErrCritPt || (cur.ErrorRate >= ErrCritAbs && errUp >= 0):
 		v.ErrLevel = LevelCrit
 		v.ErrReasons = append(v.ErrReasons, fmt.Sprintf("hata oranı %%%.2f (baseline %%%.2f)", cur.ErrorRate, base.ErrorRate))
+	case cur.ErrorRate >= ErrCritAbs:
+		v.ErrLevel = LevelWarn
+		v.ErrReasons = append(v.ErrReasons, fmt.Sprintf("hata oranı %%%.2f yüksek ama düşüyor (baseline %%%.2f)", cur.ErrorRate, base.ErrorRate))
 	case errUp >= ErrWarnPt:
 		v.ErrLevel = LevelWarn
 		v.ErrReasons = append(v.ErrReasons, fmt.Sprintf("hata oranı %%%.2f, baseline'dan +%.1f puan", cur.ErrorRate, errUp))

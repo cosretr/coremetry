@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 	"github.com/cilcenk/coremetry/internal/logstore"
 	"github.com/cilcenk/coremetry/internal/thanos"
 )
@@ -512,5 +513,25 @@ func TestSweepMappedClusters(t *testing.T) {
 	}
 	if len(sweepMappedClusters([]string{"zzz"}, all)) != 0 {
 		t.Fatal("eşlenmeyen değer cluster üretmemeli")
+	}
+}
+
+// TestSweepVerdictDownstreamLabel — giden çağrı bulgusu hüküm gerekçesinde ve
+// önerilen adımda "aşağı hedef" diye anılır; kendi operasyonu "operasyon".
+func TestSweepVerdictDownstreamLabel(t *testing.T) {
+	fs := []SweepFinding{
+		{Rank: 1, Kind: sweepKindOperation, Name: "orders-db-gw/Commit", SpanKind: "CLIENT", Level: levelCrit, Reasons: []string{"hata oranı %7.43 (baseline %4.89)"}},
+		{Rank: 2, Kind: sweepKindOperation, Name: "GET /orders", SpanKind: "SERVER", Level: levelWarn, Reasons: []string{"p99"}},
+		{Rank: 3, Kind: sweepKindOperation, Name: "ListOrders", Level: levelWarn, Reasons: []string{"p99"}},
+	}
+	v := sweepVerdictOf(healthverdict.LabelHealthy, nil, "", fs, true)
+	got := strings.Join(v.Reasons, " | ")
+	for _, w := range []string{"aşağı hedef orders-db-gw/Commit:", "operasyon GET /orders:", "operasyon ListOrders:"} {
+		if !strings.Contains(got, w) {
+			t.Fatalf("missing %q in %q", w, got)
+		}
+	}
+	if !strings.Contains(v.Next, "(aşağı hedef orders-db-gw/Commit)") {
+		t.Fatalf("next %q", v.Next)
 	}
 }

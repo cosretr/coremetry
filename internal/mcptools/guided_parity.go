@@ -474,7 +474,58 @@ func msgHealthLagServicesOf(rows []MessagingHealthRow) []string {
 // readMessagingHealthLag — v0.10.2457: the same lag resolver as
 // messaging_flow (readConsumerLag), window ≤ mfLagWindow ending at to.
 func readMessagingHealthLag(ctx context.Context, d Deps, rows []MessagingHealthRow, from, to time.Time) *MessagingLag {
-	l := &MessagingLag{Services: msgHealthLagServicesOf(rows)}
+	return readMessagingLagFor(ctx, d, msgHealthLagServicesOf(rows), "", from, to)
+}
+
+// ReadDestinationLag — consumer lag of ONE destination's services (rows =
+// that destination's rows), filtered to the topic. Guided messaging_health
+// uses it when the question names a destination. The services are the
+// destination's CONSUMERS first (messaging_flow roles; producers emit no lag
+// series), then the remaining busiest callers, ≤ msgHealthLagServices.
+func ReadDestinationLag(ctx context.Context, d Deps, rows []MessagingHealthRow, topic string, from, to time.Time) *MessagingLag {
+	var flow []chstore.MessagingFlowRow
+	if d.Store != nil && d.Metrics != nil {
+		flow, _ = d.Store.MessagingFlow(ctx, topic, "", from, to, mfRowsMax) // okunamazsa çağıran sırası
+	}
+	return readMessagingLagFor(ctx, d, destinationLagServices(rows, flow, topic), topic, from, to)
+}
+
+// destinationLagServices — SAF: hedefin tüketicileri (span azalan) önce,
+// sonra msgHealthLagServicesOf sırasındaki diğer çağıranlar; tekrar yok,
+// en çok msgHealthLagServices. flow satırları hedefe TAM eşle süzülür
+// (MessagingFlow'un topic süzgeci alt-dizedir).
+func destinationLagServices(rows []MessagingHealthRow, flow []chstore.MessagingFlowRow, topic string) []string {
+	var cons []chstore.MessagingFlowRow
+	for _, f := range flow {
+		if strings.EqualFold(f.Role, "consumer") && strings.EqualFold(f.Destination, topic) && f.Service != "" {
+			cons = append(cons, f)
+		}
+	}
+	sort.SliceStable(cons, func(i, j int) bool { return cons[i].Spans > cons[j].Spans })
+	var out []string
+	seen := map[string]bool{}
+	add := func(svc string) {
+		if svc != "" && !seen[svc] && len(out) < msgHealthLagServices {
+			seen[svc] = true
+			out = append(out, svc)
+		}
+	}
+	for _, c := range cons {
+		add(c.Service)
+	}
+	for _, r := range rows {
+		if r.ConsumeCalls == 0 {
+			continue
+		}
+		for _, c := range r.Callers {
+			add(c)
+		}
+	}
+	return out
+}
+
+func readMessagingLagFor(ctx context.Context, d Deps, services []string, topic string, from, to time.Time) *MessagingLag {
+	l := &MessagingLag{Services: services}
 	switch {
 	case d.Metrics == nil:
 		l.Status = "ölçülmüyor: metrik kaynağı (VictoriaMetrics) bağlı değil"
@@ -486,7 +537,7 @@ func readMessagingHealthLag(ctx context.Context, d Deps, rows []MessagingHealthR
 	if to.Sub(from) > mfLagWindow {
 		from = to.Add(-mfLagWindow)
 	}
-	l.Rows, l.Unread = readConsumerLag(ctx, d, l.Services, "", from, to)
+	l.Rows, l.Unread = readConsumerLag(ctx, d, l.Services, topic, from, to)
 	return finishMessagingLag(l)
 }
 

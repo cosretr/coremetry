@@ -194,6 +194,9 @@ const (
 type guidedRoute struct {
 	Intent  guidedIntent
 	Service string // extracted entity, "" = none/global
+	// DepTarget — db_health / messaging_health'te soruda anılan DB adı ya da
+	// messaging destination'ı (katalog eşi, chat_dep_target.go); "" = filo geneli.
+	DepTarget string
 	// Env (v0.8.398 — AI audit env-awareness slice) is the deployment
 	// environment extracted from the question against the LIVE env
 	// list (ListEnvironments), "" = no env narrowing. Threaded into
@@ -2646,9 +2649,9 @@ func (s *Server) guidedBundle(ctx context.Context, emit func(string, any), rp *g
 	case guidedShiftSummary:
 		evidence, sources, err = s.guidedShiftSummaryBundle(ctx, emit, route.Service, from, to, rangeS, loc) // v0.10.758
 	case guidedDBHealth:
-		evidence, sources, err = s.guidedDBHealthBundle(ctx, emit, route.Service, from, to, rangeS)
+		evidence, sources, err = s.guidedDBHealthBundle(ctx, emit, route.Service, route.DepTarget, question, from, to, rangeS)
 	case guidedMessagingHealth:
-		evidence, sources, err = s.guidedMessagingBundle(ctx, emit, route.Service, from, to, rangeS)
+		evidence, sources, err = s.guidedMessagingBundle(ctx, emit, route.Service, route.DepTarget, question, from, to, rangeS)
 	case guidedTraceByID:
 		evidence, sources, err = s.guidedTraceBundle(ctx, emit, route.TraceID)
 	case guidedSpanByID:

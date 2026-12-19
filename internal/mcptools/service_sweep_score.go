@@ -277,14 +277,14 @@ func sweepVerdictOf(redLabel string, redReasons []string, redNext string, findin
 		if i >= 3 {
 			break
 		}
-		v.Reasons = append(v.Reasons, fmt.Sprintf("%s %s: %s", sweepKindTR(f.Kind), f.Name, strings.Join(f.Reasons, ", ")))
+		v.Reasons = append(v.Reasons, fmt.Sprintf("%s %s: %s", SweepFindingLabelTR(f.Kind, f.SpanKind), f.Name, strings.Join(f.Reasons, ", ")))
 	}
 	if v.Label == healthverdict.LabelNoData && !anyData {
 		v.Next = "Zaman aralığını genişletin ya da servis adını kontrol edin."
 	}
 	if len(findings) > 0 && v.Label != healthverdict.LabelNoData {
 		f := findings[0]
-		v.Next = fmt.Sprintf("Önce 1 numaralı bulguya bakın (%s %s)", sweepKindTR(f.Kind), f.Name)
+		v.Next = fmt.Sprintf("Önce 1 numaralı bulguya bakın (%s %s)", SweepFindingLabelTR(f.Kind, f.SpanKind), f.Name)
 		if f.Logs != nil && len(f.Logs.Rows) > 0 {
 			v.Next += " — logları aşağıda"
 		}
@@ -294,6 +294,17 @@ func sweepVerdictOf(redLabel string, redReasons []string, redNext string, findin
 		v.Reasons = []string{}
 	}
 	return v
+}
+
+// SweepFindingLabelTR — SAF: bulgu satırının Türkçe türü. Servisin GİDEN
+// çağrısı (CLIENT / PRODUCER operasyon) "aşağı hedef" diye anılır: span adı
+// çoğu kez çağrılan servisi taşır ("<hedef>/<metod>") ve "operasyon" etiketi
+// onu sorulan servisin kendi operasyonu gibi okutuyordu (canlı soru turu 2).
+func SweepFindingLabelTR(kind, spanKind string) string {
+	if kind == sweepKindOperation && (spanKind == "CLIENT" || spanKind == "PRODUCER") {
+		return "aşağı hedef"
+	}
+	return sweepKindTR(kind)
 }
 
 // sweepKindTR — bulgu türünün Türkçe adı.

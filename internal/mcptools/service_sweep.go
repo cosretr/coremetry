@@ -1900,7 +1900,7 @@ func sweepBlocks(req SweepRequest, res SweepResult, ops, fns *sweepOutcome, logR
 		{Key: "finding", Label: "Bulgu", Kind: "text"}, {Key: "kind", Label: "Tür", Kind: "text"},
 		{Key: "level", Label: "Seviye", Kind: "level"}, {Key: "reason", Label: "Gerekçe", Kind: "text"}}, Rows: [][]any{}}
 	for _, f := range res.Findings {
-		sum.Rows = append(sum.Rows, []any{f.Name, sweepKindTR(f.Kind), f.Level, truncateRunes(strings.Join(f.Reasons, "; "), evBlockBodyRunes-1)})
+		sum.Rows = append(sum.Rows, []any{f.Name, SweepFindingLabelTR(f.Kind, f.SpanKind), f.Level, truncateRunes(strings.Join(f.Reasons, "; "), evBlockBodyRunes-1)})
 	}
 	if len(sum.Rows) == 0 {
 		sum.Rows = append(sum.Rows, []any{req.Service, "servis", levelOK, "taranan bölümlerde eşik aşan bulgu yok"})

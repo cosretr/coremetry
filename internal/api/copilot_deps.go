@@ -29,26 +29,42 @@ import (
 // düşen ek not — eski hâl 200 destination'lık tavanı "tam 200 var" gibi
 // gösteriyordu (v0.9.813'ün ısırdığı sınıf) ve bayrak zaten elimizdeydi.
 
-// guidedDepRows — kanıt bloğunda gösterilen satır sayısı. Ortak katmana
-// LIMIT olarak gidiyor, yani kesme okumanın değil GÖSTERİMİN kararı.
+// guidedDepRows — kanıt bloğunda gösterilen satır sayısı. Okuma kesilmeden
+// yapılır (soruda anılan hedef tüm satırlardan bulunur); kesme GÖSTERİMİN
+// kararı (truncDBHealth / truncMessagingHealth).
 const guidedDepRows = 10
 
 // guidedDepSlowest — p95 kısayolunda kaç ad anılır.
 const guidedDepSlowest = 3
 
-func (s *Server) guidedDBHealthBundle(ctx context.Context, emit func(string, any), service string, from, to time.Time, rangeS int64) (string, string, error) {
+func (s *Server) guidedDBHealthBundle(ctx context.Context, emit func(string, any), service, target, question string, from, to time.Time, rangeS int64) (string, string, error) {
 	nDB := emitGuidedStep(emit, "db_summary", "")
 	// v0.9.821 — çağıran listesi ve receiver keşfi bu bundle'a hiç
 	// girmiyor (aşağıda yalnız sayaç/quantile okunuyor), o yüzden HAFİF
 	// ikiz: dört katalog probu + dört metric_points taraması + bir tam
 	// çağıran taraması boşuna ödenmiyor. (v0.9.1147: aynı hafif çağrı
 	// artık ReadDBHealth'in içinde — zarfın RowsCapped bayrağı bonus.)
-	data, err := mcptools.ReadDBHealth(ctx, s.mcpDeps(), from, to, guidedDepRows)
+	// Okuma kesilmeden yapılır (aynı sorgu; kesme gösterimin kararı): soruda
+	// anılan DB tüm satırlardan bulunur (chat_dep_target.go).
+	data, err := mcptools.ReadDBHealth(ctx, s.mcpDeps(), from, to, 0)
 	if err != nil {
 		emitGuidedStepResult(emit, nDB, "db_summary", "", err)
 		return "", "", err
 	}
-	ev, src, rerr := renderDBHealthEvidenceTR(data, service, rangeS)
+	var ev, src string
+	var rerr error
+	switch {
+	case target != "": // sınıflandırıcı hedefi adıyla verdi: yalnız o hedef
+		ev, src, rerr = renderDBTargetEvidenceTR(dbTargetRows(data.Rows, target), target, rangeS)
+	default:
+		ev, src, rerr = renderDBHealthEvidenceTR(truncDBHealth(data, guidedDepRows), service, rangeS)
+		// Router yolu: metindeki katalog adı filo görünümünü DÜŞÜRMEZ; hedefin
+		// ayrıntısı önce, filo kırılımı arkasında (genel adlar da güvenli).
+		if t := depTargetInText(question, dbNameTargets(data.Rows)); t != "" && service == "" {
+			tev, tsrc, _ := renderDBTargetEvidenceTR(dbTargetRows(data.Rows, t), t, rangeS)
+			ev, src = depTargetFirstTR(tev, ev), tsrc+" + "+src
+		}
+	}
 	emitGuidedStepResult(emit, nDB, "db_summary", ev, rerr)
 	return ev, src, rerr
 }
@@ -93,17 +109,41 @@ func renderDBHealthEvidenceTR(data mcptools.DBHealthData, service string, rangeS
 	return b.String(), fmt.Sprintf("db_summary_5m MV (%d instance, %s)", data.Total, fmtAgoTR(rangeS)), nil
 }
 
-func (s *Server) guidedMessagingBundle(ctx context.Context, emit func(string, any), service string, from, to time.Time, rangeS int64) (string, string, error) {
+func (s *Server) guidedMessagingBundle(ctx context.Context, emit func(string, any), service, target, question string, from, to time.Time, rangeS int64) (string, string, error) {
 	nMsg := emitGuidedStep(emit, "messaging_summary", "")
 	// v0.9.813 — GetMessaging artık zarf döndürüyor (RowsCapped ilanı
 	// için); copilot bağlamı satırların kendisini istiyor. v0.9.1147 —
-	// zarfı ortak katman açıyor ve bayrağı BURAYA da taşıyor.
-	data, err := mcptools.ReadMessagingHealth(ctx, s.mcpDeps(), from, to, guidedDepRows)
+	// zarfı ortak katman açıyor ve bayrağı BURAYA da taşıyor. Okuma kesilmeden
+	// (aynı sorgu): soruda anılan destination tüm satırlardan bulunur.
+	data, err := mcptools.ReadMessagingHealth(ctx, s.mcpDeps(), from, to, 0)
 	if err != nil {
 		emitGuidedStepResult(emit, nMsg, "messaging_summary", "", err)
 		return "", "", err
 	}
-	ev, src, rerr := renderMessagingEvidenceTR(data, service, rangeS)
+	fromText := false
+	if target == "" && service == "" { // router yolu: metindeki katalog adı
+		target, fromText = depTargetInText(question, messagingTargetNames(data.Rows)), true
+	}
+	var tev, tsrc string
+	if target != "" { // destination satırları + o destination'ın consumer lag'i
+		rows := messagingTargetRows(data.Rows, target)
+		var lag *mcptools.MessagingLag
+		if len(rows) > 0 {
+			lag = mcptools.ReadDestinationLag(ctx, s.mcpDeps(), rows, target, from, to)
+		}
+		tev, tsrc, _ = renderMessagingTargetEvidenceTR(rows, lag, target, rangeS)
+	}
+	var ev, src string
+	var rerr error
+	switch {
+	case target != "" && !fromText: // sınıflandırıcı hedefi adıyla verdi: yalnız o hedef
+		ev, src = tev, tsrc
+	default:
+		ev, src, rerr = renderMessagingEvidenceTR(truncMessagingHealth(data, guidedDepRows), service, rangeS)
+		if target != "" { // router yolu filo görünümünü DÜŞÜRMEZ: hedef önce
+			ev, src = depTargetFirstTR(tev, ev), tsrc+" + "+src
+		}
+	}
 	emitGuidedStepResult(emit, nMsg, "messaging_summary", ev, rerr)
 	return ev, src, rerr
 }

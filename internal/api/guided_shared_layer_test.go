@@ -287,12 +287,12 @@ func TestGuidedBundlesReadThroughSharedLayer(t *testing.T) {
 	}{
 		{
 			file:      "copilot_deps.go",
-			wantCall:  "mcptools.ReadDBHealth(ctx, s.mcpDeps(), from, to, guidedDepRows)",
+			wantCall:  "mcptools.ReadDBHealth(ctx, s.mcpDeps(), from, to, 0)",
 			forbidden: []string{"s.store.GetDatabases", "s.store.GetDatabasesRollup"},
 		},
 		{
 			file:      "copilot_deps.go",
-			wantCall:  "mcptools.ReadMessagingHealth(ctx, s.mcpDeps(), from, to, guidedDepRows)",
+			wantCall:  "mcptools.ReadMessagingHealth(ctx, s.mcpDeps(), from, to, 0)",
 			forbidden: []string{"s.store.GetMessaging("},
 		},
 		{

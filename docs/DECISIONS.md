@@ -18223,3 +18223,13 @@ Yerel demo verisinde barındırılan Qwen 3.8 Flash profiliyle 32 soru soruldu; 
 - trace_stats servis kapsamında kök servisi başka olan satıra kapsam notu ekler (giriş operasyonu, uçtan uca süre).
 - Sağlayıcı kapısında etkileşimli bekleyenler geliş sırasıyla girer; sınırlar (2 / 1) değişmedi. Gerekçe: eşzamanlı
   yükte kısa bir anlatım 56,6 sn slot bekledi.
+
+## 2026-12-19 — CoSRE canlı soru turu 2: bağımlılık hedefi, aşağı hedef etiketi, düşen hata oranı
+
+- db_health / messaging_health niyetinde servis yuvasındaki ad servis kataloğunda tam yoksa önce destination / DB adı
+  kataloğuna bakılır (60 sn önbellek, 3 sn zaman sınırı); eşleşirse tur o hedefin sağlığına gider. Sınıflandırıcısız
+  yolda metinde katalog adı geçerse hedef ayrıntısı önce, filo görünümü arkada aynen gelir.
+- Kuyruk cevabı lag'in span'den ölçülemediğini söyler; Kafka lag metriği önce hedefin tüketici servislerinden okunur.
+- Tarama hükmünde servisin giden çağrısı (CLIENT / PRODUCER) "aşağı hedef" diye anılır.
+- Satır hükmünde baseline'ın altındaki hata oranı Sorunlu gerekçesi olmaz: %5 ve üstündeyse "yüksek ama düşüyor"
+  (Dikkat), altındaysa bulgu değil. Servis düzeyi hüküm değişmedi.

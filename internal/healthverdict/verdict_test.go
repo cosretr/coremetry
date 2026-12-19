@@ -162,3 +162,33 @@ func TestRowSplitArms(t *testing.T) {
 		t.Fatal("LatencyFloorsMet: ≥100 ms VE fark ≥50 ms")
 	}
 }
+
+// TestRowSplitBelowBaselineNotAProblem — canlı soru turu 2: baseline'ın altındaki
+// hata oranı mutlak kol yüzünden Sorunlu gerekçesi oluyordu. Yüksek ama düşen
+// oran Dikkat ("düşüyor"), %5 altı ve düşen oran bulgu değil.
+func TestRowSplitBelowBaselineNotAProblem(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		cur, base float64
+		hasBase   bool
+		want      string
+		reason    string
+	}{
+		{"falling but high", 8.59, 10, true, LevelWarn, "düşüyor"},
+		{"falling, still failing hard", 40, 100, true, LevelWarn, "düşüyor"},
+		{"falling below abs", 3, 4.5, true, LevelOK, ""},
+		{"flat at abs", 6, 6, true, LevelCrit, "baseline %6.00"},
+		{"rising above abs", 7.43, 4.89, true, LevelCrit, "baseline %4.89"},
+		{"rising big delta", 6, 0.5, true, LevelCrit, ""},
+		{"no baseline, abs", 8, 0, false, LevelCrit, "baseline yok"},
+		{"small rise below abs", 2.5, 1, true, LevelWarn, "+1.5 puan"},
+	} {
+		v := RowSplit(RED{Spans: 1000, ErrorRate: c.cur, P99Ms: 100}, RED{Spans: 1000, ErrorRate: c.base, P99Ms: 100}, c.hasBase, nil)
+		if v.ErrLevel != c.want || !strings.Contains(strings.Join(v.ErrReasons, ";"), c.reason) {
+			t.Errorf("%s: got %s %v", c.name, v.ErrLevel, v.ErrReasons)
+		}
+		if c.reason == "düşüyor" && v.ErrDelta != 0 {
+			t.Errorf("%s: falling row must carry no impact delta, got %v", c.name, v.ErrDelta)
+		}
+	}
+}

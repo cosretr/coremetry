@@ -197,3 +197,21 @@ func TestApplyScreenContextSweep(t *testing.T) {
 		t.Fatal("tarama env-kör değil (RED + problemler env'i uygular)")
 	}
 }
+
+// TestMergeSweepVerdictDownstreamLabel — canlı soru turu 2: servisin giden
+// çağrısı (CLIENT span'i "<hedef>/<metod>") "operasyon" diye anılıp sorulan
+// servisin kendi operasyonu gibi okunuyordu.
+func TestMergeSweepVerdictDownstreamLabel(t *testing.T) {
+	sw := mcptools.SweepResult{OK: true, Findings: []mcptools.SweepFinding{
+		{Rank: 1, Kind: "operation", Name: "orders-db-gw/Commit", SpanKind: "CLIENT", Level: "crit", Reasons: []string{"hata oranı %7.43 (baseline %4.89)"}},
+		{Rank: 2, Kind: "operation", Name: "GET /orders", SpanKind: "SERVER", Level: "warn", Reasons: []string{"p99"}},
+		{Rank: 3, Kind: "operation", Name: "orders.created publish", SpanKind: "PRODUCER", Level: "warn", Reasons: []string{"p99"}},
+	}}
+	_, r, _ := mergeSweepVerdict("Sağlıklı", nil, "", sw, true)
+	want := []string{"tarama: aşağı hedef orders-db-gw/Commit — ", "tarama: operasyon GET /orders — ", "tarama: aşağı hedef orders.created publish — "}
+	for i, w := range want {
+		if !strings.HasPrefix(r[i], w) {
+			t.Fatalf("reason %d = %q, want prefix %q", i, r[i], w)
+		}
+	}
+}

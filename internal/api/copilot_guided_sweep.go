@@ -75,7 +75,7 @@ func renderSweepEvidenceTR(sw mcptools.SweepResult) string {
 			if i > 0 {
 				b.WriteString(" ")
 			}
-			fmt.Fprintf(&b, "%d) %s %s%s [%s]", f.Rank, sweepKindLabelTR(f.Kind), f.Name, sweepSpanKindTR(f.SpanKind), f.Level)
+			fmt.Fprintf(&b, "%d) %s %s%s [%s]", f.Rank, mcptools.SweepFindingLabelTR(f.Kind, ""), f.Name, sweepSpanKindTR(f.SpanKind), f.Level)
 		}
 		if sw.FindingsHasMore {
 			b.WriteString(" (+ daha fazlası)")
@@ -90,7 +90,7 @@ func renderSweepEvidenceTR(sw mcptools.SweepResult) string {
 				}
 				where += ")"
 			}
-			fmt.Fprintf(&b, "%d) %s %s%s%s — %s: %s\n", f.Rank, sweepKindLabelTR(f.Kind), f.Name, sweepSpanKindTR(f.SpanKind), where, f.Level, strings.Join(f.Reasons, "; "))
+			fmt.Fprintf(&b, "%d) %s %s%s%s — %s: %s\n", f.Rank, mcptools.SweepFindingLabelTR(f.Kind, ""), f.Name, sweepSpanKindTR(f.SpanKind), where, f.Level, strings.Join(f.Reasons, "; "))
 			if f.Logs != nil {
 				fmt.Fprintf(&b, "   loglar: %s\n", f.Logs.Summary)
 				for k, l := range f.Logs.Rows {
@@ -125,20 +125,6 @@ func sweepSpanKindTR(k string) string {
 	return " (" + k + ")"
 }
 
-func sweepKindLabelTR(k string) string {
-	switch k {
-	case "pod":
-		return "pod"
-	case "jvm":
-		return "JVM"
-	case "operation":
-		return "operasyon"
-	case "function":
-		return "fonksiyon"
-	}
-	return k
-}
-
 // mergeSweepVerdict — SAF: servis hükmü + tarama bulguları. Etiket ikisinin
 // KÖTÜSÜ; tarama kötüyse önerilen adım taramanınki. İlk 3 bulgu gerekçeye
 // "tarama:" önekiyle eklenir. Tarama okunamadıysa (ok=false) hüküm aynen.
@@ -167,7 +153,7 @@ func mergeSweepVerdict(label string, reasons []string, next string, sw mcptools.
 		if i >= 3 {
 			break
 		}
-		out = append(out, fmt.Sprintf("tarama: %s %s — %s", sweepKindLabelTR(f.Kind), f.Name, strings.Join(f.Reasons, ", ")))
+		out = append(out, fmt.Sprintf("tarama: %s %s — %s", mcptools.SweepFindingLabelTR(f.Kind, f.SpanKind), f.Name, strings.Join(f.Reasons, ", ")))
 	}
 	return label, out, next
 }

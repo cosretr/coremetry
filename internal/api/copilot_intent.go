@@ -189,6 +189,15 @@ func matchLiveName(v string, live []string) string {
 // hiç yakın ad yoksa none (uydurma ad). Servis gerektiren niyet servissiz
 // ve bağlamsızsa da sorar (adayları bundle doldurur).
 func parseIntentJSON(raw string, services, envs, teams []string, ctxService string) (guidedRoute, int64, bool) {
+	return parseIntentJSONWith(raw, services, envs, teams, ctxService, nil)
+}
+
+// parseIntentJSONWith — parseIntentJSON + bağımlılık kataloğu (depNames;
+// chat_dep_target.go): db_health / messaging_health'te servis slotu canlı
+// servis değilse önce o niyetin varlık kataloğuna (DB adı / messaging
+// destination) bakılır; eşleşen ad rotanın DepTarget'ı olur, "hangi servis?"
+// sorulmaz. depNames nil ⇒ eski davranış.
+func parseIntentJSONWith(raw string, services, envs, teams []string, ctxService string, depNames func(guidedIntent) []string) (guidedRoute, int64, bool) {
 	var in intentJSON
 	if err := json.Unmarshal([]byte(stripJSONFence(raw)), &in); err != nil {
 		return guidedRoute{}, 0, false
@@ -248,7 +257,15 @@ func parseIntentJSON(raw string, services, envs, teams []string, ctxService stri
 		}
 	}
 	if strings.TrimSpace(in.Service) != "" {
-		if route.Service = matchLiveName(in.Service, services); route.Service == "" {
+		// Bağımlılık kataloğunun TAM eşi, servisin yalnız ÖNEK eşinden önce gelir
+		// ("ledger" DB'si "ledger-service"e kaymasın); tam servis adı yine kazanır.
+		if !exactLiveName(in.Service, services) {
+			route.DepTarget = depTargetFor(intent, in.Service, depNames) // servis değil, DB / destination varlığı
+		}
+		if route.DepTarget == "" {
+			route.Service = matchLiveName(in.Service, services)
+		}
+		if route.Service == "" && route.DepTarget == "" {
 			if opts := nearNames(in.Service, services, guidedServiceAskMax); len(opts) > 0 {
 				r := ask(opts)
 				r.AskQuery = strings.TrimSpace(in.Service) // ad katalogda yok: soru bunu söyler
@@ -437,7 +454,8 @@ func (s *Server) copilotChatIntent(ctx context.Context, emit func(string, any), 
 		return false, false
 	}
 	complexityTurnFrom(ctx).note(raw) // v0.10.2480 (H) — karmaşıklık kademesi aynı çıktıdan (okunamazsa düşüş)
-	route, rangeS, matched := parseIntentJSON(raw, svcNames, s.guidedEnvNames(ctx), s.guidedTeamNames(ctx), ctxService)
+	route, rangeS, matched := parseIntentJSONWith(raw, svcNames, s.guidedEnvNames(ctx), s.guidedTeamNames(ctx), ctxService,
+		func(in guidedIntent) []string { return s.depTargetNames(ctx, in, anchorTo) })
 	// v0.10.819 — off_topic SUNUCU VETOSU: mesajda canlı servis/ortam/takım adı,
 	// kimlik ya da telemetri sözcüğü varsa sınıflandırıcıya inanılmaz → none
 	// (mevcut yol: on_no_loop'ta genel cevap, on'da serbest döngü). Yanlış
