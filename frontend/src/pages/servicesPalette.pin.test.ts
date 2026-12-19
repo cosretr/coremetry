@@ -35,7 +35,9 @@ describe('/services sade palet (v0.10.922)', () => {
   it('Err% sıfırda soluk metin, >0 warn/err metin rengi (rozet/dolgu yok)', () => {
     const fn = src.match(/function ErrRateValue[\s\S]*?\n}/)?.[0] ?? '';
     expect(fn).toContain('if (!(pct > 0)) return <span className="cell-faint">');
-    expect(fn).toContain("pct > 5 ? 'cell-err' : 'cell-warn'");
+    // Denetim 2026-12-19 S11 (B13): ton errorTone'dan (≥5 err, ≥1 warn, altı nötr).
+    expect(fn).toContain('const tone = errorTone(pct);');
+    expect(fn).toContain('className={tone ? `cell-${tone}` : undefined}');
     expect(fn).not.toContain('badge');
     expect(src.match(/<ErrRateValue pct=\{/g)?.length).toBe(1);
   });
@@ -59,11 +61,14 @@ describe('/services sade palet (v0.10.922)', () => {
     const withSpark = cells.filter(c => /\bspark=\{/.test(c));
     expect(withSpark).toHaveLength(1);
     expect(withSpark[0]).toContain("sparkClick(s.name, 'error_rate')");
-    expect(withSpark[0]).toMatch(/color=\{errSparkColor\(errSeries\)\}/);
+    expect(withSpark[0]).toMatch(/color=\{errSparkColor\(rm\?\.errorRate \?\? s\.errorRate\)\}/);
   });
 
-  it('hata mini-grafiği yalnız >0 kovada --err, düz sıfır nötr', () => {
+  // Denetim 2026-12-19 S11 (B13): mini-grafik hücre değerinin tonunu alır;
+  // sapmayan düşük oran (%0.33) nötr.
+  it('hata mini-grafiği yalnız sapan değerde renkli, sapmayan oran nötr', () => {
     const fn = src.match(/function errSparkColor[\s\S]*?\n}/)?.[0] ?? '';
-    expect(fn).toContain("series.some(v => v != null && v > 0) ? 'var(--err)' : SPARK_NEUTRAL");
+    expect(fn).toContain('const tone = errorTone(pct);');
+    expect(fn).toContain("tone === 'err' ? 'var(--err)' : tone === 'warn' ? 'var(--warn)' : SPARK_NEUTRAL");
   });
 });

@@ -59,12 +59,25 @@ func hcKafkaLagFilter(service string, from, to time.Time) (chstore.MetricQueryFi
 }
 
 // hcSplitNotApplicable — SAF: uygulanmayan satırları ayıkla (başlıkları sırayla).
+// S5 (2026-12-19): cluster başına satır üreten kontrol (datasource) bir
+// cluster'da uygulanmaz, başkasında ölçülmüş olabilir — o zaman başlık
+// "uygulanmaz" listesine girmez; bir kez yazılır.
 func hcSplitNotApplicable(rows []HealthcheckRow) ([]HealthcheckRow, []string) {
 	out := rows[:0:0]
+	applies := map[string]bool{}
+	for _, r := range rows {
+		if r.State != hcStateNA {
+			applies[r.Check] = true
+		}
+	}
 	var na []string
+	listed := map[string]bool{}
 	for _, r := range rows {
 		if r.State == hcStateNA {
-			na = append(na, r.Title)
+			if !applies[r.Check] && !listed[r.Check] {
+				listed[r.Check] = true
+				na = append(na, r.Title)
+			}
 			continue
 		}
 		out = append(out, r)

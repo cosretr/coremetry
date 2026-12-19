@@ -428,7 +428,7 @@ func TestRenderProblemsEvidenceTR(t *testing.T) {
 	}
 	out := renderProblemsEvidenceTR(probs, "", "", now, problemsTotal{n: 2, known: true})
 	for _, want := range []string{
-		"toplam 2 (kritik 1, warning 1, info 0)",
+		"toplam 2 (kritik 1, uyarı 1, bilgi 0)",
 		"[P1] payment-service — High error rate",
 		"42dk önce",
 		"değer 8.30 / eşik 5.00",
@@ -1005,5 +1005,41 @@ func TestLeadingTeamPossessiveScope(t *testing.T) {
 	}
 	if leadingTeamPossessive([]string{"takımına"}) || leadingTeamPossessive(nil) {
 		t.Error("yönelme eki / boş girdi iyelik değil")
+	}
+}
+
+// Denetim 2026-12-19 S1 (B5): ML terfi satırı error_rate'i 0–1 kesir saklar;
+// satır "değer 0.01% / eşik 0.01%" diyordu (gerçek %1.33 / %0.5) ve şiddet /
+// öncelik nedeni İngilizce kalıyordu.
+func TestRenderProblemsEvidenceTR_RatioAndTurkishWords(t *testing.T) {
+	now := time.Now()
+	probs := []chstore.Problem{{
+		ID: "p1", RuleID: "anomaly-auto:svc:gw", RuleName: "Anomaly · gw", Metric: "error_rate",
+		Severity: "critical", Service: "gw", Value: 0.0133, Threshold: 0.005,
+		StartedAt: now.Add(-5 * time.Minute).UnixNano(), Priority: "P1",
+		PriorityReason:    "critical + 2.7x threshold",
+		PriorityReasonMsg: &chstore.StdMsg{K: "prio.breach.critical", A: map[string]any{"r": "2.7"}},
+	}, {
+		ID: "p2", RuleID: "builtin:lat", RuleName: "lat", Metric: "http_p99_ms", Severity: "warning",
+		Service: "gw", Value: 900, Threshold: 500, StartedAt: now.UnixNano(), Priority: "P3",
+		PriorityReason: "warning steady", PriorityReasonMsg: &chstore.StdMsg{K: "prio.warnSteady"},
+	}}
+	out := renderProblemsEvidenceTR(probs, "", "", now, problemsTotal{n: 2, known: true})
+	for _, want := range []string{
+		"değer %1.33 / eşik %0.50",
+		"(kritik, 5dk önce)",
+		"öncelik nedeni: kritik + eşiğin 2.7 katı",
+		"değer 900.00 ms / eşik 500.00 ms",
+		"(uyarı, ",
+		"öncelik nedeni: uyarı, sabit",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"0.01%", "threshold", "warning", "critical"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("leaked %q in:\n%s", bad, out)
+		}
 	}
 }

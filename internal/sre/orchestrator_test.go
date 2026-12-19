@@ -480,7 +480,7 @@ func TestRenderInvestigationTRGolden(t *testing.T) {
 	p := chstore.Problem{RuleName: "Error rate > 5%", Metric: "error_rate", Value: 9, Threshold: 5}
 	got := renderInvestigationTR(inv, p, time.UTC)
 	want := `PROBLEM: P-1042 · servis=checkout · env=prod · öncelik=P1 · belirti=error
-KURAL: Error rate > 5% · error_rate=9 (eşik 5)
+KURAL: Error rate > 5% · error_rate=9% (eşik 5%)
 BAŞLANGIÇ: 14:05 UTC · pencere 13:50–14:35 UTC
 ADIMLAR:
 - servis taraması: tamam — Sorunlu: POST /pay hata %9 (önceki %0,5)

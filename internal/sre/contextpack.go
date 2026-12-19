@@ -127,7 +127,8 @@ func BuildContextPackWith(inv Investigation, p chstore.Problem, loc *time.Locati
 	if rule := firstNonEmpty(p.RuleName, p.RuleID); rule != "" {
 		line := "KURAL: " + truncRunes(rule, 120)
 		if p.Metric != "" {
-			line += fmt.Sprintf(" · %s=%.4g (eşik %.4g)", p.Metric, p.Value, p.Threshold)
+			pv, pt, pu := chstore.ProblemDisplay(p) // denetim 2026-12-19 S1: kesir ×100 + birim
+			line += fmt.Sprintf(" · %s=%.4g%s (eşik %.4g%s)", p.Metric, pv, pu, pt, pu)
 		}
 		add("rule", 0, line+"\n")
 	}

@@ -143,7 +143,7 @@ describe('mutlak zaman (izleyicinin saat dilimi)', () => {
 
 describe('errorTone (yüzde)', () => {
   it.each([
-    [0, undefined], [0.99, undefined], [1, 'warn'], [4.99, 'warn'], [5, 'err'], [42, 'err'],
+    [0, undefined], [0.33, undefined], [0.99, undefined], [1, 'warn'], [4.99, 'warn'], [5, 'err'], [42, 'err'],
     [NaN, undefined], [undefined, undefined], [null, undefined],
   ] as Array<[unknown, string | undefined]>)('errorTone(%s) = %s', (v, want) => {
     expect(errorTone(v as number)).toBe(want);

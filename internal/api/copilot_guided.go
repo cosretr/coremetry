@@ -4587,7 +4587,7 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 	// bu zaten tam sayımdır ve fazladan açıklama gürültü olur; kırpıldıysa
 	// "toplam 47 (kritik 1, warning 1, info 0)" kendi içinde çelişir, o
 	// yüzden ifşa ŞART.
-	fmt.Fprintf(&b, "Açık problemler%s: %s (kritik %d, warning %d, info %d%s)\n",
+	fmt.Fprintf(&b, "Açık problemler%s: %s (kritik %d, uyarı %d, bilgi %d%s)\n",
 		scope, problemsCountPhraseTR(total, len(probs)), crit, warn, info,
 		problemsBreakdownCaveatTR(total, len(probs)))
 	shown := len(probs)
@@ -4606,16 +4606,16 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 			// düşüyordu; model "değer 4.20"nin neyin değeri olduğunu bilmiyordu.
 			name += " [" + p.Metric + "]"
 		}
-		unit := problemMetricUnitTR(p.Metric)
-		fmt.Fprintf(&b, "- [%s] %s — %s (%s, %s önce): değer %.2f%s / eşik %.2f%s",
-			p.Priority, p.Service, name, p.Severity,
-			fmtAgoTR(now.UnixNano()/1e9-p.StartedAt/1e9), p.Value, unit, p.Threshold, unit)
+		// Denetim 2026-12-19 S1 (B5): ölçek + Türkçe sözcükler guided_problem_line.go.
+		fmt.Fprintf(&b, "- [%s] %s — %s (%s, %s önce): %s",
+			p.Priority, p.Service, name, severityTR(p.Severity),
+			fmtAgoTR(now.UnixNano()/1e9-p.StartedAt/1e9), problemValuePairTR(p))
 		if p.RootCause != nil && p.RootCause.TopSuspect != "" {
 			fmt.Fprintf(&b, " | kök-neden şüphelisi: %s (güven %.2f)",
 				p.RootCause.TopSuspect, p.RootCause.Confidence)
 		}
-		if p.PriorityReason != "" {
-			fmt.Fprintf(&b, " | öncelik nedeni: %s", p.PriorityReason)
+		if r := priorityReasonTR(p); r != "" {
+			fmt.Fprintf(&b, " | öncelik nedeni: %s", r)
 		}
 		b.WriteString("\n")
 	}

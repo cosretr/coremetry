@@ -37,6 +37,18 @@ func TestCarryProblemOperatorState(t *testing.T) {
 		}
 	})
 
+	// Denetim 2026-12-19 S3 (B4): ölçü adı değiştiyse özet eski ölçüyü
+	// anlatır — taşınmaz, explainer yeniden üretir.
+	t.Run("ölçü değişince özet taşınmaz", func(t *testing.T) {
+		p := base()
+		p.Metric = "anomaly_count"
+		open := &chstore.Problem{Status: "acknowledged", Metric: "anomaly_ratio", AISummary: "oran anlatısı", AISummaryAt: 42}
+		carryProblemOperatorState(&p, open)
+		if p.AISummary != "" || p.AISummaryAt != 0 || p.Status != "acknowledged" {
+			t.Errorf("ölçü değişti, özet düşmeliydi (operatör alanı kalmalı): %+v", p)
+		}
+	})
+
 	t.Run("yeni satırda no-op", func(t *testing.T) {
 		p := base()
 		carryProblemOperatorState(&p, nil)

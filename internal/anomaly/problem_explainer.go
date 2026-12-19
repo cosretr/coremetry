@@ -210,6 +210,10 @@ func (e *ProblemExplainer) run(ctx context.Context) {
 		// özet listede kimsenin sorgulamadan okuduğu metin, uydurma bir
 		// servis adı orada kalkansız yaşayamaz (plan kabulü).
 		summary = shieldNarrative(summary, buildProblemPrompt(p, bundle, hyp, tzdefault.Location()), p.Service, hyp)
+		summary = chstore.SanitizeAISummary(summary) // denetim 2026-12-19 S3: istem blok adı kullanıcıya gitmez
+		if strings.TrimSpace(summary) == "" {
+			continue
+		}
 		if err := e.store.UpsertProblemAISummary(ctx, p.ID, summary); err != nil {
 			log.Printf("[problem-explainer] write %s: %v", p.ID, err)
 			continue
@@ -273,8 +277,8 @@ func buildProblemPrompt(p chstore.Problem, bundle EvidenceBundle, hyp *chstore.R
 	fmt.Fprintf(&sb, "Service: %s\n", p.Service)
 	fmt.Fprintf(&sb, "Severity: %s\n", p.Severity)
 	fmt.Fprintf(&sb, "Metric: %s\n", p.Metric)
-	unit := chstore.ProblemMetricUnit(p.Metric) // tık yoluyla aynı birim (error_rate yüzde puanı)
-	fmt.Fprintf(&sb, "Value: %.4g%s (threshold %.4g%s)\n", p.Value, unit, p.Threshold, unit)
+	pv, pt, unit := chstore.ProblemDisplay(p) // tık yoluyla aynı birim + ölçek (ML error_rate kesri ×100)
+	fmt.Fprintf(&sb, "Value: %.4g%s (threshold %.4g%s)\n", pv, unit, pt, unit)
 	fmt.Fprintf(&sb, "Started: %s (%s)\n", time.Unix(0, p.StartedAt).In(loc).Format(time.RFC3339), loc.String())
 	if p.Description != "" {
 		fmt.Fprintf(&sb, "Description: %s\n", p.Description)

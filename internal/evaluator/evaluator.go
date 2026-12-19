@@ -1649,8 +1649,12 @@ func carryProblemOperatorState(p *chstore.Problem, open *chstore.Problem) {
 	p.Status = open.Status
 	p.Assignee = open.Assignee
 	p.Pod = open.Pod
-	p.AISummary = open.AISummary
-	p.AISummaryAt = open.AISummaryAt
+	// Denetim 2026-12-19 S3 (B4): ölçü adı değiştiyse eski özet eski ölçüyü
+	// anlatır — taşınmaz, explainer yenisini üretir.
+	if open.Metric == "" || open.Metric == p.Metric {
+		p.AISummary = open.AISummary
+		p.AISummaryAt = open.AISummaryAt
+	}
 }
 
 // resolveClearedAnomalyPromotions (v0.9.444, hacim denetimi #3) —

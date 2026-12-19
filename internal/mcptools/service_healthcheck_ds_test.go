@@ -79,7 +79,8 @@ func TestHCDatasources(t *testing.T) {
 		short string
 	}{
 		{"keşif okunamadı → ölçülemedi", func() ServicePodsCluster { c := base; c.DSDiscoveryOK, c.DSErr = false, "boom"; return c }, []string{HCUnknown}, "okunamadı", ""},
-		{"ad yok → ölçülemedi", func() ServicePodsCluster { c := base; c.DSNames = nil; return c }, []string{HCUnknown}, "datasource metriği bulunamadı", ""},
+		// Denetim 2026-12-19 S5 (B7): servisin pod'larında aile yok = JBoss değil → uygulanmaz.
+		{"ad yok → uygulanmaz", func() ServicePodsCluster { c := base; c.DSNames = nil; return c }, []string{hcStateNA}, "bu servisin pod'larında yok", ""},
 		{"değer okunamadı → ölçülemedi", func() ServicePodsCluster { c := base; c.DSErr = "timeout"; return c }, []string{HCUnknown}, "okunamadı", ""},
 		{"temiz", func() ServicePodsCluster {
 			c := base
@@ -174,5 +175,29 @@ func TestHCDatasourcesHealthyCollapse(t *testing.T) {
 	}
 	if got := hcDSHealthySeen(3, false, "", -1); got != "3 havuz; bekleme / zaman aşımı yok" {
 		t.Fatalf("doluluk yokken: %q", got)
+	}
+}
+
+// Denetim 2026-12-19 S5 (B7): Go servisi datasource satırında "ölçülemedi"
+// almaz; bir cluster'da uygulanmayıp başkasında ölçülen kontrol "uygulanmaz"
+// listesine girmez; başlık bir kez yazılır.
+func TestHCSplitNotApplicableDatasource(t *testing.T) {
+	goSvc := ServicePodsCluster{Rows: []thanos.PodRow{{Namespace: "shop", Pod: "cart-1"}}, DSDiscoveryOK: true}
+	rows, na := hcSplitNotApplicable(append(hcDatasources("cart", "cluster-a", goSvc), hcDatasources("cart", "cluster-b", goSvc)...))
+	if len(rows) != 0 || len(na) != 1 || na[0] != hcTitles[HCCheckDatasource] {
+		t.Fatalf("go servisi: rows=%+v na=%v", rows, na)
+	}
+	for _, r := range rows {
+		if r.State == HCUnknown {
+			t.Fatalf("ölçülemedi kalmamalı: %+v", r)
+		}
+	}
+	f := 40.0
+	jboss := goSvc
+	jboss.DSNames = []string{"jboss_datasources_pool_in_use_count"}
+	jboss.DS = []DatasourcePool{{Name: "ORDERS_DS", Pods: 1, UtilPct: &f}}
+	rows, na = hcSplitNotApplicable(append(hcDatasources("orders", "cluster-a", goSvc), hcDatasources("orders", "cluster-b", jboss)...))
+	if len(na) != 0 || len(rows) != 1 || rows[0].State != HCOK {
+		t.Fatalf("karışık: rows=%+v na=%v", rows, na)
 	}
 }

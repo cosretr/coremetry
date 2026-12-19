@@ -1,5 +1,5 @@
 PROBLEM: P-1043 · servis=orders-api · env=staging · belirti=error
-KURAL: uzun kural adı uzun kural adı uzun kural adı uzun kural adı uzun kural adı uzun kural adı uzun kural adı uzun kural adı… · p99_ms=2300 (eşik 800)
+KURAL: uzun kural adı uzun kural adı uzun kural adı uzun kural adı uzun kural adı uzun kural adı uzun kural adı uzun kural adı… · p99_ms=2300 ms (eşik 800 ms)
 BAŞLANGIÇ: 14:05 UTC · pencere 13:50–14:35 UTC
 ADIMLAR:
 - trace pivotu: tamam — POST /orders — 2300 ms, 41 span (3 hatalı)

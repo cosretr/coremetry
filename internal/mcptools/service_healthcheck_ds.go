@@ -172,7 +172,11 @@ func hcDatasources(service, cluster string, cl ServicePodsCluster) []Healthcheck
 		}
 		return one(HCUnknown, seen)
 	case len(cl.DSNames) == 0:
-		return one(HCUnknown, "datasource metriği bulunamadı (jboss_/wildfly_ datasources_pool ailesi bu pod'larda yok)")
+		// Denetim 2026-12-19 S5 (B7): keşif servisin KENDİ pod'larıyla
+		// sınırlı (podRe); aile hiç yoksa servis JBoss/WildFly değildir (Go,
+		// Node, .NET …) → kontrol uygulanmaz, "ölçülemedi" sayılmaz. Keşif
+		// okunamadı / değer okunamadı / etiketsiz seri hâlâ Ölçülemedi.
+		return one(hcStateNA, "JBoss / WildFly datasource ailesi bu servisin pod'larında yok")
 	case cl.DSErr != "":
 		return one(HCUnknown, "datasource değerleri okunamadı: "+truncateRunes(cl.DSErr, hcErrRunes))
 	case len(cl.DS) == 0:

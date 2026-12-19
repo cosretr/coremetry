@@ -50,8 +50,9 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 	})
 	var probLines string
 	for _, p := range probs {
+		pv, pt, pu := chstore.ProblemDisplay(p)
 		probLines += fmt.Sprintf("  • [%s] %s — %s: value=%.2f%s threshold=%.2f%s\n",
-			strings.ToUpper(p.Severity), p.RuleName, p.Metric, p.Value, problemMetricUnitTR(p.Metric), p.Threshold, problemMetricUnitTR(p.Metric))
+			strings.ToUpper(p.Severity), p.RuleName, p.Metric, pv, pu, pt, pu)
 	}
 
 	payload, _ := json.Marshal(map[string]any{

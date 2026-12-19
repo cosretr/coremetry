@@ -132,3 +132,18 @@ func TestLagHistoryNeedsAndInput(t *testing.T) {
 		t.Fatal("ayrılan bölüm bellekten düşmeli")
 	}
 }
+
+// Denetim 2026-12-19 S3 (B4): tazeleme ölçüyü değiştirince eski ölçüyü
+// anlatan AI özeti düşer (explainer yeni ölçüyle yeniden üretir).
+func TestRefreshGroupMeasureDropsStaleAISummary(t *testing.T) {
+	q := chstore.Problem{Severity: "warning", Metric: chstore.MLGroupLagPatternMetric, Value: 3, Threshold: 7,
+		AISummary: "desen anlatısı", AISummaryAt: 42}
+	refreshGroupMeasure(&q, GroupDecision{Severity: "warning", PatternDays: 4, Value: 4, Threshold: 7})
+	if q.AISummary != "desen anlatısı" {
+		t.Fatalf("aynı ölçü: özet kalmalı: %+v", q)
+	}
+	refreshGroupMeasure(&q, GroupDecision{Severity: "critical", Signals: []string{"log", "metric"}})
+	if q.Metric != groupProblemMetric || q.AISummary != "" || q.AISummaryAt != 0 {
+		t.Fatalf("ölçü değişti: özet düşmeli: %+v", q)
+	}
+}

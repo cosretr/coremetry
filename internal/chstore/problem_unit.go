@@ -21,3 +21,25 @@ func ProblemMetricUnit(metric string) string {
 	}
 	return ""
 }
+
+// ProblemValueScale — Problem satırındaki Value/Threshold'u ProblemMetricUnit'in
+// söylediği birime çeviren çarpan (denetim 2026-12-19 S1, B5). Kural
+// değerlendiricisi error_rate'i yüzde puanı yazar (`* 100`), ama ML'den terfi
+// eden satır ("anomaly-auto:", metrik error_rate) 0–1 KESİR saklar: api-gateway
+// 0.0133 / 0.005 → CoSRE satırı "değer 0.01% / eşik 0.01%" diyordu (gerçek
+// %1.33 / %0.5). Ön yüz aynı ayrımı yapıyor (alertDetailBoxes detailMeasureLine:
+// `ruleId.startsWith('anomaly-auto:') && metric === 'error_rate'` → ratio);
+// iki taraf aynı kuralı okusun diye kural tek: önek + tam metrik adı.
+func ProblemValueScale(ruleID, metric string) float64 {
+	if strings.HasPrefix(ruleID, PromotedAnomalyRulePrefix) && strings.TrimSpace(metric) == "error_rate" {
+		return 100
+	}
+	return 1
+}
+
+// ProblemDisplay — modele ya da kullanıcıya yazılacak değer, eşik ve birim
+// (ölçek uygulanmış). Problemi metne döken HER yol bunu kullanır.
+func ProblemDisplay(p Problem) (value, threshold float64, unit string) {
+	s := ProblemValueScale(p.RuleID, p.Metric)
+	return p.Value * s, p.Threshold * s, ProblemMetricUnit(p.Metric)
+}

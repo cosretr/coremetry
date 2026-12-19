@@ -68,9 +68,10 @@ func (s *Server) buildRunbookExplain(ctx context.Context, id string) (explainBui
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Current problem (status %s):\n", p.Status)
+	pv, pt, pu := chstore.ProblemDisplay(*p)
 	fmt.Fprintf(&sb,
 		"  Service: %s\n  Metric: %s\n  Value: %.2f%s (threshold %.2f%s)\n  Severity: %s\n  Rule: %s\n  Description: %s\n",
-		p.Service, p.Metric, p.Value, problemMetricUnitTR(p.Metric), p.Threshold, problemMetricUnitTR(p.Metric), p.Severity, p.RuleName, p.Description)
+		p.Service, p.Metric, pv, pu, pt, pu, p.Severity, p.RuleName, p.Description)
 	if p.RecentDeploy != nil {
 		fmt.Fprintf(&sb,
 			"\nRecent deploy%s first seen %d seconds before this problem opened — strong signal that step 1 should be \"check / roll back this deploy\".\n",
@@ -92,7 +93,7 @@ func (s *Server) buildRunbookExplain(ctx context.Context, id string) (explainBui
 			fmt.Fprintf(&sb,
 				"  • opened %s — peak value %.2f%s (sev %s) — resolved in %s\n",
 				time.Unix(0, sp.StartedAt).Format("2006-01-02 15:04"),
-				sp.Value, problemMetricUnitTR(sp.Metric), sp.Severity, ttr,
+				sp.Value*chstore.ProblemValueScale(sp.RuleID, sp.Metric), problemMetricUnitTR(sp.Metric), sp.Severity, ttr,
 			)
 		}
 		if ttrSeen > 0 {

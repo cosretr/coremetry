@@ -18288,3 +18288,14 @@ Operatör onayı (bildirim metni dahil). Açık ML servis / endpoint hata oranı
 Dönüşüm okunurken yapılır (MLOpenPeakDescription), kayıtlı açıklama yeniden yazılmaz: açık satırlar bir sonraki
 çizimde ve bildirimde yeni metni gösterir, kapanmışlar değişmez. Bildirim yapısı aynı. Problem detayındaki istek
 grafiğinde lejant eşiği ve gölge Problem'in kayıtlı eşiğinden okunur.
+
+## 2026-12-19 — Denetim S1 / S3 / S5 / S11: problem değer birimi, AI özeti, datasource satırı, hata sütunu rengi
+
+- S1: ML'den terfi eden error_rate Problem'i kesir saklar; modele ve kullanıcıya giden her problem satırı ön yüzle aynı
+  kuralla ×100 ölçeklenir (chstore.ProblemDisplay). CoSRE satırında şiddet ve öncelik nedeni Türkçe. Bildirim değer
+  satırları (ham kesir) bu dilimde değişmedi: bildirim metni ayrı onay ister.
+- S3: Problem AI özeti ölçü adı değişince boşaltılır ve yeniden üretilir; istem blok adına atıf yapan cümle üretimde ve
+  okumada süzülür. Kayıtlı satır silinmez.
+- S5: Servisin pod'larında datasource ailesi yoksa sağlık kontrolü satırı "uygulanmaz". Replika yedek eşlemesi ad
+  eşleştirmesi gerektirdiği için yapılmadı.
+- S11: Services hata sütunu ve mini grafiği yalnız sapan değerde renkli (errorTone: ≥%5 hata, ≥%1 uyarı); %0,33 nötr.

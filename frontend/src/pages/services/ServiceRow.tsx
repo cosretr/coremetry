@@ -11,6 +11,7 @@ import { HealthDot, healthFromServer } from '@/components/coremetry/HealthDot';
 import { ServiceOpenProblemsLink } from '@/components/ServiceAttentionStrip';
 import { encodeRolloutParam, shortRevision } from '@/lib/rolloutRow';
 import { relTime } from '@/lib/format/time';
+import { errorTone } from '@/lib/format/tone';
 import { t, useLang } from '@/lib/i18n';
 import { rowSpark } from '@/lib/servicesMetricRed';
 import { fmtNum, fmtFixed, rowClickHandlers, tsLong, fmtAgoNs } from '@/lib/utils';
@@ -116,7 +117,7 @@ export function ServiceRow({
       <td {...cellProps(s, 'errorRate')}>
         <SparkCell value={<ErrRateValue pct={rm?.errorRate ?? s.errorRate} />}
         spark={errSeries}
-        color={errSparkColor(errSeries)}
+        color={errSparkColor(rm?.errorRate ?? s.errorRate)}
         title={`Error rate (%) for ${s.name}`}
         onClick={() => sparkClick(s.name, 'error_rate')} />
       </td>
@@ -225,15 +226,20 @@ function SparkCell({
 // Mini-grafiğin tek nötr çizgisi: renk sütun kategorisini değil yalnız sapmayı kodlar.
 const SPARK_NEUTRAL = 'var(--text3)';
 
-// Hata serisi yalnız pencerede >0 kova varsa --err; düz sıfır / boş seri nötr.
-function errSparkColor(series: (number | null)[]): string {
-  return series.some(v => v != null && v > 0) ? 'var(--err)' : SPARK_NEUTRAL;
+// Denetim 2026-12-19 S11 (B13): renk yalnız SAPAN değere — hücre metniyle aynı
+// kural (lib/format/tone errorTone: ≥5 err, ≥1 warn). %0.33 gibi sapmayan
+// sabit oran ve onun mini-grafiği nötr kalır (eskiden >0 kova = kırmızı).
+function errSparkColor(pct: number): string {
+  const tone = errorTone(pct);
+  return tone === 'err' ? 'var(--err)' : tone === 'warn' ? 'var(--warn)' : SPARK_NEUTRAL;
 }
 
-// Err%: 0 nötr; >0 warn, >5 err — renk yalnız metinde, dolgu yok; sayı her durumda yazılı.
+// Err%: 0 soluk; sapmayan (<%1) nötr; ≥%1 warn, ≥%5 err — renk yalnız metinde,
+// dolgu yok; sayı her durumda yazılı.
 function ErrRateValue({ pct }: { pct: number }) {
   if (!(pct > 0)) return <span className="cell-faint">{fmtFixed(pct, 2)}%</span>;
-  return <span className={pct > 5 ? 'cell-err' : 'cell-warn'}>{fmtFixed(pct, 2)}%</span>;
+  const tone = errorTone(pct);
+  return <span className={tone ? `cell-${tone}` : undefined}>{fmtFixed(pct, 2)}%</span>;
 }
 
 // Metrik-yalnız satırın ad ipucu (görünür rozet yok).

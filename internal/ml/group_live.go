@@ -79,14 +79,14 @@ func refreshGroupMeasure(q *chstore.Problem, d GroupDecision) {
 		}
 		return
 	case wasPattern:
-		q.Value, q.Threshold, q.Metric = v, th, m
+		chstore.SetProblemMeasure(q, v, th, m) // S3: ölçü değişince AI özeti yeniden üretilir
 		if d.Severity != "" {
 			q.Severity = d.Severity
 		}
 		return
 	}
 	if r := mlProblemRatio(q.Value, q.Threshold); r <= 1 || mlProblemRatio(v, th) > r {
-		q.Value, q.Threshold, q.Metric = v, th, m
+		chstore.SetProblemMeasure(q, v, th, m)
 	}
 }
 
@@ -377,7 +377,7 @@ func planMLProblemsWith(groups []decidedGroup, svcs []svcProblemIn, open []chsto
 				if q.Metric == chstore.MLGroupLagPatternMetric {
 					q.Severity = newSvcProblem(in).Severity
 				}
-				q.Value, q.Threshold, q.Metric = in.Value, in.Threshold, in.Metric
+				chstore.SetProblemMeasure(q, in.Value, in.Threshold, in.Metric) // S3: ölçü değişince AI özeti yeniden üretilir
 			}
 			if chstore.IsMLSvcProblem(q.RuleID) {
 				q.Description = in.Desc

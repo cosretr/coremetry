@@ -49,9 +49,10 @@ func (s *Server) buildProblemExplain(ctx context.Context, id string) (explainBui
 	enriched := st.EnrichProblemsWithDeploys(ctx,
 		[]chstore.Problem{*p}, 30*time.Minute)
 	p = &enriched[0]
+	pv, pt, pu := chstore.ProblemDisplay(*p) // denetim 2026-12-19 S1: ML error_rate kesri ×100
 	user := fmt.Sprintf(
 		"Service: %s\nMetric: %s\nValue: %.2f%s (threshold %.2f%s)\nSeverity: %s\nRule: %s\nDescription: %s",
-		p.Service, p.Metric, p.Value, problemMetricUnitTR(p.Metric), p.Threshold, problemMetricUnitTR(p.Metric), p.Severity, p.RuleName, p.Description,
+		p.Service, p.Metric, pv, pu, pt, pu, p.Severity, p.RuleName, p.Description,
 	)
 	if p.RecentDeploy != nil {
 		user += fmt.Sprintf(

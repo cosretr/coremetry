@@ -1423,6 +1423,7 @@ func scanProblemRow(sc interface{ Scan(...any) error }, c problemCols) (Problem,
 		p.ResolvedAt = &ns
 	}
 	p.Kind = ProblemSubjectKind(p.Kind)
+	p.AISummary = SanitizeAISummary(p.AISummary) // denetim 2026-12-19 S3: istem blok adı kullanıcıya gitmez
 	return p, nil
 }
 
