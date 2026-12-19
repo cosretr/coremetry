@@ -186,7 +186,7 @@ describe('/logs durumları tablonun içinde (v0.10.967)', () => {
     await mountLogs('/logs');
     expect(stateRow()).toBeNull();
     expect(table()!.textContent).toContain('alpha ok');
-    const input = host!.querySelector('input[placeholder^="Filter the 2 loaded rows"]') as HTMLInputElement;
+    const input = host!.querySelector('input[placeholder^="Yüklenen 2 satırı süz"]') as HTMLInputElement;
     expect(input).not.toBeNull();
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;

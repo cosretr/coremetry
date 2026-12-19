@@ -91,7 +91,7 @@ describe('/logs exception farkındalığı (v0.10.1882)', () => {
     const before = m.calls;
     await click(host!.querySelector('[data-testid="logs-crit-only"]'));
     expect(rows()).toHaveLength(1);
-    expect(host!.querySelector('[data-testid="logs-crit-note"]')!.textContent).toContain("yüklenen 3 satırın 1'i kritik");
+    expect(host!.querySelector('[data-testid="logs-crit-note"]')!.textContent).toContain('1 of 3 loaded rows are critical');
     expect(m.calls).toBe(before);
   });
 

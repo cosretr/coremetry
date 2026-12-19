@@ -103,7 +103,7 @@ describe('/logs görünüm tercihi (v0.10.1832)', () => {
   it('görünüm değişikliği tam tercihi PUT eder (debounce)', async () => {
     await mountLogs(`/logs?range=${RANGE}`);
     await act(async () => { (host!.querySelector('[data-testid="logs-display-trigger"]') as HTMLButtonElement).click(); });
-    const compact = [...document.querySelectorAll('[aria-label="Yoğunluk"] button')].find(b => b.textContent === 'Sıkı') as HTMLButtonElement;
+    const compact = [...document.querySelectorAll('[aria-label="Density"] button')].find(b => b.textContent === 'Compact') as HTMLButtonElement;
     expect(compact).toBeTruthy();
     await act(async () => { compact.click(); });
     expect(urlParam('den')).toBe('compact');

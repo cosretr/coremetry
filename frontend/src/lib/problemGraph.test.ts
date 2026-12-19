@@ -154,7 +154,7 @@ describe('repeatRows (consumer lag)', () => {
     const rows = repeatRows(v, T, ns(26, 12, 35));
     expect(rows[0].v).toBe('checkout · Kafka consumer lag');
     expect(rows[2].v).toBe('4 ayrı günde görüldü; son bölümler benzer saatlerde başladı (12:10–13:20)');
-    expect(rows[3].v).toMatch(/^artmadı: bildirim önceliği P3/);
+    expect(rows[3].v).toMatch(/^artmadı: bildirim politikası sonrası öncelik P3/);
   });
   it('saatler dağınıksa ya da tek günse benzer saat iddiası yok', () => {
     expect(similarHoursWindow([ns(26, 12, 35), ns(25, 18, 0)])).toBeNull();

@@ -117,7 +117,7 @@ describe('/logs trace\'e göre grupla (v0.10.1884)', () => {
     expect(heads[0]).toContain('1,84 sn · ✕ hata var · kök POST /api/orders · 2 log (bu örnekte)');
     expect(heads[1]).toContain('sampling Collector'); // v0.10.2467 — çip düz kimlik; durum özet metninde
     expect(heads[2]).toBe('trace_id yok · 1 log (bu örnekte)');
-    expect(host!.querySelector('[data-testid="logs-group-note"]')!.textContent).toBe('yüklenen 4 satır içinde');
+    expect(host!.querySelector('[data-testid="logs-group-note"]')!.textContent).toBe('within 4 loaded rows');
     expect(m.previews).toHaveLength(1); // gruplama yeni istek atmaz
   });
 });

@@ -1,6 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useT, useLang, tf } from '@/lib/i18n';
+import { useT, useLang, tf, t } from '@/lib/i18n';
 import { multiplier } from '@/lib/format/number'; // v0.10.2487
+import { percent } from '@/lib/format/percent';
+import { healthDotTitle } from '@/lib/healthDotTitle';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { TabStrip as UiTabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5) — sayfanın yerel TabStrip sarmalayıcısıyla ad çakışmasın
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -89,6 +91,7 @@ function ServiceDetailInner() {
   'use memo'; // React Compiler pilotu (annotation modu, vite.config.ts)
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const tr = useT(); // v0.10.1525 — "All statements" / "Tüm sorgular"
+  const lang = useLang(); // 2026-12-19 audit S8 / S9 — başlık ipucu + kabuk metni
   const [searchParams, setSearchParams] = useSearchParams();
   // v0.10.717 (multi-cluster ilkesi) — Topbar Cluster kapsamı ve Details
   // Database bölüm kipi (?dbmode=cluster). Kapsam seçiliyken kip gizlenir
@@ -481,6 +484,8 @@ function ServiceDetailInner() {
   // v0.10.1320 — Problems çipinin sayısı: bundle'ın zaten getirdiği
   // problemlerden (ek istek yok); yalnız açık olanlar (Problem.status).
   const openProblems = useMemo(() => problems.filter(p => p.status === 'open').length, [problems]);
+  // 2026-12-19 audit S8 (D4 a) — nokta ipucu: başlıkta RED sayısı yine yok, oran yalnız ipucunda.
+  const headDotTitle = info ? healthDotTitle(headHealth, lang, { errorRatePct: info.errorRate, openProblems }) : undefined;
 
   if (!svc) {
     return (
@@ -521,22 +526,23 @@ function ServiceDetailInner() {
             Başlık artık `info` beklemiyor: gezinme yükleme/hata anında da
             erişilir; yalnız bundle'a bağlı nokta/rozet/katalog onu bekler. */}
         <div className="svc-head">
-          <nav className="crumbs svc-head__crumbs" aria-label="Breadcrumb" data-tour="svc-crumbs">
-            <Link to={navHref('/services', searchParams.toString())}>Services</Link>
+          <nav className="crumbs svc-head__crumbs" aria-label={tr('trio.crumbs')} data-tour="svc-crumbs">
+            <Link to={navHref('/services', searchParams.toString())}>{tr('nav.services')}</Link>
             <span className="crumbs__sep" aria-hidden="true">›</span>
             <span className="crumbs__cur" aria-current="page" title={svc}>{svc}</span>
           </nav>
           <div className="svc-title">
             {/* v0.10.2488 — tek HealthDot (açık Problem'den; sağlıklı = nötr
                 halka, K5). Metin alternatifi bileşende (title + aria-label). */}
-            {info && <HealthDot level={headHealth} size={12} />}
+            {/* 2026-12-19 audit S8 (D4 a) — nokta Problem'den; ipucu (headDotTitle) Problem'siz yüksek hatayı "kronik" der. */}
+            {info && <HealthDot level={headHealth} size={12} title={headDotTitle} />}
             <h1>{svc}</h1>
             {/* v0.7.89 Cmd-K sabitleme — aynı toggleServicePin; v0.10.1320'den
                 beri metinli buton değil, Services listesindeki yıldızla aynı dil. */}
             <IconButton variant="ghost" size="sm" className="ib-star" data-tour="svc-pin"
               active={pinned}
-              aria-label={pinned ? 'Unpin from Cmd-K quick access' : 'Pin to Cmd-K quick access'}
-              tooltip={pinned ? 'Unpin from Cmd-K quick access' : 'Pin to Cmd-K quick access'}
+              aria-label={tr(pinned ? 'svc.head.unpin' : 'svc.head.pin')}
+              tooltip={tr(pinned ? 'svc.head.unpin' : 'svc.head.pin')}
               icon={pinned ? '★' : '☆'}
               onClick={() => setPinned(toggleServicePin(svc))} />
             {info && runtimeQ.data && <ServiceRuntimeBadge rt={runtimeQ.data} iconSize={22} />}
@@ -819,13 +825,13 @@ function ServiceSLOChip({ slo }: { slo: SLORow }) {
         <span style={{ fontSize: 12, fontWeight: 600 }}>{slo.name}</span>
         <span style={{ flex: 1 }} />
         <span className={`badge ${noData || healthy ? 'b-gray' : 'b-err'}`} style={{ fontSize: 10 }} title={st?.hint || undefined}>
-          {noData ? 'Olay yok' : healthy ? 'Healthy' : 'Breached'}
+          {t(noData ? 'svc.slo.noData' : healthy ? 'svc.slo.healthy' : 'svc.slo.breached', lang)}
         </span>
       </div>
       <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 6 }}>
-        {slo.sliType === 'latency' ? `latency ≤ ${slo.thresholdMs}ms` : 'availability'}
-        {' · target '}<b>{(slo.target * 100).toFixed(2)}%</b>
-        {st && !noData && <> · SLI <b style={{ color: healthy ? 'var(--text)' : 'var(--err)' }}>{(st.sli * 100).toFixed(2)}%</b></>}
+        {slo.sliType === 'latency' ? tf('svc.slo.latency', lang, { ms: slo.thresholdMs }) : t('svc.slo.availability', lang)}
+        {` · ${t('svc.slo.target', lang)} `}<b>{percent(slo.target, lang, { from: 'ratio', digits: 2 })}</b>
+        {st && !noData && <> · SLI <b style={{ color: healthy ? 'var(--text)' : 'var(--err)' }}>{percent(st.sli, lang, { from: 'ratio', digits: 2 })}</b></>}
       </div>
       {st && !noData && (
         <>
@@ -834,7 +840,7 @@ function ServiceSLOChip({ slo }: { slo: SLORow }) {
             <div style={{ height: '100%', width: `${budget * 100}%`, background: budgetCls }} />
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--text3)' }}>
-            <span>{(budget * 100).toFixed(0)}% budget left</span>
+            <span>{tf('svc.slo.budgetLeft', lang, { pct: percent(budget, lang, { from: 'ratio', digits: 0 }) })}</span>
             <span title={tf('slo.burn.title', lang, { x: multiplier(burn, lang, 2) })}
               style={{ color: burn > 1 ? 'var(--err)' : 'var(--text3)' }}>
               {tf('slo.burn', lang, { x: multiplier(burn, lang, 2) })}
@@ -842,7 +848,7 @@ function ServiceSLOChip({ slo }: { slo: SLORow }) {
           </div>
         </>
       )}
-      {!st && <div style={{ fontSize: 10, color: 'var(--text3)' }}>no status yet</div>}
+      {!st && <div style={{ fontSize: 10, color: 'var(--text3)' }}>{t('svc.slo.noStatus', lang)}</div>}
     </div>
   );
 }

@@ -18299,3 +18299,12 @@ grafiğinde lejant eşiği ve gölge Problem'in kayıtlı eşiğinden okunur.
 - S5: Servisin pod'larında datasource ailesi yoksa sağlık kontrolü satırı "uygulanmaz". Replika yedek eşlemesi ad
   eşleştirmesi gerektirdiği için yapılmadı.
 - S11: Services hata sütunu ve mini grafiği yalnız sapan değerde renkli (errorTone: ≥%5 hata, ≥%1 uyarı); %0,33 nötr.
+
+## 2026-12-19 — Denetim S8 / S9 / S10: kronik hata ipucu, arayüz TR+EN, log/trace hata ayrışma notu
+
+- S8 (D4 = a): sağlık noktası yalnız açık Problem'den; Problem yokken hata oranı ≥%5 ise ipucu "Kronik hata %X, açık
+  Problem yok" der (lib/healthDotTitle).
+- S9 (D6 = a): yalnız arayüz kabuğu çevrildi (SLO çipi, servis başlığı, Logs araç çubuğu ve görünüm menüsü, Problem
+  tekrar satırı etiketi); sunucu cümleleri Türkçe kalır. i18nLeak TR 768 → 752, EN 1638 → 1615.
+- S10 (D7 = a): Logs sayfasında trace'lerde hata varken loglarda 0 ERROR ise "trace'lerde N hata, loglarda 0 ERROR"
+  notu. Log tarafı sayfanın seviye sayımından, trace tarafı önbellekli /api/services ucundan; yeni ağır sorgu yok.

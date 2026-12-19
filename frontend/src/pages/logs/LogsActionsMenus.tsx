@@ -95,20 +95,20 @@ export function LogsAddFilterMenu(p: LogsAddFilterMenuProps) {
         <label className="ld-addf-label">
           <span>{tr('logs.dv.traceId')}</span>
           <input
-            placeholder="Trace ID"
-            aria-label="Filter logs by trace ID"
+            placeholder="Trace ID" // i18n-exempt: OTel alan adı, iki dilde aynı
+            aria-label={tr('logs.am.traceAria')}
             value={p.traceIdDraft}
             onChange={e => p.onTraceIdDraft(e.target.value.trim().toLowerCase().replace(/^0x/, ''))}
             onKeyDown={e => { if (e.key === 'Enter') { p.onApply(); setOpen(false); } }}
-            title="Filter logs to a single trace. An absolute (custom) range is honoured; with a relative range the server derives the trace's own window (falls back to full retention)."
+            title={tr('logs.am.traceTitle')}
             className="mono ld-addf-trace" />
         </label>
         <div className="ld-addf-row">
           {/* v0.8.406 — "sadece trace'i olan loglar"; oto-uygular (K3: durum = active tint). */}
           <Button variant="secondary" size="sm" active={p.hasTrace}
             onClick={p.onToggleHasTrace}
-            title="Show only logs correlated with a trace — every row can pivot to its trace">
-            ◆ With trace
+            title={tr('logs.am.withTraceTitle')}>
+            ◆ {tr('logs.am.withTrace')}
           </Button>
           {!!p.myTeamName && !p.teamActive && (
             <Button variant="secondary" size="sm" title={tr('logs.team.applyTitle')}
@@ -171,8 +171,8 @@ export function LogsShareMenu({ kibanaHref, view }: LogsShareMenuProps) {
             takım süzgeci etkinse (KQL'e çevrilemez) çizilmez. */}
         {kibanaHref && (
           <PopoverHrefItem href={kibanaHref} onSelect={() => setOpen(false)}
-            title="Open the current filter slice in Elastic Discover">
-            ↗ Discover in Elastic
+            title={tr('logs.am.discoverTitle')}>
+            ↗ {tr('logs.am.discover')}
           </PopoverHrefItem>
         )}
       </Popover>
@@ -200,7 +200,7 @@ export function LogsMoreMenu(p: LogsMoreMenuProps) {
       </Button>
       <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} kind="menu"
         ariaLabel={tr('logs.dv.more')} width={240}>
-        <MenuItem onClick={() => { setOpen(false); p.onReset(); }} title="Clear every filter and the search box">Reset</MenuItem>
+        <MenuItem onClick={() => { setOpen(false); p.onReset(); }} title={tr('logs.am.resetTitle')}>{tr('logs.am.reset')}</MenuItem>
       </Popover>
     </>
   );

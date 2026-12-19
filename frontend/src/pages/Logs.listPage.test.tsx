@@ -91,7 +91,7 @@ async function mount(url: string) {
 }
 
 const qs = () => new URLSearchParams(window.location.search);
-const kql = () => host!.querySelector<HTMLInputElement>('input[placeholder^="Ara…"]')!;
+const kql = () => host!.querySelector<HTMLInputElement>('input[placeholder^="Search…"]')!;
 const btn = (text: string) => [...host!.querySelectorAll('button')].find(b => b.textContent?.trim() === text);
 function type(input: HTMLInputElement, v: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
@@ -165,7 +165,7 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
   it('↻: pencereyi şimdiye taşır, istek listesi birebir', async () => {
     await mount('/logs?service=svc-a');
     m.calls = [];
-    const refresh = host!.querySelector<HTMLButtonElement>('button[aria-label="Yenile"]')!;
+    const refresh = host!.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')!;
     expect(refresh).not.toBeNull();
     await act(async () => { refresh.click(); });
     await settle(); await settle();
@@ -185,7 +185,7 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
     await settle();
     expect(btn('⏸ Pause Live')).toBeTruthy();
     expect(btn('Search')).toBeTruthy();
-    expect(host!.querySelector('button[aria-label="Yenile"]')).toBeNull();
+    expect(host!.querySelector('button[aria-label="Refresh"]')).toBeNull();
     expect(taken()).toMatchInlineSnapshot(`
       [
         "EventSource(/api/logs/stream?service=svc-a)",
@@ -213,16 +213,18 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "button:DEBUG0",
         "button:Density: Comfortable — click to cycle",
         "button:Desenler",
+        "button:Display ▾",
         "button:ERROR0",
         "button:Export loaded rows",
         "button:Filter menu: http.status",
-        "button:Görünüm ▾",
+        "button:Group by trace",
         "button:INFO0",
         "button:KQL ⓘ",
         "button:Logs",
         "button:More actions",
         "button:Operator: equals",
         "button:Pod — sıralı değil. Tıkla: bu alana göre sırala; Shift+tık: ek sıralama anahtarı",
+        "button:Refresh",
         "button:Refresh now",
         "button:Remove the Cluster column",
         "button:Remove the Pod column",
@@ -237,20 +239,18 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "button:Table options",
         "button:Theme: Kurumsal — choose a theme",
         "button:Time — yeniden eskiye. Tıkla: yönü çevir; Shift+tık: ek sıralama anahtarı",
-        "button:Trace'e göre grupla",
         "button:Tümünü temizle",
         "button:Türkçe'ye geç",
         "button:Value: 500",
         "button:WARN0",
-        "button:Yenile",
         "button:Zoom out (2×)",
         "button:Şablonlar",
         "button:ƒ Alanlar",
         "button:↓ newest first",
         "button:▶ Live tail",
-        "input:Ara… (KQL: level:error and service.name:"orders-api")",
+        "input:Filter loaded rows",
+        "input:Search… (KQL: level:error and service.name:"orders-api")",
         "input:Service…",
-        "input:Yüklenen satırlarda süz",
         "select:Auto-refresh",
         "select:Cluster",
         "select:Histogram kırılımı",

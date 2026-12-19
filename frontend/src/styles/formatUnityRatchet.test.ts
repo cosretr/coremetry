@@ -128,7 +128,7 @@ describe('formatUnityRatchet (denetim M5/M6, yalnız aşağı)', () => {
 });
 
 // ── Tabanlar (v0.10.2484, dilim 1 sonu ölçümü) ────────────────────────────
-const TOTAL_RAW_PRODUCT = 648; // v0.10.2487 dilim 3: 655 → 648; v0.10.2484 dilim 1: 766 → 655 (aynı tanımla v0.10.2483 ölçümü 766)
+const TOTAL_RAW_PRODUCT = 637; // 2026-12-19 audit S9 (SLO çipi, Logs araç çubuğu sayıları lib/format) 648 → 637; v0.10.2487 dilim 3: 655 → 648; v0.10.2484 dilim 1: 766 → 655 (aynı tanımla v0.10.2483 ölçümü 766)
 const TOTAL_RAW_ADMIN = 118; // hedef dışı (yönetim), yalnız aşağı
 const TOTAL_DEF_PRODUCT = 137; // v0.10.2484 dilim 1: 146 → 137
 const TOTAL_DEF_ADMIN = 19; // hedef dışı (yönetim), yalnız aşağı
@@ -158,7 +158,6 @@ const CEIL_RAW: Record<string, number> = {
   'components/coremetry/anomalies/MLTab.tsx': 14,
   'components/coremetry/anomalies/unifiedRows.ts': 2,
   'components/coremetry/logs/CompactLogSearch.tsx': 4,
-  'components/coremetry/logs/DisplayOptions.tsx': 2,
   'components/coremetry/logs/LogQueryInput.tsx': 2,
   'components/coremetry/logs/PatternCompare.tsx': 4,
   'components/coremetry/logs/ServiceLogSummary.tsx': 1,
@@ -298,7 +297,6 @@ const CEIL_RAW: Record<string, number> = {
   'pages/Logs.tsx': 9,
   'pages/logs/LogsActionsMenus.tsx': 1,
   'pages/logs/LogsExplain.tsx': 1,
-  'pages/logs/LogsTableToolbar.tsx': 6,
   'pages/Monitors.tsx': 2,
   'pages/pod/PodServicesTable.tsx': 3,
   'pages/Profile.tsx': 2,
@@ -307,7 +305,6 @@ const CEIL_RAW: Record<string, number> = {
   'pages/PublicTrace.tsx': 1,
   'pages/Rollouts.tsx': 2,
   'pages/search/SearchDetailDrawer.tsx': 4,
-  'pages/Service.tsx': 3, // v0.10.2487 dilim 3
   'pages/service/DetailsEndpointsSection.tsx': 4,
   'pages/service/DotnetRuntimePanel.tsx': 3,
   'pages/service/DownstreamTargetsTable.tsx': 2,

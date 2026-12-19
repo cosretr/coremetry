@@ -73,6 +73,7 @@ import { resolveBusinessFields } from '@/lib/logBusinessFields'; // v0.10.1853 (
 import { businessCandidates, requestColumns, smartBusinessColumns, withSmartColumns } from '@/lib/logsSmartColumns'; // v0.10.1856 (dilim 2.5)
 import { LogsFilterRow } from './logs/LogsFilterRow';
 import { LogsNotices } from './logs/LogsNotices';
+import { LogsTraceErrorGap } from './logs/LogsTraceErrorGap'; // 2026-12-19 audit S10
 import { LogsKeyHints } from './logs/LogsKeyHints';
 import { logRowKeyAction } from './logs/logsKeys';
 import { LogsAddFilterMenu, LogsShareMenu, LogsMoreMenu } from './logs/LogsActionsMenus';
@@ -1642,6 +1643,12 @@ function LogsInner() {
         <LogsNotices live={live} env={env} team={filter.team} severity={filter.severity} hasTrace={filter.hasTrace}
           scopeFallback={scopeDecision.kind === 'fallback-all' ? scopeDecision.reason : ''} /* v0.10.1868 */
           data={live ? liveNotes : staticQ.data} />
+        {/* 2026-12-19 audit S10 (D7 a) — trace'te hata var, logda 0 ERROR: tek bilgi rozeti.
+            Kapsam log sayımıyla aynı olmalı: tek servis, arama / desen / trace / cluster / takım yok. */}
+        <LogsTraceErrorGap service={filter.service} env={env} from={from} to={to}
+          errorLogs={facetCounts.error} totalLogs={facetCounts.all}
+          enabled={!live && !scopeGate && !facetLoading && !compiledSearch && !filter.pattern && !filter.traceId
+            && !filter.hasTrace && !filter.cluster && !filter.team} />
 
         {/* Fields panel (Discover revamp step 2) to the left of the
             histogram + table. Replaces the old "ƒ Fields" chip row —

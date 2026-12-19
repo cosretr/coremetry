@@ -12,6 +12,7 @@ import { ServiceOpenProblemsLink } from '@/components/ServiceAttentionStrip';
 import { encodeRolloutParam, shortRevision } from '@/lib/rolloutRow';
 import { relTime } from '@/lib/format/time';
 import { errorTone } from '@/lib/format/tone';
+import { healthDotTitle } from '@/lib/healthDotTitle';
 import { t, useLang } from '@/lib/i18n';
 import { rowSpark } from '@/lib/servicesMetricRed';
 import { fmtNum, fmtFixed, rowClickHandlers, tsLong, fmtAgoNs } from '@/lib/utils';
@@ -59,6 +60,9 @@ export function ServiceRow({
   const sp = rowSpark(spanSpark, metricSpark);
   const errSeries = sp.err;
   const isSelected = tableNav.selected === i;
+  // Nokta açık Problem'den; ipucu Problem'siz yüksek hatayı "kronik" diye söyler (audit S8).
+  const lang = useLang();
+  const dotLevel = healthFromServer(s.health);
   return (
     <tr data-row-idx={i}
         // Kendi <tr>'sini basan tablo: oto-kaydırma ve j/k arbitrajı bu kimliği arar.
@@ -84,8 +88,8 @@ export function ServiceRow({
           icon={<Star size={14} strokeWidth={1.75}
             fill={pinned ? 'currentColor' : 'none'} />} />
         {/* Sağlık noktası yalnız açık Problem'den; title sunucunun nedenini taşır. */}
-        <HealthDot level={healthFromServer(s.health)} data-tour="services-health-dot"
-          title={s.health ? healthTitle(s.health, s.healthReason, s.openProblems) : undefined}
+        <HealthDot level={dotLevel} data-tour="services-health-dot"
+          title={dotLevel ? healthDotTitle(dotLevel, lang, { errorRatePct: rm?.errorRate ?? s.errorRate, openProblems: s.openProblems }) : undefined}
           className="svc-health-dot" />
         {/* Ad ortadan kırpılır (entity türü, 24 kar.); tam ad ipucunda. */}
         <Mid text={s.name} className="svc-name__text cell-strong cell-link-tone"
@@ -257,11 +261,4 @@ function ApdexBadge({ value }: { value: number }) {
     return <span className="cell-muted" title={title}>{fmtFixed(value, 2)}</span>;
   }
   return <span className={value >= 0.70 ? 'cell-warn' : 'cell-err'} title={title}>{fmtFixed(value, 2)}</span>;
-}
-
-// Sağlık noktasının ipucu sunucunun nedenini taşır (rozet tartışılabilir kalsın).
-function healthTitle(health: string, reason?: string, openProblems?: number): string {
-  return reason
-    ? `${health.toUpperCase()} · ${reason}${openProblems ? ` · ${openProblems} open problem${openProblems === 1 ? '' : 's'}` : ''}`
-    : `${health.toUpperCase()} · healthy${openProblems ? ` · ${openProblems} open` : ''}`;
 }

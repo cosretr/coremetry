@@ -13,14 +13,17 @@ import { SegmentedControl, type SegmentedOption } from '@/components/coremetry/S
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import type { LogsDisplay, LogsLines, LogsDensity, LogsPageSize } from '@/lib/types';
+import { count } from '@/lib/format/number';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
-const LINES: ReadonlyArray<SegmentedOption<string>> = [
-  { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: 'auto', label: 'Otomatik' },
+// 2026-12-19 audit S9 (D6 a) — Görünüm ▾ kabuğu TR + EN katalogdan.
+const lines = (lang: Lang): ReadonlyArray<SegmentedOption<string>> => [
+  { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: 'auto', label: t('logs.do.auto', lang) },
 ];
-const DENSITY: ReadonlyArray<SegmentedOption<LogsDensity>> = [
-  { value: 'compact', label: 'Sıkı' },
-  { value: 'normal', label: 'Normal', title: 'Genel yoğunluk ayarını izler' },
-  { value: 'expanded', label: 'Geniş' },
+const density = (lang: Lang): ReadonlyArray<SegmentedOption<LogsDensity>> => [
+  { value: 'compact', label: t('logs.do.compact', lang) },
+  { value: 'normal', label: t('logs.do.normal', lang), title: t('logs.do.normalTitle', lang) },
+  { value: 'expanded', label: t('logs.do.expanded', lang) },
 ];
 const PAGE: ReadonlyArray<SegmentedOption<string>> = [
   { value: '50', label: '50' }, { value: '100', label: '100' }, { value: '250', label: '250' }, { value: '500', label: '500' },
@@ -40,28 +43,30 @@ export interface DisplayOptionsProps {
 
 export function DisplayOptions({ value, onChange, children, note, sample }: DisplayOptionsProps) {
   const [open, setOpen] = useState(false);
+  const lang = useLang();
+  const LINES = lines(lang);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="secondary" size="sm" aria-haspopup="dialog" data-testid="logs-display-trigger">Görünüm ▾</Button>
+        <Button variant="secondary" size="sm" aria-haspopup="dialog" data-testid="logs-display-trigger">{t('logs.do.trigger', lang)} ▾</Button>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label="Görünüm seçenekleri" className="grid w-80 gap-3 text-sm">
-        <Group label="Satır yüksekliği · gövde (satır sayısı)">
-          <SegmentedControl size="sm" aria-label="Satır yüksekliği · gövde" options={LINES}
+      <PopoverContent align="end" aria-label={t('logs.do.aria', lang)} className="grid w-80 gap-3 text-sm">
+        <Group label={t('logs.do.bodyLines', lang)}>
+          <SegmentedControl size="sm" aria-label={t('logs.do.bodyAria', lang)} options={LINES}
             value={String(value.rowLines)} onChange={v => onChange({ rowLines: toLines(v) })} />
         </Group>
-        <Group label="Satır yüksekliği · başlık">
-          <SegmentedControl size="sm" aria-label="Satır yüksekliği · başlık" options={LINES}
+        <Group label={t('logs.do.headLines', lang)}>
+          <SegmentedControl size="sm" aria-label={t('logs.do.headLines', lang)} options={LINES}
             value={String(value.headerLines)} onChange={v => onChange({ headerLines: toLines(v) })} />
         </Group>
-        <Group label="Yoğunluk">
-          <SegmentedControl size="sm" aria-label="Yoğunluk" options={DENSITY}
+        <Group label={t('logs.do.density', lang)}>
+          <SegmentedControl size="sm" aria-label={t('logs.do.density', lang)} options={density(lang)}
             value={value.density} onChange={v => onChange({ density: v })} />
         </Group>
         {sample && <SampleField {...sample} />}
         {children}
-        <Group label="Sayfa başına satır">
-          <SegmentedControl size="sm" aria-label="Sayfa başına satır" options={PAGE}
+        <Group label={t('logs.do.pageSize', lang)}>
+          <SegmentedControl size="sm" aria-label={t('logs.do.pageSize', lang)} options={PAGE}
             value={String(value.pageSize)} onChange={v => onChange({ pageSize: Number(v) as LogsPageSize })} />
         </Group>
         {note && <p className="m-0 text-xs text-muted-foreground">{note}</p>}
@@ -73,6 +78,7 @@ export function DisplayOptions({ value, onChange, children, note, sample }: Disp
 // SampleField — taslak yazılır, Enter / odak kaybında uygulanır (her tuşta
 // istek atılmaz); aralık dışı değer sınıra kırpılır.
 function SampleField({ value, min, max, onChange }: NonNullable<DisplayOptionsProps['sample']>) {
+  const lang = useLang();
   const [draft, setDraft] = useState(String(value));
   useEffect(() => { setDraft(String(value)); }, [value]);
   const commit = () => {
@@ -86,7 +92,7 @@ function SampleField({ value, min, max, onChange }: NonNullable<DisplayOptionsPr
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className="text-xs text-muted-foreground">
-        Örnek boyutu ({min.toLocaleString('tr-TR')} – {max.toLocaleString('tr-TR')}; üst sınır Settings › Logs arka ucu)
+        {tf('logs.do.sample', lang, { min: count(min, lang), max: count(max, lang) })}
       </label>
       <Input id={id} type="number" inputMode="numeric" min={min} max={max} value={draft}
         className="h-7 w-28 bg-field dark:bg-field" data-testid="logs-sample-size"

@@ -59,7 +59,7 @@ describe('TraceLogTable (v0.10.1940)', () => {
     await mount([OOM, row(2)]);
     expect(trs()[0].textContent).toContain('▲ OutOfMemoryError');
     expect(host!.textContent).toContain('sayaç');
-    expect([...host!.querySelectorAll('button')].some(b => /Görünüm/.test(b.textContent ?? ''))).toBe(true);
+    expect([...host!.querySelectorAll('button')].some(b => /Display/.test(b.textContent ?? ''))).toBe(true);
     expect(m.logs).toBe(0);
   });
 

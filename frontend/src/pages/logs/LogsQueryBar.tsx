@@ -36,7 +36,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-sel
 import type { LogsUrlFilter } from '@/lib/logsUrl';
 import type { LogQueryError, LogsQueryLang } from '@/lib/types';
 import { fmtClock } from '@/lib/utils';
-import { t as tl, useLang } from '@/lib/i18n';
+import { t as tl, tf, useLang } from '@/lib/i18n';
 
 export interface LogsQueryBarProps {
   draft: LogsUrlFilter;
@@ -109,22 +109,22 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
           value={draft.search}
           onChange={v => p.onDraft({ ...draft, search: v })}
           onSubmit={p.onApply}
-          placeholder='Ara… (KQL: level:error and service.name:"orders-api")' />
+          placeholder={tl('logs.qb.queryPh', lang)} />
       )}
       filtersActive={(draft.service ? 1 : 0) + (draft.cluster ? 1 : 0)}
       filters={(
         <>
           <ServicePicker value={draft.service} onChange={v => p.onDraft({ ...draft, service: v })}
-            placeholder="Service…" width={170} onEnter={p.onApply}
+            placeholder={tl('logs.qb.service', lang)} width={170} onEnter={p.onApply}
             preferred={p.preferredServices} optionMeta={p.serviceMeta} />
           {/* v0.5.471 — cluster selector. /api/clusters: typically 1-5 entries
               per install, so a plain select is the right shape. */}
           {(p.clusters.length > 0 || p.clustersPending) && (
             <NativeSelect size="sm" value={draft.cluster} aria-label="Cluster" disabled={p.clusters.length === 0}
               onChange={e => p.onDraft({ ...draft, cluster: e.target.value })}
-              title="Filter logs to a single k8s/openshift cluster"
+              title={tl('logs.qb.clusterTitle', lang)}
               className="ld-cluster bg-field dark:bg-field">
-              <NativeSelectOption value="">All clusters</NativeSelectOption>
+              <NativeSelectOption value="">{tl('logs.qb.allClusters', lang)}</NativeSelectOption>
               {p.clusters.map(c => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
             </NativeSelect>
           )}
@@ -141,12 +141,12 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
           <Toggle variant="outline" size="sm" pressed={p.live}
             className={p.live ? 'live-on px-3' : 'px-3'}
             onPressedChange={p.onToggleLive}
-            title="Stream the latest logs live (server-pushed; pauses when the tab is hidden)">
-            {p.live ? '⏸ Pause Live' : '▶ Live tail'}
+            title={tl('logs.qb.liveTitle', lang)}>
+            {tl(p.live ? 'logs.qb.pause' : 'logs.qb.live', lang)}
           </Toggle>
           {p.live && p.liveGap && (
-            <span className="badge b-warn" title="A busy service produced more lines than one tick could read — narrow the filter to see them all.">
-              ⚠ high volume — some lines skipped
+            <span className="badge b-warn" title={tl('logs.qb.gapTitle', lang)}>
+              {tl('logs.qb.gap', lang)}
             </span>
           )}
           {p.menus}
@@ -161,14 +161,14 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
             <span role="status" className="text-xs whitespace-nowrap text-(--warn)" title={tl('fb.pendingTip', lang)}>{tl('fb.pending', lang)}</span>
           )}
           {refreshMode ? (
-            <Button aria-label="Yenile" onClick={p.onRefresh}
-              title={p.to ? `Veri penceresi ${fmtClock(p.to / 1e6)} anında bitiyor — ↻ pencereyi şimdiye taşır ve yeniden sorgular` : 'Yeniden sorgula'}>
+            <Button aria-label={tl('logs.qb.refresh', lang)} onClick={p.onRefresh}
+              title={p.to ? tf('logs.qb.refreshTitle', lang, { t: fmtClock(p.to / 1e6) }) : tl('logs.qb.requery', lang)}>
               ↻{p.to ? ` ${fmtClock(p.to / 1e6)}` : ''}
             </Button>
           ) : (
-            <Button onClick={p.onApply}>Search</Button>
+            <Button onClick={p.onApply}>{tl('logs.qb.search', lang)}</Button>
           )}
-          <kbd className="kbd" title="Arama kutusunda (ve + Filter içindeki Trace ID kutusunda) Enter">
+          <kbd className="kbd" title={tl('logs.qb.enterTip', lang)}>
             Enter <span aria-hidden="true">↵</span>
           </kbd>
         </span>

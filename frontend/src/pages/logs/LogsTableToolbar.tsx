@@ -16,6 +16,8 @@ import { Input } from '@/components/shadcn/input';
 import { Toggle } from '@/components/shadcn/toggle';
 import { LogsColumnPicker } from './LogsColumnPicker';
 import { LogsExportMenu } from './LogsActionsMenus';
+import { count } from '@/lib/format/number';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export interface LogsTableToolbarProps {
   /** Yüklenmiş satır sayısı (0 → daraltma kutusu çizilmez). */
@@ -50,8 +52,12 @@ export interface LogsTableToolbarProps {
 }
 
 export function LogsTableToolbar(p: LogsTableToolbarProps) {
+  // 2026-12-19 audit S9 (D6 a) — araç çubuğu kabuğu TR + EN katalogdan.
+  const lang = useLang();
+  const loaded = count(p.loadedCount, lang);
+  const shown = count(p.shownCount, lang);
   return (
-    <div className="ld-tbar" role="toolbar" aria-label="Log tablosu">
+    <div className="ld-tbar" role="toolbar" aria-label={t('logs.tb.aria', lang)}>
       {/* v0.9.294 — narrow within results: it says LOADED in the placeholder
           because it filters the rows already in the page; it does not
           re-query. At 10B docs/day the cheapest query is the one you don't send. */}
@@ -63,40 +69,40 @@ export function LogsTableToolbar(p: LogsTableToolbarProps) {
         className="ld-narrow h-7 bg-field dark:bg-field"
         value={p.narrow}
         disabled={p.loadedCount === 0}
-        aria-label="Yüklenen satırlarda süz"
+        aria-label={t('logs.tb.narrowAria', lang)}
         onChange={e => p.onNarrow(e.target.value)}
-        placeholder={p.loadedCount > 0 ? `Filter the ${p.loadedCount.toLocaleString()} loaded rows… (no new query)` : 'Filter loaded rows… (no new query)'}
-        title="Filters the rows already loaded into this page — body, service, severity and trace id. It does NOT search the rest of the window; widen the query above for that." />
+        placeholder={p.loadedCount > 0 ? tf('logs.tb.narrowPh', lang, { n: loaded }) : t('logs.tb.narrowPhEmpty', lang)}
+        title={t('logs.tb.narrowTitle', lang)} />
       {p.loadedCount > 0 && p.narrow.trim() && (
         <>
           <span className={p.shownCount === 0 ? 'ld-tbar-note is-warn' : 'ld-tbar-note'}>
-            {p.shownCount.toLocaleString()} of {p.loadedCount.toLocaleString()} loaded rows match
+            {tf('logs.tb.narrowMatch', lang, { n: shown, total: loaded })}
           </span>
-          <Button variant="ghost" size="sm" onClick={() => p.onNarrow('')}>clear</Button>
+          <Button variant="ghost" size="sm" onClick={() => p.onNarrow('')}>{t('logs.tb.clear', lang)}</Button>
         </>
       )}
       {p.critAvailable && p.onCritOnly && (
         <Toggle variant="outline" size="sm" pressed={!!p.critOnly} onPressedChange={p.onCritOnly} className="px-3"
           data-testid="logs-crit-only"
-          title="Yüklenen satırlardan yalnız kritik hataları göster: kaynak tükenmesi (bellek, bağlantı havuzu, disk…) ya da FATAL. Yeni sorgu atmaz.">
-          Yalnız kritik hatalar
+          title={t('logs.tb.critTitle', lang)}>
+          {t('logs.tb.crit', lang)}
         </Toggle>
       )}
       {p.critOnly && p.loadedCount > 0 && (
         <span className={p.shownCount === 0 ? 'ld-tbar-note is-warn' : 'ld-tbar-note'} data-testid="logs-crit-note">
-          yüklenen {p.loadedCount.toLocaleString('tr-TR')} satırın {p.shownCount.toLocaleString('tr-TR')}'i kritik
+          {tf('logs.tb.critNote', lang, { n: shown, total: loaded })}
         </span>
       )}
       {!p.live && p.onGroupByTrace && (
         <Toggle variant="outline" size="sm" pressed={!!p.groupByTrace} onPressedChange={p.onGroupByTrace} className="px-3"
           disabled={p.loadedCount === 0}
           data-testid="logs-group-trace"
-          title="Yüklenen satırları trace'e göre grupla (yeni sorgu yok). Başlıkta süre, hata ve kök span — trace önizlemesinden.">
-          Trace'e göre grupla
+          title={t('logs.tb.groupTitle', lang)}>
+          {t('logs.tb.group', lang)}
         </Toggle>
       )}
       {p.groupByTrace && p.loadedCount > 0 && (
-        <span className="ld-tbar-note" data-testid="logs-group-note">yüklenen {p.loadedCount.toLocaleString('tr-TR')} satır içinde</span>
+        <span className="ld-tbar-note" data-testid="logs-group-note">{tf('logs.tb.groupNote', lang, { n: loaded })}</span>
       )}
       <span className="ld-tbar-right">
         {p.explain}
@@ -107,10 +113,8 @@ export function LogsTableToolbar(p: LogsTableToolbarProps) {
             keyset cursor is tied to its direction. */}
         {!p.live && (
           <Button variant="secondary" size="sm" onClick={p.onToggleAsc}
-            title={p.asc
-              ? 'Showing oldest first. Click for newest first. Changing the direction returns you to the first page — the keyset cursor is tied to the order it was created in.'
-              : 'Showing newest first. Click for oldest first — useful for reading an incident forwards from where it started. Returns you to the first page.'}>
-            {p.asc ? '↑ oldest first' : '↓ newest first'}
+            title={t(p.asc ? 'logs.tb.ascTitle' : 'logs.tb.descTitle', lang)}>
+            {t(p.asc ? 'logs.tb.asc' : 'logs.tb.desc', lang)}
           </Button>
         )}
         <LogsExportMenu exportCount={p.shownCount} onExport={p.onExport} />

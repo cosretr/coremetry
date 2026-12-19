@@ -18,7 +18,8 @@ describe('v0.10.801 — SLO no-data state', () => {
   it('service SLO chip renders grey "Olay yok" and hides SLI/budget when noData', () => {
     const src = read('./Service.tsx');
     expect(src).toContain('const noData = !!st?.noData;');
-    expect(src).toContain("{noData ? 'Olay yok' : healthy ? 'Healthy' : 'Breached'}");
+    // 2026-12-19 audit S9 (D6 a) — çip metni katalogdan (TR + EN); TR 'svc.slo.noData' = "Olay yok".
+    expect(src).toContain("{t(noData ? 'svc.slo.noData' : healthy ? 'svc.slo.healthy' : 'svc.slo.breached', lang)}");
     expect(src).toContain('{st && !noData && (');
   });
   it('type carries noData + hint', () => {

@@ -115,7 +115,7 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
     expect(document.querySelector('input[placeholder="Service…"]')).not.toBeNull();
     expect(document.querySelector('select[title^="Filter logs to a single"]')).not.toBeNull();
     // taslak = uygulanan → birleşik düğme ↻ kipinde
-    expect(document.querySelector('button[aria-label="Yenile"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Refresh"]')).not.toBeNull();
     expect(btn('Live tail')).toBeTruthy();
     expect(btn('Desenler')).toBeTruthy();
     expect(document.querySelector('[role="group"][aria-label="Filter by log level"]')).not.toBeNull();
@@ -139,7 +139,7 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
       setter.call(input, 'level:error');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(document.querySelector('button[aria-label="Yenile"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Refresh"]')).toBeNull();
     expect(buttons().some(b => b.textContent === 'Search')).toBe(true);
   });
 
@@ -183,13 +183,13 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
     await mountLogs(`/logs?range=${RANGE}`);
     expect(btn('⤶ sar')).toBeFalsy();
     expect(btn('newest first')).toBeTruthy();
-    await click(btn('Görünüm'));
-    const dlg = document.querySelector('[role="dialog"][aria-label="Görünüm seçenekleri"]');
+    await click(btn('Display'));
+    const dlg = document.querySelector('[role="dialog"][aria-label="Display options"]');
     expect(dlg, 'Görünüm penceresi').not.toBeNull();
     const seg = (name: string, label: string) => [...dlg!.querySelectorAll(`[aria-label="${name}"] button`)].find(b => b.textContent === label) as HTMLButtonElement;
-    await click(seg('Yoğunluk', 'Geniş'));
+    await click(seg('Density', 'Expanded'));
     expect(new URLSearchParams(window.location.search).get('den')).toBe('expanded');
-    await click(seg('Satır yüksekliği · gövde', '2'));
+    await click(seg('Row height · body', '2'));
     expect(new URLSearchParams(window.location.search).get('rh')).toBe('2');
     expect(document.querySelector('table.logtbl-dense.lt-rh-2')).not.toBeNull();
     await closeAll();

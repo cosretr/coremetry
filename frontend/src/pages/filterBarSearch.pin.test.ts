@@ -187,7 +187,7 @@ describe('v0.10.1498 / v0.10.1821 / FAZ 4 — Logs sorgu çubuğu (ListPage yuva
     expect(src).toContain('<ListPage');
     expect(search).toContain('<LogQueryInput');
     expect(search).not.toContain('<ServicePicker');
-    const order = ['<ServicePicker', 'All clusters', '{p.addFilter}'].map(n => at(filters, n));
+    const order = ['<ServicePicker', "'logs.qb.allClusters'", '{p.addFilter}'].map(n => at(filters, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
     for (const n of ['Filter logs by trace ID', 'With trace', '>Reset<', '<ShareButton', 'Live tail', 'SavedViewsBar']) {
       expect(filters, n).not.toContain(n);
@@ -196,14 +196,14 @@ describe('v0.10.1498 / v0.10.1821 / FAZ 4 — Logs sorgu çubuğu (ListPage yuva
 
   it('Search md + ipucu; ↻ aynı yuvada, ikisi de tek birincil (varyant/boy yazılmaz)', () => {
     // FAZ 4 — bekleyen çip taslağında düğmenin solunda "uygulanmadı" işareti (düğme değil).
-    expect(primary).toMatch(/<span className="search-go">\s*\{p\.pending && \([\s\S]*?\)\}\s*\{refreshMode \? \(\s*<Button aria-label="Yenile"/);
-    expect(primary).toMatch(/: \(\s*<Button onClick=\{p\.onApply\}>Search<\/Button>\s*\)\}\s*<kbd className="kbd"/);
+    expect(primary).toMatch(/<span className="search-go">\s*\{p\.pending && \([\s\S]*?\)\}\s*\{refreshMode \? \(\s*<Button aria-label=\{tl\('logs\.qb\.refresh', lang\)\}/);
+    expect(primary).toMatch(/: \(\s*<Button onClick=\{p\.onApply\}>\{tl\('logs\.qb\.search', lang\)\}<\/Button>\s*\)\}\s*<kbd className="kbd"/);
     expect((primary.match(/<Button\b/g) ?? []).length).toBe(2);
     expect(primary).not.toMatch(/<Button[^>]*\b(variant|size)=/);
   });
 
   it('sağ küme: Saved ▾ (saved) → Live tail → menüler', () => {
-    const order = ["'▶ Live tail'", '{p.menus}'].map(n => at(actions, n));
+    const order = ["'logs.qb.live'", '{p.menus}'].map(n => at(actions, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
     expect(src).toContain('saved={p.saved}');
     const page = stripComments(read('pages/Logs.tsx'));

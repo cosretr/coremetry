@@ -69,11 +69,12 @@ describe('v0.10.1320 — servis başlığı kaynağı', () => {
 
   it('kırıntı: nav[aria-label=Breadcrumb], Services halkası navHref ile, geçerli öğe aria-current', () => {
     // v0.10.1336 — rehberli tur çapası (data-tour) ek öznitelik olarak izinli.
-    expect(head).toMatch(/<nav className="crumbs svc-head__crumbs" aria-label="Breadcrumb"(?: data-tour="svc-crumbs")?>/);
-    expect(head).toContain("<Link to={navHref('/services', searchParams.toString())}>Services</Link>");
+    // 2026-12-19 audit S9 — kırıntı metni katalogdan (TR + EN).
+    expect(head).toMatch(/<nav className="crumbs svc-head__crumbs" aria-label=\{tr\('trio\.crumbs'\)\}(?: data-tour="svc-crumbs")?>/);
+    expect(head).toContain("<Link to={navHref('/services', searchParams.toString())}>{tr('nav.services')}</Link>");
     expect(head).toMatch(/<span className="crumbs__cur" aria-current="page"[^>]*>\{svc\}<\/span>/);
     // Kırıntı h1'den ÖNCE.
-    expect(head.indexOf('aria-label="Breadcrumb"')).toBeLessThan(head.indexOf('<h1>'));
+    expect(head.indexOf("aria-label={tr('trio.crumbs')}")).toBeLessThan(head.indexOf('<h1>'));
   });
 
   it('Pin: h1\'den hemen sonra IconButton yıldız, active={pinned}, aynı toggleServicePin', () => {
@@ -85,8 +86,7 @@ describe('v0.10.1320 — servis başlığı kaynağı', () => {
     expect(pinSrc).toContain('variant="ghost"');
     expect(pinSrc).toContain('size="sm"');
     expect(pinSrc).toContain('active={pinned}');
-    expect(pinSrc).toContain("'Pin to Cmd-K quick access'");
-    expect(pinSrc).toContain("'Unpin from Cmd-K quick access'");
+    expect(pinSrc).toContain("tr(pinned ? 'svc.head.unpin' : 'svc.head.pin')");
     expect(pinSrc).toContain('onClick={() => setPinned(toggleServicePin(svc))}');
     // Pin ile h1 arasında başka öğe yok (yalnız yorum).
     const between = head.slice(h1 + '<h1>{svc}</h1>'.length, pin).replace(/\{\/\*[\s\S]*?\*\/\}/g, '').trim();

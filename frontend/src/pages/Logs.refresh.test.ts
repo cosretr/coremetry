@@ -27,7 +27,7 @@ describe('Logs ↻ refresh (B3)', () => {
     expect(src).toContain('const draftDirty = isDraftDirty(draft, filter) || pillsDirty;');
     const bar = readFileSync(resolve(__dirname, 'logs/LogsQueryBar.tsx'), 'utf8');
     expect(bar).toContain('const refreshMode = !p.dirty && !p.live;');
-    const j = bar.indexOf('aria-label="Yenile"');
+    const j = bar.indexOf("aria-label={tl('logs.qb.refresh', lang)}");
     expect(j).toBeGreaterThan(0);
     const btn = bar.slice(j - 120, j + 400);
     expect(btn).toContain('{refreshMode ? (');

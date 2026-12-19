@@ -75,7 +75,8 @@ describe('v0.10.929 — eşikler aynı, yalnız sağlıklı dal nötr', () => {
   it('/service başlık noktası: tek HealthDot, açık Problem\'den, sağlıklı nötr halka', () => {
     const src = code(read('./Service.tsx'));
     expect(src).toContain('const headHealth = useMemo(() => healthFromProblems(problems), [problems]);');
-    expect(src).toContain('{info && <HealthDot level={headHealth} size={12} />}');
+    // 2026-12-19 audit S8 (D4 a) — ipucu metni healthDotTitle'dan (nokta yine yalnız Problem'den).
+    expect(src).toContain('{info && <HealthDot level={headHealth} size={12} title={headDotTitle} />}');
     expect(src).not.toContain('serviceHeadDot');
     expect(src).not.toContain("boxShadow: 'inset 0 0 0 1px var(--border-strong)'");
     const css = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8');
