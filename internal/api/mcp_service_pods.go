@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/entity"
+	"github.com/cilcenk/coremetry/internal/entity/wlkind"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/thanos"
 )
@@ -82,6 +84,13 @@ func (s *Server) mcpServicePods(ctx context.Context, service string, refs []stri
 	if now := time.Now(); now.Sub(to) >= time.Minute {
 		offset = now.Sub(to).Truncate(time.Second)
 	}
+	// İş yükü entity modelinden (svc → serves kenarı); pod adından tahmin
+	// yalnız kenar yoksa (mcpServicePodsExtras).
+	var targets map[string]workloadTarget
+	if opt.Replicas && len(clusters) > 0 {
+		ids, _ := s.entityResolver().ServiceWorkloads(ctx, service, time.Time{}, mcpServiceWorkloadEdges)
+		targets = serviceWorkloadTargets(ids, mcpWorkloadNamesMax)
+	}
 	out.Clusters = make([]mcptools.ServicePodsCluster, len(clusters))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, thanosPodsParallel)
@@ -91,7 +100,7 @@ func (s *Server) mcpServicePods(ctx context.Context, service string, refs []stri
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			out.Clusters[i] = s.mcpServicePodsCluster(ctx, c, sel.ByCluster[c.EffectiveID()], window, offset, opt)
+			out.Clusters[i] = s.mcpServicePodsCluster(ctx, c, sel.ByCluster[c.EffectiveID()], window, offset, opt, targets[c.EffectiveID()])
 		}(i, c)
 	}
 	wg.Wait()
@@ -99,7 +108,7 @@ func (s *Server) mcpServicePods(ctx context.Context, service string, refs []stri
 }
 
 // mcpServicePodsCluster — tek cluster'ın okuması (yalnız kendi dönüşüne yazar).
-func (s *Server) mcpServicePodsCluster(ctx context.Context, c thanos.ClusterConfig, re string, window, offset time.Duration, opt mcptools.ServicePodsOpts) mcptools.ServicePodsCluster {
+func (s *Server) mcpServicePodsCluster(ctx context.Context, c thanos.ClusterConfig, re string, window, offset time.Duration, opt mcptools.ServicePodsOpts, wt workloadTarget) mcptools.ServicePodsCluster {
 	if opt.Nodes {
 		return s.mcpServicePodsNodes(ctx, c, re, offset)
 	}
@@ -148,7 +157,7 @@ func (s *Server) mcpServicePodsCluster(ctx context.Context, c thanos.ClusterConf
 		}
 	}
 	if (opt.Replicas || opt.ClusterHealth || opt.JBossDS) && len(rows) > 0 {
-		s.mcpServicePodsExtras(cctx, c, &cl, opt, re, window, offset)
+		s.mcpServicePodsExtras(cctx, c, &cl, opt, re, window, offset, wt)
 	}
 	cl.DurationMs = time.Since(start).Milliseconds()
 	return cl
@@ -163,7 +172,7 @@ func (s *Server) mcpServicePodsCluster(ctx context.Context, c thanos.ClusterConf
 // v0.10.2043 (dilim 3) — opt.JBossDS: datasource aile adları canlı keşifle
 // (jbossDSNames, 10 dk önbellek), sonra şimdiki + pencere başı değerler
 // paralel (2 sorgu). Ad bulunamazsa değer sorgusu HİÇ atılmaz.
-func (s *Server) mcpServicePodsExtras(ctx context.Context, c thanos.ClusterConfig, cl *mcptools.ServicePodsCluster, opt mcptools.ServicePodsOpts, podRe string, window, offset time.Duration) {
+func (s *Server) mcpServicePodsExtras(ctx context.Context, c thanos.ClusterConfig, cl *mcptools.ServicePodsCluster, opt mcptools.ServicePodsOpts, podRe string, window, offset time.Duration, wt workloadTarget) {
 	nsSet := map[string]bool{}
 	var namespaces, pods []string
 	for _, r := range cl.Rows {
@@ -177,9 +186,14 @@ func (s *Server) mcpServicePodsExtras(ctx context.Context, c thanos.ClusterConfi
 	var wg sync.WaitGroup
 	var rq, nq, aq string
 	if opt.Replicas {
-		cl.WorkloadNames = thanos.WorkloadNamesFromPods(pods, mcpWorkloadNamesMax)
-		if len(cl.WorkloadNames) > 0 && len(namespaces) > 0 {
-			rq = thanos.WorkloadReplicasQuery(c.NamespaceFilter, namespaces, cl.WorkloadNames)
+		wlNS := namespaces
+		if len(wt.Names) > 0 {
+			cl.WorkloadNames, wlNS = wt.Names, wt.Namespaces
+		} else {
+			cl.WorkloadNames = thanos.WorkloadNamesFromPods(pods, mcpWorkloadNamesMax)
+		}
+		if len(cl.WorkloadNames) > 0 && len(wlNS) > 0 {
+			rq = thanos.WorkloadReplicasQuery(c.NamespaceFilter, wlNS, cl.WorkloadNames)
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -319,6 +333,54 @@ func (d *dsDiscoveryCache) names(ctx context.Context, key string, load func(cont
 }
 
 const mcpWorkloadNamesMax = 10
+
+// mcpServiceWorkloadEdges — serves kenarı okuma tavanı (pod adından türemiş
+// Derived iş yükleri de kenar taşır; Deployment'ı tavanın dışına itmesin).
+const mcpServiceWorkloadEdges = 500
+
+// workloadTarget — bir cluster'da replikası okunacak iş yükleri.
+type workloadTarget struct {
+	Namespaces []string
+	Names      []string
+}
+
+// serviceWorkloadTargets — SAF: servisin iş yükü entity id'leri → cluster
+// başına Deployment / StatefulSet adları ve namespace'leri (sıralı, tekil,
+// cluster başına ≤max ad). kube-state'te replika serisi olmayan türler
+// (Derived, DaemonSet, ReplicaSet) ve çözülemeyen id düşer.
+func serviceWorkloadTargets(ids []string, max int) map[string]workloadTarget {
+	names, nss := map[string]map[string]bool{}, map[string]map[string]bool{}
+	for _, id := range ids {
+		r, ok := entity.ParseID(id)
+		if !ok || r.ClusterID == "" || r.Name == "" || (r.Kind != wlkind.Deployment && r.Kind != wlkind.StatefulSet) {
+			continue
+		}
+		if names[r.ClusterID] == nil {
+			names[r.ClusterID], nss[r.ClusterID] = map[string]bool{}, map[string]bool{}
+		}
+		names[r.ClusterID][r.Name] = true
+		if r.Namespace != "" {
+			nss[r.ClusterID][r.Namespace] = true
+		}
+	}
+	keys := func(m map[string]bool) []string {
+		out := make([]string, 0, len(m))
+		for k := range m {
+			out = append(out, k)
+		}
+		sort.Strings(out)
+		return out
+	}
+	out := make(map[string]workloadTarget, len(names))
+	for cid, set := range names {
+		t := workloadTarget{Namespaces: keys(nss[cid]), Names: keys(set)}
+		if max > 0 && len(t.Names) > max {
+			t.Names = t.Names[:max]
+		}
+		out[cid] = t
+	}
+	return out
+}
 
 // workloadReplicasFrom — SAF: replika sorgusunun örnekleri → iş yükü satırları.
 func workloadReplicasFrom(samples []thanos.Sample) []mcptools.WorkloadReplicas {

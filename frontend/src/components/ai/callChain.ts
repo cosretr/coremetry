@@ -11,6 +11,9 @@
 //
 // Bölünmeyenler: tek ok, çok satırlı metin, `kod` içindeki ok, ve bir adımı
 // **kalın** / `kod` / [link] ortasından kesecek ok (dengesiz işaret → null).
+// Düzyazı da zincir değildir: iki sayı arasındaki ok bir DEĞİŞİM okudur
+// ("1769 → 2427 span", "p95 1,82 s → 1,89 s"), adım ayracı sayılmaz; okları
+// ayrı cümlelere düşen paragraf da bölünmez (ara adımda cümle sonu → null).
 import { highlightParts, hasErrPart } from './autoHighlight';
 import { splitListLabel } from './listLabel';
 
@@ -26,6 +29,10 @@ export interface Chain {
 
 const ARROW = /\s+(?:→|->)\s+/g;
 const MAX_STEPS = 16;
+// Okun solu sayıyla (birimi olabilir) bitiyor, sağı sayıyla başlıyor.
+const NUM_BEFORE = /(?:^|[\s(])%?\d[\d.,:]*(?:\s?(?:%|[A-Za-zµ]{1,4}))?$/;
+const NUM_AFTER = /^%?\d/;
+const SENTENCE_END = /[.!?…]\s+\S/;
 
 const count = (s: string, needle: string) => s.split(needle).length - 1;
 function balanced(step: string): boolean {
@@ -45,6 +52,7 @@ export function splitChain(text: string): Chain | null {
   for (const m of body.matchAll(ARROW)) {
     const at = m.index ?? 0;
     if (count(body.slice(0, at), '`') % 2 === 1) continue; // `kod` içindeki ok
+    if (NUM_BEFORE.test(body.slice(last, at)) && NUM_AFTER.test(body.slice(at + m[0].length))) continue; // değişim oku
     steps.push(body.slice(last, at));
     seps.push(m[0]);
     last = at + m[0].length;
@@ -52,6 +60,7 @@ export function splitChain(text: string): Chain | null {
   steps.push(body.slice(last));
   if (steps.length < 3 || steps.length > MAX_STEPS) return null;
   if (steps.some(s => s.trim() === '' || !balanced(s))) return null;
+  if (steps.slice(1, -1).some(s => SENTENCE_END.test(s))) return null;
   return { label, lead, steps, seps };
 }
 

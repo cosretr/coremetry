@@ -559,7 +559,7 @@ func hcClassifyRED(service string, cur, prior chstore.ServiceWindowRED, priorOK 
 	}
 	label, reasons, _ := healthverdict.Service(c, base, nil, healthverdict.OpenProblems{}, 0)
 	row.State = hcStateForLabel(label)
-	parts := []string{fmt.Sprintf("%s %%%.2f (%d / %d span)", ErrNameSpanTR, c.ErrorRate, cur.Errors, cur.Spans)}
+	parts := []string{fmt.Sprintf("%s %%%s (%d / %d span)", ErrNameSpanTR, healthverdict.DecTR(c.ErrorRate, 2), cur.Errors, cur.Spans)}
 	lat := fmt.Sprintf("p99 %.0f ms", cur.P99Ms)
 	switch {
 	case !priorOK:
@@ -567,7 +567,7 @@ func hcClassifyRED(service string, cur, prior chstore.ServiceWindowRED, priorOK 
 	case prior.Spans == 0:
 		lat += " (önceki pencerede trafik yok — kıyas yok)"
 	default:
-		lat += fmt.Sprintf(" (önceki pencere: %%%.2f, p99 %.0f ms)", base.ErrorRate, prior.P99Ms)
+		lat += fmt.Sprintf(" (önceki pencere: %%%s, p99 %.0f ms)", healthverdict.DecTR(base.ErrorRate, 2), prior.P99Ms)
 	}
 	parts = append(parts, lat)
 	if row.State != HCOK {

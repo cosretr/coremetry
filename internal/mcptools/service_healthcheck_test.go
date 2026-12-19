@@ -37,16 +37,16 @@ func TestHCClassifyRED(t *testing.T) {
 		{"okuma hatası → ölçülemedi", red(0, 0, 0), red(0, 0, 0), false, errors.New("boom"), HCUnknown, "okunamadı"},
 		{"zaman aşımı → ölçülemedi", red(0, 0, 0), red(0, 0, 0), false, context.DeadlineExceeded, HCUnknown, "zaman aşımı"},
 		{"span yok → ölçülemedi (İyi değil)", red(0, 0, 0), red(100, 0, 50), true, nil, HCUnknown, "span yok"},
-		{"temiz", red(1000, 4, 120), red(1000, 3, 110), true, nil, HCOK, "hatalı span payı (4xx dahil) %0.40"},
-		{"+2 puan → dikkat", red(1000, 23, 120), red(1000, 3, 110), true, nil, HCWarn, "%2.30"},
-		{"mutlak %5, yükselen → sorunlu", red(1000, 50, 120), red(1000, 30, 110), true, nil, HCCrit, "%5.00"},
+		{"temiz", red(1000, 4, 120), red(1000, 3, 110), true, nil, HCOK, "hatalı span payı (4xx dahil) %0,40"},
+		{"+2 puan → dikkat", red(1000, 23, 120), red(1000, 3, 110), true, nil, HCWarn, "%2,30"},
+		{"mutlak %5, yükselen → sorunlu", red(1000, 50, 120), red(1000, 30, 110), true, nil, HCCrit, "%5,00"},
 		{"mutlak %8, düşüyor → dikkat (eski kural Sorun)", red(1000, 80, 120), red(1000, 100, 110), true, nil, HCWarn, "düşüyor"},
 		{"p99 +%50 ve +100 ms → dikkat", red(1000, 0, 300), red(1000, 0, 200), true, nil, HCWarn, "p99 300 ms"},
-		{"p99 2× → sorunlu", red(1000, 0, 400), red(1000, 0, 200), true, nil, HCCrit, "2.0×"},
+		{"p99 2× → sorunlu", red(1000, 0, 400), red(1000, 0, 200), true, nil, HCCrit, "2,0×"},
 		{"p99 100 ms altı → puanlanmaz", red(1000, 0, 8), red(1000, 0, 4), true, nil, HCOK, "p99 8 ms"},
 		{"önceki pencere yok → yalnız hata kolu", red(1000, 0, 900), red(0, 0, 0), false, nil, HCOK, "önceki pencere okunamadı"},
 		{"az hacim → p99 kıyası yok", red(200, 0, 900), red(200, 0, 100), true, nil, HCOK, "p99 900 ms"},
-		{"hata sorunlu + gecikme dikkat → sorunlu", red(1000, 60, 300), red(1000, 0, 200), true, nil, HCCrit, "%6.00"},
+		{"hata sorunlu + gecikme dikkat → sorunlu", red(1000, 60, 300), red(1000, 0, 200), true, nil, HCCrit, "%6,00"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -333,7 +333,7 @@ func TestHCREDParityWithHukum(t *testing.T) {
 		"mobile-bff %8.1 sabit":     {red(1500, 122, 300), red(1500, 120, 290)},
 		"card-service %5.4 düşen":   {red(1200, 65, 250), red(1200, 80, 240)},
 		"archive yavaş, hata %0.9":  {red(800, 7, 11300), red(800, 7, 10900)},
-		"sms %10.6 baseline yok":    {red(530, 56, 200), red(0, 0, 0)},
+		"sms %10,6 baseline yok":    {red(530, 56, 200), red(0, 0, 0)},
 		"p99 2×":                    {red(1000, 0, 500), red(1000, 0, 200)},
 		"temiz":                     {red(1000, 1, 120), red(1000, 1, 115)},
 	} {

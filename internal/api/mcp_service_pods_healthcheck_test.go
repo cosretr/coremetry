@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -204,4 +205,33 @@ func TestMCPServicePodsJBossDS(t *testing.T) {
 			t.Fatalf("ad yokken değer sorgusu atılmamalı, %d atıldı", n)
 		}
 	})
+}
+
+// Sağlık kontrolünün replika satırı iş yükünü entity modelinden alır: pod adı
+// iş yükü adını taşımayan serviste (mbff-prod-1-r1816 → Deployment mobile-bff)
+// pod adından tahmin "bulunamadı" (Ölçülemedi) veriyordu.
+func TestServiceWorkloadTargets(t *testing.T) {
+	got := serviceWorkloadTargets([]string{
+		"wl:c-1/channels/Derived/mbff-prod-1",
+		"wl:c-1/channels/Deployment/mobile-bff",
+		"wl:c-1/channels/Deployment/mobile-bff",
+		"wl:c-1/batch/StatefulSet/mobile-bff-worker",
+		"wl:c-2/channels/DaemonSet/agent",
+		"wl:c-3/channels/Deployment/mobile-bff",
+		"svc:mobile-bff",
+		"bozuk",
+	}, 10)
+	want := map[string]workloadTarget{
+		"c-1": {Namespaces: []string{"batch", "channels"}, Names: []string{"mobile-bff", "mobile-bff-worker"}},
+		"c-3": {Namespaces: []string{"channels"}, Names: []string{"mobile-bff"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if capped := serviceWorkloadTargets([]string{"wl:c/n/Deployment/a", "wl:c/n/Deployment/b", "wl:c/n/Deployment/c"}, 2); len(capped["c"].Names) != 2 {
+		t.Fatalf("ad tavanı uygulanmadı: %+v", capped)
+	}
+	if len(serviceWorkloadTargets(nil, 10)) != 0 {
+		t.Fatal("boş girdi boş harita vermeli")
+	}
 }

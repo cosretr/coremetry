@@ -20,6 +20,7 @@ package mcptools
 import (
 	"context"
 	"fmt"
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 	"strings"
 	"time"
 
@@ -87,7 +88,7 @@ func hcClassifyLatencySLO(service string, slos []hcSLOState, err error) []Health
 	for _, x := range slos {
 		o := x.SLO
 		row := hcBase(service, HCCheckLatencySLO, o.Name)
-		def := fmt.Sprintf("≤ %.0f ms, hedef %%%.2f, %d gün", o.ThresholdMs, o.Target*100, o.WindowDays)
+		def := fmt.Sprintf("≤ %.0f ms, hedef %%%s, %d gün", o.ThresholdMs, healthverdict.DecTR(o.Target*100, 2), o.WindowDays)
 		st := x.Status
 		switch {
 		case x.Err != nil || st == nil:
@@ -100,10 +101,10 @@ func hcClassifyLatencySLO(service string, slos []hcSLOState, err error) []Health
 			row.State, row.Seen = HCUnknown, "SLO ("+def+"): pencerede olay yok — tanımı kontrol edin"
 		case st.Healthy:
 			row.State = HCOK
-			row.Seen = fmt.Sprintf("SLO karşılanıyor: SLI %%%.2f (%s); bütçenin %%%.0f'i kaldı", st.SLI*100, def, st.BudgetRemaining*100)
+			row.Seen = fmt.Sprintf("SLO karşılanıyor: SLI %%%s (%s); bütçenin %%%.0f'i kaldı", healthverdict.DecTR(st.SLI*100, 2), def, st.BudgetRemaining*100)
 		default:
 			row.State = HCWarn
-			row.Seen = fmt.Sprintf("SLO ihlalde: SLI %%%.2f (%s); bütçenin %%%.0f'i kaldı, yanma hızı %.1f×", st.SLI*100, def, st.BudgetRemaining*100, st.BurnRate)
+			row.Seen = fmt.Sprintf("SLO ihlalde: SLI %%%s (%s); bütçenin %%%.0f'i kaldı, yanma hızı %s×", healthverdict.DecTR(st.SLI*100, 2), def, st.BudgetRemaining*100, healthverdict.DecTR(st.BurnRate, 1))
 			row.Short = "gecikme SLO'su ihlalde (" + o.Name + ")"
 		}
 		rows = append(rows, row)

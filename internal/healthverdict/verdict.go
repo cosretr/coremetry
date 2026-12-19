@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -84,7 +85,7 @@ func LatencyLevel(cur, base RED, priorBucketP99 []float64) (level string, rel, m
 	}
 	delta := cur.P99Ms - base.P99Ms
 	if cur.P99Ms >= base.P99Ms*LatCritMult && cur.P99Ms >= LatCritMinMs {
-		return LevelCrit, rel, mult, fmt.Sprintf("p99 %.0f ms (baseline %.0f ms, %.1f×)", cur.P99Ms, base.P99Ms, mult)
+		return LevelCrit, rel, mult, fmt.Sprintf("p99 %.0f ms (baseline %.0f ms, %s×)", cur.P99Ms, base.P99Ms, DecTR(mult, 1))
 	}
 	if !flagged {
 		return LevelOK, rel, mult, ""
@@ -264,9 +265,9 @@ func Service(cur, base RED, curErr error, open OpenProblems, errTraces int) (lab
 		if latNote != "" {
 			// v0.10.1299 — eski kural burada uyarırdı: "baseline içinde" yalan
 			// olurdu; hata oranı + p99'un NEDEN puanlanmadığı.
-			reasons = append(reasons, fmt.Sprintf("hata oranı %%%.2f — baseline içinde", cur.ErrorRate), latNote)
+			reasons = append(reasons, fmt.Sprintf("hata oranı %%%s — baseline içinde", DecTR(cur.ErrorRate, 2)), latNote)
 		} else {
-			reasons = append(reasons, fmt.Sprintf("hata oranı %%%.2f, p99 %.0f ms — baseline içinde", cur.ErrorRate, cur.P99Ms))
+			reasons = append(reasons, fmt.Sprintf("hata oranı %%%s, p99 %.0f ms — baseline içinde", DecTR(cur.ErrorRate, 2), cur.P99Ms))
 		}
 	}
 	switch {
@@ -294,11 +295,11 @@ func errorArm(cur, base RED) (level, reason string) {
 	errUp := cur.ErrorRate - base.ErrorRate
 	switch {
 	case errUp >= ErrCritPt || (cur.ErrorRate >= ErrCritAbs && errUp >= 0):
-		return LevelCrit, fmt.Sprintf("hata oranı %%%.2f (baseline %%%.2f)", cur.ErrorRate, base.ErrorRate)
+		return LevelCrit, fmt.Sprintf("hata oranı %%%s (baseline %%%s)", DecTR(cur.ErrorRate, 2), DecTR(base.ErrorRate, 2))
 	case cur.ErrorRate >= ErrCritAbs:
-		return LevelWarn, fmt.Sprintf("hata oranı %%%.2f yüksek ama düşüyor (baseline %%%.2f)", cur.ErrorRate, base.ErrorRate)
+		return LevelWarn, fmt.Sprintf("hata oranı %%%s yüksek ama düşüyor (baseline %%%s)", DecTR(cur.ErrorRate, 2), DecTR(base.ErrorRate, 2))
 	case errUp >= ErrWarnPt:
-		return LevelWarn, fmt.Sprintf("hata oranı %%%.2f, baseline'dan +%.1f puan", cur.ErrorRate, errUp)
+		return LevelWarn, fmt.Sprintf("hata oranı %%%s, baseline'dan +%s puan", DecTR(cur.ErrorRate, 2), DecTR(errUp, 1))
 	}
 	return LevelOK, ""
 }
@@ -365,7 +366,7 @@ func RowSplit(cur, base RED, hasBase bool, priorBucketP99 []float64) (v RowVerdi
 	if !hasBase {
 		if cur.ErrorRate >= ErrCritAbs {
 			v.ErrLevel = LevelCrit
-			v.ErrReasons = append(v.ErrReasons, fmt.Sprintf("hata oranı %%%.2f ≥ %%%.0f (baseline yok)", cur.ErrorRate, ErrCritAbs))
+			v.ErrReasons = append(v.ErrReasons, fmt.Sprintf("hata oranı %%%s ≥ %%%.0f (baseline yok)", DecTR(cur.ErrorRate, 2), ErrCritAbs))
 			v.ErrDelta = cur.ErrorRate
 		}
 		return v
@@ -420,4 +421,10 @@ func LabelRank(l string) int {
 		return 1
 	}
 	return 0
+}
+
+// DecTR — SAF: ondalıklı sayı Türkçe yazımla (ondalık virgül): 3.68 → "3,68".
+// Hüküm ve sağlık kontrolü metinleri Türkçedir; nokta binlik ayracı gibi okunur.
+func DecTR(v float64, prec int) string {
+	return strings.Replace(strconv.FormatFloat(v, 'f', prec, 64), ".", ",", 1)
 }

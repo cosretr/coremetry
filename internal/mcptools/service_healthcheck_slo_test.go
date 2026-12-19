@@ -22,8 +22,8 @@ func TestHCClassifyLatencySLO(t *testing.T) {
 	}{
 		{"SLO yok → uygulanmaz", nil, nil, hcStateNA, "SLO yok"},
 		{"liste okunamadı → ölçülemedi", nil, errors.New("boom"), HCUnknown, "okunamadı"},
-		{"karşılanıyor → sağlıklı", []hcSLOState{{SLO: slo, Status: &chstore.SLOStatus{SLI: 0.995, Healthy: true, BudgetRemaining: 0.5}}}, nil, HCOK, "SLO karşılanıyor: SLI %99.50 (≤ 2000 ms, hedef %99.00, 30 gün)"},
-		{"ihlalde → dikkat", []hcSLOState{{SLO: slo, Status: &chstore.SLOStatus{SLI: 0.95, BurnRate: 5, BudgetRemaining: 0}}}, nil, HCWarn, "SLO ihlalde: SLI %95.00"},
+		{"karşılanıyor → sağlıklı", []hcSLOState{{SLO: slo, Status: &chstore.SLOStatus{SLI: 0.995, Healthy: true, BudgetRemaining: 0.5}}}, nil, HCOK, "SLO karşılanıyor: SLI %99,50 (≤ 2000 ms, hedef %99,00, 30 gün)"},
+		{"ihlalde → dikkat", []hcSLOState{{SLO: slo, Status: &chstore.SLOStatus{SLI: 0.95, BurnRate: 5, BudgetRemaining: 0}}}, nil, HCWarn, "SLO ihlalde: SLI %95,00"},
 		{"olay yok → ölçülemedi", []hcSLOState{{SLO: slo, Status: &chstore.SLOStatus{NoData: true}}}, nil, HCUnknown, "olay yok"},
 		{"durum okunamadı → ölçülemedi", []hcSLOState{{SLO: slo, Err: errors.New("x")}}, nil, HCUnknown, "okunamadı"},
 	}

@@ -12,6 +12,8 @@ describe('splitChain — zincir olan satırlar', () => {
     ['a -> b -> c -> d', '', 4],
     ['Akış: ACT (Active) → RCV (Received) → DIP (Dispatched)', 'Akış:', 3],
     ['`a → b` sonucu → **orders-api** → [belge](https://example.com/x)', '', 3],
+    ['orders-api · HTTP 200 → checkout-api · HTTP 503 → status error', '', 3],
+    ['Zincir: gateway-v2 → orders-api (p99 480 ms) → db', 'Zincir:', 3],
   ])('%s', (input, label, n) => {
     const c = splitChain(input);
     expect(c?.label).toBe(label);
@@ -37,6 +39,11 @@ describe('splitChain — zincir OLMAYAN metin', () => {
     '[a → b → c](https://example.com/x)',
     'a → → c',
     'sonu okla biten → satır → ',
+    // Düzyazıdaki değişim okları (önce → sonra) zincir değil.
+    '`mobile-bff`: trafik %37 artmış (1769 → 2427 span), hata sayısı 142\'den 233\'e çıkmış. Gecikme de kötüleşmiş: p95 1,82 s → 1,89 s, p99 2,99 s → 3,24 s.',
+    'Replika 3 → 5 → 9 pod',
+    'Hata oranı %2,1 → %4,8, p99 120 ms → 480 ms',
+    'Sürüm r1 → r2 oldu. Ardından hata arttı → geri alındı. Şimdi durum normal → izleniyor.',
   ])('%s', input => {
     expect(splitChain(input)).toBeNull();
   });

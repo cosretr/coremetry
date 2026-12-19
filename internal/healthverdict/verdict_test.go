@@ -19,11 +19,11 @@ func TestClassifyRED(t *testing.T) {
 		inWhy   string
 	}{
 		{"sağlıklı", RED{Spans: 900, ErrorRate: 0.6, P99Ms: 210}, true, LevelOK, ""},
-		{"hata +1 puan uyarı", RED{Spans: 900, ErrorRate: 1.6, P99Ms: 210}, true, LevelWarn, "+1.1 puan"},
-		{"hata +5 puan kritik", RED{Spans: 900, ErrorRate: 5.5, P99Ms: 210}, true, LevelCrit, "baseline %0.50"},
-		{"mutlak %5 kritik", RED{Spans: 900, ErrorRate: 5, P99Ms: 210}, true, LevelCrit, "%5.00"},
+		{"hata +1 puan uyarı", RED{Spans: 900, ErrorRate: 1.6, P99Ms: 210}, true, LevelWarn, "+1,1 puan"},
+		{"hata +5 puan kritik", RED{Spans: 900, ErrorRate: 5.5, P99Ms: 210}, true, LevelCrit, "baseline %0,50"},
+		{"mutlak %5 kritik", RED{Spans: 900, ErrorRate: 5, P99Ms: 210}, true, LevelCrit, "%5,00"},
 		{"p99 +%25 uyarı", RED{Spans: 900, ErrorRate: 0.5, P99Ms: 250}, true, LevelWarn, "+%25"},
-		{"p99 2× ve ≥200 kritik", RED{Spans: 900, ErrorRate: 0.5, P99Ms: 400}, true, LevelCrit, "2.0×"},
+		{"p99 2× ve ≥200 kritik", RED{Spans: 900, ErrorRate: 0.5, P99Ms: 400}, true, LevelCrit, "2,0×"},
 		{"hacim tabanı: 100 span puanlanmaz", RED{Spans: 100, ErrorRate: 50, P99Ms: 9000}, true, LevelOK, "düşük hacim"},
 		{"101 span puanlanır", RED{Spans: 101, ErrorRate: 50, P99Ms: 210}, true, LevelCrit, ""},
 		{"baseline yok: yalnız mutlak", RED{Spans: 900, ErrorRate: 3, P99Ms: 5000}, false, LevelOK, ""},
@@ -95,7 +95,7 @@ func TestLatencyLevel(t *testing.T) {
 		{"2→3 ms (+%50) asla", n(3), n(2), nil, LevelOK, "100 ms altı"},
 		{"oynak 2–7 ms serisi asla", n(7), n(2), []float64{2, 7, 3, 6, 2, 7, 4, 5}, LevelOK, "100 ms altı"},
 		{"200→300 uyarı", n(300), n(200), nil, LevelWarn, "+%50"},
-		{"200→500 kritik", n(500), n(200), nil, LevelCrit, "2.5×"},
+		{"200→500 kritik", n(500), n(200), nil, LevelCrit, "2,5×"},
 		{"60→150 uyarı", n(150), n(60), nil, LevelWarn, "+%150"},
 		{"80→130 uyarı", n(130), n(80), nil, LevelWarn, "+%62"},
 		{"90→125 fark 35 ms < 50", n(125), n(90), nil, LevelOK, "fark 35 ms"},
@@ -104,7 +104,7 @@ func TestLatencyLevel(t *testing.T) {
 		{"oynaklık uyarıyı keser", n(300), n(200), noisy, LevelOK, "kova oynaklığı"},
 		{"MAD == 0 → kol atlanır", n(300), n(200), []float64{200, 200, 200, 200, 200, 200}, LevelWarn, "+%50"},
 		{"< 6 dolu kova → kol atlanır", n(300), n(200), []float64{100, 400, 120, 0, 0}, LevelWarn, "+%50"},
-		{"kritik oynaklık istemez", n(900), n(200), noisy, LevelCrit, "4.5×"},
+		{"kritik oynaklık istemez", n(900), n(200), noisy, LevelCrit, "4,5×"},
 		{"baseline yok", n(900), RED{}, nil, LevelOK, ""},
 		{"+%10 sessiz (gerekçe yok)", n(220), n(200), nil, LevelOK, ""},
 	} {
@@ -177,11 +177,11 @@ func TestRowSplitBelowBaselineNotAProblem(t *testing.T) {
 		{"falling but high", 8.59, 10, true, LevelWarn, "düşüyor"},
 		{"falling, still failing hard", 40, 100, true, LevelWarn, "düşüyor"},
 		{"falling below abs", 3, 4.5, true, LevelOK, ""},
-		{"flat at abs", 6, 6, true, LevelCrit, "baseline %6.00"},
-		{"rising above abs", 7.43, 4.89, true, LevelCrit, "baseline %4.89"},
+		{"flat at abs", 6, 6, true, LevelCrit, "baseline %6,00"},
+		{"rising above abs", 7.43, 4.89, true, LevelCrit, "baseline %4,89"},
 		{"rising big delta", 6, 0.5, true, LevelCrit, ""},
 		{"no baseline, abs", 8, 0, false, LevelCrit, "baseline yok"},
-		{"small rise below abs", 2.5, 1, true, LevelWarn, "+1.5 puan"},
+		{"small rise below abs", 2.5, 1, true, LevelWarn, "+1,5 puan"},
 	} {
 		v := RowSplit(RED{Spans: 1000, ErrorRate: c.cur, P99Ms: 100}, RED{Spans: 1000, ErrorRate: c.base, P99Ms: 100}, c.hasBase, nil)
 		if v.ErrLevel != c.want || !strings.Contains(strings.Join(v.ErrReasons, ";"), c.reason) {
@@ -207,11 +207,11 @@ func TestServiceBelowBaselineNotAProblem(t *testing.T) {
 		reason    string
 		noReason  string
 	}{
-		{"falling but high", 8.59, 10, 1000, 0, LabelWarn, "hata oranı %8.59 yüksek ama düşüyor (baseline %10.00)", ""},
+		{"falling but high", 8.59, 10, 1000, 0, LabelWarn, "hata oranı %8,59 yüksek ama düşüyor (baseline %10,00)", ""},
 		{"falling below abs", 3, 4.5, 1000, 0, LabelHealthy, "baseline içinde", "düşüyor"},
-		{"rising above abs", 7.43, 4.89, 1000, 0, LabelCrit, "hata oranı %7.43 (baseline %4.89)", "düşüyor"},
-		{"flat at abs", 6, 6, 1000, 0, LabelCrit, "hata oranı %6.00 (baseline %6.00)", "düşüyor"},
-		{"no baseline, abs", 8, 0, 0, 0, LabelCrit, "hata oranı %8.00 (baseline %0.00)", ""},
+		{"rising above abs", 7.43, 4.89, 1000, 0, LabelCrit, "hata oranı %7,43 (baseline %4,89)", "düşüyor"},
+		{"flat at abs", 6, 6, 1000, 0, LabelCrit, "hata oranı %6,00 (baseline %6,00)", "düşüyor"},
+		{"no baseline, abs", 8, 0, 0, 0, LabelCrit, "hata oranı %8,00 (baseline %0,00)", ""},
 		{"open problem + falling high", 8.59, 10, 1000, 1, LabelWarn, "1 açık problem", ""},
 		{"open problem + rising high", 7.43, 4.89, 1000, 1, LabelCrit, "1 açık problem", ""},
 	} {
@@ -249,7 +249,7 @@ func TestServiceOpenProblemPriority(t *testing.T) {
 		{"open P2", OpenProblems{Total: 1, Severe: 1}, LabelCrit, "1 açık P1/P2 problem", "baseline içinde"},
 		{"P1 + P3", OpenProblems{Total: 3, Severe: 1}, LabelCrit, "1 açık P1/P2 problem;2 diğer açık problem", ""},
 		{"open P3 only", OpenProblems{Total: 2}, LabelWarn, "2 açık problem", "P1/P2"},
-		{"no problems", OpenProblems{}, LabelHealthy, "hata oranı %0.10, p99 120 ms — baseline içinde", "açık"},
+		{"no problems", OpenProblems{}, LabelHealthy, "hata oranı %0,10, p99 120 ms — baseline içinde", "açık"},
 		{"severe > total clamps", OpenProblems{Total: 0, Severe: 2}, LabelCrit, "2 açık P1/P2 problem", "diğer"},
 	} {
 		l, rs, next := Service(healthy, healthy, nil, c.open, 0)
@@ -264,7 +264,7 @@ func TestServiceOpenProblemPriority(t *testing.T) {
 	// P1 + kötü RED: Sorunlu, iki gerekçe de görünür.
 	bad := RED{Spans: 1000, ErrorRate: 9, P99Ms: 120}
 	l, rs, _ := Service(bad, healthy, nil, OpenProblems{Total: 1, Severe: 1}, 0)
-	if j := strings.Join(rs, ";"); l != LabelCrit || !strings.Contains(j, "hata oranı %9.00") || !strings.Contains(j, "1 açık P1/P2 problem") {
+	if j := strings.Join(rs, ";"); l != LabelCrit || !strings.Contains(j, "hata oranı %9,00") || !strings.Contains(j, "1 açık P1/P2 problem") {
 		t.Errorf("P1 + bad RED: %s %v", l, rs)
 	}
 	for p, want := range map[string]bool{"P1": true, "P2": true, "P3": false, "": false, "p1": false} {
