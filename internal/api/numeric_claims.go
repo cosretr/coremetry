@@ -184,7 +184,26 @@ func numInIdentifier(rs []rune, start, j int) bool {
 		return true
 	}
 	unit, _ := numClaimUnitAfter(rs, j)
+	if unit == "" && gluedShortDuration(rs, j) { // QA 2026-12-19 — "2sa 38dk" (açılış yaşı) süre, kimlik değil
+		return false
+	}
 	return unit == "" && j < len(rs) && (unicode.IsLetter(rs[j]) || rs[j] == '_') // "480ms" birim olduğu için KALIR
+}
+
+// gluedShortDuration — SAF: rakama bitişik kısa Türkçe süre birimi ("2sa",
+// "38dk", "5gün") ve ardından harf / rakam yok.
+func gluedShortDuration(rs []rune, j int) bool {
+	for _, u := range []string{"gün", "sa", "dk", "sn"} {
+		ur := []rune(u)
+		end := j + len(ur)
+		if end > len(rs) || string(rs[j:end]) != u {
+			continue
+		}
+		if end == len(rs) || !(unicode.IsLetter(rs[end]) || unicode.IsDigit(rs[end])) {
+			return true
+		}
+	}
+	return false
 }
 
 // numTokenEnd — rakam dizisinin sonu; '.' ve ',' yalnız ardından rakam

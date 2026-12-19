@@ -76,6 +76,11 @@ func composeServiceHealthEvidenceTR(p svcHealthParts) string {
 			if line := svcBriefMetricLine(*p.Report); line != "" {
 				b.WriteString(line)
 			}
+			// Hata oranının paydası (saklanan span / hatalı span): model oranı
+			// sorulunca sayıyı kendisi türetmesin (QA 2026-12-19 tur 5b, "2.841 †").
+			if line := svcBriefReportLine(*p.Report, "2) Trace hataları"); line != "" {
+				b.WriteString(line)
+			}
 		}
 		b.WriteString("(Tek ölçü sorusu: kısa görünüm — hüküm, RED ve baseline.)\n")
 		return b.String()
@@ -134,6 +139,21 @@ func svcBriefREDLines(cx *aiServiceContext) string {
 		b.WriteString("Bu pencerede span verisi yok.\n")
 	}
 	return b.String()
+}
+
+// svcBriefReportLine — SAF: kısa raporun verilen başlıkla başlayan satırı
+// (numarasız); yoksa "".
+func svcBriefReportLine(r mcptools.ServiceHealthReport, head string) string {
+	full := mcptools.RenderServiceHealthReportBriefTR(r, true)
+	i := strings.Index(full, head)
+	if i < 0 {
+		return ""
+	}
+	line := full[i:]
+	if j := strings.Index(line, "\n"); j >= 0 {
+		line = line[:j+1]
+	}
+	return line[strings.Index(line, " ")+1:]
 }
 
 // svcBriefMetricLine — SAF: raporun 1) metrik satırı (RedOnly görünümü).

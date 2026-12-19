@@ -182,10 +182,10 @@ func TestComposeServiceHealthRedOnly(t *testing.T) {
 	p := svcHealthFixture("troubled")
 	p.RedOnly = true
 	out := composeServiceHealthEvidenceTR(p)
-	if !strings.HasPrefix(out, p.Verdict) || len(out) > 1200 {
+	if !strings.HasPrefix(out, p.Verdict) || len(out) > 1500 {
 		t.Fatalf("kısa görünüm %d B:\n%s", len(out), out)
 	}
-	for _, want := range []string{"RED: rate=0.9 span/s", "hatalı span payı (4xx dahil)=8.66%", "Baseline (önceki 60 dk)", "Metrikler [VictoriaMetrics, örneklenmemiş]: ölçülmüyor"} {
+	for _, want := range []string{"RED: rate=0.9 span/s", "hatalı span payı (4xx dahil)=8.66%", "Baseline (önceki 60 dk)", "Metrikler [VictoriaMetrics, örneklenmemiş]: ölçülmüyor", "Trace hataları"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("yok: %q\n%s", want, out)
 		}
