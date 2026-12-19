@@ -78,3 +78,27 @@ export function requestFigures(rec: MLRecordView): RequestFigures | null {
   const failed = Math.min(Math.round((Math.min(Math.max(sn.v[i], 0), 100) / 100) * sn.n![i]), total);
   return { at: 'detection', failed, ok: total - failed, total, ...normal };
 }
+
+/** SAF (2026-12-19, D5 / audit B3): Problem detayında grafiğin eşiği Problem'in
+ *  KAYITLI eşiği (oran 0–1, ML hata oranı). Kayıttaki bant üstü (`baseline.hi`)
+ *  olayın kendi kararıdır, Problem'inkiyle aynı olmayabilir (lejant "%1",
+ *  kayıtlı eşik %0,5). Geçerli değilse null (çağıran kayıttaki eşiğe döner). */
+export function problemThresholdPct(p: { metric?: string; threshold?: number } | null | undefined): number | null {
+  const t = p?.threshold;
+  if (p?.metric !== 'error_rate' || typeof t !== 'number' || !Number.isFinite(t) || t <= 0 || t > 1) return null;
+  return t * 100;
+}
+
+/** SAF: başarısız / toplam oranı eşiğin (yüzde) üstündeki dakikalar → gölge
+ *  bölgeleri (lejanttaki eşikle aynı ölçüt). Ardışık dakikalar birleşir. */
+export function overThresholdRegions(rq: RequestSeries, thrPct: number, stepSec = 60): { fromSec: number; toSec: number }[] {
+  const out: { fromSec: number; toSec: number }[] = [];
+  for (let i = 0; i < rq.t.length; i++) {
+    const tot = rq.ok[i] + rq.failed[i];
+    if (!(tot > 0) || (rq.failed[i] / tot) * 100 <= thrPct) continue;
+    const last = out[out.length - 1];
+    if (last && last.toSec === rq.t[i]) last.toSec = rq.t[i] + stepSec;
+    else out.push({ fromSec: rq.t[i], toSec: rq.t[i] + stepSec });
+  }
+  return out;
+}

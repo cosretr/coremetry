@@ -139,6 +139,9 @@ describe('alertPlainWhat — diğer istek türleri (v0.10.2512)', () => {
     ['p99 artışı', 'h.p99Up', { sp: 'checkout: ', vMs: 1450, nMs: 320 }, 'checkout: p99 response time is 1.45 s; normally 320 ms (4.5× slower).'],
     ['kural hata artışı', 'h.errUp', { sp: 'checkout: ', vPct: 3.25, nPct: 0.4 }, 'checkout: failure rate is 3.25%; normally 0.4%.'],
     ['normal ≈ 0 hata', 'h.mlErrZero', { svc: 'checkout', v: '6.8%' }, 'checkout: failure rate is 6.8%; normally about 0.'],
+    // 2026-12-19 (D5): açık Problem — tepe ve ayrı "now".
+    ['tepe + şimdi', 'h.mlErrPeak', { svc: 'checkout', p: '6.8%', v: '0.9%', n: '0.4%' }, 'checkout: failure rate 6.8% (peak), now 0.9%; normally 0.4%.'],
+    ['tepe + şimdi, normal ≈ 0', 'h.mlErrPeakZero', { svc: 'checkout', p: '1.3%', v: '0%' }, 'checkout: failure rate 1.3% (peak), now 0%; normally about 0.'],
     ['trafik düşüşü', 'h.rateDrop', { sp: 'checkout: ', vNum: 3.5, nNum: 40 }, 'checkout: request rate is 3.5 requests/s; normally 40.'],
     ['trafik düşüşü %', 'h.rateDropPct', { sp: 'checkout: ', vNum: 3.5, dPct: 91.25 }, 'checkout: request rate dropped by 91.3%, now 3.5 requests/s.'],
     ['sessizlik', 'h.silent', { sp: 'checkout: ' }, 'checkout: no requests in recent minutes.'],

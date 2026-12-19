@@ -15,6 +15,7 @@ package chstore
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -569,5 +570,61 @@ func TestMLEndpointSentences(t *testing.T) {
 	}
 	if m := mlPromotedMsg(MLErrRateSentence("checkout", 0.14, 0.002)); m == nil || m.K != "h.mlErr" {
 		t.Fatalf("servis cümlesi anahtarı değişmemeli: %+v", m)
+	}
+}
+
+// TestMLOpenPeakHeadline — 2026-12-19 (D5 = a, audit B3): açık hata oranı
+// Problem'inde son dakika 0 iken manşet tepe değerini ve ayrı "şimdi"yi söyler;
+// kayıtlı açıklama değişmez, kapanmış Problem ve tepe = şimdi bugünkü cümle.
+func TestMLOpenPeakHeadline(t *testing.T) {
+	split := " Dakikada 0 başarısız, 2.890 başarılı istek."
+	p := mlSvcProblem(MLErrRateSentence("orders", 0, 0) + split + " " + REDEvidenceVM + ".")
+	p.Value = 0.0133
+	stored := p.Description
+	std := StandardizeProblem(p, StdFacts{Now: mlStdNow})
+	want := "orders servisinde hata oranı %1,3 (tepe), şimdi %0; normalde neredeyse hiç yok."
+	if std.Headline != want {
+		t.Fatalf("manşet:\n%q\n%q", std.Headline, want)
+	}
+	if strings.Contains(std.Headline, "şimdi %0.") || std.HeadlineMsg == nil || std.HeadlineMsg.K != "h.mlErrPeakZero" ||
+		!reflect.DeepEqual(std.HeadlineMsg.A, map[string]any{"svc": "orders", "p": "1.3%", "v": "0%"}) {
+		t.Errorf("anahtar: %+v", std.HeadlineMsg)
+	}
+	if p.Description != stored {
+		t.Error("kayıtlı açıklama değişmemeli")
+	}
+	if d := MLOpenPeakDescription(p); d != want+split+" "+REDEvidenceVM+"." {
+		t.Errorf("bildirim açıklaması: %q", d)
+	}
+
+	// taban > 0: normalde ayrı, kat yazılmaz
+	p2 := mlSvcProblem(MLErrRateSentence("orders", 0.009, 0.004))
+	if h, _ := MLPromotedHeadline(p2); h != "orders servisinde hata oranı %6,8 (tepe), şimdi %0,9; normalde %0,4." {
+		t.Errorf("taban > 0: %q", h)
+	} else if m := mlPromotedMsg(h); m == nil || m.K != "h.mlErrPeak" || m.A["n"] != "0.4%" {
+		t.Errorf("taban > 0 anahtar: %+v", m)
+	}
+	// uç nokta cümlesi
+	p3 := mlSvcProblem(MLEndpointErrRateSentence("checkout", "POST /pay", 0, 0.002))
+	p3.Value = 0.14
+	if h, _ := MLPromotedHeadline(p3); h != "checkout · POST /pay: hata oranı %14 (tepe), şimdi %0; normalde %0,2." {
+		t.Errorf("uç nokta: %q", h)
+	} else if m := mlPromotedMsg(h); m == nil || m.K != "h.mlEpErrPeak" || m.A["op"] != "POST /pay" {
+		t.Errorf("uç nokta anahtar: %+v", m)
+	}
+	// kapanmış, tepe = şimdi, başka ölçü → bugünkü cümle
+	same := mlSvcProblem(mlNewHead)
+	res := p
+	res.Status = "resolved"
+	lat := p
+	lat.Metric = "p50_ms"
+	for name, q := range map[string]Problem{"tepe = şimdi": same, "kapanmış": res, "gecikme": lat} {
+		raw, _ := mlRawHeadline(q)
+		if h, _ := MLPromotedHeadline(q); h != raw {
+			t.Errorf("%s: %q", name, h)
+		}
+		if MLOpenPeakDescription(q) != q.Description {
+			t.Errorf("%s: açıklama değişti", name)
+		}
 	}
 }

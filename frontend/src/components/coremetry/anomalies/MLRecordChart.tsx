@@ -16,7 +16,7 @@ import { fmtClock } from '@/lib/utils';
 import type { MLRecordView } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { fmtRecordValue, measureKey, outsideRegions, recordBuckets, axisUnit, peakAtSec, fitRecordView, leakRef } from './mlRecord';
-import { requestSeries } from './mlRequests';
+import { requestSeries, overThresholdRegions } from './mlRequests';
 import { seriesRoleColor } from '@/lib/chart/seriesRole';
 import { MLRequestFigures } from './MLRequestFigures';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -51,7 +51,9 @@ export function measureLabel(rec: MLRecordView, t: (k: string) => string): strin
 // `frameless`: başka bir bölüm kartının içinde (Problem detayı) çerçevesiz.
 // v0.10.2510 — `extraRegions`: çağıranın ek bölgesi (Problem detayı: Problem penceresi, soluk).
 // v0.10.2512 — `extraLegend`: ek bölgenin açıklaması lejant satırında (etiket çizimin üstüne binmez).
-export function MLRecordChart({ rec, height = 200, frameless = false, extraRegions, extraLegend }: { rec: MLRecordView; height?: number; frameless?: boolean; extraRegions?: ChartTimeRegion[]; extraLegend?: string }) {
+// 2026-12-19 (D5) — `thresholdPct`: Problem detayında istek kipinin eşiği Problem'in kayıtlı eşiği
+// (yüzde); lejant ve gölge aynı eşikten. Yoksa kayıttaki bant üstü (olay kartı).
+export function MLRecordChart({ rec, height = 200, frameless = false, extraRegions, extraLegend, thresholdPct }: { rec: MLRecordView; height?: number; frameless?: boolean; extraRegions?: ChartTimeRegion[]; extraLegend?: string; thresholdPct?: number | null }) {
   const t = useT();
   const lang = useLang();
   const rq = useMemo(() => requestSeries(rec), [rec]);
@@ -104,7 +106,8 @@ export function MLRecordChart({ rec, height = 200, frameless = false, extraRegio
   } : undefined), [b, rq, limitBand, view]);
   const yRange = view && (view.clipped || limitBand) ? view.range : null;
   // Pencere başı referansında (limitsiz sızıntı) her kova "bant dışı"dır: kırmızı bölge bilgi taşımaz, çizilmez.
-  const regions = useMemo(() => (ref?.kind === 'start' ? [] : outsideRegions(b).map(r => ({ ...r, color: 'var(--err)', subtle: true }))), [b, ref]);
+  const thrOwn = rq && thresholdPct != null && thresholdPct > 0 ? thresholdPct : null;
+  const regions = useMemo(() => (ref?.kind === 'start' ? [] : (rq && thrOwn != null ? overThresholdRegions(rq, thrOwn, b.bucketSec) : outsideRegions(b)).map(r => ({ ...r, color: 'var(--err)', subtle: true }))), [b, ref, rq, thrOwn]);
   const drawn = useMemo(() => (extraRegions?.length ? [...extraRegions, ...regions] : regions), [extraRegions, regions]);
   const fmt = (v: number) => fmtRecordValue(v, rec.series.unit, lang);
   const band = `${fmt(rec.baseline.lo)}–${fmt(rec.baseline.hi)}`;
@@ -130,7 +133,7 @@ export function MLRecordChart({ rec, height = 200, frameless = false, extraRegio
           <>
             <span className="text-[color:var(--ok)]">─ {okLabel} ({t('mlReq.leftAxis')})</span>
             <span className="font-semibold text-[color:var(--err)]">━ {failLabel} ({t('mlRecord.chart.rightAxis')})</span>
-            {regions.length > 0 && <span>▒ {tf('mlReq.over', lang, { thr: fmt(rec.baseline.hi) })}</span>}
+            {regions.length > 0 && <span>▒ {tf('mlReq.over', lang, { thr: fmt(thrOwn ?? rec.baseline.hi) })}</span>}
           </>
         ) : (
           <>

@@ -956,6 +956,7 @@ func (n *Notifier) ruleNotifyFor(ctx context.Context, p chstore.Problem) *chstor
 }
 
 func (n *Notifier) sendTeamMail(ctx context.Context, p chstore.Problem, md *chstore.ServiceMetadata, rn *chstore.RuleNotify, kind string) teamMailOutcome {
+	p.Description = chstore.MLOpenPeakDescription(p) // 2026-12-19 D5: açık ML hata oranı — tepe + şimdi
 	tc, err := n.store.GetTeamContacts(ctx)
 	if err != nil {
 		// Ayar okunamadı — vidanın açık mı kapalı mı olduğunu BİLMİYORUZ.
@@ -1200,6 +1201,10 @@ func (n *Notifier) sendOne(ctx context.Context, c chstore.NotificationChannel, p
 // sendOne so the notification_log record wraps every branch (including
 // the unknown-type error) exactly once.
 func (n *Notifier) dispatch(ctx context.Context, c chstore.NotificationChannel, p chstore.Problem) error {
+	// 2026-12-19 (D5 = a, audit health-logs-cosre B3): açık ML hata oranı
+	// Problem'inin açıklaması son dakikayı söyler ("şimdi %0"); kanal metni
+	// tepe + şimdi biçimini taşır. Kayıtlı açıklama değişmez.
+	p.Description = chstore.MLOpenPeakDescription(p)
 	switch c.Type {
 	case "email":
 		return n.sendEmail(ctx, c, p)

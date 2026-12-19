@@ -3493,6 +3493,8 @@ export const TR: Record<string, string> = {
   'pd.plain.rtOpNoN': '{op}: {m} {v}.',
   'pd.plain.err': '{s}: hata oranı {v}; normalde {n}.',
   'pd.plain.errZero': '{s}: hata oranı {v}; normalde neredeyse sıfır.',
+  'pd.plain.errPeak': '{s}: hata oranı {p} (tepe), şimdi {v}; normalde {n}.',
+  'pd.plain.errPeakZero': '{s}: hata oranı {p} (tepe), şimdi {v}; normalde neredeyse sıfır.',
   'pd.plain.errReq': ' Dakikada {n} isteğin {f} tanesi başarısız.',
   'pd.plain.silent': '{s}: son dakikalarda hiç istek yok.',
   'pd.plain.rateDropPct': '{s}: istek hızı {d} düştü, şimdi saniyede {v} istek.',

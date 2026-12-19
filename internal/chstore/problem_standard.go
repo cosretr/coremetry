@@ -804,7 +804,18 @@ func isDown(p Problem) bool { return isBelowRule(p.Comparator) }
 const MLPromotedRuleNamePrefix = "ML · "
 
 // MLPromotedHeadline — SAF: ML terfi Problem'inde açıklama = kartın özeti.
+// 2026-12-19 (D5 = a): açık hata oranı Problem'inde tepe + "şimdi"
+// (mlOpenPeakHeadline; kayıtlı açıklama değişmez, okunurken).
 func MLPromotedHeadline(p Problem) (string, bool) {
+	h, ok := mlRawHeadline(p)
+	if !ok {
+		return "", false
+	}
+	return mlOpenPeakHeadline(p, h), true
+}
+
+// mlRawHeadline — SAF: açıklamanın manşet cümlesi (kayıtlı metin, dönüşümsüz).
+func mlRawHeadline(p Problem) (string, bool) {
 	if !strings.HasPrefix(p.RuleID, "anomaly-auto:") || !strings.HasPrefix(p.RuleName, MLPromotedRuleNamePrefix) {
 		return "", false
 	}

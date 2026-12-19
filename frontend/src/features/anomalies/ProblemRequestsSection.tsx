@@ -13,13 +13,15 @@ import { lazy, Suspense } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { useProblemEvents } from '@/lib/queries/problems';
 import { t, useLang } from '@/lib/i18n';
-import { requestsCapable } from '@/components/coremetry/anomalies/mlRequests';
+import { requestsCapable, problemThresholdPct } from '@/components/coremetry/anomalies/mlRequests';
+import type { Problem } from '@/lib/types';
 import { Sect } from './detailSections';
 
 // Grafik parçası ayrı yüklenir: Problem detayının çoğu açılışında bu bölüm yok.
 const MLRecordChart = lazy(() => import('@/components/coremetry/anomalies/MLRecordChart').then(m => ({ default: m.MLRecordChart })));
 
-export function ProblemRequestsSection({ problemId }: { problemId: string }) {
+// 2026-12-19 (D5): `problem` verilirse lejanttaki eşik Problem'in kayıtlı eşiği.
+export function ProblemRequestsSection({ problemId, problem }: { problemId: string; problem?: Pick<Problem, 'metric' | 'threshold'> }) {
   const q = useProblemEvents(problemId);
   const lang = useLang();
   const rec = q.data?.items?.find(it => requestsCapable(it.record))?.record;
@@ -27,7 +29,7 @@ export function ProblemRequestsSection({ problemId }: { problemId: string }) {
   return (
     <Sect title={t('mlReq.title', lang)}>
       <Suspense fallback={<Spinner />}>
-        <MLRecordChart rec={rec} frameless />
+        <MLRecordChart rec={rec} frameless thresholdPct={problemThresholdPct(problem)} />
       </Suspense>
     </Sect>
   );

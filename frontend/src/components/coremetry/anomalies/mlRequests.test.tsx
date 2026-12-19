@@ -21,7 +21,7 @@ vi.mock('@/components/viz/TimeSeriesPanel', () => ({
 }));
 
 import { MLRecordChart } from './MLRecordChart';
-import { requestFigures, requestSeries, requestsCapable } from './mlRequests';
+import { requestFigures, requestSeries, requestsCapable, problemThresholdPct, overThresholdRegions } from './mlRequests';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -96,11 +96,11 @@ let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); host = null; root = null; m.panels = []; });
 
-async function render(rec: MLRecordView): Promise<HTMLElement> {
+async function render(rec: MLRecordView, thresholdPct?: number | null): Promise<HTMLElement> {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => { root!.render(<MemoryRouter><MLRecordChart rec={rec} /></MemoryRouter>); });
+  await act(async () => { root!.render(<MemoryRouter><MLRecordChart rec={rec} thresholdPct={thresholdPct} /></MemoryRouter>); });
   for (let i = 0; i < 3; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)); });
   return host;
 }
@@ -149,5 +149,29 @@ describe('MLRecordChart — istek görünümü', () => {
     expect(p.envelope).toBeDefined();
     expect(p.zeroBase).toBe(false);
     expect(el.querySelector('[data-testid="ml-record-chart-volume"]')).not.toBeNull();
+  });
+});
+
+// 2026-12-19 (D5, audit B3): Problem detayında lejanttaki eşik = Problem'in
+// KAYITLI eşiği (kayıttaki bant üstü %1,4 değil); gölge aynı eşikten.
+describe('MLRecordChart — Problem eşiği', () => {
+  it('lejant ve gölge kayıtlı eşikten (%0,5)', async () => {
+    const thr = problemThresholdPct({ metric: 'error_rate', threshold: 0.005 });
+    expect(thr).toBe(0.5);
+    const el = await render(record(), thr);
+    const legend = el.querySelector('[data-testid="ml-record-chart-legend"]')!.textContent!;
+    expect(legend).toContain('Hata oranı eşiğin (%0,5) üstünde');
+    expect(legend).not.toContain('%1,4');
+    const p = m.panels[m.panels.length - 1] as Panel;
+    expect(p.regions).toEqual([expect.objectContaining({ fromSec: T0 + 300, toSec: T0 + 480 })]); // açık olay: dolmamış dakikalar çizilmez
+  });
+  it('eşik yoksa / başka ölçü: kayıttaki bant üstü', () => {
+    expect(problemThresholdPct({ metric: 'p50_ms', threshold: 300 })).toBeNull();
+    expect(problemThresholdPct({ metric: 'error_rate', threshold: 0 })).toBeNull();
+    expect(problemThresholdPct(undefined)).toBeNull();
+  });
+  it('overThresholdRegions: ardışık dakikalar birleşir, eşitlik aşım değil', () => {
+    const rq = { t: [0, 60, 120, 180], ok: [99, 98, 99, 90], failed: [1, 2, 1, 10] };
+    expect(overThresholdRegions(rq, 1)).toEqual([{ fromSec: 60, toSec: 120 }, { fromSec: 180, toSec: 240 }]);
   });
 });

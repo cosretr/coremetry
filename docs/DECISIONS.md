@@ -18280,3 +18280,11 @@ Operatör kararı; 2026-11-21 sınır kararının varsayılanını değiştirir.
 uygulanmaz (Disabled); sayılar (60 / saat, 300 / 24 sa) admin Ayarlar'dan açarsa kullanılır. Daha önce kaydedilmiş
 ayar kendi değerini korur: prod'da ayar daha önce kaydedildiyse sınırı Ayarlar › CoSRE tur sınırı › "Sınırı kapat"
 ile kapatmak gerekir.
+
+## 2026-12-19 — Açık ML hata oranı Problem'i: tepe değer + ayrı "şimdi" (denetim S2, D5 = a)
+
+Operatör onayı (bildirim metni dahil). Açık ML servis / endpoint hata oranı Problem'inin manşeti tepe değerle başlar,
+"şimdi" ayrı söylenir ("hata oranı %1,3 (tepe), şimdi %0; normalde neredeyse hiç yok"); kat bu biçimde yazılmaz.
+Dönüşüm okunurken yapılır (MLOpenPeakDescription), kayıtlı açıklama yeniden yazılmaz: açık satırlar bir sonraki
+çizimde ve bildirimde yeni metni gösterir, kapanmışlar değişmez. Bildirim yapısı aynı. Problem detayındaki istek
+grafiğinde lejant eşiği ve gölge Problem'in kayıtlı eşiğinden okunur.

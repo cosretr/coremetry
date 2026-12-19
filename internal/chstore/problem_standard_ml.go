@@ -224,6 +224,82 @@ func mlEpErrMsg(headline string) *StdMsg {
 	return stdM("h.mlEpErr", "svc", m[1], "op", m[2], "n", swapNumSep.Replace(m[3])+"%", "v", v, "x", swapNumSep.Replace(m[5]))
 }
 
+// ── Manşet: açık Problem'de tepe + şimdi (2026-12-19, D5 = a) ───────────
+
+// Audit health-logs-cosre-2026-12-19 B3: ML tiki açık servis satırının
+// açıklamasını her tikte SON dakikanın değeriyle yeniden yazar; satırın
+// Value'su ise tepedir (yalnız yükselir). Açık P1 manşeti "şimdi %0" diyordu.
+// Operatör kararı: manşet tepe değeriyle başlar, "şimdi" ayrı söylenir; kat
+// (şimdiki değere göreydi) bu biçimde yazılmaz. Kayıtlı açıklama yeniden
+// yazılmaz: dönüşüm okunurken (manşet, bildirim metni).
+//
+//	"orders servisinde hata oranı %6,8 (tepe), şimdi %0,9; normalde %0,4."
+//	"api-gateway servisinde hata oranı %1,3 (tepe), şimdi %0; normalde neredeyse hiç yok."
+//	"checkout · POST /pay: hata oranı %14 (tepe), şimdi %0; normalde %0,2."
+func mlOpenPeakHeadline(p Problem, h string) string {
+	if p.Status == "resolved" || p.ResolvedAt != nil || !IsMLSvcProblem(p.RuleID) || p.Metric != "error_rate" ||
+		!finiteNonNeg(p.Value) || p.Value <= 0 {
+		return h
+	}
+	var subj, n, v string
+	if m := mlErrRateRe.FindStringSubmatch(h); m != nil {
+		subj, n, v = m[1]+" servisinde", m[2], m[3]
+	} else if m := mlEpErrRe.FindStringSubmatch(h); m != nil {
+		subj, n, v = mlEndpointSubject(m[1], m[2])+":", m[3], m[4]
+	} else {
+		return h
+	}
+	pk := sharePct(p.Value * 100)
+	pv, err1 := strconv.ParseFloat(pk, 64)
+	nv, err2 := strconv.ParseFloat(swapNumSep.Replace(v), 64)
+	if err1 != nil || err2 != nil || pv <= nv {
+		return h // tepe şimdiden büyük görünmüyorsa bugünkü cümle
+	}
+	s := subj + " hata oranı %" + swapNumSep.Replace(pk) + " (tepe), şimdi %" + v + "; normalde "
+	if n == "" {
+		return s + "neredeyse hiç yok."
+	}
+	return s + "%" + n + "."
+}
+
+// MLOpenPeakDescription — SAF: bildirim metni için açıklama; manşet cümlesi
+// tepe + şimdi biçimine çevrilir (geri kalanı aynen). Dönüşüm yoksa aynı metin.
+func MLOpenPeakDescription(p Problem) string {
+	raw, ok := mlRawHeadline(p)
+	if !ok {
+		return p.Description
+	}
+	if pk := mlOpenPeakHeadline(p, raw); pk != raw {
+		return strings.Replace(p.Description, raw, pk, 1)
+	}
+	return p.Description
+}
+
+const mlPctNum = `([0-9]+(?:,[0-9]+)?)`
+
+var (
+	mlErrPeakRe   = regexp.MustCompile(`^(.+) servisinde hata oranı %` + mlPctNum + ` \(tepe\), şimdi %` + mlPctNum + `; normalde (?:%` + mlPctNum + `|neredeyse hiç yok)\.$`)
+	mlEpErrPeakRe = regexp.MustCompile(`^(.+?) · (.+): hata oranı %` + mlPctNum + ` \(tepe\), şimdi %` + mlPctNum + `; normalde (?:%` + mlPctNum + `|neredeyse hiç yok)\.$`)
+)
+
+// mlErrPeakMsg — SAF: tepe + şimdi manşetinin anahtarı (servis ya da uç nokta).
+func mlErrPeakMsg(headline string) *StdMsg {
+	pct := func(s string) string { return swapNumSep.Replace(s) + "%" }
+	if m := mlErrPeakRe.FindStringSubmatch(headline); m != nil {
+		if m[4] == "" {
+			return stdM("h.mlErrPeakZero", "svc", m[1], "p", pct(m[2]), "v", pct(m[3]))
+		}
+		return stdM("h.mlErrPeak", "svc", m[1], "p", pct(m[2]), "v", pct(m[3]), "n", pct(m[4]))
+	}
+	if m := mlEpErrPeakRe.FindStringSubmatch(headline); m != nil {
+		if m[5] == "" {
+			return stdM("h.mlEpErrPeakZero", "svc", m[1], "op", m[2], "p", pct(m[3]), "v", pct(m[4]))
+		}
+		return stdM("h.mlEpErrPeak", "svc", m[1], "op", m[2], "p", pct(m[3]), "v", pct(m[4]), "n", pct(m[5]))
+	}
+	return nil
+}
+
 // MLEndpointResponseTimeSentence — SAF: uç nokta yanıt süresi cümlesi
 // (manşet; TEK TANIM; sayılar MLResponseTimeSentence ile aynı). measure
 // MLRespMedian | MLRespSlow; ms.
@@ -258,7 +334,7 @@ func mlEpRtMsg(headline string) *StdMsg {
 // oranı ya da yanıt süresi cümlesi; v0.10.2474 uç nokta cümleleri);
 // serbest metinde nil.
 func mlPromotedMsg(headline string) *StdMsg {
-	for _, f := range []func(string) *StdMsg{mlErrRateMsg, mlRespTimeMsg, mlEpErrMsg, mlEpRtMsg, mlLagMsg, mlOOMMsg, mlMemLeakMsg, mlCPUThrottleMsg} {
+	for _, f := range []func(string) *StdMsg{mlErrRateMsg, mlErrPeakMsg, mlRespTimeMsg, mlEpErrMsg, mlEpRtMsg, mlLagMsg, mlOOMMsg, mlMemLeakMsg, mlCPUThrottleMsg} {
 		if m := f(headline); m != nil {
 			return m
 		}

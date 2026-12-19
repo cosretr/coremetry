@@ -185,14 +185,19 @@ export function alertPlainWhat(p: PlainProblem, std: ProblemStandard | null | un
     return { sentence: tf(key, lang, vars), when, nearZero: !(n > 0), lag: false, signal: 'latency', stat: 'p99', normalMs: n > 0 ? n : undefined };
   }
   // Hata oranı: ML (biçimli "6.8%" argümanı) ya da kural / anomali (ham yüzde).
-  const ml = /^h\.ml(Ep)?Err(Flat|Zero)?$/.exec(k);
+  // 2026-12-19 (D5): açık Problem'in tepe + şimdi manşeti (h.ml(Ep)ErrPeak[Zero]).
+  const ml = /^h\.ml(Ep)?Err(Peak)?(Flat|Zero)?$/.exec(k);
   if ((ml || k === 'h.errUp' || k === 'h.errRamp') && subj) {
     const pct = (x: unknown) => { const v = parseFloat(str(x).replace(/[%,\s]/g, '')); return Number.isFinite(v) ? v : NaN; };
     const v = ml ? pct(a.v) : num(a.vPct);
-    const n = ml ? (ml[2] === 'Zero' ? 0 : pct(a.n)) : num(a.nPct);
+    const n = ml ? (ml[3] === 'Zero' ? 0 : pct(a.n)) : num(a.nPct);
+    const pk = ml?.[2] ? pct(a.p) : NaN;
     if (!Number.isFinite(v)) return null;
     const near = !(n > 0);
-    let sentence = tf(near ? 'pd.plain.errZero' : 'pd.plain.err', lang, { s: subj, v: percent(v, lang, { from: 'pct' }), n: percent(n, lang, { from: 'pct' }) });
+    const vars = { s: subj, v: percent(v, lang, { from: 'pct' }), n: percent(n, lang, { from: 'pct' }), p: percent(pk, lang, { from: 'pct' }) };
+    let sentence = Number.isFinite(pk)
+      ? tf(near ? 'pd.plain.errPeakZero' : 'pd.plain.errPeak', lang, vars)
+      : tf(near ? 'pd.plain.errZero' : 'pd.plain.err', lang, vars);
     const rq = std.impact?.requests;
     if (rq && rq.failedPerMin >= 0 && rq.okPerMin >= 0 && rq.failedPerMin + rq.okPerMin > 0) {
       sentence += tf('pd.plain.errReq', lang, { f: count(rq.failedPerMin, lang), n: count(rq.failedPerMin + rq.okPerMin, lang) });

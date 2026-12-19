@@ -3519,6 +3519,8 @@ export const EN: Record<string, string> = {
   'pd.plain.rtOpNoN': '{op}: {m} is {v}.',
   'pd.plain.err': '{s}: failure rate is {v}; normally {n}.',
   'pd.plain.errZero': '{s}: failure rate is {v}; normally about 0.',
+  'pd.plain.errPeak': '{s}: failure rate {p} (peak), now {v}; normally {n}.',
+  'pd.plain.errPeakZero': '{s}: failure rate {p} (peak), now {v}; normally about 0.',
   'pd.plain.errReq': ' {f} of {n} requests per minute are failing.',
   'pd.plain.silent': '{s}: no requests in recent minutes.',
   'pd.plain.rateDropPct': '{s}: request rate dropped by {d}, now {v} requests/s.',

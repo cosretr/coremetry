@@ -152,6 +152,9 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.h.mlErr': '{svc}: error rate normally {n}, now {v} ({x}×).',
   'std.m.h.mlErrFlat': '{svc}: error rate normally {n}, now {v}.',
   'std.m.h.mlErrZero': '{svc}: error rate normally near zero, now {v}.',
+  // 2026-12-19 (D5) — açık Problem: tepe + şimdi.
+  'std.m.h.mlErrPeak': '{svc}: error rate {p} (peak), now {v}; normally {n}.',
+  'std.m.h.mlErrPeakZero': '{svc}: error rate {p} (peak), now {v}; normally near zero.',
   'std.m.h.mlRtMed': '{svc}: response time (median) normally {n}, now {v} ({x}×).',
   'std.m.h.mlRtMedFlat': '{svc}: response time (median) normally {n}, now {v}.',
   'std.m.h.mlRtSlow': '{svc}: response time (slowest 10%) normally {n}, now {v} ({x}×).',
@@ -160,6 +163,8 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.h.mlEpErr': '{svc} · {op}: error rate normally {n}, now {v} ({x}×).',
   'std.m.h.mlEpErrFlat': '{svc} · {op}: error rate normally {n}, now {v}.',
   'std.m.h.mlEpErrZero': '{svc} · {op}: error rate normally near zero, now {v}.',
+  'std.m.h.mlEpErrPeak': '{svc} · {op}: error rate {p} (peak), now {v}; normally {n}.',
+  'std.m.h.mlEpErrPeakZero': '{svc} · {op}: error rate {p} (peak), now {v}; normally near zero.',
   'std.m.h.mlEpRtMed': '{svc} · {op}: response time (median) normally {n}, now {v} ({x}×).',
   'std.m.h.mlEpRtMedFlat': '{svc} · {op}: response time (median) normally {n}, now {v}.',
   'std.m.h.mlEpRtSlow': '{svc} · {op}: response time (slowest 10%) normally {n}, now {v} ({x}×).',

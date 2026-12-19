@@ -1293,7 +1293,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
           sayısı (v0.10.1106) ve ML Problem'inin öncü olay grafiği (yeni). Türe
           uymayan bölüm hiçbir şey çizmez. */}
       {hasAlertMetricChart(problem) && <AlertMetricChartSection problem={problem} onRange={setMainRange} />}
-      <ProblemRequestsSection problemId={problem.id} />
+      <ProblemRequestsSection problemId={problem.id} problem={problem} />
       <PromotedLogPatternCount problem={problem} />
       <ProblemMeasureSection problem={problem} window={chartWindow} live={isProblemLive(problem)} stat={plainTop?.stat} normalMs={plainTop?.normalMs} onRange={setMainRange} />
       <ProblemCpuThrottleSection problem={problem} />
