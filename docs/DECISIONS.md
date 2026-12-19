@@ -18363,3 +18363,8 @@ Operatör onayı; spec docs/specs/cosre-code-scope-2026-12-19.md. Kod turunda ku
 - Kapılar (oturum kullanıcısı, DevOps, devops-code araç seti, localOnly profil) ve hız sınırı aynen. Açılan her depo ve
   okunan her dosya adımda listelenir; tur sonunda copilot.code_scope_ext audit satırı yazılır.
 - Açık nokta (ayrı karar): search_code servis adını kapsam denetimi olmadan depoya çeviriyor (v0.10.1208'den beri).
+
+## 2026-12-19 — search_code kapsam denetimi eklenmez
+
+Operatör kararı: kod araması (search_code) servis adını depoya çevirirken konuşmanın servisiyle sınırlanmaz; bugünkü
+davranış (v0.10.1208) bilinçli olarak korunur. Referans depo / derin okuma genişlemesi bu kararı değiştirmez.
