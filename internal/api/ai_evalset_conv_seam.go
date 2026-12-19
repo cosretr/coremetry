@@ -92,6 +92,10 @@ type evalConvTurn struct {
 	packUn  int    // v0.10.2361 — unchecked adım
 	packRan bool
 	packDig string // v0.10.2361 — modele giden özet (sunucu türevi sayılar kanıttır)
+	// defEv — varsayılan döngü-önce sahtelerinin modele giden kanıt metni
+	// (ai_evalset_lfstubs.go). Sayı denetiminin kanıtıdır: yoksa model
+	// sahtedeki sayıyı doğru aktardığında "uydurdu" sayılıyordu (QA 2026-12-19).
+	defEv []string
 }
 
 // notePack — v0.10.2361 (S4): turun kanıt paketi adımları. nil-güvenli.
@@ -112,6 +116,23 @@ func (t *evalConvTurn) notePack(steps []sre.ChatPackStep, digest string) {
 }
 
 // pack — v0.10.2361: paket koştu mu, tamamlanan ve bakılamayan adım.
+// noteDefaultEvidence — varsayılan sahtenin kanıt metni. nil-güvenli.
+func (t *evalConvTurn) noteDefaultEvidence(name, text string) {
+	if t == nil || strings.TrimSpace(text) == "" {
+		return
+	}
+	t.mu.Lock()
+	t.defEv = append(t.defEv, name+" "+text)
+	t.mu.Unlock()
+}
+
+// defaultEvidence — turda dönen varsayılan sahte kanıt metinleri (kopya).
+func (t *evalConvTurn) defaultEvidence() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]string(nil), t.defEv...)
+}
+
 func (t *evalConvTurn) pack() (ran bool, ok, unchecked int, digest string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -281,7 +302,11 @@ func evalConvStubHandler(t *evalConvTurn, name string) mcp.ToolHandler {
 		// v0.10.2525 — döngü-önce aracının vaka sahtesi düz METİNse (guided paket
 		// metni) gerçek gövde (lfResult) varsayılan sahteden kurulur, metin kanıt olur.
 		if def != nil && (!ok || evalStubIsText(res)) {
-			return def(t, args)
+			v, err := def(t, args)
+			if r, isRes := v.(lfResult); isRes {
+				t.noteDefaultEvidence(name, r.Evidence)
+			}
+			return v, err
 		}
 		if !ok {
 			return json.RawMessage(evalConvNoStub), nil

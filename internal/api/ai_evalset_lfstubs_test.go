@@ -255,3 +255,28 @@ func TestEvalLFDefaultStubsMirrorRealTool(t *testing.T) {
 		}
 	}
 }
+
+// QA 2026-12-19 — varsayılan sahtenin kanıt metni sayı denetiminin kanıtına
+// girer: Qwen deneyinde compare_windows / list_deploys / metric_chart turlarının
+// çoğu, model sahtedeki sayıyı doğru aktardığı hâlde "sahte sonuçlarda olmayan
+// sayı" diye düşüyordu.
+func TestEvalLFDefaultStubEvidenceIsGrounding(t *testing.T) {
+	turn := &evalConvTurn{Stubs: map[string]json.RawMessage{}}
+	res := lfStubResult(t, turn, mcptools.LFCompareWindowsName, `{"service":"payments","baseline":"previous","range_s":3600}`)
+	if res.Evidence == "" {
+		t.Fatal("compare_windows varsayılan sahtesi boş kanıt döndü")
+	}
+	ev := strings.Join(turn.defaultEvidence(), "\n")
+	if !strings.Contains(ev, res.Evidence) {
+		t.Fatalf("kanıt kaydedilmedi: %q", ev)
+	}
+	if extra := ungroundedNumbers("payments p99 1430 ms, önce 980 ms; hata %2,6 (önce %0,9).", ev); len(extra) > 0 {
+		t.Fatalf("sahtedeki sayılar kanıt sayılmadı: %v", extra)
+	}
+	// Vakanın kendi sahtesi kazanınca varsayılan kanıt eklenmez.
+	own := &evalConvTurn{Stubs: map[string]json.RawMessage{mcptools.LFCompareWindowsName: json.RawMessage(`{"ok":true}`)}}
+	lfStubCall(t, own, mcptools.LFCompareWindowsName, `{"service":"payments"}`)
+	if n := len(own.defaultEvidence()); n != 0 {
+		t.Fatalf("vaka sahtesi varken varsayılan kanıt kaydedildi (%d)", n)
+	}
+}

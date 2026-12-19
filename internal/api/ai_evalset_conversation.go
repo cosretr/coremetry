@@ -280,11 +280,12 @@ type evalConvTurnResult struct {
 	EvidenceBlocks []string `json:"evidenceBlocks,omitempty"`
 	// Pack / PackOK / PackUnchecked — v0.10.2361 (S4): kanıt paketi koştu mu,
 	// tamamlanan ve bakılamayan adım sayısı.
-	Pack          bool   `json:"pack,omitempty"`
-	PackOK        int    `json:"packOk,omitempty"`
-	PackUnchecked int    `json:"packUnchecked,omitempty"`
-	packDigest    string // kanıt metnine (sunucu türevi sayılar)
-	modelBody     string // cevap dikişinin gördüğü model metni (cümle sınırı bunu ölçer)
+	Pack          bool     `json:"pack,omitempty"`
+	PackOK        int      `json:"packOk,omitempty"`
+	PackUnchecked int      `json:"packUnchecked,omitempty"`
+	packDigest    string   // kanıt metnine (sunucu türevi sayılar)
+	defEvidence   []string // varsayılan döngü-önce sahtelerinin kanıt metni (sayı denetimi)
+	modelBody     string   // cevap dikişinin gördüğü model metni (cümle sınırı bunu ölçer)
 	// FirstEventMs — v0.10.2496: turun ilk istemci-görünür olayına kadar geçen
 	// süre (v2 parça akışının ilk parçası); TTFTMs ilk cevap metnidir. 0 = olay yok.
 	FirstEventMs int64 `json:"firstEventMs,omitempty"`
@@ -472,7 +473,10 @@ func (s *Server) runEvalConvCase(ctx context.Context, job *evalJob, c evalCase) 
 			evidence.WriteString(rc.Name + " " + rc.Result + "\n")
 		}
 		tr, err := s.runEvalConvTurn(ctx, job, c, i, ft, hist, &state, convID, catalog)
-		evidence.WriteString(tr.packDigest + "\n")          // v0.10.2361 — paket özeti sunucu kanıtıdır
+		evidence.WriteString(tr.packDigest + "\n") // v0.10.2361 — paket özeti sunucu kanıtıdır
+		for _, d := range tr.defEvidence {         // QA 2026-12-19 — varsayılan sahte de kanıttır
+			evidence.WriteString(d + "\n")
+		}
 		evidence.WriteString(evalAssumeEvidence(tr.Answer)) // v0.10.2332 — sunucunun varsayım cümlesi kanıttır (model sayısı değil)
 		tr.Fails = append(tr.Fails, scoreEvalConvTurn(ft.Expect, tr, evidence.String(), time.Now(), evalConvLoc())...)
 		tr.NotApplicable = evalConvToolNA(ft.Expect, tr) // v0.10.2506
@@ -608,6 +612,7 @@ func (s *Server) runEvalConvTurn(ctx context.Context, job *evalJob, c evalCase, 
 	tr.Enforce = ct.enforceMode()                                   // v0.10.2339
 	tr.EvidenceMode, tr.EvidenceBlocks = ct.evidence()              // v0.10.2360
 	tr.Pack, tr.PackOK, tr.PackUnchecked, tr.packDigest = ct.pack() // v0.10.2361
+	tr.defEvidence = ct.defaultEvidence()                           // QA 2026-12-19
 	if ct.Recorded != nil {                                         // replay dilim 1 — gözlem + ayrışma
 		all := ct.snapshot()
 		tr.replayCalls = len(all)
