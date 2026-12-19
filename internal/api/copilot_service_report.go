@@ -299,7 +299,7 @@ func pickReportTraces(slowRows, errRows []chstore.TraceRow, ex exceptionGroupsEv
 type reportRED struct {
 	Cur, Base    healthverdict.RED
 	Err          error
-	OpenProblems int
+	OpenProblems healthverdict.OpenProblems // 2026-12-19: + P1/P2 dağılımı
 	ErrTraces    int
 }
 
@@ -1048,6 +1048,7 @@ func (s *Server) guidedServiceReportBundle(ctx context.Context, emit func(string
 		probs     []chstore.Problem
 		probTotal problemsTotal
 		probErr   error
+		probOpen  healthverdict.OpenProblems
 		ops       []chstore.OperationSummary
 		opsErr    error
 		ex        exceptionGroupsEvidence
@@ -1066,6 +1067,9 @@ func (s *Server) guidedServiceReportBundle(ctx context.Context, emit func(string
 		if probErr == nil && len(probs) > 0 {
 			probs = s.enrichProblemsForRead(p1, probs)
 			probs = s.store.EnrichProblemsWithRootCause(p1, probs)
+		}
+		if probErr == nil { // 2026-12-19: P1/P2 sayımı satır sırasından bağımsız
+			probOpen = s.openProblemsForVerdict(p1, guidedProblemFilter(svc, env, 10), probs, probTotal)
 		}
 	}()
 	go func() {
@@ -1168,7 +1172,7 @@ func (s *Server) guidedServiceReportBundle(ctx context.Context, emit func(string
 	red := reportRED{
 		Cur:  healthverdict.RED{Spans: cx.Current.Spans, ErrorRate: cx.Current.ErrorRate, P99Ms: cx.Current.P99Ms},
 		Base: healthverdict.RED{Spans: cx.Baseline.Spans, ErrorRate: cx.Baseline.ErrorRate, P99Ms: cx.Baseline.P99Ms},
-		Err:  cx.curErr, OpenProblems: len(probs), ErrTraces: len(errRows),
+		Err:  cx.curErr, OpenProblems: probOpen, ErrTraces: len(errRows),
 	}
 	data.Verdict, data.Reasons = serviceReportVerdict(red, view, ex, drills)
 	// v0.10.1415 — VM HTTP grafikleri: çipler (kanıt zarflı), kart grafikleri, kanıt özeti.

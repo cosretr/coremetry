@@ -48,7 +48,7 @@ func TestRowMatchesServiceThresholds(t *testing.T) {
 		{Spans: 900, ErrorRate: 6, P99Ms: 210}, {Spans: 900, ErrorRate: 0.5, P99Ms: 260},
 		{Spans: 900, ErrorRate: 0.5, P99Ms: 500},
 	} {
-		sl, _, _ := Service(cur, base, nil, 0, 0)
+		sl, _, _ := Service(cur, base, nil, OpenProblems{}, 0)
 		rl, _, _, _ := Row(cur, base, true)
 		if LabelForLevel(rl) != sl {
 			t.Errorf("%+v: servis %s ≠ satır %s", cur, sl, rl)
@@ -61,7 +61,7 @@ func TestRowMatchesServiceThresholds(t *testing.T) {
 		{{Spans: 900, ErrorRate: 0.5, P99Ms: 130}, {Spans: 1000, ErrorRate: 0.5, P99Ms: 100}},
 		{{Spans: 900, ErrorRate: 0.5, P99Ms: 300}, {Spans: 1000, ErrorRate: 0.5, P99Ms: 200}},
 	} {
-		sl, _, _ := Service(p[0], p[1], nil, 0, 0)
+		sl, _, _ := Service(p[0], p[1], nil, OpenProblems{}, 0)
 		rl, _, _, _ := Row(p[0], p[1], true)
 		if LabelForLevel(rl) != sl {
 			t.Errorf("%+v: servis %s ≠ satır %s", p, sl, rl)
@@ -220,7 +220,7 @@ func TestServiceBelowBaselineNotAProblem(t *testing.T) {
 		if c.baseSpans == 0 {
 			base = RED{}
 		}
-		l, rs, _ := Service(cur, base, nil, c.open, 0)
+		l, rs, _ := Service(cur, base, nil, OpenProblems{Total: c.open}, 0)
 		joined := strings.Join(rs, ";")
 		if l != c.want || !strings.Contains(joined, c.reason) || (c.noReason != "" && strings.Contains(joined, c.noReason)) {
 			t.Errorf("%s: got %s %v", c.name, l, rs)
@@ -230,6 +230,46 @@ func TestServiceBelowBaselineNotAProblem(t *testing.T) {
 			if rl, _, _, _ := Row(cur, base, true); LabelForLevel(rl) != l {
 				t.Errorf("%s: servis %s ≠ satır %s", c.name, l, rl)
 			}
+		}
+	}
+}
+
+// 2026-12-19 (operatör kararı) — açık P1/P2 problem Sorunlu; yalnız P3 /
+// önceliksiz açık problem bugünkü gibi Dikkat.
+func TestServiceOpenProblemPriority(t *testing.T) {
+	healthy := RED{Spans: 1000, ErrorRate: 0.1, P99Ms: 120}
+	for _, c := range []struct {
+		name     string
+		open     OpenProblems
+		want     string
+		reason   string
+		noReason string
+	}{
+		{"open P1", OpenProblems{Total: 1, Severe: 1}, LabelCrit, "1 açık P1/P2 problem", "diğer"},
+		{"open P2", OpenProblems{Total: 1, Severe: 1}, LabelCrit, "1 açık P1/P2 problem", "baseline içinde"},
+		{"P1 + P3", OpenProblems{Total: 3, Severe: 1}, LabelCrit, "1 açık P1/P2 problem;2 diğer açık problem", ""},
+		{"open P3 only", OpenProblems{Total: 2}, LabelWarn, "2 açık problem", "P1/P2"},
+		{"no problems", OpenProblems{}, LabelHealthy, "hata oranı %0.10, p99 120 ms — baseline içinde", "açık"},
+		{"severe > total clamps", OpenProblems{Total: 0, Severe: 2}, LabelCrit, "2 açık P1/P2 problem", "diğer"},
+	} {
+		l, rs, next := Service(healthy, healthy, nil, c.open, 0)
+		joined := strings.Join(rs, ";")
+		if l != c.want || !strings.Contains(joined, c.reason) || (c.noReason != "" && strings.Contains(joined, c.noReason)) {
+			t.Errorf("%s: got %s %v", c.name, l, rs)
+		}
+		if c.open.Total+c.open.Severe > 0 && next != "Açık problemi açıp kök neden panelini inceleyin." {
+			t.Errorf("%s: next %q", c.name, next)
+		}
+	}
+	// P1 + kötü RED: Sorunlu, iki gerekçe de görünür.
+	bad := RED{Spans: 1000, ErrorRate: 9, P99Ms: 120}
+	l, rs, _ := Service(bad, healthy, nil, OpenProblems{Total: 1, Severe: 1}, 0)
+	if j := strings.Join(rs, ";"); l != LabelCrit || !strings.Contains(j, "hata oranı %9.00") || !strings.Contains(j, "1 açık P1/P2 problem") {
+		t.Errorf("P1 + bad RED: %s %v", l, rs)
+	}
+	for p, want := range map[string]bool{"P1": true, "P2": true, "P3": false, "": false, "p1": false} {
+		if SeverePriority(p) != want {
+			t.Errorf("SeverePriority(%q) = %v", p, !want)
 		}
 	}
 }

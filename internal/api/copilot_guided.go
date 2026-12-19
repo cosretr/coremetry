@@ -15,6 +15,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/anomaly"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 	"github.com/cilcenk/coremetry/internal/logstore"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/reqid"
@@ -3278,9 +3279,9 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	if logEv, _, lerr := s.guidedLogErrorsBundle(ctx, emit, service, env, from, to, rangeS); lerr == nil && strings.TrimSpace(logEv) != "" {
 		b.WriteString(logEv)
 	}
-	openN := 0
+	var openN healthverdict.OpenProblems
 	if perr == nil {
-		openN = len(probs)
+		openN = s.openProblemsForVerdict(ctx, guidedProblemFilter(service, env, 10), probs, probTotal)
 	}
 	vl, vr, vn := serviceHealthVerdict(cx.Current, cx.Baseline, cx.curErr, openN, errTraces)
 	// v0.10.1276 — tarama birleşimi (en geç sweepBudget; ctx biterse boş geçer).

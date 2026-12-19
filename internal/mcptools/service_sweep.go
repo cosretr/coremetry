@@ -790,9 +790,9 @@ wait:
 			base = sweepRED(red.prior)
 		}
 	}
-	openN := 0
+	var openN healthverdict.OpenProblems
 	if pr != nil && pr.openItemsOK {
-		openN = pr.openItems.Total
+		openN = sweepOpenProblems(pr.openItems)
 	}
 	label, reasons, next := healthverdict.Service(cur, base, redErr, openN, 0)
 	res.Verdict = sweepVerdictOf(label, reasons, next, findings, anyData)
@@ -2167,4 +2167,20 @@ func ReadServiceSweepCached(ctx context.Context, d Deps, req SweepRequest) (Swee
 		return SweepResult{}, fmt.Errorf("sweep cache decode: %w", err)
 	}
 	return out, nil
+}
+
+// sweepOpenProblems — SAF (2026-12-19): açık konular okuması → hükmün sayısı
+// + P1/P2 dağılımı. Total bugünkü gibi okumanın toplamı (tavandan önce);
+// Severe yalnız kind=problem ve önceliği P1/P2 olan satırlar (exception /
+// HTTP hata grubu satırlarının önceliği sayılmaz). Satırlar inbox'ın öncelik
+// sırasıyla gelir (P1 önce), yani tavan (ServiceAttentionLimit) P1/P2'yi
+// ancak tavandan fazla P1/P2 varsa keser — o zaman da Severe > 0 kalır.
+func sweepOpenProblems(oi InboxOpenResult) healthverdict.OpenProblems {
+	o := healthverdict.OpenProblems{Total: oi.Total}
+	for _, r := range oi.Rows {
+		if r.Kind == "problem" && healthverdict.SeverePriority(r.Priority) {
+			o.Severe++
+		}
+	}
+	return o
 }

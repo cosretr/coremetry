@@ -18255,3 +18255,12 @@ Operatör onayıyla üç eski yönlendirme kararı değişti.
 - v1'de de "uzun sür*" gecikme sorusudur; "v0.10.2136 — YALNIZ v2" kararı bu ifade için kalktı.
 - JVM metriği yokken kullanıcı tek cümle görür; denenen metrik adları yalnız adım önizlemesinde kalır
   ("2026-10-22 — v0.10.1432" kararındaki metin).
+
+## 2026-12-19 — Servis hükmü: açık P1 / P2 problem Sorunlu
+
+Operatör kararı. healthverdict.Service'e açık problemler öncelik kırılımıyla gelir (OpenProblems{Total, Severe});
+açık P1 ya da P2 varsa hüküm Sorunlu ("N açık P1/P2 problem"), yalnız P3 / önceliği bilinmeyen açık problem
+bugünkü gibi Dikkat. Öncelik çağıranın zaten okuduğu veriden gelir: tarama inbox satırlarından (yalnız
+kind=problem), servis sağlığı ve servis raporu enrichProblemsForRead önceliğinden. Liste tavanına (10) dayanan
+okumada P1/P2 sayımı aynı süzgeçle en çok 500 satırlık ikinci okumadan yapılır (öncelik CH sütunu değil). Problem,
+bildirim ve alarm yolları bu hükmü çağırmaz.

@@ -192,10 +192,27 @@ type RED struct {
 	P99Ms     float64
 }
 
+// OpenProblems — servisin açık problem sayısı ve öncelik dağılımı.
+// Severe = önceliği P1 ya da P2 olan açık problem sayısı (Severe ⊆ Total);
+// P3 / önceliği bilinmeyen satırlar yalnız Total'da.
+type OpenProblems struct {
+	Total  int
+	Severe int
+}
+
+// SeverePriority — SAF: Problem önceliği hükmü Sorunlu'ya çeker mi (P1/P2).
+func SeverePriority(prio string) bool {
+	return prio == "P1" || prio == "P2"
+}
+
 // Service — SAF: servis sağlık hükmü (etiket, gerekçeler, önerilen adım).
 // api.serviceHealthVerdict'in taşınmış gövdesi; çıktı bayt-bayt aynı
 // (api/service_health_verdict_golden_test.go).
-func Service(cur, base RED, curErr error, openProblems, errTraces int) (label string, reasons []string, next string) {
+//
+// 2026-12-19 (operatör kararı) — açık P1/P2 problem hükmü Sorunlu yapar;
+// yalnız P3 / önceliği bilinmeyen açık problem bugünkü gibi Dikkat.
+func Service(cur, base RED, curErr error, open OpenProblems, errTraces int) (label string, reasons []string, next string) {
+	openProblems := max(open.Total, open.Severe)
 	if curErr != nil || cur.Spans == 0 {
 		return LabelNoData, []string{"bu pencerede span verisi okunamadı"}, "Zaman aralığını genişletin ya da servis adını kontrol edin."
 	}
@@ -226,7 +243,14 @@ func Service(cur, base RED, curErr error, openProblems, errTraces int) (label st
 	default:
 		latNote = why
 	}
-	if openProblems > 0 {
+	switch rest := openProblems - open.Severe; {
+	case open.Severe > 0:
+		crit = true
+		reasons = append(reasons, fmt.Sprintf("%d açık P1/P2 problem", open.Severe))
+		if rest > 0 {
+			reasons = append(reasons, fmt.Sprintf("%d diğer açık problem", rest))
+		}
+	case openProblems > 0:
 		warn = true
 		reasons = append(reasons, fmt.Sprintf("%d açık problem", openProblems))
 	}

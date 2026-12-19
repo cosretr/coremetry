@@ -10,6 +10,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 )
 
 func TestSweepOpenItemsReportsInboxExceptions(t *testing.T) {
@@ -74,5 +76,40 @@ func TestSweepOpenItemsEmptyAndCapped(t *testing.T) {
 	res, _ = runServiceSweep(context.Background(), r, sweepReq(), nil)
 	if sec := sectionByName(res, sweepHopProblems); sec.State != hopSkipped {
 		t.Errorf("okuyucusuz: %+v", sec)
+	}
+}
+
+// 2026-12-19 (operatör kararı) — açık P1/P2 PROBLEM satırı servis hükmünü
+// Sorunlu yapar; exception / httperror satırının önceliği sayılmaz, yalnız
+// P3 problem bugünkü gibi Dikkat.
+func TestSweepOpenProblemsPriority(t *testing.T) {
+	oi := InboxOpenResult{Total: 5, Rows: []InboxRow{
+		{Kind: "problem", Priority: "P1"}, {Kind: "problem", Priority: "P2"},
+		{Kind: "exception", Priority: "P1"}, {Kind: "problem", Priority: "P3"}, {Kind: "problem"},
+	}}
+	if got := sweepOpenProblems(oi); got != (healthverdict.OpenProblems{Total: 5, Severe: 2}) {
+		t.Fatalf("got %+v", got)
+	}
+	for _, c := range []struct {
+		name string
+		rows []InboxRow
+		want string // RED hükmünün açık problem gerekçesi (taban okuyucuların bulguları etiketi zaten Sorunlu yapar)
+	}{
+		{"P1 problem", []InboxRow{{Kind: "problem", Priority: "P1", Title: "x"}}, "1 açık P1/P2 problem"},
+		{"P3 problem", []InboxRow{{Kind: "problem", Priority: "P3", Title: "x"}}, "1 açık problem"},
+		{"P1 exception", []InboxRow{{Kind: "exception", Priority: "P1", Title: "x"}}, "1 açık problem"},
+	} {
+		r := baseSweepReaders()
+		rows := c.rows
+		r.openItems = func(context.Context, InboxOpenQuery) (InboxOpenResult, error) {
+			return InboxOpenResult{Total: len(rows), Rows: rows}, nil
+		}
+		res, err := runServiceSweep(context.Background(), r, sweepReq(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Verdict.Reasons) == 0 || res.Verdict.Reasons[0] != c.want {
+			t.Errorf("%s: reasons %v, want first %q", c.name, res.Verdict.Reasons, c.want)
+		}
 	}
 }

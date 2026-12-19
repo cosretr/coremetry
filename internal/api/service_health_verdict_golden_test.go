@@ -17,6 +17,8 @@ package api
 import (
 	"errors"
 	"testing"
+
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 )
 
 func TestServiceHealthVerdictUnchanged(t *testing.T) {
@@ -46,7 +48,7 @@ func TestServiceHealthVerdictUnchanged(t *testing.T) {
 		{aiRED{Spans: 900, ErrorRate: 0.5, P99Ms: 130}, aiRED{Spans: 1000, ErrorRate: 0.5, P99Ms: 100}, nil, 0, 0, "HÜKÜM (deterministik eşik, model değil): Sağlıklı — hata oranı %0.50 — baseline içinde; p99 130 ms (+%30) — fark 30 ms < 50 ms, puanlanmadı.\nÖNERİLEN ADIM: Şu an aksiyon gerekmiyor.\n"},
 	}
 	for i, c := range cases {
-		l, r, n := serviceHealthVerdict(c.cur, c.base, c.err, c.probs, c.tr)
+		l, r, n := serviceHealthVerdict(c.cur, c.base, c.err, healthverdict.OpenProblems{Total: c.probs}, c.tr)
 		if got := renderServiceHealthVerdictTR(l, r, n); got != c.want {
 			t.Errorf("#%d:\n got %q\nwant %q", i, got, c.want)
 		}
