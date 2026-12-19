@@ -261,7 +261,7 @@ func TestHealthReportSectionOrder(t *testing.T) {
 		}
 		last = i
 	}
-	for _, v := range []string{"istek/s 100", "hata %2.5", "p99 300 ms", "istek %+100", "örnek trace aaa1", "consumer lag: ölçülmüyor", "son deploy 1.4.1"} {
+	for _, v := range []string{"istek/s 100", "hata oranı (5xx, metrik) %2.5", "p99 300 ms", "istek %+100", "örnek trace aaa1", "consumer lag: ölçülmüyor", "son deploy 1.4.1"} {
 		if !strings.Contains(txt, v) {
 			t.Errorf("metinde %q yok:\n%s", v, txt)
 		}

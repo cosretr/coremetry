@@ -3337,7 +3337,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 		reportText = mcptools.RenderServiceHealthReportTR(ro.rep)
 	}
 	emitGuidedStepResult(emit, nRep, "get_service_health", reportText, ro.err)
-	verdict := renderServiceHealthVerdictTR(vl, vr, vn)
+	verdict := renderServiceHealthVerdictTR(vl, vr, vn) + verdictErrSourceNoteTR // S4: HÜKÜM hangi orana dayanır
 	facts.Verdict = vl
 	nV := emitGuidedStep(emit, "health_verdict", `{"service":"`+service+`"}`)
 	emitGuidedStepResult(emit, nV, "health_verdict", verdict, nil)

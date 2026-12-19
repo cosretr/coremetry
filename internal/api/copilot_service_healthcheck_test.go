@@ -85,8 +85,8 @@ func TestRenderHealthcheckTR(t *testing.T) {
 		t.Fatalf("cümle önce, tablo sonra olmalı:\n%s", out)
 	}
 	for _, want := range []string{
-		"| Hata oranı ve gecikme | İyi | hata oranı %0.40 | [Servis özeti](/service?name=orders-api) |",
-		"| Pod restart ve OOM · cluster-a | Sorun | a\\|b pod'da 4 restart | — |",
+		"| Hata oranı ve gecikme | Sağlıklı | hata oranı %0.40 | [Servis özeti](/service?name=orders-api) |",
+		"| Pod restart ve OOM · cluster-a | Sorunlu | a\\|b pod'da 4 restart | — |",
 		"| Ölçülemedi |",
 		"uygulanmadı (bu serviste veri yok): Kafka consumer lag",
 	} {

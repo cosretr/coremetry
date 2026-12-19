@@ -59,9 +59,9 @@ export function ServiceRow({
   // Mini-grafik metrik eğrisinden (varsa), yoksa span kovalarından; hata serisi hem çizilir hem rengi belirler.
   const sp = rowSpark(spanSpark, metricSpark);
   const errSeries = sp.err;
+  const lang = useLang(); // S4 hata hücresi ipucu + S8 nokta ipucu
   const isSelected = tableNav.selected === i;
   // Nokta açık Problem'den; ipucu Problem'siz yüksek hatayı "kronik" diye söyler (audit S8).
-  const lang = useLang();
   const dotLevel = healthFromServer(s.health);
   return (
     <tr data-row-idx={i}
@@ -122,7 +122,7 @@ export function ServiceRow({
         <SparkCell value={<ErrRateValue pct={rm?.errorRate ?? s.errorRate} />}
         spark={errSeries}
         color={errSparkColor(rm?.errorRate ?? s.errorRate)}
-        title={`Error rate (%) for ${s.name}`}
+        title={`${t(rm?.errorRate == null ? 'err.name.span' : rm.source.startsWith('grpc') ? 'err.name.metricGrpc' : 'err.name.metric', lang)} — ${s.name}`}
         onClick={() => sparkClick(s.name, 'error_rate')} />
       </td>
       <td {...cellProps(s, 'avg')}>

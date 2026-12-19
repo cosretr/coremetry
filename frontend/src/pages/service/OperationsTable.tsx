@@ -18,7 +18,7 @@ import { opDisplayName } from '@/lib/opDisplayName';
 import type { TimeRange, OperationRow, SpanMetricSeries, SpanAgg } from '@/lib/types';
 import { opRowKey, opTraceFilters } from './operationRoutes';
 import { operationCardHref, operationRowOpCardRef } from '../endpoints/links'; // v0.10.1491
-import { useLang } from '@/lib/i18n';
+import { t, useLang } from '@/lib/i18n';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 
@@ -343,9 +343,11 @@ export function OperationsTable({ service, rows, range, preset, onWiden, normali
   // Link's opHref); searchRef binds "/" to focus the filter input; j/k move
   // the row selection and Enter/o open. dt.rowProps(i) on each <tr> paints
   // the .row-selected accent + the data-row-idx the auto-scroll needs.
+  // 2026-12-19 (audit S4, D1 a) — hata sütunu kaynağını yazar (span payı, 4xx dahil).
+  const opCols = useMemo(() => OP_COLS.map(c => c.id === 'errorRate' ? { ...c, label: t('err.col.span', lang) } : c), [lang]);
   const dt = useDataTable<OperationRow>({
     storageKey: 'service-operations',
-    columns: OP_COLS,
+    columns: opCols,
     rows: filtered,
     initialSort: { id: 'impact', dir: 'desc' },
     onOpen: (op) => navigate(opHref(op)),

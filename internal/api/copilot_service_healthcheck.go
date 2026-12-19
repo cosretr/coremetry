@@ -24,6 +24,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
@@ -75,15 +76,17 @@ func routeServiceHealthcheck(msg, svc, env, ctxService string) (guidedRoute, boo
 	return guidedRoute{Intent: guidedServiceHealthcheck, Service: svc, Env: env}, true
 }
 
-// healthcheckStateTR — durum etiketi (FE HC_STATE_LABEL ile aynı).
+// healthcheckStateTR — durum etiketi (FE HC_STATE_LABEL ile aynı). 2026-12-19
+// (S6, D2 a): CoSRE HÜKÜM sözcükleri (healthverdict) — İyi/Sorun yerine
+// Sağlıklı/Sorunlu.
 func healthcheckStateTR(s string) string {
 	switch s {
 	case mcptools.HCOK:
-		return "İyi"
+		return healthverdict.LabelHealthy
 	case mcptools.HCWarn:
-		return "Dikkat"
+		return healthverdict.LabelWarn
 	case mcptools.HCCrit:
-		return "Sorun"
+		return healthverdict.LabelCrit
 	}
 	return "Ölçülemedi"
 }

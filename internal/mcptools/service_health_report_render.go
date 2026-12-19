@@ -67,7 +67,7 @@ func RenderServiceHealthReportTR(r ServiceHealthReport) string {
 			parts = append(parts, "istek/s "+hrNum(*c.RPS))
 		}
 		if c.ErrorPct != nil {
-			parts = append(parts, "hata %"+hrNum(*c.ErrorPct))
+			parts = append(parts, ErrNameMetricTR+" %"+hrNum(*c.ErrorPct)) // S4 (D1 a): ölçü adı kaynağını yazar
 		}
 		if c.P95Ms != nil {
 			parts = append(parts, "p95 "+hrNum(*c.P95Ms)+" ms")
@@ -108,7 +108,7 @@ func RenderServiceHealthReportTR(r ServiceHealthReport) string {
 	if s := hrStatusTR(t.Status, t.Note); s != "" && t.Status != HRStatusNone {
 		b.WriteString(s + "\n")
 	} else {
-		fmt.Fprintf(&b, "saklanan %d span'in %d'i hatalı (pay %%%s)", t.StoredSpans, t.ErrorSpans, hrNum(t.ErrorSharePct))
+		fmt.Fprintf(&b, "saklanan %d span'in %d'i hatalı (%s %%%s)", t.StoredSpans, t.ErrorSpans, ErrNameSpanTR, hrNum(t.ErrorSharePct))
 		if t.PriorErrorSharePct != nil && t.PriorErrorSpans != nil {
 			fmt.Fprintf(&b, "; önceki pencere %%%s (%d hatalı span) → eğilim %s", hrNum(*t.PriorErrorSharePct), *t.PriorErrorSpans, t.Trend)
 		}

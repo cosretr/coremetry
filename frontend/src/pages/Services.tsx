@@ -175,7 +175,7 @@ function ServicesPagerExtras({ sortBy, sortDir, env, spanSource, sortNote, rank 
   sortNote: ServicesSortNote; rank: ServicesRankInfo | null;
 }) {
   const lang = useLang();
-  const col = SERVICE_COLS.some(c => c.id === sortBy) ? serviceColLabel(sortBy, lang) : sortBy;
+  const col = SERVICE_COLS.some(c => c.id === sortBy) ? serviceColLabel(sortBy, lang, !spanSource) : sortBy;
   const dir = t(sortDir === 'asc' ? 'services.pager.asc' : 'services.pager.desc', lang);
   return (
     <>

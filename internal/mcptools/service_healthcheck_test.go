@@ -15,12 +15,15 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 	"github.com/cilcenk/coremetry/internal/thanos"
 )
 
 func TestHCClassifyRED(t *testing.T) {
-	red := func(spans, errs uint64, p95 float64) chstore.ServiceWindowRED {
-		return chstore.ServiceWindowRED{Spans: spans, Errors: errs, P95Ms: p95}
+	// 2026-12-19 (S6, D2 a) — eşikler healthverdict'ten: p99 kapıları (≥300 span,
+	// p99 ≥100 ms, +%25 ve +50 ms Dikkat, 2× ve ≥200 ms Sorunlu), hata errorArm.
+	red := func(spans, errs uint64, p99 float64) chstore.ServiceWindowRED {
+		return chstore.ServiceWindowRED{Spans: spans, Errors: errs, P99Ms: p99}
 	}
 	cases := []struct {
 		name    string
@@ -34,16 +37,16 @@ func TestHCClassifyRED(t *testing.T) {
 		{"okuma hatası → ölçülemedi", red(0, 0, 0), red(0, 0, 0), false, errors.New("boom"), HCUnknown, "okunamadı"},
 		{"zaman aşımı → ölçülemedi", red(0, 0, 0), red(0, 0, 0), false, context.DeadlineExceeded, HCUnknown, "zaman aşımı"},
 		{"span yok → ölçülemedi (İyi değil)", red(0, 0, 0), red(100, 0, 50), true, nil, HCUnknown, "span yok"},
-		{"temiz", red(1000, 4, 120), red(1000, 3, 110), true, nil, HCOK, "%0.40"},
-		{"hata %2 → dikkat", red(1000, 20, 120), red(1000, 3, 110), true, nil, HCWarn, "%2.00"},
-		{"hata %5 → sorun", red(1000, 50, 120), red(1000, 3, 110), true, nil, HCCrit, "%5.00"},
-		{"az hata (taban altı) yüksek oran → iyi", red(40, 4, 120), red(40, 0, 110), true, nil, HCOK, "%10.00"},
-		{"p95 1.5x → dikkat", red(1000, 0, 300), red(1000, 0, 200), true, nil, HCWarn, "1.5×"},
-		{"p95 2x → sorun", red(1000, 0, 400), red(1000, 0, 200), true, nil, HCCrit, "2.0×"},
-		{"p95 2x ama mutlak artış küçük → iyi", red(1000, 0, 8), red(1000, 0, 4), true, nil, HCOK, "p95 8 ms"},
-		{"önceki pencere yok → yalnız hata oranı", red(1000, 0, 900), red(0, 0, 0), false, nil, HCOK, "önceki pencere okunamadı"},
-		{"önceki pencerede az span → kıyas yok", red(1000, 0, 900), red(5, 0, 100), true, nil, HCOK, "p95 900 ms"},
-		{"hata sorun + gecikme dikkat → sorun", red(1000, 60, 300), red(1000, 0, 200), true, nil, HCCrit, "%6.00"},
+		{"temiz", red(1000, 4, 120), red(1000, 3, 110), true, nil, HCOK, "hatalı span payı (4xx dahil) %0.40"},
+		{"+2 puan → dikkat", red(1000, 23, 120), red(1000, 3, 110), true, nil, HCWarn, "%2.30"},
+		{"mutlak %5, yükselen → sorunlu", red(1000, 50, 120), red(1000, 30, 110), true, nil, HCCrit, "%5.00"},
+		{"mutlak %8, düşüyor → dikkat (eski kural Sorun)", red(1000, 80, 120), red(1000, 100, 110), true, nil, HCWarn, "düşüyor"},
+		{"p99 +%50 ve +100 ms → dikkat", red(1000, 0, 300), red(1000, 0, 200), true, nil, HCWarn, "p99 300 ms"},
+		{"p99 2× → sorunlu", red(1000, 0, 400), red(1000, 0, 200), true, nil, HCCrit, "2.0×"},
+		{"p99 100 ms altı → puanlanmaz", red(1000, 0, 8), red(1000, 0, 4), true, nil, HCOK, "p99 8 ms"},
+		{"önceki pencere yok → yalnız hata kolu", red(1000, 0, 900), red(0, 0, 0), false, nil, HCOK, "önceki pencere okunamadı"},
+		{"az hacim → p99 kıyası yok", red(200, 0, 900), red(200, 0, 100), true, nil, HCOK, "p99 900 ms"},
+		{"hata sorunlu + gecikme dikkat → sorunlu", red(1000, 60, 300), red(1000, 0, 200), true, nil, HCCrit, "%6.00"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -311,6 +314,37 @@ func TestHCNormalizeWindow(t *testing.T) {
 	for in, want := range map[string]string{"": "15m", "15m": "15m", "1h": "1h", "6h": "6h", "24h": "15m", "garbage": "15m"} {
 		if got := HCNormalizeWindow(in); got != want {
 			t.Fatalf("%q → %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestHCREDParityWithHukum — S6 koruması (D2 a): aynı iki pencere girdisiyle
+// sağlık kontrolü RED satırı CoSRE HÜKÜM'ünün (healthverdict.Service, açık
+// problemsiz; problem kendi satırında) seviyesini verir. Taramanın dönüşümü
+// (sweepRED) iki yolda ortak.
+func TestHCREDParityWithHukum(t *testing.T) {
+	red := func(spans, errs uint64, p99 float64) chstore.ServiceWindowRED {
+		return chstore.ServiceWindowRED{Spans: spans, Errors: errs, P99Ms: p99}
+	}
+	type pair struct{ cur, prior chstore.ServiceWindowRED }
+	// audit §1'in beş servisinin şekli (demo sayıları) + kenarlar.
+	for name, p := range map[string]pair{
+		"api-gateway %5.1 yükselen": {red(2000, 102, 400), red(2000, 90, 380)},
+		"mobile-bff %8.1 sabit":     {red(1500, 122, 300), red(1500, 120, 290)},
+		"card-service %5.4 düşen":   {red(1200, 65, 250), red(1200, 80, 240)},
+		"archive yavaş, hata %0.9":  {red(800, 7, 11300), red(800, 7, 10900)},
+		"sms %10.6 baseline yok":    {red(530, 56, 200), red(0, 0, 0)},
+		"p99 2×":                    {red(1000, 0, 500), red(1000, 0, 200)},
+		"temiz":                     {red(1000, 1, 120), red(1000, 1, 115)},
+	} {
+		row := hcClassifyRED("svc", p.cur, p.prior, true, nil)
+		base := healthverdict.RED{}
+		if p.prior.Spans > 0 {
+			base = sweepRED(p.prior)
+		}
+		label, _, _ := healthverdict.Service(sweepRED(p.cur), base, nil, healthverdict.OpenProblems{}, 0)
+		if want := hcStateForLabel(label); row.State != want {
+			t.Errorf("%s: sağlık kontrolü %q, HÜKÜM %q (%s)", name, row.State, want, row.Seen)
 		}
 	}
 }

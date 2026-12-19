@@ -7,6 +7,7 @@
 // lokalde ÇALIŞMA ZAMANI SÜRÜMÜ sayesinde geçiyordu, kendi hakkıyla değil.
 // jsdom onları sürümden bağımsız sağlar.
 import { describe, it, expect } from 'vitest';
+import { t } from './i18n';
 import {
   SERVICE_COLS, DEFAULT_SERVICES_SORT,
   sanitizeServicesSort, decodeLegacyServicesSort, serviceColumns, serviceColLabel,
@@ -92,6 +93,18 @@ describe('Services default view (2026-12-18 mockup)', () => {
     expect(serviceColLabel('team', 'en')).toBe('Team');
     expect(serviceColumns(false, 'tr').find(c => c.id === 'team')?.label).toBe('Takım');
     expect(serviceColumns(false, 'tr')).toBe(serviceColumns(false, 'tr')); // kimlik sabit
+  });
+  // 2026-12-19 (audit S4, D1 a) — hata sütunu kaynağını yazar; iki ad katalogda.
+  it('error column names its source (span share vs metric 5xx)', () => {
+    expect(serviceColLabel('errorRate', 'tr')).toBe('Hatalı span %');
+    expect(serviceColLabel('errorRate', 'en')).toBe('Error span %');
+    expect(serviceColLabel('errorRate', 'tr', true)).toBe('Hata % (5xx)');
+    expect(serviceColumns(false, 'en', true).find(c => c.id === 'errorRate')?.label).toBe('Error % (5xx)');
+    expect(serviceColumns(false, 'en', false).find(c => c.id === 'errorRate')?.label).toBe('Error span %');
+    expect(t('err.name.span', 'tr')).toBe('Hatalı span payı (4xx dahil)');
+    expect(t('err.name.metric', 'tr')).toBe('Hata oranı (5xx, metrik)');
+    expect(t('err.name.span', 'en')).toBe('Error span share (incl. 4xx)');
+    expect(t('err.name.metric', 'en')).toBe('Error rate (5xx, metric)');
   });
 });
 

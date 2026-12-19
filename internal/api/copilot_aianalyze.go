@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/sourcestate"
 )
 
@@ -244,16 +245,17 @@ func renderServiceSnapshot(cx *aiServiceContext) string {
 	} else {
 		// v0.10.944 — birim span/s: değer tüm span türleri üzerinden (guided
 		// window_compare ile aynı etiket); "req/s" istek hızını abartıyordu.
-		fmt.Fprintf(&b, "RED: rate=%.1f span/s (tüm span türleri), error=%.2f%% (%d hata), p50=%.0fms, p95=%.0fms, p99=%.0fms\n",
-			c.Rate, c.ErrorRate, c.ErrorCount, c.P50Ms, c.P95Ms, c.P99Ms)
+		// S4 (2026-12-19, D1 a) — oran adı kaynağını yazar: span payı, metrik 5xx değil.
+		fmt.Fprintf(&b, "RED: rate=%.1f span/s (tüm span türleri), %s=%.2f%% (%d hatalı span), p50=%.0fms, p95=%.0fms, p99=%.0fms\n",
+			c.Rate, mcptools.ErrNameSpanTR, c.ErrorRate, c.ErrorCount, c.P50Ms, c.P95Ms, c.P99Ms)
 	}
 	bl := cx.Baseline
 	switch {
 	case cx.baseErr != nil:
 		fmt.Fprintf(&b, "Baseline: önceki pencere OKUNAMADI (%s) — 'veri yok' değil; baseline hakkında sonuç çıkarma.\n", sourcestate.Classify(cx.baseErr))
 	case bl.Spans > 0:
-		fmt.Fprintf(&b, "Baseline (önceki %d dk): error=%.2f%%, p99=%.0fms, p50=%.0fms\n",
-			cx.RangeS/60, bl.ErrorRate, bl.P99Ms, bl.P50Ms)
+		fmt.Fprintf(&b, "Baseline (önceki %d dk): %s=%.2f%%, p99=%.0fms, p50=%.0fms\n",
+			cx.RangeS/60, mcptools.ErrNameSpanTR, bl.ErrorRate, bl.P99Ms, bl.P50Ms)
 	default:
 		b.WriteString("Baseline: önceki pencerede veri yok.\n")
 	}

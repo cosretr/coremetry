@@ -5525,6 +5525,12 @@ export const TR: Record<string, string> = {
   'ov.tputErr': 'Metrik throughput okunamadı.',
   'ov.unknownErr': 'Bilinmeyen hata',
   'ov.httpStatusTitle': 'HTTP Status · metrik',
+  // 2026-12-19 (audit S4, D1 a) — iki hata oranı adı; Go aynası mcptools.ErrName*TR
+  'err.name.metric': 'Hata oranı (5xx, metrik)',
+  'err.name.metricGrpc': 'Hata oranı (sunucu hatası, metrik)',
+  'err.name.span': 'Hatalı span payı (4xx dahil)',
+  'err.col.metric': 'Hata % (5xx)',
+  'err.col.span': 'Hatalı span %',
   'ov.failTitleMetric': 'Failure rate · metrik',
   'ov.anom.count': '{n} anomali · bantlar grafiklerde: ',
   'ov.anom.tip': 'Anomali bantlarını grafiklerde göster/gizle (?bands=1)',

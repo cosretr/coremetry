@@ -11,7 +11,14 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/healthverdict"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 )
+
+// verdictErrSourceNoteTR — S4 (2026-12-19, D1 a): HÜKÜM'deki "hata oranı"
+// span payıdır; aynı cevapta metrik 5xx oranı da geçer (sağlık raporu bölüm 1).
+// Model iki oranı adıyla ayırsın (canlı tur r3/h1: %0.38 ve %4.94 yan yana).
+const verdictErrSourceNoteTR = "HÜKÜM'deki hata oranı = " + mcptools.ErrNameSpanTR + " (span); " +
+	mcptools.ErrNameMetricTR + " ayrı bir ölçüdür — iki oranı cevapta bu adlarla ayır.\n"
 
 // v0.10.1276 (CoSRE adım 7) — eşikler ve gövde internal/healthverdict'e taşındı
 // (service_health_sweep aynı eşiklerle operasyon/fonksiyon satırlarını

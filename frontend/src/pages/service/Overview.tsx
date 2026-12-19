@@ -788,6 +788,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // See feedback-entry-span-principle.
   const rps = firstNum(rateNow, info ? info.spanCount / windowSec : undefined);
   const errorRatePct = firstNum(errNow, info ? info.errorRate : undefined);
+  // 2026-12-19 (audit S4, D1 a) — karo kaynağını yazar: metrik 5xx (gRPC: sunucu hatası) ya da span payı (4xx dahil).
+  const errTileLabel = tl(!metricMode ? 'err.name.span' : famGrpc ? 'err.name.metricGrpc' : 'err.name.metric', lang);
   const p99Ms = firstNum(p99Now, info?.p99DurationMs);
 
   // ── KPI karoları METRİKTEN (v0.9.798, operatör isteği) ───────────────
@@ -985,7 +987,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
             // olunca throughput ile karışıyor") — seri kimliği --ok.
             ? <KpiTile lab={tl('ov.totalReq', lang)} val={new Intl.NumberFormat(lang === 'tr' ? 'tr-TR' : 'en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(totalReq)}
                 accent="var(--ok)" spark={metricRpsSeries} note={tf('ov.totalReqNote', lang, { n: totalReq.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: 0 }) })} />
-            : <KpiTile lab="Failure rate" val={metricErrorsUnknown ? '—' : `${errorRatePct.toFixed(2)}%`} accent="var(--err)" spark={vals(lat?.error_rate)} delta={computeDelta(vals(lat?.error_rate))} goodWhenUp={false} note={latScopeNote} />}
+            : <KpiTile lab={errTileLabel} val={metricErrorsUnknown ? '—' : `${errorRatePct.toFixed(2)}%`} accent="var(--err)" spark={vals(lat?.error_rate)} delta={computeDelta(vals(lat?.error_rate))} goodWhenUp={false} note={latScopeNote} />}
         </MetricPanel>
         {/* v0.9.483 (operatör: "bence response time mediana da gerek yok") —
             "Response time · median" karosu kaldırıldı; P99 karo olarak kalıyor.

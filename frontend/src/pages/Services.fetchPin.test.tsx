@@ -518,7 +518,7 @@ const showLastSeen = () => localStorage.setItem('dt.services.widths', JSON.strin
 describe('/services kaynak pini — span (varsayılan)', () => {
   it('RED sütunları /api/services\'ten, sıra ve yön sunucuya; metrik isteği yok', async () => {
     const el = await mount();
-    for (const [label, sort] of [['Error rate', 'errorRate'], ['Avg', 'avg'], ['P50', 'p50'], ['P99', 'p99'], ['Spans', 'spanCount']] as const) {
+    for (const [label, sort] of [['Error span %', 'errorRate'], ['Avg', 'avg'], ['P50', 'p50'], ['P99', 'p99'], ['Spans', 'spanCount']] as const) {
       let n = m.calls.length;
       await click(headerCell(el, label));
       const first = pageFns(since(n));
@@ -694,7 +694,7 @@ describe('/services yeni sütunlar (2026-12-18)', () => {
 
   it('varsayılan sütun sırası; Team ve Last seen gizli', async () => {
     const el = await mount();
-    expect(headLabels(el)).toEqual(['Service', 'Problems', 'Spans', 'Error rate', 'Avg', 'P50', 'P99', 'Apdex', 'Last deploy']);
+    expect(headLabels(el)).toEqual(['Service', 'Problems', 'Spans', 'Error span %', 'Avg', 'P50', 'P99', 'Apdex', 'Last deploy']);
   });
 
   it('Problem hücresi: en yüksek öncelik + sayı, Problems sayfasına servis süzgeciyle; yoksa —', async () => {
@@ -756,7 +756,7 @@ describe('/services yeni sütunlar (2026-12-18)', () => {
   it('Team: Kolonlar menüsünden açılınca katalogdaki sahip takım, yoksa —', async () => {
     localStorage.setItem('dt.services.widths', JSON.stringify({ sig: 'old', widths: {}, unhidden: ['team'] }));
     const el = await mount();
-    expect(headLabels(el)).toEqual(['Service', 'Problems', 'Spans', 'Error rate', 'Avg', 'P50', 'P99', 'Apdex', 'Last deploy', 'Team']);
+    expect(headLabels(el)).toEqual(['Service', 'Problems', 'Spans', 'Error span %', 'Avg', 'P50', 'P99', 'Apdex', 'Last deploy', 'Team']);
     expect(cellOf(el, 'svc-a', 9).textContent).toBe('team-a');
     expect(cellOf(el, 'svc-c', 9).textContent).toBe('—');
   });
@@ -776,7 +776,7 @@ describe('/services yeni sütunlar (2026-12-18)', () => {
   it('Türkçe başlıklar', async () => {
     localStorage.setItem('coremetry.lang', 'tr');
     const el = await mount();
-    expect(headLabels(el)).toEqual(['Service', 'Problem', 'Spans', 'Error rate', 'Avg', 'P50', 'P99', 'Apdex', 'Son deploy']);
+    expect(headLabels(el)).toEqual(['Service', 'Problem', 'Spans', 'Hatalı span %', 'Avg', 'P50', 'P99', 'Apdex', 'Son deploy']);
   });
 });
 

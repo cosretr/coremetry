@@ -21,7 +21,7 @@ package mcptools
 //
 // Kontrol (dilim 1)            kaynak                                   sorgu
 //
-//	1 hata oranı + p95           service_summary_5m (şimdiki + önceki)    2 CH
+//	1 hatalı span payı + p99     service_summary_5m (şimdiki + önceki)    2 CH  (hüküm: healthverdict, S6)
 //	2 açık problem               Inbox çekirdeği (servis şeridi kümesi)   1 (paylaşımlı, önbellekli)
 //	3 süren anomali              ml_events FINAL (+ karar zenginleştirme) 2 CH
 //	4 son deploy                 ListDeploymentsWindow                    ≤3 CH
@@ -53,6 +53,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 )
 
 // ServiceHealthcheckName — tüketicilerin ortak adı (MCP aracı, kanıt).
@@ -85,18 +86,12 @@ const (
 
 // HCCatalogVersion — önbellek anahtarına girer: kontrol kümesi / eşikler
 // değişince eski gövde servis edilmez.
-const HCCatalogVersion = "hc-v4"
+const HCCatalogVersion = "hc-v5" // v5: RED satırı healthverdict + gecikme SLO satırı (S6/S7)
 
 // Eşikler (spec kontrol kataloğu; ayar YOK — operatör "ayarda vida değil
 // varsayılan" dedi).
 const (
-	hcErrWarnPct     = 2.0
-	hcErrCritPct     = 5.0
-	hcErrMinCount    = 5  // bundan az hatalı span oranı hükme taşımaz (düşük trafik gürültüsü)
-	hcLatMinSpans    = 20 // p95 kıyası için iki pencerede de en az bu kadar span
-	hcLatWarnRatio   = 1.5
-	hcLatCritRatio   = 2.0
-	hcLatMinDeltaMs  = 50 // 4 → 8 ms "2×" bir sorun değildir
+	// RED eşikleri 2026-12-19'dan beri internal/healthverdict'te (S6, D2 a).
 	hcMemWarnPct     = 80.0
 	hcMemCritPct     = 95.0
 	hcCPUWarnPct     = 90.0
@@ -185,6 +180,8 @@ type hcReaders struct {
 	// oracleGroups — v0.10.2046: servisin Oracle kökenli exception grupları
 	// (`ora:`; son 7 gün). nil = yok.
 	oracleGroups func(ctx context.Context, service string, since time.Time) ([]chstore.ExceptionGroup, error)
+	// latencySLOs — 2026-12-19 (S7): servisin gecikme SLO'ları + durumu. nil = yok.
+	latencySLOs func(ctx context.Context, service string) ([]hcSLOState, error)
 }
 
 func hcReadersFrom(d Deps) hcReaders {
@@ -197,6 +194,7 @@ func hcReadersFrom(d Deps) hcReaders {
 			return st.ListExceptionGroups(ctx, chstore.ExceptionGroupFilter{Service: service, Oracle: "only",
 				ActiveFromNs: since.UnixNano(), Limit: hcOracleReadMax, Sort: "lastSeen", Dir: "desc"})
 		}
+		r.latencySLOs = hcLatencySLOReader(st)
 	}
 	// Metrik yönlendiricisi (prod: VictoriaMetrics). Bilinçli olarak d.metrics()
 	// DEĞİL: Metrics bağlı değilse CH'ye düşüp boş sonucu "uygulanmadı" saymasın.
@@ -214,11 +212,11 @@ func hcReadersFrom(d Deps) hcReaders {
 
 // hcCaps — kaynak başına tavan (test dikişi).
 type hcCaps struct {
-	red, inbox, anomalies, deploys, pods, kafka, oracle time.Duration
+	red, inbox, anomalies, deploys, pods, kafka, oracle, slo time.Duration
 }
 
 var hcDefaultCaps = hcCaps{red: sweepCapRED, inbox: sweepCapProblems, anomalies: 3 * time.Second,
-	deploys: sweepCapDeploys, pods: sweepCapPods + 2*time.Second, kafka: 4 * time.Second, oracle: 3 * time.Second}
+	deploys: sweepCapDeploys, pods: sweepCapPods + 2*time.Second, kafka: 4 * time.Second, oracle: 3 * time.Second, slo: hcSLOCap}
 
 // ReadServiceHealthcheck — koşunun tamamı. Hata yalnız çağıran iptal
 // ettiğinde ya da servis boşken döner; her okuma arızası satır durumuna
@@ -323,6 +321,13 @@ func runServiceHealthcheck(ctx context.Context, r hcReaders, req HealthcheckRequ
 			row.Evidence = inlineSQL(chstore.ServiceWindowREDSQL(req.Env != ""), sweepREDArgs(svc, req.Env, from, now)...)
 			return []HealthcheckRow{row}
 		}, unk(HCCheckRED, "zaman aşımı — okunamadı")},
+		{"slo", caps.slo, func(c context.Context) []HealthcheckRow {
+			if r.latencySLOs == nil {
+				return []HealthcheckRow{hcUnknownRow(svc, HCCheckLatencySLO, "", "SLO okuyucusu bağlı değil")}
+			}
+			slos, err := r.latencySLOs(c, svc)
+			return hcClassifyLatencySLO(svc, slos, err)
+		}, unk(HCCheckLatencySLO, "zaman aşımı — okunamadı")},
 		{"inbox", caps.inbox, func(c context.Context) []HealthcheckRow {
 			if r.openItems == nil {
 				err := errors.New("inbox okuyucusu bağlı değil")
@@ -418,6 +423,7 @@ wait:
 		}
 	}
 	rows, notApplicable := hcSplitNotApplicable(hcOrderRows(outs))
+	hcNoteNoSLO(rows, notApplicable) // S7 (D3 a): SLO yoksa RED satırı mutlak eşik olmadığını söyler
 	for i := range rows {
 		rows[i].Seen = truncateRunes(rows[i].Seen, hcSeenRunes)
 		if rows[i].State == HCUnknown && strings.Contains(rows[i].Seen, "zaman aşımı") {
@@ -432,10 +438,10 @@ wait:
 
 // hcCheckOrder — katalog sırası.
 var hcCheckOrder = map[string]int{
-	HCCheckRED: 1, HCCheckProblems: 2, HCCheckAnomalies: 3, HCCheckDeploys: 4, HCCheckExceptions: 5,
-	HCCheckPodRestarts: 6, HCCheckPodWaiting: 7, HCCheckPodResources: 8,
-	HCCheckReplicas: 9, HCCheckCluster: 10, HCCheckDatasource: 11,
-	HCCheckKafkaLag: 12, HCCheckOracle: 13,
+	HCCheckRED: 10, HCCheckLatencySLO: 15, HCCheckProblems: 20, HCCheckAnomalies: 30, HCCheckDeploys: 40, HCCheckExceptions: 50,
+	HCCheckPodRestarts: 60, HCCheckPodWaiting: 70, HCCheckPodResources: 80,
+	HCCheckReplicas: 90, HCCheckCluster: 100, HCCheckDatasource: 110,
+	HCCheckKafkaLag: 120, HCCheckOracle: 130,
 }
 
 // hcOrderRows — SAF: işlerin satırları → katalog sırası (aynı kontrolde
@@ -455,7 +461,8 @@ func hcOrderRows(outs [][]HealthcheckRow) []HealthcheckRow {
 // ── satır kurucular (SAF) ───────────────────────────────────────────────
 
 var hcTitles = map[string]string{
-	HCCheckRED:          "Hata oranı ve gecikme",
+	HCCheckRED:          "Hatalı span payı ve gecikme",
+	HCCheckLatencySLO:   "Gecikme SLO'su",
 	HCCheckProblems:     "Açık problem",
 	HCCheckAnomalies:    "Süren anomali",
 	HCCheckDeploys:      "Son deploy",
@@ -484,6 +491,8 @@ func hcBase(service, check, subject string) HealthcheckRow {
 	switch check {
 	case HCCheckRED:
 		row.Link, row.LinkLabel = hcServiceHref(service, ""), "Servis özeti"
+	case HCCheckLatencySLO:
+		row.Link, row.LinkLabel = "/slos", "SLO'lar" // sayfa servis süzgeci okumuyor
 	case HCCheckProblems, HCCheckExceptions:
 		row.Link, row.LinkLabel = ServiceInboxHref(service), "Inbox"
 	case HCCheckAnomalies:
@@ -525,10 +534,15 @@ func hcWorse(a, b string) string {
 	return a
 }
 
-// hcClassifyRED — kontrol 1. Hata oranı ≥%2 Dikkat / ≥%5 Sorun (en az 5
-// hatalı span); p95 önceki eş pencerenin 1.5× Dikkat / 2× Sorun (iki pencerede
-// ≥20 span ve ≥50 ms mutlak artış). Yük (istek hızı) hükme girmez — batch
-// servislerinde yük artışı sorun sayılmaz kuralı böylece kendiliğinden tutar.
+// hcClassifyRED — kontrol 1. 2026-12-19 (audit S6, operatör kararı D2 a):
+// hüküm CoSRE HÜKÜM'üyle AYNI çekirdekten — healthverdict.Service (hata kolu
+// errorArm: ≥ +1 puan Dikkat, ≥ +5 puan ya da baseline'ın üstünde ≥ %5 Sorunlu,
+// baseline altındaki ≥ %5 "yüksek ama düşüyor" Dikkat; gecikme p99 kapıları
+// LatencyLevel). Eski kural (mutlak %2/%5 + p95 1.5×/2×) iki yüzeyi ayrıştırıyordu
+// (audit B6). Açık problem bu satıra GİRMEZ (kendi satırı var): openProblems=0.
+// Baseline = önceki eş pencere; okunamadıysa sıfır (taramanın sweepRED kuralı).
+// Hata oranı span payıdır (4xx dahil; S4 adı). Mutlak gecikme hükmü yalnız SLO
+// varsa, ayrı satırda (S7, hcClassifyLatencySLO).
 func hcClassifyRED(service string, cur, prior chstore.ServiceWindowRED, priorOK bool, err error) HealthcheckRow {
 	row := hcBase(service, HCCheckRED, "")
 	if err != nil {
@@ -539,42 +553,42 @@ func hcClassifyRED(service string, cur, prior chstore.ServiceWindowRED, priorOK 
 		row.State, row.Seen = HCUnknown, "bu pencerede servisten span yok"
 		return row
 	}
-	er := 100 * float64(cur.Errors) / float64(cur.Spans)
-	row.State = HCOK
-	parts := []string{fmt.Sprintf("hata oranı %%%.2f (%d / %d span)", er, cur.Errors, cur.Spans)}
-	var shorts []string
-	if cur.Errors >= hcErrMinCount {
-		switch {
-		case er >= hcErrCritPct:
-			row.State = HCCrit
-			shorts = append(shorts, fmt.Sprintf("hata oranı %%%.1f", er))
-		case er >= hcErrWarnPct:
-			row.State = HCWarn
-			shorts = append(shorts, fmt.Sprintf("hata oranı %%%.1f", er))
-		}
+	c, base := sweepRED(cur), healthverdict.RED{}
+	if priorOK {
+		base = sweepRED(prior)
 	}
-	lat := fmt.Sprintf("p95 %.0f ms", cur.P95Ms)
+	label, reasons, _ := healthverdict.Service(c, base, nil, healthverdict.OpenProblems{}, 0)
+	row.State = hcStateForLabel(label)
+	parts := []string{fmt.Sprintf("%s %%%.2f (%d / %d span)", ErrNameSpanTR, c.ErrorRate, cur.Errors, cur.Spans)}
+	lat := fmt.Sprintf("p99 %.0f ms", cur.P99Ms)
 	switch {
 	case !priorOK:
 		lat += " (önceki pencere okunamadı — kıyas yok)"
-	case prior.Spans < hcLatMinSpans || cur.Spans < hcLatMinSpans || prior.P95Ms <= 0:
-		lat += " (önceki pencerede yeterli trafik yok — kıyas yok)"
+	case prior.Spans == 0:
+		lat += " (önceki pencerede trafik yok — kıyas yok)"
 	default:
-		ratio := cur.P95Ms / prior.P95Ms
-		lat += fmt.Sprintf(" (önceki pencere %.0f ms)", prior.P95Ms)
-		if cur.P95Ms-prior.P95Ms >= hcLatMinDeltaMs && ratio >= hcLatWarnRatio {
-			lat = fmt.Sprintf("p95 %.0f ms, önceki pencerenin %.1f×'i (%.0f ms)", cur.P95Ms, ratio, prior.P95Ms)
-			st := HCWarn
-			if ratio >= hcLatCritRatio {
-				st = HCCrit
-			}
-			row.State = hcWorse(row.State, st)
-			shorts = append(shorts, fmt.Sprintf("p95 %.1f× arttı", ratio))
-		}
+		lat += fmt.Sprintf(" (önceki pencere: %%%.2f, p99 %.0f ms)", base.ErrorRate, prior.P99Ms)
 	}
-	row.Seen = strings.Join(append(parts, lat), ", ")
-	row.Short = strings.Join(shorts, ", ")
+	parts = append(parts, lat)
+	if row.State != HCOK {
+		parts = append(parts, strings.Join(reasons, "; ")) // durum sütunu etiketi taşır
+		row.Short = strings.Join(reasons, ", ")
+	}
+	row.Seen = strings.Join(parts, ", ")
 	return row
+}
+
+// hcStateForLabel — SAF: healthverdict etiketi → sağlık kontrolü durumu.
+func hcStateForLabel(label string) string {
+	switch label {
+	case healthverdict.LabelCrit:
+		return HCCrit
+	case healthverdict.LabelWarn:
+		return HCWarn
+	case healthverdict.LabelHealthy:
+		return HCOK
+	}
+	return HCUnknown
 }
 
 // hcPrioRank — "P1" → 1 … bilinmeyen → 4.

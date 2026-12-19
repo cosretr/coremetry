@@ -165,7 +165,7 @@ export function useServicesPage(
   const [deltaSorted, setDeltaSorted] = useState(false);
   const showDelta = searchParams.get('compare') === 'prior' || deltaSorted;
   const dt = useDataTable<Service>({
-    storageKey: 'services', columns: serviceColumns(showDelta, lang), rows: sorted ?? [],
+    storageKey: 'services', columns: serviceColumns(showDelta, lang, metricSource), rows: sorted ?? [],
     serverSort: true,
     initialSort: DEFAULT_SERVICES_SORT,
     urlSortFallback: legacySort,

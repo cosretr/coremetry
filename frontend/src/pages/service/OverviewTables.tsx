@@ -12,7 +12,7 @@ import type { OperationSummary, DBQueryStat, TimeRange } from '@/lib/types';
 import { operationTracesHref } from '@/lib/pivotHref';
 import { tracesURL } from '@/components/DBQueriesPanel';
 import { databasesFilterHref } from '@/pages/databases/databaseParam';
-import { tf, useLang } from '@/lib/i18n'; // v0.10.2315 — DbCard boş satırı arayüz dilinde (TR aynı)
+import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2315 — DbCard boş satırı arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 // Service Overview tables (v0.7.96) — the compact Operations + Top DB
@@ -65,9 +65,12 @@ export function OpsCard({ service, range, operations, state }: {
   // keyboard nav (UX#4); no searchRef here — the compact card has no filter
   // input of its own.
   const opHref = (op: string) => overviewOpHref(service, range, op);
+  // 2026-12-19 (audit S4, D1 a) — hata sütunu kaynağını yazar (span payı, 4xx dahil).
+  const lang = useLang();
+  const opCols = useMemo(() => OP_COLS.map(c => c.id === 'err' ? { ...c, label: t('err.col.span', lang) } : c), [lang]);
   const dt = useDataTable<OperationSummary>({
     storageKey: 'svc-ov-ops',
-    columns: OP_COLS,
+    columns: opCols,
     rows: operations,
     initialSort: { id: 'calls', dir: 'desc' },
     onOpen: (op) => navigate(opHref(op.name)),

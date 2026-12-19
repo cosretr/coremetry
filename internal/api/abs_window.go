@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/tzdefault"
 )
 
@@ -322,6 +323,10 @@ func renderWindowCompareTR(service string, wins []absWindow, reds []aiRED, loc *
 	return renderWindowCompareFromTR(service, wins, reds, loc, "service_summary_5m")
 }
 
+// windowCompareErrNoteTR — kıyasın hangi hata oranını karşılaştırdığı (S4).
+const windowCompareErrNoteTR = "Kıyaslanan oran: " + mcptools.ErrNameSpanTR + " (span durumu ERROR / tüm span) — " +
+	mcptools.ErrNameMetricTR + " DEĞİL; cevapta oranı bu adla söyle, \"hata oranı\" diye kısaltma.\n"
+
 // renderWindowCompareFromTR — renderWindowCompareTR'nin kaynak tablosu
 // parametreli hâli (v0.10.944: ortamlı okuma service_env_summary_5m'den;
 // kaynak notu okunan tabloyu söylemeli).
@@ -330,8 +335,8 @@ func renderWindowCompareFromTR(service string, wins []absWindow, reds []aiRED, l
 	fmt.Fprintf(&b, "%s — iki pencere kıyası (saatler %s):\n", service, loc.String())
 	for i := range wins {
 		r := reds[i]
-		fmt.Fprintf(&b, "- Pencere %d %s: %d span, %.2f span/s, hata %%%.2f (%d), p50 %s, p95 %s, p99 %s\n",
-			i+1, absWindowLabel(wins[i], loc), r.Spans, r.Rate, r.ErrorRate, r.ErrorCount, fmtMs(r.P50Ms), fmtMs(r.P95Ms), fmtMs(r.P99Ms))
+		fmt.Fprintf(&b, "- Pencere %d %s: %d span, %.2f span/s, %s %%%.2f (%d hatalı span), p50 %s, p95 %s, p99 %s\n",
+			i+1, absWindowLabel(wins[i], loc), r.Spans, r.Rate, mcptools.ErrNameSpanTR, r.ErrorRate, r.ErrorCount, fmtMs(r.P50Ms), fmtMs(r.P95Ms), fmtMs(r.P99Ms))
 	}
 	if len(reds) == 2 {
 		a, c := reds[0], reds[1]
@@ -339,9 +344,12 @@ func renderWindowCompareFromTR(service string, wins []absWindow, reds []aiRED, l
 			b.WriteString("İki pencerede de span verisi yok — bunu dürüstçe söyle (saklama ufku ya da yanlış tarih olabilir).\n")
 			return b.String()
 		}
-		fmt.Fprintf(&b, "Fark (2 − 1): trafik %s, p95 %s, p99 %s, hata oranı %.2f → %.2f puan.\n",
-			pctDelta(a.Rate, c.Rate), pctDelta(a.P95Ms, c.P95Ms), pctDelta(a.P99Ms, c.P99Ms), a.ErrorRate, c.ErrorRate)
+		fmt.Fprintf(&b, "Fark (2 − 1): trafik %s, p95 %s, p99 %s, %s %%%.2f → %%%.2f (%+.2f puan).\n",
+			pctDelta(a.Rate, c.Rate), pctDelta(a.P95Ms, c.P95Ms), pctDelta(a.P99Ms, c.P99Ms), mcptools.ErrNameSpanTR, a.ErrorRate, c.ErrorRate, c.ErrorRate-a.ErrorRate)
 	}
+	// S4 (2026-12-19, D1 a) — kıyaslanan oran adıyla: canlı tur r2 metrik 5xx'i,
+	// r3 span payını kıyasladı ve ikisi de "hata oranı" dedi.
+	b.WriteString(windowCompareErrNoteTR)
 	b.WriteString("Yorum: hangi pencerenin daha yavaş/hatalı olduğunu ve farkın büyüklüğünü söyle; kanıtta olmayan sayı uydurma.\n")
 	fmt.Fprintf(&b, "Kaynak notu: sayılar %s ön-toplamından ve servisin TÜM span'lerini sayar (yalnız giriş istekleri değil); p50/p95/p99 her pencerenin tamamı üzerinden tdigest birleşimi — YAKLAŞIK değer; sayımlar Coremetry'ye ulaşan span'lerdir, upstream örnekleme varsa toplam trafik değildir.\n", table)
 	return b.String()

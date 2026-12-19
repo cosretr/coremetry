@@ -26,9 +26,10 @@ import { cn } from '@/lib/cn';
 import { fmtClock } from '@/lib/utils';
 import type { HealthcheckResult, HealthcheckRow, HealthcheckState } from '@/lib/types';
 
-/** Durum etiketi (Türkçe; renk değil metin taşır). */
+/** Durum etiketi (Türkçe; renk değil metin taşır). 2026-12-19 (audit S6, D2 a):
+ *  CoSRE HÜKÜM sözcükleri (Go healthverdict.Label*; sohbet healthcheckStateTR). */
 export const HC_STATE_LABEL: Record<HealthcheckState, string> = {
-  ok: 'İyi', warn: 'Dikkat', crit: 'Sorun', unknown: 'Ölçülemedi',
+  ok: 'Sağlıklı', warn: 'Dikkat', crit: 'Sorunlu', unknown: 'Ölçülemedi',
 };
 
 /** SAF: durum → hücre sınıfı. İyi nötr; yalnız sapma renkli; Ölçülemedi gri. */

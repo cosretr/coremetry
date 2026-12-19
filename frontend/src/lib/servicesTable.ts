@@ -96,8 +96,15 @@ const COL_LABEL_KEY: Record<string, string> = {
   team: 'services.col.team',
 };
 
+// 2026-12-19 (audit S4, D1 a) — hata sütunu kaynağını yazar: span kaynağında
+// hatalı span payı (4xx dahil), metrik kaynağında 5xx oranı. Tam ad hücre ipucunda.
+function errColKey(metricSource: boolean): string {
+  return metricSource ? 'err.col.metric' : 'err.col.span';
+}
+
 /** Sütun başlığı (dile göre; anahtarı olmayan sütunda tanımdaki etiket). */
-export function serviceColLabel(id: string, lang: Lang): string {
+export function serviceColLabel(id: string, lang: Lang, metricSource = false): string {
+  if (id === 'errorRate') return t(errColKey(metricSource), lang);
   const key = COL_LABEL_KEY[id];
   if (key) return t(key, lang);
   return SERVICE_COLS.find(c => c.id === id)?.label ?? id;
@@ -109,12 +116,13 @@ export function serviceColLabel(id: string, lang: Lang): string {
 // Dil başına bir kez kurulur (kimlik sabit: useDataTable kolon dizisini memo'luyor).
 const COLS_CACHE = new Map<string, DataTableColumn<Service>[]>();
 
-export function serviceColumns(showDelta: boolean, lang: Lang = 'en'): DataTableColumn<Service>[] {
-  const k = `${showDelta ? 1 : 0}:${lang}`;
+export function serviceColumns(showDelta: boolean, lang: Lang = 'en', metricSource = false): DataTableColumn<Service>[] {
+  const k = `${showDelta ? 1 : 0}:${lang}:${metricSource ? 'm' : 's'}`;
   let cols = COLS_CACHE.get(k);
   if (!cols) {
     cols = SERVICE_COLS.map(c => {
-      const label = COL_LABEL_KEY[c.id] ? t(COL_LABEL_KEY[c.id], lang) : c.label;
+      const label = c.id === 'errorRate' ? t(errColKey(metricSource), lang)
+        : COL_LABEL_KEY[c.id] ? t(COL_LABEL_KEY[c.id], lang) : c.label;
       if (c.id === 'p99Delta') {
         // İnceleme bulgusu (2026-12-18): operatör Δ'yı AÇIKÇA açınca P99 Δ dar
         // kapta (1280) "+N sütun"a düşmesin — öncelik 2; yerine sağdaki

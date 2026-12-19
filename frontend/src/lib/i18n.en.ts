@@ -5589,6 +5589,12 @@ export const EN: Record<string, string> = {
   'ov.tputErr': 'Metric throughput could not be read.',
   'ov.unknownErr': 'Unknown error',
   'ov.httpStatusTitle': 'HTTP Status · metric',
+  // 2026-12-19 (audit S4, D1 a) — two error-rate names; Go mirror mcptools.ErrName*TR
+  'err.name.metric': 'Error rate (5xx, metric)',
+  'err.name.metricGrpc': 'Error rate (server errors, metric)',
+  'err.name.span': 'Error span share (incl. 4xx)',
+  'err.col.metric': 'Error % (5xx)',
+  'err.col.span': 'Error span %',
   'ov.failTitleMetric': 'Failure rate · metric',
   'ov.anom.count': '{n} anomalies · bands on charts: ',
   'ov.anom.count_one': '{n} anomaly · bands on charts: ',

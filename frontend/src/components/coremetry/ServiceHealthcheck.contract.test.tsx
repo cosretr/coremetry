@@ -43,7 +43,7 @@ describe('HealthcheckResultView', () => {
     const heads = [...host.querySelectorAll('th')].map(th => th.textContent);
     expect(heads).toEqual(['Kontrol', 'Durum', 'Ne görüldü', 'Nereye bakmalı']);
     const states = [...host.querySelectorAll('tbody tr')].map(tr => tr.children[1]);
-    expect(states.map(s => s.textContent)).toEqual(['İyi', 'Sorun', 'Ölçülemedi']);
+    expect(states.map(s => s.textContent)).toEqual(['Sağlıklı', 'Sorunlu', 'Ölçülemedi']);
     expect(states[0].className).not.toMatch(/--err|--warn|--text3/);
     expect(states[1].className).toMatch(/--err/);
     expect(states[2].className).toMatch(/--text3/);

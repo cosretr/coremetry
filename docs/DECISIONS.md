@@ -18308,3 +18308,13 @@ grafiğinde lejant eşiği ve gölge Problem'in kayıtlı eşiğinden okunur.
   tekrar satırı etiketi); sunucu cümleleri Türkçe kalır. i18nLeak TR 768 → 752, EN 1638 → 1615.
 - S10 (D7 = a): Logs sayfasında trace'lerde hata varken loglarda 0 ERROR ise "trace'lerde N hata, loglarda 0 ERROR"
   notu. Log tarafı sayfanın seviye sayımından, trace tarafı önbellekli /api/services ucundan; yeni ağır sorgu yok.
+
+## 2026-12-19 — Denetim S4 / S6 / S7: iki hata oranı adı, sağlık kontrolü HÜKÜM eşikleriyle, mutlak gecikme yalnız SLO
+
+- S4 (D1 = a): "Hata oranı (5xx, metrik)" ve "Hatalı span payı (4xx dahil)" iki ayrı ad; servis karosu, Services
+  sütunu, Operations, sağlık kontrolü satırı ve CoSRE metrik satırı kaynağını adıyla yazar; c1 kıyası hangi oranı
+  kıyasladığını söyler.
+- S6 (D2 = a): sağlık kontrolünün hata / gecikme satırı healthverdict.Service ile hesaplanır (Sağlıklı / Dikkat /
+  Sorunlu); eski 2 % / 5 % ve "en az 5 hatalı span" tabanı kalktı; açık problem kendi satırında. HCCatalogVersion hc-v5.
+- S7 (D3 = a): mutlak gecikme hükmü yalnız gecikme SLO'su varsa ("Gecikme SLO'su" satırı; ihlal Dikkat). SLO yoksa
+  satır "SLO yok: gecikme yalnız önceki pencereye göre" der.

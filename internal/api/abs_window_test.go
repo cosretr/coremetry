@@ -123,7 +123,9 @@ func TestApplyAbsoluteWindowsAndRender(t *testing.T) {
 		t.Fatalf("linkler: %+v", links)
 	}
 	ev := renderWindowCompareTR("checkout", []absWindow{w1, w2}, []aiRED{{Spans: 1000, Rate: 2, ErrorRate: 1.5, ErrorCount: 15, P50Ms: 40, P95Ms: 200, P99Ms: 900}, {Spans: 500, Rate: 1, ErrorRate: 3, ErrorCount: 15, P50Ms: 60, P95Ms: 400, P99Ms: 1500}}, ist)
-	for _, want := range []string{"Pencere 1 08/08 04:00–08:00: 1000 span", "p95 200 ms", "p99 1.50 s", "trafik -50%", "p95 +100%", "hata oranı 1.50 → 3.00 puan"} {
+	for _, want := range []string{"Pencere 1 08/08 04:00–08:00: 1000 span", "p95 200 ms", "p99 1.50 s", "trafik -50%", "p95 +100%", "hatalı span payı (4xx dahil) %1.50 → %3.00 (+1.50 puan)",
+		// S4 (2026-12-19, D1 a) — c1 kıyası hangi oranı karşılaştırdığını söyler.
+		"Kıyaslanan oran: hatalı span payı (4xx dahil)", "hata oranı (5xx, metrik) DEĞİL"} {
 		if !strings.Contains(ev, want) {
 			t.Errorf("kanıt %q içermeli:\n%s", want, ev)
 		}
