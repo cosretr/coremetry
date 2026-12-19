@@ -32,6 +32,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/ai/modelcaps"
 	"github.com/cilcenk/coremetry/internal/ai/provider"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -111,7 +112,16 @@ type ModelProfile struct {
 	// (ayrıştırıcı + satır muhafızı; çağrıyı metne gömen model) | "off" =
 	// ikisi de yok. Model adından çıkarım YOK: admin beyanı, profil verisi.
 	TextToolCalls string `json:"textToolCalls,omitempty"`
+	// MaxConcurrent — operatör kararı 2026-12-19: bu profilin sunucusuna
+	// (host) aynı anda en çok kaç ETKİLEŞİMLİ çağrı (provider_gate.go).
+	// 0 = varsayılan (gateInteractiveMax = 2; davranış bayt bayt aynı).
+	// Kapı host anahtarlı: aynı host'u kullanan profillerin EN BÜYÜĞÜ geçerli
+	// (hostInteractiveLimits). Arka plan sınırı değişmez.
+	MaxConcurrent int `json:"maxConcurrent,omitempty"`
 }
+
+// MaxConcurrentLimit — profil maxConcurrent üst sınırı (0 = varsayılan, 1..32).
+const MaxConcurrentLimit = 32
 
 // Profil textToolCalls değerleri (boş = otomatik).
 const (
@@ -174,7 +184,7 @@ func sameProfile(a, b ModelProfile) bool {
 		a.APIKey != b.APIKey || a.Model != b.Model || a.SkipTLS != b.SkipTLS ||
 		a.MaxTokens != b.MaxTokens || a.TimeoutS != b.TimeoutS || a.Thinking != b.Thinking || a.ThinkingSwitch != b.ThinkingSwitch || a.ThinkingSwitchKind != b.ThinkingSwitchKind || a.Toolset != b.Toolset ||
 		a.Description != b.Description || !sameStrings(a.Roles, b.Roles) || a.Deep != b.Deep || a.LocalOnly != b.LocalOnly || a.StrictToolArgs != b.StrictToolArgs || a.TextToolCalls != b.TextToolCalls ||
-		!sameHeaders(a.Headers, b.Headers) {
+		a.MaxConcurrent != b.MaxConcurrent || !sameHeaders(a.Headers, b.Headers) {
 		return false
 	}
 	if (a.Temperature == nil) != (b.Temperature == nil) {
@@ -249,6 +259,9 @@ func ValidateProfile(p ModelProfile) error {
 	}
 	if !ValidTextToolCalls(p.TextToolCalls) { // v0.10.2495
 		return errors.New("textToolCalls boş (otomatik), 'on' ya da 'off' olmalı")
+	}
+	if p.MaxConcurrent < 0 || p.MaxConcurrent > MaxConcurrentLimit {
+		return fmt.Errorf("maxConcurrent 0 (varsayılan) ya da 1..%d olmalı", MaxConcurrentLimit)
 	}
 	if len([]rune(p.Description)) > 120 {
 		return errors.New("description ≤ 120 karakter")
@@ -331,6 +344,49 @@ func (s *Service) setProfilesLocked(profiles []ModelProfile, defaultID string, s
 		}
 	}
 	s.mirrorDefaultLocked()
+	gate.setInteractiveLimits(hostInteractiveLimits(s.profilesLocked())) // 2026-12-19
+}
+
+// hostInteractiveLimits — SAF, operatör kararı 2026-12-19: profil kümesinden
+// sağlayıcı host'u → etkileşimli kapı sınırı. Aynı host'u kullanan profillerin
+// en büyük maxConcurrent'ı; hiçbiri ayarlamamışsa host listede yok (kapı
+// varsayılanı). Host, kapının anahtarıyla aynı: istek URL'sinin Host'u
+// (port dahil); baseUrl boşsa sağlayıcının bulut varsayılanı.
+func hostInteractiveLimits(profiles []ModelProfile) map[string]int {
+	out := map[string]int{}
+	for _, p := range profiles {
+		if p.MaxConcurrent <= 0 {
+			continue
+		}
+		h := profileHost(p)
+		if h == "" {
+			continue
+		}
+		if p.MaxConcurrent > out[h] {
+			out[h] = p.MaxConcurrent
+		}
+	}
+	return out
+}
+
+// profileHost — SAF: profilin çağrı host'u (kapı anahtarı).
+func profileHost(p ModelProfile) string {
+	if b := strings.TrimSpace(p.BaseURL); b != "" {
+		u, err := url.Parse(b)
+		if err != nil {
+			return ""
+		}
+		return u.Host
+	}
+	switch p.Provider {
+	case ProviderOpenAI:
+		return "api.openai.com"
+	case ProviderGitHub:
+		return "api.githubcopilot.com"
+	case ProviderAnthropic, "":
+		return "api.anthropic.com"
+	}
+	return ""
 }
 
 // mirrorDefaultLocked — düz alanlar = varsayılan profil (bkz. dosya başlığı).

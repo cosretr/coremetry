@@ -31,6 +31,8 @@ describe('tuningSummary thinking', () => {
     expect(tuningSummary({ thinking: 'off' })).toBe('think=off');
     expect(tuningSummary({ maxTokens: 8192, thinking: 'on' })).toBe('8k tok · think=on');
     expect(tuningSummary({ thinking: '' })).toBe('küresel');
+    expect(tuningSummary({ maxConcurrent: 6 })).toBe('6 conc'); // 2026-12-19
+    expect(tuningSummary({ maxConcurrent: 0 })).toBe('küresel');
   });
 });
 

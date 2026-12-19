@@ -11,7 +11,9 @@ package copilot
 //
 // KARAR — sağlayıcı sunucusu (host) başına ağırlıklı kapı:
 //
-//   etkileşimli  aynı anda en çok gateInteractiveMax
+//   etkileşimli  aynı anda en çok gateInteractiveMax (2026-12-19: profil
+//                maxConcurrent ile host başına yükseltilebilir; aynı host'u
+//                paylaşan profillerin en büyüğü — hostInteractiveLimits)
 //   arka plan    aynı anda en çok gateBackgroundMax; etkileşimli bir çağrı
 //                UÇUŞTA ya da BEKLİYORKEN yeni arka plan çağrısı başlamaz
 //
@@ -86,6 +88,9 @@ func gateClassOf(surface string) gateClass {
 // QA'da (4 eşzamanlı sohbet) kısa bir kılavuzlu anlatım 56,6 sn slot
 // bekledi, aynı anda diğerleri 2–9 sn — bekleme sınırsızdı.
 type hostGate struct {
+	// interMax — 2026-12-19: bu host'un etkileşimli sınırı; 0 = gateInteractiveMax.
+	// Profil kümesinden (hostInteractiveLimits) providerGate.setInteractiveLimits yazar.
+	interMax    int
 	inter, back int      // uçuşta
 	interWait   int      // bekleyen etkileşimli (= len(queue))
 	queue       []uint64 // bekleyen etkileşimli biletleri, geliş sırasıyla
@@ -99,7 +104,15 @@ func (g *hostGate) canStart(c gateClass, rank int) bool {
 	if c == gateBackground {
 		return g.back < gateBackgroundMax && g.inter == 0 && g.interWait == 0
 	}
-	return g.inter+rank < gateInteractiveMax
+	return g.inter+rank < g.interactiveMax()
+}
+
+// interactiveMax — yürürlükteki etkileşimli sınır (ayar yoksa gateInteractiveMax).
+func (g *hostGate) interactiveMax() int {
+	if g.interMax > 0 {
+		return g.interMax
+	}
+	return gateInteractiveMax
 }
 
 // rankOf — biletin sıradaki yeri; yoksa -1.
@@ -125,11 +138,41 @@ func (g *hostGate) dequeue(ticket uint64) {
 type providerGate struct {
 	mu      sync.Mutex
 	hosts   map[string]*hostGate
+	limits  map[string]int // host → etkileşimli sınır (yeni açılan host da alır)
 	changed chan struct{}
 }
 
 func newProviderGate() *providerGate {
-	return &providerGate{hosts: map[string]*hostGate{}, changed: make(chan struct{})}
+	return &providerGate{hosts: map[string]*hostGate{}, limits: map[string]int{}, changed: make(chan struct{})}
+}
+
+// setInteractiveLimits — operatör kararı 2026-12-19: host başına
+// etkileşimli sınırı profil kümesinden yazar; listede olmayan host varsayılana
+// (gateInteractiveMax) döner. Bir sınır değiştiyse bekleyenler uyandırılır
+// (yükselen sınır sıradakileri hemen başlatır; FIFO sırası aynen). Düşen
+// sınır uçuştaki çağrıyı kesmez — yalnız yenisi bekler.
+func (p *providerGate) setInteractiveLimits(limits map[string]int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	next := make(map[string]int, len(limits))
+	for h, n := range limits {
+		if n > 0 {
+			next[h] = n
+		}
+	}
+	changed := len(next) != len(p.limits)
+	for h, n := range next {
+		if p.limits[h] != n {
+			changed = true
+		}
+	}
+	p.limits = next
+	for h, g := range p.hosts {
+		g.interMax = next[h]
+	}
+	if changed {
+		p.broadcastLocked()
+	}
 }
 
 // gate — süreç-genelinde tek kapı (tüm profiller, host başına sayaç).
@@ -138,7 +181,7 @@ var gate = newProviderGate()
 func (p *providerGate) host(h string) *hostGate {
 	g := p.hosts[h]
 	if g == nil {
-		g = &hostGate{}
+		g = &hostGate{interMax: p.limits[h]}
 		p.hosts[h] = g
 	}
 	return g

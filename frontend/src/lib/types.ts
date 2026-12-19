@@ -1560,6 +1560,8 @@ export interface AIModelProfile {
   localOnly?: boolean;
   /** v0.10.2495 — metinden araç çağrısı yedeği: yok/'' = açık (bugünkü), 'off' = kapalı (sunucu tool_calls üretiyor) */
   textToolCalls?: AITextToolCalls;
+  /** 2026-12-19 — sunucuya aynı anda en çok etkileşimli çağrı (1..32); yok = 2; aynı host'u kullanan profillerin en büyüğü geçerli */
+  maxConcurrent?: number;
 }
 /** v0.10.1451 — /api/copilot/config kod okuma durumu (yalnız DevOps bağlıyken; adres yok). */
 export interface CopilotCodeRead { available: boolean; reason?: string; profileLabel?: string }
@@ -1589,6 +1591,7 @@ export interface AIModelProfileInput {
   headers?: Record<string, string>; // v0.10.1238 — tam liste; gönderilmeyen başlık silinir
   localOnly?: boolean;  // v0.10.1451 — admin beyanı; yalnız openai-uyumlu + özel host
   textToolCalls?: AITextToolCalls; // v0.10.2495 — '' otomatik | on | off
+  maxConcurrent?: number; // 2026-12-19 — 0 = varsayılan (2); yok = saklanan korunur
 }
 /** v0.10.2458 — yüzey başına düşünme kipi (GET/PUT /api/settings/ai/thinking). */
 export type AIThinkMode = 'off' | 'on' | 'inherit';

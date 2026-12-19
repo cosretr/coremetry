@@ -18376,3 +18376,11 @@ Operatör kararı; yerel deney (8 kol × 26 cevap, kör yargıç): döngü düş
 yetenek tablosunda LoopThinkingDefault="off" (yalnız qwen38FlashNext satırı); admin kaydı yoksa investigation yüzeyi
 düşünmesiz koşar. "Derin düşün" turunda döngü düşünür; kayıtlı admin kipi her zaman kazanır. Verifier ve other "on"
 kalır. Öteki ailelerde istek gövdesi bayt bayt aynı. Ayarlar › CoSRE düşünme tablosu model varsayılanını gösterir.
+
+## 2026-12-19 — Model sunucusu eşzamanlılığı profil başına ayarlanabilir
+
+Operatör kararı (prod ağ geçidi daha fazla eşzamanlı çağrıyı kaldırıyor). Profil alanı maxConcurrent (boş / 0 = 2,
+1..32). Kapı host anahtarlı olduğundan aynı host'u kullanan profillerin en büyüğü geçerli; ayarlamayan profil sınırı
+düşürmez. Profil kaydında ve config reload'da yeniden hesaplanır; yükselen sınır bekleyenleri FIFO sırasıyla başlatır,
+düşen sınır uçuştaki çağrıyı kesmez. Arka plan sınırı (1) değişmedi. Ayar yokken davranış aynı. Settings çevrilmediği
+için yeni İngilizce etiket admin sayacını 1593 → 1594 yükseltti.

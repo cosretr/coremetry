@@ -76,6 +76,8 @@ type aiProfileView struct {
 	StrictToolArgs bool `json:"strictToolArgs,omitempty"`
 	// v0.10.2495 — "" = metinden çağrı yedeği açık | "off" (loop-first dilim 1).
 	TextToolCalls string `json:"textToolCalls,omitempty"`
+	// 2026-12-19 — host başına etkileşimli çağrı sınırı (0/boş = 2).
+	MaxConcurrent int `json:"maxConcurrent,omitempty"`
 }
 
 func aiProfileViews(profiles []copilot.ModelProfile, defaultID string) []aiProfileView {
@@ -91,6 +93,7 @@ func aiProfileViews(profiles []copilot.ModelProfile, defaultID string) []aiProfi
 			LocalOnly:      p.LocalOnly,      // v0.10.1451
 			StrictToolArgs: p.StrictToolArgs, // v0.10.1456 (C1)
 			TextToolCalls:  p.TextToolCalls,  // v0.10.2495
+			MaxConcurrent:  p.MaxConcurrent,  // 2026-12-19
 		})
 	}
 	return out
@@ -158,6 +161,8 @@ type aiProfileInput struct {
 	StrictToolArgs *bool `json:"strictToolArgs"`
 	// v0.10.2495 — "" | "off"; form her kayıtta gönderir (toolset emsali).
 	TextToolCalls string `json:"textToolCalls"`
+	// 2026-12-19 — nil = MEVCUT değer korunur; 0 = varsayılan (2).
+	MaxConcurrent *int `json:"maxConcurrent"`
 }
 
 // aiProfileFromInput — SAF: gövdeden profil (kırpma + normalizasyon;
@@ -204,6 +209,7 @@ func (s *Server) putAIProfile(w http.ResponseWriter, r *http.Request) {
 	p.StrictToolArgs = resolveStrictToolArgs(in.StrictToolArgs, id, existing)
 	p.ThinkingSwitch = resolveThinkingSwitch(in.ThinkingSwitch, id, existing)             // v0.10.2458
 	p.ThinkingSwitchKind = resolveThinkingSwitchKind(in.ThinkingSwitchKind, id, existing) // v0.10.2656
+	p.MaxConcurrent = resolveMaxConcurrent(in.MaxConcurrent, id, existing)                // 2026-12-19
 	if err := copilot.ValidateProfile(p); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -271,7 +277,28 @@ func aiProfileUpsertAudit(p copilot.ModelProfile, hasKey bool) string {
 	return fmt.Sprintf("provider=%s model=%s baseUrl=%s hasKey=%v roles=%s", p.Provider, p.Model, p.BaseURL, hasKey, profileRolesAudit(p.Roles)) +
 		profileDeepAudit(p.Deep) + profileToolsetAudit(p.Toolset) + profileHeadersAudit(p.Headers) + profileLocalOnlyAudit(p.LocalOnly) + profileStrictAudit(p.StrictToolArgs) +
 		profileThinkingSwitchAudit(p.ThinkingSwitch) + profileTextToolCallsAudit(p.TextToolCalls) +
-		profileThinkingSwitchKindAudit(p.ThinkingSwitchKind)
+		profileThinkingSwitchKindAudit(p.ThinkingSwitchKind) + profileMaxConcurrentAudit(p.MaxConcurrent)
+}
+
+// profileMaxConcurrentAudit — 2026-12-19, SAF: yalnız ayarlıyken (varsayılanda satır bayt bayt eski).
+func profileMaxConcurrentAudit(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf(" maxConcurrent=%d", n)
+}
+
+// resolveMaxConcurrent — 2026-12-19, SAF: gövdede yoksa saklanan değer.
+func resolveMaxConcurrent(in *int, id string, existing []copilot.ModelProfile) int {
+	if in != nil {
+		return *in
+	}
+	for _, p := range existing {
+		if p.ID == id {
+			return p.MaxConcurrent
+		}
+	}
+	return 0
 }
 
 // profileThinkingSwitchKindAudit — v0.10.2656, SAF: yalnız beyan varken (otomatikte satır bayt bayt eski).

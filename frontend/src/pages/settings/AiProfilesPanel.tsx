@@ -53,11 +53,12 @@ const TEXT_CALLS_OPTIONS: ReadonlyArray<{ value: AITextToolCalls; label: string 
   { value: 'off', label: 'kapalı' },
 ];
 
-type Draft = { id: string; label: string; provider: AIProvider; baseUrl: string; apiKey: string; model: string; skipTls: boolean; maxTokens: string; temperature: string; timeoutS: string; thinking: AIThinking; thinkingSwitch: boolean; thinkingSwitchKind: AIThinkingSwitchKind; toolset: AIToolset; description: string; roles: Role[]; deep: boolean; headers: string; localOnly: boolean; textToolCalls: AITextToolCalls };
-const emptyDraft = (): Draft => ({ id: '', label: '', provider: 'openai', baseUrl: '', apiKey: '', model: '', skipTls: false, maxTokens: '', temperature: '', timeoutS: '', thinking: '', thinkingSwitch: false, thinkingSwitchKind: '', toolset: '', description: '', roles: [], deep: false, headers: '', localOnly: false, textToolCalls: '' });
+type Draft = { id: string; label: string; provider: AIProvider; baseUrl: string; apiKey: string; model: string; skipTls: boolean; maxTokens: string; temperature: string; timeoutS: string; maxConcurrent: string; thinking: AIThinking; thinkingSwitch: boolean; thinkingSwitchKind: AIThinkingSwitchKind; toolset: AIToolset; description: string; roles: Role[]; deep: boolean; headers: string; localOnly: boolean; textToolCalls: AITextToolCalls };
+const emptyDraft = (): Draft => ({ id: '', label: '', provider: 'openai', baseUrl: '', apiKey: '', model: '', skipTls: false, maxTokens: '', temperature: '', timeoutS: '', maxConcurrent: '', thinking: '', thinkingSwitch: false, thinkingSwitchKind: '', toolset: '', description: '', roles: [], deep: false, headers: '', localOnly: false, textToolCalls: '' });
 const draftOf = (p: AIModelProfile): Draft => ({
   id: p.id, label: p.label ?? '', provider: p.provider, baseUrl: p.baseUrl ?? '', apiKey: '', model: p.model ?? '', skipTls: !!p.skipTls,
   maxTokens: p.maxTokens ? String(p.maxTokens) : '', temperature: p.temperature === undefined || p.temperature === null ? '' : String(p.temperature), timeoutS: p.timeoutS ? String(p.timeoutS) : '',
+  maxConcurrent: p.maxConcurrent ? String(p.maxConcurrent) : '', // 2026-12-19
   thinking: p.thinking ?? '',
   thinkingSwitch: !!p.thinkingSwitch, // v0.10.2458
   thinkingSwitchKind: p.thinkingSwitchKind ?? '', // v0.10.2656 — alan yok = otomatik
@@ -104,6 +105,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
       maxTokens: draft.maxTokens ? Number(draft.maxTokens) : undefined,
       temperature: draft.temperature === '' ? undefined : Number(draft.temperature),
       timeoutS: draft.timeoutS ? Number(draft.timeoutS) : undefined,
+      maxConcurrent: draft.maxConcurrent.trim() ? Number(draft.maxConcurrent) : 0, // 2026-12-19 — boş = 0 (varsayılan 2; gönderilir: eski ayar temizlenebilsin)
       thinking: draft.thinking || undefined,
       thinkingSwitch: draft.provider === 'openai' && draft.thinkingSwitch, // v0.10.2458
       thinkingSwitchKind: draft.provider === 'openai' ? draft.thinkingSwitchKind : '', // v0.10.2656 — '' = otomatik (sunucu openai dışını reddeder)
@@ -268,6 +270,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
                 <Field label="Max tokens" small hint="boş = küresel" value={draft.maxTokens} onChange={e => set({ maxTokens: e.target.value })} inputMode="numeric" />
                 <Field label="Temperature" small hint="boş = küresel; 0 bir değerdir; Anthropic profillerinde uygulanmaz" value={draft.temperature} onChange={e => set({ temperature: e.target.value })} inputMode="decimal" />
                 <Field label="Timeout (s)" small hint="boş = küresel" value={draft.timeoutS} onChange={e => set({ timeoutS: e.target.value })} inputMode="numeric" />
+                <Field label="Max concurrent calls" small hint="boş = 2; aynı sunucuyu kullanan profillerin en büyüğü geçerli" value={draft.maxConcurrent} onChange={e => set({ maxConcurrent: e.target.value })} inputMode="numeric" />
               </div>
               {/* v0.10.534 (modelcaps) — düşünme anahtarı modelin ailesine göre gövdeye iner
                   (Qwen3: chat_template_kwargs.enable_thinking); anahtarı bilinmeyen ailede
