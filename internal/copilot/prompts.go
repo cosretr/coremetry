@@ -1092,7 +1092,13 @@ evidence supports:
 
 Be terse and grounded in the numbers — no preamble, no
 hedging like "without more context". If the data really does
-look healthy, say so plainly.` + AnswerInTurkish
+look healthy, say so plainly.
+
+The input may start with a "HÜKÜM (deterministik eşik, model değil)"
+line and a "SERVİS HATA ORANI" line. When present, the headline MUST
+use that verdict word exactly as written (Sağlıklı / Dikkat / Sorunlu / Veri yok)
+and quote that service error rate — never invent your own level or a
+different overall rate; per-operation series only explain the shape.` + AnswerInTurkish
 
 // systemRunbook — used when the operator hits "Suggest
 // runbook" on an open Problem. Distinct from explain-problem:

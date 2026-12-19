@@ -361,8 +361,8 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
           )}
         </div>
         {/* v0.10.2208 (operatör) — span panelinin kendi "Ask CoSRE" düğmesi
-            kalktı: trace başlığındaki "Ask CoSRE" yeterli. Span açıklaması
-            ?ai=span:<traceId>:<spanId> derin linki ve arşivden hâlâ açılır. */}
+            kalktı: trace başlığındaki "Ask CoSRE" yeterli. 2026-12-19 (S15) —
+            ?ai=span:… özne türü de kaldırıldı. */}
         {/* v0.10.1955 (operatör: "db sorguları Toad gibi highlight edilebilir mi") — DB span'inde
             sorgu metni renkli blok + kopyala (coremetry/SqlCode, Database sayfasıyla aynı bileşen). */}
         {spanSql && (

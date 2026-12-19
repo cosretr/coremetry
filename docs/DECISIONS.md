@@ -18318,3 +18318,16 @@ grafiğinde lejant eşiği ve gölge Problem'in kayıtlı eşiğinden okunur.
   Sorunlu); eski 2 % / 5 % ve "en az 5 hatalı span" tabanı kalktı; açık problem kendi satırında. HCCatalogVersion hc-v5.
 - S7 (D3 = a): mutlak gecikme hükmü yalnız gecikme SLO'su varsa ("Gecikme SLO'su" satırı; ihlal Dikkat). SLO yoksa
   satır "SLO yok: gecikme yalnız önceki pencereye göre" der.
+
+## 2026-12-19 — Denetim S13 / S14 / S15 + S16 mockup: AI girişleri
+
+- S15 (D8 = a): üreticisi olmayan `?ai=` türleri (span, incident, charts, log-spike) ve POST /api/copilot/explain-service
+  ucu kaldırıldı; sohbet turunun kurucusu yerinde. Eski paylaşılmış bu linkler artık sohbet turu açmaz; kayıtlı
+  sohbetler metin ve kart olarak çizilir. Ö3 zaten kaldırılmıştı. Yeni yetim adaylar (explain-span, explain-incident,
+  explain-charts, explain-log-spike HTTP uçları) ayrı karar.
+- S13: arama ✨ servis sağlığı guided HÜKÜM'le aynı okumayı, eşiği ve oranı kullanır (açık P1/P2 kırılımı dahil); fark
+  yalnız guided'ın tarama bulgusu.
+- S14: sayfa bağlamı `database`, `statement` (hash), `topic` anahtarlarını taşır; Databases / Messaging sayfalarında
+  hazır sorular.
+- S16 (D9 = a): log AI girişlerinin birleşmesi için mockup (docs/frontend/mockups/logs-ai-explain.html); ürün kodu yok.
+- S12 (explain_problem girdisi) S1 ile zaten düzeldi; ayrı değişiklik yok.

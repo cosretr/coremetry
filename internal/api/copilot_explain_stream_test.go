@@ -331,7 +331,6 @@ var explainStreamWired = []string{
 	"copilotExplainProblem",
 	"copilotExplainIncident",
 	"copilotExplainAnomaly",
-	"copilotExplainServiceHealth",
 	"copilotExplainException",
 	"copilotRunbook",
 	"runbookUpdateSuggest", // v0.9.1198 Faz 5.5

@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="tr" data-theme="redhat">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logları açıkla — tek giriş (mockup, S16)</title>
+<style>
+/* Token değerleri frontend/src/styles/tokens.css + globals.css'ten (redhat + dark). Statik mockup; ürün kodu değildir.
+   Harici istek yok: yazı tipi sistemden. */
+:root{
+  --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+:root[data-theme="redhat"]{
+  --bg0:#f4f4f5;--bg1:#ffffff;--bg2:#fafafa;--bg3:#ececee;
+  --border:#e4e4e7;--divider:#ebebed;--border-control:#a1a1aa;--border-strong:#71717a;
+  --text:#09090b;--text2:#52525b;--text3:#63636b;--text-faint:#8b8b93;
+  --accent:#0066cc;--accent2:#0066cc;--accent-hover:#004080;--on-accent:#ffffff;--focus:#0066cc;
+  --accent-bg:#e7f1fa;--accent-border:#bee1f4;
+  --ok:#317928;--warn:#795600;--warn-solid:#b08307;--err:#c9190b;--err-solid:#c9190b;--info:#0066cc;
+  --ok-bg:#eef4ed;--warn-bg:#fdf5e0;--err-bg:#fbefee;--info-bg:#e7f1fa;
+  --shadow-sm:0 1px 2px rgba(21,21,21,.08);--shadow-pop:0 8px 24px rgba(21,21,21,.16);
+  --radius-xs:3px;--radius-sm:4px;--radius:6px;--radius-lg:8px;
+  --nav-bg:#18181b;--nav-text:#fafafa;--nav-text2:#d4d4d8;--nav-border:#3f3f46;--nav-hover:#212125;--nav-active:#73bcf7;
+  --logo:#ee0000;color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg0:#09090b;--bg1:#18181b;--bg2:#212125;--bg3:#27272a;
+  --border:#3f3f46;--divider:#2c2c31;--border-control:#52525b;--border-strong:#71717a;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --accent:#2d73d8;--accent2:#6ba6fb;--accent-hover:#1d65c9;--on-accent:#ffffff;--focus:#6ba6fb;
+  --accent-bg:#253040;--accent-border:#294d82;
+  --ok:#4db96b;--warn:#f3b94c;--warn-solid:#f3b94c;--err:#fe7f73;--err-solid:#cc4740;--info:#6ba6fb;
+  --ok-bg:#293933;--warn-bg:#3d392f;--err-bg:#3e3234;--info-bg:#253040;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.25);--shadow-pop:0 8px 24px rgba(0,0,0,.45);
+  --radius-xs:4px;--radius-sm:6px;--radius:8px;--radius-lg:12px;
+  --nav-bg:#18181b;--nav-text:#fafafa;--nav-text2:#d4d4d8;--nav-border:#3f3f46;--nav-hover:#212125;--nav-active:#6ba6fb;
+  --logo:#ee0000;color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg0);color:var(--text);font:13px/1.5 var(--font-sans)}
+button{font:inherit;color:inherit}
+.mono{font-family:var(--font-mono);font-size:12px}
+.muted{color:var(--text3)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* mockup kromu (ürün arayüzü değil) */
+.mk{margin:12px 16px;padding:10px 12px;border:1px dashed var(--border-strong);border-radius:var(--radius);background:var(--bg1);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.mk-tag{font-size:12px;font-weight:700;color:var(--warn);border:1px dashed var(--warn);border-radius:var(--radius-xs);padding:0 6px}
+.mk-sp{flex:1}
+.mk-note{margin:8px 0 0;padding:6px 10px;border-left:3px dashed var(--warn);color:var(--text2);font-size:12px;background:var(--bg1)}
+
+.btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid transparent;background:transparent;cursor:pointer;white-space:nowrap;font-size:13px;font-weight:500}
+.btn.primary{background:var(--accent);color:var(--on-accent)} .btn.primary:hover{background:var(--accent-hover)}
+.btn.sec{border-color:var(--border-control);background:var(--bg1)} .btn.sec:hover{background:var(--bg2)}
+.btn.ghost:hover{background:var(--bg2)}
+.btn.sm{height:24px;padding:0 8px;font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden;background:var(--bg1)}
+.seg button{height:26px;padding:0 10px;border:0;border-right:1px solid var(--border);background:transparent;cursor:pointer;font-size:12px;font-weight:500;color:var(--text2)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent-bg);color:var(--accent2);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--border);background:var(--bg2);color:var(--text2);white-space:nowrap}
+.chip b{font-weight:600;color:var(--text)}
+.chip.off{border-style:dashed;color:var(--text-faint);text-decoration:line-through}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.badge{display:inline-flex;padding:0 7px;border-radius:var(--radius-sm);font-size:12px;font-weight:600}
+.badge.err{background:var(--err-bg);color:var(--err)} .badge.warn{background:var(--warn-bg);color:var(--warn)} .badge.info{background:var(--info-bg);color:var(--info)}
+.card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm)}
+.pop{position:absolute;right:0;top:34px;z-index:20;width:380px;max-width:calc(100vw - 32px);background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-pop);padding:8px}
+.pop h6{margin:4px 6px 6px;font-size:12px;font-weight:600;color:var(--text3)}
+.opt{display:flex;gap:8px;align-items:flex-start;padding:6px;border-radius:var(--radius-xs);cursor:pointer}
+.opt:hover,.opt.on{background:var(--bg2)}
+.opt input{margin-top:3px}
+.opt .d{font-size:12px;color:var(--text3)}
+.opt[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+
+/* kabuk */
+.shell{display:grid;grid-template-columns:184px minmax(0,1fr) 320px;margin:0 16px 24px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--bg0);min-height:560px}
+.shell.nochat{grid-template-columns:184px minmax(0,1fr)}
+.nav{background:var(--nav-bg);color:var(--nav-text);border-right:1px solid var(--nav-border);padding:12px 0}
+.logo{display:flex;align-items:center;gap:8px;padding:0 16px 12px;font-weight:700}
+.logo i{width:20px;height:20px;border-radius:4px;background:var(--logo);color:#fff;font:700 12px/20px var(--font-sans);text-align:center;font-style:normal}
+.nav a{display:block;padding:7px 16px;color:var(--nav-text2);border-left:2px solid transparent;text-decoration:none}
+.nav a.on{color:var(--nav-active);border-left-color:var(--accent);background:var(--nav-hover);font-weight:600}
+.main{min-width:0;padding:0 16px 16px}
+.ctx{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border);margin-bottom:12px}
+.ctx h1{font-size:18px;margin:0 8px 0 0;font-weight:600}
+.sp{flex:1}
+.tool{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.q{flex:1 1 260px;height:30px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--bg1);padding:0 10px;display:flex;align-items:center;gap:8px}
+.rel{position:relative}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;color:var(--text3);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--border);background:var(--bg2)}
+td{padding:6px 8px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr.sel td{background:var(--accent-bg)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.tabs span{padding:6px 10px;font-size:13px;color:var(--text3)} .tabs span.on{color:var(--text);box-shadow:inset 0 -2px 0 var(--accent);font-weight:600}
+
+.ctxbox{margin-top:8px;padding:8px;border-top:1px solid var(--divider)}
+.ctxbox .lbl{font-size:12px;color:var(--text3);margin-bottom:4px}
+.ctxbox .chips{display:flex;flex-wrap:wrap;gap:4px}
+.note{margin-top:6px;font-size:12px;color:var(--warn);background:var(--warn-bg);border-radius:var(--radius-xs);padding:4px 8px}
+
+/* CoSRE yan paneli */
+.chat{background:var(--bg1);border-left:1px solid var(--border);display:flex;flex-direction:column}
+.chat header{padding:10px 12px;border-bottom:1px solid var(--border);font-weight:600;display:flex;align-items:center;gap:6px}
+.msgs{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1}
+.u{align-self:flex-end;max-width:92%;background:var(--accent-bg);color:var(--text);border:1px solid var(--accent-border);border-radius:var(--radius);padding:6px 10px;font-size:12px}
+.a{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-size:12px}
+.a h5{margin:0 0 4px;font-size:12px}
+.steps{font-size:12px;color:var(--text3)}
+
+/* bugün görünümü */
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:0 16px 24px}
+.entry{padding:12px}
+.entry h3{margin:0 0 2px;font-size:14px}
+.entry .where{font-size:12px;color:var(--text3);margin-bottom:8px}
+.entry .lbl{font-size:12px;color:var(--text3);margin:6px 0 4px}
+.entry .chips{display:flex;flex-wrap:wrap;gap:4px}
+.info{margin:0 16px 16px}
+.info summary{cursor:pointer;color:var(--text2);font-size:12px}
+.info div{font-size:12px;color:var(--text2);padding:6px 0 0 14px}
+</style>
+</head>
+<body>
+
+<div class="mk">
+  <span class="mk-tag">Mockup · S16 · ürün kodu değil</span>
+  <div class="seg" role="tablist" aria-label="Görünüm">
+    <button class="on" data-view="today">Bugün: dört giriş</button>
+    <button data-view="logs">Öneri: Logs</button>
+    <button data-view="svc">Öneri: Servis → Logs</button>
+  </div>
+  <span class="mk-sp"></span>
+  <div class="seg" aria-label="Tema">
+    <button class="on" data-theme-btn="redhat">Red Hat</button>
+    <button data-theme-btn="dark">Koyu</button>
+  </div>
+</div>
+
+<!-- ───────────────────── BUGÜN ───────────────────── -->
+<section id="v-today">
+  <p class="mk-note" style="margin:0 16px 12px">Bugün log için dört ayrı AI girişi var; her biri farklı bağlam gönderiyor ve farklı bir cevap motoruna gidiyor.</p>
+  <div class="grid4">
+    <div class="card entry">
+      <h3>✨ Bu logları açıkla</h3>
+      <div class="where">Logs araç çubuğu</div>
+      <div class="lbl">Giden bağlam</div>
+      <div class="chips"><span class="chip"><b>arama</b> "timeout"</span><span class="chip"><b>süzgeç</b> level ≥ ERROR</span><span class="chip"><b>pencere</b> son 1 saat</span><span class="chip">seçili satırlar</span></div>
+      <div class="lbl">Cevap</div><span class="badge info">ayrı panel, sohbet değil</span>
+    </div>
+    <div class="card entry">
+      <h3>✨ Desenleri açıkla</h3>
+      <div class="where">Logs → Desenler sekmesi</div>
+      <div class="lbl">Giden bağlam</div>
+      <div class="chips"><span class="chip"><b>servis</b> checkout</span><span class="chip"><b>cluster</b> cluster-a</span><span class="chip"><b>env</b> prod</span><span class="chip"><b>arama</b> "timeout"</span><span class="chip"><b>seviye</b> ERROR</span><span class="chip"><b>pencere</b> son 1 saat</span></div>
+      <div class="lbl">Cevap</div><span class="badge info">ayrı panel</span>
+    </div>
+    <div class="card entry">
+      <h3>Log özeti</h3>
+      <div class="where">Servis → Logs sekmesi</div>
+      <div class="lbl">Giden bağlam</div>
+      <div class="chips"><span class="chip"><b>servis</b> checkout</span><span class="chip"><b>env</b> prod</span><span class="chip"><b>pencere</b> son 1 saat</span><span class="chip off">arama "timeout"</span><span class="chip off">seviye ERROR</span></div>
+      <div class="note">Ekranda süzgeç varken özet tüm logları anlatır; kullanıcıya söylenmiyor.</div>
+    </div>
+    <div class="card entry">
+      <h3>İçgörü kartı · Sohbette sor</h3>
+      <div class="where">Sinyaller → log deseni satırı</div>
+      <div class="lbl">Giden bağlam</div>
+      <div class="chips"><span class="chip"><b>desen</b> #7f3a…</span></div>
+      <div class="lbl">Cevap</div><span class="badge info">kart + sohbete aktar</span>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────── ÖNERİ: LOGS ───────────────────── -->
+<section id="v-logs" hidden>
+  <div class="shell nochat" id="logsShell">
+    <nav class="nav">
+      <div class="logo"><i>C</i>Coremetry</div>
+      <a>Servisler</a><a>Trace'ler</a><a class="on">Logs</a><a>Metrikler</a><a>Problemler</a>
+    </nav>
+    <main class="main">
+      <div class="ctx"><h1>Logs</h1><span class="chip"><b>env</b> prod</span><span class="sp"></span><button class="btn sec sm">Son 1 saat</button></div>
+      <div class="tool">
+        <div class="q"><span class="mono">level:ERROR AND "timeout"</span></div>
+        <span class="chip"><b>servis</b> checkout</span>
+        <div class="rel">
+          <button class="btn primary" id="explainBtn" aria-haspopup="dialog" aria-expanded="true">✨ Logları açıkla ▾</button>
+          <div class="pop" id="pop" role="dialog" aria-label="Kapsam">
+            <h6>Neyi açıklayalım?</h6>
+            <label class="opt" data-scope="rows"><input type="radio" name="scope"><span><b>Seçili satırlar</b> <span class="muted">(2)</span><div class="d">İşaretlediğiniz satırlar ve çevreleri</div></span></label>
+            <label class="opt" data-scope="pattern"><input type="radio" name="scope"><span><b>Bu desen</b><div class="d">Seçili desenin örnekleri ve artışı</div></span></label>
+            <label class="opt on" data-scope="query"><input type="radio" name="scope" checked><span><b>Bu sorgunun sonucu</b> <span class="muted">(1.842 satır)</span><div class="d">Ekrandaki arama, süzgeç ve pencere aynen</div></span></label>
+            <label class="opt" data-scope="service"><input type="radio" name="scope"><span><b>Servis logları</b><div class="d">checkout'un tüm logları, bu pencerede</div></span></label>
+            <div class="ctxbox">
+              <div class="lbl">CoSRE'ye giden bağlam</div>
+              <div class="chips" id="ctxChips"></div>
+              <div class="note" id="ctxNote" hidden></div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+              <button class="btn ghost sm" id="cancelBtn">Vazgeç</button>
+              <button class="btn primary sm" id="askBtn">Sohbette açıkla</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tabs"><span class="on">Satırlar</span><span>Desenler</span></div>
+      <table>
+        <thead><tr><th style="width:24px"></th><th style="width:96px">Zaman</th><th style="width:64px">Seviye</th><th style="width:110px">Servis</th><th>Mesaj</th></tr></thead>
+        <tbody>
+          <tr class="sel"><td><input type="checkbox" checked aria-label="seç"></td><td class="mono">14:05:12</td><td><span class="badge err">ERROR</span></td><td>checkout</td><td class="mono">payment call timeout after 3000 ms (orders-api)</td></tr>
+          <tr class="sel"><td><input type="checkbox" checked aria-label="seç"></td><td class="mono">14:05:09</td><td><span class="badge err">ERROR</span></td><td>checkout</td><td class="mono">payment call timeout after 3000 ms (orders-api)</td></tr>
+          <tr><td><input type="checkbox" aria-label="seç"></td><td class="mono">14:04:58</td><td><span class="badge err">ERROR</span></td><td>checkout</td><td class="mono">retry 2/3 for POST /charge: timeout</td></tr>
+          <tr><td><input type="checkbox" aria-label="seç"></td><td class="mono">14:04:41</td><td><span class="badge err">ERROR</span></td><td>checkout</td><td class="mono">db pool wait timeout (db.example.test)</td></tr>
+        </tbody>
+      </table>
+    </main>
+    <aside class="chat" id="chat" hidden>
+      <header>CoSRE <span class="muted" style="font-weight:400">· sohbet</span></header>
+      <div class="msgs">
+        <div class="u" id="chatUser"></div>
+        <div class="steps">⚙ log desenleri · ⚙ seçili satırlar · ⚙ hata trace'leri</div>
+        <div class="a"><h5>Ne oldu</h5>checkout'ta 14:03'ten beri ödeme çağrıları 3 sn'de zaman aşımına düşüyor; satırların %71'i aynı desen.<h5 style="margin-top:6px">Sonraki adım</h5>orders-api'nin POST /charge gecikmesine bakın.</div>
+      </div>
+    </aside>
+  </div>
+  <details class="info"><summary>Bilgi: eski girişler nereye gitti?</summary>
+    <div>"Bu logları açıkla" → <b>Seçili satırlar</b> ya da <b>Bu sorgunun sonucu</b>. "Desenleri açıkla" ve içgörü kartı → <b>Bu desen</b>. Servis sekmesindeki "Log özeti" → <b>Servis logları</b>. Dört kapsam aynı sohbet turuna, aynı kanıt katmanına gider.</div>
+  </details>
+</section>
+
+<!-- ───────────────────── ÖNERİ: SERVİS → LOGS ───────────────────── -->
+<section id="v-svc" hidden>
+  <div class="shell nochat">
+    <nav class="nav">
+      <div class="logo"><i>C</i>Coremetry</div>
+      <a class="on">Servisler</a><a>Trace'ler</a><a>Logs</a><a>Metrikler</a><a>Problemler</a>
+    </nav>
+    <main class="main">
+      <div class="ctx"><h1>checkout</h1><span class="chip"><b>env</b> prod</span><span class="sp"></span><button class="btn sec sm">Son 1 saat</button></div>
+      <div class="tabs"><span>Genel</span><span>Operasyonlar</span><span class="on">Logs</span><span>Pod'lar</span></div>
+      <div class="tool">
+        <div class="q"><span class="mono">"timeout"</span></div>
+        <span class="chip"><b>seviye</b> ERROR</span>
+        <div class="rel">
+          <button class="btn primary">✨ Logları açıkla ▾</button>
+          <div class="pop" role="dialog" aria-label="Kapsam" style="position:absolute">
+            <h6>Neyi açıklayalım?</h6>
+            <label class="opt on"><input type="radio" name="scope2" checked><span><b>Bu sorgunun sonucu</b> <span class="muted">(212 satır)</span><div class="d">Varsayılan: ekranda süzgeç olduğu için</div></span></label>
+            <label class="opt"><input type="radio" name="scope2"><span><b>Servis logları</b><div class="d">checkout'un tüm logları</div></span></label>
+            <div class="ctxbox">
+              <div class="lbl">CoSRE'ye giden bağlam (Servis logları seçilirse)</div>
+              <div class="chips"><span class="chip"><b>servis</b> checkout</span><span class="chip"><b>env</b> prod</span><span class="chip"><b>pencere</b> son 1 saat</span><span class="chip off">arama "timeout"</span><span class="chip off">seviye ERROR</span></div>
+              <div class="note">Ekrandaki arama ve seviye süzgeci bu kapsama girmez: özet servisin tüm loglarını anlatır.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:220px;font-size:12px">Süzgeç yoksa varsayılan kapsam "Servis logları" olur ve not çıkmaz.</p>
+    </main>
+  </div>
+</section>
+
+<div class="mk" style="display:block">
+  <span class="mk-tag">Açık kararlar</span>
+  <ol style="margin:8px 0 0;padding-left:20px;font-size:12px;color:var(--text2)">
+    <li>Dört giriş tek düğmede birleşir: "Logları açıkla" + kapsam seçimi (seçili satırlar / bu desen / bu sorgunun sonucu / servis logları). Varsayılan: satır seçiliyse "Seçili satırlar", desen sekmesindeyse "Bu desen", yoksa "Bu sorgunun sonucu".</li>
+    <li>Cevap ayrı panel yerine CoSRE sohbet turu olur (kullanıcı turu kapsamı ve bağlamı yazar). Ayrı panel kalkar.</li>
+    <li>Servis logları kapsamında ekrandaki arama/seviye gitmez ve bu not görünür; alternatif: süzgeci de uygulayan bir anahtar.</li>
+    <li>Sinyallerdeki içgörü kartı kalır; "Sohbette sor" düğmesi "Bu desen" kapsamıyla aynı tura gider.</li>
+    <li>Seçili desen yoksa "Bu desen" seçeneği soluk ve seçilemez; seçili satır yoksa "Seçili satırlar" soluk.</li>
+  </ol>
+</div>
+
+<script>
+// Yalnız görünüm, tema ve panel geçişi (veri üretimi yok).
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x === b));
+  for (const v of ['today', 'logs', 'svc']) document.getElementById('v-' + v).hidden = v !== b.dataset.view;
+}));
+document.querySelectorAll('[data-theme-btn]').forEach(b => b.addEventListener('click', () => {
+  document.documentElement.dataset.theme = b.dataset.themeBtn;
+  document.querySelectorAll('[data-theme-btn]').forEach(x => x.classList.toggle('on', x === b));
+}));
+const CTX = {
+  rows:    { on: ['<b>servis</b> checkout', '<b>satır</b> 2 seçili', '<b>pencere</b> son 1 saat', '<b>env</b> prod'], off: [], label: 'seçili 2 satır' },
+  pattern: { on: ['<b>desen</b> "payment call timeout after <*> ms"', '<b>servis</b> checkout', '<b>pencere</b> son 1 saat', '<b>env</b> prod'], off: [], label: 'bu desen' },
+  query:   { on: ['<b>arama</b> "timeout"', '<b>süzgeç</b> level ≥ ERROR', '<b>servis</b> checkout', '<b>pencere</b> son 1 saat', '<b>env</b> prod'], off: [], label: 'bu sorgunun sonucu' },
+  service: { on: ['<b>servis</b> checkout', '<b>pencere</b> son 1 saat', '<b>env</b> prod'], off: ['arama "timeout"', 'süzgeç level ≥ ERROR'], label: 'servis logları',
+             note: 'Ekrandaki arama ve süzgeç bu kapsama girmez: özet checkout\'un tüm loglarını anlatır.' },
+};
+let scope = 'query';
+function renderCtx() {
+  const c = CTX[scope];
+  document.getElementById('ctxChips').innerHTML =
+    c.on.map(x => '<span class="chip">' + x + '</span>').join('') + c.off.map(x => '<span class="chip off">' + x + '</span>').join('');
+  const n = document.getElementById('ctxNote');
+  n.hidden = !c.note; n.textContent = c.note || '';
+  document.querySelectorAll('#pop .opt').forEach(o => o.classList.toggle('on', o.dataset.scope === scope));
+}
+document.querySelectorAll('#pop .opt').forEach(o => o.addEventListener('click', () => {
+  scope = o.dataset.scope; o.querySelector('input').checked = true; renderCtx();
+}));
+document.getElementById('explainBtn').addEventListener('click', () => {
+  const p = document.getElementById('pop'); p.hidden = !p.hidden;
+  document.getElementById('explainBtn').setAttribute('aria-expanded', String(!p.hidden));
+});
+document.getElementById('cancelBtn').addEventListener('click', () => { document.getElementById('pop').hidden = true; });
+document.getElementById('askBtn').addEventListener('click', () => {
+  const c = CTX[scope];
+  document.getElementById('chatUser').textContent = 'Logları açıkla · ' + c.label + ' · checkout · son 1 saat' +
+    (scope === 'query' ? ' · level ≥ ERROR · "timeout"' : '');
+  document.getElementById('chat').hidden = false;
+  document.getElementById('logsShell').classList.remove('nochat');
+  document.getElementById('pop').hidden = true;
+});
+renderCtx();
+</script>
+</body>
+</html>

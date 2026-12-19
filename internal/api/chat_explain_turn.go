@@ -49,8 +49,9 @@ import (
 )
 
 // chatExplainAsk — context.explainAsk: istemcinin yapısal açıklama niyeti.
-// v0.10.1405 — tür kümesi kayıttan (chat_explain_registry.go: span, problem,
-// incident, anomaly, service-health, runbook, log); `subject` = `?ai=` kodeği
+// v0.10.1405 — tür kümesi kayıttan (chat_explain_registry.go: problem,
+// anomaly, service-health, runbook, log; 2026-12-19 S15 — span / incident
+// kalktı); `subject` = `?ai=` kodeği
 // (aiSubject.ts formatAiParam) — kimliği tek alana sığmayan türlerde
 // (span / service-health / log) ZORUNLU, basit türlerde isteğe bağlı (verilirse
 // tür + kimlik eşleşmeli).
@@ -112,7 +113,7 @@ const (
 type chatExplainMeta struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
-	// Subject — v0.10.1405: kanonik `?ai=` kodeği (span / service-health / log);
+	// Subject — v0.10.1405: kanonik `?ai=` kodeği (service-health / log / metric_panel);
 	// istemci takip bağlamını ve kanıtı bundan kurar. Basit türlerde boş.
 	Subject string `json:"subject,omitempty"`
 	Surface string `json:"surface,omitempty"`
@@ -175,7 +176,7 @@ func normalizeExplainAsk(a *chatExplainAsk) (chatExplainAsk, bool) {
 		if !explainFingerprintOK(id) {
 			return chatExplainAsk{}, false
 		}
-	case explainAskProblem, explainAskIncident, explainAskAnomaly, explainAskRunbook:
+	case explainAskProblem, explainAskAnomaly, explainAskRunbook:
 		if !explainFingerprintOK(id) {
 			return chatExplainAsk{}, false
 		}
@@ -184,19 +185,12 @@ func normalizeExplainAsk(a *chatExplainAsk) (chatExplainAsk, bool) {
 				return chatExplainAsk{}, false
 			}
 		}
-	case explainAskSpan, explainAskServiceHealth, explainAskLog, explainAskCharts, explainAskLogSpike:
+	case explainAskServiceHealth, explainAskLog:
 		subj, ok := parseAiSubject(rawSubj)
 		if !ok || subj.Kind != kind || (id != "" && id != subj.ID) {
 			return chatExplainAsk{}, false
 		}
-		switch {
-		case kind == explainAskSpan:
-			if !explainFingerprintOK(subj.ID) || !explainFingerprintOK(subj.SpanID) {
-				return chatExplainAsk{}, false
-			}
-		case kind == explainAskLogSpike && subj.ID == "":
-			// v0.10.1407 — filo geneli log artışı (`log-spike:*:…`): kimlik boş meşru.
-		case !explainNameOK(subj.ID):
+		if !explainNameOK(subj.ID) {
 			return chatExplainAsk{}, false
 		}
 		return chatExplainAsk{Kind: kind, ID: subj.ID, Subject: formatAiSubject(subj), Src: src, Fresh: a.Fresh}, true
@@ -345,8 +339,6 @@ func explainTurnNotFoundTR(a chatExplainAsk) string {
 		return "Trace `" + a.ID + "` bulunamadı — ne Tempo'da ne ClickHouse'ta var. Trace örneklenmemiş olabilir (log satırındaki trace kimliği her zaman saklanmaz), saklama süresi dolmuş ya da kimlik yanlış olabilir."
 	case explainAskException:
 		return "Exception grubu `" + a.ID + "` bulunamadı — silinmiş ya da kimlik yanlış olabilir."
-	case explainAskSpan: // v0.10.1405
-		return "Span bulunamadı — trace `" + a.ID + "` ya da içindeki span artık yok (saklama süresi dolmuş ya da kimlik yanlış olabilir)."
 	case explainAskLog: // v0.10.1405
 		return "Log satırı yeniden okunamadı (saklama süresi dolmuş ya da kaynak değişmiş olabilir)."
 	}

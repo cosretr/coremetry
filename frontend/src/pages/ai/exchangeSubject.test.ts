@@ -52,7 +52,6 @@ describe('v0.10.1645 — exchangeSubjectRef', () => {
       [explainCodeTurnText('trace', TR), 'trace'],
       [explainTurnText({ kind: 'exception', id: 'a1b2c3d4e5f60718' }, 'NullPointerException'), 'exception'],
       [explainTurnText({ kind: 'problem', id: 'p-1234567890' }), 'problem'],
-      [explainTurnText({ kind: 'incident', id: 'inc-000123' }), 'incident'],
       [explainTurnText({ kind: 'anomaly', id: 'an-0000123' }), 'anomaly'],
       [explainTurnText({ kind: 'runbook', id: 'p-1234567890' }), 'runbook'],
     ];

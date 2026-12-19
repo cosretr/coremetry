@@ -179,8 +179,9 @@ func LogPatternPromptUser(ev LogPatternEvidence) string {
 //
 // Etiketler İNGİLİZCE ve bu bilinçli: SystemPromptSlowQuery gövdesi
 // "You receive: the normalized statement, a real sample with literals,
-// the DB engine name, and the aggregate stats" diye SAYIYOR ve bugünkü
-// /api/copilot/explain-slow-query gövdesi de bu etiketlerle yazılıyor.
+// the DB engine name, and the aggregate stats" diye SAYIYOR; eski
+// /api/copilot/explain-slow-query gövdesi (v0.9.1209'da söküldü) de bu
+// etiketlerle yazılıyordu.
 // Cevap dili AnswerInTurkish ile sistem tarafında sabit.
 //
 // Eski gövdeden İKİ FARK, ikisi de kartın lehine:

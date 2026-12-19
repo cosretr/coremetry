@@ -125,11 +125,10 @@ func (s *Server) registerAIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST   /api/copilot/explain-problem/{id}", s.requireCopilot(s.copilotExplainProblem))
 	mux.HandleFunc("POST   /api/copilot/explain-incident/{id}", s.requireCopilot(s.copilotExplainIncident))
 	mux.HandleFunc("POST   /api/copilot/explain-anomaly/{id}", s.requireCopilot(s.copilotExplainAnomaly))
-	mux.HandleFunc("POST   /api/copilot/explain-service", s.requireCopilot(s.copilotExplainServiceHealth))
-	// v0.9.1031 — ServiceCharts AI çekmecesi (onaylı mockup). explain-service
-	// (AI triage) DURUYOR: guided chat'in service-health öznesi onu kullanır.
-	// Bu yüzey grafiklere özgü ve daha geniş kanıt taşır; ai_calls'ta
-	// "explain-charts" olarak AYRI görünür.
+	// 2026-12-19 (S15, D8 a) — POST /api/copilot/explain-service kaldırıldı
+	// (istemcide çağıranı yoktu); kurucusu sohbet turunda yaşıyor
+	// (explain_service_health.go). v0.9.1031 — ServiceCharts AI çekmecesi;
+	// ai_calls'ta "explain-charts" olarak AYRI görünür.
 	mux.HandleFunc("POST   /api/copilot/explain-charts", s.requireCopilot(s.copilotExplainCharts))
 	mux.HandleFunc("POST   /api/copilot/explain-shift", s.requireCopilot(s.explainShift))                     // v0.9.1071 — /shift ✨
 	mux.HandleFunc("POST   /api/copilot/explain-alert-noise", s.requireCopilot(s.explainAlertNoise))          // v0.9.1080 — F3.3 gürültü anlatıcısı ✨

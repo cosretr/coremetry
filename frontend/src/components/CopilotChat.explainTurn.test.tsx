@@ -200,18 +200,11 @@ describe('/cosre sayfası', () => {
 // v0.10.1407 — charts / log-spike da (CopilotChat.explainCards.test.tsx).
 describe('?ai= göç eden türler (v0.10.1405)', () => {
   const SPAN = 'b7ad6b7169203331';
-  it('span derin linki: kodekli niyet, kısa görünen tur, çekmece gövdesi yok', async () => {
-    const chat = stubChat(() => ({ kind: 'span', id: TRACE, subject: `span:${TRACE}:${SPAN}`, label: 'charge', renderer: 'body' }));
+  // 2026-12-19 (S15, D8 a) — span özne türü kalktı: eski derin link tur göndermez.
+  it('span derin linki artık sohbet turu göndermez', async () => {
+    const chat = stubChat(() => ({ kind: 'problem', id: 'x', renderer: 'body' }));
     await mount(`/trace?id=${TRACE}&ai=` + encodeURIComponent(`span:${TRACE}:${SPAN}`));
-    expect(chat).toHaveBeenCalledTimes(1);
-    const a = argsOf(chat.mock.calls[0]);
-    expect(a.explainAsk).toEqual({ kind: 'span', id: TRACE, subject: `span:${TRACE}:${SPAN}`, src: 'ai-param' });
-    expect(a.messages[a.messages.length - 1].text).toBe("Bu span'i açıkla · b7ad6b71…");
-    expect(new URLSearchParams(search).get('ai')).toBeNull();
-    expect(oneComposer()).toBe(true);
-    expect(document.body.querySelectorAll('textarea').length).toBe(1);
-    expect(document.body.querySelector('.cx-verdict')?.textContent).toContain('Ödeme sağlayıcısı kartı reddediyor.');
-    expect(bodyText()).toContain('✨ span charge');
+    expect(chat).not.toHaveBeenCalled();
   });
 
   it('problem (SELF biçimi ?ai=problem): niyet + takip sorusu kodeği ve açıklamayı taşır', async () => {

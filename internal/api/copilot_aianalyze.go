@@ -117,11 +117,8 @@ func (s *Server) buildServiceContext(ctx context.Context, service string, from, 
 	// v0.10.944 (inceleme) — hata artık atılmıyor: ServiceWindowRED 15 s
 	// max_execution_time taşıyor, zaman aşımı yolu gerçek; atılan hata
 	// Current/Baseline'ı sıfır bırakıp prompt'ta "veri yok" diye sunuluyordu.
-	if w, err := s.store.ServiceWindowRED(ctx, service, from, to); err == nil {
-		cx.Current = windowRED(w, span.Seconds())
-	} else {
-		cx.curErr = err
-	}
+	//
+	// 2026-12-19 (S13) — okuma readServiceREDPair'de (arama ✨ ile ortak).
 	// v0.10.1028 — baseline penceresi chstore.PriorWindow'dan. ServiceWindowRED
 	// alt sınırı 5 dk kovaya indiriyor (alignBucketStart); eski `[from − span,
 	// from)` hizasız from'da current'ın ilk kovasını baseline'a da sayıyordu
@@ -129,12 +126,7 @@ func (s *Server) buildServiceContext(ctx context.Context, service string, from, 
 	// pencere" kıyası şimdinin trafiğiyle sulanıyordu. Rate paydası iki
 	// tarafta da span kaldı: iki pencere aynı sayıda kova okur, oran
 	// sayaç oranına eşit kalır.
-	bFrom, bTo := chstore.PriorWindow(from, to)
-	if w, err := s.store.ServiceWindowRED(ctx, service, bFrom, bTo); err == nil {
-		cx.Baseline = windowRED(w, span.Seconds())
-	} else {
-		cx.baseErr = err
-	}
+	cx.Current, cx.Baseline, cx.curErr, cx.baseErr = readServiceREDPair(ctx, s.store, service, from, to)
 
 	// v0.9.580 — iş boyutu kırılımı + örnek istek kimlikleri. İkisi de
 	// soft-fail: eksik olmaları cevabı engellemez, yalnız somutluğunu

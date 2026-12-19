@@ -33,14 +33,15 @@ func TestExplainRecordedQuestion(t *testing.T) {
 			"ORA-00001 grubunu açıkla · ora:a1b2c3d4e5f60718"},
 		{"problem", "Bu problemi açıkla · p-123456…", &chatExplainAsk{Kind: "problem", ID: "p-1234567890"},
 			"Bu problemi açıkla · p-1234567890"},
-		{"incident", "Bu olayı açıkla · inc-0001…", &chatExplainAsk{Kind: "incident", ID: "inc-000123"},
-			"Bu olayı açıkla · inc-000123"},
+		// 2026-12-19 (S15) — incident / span türleri kalktı: metin bayt bayt aynı.
+		{"incident removed", "Bu olayı açıkla · inc-0001…", &chatExplainAsk{Kind: "incident", ID: "inc-000123"},
+			"Bu olayı açıkla · inc-0001…"},
 		{"anomaly", "Bu anomaliyi açıkla · an-00001…", &chatExplainAsk{Kind: "anomaly", ID: "an-0000123"},
 			"Bu anomaliyi açıkla · an-0000123"},
 		{"runbook", "Bu problem için runbook çıkar · p-123456…", &chatExplainAsk{Kind: "runbook", ID: "p-1234567890"},
 			"Bu problem için runbook çıkar · p-1234567890"},
-		{"span uses span id", "Bu span'i açıkla · b7ad6b71…", &chatExplainAsk{Kind: "span", Subject: "span:" + tr + ":" + sp},
-			"Bu span'i açıkla · " + sp},
+		{"span removed", "Bu span'i açıkla · b7ad6b71…", &chatExplainAsk{Kind: "span", Subject: "span:" + tr + ":" + sp},
+			"Bu span'i açıkla · b7ad6b71…"},
 		// Kısa kimlik zaten tam: dokunulmaz.
 		{"short id unchanged", "Bu problemi açıkla · p-1", &chatExplainAsk{Kind: "problem", ID: "p-1"}, "Bu problemi açıkla · p-1"},
 		// Niyet yok / geçersiz / metin kimliği taşımıyor: bayt bayt aynı.

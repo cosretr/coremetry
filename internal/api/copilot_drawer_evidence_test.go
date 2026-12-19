@@ -23,19 +23,15 @@ import (
 
 func TestParseDrawerSubject(t *testing.T) {
 	cases := []struct {
-		name, raw  string
-		wantOK     bool
-		wantKind   string
-		wantID     string
-		wantSpanID string
+		name, raw string
+		wantOK    bool
+		wantKind  string
+		wantID    string
 	}{
 		{name: "boş", raw: "", wantOK: false},
 		{name: "yalnız boşluk", raw: "   ", wantOK: false},
 		{name: "trace", raw: "trace:abc123", wantOK: true, wantKind: "trace", wantID: "abc123"},
-		{
-			name: "span", raw: "span:abc123:s9",
-			wantOK: true, wantKind: "span", wantID: "abc123", wantSpanID: "s9",
-		},
+		{name: "span (kodek 2026-12-19'da kalktı, S15)", raw: "span:abc123:s9", wantOK: false},
 		{
 			name: "exception fingerprint", raw: "exception:fp-77",
 			wantOK: true, wantKind: "exception", wantID: "fp-77",
@@ -83,8 +79,8 @@ func TestParseDrawerSubject(t *testing.T) {
 			if !ok {
 				return
 			}
-			if got.Kind != c.wantKind || got.ID != c.wantID || got.SpanID != c.wantSpanID {
-				t.Fatalf("got=%+v want kind=%q id=%q span=%q", got, c.wantKind, c.wantID, c.wantSpanID)
+			if got.Kind != c.wantKind || got.ID != c.wantID {
+				t.Fatalf("got=%+v want kind=%q id=%q", got, c.wantKind, c.wantID)
 			}
 		})
 	}
@@ -273,7 +269,7 @@ func TestDrawerSourceNoteAndStep(t *testing.T) {
 	}{
 		{kind: "", wantNoteExtra: false, wantStep: false},
 		{kind: "trace", wantNoteExtra: true, wantStep: true},
-		{kind: "span", wantNoteExtra: true, wantStep: true},
+		{kind: "span", wantNoteExtra: false, wantStep: false}, // 2026-12-19 (S15) — span özne türü kalktı
 		{kind: "exception", wantNoteExtra: true, wantStep: true},
 		{kind: "endpoint", wantNoteExtra: true, wantStep: true}, // v0.10.1367
 		{kind: "problem", wantNoteExtra: false, wantStep: false},

@@ -13,7 +13,6 @@ import {
 
 const exceptionSubject: AISubject = { kind: 'exception', id: 'fp-abc123' };
 const traceSubject: AISubject = { kind: 'trace', id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90' };
-const spanSubject: AISubject = { kind: 'span', id: 'a'.repeat(32), spanId: 'b'.repeat(16) };
 const svcSubject: AISubject = { kind: 'service-health', id: 'checkout', fromNs: 1, toNs: 2 };
 
 describe('buildExplainContext', () => {
@@ -27,11 +26,6 @@ describe('buildExplainContext', () => {
     const ctx = buildExplainContext({ subject: traceSubject, text: 'yavaş db çağrısı' });
     expect(ctx).toContain(`trace ${traceSubject.id}`);
     expect(ctx).not.toContain('…');
-  });
-
-  it('span öznesi hem trace hem span id taşır', () => {
-    const ctx = buildExplainContext({ subject: spanSubject, text: 'timeout' });
-    expect(ctx).toContain(`trace ${'a'.repeat(32)} · span ${'b'.repeat(16)}`);
   });
 
   it('boş/boşluk metin → boş bağlam (sohbet açılmaz)', () => {
@@ -88,7 +82,7 @@ describe('aiSubjectQuestion', () => {
   });
 
   it('her özne tipi boş olmayan bir soru üretir', () => {
-    const kinds = ['trace', 'span', 'problem', 'incident', 'anomaly', 'service-health', 'runbook', 'exception'] as const;
+    const kinds = ['trace', 'problem', 'anomaly', 'service-health', 'runbook', 'exception'] as const;
     for (const k of kinds) {
       const q = aiSubjectQuestion(k, 'X1');
       expect(q.length).toBeGreaterThan(0);

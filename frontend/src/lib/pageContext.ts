@@ -16,6 +16,8 @@
 import type { FilterExpr, FilterGroup, PageContext, PageFilter, PageId } from './types';
 import { decodeRange, decodeFilters, decodeFilterGroup } from './urlState';
 import { parseFiltersParam } from './logFilters';
+import { decodeStmtParam } from '@/pages/slowqueries/stmtParam';
+import { decodeDestinationParam } from '@/pages/messaging/destinationParam';
 
 export type { PageContext, PageFilter, PageId } from './types';
 
@@ -80,7 +82,8 @@ export function pageIdFor(pathname: string): PageId {
 }
 
 const get = (sp: URLSearchParams, k: string) => (sp.get(k) ?? '').trim();
-type StringKey = 'env' | 'cluster' | 'namespace' | 'service' | 'workload' | 'pod' | 'operation' | 'traceId' | 'spanId' | 'problemId' | 'exceptionId' | 'search';
+type StringKey = 'env' | 'cluster' | 'namespace' | 'service' | 'workload' | 'pod' | 'operation' | 'traceId' | 'spanId' | 'problemId' | 'exceptionId' | 'search'
+  | 'database' | 'statement' | 'topic';
 const put = (ctx: PageContext, k: StringKey, v: string) => { if (v) ctx[k] = v; };
 
 function flatGroupFilters(g: FilterGroup | null): FilterExpr[] {
@@ -109,6 +112,28 @@ function logFilters(sp: URLSearchParams): PageFilter[] {
 function entityParts(id: string): { type: string; cluster: string; namespace: string; name: string } | null {
   const m = /^([a-z]+):([^/]+)\/([^/]*)\/(.+)$/.exec(id);
   return m ? { type: m[1], cluster: m[2], namespace: m[3], name: m[4] } : null;
+}
+
+// ── S14 (2026-12-19, AI girişleri denetimi) — DB / ifade / topic hedefi ──
+// "Bunu açıkla" bu sayfalarda hangi DB'nin, ifadenin ya da topic'in sorulduğunu
+// bilsin. Biçimler okunur ve kimliği taşır (Go aynası agentctx.PageContext).
+
+/** `<sistem>://<instance>[/<db>]`; sistem yoksa ''. instance yoksa `*`. SAF. */
+export function databaseTarget(system: string, instance: string, name: string): string {
+  if (!system) return '';
+  return `${system}://${instance || '*'}${name ? '/' + name : ''}`;
+}
+
+/** `?stmt=` → `<hash>[ · <sistem>]`; bozuk ya da yoksa ''. SAF. */
+export function statementTarget(raw: string | null): string {
+  const r = decodeStmtParam(raw);
+  return r ? (r.system ? `${r.hash} · ${r.system}` : r.hash) : '';
+}
+
+/** (sistem, cluster, destination) → `<destination> · <sistem> · <cluster>`. SAF. */
+export function topicTarget(ref: { system: string; cluster: string; destination: string } | null): string {
+  if (!ref || !ref.destination) return '';
+  return [ref.destination, ref.system, ref.cluster].filter(Boolean).join(' · ');
 }
 
 /** v0.10.2484 — precision programı A.3: olay sayfası yolundan olay kimliği
@@ -179,6 +204,24 @@ export function pageContext(pathname: string, search: string): PageContext {
         put(ctx, 'cluster', e.cluster); put(ctx, 'namespace', e.namespace);
         if (e.type === 'pod') ctx.pod = e.name; else if (e.type === 'workload' || e.type === 'deployment' || e.type === 'statefulset') ctx.workload = e.name;
       }
+      break;
+    }
+    // S14 — DB / ifade / topic hedefleri.
+    case 'database':
+      put(ctx, 'database', databaseTarget(get(sp, 'system'), get(sp, 'instance'), get(sp, 'name')));
+      break;
+    case 'databases':
+      put(ctx, 'database', databaseTarget(get(sp, 'dbsys'), get(sp, 'dbinst'), get(sp, 'dbname')));
+      put(ctx, 'search', get(sp, 'q'));
+      break;
+    case 'statement': case 'slow-queries':
+      put(ctx, 'statement', statementTarget(sp.get('stmt')));
+      break;
+    case 'messaging': {
+      // /messaging?destination=<kodek> (çekmece) ve /messaging/topic?system=&cluster=&destination=.
+      const direct = { system: get(sp, 'system'), cluster: get(sp, 'cluster'), destination: get(sp, 'destination') };
+      const ref = direct.system && direct.cluster ? direct : decodeDestinationParam(sp.get('destination'));
+      put(ctx, 'topic', topicTarget(ref));
       break;
     }
     case 'endpoints': case 'inbox':

@@ -57,12 +57,17 @@ func TestNoBucketPercentileAveragingInAIPrompts(t *testing.T) {
 			}
 		}
 	}
-	b, err := os.ReadFile("copilot_aianalyze.go")
+	// 2026-12-19 (S13) — okuma readServiceREDPair'e (service_health_verdict.go)
+	// taşındı; arama ✨ servis sağlığı da aynısını çağırır.
+	b, err := os.ReadFile("service_health_verdict.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(string(b), "s.store.ServiceWindowRED(") != 2 {
-		t.Error("buildServiceContext güncel + baseline pencereyi ServiceWindowRED ile okumalı")
+	if strings.Count(string(b), "rd.ServiceWindowRED(") != 2 {
+		t.Error("readServiceREDPair güncel + baseline pencereyi ServiceWindowRED ile okumalı")
+	}
+	if a, _ := os.ReadFile("copilot_aianalyze.go"); !strings.Contains(string(a), "readServiceREDPair(ctx, s.store, service, from, to)") {
+		t.Error("buildServiceContext RED çiftini readServiceREDPair ile okumalı")
 	}
 	// Davranış pini (kaynak metni değil, ÜRETİLEN kanıt): window_compare
 	// kanıtı yaklaşık sayıyı "tam sayım" diye sunmaz, örneklemeyi söyler.

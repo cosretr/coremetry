@@ -29,24 +29,22 @@ func TestDrawerTraceFollowUpRouting(t *testing.T) {
 	cases := []struct {
 		name, explain, subject, page string
 		want                         bool
-		wantKind, wantSpan           string
+		wantKind                     string
 	}{
-		{"trace öznesi + açıklama → döngü", ex, "trace:" + tfTrace, tfTrace, true, "trace", ""},
-		{"span öznesi + açıklama → döngü", ex, "span:" + tfTrace + ":" + tfSpan, "", true, "span", tfSpan},
-		{"büyük harf kimlik normalize", ex, "trace:" + strings.ToUpper(tfTrace), tfTrace, true, "trace", ""},
-		{"açıklama boş + page aynı trace (Geçmiş devralma) → döngü", "", "trace:" + tfTrace, tfTrace, true, "trace", ""},
-		{"açıklama boş + page büyük harf aynı trace → döngü", "", "trace:" + tfTrace, strings.ToUpper(tfTrace), true, "trace", ""},
-		{"açıklama boş + page BAŞKA trace → eski kademeler", "", "trace:" + tfTrace, other, false, "", ""},
-		{"açıklama boş + page yok → eski kademeler", "", "trace:" + tfTrace, "", false, "", ""},
-		{"açıklama boş + span öznesi + page yok → eski kademeler", "", "span:" + tfTrace + ":" + tfSpan, "", false, "", ""},
-		{"yalnız boşluk açıklama → eski kademeler", "  \n ", "trace:" + tfTrace, "", false, "", ""},
-		{"exception öznesi → çekmece anlatımı (bayt-bayt eski)", ex, "exception:fp-123", "", false, "", ""},
-		{"problem öznesi → eski", ex, "problem:p1", "", false, "", ""},
-		{"özne yok (global sohbet) → eski", ex, "", tfTrace, false, "", ""},
-		{"özne yok + açıklama yok + page trace → eski", "", "", tfTrace, false, "", ""},
-		{"trace kimliği 32-hex değil → eski", ex, "trace:not-a-trace", "", false, "", ""},
-		{"span kimliği 16-hex değil → eski", ex, "span:" + tfTrace + ":xyz", "", false, "", ""},
-		{"span öznesinde span eksik → eski", ex, "span:" + tfTrace, "", false, "", ""},
+		{"trace öznesi + açıklama → döngü", ex, "trace:" + tfTrace, tfTrace, true, "trace"},
+		{"span öznesi (kodek 2026-12-19'da kalktı, S15) → eski", ex, "span:" + tfTrace + ":" + tfSpan, "", false, ""},
+		{"büyük harf kimlik normalize", ex, "trace:" + strings.ToUpper(tfTrace), tfTrace, true, "trace"},
+		{"açıklama boş + page aynı trace (Geçmiş devralma) → döngü", "", "trace:" + tfTrace, tfTrace, true, "trace"},
+		{"açıklama boş + page büyük harf aynı trace → döngü", "", "trace:" + tfTrace, strings.ToUpper(tfTrace), true, "trace"},
+		{"açıklama boş + page BAŞKA trace → eski kademeler", "", "trace:" + tfTrace, other, false, ""},
+		{"açıklama boş + page yok → eski kademeler", "", "trace:" + tfTrace, "", false, ""},
+		{"açıklama boş + span öznesi + page yok → eski kademeler", "", "span:" + tfTrace + ":" + tfSpan, "", false, ""},
+		{"yalnız boşluk açıklama → eski kademeler", "  \n ", "trace:" + tfTrace, "", false, ""},
+		{"exception öznesi → çekmece anlatımı (bayt-bayt eski)", ex, "exception:fp-123", "", false, ""},
+		{"problem öznesi → eski", ex, "problem:p1", "", false, ""},
+		{"özne yok (global sohbet) → eski", ex, "", tfTrace, false, ""},
+		{"özne yok + açıklama yok + page trace → eski", "", "", tfTrace, false, ""},
+		{"trace kimliği 32-hex değil → eski", ex, "trace:not-a-trace", "", false, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -57,7 +55,7 @@ func TestDrawerTraceFollowUpRouting(t *testing.T) {
 			if !ok {
 				return
 			}
-			if subj.ID != tfTrace || subj.Kind != c.wantKind || subj.SpanID != c.wantSpan {
+			if subj.ID != tfTrace || subj.Kind != c.wantKind {
 				t.Fatalf("özne: %+v", subj)
 			}
 		})
@@ -75,7 +73,6 @@ func TestBuildTraceFollowUp(t *testing.T) {
 		TimeRange: &agentctx.PageRange{Preset: "custom", FromMs: fromMs, ToMs: toMs},
 	}
 	traceSubj := drawerSubject{Kind: "trace", ID: tfTrace}
-	spanSubj := drawerSubject{Kind: "span", ID: tfTrace, SpanID: tfSpan}
 
 	t.Run("trace öznesi: bağlam page'ten, odak span page'ten, pencereler", func(t *testing.T) {
 		tf := buildTraceFollowUp(traceSubj, page, "uat", 660, anchor, later)
@@ -88,11 +85,6 @@ func TestBuildTraceFollowUp(t *testing.T) {
 		}
 		if !tf.To.Equal(anchor) || !tf.From.Equal(anchor.Add(-660*time.Second)) {
 			t.Fatalf("sorgu penceresi: %v → %v", tf.From, tf.To)
-		}
-	})
-	t.Run("span öznesi: span kimliği ÖZNEDEN (page'in odak span'i ezmez)", func(t *testing.T) {
-		if tf := buildTraceFollowUp(spanSubj, page, "", 0, anchor, later); tf.SpanID != tfSpan {
-			t.Fatalf("span: %q", tf.SpanID)
 		}
 	})
 	// v0.10.948 — reddedilen page'in env'i istek env'inden de sızmaz: çekmecede
@@ -130,7 +122,7 @@ func TestBuildTraceFollowUp(t *testing.T) {
 		}
 	})
 	t.Run("page yok, istek env'i var → yedek (reddedilmiş page yok)", func(t *testing.T) {
-		if tf := buildTraceFollowUp(spanSubj, nil, " uat ", 0, anchor, later); tf.Env != "uat" {
+		if tf := buildTraceFollowUp(traceSubj, nil, " uat ", 0, anchor, later); tf.Env != "uat" {
 			t.Fatalf("env yedeği: %q", tf.Env)
 		}
 	})

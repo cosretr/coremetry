@@ -43,13 +43,9 @@ export function clampExplain(s: string): string {
 function subjectRef(s: AISubject): string {
   switch (s.kind) {
     case 'trace':          return `trace ${s.id}`;
-    case 'span':           return `trace ${s.id} · span ${s.spanId}`;
     case 'service-health': return `servis ${s.id}`;
-    case 'charts':         return `servis ${s.id} grafikleri (${s.scope})`;
-    case 'log-spike':      return `log artışı (${s.id || 'tüm servisler'}${s.env ? ' · ' + s.env : ''}${s.q ? ' · arama: ' + s.q : ''})`;
     case 'exception':      return `exception grubu ${s.id}`;
     case 'problem':        return `problem ${s.id}`;
-    case 'incident':       return `incident ${s.id}`;
     case 'anomaly':        return `anomali ${s.id}`;
     case 'runbook':        return `runbook (problem ${s.id})`;
     case 'log':            return `log satırı (servis ${s.id}${s.pod ? ' · pod ' + s.pod : ''} · zaman ${s.tsNs} ns${s.traceId ? ' · trace ' + s.traceId : ''})`; // v0.10.1291
@@ -96,16 +92,12 @@ export function buildExplainContext(i: {
 export function aiSubjectQuestion(kind: AIKind, id: string): string {
   switch (kind) {
     case 'service-health': return `${id} servisinin sağlığı nasıl?`;
-    case 'charts':         return `${id} grafiklerinde bu pencerede ne oldu?`;
-    case 'log-spike':      return `${id || 'Tüm servislerin'} log artışını ne açıklıyor?`;
     case 'log':            return `${id} servisinin bu log satırı ne anlama geliyor?`; // v0.10.1291
     case 'endpoint':       return `${id} servisinin bu endpoint'i ne durumda?`; // v0.10.1367 — çekmece seed'i boş; yalnız tür bütünlüğü
     case 'problem':        return `Bu problemin kök nedeni ne? (problem ${id})`;
     case 'runbook':        return `${id} runbook'unun adımlarını özetle`;
     case 'anomaly':        return `Bu anomaliyi açıkla (${id})`;
-    case 'incident':       return `Bu incident'i açıkla (${id})`;
     case 'exception':      return `Bu exception grubunun kök nedeni ne? (${id})`;
-    case 'span':           return `Bu span'i açıkla (${id})`;
     default:               return `Bu trace'i açıkla (${id})`;
   }
 }
@@ -122,15 +114,12 @@ export function aiSubjectQuestion(kind: AIKind, id: string): string {
 // v0.10.1405 — null (künyesi çözülemeyen arşiv turu) → genel liste.
 export function drawerFollowups(s: AISubject | null): string[] {
   if (!s) return ['Bu neden oluyor?', 'Nasıl düzeltirim?', 'Hangi kanıta dayanıyorsun?'];
-  if (s.kind === 'service-health' || s.kind === 'charts') {
+  if (s.kind === 'service-health') {
     return [
       `${s.id} en yavaş trace'ler?`,
       `${s.id} hata logları?`,
       `${s.id} son deploy etkisi?`,
     ];
-  }
-  if (s.kind === 'log-spike' && s.id) {
-    return [`${s.id} hata logları?`, `${s.id} son deploy etkisi?`, 'Hangi kanıta dayanıyorsun?'];
   }
   // v0.10.1367 — endpoint: servis adını taşıyan şekiller guided router'da yönlenir.
   if (s.kind === 'endpoint') {

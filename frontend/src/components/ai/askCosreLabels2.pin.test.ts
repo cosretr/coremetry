@@ -75,14 +75,11 @@ describe('Ask CoSRE etiketleri — log / log-spike / kompakt anomali (v0.10.1338
     expect(t('ai.askCosreLogHint', 'tr')).toBe('CoSRE’ye sor · log — bu log satırını açıkla.');
   });
 
-  it('aiSubjectTitle log / log-spike = CoSRE’ye sor; aiSubjectTopic eski ifadeyi korur', () => {
-    const spike: AISubject = { kind: 'log-spike', id: 'svc', fromNs: 5, toNs: 9, mode: 'auto', env: '', q: '', level: 'all' };
+  it('aiSubjectTitle log = CoSRE’ye sor; aiSubjectTopic eski ifadeyi korur', () => {
+    // 2026-12-19 (S15) — log-spike özne türü kalktı.
     const line: AISubject = { kind: 'log', id: 'svc', tsNs: '1', pod: '', traceId: '', hash: '0000abcd' };
-    for (const s of [spike, line]) {
-      expect(aiSubjectTitle(s, 'tr')).toBe('CoSRE’ye sor');
-      expect(aiSubjectTitle(s, 'en')).toBe('Ask CoSRE');
-    }
-    expect(aiSubjectTopic(spike)).toBe('Log artışını açıkla');
+    expect(aiSubjectTitle(line, 'tr')).toBe('CoSRE’ye sor');
+    expect(aiSubjectTitle(line, 'en')).toBe('Ask CoSRE');
     expect(aiSubjectTopic(line)).toBe('Log satırını açıkla');
   });
 });

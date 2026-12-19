@@ -65,6 +65,13 @@ type PageContext struct {
 	// (lib/pageContextOverlay.ts): brush aralığı + seçili seriler (≤5 × 120 rune).
 	Brush          *PageBrush `json:"brush,omitempty"`
 	SelectedSeries []string   `json:"selectedSeries,omitempty"`
+	// 2026-12-19 (AI girişleri denetimi S14) — Databases / DB ayrıntısı,
+	// yavaş sorgu ifadesi ve Messaging topic hedefi (FE lib/pageContext.ts
+	// databaseTarget / statementTarget / topicTarget). "Bunu açıkla" bu
+	// sayfalarda hangi DB / ifade / topic olduğunu önsözden okur.
+	Database  string `json:"database,omitempty"`
+	Statement string `json:"statement,omitempty"`
+	Topic     string `json:"topic,omitempty"`
 }
 
 const (
@@ -108,6 +115,7 @@ func Sanitize(p *PageContext) *PageContext {
 	c.Service, c.Workload, c.Pod, c.Operation = clean(c.Service), clean(c.Workload), clean(c.Pod), clean(c.Operation)
 	c.TraceID, c.SpanID, c.ProblemID, c.ExceptionID, c.Search = clean(c.TraceID), clean(c.SpanID), clean(c.ProblemID), clean(c.ExceptionID), clean(c.Search)
 	c.AnomalyID = clean(c.AnomalyID)
+	c.Database, c.Statement, c.Topic = clean(c.Database), clean(c.Statement), clean(c.Topic) // S14
 	if c.TimeRange != nil {
 		r := *c.TimeRange
 		r.Preset = clean(r.Preset)
@@ -166,7 +174,8 @@ func (p *PageContext) Empty() bool {
 	}
 	return p.Cluster == "" && p.Namespace == "" && p.Service == "" && p.Workload == "" && p.Pod == "" &&
 		p.Operation == "" && p.TraceID == "" && p.SpanID == "" && p.ProblemID == "" && p.ExceptionID == "" &&
-		p.Search == "" && p.TimeRange == nil && len(p.Filters) == 0 && p.Brush == nil && len(p.SelectedSeries) == 0
+		p.Search == "" && p.TimeRange == nil && len(p.Filters) == 0 && p.Brush == nil && len(p.SelectedSeries) == 0 &&
+		p.Database == "" && p.Statement == "" && p.Topic == ""
 }
 
 // clipRunes — SAF: rune tavanı (fazlası "…").
@@ -241,6 +250,10 @@ func lines(b *strings.Builder, p *PageContext, full bool, loc *time.Location) {
 	w("span", p.SpanID)
 	w("problem", p.ProblemID)
 	w("exception", p.ExceptionID)
+	// S14 — açıklanacak DB / sorgu ifadesi / topic ("bunu açıkla" hedefi).
+	w("veritabanı", p.Database)
+	w("sorgu ifadesi (stmt_hash)", p.Statement)
+	w("topic", p.Topic)
 	w("arama", p.Search)
 	w("filtreler", filtersTR(p.Filters))
 	// v0.10.1435 — grafikteki seçimler ("bu tepe", "seçili seri" soruları).

@@ -45,15 +45,14 @@ import (
 )
 
 const (
-	explainAskSpan          = "span"
 	explainAskProblem       = "problem"
-	explainAskIncident      = "incident"
 	explainAskAnomaly       = "anomaly"
 	explainAskServiceHealth = "service-health"
 	explainAskRunbook       = "runbook"
 	explainAskLog           = "log"
-	explainAskCharts        = "charts"    // v0.10.1407
-	explainAskLogSpike      = "log-spike" // v0.10.1407
+	// 2026-12-19 (S15, D8 a) — span / incident / charts / log-spike türleri
+	// kaldırıldı: `?ai=` kodeğinde üreticileri yoktu. Kayıtlı turların
+	// renderer'ı (charts / log-spike) arşiv çizimi için aşağıda duruyor.
 	// explainAskMetricPanel — v0.10.1435: explain_metric_panel.go.
 
 	// explainRendererBody — künyenin çizim kipi: ExplainBody (Karar şeridi,
@@ -175,6 +174,8 @@ type explainStore interface {
 	// v0.10.2081 — eski olaylar + ML olayları (chstore.ListAnomalyFeed).
 	ListAnomalyFeed(ctx context.Context, f chstore.ListAnomalyEventsFilter) ([]chstore.AnomalyEvent, error)
 	GetOperationSummaryCompared(ctx context.Context, service string, since time.Duration, from, to time.Time, normalized bool, env string) ([]chstore.OperationSummary, error)
+	// 2026-12-19 (S13) — servis sağlığı ✨ HÜKÜM'ü guided ile aynı RED çiftinden.
+	ServiceWindowRED(ctx context.Context, service string, from, to time.Time) (chstore.ServiceWindowRED, error)
 }
 
 // explainStoreSeam — yalnız testler; üretimde nil (s.store okunur).
@@ -212,20 +213,10 @@ func explainKindFor(kind string) (explainKind, bool) {
 			Turn: func(s *Server, ctx context.Context, emit func(string, any), ask chatExplainAsk, loc *time.Location) (bool, bool) {
 				return s.chatExplainExceptionTurn(ctx, emit, ask, loc)
 			}}, true
-	case explainAskSpan:
-		return explainKind{Kind: kind, Surface: aisurface.ExplainSpanChat, Step: "span",
-			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
-				return s.buildSpanExplain(ctx, subj.ID, subj.SpanID)
-			}}, true
 	case explainAskProblem:
 		return explainKind{Kind: kind, Surface: aisurface.ExplainProblemChat, Step: "problem",
 			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
 				return s.buildProblemExplain(ctx, subj.ID)
-			}}, true
-	case explainAskIncident:
-		return explainKind{Kind: kind, Surface: aisurface.ExplainIncidentChat, Step: "incident",
-			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
-				return s.buildIncidentExplain(ctx, subj.ID)
 			}}, true
 	case explainAskAnomaly:
 		return explainKind{Kind: kind, Surface: aisurface.ExplainAnomalyChat, Step: "anomaly",
@@ -252,19 +243,6 @@ func explainKindFor(kind string) (explainKind, bool) {
 				}
 				return s.buildLogLineExplain(ctx, body)
 			}}, true
-	case explainAskCharts: // v0.10.1407
-		return explainKind{Kind: kind, Surface: aisurface.ExplainChartsChat, Step: "service_charts",
-			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
-				b, _ := s.buildChartsExplain(ctx, subj.ID, subj.Scope, subj.From, subj.To)
-				return b, nil
-			}}, true
-	case explainAskLogSpike: // v0.10.1407
-		return explainKind{Kind: kind, Surface: aisurface.ExplainLogSpikeChat, Step: "log_spike",
-			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
-				// copilotExplainLogSpike'ın gövdesiyle aynı alanlar (kodek → gövde).
-				b, _, err := s.buildLogSpikeExplain(ctx, logSpikeBodyFromSubject(subj))
-				return b, err
-			}}, true
 	case explainAskMetricPanel: // v0.10.1435 — panelden "Bu grafiği açıkla"
 		return explainKind{Kind: kind, Surface: aisurface.ExplainMetricPanelChat, Step: "metric_panel",
 			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
@@ -274,21 +252,14 @@ func explainKindFor(kind string) (explainKind, bool) {
 	return explainKind{}, false
 }
 
-// logSpikeBodyFromSubject — SAF (v0.10.1407): `log-spike` kodeği → HTTP
-// gövdesi (LogsHistogram'ın gönderdiği alanlar birebir).
-func logSpikeBodyFromSubject(subj aiSubject) logSpikeExplainBody {
-	return logSpikeExplainBody{Service: subj.ID, Env: subj.Env, Query: subj.Q, Level: subj.Level,
-		Mode: subj.Mode, FromNs: subj.From.UnixNano(), ToNs: subj.To.UnixNano()}
-}
-
 // explainTurnKinds — kayıttaki türler (testler + sanitize belgesi).
-var explainTurnKinds = []string{explainAskTrace, explainAskException, explainAskSpan, explainAskProblem,
-	explainAskIncident, explainAskAnomaly, explainAskServiceHealth, explainAskRunbook, explainAskLog,
-	explainAskCharts, explainAskLogSpike, explainAskMetricPanel}
+var explainTurnKinds = []string{explainAskTrace, explainAskException, explainAskProblem,
+	explainAskAnomaly, explainAskServiceHealth, explainAskRunbook, explainAskLog,
+	explainAskMetricPanel}
 
 // explainKindTR — bulunamadı cevabındaki tür adı.
 var explainKindTR = map[string]string{
-	explainAskSpan: "Span", explainAskProblem: "Problem", explainAskIncident: "Olay",
+	explainAskProblem: "Problem",
 	explainAskAnomaly: "Anomali", explainAskServiceHealth: "Servis", explainAskRunbook: "Problem",
 	explainAskMetricPanel: "Panel", // v0.10.1435
 }

@@ -5,6 +5,7 @@ import { pageContext, pageIdFor, anomalyIdFromPath, ROUTE_PAGES, NO_CONTEXT_PAGE
 import { serviceFromRoute } from './chatContext';
 import { encodeFilters, encodeFilterGroup } from './urlState';
 import { encodeFiltersParam } from './logFilters';
+import { encodeDestinationParam } from '@/pages/messaging/destinationParam';
 
 // v0.10.538 — Faz 3.1: sayfa bağlamı saf serileştirici. İki kapı:
 //  (1) ROTA KAPSAMA iki yönlü — App.tsx'teki her rota tabloda, tablodaki her
@@ -113,6 +114,26 @@ describe('pageContext alanları', () => {
     expect(pageContext('/anomalies', '?problem=p1').anomalyId).toBeUndefined();
     expect(pageContext('/problems', '?problem=p1').anomalyId).toBeUndefined();
     expect(anomalyIdFromPath('/anomalies/ml')).toBe('');
+  });
+  // 2026-12-19 (AI girişleri denetimi S14) — "bunu açıkla" DB / ifade / topic hedefini bilsin.
+  it('database: sistem://instance/ad; databases süzgeci; instance yoksa *', () => {
+    expect(pageContext('/database', '?system=postgresql&instance=db.example.test%3A5432&name=orders&range=1h').database)
+      .toBe('postgresql://db.example.test:5432/orders');
+    expect(pageContext('/database', '?system=redis&instance=cache-1').database).toBe('redis://cache-1');
+    expect(pageContext('/databases', '?dbsys=mysql&dbname=billing').database).toBe('mysql://*/billing');
+    expect(pageContext('/databases', '?dbname=billing').database).toBeUndefined();
+  });
+  it('statement: ?stmt= kodeği (ayrıntı sayfası + katalog çekmecesi); bozuk kodek alan üretmez', () => {
+    expect(pageContext('/databases/statement', '?stmt=1234567890%7Cpostgresql').statement).toBe('1234567890 · postgresql');
+    expect(pageContext('/databases/slow-queries', '?stmt=42').statement).toBe('42');
+    expect(pageContext('/databases/statement', '?stmt=abc').statement).toBeUndefined();
+  });
+  it('topic: /messaging çekmecesi (?destination= kodeği) ve /messaging/topic üçlüsü', () => {
+    expect(pageContext('/messaging/topic', '?system=kafka&cluster=cluster-a&destination=orders.created').topic)
+      .toBe('orders.created · kafka · cluster-a');
+    const enc = encodeDestinationParam({ system: 'rabbitmq', cluster: '(default)', destination: 'billing.q' });
+    expect(pageContext('/messaging', `?destination=${encodeURIComponent(enc)}`).topic).toBe('billing.q · rabbitmq · (default)');
+    expect(pageContext('/messaging', '').topic).toBeUndefined();
   });
   it('dashboard: ?cluster= bir değişken olabilir → kapsam olarak OKUNMAZ', () => {
     expect(pageContext('/dashboard', '?id=d1&cluster=x&service=y&range=6h')).toEqual({ page: 'dashboard', path: '/dashboard', timeRange: { preset: '6h' } });

@@ -3,7 +3,6 @@ import { Link } from 'react-router';
 import { Chip } from '@/components/ui/Chip';
 import { DrawerSection } from '@/components/ui/Drawer';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
-import { CHART_SCOPES, chartScopeLabel, type ChartScope } from '@/lib/aiSubject';
 import { operationTracesHref, tracesPivotHref } from '@/lib/pivotHref';
 import { fmtClock } from '@/lib/utils';
 import { logsHref } from '@/lib/logsUrl';
@@ -20,6 +19,20 @@ import { chatLinkTargetProps, useChatLinkNewTab } from './chatLinkTarget';
 // (balonun ExplainBody'si). Üç bölüm aynen: Ne oldu · İlişkili sinyaller ·
 // Sonraki adım. Kanıt anlatımdan BAĞIMSIZ: tablo ve pivot linkleri bloktan
 // kurulur (link uydurulamaz), model düşse de doğru kalır.
+// Kapsam etiketleri — 2026-12-19 (S15, D8 a) `charts` özne türü aiSubject
+// kodeğinden kalktı; kart yalnız Geçmiş'teki kayıtlı turların bloğunu çizer,
+// etiketler buraya taşındı (sunucu normalizeChartScope ile aynı küme).
+const CHART_SCOPES = ['all', 'rps', 'err', 'dur'] as const;
+type ChartScope = typeof CHART_SCOPES[number];
+function chartScopeLabel(s: ChartScope): string {
+  switch (s) {
+    case 'rps': return 'RPS by operation';
+    case 'err': return 'Error rate by operation';
+    case 'dur': return 'P99 latency by operation';
+    default:    return 'Tüm RED grafikleri';
+  }
+}
+
 export function ChartsSignalsCard({ p, children }: { p: ChartsSignalsBlockPayload; children?: ReactNode }) {
   const linkProps = chatLinkTargetProps(useChatLinkNewTab());
   const sg = p.signals;

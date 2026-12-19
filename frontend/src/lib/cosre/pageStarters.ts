@@ -52,6 +52,19 @@ export function pageStarters(page: PageContext, t: T): PageStarter[] {
     case 'traces':
       out.push(q('traces.slow'));
       break;
+    // S14 (2026-12-19) — DB / ifade / topic sayfaları; hedef bağlamdan.
+    case 'database': case 'databases':
+      if (page.database) out.push(q('database.explain', { db: page.database }), q('database.slow', { db: page.database }));
+      else if (page.page === 'databases') out.push(q('databases.worst'));
+      break;
+    case 'statement': case 'slow-queries':
+      if (page.statement) out.push(q('statement.explain'), q('statement.callers'));
+      else if (page.page === 'slow-queries') out.push(q('databases.worst'));
+      break;
+    case 'messaging':
+      if (page.topic) out.push(q('topic.explain', { topic: page.topic }), q('topic.lag', { topic: page.topic }));
+      else out.push(q('messaging.worst'));
+      break;
     default:
       break;
   }

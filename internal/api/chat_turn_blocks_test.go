@@ -281,15 +281,7 @@ func TestExplainChartsTurnBlocksReachInteractionRow(t *testing.T) {
 		r := buildCosreInteraction(xch, aisurface.TierGuided, copilot.CallMeta{}, "ok", "", time.Now())
 		return xtAnswer(t, evs), r.Blocks
 	}
-	t.Run("charts", func(t *testing.T) {
-		s := xrServer(t, newDefProvider(t, "**Ne oldu:** orders-api ", "hata oranı arttı."))
-		_, raw := run(t, s, xcChartsAsk(), "cccc0000cccc0000cccc0000cccc0000")
-		env, ok := parseTurnBlocksEnvelope(raw)
-		if !ok || len(env.Blocks) != 1 || env.Blocks[0].Type != blocks.TypeChartsSignals ||
-			!strings.Contains(string(env.Blocks[0].Payload), `"service":"orders-api"`) {
-			t.Fatalf("charts_signals zarfta olmalı: %s", raw)
-		}
-	})
+	// 2026-12-19 (S15) — "charts" alt testi kalktı: charts açıklama turu yok.
 	t.Run("trace kod (isabet → turnId)", func(t *testing.T) {
 		s := defServer(t, newDefProvider(t, "**Kök neden:** payments card declined."))
 		ask := chatExplainAsk{Kind: "trace", ID: defTestTrace, Code: true}

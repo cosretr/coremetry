@@ -3243,7 +3243,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	}
 	emitGuidedStepResult(emit, nCtx, "service_context", guidedStepSegment(&b, atSnap), cx.curErr)
 	nProb := emitGuidedStep(emit, "list_problems", withEnvArg(`{"service":"`+service+`"}`, env))
-	probs, probTotal, perr := s.guidedProblemsWithTotal(ctx, guidedProblemFilter(service, env, 10))
+	probs, probTotal, perr := s.guidedProblemsWithTotal(ctx, guidedProblemFilter(service, env, serviceVerdictProblemCap))
 	if perr == nil {
 		probs = s.enrichProblemsForRead(ctx, probs) // v0.9.553 — deploy+öncelik, sırası sabit
 		probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
@@ -3267,8 +3267,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	// Servis sağlık özeti (2026-10-15) — hatalı trace'ler + error logları
 	// + deterministik hüküm; hüküm kanıtın BAŞINA yazılır.
 	nTr := emitGuidedStep(emit, "trace_search", withEnvArg(`{"service":"`+service+`","hasError":true,"limit":5}`, env))
-	tf := traceSearchFilter(service, env, "", false, from, to)
-	tf.HasError, tf.Limit, tf.Sort = true, 5, "time"
+	tf := serviceVerdictErrTraceFilter(service, env, from, to) // 2026-12-19 (S13) — arama ✨ ile ortak
 	errTraces := 0
 	if rows, _, _, terr := s.store.GetTraces(ctx, tf); terr == nil {
 		errTraces = len(rows)

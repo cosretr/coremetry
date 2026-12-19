@@ -13,8 +13,13 @@ package api
 //
 // Katılık aiSubject.ts ile aynı: kimlik encodeURIComponent'li (çözümde '+'
 // boşluk DEĞİL — decodeURIComponent gibi PathUnescape; geçersiz UTF-8 red),
-// basit özne TAM 2 parça, span TAM 3, service-health 4, charts 5, endpoint
-// 5|6, log 6, log-spike 7|8; pencereler pozitif ve ARTAN. Kısa (SELF) biçim
+// basit özne TAM 2 parça, service-health 4, endpoint 5|6, log 6; pencereler
+// pozitif ve ARTAN.
+//
+// 2026-12-19 (AI girişleri denetimi S15, D8 a) — üreticisi kalmayan span /
+// incident / charts / log-spike türleri kodekten çıktı (FE'de düğme yok;
+// eski `?ai=` linkleri artık hiçbir özne açmaz). Kayıtlı sohbet turlarının
+// kart çizimi (renderer charts / log-spike) kodekten bağımsız, duruyor. Kısa (SELF) biçim
 // (`?ai=trace`) yalnız adres çubuğunda yaşar — sunucuya hep kanonik biçim gelir.
 
 import (
@@ -30,19 +35,14 @@ import (
 
 // aiSubject — `?ai=` öznesi (tüm türler). Türe özgü alanlar yalnız o türde dolu.
 type aiSubject struct {
-	Kind   string
-	ID     string
-	SpanID string // span
+	Kind string
+	ID   string
 	// v0.10.1367 — endpoint: rota + beyaz listeli fiil ("" = yok).
 	Route  string
 	Method string
-	// service-health / charts / log-spike / endpoint penceresi (ns → time.Time).
+	// service-health / endpoint / metric_panel penceresi (ns → time.Time).
 	From time.Time
 	To   time.Time
-	// charts
-	Scope string
-	// log-spike
-	Mode, Env, Q, Level string
 	// log — tsNs ONDALIK METİN (2^53 sınırı; kodekte basamaklar aynen).
 	TsNs, Pod, TraceID, Hash string
 	// v0.10.1435 — metric_panel: ID = panel KONUMU (d.<pano>.<panel> | x.<harf>
@@ -63,14 +63,11 @@ type drawerSubject = aiSubject
 
 // aiSubjectKinds — aiSubject.ts AI_KINDS.
 var aiSubjectKinds = map[string]bool{
-	"trace": true, "span": true, "problem": true, "incident": true, "anomaly": true,
-	"service-health": true, "runbook": true, "exception": true, "charts": true,
-	"log-spike": true, "log": true, "endpoint": true,
+	"trace": true, "problem": true, "anomaly": true,
+	"service-health": true, "runbook": true, "exception": true,
+	"log": true, "endpoint": true,
 	"metric_panel": true, // v0.10.1435
 }
-
-// logSpikeQueryMax — aiSubject.ts LOG_SPIKE_QUERY_MAX.
-const logSpikeQueryMax = 200
 
 // decodeAiPart — decodeURIComponent ikizi: bozuk yüzde dizisi / geçersiz UTF-8 → ok=false.
 func decodeAiPart(s string) (string, bool) {
@@ -105,8 +102,6 @@ func parseAiSubject(raw string) (aiSubject, bool) {
 		return aiSubject{}, false
 	}
 	switch kind {
-	case "log-spike":
-		return parseAiLogSpike(parts)
 	case "log":
 		return parseAiLogLine(parts)
 	case "endpoint":
@@ -118,68 +113,20 @@ func parseAiSubject(raw string) (aiSubject, bool) {
 	if !ok || id == "" {
 		return aiSubject{}, false
 	}
-	switch kind {
-	case "span":
-		if len(parts) != 3 {
-			return aiSubject{}, false
-		}
-		sp, ok := decodeAiPart(parts[2])
-		if !ok || sp == "" {
-			return aiSubject{}, false
-		}
-		return aiSubject{Kind: kind, ID: id, SpanID: sp}, true
-	case "service-health", "charts":
-		want := 4
-		if kind == "charts" {
-			want = 5
-		}
-		if len(parts) != want {
+	if kind == "service-health" {
+		if len(parts) != 4 {
 			return aiSubject{}, false
 		}
 		from, to, ok := parseAiWindow(parts[2], parts[3])
 		if !ok {
 			return aiSubject{}, false
 		}
-		s := aiSubject{Kind: kind, ID: id, From: from, To: to}
-		if kind == "charts" {
-			s.Scope = normalizeChartScope(parts[4]) // parse GEVŞEK: bilinmeyen kapsam → all
-		}
-		return s, true
+		return aiSubject{Kind: kind, ID: id, From: from, To: to}, true
 	}
 	if len(parts) != 2 {
 		return aiSubject{}, false
 	}
 	return aiSubject{Kind: kind, ID: id}, true
-}
-
-// parseAiLogSpike — aiSubject.ts parseLogSpike: 7|8 parça, kip sel|auto,
-// bilinmeyen seviye → all, arama ≤200.
-func parseAiLogSpike(parts []string) (aiSubject, bool) {
-	if len(parts) != 7 && len(parts) != 8 {
-		return aiSubject{}, false
-	}
-	id := ""
-	if parts[1] != "*" {
-		v, ok := decodeAiPart(parts[1])
-		if !ok || v == "" {
-			return aiSubject{}, false
-		}
-		id = v
-	}
-	from, to, ok := parseAiWindow(parts[2], parts[3])
-	if !ok || (parts[4] != "sel" && parts[4] != "auto") {
-		return aiSubject{}, false
-	}
-	env, _ := decodeAiPart(parts[5])
-	q, _ := decodeAiPart(parts[6])
-	if r := []rune(q); len(r) > logSpikeQueryMax {
-		q = string(r[:logSpikeQueryMax])
-	}
-	level := "all"
-	if len(parts) == 8 && parts[7] == "error" {
-		level = "error"
-	}
-	return aiSubject{Kind: "log-spike", ID: id, From: from, To: to, Mode: parts[4], Env: env, Q: q, Level: level}, true
 }
 
 // parseAiLogLine — aiSubject.ts parseLogLine: TAM 6 parça; zaman pozitif
@@ -237,12 +184,8 @@ func formatAiSubject(s aiSubject) string {
 	head := s.Kind + ":" + enc(s.ID)
 	ns := func(t time.Time) string { return strconv.FormatInt(t.UnixNano(), 10) }
 	switch s.Kind {
-	case "span":
-		return head + ":" + enc(s.SpanID)
 	case "service-health":
 		return head + ":" + ns(s.From) + ":" + ns(s.To)
-	case "charts":
-		return head + ":" + ns(s.From) + ":" + ns(s.To) + ":" + normalizeChartScope(s.Scope)
 	case "endpoint":
 		out := head + ":" + enc(s.Route) + ":" + ns(s.From) + ":" + ns(s.To)
 		if isHTTPVerb(s.Method) {
@@ -251,20 +194,6 @@ func formatAiSubject(s aiSubject) string {
 		return out
 	case "log":
 		return "log:" + s.TsNs + ":" + enc(s.ID) + ":" + enc(s.Pod) + ":" + s.TraceID + ":" + s.Hash
-	case "log-spike":
-		id := "*"
-		if s.ID != "" {
-			id = enc(s.ID)
-		}
-		q := s.Q
-		if r := []rune(q); len(r) > logSpikeQueryMax {
-			q = string(r[:logSpikeQueryMax])
-		}
-		level := "all"
-		if s.Level == "error" {
-			level = "error"
-		}
-		return "log-spike:" + id + ":" + ns(s.From) + ":" + ns(s.To) + ":" + s.Mode + ":" + enc(s.Env) + ":" + enc(q) + ":" + level
 	case "metric_panel": // v0.10.1435
 		return formatAiMetricPanel(s)
 	}

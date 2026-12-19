@@ -26,16 +26,11 @@ func TestAiSubjectRoundTripMirrorsClient(t *testing.T) {
 	}{
 		{"trace", aiSubject{Kind: "trace", ID: "1b67a4f0c9de"}, "trace:1b67a4f0c9de"},
 		{"problem", aiSubject{Kind: "problem", ID: "p-42"}, "problem:p-42"},
-		{"incident", aiSubject{Kind: "incident", ID: "inc-7"}, "incident:inc-7"},
 		{"anomaly", aiSubject{Kind: "anomaly", ID: "an-9"}, "anomaly:an-9"},
 		{"runbook", aiSubject{Kind: "runbook", ID: "p-42"}, "runbook:p-42"},
 		{"exception", aiSubject{Kind: "exception", ID: "fp0badc0ffee"}, "exception:fp0badc0ffee"},
-		{"span", aiSubject{Kind: "span", ID: "trace-1", SpanID: "span-2"}, "span:trace-1:span-2"},
 		{"service-health", aiSubject{Kind: "service-health", ID: "checkout", From: ns(1000), To: ns(2000)}, "service-health:checkout:1000:2000"},
 		{"service-health ':' kimlik", aiSubject{Kind: "service-health", ID: "ns:checkout", From: ns(1), To: ns(2)}, "service-health:ns%3Acheckout:1:2"},
-		{"charts", aiSubject{Kind: "charts", ID: "checkout", From: ns(1000), To: ns(2000), Scope: "dur"}, "charts:checkout:1000:2000:dur"},
-		{"log-spike", aiSubject{Kind: "log-spike", ID: "ns:checkout", From: ns(1000), To: ns(2000), Mode: "sel", Env: "prod", Q: `level:error AND "timeout"`, Level: "error"},
-			"log-spike:ns%3Acheckout:1000:2000:sel:prod:level%3Aerror%20AND%20%22timeout%22:error"},
 		{"log", aiSubject{Kind: "log", ID: "pay ments", TsNs: "1700000000123000000", Pod: "pod:1", TraceID: "0af7651916cd43dd8448eb211c80319c", Hash: "ca29aa39"},
 			"log:1700000000123000000:pay%20ments:pod%3A1:0af7651916cd43dd8448eb211c80319c:ca29aa39"},
 		{"endpoint", aiSubject{Kind: "endpoint", ID: "orders-api", Route: "/orders/{id}", Method: "POST", From: ns(1000), To: ns(2000)},
@@ -63,8 +58,8 @@ func TestAiSubjectRoundTripMirrorsClient(t *testing.T) {
 		})
 	}
 	// Kapsanan türler istemcinin AI_KINDS kümesi.
-	if len(aiSubjectKinds) != 13 { // v0.10.1435 — +metric_panel
-		t.Fatalf("tür kümesi %d (aiSubject.ts AI_KINDS 13)", len(aiSubjectKinds))
+	if len(aiSubjectKinds) != 9 { // v0.10.1435 — +metric_panel; 2026-12-19 (S15) — span/incident/charts/log-spike çıktı
+		t.Fatalf("tür kümesi %d (aiSubject.ts AI_KINDS 9)", len(aiSubjectKinds))
 	}
 }
 
@@ -106,33 +101,26 @@ func TestAiSubjectIDEncodingAndLenience(t *testing.T) {
 	if got, _ := parseAiSubject("exception:a+b"); got.ID != "a+b" {
 		t.Errorf("'+' çözümü %q", got.ID)
 	}
-	// charts: bilinmeyen kapsam reddedilmez → all; endpoint: bilinmeyen fiil düşer, küçük harf büyür.
-	if got, ok := parseAiSubject("charts:checkout:1000:2000:weird"); !ok || got.Scope != "all" {
-		t.Errorf("charts kapsam %+v %v", got, ok)
-	}
+	// endpoint: bilinmeyen fiil düşer, küçük harf büyür.
 	if got, ok := parseAiSubject("endpoint:svc:%2Fcart:1000:2000:BREW"); !ok || got.Method != "" {
 		t.Errorf("endpoint bilinmeyen fiil %+v %v", got, ok)
 	}
 	if got, _ := parseAiSubject("endpoint:svc:%2Fcart:1000:2000:post"); got.Method != "POST" {
 		t.Errorf("endpoint fiil %q", got.Method)
 	}
-	// log-spike: '*' = tüm servisler, eksik seviye → all.
-	if got, ok := parseAiSubject("log-spike:*:1000:2000:auto:prod:x"); !ok || got.ID != "" || got.Level != "all" {
-		t.Errorf("log-spike %+v %v", got, ok)
-	}
 }
 
 func TestAiSubjectRejects(t *testing.T) {
 	for _, raw := range []string{
 		"", "metric:foo", "trace", "trace:", "trace:abc:def",
-		"span:trace-1", "span:trace-1:", "span:trace-1:span-2:x",
+		// 2026-12-19 (S15, D8 a) — üreticisi olmayan türler artık hiç açılmaz.
+		"span:trace-1:span-2", "incident:inc-7", "charts:checkout:1000:2000:dur", "log-spike:*:1000:2000:auto:prod:x",
 		"service-health:checkout", "service-health:checkout:1000", "service-health:checkout:a:b",
 		"service-health:checkout:2000:1000", "service-health:checkout:1000:1000", "service-health:checkout:-5:1000",
 		"trace:%E0%A4%A", "trace:%E0%A4", // bozuk yüzde dizisi / geçersiz UTF-8
 		"endpoint:svc:%2Fcart:1000", "endpoint:svc:%2Fcart:1000:2000:GET:x", "endpoint:svc:%2Fcart:2000:1000",
 		"endpoint:svc:%2Fcart:1000:1000", "endpoint:svc:%2Fcart:0:1000", "endpoint:%zz:%2Fcart:1000:2000", "endpoint:svc::1000:2000",
 		"log:0123:svc:::ca29aa39", "log:1700:svc::XYZ:ca29aa39", "log:1700::pod::ca29aa39", "log:1700:svc:pod::ca29", "log:1700:svc:pod:",
-		"log-spike:svc:1000:2000:bogus:prod:x", "log-spike:svc:2000:1000:sel:prod:x",
 		// v0.10.1435 — metric_panel: konum biçimi, brush pencere içinde, ≤3 seri, 8. parça yalnız cmp.
 		"metric_panel:m:1000:5000:0:0", "metric_panel:q.A:1000:5000:0:0:", "metric_panel:x.E:1000:5000:0:0:",
 		"metric_panel:d.a.b.c:1000:5000:0:0:", "metric_panel:d.a%2Fb.c:1000:5000:0:0:", "metric_panel:m:5000:1000:0:0:",
@@ -151,7 +139,7 @@ func TestParseDrawerSubjectFiltersToEvidenceKinds(t *testing.T) {
 	if _, ok := parseDrawerSubject("problem:p-42"); ok {
 		t.Error("problem çekmece kanıt türü değil")
 	}
-	if got, ok := parseDrawerSubject("span:trace-1:span-2"); !ok || got.SpanID != "span-2" {
-		t.Errorf("span %+v %v", got, ok)
+	if _, ok := parseDrawerSubject("span:trace-1:span-2"); ok {
+		t.Error("span kodeği 2026-12-19'da kalktı (S15)")
 	}
 }

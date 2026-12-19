@@ -289,6 +289,7 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
   // v0.10.1405 — aynı yol göç eden TÜM türler için (?ai=span|problem|incident|
   // anomaly|service-health|runbook|log|endpoint); v0.10.1407 — charts /
   // log-spike da: AI_KINDS'in her türü bir sohbet turu (özne kipi silindi).
+  // 2026-12-19 (S15) — span / incident / charts / log-spike türleri kalktı.
   const explainAskSentRef = useRef('');
   const rawSubjectKey = rawSubject ? formatAiParam(rawSubject) : '';
   useEffect(() => {

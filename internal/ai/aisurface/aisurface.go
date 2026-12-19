@@ -67,17 +67,15 @@ const (
 	// bütünselliğine uymuyor.") — kalan ✨ açıklamaları da sohbet turu
 	// (api/chat_explain_registry.go). Etiket = HTTP düğmesinin yüzeyi + ":chat"
 	// (explain-trace:chat emsali; /ai iki yolu yan yana sayar).
-	ExplainSpanChat          = "explain-span:chat"
+	//
+	// 2026-12-19 (AI girişleri denetimi S15, D8 a) — explain-span:chat,
+	// explain-incident:chat, explain-charts:chat, explain-log-spike:chat
+	// kaldırıldı: `?ai=` kodeğinde üreticileri yoktu (açıklama turu silindi).
 	ExplainProblemChat       = "explain-problem:chat"
-	ExplainIncidentChat      = "explain-incident:chat"
 	ExplainAnomalyChat       = "explain-anomaly:chat"
 	ExplainServiceHealthChat = "explain-service:chat"
 	ExplainRunbookChat       = "runbook:chat"
 	ExplainLogChat           = "explain-log:chat"
-	// v0.10.1407 (Tek CoSRE adım 4) — grafik ve log artışı açıklamaları da
-	// sohbet turu; etiket yine HTTP yüzeyi + ":chat".
-	ExplainChartsChat   = "explain-charts:chat"
-	ExplainLogSpikeChat = "explain-log-spike:chat"
 	// ExplainMetricPanelChat — v0.10.1435: panelden "Bu grafiği açıkla"
 	// (Metrics / Explore / dashboard paneli; api/explain_metric_panel.go). HTTP
 	// ikizi yok; istem SystemPromptServiceCharts (yeni sabit yok).
@@ -150,17 +148,11 @@ var registry = []Spec{
 	{Label: ExplainExceptionChat, Role: RoleAnswer, Eval: "Exception"}, // v0.10.1399
 	// v0.10.1405 — Eval ailesi HTTP yüzeyininkiyle aynı (ai_evalset.go);
 	// log satırının istemi evalset koşucusunda yok (explain-log → Unknown).
-	{Label: ExplainSpanChat, Role: RoleAnswer, Eval: "Span"},
 	{Label: ExplainProblemChat, Role: RoleAnswer, Eval: "Problem"},
-	{Label: ExplainIncidentChat, Role: RoleAnswer, Eval: "Incident"},
 	{Label: ExplainAnomalyChat, Role: RoleAnswer, Eval: "Anomaly"},
 	{Label: ExplainServiceHealthChat, Role: RoleAnswer, Eval: "ServiceHealth"},
 	{Label: ExplainRunbookChat, Role: RoleAnswer, Eval: "Runbook"},
 	{Label: ExplainLogChat, Role: RoleAnswer},
-	// v0.10.1407 — grafik özeti HTTP'deki gibi ServiceCharts ailesi; log artışı
-	// istemi evalset koşucusunda yok (explain-log-spike → Unknown).
-	{Label: ExplainChartsChat, Role: RoleAnswer, Eval: "ServiceCharts"},
-	{Label: ExplainLogSpikeChat, Role: RoleAnswer},
 	// v0.10.1435 — panel açıklaması: evalset vakası yok (girdi canlı sorgudan).
 	{Label: ExplainMetricPanelChat, Role: RoleAnswer},
 	// v0.10.1289 — kural önerisi cevabın kendisi (RoleAnswer); KB'ye terfi

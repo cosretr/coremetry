@@ -1320,8 +1320,8 @@ export const api = {
   // SUNUCU topluyor (MV özeti + çağıran kırılımı + exemplar), yani
   // istemcinin satır alanlarını POST etmesine gerek yok. Üstüne akan
   // anlatı, deterministik sinyaller, sunucu-üretimi pivotlar ve 👍/👎.
-  // Shim BIRAKILMADI (ev kuralı); /api/copilot/explain-slow-query ucu
-  // yerinde duruyor ama artık frontend tüketicisi YOK.
+  // Shim BIRAKILMADI (ev kuralı). /api/copilot/explain-slow-query ucu
+  // sunucudan da v0.9.1209'da söküldü (2026-12-19 denetim Ö3: grep 0).
 
   // Global slow-query catalog (v0.5.165). One row per
   // (service, normalised statement) ordered by total wall-clock

@@ -1,4 +1,4 @@
-import { chartScopeLabel, formatAiParam, parseAiParam, type AISubject } from '@/lib/aiSubject';
+import { formatAiParam, parseAiParam, type AISubject } from '@/lib/aiSubject';
 import type { ChatExplainAsk, ChatExplainKind, ChatExplainMeta, ChatExplainRenderer, ChatSendWindow, ChatTurn, MetricPanelAsk } from '@/lib/types';
 import type { ExplainEvidence } from './ExplainBody';
 import { buildExplainContext, drawerFollowups, endpointAskQuestion, FOLLOWUPS } from './drawerChat';
@@ -36,15 +36,14 @@ import { isOracleGroup } from '@/features/anomalies/oracleGroup';
 
 /** Sohbet turu olarak açıklanan özne türleri — v0.10.1407: AI_KINDS'in TAMAMI (explainTurn.test pinler). */
 export const EXPLAIN_TURN_KINDS = [
-  'trace', 'exception', 'span', 'problem', 'incident', 'anomaly', 'service-health', 'runbook', 'log', 'endpoint',
-  'charts', 'log-spike', // v0.10.1407
+  'trace', 'exception', 'problem', 'anomaly', 'service-health', 'runbook', 'log', 'endpoint',
   'metric_panel', // v0.10.1435
-] as const;
+] as const; // 2026-12-19 (S15, D8 a) — span / incident / charts / log-spike kalktı (üreticisi yoktu)
 export type ExplainTurnKind = typeof EXPLAIN_TURN_KINDS[number];
 
 const TURN_KIND_SET = new Set<string>(EXPLAIN_TURN_KINDS);
 /** Tek kimlikli türler: niyet `subject` taşımaz, özne {kind, id}'den kurulur. */
-const SIMPLE_KINDS = new Set<string>(['trace', 'exception', 'problem', 'incident', 'anomaly', 'runbook']);
+const SIMPLE_KINDS = new Set<string>(['trace', 'exception', 'problem', 'anomaly', 'runbook']);
 
 export function isExplainTurnKind(kind: string | null | undefined): kind is ExplainTurnKind {
   return !!kind && TURN_KIND_SET.has(kind);
@@ -69,16 +68,12 @@ export function explainTurnText(s: AISubject, label?: string): string {
   switch (s.kind) {
     case 'trace':
     case 'exception':      return explainUserText(s.kind, s.id, label);
-    case 'span':           return `Bu span'i açıkla · ${shortExplainId(s.spanId)}`;
     case 'problem':        return `Bu problemi açıkla · ${shortExplainId(s.id)}`;
-    case 'incident':       return `Bu olayı açıkla · ${shortExplainId(s.id)}`;
     case 'anomaly':        return `Bu anomaliyi açıkla · ${shortExplainId(s.id)}`;
     case 'service-health': return `${s.id} sağlığını açıkla`;
     case 'runbook':        return `Bu problem için runbook çıkar · ${shortExplainId(s.id)}`;
     case 'log':            return `Bu log satırını açıkla · ${s.id}${s.pod ? ` · ${s.pod}` : ''}`;
     case 'endpoint':       return endpointAskQuestion(s);
-    case 'charts':         return `${s.id} grafiklerini açıkla · ${chartScopeLabel(s.scope)}`; // v0.10.1407
-    case 'log-spike':      return `${s.id || 'Tüm servislerin'} log artışını açıkla`; // v0.10.1407
     case 'metric_panel':   return metricPanelTurnText(s, label); // v0.10.1435
     default:               return '';
   }
@@ -163,7 +158,7 @@ export interface ExplainTurnIntent {
 export function explainAskFor(subject: AISubject | null | undefined, src?: string, label?: string, code?: boolean, panel?: MetricPanelAsk): ExplainTurnIntent | null {
   if (!subject || !isExplainTurnKind(subject.kind)) return null;
   const id = (subject.id ?? '').trim();
-  if (!id && subject.kind !== 'log-spike') return null;
+  if (!id) return null;
   const s = { ...subject, id } as AISubject;
   // v0.10.1406 — kod turu (?aicode=1) yalnız kod-yetenekli öznede; aksi kodsuz açıklama.
   const withCode = !!code && explainCodeCapable(s.kind, id);
@@ -289,11 +284,6 @@ export function explainFollowupContext(a: ActiveExplain): ExplainFollowupContext
     // v0.10.1435 — panel: açıklanan pencere (servis panelin sorgusunda, kodekte değil).
     out.rangeS = Math.max(60, Math.round((s.toNs - s.fromNs) / 1e9));
     out.toMs = Math.floor(s.toNs / 1e6);
-  } else if (s.kind === 'charts' || (s.kind === 'log-spike' && s.id)) {
-    // v0.10.1407 — grafik / log artışı: servis + açıklanan pencere (service-health kuralı).
-    out.service = s.id;
-    out.rangeS = Math.max(60, Math.round((s.toNs - s.fromNs) / 1e9));
-    out.toMs = Math.floor(s.toNs / 1e6);
   }
   return out;
 }
@@ -306,8 +296,6 @@ export function explainFollowupContext(a: ActiveExplain): ExplainFollowupContext
  */
 export function explainRenderer(meta: Pick<ChatExplainMeta, 'kind' | 'renderer'>): ChatExplainRenderer {
   if (meta.renderer) return meta.renderer;
-  if (meta.kind === 'charts') return 'charts';
-  if (meta.kind === 'log-spike') return 'log-spike';
   if (meta.kind === 'metric_panel') return 'metric-panel'; // v0.10.1435
   return 'body';
 }
@@ -320,15 +308,11 @@ export function explainContextLabel(meta: Pick<ChatExplainMeta, 'kind' | 'id' | 
   switch (meta.kind) {
     case 'trace':          return `✨ trace ${shortExplainId(meta.id)}`;
     case 'exception':      return `✨ ${meta.label || 'exception'} ${shortExplainId(meta.id)}`;
-    case 'span':           return `✨ span ${l || shortExplainId(meta.id)}`;
     case 'problem':        return `✨ problem ${l || shortExplainId(meta.id)}`;
-    case 'incident':       return `✨ olay ${l || shortExplainId(meta.id)}`;
     case 'anomaly':        return `✨ anomali ${l || shortExplainId(meta.id)}`;
     case 'service-health': return `✨ ${meta.id} sağlığı`;
     case 'runbook':        return `✨ runbook ${shortExplainId(meta.id)}`;
     case 'log':            return `✨ log ${meta.id}`;
-    case 'charts':         return `✨ ${meta.id} grafikleri`; // v0.10.1407
-    case 'log-spike':      return `✨ log artışı ${meta.id || 'tüm servisler'}`; // v0.10.1407
     case 'metric_panel':   return `✨ grafik ${l || metricPanelLocLabel(meta.id)}`; // v0.10.1435
     default:               return `✨ ${shortExplainId(meta.id)}`;
   }

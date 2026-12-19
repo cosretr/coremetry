@@ -59,18 +59,12 @@ import (
 // page göndermez) eski yolda kalır.
 func drawerTraceFollowUp(explain, subject, pageTraceID string) (drawerSubject, bool) {
 	subj, ok := parseDrawerSubject(subject)
-	if !ok || (subj.Kind != "trace" && subj.Kind != "span") {
+	if !ok || subj.Kind != "trace" { // 2026-12-19 (S15) — span kodeği kalktı
 		return drawerSubject{}, false
 	}
 	subj.ID = strings.ToLower(strings.TrimSpace(subj.ID))
 	if !isHex32(subj.ID) {
 		return drawerSubject{}, false
-	}
-	if subj.Kind == "span" {
-		subj.SpanID = strings.ToLower(strings.TrimSpace(subj.SpanID))
-		if !isLowerHexLen(subj.SpanID, 16) {
-			return drawerSubject{}, false
-		}
 	}
 	if strings.TrimSpace(explain) == "" && !strings.EqualFold(strings.TrimSpace(pageTraceID), subj.ID) {
 		return drawerSubject{}, false
@@ -158,9 +152,6 @@ func traceFollowUpPage(subj drawerSubject, page *agentctx.PageContext) *agentctx
 // olmadığından "ilk cevaptan sapma" artık söz konusu değil.
 func buildTraceFollowUp(subj drawerSubject, page *agentctx.PageContext, ctxEnv string, rangeS int64, anchorTo, now time.Time) traceFollowUp {
 	tf := traceFollowUp{TraceID: subj.ID}
-	if subj.Kind == "span" {
-		tf.SpanID = subj.SpanID
-	}
 	p := traceFollowUpPage(subj, page)
 	if p != nil {
 		if sp := strings.ToLower(p.SpanID); tf.SpanID == "" && isLowerHexLen(sp, 16) {

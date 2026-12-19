@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/healthverdict"
@@ -46,6 +47,47 @@ func openProblemsOf(probs []chstore.Problem) healthverdict.OpenProblems {
 // hvRED — aiRED → hükmün okuduğu üç sayı.
 func hvRED(r aiRED) healthverdict.RED {
 	return healthverdict.RED{Spans: r.Spans, ErrorRate: r.ErrorRate, P99Ms: r.P99Ms}
+}
+
+// 2026-12-19 (AI girişleri denetimi S13, D2 a) — arama ✨ servis sağlığı
+// (explain_service_health.go) ile guided "X nasıl" HÜKÜM'ü AYNI girdiyle aynı
+// seviyeyi ve oranı versin: RED çifti, hatalı trace sayımı ve açık problem
+// tavanı tek yerde. Guided ayrıca taramayı (mergeSweepVerdict) birleştirir;
+// arama ✨ taramayı koşmaz — eşlik taban hüküm düzeyinde.
+
+// serviceVerdictProblemCap — hükme giren açık problem sayısının tavanı
+// (guided guidedProblemFilter(…, 10) ile aynı).
+const serviceVerdictProblemCap = 10
+
+// serviceWindowREDReader — servis penceresi RED okuması (*chstore.Store).
+type serviceWindowREDReader interface {
+	ServiceWindowRED(ctx context.Context, service string, from, to time.Time) (chstore.ServiceWindowRED, error)
+}
+
+// readServiceREDPair — cari pencere + chstore.PriorWindow baseline'ı (guided
+// buildServiceContext ile arama ✨'ın ORTAK okuması).
+func readServiceREDPair(ctx context.Context, rd serviceWindowREDReader, service string, from, to time.Time) (cur, base aiRED, curErr, baseErr error) {
+	sec := to.Sub(from).Seconds()
+	if w, err := rd.ServiceWindowRED(ctx, service, from, to); err == nil {
+		cur = windowRED(w, sec)
+	} else {
+		curErr = err
+	}
+	bFrom, bTo := chstore.PriorWindow(from, to)
+	if w, err := rd.ServiceWindowRED(ctx, service, bFrom, bTo); err == nil {
+		base = windowRED(w, sec)
+	} else {
+		baseErr = err
+	}
+	return cur, base, curErr, baseErr
+}
+
+// serviceVerdictErrTraceFilter — SAF: hükmün "hatalı trace" sayımının süzgeci
+// (son 5 hatalı trace, zamana göre).
+func serviceVerdictErrTraceFilter(service, env string, from, to time.Time) chstore.TraceFilter {
+	tf := traceSearchFilter(service, env, "", false, from, to)
+	tf.HasError, tf.Limit, tf.Sort = true, 5, "time"
+	return tf
 }
 
 // renderServiceHealthVerdictTR — SAF: kanıtın İLK satırı (model bunu anlatır).

@@ -54,7 +54,7 @@ func opScreenTraceOf(trace, pageTraceID, subject, service string) opScreenTrace 
 		id = strings.TrimSpace(pageTraceID)
 	}
 	if id == "" {
-		if sj, ok := parseDrawerSubject(subject); ok && (sj.Kind == "trace" || sj.Kind == "span") {
+		if sj, ok := parseDrawerSubject(subject); ok && sj.Kind == "trace" {
 			id = sj.ID
 		}
 	}

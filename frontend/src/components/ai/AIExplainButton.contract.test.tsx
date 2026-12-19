@@ -60,9 +60,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// 2026-12-19 (S15) — charts özne türü kalktı; pencereli emsal service-health.
 const CHARTS_SUBJECT = {
-  kind: 'charts' as const, id: 'payment-service',
-  fromNs: 1000, toNs: 2000, scope: 'dur' as const,
+  kind: 'service-health' as const, id: 'payment-service',
+  fromNs: 1000, toNs: 2000,
 };
 
 describe('AIExplainButton — copilot kapalıyken', () => {
@@ -96,7 +97,7 @@ describe('AIExplainButton — `?ai=` gidiş-dönüşü', () => {
     await act(async () => { button()!.click(); });
 
     const p = new URLSearchParams(lastSearch);
-    expect(p.get('ai')).toBe('charts:payment-service:1000:2000:dur');
+    expect(p.get('ai')).toBe('service-health:payment-service:1000:2000');
     // Sayfanın kendi kapsamı çekmece açılınca KAYBOLMAMALI.
     expect(p.get('tab')).toBe('details');
     expect(p.get('op')).toBe('POST /pay');
@@ -110,11 +111,11 @@ describe('AIExplainButton — `?ai=` gidiş-dönüşü', () => {
   it('aynı özneye ikinci tık özneyi KORUR (aç/kapa yok), aria-expanded yok', async () => {
     await mount('/service/x?tab=details', <AIExplainButton subject={CHARTS_SUBJECT} />);
     await act(async () => { button()!.click(); });
-    expect(new URLSearchParams(lastSearch).get('ai')).toBe('charts:payment-service:1000:2000:dur');
+    expect(new URLSearchParams(lastSearch).get('ai')).toBe('service-health:payment-service:1000:2000');
 
     await act(async () => { button()!.click(); });
     const p = new URLSearchParams(lastSearch);
-    expect(p.get('ai')).toBe('charts:payment-service:1000:2000:dur');
+    expect(p.get('ai')).toBe('service-health:payment-service:1000:2000');
     expect(p.get('tab')).toBe('details');
     expect(button()!.hasAttribute('aria-expanded')).toBe(false);
   });
@@ -145,23 +146,4 @@ describe('AIExplainButton — `?ai=` gidiş-dönüşü', () => {
     expect(button()!.className.split(/\s+/)).toContain('xs');
   });
 
-  it('Ⓐ (kapsam all) ile Ⓑ (kart kapsamı) FARKLI adres üretir', async () => {
-    await mount('/service/x',
-      <AIExplainButton subject={{ ...CHARTS_SUBJECT, scope: 'all' }} />);
-    await act(async () => { button()!.click(); });
-    const all = new URLSearchParams(lastSearch).get('ai');
-
-    await act(async () => { root.unmount(); });
-    host.remove();
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
-    await mount('/service/x', <AIExplainButton subject={CHARTS_SUBJECT} />);
-    await act(async () => { button()!.click(); });
-    const dur = new URLSearchParams(lastSearch).get('ai');
-
-    expect(all).toBe('charts:payment-service:1000:2000:all');
-    expect(dur).toBe('charts:payment-service:1000:2000:dur');
-    expect(all).not.toBe(dur);
-  });
 });

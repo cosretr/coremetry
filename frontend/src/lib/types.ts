@@ -9028,10 +9028,13 @@ export interface MetricPanelBlockPayload {
  * explain yüzeyi yok — görünür soru + pencere). v0.10.1407 — charts / log-spike
  * eklendi (log-spike'ta boş `id` = filo geneli).
  */
+/** 2026-12-19 (S15, D8 a) — kaldırılan açıklama türleri; yalnız arşiv künyesinde görülür. */
+export type LegacyExplainKind = 'span' | 'incident' | 'charts' | 'log-spike';
+
 export type ChatExplainKind =
-  | 'trace' | 'exception' | 'span' | 'problem' | 'incident' | 'anomaly'
-  | 'service-health' | 'runbook' | 'log' | 'charts' | 'log-spike'
-  | 'metric_panel'; // v0.10.1435
+  | 'trace' | 'exception' | 'problem' | 'anomaly'
+  | 'service-health' | 'runbook' | 'log'
+  | 'metric_panel'; // v0.10.1435; 2026-12-19 (S15) — span / incident / charts / log-spike kalktı
 
 /**
  * v0.10.1405 — künyenin çizim kipi (yok = body). v0.10.1407 — 'charts' /
@@ -9140,7 +9143,8 @@ export interface ChatSendWindow {
  * `cached` ✨ düğmesiyle paylaşılan önbellek isabeti.
  */
 export interface ChatExplainMeta {
-  kind: ChatExplainKind;
+  /** 2026-12-19 (S15) — LegacyExplainKind: Geçmiş'teki kaldırılmış türlerin künyesi (yeni tur üretmez). */
+  kind: ChatExplainKind | LegacyExplainKind;
   id: string;
   /** v0.10.1405 — kanonik `?ai=` kodeği (span / service-health / log); takip bağlamı bundan kurulur. */
   subject?: string;
@@ -12793,6 +12797,13 @@ export interface PageContext {
   brush?: { fromMs: number; toMs: number };
   /** v0.10.1435 — grafikte seçili seriler (≤5 × 120). */
   selectedSeries?: string[];
+  /** 2026-12-19 (AI girişleri denetimi S14) — Databases / DB ayrıntısı:
+   *  `<sistem>://<instance>[/<db adı>]` (instance yoksa `<sistem>://*`). */
+  database?: string;
+  /** S14 — yavaş sorgu ifadesi: `<stmt_hash>[ · <sistem>]` (ifade ayrıntısı / katalog çekmecesi). */
+  statement?: string;
+  /** S14 — Messaging çekmecesi / topic sayfası: `<destination> · <sistem> · <cluster>`. */
+  topic?: string;
 }
 
 // ── CoSRE başlangıç veri çipleri (v0.10.702, mirrors Go api.copilotStarter) ──

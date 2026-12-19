@@ -1,7 +1,7 @@
 package api
 
-// explain_service_health.go — servis sağlığı ✨ Explain ("AI triage";
-// POST /api/copilot/explain-service?service=&from=&to=).
+// explain_service_health.go — servis sağlığı ✨ Explain ("AI triage"; arama
+// sonucu ✨ → sohbet açıklama turu, `?ai=service-health:<svc>:<fromNs>:<toNs>`).
 //
 // v0.10.1405 (Tek CoSRE adım 2; operatör: "Trace ve exception üzerinden
 // çalışan Ask CoSRE açıklamaları güzel ama sanki ayrı drawer hissi, CoSRE
@@ -10,18 +10,27 @@ package api
 // service-health:<svc>:<fromNs>:<toNs> segmentlerinden) aynı explainBuilt'i —
 // yani aynı istem çiftini ve explainCacheKey(SystemPromptServiceHealth(), user,
 // "") anahtarını — kullanır. Gövde v0.10.1404'teki handler'ın aynısı.
+//
+// 2026-12-19 (AI girişleri denetimi S13 + S15, D2 a / D8 a):
+//   - HTTP ucu (POST /api/copilot/explain-service) kaldırıldı: istemcide
+//     çağıranı yoktu. Kurucunun tek çağıranı sohbet açıklama turu (arama ✨,
+//     `?ai=service-health:…`).
+//   - Girdi artık guided "X nasıl" ile AYNI deterministik HÜKÜM satırıyla
+//     başlar (serviceHealthVerdict; RED çifti readServiceREDPair, hatalı trace
+//     serviceVerdictErrTraceFilter, açık problem tavanı serviceVerdictProblemCap).
+//     İstem modelin seviyeyi ve oranı bu satırdan almasını söyler.
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 )
 
 // buildServiceHealthExplain — servisin üç RED serisi (RPS / hata oranı / P99)
@@ -44,10 +53,8 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 	})
 	rps, errs, p99 := redM["rate"], redM["error_rate"], redM["p99"]
 
-	// Active problems for context.
-	probs, _ := st.ListProblems(ctx, chstore.ProblemFilter{
-		Service: service, Status: "open", Limit: 20,
-	})
+	// Active problems for context (guided guidedProblemFilter ile aynı süzgeç + tavan).
+	probs, _ := st.ListProblems(ctx, guidedProblemFilter(service, "", serviceVerdictProblemCap))
 	var probLines string
 	for _, p := range probs {
 		pv, pt, pu := chstore.ProblemDisplay(p)
@@ -63,7 +70,8 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 		"p99MsByOperation":     summarizeHealthSeries(p99, 3),
 		"openProblems":         len(probs),
 	})
-	user := fmt.Sprintf("Service health snapshot:\n%s\n%s",
+	user := fmt.Sprintf("%sService health snapshot:\n%s\n%s",
+		s.serviceHealthExplainVerdict(ctx, st, service, from, to, s.explainOpenProblems(ctx, probs)),
 		string(payload),
 		func() string {
 			if probLines == "" {
@@ -77,6 +85,22 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 	b.Service = service
 	b.Links = []guidedAnswerLink{{Label: service + " servisini aç", Href: "/service?name=" + url.QueryEscape(service)}}
 	return b, nil
+}
+
+// serviceHealthExplainVerdict — S13: guided HÜKÜM satırı (aynı okuma, aynı
+// eşik). Servis düzeyi hata oranı satırı modelin anlatacağı TEK oran.
+func (s *Server) serviceHealthExplainVerdict(ctx context.Context, st explainStore, service string, from, to time.Time, openN healthverdict.OpenProblems) string {
+	cur, base, curErr, _ := readServiceREDPair(ctx, st, service, from, to)
+	errTraces := 0
+	if rows, _, _, err := st.GetTraces(ctx, serviceVerdictErrTraceFilter(service, "", from, to)); err == nil {
+		errTraces = len(rows)
+	}
+	vl, vr, vn := serviceHealthVerdict(cur, base, curErr, openN, errTraces)
+	out := renderServiceHealthVerdictTR(vl, vr, vn)
+	if curErr == nil && cur.Spans > 0 {
+		out += fmt.Sprintf("SERVİS HATA ORANI (span, 4xx dahil): %%%.2f (önceki pencere %%%.2f) · p99 %.0f ms\n", cur.ErrorRate, base.ErrorRate, cur.P99Ms)
+	}
+	return out + "\n"
 }
 
 // healthSeriesSummary — bir operasyon serisinin şekli (min / max / ort / son).
@@ -145,26 +169,12 @@ func summarizeHealthSeries(rows []chstore.SpanMetricSeries, topN int) []healthSe
 	return out
 }
 
-// copilotExplainServiceHealth feeds the three RED series
-// (RPS / error rate / P99 latency) for one service + the
-// window's deploy markers + currently-open problems to the
-// LLM and asks for a "is this healthy right now?" triage
-// summary. Operator hits this when staring at a chart and
-// wants a sanity-check — distinct from explain-problem
-// (which fires on a specific alert) because the chart may
-// look fine and the answer should say so plainly.
-func (s *Server) copilotExplainServiceHealth(w http.ResponseWriter, r *http.Request) {
-	service := strings.TrimSpace(r.URL.Query().Get("service"))
-	if service == "" {
-		http.Error(w, `{"error":"service required"}`, http.StatusBadRequest)
-		return
+// explainOpenProblems — arama ✨ HÜKÜM'ü için açık problem kırılımı (P1/P2 =
+// Sorunlu). Öncelik guided yolla aynı zincirden (enrichProblemsForRead);
+// depo bağlı değilse (test sunucusu) yalnız sayım.
+func (s *Server) explainOpenProblems(ctx context.Context, probs []chstore.Problem) healthverdict.OpenProblems {
+	if s.store == nil {
+		return healthverdict.OpenProblems{Total: len(probs)}
 	}
-	from, to := parseFromTo(r, time.Hour)
-	b, err := s.buildServiceHealthExplain(r.Context(), service, from, to)
-	if err != nil {
-		writeExplainBuildErr(w, err)
-		return
-	}
-	r, xid := withExchange(r)
-	s.deliverExplain(w, r, xid, nil, s.explainPrompt(r, b.System, b.User), "", b.CacheKey)
+	return openProblemsOf(s.enrichProblemsForRead(ctx, probs))
 }

@@ -88,3 +88,27 @@ func TestSanitizeBrushAndSelectedSeries(t *testing.T) {
 		}
 	}
 }
+
+// 2026-12-19 (AI girişleri denetimi S14) — DB / sorgu ifadesi / topic hedefi:
+// tek başına önsöz üretir (Empty saymaz değil), kırpılır ve satırı yazılır.
+func TestPageTargetsDatabaseStatementTopic(t *testing.T) {
+	for _, c := range []struct {
+		p    PageContext
+		want string
+	}{
+		{PageContext{Page: "database", Database: "postgresql://db.example.test:5432/orders"}, "- veritabanı: postgresql://db.example.test:5432/orders"},
+		{PageContext{Page: "statement", Statement: "1234567890 · mysql"}, "- sorgu ifadesi (stmt_hash): 1234567890 · mysql"},
+		{PageContext{Page: "messaging", Topic: "orders.created · kafka · cluster-a"}, "- topic: orders.created · kafka · cluster-a"},
+	} {
+		if c.p.Empty() {
+			t.Fatalf("%s: hedef tek başına bağlamdır", c.p.Page)
+		}
+		if out := PreambleTR(Sanitize(&c.p), nil); !strings.Contains(out, c.want) {
+			t.Errorf("%s: %q yok:\n%s", c.p.Page, c.want, out)
+		}
+	}
+	p := Sanitize(&PageContext{Page: "messaging", Topic: "a\nb", Database: strings.Repeat("d", 300), Statement: " 1 "})
+	if p.Topic != "ab" || p.Statement != "1" || len([]rune(p.Database)) != maxValueRunes+1 {
+		t.Fatalf("sanitize: %+v", p)
+	}
+}

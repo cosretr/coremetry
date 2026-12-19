@@ -24,7 +24,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +119,15 @@ func (xrStore) GetServiceRollouts(context.Context, string, time.Time, time.Time)
 	return &chstore.RolloutsResult{Rollouts: []chstore.Rollout{{TimeUnixNs: xrT0.Add(-20 * time.Minute).UnixNano(), Kind: "deploy",
 		VersionBefore: "1.4.1", VersionAfter: "1.4.2", PodsRemoved: 3}}}, nil
 }
+
+// 2026-12-19 (S13) — servis sağlığı HÜKÜM'ü: cari pencere %6 hata (≥ %5 → Sorunlu),
+// önceki pencere %1.
+func (xrStore) ServiceWindowRED(_ context.Context, _ string, from, _ time.Time) (chstore.ServiceWindowRED, error) {
+	if from.Before(xrT0.Add(-time.Hour)) {
+		return chstore.ServiceWindowRED{Spans: 1000, Errors: 10, P99Ms: 300}, nil
+	}
+	return chstore.ServiceWindowRED{Spans: 1000, Errors: 60, P99Ms: 320}, nil
+}
 func (xrStore) FindSimilarResolvedProblems(context.Context, string, string, int) ([]chstore.Problem, error) {
 	at := xrT0.Add(-48 * time.Hour)
 	res := at.Add(12 * time.Minute).UnixNano()
@@ -175,20 +183,10 @@ func xrCases() []xrCase {
 	from, to := xrT0.Add(-time.Hour).UnixNano(), xrT0.UnixNano()
 	logSubj := mcptools.LogLineSubject(xrLogTs, "orders-api", "", "", xrLogBody)
 	return []xrCase{
-		{kind: "span", ask: chatExplainAsk{Kind: "span", ID: defTestTrace, Subject: "span:" + defTestTrace + ":" + defTestPaySpan},
-			system: copilot.SystemPromptSpan(), surface: aisurface.ExplainSpanChat, label: "POST /charge",
-			http: func(s *Server) *httptest.ResponseRecorder {
-				return xrPost("/api/copilot/explain-span/"+defTestTrace+"?span="+defTestPaySpan, "", map[string]string{"traceId": defTestTrace}, (*Server).copilotExplainSpan, s)
-			}},
 		{kind: "problem", ask: chatExplainAsk{Kind: "problem", ID: xrProblemID},
 			system: copilot.SystemPromptProblem(), surface: aisurface.ExplainProblemChat, label: "orders-api p99 latency",
 			http: func(s *Server) *httptest.ResponseRecorder {
 				return xrPost("/api/copilot/explain-problem/"+xrProblemID, "", map[string]string{"id": xrProblemID}, (*Server).copilotExplainProblem, s)
-			}},
-		{kind: "incident", ask: chatExplainAsk{Kind: "incident", ID: xrIncidentID},
-			system: copilot.SystemPromptIncident(), surface: aisurface.ExplainIncidentChat, label: "orders-api yavaşlıyor",
-			http: func(s *Server) *httptest.ResponseRecorder {
-				return xrPost("/api/copilot/explain-incident/"+xrIncidentID, "", map[string]string{"id": xrIncidentID}, (*Server).copilotExplainIncident, s)
 			}},
 		{kind: "anomaly", ask: chatExplainAsk{Kind: "anomaly", ID: xrAnomalyID},
 			system: copilot.SystemPromptAnomaly(), surface: aisurface.ExplainAnomalyChat, label: "connection reset",
@@ -198,10 +196,7 @@ func xrCases() []xrCase {
 		{kind: "service-health", ask: chatExplainAsk{Kind: "service-health", ID: "orders-api",
 			Subject: formatAiSubject(aiSubject{Kind: "service-health", ID: "orders-api", From: time.Unix(0, from), To: time.Unix(0, to)})},
 			system: copilot.SystemPromptServiceHealth(), surface: aisurface.ExplainServiceHealthChat, label: "orders-api",
-			http: func(s *Server) *httptest.ResponseRecorder {
-				q := "?service=orders-api&from=" + strconv.FormatInt(from, 10) + "&to=" + strconv.FormatInt(to, 10)
-				return xrPost("/api/copilot/explain-service"+q, "", nil, (*Server).copilotExplainServiceHealth, s)
-			}},
+			http: nil}, // 2026-12-19 (S15) — HTTP ucu kalktı; sohbet turu TestServiceHealthExplainVerdictParity'de
 		{kind: "runbook", ask: chatExplainAsk{Kind: "runbook", ID: xrProblemID},
 			system: copilot.SystemPromptRunbook(), surface: aisurface.ExplainRunbookChat, label: runbookLabel,
 			http: func(s *Server) *httptest.ResponseRecorder {
@@ -225,10 +220,9 @@ func xrLogServer(s *Server) {
 
 func TestExplainRegistryKindsRegistered(t *testing.T) {
 	httpLabel := map[string]string{
-		"span": "explain-span", "problem": "explain-problem", "incident": "explain-incident", "anomaly": "explain-anomaly",
+		"problem": "explain-problem", "anomaly": "explain-anomaly",
 		"service-health": "explain-service", "runbook": "runbook", "log": "explain-log",
 		"trace": "explain-trace", "exception": "explain-exception",
-		"charts": "explain-charts", "log-spike": "explain-log-spike", // v0.10.1407
 		"metric_panel": "explain-metric-panel", // v0.10.1435 — HTTP ikizi yok; etiket aynı aileden
 	}
 	for _, kind := range explainTurnKinds {
@@ -250,8 +244,9 @@ func TestExplainRegistryKindsRegistered(t *testing.T) {
 			t.Errorf("%s: evalset ailesi %q, HTTP %q", kind, got, want)
 		}
 	}
-	// v0.10.1407 — charts / log-spike kayıtta; endpoint hâlâ değil (ayrı açıklama yüzeyi yok).
-	for _, bad := range []string{"endpoint", ""} {
+	// endpoint kayıtta değil (ayrı açıklama yüzeyi yok); 2026-12-19 (S15) —
+	// span / incident / charts / log-spike kaldırıldı (üreticisi yoktu).
+	for _, bad := range []string{"endpoint", "", "span", "incident", "charts", "log-spike"} {
 		if _, ok := explainKindFor(bad); ok {
 			t.Errorf("%q kayıtta olmamalı", bad)
 		}
@@ -262,6 +257,9 @@ func TestExplainRegistryKindsRegistered(t *testing.T) {
 
 func TestExplainRegistryChatSharesButtonCache(t *testing.T) {
 	for _, c := range xrCases() {
+		if c.http == nil {
+			continue
+		}
 		t.Run(c.kind, func(t *testing.T) {
 			p := newDefProvider(t, "**Kök neden:** orders-api ", "db.example.test bağlantısı.")
 			s := xrServer(t, p)
@@ -352,7 +350,6 @@ func TestExplainRegistryHandlersUnchanged(t *testing.T) {
 		{"runbook", xrPost("/x", "", map[string]string{"id": "nope"}, (*Server).copilotRunbook, s), 404, "problem not found\n"},
 		{"incident", xrPost("/x", "", map[string]string{"id": "nope"}, (*Server).copilotExplainIncident, s), 404, "incident not found\n"},
 		{"anomaly", xrPost("/x", "", map[string]string{"id": "nope"}, (*Server).copilotExplainAnomaly, s), 404, "anomaly not found\n"},
-		{"service yok", xrPost("/x", "", nil, (*Server).copilotExplainServiceHealth, s), 400, `{"error":"service required"}` + "\n"},
 		{"span parametresiz", xrPost("/x", "", map[string]string{"traceId": defTestTrace}, (*Server).copilotExplainSpan, s), 400, "span query param required\n"},
 		{"span trace'te yok", xrPost("/x?span=ffffffffffffffff", "", map[string]string{"traceId": defTestTrace}, (*Server).copilotExplainSpan, s), 404, "span not found in trace\n"},
 		{"log arka ucu yok", xrPost("/x", `{"tsNs":"1700000000000000000","service":"orders-api"}`, nil, (*Server).copilotExplainLog, s), 503, ""},
@@ -374,11 +371,11 @@ func TestExplainRegistryHandlersUnchanged(t *testing.T) {
 	// Sohbette bulunamayan problem → dürüst cevap, LLM yok.
 	calls := p.requests()
 	var evs []xtEvent
-	h, ok := s.chatExplainTurn(context.Background(), xtRecorder(&evs), &chatExplainAsk{Kind: "incident", ID: "00000000000000ff"}, time.UTC)
+	h, ok := s.chatExplainTurn(context.Background(), xtRecorder(&evs), &chatExplainAsk{Kind: "anomaly", ID: "00000000000000ff"}, time.UTC)
 	if !h || !ok || xtKinds(evs) != "step,step-result,answer" || p.requests() != calls || xtAnswer(t, evs)["outcome"] != chatOutcomeNotFound { // v0.10.2201
 		t.Fatalf("bulunamadı: h=%v ok=%v %s", h, ok, xtKinds(evs))
 	}
-	if txt, _ := xtAnswer(t, evs)["text"].(string); !strings.Contains(txt, "Olay `00000000000000ff` bulunamadı") {
+	if txt, _ := xtAnswer(t, evs)["text"].(string); !strings.Contains(txt, "Anomali `00000000000000ff` bulunamadı") {
 		t.Fatalf("metin %q", txt)
 	}
 }
@@ -400,15 +397,14 @@ func TestNormalizeExplainAskRegistryKinds(t *testing.T) {
 		{"runbook kodeği başka tür", chatExplainAsk{Kind: "runbook", ID: "p-1", Subject: "problem:p-1"}, chatExplainAsk{}, false},
 		{"incident enjeksiyon", chatExplainAsk{Kind: "incident", ID: "x&ai=trace"}, chatExplainAsk{}, false},
 		{"span kodeksiz", chatExplainAsk{Kind: "span", ID: defTestTrace}, chatExplainAsk{}, false},
-		{"span", chatExplainAsk{Kind: "span", ID: defTestTrace, Subject: span}, chatExplainAsk{Kind: "span", ID: defTestTrace, Subject: span}, true},
-		{"span kimlik kodekten", chatExplainAsk{Kind: "span", Subject: span}, chatExplainAsk{Kind: "span", ID: defTestTrace, Subject: span}, true},
+		{"span (2026-12-19 S15: tür kalktı)", chatExplainAsk{Kind: "span", ID: defTestTrace, Subject: span}, chatExplainAsk{}, false},
 		{"span kimlik uyuşmaz", chatExplainAsk{Kind: "span", ID: "abc", Subject: span}, chatExplainAsk{}, false},
 		{"service-health", chatExplainAsk{Kind: "Service-Health", ID: "orders-api", Subject: sh}, chatExplainAsk{Kind: "service-health", ID: "orders-api", Subject: sh}, true},
 		{"service-health ters pencere", chatExplainAsk{Kind: "service-health", Subject: "service-health:orders-api:2000:1000"}, chatExplainAsk{}, false},
 		{"service-health tür uyuşmaz", chatExplainAsk{Kind: "service-health", Subject: "charts:orders-api:1000:2000:all"}, chatExplainAsk{}, false},
 		{"kodek çok uzun", chatExplainAsk{Kind: "service-health", Subject: "service-health:" + strings.Repeat("a", chatExplainSubjectMax) + ":1:2"}, chatExplainAsk{}, false},
 		{"servis adında kontrol karakteri", chatExplainAsk{Kind: "service-health", Subject: "service-health:a%0Ab:1000:2000"}, chatExplainAsk{}, false},
-		{"charts (v0.10.1407)", chatExplainAsk{Kind: "charts", ID: "orders-api", Subject: "charts:orders-api:1000:2000:all"}, chatExplainAsk{Kind: "charts", ID: "orders-api", Subject: "charts:orders-api:1000:2000:all"}, true},
+		{"charts (2026-12-19 S15: tür kalktı)", chatExplainAsk{Kind: "charts", ID: "orders-api", Subject: "charts:orders-api:1000:2000:all"}, chatExplainAsk{}, false},
 		{"endpoint kayıt dışı", chatExplainAsk{Kind: "endpoint", Subject: "endpoint:orders-api:%2Fcart:1000:2000"}, chatExplainAsk{}, false},
 	} {
 		got, ok := normalizeExplainAsk(&c.in)

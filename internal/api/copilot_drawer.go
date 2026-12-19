@@ -134,7 +134,7 @@ func clampDrawerExplainScaled(s string, scale int) string {
 // davranışında kalır: yalnız açıklama metni + konuşma (operatör:
 // problem explain takipleri zaten iyi cevaplanıyor).
 // v0.10.1367 — endpoint: sohbet ön-getirmesinin AYNI kurucusu (opPrefetchForTarget).
-var drawerEvidenceKinds = map[string]bool{"trace": true, "span": true, "exception": true, "endpoint": true}
+var drawerEvidenceKinds = map[string]bool{"trace": true, "exception": true, "endpoint": true} // 2026-12-19 (S15) — span kodeği kalktı
 
 // parseDrawerSubject — kanıt kurulabilen öznelerin çözümü. v0.10.1405: kodek
 // parseAiSubject'e (ai_subject.go) taşındı — aiSubject.ts ile aynı katılık
@@ -409,10 +409,7 @@ func (s *Server) drawerSubjectEvidence(ctx context.Context, subj drawerSubject, 
 	defer cancel()
 	evScale := s.evidenceScaleSurface(ctx, "chat-drawer") // v0.10.2378 — anlatım yüzeyinin kanıt ölçeği
 	switch subj.Kind {
-	case "trace", "span":
-		// span öznesinde de TRACE paketi kurulur: takip soruları
-		// ("logda ne yazıyor") komşuluk değil, trace + log kanıtı ister.
-		// Odak span ayrıca yazılır ki model hangi satırın sorulduğunu bilsin.
+	case "trace":
 		in, err := s.buildTraceExplainInput(ectx, subj.ID)
 		if err != nil {
 			return "", nil
@@ -420,9 +417,6 @@ func (s *Server) drawerSubjectEvidence(ctx context.Context, subj drawerSubject, 
 		body := clampDrawerEvidenceScaled(in.User, in.LogsBlock, evScale)
 		if body == "" {
 			return "", nil
-		}
-		if subj.Kind == "span" && subj.SpanID != "" {
-			body = "Odak span: " + subj.SpanID + "\n" + body
 		}
 		return body, nil
 	case "exception":
@@ -519,7 +513,7 @@ func drawerEvidenceStep(kind string) string {
 	switch kind {
 	case "exception":
 		return "kanıt: exception grubu + örnek trace + loglar"
-	case "span", "trace":
+	case "trace":
 		return "kanıt: trace span'leri + ilişkili loglar"
 	case "endpoint": // v0.10.1367
 		return "kanıt: endpoint RED + hatalı/yavaş trace'ler + kırılım"
@@ -537,7 +531,7 @@ func drawerSourceNote(evidenceKind string) string {
 	switch evidenceKind {
 	case "exception":
 		return "\n\nKaynak: ekrandaki AI açıklaması + exception grubunun örnek trace/log kanıtı"
-	case "trace", "span":
+	case "trace":
 		return "\n\nKaynak: ekrandaki AI açıklaması + trace span'leri ve ilişkili loglar"
 	case "endpoint": // v0.10.1367
 		return "\n\nKaynak: ekrandaki AI açıklaması + endpoint RED, trace ve kırılım kanıtı"

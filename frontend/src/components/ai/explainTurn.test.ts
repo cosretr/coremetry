@@ -37,9 +37,9 @@ describe('explainAskFor', () => {
     expect(shortExplainId('0000000000000c3')).toBe('00000000…');
     expect(explainUserText('exception', '0000000000000c3', 'ORD-200')).toBe('ORD-200 grubunu açıkla · 00000000…');
     expect(isExplainTurnKind('trace')).toBe(true);
-    expect(isExplainTurnKind('incident')).toBe(true); // v0.10.1405
-    expect(isExplainTurnKind('charts')).toBe(true);    // v0.10.1407 — özne kipi silindi
-    expect(isExplainTurnKind('log-spike')).toBe(true);
+    expect(isExplainTurnKind('problem')).toBe(true); // v0.10.1405
+    // 2026-12-19 (S15, D8 a) — üreticisi olmayan türler kalktı.
+    for (const k of ['span', 'incident', 'charts', 'log-spike']) expect(isExplainTurnKind(k), k).toBe(false);
   });
 });
 
@@ -52,13 +52,8 @@ describe('explainAskFor — tür başına (v0.10.1405)', () => {
   const SPAN = 'aaaaaaaaaaaaaaa1';
   const LOG = { kind: 'log' as const, id: 'orders-api', tsNs: '1790000000123000000', pod: 'orders-api-0', traceId: TRACE, hash: 'ca29aa39' };
   const cases: Array<[string, Parameters<typeof explainAskFor>[0], ReturnType<typeof explainAskFor>]> = [
-    ['span', { kind: 'span', id: TRACE, spanId: SPAN }, {
-      userText: "Bu span'i açıkla · aaaaaaaa…",
-      explainAsk: { kind: 'span', id: TRACE, subject: `span:${TRACE}:${SPAN}`, src: 'button' } }],
     ['problem', { kind: 'problem', id: '0000000000000p01' }, {
       userText: 'Bu problemi açıkla · 00000000…', explainAsk: { kind: 'problem', id: '0000000000000p01', src: 'button' } }],
-    ['incident', { kind: 'incident', id: 'inc-7' }, {
-      userText: 'Bu olayı açıkla · inc-7', explainAsk: { kind: 'incident', id: 'inc-7', src: 'button' } }],
     ['anomaly', { kind: 'anomaly', id: 'an-9' }, {
       userText: 'Bu anomaliyi açıkla · an-9', explainAsk: { kind: 'anomaly', id: 'an-9', src: 'button' } }],
     ['service-health', { kind: 'service-health', id: 'orders-api', fromNs: 1000, toNs: 2000 }, {
@@ -79,24 +74,10 @@ describe('explainAskFor — tür başına (v0.10.1405)', () => {
     expect(x).toEqual({ userText: endpointAskQuestion(ep), window: { rangeS: 1800, toMs: 1_790_000_000_000 + 1_800_000 } });
     expect(explainTurnSendOpts(x!)).toEqual({ window: x!.window });
   });
-  // v0.10.1407 — charts / log-spike da sohbet turu (kodekli niyet); log-spike'ta
-  // boş kimlik = filo geneli (null DEĞİL).
-  it('charts / log-spike → kodekli niyet (v0.10.1407)', () => {
-    expect(explainAskFor({ kind: 'charts', id: 'orders-api', fromNs: 1, toNs: 2, scope: 'err' }, 'button')).toEqual({
-      userText: 'orders-api grafiklerini açıkla · Error rate by operation',
-      explainAsk: { kind: 'charts', id: 'orders-api', subject: 'charts:orders-api:1:2:err', src: 'button' },
-    });
-    expect(explainAskFor({ kind: 'log-spike', id: '', fromNs: 1, toNs: 2, mode: 'auto', env: '', q: '', level: 'all' })).toEqual({
-      userText: 'Tüm servislerin log artışını açıkla',
-      explainAsk: { kind: 'log-spike', id: '', subject: 'log-spike:*:1:2:auto:::all' },
-    });
-    expect(explainAskFor({ kind: 'charts', id: ' ', fromNs: 1, toNs: 2, scope: 'all' })).toBeNull();
-  });
-  it('niyet → özne: kodekten ya da {kind, id}; kodeksiz span çözülmez', () => {
-    expect(explainAskSubject({ kind: 'span', id: TRACE, subject: `span:${TRACE}:${SPAN}` })).toEqual({ kind: 'span', id: TRACE, spanId: SPAN });
+  it('niyet → özne: kodekten ya da {kind, id}; kaldırılan span çözülmez', () => {
+    expect(explainAskSubject({ kind: 'span' as never, id: TRACE, subject: `span:${TRACE}:${SPAN}` })).toBeNull();
     expect(explainAskSubject({ kind: 'problem', id: 'p-1' })).toEqual({ kind: 'problem', id: 'p-1' });
-    expect(explainAskSubject({ kind: 'span', id: TRACE })).toBeNull();
-    expect(explainAskSubject({ kind: 'service-health', id: 'x', subject: 'charts:x:1:2:all' })).toBeNull(); // tür uyuşmaz
+    expect(explainAskSubject({ kind: 'service-health', id: 'x', subject: 'log:1:x::' + TRACE + ':ca29aa39' })).toBeNull(); // tür uyuşmaz
   });
 });
 
@@ -119,14 +100,13 @@ describe('göç eden türlerin takip bağlamı (v0.10.1405)', () => {
     expect(explainContextLabel(a.meta)).toBe('✨ orders-api sağlığı');
   });
   it('kodeği çözülemeyen künye etkin açıklama sayılmaz (bozuk arşiv satırı)', () => {
-    const bad: ChatTurn[] = [{ ...turns[1], explain: { kind: 'span', id: TRACE } }];
+    const bad: ChatTurn[] = [{ ...turns[1], explain: { kind: 'span' as never, id: TRACE } }];
     expect(activeExplainFrom(bad)).toBeNull();
-    expect(explainSubject({ kind: 'span', id: TRACE })).toBeNull();
+    expect(explainSubject({ kind: 'span' as never, id: TRACE })).toBeNull();
   });
   it('bağlam etiketleri', () => {
     expect(explainContextLabel({ kind: 'runbook', id: '0000000000000p01', label: 'RUNBOOK' })).toBe('✨ runbook 00000000…');
     expect(explainContextLabel({ kind: 'problem', id: 'p-1', label: 'orders-api p99 latency' })).toBe('✨ problem orders-api p99 latency');
-    expect(explainContextLabel({ kind: 'incident', id: 'inc-7' })).toBe('✨ olay inc-7');
     expect(explainContextLabel({ kind: 'log', id: 'orders-api' })).toBe('✨ log orders-api');
   });
   it('künye (subject / renderer / note) arşiv gidiş-dönüşünde korunur', () => {
@@ -208,11 +188,10 @@ describe('her ?ai= türü bir sohbet turu (v0.10.1407)', () => {
   it('her tür bir niyete ya da endpoint sorusuna çözülür', () => {
     const fromNs = 1_790_000_000_000_000_000, toNs = fromNs + 3_600_000_000_000;
     const subjects = {
-      trace: { kind: 'trace', id: TRACE }, span: { kind: 'span', id: TRACE, spanId: 'aaaaaaaaaaaaaaa1' },
-      problem: { kind: 'problem', id: 'p-1' }, incident: { kind: 'incident', id: 'i-1' }, anomaly: { kind: 'anomaly', id: 'a-1' },
+      trace: { kind: 'trace', id: TRACE },
+      problem: { kind: 'problem', id: 'p-1' }, anomaly: { kind: 'anomaly', id: 'a-1' },
       'service-health': { kind: 'service-health', id: 'orders-api', fromNs, toNs }, runbook: { kind: 'runbook', id: 'p-1' },
-      exception: { kind: 'exception', id: 'fp-1' }, charts: { kind: 'charts', id: 'orders-api', fromNs, toNs, scope: 'all' },
-      'log-spike': { kind: 'log-spike', id: 'checkout', fromNs, toNs, mode: 'sel', env: 'prod', q: '', level: 'error' },
+      exception: { kind: 'exception', id: 'fp-1' },
       log: { kind: 'log', id: 'orders-api', tsNs: '1790000000123000000', pod: '', traceId: '', hash: 'ca29aa39' },
       endpoint: { kind: 'endpoint', id: 'orders-api', route: '/orders', method: 'GET', fromNs, toNs },
       metric_panel: { kind: 'metric_panel', id: 'x.A', fromNs, toNs, brushFromNs: 0, brushToNs: 0, series: [] }, // v0.10.1435
@@ -229,26 +208,10 @@ describe('her ?ai= türü bir sohbet turu (v0.10.1407)', () => {
     }
   });
   it('çizim kipi: künyenin renderer\'ı, yoksa türden (canlı turun geçici künyesi)', () => {
-    expect(explainRenderer({ kind: 'charts' })).toBe('charts');
-    expect(explainRenderer({ kind: 'log-spike' })).toBe('log-spike');
+    // 2026-12-19 (S15) — Geçmiş'teki charts / log-spike turu künyenin renderer'ıyla kartı çizer.
+    expect(explainRenderer({ kind: 'trace', renderer: 'charts' })).toBe('charts');
     expect(explainRenderer({ kind: 'trace' })).toBe('body');
-    expect(explainRenderer({ kind: 'charts', renderer: 'body' })).toBe('body');
-  });
-  it('charts takip bağlamı: kodek + servis + açıklanan pencere; bağlam etiketi', () => {
-    const CH = 'charts:orders-api:1790000000000000000:1790003600000000000:err';
-    const a = activeExplainFrom([
-      { role: 'user', text: 'orders-api grafiklerini açıkla', explainAsk: { kind: 'charts', id: 'orders-api', subject: CH } },
-      { role: 'assistant', text: 'deploy sonrası hata oranı arttı', exchangeId: 'x1',
-        explain: { kind: 'charts', id: 'orders-api', subject: CH, renderer: 'charts', label: 'orders-api' } },
-    ]);
-    if (!a) throw new Error('etkin açıklama yok');
-    const fc = explainFollowupContext(a);
-    expect(fc.subject).toBe(CH);
-    expect(fc.service).toBe('orders-api');
-    expect(fc.rangeS).toBe(3600);
-    expect(fc.toMs).toBe(1790003600000);
-    expect(explainContextLabel({ kind: 'charts', id: 'orders-api' })).toBe('✨ orders-api grafikleri');
-    expect(explainContextLabel({ kind: 'log-spike', id: '' })).toBe('✨ log artışı tüm servisler');
+    expect(explainRenderer({ kind: 'metric_panel' })).toBe('metric-panel');
   });
 });
 

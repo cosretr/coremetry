@@ -286,10 +286,10 @@ func TestCompareSitesUseSharedPriorWindow(t *testing.T) {
 				"pg := buildServiceGraphWith(pedges, focus, scope, hops, dbNames, serviceGraphWindowMinutes(from, to), s.knownServiceSet(ctx))",
 			},
 			[]string{"from.Add(-dur)", "serviceGraphWindowMinutes(pfrom, pto)"}},
-		{"copilot_aianalyze.go",
+		{"service_health_verdict.go", // 2026-12-19 (S13) — buildServiceContext → readServiceREDPair
 			[]string{
 				"bFrom, bTo := chstore.PriorWindow(from, to)",
-				"s.store.ServiceWindowRED(ctx, service, bFrom, bTo)",
+				"rd.ServiceWindowRED(ctx, service, bFrom, bTo)",
 			},
 			[]string{"from.Add(-span), from"}},
 		{"deployment_report.go",

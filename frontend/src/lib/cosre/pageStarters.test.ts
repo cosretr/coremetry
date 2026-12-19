@@ -35,6 +35,21 @@ describe('pageStarters — sayfa türüne göre 2–4 hazır soru (wave 3)', () 
       expect(at(u).length).toBeLessThanOrEqual(PAGE_STARTER_MAX);
     }
   });
+  // 2026-12-19 (S14) — DB / ifade / topic sayfaları hazır soru alır; hedef bağlamdan.
+  it('database / statement / messaging hazır soruları', () => {
+    const tt = (k: string) => `[${k}] {db}{topic}`;
+    const at2 = (url: string) => { const [p, q = ''] = url.split('?'); return pageStarters(pageContext(p, q), tt); };
+    const db = at2('/database?system=postgresql&instance=db.example.test&name=orders');
+    expect(db.map(x => x.id)).toEqual(['database.explain', 'database.slow']);
+    expect(db[0].question).toContain('postgresql://db.example.test/orders');
+    expect(at2('/databases').map(x => x.id)).toEqual(['databases.worst']);
+    expect(at2('/databases/statement?stmt=42').map(x => x.id)).toEqual(['statement.explain', 'statement.callers']);
+    expect(at2('/databases/statement').map(x => x.id)).toEqual([]);
+    const tp = at2('/messaging/topic?system=kafka&cluster=cluster-a&destination=orders.created');
+    expect(tp.map(x => x.id)).toEqual(['topic.explain', 'topic.lag']);
+    expect(tp[0].question).toContain('orders.created');
+    expect(at2('/messaging').map(x => x.id)).toEqual(['messaging.worst']);
+  });
   it('karşılamanın Araştır sekmesine düşer (≤4)', () => {
     const tabs = welcomeTabs({ team: '', wiki: false, ctxStarter: null, pageStarters: at('/service?name=a') });
     const inv = tabs.find(x => x.id === 'investigate')!;

@@ -44,13 +44,6 @@ func explainRecordedQuestion(question string, raw *chatExplainAsk) string {
 		return question
 	}
 	full := ask.ID
-	if ask.Kind == explainAskSpan {
-		subj, ok := explainAskSubject(ask)
-		if !ok {
-			return question
-		}
-		full = subj.SpanID // görünür metin span kimliğini kısaltır (explainTurnText)
-	}
 	short := shortExplainID(full)
 	if full == "" || short == full {
 		return question

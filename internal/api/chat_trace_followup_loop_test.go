@@ -790,22 +790,24 @@ func TestTraceFollowUpLoopOmitsExternalMCPTools(t *testing.T) {
 	}
 }
 
-// ── 8. span öznesi: pencere/env yok → tahmin değil, getirme talimatı ────
+// ── 8. trace öznesi, pencere/env yok → tahmin değil, getirme talimatı ────
+//
+// 2026-12-19 (S15) — span kodeği kalktı; aynı sözleşme trace öznesiyle pinli.
 //
 // v0.10.948 — SpanDetail "Açıkla" çekmecesi istemciden page/env/pencere
 // göndermiyor (AIDrawerBody isTrace yalnız trace:). Takip yine döngüye gider
 // ve AKTİF BAĞLAM bilinmeyeni "önce get_trace" diye söyler.
-func TestTraceFollowUpLoopSpanSubjectWithoutWindow(t *testing.T) {
+func TestTraceFollowUpLoopSubjectWithoutWindow(t *testing.T) {
 	llm := newLoopLLM(t, func(int, map[string]any) map[string]any { return answerMsg("**Bulgu** — tamam.") })
 	s, _ := newLoopTestServer(t, llm, "u-a")
 	ft := &fakeTools{}
 	ft.install(t)
-	body := traceDrawerBody("Bu span neden yavaş?", anchoredToMs(), "conv-1")
+	body := traceDrawerBody("Bu trace neden yavaş?", anchoredToMs(), "conv-1")
 	cx := body["context"].(map[string]any)
 	for _, k := range []string{"page", "rangeS", "toMs", "env", "trace"} {
 		delete(cx, k)
 	}
-	cx["subject"] = "span:" + tfTrace + ":" + tfSpan
+	cx["subject"] = "trace:" + tfTrace
 	frames := postLoopChat(t, s, context.Background(), "u-a", body)
 
 	calls := llm.calls()
@@ -813,13 +815,13 @@ func TestTraceFollowUpLoopSpanSubjectWithoutWindow(t *testing.T) {
 		t.Fatalf("model %d kez çağrıldı, 1 bekleniyordu", len(calls))
 	}
 	if len(llmToolNames(calls[0])) == 0 { // v0.10.1273 — döngü de akar; ayırt edici araç kataloğu
-		t.Fatal("çekmece anlatımı koştu (araçsız çağrı) — span takibi döngüye gitmedi")
+		t.Fatal("çekmece anlatımı koştu (araçsız çağrı) — trace takibi döngüye gitmedi")
 	}
 	if strings.Contains(strings.Join(stepLabels(frames), "\n"), "ekrandaki AI açıklaması") {
 		t.Error("çekmece anlatımı kademesi koştu (bağlam çipi)")
 	}
 	sys := llmSystem(calls[0])
-	for _, want := range []string{"- trace_id: " + tfTrace, "- span_id: " + tfSpan, "- pencere: BİLİNMİYOR", traceFollowUpWindowUnknown, traceFollowUpEnvUnknown} {
+	for _, want := range []string{"- trace_id: " + tfTrace, "- pencere: BİLİNMİYOR", traceFollowUpWindowUnknown, traceFollowUpEnvUnknown} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("sistem mesajı %q içermiyor", want)
 		}

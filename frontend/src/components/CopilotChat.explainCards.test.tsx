@@ -6,8 +6,7 @@
 //
 // Service → Details grafik ✨'ları (charts) ve Logs histogramı ✨'ı (log-spike)
 // da CoSRE sohbetinin sıradan bir turu; çekmecenin özne kipi silindi. Pinler:
-//   - ?ai=charts / ?ai=log-spike derin linki TEK tur gönderir (kodekli niyet,
-//     StrictMode çift effect'i ikinci tur yapmaz), adres temizlenir, tek composer;
+//   - 2026-12-19 (S15) — ?ai=charts / ?ai=log-spike derin linki artık tur göndermez;
 //   - balon künyenin çizim kipine göre kartı cevabın kanıt bloğundan çizer
 //     (charts_signals → ChartsSignalsCard, log_spike → LogSpikeCard), anlatım
 //     kartın yuvasında (ExplainBody);
@@ -16,7 +15,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act, StrictMode } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.hoisted(() => {
@@ -32,7 +31,7 @@ vi.mock('@/components/charts/TimeChart', () => ({
 }));
 
 import { api } from '@/lib/api';
-import type { ChartsSignalsBlockPayload, ChatExplainMeta, ChatStreamEvent, ChatTurn, LogSpikeBlockPayload } from '@/lib/types';
+import type { ChartsSignalsBlockPayload, ChatExplainMeta, ChatTurn } from '@/lib/types';
 import { __resetCopilotEnabledCache } from './ai/useCopilotEnabled';
 import { AuthProvider } from '@/components/AuthProvider';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
@@ -53,7 +52,6 @@ const TO = FROM + 3_600_000_000_000;
 const CH = `charts:orders-api:${FROM}:${TO}:err`;
 const LS = `log-spike:*:${FROM}:${TO}:sel:prod::error`;
 const NARR = '**Ne oldu**\n- Deploy sonrası orders-api hata oranı arttı. Kontrol: GET /orders hatalı izleri.';
-const S = Math.floor(FROM / 1e6) + 600_000;
 
 const CHARTS: ChartsSignalsBlockPayload = {
   service: 'orders-api', fromNs: FROM, toNs: TO, scope: 'err',
@@ -64,44 +62,15 @@ const CHARTS: ChartsSignalsBlockPayload = {
     otherOps: 2,
   },
 };
-const SPIKE: LogSpikeBlockPayload = {
-  service: '', env: 'prod', level: 'error', mode: 'sel', fromNs: FROM, toNs: TO,
-  spike: {
-    tool: 'explain_log_spike', ok: true, partial: false, request: {},
-    spike: { fromMs: S, toMs: S + 420_000, source: 'given', factor: 5.9, ratePerMinSpike: 1840, ratePerMinBase: 310,
-      baseFromMs: S - 1_260_000, baseToMs: S, spikeCount: 12880, baseCount: 6510, bucketS: 60 },
-    contributors: [{ rank: 1, dim: 'service', value: 'checkout', spikeCount: 9000, baseCount: 800, sharePct: 62, spikePct: 71, basePct: 12, liftPts: 59, reason: "artışın %62'si checkout" }],
-    dims: [{ dim: 'service', state: 'ok' }],
-    data: { histogram: Array.from({ length: 30 }, (_, i) => [S - 1_800_000 + i * 60_000, 300, 10] as [number, number, number]), samples: [] },
-  },
-};
-
 let host: HTMLDivElement;
 let root: Root;
-let search = '';
-function Probe() { search = useLocation().search; return null; }
-const oneComposer = () => document.body.querySelectorAll('textarea').length === 1;
-
-type ChatArgs = Parameters<typeof api.copilotChat>;
-
-/** Sunucu gibi: blok cevaptan ÖNCE, sonra delta + answer (künye renderer'lı). */
-function stubCardChat(block: { type: 'charts_signals' | 'log_spike'; payload: unknown }, meta: ChatExplainMeta) {
-  return vi.spyOn(api, 'copilotChat').mockImplementation(
-    async (_m, onEvent: (e: ChatStreamEvent) => void) => {
-      onEvent({ kind: 'block', id: 'b1', type: block.type, seq: 1, final: true, payload: block.payload });
-      onEvent({ kind: 'delta', text: NARR });
-      onEvent({ kind: 'answer', text: NARR, exchangeId: 'x1', explain: meta });
-      onEvent({ kind: 'done', ok: true });
-    });
-}
-
 function shell(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
     <StrictMode>
       <MemoryRouter initialEntries={[path]}>
         <QueryClientProvider client={qc}>
-          <AuthProvider><ConfirmProvider><CopilotChat /><Probe /></ConfirmProvider></AuthProvider>
+          <AuthProvider><ConfirmProvider><CopilotChat /></ConfirmProvider></AuthProvider>
         </QueryClientProvider>
       </MemoryRouter>
     </StrictMode>
@@ -119,7 +88,6 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  search = '';
   __resetCopilotEnabledCache();
   vi.spyOn(api, 'copilotConfig').mockResolvedValue({ enabled: true, model: 'gemma4' });
   vi.spyOn(api, 'me').mockResolvedValue({ id: 'u1', email: 'op@example.com', role: 'admin', firstName: 'Deniz' });
@@ -135,42 +103,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('?ai=charts / ?ai=log-spike derin linki → tek sohbet turu', () => {
-  it('charts: kodekli niyet, görünen tur, kart bloktan; adres temiz, tek composer', async () => {
-    const chat = stubCardChat({ type: 'charts_signals', payload: CHARTS },
-      { kind: 'charts', id: 'orders-api', subject: CH, surface: 'explain-charts:chat', renderer: 'charts', label: 'orders-api' });
+// 2026-12-19 (AI girişleri denetimi S15, D8 a) — ?ai=charts / ?ai=log-spike
+// özne türleri kalktı (üreticisi yoktu): derin link tur göndermez. Kartlar
+// Geçmiş'teki kayıtlı turlar için duruyor (aşağıdaki iki describe).
+describe('?ai=charts / ?ai=log-spike derin linki artık tur göndermez', () => {
+  it('charts ve log-spike: sohbet çağrısı yok', async () => {
+    const chat = vi.spyOn(api, 'copilotChat');
     await act(async () => { root.render(shell('/service?name=orders-api&ai=' + encodeURIComponent(CH))); });
     await settle();
-    expect(chat).toHaveBeenCalledTimes(1); // StrictMode çift effect'i tek tur
-    const c = chat.mock.calls[0] as ChatArgs;
-    expect(c[20]).toEqual({ kind: 'charts', id: 'orders-api', subject: CH, src: 'ai-param' });
-    expect(c[0][c[0].length - 1].text).toBe('orders-api grafiklerini açıkla · Error rate by operation');
-    expect(new URLSearchParams(search).get('ai')).toBeNull();
-    expect(oneComposer()).toBe(true);
-    const card = document.body.querySelector('[data-charts-card]');
-    expect(card, 'kart çizilmedi').not.toBeNull();
-    expect(card!.textContent).toContain('İlişkili sinyaller');
-    expect(card!.textContent).toContain('1.4.1 → 1.4.2');
-    expect(card!.textContent).toContain('Deploy sonrası orders-api hata oranı arttı.'); // anlatım kartın yuvasında
-    expect(document.body.textContent).toContain('✨ orders-api grafikleri');
-  });
-
-  it('log-spike filo geneli: boş kimlik + kodek, kart bloktan (tembel grafik)', async () => {
-    const chat = stubCardChat({ type: 'log_spike', payload: SPIKE },
-      { kind: 'log-spike', id: '', subject: LS, surface: 'explain-log-spike:chat', renderer: 'log-spike', label: 'tüm servisler' });
     await act(async () => { root.render(shell('/logs?ai=' + encodeURIComponent(LS))); });
     await settle();
-    expect(chat).toHaveBeenCalledTimes(1);
-    const c = chat.mock.calls[0] as ChatArgs;
-    expect(c[20]).toEqual({ kind: 'log-spike', id: '', subject: LS, src: 'ai-param' });
-    expect(c[0][c[0].length - 1].text).toBe('Tüm servislerin log artışını açıkla');
-    expect(new URLSearchParams(search).get('ai')).toBeNull();
-    expect(oneComposer()).toBe(true);
-    const card = document.body.querySelector('[data-log-spike-card]');
-    expect(card, 'kart çizilmedi').not.toBeNull();
-    expect(card!.querySelector('[data-testid="timechart"]')?.textContent).toBe('30 kova');
-    expect(card!.textContent).toContain('yalnız ERROR');
-    expect(card!.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(chat).not.toHaveBeenCalled();
   });
 });
 

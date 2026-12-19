@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   formatAiParamForUrl, aiSelfParam,
   formatAiParam, parseAiParam, aiSubjectTitle, aiSubjectTopic,
-  AI_KINDS, CHART_SCOPES, chartScopeLabel, type AISubject,
+  AI_KINDS, type AISubject,
   dashboardPanelLoc, isMetricPanelLoc,
 } from './aiSubject';
 
@@ -14,26 +14,13 @@ import {
 const CASES: Array<{ name: string; subject: AISubject; param: string }> = [
   { name: 'trace',     subject: { kind: 'trace', id: '1b67a4f0c9de' },     param: 'trace:1b67a4f0c9de' },
   { name: 'problem',   subject: { kind: 'problem', id: 'p-42' },           param: 'problem:p-42' },
-  { name: 'incident',  subject: { kind: 'incident', id: 'inc-7' },         param: 'incident:inc-7' },
   { name: 'anomaly',   subject: { kind: 'anomaly', id: 'an-9' },           param: 'anomaly:an-9' },
   { name: 'runbook',   subject: { kind: 'runbook', id: 'p-42' },           param: 'runbook:p-42' },
   { name: 'exception', subject: { kind: 'exception', id: 'fp0badc0ffee' }, param: 'exception:fp0badc0ffee' },
-  { name: 'span',      subject: { kind: 'span', id: 'trace-1', spanId: 'span-2' }, param: 'span:trace-1:span-2' },
   {
     name: 'service-health',
     subject: { kind: 'service-health', id: 'checkout', fromNs: 1000, toNs: 2000 },
     param: 'service-health:checkout:1000:2000',
-  },
-  {
-    name: 'charts',
-    subject: { kind: 'charts', id: 'checkout', fromNs: 1000, toNs: 2000, scope: 'dur' },
-    param: 'charts:checkout:1000:2000:dur',
-  },
-  {
-    // v0.10.1284 — AI SRE Faz 1a: log artışı (servis ':' içerebilir, arama kodlanır).
-    name: 'log-spike',
-    subject: { kind: 'log-spike', id: 'ns:checkout', fromNs: 1000, toNs: 2000, mode: 'sel', env: 'prod', q: 'level:error AND "timeout"', level: 'error' },
-    param: 'log-spike:ns%3Acheckout:1000:2000:sel:prod:level%3Aerror%20AND%20%22timeout%22:error',
   },
   {
     // v0.10.1291 — tek log satırı; sunucu kodeği mcptools.LogLineSubject ile bayt-aynı.
@@ -105,9 +92,11 @@ describe('parseAiParam — reddedilenler', () => {
     ['id yok', 'trace'],
     ['boş id', 'trace:'],
     ['basit türde fazla segment', 'trace:abc:def'],
-    ['span spanId eksik', 'span:trace-1'],
-    ['span boş spanId', 'span:trace-1:'],
-    ['span fazla segment', 'span:trace-1:span-2:x'],
+    // 2026-12-19 (S15, D8 a) — üreticisi olmayan türler kalktı: eski linkler özne açmaz.
+    ['kaldırılan span', 'span:trace-1:span-2'],
+    ['kaldırılan incident', 'incident:inc-7'],
+    ['kaldırılan charts', 'charts:checkout:1000:2000:dur'],
+    ['kaldırılan log-spike', 'log-spike:*:5:9:auto:::all'],
     ['service-health penceresiz', 'service-health:checkout'],
     ['service-health yarım pencere', 'service-health:checkout:1000'],
     ['service-health sayı değil', 'service-health:checkout:a:b'],
@@ -168,9 +157,7 @@ describe('trace başlığı i18n (v0.10.948)', () => {
 // da düğmeyle aynı. MODEL bağlamı (drawerChat KONU satırı) semantik kalır.
 describe('Ask CoSRE başlıkları (v0.10.1338)', () => {
   const subjects = [
-    { s: { kind: 'span', id: 't', spanId: 's' } as const, topic: 'Explain span' },
     { s: { kind: 'problem', id: 'p1' } as const, topic: 'Explain problem' },
-    { s: { kind: 'incident', id: 'i1' } as const, topic: 'Explain incident' },
     { s: { kind: 'anomaly', id: 'a1' } as const, topic: 'Explain anomaly' },
   ];
   for (const { s, topic } of subjects) {
@@ -182,10 +169,9 @@ describe('Ask CoSRE başlıkları (v0.10.1338)', () => {
       expect(aiSubjectTopic(s)).toBe(topic);
     });
   }
-  it('runbook / service-health / charts / log konuları başlıklarıyla aynı', () => {
+  it('runbook / service-health konuları başlıklarıyla aynı', () => {
     expect(aiSubjectTopic({ kind: 'runbook', id: 'p' })).toBe('Runbook AI');
     expect(aiSubjectTopic({ kind: 'service-health', id: 'svc', fromNs: 1, toNs: 2 })).toBe('AI triage');
-    expect(aiSubjectTopic({ kind: 'charts', id: 'svc', fromNs: 1, toNs: 2, scope: 'all' })).toBe('AI grafik özeti');
   });
 });
 
@@ -198,51 +184,6 @@ describe('başlık yardımcıları', () => {
 });
 
 
-// v0.9.1033 — charts öznesi (ServiceCharts AI çekmecesi, Ⓐ+Ⓑ).
-// service-health ile AYNI pencere doğrulamasını paylaşır ama bir segment
-// daha taşır; arity karışırsa iki özne birbirinin linkini açardı.
-describe('parseAiParam — charts kapsamı', () => {
-  it('her kapsam round-trip eder', () => {
-    for (const scope of CHART_SCOPES) {
-      const s: AISubject = { kind: 'charts', id: 'svc', fromNs: 10, toNs: 20, scope };
-      expect(parseAiParam(formatAiParam(s))).toEqual(s);
-    }
-  });
-
-  it('bilinmeyen kapsam reddedilmez, en genişe düşer (backend ile aynı)', () => {
-    expect(parseAiParam('charts:svc:10:20:garbage')).toEqual(
-      { kind: 'charts', id: 'svc', fromNs: 10, toNs: 20, scope: 'all' });
-  });
-
-  it('eksik kapsam segmenti = service-health arity → reddedilir', () => {
-    // Aksi halde 4 segmentli bir charts linki sessizce parse edilir ve
-    // kapsam UYDURULUR.
-    expect(parseAiParam('charts:svc:10:20')).toBeNull();
-  });
-
-  it('fazladan segment reddedilir', () => {
-    expect(parseAiParam('charts:svc:10:20:dur:extra')).toBeNull();
-  });
-
-  it('ters/sıfır pencere reddedilir (service-health ile aynı kural)', () => {
-    expect(parseAiParam('charts:svc:20:10:dur')).toBeNull();
-    expect(parseAiParam('charts:svc:0:10:dur')).toBeNull();
-  });
-
-  it("':' içeren servis adı ayracı bozmaz", () => {
-    const s: AISubject = { kind: 'charts', id: 'a:b', fromNs: 10, toNs: 20, scope: 'rps' };
-    expect(parseAiParam(formatAiParam(s))).toEqual(s);
-  });
-
-  it('her kapsamın etiketi var ve benzersiz', () => {
-    const labels = CHART_SCOPES.map(chartScopeLabel);
-    expect(labels.every(l => l.length > 0)).toBe(true);
-    expect(new Set(labels).size).toBe(labels.length);
-  });
-});
-
-// v0.10.731 (operator-reported: "explain trace diyince sonuna tekrar trace
-// id ekliyor") — SELF biçimi: özne sayfanın kendi kimliğiyse `?ai=trace`.
 describe('SELF biçimi — ?ai=<kind> sayfa kimliğinden çözülür (v0.10.731)', () => {
   const page = new URLSearchParams('id=e4de1be1b3227254cfb1c86c208b4a0a&range=6h');
   it('trace öznesi sayfanın ?id= ile aynıysa adrese YALNIZ kind yazılır', () => {
@@ -253,10 +194,8 @@ describe('SELF biçimi — ?ai=<kind> sayfa kimliğinden çözülür (v0.10.731)
     expect(formatAiParamForUrl({ kind: 'trace', id: 'ffff' }, null)).toBe('trace:ffff');
     expect(formatAiParamForUrl({ kind: 'trace', id: 'ffff' }, new URLSearchParams(''))).toBe('trace:ffff');
   });
-  it('span KISMİ kısalır (v0.10.743: trace id sayfadan, spanId açık); charts/service-health kısalmaz', () => {
-    expect(formatAiParamForUrl({ kind: 'span', id: 'e4de1be1b3227254cfb1c86c208b4a0a', spanId: 'ab' }, page))
-      .toBe('span:ab');
-    expect(aiSelfParam('span')).toBe('id');
+  it('service-health kısalmaz; span / charts artık tür değil (2026-12-19 S15)', () => {
+    expect(aiSelfParam('span')).toBeNull();
     expect(aiSelfParam('trace')).toBe('id');
     expect(aiSelfParam('charts')).toBeNull();
     expect(aiSelfParam('service-health')).toBeNull();
@@ -303,48 +242,9 @@ describe('SELF biçimi (v0.10.731/743)', () => {
     // Uzun biçim aynen çalışır (eski/paylaşılan linkler).
     expect(parseAiParam('exception:a6a7f0ebb720fc5c', page({}))).toEqual(ex);
   });
-  it("span kısmi: 'span:<spanId>' — trace id sayfadan, spanId açık; 3 parçalı biçim korunur", () => {
-    const sp = { kind: 'span', id: 'abc123', spanId: 's:1' } as const;
-    expect(formatAiParamForUrl(sp, page({ id: 'abc123' }))).toBe('span:s%3A1');
-    expect(parseAiParam('span:s%3A1', page({ id: 'abc123' }))).toEqual(sp);
-    expect(parseAiParam('span:s%3A1', page({}))).toBeNull(); // sayfa kimliği yok
-    expect(parseAiParam('span', page({ id: 'abc123' }))).toBeNull(); // spanId şart
-    expect(formatAiParamForUrl(sp, page({ id: 'other' }))).toBe('span:abc123:s%3A1');
-    expect(parseAiParam('span:abc123:s%3A1')).toEqual(sp);
-  });
-  it('service-health / charts kısaltılmaz (pencere/kapsam taşır)', () => {
+  it('service-health kısaltılmaz (pencere taşır)', () => {
     const sh = { kind: 'service-health', id: 'svc', fromNs: 1000, toNs: 2000 } as const;
     expect(formatAiParamForUrl(sh, page({ name: 'svc' }))).toBe(formatAiParam(sh));
-  });
-});
-
-// v0.10.1284 — AI SRE Faz 1a: explain_log_spike (log artışını ne açıklıyor).
-// Filo geneli özne '*', eski (seviyesiz 7 parça) biçim all'a düşer, arama
-// 200 karakterde kesilir, bilinmeyen kip/ters pencere reddedilir.
-describe('log-spike öznesi', () => {
-  it('filo geneli * ↔ boş id', () => {
-    const s: AISubject = { kind: 'log-spike', id: '', fromNs: 5, toNs: 9, mode: 'auto', env: '', q: '', level: 'all' };
-    expect(formatAiParam(s)).toBe('log-spike:*:5:9:auto:::all');
-    expect(parseAiParam('log-spike:*:5:9:auto:::all')).toEqual(s);
-  });
-  it('seviyesiz 7 parça → all', () => {
-    expect(parseAiParam('log-spike:svc:5:9:sel::')).toEqual(
-      { kind: 'log-spike', id: 'svc', fromNs: 5, toNs: 9, mode: 'sel', env: '', q: '', level: 'all' });
-  });
-  it('arama 200 karakterde kesilir', () => {
-    const s: AISubject = { kind: 'log-spike', id: 'svc', fromNs: 5, toNs: 9, mode: 'auto', env: '', q: 'x'.repeat(500), level: 'all' };
-    const back = parseAiParam(formatAiParam(s));
-    expect(back && back.kind === 'log-spike' ? back.q.length : -1).toBe(200);
-  });
-  it.each([
-    ['bilinmeyen kip', 'log-spike:svc:5:9:zoom:::all'],
-    ['ters pencere', 'log-spike:svc:9:5:auto:::all'],
-    ['eksik segment', 'log-spike:svc:5:9:auto'],
-    ['fazla segment', 'log-spike:svc:5:9:auto:::all:x'],
-  ])('%s → null', (_n, raw) => expect(parseAiParam(raw)).toBeNull());
-  it('başlık + alt satır', () => {
-    const s: AISubject = { kind: 'log-spike', id: '', fromNs: 5, toNs: 9, mode: 'sel', env: '', q: '', level: 'error' };
-    expect(aiSubjectTitle(s, 'tr')).toBe('CoSRE’ye sor'); // v0.10.1338 — konu: 'Log artışını açıkla'
   });
 });
 
