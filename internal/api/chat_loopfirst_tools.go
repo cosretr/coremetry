@@ -74,6 +74,10 @@ type lfCall struct {
 	ProbePath string
 	// PairTarget / FanoutTarget — dependencies: düğüm türü lfRun'da çözülür.
 	PairTarget, FanoutTarget string
+	// Exception — top_errors exception=<ad>: tek grubun detayı (chat_exception_detail.go).
+	Exception string
+	// Contains — top_errors contains=<metin>: hata mesajı araması (chat_error_message_search.go).
+	Contains string
 }
 
 // lfArgErr — adlandırılmış argüman hatası (mcp.ToolErrorer): model sınıfı ve ipucunu görür.
@@ -208,6 +212,12 @@ func lfPlanProblems(a mcptools.LFProblemsArgs) (lfCall, error) {
 
 func lfPlanTopErrors(a mcptools.LFTopErrorsArgs) (lfCall, error) {
 	svc := strings.TrimSpace(a.Service)
+	if txt := strings.TrimSpace(a.Contains); txt != "" {
+		return lfPlanErrorSearch(svc, txt, a)
+	}
+	if exc := strings.TrimSpace(a.Exception); exc != "" {
+		return lfPlanExceptionDetail(svc, exc, a)
+	}
 	def := "services"
 	if svc != "" {
 		def = "operations"
@@ -764,7 +774,11 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 		}
 		links = guidedAnswerLinks(route, linkWindowBetween(from, to))
 	default:
-		if !s.lfAnswer(ctx, &rec, c, &route, from, to) {
+		handled, err := s.lfAnswer(ctx, &rec, c, &route, from, to)
+		if err != nil {
+			return nil, err
+		}
+		if !handled {
 			res.Note = "bu rota şu an okunamıyor (okuyucu yok ya da eşleşme bulunamadı)"
 		}
 		evidence, links = rec.text, rec.links
@@ -821,25 +835,30 @@ func lfHealthRedOnly(p *v2LoopPlan, tool string, intent guidedIntent) bool {
 
 // lfAnswer — LLM'siz rotalar: cevap işlevinin kendisi, kaydeden emit ile.
 // rp: giden çağrı sondası rotayı yeniden yazar (kart ve çipler onu okur).
-func (s *Server) lfAnswer(ctx context.Context, cp *lfRecorder, c lfCall, rp *guidedRoute, from, to time.Time) bool {
+// Hata yalnız adlandırılmış argüman hatasıdır (exception detayında bilinmeyen ad).
+func (s *Server) lfAnswer(ctx context.Context, cp *lfRecorder, c lfCall, rp *guidedRoute, from, to time.Time) (bool, error) {
 	route := *rp
 	defer func() { *rp = route }()
 	switch c.Answer {
 	case lfAnswerStatus:
-		return s.lfStatusBreakdown(ctx, cp, route, to, c.RangeS)
+		return s.lfStatusBreakdown(ctx, cp, route, to, c.RangeS), nil
+	case lfAnswerExcDetail:
+		return s.lfExceptionDetail(ctx, cp, route, c.Exception, from, to)
+	case lfAnswerErrSearch:
+		return s.lfErrorSearch(ctx, cp, route, c.Contains, from, to)
 	case lfAnswerTopology:
 		handled, _ := s.guidedTopologyAnswer(ctx, cp.emit, route, nil, from, to, c.RangeS)
-		return handled
+		return handled, nil
 	case lfAnswerHealthcheck:
 		handled, _ := s.guidedHealthcheckAnswer(ctx, cp.emit, route, "")
-		return handled
+		return handled, nil
 	case lfAnswerOutbound:
 		if c.ProbePath != "" {
 			// Yol sondası guided yönlendiricisinin adımıdır: ölçen çağıranları ve tek hostu bulur.
 			pctx := armOutboundSlot(ctx, route.Service, route.Env, c.RangeS, to)
 			hit, ok := s.outboundProbe(pctx, lfNoEmit, outboundSlotFrom(pctx), c.ProbePath, route.Service, nil)
 			if !ok {
-				return false
+				return false, nil
 			}
 			env := route.Env
 			route = hit.route()
@@ -848,9 +867,9 @@ func (s *Server) lfAnswer(ctx context.Context, cp *lfRecorder, c lfCall, rp *gui
 			}
 		}
 		handled, _ := s.guidedOutboundAnswer(ctx, cp.emit, route, nil, from, to)
-		return handled
+		return handled, nil
 	}
-	return false
+	return false, nil
 }
 
 // lfHandler — argüman çöz → planla → koş.

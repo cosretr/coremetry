@@ -23,8 +23,10 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
@@ -34,7 +36,7 @@ type evalLFStubFunc func(t *evalConvTurn, args json.RawMessage) (any, error)
 // evalLFDefaultStubs — varsayılan sahtesi olan döngü-önce araçları.
 var evalLFDefaultStubs = map[string]evalLFStubFunc{
 	mcptools.LFTeamOverviewName:   evalLFStub(mcptools.LFTeamOverviewName, lfPlanTeamOverview, evalLFTeamEvidence),
-	mcptools.LFTopErrorsName:      evalLFStub(mcptools.LFTopErrorsName, lfPlanTopErrors, evalLFTopErrorsEvidence),
+	mcptools.LFTopErrorsName:      evalLFTopErrorsStub,
 	mcptools.LFMetricChartName:    evalLFStub(mcptools.LFMetricChartName, lfPlanMetricChart, evalLFMetricEvidence),
 	mcptools.LFCompareWindowsName: evalLFStub(mcptools.LFCompareWindowsName, lfPlanCompareWindows, evalLFCompareEvidence),
 	mcptools.LFDependenciesName:   evalLFStub(mcptools.LFDependenciesName, lfPlanDependencies, evalLFDepsEvidence),
@@ -272,8 +274,126 @@ func evalLFTopErrorsEvidence(t *evalConvTurn, c lfCall, args json.RawMessage) st
 			return s
 		}
 		return fmt.Sprintf("%s exception grupları (%s): %s.", svc, w, evalLFExceptions[svc])
+	case lfExcDetailView:
+		if s := evalLFReuse(t, args, "get_exception_samples"); s != "" {
+			return s
+		}
+		if i := excMatchGroup(evalLFExcGroups(svc), c.Exception); i >= 0 {
+			return renderExceptionDetailTR(evalLFExcDetail(svc, evalLFExcGroups(svc)[i]), c.RangeS)
+		}
+		return ""
+	case lfErrSearchView:
+		return evalLFErrSearchEvidence(svc, c)
 	}
 	return evalLFFleetErrors("", c.RangeS)
+}
+
+// evalLFErrMessages — servis başına nötr span hata mesajı fikstürü (contains).
+var evalLFErrMessages = map[string][]chstore.ErrorMessageGroup{
+	"checkout": {
+		{Span: "POST /cart/submit", Kind: "server", Message: "upstream timeout after 3000 ms", Count: 180, SampleTraceID: "6d1f0a9e3b2c4d5e8f7a6b5c4d3e2f11"},
+		{Span: "payments/authorize", Kind: "client", Peer: "payments", Message: "context deadline exceeded (timeout)", Count: 34},
+	},
+	"payments": {
+		{Span: "POST /payments/authorize", Kind: "server", Message: "psp gateway timeout", Count: 510, SampleTraceID: "6d1f0a9e3b2c4d5e8f7a6b5c4d3e2f12"},
+		{Span: "psp.example.net POST", Kind: "client", Peer: "psp.example.net", Message: "read timeout after 10000 ms", Count: 88},
+	},
+	"orders":    {{Span: "POST /api/orders", Kind: "server", Message: "optimistic lock conflict on order row", Count: 47}},
+	"inventory": {{Span: "PUT /stock/reserve", Kind: "server", Message: "reservation conflict: sku locked", Count: 31}},
+}
+
+// evalLFErrSearchEvidence — SAF: contains sahtesi; gerçek yürütücünün AYNI
+// render'ı (eşleşme yoksa aynı "aranıp bulunamadı" metni). Mutlak saat yok.
+func evalLFErrSearchEvidence(svc string, c lfCall) string {
+	services, scope := []string{svc}, svc
+	if svc == "" {
+		services, scope = evalLFServiceOrder, "filo"
+	}
+	q := strings.ToLower(c.Contains)
+	res := chstore.ErrorMessageResult{}
+	for _, sv := range services {
+		for _, g := range evalLFErrMessages[sv] {
+			if strings.Contains(strings.ToLower(g.Message), q) {
+				g.Service = sv
+				res.Groups = append(res.Groups, g)
+				res.Total += g.Count
+				res.GroupCount++
+			}
+		}
+	}
+	errSearchGroupsSorted(res.Groups)
+	v := errSearchView{Text: c.Contains, Scope: scope, Res: res, WindowS: c.RangeS}
+	lim := int64(chstore.ErrorSearchScopedMax.Seconds())
+	if svc == "" {
+		lim = int64(chstore.ErrorSearchFleetMax.Seconds())
+	}
+	if c.RangeS > lim {
+		v.ClampedToS = lim
+	}
+	if svc != "" && res.Total > 0 {
+		if n := evalLFErrCount(svc, c.RangeS); n > 0 && uint64(n) >= res.Total {
+			v.ServiceErrors = uint64(n)
+		}
+	}
+	return renderErrorSearchTR(v)
+}
+
+// evalLFTopErrorsStub — top_errors varsayılan sahtesi. exception=<ad> fikstürde
+// yoksa gerçek yürütücünün AYNI adlandırılmış hatası (yakın adlarla) döner.
+func evalLFTopErrorsStub(t *evalConvTurn, raw json.RawMessage) (any, error) {
+	var a mcptools.LFTopErrorsArgs
+	if len(strings.TrimSpace(string(raw))) > 0 && json.Unmarshal(raw, &a) == nil && strings.TrimSpace(a.Exception) != "" {
+		svc := strings.ToLower(strings.TrimSpace(a.Service))
+		if gs := evalLFExcGroups(svc); len(gs) > 0 && excMatchGroup(gs, a.Exception) < 0 && evalLFReuse(t, raw, "get_exception_samples") == "" {
+			if _, err := lfPlanTopErrors(a); err != nil {
+				return nil, err
+			}
+			return nil, lfBadArgs(fmt.Sprintf("exception=%q %s servisinde bu pencerede yok", a.Exception, svc),
+				"yakın adlar: "+strings.Join(excCloseNames(gs, a.Exception, excDetailCloseNames), ", ")+
+					" — adı breakdown=exceptions çıktısından aynen kopyala ya da range_s'i genişlet")
+		}
+	}
+	return evalLFStub(mcptools.LFTopErrorsName, lfPlanTopErrors, evalLFTopErrorsEvidence)(t, raw)
+}
+
+// evalLFExcGroups — SAF: servisin fikstür exception grupları (evalLFExceptions
+// metninden: "Ad (sayı), Ad (sayı)"), sayıya göre azalan.
+func evalLFExcGroups(svc string) []chstore.ExceptionRow {
+	var out []chstore.ExceptionRow
+	for _, part := range strings.Split(evalLFExceptions[svc], ", ") {
+		name, rest, ok := strings.Cut(part, " (")
+		if !ok {
+			continue
+		}
+		n, err := strconv.ParseUint(strings.TrimSuffix(rest, ")"), 10, 64)
+		if err != nil {
+			continue
+		}
+		out = append(out, chstore.ExceptionRow{Type: name, Service: svc, Count: n})
+	}
+	return out
+}
+
+// evalLFExcDetail — SAF: fikstür grubunun detayı (nötr operasyon, pod, stack;
+// mutlak saat yok — sahte deterministik kalır).
+func evalLFExcDetail(svc string, g chstore.ExceptionRow) excDetail {
+	gs := evalLFExcGroups(svc)
+	d := excDetail{Service: svc, Type: g.Type, Count: g.Count, Prev: g.Count / 4, PrevKnown: true,
+		Message: g.Type + ": downstream call did not complete within 5000 ms"}
+	for _, e := range gs {
+		d.ServiceTotal += e.Count
+	}
+	op := strings.SplitN(evalLFTopOps[svc], " hata", 2)[0]
+	top := g.Count * 4 / 5
+	d.Ops = []excNamedCount{{op, top}, {"GET /health/deep", g.Count - top}}
+	d.Pods = []excNamedCount{{svc + "-7f9c4-2", g.Count - g.Count/2}, {svc + "-7f9c4-0", g.Count / 2}}
+	d.Frames = []string{
+		"com.example." + svc + ".client.DownstreamClient.call(DownstreamClient.java:88)",
+		"com.example." + svc + ".service.RequestService.handle(RequestService.java:142)",
+		"com.example." + svc + ".api.RequestController.post(RequestController.java:57)",
+	}
+	d.Traces = []string{"6d1f0a9e3b2c4d5e8f7a6b5c4d3e2f10"}
+	return d
 }
 
 // evalLFMetricFixed — HTTP dışı aileler: şimdi, önce, birim (servisten bağımsız).

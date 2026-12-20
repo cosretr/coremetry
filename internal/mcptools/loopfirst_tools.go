@@ -108,7 +108,13 @@ type LFProblemsArgs struct {
 type LFTopErrorsArgs struct {
 	Service   string `json:"service,omitempty"`
 	Breakdown string `json:"breakdown,omitempty"`
-	RangeS    int    `json:"range_s,omitempty"`
+	// Exception — tek exception grubunun detayı (breakdown=exceptions'ın
+	// verdiği tip adı aynen; service zorunlu).
+	Exception string `json:"exception,omitempty"`
+	// Contains — span hata mesajında (status_msg, exception tip / mesajı) harf
+	// duyarsız metin araması; service boş = kapsam kuralları (api).
+	Contains string `json:"contains,omitempty"`
+	RangeS   int    `json:"range_s,omitempty"`
 }
 
 type LFMetricChartArgs struct {
@@ -231,13 +237,17 @@ func LoopFirstNewTools(h func(name string) mcp.ToolHandler) []mcp.Tool {
 			}),
 		},
 		{
-			Name:             LFTopErrorsName,
-			ShortDescription: "En çok hata verenler: filoda servisler, bir serviste operasyonlar, exception grupları (ilk / son görülme ile) ya da HTTP durum kodu × route × pod sayımı.",
-			WhenToUse:        "'Which service / operation / exception fails most', '4xx rate', 'which pod returns most 500s'.",
-			WhenNot:          "Individual failing requests; use find_traces.",
+			Name: LFTopErrorsName,
+			ShortDescription: "Hata sıralaması: servisler, operasyonlar, exception grupları, HTTP kod × route × pod. " +
+				"exception=<ad> grubu açar; contains=<metin> hata mesajı arar.",
+			WhenToUse: "'Which service / operation / exception fails most', '4xx rate', 'pod with most 500s'. " +
+				"'Why that exception': exception=<name>. 'Any X error / timeout, since when': contains=<keyword> before logs.",
+			WhenNot: "Individual failing requests; use find_traces.",
 			InputSchema: lfObject(nil, map[string]any{
-				"service":   lfStr("Exact service name. Required for operations and exceptions; empty = fleet."),
+				"service":   lfStr("Exact service name; needed for operations, exceptions, exception. Empty = fleet."),
 				"breakdown": lfEnum(LFErrorBreakdowns, "Default services (fleet) or operations (with service)."),
+				"exception": lfStr("Group name as breakdown=exceptions listed it."),
+				"contains":  lfStr("Keyword in error span messages, case-insensitive."),
 				"range_s":   lfRange(),
 			}),
 		},

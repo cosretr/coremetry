@@ -38,7 +38,7 @@ import (
 // gövdesinde yapısal error_rate_pct taşır (chat_loopfirst_tools.go); diğer
 // altı aracın sayıları kanıt metnindedir ve sinyal üretmez.
 var lfErrorMessageViews = map[string]map[string]bool{
-	mcptools.LFTopErrorsName:     {"exceptions": true},
+	mcptools.LFTopErrorsName:     {"exceptions": true, lfExcDetailView: true, lfErrSearchView: true},
 	mcptools.LFTeamOverviewName:  {"exceptions": true},
 	mcptools.LFServiceHealthName: {"report": true},
 }

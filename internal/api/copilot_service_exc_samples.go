@@ -125,26 +125,32 @@ func excSampleRefs(exs []chstore.ExceptionRow) []chstore.ExceptionSpanRef {
 
 // excStackExcerpt — SAF: stack → kısa kesit (≤ serviceExcStackLines satır).
 func excStackExcerpt(stack string, appPrefixes []string) (lines []string, library, raw bool) {
+	return excStackExcerptN(stack, serviceExcStackLines, serviceExcFrameRunes, appPrefixes)
+}
+
+// excStackExcerptN — SAF: excStackExcerpt'in satır ve rune tavanlı hâli
+// (top_errors exception detayı 5 çerçeve basar; chat_exception_detail.go).
+func excStackExcerptN(stack string, maxLines, frameRunes int, appPrefixes []string) (lines []string, library, raw bool) {
 	stack = strings.TrimSpace(stack)
 	if stack == "" {
 		return nil, false, false
 	}
-	sum := stackparse.SummarizeAppFrames(stack, serviceExcStackLines, appPrefixes)
+	sum := stackparse.SummarizeAppFrames(stack, maxLines, appPrefixes)
 	switch {
 	case len(sum.App) > 0:
 		for _, f := range sum.App {
-			lines = append(lines, truncateRunes(f.Short(), serviceExcFrameRunes))
+			lines = append(lines, truncateRunes(f.Short(), frameRunes))
 		}
 		return lines, false, false
 	case sum.HasThrown:
-		return []string{truncateRunes(sum.Thrown.Short(), serviceExcFrameRunes)}, true, false
+		return []string{truncateRunes(sum.Thrown.Short(), frameRunes)}, true, false
 	}
 	for _, l := range strings.Split(stack, "\n") {
 		if l = strings.TrimSpace(l); l == "" {
 			continue
 		}
-		lines = append(lines, truncateRunes(l, serviceExcFrameRunes))
-		if len(lines) >= serviceExcStackLines {
+		lines = append(lines, truncateRunes(l, frameRunes))
+		if len(lines) >= maxLines {
 			break
 		}
 	}
