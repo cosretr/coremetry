@@ -1,0 +1,23 @@
+{
+  "name": "orphan-subtree",
+  "why": "v0.10.2666 — operatör-bildirimli: ağ geçidinin CLIENT span'i yayılmamış, çağrılan servisin SERVER span'i ikinci kök; kökün kendi çocukları yalnız ms'lik önbellek çağrıları. Kökün aralığına sığan yetim kök zincire girer, 'en yavaş adım' 0.9 ms'lik önbellek GET'i değil 5 s'lik dış çağrı olur (sentetik)",
+  "spans": [
+    {"spanId": "gw", "parentId": "", "startNs": 0, "durNs": 5420000000, "kind": "server", "service": "edge-gateway", "name": "POST /orders/control"},
+    {"spanId": "c1", "parentId": "gw", "startNs": 1000000, "durNs": 900000, "kind": "client", "service": "edge-gateway", "name": "GET", "attributes": {"db.system": "redis"}},
+    {"spanId": "c2", "parentId": "gw", "startNs": 2000000, "durNs": 840000, "kind": "client", "service": "edge-gateway", "name": "PTTL", "attributes": {"db.system": "redis"}},
+    {"spanId": "bff", "parentId": "missing-client", "startNs": 5000000, "durNs": 5410000000, "kind": "server", "service": "orders-bff", "name": "POST /v1/orders/control"},
+    {"spanId": "q1", "parentId": "bff", "startNs": 10000000, "durNs": 36000000, "kind": "client", "service": "orders-bff", "name": "POST", "attributes": {"url.full": "https://accounts.ext.example/v1/list"}},
+    {"spanId": "up", "parentId": "bff", "startNs": 400000000, "durNs": 5010000000, "kind": "client", "service": "orders-bff", "name": "POST", "status": "error", "attributes": {"url.full": "https://customer.ext.example/rest/workplace/update"}}
+  ],
+  "expect": {
+    "order": ["gw", "bff", "up"],
+    "rootWallNs": 5420000000,
+    "onPathSelfNs": {"gw": 10000000, "bff": 400000000, "up": 5010000000}
+  },
+  "expectGo": {
+    "top": "up",
+    "topExternalWait": true,
+    "closing": "external",
+    "topTarget": {"kind": "url", "value": "https://customer.ext.example/rest/workplace/update", "source": "url.full"}
+  }
+}

@@ -222,7 +222,31 @@ func BuildTraceAnalysis(spans []SpanRow, truncated bool) TraceAnalysis {
 		// kökün sonudur; iç içe süreleri toplamak (eski chainNs) paralel ve
 		// iç içe zamanı birden çok kez sayardı.
 		out.CriticalNs = spanDur(&spans[best])
-		for cur := best; cur >= 0; cur = nodes[cur].chainNext {
+		// v0.10.2666 (operatör-bildirimli: CoSRE "en yavaş adım: gateway → redis
+		// GET 0.9 ms, kök süresinin %0'ı") — ebeveyni trace'te olmayan bir
+		// servis span'i (gateway'in CLIENT span'i yayılmamış) ikinci kök olur;
+		// kökün kendi çocukları yalnız ms'lik önbellek çağrılarıysa zincir
+		// orada biter ve 5 s'lik asıl iş yoldan düşer. Kökün aralığına TAMAMEN
+		// sığan yetim kök, kökün çocuğuyla aynı kuralla (en uzun zincir)
+		// yarışır; gerçek çocuk eşitlikte önde. lib/criticalPath.ts ikizi;
+		// parite testdata/critpath/orphan-subtree.json.
+		next := nodes[best].chainNext
+		bestChain := int64(-1)
+		if next >= 0 {
+			bestChain = nodes[next].chainNs
+		}
+		rs, re := spans[best].StartTime, spans[best].StartTime+spanDur(&spans[best])
+		for _, r := range roots {
+			if r == best || spans[r].StartTime < rs || spans[r].StartTime+spanDur(&spans[r]) > re {
+				continue
+			}
+			if nodes[r].chainNs > bestChain {
+				bestChain, next = nodes[r].chainNs, r
+			}
+		}
+		critical[best] = true
+		out.CriticalIDs = append(out.CriticalIDs, spans[best].SpanID)
+		for cur := next; cur >= 0; cur = nodes[cur].chainNext {
 			critical[cur] = true
 			out.CriticalIDs = append(out.CriticalIDs, spans[cur].SpanID)
 		}

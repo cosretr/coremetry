@@ -71,7 +71,9 @@ export function computeCriticalPath(spans: CriticalPathSpan[]): CriticalPath {
   // by definition; we don't validate that here.
   const byId = new Map<string, CriticalPathSpan>();
   const childrenOf = new Map<string, CriticalPathSpan[]>();
+  const order = new Map<string, number>(); // girdi sırası (Go sort.SliceStable ikizi)
   for (const s of spans) {
+    if (!order.has(s.spanId)) order.set(s.spanId, order.size);
     byId.set(s.spanId, s);
     if (s.parentId) {
       const list = childrenOf.get(s.parentId);
@@ -130,7 +132,23 @@ export function computeCriticalPath(spans: CriticalPathSpan[]): CriticalPath {
     return chain;
   }
 
-  const top = chainFrom(root);
+  let top = chainFrom(root);
+  // v0.10.2666 — operatör-bildirimli (Go ikizi chstore/tracetree.go): ebeveyni trace'te
+  // olmayan servis span'i ikinci kök olur; kökün aralığına TAMAMEN sığan
+  // yetim kök, kökün çocuğuyla aynı kuralla (en uzun zincir) yarışır —
+  // gerçek çocuk eşitlikte önde, yetimler başlangıç sırasıyla. Parite:
+  // testdata/critpath/orphan-subtree.json.
+  const rootEnd = root.startTime + root.duration;
+  let bestScore = top.ids.length > 1 ? top.score - root.duration : -1;
+  const orphans = roots.filter(r => r !== root && r.startTime >= root.startTime && r.startTime + r.duration <= rootEnd);
+  orphans.sort((a, b) => a.startTime - b.startTime || order.get(a.spanId)! - order.get(b.spanId)!);
+  for (const r of orphans) {
+    const rc = chainFrom(r);
+    if (rc.score > bestScore) {
+      bestScore = rc.score;
+      top = { ids: [root.spanId, ...rc.ids], score: root.duration + rc.score };
+    }
+  }
   // Yol-üstü öz süre: her halkanın süresinden, zincirdeki çocuğunun o
   // halkayla ÖRTÜŞEN kısmı düşer (saat kayması çocuğu ebeveynin biraz
   // dışına taşırsa yalnız örtüşen pay düşülür, asla negatif olmaz).
