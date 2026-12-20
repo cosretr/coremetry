@@ -238,10 +238,11 @@ const SITES: Site[] = [
     href: () => '/entity?id=host%3Ahost-a&range=1h',
   },
   {
-    name: 'External (?host= çekmecesi)',
+    // 2026-12-20 — çekmece kalktı: satır dış hostun tam sayfasına (entity hedefi).
+    name: 'External (satır → /external/host tam sayfa)',
     el: () => <ExternalPage />,
     start: '/external?range=1h', rowText: EXT.host, primary: 0, text: 'Example API', blankCell: 2,
-    href: s => withParam(s, 'host', EXT.host),
+    href: () => '/external/host?host=api.example.test&range=1h',
   },
   {
     name: 'Databases → veritabanı listesi (DependenciesTable gezinme kipi)',

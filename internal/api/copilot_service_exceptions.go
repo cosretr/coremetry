@@ -34,11 +34,16 @@ func (s *Server) guidedServiceExceptionsBundle(ctx context.Context, emit func(st
 		return "", "", errors.New("exception okuyucusu yok")
 	}
 	n := emitGuidedStep(emit, "list_exceptions", `{"service":`+jsonStr(service)+`}`)
+	// v0.10.2666 — log kaynaklı gruplar paralel (copilot_log_exceptions.go);
+	// span gruplarından SONRA, örnek stack'lerden ÖNCE yazılır (sonuç tavanı
+	// kesse de span grupları ve log bölümü önde kalır).
+	logExc := s.startLogExc(ctx, emit, logExcScope{Service: service, Env: route.Env, From: from, To: to})
 	exs, err := rd.GetExceptions(ctx, chstore.ExceptionFilter{
 		Services: []string{service}, GroupBy: "type-service", From: from, To: to, Limit: 30,
 	})
 	if err != nil {
 		emitGuidedStepResult(emit, n, "list_exceptions", "", err)
+		logExc.wait()
 		return "", "", err
 	}
 	loc := viewerLocFrom(ctx)
@@ -47,6 +52,9 @@ func (s *Server) guidedServiceExceptionsBundle(ctx context.Context, emit func(st
 	}
 	ev := renderServiceExceptionsAt(service, exs, int64(to.Sub(from).Seconds()), loc) // v0.10.2587 — ilk / son görülme
 	emitGuidedStepResult(emit, n, "list_exceptions", ev, nil)
+	if logExc != nil {
+		ev += renderLogExcSectionTR(logExc.wait(), loc)
+	}
 	if len(exs) > 0 {
 		refs := excSampleRefs(exs)
 		var stacks map[string]string

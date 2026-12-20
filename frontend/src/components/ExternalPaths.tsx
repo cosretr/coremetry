@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { DataTableState, type DataTableStateStaticProps } from '@/components/ui/DataTable';
 import { fmtNum, fmtDurShort } from '@/lib/utils';
+import { tf, useLang } from '@/lib/i18n';
 import type { ExternalPathRow } from '@/lib/types';
 
 // ExternalPaths — v0.9.1255. Bir dış bağımlılığın "en çok çağrılan
@@ -48,6 +49,8 @@ export function ExternalPaths({ paths, error, windowS, limit, dense }: {
   limit?: number;
   dense?: boolean;
 }) {
+  const lang = useLang();
+  const L = (k: string, v: Record<string, string | number> = {}) => tf('extPaths.' + k, lang, v);
   const muted: CSSProperties = { fontSize: dense ? 10 : 12, color: 'var(--text3)' };
   const rows = (paths ?? []).slice(0, limit ?? 10);
   // v0.10.967 — tablo standardı dilim 5 (P-2): hata erken dönüşü kalktı;
@@ -58,9 +61,9 @@ export function ExternalPaths({ paths, error, windowS, limit, dense }: {
   const showRows = !error && rows.length > 0;
   const state: Omit<DataTableStateStaticProps, 'colSpan'> = error
     ? { kind: 'error', message: dense
-      ? 'Yol kırılımı okunamadı — çağıran listesi ve trend geçerli.'
-      : `Yol kırılımı okunamadı: ${error} — çağıran listesi ve trend geçerli.` }
-    : { kind: 'empty', message: "Bu pencerede URL taşıyan istemci span'i yok — yol kırılımı url.full / http.url / url.path attr'ından türer." };
+      ? L('errDense')
+      : L('err', { error }) }
+    : { kind: 'empty', message: L('empty') };
 
   const total = rows.reduce((a, r) => a + r.calls, 0);
   const maxChars = dense ? 26 : 46;
@@ -74,9 +77,9 @@ export function ExternalPaths({ paths, error, windowS, limit, dense }: {
               silindi: `thead th` kuralı üçünü de kendisi bildirdiği için
               hiç uygulanmıyordu (dense 9.5px başlık hiç görünmedi). */}
           <tr>
-            <th>Yol</th>
-            <th className="num">Çağrı</th>
-            {!dense && <th className="num">Hata %</th>}
+            <th>{L('path')}</th>
+            <th className="num">{L('calls')}</th>
+            {!dense && <th className="num">{L('errPct')}</th>}
             <th className="num">P99</th>
           </tr>
         </thead>
@@ -86,7 +89,7 @@ export function ExternalPaths({ paths, error, windowS, limit, dense }: {
             <tr key={r.path}>
               <td>
                 <span className="mono"
-                  title={`${r.path}\n${fmtNum(r.calls)} çağrı · ${r.errorRate.toFixed(2)}% hata · p99 ${r.p99Ms.toFixed(0)}ms`}>
+                  title={L('rowTitle', { path: r.path, calls: fmtNum(r.calls), err: r.errorRate.toFixed(2), p99: r.p99Ms.toFixed(0) })}>
                   {ellipsizePathMiddle(r.path, maxChars)}
                 </span>
               </td>
@@ -108,8 +111,8 @@ export function ExternalPaths({ paths, error, windowS, limit, dense }: {
           v0.10.967 — hata satırının altında bayat toplam da kalmaz.) */}
       {showRows && (
         <div style={{ ...muted, marginTop: 5 }}>
-          {fmtNum(total)} çağrı{windowS ? ` · son ${fmtDurShort(windowS)}` : ''}
-          {' · '}id'ler <span className="mono">{'{id}'}</span> olarak gruplandı
+          {L('footCalls', { n: fmtNum(total) })}{windowS ? ` · ${L('footWindow', { w: fmtDurShort(windowS) })}` : ''}
+          {' · '}{L('footIdsA')} <span className="mono">{'{id}'}</span> {L('footIdsB')}
         </div>
       )}
     </>

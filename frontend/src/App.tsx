@@ -45,6 +45,7 @@ const Databases         = lazy(() => import('./pages/Databases'));
 // shares the table). Old ?row= deep links redirect here.
 const DatabaseDetail    = lazy(() => import('./pages/DatabaseDetail'));
 const External          = lazy(() => import('./pages/External'));
+const ExternalHostDetail = lazy(() => import('./pages/ExternalHostDetail')); // 2026-12-20 — dış host tam sayfası (çekmecenin yerine)
 const Hosts             = lazy(() => import('./pages/Hosts'));
 const Clusters          = lazy(() => import('./pages/Clusters'));
 const Pod               = lazy(() => import('./pages/Pod'));
@@ -206,6 +207,7 @@ export default function App() {
             <Route path="/databases/slow-queries" element={<SlowQueries />} />
             <Route path="/databases/statement" element={<StatementDetail />} />
             <Route path="/external"       element={<External />} />
+            <Route path="/external/host"  element={<ExternalHostDetail />} />
             <Route path="/hosts"          element={<Hosts />} />
             <Route path="/clusters"       element={<Clusters />} />
             <Route path="/pod"            element={<EntityViewGate kind="pod"><Pod /></EntityViewGate>} />

@@ -1,0 +1,18 @@
+/* /external/host — tek dış hostun sayfası (2026-12-20). Düzen
+   EndpointDetail'in ızgarası: kimlik satırı, RED karoları, üç grafik,
+   beyaz yüzeyde tablo bölümleri. Token merdiveni, ham renk yok. */
+.ext-crumb { font-size: var(--fs-xs); color: var(--text3); margin-bottom: var(--sp-4); }
+.ext-head { display: flex; align-items: center; gap: var(--sp-5); flex-wrap: wrap; margin-bottom: var(--sp-2); min-width: 0; }
+.ext-head__name { font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.ext-head__actions { margin-left: auto; display: flex; gap: var(--sp-4); font-size: var(--fs-sm); }
+.ext-head__actions > a { padding: 3px 10px; }
+.ext-head__raw { font-size: var(--fs-xs); color: var(--text3); margin-bottom: var(--sp-4); overflow-wrap: anywhere; }
+.ext-tiles {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--sp-4); margin: var(--sp-5) 0 var(--sp-6);
+}
+.ext-charts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--sp-6); margin-bottom: var(--sp-6);
+}
+.ext-sec { margin-bottom: var(--sp-6); min-width: 0; }

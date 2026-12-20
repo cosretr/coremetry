@@ -7,6 +7,7 @@
 import type { EntityRecord, TimeRange } from './types';
 import { windowRangeParam } from './urlState';
 import { podDetailPath } from '@/pages/service/podDetailPath';
+import { externalHostHref } from '@/pages/external/externalHostHref';
 
 export type EntityLinkRecord = Pick<EntityRecord, 'type' | 'id' | 'name' | 'clusterId'> & { namespace?: string };
 
@@ -29,6 +30,12 @@ export function entityHref(rec: EntityLinkRecord, opts: EntityHrefOpts = {}): st
   const range = encRange(opts.range);
   if (rec.type === 'pod') {
     return podDetailPath({ pod: rec.name, cluster: opts.clusterName || rec.clusterId, namespace: rec.namespace, service: opts.service, range, at: opts.at });
+  }
+  // 2026-12-20 — dış host (`ext:<host>`) kendi tam sayfasına; kimlik kayıttan
+  // (ad = topoloji düğümünün öneksiz hâli). Genel kayıt görünümü
+  // (/entity?id=ext:…) o sayfanın başlığından açılır.
+  if (rec.type === 'external' && rec.name) {
+    return externalHostHref(rec.name, { range });
   }
   const q = new URLSearchParams();
   if (rec.type === 'cluster') {

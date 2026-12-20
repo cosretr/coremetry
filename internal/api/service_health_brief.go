@@ -269,6 +269,7 @@ func renderLogBriefTR(p guidedLogParts, service string, rangeS int64) (string, [
 			b.WriteString(renderNewLogTemplatesTR(p.tpls, p.tsvcs, rangeS))
 		}
 	}
+	b.WriteString(renderLogExcBriefTR(p.logExc)) // v0.10.2666 — yalnız teknik grup varsa
 	if len(p.pats) == 0 {
 		empty = append(empty, "bilinen hata pattern'i eşleşmesi yok")
 	} else {

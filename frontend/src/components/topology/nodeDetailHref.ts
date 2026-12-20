@@ -63,6 +63,7 @@ import {
 // depRowKey dersi, aynı sınıf).
 import { encodeDestinationParam } from '@/pages/messaging/destinationParam';
 import type { GraphNode } from '@/lib/types';
+import { externalHostHref } from '@/pages/external/externalHostHref';
 
 /**
  * splitDbNodeName — `<system>@<instance>` → parçalar.
@@ -204,6 +205,14 @@ export function nodeDetailHref(node: GraphNode, scope: DatabasePageScope = {}): 
     if (scope.env) p.set('env', scope.env);
     const qs = p.toString();
     return qs ? `/messaging?${qs}` : '/messaging';
+  }
+  // 2026-12-20 — dış düğüm (`ext:<host>`, ad sunucuda öneksiz) kendi tam
+  // sayfasına. Eskiden null'dı: tek hedef /external çekmecesiydi ve grafik
+  // ondan habersizdi. `internal` düğümün sayfası yok — null kalır.
+  if (node.kind === 'external') {
+    const host = node.name.trim();
+    if (!host) return null;
+    return externalHostHref(host, { range: scope.range, env: scope.env });
   }
   return null;
 }

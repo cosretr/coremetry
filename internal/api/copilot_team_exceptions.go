@@ -445,7 +445,17 @@ func (s *Server) guidedTeamExceptionsBundle(ctx context.Context, emit func(strin
 		header += fmt.Sprintf("Not: ilk %d servis okundu, %d servis dışarıda kaldı.\n", maxTeamServices, trimmed)
 	}
 	emitGuidedStepResult(emit, nResolve, "resolve_team_services", header+"Çözülen servisler:\n- "+strings.Join(svcs, "\n- ")+"\n", nil)
+	// v0.10.2666 — log kaynaklı gruplar paralel (copilot_log_exceptions.go):
+	// takım log alanı ayarlıysa takım etiketi, değilse çözülen servis kümesi.
+	logExc := s.startLogExc(ctx, emit, teamLogExcScope(s.teamLogFields(), teamLogLabelValues(ta, mds, team), display, svcs, route.Env, from, to))
 	blk := s.teamExceptionsBlock(ctx, emit, route, teamExcInput{Team: display, Services: svcs, Axis: teamExceptionsAxis(ta, mds, team)}, from, to)
+	if logExc != nil {
+		loc := viewerLocFrom(ctx)
+		if loc == nil {
+			loc = time.UTC
+		}
+		blk += renderLogExcSectionTR(logExc.wait(), loc)
+	}
 	return header + blk, fmt.Sprintf("takım: %s (%d servis) — Exceptions kutusu (açık gruplar, en son görülen önce)", display, len(svcs)+trimmed), nil
 }
 

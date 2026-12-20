@@ -78,6 +78,8 @@ func ESOpKind(path string) string {
 		return "mapping"
 	case strings.Contains(p, "/_sql"):
 		return "sql"
+	case strings.HasPrefix(p, "/_query"): // v0.10.2666 — ES|QL (log exception grupları)
+		return "esql"
 	case p == "" || p == "/", strings.HasPrefix(p, "/_cat"), strings.HasPrefix(p, "/_cluster"),
 		strings.HasPrefix(p, "/_nodes"), strings.HasPrefix(p, "/_resolve"):
 		return "meta"

@@ -1,0 +1,87 @@
+{
+  "filter": {
+    "bool": {
+      "filter": [
+        {
+          "bool": {
+            "filter": [
+              {
+                "range": {
+                  "@timestamp": {
+                    "gte": "2026-12-20T11:45:00Z",
+                    "lte": "2026-12-20T12:00:00Z"
+                  }
+                }
+              },
+              {
+                "bool": {
+                  "minimum_should_match": 1,
+                  "should": [
+                    {
+                      "terms": {
+                        "kubernetes.labels.team-x.keyword": [
+                          "team-alpha"
+                        ]
+                      }
+                    },
+                    {
+                      "bool": {
+                        "must": [
+                          {
+                            "terms": {
+                              "kubernetes.labels.team-x": [
+                                "team-alpha"
+                              ]
+                            }
+                          }
+                        ],
+                        "must_not": [
+                          {
+                            "exists": {
+                              "field": "kubernetes.labels.team-x.keyword"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "bool": {
+            "minimum_should_match": 1,
+            "should": [
+              {
+                "bool": {
+                  "filter": [
+                    {
+                      "exists": {
+                        "field": "throwable"
+                      }
+                    }
+                  ],
+                  "must_not": [
+                    {
+                      "term": {
+                        "throwable.keyword": ""
+                      }
+                    },
+                    {
+                      "term": {
+                        "throwable": ""
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "query": "FROM app-*\n| WHERE `@timestamp` \u003e= TO_DATETIME(\"2026-12-20T11:45:00Z\") AND `@timestamp` \u003c= TO_DATETIME(\"2026-12-20T12:00:00Z\")\n| EVAL exc = TO_STRING(`throwable`)\n| WHERE exc IS NOT NULL AND LENGTH(exc) \u003e 0\n| EVAL is_coded = CASE(LENGTH(TO_STRING(`error_code`)) \u003e 0, 1, 0)\n| EVAL line = REPLACE(LEFT(exc, 160), \"[\\\\r\\\\n][\\\\s\\\\S]*\", \"\")\n| EVAL cls = REPLACE(line, \"^\\\\s*([^:\\\\s]+)[\\\\s\\\\S]*$\", \"$1\")\n| EVAL msg = REPLACE(line, \"^\\\\s*[^:\\\\s]+:?\\\\s*\", \"\")\n| EVAL msg = REPLACE(msg, \"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\", \"\u003cuuid\u003e\")\n| EVAL msg = REPLACE(msg, \"0[xX][0-9a-fA-F]+|\\\\b[0-9a-fA-F]{16,}\\\\b\", \"\u003chex\u003e\")\n| EVAL msg = LEFT(REPLACE(msg, \"[0-9]+\", \"\u003cn\u003e\"), 80)\n| STATS n = COUNT(*), coded = SUM(is_coded), svc_n = COUNT_DISTINCT(`service.name`), svcs = VALUES(`service.name`), first_seen = MIN(`@timestamp`), last_seen = MAX(`@timestamp`), sample = MAX(line) BY cls, msg\n| SORT n DESC\n| LIMIT 50"
+}
