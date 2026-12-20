@@ -79,6 +79,15 @@ func v2SubjectCue(norm string) bool {
 	return hasWhySignal(guidedTokens(norm)) || hasLatencyAsk(norm) || hasLatencyGrowthSignal(norm)
 }
 
+// fleetlessService — SAF: bağlamın servisi; son tur tüm servislerdeyse
+// (FleetScope, QA 2026-12-20) "" — devam sorusu eski servise dönmez.
+func fleetlessService(c ChatContext) string {
+	if c.FleetScope {
+		return ""
+	}
+	return c.Service
+}
+
 // v2InheritService — SAF: router'a giden bağlam servisi. Yalnız v2, önceki tur
 // var, ekran servisi yok, mesaj servis anmıyor ve devam ipucu taşıyor.
 func v2InheritService(v2, hasPrior bool, screenSvc, ctxSvc, explicitSvc, norm string) string {

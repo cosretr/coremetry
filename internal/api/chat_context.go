@@ -140,6 +140,13 @@ type ChatContext struct {
 	Rows   []chatRow `json:"rows,omitempty"`
 	Steps  []string  `json:"steps,omitempty"`
 	Picked int       `json:"picked,omitempty"`
+	// FleetScope — QA 2026-12-20 (chat_state_resolve.go): son turun kapsamı
+	// açıkça tüm servislerdi ("genel", "tüm servisler", "kapsamı kaldır").
+	// Service alanı eski servisi tutmaya devam eder (açık geri dönüş için),
+	// ama devam turu onu DEVRALMAZ — "aynı aramayı daha uzun süreyle
+	// tekrarla" önceki turun takım / tüm servis kapsamında koşar. Yeni açık
+	// servis anması siler. Yalnız v2 + durum açıkken yazılır.
+	FleetScope bool `json:"fleetScope,omitempty"`
 }
 
 func (c ChatContext) Empty() bool {

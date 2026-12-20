@@ -2025,7 +2025,7 @@ func (s *Server) copilotChatGuided(ctx context.Context, emit func(string, any), 
 	// operasyonunu devralır (chat_context_subject.go); v1'de routerSvc = ekran servisi.
 	routerSvc := ctxService
 	if st := chatContextFromCtx(ctx); st != nil && v2Cue {
-		if inh := v2InheritService(v2, len(prior) > 0, ctxService, st.ctx.Service, extractServiceEntity(norm, svcNames, envNames), norm); inh != "" {
+		if inh := v2InheritService(v2, len(prior) > 0, ctxService, fleetlessService(st.ctx), extractServiceEntity(norm, svcNames, envNames), norm); inh != "" {
 			routerSvc = inh
 			emitGuidedContextStep(emit, "bağlam: "+inh+" (önceki turdan)")
 		}

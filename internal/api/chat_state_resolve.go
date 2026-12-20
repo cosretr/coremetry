@@ -155,7 +155,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		acc := *o
 		out.Offer = &acc
 		out.Next.Offer = nil
-		out.InheritService = prev.Service != ""
+		out.InheritService = prev.Service != "" && !prev.FleetScope // QA 2026-12-20 — tüm servis turu eski servise dönmez
 		out.InheritEnv = prev.Env != ""
 		out.InheritWindow = prev.RangeExplicit && prev.RangeS > 0
 		out.InheritPod = in.ArgFill && prev.Pod != ""
@@ -220,7 +220,18 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	scoped := inheritsScope(in.Question, norm, toks)
 	follow := in.HasPrior && scoped
 	out.Follow = follow
-	out.InheritService = follow && !out.ServiceSet && prev.Service != ""
+	// QA 2026-12-20 (paylaşılan konuşma, "genel error loglarına bak" → takımın
+	// 48 servisi; ardından "Evet, 60 sn bekle: aynı aramayı …" account-service'te
+	// koştu): tüm servis turu Service'i silmediği için sonraki devam turu iki
+	// tur önceki servisi devralıyordu. Kapsam artık "son turun kapsamı":
+	// tüm servis deyişi FleetScope yazar, açık servis siler, devam korur.
+	switch {
+	case out.ServiceSet:
+		out.Next.FleetScope = false
+	case wantsFleetScope(toks) || clearsServiceSet(norm):
+		out.Next.FleetScope = true
+	}
+	out.InheritService = follow && !out.ServiceSet && prev.Service != "" && !out.Next.FleetScope
 	out.InheritEnv = follow && !out.EnvSet && prev.Env != ""
 	out.InheritWindow = follow && !out.WindowSet && prev.RangeExplicit && prev.RangeS > 0
 	if rs := deployWindowFloor(toks, out.WindowSet, out.Next); rs > 0 { // QA 2026-12-19 — deploy sorusu kısa pencereyi devralmaz

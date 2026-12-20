@@ -347,6 +347,16 @@ func screenDeixis(q string) bool {
 	return false
 }
 
+// offerService — öneriye yazılan servis: tüm servis turunda (FleetScope)
+// eski servis öneriye girmez (QA 2026-12-20 — "loglarına bak" kabulü
+// takımın servislerinde kalsın, iki tur önceki servise dönmesin).
+func (t *chatStateTurn) offerService() string {
+	if t.st.ctx.FleetScope {
+		return ""
+	}
+	return t.st.ctx.Service
+}
+
 // toolService — döngünün araç kapsamına inen durum servisi ("" = yok):
 // bu turda açık anılan ya da devralınan servis.
 func (t *chatStateTurn) toolService() string {
@@ -606,7 +616,7 @@ func (t *chatStateTurn) wrapEmit(emit func(string, any)) func(string, any) {
 			t.answered = true
 			if text := stripEnforceNote(stateAnswerText(payload)); text != "" { // v0.10.2439 — sunucu notu modelin önerisini örtmez
 				text = t.modelText(text) // v0.10.2550 — sunucu eki öneri sanılmaz
-				t.offer = detectOffer(text, t.st.ctx.Service, chatStateNow(), t.argFill)
+				t.offer = detectOffer(text, t.offerService(), chatStateNow(), t.argFill)
 				if t.offer != nil && t.offer.Service == "" { // v0.10.2550 — öneri cümlesindeki tek servis adı özne
 					if svc := offerNamedService(text, t.svcNames); svc != "" {
 						t.offer.Service, t.offer.Label = svc, svc+" "+t.offer.Label

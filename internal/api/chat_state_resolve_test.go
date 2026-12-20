@@ -378,3 +378,34 @@ func (f *conversationFakeStore) SaveCosreConversation(_ context.Context, c chsto
 	f.saved = c
 	return c, nil
 }
+
+// QA 2026-12-20 — tüm servis turundan sonraki devam ("aynı aramayı daha uzun
+// süreyle tekrarla" çipi) iki tur önceki servisi devralmaz; açık servis anması
+// FleetScope'u siler ve servis yeniden devralınır.
+func TestResolveFleetTurnKeepsFleetOnFollowUp(t *testing.T) {
+	prev := ChatContext{Service: "checkout", Env: "prod"}
+	fleet := resolveQ("genel error loglarına bak", prev)
+	if fleet.InheritService || !fleet.Next.FleetScope {
+		t.Fatalf("filo turu: %+v", fleet)
+	}
+	retry := resolveQ("Evet, 60 sn bekle: aynı aramayı daha uzun süreyle tekrarla", fleet.Next)
+	if retry.InheritService || !retry.Next.FleetScope || !retry.InheritEnv || retry.WindowSet {
+		t.Fatalf("tekrar turu filo kapsamında kalmalı: %+v", retry)
+	}
+	if got := fleetlessService(retry.Next); got != "" {
+		t.Fatalf("router bağlam servisi %q", got)
+	}
+	back := resolveQ("checkout'ta deploy var mı", retry.Next)
+	if !back.ServiceSet || back.Next.FleetScope {
+		t.Fatalf("açık servis filo işaretini silmeli: %+v", back.Next)
+	}
+	if again := resolveQ("hata mı vardı", back.Next); !again.InheritService {
+		t.Fatalf("servis turundan sonra devam servisi devralmalı: %+v", again)
+	}
+	// Öneri kabulü de tüm servis turunun eski servisini devralmaz.
+	off := fleet.Next
+	off.Offer = &chatOffer{Kind: "logs", At: stNow.UnixMilli()}
+	if acc := resolveQ("evet", off); acc.Offer == nil || acc.InheritService {
+		t.Fatalf("öneri kabulü: %+v", acc)
+	}
+}
