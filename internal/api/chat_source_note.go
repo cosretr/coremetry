@@ -52,11 +52,14 @@ const chatSourceMaxNamed = 6
 func chatSourceNoteTR(tools []string) string {
 	uniq := dedupePreserveOrder(tools)
 	if len(uniq) == 0 {
-		// ⚠ EN ÖNEMLİ DAL. Hiç araç çağrılmadı: cevap telemetriden
-		// gelmiyor. Bunu söylemek, cevabı geçersiz kılmıyor — operatöre
-		// neye baktığını söylüyor.
-		return "\n\n⚠ Kaynak: hiçbir telemetri aracı çağrılmadı — bu cevap " +
-			"yalnız modelin kendi bilgisine dayanıyor, canlı veriye değil."
+		// QA 2026-12-20 (operatör kararı): "⚠ Kaynak: hiçbir telemetri aracı
+		// çağrılmadı — …" satırı cevaptan KALKTI (selamlaşma / terim
+		// açıklaması dahil her cevaba düşüyordu). Güvence araçsız devam
+		// cevabının tek zorunlu yeniden okumasıdır (chat_ungrounded_retry.go
+		// noToolTelemetryAnswer); o da araç çağırmazsa cevap satırsız gider.
+		// "Araç çağrılmadı" kaydı (stop alanları, ai_calls / eval kolonları)
+		// aynen.
+		return ""
 	}
 	named := uniq
 	extra := 0
@@ -108,21 +111,23 @@ func dedupePreserveOrder(in []string) []string {
 // TEK künye kararı. prefetched: sunucunun döngüden önce tohumladığı, veri
 // taşıyan adımlar (opPrefetch.seededTools); dataTools: döngüde veri döndüren
 // araçlar; attempted: döngüde istenen (yürüyen + atlanan) çağrı sayısı.
-func loopSourceNoteTR(isFollowUp bool, prefetched, dataTools []string, attempted int) string {
+// İlk argüman (takip turu mu) QA 2026-12-20'den beri kullanılmıyor: takip
+// künyesi yalnız sıfır araçta farklıydı ve o satır kalktı.
+func loopSourceNoteTR(_ bool, prefetched, dataTools []string, attempted int) string {
 	tools := make([]string, 0, len(prefetched)+len(dataTools))
 	tools = append(append(tools, prefetched...), dataTools...)
 	if len(dedupePreserveOrder(tools)) == 0 && attempted > 0 {
 		return fmt.Sprintf("\n\n⚠ Kaynak: %d araç çağrısı yapıldı ama hiçbiri kullanılabilir "+
 			"veri döndürmedi — bu cevap canlı veriye dayanmıyor.", attempted)
 	}
-	return traceFollowUpSourceNoteTR(isFollowUp, tools, chatSourceNoteTR(tools))
+	return chatSourceNoteTR(tools)
 }
 
 // v0.10.2213 (operatör onayı 2026-11-15, endpoint cevabı yerleşimi) — v2'de
 // "Kaynak: <araç adları> (N araç)" künyesi cevap METNİNE girmez: iç araç
 // adları cevap içeriği değil. Aynı satır kapalı "Adımlar" bölümüne bağlam
-// adımı olarak düşer. Uyarılı künyeler (⚠ araç çağrılmadı / veri yok) ve
-// takip künyesi metinde KALIR — dürüstlük işaretidir. v1 bayt bayt aynı.
+// adımı olarak düşer. Uyarılı künye (⚠ veri döndürmedi) metinde KALIR —
+// dürüstlük işaretidir ("araç çağrılmadı" satırı QA 2026-12-20'de kalktı).
 //
 // splitSourceNoteV2 — SAF: (metne eklenecek, adım etiketi).
 func splitSourceNoteV2(note string, v2 bool) (inText, step string) {

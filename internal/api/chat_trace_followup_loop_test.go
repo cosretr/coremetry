@@ -975,7 +975,7 @@ func TestTraceFollowUpLoopNumericWarning(t *testing.T) {
 			t.Fatalf("tavan yolu uyarı satırı: %q", w)
 		}
 	})
-	t.Run("sıfır araç: önceki açıklamanın sayısı kanıt değil + takip künyesi", func(t *testing.T) {
+	t.Run("sıfır araç: önceki açıklamanın sayısı kanıt değil, araçsız künye yok", func(t *testing.T) {
 		// Açıklama "p95 1830 ms" diyor; araç çağrılmadan yinelenen sayı
 		// dayanaksızdır (açıklama tohum kanıta BİLEREK girmez).
 		llm := newLoopLLM(t, func(int, map[string]any) map[string]any { return answerMsg("p95 1830 ms idi.") })
@@ -986,8 +986,8 @@ func TestTraceFollowUpLoopNumericWarning(t *testing.T) {
 		if w := numericWarningLine(text); !strings.Contains(w, "1830 ms") {
 			t.Fatalf("açıklamadan yinelenen sayı işaretlenmedi: %q\n%s", w, text)
 		}
-		if !strings.HasSuffix(text, traceFollowUpSourceNoteTR(true, nil, chatSourceNoteTR(nil))) || !strings.Contains(text, "önceki CoSRE açıklaması") {
-			t.Fatalf("sıfır araçlı takip künyesi yok:\n%s", text)
+		if strings.Contains(text, "hiçbir telemetri aracı") { // QA 2026-12-20 — operatör kararı: satır kalktı
+			t.Fatalf("araçsız künye satırı cevapta:\n%s", text)
 		}
 	})
 	t.Run("takip değil (açıklama/özne yok) → uyarı yok, künye eski", func(t *testing.T) {
@@ -1057,8 +1057,8 @@ func TestTraceFollowUpLoopResumedWithoutExplain(t *testing.T) {
 		t.Errorf("trace takibi çipi yok: %v", stepLabels(frames))
 	}
 	text := answerText(t, frames)
-	if !strings.HasSuffix(text, chatSourceNoteTR(nil)) || strings.Contains(text, "önceki CoSRE açıklaması") {
-		t.Fatalf("açıklamasız sıfır-araç cevabı genel künyeyi taşımalı:\n%s", text)
+	if strings.Contains(text, "hiçbir telemetri aracı") || strings.Contains(text, "önceki CoSRE açıklaması") {
+		t.Fatalf("açıklamasız sıfır-araç cevabı künye satırı taşımamalı (QA 2026-12-20):\n%s", text)
 	}
 }
 

@@ -357,18 +357,6 @@ func traceFollowUpNumericWarning(on bool, modelText, evidence string) string {
 	return ""
 }
 
-// traceFollowUpSourceNoteTR — v0.10.948: künyenin trace-takibi hâli. Sıfır
-// araçta genel künye "yalnız modelin kendi bilgisi" der; takipte modelin önünde
-// önceki CoSRE açıklaması da VERİ bloğu olarak vardı — atıf onu adlandırır,
-// canlı-veri uyarısı aynen kalır. Araç çağrıldıysa genel künye değişmez.
-func traceFollowUpSourceNoteTR(isFollowUp bool, tools []string, note string) string {
-	if !isFollowUp || len(dedupePreserveOrder(tools)) > 0 {
-		return note
-	}
-	return "\n\n⚠ Kaynak: bu turda hiçbir telemetri aracı çağrılmadı — cevap yalnız " +
-		"önceki CoSRE açıklamasına ve modelin kendi bilgisine dayanıyor, canlı veriye değil."
-}
-
 // Kıyas penceresi sınırları — v0.10.948 (trace incelemesiyle doğdu). v0.10.1065 —
 // inceleme silinince tek kullanıcısı takip sohbeti kaldı; buraya taşındı.
 const (

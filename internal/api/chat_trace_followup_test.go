@@ -360,38 +360,18 @@ func TestTraceFollowUpEvidenceSeed(t *testing.T) {
 	}
 }
 
-// TestTraceFollowUpSourceNoteTR — v0.10.948: sıfır araçlı takip cevabı önceki
-// CoSRE açıklamasına dayanır; künye bunu adlandırır (eski çekmece yolunun
-// "Kaynak: ekrandaki AI açıklaması" atfının takip hâli), canlı-veri uyarısı kalır.
-func TestTraceFollowUpSourceNoteTR(t *testing.T) {
-	tools := []string{"get_logs_for_trace", "compare_periods"}
-	cases := []struct {
-		name       string
-		isFollowUp bool
-		tools      []string
-		check      func(t *testing.T, got string)
-	}{
-		{"takip + sıfır araç → önceki açıklamayı adlandırır", true, nil, func(t *testing.T, got string) {
-			if !strings.Contains(got, "önceki CoSRE açıklaması") || !strings.Contains(got, "canlı veriye değil") ||
-				strings.Contains(got, "yalnız modelin kendi bilgisine") {
-				t.Fatalf("künye: %q", got)
-			}
-		}},
-		{"takip + araç → genel künye bayt-bayt", true, tools, func(t *testing.T, got string) {
-			if got != chatSourceNoteTR(tools) {
-				t.Fatalf("künye %q, want %q", got, chatSourceNoteTR(tools))
-			}
-		}},
-		{"takip değil + sıfır araç → genel künye bayt-bayt", false, nil, func(t *testing.T, got string) {
-			if got != chatSourceNoteTR(nil) {
-				t.Fatalf("künye %q, want %q", got, chatSourceNoteTR(nil))
-			}
-		}},
+// TestLoopSourceNoteNoToolLineGone — QA 2026-12-20 (operatör kararı): sıfır
+// araçlı cevaba (takip olsun olmasın) "⚠ Kaynak: hiçbir telemetri aracı
+// çağrılmadı" satırı eklenmez; araçlı künye aynen.
+func TestLoopSourceNoteNoToolLineGone(t *testing.T) {
+	for _, fu := range []bool{true, false} {
+		if got := loopSourceNoteTR(fu, nil, nil, 0); got != "" {
+			t.Fatalf("takip=%v sıfır araç künyesi %q", fu, got)
+		}
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			c.check(t, traceFollowUpSourceNoteTR(c.isFollowUp, c.tools, chatSourceNoteTR(c.tools)))
-		})
+	tools := []string{"get_logs_for_trace", "compare_periods"}
+	if got := loopSourceNoteTR(true, nil, tools, 2); got != chatSourceNoteTR(tools) || got == "" {
+		t.Fatalf("araçlı künye %q", got)
 	}
 }
 

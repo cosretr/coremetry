@@ -162,15 +162,16 @@ func TestCarryGroundedCapAndOrder(t *testing.T) {
 }
 
 func TestStripServerEchoes(t *testing.T) {
-	warn := strings.TrimSpace(chatSourceNoteTR(nil))
+	// Eski istemci / model yankısı: satır artık sunucuca basılmıyor (QA 2026-12-20) ama yankısı yine ayıklanır.
+	warn := "⚠ Kaynak: hiçbir telemetri aracı çağrılmadı — bu cevap yalnız modelin kendi bilgisine dayanıyor, canlı veriye değil."
 	in := "checkout için son 1 saate baktım.\n\n`checkout`: Son 1 saatte deploy yok.\n\n" + warn
 	got := stripServerEchoes(in)
 	if got != "`checkout`: Son 1 saatte deploy yok." {
 		t.Fatalf("yankı ayıklanmalı: %q", got)
 	}
-	// Künye bir kez eklenince tek satır kalır.
+	// Sıfır araçta sunucu künye eklemez (QA 2026-12-20): satır hiç kalmaz.
 	final := got + loopSourceNoteTR(false, nil, nil, 0)
-	if n := strings.Count(final, "⚠ Kaynak:"); n != 1 {
+	if n := strings.Count(final, "⚠ Kaynak:"); n != 0 {
 		t.Fatalf("künye %d kez", n)
 	}
 	// Yankısız metin aynen; gövdede "baktım." geçen uzun paragraf aynen.

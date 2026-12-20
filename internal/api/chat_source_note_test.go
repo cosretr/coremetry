@@ -63,18 +63,10 @@ func TestChatSourceNote(t *testing.T) {
 	// Serbest döngüde model 0 tool çağırıp doğrudan cevap yazabiliyor ve
 	// o metin `answer` olarak yayınlanıyor. Arayüzde bunu telemetriden
 	// gelen cevaptan ayıran hiçbir işaret YOKTU.
-	t.Run("SIFIR araç — cevabın canlı veriye dayanmadığı SÖYLENİR", func(t *testing.T) {
+	t.Run("SIFIR araç — künye satırı yok (QA 2026-12-20, operatör kararı)", func(t *testing.T) {
 		for _, in := range [][]string{nil, {}, {""}, {"  "}} {
-			got := chatSourceNoteTR(in)
-			if !strings.Contains(got, "hiçbir telemetri aracı çağrılmadı") {
-				t.Errorf("sıfır araçta uyarı yok (%v): %q", in, got)
-			}
-			if !strings.Contains(got, "canlı veriye değil") {
-				t.Errorf("ayrım açıkça söylenmiyor (%v): %q", in, got)
-			}
-			// Uydurma bir araç adı ÜRETİLMEMELİ.
-			if strings.Contains(got, "araç)") {
-				t.Errorf("sıfır araçta sayı künyesi basılmış (%v): %q", in, got)
+			if got := chatSourceNoteTR(in); got != "" {
+				t.Errorf("sıfır araçta künye basıldı (%v): %q", in, got)
 			}
 		}
 	})
@@ -196,7 +188,7 @@ func TestSplitSourceNoteV2(t *testing.T) {
 	if in, st := splitSourceNoteV2(plain, false); in != plain || st != "" {
 		t.Fatalf("v1 bayt bayt aynı olmalı: %q / %q", in, st)
 	}
-	warn := chatSourceNoteTR(nil)
+	warn := loopSourceNoteTR(false, nil, nil, 3) // "⚠ … veri döndürmedi" künyesi
 	if in, st := splitSourceNoteV2(warn, true); in != warn || st != "" {
 		t.Fatalf("uyarılı künye metinde kalmalı: %q / %q", in, st)
 	}

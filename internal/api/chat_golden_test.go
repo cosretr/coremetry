@@ -117,12 +117,14 @@ func TestChatPipelineGolden(t *testing.T) {
 			wantNotIn: []string{"GEÇMİŞE sabitlenmiş"},
 		},
 		{
-			name: "araç çağrılmadı — cevap canlı veriye DAYANMIYOR",
+			name: "araç çağrılmadı — künye satırı YOK (operatör kararı 2026-12-20)",
 			why: "v0.10.29 + denetim B3: serbest döngüde model 0 tool çağırıp " +
 				"doğrudan cevap yazabiliyor ve arayüzde bunu telemetriden gelen " +
 				"cevaptan ayıran hiçbir işaret YOKTU.",
-			build:  func() string { return chatSourceNoteTR(nil) },
-			wantIn: []string{"hiçbir telemetri aracı çağrılmadı", "canlı veriye değil"},
+			// QA 2026-12-20 (operatör kararı): satır kalktı; güvence araçsız
+			// devam cevabının zorunlu yeniden okuması (noToolTelemetryAnswer).
+			build:     func() string { return chatSourceNoteTR(nil) },
+			wantNotIn: []string{"hiçbir telemetri aracı çağrılmadı", "Kaynak"},
 		},
 		{
 			name: "araç çağrıldı — künye sırayı korur",

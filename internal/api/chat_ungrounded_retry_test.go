@@ -60,7 +60,7 @@ func TestUngroundedRetryOnce(t *testing.T) {
 	if strings.Count(body, chatUngroundedRetryLabel) != 1 || toolTurns(rg.llm) != 2 {
 		t.Fatalf("model turu %d", toolTurns(rg.llm))
 	}
-	if !strings.Contains(got, "2.950 ms "+verifyUnverifiedNote) || !strings.Contains(got, "hiçbir telemetri aracı çağrılmadı") {
+	if !strings.Contains(got, "2.950 ms "+verifyUnverifiedNote) || strings.Contains(got, "hiçbir telemetri aracı") { // QA 2026-12-20 — satır kalktı
 		t.Fatalf("cevap: %q", got)
 	}
 }
@@ -106,7 +106,7 @@ func TestUngroundedRetrySkipped(t *testing.T) {
 // QA 2026-12-19 — döngü-önce devam turu: model araç çağırmadan rakamsız
 // telemetri iddiası yazdı ("deploy yok"); ≥2 ölçüm kapısına takılmadığı için
 // "⚠ hiçbir telemetri aracı çağrılmadı" notuyla teslim ediliyordu. Şimdi tek
-// ek tur aracı ister; ikinci kez de araçsız kalırsa bugünkü notlu cevap çıkar.
+// ek tur aracı ister; ikinci kez de araçsız kalırsa cevap çıkar (QA 2026-12-20'den beri notsuz).
 func TestNoToolFollowUpIsReread(t *testing.T) {
 	for _, c := range []struct {
 		name      string
@@ -138,9 +138,12 @@ func TestNoToolFollowUpIsReread(t *testing.T) {
 			if n := len(rg.tools.snapshot()); n != c.wantTools {
 				t.Fatalf("araç sayısı %d, want %d", n, c.wantTools)
 			}
-			noTool := strings.Contains(got, "hiçbir telemetri aracı çağrılmadı")
-			if c.obeys == noTool || strings.Count(got, "⚠ Kaynak:") > 1 {
+			// QA 2026-12-20 (operatör kararı): ikinci kez araçsız kalan cevap da satırsız gider.
+			if strings.Contains(got, "hiçbir telemetri aracı") || strings.Contains(got, "⚠ Kaynak:") {
 				t.Fatalf("cevap: %q", got)
+			}
+			if !c.obeys && !strings.Contains(got, "deploy yok") {
+				t.Fatalf("araçsız cevap teslim edilmeli: %q", got)
 			}
 		})
 	}
