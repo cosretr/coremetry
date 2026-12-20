@@ -7,7 +7,8 @@ package api
 //
 // Tanıdıkları:
 //   - göreli zaman (Türkçe): "bugün", "dün", "geçen hafta", "bu hafta",
-//     "dün aynı saatte" / "dün bu saatte", gün parçası ("sabah", "öğleden
+//     "dün aynı saatte" / "dün bu saatte" (QA 2026-12-20: pencere değil,
+//     kıyas tabanı — compareCueBaseline), gün parçası ("sabah", "öğleden
 //     sonra", "akşam", "gece", "dün gece"; "dün sabah" gibi birleşik),
 //     "son N dakika/saat/gün" ve açık saat aralığı ("09:00-11:00", "9 ile 11
 //     arası"; abs_window.go aynı ayrıştırıcı). Çıplak "dün" önceki pencere
@@ -127,6 +128,11 @@ type stateResolveOut struct {
 	// turdan devralınır (yalnız ArgFill açıkken; chat_slots.go resolvePodSlot).
 	PodSet     bool
 	InheritPod bool
+	// CompareBaseline — QA 2026-12-20: soru kendisi bir kıyas ("dün bu
+	// saatlerde", "geçen hafta bu zaman", "dünküyle kıyasla"); pencere
+	// KAYDIRILMAZ, compare_windows'un baseline'ı buradan gelir
+	// ("yesterday" | "last_week"; "" = kıyas deyişi yok).
+	CompareBaseline string
 }
 
 // freshChatState — SAF: TTL'i geçmiş durumun kapsamı düşer (kalıcı işaretler
@@ -174,10 +180,15 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		wToks = dropMentionedWords(guidedTokens(wNorm))
 	}
 	w, ok := stateWindow{}, false
-	if in.ArgFill {
+	// QA 2026-12-20 (d2 "dün bu saatlerde nasıldı?"): sunucu pencereyi düne
+	// kaydırıyor, model de üstüne compare_windows(baseline=last_week) çağırıyordu
+	// → 11/12–12/12 ile 18/12–19/12 kıyaslandı. Kıyas deyişi pencereyi
+	// kaydırmaz; bugünkü pencere kalır, kıyasın tabanı deyişten gelir.
+	out.CompareBaseline = compareCueBaseline(wNorm, wToks)
+	if in.ArgFill && out.CompareBaseline == "" {
 		w, ok = relativeDayWindow(wToks, in.Now, in.Loc)
 	}
-	if !ok {
+	if !ok && out.CompareBaseline == "" {
 		w, ok = resolveTurnWindow(wNorm, wToks, prev, in.Now, in.Loc)
 	}
 	if ok {
@@ -399,22 +410,36 @@ func clockSpan(from, to time.Time, loc *time.Location) string {
 	return from.In(loc).Format("15:04") + "–" + to.In(loc).Format("15:04")
 }
 
+// compareCueBaseline — SAF (QA 2026-12-20): soru bugünkü pencereyi bir
+// tabanla kıyaslıyor mu. "dün aynı saatte / bu saatte / bu saatlerde",
+// "dünküyle", "düne göre", "dünle kıyasla" → yesterday; "geçen hafta bu
+// zaman / aynı saatte / aynı gün", "geçen haftayla", "geçen haftaya göre"
+// → last_week. Çıplak "dün" / "geçen hafta" kıyas DEĞİL (pencere sorusu).
+func compareCueBaseline(norm string, toks []string) string {
+	sameTime := func() bool {
+		for _, p := range []string{"aynı saat", "ayni saat", "bu saat", "aynı zaman", "ayni zaman", "bu zaman", "aynı gün", "ayni gun"} {
+			if strings.Contains(norm, p) {
+				return true
+			}
+		}
+		return false
+	}
+	if hasTok(toks, "dünküyle", "dunkuyle", "düne", "dune", "dünle", "dunle") || (hasTok(toks, "dün", "dun") && sameTime()) {
+		return "yesterday"
+	}
+	lastWeek := strings.Contains(norm, "geçen hafta") || strings.Contains(norm, "gecen hafta")
+	if lastWeek && (sameTime() || strings.Contains(norm, "haftayla") || strings.Contains(norm, "haftaya göre") || strings.Contains(norm, "haftaya gore")) {
+		return "last_week"
+	}
+	return ""
+}
+
 // resolveTurnWindow — SAF: sorunun açık penceresi.
 func resolveTurnWindow(norm string, toks []string, prev ChatContext, now time.Time, loc *time.Location) (stateWindow, bool) {
 	today := dayStart(now, loc)
 	yesterday := hasTok(toks, "dün", "dünkü", "dunku", "dun")
-	if yesterday && (strings.Contains(norm, "aynı saat") || strings.Contains(norm, "ayni saat") || strings.Contains(norm, "bu saat")) {
-		length := time.Duration(prev.RangeS) * time.Second
-		if length <= 0 {
-			length = time.Hour
-		}
-		end := now
-		if prev.WinToMs > 0 {
-			end = time.UnixMilli(prev.WinToMs)
-		}
-		end = end.Add(-24 * time.Hour)
-		return windowFrom(end.Add(-length), end, now, "dün aynı saatte ("+clockSpan(end.Add(-length), end, loc)+")", false)
-	}
+	// "dün aynı saatte / bu saatte" QA 2026-12-20'den beri pencere değil kıyas
+	// deyişi (compareCueBaseline): çağıran bu dala o deyişle hiç gelmez.
 	if strings.Contains(norm, "geçen hafta") || strings.Contains(norm, "gecen hafta") {
 		monday := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
 		return windowFrom(monday.AddDate(0, 0, -7), monday, now, "geçen hafta", false)

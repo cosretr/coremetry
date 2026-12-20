@@ -12,6 +12,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/auth"
 	"github.com/cilcenk/coremetry/internal/cache"
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 // chat_state_resolve_test.go — v0.10.2324: çözücü tablo testi (SAF).
@@ -44,8 +45,6 @@ func TestResolveTurnWindowTable(t *testing.T) {
 		{"bugün hata var mı", ChatContext{}, int64(14*3600 + 30*60), 0, "bugün"},
 		{"geçen hafta deploy var mıydı", ChatContext{}, 7 * 86400, stAt(16, 0, 0), "geçen hafta"},
 		{"bu hafta nasıl", ChatContext{}, int64(86400 + 14*3600 + 30*60), 0, "bu hafta"},
-		{"dün aynı saatte nasıldı", morning, 6 * 3600, stAt(16, 12, 0), "dün aynı saatte"},
-		{"dün bu saatte", ChatContext{}, 3600, stAt(16, 14, 30), "dün aynı saatte"},
 		{"son 1 saatte hata", ChatContext{}, 3600, 0, "son 1 saat"},
 		{"son 15 dakika", ChatContext{}, 900, 0, "son 15 dakika"},
 		{"09:00-11:00 arası", ChatContext{}, 2 * 3600, stAt(17, 11, 0), "17/11 09:00"},
@@ -407,5 +406,41 @@ func TestResolveFleetTurnKeepsFleetOnFollowUp(t *testing.T) {
 	off.Offer = &chatOffer{Kind: "logs", At: stNow.UnixMilli()}
 	if acc := resolveQ("evet", off); acc.Offer == nil || acc.InheritService {
 		t.Fatalf("öneri kabulü: %+v", acc)
+	}
+}
+
+// QA 2026-12-20 — kıyas deyişi pencereyi kaydırmaz (d2: pencere düne kaydı,
+// model üstüne last_week kıyası yaptı); taban deyişten gelir ve
+// compare_windows çağrısına iner. Çıplak "dün" pencere sorusu olarak kalır.
+func TestCompareCueKeepsWindowAndSteersBaseline(t *testing.T) {
+	day := ChatContext{Service: "checkout", RangeS: 86400, RangeExplicit: true}
+	for q, want := range map[string]string{
+		"dün bu saatlerde nasıldı?":     "yesterday",
+		"dün aynı saatte nasıldı":       "yesterday",
+		"dünküyle kıyasla":              "yesterday",
+		"düne göre arttı mı":            "yesterday",
+		"geçen hafta bu zaman nasıldı":  "last_week",
+		"geçen haftaya göre hata oranı": "last_week",
+	} {
+		out := resolveQ(q, day)
+		if out.CompareBaseline != want || out.WindowSet || !out.InheritWindow || out.Next.RangeS != 86400 || out.Next.WinToMs != 0 {
+			t.Errorf("%q → taban %q set=%v inherit=%v rangeS=%d toMs=%d", q, out.CompareBaseline, out.WindowSet, out.InheritWindow, out.Next.RangeS, out.Next.WinToMs)
+		}
+	}
+	for _, q := range []string{"dün ne oldu", "geçen hafta deploy var mıydı", "önceki 6 saate göre arttı mı"} {
+		if out := resolveQ(q, day); out.CompareBaseline != "" {
+			t.Errorf("%q kıyas deyişi sanıldı: %q", q, out.CompareBaseline)
+		}
+	}
+	schema := map[string]any{"properties": map[string]any{"service": map[string]any{}, "baseline": map[string]any{}, "range_s": map[string]any{}}}
+	sc := toolScreenScope{CompareBaseline: "yesterday"}
+	got, _ := applyScreenContext(mcptools.LFCompareWindowsName, json.RawMessage(`{"service":"checkout","baseline":"last_week","range_s":86400}`), schema, sc, stNow)
+	var m map[string]any
+	_ = json.Unmarshal(got, &m)
+	if m["baseline"] != "yesterday" || m["range_s"] != float64(86400) {
+		t.Fatalf("compare_windows argümanı: %s", got)
+	}
+	if got, _ := applyScreenContext("service_health", json.RawMessage(`{"service":"checkout"}`), schema, sc, stNow); string(got) != `{"service":"checkout"}` {
+		t.Fatalf("başka araca taban yazılmamalı: %s", got)
 	}
 }

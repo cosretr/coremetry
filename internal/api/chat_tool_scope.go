@@ -88,6 +88,11 @@ type toolScreenScope struct {
 	// WindowSlot — dilim 8: bu turda sorudan çözülen pencerenin etiketi;
 	// yalnız görünürlük (warnings / fills "window"), enjeksiyonu değiştirmez.
 	WindowSlot string
+	// CompareBaseline — QA 2026-12-20 (chat_state_resolve.go compareCueBaseline):
+	// soru kıyas deyişi taşıyor ("dün bu saatlerde" → yesterday). compare_windows
+	// çağrısının baseline'ı buna çekilir; model başka taban yazsa da (d2: model
+	// last_week yazdı, pencere de düne kaymıştı → iki kat kayma).
+	CompareBaseline string
 }
 
 // serviceDetailPages — servis enjeksiyonunun izinli olduğu sayfalar.
@@ -235,6 +240,11 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 		podFillAllowed(modelSvc, argStr(m, "service"), sc.PodService) {
 		m["pod"] = sc.Pod
 		applied.Pod = sc.Pod
+		changed = true
+	}
+
+	if sc.CompareBaseline != "" && tool == mcptools.LFCompareWindowsName && has("baseline") && argStr(m, "baseline") != sc.CompareBaseline {
+		m["baseline"] = sc.CompareBaseline
 		changed = true
 	}
 

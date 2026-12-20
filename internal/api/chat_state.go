@@ -347,6 +347,14 @@ func screenDeixis(q string) bool {
 	return false
 }
 
+// compareBaseline — bu turun kıyas deyişinin tabanı ("" = yok ya da durum kapalı).
+func (t *chatStateTurn) compareBaseline() string {
+	if t == nil {
+		return ""
+	}
+	return t.res.CompareBaseline
+}
+
 // offerService — öneriye yazılan servis: tüm servis turunda (FleetScope)
 // eski servis öneriye girmez (QA 2026-12-20 — "loglarına bak" kabulü
 // takımın servislerinde kalsın, iki tur önceki servise dönmesin).

@@ -1420,6 +1420,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	toolScope.StateService, toolScope.StateAvoid = stt.toolService(), stt.toolAvoid() // v0.10.2324 durum servisi; v0.10.2334 düzeltilen servis (kapalıyken "")
 	// v0.10.2356 — S2 arama yuvaları (istemci IP'si, uç nokta, süzgeçler; kapalıyken boş)
 	toolScope.StateClientIP, toolScope.StateOperation, toolScope.StateFilters = stt.searchSlots()
+	// QA 2026-12-20 — kıyas deyişi compare_windows tabanına (chat_tool_scope.go)
+	toolScope.CompareBaseline = stt.compareBaseline()
 	var podNote *podBlindNote // v0.10.2628 — pod-kör araç sonucuna uyarı (chat_slots.go); nil = kapalı
 	if chatArgFillOn(ctx) {   // chat_slots.go — pod yuvası araçlara, niyet yuvaları istemde öneri (kapalıyken hiçbiri)
 		toolScope.ArgFill = true
