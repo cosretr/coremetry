@@ -776,7 +776,7 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 12px; } /* v0.10.93
 /* Dizüstü genişliğinde başlık 0 px'e iniyor, küme ve zaman seçicileri eziliyordu (1280, ölçüldü).
    Yeri önce arama kutusu verir (yalnız gezinme); daha darda eski sıra. */
 @media (min-width: 1280px) {
-  #topbar h1 { min-width: 80px; }
+  #topbar h1 { min-width: 120px; } /* 2026-12-20: "External APIs" 80 px'e sığmıyordu */
   #topbar .tb-search { flex-shrink: 1000; min-width: 96px; }
   #topbar .trp-btn { white-space: nowrap; }
 }

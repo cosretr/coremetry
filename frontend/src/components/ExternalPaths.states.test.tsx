@@ -52,7 +52,7 @@ describe('ExternalPaths — durumlar tablonun içinde (P-2)', () => {
     const el = mount(<ExternalPaths paths={PATHS} windowS={3600} />);
     expect(bodyRows(el)).toHaveLength(2);
     expect(stateRows(el)).toHaveLength(0);
-    expect(el.textContent).toContain('1.5K çağrı');
+    expect(el.textContent).toContain('1.5K calls');
   });
 
   it('boş: başlık durur, tek boş satır colSpan = 4 <th>, dipnot yok', () => {
@@ -62,7 +62,7 @@ describe('ExternalPaths — durumlar tablonun içinde (P-2)', () => {
     expect(row).not.toBeNull();
     expect(stateRows(el)).toHaveLength(1);
     expect(row!.querySelector('td')!.colSpan).toBe(4);
-    expect(row!.textContent).toContain("URL taşıyan istemci span'i yok");
+    expect(row!.textContent).toContain('No client spans with a URL');
     expect(el.textContent).not.toMatch(/gruplandı/);
   });
 
@@ -72,9 +72,9 @@ describe('ExternalPaths — durumlar tablonun içinde (P-2)', () => {
     const row = stateRow(el, 'error');
     expect(row).not.toBeNull();
     expect(row!.querySelector('td')!.colSpan).toBe(4);
-    expect(row!.textContent).toContain('Yol kırılımı okunamadı');
+    expect(row!.textContent).toContain('Path breakdown unavailable');
     expect(row!.textContent).toContain('ch timeout 30s');
-    expect(row!.textContent).toContain('çağıran listesi ve trend geçerli');
+    expect(row!.textContent).toContain('callers and trend still apply');
     expect(stateRow(el, 'empty')).toBeNull();
   });
 
@@ -91,7 +91,7 @@ describe('ExternalPaths — durumlar tablonun içinde (P-2)', () => {
     expect(headCount(el)).toBe(3);
     const row = stateRow(el, 'error');
     expect(row!.querySelector('td')!.colSpan).toBe(3);
-    expect(row!.textContent).toContain('Yol kırılımı okunamadı');
+    expect(row!.textContent).toContain('Path breakdown unavailable');
     expect(row!.textContent).not.toContain('very long server error');
   });
 
