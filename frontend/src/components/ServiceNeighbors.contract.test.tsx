@@ -91,10 +91,11 @@ describe('ServiceNeighbors — v0.10.1408 db/external downstream', () => {
     expect(text).toContain('payments.example.test');
     expect(text).not.toContain('No downstream');
     expect(text).not.toMatch(/sampled from|spans inspected/);
-    // db düğümü /database'e, servis /service'e gider; external link çizmez.
+    // db düğümü /database'e, servis /service'e, dış host (2026-12-20) kendi
+    // tam sayfasına (/external/host) gider.
     const hrefs = Array.from(el.querySelectorAll('a')).map(a => a.getAttribute('href') ?? '');
     expect(hrefs.some(h => h.startsWith('/database'))).toBe(true);
     expect(hrefs.some(h => h.startsWith('/service?name=gw'))).toBe(true);
-    expect(hrefs.some(h => h.includes('payments.example.test'))).toBe(false);
+    expect(hrefs.some(h => h.startsWith('/external/host?host=payments.example.test'))).toBe(true);
   });
 });

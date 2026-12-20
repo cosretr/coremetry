@@ -12,7 +12,7 @@ import {
   Inbox, Boxes, Webhook, Workflow, Database, ClipboardList,
   MessageSquare, ListTree, ChartSpline, ScrollText, Compass, BookText,
   LayoutDashboard, Bell, Target, CircleGauge, Hash, Eye,
-  Sparkles, LayoutGrid, FileClock, Terminal, Code, Server, Bug, Flag, Rocket, type LucideIcon,
+  Sparkles, LayoutGrid, FileClock, Terminal, Code, Server, Bug, Flag, Rocket, Globe, type LucideIcon,
 } from 'lucide-react';
 import { navHref } from '@/lib/navHref';
 import { useAuth } from './AuthProvider';
@@ -22,6 +22,8 @@ import { Wordmark } from './Wordmark';
 import { MenuItem } from '@/components/ui/Menu';
 import { IconButton } from '@/components/ui/IconButton';
 import { DisclosureButton } from '@/components/ui/DisclosureButton';
+import { NavNewTag } from '@/components/coremetry/NavNewTag';
+import { isNavNew } from '@/lib/navNew';
 import { requestTourRestart } from '@/features/tour/restart'; // v0.10.1334
 
 // v0.10.1736 — "Kim çevrimiçi" listesi tembel: kabuk coremetry/overlay'i
@@ -41,6 +43,9 @@ type NavItem = {
   // editorToo — v0.10.1484: adminOnly giriş editöre de görünür (sayfa editöre
   // kısıtlı görünüm çizer; /ai → yalnız "Şüpheli yönlendirmeler").
   editorToo?: boolean;
+  // newUntil — 2026-12-20: "Yeni" etiketi bu günden (YYYY-MM-DD, UTC) önce
+  // görünür, sonra kendiliğinden kalkar (NavNewTag).
+  newUntil?: string;
 };
 
 // NavItem labels are i18n keys; the actual label is resolved
@@ -116,10 +121,11 @@ const NAV_GROUPS: NavGroup[] = [
       // Kaynak değişikliği (Thanos/Argo) gelirse burası aynen açılır,
       // besleyen sorgu değişir.
       { href: '/messaging',   label: 'nav.messaging',  icon: MessageSquare },
+      // v0.8.490 — External + Hosts sidebar'dan gizlenmişti. 2026-12-20
+      // (operatör: "menüde external gözüktüğünde new olduğu belli olsun") —
+      // External tam host sayfasıyla geri döndü, 30 gün "Yeni" etiketiyle.
+      { href: '/external',    label: 'nav.external',   icon: Globe, newUntil: '2027-01-20' },
       { href: '/service-map', label: 'nav.topology',   icon: Workflow }, // v0.8.219 — /topology retired → /service-map
-      // v0.8.490 — External + Hosts sidebar'dan gizlendi (operatör:
-      // "gerek yok, daha sonra attribute'lardan daha iyi planlarız").
-      // Rotalar + sayfalar yaşıyor; geri gelirse tek satır.
     ],
   },
   {
@@ -640,6 +646,9 @@ function NavGroupBlock({
     href === '/inbox' ? counts.triage : href === '/problems' ? counts.exceptions : 0;
   const navBadgeClass = (href: string): string =>
     href === '/problems' ? 'nav-badge nb-dim' : 'nav-badge';
+  // 2026-12-20 — daraltılmış menüde "Yeni" yalnız nokta: adı title + aria-label söyler.
+  const navTitle = (n: NavItem): string =>
+    isNavNew(n.newUntil) ? `${t(n.label)} · ${t('nav.new')}` : t(n.label);
   // Icon-only sidebar: skip the group header (no place for it),
   // render every link inline. Operator still navigates by icon
   // memory in this mode.
@@ -649,12 +658,14 @@ function NavGroupBlock({
         {items.map(n => (
           <Link key={n.href} to={navHref(n.href, search)}
             className={isActive(pathname, n.href) ? 'active' : ''}
-            title={t(n.label)}
+            title={navTitle(n)}
+            aria-label={isNavNew(n.newUntil) ? navTitle(n) : undefined}
             style={{ justifyContent: 'center', padding: '10px 0' }}>
             <span className="icon"><n.icon size={16} strokeWidth={1.75} /></span>
             {n.href === '/inbox' && navBadge(n.href) > 0 && (
               <span className="nav-dot" title={`${navBadge(n.href)} triage items`} />
             )}
+            <NavNewTag newUntil={n.newUntil} collapsed />
           </Link>
         ))}
       </>
@@ -670,6 +681,7 @@ function NavGroupBlock({
             className={isActive(pathname, n.href) ? 'active' : ''}>
             <span className="icon"><n.icon size={16} strokeWidth={1.75} /></span>
             <span className="nav-label">{t(n.label)}</span>
+            <NavNewTag newUntil={n.newUntil} />
             {navBadge(n.href) > 0 && (
               <span className={navBadgeClass(n.href)}>{navBadge(n.href)}</span>
             )}
@@ -693,6 +705,7 @@ function NavGroupBlock({
           className={isActive(pathname, n.href) ? 'active' : ''}>
           <span className="icon"><n.icon size={16} strokeWidth={1.75} /></span>
           <span className="nav-label">{t(n.label)}</span>
+          <NavNewTag newUntil={n.newUntil} />
           {navBadge(n.href) > 0 && (
             <span className={navBadgeClass(n.href)}>{navBadge(n.href)}</span>
           )}

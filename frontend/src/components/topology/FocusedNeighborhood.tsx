@@ -14,6 +14,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui'; // v0.10.914 dilim 2 (buton bütünlüğü)
 import { nodeDetailHref } from '@/components/topology/nodeDetailHref';
 import { nodeLinkLabel } from '@/components/topology/nodeLinkLabel';
+import { externalHostHref } from '@/pages/external/externalHostHref';
 import { ExternalPaths } from '@/components/ExternalPaths';
 import { countSecondary, moreNodeId, moreNodeCol, isMoreNode } from '@/lib/topoFocusLayout';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -677,7 +678,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
                   windowS={extDetail.data?.pathsWindowS}
                 />
               )}
-              <Link to={`/external?host=${encodeURIComponent(extHost)}&range=${encodeRange(range)}`}
+              <Link to={externalHostHref(extHost, { range: encodeRange(range) })}
                 style={{ fontSize: 10.5, textDecoration: 'none' }}>
                 Dış bağımlılık detayı →
               </Link>

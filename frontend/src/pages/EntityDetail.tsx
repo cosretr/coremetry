@@ -173,6 +173,10 @@ function Body({ data, svc, svcError, at, pageRange, from, to }: { data: EntityDe
         {live === 'gone' && <Badge tone="danger">{t('entityD.gone', lang)}</Badge>}
         {logCov?.hasLogs === true && <Badge title={tf('entityD.logsYesTitle', lang, { window: logCov.window, backend: logCov.backend ?? 'log', at: fmtDateTime(new Date(logCov.checkedAt)) })}>{t('entityD.logsYes', lang)}</Badge>}
         {logCov?.hasLogs === false && <Badge tone="neutral" title={tf('entityD.logsNoTitle', lang, { window: logCov.window, at: fmtDateTime(new Date(logCov.checkedAt)) })}>{t('entityD.logsNo', lang)}</Badge>}
+        {/* 2026-12-20 — dış host kaydı (`ext:<host>`) kendi tam sayfasına bağlanır (RED, grafikler, çağıranlar). */}
+        {entity.type === 'external' && (
+          <EntityLink to={{ kind: 'external', host: entity.name, opts: { range: pageRange } }} className="sec">{t('extd.openPage', lang)}</EntityLink>
+        )}
       </Row>
       <Row gap={2} wrap>
         <span className="field-hint">

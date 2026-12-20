@@ -1,11 +1,8 @@
 import { useMemo } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { paramHref } from '@/lib/paramHref';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
-import { Spinner, Empty } from '@/components/Spinner';
-import { DetailSheet, SheetSection, SheetTrendRow } from '@/components/coremetry/DetailSheet';
 import { api } from '@/lib/api';
 import { timeRangeToNs, fmtNum, fmtFixed, rowClickHandlers } from '@/lib/utils';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
@@ -13,8 +10,9 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import { ExternalPaths } from '@/components/ExternalPaths';
-import type { ExternalCaller, ExternalHost, ExternalHostDetail, TimeRange } from '@/lib/types';
+import type { ExternalHost } from '@/lib/types';
+import { entityTargetHref } from '@/lib/entityKinds';
+import { externalDrawerRedirect } from '@/pages/external/externalHostHref';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useT } from '@/lib/i18n';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -23,8 +21,9 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // gap-closure Wave 3 / A1). One row per external destination the
 // instrumented services called in the window: category badge from
 // the server-side vendor catalogue, RED metrics, and which services
-// depend on it. Row click opens a URL-first ?host= drawer with the
-// 5m trend + per-caller breakdown. Data source is topology_edges_5m
+// depend on it. Row click opens the host's full page (/external/host;
+// 2026-12-20 the right-side ?host= drawer retired, old links redirect).
+// Data source is topology_edges_5m
 // (node_kind='external') — external identity today is peer.service
 // on client spans; the server.address semconv fallback ships as the
 // v2 aggregator slice.
@@ -52,18 +51,6 @@ const EXT_COLS: ColumnDef<ExternalHost>[] = [
   { id: 'callers',   label: 'Callers',    sortValue: r => r.callers,   numeric: true, width: 200 },
 ];
 
-// v0.10.943 — tablo standardı T1: host'u çağıran servisler (sunucu en çok
-// 100) kayıt listesi → useDataTable. initialSort yok: satırlar sunucunun sırasında.
-// Sayı kolonları değere göre dar (≤7 karakter): kalan genişlik esnek Service'e.
-const CALLER_COLS: ColumnDef<ExternalCaller>[] = [
-  { id: 'service',   label: 'Service', sortValue: c => c.service,   naturalDir: 'asc', flex: true, mono: true },
-  { id: 'calls',     label: 'Calls',   sortValue: c => c.calls,     numeric: true, naturalDir: 'desc', width: 76 },
-  { id: 'errorRate', label: 'Err %',   sortValue: c => c.errorRate, numeric: true, naturalDir: 'desc', width: 70,
-    tone: c => (c.errorRate > 5 ? 'err' : c.errorRate > 1 ? 'warn' : 'faint') },
-  { id: 'avgMs',     label: 'Avg',     sortValue: c => c.avgMs,     numeric: true, naturalDir: 'desc', width: 76 },
-  { id: 'p99Ms',     label: 'P99',     sortValue: c => c.p99Ms,     numeric: true, naturalDir: 'desc', width: 70 },
-];
-
 export default function ExternalPage() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
@@ -79,27 +66,17 @@ export default function ExternalPage() {
   const rows: ExternalHost[] | null | undefined =
     q.isPending ? undefined : q.isError ? null : q.data ?? [];
 
-  // URL-first drawer selection (house rule §4): row click writes
-  // ?host= with replace:true preserving foreign params; Esc/✕/overlay
-  // clears it. A copied link reopens the same drawer.
-  const [params, setParams] = useSearchParams();
-  const openHostParam = params.get('host');
-  const openHost = (h: string) => setParams(prev => {
-    const next = new URLSearchParams(prev);
-    next.set('host', h);
-    return next;
-  }, { replace: true });
-  const closeHost = () => setParams(prev => {
-    const next = new URLSearchParams(prev);
-    next.delete('host');
-    return next;
-  }, { replace: true });
-  // v0.10.1414 — satırın birincil hücresi çekmece adresine GERÇEK <Link
-  // replace> (openHost'un yazdığı adresin aynısı): Ctrl/⌘/orta tık çekmece
-  // açık yeni sekme, "bağlantıyı kopyala" aynı görünüm.
-  const { pathname } = useLocation();
+  // 2026-12-20 — satır tıkı tek hostun TAM SAYFASI (/external/host). Hedef
+  // entity modelinden (`ext:<host>` → entityTargetHref); pencere + env taşınır.
+  // Eski çekmece adresi (`/external?host=`) aynı sorgu dizesiyle oraya yönlenir:
+  // paylaşılmış bağlantılar ve sunucunun CoSRE yanıt linkleri kırılmaz.
+  const [params] = useSearchParams();
+  const { search } = useLocation();
   const navigate = useNavigate();
-  const hostHref = (h: string) => paramHref(pathname, params, 'host', h);
+  const legacyTarget = externalDrawerRedirect(search);
+  const hostHref = (h: string) => entityTargetHref({
+    kind: 'external', host: h, opts: { range: params.get('range'), env: params.get('env') },
+  }) ?? '/external';
 
   const dt = useDataTable<ExternalHost>({
     storageKey: 'external',
@@ -108,7 +85,7 @@ export default function ExternalPage() {
     initialSort: { id: 'calls', dir: 'desc' },
     // mT3 — klavye j/k/Enter satır açma. Tık zaten bağlıydı; onOpen
     // aynı eylemi klavyeye de veriyor (fare-only afordans sonu).
-    onOpen: r => openHost(r.host),
+    onOpen: r => navigate(hostHref(r.host)),
   });
 
   // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
@@ -124,6 +101,8 @@ export default function ExternalPage() {
           + 'görünür (yalnız yeni trafik — geçmiş geriye doldurulmaz).',
       };
 
+  if (legacyTarget) return <Navigate to={legacyTarget} replace />;
+
   return (
     <>
       <Topbar title={tn('nav.external')} range={range} onRangeChange={setRange} />
@@ -132,7 +111,7 @@ export default function ExternalPage() {
           Third-party dependencies discovered from outbound client spans
           (<code>peer.service</code>, or <code>server.address</code> /{' '}
           <code>net.peer.name</code> on unanswered HTTP/RPC calls). Click a row
-          for the traffic trend and which services depend on it.
+          for the host's page: traffic trend and which services depend on it.
         </div>
 
         <div className="table-wrap">
@@ -145,10 +124,10 @@ export default function ExternalPage() {
                 const href = hostHref(r.host);
                 return (
                   <tr key={r.host} {...rp}
-                    {...rowClickHandlers(href, () => navigate(href, { replace: true }))}
+                    {...rowClickHandlers(href, () => navigate(href))}
                     className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}>
                     <DataTableCell dt={dt} col="host" row={r}>
-                      <Link to={href} replace onClick={stopRowClick} className="cell-link cell-link--block" style={{ fontWeight: 500 }}
+                      <Link to={href} onClick={stopRowClick} className="cell-link cell-link--block" style={{ fontWeight: 500 }}
                         title={r.topLabels.length ? `Top operations:\n${r.topLabels.join('\n')}` : r.host}>
                         {r.display
                           ? <>{r.display} <span style={{ color: 'var(--text3)', fontWeight: 400 }}>({r.host})</span></>
@@ -183,116 +162,7 @@ export default function ExternalPage() {
             </tbody>
           </table>
         </div>
-
-        {openHostParam && (
-          <ExternalHostDrawer host={openHostParam} range={range} onClose={closeHost} />
-        )}
       </PageShell>
     </>
-  );
-}
-
-// ExternalHostDrawer — right-side drawer (shell mirrors the
-// slow-queries / endpoints drawers: overlay + slide-in, Esc closes).
-// Payload fetched on open only (ES/CH-cost discipline: no list
-// prefetch); trend rendered with the Sparkline primitive — row-scale
-// trends don't need uPlot's crosshair/zoom here.
-function ExternalHostDrawer({ host, range, onClose }: {
-  host: string;
-  range: TimeRange;
-  onClose: () => void;
-}) {
-  const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
-  const q = useQuery({
-    queryKey: ['external-host', host, from, to],
-    queryFn: () => api.externalHost(host, from, to),
-    staleTime: 30_000,
-  });
-  const detail: ExternalHostDetail | null | undefined =
-    q.isPending ? undefined : q.isError ? null : q.data;
-  const callersDt = useDataTable<ExternalCaller>({ storageKey: 'external-host-callers', columns: CALLER_COLS, rows: detail?.callers ?? [] });
-
-  // Explore pre-filtered to this destination's client spans — the
-  // same DSL deep-link shape DependenciesTable uses.
-  const exploreHref = `/explore?dsl=${encodeURIComponent(`peer.service = "${host}"`)}&mode=advanced&result=traces`;
-
-  const trend = detail?.trend ?? [];
-  const callsSeries = trend.map(p => p.calls);
-  const errorSeries = trend.map(p => p.errors);
-  const p99Series = trend.map(p => p.p99Ms);
-
-  return (
-    <DetailSheet open onOpenChange={o => { if (!o) onClose(); }} resizeKey="coremetry-external-drawer-w"
-      title={<span className="mono">{detail?.display || host}</span>}
-      badges={<CategoryBadge category={detail?.category} />}>
-        {detail?.display && (
-          <div style={{ fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--font-mono)', marginBottom: 8 }}>
-            {host}
-          </div>
-        )}
-        <div style={{ marginBottom: 14 }}>
-          <Link to={exploreHref} style={{ fontSize: 12 }}>
-            Open matching client spans in Explore →
-          </Link>
-        </div>
-
-        {detail === undefined && <Spinner />}
-        {detail === null && <Empty icon="✗" title="Failed to load host detail" />}
-        {detail && (
-          <>
-            <SheetSection title="Traffic (5-min buckets)">
-              {trend.length === 0 ? (
-                <div style={{ fontSize: 12, color: 'var(--text3)' }}>No buckets in this window.</div>
-              ) : (
-                <div style={{ display: 'grid', gap: 6 }}>
-                  <SheetTrendRow label="Calls" values={callsSeries} color="var(--accent2)" />
-                  <SheetTrendRow label="Errors" values={errorSeries} color="var(--err)" />
-                  <SheetTrendRow label="P99 ms" values={p99Series} color="var(--warn)" />
-                </div>
-              )}
-            </SheetSection>
-
-            <SheetSection title={`Calling services (${detail.callers.length})`}>
-              <table {...callersDt.tableProps}>
-                <DataTableColgroup dt={callersDt} />
-                <DataTableHead dt={callersDt} />
-                <tbody>
-                  {/* v0.10.954 — tablo standardı T12: boş durum tablonun İÇİNDE, başlık durur. */}
-                  {callersDt.sortedRows.length === 0 ? (
-                    <DataTableState dt={callersDt} kind="empty" message="Bu pencerede çağıran yok" />
-                  ) : callersDt.sortedRows.map(c => (
-                    <tr key={c.service}>
-                      <DataTableCell dt={callersDt} col="service" row={c}>
-                        <EntityLink to={{ kind: 'service', name: c.service, opts: { range } }}
-                          title={[c.service, ...c.topLabels].join('\n')}>
-                          {c.service}
-                        </EntityLink>
-                      </DataTableCell>
-                      <DataTableCell dt={callersDt} col="calls" row={c} value={fmtNum(c.calls)} />
-                      <DataTableCell dt={callersDt} col="errorRate" row={c} value={c.errorRate.toFixed(2)} />
-                      <DataTableCell dt={callersDt} col="avgMs" row={c} value={c.avgMs.toFixed(1)} />
-                      <DataTableCell dt={callersDt} col="p99Ms" row={c} value={c.p99Ms.toFixed(0)} />
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </SheetSection>
-
-            {/* v0.9.1255 — Operator-reported: dış düğümde host değil
-                hangi UÇ olduğu anlamlı. `esbprod.example.internal` tek bir
-                bağımlılık gibi görünüyordu ama altında nvi/kps/
-                yerlesimyerisorgulama gibi ayrı uçlar var. Ham url.full
-                DEĞİL, normalize yol grupları: tek span'ın değeri
-                yerine "hangi uç sıcak" sorusunun cevabı. */}
-            <SheetSection title="En çok çağrılan yollar">
-              <ExternalPaths
-                paths={detail.paths}
-                error={detail.pathsError}
-                windowS={detail.pathsWindowS}
-              />
-            </SheetSection>
-          </>
-        )}
-    </DetailSheet>
   );
 }

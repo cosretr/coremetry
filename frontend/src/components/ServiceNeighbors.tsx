@@ -209,7 +209,8 @@ const KIND_TAG: Partial<Record<NeighborStat['kind'], string>> = {
 
 // neighborHref — chip hedefi. Servis → serviceHref (pencere taşır); diğer
 // türler Topology'nin nodeDetailHref'i (db → /database, kuyruk →
-// /messaging); hedefi olmayan düğüm (external) link çizmez.
+// /messaging, dış host → /external/host — 2026-12-20); hedefi olmayan
+// düğüm (internal) link çizmez.
 function neighborHref(stat: NeighborStat, range?: TimeRange): string | null {
   if (stat.kind === 'service') return serviceHref(stat.name, { range });
   return nodeDetailHref({ ...stat, rate: 0 }, range ? { range: encodeRange(range) } : {});

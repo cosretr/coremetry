@@ -12337,7 +12337,9 @@ export interface TraceBackfillProc {
 
 // ── K8s entity katmanı (v0.10.131) — mirrors internal/api/entities.go,
 // entity_routes.go, chstore/entity_queries.go, entity/syncer.go ──────────
-export type EntityType = 'cluster' | 'node' | 'namespace' | 'workload' | 'pod' | 'container' | 'service' | 'host';
+// 2026-12-20 — Go entity.StableTypes'ın tamamı: db / queue / external çağrı
+// grafiğinden (internal/entity/calls.go) gelir; ön yüz tipinde eksikti.
+export type EntityType = 'cluster' | 'node' | 'namespace' | 'workload' | 'pod' | 'container' | 'service' | 'host' | 'database' | 'queue' | 'external';
 /** chstore.EntityRecord */
 export interface EntityRecord {
   type: EntityType;
