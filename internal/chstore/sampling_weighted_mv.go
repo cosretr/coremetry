@@ -121,6 +121,7 @@ var weightedMVs = map[string][]weightedCol{
 	"messaging_caller_summary_1m": wRED(wLevels3), // v0.10.2450
 	"outbound_summary_5m":         wRED(wLevels3), // v0.10.2668
 	"outbound_summary_1m":         wRED(wLevels3), // v0.10.2668
+	"outbound_summary_10s":        wRED(wLevels3), // v0.10.2673
 	"service_version_5m":          {wCountCol("w_span_count_state")},
 	"business_code_summary_5m": {
 		wCountCol("w_span_count_state"),

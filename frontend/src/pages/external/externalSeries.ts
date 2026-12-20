@@ -1,14 +1,17 @@
 // externalSeries — v0.10.2671 (External audit Dilim 4). Detay grafiklerinin
 // serileri ve liste sparkline'ı. SAF; tablo testi externalSeries.test.ts.
 //
-// KOVA GENİŞLİĞİ SUNUCUDAN: yanıtın `bucketSec`i (bugün 60 ya da 300; ileride
-// daha ince bir katman gelebilir) — burada sabit kova yok. Sunucu yalnız
+// KOVA GENİŞLİĞİ SUNUCUDAN: yanıtın `bucketSec`i (10, 60 ya da 300; host
+// detayında v0.10.2673'ten beri `trendBucketSec`) — burada sabit kova yok. Sunucu yalnız
 // ÇAĞRI OLAN kovaları döndürür (outbound MV; boş kova yok). Kural:
 //   • Çağrı/s: pencere içindeki çağrısız TAM kova 0'dır (gerçek değer);
 //     dolmakta olan son kova çizilmez (kısmi sayı düşüş değildir).
-//   • Hata % ve gecikme (p50 / p95 / p99): yalnız çağrı olan kovalar — boş
-//     kovada değer uydurulmaz (0 % / 0 ms yazılmaz); çizgi bir sonraki ölçüme
-//     bağlanır (2026-12-20 sayfasının `externalTrendSeries` davranışı).
+//   • Hata % ve gecikme (p50 / p95 / p99): boş kovada değer uydurulmaz
+//     (0 % / 0 ms yazılmaz). v0.10.2673: ızgara biliniyorsa boş kova DEĞERSİZ
+//     (NaN) olarak ızgarada durur; kısa sessizliği panel köprüler
+//     (dbTrendBridgeBuckets: en az 5 dk — 10 sn kovada 30 kova), uzunu boşluk
+//     kalır (/database trendGrid kuralı). Izgara yoksa yalnız çağrı olan
+//     kovalar (çizgi bir sonraki ölçüme bağlanır).
 //   • Kaynakta olmayan kuantil (eski topoloji kaynağında p50/p95) seri olarak
 //     hiç çizilmez — boş lejant girdisi yok.
 import type { ExternalSparkPoint, ExternalTrendPoint, SpanMetricSeries } from '@/lib/types';
@@ -56,17 +59,35 @@ export function externalTrendSeries(
   }
 
   const real = pts.filter(p => p.calls > 0);
-  const errPts = real.map(p => ({
-    time: ns(p.bucket), value: finite(p.errorRate) ? p.errorRate : (p.errors * 100) / p.calls,
-  }));
+  // v0.10.2673 — ızgara biliniyorsa değer serileri de ızgarada: çağrısız
+  // kova NaN (köprü / boşluk kararı panelde, bridgeNullRuns).
+  const gridTimes: number[] = [];
+  if (canFill) {
+    for (let t = Math.floor(fromSec / step) * step; t < toSec; t += step) gridTimes.push(t);
+  }
+  const realBy = new Map(real.map(p => [p.bucket, p] as const));
+  const onGrid = (pick: (p: ExternalTrendPoint) => number | undefined) => {
+    if (!canFill) {
+      return real.filter(p => finite(pick(p))).map(p => ({ time: ns(p.bucket), value: pick(p) as number }));
+    }
+    const out: { time: number; value: number }[] = [];
+    for (const t of new Set([...gridTimes, ...realBy.keys()])) {
+      const p = realBy.get(t);
+      const v = p ? pick(p) : undefined;
+      out.push({ time: ns(t), value: finite(v) ? v : NaN });
+    }
+    return out.sort((a, b) => a.time - b.time);
+  };
+  const hasValue = (pick: (p: ExternalTrendPoint) => number | undefined) => real.some(p => finite(pick(p)));
+  const errOf = (p: ExternalTrendPoint) => (finite(p.errorRate) ? p.errorRate : (p.errors * 100) / p.calls);
+  const errPts = real.length ? onGrid(errOf) : [];
   const latency: SpanMetricSeries[] = [];
   for (const [name, pick] of [
     ['P50', (p: ExternalTrendPoint) => p.p50Ms],
     ['P95', (p: ExternalTrendPoint) => p.p95Ms],
     ['P99', (p: ExternalTrendPoint) => p.p99Ms],
   ] as const) {
-    const s = real.filter(p => finite(pick(p))).map(p => ({ time: ns(p.bucket), value: pick(p) as number }));
-    if (s.length) latency.push({ groupKey: [name], points: s });
+    if (hasValue(pick)) latency.push({ groupKey: [name], points: onGrid(pick) });
   }
   return {
     calls: callPts.length ? [{ groupKey: ['calls'], points: callPts }] : [],

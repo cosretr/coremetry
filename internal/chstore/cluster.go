@@ -312,6 +312,7 @@ var tablesWithoutTraceID = map[string]bool{
 	"topology_root_flows_5m":      true,
 	"outbound_summary_5m":         true, // v0.10.2668 — giden çağrı özeti (External)
 	"outbound_summary_1m":         true, // v0.10.2668 — 1 dk ikiz, aynı projeksiyon
+	"outbound_summary_10s":        true, // v0.10.2673 — host düzeyi 10 sn ikiz
 }
 
 // defaultShardPolicy — v0.5.419. Per-table shard expressions matching
@@ -454,8 +455,9 @@ var defaultShardPolicy = map[string]string{
 	"topology_root_flows_5m":      "cityHash64(root_service)",
 	// v0.10.2668 — outbound: ORDER BY host ile başlar (filtre öznesi, O5);
 	// MV yazımı insert tetikleyicisiyle shard-yerel, anahtar okumaya dürüst.
-	"outbound_summary_5m": "cityHash64(host)",
-	"outbound_summary_1m": "cityHash64(host)", // 1 dk ikiz, kardeşle aynı anahtar
+	"outbound_summary_5m":  "cityHash64(host)",
+	"outbound_summary_1m":  "cityHash64(host)", // 1 dk ikiz, kardeşle aynı anahtar
+	"outbound_summary_10s": "cityHash64(host)", // v0.10.2673 — 10 sn ikiz, kardeşle aynı anahtar
 }
 
 // shardKeyFor returns the shard expression for a specific table.
@@ -1048,6 +1050,7 @@ var highVolumeTables = map[string]bool{
 	"topology_root_flows_5m":      true,
 	"outbound_summary_5m":         true, // v0.10.2668 — giden çağrı özeti (External)
 	"outbound_summary_1m":         true, // v0.10.2668 — 1 dk ikiz, aynı projeksiyon
+	"outbound_summary_10s":        true, // v0.10.2673 — host düzeyi 10 sn ikiz
 }
 
 // adaptDDL rewrites a DDL statement for the current mode.

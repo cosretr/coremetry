@@ -24,7 +24,7 @@ const CorePanelMultiLazy = lazy(() =>
 
 export function MetricTile({
   label, series, unit, role, storageKey, range,
-  emptyLabel, onZoom, onZoomReset, regions, chartPicker,
+  emptyLabel, onZoom, onZoomReset, regions, chartPicker, bridgeNullRuns,
 }: {
   /** Kartın TEK başlığı (grafik paneli başlığı). 2026-12-19 (tasarım turu E2): büyük sayı + alt
    *  satır + dış çerçeve kalktı — aynı sayılar hemen üstteki RED karo şeridinde. */
@@ -43,6 +43,9 @@ export function MetricTile({
   regions?: ChartTimeRegion[];
   /** v0.10.1199 — grafik başlık satırında seçici (gecikme kartı: p50/p95/p99). */
   chartPicker?: ReactNode;
+  /** v0.10.2673 — ≤ bu kadar ardışık değersiz kova köprülenir (CorePanel
+   *  bridgeNullRuns); verilmezse SIKI doktrin (her null kırar). */
+  bridgeNullRuns?: number;
 }) {
   const lang = useLang();
   const bounds = useMemo(() => {
@@ -74,7 +77,8 @@ export function MetricTile({
           items={[{ name: label, role: role ?? 'data', series }]}
           regions={regions}
           onZoom={onZoom}
-          onZoomReset={onZoomReset} />
+          onZoomReset={onZoomReset}
+          bridgeNullRuns={bridgeNullRuns} />
       </Suspense>
       {chartPicker && (
         <div data-metric-tile-picker="" style={{ position: 'absolute', top: 'var(--sp-5)', right: 'calc(var(--sp-7) + var(--sp-8) + var(--sp-2))' }}>

@@ -11525,7 +11525,17 @@ export interface ExternalHostDetail {
   /** Host seçilen kapsamda değil (ör. "Dış"ta küme içi adres). */
   outOfScope?: boolean;
   summary?: ExternalHostSummary;
+  /**
+   * v0.10.2673 — trend serisinin kendi kaynağı ve kovası: ≤ 1 sa pencere,
+   * başı son 24 sa içinde ve 10s tablo kapsıyorsa outbound_summary_10s / 10;
+   * aksi source / bucketSec ile aynı. Eski topoloji kaynağında yok.
+   */
+  trendSource?: OutboundTrendSource;
+  trendBucketSec?: number;
 }
+
+/** v0.10.2673 — host detay trendinin okunduğu outbound MV. */
+export type OutboundTrendSource = 'outbound_summary_10s' | 'outbound_summary_1m' | 'outbound_summary_5m';
 
 /** /api/external/host/paths yanıtı (sunucu sayfalı). */
 export interface ExternalPathsPage {

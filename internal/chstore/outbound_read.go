@@ -12,6 +12,13 @@ package chstore
 //	aksi hâlde outbound_summary_5m pencere başını kapsıyor        → 5m, 300 sn
 //	ikisi de kapsamıyor                                            → ESKİ OKUMA
 //
+// v0.10.2673 — host detayının TREND okuması (yalnız o) üçüncü kademeyi
+// görür (outboundTrendGrainFor, OutboundHostPlan): MV yolunda, pencere ≤ 1 sa
+// VE başı son 24 sa içinde VE outbound_summary_10s pencere başını kapsıyorsa
+// 10 sn kova; aksi planın kendi kovası. Karolar, çağıranlar, ilk 10 yol,
+// liste, sparkline, yol sayfası ve odak yolu trendi (10s tabloda yol yok)
+// ile CoSRE okumaları değişmez.
+//
 // MV'ler geriye DOLMAZ (tablolar kurulumla başlar). Kapsamayan pencerede
 // eksik bir MV toplamı çizmek yerine bugünkü okuma servis edilir: liste ve
 // detay topology_edges_5m'den (GetExternalHosts / GetExternalHostDetail),
@@ -54,7 +61,21 @@ import (
 const (
 	outboundTableFine   = "outbound_summary_1m"
 	outboundTableCoarse = "outbound_summary_5m"
+	// outboundTable10s — v0.10.2673: host düzeyi 10 sn ikiz (yol / servis
+	// boyutu yok); YALNIZ host trendi okur (outboundTrendTableOf).
+	outboundTable10s = "outbound_summary_10s"
 )
+
+// v0.10.2673 — 10 sn kademesi (operatör kararı 2026-12-20, "grafikler daha
+// güzel gözüksün, metrik kadar iyi"; db_summary_10s emsali). 1 sa = 360
+// nokta; daha uzun pencerede 1m kuralı geçerli.
+const outboundTrend10sMaxWindow = time.Hour
+
+// outboundTrend10sSafeAge — 10 sn tablosunun GARANTİLİ kapsama tabanı: TTL
+// `toDate(time_bucket) + INTERVAL 2 DAY` gün hizalı, D gününün geç kovası en
+// erken D+2 00:00'da düşer (dbTrend10sSafeAge ile aynı akıl yürütme). Eski
+// bir olaya daraltılmış kısa pencere boşalmış 10 sn tablosunu değil 1m'i okur.
+const outboundTrend10sSafeAge = 24 * time.Hour
 
 // Kaynak adları (yanıtın `source` alanı). MV yolunda tablo adı.
 const (
@@ -123,6 +144,57 @@ func outboundGrainFor(from, to time.Time, fineCovers bool) OutboundGrain {
 type OutboundPlan struct {
 	OutboundGrain
 	MV bool
+	// Trend — v0.10.2673: host detay trendinin kaynağı (yalnız OutboundHostPlan
+	// doldurur). Boş → planın kendi grenliği (TrendGrain).
+	Trend OutboundGrain
+}
+
+// TrendGrain — host trendinin okunacağı tablo + kova (boş Trend → plan).
+func (p OutboundPlan) TrendGrain() OutboundGrain {
+	if p.Trend.Table == "" {
+		return p.OutboundGrain
+	}
+	return p.Trend
+}
+
+// outboundTrendGrainFor — SAF seçici (tablo testi outbound_read_test.go).
+//
+//	plan MV VE pencere ≤ 1 sa VE pencere başı son 24 sa içinde VE
+//	10s tablo pencere başını kapsıyor        → outbound_summary_10s, 10 sn
+//	aksi hâlde                               → planın kendi grenliği (1m / 5m)
+//
+// covers10s=false: tablo yok (küme kipinde DDL ertelendi), boş, ya da ilk
+// kovası pencere başından sonra (geriye dolmaz / TTL'i aştı) — SESSİZCE
+// planın kovasına düşülür. Geri dönüş (MV=false) detayı topology'den okur,
+// 10 sn kovası yoktur.
+func outboundTrendGrainFor(plan OutboundPlan, from, to, now time.Time, covers10s bool) OutboundGrain {
+	if plan.MV && covers10s && outboundTrend10sEligible(from, to, now) {
+		return OutboundGrain{Table: outboundTable10s, BucketSec: 10}
+	}
+	return plan.OutboundGrain
+}
+
+// outboundTrend10sEligible — pencere 10 sn kademesinin boyunda ve garantili
+// ufkunda mı (gelecekteki bir başlangıç da "yakın" sayılır).
+func outboundTrend10sEligible(from, to, now time.Time) bool {
+	w := to.Sub(from)
+	return w > 0 && w <= outboundTrend10sMaxWindow && now.Sub(from) <= outboundTrend10sSafeAge
+}
+
+// OutboundHostPlan — host detayı planı: OutboundPlan + trend kademesi. 10s
+// probu yalnız uygun pencerede koşar (60 sn önbellekli, hata → kapsamıyor).
+func (s *Store) OutboundHostPlan(ctx context.Context, from, to time.Time) OutboundPlan {
+	return s.outboundHostPlanAt(ctx, from, to, time.Now())
+}
+
+func (s *Store) outboundHostPlanAt(ctx context.Context, from, to, now time.Time) OutboundPlan {
+	p := s.OutboundPlan(ctx, from, to)
+	covers := false
+	if p.MV && outboundTrend10sEligible(from, to, now) {
+		covers = s.sourceCovers(ctx, priorSrcOutboundSummary10s, from.Truncate(10*time.Second))
+	}
+	p.Trend = outboundTrendGrainFor(p, from, to, now, covers)
+	return p
 }
 
 // OutboundPlanFor — SAF: seçici + geri dönüş kararı. 1m seçildiyse MV okunur;
@@ -527,12 +599,23 @@ func outboundCallersSQL(table string, hasEnv bool) string {
 		` + outboundSettings()
 }
 
+// outboundTrendTableOf — trend okumasının beyaz listesi: 10s tablo YALNIZ
+// yolsuz + metotsuz host trendine (tabloda path / method yok); başka her
+// şey outboundTableOf.
+func outboundTrendTableOf(table string, hasPath, hasMethod bool) string {
+	if table == outboundTable10s && !hasPath && !hasMethod {
+		return outboundTable10s
+	}
+	return outboundTableOf(table)
+}
+
 // outboundTrendSQL — SAF: tek hostun (ya da host+yolun[+metodun]) kova serisi.
+// LIMIT outboundTrendLimit: 10s yolu ≤ 361 kova.
 func outboundTrendSQL(table string, hasPath, hasMethod, hasEnv bool) string {
 	return `
 		SELECT toInt64(toUnixTimestamp(time_bucket)) AS bucket,
 		       ` + outboundREDCols + `
-		FROM ` + outboundTableOf(table) + outboundHostWhere(hasPath, hasMethod, hasEnv, false) + `
+		FROM ` + outboundTrendTableOf(table, hasPath, hasMethod) + outboundHostWhere(hasPath, hasMethod, hasEnv, false) + `
 		GROUP BY time_bucket
 		ORDER BY time_bucket ASC
 		LIMIT ` + fmt.Sprint(outboundTrendLimit) + `
@@ -640,8 +723,17 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
 		return nil, err
 	}
 
-	// Trend.
-	if d.Trend, err = s.outboundTrend(ctx, table, plan.BucketSec, args, false, false, hasEnv, bucketStart); err != nil {
+	// Trend — v0.10.2673: kendi kademesi (≤ 1 sa canlı pencerede 10 sn).
+	// Başlangıç TREND kovasına hizalanır; özetin 1 dk hizası 10 sn seriye
+	// pencere öncesi kova sokmasın.
+	tg := plan.TrendGrain()
+	if tg.Table != outboundTable10s {
+		tg = OutboundGrain{Table: table, BucketSec: plan.BucketSec}
+	}
+	d.TrendSource, d.TrendBucketSec = tg.Table, tg.BucketSec
+	tStart := q.From.Truncate(time.Duration(tg.BucketSec) * time.Second)
+	targs := outboundArgs(host, nil, "", tStart, q.To, q.Env, "")
+	if d.Trend, err = s.outboundTrend(ctx, tg.Table, tg.BucketSec, targs, false, false, hasEnv, tStart); err != nil {
 		return nil, err
 	}
 

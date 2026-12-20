@@ -54,7 +54,7 @@ func TestServiceEnvSummaryMVShape(t *testing.T) {
 		"service_meta_combo_5m": true, "db_receiver_instance_5m": true, "trace_id_ts": true,
 		"messaging_summary_1m": true, "messaging_caller_summary_1m": true, // v0.10.2402 + trace_id_ts + v0.10.2450
 		"outbound_summary_5m": true, "outbound_summary_1m": true, // v0.10.2668
-		"db_summary_10s": true} // v0.10.2672
+		"db_summary_10s": true, "outbound_summary_10s": true} // v0.10.2672, v0.10.2673
 	idx := -1
 	for i, n := range names {
 		if n == name {

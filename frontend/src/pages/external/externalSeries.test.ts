@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { externalTrendSeries, sparkValues } from './externalSeries';
+import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
+import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 
 // v0.10.2671 (External audit Dilim 4) — detay grafiklerinin kovası
 // sunucunun bucketSec'inden gelir (1 dk ≤ 6 sa, 5 dk üstü; ileride daha ince
@@ -31,11 +33,30 @@ describe('externalTrendSeries — kova genişliği tablosu', () => {
     expect(s.errors[0].points.map(p => p.value)).toEqual([7, 10]);
   });
 
-  it('çağrısız kova hata % / gecikme almaz (0 uydurulmaz)', () => {
+  it('çağrısız kova hata % / gecikme almaz (0 uydurulmaz; ızgarada değersiz NaN)', () => {
     const s = externalTrendSeries([pt(0, 10, { p50Ms: 5, p95Ms: 20 }), pt(60, 0), pt(120, 10, { p50Ms: 6, p95Ms: 21 })], 60, 0, 180);
-    expect(s.errors[0].points.map(p => p.time / 1e9 - 30)).toEqual([0, 120]);
+    expect(s.errors[0].points.map(p => p.time / 1e9 - 30)).toEqual([0, 60, 120]);
+    expect(s.errors[0].points.map(p => p.value)).toEqual([0, NaN, 0]);
     expect(s.latency.map(x => x.groupKey[0])).toEqual(['P50', 'P95', 'P99']);
-    expect(s.latency[0].points.map(p => p.value)).toEqual([5, 6]);
+    expect(s.latency[0].points.map(p => p.value)).toEqual([5, NaN, 6]);
+  });
+
+  // v0.10.2673 — 10 sn kova: değer serileri pencere ızgarasında (boş kova
+  // NaN), köprü kararı panelde (bridgeNullRuns = dbTrendBridgeBuckets).
+  it('10 sn: hata % / gecikme ızgarada, boş kova NaN, son kısmi kova dahil', () => {
+    const s = externalTrendSeries([pt(0, 5, { errors: 1 }), pt(40, 5)], 10, 0, 55);
+    expect(s.errors[0].points.map(p => p.time / 1e9 - 5)).toEqual([0, 10, 20, 30, 40, 50]);
+    expect(s.errors[0].points.map(p => p.value)).toEqual([20, NaN, NaN, NaN, 0, NaN]);
+    expect(s.latency[0].points.filter(p => Number.isFinite(p.value)).length).toBe(2);
+    // Çağrı/s: tam kovalar 0, dolmakta olan son kova (50–55) yok.
+    expect(s.calls[0].points.map(p => p.value)).toEqual([0.5, 0, 0, 0, 0.5]);
+  });
+
+  it('kova etiketi ve köprü: 10 sn → "· 10 sn", 30 kova (5 dk); 1 dk / 5 dk → 5', () => {
+    expect(dbTrendPanelTitle('Çağrı / sn', 10)).toBe('Çağrı / sn · 10 sn');
+    expect(dbTrendBridgeBuckets(10)).toBe(30);
+    expect(dbTrendBridgeBuckets(60)).toBe(5);
+    expect(dbTrendBridgeBuckets(300)).toBe(5);
   });
 
   it('eski kaynak (p50/p95 yok): yalnız P99 serisi', () => {

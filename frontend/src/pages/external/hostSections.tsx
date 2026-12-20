@@ -17,6 +17,7 @@ import { Pager } from '@/components/Pager';
 import { ellipsizePathMiddle } from '@/components/ExternalPaths';
 import { MetricTile } from '@/pages/endpoints/MetricTile';
 import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
+import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 import { count, decimal } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { errorTone } from '@/lib/format/tone';
@@ -54,6 +55,9 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pend
 }) {
   const lang = useLang();
   const s = useMemo(() => externalTrendSeries(points, bucketSec, fromSec, toSec), [points, bucketSec, fromSec, toSec]);
+  // v0.10.2673 — Hata % ve gecikme kısa sessizliği köprüler: en az 5 dk
+  // (10 sn kovada 30 kova; 1 dk / 5 dk'da 5) — /database ile aynı kural.
+  const bridge = dbTrendBridgeBuckets(bucketSec);
   const title = (key: string) => {
     const base = t(key, lang);
     return dbTrendPanelTitle(titleSuffix ? `${base} · ${titleSuffix}` : base, bucketSec, lang);
@@ -65,10 +69,10 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pend
         series={s.calls} unit="reqps" range={range} emptyLabel={empty}
         onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricTile label={title('extd.chart.errors')} storageKey={`${storageKey}-errors`}
-        series={s.errors} unit="percent" role="error" range={range} emptyLabel={empty}
+        series={s.errors} unit="percent" role="error" range={range} emptyLabel={empty} bridgeNullRuns={bridge}
         onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricTile label={title('extd.chart.latency')} storageKey={`${storageKey}-latency`}
-        series={s.latency} unit="ms" range={range} emptyLabel={empty}
+        series={s.latency} unit="ms" range={range} emptyLabel={empty} bridgeNullRuns={bridge}
         onZoom={onZoom} onZoomReset={onZoomReset} />
     </div>
   );

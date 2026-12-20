@@ -2108,7 +2108,8 @@ export const api = {
   // scopeIgnored beyanlarıyla; q = sunucu tarafı host araması).
   external: (params: { from: number; to: number; env?: string; scope?: import('./types').OutboundScope; q?: string }, signal?: AbortSignal) =>
     get<import('./types').ExternalHostsPage>(`/api/external?${qs(params)}`, signal),
-  // Host detayı — RED özeti + trend (1m/5m) + çağıranlar + ilk 10 yol.
+  // Host detayı — RED özeti + trend (1m/5m; v0.10.2673: ≤ 1 sa canlı pencerede
+  // 10 sn, trendBucketSec) + çağıranlar + ilk 10 yol.
   // /external/host sayfası ve topoloji düğüm kartı (yalnız açılınca).
   externalHost: (host: string, fromNs: number, toNs: number, opts: { env?: string; scope?: import('./types').OutboundScope } = {}, signal?: AbortSignal) =>
     get<import('./types').ExternalHostDetail | null>(

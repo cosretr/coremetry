@@ -37,8 +37,9 @@ const dbSummary10sGolden = `CREATE MATERIALIZED VIEW IF NOT EXISTS db_summary_10
 
 func TestDBSummary10sCatalogueLast(t *testing.T) {
 	names := canonicalMVNames()
-	if names[len(names)-1] != "db_summary_10s" {
-		t.Fatalf("db_summary_10s dilimin sonunda olmalı: %v", names[len(names)-3:])
+	// v0.10.2673 — ardına yalnız outbound_summary_10s (pini outbound_summary_10s_test.go).
+	if names[len(names)-2] != "db_summary_10s" {
+		t.Fatalf("db_summary_10s outbound_summary_10s'ten hemen önce olmalı: %v", names[len(names)-3:])
 	}
 	// mvDDLByName ön-ek tuzağı: 1m adı 10s'i, 10s adı 1m'i bulmamalı.
 	if strings.Contains(canonicalMVDDL("db_summary_1m"), "INTERVAL 10 SECOND") ||

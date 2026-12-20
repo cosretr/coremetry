@@ -373,7 +373,8 @@ export interface CorePanelProps {
   // çizgiyle bağlanır, daha uzun sessizlik boşluk kalır; köprüyle bağlı örnek
   // nokta basılmaz. Verilmezse / 0 → SIKI doktrin (spanNulls: false, her null
   // kırar; operatör onayı 2026-08-06), config bayt-aynı. PRİMİTİF sayı.
-  // Tek tüketici: pages/databases DatabaseTrendCards (Hata % · süre).
+  // Tüketiciler: pages/databases DatabaseTrendCards ve (v0.10.2673)
+  // pages/external HostTrendCharts (Hata % · gecikme).
   bridgeNullRuns?: number;
 }
 

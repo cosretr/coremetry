@@ -50,6 +50,7 @@ import './external/ExternalHostDetail.css';
 //   • karolar /api/external/host `summary`'sinden (p50/p95/p99 + ortam +
 //     kapsam; liste satırını aramak için tüm listeyi çekmek kalktı),
 //   • grafikler sunucunun kovasıyla (1 dk ≤ 6 sa, 5 dk üstü — `bucketSec`;
+//     v0.10.2673: ≤ 1 sa canlı pencerede 10 sn — `trendBucketSec`;
 //     sayfada sabit kova yok), gecikme kartı p50/p95/p99,
 //   • yol tablosu sunucu sayfalı (/api/external/host/paths: arama, sıralama,
 //     metot süzgeci — operatör kararı "yol başına tek satır + metot
@@ -249,8 +250,9 @@ export default function ExternalHostDetailPage() {
           )}
         </div>
 
-        {/* Üç seri — sunucunun kovaları (1 dk / 5 dk; başlıkta). */}
-        <HostTrendCharts points={detail?.trend} bucketSec={detail?.bucketSec} range={range}
+        {/* Üç seri — sunucunun kovaları (10 sn / 1 dk / 5 dk; başlıkta). v0.10.2673:
+            trendin kendi kovası (trendBucketSec), yoksa detayın kovası. */}
+        <HostTrendCharts points={detail?.trend} bucketSec={detail?.trendBucketSec ?? detail?.bucketSec} range={range}
           fromSec={fromSec} toSec={toSec} pending={detail === undefined} storageKey="ext"
           onZoom={handleZoom} onZoomReset={handleZoomReset} />
 

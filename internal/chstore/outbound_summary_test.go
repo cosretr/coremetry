@@ -33,10 +33,11 @@ var outboundTwins = map[string]string{"outbound_summary_1m": "outbound_summary_5
 
 func TestOutboundSummaryCatalogueLast(t *testing.T) {
 	names := canonicalMVNames()
-	// v0.10.2672 — ardına yalnız db_summary_10s (pini db_summary_10s_test.go).
-	n := len(names) - 1
+	// v0.10.2672 — ardına db_summary_10s (pini db_summary_10s_test.go);
+	// v0.10.2673 — ardına outbound_summary_10s (pini outbound_summary_10s_test.go).
+	n := len(names) - 2
 	if names[n-2] != "outbound_summary_5m" || names[n-1] != "outbound_summary_1m" {
-		t.Fatalf("outbound çifti db_summary_10s'ten hemen önce olmalı (5m, 1m): %v", names[n-3:])
+		t.Fatalf("outbound çifti db_summary_10s + outbound_summary_10s'ten hemen önce olmalı (5m, 1m): %v", names[n-3:])
 	}
 }
 

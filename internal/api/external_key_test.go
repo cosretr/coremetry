@@ -44,7 +44,9 @@ func TestExternalKeyHashesEveryInput(t *testing.T) {
 		"Offset":  func(i *externalKeyInput) { i.Offset = 50 },
 		"Table":   func(i *externalKeyInput) { i.Table = "outbound_summary_5m" },
 		"MV":      func(i *externalKeyInput) { i.MV = false },
-		"Bucket":  func(i *externalKeyInput) { i.Bucket = "live:6h0m0s" },
+		// v0.10.2673 — host trendinin kovası (10s / 1m / 5m).
+		"TrendBucketSec": func(i *externalKeyInput) { i.TrendBucketSec = 10 },
+		"Bucket":         func(i *externalKeyInput) { i.Bucket = "live:6h0m0s" },
 	}
 	// Her alan için bir mutasyon olmalı — yeni alan eklenip teste
 	// eklenmezse bu test düşer.

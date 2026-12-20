@@ -84,7 +84,7 @@ var telemetryPurgeTables = []string{
 	"service_summary_5m", "service_env_summary_5m", "operation_summary_5m", "operation_group_summary_5m",
 	"db_summary_5m", "db_summary_1m", "db_summary_10s", "db_caller_summary_5m", // db_summary_10s v0.10.2672
 	"messaging_summary_5m", "messaging_summary_1m", "messaging_caller_summary_5m", "messaging_caller_summary_1m",
-	"outbound_summary_5m", "outbound_summary_1m", // v0.10.2668
+	"outbound_summary_5m", "outbound_summary_1m", "outbound_summary_10s", // v0.10.2668; 10s v0.10.2673
 	"spanmetrics_1s", "spanmetrics_10s", "spanmetrics_1m",
 	"spanmetrics_calls_5m", "spanmetrics_duration_5m", "spanmetrics_hist_5m",
 	"service_callers_5m",

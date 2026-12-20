@@ -18579,3 +18579,47 @@ ayrı bir sayfa yazılmadı, düzen ve işlevleri aynen durur, eksikler onun üs
   `db_detail_trend_test.go` (üç kademe tablo testi, tek kaynak, prob kablosu), `retention_enforce_test.go`,
   `db_summary_10s_chsmoke_test.go` gerçek CH (MV dolar, 10 sn seri, hız = çağrı/10, 1m ile toplam eşit, EXPLAIN,
   kapsama → seçici; `scripts/chsmoke.sh` listesinde). Konumsal pin testleri yeni MV için kaydırıldı.
+
+## 2026-12-20 — v0.10.2673 — outbound_summary_10s: External detay grafiklerinde 10 sn kova
+
+**Operatör:** "Grafikler daha güzel gözüksün, metrik kadar iyi; gerekirse saniyelik" — `db_summary_10s` (v0.10.2672)
+kalıbıyla External host detayına 10 sn katmanı.
+
+- **MV:** `outbound_summary_10s`, `outbound_summary_1m`'in HOST DÜZEYİ ikizi. Host ifadesi (topoloji düğüm adı + geçit
+  dönüşümü), popülasyon (`kind = 'client'`, DB / mesajlaşma dışı, host zinciri dolu) ve dört state 1m ile aynı
+  sabitlerden (`outbound_summary.go` `outboundMVSelect10s`). Boyutlar yalnız `deploy_env` + `host`: yol / metot / durum
+  sınıfı / servis YOK (grafik host + ortam süzer). `ORDER BY (host, deploy_env, time_bucket)`, `PARTITION BY
+  toDate(time_bucket)`, `TTL toDate(time_bucket) + INTERVAL 2 DAY`, `ttl_only_drop_parts = 1` (outbound kardeşleri
+  gibi). Kardinalite: kova başına satır ≤ etkin (host, ortam) çifti; host kümesi 1m'inkiyle aynı, çarpan yok.
+  `canonicalMVs()` sonunda; geriye dolmaz. Gün-bir kayıtlar: highVolumeTables + tablesWithoutTraceID +
+  defaultShardPolicy (`cityHash64(host)`), purge listesi, weightedMVs (wRED), kapsama probu
+  `priorSrcOutboundSummary10s`, saatlik partition enforcer'ı sabit 2 gün (`mvRetentionTargets`; retention.spans'i
+  izlemez, `spansRetentionMVs` / `outboundRetentionMVs`'te YOK).
+- **Seçici** (`outboundTrendGrainFor`, `Store.OutboundHostPlan`): YALNIZ host detayının trendi. Plan MV yolunda VE
+  pencere ≤ 1 sa VE başı son 24 sa içinde VE 10s tablo pencere başını kapsıyor → `outbound_summary_10s`, 10 sn; aksi
+  planın kendi kovası (≤ 6 sa + 1m kapsıyor → 1m, aksi 5m, MV yoksa topoloji). Yanıt `trendSource` /
+  `trendBucketSec` taşır; `source` / `bucketSec` karoların, çağıranların ve ilk 10 yolun kaynağı olarak 1m / 5m kalır.
+  10s tablo SQL'e yalnız yolsuz + metotsuz host trendinde girer (`outboundTrendTableOf`).
+- **Değişmeyenler:** /external listesi ve sparkline, karolar, çağıranlar, yol tablosu ve `?path=` odak trendi (10s'te
+  yol yok → 1m / 5m), topoloji düğüm kartı, CoSRE okumaları (`copilot_outbound_call*`).
+- **Önbellek:** `externalKeyInput.TrendBucketSec` FNV'ye girer (10s tablo yeni dolunca 1m yükü 10 sn slotunda servis
+  edilmesin; `external_key_test.go` her alanı pinler).
+- **FE:** grafik kovası `trendBucketSec ?? bucketSec`, başlık "· 10 sn" (mevcut `dbTrendPanelTitle`); `trendSource`
+  birliği `OutboundTrendSource`. Hata % ve gecikme kartları artık pencere ızgarasında (boş kova NaN) ve
+  `bridgeNullRuns = dbTrendBridgeBuckets(bucketSec)` = `max(5, ceil(300 / bucketSec))` (10 sn → 30 kova; 1 dk / 5 dk →
+  5) — /database ile aynı kural (MetricTile'a isteğe bağlı `bridgeNullRuns`). **Davranış değişikliği:** önceden bu iki
+  kart her sessizliği bir sonraki ölçüme bağlıyordu; şimdi 1 dk kovada 5 dk'dan, 5 dk kovada 25 dk'dan uzun sessizlik
+  boşluk olarak görünür (yol odağı trendi dahil).
+- **Ingest maliyeti (yerel geçici CH 26.2.4.23, tek 5M span'lik INSERT, %30'u giden istemci span'i, 300 host × ortam
+  çifti, 1 sa'e yayılı; `system.query_views_log`):** `outbound_summary_10s` MV süresi 2 332 ms (1m ikizi 4 462 ms, 5m
+  4 399 ms — yol ifadesi yok, daha ucuz) — span başına ~0,47 µs, giden span başına ~1,6 µs; tüm MV sürelerinin
+  toplamının (57 466 ms) %4,1'i. Yazılan satır 34 200 (birleşmeden sonra 32 400; 1m: 10 800). Disk 3,06 MB / sa
+  (1m 0,22 MB) — satır başına TDigest, kova başına az örnek; 2 gün TTL ile ~150 MB tavanı bu yükte.
+- **Okuma (aynı veri, tek host, 1 sa, `EXPLAIN indexes = 1`):** PrimaryKey `host` (+ `deploy_env`, `time_bucket`),
+  Granül 1/4 (1m: 1/1), Parts 1/1.
+- **Doğrulama:** `outbound_summary_10s_test.go` (katalog sonu, golden, 1m ile ortak host / popülasyon / state ve
+  düşen boyutlar, küme DDL'i, kayıtlar, seçici tablosu, 10s beyaz listesi + bind sayısı + ağırlık), `external_key_test.go`,
+  `retention_enforce_test.go`, FE `externalSeries.test.ts` (10 sn ızgara, köprü, etiket) ve
+  `ExternalHostDetail.render.test.tsx` (trendBucketSec başlığı, köprü 30 / 5); `outbound_summary_10s_chsmoke_test.go`
+  gerçek CH (MV dolar, 12 × 10 sn nokta, hız = çağrı/10, 10s toplamı 1m karolarına eşit, ortam süzgeci, EXPLAIN host
+  öneki, kapsama → seçici; `scripts/chsmoke.sh` listesinde). Konumsal pin testleri yeni MV için kaydırıldı.

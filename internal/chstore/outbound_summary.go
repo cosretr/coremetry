@@ -282,3 +282,23 @@ func outboundMVSelect(bucketMin int) string {
 		outboundHostSQL(), outboundMethodSQL, outboundPathSQL(), outboundStatusClassSQL,
 		bucketMin, outboundSourceWhereSQL)
 }
+
+// outboundMVSelect10s — v0.10.2673: outbound_summary_10s gövdesi. Host
+// ifadesi, popülasyon (WHERE) ve dört state outboundMVSelect ile AYNI
+// sabitlerden; boyutlar yalnız (deploy_env, host). Kardinalite: kova başına
+// satır ≤ etkin (host, ortam) çifti — host kümesi 1m'inkiyle aynı (topoloji
+// düğüm adı), yol / metot / durum / servis çarpanı yok.
+func outboundMVSelect10s() string {
+	return fmt.Sprintf(`
+		   deploy_env,
+		   CAST(%s AS String)                            AS host,
+		   toStartOfInterval(time, INTERVAL 10 SECOND)   AS time_bucket,
+		   countState()                                  AS span_count_state,
+		   countIfState(status_code = 'error')           AS error_count_state,
+		   sumState(duration)                            AS duration_sum_state,
+		   quantilesTDigestState(0.5, 0.95, 0.99)(duration)  AS duration_q_state
+		 FROM spans
+		 WHERE %s
+		 GROUP BY deploy_env, host, time_bucket`,
+		outboundHostSQL(), outboundSourceWhereSQL)
+}

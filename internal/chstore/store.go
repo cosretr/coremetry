@@ -2448,6 +2448,25 @@ func canonicalMVs() []string {
 		 FROM spans
 		 WHERE db_system != ''
 		 GROUP BY db_system, instance, db_name, time_bucket`,
+
+		// v0.10.2673 — outbound_summary_10s: outbound_summary_1m'in host
+		// düzeyindeki 10 SANİYELİK ikizi (operatör kararı 2026-12-20,
+		// "grafikler daha güzel gözüksün, metrik kadar iyi"; db_summary_10s
+		// emsali). /external/host detayının üç grafiği ≤ 1 sa pencerede
+		// (başı son 24 sa içinde) 10 sn kova çizer (outbound_read.go
+		// outboundTrendGrainFor). Gövde outbound_summary.go
+		// outboundMVSelect10s: host ifadesi, WHERE ve dört state 1m ile AYNI
+		// kaynaktan; yol / metot / durum sınıfı / servis boyutu YOK (grafik
+		// host + ortam süzer) — satır = (host, ortam, 10 sn). TTL sabit 2 gün,
+		// günlük partition, ttl_only_drop_parts (kardeşleri gibi). Geriye
+		// DOLMAZ; gün-bir kayıtlar, purge, weightedMVs; DİLİMİN SONUNDA.
+		fmt.Sprintf(`CREATE MATERIALIZED VIEW IF NOT EXISTS outbound_summary_10s
+		 ENGINE = AggregatingMergeTree
+		 PARTITION BY toDate(time_bucket)
+		 ORDER BY (host, deploy_env, time_bucket)
+		 TTL toDate(time_bucket) + INTERVAL 2 DAY
+		 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1
+		 AS SELECT%s`, outboundMVSelect10s()),
 	}
 	return mvs
 }

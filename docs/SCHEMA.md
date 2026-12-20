@@ -150,7 +150,12 @@ and `db_summary_10s` (v0.10.2672, the 10 s twin of `db_summary_1m` for the
 daily partitions; the hourly partition enforcer (`mvRetentionTargets`)
 drops their partitions after 2 days whatever `retention.spans` says. Readers
 only pick them for windows starting within the last 24 h (the guaranteed
-floor of a day-aligned 2-day TTL).
+floor of a day-aligned 2-day TTL). `outbound_summary_10s` (v0.10.2673) is
+the host-level 10 s twin of `outbound_summary_1m` for the /external/host
+detail charts: same host expression, population and four states, keyed
+`(host, deploy_env, time_bucket)` — no path / method / status / service
+dimension — with the same fixed 2-day TTL, daily partition and enforcer
+entry (plus `ttl_only_drop_parts = 1` like its outbound siblings).
 
 ## 6. ID columns
 

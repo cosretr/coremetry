@@ -12,7 +12,9 @@ package api
 //	GET /api/external/host?host=&from=&to=&env=&scope=
 //	GET /api/external/host/paths?host=&from=&to=&env=&scope=&q=&method=&sort=&order=&limit=&offset=&path=
 //
-// Kaynak: pencere ≤ 6 sa ve 1m tablo pencere başını kapsıyorsa 1m, aksi 5m;
+// Kaynak: pencere ≤ 6 sa ve 1m tablo pencere başını kapsıyorsa 1m, aksi 5m
+// (v0.10.2673: host detayının TRENDİ ≤ 1 sa ve başı son 24 sa içinde ise
+// outbound_summary_10s'ten 10 sn; yanıtta trendSource / trendBucketSec);
 // MV pencere başını hiç kapsamıyorsa (geri dolum yok) bugünkü okuma — liste
 // ve detay topology_edges_5m, yollar ham spans (≤ 6 sa). Yanıt `source`
 // alanıyla söyler. scope: external (varsayılan; bugünkü /api/external
@@ -86,7 +88,11 @@ type externalKeyInput struct {
 	Offset  int
 	Table   string // okuma planı
 	MV      bool
-	Bucket  string // cacheBucket(from, to)
+	// TrendBucketSec — v0.10.2673: host trendinin kovası (10 / 60 / 300; liste
+	// ve yol sayfasında 0). 10s tablo yeni dolduğunda 1m yükü 10 sn slotunda
+	// servis edilmesin.
+	TrendBucketSec int
+	Bucket         string // cacheBucket(from, to)
 }
 
 // externalKey — SAF: alanlar NUL ile ayrılı FNV-64a (dbDetailTrendKey
@@ -96,7 +102,7 @@ func externalKey(in externalKeyInput) string {
 	for _, f := range []string{
 		in.Kind, in.Host, in.Path, strconv.FormatBool(in.HasPath), in.Env, string(in.Scope), in.Q,
 		in.Method, in.Sort, in.Order, strconv.Itoa(in.Limit), strconv.Itoa(in.Offset),
-		in.Table, strconv.FormatBool(in.MV),
+		in.Table, strconv.FormatBool(in.MV), strconv.Itoa(in.TrendBucketSec),
 	} {
 		h.Write([]byte(f))
 		h.Write([]byte{0})
@@ -161,7 +167,7 @@ func (s *Server) getExternalHosts(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// getExternalHostDetail — host detayı: RED karoları, trend (1m/5m),
+// getExternalHostDetail — host detayı: RED karoları, trend (10s/1m/5m),
 // çağıranlar, ilk 10 yol. Bugünkü çekmece alanları korunur.
 func (s *Server) getExternalHostDetail(w http.ResponseWriter, r *http.Request) {
 	host, bad := parseExternalHost(r)
@@ -175,9 +181,10 @@ func (s *Server) getExternalHostDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.q = "" // detayda arama yok — anahtar da taşımasın
-	plan := s.store.OutboundPlan(r.Context(), c.from, c.to)
+	// v0.10.2673 — detay planı trend kademesini de taşır (≤ 1 sa canlı → 10 sn).
+	plan := s.store.OutboundHostPlan(r.Context(), c.from, c.to)
 	key := externalKey(externalKeyInput{Kind: "host", Host: host, Env: c.env, Scope: c.scope,
-		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
+		Table: plan.Table, MV: plan.MV, TrendBucketSec: plan.TrendGrain().BucketSec, Bucket: cacheBucket(c.from, c.to)})
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		return s.store.GetOutboundHostDetail(ctx, plan, host, c.readQuery())
 	})

@@ -25,7 +25,7 @@ const m = vi.hoisted(() => ({
   calls: { list: [] as unknown[], host: [] as unknown[], paths: [] as Record<string, unknown>[] },
   entity: null as unknown,
   entityOn: true,
-  tiles: [] as { label: string; unit?: string; n: number; k?: number; role?: string }[],
+  tiles: [] as { label: string; unit?: string; n: number; k?: number; role?: string; bridge?: number }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -49,8 +49,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'en' as const }));
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock('@/pages/endpoints/MetricTile', () => ({
-  MetricTile: ({ label, unit, series, role }: { label: string; unit?: string; role?: string; series: { points: unknown[] }[] }) => {
-    m.tiles.push({ label, unit, role, n: series[0]?.points.length ?? 0, k: series.length });
+  MetricTile: ({ label, unit, series, role, bridgeNullRuns }: { label: string; unit?: string; role?: string; bridgeNullRuns?: number; series: { points: { value: number }[] }[] }) => {
+    // n = DEĞERLİ nokta (v0.10.2673: hata % / gecikme ızgarada, boş kova NaN).
+    m.tiles.push({ label, unit, role, n: series[0]?.points.filter(p => Number.isFinite(p.value)).length ?? 0, k: series.length, bridge: bridgeNullRuns });
     return <div data-testid="tile">{label}</div>;
   },
 }));
@@ -167,6 +168,19 @@ describe('/external/host — çekmece işlev eşliği', () => {
     expect(last[1].n).toBe(2);
     expect(last[2].k).toBe(3); // P50 / P95 / P99
     expect(last.every(t => t.label.endsWith('1 min'))).toBe(true);
+    expect(last.map(t => t.bridge)).toEqual([undefined, 5, 5]);
+  });
+
+  // v0.10.2673 — trendin kendi kovası (outbound_summary_10s): başlık "· 10 s",
+  // köprü 30 kova (5 dk); karolar / yollar detayın 1m kaynağından.
+  it('10 sn trend: başlık trendBucketSec, hata % / gecikme köprüsü 30 kova', async () => {
+    m.detail = { ...DETAIL, trendSource: 'outbound_summary_10s', trendBucketSec: 10,
+      trend: [{ bucket: NOW_S - 600, calls: 60, errors: 3, avgMs: 40, p50Ms: 30, p95Ms: 190, p99Ms: 400 }] };
+    await mount(`/external/host?host=${HOST}&range=1h`);
+    const last = m.tiles.slice(-3);
+    expect(last.every(t => t.label.endsWith('10 s'))).toBe(true);
+    expect(last.map(t => t.bridge)).toEqual([undefined, 30, 30]);
+    expect(last[1].n).toBe(1);
   });
 
   it('ortam ve kapsam sunucuya gider; eski kaynak ve uygulanamayan ortam şeritle söylenir', async () => {

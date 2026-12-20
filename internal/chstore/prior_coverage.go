@@ -73,6 +73,9 @@ const (
 	// v0.10.2672 — /database detay grafikleri db_summary_10s'i yalnız ilk
 	// kovası pencere başından önceyse okur (db_detail_trend.go).
 	priorSrcDBSummary10s
+	// v0.10.2673 — /external/host detay grafikleri outbound_summary_10s'i
+	// yalnız ilk kovası pencere başından önceyse okur (outbound_read.go).
+	priorSrcOutboundSummary10s
 	priorSourceCount
 )
 
@@ -92,6 +95,7 @@ var priorSourceProbeSQL = [priorSourceCount]string{
 	priorSrcOutboundSummary1m:  "SELECT min(time_bucket), count() FROM " + outboundTableFine + " SETTINGS max_execution_time = 5",
 	priorSrcOutboundSummary5m:  "SELECT min(time_bucket), count() FROM " + outboundTableCoarse + " SETTINGS max_execution_time = 5",
 	priorSrcDBSummary10s:       "SELECT min(time_bucket), count() FROM db_summary_10s SETTINGS max_execution_time = 5",
+	priorSrcOutboundSummary10s: "SELECT min(time_bucket), count() FROM " + outboundTable10s + " SETTINGS max_execution_time = 5",
 }
 
 // spansLiveBeforeSQL — ham yolun varlık probu: [pFrom − 24 sa, pFrom)

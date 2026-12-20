@@ -91,7 +91,8 @@ func TestMVRetentionTargets(t *testing.T) {
 	got := mvRetentionTargets(30)
 	// v0.10.2670 — outbound_summary_5m/1m (External audit Dilim 2b) trace MV'leriyle aynı ufuk.
 	// v0.10.2672 — db_summary_10s sabit 2 gün (satır TTL'iyle aynı, spanmetrics_10s emsali).
-	want := map[string]int{"spanmetrics_1s": 1, "spanmetrics_10s": 2, "db_summary_10s": 2, "trace_summary_5m": 31, "trace_service_index_5m": 31, "trace_id_ts": 31,
+	// v0.10.2673 — outbound_summary_10s aynı sabit 2 gün.
+	want := map[string]int{"spanmetrics_1s": 1, "spanmetrics_10s": 2, "db_summary_10s": 2, "outbound_summary_10s": 2, "trace_summary_5m": 31, "trace_service_index_5m": 31, "trace_id_ts": 31,
 		"outbound_summary_5m": 31, "outbound_summary_1m": 31}
 	if len(got) != len(want) {
 		t.Fatalf("hedef sayısı %d, istenen %d: %+v", len(got), len(want), got)
@@ -102,8 +103,8 @@ func TestMVRetentionTargets(t *testing.T) {
 		}
 	}
 	off := mvRetentionTargets(0)
-	if len(off) != 3 {
-		t.Errorf("spans retention kapalıyken yalnız sabit ufuklu katmanlar (spanmetrics 1s/10s + db_summary_10s): %+v", off)
+	if len(off) != 4 {
+		t.Errorf("spans retention kapalıyken yalnız sabit ufuklu katmanlar (spanmetrics 1s/10s + db_summary_10s + outbound_summary_10s): %+v", off)
 	}
 	// v0.10.355 — Operator-reported (self-telemetri ERROR span'i): ad ÇIPLAK
 	// geliyordu (mvInnerTablesCluster), builder backtick bekliyordu → code 62;
