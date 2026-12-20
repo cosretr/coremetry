@@ -12,7 +12,7 @@ import {
   Inbox, Boxes, Webhook, Workflow, Database, ClipboardList,
   MessageSquare, ListTree, ChartSpline, ScrollText, Compass, BookText,
   LayoutDashboard, Bell, Target, CircleGauge, Hash, Eye,
-  Sparkles, LayoutGrid, FileClock, Terminal, Code, Server, Bug, Flag, Rocket, type LucideIcon,
+  Sparkles, LayoutGrid, FileClock, Terminal, Code, Server, Bug, Flag, Rocket, Globe, type LucideIcon,
 } from 'lucide-react';
 import { navHref } from '@/lib/navHref';
 import { useAuth } from './AuthProvider';
@@ -116,6 +116,10 @@ const NAV_GROUPS: NavGroup[] = [
       // Kaynak değişikliği (Thanos/Argo) gelirse burası aynen açılır,
       // besleyen sorgu değişir.
       { href: '/messaging',   label: 'nav.messaging',  icon: MessageSquare },
+      // v0.10.2667 — External geri geldi (operatör, 2026-12-20: kullanıcılar
+      // url.full'daki dış adreslerin trafik / süre / hatasını görmek istiyor;
+      // Endpoints yalnız gelen istekleri sayar). Hosts gizli kalır.
+      { href: '/external',    label: 'nav.external',   icon: Globe },
       { href: '/service-map', label: 'nav.topology',   icon: Workflow }, // v0.8.219 — /topology retired → /service-map
       // v0.8.490 — External + Hosts sidebar'dan gizlendi (operatör:
       // "gerek yok, daha sonra attribute'lardan daha iyi planlarız").
