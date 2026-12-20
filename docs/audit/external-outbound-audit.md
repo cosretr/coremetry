@@ -297,7 +297,13 @@ Ham yolla ölçer (üst sınır); ikinci koşu `externalPathNormalizeSQL` ile.
   küme içi adresler (`*.svc.cluster.local`, ingress host'ları) yalnız **Tümü**'de görünür.
 - **Soru 4 — Çekmece:** kaldırılır. Satır tıklanınca yalnız host detay sayfası açılır;
   çekmecenin işlevleri (F10–F14) detay sayfasına eksiksiz taşınır (EndpointDetail emsali).
-- Açık kalan: 1, 2, 5, 6.
+- **Soru 1 — 1 dk eşiği:** pencere ≤ 6 sa ise `outbound_summary_1m`, üstü `_5m`.
+- **Soru 2 — MV boyutları:** (a) servis, ortam, host, metot, normalize yol, durum sınıfı;
+  yol tavanı ilk 4 segment, segment ≤ 64, toplam ≤ 200 karakter (Dilim 0 doğrularsa).
+- **Soru 5 — Prod ölçümü:** Dilim 0 sorgularını operatör koşar (oturumun prod erişimi yok);
+  sonuçlar bu belgeye eklenir.
+- **Soru 6 — Servis detayı sekmesi:** Dilim 4'ten sonra karar verilir.
+- Açık soru kalmadı; Dilim 2 Dilim 0 sonuçlarını bekler.
 
 ## Bayat satırlar
 
