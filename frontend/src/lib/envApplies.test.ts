@@ -69,6 +69,11 @@ const APPLIES = new Set([
   // rozetiyle GÖRÜNÜR.
   'pages/Explore.tsx',
   'pages/EndpointDetail.tsx',
+  // v0.10.2671 (External audit Dilim 4) — /external listesi ve /external/host:
+  // env /api/external* uçlarına `env=` olarak gider (outbound MV deploy_env);
+  // eski kaynak uygulayamazsa yanıt `envIgnored` der, şerit söyler.
+  'pages/External.tsx',
+  'pages/ExternalHostDetail.tsx',
   'pages/Endpoints.tsx',
   'pages/Inbox.tsx',
   'pages/Logs.tsx',

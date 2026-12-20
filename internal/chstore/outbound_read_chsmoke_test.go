@@ -184,6 +184,19 @@ func TestCHSmokeOutboundRead(t *testing.T) {
 			len(pg.Rows[0].Methods) != 1 || pg.Focus == nil || len(pg.Focus.Points) == 0 {
 			t.Errorf("%s odak sayfası: %+v focus=%+v", table, pg, pg.Focus)
 		}
+		// v0.10.2671 — metot süzgeci: tohumun hepsi GET; POST satır ve odak
+		// noktası döndürmez, GET süzgeçsizle aynı (bind sırası canlı CH'de).
+		qm := qp
+		qm.Method = "GET"
+		if pg, err = st.GetOutboundHostPaths(ctx, plan, hExt, qm, ParseOutboundPathsSort("calls", "desc"), 10, 0, &focus); err != nil ||
+			pg.Total != 2 || pg.Method != "GET" || pg.Focus == nil || len(pg.Focus.Points) == 0 {
+			t.Errorf("%s metot GET: %v %+v", table, err, pg)
+		}
+		qm.Method = "POST"
+		if pg, err = st.GetOutboundHostPaths(ctx, plan, hExt, qm, ParseOutboundPathsSort("calls", "desc"), 10, 0, &focus); err != nil ||
+			pg.Total != 0 || len(pg.Rows) != 0 || pg.Focus == nil || len(pg.Focus.Points) != 0 {
+			t.Errorf("%s metot POST: %v %+v", table, err, pg)
+		}
 		qp.Q = "/B"
 		if pg, err = st.GetOutboundHostPaths(ctx, plan, hExt, qp, ParseOutboundPathsSort("", ""), 10, 0, nil); err != nil ||
 			pg.Total != 1 || pg.Rows[0].Path != "/v1/b" {
@@ -191,7 +204,7 @@ func TestCHSmokeOutboundRead(t *testing.T) {
 		}
 
 		// EXPLAIN: tek host yol okuması birincil anahtarı host ile kullanır.
-		sql := outboundPathsSQL(table, ParseOutboundPathsSort("", ""), false, false)
+		sql := outboundPathsSQL(table, ParseOutboundPathsSort("", ""), false, false, false)
 		r, err := st.conn.Query(ctx, "EXPLAIN indexes = 1 "+sql, hExt, from, to, 10, 0)
 		if err != nil {
 			t.Fatalf("%s EXPLAIN: %v", table, err)
@@ -227,8 +240,9 @@ func TestCHSmokeOutboundRead(t *testing.T) {
 	if err != nil || fd.Source != OutboundSourceTopology || fd.Summary == nil || fd.Summary.Calls != 1 || len(fd.Callers) != 1 {
 		t.Errorf("geri dönüş detay: %v %+v", err, fd)
 	}
-	fp, err := st.GetOutboundHostPaths(ctx, fb, hExt, OutboundReadQuery{From: from, To: to}, ParseOutboundPathsSort("", ""), 10, 0, nil)
-	if err != nil || fp.Source != OutboundSourceSpans || fp.Total != 2 || fp.Rows[0].Path != "/v1/a/{id}" || fp.Rows[0].Calls != 3 {
+	// v0.10.2671 — ham yol metot kırılımı taşımaz: süzgeç uygulanmaz, ilan edilir.
+	fp, err := st.GetOutboundHostPaths(ctx, fb, hExt, OutboundReadQuery{From: from, To: to, Method: "POST"}, ParseOutboundPathsSort("", ""), 10, 0, nil)
+	if err != nil || fp.Source != OutboundSourceSpans || !fp.MethodIgnored || fp.Total != 2 || fp.Rows[0].Path != "/v1/a/{id}" || fp.Rows[0].Calls != 3 {
 		t.Errorf("geri dönüş yollar: %v %+v", err, fp)
 	}
 

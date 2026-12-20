@@ -21,7 +21,7 @@ import { localizePages, type PaletteResult } from '@/lib/palette/pages';
 import { buildPaletteResults, pivotServiceRows } from '@/lib/palette/results';
 import { groupPaletteResults } from '@/lib/palette/groups';
 import { usePaletteServices } from '@/lib/palette/usePaletteServices';
-import { usePaletteEndpoints, usePaletteOracleOps } from '@/lib/palette/usePaletteEndpoints';
+import { usePaletteEndpoints, usePaletteOracleOps, usePaletteExternalHosts } from '@/lib/palette/usePaletteEndpoints';
 import { promptModel, type PromptPick } from '@/lib/palette/prompt';
 // wave 3 — gezinme katmanı: kayıtlı görünümler, pod araması, zaman aralığı, kısayollar, CoSRE'ye sor.
 import { askRow, podRows, rangeRows, savedViewRows, shortcutRows } from '@/lib/palette/navLayer';
@@ -95,6 +95,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
   const services = usePaletteServices(query, open);
   const endpoints = usePaletteEndpoints(query, open, locationSearch);
   const oracleOps = usePaletteOracleOps(query, open, locationSearch);
+  const extHosts = usePaletteExternalHosts(query, open, locationSearch); // v0.10.2671
   const savedViews = usePaletteViews(open, openSeq);
   const pods = usePalettePods(query, open);
   const [, setRange] = useUrlRange();
@@ -167,7 +168,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
   const localizedPages = useMemo(() => localizePages(t, isAdmin, incidentsOn), [t, isAdmin, incidentsOn]);
   const results = useMemo(() => {
     const base = buildPaletteResults({
-      query, pages: localizedPages, services, endpoints, oracleOps, pivotSvcs,
+      query, pages: localizedPages, services, endpoints, oracleOps: [...oracleOps, ...extHosts], pivotSvcs,
       role: user?.role, seeAllLabel: t('search.seeAll'),
       localActions: filterLocalActions(localCtx, query),
     });
@@ -183,7 +184,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
       ...shortcutRows(listShortcuts(), query),
       ...askRow(query, localCtx.copilotEnabled, t),
     ];
-  }, [query, services, endpoints, oracleOps, pivotSvcs, user?.role, localizedPages, t, localCtx, savedViews, pods]);
+  }, [query, services, endpoints, oracleOps, extHosts, pivotSvcs, user?.role, localizedPages, t, localCtx, savedViews, pods]);
 
   const runLocal = (id: LocalActionId) => {
     // Pencere TIK anında dondurulur; URL o anki adres çubuğu (origin dahil).

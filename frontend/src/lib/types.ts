@@ -11395,9 +11395,10 @@ export interface PurgeStatus {
 }
 
 // v0.8.446 — /external third-party API inventory (Wave 3 / A1).
-// Rows derive from topology_edges_5m external edges (client spans
-// with a peer.service); display/category come from the server-side
-// vendor catalogue and are absent for unrecognised hosts.
+// v0.10.2669/2671 (External / giden çağrı audit'i Dilim 3–4): satırlar
+// outbound_summary_{1m,5m} MV'lerinden (pencere başını kapsamıyorsa eski
+// topology_edges_5m okuması — `ExternalHostsPage.source` söyler).
+// display/category sunucu vendor kataloğundan; tanınmayan hostta yok.
 export interface ExternalHost {
   host: string;
   display?: string;
@@ -11410,6 +11411,36 @@ export interface ExternalHost {
   avgMs: number;
   p99Ms: number;
   topLabels: string[];
+  /** Yalnız MV yolu (TDigest). Eski kaynakta yok. */
+  p50Ms?: number;
+  p95Ms?: number;
+  /** Satır sparkline'ı: yalnız çağrı olan adımlar (adım = sayfanın sparkStepSec'i). */
+  spark?: ExternalSparkPoint[];
+}
+
+/** Liste sparkline noktası; t = unix sn (adımın başı). */
+export interface ExternalSparkPoint {
+  t: number;
+  calls: number;
+  errors: number;
+}
+
+/** /external kapsamı (operatör kararı 2026-12-20 soru 3): external = Dış (varsayılan), all = Tümü. */
+export type OutboundScope = 'external' | 'all';
+
+/** /api/external yanıtı (v0.10.2671: tek biçim; çıplak dizi kaldırıldı). */
+export interface ExternalHostsPage {
+  hosts: ExternalHost[];
+  /** outbound_summary_1m | outbound_summary_5m | topology_edges_5m (eski kaynak). */
+  source: string;
+  bucketSec: number;
+  sparkStepSec?: number;
+  scope: OutboundScope;
+  env?: string;
+  /** Kaynak ortam süzgecini ifade edemedi (eski kaynak): satırlar TÜM ortamlar. */
+  envIgnored?: boolean;
+  /** Kaynak "Tümü"nü ifade edemedi (eski kaynak): satırlar yalnız Dış. */
+  scopeIgnored?: boolean;
 }
 
 export interface ExternalCaller {
@@ -11420,27 +11451,53 @@ export interface ExternalCaller {
   avgMs: number;
   p99Ms: number;
   topLabels: string[];
+  p50Ms?: number;
+  p95Ms?: number;
 }
 
-// One 5-minute bucket of a host's RED trend; bucket = unix seconds.
+// One bucket of a host's RED trend; bucket = unix seconds (1m ya da 5m —
+// detayın bucketSec'i söyler).
 export interface ExternalTrendPoint {
   bucket: number;
   calls: number;
   errors: number;
   avgMs: number;
   p99Ms: number;
+  p50Ms?: number;
+  p95Ms?: number;
+  /** Çağrı / sn (kovanın kendi genişliğine bölünmüş). */
+  rps?: number;
+  /** 0..100 */
+  errorRate?: number;
 }
 
 // v0.9.1255 — bir dış hostun NORMALIZE yol grubu. `path` ham url.full
 // değil: /orders/12345 ve /orders/67890 tek satırdır ({id}). Ham değer
 // tek bir span'ın değeri olurdu ve "hangi uç sıcak" sorusuna cevap
-// vermezdi.
+// vermezdi. avg/p50/p95/methods yalnız MV yolunda dolar.
 export interface ExternalPathRow {
   path: string;
   calls: number;
   errors: number;
   errorRate: number;
   p99Ms: number;
+  avgMs?: number;
+  p50Ms?: number;
+  p95Ms?: number;
+  /** Yolda görülen metotlar (http_method | rpc.system; en çok 5). */
+  methods?: string[];
+}
+
+/** Detay RED karoları (pencere toplamı). p50/p95 yalnız MV yolu. */
+export interface ExternalHostSummary {
+  calls: number;
+  errors: number;
+  errorRate: number;
+  avgMs: number;
+  p50Ms?: number;
+  p95Ms?: number;
+  p99Ms: number;
+  callers: number;
 }
 
 export interface ExternalHostDetail {
@@ -11454,10 +11511,48 @@ export interface ExternalHostDetail {
   // pathsError dolu = okuma denendi, başarısız (timeout'u "yol yok"
   // diye göstermemek için); pathsWindowS = yol kırılımının GERÇEKTEN
   // kapsadığı saniye (ham spans okuması sunucuda kırpılıyor).
-  // `?:` — dönen sunucu eski sürümse (rolling deploy) alan hiç gelmez.
   paths?: ExternalPathRow[];
   pathsWindowS?: number;
   pathsError?: string;
+  // v0.10.2669 — kaynak ve kapsam beyanları.
+  source?: string;
+  bucketSec?: number;
+  scope?: OutboundScope;
+  env?: string;
+  envIgnored?: boolean;
+  scopeIgnored?: boolean;
+  /** Host seçilen kapsamda değil (ör. "Dış"ta küme içi adres). */
+  outOfScope?: boolean;
+  summary?: ExternalHostSummary;
+}
+
+/** /api/external/host/paths yanıtı (sunucu sayfalı). */
+export interface ExternalPathsPage {
+  host: string;
+  /** outbound_summary_1m | outbound_summary_5m | spans (ham, ≤ 6 sa, en çok 100 yol). */
+  source: string;
+  bucketSec: number;
+  windowS: number;
+  scope: OutboundScope;
+  env?: string;
+  envIgnored?: boolean;
+  outOfScope?: boolean;
+  /** v0.10.2671 — metot süzgeci; ham kaynakta uygulanamaz (methodIgnored). */
+  method?: string;
+  methodIgnored?: boolean;
+  sort: string;
+  order: 'asc' | 'desc';
+  limit: number;
+  offset: number;
+  total: number;
+  rows: ExternalPathRow[];
+  focus?: ExternalPathFocus;
+}
+
+/** ?path= ile tek yol odaklı trend. */
+export interface ExternalPathFocus {
+  path: string;
+  points: ExternalTrendPoint[];
 }
 
 // v0.8.449 — /hosts inventory (Wave 3 / A4): one row per host/pod

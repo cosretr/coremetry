@@ -27,6 +27,8 @@ const apiMock = vi.hoisted(() => ({
   entityClusters: vi.fn(async () => ({ clusters: [{ id: 'c1', name: 'prod', spanClusterValue: 'prod' }] })),
   entities: vi.fn(async (q: { q?: string }) => ({ cluster: 'c1', items: q.q?.startsWith('check')
     ? [{ type: 'pod', clusterId: 'c1', id: 'pod:c1/shop/checkout-7d9', namespace: 'shop', name: 'checkout-7d9', source: 'thanos', validFrom: '', firstSeen: '' }] : [] })),
+  // Dilim 4 — paletin dış host araması (usePaletteEndpoints → api.external).
+  external: vi.fn(async () => ({ hosts: [], source: 'outbound_summary_1m', bucketSec: 60, scope: 'external' })),
 }));
 vi.mock('@/lib/api', () => ({ api: apiMock }));
 vi.mock('@/components/AuthProvider', () => ({ useAuth: () => ({ user: { id: 'u1', role: 'editor' } }) }));

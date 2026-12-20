@@ -1,0 +1,189 @@
+// hostSections — v0.10.2671 (External / giden çağrı audit'i Dilim 4).
+// /external/host sayfasının (pages/ExternalHostDetail.tsx, operatörün
+// 2026-12-20 sayfası) eklenen bölümleri: dürüstlük şeridi, kova genişliğine
+// bağlı üç grafik (operatörün MetricTile kartları), sunucu sayfalı yol
+// tablosu (arama + metot süzgeci + `?path=` odağı) ve odak başlığı.
+// Kabuk ve veri ExternalHostDetail.tsx'te; işlev eşlemesi functionMap.ts.
+import { useMemo, type ReactNode } from 'react';
+import { HelpTip } from '@/components/coremetry/HelpTip';
+import { SectionHead } from '@/components/coremetry/SectionHead';
+import { DataTable } from '@/components/coremetry/DataTable';
+import type { ColumnDef, DataTableStateInput } from '@/components/coremetry/DataTable';
+import { Input } from '@/components/shadcn/input';
+import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
+import { Button } from '@/components/shadcn/button';
+import { FIELD_SURFACE, FIELD_SM } from '@/components/coremetry/Field/fieldSurface';
+import { Pager } from '@/components/Pager';
+import { ellipsizePathMiddle } from '@/components/ExternalPaths';
+import { MetricTile } from '@/pages/endpoints/MetricTile';
+import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
+import { count, decimal } from '@/lib/format/number';
+import { percent } from '@/lib/format/percent';
+import { errorTone } from '@/lib/format/tone';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import type { ExternalPathRow, ExternalTrendPoint, TimeRange } from '@/lib/types';
+import { externalTrendSeries } from './externalSeries';
+import { EXTERNAL_PATH_SORT_IDS } from './externalParams';
+
+/** Kaynak / uygulanamayan süzgeç beyanı (Databases dürüstlük şeridi, `.dep-strip`). */
+export function HostStrip({ info = false, help, children }: { info?: boolean; help?: string; children: ReactNode }) {
+  return (
+    <div className={info ? 'dep-strip dep-strip--info' : 'dep-strip'}>
+      <span>{children}</span>
+      {help && <HelpTip text={help} />}
+    </div>
+  );
+}
+
+/**
+ * Üç grafik: çağrı/s · hata % · gecikme (p50/p95/p99). Kova genişliği
+ * sunucunun `bucketSec`'i (başlıkta "· 1 dk" / "· 5 dk"); sabit kova yok.
+ * `storageKey` iki kullanım (host / yol odağı) için ayrı panel tercihi.
+ */
+export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pending, storageKey, titleSuffix, onZoom, onZoomReset }: {
+  points: ReadonlyArray<ExternalTrendPoint> | undefined;
+  bucketSec: number | undefined;
+  range: TimeRange;
+  fromSec: number;
+  toSec: number;
+  pending: boolean;
+  storageKey: string;
+  titleSuffix?: string;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
+}) {
+  const lang = useLang();
+  const s = useMemo(() => externalTrendSeries(points, bucketSec, fromSec, toSec), [points, bucketSec, fromSec, toSec]);
+  const title = (key: string) => {
+    const base = t(key, lang);
+    return dbTrendPanelTitle(titleSuffix ? `${base} · ${titleSuffix}` : base, bucketSec, lang);
+  };
+  const empty = pending ? t('extd.chart.loading', lang) : t('extd.chart.empty', lang);
+  return (
+    <div className="ext-charts" data-testid={`${storageKey}-charts`}>
+      <MetricTile label={title('extd.chart.calls')} storageKey={`${storageKey}-calls`}
+        series={s.calls} unit="reqps" range={range} emptyLabel={empty}
+        onZoom={onZoom} onZoomReset={onZoomReset} />
+      <MetricTile label={title('extd.chart.errors')} storageKey={`${storageKey}-errors`}
+        series={s.errors} unit="percent" role="error" range={range} emptyLabel={empty}
+        onZoom={onZoom} onZoomReset={onZoomReset} />
+      <MetricTile label={title('extd.chart.latency')} storageKey={`${storageKey}-latency`}
+        series={s.latency} unit="ms" range={range} emptyLabel={empty}
+        onZoom={onZoom} onZoomReset={onZoomReset} />
+    </div>
+  );
+}
+
+// ── Yol tablosu (sunucu sayfalı; F14'ün halefi) ──────────────────────────
+
+function pathCols(lang: Lang): ColumnDef<ExternalPathRow>[] {
+  return [
+    { id: 'path', label: t('extPaths.path', lang), sortValue: r => r.path, naturalDir: 'asc', flex: true, minWidth: 200, mono: true, priority: 1 },
+    { id: 'methods', label: t('outb.col.methods', lang), width: 110, minWidth: 70, priority: 3 },
+    { id: 'calls', label: t('extd.col.calls', lang), sortValue: r => r.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2 },
+    { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 2,
+      tone: r => errorTone(r.errorRate) },
+    { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: r => r.avgMs ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
+    { id: 'p50Ms', label: 'P50 ms', sortValue: r => r.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
+    { id: 'p95Ms', label: 'P95 ms', sortValue: r => r.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
+    { id: 'p99Ms', label: t('extd.col.p99', lang), sortValue: r => r.p99Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 2 },
+  ];
+}
+
+export interface HostPathsControls {
+  q: string; onQ: (v: string) => void;
+  method: string; onMethod: (v: string) => void; methodOptions: string[];
+  page: number; pageSize: number; hasMore: boolean; total: number; onPage: (p: number) => void;
+  /** Sıralama değişti (başlık tıkı / geri-ileri): sayfa ofseti sıfırlanır. */
+  onSort: () => void;
+}
+
+export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, controls, notes }: {
+  rows: ExternalPathRow[] | undefined;
+  pending: boolean;
+  failed: boolean;
+  focusPath: string;
+  rowHref: (r: ExternalPathRow) => string | undefined;
+  controls: HostPathsControls;
+  notes?: ReactNode;
+}) {
+  const lang = useLang();
+  const cols = useMemo(() => pathCols(lang), [lang]);
+  const filtered = !!controls.q || !!controls.method;
+  const state: DataTableStateInput<ExternalPathRow> = pending ? { kind: 'loading', skeletonRows: 5 }
+    : failed ? { kind: 'error', message: t('extPaths.errDense', lang) }
+    : filtered ? { kind: 'no-match', message: t('outb.paths.noMatch', lang),
+        onClearFilters: () => { controls.onQ(''); controls.onMethod(''); } }
+    : { kind: 'empty', message: t('extPaths.empty', lang) };
+  const methods = [...new Set([...(controls.method ? [controls.method] : []), ...controls.methodOptions])];
+  return (
+    <>
+      <SectionHead id="ext-paths" title={t('extd.paths', lang)}
+        badges={<HelpTip text={t('outb.paths.help', lang)} />}
+        meta={controls.total > 0 ? tf('outb.paths.total', lang, { n: count(controls.total, lang) }) : undefined}
+        actions={(
+          <>
+            <Input type="search" className={`${FIELD_SURFACE} ${FIELD_SM} ext-paths-q`} value={controls.q}
+              onChange={e => controls.onQ(e.target.value)}
+              placeholder={t('outb.paths.search', lang)} aria-label={t('outb.paths.search', lang)} />
+            {methods.length > 0 && (
+              <NativeSelect size="sm" className={FIELD_SURFACE} value={controls.method}
+                onChange={e => controls.onMethod(e.target.value)} aria-label={t('outb.method.aria', lang)}>
+                <NativeSelectOption value="">{t('outb.method.all', lang)}</NativeSelectOption>
+                {methods.map(m => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}
+              </NativeSelect>
+            )}
+          </>
+        )} />
+      {notes}
+      <DataTable<ExternalPathRow>
+        storageKey="external-host-paths"
+        columns={cols}
+        rows={rows ?? []}
+        // Sunucu sayfalı: sıralama SUNUCUDA (chstore outboundPathSortCols);
+        // sıra URL'de (urlOnly) — sayfa sorguyu oradan türetir.
+        sort={{ initial: { id: 'calls', dir: 'desc' }, ids: EXTERNAL_PATH_SORT_IDS, urlOnly: true, onChange: () => controls.onSort(),
+          server: { page: controls.page, pageSize: controls.pageSize, hasMore: controls.hasMore, onPage: controls.onPage } }}
+        getRowKey={r => r.path || '∅'}
+        getRowHref={rowHref}
+        rowLinkReplace
+        openRow={{ isOpen: r => !!focusPath && r.path === focusPath }}
+        state={state}
+        ariaLabel={t('extd.paths', lang)}
+        renderCell={(r, col) => {
+          switch (col.id) {
+            case 'path':
+              return r.path
+                ? <span title={r.path}>{ellipsizePathMiddle(r.path, 72)}</span>
+                : <span className="cell-faint">{t('outb.paths.urlless', lang)}</span>;
+            case 'methods': return (r.methods ?? []).filter(Boolean).join(' · ') || null;
+            case 'calls': return count(r.calls, lang);
+            case 'errorRate': return percent(r.errorRate, lang, { from: 'pct', digits: 2 });
+            case 'avgMs': return r.avgMs ? decimal(r.avgMs, lang) : null;
+            case 'p50Ms': return r.p50Ms ? decimal(r.p50Ms, lang) : null;
+            case 'p95Ms': return r.p95Ms ? decimal(r.p95Ms, lang) : null;
+            case 'p99Ms': return decimal(r.p99Ms, lang);
+          }
+          return null;
+        }} />
+      {(controls.page > 0 || controls.hasMore) && (
+        <Pager mode="offset" count="exact" total={controls.total} page={controls.page} pageSize={controls.pageSize}
+          hasMore={controls.hasMore} onPage={controls.onPage} />
+      )}
+    </>
+  );
+}
+
+/** Odak yolunun başlık satırı: yol + kaldır + yola daralan trace bağlantısı. */
+export function FocusHead({ path, onClear, children }: { path: string; onClear: () => void; children?: ReactNode }) {
+  const lang = useLang();
+  return (
+    <div className="ext-focus-head" data-testid="ext-focus">
+      <span className="ext-focus-head__title mono" title={path}>
+        {tf('outb.focus.title', lang, { p: ellipsizePathMiddle(path, 80) })}
+      </span>
+      <Button variant="secondary" size="sm" onClick={onClear}>{t('outb.focus.clear', lang)}</Button>
+      {children}
+    </div>
+  );
+}

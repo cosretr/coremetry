@@ -122,7 +122,8 @@ beforeEach(() => {
   m.stub = {
     endpoints: async () => ({ rows: [EP] }),
     hosts: async () => [HOST],
-    external: async () => [EXT],
+    // v0.10.2671 — /api/external tek biçim zarf (çıplak dizi kalktı).
+    external: async () => ({ hosts: [EXT], source: 'outbound_summary_1m', bucketSec: 60, scope: 'external' }),
     databases: async () => OVERVIEW,
     databaseProblems: async () => ({ subjects: {}, truncated: false }),
     slowQueries: async () => [STMT, STMT_NOHASH],
@@ -239,9 +240,11 @@ const SITES: Site[] = [
   },
   {
     // 2026-12-20 — çekmece kalktı: satır dış hostun tam sayfasına (entity hedefi).
+    // v0.10.2671 — coremetry/DataTable getRowHref; Trend hücresi ownLink
+    // (sparkline bağlantıya sarılmaz) → satırın bağlantısız hücresi.
     name: 'External (satır → /external/host tam sayfa)',
     el: () => <ExternalPage />,
-    start: '/external?range=1h', rowText: EXT.host, primary: 0, text: 'Example API', blankCell: 2,
+    start: '/external?range=1h', rowText: EXT.host, primary: 0, text: 'Example API', blankCell: 9,
     href: () => '/external/host?host=api.example.test&range=1h',
   },
   {

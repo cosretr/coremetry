@@ -16,3 +16,14 @@
   gap: var(--sp-6); margin-bottom: var(--sp-6);
 }
 .ext-sec { margin-bottom: var(--sp-6); min-width: 0; }
+/* v0.10.2671 (External dilim 4) — Explore etiketi, yol araması genişliği,
+   yol odağı başlığı. */
+.ext-head__label { color: var(--text3); align-self: center; }
+.ext-paths-q { width: 220px; }
+.ext-focus-head { display: flex; align-items: center; gap: var(--sp-5); flex-wrap: wrap; margin-bottom: var(--sp-4); min-width: 0; }
+.ext-focus-head__title { font-size: var(--fs-sm); font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.ext-focus-head > a { font-size: var(--fs-sm); }
+/* Liste: host hücresi (görünen ad + soluk ham host), arama kutusu genişliği. */
+.ext-list-host { font-weight: 500; }
+.ext-list-host__raw { color: var(--text3); font-weight: 400; }
+.ext-list-q { width: 260px; }

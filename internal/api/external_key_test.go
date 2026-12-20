@@ -3,7 +3,7 @@ package api
 // external_key_test.go — v0.10.2669 (External audit Dilim 3). /api/external
 // üç ucunun önbellek anahtarı TÜM girdileri taşır (CLAUDE.md cache key
 // kuralı, v0.5.187 çapraz zehirlenme): host, path (+ verilip verilmediği),
-// env, scope, q, sort, order, limit, offset, envelope, okuma planı (tablo +
+// env, scope, q, method (v0.10.2671), sort, order, limit, offset, okuma planı (tablo +
 // MV/geri dönüş) ve pencere kovası. Biri unutulursa iki farklı isteğin
 // yükü aynı slottan servis edilir — ör. "Tümü" kapsamının listesi "Dış"
 // isteğine, ya da topology geri dönüşünün yükü MV dolduktan sonra.
@@ -20,8 +20,8 @@ import (
 
 func TestExternalKeyHashesEveryInput(t *testing.T) {
 	base := externalKeyInput{Kind: "paths", Host: "api.vendor.test", Path: "/v1/x", HasPath: true,
-		Env: "prod", Scope: chstore.OutboundScopeExternal, Q: "v1", Sort: "calls", Order: "desc",
-		Limit: 50, Offset: 0, Envelope: false, Table: "outbound_summary_1m", MV: true, Bucket: "live:1h0m0s"}
+		Env: "prod", Scope: chstore.OutboundScopeExternal, Q: "v1", Method: "GET", Sort: "calls", Order: "desc",
+		Limit: 50, Offset: 0, Table: "outbound_summary_1m", MV: true, Bucket: "live:1h0m0s"}
 	k0 := externalKey(base)
 	if k0 != externalKey(base) {
 		t.Fatal("anahtar kararlı değil")
@@ -30,21 +30,21 @@ func TestExternalKeyHashesEveryInput(t *testing.T) {
 		t.Errorf("aile öneki: %s", k0)
 	}
 	mut := map[string]func(*externalKeyInput){
-		"Kind":     func(i *externalKeyInput) { i.Kind = "host" },
-		"Host":     func(i *externalKeyInput) { i.Host = "api.vendor.test2" },
-		"Path":     func(i *externalKeyInput) { i.Path = "/v1/y" },
-		"HasPath":  func(i *externalKeyInput) { i.HasPath = false },
-		"Env":      func(i *externalKeyInput) { i.Env = "uat" },
-		"Scope":    func(i *externalKeyInput) { i.Scope = chstore.OutboundScopeAll },
-		"Q":        func(i *externalKeyInput) { i.Q = "v2" },
-		"Sort":     func(i *externalKeyInput) { i.Sort = "p99Ms" },
-		"Order":    func(i *externalKeyInput) { i.Order = "asc" },
-		"Limit":    func(i *externalKeyInput) { i.Limit = 51 },
-		"Offset":   func(i *externalKeyInput) { i.Offset = 50 },
-		"Envelope": func(i *externalKeyInput) { i.Envelope = true },
-		"Table":    func(i *externalKeyInput) { i.Table = "outbound_summary_5m" },
-		"MV":       func(i *externalKeyInput) { i.MV = false },
-		"Bucket":   func(i *externalKeyInput) { i.Bucket = "live:6h0m0s" },
+		"Kind":    func(i *externalKeyInput) { i.Kind = "host" },
+		"Host":    func(i *externalKeyInput) { i.Host = "api.vendor.test2" },
+		"Path":    func(i *externalKeyInput) { i.Path = "/v1/y" },
+		"HasPath": func(i *externalKeyInput) { i.HasPath = false },
+		"Env":     func(i *externalKeyInput) { i.Env = "uat" },
+		"Scope":   func(i *externalKeyInput) { i.Scope = chstore.OutboundScopeAll },
+		"Q":       func(i *externalKeyInput) { i.Q = "v2" },
+		"Method":  func(i *externalKeyInput) { i.Method = "POST" },
+		"Sort":    func(i *externalKeyInput) { i.Sort = "p99Ms" },
+		"Order":   func(i *externalKeyInput) { i.Order = "asc" },
+		"Limit":   func(i *externalKeyInput) { i.Limit = 51 },
+		"Offset":  func(i *externalKeyInput) { i.Offset = 50 },
+		"Table":   func(i *externalKeyInput) { i.Table = "outbound_summary_5m" },
+		"MV":      func(i *externalKeyInput) { i.MV = false },
+		"Bucket":  func(i *externalKeyInput) { i.Bucket = "live:6h0m0s" },
 	}
 	// Her alan için bir mutasyon olmalı — yeni alan eklenip teste
 	// eklenmezse bu test düşer.

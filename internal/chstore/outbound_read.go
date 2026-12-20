@@ -264,6 +264,11 @@ type OutboundReadQuery struct {
 	Env      string // deploy_env; boş = tümü
 	Scope    OutboundScope
 	Q        string // liste: host araması; yol sayfası: yol araması (harf duyarsız alt dizgi)
+	// Method — v0.10.2671 (Dilim 4, operatör kararı 2026-12-20 "yol detayına
+	// metot süzgeci"): YALNIZ yol sayfası (satırlar + odak trendi) okur; MV'nin
+	// method kolonuna eşitlik (http_method | rpc_system). Liste ve detay
+	// okumaları bu alanı görmez (detay temizler).
+	Method string
 }
 
 // outboundHostsSQL — SAF: liste. Bind: bucketStart, to, [env], [q], [kapsam ×4].
@@ -336,8 +341,8 @@ type ExternalSparkPoint struct {
 	Errors uint64 `json:"errors"`
 }
 
-// ExternalHostsPage — /api/external zarfı (envelope=1). Varsayılan yanıt
-// bugünkü gibi çıplak Hosts dizisi (FE Dilim 4'e kadar).
+// ExternalHostsPage — /api/external yanıtı. v0.10.2671 (Dilim 4, operatör
+// kararı): tek biçim bu zarf; çıplak dizi yolu ve ?envelope= kaldırıldı.
 type ExternalHostsPage struct {
 	Hosts        []ExternalHost `json:"hosts"`
 	Source       string         `json:"source"`
@@ -485,11 +490,14 @@ type ExternalHostSummary struct {
 }
 
 // outboundHostWhere — tek host okumalarının WHERE'i (ORDER BY öneki host).
-// Bind: host, [path], bucketStart, to, [env], [q].
-func outboundHostWhere(hasPath, hasEnv, hasQ bool) string {
+// Bind: host, [path], [method], bucketStart, to, [env], [q].
+func outboundHostWhere(hasPath, hasMethod, hasEnv, hasQ bool) string {
 	p := ""
 	if hasPath {
 		p = " AND path = ?"
+	}
+	if hasMethod {
+		p += " AND method = ?"
 	}
 	return `
 		WHERE host = ?` + p + `
@@ -501,7 +509,7 @@ func outboundSummarySQL(table string, hasEnv bool) string {
 	return `
 		SELECT ` + outboundREDCols + `,
 		       uniqExact(service_name) AS callers
-		FROM ` + outboundTableOf(table) + outboundHostWhere(false, hasEnv, false) + `
+		FROM ` + outboundTableOf(table) + outboundHostWhere(false, false, hasEnv, false) + `
 		LIMIT 1
 		` + outboundSettings()
 }
@@ -512,19 +520,19 @@ func outboundCallersSQL(table string, hasEnv bool) string {
 		SELECT service_name,
 		       ` + outboundREDCols + `,
 		       ` + outboundLabelsSQL(5) + ` AS labels
-		FROM ` + outboundTableOf(table) + outboundHostWhere(false, hasEnv, false) + `
+		FROM ` + outboundTableOf(table) + outboundHostWhere(false, false, hasEnv, false) + `
 		GROUP BY service_name
 		ORDER BY calls DESC, service_name ASC
 		LIMIT ` + fmt.Sprint(outboundCallersLimit) + `
 		` + outboundSettings()
 }
 
-// outboundTrendSQL — SAF: tek hostun (ya da host+yolun) kova serisi.
-func outboundTrendSQL(table string, hasPath, hasEnv bool) string {
+// outboundTrendSQL — SAF: tek hostun (ya da host+yolun[+metodun]) kova serisi.
+func outboundTrendSQL(table string, hasPath, hasMethod, hasEnv bool) string {
 	return `
 		SELECT toInt64(toUnixTimestamp(time_bucket)) AS bucket,
 		       ` + outboundREDCols + `
-		FROM ` + outboundTableOf(table) + outboundHostWhere(hasPath, hasEnv, false) + `
+		FROM ` + outboundTableOf(table) + outboundHostWhere(hasPath, hasMethod, hasEnv, false) + `
 		GROUP BY time_bucket
 		ORDER BY time_bucket ASC
 		LIMIT ` + fmt.Sprint(outboundTrendLimit) + `
@@ -532,10 +540,13 @@ func outboundTrendSQL(table string, hasPath, hasEnv bool) string {
 }
 
 // outboundArgs — tek host bind listesi (outboundHostWhere sırası).
-func outboundArgs(host string, path *string, bucketStart, to time.Time, env, q string) []any {
+func outboundArgs(host string, path *string, method string, bucketStart, to time.Time, env, q string) []any {
 	args := []any{host}
 	if path != nil {
 		args = append(args, *path)
+	}
+	if method != "" {
+		args = append(args, method)
 	}
 	args = append(args, bucketStart, to)
 	if env != "" {
@@ -585,7 +596,7 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
 	}
 	conn := s.telemetryReadConn()
 	bucketStart := q.From.Truncate(time.Duration(plan.BucketSec) * time.Second)
-	args := outboundArgs(host, nil, bucketStart, q.To, q.Env, "")
+	args := outboundArgs(host, nil, "", bucketStart, q.To, q.Env, "")
 	hasEnv := q.Env != ""
 
 	// Özet (karolar).
@@ -630,7 +641,7 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
 	}
 
 	// Trend.
-	if d.Trend, err = s.outboundTrend(ctx, table, plan.BucketSec, args, false, hasEnv, bucketStart); err != nil {
+	if d.Trend, err = s.outboundTrend(ctx, table, plan.BucketSec, args, false, false, hasEnv, bucketStart); err != nil {
 		return nil, err
 	}
 
@@ -638,6 +649,7 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
 	// Hata YUTULMAZ ama detayı öldürmez (external.go v0.9.1255 duruşu).
 	d.PathsWindowS = int64(q.To.Sub(q.From) / time.Second)
 	q.Q = "" // detayın arama girdisi yok; liste araması yol süzgecine sızmasın
+	q.Method = ""
 	pg, perr := s.outboundPathsMV(ctx, table, plan.BucketSec, host, q, OutboundPathsSort{Key: "calls", Desc: true}, outboundDetailPaths, 0)
 	if perr != nil {
 		d.PathsError = perr.Error()
@@ -648,9 +660,9 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
 }
 
 // outboundTrend — tek host (ya da host+yol) kova serisi.
-func (s *Store) outboundTrend(ctx context.Context, table string, bucketSec int, args []any, hasPath, hasEnv bool, bucketStart time.Time) ([]ExternalTrendPoint, error) {
+func (s *Store) outboundTrend(ctx context.Context, table string, bucketSec int, args []any, hasPath, hasMethod, hasEnv bool, bucketStart time.Time) ([]ExternalTrendPoint, error) {
 	out := []ExternalTrendPoint{}
-	rows, err := s.telemetryReadConn().Query(ctx, s.weighSQL(outboundTrendSQL(table, hasPath, hasEnv), bucketStart, table), args...)
+	rows, err := s.telemetryReadConn().Query(ctx, s.weighSQL(outboundTrendSQL(table, hasPath, hasMethod, hasEnv), bucketStart, table), args...)
 	if err != nil {
 		return nil, fmt.Errorf("external trend (%s): %w", table, err)
 	}
@@ -761,8 +773,9 @@ func ClampOutboundPaging(limit, offset, def int) (int, int) {
 
 // outboundPathsSQL — SAF: tek hostun yol sayfası. total = sayfalamadan önceki
 // grup sayısı (pencere fonksiyonu GROUP BY'dan sonra koşar). Bind: host,
-// bucketStart, to, [env], [q], limit, offset.
-func outboundPathsSQL(table string, sort OutboundPathsSort, hasEnv, hasQ bool) string {
+// [method], bucketStart, to, [env], [q], limit, offset. Metot süzgeci verilince
+// satırlar ve `methods` o metoda daralır (yol başına tek satır kalır).
+func outboundPathsSQL(table string, sort OutboundPathsSort, hasMethod, hasEnv, hasQ bool) string {
 	col, ok := outboundPathSortCols[sort.Key]
 	if !ok {
 		col = "calls"
@@ -777,7 +790,7 @@ func outboundPathsSQL(table string, sort OutboundPathsSort, hasEnv, hasQ bool) s
 		       ` + outboundREDCols + `,
 		       errors / nullIf(calls, 0)                                        AS err_rate,
 		       count() OVER ()                                                  AS total
-		FROM ` + outboundTableOf(table) + outboundHostWhere(false, hasEnv, hasQ) + `
+		FROM ` + outboundTableOf(table) + outboundHostWhere(false, hasMethod, hasEnv, hasQ) + `
 		GROUP BY path
 		ORDER BY ` + col + ` ` + dir + `, path ASC
 		LIMIT ? OFFSET ?
@@ -786,21 +799,25 @@ func outboundPathsSQL(table string, sort OutboundPathsSort, hasEnv, hasQ bool) s
 
 // ExternalPathsPage — /api/external/host/paths yanıtı.
 type ExternalPathsPage struct {
-	Host       string             `json:"host"`
-	Source     string             `json:"source"` // outbound_summary_1m | outbound_summary_5m | spans
-	BucketSec  int                `json:"bucketSec"`
-	WindowS    int64              `json:"windowS"` // yolların GERÇEKTEN kapsadığı saniye (ham geri dönüş ≤ 6 sa)
-	Scope      OutboundScope      `json:"scope"`
-	Env        string             `json:"env,omitempty"`
-	EnvIgnored bool               `json:"envIgnored,omitempty"`
-	OutOfScope bool               `json:"outOfScope,omitempty"`
-	Sort       string             `json:"sort"`
-	Order      string             `json:"order"`
-	Limit      int                `json:"limit"`
-	Offset     int                `json:"offset"`
-	Total      uint64             `json:"total"`
-	Rows       []ExternalPathRow  `json:"rows"`
-	Focus      *ExternalPathFocus `json:"focus,omitempty"`
+	Host       string        `json:"host"`
+	Source     string        `json:"source"` // outbound_summary_1m | outbound_summary_5m | spans
+	BucketSec  int           `json:"bucketSec"`
+	WindowS    int64         `json:"windowS"` // yolların GERÇEKTEN kapsadığı saniye (ham geri dönüş ≤ 6 sa)
+	Scope      OutboundScope `json:"scope"`
+	Env        string        `json:"env,omitempty"`
+	EnvIgnored bool          `json:"envIgnored,omitempty"`
+	OutOfScope bool          `json:"outOfScope,omitempty"`
+	// v0.10.2671 — metot süzgeci (yalnız MV yolu). Ham geri dönüş yolu metot
+	// kırılımı taşımaz → süzgeç uygulanamaz ve ilan edilir (MethodIgnored).
+	Method        string             `json:"method,omitempty"`
+	MethodIgnored bool               `json:"methodIgnored,omitempty"`
+	Sort          string             `json:"sort"`
+	Order         string             `json:"order"`
+	Limit         int                `json:"limit"`
+	Offset        int                `json:"offset"`
+	Total         uint64             `json:"total"`
+	Rows          []ExternalPathRow  `json:"rows"`
+	Focus         *ExternalPathFocus `json:"focus,omitempty"`
 }
 
 // ExternalPathFocus — ?path= ile tek yol odaklı trend.
@@ -820,7 +837,7 @@ func (s *Store) GetOutboundHostPaths(ctx context.Context, plan OutboundPlan, hos
 		order = "desc"
 	}
 	base := &ExternalPathsPage{Host: host, Source: plan.Source(OutboundSourceSpans), BucketSec: plan.BucketSec,
-		WindowS: int64(q.To.Sub(q.From) / time.Second), Scope: q.Scope, Env: q.Env,
+		WindowS: int64(q.To.Sub(q.From) / time.Second), Scope: q.Scope, Env: q.Env, Method: q.Method,
 		Sort: srt.Key, Order: order, Limit: limit, Offset: offset, Rows: []ExternalPathRow{}}
 	if host == "" {
 		return base, nil
@@ -845,7 +862,7 @@ func (s *Store) GetOutboundHostPaths(ctx context.Context, plan OutboundPlan, hos
 	if focusPath != nil {
 		bucketStart := q.From.Truncate(time.Duration(plan.BucketSec) * time.Second)
 		pts, err := s.outboundTrend(ctx, table, plan.BucketSec,
-			outboundArgs(host, focusPath, bucketStart, q.To, q.Env, ""), true, q.Env != "", bucketStart)
+			outboundArgs(host, focusPath, q.Method, bucketStart, q.To, q.Env, ""), true, q.Method != "", q.Env != "", bucketStart)
 		if err != nil {
 			return nil, err
 		}
@@ -862,9 +879,9 @@ type outboundPathsResult struct {
 func (s *Store) outboundPathsMV(ctx context.Context, table string, bucketSec int, host string, q OutboundReadQuery,
 	srt OutboundPathsSort, limit, offset int) (*outboundPathsResult, error) {
 	bucketStart := q.From.Truncate(time.Duration(bucketSec) * time.Second)
-	args := append(outboundArgs(host, nil, bucketStart, q.To, q.Env, q.Q), limit, offset)
+	args := append(outboundArgs(host, nil, q.Method, bucketStart, q.To, q.Env, q.Q), limit, offset)
 	rows, err := s.telemetryReadConn().Query(ctx,
-		s.weighSQL(outboundPathsSQL(table, srt, q.Env != "", q.Q != ""), bucketStart, table), args...)
+		s.weighSQL(outboundPathsSQL(table, srt, q.Method != "", q.Env != "", q.Q != ""), bucketStart, table), args...)
 	if err != nil {
 		return nil, fmt.Errorf("external yollar (%s): %w", table, err)
 	}
@@ -891,6 +908,7 @@ func (s *Store) outboundPathsFallback(ctx context.Context, base *ExternalPathsPa
 	srt OutboundPathsSort, limit, offset int) (*ExternalPathsPage, error) {
 	base.BucketSec = 0
 	base.EnvIgnored = q.Env != ""
+	base.MethodIgnored = q.Method != ""
 	pFrom, pTo := clampExternalPathsWindow(q.From, q.To)
 	base.WindowS = int64(pTo.Sub(pFrom) / time.Second)
 	callers, err := s.externalHostCallers(ctx, host, q.From, q.To)

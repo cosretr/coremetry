@@ -5,9 +5,10 @@ import { tf, useLang } from '@/lib/i18n';
 import type { ExternalPathRow } from '@/lib/types';
 
 // ExternalPaths — v0.9.1255. Bir dış bağımlılığın "en çok çağrılan
-// yollar" kırılımı. İKİ yerde çiziliyor: /external çekmecesi (tam RED
-// kolonları) ve topolojinin pin'li düğüm kartı (dense, ilk 5 — kart
-// 240px).
+// yollar" kırılımı. v0.10.2671'den beri YALNIZ topolojinin pin'li düğüm
+// kartında çiziliyor (dense, ilk 5 — kart 240px); /external/host sayfasının
+// yol tablosu sunucu sayfalı (pages/external/hostSections.tsx), boş / hata /
+// kırpılmış pencere metinleri aynı extPaths.* kataloğundan.
 //
 // Neden ortak bileşen: boş / hata / kırpılmış-pencere üçlüsünün
 // SÖYLEDİĞİ şey iki yüzeyde de aynı olmalı. "Yol yok" ile "okuma

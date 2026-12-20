@@ -168,13 +168,17 @@ func TestOutboundSQLBounds(t *testing.T) {
 			{"liste env+q+kapsam", outboundHostsSQL(table, true, true, scopeSQL), 4 + len(scopeArgs), false},
 			{"spark", outboundSparkSQL(table, 120, false), 3, false},
 			{"spark env", outboundSparkSQL(table, 120, true), 4, false},
-			{"özet", outboundSummarySQL(table, false), len(outboundArgs("h", nil, from, to, "", "")), true},
-			{"özet env", outboundSummarySQL(table, true), len(outboundArgs("h", nil, from, to, "e", "")), true},
-			{"çağıranlar", outboundCallersSQL(table, true), len(outboundArgs("h", nil, from, to, "e", "")), true},
-			{"trend", outboundTrendSQL(table, false, false), len(outboundArgs("h", nil, from, to, "", "")), true},
-			{"odak trend", outboundTrendSQL(table, true, true), len(outboundArgs("h", &p, from, to, "e", "")), true},
-			{"yollar", outboundPathsSQL(table, OutboundPathsSort{Key: "p95Ms", Desc: true}, true, true),
-				len(outboundArgs("h", nil, from, to, "e", "q")) + 2, true},
+			{"özet", outboundSummarySQL(table, false), len(outboundArgs("h", nil, "", from, to, "", "")), true},
+			{"özet env", outboundSummarySQL(table, true), len(outboundArgs("h", nil, "", from, to, "e", "")), true},
+			{"çağıranlar", outboundCallersSQL(table, true), len(outboundArgs("h", nil, "", from, to, "e", "")), true},
+			{"trend", outboundTrendSQL(table, false, false, false), len(outboundArgs("h", nil, "", from, to, "", "")), true},
+			{"odak trend", outboundTrendSQL(table, true, false, true), len(outboundArgs("h", &p, "", from, to, "e", "")), true},
+			// v0.10.2671 — metot süzgeçli odak trendi ve yol sayfası.
+			{"odak trend metot", outboundTrendSQL(table, true, true, true), len(outboundArgs("h", &p, "GET", from, to, "e", "")), true},
+			{"yollar", outboundPathsSQL(table, OutboundPathsSort{Key: "p95Ms", Desc: true}, false, true, true),
+				len(outboundArgs("h", nil, "", from, to, "e", "q")) + 2, true},
+			{"yollar metot", outboundPathsSQL(table, OutboundPathsSort{Key: "calls", Desc: true}, true, true, true),
+				len(outboundArgs("h", nil, "POST", from, to, "e", "q")) + 2, true},
 		}
 		for _, c := range cases {
 			for _, must := range []string{"LIMIT ", "max_execution_time = ", "time_bucket >= ? AND time_bucket < ?", "FROM " + want + "\n"} {
@@ -204,8 +208,8 @@ func TestOutboundSQLWeighable(t *testing.T) {
 	cov := weightCov{since: time.Unix(1, 0), full: true}
 	for name, sql := range map[string]string{
 		"liste":  outboundHostsSQL(outboundTableFine, false, false, ""),
-		"trend":  outboundTrendSQL(outboundTableFine, false, false),
-		"yollar": outboundPathsSQL(outboundTableCoarse, OutboundPathsSort{Key: "calls", Desc: true}, false, false),
+		"trend":  outboundTrendSQL(outboundTableFine, false, false, false),
+		"yollar": outboundPathsSQL(outboundTableCoarse, OutboundPathsSort{Key: "calls", Desc: true}, false, false, false),
 	} {
 		w := weighSQLWith(cov, sql)
 		for _, must := range []string{"w_span_count_state", "w_error_count_state", "w_duration_q_state"} {
@@ -238,12 +242,12 @@ func TestOutboundPathsSortAndPaging(t *testing.T) {
 		}
 	}
 	// Beyaz liste dışı anahtar SQL'e girmez.
-	if sql := outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: "x; DROP"}, false, false); strings.Contains(sql, "DROP") ||
+	if sql := outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: "x; DROP"}, false, false, false); strings.Contains(sql, "DROP") ||
 		!strings.Contains(sql, "ORDER BY calls ASC, path ASC") {
 		t.Errorf("sıralama beyaz listesi delindi:\n%s", sql)
 	}
 	for k, col := range outboundPathSortCols {
-		if !strings.Contains(outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: k, Desc: true}, false, false), "ORDER BY "+col+" DESC, path ASC") {
+		if !strings.Contains(outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: k, Desc: true}, false, false, false), "ORDER BY "+col+" DESC, path ASC") {
 			t.Errorf("sıralama %s → %s SQL'e yansımadı", k, col)
 		}
 	}
@@ -330,5 +334,53 @@ func TestOutboundSummaryAndTrendPoint(t *testing.T) {
 		if p.Rps != c.rps || p.ErrorRate != c.er {
 			t.Errorf("trendPointOf(%d): %+v", c.sec, p)
 		}
+	}
+}
+
+// TestOutboundMethodFilter — v0.10.2671 (External audit Dilim 4; operatör
+// kararı 2026-12-20: "yol tablosu yol başına tek satır, yol detayına metot
+// süzgeci"). Metot süzgeci yol sayfasının ve odak trendinin WHERE'ine
+// `method = ?` olarak girer, bind'i host/yol'dan HEMEN sonra ve zaman
+// aralığından önce gelir (outboundHostWhere sırası); süzgeçsiz metin
+// öncekiyle bayt bayt aynı kalır. Bind sırası kayarsa clickhouse-go zaman
+// değerini method kolonuna bağlar — sessiz boş sonuç.
+func TestOutboundMethodFilter(t *testing.T) {
+	to := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	from := to.Add(-time.Hour)
+	p := "/v1/x"
+	for _, c := range []struct {
+		name   string
+		sql    string
+		method bool
+	}{
+		{"yollar", outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: "calls", Desc: true}, true, false, false), true},
+		{"odak trend", outboundTrendSQL(outboundTableFine, true, true, false), true},
+		{"yollar süzgeçsiz", outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: "calls", Desc: true}, false, false, false), false},
+		{"özet", outboundSummarySQL(outboundTableFine, false), false},
+		{"çağıranlar", outboundCallersSQL(outboundTableFine, false), false},
+	} {
+		has := strings.Contains(c.sql, "AND method = ?")
+		if has != c.method {
+			t.Errorf("%s: method yüklemi = %v, beklenen %v:\n%s", c.name, has, c.method, c.sql)
+		}
+		if c.method {
+			// method yüklemi zaman aralığından ÖNCE (bind sırası).
+			if strings.Index(c.sql, "AND method = ?") > strings.Index(c.sql, "time_bucket >= ?") {
+				t.Errorf("%s: method yüklemi zaman aralığından sonra — bind sırası kayar", c.name)
+			}
+		}
+	}
+	args := outboundArgs("h", &p, "GET", from, to, "e", "")
+	want := []any{"h", p, "GET", from, to, "e"}
+	if len(args) != len(want) {
+		t.Fatalf("args = %v", args)
+	}
+	for i := range want {
+		if args[i] != want[i] {
+			t.Errorf("arg %d = %v, beklenen %v", i, args[i], want[i])
+		}
+	}
+	if a := outboundArgs("h", nil, "", from, to, "", ""); len(a) != 3 {
+		t.Errorf("süzgeçsiz args = %v", a)
 	}
 }

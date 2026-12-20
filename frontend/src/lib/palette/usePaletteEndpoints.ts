@@ -10,6 +10,9 @@ import { oracleOperationQuery, oraclePaletteResults } from '@/lib/paletteOracle'
 import type { PaletteResult } from './pages';
 import { TRACE_ID_RE } from './results';
 import { PALETTE_DEBOUNCE_MS, paletteServiceQuery } from './usePaletteServices';
+import { timeRangeToNs } from '@/lib/utils';
+import { t, currentLang } from '@/lib/i18n';
+import { externalHostHref } from '@/pages/external/externalHostHref';
 
 export const PALETTE_ENDPOINT_LIMIT = 6;
 export const PALETTE_ORACLE_LIMIT = 6;
@@ -65,4 +68,47 @@ export function usePaletteOracleOps(query: string, open: boolean, locationSearch
     return () => { cancelled = true; clearTimeout(t); };
   }, [query, open, locationSearch]);
   return oracleOps;
+}
+
+export const PALETTE_EXTERNAL_LIMIT = 5;
+
+/** Dış host araması için sorgu (pure): ≥3 karakter ve trace id değil. */
+export function paletteExternalQuery(query: string): string | null {
+  const q = query.trim();
+  return q.length < 3 || TRACE_ID_RE.test(q) ? null : q;
+}
+
+/**
+ * v0.10.2671 (External audit Dilim 4) — ⌘K'den /external/host: sunucu
+ * tarafı host araması (/api/external?q=, MV + 30 sn serveCached), mevcut
+ * pencere, varsayılan "Dış" kapsamı. ≥3 karakter (liste okuması host
+ * kümesini tarar; endpoint aramasından bir harf daha seçici), 200 ms
+ * debounce + bayat yanıt bekçisi; en çok 5 satır.
+ */
+export function usePaletteExternalHosts(query: string, open: boolean, locationSearch: string): PaletteResult[] {
+  const [hosts, setHosts] = useState<PaletteResult[]>([]);
+  useEffect(() => {
+    const q = paletteExternalQuery(query);
+    if (!open || !q) { setHosts([]); return; }
+    let cancelled = false;
+    const tm = window.setTimeout(() => {
+      const win = currentRange(locationSearch);
+      const { from, to } = timeRangeToNs(win);
+      api.external({ from, to, q })
+        .then(r => {
+          if (cancelled) return;
+          const hint = t('outb.palette.hint', currentLang());
+          setHosts((r?.hosts ?? []).slice(0, PALETTE_EXTERNAL_LIMIT).map(h => ({
+            kind: 'endpoint' as const,
+            group: 'external' as const,
+            label: h.display ? `${h.display} (${h.host})` : h.host,
+            hint,
+            to: externalHostHref(h.host),
+          })));
+        })
+        .catch(() => { if (!cancelled) setHosts([]); });
+    }, PALETTE_DEBOUNCE_MS);
+    return () => { cancelled = true; clearTimeout(tm); };
+  }, [query, open, locationSearch]);
+  return hosts;
 }

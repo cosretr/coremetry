@@ -8,9 +8,9 @@ package api
 // 1 ve 3): üç uç outbound_summary_{1m,5m} MV'lerinden okur (Dilim 2), kavram
 // ve SQL internal/chstore/outbound_read.go.
 //
-//	GET /api/external?from=&to=&env=&scope=&q=&envelope=
+//	GET /api/external?from=&to=&env=&scope=&q=
 //	GET /api/external/host?host=&from=&to=&env=&scope=
-//	GET /api/external/host/paths?host=&from=&to=&env=&scope=&q=&sort=&order=&limit=&offset=&path=
+//	GET /api/external/host/paths?host=&from=&to=&env=&scope=&q=&method=&sort=&order=&limit=&offset=&path=
 //
 // Kaynak: pencere ≤ 6 sa ve 1m tablo pencere başını kapsıyorsa 1m, aksi 5m;
 // MV pencere başını hiç kapsamıyorsa (geri dolum yok) bugünkü okuma — liste
@@ -18,11 +18,13 @@ package api
 // alanıyla söyler. scope: external (varsayılan; bugünkü /api/external
 // kümesi) | all (MV'deki her giden host).
 //
-// YANIT SÖZLEŞMESİ: FE Dilim 4'e kadar eski alanlarla çalışıyor. Liste
-// varsayılan olarak bugünkü gibi ÇIPLAK DİZİ döner (satırlara yeni alanlar
-// eklenir: p50Ms, p95Ms, spark); zarf (source, bucketSec, sparkStepSec,
-// envIgnored, scopeIgnored) yalnız ?envelope=1 ile. Detay nesnesi bugünkü
-// alanların hepsini taşır, yenileri ekler (summary, source, bucketSec, …).
+// YANIT SÖZLEŞMESİ: v0.10.2671 (Dilim 4, operatör kararı 2026-12-20) —
+// liste TEK biçimde döner: zarf (hosts, source, bucketSec, sparkStepSec,
+// envIgnored, scopeIgnored). Dilim 3'ün çıplak dizi yolu ve ?envelope=
+// parametresi FE zarfa geçtiği commit'te kaldırıldı (geri uyumluluk şimi
+// yok; tek tüketici /external sayfasıydı). Detay nesnesi çekmece alanlarını
+// taşımayı sürdürür (topoloji düğüm kartı /api/external/host okuyor).
+// Yol sayfası ?method= ile metoda süzülür (satırlar + ?path= odak trendi).
 //
 // NEDEN kendi dosyasında + registerRoutesExtra: api.go büyümez
 // (TestApiGoDoesNotGrow). v0.10.2669 aile kaydı api.go'dan buraya taşındı
@@ -62,27 +64,29 @@ const (
 	externalQMax    = 200
 	externalHostMax = 512
 	externalPathMax = 1024
+	// externalMethodMax — HTTP metodu ya da rpc.system; ikisi de kısa.
+	externalMethodMax = 32
 )
 
 // externalKeyInput — önbellek anahtarının girdileri. Yeni bir parametre
 // eklenirse BURAYA eklenir; externalKey hepsini hash'ler
 // (external_key_test.go her alanın anahtarı değiştirdiğini pinler).
 type externalKeyInput struct {
-	Kind     string // list | host | paths
-	Host     string
-	Path     string
-	HasPath  bool // ?path= verildi mi ("" = URL'siz yol, odak yok'tan ayrı)
-	Env      string
-	Scope    chstore.OutboundScope
-	Q        string
-	Sort     string
-	Order    string
-	Limit    int
-	Offset   int
-	Envelope bool
-	Table    string // okuma planı
-	MV       bool
-	Bucket   string // cacheBucket(from, to)
+	Kind    string // list | host | paths
+	Host    string
+	Path    string
+	HasPath bool // ?path= verildi mi ("" = URL'siz yol, odak yok'tan ayrı)
+	Env     string
+	Scope   chstore.OutboundScope
+	Q       string
+	Method  string // yalnız paths (v0.10.2671)
+	Sort    string
+	Order   string
+	Limit   int
+	Offset  int
+	Table   string // okuma planı
+	MV      bool
+	Bucket  string // cacheBucket(from, to)
 }
 
 // externalKey — SAF: alanlar NUL ile ayrılı FNV-64a (dbDetailTrendKey
@@ -91,13 +95,15 @@ func externalKey(in externalKeyInput) string {
 	h := fnv.New64a()
 	for _, f := range []string{
 		in.Kind, in.Host, in.Path, strconv.FormatBool(in.HasPath), in.Env, string(in.Scope), in.Q,
-		in.Sort, in.Order, strconv.Itoa(in.Limit), strconv.Itoa(in.Offset), strconv.FormatBool(in.Envelope),
+		in.Method, in.Sort, in.Order, strconv.Itoa(in.Limit), strconv.Itoa(in.Offset),
 		in.Table, strconv.FormatBool(in.MV),
 	} {
 		h.Write([]byte(f))
 		h.Write([]byte{0})
 	}
-	return fmt.Sprintf("external:v2:%s:%x:%s", in.Kind, h.Sum64(), in.Bucket)
+	// v3: v0.10.2671 — liste yükü tek biçim (zarf); eski sürümün çıplak dizi
+	// slotu aynı anahtarla okunmasın.
+	return fmt.Sprintf("external:v3:%s:%x:%s", in.Kind, h.Sum64(), in.Bucket)
 }
 
 // externalCommon — üç ucun ortak girdileri; hata → 400 metni.
@@ -147,19 +153,11 @@ func (s *Server) getExternalHosts(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, bad)
 		return
 	}
-	envelope := r.URL.Query().Get("envelope") == "1"
 	plan := s.store.OutboundPlan(r.Context(), c.from, c.to)
 	key := externalKey(externalKeyInput{Kind: "list", Env: c.env, Scope: c.scope, Q: c.q,
-		Envelope: envelope, Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
+		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		page, err := s.store.GetOutboundHosts(ctx, plan, c.readQuery())
-		if err != nil {
-			return nil, err
-		}
-		if envelope {
-			return page, nil
-		}
-		return page.Hosts, nil
+		return s.store.GetOutboundHosts(ctx, plan, c.readQuery())
 	})
 }
 
@@ -208,6 +206,11 @@ func (s *Server) getExternalHostPaths(w http.ResponseWriter, r *http.Request) {
 		}
 		focus = &path
 	}
+	method := strings.TrimSpace(qs.Get("method"))
+	if len(method) > externalMethodMax {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("method en çok %d bayt", externalMethodMax))
+		return
+	}
 	srt := chstore.ParseOutboundPathsSort(qs.Get("sort"), qs.Get("order"))
 	order := "asc"
 	if srt.Desc {
@@ -217,9 +220,11 @@ func (s *Server) getExternalHostPaths(w http.ResponseWriter, r *http.Request) {
 	limit, offset := chstore.ClampOutboundPaging(parseInt(qs.Get("limit"), 50), parseInt(qs.Get("offset"), 0), 50)
 	plan := s.store.OutboundPlan(r.Context(), c.from, c.to)
 	key := externalKey(externalKeyInput{Kind: "paths", Host: host, Path: path, HasPath: hasPath,
-		Env: c.env, Scope: c.scope, Q: c.q, Sort: srt.Key, Order: order, Limit: limit, Offset: offset,
+		Env: c.env, Scope: c.scope, Q: c.q, Method: method, Sort: srt.Key, Order: order, Limit: limit, Offset: offset,
 		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		return s.store.GetOutboundHostPaths(ctx, plan, host, c.readQuery(), srt, limit, offset, focus)
+		rq := c.readQuery()
+		rq.Method = method
+		return s.store.GetOutboundHostPaths(ctx, plan, host, rq, srt, limit, offset, focus)
 	})
 }

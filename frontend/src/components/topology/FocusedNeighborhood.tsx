@@ -426,13 +426,14 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
   // davranışı bu yüzden aynen duruyor, kart yalnız SABİTLENİNCE
   // zenginleşiyor.
   //
-  // queryKey /external çekmecesiyle BİREBİR aynı → aynı hostu iki
-  // yüzeyde de açmak tek istek. staleTime = sunucu TTL'i (30s).
+  // queryKey /external/host sayfasıyla BİREBİR aynı biçim (v0.10.2671: +env,
+  // +kapsam; kart ortamsız ve varsayılan "Dış" kapsamda) → aynı hostu iki
+  // yüzeyde açmak tek istek. staleTime = sunucu TTL'i (30s).
   const hoverVia = hoverNode ? viaHostsInto(nb.edges, hoverNode.id) : [];
   const extHost = externalPinHost(pinnedNode);
   const extDetail = useQuery({
-    queryKey: ['external-host', extHost, from, to],
-    queryFn: () => api.externalHost(extHost!, from, to),
+    queryKey: ['external-host', extHost, from, to, '', 'external'],
+    queryFn: ({ signal }) => api.externalHost(extHost!, from, to, { scope: 'external' }, signal),
     enabled: !!extHost,
     staleTime: 30_000,
   });

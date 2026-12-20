@@ -18519,3 +18519,33 @@ Kaynak: `docs/audit/external-outbound-audit.md` "Kararlar" (operatör, 2026-12-2
   bind sayısı), `retention_enforce_test.go` (hedefler); `outbound_summary_chsmoke_test.go` gerçek CH: yeni vakalar +
   her host için ham geri dönüş yol kümesi = MV yol kümesi. `scripts/chsmoke.sh run` CH 26.2.4.23 boş veritabanında
   yeşil.
+
+## 2026-12-20 — v0.10.2671 — External: liste RED sütunları, detay grafikleri, sayfalı yol tablosu (External audit Dilim 4)
+
+Kaynak: `docs/audit/external-outbound-audit.md` §A "UI", dilim tablosu 4. satır, "Kararlar" (soru 3 Dış/Tümü, soru 4
+çekmece kalkar, Dilim 4 kapsamı: zarf + yol başına tek satır + metot süzgeci). Operatörün aynı gün attığı
+`/external/host` sayfası (ExternalHostDetail.tsx, "Yeni" etiketi, 120 px başlık tabanı, CoSRE app-link'i) ESAS alındı;
+ayrı bir sayfa yazılmadı, düzen ve işlevleri aynen durur, eksikler onun üstüne eklendi.
+
+- **API (tek tüketici değişti):** `/api/external` yalnız zarf döner (`hosts`, `source`, `bucketSec`, `sparkStepSec`,
+  `envIgnored`, `scopeIgnored`); çıplak dizi ve `?envelope=` kalktı (geri uyumluluk şimi yok; tüketici yalnız ön yüz:
+  liste, detay sayfası artık listeyi çekmiyor, ⌘K). Önbellek öneki `external:v3` (eski slot aynı anahtarla okunmaz).
+  `/api/external/host/paths?method=` (≤ 32 bayt) satırları ve `?path=` odak trendini metoda daraltır; bind sırası
+  host → path → method → zaman (`TestOutboundMethodFilter`, chsmoke GET/POST). Ham geri dönüş (spans) metot kırılımı
+  taşımaz → `methodIgnored: true`, şerit söyler.
+- **Liste:** coremetry/DataTable (`external` storageKey aynı) + ListPage; P50/P95/P99 sütunları, satır sparkline'ı
+  (`spark`, `sparkStepSec` ızgarası), Topbar ortam süzgeci (`envApplies`), sunucu tarafı host araması (`?q=`, 300 ms),
+  "Dış / Tümü" (`?scope=all`, varsayılan Dış, `lib/urlSchema`). Eski topoloji kaynağı / uygulanamayan ortam veya
+  kapsam `.dep-strip` şeridiyle söylenir. Satır bağlantısı entity modelinden (`ext:<host>`), kapsam da taşınır.
+  Açıklama paragrafı HelpTip'e taşındı (helpParagraph kuralı).
+- **Detay (operatörün sayfası):** karolar `/api/external/host` `summary`'sinden (+P50/P95; liste sorgusu kalktı),
+  grafikler operatörün MetricTile kartları, kova sunucunun `bucketSec`'i (başlıkta "· 1 dk"/"· 5 dk"; sayfada sabit
+  kova yok — `externalTrendSeries` tablo testi 10 sn / 1 dk / 5 dk), gecikme kartı P50/P95/P99. Yol tablosu sunucu
+  sayfalı (`?pq=`, `?poff=`, sıralama URL'de/sunucuda, `methods` kolonu, metot seçicisi), satır `?path=` odak
+  trendine gider; örnek + hatalı trace (`externalTracesHref`: peer.service | server.address | net.peer.name OR grubu,
+  geçitte `url.full`; odakta yol öneki), Explore iki link (peer.service + server.address; geçitte url.full).
+  Çağıranlara P50/P95 + ortam. Topoloji düğüm kartının sorgu anahtarı sayfayla aynı biçim.
+- **İşlev eşlemesi:** `pages/external/functionMap.ts` F1–F15 + operatör sayfası O1–O8, düşen yok (test iğneleri).
+- **Ratchet tabanları (yalnız aşağı):** uiImport DataTable 106 → 104, inlineStyle 3413 → 3383 (ölçülen), health 46 → 45,
+  i18n EN 1603 → 1599, format/health/i18n `pages/External.tsx` satırları kalktı.
+- **Kapsam dışı:** MV şeması ve tavan sabitleri, 10 sn katmanı, CoSRE (Dilim 5), servis detayı sekmesi (Dilim 6).

@@ -9,6 +9,8 @@ import type { PaletteResult } from './pages';
 export type PaletteGroupId =
   | 'pinned' | 'recent' | 'trace' | 'actions' | 'services' | 'endpoints'
   | 'operations' | 'pages' | 'identity' | 'search'
+  // v0.10.2671 — dış host araması (/external/host).
+  | 'external'
   // wave 3 — gezinme katmanı (lib/palette/navLayer); başlıklar gövdede i18n ile.
   | 'views' | 'pods' | 'shortcuts' | 'ask' | 'range';
 
@@ -20,6 +22,7 @@ export const GROUP_LABELS: Record<PaletteGroupId, string> = {
   services: 'Services',
   endpoints: 'Endpoints',
   operations: 'Operations',
+  external: 'External hosts',
   pages: 'Pages',
   identity: 'Problem / identity',
   search: 'Search',

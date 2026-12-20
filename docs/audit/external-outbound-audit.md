@@ -318,6 +318,10 @@ Ham yolla ölçer (üst sınır); ikinci koşu `externalPathNormalizeSQL` ile.
 - **Dilim 4 kapsamına (operatör, 2026-12-20):** (i) FE `envelope=1` zarfına geçtiği commit'te
   `/api/external` çıplak dizi yolu kaldırılır (geri uyumluluk şimi yok); (ii) yol tablosu yol
   başına tek satır kalır (Endpoints `endpoints.go:979` emsali), yol detayına metot süzgeci eklenir.
+- **Dilim 4 uygulandı (v0.10.2671):** operatörün `/external/host` sayfası (2026-12-20) esas; liste RED sütunları +
+  sparkline + ortam + arama + Dış/Tümü, detayda summary karoları, `bucketSec`'e bağlı grafikler, sunucu sayfalı yol
+  tablosu + metot süzgeci + `?path=` odağı, trace/Explore pivotları. `/api/external` yalnız zarf. F1–F15 eşlemesi
+  `frontend/src/pages/external/functionMap.ts`. Ayrıntı `docs/DECISIONS.md` v0.10.2671.
 
 ## Bayat satırlar
 

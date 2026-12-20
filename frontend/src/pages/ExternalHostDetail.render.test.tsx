@@ -5,19 +5,27 @@
 // + servis entity bağlantısı, yollar) + RED karoları + entity kaydı. Eski
 // `/external?host=` adresi buraya yönlenir. Sentetik adlar; viewer bağlamı
 // (AuthProvider yok, rol kontrolü yok — sayfa yalnız okur).
+//
+// v0.10.2671 (External audit Dilim 4) — karolar sunucu summary'sinden
+// (p50/p95/p99), grafik kovası sunucunun bucketSec'i, yol tablosu sunucu
+// sayfalı (/api/external/host/paths: ?path= odak, ?method= süzgeç), örnek /
+// hatalı trace + Explore (peer.service + server.address), liste zarfı,
+// ortam / kapsam taşıma ve kaynak dürüstlüğü şeritleri.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { EntityDetailResponse, ExternalHost, ExternalHostDetail } from '@/lib/types';
+import type { EntityDetailResponse, ExternalHost, ExternalHostDetail, ExternalHostsPage, ExternalPathsPage } from '@/lib/types';
 
 const m = vi.hoisted(() => ({
-  list: [] as unknown[],
+  list: null as unknown,
   detail: null as unknown,
+  paths: null as unknown,
+  calls: { list: [] as unknown[], host: [] as unknown[], paths: [] as Record<string, unknown>[] },
   entity: null as unknown,
   entityOn: true,
-  tiles: [] as { label: string; unit?: string; n: number; role?: string }[],
+  tiles: [] as { label: string; unit?: string; n: number; k?: number; role?: string }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -25,8 +33,14 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...mod,
     api: {
       ...(mod.api as Record<string, unknown>),
-      external: async () => m.list,
-      externalHost: async () => { if (!m.detail) throw new Error('500'); return m.detail; },
+      external: async (p: unknown) => { m.calls.list.push(p); return m.list; },
+      externalHost: async (...a: unknown[]) => { m.calls.host.push(a); if (!m.detail) throw new Error('500'); return m.detail; },
+      externalHostPaths: async (p: Record<string, unknown>) => {
+        m.calls.paths.push(p);
+        if (!m.paths) throw new Error('500');
+        const pg = m.paths as ExternalPathsPage;
+        return p.path !== undefined ? { ...pg, focus: { path: String(p.path), points: DETAIL.trend } } : pg;
+      },
       entityClusters: async () => (m.entityOn ? { clusters: [] } : Promise.reject(new Error('404'))),
       entity: async () => { if (!m.entity) throw new Error('404 not found'); return m.entity; },
     },
@@ -36,7 +50,7 @@ vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock('@/pages/endpoints/MetricTile', () => ({
   MetricTile: ({ label, unit, series, role }: { label: string; unit?: string; role?: string; series: { points: unknown[] }[] }) => {
-    m.tiles.push({ label, unit, role, n: series[0]?.points.length ?? 0 });
+    m.tiles.push({ label, unit, role, n: series[0]?.points.length ?? 0, k: series.length });
     return <div data-testid="tile">{label}</div>;
   },
 }));
@@ -51,7 +65,14 @@ class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
 const HOST = 'api.example.test';
 const ROW: ExternalHost = {
   host: HOST, display: 'Example API', category: 'payments', callers: 2, callerNames: ['svc-orders', 'svc-pay'],
-  calls: 1200, errors: 36, errorRate: 3, avgMs: 40, p99Ms: 420, topLabels: [],
+  calls: 1200, errors: 36, errorRate: 3, avgMs: 40, p50Ms: 30, p95Ms: 200, p99Ms: 420, topLabels: [],
+  spark: [{ t: 0, calls: 1, errors: 0 }],
+};
+const LIST: ExternalHostsPage = { hosts: [ROW], source: 'outbound_summary_1m', bucketSec: 60, sparkStepSec: 120, scope: 'external' };
+const PATHS: ExternalPathsPage = {
+  host: HOST, source: 'outbound_summary_1m', bucketSec: 60, windowS: 3600, scope: 'external',
+  sort: 'calls', order: 'desc', limit: 50, offset: 0, total: 1,
+  rows: [{ path: '/v1/charge/{id}', methods: ['GET', 'POST'], calls: 800, errors: 4, errorRate: 0.5, p99Ms: 200 }],
 };
 const NOW_S = Math.floor(Date.now() / 1000 / 300) * 300;
 const DETAIL: ExternalHostDetail = {
@@ -61,11 +82,13 @@ const DETAIL: ExternalHostDetail = {
     { service: 'svc-pay', calls: 300, errors: 27, errorRate: 9, avgMs: 55, p99Ms: 900, topLabels: [] },
   ],
   trend: [
-    { bucket: NOW_S - 600, calls: 600, errors: 18, avgMs: 40, p99Ms: 400 },
-    { bucket: NOW_S - 300, calls: 600, errors: 18, avgMs: 40, p99Ms: 440 },
+    { bucket: NOW_S - 600, calls: 600, errors: 18, avgMs: 40, p50Ms: 30, p95Ms: 190, p99Ms: 400 },
+    { bucket: NOW_S - 300, calls: 600, errors: 18, avgMs: 40, p50Ms: 31, p95Ms: 210, p99Ms: 440 },
   ],
   paths: [{ path: '/v1/charge/{id}', calls: 800, errors: 4, errorRate: 0.5, p99Ms: 200 }],
   pathsWindowS: 3600,
+  source: 'outbound_summary_1m', bucketSec: 60, scope: 'external',
+  summary: { calls: 1200, errors: 36, errorRate: 3, avgMs: 40, p50Ms: 30, p95Ms: 200, p99Ms: 420, callers: 2 },
 };
 const ENT: EntityDetailResponse = {
   entity: { type: 'external', clusterId: '', id: `ext:${HOST}`, name: HOST, source: 'calls', validFrom: '2026-12-01T00:00:00Z', firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-20T00:00:00Z' },
@@ -100,7 +123,10 @@ async function mount(url: string): Promise<HTMLElement> {
   return host;
 }
 
-beforeEach(() => { m.list = [ROW]; m.detail = DETAIL; m.entity = ENT; m.entityOn = true; m.tiles = []; });
+beforeEach(() => {
+  m.list = LIST; m.detail = DETAIL; m.paths = PATHS; m.entity = ENT; m.entityOn = true; m.tiles = [];
+  m.calls = { list: [], host: [], paths: [] };
+});
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
 
 const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
@@ -112,22 +138,43 @@ describe('/external/host — çekmece işlev eşliği', () => {
     expect(q(h, 'ext-head')!.textContent).toContain('Example API');
     expect(h.textContent).toContain(HOST);
     expect(q(h, 'ext-category')!.textContent).toBe('payments');
+    // v0.10.2671 — Explore: peer.service VE server.address (eski tek link
+    // server.address ile adlanan hostta boş dönüyordu, audit F11).
     const explore = q(h, 'ext-explore-link') as HTMLAnchorElement;
-    expect(decodeURIComponent(explore.getAttribute('href')!)).toBe(`/explore?dsl=peer.service = "${HOST}"&mode=advanced&result=traces`);
+    const dsl = new URLSearchParams(explore.getAttribute('href')!.split('?')[1]).get('dsl');
+    expect(dsl).toBe(`kind = client\npeer.service = "${HOST}"`);
+    const dsls = Array.from(q(h, 'ext-head')!.querySelectorAll('a'))
+      .map(a => a.getAttribute('href')!).filter(x => x.startsWith('/explore'))
+      .map(x => new URLSearchParams(x.split('?')[1]).get('dsl'));
+    expect(dsls).toEqual([`kind = client\npeer.service = "${HOST}"`, `kind = client\nserver.address = "${HOST}"`]);
+    // Örnek ve hatalı trace pivotları /traces'e.
+    expect((q(h, 'ext-traces') as HTMLAnchorElement).getAttribute('href')).toMatch(/^\/traces\?/);
+    expect((q(h, 'ext-err-traces') as HTMLAnchorElement).getAttribute('href')).toMatch(/^\/traces\?/);
   });
 
-  it('RED karoları liste satırının sayılarından', async () => {
+  it('RED karoları sunucu summary\'sinden (p50/p95/p99 dahil); liste çekilmez', async () => {
     const h = await mount(`/external/host?host=${HOST}&range=1h`);
     const tiles = q(h, 'ext-tiles')!.textContent!;
-    for (const s of ['Calls', '1,200', 'Errors', '36', 'Err rate', '3.00%', 'P99']) expect(tiles).toContain(s);
+    for (const s of ['Calls', '1,200', 'Errors', '36', 'Err rate', '3.00%', 'P50', 'P95', 'P99']) expect(tiles).toContain(s);
+    expect(m.calls.list).toEqual([]);
   });
 
-  it('üç trend grafiği (çağrı/s, hata %, p99) sunucunun kovalarından', async () => {
+  it('üç grafik (çağrı/s, hata %, gecikme p50/p95/p99); kova başlıkta sunucunun bucketSec\'i', async () => {
     await mount(`/external/host?host=${HOST}&range=1h`);
     const last = m.tiles.slice(-3);
     expect(last.map(t => t.unit)).toEqual(['reqps', 'percent', 'ms']);
-    expect(last.map(t => t.n)).toEqual([2, 2, 2]);
     expect(last[1].role).toBe('error');
+    expect(last[1].n).toBe(2);
+    expect(last[2].k).toBe(3); // P50 / P95 / P99
+    expect(last.every(t => t.label.endsWith('1 min'))).toBe(true);
+  });
+
+  it('ortam ve kapsam sunucuya gider; eski kaynak ve uygulanamayan ortam şeritle söylenir', async () => {
+    m.detail = { ...DETAIL, source: 'topology_edges_5m', bucketSec: 300, envIgnored: true, env: 'prod' };
+    const h = await mount(`/external/host?host=${HOST}&range=1h&env=prod&scope=all`);
+    expect(m.calls.host.at(-1)).toEqual([HOST, expect.any(Number), expect.any(Number), { env: 'prod', scope: 'all' }, expect.anything()]);
+    expect(m.calls.paths.at(-1)).toMatchObject({ env: 'prod', scope: 'all' });
+    expect(h.querySelectorAll('.dep-strip').length).toBe(2);
   });
 
   it('çağıran servisler tablosu: başlık sayısı, sütunlar, servis entity bağlantısı (pencere taşır)', async () => {
@@ -143,9 +190,35 @@ describe('/external/host — çekmece işlev eşliği', () => {
     expect(sec.classList.contains('card')).toBe(true);
   });
 
-  it('en çok çağrılan yollar bölümü', async () => {
+  it('yollar sunucu sayfalı: tek satır, metotlar sütunda; satır ?path= odağına bağlantı', async () => {
     const h = await mount(`/external/host?host=${HOST}&range=1h`);
-    expect(q(h, 'ext-paths')!.textContent).toContain('/v1/charge/{id}');
+    const sec = q(h, 'ext-paths')!;
+    expect(sec.textContent).toContain('/v1/charge/{id}');
+    expect(sec.textContent).toContain('GET · POST');
+    expect(m.calls.paths[0]).toMatchObject({ host: HOST, sort: 'calls', order: 'desc', limit: 50, offset: 0 });
+    const a = Array.from(sec.querySelectorAll('a')).find(x => x.getAttribute('href')?.includes('path='))!;
+    expect(new URLSearchParams(a.getAttribute('href')!.split('?')[1]).get('path')).toBe('/v1/charge/{id}');
+    expect(sec.classList.contains('card')).toBe(true);
+  });
+
+  it('?path= + ?method=: odak trendi ve metot süzgeci sunucuya gider; seçici satırın metotlarını sunar', async () => {
+    const h = await mount(`/external/host?host=${HOST}&range=1h&path=${encodeURIComponent('/v1/charge/{id}')}&method=POST`);
+    expect(m.calls.paths.at(-1)).toMatchObject({ path: '/v1/charge/{id}', method: 'POST' });
+    expect(q(h, 'ext-focus')!.textContent).toContain('/v1/charge/{id}');
+    expect(q(h, 'ext-path-charts')).not.toBeNull();
+    const sel = q(h, 'ext-paths')!.querySelector('select') as HTMLSelectElement;
+    expect([...sel.options].map(o => o.value)).toEqual(['', 'POST', 'GET']);
+    expect(sel.value).toBe('POST');
+    // Odak trace pivotu yola daralır (url.full öneki).
+    const ft = decodeURIComponent((q(h, 'ext-focus-traces') as HTMLAnchorElement).getAttribute('href')!);
+    expect(ft).toContain('/v1/charge/');
+  });
+
+  it('yol okuması düşerse hata tablonun içinde, karolar ve çağıranlar durur', async () => {
+    m.paths = null;
+    const h = await mount(`/external/host?host=${HOST}&range=1h`);
+    expect(q(h, 'ext-paths')!.textContent).toContain('Path breakdown unavailable');
+    expect(q(h, 'ext-tiles')!.textContent).toContain('1,200');
   });
 
   it('entity kaydı ext:<host>: canlı rozeti + kayıt sayfası bağlantısı', async () => {
@@ -162,8 +235,8 @@ describe('/external/host — çekmece işlev eşliği', () => {
     expect(q(h, 'ext-callers')).not.toBeNull();
   });
 
-  it('pencerede satır yoksa karolar yerine dürüst cümle; host yoksa boş durum', async () => {
-    m.list = [];
+  it('pencerede çağrı yoksa karolar yerine dürüst cümle; host yoksa boş durum', async () => {
+    m.detail = { ...DETAIL, summary: { calls: 0, errors: 0, errorRate: 0, avgMs: 0, p99Ms: 0, callers: 0 }, callers: [], trend: [] };
     const h = await mount(`/external/host?host=${HOST}&range=1h`);
     expect(q(h, 'ext-tiles')!.textContent).toContain('no calls in the selected window');
     act(() => root?.unmount()); host?.remove();
@@ -186,10 +259,21 @@ describe('/external — eski çekmece adresi ve satır bağlantısı', () => {
     expect(q(h, 'ext-head')).not.toBeNull();
   });
 
-  it('liste satırının birincil hücresi /external/host gerçek bağlantı', async () => {
-    const h = await mount('/external?range=1h');
+  it('liste satırının birincil hücresi /external/host gerçek bağlantı (kapsam taşınır, arama taşınmaz)', async () => {
+    const h = await mount('/external?range=1h&scope=all&q=example');
+    expect(m.calls.list[0]).toMatchObject({ scope: 'all', q: 'example' });
     const a = Array.from(h.querySelectorAll('a')).find(x => x.textContent?.includes('Example API'))!;
-    expect(a.getAttribute('href')).toBe(`/external/host?host=${HOST}&range=1h`);
-    expect(loc).toBe('/external?range=1h');
+    expect(a.getAttribute('href')).toBe(`/external/host?host=${HOST}&range=1h&scope=all`);
+    expect(loc).toBe('/external?range=1h&scope=all&q=example');
+  });
+
+  it('liste: p50/p95/p99 sütunları, sparkline, kapsam düğmesi; eski kaynak şeridi', async () => {
+    m.list = { ...LIST, source: 'topology_edges_5m', bucketSec: 300 };
+    const h = await mount('/external?range=1h');
+    const heads = Array.from(h.querySelectorAll('th')).map(th => th.textContent ?? '');
+    for (const c of ['P50 ms', 'P95 ms', 'P99 ms', 'Trend']) expect(heads.some(x => x.includes(c))).toBe(true);
+    expect(h.querySelector('svg')).not.toBeNull();
+    expect(h.textContent).toContain('All');
+    expect(h.querySelectorAll('.dep-strip').length).toBe(1);
   });
 });

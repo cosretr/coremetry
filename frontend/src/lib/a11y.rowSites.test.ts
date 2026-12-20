@@ -171,8 +171,10 @@ describe('navigating rows are real links (R4, v0.10.1356)', () => {
     // DependenciesTable, Clusters pod, Inbox). v0.10.1865 — Metrics katalog sitesi
     // düştü (Keşif tablosu DataTable getRowHref: gerçek bağlantı primitifte) → 16.
     // v0.10.2181 (Clusters S12) — Clusters pod da düştü (coremetry/DataTable
-    // getRowHref) → 15.
-    expect(checked).toBeGreaterThanOrEqual(15);
+    // getRowHref) → 15. v0.10.2671 (External audit Dilim 4) — External da düştü
+    // (coremetry/DataTable getRowHref → /external/host; davranış
+    // rowLinkSites1414.render.test.tsx + ExternalHostDetail.render.test.tsx) → 14.
+    expect(checked).toBeGreaterThanOrEqual(14);
   });
 
   it('the six R4 sites use rowClickHandlers + a Link guarded by stopRowClick', () => {
@@ -195,7 +197,6 @@ const WRAPPED_NAV_SITES = [
   'pages/service/TopEndpointsCard.tsx',
   'pages/service/DetailsEndpointsSection.tsx',
   'pages/Hosts.tsx',
-  'pages/External.tsx',
   'pages/Databases.tsx',
   'components/DependenciesTable.tsx',
   'pages/Inbox.tsx',

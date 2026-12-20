@@ -4,8 +4,7 @@
 // indiği pinlenir.
 import { describe, it, expect } from 'vitest';
 import {
-  externalHostHref, externalDrawerRedirect, externalTrendSeries, externalHostFromEntityId, externalEntityId,
-  EXTERNAL_BUCKET_SEC,
+  externalHostHref, externalDrawerRedirect, externalHostFromEntityId, externalEntityId,
 } from './externalHostHref';
 import { entityTargetHref, entityTargetKind, entityTargetName } from '@/lib/entityKinds';
 import { entityHref } from '@/lib/entityHref';
@@ -19,6 +18,9 @@ describe('externalHostHref', () => {
     expect(externalHostHref(HOST)).toBe('/external/host?host=api.example.test');
     expect(externalHostHref(HOST, { range: '1h', env: 'prod' })).toBe('/external/host?host=api.example.test&range=1h&env=prod');
     expect(externalHostHref(HOST, { range: null, env: '' })).toBe('/external/host?host=api.example.test');
+    // v0.10.2671 — "Tümü" kapsamı taşınır, varsayılan "Dış" yazılmaz.
+    expect(externalHostHref(HOST, { range: '1h', scope: 'all' })).toBe('/external/host?host=api.example.test&range=1h&scope=all');
+    expect(externalHostHref(HOST, { scope: 'external' })).toBe('/external/host?host=api.example.test');
   });
 
   it('host adı kodlanır (":" "/" taşıyabilir)', () => {
@@ -46,24 +48,8 @@ describe('externalDrawerRedirect — eski /external?host= bağlantıları', () =
   });
 });
 
-describe('externalTrendSeries', () => {
-  it('kova ortası ns, çağrı → req/s, hata → % (çağrısız kova değer almaz), p99 ms', () => {
-    const s = externalTrendSeries([
-      { bucket: 1_700_000_300, calls: 0, errors: 0, avgMs: 0, p99Ms: 0 },
-      { bucket: 1_700_000_000, calls: 600, errors: 30, avgMs: 20, p99Ms: 120 },
-    ]);
-    expect(s.calls[0].points).toEqual([
-      { time: (1_700_000_000 + EXTERNAL_BUCKET_SEC / 2) * 1e9, value: 2 },
-      { time: (1_700_000_300 + EXTERNAL_BUCKET_SEC / 2) * 1e9, value: 0 },
-    ]);
-    expect(s.errors[0].points).toEqual([{ time: (1_700_000_000 + EXTERNAL_BUCKET_SEC / 2) * 1e9, value: 5 }]);
-    expect(s.p99[0].points.map(p => p.value)).toEqual([120, 0]);
-  });
-  it('trend yok → boş seriler (grafik boş durumu söyler)', () => {
-    expect(externalTrendSeries(undefined)).toEqual({ calls: [], errors: [], p99: [] });
-    expect(externalTrendSeries([])).toEqual({ calls: [], errors: [], p99: [] });
-  });
-});
+// externalTrendSeries → externalSeries.ts (v0.10.2671: kova genişliği sunucunun
+// bucketSec'inden; tablo testi externalSeries.test.ts).
 
 describe('entity modeli → dış host sayfası', () => {
   it('EntityTarget external', () => {

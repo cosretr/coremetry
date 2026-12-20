@@ -526,3 +526,117 @@ export function attrTracesHref(p: {
     rootOnly: false,
   });
 }
+
+
+// externalTracesHref / externalExploreLinks — v0.10.2671 (External / giden
+// çağrı audit'i Dilim 4; çekmecenin F11 "Explore'da aç" işlevi + detay
+// sayfasının örnek / hatalı trace pivotları).
+//
+// HOST KİMLİĞİ ÜÇ ÖZNİTELİKTEN BİRİ: outbound MV'nin host kolonu
+// `peer.service → server.address → net.peer.name` zincirinin ilk dolusu
+// (Dilim 2, topoloji ext: düğüm adıyla aynı). Eski çekmece linki yalnız
+// `peer.service = <host>` süzüyordu; server.address ile adlanan (çoğu SDK)
+// hostta boş liste dönüyordu (audit F11 [V]). /traces süzgeç grubu OR
+// taşıyabildiği için trace pivotu üçünü TEK OR grubunda sorar.
+//
+// ÇIKIŞ GEÇİDİ: host `<Svc>@<ip>:<port>` biçimindeyse (gatewayExtExpr) span
+// bu adı hiçbir öznitelikte taşımaz; çağrı url.full'un `/<ip>_<port>/<Svc>`
+// önekinden tanınır → `url.full LIKE` (alt dizgi; `_` LIKE'ta tek karakter
+// joker, yani süzgeç dar değil hafif GENİŞ — yanlış negatif yok).
+//
+// YOL: normalize yol (`/v1/orders/{id}`) span'de yok; ham url.full'da
+// yalnız ilk `{`'den önceki LİTERAL önek aranabilir. Önek anlamsızsa
+// (`/` ya da boş) ya da sondaki `/…` kesme işareti dışında bir şey kalmıyorsa
+// yol süzgeci yazılmaz (host düzeyinde kalır) — `pathScoped` bunu söyler.
+const EXTERNAL_GATEWAY_RE = /^([^@]+)@(.+):(\d+)$/;
+
+/** Gateway düğüm adı → url.full alt dizgisi (`/<ip>_<port>/<Svc>`); değilse null. */
+export function externalGatewayNeedle(host: string): string | null {
+  const m = EXTERNAL_GATEWAY_RE.exec(host);
+  return m ? `/${m[2]}_${m[3]}/${m[1]}` : null;
+}
+
+/** Normalize yolun span'de aranabilir literal öneki; anlamsızsa ''. */
+export function externalPathNeedle(path: string): string {
+  let p = path.replace(/\/…$/, '');
+  const brace = p.indexOf('{');
+  if (brace >= 0) p = p.slice(0, brace);
+  return p.length > 1 ? p : '';
+}
+
+/** Hostun client span'lerine giden ortak süzgeç kökü (AND + OR grubu). */
+function externalHostRoot(host: string, extra: FilterExpr[]): FilterGroup {
+  const gw = externalGatewayNeedle(host);
+  const filters: FilterExpr[] = [{ k: 'kind', op: '=', v: ['client'] }, ...extra];
+  if (gw) {
+    filters.push({ k: 'url.full', op: 'LIKE', v: [gw] });
+    return { join: 'AND', filters };
+  }
+  return {
+    join: 'AND',
+    filters,
+    groups: [{
+      join: 'OR',
+      filters: [
+        { k: 'peer.service', op: '=', v: [host] },
+        { k: 'server.address', op: '=', v: [host] },
+        { k: 'net.peer.name', op: '=', v: [host] },
+      ],
+    }],
+  };
+}
+
+export function externalTracesHref(p: {
+  window: TracesPivot['window'];
+  host: string;
+  /** Çağıran servis (satır pivotu). */
+  service?: string;
+  /** Normalize yol; literal öneki url.full LIKE olur (externalPathNeedle). */
+  path?: string;
+  hasError?: boolean;
+  sort?: TracesPivot['sort'];
+  env?: string;
+}): { href: string; pathScoped: boolean } {
+  const needle = p.path ? externalPathNeedle(p.path) : '';
+  const extra: FilterExpr[] = needle ? [{ k: 'url.full', op: 'LIKE', v: [needle] }] : [];
+  const root = externalHostRoot(p.host, extra);
+  const grouped = encodeFilterGroup(root);
+  const href = tracesPivotHref({
+    window: p.window,
+    service: p.service,
+    env: p.env,
+    hasError: p.hasError,
+    sort: p.sort,
+    // Giden çağrı CLIENT span'idir — rootOnly varsayılanı hiçbir şey listelemez.
+    rootOnly: false,
+    view: 'list',
+    ...(grouped ? { filterGroup: grouped } : { filters: encodeFilters(root.filters) }),
+  });
+  return { href, pathScoped: !!needle };
+}
+
+/**
+ * Explore (result=traces, gelişmiş DSL) bağlantıları. DSL yalnız AND bilir
+ * (chstore/dsl.go), yani host kimliğinin üç özniteliği TEK sorguya sığmaz:
+ * geçit hostunda tek link (url.full), diğerlerinde iki link (peer.service ·
+ * server.address). net.peer.name eski semconv yazımı; ingest onu
+ * server.address'e eşlemese de trace pivotu (yukarıda) üçünü birden kapsar.
+ */
+export function externalExploreLinks(host: string, window: TracesPivot['window']): Array<{ key: string; label: string; href: string }> {
+  const range = rangeParam(window);
+  const mk = (dsl: string) => {
+    const q = new URLSearchParams();
+    q.set('dsl', dsl);
+    q.set('mode', 'advanced');
+    q.set('result', 'traces');
+    if (range) q.set('range', range);
+    return `/explore?${q.toString()}`;
+  };
+  const quoted = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  const gw = externalGatewayNeedle(host);
+  if (gw) return [{ key: 'url', label: 'url.full', href: mk(`kind = client\nurl.full ~ ${quoted(gw)}`) }];
+  return [
+    { key: 'peer', label: 'peer.service', href: mk(`kind = client\npeer.service = ${quoted(host)}`) },
+    { key: 'addr', label: 'server.address', href: mk(`kind = client\nserver.address = ${quoted(host)}`) },
+  ];
+}

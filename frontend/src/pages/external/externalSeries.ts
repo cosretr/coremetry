@@ -1,0 +1,100 @@
+// externalSeries — v0.10.2671 (External audit Dilim 4). Detay grafiklerinin
+// serileri ve liste sparkline'ı. SAF; tablo testi externalSeries.test.ts.
+//
+// KOVA GENİŞLİĞİ SUNUCUDAN: yanıtın `bucketSec`i (bugün 60 ya da 300; ileride
+// daha ince bir katman gelebilir) — burada sabit kova yok. Sunucu yalnız
+// ÇAĞRI OLAN kovaları döndürür (outbound MV; boş kova yok). Kural:
+//   • Çağrı/s: pencere içindeki çağrısız TAM kova 0'dır (gerçek değer);
+//     dolmakta olan son kova çizilmez (kısmi sayı düşüş değildir).
+//   • Hata % ve gecikme (p50 / p95 / p99): yalnız çağrı olan kovalar — boş
+//     kovada değer uydurulmaz (0 % / 0 ms yazılmaz); çizgi bir sonraki ölçüme
+//     bağlanır (2026-12-20 sayfasının `externalTrendSeries` davranışı).
+//   • Kaynakta olmayan kuantil (eski topoloji kaynağında p50/p95) seri olarak
+//     hiç çizilmez — boş lejant girdisi yok.
+import type { ExternalSparkPoint, ExternalTrendPoint, SpanMetricSeries } from '@/lib/types';
+
+/** Izgara tavanı: bunun üstünde sıfır doldurma yapılmaz, yalnız gelen kovalar çizilir. */
+const MAX_GRID = 40_000;
+
+export interface ExternalTrendSeries {
+  calls: SpanMetricSeries[];
+  errors: SpanMetricSeries[];
+  latency: SpanMetricSeries[];
+}
+
+const finite = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * Sunucu kovaları → üç grafik (zaman ns, kova ORTASI — Endpoint sayfasının
+ * bucketsToSeries kuralı ve 2026-12-20 sayfasının davranışı). fromSec/toSec sorgu
+ * penceresi (unix sn); çağrı ızgarası `floor(from/step)·step`'ten `< to`
+ * son kovaya (sunucunun `>= bucketStart AND < to` sınırı).
+ */
+export function externalTrendSeries(
+  points: ReadonlyArray<ExternalTrendPoint> | undefined,
+  bucketSec: number | undefined,
+  fromSec: number,
+  toSec: number,
+): ExternalTrendSeries {
+  const pts = [...(points ?? [])].sort((a, b) => a.bucket - b.bucket);
+  if (pts.length === 0) return { calls: [], errors: [], latency: [] };
+  const step = bucketSec && bucketSec > 0 ? bucketSec : 0;
+  const ns = (t: number) => (t + step / 2) * 1e9;
+  const rpsOf = (p: ExternalTrendPoint) => (finite(p.rps) ? p.rps : step > 0 ? p.calls / step : NaN);
+
+  // Çağrı/s: pencere ızgarası (çağrısız tam kova 0, son kısmi kova yok).
+  const bySec = new Map(pts.map(p => [p.bucket, p] as const));
+  const callPts: { time: number; value: number }[] = [];
+  const canFill = step > 0 && toSec > fromSec && (toSec - Math.floor(fromSec / step) * step) / step <= MAX_GRID;
+  if (canFill) {
+    for (let t = Math.floor(fromSec / step) * step; t + step <= toSec; t += step) {
+      const p = bySec.get(t);
+      callPts.push({ time: ns(t), value: p ? rpsOf(p) : 0 });
+    }
+  } else {
+    for (const p of pts) callPts.push({ time: ns(p.bucket), value: rpsOf(p) });
+  }
+
+  const real = pts.filter(p => p.calls > 0);
+  const errPts = real.map(p => ({
+    time: ns(p.bucket), value: finite(p.errorRate) ? p.errorRate : (p.errors * 100) / p.calls,
+  }));
+  const latency: SpanMetricSeries[] = [];
+  for (const [name, pick] of [
+    ['P50', (p: ExternalTrendPoint) => p.p50Ms],
+    ['P95', (p: ExternalTrendPoint) => p.p95Ms],
+    ['P99', (p: ExternalTrendPoint) => p.p99Ms],
+  ] as const) {
+    const s = real.filter(p => finite(pick(p))).map(p => ({ time: ns(p.bucket), value: pick(p) as number }));
+    if (s.length) latency.push({ groupKey: [name], points: s });
+  }
+  return {
+    calls: callPts.length ? [{ groupKey: ['calls'], points: callPts }] : [],
+    errors: errPts.length ? [{ groupKey: ['errors'], points: errPts }] : [],
+    latency,
+  };
+}
+
+/**
+ * Liste satırının sparkline değerleri: adım başına çağrı sayısı, pencere
+ * boyunca (çağrısız adım 0). stepSec yoksa (eski kaynak) yalnız gelen
+ * noktalar. Boş girdi → [] (hücre boş kalır).
+ */
+export function sparkValues(
+  spark: ReadonlyArray<ExternalSparkPoint> | undefined,
+  stepSec: number | undefined,
+  fromSec: number,
+  toSec: number,
+): number[] {
+  const pts = spark ?? [];
+  if (pts.length === 0) return [];
+  const step = stepSec && stepSec > 0 ? stepSec : 0;
+  if (!step || !(toSec > fromSec) || (toSec - fromSec) / step > 500) {
+    return [...pts].sort((a, b) => a.t - b.t).map(p => p.calls);
+  }
+  const by = new Map<number, number>();
+  for (const p of pts) by.set(p.t, (by.get(p.t) ?? 0) + p.calls);
+  const out: number[] = [];
+  for (let t = Math.floor(fromSec / step) * step; t < toSec; t += step) out.push(by.get(t) ?? 0);
+  return out;
+}

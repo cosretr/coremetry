@@ -2103,16 +2103,27 @@ export const api = {
   // 2026-12-19 (Messaging tur 4, M5) — satır başına açık problem (parametresiz, sunucu 15 sn önbellek).
   messagingProblems: (signal?: AbortSignal) =>
     get<import('./types').MsgProblemsResponse | null>('/api/messaging/problems', signal),
-  // /external overview — one row per third-party destination in the
-  // window, from topology_edges_5m external edges (v0.8.446, Wave 3 A1).
-  external: (fromNs: number, toNs: number) =>
-    get<import('./types').ExternalHost[] | null>(
-      `/api/external?from=${fromNs}&to=${toNs}`),
-  // Drawer payload for one external host — per-caller breakdown +
-  // 5m RED trend. Fetched on drawer open only.
-  externalHost: (host: string, fromNs: number, toNs: number) =>
+  // /external overview — one row per outbound destination in the window
+  // (v0.8.446; v0.10.2671: outbound MV zarfı — source / envIgnored /
+  // scopeIgnored beyanlarıyla; q = sunucu tarafı host araması).
+  external: (params: { from: number; to: number; env?: string; scope?: import('./types').OutboundScope; q?: string }, signal?: AbortSignal) =>
+    get<import('./types').ExternalHostsPage>(`/api/external?${qs(params)}`, signal),
+  // Host detayı — RED özeti + trend (1m/5m) + çağıranlar + ilk 10 yol.
+  // /external/host sayfası ve topoloji düğüm kartı (yalnız açılınca).
+  externalHost: (host: string, fromNs: number, toNs: number, opts: { env?: string; scope?: import('./types').OutboundScope } = {}, signal?: AbortSignal) =>
     get<import('./types').ExternalHostDetail | null>(
-      `/api/external/host?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+      `/api/external/host?${qs({ host, from: fromNs, to: toNs, env: opts.env, scope: opts.scope })}`, signal),
+  // v0.10.2671 — sunucu sayfalı yol tablosu; path = odak trendi, method =
+  // metot süzgeci (satırlar + odak).
+  externalHostPaths: (params: {
+    host: string; from: number; to: number; env?: string; scope?: import('./types').OutboundScope;
+    q?: string; method?: string; sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number; path?: string;
+  }, signal?: AbortSignal) => {
+    // path '' (URL'siz yol) da geçerli bir odak: qs boş değeri atar, elle eklenir.
+    const { path, ...rest } = params;
+    const tail = path !== undefined ? `&path=${encodeURIComponent(path)}` : '';
+    return get<import('./types').ExternalPathsPage>(`/api/external/host/paths?${qs(rest)}${tail}`, signal);
+  },
   // /hosts inventory — one row per host/pod emitting metrics in the
   // window (v0.8.449, Wave 3 A4). Window clamped to ≤6h server-side.
   hosts: (fromNs: number, toNs: number) =>
