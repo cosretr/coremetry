@@ -295,7 +295,9 @@ Ham yolla ölçer (üst sınır); ikinci koşu `externalPathNormalizeSQL` ile.
   süresini izler (`retention.spans`; `applyTraceMVTTL` emsali). Ayrı sabit TTL yok.
 - **Soru 3 — "Dış" kapsamı:** (b) kabul. Listede "Dış / Tümü" düğmesi, varsayılan **Dış**;
   küme içi adresler (`*.svc.cluster.local`, ingress host'ları) yalnız **Tümü**'de görünür.
-- Açık kalan: 1, 2, 4, 5, 6.
+- **Soru 4 — Çekmece:** kaldırılır. Satır tıklanınca yalnız host detay sayfası açılır;
+  çekmecenin işlevleri (F10–F14) detay sayfasına eksiksiz taşınır (EndpointDetail emsali).
+- Açık kalan: 1, 2, 5, 6.
 
 ## Bayat satırlar
 
