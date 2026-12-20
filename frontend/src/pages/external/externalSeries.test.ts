@@ -21,7 +21,10 @@ describe('externalTrendSeries — kova genişliği tablosu', () => {
     const s = externalTrendSeries([pt(0, step * 2)], step, 0, to);
     expect(s.calls[0].points.map(p => p.time / 1e9 - step / 2)).toEqual([...want]);
     expect(s.calls[0].points[0].value).toBe(2); // calls / bucketSec
-    expect(s.calls[0].points.slice(1).every(p => p.value === 0)).toBe(true);
+    // 1 dk ve üstü: kova kendi değeri (sonrakiler 0). Adım < 60 sn: son 60 sn'lik
+    // kayan pencere — çağrı sonraki kovalarda azalarak sürer, pencere dolunca 0.
+    if (step >= 60) expect(s.calls[0].points.slice(1).every(p => p.value === 0)).toBe(true);
+    else expect(s.calls[0].points.slice(Math.ceil(60 / step)).every(p => p.value === 0)).toBe(true);
   });
 
   it('sunucunun rps / errorRate alanları önceliklidir; yoksa kovadan türetilir', () => {
@@ -45,11 +48,14 @@ describe('externalTrendSeries — kova genişliği tablosu', () => {
   // NaN), köprü kararı panelde (bridgeNullRuns = dbTrendBridgeBuckets).
   it('10 sn: hata % / gecikme ızgarada, boş kova NaN, son kısmi kova dahil', () => {
     const s = externalTrendSeries([pt(0, 5, { errors: 1 }), pt(40, 5)], 10, 0, 55);
-    expect(s.errors[0].points.map(p => p.time / 1e9 - 5)).toEqual([0, 10, 20, 30, 40, 50]);
-    expect(s.errors[0].points.map(p => p.value)).toEqual([20, NaN, NaN, NaN, 0, NaN]);
+    // 2026-12-20 — adım < 60 sn: çağrı/s ve hata % son 60 sn'nin kayan
+    // penceresinden (Grafana rate[1m] gibi; kova kova zıplamaz). Pencere başta
+    // kısa (henüz 6 kova yok). Dolmakta olan son kova (50–55) yok.
+    expect(s.errors[0].points.map(p => p.time / 1e9 - 5)).toEqual([0, 10, 20, 30, 40]);
+    expect(s.errors[0].points.map(p => p.value)).toEqual([20, 20, 20, 20, 10]);
     expect(s.latency[0].points.filter(p => Number.isFinite(p.value)).length).toBe(2);
-    // Çağrı/s: tam kovalar 0, dolmakta olan son kova (50–55) yok.
-    expect(s.calls[0].points.map(p => p.value)).toEqual([0.5, 0, 0, 0, 0.5]);
+    const calls = s.calls[0].points.map(p => p.value);
+    [0.5, 0.25, 5 / 30, 0.125, 0.2].forEach((v, i) => expect(calls[i]).toBeCloseTo(v, 6));
   });
 
   it('kova etiketi ve köprü: 10 sn → "· 10 sn", 30 kova (5 dk); 1 dk / 5 dk → 5', () => {

@@ -143,11 +143,11 @@ describe('/external/host — çekmece işlev eşliği', () => {
     // server.address ile adlanan hostta boş dönüyordu, audit F11).
     const explore = q(h, 'ext-explore-link') as HTMLAnchorElement;
     const dsl = new URLSearchParams(explore.getAttribute('href')!.split('?')[1]).get('dsl');
-    expect(dsl).toBe(`kind = client\npeer.service = "${HOST}"`);
+    expect(dsl).toBe(`kind = client\nserver.address = "${HOST}"`);
     const dsls = Array.from(q(h, 'ext-head')!.querySelectorAll('a'))
       .map(a => a.getAttribute('href')!).filter(x => x.startsWith('/explore'))
       .map(x => new URLSearchParams(x.split('?')[1]).get('dsl'));
-    expect(dsls).toEqual([`kind = client\npeer.service = "${HOST}"`, `kind = client\nserver.address = "${HOST}"`]);
+    expect(dsls).toEqual([`kind = client\nserver.address = "${HOST}"`]); // 2026-12-20: peer.service yok
     // Örnek ve hatalı trace pivotları /traces'e.
     expect((q(h, 'ext-traces') as HTMLAnchorElement).getAttribute('href')).toMatch(/^\/traces\?/);
     expect((q(h, 'ext-err-traces') as HTMLAnchorElement).getAttribute('href')).toMatch(/^\/traces\?/);
@@ -180,7 +180,8 @@ describe('/external/host — çekmece işlev eşliği', () => {
     const last = m.tiles.slice(-3);
     expect(last.every(t => t.label.endsWith('10 s'))).toBe(true);
     expect(last.map(t => t.bridge)).toEqual([undefined, 30, 30]);
-    expect(last[1].n).toBe(1);
+    // 2026-12-20 — hata % 60 sn kayan pencereden: kovadan sonraki 6 kova değerli.
+    expect(last[1].n).toBe(6);
   });
 
   it('ortam ve kapsam sunucuya gider; eski kaynak ve uygulanamayan ortam şeritle söylenir', async () => {

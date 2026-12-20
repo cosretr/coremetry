@@ -19,6 +19,15 @@ import type { ExternalSparkPoint, ExternalTrendPoint, SpanMetricSeries } from '@
 /** Izgara tavanı: bunun üstünde sıfır doldurma yapılmaz, yalnız gelen kovalar çizilir. */
 const MAX_GRID = 40_000;
 
+/**
+ * Kayan pencere (sn) — 2026-12-20 operatör: "Grafana 10 sn'lik grafikte daha
+ * smooth, Coremetry kesik". Grafana değeri rate(...[1m]) gibi son 1 dk'dan
+ * hesaplar; 10 sn kovayı tek başına çizmek seyrek trafikte 0 ↔ tepe zıplatır.
+ * Adım bundan küçükse çağrı/s ve hata % son SMOOTH_WINDOW_SEC'in toplamından
+ * (Σ çağrı / pencere, Σ hata / Σ çağrı); gecikme kova başına kalır.
+ */
+export const SMOOTH_WINDOW_SEC = 60;
+
 export interface ExternalTrendSeries {
   calls: SpanMetricSeries[];
   errors: SpanMetricSeries[];
@@ -49,7 +58,28 @@ export function externalTrendSeries(
   const bySec = new Map(pts.map(p => [p.bucket, p] as const));
   const callPts: { time: number; value: number }[] = [];
   const canFill = step > 0 && toSec > fromSec && (toSec - Math.floor(fromSec / step) * step) / step <= MAX_GRID;
-  if (canFill) {
+  const smoothW = canFill && step < SMOOTH_WINDOW_SEC ? Math.ceil(SMOOTH_WINDOW_SEC / step) : 1;
+  const smoothErr = new Map<number, number>();
+  if (canFill && smoothW > 1) {
+    const ring: { c: number; e: number }[] = [];
+    let sc = 0;
+    let se = 0;
+    for (let t = Math.floor(fromSec / step) * step; t + step <= toSec; t += step) {
+      const p = bySec.get(t);
+      const c = p ? p.calls : 0;
+      const e = p ? p.errors : 0;
+      ring.push({ c, e });
+      sc += c;
+      se += e;
+      if (ring.length > smoothW) {
+        const o = ring.shift()!;
+        sc -= o.c;
+        se -= o.e;
+      }
+      callPts.push({ time: ns(t), value: sc / (ring.length * step) });
+      smoothErr.set(t, sc > 0 ? (se * 100) / sc : NaN);
+    }
+  } else if (canFill) {
     for (let t = Math.floor(fromSec / step) * step; t + step <= toSec; t += step) {
       const p = bySec.get(t);
       callPts.push({ time: ns(t), value: p ? rpsOf(p) : 0 });
@@ -80,7 +110,10 @@ export function externalTrendSeries(
   };
   const hasValue = (pick: (p: ExternalTrendPoint) => number | undefined) => real.some(p => finite(pick(p)));
   const errOf = (p: ExternalTrendPoint) => (finite(p.errorRate) ? p.errorRate : (p.errors * 100) / p.calls);
-  const errPts = real.length ? onGrid(errOf) : [];
+  const errPts = !real.length ? []
+    : smoothErr.size
+      ? [...smoothErr].map(([t, v]) => ({ time: ns(t), value: v }))
+      : onGrid(errOf);
   const latency: SpanMetricSeries[] = [];
   for (const [name, pick] of [
     ['P50', (p: ExternalTrendPoint) => p.p50Ms],

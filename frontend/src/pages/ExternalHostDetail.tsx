@@ -307,7 +307,7 @@ export default function ExternalHostDetailPage() {
             {pages && !pages.focus && !pathsQ.isFetching ? (
               <HostStrip info>{t('outb.focus.noTrend', lang)}</HostStrip>
             ) : (
-              <HostTrendCharts points={pages?.focus?.points} bucketSec={pages?.bucketSec} range={range}
+              <HostTrendCharts points={pages?.focus?.points} bucketSec={pages?.focus?.bucketSec ?? pages?.bucketSec} range={range}
                 fromSec={fromSec} toSec={toSec} pending={pathsQ.isFetching} storageKey="ext-path"
                 titleSuffix={method || undefined} onZoom={handleZoom} onZoomReset={handleZoomReset} />
             )}

@@ -11564,6 +11564,8 @@ export interface ExternalPathsPage {
 export interface ExternalPathFocus {
   path: string;
   points: ExternalTrendPoint[];
+  /** Odak serisinin kovası (10 = ham 10 sn; yoksa sayfanın bucketSec'i). 2026-12-20. */
+  bucketSec?: number;
 }
 
 // v0.8.449 — /hosts inventory (Wave 3 / A4): one row per host/pod

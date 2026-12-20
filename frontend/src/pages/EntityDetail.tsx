@@ -59,7 +59,10 @@ function GenericEntityDetail({ id, at }: { id: string; at: number }) {
   const entQ = useEntity(id, at || undefined, enabled && !!id);
   // v0.10.1420 — sunucu wl: kimliğini envanter kaydına çözdüyse (resolvedFrom) çocuk sorguları ÇÖZÜLEN kimlikle.
   const effId = entQ.data?.entity.id || id;
-  const svcQ = useEntityServices(effId, { from, to }, enabled && !!id && !!entQ.data);
+  // 2026-12-20 operatör: dış host kaydında "Entity record" hata veriyordu —
+  // /api/entity/services küme kimliği ister, ext: kaydının kümesi yok
+  // ("(topology)") → 404. Dış hostun çağıranları kendi sayfasında.
+  const svcQ = useEntityServices(effId, { from, to }, enabled && !!id && !!entQ.data && entQ.data.entity.type !== 'external');
   const name = entQ.data?.entity.name ?? (id.includes('/') ? id.slice(id.lastIndexOf('/') + 1) : id);
   const type = entQ.data?.entity.type ?? (id.includes(':') ? id.slice(0, id.indexOf(':')) : 'entity');
   return (
@@ -208,6 +211,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to }: { data: EntityDe
           )}
         </Row>
       )}
+      {entity.type !== 'external' && (<>
       <h3>{tf('entityD.servicesUnder', lang, { type: entity.type })}</h3>
       {svcError && svc && svc.services.length > 0 && <Empty icon="!" title={t('entityD.svcLoadFail', lang)} compact>{svcError}</Empty>}
       {/* v0.10.947 — .table-wrap: DataTableColgroup kabı bulamazsa fitColumnWidths
@@ -232,6 +236,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to }: { data: EntityDe
           </tbody>
         </table>
       </div>
+      </>)}
       {/* v0.10.967 — dtNoState: durum satırı yok — pod × servis bölümü yalnız satır
           varken çizilir (kendini gizleme, tarif §2); aynı okumanın yükleniyor /
           hata durumu yukarıdaki servis tablosunun içinde. */}

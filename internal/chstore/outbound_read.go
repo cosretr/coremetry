@@ -916,6 +916,9 @@ type ExternalPathsPage struct {
 type ExternalPathFocus struct {
 	Path   string               `json:"path"`
 	Points []ExternalTrendPoint `json:"points"`
+	// BucketSec — odak serisinin kovası (10 = ham 10 sn, outbound_path_raw.go;
+	// yoksa sayfanın bucketSec'i). 2026-12-20.
+	BucketSec int `json:"bucketSec,omitempty"`
 }
 
 // GetOutboundHostPaths — yol sayfası (+ isteğe bağlı odak yolu trendi).
@@ -952,13 +955,19 @@ func (s *Store) GetOutboundHostPaths(ctx context.Context, plan OutboundPlan, hos
 	}
 	base.Rows, base.Total = pg.Rows, pg.Total
 	if focusPath != nil {
+		if outboundPathRawEligible(q.From, q.To, time.Now()) {
+			if pts, rerr := s.outboundPathRawTrend(ctx, host, *focusPath, q.Method, q.Env, q.From, q.To); rerr == nil && pts != nil {
+				base.Focus = &ExternalPathFocus{Path: *focusPath, Points: pts, BucketSec: outboundPathRawStepSec}
+				return base, nil
+			}
+		}
 		bucketStart := q.From.Truncate(time.Duration(plan.BucketSec) * time.Second)
 		pts, err := s.outboundTrend(ctx, table, plan.BucketSec,
 			outboundArgs(host, focusPath, q.Method, bucketStart, q.To, q.Env, ""), true, q.Method != "", q.Env != "", bucketStart)
 		if err != nil {
 			return nil, err
 		}
-		base.Focus = &ExternalPathFocus{Path: *focusPath, Points: pts}
+		base.Focus = &ExternalPathFocus{Path: *focusPath, Points: pts, BucketSec: plan.BucketSec}
 	}
 	return base, nil
 }

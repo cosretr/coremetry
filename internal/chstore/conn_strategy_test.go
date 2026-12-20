@@ -205,6 +205,7 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		"db_errors.go":              true, // v0.10.1020 — db_caller_summary_5m + spans (hata kırılımı)
 		"external_seasonal.go":      true, // metric_points — dış seri mevsimsel dilim (Influx D6, v0.10.231)
 		"dbstmt_detail.go":          true, // db_statement_summary_5m / spans
+		"outbound_path_raw.go":      true, // 2026-12-20 — odak yolunun ham 10 sn serisi (spans + outbound_summary_1m); state yok
 		"outbound_read.go":          true, // v0.10.2669 — outbound_summary_{1m,5m} + topology_edges_5m / service_summary_5m kapsam alt sorgusu; state yok
 		"db_capacity.go":            true, // metric_points
 		"endpoints_detail.go":       true, // spans

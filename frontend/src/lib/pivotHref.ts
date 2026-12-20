@@ -636,7 +636,7 @@ export function externalExploreLinks(host: string, window: TracesPivot['window']
   const gw = externalGatewayNeedle(host);
   if (gw) return [{ key: 'url', label: 'url.full', href: mk(`kind = client\nurl.full ~ ${quoted(gw)}`) }];
   return [
-    { key: 'peer', label: 'peer.service', href: mk(`kind = client\npeer.service = ${quoted(host)}`) },
+    // 2026-12-20 operatör: peer.service kullanılmıyor — Explore bağlantısı yalnız server.address.
     { key: 'addr', label: 'server.address', href: mk(`kind = client\nserver.address = ${quoted(host)}`) },
   ];
 }

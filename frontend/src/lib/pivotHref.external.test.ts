@@ -48,10 +48,10 @@ describe('externalTracesHref', () => {
 });
 
 describe('externalExploreLinks', () => {
-  it('düz host: peer.service ve server.address (F11, server.address dahil)', () => {
+  it('düz host: yalnız server.address (F11; peer.service kullanılmıyor)', () => {
     const links = externalExploreLinks('api.vendor.test', W);
-    expect(links.map(l => l.label)).toEqual(['peer.service', 'server.address']);
-    const dsl = new URLSearchParams(links[1].href.split('?')[1]);
+    expect(links.map(l => l.label)).toEqual(['server.address']); // 2026-12-20: peer.service kullanılmıyor
+    const dsl = new URLSearchParams(links[0].href.split('?')[1]);
     expect(dsl.get('dsl')).toBe('kind = client\nserver.address = "api.vendor.test"');
     expect(dsl.get('mode')).toBe('advanced');
     expect(dsl.get('result')).toBe('traces');
@@ -60,7 +60,7 @@ describe('externalExploreLinks', () => {
   it('geçit: tek url.full linki; tırnak kaçışı', () => {
     expect(externalExploreLinks('Svc@h:1', W).map(l => l.key)).toEqual(['url']);
     const l = externalExploreLinks('a"b', W)[0];
-    expect(new URLSearchParams(l.href.split('?')[1]).get('dsl')).toBe('kind = client\npeer.service = "a\\"b"');
+    expect(new URLSearchParams(l.href.split('?')[1]).get('dsl')).toBe('kind = client\nserver.address = "a\\"b"');
   });
 });
 

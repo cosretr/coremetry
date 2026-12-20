@@ -187,7 +187,8 @@ export function FocusHead({ path, onClear, children }: { path: string; onClear: 
         {tf('outb.focus.title', lang, { p: ellipsizePathMiddle(path, 80) })}
       </span>
       <Button variant="secondary" size="sm" onClick={onClear}>{t('outb.focus.clear', lang)}</Button>
-      {children}
+      {/* 2026-12-20 operatör: trace bağlantıları sağda, ortada değil. */}
+      {children && <span className="ext-focus-head__links">{children}</span>}
     </div>
   );
 }
