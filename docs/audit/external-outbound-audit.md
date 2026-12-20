@@ -304,6 +304,8 @@ Ham yolla ölçer (üst sınır); ikinci koşu `externalPathNormalizeSQL` ile.
   sonuçlar bu belgeye eklenir.
 - **Soru 6 — Servis detayı sekmesi:** Dilim 4'ten sonra karar verilir.
 - Açık soru kalmadı; Dilim 2 Dilim 0 sonuçlarını bekler.
+- **Dilim 2 uygulandı (v0.10.2668, ölçümden önce — operatör: "Sen yaz, ölçüm sonra"):** MV'ler ve TTL bağı;
+  ayrıntı `docs/DECISIONS.md` 2026-12-20. Tavan sabitleri Dilim 0 sonucuyla gözden geçirilir.
 
 ## Bayat satırlar
 

@@ -12,6 +12,10 @@ package chstore
 // hizalar ve enforcer koşmayan kurulumlarda (worker yok) da veriyi düşürür.
 // Gerekçe docs/SCHEMA.md §5 "İstisna: trace MV'leri".
 //
+// v0.10.2668 — outbound_summary_{5m,1m} aynı yoldan geçer (spansRetentionMVs):
+// operatör kararı (2026-12-20) giden çağrı özetlerinin sabit TTL değil
+// Coremetry varsayılan saklamasını (retention.spans) izlemesi.
+//
 // NASIL: combined MV TTL'i reddeder ("Engine MaterializedView doesn't
 // support TTL clause") → ALTER inner tabloya (`.inner_id.<uuid>`) gider,
 // küme genelinde çözülür (mvInnerTablesCluster, v0.9.620 dersi), her uuid
@@ -30,8 +34,17 @@ import (
 	"strings"
 )
 
-// traceRetentionMVs — satır TTL'i retention.spans'i izleyen MV'ler.
+// traceRetentionMVs — satır TTL'i retention.spans'i izleyen trace MV'leri.
 var traceRetentionMVs = []string{"trace_summary_5m", "trace_service_index_5m"}
+
+// spansRetentionMVs — satır TTL'i retention.spans'i izleyen TÜM MV'ler:
+// trace MV'leri + v0.10.2668 outbound_summary_{5m,1m} (operatör kararı
+// 2026-12-20: outbound tabloları Coremetry varsayılan saklamasını izler).
+func spansRetentionMVs() []string {
+	out := make([]string, 0, len(traceRetentionMVs)+len(outboundRetentionMVs))
+	out = append(out, traceRetentionMVs...)
+	return append(out, outboundRetentionMVs...)
+}
 
 // traceMVTTLStmts — SAF; testli. inner çıplak ad (`.inner_id.<uuid>`).
 func traceMVTTLStmts(inner, onCluster, ttl string) []string {
@@ -70,7 +83,7 @@ func (s *Store) applyTraceMVTTL(ctx context.Context, spansVal string, skipCurren
 			hosts = h
 		}
 	}
-	for _, mv := range traceRetentionMVs {
+	for _, mv := range spansRetentionMVs() {
 		inners := s.mvInnerTablesCluster(ctx, s.mvStorageName(mv))
 		if len(inners) == 0 {
 			continue // MV yok ya da TO-table

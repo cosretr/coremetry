@@ -18416,3 +18416,30 @@ kıyasında ortam MV kapsıyorsa service_env_summary_5m) — kapsam üstündeki 
 "Hatalı span payı (4xx dahil)". Önceki eşit pencere kesikli çizilir; VM okuması eklenmez; 60 sn önbellek. Cevap başına
 en çok bir grafik, 24 saatten uzun pencerede yok, operasyon düzeyinde yok. Döngüde modele "çizildi, render_chart çağırma"
 notu gider. Hüküm ve istemler değişmedi.
+
+## 2026-12-20 — v0.10.2668 — outbound_summary_1m/5m MV (External audit Dilim 2, yalnız şema)
+
+Kaynak: `docs/audit/external-outbound-audit.md` §A "Veri", operatör kararları 2026-12-20 (soru 1, 2, TTL). Dilim 0
+prod ölçümü sonra (operatör: "Sen yaz, ölçüm sonra"); tavan sabitleri ölçüm çıkınca gözden geçirilir.
+
+- **İki combined MV**, `canonicalMVs()` sonunda (5m, sonra 1m), spans'ten bağımsız (kaskad yok), geriye dolmaz. 1m metni
+  5m'den yalnız ad + kova ile ayrışır (`outbound_summary_test.go`). Gövde ve ifadeler `internal/chstore/outbound_summary.go`.
+- **Popülasyon:** `kind='client' AND db_system='' AND msg_system=''` ve host zinciri (`externalPeerHostSQL`) dolu. "Cevapsız"
+  kapısı yok (MV başka span göremez); "Dış" süzgeci Dilim 3'te topology_edges_5m dış kümesiyle yapılır.
+- **Boyutlar:** service_name, deploy_env, host (topoloji ext: düğüm adı: zincir + çıkış geçidi dönüşümü; gw_groups ifadesi
+  topology.go ile birebir, test pinli), method (`http_method`, yoksa `rpc_system`), path, status_class (`1xx`…`5xx`, HTTP
+  durumu yoksa hatalı span `err`, aksi boş). Durumlar count / countIf(error) / sum(duration) /
+  `quantilesTDigestState(0.5,0.95,0.99)`. ORDER BY `(host, service_name, path, method, status_class, deploy_env,
+  time_bucket)`. host/path düz String; LowCardinality yalnız method ve status_class.
+- **Yol tavanı (soru 2):** URL zinciri `url.full → http.url → url.path → http.target → http_route`; query ve fragment
+  düşer (yalnız kardinalite, maskeleme yok); mevcut `{id}` kuralları; ilk 4 segment; 64 bayttan uzun segment `{long}`;
+  toplam 200 bayt. URL'siz span (çoğu RPC) boş yol alır, kök `/`'den ayrı. Go (`outboundPathOf`) ve SQL
+  (`outboundPathSQL`) aynı sabitlerden; eşlik gerçek CH'ye karşı `outbound_summary_chsmoke_test.go`'da.
+- **TTL = retention.spans:** CREATE 30 gün + `ttl_only_drop_parts = 1`; `spansRetentionMVs()` (trace MV'leri + outbound)
+  üzerinden `applyTraceMVTTL` açılışta ve admin retention PUT'unda inner tabloya `MODIFY TTL` yazar. Saatlik partition
+  enforcer'a eklenmedi; günlük part'lar satır TTL'iyle bütün düşer.
+- **Gün-bir kayıtlar:** highVolumeTables + tablesWithoutTraceID + defaultShardPolicy (`cityHash64(host)`, ORDER BY öneki),
+  telemetri purge listesi, weightedMVs (wRED).
+- **Okuyucu yok:** /api/external bu dilimde değişmedi (Dilim 3: `outboundGrainFor` ≤ 6 sa, sourceCovers).
+- **Açık (operatöre):** geçit URL'inde `/<ip>_<port>/<Svc>` öneki yolun ilk iki segmenti olarak kalır (4 segment tavanının
+  ikisini yer); RPC çağrılarında `rpc.service/rpc.method` yol olarak alınmıyor; 4 segmentte kesilen yol işaretsiz.

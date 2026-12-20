@@ -73,6 +73,8 @@ confidence (a 5-minute bucket with 3 stored non-failing spans × 20 is ±58 %
   TDigest (max/argMax unchanged).
 - `messaging_summary_5m`, `messaging_summary_1m`, `messaging_caller_summary_5m`,
   `messaging_caller_summary_1m` — count, error, sum, TDigest (1m twins v0.10.2450).
+- `outbound_summary_5m`, `outbound_summary_1m` — count, error, sum, TDigest
+  (v0.10.2668, outgoing client calls).
 - `trace_summary_5m` (+ `trace_summary_1d` uniq), `trace_service_index_5m`,
   `service_version_5m` — span/error counts per trace / service.
 - `business_code_summary_5m` (`business_code.go`) — count, error count.

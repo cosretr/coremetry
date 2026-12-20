@@ -2373,6 +2373,32 @@ func canonicalMVs() []string {
 		 FROM spans
 		 WHERE msg_system != ''
 		 GROUP BY msg_system, cluster, destination, service_name, host_name, kind, time_bucket`,
+
+		// v0.10.2668 — outbound_summary_5m + outbound_summary_1m: giden HTTP/RPC
+		// client span'lerinin (servis, ortam, host, metot, normalize yol, durum
+		// sınıfı) RED + TDigest özeti (External audit Dilim 2, operatör kararları
+		// 2026-12-20). Gövde, yol tavanı ve host/geçit ifadesi outbound_summary.go
+		// (TEK kaynak). İki MV spans'ten bağımsız (kaskad yok); 1m metni 5m'den
+		// yalnız ad + kova ile ayrışır (outbound_summary_test.go). ORDER BY
+		// filtre öznesiyle başlar: host (/external host detayı), sonra servis +
+		// yol. TTL = retention.spans: CREATE'teki 30 gün ilk değer, açılış ve
+		// admin PUT'u applyTraceMVTTL ile inner tabloya yazar. Geriye DOLMAZ.
+		// Gün-bir üç kayıt (highVolumeTables + defaultShardPolicy +
+		// tablesWithoutTraceID); DİLİMİN SONUNDA (konumsal pinler).
+		fmt.Sprintf(`CREATE MATERIALIZED VIEW IF NOT EXISTS outbound_summary_5m
+		 ENGINE = AggregatingMergeTree
+		 PARTITION BY toDate(time_bucket)
+		 ORDER BY (host, service_name, path, method, status_class, deploy_env, time_bucket)
+		 TTL toDate(time_bucket) + INTERVAL 30 DAY
+		 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1
+		 AS SELECT%s`, outboundMVSelect(5)),
+		fmt.Sprintf(`CREATE MATERIALIZED VIEW IF NOT EXISTS outbound_summary_1m
+		 ENGINE = AggregatingMergeTree
+		 PARTITION BY toDate(time_bucket)
+		 ORDER BY (host, service_name, path, method, status_class, deploy_env, time_bucket)
+		 TTL toDate(time_bucket) + INTERVAL 30 DAY
+		 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1
+		 AS SELECT%s`, outboundMVSelect(1)),
 	}
 	return mvs
 }

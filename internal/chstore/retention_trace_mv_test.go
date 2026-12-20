@@ -80,7 +80,7 @@ func TestSpansRetentionValue(t *testing.T) {
 // Fresh-install DDL: the trace MVs and profiles carry the storage settings
 // the boot ALTERs converge existing installs to.
 func TestTraceMVAndProfilesCreateDDL(t *testing.T) {
-	for _, mv := range traceRetentionMVs {
+	for _, mv := range spansRetentionMVs() { // v0.10.2668 — outbound MV'leri dahil
 		ddl := canonicalMVDDL(mv)
 		if ddl == "" {
 			t.Fatalf("%s missing from canonicalMVs", mv)

@@ -29,9 +29,11 @@ var msg1mTwins = map[string]string{
 
 func TestMsgSummary1mCatalogueLast(t *testing.T) {
 	names := canonicalMVNames()
-	n := len(names)
+	// v0.10.2668 — ardına yalnız outbound_summary_5m + outbound_summary_1m
+	// (pinleri outbound_summary_test.go).
+	n := len(names) - 2
 	if names[n-2] != "messaging_summary_1m" || names[n-1] != "messaging_caller_summary_1m" {
-		t.Fatalf("iki messaging 1m ikizi dilimin sonunda olmalı: %v", names[n-3:])
+		t.Fatalf("iki messaging 1m ikizi outbound çiftinden hemen önce olmalı: %v", names[n-3:])
 	}
 	for fine, coarse := range msg1mTwins {
 		if strings.Contains(canonicalMVDDL(coarse), "INTERVAL 1 MINUTE") ||

@@ -133,6 +133,16 @@ materialize_ttl_after_modify = 0` on the combined MV's inner table
 change applies it immediately (`retention_trace_mv.go`). Same reasoning
 as `exemplars` / `span_links` riding `retention.spans`.
 
+**Exception — outbound MVs follow `retention.spans` (v0.10.2668).**
+`outbound_summary_5m` and `outbound_summary_1m` (outgoing HTTP/RPC client
+calls per service, env, host, method, normalized path and status class;
+`internal/chstore/outbound_summary.go`) take the same path: operator
+decision (2026-12-20) that they follow the default Coremetry retention
+instead of a fixed TTL. Same CREATE default (30 d + `ttl_only_drop_parts
+= 1`), same boot / admin-PUT `MODIFY TTL` on the inner table
+(`spansRetentionMVs` in `retention_trace_mv.go`). They are not in the
+hourly partition enforcer; the row TTL drops whole daily parts.
+
 ## 6. ID columns
 
 `trace_id` / `span_id` are stored as hex `String`, NOT `UUID` or
