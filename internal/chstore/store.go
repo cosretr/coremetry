@@ -2399,6 +2399,55 @@ func canonicalMVs() []string {
 		 TTL toDate(time_bucket) + INTERVAL 30 DAY
 		 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1
 		 AS SELECT%s`, outboundMVSelect(1)),
+
+		// v0.10.2672 — db_summary_10s: db_summary_1m'in 10 SANİYELİK ikizi
+		// (operatör kararı 2026-12-20 "grafikler daha güzel gözüksün";
+		// Endpoints'in spanmetrics_10s emsali). /database detayının üç
+		// grafiği ≤ 1 sa pencerede (başı son 24 sa içinde) 10 sn kova çizer
+		// (db_detail_trend.go dbTrendGrainFor).
+		//
+		// 1m ikiziyle BİREBİR: anahtar (db_system, instance, db_name),
+		// instance / db_name zincirleri, WHERE ve dört state kolonu aynı —
+		// db_summary_10s_test.go metni 1m'den türetip karşılaştırır. Fark
+		// yalnız kova (10 sn), TTL (sabit 2 gün, spanmetrics_10s emsali) ve
+		// ad. PARTITION günlük (toDate): TTL gün birimli ve partition'a hizalı
+		// (v0.6.36 kuralı), ORDER BY kimlikle başladığı için ≤ 1 sa okuma
+		// birincil anahtarla budanır (saatlik partition okumaya katkı
+		// vermez, part sayısını ~48'e çıkarırdı); saatlik retention
+		// enforcer'ı (retention_mv.go, 2 gün) en çok 3 günlük part bırakır.
+		//
+		// Geriye DOLMAZ; okuyucu ilk kovayı ölçer (sourceCovers,
+		// priorSrcDBSummary10s), kapsamıyorsa 1m / 5m kuralına düşer. Gün-bir
+		// üç kayıt (highVolumeTables + defaultShardPolicy +
+		// tablesWithoutTraceID), purge, weightedMVs; DİLİMİN SONUNDA.
+		`CREATE MATERIALIZED VIEW IF NOT EXISTS db_summary_10s
+		 ENGINE = AggregatingMergeTree
+		 PARTITION BY toDate(time_bucket)
+		 ORDER BY (db_system, instance, db_name, time_bucket)
+		 TTL toDate(time_bucket) + INTERVAL 2 DAY
+		 SETTINGS index_granularity = 8192
+		 AS SELECT
+		   db_system,
+		   -- v0.5.349 — same fallback chain as db_summary_5m so
+		   -- row identities match across the two MVs.
+		   coalesce(
+		     nullIf(peer_service, ''),
+		     nullIf(attr_values[indexOf(attr_keys, 'server.address')], ''),
+		     nullIf(attr_values[indexOf(attr_keys, 'net.peer.name')], ''),
+		     nullIf(attr_values[indexOf(attr_keys, 'db.host')], ''),
+		     nullIf(attr_values[indexOf(attr_keys, 'db.name')], ''),
+		     nullIf(service_name, ''),
+		     'unknown'
+		   )                                                                       AS instance,
+		   coalesce(nullIf(attr_values[indexOf(attr_keys, 'db.name')], ''), 'default') AS db_name,
+		   toStartOfInterval(time, INTERVAL 10 SECOND)   AS time_bucket,
+		   countState()                                  AS span_count_state,
+		   countIfState(status_code = 'error')           AS error_count_state,
+		   sumState(duration)                            AS duration_sum_state,
+		   quantilesTDigestState(0.5, 0.95, 0.99)(duration)     AS duration_q_state
+		 FROM spans
+		 WHERE db_system != ''
+		 GROUP BY db_system, instance, db_name, time_bucket`,
 	}
 	return mvs
 }

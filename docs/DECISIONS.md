@@ -18549,3 +18549,33 @@ ayrı bir sayfa yazılmadı, düzen ve işlevleri aynen durur, eksikler onun üs
 - **Ratchet tabanları (yalnız aşağı):** uiImport DataTable 106 → 104, inlineStyle 3413 → 3383 (ölçülen), health 46 → 45,
   i18n EN 1603 → 1599, format/health/i18n `pages/External.tsx` satırları kalktı.
 - **Kapsam dışı:** MV şeması ve tavan sabitleri, 10 sn katmanı, CoSRE (Dilim 5), servis detayı sekmesi (Dilim 6).
+
+## 2026-12-20 — v0.10.2672 — db_summary_10s: Databases detay grafiklerinde 10 sn kova
+
+**Operatör:** "Grafikler daha güzel gözüksün" — Endpoints'in `spanmetrics_10s` emsaliyle Databases'e 10 sn katmanı.
+
+- **MV:** `db_summary_10s`, `db_summary_1m`'in birebir ikizi (anahtar `(db_system, instance, db_name)`, aynı instance /
+  db_name zincirleri, WHERE, dört state; `quantilesTDigestState`). Fark yalnız ad, kova (10 sn), TTL (**sabit 2 gün**,
+  `spanmetrics_10s` emsali). `canonicalMVs()` sonunda; geriye dolmaz. Gün-bir kayıtlar: highVolumeTables +
+  tablesWithoutTraceID + defaultShardPolicy (`cityHash64(db_system)`), purge listesi, weightedMVs (wRED), kapsama
+  probu `priorSrcDBSummary10s`. Saatlik partition enforcer'ı 2 gün (`mvRetentionTargets`); `spansRetentionMVs`'te YOK.
+- **Partition günlük (`toDate`), saatlik değil:** TTL gün birimli ve partition'a hizalı (v0.6.36 kuralı); ORDER BY
+  kimlikle başladığı için ≤ 1 sa okuma birincil anahtarla budanır (EXPLAIN: PrimaryKey db_system/instance/db_name/
+  time_bucket, 1/1 granül), saatlik partition okumaya katkı vermez ve ~48 partition açar; enforcer en çok 3 günlük
+  part bırakır.
+- **Seçici** (`dbTrendGrainFor`): pencere ≤ 1 sa VE pencere başı son 24 sa içinde VE 10s tablo pencere başını
+  kapsıyor → `db_summary_10s`, 10 sn; aksi bugünkü kural (≤ 3 sa + 1m kapsıyor → 1m; aksi 5m). 24 sa = gün hizalı
+  2 günlük TTL'in garantili tabanı (`spanmetrics10sSafeAgeSec` akıl yürütmesi). Kova genişliği tek kaynak
+  (`dbTrendGrains`); önbellek anahtarı zaten `g=<BucketSec>` taşır, 10/60/300 tabloyu birebir belirler.
+- **FE:** başlık "· 10 sn" (mevcut `dbTrendBucketLabel`); `source` birliğine `db_summary_10s`. Hata % ve süre
+  panellerinin köprüsü `max(5, ceil(300 / bucketSec))` kova (10 sn → 30 kova = 5 dk; 1 dk ve 5 dk'da değişmez 5) —
+  5 kova 10 sn'de yalnız 50 sn köprülerdi (operatör onayı 2026-12-20).
+- **Kapsam dışı:** `db_statement_summary_1m`, /databases sparkline'ları ve rozeti, karolar, db-health dedektörü (5m).
+- **Ingest maliyeti (yerel CH 26.2.4.23, tek 5M span'lik INSERT, %30'u DB span'i, 315 DB kimliği, 1 sa'e yayılı;
+  `system.query_views_log`):** `db_summary_10s` MV süresi 2 458 ms (1m ikizi 1 345 ms, 5m 979 ms) — span başına
+  ~0,49 µs, DB span'i başına ~1,6 µs; tüm MV sürelerinin toplamının (110 055 ms) %2,2'si. Yazılan satır 159 098
+  (1m: 28 035). Disk satır başına 1m'den küçük (kova başına az örnekli TDigest).
+- **Doğrulama:** `db_summary_10s_test.go` (katalog sonu, golden, 1m'den türetme, küme DDL'i, kayıtlar),
+  `db_detail_trend_test.go` (üç kademe tablo testi, tek kaynak, prob kablosu), `retention_enforce_test.go`,
+  `db_summary_10s_chsmoke_test.go` gerçek CH (MV dolar, 10 sn seri, hız = çağrı/10, 1m ile toplam eşit, EXPLAIN,
+  kapsama → seçici; `scripts/chsmoke.sh` listesinde). Konumsal pin testleri yeni MV için kaydırıldı.

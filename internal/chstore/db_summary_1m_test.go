@@ -53,7 +53,8 @@ func TestDBSummary1mInCatalogueLast(t *testing.T) {
 	newer := map[string]bool{"db_statement_summary_1m": true,
 		"service_meta_combo_5m": true, "db_receiver_instance_5m": true, "trace_id_ts": true,
 		"messaging_summary_1m": true, "messaging_caller_summary_1m": true, // v0.10.2402 + trace_id_ts + v0.10.2450
-		"outbound_summary_5m": true, "outbound_summary_1m": true} // v0.10.2668
+		"outbound_summary_5m": true, "outbound_summary_1m": true, // v0.10.2668
+		"db_summary_10s": true} // v0.10.2672
 	idx := -1
 	for i, n := range names {
 		if n == "db_summary_1m" {

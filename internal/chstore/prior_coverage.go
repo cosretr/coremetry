@@ -70,6 +70,9 @@ const (
 	// aksi hâlde eski kaynak (topology_edges_5m / ham spans).
 	priorSrcOutboundSummary1m
 	priorSrcOutboundSummary5m
+	// v0.10.2672 — /database detay grafikleri db_summary_10s'i yalnız ilk
+	// kovası pencere başından önceyse okur (db_detail_trend.go).
+	priorSrcDBSummary10s
 	priorSourceCount
 )
 
@@ -88,6 +91,7 @@ var priorSourceProbeSQL = [priorSourceCount]string{
 	priorSrcMsgCallerSummary1m: "SELECT min(time_bucket), count() FROM messaging_caller_summary_1m SETTINGS max_execution_time = 5",
 	priorSrcOutboundSummary1m:  "SELECT min(time_bucket), count() FROM " + outboundTableFine + " SETTINGS max_execution_time = 5",
 	priorSrcOutboundSummary5m:  "SELECT min(time_bucket), count() FROM " + outboundTableCoarse + " SETTINGS max_execution_time = 5",
+	priorSrcDBSummary10s:       "SELECT min(time_bucket), count() FROM db_summary_10s SETTINGS max_execution_time = 5",
 }
 
 // spansLiveBeforeSQL — ham yolun varlık probu: [pFrom − 24 sa, pFrom)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dbTrendGrid, DB_TREND_BRIDGE_BUCKETS } from './trendGrid';
+import { dbTrendGrid, dbTrendBridgeBuckets, DB_TREND_BRIDGE_BUCKETS } from './trendGrid';
 import type { DBDetailTrendPoint } from '@/lib/types';
 
 // 2026-12-18 — /database detay grafikleri: boş dakikalar. Sunucu yalnız
@@ -56,5 +56,17 @@ describe('dbTrendGrid', () => {
 
   it('köprü eşiği 5 kova', () => {
     expect(DB_TREND_BRIDGE_BUCKETS).toBe(5);
+  });
+});
+
+// v0.10.2672 — db_summary_10s: köprü zaman tabanlı en az 5 dk; 1 dk / 5 dk
+// kovada DEĞİŞMEZ (5 kova).
+describe('dbTrendBridgeBuckets', () => {
+  it('10 sn → 30 kova, 1 dk / 5 dk → 5, bilinmiyor → 5', () => {
+    expect(dbTrendBridgeBuckets(10)).toBe(30);
+    expect(dbTrendBridgeBuckets(60)).toBe(5);
+    expect(dbTrendBridgeBuckets(300)).toBe(5);
+    expect(dbTrendBridgeBuckets(undefined)).toBe(5);
+    expect(dbTrendBridgeBuckets(0)).toBe(5);
   });
 });

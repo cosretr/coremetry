@@ -13,6 +13,7 @@ describe('dbTrendBucketLabel', () => {
   });
   it('dakikaya bölünmeyen → saniye', () => {
     expect(dbTrendBucketLabel(30)).toBe('30 sn');
+    expect(dbTrendBucketLabel(10)).toBe('10 sn'); // v0.10.2672 — db_summary_10s
   });
   it('bilinmiyor → boş (tahmin basılmaz)', () => {
     expect(dbTrendBucketLabel(undefined)).toBe('');

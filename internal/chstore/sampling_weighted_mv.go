@@ -111,6 +111,7 @@ var weightedMVs = map[string][]weightedCol{
 	"spanmetrics_1s":              wSpanmetrics(),
 	"db_summary_5m":               wRED(wLevels3),
 	"db_summary_1m":               wRED(wLevels3),
+	"db_summary_10s":              wRED(wLevels3), // v0.10.2672
 	"db_caller_summary_5m":        wRED(wLevels3),
 	"db_statement_summary_5m":     wRED(wLevels3),
 	"db_statement_summary_1m":     wRED(wLevels3),

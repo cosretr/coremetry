@@ -38,11 +38,15 @@ type mvRetentionTarget struct {
 }
 
 // mvRetentionTargets — SAF; testli. spansDays ≤ 0 → trace ve outbound MV'leri
-// atlanır (retention kapalı/ayarsız), spanmetrics tabakaları sabit.
+// atlanır (retention kapalı/ayarsız), spanmetrics tabakaları ve db_summary_10s
+// sabit.
 func mvRetentionTargets(spansDays int) []mvRetentionTarget {
 	out := []mvRetentionTarget{
 		{"spanmetrics_1s", 1},
 		{"spanmetrics_10s", 2},
+		// v0.10.2672 — db_summary_10s: satır TTL'i sabit 2 gün (spanmetrics_10s
+		// emsali); günlük partition merge-tabanlı TTL'i beklemeden düşer.
+		{dbTrendTable10s, 2},
 	}
 	if spansDays > 0 {
 		out = append(out,

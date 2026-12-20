@@ -27,7 +27,7 @@ import type {
   DBCallerBreakdown, DBDetail, DBDetailTrend, SlowQueryRow, SpanMetricSeries, TimeRange,
 } from '@/lib/types';
 import { dbTrendPanelTitle } from './trendBucket';
-import { dbTrendGrid, DB_TREND_BRIDGE_BUCKETS, type DbTrendGrid } from './trendGrid';
+import { dbTrendGrid, dbTrendBridgeBuckets, type DbTrendGrid } from './trendGrid';
 import type { DatabaseRef } from './databaseParam';
 import { addressScopeNotice } from './addressScope';
 import { errRatePpDelta } from './errRateDelta';
@@ -337,7 +337,7 @@ function PpDelta({ cur, prior }: { cur: number; prior: number }) {
  *
  * 2026-12-18 — kovalar pencere ızgarasına oturur (trendGrid.ts: çağrısız
  * kova Çağrı/s'te 0, Hata % ve sürede değersiz); Hata % ve süre panelleri
- * ≤ DB_TREND_BRIDGE_BUCKETS kovalık sessizliği köprüler (CorePanel
+ * ≤ dbTrendBridgeBuckets(bucketSec) kovalık sessizliği köprüler (CorePanel
  * bridgeNullRuns; SIKI doktrinin bu iki panele özgü gevşetmesi, DECISIONS
  * 2026-12-18). Süre paneli Avg · P50 · P99, tablolarla aynı sıra.
  */
@@ -356,17 +356,18 @@ export function DatabaseTrendCards({ trend, pending, xRange }: {
       [{ groupKey: [name], points: pts }];
     const calls = tKey('dbDetail.chart.calls', lang);
     const errors = tKey('dbDetail.chart.errors', lang);
+    const bridge = dbTrendBridgeBuckets(bucketSec); // v0.10.2672 — 10 sn kovada 5 dk köprü
     return [
       { k: 'calls', title: calls, unit: 'reqps', bridge: undefined,
         items: [{ name: calls, role: 'data' as const, series: one(calls, grid.calls) }] },
-      { k: 'errors', title: errors, unit: 'percent', bridge: DB_TREND_BRIDGE_BUCKETS,
+      { k: 'errors', title: errors, unit: 'percent', bridge,
         items: [{ name: errors, role: 'error' as const, series: one(errors, grid.errors) }] },
-      { k: 'duration', title: tKey('dbDetail.chart.duration', lang), unit: 'ms', bridge: DB_TREND_BRIDGE_BUCKETS,
+      { k: 'duration', title: tKey('dbDetail.chart.duration', lang), unit: 'ms', bridge,
         // Tablolarla aynı sıra: Avg · P50 · P99 (aynı okumadan, ek sorgu yok).
         items: ([[tKey('dbDetail.tile.avg', lang), grid.avg], ['P50', grid.p50], ['P99', grid.p99]] as const)
           .map(([name, pts]) => ({ name, role: 'data' as const, series: one(name, pts) })) },
     ];
-  }, [grid, lang]);
+  }, [grid, lang, bucketSec]);
   const empty = grid.calls.length === 0;
   return (
     <div className="ov-grid ov-charts-3 ov-mb">

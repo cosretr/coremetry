@@ -144,6 +144,14 @@ instead of a fixed TTL. Same CREATE default (30 d + `ttl_only_drop_parts
 also in the hourly partition enforcer (`mvRetentionTargets` in
 `retention_mv.go`, spans + 1 day, same as the trace MVs).
 
+**Exception — 10-second tiers keep a fixed 2-day TTL.** `spanmetrics_10s`
+and `db_summary_10s` (v0.10.2672, the 10 s twin of `db_summary_1m` for the
+/database detail charts) carry `toDate(time_bucket) + INTERVAL 2 DAY` and
+daily partitions; the hourly partition enforcer (`mvRetentionTargets`)
+drops their partitions after 2 days whatever `retention.spans` says. Readers
+only pick them for windows starting within the last 24 h (the guaranteed
+floor of a day-aligned 2-day TTL).
+
 ## 6. ID columns
 
 `trace_id` / `span_id` are stored as hex `String`, NOT `UUID` or

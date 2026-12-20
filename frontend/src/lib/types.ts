@@ -225,7 +225,8 @@ export interface DBTrendPoint {
 // DBDetailTrend — v0.10.1095 — /database detay grafiklerinin yükü
 // (chstore.DBDetailTrend, GET /api/databases/detail/trend). Pencere ≤ 3 sa
 // ve db_summary_1m kapsıyorsa bucketSec=60 (source 'db_summary_1m'), aksi
-// 300 (db_summary_5m). points'te rps = kova çağrısı / bucketSec.
+// 300 (db_summary_5m). v0.10.2672 — pencere ≤ 1 sa, başı son 24 sa içinde
+// ve db_summary_10s kapsıyorsa bucketSec=10 (source 'db_summary_10s'). points'te rps = kova çağrısı / bucketSec.
 // 2026-12-18 — nokta Avg ve P50'yi de taşır (aynı okuma; süre grafiği
 // Avg · P50 · P99). Çağrısız kova yükte YOK; ızgarayı istemci kurar
 // (pages/databases/trendGrid.ts).
@@ -235,7 +236,7 @@ export interface DBDetailTrendPoint extends DBTrendPoint {
 }
 export interface DBDetailTrend {
   bucketSec: number;
-  source: 'db_summary_1m' | 'db_summary_5m';
+  source: 'db_summary_10s' | 'db_summary_1m' | 'db_summary_5m';
   points: DBDetailTrendPoint[];
 }
 

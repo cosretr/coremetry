@@ -37,7 +37,8 @@ func TestDBStmtSummary1mCatalogue(t *testing.T) {
 	// 2026-11-21 — ardına trace_id_ts eklendi (pini trace_id_ts_test.go).
 	// v0.10.2450 — ardına messaging_summary_1m + messaging_caller_summary_1m (pinleri messaging_summary_1m_test.go).
 	// v0.10.2668 — ardına outbound_summary_5m + outbound_summary_1m (pinleri outbound_summary_test.go).
-	if n := len(names) - 2; names[n-6] != "db_statement_summary_1m" ||
+	// v0.10.2672 — ardına db_summary_10s (pini db_summary_10s_test.go).
+	if n := len(names) - 3; names[n-6] != "db_statement_summary_1m" ||
 		names[n-5] != "service_meta_combo_5m" || names[n-4] != "db_receiver_instance_5m" || names[n-3] != traceIDTsMV ||
 		names[n-2] != "messaging_summary_1m" || names[n-1] != "messaging_caller_summary_1m" {
 		t.Fatalf("katalog sonu db_statement_summary_1m, service_meta_combo_5m, db_receiver_instance_5m, trace_id_ts, messaging_summary_1m, messaging_caller_summary_1m, outbound×2 olmalı: %v", names[n-6:])

@@ -15,7 +15,7 @@
 //   • Çağrı/s: pencere içindeki çağrısız TAM kova 0'dır (gerçek değer).
 //     Dolmakta olan son kova çizilmez (null) — kısmi sayı düşüş değildir.
 //   • Hata % ve süre (Avg · P50 · P99): boş kova DEĞERSİZDİR (null, asla 0).
-//     Kısa sessizliği (≤ DB_TREND_BRIDGE_BUCKETS) panel köprüler, uzunu
+//     Kısa sessizliği (≤ dbTrendBridgeBuckets(bucketSec)) panel köprüler, uzunu
 //     boşluk kalır, komşusuz örnek nokta olur (CorePanel bridgeNullRuns).
 //
 // SAF ve tablo-testli (trendGrid.test.ts). Değersiz kova NaN taşır:
@@ -25,6 +25,20 @@ import type { DBDetailTrendPoint } from '@/lib/types';
 
 /** Hata % ve süre panelinde köprülenen en uzun sessizlik (kova). */
 export const DB_TREND_BRIDGE_BUCKETS = 5;
+
+/** Köprünün zaman tabanı: en az 5 dk (1 dk kovada 5 kova). */
+const DB_TREND_BRIDGE_MIN_SEC = 300;
+
+/**
+ * dbTrendBridgeBuckets — v0.10.2672 (db_summary_10s): köprü kova sayısı
+ * `max(5, ceil(300 / bucketSec))`. 10 sn kovada 5 kova yalnız 50 sn'lik
+ * sessizliği köprülerdi; az trafikli veritabanı 1 dk görünümündeki çizgi
+ * yerine nokta yığını çizerdi. 1 dk ve 5 dk kovada sonuç DEĞİŞMEZ (5).
+ */
+export function dbTrendBridgeBuckets(bucketSec: number | undefined): number {
+  if (!bucketSec || bucketSec <= 0) return DB_TREND_BRIDGE_BUCKETS;
+  return Math.max(DB_TREND_BRIDGE_BUCKETS, Math.ceil(DB_TREND_BRIDGE_MIN_SEC / bucketSec));
+}
 
 /** Izgara tavanı: bunun üstünde doldurma yapılmaz, yalnız gelen kovalar çizilir. */
 const MAX_GRID = 40_000;

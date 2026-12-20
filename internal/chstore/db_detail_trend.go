@@ -26,6 +26,11 @@ import (
 // kalır (db_health.go) — bu dosya yalnız grafiklerin kaynağıdır.
 // Statement detayının trendi v0.10.1525'den beri kendi 1 dk ikizinden
 // (db_statement_summary_1m, ≤ 6 sa; dbstmt_detail.go dbStmtTrendGrainFor).
+//
+// v0.10.2672 — üçüncü kademe db_summary_10s (10 sn kova, TTL 2 gün): ≤ 1 sa
+// pencere, başı son 24 sa içinde ve tablo kapsıyorsa (operatör kararı
+// 2026-12-20; Endpoints spanmetrics_10s emsali). Statement trendi ve
+// /databases sparkline'ı bu kademeyi okumaz.
 
 // dbTrendFineMaxWindow — bu süreye kadar (dahil) pencereler 1 dk kovadan
 // okunur. 3 sa = 180 nokta: 150 px'lik üç panelde okunur kalır, operatör
@@ -33,16 +38,50 @@ import (
 // kadar 60 sn verir; DB tarafı daha temkinli).
 const dbTrendFineMaxWindow = 3 * time.Hour
 
+// v0.10.2672 — 10 sn kademesi (operatör kararı 2026-12-20, "grafikler daha
+// güzel gözüksün"; Endpoints'in spanmetrics_10s emsali, endpoints.go
+// endpointsSparkGrid). 1 sa = 360 nokta (1m'in 3 sa'lik 180 noktasının iki
+// katı); daha uzun pencerede 10 sn kova panel genişliğine sığmaz, 1 dk'ya
+// düşülür.
+const dbTrend10sMaxWindow = time.Hour
+
+// dbTrend10sSafeAge — 10 sn tablosunun GARANTİLİ kapsama tabanı. TTL
+// `toDate(time_bucket) + INTERVAL 2 DAY` (store.go): D gününün geç saatinde
+// yazılan kova en erken D+2 00:00'da düşer — 24 sa'ten biraz fazla sonra.
+// Saatlik retention enforcer'ı (retention_mv.go, 2 gün) günlük partition'ı
+// ancak son kovası 48 sa'i geçince düşürür, tabanı aşağı çekmez. Bu yüzden
+// pencere başı en çok 24 sa geride olabilir (spanmetrics10sSafeAgeSec ile
+// aynı akıl yürütme): eski bir olaya daraltılmış kısa pencere TTL'in
+// boşalttığı 10 sn tablosunu değil 1m'i okur.
+const dbTrend10sSafeAge = 24 * time.Hour
+
 // DB detay trend kaynakları — SQL'e YALNIZ bu sabitlerden girer.
 const (
+	dbTrendTable10s    = "db_summary_10s"
 	dbTrendTableFine   = "db_summary_1m"
 	dbTrendTableCoarse = "db_summary_5m"
 )
 
+// dbTrendGrains — tablo → kova genişliği (sn); TEK kaynak. Seçici, okuyucu
+// normalizasyonu ve SQL beyaz listesi buradan okur.
+var dbTrendGrains = map[string]int{
+	dbTrendTable10s:    10,
+	dbTrendTableFine:   60,
+	dbTrendTableCoarse: 300,
+}
+
+// dbTrendGrainOf — tanınan tablo → kendi grenliği; tanınmayan → 5m.
+func dbTrendGrainOf(table string) DBTrendGrain {
+	if sec, ok := dbTrendGrains[table]; ok {
+		return DBTrendGrain{Table: table, BucketSec: sec}
+	}
+	return DBTrendGrain{Table: dbTrendTableCoarse, BucketSec: dbTrendGrains[dbTrendTableCoarse]}
+}
+
 // DBTrendGrain — detay trendinin kaynağı: tablo + kova genişliği (sn).
 // Önbellek anahtarı BucketSec'i taşır (api/db_detail_trend.go): kapsama
-// değişince (1m tablo yeni doldu) eski 5m yükü 1m anahtarında servis
-// edilmesin.
+// değişince (1m / 10s tablo yeni doldu) eski yük ince anahtarda servis
+// edilmesin. BucketSec tabloyu birebir belirler (10 / 60 / 300).
 type DBTrendGrain struct {
 	Table     string
 	BucketSec int
@@ -50,29 +89,52 @@ type DBTrendGrain struct {
 
 // dbTrendGrainFor — SAF seçici (tablo testi db_detail_trend_test.go).
 //
-//	pencere ≤ 3 sa VE 1m tablo pencere başını kapsıyor → db_summary_1m, 60 sn
-//	aksi hâlde                                        → db_summary_5m, 300 sn
+//	pencere ≤ 1 sa VE pencere başı son 24 sa içinde VE 10s tablo
+//	pencere başını kapsıyor                     → db_summary_10s, 10 sn
+//	pencere ≤ 3 sa VE 1m tablo kapsıyor          → db_summary_1m, 60 sn
+//	aksi hâlde                                  → db_summary_5m, 300 sn
 //
-// fineCovers=false üç durumu birden taşır: tablo yok (küme kipinde DDL
-// ertelendi), boş, ya da ilk kovası pencere başından sonra (geriye dolmaz /
-// TTL 7 günü aştı). Hepsinde 5m'e SESSİZCE düşülür — eksik bir 1m serisi
-// çizmektense doğru bir 5m serisi.
-func dbTrendGrainFor(from, to time.Time, fineCovers bool) DBTrendGrain {
-	if w := to.Sub(from); w > 0 && w <= dbTrendFineMaxWindow && fineCovers {
-		return DBTrendGrain{Table: dbTrendTableFine, BucketSec: 60}
+// covers10s / fineCovers=false üç durumu birden taşır: tablo yok (küme
+// kipinde DDL ertelendi), boş, ya da ilk kovası pencere başından sonra
+// (geriye dolmaz / TTL'i aştı). Hepsinde bir sonraki kademeye SESSİZCE
+// düşülür — eksik bir ince seriyi çizmektense doğru bir kaba seri.
+func dbTrendGrainFor(from, to, now time.Time, covers10s, fineCovers bool) DBTrendGrain {
+	w := to.Sub(from)
+	if w <= 0 {
+		return dbTrendGrainOf(dbTrendTableCoarse)
 	}
-	return DBTrendGrain{Table: dbTrendTableCoarse, BucketSec: 300}
+	if w <= dbTrend10sMaxWindow && dbTrend10sAgeOK(from, now) && covers10s {
+		return dbTrendGrainOf(dbTrendTable10s)
+	}
+	if w <= dbTrendFineMaxWindow && fineCovers {
+		return dbTrendGrainOf(dbTrendTableFine)
+	}
+	return dbTrendGrainOf(dbTrendTableCoarse)
 }
 
-// DBDetailTrendGrain — pencere için kaynağı seçer. Kapsama probu yalnız
-// kısa pencerede koşar (uzun pencerede cevap zaten 5m); prob 60 sn
-// önbellekli (sourceCovers), hata → kapsamıyor. nil Store → 5m.
+// dbTrend10sAgeOK — pencere başı 10 sn tablosunun garantili ufkunda mı
+// (gelecekteki bir başlangıç da "yakın" sayılır).
+func dbTrend10sAgeOK(from, now time.Time) bool {
+	return now.Sub(from) <= dbTrend10sSafeAge
+}
+
+// DBDetailTrendGrain — pencere için kaynağı seçer. Kapsama probları yalnız
+// ilgili kademenin penceresinde koşar (uzun pencerede cevap zaten 5m); prob
+// 60 sn önbellekli (sourceCovers), hata → kapsamıyor. nil Store → 5m.
 func (s *Store) DBDetailTrendGrain(ctx context.Context, from, to time.Time) DBTrendGrain {
-	fine := false
-	if w := to.Sub(from); w > 0 && w <= dbTrendFineMaxWindow {
+	return s.dbDetailTrendGrainAt(ctx, from, to, time.Now())
+}
+
+func (s *Store) dbDetailTrendGrainAt(ctx context.Context, from, to, now time.Time) DBTrendGrain {
+	covers10s, fine := false, false
+	w := to.Sub(from)
+	if w > 0 && w <= dbTrend10sMaxWindow && dbTrend10sAgeOK(from, now) {
+		covers10s = s.sourceCovers(ctx, priorSrcDBSummary10s, from.Truncate(10*time.Second))
+	}
+	if !covers10s && w > 0 && w <= dbTrendFineMaxWindow {
 		fine = s.sourceCovers(ctx, priorSrcDBSummary1m, from.Truncate(time.Minute))
 	}
-	return dbTrendGrainFor(from, to, fine)
+	return dbTrendGrainFor(from, to, now, covers10s, fine)
 }
 
 // dbDetailTrendSQL — SAF: tek veritabanının kova serisi. SQL golden testi
@@ -82,17 +144,15 @@ func (s *Store) DBDetailTrendGrain(ctx context.Context, from, to time.Time) DBTr
 // okuma birkaç granül. nameSQL dbDetailNameFilter'dan (boş dbName =
 // "bu instance'taki tüm veritabanları", karolarla AYNI kapsam).
 //
-// LIMIT 30000: 5m'de 90 gün = 25 920 kova; 1m yolu ≤ 181 kova.
+// LIMIT 30000: 5m'de 90 gün = 25 920 kova; 1m yolu ≤ 181, 10s yolu ≤ 361 kova.
 //
 // 2026-12-18 (Databases detay grafikleri) — süre grafiği Avg · P50 · P99
-// çizer (tablolarla aynı sıra). Üçü de AYNI okumadan: iki tablo da
+// çizer (tablolarla aynı sıra). Üçü de AYNI okumadan: üç tablo da
 // duration_sum_state + quantilesTDigestState(0.5, 0.95, 0.99) taşır
-// (store.go db_summary_5m / db_summary_1m); ek sorgu yok, ham spans yok,
+// (store.go db_summary_5m / db_summary_1m / db_summary_10s); ek sorgu yok, ham spans yok,
 // sınırlar aynı. Avg = sumMerge / countMerge (alert_target.go deseni).
 func dbDetailTrendSQL(table, nameSQL string) string {
-	if table != dbTrendTableFine {
-		table = dbTrendTableCoarse
-	}
+	table = dbTrendGrainOf(table).Table
 	return `
 		SELECT toUnixTimestamp64Nano(toDateTime64(time_bucket, 9))                     AS bucket_ns,
 		       countMerge(span_count_state)                                            AS span_count,
@@ -125,7 +185,7 @@ type DBDetailTrendPoint struct {
 // Rps = kova çağrısı / BucketSec.
 type DBDetailTrend struct {
 	BucketSec int                  `json:"bucketSec"`
-	Source    string               `json:"source"` // db_summary_1m | db_summary_5m
+	Source    string               `json:"source"` // db_summary_10s | db_summary_1m | db_summary_5m
 	Points    []DBDetailTrendPoint `json:"points"`
 }
 
@@ -134,9 +194,7 @@ type DBDetailTrend struct {
 func (s *Store) GetDBDetailTrend(
 	ctx context.Context, g DBTrendGrain, system, instance, dbName string, from, to time.Time,
 ) (*DBDetailTrend, error) {
-	if g.Table != dbTrendTableFine {
-		g = DBTrendGrain{Table: dbTrendTableCoarse, BucketSec: 300}
-	}
+	g = dbTrendGrainOf(g.Table) // tablo beyaz listede, BucketSec tablodan (tek kaynak)
 	out := &DBDetailTrend{BucketSec: g.BucketSec, Source: g.Table, Points: []DBDetailTrendPoint{}}
 	if system == "" {
 		return out, nil
@@ -173,7 +231,7 @@ func (s *Store) GetDBDetailTrend(
 }
 
 // dbTrendPointOf — SAF: bir kovanın noktası. Hız kovanın KENDİ genişliğine
-// bölünür (1m'de 60, 5m'de 300) — sabit 300'e bölmek 1m serisini 5× düşük
+// bölünür (10s'de 10, 1m'de 60, 5m'de 300) — sabit 300'e bölmek 1m serisini 5× düşük
 // çizerdi.
 func dbTrendPointOf(bucketNs int64, spanCount, errorCount uint64, p99Ms *float64, bucketSec int) DBTrendPoint {
 	if bucketSec <= 0 {

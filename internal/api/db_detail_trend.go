@@ -8,6 +8,8 @@ package api
 //
 // Operatör kararı ("Önerin A yapalım", docs/DECISIONS.md 2026-10-04):
 // ≤ 3 sa pencere db_summary_1m'den 1 dk kova, üstü db_summary_5m'den 5 dk.
+// v0.10.2672: ≤ 1 sa ve başı son 24 sa içinde → db_summary_10s, 10 sn.
+// Anahtarın g=<BucketSec> alanı tabloyu birebir belirler (10/60/300).
 // NEDEN /api/databases/trends'e parametre DEĞİL: o uç filo geneli ve
 // /databases tablosunun 5 dk rozet kuralını (son TAM kova) taşıyor;
 // grenliği orada değiştirmek tablonun sağlık rozetini de değiştirirdi.

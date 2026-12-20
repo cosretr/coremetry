@@ -2161,7 +2161,8 @@ export const api = {
     get<import('./types').DBProblemsResponse | null>('/api/databases/problems', signal),
   // v0.10.1095 — /database detay grafikleri (Calls/s · Error % · P99): tek
   // veritabanının kova serisi. Sunucu kaynağı pencereye göre seçer (≤ 3 sa →
-  // db_summary_1m, 1 dk kova; aksi db_summary_5m) ve yük bucketSec'i söyler.
+  // db_summary_1m, 1 dk kova; aksi db_summary_5m; v0.10.2672: ≤ 1 sa ve başı son
+  // 24 sa içinde → db_summary_10s, 10 sn) ve yük bucketSec'i söyler.
   dbDetailTrend: (system: string, instance: string, dbName: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<import('./types').DBDetailTrend | null>(
       `/api/databases/detail/trend?system=${encodeURIComponent(system)}&instance=${encodeURIComponent(instance)}`
