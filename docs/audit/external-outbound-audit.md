@@ -289,6 +289,14 @@ Ham yolla ölçer (üst sınır); ikinci koşu `externalPathNormalizeSQL` ile.
 6. **Servis detayı sekmesi (C).** Dilim 6 açılsın mı, yoksa VM kaynaklı mevcut tablo yeterli
    mi? Öneri: Dilim 4'ten sonra karar verilsin. Cevapsız kalırsa yalnız Dilim 6 bekler.
 
+## Kararlar (operatör, 2026-12-20)
+
+- **Saklama süresi:** outbound 1m ve 5m tabloların TTL'i Coremetry varsayılan saklama
+  süresini izler (`retention.spans`; `applyTraceMVTTL` emsali). Ayrı sabit TTL yok.
+- **Soru 3 — "Dış" kapsamı:** (b) kabul. Listede "Dış / Tümü" düğmesi, varsayılan **Dış**;
+  küme içi adresler (`*.svc.cluster.local`, ingress host'ları) yalnız **Tümü**'de görünür.
+- Açık kalan: 1, 2, 4, 5, 6.
+
 ## Bayat satırlar
 
 - `docs/DECISIONS.md:9722` "(VM'de dış çağrı metriği yok)" (2026-10-23) →
