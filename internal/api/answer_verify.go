@@ -199,6 +199,8 @@ func verifyAnswer(tier, answer string, ev verifyEvidence, catalog []string) veri
 		}
 		res.Claims = append(res.Claims, verifyClaim{Kind: verifyKindDate, Text: d.text, Status: st})
 	}
+	ages, text := verifyAgeClaims(text, p) // QA 2026-12-20 — "12,7 saat önce" kanıtın yaşıyla
+	res.Claims = append(res.Claims, ages...)
 	times, text := verifyTimeClaims(text)
 	for _, t := range times {
 		st := verifyMismatch
@@ -244,6 +246,11 @@ type verifyPrepared struct {
 	minutes []int     // yerel gün dakikası (tekil, sıralı)
 	bucket  int       // kanıt kovası (dk); 0 = kovasız
 	dates   map[[3]int]bool
+	// QA 2026-12-20 (answer_verify_age.go) — yaş iddiası kanıtı: kanıt
+	// metninin göreli yaşları (sn), damgalı anlar ve turun anı (Times'ın en geçi).
+	ages     []float64
+	instants []time.Time
+	now      time.Time
 }
 
 var (
@@ -269,6 +276,9 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	mins := map[int]bool{}
 	var inst []time.Time // damgalı anlar (kova hesabı)
 	addInstant := func(t time.Time, bucketed bool) {
+		if bucketed { // kanıt damgası; pencere uçları (Times) yaş kanıtı değil
+			p.instants = append(p.instants, t)
+		}
 		lt := t.In(loc)
 		mins[lt.Hour()*60+lt.Minute()] = true
 		p.addDate(lt.Year(), int(lt.Month()), lt.Day())
@@ -344,6 +354,7 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	}
 	sort.Ints(p.minutes)
 	p.bucket = verifyBucketMinutes(inst)
+	p.ages = verifyEvidenceAges(joined)
 	// Pencere günleri: pencerenin kapsadığı her gün (en çok 400).
 	var lo, hi time.Time
 	for _, t := range ev.Times {
@@ -357,6 +368,7 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 			hi = t
 		}
 	}
+	p.now = hi
 	if !lo.IsZero() {
 		d, end := lo.In(loc), hi.In(loc)
 		for i := 0; i < 400 && !d.After(end); i++ {
