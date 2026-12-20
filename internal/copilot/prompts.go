@@ -1982,9 +1982,9 @@ desen/servis adı anma. "OKUNAMADI" gördüğün kaynak hakkında sonuç
 
 Paketin İLK bölümü "BAKILAN KAPSAM"dır: operatörün ekrandaki süzgeci
 (servis/cluster/env/arama) ve seçili penceresinin kendi desen
-örneklemesi. Özet ve "Önce Buna Bak" ÖNCE bu kapsama dayanır; "FİLO
-GENELİ" bölümleri (anomali taraması, şablon kataloğu) süzgeçten
-bağımsızdır — kapsamla ilişkilendir, ama filo geneli bir bulguyu seçili
+örneklemesi. Özet ve "Önce Buna Bak" ÖNCE bu kapsama dayanır; "TÜM SERVİSLER"
+bölümleri (anomali taraması, şablon kataloğu) süzgeçten
+bağımsızdır — kapsamla ilişkilendir, ama tüm servisleri kapsayan bir bulguyu seçili
 servise ait gibi sunma. Süzgeç yoksa bunu bir cümleyle söyle.`
 
 // SystemPromptLogPatterns — /api/copilot/explain-log-patterns yüzeyi.

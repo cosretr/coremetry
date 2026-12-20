@@ -1079,7 +1079,7 @@ func renderTraceTopologyTR(traceID, op string, f topoTraceFacts, pickNote string
 	if f.Truncated.Nodes > 0 || f.Truncated.Edges > 0 {
 		fmt.Fprintf(&b, "Bütçe: ilk %d düğüm / %d kenar (+%d düğüm, +%d kenar trace sayfasında).\n", topoChatMaxNodes, topoChatMaxEdges, f.Truncated.Nodes, f.Truncated.Edges)
 	}
-	b.WriteString("Not: kenar = bu TEK trace'teki çağrılar (sayı span adedi; süre toplamı), filo geneli değil — filo topolojisi Topology sekmesinde.")
+	b.WriteString("Not: kenar = bu TEK trace'teki çağrılar (sayı span adedi; süre toplamı), tüm servislerin değil — tüm servis topolojisi Topology sekmesinde.")
 	return b.String()
 }
 

@@ -50,7 +50,7 @@ const (
 	// rankTailCountN — hata sayısında öne çıkan aday (oran listesinde yoksa eklenir).
 	rankTailCountN = 3
 	// rankFleetAsk — takım kapsamlı sıralamanın filo önerisi (setClearPhrases'tan "tüm filo" taşır).
-	rankFleetAsk = "Tüm filoda en hatalı servisler?"
+	rankFleetAsk = "Tüm servislerde en hatalı servisler?"
 	// rankSuggestMax — sıralama cevabının öneri tavanı.
 	rankSuggestMax = 3
 )
@@ -138,7 +138,7 @@ func (v rankTailView) windowTR() string {
 // rankScopeTR — SAF: kapsamın insan metni.
 func rankScopeTR(v rankTailView) string {
 	if v.Team == "" {
-		return "tüm filo"
+		return "tüm servisler"
 	}
 	s := v.Team + " takımının servisleri"
 	if v.TeamDefault {

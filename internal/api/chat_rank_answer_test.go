@@ -156,7 +156,7 @@ func TestRankTailRender(t *testing.T) {
 		t.Error("satır yoksa ek yok")
 	}
 	fleet := rankTailView{RangeS: 3600, Rows: rows}
-	if b := rankTailBriefTR(fleet); !strings.Contains(b, "kapsam: tüm filo") || !strings.Contains(b, "oranca en kötü: svc-05 %50.00") || strings.Contains(b, "**") {
+	if b := rankTailBriefTR(fleet); !strings.Contains(b, "kapsam: tüm servisler") || !strings.Contains(b, "oranca en kötü: svc-05 %50.00") || strings.Contains(b, "**") {
 		t.Errorf("modele giden olgular: %q", b)
 	}
 	if !strings.Contains(renderRankTailTR(fleet), "Tümü: [Servisler](/services)") {
@@ -468,7 +468,7 @@ func TestRankAnswerTeamScopedLoopFirst(t *testing.T) {
 		t.Fatalf("öneri çipi başta olmalı: %v %v %v", kinds, labels, texts)
 	}
 	if len(sugg) == 0 || sugg[0] != rankFleetAsk || len(sugg) > rankSuggestMax {
-		t.Errorf("öneriler: ilk 'Tüm filoda…', en çok 3: %q", sugg)
+		t.Errorf("öneriler: ilk 'Tüm servislerde…', en çok 3: %q", sugg)
 	}
 }
 
@@ -479,10 +479,10 @@ func TestRankAnswerFleetAsked(t *testing.T) {
 	if got := top.last(); len(got) != 0 {
 		t.Fatalf("filo sorusu süzgeçsiz olmalı: %q", got)
 	}
-	if ans := v2Answer(t, body); !strings.Contains(ans, "**En çok hata veren servisler** — tüm filo, 03.12 15:37 → 03.12 19:37;") {
+	if ans := v2Answer(t, body); !strings.Contains(ans, "**En çok hata veren servisler** — tüm servisler, 03.12 15:37 → 03.12 19:37;") {
 		t.Fatalf("filo başlığı:\n%s", ans)
 	}
-	if seen := modelSawToolResult(t, l); !strings.Contains(seen, "kapsam: tüm filo") {
+	if seen := modelSawToolResult(t, l); !strings.Contains(seen, "kapsam: tüm servisler") {
 		t.Errorf("modele filo kapsamı gitmeli:\n%s", seen)
 	}
 	nar := raPart(t, body, "data-narration")

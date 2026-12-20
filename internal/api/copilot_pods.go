@@ -123,7 +123,7 @@ func renderPodHealthEvidenceTR(data mcptools.PodHealthData) (string, string, err
 			}
 		}
 		b.WriteString(guidedPodRestartNoteTR)
-		return b.String(), "filo JVM heap doluluğu (OTel runtime, canlı)", nil
+		return b.String(), "tüm servislerde JVM heap doluluğu (OTel runtime, canlı)", nil
 	}
 
 	fmt.Fprintf(&b, "%s pod/instance envanteri (pencere içinde metrik yayınlayanlar): %d pod, %d canlı (2dk tazelik).\n",

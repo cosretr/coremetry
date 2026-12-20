@@ -56,7 +56,7 @@ func (s *Server) guidedShiftSummaryBundle(ctx context.Context, emit func(string,
 		loc = time.UTC
 	}
 	var b strings.Builder
-	scope := "filo geneli"
+	scope := "tüm servisler"
 	if service != "" {
 		scope = service + " servisi"
 	}

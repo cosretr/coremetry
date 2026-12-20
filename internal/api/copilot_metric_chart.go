@@ -616,7 +616,7 @@ func (s *Server) metricChartRun(ctx context.Context, emit func(string, any), rou
 	}
 	scope := strings.TrimPrefix(guidedScopeTR(route.Service, route.Env), ", ")
 	if scope == "" {
-		scope = "filo geneli"
+		scope = "tüm servisler"
 	}
 	head := fmt.Sprintf("METRİK GRAFİĞİ (%s, şablon %s): %s, son %s.\n", t.Title, t.ID, scope, fmtAgoTR(rangeS))
 
@@ -673,7 +673,7 @@ func (s *Server) metricChartRun(ctx context.Context, emit func(string, any), rou
 	svcLabel := ""
 	if route.Service != "" {
 		if v.Fleet {
-			notes = append(notes, "bu metrik servis etiketi taşımıyor — servis süzgeci UYGULANMADI, değerler filo geneli")
+			notes = append(notes, "bu metrik servis etiketi taşımıyor — servis süzgeci UYGULANMADI, değerler tüm servislerin")
 		} else if res := vmetrics.ResolveLabelRole(vmetrics.RoleService, lm, labels, true); res.Applied() {
 			svcLabel = res.Label
 		} else {
@@ -742,7 +742,7 @@ func (s *Server) metricChartRun(ctx context.Context, emit func(string, any), rou
 		}
 		fallback := route.Service
 		if fallback == "" {
-			fallback = "filo"
+			fallback = "tüm servisler"
 		}
 		res.Series, res.Truncated = metricChartSeries(raw, unit, fallback)
 		res.DurationMs = time.Since(start).Milliseconds()

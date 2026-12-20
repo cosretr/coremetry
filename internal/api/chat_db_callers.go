@@ -433,7 +433,7 @@ func dbCallersUnresolvedNoteTR(storeCapped bool, rowLimit int) string {
 	if !storeCapped {
 		return ""
 	}
-	return fmt.Sprintf("Not: soru bir veritabanının çağıranlarını soruyor ama hedef DB kataloğunda bulunamadı; katalog okuması tavana (%d satır) dayandı — hedef listenin dışında kalmış olabilir. \"Böyle bir DB yok\" DEME; aşağıdaki filo görünümü yalnız bağlamdır.\n", rowLimit)
+	return fmt.Sprintf("Not: soru bir veritabanının çağıranlarını soruyor ama hedef DB kataloğunda bulunamadı; katalog okuması tavana (%d satır) dayandı — hedef listenin dışında kalmış olabilir. \"Böyle bir DB yok\" DEME; aşağıdaki tüm servisler görünümü yalnız bağlamdır.\n", rowLimit)
 }
 
 // guidedDBCallersEvidence — bundle kancası: soru çağıran şekliyse ve hedef

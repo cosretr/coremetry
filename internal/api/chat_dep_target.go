@@ -199,7 +199,7 @@ func depTargetInText(question string, names []string) string {
 // depTargetFirstTR — SAF: router yolunda soruda anılan hedefin ayrıntısı önce,
 // filo kırılımı aynen arkasında (filo görünümü hiçbir zaman düşmez).
 func depTargetFirstTR(targetEv, fleetEv string) string {
-	return "SORUDA ANILAN HEDEF (önce bunu anlat):\n" + targetEv + "\nFİLO GÖRÜNÜMÜ (bağlam):\n" + fleetEv
+	return "SORUDA ANILAN HEDEF (önce bunu anlat):\n" + targetEv + "\nTÜM SERVİSLER GÖRÜNÜMÜ (bağlam):\n" + fleetEv
 }
 
 // truncDBHealth — SAF: tam okuma → gösterim kesimi (ReadDBHealth limit kuralı).

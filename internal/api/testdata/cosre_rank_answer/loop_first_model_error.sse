@@ -44,7 +44,7 @@ data: {"delta":"Model bu turda cevabı tamamlayamadı; aşağıdaki bölümler o
 
 data: {"id":"t1","type":"text-end"}
 
-data: {"data":{"suggestions":["Tüm filoda en hatalı servisler?","svc-01 en hatalı operasyonları?","svc-02 en hatalı operasyonları?"]},"id":"followups","type":"data-followups"}
+data: {"data":{"suggestions":["Tüm servislerde en hatalı servisler?","svc-01 en hatalı operasyonları?","svc-02 en hatalı operasyonları?"]},"id":"followups","type":"data-followups"}
 
 data: {"messageMetadata":{"exchangeId":"<exchangeId>"},"type":"message-metadata"}
 

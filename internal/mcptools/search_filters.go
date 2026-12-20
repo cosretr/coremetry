@@ -134,7 +134,7 @@ func applySearchGate(rangeS, limit int, filters []chstore.FilterExpr, hasScope b
 		// v0.10.2621 — adlı bad_args: düz hata "internal"a düşüp "aynı kanıta başka
 		// tool ile ulaş" diyordu; model kapsamı eklemek yerine vazgeçiyordu (prod
 		// export: "yavaş trace'lerin ortak noktası" çipi boş cevap).
-		return g, badSearchArgs("attribute süzgeci kapsam ister: service (tam ad), namespace ya da cluster argümanını ver — servis bilinmiyorsa önce resolve_entity; filo geneli attribute taraması yapılmaz")
+		return g, badSearchArgs("attribute süzgeci kapsam ister: service (tam ad), namespace ya da cluster argümanını ver — servis bilinmiyorsa önce resolve_entity; tüm servislerde attribute taraması yapılmaz")
 	}
 	max := searchWindowIndexedMax
 	reason := "attribute süzgeci: pencere ≤ 6 saat"

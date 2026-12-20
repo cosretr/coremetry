@@ -193,7 +193,7 @@ func (a attrScopeArgs) scope(d Deps) (chstore.AttrScope, error) {
 		}
 	}
 	if sc.Service == "" && sc.Namespace == "" && len(sc.Clusters) == 0 {
-		return sc, fmt.Errorf("kapsam zorunlu: service, namespace ya da cluster (filo geneli attribute taraması yok — önce resolve_entity)")
+		return sc, fmt.Errorf("kapsam zorunlu: service, namespace ya da cluster (tüm servislerde attribute taraması yok — önce resolve_entity)")
 	}
 	return sc, nil
 }

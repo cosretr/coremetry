@@ -81,7 +81,7 @@ func (s *Server) guidedDBHealthBundle(ctx context.Context, emit func(string, any
 // dönüşü imza uyumu içindir (bundle'lar üçlü döner) ve daima nil.
 func renderDBHealthEvidenceTR(data mcptools.DBHealthData, service string, rangeS int64) (string, string, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Veritabanı kırılımı — son %s, filo geneli.\n", fmtAgoTR(rangeS))
+	fmt.Fprintf(&b, "Veritabanı kırılımı — son %s, tüm servisler.\n", fmtAgoTR(rangeS))
 	if service != "" {
 		fmt.Fprintf(&b, "Not: soru %s servisini anıyor; bu kırılım TÜM çağıranları kapsar — servis-özel detay Databases sayfasında.\n", service)
 	}
@@ -164,7 +164,7 @@ const messagingEvidenceLagNoteTR = "Not: consumer lag bu kırılımda yok — Ka
 // renderMessagingEvidenceTR — SAF (bkz. renderDBHealthEvidenceTR).
 func renderMessagingEvidenceTR(data mcptools.MessagingHealthData, service string, rangeS int64) (string, string, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Mesajlaşma kırılımı — son %s, filo geneli.\n", fmtAgoTR(rangeS))
+	fmt.Fprintf(&b, "Mesajlaşma kırılımı — son %s, tüm servisler.\n", fmtAgoTR(rangeS))
 	if service != "" {
 		fmt.Fprintf(&b, "Not: soru %s servisini anıyor; bu kırılım TÜM üretici/tüketicileri kapsar — servis-özel detay Messaging sayfasında.\n", service)
 	}

@@ -313,7 +313,7 @@ type getDBHealthArgs struct {
 func getDBHealthTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_db_health",
-		ShortDescription: "Hangi VERİTABANI yavaş/hatalı — filo geneli (db.system, instance, database) RED kırılımı. Servis filtresi YOK; gecikme İSTEMCİ tarafında ölçülür (havuz beklemesi dahil).",
+		ShortDescription: "Hangi VERİTABANI yavaş/hatalı — tüm servisler (db.system, instance, database) RED kırılımı. Servis filtresi YOK; gecikme İSTEMCİ tarafında ölçülür (havuz beklemesi dahil).",
 		WhenToUse:        "Finding which database instance is slow or erroring, fleet-wide.",
 		WhenNot:          "One service's own DB calls; it has no service filter (use downstream_calls).",
 		Description: "Answer 'which DATABASE is slow / erroring' — the fleet-wide database breakdown from the 5-minute pre-aggregate: one row per " +
@@ -701,7 +701,7 @@ type getMessagingHealthArgs struct {
 func getMessagingHealthTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_messaging_health",
-		ShortDescription: "Kuyruk/topic tarafı — (sistem, cluster, destination) RED + producer/consumer ayrımı. Filo geneli. Consumer lag yalnız lag[]'dan (VM Kafka metriği); yoksa ölçülmüyor.",
+		ShortDescription: "Kuyruk/topic tarafı — (sistem, cluster, destination) RED + producer/consumer ayrımı. Tüm servisler. Consumer lag yalnız lag[]'dan (VM Kafka metriği); yoksa ölçülmüyor.",
 		WhenToUse:        "Fleet-wide queue/topic RED with the producer/consumer split.",
 		WhenNot:          "Who produces or consumes one topic; use messaging_flow.",
 		Description: "Answer 'how is the QUEUE/TOPIC side doing' — the fleet-wide messaging breakdown from the 5-minute pre-aggregate: one row per " +
@@ -1045,7 +1045,7 @@ type getPodHealthArgs struct {
 func getPodHealthTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_pod_health",
-		ShortDescription: "Pod/JVM durumu (OTel runtime): `service` ile o servisin pod envanteri + heap doluluğu, service'siz filo geneli heap sıralaması. Restart sayısı ve pod fazı YOK.",
+		ShortDescription: "Pod/JVM durumu (OTel runtime): `service` ile o servisin pod envanteri + heap doluluğu, service'siz tüm servislerin heap sıralaması. Restart sayısı ve pod fazı YOK.",
 		WhenToUse:        "Pod inventory and JVM heap pressure for a service, or the fleet heap ranking.",
 		WhenNot:          "Pod restarts or phase; it does not report them (query_metrics has pod_restarts).",
 		Description: "Answer 'how are the PODS / the JVM doing' from OTel runtime metrics (no kube-state-metrics needed). TWO MODES: " +

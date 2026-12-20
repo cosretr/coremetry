@@ -74,7 +74,7 @@ const (
 )
 
 // needsScopeHint — needs_scope sınıfının tek ipucu.
-const needsScopeHint = "kullanıcının takımı bilinmiyor — başka araçla filo geneli arama YAPMA; " +
+const needsScopeHint = "kullanıcının takımı bilinmiyor — başka araçla tüm servislerde arama YAPMA; " +
 	"kullanıcıya hangi takımda olduğunu (ya da hangi servisi kastettiğini) sor ve cevabı bekle"
 
 // scopeError — kapsamsız çağrının adlandırılmış hatası (mcp.ToolErrorer).

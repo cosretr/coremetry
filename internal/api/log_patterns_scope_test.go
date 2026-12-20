@@ -32,7 +32,7 @@ func TestRenderLogPatternsScopeEvidence(t *testing.T) {
 		"Örnekleme tavanı doldu: sayımlar yalnız 15:00 → 16:00 UTC",
 		`1. "connection refused to <*>" — 210 satır, ERROR; servisler: payments, cart +3`,
 		`2. "retrying <*>" — 40 satır, seviye 13; servisler: payments`,
-		"FİLO GENELİ (süzgeçten bağımsız)",
+		"TÜM SERVİSLER (süzgeçten bağımsız)",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("pakette %q yok:\n%s", want, got)

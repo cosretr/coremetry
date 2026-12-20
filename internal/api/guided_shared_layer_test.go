@@ -40,7 +40,7 @@ func TestRenderDBHealthEvidenceTRByteShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hata: %v", err)
 	}
-	want := "Veritabanı kırılımı — son 1sa, filo geneli.\n" +
+	want := "Veritabanı kırılımı — son 1sa, tüm servisler.\n" +
 		"(12 instance'tan en yoğun 2'u)\n" +
 		"- oracle/ora-prod·ORCL · 1200 çağrı · hata %1.23 · avg 12.3ms · p95 88.8ms\n" +
 		"- postgresql/pg-1 · 300 çağrı · hata %0.00 · avg 3.1ms · p95 9.4ms\n" +
@@ -60,7 +60,7 @@ func TestRenderDBHealthEvidenceTRByteShape(t *testing.T) {
 
 func TestRenderDBHealthEvidenceTREmptyAndServiceNote(t *testing.T) {
 	got, src, _ := renderDBHealthEvidenceTR(mcptools.DBHealthData{}, "checkout-service", 1800)
-	want := "Veritabanı kırılımı — son 30dk, filo geneli.\n" +
+	want := "Veritabanı kırılımı — son 30dk, tüm servisler.\n" +
 		"Not: soru checkout-service servisini anıyor; bu kırılım TÜM çağıranları kapsar — servis-özel detay Databases sayfasında.\n" +
 		"Pencerede DB çağrısı görülmedi (db.system'li span yok).\n"
 	if got != want {
@@ -112,7 +112,7 @@ func TestRenderMessagingEvidenceTRByteShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hata: %v", err)
 	}
-	want := "Mesajlaşma kırılımı — son 12sa, filo geneli.\n" +
+	want := "Mesajlaşma kırılımı — son 12sa, tüm servisler.\n" +
 		"- kafka/kafka-mobile · orders · 900 mesaj-span · hata %0.50 · avg 4.4ms · p95 120.0ms\n" +
 		"Not: consumer lag bu kırılımda yok — Kafka lag metriği VictoriaMetrics'te varsa messaging_flow verir, yoksa ölçülmüyor; yüksek avg/p95 consumer tarafındaki işleme süresidir.\n"
 	if got != want {
@@ -151,7 +151,7 @@ func TestRenderPodHealthEvidenceTRFleetMode(t *testing.T) {
 	if got != want {
 		t.Errorf("filo metni değişti:\n--- gelen ---\n%s\n--- beklenen ---\n%s", got, want)
 	}
-	if src != "filo JVM heap doluluğu (OTel runtime, canlı)" {
+	if src != "tüm servislerde JVM heap doluluğu (OTel runtime, canlı)" {
 		t.Errorf("kaynak dizesi: %q", src)
 	}
 	empty, _, _ := renderPodHealthEvidenceTR(mcptools.PodHealthData{HeapWindowS: 600})

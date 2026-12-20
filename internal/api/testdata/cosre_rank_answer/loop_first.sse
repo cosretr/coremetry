@@ -54,7 +54,7 @@ data: {"delta":"Oranca en kötüsü svc-05, sayıca svc-01 önde. İstersen svc-
 
 data: {"id":"t2","type":"text-end"}
 
-data: {"data":{"followups":[{"kind":"offer","label":"Evet, svc-05 hatalarına bak","text":"evet"}],"suggestions":["Tüm filoda en hatalı servisler?","svc-01 en hatalı operasyonları?","svc-02 en hatalı operasyonları?"]},"id":"followups","type":"data-followups"}
+data: {"data":{"followups":[{"kind":"offer","label":"Evet, svc-05 hatalarına bak","text":"evet"}],"suggestions":["Tüm servislerde en hatalı servisler?","svc-01 en hatalı operasyonları?","svc-02 en hatalı operasyonları?"]},"id":"followups","type":"data-followups"}
 
 data: {"messageMetadata":{"callId":"<callId>","exchangeId":"<exchangeId>"},"type":"message-metadata"}
 

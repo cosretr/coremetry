@@ -213,13 +213,13 @@ func renderTeamSummaryTR(team string, nSvcs int, t teamSummary, rangeS int64, en
 	case len(t.Deploys) == 0:
 		b.WriteString("- Son 24 saatte deploy: yok")
 		if t.DeploysCapped {
-			fmt.Fprintf(&b, " (filo listesinin en yeni %d kaydında; daha eskisi görünmeyebilir)", teamSumDeployLimit)
+			fmt.Fprintf(&b, " (tüm servislerin deploy listesinin en yeni %d kaydında; daha eskisi görünmeyebilir)", teamSumDeployLimit)
 		}
 		b.WriteString(".\n")
 	default:
 		fmt.Fprintf(&b, "- Son 24 saatte deploy: %d", len(t.Deploys))
 		if t.DeploysCapped {
-			b.WriteString(" (en az — filo listesi tavanda kesildi)")
+			b.WriteString(" (en az — tüm servislerin deploy listesi tavanda kesildi)")
 		}
 		b.WriteString(":\n")
 		for i, d := range t.Deploys {

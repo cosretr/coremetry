@@ -287,7 +287,7 @@ func wikiProbeRouteChip(r guidedRoute) (text, chip string, ok bool) {
 	}
 	switch r.Intent {
 	case guidedProblems:
-		return "Açık problemler (filo geneli, canlı)", "Açık problemleri göster", true
+		return "Açık problemler (tüm servisler, canlı)", "Açık problemleri göster", true
 	case guidedSlowTraces:
 		return "En yavaş trace'ler (canlı)", "En yavaş trace'leri göster", true
 	case guidedLogErrors:

@@ -85,7 +85,7 @@ var CoreTools = []string{
 var Skills = []Skill{
 	{
 		Name:      SkillHealth,
-		Trigger:   "takım ve filo sağlığı, en çok hata veren servis ya da operasyon, iki pencere kıyası",
+		Trigger:   "takım ve genel sağlık, en çok hata veren servis ya da operasyon, iki pencere kıyası",
 		ChatTools: []string{LFTeamOverviewName, LFTopErrorsName, LFCompareWindowsName},
 		Extra: []string{"get_operation_health", EndpointMetricsName, EndpointLookupName, "list_slo_status", ServiceHealthSweepName,
 			"list_operations", "list_services", "list_teams", "get_team_services", ListMyServicesName, "get_service_health"},

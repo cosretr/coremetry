@@ -239,7 +239,7 @@ func runQueryTraces(ctx context.Context, b qtBackends, raw json.RawMessage) (cos
 	tr, translated := translateOperationSearch(ctx, b.oracleOps, operation)
 	if service == "" && !translated {
 		r := cosreFail(queryTracesName, req, warnings, cosreErrBadArgs, mcp.ToolsetText(ctx,
-			"service gerekli (list_services ile tam adı bul; Oracle operasyon adı operation ile servissiz çalışır)⟦; filo geneli arama için search_traces|⟧"))
+			"service gerekli (list_services ile tam adı bul; Oracle operasyon adı operation ile servissiz çalışır)⟦; tüm servislerde arama için search_traces|⟧"))
 		r.Error.Need = []string{"service"}
 		return r, nil
 	}

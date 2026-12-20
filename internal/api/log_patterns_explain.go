@@ -102,7 +102,7 @@ func renderLogPatternsFocusTR(focus string) string {
 	if focus = oneLineSample(focus, 160); focus == "" {
 		return ""
 	}
-	return fmt.Sprintf("ODAK DESEN — operatörün seçtiği desen: %q. Aşağıdaki kapsam örneklemesi yalnız bu desene uyan satırlardır; filo geneli bölümlerde bu desen geçiyorsa ona odaklan.\n", focus)
+	return fmt.Sprintf("ODAK DESEN — operatörün seçtiği desen: %q. Aşağıdaki kapsam örneklemesi yalnız bu desene uyan satırlardır; TÜM SERVİSLER bölümünde bu desen geçiyorsa ona odaklan.\n", focus)
 }
 
 // label — UI başlığı için kısa kapsam metni ("payments · prod · 6 sa").
@@ -187,7 +187,7 @@ func renderLogPatternsScopeEvidence(sc logPatternsScope, pats *logstore.Patterns
 			b.WriteString("\n")
 		}
 	}
-	b.WriteString("\nFİLO GENELİ (süzgeçten bağımsız) — anomali taraması ve şablon kataloğu:\n")
+	b.WriteString("\nTÜM SERVİSLER (süzgeçten bağımsız) — anomali taraması ve şablon kataloğu:\n")
 	return b.String()
 }
 
