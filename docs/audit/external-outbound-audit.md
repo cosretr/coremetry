@@ -306,6 +306,8 @@ Ham yolla ölçer (üst sınır); ikinci koşu `externalPathNormalizeSQL` ile.
 - Açık soru kalmadı; Dilim 2 Dilim 0 sonuçlarını bekler.
 - **Dilim 2 uygulandı (v0.10.2668, ölçümden önce — operatör: "Sen yaz, ölçüm sonra"):** MV'ler ve TTL bağı;
   ayrıntı `docs/DECISIONS.md` 2026-12-20. Tavan sabitleri Dilim 0 sonucuyla gözden geçirilir.
+- **Dilim 3 uygulandı (v0.10.2669):** `/api/external`, `/api/external/host` MV'den;
+  `/api/external/host/paths` yeni (sunucu sayfalı). Ayrıntı `docs/DECISIONS.md` 2026-12-20 v0.10.2669.
 
 ## Bayat satırlar
 

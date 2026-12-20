@@ -51,12 +51,20 @@ import (
 
 // ExternalPathRow — bir dış hostun tek bir NORMALIZE yol grubu.
 // Path zaten templatelenmiş ("/orders/{id}/items"), ham değil.
+//
+// v0.10.2669 — outbound MV yolunda (outbound_read.go) yol MV'nin tavanlı
+// yoludur (outboundPathOf; URL'siz RPC çağrısı boş yol ""); Avg/P50/P95 ve
+// Methods yalnız o yolda dolar (ham okumada yok → alan yok).
 type ExternalPathRow struct {
-	Path      string  `json:"path"`
-	Calls     uint64  `json:"calls"`
-	Errors    uint64  `json:"errors"`
-	ErrorRate float64 `json:"errorRate"`
-	P99Ms     float64 `json:"p99Ms"`
+	Path      string   `json:"path"`
+	Calls     uint64   `json:"calls"`
+	Errors    uint64   `json:"errors"`
+	ErrorRate float64  `json:"errorRate"`
+	P99Ms     float64  `json:"p99Ms"`
+	AvgMs     float64  `json:"avgMs,omitempty"`
+	P50Ms     float64  `json:"p50Ms,omitempty"`
+	P95Ms     float64  `json:"p95Ms,omitempty"`
+	Methods   []string `json:"methods,omitempty"`
 }
 
 // externalPathsMaxWindow — ham spans okumasının azami geriye bakışı.

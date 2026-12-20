@@ -18443,3 +18443,40 @@ prod ölçümü sonra (operatör: "Sen yaz, ölçüm sonra"); tavan sabitleri ö
 - **Okuyucu yok:** /api/external bu dilimde değişmedi (Dilim 3: `outboundGrainFor` ≤ 6 sa, sourceCovers).
 - **Açık (operatöre):** geçit URL'inde `/<ip>_<port>/<Svc>` öneki yolun ilk iki segmenti olarak kalır (4 segment tavanının
   ikisini yer); RPC çağrılarında `rpc.service/rpc.method` yol olarak alınmıyor; 4 segmentte kesilen yol işaretsiz.
+
+## 2026-12-20 — v0.10.2669 — External API: outbound MV okuması, detay ve yol uçları (External audit Dilim 3)
+
+Kaynak: `docs/audit/external-outbound-audit.md` §A "1m + 5m kademesi", "Dış tanımı", "UI"; operatör kararları
+2026-12-20 soru 1 (≤ 6 sa → 1m) ve soru 3 (Dış / Tümü, varsayılan Dış). Yalnız API; FE Dilim 4.
+
+- **Okuyucu** `internal/chstore/outbound_read.go`. Seçici `outboundGrainFor` (≤ 6 sa ve 1m tablo pencere başını
+  kapsıyorsa `outbound_summary_1m`, aksi `_5m`) + `OutboundPlanFor`: 5m de kapsamıyorsa (MV geriye dolmaz) ESKİ okuma —
+  liste/detay `topology_edges_5m`, yollar ham spans (≤ 6 sa, en çok 100 yol). Yanıt `source` alanıyla söyler; eski
+  kaynağın ifade edemediği süzgeç `envIgnored` / `scopeIgnored` ile ilan edilir. Problar `sourceCovers`
+  (`priorSrcOutboundSummary1m/5m`, 60 sn önbellek). Tablo adları SQL'e yalnız iki sabitten.
+- **"Dış" kapsamı tek tanım** `outboundExternalHostSetSQL`: host `topology_edges_5m` dış kümesinde ve enstrümante servis
+  dışlamasını geçiyor (bugünkü `externalHostsSQL` ile aynı ifade, test pinli). Liste `host GLOBAL IN (…)`, detay ve yollar
+  `OutboundHostInScope` probu (kapsam dışı host `outOfScope: true`, boş yük). Üyelik penceresi en az 1 sa (topoloji
+  işçisi tamamlanmış 5 dk kovaları yazar; kısa pencerede sahte boş liste olmasın) — sayımı değil sınıflandırmayı etkiler.
+  `scope=all`: MV'deki her giden host. CoSRE Dilim 5 aynı fonksiyonları kullanır.
+- **Uçlar** (`internal/api/external.go`, aile kaydı api.go'dan `registerRoutesExtra("external")`'e taşındı; taban
+  9495 → 9494). `GET /api/external` (`env`, `scope`, `q` host araması; satırlara `p50Ms`, `p95Ms`, `spark` eklendi;
+  varsayılan çıplak dizi, `envelope=1` ile zarf: source, bucketSec, sparkStepSec, scope, env, envIgnored, scopeIgnored).
+  `GET /api/external/host` (eski alanların hepsi + `summary` karoları, `source`, `bucketSec`, `scope`, `env`,
+  `outOfScope`; çağıranlara p50/p95, trend noktalarına p50/p95/rps/errorRate, ilk 10 yol MV'den, `pathsWindowS` = tam
+  pencere). `GET /api/external/host/paths` yeni: sunucu sayfalı (limit ≤ 200, offset ≤ 10 000, `sort` beyaz listesi,
+  `order`), `total` pencere fonksiyonuyla, `q` yol araması, `path=` odak trendi. Yol satırı yol başına (metotlar
+  `methods` dizisinde), URL'siz RPC çağrısı boş yol.
+- **Sınırlar:** her okuma zaman sınırlı WHERE + LIMIT + `max_execution_time = 10`; tek host okumaları `WHERE host = ?`
+  (ORDER BY öneki; chsmoke EXPLAIN PrimaryKey host). Sparkline tek sorgu (`host IN ?`, host başına ≤ ~31 nokta).
+  Sayım ve kuantiller `weighSQL`'den geçer (outbound MV'leri weightedMVs'de; örnekleme kipi kapalıyken metin aynı).
+- **Önbellek:** 30 sn; `externalKey` tüm girdileri (host, path + verildi mi, env, scope, q, sort, order, limit,
+  offset, envelope, plan tablosu + MV/geri dönüş, pencere kovası) NUL ayrılı FNV ile hash'ler; alan sayısı testte pinli.
+- **Değişen davranış:** MV kapsayan pencerede liste sayıları topoloji kenarı yerine MV'den gelir — MV "cevapsız"
+  kapısı taşımaz, aynı hosta giden cevaplı çağrılar da sayılır (audit §A "Dış tanımı", sapma Dilim 0'da ölçülür);
+  `topLabels` topoloji operasyon etiketleri yerine en sık "<metot> <yol>" (MV satır sıklığı). Örnekleme kipi açıkken
+  sayılar temsil edilen span'lerdir (diğer MV yüzeyleriyle aynı). `host` boşken 400 gövdesi artık JSON
+  (`writeJSONError`).
+- **Doğrulama:** `outbound_read_test.go` (seçici, plan, kapsam tanımı eşliği, SQL sınırları + bind sayısı, weighSQL,
+  sıralama/sayfalama), `external_key_test.go` (anahtar + kayıt), `outbound_read_chsmoke_test.go` gerçek CH'ye karşı
+  (CI chsmoke listesine eklendi): repo paritesi 26.2.4.23'te yeşil; EXPLAIN tek host yol okumasında PrimaryKey `host`.

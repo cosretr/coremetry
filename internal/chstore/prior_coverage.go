@@ -65,6 +65,11 @@ const (
 	priorSrcMsgSummary1m
 	// v0.10.2450 — Service → Messaging span yedeği (service_messaging_spans.go).
 	priorSrcMsgCallerSummary1m
+	// v0.10.2669 — External okuması (outbound_read.go OutboundPlan): 1m ve
+	// 5m outbound özeti yalnız ilk kovası pencere başından önceyse okunur;
+	// aksi hâlde eski kaynak (topology_edges_5m / ham spans).
+	priorSrcOutboundSummary1m
+	priorSrcOutboundSummary5m
 	priorSourceCount
 )
 
@@ -81,6 +86,8 @@ var priorSourceProbeSQL = [priorSourceCount]string{
 	priorSrcTraceIDTs:          "SELECT min(time_bucket), count() FROM " + traceIDTsMV + " SETTINGS max_execution_time = 5",
 	priorSrcMsgSummary1m:       "SELECT min(time_bucket), count() FROM messaging_summary_1m SETTINGS max_execution_time = 5",
 	priorSrcMsgCallerSummary1m: "SELECT min(time_bucket), count() FROM messaging_caller_summary_1m SETTINGS max_execution_time = 5",
+	priorSrcOutboundSummary1m:  "SELECT min(time_bucket), count() FROM " + outboundTableFine + " SETTINGS max_execution_time = 5",
+	priorSrcOutboundSummary5m:  "SELECT min(time_bucket), count() FROM " + outboundTableCoarse + " SETTINGS max_execution_time = 5",
 }
 
 // spansLiveBeforeSQL — ham yolun varlık probu: [pFrom − 24 sa, pFrom)

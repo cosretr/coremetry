@@ -36,6 +36,12 @@ type ExternalHost struct {
 	AvgMs       float64  `json:"avgMs"`
 	P99Ms       float64  `json:"p99Ms"`
 	TopLabels   []string `json:"topLabels"`
+	// v0.10.2669 (External Dilim 3) — yalnız outbound MV yolunda dolar
+	// (topology geri dönüşünde TDigest durumu yok → alan yok, "0 ms" yalanı
+	// yok). Spark: host başına tek sorguluk sparkline (outbound_read.go).
+	P50Ms float64              `json:"p50Ms,omitempty"`
+	P95Ms float64              `json:"p95Ms,omitempty"`
+	Spark []ExternalSparkPoint `json:"spark,omitempty"`
 }
 
 // ExternalCaller is the per-service breakdown inside one host's
@@ -48,16 +54,27 @@ type ExternalCaller struct {
 	AvgMs     float64  `json:"avgMs"`
 	P99Ms     float64  `json:"p99Ms"`
 	TopLabels []string `json:"topLabels"`
+	P50Ms     float64  `json:"p50Ms,omitempty"` // v0.10.2669 — yalnız MV yolu
+	P95Ms     float64  `json:"p95Ms,omitempty"` // v0.10.2669 — yalnız MV yolu
 }
 
 // ExternalTrendPoint is one 5-minute bucket of the host's RED trend.
 // Bucket is unix seconds (the MV's native grain).
+//
+// v0.10.2669 — kova genişliği okuma planına göre 60 ya da 300 sn
+// (ExternalHostDetail.BucketSec). Rps / ErrorRate kovanın kendi
+// genişliğinden; P50/P95 yalnız outbound MV yolunda. Hepsi omitempty:
+// CoSRE outbound_call yükü (OutboundHostTrend) değişmez.
 type ExternalTrendPoint struct {
-	Bucket int64   `json:"bucket"`
-	Calls  uint64  `json:"calls"`
-	Errors uint64  `json:"errors"`
-	AvgMs  float64 `json:"avgMs"`
-	P99Ms  float64 `json:"p99Ms"`
+	Bucket    int64   `json:"bucket"`
+	Calls     uint64  `json:"calls"`
+	Errors    uint64  `json:"errors"`
+	AvgMs     float64 `json:"avgMs"`
+	P99Ms     float64 `json:"p99Ms"`
+	P50Ms     float64 `json:"p50Ms,omitempty"`
+	P95Ms     float64 `json:"p95Ms,omitempty"`
+	Rps       float64 `json:"rps,omitempty"`
+	ErrorRate float64 `json:"errorRate,omitempty"`
 }
 
 // ExternalHostDetail is the drawer payload for one host.
@@ -81,6 +98,21 @@ type ExternalHostDetail struct {
 	Paths        []ExternalPathRow    `json:"paths"`
 	PathsWindowS int64                `json:"pathsWindowS,omitempty"`
 	PathsError   string               `json:"pathsError,omitempty"`
+
+	// v0.10.2669 (External Dilim 3, outbound_read.go) — okuma planı ve
+	// kapsam. Source: outbound_summary_1m | outbound_summary_5m |
+	// topology_edges_5m (MV pencere başını kapsamıyor). EnvIgnored /
+	// ScopeIgnored: geri dönüş kaynağı süzgeci ifade edemedi (ilan edilir).
+	// OutOfScope: host "Dış" kapsamında değil (servis ya da küme içi
+	// adres) — liste ile aynı anlam; "Tümü" kapsamında görünür.
+	Source       string               `json:"source,omitempty"`
+	BucketSec    int                  `json:"bucketSec,omitempty"`
+	Scope        OutboundScope        `json:"scope,omitempty"`
+	Env          string               `json:"env,omitempty"`
+	EnvIgnored   bool                 `json:"envIgnored,omitempty"`
+	ScopeIgnored bool                 `json:"scopeIgnored,omitempty"`
+	OutOfScope   bool                 `json:"outOfScope,omitempty"`
+	Summary      *ExternalHostSummary `json:"summary,omitempty"`
 }
 
 // GetExternalHosts returns every external destination seen in the
@@ -148,30 +180,11 @@ func (s *Store) GetExternalHostDetail(ctx context.Context, host string, from, to
 	// semantics. The host's candidates are computed in Go by the very
 	// function the topology merge uses (ExtPeerServiceCandidates).
 	cands := externalHostExclusionCandidates(host)
-	rows, err := s.conn.Query(ctx, externalCallersSQL(),
-		bucketStart, to, host, bucketStart, to, cands)
+	callers, err := s.externalHostCallers(ctx, host, from, to)
 	if err != nil {
 		return nil, err
 	}
-	d.Callers = []ExternalCaller{}
-	for rows.Next() {
-		var c ExternalCaller
-		var avgMs *float64
-		if err := rows.Scan(&c.Service, &c.Calls, &c.Errors,
-			&avgMs, &c.P99Ms, &c.TopLabels); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		c.AvgMs = safeF(avgMs)
-		if c.Calls > 0 {
-			c.ErrorRate = float64(c.Errors) * 100 / float64(c.Calls)
-		}
-		d.Callers = append(d.Callers, c)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	d.Callers = callers
 
 	// 5-minute trend across all callers. 14d TTL × 5m grain caps
 	// this at ~4k buckets; LIMIT guards a TTL change from silently
@@ -223,6 +236,38 @@ func (s *Store) GetExternalHostDetail(ctx context.Context, host string, from, to
 		d.Paths = paths
 	}
 	return d, nil
+}
+
+// externalHostCallers — topology_edges_5m'den tek hostun çağıranları
+// (externalCallersSQL). v0.10.2669: GetExternalHostDetail'den ayrıldı ki
+// yol tablosunun ham geri dönüşü (outbound_read.go) aynı okumayı
+// kullansın.
+func (s *Store) externalHostCallers(ctx context.Context, host string, from, to time.Time) ([]ExternalCaller, error) {
+	bucketStart := from.Truncate(5 * time.Minute)
+	out := []ExternalCaller{}
+	if host == "" {
+		return out, nil
+	}
+	rows, err := s.conn.Query(ctx, externalCallersSQL(),
+		bucketStart, to, host, bucketStart, to, externalHostExclusionCandidates(host))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c ExternalCaller
+		var avgMs *float64
+		if err := rows.Scan(&c.Service, &c.Calls, &c.Errors,
+			&avgMs, &c.P99Ms, &c.TopLabels); err != nil {
+			return nil, err
+		}
+		c.AvgMs = safeF(avgMs)
+		if c.Calls > 0 {
+			c.ErrorRate = float64(c.Errors) * 100 / float64(c.Calls)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // ─── v0.10.1266 — enstrümante servis dışlaması, k8s DNS dahil ────────
