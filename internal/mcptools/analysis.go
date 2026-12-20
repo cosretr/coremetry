@@ -777,6 +777,14 @@ func logHistogramPayload(service, query, backend string, windowS, bucketS int, s
 	if query != "" {
 		body["query"] = query
 	}
+	// v0.10.2665 — seviye kapsamı: OTHER payı; ERROR 0 iken çoğunluk
+	// seviyesizse "hata yok" dedirtmeyen not (logSeverityCoverageNote).
+	if share, _ := logstore.UnknownSeverityShare(series); share > 0 {
+		body["unknown_severity_share"] = logstore.RoundShare(share)
+		if note := logSeverityCoverageNote(totals["ERROR"], share); note != "" {
+			body["severity_coverage"] = note
+		}
+	}
 	if grand == 0 {
 		body["reasons"] = logHistEmptyReasons(service)
 		body["note"] = "Say plainly that no matching log line was found in this window; do NOT report zero errors as proof the service is healthy."

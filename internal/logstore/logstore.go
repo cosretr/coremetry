@@ -740,6 +740,10 @@ type FieldStatsResult struct {
 type LogSeries struct {
 	Name   string     `json:"name"`
 	Points []LogPoint `json:"points"`
+	// UnknownSeverityShare — v0.10.2665: yalnız severity kırılımının OTHER
+	// serisinde; pencere boyunca OTHER / toplam (0..1, iki ondalık). Dizi
+	// tel biçimi değişmez (ek alan); "seviye bilinmiyor" "hata yok" değildir.
+	UnknownSeverityShare float64 `json:"unknownSeverityShare,omitempty"`
 }
 
 type LogPoint struct {

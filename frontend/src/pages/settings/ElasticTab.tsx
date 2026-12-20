@@ -55,6 +55,12 @@ export function ElasticTab() {
   // v0.10.1473 — takım etiketi alan(lar)ı: CoSRE takım cevabının son-log
   // kontrolü. Boş = kapalı (ES'e hiç gidilmez).
   const [fTeam, setFTeam] = useState('');
+  // v0.10.2665 — seviye çözümü ekleri (backend es_severity.go). Boş = yerleşik
+  // prod biçimleri (Level / LogLevel, level_value logback, throwable); ayar
+  // gerekmez, yalnız ek / geçersiz kılma.
+  const [fSevFields, setFSevFields] = useState('');
+  const [fSevScale, setFSevScale] = useState('');
+  const [fErrMarkers, setFErrMarkers] = useState('');
 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -82,6 +88,9 @@ export function ElasticTab() {
       setFPod(s.fields?.pod || '');
       setFVersion(s.fields?.version || '');
       setFTeam(s.fields?.team || '');
+      setFSevFields(s.fields?.severityFields || '');
+      setFSevScale(s.fields?.severityNumScale || '');
+      setFErrMarkers(s.fields?.errorMarkerFields || '');
     },
   );
 
@@ -100,6 +109,8 @@ export function ElasticTab() {
       // göndermemek (eski form) saklı değeri korur — bu form artık onu bilir.
       cluster: fCluster, namespace: fNamespace, pod: fPod, version: fVersion,
       team: fTeam, // v0.10.1473 — aynı işaretçi sözleşmesi ("" = kapat)
+      // v0.10.2665 — aynı işaretçi sözleşmesi ("" = yalnız yerleşikler)
+      severityFields: fSevFields, severityNumScale: fSevScale, errorMarkerFields: fErrMarkers,
     },
   });
 
@@ -227,6 +238,14 @@ export function ElasticTab() {
                 {fieldRow('Pod', fPod, setFPod, 'empty = self-discover')}
                 {fieldRow('Version', fVersion, setFVersion, 'empty = self-discover')}
                 {fieldRow('Team field', fTeam, setFTeam, 'empty = off')}
+                {fieldRow('Extra severity fields', fSevFields, setFSevFields, 'Level, LogLevel built in')}
+                <SelectField label="Severity number scale" value={fSevScale}
+                  onChange={e => setFSevScale(e.target.value)}>
+                  <option value="">OTel 1–24 (default)</option>
+                  <option value="logback">Logback (40000 = ERROR)</option>
+                  <option value="syslog">Syslog (0–7)</option>
+                </SelectField>
+                {fieldRow('Error marker fields', fErrMarkers, setFErrMarkers, 'throwable built in; "-" = off')}
               </div>
               <div className={NOTE}>
                 Environment backs the global env picker on /logs. Left empty,
@@ -250,6 +269,16 @@ export function ElasticTab() {
                 paths). One bounded search per answer — last 15 min, error
                 level, 3 s timeout, cached 60 s. Team values come from the
                 service catalog, so no value mapping is needed. Empty = off.
+              </div>
+              <div className={NOTE}>
+                Severity works without settings: besides the text field above,
+                Coremetry probes level, log.level, Level, LogLevel, a
+                logback <code>level_value</code> (40000 = ERROR) and counts a
+                non-empty <code>throwable</code> as ERROR. Fields missing from
+                an index match nothing. Extra fields add to that list; the scale
+                applies to Severity (number); <code>-</code> in error markers
+                turns off the built-in <code>throwable</code>. Logs with none of
+                these show as unknown severity, never as “no errors”.
               </div>
             </details>
 

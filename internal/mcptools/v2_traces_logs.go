@@ -939,7 +939,14 @@ func cosreSearchLogsTool(d Deps) mcp.Tool {
 					hist = slHistogram(series)
 				}
 				cancel()
-				return searchLogsPayloadScaled(backend, p, page, hist, qlUnapplied(page, f, logFieldMapping(c, st, true)), from, to, scale), nil
+				out := searchLogsPayloadScaled(backend, p, page, hist, qlUnapplied(page, f, logFieldMapping(c, st, true)), from, to, scale)
+				// v0.10.2665 — seviye süzgeçli boş sonuç: kapsamın çoğunluğu seviyesizse söyle.
+				if len(page.Logs) == 0 {
+					if note := probeLogSeverityCoverage(c, st, f, slHistTimeout); note != "" {
+						out["severity_coverage"] = note
+					}
+				}
+				return out, nil
 			})
 		},
 	}

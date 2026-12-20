@@ -4785,6 +4785,14 @@ func renderLogErrorsEvidenceTR(series []logstore.LogSeries, pats []anomaly.LogPa
 		parts = append(parts, rest...)
 		b.WriteString(strings.Join(parts, ", "))
 		fmt.Fprintf(&b, " (toplam %d)\n", grand)
+		// v0.10.2665 — ERROR yok ama çoğunluk seviyesiz: "hata yok" dedirtme.
+		if totals["ERROR"] == 0 {
+			if share, _ := logstore.UnknownSeverityShare(series); share > 0 {
+				if note := logstore.UnknownSeverityNoteTR(share); note != "" {
+					b.WriteString("Not: " + note + "\n")
+				}
+			}
+		}
 	}
 	if len(pats) > 0 {
 		b.WriteString("Öne çıkan hata pattern'leri:\n")

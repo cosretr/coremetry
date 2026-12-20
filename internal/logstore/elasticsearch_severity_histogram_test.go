@@ -50,23 +50,23 @@ func TestSeverityCandidateKeywordFields_Dedupe(t *testing.T) {
 			// fallback — must appear ONCE.
 			name:       "default log.level dedupes",
 			severityTx: "log.level",
-			want:       []string{"log.level", "log.level.keyword", "level", "level.keyword", "severity_text", "severity_text.keyword", "severity", "severity.keyword"},
+			want:       []string{"log.level", "log.level.keyword", "level", "level.keyword", "severity_text", "severity_text.keyword", "severity", "severity.keyword", "Level", "Level.keyword", "LogLevel", "LogLevel.keyword"},
 		},
 		{
 			name:       "custom field prepends",
 			severityTx: "app.sev",
-			want:       []string{"app.sev", "app.sev.keyword", "level", "level.keyword", "log.level", "log.level.keyword", "severity_text", "severity_text.keyword", "severity", "severity.keyword"},
+			want:       []string{"app.sev", "app.sev.keyword", "level", "level.keyword", "log.level", "log.level.keyword", "severity_text", "severity_text.keyword", "severity", "severity.keyword", "Level", "Level.keyword", "LogLevel", "LogLevel.keyword"},
 		},
 		{
 			// Collision with a non-first fallback still dedupes.
 			name:       "configured equals severity_text",
 			severityTx: "severity_text",
-			want:       []string{"severity_text", "severity_text.keyword", "level", "level.keyword", "log.level", "log.level.keyword", "severity", "severity.keyword"},
+			want:       []string{"severity_text", "severity_text.keyword", "level", "level.keyword", "log.level", "log.level.keyword", "severity", "severity.keyword", "Level", "Level.keyword", "LogLevel", "LogLevel.keyword"},
 		},
 		{
 			name:       "empty configured field skipped",
 			severityTx: "",
-			want:       []string{"level", "level.keyword", "log.level", "log.level.keyword", "severity_text", "severity_text.keyword", "severity", "severity.keyword"},
+			want:       []string{"level", "level.keyword", "log.level", "log.level.keyword", "severity_text", "severity_text.keyword", "severity", "severity.keyword", "Level", "Level.keyword", "LogLevel", "LogLevel.keyword"},
 		},
 	}
 	for _, tc := range cases {
@@ -140,9 +140,13 @@ func TestBuildSeverityHistogramBody_Bands(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			sp := severitySpec{TextFields: cands}
+			if tc.severityNo != "" {
+				sp.Nums = []severityNumProbe{{Field: tc.severityNo, Scale: SeverityScaleOTel}}
+			}
 			body := buildSeverityHistogramBody(
 				map[string]any{"match_all": map[string]any{}},
-				"@timestamp", cands, tc.severityNo, "", 30, "10s")
+				"@timestamp", sp, 30, "10s")
 			bands := bandFiltersOf(t, body)
 
 			if len(bands) != len(wantBandPrefixes) {
@@ -218,8 +222,8 @@ func TestBuildSeverityHistogramBody_Bands(t *testing.T) {
 func TestBuildSeverityHistogramBody_CostGuards(t *testing.T) {
 	body := buildSeverityHistogramBody(
 		map[string]any{"match_all": map[string]any{}},
-		"@timestamp", severityCandidateKeywordFields("log.level"),
-		"severity_number", "", 300, "10s")
+		"@timestamp", severitySpecFor(ESFieldMap{SeverityTx: "log.level", SeverityNo: "severity_number"}),
+		300, "10s")
 
 	if got := body["timeout"]; got != "10s" {
 		t.Errorf("timeout = %v, want 10s (ES soft-timeout missing → unbounded coordinator hold)", got)

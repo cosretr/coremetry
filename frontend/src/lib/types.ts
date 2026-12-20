@@ -11252,6 +11252,13 @@ export interface ESLogstoreFieldMap {
   // v0.10.1473 — takım etiketi alan(lar)ı (virgülle ≤3); CoSRE takım cevabının
   // son-log kontrolü. Boş = kapalı; aynı işaretçi sözleşmesi.
   team?: string;
+  // v0.10.2665 — seviye çözümü ekleri (boş = yerleşik prod biçimleri):
+  // ek metin seviye alanları (virgülle ≤8), severityNo ölçeği
+  // ('' = otel | logback | syslog), ERROR işaret alanları ("-" = yerleşik
+  // throwable kapalı). Aynı işaretçi sözleşmesi.
+  severityFields?: string;
+  severityNumScale?: string;
+  errorMarkerFields?: string;
 }
 
 export interface ESLogstoreSnapshot {

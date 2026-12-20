@@ -11,9 +11,12 @@ import (
 // çağrı 125–137 KB süzülmemiş satır döndürüyordu. SeverityByBand açıkken
 // taban, histogram şeridinin bant tanımıyla metin seviyesinden süzülür.
 func TestSeverityMinBandClause(t *testing.T) {
-	cands := severityCandidateKeywordFields("log.level")
+	sp := severitySpec{TextFields: severityCandidateKeywordFields("log.level"), Body: "message"}
 	enc := func(f Filter) string {
-		c := severityMinBandClause(f, cands, "message")
+		if !f.SeverityByBand {
+			return "" // v0.10.2665 — bant yolu kararı çağıranda (buildQuery)
+		}
+		c := severityMinBandClause(f.SeverityMin, sp)
 		if c == nil {
 			return ""
 		}
@@ -63,11 +66,25 @@ func TestBuildQuerySeverityByBand(t *testing.T) {
 	if got := q(Filter{SeverityMin: 17, SeverityByBand: true}); !strings.Contains(got, `"value":"err"`) {
 		t.Errorf("bayrak açık, sayısal alan yok: metin bandı süzgeçte olmalı: %s", got)
 	}
-	// Sayısal alan tanımlıysa eski yol: yalnız range.
+	// Sayısal (OTel) alan tanımlı, bayrak kapalı (/logs): eski yol, yalnız range.
 	s.fields.SeverityNo = "severity_number"
-	got := q(Filter{SeverityMin: 17, SeverityByBand: true})
+	got := q(Filter{SeverityMin: 17})
 	if !strings.Contains(got, `"range":{"severity_number":{"gte":17}}`) || strings.Contains(got, `"prefix"`) {
-		t.Errorf("sayısal alan varken yalnız range olmalı: %s", got)
+		t.Errorf("bayrak kapalı + OTel alanı: yalnız range olmalı: %s", got)
+	}
+	// v0.10.2665 — bayrak açık (CoSRE): bant yolu; OTel aralığı bandın içinde,
+	// yerleşik logback level_value ve throwable işareti de.
+	got = q(Filter{SeverityMin: 17, SeverityByBand: true})
+	for _, want := range []string{`"range":{"severity_number":{"gte":17,"lte":24}}`, `"range":{"level_value":{"gte":40000}}`, `"exists":{"field":"throwable"}`, `"value":"err"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("bayrak açık: %s yok: %s", want, got)
+		}
+	}
+	// Logback ölçekli alan: bayrak kapalıyken de ham gte 17 değil bant.
+	s.fields.SeverityNo, s.fields.SeverityNumScale = "lvl_num", "logback"
+	got = q(Filter{SeverityMin: 17})
+	if strings.Contains(got, `"gte":17}`) || !strings.Contains(got, `"range":{"lvl_num":{"gte":40000}}`) {
+		t.Errorf("logback alanı ham OTel tabanıyla süzülmemeli: %s", got)
 	}
 }
 

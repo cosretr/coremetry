@@ -342,6 +342,13 @@ func renderTeamLogsTR(team string, o teamLogsOutcome, now time.Time) string {
 		honest = " (en az — sayım tavanında kesildi)"
 	}
 	if r.ErrorCount == 0 && len(r.Lines) == 0 {
+		// v0.10.2665 — kapsamın çoğunluğu seviyesizse "hata logu yok" DENMEZ.
+		if r.UnknownSeverityShare != nil {
+			if note := logstore.UnknownSeverityNoteTR(*r.UnknownSeverityShare); note != "" {
+				fmt.Fprintf(&b, "- Son loglar (takım, son %s, %s = %s): hata seviyesi sayılamadı — %s\n", win, field, strings.Join(o.Values, " | "), note)
+				return b.String()
+			}
+		}
 		fmt.Fprintf(&b, "- Son loglar (takım, son %s, %s = %s): hata seviyesinde log yok%s.\n", win, field, strings.Join(o.Values, " | "), honest)
 		return b.String()
 	}

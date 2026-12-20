@@ -47,6 +47,11 @@ type esFieldMapInput struct {
 	// Team — v0.10.1473: takım son-log kontrolünün belge alan(lar)ı; aynı
 	// işaretçi sözleşmesi (yok = koru, "" = temizle → özellik kapalı).
 	Team *string `json:"team,omitempty"`
+	// v0.10.2665 — seviye çözümü ekleri (logstore/es_severity.go); aynı
+	// işaretçi sözleşmesi. Boş = yerleşik prod biçimleri (ayar gerekmez).
+	SeverityFields    *string `json:"severityFields,omitempty"`
+	SeverityNumScale  *string `json:"severityNumScale,omitempty"`
+	ErrorMarkerFields *string `json:"errorMarkerFields,omitempty"`
 }
 
 // mergeESFieldMap — SAF: girdi alan haritasını saklı haritanın üstüne
@@ -65,6 +70,9 @@ func mergeESFieldMap(in esFieldMapInput, cur logstore.ESFieldMap) logstore.ESFie
 	out.Pod = pick(in.Pod, cur.Pod)
 	out.Version = pick(in.Version, cur.Version)
 	out.Team = pick(in.Team, cur.Team)
+	out.SeverityFields = pick(in.SeverityFields, cur.SeverityFields)
+	out.SeverityNumScale = pick(in.SeverityNumScale, cur.SeverityNumScale)
+	out.ErrorMarkerFields = pick(in.ErrorMarkerFields, cur.ErrorMarkerFields)
 	return out
 }
 
@@ -109,6 +117,22 @@ func mergeESSettings(in esSettingsInput, cur logstore.ESSettings) (logstore.ESSe
 		return logstore.ESSettings{}, terr.Error()
 	}
 	cfg.Fields.Team = strings.Join(teamFields, ",")
+	// v0.10.2665 — seviye ekleri: aynı alan yolu doğrulaması; kanonik saklama.
+	sevFields, serr := logstore.ParseSeverityFields(cfg.Fields.SeverityFields)
+	if serr != nil {
+		return logstore.ESSettings{}, serr.Error()
+	}
+	cfg.Fields.SeverityFields = strings.Join(sevFields, ",")
+	scale, scerr := logstore.NormalizeSeverityScale(cfg.Fields.SeverityNumScale)
+	if scerr != nil {
+		return logstore.ESSettings{}, scerr.Error()
+	}
+	cfg.Fields.SeverityNumScale = scale
+	markers, merr := logstore.CanonicalErrorMarkerFields(cfg.Fields.ErrorMarkerFields)
+	if merr != nil {
+		return logstore.ESSettings{}, merr.Error()
+	}
+	cfg.Fields.ErrorMarkerFields = markers
 	if cfg.Password == "" {
 		cfg.Password = cur.Password
 	}

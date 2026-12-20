@@ -288,6 +288,15 @@ type ESFieldMap struct {
 	// takım etiketi pipeline'a özgü, tahmin edilmez. Env anahtarı
 	// COREMETRY_ES_FIELD_TEAM (withESFieldEnv).
 	Team string `json:"team,omitempty"`
+	// v0.10.2665 — seviye çözümü EKLERİ (es_severity.go; operatör 2026-12-20:
+	// ayar girmeden çalışsın — boşken yerleşik prod biçimleri devrede).
+	// SeverityFields: ek metin seviye alanları (virgülle ≤SeverityFieldsMax),
+	// yerleşik adaylara eklenir. SeverityNumScale: SeverityNo'nun ölçeği
+	// (otel | logback | syslog; boş = otel). ErrorMarkerFields: boş olmayan
+	// değeri belgeyi ERROR yapan ek alanlar; "-" yerleşik `throwable`'ı kapatır.
+	SeverityFields    string `json:"severityFields,omitempty"`
+	SeverityNumScale  string `json:"severityNumScale,omitempty"`
+	ErrorMarkerFields string `json:"errorMarkerFields,omitempty"`
 }
 
 func (c *ESConfig) defaults() {
@@ -767,7 +776,7 @@ func (s *ESStore) EQLSearch(ctx context.Context, q EQLQuery) ([]EQLSequence, err
 				Timestamp: timestampNs(e.Source),
 				Body:      pickString(e.Source, "message", "body", "log.message"),
 				Service:   pickString(e.Source, "service.name", "kubernetes.container_name", "kubernetes.container.name", "service", "kubernetes.labels.app"),
-				Severity:  pickString(e.Source, "level", "log.level", "severity_text", "severity"),
+				Severity:  pickString(e.Source, "level", "log.level", "severity_text", "severity", "Level", "LogLevel"),
 			})
 		}
 		out = append(out, EQLSequence{JoinKeys: keys, Events: evs})
@@ -2000,14 +2009,12 @@ func histogramDateAgg(timestampField string, bucketSec int) map[string]any {
 }
 
 // severityBandDef — one canonical severity band. Text prefixes are
-// matched case-insensitively against every candidate keyword field;
-// NumGte..NumLte is the OTel severity_number range for the band
-// (used only when the numeric field is configured).
+// matched case-insensitively against every candidate keyword field.
+// v0.10.2665 — sayısal aralıklar ölçek tablosunda (es_severity.go
+// severityNumScales; OTel aralığı "otel" satırı).
 type severityBandDef struct {
 	Name     string
 	Prefixes []string
-	NumGte   int
-	NumLte   int
 }
 
 // severityBands — v0.8.377 canonical banding, shared between the ES
@@ -2023,11 +2030,11 @@ type severityBandDef struct {
 //   - OTel severity_number ranges: ERROR 17-24, WARN 13-16,
 //     INFO 9-12, DEBUG 5-8, TRACE 1-4. 0 / >24 / unset → OTHER.
 var severityBands = []severityBandDef{
-	{Name: "ERROR", Prefixes: []string{"fatal", "err"}, NumGte: 17, NumLte: 24},
-	{Name: "WARN", Prefixes: []string{"warn"}, NumGte: 13, NumLte: 16},
-	{Name: "INFO", Prefixes: []string{"info"}, NumGte: 9, NumLte: 12},
-	{Name: "DEBUG", Prefixes: []string{"debug"}, NumGte: 5, NumLte: 8},
-	{Name: "TRACE", Prefixes: []string{"trace"}, NumGte: 1, NumLte: 4},
+	{Name: "ERROR", Prefixes: []string{"fatal", "err"}},
+	{Name: "WARN", Prefixes: []string{"warn"}},
+	{Name: "INFO", Prefixes: []string{"info"}},
+	{Name: "DEBUG", Prefixes: []string{"debug"}},
+	{Name: "TRACE", Prefixes: []string{"trace"}},
 }
 
 // severityCandidateKeywordFields — the DEDUPED list of keyword fields
@@ -2038,8 +2045,13 @@ var severityBands = []severityBandDef{
 // v0.8.377 root cause: the old terms agg aggregated ONE configured
 // text field while row extraction fell back across all of these —
 // logs whose severity lives in a sibling field vanished from bands.
-func severityCandidateKeywordFields(severityTx string) []string {
-	cands := []string{severityTx, "level", "log.level", "severity_text", "severity"}
+// v0.10.2665 — yerleşik liste defaultSeverityTextFields (Level / LogLevel
+// eklendi); extra = severityFields ayarı, sona eklenir.
+func severityCandidateKeywordFields(severityTx string, extra ...string) []string {
+	cands := make([]string, 0, 1+len(defaultSeverityTextFields)+len(extra))
+	cands = append(cands, severityTx)
+	cands = append(cands, defaultSeverityTextFields...)
+	cands = append(cands, extra...)
 	seen := make(map[string]struct{}, len(cands))
 	out := make([]string, 0, len(cands))
 	for _, c := range cands {
@@ -2083,11 +2095,11 @@ func severityCandidateKeywordFields(severityTx string) []string {
 // OTHER now captures genuinely unrecognised levels (e.g. "notice",
 // custom vocabularies) plus docs with no severity field at all.
 // PURE — unit-tested in elasticsearch_severity_histogram_test.go.
-func buildSeverityHistogramBody(query any, timestampField string, candidateFields []string, severityNoField, bodyField string, bucketSec int, esTimeout string) map[string]any {
+func buildSeverityHistogramBody(query any, timestampField string, sp severitySpec, bucketSec int, esTimeout string) map[string]any {
 	dateAgg := histogramDateAgg(timestampField, bucketSec)
 	bandFilters := make(map[string]any, len(severityBands))
 	for _, b := range severityBands {
-		bandFilters[b.Name] = severityBandClause(b, candidateFields, severityNoField, bodyField)
+		bandFilters[b.Name] = severityBandClause(b, sp)
 	}
 	return map[string]any{
 		"size":  0,
@@ -2112,9 +2124,12 @@ func buildSeverityHistogramBody(query any, timestampField string, candidateField
 // yüzeyin "hata logu" tanımı ayrışmasın. SAF.
 // v0.10.1794 — bodyField != "" ise bant öneki gövde JSON'unda da aranır
 // (bodyLevelPhraseClause; operatör: level yalnız message içinde).
-func severityBandClause(b severityBandDef, candidateFields []string, severityNoField, bodyField string) map[string]any {
-	should := make([]any, 0, (len(candidateFields)+1)*len(b.Prefixes)+1)
-	for _, field := range candidateFields {
+// v0.10.2665 — sayısal yoklamalar ölçekleriyle (severityNumScales; yerleşik
+// logback `level_value` dahil) ve YALNIZ ERROR bandında hata işaretleri
+// (errorMarkerClause; yerleşik `throwable`). es_severity.go.
+func severityBandClause(b severityBandDef, sp severitySpec) map[string]any {
+	should := make([]any, 0, (len(sp.TextFields)+1)*len(b.Prefixes)+len(sp.Nums)+len(sp.Markers))
+	for _, field := range sp.TextFields {
 		for _, p := range b.Prefixes {
 			should = append(should, map[string]any{
 				"prefix": map[string]any{
@@ -2123,17 +2138,20 @@ func severityBandClause(b severityBandDef, candidateFields []string, severityNoF
 			})
 		}
 	}
-	if bodyField != "" {
+	if sp.Body != "" {
 		for _, p := range b.Prefixes {
-			should = append(should, bodyLevelPhraseClause(bodyField, p))
+			should = append(should, bodyLevelPhraseClause(sp.Body, p))
 		}
 	}
-	if severityNoField != "" {
-		should = append(should, map[string]any{
-			"range": map[string]any{
-				severityNoField: map[string]any{"gte": b.NumGte, "lte": b.NumLte},
-			},
-		})
+	for _, n := range sp.Nums {
+		if r, ok := severityNumScales[n.Scale][b.Name]; ok {
+			should = append(should, severityNumRangeClause(n.Field, r))
+		}
+	}
+	if b.Name == "ERROR" {
+		for _, m := range sp.Markers {
+			should = append(should, errorMarkerClause(m))
+		}
 	}
 	return map[string]any{
 		"bool": map[string]any{"should": should, "minimum_should_match": 1},
@@ -2147,16 +2165,18 @@ func severityBandClause(b severityBandDef, candidateFields []string, severityNoF
 // bantların (NumLte ≥ taban: 17 → ERROR; 13 → WARN + ERROR) yan tümceleri tek
 // bool.should altında; değilse nil. Bant tanımı histogram şeridinin ve takım
 // log kontrolünün AYNISI (severityBandClause): aday metin alanlarında büyük-
-// küçük harf duyarsız önek + gövde JSON'undaki level. Sayısal alan burada
-// bilinçli olarak boş geçilir (bu yol yalnız o alan yokken koşar).
-func severityMinBandClause(f Filter, candidateFields []string, bodyField string) map[string]any {
-	if !f.SeverityByBand || f.SeverityMin == 0 {
+// küçük harf duyarsız önek + gövde JSON'undaki level.
+// v0.10.2665 — bant seçimi OTel tabanıyla (otel ölçeğinde üst sınır ≥ taban);
+// yan tümceler spec'in TÜM yoklamalarını taşır (sayısal ölçekler + işaretler).
+// Çağıran (buildQuery) ne zaman bant yoluna gidileceğine karar verir.
+func severityMinBandClause(severityMin uint8, sp severitySpec) map[string]any {
+	if severityMin == 0 {
 		return nil
 	}
 	var should []any
 	for _, b := range severityBands {
-		if b.NumLte >= int(f.SeverityMin) {
-			should = append(should, severityBandClause(b, candidateFields, "", bodyField))
+		if severityNumScales[SeverityScaleOTel][b.Name].Lte >= int(severityMin) {
+			should = append(should, severityBandClause(b, sp))
 		}
 	}
 	if len(should) == 0 {
@@ -2195,8 +2215,7 @@ func (s *ESStore) Histogram(ctx context.Context, f Filter, bucketSec int, groupB
 		// buildSeverityHistogramBody). Same single _search.
 		bodyMap = buildSeverityHistogramBody(
 			s.buildQuery(f), s.fields.Timestamp,
-			severityCandidateKeywordFields(s.fields.SeverityTx),
-			s.fields.SeverityNo, s.fields.Body, bucketSec,
+			severitySpecFor(s.fields), bucketSec,
 			esTimeseriesTimeoutFromEnv("10s"),
 		)
 	} else if len(multiFields) > 0 {
@@ -2360,6 +2379,14 @@ func (s *ESStore) Histogram(ctx context.Context, f Filter, bucketSec int, groupB
 		// canonical levels cover everything.
 		if otherTotal > 0 {
 			out = append(out, LogSeries{Name: "OTHER", Points: otherPts})
+			if sevBanded {
+				// Pay gerçek toplama göre (bant çift sayımı paydayı şişirmesin).
+				var grand int64
+				for _, p := range totalPts {
+					grand += p.V
+				}
+				out[len(out)-1].UnknownSeverityShare = RoundShare(NewSeverityCoverage(grand, otherTotal).Share)
+			}
 		}
 	}
 	return out, nil
@@ -3025,12 +3052,17 @@ func (s *ESStore) buildQuery(f Filter) map[string]any {
 	if tc, ok := esTeamFilter(f, s.fields.Team); ok && tc != nil {
 		filter = append(filter, tc)
 	}
-	if f.SeverityMin > 0 && s.fields.SeverityNo != "" {
+	// v0.10.2665 — OTel dışı ölçekli sayısal alan (logback / syslog) ham
+	// `gte SeverityMin` ile süzülemez: bant yoluna gider.
+	byBand := f.SeverityByBand || (s.fields.SeverityNo != "" && severityScaleOf(s.fields.SeverityNumScale) != SeverityScaleOTel)
+	if f.SeverityMin > 0 && s.fields.SeverityNo != "" && !byBand {
 		filter = append(filter, map[string]any{
 			"range": map[string]any{s.fields.SeverityNo: map[string]any{"gte": f.SeverityMin}},
 		})
-	} else if c := severityMinBandClause(f, severityCandidateKeywordFields(s.fields.SeverityTx), s.fields.Body); c != nil {
-		filter = append(filter, c) // v0.10.2629 — sayısal alan yok: metin seviyesi bandı (yalnız SeverityByBand)
+	} else if byBand {
+		if c := severityMinBandClause(f.SeverityMin, severitySpecFor(s.fields)); c != nil {
+			filter = append(filter, c) // v0.10.2629 — seviye bandı (metin + sayısal ölçekler + işaretler)
+		}
 	}
 
 	if len(filter) == 0 && len(must) == 0 {
@@ -3189,7 +3221,17 @@ func (s *ESStore) mapHit(id string, src map[string]any, dv map[string]any, expec
 		r.Body = traceRecordsSummaryField(dv)
 	}
 	r.SeverityText = readPathAny(src, s.fields.SeverityTx,
-		"log.level", "level", "severity", "severity_text", "SeverityText")
+		"log.level", "level", "severity", "severity_text", "SeverityText", "Level", "LogLevel")
+	if r.SeverityText == "" {
+		// v0.10.2665 — severityFields ekleri, sonra sayısal ölçekler + hata işaretleri.
+		sp := severitySpecFor(s.fields)
+		if extra, _ := ParseSeverityFields(s.fields.SeverityFields); len(extra) > 0 {
+			r.SeverityText = readPathAny(src, "", extra...)
+		}
+		if r.SeverityText == "" {
+			r.SeverityText = severityTextFallback(src, sp)
+		}
+	}
 	if r.SeverityText == "" {
 		r.SeverityText = jsonBodyLevel(r.Body) // v0.10.1794 — gövde JSON seviyesi
 	}

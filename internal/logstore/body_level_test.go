@@ -43,8 +43,8 @@ func TestBodyLevelClauses(t *testing.T) {
 // eski gövdeyi bayt bayt korur (ikinci yarı: team_logs aynı ERROR bandı).
 func TestSeverityBandClause_BodyLevel(t *testing.T) {
 	cands := severityCandidateKeywordFields("log.level")
-	with := severityBandClause(errorBand(), cands, "", "message")
-	without := severityBandClause(errorBand(), cands, "", "")
+	with := severityBandClause(errorBand(), severitySpec{TextFields: cands, Body: "message"})
+	without := severityBandClause(errorBand(), severitySpec{TextFields: cands})
 	ws, _ := json.Marshal(with)
 	wo, _ := json.Marshal(without)
 	if strings.Contains(string(wo), "match_phrase_prefix") {
@@ -53,7 +53,7 @@ func TestSeverityBandClause_BodyLevel(t *testing.T) {
 	if n := strings.Count(string(ws), "match_phrase_prefix"); n != len(errorBand().Prefixes) {
 		t.Fatalf("phrase clause count = %d, want %d: %s", n, len(errorBand().Prefixes), ws)
 	}
-	body := buildSeverityHistogramBody(map[string]any{"match_all": map[string]any{}}, "@timestamp", cands, "", "message", 30, "10s")
+	body := buildSeverityHistogramBody(map[string]any{"match_all": map[string]any{}}, "@timestamp", severitySpec{TextFields: cands, Body: "message"}, 30, "10s")
 	bs, _ := json.Marshal(body)
 	if !strings.Contains(string(bs), `"query":"level info"`) {
 		t.Errorf("histogram INFO band lacks body phrase: %s", bs)

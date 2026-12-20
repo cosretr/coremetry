@@ -456,6 +456,12 @@ func runQueryLogs(ctx context.Context, st logstore.Store, raw json.RawMessage) (
 			data.ScopeCheck = sc
 			out.Message += note
 		}
+		// v0.10.2665 — seviye süzgeçli boş sonuç: kapsamın çoğunluğu seviyesizse söyle.
+		if sevMin > 0 {
+			if note := probeLogSeverityCoverage(ctx, st, f, searchLogsTimeout-time.Duration(elapsed())*time.Millisecond); note != "" {
+				out.Message += " — " + note
+			}
+		}
 	}
 	out.Data = data
 	return out, nil

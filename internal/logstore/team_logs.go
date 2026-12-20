@@ -36,7 +36,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/elastic/go-elasticsearch/v8/esapi"
 )
@@ -111,6 +110,11 @@ type TeamLogsResult struct {
 	Lines              []TeamLogLine    `json:"lines,omitempty"`
 	Partial            bool             `json:"partial,omitempty"`
 	TerminatedEarly    bool             `json:"terminatedEarly,omitempty"`
+	// UnknownSeverityShare — v0.10.2665: ErrorCount 0 iken aynı kapsamda
+	// (takım + pencere, seviye süzgeçsiz) seviyesi çözülemeyen logların payı
+	// (0..1; SeverityCoverage). nil = ölçülmedi (hata var ya da okuma düştü).
+	// ≥ UnknownSeverityNoteThreshold ise "hata logu yok" DENMEZ.
+	UnknownSeverityShare *float64 `json:"unknownSeverityShare,omitempty"`
 }
 
 // ParseTeamFields — SAF: ayar metni → takım alanları. Virgülle ayrılmış,
@@ -119,31 +123,8 @@ type TeamLogsResult struct {
 // Reddedilen: boşluk / wildcard / sorgu dili karakteri taşıyan ad, tavan
 // üstü alan sayısı — yanlış yazım sessiz boş sonuç değil 400 olsun.
 func ParseTeamFields(raw string) ([]string, error) {
-	var out []string
-	seen := map[string]bool{}
-	for _, part := range strings.Split(raw, ",") {
-		f := strings.TrimSuffix(strings.TrimSpace(part), ".keyword")
-		if f == "" {
-			continue
-		}
-		if len(f) > 256 {
-			return nil, fmt.Errorf("team field %q is too long", f[:32]+"…")
-		}
-		for _, r := range f {
-			if unicode.IsSpace(r) || strings.ContainsRune(`*?"':\()[]{}<>!^~/|&=+`, r) {
-				return nil, fmt.Errorf("team field %q: a document field path only (no spaces, wildcards or query syntax)", f)
-			}
-		}
-		if seen[f] {
-			continue
-		}
-		seen[f] = true
-		out = append(out, f)
-	}
-	if len(out) > TeamLogsMaxFields {
-		return nil, fmt.Errorf("at most %d team fields (comma-separated), got %d", TeamLogsMaxFields, len(out))
-	}
-	return out, nil
+	out, _, err := parseFieldList(raw, "team", TeamLogsMaxFields, false) // v0.10.2665 — seviye ayarlarıyla ortak doğrulama
+	return out, err
 }
 
 // TeamLogsWindow — SAF: pencere kıstırması. to sıfır → now; from sıfır ya da
@@ -218,7 +199,16 @@ func teamLogsSource(fields ESFieldMap) []string {
 		"service_name", "serviceName", "ServiceName",
 		fields.TraceID, "trace.id", "trace_id", "traceId", "TraceId",
 		"message", "Body", "body", "log.message", "log",
-		"level", "log.level", "severity_text", "severity"}
+		"level", "log.level", "severity_text", "severity", "Level", "LogLevel"}
+	// v0.10.2665 — satır rozeti bantla aynı: ek metin alanları, sayısal
+	// yoklamalar ve hata işaretleri de örneklemin _source'unda.
+	sp := severitySpecFor(fields)
+	extra, _ := ParseSeverityFields(fields.SeverityFields)
+	cands = append(cands, extra...)
+	for _, n := range sp.Nums {
+		cands = append(cands, n.Field)
+	}
+	cands = append(cands, sp.Markers...)
 	seen := map[string]bool{}
 	out := make([]string, 0, len(cands))
 	for _, c := range cands {
@@ -241,7 +231,7 @@ func buildTeamLogsBody(fields ESFieldMap, teamFields, values []string, svcAggFie
 			"lte": to.UTC().Format(time.RFC3339Nano),
 		}}},
 		teamValueClause(teamFields, values),
-		severityBandClause(errorBand(), severityCandidateKeywordFields(fields.SeverityTx), fields.SeverityNo, fields.Body),
+		severityBandClause(errorBand(), severitySpecFor(fields)),
 	}
 	aggs := map[string]any{
 		"newest": map[string]any{
@@ -457,6 +447,17 @@ func (s *ESStore) TeamRecentLogs(ctx context.Context, q TeamLogsQuery) (*TeamLog
 	}
 	if len(out.Services) == 0 && len(sampleSvcs) > 0 {
 		out.Services, out.ServicesFromSample = sampleSvcs, true
+	}
+	// v0.10.2665 — "hata yok" yalnız seviye görünürse söylenebilir: ErrorCount
+	// 0 iken TEK sınırlı kapsam okuması (yalnız bu durumda; maliyet). Düşerse
+	// pay nil kalır, cevap bozulmaz.
+	if out.ErrorCount == 0 {
+		if c, cerr := s.SeverityCoverage(ctx, Filter{From: from, To: to, TeamValues: values}); cerr == nil && c.Total > 0 {
+			share := RoundShare(c.Share)
+			out.UnknownSeverityShare = &share
+		} else if cerr != nil {
+			log.Printf("[logstore-es] team severity coverage skipped: %v", cerr)
+		}
 	}
 	return out, nil
 }

@@ -50,6 +50,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/cosre/briefing"
 	"github.com/cilcenk/coremetry/internal/cosre/uistream"
+	"github.com/cilcenk/coremetry/internal/logstore"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
@@ -211,6 +212,10 @@ type briefingLogs struct {
 	State      string // ok | unsupported | partial
 	Cur, Prev  int64
 	LowerBound bool
+	// UnknownSeverity — v0.10.2665: cur penceresinde hatasız bir dilimin
+	// kapsamı çoğunlukla seviyesiz (≥ UnknownSeverityNoteThreshold): "hata
+	// artışı yok" denemez; kalem atlanır (bulgu yok, değişiklik-yok sayılmaz).
+	UnknownSeverity bool
 }
 
 // readBriefingLogs — cur + prior pencere, ≤60 dk dilimler; dilimler readTeamLogs'tan.
@@ -224,7 +229,7 @@ func (s *Server) readBriefingLogs(ctx context.Context, team string, windowS int,
 	values := s.resolveTeamLogValues(ctx, team)
 	cfgDigest := s.teamLogsCfgDigest()
 	out := briefingLogs{State: teamLogsOK}
-	sum := func(a, b time.Time, dst *int64) bool {
+	sum := func(a, b time.Time, dst *int64, cur bool) bool {
 		for _, sl := range briefing.LogSlices(a.Unix(), b.Unix()) {
 			o := s.readTeamLogs(ctx, cfgDigest, fields, values, time.Unix(sl[0], 0), time.Unix(sl[1], 0))
 			if o.issued {
@@ -244,13 +249,28 @@ func (s *Server) readBriefingLogs(ctx context.Context, team string, windowS int,
 			}
 			*dst += o.Res.ErrorCount
 			out.LowerBound = out.LowerBound || o.Res.CountIsLowerBound
+			if sh := o.Res.UnknownSeverityShare; sh != nil {
+				if o.issued {
+					cost.AddES(1) // kapsam okuması (yalnız hatasız dilimde)
+				}
+				if cur && *sh >= logstore.UnknownSeverityNoteThreshold {
+					out.UnknownSeverity = true
+				}
+			}
 		}
 		return true
 	}
-	if sum(from, to, &out.Cur) {
-		sum(pFrom, pTo, &out.Prev)
+	if sum(from, to, &out.Cur, true) {
+		sum(pFrom, pTo, &out.Prev, false)
 	}
 	return out
+}
+
+// briefingLogsUnknown — SAF: bulgu çıkmayacak (cur tabanın altında) ve cur
+// penceresinin hatasız bir diliminde kapsam çoğunlukla seviyesiz. Bulgu
+// varsa (hata sayılabildi) kalem normal akar.
+func briefingLogsUnknown(l briefingLogs, th briefing.Thresholds) bool {
+	return l.UnknownSeverity && l.Cur < int64(th.LogMinCount)
 }
 
 // briefingLogsURL — SAF: takımın /logs görünümü (team= süzgeci, v0.10.1477).
@@ -306,10 +326,12 @@ func (s *Server) buildBriefing(ctx context.Context, t briefingTeam, env string, 
 	}
 
 	// 4 — takım ERROR logları.
-	switch logs.State {
-	case teamLogsOK:
+	switch {
+	case logs.State == teamLogsOK && briefingLogsUnknown(logs, th):
+		skipped = append(skipped, briefing.ItemLog) // v0.10.2665 — seviye görünmüyor: "değişiklik yok" değil
+	case logs.State == teamLogsOK:
 		findings = append(findings, briefing.LogFindings(t.Label, logs.Cur, logs.Prev, logs.LowerBound, th, briefingLogsURL(t.Label, cfg.WindowS))...)
-	case teamLogsUnsupported:
+	case logs.State == teamLogsUnsupported:
 		skipped = append(skipped, briefing.ItemLog)
 	default:
 		partial = append(partial, briefing.ItemLog)

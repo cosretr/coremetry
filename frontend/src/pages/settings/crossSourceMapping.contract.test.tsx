@@ -119,6 +119,38 @@ describe('ElasticTab — takım alanı (CoSRE son loglar)', () => {
   });
 });
 
+// v0.10.2665 — seviye çözümü ekleri: boşken yerleşik prod biçimleri (yer
+// tutucu bunu söyler); saklı değer dolar; PUT üç anahtarı her kayıtta taşır.
+describe('ElasticTab — seviye alanları (yerleşik + ek)', () => {
+  it('saklı ekler dolar; ölçek seçilir; PUT üç anahtarı taşır, boş = yalnız yerleşik', async () => {
+    m.es = {
+      backend: 'elasticsearch', addresses: ['https://es-0:9200'], username: '', hasPassword: false, hasApiKey: false,
+      insecureSkipVerify: false, index: 'app-*', indexTemplate: '', source: 'ui',
+      fields: { severityFields: 'app.sev', severityNumScale: 'logback', errorMarkerFields: '-' },
+    };
+    const el = render(<ElasticTab />);
+    await tick();
+    expect(input(el, 'Extra severity fields').value).toBe('app.sev');
+    expect(input(el, 'Extra severity fields').placeholder).toBe('Level, LogLevel built in');
+    expect(input(el, 'Error marker fields').value).toBe('-');
+    expect(input(el, 'Error marker fields').placeholder).toContain('throwable built in');
+    const scale = [...el.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'syslog'))!;
+    expect(scale.value).toBe('logback');
+    expect(el.textContent).toContain('never as “no errors”');
+
+    act(() => { setInput(input(el, 'Extra severity fields'), ''); });
+    act(() => { setInput(input(el, 'Error marker fields'), 'exc.stack'); });
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(scale, 'syslog');
+      scale.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await submit(el);
+    const f = m.putES[0].fields!;
+    for (const k of ['severityFields', 'severityNumScale', 'errorMarkerFields']) expect(Object.prototype.hasOwnProperty.call(f, k), k).toBe(true);
+    expect(f).toMatchObject({ severityFields: '', severityNumScale: 'syslog', errorMarkerFields: 'exc.stack' });
+  });
+});
+
 describe('MetricsBackendTab — VM etiket eşlemesi (labelMap)', () => {
   const snap = (labelMap?: VMSnapshot['labelMap']): VMSnapshot => ({
     enabled: true, baseUrl: 'http://victoria-metrics:8428', hasToken: false, tokenResolved: false, writeEnabled: false, labelMap,
