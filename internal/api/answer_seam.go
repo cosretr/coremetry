@@ -475,7 +475,8 @@ func seamRegenNote(mm []verifyClaim) string {
 		}
 	}
 	return "DÜZELTME: Önceki cevabındaki şu değerler bu turun verisinde yok: " + strings.Join(toks, ", ") +
-		". Cevabı yalnız verideki değerlerle yeniden yaz; veride olmayan bir değeri yazma, bilinmiyorsa bilinmediğini söyle."
+		". Cevabı yalnız verideki değerlerle yeniden yaz; veride olmayan bir değeri yazma, bilinmiyorsa bilinmediğini söyle. " +
+		copilot.ChatDraftUnseenTR // QA 2026-12-20 — taslak "önceki cevap" sanılmasın
 }
 
 // ── zorla kipi: işaretleme (SAF) ─────────────────────────────────────────

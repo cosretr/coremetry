@@ -26,6 +26,7 @@ package api
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
@@ -128,6 +129,106 @@ func (u *ungroundedRetry) restore(ctx context.Context, turn *copilot.ChatTurn) b
 	}
 	*turn, u.draft = *u.draft, nil
 	return true
+}
+
+// scrubDraftMention — QA 2026-12-20: ek turdan sonra teslim edilen cevapta
+// taslağa atıf ("Önceki cevabımı düzeltiyorum … 'veri yok' demiştim",
+// "önceki turda verdiğim 132 / 1.397 … onları sil") silinir. Kök neden:
+// next taslağı konuşmaya assistant mesajı olarak ekliyor; model onu
+// kullanıcının gördüğü önceki cevap sanıp "düzeltiyordu" — kullanıcı o
+// taslağı hiç görmedi. Yalnız ek tur bu alışverişte koştuysa ve taslak geri
+// yüklenmediyse; turlar arası gerçek düzeltme (ek tursuz) dokunulmadan kalır.
+func (u *ungroundedRetry) scrubDraftMention(turn *copilot.ChatTurn) {
+	if u == nil || !u.used || u.draft == nil || turn == nil {
+		return
+	}
+	if out := stripDraftCorrection(turn.Text); out != "" {
+		turn.Text = out
+	}
+}
+
+// draftRefRe — önceki cevaba / söylenmiş söze atıf; draftFixRe — o sözü
+// geri alma. İkisi aynı cümlede olmalı (yalnız "önceki 6 saat" silinmez).
+var (
+	draftRefRe      = regexp.MustCompile(`(?i)(önceki\s+(cevab|yanıt|yanit|tur|mesaj)\S*|ilk\s+cevab\S*|demiştim|dediğim|söylemiştim|yazmıştım|verdiğim|belirtmiştim)`)
+	draftFixRe      = regexp.MustCompile(`(?i)(düzelt|yanlış|yanlis|hatalı|geçersiz|\bsil\b|silin|dikkate alma|yok say)`)
+	draftWrongLead  = regexp.MustCompile(`(?i)^\s*(bu\s+)?(yanlış|yanlis|hatalı)`)
+	draftBlankRunRe = regexp.MustCompile(`\n{3,}`)
+)
+
+// stripDraftCorrection — SAF: taslağı düzelten cümle / yan cümleler düşer.
+// Cümle hem atıf hem geri alma taşıyorsa ";" ile ayrılmış yan cümlelerinden
+// atıf taşıyan ve ardından gelen "bu yanlış …" düşer; hiçbiri kalmazsa cümle
+// düşer. Boş paragraf kalmaz; hepsi düşerse "" (çağıran metni korur).
+func stripDraftCorrection(text string) string {
+	paras := strings.Split(text, "\n")
+	out := make([]string, 0, len(paras))
+	changed := false
+	for _, p := range paras {
+		np, ch := stripDraftSentences(p)
+		if ch {
+			changed = true
+			if strings.TrimSpace(np) == "" {
+				continue
+			}
+		}
+		out = append(out, np)
+	}
+	if !changed {
+		return text
+	}
+	return strings.TrimSpace(draftBlankRunRe.ReplaceAllString(strings.Join(out, "\n"), "\n\n"))
+}
+
+func stripDraftSentences(p string) (string, bool) {
+	var b strings.Builder
+	changed := false
+	for _, sent := range splitDraftSentences(p) {
+		if !(draftRefRe.MatchString(sent) && draftFixRe.MatchString(sent)) {
+			b.WriteString(sent)
+			continue
+		}
+		changed = true
+		body := strings.TrimRight(sent, " ")
+		end := ""
+		if n := len(body); n > 0 && strings.ContainsAny(body[n-1:], ".!?") {
+			body, end = body[:n-1], body[n-1:]
+		}
+		var keep []string
+		drop := false
+		for _, c := range strings.Split(body, ";") {
+			switch {
+			case draftRefRe.MatchString(c):
+				drop = true
+				continue
+			case drop && draftWrongLead.MatchString(c):
+				continue
+			}
+			drop = false
+			keep = append(keep, strings.TrimSpace(c))
+		}
+		if len(keep) > 0 {
+			b.WriteString(strings.Join(keep, "; ") + end + " ")
+		}
+	}
+	return strings.TrimRight(b.String(), " "), changed
+}
+
+// splitDraftSentences — SAF: ". ", "! ", "? " sonunda böler (ayraç cümlede
+// kalır); "1.397" ve "%1,8" bölünmez.
+func splitDraftSentences(p string) []string {
+	var out []string
+	start := 0
+	for i := 0; i < len(p)-1; i++ {
+		if strings.ContainsRune(".!?", rune(p[i])) && p[i+1] == ' ' {
+			out = append(out, p[start:i+2])
+			start = i + 2
+		}
+	}
+	if start < len(p) {
+		out = append(out, p[start:])
+	}
+	return out
 }
 
 // restoreUnusable — ek turun metni cevap değilse (yalnız düşünce bloğu) ilk

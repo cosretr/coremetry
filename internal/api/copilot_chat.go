@@ -1853,6 +1853,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				emit("delta", chatDeltaPayload(copilot.TextDelta{Reset: true}))
 				continue
 			}
+			reread.scrubDraftMention(&turn) // QA 2026-12-20 — kullanıcının görmediği taslak "düzeltilmez"
 			// v0.10.29 — KAYNAK KÜNYESİ. Diğer üç kademede vardı, modelin
 			// EN SERBEST olduğu bu yolda yoktu. En değerli hâli araç
 			// listelemek değil: hiç araç çağrılmadıysa cevabın canlı

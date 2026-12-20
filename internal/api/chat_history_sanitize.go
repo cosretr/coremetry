@@ -44,7 +44,36 @@ func sanitizeClientHistory(in []copilot.ChatMessage) (out []copilot.ChatMessage,
 		if len(m.ToolCalls) > 0 || len(m.ToolResults) > 0 || len(m.RawContent) > 0 {
 			stripped++
 		}
-		out = append(out, copilot.ChatMessage{Role: role, Text: m.Text})
+		text := m.Text
+		if role == "assistant" {
+			text = stripHistoryServerNotes(text)
+		}
+		out = append(out, copilot.ChatMessage{Role: role, Text: text})
 	}
 	return out, dropped, stripped
+}
+
+// stripHistoryServerNotes — SAF (QA 2026-12-20): önceki asistan cevabındaki
+// sunucu paragrafları — "_† Bu turun verisinde bulunamadı: …_" dipnotu ve
+// "⚠ Kaynak: …" künyesi — modele giden geçmişten düşer. Model bunları kendi
+// sözü sanıp sonraki turda "önceki turda verdiğim … onları sil" diye
+// düzeltme yazıyordu. Kullanıcının gördüğü metin değişmez (yalnız istek
+// kopyası); paragraf başka içerik taşımaz, geriye bir şey kalmazsa aynen.
+func stripHistoryServerNotes(text string) string {
+	if !strings.Contains(text, verifyFootnotePrefix) && !strings.Contains(text, "⚠ Kaynak:") {
+		return text
+	}
+	paras := strings.Split(text, "\n\n")
+	keep := make([]string, 0, len(paras))
+	for _, p := range paras {
+		t := strings.TrimSpace(p)
+		if strings.HasPrefix(t, verifyFootnotePrefix) || strings.HasPrefix(t, "⚠ Kaynak:") {
+			continue
+		}
+		keep = append(keep, p)
+	}
+	if len(keep) == 0 || len(keep) == len(paras) {
+		return text
+	}
+	return strings.TrimSpace(strings.Join(keep, "\n\n"))
 }

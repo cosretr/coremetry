@@ -51,8 +51,15 @@ func ChatEmptyAnswerNote() string {
 func ChatNoToolReadNote() string {
 	return "DÜZELTME: Bu soru canlı telemetri istiyor ama bu turda hiçbir araç çağırmadın; önceki cevaplar ve " +
 		"konuşma geçmişi bu sorunun kanıtı değil. Gereken aracı ŞİMDİ çağır ve cevabı yalnız okuduğun veriyle yaz. " +
-		"\"bakıyorum / okuyorum\" gibi yapılmamış bir okumayı duyuran cümle yazma. Bu düzeltmeden kullanıcıya söz etme."
+		"\"bakıyorum / okuyorum\" gibi yapılmamış bir okumayı duyuran cümle yazma. " + ChatDraftUnseenTR
 }
+
+// ChatDraftUnseenTR — QA 2026-12-20: düzeltme notlarının ortak kuyruğu (api seamRegenNote da).
+// Taslak konuşmaya assistant mesajı olarak eklenir; model onu kullanıcının
+// gördüğü önceki cevap sanıp "Önceki cevabımı düzeltiyorum … demiştim"
+// yazıyordu. Kullanıcı taslağı görmedi.
+const ChatDraftUnseenTR = "Yukarıdaki taslak kullanıcıya GÖSTERİLMEDİ: cevabı ilk kez yazıyormuş gibi yaz; " +
+	"taslağa, önceki cevaba ya da bu düzeltmeye atıf yapma (\"önceki cevabım\", \"demiştim\", \"düzeltiyorum\", \"sil\" yok)."
 
 // ChatUngroundedValuesNote — veri okumadan yazılmış rakamlı cevaptan sonraki tek
 // ek turun düzeltme notu (api/chat_ungrounded_retry.go): values = bu turda
@@ -63,5 +70,5 @@ func ChatUngroundedValuesNote(values []string) string {
 	}
 	return "DÜZELTME: Bu turda hiçbir veri okumadın, ama cevabında şu değerler var: «" + strings.Join(values, "», «") +
 		"». Önceki cevaplardaki sayılar kanıt sayılmaz. Bu değerleri veren aracı şimdi çağır ve cevabı okuduğun değerlerle yeniden yaz. " +
-		"Hiçbir araçla okunamayan değeri yazma; okunamadığını tek cümleyle söyle. Bu düzeltmeden kullanıcıya söz etme."
+		"Hiçbir araçla okunamayan değeri yazma; kullanıcının SORDUĞU bir değer okunamadıysa bunu tek cümleyle söyle. " + ChatDraftUnseenTR
 }
