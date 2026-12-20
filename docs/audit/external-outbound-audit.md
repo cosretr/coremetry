@@ -315,6 +315,9 @@ Ham yolla ölçer (üst sınır); ikinci koşu `externalPathNormalizeSQL` ile.
   3. 4 segmentte kesilen yolun sonuna `/…` eklenir (yalnız gerçekten kesildiyse; 200 bayt tavanının içinde).
   4. Outbound MV'leri saatlik partition enforcer'ına eklenir (spans + 1 gün, trace MV'leri emsali).
   Tavan sabitleri değişmedi (4 segment, 64, 200; Dilim 0 ölçümünü bekler). Ayrıntı `docs/DECISIONS.md` v0.10.2670.
+- **Dilim 4 kapsamına (operatör, 2026-12-20):** (i) FE `envelope=1` zarfına geçtiği commit'te
+  `/api/external` çıplak dizi yolu kaldırılır (geri uyumluluk şimi yok); (ii) yol tablosu yol
+  başına tek satır kalır (Endpoints `endpoints.go:979` emsali), yol detayına metot süzgeci eklenir.
 
 ## Bayat satırlar
 
