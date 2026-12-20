@@ -83,7 +83,7 @@ var skillSizePins = map[string][2]int{
 	"core":           {11, 8843},
 	"core+health":    {23, 22730},
 	"core+traces":    {30, 26860}, // v0.10.2583 — find_traces pod; v0.10.2570 http_status
-	"core+logs":      {20, 17124},
+	"core+logs":      {20, 17361}, // QA 2026-12-20 — get_log_histogram services[] (+237 B)
 	"core+metrics":   {23, 21217},
 	"core+changes":   {17, 14360},
 	"core+topology":  {22, 16085},

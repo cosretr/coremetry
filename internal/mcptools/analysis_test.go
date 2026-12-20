@@ -760,7 +760,7 @@ func TestGetLogHistogramPassesDerivedBucketAndSeverity(t *testing.T) {
 	}
 	// v0.10.1274 — Env artık geçiliyor: dönüş şekli bayrak taşımasa da
 	// "uygulandı mı" alan eşlemesinden (logHistEnvStamp, env_applied) söylenir.
-	if !strings.Contains(call, "Env:     env,") {
+	if !strings.Contains(call, "Env:      env,") {
 		t.Error("logstore.Filter'a Env geçilmiyor — env argümanı sessiz no-op olur")
 	}
 }

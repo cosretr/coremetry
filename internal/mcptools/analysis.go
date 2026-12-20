@@ -804,10 +804,15 @@ func logHistEnvStamp(body map[string]any, env string, r logstore.FieldResolution
 
 type getLogHistogramArgs struct {
 	Service string `json:"service,omitempty"`
-	Env     string `json:"env,omitempty"` // v0.10.1274 — logstore.Filter.Env
-	Query   string `json:"query,omitempty"`
-	RangeS  int    `json:"range_s,omitempty"`
-	Buckets int    `json:"buckets,omitempty"`
+	// Services — QA 2026-12-20: takım / kullanıcı kapsamı (v2 user_scope
+	// enjekte eder). Yokken histogram TÜM servislerin hacmini sayıyordu
+	// (takım araması 62 satır, aynı turdaki histogram 251) ve büyük
+	// kurulumda zaman aşımına giden de buydu.
+	Services []string `json:"services,omitempty"`
+	Env      string   `json:"env,omitempty"` // v0.10.1274 — logstore.Filter.Env
+	Query    string   `json:"query,omitempty"`
+	RangeS   int      `json:"range_s,omitempty"`
+	Buckets  int      `json:"buckets,omitempty"`
 }
 
 func getLogHistogramTool(d Deps) mcp.Tool {
@@ -835,6 +840,7 @@ func getLogHistogramTool(d Deps) mcp.Tool {
 					"type":        "string",
 					"description": "Exact service name (from list_services). Empty = the whole estate's log volume, which is the right call for 'is anything flooding right now'.",
 				},
+				"services": servicesSchema(""),
 				"env": map[string]any{
 					"type":        "string",
 					"description": "Deployment environment (e.g. 'int', 'uat', 'prep') applied before bucketing via the backend's env field. Empty = all environments.",
@@ -880,7 +886,7 @@ func getLogHistogramTool(d Deps) mcp.Tool {
 			windowS := logHistWindowS(a.RangeS)
 			bucketS := logHistBucketS(windowS, a.Buckets)
 			from, to := rangeWindow(ctx, windowS)
-			service := strings.TrimSpace(a.Service)
+			service, services := v2Scope(a.Service, a.Services)
 			query := strings.TrimSpace(a.Query)
 			// groupBy "severity" SABİT: bant sözlüğü iki backend'de de
 			// kanonik (v0.8.377) ve tool'un vaadi bu kırılım. Serbest
@@ -888,11 +894,12 @@ func getLogHistogramTool(d Deps) mcp.Tool {
 			// kalan her değer sessizce tek `_total` serisine düşerdi.
 			env := strings.TrimSpace(a.Env)
 			series, err := d.LogStore.Histogram(ctx, logstore.Filter{
-				Service: service,
-				Env:     env,
-				Search:  query,
-				From:    from,
-				To:      to,
+				Service:  service,
+				Services: services,
+				Env:      env,
+				Search:   query,
+				From:     from,
+				To:       to,
 			}, bucketS, "severity")
 			if err != nil {
 				// v0.10.944 — sözdizimi reddi arka uç arızası değil argüman hatası
@@ -903,6 +910,9 @@ func getLogHistogramTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			out := logHistogramPayload(service, query, d.LogStore.Backend(), windowS, bucketS, series)
+			if len(services) > 0 {
+				out["services_count"] = len(services) // kapsam yankısı: sayılar bu kümenin
+			}
 			renderToolsetFields(ctx, out, "next", "reasons") // v0.10.1302 — ⟦full|simple⟧ ctx'e göre
 			if env != "" {
 				// Histogram dönüş şekli "uygulanmadı" bayrağı taşımıyor (v0.9.288);

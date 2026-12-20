@@ -409,33 +409,7 @@ func (s *CHStore) Histogram(ctx context.Context, f Filter, bucketSec int, groupB
 		to = time.Now()
 	}
 	wc, args := chLogsHistogramWhere(f, from, to)
-
-	// Top-20 groups by total count (mirrors the ES path's
-	// terms.size:20 cap). Without this a high-cardinality group
-	// like service_name with 10k+ services would return 10k ×
-	// N_buckets rows; the chart can't render that anyway.
-	sql := fmt.Sprintf(`
-		WITH top_groups AS (
-		  SELECT %s AS g, count() AS c
-		  FROM logs WHERE %s
-		  GROUP BY g
-		  ORDER BY c DESC
-		  LIMIT 20
-		)
-		SELECT %s AS g,
-		       toStartOfInterval(time, INTERVAL %d SECOND) AS bucket,
-		       count() AS c
-		FROM logs
-		WHERE %s AND (%s) GLOBAL IN (SELECT g FROM top_groups)
-		GROUP BY g, bucket
-		ORDER BY g, bucket
-		SETTINGS max_execution_time = 25,
-		         distributed_product_mode = 'global'`,
-		groupExpr, wc,
-		groupExpr, bucketSec, wc, groupExpr)
-	// The IN-subquery references the same args twice (top_groups
-	// CTE + outer SELECT), so we duplicate the binding list.
-	args = append([]any{}, append(args, args...)...)
+	sql, args := chLogsHistogramSQL(groupBy, groupExpr, wc, bucketSec, args)
 
 	rows, err := s.store.Conn().Query(ctx, sql, args...)
 	if err != nil {
@@ -464,6 +438,59 @@ func (s *CHStore) Histogram(ctx context.Context, f Filter, bucketSec int, groupB
 		out = append(out, *byName[n])
 	}
 	return out, rows.Err()
+}
+
+// chLogsHistogramBounded — kümesi kendiliğinden ≤20 olan gruplar: severity
+// (6 kanonik bant) ve tek '_total' seri. top_groups CTE'si bunlarda hiçbir
+// şeyi kırpmaz ama logs'u İKİ kez tarar (CTE + dış sorgu, GLOBAL IN).
+var chLogsHistogramBounded = map[string]bool{"severity": true}
+
+// chLogsHistogramSQL — SAF (QA 2026-12-20): Histogram sorgusu + bağlar.
+// Sınırlı grupta (severity / _total) tek tarama; yüksek kardinaliteli
+// grupta (service, cluster, namespace) top-20 CTE'si aynen. Sonuç aynı:
+// sınırlı grubun bütün değerleri zaten ilk 20'de.
+func chLogsHistogramSQL(groupBy, groupExpr, wc string, bucketSec int, args []any) (string, []any) {
+	if chLogsHistogramBounded[groupBy] || groupExpr == "'_total'" {
+		return fmt.Sprintf(`
+		SELECT %s AS g,
+		       toStartOfInterval(time, INTERVAL %d SECOND) AS bucket,
+		       count() AS c
+		FROM logs
+		WHERE %s
+		GROUP BY g, bucket
+		ORDER BY g, bucket
+		LIMIT 1000000
+		SETTINGS max_execution_time = 25`,
+			groupExpr, bucketSec, wc), args
+	}
+
+	// Top-20 groups by total count (mirrors the ES path's
+	// terms.size:20 cap). Without this a high-cardinality group
+	// like service_name with 10k+ services would return 10k ×
+	// N_buckets rows; the chart can't render that anyway.
+	sql := fmt.Sprintf(`
+		WITH top_groups AS (
+		  SELECT %s AS g, count() AS c
+		  FROM logs WHERE %s
+		  GROUP BY g
+		  ORDER BY c DESC
+		  LIMIT 20
+		)
+		SELECT %s AS g,
+		       toStartOfInterval(time, INTERVAL %d SECOND) AS bucket,
+		       count() AS c
+		FROM logs
+		WHERE %s AND (%s) GLOBAL IN (SELECT g FROM top_groups)
+		GROUP BY g, bucket
+		ORDER BY g, bucket
+		SETTINGS max_execution_time = 25,
+		         distributed_product_mode = 'global'`,
+		groupExpr, wc,
+		groupExpr, bucketSec, wc, groupExpr)
+	// The IN-subquery references the same args twice (top_groups
+	// CTE + outer SELECT), so we duplicate the binding list.
+	args = append([]any{}, append(args, args...)...)
+	return sql, args
 }
 
 // CountPatterns matches each detector pattern against the raw
