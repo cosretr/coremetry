@@ -45,6 +45,9 @@ const (
 	errSearchBudget     = 18 * time.Second
 	errSearchEdgeFrac   = 20 // ilk eşleşme pencerenin ilk 1/20'sinde → "daha eskisi olabilir"
 	errSearchSampleCaps = 2
+	// errSearchUnreadHead — okuma hatası kanıtının başı; ön-getirme
+	// (chat_error_message_prefetch.go) bu sonucu tohumlamaz.
+	errSearchUnreadHead = "Hata mesajı araması okunamadı"
 )
 
 // lfPlanErrorSearch — SAF: top_errors contains=<metin> planı.
@@ -245,7 +248,7 @@ func (s *Server) lfErrorSearch(ctx context.Context, cp *lfRecorder, route guided
 	res, err := rd.ErrorMessageSearch(ctx, chstore.ErrorMessageQuery{Services: services, Text: text, From: from, To: to})
 	if err != nil {
 		emitGuidedStepResult(cp.emit, n, "error_message_search", "", err)
-		cp.text = fmt.Sprintf("Hata mesajı araması (%q · %s) okunamadı: %v — bu YOKLUK kanıtı değil; pencereyi daralt ya da servisi ver.", text, label, err)
+		cp.text = fmt.Sprintf(errSearchUnreadHead+" (%q · %s): %v — bu YOKLUK kanıtı değil; pencereyi daralt ya da servisi ver.", text, label, err)
 		return true, nil
 	}
 	errSearchGroupsSorted(res.Groups)

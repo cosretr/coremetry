@@ -372,8 +372,16 @@ func (s *Server) runLoopFirstPastedID(ctx context.Context, emit func(string, any
 	if !ok {
 		return pastedIDRun{}
 	}
-	tool := mcptools.ExplainTraceName
 	args, _ := json.Marshal(map[string]string{string(kind): id})
+	return s.runSeededLoopCall(ctx, emit, exec, mcptools.ExplainTraceName, "loop-first-pasted-id", args, conv, nil)
+}
+
+// runSeededLoopCall — sunucunun döngüden ÖNCE koştuğu tek araç çağrısı: adım
+// çipi + kapsam kapısı + Executor + kanıt kaydı + konuşma çifti (modelin
+// çağırmasıyla aynı defter). keep nil değilse ve başarılı sonucu reddederse
+// (ör. okuma hatası metni) çip kalır ama çift konuşmaya, denetime ve künyeye
+// GİRMEZ — model aracı kendisi çağırabilir.
+func (s *Server) runSeededLoopCall(ctx context.Context, emit func(string, any), exec *agenttools.Executor, tool, callID string, args []byte, conv []copilot.ChatMessage, keep func(content string) bool) pastedIDRun {
 	stepN := emitStepChipInput(emit, tool, string(args), "", args)
 	out := pastedIDRun{ran: true}
 	oc, gated := v2LoopPlanFrom(ctx).scopeCheck(tool, args)
@@ -381,6 +389,7 @@ func (s *Server) runLoopFirstPastedID(ctx context.Context, emit func(string, any
 		oc = exec.Call(mcptools.WithEvidenceScale(ctx, toolEvidenceScale(v2LoopPlanFrom(ctx), s.evidenceScale(ctx))), tool, args)
 	}
 	content, isErr := oc.Content, oc.IsError
+	kept := keep == nil || (oc.Executed && !isErr && keep(content))
 	if oc.Executed {
 		out.executed = 1
 		preview, truncated := chatStepPreview(tool, content, isErr)
@@ -388,7 +397,7 @@ func (s *Server) runLoopFirstPastedID(ctx context.Context, emit func(string, any
 			"i": stepN, "tool": tool, "ok": !isErr, "preview": preview, "truncated": truncated,
 			"bytes": len(content), "durationMs": oc.Duration.Milliseconds(),
 		})
-		if !isErr {
+		if !isErr && kept {
 			out.tools = append(out.tools, tool)
 			stateTurnFrom(ctx).noteTool(tool, args, content, false)
 			if x := chatExchangeFrom(ctx); x != nil {
@@ -400,15 +409,18 @@ func (s *Server) runLoopFirstPastedID(ctx context.Context, emit func(string, any
 		out.skipped = 1
 		emit("step-result", skippedStepResult(stepN, tool, content, oc.Kind))
 	}
-	if lft := lfTurnFrom(ctx); lft != nil && oc.Executed {
+	if lft := lfTurnFrom(ctx); lft != nil && oc.Executed && kept {
 		lft.next.note(tool, isErr) // v0.10.2501 — sonraki adım çiplerinin tetikleyicisi (kapalıyken no-op)
 	}
 	lfTurnFrom(ctx).drainTo(emit, stateTurnFrom(ctx)) // trace kanıt kartı: model başka araç çağırmazsa döngü boşaltmaz
+	if !kept {
+		out.conv = conv
+		return out
+	}
 	content, _ = clampToolResultForLoopScaled(v2LoopPlanFrom(ctx), content, s.evidenceScale(ctx))
 	if oc.Executed && !isErr {
 		chatExchangeFrom(ctx).noteToolModelView(stepN, content) // replay dilim 1 — satıra modelin gördüğü metin
 	}
-	const callID = "loop-first-pasted-id"
 	out.conv = append(append([]copilot.ChatMessage(nil), conv...),
 		copilot.ChatMessage{Role: "assistant", ToolCalls: []copilot.ToolCall{{ID: callID, Name: tool, Input: args}}},
 		copilot.ChatMessage{Role: "user", ToolResults: []copilot.ToolResult{{CallID: callID, Name: tool, IsError: isErr, Content: content}}},

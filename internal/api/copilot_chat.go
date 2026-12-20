@@ -1749,6 +1749,17 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	} else {
 		conv = s.applyRedirect(ctx, emit, apCont.rd, conv, exchangeID) // v0.10.2368 — I2 (nil → aynen)
 	}
+	if lf.On { // 2026-12-20 — hata mesajı ön-getirmesi: "X var mı" / "ne zamandan beri" (chat_error_message_prefetch.go)
+		emIn := errMsgPrefetchIn{LoopFirst: true, Offered: byName[mcptools.LFTopErrorsName] != nil, Question: lastUserText(req.Messages),
+			Blocked: dm.On || ct.On || dm.problemScope || prRec != nil || isTraceFollowUp || req.Context.Explain != "" || req.Context.Subject != "" || req.Context.ExplainAsk != nil || opPre != nil || guidedEsc != nil}
+		if !emIn.Blocked && emIn.Offered {
+			emIn.Service = s.errMsgPrefetchService(ctx, emIn.Question, stt)
+		}
+		if er := s.runErrMsgPrefetch(ctx, emit, exec, emIn, conv); er.ran {
+			conv, calledTools, callsLeft = er.conv, append(calledTools, er.tools...), callsLeft-1
+			executedN, skippedN = executedN+er.executed, skippedN+er.skipped
+		}
+	}
 	ctx = withChatNarrator(ctx, pageContextLineTR(pageCtx, time.Now(), chatLoc(ctx), stt.addressSiz()))                                                                           // v0.10.2491 — inline anlatım + ekran bağlamı cümlesi (chat_narration.go)
 	conv, calledTools = s.chatInvestigate(ctx, emit, investigateTurn{Question: lastUserText(req.Messages), State: cst.ctx, Service: investigateService(stt, req.Context.Service), // v0.10.2361 — S4 kanıt paketi
 		Blocked: rtPlan != nil || isTraceFollowUp || req.Context.Explain != "" || dm.On || ct.On || lf.On || apCont.on || opPre != nil || guidedEsc != nil, RangeS: int64(req.Context.RangeS), To: anchorTo}, conv, calledTools)
