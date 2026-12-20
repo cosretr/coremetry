@@ -818,16 +818,15 @@ type getLogHistogramArgs struct {
 func getLogHistogramTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_log_histogram",
-		ShortDescription: "Log HACMİNİN zaman serisi, severity bandlarına ayrık — 'hata ne zaman başladı', 'artış mı sabit mi'. ⟦search_logs|query_logs⟧ SATIR verir, bu ŞEKİL. Boş kova = eşleşme yok.",
-		WhenToUse:        "Seeing when log errors started and whether it is a spike or steady.",
+		ShortDescription: "Log hacmi zaman serisi, severity bandlarıyla: hata ne zaman başladı, ani mi sabit mi. Satır vermez. Boş kova = eşleşme yok.",
+		WhenToUse:        "When log errors started; spike or steady.",
 		WhenNot:          "Reading the log lines themselves; use query_logs.", // v0.10.1302 — ⟦full|simple⟧
 		Description: "Log VOLUME over time, split into canonical severity bands — the SHAPE question search_logs cannot answer, because that tool returns " +
 			"rows and this one returns a time series: 'when did the errors start', 'is this a spike or steady state', 'did the flood stop after the deploy'. " +
 			"Bands are ERROR (FATAL folds into it), WARN, INFO, DEBUG, TRACE and OTHER (a level outside the vocabulary, or a document with no severity " +
 			"field at all). Each band carries its buckets, its total and its PEAK bucket, so you can name the minute the surge began. " +
-			"You choose the bucket COUNT, not the width — the width is derived from the window and echoed back as bucket_s. " +
-			"COST: exactly ONE aggregation request against the log backend (Elasticsearch or ClickHouse — `backend` tells you which), with the house cost " +
-			"guards. Do not loop it to build a wider picture: raise range_s once. " +
+			"You choose the bucket COUNT; the width is echoed back as bucket_s. " +
+			"COST: ONE aggregation request (`backend` says Elasticsearch or ClickHouse). Do not loop it: raise range_s once. " +
 			"SPARSE: buckets with zero matches are OMITTED, so a missing bucket means 'nothing matched', not 'no data'. " +
 			"PARTIALITY: this shape carries NO partial flag — on a slow or shard-degraded backend a DIP can be the timeout rather than a traffic drop. If a " +
 			"dip carries your conclusion, confirm it with search_logs over the dip's own window (≤24 h), whose `source` reports partial/timeout/unreachable with notes. " +
@@ -838,9 +837,9 @@ func getLogHistogramTool(d Deps) mcp.Tool {
 			"properties": map[string]any{
 				"service": map[string]any{
 					"type":        "string",
-					"description": "Exact service name (from list_services). Empty = the whole estate's log volume, which is the right call for 'is anything flooding right now'.",
+					"description": "Exact service name. Empty = all services in scope ('is anything flooding now').",
 				},
-				"services": servicesSchema(""),
+				"services": servicesSchemaServerFilled(), // kısa: araç tavanı (chat_skill_mode_test)
 				"env": map[string]any{
 					"type":        "string",
 					"description": "Deployment environment (e.g. 'int', 'uat', 'prep') applied before bucketing via the backend's env field. Empty = all environments.",
@@ -862,7 +861,7 @@ func getLogHistogramTool(d Deps) mcp.Tool {
 					"type":        "integer",
 					"minimum":     1,
 					"maximum":     logHistMaxBuckets,
-					"description": "How many time buckets to split the window into. Default 24, max 60. The width is derived (bucket_s in the response) — you never pass a width.",
+					"description": "Time buckets in the window. Default 24, max 60; width is derived (bucket_s).",
 				},
 			},
 		},

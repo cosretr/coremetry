@@ -266,24 +266,24 @@ func (r skillEvalRow) String() string {
 // metni (+11 B) — today 70.292 → 70.540;
 // logs içeren kümelerde avg_bytes küçük artış, ıska sayıları aynı.
 var skillEvalPins = []string{
-	"agent_loop                   cases= 11 zero_miss=11/11 100%   avg_bytes= 33325 today= 70540 (47%)",
-	"agent_search                 cases=  1 zero_miss=1/1 100%     avg_bytes= 36965 today= 70540 (52%)",
-	"business_code                cases=  6 zero_miss=5/6  83%     avg_bytes= 39437 today= 70540 (55%)",
-	"conversation/abstain         cases= 10 zero_miss=8/8 100%     avg_bytes= 28840 today= 70540 (40%)", // v0.10.2553
-	"conversation/evidence        cases=  6 zero_miss=4/4 100%     avg_bytes= 29756 today= 70540 (42%)",
-	"conversation/evidence_rules  cases=  6 zero_miss=4/4 100%     avg_bytes= 26780 today= 70540 (37%)",
-	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 28552 today= 70540 (40%)",
-	"conversation/investigate     cases=  6 zero_miss=2/2 100%     avg_bytes= 36180 today= 70540 (51%)",
-	"conversation/learning        cases=  5 zero_miss=5/5 100%     avg_bytes= 31435 today= 70540 (44%)",
-	"conversation/loopfirst       cases= 86 zero_miss=64/64 100%   avg_bytes= 30285 today= 70540 (42%)",
-	"conversation/seam            cases=  4 zero_miss=4/4 100%     avg_bytes= 27082 today= 70540 (38%)",
-	"conversation/search          cases=  7 zero_miss=7/7 100%     avg_bytes= 40306 today= 70540 (57%)",
-	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 33647 today= 70540 (47%)",
-	"conversation/trace_followup  cases=  3 zero_miss=3/3 100%     avg_bytes= 56277 today= 70540 (79%)", // v0.10.2600 — trace takibi: traces + logs önde
-	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 31331 today= 70540 (44%)",
-	"intent                       cases= 33 zero_miss=-            avg_bytes= 27920 today= 70540 (39%)",
-	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28803 today= 70540 (40%)",
-	"TOPLAM                       cases=276 zero_miss=176/177  99% avg_bytes= 30435 today= 70540 (43%)",
+	"agent_loop                   cases= 11 zero_miss=11/11 100%   avg_bytes= 33274 today= 70260 (47%)",
+	"agent_search                 cases=  1 zero_miss=1/1 100%     avg_bytes= 36965 today= 70260 (52%)",
+	"business_code                cases=  6 zero_miss=5/6  83%     avg_bytes= 39437 today= 70260 (56%)",
+	"conversation/abstain         cases= 10 zero_miss=8/8 100%     avg_bytes= 28756 today= 70260 (40%)",
+	"conversation/evidence        cases=  6 zero_miss=4/4 100%     avg_bytes= 29756 today= 70260 (42%)",
+	"conversation/evidence_rules  cases=  6 zero_miss=4/4 100%     avg_bytes= 26687 today= 70260 (37%)",
+	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 28537 today= 70260 (40%)",
+	"conversation/investigate     cases=  6 zero_miss=2/2 100%     avg_bytes= 36180 today= 70260 (51%)",
+	"conversation/learning        cases=  5 zero_miss=5/5 100%     avg_bytes= 31435 today= 70260 (44%)",
+	"conversation/loopfirst       cases= 86 zero_miss=64/64 100%   avg_bytes= 30268 today= 70260 (43%)",
+	"conversation/seam            cases=  4 zero_miss=4/4 100%     avg_bytes= 27082 today= 70260 (38%)",
+	"conversation/search          cases=  7 zero_miss=7/7 100%     avg_bytes= 40266 today= 70260 (57%)",
+	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 33647 today= 70260 (47%)",
+	"conversation/trace_followup  cases=  3 zero_miss=3/3 100%     avg_bytes= 55997 today= 70260 (79%)",
+	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 31331 today= 70260 (44%)",
+	"intent                       cases= 33 zero_miss=-            avg_bytes= 27903 today= 70260 (39%)",
+	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28783 today= 70260 (40%)",
+	"TOPLAM                       cases=276 zero_miss=176/177  99% avg_bytes= 30412 today= 70260 (43%)",
 }
 
 func TestSkillShadowOfflineMeasurement(t *testing.T) {

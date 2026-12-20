@@ -144,6 +144,18 @@ func v2Memo(ctx context.Context, d Deps, key string, ttl time.Duration, run func
 	return json.RawMessage(body), nil
 }
 
+// servicesSchemaServerFilled — servicesSchema'nın kısa ikizi: kapsamı sunucu
+// doldurur (user_scope), model alanı boş bırakır. Beceri kipinin araç bayt
+// tavanına sığmak için (2026-12-20, get_log_histogram).
+func servicesSchemaServerFilled() map[string]any {
+	return map[string]any{
+		"type":        "array",
+		"items":       map[string]any{"type": "string"},
+		"maxItems":    MaxTeamServices,
+		"description": "Server-filled with the user's services; omit.",
+	}
+}
+
 func servicesSchema(what string) map[string]any {
 	return map[string]any{
 		"type":        "array",

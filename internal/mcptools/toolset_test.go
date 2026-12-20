@@ -124,9 +124,10 @@ func TestSimpleChatDescriptionsNeverNameHiddenTools(t *testing.T) {
 		}
 	}
 	// query_metrics / query_logs / query_traces / list_metric_names /
-	// get_log_histogram / list_clusters — altı işaretli metin.
-	if marked != 6 {
-		t.Errorf("işaretli kompakt metin %d, beklenen 6", marked)
+	// list_clusters — beş işaretli metin (get_log_histogram'ın kısa metni
+	// 2026-12-20'de araç adı anmıyor, işareti kalktı).
+	if marked != 5 {
+		t.Errorf("işaretli kompakt metin %d, beklenen 5", marked)
 	}
 }
 
