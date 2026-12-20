@@ -20,6 +20,7 @@ package chstore
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,12 +66,12 @@ func errorMessageSearchSQL(hasExCols bool, nServices int) string {
 	if nServices > 0 {
 		svc = ` AND service_name IN (` + strings.TrimRight(strings.Repeat("?,", nServices), ",") + `)`
 	}
-	msg, match := `status_msg`, `positionCaseInsensitive(status_msg, ?) > 0`
+	msg, match := `status_msg`, `multiSearchAnyCaseInsensitive(status_msg, ?)`
 	if hasExCols {
 		// MATERIALIZED exception kolonları (exception.go exFragments): ucuz,
 		// events JSON'u okunmaz. error.type doğumlu satırda ex_msg = status_msg.
 		msg = `if(status_msg != '', status_msg, if(ex_match = 1, concat(ex_type, ': ', ex_msg), ''))`
-		match += ` OR (ex_match = 1 AND (positionCaseInsensitive(ex_type, ?) > 0 OR positionCaseInsensitive(ex_msg, ?) > 0))`
+		match += ` OR (ex_match = 1 AND (multiSearchAnyCaseInsensitive(ex_type, ?) OR multiSearchAnyCaseInsensitive(ex_msg, ?)))`
 	}
 	return `SELECT service_name, name, kind, peer, msg,
        count() AS cnt,
@@ -92,6 +93,40 @@ LIMIT ` + strconv.Itoa(ErrorSearchGroupLimit) + `
 SETTINGS max_execution_time = 15`
 }
 
+// errorSearchFamilies — aynı anlamın yaygın yazımları (QA 2026-12-20 tur 7:
+// "timeout" araması "valuation timed out waiting for FX marks" mesajını
+// kaçırdı). Arama metni bir ailenin üyesini içeriyorsa ailenin hepsi aranır.
+var errorSearchFamilies = [][]string{
+	{"timeout", "timed out", "time out", "time-out", "zaman aşımı"},
+	{"refused", "connection refused", "econnrefused"},
+	{"unavailable", "503"},
+}
+
+// ErrorSearchVariants — SAF: aranacak yazımlar (ilki kullanıcının metni,
+// tekil, küçük harf). Aile yoksa yalnız metnin kendisi.
+func ErrorSearchVariants(text string) []string {
+	t := strings.ToLower(strings.TrimSpace(text))
+	out := []string{t}
+	for _, fam := range errorSearchFamilies {
+		hit := false
+		for _, v := range fam {
+			if strings.Contains(t, v) {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			continue
+		}
+		for _, v := range fam {
+			if !slices.Contains(out, v) {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
 // ErrorMessageSearch — pencere içindeki hatalı span'lerin mesajında metin arar.
 func (s *Store) ErrorMessageSearch(ctx context.Context, q ErrorMessageQuery) (ErrorMessageResult, error) {
 	res := ErrorMessageResult{Groups: []ErrorMessageGroup{}}
@@ -109,9 +144,10 @@ func (s *Store) ErrorMessageSearch(ctx context.Context, q ErrorMessageQuery) (Er
 	for _, sv := range q.Services {
 		args = append(args, sv)
 	}
-	args = append(args, res.From, res.To, text)
+	variants := ErrorSearchVariants(text)
+	args = append(args, res.From, res.To, variants)
 	if s.hasExCols {
-		args = append(args, text, text)
+		args = append(args, variants, variants)
 	}
 	rows, err := s.telemetryReadConn().Query(ctx, errorMessageSearchSQL(s.hasExCols, len(q.Services)), args...)
 	if err != nil {

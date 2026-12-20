@@ -1,6 +1,7 @@
 package chstore
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -37,7 +38,7 @@ func TestErrorMessageSearchSQL(t *testing.T) {
 		for _, n := range []int{0, 1, 3} {
 			q := errorMessageSearchSQL(hasCols, n)
 			for _, want := range []string{"FROM spans", "PREWHERE status_code = 'error'", "WHERE time >= ? AND time < ?",
-				"positionCaseInsensitive(status_msg, ?) > 0", "LIMIT 300", "SETTINGS max_execution_time = 15", "sum(count()) OVER () AS total"} {
+				"multiSearchAnyCaseInsensitive(status_msg, ?)", "LIMIT 300", "SETTINGS max_execution_time = 15", "sum(count()) OVER () AS total"} {
 				if !strings.Contains(q, want) {
 					t.Errorf("cols=%v n=%d: %q yok", hasCols, n, want)
 				}
@@ -56,5 +57,21 @@ func TestErrorMessageSearchSQL(t *testing.T) {
 				t.Errorf("cols=%v: exception dalı yalnız MATERIALIZED kolonlarla", hasCols)
 			}
 		}
+	}
+}
+
+// QA 2026-12-20 tur 7: "timeout" araması "timed out" yazımını da kapsar.
+func TestErrorSearchVariants(t *testing.T) {
+	got := ErrorSearchVariants("Timeout")
+	for _, want := range []string{"timeout", "timed out", "time out", "zaman aşımı"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("%q yok: %v", want, got)
+		}
+	}
+	if got := ErrorSearchVariants("JWT"); len(got) != 1 || got[0] != "jwt" {
+		t.Errorf("ailesiz metin tek kalmalı: %v", got)
+	}
+	if !strings.Contains(errorMessageSearchSQL(true, 1), "multiSearchAnyCaseInsensitive(status_msg, ?)") {
+		t.Error("çoklu yazım eşleşmesi SQL'de yok")
 	}
 }
