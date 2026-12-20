@@ -308,6 +308,13 @@ Ham yolla ölçer (üst sınır); ikinci koşu `externalPathNormalizeSQL` ile.
   ayrıntı `docs/DECISIONS.md` 2026-12-20. Tavan sabitleri Dilim 0 sonucuyla gözden geçirilir.
 - **Dilim 3 uygulandı (v0.10.2669):** `/api/external`, `/api/external/host` MV'den;
   `/api/external/host/paths` yeni (sunucu sayfalı). Ayrıntı `docs/DECISIONS.md` 2026-12-20 v0.10.2669.
+- **Dilim 2b — MV yolu (operatör, 2026-12-20; v0.10.2670):**
+  1. Çıkış geçidi öneki `/<ip>_<port>/<Svc>` MV yolundan sökülür. MV'nin host kolonu geçit çağrısında
+     `<Svc>@<ip>:<port>` (topoloji ext: adı), yani üç bileşen de hostta; önekin tamamı sökülür.
+  2. URL'siz RPC çağrısında yol `/<rpc.service>/<rpc.method>` (HTTP yollarıyla aynı biçim ve tavan).
+  3. 4 segmentte kesilen yolun sonuna `/…` eklenir (yalnız gerçekten kesildiyse; 200 bayt tavanının içinde).
+  4. Outbound MV'leri saatlik partition enforcer'ına eklenir (spans + 1 gün, trace MV'leri emsali).
+  Tavan sabitleri değişmedi (4 segment, 64, 200; Dilim 0 ölçümünü bekler). Ayrıntı `docs/DECISIONS.md` v0.10.2670.
 
 ## Bayat satırlar
 

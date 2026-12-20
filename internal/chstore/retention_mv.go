@@ -37,8 +37,8 @@ type mvRetentionTarget struct {
 	days int
 }
 
-// mvRetentionTargets — SAF; testli. spansDays ≤ 0 → trace MV'leri atlanır
-// (retention kapalı/ayarsız), spanmetrics tabakaları sabit.
+// mvRetentionTargets — SAF; testli. spansDays ≤ 0 → trace ve outbound MV'leri
+// atlanır (retention kapalı/ayarsız), spanmetrics tabakaları sabit.
 func mvRetentionTargets(spansDays int) []mvRetentionTarget {
 	out := []mvRetentionTarget{
 		{"spanmetrics_1s", 1},
@@ -50,6 +50,14 @@ func mvRetentionTargets(spansDays int) []mvRetentionTarget {
 			mvRetentionTarget{"trace_service_index_5m", spansDays + 1},
 			mvRetentionTarget{traceIDTsMV, spansDays + 1},
 		)
+		// v0.10.2670 (External audit Dilim 2b, operatör kararı 2026-12-20) —
+		// outbound_summary_5m/1m: yüksek hacimli span MV'leri, satır TTL'i
+		// retention.spans (applyTraceMVTTL). Trace MV'leriyle aynı ufuk:
+		// merge-tabanlı TTL'i beklemeden spans + 1 gün eski günlük partition
+		// düşer.
+		for _, mv := range outboundRetentionMVs {
+			out = append(out, mvRetentionTarget{mv, spansDays + 1})
+		}
 	}
 	return out
 }

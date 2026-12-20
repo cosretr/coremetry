@@ -23,7 +23,9 @@ import (
 //  4. host = topoloji düğüm adı (externalPeerHostSQL + geçit dönüşümü,
 //     gw_groups ifadesi topology.go ile birebir);
 //  5. yol tavanı — Go tablosu + SQL'in aynı sabitlerden üretildiği
-//     (gerçek CH eşliği outbound_summary_chsmoke_test.go);
+//     (gerçek CH eşliği outbound_summary_chsmoke_test.go); v0.10.2670
+//     (Dilim 2b): geçit öneki söküm (host ile aynı koşul), URL'siz RPC
+//     yolu, 4 segmentte kesilen yolda "/…" işareti;
 //  6. küme kipi + üç gün-bir kaydı + purge + örnekleme ağırlığı kaydı;
 //  7. TTL bağı — spansRetentionMVs ve her birim (h/d) için ALTER metni.
 
@@ -133,38 +135,126 @@ func TestOutboundHostMatchesTopologyNode(t *testing.T) {
 	}
 }
 
+// outboundSpanFromAttrs — test yardımcısı: MV ifadesinin okuduğu zincirleri
+// (externalPathURLSQL, outboundGatewayGroupsSQL kaynağı, externalPeerHostSQL,
+// rpc.service attr + rpc_method kolonu) span alanlarından Go'da kurar. Hem
+// birim testi hem chsmoke eşlik testi kullanır.
+func outboundSpanFromAttrs(attrs map[string]string, httpRoute, rpcMethod, peerService string) outboundPathSpan {
+	first := func(xs ...string) string {
+		for _, x := range xs {
+			if x != "" {
+				return x
+			}
+		}
+		return ""
+	}
+	return outboundPathSpan{
+		URL:        first(attrs["url.full"], attrs["http.url"], attrs["url.path"], attrs["http.target"], httpRoute),
+		GatewayURL: first(attrs["url.full"], attrs["http.url"]),
+		PeerHost:   first(peerService, attrs["server.address"], attrs["net.peer.name"]),
+		RPCService: attrs["rpc.service"],
+		RPCMethod:  rpcMethod,
+	}
+}
+
+// urlSpan — mutlak değer url.full, göreli değer url.path olarak girer.
+func urlSpan(raw string) outboundPathSpan {
+	if strings.Contains(raw, "://") {
+		return outboundSpanFromAttrs(map[string]string{"url.full": raw}, "", "", "")
+	}
+	return outboundSpanFromAttrs(map[string]string{"url.path": raw}, "", "", "")
+}
+
+func rpcSpan(svc, method string) outboundPathSpan {
+	return outboundSpanFromAttrs(map[string]string{"rpc.service": svc}, "", method, "")
+}
+
 func TestCapOutboundPath(t *testing.T) {
 	long := strings.Repeat("z", 65) // hex olmayan harf: {id} kuralına takılmasın
 	ok64 := strings.Repeat("y", 64)
 	seg := strings.Repeat("q", 60)
-	cases := []struct{ name, raw, want string }{
-		{"URL yok → boş (kökten ayrı)", "", ""},
-		{"kök", "http://h", "/"},
-		{"kök eğik çizgi", "https://h/", "/"},
-		{"query + fragment düşer", "https://h/a/b?x=1#f", "/a/b"},
-		{"göreli, baş eğik çizgisiz", "a/b", "/a/b"},
-		{"{id} kuralları tavandan ÖNCE", "/orders/12345/items/550e8400-e29b-41d4-a716-446655440000", "/orders/{id}/items/{id}"},
-		{"ilk 4 segment", "https://h/v1/a/b/c/d/e", "/v1/a/b/c"},
-		{"tam 4 segment dokunulmaz", "/v1/a/b/c", "/v1/a/b/c"},
-		{"64 bayt segment kalır", "/x/" + ok64, "/x/" + ok64},
-		{"65 bayt segment {long}", "/x/" + long + "/y", "/x/{long}/y"},
-		{"toplam 200 bayt", "/" + seg + "/" + seg + "/" + seg + "/" + seg, ("/" + seg + "/" + seg + "/" + seg + "/" + seg)[:200]},
-		{"çift eğik çizgi", "/a//b/", "/a/b"},
-		{"http_route şablonu", "/users/{id}", "/users/{id}"},
-		// Bugünkü davranış (açık karar): geçit öneki yolun parçası kalır.
-		{"çıkış geçidi yolu", "https://gw.example.internal/10.0.0.1_8080/OrderSvc/api/v1/x", "/10.0.0.1_8080/OrderSvc/api/v1"},
+	four60 := "/" + seg + "/" + seg + "/" + seg + "/" + seg
+	cases := []struct {
+		name string
+		sp   outboundPathSpan
+		want string
+	}{
+		{"URL yok → boş (kökten ayrı)", urlSpan(""), ""},
+		{"kök", urlSpan("http://h"), "/"},
+		{"kök eğik çizgi", urlSpan("https://h/"), "/"},
+		{"query + fragment düşer", urlSpan("https://h/a/b?x=1#f"), "/a/b"},
+		{"göreli, baş eğik çizgisiz", urlSpan("a/b"), "/a/b"},
+		{"{id} kuralları tavandan ÖNCE", urlSpan("/orders/12345/items/550e8400-e29b-41d4-a716-446655440000"), "/orders/{id}/items/{id}"},
+		{"tam 4 segment dokunulmaz, işaret yok", urlSpan("/v1/a/b/c"), "/v1/a/b/c"},
+		{"64 bayt segment kalır", urlSpan("/x/" + ok64), "/x/" + ok64},
+		{"65 bayt segment {long}", urlSpan("/x/" + long + "/y"), "/x/{long}/y"},
+		{"toplam 200 bayt (kesilmemiş yol işaretsiz)", urlSpan(four60), four60[:200]},
+		{"çift eğik çizgi", urlSpan("/a//b/"), "/a/b"},
+		{"http_route şablonu", outboundSpanFromAttrs(nil, "/users/{id}", "", ""), "/users/{id}"},
+		// v0.10.2670 madde 3 — 4 segmentte kesilen yol "/…" işareti alır.
+		{"5 segment → 4 + işaret", urlSpan("https://h/v1/a/b/c/d/e"), "/v1/a/b/c/…"},
+		{"sondaki '/' kesme sayılmaz", urlSpan("/v1/a/b/c/"), "/v1/a/b/c"},
+		{"kesilmiş uzun yol: gövde 196 bayt + işaret", urlSpan(four60 + "/" + seg), four60[:196] + "/…"},
+		{"kesim '/' üstüne düşerse '//…' olmaz", urlSpan(strings.Repeat("/"+ok64, 5)),
+			"/" + ok64 + "/" + ok64 + "/" + ok64 + "/…"},
+		// v0.10.2670 madde 1 — geçit öneki sökülür (host "<Svc>@<ip>:<port>").
+		{"çıkış geçidi öneki sökülür", urlSpan("https://gw.example.internal/10.0.0.1_8080/OrderSvc/api/v1/x"), "/api/v1/x"},
+		{"geçit + query", urlSpan("https://gw.example.internal/10.0.0.1_8080/OrderSvc?x=1"), "/"},
+		{"geçit kökü", urlSpan("https://gw.example.internal/10.0.0.1_8080/OrderSvc/"), "/"},
+		{"geçit + derin yol: 4 segment önekten SONRA sayılır", urlSpan("https://gw.example.internal/svc.example.test_443/Pay/a/b/c/d/e"), "/a/b/c/d/…"},
+		{"geçit http.url'den", outboundSpanFromAttrs(map[string]string{"http.url": "http://gw.example.internal/10.0.0.2_80/Inv/items/42"}, "", "", ""), "/items/{id}"},
+		{"noktasız ilk parça geçit değil", urlSpan("https://h/order_42/items"), "/order_42/items"},
+		{"göreli geçit biçimi geçit değil (host da dönüşmez)", urlSpan("/10.0.0.1_8080/OrderSvc/x"), "/10.0.0.1_8080/OrderSvc/x"},
+		// v0.10.2670 madde 2 — URL'siz RPC: "/<rpc.service>/<rpc.method>".
+		{"RPC servis + metot", rpcSpan("shop.v1.OrderService", "GetOrder"), "/shop.v1.OrderService/GetOrder"},
+		{"RPC yalnız metot (tam nitelikli)", rpcSpan("", "shop.v1.OrderService/GetOrder"), "/shop.v1.OrderService/GetOrder"},
+		{"RPC yalnız servis", rpcSpan("shop.v1.OrderService", ""), "/shop.v1.OrderService"},
+		{"RPC uzun servis adı {long}", rpcSpan("com.example."+long, "Get"), "/{long}/Get"},
+		{"URL varsa RPC yok sayılır", outboundSpanFromAttrs(map[string]string{"url.full": "https://h/a", "rpc.service": "S"}, "", "M", ""), "/a"},
+		{"RPC alanı yok, URL yok → boş", rpcSpan("", ""), ""},
 	}
 	for _, c := range cases {
-		got := outboundPathOf(c.raw)
+		got := outboundPathOf(c.sp)
 		if got != c.want {
-			t.Errorf("%s: outboundPathOf(%q) = %q, want %q", c.name, c.raw, got, c.want)
+			t.Errorf("%s: outboundPathOf(%+v) = %q, want %q", c.name, c.sp, got, c.want)
 		}
 		if len(got) > outboundPathMaxLen {
 			t.Errorf("%s: tavan aşıldı (%d)", c.name, len(got))
 		}
-		if got != "" && outboundPathOf(got) != got {
-			t.Errorf("%s: idempotent değil: %q → %q", c.name, got, outboundPathOf(got))
+		if got != "" && outboundPathOf(urlSpan(got)) != got {
+			t.Errorf("%s: idempotent değil: %q → %q", c.name, got, outboundPathOf(urlSpan(got)))
 		}
+	}
+}
+
+// Geçit koşulu TEK yerde (gatewayCondExpr): host dönüşümü ile yol söküm
+// koşulu aynı ifade; topoloji düğüm adı metni değişmedi. Go ikizi
+// gatewayHosts listesine de uyar.
+func TestOutboundGatewayStripSharesHostCondition(t *testing.T) {
+	if got := gatewayExtExpr("infra_host"); got != "if(length(gw_groups) = 3, concat(gw_groups[3], '@', gw_groups[1], ':', gw_groups[2]), infra_host)" {
+		t.Fatalf("topoloji ext: düğüm adı ifadesi değişti: %s", got)
+	}
+	cond := strings.ReplaceAll(gatewayCondExpr(externalPeerHostSQL), "gw_groups", outboundGatewayGroupsSQL)
+	if !strings.Contains(outboundPathSQL(), "if("+cond+" AND startsWith(") {
+		t.Fatal("yol söküm koşulu host dönüşümünün koşulu (gatewayCondExpr) değil")
+	}
+	if !strings.Contains(outboundHostSQL(), "if("+cond+", concat(") {
+		t.Fatal("host ifadesi gatewayCondExpr koşulunu taşımıyor")
+	}
+	if g := gatewayGroupsOf("https://gw.example.test/10.0.0.1_8080/Svc?x=1", ""); strings.Join(g, "|") != "10.0.0.1|8080|Svc" {
+		t.Fatalf("Go geçit grupları: %v", g)
+	}
+	saved := gatewayHosts
+	defer func() { gatewayHosts = saved }()
+	gatewayHosts = []string{"gw.example.test"}
+	if gatewayGroupsOf("https://gw.example.test/10.0.0.1_8080/Svc/x", "other.example.test") != nil {
+		t.Error("gatewayHosts dışındaki host geçit sayılmamalı")
+	}
+	if gatewayGroupsOf("https://gw.example.test/10.0.0.1_8080/Svc/x", "gw.example.test") == nil {
+		t.Error("gatewayHosts içindeki host geçit sayılmalı")
+	}
+	if !strings.Contains(gatewayCondExpr("h"), "h IN ('gw.example.test')") {
+		t.Errorf("SQL koşulu gatewayHosts taşımıyor: %s", gatewayCondExpr("h"))
 	}
 }
 
@@ -172,8 +262,17 @@ func TestCapOutboundPath(t *testing.T) {
 // externalPathNormalizeSQL üzerinden (tek liste) iner.
 func TestOutboundPathSQLSingleSource(t *testing.T) {
 	sql := outboundPathSQL()
-	if !strings.Contains(sql, externalPathURLSQL+" = ''") {
-		t.Error("URL'siz span boş yol almalı")
+	if !strings.HasSuffix(externalPathURLSQL, ", '')") {
+		t.Fatal("externalPathURLSQL biçimi değişti — outboundPathSourceSQL TrimSuffix ile türetiliyor")
+	}
+	if !strings.HasPrefix(outboundPathSourceSQL, strings.TrimSuffix(externalPathURLSQL, ", '')")+", nullIf(concat('/', ") {
+		t.Fatalf("kaynak zinciri URL zincirinden türemiyor: %s", outboundPathSourceSQL)
+	}
+	if !strings.Contains(sql, "if("+outboundPathSourceSQL+" = '', '', ") {
+		t.Error("kaynaksız span boş yol almalı")
+	}
+	if !strings.Contains(outboundPathSourceSQL, "nullIf(concat('/', "+outboundRPCServiceSQL+", '/', rpc_method), '//')") {
+		t.Error("RPC kaynağı \"/<rpc.service>/<rpc.method>\" değil")
 	}
 	if !strings.Contains(sql, "replaceRegexpAll(concat(") || !strings.Contains(sql, externalPathSlashCollapse) {
 		t.Error("normalize ifadesi (externalPathNormalizeSQL) yok")
@@ -185,15 +284,19 @@ func TestOutboundPathSQLSingleSource(t *testing.T) {
 	}
 	for _, want := range []string{
 		"if(length(x) > 64, '{long}', x)",
-		"arraySlice(arrayFilter(x -> x != '', splitByChar('/', ",
-		"), 1, 4)",
-		"), 1, 200)",
+		"arraySlice(s, 1, 4)",
+		"[arrayFilter(x -> x != '', splitByChar('/', ",
+		"if(length(s) > 4, concat(trim(TRAILING '/' FROM substring(",
+		", 1, 196)), '/…'), substring(",
+		", 1, 200)), ",
 		"cutQueryStringAndFragment(",
-		"startsWith(",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("SQL %q taşımıyor", want)
 		}
+	}
+	if strings.Contains(sql, "?") || regexp.MustCompile(`\{[^}]*:[^}]*\}`).MatchString(sql) {
+		t.Error("yol ifadesi '?' ya da '{…:…}' taşıyor — clickhouse-go yer tutucu sanar")
 	}
 	if outboundPathMaxSegments != 4 || outboundPathMaxSegmentLen != 64 || outboundPathMaxLen != 200 {
 		t.Fatal("tavan operatör kararından (4 segment, 64, 200) ayrıştı — karar değiştiyse audit'e yaz")

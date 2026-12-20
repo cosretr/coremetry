@@ -18480,3 +18480,42 @@ Kaynak: `docs/audit/external-outbound-audit.md` §A "1m + 5m kademesi", "Dış t
 - **Doğrulama:** `outbound_read_test.go` (seçici, plan, kapsam tanımı eşliği, SQL sınırları + bind sayısı, weighSQL,
   sıralama/sayfalama), `external_key_test.go` (anahtar + kayıt), `outbound_read_chsmoke_test.go` gerçek CH'ye karşı
   (CI chsmoke listesine eklendi): repo paritesi 26.2.4.23'te yeşil; EXPLAIN tek host yol okumasında PrimaryKey `host`.
+
+## 2026-12-20 — v0.10.2670 — outbound MV yolu: geçit öneki, RPC yolu, kesme işareti, partition (External audit Dilim 2b)
+
+Kaynak: `docs/audit/external-outbound-audit.md` "Kararlar" (operatör, 2026-12-20, Dilim 2b'nin dört maddesi). Yalnız
+şema ifadesi + ham geri dönüş anahtarı; tavan sabitleri (4 segment, 64, 200) değişmedi (Dilim 0 ölçümünü bekler).
+
+- **Geçit öneki sökülür, tamamı.** Doğrulama: MV `host` ifadesi `gatewayExtExpr` ile geçit çağrısında
+  `<Svc>@<ip>:<port>` üretir (`topology.go` `gatewayExtExpr`; `outboundHostSQL`), yani `<ip>`, `<port>` ve `<Svc>`
+  hostta. Koşul tek yerde: `gatewayCondExpr` (gatewayExtExpr'den ayrıldı, topoloji metni bayt bayt aynı, test pinli);
+  yol söküm koşulu = aynı koşul + yolun `/<ip>_<port>/<Svc>` ile gerçekten başlaması. Göreli `url.path` geçit
+  biçiminde olsa bile sökülmez (host da dönüşmez — iki taraf tutarlı).
+- **URL'siz RPC yolu** `/<rpc.service>/<rpc.method>` (`rpc.service` attr, `rpc_method` kolonu; ikisi boşsa `nullIf`
+  ile boş yol). Tam nitelikli `rpc.method` (`pkg.Svc/Method`, servis attr'sız) aynı biçime iner. HTTP ile aynı
+  normalize + tavan.
+- **Kesme işareti** `/…`: yalnız 4'ten fazla segment varken; gövde 196 bayta kısalır, sondaki `/` atılır, işaretle
+  toplam ≤ 200. Kesilmemiş ama 200 baytta kesilen yol işaretsiz (eski davranış).
+- **Partition enforcer:** `mvRetentionTargets` outbound 5m/1m için spans + 1 gün (trace MV'leri emsali). SCHEMA.md
+  güncellendi.
+- **Ham geri dönüş tutarlı** (`external_paths.go` `externalPathsSQL`): yol `outboundPathSQL`, host `outboundHostSQL`
+  ile — MV kapsamadığında dönen yol satırları MV satırlarıyla aynı anahtar (odak `?path=` iki kaynakta aynı satır).
+  Değişen davranış: geçit düğümlerinin yol tablosu artık dolu (eskiden ham host eşlemesi yüzünden hep boştu, audit
+  §5); RPC çağrıları geri dönüş tablosuna girer; geri dönüş yolları da tavanlı + işaretli; Go tarafı ikinci
+  normalizasyon geçişi kaldırıldı (anahtarı MV'den ayırabilirdi). Kaynaksız span (yol `''`) geri dönüşte eskisi gibi
+  tabloya girmez, MV yol sayfasında `''` satırı olarak kalır.
+- **Kapsam dışı, tutarsız kalan:** CoSRE okumaları (`outbound_calls.go`, `cosre_lookup.go`) hâlâ tavansız
+  `externalPathNormalizeSQL` + ham host zinciri kullanır — Dilim 5'in eşlik maddesi.
+- **MV metni değişti → mevcut kurulumlar** (clickhouse-schema §5/§8): `CREATE MATERIALIZED VIEW IF NOT EXISTS` var olan
+  MV'de no-op; v0.10.2668/2669 ile kurulmuş bir veritabanı ESKİ SELECT ile yazmayı sürdürür (sessiz anahtar
+  ayrışması). Boot yükseltme kodu EKLENMEDİ: iki sürüm de etiketlenmedi / dağıtılmadı (geri uyumluluk şimi yok
+  kuralı). Böyle bir kurulum (geliştirme yığını) için yerinde onarım: kolon/tip değişmediği için drop+recreate değil
+  `ALTER TABLE outbound_summary_{5m,1m} MODIFY QUERY <yeni SELECT>` — ağırlıklı kurulumda (`w_*` kolonları varsa)
+  `weightMVDDL` gövdesiyle; kova geçmişi korunur, eski satırlar eski anahtarı taşır (TTL ile gider). CH 26.2.4.23'te
+  v0.10.2668 verisi taşıyan bir veritabanında denendi: yeni smoke testi önce düştü (eski anahtarlar), MODIFY QUERY
+  sonrası geçti.
+- **Doğrulama:** `outbound_summary_test.go` (geçit/RPC/işaret vakaları, idempotanlık, `gatewayCondExpr` ortaklığı +
+  `gatewayHosts` Go ikizi, kaynak zinciri türetme pini), `external_paths_test.go` (geri dönüş host + yol ifadesi,
+  bind sayısı), `retention_enforce_test.go` (hedefler); `outbound_summary_chsmoke_test.go` gerçek CH: yeni vakalar +
+  her host için ham geri dönüş yol kümesi = MV yol kümesi. `scripts/chsmoke.sh run` CH 26.2.4.23 boş veritabanında
+  yeşil.

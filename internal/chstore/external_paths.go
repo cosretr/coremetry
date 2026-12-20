@@ -53,8 +53,10 @@ import (
 // Path zaten templatelenmiş ("/orders/{id}/items"), ham değil.
 //
 // v0.10.2669 — outbound MV yolunda (outbound_read.go) yol MV'nin tavanlı
-// yoludur (outboundPathOf; URL'siz RPC çağrısı boş yol ""); Avg/P50/P95 ve
-// Methods yalnız o yolda dolar (ham okumada yok → alan yok).
+// yoludur (outboundPathOf; v0.10.2670: URL'siz RPC çağrısı
+// "/<rpc.service>/<rpc.method>", kaynaksız span boş yol ""); ham geri dönüş
+// aynı anahtarı üretir. Avg/P50/P95 ve Methods yalnız MV yolunda dolar (ham
+// okumada yok → alan yok).
 type ExternalPathRow struct {
 	Path      string   `json:"path"`
 	Calls     uint64   `json:"calls"`
@@ -156,7 +158,15 @@ var externalPathSlashCollapseRe = regexp.MustCompile(externalPathSlashCollapse)
 // Boş girdi kökü ("/") döndürür: yolu olmayan bir URL kök çağrısıdır.
 // Çağıran taraf zaten boş ham değerleri eliyor, bu yalnız sözleşme.
 func normalizeExternalPath(raw string) string {
-	p := externalURLToPath(raw)
+	return normalizeExternalBasePath(externalURLToPath(raw))
+}
+
+// normalizeExternalBasePath — normalizeExternalPath'in 2-5. adımları
+// (externalPathNormalizeSQL'in Go ikizi): girdi zaten yol (1. adım
+// yapılmış). v0.10.2670 — ayrıldı: outbound yolunda geçit öneki 1. ile 2.
+// adım arasında sökülür (outboundPathOf); yolu ikinci kez
+// externalURLToPath'ten geçirmek "/r/http://x" gibi yolları bozardı.
+func normalizeExternalBasePath(p string) string {
 	g := p + "/"
 	g = externalPathSlashCollapseRe.ReplaceAllString(g, "/")
 	for pass := 0; pass < externalPathPasses; pass++ {
@@ -243,26 +253,30 @@ const externalPeerHostSQL = `coalesce(` +
 // multiIf db/queue dallarını ext'ten ÖNCE alıyor, yani db_system dolu
 // bir span dış düğüme HİÇ katkı vermiyor. kind='client' aynı şekilde
 // iki ext dalının da ortak şartı.
+//
+// v0.10.2670 (External audit Dilim 2b) — host ve yol anahtarı outbound
+// MV'siyle (outbound_summary.go) AYNI ifadeden: host = topoloji ext: düğüm
+// adı (outboundHostSQL; geçit çağrısı "<Svc>@<ip>:<port>" — önceden ham
+// zincirle eşlendiği için geçit düğümlerinin yol tablosu hep boştu, audit
+// §5), yol = outboundPathSQL (geçit öneki sökülmüş, URL'siz RPC
+// "/<rpc.service>/<rpc.method>", 4 segment + "/…" tavanı). Böylece MV'nin
+// kapsamadığı pencerede dönen yol satırları MV'nin satırlarıyla aynı
+// anahtarı taşır (odak yolu ?path= iki kaynakta da aynı satırı bulur).
+// Kaynağı olmayan span (yol "") bugünkü gibi tabloya girmez.
 func externalPathsSQL() string {
 	return `
-		SELECT if(length(g) > 1, substring(g, 1, length(g) - 1), '/') AS path,
+		SELECT path,
 		       count()                            AS calls,
 		       countIf(status_code = 'error')     AS errors,
 		       quantileTDigest(0.99)(duration) / 1e6 AS p99_ms
 		FROM (
-		  SELECT ` + externalPathNormalizeSQL("bp") + ` AS g, duration, status_code
-		  FROM (
-		    SELECT if(position(u, '://') > 0, path(u), cutQueryStringAndFragment(u)) AS bp,
-		           duration, status_code
-		    FROM (
-		      SELECT ` + externalPathURLSQL + ` AS u, duration, status_code
-		      FROM spans
-		      PREWHERE kind = 'client' AND db_system = '' AND msg_system = ''
-		      WHERE time >= ? AND time < ? AND service_name IN ?
-		        AND ` + externalPeerHostSQL + ` = ? AND ` + externalPathURLSQL + ` != ''
-		    )
-		  )
+		  SELECT ` + outboundPathSQL() + ` AS path, duration, status_code
+		  FROM spans
+		  PREWHERE kind = 'client' AND db_system = '' AND msg_system = ''
+		  WHERE time >= ? AND time < ? AND service_name IN ?
+		    AND ` + outboundHostSQL() + ` = ?
 		)
+		WHERE path != ''
 		GROUP BY path
 		ORDER BY calls DESC
 		LIMIT ?
@@ -298,29 +312,18 @@ func (s *Store) GetExternalHostPaths(ctx context.Context, host string, services 
 	}
 	defer rows.Close()
 
-	// Go tarafı son normalizasyon: CH ifadesi ile AYNI kural listesinden
-	// türediği için normalde no-op (kurallar idempotent — '{id}' hiçbir
-	// desene uymaz). Yine de koşuyor, çünkü sözleşmeyi API'nin döndürdüğü
-	// SATIRIN kendisi taşıyor; CH sürümleri arası bir sapma etiketleri
-	// bozsa bile çekmece tutarlı grup adları görür. Birleşen satırlar
-	// toplanır (≤10 satır, ihmal edilebilir maliyet).
+	// v0.10.2670 — Go tarafı son normalizasyon KALDIRILDI. Yol artık MV'nin
+	// anahtarı (outboundPathSQL); onu Go'da yeniden normalize etmek anahtarı
+	// MV'ninkinden ayırabilirdi (200 bayt kesimi '/' üstüne düşerse sondaki
+	// eğik çizgi Go'da silinir, MV'de kalır) ve odak yolu ?path= iki kaynakta
+	// farklı satır bulurdu. Go↔SQL eşliği gerçek CH'ye karşı
+	// outbound_summary_chsmoke_test.go'da pinli.
 	out := []ExternalPathRow{}
-	idx := map[string]int{}
 	for rows.Next() {
 		var r ExternalPathRow
 		if err := rows.Scan(&r.Path, &r.Calls, &r.Errors, &r.P99Ms); err != nil {
 			return nil, err
 		}
-		r.Path = normalizeExternalPath(r.Path)
-		if i, ok := idx[r.Path]; ok {
-			out[i].Calls += r.Calls
-			out[i].Errors += r.Errors
-			if r.P99Ms > out[i].P99Ms {
-				out[i].P99Ms = r.P99Ms
-			}
-			continue
-		}
-		idx[r.Path] = len(out)
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {

@@ -140,8 +140,9 @@ calls per service, env, host, method, normalized path and status class;
 decision (2026-12-20) that they follow the default Coremetry retention
 instead of a fixed TTL. Same CREATE default (30 d + `ttl_only_drop_parts
 = 1`), same boot / admin-PUT `MODIFY TTL` on the inner table
-(`spansRetentionMVs` in `retention_trace_mv.go`). They are not in the
-hourly partition enforcer; the row TTL drops whole daily parts.
+(`spansRetentionMVs` in `retention_trace_mv.go`). Since v0.10.2670 they are
+also in the hourly partition enforcer (`mvRetentionTargets` in
+`retention_mv.go`, spans + 1 day, same as the trace MVs).
 
 ## 6. ID columns
 

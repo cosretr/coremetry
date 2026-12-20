@@ -92,9 +92,10 @@ func TestNormalizeExternalPath(t *testing.T) {
 	}
 }
 
-// Idempotanlık: Go tarafı, CH'nin ZATEN normalize ettiği satırların
-// üstünde bir kez daha koşuyor (GetExternalHostPaths). O ikinci geçiş
-// etiketi değiştirirse gruplar sessizce bölünür.
+// Idempotanlık: normalize edilmiş bir yol yeniden normalize edilince
+// değişmemeli (CoSRE okumaları — outbound_calls.go, cosre_lookup.go — Go
+// tarafında ikinci geçiş koşuyor). v0.10.2670'ten beri GetExternalHostPaths
+// ikinci geçiş KOŞMAZ: yol MV anahtarıdır (outboundPathSQL).
 func TestNormalizeExternalPathIdempotent(t *testing.T) {
 	for _, in := range []string{
 		"/orders/12345/items", "/users/1b4e28ba-2fa1-11d2-883f-0016d3cca427",
@@ -164,8 +165,21 @@ func TestExternalPathsQueryBounds(t *testing.T) {
 	// alırsa LIMIT 10 varyantlara bölünmüş bir grubu hiç göstermez.
 	// (feedback: sabitin şeklini pinlemek bağlantıyı kanıtlamaz —
 	// gerçekten koşan metne assert ediyoruz.)
-	if !strings.Contains(q, externalPathNormalizeSQL("bp")) {
-		t.Error("normalize ifadesi sorguya girmemiş — gruplama ham yollar üstünde koşuyor")
+	// v0.10.2670 (External audit Dilim 2b) — yol ve host anahtarı outbound
+	// MV'siyle AYNI ifade: MV'nin kapsamadığı pencerede dönen yol satırları
+	// MV satırlarıyla aynı anahtarı taşır; geçit düğümü ("<Svc>@<ip>:<port>")
+	// ham zincirle değil topoloji adıyla eşlenir (audit §5: tablo hep boştu).
+	if !strings.Contains(q, outboundPathSQL()+" AS path") {
+		t.Error("yol anahtarı outboundPathSQL değil — MV ile geri dönüş ayrı anahtar üretir")
+	}
+	if !strings.Contains(q, outboundHostSQL()+" = ?") {
+		t.Error("host eşlemesi outboundHostSQL değil — geçit düğümünün yolları bulunmaz")
+	}
+	if !strings.Contains(q, "WHERE path != ''") {
+		t.Error("kaynaksız span (yol '') tabloya girmemeli")
+	}
+	if n := strings.Count(q, "?"); n != 5 {
+		t.Errorf("bind sayısı %d, beklenen 5 (from, to, services, host, limit)", n)
 	}
 }
 

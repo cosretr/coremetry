@@ -1584,6 +1584,14 @@ const gatewayPathRegex = `^https*://[^/]+/([^/_]*[.][^/_]+)_([0-9][0-9]*)/([^/#\
 // gatewayExtExpr — hostCol için ext: düğüm adı ifadesi (gw_groups alias'ı
 // iç SELECT'te tanımlı).
 func gatewayExtExpr(hostCol string) string {
+	return "if(" + gatewayCondExpr(hostCol) + ", concat(gw_groups[3], '@', gw_groups[1], ':', gw_groups[2]), " + hostCol + ")"
+}
+
+// gatewayCondExpr — "bu span geçit çağrısı" koşulu (gw_groups alias'ı iç
+// SELECT'te tanımlı). v0.10.2670 — gatewayExtExpr'den ayrıldı: outbound MV
+// yolu (outbound_summary.go) geçit önekini AYNI koşulla söker, böylece host
+// "<Svc>@<host>:<port>" olduğunda ve yalnız o zaman yol öneki düşer.
+func gatewayCondExpr(hostCol string) string {
 	cond := "length(gw_groups) = 3"
 	if len(gatewayHosts) > 0 {
 		q := make([]string, 0, len(gatewayHosts))
@@ -1592,5 +1600,5 @@ func gatewayExtExpr(hostCol string) string {
 		}
 		cond += " AND " + hostCol + " IN (" + strings.Join(q, ", ") + ")"
 	}
-	return "if(" + cond + ", concat(gw_groups[3], '@', gw_groups[1], ':', gw_groups[2]), " + hostCol + ")"
+	return cond
 }

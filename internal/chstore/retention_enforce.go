@@ -85,6 +85,7 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 	}
 	// v0.10.263 — MV depoları (retention_mv.go): trace MV'leri spans+1 gün,
 	// spanmetrics_1s/10s 1/2 gün; TTL merge'lerini beklemeden partition düşer.
+	// v0.10.2670 — outbound_summary_5m/1m da spans+1 gün.
 	s.enforceMVRetention(ctx, spansDays)
 	return nil
 }
