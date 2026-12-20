@@ -1,0 +1,3304 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index bb2aac4ff..192d01240 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18519,3 +18519,33 @@ Kaynak: `docs/audit/external-outbound-audit.md` "Kararlar" (operatör, 2026-12-2
+   bind sayısı), `retention_enforce_test.go` (hedefler); `outbound_summary_chsmoke_test.go` gerçek CH: yeni vakalar +
+   her host için ham geri dönüş yol kümesi = MV yol kümesi. `scripts/chsmoke.sh run` CH 26.2.4.23 boş veritabanında
+   yeşil.
++
++## 2026-12-20 — v0.10.2671 — External: liste RED sütunları, detay grafikleri, sayfalı yol tablosu (External audit Dilim 4)
++
++Kaynak: `docs/audit/external-outbound-audit.md` §A "UI", dilim tablosu 4. satır, "Kararlar" (soru 3 Dış/Tümü, soru 4
++çekmece kalkar, Dilim 4 kapsamı: zarf + yol başına tek satır + metot süzgeci). Operatörün aynı gün attığı
++`/external/host` sayfası (ExternalHostDetail.tsx, "Yeni" etiketi, 120 px başlık tabanı, CoSRE app-link'i) ESAS alındı;
++ayrı bir sayfa yazılmadı, düzen ve işlevleri aynen durur, eksikler onun üstüne eklendi.
++
++- **API (tek tüketici değişti):** `/api/external` yalnız zarf döner (`hosts`, `source`, `bucketSec`, `sparkStepSec`,
++  `envIgnored`, `scopeIgnored`); çıplak dizi ve `?envelope=` kalktı (geri uyumluluk şimi yok; tüketici yalnız ön yüz:
++  liste, detay sayfası artık listeyi çekmiyor, ⌘K). Önbellek öneki `external:v3` (eski slot aynı anahtarla okunmaz).
++  `/api/external/host/paths?method=` (≤ 32 bayt) satırları ve `?path=` odak trendini metoda daraltır; bind sırası
++  host → path → method → zaman (`TestOutboundMethodFilter`, chsmoke GET/POST). Ham geri dönüş (spans) metot kırılımı
++  taşımaz → `methodIgnored: true`, şerit söyler.
++- **Liste:** coremetry/DataTable (`external` storageKey aynı) + ListPage; P50/P95/P99 sütunları, satır sparkline'ı
++  (`spark`, `sparkStepSec` ızgarası), Topbar ortam süzgeci (`envApplies`), sunucu tarafı host araması (`?q=`, 300 ms),
++  "Dış / Tümü" (`?scope=all`, varsayılan Dış, `lib/urlSchema`). Eski topoloji kaynağı / uygulanamayan ortam veya
++  kapsam `.dep-strip` şeridiyle söylenir. Satır bağlantısı entity modelinden (`ext:<host>`), kapsam da taşınır.
++  Açıklama paragrafı HelpTip'e taşındı (helpParagraph kuralı).
++- **Detay (operatörün sayfası):** karolar `/api/external/host` `summary`'sinden (+P50/P95; liste sorgusu kalktı),
++  grafikler operatörün MetricTile kartları, kova sunucunun `bucketSec`'i (başlıkta "· 1 dk"/"· 5 dk"; sayfada sabit
++  kova yok — `externalTrendSeries` tablo testi 10 sn / 1 dk / 5 dk), gecikme kartı P50/P95/P99. Yol tablosu sunucu
++  sayfalı (`?pq=`, `?poff=`, sıralama URL'de/sunucuda, `methods` kolonu, metot seçicisi), satır `?path=` odak
++  trendine gider; örnek + hatalı trace (`externalTracesHref`: peer.service | server.address | net.peer.name OR grubu,
++  geçitte `url.full`; odakta yol öneki), Explore iki link (peer.service + server.address; geçitte url.full).
++  Çağıranlara P50/P95 + ortam. Topoloji düğüm kartının sorgu anahtarı sayfayla aynı biçim.
++- **İşlev eşlemesi:** `pages/external/functionMap.ts` F1–F15 + operatör sayfası O1–O8, düşen yok (test iğneleri).
++- **Ratchet tabanları (yalnız aşağı):** uiImport DataTable 106 → 104, inlineStyle 3413 → 3383 (ölçülen), health 46 → 45,
++  i18n EN 1603 → 1599, format/health/i18n `pages/External.tsx` satırları kalktı.
++- **Kapsam dışı:** MV şeması ve tavan sabitleri, 10 sn katmanı, CoSRE (Dilim 5), servis detayı sekmesi (Dilim 6).
+diff --git a/docs/audit/external-outbound-audit.md b/docs/audit/external-outbound-audit.md
+index b89b7c3e9..d9bbf22e4 100644
+--- a/docs/audit/external-outbound-audit.md
++++ b/docs/audit/external-outbound-audit.md
+@@ -318,6 +318,10 @@ Ham yolla ölçer (üst sınır); ikinci koşu `externalPathNormalizeSQL` ile.
+ - **Dilim 4 kapsamına (operatör, 2026-12-20):** (i) FE `envelope=1` zarfına geçtiği commit'te
+   `/api/external` çıplak dizi yolu kaldırılır (geri uyumluluk şimi yok); (ii) yol tablosu yol
+   başına tek satır kalır (Endpoints `endpoints.go:979` emsali), yol detayına metot süzgeci eklenir.
++- **Dilim 4 uygulandı (v0.10.2671):** operatörün `/external/host` sayfası (2026-12-20) esas; liste RED sütunları +
++  sparkline + ortam + arama + Dış/Tümü, detayda summary karoları, `bucketSec`'e bağlı grafikler, sunucu sayfalı yol
++  tablosu + metot süzgeci + `?path=` odağı, trace/Explore pivotları. `/api/external` yalnız zarf. F1–F15 eşlemesi
++  `frontend/src/pages/external/functionMap.ts`. Ayrıntı `docs/DECISIONS.md` v0.10.2671.
+ 
+ ## Bayat satırlar
+ 
+diff --git a/frontend/src/components/ExternalPaths.tsx b/frontend/src/components/ExternalPaths.tsx
+index 723cf0637..c507d8dba 100644
+--- a/frontend/src/components/ExternalPaths.tsx
++++ b/frontend/src/components/ExternalPaths.tsx
+@@ -5,9 +5,10 @@ import { tf, useLang } from '@/lib/i18n';
+ import type { ExternalPathRow } from '@/lib/types';
+ 
+ // ExternalPaths — v0.9.1255. Bir dış bağımlılığın "en çok çağrılan
+-// yollar" kırılımı. İKİ yerde çiziliyor: /external çekmecesi (tam RED
+-// kolonları) ve topolojinin pin'li düğüm kartı (dense, ilk 5 — kart
+-// 240px).
++// yollar" kırılımı. v0.10.2671'den beri YALNIZ topolojinin pin'li düğüm
++// kartında çiziliyor (dense, ilk 5 — kart 240px); /external/host sayfasının
++// yol tablosu sunucu sayfalı (pages/external/hostSections.tsx), boş / hata /
++// kırpılmış pencere metinleri aynı extPaths.* kataloğundan.
+ //
+ // Neden ortak bileşen: boş / hata / kırpılmış-pencere üçlüsünün
+ // SÖYLEDİĞİ şey iki yüzeyde de aynı olmalı. "Yol yok" ile "okuma
+diff --git a/frontend/src/components/coremetry/CommandPalette/CommandPaletteBody.tsx b/frontend/src/components/coremetry/CommandPalette/CommandPaletteBody.tsx
+index 9b65b5368..9a8960adc 100644
+--- a/frontend/src/components/coremetry/CommandPalette/CommandPaletteBody.tsx
++++ b/frontend/src/components/coremetry/CommandPalette/CommandPaletteBody.tsx
+@@ -21,7 +21,7 @@ import { localizePages, type PaletteResult } from '@/lib/palette/pages';
+ import { buildPaletteResults, pivotServiceRows } from '@/lib/palette/results';
+ import { groupPaletteResults } from '@/lib/palette/groups';
+ import { usePaletteServices } from '@/lib/palette/usePaletteServices';
+-import { usePaletteEndpoints, usePaletteOracleOps } from '@/lib/palette/usePaletteEndpoints';
++import { usePaletteEndpoints, usePaletteOracleOps, usePaletteExternalHosts } from '@/lib/palette/usePaletteEndpoints';
+ import { promptModel, type PromptPick } from '@/lib/palette/prompt';
+ // wave 3 — gezinme katmanı: kayıtlı görünümler, pod araması, zaman aralığı, kısayollar, CoSRE'ye sor.
+ import { askRow, podRows, rangeRows, savedViewRows, shortcutRows } from '@/lib/palette/navLayer';
+@@ -95,6 +95,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
+   const services = usePaletteServices(query, open);
+   const endpoints = usePaletteEndpoints(query, open, locationSearch);
+   const oracleOps = usePaletteOracleOps(query, open, locationSearch);
++  const extHosts = usePaletteExternalHosts(query, open, locationSearch); // v0.10.2671
+   const savedViews = usePaletteViews(open, openSeq);
+   const pods = usePalettePods(query, open);
+   const [, setRange] = useUrlRange();
+@@ -167,7 +168,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
+   const localizedPages = useMemo(() => localizePages(t, isAdmin, incidentsOn), [t, isAdmin, incidentsOn]);
+   const results = useMemo(() => {
+     const base = buildPaletteResults({
+-      query, pages: localizedPages, services, endpoints, oracleOps, pivotSvcs,
++      query, pages: localizedPages, services, endpoints, oracleOps: [...oracleOps, ...extHosts], pivotSvcs,
+       role: user?.role, seeAllLabel: t('search.seeAll'),
+       localActions: filterLocalActions(localCtx, query),
+     });
+@@ -183,7 +184,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
+       ...shortcutRows(listShortcuts(), query),
+       ...askRow(query, localCtx.copilotEnabled, t),
+     ];
+-  }, [query, services, endpoints, oracleOps, pivotSvcs, user?.role, localizedPages, t, localCtx, savedViews, pods]);
++  }, [query, services, endpoints, oracleOps, extHosts, pivotSvcs, user?.role, localizedPages, t, localCtx, savedViews, pods]);
+ 
+   const runLocal = (id: LocalActionId) => {
+     // Pencere TIK anında dondurulur; URL o anki adres çubuğu (origin dahil).
+diff --git a/frontend/src/components/topology/FocusedNeighborhood.tsx b/frontend/src/components/topology/FocusedNeighborhood.tsx
+index 6c10af246..f66200e69 100644
+--- a/frontend/src/components/topology/FocusedNeighborhood.tsx
++++ b/frontend/src/components/topology/FocusedNeighborhood.tsx
+@@ -426,13 +426,14 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
+   // davranışı bu yüzden aynen duruyor, kart yalnız SABİTLENİNCE
+   // zenginleşiyor.
+   //
+-  // queryKey /external çekmecesiyle BİREBİR aynı → aynı hostu iki
+-  // yüzeyde de açmak tek istek. staleTime = sunucu TTL'i (30s).
++  // queryKey /external/host sayfasıyla BİREBİR aynı biçim (v0.10.2671: +env,
++  // +kapsam; kart ortamsız ve varsayılan "Dış" kapsamda) → aynı hostu iki
++  // yüzeyde açmak tek istek. staleTime = sunucu TTL'i (30s).
+   const hoverVia = hoverNode ? viaHostsInto(nb.edges, hoverNode.id) : [];
+   const extHost = externalPinHost(pinnedNode);
+   const extDetail = useQuery({
+-    queryKey: ['external-host', extHost, from, to],
+-    queryFn: () => api.externalHost(extHost!, from, to),
++    queryKey: ['external-host', extHost, from, to, '', 'external'],
++    queryFn: ({ signal }) => api.externalHost(extHost!, from, to, { scope: 'external' }, signal),
+     enabled: !!extHost,
+     staleTime: 30_000,
+   });
+diff --git a/frontend/src/lib/a11y.rowSites.test.ts b/frontend/src/lib/a11y.rowSites.test.ts
+index 3b3c0e85f..5bb816ec5 100644
+--- a/frontend/src/lib/a11y.rowSites.test.ts
++++ b/frontend/src/lib/a11y.rowSites.test.ts
+@@ -171,8 +171,10 @@ describe('navigating rows are real links (R4, v0.10.1356)', () => {
+     // DependenciesTable, Clusters pod, Inbox). v0.10.1865 — Metrics katalog sitesi
+     // düştü (Keşif tablosu DataTable getRowHref: gerçek bağlantı primitifte) → 16.
+     // v0.10.2181 (Clusters S12) — Clusters pod da düştü (coremetry/DataTable
+-    // getRowHref) → 15.
+-    expect(checked).toBeGreaterThanOrEqual(15);
++    // getRowHref) → 15. v0.10.2671 (External audit Dilim 4) — External da düştü
++    // (coremetry/DataTable getRowHref → /external/host; davranış
++    // rowLinkSites1414.render.test.tsx + ExternalHostDetail.render.test.tsx) → 14.
++    expect(checked).toBeGreaterThanOrEqual(14);
+   });
+ 
+   it('the six R4 sites use rowClickHandlers + a Link guarded by stopRowClick', () => {
+@@ -195,7 +197,6 @@ const WRAPPED_NAV_SITES = [
+   'pages/service/TopEndpointsCard.tsx',
+   'pages/service/DetailsEndpointsSection.tsx',
+   'pages/Hosts.tsx',
+-  'pages/External.tsx',
+   'pages/Databases.tsx',
+   'components/DependenciesTable.tsx',
+   'pages/Inbox.tsx',
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index 8f70c92e4..ab4cd6705 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -2103,16 +2103,27 @@ export const api = {
+   // 2026-12-19 (Messaging tur 4, M5) — satır başına açık problem (parametresiz, sunucu 15 sn önbellek).
+   messagingProblems: (signal?: AbortSignal) =>
+     get<import('./types').MsgProblemsResponse | null>('/api/messaging/problems', signal),
+-  // /external overview — one row per third-party destination in the
+-  // window, from topology_edges_5m external edges (v0.8.446, Wave 3 A1).
+-  external: (fromNs: number, toNs: number) =>
+-    get<import('./types').ExternalHost[] | null>(
+-      `/api/external?from=${fromNs}&to=${toNs}`),
+-  // Drawer payload for one external host — per-caller breakdown +
+-  // 5m RED trend. Fetched on drawer open only.
+-  externalHost: (host: string, fromNs: number, toNs: number) =>
++  // /external overview — one row per outbound destination in the window
++  // (v0.8.446; v0.10.2671: outbound MV zarfı — source / envIgnored /
++  // scopeIgnored beyanlarıyla; q = sunucu tarafı host araması).
++  external: (params: { from: number; to: number; env?: string; scope?: import('./types').OutboundScope; q?: string }, signal?: AbortSignal) =>
++    get<import('./types').ExternalHostsPage>(`/api/external?${qs(params)}`, signal),
++  // Host detayı — RED özeti + trend (1m/5m) + çağıranlar + ilk 10 yol.
++  // /external/host sayfası ve topoloji düğüm kartı (yalnız açılınca).
++  externalHost: (host: string, fromNs: number, toNs: number, opts: { env?: string; scope?: import('./types').OutboundScope } = {}, signal?: AbortSignal) =>
+     get<import('./types').ExternalHostDetail | null>(
+-      `/api/external/host?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
++      `/api/external/host?${qs({ host, from: fromNs, to: toNs, env: opts.env, scope: opts.scope })}`, signal),
++  // v0.10.2671 — sunucu sayfalı yol tablosu; path = odak trendi, method =
++  // metot süzgeci (satırlar + odak).
++  externalHostPaths: (params: {
++    host: string; from: number; to: number; env?: string; scope?: import('./types').OutboundScope;
++    q?: string; method?: string; sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number; path?: string;
++  }, signal?: AbortSignal) => {
++    // path '' (URL'siz yol) da geçerli bir odak: qs boş değeri atar, elle eklenir.
++    const { path, ...rest } = params;
++    const tail = path !== undefined ? `&path=${encodeURIComponent(path)}` : '';
++    return get<import('./types').ExternalPathsPage>(`/api/external/host/paths?${qs(rest)}${tail}`, signal);
++  },
+   // /hosts inventory — one row per host/pod emitting metrics in the
+   // window (v0.8.449, Wave 3 A4). Window clamped to ≤6h server-side.
+   hosts: (fromNs: number, toNs: number) =>
+diff --git a/frontend/src/lib/envApplies.test.ts b/frontend/src/lib/envApplies.test.ts
+index b0b65ce63..91bdcd90e 100644
+--- a/frontend/src/lib/envApplies.test.ts
++++ b/frontend/src/lib/envApplies.test.ts
+@@ -69,6 +69,11 @@ const APPLIES = new Set([
+   // rozetiyle GÖRÜNÜR.
+   'pages/Explore.tsx',
+   'pages/EndpointDetail.tsx',
++  // v0.10.2671 (External audit Dilim 4) — /external listesi ve /external/host:
++  // env /api/external* uçlarına `env=` olarak gider (outbound MV deploy_env);
++  // eski kaynak uygulayamazsa yanıt `envIgnored` der, şerit söyler.
++  'pages/External.tsx',
++  'pages/ExternalHostDetail.tsx',
+   'pages/Endpoints.tsx',
+   'pages/Inbox.tsx',
+   'pages/Logs.tsx',
+diff --git a/frontend/src/lib/i18n.en.ts b/frontend/src/lib/i18n.en.ts
+index ff2a972c5..0a6978fed 100644
+--- a/frontend/src/lib/i18n.en.ts
++++ b/frontend/src/lib/i18n.en.ts
+@@ -135,7 +135,6 @@ export const EN: Record<string, string> = {
+   'extd.crumb': 'host detail',
+   'extd.noHost': 'No host in this link',
+   'extd.backToList': 'Back to External APIs →',
+-  'extd.explore': 'Client spans in Explore →',
+   'extd.entityRecord': 'Entity record',
+   'extd.openPage': 'External API page →',
+   'extd.tile.calls': 'Calls',
+@@ -143,17 +142,19 @@ export const EN: Record<string, string> = {
+   'extd.tile.errors': 'Errors',
+   'extd.tile.errRate': 'Err rate',
+   'extd.tile.p99': 'P99',
++  'extd.tile.p50': 'P50',
++  'extd.tile.p95': 'P95',
+   'extd.tile.avg': 'Avg',
+   'extd.notInWindow': 'This host has no calls in the selected window — widen the time range.',
+-  'extd.chart.calls': 'Calls/s · 5 min',
+-  'extd.chart.errors': 'Error % · 5 min',
+-  'extd.chart.p99': 'P99 · 5 min',
++  'extd.chart.calls': 'Calls/s',
++  'extd.chart.errors': 'Error %',
++  'extd.chart.latency': 'Latency',
+   'extd.chart.empty': 'No buckets in this window',
+   'extd.chart.loading': 'Loading…',
+   'extd.loadErr': 'Failed to load host detail',
+   'extd.callers': 'Calling services ({n})',
+   'extd.callersEmpty': 'No callers in this window',
+-  'extd.paths': 'Most-called paths',
++  'extd.paths': 'Paths',
+   'extd.col.service': 'Service',
+   'extd.col.calls': 'Calls',
+   'extd.col.errRate': 'Err %',
+@@ -6739,4 +6740,49 @@ export const EN: Record<string, string> = {
+   "extPaths.footWindow": "last {w}",
+   "extPaths.footIdsA": "ids grouped as",
+   "extPaths.footIdsB": "",
++  // v0.10.2671 — External / giden çağrı audit'i Dilim 4 (liste + /external/host eklemeleri).
++  'outb.col.host': 'Host',
++  'outb.col.category': 'Category',
++  'outb.col.trend': 'Trend',
++  'outb.col.callers': 'Callers',
++  'outb.col.methods': 'Method',
++  'outb.search': 'Search hosts',
++  'outb.scope.aria': 'Scope',
++  'outb.scope.external': 'External',
++  'outb.scope.all': 'All',
++  'outb.scope.externalTitle': 'Topology external nodes; hosts that resolve to an instrumented service name are excluded.',
++  'outb.scope.allTitle': 'Every outbound HTTP/RPC destination — in-cluster addresses (*.svc.cluster.local, ingress hosts) included.',
++  'outb.loadFailed': 'Outbound calls could not be read.',
++  'outb.noMatch': 'No host matches the search.',
++  'outb.empty': 'No outbound calls in this window — no client span named a destination with peer.service, server.address or net.peer.name. New traffic shows up on its own (history is not backfilled).',
++  'outb.rows': '{n} hosts',
++  'outb.capped': 'First {n} hosts (by calls)',
++  'outb.topOps': 'Top paths',
++  'outb.help': 'Third-party dependencies discovered from outbound client spans (peer.service, or server.address / net.peer.name). Click a row for the host page: trend, paths, callers, traces.',
++  'outb.src.legacy': 'Source: topology edges (5 min) — no P50/P95',
++  'outb.src.legacyHelp': 'Outbound summaries do not cover the start of this window (no backfill); numbers come from the topology read. P99 is the per-bucket maximum (estimate).',
++  'outb.src.mvHelp': 'Source: outbound summary ({b} buckets). P50/P95/P99 are window quantiles (TDigest).',
++  'outb.envIgnored': 'The environment filter ({env}) could not be applied on this source — numbers cover all environments.',
++  'outb.scopeIgnored': '\'All\' could not be applied on this source — external hosts only.',
++  'outb.methodIgnored': 'The method filter ({m}) could not be applied on the raw source — paths cover all methods.',
++  'outb.outOfScope': 'This host is not in the \'External\' scope (in-cluster address or instrumented service).',
++  'outb.showAll': 'Show in \'All\'',
++  'outb.explore': 'Explore:',
++  'outb.exploreTitle': 'Client spans to this host in Explore, by attribute',
++  'outb.traces.sample': 'Sample traces →',
++  'outb.traces.errors': 'Error traces →',
++  'outb.traces.pathNote': 'Path filter uses the url.full prefix (ids excluded).',
++  'outb.traces.hostNote': 'Calls without a URL cannot be narrowed to the path — host-level traces.',
++  'outb.paths.help': 'Normalized path groups: /orders/12345 and /orders/67890 are one row (/orders/{id}); at most 4 segments. One row per path, methods in the Method column. Click a row for the path trend.',
++  'outb.paths.search': 'Search paths',
++  'outb.paths.noMatch': 'No path matches the search or method.',
++  'outb.paths.raw': 'Raw span read: last {w}, at most 100 paths.',
++  'outb.paths.urlless': '(no URL)',
++  'outb.paths.total': '{n} paths',
++  'outb.focus.title': 'Path: {p}',
++  'outb.focus.clear': 'Clear focus',
++  'outb.focus.noTrend': 'The path trend is drawn only from the outbound summary source.',
++  'outb.method.aria': 'Method',
++  'outb.method.all': 'All methods',
++  'outb.palette.hint': 'External host',
+ };
+diff --git a/frontend/src/lib/i18n.tr.ts b/frontend/src/lib/i18n.tr.ts
+index 39de9a1af..567b786fb 100644
+--- a/frontend/src/lib/i18n.tr.ts
++++ b/frontend/src/lib/i18n.tr.ts
+@@ -208,7 +208,6 @@ export const TR: Record<string, string> = {
+   'extd.crumb': 'host ayrıntısı',
+   'extd.noHost': 'Bu bağlantıda host yok',
+   'extd.backToList': 'Dış API listesine dön →',
+-  'extd.explore': 'Explore’da istemci span’leri →',
+   'extd.entityRecord': 'Varlık kaydı',
+   'extd.openPage': 'Dış API sayfası →',
+   'extd.tile.calls': 'Çağrı',
+@@ -216,17 +215,19 @@ export const TR: Record<string, string> = {
+   'extd.tile.errors': 'Hata',
+   'extd.tile.errRate': 'Hata oranı',
+   'extd.tile.p99': 'P99',
++  'extd.tile.p50': 'P50',
++  'extd.tile.p95': 'P95',
+   'extd.tile.avg': 'Ort.',
+   'extd.notInWindow': 'Bu host seçili pencerede çağrılmadı — süreyi genişletin.',
+-  'extd.chart.calls': 'Çağrı/s · 5 dk',
+-  'extd.chart.errors': 'Hata % · 5 dk',
+-  'extd.chart.p99': 'P99 · 5 dk',
++  'extd.chart.calls': 'Çağrı/s',
++  'extd.chart.errors': 'Hata %',
++  'extd.chart.latency': 'Gecikme',
+   'extd.chart.empty': 'Bu pencerede kova yok',
+   'extd.chart.loading': 'Yükleniyor…',
+   'extd.loadErr': 'Host ayrıntısı yüklenemedi',
+   'extd.callers': 'Çağıran servisler ({n})',
+   'extd.callersEmpty': 'Bu pencerede çağıran yok',
+-  'extd.paths': 'En çok çağrılan yollar',
++  'extd.paths': 'Yollar',
+   'extd.col.service': 'Servis',
+   'extd.col.calls': 'Çağrı',
+   'extd.col.errRate': 'Hata %',
+@@ -6679,4 +6680,49 @@ export const TR: Record<string, string> = {
+   "extPaths.footWindow": "son {w}",
+   "extPaths.footIdsA": "id'ler",
+   "extPaths.footIdsB": "olarak gruplandı",
++  // v0.10.2671 — External / giden çağrı audit'i Dilim 4 (liste + /external/host eklemeleri).
++  'outb.col.host': 'Host',
++  'outb.col.category': 'Kategori',
++  'outb.col.trend': 'Trend',
++  'outb.col.callers': 'Çağıranlar',
++  'outb.col.methods': 'Metot',
++  'outb.search': 'Host ara',
++  'outb.scope.aria': 'Kapsam',
++  'outb.scope.external': 'Dış',
++  'outb.scope.all': 'Tümü',
++  'outb.scope.externalTitle': 'Topolojinin dış düğümleri; enstrümante bir servis adına çözülen hostlar dışarıda.',
++  'outb.scope.allTitle': 'Her giden HTTP/RPC hedefi — küme içi adresler (*.svc.cluster.local, ingress host’ları) dahil.',
++  'outb.loadFailed': 'Giden çağrılar okunamadı.',
++  'outb.noMatch': 'Aramaya uyan host yok.',
++  'outb.empty': 'Bu pencerede giden çağrı yok — hiçbir istemci span’i peer.service, server.address ya da net.peer.name ile bir hedef adlandırmadı. Yeni trafik kendiliğinden görünür (geçmiş geriye doldurulmaz).',
++  'outb.rows': '{n} host',
++  'outb.capped': 'İlk {n} host (çağrıya göre)',
++  'outb.topOps': 'En sık yollar',
++  'outb.help': 'Giden istemci span’lerinden bulunan üçüncü taraf bağımlılıklar (peer.service ya da server.address / net.peer.name). Satıra tıkla: trend, yollar, çağıranlar, trace’ler.',
++  'outb.src.legacy': 'Kaynak: topoloji kenarları (5 dk) — P50/P95 yok',
++  'outb.src.legacyHelp': 'Giden çağrı özetleri bu pencerenin başını kapsamıyor (geriye doldurulmaz); sayılar topoloji okumasından. P99 kova başına en büyük değer (tahmin).',
++  'outb.src.mvHelp': 'Kaynak: giden çağrı özeti ({b} kova). P50/P95/P99 pencere kuantilleri (TDigest).',
++  'outb.envIgnored': 'Ortam süzgeci ({env}) bu kaynakta uygulanamadı — sayılar tüm ortamları kapsar.',
++  'outb.scopeIgnored': '“Tümü” bu kaynakta uygulanamadı — yalnız dış hostlar.',
++  'outb.methodIgnored': 'Metot süzgeci ({m}) ham kaynakta uygulanamadı — yollar tüm metotları kapsar.',
++  'outb.outOfScope': 'Bu host “Dış” kapsamında değil (küme içi adres ya da enstrümante servis).',
++  'outb.showAll': '“Tümü”nde göster',
++  'outb.explore': 'Explore:',
++  'outb.exploreTitle': 'Bu hosta giden istemci span’leri Explore’da, özniteliğe göre',
++  'outb.traces.sample': 'Örnek trace’ler →',
++  'outb.traces.errors': 'Hatalı trace’ler →',
++  'outb.traces.pathNote': 'Yol süzgeci url.full önekiyle (id’ler hariç).',
++  'outb.traces.hostNote': 'URL’siz çağrı yola daraltılamaz — host düzeyinde trace’ler.',
++  'outb.paths.help': 'Normalize yol grupları: /orders/12345 ve /orders/67890 tek satır (/orders/{id}); en çok 4 segment. Yol başına tek satır, metotlar Metot sütununda. Satıra tıkla: yolun trendi.',
++  'outb.paths.search': 'Yol ara',
++  'outb.paths.noMatch': 'Aramaya ya da metoda uyan yol yok.',
++  'outb.paths.raw': 'Ham span okuması: son {w}, en çok 100 yol.',
++  'outb.paths.urlless': '(URL yok)',
++  'outb.paths.total': '{n} yol',
++  'outb.focus.title': 'Yol: {p}',
++  'outb.focus.clear': 'Odağı kaldır',
++  'outb.focus.noTrend': 'Yol trendi yalnız giden çağrı özeti kaynağından çizilir.',
++  'outb.method.aria': 'Metot',
++  'outb.method.all': 'Tüm metotlar',
++  'outb.palette.hint': 'Dış host',
+ };
+diff --git a/frontend/src/lib/palette/groups.ts b/frontend/src/lib/palette/groups.ts
+index 0adfee4d1..1125e2146 100644
+--- a/frontend/src/lib/palette/groups.ts
++++ b/frontend/src/lib/palette/groups.ts
+@@ -9,6 +9,8 @@ import type { PaletteResult } from './pages';
+ export type PaletteGroupId =
+   | 'pinned' | 'recent' | 'trace' | 'actions' | 'services' | 'endpoints'
+   | 'operations' | 'pages' | 'identity' | 'search'
++  // v0.10.2671 — dış host araması (/external/host).
++  | 'external'
+   // wave 3 — gezinme katmanı (lib/palette/navLayer); başlıklar gövdede i18n ile.
+   | 'views' | 'pods' | 'shortcuts' | 'ask' | 'range';
+ 
+@@ -20,6 +22,7 @@ export const GROUP_LABELS: Record<PaletteGroupId, string> = {
+   services: 'Services',
+   endpoints: 'Endpoints',
+   operations: 'Operations',
++  external: 'External hosts',
+   pages: 'Pages',
+   identity: 'Problem / identity',
+   search: 'Search',
+diff --git a/frontend/src/lib/palette/usePaletteEndpoints.ts b/frontend/src/lib/palette/usePaletteEndpoints.ts
+index daf19d1ba..1d0b741f9 100644
+--- a/frontend/src/lib/palette/usePaletteEndpoints.ts
++++ b/frontend/src/lib/palette/usePaletteEndpoints.ts
+@@ -10,6 +10,9 @@ import { oracleOperationQuery, oraclePaletteResults } from '@/lib/paletteOracle'
+ import type { PaletteResult } from './pages';
+ import { TRACE_ID_RE } from './results';
+ import { PALETTE_DEBOUNCE_MS, paletteServiceQuery } from './usePaletteServices';
++import { timeRangeToNs } from '@/lib/utils';
++import { t, currentLang } from '@/lib/i18n';
++import { externalHostHref } from '@/pages/external/externalHostHref';
+ 
+ export const PALETTE_ENDPOINT_LIMIT = 6;
+ export const PALETTE_ORACLE_LIMIT = 6;
+@@ -66,3 +69,46 @@ export function usePaletteOracleOps(query: string, open: boolean, locationSearch
+   }, [query, open, locationSearch]);
+   return oracleOps;
+ }
++
++export const PALETTE_EXTERNAL_LIMIT = 5;
++
++/** Dış host araması için sorgu (pure): ≥3 karakter ve trace id değil. */
++export function paletteExternalQuery(query: string): string | null {
++  const q = query.trim();
++  return q.length < 3 || TRACE_ID_RE.test(q) ? null : q;
++}
++
++/**
++ * v0.10.2671 (External audit Dilim 4) — ⌘K'den /external/host: sunucu
++ * tarafı host araması (/api/external?q=, MV + 30 sn serveCached), mevcut
++ * pencere, varsayılan "Dış" kapsamı. ≥3 karakter (liste okuması host
++ * kümesini tarar; endpoint aramasından bir harf daha seçici), 200 ms
++ * debounce + bayat yanıt bekçisi; en çok 5 satır.
++ */
++export function usePaletteExternalHosts(query: string, open: boolean, locationSearch: string): PaletteResult[] {
++  const [hosts, setHosts] = useState<PaletteResult[]>([]);
++  useEffect(() => {
++    const q = paletteExternalQuery(query);
++    if (!open || !q) { setHosts([]); return; }
++    let cancelled = false;
++    const tm = window.setTimeout(() => {
++      const win = currentRange(locationSearch);
++      const { from, to } = timeRangeToNs(win);
++      api.external({ from, to, q })
++        .then(r => {
++          if (cancelled) return;
++          const hint = t('outb.palette.hint', currentLang());
++          setHosts((r?.hosts ?? []).slice(0, PALETTE_EXTERNAL_LIMIT).map(h => ({
++            kind: 'endpoint' as const,
++            group: 'external' as const,
++            label: h.display ? `${h.display} (${h.host})` : h.host,
++            hint,
++            to: externalHostHref(h.host),
++          })));
++        })
++        .catch(() => { if (!cancelled) setHosts([]); });
++    }, PALETTE_DEBOUNCE_MS);
++    return () => { cancelled = true; clearTimeout(tm); };
++  }, [query, open, locationSearch]);
++  return hosts;
++}
+diff --git a/frontend/src/lib/pivotHref.external.test.ts b/frontend/src/lib/pivotHref.external.test.ts
+new file mode 100644
+index 000000000..932e35a21
+--- /dev/null
++++ b/frontend/src/lib/pivotHref.external.test.ts
+@@ -0,0 +1,81 @@
++import { describe, it, expect } from 'vitest';
++import { externalTracesHref, externalExploreLinks, externalGatewayNeedle, externalPathNeedle } from './pivotHref';
++import { decodeFilterGroup, decodeFilters } from './urlState';
++
++// v0.10.2671 (External audit Dilim 4) — çekmecenin F11 "Explore'da aç"
++// linki yalnız `peer.service = <host>` süzüyordu; server.address ile adlanan
++// hostta (çoğu SDK) boş liste dönüyordu. Trace pivotu artık host kimliğinin
++// üç özniteliğini OR grubunda sorar, Explore iki AND-only link verir; geçit
++// düğümü (`<Svc>@<ip>:<port>`) url.full önekinden tanınır.
++const W = { preset: '1h' };
++
++describe('externalTracesHref', () => {
++  it('düz host: kind=client + üç özniteliğin OR grubu, rootOnly=false, pencere taşınır', () => {
++    const { href, pathScoped } = externalTracesHref({ window: W, host: 'api.vendor.test' });
++    const sp = new URLSearchParams(href.split('?')[1]);
++    expect(href.startsWith('/traces?')).toBe(true);
++    expect(sp.get('rootOnly')).toBe('false');
++    expect(sp.get('range')).toBe('1h');
++    const g = decodeFilterGroup(sp.get('filterGroup'))!;
++    expect(g.filters).toEqual([{ k: 'kind', op: '=', v: ['client'] }]);
++    expect(g.groups?.[0].join).toBe('OR');
++    expect(g.groups?.[0].filters.map(f => f.k)).toEqual(['peer.service', 'server.address', 'net.peer.name']);
++    expect(pathScoped).toBe(false);
++  });
++
++  it('yol: literal önek url.full LIKE olur; servis, hata ve env pivotta', () => {
++    const { href, pathScoped } = externalTracesHref({
++      window: W, host: 'api.vendor.test', path: '/v1/orders/{id}', service: 'checkout', hasError: true, env: 'prod',
++    });
++    const sp = new URLSearchParams(href.split('?')[1]);
++    const g = decodeFilterGroup(sp.get('filterGroup'))!;
++    expect(g.filters).toContainEqual({ k: 'url.full', op: 'LIKE', v: ['/v1/orders/'] });
++    expect(sp.get('service')).toBe('checkout');
++    expect(sp.get('hasError')).toBe('true');
++    expect(sp.get('env')).toBe('prod');
++    expect(pathScoped).toBe(true);
++  });
++
++  it('geçit düğümü: OR grubu yok, url.full önek süzgeci (düz filters)', () => {
++    const { href } = externalTracesHref({ window: W, host: 'OrderSvc@10.0.0.5:8443' });
++    const sp = new URLSearchParams(href.split('?')[1]);
++    expect(sp.get('filterGroup')).toBeNull();
++    expect(decodeFilters(sp.get('filters'))).toEqual([
++      { k: 'kind', op: '=', v: ['client'] },
++      { k: 'url.full', op: 'LIKE', v: ['/10.0.0.5_8443/OrderSvc'] },
++    ]);
++  });
++});
++
++describe('externalExploreLinks', () => {
++  it('düz host: peer.service ve server.address (F11, server.address dahil)', () => {
++    const links = externalExploreLinks('api.vendor.test', W);
++    expect(links.map(l => l.label)).toEqual(['peer.service', 'server.address']);
++    const dsl = new URLSearchParams(links[1].href.split('?')[1]);
++    expect(dsl.get('dsl')).toBe('kind = client\nserver.address = "api.vendor.test"');
++    expect(dsl.get('mode')).toBe('advanced');
++    expect(dsl.get('result')).toBe('traces');
++    expect(dsl.get('range')).toBe('1h');
++  });
++  it('geçit: tek url.full linki; tırnak kaçışı', () => {
++    expect(externalExploreLinks('Svc@h:1', W).map(l => l.key)).toEqual(['url']);
++    const l = externalExploreLinks('a"b', W)[0];
++    expect(new URLSearchParams(l.href.split('?')[1]).get('dsl')).toBe('kind = client\npeer.service = "a\\"b"');
++  });
++});
++
++describe('yardımcılar', () => {
++  it.each([
++    ['Svc@10.1.2.3:80', '/10.1.2.3_80/Svc'],
++    ['api.vendor.test', null],
++    ['a@b', null],
++  ])('externalGatewayNeedle(%s)', (h, want) => expect(externalGatewayNeedle(h)).toBe(want));
++  it.each([
++    ['/v1/a/{id}', '/v1/a/'],
++    ['/v1/b', '/v1/b'],
++    ['/a/b/c/d/…', '/a/b/c/d'],
++    ['/{id}', ''],
++    ['/', ''],
++    ['', ''],
++  ])('externalPathNeedle(%s)', (p, want) => expect(externalPathNeedle(p)).toBe(want));
++});
+diff --git a/frontend/src/lib/pivotHref.ts b/frontend/src/lib/pivotHref.ts
+index d2878d01c..11c50c685 100644
+--- a/frontend/src/lib/pivotHref.ts
++++ b/frontend/src/lib/pivotHref.ts
+@@ -526,3 +526,117 @@ export function attrTracesHref(p: {
+     rootOnly: false,
+   });
+ }
++
++
++// externalTracesHref / externalExploreLinks — v0.10.2671 (External / giden
++// çağrı audit'i Dilim 4; çekmecenin F11 "Explore'da aç" işlevi + detay
++// sayfasının örnek / hatalı trace pivotları).
++//
++// HOST KİMLİĞİ ÜÇ ÖZNİTELİKTEN BİRİ: outbound MV'nin host kolonu
++// `peer.service → server.address → net.peer.name` zincirinin ilk dolusu
++// (Dilim 2, topoloji ext: düğüm adıyla aynı). Eski çekmece linki yalnız
++// `peer.service = <host>` süzüyordu; server.address ile adlanan (çoğu SDK)
++// hostta boş liste dönüyordu (audit F11 [V]). /traces süzgeç grubu OR
++// taşıyabildiği için trace pivotu üçünü TEK OR grubunda sorar.
++//
++// ÇIKIŞ GEÇİDİ: host `<Svc>@<ip>:<port>` biçimindeyse (gatewayExtExpr) span
++// bu adı hiçbir öznitelikte taşımaz; çağrı url.full'un `/<ip>_<port>/<Svc>`
++// önekinden tanınır → `url.full LIKE` (alt dizgi; `_` LIKE'ta tek karakter
++// joker, yani süzgeç dar değil hafif GENİŞ — yanlış negatif yok).
++//
++// YOL: normalize yol (`/v1/orders/{id}`) span'de yok; ham url.full'da
++// yalnız ilk `{`'den önceki LİTERAL önek aranabilir. Önek anlamsızsa
++// (`/` ya da boş) ya da sondaki `/…` kesme işareti dışında bir şey kalmıyorsa
++// yol süzgeci yazılmaz (host düzeyinde kalır) — `pathScoped` bunu söyler.
++const EXTERNAL_GATEWAY_RE = /^([^@]+)@(.+):(\d+)$/;
++
++/** Gateway düğüm adı → url.full alt dizgisi (`/<ip>_<port>/<Svc>`); değilse null. */
++export function externalGatewayNeedle(host: string): string | null {
++  const m = EXTERNAL_GATEWAY_RE.exec(host);
++  return m ? `/${m[2]}_${m[3]}/${m[1]}` : null;
++}
++
++/** Normalize yolun span'de aranabilir literal öneki; anlamsızsa ''. */
++export function externalPathNeedle(path: string): string {
++  let p = path.replace(/\/…$/, '');
++  const brace = p.indexOf('{');
++  if (brace >= 0) p = p.slice(0, brace);
++  return p.length > 1 ? p : '';
++}
++
++/** Hostun client span'lerine giden ortak süzgeç kökü (AND + OR grubu). */
++function externalHostRoot(host: string, extra: FilterExpr[]): FilterGroup {
++  const gw = externalGatewayNeedle(host);
++  const filters: FilterExpr[] = [{ k: 'kind', op: '=', v: ['client'] }, ...extra];
++  if (gw) {
++    filters.push({ k: 'url.full', op: 'LIKE', v: [gw] });
++    return { join: 'AND', filters };
++  }
++  return {
++    join: 'AND',
++    filters,
++    groups: [{
++      join: 'OR',
++      filters: [
++        { k: 'peer.service', op: '=', v: [host] },
++        { k: 'server.address', op: '=', v: [host] },
++        { k: 'net.peer.name', op: '=', v: [host] },
++      ],
++    }],
++  };
++}
++
++export function externalTracesHref(p: {
++  window: TracesPivot['window'];
++  host: string;
++  /** Çağıran servis (satır pivotu). */
++  service?: string;
++  /** Normalize yol; literal öneki url.full LIKE olur (externalPathNeedle). */
++  path?: string;
++  hasError?: boolean;
++  sort?: TracesPivot['sort'];
++  env?: string;
++}): { href: string; pathScoped: boolean } {
++  const needle = p.path ? externalPathNeedle(p.path) : '';
++  const extra: FilterExpr[] = needle ? [{ k: 'url.full', op: 'LIKE', v: [needle] }] : [];
++  const root = externalHostRoot(p.host, extra);
++  const grouped = encodeFilterGroup(root);
++  const href = tracesPivotHref({
++    window: p.window,
++    service: p.service,
++    env: p.env,
++    hasError: p.hasError,
++    sort: p.sort,
++    // Giden çağrı CLIENT span'idir — rootOnly varsayılanı hiçbir şey listelemez.
++    rootOnly: false,
++    view: 'list',
++    ...(grouped ? { filterGroup: grouped } : { filters: encodeFilters(root.filters) }),
++  });
++  return { href, pathScoped: !!needle };
++}
++
++/**
++ * Explore (result=traces, gelişmiş DSL) bağlantıları. DSL yalnız AND bilir
++ * (chstore/dsl.go), yani host kimliğinin üç özniteliği TEK sorguya sığmaz:
++ * geçit hostunda tek link (url.full), diğerlerinde iki link (peer.service ·
++ * server.address). net.peer.name eski semconv yazımı; ingest onu
++ * server.address'e eşlemese de trace pivotu (yukarıda) üçünü birden kapsar.
++ */
++export function externalExploreLinks(host: string, window: TracesPivot['window']): Array<{ key: string; label: string; href: string }> {
++  const range = rangeParam(window);
++  const mk = (dsl: string) => {
++    const q = new URLSearchParams();
++    q.set('dsl', dsl);
++    q.set('mode', 'advanced');
++    q.set('result', 'traces');
++    if (range) q.set('range', range);
++    return `/explore?${q.toString()}`;
++  };
++  const quoted = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
++  const gw = externalGatewayNeedle(host);
++  if (gw) return [{ key: 'url', label: 'url.full', href: mk(`kind = client\nurl.full ~ ${quoted(gw)}`) }];
++  return [
++    { key: 'peer', label: 'peer.service', href: mk(`kind = client\npeer.service = ${quoted(host)}`) },
++    { key: 'addr', label: 'server.address', href: mk(`kind = client\nserver.address = ${quoted(host)}`) },
++  ];
++}
+diff --git a/frontend/src/lib/rowLinkSites1414.render.test.tsx b/frontend/src/lib/rowLinkSites1414.render.test.tsx
+index 4099a0ebf..8fe93a9b2 100644
+--- a/frontend/src/lib/rowLinkSites1414.render.test.tsx
++++ b/frontend/src/lib/rowLinkSites1414.render.test.tsx
+@@ -122,7 +122,8 @@ beforeEach(() => {
+   m.stub = {
+     endpoints: async () => ({ rows: [EP] }),
+     hosts: async () => [HOST],
+-    external: async () => [EXT],
++    // v0.10.2671 — /api/external tek biçim zarf (çıplak dizi kalktı).
++    external: async () => ({ hosts: [EXT], source: 'outbound_summary_1m', bucketSec: 60, scope: 'external' }),
+     databases: async () => OVERVIEW,
+     databaseProblems: async () => ({ subjects: {}, truncated: false }),
+     slowQueries: async () => [STMT, STMT_NOHASH],
+@@ -239,9 +240,11 @@ const SITES: Site[] = [
+   },
+   {
+     // 2026-12-20 — çekmece kalktı: satır dış hostun tam sayfasına (entity hedefi).
++    // v0.10.2671 — coremetry/DataTable getRowHref; Trend hücresi ownLink
++    // (sparkline bağlantıya sarılmaz) → satırın bağlantısız hücresi.
+     name: 'External (satır → /external/host tam sayfa)',
+     el: () => <ExternalPage />,
+-    start: '/external?range=1h', rowText: EXT.host, primary: 0, text: 'Example API', blankCell: 2,
++    start: '/external?range=1h', rowText: EXT.host, primary: 0, text: 'Example API', blankCell: 9,
+     href: () => '/external/host?host=api.example.test&range=1h',
+   },
+   {
+diff --git a/frontend/src/lib/types.ts b/frontend/src/lib/types.ts
+index adeb6bbc4..1237546a7 100644
+--- a/frontend/src/lib/types.ts
++++ b/frontend/src/lib/types.ts
+@@ -11395,9 +11395,10 @@ export interface PurgeStatus {
+ }
+ 
+ // v0.8.446 — /external third-party API inventory (Wave 3 / A1).
+-// Rows derive from topology_edges_5m external edges (client spans
+-// with a peer.service); display/category come from the server-side
+-// vendor catalogue and are absent for unrecognised hosts.
++// v0.10.2669/2671 (External / giden çağrı audit'i Dilim 3–4): satırlar
++// outbound_summary_{1m,5m} MV'lerinden (pencere başını kapsamıyorsa eski
++// topology_edges_5m okuması — `ExternalHostsPage.source` söyler).
++// display/category sunucu vendor kataloğundan; tanınmayan hostta yok.
+ export interface ExternalHost {
+   host: string;
+   display?: string;
+@@ -11410,6 +11411,36 @@ export interface ExternalHost {
+   avgMs: number;
+   p99Ms: number;
+   topLabels: string[];
++  /** Yalnız MV yolu (TDigest). Eski kaynakta yok. */
++  p50Ms?: number;
++  p95Ms?: number;
++  /** Satır sparkline'ı: yalnız çağrı olan adımlar (adım = sayfanın sparkStepSec'i). */
++  spark?: ExternalSparkPoint[];
++}
++
++/** Liste sparkline noktası; t = unix sn (adımın başı). */
++export interface ExternalSparkPoint {
++  t: number;
++  calls: number;
++  errors: number;
++}
++
++/** /external kapsamı (operatör kararı 2026-12-20 soru 3): external = Dış (varsayılan), all = Tümü. */
++export type OutboundScope = 'external' | 'all';
++
++/** /api/external yanıtı (v0.10.2671: tek biçim; çıplak dizi kaldırıldı). */
++export interface ExternalHostsPage {
++  hosts: ExternalHost[];
++  /** outbound_summary_1m | outbound_summary_5m | topology_edges_5m (eski kaynak). */
++  source: string;
++  bucketSec: number;
++  sparkStepSec?: number;
++  scope: OutboundScope;
++  env?: string;
++  /** Kaynak ortam süzgecini ifade edemedi (eski kaynak): satırlar TÜM ortamlar. */
++  envIgnored?: boolean;
++  /** Kaynak "Tümü"nü ifade edemedi (eski kaynak): satırlar yalnız Dış. */
++  scopeIgnored?: boolean;
+ }
+ 
+ export interface ExternalCaller {
+@@ -11420,27 +11451,53 @@ export interface ExternalCaller {
+   avgMs: number;
+   p99Ms: number;
+   topLabels: string[];
++  p50Ms?: number;
++  p95Ms?: number;
+ }
+ 
+-// One 5-minute bucket of a host's RED trend; bucket = unix seconds.
++// One bucket of a host's RED trend; bucket = unix seconds (1m ya da 5m —
++// detayın bucketSec'i söyler).
+ export interface ExternalTrendPoint {
+   bucket: number;
+   calls: number;
+   errors: number;
+   avgMs: number;
+   p99Ms: number;
++  p50Ms?: number;
++  p95Ms?: number;
++  /** Çağrı / sn (kovanın kendi genişliğine bölünmüş). */
++  rps?: number;
++  /** 0..100 */
++  errorRate?: number;
+ }
+ 
+ // v0.9.1255 — bir dış hostun NORMALIZE yol grubu. `path` ham url.full
+ // değil: /orders/12345 ve /orders/67890 tek satırdır ({id}). Ham değer
+ // tek bir span'ın değeri olurdu ve "hangi uç sıcak" sorusuna cevap
+-// vermezdi.
++// vermezdi. avg/p50/p95/methods yalnız MV yolunda dolar.
+ export interface ExternalPathRow {
+   path: string;
+   calls: number;
+   errors: number;
+   errorRate: number;
+   p99Ms: number;
++  avgMs?: number;
++  p50Ms?: number;
++  p95Ms?: number;
++  /** Yolda görülen metotlar (http_method | rpc.system; en çok 5). */
++  methods?: string[];
++}
++
++/** Detay RED karoları (pencere toplamı). p50/p95 yalnız MV yolu. */
++export interface ExternalHostSummary {
++  calls: number;
++  errors: number;
++  errorRate: number;
++  avgMs: number;
++  p50Ms?: number;
++  p95Ms?: number;
++  p99Ms: number;
++  callers: number;
+ }
+ 
+ export interface ExternalHostDetail {
+@@ -11454,10 +11511,48 @@ export interface ExternalHostDetail {
+   // pathsError dolu = okuma denendi, başarısız (timeout'u "yol yok"
+   // diye göstermemek için); pathsWindowS = yol kırılımının GERÇEKTEN
+   // kapsadığı saniye (ham spans okuması sunucuda kırpılıyor).
+-  // `?:` — dönen sunucu eski sürümse (rolling deploy) alan hiç gelmez.
+   paths?: ExternalPathRow[];
+   pathsWindowS?: number;
+   pathsError?: string;
++  // v0.10.2669 — kaynak ve kapsam beyanları.
++  source?: string;
++  bucketSec?: number;
++  scope?: OutboundScope;
++  env?: string;
++  envIgnored?: boolean;
++  scopeIgnored?: boolean;
++  /** Host seçilen kapsamda değil (ör. "Dış"ta küme içi adres). */
++  outOfScope?: boolean;
++  summary?: ExternalHostSummary;
++}
++
++/** /api/external/host/paths yanıtı (sunucu sayfalı). */
++export interface ExternalPathsPage {
++  host: string;
++  /** outbound_summary_1m | outbound_summary_5m | spans (ham, ≤ 6 sa, en çok 100 yol). */
++  source: string;
++  bucketSec: number;
++  windowS: number;
++  scope: OutboundScope;
++  env?: string;
++  envIgnored?: boolean;
++  outOfScope?: boolean;
++  /** v0.10.2671 — metot süzgeci; ham kaynakta uygulanamaz (methodIgnored). */
++  method?: string;
++  methodIgnored?: boolean;
++  sort: string;
++  order: 'asc' | 'desc';
++  limit: number;
++  offset: number;
++  total: number;
++  rows: ExternalPathRow[];
++  focus?: ExternalPathFocus;
++}
++
++/** ?path= ile tek yol odaklı trend. */
++export interface ExternalPathFocus {
++  path: string;
++  points: ExternalTrendPoint[];
+ }
+ 
+ // v0.8.449 — /hosts inventory (Wave 3 / A4): one row per host/pod
+diff --git a/frontend/src/pages/External.tsx b/frontend/src/pages/External.tsx
+index 5bf9045c3..03f0162ed 100644
+--- a/frontend/src/pages/External.tsx
++++ b/frontend/src/pages/External.tsx
+@@ -1,21 +1,32 @@
+-import { useMemo } from 'react';
+-import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
+-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
++import { useEffect, useMemo, useState } from 'react';
++import { Navigate, useLocation, useNavigate } from 'react-router';
+ import { useQuery, keepPreviousData } from '@tanstack/react-query';
+ import { Topbar } from '@/components/Topbar';
++import { Sparkline } from '@/components/Sparkline';
++import { ListPage } from '@/components/coremetry/ListPage';
++import { DataTable } from '@/components/coremetry/DataTable';
++import type { ColumnDef, DataTableStateInput } from '@/components/coremetry/DataTable';
++import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
++import { HelpTip } from '@/components/coremetry/HelpTip';
++import { EntityLink } from '@/components/coremetry/entity/EntityLink';
++import { Input } from '@/components/shadcn/input';
++import { FIELD_SURFACE, FIELD_SM } from '@/components/coremetry/Field/fieldSurface';
+ import { api } from '@/lib/api';
+-import { timeRangeToNs, fmtNum, fmtFixed, rowClickHandlers } from '@/lib/utils';
++import { timeRangeToNs } from '@/lib/utils';
+ import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
+-import {
+-  useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
+-  type ColumnDef, type DataTableStateProps,
+-} from '@/components/ui/DataTable';
+-import type { ExternalHost } from '@/lib/types';
++import { useUrlEnv } from '@/lib/useUrlEnv';
++import { useUrlParams } from '@/lib/urlSchema';
+ import { entityTargetHref } from '@/lib/entityKinds';
++import { count, fixed } from '@/lib/format/number';
++import { errorTone } from '@/lib/format/tone';
++import { useT, useLang, t, tf, type Lang } from '@/lib/i18n';
++import type { ExternalHost, OutboundScope } from '@/lib/types';
+ import { externalDrawerRedirect } from '@/pages/external/externalHostHref';
+-import { PageShell } from '@/components/coremetry/PageShell';
+-import { useT } from '@/lib/i18n';
+-import { EntityLink } from '@/components/coremetry/entity/EntityLink';
++import { EXTERNAL_LIST_CAP, EXTERNAL_LIST_URL_SPEC } from '@/pages/external/externalParams';
++import { sparkValues } from '@/pages/external/externalSeries';
++import { HostStrip } from '@/pages/external/hostSections';
++import { dbTrendBucketLabel } from '@/pages/databases/trendBucket';
++import './external/ExternalHostDetail.css';
+ 
+ // /external — third-party API inventory (v0.8.446, SigNoz/Uptrace
+ // gap-closure Wave 3 / A1). One row per external destination the
+@@ -23,146 +34,185 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+ // the server-side vendor catalogue, RED metrics, and which services
+ // depend on it. Row click opens the host's full page (/external/host;
+ // 2026-12-20 the right-side ?host= drawer retired, old links redirect).
+-// Data source is topology_edges_5m
+-// (node_kind='external') — external identity today is peer.service
+-// on client spans; the server.address semconv fallback ships as the
+-// v2 aggregator slice.
++//
++// v0.10.2671 (External / giden çağrı audit'i Dilim 4, docs/audit/
++// external-outbound-audit.md §A "UI"): veri outbound MV'lerinden
++// (/api/external zarfı, Dilim 3); p50/p95/p99 sütunları + satır
++// sparkline'ı, ortam süzgeci (Topbar, useUrlEnv), sunucu tarafı host
++// araması (?q=, 300 ms debounce), "Dış / Tümü" kapsam düğmesi (?scope=all;
++// operatör kararı soru 3, varsayılan Dış). Tablo coremetry/DataTable
++// (useDataTable gövdesi; kayıt listesi türü). İşlev eşlemesi
++// pages/external/functionMap.ts.
++//
++// Kaynak dürüstlüğü: MV pencere başını kapsamıyorsa sunucu eski topoloji
++// okumasına düşer (`source`), ortamı / "Tümü"nü ifade edemezse
++// `envIgnored` / `scopeIgnored` der — şerit bunu yazar; süzgeç sessizce
++// genişlemez. Polling yok: rota global saat listesinde değil.
+ 
+-// v0.10.929 (K5) — kategori renk almaz (adım 1 KindBadge emsali): eski
+-// CATEGORY_TONE payments'ı kırmızı, cloud/cdn'i yeşil basıyordu — ikisi de
+-// sapma ya da geçiş değil. Ayrımı kategorinin kelimesi taşır.
+-function CategoryBadge({ category }: { category?: string }) {
+-  if (!category) return <span style={{ color: 'var(--text3)' }}>—</span>;
+-  return <span className="badge b-gray">{category}</span>;
+-}
+-
+-// v0.10.943 — tablo standardı dilim 3: hücre görünümü kolon bayraklarında
++// v0.10.929 (K5) — kategori renk almaz (adım 1 KindBadge emsali): ayrımı
++// kategorinin kelimesi taşır. v0.10.943 — hücre görünümü kolon bayraklarında
+ // (mono / numeric / tone); sayılar arayüz fontunda (S2).
+-const EXT_COLS: ColumnDef<ExternalHost>[] = [
+-  { id: 'host',      label: 'Host',       sortValue: r => r.display || r.host, naturalDir: 'asc', width: 260, mono: true },
+-  { id: 'category',  label: 'Category',   sortValue: r => r.category ?? '',    naturalDir: 'asc', width: 110 },
+-  { id: 'calls',     label: 'Calls',      sortValue: r => r.calls,     numeric: true, width: 100 },
+-  { id: 'rpm',       label: 'Req/min',    sortValue: r => r.calls,     numeric: true, width: 90 },
+-  { id: 'errorRate', label: 'Error %',    sortValue: r => r.errorRate, numeric: true, width: 90,
+-    tone: r => (r.errorRate > 5 ? 'err' : r.errorRate > 1 ? 'warn' : 'faint') },
+-  { id: 'avgMs',     label: 'Avg ms',     sortValue: r => r.avgMs,     numeric: true, width: 90 },
+-  { id: 'p99Ms',     label: 'P99 ms',     sortValue: r => r.p99Ms,     numeric: true, width: 90,
+-    tone: r => (r.p99Ms > 1000 ? 'err' : r.p99Ms > 200 ? 'warn' : undefined) },
+-  { id: 'callers',   label: 'Callers',    sortValue: r => r.callers,   numeric: true, width: 200 },
+-];
++function extCols(lang: Lang): ColumnDef<ExternalHost>[] {
++  return [
++    { id: 'host',      label: t('outb.col.host', lang),     sortValue: r => r.display || r.host, naturalDir: 'asc', flex: true, minWidth: 220, mono: true, priority: 1 },
++    { id: 'category',  label: t('outb.col.category', lang), sortValue: r => r.category ?? '',    naturalDir: 'asc', width: 110, minWidth: 70, priority: 3 },
++    { id: 'calls',     label: t('extd.col.calls', lang),    sortValue: r => r.calls,     numeric: true, width: 96, minWidth: 64, priority: 2 },
++    { id: 'rpm',       label: t('extd.tile.reqMin', lang),  sortValue: r => r.calls,     numeric: true, width: 84, minWidth: 60, priority: 3 },
++    { id: 'errorRate', label: t('extd.col.errRate', lang),  sortValue: r => r.errorRate, numeric: true, width: 80, minWidth: 60, priority: 2,
++      tone: r => errorTone(r.errorRate) ?? 'faint' },
++    { id: 'avgMs',     label: t('extd.col.avg', lang),      sortValue: r => r.avgMs,     numeric: true, width: 80, minWidth: 60, priority: 3 },
++    { id: 'p50Ms',     label: 'P50 ms',                     sortValue: r => r.p50Ms ?? 0, numeric: true, width: 76, minWidth: 60, priority: 3 },
++    { id: 'p95Ms',     label: 'P95 ms',                     sortValue: r => r.p95Ms ?? 0, numeric: true, width: 76, minWidth: 60, priority: 3 },
++    { id: 'p99Ms',     label: t('extd.col.p99', lang),      sortValue: r => r.p99Ms,     numeric: true, width: 80, minWidth: 60, priority: 2,
++      tone: r => (r.p99Ms > 1000 ? 'err' : r.p99Ms > 200 ? 'warn' : undefined) },
++    // Sparkline (SVG + üzerine gelince okuma) bağlantıya sarılmaz.
++    { id: 'trend',     label: t('outb.col.trend', lang),    width: 96, minWidth: 70, priority: 3, ownLink: true },
++    { id: 'callers',   label: t('outb.col.callers', lang),  sortValue: r => r.callers,   numeric: true, width: 220, minWidth: 120, priority: 2, ownLink: true },
++  ];
++}
+ 
+ export default function ExternalPage() {
+   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
++  const lang = useLang();
+   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
+   // Memoized on range identity — the v0.5.184 incident shape.
+   const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
+   const windowMin = Math.max((to - from) / 60e9, 1);
+-  const q = useQuery({
+-    queryKey: ['external', from, to],
+-    queryFn: () => api.external(from, to),
++  const [env] = useUrlEnv();
++  const [{ scope, q }, setP] = useUrlParams(EXTERNAL_LIST_URL_SPEC);
++  const { search } = useLocation();
++  const navigate = useNavigate();
++
++  // Sunucu tarafı host araması: taslak yerel, 300 ms sonra URL'e (?q=).
++  const [qDraft, setQDraft] = useState(q);
++  useEffect(() => { setQDraft(q); }, [q]);
++  useEffect(() => {
++    if (qDraft.trim() === q) return;
++    const id = window.setTimeout(() => setP({ q: qDraft.trim() }), 300);
++    return () => window.clearTimeout(id);
++  }, [qDraft, q, setP]);
++
++  const listQ = useQuery({
++    queryKey: ['external', from, to, env, scope, q],
++    queryFn: ({ signal }) => api.external({ from, to, env: env || undefined, scope, q: q || undefined }, signal),
+     staleTime: 30_000,
+     placeholderData: keepPreviousData,
+   });
+-  const rows: ExternalHost[] | null | undefined =
+-    q.isPending ? undefined : q.isError ? null : q.data ?? [];
++  const page = listQ.data;
++  const rows = page?.hosts ?? [];
++  const columns = useMemo(() => extCols(lang), [lang]);
+ 
+   // 2026-12-20 — satır tıkı tek hostun TAM SAYFASI (/external/host). Hedef
+-  // entity modelinden (`ext:<host>` → entityTargetHref); pencere + env taşınır.
++  // entity modelinden (`ext:<host>` → entityTargetHref); pencere + env +
++  // kapsam taşınır (liste araması taşınmaz — listenin görünümü).
+   // Eski çekmece adresi (`/external?host=`) aynı sorgu dizesiyle oraya yönlenir:
+   // paylaşılmış bağlantılar ve sunucunun CoSRE yanıt linkleri kırılmaz.
+-  const [params] = useSearchParams();
+-  const { search } = useLocation();
+-  const navigate = useNavigate();
+-  const legacyTarget = externalDrawerRedirect(search);
++  const sp = new URLSearchParams(search);
+   const hostHref = (h: string) => entityTargetHref({
+-    kind: 'external', host: h, opts: { range: params.get('range'), env: params.get('env') },
++    kind: 'external', host: h, opts: { range: sp.get('range'), env: sp.get('env'), scope },
+   }) ?? '/external';
+-
+-  const dt = useDataTable<ExternalHost>({
+-    storageKey: 'external',
+-    columns: EXT_COLS,
+-    rows: rows ?? [],
+-    initialSort: { id: 'calls', dir: 'desc' },
+-    // mT3 — klavye j/k/Enter satır açma. Tık zaten bağlıydı; onOpen
+-    // aynı eylemi klavyeye de veriyor (fare-only afordans sonu).
+-    onOpen: r => navigate(hostHref(r.host)),
+-  });
++  const legacyTarget = externalDrawerRedirect(search);
+ 
+   // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
+-  // İÇİNDE, başlık durur. Boş satır eski açıklamayı (hangi öznitelikler,
+-  // geçmiş geriye doldurulmaz) tek cümlede taşır.
+-  const tableState: Omit<DataTableStateProps<ExternalHost>, 'dt'> =
+-    rows === undefined ? { kind: 'loading' }
+-    : rows === null ? { kind: 'error' }
+-    : {
+-        kind: 'empty',
+-        message: "Bu pencerede dış çağrı yok — hiçbir giden istemci span'i peer.service, server.address ya da net.peer.name "
+-          + 'ile üçüncü taraf bir hedef adlandırmadı. SDK\'ların bu öznitelikleri yayıyorsa dış çağrılar burada kendiliğinden '
+-          + 'görünür (yalnız yeni trafik — geçmiş geriye doldurulmaz).',
+-      };
++  // İÇİNDE, başlık durur. Boş satır hangi özniteliklerin okunduğunu söyler.
++  const state: DataTableStateInput<ExternalHost> =
++    listQ.isPending ? { kind: 'loading', skeletonRows: 8 }
++    : listQ.isError ? { kind: 'error', message: t('outb.loadFailed', lang) }
++    : q ? { kind: 'no-match', message: t('outb.noMatch', lang), onClearFilters: () => { setQDraft(''); setP({ q: '' }); } }
++    : { kind: 'empty', message: t('outb.empty', lang) };
+ 
+   if (legacyTarget) return <Navigate to={legacyTarget} replace />;
+ 
++  const fromSec = from / 1e9;
++  const toSec = to / 1e9;
++  const isLegacySource = page?.source === 'topology_edges_5m';
++
+   return (
+     <>
+-      <Topbar title={tn('nav.external')} range={range} onRangeChange={setRange} />
+-      <PageShell>
+-        <div style={{ color: 'var(--text2)', fontSize: 12, marginBottom: 12 }}>
+-          Third-party dependencies discovered from outbound client spans
+-          (<code>peer.service</code>, or <code>server.address</code> /{' '}
+-          <code>net.peer.name</code> on unanswered HTTP/RPC calls). Click a row
+-          for the host's page: traffic trend and which services depend on it.
+-        </div>
+-
+-        <div className="table-wrap">
+-          <table {...dt.tableProps}>
+-            <DataTableColgroup dt={dt} />
+-            <DataTableHead dt={dt} />
+-            <tbody>
+-              {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
+-                const rp = dt.rowProps(i, r);
+-                const href = hostHref(r.host);
+-                return (
+-                  <tr key={r.host} {...rp}
+-                    {...rowClickHandlers(href, () => navigate(href))}
+-                    className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}>
+-                    <DataTableCell dt={dt} col="host" row={r}>
+-                      <Link to={href} onClick={stopRowClick} className="cell-link cell-link--block" style={{ fontWeight: 500 }}
+-                        title={r.topLabels.length ? `Top operations:\n${r.topLabels.join('\n')}` : r.host}>
+-                        {r.display
+-                          ? <>{r.display} <span style={{ color: 'var(--text3)', fontWeight: 400 }}>({r.host})</span></>
+-                          : r.host}
+-                      </Link>
+-                    </DataTableCell>
+-                    <DataTableCell dt={dt} col="category" row={r}><CategoryBadge category={r.category} /></DataTableCell>
+-                    <DataTableCell dt={dt} col="calls" row={r} value={fmtNum(r.calls)} />
+-                    <DataTableCell dt={dt} col="rpm" row={r} value={fmtFixed(r.calls / windowMin, 1)} />
+-                    <DataTableCell dt={dt} col="errorRate" row={r} value={r.errorRate.toFixed(2)} />
+-                    <DataTableCell dt={dt} col="avgMs" row={r} value={r.avgMs.toFixed(1)} />
+-                    <DataTableCell dt={dt} col="p99Ms" row={r} value={r.p99Ms.toFixed(0)} />
+-                    {/* v0.10.943 — kolon `numeric` (başlık sağda) ama hücre bugünkü gibi
+-                        sola yaslı metin: cellProps'un `num`u burada kullanılmaz. */}
+-                    <td onClick={e => e.stopPropagation()}>
+-                      <span style={{ fontSize: 11, color: 'var(--text2)' }}
+-                        title={r.callerNames.join(', ')}>
+-                        {r.callers}{' · '}
+-                        {r.callerNames.slice(0, 3).map((c, i) => (
+-                          <span key={c}>
+-                            {i > 0 && ', '}
+-                            <EntityLink to={{ kind: 'service', name: c, opts: { range } }}
+-                              style={{ fontSize: 11 }}>{c}</EntityLink>
+-                          </span>
+-                        ))}
+-                        {r.callers > 3 && ` +${r.callers - 3}`}
+-                      </span>
+-                    </td>
+-                  </tr>
+-                );
+-              })}
+-            </tbody>
+-          </table>
++      <Topbar title={tn('nav.external')} range={range} onRangeChange={setRange} envApplies />
++      <ListPage
++        search={(
++          <Input type="search" className={`${FIELD_SURFACE} ${FIELD_SM} ext-list-q`} value={qDraft}
++            onChange={e => setQDraft(e.target.value)}
++            placeholder={t('outb.search', lang)} aria-label={t('outb.search', lang)} />
++        )}
++        filters={(
++          <SegmentedControl<OutboundScope> size="sm" aria-label={t('outb.scope.aria', lang)}
++            value={scope} onChange={v => setP({ scope: v })}
++            options={[
++              { value: 'external', label: t('outb.scope.external', lang), title: t('outb.scope.externalTitle', lang) },
++              { value: 'all', label: t('outb.scope.all', lang), title: t('outb.scope.allTitle', lang) },
++            ]} />
++        )}
++        filtersActive={scope === 'all' ? 1 : 0}
++        resultInfo={page && (
++          <>
++            <span>{rows.length >= EXTERNAL_LIST_CAP
++              ? tf('outb.capped', lang, { n: count(EXTERNAL_LIST_CAP, lang) })
++              : tf('outb.rows', lang, { n: count(rows.length, lang) })}</span>
++            <HelpTip text={isLegacySource ? `${t('outb.help', lang)} ${t('outb.src.legacyHelp', lang)}`
++              : `${t('outb.help', lang)} ${tf('outb.src.mvHelp', lang, { b: dbTrendBucketLabel(page.bucketSec, lang) })}`} />
++          </>
++        )}>
++        {isLegacySource && <HostStrip help={t('outb.src.legacyHelp', lang)}>{t('outb.src.legacy', lang)}</HostStrip>}
++        {page?.envIgnored && <HostStrip>{tf('outb.envIgnored', lang, { env })}</HostStrip>}
++        {page?.scopeIgnored && <HostStrip>{t('outb.scopeIgnored', lang)}</HostStrip>}
++        <div className="card">
++          <DataTable<ExternalHost>
++            storageKey="external"
++            columns={columns}
++            rows={rows}
++            sort={{ initial: { id: 'calls', dir: 'desc' } }}
++            getRowKey={r => r.host}
++            // v0.10.1414 deseni: satır GERÇEK bağlantı (yeni sekme / kopyala çalışır).
++            getRowHref={r => hostHref(r.host)}
++            // mT3 — klavye j/k/Enter satır açma.
++            onOpen={r => navigate(hostHref(r.host))}
++            // >100 satır kuralı: 500 satıra kadar content-visibility.
++            contentVisibility
++            state={state}
++            ariaLabel={tn('nav.external')}
++            renderCell={(r, col) => {
++              switch (col.id) {
++                case 'host':
++                  return (
++                    <span className="ext-list-host"
++                      title={r.topLabels.length ? `${t('outb.topOps', lang)}:\n${r.topLabels.join('\n')}` : r.host}>
++                      {r.display
++                        ? <>{r.display} <span className="ext-list-host__raw">({r.host})</span></>
++                        : r.host}
++                    </span>
++                  );
++                case 'category': return r.category ? <span className="badge b-gray">{r.category}</span> : null;
++                case 'calls': return count(r.calls, lang);
++                case 'rpm': return fixed(r.calls / windowMin, 1, lang);
++                case 'errorRate': return fixed(r.errorRate, 2, lang);
++                case 'avgMs': return fixed(r.avgMs, 1, lang);
++                case 'p50Ms': return r.p50Ms ? fixed(r.p50Ms, 0, lang) : null;
++                case 'p95Ms': return r.p95Ms ? fixed(r.p95Ms, 0, lang) : null;
++                case 'p99Ms': return fixed(r.p99Ms, 0, lang);
++                case 'trend': {
++                  const v = sparkValues(r.spark, page?.sparkStepSec, fromSec, toSec);
++                  return v.length ? <Sparkline values={v} width={80} height={18} color="var(--text3)" title={t('extd.col.calls', lang)} /> : null;
++                }
++                case 'callers':
++                  return (
++                    <span className="cell-muted" title={r.callerNames.join(', ')}>
++                      {count(r.callers, lang)}{' · '}
++                      {r.callerNames.slice(0, 3).map((c, i) => (
++                        <span key={c}>
++                          {i > 0 && ', '}
++                          <EntityLink to={{ kind: 'service', name: c, opts: { range, env: env || undefined } }}>{c}</EntityLink>
++                        </span>
++                      ))}
++                      {r.callers > 3 && ` +${r.callers - 3}`}
++                    </span>
++                  );
++              }
++              return null;
++            }} />
+         </div>
+-      </PageShell>
++      </ListPage>
+     </>
+   );
+ }
+diff --git a/frontend/src/pages/ExternalHostDetail.render.test.tsx b/frontend/src/pages/ExternalHostDetail.render.test.tsx
+index 9ed23991f..73c4455e1 100644
+--- a/frontend/src/pages/ExternalHostDetail.render.test.tsx
++++ b/frontend/src/pages/ExternalHostDetail.render.test.tsx
+@@ -5,19 +5,27 @@
+ // + servis entity bağlantısı, yollar) + RED karoları + entity kaydı. Eski
+ // `/external?host=` adresi buraya yönlenir. Sentetik adlar; viewer bağlamı
+ // (AuthProvider yok, rol kontrolü yok — sayfa yalnız okur).
++//
++// v0.10.2671 (External audit Dilim 4) — karolar sunucu summary'sinden
++// (p50/p95/p99), grafik kovası sunucunun bucketSec'i, yol tablosu sunucu
++// sayfalı (/api/external/host/paths: ?path= odak, ?method= süzgeç), örnek /
++// hatalı trace + Explore (peer.service + server.address), liste zarfı,
++// ortam / kapsam taşıma ve kaynak dürüstlüğü şeritleri.
+ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+ import { act } from 'react';
+ import { createRoot, type Root } from 'react-dom/client';
+ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+-import type { EntityDetailResponse, ExternalHost, ExternalHostDetail } from '@/lib/types';
++import type { EntityDetailResponse, ExternalHost, ExternalHostDetail, ExternalHostsPage, ExternalPathsPage } from '@/lib/types';
+ 
+ const m = vi.hoisted(() => ({
+-  list: [] as unknown[],
++  list: null as unknown,
+   detail: null as unknown,
++  paths: null as unknown,
++  calls: { list: [] as unknown[], host: [] as unknown[], paths: [] as Record<string, unknown>[] },
+   entity: null as unknown,
+   entityOn: true,
+-  tiles: [] as { label: string; unit?: string; n: number; role?: string }[],
++  tiles: [] as { label: string; unit?: string; n: number; k?: number; role?: string }[],
+ }));
+ vi.mock('@/lib/api', async (importOriginal) => {
+   const mod = await importOriginal<Record<string, unknown>>();
+@@ -25,8 +33,14 @@ vi.mock('@/lib/api', async (importOriginal) => {
+     ...mod,
+     api: {
+       ...(mod.api as Record<string, unknown>),
+-      external: async () => m.list,
+-      externalHost: async () => { if (!m.detail) throw new Error('500'); return m.detail; },
++      external: async (p: unknown) => { m.calls.list.push(p); return m.list; },
++      externalHost: async (...a: unknown[]) => { m.calls.host.push(a); if (!m.detail) throw new Error('500'); return m.detail; },
++      externalHostPaths: async (p: Record<string, unknown>) => {
++        m.calls.paths.push(p);
++        if (!m.paths) throw new Error('500');
++        const pg = m.paths as ExternalPathsPage;
++        return p.path !== undefined ? { ...pg, focus: { path: String(p.path), points: DETAIL.trend } } : pg;
++      },
+       entityClusters: async () => (m.entityOn ? { clusters: [] } : Promise.reject(new Error('404'))),
+       entity: async () => { if (!m.entity) throw new Error('404 not found'); return m.entity; },
+     },
+@@ -36,7 +50,7 @@ vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18
+ vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
+ vi.mock('@/pages/endpoints/MetricTile', () => ({
+   MetricTile: ({ label, unit, series, role }: { label: string; unit?: string; role?: string; series: { points: unknown[] }[] }) => {
+-    m.tiles.push({ label, unit, role, n: series[0]?.points.length ?? 0 });
++    m.tiles.push({ label, unit, role, n: series[0]?.points.length ?? 0, k: series.length });
+     return <div data-testid="tile">{label}</div>;
+   },
+ }));
+@@ -51,7 +65,14 @@ class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
+ const HOST = 'api.example.test';
+ const ROW: ExternalHost = {
+   host: HOST, display: 'Example API', category: 'payments', callers: 2, callerNames: ['svc-orders', 'svc-pay'],
+-  calls: 1200, errors: 36, errorRate: 3, avgMs: 40, p99Ms: 420, topLabels: [],
++  calls: 1200, errors: 36, errorRate: 3, avgMs: 40, p50Ms: 30, p95Ms: 200, p99Ms: 420, topLabels: [],
++  spark: [{ t: 0, calls: 1, errors: 0 }],
++};
++const LIST: ExternalHostsPage = { hosts: [ROW], source: 'outbound_summary_1m', bucketSec: 60, sparkStepSec: 120, scope: 'external' };
++const PATHS: ExternalPathsPage = {
++  host: HOST, source: 'outbound_summary_1m', bucketSec: 60, windowS: 3600, scope: 'external',
++  sort: 'calls', order: 'desc', limit: 50, offset: 0, total: 1,
++  rows: [{ path: '/v1/charge/{id}', methods: ['GET', 'POST'], calls: 800, errors: 4, errorRate: 0.5, p99Ms: 200 }],
+ };
+ const NOW_S = Math.floor(Date.now() / 1000 / 300) * 300;
+ const DETAIL: ExternalHostDetail = {
+@@ -61,11 +82,13 @@ const DETAIL: ExternalHostDetail = {
+     { service: 'svc-pay', calls: 300, errors: 27, errorRate: 9, avgMs: 55, p99Ms: 900, topLabels: [] },
+   ],
+   trend: [
+-    { bucket: NOW_S - 600, calls: 600, errors: 18, avgMs: 40, p99Ms: 400 },
+-    { bucket: NOW_S - 300, calls: 600, errors: 18, avgMs: 40, p99Ms: 440 },
++    { bucket: NOW_S - 600, calls: 600, errors: 18, avgMs: 40, p50Ms: 30, p95Ms: 190, p99Ms: 400 },
++    { bucket: NOW_S - 300, calls: 600, errors: 18, avgMs: 40, p50Ms: 31, p95Ms: 210, p99Ms: 440 },
+   ],
+   paths: [{ path: '/v1/charge/{id}', calls: 800, errors: 4, errorRate: 0.5, p99Ms: 200 }],
+   pathsWindowS: 3600,
++  source: 'outbound_summary_1m', bucketSec: 60, scope: 'external',
++  summary: { calls: 1200, errors: 36, errorRate: 3, avgMs: 40, p50Ms: 30, p95Ms: 200, p99Ms: 420, callers: 2 },
+ };
+ const ENT: EntityDetailResponse = {
+   entity: { type: 'external', clusterId: '', id: `ext:${HOST}`, name: HOST, source: 'calls', validFrom: '2026-12-01T00:00:00Z', firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-20T00:00:00Z' },
+@@ -100,7 +123,10 @@ async function mount(url: string): Promise<HTMLElement> {
+   return host;
+ }
+ 
+-beforeEach(() => { m.list = [ROW]; m.detail = DETAIL; m.entity = ENT; m.entityOn = true; m.tiles = []; });
++beforeEach(() => {
++  m.list = LIST; m.detail = DETAIL; m.paths = PATHS; m.entity = ENT; m.entityOn = true; m.tiles = [];
++  m.calls = { list: [], host: [], paths: [] };
++});
+ afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
+ 
+ const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+@@ -112,22 +138,43 @@ describe('/external/host — çekmece işlev eşliği', () => {
+     expect(q(h, 'ext-head')!.textContent).toContain('Example API');
+     expect(h.textContent).toContain(HOST);
+     expect(q(h, 'ext-category')!.textContent).toBe('payments');
++    // v0.10.2671 — Explore: peer.service VE server.address (eski tek link
++    // server.address ile adlanan hostta boş dönüyordu, audit F11).
+     const explore = q(h, 'ext-explore-link') as HTMLAnchorElement;
+-    expect(decodeURIComponent(explore.getAttribute('href')!)).toBe(`/explore?dsl=peer.service = "${HOST}"&mode=advanced&result=traces`);
++    const dsl = new URLSearchParams(explore.getAttribute('href')!.split('?')[1]).get('dsl');
++    expect(dsl).toBe(`kind = client\npeer.service = "${HOST}"`);
++    const dsls = Array.from(q(h, 'ext-head')!.querySelectorAll('a'))
++      .map(a => a.getAttribute('href')!).filter(x => x.startsWith('/explore'))
++      .map(x => new URLSearchParams(x.split('?')[1]).get('dsl'));
++    expect(dsls).toEqual([`kind = client\npeer.service = "${HOST}"`, `kind = client\nserver.address = "${HOST}"`]);
++    // Örnek ve hatalı trace pivotları /traces'e.
++    expect((q(h, 'ext-traces') as HTMLAnchorElement).getAttribute('href')).toMatch(/^\/traces\?/);
++    expect((q(h, 'ext-err-traces') as HTMLAnchorElement).getAttribute('href')).toMatch(/^\/traces\?/);
+   });
+ 
+-  it('RED karoları liste satırının sayılarından', async () => {
++  it('RED karoları sunucu summary\'sinden (p50/p95/p99 dahil); liste çekilmez', async () => {
+     const h = await mount(`/external/host?host=${HOST}&range=1h`);
+     const tiles = q(h, 'ext-tiles')!.textContent!;
+-    for (const s of ['Calls', '1,200', 'Errors', '36', 'Err rate', '3.00%', 'P99']) expect(tiles).toContain(s);
++    for (const s of ['Calls', '1,200', 'Errors', '36', 'Err rate', '3.00%', 'P50', 'P95', 'P99']) expect(tiles).toContain(s);
++    expect(m.calls.list).toEqual([]);
+   });
+ 
+-  it('üç trend grafiği (çağrı/s, hata %, p99) sunucunun kovalarından', async () => {
++  it('üç grafik (çağrı/s, hata %, gecikme p50/p95/p99); kova başlıkta sunucunun bucketSec\'i', async () => {
+     await mount(`/external/host?host=${HOST}&range=1h`);
+     const last = m.tiles.slice(-3);
+     expect(last.map(t => t.unit)).toEqual(['reqps', 'percent', 'ms']);
+-    expect(last.map(t => t.n)).toEqual([2, 2, 2]);
+     expect(last[1].role).toBe('error');
++    expect(last[1].n).toBe(2);
++    expect(last[2].k).toBe(3); // P50 / P95 / P99
++    expect(last.every(t => t.label.endsWith('1 min'))).toBe(true);
++  });
++
++  it('ortam ve kapsam sunucuya gider; eski kaynak ve uygulanamayan ortam şeritle söylenir', async () => {
++    m.detail = { ...DETAIL, source: 'topology_edges_5m', bucketSec: 300, envIgnored: true, env: 'prod' };
++    const h = await mount(`/external/host?host=${HOST}&range=1h&env=prod&scope=all`);
++    expect(m.calls.host.at(-1)).toEqual([HOST, expect.any(Number), expect.any(Number), { env: 'prod', scope: 'all' }, expect.anything()]);
++    expect(m.calls.paths.at(-1)).toMatchObject({ env: 'prod', scope: 'all' });
++    expect(h.querySelectorAll('.dep-strip').length).toBe(2);
+   });
+ 
+   it('çağıran servisler tablosu: başlık sayısı, sütunlar, servis entity bağlantısı (pencere taşır)', async () => {
+@@ -143,9 +190,35 @@ describe('/external/host — çekmece işlev eşliği', () => {
+     expect(sec.classList.contains('card')).toBe(true);
+   });
+ 
+-  it('en çok çağrılan yollar bölümü', async () => {
++  it('yollar sunucu sayfalı: tek satır, metotlar sütunda; satır ?path= odağına bağlantı', async () => {
++    const h = await mount(`/external/host?host=${HOST}&range=1h`);
++    const sec = q(h, 'ext-paths')!;
++    expect(sec.textContent).toContain('/v1/charge/{id}');
++    expect(sec.textContent).toContain('GET · POST');
++    expect(m.calls.paths[0]).toMatchObject({ host: HOST, sort: 'calls', order: 'desc', limit: 50, offset: 0 });
++    const a = Array.from(sec.querySelectorAll('a')).find(x => x.getAttribute('href')?.includes('path='))!;
++    expect(new URLSearchParams(a.getAttribute('href')!.split('?')[1]).get('path')).toBe('/v1/charge/{id}');
++    expect(sec.classList.contains('card')).toBe(true);
++  });
++
++  it('?path= + ?method=: odak trendi ve metot süzgeci sunucuya gider; seçici satırın metotlarını sunar', async () => {
++    const h = await mount(`/external/host?host=${HOST}&range=1h&path=${encodeURIComponent('/v1/charge/{id}')}&method=POST`);
++    expect(m.calls.paths.at(-1)).toMatchObject({ path: '/v1/charge/{id}', method: 'POST' });
++    expect(q(h, 'ext-focus')!.textContent).toContain('/v1/charge/{id}');
++    expect(q(h, 'ext-path-charts')).not.toBeNull();
++    const sel = q(h, 'ext-paths')!.querySelector('select') as HTMLSelectElement;
++    expect([...sel.options].map(o => o.value)).toEqual(['', 'POST', 'GET']);
++    expect(sel.value).toBe('POST');
++    // Odak trace pivotu yola daralır (url.full öneki).
++    const ft = decodeURIComponent((q(h, 'ext-focus-traces') as HTMLAnchorElement).getAttribute('href')!);
++    expect(ft).toContain('/v1/charge/');
++  });
++
++  it('yol okuması düşerse hata tablonun içinde, karolar ve çağıranlar durur', async () => {
++    m.paths = null;
+     const h = await mount(`/external/host?host=${HOST}&range=1h`);
+-    expect(q(h, 'ext-paths')!.textContent).toContain('/v1/charge/{id}');
++    expect(q(h, 'ext-paths')!.textContent).toContain('Path breakdown unavailable');
++    expect(q(h, 'ext-tiles')!.textContent).toContain('1,200');
+   });
+ 
+   it('entity kaydı ext:<host>: canlı rozeti + kayıt sayfası bağlantısı', async () => {
+@@ -162,8 +235,8 @@ describe('/external/host — çekmece işlev eşliği', () => {
+     expect(q(h, 'ext-callers')).not.toBeNull();
+   });
+ 
+-  it('pencerede satır yoksa karolar yerine dürüst cümle; host yoksa boş durum', async () => {
+-    m.list = [];
++  it('pencerede çağrı yoksa karolar yerine dürüst cümle; host yoksa boş durum', async () => {
++    m.detail = { ...DETAIL, summary: { calls: 0, errors: 0, errorRate: 0, avgMs: 0, p99Ms: 0, callers: 0 }, callers: [], trend: [] };
+     const h = await mount(`/external/host?host=${HOST}&range=1h`);
+     expect(q(h, 'ext-tiles')!.textContent).toContain('no calls in the selected window');
+     act(() => root?.unmount()); host?.remove();
+@@ -186,10 +259,21 @@ describe('/external — eski çekmece adresi ve satır bağlantısı', () => {
+     expect(q(h, 'ext-head')).not.toBeNull();
+   });
+ 
+-  it('liste satırının birincil hücresi /external/host gerçek bağlantı', async () => {
+-    const h = await mount('/external?range=1h');
++  it('liste satırının birincil hücresi /external/host gerçek bağlantı (kapsam taşınır, arama taşınmaz)', async () => {
++    const h = await mount('/external?range=1h&scope=all&q=example');
++    expect(m.calls.list[0]).toMatchObject({ scope: 'all', q: 'example' });
+     const a = Array.from(h.querySelectorAll('a')).find(x => x.textContent?.includes('Example API'))!;
+-    expect(a.getAttribute('href')).toBe(`/external/host?host=${HOST}&range=1h`);
+-    expect(loc).toBe('/external?range=1h');
++    expect(a.getAttribute('href')).toBe(`/external/host?host=${HOST}&range=1h&scope=all`);
++    expect(loc).toBe('/external?range=1h&scope=all&q=example');
++  });
++
++  it('liste: p50/p95/p99 sütunları, sparkline, kapsam düğmesi; eski kaynak şeridi', async () => {
++    m.list = { ...LIST, source: 'topology_edges_5m', bucketSec: 300 };
++    const h = await mount('/external?range=1h');
++    const heads = Array.from(h.querySelectorAll('th')).map(th => th.textContent ?? '');
++    for (const c of ['P50 ms', 'P95 ms', 'P99 ms', 'Trend']) expect(heads.some(x => x.includes(c))).toBe(true);
++    expect(h.querySelector('svg')).not.toBeNull();
++    expect(h.textContent).toContain('All');
++    expect(h.querySelectorAll('.dep-strip').length).toBe(1);
+   });
+ });
+diff --git a/frontend/src/pages/ExternalHostDetail.tsx b/frontend/src/pages/ExternalHostDetail.tsx
+index d7cd5f4b9..1b84fdef9 100644
+--- a/frontend/src/pages/ExternalHostDetail.tsx
++++ b/frontend/src/pages/ExternalHostDetail.tsx
+@@ -1,30 +1,37 @@
+-import { useMemo } from 'react';
+-import { Link, useLocation } from 'react-router';
++import { useEffect, useMemo, useState } from 'react';
++import { Link, useLocation, useSearchParams } from 'react-router';
+ import { useQuery, keepPreviousData } from '@tanstack/react-query';
+ import { api } from '@/lib/api';
+ import { navHref } from '@/lib/navHref';
+ import { timeRangeToNs } from '@/lib/utils';
+ import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
+ import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
+-import { urlSpec, zParam, zText, useUrlParams } from '@/lib/urlSchema';
++import { useUrlEnv } from '@/lib/useUrlEnv';
++import { useUrlParams } from '@/lib/urlSchema';
++import { parseSortParam } from '@/lib/dataTable';
+ import { useEntity, useEntityEnabled } from '@/lib/queries';
+ import { entityLiveness } from '@/lib/entityHref';
++import { externalTracesHref, externalExploreLinks } from '@/lib/pivotHref';
+ import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
+ import { count, fixed } from '@/lib/format/number';
+ import { percent } from '@/lib/format/percent';
+ import { errorTone } from '@/lib/format/tone';
+-import { duration } from '@/lib/format/duration';
++import { duration, durationSec } from '@/lib/format/duration';
+ import { Topbar } from '@/components/Topbar';
+ import { PageShell } from '@/components/coremetry/PageShell';
+ import { SectionHead } from '@/components/coremetry/SectionHead';
+ import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
+ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
++import { Button } from '@/components/shadcn/button';
+ import { Spinner, Empty } from '@/components/Spinner';
+-import { ExternalPaths } from '@/components/ExternalPaths';
+ import { Stat } from '@/features/dependencies/panels/shared';
+-import { MetricTile } from '@/pages/endpoints/MetricTile';
+-import { externalEntityId, externalTrendSeries } from '@/pages/external/externalHostHref';
+-import type { ExternalCaller, ExternalHost, ExternalHostDetail } from '@/lib/types';
++import { externalEntityId } from '@/pages/external/externalHostHref';
++import {
++  EXTERNAL_HOST_URL_SPEC, EXTERNAL_PATH_SORT_IDS, EXTERNAL_PATHS_PAGE,
++  externalListPath, externalPathFocusHref, pathTracesNarrowable,
++} from '@/pages/external/externalParams';
++import { HostStrip, HostTrendCharts, HostPathsTable, FocusHead } from '@/pages/external/hostSections';
++import type { ExternalCaller, ExternalHostDetail } from '@/lib/types';
+ import './external/ExternalHostDetail.css';
+ 
+ // /external/host — tek dış hostun tam sayfası (2026-12-20, operatör: "mevcut
+@@ -32,16 +39,33 @@ import './external/ExternalHostDetail.css';
+ // olsun"; "entity ilişkisini de koruyalım").
+ //
+ // Eski sağ çekmecenin (External.tsx ExternalHostDrawer) her işlevi burada:
+-// başlık + görünen ad + ham host, kategori rozeti, Explore pivotu, 5 dk
+-// trend (çağrı / hata / p99 — artık tam boy CorePanel grafikleri),
+-// çağıran servisler tablosu (sıralı, boyutlanır, servis entity bağlantısı)
+-// ve en çok çağrılan yollar. Eklenen: RED karoları (liste satırının AYNI
+-// sayıları — aynı sorgu anahtarı, liste sayfasından gelince ek istek yok)
+-// ve entity kaydının durumu (`ext:<host>`; kayıt sayfasına bağlantı).
++// başlık + görünen ad + ham host, kategori rozeti, Explore pivotu, trend
++// (tam boy CorePanel grafikleri), çağıran servisler tablosu (sıralı,
++// boyutlanır, servis entity bağlantısı) ve yollar. Eklenen: RED karoları ve
++// entity kaydının durumu (`ext:<host>`; kayıt sayfasına bağlantı).
+ //
+-// URL tek kaynak: ?host=&range=&env=. Eski `/external?host=` adresi liste
+-// sayfasında buraya yönlenir. Sayfa yalnız okur: viewer aynısını görür.
+-const URL_SPEC = urlSpec({ host: zParam(zText(1024), '') });
++// v0.10.2671 (External / giden çağrı audit'i Dilim 4; docs/audit/
++// external-outbound-audit.md §A "UI") — outbound MV'lerinin (Dilim 2/3)
++// derinliği bu sayfaya eklendi; operatörün düzeni aynen:
++//   • karolar /api/external/host `summary`'sinden (p50/p95/p99 + ortam +
++//     kapsam; liste satırını aramak için tüm listeyi çekmek kalktı),
++//   • grafikler sunucunun kovasıyla (1 dk ≤ 6 sa, 5 dk üstü — `bucketSec`;
++//     sayfada sabit kova yok), gecikme kartı p50/p95/p99,
++//   • yol tablosu sunucu sayfalı (/api/external/host/paths: arama, sıralama,
++//     metot süzgeci — operatör kararı "yol başına tek satır + metot
++//     süzgeci"), satır `?path=` yol odaklı trende gider,
++//   • örnek / hatalı trace pivotları (yol odağında yola daralır) ve Explore
++//     bağlantıları peer.service + server.address (geçit hostunda url.full;
++//     eski tek link server.address ile adlanan hostta boş dönüyordu),
++//   • kaynak dürüstlüğü: MV pencere başını kapsamazsa (eski topoloji + ham
++//     spans) ya da ortam / kapsam / metot süzgeci uygulanamazsa şerit söyler.
++// İşlev eşlemesi pages/external/functionMap.ts (+ test).
++//
++// URL tek kaynak (externalParams.ts): ?host= &range= &env= &scope= &path=
++// &method= &pq= &poff= &s_external-host-paths=. Eski `/external?host=`
++// adresi liste sayfasında buraya yönlenir. Sayfa yalnız okur: viewer
++// aynısını görür. Polling yok (liste ile aynı; global saat listesinde değil).
++const PATHS_SORT_KEY = 's_external-host-paths';
+ 
+ const callerCols = (lang: Lang): ColumnDef<ExternalCaller>[] => [
+   { id: 'service',   label: t('extd.col.service', lang), sortValue: c => c.service,   naturalDir: 'asc', flex: true, minWidth: 180, priority: 1, mono: true },
+@@ -49,6 +73,8 @@ const callerCols = (lang: Lang): ColumnDef<ExternalCaller>[] => [
+   { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: c => c.errorRate, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2,
+     tone: c => errorTone(c.errorRate) ?? 'faint' },
+   { id: 'avgMs',     label: t('extd.col.avg', lang),     sortValue: c => c.avgMs,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 3 },
++  { id: 'p50Ms',     label: 'P50 ms',                    sortValue: c => c.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 3 },
++  { id: 'p95Ms',     label: 'P95 ms',                    sortValue: c => c.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 3 },
+   { id: 'p99Ms',     label: t('extd.col.p99', lang),     sortValue: c => c.p99Ms,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 2,
+     tone: c => (c.p99Ms > 1000 ? 'err' : c.p99Ms > 200 ? 'warn' : undefined) },
+ ];
+@@ -57,31 +83,61 @@ export default function ExternalHostDetailPage() {
+   const tn = useT();
+   const lang = useLang();
+   const { search } = useLocation();
+-  const [{ host }] = useUrlParams(URL_SPEC);
++  const [sp] = useSearchParams();
++  const [{ host, scope, path, method, pq, poff }, setP] = useUrlParams(EXTERNAL_HOST_URL_SPEC);
++  const [env] = useUrlEnv();
+   const { range, setRange, handleZoom, handleZoomReset } = usePageZoomRange(DEFAULT_RANGE_PRESET);
++  // Memoized on range identity — v0.5.184 (bare call = infinite refetch).
+   const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
++  const fromSec = from / 1e9;
++  const toSec = to / 1e9;
+   const windowMin = Math.max((to - from) / 60e9, 1);
+ 
+-  // Liste sayfasıyla AYNI anahtar: satır oradan geliyorsa önbellekte.
+-  const listQ = useQuery({
+-    queryKey: ['external', from, to],
+-    queryFn: () => api.external(from, to),
++  // Yol araması: taslak yerel, 300 ms sonra URL'e (sunucu araması).
++  const [pqDraft, setPqDraft] = useState(pq);
++  useEffect(() => { setPqDraft(pq); }, [pq]);
++  useEffect(() => {
++    if (pqDraft.trim() === pq) return;
++    const id = window.setTimeout(() => setP({ pq: pqDraft.trim(), poff: 0 }), 300);
++    return () => window.clearTimeout(id);
++  }, [pqDraft, pq, setP]);
++
++  const sortRaw = sp.get(PATHS_SORT_KEY);
++  const sort = useMemo(() => {
++    const s = parseSortParam(sortRaw);
++    return s && s.id && (EXTERNAL_PATH_SORT_IDS as readonly string[]).includes(s.id) ? s : { id: 'calls', dir: 'desc' as const };
++  }, [sortRaw]);
++
++  // Detay: karolar + trend + çağıranlar. Topoloji düğüm kartı
++  // (FocusedNeighborhood) aynı anahtar biçimini kullanır (ortamsız, Dış).
++  const q = useQuery({
++    queryKey: ['external-host', host, from, to, env, scope],
++    queryFn: ({ signal }) => api.externalHost(host, from, to, { env: env || undefined, scope }, signal),
+     staleTime: 30_000,
+     placeholderData: keepPreviousData,
+     enabled: !!host,
+   });
+-  const row: ExternalHost | undefined = useMemo(
+-    () => (listQ.data ?? []).find(r => r.host === host), [listQ.data, host]);
++  const detail: ExternalHostDetail | null | undefined =
++    q.isPending ? undefined : q.isError && !q.data ? null : q.data ?? null;
+ 
+-  // Çekmecenin yükü (sayfa açılınca; liste ön-yüklemesi yok).
+-  const q = useQuery({
+-    queryKey: ['external-host', host, from, to],
+-    queryFn: () => api.externalHost(host, from, to),
++  const pathsQ = useQuery({
++    queryKey: ['external-host-paths', host, from, to, env, scope, pq, method, sort.id, sort.dir, poff, path],
++    queryFn: ({ signal }) => api.externalHostPaths({
++      host, from, to, env: env || undefined, scope, q: pq || undefined, method: method || undefined,
++      sort: sort.id ?? 'calls', order: sort.dir, limit: EXTERNAL_PATHS_PAGE, offset: poff, path: path || undefined,
++    }, signal),
+     staleTime: 30_000,
++    placeholderData: keepPreviousData,
+     enabled: !!host,
+   });
+-  const detail: ExternalHostDetail | null | undefined =
+-    q.isPending ? undefined : q.isError ? null : q.data;
++  const pages = pathsQ.data;
++  const pathPage = Math.floor(poff / EXTERNAL_PATHS_PAGE);
++  const hasMore = !!pages && poff + pages.rows.length < pages.total;
++  const methodOptions = useMemo(() => {
++    const set = new Set<string>();
++    for (const r of pages?.rows ?? []) for (const m of r.methods ?? []) if (m) set.add(m);
++    return [...set].sort();
++  }, [pages]);
+ 
+   // Entity modeli: dış host `ext:<host>` kaydıdır. Model kapalıysa ya da
+   // kayıt yoksa (ext tavanı dışında) rozet çizilmez, sayfa aynı kalır.
+@@ -91,8 +147,8 @@ export default function ExternalHostDetailPage() {
+   const entRec = entQ.data?.entity;
+   const live = entRec ? entityLiveness(entRec) : null;
+ 
+-  const series = useMemo(() => externalTrendSeries(detail?.trend), [detail]);
+   const cols = useMemo(() => callerCols(lang), [lang]);
++  const listHref = navHref(externalListPath(scope), search);
+ 
+   if (!host) {
+     return (
+@@ -100,30 +156,39 @@ export default function ExternalHostDetailPage() {
+         <Topbar title={tn('page.externalHost')} />
+         <PageShell>
+           <Empty icon="⚠" title={t('extd.noHost', lang)}>
+-            <Link to={navHref('/external', search)}>{t('extd.backToList', lang)}</Link>
++            <Link to={listHref}>{t('extd.backToList', lang)}</Link>
+           </Empty>
+         </PageShell>
+       </>
+     );
+   }
+ 
+-  // Explore pre-filtered to this destination's client spans — the same
+-  // DSL deep-link the drawer carried (DependenciesTable shape).
+-  const exploreHref = `/explore?dsl=${encodeURIComponent(`peer.service = "${host}"`)}&mode=advanced&result=traces`;
+-  const display = detail?.display || row?.display;
+-  const category = detail?.category || row?.category;
+-  const errTone = errorTone(row?.errorRate);
+-  const p99Tone = row ? (row.p99Ms > 1000 ? 'err' : row.p99Ms > 200 ? 'warn' : undefined) : undefined;
+-  const noRow = !listQ.isPending && !row;
+-  const chartEmpty = detail === undefined ? t('extd.chart.loading', lang) : t('extd.chart.empty', lang);
++  const envArg = env || undefined;
++  // Explore: peer.service + server.address (geçit hostunda url.full) —
++  // DSL yalnız AND bilir; trace pivotu üç özniteliği tek OR grubunda sorar.
++  const explore = externalExploreLinks(host, range);
++  const traces = externalTracesHref({ window: range, host, env: envArg });
++  const errTraces = externalTracesHref({ window: range, host, env: envArg, hasError: true });
++  const focusRow = path ? pages?.rows.find(r => r.path === path) : undefined;
++  const focusNarrow = !focusRow || pathTracesNarrowable(focusRow);
++  const focusTraces = path ? externalTracesHref({ window: range, host, env: envArg, path: focusNarrow ? path : undefined }) : null;
++  const focusErrTraces = path ? externalTracesHref({ window: range, host, env: envArg, path: focusNarrow ? path : undefined, hasError: true }) : null;
++
++  const display = detail?.display;
++  const category = detail?.category;
++  const s = detail?.summary;
++  const errTone = errorTone(s?.errorRate);
++  const p99Tone = s ? (s.p99Ms > 1000 ? 'err' : s.p99Ms > 200 ? 'warn' : undefined) : undefined;
++  const legacy = detail?.source === 'topology_edges_5m';
+   const callers = detail?.callers ?? [];
++  const pctl = (ms: number | undefined) => (s && s.calls > 0 && ms ? duration(ms, lang) : '—');
+ 
+   return (
+     <>
+-      <Topbar title={tn('page.externalHost')} range={range} onRangeChange={setRange} />
++      <Topbar title={tn('page.externalHost')} range={range} onRangeChange={setRange} envApplies />
+       <PageShell>
+         <div className="ext-crumb">
+-          <Link to={navHref('/external', search)}>{tn('nav.external')}</Link> › {t('extd.crumb', lang)}
++          <Link to={listHref}>{tn('nav.external')}</Link> › {t('extd.crumb', lang)}
+         </div>
+ 
+         <div className="ext-head" data-testid="ext-head">
+@@ -134,6 +199,7 @@ export default function ExternalHostDetailPage() {
+           {live === 'live' && <span className="badge b-gray" title={entityId}>{t('entityD.live', lang)}</span>}
+           {live === 'stale' && <span className="badge b-warn" title={t('entityD.staleTitle', lang)}>{t('entityD.stale', lang)}</span>}
+           {live === 'gone' && <span className="badge b-err" title={entityId}>{t('entityD.gone', lang)}</span>}
++          {scope === 'all' && <span className="badge b-info" title={t('outb.scope.allTitle', lang)}>{t('outb.scope.all', lang)}</span>}
+           <span className="ext-head__actions">
+             {entRec && (
+               <Link className="sec" to={`/entity?${new URLSearchParams({ id: entityId }).toString()}`}
+@@ -141,39 +207,52 @@ export default function ExternalHostDetailPage() {
+                 {t('extd.entityRecord', lang)}
+               </Link>
+             )}
+-            <Link className="accent" to={exploreHref} data-testid="ext-explore-link">{t('extd.explore', lang)}</Link>
++            <span className="ext-head__label">{t('outb.explore', lang)}</span>
++            {explore.map((l, i) => (
++              <Link key={l.key} className="sec" to={l.href} title={t('outb.exploreTitle', lang)}
++                data-testid={i === 0 ? 'ext-explore-link' : undefined}>{l.label}</Link>
++            ))}
++            <Link className="accent" to={traces.href} data-testid="ext-traces">{t('outb.traces.sample', lang)}</Link>
++            <Link className="accent" to={errTraces.href} data-testid="ext-err-traces">{t('outb.traces.errors', lang)}</Link>
+           </span>
+         </div>
+         {display && <div className="ext-head__raw mono">{host}</div>}
+ 
+-        {/* RED karoları — liste satırının sayıları (aynı pencere, aynı okuma). */}
++        {/* Kaynak dürüstlüğü — süzgeç sessizce genişlemez. */}
++        {legacy && <HostStrip help={t('outb.src.legacyHelp', lang)}>{t('outb.src.legacy', lang)}</HostStrip>}
++        {detail?.envIgnored && <HostStrip>{tf('outb.envIgnored', lang, { env })}</HostStrip>}
++        {detail?.scopeIgnored && <HostStrip>{t('outb.scopeIgnored', lang)}</HostStrip>}
++        {detail?.outOfScope && (
++          <HostStrip info>
++            {t('outb.outOfScope', lang)}{' '}
++            <Button variant="secondary" size="sm" onClick={() => setP({ scope: 'all' })}>{t('outb.showAll', lang)}</Button>
++          </HostStrip>
++        )}
++
++        {/* RED karoları — pencere toplamı (sunucunun summary'si; p50/p95/p99 TDigest). */}
+         <div className="ext-tiles" data-testid="ext-tiles">
+-          {listQ.isPending && !row && <Spinner />}
+-          {noRow && <div className="pod-cap">{t('extd.notInWindow', lang)}</div>}
+-          {row && (
++          {detail === undefined && <Spinner />}
++          {detail && (!s || s.calls === 0) && !detail.outOfScope && (
++            <div className="pod-cap">{t('extd.notInWindow', lang)}</div>
++          )}
++          {s && s.calls > 0 && (
+             <>
+-              <Stat label={t('extd.tile.calls', lang)} value={count(row.calls, lang)} />
+-              <Stat label={t('extd.tile.reqMin', lang)} value={fixed(row.calls / windowMin, 1, lang)} />
+-              <Stat label={t('extd.tile.errors', lang)} value={count(row.errors, lang)} tone={errTone} />
+-              <Stat label={t('extd.tile.errRate', lang)} value={percent(row.errorRate, lang, { from: 'pct', digits: 2 })} tone={errTone} />
+-              <Stat label={t('extd.tile.avg', lang)} value={duration(row.avgMs, lang)} />
+-              <Stat label={t('extd.tile.p99', lang)} value={duration(row.p99Ms, lang)} tone={p99Tone} />
++              <Stat label={t('extd.tile.calls', lang)} value={count(s.calls, lang)} />
++              <Stat label={t('extd.tile.reqMin', lang)} value={fixed(s.calls / windowMin, 1, lang)} />
++              <Stat label={t('extd.tile.errors', lang)} value={count(s.errors, lang)} tone={errTone} />
++              <Stat label={t('extd.tile.errRate', lang)} value={percent(s.errorRate, lang, { from: 'pct', digits: 2 })} tone={errTone} />
++              <Stat label={t('extd.tile.avg', lang)} value={duration(s.avgMs, lang)} />
++              <Stat label={t('extd.tile.p50', lang)} value={pctl(s.p50Ms)} />
++              <Stat label={t('extd.tile.p95', lang)} value={pctl(s.p95Ms)} />
++              <Stat label={t('extd.tile.p99', lang)} value={duration(s.p99Ms, lang)} tone={p99Tone} />
+             </>
+           )}
+         </div>
+ 
+-        {/* Üç seri — sunucunun 5 dk kovaları; çekmecenin satır içi çizgilerinin tam boy hâli. */}
+-        <div className="ext-charts" data-testid="ext-charts">
+-          <MetricTile label={t('extd.chart.calls', lang)} storageKey="ext-calls"
+-            series={series.calls} unit="reqps" range={range} emptyLabel={chartEmpty}
+-            onZoom={handleZoom} onZoomReset={handleZoomReset} />
+-          <MetricTile label={t('extd.chart.errors', lang)} storageKey="ext-errors"
+-            series={series.errors} unit="percent" role="error" range={range} emptyLabel={chartEmpty}
+-            onZoom={handleZoom} onZoomReset={handleZoomReset} />
+-          <MetricTile label={t('extd.chart.p99', lang)} storageKey="ext-p99"
+-            series={series.p99} unit="ms" range={range} emptyLabel={chartEmpty}
+-            onZoom={handleZoom} onZoomReset={handleZoomReset} />
+-        </div>
++        {/* Üç seri — sunucunun kovaları (1 dk / 5 dk; başlıkta). */}
++        <HostTrendCharts points={detail?.trend} bucketSec={detail?.bucketSec} range={range}
++          fromSec={fromSec} toSec={toSec} pending={detail === undefined} storageKey="ext"
++          onZoom={handleZoom} onZoomReset={handleZoomReset} />
+ 
+         {detail === null && <Empty icon="⚠" title={t('extd.loadErr', lang)} compact />}
+ 
+@@ -190,7 +269,7 @@ export default function ExternalHostDetailPage() {
+               switch (col.id) {
+                 case 'service':
+                   return (
+-                    <EntityLink to={{ kind: 'service', name: c.service, opts: { range } }}
++                    <EntityLink to={{ kind: 'service', name: c.service, opts: { range, env: envArg } }}
+                       title={[c.service, ...c.topLabels].join('\n')}>
+                       {c.service}
+                     </EntityLink>
+@@ -198,19 +277,64 @@ export default function ExternalHostDetailPage() {
+                 case 'calls': return count(c.calls, lang);
+                 case 'errorRate': return fixed(c.errorRate, 2, lang);
+                 case 'avgMs': return fixed(c.avgMs, 1, lang);
++                case 'p50Ms': return c.p50Ms ? fixed(c.p50Ms, 0, lang) : null;
++                case 'p95Ms': return c.p95Ms ? fixed(c.p95Ms, 0, lang) : null;
+                 case 'p99Ms': return fixed(c.p99Ms, 0, lang);
+                 default: return null;
+               }
+             }} />
+         </div>
+ 
+-        {/* v0.9.1255 — hostun altındaki uçlar (normalize yol grupları). */}
+-        {detail && (
+-          <div className="card ext-sec" data-testid="ext-paths">
+-            <SectionHead id="ext-paths" title={t('extd.paths', lang)} />
+-            <ExternalPaths paths={detail.paths} error={detail.pathsError} windowS={detail.pathsWindowS} />
++        {/* Yol odağı (?path=): yolun kendi trendi + yola daralan trace'ler. */}
++        {path && (
++          <div className="ext-sec">
++            <FocusHead path={path} onClear={() => setP({ path: '' })}>
++              {focusTraces && (
++                <Link className="accent" to={focusTraces.href} data-testid="ext-focus-traces"
++                  title={focusTraces.pathScoped ? t('outb.traces.pathNote', lang) : t('outb.traces.hostNote', lang)}>
++                  {t('outb.traces.sample', lang)}
++                </Link>
++              )}
++              {focusErrTraces && (
++                <Link className="accent" to={focusErrTraces.href}
++                  title={focusErrTraces.pathScoped ? t('outb.traces.pathNote', lang) : t('outb.traces.hostNote', lang)}>
++                  {t('outb.traces.errors', lang)}
++                </Link>
++              )}
++            </FocusHead>
++            {pages && !pages.focus && !pathsQ.isFetching ? (
++              <HostStrip info>{t('outb.focus.noTrend', lang)}</HostStrip>
++            ) : (
++              <HostTrendCharts points={pages?.focus?.points} bucketSec={pages?.bucketSec} range={range}
++                fromSec={fromSec} toSec={toSec} pending={pathsQ.isFetching} storageKey="ext-path"
++                titleSuffix={method || undefined} onZoom={handleZoom} onZoomReset={handleZoomReset} />
++            )}
+           </div>
+         )}
++
++        {/* v0.9.1255 → v0.10.2671 — hostun yolları (normalize), sunucu sayfalı. */}
++        <div className="card ext-sec" data-testid="ext-paths">
++          <HostPathsTable
++            rows={pages?.rows}
++            pending={pathsQ.isPending}
++            failed={pathsQ.isError && !pages}
++            focusPath={path}
++            rowHref={r => externalPathFocusHref(search, r.path)}
++            notes={(
++              <>
++                {pages?.source === 'spans' && <HostStrip>{tf('outb.paths.raw', lang, { w: durationSec(pages.windowS, lang) })}</HostStrip>}
++                {pages?.methodIgnored && <HostStrip>{tf('outb.methodIgnored', lang, { m: method })}</HostStrip>}
++                {pages?.envIgnored && <HostStrip>{tf('outb.envIgnored', lang, { env })}</HostStrip>}
++              </>
++            )}
++            controls={{
++              q: pqDraft, onQ: setPqDraft,
++              method, onMethod: m => setP({ method: m, poff: 0 }), methodOptions,
++              page: pathPage, pageSize: EXTERNAL_PATHS_PAGE, hasMore, total: pages?.total ?? 0,
++              onPage: p => setP({ poff: Math.max(0, p) * EXTERNAL_PATHS_PAGE }),
++              onSort: () => setP({ poff: 0 }),
++            }} />
++        </div>
+       </PageShell>
+     </>
+   );
+diff --git a/frontend/src/pages/external/ExternalHostDetail.css b/frontend/src/pages/external/ExternalHostDetail.css
+index 8be33dbec..f9e7af8de 100644
+--- a/frontend/src/pages/external/ExternalHostDetail.css
++++ b/frontend/src/pages/external/ExternalHostDetail.css
+@@ -16,3 +16,14 @@
+   gap: var(--sp-6); margin-bottom: var(--sp-6);
+ }
+ .ext-sec { margin-bottom: var(--sp-6); min-width: 0; }
++/* v0.10.2671 (External dilim 4) — Explore etiketi, yol araması genişliği,
++   yol odağı başlığı. */
++.ext-head__label { color: var(--text3); align-self: center; }
++.ext-paths-q { width: 220px; }
++.ext-focus-head { display: flex; align-items: center; gap: var(--sp-5); flex-wrap: wrap; margin-bottom: var(--sp-4); min-width: 0; }
++.ext-focus-head__title { font-size: var(--fs-sm); font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
++.ext-focus-head > a { font-size: var(--fs-sm); }
++/* Liste: host hücresi (görünen ad + soluk ham host), arama kutusu genişliği. */
++.ext-list-host { font-weight: 500; }
++.ext-list-host__raw { color: var(--text3); font-weight: 400; }
++.ext-list-q { width: 260px; }
+diff --git a/frontend/src/pages/external/externalHostHref.test.ts b/frontend/src/pages/external/externalHostHref.test.ts
+index 6469257c6..162f0133f 100644
+--- a/frontend/src/pages/external/externalHostHref.test.ts
++++ b/frontend/src/pages/external/externalHostHref.test.ts
+@@ -4,8 +4,7 @@
+ // indiği pinlenir.
+ import { describe, it, expect } from 'vitest';
+ import {
+-  externalHostHref, externalDrawerRedirect, externalTrendSeries, externalHostFromEntityId, externalEntityId,
+-  EXTERNAL_BUCKET_SEC,
++  externalHostHref, externalDrawerRedirect, externalHostFromEntityId, externalEntityId,
+ } from './externalHostHref';
+ import { entityTargetHref, entityTargetKind, entityTargetName } from '@/lib/entityKinds';
+ import { entityHref } from '@/lib/entityHref';
+@@ -19,6 +18,9 @@ describe('externalHostHref', () => {
+     expect(externalHostHref(HOST)).toBe('/external/host?host=api.example.test');
+     expect(externalHostHref(HOST, { range: '1h', env: 'prod' })).toBe('/external/host?host=api.example.test&range=1h&env=prod');
+     expect(externalHostHref(HOST, { range: null, env: '' })).toBe('/external/host?host=api.example.test');
++    // v0.10.2671 — "Tümü" kapsamı taşınır, varsayılan "Dış" yazılmaz.
++    expect(externalHostHref(HOST, { range: '1h', scope: 'all' })).toBe('/external/host?host=api.example.test&range=1h&scope=all');
++    expect(externalHostHref(HOST, { scope: 'external' })).toBe('/external/host?host=api.example.test');
+   });
+ 
+   it('host adı kodlanır (":" "/" taşıyabilir)', () => {
+@@ -46,24 +48,8 @@ describe('externalDrawerRedirect — eski /external?host= bağlantıları', () =
+   });
+ });
+ 
+-describe('externalTrendSeries', () => {
+-  it('kova ortası ns, çağrı → req/s, hata → % (çağrısız kova değer almaz), p99 ms', () => {
+-    const s = externalTrendSeries([
+-      { bucket: 1_700_000_300, calls: 0, errors: 0, avgMs: 0, p99Ms: 0 },
+-      { bucket: 1_700_000_000, calls: 600, errors: 30, avgMs: 20, p99Ms: 120 },
+-    ]);
+-    expect(s.calls[0].points).toEqual([
+-      { time: (1_700_000_000 + EXTERNAL_BUCKET_SEC / 2) * 1e9, value: 2 },
+-      { time: (1_700_000_300 + EXTERNAL_BUCKET_SEC / 2) * 1e9, value: 0 },
+-    ]);
+-    expect(s.errors[0].points).toEqual([{ time: (1_700_000_000 + EXTERNAL_BUCKET_SEC / 2) * 1e9, value: 5 }]);
+-    expect(s.p99[0].points.map(p => p.value)).toEqual([120, 0]);
+-  });
+-  it('trend yok → boş seriler (grafik boş durumu söyler)', () => {
+-    expect(externalTrendSeries(undefined)).toEqual({ calls: [], errors: [], p99: [] });
+-    expect(externalTrendSeries([])).toEqual({ calls: [], errors: [], p99: [] });
+-  });
+-});
++// externalTrendSeries → externalSeries.ts (v0.10.2671: kova genişliği sunucunun
++// bucketSec'inden; tablo testi externalSeries.test.ts).
+ 
+ describe('entity modeli → dış host sayfası', () => {
+   it('EntityTarget external', () => {
+diff --git a/frontend/src/pages/external/externalHostHref.ts b/frontend/src/pages/external/externalHostHref.ts
+index 04380331c..4e36dbab4 100644
+--- a/frontend/src/pages/external/externalHostHref.ts
++++ b/frontend/src/pages/external/externalHostHref.ts
+@@ -11,7 +11,7 @@
+ // onu aynı sorgu dizesiyle bu sayfaya yönlendirir (externalDrawerRedirect),
+ // yani paylaşılmış bağlantılar ve sunucunun CoSRE yanıt linkleri kırılmaz.
+ import { windowRangeParam } from '@/lib/urlState';
+-import type { ExternalTrendPoint, SpanMetricSeries, TimeRange } from '@/lib/types';
++import type { OutboundScope, TimeRange } from '@/lib/types';
+ 
+ export const EXTERNAL_HOST_PATH = '/external/host';
+ export const EXTERNAL_ENTITY_PREFIX = 'ext:';
+@@ -19,6 +19,8 @@ export const EXTERNAL_ENTITY_PREFIX = 'ext:';
+ export interface ExternalHostHrefOpts {
+   range?: TimeRange | { fromNs: number; toNs: number } | string | null;
+   env?: string | null;
++  /** v0.10.2671 — "Tümü" kapsamı taşınır; varsayılan "Dış" URL'e yazılmaz. */
++  scope?: OutboundScope | string | null;
+ }
+ 
+ export function externalHostHref(host: string, opts: ExternalHostHrefOpts = {}): string {
+@@ -29,6 +31,7 @@ export function externalHostHref(host: string, opts: ExternalHostHrefOpts = {}):
+     if (enc) q.set('range', enc);
+   }
+   if (opts.env) q.set('env', opts.env);
++  if (opts.scope === 'all') q.set('scope', 'all');
+   return `${EXTERNAL_HOST_PATH}?${q.toString()}`;
+ }
+ 
+@@ -52,26 +55,3 @@ export function externalDrawerRedirect(search: string): string | null {
+   if (!sp.get('host')) return null;
+   return `${EXTERNAL_HOST_PATH}?${sp.toString()}`;
+ }
+-
+-/** 5 dk kova genişliği (sunucu topology_edges_5m ızgarası). */
+-export const EXTERNAL_BUCKET_SEC = 300;
+-
+-/**
+- * Sunucunun 5 dk kovaları → üç grafik serisi (zaman ns, kova ortası).
+- * Çağrı kova genişliğine bölünüp req/s olur; hata çağrıya oranla yüzde
+- * (çağrısız kovada değer yok — 0 % uydurulmaz); p99 ms olduğu gibi.
+- * Endpoint sayfasının bucketsToSeries kuralının aynısı.
+- */
+-export function externalTrendSeries(trend: ExternalTrendPoint[] | undefined): {
+-  calls: SpanMetricSeries[]; errors: SpanMetricSeries[]; p99: SpanMetricSeries[];
+-} {
+-  const pts = [...(trend ?? [])].sort((a, b) => a.bucket - b.bucket);
+-  if (pts.length === 0) return { calls: [], errors: [], p99: [] };
+-  const time = (b: number) => (b + EXTERNAL_BUCKET_SEC / 2) * 1e9;
+-  return {
+-    calls: [{ groupKey: ['calls'], points: pts.map(p => ({ time: time(p.bucket), value: p.calls / EXTERNAL_BUCKET_SEC })) }],
+-    errors: [{ groupKey: ['errors'], points: pts.filter(p => p.calls > 0)
+-      .map(p => ({ time: time(p.bucket), value: (p.errors / p.calls) * 100 })) }],
+-    p99: [{ groupKey: ['p99 ms'], points: pts.map(p => ({ time: time(p.bucket), value: p.p99Ms })) }],
+-  };
+-}
+diff --git a/frontend/src/pages/external/externalParams.test.ts b/frontend/src/pages/external/externalParams.test.ts
+new file mode 100644
+index 000000000..fbec976f2
+--- /dev/null
++++ b/frontend/src/pages/external/externalParams.test.ts
+@@ -0,0 +1,56 @@
++import { describe, it, expect } from 'vitest';
++import {
++  pathTracesNarrowable, externalListPath, externalPathFocusHref,
++  EXTERNAL_LIST_URL_SPEC, EXTERNAL_HOST_URL_SPEC,
++} from './externalParams';
++import { readUrlParams } from '@/lib/urlSchema';
++
++// v0.10.2671 (External audit Dilim 4) — liste ve /external/host URL
++// sözleşmesi. Geçersiz değer varsayılana düşer: sunucu önbellek anahtarına
++// (external.go externalKey) sınırsız değer taşınmaz.
++
++describe('URL şeması', () => {
++  it('kapsam: varsayılan external; bozuk değer varsayılana düşer', () => {
++    expect(readUrlParams(new URLSearchParams(''), EXTERNAL_LIST_URL_SPEC).scope).toBe('external');
++    expect(readUrlParams(new URLSearchParams('scope=all'), EXTERNAL_LIST_URL_SPEC).scope).toBe('all');
++    expect(readUrlParams(new URLSearchParams('scope=evil'), EXTERNAL_LIST_URL_SPEC).scope).toBe('external');
++  });
++  it('liste araması 200 bayt tavanı', () => {
++    expect(readUrlParams(new URLSearchParams('q=pay'), EXTERNAL_LIST_URL_SPEC).q).toBe('pay');
++    expect(readUrlParams(new URLSearchParams(`q=${'x'.repeat(201)}`), EXTERNAL_LIST_URL_SPEC).q).toBe('');
++  });
++  it('detay: tavan dışı değer varsayılana düşer', () => {
++    const r = readUrlParams(new URLSearchParams(`host=h&method=${'X'.repeat(40)}&poff=99999&path=/a`), EXTERNAL_HOST_URL_SPEC);
++    expect(r.host).toBe('h');
++    expect(r.method).toBe('');
++    expect(r.poff).toBe(0);
++    expect(r.path).toBe('/a');
++  });
++  it('detay: geçerli metot ve ofset okunur', () => {
++    const r = readUrlParams(new URLSearchParams('host=h&method=POST&poff=50&pq=v1'), EXTERNAL_HOST_URL_SPEC);
++    expect([r.method, r.poff, r.pq, r.scope]).toEqual(['POST', 50, 'v1', 'external']);
++  });
++});
++
++describe('kırıntı ve yol odağı', () => {
++  it('liste yolu kapsamı taşır', () => {
++    expect(externalListPath('external')).toBe('/external');
++    expect(externalListPath('all')).toBe('/external?scope=all');
++  });
++  it('yol odağı: mevcut paramlar korunur, path eklenir; URL\'siz satır bağlantı değil', () => {
++    const href = externalPathFocusHref('host=h&range=1h&method=GET', '/v1/a/{id}')!;
++    const sp = new URLSearchParams(href.split('?')[1]);
++    expect(href.startsWith('/external/host?')).toBe(true);
++    expect([sp.get('host'), sp.get('range'), sp.get('method'), sp.get('path')]).toEqual(['h', '1h', 'GET', '/v1/a/{id}']);
++    expect(externalPathFocusHref('host=h', '')).toBeUndefined();
++  });
++});
++
++describe('pathTracesNarrowable', () => {
++  it.each([
++    [{ path: '/v1/a', methods: ['GET', 'POST'] }, true],
++    [{ path: '/v1/a' }, true],
++    [{ path: '/pkg.Svc/Call', methods: ['grpc'] }, false],
++    [{ path: '', methods: ['GET'] }, false],
++  ])('%j → %s', (row, want) => expect(pathTracesNarrowable(row)).toBe(want));
++});
+diff --git a/frontend/src/pages/external/externalParams.ts b/frontend/src/pages/external/externalParams.ts
+new file mode 100644
+index 000000000..4ab66fdf9
+--- /dev/null
++++ b/frontend/src/pages/external/externalParams.ts
+@@ -0,0 +1,77 @@
++// externalParams — v0.10.2671 (External / giden çağrı audit'i Dilim 4).
++// /external listesi ve /external/host sayfasının URL sözleşmesi
++// (lib/urlSchema — zod doğrulamalı; bozuk değer varsayılana düşer, geçersiz
++// değer URL'e yazılmaz → sunucu önbellek anahtarına sınırsız kardinalite
++// taşınmaz). SAF; tablo testi externalParams.test.ts.
++//
++//   /external        ?range= &env= &scope=all &q=<host araması>
++//   /external/host   ?host= &range= &env= &scope=all
++//                    &path=<normalize yol (odak)> &method=<metot süzgeci>
++//                    &pq=<yol araması> &poff=<yol sayfası ofseti>
++//                    &s_external-host-paths=<sıralama>  (DataTable, urlOnly)
++//
++// Adres üretimi (satır → sayfa, eski çekmece yönlendirmesi) TEK yerde:
++// externalHostHref.ts (entity modeli `ext:<host>` üzerinden). Kapsam
++// (operatör kararı 2026-12-20 soru 3): varsayılan "Dış" URL'e yazılmaz;
++// "Tümü" `scope=all`.
++import { urlSpec, zParam, zText, zInt, z } from '@/lib/urlSchema';
++import type { ExternalPathRow, OutboundScope } from '@/lib/types';
++
++/** Sunucu tavanları (internal/api/external.go) ile aynı. */
++export const EXTERNAL_Q_MAX = 200;
++export const EXTERNAL_HOST_MAX = 512;
++export const EXTERNAL_PATH_MAX = 1024;
++export const EXTERNAL_METHOD_MAX = 32;
++/** chstore.OutboundPathsMaxOffset. */
++export const EXTERNAL_PATHS_MAX_OFFSET = 10000;
++/** Yol sayfası boyu (sunucu varsayılanı 50, tavan 200). */
++export const EXTERNAL_PATHS_PAGE = 50;
++/** Liste tavanı (chstore outboundHostsLimit / externalHostsSQL). */
++export const EXTERNAL_LIST_CAP = 500;
++
++const scopeParam = zParam<OutboundScope>(z.enum(['external', 'all']), 'external');
++
++export const EXTERNAL_LIST_URL_SPEC = urlSpec({
++  scope: scopeParam,
++  q: zParam(zText(EXTERNAL_Q_MAX), ''),
++});
++
++export const EXTERNAL_HOST_URL_SPEC = urlSpec({
++  host: zParam(zText(EXTERNAL_HOST_MAX), ''),
++  scope: scopeParam,
++  path: zParam(zText(EXTERNAL_PATH_MAX), ''),
++  method: zParam(zText(EXTERNAL_METHOD_MAX), ''),
++  pq: zParam(zText(EXTERNAL_Q_MAX), ''),
++  poff: zParam(zInt({ min: 0, max: EXTERNAL_PATHS_MAX_OFFSET }), 0),
++});
++
++/** Sunucu sayfalı yol tablosunun sıralama kimlikleri (chstore outboundPathSortCols). */
++export const EXTERNAL_PATH_SORT_IDS = ['path', 'calls', 'errors', 'errorRate', 'avgMs', 'p50Ms', 'p95Ms', 'p99Ms'] as const;
++
++/**
++ * Yol satırının trace pivotu yola daraltılabilir mi? Yol süzgeci url.full
++ * LIKE (lib/pivotHref externalTracesHref); URL'siz RPC yolu
++ * (`/<rpc.service>/<rpc.method>`, metot `grpc` gibi rpc.system) url.full
++ * taşımaz → host düzeyinde kalır. HTTP metotları büyük harf fiillerdir.
++ */
++export function pathTracesNarrowable(row: Pick<ExternalPathRow, 'path' | 'methods'>): boolean {
++  if (!row.path) return false;
++  const ms = row.methods ?? [];
++  return ms.every(m => m === '' || /^[A-Z]+$/.test(m));
++}
++
++/**
++ * Detay → liste kırıntısının hedefi: kapsam "Tümü" ise taşınır (pencere ve
++ * ortamı navHref ekler). SAF.
++ */
++export function externalListPath(scope: OutboundScope): string {
++  return scope === 'all' ? '/external?scope=all' : '/external';
++}
++
++/** Yol satırının odak bağlantısı (`?path=`); ofset ve sayfa paramları korunur. URL'siz satır → undefined. */
++export function externalPathFocusHref(search: string, path: string): string | undefined {
++  if (!path) return undefined;
++  const next = new URLSearchParams(search);
++  next.set('path', path);
++  return `/external/host?${next.toString()}`;
++}
+diff --git a/frontend/src/pages/external/externalSeries.test.ts b/frontend/src/pages/external/externalSeries.test.ts
+new file mode 100644
+index 000000000..2a805e8d0
+--- /dev/null
++++ b/frontend/src/pages/external/externalSeries.test.ts
+@@ -0,0 +1,65 @@
++import { describe, it, expect } from 'vitest';
++import { externalTrendSeries, sparkValues } from './externalSeries';
++
++// v0.10.2671 (External audit Dilim 4) — detay grafiklerinin kovası
++// sunucunun bucketSec'inden gelir (1 dk ≤ 6 sa, 5 dk üstü; ileride daha ince
++// katman). Her birim için aynı kurallar: çağrısız tam kova 0 req/s, dolmakta
++// olan son kova çizilmez, hata % / gecikme yalnız çağrı olan kovada.
++
++const pt = (bucket: number, calls: number, extra: Record<string, number> = {}) =>
++  ({ bucket, calls, errors: 0, avgMs: 10, p99Ms: 30, ...extra });
++
++describe('externalTrendSeries — kova genişliği tablosu', () => {
++  it.each([
++    // [ad, bucketSec, pencere sonu (s), beklenen çağrı kovaları (başlangıç s)]
++    ['10 sn', 10, 35, [0, 10, 20]],
++    ['1 dk', 60, 150, [0, 60]],
++    ['5 dk', 300, 900, [0, 300, 600]],
++  ] as const)('%s: ızgara tam kovalar, zaman kova ortası', (_n, step, to, want) => {
++    const s = externalTrendSeries([pt(0, step * 2)], step, 0, to);
++    expect(s.calls[0].points.map(p => p.time / 1e9 - step / 2)).toEqual([...want]);
++    expect(s.calls[0].points[0].value).toBe(2); // calls / bucketSec
++    expect(s.calls[0].points.slice(1).every(p => p.value === 0)).toBe(true);
++  });
++
++  it('sunucunun rps / errorRate alanları önceliklidir; yoksa kovadan türetilir', () => {
++    const s = externalTrendSeries([
++      pt(0, 120, { errors: 6, rps: 2.5, errorRate: 7 }),
++      pt(60, 60, { errors: 6 }),
++    ], 60, 0, 120);
++    expect(s.calls[0].points.map(p => p.value)).toEqual([2.5, 1]);
++    expect(s.errors[0].points.map(p => p.value)).toEqual([7, 10]);
++  });
++
++  it('çağrısız kova hata % / gecikme almaz (0 uydurulmaz)', () => {
++    const s = externalTrendSeries([pt(0, 10, { p50Ms: 5, p95Ms: 20 }), pt(60, 0), pt(120, 10, { p50Ms: 6, p95Ms: 21 })], 60, 0, 180);
++    expect(s.errors[0].points.map(p => p.time / 1e9 - 30)).toEqual([0, 120]);
++    expect(s.latency.map(x => x.groupKey[0])).toEqual(['P50', 'P95', 'P99']);
++    expect(s.latency[0].points.map(p => p.value)).toEqual([5, 6]);
++  });
++
++  it('eski kaynak (p50/p95 yok): yalnız P99 serisi', () => {
++    const s = externalTrendSeries([pt(0, 10), pt(300, 10)], 300, 0, 600);
++    expect(s.latency.map(x => x.groupKey[0])).toEqual(['P99']);
++  });
++
++  it('bucketSec yoksa doldurma yok, gelen kovalar sıralı', () => {
++    const s = externalTrendSeries([pt(300, 5), pt(0, 5)], undefined, 0, 600);
++    expect(s.calls[0].points.map(p => p.time / 1e9)).toEqual([0, 300]);
++  });
++
++  it('boş girdi → boş seriler (grafik boş durumu söyler)', () => {
++    expect(externalTrendSeries(undefined, 60, 0, 60)).toEqual({ calls: [], errors: [], latency: [] });
++    expect(externalTrendSeries([], 300, 0, 600)).toEqual({ calls: [], errors: [], latency: [] });
++  });
++});
++
++describe('sparkValues', () => {
++  it('adım ızgarası: çağrısız adım 0', () => {
++    expect(sparkValues([{ t: 0, calls: 3, errors: 0 }, { t: 240, calls: 1, errors: 1 }], 120, 0, 360)).toEqual([3, 0, 1]);
++  });
++  it('adım yoksa yalnız gelen noktalar; boş → []', () => {
++    expect(sparkValues([{ t: 9, calls: 2, errors: 0 }, { t: 3, calls: 1, errors: 0 }], 0, 0, 10)).toEqual([1, 2]);
++    expect(sparkValues(undefined, 60, 0, 60)).toEqual([]);
++  });
++});
+diff --git a/frontend/src/pages/external/externalSeries.ts b/frontend/src/pages/external/externalSeries.ts
+new file mode 100644
+index 000000000..e03ec25c8
+--- /dev/null
++++ b/frontend/src/pages/external/externalSeries.ts
+@@ -0,0 +1,100 @@
++// externalSeries — v0.10.2671 (External audit Dilim 4). Detay grafiklerinin
++// serileri ve liste sparkline'ı. SAF; tablo testi externalSeries.test.ts.
++//
++// KOVA GENİŞLİĞİ SUNUCUDAN: yanıtın `bucketSec`i (bugün 60 ya da 300; ileride
++// daha ince bir katman gelebilir) — burada sabit kova yok. Sunucu yalnız
++// ÇAĞRI OLAN kovaları döndürür (outbound MV; boş kova yok). Kural:
++//   • Çağrı/s: pencere içindeki çağrısız TAM kova 0'dır (gerçek değer);
++//     dolmakta olan son kova çizilmez (kısmi sayı düşüş değildir).
++//   • Hata % ve gecikme (p50 / p95 / p99): yalnız çağrı olan kovalar — boş
++//     kovada değer uydurulmaz (0 % / 0 ms yazılmaz); çizgi bir sonraki ölçüme
++//     bağlanır (2026-12-20 sayfasının `externalTrendSeries` davranışı).
++//   • Kaynakta olmayan kuantil (eski topoloji kaynağında p50/p95) seri olarak
++//     hiç çizilmez — boş lejant girdisi yok.
++import type { ExternalSparkPoint, ExternalTrendPoint, SpanMetricSeries } from '@/lib/types';
++
++/** Izgara tavanı: bunun üstünde sıfır doldurma yapılmaz, yalnız gelen kovalar çizilir. */
++const MAX_GRID = 40_000;
++
++export interface ExternalTrendSeries {
++  calls: SpanMetricSeries[];
++  errors: SpanMetricSeries[];
++  latency: SpanMetricSeries[];
++}
++
++const finite = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
++
++/**
++ * Sunucu kovaları → üç grafik (zaman ns, kova ORTASI — Endpoint sayfasının
++ * bucketsToSeries kuralı ve 2026-12-20 sayfasının davranışı). fromSec/toSec sorgu
++ * penceresi (unix sn); çağrı ızgarası `floor(from/step)·step`'ten `< to`
++ * son kovaya (sunucunun `>= bucketStart AND < to` sınırı).
++ */
++export function externalTrendSeries(
++  points: ReadonlyArray<ExternalTrendPoint> | undefined,
++  bucketSec: number | undefined,
++  fromSec: number,
++  toSec: number,
++): ExternalTrendSeries {
++  const pts = [...(points ?? [])].sort((a, b) => a.bucket - b.bucket);
++  if (pts.length === 0) return { calls: [], errors: [], latency: [] };
++  const step = bucketSec && bucketSec > 0 ? bucketSec : 0;
++  const ns = (t: number) => (t + step / 2) * 1e9;
++  const rpsOf = (p: ExternalTrendPoint) => (finite(p.rps) ? p.rps : step > 0 ? p.calls / step : NaN);
++
++  // Çağrı/s: pencere ızgarası (çağrısız tam kova 0, son kısmi kova yok).
++  const bySec = new Map(pts.map(p => [p.bucket, p] as const));
++  const callPts: { time: number; value: number }[] = [];
++  const canFill = step > 0 && toSec > fromSec && (toSec - Math.floor(fromSec / step) * step) / step <= MAX_GRID;
++  if (canFill) {
++    for (let t = Math.floor(fromSec / step) * step; t + step <= toSec; t += step) {
++      const p = bySec.get(t);
++      callPts.push({ time: ns(t), value: p ? rpsOf(p) : 0 });
++    }
++  } else {
++    for (const p of pts) callPts.push({ time: ns(p.bucket), value: rpsOf(p) });
++  }
++
++  const real = pts.filter(p => p.calls > 0);
++  const errPts = real.map(p => ({
++    time: ns(p.bucket), value: finite(p.errorRate) ? p.errorRate : (p.errors * 100) / p.calls,
++  }));
++  const latency: SpanMetricSeries[] = [];
++  for (const [name, pick] of [
++    ['P50', (p: ExternalTrendPoint) => p.p50Ms],
++    ['P95', (p: ExternalTrendPoint) => p.p95Ms],
++    ['P99', (p: ExternalTrendPoint) => p.p99Ms],
++  ] as const) {
++    const s = real.filter(p => finite(pick(p))).map(p => ({ time: ns(p.bucket), value: pick(p) as number }));
++    if (s.length) latency.push({ groupKey: [name], points: s });
++  }
++  return {
++    calls: callPts.length ? [{ groupKey: ['calls'], points: callPts }] : [],
++    errors: errPts.length ? [{ groupKey: ['errors'], points: errPts }] : [],
++    latency,
++  };
++}
++
++/**
++ * Liste satırının sparkline değerleri: adım başına çağrı sayısı, pencere
++ * boyunca (çağrısız adım 0). stepSec yoksa (eski kaynak) yalnız gelen
++ * noktalar. Boş girdi → [] (hücre boş kalır).
++ */
++export function sparkValues(
++  spark: ReadonlyArray<ExternalSparkPoint> | undefined,
++  stepSec: number | undefined,
++  fromSec: number,
++  toSec: number,
++): number[] {
++  const pts = spark ?? [];
++  if (pts.length === 0) return [];
++  const step = stepSec && stepSec > 0 ? stepSec : 0;
++  if (!step || !(toSec > fromSec) || (toSec - fromSec) / step > 500) {
++    return [...pts].sort((a, b) => a.t - b.t).map(p => p.calls);
++  }
++  const by = new Map<number, number>();
++  for (const p of pts) by.set(p.t, (by.get(p.t) ?? 0) + p.calls);
++  const out: number[] = [];
++  for (let t = Math.floor(fromSec / step) * step; t < toSec; t += step) out.push(by.get(t) ?? 0);
++  return out;
++}
+diff --git a/frontend/src/pages/external/functionMap.test.ts b/frontend/src/pages/external/functionMap.test.ts
+new file mode 100644
+index 000000000..64a5f8042
+--- /dev/null
++++ b/frontend/src/pages/external/functionMap.test.ts
+@@ -0,0 +1,29 @@
++import { describe, it, expect } from 'vitest';
++import { readFileSync, existsSync } from 'node:fs';
++import { resolve } from 'node:path';
++import { EXTERNAL_FUNCTION_MAP, EXTERNAL_FUNCTIONS_DROPPED } from './functionMap';
++
++// v0.10.2671 (External audit Dilim 4) — "işlev kaybı yok": F1–F15 ve
++// operatörün /external/host sayfasının işlevleri (O1–O8) yerinde. İğne
++// kaynak dosyada yoksa işlev sessizce gitmiş demektir.
++const SRC = resolve(__dirname, '..', '..');
++
++describe('External işlev eşlemesi', () => {
++  it('F1..F15 eksiksiz; düşen işlev yok', () => {
++    const ids = EXTERNAL_FUNCTION_MAP.map(m => m.id);
++    for (let i = 1; i <= 15; i++) expect(ids).toContain(`F${i}`);
++    expect(new Set(ids).size).toBe(ids.length);
++    expect(EXTERNAL_FUNCTIONS_DROPPED).toEqual([]);
++  });
++
++  it.each(EXTERNAL_FUNCTION_MAP.map(m => [m.id, m] as const))('%s yerinde duruyor', (_id, m) => {
++    const file = resolve(SRC, m.pin.file);
++    expect(existsSync(file), m.pin.file).toBe(true);
++    expect(readFileSync(file, 'utf8')).toContain(m.pin.needle);
++  });
++
++  it('çekmece geri gelmedi, ayrı ExternalHost sayfası yok', () => {
++    expect(readFileSync(resolve(SRC, 'pages/External.tsx'), 'utf8')).not.toMatch(/DetailSheet|ExternalHostDrawer/);
++    expect(existsSync(resolve(SRC, 'pages/ExternalHost.tsx'))).toBe(false);
++  });
++});
+diff --git a/frontend/src/pages/external/functionMap.ts b/frontend/src/pages/external/functionMap.ts
+new file mode 100644
+index 000000000..133822e5f
+--- /dev/null
++++ b/frontend/src/pages/external/functionMap.ts
+@@ -0,0 +1,88 @@
++// functionMap — v0.10.2671 (External / giden çağrı audit'i Dilim 4).
++// "İşlev kaybı yok" kuralı (.claude/rules/calisma.md): audit'in F1–F15
++// işlev dökümü (docs/audit/external-outbound-audit.md §"Bugünkü durum" 1)
++// ve operatörün 2026-12-20 /external/host sayfasının (O1–O8) işlevleri →
++// bugünkü yer. functionMap.test.ts her satırın `pin` iğnesinin `file`
++// içinde GERÇEKTEN durduğunu doğrular — bir işlev sessizce silinirse test
++// düşer. `EXTERNAL_FUNCTIONS_DROPPED` boş olmalı.
++export interface ExternalFunctionMapping {
++  id: string;
++  /** İşlev (audit tablosu / operatör sayfası). */
++  was: string;
++  /** Bugünkü yeri / biçimi. */
++  now: string;
++  /** Kanıt: kaynak dosya (src/'ye göre) + içinde bulunması gereken iğne. */
++  pin: { file: string; needle: string };
++}
++
++const LIST = 'pages/External.tsx';
++const HOST = 'pages/ExternalHostDetail.tsx';
++const SEC = 'pages/external/hostSections.tsx';
++
++export const EXTERNAL_FUNCTION_MAP: readonly ExternalFunctionMapping[] = [
++  { id: 'F1', was: "Zaman aralığı URL'de, timeRangeToNs useMemo içinde",
++    now: 'Liste useUrlRange; detay usePageZoomRange (aynı ?range=, grafikte sürükle-yakınlaştır)',
++    pin: { file: HOST, needle: 'useMemo(() => timeRangeToNs(range), [range])' } },
++  { id: 'F2', was: 'Liste sorgusu staleTime 30 sn, keepPreviousData; polling yok',
++    now: 'Aynen; anahtar env/kapsam/arama da taşır',
++    pin: { file: LIST, needle: "queryKey: ['external', from, to, env, scope, q]" } },
++  { id: 'F3', was: "Kayıt listesi (storageKey 'external', sıralanabilir + genişlik ayarlı), varsayılan calls desc",
++    now: 'coremetry/DataTable (useDataTable gövdesi), aynı storageKey ve varsayılan',
++    pin: { file: LIST, needle: 'storageKey="external"' } },
++  { id: 'F4', was: 'Sütunlar Host, Category, Calls, Req/min, Error %, Avg, P99 (+ton), Callers',
++    now: 'Aynı sütunlar + P50 / P95 / Trend (satır sparkline); başlıklar TR/EN',
++    pin: { file: LIST, needle: "case 'rpm'" } },
++  { id: 'F5', was: 'Host hücresi gerçek bağlantı; title top operasyonlar',
++    now: 'Satır gerçek bağlantı → /external/host (entity modeli ext:<host>); title en sık yollar',
++    pin: { file: LIST, needle: 'getRowHref={r => hostHref(r.host)}' } },
++  { id: 'F6', was: 'Callers hücresi: sayı + ilk 3 servis EntityLink + "+N"; title tüm adlar',
++    now: 'Aynen (ortam da taşınır)',
++    pin: { file: LIST, needle: 'r.callerNames.slice(0, 3)' } },
++  { id: 'F7', was: 'Klavye j/k/Enter satır açma (onOpen)',
++    now: 'Aynen: onOpen detay sayfasına gider',
++    pin: { file: LIST, needle: 'onOpen={r => navigate(hostHref(r.host))}' } },
++  { id: 'F8', was: 'Yükleniyor / hata / boş tablonun içinde; boş metin hangi öznitelikler',
++    now: 'Aynen (+ arama "eşleşme yok" + temizle); metin katalogda',
++    pin: { file: LIST, needle: "message: t('outb.empty', lang)" } },
++  { id: 'F9', was: '500 satıra kadar cv-row (content-visibility)',
++    now: 'coremetry/DataTable contentVisibility (aynı cv-row)',
++    pin: { file: LIST, needle: 'contentVisibility' } },
++  { id: 'F10', was: 'Çekmece DetailSheet, URL-first ?host=',
++    now: 'Tam sayfa /external/host (operatör 2026-12-20); eski /external?host= yönlenir',
++    pin: { file: LIST, needle: 'externalDrawerRedirect(search)' } },
++  { id: 'F11', was: '"Explore\'da aç": peer.service = "<host>" DSL',
++    now: 'Başlıkta Explore bağlantıları (peer.service + server.address; geçitte url.full) + örnek/hatalı trace',
++    pin: { file: HOST, needle: 'externalExploreLinks(host, range)' } },
++  { id: 'F12', was: 'Trafik: Calls / Errors / P99 5 dk',
++    now: 'RED karoları + uPlot grafikler (çağrı/s, hata %, p50/p95/p99; sunucunun bucketSec kovası) + yol odağı trendi',
++    pin: { file: HOST, needle: 'points={detail?.trend} bucketSec={detail?.bucketSec}' } },
++  { id: 'F13', was: 'Çağıran servisler tablosu (storageKey external-host-callers): Service EntityLink, Calls, Err %, Avg, P99',
++    now: 'Aynı storageKey ve sütunlar + P50 / P95',
++    pin: { file: HOST, needle: 'storageKey="external-host-callers"' } },
++  { id: 'F14', was: 'En çok çağrılan ≤10 yol, kırpılan pencere ve okuma hatası ayrı',
++    now: 'Sunucu sayfalı yol tablosu (arama, sunucu sıralaması, metot süzgeci, ?path= odak); ham kaynak penceresi ve hata ayrı',
++    pin: { file: SEC, needle: 'storageKey="external-host-paths"' } },
++  { id: 'F15', was: 'Vendor sınıflandırma (Display/Category)',
++    now: 'Listede host hücresi + kategori rozeti; detay başlığında',
++    pin: { file: HOST, needle: 'data-testid="ext-category"' } },
++  // Operatörün 2026-12-20 sayfasındaki işlevler (aynen korunur).
++  { id: 'O1', was: 'Kırıntı: External APIs › host ayrıntısı', now: 'Aynen (+ "Tümü" kapsamı taşınır)',
++    pin: { file: HOST, needle: "t('extd.crumb', lang)" } },
++  { id: 'O2', was: 'Entity kaydı ext:<host>: canlılık rozeti + /entity bağlantısı', now: 'Aynen',
++    pin: { file: HOST, needle: 'data-testid="ext-entity-link"' } },
++  { id: 'O3', was: 'Görünen ad + ham host satırı', now: 'Aynen',
++    pin: { file: HOST, needle: 'ext-head__raw mono' } },
++  { id: 'O4', was: 'RED karoları (Stat): çağrı, istek/dk, hata, hata oranı, ort., P99', now: 'Aynı karolar + P50 / P95 (sunucu summary)',
++    pin: { file: HOST, needle: "t('extd.tile.reqMin', lang)" } },
++  { id: 'O5', was: 'Grafikte sürükle-yakınlaştır / sıfırla', now: 'Aynen (host ve yol odağı grafikleri)',
++    pin: { file: SEC, needle: 'onZoom={onZoom} onZoomReset={onZoomReset}' } },
++  { id: 'O6', was: 'Pencerede çağrı yoksa dürüst cümle; host yoksa boş durum', now: 'Aynen',
++    pin: { file: HOST, needle: "t('extd.notInWindow', lang)" } },
++  { id: 'O7', was: 'Topoloji düğüm kartı → /external/host', now: 'Aynen (aynı sorgu anahtarı biçimi)',
++    pin: { file: 'components/topology/FocusedNeighborhood.tsx', needle: "['external-host', extHost, from, to, '', 'external']" } },
++  { id: 'O8', was: 'Menüde "Yeni" etiketi', now: 'Aynen (dokunulmadı)',
++    pin: { file: 'components/Sidebar.tsx', needle: "newUntil: '2027-01-20'" } },
++];
++
++/** Düşen işlevler — beklenen boş. Bir işlev bilerek kalkarsa gerekçesiyle buraya. */
++export const EXTERNAL_FUNCTIONS_DROPPED: readonly { id: string; why: string }[] = [];
+diff --git a/frontend/src/pages/external/hostSections.tsx b/frontend/src/pages/external/hostSections.tsx
+new file mode 100644
+index 000000000..543f555f8
+--- /dev/null
++++ b/frontend/src/pages/external/hostSections.tsx
+@@ -0,0 +1,189 @@
++// hostSections — v0.10.2671 (External / giden çağrı audit'i Dilim 4).
++// /external/host sayfasının (pages/ExternalHostDetail.tsx, operatörün
++// 2026-12-20 sayfası) eklenen bölümleri: dürüstlük şeridi, kova genişliğine
++// bağlı üç grafik (operatörün MetricTile kartları), sunucu sayfalı yol
++// tablosu (arama + metot süzgeci + `?path=` odağı) ve odak başlığı.
++// Kabuk ve veri ExternalHostDetail.tsx'te; işlev eşlemesi functionMap.ts.
++import { useMemo, type ReactNode } from 'react';
++import { HelpTip } from '@/components/coremetry/HelpTip';
++import { SectionHead } from '@/components/coremetry/SectionHead';
++import { DataTable } from '@/components/coremetry/DataTable';
++import type { ColumnDef, DataTableStateInput } from '@/components/coremetry/DataTable';
++import { Input } from '@/components/shadcn/input';
++import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
++import { Button } from '@/components/shadcn/button';
++import { FIELD_SURFACE, FIELD_SM } from '@/components/coremetry/Field/fieldSurface';
++import { Pager } from '@/components/Pager';
++import { ellipsizePathMiddle } from '@/components/ExternalPaths';
++import { MetricTile } from '@/pages/endpoints/MetricTile';
++import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
++import { count, decimal } from '@/lib/format/number';
++import { percent } from '@/lib/format/percent';
++import { errorTone } from '@/lib/format/tone';
++import { t, tf, useLang, type Lang } from '@/lib/i18n';
++import type { ExternalPathRow, ExternalTrendPoint, TimeRange } from '@/lib/types';
++import { externalTrendSeries } from './externalSeries';
++import { EXTERNAL_PATH_SORT_IDS } from './externalParams';
++
++/** Kaynak / uygulanamayan süzgeç beyanı (Databases dürüstlük şeridi, `.dep-strip`). */
++export function HostStrip({ info = false, help, children }: { info?: boolean; help?: string; children: ReactNode }) {
++  return (
++    <div className={info ? 'dep-strip dep-strip--info' : 'dep-strip'}>
++      <span>{children}</span>
++      {help && <HelpTip text={help} />}
++    </div>
++  );
++}
++
++/**
++ * Üç grafik: çağrı/s · hata % · gecikme (p50/p95/p99). Kova genişliği
++ * sunucunun `bucketSec`'i (başlıkta "· 1 dk" / "· 5 dk"); sabit kova yok.
++ * `storageKey` iki kullanım (host / yol odağı) için ayrı panel tercihi.
++ */
++export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pending, storageKey, titleSuffix, onZoom, onZoomReset }: {
++  points: ReadonlyArray<ExternalTrendPoint> | undefined;
++  bucketSec: number | undefined;
++  range: TimeRange;
++  fromSec: number;
++  toSec: number;
++  pending: boolean;
++  storageKey: string;
++  titleSuffix?: string;
++  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
++  onZoomReset?: () => void;
++}) {
++  const lang = useLang();
++  const s = useMemo(() => externalTrendSeries(points, bucketSec, fromSec, toSec), [points, bucketSec, fromSec, toSec]);
++  const title = (key: string) => {
++    const base = t(key, lang);
++    return dbTrendPanelTitle(titleSuffix ? `${base} · ${titleSuffix}` : base, bucketSec, lang);
++  };
++  const empty = pending ? t('extd.chart.loading', lang) : t('extd.chart.empty', lang);
++  return (
++    <div className="ext-charts" data-testid={`${storageKey}-charts`}>
++      <MetricTile label={title('extd.chart.calls')} storageKey={`${storageKey}-calls`}
++        series={s.calls} unit="reqps" range={range} emptyLabel={empty}
++        onZoom={onZoom} onZoomReset={onZoomReset} />
++      <MetricTile label={title('extd.chart.errors')} storageKey={`${storageKey}-errors`}
++        series={s.errors} unit="percent" role="error" range={range} emptyLabel={empty}
++        onZoom={onZoom} onZoomReset={onZoomReset} />
++      <MetricTile label={title('extd.chart.latency')} storageKey={`${storageKey}-latency`}
++        series={s.latency} unit="ms" range={range} emptyLabel={empty}
++        onZoom={onZoom} onZoomReset={onZoomReset} />
++    </div>
++  );
++}
++
++// ── Yol tablosu (sunucu sayfalı; F14'ün halefi) ──────────────────────────
++
++function pathCols(lang: Lang): ColumnDef<ExternalPathRow>[] {
++  return [
++    { id: 'path', label: t('extPaths.path', lang), sortValue: r => r.path, naturalDir: 'asc', flex: true, minWidth: 200, mono: true, priority: 1 },
++    { id: 'methods', label: t('outb.col.methods', lang), width: 110, minWidth: 70, priority: 3 },
++    { id: 'calls', label: t('extd.col.calls', lang), sortValue: r => r.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2 },
++    { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 2,
++      tone: r => errorTone(r.errorRate) },
++    { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: r => r.avgMs ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
++    { id: 'p50Ms', label: 'P50 ms', sortValue: r => r.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
++    { id: 'p95Ms', label: 'P95 ms', sortValue: r => r.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
++    { id: 'p99Ms', label: t('extd.col.p99', lang), sortValue: r => r.p99Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 2 },
++  ];
++}
++
++export interface HostPathsControls {
++  q: string; onQ: (v: string) => void;
++  method: string; onMethod: (v: string) => void; methodOptions: string[];
++  page: number; pageSize: number; hasMore: boolean; total: number; onPage: (p: number) => void;
++  /** Sıralama değişti (başlık tıkı / geri-ileri): sayfa ofseti sıfırlanır. */
++  onSort: () => void;
++}
++
++export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, controls, notes }: {
++  rows: ExternalPathRow[] | undefined;
++  pending: boolean;
++  failed: boolean;
++  focusPath: string;
++  rowHref: (r: ExternalPathRow) => string | undefined;
++  controls: HostPathsControls;
++  notes?: ReactNode;
++}) {
++  const lang = useLang();
++  const cols = useMemo(() => pathCols(lang), [lang]);
++  const filtered = !!controls.q || !!controls.method;
++  const state: DataTableStateInput<ExternalPathRow> = pending ? { kind: 'loading', skeletonRows: 5 }
++    : failed ? { kind: 'error', message: t('extPaths.errDense', lang) }
++    : filtered ? { kind: 'no-match', message: t('outb.paths.noMatch', lang),
++        onClearFilters: () => { controls.onQ(''); controls.onMethod(''); } }
++    : { kind: 'empty', message: t('extPaths.empty', lang) };
++  const methods = [...new Set([...(controls.method ? [controls.method] : []), ...controls.methodOptions])];
++  return (
++    <>
++      <SectionHead id="ext-paths" title={t('extd.paths', lang)}
++        badges={<HelpTip text={t('outb.paths.help', lang)} />}
++        meta={controls.total > 0 ? tf('outb.paths.total', lang, { n: count(controls.total, lang) }) : undefined}
++        actions={(
++          <>
++            <Input type="search" className={`${FIELD_SURFACE} ${FIELD_SM} ext-paths-q`} value={controls.q}
++              onChange={e => controls.onQ(e.target.value)}
++              placeholder={t('outb.paths.search', lang)} aria-label={t('outb.paths.search', lang)} />
++            {methods.length > 0 && (
++              <NativeSelect size="sm" className={FIELD_SURFACE} value={controls.method}
++                onChange={e => controls.onMethod(e.target.value)} aria-label={t('outb.method.aria', lang)}>
++                <NativeSelectOption value="">{t('outb.method.all', lang)}</NativeSelectOption>
++                {methods.map(m => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}
++              </NativeSelect>
++            )}
++          </>
++        )} />
++      {notes}
++      <DataTable<ExternalPathRow>
++        storageKey="external-host-paths"
++        columns={cols}
++        rows={rows ?? []}
++        // Sunucu sayfalı: sıralama SUNUCUDA (chstore outboundPathSortCols);
++        // sıra URL'de (urlOnly) — sayfa sorguyu oradan türetir.
++        sort={{ initial: { id: 'calls', dir: 'desc' }, ids: EXTERNAL_PATH_SORT_IDS, urlOnly: true, onChange: () => controls.onSort(),
++          server: { page: controls.page, pageSize: controls.pageSize, hasMore: controls.hasMore, onPage: controls.onPage } }}
++        getRowKey={r => r.path || '∅'}
++        getRowHref={rowHref}
++        rowLinkReplace
++        openRow={{ isOpen: r => !!focusPath && r.path === focusPath }}
++        state={state}
++        ariaLabel={t('extd.paths', lang)}
++        renderCell={(r, col) => {
++          switch (col.id) {
++            case 'path':
++              return r.path
++                ? <span title={r.path}>{ellipsizePathMiddle(r.path, 72)}</span>
++                : <span className="cell-faint">{t('outb.paths.urlless', lang)}</span>;
++            case 'methods': return (r.methods ?? []).filter(Boolean).join(' · ') || null;
++            case 'calls': return count(r.calls, lang);
++            case 'errorRate': return percent(r.errorRate, lang, { from: 'pct', digits: 2 });
++            case 'avgMs': return r.avgMs ? decimal(r.avgMs, lang) : null;
++            case 'p50Ms': return r.p50Ms ? decimal(r.p50Ms, lang) : null;
++            case 'p95Ms': return r.p95Ms ? decimal(r.p95Ms, lang) : null;
++            case 'p99Ms': return decimal(r.p99Ms, lang);
++          }
++          return null;
++        }} />
++      {(controls.page > 0 || controls.hasMore) && (
++        <Pager mode="offset" count="exact" total={controls.total} page={controls.page} pageSize={controls.pageSize}
++          hasMore={controls.hasMore} onPage={controls.onPage} />
++      )}
++    </>
++  );
++}
++
++/** Odak yolunun başlık satırı: yol + kaldır + yola daralan trace bağlantısı. */
++export function FocusHead({ path, onClear, children }: { path: string; onClear: () => void; children?: ReactNode }) {
++  const lang = useLang();
++  return (
++    <div className="ext-focus-head" data-testid="ext-focus">
++      <span className="ext-focus-head__title mono" title={path}>
++        {tf('outb.focus.title', lang, { p: ellipsizePathMiddle(path, 80) })}
++      </span>
++      <Button variant="secondary" size="sm" onClick={onClear}>{t('outb.focus.clear', lang)}</Button>
++      {children}
++    </div>
++  );
++}
+diff --git a/frontend/src/pages/k5PagesAM.pin.test.ts b/frontend/src/pages/k5PagesAM.pin.test.ts
+index 8c129960d..97fdbbfe4 100644
+--- a/frontend/src/pages/k5PagesAM.pin.test.ts
++++ b/frontend/src/pages/k5PagesAM.pin.test.ts
+@@ -50,7 +50,8 @@ describe('v0.10.929 — sağlıklı durum yeşil almaz (A–M sayfaları)', () =
+   it('External: kategori rozeti tek nötr ton (renkli sözlük yok)', () => {
+     const src = read('./External.tsx');
+     expect(src).not.toContain('CATEGORY_TONE');
+-    expect(src).toContain('return <span className="badge b-gray">{category}</span>;');
++    // v0.10.2671 — rozet DataTable renderCell'inde (CategoryBadge yardımcısı kalktı); ton aynı.
++    expect(src).toContain('<span className="badge b-gray">{r.category}</span>');
+   });
+ 
+   it('Events: deploy kategorisi --text2 (AnnotationLane ile aynı)', () => {
+diff --git a/frontend/src/styles/formatUnityRatchet.test.ts b/frontend/src/styles/formatUnityRatchet.test.ts
+index 41c3a55e2..450fc2cec 100644
+--- a/frontend/src/styles/formatUnityRatchet.test.ts
++++ b/frontend/src/styles/formatUnityRatchet.test.ts
+@@ -290,7 +290,6 @@ const CEIL_RAW: Record<string, number> = {
+   'pages/explore/RepeatsResult.tsx': 1,
+   'pages/explore/SummaryViz.tsx': 2,
+   'pages/explore/TracesResult.tsx': 1,
+-  'pages/External.tsx': 3,
+   'pages/Hosts.tsx': 2,
+   'pages/login/statusLine.ts': 2,
+   'pages/Logs.tsx': 9,
+diff --git a/frontend/src/styles/healthThresholdRatchet.test.ts b/frontend/src/styles/healthThresholdRatchet.test.ts
+index cb398c384..aef548c04 100644
+--- a/frontend/src/styles/healthThresholdRatchet.test.ts
++++ b/frontend/src/styles/healthThresholdRatchet.test.ts
+@@ -63,7 +63,7 @@ const HINT = 'hata oranı eşiği: hücre rengi için lib/format/tone.ts errorTo
+ // 50 / 33 dosya. Dilim 4 (v0.10.2488): 50 → 48 — Service.tsx serviceHeadDot
+ // (>5 / >1, iki satır) kalktı. lib/health.ts healthToken (topoloji düğüm
+ // tonu) eşiği pinli kalır (k5Residue: >5 / >1); errorTone'a geçişi dilim 5.
+-const TOTAL = 46; // 2026-12-20 dış host tam sayfası (External çekmecesi kalktı) 47 → 46; 2026-12-19 tasarım turu E2 48 → 47
++const TOTAL = 45; // v0.10.2671 (External dilim 4, errorTone) 46 → 45; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı) 47 → 46; 2026-12-19 tasarım turu E2 48 → 47
+ const CEIL: Record<string, number> = {
+   'components/DBQueriesPanel.tsx': 1,
+   'components/DependenciesTable.tsx': 2,
+@@ -83,7 +83,6 @@ const CEIL: Record<string, number> = {
+   'pages/AdminStats.tsx': 1,
+   'pages/EndpointDetail.tsx': 1, // 2026-12-19 tasarım turu E2 (grafik kartı alt satır tonu) 2 → 1
+   'pages/Endpoints.tsx': 3,
+-  'pages/External.tsx': 1,
+   'pages/MessagingTopic.tsx': 1,
+   'pages/ServiceBacktrace.tsx': 2,
+   'pages/Traces.tsx': 1,
+diff --git a/frontend/src/styles/i18nLeakRatchet.test.ts b/frontend/src/styles/i18nLeakRatchet.test.ts
+index 4144b13a6..8013abefe 100644
+--- a/frontend/src/styles/i18nLeakRatchet.test.ts
++++ b/frontend/src/styles/i18nLeakRatchet.test.ts
+@@ -188,7 +188,7 @@ describe('topbarTitleRatchet (denetim M10, hedef 0)', () => {
+ // TR/EN ayrımı dosya toplamlarıyla tutuyor ama dil sınıfı ters düşmüş — ör.
+ // PanelEditor 93'ün ~85'i İngilizce; bu test sınıfı yeniden ölçtü.)
+ const TOTAL_TR = 739; // 2026-12-20 dış host tam sayfası (External çekmecesi kalktı, metinler kataloğa) 742 → 741; 2026-12-19 S16 (tek "Logları açıkla": LogsExplain / ServiceLogSummary / LogsAiAnswer / Desenleri anlat kalktı) 752 → 742; 2026-12-19 audit S9 (Logs araç çubuğu + Görünüm ▾ + servis başlığı TR / EN) 768 → 752; 2026-12-18 Databases tur 2 (liste + detay kataloğa) 778 → 768; filtre çubuğu FAZ 4 (Logs) FilterChipRow + FilterChipEditor silindi 783 → 778; 2026-12-16 /services toplam satırı ve Δ kolon ipucu kalktı 784 → 783; 2026-12-14 Infrastructure sekmesi TR / EN 817 → 784; v0.10.2564 HeadMenu + Inbox çipleri 819 → 817; v0.10.2486 dilim 2: 954 → 825; v0.10.2498 Healthcheck düğmesi 825 → 824; v0.10.2529 CoSRE Not/Düzelt 824 → 819
+-const TOTAL_EN = 1603; // 2026-12-20 dış host tam sayfası (External çekmecesi kalktı, metinler kataloğa) 1612 → 1605; 2026-12-19 S16 (tek "Logları açıkla") 1615 → 1612; 2026-12-19 audit S9 (Logs araç çubuğu + Görünüm ▾ + servis başlığı TR / EN) 1638 → 1615; 2026-12-19 Messaging tur 2 (liste, topic sayfası, çekmece, Kafka tabloları TR / EN) 1679 → 1638; 2026-12-19 tasarım turu (Endpoints / Databases: grafik kartı alt satırları, yol kaynağı cümlesi kataloğa) 1685 → 1679; 2026-12-18 Databases tur 2 + detay grafikleri + Receiver paneli 1734 → 1685; 2026-12-18 Endpoints tur 2 (detay hata başlığı + Compare ipucu kataloğa) 1736 → 1734; 2026-12-18 Messaging tur 1 (Kafka şeridi topic karosu kataloğa) 1737 → 1736; 2026-12-18 Databases tur 1 (detay ifade kartı alt başlığı kataloğa) 1738 → 1737; 2026-12-18 /services liste kaynağı (env ipucu kataloğa, TR + EN) 1739 → 1738; liste şablonu K27 Problemler satır menüsü (ProblemVerdictRow düğmeleri menüye, satır hücresi yalnız durum) 1740 → 1739; FilterQueryBox silindi 1745 → 1740; dar ekran "Filtreler" düğmesi kataloğa 1746 → 1745; filtre çubuğu FAZ 4 (Logs) FilterChipRow + FilterChipEditor silindi 1750 → 1746; Log Search v2 S2 satır "Çevre loglar" düğmesi kataloğa 1752 → 1750; liste şablonu FAZ 3 (DataTable tip takma adı, 'Record' yanlış pozitifi) 1753 → 1752; services-ui FAZ 3 (sayfa bölündü; tip imzasındaki 'Promise' yanlış pozitifi .ts dosyasına geçti) 1754 → 1753; 2026-12-16 /services toplam satırı, alt şerit metni katalogda 1759 → 1754; 2026-12-16 /hosts çekmecesi kalktı (host entity sayfası) 1765 → 1759; 2026-12-14 Infrastructure sekmesi TR / EN 1777 → 1765; 2026-12-14 Infrastructure tanı cümlesi kataloğa 1778 → 1777; v0.10.2610 metrik sorgu satırı başlıkları 1781 → 1778; v0.10.2609 Explore Configure view 1784 → 1781; v0.10.2564 HeadMenu + Inbox çipleri + deploy sürümü 1787 → 1784; v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
++const TOTAL_EN = 1599; // v0.10.2671 (External dilim 4, liste + karolar kataloğa) 1603 → 1599; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı, metinler kataloğa) 1612 → 1605; 2026-12-19 S16 (tek "Logları açıkla") 1615 → 1612; 2026-12-19 audit S9 (Logs araç çubuğu + Görünüm ▾ + servis başlığı TR / EN) 1638 → 1615; 2026-12-19 Messaging tur 2 (liste, topic sayfası, çekmece, Kafka tabloları TR / EN) 1679 → 1638; 2026-12-19 tasarım turu (Endpoints / Databases: grafik kartı alt satırları, yol kaynağı cümlesi kataloğa) 1685 → 1679; 2026-12-18 Databases tur 2 + detay grafikleri + Receiver paneli 1734 → 1685; 2026-12-18 Endpoints tur 2 (detay hata başlığı + Compare ipucu kataloğa) 1736 → 1734; 2026-12-18 Messaging tur 1 (Kafka şeridi topic karosu kataloğa) 1737 → 1736; 2026-12-18 Databases tur 1 (detay ifade kartı alt başlığı kataloğa) 1738 → 1737; 2026-12-18 /services liste kaynağı (env ipucu kataloğa, TR + EN) 1739 → 1738; liste şablonu K27 Problemler satır menüsü (ProblemVerdictRow düğmeleri menüye, satır hücresi yalnız durum) 1740 → 1739; FilterQueryBox silindi 1745 → 1740; dar ekran "Filtreler" düğmesi kataloğa 1746 → 1745; filtre çubuğu FAZ 4 (Logs) FilterChipRow + FilterChipEditor silindi 1750 → 1746; Log Search v2 S2 satır "Çevre loglar" düğmesi kataloğa 1752 → 1750; liste şablonu FAZ 3 (DataTable tip takma adı, 'Record' yanlış pozitifi) 1753 → 1752; services-ui FAZ 3 (sayfa bölündü; tip imzasındaki 'Promise' yanlış pozitifi .ts dosyasına geçti) 1754 → 1753; 2026-12-16 /services toplam satırı, alt şerit metni katalogda 1759 → 1754; 2026-12-16 /hosts çekmecesi kalktı (host entity sayfası) 1765 → 1759; 2026-12-14 Infrastructure sekmesi TR / EN 1777 → 1765; 2026-12-14 Infrastructure tanı cümlesi kataloğa 1778 → 1777; v0.10.2610 metrik sorgu satırı başlıkları 1781 → 1778; v0.10.2609 Explore Configure view 1784 → 1781; v0.10.2564 HeadMenu + Inbox çipleri + deploy sürümü 1787 → 1784; v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
+ const TOTAL_ADMIN_TR = 1004; // + 7 = Ayarlar › Pipeline trace saklama kartı (yönetim ekranı çevrilmez); + 1 = araç dizisi örnekleri dilim 1 Ayarlar › CoSRE › Değerlendirme havuz listesi (yönetim ekranı çevrilmez); + 28 = OpAMP dilim 1d Settings › Agents sekmesi (liste, çekmece, token'lar; yönetim ekranı çevrilmez); + 1 = v0.10.2582 Ayarlar › CoSRE "Ayrıntı devri" anahtarı; + 4 = v0.10.2579 Ayarlar › Bildirim politikası "Varsayılan SLO" bölümü (yönetim ekranı çevrilmez); + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı (yönetim ekranı çevrilmez); + 2 = v0.10.2498 Ayarlar › Branding "yeni görünüm" kutusu (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 948 + 8 = aynı sürümdeki gölge kuralı ayar ekranı (Settings › ML, yönetim ekranı çevrilmez); + 3 = v0.10.2493 Settings › AI SRE errorDetailRead / shadowVerdict anahtarları; + 1 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi
+ const TOTAL_ADMIN_EN = 1601; // + 6 = 2026-12-20 Settings › Elastic "Severity fields / numeric scale / error marker fields" (yönetim ekranı çevrilmez); + 1 = QA 2026-12-19 Settings › CoSRE profil formu "Presence penalty" alanı (yönetim ekranı çevrilmez); + 1 = 2026-12-19 Settings › CoSRE profil formu "Max concurrent calls" alanı (yönetim ekranı çevrilmez); + 6 = FAZ 1 sorgu güvenilirliği Admin › ClickHouse "Span metric top-N" paneli (yönetim ekranı çevrilmez); + 12 = OpAMP dilim 1d Settings › Agents sekmesi (OpAMP / Collector / token terimleri; yönetim ekranı çevrilmez); + 3 = v0.10.2579 Ayarlar › Bildirim politikası "Varsayılan SLO" bölümü (yönetim ekranı çevrilmez); + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı yer tutucusu (yönetim ekranı çevrilmez); + 1 = v0.10.2539 Ayarlar › Kod entegrasyonu kayıtlı PAT göster / kopyala (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 1562 + 6 = aynı sürümdeki gölge kuralı ayar ekranı; + 2 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi (yer tutucu ad)
+ const TOTAL_TOPBAR_ADMIN = 9; // hedef dışı (Settings 2, System 1, Users 2, settings/UserDetail 4)
+@@ -379,7 +379,6 @@ const CEIL: Record<string, number> = {
+   'pages/EndpointDetail.tsx': 29, // 2026-12-19 tasarım turu E2 30 → 29
+   'pages/Endpoints.tsx': 25, // 2026-12-19 tasarım turu E4 30 → 25
+   'pages/Events.tsx': 19,
+-  'pages/External.tsx': 4,
+   'pages/Hosts.tsx': 1,
+   'pages/Inbox.tsx': 20,
+   'pages/Logs.tsx': 15,
+diff --git a/frontend/src/styles/inlineStyleRatchet.test.ts b/frontend/src/styles/inlineStyleRatchet.test.ts
+index 0fb062047..80da562e7 100644
+--- a/frontend/src/styles/inlineStyleRatchet.test.ts
++++ b/frontend/src/styles/inlineStyleRatchet.test.ts
+@@ -29,7 +29,7 @@ const CEILINGS: Record<Page, number> = {
+   Shell: 16, // 5 — etkileşim P2: 43 → 16 (⌘K cmdk)
+   Clusters: 1, // Clusters S12: 10 → 1 (üç tablo coremetry/DataTable'a); Clusters S9: 12 → 10 (eski iş yükü tablosu namespace detayına taşındı); Clusters S7: 27 → 12 (Overview kutuları + alarm paneli sınıfa); Clusters S6: 29 → 27 (Nodes hücreleri kolon kimliğiyle); Clusters S5: 53 → 29 (detay başlığı + süzgeç/sekme satırı + çekmece + alarm başlığı; NamespaceCombobox 9 → 0; kalan Clusters.tsx 29); Clusters S4: 77 → 53 (liste görünümü + Overview kart boşlukları; kalan Clusters.tsx 44 + NamespaceCombobox 9); Clusters S2: 123 → 77 (pages/clusters çizimleri sınıfa; kalan Clusters.tsx 68 + NamespaceCombobox 9). TOTAL bu dilimde inmedi: paralel dilimlerle aynı satır, Parti A sonunda tek seferde düşer
+ };
+-const TOTAL = 3413; // liste şablonu K24 / K27 Problemler (toplu çubuk ve satır eylemleri coremetry/problems'a, Inbox.tsx 22 → 16): 3419 → 3413; dar kontrol hücreleri .cell-ctl (Inbox 24 → 22, Endpoints 28 → 26): 3423 → 3419; liste şablonu FAZ 4 Inbox (Inbox.tsx 29 → 24): tavan ÖLÇÜLEN ağaç toplamına çekildi (önceki elle düşümler ölçümün 106 üstünde kalmıştı, Messaging sonrası ölçülen 3428): 3534 → 3423; liste şablonu FAZ 4 Messaging (Messaging.tsx 3 → 2): 3535 → 3534; liste şablonu FAZ 4 Endpoints (Endpoints.tsx 41 → 28): 3548 → 3535; filtre çubuğu FAZ 3 (Traces marginLeft boşluğu): 3549 → 3548; liste şablonu FAZ 4 Databases (Databases.tsx 13 → 8): 3554 → 3549; services-ui FAZ 3 (Services.tsx 14 → 1; kalan refreshing opaklığı hesaplanmış): 3567 → 3554; v0.10.2467 (TraceMinimap silindi): 3568 → 3567; v0.10.2208 (span Ask CoSRE düğmesi): 3569 → 3568; v0.10.2207 (Trace Metrics sadeleşti, iki swatch): 3571 → 3569; Clusters S12 (ölçüldü): 3580 → 3571; Clusters S10 (ölçüldü, /pod 7 → 3): 3584 → 3580; Clusters S9 (ölçüldü): 3586 → 3584; Clusters S7 (ölçüldü): 3601 → 3586; Clusters S6 (ölçüldü): 3638 → 3601; Clusters Parti A sonu (S5, ölçüldü): 3881 → 3638 (Clusters S2/S4/S5 + düşürülmemiş paralel dilimler); Traces shadcn S6: 3887 → 3881; Traces shadcn S3b: 3914 → 3887; Traces shadcn S3a: 3946 → 3914; v0.10.1906 (Login shadcn + Tailwind, 30 satır içi stil silindi): 3976 → 3946; v0.10.1867 (Explore eski panelleri + ExploreViz silindi): 3999 → 3976; v0.10.1865 (Metrics Explorer 2.5): 4010 → 3999; v0.10.1863 (Metrics Explorer 2.3): 4011 → 4010; v0.10.1854 (Logs süzgeç satırı): 4015 → 4011; v0.10.1853 (Logs alan kenar çubuğu): 4037 → 4015; v0.10.1821 (Logs sorgu çubuğu): 4044 → 4037; Faz 2 dilim 1 R18 (Settings kapanışı): 4060 → 4044; Faz 2 dilim 1 R15 (Argo CD): 4062 → 4060; Faz 2 dilim 1 R17 (Anomaly): 4284 → 4062; Faz 2 dilim 1 R16 (Oracle): 4298 → 4284; Faz 2 dilim 1 R14 (işletim): 4427 → 4298; Faz 2 dilim 1 R13 (DevOps + MCP): 4557 → 4427; Faz 2 dilim 1 R12 (AI SRE + Knowledge): 4661 → 4557; Faz 2 dilim 1 R11 (CoSRE): 4752 → 4661; Faz 2 dilim 1 R10 (erişim): 4894 → 4752; 449 dosya (plan §3.2 v0.10.1604 ölçümü 5,244; aradaki sürümler +15) — Faz 2 dilim 1 R7: 5259 → 5209; CoSRE 2b B1: 5209 → 5208; etkileşim P2: 5180 (⌘K −27, aradaki sürümler −1); R8: 5180 → 4999; R9: 4999 → 4894
++const TOTAL = 3383; // v0.10.2671 (External dilim 4: liste satır içi stilleri sınıfa; tavan ölçülen ağaç toplamına çekildi): 3413 → 3383; liste şablonu K24 / K27 Problemler (toplu çubuk ve satır eylemleri coremetry/problems'a, Inbox.tsx 22 → 16): 3419 → 3413; dar kontrol hücreleri .cell-ctl (Inbox 24 → 22, Endpoints 28 → 26): 3423 → 3419; liste şablonu FAZ 4 Inbox (Inbox.tsx 29 → 24): tavan ÖLÇÜLEN ağaç toplamına çekildi (önceki elle düşümler ölçümün 106 üstünde kalmıştı, Messaging sonrası ölçülen 3428): 3534 → 3423; liste şablonu FAZ 4 Messaging (Messaging.tsx 3 → 2): 3535 → 3534; liste şablonu FAZ 4 Endpoints (Endpoints.tsx 41 → 28): 3548 → 3535; filtre çubuğu FAZ 3 (Traces marginLeft boşluğu): 3549 → 3548; liste şablonu FAZ 4 Databases (Databases.tsx 13 → 8): 3554 → 3549; services-ui FAZ 3 (Services.tsx 14 → 1; kalan refreshing opaklığı hesaplanmış): 3567 → 3554; v0.10.2467 (TraceMinimap silindi): 3568 → 3567; v0.10.2208 (span Ask CoSRE düğmesi): 3569 → 3568; v0.10.2207 (Trace Metrics sadeleşti, iki swatch): 3571 → 3569; Clusters S12 (ölçüldü): 3580 → 3571; Clusters S10 (ölçüldü, /pod 7 → 3): 3584 → 3580; Clusters S9 (ölçüldü): 3586 → 3584; Clusters S7 (ölçüldü): 3601 → 3586; Clusters S6 (ölçüldü): 3638 → 3601; Clusters Parti A sonu (S5, ölçüldü): 3881 → 3638 (Clusters S2/S4/S5 + düşürülmemiş paralel dilimler); Traces shadcn S6: 3887 → 3881; Traces shadcn S3b: 3914 → 3887; Traces shadcn S3a: 3946 → 3914; v0.10.1906 (Login shadcn + Tailwind, 30 satır içi stil silindi): 3976 → 3946; v0.10.1867 (Explore eski panelleri + ExploreViz silindi): 3999 → 3976; v0.10.1865 (Metrics Explorer 2.5): 4010 → 3999; v0.10.1863 (Metrics Explorer 2.3): 4011 → 4010; v0.10.1854 (Logs süzgeç satırı): 4015 → 4011; v0.10.1853 (Logs alan kenar çubuğu): 4037 → 4015; v0.10.1821 (Logs sorgu çubuğu): 4044 → 4037; Faz 2 dilim 1 R18 (Settings kapanışı): 4060 → 4044; Faz 2 dilim 1 R15 (Argo CD): 4062 → 4060; Faz 2 dilim 1 R17 (Anomaly): 4284 → 4062; Faz 2 dilim 1 R16 (Oracle): 4298 → 4284; Faz 2 dilim 1 R14 (işletim): 4427 → 4298; Faz 2 dilim 1 R13 (DevOps + MCP): 4557 → 4427; Faz 2 dilim 1 R12 (AI SRE + Knowledge): 4661 → 4557; Faz 2 dilim 1 R11 (CoSRE): 4752 → 4661; Faz 2 dilim 1 R10 (erişim): 4894 → 4752; 449 dosya (plan §3.2 v0.10.1604 ölçümü 5,244; aradaki sürümler +15) — Faz 2 dilim 1 R7: 5259 → 5209; CoSRE 2b B1: 5209 → 5208; etkileşim P2: 5180 (⌘K −27, aradaki sürümler −1); R8: 5180 → 4999; R9: 4999 → 4894
+ const MIGRATED: Page[] = ['RemoteCluster', 'Settings']; // Faz 2 dilim 1 R7 — pilot; R18 — Settings (her dosya 0)
+ 
+ function walk(dir: string, out: string[] = []): string[] {
+diff --git a/frontend/src/styles/uiImportRatchet.test.ts b/frontend/src/styles/uiImportRatchet.test.ts
+index e79767e82..070143c7e 100644
+--- a/frontend/src/styles/uiImportRatchet.test.ts
++++ b/frontend/src/styles/uiImportRatchet.test.ts
+@@ -84,7 +84,7 @@ const CEILINGS: Record<string, number> = {
+   // gövdesi ui/DataTable'ı SARIYOR (plan §6: "thin wrapper over today's
+   // code"): DataTable.tsx (gövde) + types.ts (bugünkü tiplerin yeniden dışa
+   // aktarımı). Benimseme değil, halef; gövde Traces diliminde değişince düşer.
+-  DataTable: 106, // Clusters S12 (Clusters.tsx → coremetry/DataTable): 107 → 106; Faz 2 dilim 1 R15 (Argo CD): 110 → 107; Faz 2 dilim 1 R14 (işletim): 111 → 110; R9 artığı (ChannelsTab → coremetry/DataTable renderHeader): 112 → 111; Faz 2 dilim 1 R12 (AI SRE + Knowledge): 114 → 112; Faz 2 dilim 1 R11 (CoSRE): 117 → 114; Faz 2 dilim 1 R10 (erişim): 121 → 117; Faz 2 dilim 1 R7: 128 → 127 (SpanClusterValuesPanel); R8: 127 → 124; R9: 124 → 121
++  DataTable: 104, // v0.10.2671 (External liste → coremetry/DataTable; ölçülen 104, önceki dilimlerden düşürülmemiş −1 dahil): 106 → 104; Clusters S12 (Clusters.tsx → coremetry/DataTable): 107 → 106; Faz 2 dilim 1 R15 (Argo CD): 110 → 107; Faz 2 dilim 1 R14 (işletim): 111 → 110; R9 artığı (ChannelsTab → coremetry/DataTable renderHeader): 112 → 111; Faz 2 dilim 1 R12 (AI SRE + Knowledge): 114 → 112; Faz 2 dilim 1 R11 (CoSRE): 117 → 114; Faz 2 dilim 1 R10 (erişim): 121 → 117; Faz 2 dilim 1 R7: 128 → 127 (SpanClusterValuesPanel); R8: 127 → 124; R9: 124 → 121
+   Badge: 49, // Faz 2 dilim 1 R15 (Argo CD): 52 → 49; Faz 2 dilim 1 R16 (Oracle): 53 → 52; Faz 2 dilim 1 R13 (DevOps + MCP): 54 → 53; Faz 2 dilim 1 R11 (CoSRE): 58 → 54; R7: 63 → 61; CoSRE 2b B1: 61 → 60 (CosreV2StatusLine → coremetry Field); R8: 60 → 58
+   IconButton: 42, // Clusters S5 (NamespaceCombobox ✕ → shadcn Button): 45 → 42 (ölçüldü; fark −1 bu dilim, −2 önceki dilimlerden düşürülmemiş); Clusters S4 (namespace trend düğmesi → shadcn Button): 46 → 45; Traces shadcn S4 (kiosk + şerit katla → shadcn Button): 47 → 46; v0.10.1853 (Logs alan kenar çubuğu): 48 → 47; Faz 2 dilim 1 R15 (Argo CD): 50 → 48
+   Field: 19, // Faz 2 dilim 1 R15 (Argo CD): 22 → 19; Faz 2 dilim 1 R16 (Oracle): 23 → 22; Faz 2 dilim 1 R14 (işletim): 24 → 23; Faz 2 dilim 1 R13 (DevOps + MCP): 25 → 24; Faz 2 dilim 1 R12 (AI SRE + Knowledge): 27 → 25; Faz 2 dilim 1 R11 (CoSRE): 29 → 27; Faz 2 dilim 1 R10 (erişim): 30 → 29; R7: 37 → 36; R8: 36 → 31; R9: 31 → 30
+diff --git a/internal/api/external.go b/internal/api/external.go
+index 3fcf93760..b1d795c6e 100644
+--- a/internal/api/external.go
++++ b/internal/api/external.go
+@@ -8,9 +8,9 @@ package api
+ // 1 ve 3): üç uç outbound_summary_{1m,5m} MV'lerinden okur (Dilim 2), kavram
+ // ve SQL internal/chstore/outbound_read.go.
+ //
+-//	GET /api/external?from=&to=&env=&scope=&q=&envelope=
++//	GET /api/external?from=&to=&env=&scope=&q=
+ //	GET /api/external/host?host=&from=&to=&env=&scope=
+-//	GET /api/external/host/paths?host=&from=&to=&env=&scope=&q=&sort=&order=&limit=&offset=&path=
++//	GET /api/external/host/paths?host=&from=&to=&env=&scope=&q=&method=&sort=&order=&limit=&offset=&path=
+ //
+ // Kaynak: pencere ≤ 6 sa ve 1m tablo pencere başını kapsıyorsa 1m, aksi 5m;
+ // MV pencere başını hiç kapsamıyorsa (geri dolum yok) bugünkü okuma — liste
+@@ -18,11 +18,13 @@ package api
+ // alanıyla söyler. scope: external (varsayılan; bugünkü /api/external
+ // kümesi) | all (MV'deki her giden host).
+ //
+-// YANIT SÖZLEŞMESİ: FE Dilim 4'e kadar eski alanlarla çalışıyor. Liste
+-// varsayılan olarak bugünkü gibi ÇIPLAK DİZİ döner (satırlara yeni alanlar
+-// eklenir: p50Ms, p95Ms, spark); zarf (source, bucketSec, sparkStepSec,
+-// envIgnored, scopeIgnored) yalnız ?envelope=1 ile. Detay nesnesi bugünkü
+-// alanların hepsini taşır, yenileri ekler (summary, source, bucketSec, …).
++// YANIT SÖZLEŞMESİ: v0.10.2671 (Dilim 4, operatör kararı 2026-12-20) —
++// liste TEK biçimde döner: zarf (hosts, source, bucketSec, sparkStepSec,
++// envIgnored, scopeIgnored). Dilim 3'ün çıplak dizi yolu ve ?envelope=
++// parametresi FE zarfa geçtiği commit'te kaldırıldı (geri uyumluluk şimi
++// yok; tek tüketici /external sayfasıydı). Detay nesnesi çekmece alanlarını
++// taşımayı sürdürür (topoloji düğüm kartı /api/external/host okuyor).
++// Yol sayfası ?method= ile metoda süzülür (satırlar + ?path= odak trendi).
+ //
+ // NEDEN kendi dosyasında + registerRoutesExtra: api.go büyümez
+ // (TestApiGoDoesNotGrow). v0.10.2669 aile kaydı api.go'dan buraya taşındı
+@@ -62,27 +64,29 @@ const (
+ 	externalQMax    = 200
+ 	externalHostMax = 512
+ 	externalPathMax = 1024
++	// externalMethodMax — HTTP metodu ya da rpc.system; ikisi de kısa.
++	externalMethodMax = 32
+ )
+ 
+ // externalKeyInput — önbellek anahtarının girdileri. Yeni bir parametre
+ // eklenirse BURAYA eklenir; externalKey hepsini hash'ler
+ // (external_key_test.go her alanın anahtarı değiştirdiğini pinler).
+ type externalKeyInput struct {
+-	Kind     string // list | host | paths
+-	Host     string
+-	Path     string
+-	HasPath  bool // ?path= verildi mi ("" = URL'siz yol, odak yok'tan ayrı)
+-	Env      string
+-	Scope    chstore.OutboundScope
+-	Q        string
+-	Sort     string
+-	Order    string
+-	Limit    int
+-	Offset   int
+-	Envelope bool
+-	Table    string // okuma planı
+-	MV       bool
+-	Bucket   string // cacheBucket(from, to)
++	Kind    string // list | host | paths
++	Host    string
++	Path    string
++	HasPath bool // ?path= verildi mi ("" = URL'siz yol, odak yok'tan ayrı)
++	Env     string
++	Scope   chstore.OutboundScope
++	Q       string
++	Method  string // yalnız paths (v0.10.2671)
++	Sort    string
++	Order   string
++	Limit   int
++	Offset  int
++	Table   string // okuma planı
++	MV      bool
++	Bucket  string // cacheBucket(from, to)
+ }
+ 
+ // externalKey — SAF: alanlar NUL ile ayrılı FNV-64a (dbDetailTrendKey
+@@ -91,13 +95,15 @@ func externalKey(in externalKeyInput) string {
+ 	h := fnv.New64a()
+ 	for _, f := range []string{
+ 		in.Kind, in.Host, in.Path, strconv.FormatBool(in.HasPath), in.Env, string(in.Scope), in.Q,
+-		in.Sort, in.Order, strconv.Itoa(in.Limit), strconv.Itoa(in.Offset), strconv.FormatBool(in.Envelope),
++		in.Method, in.Sort, in.Order, strconv.Itoa(in.Limit), strconv.Itoa(in.Offset),
+ 		in.Table, strconv.FormatBool(in.MV),
+ 	} {
+ 		h.Write([]byte(f))
+ 		h.Write([]byte{0})
+ 	}
+-	return fmt.Sprintf("external:v2:%s:%x:%s", in.Kind, h.Sum64(), in.Bucket)
++	// v3: v0.10.2671 — liste yükü tek biçim (zarf); eski sürümün çıplak dizi
++	// slotu aynı anahtarla okunmasın.
++	return fmt.Sprintf("external:v3:%s:%x:%s", in.Kind, h.Sum64(), in.Bucket)
+ }
+ 
+ // externalCommon — üç ucun ortak girdileri; hata → 400 metni.
+@@ -147,19 +153,11 @@ func (s *Server) getExternalHosts(w http.ResponseWriter, r *http.Request) {
+ 		writeJSONError(w, http.StatusBadRequest, bad)
+ 		return
+ 	}
+-	envelope := r.URL.Query().Get("envelope") == "1"
+ 	plan := s.store.OutboundPlan(r.Context(), c.from, c.to)
+ 	key := externalKey(externalKeyInput{Kind: "list", Env: c.env, Scope: c.scope, Q: c.q,
+-		Envelope: envelope, Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
++		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
+ 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
+-		page, err := s.store.GetOutboundHosts(ctx, plan, c.readQuery())
+-		if err != nil {
+-			return nil, err
+-		}
+-		if envelope {
+-			return page, nil
+-		}
+-		return page.Hosts, nil
++		return s.store.GetOutboundHosts(ctx, plan, c.readQuery())
+ 	})
+ }
+ 
+@@ -208,6 +206,11 @@ func (s *Server) getExternalHostPaths(w http.ResponseWriter, r *http.Request) {
+ 		}
+ 		focus = &path
+ 	}
++	method := strings.TrimSpace(qs.Get("method"))
++	if len(method) > externalMethodMax {
++		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("method en çok %d bayt", externalMethodMax))
++		return
++	}
+ 	srt := chstore.ParseOutboundPathsSort(qs.Get("sort"), qs.Get("order"))
+ 	order := "asc"
+ 	if srt.Desc {
+@@ -217,9 +220,11 @@ func (s *Server) getExternalHostPaths(w http.ResponseWriter, r *http.Request) {
+ 	limit, offset := chstore.ClampOutboundPaging(parseInt(qs.Get("limit"), 50), parseInt(qs.Get("offset"), 0), 50)
+ 	plan := s.store.OutboundPlan(r.Context(), c.from, c.to)
+ 	key := externalKey(externalKeyInput{Kind: "paths", Host: host, Path: path, HasPath: hasPath,
+-		Env: c.env, Scope: c.scope, Q: c.q, Sort: srt.Key, Order: order, Limit: limit, Offset: offset,
++		Env: c.env, Scope: c.scope, Q: c.q, Method: method, Sort: srt.Key, Order: order, Limit: limit, Offset: offset,
+ 		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
+ 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
+-		return s.store.GetOutboundHostPaths(ctx, plan, host, c.readQuery(), srt, limit, offset, focus)
++		rq := c.readQuery()
++		rq.Method = method
++		return s.store.GetOutboundHostPaths(ctx, plan, host, rq, srt, limit, offset, focus)
+ 	})
+ }
+diff --git a/internal/api/external_key_test.go b/internal/api/external_key_test.go
+index 419ac3bf1..ebb920765 100644
+--- a/internal/api/external_key_test.go
++++ b/internal/api/external_key_test.go
+@@ -3,7 +3,7 @@ package api
+ // external_key_test.go — v0.10.2669 (External audit Dilim 3). /api/external
+ // üç ucunun önbellek anahtarı TÜM girdileri taşır (CLAUDE.md cache key
+ // kuralı, v0.5.187 çapraz zehirlenme): host, path (+ verilip verilmediği),
+-// env, scope, q, sort, order, limit, offset, envelope, okuma planı (tablo +
++// env, scope, q, method (v0.10.2671), sort, order, limit, offset, okuma planı (tablo +
+ // MV/geri dönüş) ve pencere kovası. Biri unutulursa iki farklı isteğin
+ // yükü aynı slottan servis edilir — ör. "Tümü" kapsamının listesi "Dış"
+ // isteğine, ya da topology geri dönüşünün yükü MV dolduktan sonra.
+@@ -20,8 +20,8 @@ import (
+ 
+ func TestExternalKeyHashesEveryInput(t *testing.T) {
+ 	base := externalKeyInput{Kind: "paths", Host: "api.vendor.test", Path: "/v1/x", HasPath: true,
+-		Env: "prod", Scope: chstore.OutboundScopeExternal, Q: "v1", Sort: "calls", Order: "desc",
+-		Limit: 50, Offset: 0, Envelope: false, Table: "outbound_summary_1m", MV: true, Bucket: "live:1h0m0s"}
++		Env: "prod", Scope: chstore.OutboundScopeExternal, Q: "v1", Method: "GET", Sort: "calls", Order: "desc",
++		Limit: 50, Offset: 0, Table: "outbound_summary_1m", MV: true, Bucket: "live:1h0m0s"}
+ 	k0 := externalKey(base)
+ 	if k0 != externalKey(base) {
+ 		t.Fatal("anahtar kararlı değil")
+@@ -30,21 +30,21 @@ func TestExternalKeyHashesEveryInput(t *testing.T) {
+ 		t.Errorf("aile öneki: %s", k0)
+ 	}
+ 	mut := map[string]func(*externalKeyInput){
+-		"Kind":     func(i *externalKeyInput) { i.Kind = "host" },
+-		"Host":     func(i *externalKeyInput) { i.Host = "api.vendor.test2" },
+-		"Path":     func(i *externalKeyInput) { i.Path = "/v1/y" },
+-		"HasPath":  func(i *externalKeyInput) { i.HasPath = false },
+-		"Env":      func(i *externalKeyInput) { i.Env = "uat" },
+-		"Scope":    func(i *externalKeyInput) { i.Scope = chstore.OutboundScopeAll },
+-		"Q":        func(i *externalKeyInput) { i.Q = "v2" },
+-		"Sort":     func(i *externalKeyInput) { i.Sort = "p99Ms" },
+-		"Order":    func(i *externalKeyInput) { i.Order = "asc" },
+-		"Limit":    func(i *externalKeyInput) { i.Limit = 51 },
+-		"Offset":   func(i *externalKeyInput) { i.Offset = 50 },
+-		"Envelope": func(i *externalKeyInput) { i.Envelope = true },
+-		"Table":    func(i *externalKeyInput) { i.Table = "outbound_summary_5m" },
+-		"MV":       func(i *externalKeyInput) { i.MV = false },
+-		"Bucket":   func(i *externalKeyInput) { i.Bucket = "live:6h0m0s" },
++		"Kind":    func(i *externalKeyInput) { i.Kind = "host" },
++		"Host":    func(i *externalKeyInput) { i.Host = "api.vendor.test2" },
++		"Path":    func(i *externalKeyInput) { i.Path = "/v1/y" },
++		"HasPath": func(i *externalKeyInput) { i.HasPath = false },
++		"Env":     func(i *externalKeyInput) { i.Env = "uat" },
++		"Scope":   func(i *externalKeyInput) { i.Scope = chstore.OutboundScopeAll },
++		"Q":       func(i *externalKeyInput) { i.Q = "v2" },
++		"Method":  func(i *externalKeyInput) { i.Method = "POST" },
++		"Sort":    func(i *externalKeyInput) { i.Sort = "p99Ms" },
++		"Order":   func(i *externalKeyInput) { i.Order = "asc" },
++		"Limit":   func(i *externalKeyInput) { i.Limit = 51 },
++		"Offset":  func(i *externalKeyInput) { i.Offset = 50 },
++		"Table":   func(i *externalKeyInput) { i.Table = "outbound_summary_5m" },
++		"MV":      func(i *externalKeyInput) { i.MV = false },
++		"Bucket":  func(i *externalKeyInput) { i.Bucket = "live:6h0m0s" },
+ 	}
+ 	// Her alan için bir mutasyon olmalı — yeni alan eklenip teste
+ 	// eklenmezse bu test düşer.
+diff --git a/internal/chstore/outbound_read.go b/internal/chstore/outbound_read.go
+index 4953d6d5e..5925e2a16 100644
+--- a/internal/chstore/outbound_read.go
++++ b/internal/chstore/outbound_read.go
+@@ -264,6 +264,11 @@ type OutboundReadQuery struct {
+ 	Env      string // deploy_env; boş = tümü
+ 	Scope    OutboundScope
+ 	Q        string // liste: host araması; yol sayfası: yol araması (harf duyarsız alt dizgi)
++	// Method — v0.10.2671 (Dilim 4, operatör kararı 2026-12-20 "yol detayına
++	// metot süzgeci"): YALNIZ yol sayfası (satırlar + odak trendi) okur; MV'nin
++	// method kolonuna eşitlik (http_method | rpc_system). Liste ve detay
++	// okumaları bu alanı görmez (detay temizler).
++	Method string
+ }
+ 
+ // outboundHostsSQL — SAF: liste. Bind: bucketStart, to, [env], [q], [kapsam ×4].
+@@ -336,8 +341,8 @@ type ExternalSparkPoint struct {
+ 	Errors uint64 `json:"errors"`
+ }
+ 
+-// ExternalHostsPage — /api/external zarfı (envelope=1). Varsayılan yanıt
+-// bugünkü gibi çıplak Hosts dizisi (FE Dilim 4'e kadar).
++// ExternalHostsPage — /api/external yanıtı. v0.10.2671 (Dilim 4, operatör
++// kararı): tek biçim bu zarf; çıplak dizi yolu ve ?envelope= kaldırıldı.
+ type ExternalHostsPage struct {
+ 	Hosts        []ExternalHost `json:"hosts"`
+ 	Source       string         `json:"source"`
+@@ -485,12 +490,15 @@ type ExternalHostSummary struct {
+ }
+ 
+ // outboundHostWhere — tek host okumalarının WHERE'i (ORDER BY öneki host).
+-// Bind: host, [path], bucketStart, to, [env], [q].
+-func outboundHostWhere(hasPath, hasEnv, hasQ bool) string {
++// Bind: host, [path], [method], bucketStart, to, [env], [q].
++func outboundHostWhere(hasPath, hasMethod, hasEnv, hasQ bool) string {
+ 	p := ""
+ 	if hasPath {
+ 		p = " AND path = ?"
+ 	}
++	if hasMethod {
++		p += " AND method = ?"
++	}
+ 	return `
+ 		WHERE host = ?` + p + `
+ 		  AND time_bucket >= ? AND time_bucket < ?` + outboundEnvQ("path", hasEnv, hasQ)
+@@ -501,7 +509,7 @@ func outboundSummarySQL(table string, hasEnv bool) string {
+ 	return `
+ 		SELECT ` + outboundREDCols + `,
+ 		       uniqExact(service_name) AS callers
+-		FROM ` + outboundTableOf(table) + outboundHostWhere(false, hasEnv, false) + `
++		FROM ` + outboundTableOf(table) + outboundHostWhere(false, false, hasEnv, false) + `
+ 		LIMIT 1
+ 		` + outboundSettings()
+ }
+@@ -512,19 +520,19 @@ func outboundCallersSQL(table string, hasEnv bool) string {
+ 		SELECT service_name,
+ 		       ` + outboundREDCols + `,
+ 		       ` + outboundLabelsSQL(5) + ` AS labels
+-		FROM ` + outboundTableOf(table) + outboundHostWhere(false, hasEnv, false) + `
++		FROM ` + outboundTableOf(table) + outboundHostWhere(false, false, hasEnv, false) + `
+ 		GROUP BY service_name
+ 		ORDER BY calls DESC, service_name ASC
+ 		LIMIT ` + fmt.Sprint(outboundCallersLimit) + `
+ 		` + outboundSettings()
+ }
+ 
+-// outboundTrendSQL — SAF: tek hostun (ya da host+yolun) kova serisi.
+-func outboundTrendSQL(table string, hasPath, hasEnv bool) string {
++// outboundTrendSQL — SAF: tek hostun (ya da host+yolun[+metodun]) kova serisi.
++func outboundTrendSQL(table string, hasPath, hasMethod, hasEnv bool) string {
+ 	return `
+ 		SELECT toInt64(toUnixTimestamp(time_bucket)) AS bucket,
+ 		       ` + outboundREDCols + `
+-		FROM ` + outboundTableOf(table) + outboundHostWhere(hasPath, hasEnv, false) + `
++		FROM ` + outboundTableOf(table) + outboundHostWhere(hasPath, hasMethod, hasEnv, false) + `
+ 		GROUP BY time_bucket
+ 		ORDER BY time_bucket ASC
+ 		LIMIT ` + fmt.Sprint(outboundTrendLimit) + `
+@@ -532,11 +540,14 @@ func outboundTrendSQL(table string, hasPath, hasEnv bool) string {
+ }
+ 
+ // outboundArgs — tek host bind listesi (outboundHostWhere sırası).
+-func outboundArgs(host string, path *string, bucketStart, to time.Time, env, q string) []any {
++func outboundArgs(host string, path *string, method string, bucketStart, to time.Time, env, q string) []any {
+ 	args := []any{host}
+ 	if path != nil {
+ 		args = append(args, *path)
+ 	}
++	if method != "" {
++		args = append(args, method)
++	}
+ 	args = append(args, bucketStart, to)
+ 	if env != "" {
+ 		args = append(args, env)
+@@ -585,7 +596,7 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
+ 	}
+ 	conn := s.telemetryReadConn()
+ 	bucketStart := q.From.Truncate(time.Duration(plan.BucketSec) * time.Second)
+-	args := outboundArgs(host, nil, bucketStart, q.To, q.Env, "")
++	args := outboundArgs(host, nil, "", bucketStart, q.To, q.Env, "")
+ 	hasEnv := q.Env != ""
+ 
+ 	// Özet (karolar).
+@@ -630,7 +641,7 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
+ 	}
+ 
+ 	// Trend.
+-	if d.Trend, err = s.outboundTrend(ctx, table, plan.BucketSec, args, false, hasEnv, bucketStart); err != nil {
++	if d.Trend, err = s.outboundTrend(ctx, table, plan.BucketSec, args, false, false, hasEnv, bucketStart); err != nil {
+ 		return nil, err
+ 	}
+ 
+@@ -638,6 +649,7 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
+ 	// Hata YUTULMAZ ama detayı öldürmez (external.go v0.9.1255 duruşu).
+ 	d.PathsWindowS = int64(q.To.Sub(q.From) / time.Second)
+ 	q.Q = "" // detayın arama girdisi yok; liste araması yol süzgecine sızmasın
++	q.Method = ""
+ 	pg, perr := s.outboundPathsMV(ctx, table, plan.BucketSec, host, q, OutboundPathsSort{Key: "calls", Desc: true}, outboundDetailPaths, 0)
+ 	if perr != nil {
+ 		d.PathsError = perr.Error()
+@@ -648,9 +660,9 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
+ }
+ 
+ // outboundTrend — tek host (ya da host+yol) kova serisi.
+-func (s *Store) outboundTrend(ctx context.Context, table string, bucketSec int, args []any, hasPath, hasEnv bool, bucketStart time.Time) ([]ExternalTrendPoint, error) {
++func (s *Store) outboundTrend(ctx context.Context, table string, bucketSec int, args []any, hasPath, hasMethod, hasEnv bool, bucketStart time.Time) ([]ExternalTrendPoint, error) {
+ 	out := []ExternalTrendPoint{}
+-	rows, err := s.telemetryReadConn().Query(ctx, s.weighSQL(outboundTrendSQL(table, hasPath, hasEnv), bucketStart, table), args...)
++	rows, err := s.telemetryReadConn().Query(ctx, s.weighSQL(outboundTrendSQL(table, hasPath, hasMethod, hasEnv), bucketStart, table), args...)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("external trend (%s): %w", table, err)
+ 	}
+@@ -761,8 +773,9 @@ func ClampOutboundPaging(limit, offset, def int) (int, int) {
+ 
+ // outboundPathsSQL — SAF: tek hostun yol sayfası. total = sayfalamadan önceki
+ // grup sayısı (pencere fonksiyonu GROUP BY'dan sonra koşar). Bind: host,
+-// bucketStart, to, [env], [q], limit, offset.
+-func outboundPathsSQL(table string, sort OutboundPathsSort, hasEnv, hasQ bool) string {
++// [method], bucketStart, to, [env], [q], limit, offset. Metot süzgeci verilince
++// satırlar ve `methods` o metoda daralır (yol başına tek satır kalır).
++func outboundPathsSQL(table string, sort OutboundPathsSort, hasMethod, hasEnv, hasQ bool) string {
+ 	col, ok := outboundPathSortCols[sort.Key]
+ 	if !ok {
+ 		col = "calls"
+@@ -777,7 +790,7 @@ func outboundPathsSQL(table string, sort OutboundPathsSort, hasEnv, hasQ bool) s
+ 		       ` + outboundREDCols + `,
+ 		       errors / nullIf(calls, 0)                                        AS err_rate,
+ 		       count() OVER ()                                                  AS total
+-		FROM ` + outboundTableOf(table) + outboundHostWhere(false, hasEnv, hasQ) + `
++		FROM ` + outboundTableOf(table) + outboundHostWhere(false, hasMethod, hasEnv, hasQ) + `
+ 		GROUP BY path
+ 		ORDER BY ` + col + ` ` + dir + `, path ASC
+ 		LIMIT ? OFFSET ?
+@@ -786,21 +799,25 @@ func outboundPathsSQL(table string, sort OutboundPathsSort, hasEnv, hasQ bool) s
+ 
+ // ExternalPathsPage — /api/external/host/paths yanıtı.
+ type ExternalPathsPage struct {
+-	Host       string             `json:"host"`
+-	Source     string             `json:"source"` // outbound_summary_1m | outbound_summary_5m | spans
+-	BucketSec  int                `json:"bucketSec"`
+-	WindowS    int64              `json:"windowS"` // yolların GERÇEKTEN kapsadığı saniye (ham geri dönüş ≤ 6 sa)
+-	Scope      OutboundScope      `json:"scope"`
+-	Env        string             `json:"env,omitempty"`
+-	EnvIgnored bool               `json:"envIgnored,omitempty"`
+-	OutOfScope bool               `json:"outOfScope,omitempty"`
+-	Sort       string             `json:"sort"`
+-	Order      string             `json:"order"`
+-	Limit      int                `json:"limit"`
+-	Offset     int                `json:"offset"`
+-	Total      uint64             `json:"total"`
+-	Rows       []ExternalPathRow  `json:"rows"`
+-	Focus      *ExternalPathFocus `json:"focus,omitempty"`
++	Host       string        `json:"host"`
++	Source     string        `json:"source"` // outbound_summary_1m | outbound_summary_5m | spans
++	BucketSec  int           `json:"bucketSec"`
++	WindowS    int64         `json:"windowS"` // yolların GERÇEKTEN kapsadığı saniye (ham geri dönüş ≤ 6 sa)
++	Scope      OutboundScope `json:"scope"`
++	Env        string        `json:"env,omitempty"`
++	EnvIgnored bool          `json:"envIgnored,omitempty"`
++	OutOfScope bool          `json:"outOfScope,omitempty"`
++	// v0.10.2671 — metot süzgeci (yalnız MV yolu). Ham geri dönüş yolu metot
++	// kırılımı taşımaz → süzgeç uygulanamaz ve ilan edilir (MethodIgnored).
++	Method        string             `json:"method,omitempty"`
++	MethodIgnored bool               `json:"methodIgnored,omitempty"`
++	Sort          string             `json:"sort"`
++	Order         string             `json:"order"`
++	Limit         int                `json:"limit"`
++	Offset        int                `json:"offset"`
++	Total         uint64             `json:"total"`
++	Rows          []ExternalPathRow  `json:"rows"`
++	Focus         *ExternalPathFocus `json:"focus,omitempty"`
+ }
+ 
+ // ExternalPathFocus — ?path= ile tek yol odaklı trend.
+@@ -820,7 +837,7 @@ func (s *Store) GetOutboundHostPaths(ctx context.Context, plan OutboundPlan, hos
+ 		order = "desc"
+ 	}
+ 	base := &ExternalPathsPage{Host: host, Source: plan.Source(OutboundSourceSpans), BucketSec: plan.BucketSec,
+-		WindowS: int64(q.To.Sub(q.From) / time.Second), Scope: q.Scope, Env: q.Env,
++		WindowS: int64(q.To.Sub(q.From) / time.Second), Scope: q.Scope, Env: q.Env, Method: q.Method,
+ 		Sort: srt.Key, Order: order, Limit: limit, Offset: offset, Rows: []ExternalPathRow{}}
+ 	if host == "" {
+ 		return base, nil
+@@ -845,7 +862,7 @@ func (s *Store) GetOutboundHostPaths(ctx context.Context, plan OutboundPlan, hos
+ 	if focusPath != nil {
+ 		bucketStart := q.From.Truncate(time.Duration(plan.BucketSec) * time.Second)
+ 		pts, err := s.outboundTrend(ctx, table, plan.BucketSec,
+-			outboundArgs(host, focusPath, bucketStart, q.To, q.Env, ""), true, q.Env != "", bucketStart)
++			outboundArgs(host, focusPath, q.Method, bucketStart, q.To, q.Env, ""), true, q.Method != "", q.Env != "", bucketStart)
+ 		if err != nil {
+ 			return nil, err
+ 		}
+@@ -862,9 +879,9 @@ type outboundPathsResult struct {
+ func (s *Store) outboundPathsMV(ctx context.Context, table string, bucketSec int, host string, q OutboundReadQuery,
+ 	srt OutboundPathsSort, limit, offset int) (*outboundPathsResult, error) {
+ 	bucketStart := q.From.Truncate(time.Duration(bucketSec) * time.Second)
+-	args := append(outboundArgs(host, nil, bucketStart, q.To, q.Env, q.Q), limit, offset)
++	args := append(outboundArgs(host, nil, q.Method, bucketStart, q.To, q.Env, q.Q), limit, offset)
+ 	rows, err := s.telemetryReadConn().Query(ctx,
+-		s.weighSQL(outboundPathsSQL(table, srt, q.Env != "", q.Q != ""), bucketStart, table), args...)
++		s.weighSQL(outboundPathsSQL(table, srt, q.Method != "", q.Env != "", q.Q != ""), bucketStart, table), args...)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("external yollar (%s): %w", table, err)
+ 	}
+@@ -891,6 +908,7 @@ func (s *Store) outboundPathsFallback(ctx context.Context, base *ExternalPathsPa
+ 	srt OutboundPathsSort, limit, offset int) (*ExternalPathsPage, error) {
+ 	base.BucketSec = 0
+ 	base.EnvIgnored = q.Env != ""
++	base.MethodIgnored = q.Method != ""
+ 	pFrom, pTo := clampExternalPathsWindow(q.From, q.To)
+ 	base.WindowS = int64(pTo.Sub(pFrom) / time.Second)
+ 	callers, err := s.externalHostCallers(ctx, host, q.From, q.To)
+diff --git a/internal/chstore/outbound_read_chsmoke_test.go b/internal/chstore/outbound_read_chsmoke_test.go
+index b46f33626..61649b2f7 100644
+--- a/internal/chstore/outbound_read_chsmoke_test.go
++++ b/internal/chstore/outbound_read_chsmoke_test.go
+@@ -184,6 +184,19 @@ func TestCHSmokeOutboundRead(t *testing.T) {
+ 			len(pg.Rows[0].Methods) != 1 || pg.Focus == nil || len(pg.Focus.Points) == 0 {
+ 			t.Errorf("%s odak sayfası: %+v focus=%+v", table, pg, pg.Focus)
+ 		}
++		// v0.10.2671 — metot süzgeci: tohumun hepsi GET; POST satır ve odak
++		// noktası döndürmez, GET süzgeçsizle aynı (bind sırası canlı CH'de).
++		qm := qp
++		qm.Method = "GET"
++		if pg, err = st.GetOutboundHostPaths(ctx, plan, hExt, qm, ParseOutboundPathsSort("calls", "desc"), 10, 0, &focus); err != nil ||
++			pg.Total != 2 || pg.Method != "GET" || pg.Focus == nil || len(pg.Focus.Points) == 0 {
++			t.Errorf("%s metot GET: %v %+v", table, err, pg)
++		}
++		qm.Method = "POST"
++		if pg, err = st.GetOutboundHostPaths(ctx, plan, hExt, qm, ParseOutboundPathsSort("calls", "desc"), 10, 0, &focus); err != nil ||
++			pg.Total != 0 || len(pg.Rows) != 0 || pg.Focus == nil || len(pg.Focus.Points) != 0 {
++			t.Errorf("%s metot POST: %v %+v", table, err, pg)
++		}
+ 		qp.Q = "/B"
+ 		if pg, err = st.GetOutboundHostPaths(ctx, plan, hExt, qp, ParseOutboundPathsSort("", ""), 10, 0, nil); err != nil ||
+ 			pg.Total != 1 || pg.Rows[0].Path != "/v1/b" {
+@@ -191,7 +204,7 @@ func TestCHSmokeOutboundRead(t *testing.T) {
+ 		}
+ 
+ 		// EXPLAIN: tek host yol okuması birincil anahtarı host ile kullanır.
+-		sql := outboundPathsSQL(table, ParseOutboundPathsSort("", ""), false, false)
++		sql := outboundPathsSQL(table, ParseOutboundPathsSort("", ""), false, false, false)
+ 		r, err := st.conn.Query(ctx, "EXPLAIN indexes = 1 "+sql, hExt, from, to, 10, 0)
+ 		if err != nil {
+ 			t.Fatalf("%s EXPLAIN: %v", table, err)
+@@ -227,8 +240,9 @@ func TestCHSmokeOutboundRead(t *testing.T) {
+ 	if err != nil || fd.Source != OutboundSourceTopology || fd.Summary == nil || fd.Summary.Calls != 1 || len(fd.Callers) != 1 {
+ 		t.Errorf("geri dönüş detay: %v %+v", err, fd)
+ 	}
+-	fp, err := st.GetOutboundHostPaths(ctx, fb, hExt, OutboundReadQuery{From: from, To: to}, ParseOutboundPathsSort("", ""), 10, 0, nil)
+-	if err != nil || fp.Source != OutboundSourceSpans || fp.Total != 2 || fp.Rows[0].Path != "/v1/a/{id}" || fp.Rows[0].Calls != 3 {
++	// v0.10.2671 — ham yol metot kırılımı taşımaz: süzgeç uygulanmaz, ilan edilir.
++	fp, err := st.GetOutboundHostPaths(ctx, fb, hExt, OutboundReadQuery{From: from, To: to, Method: "POST"}, ParseOutboundPathsSort("", ""), 10, 0, nil)
++	if err != nil || fp.Source != OutboundSourceSpans || !fp.MethodIgnored || fp.Total != 2 || fp.Rows[0].Path != "/v1/a/{id}" || fp.Rows[0].Calls != 3 {
+ 		t.Errorf("geri dönüş yollar: %v %+v", err, fp)
+ 	}
+ 
+diff --git a/internal/chstore/outbound_read_test.go b/internal/chstore/outbound_read_test.go
+index eaf1f162d..e3a41b1c9 100644
+--- a/internal/chstore/outbound_read_test.go
++++ b/internal/chstore/outbound_read_test.go
+@@ -168,13 +168,17 @@ func TestOutboundSQLBounds(t *testing.T) {
+ 			{"liste env+q+kapsam", outboundHostsSQL(table, true, true, scopeSQL), 4 + len(scopeArgs), false},
+ 			{"spark", outboundSparkSQL(table, 120, false), 3, false},
+ 			{"spark env", outboundSparkSQL(table, 120, true), 4, false},
+-			{"özet", outboundSummarySQL(table, false), len(outboundArgs("h", nil, from, to, "", "")), true},
+-			{"özet env", outboundSummarySQL(table, true), len(outboundArgs("h", nil, from, to, "e", "")), true},
+-			{"çağıranlar", outboundCallersSQL(table, true), len(outboundArgs("h", nil, from, to, "e", "")), true},
+-			{"trend", outboundTrendSQL(table, false, false), len(outboundArgs("h", nil, from, to, "", "")), true},
+-			{"odak trend", outboundTrendSQL(table, true, true), len(outboundArgs("h", &p, from, to, "e", "")), true},
+-			{"yollar", outboundPathsSQL(table, OutboundPathsSort{Key: "p95Ms", Desc: true}, true, true),
+-				len(outboundArgs("h", nil, from, to, "e", "q")) + 2, true},
++			{"özet", outboundSummarySQL(table, false), len(outboundArgs("h", nil, "", from, to, "", "")), true},
++			{"özet env", outboundSummarySQL(table, true), len(outboundArgs("h", nil, "", from, to, "e", "")), true},
++			{"çağıranlar", outboundCallersSQL(table, true), len(outboundArgs("h", nil, "", from, to, "e", "")), true},
++			{"trend", outboundTrendSQL(table, false, false, false), len(outboundArgs("h", nil, "", from, to, "", "")), true},
++			{"odak trend", outboundTrendSQL(table, true, false, true), len(outboundArgs("h", &p, "", from, to, "e", "")), true},
++			// v0.10.2671 — metot süzgeçli odak trendi ve yol sayfası.
++			{"odak trend metot", outboundTrendSQL(table, true, true, true), len(outboundArgs("h", &p, "GET", from, to, "e", "")), true},
++			{"yollar", outboundPathsSQL(table, OutboundPathsSort{Key: "p95Ms", Desc: true}, false, true, true),
++				len(outboundArgs("h", nil, "", from, to, "e", "q")) + 2, true},
++			{"yollar metot", outboundPathsSQL(table, OutboundPathsSort{Key: "calls", Desc: true}, true, true, true),
++				len(outboundArgs("h", nil, "POST", from, to, "e", "q")) + 2, true},
+ 		}
+ 		for _, c := range cases {
+ 			for _, must := range []string{"LIMIT ", "max_execution_time = ", "time_bucket >= ? AND time_bucket < ?", "FROM " + want + "\n"} {
+@@ -204,8 +208,8 @@ func TestOutboundSQLWeighable(t *testing.T) {
+ 	cov := weightCov{since: time.Unix(1, 0), full: true}
+ 	for name, sql := range map[string]string{
+ 		"liste":  outboundHostsSQL(outboundTableFine, false, false, ""),
+-		"trend":  outboundTrendSQL(outboundTableFine, false, false),
+-		"yollar": outboundPathsSQL(outboundTableCoarse, OutboundPathsSort{Key: "calls", Desc: true}, false, false),
++		"trend":  outboundTrendSQL(outboundTableFine, false, false, false),
++		"yollar": outboundPathsSQL(outboundTableCoarse, OutboundPathsSort{Key: "calls", Desc: true}, false, false, false),
+ 	} {
+ 		w := weighSQLWith(cov, sql)
+ 		for _, must := range []string{"w_span_count_state", "w_error_count_state", "w_duration_q_state"} {
+@@ -238,12 +242,12 @@ func TestOutboundPathsSortAndPaging(t *testing.T) {
+ 		}
+ 	}
+ 	// Beyaz liste dışı anahtar SQL'e girmez.
+-	if sql := outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: "x; DROP"}, false, false); strings.Contains(sql, "DROP") ||
++	if sql := outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: "x; DROP"}, false, false, false); strings.Contains(sql, "DROP") ||
+ 		!strings.Contains(sql, "ORDER BY calls ASC, path ASC") {
+ 		t.Errorf("sıralama beyaz listesi delindi:\n%s", sql)
+ 	}
+ 	for k, col := range outboundPathSortCols {
+-		if !strings.Contains(outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: k, Desc: true}, false, false), "ORDER BY "+col+" DESC, path ASC") {
++		if !strings.Contains(outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: k, Desc: true}, false, false, false), "ORDER BY "+col+" DESC, path ASC") {
+ 			t.Errorf("sıralama %s → %s SQL'e yansımadı", k, col)
+ 		}
+ 	}
+@@ -332,3 +336,51 @@ func TestOutboundSummaryAndTrendPoint(t *testing.T) {
+ 		}
+ 	}
+ }
++
++// TestOutboundMethodFilter — v0.10.2671 (External audit Dilim 4; operatör
++// kararı 2026-12-20: "yol tablosu yol başına tek satır, yol detayına metot
++// süzgeci"). Metot süzgeci yol sayfasının ve odak trendinin WHERE'ine
++// `method = ?` olarak girer, bind'i host/yol'dan HEMEN sonra ve zaman
++// aralığından önce gelir (outboundHostWhere sırası); süzgeçsiz metin
++// öncekiyle bayt bayt aynı kalır. Bind sırası kayarsa clickhouse-go zaman
++// değerini method kolonuna bağlar — sessiz boş sonuç.
++func TestOutboundMethodFilter(t *testing.T) {
++	to := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
++	from := to.Add(-time.Hour)
++	p := "/v1/x"
++	for _, c := range []struct {
++		name   string
++		sql    string
++		method bool
++	}{
++		{"yollar", outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: "calls", Desc: true}, true, false, false), true},
++		{"odak trend", outboundTrendSQL(outboundTableFine, true, true, false), true},
++		{"yollar süzgeçsiz", outboundPathsSQL(outboundTableFine, OutboundPathsSort{Key: "calls", Desc: true}, false, false, false), false},
++		{"özet", outboundSummarySQL(outboundTableFine, false), false},
++		{"çağıranlar", outboundCallersSQL(outboundTableFine, false), false},
++	} {
++		has := strings.Contains(c.sql, "AND method = ?")
++		if has != c.method {
++			t.Errorf("%s: method yüklemi = %v, beklenen %v:\n%s", c.name, has, c.method, c.sql)
++		}
++		if c.method {
++			// method yüklemi zaman aralığından ÖNCE (bind sırası).
++			if strings.Index(c.sql, "AND method = ?") > strings.Index(c.sql, "time_bucket >= ?") {
++				t.Errorf("%s: method yüklemi zaman aralığından sonra — bind sırası kayar", c.name)
++			}
++		}
++	}
++	args := outboundArgs("h", &p, "GET", from, to, "e", "")
++	want := []any{"h", p, "GET", from, to, "e"}
++	if len(args) != len(want) {
++		t.Fatalf("args = %v", args)
++	}
++	for i := range want {
++		if args[i] != want[i] {
++			t.Errorf("arg %d = %v, beklenen %v", i, args[i], want[i])
++		}
++	}
++	if a := outboundArgs("h", nil, "", from, to, "", ""); len(a) != 3 {
++		t.Errorf("süzgeçsiz args = %v", a)
++	}
++}

@@ -1,0 +1,1136 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index bb2aac4ff..d91f24c99 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18519,3 +18519,33 @@ Kaynak: `docs/audit/external-outbound-audit.md` "Kararlar" (operatör, 2026-12-2
+   bind sayısı), `retention_enforce_test.go` (hedefler); `outbound_summary_chsmoke_test.go` gerçek CH: yeni vakalar +
+   her host için ham geri dönüş yol kümesi = MV yol kümesi. `scripts/chsmoke.sh run` CH 26.2.4.23 boş veritabanında
+   yeşil.
++
++## 2026-12-20 — v0.10.2672 — db_summary_10s: Databases detay grafiklerinde 10 sn kova
++
++**Operatör:** "Grafikler daha güzel gözüksün" — Endpoints'in `spanmetrics_10s` emsaliyle Databases'e 10 sn katmanı.
++
++- **MV:** `db_summary_10s`, `db_summary_1m`'in birebir ikizi (anahtar `(db_system, instance, db_name)`, aynı instance /
++  db_name zincirleri, WHERE, dört state; `quantilesTDigestState`). Fark yalnız ad, kova (10 sn), TTL (**sabit 2 gün**,
++  `spanmetrics_10s` emsali). `canonicalMVs()` sonunda; geriye dolmaz. Gün-bir kayıtlar: highVolumeTables +
++  tablesWithoutTraceID + defaultShardPolicy (`cityHash64(db_system)`), purge listesi, weightedMVs (wRED), kapsama
++  probu `priorSrcDBSummary10s`. Saatlik partition enforcer'ı 2 gün (`mvRetentionTargets`); `spansRetentionMVs`'te YOK.
++- **Partition günlük (`toDate`), saatlik değil:** TTL gün birimli ve partition'a hizalı (v0.6.36 kuralı); ORDER BY
++  kimlikle başladığı için ≤ 1 sa okuma birincil anahtarla budanır (EXPLAIN: PrimaryKey db_system/instance/db_name/
++  time_bucket, 1/1 granül), saatlik partition okumaya katkı vermez ve ~48 partition açar; enforcer en çok 3 günlük
++  part bırakır.
++- **Seçici** (`dbTrendGrainFor`): pencere ≤ 1 sa VE pencere başı son 24 sa içinde VE 10s tablo pencere başını
++  kapsıyor → `db_summary_10s`, 10 sn; aksi bugünkü kural (≤ 3 sa + 1m kapsıyor → 1m; aksi 5m). 24 sa = gün hizalı
++  2 günlük TTL'in garantili tabanı (`spanmetrics10sSafeAgeSec` akıl yürütmesi). Kova genişliği tek kaynak
++  (`dbTrendGrains`); önbellek anahtarı zaten `g=<BucketSec>` taşır, 10/60/300 tabloyu birebir belirler.
++- **FE:** başlık "· 10 sn" (mevcut `dbTrendBucketLabel`); `source` birliğine `db_summary_10s`. Hata % ve süre
++  panellerinin köprüsü `max(5, ceil(300 / bucketSec))` kova (10 sn → 30 kova = 5 dk; 1 dk ve 5 dk'da değişmez 5) —
++  5 kova 10 sn'de yalnız 50 sn köprülerdi (operatör onayı 2026-12-20).
++- **Kapsam dışı:** `db_statement_summary_1m`, /databases sparkline'ları ve rozeti, karolar, db-health dedektörü (5m).
++- **Ingest maliyeti (yerel CH 26.2.4.23, tek 5M span'lik INSERT, %30'u DB span'i, 315 DB kimliği, 1 sa'e yayılı;
++  `system.query_views_log`):** `db_summary_10s` MV süresi 2 458 ms (1m ikizi 1 345 ms, 5m 979 ms) — span başına
++  ~0,49 µs, DB span'i başına ~1,6 µs; tüm MV sürelerinin toplamının (110 055 ms) %2,2'si. Yazılan satır 159 098
++  (1m: 28 035). Disk satır başına 1m'den küçük (kova başına az örnekli TDigest).
++- **Doğrulama:** `db_summary_10s_test.go` (katalog sonu, golden, 1m'den türetme, küme DDL'i, kayıtlar),
++  `db_detail_trend_test.go` (üç kademe tablo testi, tek kaynak, prob kablosu), `retention_enforce_test.go`,
++  `db_summary_10s_chsmoke_test.go` gerçek CH (MV dolar, 10 sn seri, hız = çağrı/10, 1m ile toplam eşit, EXPLAIN,
++  kapsama → seçici; `scripts/chsmoke.sh` listesinde). Konumsal pin testleri yeni MV için kaydırıldı.
+diff --git a/docs/SCHEMA.md b/docs/SCHEMA.md
+index 4fe9c87ef..1576727e9 100644
+--- a/docs/SCHEMA.md
++++ b/docs/SCHEMA.md
+@@ -144,6 +144,14 @@ instead of a fixed TTL. Same CREATE default (30 d + `ttl_only_drop_parts
+ also in the hourly partition enforcer (`mvRetentionTargets` in
+ `retention_mv.go`, spans + 1 day, same as the trace MVs).
+ 
++**Exception — 10-second tiers keep a fixed 2-day TTL.** `spanmetrics_10s`
++and `db_summary_10s` (v0.10.2672, the 10 s twin of `db_summary_1m` for the
++/database detail charts) carry `toDate(time_bucket) + INTERVAL 2 DAY` and
++daily partitions; the hourly partition enforcer (`mvRetentionTargets`)
++drops their partitions after 2 days whatever `retention.spans` says. Readers
++only pick them for windows starting within the last 24 h (the guaranteed
++floor of a day-aligned 2-day TTL).
++
+ ## 6. ID columns
+ 
+ `trace_id` / `span_id` are stored as hex `String`, NOT `UUID` or
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index 8f70c92e4..4fec78099 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -2150,7 +2150,8 @@ export const api = {
+     get<import('./types').DBProblemsResponse | null>('/api/databases/problems', signal),
+   // v0.10.1095 — /database detay grafikleri (Calls/s · Error % · P99): tek
+   // veritabanının kova serisi. Sunucu kaynağı pencereye göre seçer (≤ 3 sa →
+-  // db_summary_1m, 1 dk kova; aksi db_summary_5m) ve yük bucketSec'i söyler.
++  // db_summary_1m, 1 dk kova; aksi db_summary_5m; v0.10.2672: ≤ 1 sa ve başı son
++  // 24 sa içinde → db_summary_10s, 10 sn) ve yük bucketSec'i söyler.
+   dbDetailTrend: (system: string, instance: string, dbName: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+     get<import('./types').DBDetailTrend | null>(
+       `/api/databases/detail/trend?system=${encodeURIComponent(system)}&instance=${encodeURIComponent(instance)}`
+diff --git a/frontend/src/lib/types.ts b/frontend/src/lib/types.ts
+index adeb6bbc4..80803be27 100644
+--- a/frontend/src/lib/types.ts
++++ b/frontend/src/lib/types.ts
+@@ -225,7 +225,8 @@ export interface DBTrendPoint {
+ // DBDetailTrend — v0.10.1095 — /database detay grafiklerinin yükü
+ // (chstore.DBDetailTrend, GET /api/databases/detail/trend). Pencere ≤ 3 sa
+ // ve db_summary_1m kapsıyorsa bucketSec=60 (source 'db_summary_1m'), aksi
+-// 300 (db_summary_5m). points'te rps = kova çağrısı / bucketSec.
++// 300 (db_summary_5m). v0.10.2672 — pencere ≤ 1 sa, başı son 24 sa içinde
++// ve db_summary_10s kapsıyorsa bucketSec=10 (source 'db_summary_10s'). points'te rps = kova çağrısı / bucketSec.
+ // 2026-12-18 — nokta Avg ve P50'yi de taşır (aynı okuma; süre grafiği
+ // Avg · P50 · P99). Çağrısız kova yükte YOK; ızgarayı istemci kurar
+ // (pages/databases/trendGrid.ts).
+@@ -235,7 +236,7 @@ export interface DBDetailTrendPoint extends DBTrendPoint {
+ }
+ export interface DBDetailTrend {
+   bucketSec: number;
+-  source: 'db_summary_1m' | 'db_summary_5m';
++  source: 'db_summary_10s' | 'db_summary_1m' | 'db_summary_5m';
+   points: DBDetailTrendPoint[];
+ }
+ 
+diff --git a/frontend/src/pages/databases/detailSections.tsx b/frontend/src/pages/databases/detailSections.tsx
+index cae3a3aa7..c00d1c55b 100644
+--- a/frontend/src/pages/databases/detailSections.tsx
++++ b/frontend/src/pages/databases/detailSections.tsx
+@@ -27,7 +27,7 @@ import type {
+   DBCallerBreakdown, DBDetail, DBDetailTrend, SlowQueryRow, SpanMetricSeries, TimeRange,
+ } from '@/lib/types';
+ import { dbTrendPanelTitle } from './trendBucket';
+-import { dbTrendGrid, DB_TREND_BRIDGE_BUCKETS, type DbTrendGrid } from './trendGrid';
++import { dbTrendGrid, dbTrendBridgeBuckets, type DbTrendGrid } from './trendGrid';
+ import type { DatabaseRef } from './databaseParam';
+ import { addressScopeNotice } from './addressScope';
+ import { errRatePpDelta } from './errRateDelta';
+@@ -337,7 +337,7 @@ function PpDelta({ cur, prior }: { cur: number; prior: number }) {
+  *
+  * 2026-12-18 — kovalar pencere ızgarasına oturur (trendGrid.ts: çağrısız
+  * kova Çağrı/s'te 0, Hata % ve sürede değersiz); Hata % ve süre panelleri
+- * ≤ DB_TREND_BRIDGE_BUCKETS kovalık sessizliği köprüler (CorePanel
++ * ≤ dbTrendBridgeBuckets(bucketSec) kovalık sessizliği köprüler (CorePanel
+  * bridgeNullRuns; SIKI doktrinin bu iki panele özgü gevşetmesi, DECISIONS
+  * 2026-12-18). Süre paneli Avg · P50 · P99, tablolarla aynı sıra.
+  */
+@@ -356,17 +356,18 @@ export function DatabaseTrendCards({ trend, pending, xRange }: {
+       [{ groupKey: [name], points: pts }];
+     const calls = tKey('dbDetail.chart.calls', lang);
+     const errors = tKey('dbDetail.chart.errors', lang);
++    const bridge = dbTrendBridgeBuckets(bucketSec); // v0.10.2672 — 10 sn kovada 5 dk köprü
+     return [
+       { k: 'calls', title: calls, unit: 'reqps', bridge: undefined,
+         items: [{ name: calls, role: 'data' as const, series: one(calls, grid.calls) }] },
+-      { k: 'errors', title: errors, unit: 'percent', bridge: DB_TREND_BRIDGE_BUCKETS,
++      { k: 'errors', title: errors, unit: 'percent', bridge,
+         items: [{ name: errors, role: 'error' as const, series: one(errors, grid.errors) }] },
+-      { k: 'duration', title: tKey('dbDetail.chart.duration', lang), unit: 'ms', bridge: DB_TREND_BRIDGE_BUCKETS,
++      { k: 'duration', title: tKey('dbDetail.chart.duration', lang), unit: 'ms', bridge,
+         // Tablolarla aynı sıra: Avg · P50 · P99 (aynı okumadan, ek sorgu yok).
+         items: ([[tKey('dbDetail.tile.avg', lang), grid.avg], ['P50', grid.p50], ['P99', grid.p99]] as const)
+           .map(([name, pts]) => ({ name, role: 'data' as const, series: one(name, pts) })) },
+     ];
+-  }, [grid, lang]);
++  }, [grid, lang, bucketSec]);
+   const empty = grid.calls.length === 0;
+   return (
+     <div className="ov-grid ov-charts-3 ov-mb">
+diff --git a/frontend/src/pages/databases/trendBucket.test.ts b/frontend/src/pages/databases/trendBucket.test.ts
+index 4a4e68145..8304ce33a 100644
+--- a/frontend/src/pages/databases/trendBucket.test.ts
++++ b/frontend/src/pages/databases/trendBucket.test.ts
+@@ -13,6 +13,7 @@ describe('dbTrendBucketLabel', () => {
+   });
+   it('dakikaya bölünmeyen → saniye', () => {
+     expect(dbTrendBucketLabel(30)).toBe('30 sn');
++    expect(dbTrendBucketLabel(10)).toBe('10 sn'); // v0.10.2672 — db_summary_10s
+   });
+   it('bilinmiyor → boş (tahmin basılmaz)', () => {
+     expect(dbTrendBucketLabel(undefined)).toBe('');
+diff --git a/frontend/src/pages/databases/trendBucket.ts b/frontend/src/pages/databases/trendBucket.ts
+index ed6723171..e2f6f941d 100644
+--- a/frontend/src/pages/databases/trendBucket.ts
++++ b/frontend/src/pages/databases/trendBucket.ts
+@@ -1,7 +1,8 @@
+ // trendBucket — v0.10.1095 — /database detay grafiklerinin kova etiketi.
+ //
+-// Sunucu kaynağı pencereye göre seçiyor (≤ 3 sa → db_summary_1m, aksi
+-// db_summary_5m; chstore/db_detail_trend.go) ve yük bucketSec'i taşıyor.
++// Sunucu kaynağı pencereye göre seçiyor (≤ 1 sa ve canlı → db_summary_10s
++// "10 sn", v0.10.2672; ≤ 3 sa → db_summary_1m, aksi db_summary_5m;
++// chstore/db_detail_trend.go) ve yük bucketSec'i taşıyor.
+ // Operatör hangi grenliğe baktığını panel başlığında görür: "Calls / s ·
+ // 1 dk". Bilinmiyorsa (yükleniyor / eski sunucu) ek YOK — tahmin basılmaz.
+ 
+diff --git a/frontend/src/pages/databases/trendGrid.test.ts b/frontend/src/pages/databases/trendGrid.test.ts
+index 29e89e07e..8ad38d979 100644
+--- a/frontend/src/pages/databases/trendGrid.test.ts
++++ b/frontend/src/pages/databases/trendGrid.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, it, expect } from 'vitest';
+-import { dbTrendGrid, DB_TREND_BRIDGE_BUCKETS } from './trendGrid';
++import { dbTrendGrid, dbTrendBridgeBuckets, DB_TREND_BRIDGE_BUCKETS } from './trendGrid';
+ import type { DBDetailTrendPoint } from '@/lib/types';
+ 
+ // 2026-12-18 — /database detay grafikleri: boş dakikalar. Sunucu yalnız
+@@ -58,3 +58,15 @@ describe('dbTrendGrid', () => {
+     expect(DB_TREND_BRIDGE_BUCKETS).toBe(5);
+   });
+ });
++
++// v0.10.2672 — db_summary_10s: köprü zaman tabanlı en az 5 dk; 1 dk / 5 dk
++// kovada DEĞİŞMEZ (5 kova).
++describe('dbTrendBridgeBuckets', () => {
++  it('10 sn → 30 kova, 1 dk / 5 dk → 5, bilinmiyor → 5', () => {
++    expect(dbTrendBridgeBuckets(10)).toBe(30);
++    expect(dbTrendBridgeBuckets(60)).toBe(5);
++    expect(dbTrendBridgeBuckets(300)).toBe(5);
++    expect(dbTrendBridgeBuckets(undefined)).toBe(5);
++    expect(dbTrendBridgeBuckets(0)).toBe(5);
++  });
++});
+diff --git a/frontend/src/pages/databases/trendGrid.ts b/frontend/src/pages/databases/trendGrid.ts
+index 72cde2da3..036d46869 100644
+--- a/frontend/src/pages/databases/trendGrid.ts
++++ b/frontend/src/pages/databases/trendGrid.ts
+@@ -15,7 +15,7 @@
+ //   • Çağrı/s: pencere içindeki çağrısız TAM kova 0'dır (gerçek değer).
+ //     Dolmakta olan son kova çizilmez (null) — kısmi sayı düşüş değildir.
+ //   • Hata % ve süre (Avg · P50 · P99): boş kova DEĞERSİZDİR (null, asla 0).
+-//     Kısa sessizliği (≤ DB_TREND_BRIDGE_BUCKETS) panel köprüler, uzunu
++//     Kısa sessizliği (≤ dbTrendBridgeBuckets(bucketSec)) panel köprüler, uzunu
+ //     boşluk kalır, komşusuz örnek nokta olur (CorePanel bridgeNullRuns).
+ //
+ // SAF ve tablo-testli (trendGrid.test.ts). Değersiz kova NaN taşır:
+@@ -26,6 +26,20 @@ import type { DBDetailTrendPoint } from '@/lib/types';
+ /** Hata % ve süre panelinde köprülenen en uzun sessizlik (kova). */
+ export const DB_TREND_BRIDGE_BUCKETS = 5;
+ 
++/** Köprünün zaman tabanı: en az 5 dk (1 dk kovada 5 kova). */
++const DB_TREND_BRIDGE_MIN_SEC = 300;
++
++/**
++ * dbTrendBridgeBuckets — v0.10.2672 (db_summary_10s): köprü kova sayısı
++ * `max(5, ceil(300 / bucketSec))`. 10 sn kovada 5 kova yalnız 50 sn'lik
++ * sessizliği köprülerdi; az trafikli veritabanı 1 dk görünümündeki çizgi
++ * yerine nokta yığını çizerdi. 1 dk ve 5 dk kovada sonuç DEĞİŞMEZ (5).
++ */
++export function dbTrendBridgeBuckets(bucketSec: number | undefined): number {
++  if (!bucketSec || bucketSec <= 0) return DB_TREND_BRIDGE_BUCKETS;
++  return Math.max(DB_TREND_BRIDGE_BUCKETS, Math.ceil(DB_TREND_BRIDGE_MIN_SEC / bucketSec));
++}
++
+ /** Izgara tavanı: bunun üstünde doldurma yapılmaz, yalnız gelen kovalar çizilir. */
+ const MAX_GRID = 40_000;
+ 
+diff --git a/internal/api/db_detail_trend.go b/internal/api/db_detail_trend.go
+index 012f77197..ae6d63025 100644
+--- a/internal/api/db_detail_trend.go
++++ b/internal/api/db_detail_trend.go
+@@ -8,6 +8,8 @@ package api
+ //
+ // Operatör kararı ("Önerin A yapalım", docs/DECISIONS.md 2026-10-04):
+ // ≤ 3 sa pencere db_summary_1m'den 1 dk kova, üstü db_summary_5m'den 5 dk.
++// v0.10.2672: ≤ 1 sa ve başı son 24 sa içinde → db_summary_10s, 10 sn.
++// Anahtarın g=<BucketSec> alanı tabloyu birebir belirler (10/60/300).
+ // NEDEN /api/databases/trends'e parametre DEĞİL: o uç filo geneli ve
+ // /databases tablosunun 5 dk rozet kuralını (son TAM kova) taşıyor;
+ // grenliği orada değiştirmek tablonun sağlık rozetini de değiştirirdi.
+diff --git a/internal/chstore/cluster.go b/internal/chstore/cluster.go
+index e8c5409fd..bc512b08a 100644
+--- a/internal/chstore/cluster.go
++++ b/internal/chstore/cluster.go
+@@ -250,6 +250,7 @@ var tablesWithoutTraceID = map[string]bool{
+ 	"service_env_summary_5m": true, // v0.10.881
+ 	"db_summary_5m":          true,
+ 	"db_summary_1m":          true, // v0.10.1095 — 1 dk ikiz, aynı projeksiyon
++	"db_summary_10s":         true, // v0.10.2672 — 10 sn ikiz, aynı projeksiyon
+ 	"db_caller_summary_5m":   true,
+ 	// v0.8.375 — statement-identity MV projects stmt_hash, never trace_id.
+ 	"db_statement_summary_5m": true,
+@@ -383,6 +384,7 @@ var defaultShardPolicy = map[string]string{
+ 	// v0.10.1095 — 1 dk ikiz kardeşiyle AYNI anahtar: ORDER BY db_system
+ 	// ile başlıyor (O5), detay okuması db_system = ? süzer.
+ 	"db_summary_1m":        "cityHash64(db_system)",
++	"db_summary_10s":       "cityHash64(db_system)", // v0.10.2672 — 10 sn ikiz, kardeşle aynı anahtar
+ 	"db_caller_summary_5m": "cityHash64(service_name)",
+ 	// v0.8.375 (Stage-2 D1) — statement-identity rollup. Like the other
+ 	// spans-fed MVs the key is largely decorative (the insert trigger
+@@ -961,6 +963,7 @@ var highVolumeTables = map[string]bool{
+ 	// satır olmadan adaptDDL `_local` + Distributed kurmaz ve her okuma
+ 	// TEK shard'ın dilimini görürdü (v0.8.356/358 eksik-sayım sınıfı).
+ 	"db_summary_1m":        true,
++	"db_summary_10s":       true, // v0.10.2672 — 10 sn ikiz (db_detail_trend.go), aynı gün-bir kayıt
+ 	"db_caller_summary_5m": true,
+ 	// v0.8.375 (Stage-2 D1) — statement-identity rollup, an MV reading
+ 	// FROM spans like its db_* siblings above. Registered here ON DAY ONE
+diff --git a/internal/chstore/db_detail_trend.go b/internal/chstore/db_detail_trend.go
+index 49beacb17..f93353040 100644
+--- a/internal/chstore/db_detail_trend.go
++++ b/internal/chstore/db_detail_trend.go
+@@ -26,6 +26,11 @@ import (
+ // kalır (db_health.go) — bu dosya yalnız grafiklerin kaynağıdır.
+ // Statement detayının trendi v0.10.1525'den beri kendi 1 dk ikizinden
+ // (db_statement_summary_1m, ≤ 6 sa; dbstmt_detail.go dbStmtTrendGrainFor).
++//
++// v0.10.2672 — üçüncü kademe db_summary_10s (10 sn kova, TTL 2 gün): ≤ 1 sa
++// pencere, başı son 24 sa içinde ve tablo kapsıyorsa (operatör kararı
++// 2026-12-20; Endpoints spanmetrics_10s emsali). Statement trendi ve
++// /databases sparkline'ı bu kademeyi okumaz.
+ 
+ // dbTrendFineMaxWindow — bu süreye kadar (dahil) pencereler 1 dk kovadan
+ // okunur. 3 sa = 180 nokta: 150 px'lik üç panelde okunur kalır, operatör
+@@ -33,16 +38,50 @@ import (
+ // kadar 60 sn verir; DB tarafı daha temkinli).
+ const dbTrendFineMaxWindow = 3 * time.Hour
+ 
++// v0.10.2672 — 10 sn kademesi (operatör kararı 2026-12-20, "grafikler daha
++// güzel gözüksün"; Endpoints'in spanmetrics_10s emsali, endpoints.go
++// endpointsSparkGrid). 1 sa = 360 nokta (1m'in 3 sa'lik 180 noktasının iki
++// katı); daha uzun pencerede 10 sn kova panel genişliğine sığmaz, 1 dk'ya
++// düşülür.
++const dbTrend10sMaxWindow = time.Hour
++
++// dbTrend10sSafeAge — 10 sn tablosunun GARANTİLİ kapsama tabanı. TTL
++// `toDate(time_bucket) + INTERVAL 2 DAY` (store.go): D gününün geç saatinde
++// yazılan kova en erken D+2 00:00'da düşer — 24 sa'ten biraz fazla sonra.
++// Saatlik retention enforcer'ı (retention_mv.go, 2 gün) günlük partition'ı
++// ancak son kovası 48 sa'i geçince düşürür, tabanı aşağı çekmez. Bu yüzden
++// pencere başı en çok 24 sa geride olabilir (spanmetrics10sSafeAgeSec ile
++// aynı akıl yürütme): eski bir olaya daraltılmış kısa pencere TTL'in
++// boşalttığı 10 sn tablosunu değil 1m'i okur.
++const dbTrend10sSafeAge = 24 * time.Hour
++
+ // DB detay trend kaynakları — SQL'e YALNIZ bu sabitlerden girer.
+ const (
++	dbTrendTable10s    = "db_summary_10s"
+ 	dbTrendTableFine   = "db_summary_1m"
+ 	dbTrendTableCoarse = "db_summary_5m"
+ )
+ 
++// dbTrendGrains — tablo → kova genişliği (sn); TEK kaynak. Seçici, okuyucu
++// normalizasyonu ve SQL beyaz listesi buradan okur.
++var dbTrendGrains = map[string]int{
++	dbTrendTable10s:    10,
++	dbTrendTableFine:   60,
++	dbTrendTableCoarse: 300,
++}
++
++// dbTrendGrainOf — tanınan tablo → kendi grenliği; tanınmayan → 5m.
++func dbTrendGrainOf(table string) DBTrendGrain {
++	if sec, ok := dbTrendGrains[table]; ok {
++		return DBTrendGrain{Table: table, BucketSec: sec}
++	}
++	return DBTrendGrain{Table: dbTrendTableCoarse, BucketSec: dbTrendGrains[dbTrendTableCoarse]}
++}
++
+ // DBTrendGrain — detay trendinin kaynağı: tablo + kova genişliği (sn).
+ // Önbellek anahtarı BucketSec'i taşır (api/db_detail_trend.go): kapsama
+-// değişince (1m tablo yeni doldu) eski 5m yükü 1m anahtarında servis
+-// edilmesin.
++// değişince (1m / 10s tablo yeni doldu) eski yük ince anahtarda servis
++// edilmesin. BucketSec tabloyu birebir belirler (10 / 60 / 300).
+ type DBTrendGrain struct {
+ 	Table     string
+ 	BucketSec int
+@@ -50,29 +89,52 @@ type DBTrendGrain struct {
+ 
+ // dbTrendGrainFor — SAF seçici (tablo testi db_detail_trend_test.go).
+ //
+-//	pencere ≤ 3 sa VE 1m tablo pencere başını kapsıyor → db_summary_1m, 60 sn
+-//	aksi hâlde                                        → db_summary_5m, 300 sn
++//	pencere ≤ 1 sa VE pencere başı son 24 sa içinde VE 10s tablo
++//	pencere başını kapsıyor                     → db_summary_10s, 10 sn
++//	pencere ≤ 3 sa VE 1m tablo kapsıyor          → db_summary_1m, 60 sn
++//	aksi hâlde                                  → db_summary_5m, 300 sn
+ //
+-// fineCovers=false üç durumu birden taşır: tablo yok (küme kipinde DDL
+-// ertelendi), boş, ya da ilk kovası pencere başından sonra (geriye dolmaz /
+-// TTL 7 günü aştı). Hepsinde 5m'e SESSİZCE düşülür — eksik bir 1m serisi
+-// çizmektense doğru bir 5m serisi.
+-func dbTrendGrainFor(from, to time.Time, fineCovers bool) DBTrendGrain {
+-	if w := to.Sub(from); w > 0 && w <= dbTrendFineMaxWindow && fineCovers {
+-		return DBTrendGrain{Table: dbTrendTableFine, BucketSec: 60}
++// covers10s / fineCovers=false üç durumu birden taşır: tablo yok (küme
++// kipinde DDL ertelendi), boş, ya da ilk kovası pencere başından sonra
++// (geriye dolmaz / TTL'i aştı). Hepsinde bir sonraki kademeye SESSİZCE
++// düşülür — eksik bir ince seriyi çizmektense doğru bir kaba seri.
++func dbTrendGrainFor(from, to, now time.Time, covers10s, fineCovers bool) DBTrendGrain {
++	w := to.Sub(from)
++	if w <= 0 {
++		return dbTrendGrainOf(dbTrendTableCoarse)
++	}
++	if w <= dbTrend10sMaxWindow && dbTrend10sAgeOK(from, now) && covers10s {
++		return dbTrendGrainOf(dbTrendTable10s)
+ 	}
+-	return DBTrendGrain{Table: dbTrendTableCoarse, BucketSec: 300}
++	if w <= dbTrendFineMaxWindow && fineCovers {
++		return dbTrendGrainOf(dbTrendTableFine)
++	}
++	return dbTrendGrainOf(dbTrendTableCoarse)
++}
++
++// dbTrend10sAgeOK — pencere başı 10 sn tablosunun garantili ufkunda mı
++// (gelecekteki bir başlangıç da "yakın" sayılır).
++func dbTrend10sAgeOK(from, now time.Time) bool {
++	return now.Sub(from) <= dbTrend10sSafeAge
+ }
+ 
+-// DBDetailTrendGrain — pencere için kaynağı seçer. Kapsama probu yalnız
+-// kısa pencerede koşar (uzun pencerede cevap zaten 5m); prob 60 sn
+-// önbellekli (sourceCovers), hata → kapsamıyor. nil Store → 5m.
++// DBDetailTrendGrain — pencere için kaynağı seçer. Kapsama probları yalnız
++// ilgili kademenin penceresinde koşar (uzun pencerede cevap zaten 5m); prob
++// 60 sn önbellekli (sourceCovers), hata → kapsamıyor. nil Store → 5m.
+ func (s *Store) DBDetailTrendGrain(ctx context.Context, from, to time.Time) DBTrendGrain {
+-	fine := false
+-	if w := to.Sub(from); w > 0 && w <= dbTrendFineMaxWindow {
++	return s.dbDetailTrendGrainAt(ctx, from, to, time.Now())
++}
++
++func (s *Store) dbDetailTrendGrainAt(ctx context.Context, from, to, now time.Time) DBTrendGrain {
++	covers10s, fine := false, false
++	w := to.Sub(from)
++	if w > 0 && w <= dbTrend10sMaxWindow && dbTrend10sAgeOK(from, now) {
++		covers10s = s.sourceCovers(ctx, priorSrcDBSummary10s, from.Truncate(10*time.Second))
++	}
++	if !covers10s && w > 0 && w <= dbTrendFineMaxWindow {
+ 		fine = s.sourceCovers(ctx, priorSrcDBSummary1m, from.Truncate(time.Minute))
+ 	}
+-	return dbTrendGrainFor(from, to, fine)
++	return dbTrendGrainFor(from, to, now, covers10s, fine)
+ }
+ 
+ // dbDetailTrendSQL — SAF: tek veritabanının kova serisi. SQL golden testi
+@@ -82,17 +144,15 @@ func (s *Store) DBDetailTrendGrain(ctx context.Context, from, to time.Time) DBTr
+ // okuma birkaç granül. nameSQL dbDetailNameFilter'dan (boş dbName =
+ // "bu instance'taki tüm veritabanları", karolarla AYNI kapsam).
+ //
+-// LIMIT 30000: 5m'de 90 gün = 25 920 kova; 1m yolu ≤ 181 kova.
++// LIMIT 30000: 5m'de 90 gün = 25 920 kova; 1m yolu ≤ 181, 10s yolu ≤ 361 kova.
+ //
+ // 2026-12-18 (Databases detay grafikleri) — süre grafiği Avg · P50 · P99
+-// çizer (tablolarla aynı sıra). Üçü de AYNI okumadan: iki tablo da
++// çizer (tablolarla aynı sıra). Üçü de AYNI okumadan: üç tablo da
+ // duration_sum_state + quantilesTDigestState(0.5, 0.95, 0.99) taşır
+-// (store.go db_summary_5m / db_summary_1m); ek sorgu yok, ham spans yok,
++// (store.go db_summary_5m / db_summary_1m / db_summary_10s); ek sorgu yok, ham spans yok,
+ // sınırlar aynı. Avg = sumMerge / countMerge (alert_target.go deseni).
+ func dbDetailTrendSQL(table, nameSQL string) string {
+-	if table != dbTrendTableFine {
+-		table = dbTrendTableCoarse
+-	}
++	table = dbTrendGrainOf(table).Table
+ 	return `
+ 		SELECT toUnixTimestamp64Nano(toDateTime64(time_bucket, 9))                     AS bucket_ns,
+ 		       countMerge(span_count_state)                                            AS span_count,
+@@ -125,7 +185,7 @@ type DBDetailTrendPoint struct {
+ // Rps = kova çağrısı / BucketSec.
+ type DBDetailTrend struct {
+ 	BucketSec int                  `json:"bucketSec"`
+-	Source    string               `json:"source"` // db_summary_1m | db_summary_5m
++	Source    string               `json:"source"` // db_summary_10s | db_summary_1m | db_summary_5m
+ 	Points    []DBDetailTrendPoint `json:"points"`
+ }
+ 
+@@ -134,9 +194,7 @@ type DBDetailTrend struct {
+ func (s *Store) GetDBDetailTrend(
+ 	ctx context.Context, g DBTrendGrain, system, instance, dbName string, from, to time.Time,
+ ) (*DBDetailTrend, error) {
+-	if g.Table != dbTrendTableFine {
+-		g = DBTrendGrain{Table: dbTrendTableCoarse, BucketSec: 300}
+-	}
++	g = dbTrendGrainOf(g.Table) // tablo beyaz listede, BucketSec tablodan (tek kaynak)
+ 	out := &DBDetailTrend{BucketSec: g.BucketSec, Source: g.Table, Points: []DBDetailTrendPoint{}}
+ 	if system == "" {
+ 		return out, nil
+@@ -173,7 +231,7 @@ func (s *Store) GetDBDetailTrend(
+ }
+ 
+ // dbTrendPointOf — SAF: bir kovanın noktası. Hız kovanın KENDİ genişliğine
+-// bölünür (1m'de 60, 5m'de 300) — sabit 300'e bölmek 1m serisini 5× düşük
++// bölünür (10s'de 10, 1m'de 60, 5m'de 300) — sabit 300'e bölmek 1m serisini 5× düşük
+ // çizerdi.
+ func dbTrendPointOf(bucketNs int64, spanCount, errorCount uint64, p99Ms *float64, bucketSec int) DBTrendPoint {
+ 	if bucketSec <= 0 {
+diff --git a/internal/chstore/db_detail_trend_test.go b/internal/chstore/db_detail_trend_test.go
+index 9df706e89..7ed4e596d 100644
+--- a/internal/chstore/db_detail_trend_test.go
++++ b/internal/chstore/db_detail_trend_test.go
+@@ -10,61 +10,126 @@ import (
+ // db_detail_trend_test.go — v0.10.1095 — /database detay grafiklerinin
+ // kaynak seçimi (db_summary_1m ≤ 3 sa, aksi 5m), kapsama probu düşüşü,
+ // SQL golden (üç sınır) ve kova genişliğine göre hız.
++// v0.10.2672 — üçüncü kademe db_summary_10s (≤ 1 sa, başı son 24 sa).
+ 
+ func TestDBTrendGrainForTable(t *testing.T) {
+-	to := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
++	// v0.10.2672 — üç kademe: 10s (≤ 1 sa, başı son 24 sa, 10s kapsıyor),
++	// 1m (≤ 3 sa, 1m kapsıyor), aksi 5m. `ago` = pencere SONUNUN now'a uzaklığı.
++	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
++	ten := DBTrendGrain{Table: "db_summary_10s", BucketSec: 10}
+ 	fine := DBTrendGrain{Table: "db_summary_1m", BucketSec: 60}
+ 	coarse := DBTrendGrain{Table: "db_summary_5m", BucketSec: 300}
+ 	cases := []struct {
+-		name   string
+-		window time.Duration
+-		covers bool
+-		want   DBTrendGrain
++		name              string
++		window, ago       time.Duration
++		covers10s, covers bool
++		want              DBTrendGrain
+ 	}{
+-		{"15 dk, kapsıyor", 15 * time.Minute, true, fine},
+-		{"1 sa, kapsıyor", time.Hour, true, fine},
+-		{"tam 3 sa (dahil), kapsıyor", 3 * time.Hour, true, fine},
+-		{"3 sa + 1 sn", 3*time.Hour + time.Second, true, coarse},
+-		{"6 sa", 6 * time.Hour, true, coarse},
+-		{"24 sa", 24 * time.Hour, true, coarse},
+-		{"7 gün", 7 * 24 * time.Hour, true, coarse},
+-		{"1 sa, 1m tablo yok/boş/geç başlıyor", time.Hour, false, coarse},
+-		{"sıfır pencere", 0, true, coarse},
+-		{"ters pencere", -time.Hour, true, coarse},
++		// 10s dalı
++		{"15 dk canlı, ikisi kapsıyor", 15 * time.Minute, 0, true, true, ten},
++		{"tam 1 sa (dahil) canlı", time.Hour, 0, true, true, ten},
++		{"1 sa, 1m kapsamıyor ama 10s kapsıyor", time.Hour, 0, true, false, ten},
++		{"1 sa, başı tam 24 sa geride (dahil)", time.Hour, 23 * time.Hour, true, true, ten},
++		{"gelecekte biten pencere (saat kayması)", 30 * time.Minute, -5 * time.Minute, true, true, ten},
++		// 10s → 1m düşüşleri
++		{"1 sa + 1 sn → 1m", time.Hour + time.Second, 0, true, true, fine},
++		{"1 sa, başı 24 sa + 1 sn geride → 1m", time.Hour, 23*time.Hour + time.Second, true, true, fine},
++		{"30 dk, 3 gün önceki olay → 1m", 30 * time.Minute, 72 * time.Hour, true, true, fine},
++		{"1 sa, 10s yok/boş/geç başlıyor → 1m", time.Hour, 0, false, true, fine},
++		{"tam 3 sa (dahil), kapsıyor", 3 * time.Hour, 0, true, true, fine},
++		// 5m
++		{"3 sa + 1 sn", 3*time.Hour + time.Second, 0, true, true, coarse},
++		{"6 sa", 6 * time.Hour, 0, true, true, coarse},
++		{"24 sa", 24 * time.Hour, 0, true, true, coarse},
++		{"7 gün", 7 * 24 * time.Hour, 0, true, true, coarse},
++		{"1 sa, ikisi de kapsamıyor", time.Hour, 0, false, false, coarse},
++		{"eski 1 sa, 1m de kapsamıyor (10s bayrağı yok sayılır)", time.Hour, 72 * time.Hour, true, false, coarse},
++		{"sıfır pencere", 0, 0, true, true, coarse},
++		{"ters pencere", -time.Hour, 0, true, true, coarse},
+ 	}
+ 	for _, c := range cases {
+-		if got := dbTrendGrainFor(to.Add(-c.window), to, c.covers); got != c.want {
++		to := now.Add(-c.ago)
++		if got := dbTrendGrainFor(to.Add(-c.window), to, now, c.covers10s, c.covers); got != c.want {
+ 			t.Errorf("%s: %+v, beklenen %+v", c.name, got, c.want)
+ 		}
+ 	}
+ }
+ 
++// Kova genişliği tek kaynaktan: her tablo kendi grenliğini taşır, tanınmayan
++// tablo 5m'e döner (SQL'e girmez).
++func TestDBTrendGrainOfSingleSource(t *testing.T) {
++	for table, sec := range map[string]int{"db_summary_10s": 10, "db_summary_1m": 60, "db_summary_5m": 300} {
++		if g := dbTrendGrainOf(table); g.Table != table || g.BucketSec != sec {
++			t.Errorf("%s: %+v", table, g)
++		}
++	}
++	if g := dbTrendGrainOf("spans"); g.Table != "db_summary_5m" || g.BucketSec != 300 {
++		t.Errorf("tanınmayan tablo 5m'e düşmeli: %+v", g)
++	}
++	// BucketSec → tablo birebir (önbellek anahtarı yalnız BucketSec taşır).
++	seen := map[int]string{}
++	for table, sec := range dbTrendGrains {
++		if prev, dup := seen[sec]; dup {
++			t.Errorf("%s ve %s aynı kova genişliği (%d) — anahtar kaynağı ayırt edemez", prev, table, sec)
++		}
++		seen[sec] = table
++	}
++}
++
+ // Probe → seçici kablosu. Probe önbelleği elle doldurulur (bağlantısız
+ // Store): uzun pencerede prob HİÇ koşmamalı (conn nil → koşsa panik).
+ func TestDBDetailTrendGrainProbeFallback(t *testing.T) {
+ 	ctx := context.Background()
+ 	to := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
++	now := to // canlı pencere
+ 	from := to.Add(-time.Hour)
+ 	seed := func(first time.Time, ok bool) *Store {
+ 		s := &Store{}
+ 		p := &s.priorCoverage[priorSrcDBSummary1m]
+ 		p.at, p.min, p.ok = time.Now(), first, ok
++		// 10s tablo yok (küme kipinde DDL ertelendi / henüz kurulmadı).
++		q := &s.priorCoverage[priorSrcDBSummary10s]
++		q.at, q.ok = time.Now(), false
+ 		return s
+ 	}
+ 	if g := (*Store)(nil).DBDetailTrendGrain(ctx, from, to); g.Table != "db_summary_5m" {
+ 		t.Errorf("nil Store → 5m, %+v", g)
+ 	}
+-	if g := seed(time.Time{}, false).DBDetailTrendGrain(ctx, from, to); g.Table != "db_summary_5m" {
++	if g := seed(time.Time{}, false).dbDetailTrendGrainAt(ctx, from, to, now); g.Table != "db_summary_5m" {
+ 		t.Errorf("prob başarısız (tablo yok / DDL ertelendi) → 5m, %+v", g)
+ 	}
+-	if g := seed(from.Add(10*time.Minute), true).DBDetailTrendGrain(ctx, from, to); g.Table != "db_summary_5m" {
++	if g := seed(from.Add(10*time.Minute), true).dbDetailTrendGrainAt(ctx, from, to, now); g.Table != "db_summary_5m" {
+ 		t.Errorf("ilk kova pencere başından SONRA (geriye dolmaz) → 5m, %+v", g)
+ 	}
+-	if g := seed(from, true).DBDetailTrendGrain(ctx, from, to); g.Table != "db_summary_5m" {
++	if g := seed(from, true).dbDetailTrendGrainAt(ctx, from, to, now); g.Table != "db_summary_5m" {
+ 		t.Errorf("ilk kova pencere başına EŞİT (yarım kova olabilir) → 5m, %+v", g)
+ 	}
+-	if g := seed(from.Add(-24*time.Hour), true).DBDetailTrendGrain(ctx, from, to); g.Table != "db_summary_1m" || g.BucketSec != 60 {
+-		t.Errorf("kapsıyor + ≤3 sa → 1m, %+v", g)
++	if g := seed(from.Add(-24*time.Hour), true).dbDetailTrendGrainAt(ctx, from, to, now); g.Table != "db_summary_1m" || g.BucketSec != 60 {
++		t.Errorf("10s yok + 1m kapsıyor + ≤3 sa → 1m, %+v", g)
++	}
++	// v0.10.2672 — 10s kademesi.
++	seed10 := func(first time.Time) *Store {
++		s := seed(from.Add(-24*time.Hour), true)
++		q := &s.priorCoverage[priorSrcDBSummary10s]
++		q.at, q.min, q.ok = time.Now(), first, true
++		return s
++	}
++	if g := seed10(from.Add(-time.Hour)).dbDetailTrendGrainAt(ctx, from, to, now); g.Table != "db_summary_10s" || g.BucketSec != 10 {
++		t.Errorf("10s kapsıyor + ≤1 sa + canlı → 10s, %+v", g)
++	}
++	if g := seed10(from.Add(time.Minute)).dbDetailTrendGrainAt(ctx, from, to, now); g.Table != "db_summary_1m" {
++		t.Errorf("10s ilk kovası pencere başından sonra → 1m, %+v", g)
++	}
++	// Eski pencere: 10s probu koşmaz, prob önbelleği ne derse desin 1m.
++	if g := seed10(from.Add(-time.Hour)).dbDetailTrendGrainAt(ctx, from, to, now.Add(48*time.Hour)); g.Table != "db_summary_1m" {
++		t.Errorf("başı 24 sa'ten eski → 1m, %+v", g)
++	}
++	// 2 sa pencere: 10s probu koşmaz (conn nil Store'da prob koşsa panik).
++	s := &Store{}
++	p := &s.priorCoverage[priorSrcDBSummary1m]
++	p.at, p.min, p.ok = time.Now(), to.Add(-48*time.Hour), true
++	if g := s.dbDetailTrendGrainAt(ctx, to.Add(-2*time.Hour), to, now); g.Table != "db_summary_1m" {
++		t.Errorf("2 sa → 1m (10s probu koşmadan), %+v", g)
+ 	}
+ 	if g := (&Store{}).DBDetailTrendGrain(ctx, to.Add(-24*time.Hour), to); g.Table != "db_summary_5m" {
+ 		t.Errorf("uzun pencere prob koşmadan 5m, %+v", g)
+@@ -93,6 +158,9 @@ func TestDBDetailTrendSQLGolden(t *testing.T) {
+ 	if q := dbDetailTrendSQL("spans; DROP TABLE x", ""); !strings.Contains(q, "FROM db_summary_5m") || strings.Contains(q, "DROP") {
+ 		t.Errorf("tablo adı beyaz liste dışı kabul edildi: %s", q)
+ 	}
++	if q := dbDetailTrendSQL("db_summary_10s", ""); !strings.Contains(q, "FROM db_summary_10s") {
++		t.Errorf("10s tablosu beyaz listede olmalı: %s", q)
++	}
+ 	// Üst sınır `<` (v0.9.823 sözleşmesi).
+ 	if op := upperBoundOp(t, "dbDetailTrendSQL", dbDetailTrendSQL("db_summary_1m", "")); op != "<" {
+ 		t.Errorf("üst sınır %q — `<` olmalı", op)
+@@ -106,6 +174,9 @@ func TestDBTrendPointOfUsesBucketWidth(t *testing.T) {
+ 	if fine.Rps != 10 || coarse.Rps != 2 {
+ 		t.Errorf("hız kova genişliğine bölünmeli: 1m %v (10), 5m %v (2)", fine.Rps, coarse.Rps)
+ 	}
++	if ten := dbTrendPointOf(1, 600, 30, &p99, 10); ten.Rps != 60 {
++		t.Errorf("10s kova: 600 çağrı / 10 sn = 60/s, %v", ten.Rps)
++	}
+ 	if fine.ErrorRate != 5 || fine.P99Ms != 12.5 {
+ 		t.Errorf("hata %% / p99: %+v", fine)
+ 	}
+diff --git a/internal/chstore/db_summary_10s_chsmoke_test.go b/internal/chstore/db_summary_10s_chsmoke_test.go
+new file mode 100644
+index 000000000..fdb8053c6
+--- /dev/null
++++ b/internal/chstore/db_summary_10s_chsmoke_test.go
+@@ -0,0 +1,122 @@
++//go:build chsmoke
++
++package chstore
++
++import (
++	"context"
++	"fmt"
++	"strings"
++	"testing"
++	"time"
++)
++
++// db_summary_10s_chsmoke_test.go — v0.10.2672. db_summary_10s GERÇEK
++// ClickHouse'ta: MV kurulur ve dolar, okuyucu 10 sn seriyi döndürür (hız =
++// kova çağrısı / 10), 1m ve 10s toplamları aynı, kapsama probu → seçici
++// (ilk kovadan önce başlayan pencere 10s okumaz; sonrası 10s), EXPLAIN
++// indexes=1 birincil anahtarı db_system ile kullanır.
++func TestCHSmokeDBSummary10s(t *testing.T) {
++	st := smokeStore(t)
++	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
++	defer cancel()
++
++	stamp := time.Now().UnixNano()
++	system := fmt.Sprintf("smoke-db10-%d", stamp)
++	inst := fmt.Sprintf("orders-db-%d", stamp)
++	svc := fmt.Sprintf("billing-api-%d", stamp)
++	base := time.Now().UTC().Add(-20 * time.Minute).Truncate(time.Minute)
++
++	// 60 span, 2 sn arayla (2 dakika): her 10 sn kovaya 5 span; her 6. hatalı.
++	if err := st.conn.Exec(ctx, fmt.Sprintf(`INSERT INTO spans (trace_id, span_id, name, service_name, kind, time, duration,
++		status_code, db_system, peer_service, attr_keys, attr_values)
++		SELECT concat('%[1]s', toString(number)), concat('%[1]s', toString(number)), 'SELECT', '%[1]s', 'client',
++		       toDateTime64(%[2]d + number * 2, 9, 'UTC'), (number + 1) * 1000000, if(number %% 6 = 0, 'error', 'ok'),
++		       '%[3]s', '%[4]s', ['db.name'], ['orders']
++		FROM numbers(60)`, svc, base.Unix(), system, inst)); err != nil {
++		t.Fatalf("tohum: %v", err)
++	}
++
++	from, to := base.Add(-time.Minute), base.Add(5*time.Minute)
++	g10 := dbTrendGrainOf(dbTrendTable10s)
++	var tr *DBDetailTrend
++	var err error
++	for i := 0; i < 20; i++ {
++		if tr, err = st.GetDBDetailTrend(ctx, g10, system, inst, "orders", from, to); err != nil {
++			t.Fatalf("10s trend: %v", err)
++		}
++		if len(tr.Points) >= 12 {
++			break
++		}
++		time.Sleep(200 * time.Millisecond)
++	}
++	if tr.Source != "db_summary_10s" || tr.BucketSec != 10 || len(tr.Points) != 12 {
++		t.Fatalf("10s seri: kaynak %s, kova %d, %d nokta (12 beklenir)", tr.Source, tr.BucketSec, len(tr.Points))
++	}
++	var calls float64
++	for i, p := range tr.Points {
++		if want := base.Add(time.Duration(i*10) * time.Second).UnixNano(); p.T != want {
++			t.Errorf("nokta %d zamanı %d, beklenen %d (10 sn ızgara)", i, p.T, want)
++		}
++		if p.Rps != 0.5 { // 5 span / 10 sn
++			t.Errorf("nokta %d hız %v, 0.5 beklenir", i, p.Rps)
++		}
++		if p.P99Ms <= 0 || p.AvgMs <= 0 || p.P50Ms <= 0 || p.P50Ms > p.P99Ms {
++			t.Errorf("nokta %d süre: %+v", i, p)
++		}
++		calls += p.Rps * 10
++	}
++	fine, err := st.GetDBDetailTrend(ctx, dbTrendGrainOf(dbTrendTableFine), system, inst, "orders", from, to)
++	if err != nil || len(fine.Points) != 2 {
++		t.Fatalf("1m seri: %v %+v", err, fine)
++	}
++	if fc := fine.Points[0].Rps*60 + fine.Points[1].Rps*60; fc != calls || calls != 60 {
++		t.Errorf("toplam çağrı 10s %v vs 1m %v (60 beklenir)", calls, fc)
++	}
++
++	// EXPLAIN: tek DB okuması birincil anahtarı kullanır.
++	nameSQL, nameArgs := dbDetailNameFilter("db_name", "orders")
++	args := append([]any{system, inst}, nameArgs...)
++	args = append(args, from, to)
++	r, err := st.conn.Query(ctx, "EXPLAIN indexes = 1 "+dbDetailTrendSQL(dbTrendTable10s, nameSQL), args...)
++	if err != nil {
++		t.Fatalf("EXPLAIN: %v", err)
++	}
++	var plan []string
++	for r.Next() {
++		var ln string
++		if err := r.Scan(&ln); err != nil {
++			t.Fatal(err)
++		}
++		plan = append(plan, ln)
++	}
++	r.Close()
++	p := strings.Join(plan, "\n")
++	if !strings.Contains(p, "PrimaryKey") || !strings.Contains(p, "db_system") {
++		t.Errorf("10s okuması birincil anahtarı db_system ile kullanmıyor:\n%s", p)
++	}
++	t.Logf("db_summary_10s okuması EXPLAIN:\n%s", p)
++
++	// Kapsama → seçici: ilk kovadan önce başlayan pencere 10s okumaz; sonrası
++	// (≤ 1 sa, canlı) 10s okur.
++	var first time.Time
++	var n uint64
++	if err := st.conn.QueryRow(ctx, "SELECT min(time_bucket), count() FROM db_summary_10s").Scan(&first, &n); err != nil || n == 0 {
++		t.Fatalf("10s probu: %v n=%d", err, n)
++	}
++	if g := st.DBDetailTrendGrain(ctx, first.Add(-time.Hour), first); g.Table == dbTrendTable10s {
++		t.Errorf("ilk kovadan önceki pencere 10s okudu: %+v", g)
++	}
++	// Paylaşılan duman veritabanında ilk kova eski bir koşudan olabilir: o
++	// zaman canlı pencere şimdiye göre kurulur (her iki hâlde kapsanır).
++	cf := first.Add(10 * time.Second)
++	if time.Since(first) > 23*time.Hour {
++		cf = time.Now().Add(-30 * time.Minute)
++	}
++	if g := st.DBDetailTrendGrain(ctx, cf, cf.Add(30*time.Minute)); g.Table != dbTrendTable10s || g.BucketSec != 10 {
++		t.Errorf("kapsanan 30 dk canlı pencere 10s okumalı: %+v", g)
++	}
++	// Uzun pencere 10s okumaz (≤ 1 sa kuralı).
++	if g := st.DBDetailTrendGrain(ctx, cf, cf.Add(2*time.Hour)); g.Table == dbTrendTable10s {
++		t.Errorf("2 sa pencere 10s okudu: %+v", g)
++	}
++}
+diff --git a/internal/chstore/db_summary_10s_test.go b/internal/chstore/db_summary_10s_test.go
+new file mode 100644
+index 000000000..ab0b3d9eb
+--- /dev/null
++++ b/internal/chstore/db_summary_10s_test.go
+@@ -0,0 +1,135 @@
++package chstore
++
++import (
++	"regexp"
++	"strings"
++	"testing"
++
++	"github.com/cilcenk/coremetry/internal/config"
++)
++
++// db_summary_10s_test.go — v0.10.2672 (operatör kararı 2026-12-20, "grafikler
++// daha güzel gözüksün"): db_summary_1m'in 10 saniyelik ikizi. Pinlenen
++// sözleşme (db_summary_1m_test.go emsali):
++//
++//  1. katalogda ve dilimin SONUNDA (konumsal pinler);
++//  2. DDL golden — tek düğüm metni birebir;
++//  3. 1m ikizinden TÜRETİLEBİLİR: yalnız ad / kova / TTL değişir — instance /
++//     db_name zinciri, WHERE, dört state kolonu ayrışırsa grafik karolarla
++//     ve 1m / 5m serisiyle çelişir;
++//  4. küme kipi: `_local` + Replicated + FROM spans_local + Distributed
++//     sarmalayıcı, kardeşle aynı shard anahtarı;
++//  5. purge listesi + örnekleme ağırlığı kaydı + kapsama probu;
++//  6. TTL sabit 2 gün ve saatlik partition enforcer'ı 2 gün (spans
++//     retention'ı izlemez — spansRetentionMVs'te YOK).
++
++const dbSummary10sGolden = `CREATE MATERIALIZED VIEW IF NOT EXISTS db_summary_10s ENGINE = AggregatingMergeTree ` +
++	`PARTITION BY toDate(time_bucket) ORDER BY (db_system, instance, db_name, time_bucket) ` +
++	`TTL toDate(time_bucket) + INTERVAL 2 DAY SETTINGS index_granularity = 8192 AS SELECT db_system, ` +
++	`coalesce( nullIf(peer_service, ''), nullIf(attr_values[indexOf(attr_keys, 'server.address')], ''), ` +
++	`nullIf(attr_values[indexOf(attr_keys, 'net.peer.name')], ''), nullIf(attr_values[indexOf(attr_keys, 'db.host')], ''), ` +
++	`nullIf(attr_values[indexOf(attr_keys, 'db.name')], ''), nullIf(service_name, ''), 'unknown' ) AS instance, ` +
++	`coalesce(nullIf(attr_values[indexOf(attr_keys, 'db.name')], ''), 'default') AS db_name, ` +
++	`toStartOfInterval(time, INTERVAL 10 SECOND) AS time_bucket, countState() AS span_count_state, ` +
++	`countIfState(status_code = 'error') AS error_count_state, sumState(duration) AS duration_sum_state, ` +
++	`quantilesTDigestState(0.5, 0.95, 0.99)(duration) AS duration_q_state FROM spans WHERE db_system != '' ` +
++	`GROUP BY db_system, instance, db_name, time_bucket`
++
++func TestDBSummary10sCatalogueLast(t *testing.T) {
++	names := canonicalMVNames()
++	if names[len(names)-1] != "db_summary_10s" {
++		t.Fatalf("db_summary_10s dilimin sonunda olmalı: %v", names[len(names)-3:])
++	}
++	// mvDDLByName ön-ek tuzağı: 1m adı 10s'i, 10s adı 1m'i bulmamalı.
++	if strings.Contains(canonicalMVDDL("db_summary_1m"), "INTERVAL 10 SECOND") ||
++		strings.Contains(canonicalMVDDL("db_summary_10s"), "INTERVAL 1 MINUTE") {
++		t.Fatal("db_summary_1m / db_summary_10s ad çözümü çakıştı")
++	}
++}
++
++func TestDBSummary10sDDLGolden(t *testing.T) {
++	got := sqlNormalize(canonicalMVDDL("db_summary_10s"))
++	if got != dbSummary10sGolden {
++		t.Fatalf("DDL golden'dan saptı:\n got: %s\nwant: %s", got, dbSummary10sGolden)
++	}
++	if strings.Contains(got, "quantilesState(") {
++		t.Fatal("rezervuar quantilesState yasak — quantilesTDigestState")
++	}
++}
++
++func TestDBSummary10sDerivesFrom1m(t *testing.T) {
++	sib := sqlNormalize(canonicalMVDDL("db_summary_1m"))
++	derived := strings.NewReplacer(
++		"db_summary_1m", "db_summary_10s",
++		"INTERVAL 1 MINUTE", "INTERVAL 10 SECOND",
++		"INTERVAL 7 DAY", "INTERVAL 2 DAY",
++	).Replace(sib)
++	if got := sqlNormalize(canonicalMVDDL("db_summary_10s")); derived != got {
++		t.Fatalf("db_summary_10s 1m ikizinden yalnız ad/kova/TTL ile ayrışmalı:\n1m→10s: %s\n    10s: %s", derived, got)
++	}
++	states := regexp.MustCompile(`AS ([a-z_]+_state)`)
++	if a, b := states.FindAllStringSubmatch(sib, -1), states.FindAllStringSubmatch(canonicalMVDDL("db_summary_10s"), -1); len(a) != 4 || len(b) != 4 {
++		t.Fatalf("state kolon sayısı %d vs %d", len(a), len(b))
++	}
++}
++
++func TestDBSummary10sClusterDDL(t *testing.T) {
++	if !highVolumeTables["db_summary_10s"] || !tablesWithoutTraceID["db_summary_10s"] ||
++		defaultShardPolicy["db_summary_10s"] != defaultShardPolicy["db_summary_1m"] {
++		t.Fatal("üç kayıt (highVolumeTables / tablesWithoutTraceID / shard anahtarı) kardeşle aynı olmalı")
++	}
++	s := &Store{cfg: config.CHConfig{ClusterName: "c", ReplicaPath: "/p"}}
++	got := s.adaptDDL(canonicalMVDDL("db_summary_10s"))
++	if len(got) != 2 {
++		t.Fatalf("küme kipi: _local MV + Distributed sarmalayıcı beklenir, %d ifade", len(got))
++	}
++	local := sqlNormalize(got[0])
++	for _, want := range []string{
++		"CREATE MATERIALIZED VIEW IF NOT EXISTS db_summary_10s_local ON CLUSTER `c` ",
++		"ENGINE = ReplicatedAggregatingMergeTree('/p/{shard}/db_summary_10s', '{replica}')",
++		"FROM spans_local WHERE db_system != ''",
++		"TTL toDate(time_bucket) + INTERVAL 2 DAY",
++	} {
++		if !strings.Contains(local, want) {
++			t.Errorf("_local DDL %q taşımıyor:\n%s", want, local)
++		}
++	}
++	const wrap = "CREATE TABLE IF NOT EXISTS db_summary_10s ON CLUSTER `c` AS db_summary_10s_local " +
++		"ENGINE = Distributed(`c`, currentDatabase(), db_summary_10s_local, cityHash64(db_system))"
++	if got[1] != wrap {
++		t.Errorf("Distributed sarmalayıcı golden'dan saptı:\n got: %s\nwant: %s", got[1], wrap)
++	}
++}
++
++func TestDBSummary10sRegistrations(t *testing.T) {
++	purged := false
++	for _, n := range telemetryPurgeTables {
++		purged = purged || n == "db_summary_10s"
++	}
++	if !purged {
++		t.Error("db_summary_10s telemetri purge listesinde yok")
++	}
++	if len(weightedMVs["db_summary_10s"]) != len(weightedMVs["db_summary_1m"]) || len(weightedMVs["db_summary_10s"]) == 0 {
++		t.Error("weightedMVs kaydı 1m ikiziyle aynı olmalı (wRED)")
++	}
++	if !strings.Contains(priorSourceProbeSQL[priorSrcDBSummary10s], "FROM db_summary_10s ") {
++		t.Errorf("kapsama probu yanlış tablo: %s", priorSourceProbeSQL[priorSrcDBSummary10s])
++	}
++	// Sabit 2 gün: spans retention'ı izlemez, enforcer'da her iki durumda 2.
++	for _, spansDays := range []int{0, 30} {
++		found := false
++		for _, tg := range mvRetentionTargets(spansDays) {
++			if tg.mv == "db_summary_10s" {
++				found = tg.days == 2
++			}
++		}
++		if !found {
++			t.Errorf("spansDays=%d: enforcer hedefi db_summary_10s 2 gün değil", spansDays)
++		}
++	}
++	for _, mv := range spansRetentionMVs() {
++		if mv == "db_summary_10s" {
++			t.Error("db_summary_10s spansRetentionMVs'te olmamalı (TTL sabit 2 gün)")
++		}
++	}
++}
+diff --git a/internal/chstore/db_summary_1m_test.go b/internal/chstore/db_summary_1m_test.go
+index 5dbf74a56..3ddfd1a71 100644
+--- a/internal/chstore/db_summary_1m_test.go
++++ b/internal/chstore/db_summary_1m_test.go
+@@ -53,7 +53,8 @@ func TestDBSummary1mInCatalogueLast(t *testing.T) {
+ 	newer := map[string]bool{"db_statement_summary_1m": true,
+ 		"service_meta_combo_5m": true, "db_receiver_instance_5m": true, "trace_id_ts": true,
+ 		"messaging_summary_1m": true, "messaging_caller_summary_1m": true, // v0.10.2402 + trace_id_ts + v0.10.2450
+-		"outbound_summary_5m": true, "outbound_summary_1m": true} // v0.10.2668
++		"outbound_summary_5m": true, "outbound_summary_1m": true, // v0.10.2668
++		"db_summary_10s": true} // v0.10.2672
+ 	idx := -1
+ 	for i, n := range names {
+ 		if n == "db_summary_1m" {
+diff --git a/internal/chstore/dbstmt_trend_1m_test.go b/internal/chstore/dbstmt_trend_1m_test.go
+index 906602e91..596299b75 100644
+--- a/internal/chstore/dbstmt_trend_1m_test.go
++++ b/internal/chstore/dbstmt_trend_1m_test.go
+@@ -37,7 +37,8 @@ func TestDBStmtSummary1mCatalogue(t *testing.T) {
+ 	// 2026-11-21 — ardına trace_id_ts eklendi (pini trace_id_ts_test.go).
+ 	// v0.10.2450 — ardına messaging_summary_1m + messaging_caller_summary_1m (pinleri messaging_summary_1m_test.go).
+ 	// v0.10.2668 — ardına outbound_summary_5m + outbound_summary_1m (pinleri outbound_summary_test.go).
+-	if n := len(names) - 2; names[n-6] != "db_statement_summary_1m" ||
++	// v0.10.2672 — ardına db_summary_10s (pini db_summary_10s_test.go).
++	if n := len(names) - 3; names[n-6] != "db_statement_summary_1m" ||
+ 		names[n-5] != "service_meta_combo_5m" || names[n-4] != "db_receiver_instance_5m" || names[n-3] != traceIDTsMV ||
+ 		names[n-2] != "messaging_summary_1m" || names[n-1] != "messaging_caller_summary_1m" {
+ 		t.Fatalf("katalog sonu db_statement_summary_1m, service_meta_combo_5m, db_receiver_instance_5m, trace_id_ts, messaging_summary_1m, messaging_caller_summary_1m, outbound×2 olmalı: %v", names[n-6:])
+diff --git a/internal/chstore/messaging_summary_1m_test.go b/internal/chstore/messaging_summary_1m_test.go
+index 8c1a05a99..6ae77ccc5 100644
+--- a/internal/chstore/messaging_summary_1m_test.go
++++ b/internal/chstore/messaging_summary_1m_test.go
+@@ -31,7 +31,8 @@ func TestMsgSummary1mCatalogueLast(t *testing.T) {
+ 	names := canonicalMVNames()
+ 	// v0.10.2668 — ardına yalnız outbound_summary_5m + outbound_summary_1m
+ 	// (pinleri outbound_summary_test.go).
+-	n := len(names) - 2
++	// v0.10.2672 — ardına db_summary_10s (pini db_summary_10s_test.go).
++	n := len(names) - 3
+ 	if names[n-2] != "messaging_summary_1m" || names[n-1] != "messaging_caller_summary_1m" {
+ 		t.Fatalf("iki messaging 1m ikizi outbound çiftinden hemen önce olmalı: %v", names[n-3:])
+ 	}
+diff --git a/internal/chstore/outbound_summary_test.go b/internal/chstore/outbound_summary_test.go
+index c1f083683..b7facd02e 100644
+--- a/internal/chstore/outbound_summary_test.go
++++ b/internal/chstore/outbound_summary_test.go
+@@ -33,9 +33,10 @@ var outboundTwins = map[string]string{"outbound_summary_1m": "outbound_summary_5
+ 
+ func TestOutboundSummaryCatalogueLast(t *testing.T) {
+ 	names := canonicalMVNames()
+-	n := len(names)
++	// v0.10.2672 — ardına yalnız db_summary_10s (pini db_summary_10s_test.go).
++	n := len(names) - 1
+ 	if names[n-2] != "outbound_summary_5m" || names[n-1] != "outbound_summary_1m" {
+-		t.Fatalf("outbound çifti dilimin sonunda olmalı (5m, 1m): %v", names[n-3:])
++		t.Fatalf("outbound çifti db_summary_10s'ten hemen önce olmalı (5m, 1m): %v", names[n-3:])
+ 	}
+ }
+ 
+diff --git a/internal/chstore/prior_coverage.go b/internal/chstore/prior_coverage.go
+index 528a74949..35b0fdccb 100644
+--- a/internal/chstore/prior_coverage.go
++++ b/internal/chstore/prior_coverage.go
+@@ -70,6 +70,9 @@ const (
+ 	// aksi hâlde eski kaynak (topology_edges_5m / ham spans).
+ 	priorSrcOutboundSummary1m
+ 	priorSrcOutboundSummary5m
++	// v0.10.2672 — /database detay grafikleri db_summary_10s'i yalnız ilk
++	// kovası pencere başından önceyse okur (db_detail_trend.go).
++	priorSrcDBSummary10s
+ 	priorSourceCount
+ )
+ 
+@@ -88,6 +91,7 @@ var priorSourceProbeSQL = [priorSourceCount]string{
+ 	priorSrcMsgCallerSummary1m: "SELECT min(time_bucket), count() FROM messaging_caller_summary_1m SETTINGS max_execution_time = 5",
+ 	priorSrcOutboundSummary1m:  "SELECT min(time_bucket), count() FROM " + outboundTableFine + " SETTINGS max_execution_time = 5",
+ 	priorSrcOutboundSummary5m:  "SELECT min(time_bucket), count() FROM " + outboundTableCoarse + " SETTINGS max_execution_time = 5",
++	priorSrcDBSummary10s:       "SELECT min(time_bucket), count() FROM db_summary_10s SETTINGS max_execution_time = 5",
+ }
+ 
+ // spansLiveBeforeSQL — ham yolun varlık probu: [pFrom − 24 sa, pFrom)
+diff --git a/internal/chstore/purge.go b/internal/chstore/purge.go
+index 2f7d28dba..2eaf001c3 100644
+--- a/internal/chstore/purge.go
++++ b/internal/chstore/purge.go
+@@ -82,7 +82,7 @@ var telemetryPurgeTables = []string{
+ 	"span_links", "span_links_reverse",
+ 	// RED / aggregation MVs
+ 	"service_summary_5m", "service_env_summary_5m", "operation_summary_5m", "operation_group_summary_5m",
+-	"db_summary_5m", "db_summary_1m", "db_caller_summary_5m",
++	"db_summary_5m", "db_summary_1m", "db_summary_10s", "db_caller_summary_5m", // db_summary_10s v0.10.2672
+ 	"messaging_summary_5m", "messaging_summary_1m", "messaging_caller_summary_5m", "messaging_caller_summary_1m",
+ 	"outbound_summary_5m", "outbound_summary_1m", // v0.10.2668
+ 	"spanmetrics_1s", "spanmetrics_10s", "spanmetrics_1m",
+diff --git a/internal/chstore/retention_enforce_test.go b/internal/chstore/retention_enforce_test.go
+index df60334f3..520594b98 100644
+--- a/internal/chstore/retention_enforce_test.go
++++ b/internal/chstore/retention_enforce_test.go
+@@ -90,7 +90,8 @@ func TestHumanBytes(t *testing.T) {
+ func TestMVRetentionTargets(t *testing.T) {
+ 	got := mvRetentionTargets(30)
+ 	// v0.10.2670 — outbound_summary_5m/1m (External audit Dilim 2b) trace MV'leriyle aynı ufuk.
+-	want := map[string]int{"spanmetrics_1s": 1, "spanmetrics_10s": 2, "trace_summary_5m": 31, "trace_service_index_5m": 31, "trace_id_ts": 31,
++	// v0.10.2672 — db_summary_10s sabit 2 gün (satır TTL'iyle aynı, spanmetrics_10s emsali).
++	want := map[string]int{"spanmetrics_1s": 1, "spanmetrics_10s": 2, "db_summary_10s": 2, "trace_summary_5m": 31, "trace_service_index_5m": 31, "trace_id_ts": 31,
+ 		"outbound_summary_5m": 31, "outbound_summary_1m": 31}
+ 	if len(got) != len(want) {
+ 		t.Fatalf("hedef sayısı %d, istenen %d: %+v", len(got), len(want), got)
+@@ -101,8 +102,8 @@ func TestMVRetentionTargets(t *testing.T) {
+ 		}
+ 	}
+ 	off := mvRetentionTargets(0)
+-	if len(off) != 2 {
+-		t.Errorf("spans retention kapalıyken yalnız spanmetrics: %+v", off)
++	if len(off) != 3 {
++		t.Errorf("spans retention kapalıyken yalnız sabit ufuklu katmanlar (spanmetrics 1s/10s + db_summary_10s): %+v", off)
+ 	}
+ 	// v0.10.355 — Operator-reported (self-telemetri ERROR span'i): ad ÇIPLAK
+ 	// geliyordu (mvInnerTablesCluster), builder backtick bekliyordu → code 62;
+diff --git a/internal/chstore/retention_mv.go b/internal/chstore/retention_mv.go
+index f40a8f69a..dac832979 100644
+--- a/internal/chstore/retention_mv.go
++++ b/internal/chstore/retention_mv.go
+@@ -38,11 +38,15 @@ type mvRetentionTarget struct {
+ }
+ 
+ // mvRetentionTargets — SAF; testli. spansDays ≤ 0 → trace ve outbound MV'leri
+-// atlanır (retention kapalı/ayarsız), spanmetrics tabakaları sabit.
++// atlanır (retention kapalı/ayarsız), spanmetrics tabakaları ve db_summary_10s
++// sabit.
+ func mvRetentionTargets(spansDays int) []mvRetentionTarget {
+ 	out := []mvRetentionTarget{
+ 		{"spanmetrics_1s", 1},
+ 		{"spanmetrics_10s", 2},
++		// v0.10.2672 — db_summary_10s: satır TTL'i sabit 2 gün (spanmetrics_10s
++		// emsali); günlük partition merge-tabanlı TTL'i beklemeden düşer.
++		{dbTrendTable10s, 2},
+ 	}
+ 	if spansDays > 0 {
+ 		out = append(out,
+diff --git a/internal/chstore/sampling_weighted_mv.go b/internal/chstore/sampling_weighted_mv.go
+index 9d7ce159d..44dbe7efb 100644
+--- a/internal/chstore/sampling_weighted_mv.go
++++ b/internal/chstore/sampling_weighted_mv.go
+@@ -111,6 +111,7 @@ var weightedMVs = map[string][]weightedCol{
+ 	"spanmetrics_1s":              wSpanmetrics(),
+ 	"db_summary_5m":               wRED(wLevels3),
+ 	"db_summary_1m":               wRED(wLevels3),
++	"db_summary_10s":              wRED(wLevels3), // v0.10.2672
+ 	"db_caller_summary_5m":        wRED(wLevels3),
+ 	"db_statement_summary_5m":     wRED(wLevels3),
+ 	"db_statement_summary_1m":     wRED(wLevels3),
+diff --git a/internal/chstore/service_env_summary_test.go b/internal/chstore/service_env_summary_test.go
+index a501d839a..a10638cde 100644
+--- a/internal/chstore/service_env_summary_test.go
++++ b/internal/chstore/service_env_summary_test.go
+@@ -53,7 +53,8 @@ func TestServiceEnvSummaryMVShape(t *testing.T) {
+ 	newer := map[string]bool{"db_summary_1m": true, "db_statement_summary_1m": true,
+ 		"service_meta_combo_5m": true, "db_receiver_instance_5m": true, "trace_id_ts": true,
+ 		"messaging_summary_1m": true, "messaging_caller_summary_1m": true, // v0.10.2402 + trace_id_ts + v0.10.2450
+-		"outbound_summary_5m": true, "outbound_summary_1m": true} // v0.10.2668
++		"outbound_summary_5m": true, "outbound_summary_1m": true, // v0.10.2668
++		"db_summary_10s": true} // v0.10.2672
+ 	idx := -1
+ 	for i, n := range names {
+ 		if n == name {
+diff --git a/internal/chstore/store.go b/internal/chstore/store.go
+index 43572fe0a..f6eb0dae9 100644
+--- a/internal/chstore/store.go
++++ b/internal/chstore/store.go
+@@ -2399,6 +2399,55 @@ func canonicalMVs() []string {
+ 		 TTL toDate(time_bucket) + INTERVAL 30 DAY
+ 		 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1
+ 		 AS SELECT%s`, outboundMVSelect(1)),
++
++		// v0.10.2672 — db_summary_10s: db_summary_1m'in 10 SANİYELİK ikizi
++		// (operatör kararı 2026-12-20 "grafikler daha güzel gözüksün";
++		// Endpoints'in spanmetrics_10s emsali). /database detayının üç
++		// grafiği ≤ 1 sa pencerede (başı son 24 sa içinde) 10 sn kova çizer
++		// (db_detail_trend.go dbTrendGrainFor).
++		//
++		// 1m ikiziyle BİREBİR: anahtar (db_system, instance, db_name),
++		// instance / db_name zincirleri, WHERE ve dört state kolonu aynı —
++		// db_summary_10s_test.go metni 1m'den türetip karşılaştırır. Fark
++		// yalnız kova (10 sn), TTL (sabit 2 gün, spanmetrics_10s emsali) ve
++		// ad. PARTITION günlük (toDate): TTL gün birimli ve partition'a hizalı
++		// (v0.6.36 kuralı), ORDER BY kimlikle başladığı için ≤ 1 sa okuma
++		// birincil anahtarla budanır (saatlik partition okumaya katkı
++		// vermez, part sayısını ~48'e çıkarırdı); saatlik retention
++		// enforcer'ı (retention_mv.go, 2 gün) en çok 3 günlük part bırakır.
++		//
++		// Geriye DOLMAZ; okuyucu ilk kovayı ölçer (sourceCovers,
++		// priorSrcDBSummary10s), kapsamıyorsa 1m / 5m kuralına düşer. Gün-bir
++		// üç kayıt (highVolumeTables + defaultShardPolicy +
++		// tablesWithoutTraceID), purge, weightedMVs; DİLİMİN SONUNDA.
++		`CREATE MATERIALIZED VIEW IF NOT EXISTS db_summary_10s
++		 ENGINE = AggregatingMergeTree
++		 PARTITION BY toDate(time_bucket)
++		 ORDER BY (db_system, instance, db_name, time_bucket)
++		 TTL toDate(time_bucket) + INTERVAL 2 DAY
++		 SETTINGS index_granularity = 8192
++		 AS SELECT
++		   db_system,
++		   -- v0.5.349 — same fallback chain as db_summary_5m so
++		   -- row identities match across the two MVs.
++		   coalesce(
++		     nullIf(peer_service, ''),
++		     nullIf(attr_values[indexOf(attr_keys, 'server.address')], ''),
++		     nullIf(attr_values[indexOf(attr_keys, 'net.peer.name')], ''),
++		     nullIf(attr_values[indexOf(attr_keys, 'db.host')], ''),
++		     nullIf(attr_values[indexOf(attr_keys, 'db.name')], ''),
++		     nullIf(service_name, ''),
++		     'unknown'
++		   )                                                                       AS instance,
++		   coalesce(nullIf(attr_values[indexOf(attr_keys, 'db.name')], ''), 'default') AS db_name,
++		   toStartOfInterval(time, INTERVAL 10 SECOND)   AS time_bucket,
++		   countState()                                  AS span_count_state,
++		   countIfState(status_code = 'error')           AS error_count_state,
++		   sumState(duration)                            AS duration_sum_state,
++		   quantilesTDigestState(0.5, 0.95, 0.99)(duration)     AS duration_q_state
++		 FROM spans
++		 WHERE db_system != ''
++		 GROUP BY db_system, instance, db_name, time_bucket`,
+ 	}
+ 	return mvs
+ }
+diff --git a/scripts/chsmoke.sh b/scripts/chsmoke.sh
+index e4d2d904f..6a4fcfbb9 100755
+--- a/scripts/chsmoke.sh
++++ b/scripts/chsmoke.sh
+@@ -18,7 +18,7 @@ cd "$ROOT"
+ 
+ # CI'nın koştuğu seçim. -run deseni ad İÇİNDE arar (çapasız), ci.yml ile aynı.
+ run_tests() {
+-  go test -count=1 -tags=chsmoke ./internal/chstore/ -run 'TestCHSmokeReads|TestAttachReopenedProblemSkipsResolvedIncident|TestAttachMatchesActiveLongRunningIncident|TestEnrichProblemsSeesPipelineDeployEvents|TestJoinOpenIncidentNeverCreates|TestCHSmokePurgeTelemetry|TestCHSmokeOpampTables|TestCHSmokeOpampRows|TestCHSmokeSpanMetricTopN|TestCHSmokeTraceAbsence|TestCHSmokeReplicaHealth|TestCHSmokeTraceOpPick|TestCHSmokeTraceErrorHistogramEnvScope|TestCHSmokeReadsServicesP50|TestCHSmokeServicesColumns|TestCHSmokeDatabasesRound1|TestCHSmokeExceptionTypeBreakdown|TestCHSmokeErrorMessageSearch|TestCHSmokeOutbound' -v
++  go test -count=1 -tags=chsmoke ./internal/chstore/ -run 'TestCHSmokeReads|TestAttachReopenedProblemSkipsResolvedIncident|TestAttachMatchesActiveLongRunningIncident|TestEnrichProblemsSeesPipelineDeployEvents|TestJoinOpenIncidentNeverCreates|TestCHSmokePurgeTelemetry|TestCHSmokeOpampTables|TestCHSmokeOpampRows|TestCHSmokeSpanMetricTopN|TestCHSmokeTraceAbsence|TestCHSmokeReplicaHealth|TestCHSmokeTraceOpPick|TestCHSmokeTraceErrorHistogramEnvScope|TestCHSmokeReadsServicesP50|TestCHSmokeServicesColumns|TestCHSmokeDatabasesRound1|TestCHSmokeExceptionTypeBreakdown|TestCHSmokeErrorMessageSearch|TestCHSmokeOutbound|TestCHSmokeDBSummary10s' -v
+   go test -count=1 -tags=chsmoke ./internal/anomaly/ -run 'TestRootCauseDeployEvidenceSurvivesAge|TestRolloutCausesReadsConfiguredSource|TestTraceOpDwellQueryOnCH' -v
+   go test -count=1 -tags=chsmoke ./internal/logstore/ -run 'TestCountPatternsPrevWindowBoundaries' -v
+ }
