@@ -417,7 +417,12 @@ func (s *Server) runSeededLoopCall(ctx context.Context, emit func(string, any), 
 		out.conv = conv
 		return out
 	}
+	raw := content
 	content, _ = clampToolResultForLoopScaled(v2LoopPlanFrom(ctx), content, s.evidenceScale(ctx))
+	// Sunucunun önden koştuğu çağrı da modelin kendi çağrısı gibi saatleri
+	// kullanıcının diliminde görür (copilot_chat.go döngü yolunun aynası;
+	// QA 2026-12-20: hata mesajı ön okumasında model UTC saati yazdı).
+	content = localizeToolResultForModel(ctx, raw, content, isErr)
 	if oc.Executed && !isErr {
 		chatExchangeFrom(ctx).noteToolModelView(stepN, content) // replay dilim 1 — satıra modelin gördüğü metin
 	}
