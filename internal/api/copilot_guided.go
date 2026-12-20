@@ -4422,10 +4422,16 @@ type guidedLogParts struct {
 	tpls     []anomaly.LogTemplateEvidence
 	tsvcs    []string
 	tplOK    bool
+	// logExc — v0.10.2666: log kaynaklı exception grupları (tek sınırlı okuma,
+	// paralel; copilot_log_exceptions.go). Sıfır değer = okunmadı.
+	logExc logExcOutcome
 }
 
 // guidedLogErrorsRead — log okumaları + dört adım çipi (eski guidedLogErrorsBundle gövdesi, davranış aynı).
 func (s *Server) guidedLogErrorsRead(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64) (guidedLogParts, error) {
+	// v0.10.2666 — log kaynaklı exception grupları: tek sınırlı okuma, diğer
+	// log okumalarıyla paralel; yalnız ilk 3 teknik grup demete girer.
+	logExc := s.startLogExc(ctx, emit, logExcScope{Service: service, From: from, To: to})
 	nHist := emitGuidedStep(emit, "log_severity_histogram", `{"service":"`+service+`"}`)
 	bucketSec := int(rangeS / 30)
 	if bucketSec < 60 {
@@ -4434,6 +4440,7 @@ func (s *Server) guidedLogErrorsRead(ctx context.Context, emit func(string, any)
 	series, err := s.logs.Histogram(ctx, logstore.Filter{Service: service, From: from, To: to}, bucketSec, "severity")
 	if err != nil {
 		emitGuidedStepResult(emit, nHist, "log_severity_histogram", "", err)
+		logExc.wait()
 		return guidedLogParts{}, err
 	}
 	nPat := emitGuidedStep(emit, "log_patterns", "")
@@ -4456,8 +4463,9 @@ func (s *Server) guidedLogErrorsRead(ctx context.Context, emit func(string, any)
 	if env != "" {
 		src += "; ortam filtresi uygulanamadı (log verisi ortam boyutu taşımıyor)"
 	}
+	lx := logExc.wait()
 	ev := guidedEnvlessNoteTR("log verisi", env) + sample +
-		renderLogErrorsEvidenceTR(series, pats, service, rangeS)
+		renderLogErrorsEvidenceTR(series, pats, service, rangeS) + renderLogExcBriefTR(lx)
 	// v0.9.1229 — iki okuma TEK bloğa akıyor (renderer severity dağılımını
 	// ve pattern eşleşmelerini birlikte kuruyor), o yüzden blok iki çipe de
 	// veriliyor: yarısını uydurmaktansa aynı kanıtı iki kez göstermek.
@@ -4465,7 +4473,7 @@ func (s *Server) guidedLogErrorsRead(ctx context.Context, emit func(string, any)
 	emitGuidedStepResult(emit, nHist, "log_severity_histogram", ev, nil)
 	emitGuidedStepResult(emit, nPat, "log_patterns", ev, perr)
 	return guidedLogParts{ev: ev, src: src, series: series, pats: pats, recs: recs, fallback: fb, sampleOK: serr == nil,
-		tpls: tpls, tsvcs: tsvcs, tplOK: terr == nil}, nil
+		tpls: tpls, tsvcs: tsvcs, tplOK: terr == nil, logExc: lx}, nil
 }
 
 // ─── Evidence renderers (pure, table-tested) ────────────────────────

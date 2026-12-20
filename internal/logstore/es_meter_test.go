@@ -27,6 +27,7 @@ func TestESOpKind(t *testing.T) {
 		"/_pit":                         "pit",
 		"/app-*/_async_search":          "async_search",
 		"/_sql":                         "sql",
+		"/_query":                       "esql",
 		"/":                             "meta",
 		"":                              "meta",
 		"/_cat/indices/app-*":           "meta",
