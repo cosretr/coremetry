@@ -19,6 +19,7 @@ import { RATE_WINDOW_FLOOR_S } from '@/lib/httpMetrics';
 import { stepForWidth } from '@/lib/chartStep';
 import { encodeFilters } from '@/lib/urlState';
 import { t as tl, tf, type Lang } from '@/lib/i18n';
+import { RED_CHART_HEIGHT } from '@/lib/chart/redChart';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { MetricQuery } from '@/lib/metricQuery';
 import { Spinner } from '@/components/Spinner';
@@ -150,7 +151,7 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
               // (⋯ → "Sorguyu göster" ve boş-durum ipucunda).
               title={`Response time · avg (by ${famGrpc ? 'method' : 'route'})`}
               menuExtra={doorway}
-              storageKey={`ov-response-time-metric-v2${sfx}`} height={200} onExpandClick={p.onRtExpand}
+              storageKey={`ov-response-time-metric-v2${sfx}`} height={RED_CHART_HEIGHT} onExpandClick={p.onRtExpand}
               ghostItems={p.ghosts?.rt}
               loading={metricTputQ.isLoading || rtAvgQ.isLoading}
               // Birim SUNUCUDAN gelen OTLP birimine göre; tanınmazsa ham sayı + not.
@@ -184,7 +185,7 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
               menuExtra={doorway}
               storageKey={`ov-throughput-metric-v2${sfx}`}
               loading={metricTputQ.isLoading}
-              height={200} xRange={p.xRange} onExpandClick={p.onTputExpand}
+              height={RED_CHART_HEIGHT} xRange={p.xRange} onExpandClick={p.onTputExpand}
               ghostItems={p.ghosts?.tput}
               unit="reqps"
               items={(metricTputQ.data?.series ?? []).map((s0) => ({

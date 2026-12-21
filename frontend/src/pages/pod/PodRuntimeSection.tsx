@@ -33,10 +33,12 @@ import { podRuntimeCards, podRuntimeHead, podRuntimeItems, podRuntimeLink, podRu
 const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
-export default function PodRuntimeSection({ service, pod, from, to, range, rangeParam }: {
+export default function PodRuntimeSection({ service, pod, from, to, range, rangeParam, onZoom, onZoomReset }: {
   service: string; pod: string; from: number; to: number;
   /** v0.10.2490 — Metrics bağlantısı için sayfa aralığı. */
   range: TimeRange; rangeParam?: string | null;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }) {
   const tr = useT();
   const lang = useLang();
@@ -82,7 +84,7 @@ export default function PodRuntimeSection({ service, pod, from, to, range, range
                 <div className="ov-card-b rt-card-b">
                   <Suspense fallback={<div className="rt-slot"><Spinner /></div>}>
                     <CorePanelMultiLazy title="" ariaLabel={title} storageKey={`pod-rt-${c.signal}`} height={200}
-                      unit={c.unit} items={items} xRange={xRange} syncKey={msSyncKey(`podrt:${pod}`)}
+                      unit={c.unit} items={items} xRange={xRange} syncKey={msSyncKey(`podrt:${pod}`)} onZoom={onZoom} onZoomReset={onZoomReset}
                       loading={!!q?.isPending}
                       error={q?.isError ? tr('rt.err') : undefined}
                       emptyReason={!q?.isPending && !q?.isError && items.length === 0 ? tr('rt.noData') : undefined}

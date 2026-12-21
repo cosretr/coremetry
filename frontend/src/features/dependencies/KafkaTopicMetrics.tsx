@@ -31,8 +31,10 @@ import { kafkaCodeOf } from '@/lib/kafkaMetrics';
 const itemsOf = (ps: KafkaTopicPanel[]): HttpPromqlItem[] =>
   ps.flatMap(p => p.queries.map((q, i) => ({ id: `${p.id}#${i}`, expr: q.expr, instant: false })));
 
-export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact = false, tab = 'overview', tabs }: {
+export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact = false, tab = 'overview', tabs, onZoom, onZoomReset }: {
   system: string; cluster: string; topic: string; range: TimeRange; win: { from: number; to: number };
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
   /**
    * v0.10.1962 (Kafka UI düzeni) — topic sayfası: şerit → `tabs` (sayfanın sekme şeridi) → seçili sekmenin
    * VM gövdesi (overview: akış + lag + partition; consumers / producers: istemci tabloları; traces: yok,
@@ -115,7 +117,7 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
     <div key={p.id} title={p.hint}>
       <HttpChartPanel title={p.title} series={p.queries.flatMap((q, i) => relabel(ch.data[`${p.id}#${i}`], q.legend))}
         unit={p.unit} stepSec={step} loading={p.queries.some((_, i) => ch.pending(`${p.id}#${i}`))}
-        syncKey={`mtp-kafka:${topic}`} legendKey={`mtp-kafka:${p.id}`} legendOpen={false}
+        syncKey={`mtp-kafka:${topic}`} onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`mtp-kafka:${p.id}`} legendOpen={false}
         onExpandClick={expand(p.queries.length ? { code: kafkaCodeOf(p.queries) } : null)} />
     </div>
   );

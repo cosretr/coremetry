@@ -116,7 +116,7 @@ function famText(F: RedFamilySpec, lang: Lang = 'tr') {
   };
 }
 
-export function ServiceHttpMetricsTab({ service, range, env = '', cluster = '' }: { service: string; range: TimeRange; env?: string; cluster?: string }) {
+export function ServiceHttpMetricsTab({ service, range, env = '', cluster = '', onZoom, onZoomReset }: { service: string; range: TimeRange; env?: string; cluster?: string; onZoom?: (fromUnixSec: number, toUnixSec: number) => void; onZoomReset?: () => void }) {
   const win = useMemo(() => timeRangeToNs(range), [range]);
   // v0.10.1429 — aile çözümü (HTTP / gRPC) + aile başına ortam eşleyicisi; çözüm gelene dek sorgu yok.
   const lang = useLang();
@@ -128,7 +128,7 @@ export function ServiceHttpMetricsTab({ service, range, env = '', cluster = '' }
     <div>
       {note && <div className="field-hint" style={{ marginBottom: 10 }}>{note}</div>}
       {sections.map(sec => (
-        <FamilySection key={sec.family.id} service={service} win={win} range={range} family={sec.family}
+        <FamilySection key={sec.family.id} onZoom={onZoom} onZoomReset={onZoomReset} service={service} win={win} range={range} family={sec.family}
           envScope={sectionEnvScope(sec, fam, env, cluster)}
           head={sections.length > 1 || sec.family.kind === 'grpc'} tried={fam.tried} />
       ))}
@@ -137,8 +137,8 @@ export function ServiceHttpMetricsTab({ service, range, env = '', cluster = '' }
 }
 
 /** Bir ailenin panoları — HTTP için v0.10.1244'ün gövdesi aynen; gRPC aynı paneller rpc ailesinden (downstream yok). */
-function FamilySection({ service, win, range, family, envScope, head, tried }: {
-  service: string; win: { from: number; to: number }; range: TimeRange; family: RedFamilySpec; envScope: HttpEnvScopeView; head: boolean; tried: string[];
+function FamilySection({ service, win, range, family, envScope, head, tried, onZoom, onZoomReset }: {
+  service: string; win: { from: number; to: number }; range: TimeRange; family: RedFamilySpec; envScope: HttpEnvScopeView; head: boolean; tried: string[]; onZoom?: (fromUnixSec: number, toUnixSec: number) => void; onZoomReset?: () => void;
 }) {
   const [f, setF] = useUrlParams(FILTER_SPEC);
   useThemeTick();
@@ -229,7 +229,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried }: {
       ...relabel(data[id], tpl, scale),
       ...(extra ?? []).flatMap(e => relabel(data[e.id], e.tpl, scale)),
     ];
-    return <HttpChartPanel title={title} series={series} unit={unit} stepSec={step} loading={pending(id)} syncKey="svc-http" legendKey={`svc-http:${family.kind}:${id}`} note={note} onExpandClick={expandOf(id)} />;
+    return <HttpChartPanel title={title} series={series} unit={unit} stepSec={step} loading={pending(id)} syncKey="svc-http" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-http:${family.kind}:${id}`} note={note} onExpandClick={expandOf(id)} />;
   };
   // v0.10.1248 — gradient=true: Grafana bargauge (gradient mod, değer renkli).
   const bars = (title: string, rows: BarRow[], fmt: (v: number) => string, loading?: boolean, gradient = false) => {

@@ -3,6 +3,7 @@
 // ⓘ) + sahip / ortam / cluster satırı + kapsam çipleri → tek satır Problem
 // şeridi → İstek · Hata · Süre şeridi (ortak imleç) → sabit sıralı sekmeler →
 // sekme gövdesi → yan panel (satır ayrıntısı, veri kaynakları; trace → /trace).
+import { RED_CHART_HEIGHT } from '@/lib/chart/redChart';
 import { lazy, Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Topbar } from '@/components/Topbar';
@@ -325,7 +326,7 @@ export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom
         <Suspense fallback={<Spinner />}>
           {shown.map(p => (
             <div key={p.key} className="trio-redrow__cell" {...pick.wrap}>
-              <CorePanelMulti title={p.title} storageKey={`trio-red-${p.key}`} height={routes ? 200 : 130} unit={p.unit} syncKey={syncKey} xRange={xRange}
+              <CorePanelMulti title={p.title} storageKey={`trio-red-${p.key}`} height={RED_CHART_HEIGHT} unit={p.unit} syncKey={syncKey} xRange={xRange}
                 items={p.items} loading={loading} emptyReason={empty} regions={regs} onCursorTime={pick.onCursorTime} hideLegend={p.key !== 'dur'}
                 onZoom={onZoom} onZoomReset={onZoomReset} onRegionClick={onRegionClick} />
             </div>
@@ -338,7 +339,7 @@ export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom
 }
 
 /** Metrik sekmesi (servis / endpoint): imleç çubuğu + VM yüzdelik ve hata payı panelleri (şeritle aynı seriler). */
-export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText, onRegionClick }: { nav: TrioNav; red: RedSeries; regions: ChartTimeRegion[]; syncKey: string; xRange: { from: number; to: number }; emptyText: string; onRegionClick?: (r: ChartTimeRegion) => void }) {
+export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText, onRegionClick, onZoom, onZoomReset }: { nav: TrioNav; red: RedSeries; regions: ChartTimeRegion[]; syncKey: string; xRange: { from: number; to: number }; emptyText: string; onZoom?: (a: number, b: number) => void; onZoomReset?: () => void; onRegionClick?: (r: ChartTimeRegion) => void }) {
   const s = useS();
   const t = nav.state.t;
   const regs = useMemo(() => momentRegions(regions, t, t == null ? '' : s('chip.moment', { t: clock(t * 1000) })), [regions, t, s]);
@@ -353,12 +354,12 @@ export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText,
         <Suspense fallback={<Spinner />}>
           <div {...pick.wrap}>
             <CorePanelMulti title={s('mt.pct')} storageKey="trio-mt-pct" height={220} unit="ms" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
-              loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime}
+              loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime} onZoom={onZoom} onZoomReset={onZoomReset}
               items={red.source === 'pod-seen' ? [{ series: red.p50, name: s('l.avg') }] : [{ series: red.p95, name: s('l.p95') }, { series: red.p50, name: s('l.p50'), role: 'muted' }]} />
           </div>
           <div {...pick.wrap}>
             <CorePanelMulti title={s('mt.err5')} storageKey="trio-mt-err" height={220} unit="percent" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
-              loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime}
+              loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime} onZoom={onZoom} onZoomReset={onZoomReset}
               items={[{ series: red.errPct, name: s('s.err'), role: 'error' }]} />
           </div>
         </Suspense>

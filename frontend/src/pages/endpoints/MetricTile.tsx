@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, type ReactNode } from 'react';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { Spinner } from '@/components/Spinner';
 import { timeRangeToNs } from '@/lib/utils';
+import { RED_CHART_HEIGHT, redSeriesColor } from '@/lib/chart/redChart';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { SpanMetricSeries, TimeRange } from '@/lib/types';
 import { t, useLang } from '@/lib/i18n'; // v0.10.2305 — boş durum arayüz dilinde
@@ -59,22 +60,27 @@ export function MetricTile({
   const xRange = useMemo(
     () => (bounds ? { from: bounds.from / 1e9, to: bounds.to / 1e9 } : null),
     [bounds]);
+  // 2026-12-21 — sabit seri renkleri (redSeriesColor); çok serili kart (P50 · P95 · P99)
+  // seri başına bir öğe, tek serili kart eskisi gibi kart adıyla.
+  const items = useMemo(() => (series.length > 1
+    ? series.map(s => ({ name: s.groupKey[0] ?? label, role: role ?? ('data' as const), color: redSeriesColor(s.groupKey[0]), series: [s] }))
+    : [{ name: label, role: role ?? ('data' as const), color: redSeriesColor(series[0]?.groupKey[0]), series }]), [series, label, role]);
   const hasData = series.length > 0 && series[0].points.length > 0;
   // 2026-12-19 (E2) — kart TEK yüzey: panelin kendi kartı (.card), başlığı ve ⋯ menüsü. Seçici
   // panelin başlık satırına, ⋯ düğmesinin soluna oturur (CorePanel'de başlık yuvası yok).
   return (
     <div style={{ position: 'relative', minWidth: 0 }}>
-      <Suspense fallback={<div className="card" style={{ height: 140, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
+      <Suspense fallback={<div className="card" style={{ height: RED_CHART_HEIGHT, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
         <CorePanelMultiLazy
           title={label}
           storageKey={`endpoint-detail-${storageKey}`}
-          height={140}
+          height={RED_CHART_HEIGHT}
           unit={unit}
           xRange={xRange}
           // The '-ms' suffix is the ENGINE NAMESPACE (v0.9.789).
           syncKey={msSyncKey('endpoint-detail')}
           emptyReason={hasData ? undefined : (emptyLabel ?? t('ep.tileEmpty', lang))}
-          items={[{ name: label, role: role ?? 'data', series }]}
+          items={items}
           regions={regions}
           onZoom={onZoom}
           onZoomReset={onZoomReset}

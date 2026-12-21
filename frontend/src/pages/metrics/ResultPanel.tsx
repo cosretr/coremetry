@@ -68,9 +68,12 @@ export interface ResultPanelProps {
   unitFor(id: string): string | undefined;
   /** Kod kipinde "Sorgu izi" (VM trace=1): desteklenmiyorsa nedeni; undefined = düğme yok. */
   traceReason?: string;
+  /** 2026-12-21 — alan seçimi sayfa aralığını daraltır; çift tık bir adım geri. */
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }
 
-export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitchToBucket, emptyHint, sourceOverride, unitFor, traceReason }: ResultPanelProps) {
+export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitchToBucket, emptyHint, sourceOverride, unitFor, traceReason, onZoom, onZoomReset }: ResultPanelProps) {
   const [limitOpen, setLimitOpen] = useState(false);
   const main = results.filter(r => r.item.kind !== 'formula');
   const formulas = results.filter(r => r.item.kind === 'formula');
@@ -155,6 +158,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
           <Suspense fallback={<Spinner />}>
             <div className={fetching && !loading ? 'opacity-60 transition-opacity' : undefined}>
               <CorePanelMulti title="Result" height={240} storageKey="metrics-explorer:main" legendDefaultOpen
+                onZoom={onZoom} onZoomReset={onZoomReset}
                 viz={model.viz === 'stacked' ? 'stacked' : model.viz === 'area' ? 'area' : 'line'}
                 loading={loading && rows.length === 0}
                 emptyReason={!loading && errors.length === 0 && rows.length === 0 ? 'Bu aralıkta seri yok' : undefined}
@@ -175,7 +179,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
                 : model.viz === 'stat' ? <StatGrid rows={frows} unit={fmtUnit(u)} loading={f.loading} />
                   : (
                     <Suspense fallback={<Spinner />}>
-                      <CorePanelMulti title={`Formül ${f.item.id}`} height={160} storageKey={`metrics-explorer:formula:${f.item.id}`}
+                      <CorePanelMulti title={`Formül ${f.item.id}`} height={160} storageKey={`metrics-explorer:formula:${f.item.id}`} onZoom={onZoom} onZoomReset={onZoomReset}
                         loading={f.loading && frows.length === 0} unit={u}
                         emptyReason={!f.loading && !f.error && frows.length === 0 ? 'Formül seri üretmedi' : undefined}
                         emptyHint="Sorguların etiketleri eşleşmeli (aynı by)"

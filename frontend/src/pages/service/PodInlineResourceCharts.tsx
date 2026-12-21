@@ -31,13 +31,15 @@ export function keepPod(series: ClusterNamedSeries[] | null | undefined, pod: st
   return series.filter(s => s.name === pod);
 }
 
-export function PodInlineResourceCharts({ cluster, ns, deploy, pod, cFrom, cTo }: {
+export function PodInlineResourceCharts({ cluster, ns, deploy, pod, cFrom, cTo, onZoom, onZoomReset }: {
   cluster: string;
   ns: string;
   deploy: string;
   pod: string;
   cFrom: number;
   cTo: number;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }) {
   const ok = cluster !== '' && ns !== '' && deploy !== '' && pod !== '';
   // Dört sorgu AÇIK yazıldı (PodResourceCharts emsali): hook'ları bir
@@ -90,10 +92,10 @@ export function PodInlineResourceCharts({ cluster, ns, deploy, pod, cFrom, cTo }
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-      <MetricArea title="CPU (cores)" series={cpu} seriesName="CPU" height={150} />
-      <MetricArea title="Memory" unit="bytes" series={mem} seriesName="Memory" height={150} />
-      <MetricArea title="Network in (B/s)" unit="bytes" series={nin} seriesName="In" height={150} />
-      <MetricArea title="Network out (B/s)" unit="bytes" series={nout} seriesName="Out" height={150} />
+      <MetricArea title="CPU (cores)" series={cpu} seriesName="CPU" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
+      <MetricArea title="Memory" unit="bytes" series={mem} seriesName="Memory" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
+      <MetricArea title="Network in (B/s)" unit="bytes" series={nin} seriesName="In" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
+      <MetricArea title="Network out (B/s)" unit="bytes" series={nout} seriesName="Out" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
     </div>
   );
 }

@@ -26,6 +26,7 @@ import { anomalyEventSilenceBody } from '@/lib/inboxDrawer';
 import { readBandsParam, writeBandsParam } from '@/lib/bandsParam';
 import { toast } from '@/lib/toast';
 import { t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2315 — genel bakış metni arayüz dilinde (ov.*; TR aynı)
+import { RED_CHART_HEIGHT } from '@/lib/chart/redChart';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { redHasServiceSeries } from '@/lib/metricRedSeries';
 import { LinkButton } from '@/components/ui';
@@ -1071,7 +1072,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
               <CorePanelMultiLazy
                 title={showHttpStatus ? tl('ov.httpStatusTitle', lang) : metricMode ? tl('ov.failTitleMetric', lang) : scopedChartTitle('Failure rate · trace', usingAllSpans, lang)}
                 menuExtra={doorway}
-                storageKey={showHttpStatus ? 'ov-http-status-v1' : 'ov-throughput-failure-v2'} height={200} unit="reqps" xRange={xRange}
+                storageKey={showHttpStatus ? 'ov-http-status-v1' : 'ov-throughput-failure-v2'} height={RED_CHART_HEIGHT} unit="reqps" xRange={xRange}
                 loading={latStatus === 'loading' || (metricMode && httpStatusQ.isPending)}
                 ghostItems={showHttpStatus ? metricGhosts.err5xx : failureGhost}
                 items={showHttpStatus

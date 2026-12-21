@@ -390,10 +390,7 @@ export default function EndpointDetailPage() {
           <MetricCharts res={httpRes} windowSec={windowSec} latQ={latQ} onLatQ={setLatQ} family={family}
             regions={eventRegions} onZoom={handleZoom} onZoomReset={handleZoomReset} expandOf={expandOf} />
         )}
-        {detailSrc === 'span' && <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: 12, marginBottom: 12,
-        }}>
+        {detailSrc === 'span' && <div className="ov-grid ov-charts-3 ov-mb">
           {/* 2026-12-19 (tasarım turu E2) — kart = kısa başlık + grafik. Büyük sayı ve alt satır kalktı:
               Calls / Errors / Err rate / Avg / P50 / P95 / P99 hemen üstteki RED şeridinde; kova tepesi
               grafiğin kendisinde (ipucu). Gecikme serisi seçiciyle (p50 / p95 / p99, ?lat=). */}

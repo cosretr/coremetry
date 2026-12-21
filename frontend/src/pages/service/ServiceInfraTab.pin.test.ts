@@ -25,7 +25,7 @@ describe('Infra satır davranışı (S0)', () => {
     expect(src).toMatch(/if \(c\) next\.set\('icluster', c\); else next\.delete\('icluster'\);\s*return next;\s*\}, \{ replace: true \}\)/);
     expect(src).toContain("const toggle = () => setICluster(sel ? '' : r.cluster);");
     expect(src).toContain('{...(canOpen ? rowActivation(toggle) : {})}');
-    expect(src).toContain('<ServicePodInventory service={service} range={range} cluster={r.cluster} />');
+    expect(src).toContain('<ServicePodInventory service={service} range={range} cluster={r.cluster} onZoom={onZoom} onZoomReset={onZoomReset} />'); // 2026-12-21 — alan seçimi
   });
   it('?jpod= pod\'un cluster\'ını açar', () => {
     expect(src).toContain("const jpod = params.get('jpod') ?? ''");

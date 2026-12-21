@@ -26,6 +26,7 @@ import { RedisPanel } from '@/features/dependencies/panels/RedisPanel';
 import type {
   DBCallerBreakdown, DBDetail, DBDetailTrend, SlowQueryRow, SpanMetricSeries, TimeRange,
 } from '@/lib/types';
+import { RED_CHART_HEIGHT, redSeriesColor } from '@/lib/chart/redChart';
 import { dbTrendPanelTitle } from './trendBucket';
 import { dbTrendGrid, dbTrendBridgeBuckets, type DbTrendGrid } from './trendGrid';
 import type { DatabaseRef } from './databaseParam';
@@ -341,10 +342,13 @@ function PpDelta({ cur, prior }: { cur: number; prior: number }) {
  * bridgeNullRuns; SIKI doktrinin bu iki panele özgü gevşetmesi, DECISIONS
  * 2026-12-18). Süre paneli Avg · P50 · P99, tablolarla aynı sıra.
  */
-export function DatabaseTrendCards({ trend, pending, xRange }: {
+export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset }: {
   trend: DBDetailTrend | null | undefined;
   pending: boolean;
   xRange: { from: number; to: number };
+  /** 2026-12-21 (operatör) — alan seçimi sayfanın aralığını daraltır, çift tık bir adım geri (Overview ile aynı). */
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }) {
   const lang = useLang();
   const grid = useMemo(
@@ -359,28 +363,29 @@ export function DatabaseTrendCards({ trend, pending, xRange }: {
     const bridge = dbTrendBridgeBuckets(bucketSec); // v0.10.2672 — 10 sn kovada 5 dk köprü
     return [
       { k: 'calls', title: calls, unit: 'reqps', bridge: undefined,
-        items: [{ name: calls, role: 'data' as const, series: one(calls, grid.calls) }] },
+        items: [{ name: calls, role: 'data' as const, color: redSeriesColor('calls'), series: one(calls, grid.calls) }] },
       { k: 'errors', title: errors, unit: 'percent', bridge,
         items: [{ name: errors, role: 'error' as const, series: one(errors, grid.errors) }] },
       { k: 'duration', title: tKey('dbDetail.chart.duration', lang), unit: 'ms', bridge,
         // Tablolarla aynı sıra: Avg · P50 · P99 (aynı okumadan, ek sorgu yok).
-        items: ([[tKey('dbDetail.tile.avg', lang), grid.avg], ['P50', grid.p50], ['P99', grid.p99]] as const)
-          .map(([name, pts]) => ({ name, role: 'data' as const, series: one(name, pts) })) },
+        items: ([[tKey('dbDetail.tile.avg', lang), 'avg', grid.avg], ['P50', 'p50', grid.p50], ['P99', 'p99', grid.p99]] as const)
+          .map(([name, key, pts]) => ({ name, role: 'data' as const, color: redSeriesColor(key), series: one(name, pts) })) },
     ];
   }, [grid, lang, bucketSec]);
   const empty = grid.calls.length === 0;
   return (
     <div className="ov-grid ov-charts-3 ov-mb">
       {panels.map(p => (
-        <LazyMount key={p.k} minHeight={170}>
-          <Suspense fallback={<div style={{ height: 170, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
+        <LazyMount key={p.k} minHeight={220}>
+          <Suspense fallback={<div style={{ height: 220, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
             <CorePanelMultiLazy
               title={dbTrendPanelTitle(p.title, bucketSec, lang)}
               storageKey={`database-detail-${p.k}`}
-              height={150}
+              height={RED_CHART_HEIGHT}
               unit={p.unit}
               xRange={xRange}
               bridgeNullRuns={p.bridge}
+              onZoom={onZoom} onZoomReset={onZoomReset}
               // '-ms' = engine namespace (v0.9.789); one group so
               // the crosshair correlates the three.
               syncKey={msSyncKey('database-detail')}
@@ -679,22 +684,24 @@ export function DatabaseStatementsSection({
  * instance's engine metrics into a row that never had any (the drawer's
  * `source` gate, kept).
  */
-export function DatabaseEnginePanels({ refObj, range }: {
+export function DatabaseEnginePanels({ refObj, range, onZoom, onZoomReset }: {
   refObj: DatabaseRef;
   range: TimeRange;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }) {
   if (refObj.source !== 'receiver') return null;
   const engine = refObj.system.toLowerCase();
   return (
     <>
-      {engine === 'oracle' && <OraclePanel instance={refObj.instance} range={range} />}
+      {engine === 'oracle' && <OraclePanel instance={refObj.instance} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />}
       {(engine === 'postgresql' || engine === 'postgres') && (
-        <PostgresPanel instance={refObj.instance} range={range} />
+        <PostgresPanel instance={refObj.instance} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />
       )}
       {(engine === 'mysql' || engine === 'mariadb') && (
-        <MySQLPanel instance={refObj.instance} range={range} />
+        <MySQLPanel instance={refObj.instance} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />
       )}
-      {engine === 'redis' && <RedisPanel instance={refObj.instance} range={range} />}
+      {engine === 'redis' && <RedisPanel instance={refObj.instance} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />}
     </>
   );
 }

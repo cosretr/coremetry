@@ -17,7 +17,11 @@ import {
 // oracledb.* points it returns synthetic=true and a "demo data"
 // chip is rendered so the operator knows the integration
 // isn't actually online yet.
-export function OraclePanel({ instance, range }: { instance: string; range: TimeRange }) {
+export function OraclePanel({ instance, range, onZoom, onZoomReset }: {
+  instance: string; range: TimeRange;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
+}) {
   const lang = useLang();
   const [data, setData] = useState<OracleMetrics | null | undefined>(undefined);
   // Drill-down modal state. null when closed; an OracleDrill when
@@ -173,7 +177,7 @@ export function OraclePanel({ instance, range }: { instance: string; range: Time
           range={range}
           instance={instance}
           engine="oracle"
-          onClose={() => setDrill(null)} />
+          onClose={() => setDrill(null)} onZoom={onZoom} onZoomReset={onZoomReset} />
       )}
     </div>
   );

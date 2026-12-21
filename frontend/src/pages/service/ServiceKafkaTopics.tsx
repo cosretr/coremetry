@@ -25,7 +25,7 @@ import { fmtSmart } from '@/lib/chartFmt';
 import { t, useLang } from '@/lib/i18n';
 import type { SpanMetricSeries } from '@/lib/types';
 
-export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending, linkCtx }: {
+export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending, linkCtx, onZoom, onZoomReset }: {
   scope: KafkaScope;
   win: { from: number; to: number };
   step: number;
@@ -34,6 +34,8 @@ export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending,
   spans: ServiceMessagingSpans | undefined;
   spansPending: boolean;
   linkCtx: MetricsLinkContext;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }) {
   const lang = useLang();
   const expand = useMetricsExpand(linkCtx);
@@ -51,7 +53,7 @@ export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending,
   const grid = { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', marginTop: 12 } as const;
   const panel = (id: string, unit: string, series: SpanMetricSeries[], loading: boolean, stepSec: number, link: MetricsLinkSpec | null) => (
     <HttpChartPanel key={id} title={t(`ktop.c.${id}`, lang)} series={series} unit={unit} stepSec={stepSec} loading={loading}
-      syncKey="svc-kafka" legendKey={`svc-kafka-topic:${id}`} legendOpen={false}
+      syncKey="svc-kafka" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka-topic:${id}`} legendOpen={false}
       onExpandClick={expand(link)} />
   );
   const bucket = spans?.bucketSec ?? 300;

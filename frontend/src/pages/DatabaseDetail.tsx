@@ -83,7 +83,7 @@ export default function DatabaseDetailPage() {
   const search = params.toString();
   const refObj = useMemo(() => parseDatabasePageRef(search), [search]);
   const [env] = useUrlEnv();
-  const { range, setRange } = usePageZoomRange(DEFAULT_RANGE_PRESET);
+  const { range, setRange, handleZoom, handleZoomReset } = usePageZoomRange(DEFAULT_RANGE_PRESET);
   const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
   const xRange = useMemo(() => ({ from: from / 1e9, to: to / 1e9 }), [from, to]);
 
@@ -211,7 +211,8 @@ export default function DatabaseDetailPage() {
 
             {/* Üç seri — tek veritabanının trend ucundan; başlık kova
                 genişliğini söyler (1 dk / 5 dk, v0.10.1095). */}
-            <DatabaseTrendCards trend={trendQ.data} pending={trendQ.isPending} xRange={xRange} />
+            <DatabaseTrendCards trend={trendQ.data} pending={trendQ.isPending} xRange={xRange}
+              onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
             <div style={{
               display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
@@ -256,7 +257,8 @@ export default function DatabaseDetailPage() {
               <DatabaseProblemsSection refObj={refObj} range={range} />
             </div>
 
-            <DatabaseEnginePanels refObj={refObj} range={range} />
+            <DatabaseEnginePanels refObj={refObj} range={range}
+              onZoom={handleZoom} onZoomReset={handleZoomReset} />
           </>
         )}
 

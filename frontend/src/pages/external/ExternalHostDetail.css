@@ -11,10 +11,6 @@
   display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: var(--sp-4); margin: var(--sp-5) 0 var(--sp-6);
 }
-.ext-charts {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--sp-6); margin-bottom: var(--sp-6);
-}
 .ext-sec { margin-bottom: var(--sp-6); min-width: 0; }
 /* v0.10.2671 (External dilim 4) — Explore etiketi, yol araması genişliği,
    yol odağı başlığı. */

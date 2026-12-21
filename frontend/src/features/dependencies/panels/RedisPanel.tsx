@@ -14,7 +14,11 @@ import {
 // RedisPanel — drill-down for one Redis instance.
 // Split out of the DependenciesTable monolith (v0.8.252 refactor)
 // verbatim.
-export function RedisPanel({ instance, range }: { instance: string; range: TimeRange }) {
+export function RedisPanel({ instance, range, onZoom, onZoomReset }: {
+  instance: string; range: TimeRange;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
+}) {
   const lang = useLang();
   const [data, setData] = useState<RedisMetrics | null | undefined>(undefined);
   const [drill, setDrill] = useState<OracleDrill | null>(null);
@@ -123,7 +127,7 @@ export function RedisPanel({ instance, range }: { instance: string; range: TimeR
         </>
       )}
       {drill && (
-        <OracleMetricDrillModal drill={drill} range={range} instance={instance} engine="redis" onClose={() => setDrill(null)} />
+        <OracleMetricDrillModal drill={drill} range={range} instance={instance} engine="redis" onClose={() => setDrill(null)} onZoom={onZoom} onZoomReset={onZoomReset} />
       )}
     </div>
   );

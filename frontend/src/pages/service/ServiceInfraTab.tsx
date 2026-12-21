@@ -534,7 +534,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                   {sel && canOpen && (
                     <tr>
                       <td colSpan={dt.shownColumns.length}>
-                        <ServicePodInventory service={service} range={range} cluster={r.cluster} />
+                        <ServicePodInventory service={service} range={range} cluster={r.cluster} onZoom={onZoom} onZoomReset={onZoomReset} />
                       </td>
                     </tr>
                   )}

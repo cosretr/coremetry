@@ -438,7 +438,7 @@ function PodDetail() {
             open={openSecs.has('runtime')} onOpenChange={setSecOpen('runtime')}>
             <Suspense fallback={<Spinner />}>
               <PodRuntimeSection service={service || metaServices[0]?.service || ''} pod={pod} from={from} to={to}
-                range={range} rangeParam={rangeParam} />
+                range={range} rangeParam={rangeParam} onZoom={handleZoom} onZoomReset={handleZoomReset} />
             </Suspense>
           </CollapsedSection>
           {entityOn && detail && (

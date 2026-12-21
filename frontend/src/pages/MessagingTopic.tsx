@@ -44,7 +44,8 @@ import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { fmtNum, timeRangeToNs } from '@/lib/utils';
 import { duration } from '@/lib/format/duration'; // 2026-12-18 (Messaging tur 1, M9) — liste ile aynı biçim
 import { percent } from '@/lib/format/percent';
-import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
+import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
+import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { heavyWindowWhileLive } from '@/lib/autoRefresh';
 import { isClockRunning, useRefreshSettings } from '@/lib/useAutoRefresh';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -61,7 +62,7 @@ export default function MessagingTopicPage() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const lang = useLang();
   const [params, setParams] = useSearchParams();
-  const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
+  const { range, setRange, handleZoom, handleZoomReset } = usePageZoomRange(DEFAULT_RANGE_PRESET);
   // 2026-12-19 (Messaging tur 4, M12) — liste ortama daralabilir, bu sayfa DARALMAZ (ortamlı detay okuması
   // onaylanmadı; Databases D2 emsali): ortam seçiliyken kimlik satırında rozet söyler.
   const [env] = useUrlEnv();
@@ -183,7 +184,7 @@ export default function MessagingTopicPage() {
               { key: 'producers', label: t('tab.producers', lang) },
               { key: 'traces', label: t('tab.traces', lang) },
             ]} />
-          } />
+          } onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
         {tab !== 'overview' && (
           <>
@@ -221,7 +222,7 @@ export default function MessagingTopicPage() {
               {tf('mt.cap.tail', lang, { n: fmtNum(d.spanCount), r: percent(d.errorRate, lang, { from: 'pct' }) })}
             </div>
             <div className="mtp-card">
-              <E2EPanel e2e={e2e} range={range} xRange={xRange} syncKey={syncKey} />
+              <E2EPanel e2e={e2e} range={range} xRange={xRange} syncKey={syncKey} onZoom={handleZoom} onZoomReset={handleZoomReset} />
             </div>
             <OperationsTable rows={msgOps} />
             <SpanNamesTable rows={topOps} range={range} system={system} cluster={cluster} destination={destination} />
@@ -234,11 +235,13 @@ export default function MessagingTopicPage() {
 
 // ── uçtan uca gecikme (SPAN, span_links korelasyonu) ────────────────────────
 
-function E2EPanel({ e2e, range, xRange, syncKey }: {
+function E2EPanel({ e2e, range, xRange, syncKey, onZoom, onZoomReset }: {
   e2e: import('@/lib/types').MsgE2E | undefined;
   range: TimeRange;
   xRange: { from: number; to: number };
   syncKey?: string;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }) {
   const lang = useLang();
   const series = e2e?.series ?? [];
@@ -260,6 +263,7 @@ function E2EPanel({ e2e, range, xRange, syncKey }: {
               title={t('mt.e2e.title', lang)}
               storageKey="msg-topic-e2e"
               height={170} unit="ms" xRange={xRange} syncKey={syncKey}
+              onZoom={onZoom} onZoomReset={onZoomReset}
               note={t('mt.e2e.note', lang)}
               items={[{ name: 'E2E lag', role: 'data', series: kindSeries(series, p => p.avgMs, 'E2E lag') }]} />
           </Suspense>

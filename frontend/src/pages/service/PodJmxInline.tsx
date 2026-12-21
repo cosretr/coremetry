@@ -26,7 +26,7 @@ export function jmxTitle(metrics: string[], lang: Lang = 'tr'): string {
   return metrics.some(m => /jboss|wildfly|undertow/i.test(m)) ? 'JBoss / JVM (JMX)' : 'JVM (JMX)';
 }
 
-export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx = true }: {
+export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx = true, onZoom, onZoomReset }: {
   cluster: string;
   /** 2026-11-21 — servis runtime'ı JVM değilse (.NET / Go / Node / Python) JMX
    *  keşfi hiç yapılmaz; yalnız pod kaynak kullanımı (JVM etiketi yok). */
@@ -37,6 +37,8 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
   cFrom: number;
   cTo: number;
   onFull: () => void;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }) {
   const lang = useLang();
   const metricsQ = useQuery({
@@ -72,7 +74,7 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
       </div>
       {!jmx ? (
         <PodInlineResourceCharts cluster={cluster} ns={ns} deploy={deploy}
-          pod={pod} cFrom={cFrom} cTo={cTo} />
+          pod={pod} cFrom={cFrom} cTo={cTo} onZoom={onZoom} onZoomReset={onZoomReset} />
       ) : metricsQ.isSuccess && metrics.length === 0 ? (
         // v0.9.574 (operatör: "podlara tıklayınca cpu memory
         // utilizasyon gelsin demiştik") — JMX yoksa panel eskiden TEK
@@ -84,7 +86,7 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
             Bu servis için Thanos'ta JMX metriği keşfedilmedi — pod'un kaynak kullanımı aşağıda.
           </div>
           <PodInlineResourceCharts cluster={cluster} ns={ns} deploy={deploy}
-            pod={pod} cFrom={cFrom} cTo={cTo} />
+            pod={pod} cFrom={cFrom} cTo={cTo} onZoom={onZoom} onZoomReset={onZoomReset} />
         </>
       ) : loading ? (
         <Spinner />
@@ -103,7 +105,7 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
                     grubu (Pod.tsx JMX bölümüyle aynı anahtar). */}
                 <MultiLineChart series={namedSeriesToSeries(data, m)} height={130}
                   unit={unit} maxSeries={isJboss ? 40 : undefined}
-                  syncKey={`podjmx:${pod}`} />
+                  syncKey={`podjmx:${pod}`} onZoom={onZoom} onZoomReset={onZoomReset} />
               </Card>
             );
           })}

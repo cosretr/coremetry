@@ -53,7 +53,7 @@ export default function EntityDetail() {
 
 function GenericEntityDetail({ id, at }: { id: string; at: number }) {
   const lang = useLang();
-  const { range, setRange } = usePageZoomRange(DEFAULT_RANGE_PRESET);
+  const { range, setRange, handleZoom, handleZoomReset } = usePageZoomRange(DEFAULT_RANGE_PRESET);
   const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
   const { enabled, loading } = useEntityEnabled();
   const entQ = useEntity(id, at || undefined, enabled && !!id);
@@ -80,7 +80,7 @@ function GenericEntityDetail({ id, at }: { id: string; at: number }) {
                 <span className="mono">{id}</span>
                 <EntityNotFoundLinks id={id} />
               </Empty>
-            : <Body data={entQ.data} svc={svcQ.data} svcError={svcQ.error ? String(svcQ.error) : undefined} at={at} pageRange={range} from={from} to={to} />)}
+            : <Body data={entQ.data} svc={svcQ.data} svcError={svcQ.error ? String(svcQ.error) : undefined} at={at} pageRange={range} from={from} to={to} onZoom={handleZoom} onZoomReset={handleZoomReset} />)}
       </PageShell>
     </>
   );
@@ -130,7 +130,7 @@ const podSvcCols = (lang: Lang): ColumnDef<EntitySeenAgg>[] => [
 // v0.10.2263 — /api/logs?entity= kapsamı olan tipler (logs_entity.go).
 const LOG_COVERAGE_TYPES = new Set(['pod', 'namespace', 'workload', 'service', 'cluster']);
 
-function Body({ data, svc, svcError, at, pageRange, from, to }: { data: EntityDetailResponse; svc?: EntityServicesResponse; svcError?: string; at: number; pageRange: TimeRange; from: number; to: number }) {
+function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomReset }: { onZoom?: (fromUnixSec: number, toUnixSec: number) => void; onZoomReset?: () => void; data: EntityDetailResponse; svc?: EntityServicesResponse; svcError?: string; at: number; pageRange: TimeRange; from: number; to: number }) {
   const lang = useLang();
   const { entity, parents, children, lifetimes, cluster, atMatch } = data;
   const [showLabels, setShowLabels] = useState(false);
@@ -194,7 +194,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to }: { data: EntityDe
       </Row>
       {/* v0.10.139 (adım 5) — node / namespace: kapasite + kullanım (Thanos),
           CPU/Mem trend, giriş-span latency özeti, etki (pod/servis sayısı). */}
-      {entity.type === 'node' && cluster && <NodePanel entity={entity} clusterName={cluster.name} from={from} to={to} svc={svc} />}
+      {entity.type === 'node' && cluster && <NodePanel entity={entity} clusterName={cluster.name} from={from} to={to} svc={svc} onZoom={onZoom} onZoomReset={onZoomReset} />}
       {entity.type === 'namespace' && cluster && <NamespacePanel entity={entity} clusterName={cluster.name} from={from} to={to} svc={svc} />}
       {kids.length > 0 && (
         <Row gap={2} wrap>
@@ -325,7 +325,7 @@ function ImpactStrip({ id, from, to, svc }: { id: string; from: number; to: numb
   );
 }
 
-function NodePanel({ entity, clusterName, from, to, svc }: { entity: EntityRecord; clusterName: string; from: number; to: number; svc?: EntityServicesResponse }) {
+function NodePanel({ entity, clusterName, from, to, svc, onZoom, onZoomReset }: { onZoom?: (fromUnixSec: number, toUnixSec: number) => void; onZoomReset?: () => void; entity: EntityRecord; clusterName: string; from: number; to: number; svc?: EntityServicesResponse }) {
   const lang = useLang();
   const { cFrom, cTo, clamped } = useMemo(() => clampThanosWindow(from, to), [from, to]);
   const nodesQ = useQuery({
@@ -378,13 +378,13 @@ function NodePanel({ entity, clusterName, from, to, svc }: { entity: EntityRecor
           <div className="field-hint">{t('entityD.cpuCores', lang)}</div>
           {cpuQ.isPending ? <Spinner /> : cpuSeries.length === 0
             ? <Empty icon="—" title={t('entityD.noCpu', lang)} compact>{cpuQ.isError ? t('entityD.thanosErr', lang) : tf('entityD.noMatch', lang, { sel: nodeSel })}</Empty>
-            : <MultiLineChart series={cpuSeries} height={180} unit="cores" xRange={xRange} syncKey={`entity-node:${entity.id}`} />}
+            : <MultiLineChart series={cpuSeries} height={180} unit="cores" xRange={xRange} syncKey={`entity-node:${entity.id}`} onZoom={onZoom} onZoomReset={onZoomReset} />}
         </div>
         <div>
           <div className="field-hint">{t('entityD.memBytes', lang)}</div>
           {memQ.isPending ? <Spinner /> : memSeries.length === 0
             ? <Empty icon="—" title={t('entityD.noMem', lang)} compact>{memQ.isError ? t('entityD.thanosErr', lang) : tf('entityD.noMatch', lang, { sel: nodeSel })}</Empty>
-            : <MultiLineChart series={memSeries} height={180} unit="bytes" xRange={xRange} syncKey={`entity-node:${entity.id}`} />}
+            : <MultiLineChart series={memSeries} height={180} unit="bytes" xRange={xRange} syncKey={`entity-node:${entity.id}`} onZoom={onZoom} onZoomReset={onZoomReset} />}
         </div>
       </div>
       )}

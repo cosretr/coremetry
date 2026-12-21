@@ -52,10 +52,12 @@ const SRC_LABEL: Record<MergedPodRow['source'], { text: string; title: string }>
   thanos: { text: 'T', title: 'Yalnız Thanos envanteri; bu pencerede span görülmedi' },
 };
 
-export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, cTo, rangeParam, state, jmx = true }: {
+export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, cTo, rangeParam, state, jmx = true, onZoom, onZoomReset }: {
   /** 2026-11-21 — JMX (JVM/JBoss) yalnız JVM ya da runtime'ı bilinmeyen serviste;
    *  .NET / Go / Node / Python satırı yalnız pod kaynak kullanımını açar. */
   jmx?: boolean;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
   dt: DataTable<MergedPodRow>;
   service: string;
   range: TimeRange;
@@ -226,7 +228,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
                     <td colSpan={colCount} className="pods-jmx">
                       {/* ns = pod'un KENDİ namespace'i; çok-namespace serviste effNs yanlış olurdu. */}
                       <PodJmxInline cluster={r.cluster} ns={r.namespace || effNs} deploy={effDeploy}
-                        pod={r.pod} cFrom={cFrom} cTo={cTo} jmx={jmx} onFull={() => { window.location.assign(podHref(r)); }} />
+                        pod={r.pod} cFrom={cFrom} cTo={cTo} jmx={jmx} onFull={() => { window.location.assign(podHref(r)); }} onZoom={onZoom} onZoomReset={onZoomReset} />
                     </td>
                   </tr>
                 )}

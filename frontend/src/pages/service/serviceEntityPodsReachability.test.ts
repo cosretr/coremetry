@@ -26,7 +26,7 @@ describe('Pods tek tablo — entity erişilebilirliği (v0.10.145 → 149 → 72
     const src = strip(read('ServiceInfraTab.tsx'));
     expect(src).not.toContain('<ServicePodsTable');
     expect(src).not.toContain('<ServiceEntityPods');
-    expect(src).toContain('<ServicePodInventory service={service} range={range} cluster={r.cluster} />');
+    expect(src).toContain('<ServicePodInventory service={service} range={range} cluster={r.cluster} onZoom={onZoom} onZoomReset={onZoomReset} />'); // 2026-12-21 — alan seçimi
     // Entity host'u olan örnek (k8s.* yok, host_name) pod sayılmaz — 2026-12-16 fikstür bulgusu.
     expect(src).toContain('const entPods = dropHostInstances(entityEnabled ? (entityQ.data?.pods ?? []) : [], svcHosts.names);');
     expect(src).toContain('return mergePods(entPods, rows, nameOf);');

@@ -225,7 +225,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
           scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}`, pod: podKey.pod } : { service, ...(ep ? { note: s('lg.svcNote') } : {}) }} />;
       case 'metrik': return (
         <>
-          <RedMetricPanels nav={nav} red={red} regions={regions} onRegionClick={bands.onRegionClick} syncKey={`trio:service:${service}`} xRange={w.xRange} emptyText={s('e.nometric')} />
+          <RedMetricPanels nav={nav} red={red} regions={regions} onRegionClick={bands.onRegionClick} syncKey={`trio:service:${service}`} xRange={w.xRange} emptyText={s('e.nometric')} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
           <ServiceMetricsBody service={service} range={w.range} from={w.from} to={w.to} cluster={scopeCluster || podKey?.cluster || ''} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
         </>
       );
@@ -256,8 +256,8 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
         </>
       );
       case 'gitops': return <ServiceGitOpsTab service={service} />;
-      case 'http': return <ServiceHttpMetricsTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} />;
-      case 'mesaj': return <ServiceMessagingTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} />; // 2026-12-19 (M6) — HTTP sekmesiyle aynı kapsam
+      case 'http': return <ServiceHttpMetricsTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
+      case 'mesaj': return <ServiceMessagingTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />; // 2026-12-19 (M6) — HTTP sekmesiyle aynı kapsam
       default: return null;
     }
   };

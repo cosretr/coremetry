@@ -65,7 +65,7 @@ function itemsOf(panels: KafkaPanel[]): HttpPromqlItem[] {
 // 2026-12-19 (Messaging tur 3, M6) — env / cluster (HTTP sekmesiyle aynı kaynak): eşleyici sunucuda ailenin
 // Kafka metriğine karşı çözülür (kafkaEnvScopeView); uygulanınca her Kafka seçicisine girer (sorgu anahtarı
 // ifadenin kendisi), uygulanamazsa HTTP'deki bant "tüm ortamlar" der. İkisi de boşken sorgular ve görünüm aynı.
-export function ServiceMessagingTab({ service, range, env = '', cluster = '' }: { service: string; range: TimeRange; env?: string; cluster?: string }) {
+export function ServiceMessagingTab({ service, range, env = '', cluster = '', onZoom, onZoomReset }: { service: string; range: TimeRange; env?: string; cluster?: string; onZoom?: (fromUnixSec: number, toUnixSec: number) => void; onZoomReset?: () => void }) {
   useThemeTick();
   const win = useMemo(() => timeRangeToNs(range), [range]);
   const windowSec = Math.max(60, Math.round((win.to - win.from) / 1e9));
@@ -141,7 +141,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '' }: 
   );
   const badgeCell = badge && <div style={{ alignSelf: 'end', paddingBottom: 6 }}>{badge}</div>;
   const topics = fam && (
-    <ServiceKafkaTopics scope={scope} win={win} step={step} fam={fam} spans={sq.data} spansPending={sq.isPending} linkCtx={linkCtx} />
+    <ServiceKafkaTopics scope={scope} win={win} step={step} fam={fam} spans={sq.data} spansPending={sq.isPending} linkCtx={linkCtx} onZoom={onZoom} onZoomReset={onZoomReset} />
   );
 
   // 2026-12-19 (M6) — HTTP sekmesinin bandı: yalnız kapsam uygulanamadı / çözülemedi hâlinde çizilir.
@@ -181,7 +181,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '' }: 
     return (
       <div key={p.id} title={p.hint}>
         <HttpChartPanel title={p.title} series={series} unit={p.unit} stepSec={step} loading={pending}
-          syncKey="svc-kafka" legendKey={`svc-kafka:${p.id}`} legendOpen={false}
+          syncKey="svc-kafka" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka:${p.id}`} legendOpen={false}
           onExpandClick={expand(kafkaPanelLink(p))} />
       </div>
     );

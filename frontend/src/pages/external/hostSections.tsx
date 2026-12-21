@@ -64,7 +64,7 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pend
   };
   const empty = pending ? t('extd.chart.loading', lang) : t('extd.chart.empty', lang);
   return (
-    <div className="ext-charts" data-testid={`${storageKey}-charts`}>
+    <div className="ov-grid ov-charts-3 ov-mb" data-testid={`${storageKey}-charts`}>
       <MetricTile label={title('extd.chart.calls')} storageKey={`${storageKey}-calls`}
         series={s.calls} unit="reqps" range={range} emptyLabel={empty}
         onZoom={onZoom} onZoomReset={onZoomReset} />

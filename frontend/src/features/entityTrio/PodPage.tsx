@@ -460,13 +460,13 @@ function PodMetrics({ nav, podKey, service, w, res, pending, regions, deploy, cF
       </div>
       {res.cluster && ns && deploy && (
         <Card title={s('card.jmx')}>
-          <PodJmxInline cluster={res.cluster} ns={ns} deploy={deploy} pod={podKey.pod} cFrom={cFrom} cTo={cTo} onFull={() => nav.go(`/pod?cluster=${encodeURIComponent(res.cluster)}&namespace=${encodeURIComponent(ns)}&pod=${encodeURIComponent(podKey.pod)}`)} />
+          <PodJmxInline cluster={res.cluster} ns={ns} deploy={deploy} pod={podKey.pod} cFrom={cFrom} cTo={cTo} onFull={() => nav.go(`/pod?cluster=${encodeURIComponent(res.cluster)}&namespace=${encodeURIComponent(ns)}&pod=${encodeURIComponent(podKey.pod)}`)} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
         </Card>
       )}
       <Card title={s('mt.jvm')}>
         <Suspense fallback={<Spinner />}>
           <PodRuntimeSection service={service} pod={podKey.pod} from={w.from} to={w.to}
-            range={w.range} rangeParam={nav.keep.range} />{/* v0.10.2514 — grafiğe tık → Metrics (klasik pod sayfasıyla aynı) */}
+            range={w.range} rangeParam={nav.keep.range} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />{/* v0.10.2514 — grafiğe tık → Metrics (klasik pod sayfasıyla aynı) */}
         </Suspense>
       </Card>
       {ns && (

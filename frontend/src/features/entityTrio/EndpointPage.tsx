@@ -206,7 +206,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
           <MetricCharts res={httpRes} windowSec={w.windowSec} latQ={latQ} onLatQ={v => setLatQ(v as LatQ)} family={famSec.family}
             regions={regions} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} expandOf={expandOf} />
         </>
-      ) : <RedMetricPanels nav={nav} red={red} regions={regions} syncKey={`trio:endpoint:${state.id}`} xRange={w.xRange} emptyText={s('e.nometric')} />;
+      ) : <RedMetricPanels nav={nav} red={red} regions={regions} syncKey={`trio:endpoint:${state.id}`} xRange={w.xRange} emptyText={s('e.nometric')} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
       case 'iliski': return (
         <>
           <Card title={s('card.stack')}><StackList lines={stack} /></Card>

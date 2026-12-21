@@ -27,6 +27,8 @@ import { bucketSibling, sourceLabel } from '@/lib/metricsExplorer/result';
 import { panelsFromModel } from '@/lib/metricsExplorer/panels';
 import { METRICS_HISTORY_KEY, useMetricsRun, type RunResult } from './useMetricsRun';
 import { HistoryTable } from './HistoryTable';
+import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
+import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { ResultPanel, type HeatmapState } from './ResultPanel';
 import { CodePanel } from './CodePanel';
 import { histogramResultToHeatmap } from '@/components/dashboard/histogramHeatmap';
@@ -47,6 +49,7 @@ const newPanelId = () => `mx${Date.now().toString(36)}${(panelSeq++).toString(36
 
 export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: QueryTabProps) {
   const [dashOpen, setDashOpen] = useState(false);
+  const { handleZoom, handleZoomReset } = usePageZoomRange(DEFAULT_RANGE_PRESET);
   const rangeSec = Math.max(1, (to - from) / 1e9);
   const set = (p: Partial<MxModel>) => onModel({ ...model, ...p });
   const setQuery = (id: string, q: MxQuery) => set({ queries: model.queries.map(x => (x.id === id ? q : x)) });
@@ -234,7 +237,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
         traceReason={model.mode === 'code' ? (caps?.features.queryTrace?.reason ?? 'Sorgu izi bu sürümde yok') : undefined}
         sourceOverride={plan.src === 'thanos' ? `Thanos · ${cluster}` : caps ? sourceLabel(caps.source) : undefined}
         emptyHint={model.mode === 'code' ? 'Sorguyu yazıp Çalıştır\'a basın.' : 'Bir metrik seçin; sorgu yazdıkça çalışır. Metrikleri Keşif sekmesinde gezebilirsiniz.'}
-        unitFor={id => plan.items.find(i => i.id === id)?.unit} />
+        unitFor={id => plan.items.find(i => i.id === id)?.unit} onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
       {model.mode === 'code' && (
         <HistoryTable onRun={runCode} onEdit={q => set({ mode: 'code', code: q })} onBuilder={toBuilder} />

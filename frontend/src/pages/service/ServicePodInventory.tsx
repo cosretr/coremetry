@@ -70,11 +70,13 @@ const POD_COMPACT: ColumnModel = { v: 1, order: podCols('en').map(c => c.id), hi
 // sekmesi kalksın"): pod envanteri, Infrastructure'ın seçili cluster satırının
 // altında `cluster` ile süzülü çizilir. Runtime / JMX grafikleri
 // ServiceRuntimeSection'da (Infrastructure'ın altı).
-export function ServicePodInventory({ service, range, cluster }: {
+export function ServicePodInventory({ service, range, cluster, onZoom, onZoomReset }: {
   service: string;
   range: TimeRange;
   /** Infrastructure satırının cluster adı — yalnız o cluster'ın pod'ları. */
   cluster: string;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }) {
   const allColumns = useContext(PodAllColumnsContext);
   const [params] = useSearchParams();
@@ -148,7 +150,7 @@ export function ServicePodInventory({ service, range, cluster }: {
       {readySummary && <div className="field-hint" data-testid="pod-ready-summary">{readySummary}</div>}
       <ServicePodsTable dt={dt} service={service} range={range}
         effNs={th.effNs} effDeploy={th.effDeploy} cFrom={th.cFrom} cTo={th.cTo} rangeParam={rangeParam}
-        state={podsState} jmx={jvmLike && !otelJvm} />
+        state={podsState} jmx={jvmLike && !otelJvm} onZoom={onZoom} onZoomReset={onZoomReset} />
     </>
   );
 }

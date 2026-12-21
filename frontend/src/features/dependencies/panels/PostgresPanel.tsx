@@ -38,7 +38,11 @@ import {
 // PostgresPanel — drill-down for one Postgres instance, mirrors
 // OraclePanel's shape (status badge + KPI tiles + per-DB table).
 // Tile clicks open the same metric-chart modal used by Oracle.
-export function PostgresPanel({ instance, range }: { instance: string; range: TimeRange }) {
+export function PostgresPanel({ instance, range, onZoom, onZoomReset }: {
+  instance: string; range: TimeRange;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
+}) {
   const lang = useLang();
   const [data, setData] = useState<PostgresMetrics | null | undefined>(undefined);
   const [drill, setDrill] = useState<OracleDrill | null>(null);
@@ -169,7 +173,7 @@ export function PostgresPanel({ instance, range }: { instance: string; range: Ti
         </>
       )}
       {drill && (
-        <OracleMetricDrillModal drill={drill} range={range} instance={instance} engine="postgresql" onClose={() => setDrill(null)} />
+        <OracleMetricDrillModal drill={drill} range={range} instance={instance} engine="postgresql" onClose={() => setDrill(null)} onZoom={onZoom} onZoomReset={onZoomReset} />
       )}
     </div>
   );

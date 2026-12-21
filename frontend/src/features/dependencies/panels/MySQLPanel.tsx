@@ -11,7 +11,11 @@ import {
 // MySQLPanel — drill-down for one MySQL/MariaDB instance.
 // Split out of the DependenciesTable monolith (v0.8.252 refactor)
 // verbatim.
-export function MySQLPanel({ instance, range }: { instance: string; range: TimeRange }) {
+export function MySQLPanel({ instance, range, onZoom, onZoomReset }: {
+  instance: string; range: TimeRange;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
+}) {
   const [data, setData] = useState<MySQLMetrics | null | undefined>(undefined);
   const [drill, setDrill] = useState<OracleDrill | null>(null);
   // 2026-12-18 (D7): tikte (aynı içerikli yeni range) veri kalır; geç gelen
@@ -111,7 +115,7 @@ export function MySQLPanel({ instance, range }: { instance: string; range: TimeR
         </>
       )}
       {drill && (
-        <OracleMetricDrillModal drill={drill} range={range} instance={instance} engine="mysql" onClose={() => setDrill(null)} />
+        <OracleMetricDrillModal drill={drill} range={range} instance={instance} engine="mysql" onClose={() => setDrill(null)} onZoom={onZoom} onZoomReset={onZoomReset} />
       )}
     </div>
   );

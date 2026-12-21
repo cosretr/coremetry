@@ -201,7 +201,7 @@ export function GaugeStat({ label, usage, limit, sub, onClick, forecast }: {
 // crosshair, axis formatting, legend). Filters ride through
 // to /api/metrics/query so a tablespace row chart only shows
 // that tablespace's usage, not every tablespace's blended.
-export function OracleMetricDrillModal({ drill, range, instance, engine, onClose }: {
+export function OracleMetricDrillModal({ drill, range, instance, engine, onClose, onZoom, onZoomReset }: {
   drill: OracleDrill;
   // v0.9.279 — the panel already knows both; passing them here rather than
   // stamping them onto every DrillSpec keeps four call sites instead of the
@@ -217,6 +217,8 @@ export function OracleMetricDrillModal({ drill, range, instance, engine, onClose
   engine: 'oracle' | 'postgresql' | 'mysql' | 'redis';
   range: TimeRange;
   onClose: () => void;
+  onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
+  onZoomReset?: () => void;
 }) {
   const [series, setSeries] = useState<SpanMetricSeries[] | null | undefined>(undefined);
   const sig = rangeSig(range);
@@ -281,7 +283,7 @@ export function OracleMetricDrillModal({ drill, range, instance, engine, onClose
           </Empty>
         )}
         {series && series.length > 0 && (
-          <MultiLineChart series={series} unit={drill.unit} height={360} />
+          <MultiLineChart series={series} unit={drill.unit} height={360} onZoom={onZoom} onZoomReset={onZoomReset} />
         )}
       </div>
     </div>
