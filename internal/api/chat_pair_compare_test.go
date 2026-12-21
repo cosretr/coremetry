@@ -83,3 +83,19 @@ func TestPairNamedInQuestion(t *testing.T) {
 		t.Error("tek servis")
 	}
 }
+
+func TestPairChartAgg(t *testing.T) {
+	a := chstore.ServiceSummary{Name: "a", P99Ms: 885}
+	b := chstore.ServiceSummary{Name: "b", P99Ms: 1877}
+	if got := pairChartAgg(a, b); got != "p99" {
+		t.Fatalf("anlamlı p99 farkı: %q", got)
+	}
+	b.P99Ms = 900
+	if got := pairChartAgg(a, b); got != "error_rate" {
+		t.Fatalf("p99 farkı anlamsız: %q", got)
+	}
+	b.P99Ms = 0
+	if got := pairChartAgg(a, b); got != "error_rate" {
+		t.Fatalf("p99 yok: %q", got)
+	}
+}

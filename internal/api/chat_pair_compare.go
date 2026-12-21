@@ -109,3 +109,12 @@ func renderPairCompareTR(a, b chstore.ServiceSummary) string {
 	}
 	return sb.String()
 }
+
+// pairChartAgg — SAF (2026-12-21): iki servis kıyasının grafik ölçüsü. p99
+// farkı anlamlıysa (pairLatencyMeaningful) "p99", değilse "error_rate".
+func pairChartAgg(a, b chstore.ServiceSummary) string {
+	if a.P99Ms > 0 && b.P99Ms > 0 && pairLatencyMeaningful(a.P99Ms, b.P99Ms) {
+		return "p99"
+	}
+	return "error_rate"
+}

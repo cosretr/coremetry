@@ -3926,6 +3926,17 @@ func (s *Server) guidedFamilyHealthBundle(ctx context.Context, emit func(string,
 	// v0.9.1229 — kanıt, grafik bloğundan ÖNCEKİ metin: ```chart``` fence'i
 	// okumanın çıktısı değil, ondan türetilmiş bir görselleştirme talimatı.
 	emitGuidedStepResult(emit, nFam, "family_context", b.String(), nil)
+	// 2026-12-21 operatör: iki servis kıyasında yalnız en kötü servisin hata
+	// grafiği çıkıyordu (p99 farkı konuşulurken bile). Adlı çiftte HER İKİ
+	// servisin kartı, ölçü kıyasın anlamlı ekseni (pairChartAgg).
+	if namedPair && len(rows) == 2 {
+		agg := pairChartAgg(rows[0], rows[1])
+		for _, r := range rows {
+			b.WriteString(chartFence(guidedChartSpec{Title: r.Name + " · " + agg, Service: r.Name, Agg: agg, RangeS: rangeS}))
+		}
+		src := fmt.Sprintf("iki servis kıyası — %d servis tek MV okuması (son %s)", len(family), fmtAgoTR(rangeS))
+		return b.String(), src, nil
+	}
 	// Worst-offender chart: the family question is about errors, so the
 	// top row (errors-ranked) gets the live error_rate card.
 	if len(rows) > 0 && rows[0].ErrorCount > 0 {
