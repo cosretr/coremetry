@@ -4875,6 +4875,13 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 @media (prefers-reduced-motion: reduce) { .trl-loading-bars > i { animation: none; transform: scaleY(0.7); } .trl-loading-bars > i:nth-child(2n) { transform: scaleY(1); } }
 .trl-promoted { margin-bottom: 6px; padding: 6px 10px; font-size: 11.5px; border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--radius-sm); background: var(--bg2); color: var(--text2); }
 .trl-colmenu-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+/* v0.10.2677 — Sütunlar ▾ içindeki "+ Add column" paneli akışta açılır (ColumnManager
+   `inline`). Liste boyu SABİT: yazdıkça menü boyu değişip yer değiştirmesin; uzun
+   anahtar kırılır, yatay kaydırma doğmaz. */
+.colmgr-inline { min-width: 0; max-width: 100%; }
+.colmgr-inline:has(> .colmgr-inline-panel) { flex: 1 1 100%; }
+.colmgr-inline-panel { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--divider); }
+.colmgr-inline-list { height: 200px; overflow-x: hidden; overflow-y: auto; overflow-wrap: anywhere; }
 .trl-mvgap { margin-left: 8px; color: var(--warn); }
 .badge.trl-ident { margin-left: 6px; text-transform: none; letter-spacing: 0; }
 .trl-ranked { margin-left: 6px; color: var(--text3); }

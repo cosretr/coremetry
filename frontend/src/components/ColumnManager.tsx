@@ -16,9 +16,13 @@ import { Button } from '@/components/ui/Button';
 // (not on every render); result is cached in state. The trace-list
 // refetch the caller triggers on each addition is bounded by the
 // 8-col cap.
-export function ColumnManager({ cols, onAdd }: {
+export function ColumnManager({ cols, onAdd, inline = false }: {
   cols: string[];
   onAdd: (k: string) => void;
+  /** v0.10.2677 — panel bir ui/Popover'ın İÇİNDEYSE: mutlak kutu yerine akışta
+   *  açılır. `.ui-popover` overflow:auto olduğundan mutlak panel orada kırpılıyor
+   *  ve yatay kaydırma doğuruyordu (/traces Sütunlar ▾). */
+  inline?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [keys, setKeys] = useState<string[] | null>(null);
@@ -52,13 +56,16 @@ export function ColumnManager({ cols, onAdd }: {
   }, [open, keys]);
 
   useEffect(() => {
-    if (!open) return;
+    // Akışta açılan panel dışarı mousedown'da KAPANMAZ: klasik (yer kaplayan)
+    // kaydırma çubuğuna basmak paneli kapatıyor, ayrıca kapanan panel altındaki
+    // düğmeyi tıklama bitmeden kaydırırdı. Düğme, Esc ve seçim kapatır.
+    if (!open || inline) return;
     const onDoc = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
-  }, [open]);
+  }, [open, inline]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -85,20 +92,21 @@ export function ColumnManager({ cols, onAdd }: {
   };
 
   return (
-    <div ref={ref} style={{ position: 'relative', display: 'inline-block' }}>
+    <div ref={ref} className={inline ? 'colmgr-inline' : undefined}
+      style={inline ? undefined : { position: 'relative', display: 'inline-block' }}>
       {/* v0.8.78 — operator-reported: the picker trigger was too faint.
           v0.10.924 — buton bütünlüğü Faz 2: elle boyanan accent-tint yerine
           `accent` varyantı (tint zemin + accent metin, "primary değil ama
           vurgulu" katmanı) — soluklaşma riski atomda kapalı; limit hâlini
           `disabled` boyar. */}
-      <Button variant="accent" size="sm" disabled={atLimit}
+      <Button variant="accent" size="sm" disabled={atLimit} aria-expanded={open}
         onClick={() => setOpen(o => !o)}
         title={atLimit ? 'Column limit reached (8)' : 'Add an attribute column'}
         style={{ whiteSpace: 'nowrap' }}>
         + Add column
       </Button>
       {open && (
-        <div style={{
+        <div className={inline ? 'colmgr-inline-panel' : undefined} style={inline ? undefined : {
           // v0.8.76 — operator-reported: the picker "didn't appear" on /traces.
           // It rendered but anchored right:0 (opening LEFTWARD), and since the
           // "+ Column" button sits near the left of the toolbar, the panel body
@@ -122,7 +130,8 @@ export function ColumnManager({ cols, onAdd }: {
             }}
             placeholder="Filter attribute keys…"
             style={{ width: '100%', marginBottom: 6, fontSize: 12 }} />
-          <div style={{ maxHeight: 280, overflowY: 'auto' }}>
+          <div className={inline ? 'colmgr-inline-list' : undefined}
+            style={inline ? undefined : { maxHeight: 280, overflowY: 'auto' }}>
             {keys === null && (
               <div style={{ padding: 8, fontSize: 11, color: 'var(--text3)' }}>Loading…</div>
             )}

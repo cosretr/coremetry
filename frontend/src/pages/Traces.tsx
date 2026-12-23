@@ -1749,7 +1749,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                   onChange={applyColOrder}
                   onRemove={id => setExtraCols(extraCols.filter(x => x !== id))}>
                   <div className="trl-colmenu-add">
-                    <ColumnManager cols={extraCols}
+                    <ColumnManager inline cols={extraCols}
                       onAdd={k => { if (!extraCols.includes(k) && extraCols.length < 8) setExtraCols([...extraCols, k]); }} />
                     {/* v0.10.143 (DETAY SAYFALARI adım 6) — Kubernetes kolon seti tek tıkla;
                         yalnız entity katmanı açıkken (hücreler entity sayfalarına link olur). */}

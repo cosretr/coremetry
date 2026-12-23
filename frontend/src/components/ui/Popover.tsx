@@ -19,8 +19,8 @@ import { placeMenu, type MenuPlaceOpts } from './DataTable/menuPlacement';
 //   • Yerleşim `position: fixed`, koordinat placeMenu'dan (çapanın sağ
 //     kenarına hizalı, alta sığmazsa üste). `.table-wrap`/`td` overflow'u
 //     kırpmaz. `fixed`i yakalayan bir ata (transform/contain) varsa ölçülen
-//     fark kadar düzeltilir (HeadMenu ile aynı yol). Kaydırma/boyutta yeniden
-//     yerleşir; çapa DOM'dan düşerse kapanır.
+//     fark kadar düzeltilir (HeadMenu ile aynı yol). Kaydırma/boyutta (pencere ya da
+//     yüzeyin kendi boyu) yeniden yerleşir; çapa DOM'dan düşerse kapanır.
 //   • Esc `useEscLayer` ile (tek Esc kanalı; bu dosyada Escape karşılaştırması
 //     YOK — escLayer.test tüm ağacı tarar). Popover/ipucu kendi katmanını
 //     açık yüzeyin ÜSTÜNE koyar (LIFO): Esc önce menüyü kapatır.
@@ -141,7 +141,12 @@ function PopoverSurface({ popRef, anchorRef, kind, ariaLabel, width, prefer, ali
     };
     window.addEventListener('resize', onMove);
     document.addEventListener('scroll', onMove, true);
+    // v0.10.2677 — içerik açıkken büyürse (Sütunlar ▾ › "+ Add column") yüzey
+    // pencerenin altından taşmasın: boy değişince de yeniden yerleşir.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onMove);
+    ro?.observe(pop);
     return () => {
+      ro?.disconnect();
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('resize', onMove);
       document.removeEventListener('scroll', onMove, true);
