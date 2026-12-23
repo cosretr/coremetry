@@ -13,11 +13,14 @@ export function scorePaletteEntry(q: string, label: string, aliases?: string[]):
   else if (lbl.startsWith(q)) score = 500;
   else if (lbl.includes(q)) score = 200;
   else {
+    // v0.10.2685 — sorgudaki boşluk atlanır ("overview bff" → shop-overview-bff);
+    // sunucunun servis araması da öyle eşler, yoksa bulduğu satır burada düşerdi.
+    const letters = q.replace(/\s+/g, '');
     let qi = 0;
-    for (let i = 0; i < lbl.length && qi < q.length; i++) {
-      if (lbl[i] === q[qi]) qi++;
+    for (let i = 0; i < lbl.length && qi < letters.length; i++) {
+      if (lbl[i] === letters[qi]) qi++;
     }
-    if (qi === q.length) score = 50;
+    if (letters && qi === letters.length) score = 50;
   }
   for (const a of aliases ?? []) {
     const al = a.toLowerCase();

@@ -878,7 +878,7 @@ func (s *Store) servicesListWhere(ctx context.Context, since time.Duration, from
 		wc.add("time >= ?", time.Now().Add(-since))
 	}
 	if nameMatch != "" {
-		wc.add("positionCaseInsensitive(service_name, ?) > 0", nameMatch)
+		wc.add(serviceNameCond(nameMatch))
 	}
 	if len(serviceIn) > 0 {
 		// Build a `service_name IN (?, ?, …)` clause. ClickHouse

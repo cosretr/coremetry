@@ -429,6 +429,7 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 	key := "svc-metric-rank-page:v2:" + fnvStr(fmt.Sprint(useMV, limit, offset, isVM, compare, showInfra, display.ErrorsOnly, display.MinSpans, display.MinP99Ms),
 		cacheBucket(from, to), nameMatch, col, dir, ownerTeam, sreTeam, cluster, env, namespace, lmKey, servicesTechKey(q))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
+		nameMatch := s.resolveServiceListName(ctx, nameMatch) // v0.10.2685
 		resp := servicesMetricRankResponse{Offset: offset, Limit: limit, WindowS: servicesMetricRankWinS(from, to), Services: []chstore.ServiceSummary{}}
 		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace, servicesTech(q))
 		if ferr != nil {

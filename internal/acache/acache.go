@@ -856,6 +856,9 @@ func matchPattern(value, pattern string) bool {
 	return glob(p, v)
 }
 
+// MatchName — matchPattern for callers that match names in memory (v0.10.2685).
+func MatchName(value, pattern string) bool { return matchPattern(value, pattern) }
+
 // filterByPattern returns the matches in input order.
 func filterByPattern(values []string, pattern string) []string {
 	out := make([]string, 0, len(values))

@@ -26,12 +26,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/acache"
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
 // servicesMetricOnlyFilter — metrik-yalnız satırlara uygulanan liste süzgeçleri.
 type servicesMetricOnlyFilter struct {
-	NameMatch   string          // alt-dize, büyük/küçük harf duyarsız; "" = hepsi
+	NameMatch   string          // alt-dize ya da joker (acache.MatchName, CH ile aynı kural); "" = hepsi
 	Allow       map[string]bool // takım / namespace izin listesi; nil = süzgeç yok
 	SpanDisplay bool            // errorsOnly / minSpans / minP99 açık → metrik-yalnız yok
 }
@@ -47,7 +48,7 @@ func servicesMetricOnlyRows(universe []chstore.ServiceSummary, rank map[string]s
 	for _, s := range universe {
 		inUni[s.Name] = true
 	}
-	needle := strings.ToLower(strings.TrimSpace(f.NameMatch))
+	needle := strings.TrimSpace(f.NameMatch)
 	type cand struct {
 		name string
 		req  float64
@@ -57,7 +58,7 @@ func servicesMetricOnlyRows(universe []chstore.ServiceSummary, rank map[string]s
 		if name == "" || inUni[name] || e.Requests <= 0 {
 			continue
 		}
-		if needle != "" && !strings.Contains(strings.ToLower(name), needle) {
+		if needle != "" && !acache.MatchName(name, needle) {
 			continue
 		}
 		if f.Allow != nil && !f.Allow[name] {

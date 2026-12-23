@@ -8,6 +8,8 @@ describe('scorePaletteEntry', () => {
     expect(scorePaletteEntry('tra', 'Traces')).toBe(500);
     expect(scorePaletteEntry('race', 'Traces')).toBe(200);
     expect(scorePaletteEntry('tcs', 'Traces')).toBe(50);
+    expect(scorePaletteEntry('overview bff', 'shop-overview-bff')).toBe(50); // v0.10.2685 — boşluk atlanır
+    expect(scorePaletteEntry('bff overview', 'shop-overview-bff')).toBe(0);
     expect(scorePaletteEntry('xyz', 'Traces')).toBe(0);
   });
   it('old name still finds the renamed page via alias, below an exact label', () => {

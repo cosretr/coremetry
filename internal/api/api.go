@@ -1784,6 +1784,7 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 	// switch in a session into one CH round-trip per (page,
 	// filter, range). Refresh button on the page can ?refresh=1.
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
+		nameMatch := s.resolveServiceListName(ctx, nameMatch) // v0.10.2685
 		// Team/namespace filters → service-name allowlist (catalog ∪
 		// namespace membership from entity_seen_5m; services_namespace.go).
 		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace, servicesTech(q))
@@ -3163,58 +3164,6 @@ func (s *Server) getServiceSparklines(w http.ResponseWriter, r *http.Request) {
 		}
 		// 7 g × 50 servis ≈ 100k nesne → ≤maxSlots slot × servis (sparkline_slots.go).
 		return sparklineSlots(rows, from, to, maxSlots), nil
-	})
-}
-
-// getServiceNames is the lookup endpoint behind every service-name picker
-// in the UI. Distinct service names from the MV (cheap — already
-// per-service grouped), with wildcard substring search and paging.
-//
-// Why a dedicated endpoint instead of /api/services?
-//
-//	/api/services is top-N capped (50 by default) so the dashboard can
-//	render in sub-second on 10k-service installs. That cap leaks into
-//	any picker that scraped the names from the same response — users
-//	couldn't pick a less-busy service. This endpoint exists purely for
-//	pickers and never aggregates anything beyond DISTINCT.
-//
-// Wildcard:
-//   - "pay"     → substring match (LIKE '%pay%'), case-insensitive
-//   - "pay*"    → prefix match (LIKE 'pay%')
-//   - "*pay"    → suffix match (LIKE '%pay')
-//   - "*pay*"   → explicit substring (same as plain "pay")
-//   - "p?y"     → '?' becomes single-char wildcard (LIKE 'p_y')
-func (s *Server) getServiceNames(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	pattern := strings.TrimSpace(q.Get("q"))
-	limit := parseInt(q.Get("limit"), 200)
-	if limit > 1000 {
-		limit = 1000
-	}
-	offset := parseInt(q.Get("offset"), 0)
-
-	// acache fast path (v0.8.80) — frequency-ranked, served from Redis in
-	// microseconds. Only the first page (offset 0) comes from the cache; deeper
-	// paging and a cold cache fall through to the CH-backed path below.
-	if offset == 0 {
-		if names, total, hit := s.autocomplete.GetServices(r.Context(), pattern, limit); hit {
-			w.Header().Set("X-Cache", "HIT-ACACHE")
-			writeJSON(w, map[string]any{"names": names, "total": total, "hasMore": len(names) < total})
-			return
-		}
-	}
-
-	key := fmt.Sprintf("svc-names:q=%s:limit=%d:offset=%d", pattern, limit, offset)
-	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		names, total, err := s.store.ListServiceNames(ctx, pattern, limit, offset)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{
-			"names":   names,
-			"total":   total,
-			"hasMore": offset+len(names) < total,
-		}, nil
 	})
 }
 

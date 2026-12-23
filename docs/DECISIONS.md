@@ -18702,3 +18702,15 @@ kalıbıyla External host detayına 10 sn katmanı.
   arama hata verdiyse ad sunucunun depo listesinden (10 dk önbellek) düzeltilir ve BİR kez daha aranır; mutlu yolda ad için
   ek istek yok. Depo sunucuda yoksa sonuç `no_hits` değil `no_repo` + en yakın adlar.
 - **Doğrulama:** sahte sunucuyla; gerçek Azure DevOps Server'da doğrulanmadı.
+
+## 2026-12-23 — v0.10.2685 — Servis araması: alt-dize, ardından sıralı harf (OpenShift konsolu gibi)
+
+- **Neden:** operatör servis adının ortasını ya da içindeki harfleri yazınca servisi bulmak istiyor. Üç eksik vardı: sıralı harf
+  eşleşmesi sunucuda yoktu; Redis ad listesi sıcakken boş sonuç kesin cevap sayılıyordu; `/services` listesi kutunun ipucunda
+  yazan jokeri (`pay*`) alt-dize sanıp boş dönüyordu.
+- **Karar:** tek kural `chstore/service_name_match.go`. Seçiciler, ⌘K ve genel arama: alt-dize sonuçları önce, ardından 3+ harfte
+  sıralı harf eşleşmeleri (en dar pencere önce, boşluk atlanır). `/services` listesi trafiğe göre sıralı olduğundan harf
+  eşleşmesine yalnız alt-dizeyle uyan servis YOKKEN geçer. Joker listede de çalışır; `_` harfi harfine aranır.
+- **Yük:** harf eşleşmesi ClickHouse'a yeni sorgu türü açmaz; Redis listesi ya da bellekteki ad kümesi (son 1 gün, 60 sn).
+- **Dokunulmayan:** CoSRE ve MCP araçları `ListServiceNames` alt-dizesinde kalır (yanlış servise bağlanmasın); operasyon ve
+  metrik seçicileri aynı.

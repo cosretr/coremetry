@@ -83,11 +83,11 @@ func (l *serviceLookup) get(ctx context.Context, s *Server, q string, limit int)
 	l.once.Do(func() {
 		lctx, cancel := context.WithTimeout(ctx, sourceBudgets()["service"])
 		defer cancel()
-		if names, total, hit := s.autocomplete.GetServices(lctx, q, limit); hit {
+		if names, total, hit := s.cachedServiceNames(lctx, q, limit); hit {
 			l.names, l.total = names, total
 			return
 		}
-		l.names, l.total, l.err = s.store.ListServiceNames(lctx, q, limit, 0)
+		l.names, l.total, l.err = s.storedServiceNames(lctx, q, limit, 0)
 	})
 	return l.names, l.total, l.err
 }

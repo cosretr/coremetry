@@ -561,8 +561,9 @@ func (s *Store) countServicesAggFrom(ctx context.Context, source, cluster, env s
 	scopeClause, scopeArgs := envScopeClause(cluster, env) // v0.10.882
 	args = append(args, scopeArgs...)
 	if nameMatch != "" {
-		nameClause = " AND positionCaseInsensitive(service_name, ?) > 0"
-		args = append(args, nameMatch)
+		cond, arg := serviceNameCond(nameMatch)
+		nameClause = " AND " + cond
+		args = append(args, arg)
 	}
 	if len(serviceIn) > 0 {
 		holders := make([]string, len(serviceIn))
@@ -690,8 +691,9 @@ func (s *Store) servicesAggFrom(ctx context.Context, source, cluster, env string
 	if nameMatch != "" {
 		// Case-insensitive substring match — matches what the
 		// service-names autocomplete does.
-		nameClause = " AND positionCaseInsensitive(service_name, ?) > 0"
-		args = append(args, nameMatch)
+		cond, arg := serviceNameCond(nameMatch)
+		nameClause = " AND " + cond
+		args = append(args, arg)
 	}
 	if len(serviceIn) > 0 {
 		// IN-list against the allowlist. Splat each value as

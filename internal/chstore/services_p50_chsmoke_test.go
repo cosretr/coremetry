@@ -72,4 +72,28 @@ func TestCHSmokeReadsServicesP50(t *testing.T) {
 				rows[0].Name, rows[0].P50Ms, rows[0].P99Ms, rows[1].Name, rows[1].P50Ms, rows[1].P99Ms)
 		})
 	}
+	// v0.10.2685 — ad koşulu üç yolda ve sayımda aynı: alt-dize, joker ("_" harfi
+	// harfine), sıralı harf kalıbı.
+	for match, want := range map[string]int{
+		fmt.Sprintf("P50-FAST-%d", stamp):                         1,
+		fmt.Sprintf("smoke-p50-*-%d", stamp):                      2,
+		fmt.Sprintf("smoke_p50*%d", stamp):                        0,
+		ServiceNameFuzzyPattern(fmt.Sprintf("smp50slw%d", stamp)): 1,
+	} {
+		mv, err := st.GetServicesAggFiltered2(ctx, from, to, match, nil, "p50", "desc", 10, 0, ServiceDisplayFilters{})
+		if err != nil {
+			t.Fatalf("%q mv: %v", match, err)
+		}
+		raw, err := st.GetServicesQuery(ctx, ServicesQuery{From: from, To: to, NameMatch: match, Sort: "p50", Dir: "desc", Limit: 10})
+		if err != nil {
+			t.Fatalf("%q ham: %v", match, err)
+		}
+		n, err := st.CountServicesAgg(ctx, from, to, match, nil)
+		if err != nil {
+			t.Fatalf("%q sayım: %v", match, err)
+		}
+		if len(mv) != want || len(raw) != want || n != want {
+			t.Errorf("%q: mv %d, ham %d, sayım %d; beklenen %d", match, len(mv), len(raw), n, want)
+		}
+	}
 }
