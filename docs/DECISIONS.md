@@ -18714,3 +18714,12 @@ kalıbıyla External host detayına 10 sn katmanı.
 - **Yük:** harf eşleşmesi ClickHouse'a yeni sorgu türü açmaz; Redis listesi ya da bellekteki ad kümesi (son 1 gün, 60 sn).
 - **Dokunulmayan:** CoSRE ve MCP araçları `ListServiceNames` alt-dizesinde kalır (yanlış servise bağlanmasın); operasyon ve
   metrik seçicileri aynı.
+
+## 2026-12-23 — v0.10.2686 — react-router güvenlik istisnası kalktı (GHSA-x8j4-g9rr-8j87)
+
+- **Durum:** zafiyetli 6.30.6 kopyası yalnız `@grafana/ui` → `react-router-dom-v5-compat` zincirindeydi; 6.x yaması yok, CI
+  istisnası 2027-01-02'de bitiyordu. Tarayıcı paketine hiç girmiyordu (kaynak haritası: yalnız uygulamanın 7.18.5'i).
+- **Karar:** `overrides` ile `react-router-dom-v5-compat` → `npm:react-router@^7.18.5`. Grafana ondan yalnız `Link` alıyor.
+  `@grafana/ui` yükseltmesi çözmüyor (13.4.1 aynı bağımlılığı taşıyor); npm'in önerdiği 11.2.10 majör düşürme.
+- **CI:** istisna bloğu silindi, her high/critical duyuru yine adımı kırar. `depPins.test.ts` kilitte eski kopyayı ve
+  Grafana'nın compat'tan `Link` dışında bir şey almaya başlamasını yakalar. Orta seviye i18next / semver duyuruları duruyor.

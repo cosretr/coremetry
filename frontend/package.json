@@ -89,7 +89,8 @@
     "moment": "2.31.0",
     "@grafana/ui": {
       "react": "$react",
-      "react-dom": "$react-dom"
+      "react-dom": "$react-dom",
+      "react-router-dom-v5-compat": "npm:react-router@^7.18.5"
     },
     "@grafana/data": {
       "react": "$react",

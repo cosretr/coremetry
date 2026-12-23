@@ -41,13 +41,29 @@ describe('chart layer dependency pins (Dilim 0)', () => {
     expect(deps['react-dom']).toBe(deps.react);
     expect(deps['@grafana/ui']).toMatch(/^13\.1\./);
     const ov = pkg.overrides ?? {};
-    for (const name of ['@grafana/ui', 'react-custom-scrollbars-2']) {
-      expect(ov[name], name).toEqual({ react: '$react', 'react-dom': '$react-dom' });
-    }
+    expect(ov['react-custom-scrollbars-2']).toEqual({ react: '$react', 'react-dom': '$react-dom' });
+    // v0.10.2686 — react-router-dom-v5-compat 6.x, react-router 6.30.6'yı çekiyor (GHSA-x8j4-g9rr-8j87,
+    // 6.x yaması yok). @grafana/ui ondan yalnız `Link` alıyor; 7.x aynı adı dışa aktarıyor.
+    expect(ov['@grafana/ui']).toEqual({
+      react: '$react', 'react-dom': '$react-dom', 'react-router-dom-v5-compat': 'npm:react-router@^7.18.5',
+    });
     // v0.10.2681 — papaparse: @grafana/data 5.5.3'ü tam pinliyor; 5.7.1 öncesi
     // GHSA-2m3w-6mh6-8j3w (tırnaklı CSV'de karesel süre). Grafana yükseltince silinir.
     expect(ov['@grafana/data']).toEqual({ react: '$react', 'react-dom': '$react-dom', papaparse: '5.7.2' });
     expect(ov['react-table']).toEqual({ react: '$react' });
+  });
+  it('kilitte zafiyetli react-router (6.0.0 – 7.18.2) kopyası yok; Grafana compat\'tan yalnız Link alır', () => {
+    const lock = JSON.parse(readFileSync(resolve(__dirname, '../../../package-lock.json'), 'utf8')) as {
+      packages: Record<string, { name?: string; version?: string }>;
+    };
+    const copies = Object.entries(lock.packages)
+      .filter(([k, v]) => (v.name ?? k.split('node_modules/').pop()) === 'react-router')
+      .map(([k, v]) => ({ k, v: (v.version ?? '').split('.').map(Number) }));
+    expect(copies.length).toBeGreaterThan(0);
+    const bad = copies.filter(({ v: [M, m, p] }) => M === 6 || (M === 7 && (m < 18 || (m === 18 && p < 3))));
+    expect(bad.map(b => b.k)).toEqual([]);
+    const link = readFileSync(resolve(__dirname, '../../../node_modules/@grafana/ui/dist/esm/components/Link/Link.mjs'), 'utf8');
+    expect(link).toMatch(/import \{ Link as [\w$]+ \} from 'react-router-dom-v5-compat'/);
   });
   // v0.10.1613 (shadcn Faz 1 R5, plan §5.5): DOM'u şekillendiren UI
   // kütüphaneleri TAM pin — minor sürüm işaretlemeyi/davranışı değiştirir

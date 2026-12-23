@@ -5,9 +5,9 @@
 // "//" görür; `<Link to="/\evil.com">` / `navigate('/\\evil.com')` ikisini de
 // geçer. Tarayıcı "/\" ile başlayan yolu protokol-göreli ("//evil.com") sayar,
 // history.pushState kökenler-arası diye fırlatır ve router window.location
-// .assign'a düşer → kullanıcı başka siteye gider. 6.x yaması yok; v7 de
-// kurtarmaz (@grafana/ui iç içe react-router 6.30.6 taşıyor). Karar: v6'da
-// kal, sabit-olmayan HER uygulama-içi yolu (sunucu/AI/editör kaynaklı href)
+// .assign'a düşer → kullanıcı başka siteye gider. 6.x yaması yok.
+// (v0.10.2686: uygulama 7.x'te, @grafana/ui'nin 6.30.6 kopyası da kalktı; kapı
+// savunma katmanı olarak kalır.) Karar: sabit-olmayan HER uygulama-içi yolu (sunucu/AI/editör kaynaklı href)
 // Link/navigate'e vermeden önce bu kapıdan geçir. Ratchet:
 // safeAppPath.ratchet.test.ts (yalnız "//"ya bakan yeni kapı kırmızı).
 //
