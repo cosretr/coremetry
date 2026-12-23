@@ -9,6 +9,7 @@ import { useEscLayer } from '@/lib/escLayer';
 import { hiddenChanged } from '@/lib/columnsMenu';
 import { useOutsideClose } from '@/lib/useOutsideClose';
 import { placeMenu } from './menuPlacement';
+import { placeFixed } from '@/lib/placeFixed';
 import { t as tr, tf, useLang } from '@/lib/i18n'; // v0.10.2564 — metinler arayüz dilinde (DataTableState emsali)
 import type { DataTable } from './DataTable';
 
@@ -115,15 +116,7 @@ export function DataTableHeadMenu<T>({ dt }: { dt: DataTable<T> }) {
       { width: window.innerWidth, height: window.innerHeight },
     );
     // Ölçülen yerleşim: React stili her render'da ezmesin diye doğrudan DOM.
-    pop.style.left = `${want.left}px`;
-    pop.style.top = `${want.top}px`;
-    const got = pop.getBoundingClientRect();
-    const dx = got.left - want.left;
-    const dy = got.top - want.top;
-    if (dx || dy) {
-      pop.style.left = `${want.left - dx}px`;
-      pop.style.top = `${want.top - dy}px`;
-    }
+    placeFixed(pop, want);
     // v0.10.939 (tablo standardı S8) — tüm öğeler devre dışıysa kap odak alır
     // (tabIndex -1): Tab kapatma ve ok tuşları menüde kalsın.
     (pop.querySelector<HTMLElement>('[role="menuitem"]') ?? pop).focus({ preventScroll: true });

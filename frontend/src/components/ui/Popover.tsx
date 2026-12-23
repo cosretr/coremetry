@@ -5,6 +5,7 @@ import {
 import { Link } from 'react-router';
 import { useEscLayer } from '@/lib/escLayer';
 import { placeMenu, type MenuPlaceOpts } from './DataTable/menuPlacement';
+import { placeFixed } from '@/lib/placeFixed';
 
 // Popover — v0.10.968 (Trace › Metrics yeniden tasarımı; tasarım sistemi
 // §1 "bulamazsan ui/ altına yaz + barrel'a ekle"). Çapaya bağlı küçük yüzey:
@@ -112,15 +113,7 @@ function PopoverSurface({ popRef, anchorRef, kind, ariaLabel, width, prefer, ali
       { prefer, align },
     );
     // Ölçülen yerleşim doğrudan DOM'a: React stili her render'da ezmesin.
-    pop.style.left = `${want.left}px`;
-    pop.style.top = `${want.top}px`;
-    const got = pop.getBoundingClientRect();
-    const dx = got.left - want.left;
-    const dy = got.top - want.top;
-    if (dx || dy) {
-      pop.style.left = `${want.left - dx}px`;
-      pop.style.top = `${want.top - dy}px`;
-    }
+    placeFixed(pop, want);
   }, [anchorRef, popRef, prefer, align]);
 
   useLayoutEffect(() => {

@@ -6305,7 +6305,7 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
 /* v0.10.1516 — ui/ColumnsPicker (Sütunlar ▾; /logs v0.10.1502'den genelleştirildi,
    /traces de kullanır). Eski ad `.ld-cols-*`. */
 .colpick-head { font-size: var(--fs-xs); color: var(--text2); }
-.colpick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); max-height: 240px; overflow-y: auto; }
+.colpick-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); max-height: 240px; overflow-x: hidden; overflow-y: auto; }
 .colpick-row { display: flex; align-items: center; gap: var(--sp-2); }
 .colpick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-sm); }
 .colpick-add { display: flex; flex-wrap: wrap; gap: var(--sp-2); max-height: 160px; overflow-y: auto; }

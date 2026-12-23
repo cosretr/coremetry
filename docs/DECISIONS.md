@@ -18644,3 +18644,14 @@ kalıbıyla External host detayına 10 sn katmanı.
   başarısız bağımlılık çağrısı yok. Mesajı bir bağımlılığı anlatan 5xx eskisi gibi "Bağımlılık hatası".
 - **Yüzey:** iki anlatım istemi, Go ayrıştırıcı, MCP `explain_trace` açıklaması, FE etiketi. Yeni değerlendirme vakası
   `trace-chain-app-stack-chain`. Prod modeliyle ÖLÇÜLMEDİ; başka trace'lerin türü kayabilir.
+
+## 2026-12-23 — v0.10.2680 — Açılır menüler "hareketi azalt" kipinde yanlış yerde açılıyordu (operatör-raporlu, VDI)
+
+- **Belirti:** Traces › Sütunlar menüsü VDI'da düğmenin yanında değil pencere dışında ya da sol üst köşede açılıyor; liste
+  sağa sola kayıyor. v0.10.2677 aynı şikâyette yan bir kusuru ("+ Add column" paneli) düzeltti, bu nedeni değil.
+- **Kök neden:** `prefers-reduced-motion` kuralı her öğeye `transition-duration: 0.01ms !important` verir (v0.7.86). Popover
+  left/top yazıp aynı karede ölçüyordu; ölçüm geçişin başındaki eski yeri döndürüyor, fark "fixed'i yakalayan ata" sanılıp
+  yeniden uygulanıyordu: ilk açılışta hedefin iki katı, sonraki yerleşmede 0,0.
+- **Karar:** yaz-ölç-düzelt tek yerde (`lib/placeFixed.ts`), geçiş satır içi `none !important` ile kapalı; ui/Popover ve
+  DataTable/HeadMenu kullanır. Genel a11y kuralı değişmedi. Sütunlar listesi yatay taşmaz (`minmax(0, 1fr)`).
+- **Doğrulama:** `placeFixed.test.ts` geçişi taklit eder, düzeltmesiz düşer. Gerçek tarayıcıda / VDI'da görülmedi.
