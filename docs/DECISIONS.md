@@ -18623,3 +18623,14 @@ kalıbıyla External host detayına 10 sn katmanı.
   `ExternalHostDetail.render.test.tsx` (trendBucketSec başlığı, köprü 30 / 5); `outbound_summary_10s_chsmoke_test.go`
   gerçek CH (MV dolar, 12 × 10 sn nokta, hız = çağrı/10, 10s toplamı 1m karolarına eşit, ortam süzgeci, EXPLAIN host
   öneki, kapsama → seçici; `scripts/chsmoke.sh` listesinde). Konumsal pin testleri yeni MV için kaydırıldı.
+
+## 2026-12-23 — v0.10.2678 — CoSRE trace açıklaması: kendini tekrarlayan yığın katlanır, birikme notu
+
+- **Operatör-raporlu:** bir servisin StackOverflowError yığını 873 kez aynı satırdı (`Consumer.lambda$andThen$0`, uygulama
+  çerçevesi yok); CoSRE "sonsuz döngü" dedi. Gerçek neden paylaşılan bir builder'a her istekte `andThen` ile eklemeydi.
+  Modele aynı satırın en çok 40 kopyası ve "+N frame" gidiyordu.
+- **Karar:** `stackparse.FoldRepeats` art arda en az 4 kez gelen çerçeve grubunu (en çok 12 satır) tek kopya + "(üstteki P
+  çerçeve art arda N kez)" yazar; tekrarsız yığın bayt bayt aynı. `RepeatNote`, tekrar en az 50 çerçeve ve yığının yarısı ise
+  "YIĞIN NOTU" ekler: grubun tamamı `java.util.function` birleştirme lambdası → uzamış zincir, olası neden istek başına ekleme; başka
+  tekrar → derin özyineleme. Yer iddia edilmez ("kodda doğrulanmalı"), sayı "en az"dır (JVM ve log hattı yığını kesebilir).
+- **Kapsam:** trace açıklamasının LOGLAR yığını ve span event yığını. Exception detayı ve MCP log araçları değişmedi.

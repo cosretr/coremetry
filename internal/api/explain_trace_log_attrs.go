@@ -28,6 +28,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/logstore"
+	"github.com/cilcenk/coremetry/internal/stackparse"
 )
 
 const (
@@ -275,6 +276,14 @@ func traceLogAttrsNote(dropped, cut int) string {
 // zaman son "Caused by:" bölümündedir — hiçbir bölüm bütünüyle düşmez).
 func traceLogStackCut(stack string, maxBytes int) string {
 	stack = strings.TrimSpace(strings.ReplaceAll(stack, "\r", ""))
+	// v0.10.2678 — kendini tekrarlayan yığın: tek kopya + sayı, sonunda not.
+	if note := stackparse.RepeatNote(stack); note != "" && len(note) < maxBytes/2 {
+		return traceLogStackCutFolded(stackparse.FoldRepeats(stack), maxBytes-len(note)-2) + "\n\t" + note
+	}
+	return traceLogStackCutFolded(stackparse.FoldRepeats(stack), maxBytes)
+}
+
+func traceLogStackCutFolded(stack string, maxBytes int) string {
 	if len(stack) <= maxBytes {
 		return stack
 	}
@@ -313,7 +322,12 @@ func traceLogStackCut(stack string, maxBytes int) string {
 				b.WriteByte('\n')
 				b.WriteString(f)
 			}
-			if rest := len(s.frames) - n; rest > 0 {
+			rest := 0
+			for _, f := range s.frames[n:] {
+				c, _ := stackparse.FoldedFrames(f)
+				rest += c
+			}
+			if rest > 0 {
 				fmt.Fprintf(&b, "\n\t… +%d frame", rest)
 			}
 		}

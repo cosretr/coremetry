@@ -546,7 +546,9 @@ func exceptionStackHeadFW(stack, exType string, maxLines, maxRunes, topFramework
 		return nil
 	}
 	var lines []string
-	for _, l := range strings.Split(strings.ReplaceAll(stack, "\r\n", "\n"), "\n") {
+	stack = strings.ReplaceAll(stack, "\r\n", "\n")
+	note := stackparse.RepeatNote(stack) // v0.10.2678 — kendini tekrarlayan yığın
+	for _, l := range strings.Split(stackparse.FoldRepeats(stack), "\n") {
 		if t := strings.TrimSpace(l); t != "" {
 			lines = append(lines, t)
 		}
@@ -583,6 +585,9 @@ func exceptionStackHeadFW(stack, exType string, maxLines, maxRunes, topFramework
 		skipped = 0
 		return push(m)
 	}
+	if note != "" && !push(note) {
+		return out
+	}
 	for i, t := range lines {
 		if i == 0 && exType != "" && strings.HasPrefix(t, exType) {
 			continue
@@ -595,6 +600,10 @@ func exceptionStackHeadFW(stack, exType string, maxLines, maxRunes, topFramework
 			if !flush() || !push(t) {
 				return out
 			}
+			continue
+		}
+		if n, period := stackparse.FoldedFrames(t); period > 0 && skipped >= period {
+			skipped += n // grubun tamamı atlandı: "üstteki" boşa düşmesin
 			continue
 		}
 		if fr := stackparse.ParseJava(t); len(fr) == 1 && !fr[0].IsApp {
