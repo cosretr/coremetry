@@ -1151,6 +1151,9 @@ func (s *Service) resolveChain(ctx, parent context.Context, cli *http.Client, cf
 				return res
 			}
 			res.class, res.reason = CodeBackendError, sanitize(err.Error(), cfg)
+			if isNotFoundErr(err) {
+				res.class = CodeRepoNotFound
+			}
 			return res
 		}
 	}

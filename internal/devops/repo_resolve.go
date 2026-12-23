@@ -256,6 +256,38 @@ func stripEnvSuffix(name string) string {
 	return name
 }
 
+// deploySuffixes — v0.10.2682 (operatör: "servis adlarında dev prod gibi ekler
+// var"): depo adında YALNIZ sunucu "bu ad yok" dedikten sonra soyulan ekler.
+//
+// envSuffixes'e EKLENMEDİ: o küme log, pod ve job eşlemesiyle ayna ve KOŞULSUZ
+// soyulur; "-test" / "-dev" adın gerçek parçası olabilir. Burada soyma,
+// sunucunun gerçek depo listesine karşı yapılır (recoverRepoName,
+// resolveProject): adı ekle biten depo VARSA o kazanır.
+var deploySuffixes = []string{"-preprod", "-prod", "-prep", "-int", "-uat", "-test", "-dev"}
+
+// stripDeploySuffix — SAF: sondaki tek ortam eki, harf duyarsız.
+func stripDeploySuffix(name string) string {
+	low := strings.ToLower(name)
+	for _, suf := range deploySuffixes {
+		if len(name) > len(suf) && strings.HasSuffix(low, suf) {
+			return name[:len(name)-len(suf)]
+		}
+	}
+	return name
+}
+
+// SameService — SAF (v0.10.2682): iki ad aynı servisin iki yazımı mı? Önek ve
+// ortam eki soyulmuş hâlleri eşitse evet: span "acme-orders-api-prod", log
+// "acme-orders-api". Ayraç farkı aynı SAYILMAZ (pin eşlemesi tahmin değildir).
+func SameService(a, b string, cfg ResolveConfig) bool {
+	norm := func(s string) string {
+		n, _ := conventionName(s, cfg.withDefaults().RepoPrefixes)
+		return strings.ToLower(stripDeploySuffix(n))
+	}
+	x := norm(a)
+	return x != "" && x == norm(b)
+}
+
 // parsePinnedRepo — katalogdaki `repository` alanını ayrıştırır:
 // (proje, depo). SAF; tablo-testli. Boş/bozuk girdi → ("", "") ve
 // çağıran konvansiyona düşer.

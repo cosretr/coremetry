@@ -33,6 +33,7 @@ func wantOperationCode(in traceExplainInput, cc devops.CodeContext) bool {
 // traceCodeContext — trace explain'in kod bağlamı: önce stack yolu
 // (buildCodeContext, değişmedi), stack yoksa ana operasyonun kodu.
 func (s *Server) traceCodeContext(ctx context.Context, in traceExplainInput) devops.CodeContext {
+	in.StackService = s.pinnedStackService(ctx, in.StackService, in.SpanServices)
 	cc := s.buildCodeContext(ctx, in.StackService, in.Stack, in.StackVersion)
 	if wantOperationCode(in, cc) {
 		cc = s.buildOperationCodeContext(ctx, in)

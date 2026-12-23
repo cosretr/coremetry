@@ -18663,3 +18663,17 @@ kalıbıyla External host detayına 10 sn katmanı.
 - **Karar:** papaparse paket kapsamlı `overrides` ile 5.7.2; parse5 kilit dosyasında 8.1.1. Yeni istisna yok. Var olan
   react-router istisnası (GHSA-x8j4-g9rr-8j87, 2027-01-02'ye kadar) değişmedi. `@grafana/data` papaparse'ı yükseltince
   override silinir (`depPins.test.ts`).
+
+## 2026-12-23 — v0.10.2682 — CoSRE kod okuma: servisin deposu daha sık bulunur, bulunamayan ayrı sayılır
+
+- **Operatör-raporlu:** "Servisin reposunu da bazen bulamıyor"; servis adlarında `-dev`, `-prod` gibi ekler var. Audit:
+  `docs/cosre/code-root-cause-audit.md` B2-B4.
+- **Ortam eki:** `-prod -int -uat -prep` koşulsuz soyuluyordu; `-dev`, `-test`, `-preprod` ekli ad 404 alıyordu. Artık ad
+  sunucuda yoksa ek (harf duyarsız) soyulup sunucunun depo listesinde aranır; proje çözümü de aynı kuralı kullanır. Adı
+  gerçekten ekle biten depo varsa o kazanır. Log / pod / job ile ayna olan genel ek kümesi DEĞİŞMEDİ.
+- **Pin:** yığın logdan geldiğinde servis adı eksizdir, katalog pini span adıyla kayıtlıdır; pin atlanıyordu. Log adının
+  katalog satırı yoksa trace'teki aynı servisin (önek ve ek soyulunca eşit) pinli yazımı kullanılır. Yazımlar farklı
+  depolara pinliyse seçim yapılmaz; okunamazsa adım iptal (fail-closed).
+- **Ölçüm:** yeni sınıf `repo-not-found` (404). Önceden `backend-error` içindeydi, PAT arızasıyla karışıyordu; o sayaç düşer.
+- **Kapsam dışı:** sohbetin `search_code` aracı depo adını hâlâ düzeltmiyor (audit B6). Gerçek Azure DevOps Server'da
+  doğrulanmadı; testler sahte sunucuyla.

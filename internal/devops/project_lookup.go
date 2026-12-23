@@ -214,6 +214,11 @@ func (s *Service) resolveProject(ctx context.Context, cli *http.Client, cfg Sett
 		return "", "", deadEnd + ", " + collectionLookupNote(repo, nil, false, err)
 	}
 	projects, _ := projectsForRepo(repo, e.repos)
+	if len(projects) == 0 { // v0.10.2682 — ortam eki soyulmuş ad (zincir depoyu aynı kuralla düzeltir)
+		if base := stripDeploySuffix(repo); base != repo {
+			projects, _ = projectsForRepo(base, e.repos)
+		}
+	}
 	if len(projects) == 1 {
 		return projects[0], ProjectSourceCollection, ""
 	}

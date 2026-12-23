@@ -59,6 +59,12 @@ const (
 	// CodeRepoUnresolved — servis için depo ADI çözülemedi (katalogda
 	// pin yok, konvansiyon tutmadı). Eylem: servis kataloğuna Repository.
 	CodeRepoUnresolved CodeOutcome = "repo-unresolved"
+	// CodeRepoNotFound (v0.10.2682) — depo adı üretildi ama sunucuda öyle
+	// bir depo (ya da proje) YOK: 404 ve ad kurtarma da tutmadı. Önceden
+	// CodeBackendError'a düşüyordu; süresi dolmuş PAT ile aynı kovada
+	// olduğu için "depoyu bulamıyor" şikâyeti ölçülemiyordu.
+	// Eylem: servis kataloğuna Repository.
+	CodeRepoNotFound CodeOutcome = "repo-not-found"
 	// CodeProjectDeadEnd — proje adı ne ayarda ne pinde ne de servis
 	// önekinden türetilebiliyor (v0.9.1240 çıkmazı).
 	CodeProjectDeadEnd CodeOutcome = "project-dead-end"
@@ -86,7 +92,7 @@ const (
 	// DevOps'un yavaşlığı değil; deadline ile birleştirmek olmayan bir
 	// yavaşlığın peşine düşürürdü.
 	CodeCancelled CodeOutcome = "cancelled"
-	// CodeBackendError — DevOps sunucusu hata döndü (401/404/5xx, ağ).
+	// CodeBackendError — DevOps sunucusu hata döndü (401/5xx, ağ; 404 → CodeRepoNotFound).
 	// PAT süresi dolduğunda burası dolar: sessiz filo-çapında bozulmayı
 	// gösteren TEK kova.
 	CodeBackendError CodeOutcome = "backend-error"
@@ -102,6 +108,7 @@ const (
 var codeMissClasses = [...]CodeOutcome{
 	CodeUnconfigured,
 	CodeRepoUnresolved,
+	CodeRepoNotFound,
 	CodeProjectDeadEnd,
 	CodeNoStack,
 	CodeCatalogError,

@@ -32,6 +32,7 @@ const TOPKEY_COLS: ColumnDef<TopKeyRow>[] = [
 const CODE_MISS_LABEL: Record<string, string> = {
   'unconfigured': 'bağlantı yapılandırılmamış',
   'repo-unresolved': 'depo çözülemedi',
+  'repo-not-found': 'depo sunucuda yok',
   'project-dead-end': 'proje çözülemedi',
   'no-stack': 'stack yok',
   'catalog-error': 'katalog okunamadı',
@@ -49,7 +50,7 @@ const CODE_MISS_LABEL: Record<string, string> = {
 // (kayıtta stack yok, dosya o depoda değil), arıza değil. Ayrım
 // olmadan sağlıklı bir kurulum sürekli kırmızı yanardı.
 const CODE_BROKEN_CLASSES = new Set([
-  'unconfigured', 'catalog-error', 'empty-tree', 'backend-error', 'other',
+  'unconfigured', 'catalog-error', 'empty-tree', 'repo-not-found', 'backend-error', 'other',
 ]);
 
 // CodeFetchPanel — "Kodu da incele" kod-çekme sonuçları (v0.9.1241).

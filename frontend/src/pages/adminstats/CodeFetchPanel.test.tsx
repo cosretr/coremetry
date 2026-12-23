@@ -44,6 +44,12 @@ function render(code: SystemStats['codeFetch']) {
 }
 
 describe('CodeFetchPanel', () => {
+  it('v0.10.2682 — sunucuda olmayan depo kendi adıyla ve ⚠ ile görünür', () => {
+    const text = render({ attempts: 2, ok: 1, partial: 0, lastUnix: 1, misses: [{ class: 'repo-not-found', count: 1 }] });
+    expect(text).toContain('depo sunucuda yok 1');
+    expect(text).toContain('⚠ %50 isabet');
+  });
+
   it('alan hiç gelmezse "hiç denenmedi" der, %0 DEMEZ', () => {
     const text = render(undefined);
     expect(text).toContain('hiç denenmedi');

@@ -230,6 +230,12 @@ func (s *Service) recoverRepoName(ctx context.Context, cli *http.Client, cfg Set
 	}
 	m := MatchRepoName(want, names)
 	if m.Name == "" {
+		// v0.10.2682 — ad sunucuda yok: ortam eki soyulmuş hâli var mı?
+		if base := stripDeploySuffix(want); base != want {
+			if b := MatchRepoName(base, names); b.Name != "" {
+				return b.Name, nil
+			}
+		}
 		return "", m.Near
 	}
 	if m.Name == want {
@@ -251,6 +257,12 @@ func isAuthClassErr(err error) bool {
 	}
 	msg := err.Error()
 	return strings.Contains(msg, "http 401") || strings.Contains(msg, "http 403")
+}
+
+// isNotFoundErr — hata "sunucuda yok" (404) sınıfı mı? Saf; tablo-testli.
+// Önek aranır: 5xx gövdesinin içinde geçen "http 404" sayılmaz.
+func isNotFoundErr(err error) bool {
+	return err != nil && strings.HasPrefix(err.Error(), "http 404")
 }
 
 // withNote — düzeltme izini Reason'ın BAŞINA koyar (v0.9.1236).

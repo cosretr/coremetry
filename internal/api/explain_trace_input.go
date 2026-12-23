@@ -153,6 +153,10 @@ type traceExplainInput struct {
 	// stacktrace olmayabilir. Kök servis her trace'te var.
 	RootService  string
 	StackService string
+	// SpanServices — v0.10.2682: trace'in span'lerindeki tekil servis adları.
+	// Yığın logdan geldiyse StackService log kaydının adıdır (çoğu zaman ortam
+	// eksiz); katalog pini span adıyla kayıtlıdır (pinnedStackService).
+	SpanServices []string
 	// StackVersion (v0.10.1044, operatör: "Kod, dalın ucundan değil çalışan
 	// sürümden okunsun") — stack'i taşıyan logun çalışan sürümü
 	// (anomaly.StackVersion: logun kendi span'i → logun resource'u →
@@ -543,6 +547,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 		Logs:            logOutcome, // v0.10.1742
 		Stack:           rawStack,
 		StackService:    stackService,
+		SpanServices:    spanServiceNames(allSpans),
 		StackVersion:    anomaly.StackVersion(allSpans, stackService, stackSpanID, stackRes),
 		RootService:     rootService,
 		DBStatements:    dbStmts,

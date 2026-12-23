@@ -8584,7 +8584,7 @@ export interface SystemStats {
     ok: number;            // tam isabet (kayıpsız)
     partial: number;       // pencere geldi ama eksik
     // Çıkmaz kovaları, ÇOKTAN AZA sıralı; sıfır olan kova hiç gelmez.
-    // Sınıflar: unconfigured · repo-unresolved · project-dead-end ·
+    // Sınıflar: unconfigured · repo-unresolved · repo-not-found · project-dead-end ·
     // no-stack · catalog-error · empty-tree · tree-miss ·
     // window-failed · deadline · cancelled · backend-error · other.
     misses?: { class: string; count: number }[];
