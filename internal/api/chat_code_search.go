@@ -64,17 +64,24 @@ func (s *Server) searchServiceCode(ctx context.Context, service, query string, l
 		out.Outcome, out.Hint = "rate_limited", sourceRateReason(sourceRateSearch, retry)
 		return out, nil
 	}
-	// v0.10.1885 — proje süzgeci depo süzgeciyle birlikte gitmeli (yoksa 400).
-	hits, err := s.devops.SearchServiceCode(ctx, s.devops.EffectiveProject(res.Project), res.Repo, query, limit)
-	if err != nil {
+	// v0.10.2684 — proje ve depo adı read_source_code ile aynı kuralla çözülür
+	// (ortam eki, yazım farkı; v0.10.1885 proje süzgeci kuralı içeride).
+	found, err := s.devops.SearchRepo(ctx, res.Project, res.Repo, query, limit)
+	out.Repo = found.Repo
+	switch {
+	case len(found.Near) > 0:
+		out.Outcome = "no_repo"
+		out.Hint = "sunucuda " + found.Repo + " adlı depo yok; en yakın adlar: " + strings.Join(found.Near, ", ") + ". Kesin depo servis kataloğundaki Repository alanından gelir"
+	case err != nil:
 		out.Outcome, out.Hint = "error", err.Error()
-		return out, nil
-	}
-	out.Hits = hits
-	if len(hits) == 0 {
+	case len(found.Hits) == 0:
 		out.Outcome, out.Hint = "no_hits", "depoda eşleşme yok — daha kısa ya da tam bir tanımlayıcıyla dene"
-		return out, nil
+	default:
+		out.Hits = found.Hits
+		out.Outcome, out.Hint = "ok", "kodu okumak için read_source_code(service, file, line)"
 	}
-	out.Outcome, out.Hint = "ok", "kodu okumak için read_source_code(service, file, line)"
+	if found.Note != "" {
+		out.Hint = found.Note + " · " + out.Hint
+	}
 	return out, nil
 }

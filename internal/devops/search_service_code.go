@@ -55,14 +55,47 @@ func serviceSearchTop(project string, top int) int {
 	return top
 }
 
-// EffectiveProject — yürürlükteki DevOps projesi (Ayarlar'daki açık Project
-// kazanır; boşsa öneri — pickProject sırası). Boş = çözülemedi.
-func (s *Service) EffectiveProject(hint ProjectHint) string {
-	if s == nil {
-		return ""
+// RepoSearch — SearchRepo sonucu.
+type RepoSearch struct {
+	Repo string // aranan depo; sunucudan düzeltildiyse kanonik ad
+	Hits []ServiceCodeHit
+	Note string // düzeltme izi ("" = düzeltme yok)
+	// Near — depo sunucuda YOK; en yakın adlar. Boşsa: depo var ya da
+	// listeden doğrulanamadı (liste okunamadı, proje çözülemedi).
+	Near []string
+}
+
+// SearchRepo — v0.10.2684: SearchServiceCode + read_source_code ile AYNI proje
+// ve depo adı çözümü. Önce sohbetin search_code'u türetilen adla arıyor, ad
+// sunucuda başka yazılmışsa ya da ortam eki taşıyorsa "eşleşme yok" diyordu;
+// read_source_code aynı servisin deposunu buluyordu.
+//
+// Ad düzeltmesi YALNIZ isabet gelmeyince (ya da arama hatasında) koşar: mutlu
+// yolda depo listesi okunmaz. En çok 2 arama. Proje çözülemezse arama eskisi
+// gibi süzgeçsizdir ve ad düzeltilmez.
+func (s *Service) SearchRepo(ctx context.Context, hint ProjectHint, repo, text string, top int) (RepoSearch, error) {
+	out := RepoSearch{Repo: strings.TrimSpace(repo)}
+	if !s.CodeSearchEnabled() {
+		_, err := s.SearchServiceCode(ctx, "", out.Repo, text, top)
+		return out, err
 	}
-	p, _, _ := pickProject(s.CurrentSettings(), hint)
-	return p
+	cfg := s.CurrentSettings()
+	cli := s.clientFor(cfg.InsecureSkipVerify)
+	cfg.Project, _, _ = s.resolveProject(ctx, cli, cfg, hint, out.Repo)
+	hits, err := s.SearchServiceCode(ctx, cfg.Project, out.Repo, text, top)
+	out.Hits = hits
+	if len(hits) > 0 || cfg.Project == "" || ctx.Err() != nil {
+		return out, err
+	}
+	canon, near := s.recoverRepoName(ctx, cli, cfg, out.Repo, err)
+	if canon == "" {
+		out.Near = near
+		return out, err
+	}
+	out.Note = "depo adı sunucudan düzeltildi: " + out.Repo + " → " + canon
+	out.Repo = canon
+	out.Hits, err = s.SearchServiceCode(ctx, cfg.Project, canon, text, top)
+	return out, err
 }
 
 // SearchServiceCode — depo içinde Code Search, ≤top isabet. project: deponun

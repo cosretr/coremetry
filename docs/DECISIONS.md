@@ -18693,3 +18693,12 @@ kalıbıyla External host detayına 10 sn katmanı.
   "derlenmedi, denenmedi" notu düşer. Ekranda "olası yer (kesin değil)" satırı ve dosya linki.
 - **Sayaç:** istek `no-stack` olarak bir kez sayılır (operasyon yolunun emsali).
 - **Doğrulama:** testler sahte sunucuyla; gerçek Azure DevOps Server'da ve prod modeliyle DOĞRULANMADI.
+
+## 2026-12-23 — v0.10.2684 — CoSRE sohbeti: search_code depo adını read_source_code ile aynı kuralla çözer
+
+- **Neden:** (audit B6) sohbetin kod araması türetilen depo adını hiç düzeltmiyordu; ortam ekli ya da ayraç farklı adda
+  "eşleşme yok" diyor, `read_source_code` aynı servisin deposunu buluyordu.
+- **Karar (operatör onayı 2026-12-23):** `devops.SearchRepo`. Proje artık koleksiyon listesinden de çözülür. İsabet yoksa ya da
+  arama hata verdiyse ad sunucunun depo listesinden (10 dk önbellek) düzeltilir ve BİR kez daha aranır; mutlu yolda ad için
+  ek istek yok. Depo sunucuda yoksa sonuç `no_hits` değil `no_repo` + en yakın adlar.
+- **Doğrulama:** sahte sunucuyla; gerçek Azure DevOps Server'da doğrulanmadı.

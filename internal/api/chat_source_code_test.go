@@ -59,6 +59,7 @@ const (
 // gerçek okuyucunun tavana dayandığı yol.
 type scGit struct {
 	search []string // Code Search isabetleri (depo orders-api)
+	repos  []string // proje depo listesi
 	mu     sync.Mutex
 	reqs   []string
 	tree   []string
@@ -125,6 +126,12 @@ func newSCGit(t *testing.T) (*scGit, *devops.Service) {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"content": c})
+		case strings.HasSuffix(p, "/_apis/git/repositories"):
+			list := []map[string]string{}
+			for _, n := range g.repos {
+				list = append(list, map[string]string{"name": n})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"value": list})
 		case strings.HasSuffix(p, "/_apis/search/codesearchresults"): // v0.10.2683
 			res := []map[string]any{}
 			for _, pth := range g.search {
