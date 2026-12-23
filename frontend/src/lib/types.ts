@@ -2233,7 +2233,9 @@ export interface AICodeContext {
     /** v0.10.353 — pencerenin gerçek deposu ve DevOps dosya+satır linki (varsa). */
     repo?: string; url?: string;
     /** v0.10.1330 — operasyon yolunda pencere türü: giriş metodu | çağrılan yönetici metodu. */
-    kind?: 'operation' | 'callee' }[];
+    kind?: 'operation' | 'callee'
+    /** v0.10.2683 — yığında uygulama çerçevesi yok; desen aramasıyla bulunan OLASI yer (line = aranan çağrı). */
+    | 'pattern' }[];
   reason?: string;
   /** Tarayıcıda açılabilir depo linki — depo bir TAHMİN olabilir, operatör
    *  onu ancak bakarak doğrulayabilir (v0.10.60). */

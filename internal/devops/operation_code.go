@@ -608,11 +608,12 @@ func treePathFor(paths []string, hit string) string {
 // ── küçük sonuç cache'i ─────────────────────────────────────────────────
 
 type opCacheEntry struct {
-	windows []CodeWindow
-	reason  string
-	trimmed string
-	outcome CodeOutcome
-	at      time.Time
+	patternInfo string // v0.10.2683 — yalnız desen araması
+	windows     []CodeWindow
+	reason      string
+	trimmed     string
+	outcome     CodeOutcome
+	at          time.Time
 }
 
 type opCodeCache struct {

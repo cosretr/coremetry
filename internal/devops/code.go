@@ -200,6 +200,12 @@ type CodeWindow struct {
 	// Line=0, ">>>" işareti basılmaz.
 	Operation bool `json:"operation,omitempty"`
 	Callee    bool `json:"callee,omitempty"`
+	// Pattern / CallLine (v0.10.2683) — yığında uygulama çerçevesi yokken
+	// desen aramasıyla bulunan OLASI yer (pattern_code.go). Line=0: hata
+	// satırı bilinmiyor; CallLine aranan çağrının satırı. Signature burada
+	// alan bildirimidir.
+	Pattern  bool `json:"pattern,omitempty"`
+	CallLine int  `json:"callLine,omitempty"`
 }
 
 // FetchStats — bir çekimin SAYILARI (v0.10.112, gözlemlenebilirlik).
@@ -222,9 +228,11 @@ type FetchStats struct {
 // "neden yok" olmadan operatör entegrasyonun bozuk mu yoksa sadece
 // eşleşme mi bulamadığını ayırt edemez.
 type CodeContext struct {
-	Repo   string `json:"repo,omitempty"`
-	Branch string `json:"branch,omitempty"`
-	Source string `json:"source,omitempty"` // pin | convention
+	// PatternInfo — v0.10.2683: desen penceresinin mekanizma + düzeltme bilgisi.
+	PatternInfo string `json:"patternInfo,omitempty"`
+	Repo        string `json:"repo,omitempty"`
+	Branch      string `json:"branch,omitempty"`
+	Source      string `json:"source,omitempty"` // pin | convention
 	// BrowseURL (v0.10.60, operatör isteği: "seçince incelerken git repo
 	// URL'ini de yazsın") — operatörün TARAYICIDA açabileceği depo linki.
 	//
@@ -2310,7 +2318,13 @@ func (c CodeContext) PromptBlock() string {
 	// v0.10.1349 — operasyon fonksiyon kodu sözlüğünden ADAY: başlık + kapanış
 	// "kesin değil" der (diğer kaynaklarda bayt bayt v0.10.1330).
 	candidate := allOp && c.OperationSource == OperationSourceFunctionCode
-	if allOp {
+	allPat := c.allPatternWindows() // v0.10.2683
+	if allPat {
+		b.WriteString("). Satır başındaki sayı GERÇEK dosya satırıdır; yığında uygulama çerçevesi yok — pencereler depoda desen aramasıyla bulunan OLASI yerlerdir:")
+		if c.PatternInfo != "" {
+			b.WriteString("\nDESEN BİLGİSİ: " + c.PatternInfo)
+		}
+	} else if allOp {
 		b.WriteString("). Satır başındaki sayı GERÇEK dosya satırıdır; stacktrace yok — pencereler operasyonun giriş metodu ve ilk çağrısıdır:")
 		if c.OperationOthers > 0 {
 			if candidate {
@@ -2324,6 +2338,10 @@ func (c CodeContext) PromptBlock() string {
 			frameMarker + " ile işaretli satır stack'in gösterdiği hata satırıdır — analizini oradan başlat:")
 	}
 	for i, w := range c.Windows {
+		if w.Pattern {
+			writePatternWindow(&b, w, i+1, len(c.Windows))
+			continue
+		}
 		if w.Operation {
 			// v0.10.1330 — operasyon penceresi: hata satırı işareti YOK.
 			if w.Callee {
@@ -2367,6 +2385,10 @@ func (c CodeContext) PromptBlock() string {
 	// bekleyip ikisini görünce eksik olanı uydurabiliyordu.
 	if c.Trimmed != "" {
 		b.WriteString("\n\nNOT — kod bağlamı EKSİK: " + c.Trimmed + ". Gönderilmeyen pencereler hakkında iddia yürütme; gerekiyorsa \"kaynak çözülemedi: <yol>\" de.")
+	}
+	if allPat {
+		b.WriteString(patternPromptClosing)
+		return b.String()
 	}
 	if allOp {
 		// v0.10.1330 — stack yok: satır suçlaması yerine çağrı eşlemesi.

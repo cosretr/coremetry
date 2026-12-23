@@ -6726,4 +6726,7 @@ export const TR: Record<string, string> = {
   'outb.method.aria': 'Metot',
   'outb.method.all': 'Tüm metotlar',
   'outb.palette.hint': 'Dış host',
+  'codeSt.pattern.lead': 'yığında uygulama kodu yok → depoda bulunan olası yer (kesin değil):',
+  'codeSt.pattern.more': '+{n} yer daha',
+  'codeSt.pattern.open': "DevOps'ta aç: {path} satır {line}",
 };

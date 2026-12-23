@@ -109,8 +109,32 @@ func FoldedFrames(line string) (n, period int) {
 // "en az": JVM ve log hattı yığını kesebilir. Neden iddia edilmez, "olası"
 // denir: yığın zincirin uzadığını kanıtlar, nerede uzadığını değil.
 func RepeatNote(stack string) string {
+	trimmed, top, ok := dominantRepeat(stack)
+	if !ok {
+		return ""
+	}
+	if iface, method := composeOf(trimmed, top); method != "" {
+		return fmt.Sprintf("YIĞIN NOTU: %s.%s zinciri en az %d halka; sonsuz döngü değil, uzamış zincir. Olası neden: paylaşılan bir nesneye (ör. ortak builder) her istekte yeniden ekleme; kodda doğrulanmalı.", iface, method, top.times)
+	}
+	return fmt.Sprintf("YIĞIN NOTU: aynı %d çerçeve en az %d kez; derin özyineleme (bitmeyen çağrı ya da çok derin / döngüsel veri; hangisi olduğu yığından belli değil).", top.period, top.times)
+}
+
+// ComposeChain — SAF (v0.10.2683): yığına hâkim tekrar bir java.util.function
+// birleştirme zinciri mi ("Consumer", "andThen")? RepeatNote'un zincir dalıyla
+// aynı koşul; depoda desen araması bunu tetik sayar.
+func ComposeChain(stack string) (iface, method string, ok bool) {
+	trimmed, top, dom := dominantRepeat(stack)
+	if !dom {
+		return "", "", false
+	}
+	iface, method = composeOf(trimmed, top)
+	return iface, method, method != ""
+}
+
+// dominantRepeat — yığının en az yarısını ve repeatNoteMinFrames çerçeveyi
+// kaplayan tekrar.
+func dominantRepeat(stack string) (trimmed []string, top repeatRun, ok bool) {
 	_, trimmed, frame := splitTrim(stack)
-	var top repeatRun
 	total := 0
 	for i := 0; i < len(trimmed); {
 		if !frame[i] {
@@ -128,23 +152,24 @@ func RepeatNote(stack string) string {
 		total, i = total+r.times*r.period, i+r.times*r.period
 	}
 	n := top.times * top.period
-	if n < repeatNoteMinFrames || n*2 < total {
-		return ""
-	}
+	return trimmed, top, n >= repeatNoteMinFrames && n*2 >= total
+}
+
+// composeOf — tekrar eden grup bir birleştirme zinciriyse arayüz + metot.
+func composeOf(trimmed []string, top repeatRun) (iface, method string) {
 	// Zincir notu YALNIZ grubun tamamı java.util.function ise: araya uygulama
 	// metodu giriyorsa bu andThen'den geçen gerçek özyineleme olabilir.
 	var m []string
 	for _, ln := range trimmed[top.start : top.start+top.period] {
 		if !functionFrameRe.MatchString(ln) {
-			m = nil
-			break
+			return "", ""
 		}
 		if c := composeFrameRe.FindStringSubmatch(ln); c != nil && m == nil {
 			m = c
 		}
 	}
-	if m != nil {
-		return fmt.Sprintf("YIĞIN NOTU: %s.%s zinciri en az %d halka; sonsuz döngü değil, uzamış zincir. Olası neden: paylaşılan bir nesneye (ör. ortak builder) her istekte yeniden ekleme; kodda doğrulanmalı.", m[1], m[2], top.times)
+	if m == nil {
+		return "", ""
 	}
-	return fmt.Sprintf("YIĞIN NOTU: aynı %d çerçeve en az %d kez; derin özyineleme (bitmeyen çağrı ya da çok derin / döngüsel veri; hangisi olduğu yığından belli değil).", top.period, top.times)
+	return m[1], m[2]
 }

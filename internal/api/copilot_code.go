@@ -156,6 +156,19 @@ func (s *Server) buildCodeContext(ctx context.Context, service, stack, version s
 	cc := s.devops.FetchCodeAt(ctx, res.Repo, res.Project,
 		stackparse.ParseJava(stack), stackparse.ResourceRefs(stack),
 		stackparse.ErrorCodeTokens(stack), service, version)
+	// v0.10.2683 — uygulama çerçevesi yok ama yığın bir birikim deseni
+	// taşıyor: servisin deposunda OLASI yer aranır. Sayaç ARTMAZ (istek
+	// no-stack olarak sayıldı; operasyon yolunun emsali).
+	if cc.Empty() && cc.Outcome == devops.CodeNoStack {
+		if p, ok := devops.MatchStackPattern(stack); ok {
+			pc := s.devops.FetchPatternCode(ctx, devops.PatternCodeRequest{
+				Repo: res.Repo, Hint: res.Project, Service: service, Version: version, Pattern: p})
+			if pc.BrowseURL == "" {
+				pc.BrowseURL = cc.BrowseURL
+			}
+			cc = pc
+		}
+	}
 	cc.Source = res.Source
 	return cc
 }
@@ -257,6 +270,9 @@ func codePayload(cc devops.CodeContext, requested bool) *codeContextPayload {
 		p.Version, p.Commit = cc.Revision.Version, cc.Revision.SHA
 	}
 	for _, w := range cc.Windows {
+		if w.Pattern { // hata satırı yok; ekrandaki satır aranan çağrınınki
+			w.Line = w.CallLine
+		}
 		p.Files = append(p.Files, codeFileRefDTO{Path: w.Path, FromLine: w.FromLine, ToLine: w.ToLine, Line: w.Line, Repo: w.Repo, URL: w.WebURL, Kind: codeFileKind(w)})
 	}
 	return p
@@ -265,6 +281,8 @@ func codePayload(cc devops.CodeContext, requested bool) *codeContextPayload {
 // codeFileKind — v0.10.1330: pencerenin türü (operasyon yolu); stack'te "".
 func codeFileKind(w devops.CodeWindow) string {
 	switch {
+	case w.Pattern:
+		return "pattern"
 	case w.Callee:
 		return "callee"
 	case w.Operation:

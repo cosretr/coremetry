@@ -18677,3 +18677,19 @@ kalıbıyla External host detayına 10 sn katmanı.
 - **Ölçüm:** yeni sınıf `repo-not-found` (404). Önceden `backend-error` içindeydi, PAT arızasıyla karışıyordu; o sayaç düşer.
 - **Kapsam dışı:** sohbetin `search_code` aracı depo adını hâlâ düzeltmiyor (audit B6). Gerçek Azure DevOps Server'da
   doğrulanmadı; testler sahte sunucuyla.
+
+## 2026-12-23 — v0.10.2683 — CoSRE kod okuma: uygulama çerçevesi olmayan yığında depoda "olası yer"
+
+- **Operatör isteği:** "CoSRE Azure üzerinde ilgili kodu arayıp bulsun ve StackOverflow'a sebep olan kodu çözebilsin."
+  Tasarım: `docs/cosre/code-root-cause-audit.md` §6 (seçenek A2); spec onayı 2026-12-23.
+- **Tetik (dar):** StackOverflowError + yığına hâkim `java.util.function` andThen / compose zinciri + kod yolu `no-stack`.
+  Başka yığında davranış bayt bayt aynı, depoya istek gitmez.
+- **Arama:** yalnız servisin deposu, en çok 2 sorgu (`configureMessageConverters`, boşsa `andThen`), 4 dosya, 2 pencere,
+  ≤15 sn. Organizasyon araması ve internet yok. Doğrulanmamış builder metodu tabloya girmez.
+- **Kanıt şartı:** tasarımdaki puan eşiği yerine üç ZORUNLU koşul: alıcı paylaşılan alan, çevreleyen metot kurulum yolu değil
+  (kurucu, @Bean, @PostConstruct, @Configuration), zincir taze kopyadan (`clone()`, `RestClient.builder()`) başlamıyor. Puanla,
+  kurucuda bir kez ayarlanan doğru kod da eşiği geçerdi. Şart tutmazsa kod gösterilmez, okunan dosya yolları yazılır.
+- **Dil:** model "olası yer" der, düzeltmeyi DESEN BİLGİSİ seçeneklerinden (istemciyi bir kez kur / `builder.clone()`) yazar ve
+  "derlenmedi, denenmedi" notu düşer. Ekranda "olası yer (kesin değil)" satırı ve dosya linki.
+- **Sayaç:** istek `no-stack` olarak bir kez sayılır (operasyon yolunun emsali).
+- **Doğrulama:** testler sahte sunucuyla; gerçek Azure DevOps Server'da ve prod modeliyle DOĞRULANMADI.

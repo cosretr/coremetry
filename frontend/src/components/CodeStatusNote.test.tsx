@@ -39,6 +39,13 @@ describe('codeStatusLine', () => {
       .toBe(` (operasyon: ${OP}, +2 diğer operasyon okunmadı)`);
     expect(codeStatusOperationTail({ operation: OP, others: 0 })).toBe(` (operasyon: ${OP})`);
   });
+  it('v0.10.2683 — desen araması: olası yer, aranan çağrının satırı', () => {
+    expect(codeStatusLine({ source: 'convention', files: [
+      { path: '/src/main/java/com/acme/OrderClient.java', fromLine: 8, toLine: 10, line: 9, kind: 'pattern', url: 'https://tfs/y?line=9' },
+      { path: '/src/main/java/com/acme/BClient.java', fromLine: 1, toLine: 4, line: 2, kind: 'pattern' },
+    ] })).toEqual({ kind: 'pattern', more: 1, path: '/src/main/java/com/acme/OrderClient.java',
+      line: 9, label: 'OrderClient.java#L9', url: 'https://tfs/y?line=9' });
+  });
   it('Code Search kapalı', () => {
     expect(codeStatusLine({ files: [], source: 'operation', operation: OP, operationLookup: 'off', reason: 'x' }))
       .toEqual({ kind: 'missing', detail: 'bu kayıtta stacktrace yok — operasyon kodu araması için Code Search kapalı' });
@@ -125,6 +132,16 @@ describe('CodeStatusNote — operasyon kodu durum satırı (v0.10.1330)', () => 
     expect(t).toContain(`CreditProductInformationController.java#L123 ↗ (operasyon: ${OP}, +2 diğer operasyon okunmadı)`);
     expect(t).not.toContain('Kod okunamadı');
     expect(host.querySelector('a[href="https://tfs/x?line=123"]')).not.toBeNull();
+  });
+  it('v0.10.2683 — desen araması: olası yer linki, "Kod okunamadı" YOK', async () => {
+    await mountTrace({ source: 'convention', files: [
+      { path: '/src/OrderClient.java', fromLine: 8, toLine: 10, line: 9, kind: 'pattern', url: 'https://tfs/y?line=9' },
+      { path: '/src/BClient.java', fromLine: 1, toLine: 4, line: 2, kind: 'pattern' }] });
+    const txt = host.textContent ?? '';
+    expect(txt).toMatch(/olası yer|possible location/);
+    expect(txt).toMatch(/OrderClient\.java#L9 ↗ \+1 /);
+    expect(txt).not.toContain('Kod okunamadı');
+    expect(host.querySelector('a[href="https://tfs/y?line=9"]')).not.toBeNull();
   });
   it('v0.10.1349 — fonksiyon kodu adayı: "kesin değil" satırı, "Kod okunamadı" YOK', async () => {
     await mountTrace(candOK);

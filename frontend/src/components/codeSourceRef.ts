@@ -25,6 +25,7 @@ export function codeSourceRef(code: Pick<AICodeContext, 'version' | 'branch'>): 
 // der (candidate); hiç ad yoksa / adaylar depoda yoksa bunu açıkça söyler.
 export type CodeStatusLine =
   | { kind: 'missing'; detail: string }
+  | { kind: 'pattern'; more: number; path: string; line: number; label: string; url?: string }
   | { kind: 'operation'; operation: string; others: number; candidate?: boolean; file?: { label: string; url?: string; title: string } };
 
 const NO_STACK = 'bu kayıtta stacktrace yok';
@@ -52,6 +53,12 @@ export function codeStatusLine(code: AICodeContext | null | undefined): CodeStat
       return { kind: 'missing', detail: `bu kayıtta stacktrace yok; operasyon ${op} için depoda kod bulunamadı${why}` };
     }
     return { kind: 'missing', detail: code.reason ?? '' };
+  }
+  // v0.10.2683 — desen araması: yer yığından gelmedi, satır bunu açıkça söyler.
+  const pat = files.find(f => f.kind === 'pattern');
+  if (pat) {
+    const ln = pat.line || pat.fromLine;
+    return { kind: 'pattern', more: files.length - 1, path: pat.path, line: ln, label: `${pat.path.split('/').pop() ?? pat.path}#L${ln}`, url: pat.url };
   }
   if (!op || code.source !== 'operation') return null;
   const entry = files.find(f => f.kind === 'operation') ?? files[0];

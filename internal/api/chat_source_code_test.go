@@ -58,12 +58,13 @@ const (
 // içerik yolu 500 döner, metin yolu ($format=text) ham gövdeyi verir —
 // gerçek okuyucunun tavana dayandığı yol.
 type scGit struct {
-	mu    sync.Mutex
-	reqs  []string
-	tree  []string
-	files map[string]string
-	tags  map[string]string   // "tags/1.4.2" → commit
-	trees map[string][]string // commit → ağaç
+	search []string // Code Search isabetleri (depo orders-api)
+	mu     sync.Mutex
+	reqs   []string
+	tree   []string
+	files  map[string]string
+	tags   map[string]string   // "tags/1.4.2" → commit
+	trees  map[string][]string // commit → ağaç
 }
 
 func newSCGit(t *testing.T) (*scGit, *devops.Service) {
@@ -124,6 +125,12 @@ func newSCGit(t *testing.T) (*scGit, *devops.Service) {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"content": c})
+		case strings.HasSuffix(p, "/_apis/search/codesearchresults"): // v0.10.2683
+			res := []map[string]any{}
+			for _, pth := range g.search {
+				res = append(res, map[string]any{"path": pth, "repository": map[string]string{"name": "orders-api", "type": "git"}})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"results": res})
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]any{"defaultBranch": "refs/heads/master"})
 		}

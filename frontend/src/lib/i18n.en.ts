@@ -6786,4 +6786,7 @@ export const EN: Record<string, string> = {
   'outb.method.aria': 'Method',
   'outb.method.all': 'All methods',
   'outb.palette.hint': 'External host',
+  'codeSt.pattern.lead': 'no application code in the stack → possible location found in the repo (not certain):',
+  'codeSt.pattern.more': '+{n} more',
+  'codeSt.pattern.open': 'Open in DevOps: {path} line {line}',
 };

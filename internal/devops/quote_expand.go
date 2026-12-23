@@ -228,7 +228,7 @@ func windowQuote(w CodeWindow, a, b int) string {
 	var sb strings.Builder
 	sb.WriteString("```" + quoteLang(path) + "\n// " + path + ":" + strconv.Itoa(from) + "-" + strconv.Itoa(to) + "\n")
 	for n := from; n <= to; n++ {
-		if n >= a && n <= b && !w.Operation {
+		if n >= a && n <= b && !w.Operation && !w.Pattern {
 			sb.WriteString(">>> ")
 		}
 		sb.WriteString(strconv.Itoa(n) + "| " + src[n] + "\n")
