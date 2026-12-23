@@ -18655,3 +18655,11 @@ kalıbıyla External host detayına 10 sn katmanı.
 - **Karar:** yaz-ölç-düzelt tek yerde (`lib/placeFixed.ts`), geçiş satır içi `none !important` ile kapalı; ui/Popover ve
   DataTable/HeadMenu kullanır. Genel a11y kuralı değişmedi. Sütunlar listesi yatay taşmaz (`minmax(0, 1fr)`).
 - **Doğrulama:** `placeFixed.test.ts` geçişi taklit eder, düzeltmesiz düşer. Gerçek tarayıcıda / VDI'da görülmedi.
+
+## 2026-12-23 — v0.10.2681 — npm audit: papaparse 5.7.2, parse5 8.1.1
+
+- **Neden:** v0.10.2677'den beri CI'ın `npm audit` adımı iki yeni duyuruyla kırmızıydı: papaparse GHSA-2m3w-6mh6-8j3w
+  (`@grafana/data` 5.5.3'ü tam pinliyor) ve parse5 GHSA-wp8c-jm64-5g84 (jsdom üzerinden, yalnız test).
+- **Karar:** papaparse paket kapsamlı `overrides` ile 5.7.2; parse5 kilit dosyasında 8.1.1. Yeni istisna yok. Var olan
+  react-router istisnası (GHSA-x8j4-g9rr-8j87, 2027-01-02'ye kadar) değişmedi. `@grafana/data` papaparse'ı yükseltince
+  override silinir (`depPins.test.ts`).

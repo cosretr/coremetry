@@ -41,9 +41,12 @@ describe('chart layer dependency pins (Dilim 0)', () => {
     expect(deps['react-dom']).toBe(deps.react);
     expect(deps['@grafana/ui']).toMatch(/^13\.1\./);
     const ov = pkg.overrides ?? {};
-    for (const name of ['@grafana/ui', '@grafana/data', 'react-custom-scrollbars-2']) {
+    for (const name of ['@grafana/ui', 'react-custom-scrollbars-2']) {
       expect(ov[name], name).toEqual({ react: '$react', 'react-dom': '$react-dom' });
     }
+    // v0.10.2681 — papaparse: @grafana/data 5.5.3'ü tam pinliyor; 5.7.1 öncesi
+    // GHSA-2m3w-6mh6-8j3w (tırnaklı CSV'de karesel süre). Grafana yükseltince silinir.
+    expect(ov['@grafana/data']).toEqual({ react: '$react', 'react-dom': '$react-dom', papaparse: '5.7.2' });
     expect(ov['react-table']).toEqual({ react: '$react' });
   });
   // v0.10.1613 (shadcn Faz 1 R5, plan §5.5): DOM'u şekillendiren UI

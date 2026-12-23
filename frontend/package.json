@@ -93,7 +93,8 @@
     },
     "@grafana/data": {
       "react": "$react",
-      "react-dom": "$react-dom"
+      "react-dom": "$react-dom",
+      "papaparse": "5.7.2"
     },
     "react-custom-scrollbars-2": {
       "react": "$react",
