@@ -263,7 +263,7 @@ const systemTrace = systemTraceBody + AnswerInTurkish
 // etiketinin kapalı kümesi (istem, ayrıştırıcı ve UI aynı listeyi okur).
 var TraceNarrativeLabels = []string{
 	"Business hata", "Bağımlılık hatası", "Zaman aşımı", "Yavaşlık",
-	"Yetki hatası", "Altyapı hatası", "Başarılı", "Belirsiz",
+	"Yetki hatası", "Uygulama hatası", "Altyapı hatası", "Başarılı", "Belirsiz",
 }
 
 // systemTraceNarrativeBody — v0.10.2480 (operatör-bildirimli, prod v0.10.2478:
@@ -308,6 +308,7 @@ Bağımlılık hatası: çağrı 5xx, connection refused ya da exception ile dü
 Zaman aşımı: timeout ya da deadline.
 Yavaşlık: istek uzun sürdü ve "En büyük pay" adımı sürenin çoğunu alıyor; dış beklemede hedefi an. Yalnız payın büyük olması yetmez: kanıt "olağan süre" diyorsa Yavaşlık değil.
 Yetki hatası: 401/403 ya da yetki/ACL exception'ı.
+Uygulama hatası: hata servisin KENDİ kodunun kusuru: NullPointerException, StackOverflowError, ClassCastException, IndexOutOfBounds gibi bir exception ya da "YIĞIN NOTU" satırı var (span'de ya da yalnız LOGLAR'da) ve ondan önce başarısız bir bağımlılık çağrısı yok. Çağıran servisin gördüğü 5xx bunun sonucudur; Bağımlılık ya da Altyapı hatası deme.
 Altyapı hatası: veritabanı, kuyruk, ağ ya da pod sorunu.
 Başarılı: hata yok, belirgin yavaşlık yok ya da kanıt "olağan süre" diyor.
 Belirsiz: kanıt bir türe yetmiyor.
@@ -561,6 +562,7 @@ Bağımlılık hatası: çağrı 5xx, connection refused ya da exception ile dü
 Zaman aşımı: timeout ya da deadline.
 Yavaşlık: istek uzun sürdü ve "En büyük pay" adımı sürenin çoğunu alıyor; dış beklemede hedefi an. Yalnız payın büyük olması yetmez: kanıt "olağan süre" diyorsa Yavaşlık değil.
 Yetki hatası: 401/403 ya da yetki/ACL exception'ı.
+Uygulama hatası: hata servisin KENDİ kodunun kusuru: NullPointerException, StackOverflowError, ClassCastException, IndexOutOfBounds gibi bir exception ya da "YIĞIN NOTU" satırı var (span'de ya da yalnız LOGLAR'da) ve ondan önce başarısız bir bağımlılık çağrısı yok. Çağıran servisin gördüğü 5xx bunun sonucudur; Bağımlılık ya da Altyapı hatası deme.
 Altyapı hatası: veritabanı, kuyruk, ağ ya da pod sorunu.
 Başarılı: hata yok, belirgin yavaşlık yok ya da kanıt "olağan süre" diyor.
 Belirsiz: kanıt bir türe yetmiyor.

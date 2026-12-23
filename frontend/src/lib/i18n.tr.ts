@@ -1479,6 +1479,7 @@ export const TR: Record<string, string> = {
   'ai.tn.label.timeout': 'Zaman aşımı',
   'ai.tn.label.slow': 'Yavaşlık',
   'ai.tn.label.auth': 'Yetki hatası',
+  'ai.tn.label.app': 'Uygulama hatası',
   'ai.tn.label.infra': 'Altyapı hatası',
   'ai.tn.label.ok': 'Başarılı',
   'ai.tn.label.unclear': 'Belirsiz',

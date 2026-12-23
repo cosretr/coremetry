@@ -180,8 +180,8 @@ func TestEvalDailyCoverCountsPinned(t *testing.T) {
 		len(detailCases)-extra-ctx != len(slotToolCases()) {
 		t.Fatalf("detay kümesi pinden kaydı: %d vaka, %d ek, %d dilim 8 (yuva tablosu %d)", len(detailCases), extra, ctx, len(slotToolCases()))
 	}
-	if n := len(all) - len(detailCases); n != 101 {
-		t.Fatalf("üst düzey küme %d, beklenen 101", n)
+	if n := len(all) - len(detailCases); n != 102 { // v0.10.2679: + trace-chain-app-stack-chain
+		t.Fatalf("üst düzey küme %d, beklenen 102", n)
 	}
 	var conv, turns, real, abstain int
 	for _, c := range cover {

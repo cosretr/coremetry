@@ -44,6 +44,15 @@ Belirleyici satır: L1
 Sonraki adım:
 - Çekirdek servisteki kayıt motorunun o anki durumuna bakın.
 - transfer-bff'de bu hata kodunu ayrıca izleyip kullanıcıya anlaşılır bir mesaj dönün.`,
+	"trace-chain-app-stack-chain": `Uygulama hatası
+KARAR: edge-gateway'in POST /oauth/token isteği 165 ms içinde HTTP 500 ile bitti. Hata token-api'nin kendi kodunda doğuyor: istek işlenirken java.lang.StackOverflowError fırlatıldı ve edge-gateway bunun sonucu olarak 500 döndü.
+
+Bu bir uygulama hatası: yığında Consumer.andThen zinciri en az 873 halkaya uzamış. Bu, sonsuz bir döngüden çok birikmeye işaret eder; olası neden, paylaşılan bir nesneye her istekte yeniden ekleme yapılması. Yığında uygulama satırı olmadığı için yer kodda doğrulanmalı. Kanıtta veritabanı, ağ ya da başka bir bağımlılık hatası görünmüyor. Hata yaygın: son bir saatte 5210 çağrının 1448'i hatalı bitti.
+LOGLAR: 3 satır tek akışı gösteriyor: edge-gateway isteği alıyor, token-api filtre zincirinde hatayı fırlatıyor ve aynı hatayı bir kez daha kaydediyor.
+Belirleyici satır: L1, L2
+Sonraki adım:
+- token-api'de istek yolunda ortak bir nesneye andThen ile ekleme yapan kodu arayın.
+- O nesneyi bir kez kurun ya da her istekte kopyasını kullanın.`,
 }
 
 // TestTraceChainFixturesGradeIdealAnswers — v0.10.2511: her zincir
@@ -72,8 +81,8 @@ func TestTraceChainFixturesGradeIdealAnswers(t *testing.T) {
 			t.Errorf("%s: bölümlü / etiketsiz cevap geçmemeli", c.ID)
 		}
 	}
-	if n != 4 {
-		t.Fatalf("4 zincir fikstürü bekleniyor, %d", n)
+	if n != 5 {
+		t.Fatalf("5 zincir fikstürü bekleniyor, %d", n)
 	}
 }
 

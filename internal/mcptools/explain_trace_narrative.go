@@ -62,8 +62,8 @@ const EtNarrativeEvidenceBytes = 1536
 
 // ExplainTraceNarrativeDescription — açıklamanın biçime bağlı eki (yalnız kaynak bağlıyken).
 const ExplainTraceNarrativeDescription = " When the operator's trace explanation style is 'anlatim' (narrative, the default) the body ALSO carries: " +
-	"explanation_style; narrative {label (one of: Business hata, Bağımlılık hatası, Zaman aşımı, Yavaşlık, Yetki hatası, Altyapı hatası, Başarılı, Belirsiz), " +
-	"label_key (business|dependency|timeout|slow|auth|infra|ok|unclear), karar (the single explanation: paragraph 1 = what happened and why, paragraph 2 = what the trace's logs show, cited by time and service; paragraphs separated by a blank line), next_step, generated_at_ms} " +
+	"explanation_style; narrative {label (one of: Business hata, Bağımlılık hatası, Zaman aşımı, Yavaşlık, Yetki hatası, Uygulama hatası, Altyapı hatası, Başarılı, Belirsiz), " +
+	"label_key (business|dependency|timeout|slow|auth|app|infra|ok|unclear), karar (the single explanation: paragraph 1 = what happened and why, paragraph 2 = what the trace's logs show, cited by time and service; paragraphs separated by a blank line), next_step, generated_at_ms} " +
 	"and logs_reviewed {total (log rows read for the trace), sent (rows the explanation was given)} when the trace has logs; " +
 	"from Coremetry's cached one-click Explain of this trace — this tool never runs a model: narrative is null with narrative_status=not_generated when the trace was not explained yet; " +
 	"evidence (server-computed, ≤1.5 KB: error-chain origin and root, critical-path top step, prevalence of the failing / root operation in the hour before the trace, stack top frame, deterministic summary); " +

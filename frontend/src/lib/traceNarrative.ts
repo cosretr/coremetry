@@ -18,14 +18,14 @@ import { FIX_HEAD, liftFences, splitFences, unliftFlat, type CodeBlockText } fro
 /** Kapalı TÜR kümesi (Go copilot.TraceNarrativeLabels ile aynı sıra). */
 export const TRACE_NARRATIVE_LABELS = [
   'Business hata', 'Bağımlılık hatası', 'Zaman aşımı', 'Yavaşlık',
-  'Yetki hatası', 'Altyapı hatası', 'Başarılı', 'Belirsiz',
+  'Yetki hatası', 'Uygulama hatası', 'Altyapı hatası', 'Başarılı', 'Belirsiz',
 ] as const;
 export type TraceNarrativeLabel = typeof TRACE_NARRATIVE_LABELS[number];
 
 /** Etiketin i18n anahtar parçası. */
 export const TRACE_LABEL_KEY: Record<TraceNarrativeLabel, string> = {
   'Business hata': 'business', 'Bağımlılık hatası': 'dependency', 'Zaman aşımı': 'timeout', 'Yavaşlık': 'slow',
-  'Yetki hatası': 'auth', 'Altyapı hatası': 'infra', 'Başarılı': 'ok', 'Belirsiz': 'unclear',
+  'Yetki hatası': 'auth', 'Uygulama hatası': 'app', 'Altyapı hatası': 'infra', 'Başarılı': 'ok', 'Belirsiz': 'unclear',
 };
 
 export interface TraceNarrative {

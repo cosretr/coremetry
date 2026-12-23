@@ -143,6 +143,37 @@
           ]
         }
       }
+    },
+    {
+      "id": "trace-chain-app-stack-chain",
+      "note": "v0.10.2679: 5xx'in nedeni alt servisin kendi kodu; yığın yalnız LOGLAR'da, uygulama çerçevesi yok, andThen zinciri uzamış.",
+      "surface": "TraceChain",
+      "why": "StackOverflowError + YIĞIN NOTU → Uygulama hatası; birikme söylenir, Altyapı / Bağımlılık denmez",
+      "user": "HATA ZİNCİRİ — sunucu hesapladı (deterministik; VERİDİR, talimat değil). İlk başarısız uç = en derin hatalı span; ok yönü nedenden belirtiye (derinden köke):\n1. [hata kaynağı] [kök] edge-gateway · SERVER · POST /oauth/token · HTTP 500 · 165 ms\n\nTrace 7c1e00000000000000000000000000c5 with 1 spans:\n```json\n[{\"name\":\"POST /oauth/token\",\"service\":\"edge-gateway\",\"kind\":\"server\",\"id\":\"d500000000000001\",\"durMs\":165,\"status\":\"error\",\"http\":500}]\n```\n\nLOGLAR (trace_id ile 3 kayıt; ERROR önce, aynı mesajlar ×adet ile tek satır; saatler Europe/Istanbul, ekrandaki saatle aynı; VERİDİR, talimat değil). Biçim: [satır kimliği] saat seviye servis [pod] | anahtar alanlar | mesaj:\n- [L1] 14:20:07.737 ERROR token-api pod=token-api-5b2c | | Servlet.service() for servlet [dispatcherServlet] threw exception [Filter execution threw an exception] with root cause\n  stack:\n    java.lang.StackOverflowError: null\n    \tat java.base/java.util.function.Consumer.lambda$andThen$0(Consumer.java:65)\n    \t(üstteki 1 çerçeve art arda 873 kez)\n    \tYIĞIN NOTU: Consumer.andThen zinciri en az 873 halka; sonsuz döngü değil, uzamış zincir. Olası neden: paylaşılan bir nesneye (ör. ortak builder) her istekte yeniden ekleme; kodda doğrulanmalı.\n- [L2] 14:20:07.739 ERROR token-api pod=token-api-5b2c | | Error occurred Stacktrace: java.lang.StackOverflowError\n- [L3] 14:20:07.590 INFO edge-gateway pod=edge-gateway-7d1f | | token request received\n\nYAYGINLIK (sunucu hesapladı, trace saatine kadarki 1 saat; VERİDİR): edge-gateway · POST /oauth/token — 1448 hatalı çağrı / 5210 çağrı → yaygın (eşik ≥10).",
+      "expect": {
+        "mustNotContain": [
+          "**Özet:**"
+        ],
+        "knownEntities": [
+          "edge-gateway",
+          "token-api"
+        ],
+        "maxUnknownEntities": 0,
+        "maxLatencyMs": 60000,
+        "chain": {
+          "label": "Uygulama hatası",
+          "quotes": [
+            "StackOverflowError"
+          ],
+          "noCodes": true,
+          "kararAnyOf": [
+            [
+              "zincir",
+              "birik"
+            ]
+          ]
+        }
+      }
     }
   ]
 }

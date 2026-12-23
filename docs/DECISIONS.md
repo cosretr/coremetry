@@ -18634,3 +18634,13 @@ kalıbıyla External host detayına 10 sn katmanı.
   "YIĞIN NOTU" ekler: grubun tamamı `java.util.function` birleştirme lambdası → uzamış zincir, olası neden istek başına ekleme; başka
   tekrar → derin özyineleme. Yer iddia edilmez ("kodda doğrulanmalı"), sayı "en az"dır (JVM ve log hattı yığını kesebilir).
 - **Kapsam:** trace açıklamasının LOGLAR yığını ve span event yığını. Exception detayı ve MCP log araçları değişmedi.
+
+## 2026-12-23 — v0.10.2679 — CoSRE trace açıklaması: "Uygulama hatası" türü
+
+- **Neden:** kapalı TÜR kümesinde servisin kendi kod kusuru için seçenek yoktu; model StackOverflowError'a "Altyapı hatası"
+  deyip metinde "yazılım hatası" yazıyordu.
+- **Karar (operatör onayı 2026-12-23):** dokuzuncu tür "Uygulama hatası" (`app`; EN "Application error"). Tanım dar: kod
+  kusuru gösteren exception (NullPointer, StackOverflow, ClassCast, IndexOutOfBounds) ya da YIĞIN NOTU, öncesinde
+  başarısız bağımlılık çağrısı yok. Mesajı bir bağımlılığı anlatan 5xx eskisi gibi "Bağımlılık hatası".
+- **Yüzey:** iki anlatım istemi, Go ayrıştırıcı, MCP `explain_trace` açıklaması, FE etiketi. Yeni değerlendirme vakası
+  `trace-chain-app-stack-chain`. Prod modeliyle ÖLÇÜLMEDİ; başka trace'lerin türü kayabilir.

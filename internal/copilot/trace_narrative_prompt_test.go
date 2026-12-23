@@ -13,8 +13,8 @@ func TestTraceNarrativePromptContract(t *testing.T) {
 	if !strings.HasSuffix(p, AnswerInTurkish) || strings.Count(p, AnswerInTurkish) != 1 {
 		t.Fatal("dil direktifiyle bir kez bitmeli")
 	}
-	if len(TraceNarrativeLabels) != 8 {
-		t.Fatalf("TÜR kümesi 8 etiket, %d", len(TraceNarrativeLabels))
+	if len(TraceNarrativeLabels) != 9 {
+		t.Fatalf("TÜR kümesi 9 etiket, %d", len(TraceNarrativeLabels))
 	}
 	for _, l := range TraceNarrativeLabels {
 		if !strings.Contains(p, "\n"+l+":") {

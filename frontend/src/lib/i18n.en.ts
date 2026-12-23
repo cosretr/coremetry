@@ -1412,6 +1412,7 @@ export const EN: Record<string, string> = {
   'ai.tn.label.timeout': 'Timeout',
   'ai.tn.label.slow': 'Slowness',
   'ai.tn.label.auth': 'Authorization error',
+  'ai.tn.label.app': 'Application error',
   'ai.tn.label.infra': 'Infrastructure error',
   'ai.tn.label.ok': 'Success',
   'ai.tn.label.unclear': 'Unclear',

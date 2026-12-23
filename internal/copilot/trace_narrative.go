@@ -15,7 +15,7 @@ import (
 // İngilizce adlar i18n'de: ai.tn.label.<anahtar>).
 var TraceNarrativeLabelKeys = map[string]string{
 	"Business hata": "business", "Bağımlılık hatası": "dependency", "Zaman aşımı": "timeout", "Yavaşlık": "slow",
-	"Yetki hatası": "auth", "Altyapı hatası": "infra", "Başarılı": "ok", "Belirsiz": "unclear",
+	"Yetki hatası": "auth", "Uygulama hatası": "app", "Altyapı hatası": "infra", "Başarılı": "ok", "Belirsiz": "unclear",
 }
 
 // TraceNarrative — ayrıştırılmış anlatım. Label kapalı kümeden ya da "".

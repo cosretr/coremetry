@@ -48,8 +48,8 @@ describe('parseTraceNarrative', () => {
     expect(p.verdict).toBe("orders-api'nin POST");
   });
 
-  it('etiket kümesi Go ile aynı (8) ve eski taslak adı eşlenir', () => {
-    expect(TRACE_NARRATIVE_LABELS).toHaveLength(8);
+  it('etiket kümesi Go ile aynı (9) ve eski taslak adı eşlenir', () => {
+    expect(TRACE_NARRATIVE_LABELS).toHaveLength(9);
     expect(matchTraceLabel('İş kuralı reddi')).toBe('Business hata');
     expect(matchTraceLabel('### bağımlılık hatası.')).toBe('Bağımlılık hatası');
   });
