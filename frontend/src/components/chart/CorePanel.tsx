@@ -66,6 +66,7 @@ import {
 import { bucketWindowNs } from '@/lib/chart/bucketWindow';
 import { timeScaleRange } from '@/lib/chart/xRange';
 import { alignedToCsv } from '@/lib/chart/exportCsv';
+import { keepSmall } from '@/lib/chart/smallValue';
 import { sortedTooltipRows, capTooltipRows } from '@/lib/chart/tooltipModel';
 import { decidePinGesture, applyPinStyle, clearPinStyle } from '@/lib/chart/tooltipPin';
 import { resolveFocusIdx, focusSeriesStyle } from '@/lib/chart/seriesFocus';
@@ -1118,7 +1119,7 @@ export function CorePanel({
           // eksen "6.852 TiB" deseydi operatör iki farklı sayı okurdu.
           fmt: v != null && disp
             // v0.10.2443 — sağ eksen serisi sol eksenin ondalığını almaz.
-            ? (() => { const d = rightAxis?.[i] ? disp(v) : disp(v, yDecRef.current > 0 ? yDecRef.current : undefined); return `${d.text}${d.suffix ?? ''}`; })()
+            ? (() => { const d = rightAxis?.[i] ? disp(v) : keepSmall(disp(v, yDecRef.current > 0 ? yDecRef.current : undefined), () => disp(v), yDecRef.current); return `${d.text}${d.suffix ?? ''}`; })()
             : undefined,
         };
       })));
@@ -1238,7 +1239,7 @@ export function CorePanel({
     if (!disp) return fmtSmart(v);
     // v0.9.1368 — lejant Son/Min/Maks sütunları da eksenin ondalığında;
     // dar bantta hepsi "6.85 TiB" okunuyordu (aynı kök neden).
-    const d = disp(v, yTickDecimals > 0 ? yTickDecimals : undefined);
+    const d = keepSmall(disp(v, yTickDecimals > 0 ? yTickDecimals : undefined), () => disp(v), yTickDecimals); // v0.10.2696 — 0,04 çekirdek "0" okunmaz
     return `${d.text}${d.suffix ?? ''}`;
   };
   // TOPLAM yalnız toplanabilir birimde anlamlı — v1 StatsLegend paritesi

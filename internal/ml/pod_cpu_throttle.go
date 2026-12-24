@@ -80,9 +80,7 @@ const (
 
 // throttleRatioExpr — SAF: container başına oran; payda > 0 periyotsuz dakikayı düşürür.
 func throttleRatioExpr(nsm, extra string) string {
-	sel := "{" + thanos.RealContainerMatcher + nsm + extra + "}[" + throttleRateWin + "]"
-	by := "sum by (namespace, pod, container) (rate("
-	return by + thanos.MetricCPUCFSThrottledPeriods + sel + ")) / (" + by + thanos.MetricCPUCFSPeriods + sel + ")) > 0)"
+	return thanos.CPUThrottleRatioExpr("namespace, pod, container", thanos.RealContainerMatcher+nsm+extra, throttleRateWin)
 }
 
 // throttleOffendersExpr — SAF: son 30 dakikanın ≥ 25'inde pod oranı ≥ %50

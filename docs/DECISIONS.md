@@ -18854,3 +18854,19 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Bilinen fark:** span kipinde grafiğe tık anı sabitlemez, Explore'u açar (metrik kipiyle aynı); an seçimi üstteki şeritte sürer.
 - **Hata metni:** okuma hatası "pencerede yok" / "bulunamadı" diye yazılmaz (endpoint grafikleri, pod JMX kartı); RPC girişi + ortam /
   cluster süzgeci, süzgeci kaldırmayı söyler.
+
+## 2026-12-24 — v0.10.2696 — Pod grafikleri: container kırılımı, istek / limit, CPU kısıtlaması (entity denetimi D3)
+
+- **Operatör:** pod CPU grafiklerinde OpenShift kadar iyi olsun. Yeni görünüm ve klasik pod sayfası aynı bileşenleri çizer.
+- **CPU:** birden çok container varsa toplam + container başına çizgi; tek container'da görünüm aynı.
+- **İstek / limit:** container kayıtlarının toplamı, son değer; pencere içinde kaldırılan limit sayılmaz. Pod listesinin ilk 500
+  satırına bağlı değil; silinen pod'da da çizilir. Limit her container'da tanımlı değilse başlık bunu yazar. Okunamazsa eski kaynak (liste satırı).
+- **CPU kısıtlaması:** boş kartın yerine grafik. Oran `thanos.CPUThrottleRatioExpr`, `pod_cpu_throttle` dedektörüyle tek tanım;
+  kesik çizgi dedektörün varsayılan eşiği (%50). Adım 5 dakikayı aşınca oran adımın tamamını kapsar. Boşsa nedeni yazar (limit
+  yok / sayaç gelmiyor / bilinmiyor). CoSRE'nin pod düzeyi oranı ayrı hesaptır, sayısı farklı olabilir.
+- **Küçük değer (bütün grafikler):** lejant ve ipucu, eksenin ondalığına yuvarlanınca %10'dan fazla değişen değeri kendi
+  ondalığıyla yazar (0,04 çekirdek "0 cores" okunuyordu).
+- **Okuma:** iki yeni uç (`/api/clusters/pods/resources`, 3 aralık sorgusu; `/api/clusters/pods/throttle`, 1). `pods/detail`
+  değişmedi: ek sorgu yavaşsa CPU ve bellek onu beklemez. Kısmi cevap önbelleğe yazılmaz.
+- **Açık:** 7 ve 30 günlük pencerede CPU hâlâ 5 dakikalık hızla örneklenir: kısa tepeler kaçabilir, seyreltilmiş (downsampled)
+  Thanos verisinde çizgi hiç çıkmayabilir. Toplam ve kırılım birlikte değişmeli; operatör kararı.

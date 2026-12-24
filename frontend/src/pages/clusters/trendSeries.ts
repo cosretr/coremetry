@@ -40,6 +40,10 @@ export function thanosPodSeriesToSeries(
 // bilinmiyor" sözleşmesi; boş grafik yanlış sıfır çizgisi basmaz).
 export function limitThresholds(limit?: number, request?: number, unit = ''): Threshold[] {
   const out: Threshold[] = [];
+  // Eşitse iki çizgi üst üste biner ve yalnız biri görünür: tek çizgi, iki ad.
+  if (limit && limit > 0 && limit === request) {
+    return [{ value: limit, label: `limit = request${unit ? ` (${unit})` : ''}`, severity: 'err' }];
+  }
   if (limit && limit > 0) {
     out.push({ value: limit, label: `limit${unit ? ` (${unit})` : ''}`, severity: 'err' });
   }

@@ -33,7 +33,7 @@ OracleLogsResponse, CopilotScopeNames, CosreRouteRED,
   EntityClustersResponse, EntityListResponse, EntityDetailResponse, EntityLogCoverage, EntityServicesResponse, EntityMetricsResponse, EntityContainersResponse, EntityLatencyResponse,
   ServicePodsResponse, EntitySyncResponse,
   ThanosClusterProbe,
-  ThanosSnapshot, ThanosSettingsInput, ClusterPodsResponse, ClusterPodDetail,
+  ThanosSnapshot, ThanosSettingsInput, ClusterPodsResponse, ClusterPodDetail, ClusterPodResources, ClusterPodThrottle,
   ClusterNodesResponse, ClusterSummary, ClusterNamespacesResponse,
   ClusterPodsTrendResponse, ClusterNamespaceDetailResponse, ClusterNetworkTrendResponse, ClusterDeploymentsResponse, ClusterResourceTrendResponse, ClusterAlertsResponse, ClusterDeployTrendResponse, ClusterJMXTrendResponse, ClusterJMXMetricsResponse,
   KibanaSettings,
@@ -2751,6 +2751,13 @@ export const api = {
     get<ClusterPodDetail>(`/api/clusters/pods/detail?cluster=${encodeURIComponent(cluster)}` +
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}` +
       (restarts ? '&restarts=1' : '')),
+  // v0.10.2696 — pod grafiklerinin ek katmanı; pods/detail'den ayrı istek (biri yavaşsa CPU / bellek beklemez).
+  clusterPodResources: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<ClusterPodResources>(`/api/clusters/pods/resources?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
+  clusterPodThrottle: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<ClusterPodThrottle>(`/api/clusters/pods/throttle?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
   // UI-managed logstore backend (v0.8.232, admin). Test builds +
   // pings a candidate config WITHOUT touching the live backend —
   // the response carries the real ES error for the operator.

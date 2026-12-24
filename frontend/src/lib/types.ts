@@ -2909,6 +2909,28 @@ export interface ClusterPodDetail {
   restarts?: number[];
 }
 
+// GET /api/clusters/pods/resources (thanos.PodResources, v0.10.2696): container başına CPU + istek / limit.
+// *Failed = o parça okunamadı ("tanımlı değil" ile karışmaz).
+export interface ClusterPodContainerResources {
+  container: string;
+  cpuLimitCores?: number;
+  memLimitBytes?: number;
+  cpuRequestCores?: number;
+  memRequestBytes?: number;
+}
+export interface ClusterPodResources {
+  cpu: ClusterNamedSeries[] | null;
+  containers: ClusterPodContainerResources[] | null;
+  cpuFailed?: boolean;
+  limitsFailed?: boolean;
+  requestsFailed?: boolean;
+}
+// GET /api/clusters/pods/throttle: container başına kısıtlama (%), query = sunucunun koştuğu PromQL.
+export interface ClusterPodThrottle {
+  series: ClusterNamedSeries[] | null;
+  query: string;
+}
+
 // External Kibana deep-link config (v0.5.236). Operator-curated
 // link target so Logs page rows can offer an "Open in Kibana
 // Discover" jump. Empty / disabled = no link rendered.

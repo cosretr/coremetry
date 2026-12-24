@@ -10,7 +10,7 @@ import { urlSpec, zParam, zInt, useUrlParams } from '@/lib/urlSchema';
 import { serviceHref } from '@/lib/serviceHref';
 import { entityLogsHref, podTracesHref } from './headLinks';
 import { api } from '@/lib/api';
-import { useLang } from '@/lib/i18n';
+import { t, useLang } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { Button } from '@/components/shadcn/button';
@@ -44,7 +44,9 @@ import { joinSiblings } from '@/pages/pod/podPage';
 import { PodContainersTable, PodSiblingsTable, PodLabelsTable, PodLifetimesTable } from '@/pages/pod/PodContextTables';
 import { PodJmxInline } from '@/pages/service/PodJmxInline';
 import { PromQLList } from '@/pages/clusters/PromQLList';
-import { promQuote } from '@/pages/clusters/promQuote';
+import { PodThrottlePanel } from '@/pages/clusters/PodThrottlePanel';
+import { podPromQL } from '@/pages/clusters/podCharts';
+import { usePodThrottle } from '@/pages/clusters/usePodCharts';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
 import { PodRouteCards } from './PodRouteCards';
@@ -453,6 +455,8 @@ function PodMetrics({ nav, podKey, service, w, res, pending, thanosFailed, regio
     queryFn: () => api.podTraceScope(res.cluster, ns, podKey.pod, '', w.to),
     enabled: scopeOn, staleTime: 60_000, retry: 1,
   });
+  const chart = { cluster: res.cluster, namespace: ns, pod: podKey.pod, fromNs: cFrom, toNs: cTo };
+  const thrQ = usePodThrottle(chart);
   const jmxDeploy = deploy || (workloadOf(scopeQ.data?.workload)?.name ?? '');
   const deployPending = !deploy && (deployWait || (scopeOn && scopeQ.isPending));
   return (
@@ -467,7 +471,11 @@ function PodMetrics({ nav, podKey, service, w, res, pending, thanosFailed, regio
           : <VerifyEmpty title={s('mt.cpuMem')} body={s('mt.noThanos')} />}
       </Card>
       <div className="trio-grid2">
-        <Card title={s('mt.thr')}><VerifyEmpty /></Card>
+        <Card title={s('mt.thr')} right={<HelpTip text={t('podpage.thr.tip', lang)} />}>
+          {pending ? <Spinner /> : res.cluster
+            ? <PodThrottlePanel {...chart} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
+            : <VerifyEmpty title={s('mt.thr')} body={s('mt.noThanos')} />}
+        </Card>
         <Card title={s('mt.net')}>{res.row && (res.row.netInBps || res.row.netOutBps)
           ? <Facts items={[{ k: s('rel.in'), v: bytesText(res.row.netInBps ?? null, lang) + '/s' }, { k: s('rel.out'), v: bytesText(res.row.netOutBps ?? null, lang) + '/s' }]} />
           : <VerifyEmpty />}</Card>
@@ -486,10 +494,7 @@ function PodMetrics({ nav, podKey, service, w, res, pending, thanosFailed, regio
       </Card>
       {ns && (
         <Card title={s('card.promql')}>
-          <PromQLList queries={[
-            ['CPU (cores)', `rate(container_cpu_usage_seconds_total{namespace="${promQuote(ns)}",pod="${promQuote(podKey.pod)}"}[5m])`],
-            ['Working-set memory', `container_memory_working_set_bytes{namespace="${promQuote(ns)}",pod="${promQuote(podKey.pod)}"}`],
-          ]} />
+          <PromQLList queries={podPromQL(ns, podKey.pod, { label: s('mt.thr'), query: thrQ.data?.query })} />
         </Card>
       )}
     </>

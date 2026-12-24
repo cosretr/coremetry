@@ -55,6 +55,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       pods: [{ cluster, namespace: 'shop', pod: 'cart-7d9f-aaaaa', cpuCores: 0.2, memBytes: 1e8, service: 'cart', phase: 'Running' }],
     }),
     clusterPodDetail: async () => ({ trend: [] }),
+    clusterPodResources: async () => ({ cpu: [], containers: [] }),
+    clusterPodThrottle: async () => ({ series: [], query: '' }),
     serviceDeploys: async () => [],
     spanMetricBatch: async () => ({ series: {}, stepSeconds: 60 }),
     podTraceScope: async () => m.scope,
@@ -161,6 +163,8 @@ describe('Pod S0 — mount\'ta çağrılan uçlar (entity katmanı açık)', () 
     await mount(URL_FULL, 'entityContainers');
     expect(names()).toEqual([
       'clusterPodDetail',
+      'clusterPodResources', // v0.10.2696 — container kırılımı + istek / limit
+      'clusterPodThrottle', // v0.10.2696 — CPU kısıtlaması
       'clusterPods',
       'entity',
       'entityClusters',

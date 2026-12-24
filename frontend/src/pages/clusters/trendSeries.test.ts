@@ -43,6 +43,10 @@ describe('limitThresholds', () => {
     ]);
   });
 
+  it('limit = request → tek çizgi', () => {
+    expect(limitThresholds(2, 2, 'cores')).toEqual([{ value: 2, label: 'limit = request (cores)', severity: 'err' }]);
+  });
+
   it('0/undefined draws nothing (unknown contract)', () => {
     expect(limitThresholds(0, undefined)).toEqual([]);
   });

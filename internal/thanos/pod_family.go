@@ -37,6 +37,7 @@ const (
 	MetricMemWorkingSet     = "container_memory_working_set_bytes"
 	MetricContainerRestarts = "kube_pod_container_status_restarts_total"
 	MetricContainerLimits   = "kube_pod_container_resource_limits"
+	MetricContainerRequests = "kube_pod_container_resource_requests"
 	MetricPodStartTime      = "kube_pod_start_time"
 	// v0.10.2622 — hazır olma süresi = ReadyTime − StartTime (kube-state-metrics).
 	MetricPodStatusReadyTime = "kube_pod_status_ready_time"
@@ -50,6 +51,15 @@ const (
 	MetricCPUCFSThrottledPeriods = "container_cpu_cfs_throttled_periods_total"
 	MetricCPUCFSPeriods          = "container_cpu_cfs_periods_total"
 )
+
+// CPUThrottleRatioExpr — SAF (v0.10.2696): kısıtlanan CFS periyodu / toplam periyot, 0..1. Tanım TEK:
+// pod_cpu_throttle dedektörü ve pod sayfasının kısıtlama grafiği buradan okur. matchers `{…}` içidir;
+// payda > 0 periyotsuz anı düşürür (NaN yerine boşluk).
+func CPUThrottleRatioExpr(by, matchers, win string) string {
+	sel := "{" + matchers + "}[" + win + "]"
+	sum := "sum by (" + by + ") (rate("
+	return sum + MetricCPUCFSThrottledPeriods + sel + ")) / (" + sum + MetricCPUCFSPeriods + sel + ")) > 0)"
+}
 
 var servicePodEnvSuffixes = []string{"-prod", "-int", "-uat", "-prep"}
 

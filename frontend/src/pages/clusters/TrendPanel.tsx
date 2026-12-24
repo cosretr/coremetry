@@ -7,7 +7,9 @@ import { Spinner, Empty } from '@/components/Spinner';
 import { api } from '@/lib/api';
 import { limitThresholds, thanosPodSeriesToSeries, thanosTrendToSeries } from './trendSeries';
 import type { ClusterPodRow } from '@/lib/types';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
+import { podContainerNames, podLines, withContainerCpu, type PodLine } from './podCharts';
+import { useContainerColors, usePodResources } from './usePodCharts';
 
 // TREND_WINDOWS — trend panelinin ?tw= yerel pencere seçenekleri ('' = sayfa
 // range'i). URL'de yaşar: link'le paylaşılınca pencere korunur. (v0.9.151'de
@@ -46,8 +48,8 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
   namespace: string;
   // pod verilirse tekil-pod modu; verilmezse multi-pod (namespace).
   pod?: string;
-  // Tekil modda threshold kaynakları listedeki satırdan gelir
-  // (deep-link'te satır yoksa çizgiler atlanır — veri yine çizilir).
+  // Tekil modda threshold'lar container istek / limitlerinden (v0.10.2696,
+  // usePodResources); o okuma yoksa listedeki satırdan.
   row?: ClusterPodRow;
   fromNs: number;
   toNs: number;
@@ -67,6 +69,10 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
     staleTime: 60_000,
     enabled: single,
   });
+  // v0.10.2696 (D3) — container kırılımı + istek / limit; ayrı istek, CPU ve bellek onu beklemez.
+  const resQ = usePodResources({ cluster, namespace, pod: pod ?? '', fromNs, toNs });
+  const totalLabel = t('podpage.cpuTotal', lang);
+  const colors = useContainerColors(podContainerNames(resQ.data), totalLabel);
   const podsMdp = thanosMaxDataPoints(1); // v0.10.287 — sunucu nokta bütçesi
   const multiQ = useQuery({
     queryKey: ['cluster-ns-pods-trend', cluster, namespace, fromNs, toNs, podsMdp],
@@ -105,7 +111,7 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
     if (single) {
       const trend = podQ.data?.trend ?? [];
       return {
-        cpuSeries: thanosTrendToSeries(trend, 'CPU (cores)', t => t.cpuCores),
+        cpuSeries: withContainerCpu(thanosTrendToSeries(trend, 'CPU (cores)', t => t.cpuCores), resQ.data, totalLabel),
         memSeries: thanosTrendToSeries(trend, 'Memory (bytes)', t => t.memBytes),
         totalPods: 0,
       };
@@ -116,12 +122,12 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
       memSeries: thanosPodSeriesToSeries(pods, t => t.memBytes),
       totalPods: multiQ.data?.totalPods ?? 0,
     };
-  }, [single, podQ.data, multiQ.data]);
+  }, [single, podQ.data, multiQ.data, resQ.data, totalLabel]);
 
   if (q.isPending) return <Spinner />;
-  if (q.isError) return <Empty icon="✗" title="Failed to load trend" />;
+  if (q.isError) return <Empty icon="✗" title={t('clusters.trend.failed', lang)} />;
   if (cpuSeries.length === 0 && memSeries.length === 0) {
-    return <div className="cl-trend__empty">No samples in this window.</div>;
+    return <div className="cl-trend__empty">{t('clusters.trend.empty', lang)}</div>;
   }
 
   const syncKey = `thanos-trend-${cluster}-${namespace}-${pod ?? ''}`;
@@ -129,11 +135,16 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
   // v0.9.1042 — x-ekseni panelin kendi sorgu penceresine mıhlı
   // (ServiceCharts v0.9.725 paritesi; ns→unix sec).
   const xRange = { from: fromNs / 1e9, to: toNs / 1e9 };
+  const lines = podLines(resQ.data, row);
+  const byContainer = single && shownPods > 1;
+  // Limit her container'da tanımlı değilse çizgi pod'un tavanı değildir; başlıkta yazılır.
+  const coverage = (l: PodLine) => (single && l.partial
+    ? <span className="cl-trend__note"> · {tf('podpage.limitCoverage', lang, l.partial)}</span> : null);
   return (
     <div className="cl-trend">
       {!single && totalPods > shownPods && (
         <div className="cl-trend__note">
-          Top {shownPods} of {totalPods} pods by average CPU.
+          {tf('clusters.trend.topPods', lang, { n: shownPods, total: totalPods })}
         </div>
       )}
       {/* v0.10.2479 (operatör-bildirimli, prod pod sayfası) — y tabanı 0
@@ -144,16 +155,18 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
       {/* Madde 4 sweep — unit'ler eksen/tooltip'e iner: Memory ham 1e9
           rakamları yerine "1.2 GB" okur (fmtSmart 'bytes'); CPU "cores". */}
       <div>
-        <div className="cl-trend__title">CPU (cores)</div>
+        <div className="cl-trend__title">CPU (cores){coverage(lines.cpuLimit)}</div>
         <MultiLineChart series={cpuSeries} height={180} syncKey={syncKey} unit="cores" zeroBase
           deploys={deployMarkers} onZoom={onZoom} onZoomReset={onZoomReset} xRange={xRange}
-          thresholds={single ? limitThresholds(row?.cpuLimitCores, row?.cpuRequestCores, 'cores') : undefined} />
+          thresholds={single ? limitThresholds(lines.cpuLimit.value, lines.cpuRequest.value, 'cores') : undefined}
+          seriesColors={byContainer ? colors : undefined} maxSeries={byContainer ? 20 : undefined}
+          legendStorageKey={byContainer ? 'pod-cpu' : undefined} legendDefaultOpen={byContainer} />
       </div>
       <div>
-        <div className="cl-trend__title">Memory (bytes)</div>
+        <div className="cl-trend__title">Memory (bytes){coverage(lines.memLimit)}</div>
         <MultiLineChart series={memSeries} height={180} syncKey={syncKey} unit="bytes" zeroBase
           deploys={deployMarkers} onZoom={onZoom} onZoomReset={onZoomReset} xRange={xRange}
-          thresholds={single ? limitThresholds(row?.memLimitBytes, row?.memRequestBytes, 'bytes') : undefined} />
+          thresholds={single ? limitThresholds(lines.memLimit.value, lines.memRequest.value, 'bytes') : undefined} />
       </div>
     </div>
   );

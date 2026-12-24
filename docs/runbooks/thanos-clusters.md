@@ -37,6 +37,8 @@ probe 'count(container_cpu_usage_seconds_total)'
 # Pod limit/request yüzdeleri + threshold çizgileri (kube-state-metrics):
 probe 'count(kube_pod_container_resource_limits)'
 probe 'count(kube_pod_container_resource_requests)'
+# Pod sayfası › CPU kısıtlaması (cAdvisor CFS; yalnız CPU limiti olan container'da oluşur):
+probe 'count(container_cpu_cfs_periods_total)'
 # Node sekmesi (node-exporter; tenancy-port'ta boş dönerse ana route gerekir):
 probe 'count(node_cpu_seconds_total)'
 probe 'count(node_memory_MemAvailable_bytes)'
