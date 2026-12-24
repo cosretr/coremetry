@@ -106,6 +106,22 @@ export interface DataTableProps<T> {
    *  lib/a11y `rowActivation`; içteki düğmelerin tıkı satıra çıkmaz). onOpen'ın
    *  global j/k gezinmesi YOK. `virtual` kipinde çizilmez. */
   openRow?: { isOpen(row: T): boolean; onActivate?(row: T): void };
+  /** v0.10.2687 (ADDITIVE, operatör onayı 2026-12-24, External gruplu liste):
+   *  açılır GRUP satırı — alt satırlar aynı kolonlarda, grubun hemen altında.
+   *  Üst sıralama grupları ve satırları karışık sıralar; alt satırlar yalnız
+   *  kendi grubunun içinde, aynı kolon ve yönle sıralanır. Grup satırı
+   *  tık / Enter / Space ile açılır kapanır (role=button + aria-expanded) ve
+   *  gezinmez: getRowHref o satır için undefined dönmeli. `limit` sıralamadan
+   *  SONRA uygulanır; `after` grubun altındaki tam genişlik satır (yükleniyor,
+   *  "Sonraki 50"). `virtual` kipinde çizilmez. */
+  childRows?: {
+    isGroup(row: T): boolean;
+    isOpen(row: T): boolean;
+    onToggle(row: T): void;
+    rows(row: T): T[];
+    limit?(row: T): number;
+    after?(row: T): ReactNode;
+  };
   /** R15 (ADDITIVE): `<table aria-label>` — tablonun erişilebilir adı (bir
    *  sayfada birden çok tablo: "hub-1 keşif adayları"). Verilmezse basılmaz.
    *  `virtual` kipinde çizilmez. */

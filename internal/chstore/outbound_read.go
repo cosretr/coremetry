@@ -424,19 +424,42 @@ type ExternalHostsPage struct {
 	Env          string         `json:"env,omitempty"`
 	EnvIgnored   bool           `json:"envIgnored,omitempty"`
 	ScopeIgnored bool           `json:"scopeIgnored,omitempty"`
+	// v0.10.2687 — yalnız ?view=grouped (outbound_groups.go).
+	Groups           []ExternalGroup `json:"groups,omitempty"`
+	Targets          int             `json:"targets,omitempty"`          // aramaya uyan bütün hedefler (gruplardakiler dahil)
+	HostsCapped      bool            `json:"hostsCapped,omitempty"`      // satırlar outboundHostsLimit'te kesildi
+	TargetsTruncated bool            `json:"targetsTruncated,omitempty"` // üyelik okuması tavanda
+	GroupIgnored     bool            `json:"groupIgnored,omitempty"`     // kaynak gruplayamıyor (MV yok): düz liste
+}
+
+// newOutboundPage — zarfın istekten gelen alanları.
+func newOutboundPage(plan OutboundPlan, q OutboundReadQuery) *ExternalHostsPage {
+	return &ExternalHostsPage{Hosts: []ExternalHost{}, Source: plan.Source(OutboundSourceTopology),
+		BucketSec: plan.BucketSec, Scope: q.Scope, Env: q.Env}
 }
 
 // GetOutboundHosts — /api/external listesi. MV yolunda iki okuma (liste +
 // sparkline, ikisi de tek sorgu); kapsamayan pencerede GetExternalHosts.
 func (s *Store) GetOutboundHosts(ctx context.Context, plan OutboundPlan, q OutboundReadQuery) (*ExternalHostsPage, error) {
-	page := &ExternalHostsPage{Hosts: []ExternalHost{}, Source: plan.Source(OutboundSourceTopology),
-		BucketSec: plan.BucketSec, Scope: q.Scope, Env: q.Env}
+	page := newOutboundPage(plan, q)
 	if !plan.MV {
 		return s.outboundHostsFallback(ctx, page, q)
 	}
+	scopeSQL, scopeArgs := outboundScopeFilter(q.Scope, q.From, q.To)
+	hosts, step, err := s.outboundHostRead(ctx, plan, q, scopeSQL, scopeArgs)
+	if err != nil {
+		return nil, err
+	}
+	page.Hosts, page.SparkStepSec = hosts, step
+	return page, nil
+}
+
+// outboundHostRead — host satırları + sparkline; filterSQL kapsam süzgeci ya
+// da `host IN ?` (outbound_groups.go). İkinci dönüş sparkline adımı (satır
+// yoksa 0).
+func (s *Store) outboundHostRead(ctx context.Context, plan OutboundPlan, q OutboundReadQuery, filterSQL string, filterArgs []any) ([]ExternalHost, int, error) {
 	table := outboundTableOf(plan.Table)
 	bucketStart := q.From.Truncate(time.Duration(plan.BucketSec) * time.Second)
-	scopeSQL, scopeArgs := outboundScopeFilter(q.Scope, q.From, q.To)
 	args := []any{bucketStart, q.To}
 	if q.Env != "" {
 		args = append(args, q.Env)
@@ -444,12 +467,13 @@ func (s *Store) GetOutboundHosts(ctx context.Context, plan OutboundPlan, q Outbo
 	if q.Q != "" {
 		args = append(args, q.Q)
 	}
-	args = append(args, scopeArgs...)
+	args = append(args, filterArgs...)
 	conn := s.telemetryReadConn()
-	rows, err := conn.Query(ctx, s.weighSQL(outboundHostsSQL(table, q.Env != "", q.Q != "", scopeSQL), bucketStart, table), args...)
+	rows, err := conn.Query(ctx, s.weighSQL(outboundHostsSQL(table, q.Env != "", q.Q != "", filterSQL), bucketStart, table), args...)
 	if err != nil {
-		return nil, fmt.Errorf("external liste (%s): %w", table, err)
+		return nil, 0, fmt.Errorf("external liste (%s): %w", table, err)
 	}
+	out := []ExternalHost{}
 	idx := map[string]int{}
 	for rows.Next() {
 		var h ExternalHost
@@ -457,25 +481,24 @@ func (s *Store) GetOutboundHosts(ctx context.Context, plan OutboundPlan, q Outbo
 		if err := rows.Scan(&h.Host, &h.Callers, &h.CallerNames, &h.Calls, &h.Errors,
 			&avg, &h.P50Ms, &h.P95Ms, &h.P99Ms, &h.TopLabels); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, 0, err
 		}
 		finishExternalHost(&h, avg)
-		idx[h.Host] = len(page.Hosts)
-		page.Hosts = append(page.Hosts, h)
+		idx[h.Host] = len(out)
+		out = append(out, h)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	if len(page.Hosts) == 0 {
-		return page, nil
+	if len(out) == 0 {
+		return out, 0, nil
 	}
 
 	// Sparkline: listedeki hostlar için tek sorgu (host IN — ORDER BY öneki).
 	step := outboundSparkStepSec(q.From, q.To, plan.BucketSec)
-	page.SparkStepSec = step
-	hosts := make([]string, 0, len(page.Hosts))
-	for _, h := range page.Hosts {
+	hosts := make([]string, 0, len(out))
+	for _, h := range out {
 		hosts = append(hosts, h.Host)
 	}
 	sargs := []any{hosts, bucketStart, q.To}
@@ -484,20 +507,20 @@ func (s *Store) GetOutboundHosts(ctx context.Context, plan OutboundPlan, q Outbo
 	}
 	srows, err := conn.Query(ctx, s.weighSQL(outboundSparkSQL(table, step, q.Env != ""), bucketStart, table), sargs...)
 	if err != nil {
-		return nil, fmt.Errorf("external sparkline (%s): %w", table, err)
+		return nil, 0, fmt.Errorf("external sparkline (%s): %w", table, err)
 	}
 	defer srows.Close()
 	for srows.Next() {
 		var host string
 		var p ExternalSparkPoint
 		if err := srows.Scan(&host, &p.T, &p.Calls, &p.Errors); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if i, ok := idx[host]; ok {
-			page.Hosts[i].Spark = append(page.Hosts[i].Spark, p)
+			out[i].Spark = append(out[i].Spark, p)
 		}
 	}
-	return page, srows.Err()
+	return out, step, srows.Err()
 }
 
 // finishExternalHost — hata oranı, ortalama, vendor sınıfı (iki yolda aynı).

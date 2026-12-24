@@ -8,7 +8,8 @@ package api
 // 1 ve 3): üç uç outbound_summary_{1m,5m} MV'lerinden okur (Dilim 2), kavram
 // ve SQL internal/chstore/outbound_read.go.
 //
-//	GET /api/external?from=&to=&env=&scope=&q=
+//	GET /api/external?from=&to=&env=&scope=&q=&view=grouped
+//	GET /api/external/group?group=&from=&to=&env=&scope=
 //	GET /api/external/host?host=&from=&to=&env=&scope=
 //	GET /api/external/host/paths?host=&from=&to=&env=&scope=&q=&method=&sort=&order=&limit=&offset=&path=
 //
@@ -55,6 +56,7 @@ func init() { registerRoutesExtra("external", (*Server).registerExternalRoutes) 
 
 func (s *Server) registerExternalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/external", s.getExternalHosts)
+	mux.HandleFunc("GET /api/external/group", s.getExternalGroup)
 	mux.HandleFunc("GET /api/external/host", s.getExternalHostDetail)
 	mux.HandleFunc("GET /api/external/host/paths", s.getExternalHostPaths)
 }
@@ -68,13 +70,15 @@ const (
 	externalPathMax = 1024
 	// externalMethodMax — HTTP metodu ya da rpc.system; ikisi de kısa.
 	externalMethodMax = 32
+	// externalGroupMax — "caller:" + servis adı.
+	externalGroupMax = 512
 )
 
 // externalKeyInput — önbellek anahtarının girdileri. Yeni bir parametre
 // eklenirse BURAYA eklenir; externalKey hepsini hash'ler
 // (external_key_test.go her alanın anahtarı değiştirdiğini pinler).
 type externalKeyInput struct {
-	Kind    string // list | host | paths
+	Kind    string // list | grouped | group | host | paths
 	Host    string
 	Path    string
 	HasPath bool // ?path= verildi mi ("" = URL'siz yol, odak yok'tan ayrı)
@@ -82,6 +86,7 @@ type externalKeyInput struct {
 	Scope   chstore.OutboundScope
 	Q       string
 	Method  string // yalnız paths (v0.10.2671)
+	Group   string // yalnız group (v0.10.2687): caller:<servis> | rest
 	Sort    string
 	Order   string
 	Limit   int
@@ -101,7 +106,7 @@ func externalKey(in externalKeyInput) string {
 	h := fnv.New64a()
 	for _, f := range []string{
 		in.Kind, in.Host, in.Path, strconv.FormatBool(in.HasPath), in.Env, string(in.Scope), in.Q,
-		in.Method, in.Sort, in.Order, strconv.Itoa(in.Limit), strconv.Itoa(in.Offset),
+		in.Method, in.Group, in.Sort, in.Order, strconv.Itoa(in.Limit), strconv.Itoa(in.Offset),
 		in.Table, strconv.FormatBool(in.MV), strconv.Itoa(in.TrendBucketSec),
 	} {
 		h.Write([]byte(f))
@@ -160,10 +165,37 @@ func (s *Server) getExternalHosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan := s.store.OutboundPlan(r.Context(), c.from, c.to)
-	key := externalKey(externalKeyInput{Kind: "list", Env: c.env, Scope: c.scope, Q: c.q,
+	// v0.10.2687 — ?view=grouped: tek servisin çağırdığı küçük hedefler o
+	// servisin satırında toplanır. Başka her değer düz liste.
+	kind, read := "list", s.store.GetOutboundHosts
+	if r.URL.Query().Get("view") == "grouped" {
+		kind, read = "grouped", s.store.GetOutboundHostsGrouped
+	}
+	key := externalKey(externalKeyInput{Kind: kind, Env: c.env, Scope: c.scope, Q: c.q,
 		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		return s.store.GetOutboundHosts(ctx, plan, c.readQuery())
+		return read(ctx, plan, c.readQuery())
+	})
+}
+
+// getExternalGroup — açılan grubun hedefleri (yalnız grup açılınca istenir).
+func (s *Server) getExternalGroup(w http.ResponseWriter, r *http.Request) {
+	group := r.URL.Query().Get("group")
+	if len(group) > externalGroupMax || !chstore.ValidOutboundGroupKey(group) {
+		writeJSONError(w, http.StatusBadRequest, "group geçersiz")
+		return
+	}
+	c, bad := parseExternalCommon(r)
+	if bad != "" {
+		writeJSONError(w, http.StatusBadRequest, bad)
+		return
+	}
+	c.q = "" // aramada uyan hedefler listenin kendi yanıtında
+	plan := s.store.OutboundPlan(r.Context(), c.from, c.to)
+	key := externalKey(externalKeyInput{Kind: "group", Group: group, Env: c.env, Scope: c.scope,
+		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
+	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
+		return s.store.GetOutboundGroupHosts(ctx, plan, group, c.readQuery())
 	})
 }
 

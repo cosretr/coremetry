@@ -1,6 +1,9 @@
 package api
 
 import (
+	"fmt"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -67,5 +70,22 @@ func TestClampExtrasFrom(t *testing.T) {
 	}
 	if got := clampExtrasFrom(time.Unix(0, 0), to); !got.Equal(to.Add(-35 * 24 * time.Hour)) {
 		t.Fatalf("from=0 must clamp to to-35d, got %v", got)
+	}
+}
+
+// Operator-reported: with the k8s columns added the 8-column cap was full and
+// no further column could be added. The parse must carry the whole raised set
+// and still stop at the cap.
+func TestParseExtraAttrs_Cap(t *testing.T) {
+	keys := make([]string, extraAttrsMax+5)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("com.acme.attr%d", i)
+	}
+	got := parseExtraAttrs(url.Values{"extraAttrs": {strings.Join(keys, ",")}})
+	if len(got) != extraAttrsMax {
+		t.Fatalf("got %d attrs, want %d", len(got), extraAttrsMax)
+	}
+	if len(got) <= 8 || got[8] != keys[8] {
+		t.Fatalf("9th column dropped: %v", got)
 	}
 }

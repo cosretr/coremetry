@@ -85,6 +85,11 @@ describe('sparkValues', () => {
   it('adım ızgarası: çağrısız adım 0', () => {
     expect(sparkValues([{ t: 0, calls: 3, errors: 0 }, { t: 240, calls: 1, errors: 1 }], 120, 0, 360)).toEqual([3, 0, 1]);
   });
+  it('yarım kenar adımları çizilmez; çağrı yalnız oradaysa bütün ızgara', () => {
+    const p = (t: number, calls: number) => ({ t, calls, errors: 0 });
+    expect(sparkValues([p(0, 1), p(120, 8), p(240, 9), p(360, 2)], 120, 60, 400)).toEqual([8, 9]);
+    expect(sparkValues([p(360, 2)], 120, 60, 400)).toEqual([0, 0, 0, 2]);
+  });
   it('adım yoksa yalnız gelen noktalar; boş → []', () => {
     expect(sparkValues([{ t: 9, calls: 2, errors: 0 }, { t: 3, calls: 1, errors: 0 }], 0, 0, 10)).toEqual([1, 2]);
     expect(sparkValues(undefined, 60, 0, 60)).toEqual([]);

@@ -44,7 +44,7 @@ export const FIXED_COLS = ['time', 'operation', 'service', 'duration', 'status',
  *
  * Precedence on load is UNCHANGED: URL ?cols= (shareable source of
  * truth) → localStorage (per-browser continuity) → this default. The
- * 8-column ceiling and ColumnManager behaviour are untouched.
+ * column ceiling (MAX_TRACE_EXTRA_COLS) and ColumnManager behaviour are untouched.
  *
  *   • 2026-08-24, operatör isteği (iki adımda): `function_id` EKLENDİ,
  *     `http.status_code` ÇIKARILDI. Küme yine dört ve artık operatörün
@@ -87,7 +87,7 @@ export const DEFAULT_TRACE_COLUMNS: string[] = [
  * quietly print the wrong value under the right heading.
  *
  * Unknown / duplicate extras are the caller's business (ColumnManager
- * dedupes on add and caps at 8); this function only orders.
+ * dedupes on add and caps at MAX_TRACE_EXTRA_COLS); this function only orders.
  */
 export function traceColumnOrder(extraCols: string[]): string[] {
   // v0.10.340 — operatör: "start time'dan sonra service sonra name gelsin".
@@ -121,6 +121,12 @@ export function traceColumnOrder(extraCols: string[]): string[] {
 //     tam `order` taşıyordu; artık gerçek sırayı).
 
 export const PINNED_TRACE_COL = 'time';
+
+/** Eklenebilen öznitelik sütunu tavanı. 8 idi: varsayılanlar + 4 k8s sütunu
+ *  tavanı dolduruyor, "+ Add column" ölü kalıyordu (operatör-raporlu: "bütün
+ *  kolonları ekleyebilmek isterim"). Sunucudaki eşi: extraAttrsMax
+ *  (internal/api/traces_extras.go); ikisi birlikte değişir. */
+export const MAX_TRACE_EXTRA_COLS = 50;
 const BUILTIN = new Set<string>(FIXED_COLS);
 
 /** Yerleşik (attribute olmayan) kolon mu. */

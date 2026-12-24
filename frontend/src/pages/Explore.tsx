@@ -27,6 +27,7 @@ import {
 import { NLQueryBox } from './explore/NLQueryBox';
 import { exploreLegacySourceHref } from './explore/legacySource';
 import { TracesResult } from './explore/TracesResult';
+import { MAX_TRACE_EXTRA_COLS } from '@/lib/traceColumns';
 import { RepeatsResult } from './explore/RepeatsResult';
 import { useQueryHistory } from './explore/useQueryHistory';
 import { RecentQueries } from './explore/RecentQueries';
@@ -253,7 +254,7 @@ function ExploreInner({ onSelfWrite }: {
     prefsAdopted.current = true;
     if (urlHadCols.current || !prefs.model) return;
     const hidden = new Set(prefs.model.hidden);
-    const extras = prefs.model.order.filter(id => !hidden.has(id)).slice(0, 8);
+    const extras = prefs.model.order.filter(id => !hidden.has(id)).slice(0, MAX_TRACE_EXTRA_COLS);
     if (extras.length) setExtraCols(extras);
   }, [prefs.model]);
   useEffect(() => {

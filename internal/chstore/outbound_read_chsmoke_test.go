@@ -278,3 +278,61 @@ func sortedStrs(xs ...string) []string {
 	}
 	return out
 }
+
+// v0.10.2687 — gruplu liste gerçek motorda ve sürücü bind'leriyle: 5 tek
+// çağıranlı küçük hedef gruplanır, yoğun ve iki çağıranlı hedef kendi satırında.
+func TestCHSmokeOutboundGroups(t *testing.T) {
+	st := smokeStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	stamp := time.Now().UnixNano()
+	env := fmt.Sprintf("grp-%d", stamp)
+	sched, app := fmt.Sprintf("sched-%d", stamp), fmt.Sprintf("app-%d", stamp)
+	base := time.Now().UTC().Add(-20 * time.Minute).Truncate(5 * time.Minute)
+	var vals []string
+	add := func(svc, host string, n int, status string) {
+		for i := 0; i < n; i++ {
+			id := fmt.Sprintf("%s-%s-%d", svc, host, i)
+			vals = append(vals, fmt.Sprintf("(%s, %s, 'call', %s, 'client', toDateTime64(%d, 9, 'UTC'), 5000000, %s, '', 'GET', 200, '', '', %s, %s, %s)",
+				chLit(id), chLit(id), chLit(svc), base.Unix(), chLit(status), chLit(env),
+				chArr([]string{"server.address", "url.full"}), chArr([]string{host, "https://" + host + "/x"})))
+		}
+	}
+	for i := 0; i < 5; i++ {
+		add(sched, fmt.Sprintf("job-%d.test", i), 2, "error")
+	}
+	add(app, "big.test", 1200, "ok")
+	add(app, "shared.test", 1, "ok")
+	add(sched, "shared.test", 1, "ok")
+	if err := st.conn.Exec(ctx, `INSERT INTO spans (trace_id, span_id, name, service_name, kind, time, duration, status_code,
+		db_system, http_method, http_status, rpc_system, peer_service, deploy_env, attr_keys, attr_values) VALUES `+strings.Join(vals, ", ")); err != nil {
+		t.Fatalf("span tohumu: %v", err)
+	}
+	plan := OutboundPlan{OutboundGrain: OutboundGrain{Table: outboundTableFine, BucketSec: 60}, MV: true}
+	q := OutboundReadQuery{From: base.Add(-5 * time.Minute), To: base.Add(20 * time.Minute), Scope: OutboundScopeAll, Env: env}
+	var page *ExternalHostsPage
+	var err error
+	for i := 0; i < 20; i++ {
+		if page, err = st.GetOutboundHostsGrouped(ctx, plan, q); err != nil {
+			t.Fatal(err)
+		}
+		if page.Targets == 7 {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if page.Targets != 7 || hostNames(page.Hosts) != "big.test,shared.test" || len(page.Groups) != 1 {
+		t.Fatalf("gruplu liste: %+v", page)
+	}
+	if g := page.Groups[0]; g.Caller != sched || g.Targets != 5 || g.ErrTargets != 5 || g.Calls != 10 || g.Errors != 10 || g.P99Ms <= 0 || len(g.Spark) == 0 {
+		t.Errorf("grup: %+v", g)
+	}
+	kids, err := st.GetOutboundGroupHosts(ctx, plan, page.Groups[0].Key, q)
+	if err != nil || kids.Targets != 5 || len(kids.Hosts) != 5 || kids.Hosts[0].Calls != 2 {
+		t.Errorf("grup hedefleri: %v %+v", err, kids)
+	}
+	q.Q = "JOB-3"
+	if page, err = st.GetOutboundHostsGrouped(ctx, plan, q); err != nil || len(page.Hosts) != 0 || len(page.Groups) != 1 || page.Groups[0].Matched != 1 || len(page.Groups[0].Hosts) != 1 {
+		t.Errorf("arama: %v %+v", err, page)
+	}
+}

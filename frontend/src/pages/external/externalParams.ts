@@ -5,6 +5,7 @@
 // taşınmaz). SAF; tablo testi externalParams.test.ts.
 //
 //   /external        ?range= &env= &scope=all &q=<host araması>
+//                    &view=list (varsayılan gruplu) &open=<açık grup anahtarları, virgüllü>
 //   /external/host   ?host= &range= &env= &scope=all
 //                    &path=<normalize yol (odak)> &method=<metot süzgeci>
 //                    &pq=<yol araması> &poff=<yol sayfası ofseti>
@@ -31,8 +32,26 @@ export const EXTERNAL_LIST_CAP = 500;
 
 const scopeParam = zParam<OutboundScope>(z.enum(['external', 'all']), 'external');
 
+/** v0.10.2687 — liste görünümü (operatör onayı 2026-12-24, seçenek A). */
+export type ExternalView = 'grouped' | 'list';
+/** URL'de en çok bu kadar açık grup (fazlasında en eski açılan kapanır). */
+export const EXTERNAL_OPEN_MAX = 8;
+/** Açılan grubun ilk çizilen satırı ve "Sonraki" adımı. */
+export const EXTERNAL_GROUP_STEP = 50;
+
+/** `?open=` ↔ grup anahtarları. SAF. */
+export function parseOpenGroups(v: string): string[] {
+  return v.split(',').filter(Boolean).slice(-EXTERNAL_OPEN_MAX);
+}
+export function toggleOpenGroup(v: string, key: string): string {
+  const cur = parseOpenGroups(v);
+  return (cur.includes(key) ? cur.filter(k => k !== key) : [...cur, key]).slice(-EXTERNAL_OPEN_MAX).join(',');
+}
+
 export const EXTERNAL_LIST_URL_SPEC = urlSpec({
   scope: scopeParam,
+  view: zParam<ExternalView>(z.enum(['grouped', 'list']), 'grouped'),
+  open: zParam(zText(2048), ''),
   q: zParam(zText(EXTERNAL_Q_MAX), ''),
 });
 

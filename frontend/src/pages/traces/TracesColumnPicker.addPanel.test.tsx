@@ -69,11 +69,11 @@ describe('Sütunlar ▾ › + Add column', () => {
     expect(input()).not.toBeNull();
   });
 
-  it('anahtar seçilince eklenir ve panel kapanır, menü açık kalır', () => {
+  it('anahtar seçilince eklenir; panel art arda ekleme için açık kalır', () => {
     const row = [...host.querySelectorAll<HTMLElement>('.colmgr-inline-list .mono')].find(r => r.textContent === 'com.acme.order.id')!;
     act(() => row.click());
     expect(onAdd).toHaveBeenCalledWith('com.acme.order.id');
-    expect(input()).toBeNull();
+    expect(input()).not.toBeNull();
     expect(host.querySelector('.ui-popover')).not.toBeNull();
   });
 
@@ -91,6 +91,18 @@ describe('Sütunlar ▾ › + Add column', () => {
     height = 500; // "+ Add column" açıldı: 432 + 500 pencereden (768) taşar
     await act(async () => { resized?.(); await frame(); });
     expect(parseFloat(pop.style.top) + 500).toBeLessThanOrEqual(window.innerHeight - 8);
+  });
+
+  it('varsayılanlar + 4 k8s sütunu + 1 ekliyken düğme basılabilir, bütün anahtarlar listelenir', async () => {
+    const { api } = await import('@/lib/api');
+    vi.mocked(api.attributeKeys).mockResolvedValueOnce(Array.from({ length: 120 }, (_, i) => ({ key: `zz.attr${i}` })) as never);
+    const cols = ['http.method', 'http.route', 'deployment.environment', 'com.acme.x', 'cluster', 'k8s.namespace.name', 'k8s.pod.name', 'k8s.node.name'];
+    act(() => root.render(<MemoryRouter key="k8s"><ColumnManager inline cols={cols} onAdd={onAdd} /></MemoryRouter>));
+    expect(btn('Add column').disabled).toBe(false);
+    await act(async () => { btn('Add column').click(); });
+    const keys = [...host.querySelectorAll('.colmgr-inline-list .mono')].map(r => r.textContent);
+    expect(keys.filter(k => k?.startsWith('zz.attr')).length).toBe(120);
+    expect(keys).not.toContain('k8s.pod.name');
   });
 
   it('/traces ColumnManager\'ı `inline` kullanır', () => {

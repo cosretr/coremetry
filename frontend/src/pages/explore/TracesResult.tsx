@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { readState } from '@/lib/readState';
 import { ColumnManager } from '@/components/ColumnManager';
+import { MAX_TRACE_EXTRA_COLS } from '@/lib/traceColumns';
 import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import { fmtNum, tsLong, rowClickHandlers } from '@/lib/utils';
 import type { DataTableColumn } from '@/lib/dataTable';
@@ -142,7 +143,7 @@ export function TracesResult({
               <th style={{ whiteSpace: 'nowrap', overflow: 'visible' }}>
                 <ColumnManager
                   cols={extraCols}
-                  onAdd={k => { if (!extraCols.includes(k) && extraCols.length < 8) setExtraCols([...extraCols, k]); }} />
+                  onAdd={k => { if (!extraCols.includes(k) && extraCols.length < MAX_TRACE_EXTRA_COLS) setExtraCols([...extraCols, k]); }} />
               </th>
             } />
           <tbody>

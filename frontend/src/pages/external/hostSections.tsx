@@ -39,6 +39,7 @@ export function HostStrip({ info = false, help, children }: { info?: boolean; he
 /**
  * Üç grafik: çağrı/s · hata % · gecikme (p50/p95/p99). Kova genişliği
  * sunucunun `bucketSec`'i (başlıkta "· 1 dk" / "· 5 dk"); sabit kova yok.
+ * Y ekseni 0'dan (v0.10.2687): 18–24 req/s'lik olağan oynama dalga gibi görünmesin.
  * `storageKey` iki kullanım (host / yol odağı) için ayrı panel tercihi.
  */
 export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pending, storageKey, titleSuffix, onZoom, onZoomReset }: {
@@ -66,13 +67,13 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pend
   return (
     <div className="ov-grid ov-charts-3 ov-mb" data-testid={`${storageKey}-charts`}>
       <MetricTile label={title('extd.chart.calls')} storageKey={`${storageKey}-calls`}
-        series={s.calls} unit="reqps" range={range} emptyLabel={empty}
+        series={s.calls} unit="reqps" range={range} zeroBase emptyLabel={empty}
         onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricTile label={title('extd.chart.errors')} storageKey={`${storageKey}-errors`}
-        series={s.errors} unit="percent" role="error" range={range} emptyLabel={empty} bridgeNullRuns={bridge}
+        series={s.errors} unit="percent" role="error" range={range} zeroBase emptyLabel={empty} bridgeNullRuns={bridge}
         onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricTile label={title('extd.chart.latency')} storageKey={`${storageKey}-latency`}
-        series={s.latency} unit="ms" range={range} emptyLabel={empty} bridgeNullRuns={bridge}
+        series={s.latency} unit="ms" range={range} zeroBase emptyLabel={empty} bridgeNullRuns={bridge}
         onZoom={onZoom} onZoomReset={onZoomReset} />
     </div>
   );

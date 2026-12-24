@@ -2106,8 +2106,11 @@ export const api = {
   // /external overview — one row per outbound destination in the window
   // (v0.8.446; v0.10.2671: outbound MV zarfı — source / envIgnored /
   // scopeIgnored beyanlarıyla; q = sunucu tarafı host araması).
-  external: (params: { from: number; to: number; env?: string; scope?: import('./types').OutboundScope; q?: string }, signal?: AbortSignal) =>
+  external: (params: { from: number; to: number; env?: string; scope?: import('./types').OutboundScope; q?: string; view?: 'grouped' }, signal?: AbortSignal) =>
     get<import('./types').ExternalHostsPage>(`/api/external?${qs(params)}`, signal),
+  // v0.10.2687 — gruplu listede AÇILAN grubun hedefleri (önceden çekilmez).
+  externalGroup: (params: { group: string; from: number; to: number; env?: string; scope?: import('./types').OutboundScope }, signal?: AbortSignal) =>
+    get<import('./types').ExternalGroupPage>(`/api/external/group?${qs(params)}`, signal),
   // Host detayı — RED özeti + trend (1m/5m; v0.10.2673: ≤ 1 sa canlı pencerede
   // 10 sn, trendBucketSec) + çağıranlar + ilk 10 yol.
   // /external/host sayfası ve topoloji düğüm kartı (yalnız açılınca).

@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   traceColumnOrder, FIXED_COLS, DEFAULT_TRACE_COLUMNS, resolveTraceOrder, moveTraceColumn, encodeTraceCols,
-  decodeTraceCols, splitTraceOrder, isDefaultTraceOrder,
+  decodeTraceCols, splitTraceOrder, isDefaultTraceOrder, MAX_TRACE_EXTRA_COLS,
 } from './traceColumns';
+import { withK8sColumns } from './traceK8sLinks';
 
 // traceColumns.test.ts — v0.9.841. Pins the /traces column order.
 //
@@ -98,8 +99,10 @@ describe('DEFAULT_TRACE_COLUMNS', () => {
     ]);
   });
 
-  it('fits under the 8-column ceiling with room to add', () => {
-    expect(DEFAULT_TRACE_COLUMNS.length).toBeLessThan(8);
+  it('varsayılanlar + k8s sütunlarından sonra da eklenecek yer kalır; sunucu tavanı aynı', () => {
+    expect(withK8sColumns(DEFAULT_TRACE_COLUMNS).length).toBeLessThan(MAX_TRACE_EXTRA_COLS);
+    const go = readFileSync(resolve(__dirname, '../../../internal/api/traces_extras.go'), 'utf8');
+    expect(go).toContain(`const extraAttrsMax = ${MAX_TRACE_EXTRA_COLS}\n`);
   });
 
   // v0.9.1360 — GENİŞLİK BÜTÇESİ. Traces.tsx'in COL_W şerhi bir aritmetik

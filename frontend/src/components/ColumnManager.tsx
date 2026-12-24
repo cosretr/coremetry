@@ -3,19 +3,20 @@ import { attrKeyWindowParams } from '@/lib/attrKeyWindow';
 import { useUrlRange } from '@/lib/useUrlRange';
 import { api } from '@/lib/api';
 import { canAddCustomColumn } from '@/lib/customColumn';
+import { MAX_TRACE_EXTRA_COLS } from '@/lib/traceColumns';
 import { Button } from '@/components/ui/Button';
 
 // ColumnManager — "+ Column" affordance shared by trace tables on
 // /traces and /explore. Click opens a Combobox-style picker fed by
 // /api/attribute-keys (live span + resource attribute keys observed
 // in the last hour) merged with a list of common semconv keys; each
-// pick fires `onAdd(key)`. Caps at 8 user columns to keep the
-// backend SELECT projection bounded.
+// pick fires `onAdd(key)`. Caps at MAX_TRACE_EXTRA_COLS user columns
+// (the backend SELECT projection's own bound).
 //
 // Performance: the attribute-keys fetch runs once per panel open
 // (not on every render); result is cached in state. The trace-list
 // refetch the caller triggers on each addition is bounded by the
-// 8-col cap.
+// column cap.
 export function ColumnManager({ cols, onAdd, inline = false }: {
   cols: string[];
   onAdd: (k: string) => void;
@@ -58,7 +59,7 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
   useEffect(() => {
     // Akışta açılan panel dışarı mousedown'da KAPANMAZ: klasik (yer kaplayan)
     // kaydırma çubuğuna basmak paneli kapatıyor, ayrıca kapanan panel altındaki
-    // düğmeyi tıklama bitmeden kaydırırdı. Düğme, Esc ve seçim kapatır.
+    // düğmeyi tıklama bitmeden kaydırırdı. Düğme ve Esc kapatır.
     if (!open || inline) return;
     const onDoc = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
@@ -71,11 +72,12 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
     const q = query.trim().toLowerCase();
     const all = keys ?? [];
     const remaining = all.filter(k => !cols.includes(k));
-    if (!q) return remaining.slice(0, 50);
-    return remaining.filter(k => k.toLowerCase().includes(q)).slice(0, 50);
+    // Bütün anahtarlar seçilebilir: eskiden ilk 50'de sessizce kesiliyordu, harf
+    // sırasında geride kalan (ör. k8s.*) ancak aranınca bulunuyordu.
+    return q ? remaining.filter(k => k.toLowerCase().includes(q)) : remaining;
   }, [keys, query, cols]);
 
-  const atLimit = cols.length >= 8;
+  const atLimit = cols.length >= MAX_TRACE_EXTRA_COLS;
 
   // v0.9.870 (tutarlılık denetimi mK3) — Enter ile "Add custom column"
   // butonunun TEK koşulu. İkisi ayrı yazılsaydı mesajın göründüğü ama
@@ -101,7 +103,7 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
           `disabled` boyar. */}
       <Button variant="accent" size="sm" disabled={atLimit} aria-expanded={open}
         onClick={() => setOpen(o => !o)}
-        title={atLimit ? 'Column limit reached (8)' : 'Add an attribute column'}
+        title={atLimit ? `Column limit reached (${MAX_TRACE_EXTRA_COLS})` : 'Add an attribute column'}
         style={{ whiteSpace: 'nowrap' }}>
         + Add column
       </Button>
@@ -149,8 +151,10 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
             )}
             {filtered.map(k => (
               <div key={k} className="mono"
-                onClick={() => { onAdd(k); setOpen(false); setQuery(''); }}
+                // Akıştaki panel seçimden sonra açık kalır: art arda birkaç sütun eklenir.
+                onClick={() => { onAdd(k); if (!inline) { setOpen(false); setQuery(''); } }}
                 style={{
+                  contentVisibility: 'auto', containIntrinsicSize: 'auto 28px',
                   padding: '5px 8px', cursor: 'pointer',
                   borderRadius: 3,
                 }}

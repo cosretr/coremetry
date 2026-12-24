@@ -11444,6 +11444,49 @@ export interface ExternalHostsPage {
   envIgnored?: boolean;
   /** Kaynak "Tümü"nü ifade edemedi (eski kaynak): satırlar yalnız Dış. */
   scopeIgnored?: boolean;
+  /** v0.10.2687 — yalnız view=grouped: `hosts` kendi satırında kalanlardır. */
+  groups?: ExternalGroup[];
+  /** Aramaya uyan bütün hedefler (gruplardakiler dahil). */
+  targets?: number;
+  /** Tekil satırlar 500'de kesildi. */
+  hostsCapped?: boolean;
+  /** Hedef sayısı okuma tavanında kesildi. */
+  targetsTruncated?: boolean;
+  /** Kaynak gruplayamıyor (eski kaynak): düz liste. */
+  groupIgnored?: boolean;
+}
+
+/** /external grubu: tek servisin çağırdığı küçük hedefler. RED alanları
+ *  gruptaki bütün çağrılardan (satır ortalaması değil). */
+export interface ExternalGroup {
+  /** `caller:<servis>` | `rest` (diğer tekil hedefler). */
+  key: string;
+  caller?: string;
+  targets: number;
+  /** Aramaya uyan hedef; arama yoksa = targets. */
+  matched: number;
+  errTargets: number;
+  callers: number;
+  callerNames: string[];
+  calls: number;
+  errors: number;
+  errorRate: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  spark?: ExternalSparkPoint[];
+  /** Yalnız aramada: uyan hedefler. */
+  hosts?: ExternalHost[];
+}
+
+/** /api/external/group yanıtı: açılan grubun hedefleri (≤ 500). */
+export interface ExternalGroupPage {
+  key: string;
+  hosts: ExternalHost[];
+  targets: number;
+  sparkStepSec?: number;
+  hostsCapped?: boolean;
 }
 
 export interface ExternalCaller {

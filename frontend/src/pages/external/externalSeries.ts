@@ -148,7 +148,14 @@ export function sparkValues(
   }
   const by = new Map<number, number>();
   for (const p of pts) by.set(p.t, (by.get(p.t) ?? 0) + p.calls);
-  const out: number[] = [];
-  for (let t = Math.floor(fromSec / step) * step; t < toSec; t += step) out.push(by.get(t) ?? 0);
-  return out;
+  const grid = (start: number, end: number) => {
+    const out: number[] = [];
+    for (let t = start; t < end; t += step) out.push(by.get(t) ?? 0);
+    return out;
+  };
+  // v0.10.2687 — pencere kenarındaki yarım adımlar çizilmez: dolmakta olan
+  // son adım her satırın sonunda düşüş gibi görünüyordu (detay grafiğiyle
+  // aynı kural). Çağrı yalnız yarım adımdaysa bütün ızgara çizilir.
+  const full = grid(Math.ceil(fromSec / step) * step, Math.floor(toSec / step) * step);
+  return full.some(v => v > 0) ? full : grid(Math.floor(fromSec / step) * step, toSec);
 }

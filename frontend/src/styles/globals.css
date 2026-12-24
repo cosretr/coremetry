@@ -2338,7 +2338,8 @@ a.dep-prob-mark:hover { text-decoration: none; }
 .wf-row {
   /* v0.10.2557 (operatör: Tempo daha iyi duruyor) — satır 28px; ayırıcı çizgi
      yok (ad hücresinde servis renginde alt çizgi var, çift çizgi olmasın). */
-  display: flex; align-items: stretch; min-height: 28px;
+  --wf-row-h: 28px;
+  display: flex; align-items: stretch; min-height: var(--wf-row-h);
   cursor: pointer; transition: background .07s; position: relative;
   /* content-visibility: auto lets the browser skip rendering
      waterfall rows that are off-screen (v0.5.183). Traces with
@@ -2358,10 +2359,13 @@ a.dep-prob-mark:hover { text-decoration: none; }
 .wf-row:hover .wf-name, .wf-row:hover .wf-name-dur, .wf-row:hover .wf-cat,
 .wf-row:hover .wf-cluster, .wf-row:hover .wf-bar-label-outside { color: var(--text); }
 .wf-row.wf-sel { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.wf-row.wf-sel .wf-stripe { width: 3px; filter: brightness(1.25); opacity: 0.95; }
+.wf-row.wf-sel .wf-stripe { width: 3px; margin-right: -1px; filter: brightness(1.25); opacity: 0.95; }
 /* v0.10.682 — satır-içi span detayı (TraceWaterfall renderDetail): seçili
    satır sarar, detay tam genişlikte satırın altında (Tempo düzeni). */
 .wf-row.wf-has-detail { flex-wrap: wrap; }
+/* Operatör: detay açılınca span satırı küçülüyordu. Saran satırda alt sınır kabın
+   tamamına uygulanır, ilk çizgi içerik boyuna düşer; sınır ad hücresinde de durur. */
+.wf-row > .wf-row-name { min-height: var(--wf-row-h); }
 .wf-row-detail { flex: 0 0 100%; cursor: default; border-top: 1px solid var(--divider); border-left: 3px solid var(--accent); background: var(--bg2); padding: var(--sp-4) var(--sp-5) var(--sp-5) var(--sp-6); }
 .wf-row-detail .kiosk-span { border: 0; border-radius: 0; background: transparent; padding: 0; }
 /* v0.10.1889 (Log Search 3.6) — birleşik görünüm: span satırının altında o span'in logları. */
@@ -3720,7 +3724,7 @@ button.cosre-cap__row > .row { align-items: flex-start; min-width: 0; }
 [data-density="compact"] .controls button { min-height: var(--hit-min); } /* v0.10.1317 — ~22.5px → 24 */
 [data-density="compact"] #content, [data-density="compact"] .page-body { padding: 10px 12px; }
 [data-density="compact"] .empty { padding: 24px; }
-[data-density="compact"] .wf-row { min-height: 18px; }
+[data-density="compact"] .wf-row { --wf-row-h: 18px; }
 [data-density="compact"] .wf-bar { height: 11px; }
 [data-density="compact"] .badge { font-size: 9px; padding: 1px 5px; }
 
@@ -3742,7 +3746,7 @@ button.cosre-cap__row > .row { align-items: flex-start; min-width: 0; }
 [data-density="dense"] .controls button { min-height: var(--hit-min); } /* v0.10.1317 — 19px → 20 (dense istisnası) */
 [data-density="dense"] #content, [data-density="dense"] .page-body { padding: 6px 10px; }
 [data-density="dense"] .empty { padding: 18px; font-size: 11px; }
-[data-density="dense"] .wf-row { min-height: 15px; }
+[data-density="dense"] .wf-row { --wf-row-h: 15px; }
 [data-density="dense"] .wf-bar { height: 9px; }
 [data-density="dense"] .badge { font-size: 8px; padding: 1px 4px; }
 /* Liste şablonu FAZ 3 — tablo içindeki rozet de 11 px'in altına inmez (dolgu yoğunlukla küçük kalır). */

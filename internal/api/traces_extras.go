@@ -45,11 +45,19 @@ import (
 // inside GetTraces with the export row set).
 const tracesExtrasMaxIDs = 200
 
+// extraAttrsMax caps the attribute columns of one request. Phase-2 reads the
+// attribute arrays once for the page's own traces however many keys are asked,
+// so the cap only guards the URL and the SQL text (max_query_size 256 KiB with
+// a full id chunk — chstore TestTraceExtrasSQLSizeAtColumnCap). It was 8; the
+// four k8s columns plus the defaults filled it and "+ Add column" went dead
+// (operator-reported). Frontend twin: MAX_TRACE_EXTRA_COLS (lib/traceColumns.ts).
+const extraAttrsMax = 50
+
 // parseExtraAttrs extracts the comma-separated attribute-key list requested
 // by the /traces UI's column manager. Strict allow-list on characters
 // (alphanumeric + . _ -) so even though the value flows into CH as a `?`
-// param, no surprises end up in user-visible output. Capped at 8 columns to
-// keep the SELECT projection bounded. Shared by getTraces, exportTracesCSV
+// param, no surprises end up in user-visible output. Capped at
+// extraAttrsMax to keep the SELECT projection bounded. Shared by getTraces, exportTracesCSV
 // and the traceIds path so the three surfaces can't drift.
 func parseExtraAttrs(q url.Values) []string {
 	raw := q.Get("extraAttrs")
@@ -63,7 +71,7 @@ func parseExtraAttrs(q url.Values) []string {
 			continue
 		}
 		out = append(out, k)
-		if len(out) >= 8 {
+		if len(out) >= extraAttrsMax {
 			break
 		}
 	}

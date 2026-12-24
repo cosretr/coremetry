@@ -24,3 +24,9 @@
 .ext-list-host { font-weight: 500; }
 .ext-list-host__raw { color: var(--text3); font-weight: 400; }
 .ext-list-q { width: 260px; }
+/* v0.10.2687 — gruplu liste: grup satırı ve altındaki hedefler. */
+.ext-grp { display: flex; align-items: center; gap: var(--sp-3); font-family: var(--font-sans); }
+.ext-grp__name { font-weight: 600; }
+.ext-grp__n { color: var(--text2); }
+.ext-list-host--child, .ext-grp-more { padding-left: 20px; }
+.ext-grp-more { color: var(--text3); }

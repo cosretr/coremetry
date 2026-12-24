@@ -11,13 +11,14 @@ import {
 } from '@/components/ui/DataTable';
 import { Button } from '@/components/shadcn/button';
 import { rowActivation } from '@/lib/a11y';
+import { computeSortedRows } from '@/lib/dataTable';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay/DropdownMenu';
 import type { ColumnDef, DataTableProps } from './types';
 
 const ACTIONS_W = 40;
 
 export function DataTable<T>(props: DataTableProps<T>) {
-  const { storageKey, columns, rows, sort, columnModel, selection, getRowHref, rowLinkReplace, onOpen, state, virtual, density, renderCell, renderHeader, rowActions, getRowKey, detail, pinnedRows, openRow, ariaLabel, contentVisibility } = props;
+  const { storageKey, columns, rows, sort, columnModel, selection, getRowHref, rowLinkReplace, onOpen, state, virtual, density, renderCell, renderHeader, rowActions, getRowKey, detail, pinnedRows, openRow, childRows, ariaLabel, contentVisibility } = props;
   const dt = useDataTable<T>({
     storageKey, columns, rows,
     initialSort: sort?.initial,
@@ -69,10 +70,27 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const pinned = pinnedRows ?? [];
   // Satır + (açıksa) ayrıntı satırı. `i` = görsel sıra (sabitlenmiş satırlar
   // sıralananların ardından sayılır). openRow verilmezse bugünkü <tr> birebir.
+  const span = dt.shownColumns.length + (rowActions ? 1 : 0);
+  // Alt satırlar j/k sırasında değil: `i` negatif ve benzersiz (-1 = "seçili
+  // satır yok", o yüzden -2'den başlar).
+  let childIdx = -2;
+  const childBody = (row: T): ReactNode => {
+    if (!childRows?.isGroup(row) || !childRows.isOpen(row)) return null;
+    const kids = computeSortedRows(childRows.rows(row), columns, dt.sort, !!sort?.server).slice(0, childRows.limit?.(row));
+    const after = childRows.after?.(row);
+    return (
+      <>
+        {kids.map(k => bodyRow(k, childIdx--))}
+        {after && <tr data-dt-detail=""><td colSpan={span}>{after}</td></tr>}
+      </>
+    );
+  };
   const bodyRow = (row: T, i: number) => {
     const rp = dt.rowProps(i, row);
     const open = openRow?.isOpen(row) ?? false;
-    const act = openRow?.onActivate ? rowActivation(() => openRow.onActivate!(row)) : undefined;
+    const group = childRows?.isGroup(row) ?? false;
+    const act = group ? { ...rowActivation(() => childRows!.onToggle(row)), 'aria-expanded': childRows!.isOpen(row), 'data-row-action': true as const }
+      : openRow?.onActivate ? rowActivation(() => openRow.onActivate!(row)) : undefined;
     return (
       <Fragment key={keyOf(row, i)}>
         <tr {...rp} {...act} className={[open ? 'row-selected' : rp.className, contentVisibility ? 'cv-row' : ''].filter(Boolean).join(' ') || undefined}>
@@ -83,9 +101,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
             tıklanmaz, seçilmez, sıralanmaz); tek hücre tüm genişlik. */}
         {detail?.isOpen(row) && (
           <tr data-dt-detail="">
-            <td colSpan={dt.shownColumns.length + (rowActions ? 1 : 0)} className={detail.cellClassName?.(row)}>{detail.render(row)}</td>
+            <td colSpan={span} className={detail.cellClassName?.(row)}>{detail.render(row)}</td>
           </tr>
         )}
+        {childBody(row)}
       </Fragment>
     );
   };

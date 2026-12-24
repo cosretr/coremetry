@@ -18723,3 +18723,26 @@ kalıbıyla External host detayına 10 sn katmanı.
   `@grafana/ui` yükseltmesi çözmüyor (13.4.1 aynı bağımlılığı taşıyor); npm'in önerdiği 11.2.10 majör düşürme.
 - **CI:** istisna bloğu silindi, her high/critical duyuru yine adımı kırar. `depPins.test.ts` kilitte eski kopyayı ve
   Grafana'nın compat'tan `Link` dışında bir şey almaya başlamasını yakalar. Orta seviye i18next / semver duyuruları duruyor.
+
+## 2026-12-24 — v0.10.2687 — External: gruplu liste, mini grafikte yarım dilim yok, detay ekseni 0'dan
+
+**Operatör:** /external karışık; tek servisin çağırdığı yüzlerce IP ve batch hedefi asıl bağımlılıkları 500 satırlık tavanın
+dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek A onaylı (2026-12-24).
+- **Kural (tek yer, `chstore/outbound_groups.go` `classifyOutboundHosts`):** hedefi tek servis çağırıyor ve toplam çağrının
+  %1'inden az alıyorsa, o servisin böyle ≥ 5 hedefi varken servisin satırında toplanır. Grubu olmayan tekil IPv4'ler "Diğer
+  tekil hedefler". Kalan her hedef kendi satırında. Ad kalıbına göre gruplama yok.
+- **Okuma:** üyelik (host başına hafif satır, tavan 20.000, aşım ilan edilir) + tekil satırlar (≤ 500) + grup RED'i (TDigest
+  birleşimi, satır ortalaması değil). Grup hedefleri yalnız açılınca (`GET /api/external/group`); aramada listenin yanıtında.
+- **Görünüm:** varsayılan "Gruplu"; "Liste" (`?view=list`) önceki düz görünümün aynısı. Açık gruplar `?open=`. Özet tablosu
+  pencereyi kapsamıyorsa düz liste + şerit.
+- **Ortak tablo:** `coremetry/DataTable` `childRows` (additive): alt satırlar yalnız kendi grubunda sıralanır, j/k dışında.
+- **Grafikler:** mini grafik pencere kenarındaki yarım dilimi çizmez (canlı pencerede her satır sonda düşüyordu); host
+  detayının üç grafiği y = 0'dan (v0.10.1355 HTTP paneli kuralının aynısı).
+
+## 2026-12-24 — v0.10.2687 — Trace satırı seçilince küçülmez; Traces sütun tavanı 8 → 50
+
+- **Span satırı (operatör):** detayı açılan satır saran kaba dönüyor, alt sınır kabın tamamına uygulandığı için ilk çizgi 28 px'ten
+  18 px'e iniyordu. Yükseklik tek değişkende (`--wf-row-h`), sınır ad hücresinde de durur.
+- **Sütunlar (operatör: "bütün kolonları ekleyebilmek isterim"):** k8s sütunları 8'lik tavanı dolduruyor, "+ Add column" kapanıyordu.
+  Tavan iki tarafta 50 (`MAX_TRACE_EXTRA_COLS` = `extraAttrsMax`); 50 sütunluk sorgu 207 KB, ClickHouse sınırı 256 KB. Seçici
+  bütün anahtarları listeler ve seçimden sonra açık kalır. Sığmayan sütun bugünkü gibi "+N sütun" altında.

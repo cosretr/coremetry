@@ -172,3 +172,24 @@ func TestTraceExtrasProjection_ClusterAliasesReadTheColumn(t *testing.T) {
 		t.Fatalf("unrelated key must stay on the array path; got:\n%s", sel)
 	}
 }
+
+// The column cap (api.extraAttrsMax = 50) must keep one full id chunk under
+// ClickHouse's default max_query_size: clickhouse-go interpolates the bind args
+// client-side, so the server parses the SQL plus every quoted arg.
+func TestTraceExtrasSQLSizeAtColumnCap(t *testing.T) {
+	attrs := make([]string, 50)
+	for i := range attrs {
+		attrs[i] = strings.Repeat("k", 40) // semconv keys are 10-35 chars
+	}
+	sql, args := traceExtrasSQL(traceExtrasChunkIDs, attrs, "orders-api")
+	size := len(sql) + traceExtrasChunkIDs*len("'0123456789abcdef0123456789abcdef'") + 2*40
+	for _, a := range args {
+		if v, ok := a.(string); ok {
+			size += len(v) + 2
+		}
+	}
+	if size > 262144 {
+		t.Fatalf("rendered phase-2 SQL = %d bytes, over max_query_size 262144", size)
+	}
+	t.Logf("rendered size %d", size)
+}

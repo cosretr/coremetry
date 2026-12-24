@@ -4,7 +4,9 @@
 // (traceK8sHref) silindi: span → entity yolu tek yerden, POST
 // /api/entity/paths (span detayı çipleri). Saf; vitest'li.
 
-// Sıra ÖNEMLİ: `cluster` önce — link için tek zorunlu anahtar; 8 kolon tavanı
+import { MAX_TRACE_EXTRA_COLS } from './traceColumns';
+
+// Sıra ÖNEMLİ: `cluster` önce — link için tek zorunlu anahtar; kolon tavanı
 // kuyruğu düşürür (inceleme). Değer terfi `cluster` kolonundan (coalesce zinciri).
 export const TRACE_K8S_COLS = ['cluster', 'k8s.namespace.name', 'k8s.pod.name', 'k8s.node.name'] as const;
 export type TraceK8sCol = typeof TRACE_K8S_COLS[number];
@@ -13,8 +15,8 @@ export function isTraceK8sCol(id: string): id is TraceK8sCol {
   return (TRACE_K8S_COLS as readonly string[]).includes(id);
 }
 
-/** Kubernetes kolon seti: 8 kolon tavanına uyacak biçimde eklenir (mevcutlar atlanır; cluster önce). */
-export function withK8sColumns(extraCols: string[], cap = 8): string[] {
+/** Kubernetes kolon seti: kolon tavanına uyacak biçimde eklenir (mevcutlar atlanır; cluster önce). */
+export function withK8sColumns(extraCols: string[], cap = MAX_TRACE_EXTRA_COLS): string[] {
   const out = [...extraCols];
   for (const k of TRACE_K8S_COLS) {
     if (out.length >= cap) break;
@@ -24,6 +26,6 @@ export function withK8sColumns(extraCols: string[], cap = 8): string[] {
 }
 
 /** Düğme yalnız gerçekten bir şey ekleyecekse görünür (tavan dolu / hepsi ekli → gizli). */
-export function canAddK8sColumns(extraCols: string[], cap = 8): boolean {
+export function canAddK8sColumns(extraCols: string[], cap = MAX_TRACE_EXTRA_COLS): boolean {
   return withK8sColumns(extraCols, cap).length > extraCols.length;
 }

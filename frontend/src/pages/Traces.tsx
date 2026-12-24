@@ -73,7 +73,7 @@ import { Combobox } from '@/components/Combobox';
 import { mergeTraceExtras, missingExtraKeys } from '@/lib/traceExtrasMerge';
 // v0.9.841 — kolon SIRASI ve varsayılan attr seti tek yerde, saf ve
 // testli (traceColumns.ts). İkisi de karar; mekanik değil.
-import { DEFAULT_TRACE_COLUMNS, FIXED_COLS, decodeTraceCols, encodeTraceCols, isDefaultTraceOrder, resolveTraceOrder, splitTraceOrder, traceColumnOrder } from '@/lib/traceColumns';
+import { DEFAULT_TRACE_COLUMNS, FIXED_COLS, MAX_TRACE_EXTRA_COLS, decodeTraceCols, encodeTraceCols, isDefaultTraceOrder, resolveTraceOrder, splitTraceOrder, traceColumnOrder } from '@/lib/traceColumns';
 import { TracesColumnPicker } from './traces/TracesColumnPicker'; // v0.10.1516 — sütun sırası
 import { opChipFor, opCellText, opCellTitle } from './traces/opPick'; // v0.10.752
 import { TracesPartialNote } from './traces/TracesPartialNote'; // v0.10.2466 — kısmi sonuç + "Daha uzun bekle"
@@ -434,7 +434,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     // attribute listesi decodeTraceCols'tan, sıra aşağıdaki colOrder'da.
     const url = (searchParams.get('cols') ?? '').split(',').map(s => s.trim()).filter(Boolean);
     if (url.length) return decodeTraceCols(url).extras;
-    return storedTraceIds(EXTRA_COLS_LS_KEY)?.slice(0, 8) ?? DEFAULT_TRACE_COLUMNS;
+    return storedTraceIds(EXTRA_COLS_LS_KEY)?.slice(0, MAX_TRACE_EXTRA_COLS) ?? DEFAULT_TRACE_COLUMNS;
   });
   // v0.10.1516 — kullanıcı sütun sırası (null = varsayılan traceColumnOrder).
   // Öncelik extraCols ile AYNI: URL `cols=` (tam sıra biçimi) > sunucu >
@@ -482,7 +482,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // extraCols'u okur (bağımlılık değil).
   const adoptPrefsModel = useEffectEvent((model: NonNullable<typeof prefs.model>) => {
     const fixed = new Set<string>(FIXED_COLS);
-    const extras = model.order.filter(id => !fixed.has(id) && !model.hidden.includes(id)).slice(0, 8);
+    const extras = model.order.filter(id => !fixed.has(id) && !model.hidden.includes(id)).slice(0, MAX_TRACE_EXTRA_COLS);
     if (extras.length) setExtraCols(extras);
     // v0.10.1516 — sunucu modelinin `order`ı tam sıradır (v0.10.251'den beri
     // traceColumnOrder yazılıyordu → eski kayıtlar varsayılana çözülür).
@@ -1750,7 +1750,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                   onRemove={id => setExtraCols(extraCols.filter(x => x !== id))}>
                   <div className="trl-colmenu-add">
                     <ColumnManager inline cols={extraCols}
-                      onAdd={k => { if (!extraCols.includes(k) && extraCols.length < 8) setExtraCols([...extraCols, k]); }} />
+                      onAdd={k => { if (!extraCols.includes(k) && extraCols.length < MAX_TRACE_EXTRA_COLS) setExtraCols([...extraCols, k]); }} />
                     {/* v0.10.143 (DETAY SAYFALARI adım 6) — Kubernetes kolon seti tek tıkla;
                         yalnız entity katmanı açıkken (hücreler entity sayfalarına link olur). */}
                     {k8sOn && canAddK8sColumns(extraCols) && (
