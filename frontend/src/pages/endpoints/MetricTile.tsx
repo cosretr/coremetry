@@ -5,6 +5,8 @@ import { timeRangeToNs } from '@/lib/utils';
 import { RED_CHART_HEIGHT, redSeriesColor } from '@/lib/chart/redChart';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { SpanMetricSeries, TimeRange } from '@/lib/types';
+import { ChartHeadSlot } from '@/components/coremetry/SeriesKey';
+import { useChartExplore } from '@/lib/chart/useChartExplore';
 import { t, useLang } from '@/lib/i18n'; // v0.10.2305 — boş durum arayüz dilinde
 
 // MetricTile — one of the /endpoint page's three RED series cards
@@ -25,7 +27,7 @@ const CorePanelMultiLazy = lazy(() =>
 
 export function MetricTile({
   label, series, unit, role, storageKey, range,
-  emptyLabel, onZoom, onZoomReset, regions, chartPicker, bridgeNullRuns, zeroBase, hideLegend,
+  emptyLabel, onZoom, onZoomReset, regions, chartPicker, bridgeNullRuns, pending, exploreHref,
 }: {
   /** Kartın TEK başlığı (grafik paneli başlığı). 2026-12-19 (tasarım turu E2): büyük sayı + alt
    *  satır + dış çerçeve kalktı — aynı sayılar hemen üstteki RED karo şeridinde. */
@@ -47,12 +49,13 @@ export function MetricTile({
   /** v0.10.2673 — ≤ bu kadar ardışık değersiz kova köprülenir (CorePanel
    *  bridgeNullRuns); verilmezse SIKI doktrin (her null kırar). */
   bridgeNullRuns?: number;
-  /** v0.10.2687 — y ekseni 0'dan (v0.10.1355 HTTP paneli kuralı); verilmezse veriye oturur. */
-  zeroBase?: boolean;
-  /** Tek serili kartta lejant düğmesi çizilmez; verilmezse kapalı gelir (v0.9.743). */
-  hideLegend?: boolean;
+  /** v0.10.2689 — ilk yükleme: "veri yok" yazısı yerine yükleniyor (Overview kartlarıyla aynı). */
+  pending?: boolean;
+  /** v0.10.2689 — grafiğe tık / ⋯ menüsü: aynı seri Explore'da (Service Overview ile aynı jest). */
+  exploreHref?: string;
 }) {
   const lang = useLang();
+  const explore = useChartExplore(exploreHref);
   const bounds = useMemo(() => {
     if (!range) return null;
     return timeRangeToNs(range);
@@ -73,7 +76,7 @@ export function MetricTile({
   // 2026-12-19 (E2) — kart TEK yüzey: panelin kendi kartı (.card), başlığı ve ⋯ menüsü. Seçici
   // panelin başlık satırına, ⋯ düğmesinin soluna oturur (CorePanel'de başlık yuvası yok).
   return (
-    <div style={{ position: 'relative', minWidth: 0 }}>
+    <div className="red-card">
       <Suspense fallback={<div className="card" style={{ height: RED_CHART_HEIGHT, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
         <CorePanelMultiLazy
           title={label}
@@ -89,13 +92,15 @@ export function MetricTile({
           onZoom={onZoom}
           onZoomReset={onZoomReset}
           bridgeNullRuns={bridgeNullRuns}
-          zeroBase={zeroBase}
-          hideLegend={hideLegend} />
+          loading={pending}
+          // v0.10.2689 — her RED kartında: eksen 0'dan (18–24 ms oynama dalga gibi
+          // görünmesin), tek serili kartta işe yaramayan "Series (1)" düğmesi yok.
+          zeroBase
+          hideLegend={series.length <= 1}
+          {...explore} />
       </Suspense>
       {chartPicker && (
-        <div data-metric-tile-picker="" style={{ position: 'absolute', top: 'var(--sp-5)', right: 'calc(var(--sp-7) + var(--sp-8) + var(--sp-2))' }}>
-          {chartPicker}
-        </div>
+        <ChartHeadSlot>{chartPicker}</ChartHeadSlot>
       )}
     </div>
   );

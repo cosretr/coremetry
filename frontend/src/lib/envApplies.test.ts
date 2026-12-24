@@ -73,6 +73,7 @@ const APPLIES = new Set([
   // env /api/external* uçlarına `env=` olarak gider (outbound MV deploy_env);
   // eski kaynak uygulayamazsa yanıt `envIgnored` der, şerit söyler.
   'pages/External.tsx',
+  'pages/ExternalGroupPaths.tsx',
   'pages/ExternalHostDetail.tsx',
   'pages/Endpoints.tsx',
   'pages/Inbox.tsx',

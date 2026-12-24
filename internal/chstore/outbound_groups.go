@@ -254,15 +254,22 @@ func outboundGroupWhere(table string, hasEnv bool, scopeSQL string) string {
 	return fmt.Sprintf(`
 		FROM %[1]s
 		WHERE time_bucket >= ? AND time_bucket < ?%[2]s
-		  AND host GLOBAL IN (
-			SELECT host
-			FROM %[1]s
-			WHERE time_bucket >= ? AND time_bucket < ?%[2]s%[3]s
-			GROUP BY host
-			HAVING uniqExact(service_name) = 1 AND countMerge(span_count_state) < ?
+		  AND host GLOBAL IN (%[3]s
 		  )
 		  AND (service_name IN ? OR match(host, '%[4]s'))`,
-		outboundTableOf(table), env, scopeSQL, outboundIPHostRegex)
+		outboundTableOf(table), env, outboundSingleCallerHostsSQL(table, hasEnv, scopeSQL), outboundIPHostRegex)
+}
+
+// outboundSingleCallerHostsSQL — classifyOutboundHosts'un "tek çağıran + eşik
+// altı" yarısı; grup okumalarının (burada ve outbound_group_paths.go) ortak alt
+// sorgusu. Bind: bucketStart, to, [env], [kapsam ×4], maxCalls.
+func outboundSingleCallerHostsSQL(table string, hasEnv bool, scopeSQL string) string {
+	return `
+			SELECT host
+			FROM ` + outboundTableOf(table) + `
+			WHERE time_bucket >= ? AND time_bucket < ?` + outboundEnvQ("host", hasEnv, false) + scopeSQL + `
+			GROUP BY host
+			HAVING uniqExact(service_name) = 1 AND countMerge(span_count_state) < ?`
 }
 
 // outboundGroupsSQL — SAF: grup başına RED + kuantil ("" = diğer tekil).

@@ -25,7 +25,7 @@ const m = vi.hoisted(() => ({
   calls: { list: [] as unknown[], host: [] as unknown[], paths: [] as Record<string, unknown>[] },
   entity: null as unknown,
   entityOn: true,
-  tiles: [] as { label: string; unit?: string; n: number; k?: number; role?: string; bridge?: number; legend?: boolean }[],
+  tiles: [] as { label: string; unit?: string; n: number; k?: number; role?: string; bridge?: number }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -49,9 +49,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'en' as const }));
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock('@/pages/endpoints/MetricTile', () => ({
-  MetricTile: ({ label, unit, series, role, bridgeNullRuns, hideLegend, chartPicker }: { hideLegend?: boolean; chartPicker?: React.ReactNode; label: string; unit?: string; role?: string; bridgeNullRuns?: number; series: { points: { value: number }[] }[] }) => {
+  MetricTile: ({ label, unit, series, role, bridgeNullRuns, chartPicker }: { chartPicker?: React.ReactNode; label: string; unit?: string; role?: string; bridgeNullRuns?: number; series: { points: { value: number }[] }[] }) => {
     // n = DEĞERLİ nokta (v0.10.2673: hata % / gecikme ızgarada, boş kova NaN).
-    m.tiles.push({ label, unit, role, n: series[0]?.points.filter(p => Number.isFinite(p.value)).length ?? 0, k: series.length, bridge: bridgeNullRuns, legend: !hideLegend });
+    m.tiles.push({ label, unit, role, n: series[0]?.points.filter(p => Number.isFinite(p.value)).length ?? 0, k: series.length, bridge: bridgeNullRuns });
     return <div data-testid="tile">{label}{chartPicker}</div>;
   },
 }));
@@ -166,10 +166,9 @@ describe('/external/host — çekmece işlev eşliği', () => {
     const last = m.tiles.slice(-3);
     expect(last.map(t => t.unit)).toEqual(['reqps', 'percent', 'ms']);
     expect(last[1].role).toBe('error');
-    expect(last.map(t => t.legend)).toEqual([false, false, true]);
-    expect(q(host!, 'ext-latency-key')!.textContent).toBe('P50P95P99'); // renk anahtarı hep görünür
+    expect(q(host!, 'series-key')!.textContent).toBe('AvgP95P99'); // renk anahtarı hep görünür
     expect(last[1].n).toBe(2);
-    expect(last[2].k).toBe(3); // P50 / P95 / P99
+    expect(last[2].k).toBe(3); // Avg / P95 / P99
     expect(last.every(t => t.label.endsWith('1 min'))).toBe(true);
     expect(last.map(t => t.bridge)).toEqual([undefined, 5, 5]);
   });

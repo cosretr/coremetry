@@ -14,6 +14,8 @@ import { windowRangeParam } from '@/lib/urlState';
 import type { OutboundScope, TimeRange } from '@/lib/types';
 
 export const EXTERNAL_HOST_PATH = '/external/host';
+/** v0.10.2689 — grubun ortak yol tablosu. */
+export const EXTERNAL_GROUP_PATH = '/external/group';
 export const EXTERNAL_ENTITY_PREFIX = 'ext:';
 
 export interface ExternalHostHrefOpts {
@@ -21,18 +23,30 @@ export interface ExternalHostHrefOpts {
   env?: string | null;
   /** v0.10.2671 — "Tümü" kapsamı taşınır; varsayılan "Dış" URL'e yazılmaz. */
   scope?: OutboundScope | string | null;
+  /** Yol odağı (`?path=`). */
+  path?: string | null;
 }
 
 export function externalHostHref(host: string, opts: ExternalHostHrefOpts = {}): string {
+  return `${EXTERNAL_HOST_PATH}?${windowParams('host', host, opts)}`;
+}
+
+/** Grup anahtarı (`caller:<servis>` | `rest`) → ortak yol tablosu. */
+export function externalGroupHref(key: string, opts: ExternalHostHrefOpts = {}): string {
+  return `${EXTERNAL_GROUP_PATH}?${windowParams('group', key, opts)}`;
+}
+
+function windowParams(id: 'host' | 'group', value: string, opts: ExternalHostHrefOpts): string {
   const q = new URLSearchParams();
-  q.set('host', host);
+  q.set(id, value);
   if (opts.range) {
     const enc = typeof opts.range === 'string' ? opts.range : windowRangeParam(opts.range);
     if (enc) q.set('range', enc);
   }
   if (opts.env) q.set('env', opts.env);
   if (opts.scope === 'all') q.set('scope', 'all');
-  return `${EXTERNAL_HOST_PATH}?${q.toString()}`;
+  if (opts.path) q.set('path', opts.path);
+  return q.toString();
 }
 
 /** `ext:<host>` → host; başka önek / boş ad → null. */

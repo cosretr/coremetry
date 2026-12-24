@@ -19,7 +19,8 @@ import type { EndpointDetail, EndpointRow } from '@/lib/types';
 import {
   parseEndpointPageRef, endpointScopeMethod, type EndpointRef,
 } from '@/pages/endpoints/endpointParam';
-import { tracesLink } from '@/pages/endpoints/links';
+import { endpointIdentityFilter, tracesLink } from '@/pages/endpoints/links';
+import { spanChartHref, type SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { MetricTile } from '@/pages/endpoints/MetricTile';
 import { bucketsToSeries } from '@/pages/endpoints/series';
 import {
@@ -36,7 +37,7 @@ import { pickFamilySection } from '@/lib/redFamily'; // v0.10.1429 — ?family=g
 import { OperationCardSection } from './endpoints/OperationCardSection'; // v0.10.1491
 import { httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { HttpEnvScopeBand } from './service/httpMetricsViz';
-import { endpointHttpQueries, endpointScope, type LatQ } from '@/lib/httpMetrics';
+import { endpointHttpQueries, endpointScope, LAT_QS, type LatQ } from '@/lib/httpMetrics';
 import { httpPanelLinks } from '@/lib/httpMetricsLinks'; // v0.10.2489 — grafiğe tık → Metrics
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand';
 import { MetricREDStrip, MetricCharts } from '@/pages/endpoints/MetricModeSections'; // v0.10.1352
@@ -205,16 +206,17 @@ export default function EndpointDetailPage() {
     detailQ.isPending ? undefined : detailQ.isError ? null : detailQ.data;
 
   const series = useMemo(
-    () => (row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], p50: [], p95: [] }),
+    () => (row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], avg: [], p50: [], p95: [] }),
     [row, range]);
   // v0.10.1199 (operatör: "avg latency kısmında p50 p95 de seçilebilsin") —
   // grafik yüzdeliği URL'de (?lat=p50|p95|p99; varsayılan URL'e yazılmaz).
   // v0.10.1352 — varsayılan kipe göre: metrik p95, span p99.
   // v0.10.1353 (operatör: "Default p50 olsun") — iki kipte de p50;
   // p95/p99 seçiciden ya da ?lat= ile.
-  const latDefault: LatQ = 'p50';
+  // v0.10.2689 (operatör: "P50 yerine average olsun") — avg/p95/p99, varsayılan avg.
+  const latDefault: LatQ = 'avg';
   const latRaw = params.get('lat');
-  const latQ: LatQ = latRaw === 'p50' || latRaw === 'p95' || latRaw === 'p99' ? latRaw : latDefault;
+  const latQ: LatQ = LAT_QS.find(q => q === latRaw) ?? latDefault;
   const setLatQ = (v: string) => setParams(prev => {
     const n = new URLSearchParams(prev);
     if (v === latDefault) n.delete('lat'); else n.set('lat', v);
@@ -244,6 +246,12 @@ export default function EndpointDetailPage() {
     : {}), [refObj, envSel, family, latQ]);
   const expand = useMetricsExpand({ service: refObj?.service ?? '', rangeParam: params.get('range'), range, src: 'vm' });
   const expandOf = (id: string) => expand(epLinks[id]);
+  // v0.10.2689 — span kipinde grafiğe tık → Explore, satırın kimlik çipiyle (metrik kipinin expandOf ikizi).
+  const spanHref = (aggs: readonly SpanChartAgg[]) => (refObj ? spanChartHref({
+    aggs, service: refObj.service, range, env, cluster,
+    root: { join: 'AND', filters: [endpointIdentityFilter({ service: refObj.service, path: refObj.path, sig: !!refObj.sig, entry }),
+      ...(scopeMethod && !entry ? [{ k: 'http.method', op: '=' as const, v: [scopeMethod] }] : [])] },
+  }) : undefined);
 
   if (!refObj) {
     return (
@@ -390,27 +398,30 @@ export default function EndpointDetailPage() {
           <MetricCharts res={httpRes} windowSec={windowSec} latQ={latQ} onLatQ={setLatQ} family={family}
             regions={eventRegions} onZoom={handleZoom} onZoomReset={handleZoomReset} expandOf={expandOf} />
         )}
-        {detailSrc === 'span' && <div className="ov-grid ov-charts-3 ov-mb">
+        {detailSrc === 'span' && <div className="ov-grid ov-charts-3 ov-mb red-cards">
           {/* 2026-12-19 (tasarım turu E2) — kart = kısa başlık + grafik. Büyük sayı ve alt satır kalktı:
               Calls / Errors / Err rate / Avg / P50 / P95 / P99 hemen üstteki RED şeridinde; kova tepesi
               grafiğin kendisinde (ipucu). Gecikme serisi seçiciyle (p50 / p95 / p99, ?lat=). */}
           <MetricTile label="Calls" storageKey="calls"
-            series={series.calls} unit="reqps"
+            series={series.calls} unit="reqps" exploreHref={spanHref(['rate'])}
             range={range} regions={eventRegions}
+            pending={rowsQ.isPending}
             emptyLabel={row ? undefined : 'endpoint not in the current window'}
             onZoom={handleZoom} onZoomReset={handleZoomReset} />
           <MetricTile label="Errors" storageKey="errors"
-            series={series.errors} unit="percent" role="error"
+            series={series.errors} unit="percent" role="error" exploreHref={spanHref(['error_rate'])}
             range={range} regions={eventRegions}
+            pending={rowsQ.isPending}
             emptyLabel={row ? undefined : 'endpoint not in the current window'}
             onZoom={handleZoom} onZoomReset={handleZoomReset} />
-          <MetricTile label={`${latQ.toUpperCase()} latency`} storageKey={latQ}
+          <MetricTile label={`${latQ === 'avg' ? 'Avg' : latQ.toUpperCase()} latency`} storageKey={latQ}
             chartPicker={
               <SegmentedControl size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={setLatQ}
-                options={[{ value: 'p50', label: 'p50' }, { value: 'p95', label: 'p95' }, { value: 'p99', label: 'p99' }]} />
+                options={LAT_QS.map(value => ({ value, label: value }))} />
             }
-            series={series[latQ]} unit="ms"
+            series={series[latQ]} unit="ms" exploreHref={spanHref([latQ])}
             range={range} regions={eventRegions}
+            pending={rowsQ.isPending}
             emptyLabel={row ? undefined : 'endpoint not in the current window'}
             onZoom={handleZoom} onZoomReset={handleZoomReset} />
         </div>}

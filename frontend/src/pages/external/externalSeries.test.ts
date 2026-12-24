@@ -37,10 +37,10 @@ describe('externalTrendSeries — kova genişliği tablosu', () => {
   });
 
   it('çağrısız kova hata % / gecikme almaz (0 uydurulmaz; ızgarada değersiz NaN)', () => {
-    const s = externalTrendSeries([pt(0, 10, { p50Ms: 5, p95Ms: 20 }), pt(60, 0), pt(120, 10, { p50Ms: 6, p95Ms: 21 })], 60, 0, 180);
+    const s = externalTrendSeries([pt(0, 10, { avgMs: 5, p95Ms: 20 }), pt(60, 0), pt(120, 10, { avgMs: 6, p95Ms: 21 })], 60, 0, 180);
     expect(s.errors[0].points.map(p => p.time / 1e9 - 30)).toEqual([0, 60, 120]);
     expect(s.errors[0].points.map(p => p.value)).toEqual([0, NaN, 0]);
-    expect(s.latency.map(x => x.groupKey[0])).toEqual(['P50', 'P95', 'P99']);
+    expect(s.latency.map(x => x.groupKey[0])).toEqual(['Avg', 'P95', 'P99']);
     expect(s.latency[0].points.map(p => p.value)).toEqual([5, NaN, 6]);
   });
 
@@ -65,9 +65,9 @@ describe('externalTrendSeries — kova genişliği tablosu', () => {
     expect(dbTrendBridgeBuckets(300)).toBe(5);
   });
 
-  it('eski kaynak (p50/p95 yok): yalnız P99 serisi', () => {
+  it('eski kaynak (p95 yok): ortalama + P99, boş P95 serisi yok', () => {
     const s = externalTrendSeries([pt(0, 10), pt(300, 10)], 300, 0, 600);
-    expect(s.latency.map(x => x.groupKey[0])).toEqual(['P99']);
+    expect(s.latency.map(x => x.groupKey[0])).toEqual(['Avg', 'P99']);
   });
 
   it('bucketSec yoksa doldurma yok, gelen kovalar sıralı', () => {

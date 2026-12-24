@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useQueries, useQuery, keepPreviousData } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { Topbar } from '@/components/Topbar';
@@ -24,7 +24,7 @@ import { errorTone } from '@/lib/format/tone';
 import { externalCategoryLabel } from '@/pages/external/externalCategory';
 import { useT, useLang, t, tf, type Lang } from '@/lib/i18n';
 import type { OutboundScope } from '@/lib/types';
-import { externalDrawerRedirect } from '@/pages/external/externalHostHref';
+import { externalDrawerRedirect, externalGroupHref } from '@/pages/external/externalHostHref';
 import {
   EXTERNAL_GROUP_STEP, EXTERNAL_LIST_CAP, EXTERNAL_LIST_URL_SPEC, parseOpenGroups, toggleOpenGroup, type ExternalView,
 } from '@/pages/external/externalParams';
@@ -282,6 +282,10 @@ export default function ExternalPage() {
                           ? tf('outb.grp.targetsOf', lang, { m: count(g.matched, lang), n: count(g.targets, lang) })
                           : tf('outb.grp.targets', lang, { n: count(g.targets, lang) })}</span>
                         {g.errTargets > 0 && <span className="cell-err">{tf('outb.grp.errTargets', lang, { n: count(g.errTargets, lang) })}</span>}
+                        <Link className="ext-grp__paths" title={t('outb.grp.pathsTitle', lang)} onClick={e => e.stopPropagation()}
+                          to={externalGroupHref(g.key, { range: sp.get('range'), env: sp.get('env'), scope })}>
+                          {t('outb.grp.paths', lang)}
+                        </Link>
                       </span>
                     );
                   }

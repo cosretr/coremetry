@@ -152,11 +152,12 @@ describe('/endpoint metrik kipi = HTTP Metrics sekmesinin sorguları (v0.10.1352
     expect(inst).toContain(`histogram_quantile(0.95, sum by (le) (increase(http_server_request_duration_seconds_bucket{service_name="${SVC}", http_route="${ROUTE}"}[10800s])))`);
   });
 
-  // v0.10.1353 (operatör: "Default p50 olsun") — varsayılan p50; p95 ?lat=p95 ile.
-  it('varsayılan gecikme yüzdeliği p50', async () => {
-    await mount();
-    expect(m.prom.some(c => c.query.startsWith('histogram_quantile(0.5, sum by (le, http_request_method, http_route) (rate('))).toBe(true);
-    expect(host!.textContent).toContain('P50 gecikme (route)');
+  // v0.10.2689 (operatör: "P50 yerine average olsun") — varsayılan ortalama; eski ?lat=p50 de ortalamaya düşer.
+  it.each(['', '&lat=p50'])('varsayılan gecikme ölçüsü ortalama (%s)', async (qs) => {
+    await mount(qs);
+    expect(m.prom.some(c => c.query.startsWith('sum by (http_request_method, http_route) (rate(http_server_request_duration_seconds_sum{'))).toBe(true);
+    expect(m.prom.some(c => c.instant !== '1' && c.query.startsWith('histogram_quantile(0.5,'))).toBe(false);
+    expect(host!.textContent).toContain('Ort. gecikme (route)');
   });
 
   it('?lat=p95: route paneli sekmenin p95ByRoute\'u', async () => {
@@ -286,7 +287,7 @@ describe('/endpoint metrik kipi — grafiğe tık → Metrics (v0.10.2489)', () 
   it('her zaman serisi paneli tıklanabilir', async () => {
     await mount();
     const keys = [...new Set(m.charts.map(c => c.key))];
-    expect(keys.sort()).toEqual(['ep-http:err4ByRoute', 'ep-http:err5ByRoute', 'ep-http:latByRoute', 'ep-http:p50', 'ep-http:rateByRoute']);
+    expect(keys.sort()).toEqual(['ep-http:err4ByRoute', 'ep-http:err5ByRoute', 'ep-http:lat', 'ep-http:latByRoute', 'ep-http:rateByRoute']);
     for (const k of keys) expect(last(k)?.onExpandClick, k).toBeTypeOf('function');
   });
 

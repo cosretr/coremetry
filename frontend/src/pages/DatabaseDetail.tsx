@@ -1,4 +1,6 @@
 import { useEffect, useMemo } from 'react';
+import { dbFilterRoot } from '@/lib/pivotHref';
+import { spanChartHref } from '@/pages/explore/spanChartHref';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { Link, useSearchParams } from 'react-router';
 import { navHref } from '@/lib/navHref';
@@ -212,6 +214,7 @@ export default function DatabaseDetailPage() {
             {/* Üç seri — tek veritabanının trend ucundan; başlık kova
                 genişliğini söyler (1 dk / 5 dk, v0.10.1095). */}
             <DatabaseTrendCards trend={trendQ.data} pending={trendQ.isPending} xRange={xRange}
+              exploreHref={aggs => spanChartHref({ aggs, root: dbFilterRoot(refObj), range })}
               onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
             <div style={{

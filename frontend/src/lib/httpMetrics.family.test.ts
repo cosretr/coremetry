@@ -33,8 +33,8 @@ describe('HTTP ailesi == aile verilmeyen üreticiler (bayt bayt)', () => {
     expect(statusCodeRateQuery('orders-api', 3600, undefined, HTTP_FAMILY)).toBe(statusCodeRateQuery('orders-api', 3600));
     expect(totalRequestsQuery('orders-api', 3600, undefined, HTTP_FAMILY)).toBe(totalRequestsQuery('orders-api', 3600));
     expect(listQueries({ app: 'orders-api', family: HTTP_FAMILY }, 3600, 50, true)).toEqual(listQueries({ app: 'orders-api' }, 3600, 50, true));
-    expect(endpointHttpQueries({ service: 'orders-api', route: '/a', family: HTTP_FAMILY }, 3600, { latQ: 'p50', compare: true }))
-      .toEqual(endpointHttpQueries({ service: 'orders-api', route: '/a' }, 3600, { latQ: 'p50', compare: true }));
+    expect(endpointHttpQueries({ service: 'orders-api', route: '/a', family: HTTP_FAMILY }, 3600, { latQ: 'avg', compare: true }))
+      .toEqual(endpointHttpQueries({ service: 'orders-api', route: '/a' }, 3600, { latQ: 'avg', compare: true }));
     // Literal pin: bugünkü HTTP sorguları (altın testlerin dayanağı).
     expect(httpQueries(a, 3600).sli).toBe('sum(rate(http_server_request_duration_seconds_bucket{service_name="orders-api", http_route="/a", http_request_method="GET", le="0.5"}[180s])) / sum(rate(http_server_request_duration_seconds_count{service_name="orders-api", http_route="/a", http_request_method="GET"}[180s]))');
     expect(httpQueries(a, 3600).statusClass).toBe('sum by (cls) (label_replace(rate(http_server_request_duration_seconds_count{service_name="orders-api", http_route="/a", http_request_method="GET"}[180s]), "cls", "${1}xx", "http_response_status_code", "([0-9]).*"))');

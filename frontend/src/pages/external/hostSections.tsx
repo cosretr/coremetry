@@ -15,7 +15,6 @@ import { Button } from '@/components/shadcn/button';
 import { FIELD_SURFACE, FIELD_SM } from '@/components/coremetry/Field/fieldSurface';
 import { Pager } from '@/components/Pager';
 import { ellipsizePathMiddle } from '@/components/ExternalPaths';
-import { redSeriesColor } from '@/lib/chart/redChart';
 import { MetricTile } from '@/pages/endpoints/MetricTile';
 import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
 import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
@@ -24,8 +23,10 @@ import { percent } from '@/lib/format/percent';
 import { errorTone } from '@/lib/format/tone';
 import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import type { ExternalPathRow, ExternalTrendPoint, TimeRange } from '@/lib/types';
+import { SeriesKey } from '@/components/coremetry/SeriesKey';
+import type { SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { externalTrendSeries } from './externalSeries';
-import { EXTERNAL_PATH_SORT_IDS } from './externalParams';
+import { EXTERNAL_GROUP_PATH_SORT_IDS, EXTERNAL_PATH_SORT_IDS } from './externalParams';
 
 /** Kaynak / uygulanamayan süzgeç beyanı (Databases dürüstlük şeridi, `.dep-strip`). */
 export function HostStrip({ info = false, help, children }: { info?: boolean; help?: string; children: ReactNode }) {
@@ -37,28 +38,15 @@ export function HostStrip({ info = false, help, children }: { info?: boolean; he
   );
 }
 
-/** Çok serili grafiğin renk anahtarı (başlık satırında, yükseklik eklemez). */
-function SeriesKey({ names }: { names: string[] }) {
-  return (
-    <span className="ext-key" data-testid="ext-latency-key">
-      {names.map(n => (
-        <span key={n} className="ext-key__item">
-          <span className="ext-key__swatch" style={{ background: redSeriesColor(n) }} aria-hidden="true" />{n}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 /**
- * Üç grafik: çağrı/s · hata % · gecikme (p50/p95/p99). Kova genişliği
+ * Üç grafik: çağrı/s · hata % · gecikme (avg/p95/p99). Kova genişliği
  * sunucunun `bucketSec`'i (başlıkta "· 1 dk" / "· 5 dk"); sabit kova yok.
  * Y ekseni 0'dan (v0.10.2687): 18–24 req/s'lik olağan oynama dalga gibi görünmesin.
- * Tek serili grafikte lejant düğmesi yok; gecikmenin renk anahtarı (P50 / P95 / P99) başlık satırında hep görünür,
+ * Tek serili grafikte lejant düğmesi yok; gecikmenin renk anahtarı (Avg / P95 / P99) başlık satırında hep görünür,
  * min / maks / ortalama tablosu düğmeyle açılır.
  * `storageKey` iki kullanım (host / yol odağı) için ayrı panel tercihi.
  */
-export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pending, storageKey, titleSuffix, onZoom, onZoomReset }: {
+export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pending, storageKey, titleSuffix, onZoom, onZoomReset, exploreHref }: {
   points: ReadonlyArray<ExternalTrendPoint> | undefined;
   bucketSec: number | undefined;
   range: TimeRange;
@@ -69,6 +57,8 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pend
   titleSuffix?: string;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
+  /** Kartın ölçülerini Explore'da açan adres (spanChartHref). */
+  exploreHref?: (aggs: readonly SpanChartAgg[]) => string;
 }) {
   const lang = useLang();
   const s = useMemo(() => externalTrendSeries(points, bucketSec, fromSec, toSec), [points, bucketSec, fromSec, toSec]);
@@ -79,17 +69,17 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pend
     const base = t(key, lang);
     return dbTrendPanelTitle(titleSuffix ? `${base} · ${titleSuffix}` : base, bucketSec, lang);
   };
-  const empty = pending ? t('extd.chart.loading', lang) : t('extd.chart.empty', lang);
+  const empty = t('extd.chart.empty', lang);
   return (
-    <div className="ov-grid ov-charts-3 ov-mb ext-charts" data-testid={`${storageKey}-charts`}>
+    <div className="ov-grid ov-charts-3 ov-mb red-cards" data-testid={`${storageKey}-charts`}>
       <MetricTile label={title('extd.chart.calls')} storageKey={`${storageKey}-calls`}
-        series={s.calls} unit="reqps" hideLegend range={range} zeroBase emptyLabel={empty}
+        series={s.calls} unit="reqps" range={range} pending={pending && !points?.length} emptyLabel={empty} exploreHref={exploreHref?.(['rate'])}
         onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricTile label={title('extd.chart.errors')} storageKey={`${storageKey}-errors`}
-        series={s.errors} unit="percent" role="error" hideLegend range={range} zeroBase emptyLabel={empty} bridgeNullRuns={bridge}
+        series={s.errors} unit="percent" role="error" range={range} pending={pending && !points?.length} emptyLabel={empty} bridgeNullRuns={bridge} exploreHref={exploreHref?.(['error_rate'])}
         onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricTile label={title('extd.chart.latency')} storageKey={`${storageKey}-latency`}
-        series={s.latency} unit="ms" chartPicker={<SeriesKey names={s.latency.map(x => x.groupKey[0] ?? '')} />} range={range} zeroBase emptyLabel={empty} bridgeNullRuns={bridge}
+        series={s.latency} unit="ms" chartPicker={<SeriesKey items={s.latency.map(x => ({ name: x.groupKey[0] ?? '' }))} />} range={range} pending={pending && !points?.length} emptyLabel={empty} bridgeNullRuns={bridge} exploreHref={exploreHref?.(['avg', 'p95', 'p99'])}
         onZoom={onZoom} onZoomReset={onZoomReset} />
     </div>
   );
@@ -97,10 +87,11 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pend
 
 // ── Yol tablosu (sunucu sayfalı; F14'ün halefi) ──────────────────────────
 
-function pathCols(lang: Lang): ColumnDef<ExternalPathRow>[] {
+function pathCols(lang: Lang, targets: boolean): ColumnDef<ExternalPathRow>[] {
   return [
     { id: 'path', label: t('extPaths.path', lang), sortValue: r => r.path, naturalDir: 'asc', flex: true, minWidth: 200, mono: true, priority: 1 },
     { id: 'methods', label: t('outb.col.methods', lang), width: 110, minWidth: 70, priority: 3 },
+    ...(targets ? [{ id: 'targets', label: t('outb.col.targets', lang), sortValue: (r: ExternalPathRow) => r.targets ?? 0, numeric: true, naturalDir: 'desc' as const, width: 80, minWidth: 64, priority: 2 }] : []),
     { id: 'calls', label: t('extd.col.calls', lang), sortValue: r => r.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2 },
     { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 2,
       tone: r => errorTone(r.errorRate) },
@@ -119,7 +110,8 @@ export interface HostPathsControls {
   onSort: () => void;
 }
 
-export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, controls, notes }: {
+/** `group`: /external/group — aynı tablo + "Hedef" sütunu, kendi depolama / URL anahtarı. */
+export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, controls, notes, group = false }: {
   rows: ExternalPathRow[] | undefined;
   pending: boolean;
   failed: boolean;
@@ -127,9 +119,10 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
   rowHref: (r: ExternalPathRow) => string | undefined;
   controls: HostPathsControls;
   notes?: ReactNode;
+  group?: boolean;
 }) {
   const lang = useLang();
-  const cols = useMemo(() => pathCols(lang), [lang]);
+  const cols = useMemo(() => pathCols(lang, group), [lang, group]);
   const filtered = !!controls.q || !!controls.method;
   const state: DataTableStateInput<ExternalPathRow> = pending ? { kind: 'loading', skeletonRows: 5 }
     : failed ? { kind: 'error', message: t('extPaths.errDense', lang) }
@@ -140,7 +133,7 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
   return (
     <>
       <SectionHead id="ext-paths" title={t('extd.paths', lang)}
-        badges={<HelpTip text={t('outb.paths.help', lang)} />}
+        badges={<HelpTip text={t(group ? 'outb.grp.paths.help' : 'outb.paths.help', lang)} />}
         meta={controls.total > 0 ? tf('outb.paths.total', lang, { n: count(controls.total, lang) }) : undefined}
         actions={(
           <>
@@ -159,12 +152,12 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
       {notes}
       <div className="table-wrap">
       <DataTable<ExternalPathRow>
-        storageKey="external-host-paths"
+        storageKey={group ? 'external-group-paths' : 'external-host-paths'}
         columns={cols}
         rows={rows ?? []}
         // Sunucu sayfalı: sıralama SUNUCUDA (chstore outboundPathSortCols);
         // sıra URL'de (urlOnly) — sayfa sorguyu oradan türetir.
-        sort={{ initial: { id: 'calls', dir: 'desc' }, ids: EXTERNAL_PATH_SORT_IDS, urlOnly: true, onChange: () => controls.onSort(),
+        sort={{ initial: { id: 'calls', dir: 'desc' }, ids: group ? EXTERNAL_GROUP_PATH_SORT_IDS : EXTERNAL_PATH_SORT_IDS, urlOnly: true, onChange: () => controls.onSort(),
           server: { page: controls.page, pageSize: controls.pageSize, hasMore: controls.hasMore, onPage: controls.onPage } }}
         getRowKey={r => r.path || '∅'}
         getRowHref={rowHref}
@@ -179,6 +172,7 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
                 ? <span title={r.path}>{ellipsizePathMiddle(r.path, 72)}</span>
                 : <span className="cell-faint">{t('outb.paths.urlless', lang)}</span>;
             case 'methods': return (r.methods ?? []).filter(Boolean).join(' · ') || null;
+            case 'targets': return count(r.targets ?? 0, lang);
             case 'calls': return count(r.calls, lang);
             case 'errorRate': return percent(r.errorRate, lang, { from: 'pct', digits: 2 });
             case 'avgMs': return r.avgMs ? decimal(r.avgMs, lang) : null;

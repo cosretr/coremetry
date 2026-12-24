@@ -74,8 +74,8 @@ describe('envSel var → yalnız service_name\'den sonra eklenir', () => {
       const lq = listQueries(endpointListScope('a', 'ord', sel), W, 50, true);
       listQueries(endpointListScope('a', 'ord'), W, 50, true).forEach((q, i) => expect(lq[i].expr).toBe(inj(q.expr, 'a', sel)));
       for (const ep of [{ service: 'a', route: '/u/:id', sig: true }, { service: 'a', route: '' }, { service: 'a', route: '/b', method: 'POST' }] as EndpointIdentity[]) {
-        const e = endpointHttpQueries({ ...ep, envSel: sel }, W, { latQ: 'p50', compare: true });
-        endpointHttpQueries(ep, W, { latQ: 'p50', compare: true }).forEach((q, i) => expect(e[i].expr).toBe(inj(q.expr, 'a', sel)));
+        const e = endpointHttpQueries({ ...ep, envSel: sel }, W, { latQ: 'avg', compare: true });
+        endpointHttpQueries(ep, W, { latQ: 'avg', compare: true }).forEach((q, i) => expect(e[i].expr).toBe(inj(q.expr, 'a', sel)));
       }
     });
     it(`Overview pencere karoları + toplam + durum kodu · ${sel}`, () => {

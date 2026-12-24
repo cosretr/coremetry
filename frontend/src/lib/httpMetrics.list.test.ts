@@ -169,7 +169,7 @@ describe('tek fikstür: liste == sekme == detay (method kapsamlı) (v0.10.1359)'
       .replaceAll('sum by (le, http_request_method, http_route) (', 'sum by (le) (')
       .replaceAll('sum by (http_request_method, http_route) (', 'sum(')
       .replaceAll('{service_name="shop"', `{service_name="shop", http_route="${R}", http_request_method="${M}"`);
-    const det = Object.fromEntries(endpointHttpQueries({ service: 'shop', route: R, method: M }, 10800, { latQ: 'p50', compare: true })
+    const det = Object.fromEntries(endpointHttpQueries({ service: 'shop', route: R, method: M }, 10800, { latQ: 'avg', compare: true })
       .map(q => [q.id, q.expr]));
     const pairs: Array<[EndpointListId, string]> = [
       ['total', 'wTotal'], ['err5', 'wErr5'], ['avg', 'wAvg'], ['p50', 'wP50'], ['p95', 'wP95'], ['p99', 'wP99'],

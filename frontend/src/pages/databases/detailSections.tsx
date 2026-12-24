@@ -1,9 +1,12 @@
-import { lazy, Suspense, useMemo, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useMemo, type ComponentProps, type KeyboardEvent } from 'react';
 import { useT, useLang, tf, t as tKey, type Lang } from '@/lib/i18n';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); 2026-12-18 satır linki
 import { rowClickHandlers } from '@/lib/utils';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
+import { ChartHeadSlot, SeriesKey } from '@/components/coremetry/SeriesKey';
+import { useChartExplore } from '@/lib/chart/useChartExplore';
+import type { SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { navHref } from '@/lib/navHref';
 import { Turtle } from 'lucide-react';
@@ -326,8 +329,19 @@ function PpDelta({ cur, prior }: { cur: number; prior: number }) {
 
 // ── üç seri kartı ────────────────────────────────────────────────────────
 
+/** v0.10.2689 — RED kartı: eksen 0'dan, tek seride lejant düğmesi yok, çok seride renk anahtarı başlıkta, tık → Explore. */
+function TrendCard({ exploreHref, ...p }: ComponentProps<typeof CorePanelMultiLazy> & { exploreHref?: string }) {
+  const many = p.items.length > 1;
+  return (
+    <div className="red-card">
+      <CorePanelMultiLazy {...p} zeroBase hideLegend={!many} {...useChartExplore(exploreHref)} />
+      {many && <ChartHeadSlot><SeriesKey items={p.items.map(i => ({ name: i.name, color: i.color }))} /></ChartHeadSlot>}
+    </div>
+  );
+}
+
 /**
- * DatabaseTrendCards — Calls/s · Error % · süre (Avg · P50 · P99).
+ * DatabaseTrendCards — Calls/s · Error % · süre (Avg · P99).
  *
  * v0.10.1095 — kaynak artık TEK veritabanının trend ucu
  * (`/api/databases/detail/trend`): ≤ 3 sa pencerede db_summary_1m'den 1 dk
@@ -340,15 +354,17 @@ function PpDelta({ cur, prior }: { cur: number; prior: number }) {
  * kova Çağrı/s'te 0, Hata % ve sürede değersiz); Hata % ve süre panelleri
  * ≤ dbTrendBridgeBuckets(bucketSec) kovalık sessizliği köprüler (CorePanel
  * bridgeNullRuns; SIKI doktrinin bu iki panele özgü gevşetmesi, DECISIONS
- * 2026-12-18). Süre paneli Avg · P50 · P99, tablolarla aynı sıra.
+ * 2026-12-18). Süre paneli Avg · P99.
  */
-export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset }: {
+export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset, exploreHref }: {
   trend: DBDetailTrend | null | undefined;
   pending: boolean;
   xRange: { from: number; to: number };
   /** 2026-12-21 (operatör) — alan seçimi sayfanın aralığını daraltır, çift tık bir adım geri (Overview ile aynı). */
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
+  /** v0.10.2689 — grafiğe tık → aynı ölçü Explore'da. */
+  exploreHref?: (aggs: readonly SpanChartAgg[]) => string;
 }) {
   const lang = useLang();
   const grid = useMemo(
@@ -362,23 +378,23 @@ export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset
     const errors = tKey('dbDetail.chart.errors', lang);
     const bridge = dbTrendBridgeBuckets(bucketSec); // v0.10.2672 — 10 sn kovada 5 dk köprü
     return [
-      { k: 'calls', title: calls, unit: 'reqps', bridge: undefined,
+      { k: 'calls', title: calls, unit: 'reqps', bridge: undefined, aggs: ['rate'] as SpanChartAgg[],
         items: [{ name: calls, role: 'data' as const, color: redSeriesColor('calls'), series: one(calls, grid.calls) }] },
-      { k: 'errors', title: errors, unit: 'percent', bridge,
+      { k: 'errors', title: errors, unit: 'percent', bridge, aggs: ['error_rate'] as SpanChartAgg[],
         items: [{ name: errors, role: 'error' as const, series: one(errors, grid.errors) }] },
-      { k: 'duration', title: tKey('dbDetail.chart.duration', lang), unit: 'ms', bridge,
-        // Tablolarla aynı sıra: Avg · P50 · P99 (aynı okumadan, ek sorgu yok).
-        items: ([[tKey('dbDetail.tile.avg', lang), 'avg', grid.avg], ['P50', 'p50', grid.p50], ['P99', 'p99', grid.p99]] as const)
+      { k: 'duration', title: tKey('dbDetail.chart.duration', lang), unit: 'ms', bridge, aggs: ['avg', 'p99'] as SpanChartAgg[],
+        // Avg · P99 (v0.10.2689, operatör: "P50 yerine average olsun"); P50 karoda ve tablolarda.
+        items: ([[tKey('dbDetail.tile.avg', lang), 'avg', grid.avg], ['P99', 'p99', grid.p99]] as const)
           .map(([name, key, pts]) => ({ name, role: 'data' as const, color: redSeriesColor(key), series: one(name, pts) })) },
     ];
   }, [grid, lang, bucketSec]);
   const empty = grid.calls.length === 0;
   return (
-    <div className="ov-grid ov-charts-3 ov-mb">
+    <div className="ov-grid ov-charts-3 ov-mb red-cards">
       {panels.map(p => (
         <LazyMount key={p.k} minHeight={220}>
           <Suspense fallback={<div style={{ height: 220, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
-            <CorePanelMultiLazy
+            <TrendCard exploreHref={exploreHref?.(p.aggs)}
               title={dbTrendPanelTitle(p.title, bucketSec, lang)}
               storageKey={`database-detail-${p.k}`}
               height={RED_CHART_HEIGHT}
@@ -389,8 +405,8 @@ export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset
               // '-ms' = engine namespace (v0.9.789); one group so
               // the crosshair correlates the three.
               syncKey={msSyncKey('database-detail')}
-              emptyReason={empty
-                ? tKey(pending ? 'dbDetail.chart.loading' : 'dbDetail.chart.empty', lang) : undefined}
+              loading={empty && pending}
+              emptyReason={empty ? tKey('dbDetail.chart.empty', lang) : undefined}
               items={p.items} />
           </Suspense>
         </LazyMount>

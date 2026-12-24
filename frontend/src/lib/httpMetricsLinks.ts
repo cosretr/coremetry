@@ -7,7 +7,7 @@
 // yakalanır (httpMetricsLinks.test.ts: süzgeçlerden yeniden yazılan seçici
 // == serverSel).
 import type { MxFilter } from './metricsExplorer/model';
-import { famOf, HTTP_LABELS, type HttpScope } from './httpMetrics';
+import { famOf, HTTP_LABELS, type HttpScope, type LatQ } from './httpMetrics';
 import { parsePromMatchers, type MetricsLinkQuery, type MetricsLinkSpec } from './metricsLink';
 
 const CLIENT_BASE = 'http_client_request_duration_seconds';
@@ -41,7 +41,7 @@ export function clientFilters(s: HttpScope, extra: MxFilter[] = []): MxFilter[] 
  * ifade edemediği panel (durum SINIFI, label_replace) birebir PromQL'le açılır.
  * Ortam eşleyicisi okunamazsa hiçbir panel link almaz.
  */
-export function httpPanelLinks(s: HttpScope, exprs: Record<string, string>, opts: { latQ?: 'p50' | 'p95' | 'p99' } = {}): Record<string, MetricsLinkSpec> {
+export function httpPanelLinks(s: HttpScope, exprs: Record<string, string>, opts: { latQ?: LatQ } = {}): Record<string, MetricsLinkSpec> {
   const F = famOf(s);
   const FL = F.labels;
   const sf = serverFilters(s);
@@ -65,7 +65,10 @@ export function httpPanelLinks(s: HttpScope, exprs: Record<string, string>, opts
     err4ByRoute: { queries: [{ metric: SC, agg: 'rate', by: [FL.route, FL.method, FL.status], filters: [...sf, stErr(F.clientErr)] }] },
   };
   // v0.10.2489 — endpoint sayfasının "<q> gecikme (route)" paneli (endpointHttpQueries latByRoute).
-  if (opts.latQ) links.latByRoute = { queries: [pq(opts.latQ, byMR)] };
+  if (opts.latQ) {
+    links.latByRoute = { queries: [pq(opts.latQ, byMR)] };
+    links.avg = { queries: [pq('avg'), pq('p90'), pq('p95'), pq('p99')] };
+  }
   if (F.kind === 'http') {
     Object.assign(links, {
       dRateByAddr: { queries: [ccRate()] },

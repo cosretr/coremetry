@@ -64,7 +64,7 @@ export const EXTERNAL_FUNCTION_MAP: readonly ExternalFunctionMapping[] = [
     pin: { file: HOST, needle: 'storageKey="external-host-callers"' } },
   { id: 'F14', was: 'En çok çağrılan ≤10 yol, kırpılan pencere ve okuma hatası ayrı',
     now: 'Sunucu sayfalı yol tablosu (arama, sunucu sıralaması, metot süzgeci, ?path= odak); ham kaynak penceresi ve hata ayrı',
-    pin: { file: SEC, needle: 'storageKey="external-host-paths"' } },
+    pin: { file: SEC, needle: "'external-host-paths'" } },
   { id: 'F15', was: 'Vendor sınıflandırma (Display/Category)',
     now: 'Listede host hücresi + kategori rozeti; detay başlığında',
     pin: { file: HOST, needle: 'data-testid="ext-category"' } },

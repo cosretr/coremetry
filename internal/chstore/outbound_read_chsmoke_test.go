@@ -331,6 +331,14 @@ func TestCHSmokeOutboundGroups(t *testing.T) {
 	if err != nil || kids.Targets != 5 || len(kids.Hosts) != 5 || kids.Hosts[0].Calls != 2 {
 		t.Errorf("grup hedefleri: %v %+v", err, kids)
 	}
+	focus := "/x"
+	paths, err := st.GetOutboundGroupPaths(ctx, plan, page.Groups[0].Key, q, OutboundPathsSort{Key: "calls", Desc: true}, 50, 0, &focus)
+	if err != nil || paths.Caller != sched || paths.Targets != 5 || paths.Total != 1 || len(paths.Rows) != 1 ||
+		paths.Rows[0].Path != "/x" || paths.Rows[0].Calls != 10 || paths.Rows[0].Targets != 5 {
+		t.Errorf("grup yolları: %v %+v", err, paths)
+	} else if f := paths.Focus; f == nil || f.Total != 5 || len(f.Hosts) != 5 || f.Hosts[0].Calls != 2 || f.Hosts[0].Caller != sched {
+		t.Errorf("yolun hedefleri: %+v", f)
+	}
 	q.Q = "JOB-3"
 	if page, err = st.GetOutboundHostsGrouped(ctx, plan, q); err != nil || len(page.Hosts) != 0 || len(page.Groups) != 1 || page.Groups[0].Matched != 1 || len(page.Groups[0].Hosts) != 1 {
 		t.Errorf("arama: %v %+v", err, page)

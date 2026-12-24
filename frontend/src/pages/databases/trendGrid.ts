@@ -45,7 +45,7 @@ const MAX_GRID = 40_000;
 
 type Pt = { time: number; value: number };
 export interface DbTrendGrid {
-  calls: Pt[]; errors: Pt[]; avg: Pt[]; p50: Pt[]; p99: Pt[];
+  calls: Pt[]; errors: Pt[]; avg: Pt[]; p99: Pt[];
 }
 
 const num = (v: number | undefined): number =>
@@ -62,7 +62,7 @@ export function dbTrendGrid(
   fromSec: number,
   toSec: number,
 ): DbTrendGrid {
-  const out: DbTrendGrid = { calls: [], errors: [], avg: [], p50: [], p99: [] };
+  const out: DbTrendGrid = { calls: [], errors: [], avg: [], p99: [] };
   const pts = points ?? [];
   if (pts.length === 0) return out;
   const bySec = new Map<number, DBDetailTrendPoint>();
@@ -85,7 +85,6 @@ export function dbTrendGrid(
     out.calls.push({ time, value: partial ? NaN : p ? num(p.rps) : (fill ? 0 : NaN) });
     out.errors.push({ time, value: p ? num(p.errorRate) : NaN });
     out.avg.push({ time, value: p ? num(p.avgMs) : NaN });
-    out.p50.push({ time, value: p ? num(p.p50Ms) : NaN });
     out.p99.push({ time, value: p ? num(p.p99Ms) : NaN });
   }
   return out;

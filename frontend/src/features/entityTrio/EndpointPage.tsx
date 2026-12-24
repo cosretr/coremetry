@@ -26,7 +26,7 @@ import { IconSparkles } from '@/components/icons';
 import { RouteAlertModal } from '@/pages/alerts/RouteAlertModal';
 import { useEndpointDetail, useOperatorEvents } from '@/lib/queries';
 import { useHttpPromql, useRedFamily, sectionEnvScope } from '@/lib/queries/httpMetrics';
-import { endpointHttpQueries, endpointScope, type LatQ } from '@/lib/httpMetrics';
+import { endpointHttpQueries, endpointScope, LAT_QS, type LatQ } from '@/lib/httpMetrics';
 import { httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { pickFamilySection } from '@/lib/redFamily';
 import { endpointAiMethod, type AISubject } from '@/lib/aiSubject';
@@ -54,7 +54,7 @@ import { entityLogsHref } from './headLinks';
 // Klasik EndpointDetail'in adres parametreleri (yeni görünümde de adreste; paylaşılan bağlantı aynı kapsamı açar).
 const EP_SPEC = urlSpec({
   compare: zParam(z.pipe(z.literal('1'), z.transform((): boolean => true)), false as boolean, v => (v ? '1' : '')),
-  lat: zParam(z.pipe(z.enum(['p50', 'p95', 'p99']), z.transform(v => v as LatQ)), 'p50' as LatQ),
+  lat: zParam(z.pipe(z.enum(LAT_QS), z.transform(v => v as LatQ)), 'avg' as LatQ),
   cluster: zParam(z.string().check(z.minLength(1), z.maxLength(253)), ''),
 });
 
@@ -68,7 +68,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
   const service = key.service;
   const [nowMs] = useState(() => Date.now());
   const [alertOpen, setAlertOpen] = useState(false);
-  // Klasik EndpointDetail adres sözleşmesi: ?compare=1, ?lat=p95|p99 (varsayılan p50), ?cluster=.
+  // Klasik EndpointDetail adres sözleşmesi: ?compare=1, ?lat=p95|p99 (varsayılan avg), ?cluster=.
   const [{ compare, lat: latQ, cluster: scopeCluster }, setEp] = useUrlParams(EP_SPEC);
   const setCompare = (v: boolean) => setEp({ compare: v });
   const setLatQ = (v: LatQ) => setEp({ lat: v });

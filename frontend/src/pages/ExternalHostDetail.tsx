@@ -11,7 +11,8 @@ import { useUrlParams } from '@/lib/urlSchema';
 import { parseSortParam } from '@/lib/dataTable';
 import { useEntity, useEntityEnabled } from '@/lib/queries';
 import { entityLiveness } from '@/lib/entityHref';
-import { externalTracesHref, externalExploreLinks } from '@/lib/pivotHref';
+import { externalTracesHref, externalExploreLinks, externalHostRoot, externalPathNeedle } from '@/lib/pivotHref';
+import { spanChartHref, type SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
 import { count, fixed } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
@@ -176,6 +177,12 @@ export default function ExternalHostDetailPage() {
   const focusTraces = path ? externalTracesHref({ window: range, host, env: envArg, path: focusNarrow ? path : undefined }) : null;
   const focusErrTraces = path ? externalTracesHref({ window: range, host, env: envArg, path: focusNarrow ? path : undefined, hasError: true }) : null;
 
+  // Grafikten Explore: host kimliği trace pivotuyla aynı kök; yol odağında yola daralır.
+  const chartHref = (forPath: string) => (aggs: readonly SpanChartAgg[]) => {
+    const needle = forPath && focusNarrow ? externalPathNeedle(forPath) : '';
+    return spanChartHref({ aggs, root: externalHostRoot(host, needle ? [{ k: 'url.full', op: 'LIKE', v: [needle] }] : []), range, env });
+  };
+
   const display = detail?.display;
   const category = detail?.category;
   const s = detail?.summary;
@@ -253,7 +260,7 @@ export default function ExternalHostDetailPage() {
         {/* Üç seri — sunucunun kovaları (10 sn / 1 dk / 5 dk; başlıkta). v0.10.2673:
             trendin kendi kovası (trendBucketSec), yoksa detayın kovası. */}
         <HostTrendCharts points={detail?.trend} bucketSec={detail?.trendBucketSec ?? detail?.bucketSec} range={range}
-          fromSec={fromSec} toSec={toSec} pending={detail === undefined} storageKey="ext"
+          fromSec={fromSec} toSec={toSec} pending={detail === undefined} storageKey="ext" exploreHref={chartHref('')}
           onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
         {detail === null && <Empty icon="⚠" title={t('extd.loadErr', lang)} compact />}
@@ -311,7 +318,7 @@ export default function ExternalHostDetailPage() {
             ) : (
               <HostTrendCharts points={pages?.focus?.points} bucketSec={pages?.focus?.bucketSec ?? pages?.bucketSec} range={range}
                 fromSec={fromSec} toSec={toSec} pending={pathsQ.isFetching} storageKey="ext-path"
-                titleSuffix={method || undefined} onZoom={handleZoom} onZoomReset={handleZoomReset} />
+                titleSuffix={method || undefined} exploreHref={chartHref(path)} onZoom={handleZoom} onZoomReset={handleZoomReset} />
             )}
           </div>
         )}

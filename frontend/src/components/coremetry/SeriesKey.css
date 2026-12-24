@@ -1,0 +1,7 @@
+/* Yan yana RED kartları eşit boyda; renk anahtarı başlık satırında. */
+.red-cards > div, .red-cards .red-card, .red-cards .card { height: 100%; }
+.red-card { position: relative; min-width: 0; }
+.chart-head-slot { position: absolute; top: var(--sp-5); right: calc(var(--sp-7) + var(--sp-8) + var(--sp-2)); }
+.series-key { display: inline-flex; gap: var(--sp-5); font-size: var(--fs-xs); color: var(--text2); align-items: center; height: 30px; }
+.series-key__item { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.series-key__swatch { width: 8px; height: 8px; border-radius: var(--radius-xs); }

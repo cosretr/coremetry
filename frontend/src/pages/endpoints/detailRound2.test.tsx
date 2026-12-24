@@ -185,21 +185,20 @@ describe('/endpoint E3 — servisin açık Problem\'leri başlıkta', () => {
 });
 
 // 2026-12-19 (tasarım turu E2) — grafik kartları tek yüzey: büyük sayı + alt satır yok (aynı sayılar
-// üstteki RED şeridinde), gecikme seçicisi (p50 / p95 / p99) kalır.
+// üstteki RED şeridinde), gecikme seçicisi (avg / p95 / p99) kalır.
 describe('/endpoint E2 — grafik kartlarında tekrar eden sayı yok', () => {
   it('Calls / Errors / Avg sayıları yalnız RED şeridinde; "peak" ve "% rate" alt satırları yok', async () => {
     m.rows = [{ service: 'orders-api', path: '/orders', calls: 3500, errors: 7, errorRate: 0.2, avgMs: 1.24, p50Ms: 1, p95Ms: 2, p99Ms: 3,
-      sparkline: [1, 2], errorsSparkline: [0, 1], p99Sparkline: [3, 3], p50Sparkline: [1, 1], p95Sparkline: [2, 2] }];
+      sparkline: [1, 2], errorsSparkline: [0, 1], p99Sparkline: [3, 3], avgSparkline: [1, 1], p95Sparkline: [2, 2] }];
     await mount('&src=span');
     const txt = host!.textContent ?? '';
     expect(txt).toContain('Calls'); // şerit karosu
     expect(txt.split('3.5K').length - 1).toBe(1); // sayı bir kez: şeritte
     expect(txt).not.toContain('/ bucket');
     expect(txt).not.toContain('% rate');
-    expect(txt).not.toContain('Avg latency');
     expect(txt).not.toContain('no row in window');
-    // p50 / p95 / p99 seçicisi grafik kartında duruyor.
-    expect(host!.querySelector('[data-metric-tile-picker] [aria-label="Gecikme yüzdeliği"]')).not.toBeNull();
+    // avg / p95 / p99 seçicisi grafik kartında duruyor.
+    expect(host!.querySelector('[data-metric-tile-picker] [aria-label="Gecikme ölçüsü"]')?.textContent).toBe('avgp95p99');
   });
 });
 

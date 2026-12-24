@@ -6,13 +6,13 @@
 // ÇAĞRI OLAN kovaları döndürür (outbound MV; boş kova yok). Kural:
 //   • Çağrı/s: pencere içindeki çağrısız TAM kova 0'dır (gerçek değer);
 //     dolmakta olan son kova çizilmez (kısmi sayı düşüş değildir).
-//   • Hata % ve gecikme (p50 / p95 / p99): boş kovada değer uydurulmaz
+//   • Hata % ve gecikme (avg / p95 / p99): boş kovada değer uydurulmaz
 //     (0 % / 0 ms yazılmaz). v0.10.2673: ızgara biliniyorsa boş kova DEĞERSİZ
 //     (NaN) olarak ızgarada durur; kısa sessizliği panel köprüler
 //     (dbTrendBridgeBuckets: en az 5 dk — 10 sn kovada 30 kova), uzunu boşluk
 //     kalır (/database trendGrid kuralı). Izgara yoksa yalnız çağrı olan
 //     kovalar (çizgi bir sonraki ölçüme bağlanır).
-//   • Kaynakta olmayan kuantil (eski topoloji kaynağında p50/p95) seri olarak
+//   • Kaynakta olmayan kuantil (eski topoloji kaynağında p95) seri olarak
 //     hiç çizilmez — boş lejant girdisi yok.
 import type { ExternalSparkPoint, ExternalTrendPoint, SpanMetricSeries } from '@/lib/types';
 
@@ -116,7 +116,7 @@ export function externalTrendSeries(
       : onGrid(errOf);
   const latency: SpanMetricSeries[] = [];
   for (const [name, pick] of [
-    ['P50', (p: ExternalTrendPoint) => p.p50Ms],
+    ['Avg', (p: ExternalTrendPoint) => p.avgMs], // v0.10.2689 (operatör: "P50 yerine average olsun")
     ['P95', (p: ExternalTrendPoint) => p.p95Ms],
     ['P99', (p: ExternalTrendPoint) => p.p99Ms],
   ] as const) {

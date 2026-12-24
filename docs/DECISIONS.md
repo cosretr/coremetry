@@ -18757,3 +18757,27 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   yerine adın yanında, arayüz dilinde rozet; kategoriye göre sıralama kalktı. Çağıranlar sola yaslı.
 - **Sütun sığdırma:** üç External tablosu `.table-wrap` içinde değildi, sığdırma hiç ölçmüyordu; 1100 px'te Host sütunu 0 px'e
   iniyordu. Sayı sütunlarının tabanı kırpmayacak kadar geniş; yer yoksa düşük öncelikli sütun "+N sütun" altına iner.
+
+## 2026-12-24 — v0.10.2689 — External: grubun yol listesi (`/external/group`)
+
+- **Operatör:** gruplu satırların altında belirli URL yolları için de sayfa istedi ("evet, grup için path listesini yap").
+- **Sayfa:** grup satırındaki "Yollar" bağlantısı gruptaki bütün hedeflerin yollarını tek tabloda açar; "Hedef" sütunu yolun kaç
+  hedefte görüldüğünü söyler. Yola tıklayınca (`?path=`) o yolu alan hedefler çıkar, her biri host detayının aynı yoluna gider.
+- **Okuma:** `GET /api/external/group/paths`. Üyelik kuralı listeyle aynı (`classifyOutboundHosts`), yollar `outbound_summary_*`
+  tablosundan TDigest birleşimiyle. Özet tablosu pencereyi kapsamıyorsa sayfa bunu yazar, ham `spans` okunmaz.
+- **Ölçüm:** ClickHouse local, 3,85 milyon satır / 10.300 host, 4 çekirdek: sorgu başına 0,18–0,23 sn. Prod'da ölçülmedi.
+
+## 2026-12-24 — v0.10.2689 — Endpoint / Database / Dış API grafikleri: tıkla → Explore, tek görünüm
+
+- **Operatör:** bu sayfaların grafikleri Service Overview kadar iyi hissettirmiyor; üzerine basınca Explore'da açılmıyor.
+- **Tık:** kartın seçili ölçüleri Explore'da aynı süzgeç, aralık ve ortamla açılır (`pages/explore/spanChartHref.ts`); ⋯ menüsünde
+  "Explore'da aç". Host ve instance kimliği trace bağlantılarıyla aynı kökten (`dbFilterRoot`, `externalHostRoot`).
+- **Görünüm:** eksen 0'dan (v0.10.2687 kuralı üç sayfada); tek serili kartta "Series (1)" düğmesi yok; çok serili kartın renk
+  anahtarı başlıkta (`coremetry/SeriesKey`); ilk yüklemede "veri yok" yerine yükleniyor; yan yana kartlar eşit boyda.
+- **P50 yerine ortalama (operatör: "P50 yerine average olsun"):** Dış API gecikmesi Avg · P95 · P99, Database süresi Avg · P99,
+  Endpoint seçicisi avg / p95 / p99 (varsayılan avg; v0.10.1353 "Default p50" kararı aşıldı, eski `?lat=p50` ortalamayı açar).
+  P50 karolarda ve tablolarda kalır. Servis → HTTP Metrics sekmesi ve yeni görünümün şeridi P50 çizmeye devam eder.
+- **Fark:** kart özet tablosundan, Explore span sorgusundan okur. Özet kovası ile Explore adımı farklı olduğunda tepe değerler
+  birebir aynı olmayabilir.
+- **Alan seçimi:** üç sayfanın dokuz grafiği denendi, hepsi sayfayı seçilen aralığa götürüyor. Explore'da alan seçimi yalnız
+  görünümü yakınlaştırır (bilinçli, v0.9.429); değişmesi operatör kararı bekliyor.

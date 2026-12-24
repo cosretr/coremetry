@@ -43,6 +43,8 @@ describe('kırıntı ve yol odağı', () => {
     expect(href.startsWith('/external/host?')).toBe(true);
     expect([sp.get('host'), sp.get('range'), sp.get('method'), sp.get('path')]).toEqual(['h', '1h', 'GET', '/v1/a/{id}']);
     expect(externalPathFocusHref('host=h', '')).toBeUndefined();
+    // v0.10.2689 — grup sayfası aynı üreticiyi kendi adresiyle kullanır.
+    expect(externalPathFocusHref('group=rest', '/a', '/external/group')).toBe('/external/group?group=rest&path=%2Fa');
   });
 });
 

@@ -7296,6 +7296,7 @@ export interface EndpointRow {
   errorsSparkline?: number[];
   p99Sparkline?: number[];
   // v0.10.1199 — Endpoint detayı gecikme seçicisi (aynı kovalar).
+  avgSparkline?: number[];
   p50Sparkline?: number[];
   p95Sparkline?: number[];
   // v0.5.403 — HTTP status class counts. Drives the "Status"
@@ -11489,6 +11490,40 @@ export interface ExternalGroupPage {
   hostsCapped?: boolean;
 }
 
+/** /api/external/group/paths yanıtı (v0.10.2689): grubun bütün hedeflerinin yolları. */
+export interface ExternalGroupPathsPage {
+  key: string;
+  /** "rest"te yok. */
+  caller?: string;
+  /** 0 = grup bu pencerede yok. */
+  targets: number;
+  source: string;
+  bucketSec: number;
+  scope: OutboundScope;
+  /** Kaynak gruplayamıyor (eski kaynak): satır okunmadı. */
+  groupIgnored?: boolean;
+  sort: string;
+  order: 'asc' | 'desc';
+  limit: number;
+  offset: number;
+  total: number;
+  rows: ExternalPathRow[];
+  focus?: { path: string; total: number; hosts: ExternalGroupHost[] };
+}
+
+/** Grup yol odağının tek hedefi: RED yalnız o yoldan. */
+export interface ExternalGroupHost {
+  host: string;
+  caller: string;
+  calls: number;
+  errors: number;
+  errorRate: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+}
+
 export interface ExternalCaller {
   service: string;
   calls: number;
@@ -11532,6 +11567,8 @@ export interface ExternalPathRow {
   p95Ms?: number;
   /** Yolda görülen metotlar (http_method | rpc.system; en çok 5). */
   methods?: string[];
+  /** Yalnız grup yol tablosu: yolun çağrıldığı hedef sayısı. */
+  targets?: number;
 }
 
 /** Detay RED karoları (pencere toplamı). p50/p95 yalnız MV yolu. */

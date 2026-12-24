@@ -99,14 +99,14 @@ describe('endpoint sayfası panelleri kendi çizdiği seriyi açar', () => {
     ['gRPC', { service: 'payments', route: '', method: 'pkg.Pay', family: GRPC_LEGACY_FAMILY }],
   ] as const;
   it.each(EPS)('%s', (_, ep) => {
-    for (const latQ of ['p50', 'p95', 'p99'] as const) {
+    for (const latQ of ['avg', 'p95', 'p99'] as const) {
       const items = Object.fromEntries(endpointHttpQueries(ep, W, { latQ, compare: false }).map(i => [i.id, i.expr]));
       const links = httpPanelLinks(endpointScope(ep), {}, { latQ });
       const ctx = { service: ep.service, range: { preset: '1h' as const }, src: 'vm' as const };
       const open = (id: string) => compiled(modelOf(metricsLinkHref(ctx, links[id])!));
       const unscale = (e: string) => (ep.family.kind === 'grpc' ? e.replace(/^\((.*)\) \/ 1000$/, '$1') : e);
       expect(open('rateByRoute')).toEqual([items.rateByRoute]);
-      expect(open('p50')).toEqual([items.p50, items.p90, items.p95, items.p99].map(unscale));
+      expect(open('avg')).toEqual([items.avg, items.p90, items.p95, items.p99].map(unscale));
       expect(open('latByRoute')).toEqual([unscale(items.latByRoute)]);
       expect(open('err5ByRoute')).toEqual([items.err5ByRoute.replace(/ > 0$/, '')]);
       expect(open('err4ByRoute')).toEqual([items.err4ByRoute.replace(/ > 0$/, '')]);

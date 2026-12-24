@@ -3,26 +3,26 @@ import { readFileSync } from 'node:fs';
 import { bucketsToSeries } from './series';
 import type { EndpointRow } from '@/lib/types';
 
-// v0.10.1199 (operatör) — Endpoint "Avg latency" kartında p50/p95/p99 seçimi.
+// v0.10.1199 (operatör) — Endpoint "Avg latency" kartında ortalama/p95/p99 seçimi.
 import { t } from '@/lib/i18n';
 describe('endpoint gecikme seçicisi', () => {
-  it('seri p50/p95/p99 aynı kovalardan', () => {
-    const row = { sparkline: [1, 2], errorsSparkline: [0, 0], p99Sparkline: [90, 99], p50Sparkline: [10, 11], p95Sparkline: [50, 55] } as unknown as EndpointRow;
+  it('seri avg/p95/p99 aynı kovalardan', () => {
+    const row = { sparkline: [1, 2], errorsSparkline: [0, 0], p99Sparkline: [90, 99], avgSparkline: [10, 11], p95Sparkline: [50, 55] } as unknown as EndpointRow;
     const s = bucketsToSeries(row, { preset: 'custom', fromMs: 0, toMs: 60_000 });
-    expect(s.p50[0].points.map(p => p.value)).toEqual([10, 11]);
+    expect(s.avg[0].points.map(p => p.value)).toEqual([10, 11]);
     expect(s.p95[0].points.map(p => p.value)).toEqual([50, 55]);
     expect(s.p99[0].points.map(p => p.value)).toEqual([90, 99]);
   });
-  it('eski sunucu (p50/p95 yok) → boş seri, kart boş durum der', () => {
+  it('eski sunucu (avg/p95 yok) → boş seri, kart boş durum der', () => {
     const row = { sparkline: [1], p99Sparkline: [9] } as unknown as EndpointRow;
-    expect(bucketsToSeries(row, { preset: 'custom', fromMs: 0, toMs: 60_000 }).p50).toEqual([]);
+    expect(bucketsToSeries(row, { preset: 'custom', fromMs: 0, toMs: 60_000 }).avg).toEqual([]);
   });
-  it('seçici URL\'de (?lat=), varsayılan p99', () => {
+  it('seçici URL\'de (?lat=), varsayılan avg', () => {
     const src = readFileSync(new URL('../EndpointDetail.tsx', import.meta.url), 'utf8');
     expect(src).toContain("params.get('lat')");
     expect(src).toContain('series={series[latQ]}');
     expect(src).toContain("aria-label={t('hm.latQ', lang)}"); // v0.10.2305 — katalogda
-    expect(t('hm.latQ', 'tr')).toBe('Gecikme yüzdeliği');
+    expect(t('hm.latQ', 'tr')).toBe('Gecikme ölçüsü');
   });
 });
 

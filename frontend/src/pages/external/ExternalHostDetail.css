@@ -1,6 +1,7 @@
 /* /external/host — tek dış hostun sayfası (2026-12-20). Düzen
    EndpointDetail'in ızgarası: kimlik satırı, RED karoları, üç grafik,
    beyaz yüzeyde tablo bölümleri. Token merdiveni, ham renk yok. */
+.ext-head.ov-mb { margin-bottom: var(--sp-6); }
 .ext-crumb { font-size: var(--fs-xs); color: var(--text3); margin-bottom: var(--sp-4); }
 .ext-head { display: flex; align-items: center; gap: var(--sp-5); flex-wrap: wrap; margin-bottom: var(--sp-2); min-width: 0; }
 .ext-head__name { font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
@@ -11,11 +12,6 @@
   display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--sp-4); margin: var(--sp-5) 0 var(--sp-6);
 }
-/* Üç grafik kartı eşit boyda; renk anahtarı başlık satırında. */
-.ext-charts > div > .card { height: 100%; }
-.ext-key { display: inline-flex; gap: var(--sp-5); font-size: var(--fs-xs); color: var(--text2); align-items: center; height: 30px; }
-.ext-key__item { display: inline-flex; align-items: center; gap: var(--sp-2); }
-.ext-key__swatch { width: 8px; height: 8px; border-radius: var(--radius-xs); }
 .ext-sec { margin-bottom: var(--sp-6); min-width: 0; }
 /* v0.10.2671 (External dilim 4) — Explore etiketi, yol araması genişliği,
    yol odağı başlığı. */
@@ -38,5 +34,6 @@
 .ext-grp > .cell-err { flex-shrink: 1000; }
 .ext-grp__name { font-weight: 600; }
 .ext-grp__n { color: var(--text2); }
+.ext-grp__paths { font-weight: 500; }
 .ext-list-host--child, .ext-grp-more { padding-left: 20px; }
 .ext-grp-more { color: var(--text3); }

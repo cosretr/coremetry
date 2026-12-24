@@ -72,7 +72,7 @@ describe('endpoint PromQL pinleri — bayt bayt (v0.10.1352, 3h = 36 s adım, 18
       ["rateByRoute", false, "sum by (http_request_method, http_route) (rate(http_server_request_duration_seconds_count{service_name=\"acm-order-quote-allocation-prod\", http_route=\"/ACMWEB/decision/service/rest\"}[180s]))"],
       ["err5ByRoute", false, "sum by (http_route, http_request_method, http_response_status_code) (rate(http_server_request_duration_seconds_count{service_name=\"acm-order-quote-allocation-prod\", http_route=\"/ACMWEB/decision/service/rest\", http_response_status_code=~\"5..\"}[180s])) > 0"],
       ["err4ByRoute", false, "sum by (http_route, http_request_method, http_response_status_code) (rate(http_server_request_duration_seconds_count{service_name=\"acm-order-quote-allocation-prod\", http_route=\"/ACMWEB/decision/service/rest\", http_response_status_code=~\"4..\"}[180s])) > 0"],
-      ["p50", false, "histogram_quantile(0.5, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"acm-order-quote-allocation-prod\", http_route=\"/ACMWEB/decision/service/rest\"}[180s])))"],
+      ["avg", false, "sum (rate(http_server_request_duration_seconds_sum{service_name=\"acm-order-quote-allocation-prod\", http_route=\"/ACMWEB/decision/service/rest\"}[180s])) / sum (rate(http_server_request_duration_seconds_count{service_name=\"acm-order-quote-allocation-prod\", http_route=\"/ACMWEB/decision/service/rest\"}[180s]))"],
       ["p90", false, "histogram_quantile(0.9, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"acm-order-quote-allocation-prod\", http_route=\"/ACMWEB/decision/service/rest\"}[180s])))"],
       ["p95", false, "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"acm-order-quote-allocation-prod\", http_route=\"/ACMWEB/decision/service/rest\"}[180s])))"],
       ["p99", false, "histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"acm-order-quote-allocation-prod\", http_route=\"/ACMWEB/decision/service/rest\"}[180s])))"],
@@ -94,7 +94,7 @@ describe('endpoint PromQL pinleri — bayt bayt (v0.10.1352, 3h = 36 s adım, 18
   it('grafikler sekmenin AYNI üreticisi (route süzgeciyle sekme = endpoint)', () => {
     const tab = httpQueries({ app: 'acm-order-quote-allocation-prod', route: '/ACMWEB/decision/service/rest' }, 10800);
     const by = Object.fromEntries(got.map(q => [q.id, q.expr]));
-    for (const id of ['rateByRoute', 'err5ByRoute', 'err4ByRoute', 'p50', 'p90', 'p95', 'p99', 'statusCodes'] as const) expect(by[id]).toBe(tab[id]);
+    for (const id of ['rateByRoute', 'err5ByRoute', 'err4ByRoute', 'p90', 'p95', 'p99', 'statusCodes'] as const) expect(by[id]).toBe(tab[id]);
     expect(by.latByRoute).toBe(tab.p95ByRoute);
   });
   it('lat seçici yüzdeliği değiştirir; compare yoksa offset sorgusu yok', () => {

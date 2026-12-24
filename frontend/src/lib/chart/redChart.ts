@@ -14,7 +14,7 @@ export const RED_CHART_HEIGHT = 200;
  * Metrics sekmesiyle aynı tablodan (p50 / p95 / p99).
  */
 const RED_TOKENS: Readonly<Record<string, string>> = {
-  calls: '--series-1', avg: '--info',
+  calls: '--series-1', avg: '--info', 'ort.': '--info',
   p50: HTTP_SERIES_TOKENS.p50, p95: HTTP_SERIES_TOKENS.p95, p99: HTTP_SERIES_TOKENS.p99,
 };
 

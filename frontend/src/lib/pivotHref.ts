@@ -340,34 +340,12 @@ export function dbTracesHref(p: {
   minMs?: number;
   sort?: TracesPivot['sort'];
 }): string {
-  const instanceFilters = [
-    { k: 'peer.service', op: '=', v: [p.instance] },
-    { k: 'server.address', op: '=', v: [p.instance] },
-    { k: 'net.peer.name', op: '=', v: [p.instance] },
-    { k: 'db.host', op: '=', v: [p.instance] },
-    { k: 'db.name', op: '=', v: [p.instance] },
-    { k: 'service.name', op: '=', v: [p.instance] },
-  ];
-  const root = {
-    join: 'AND',
-    filters: [
-      { k: 'db.system', op: '=', v: [p.system] },
-      // 'default' is the MV's fallback for a span with no db.name — pinning
-      // it would filter on a literal no span carries.
-      ...(p.dbName && p.dbName !== 'default'
-        ? [{ k: 'db.name', op: '=', v: [p.dbName] }]
-        : []),
-    ],
-    // 'unknown' is likewise the MV's own not-found label, not a real value.
-    ...(p.instance && p.instance !== 'unknown'
-      ? { groups: [{ join: 'OR', filters: instanceFilters }] }
-      : {}),
-  };
+  const root = dbFilterRoot(p);
   // Same flat-AND trap as messagingTracesHref: encodeFilterGroup returns ''
   // for a group with no nested OR, which is exactly what this builds when the
   // instance is 'unknown'. Encoding into filterGroup alone would drop
   // db.system too and open an UNFILTERED trace list.
-  const grouped = encodeFilterGroup(root as never);
+  const grouped = encodeFilterGroup(root);
   return tracesPivotHref({
     window: p.window,
     service: p.service,
@@ -379,8 +357,35 @@ export function dbTracesHref(p: {
     view: 'list',
     ...(grouped
       ? { filterGroup: grouped }
-      : { filters: encodeFilters(root.filters as never) }),
+      : { filters: encodeFilters(root.filters) }),
   });
+}
+
+/** Veritabanı kimliğinin span süzgeci (AND + instance OR grubu); trace ve Explore bağlantıları ortak. */
+export function dbFilterRoot(p: { system: string; instance: string; dbName?: string }): FilterGroup {
+  const instanceFilters: FilterExpr[] = [
+    { k: 'peer.service', op: '=', v: [p.instance] },
+    { k: 'server.address', op: '=', v: [p.instance] },
+    { k: 'net.peer.name', op: '=', v: [p.instance] },
+    { k: 'db.host', op: '=', v: [p.instance] },
+    { k: 'db.name', op: '=', v: [p.instance] },
+    { k: 'service.name', op: '=', v: [p.instance] },
+  ];
+  return {
+    join: 'AND',
+    filters: [
+      { k: 'db.system', op: '=', v: [p.system] },
+      // 'default' is the MV's fallback for a span with no db.name — pinning
+      // it would filter on a literal no span carries.
+      ...(p.dbName && p.dbName !== 'default'
+        ? [{ k: 'db.name', op: '=' as const, v: [p.dbName] }]
+        : []),
+    ],
+    // 'unknown' is likewise the MV's own not-found label, not a real value.
+    ...(p.instance && p.instance !== 'unknown'
+      ? { groups: [{ join: 'OR', filters: instanceFilters }] }
+      : {}),
+  };
 }
 
 
@@ -565,7 +570,7 @@ export function externalPathNeedle(path: string): string {
 }
 
 /** Hostun client span'lerine giden ortak süzgeç kökü (AND + OR grubu). */
-function externalHostRoot(host: string, extra: FilterExpr[]): FilterGroup {
+export function externalHostRoot(host: string, extra: FilterExpr[]): FilterGroup {
   const gw = externalGatewayNeedle(host);
   const filters: FilterExpr[] = [{ k: 'kind', op: '=', v: ['client'] }, ...extra];
   if (gw) {

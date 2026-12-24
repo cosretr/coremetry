@@ -168,3 +168,64 @@ func TestOutboundGroupSQL(t *testing.T) {
 		}
 	}
 }
+
+// v0.10.2689 — grubun ortak yol tablosu: iki grup türü × env × arama × metot ×
+// odak için bind sayısı, sınırlar ve ağırlıklı ikiz.
+func TestOutboundGroupPathsSQL(t *testing.T) {
+	to := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	from := to.Add(-time.Hour)
+	cl := outboundGrouping{MaxCalls: 5, Callers: []string{"a", "b"}}
+	path := "/v1/x"
+	for _, scope := range []OutboundScope{OutboundScopeAll, OutboundScopeExternal} {
+		scopeSQL, scopeArgs := outboundScopeFilter(scope, from, to)
+		for _, key := range []string{OutboundGroupRest, "caller:a"} {
+			for i := 0; i < 8; i++ {
+				q := OutboundReadQuery{From: from, To: to, Scope: scope}
+				if i&1 != 0 {
+					q.Env = "prod"
+				}
+				if i&2 != 0 {
+					q.Q = "v1"
+				}
+				if i&4 != 0 {
+					q.Method = "GET"
+				}
+				rest := key == OutboundGroupRest
+				srt := ParseOutboundGroupPathsSort("targets", "")
+				for name, c := range map[string]struct {
+					sql  string
+					args int
+				}{
+					"yollar": {outboundGroupPathsSQL(outboundTableFine, srt, rest, q.Method != "", q.Env != "", q.Q != "", scopeSQL),
+						len(outboundGroupKeyArgs(key, cl, from, q, scopeArgs, nil)) + 2},
+					"hedefler": {outboundGroupPathHostsSQL(outboundTableFine, rest, q.Method != "", q.Env != "", scopeSQL),
+						len(outboundGroupKeyArgs(key, cl, from, q, scopeArgs, &path))},
+				} {
+					if n := strings.Count(c.sql, "?"); n != c.args {
+						t.Errorf("%s/%s/%s/%d: %d bind, %d arg\n%s", name, scope, key, i, n, c.args, c.sql)
+					}
+					for _, must := range []string{"LIMIT ", "max_execution_time = ", "time_bucket >= ? AND time_bucket < ?", "host GLOBAL IN ("} {
+						if !strings.Contains(c.sql, must) {
+							t.Errorf("%s: %q yok", name, must)
+						}
+					}
+					w := weighSQLWith(weightCov{since: time.Unix(1, 0), full: true}, c.sql)
+					if strings.Contains(w, "countMerge(span_count_state)") || strings.Count(w, "?") != c.args {
+						t.Errorf("%s: ağırlıklı ikiz bozuk", name)
+					}
+				}
+			}
+		}
+	}
+	if sql := outboundGroupPathsSQL("", ParseOutboundGroupPathsSort("targets", "asc"), true, false, false, false, ""); !strings.Contains(sql, "ORDER BY targets ASC, path ASC") {
+		t.Error("hedef sayısına göre sıralama yok")
+	}
+	if s := ParseOutboundGroupPathsSort("path; DROP", ""); s.Key != "calls" {
+		t.Errorf("beyaz liste dışı sıralama geçti: %+v", s)
+	}
+	// Gruplu servis yokken NOT IN listesi boş kalmaz.
+	args := outboundGroupKeyArgs(OutboundGroupRest, outboundGrouping{MaxCalls: 1}, from, OutboundReadQuery{From: from, To: to}, nil, nil)
+	if l, ok := args[len(args)-1].([]string); !ok || len(l) != 1 {
+		t.Errorf("boş NOT IN: %v", args)
+	}
+}

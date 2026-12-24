@@ -88,7 +88,9 @@ type EndpointRow struct {
 	// drive them off a single time axis.
 	ErrorsSparkline []float64 `json:"errorsSparkline,omitempty"`
 	P99Sparkline    []float64 `json:"p99Sparkline,omitempty"`
-	// v0.10.1199 — Endpoint detayının gecikme seçicisi (p50/p95/p99).
+	// v0.10.1199 — Endpoint detayının gecikme seçicisi. v0.10.2689 (operatör:
+	// "P50 yerine average olsun") — avg/p95/p99; p50 yeni görünümün şeridinde.
+	AvgSparkline    []float64         `json:"avgSparkline,omitempty"`
 	P50Sparkline    []float64         `json:"p50Sparkline,omitempty"`
 	P95Sparkline    []float64         `json:"p95Sparkline,omitempty"`
 	StatusBreakdown map[string]uint64 `json:"statusBreakdown,omitempty"`
@@ -649,7 +651,7 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 	keySQL, keyArgs := endpointsKeyFilter(dimCol, q.BySignature, q.OnlyServices, q.OnlyPaths)
 	where += keySQL
 	args = append(args, keyArgs...)
-	args = append(args, nBuckets, nBuckets, nBuckets, nBuckets, nBuckets, q.Limit)
+	args = append(args, nBuckets, nBuckets, nBuckets, nBuckets, nBuckets, nBuckets, q.Limit)
 
 	exSlowCol, exErrCol := smExemplarStateCols(sourceMV)
 	sql := `
@@ -701,6 +703,10 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 		         range(0, ?)
 		       )                                                AS p99_sparkline,
 		       arrayMap(i ->
+		         toFloat64(coalesce(arrayElement(groupArray(bv_sum_dur / greatest(bv, 1) / 1e6), indexOf(groupArray(b), i)), 0)),
+		         range(0, ?)
+		       )                                                AS avg_sparkline,
+		       arrayMap(i ->
 		         toFloat64(coalesce(arrayElement(groupArray(bv_p50), indexOf(groupArray(b), i)), 0)),
 		         range(0, ?)
 		       )                                                AS p50_sparkline,
@@ -726,11 +732,11 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 	for rows.Next() {
 		var r EndpointRow
 		var errRate, avgMs, p50Ms, p90Ms, p95Ms, p99Ms *float64
-		var sparkline, errorsSparkline, p99Sparkline, p50Sparkline, p95Sparkline []float64
+		var sparkline, errorsSparkline, p99Sparkline, avgSparkline, p50Sparkline, p95Sparkline []float64
 		if err := rows.Scan(
 			&r.Service, &r.Path,
 			&r.Calls, &r.Errors, &errRate, &avgMs, &p50Ms, &p90Ms, &p95Ms, &p99Ms,
-			&sparkline, &errorsSparkline, &p99Sparkline, &p50Sparkline, &p95Sparkline,
+			&sparkline, &errorsSparkline, &p99Sparkline, &avgSparkline, &p50Sparkline, &p95Sparkline,
 			&r.SlowTraceID, &r.ErrorTraceID,
 		); err != nil {
 			return nil, err
@@ -745,7 +751,7 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 		r.Sparkline = sparkline
 		r.ErrorsSparkline = errorsSparkline
 		r.P99Sparkline = p99Sparkline
-		r.P50Sparkline, r.P95Sparkline = p50Sparkline, p95Sparkline
+		r.AvgSparkline, r.P50Sparkline, r.P95Sparkline = avgSparkline, p50Sparkline, p95Sparkline
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
@@ -998,7 +1004,7 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 	allArgs = append(allArgs, args...)
 	// Three sparkline arrayMaps, each parameterised by
 	// sparkBuckets → three ? placeholders for range(0, ?).
-	allArgs = append(allArgs, sparkBuckets, sparkBuckets, sparkBuckets, sparkBuckets, sparkBuckets, limit)
+	allArgs = append(allArgs, sparkBuckets, sparkBuckets, sparkBuckets, sparkBuckets, sparkBuckets, sparkBuckets, limit)
 	// v0.5.403 — HTTP status-class breakdown. 2026-12-18 (Endpoints tur 1,
 	// EP-1): reads the http_status COLUMN, the same source as the sidecar
 	// pills and the Status funnel (intDiv(http_status, 100)). The converter
@@ -1077,6 +1083,10 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 		         range(0, ?)
 		       )                                                AS p99_sparkline,
 		       arrayMap(i ->
+		         toFloat64(coalesce(arrayElement(groupArray(bv_sum_dur / greatest(bv, 1) / 1e6), indexOf(groupArray(b), i)), 0)),
+		         range(0, ?)
+		       )                                                AS avg_sparkline,
+		       arrayMap(i ->
 		         toFloat64(coalesce(arrayElement(groupArray(bv_p50), indexOf(groupArray(b), i)), 0)),
 		         range(0, ?)
 		       )                                                AS p50_sparkline,
@@ -1099,13 +1109,13 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 	for rows.Next() {
 		var r EndpointRow
 		var avgMs, p50Ms, p90Ms, p95Ms, p99Ms, errRate *float64
-		var sparkline, errorsSparkline, p99Sparkline, p50Sparkline, p95Sparkline []float64
+		var sparkline, errorsSparkline, p99Sparkline, avgSparkline, p50Sparkline, p95Sparkline []float64
 		var methods []string
 		if err := rows.Scan(
 			&r.Service, &r.Path, &r.Method, &methods,
 			&r.Calls, &r.Errors, &errRate, &avgMs, &p50Ms, &p90Ms, &p95Ms, &p99Ms,
 			&r.Http2xx, &r.Http3xx, &r.Http4xx, &r.Http5xx,
-			&sparkline, &errorsSparkline, &p99Sparkline, &p50Sparkline, &p95Sparkline,
+			&sparkline, &errorsSparkline, &p99Sparkline, &avgSparkline, &p50Sparkline, &p95Sparkline,
 		); err != nil {
 			return nil, err
 		}
@@ -1120,7 +1130,7 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 		r.Sparkline = sparkline
 		r.ErrorsSparkline = errorsSparkline
 		r.P99Sparkline = p99Sparkline
-		r.P50Sparkline, r.P95Sparkline = p50Sparkline, p95Sparkline
+		r.AvgSparkline, r.P50Sparkline, r.P95Sparkline = avgSparkline, p50Sparkline, p95Sparkline
 		out = append(out, r)
 	}
 	return out, rows.Err()

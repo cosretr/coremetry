@@ -167,7 +167,7 @@ describe('Endpoints / endpoint detayı / HTTP metrikleri — Türkçe arayüzde 
       'Latency Yüzdelikleri (p50 / p90 / p95 / p99)', 'P95 gecikme (route)', '5xx Hataları (Route bazında)', 'Endpoint Detayları',
       'seçili zaman aralığı', 'Downstream Bağımlılıkları (svc-a →)', 'Bağlantı Hataları', 'Hata Tipleri (error_type)',
       'Kaynak: VictoriaMetrics · OpenTelemetry HTTP semconv metrikleri', 'Yüzdelikler histogram kovalarından hesaplanır',
-      'Gecikme yüzdeliği', 'RED şeridinin kaynağı', 'Kaynak: HAM spans', 'Sıralama havuzu',
+      'Gecikme ölçüsü', 'RED şeridinin kaynağı', 'Kaynak: HAM spans', 'Sıralama havuzu',
     ]) expect(r.text, tr).toContain(tr);
   });
 });

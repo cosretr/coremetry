@@ -2111,6 +2111,12 @@ export const api = {
   // v0.10.2687 — gruplu listede AÇILAN grubun hedefleri (önceden çekilmez).
   externalGroup: (params: { group: string; from: number; to: number; env?: string; scope?: import('./types').OutboundScope }, signal?: AbortSignal) =>
     get<import('./types').ExternalGroupPage>(`/api/external/group?${qs(params)}`, signal),
+  // v0.10.2689 — grubun bütün hedeflerindeki yollar; path = o yolun hedefleri.
+  externalGroupPaths: (params: {
+    group: string; from: number; to: number; env?: string; scope?: import('./types').OutboundScope;
+    q?: string; method?: string; sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number; path?: string;
+  }, signal?: AbortSignal) =>
+    get<import('./types').ExternalGroupPathsPage>(`/api/external/group/paths?${qs(params)}`, signal),
   // Host detayı — RED özeti + trend (1m/5m; v0.10.2673: ≤ 1 sa canlı pencerede
   // 10 sn, trendBucketSec) + çağıranlar + ilk 10 yol.
   // /external/host sayfası ve topoloji düğüm kartı (yalnız açılınca).

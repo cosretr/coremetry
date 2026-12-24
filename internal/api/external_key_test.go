@@ -79,7 +79,7 @@ func TestExternalKeyHashesEveryInput(t *testing.T) {
 func TestExternalRoutesRegistered(t *testing.T) {
 	mux := http.NewServeMux()
 	(&Server{}).registerExternalRoutes(mux)
-	for _, p := range []string{"/api/external", "/api/external/group", "/api/external/host", "/api/external/host/paths"} {
+	for _, p := range []string{"/api/external", "/api/external/group", "/api/external/group/paths", "/api/external/host", "/api/external/host/paths"} {
 		req := httptest.NewRequest(http.MethodGet, p+"?host=x", nil)
 		if _, pat := mux.Handler(req); pat != "GET "+p {
 			t.Errorf("%s → %q", p, pat)
@@ -90,10 +90,12 @@ func TestExternalRoutesRegistered(t *testing.T) {
 // v0.10.2687 — biçimi bozuk grup anahtarı okuma yapmadan 400.
 func TestExternalGroupRejectsBadKey(t *testing.T) {
 	for _, g := range []string{"", "caller:", "svc", "caller:" + strings.Repeat("x", externalGroupMax)} {
-		w := httptest.NewRecorder()
-		(&Server{}).getExternalGroup(w, httptest.NewRequest(http.MethodGet, "/api/external/group?group="+g, nil))
-		if w.Code != http.StatusBadRequest {
-			t.Errorf("group=%.20q → %d", g, w.Code)
+		for name, h := range map[string]http.HandlerFunc{"group": (&Server{}).getExternalGroup, "group/paths": (&Server{}).getExternalGroupPaths} {
+			w := httptest.NewRecorder()
+			h(w, httptest.NewRequest(http.MethodGet, "/api/external/"+name+"?group="+g, nil))
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("%s group=%.20q → %d", name, g, w.Code)
+			}
 		}
 	}
 }

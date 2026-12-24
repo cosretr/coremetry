@@ -155,6 +155,14 @@ export function quantileQuery(s: HttpScope, windowSec: number, p: number, by = '
   return scaleS(F, `histogram_quantile(${p}, sum by (le${by ? ', ' + by : ''}) (rate(${F.names.bucket}${serverSel(s)}[${R}])))`);
 }
 
+/** Ortalama gecikme serisi: rate(_sum) / rate(_count); süzgeç ve kırılım quantileQuery ile aynı. */
+export function avgQuery(s: HttpScope, windowSec: number, by = ''): string {
+  const R = rateWindow(windowSec);
+  const F = famOf(s);
+  const agg = (m: string) => `sum${by ? ` by (${by})` : ''} (rate(${m}${serverSel(s)}[${R}]))`;
+  return scaleS(F, `${agg(F.names.sum)} / ${agg(F.names.count)}`);
+}
+
 export interface HttpWindowQueries {
   total: string; err5Count: string; avg: string;
   p50: string; p95: string; p99: string; err5: string; err4: string;
@@ -386,7 +394,7 @@ export function sliTone(v: unknown): HttpTone {
 /** Sabit seri renkleri (CSS token adı): status sınıfları ve yüzdelikler. */
 export const HTTP_SERIES_TOKENS: Readonly<Record<string, string>> = {
   '2xx': '--ok', '3xx': '--info', '4xx': '--orange', '5xx': '--err',
-  p50: '--ok', p90: '--warn', p95: '--orange', p99: '--err',
+  avg: '--info', p50: '--ok', p90: '--warn', p95: '--orange', p99: '--err',
 };
 
 /** Token → çözülmüş renk haritası (resolve: CSS değişkeni okuyucu). */
@@ -570,8 +578,9 @@ export function endpointFilter(ep: EndpointIdentity): string {
   return serverSel(endpointScope(ep));
 }
 
-export type LatQ = 'p50' | 'p95' | 'p99';
-const LAT_P: Record<LatQ, number> = { p50: 0.5, p95: 0.95, p99: 0.99 };
+/** Endpoint gecikme seçicisi (?lat=); v0.10.2689 operatör: "P50 yerine average olsun". */
+export const LAT_QS = ['avg', 'p95', 'p99'] as const;
+export type LatQ = typeof LAT_QS[number];
 
 export interface EndpointHttpQuery { id: string; expr: string; instant: boolean }
 
@@ -590,11 +599,11 @@ export function endpointHttpQueries(ep: EndpointIdentity, windowSec: number, opt
     { id: 'rateByRoute', expr: tab.rateByRoute, instant: false },
     { id: 'err5ByRoute', expr: tab.err5ByRoute, instant: false },
     { id: 'err4ByRoute', expr: tab.err4ByRoute, instant: false },
-    { id: 'p50', expr: tab.p50, instant: false },
+    { id: 'avg', expr: avgQuery(sc, windowSec), instant: false },
     { id: 'p90', expr: tab.p90, instant: false },
     { id: 'p95', expr: tab.p95, instant: false },
     { id: 'p99', expr: tab.p99, instant: false },
-    { id: 'latByRoute', expr: quantileQuery(sc, windowSec, LAT_P[opts.latQ], byMR), instant: false },
+    { id: 'latByRoute', expr: opts.latQ === 'avg' ? avgQuery(sc, windowSec, byMR) : quantileQuery(sc, windowSec, opts.latQ === 'p95' ? 0.95 : 0.99, byMR), instant: false },
     { id: 'statusCodes', expr: tab.statusCodes, instant: true },
     { id: 'wTotal', expr: w.total, instant: true },
     { id: 'wErr5', expr: w.err5Count, instant: true },

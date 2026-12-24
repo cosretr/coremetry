@@ -208,6 +208,7 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		"outbound_path_raw.go":      true, // 2026-12-20 — odak yolunun ham 10 sn serisi (spans + outbound_summary_1m); state yok
 		"outbound_read.go":          true, // v0.10.2669 — outbound_summary_{1m,5m} + topology_edges_5m / service_summary_5m kapsam alt sorgusu; state yok
 		"outbound_groups.go":        true, // v0.10.2687 — yalnız outbound_summary_* okur
+		"outbound_group_paths.go":   true, // v0.10.2689 — yalnız outbound_summary_* okur
 		"db_capacity.go":            true, // metric_points
 		"endpoints_detail.go":       true, // spans
 		// v0.9.839 — SAF telemetri: iki FROM'u da spans (rotanın giriş

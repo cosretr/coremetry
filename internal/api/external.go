@@ -10,6 +10,7 @@ package api
 //
 //	GET /api/external?from=&to=&env=&scope=&q=&view=grouped
 //	GET /api/external/group?group=&from=&to=&env=&scope=
+//	GET /api/external/group/paths?group=&from=&to=&env=&scope=&q=&method=&sort=&order=&limit=&offset=&path=
 //	GET /api/external/host?host=&from=&to=&env=&scope=
 //	GET /api/external/host/paths?host=&from=&to=&env=&scope=&q=&method=&sort=&order=&limit=&offset=&path=
 //
@@ -57,6 +58,7 @@ func init() { registerRoutesExtra("external", (*Server).registerExternalRoutes) 
 func (s *Server) registerExternalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/external", s.getExternalHosts)
 	mux.HandleFunc("GET /api/external/group", s.getExternalGroup)
+	mux.HandleFunc("GET /api/external/group/paths", s.getExternalGroupPaths)
 	mux.HandleFunc("GET /api/external/host", s.getExternalHostDetail)
 	mux.HandleFunc("GET /api/external/host/paths", s.getExternalHostPaths)
 }
@@ -78,15 +80,15 @@ const (
 // eklenirse BURAYA eklenir; externalKey hepsini hash'ler
 // (external_key_test.go her alanın anahtarı değiştirdiğini pinler).
 type externalKeyInput struct {
-	Kind    string // list | grouped | group | host | paths
+	Kind    string // list | grouped | group | group-paths | host | paths
 	Host    string
 	Path    string
 	HasPath bool // ?path= verildi mi ("" = URL'siz yol, odak yok'tan ayrı)
 	Env     string
 	Scope   chstore.OutboundScope
 	Q       string
-	Method  string // yalnız paths (v0.10.2671)
-	Group   string // yalnız group (v0.10.2687): caller:<servis> | rest
+	Method  string // yalnız paths / group-paths (v0.10.2671)
+	Group   string // yalnız group / group-paths (v0.10.2687): caller:<servis> | rest
 	Sort    string
 	Order   string
 	Limit   int
@@ -234,36 +236,83 @@ func (s *Server) getExternalHostPaths(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, bad)
 		return
 	}
-	qs := r.URL.Query()
-	var focus *string
-	hasPath := qs.Has("path")
-	path := qs.Get("path")
-	if hasPath {
-		if len(path) > externalPathMax {
-			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("path en çok %d bayt", externalPathMax))
-			return
-		}
-		focus = &path
-	}
-	method := strings.TrimSpace(qs.Get("method"))
-	if len(method) > externalMethodMax {
-		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("method en çok %d bayt", externalMethodMax))
+	pq, bad := parseExternalPaths(r, chstore.ParseOutboundPathsSort)
+	if bad != "" {
+		writeJSONError(w, http.StatusBadRequest, bad)
 		return
 	}
-	srt := chstore.ParseOutboundPathsSort(qs.Get("sort"), qs.Get("order"))
-	order := "asc"
-	if srt.Desc {
-		order = "desc"
-	}
-	// Clamp anahtarın ÖNÜNDE (crafted ?limit= sınırsız ayrı girdi basmasın).
-	limit, offset := chstore.ClampOutboundPaging(parseInt(qs.Get("limit"), 50), parseInt(qs.Get("offset"), 0), 50)
 	plan := s.store.OutboundPlan(r.Context(), c.from, c.to)
-	key := externalKey(externalKeyInput{Kind: "paths", Host: host, Path: path, HasPath: hasPath,
-		Env: c.env, Scope: c.scope, Q: c.q, Method: method, Sort: srt.Key, Order: order, Limit: limit, Offset: offset,
-		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)})
+	key := externalKey(pq.key(externalKeyInput{Kind: "paths", Host: host, Env: c.env, Scope: c.scope, Q: c.q,
+		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)}))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		rq := c.readQuery()
-		rq.Method = method
-		return s.store.GetOutboundHostPaths(ctx, plan, host, rq, srt, limit, offset, focus)
+		rq.Method = pq.method
+		return s.store.GetOutboundHostPaths(ctx, plan, host, rq, pq.sort, pq.limit, pq.offset, pq.focus)
 	})
+}
+
+// getExternalGroupPaths — v0.10.2689: grubun bütün hedeflerindeki yollar
+// (+ ?path=: o yolun çağrıldığı hedefler).
+func (s *Server) getExternalGroupPaths(w http.ResponseWriter, r *http.Request) {
+	group := r.URL.Query().Get("group")
+	if len(group) > externalGroupMax || !chstore.ValidOutboundGroupKey(group) {
+		writeJSONError(w, http.StatusBadRequest, "group geçersiz")
+		return
+	}
+	c, bad := parseExternalCommon(r)
+	if bad != "" {
+		writeJSONError(w, http.StatusBadRequest, bad)
+		return
+	}
+	pq, bad := parseExternalPaths(r, chstore.ParseOutboundGroupPathsSort)
+	if bad != "" {
+		writeJSONError(w, http.StatusBadRequest, bad)
+		return
+	}
+	plan := s.store.OutboundPlan(r.Context(), c.from, c.to)
+	key := externalKey(pq.key(externalKeyInput{Kind: "group-paths", Group: group, Env: c.env, Scope: c.scope, Q: c.q,
+		Table: plan.Table, MV: plan.MV, Bucket: cacheBucket(c.from, c.to)}))
+	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
+		rq := c.readQuery()
+		rq.Method = pq.method
+		return s.store.GetOutboundGroupPaths(ctx, plan, group, rq, pq.sort, pq.limit, pq.offset, pq.focus)
+	})
+}
+
+// externalPathsQuery — iki yol tablosunun (host, grup) ortak girdileri.
+type externalPathsQuery struct {
+	focus         *string // ?path=; nil = odak yok ("" = URL'siz yol)
+	method        string
+	sort          chstore.OutboundPathsSort
+	limit, offset int
+}
+
+func parseExternalPaths(r *http.Request, parseSort func(key, order string) chstore.OutboundPathsSort) (externalPathsQuery, string) {
+	qs := r.URL.Query()
+	q := externalPathsQuery{method: strings.TrimSpace(qs.Get("method")), sort: parseSort(qs.Get("sort"), qs.Get("order"))}
+	if qs.Has("path") {
+		path := qs.Get("path")
+		if len(path) > externalPathMax {
+			return q, fmt.Sprintf("path en çok %d bayt", externalPathMax)
+		}
+		q.focus = &path
+	}
+	if len(q.method) > externalMethodMax {
+		return q, fmt.Sprintf("method en çok %d bayt", externalMethodMax)
+	}
+	// Clamp anahtarın ÖNÜNDE (crafted ?limit= sınırsız ayrı girdi basmasın).
+	q.limit, q.offset = chstore.ClampOutboundPaging(parseInt(qs.Get("limit"), 50), parseInt(qs.Get("offset"), 0), 50)
+	return q, ""
+}
+
+// key — ortak girdileri önbellek anahtarına yazar.
+func (q externalPathsQuery) key(in externalKeyInput) externalKeyInput {
+	if q.focus != nil {
+		in.Path, in.HasPath = *q.focus, true
+	}
+	in.Method, in.Sort, in.Order, in.Limit, in.Offset = q.method, q.sort.Key, "asc", q.limit, q.offset
+	if q.sort.Desc {
+		in.Order = "desc"
+	}
+	return in
 }

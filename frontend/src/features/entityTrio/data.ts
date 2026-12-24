@@ -187,7 +187,7 @@ const meanOf = (ss: SpanMetricSeries[] | null | undefined) => { const v = ptsOf(
 
 /** Endpoint span RED'i — klasik EndpointDetail span kipi: /api/endpoints satırı + bucketsToSeries. */
 function spanEndpointRed(row: EndpointRow | undefined, range: TimeRange, windowSec: number, pending: boolean, error: boolean): RedSeries {
-  const ser = row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], p50: [], p95: [] };
+  const ser = row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], avg: [], p50: [], p95: [] };
   return {
     state: pending ? 'pending' : error ? 'error' : row ? 'ok' : 'nometric', source: 'span',
     rps: ser.calls, errPct: ser.errors, p95: ser.p95.length ? ser.p95 : ser.p99, p50: ser.p50,

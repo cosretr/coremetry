@@ -32,11 +32,11 @@ describe('dbTrendGrid', () => {
   it('Hata % ve süre: boş kova değersiz (asla 0); ölçülmüş 0 korunur', () => {
     const g = dbTrendGrid(pts, 60, from, to);
     expect(vals(g.errors)).toEqual([10, null, null, null, 0, null, null, null, null, null, 10]);
-    for (const s of [g.avg, g.p50, g.p99]) {
+    for (const s of [g.avg, g.p99]) {
       expect(vals(s).filter(v => v === 0)).toEqual([]);
       expect(vals(s)[1]).toBeNull();
     }
-    expect([vals(g.avg)[0], vals(g.p50)[0], vals(g.p99)[0]]).toEqual([12, 9, 40]);
+    expect([vals(g.avg)[0], vals(g.p99)[0]]).toEqual([12, 40]);
   });
 
   it('ızgara pencere başından kova hizasıyla başlar (5 dk)', () => {

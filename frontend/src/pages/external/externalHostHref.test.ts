@@ -4,7 +4,7 @@
 // indiği pinlenir.
 import { describe, it, expect } from 'vitest';
 import {
-  externalHostHref, externalDrawerRedirect, externalHostFromEntityId, externalEntityId,
+  externalHostHref, externalGroupHref, externalDrawerRedirect, externalHostFromEntityId, externalEntityId,
 } from './externalHostHref';
 import { entityTargetHref, entityTargetKind, entityTargetName } from '@/lib/entityKinds';
 import { entityHref } from '@/lib/entityHref';
@@ -21,6 +21,11 @@ describe('externalHostHref', () => {
     // v0.10.2671 — "Tümü" kapsamı taşınır, varsayılan "Dış" yazılmaz.
     expect(externalHostHref(HOST, { range: '1h', scope: 'all' })).toBe('/external/host?host=api.example.test&range=1h&scope=all');
     expect(externalHostHref(HOST, { scope: 'external' })).toBe('/external/host?host=api.example.test');
+  });
+
+  it('grup adresi ve yol odağı (v0.10.2689)', () => {
+    expect(externalGroupHref('caller:svc-a', { range: '1h', scope: 'all' })).toBe('/external/group?group=caller%3Asvc-a&range=1h&scope=all');
+    expect(externalHostHref(HOST, { path: '/v1/{id}' })).toBe('/external/host?host=api.example.test&path=%2Fv1%2F%7Bid%7D');
   });
 
   it('host adı kodlanır (":" "/" taşıyabilir)', () => {

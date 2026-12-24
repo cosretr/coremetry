@@ -67,6 +67,8 @@ type ExternalPathRow struct {
 	P50Ms     float64  `json:"p50Ms,omitempty"`
 	P95Ms     float64  `json:"p95Ms,omitempty"`
 	Methods   []string `json:"methods,omitempty"`
+	// Targets — yalnız grup yol tablosu (outbound_group_paths.go): yolun görüldüğü hedef.
+	Targets uint64 `json:"targets,omitempty"`
 }
 
 // externalPathsMaxWindow — ham spans okumasının azami geriye bakışı.
