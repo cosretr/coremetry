@@ -33,6 +33,7 @@ import { RED_CHART_HEIGHT, redSeriesColor } from '@/lib/chart/redChart';
 import { dbTrendPanelTitle } from './trendBucket';
 import { dbTrendGrid, dbTrendBridgeBuckets, type DbTrendGrid } from './trendGrid';
 import type { DatabaseRef } from './databaseParam';
+import { encodeRange } from '@/lib/urlState';
 import { addressScopeNotice } from './addressScope';
 import { errRatePpDelta } from './errRateDelta';
 import { TrendDelta } from '@/components/TrendDelta';
@@ -498,7 +499,7 @@ export function DatabaseCallersSection({ callers, range, env, refObj }: {
               return (
                 <tr key={`${c.service}|${c.pod}|${i}`} className="cv-row">
                   <td title={c.service}>
-                    <EntityLink to={{ kind: 'service', name: c.service, opts: { range } }} className="mono">
+                    <EntityLink to={{ kind: 'service', name: c.service, opts: { range, env } }} className="mono">
                       {c.service}
                     </EntityLink>
                     {/* v0.9.1367 — LOG PİVOTU. Trace pivotu sayfanın
@@ -526,7 +527,11 @@ export function DatabaseCallersSection({ callers, range, env, refObj }: {
                       </Link>
                     )}
                   </td>
-                  <DataTableCell dt={dt} col="pod" row={c} value={c.pod} />
+                  {c.cluster && c.namespace ? (
+                    <DataTableCell dt={dt} col="pod" row={c} title={c.pod}>
+                      <EntityLink to={{ kind: 'pod', ref: { pod: c.pod, cluster: c.cluster, namespace: c.namespace, service: c.service, range: encodeRange(range) } }}>{c.pod}</EntityLink>
+                    </DataTableCell>
+                  ) : <DataTableCell dt={dt} col="pod" row={c} value={c.pod} />}
                   <DataTableCell dt={dt} col="calls" row={c} value={fmtNum(c.spanCount)} />
                   <DataTableCell dt={dt} col="errRate" row={c}>
                     <span className={`badge ${errCls}`} style={{ fontSize: 9 }}>

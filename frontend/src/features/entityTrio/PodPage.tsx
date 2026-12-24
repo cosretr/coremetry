@@ -33,7 +33,7 @@ import { bytesText, PodTable, RedTable } from './tables';
 import { useS } from './i18n';
 
 import { useEntityEnabled, useEntity, useEntityContainers, useEntityPaths } from '@/lib/queries';
-import { entityHref, entityLiveness } from '@/lib/entityHref';
+import { entityHref, entityLiveness, nodeHref } from '@/lib/entityHref';
 import { PodIdentityLine } from '@/pages/pod/PodIdentityLine';
 import { PodMetaRow, type PodMeta } from '@/pages/pod/PodMetaRow';
 import { podAgeText, podVersion } from '@/pages/pod/podMeta';
@@ -193,8 +193,10 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   }, [podsQs, key.cluster, key.namespace, w.windowSec, selfId]);
   const memRatio = siblingRatio(siblings, selfId, x => x.memBytes);
 
+  const nodeTo = nodeHref(detail?.entity.clusterId, node, w.range);
   const stack: StackLine[] = [
-    { kind: 'node', label: s('stack.node'), value: node ? <span className="mono">{node}</span> : s('stack.unknown') },
+    { kind: 'node', label: s('stack.node'), value: !node ? s('stack.unknown')
+      : nodeTo ? <Link to={nodeTo} className="mono">{node}</Link> : <span className="mono">{node}</span> },
     { kind: 'workload', label: s('stack.workload'), value: workload && podMeta.workload?.href ? <Link to={podMeta.workload.href} className="mono">{podMeta.workload.label}</Link> : s('stack.unknown') },
     { kind: 'pod', label: s('stack.pod'), value: <span className="mono">{key.pod}</span>, here: true },
     { kind: 'service', label: s('stack.service'), value: services.length === 1 ? <Link to={nav.hopHref('service', services[0])}>{services[0]}</Link> : s('stack.nSvcs', { n: services.length }) },
@@ -305,7 +307,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
             <PodTable rows={siblings} storageKey="trio-pod-siblings" nowMs={nowMs}
               ctx={{
                 hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
-                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.siblings'),
+                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.siblings'), range: nav.keep.range,
                 state: podsQs.some(q => q.isPending) ? { kind: 'loading' } : { kind: 'empty', message: s('e.nodata') },
               }} />
           </Card>

@@ -179,8 +179,12 @@ func dbDetailNameFilter(expr, dbName string) (string, []any) {
 // calls are always CLIENT-kind by OTel convention; the column
 // would always read the same.
 type DBCallerBreakdown struct {
-	Service    string  `json:"service"`
-	Pod        string  `json:"pod"`
+	Service string `json:"service"`
+	Pod     string `json:"pod"`
+	// v0.10.2693 — pod'un kimliği (yalnız /database; AttachDBCallerPods). Boş =
+	// bilinmiyor ya da belirsiz → ekranda pod adı bağlantısız.
+	Cluster    string  `json:"cluster,omitempty"`
+	Namespace  string  `json:"namespace,omitempty"`
 	Role       string  `json:"role,omitempty"`
 	SpanCount  uint64  `json:"spanCount"`
 	ErrorCount uint64  `json:"errorCount"`

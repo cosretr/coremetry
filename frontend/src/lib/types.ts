@@ -295,6 +295,9 @@ export interface DepTrends {
 export interface DBCallerBreakdown {
   service: string;
   pod: string;
+  /** v0.10.2693 — pod'un kimliği (yalnız /database); yok = bilinmiyor / belirsiz → bağlantısız ad. */
+  cluster?: string;
+  namespace?: string;
   // Role is set only for messaging breakdowns (span.kind:
   // producer / consumer / client / server / internal). Empty
   // string for DB rows since DB spans are always CLIENT.

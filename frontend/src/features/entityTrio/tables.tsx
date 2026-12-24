@@ -11,6 +11,7 @@ import { duration } from '@/lib/format/duration';
 import { bytes } from '@/lib/format/bytes';
 import { relTime } from '@/lib/format/time';
 import { NO_DATA } from '@/lib/format/lang';
+import { clusterHref } from '@/lib/entityHref';
 import { podColumns, redColumns, ratioView, type PodRowT, type RatioValue, type RedRowT } from './columns';
 import { useS } from './i18n';
 
@@ -42,6 +43,8 @@ interface TableCtx<T> {
   onOpen: (row: T) => void;
   state: DataTableStateInput<T>;
   ariaLabel: string;
+  /** Sayfanın aralığı: cluster bağlantısı aynı pencereyi açar. */
+  range?: string | null;
 }
 
 export function PodTable({ rows, storageKey, ctx, nowMs }: { rows: PodRowT[]; storageKey: string; ctx: TableCtx<PodRowT>; nowMs: number }) {
@@ -54,7 +57,7 @@ export function PodTable({ rows, storageKey, ctx, nowMs }: { rows: PodRowT[]; st
         ? <span>{r.name} <span className="badge b-gray">{s('st.this')}</span></span>
         : <RowLink to={ctx.hrefOf(r)} className="trio-el" title={`${r.cluster}/${r.namespace}/${r.name}`}>{r.name}</RowLink>;
       case 'cluster': return r.cluster && r.cluster !== '?'
-        ? <RowLink to={`/clusters?cluster=${encodeURIComponent(r.cluster)}`} title={r.cluster}>{r.cluster}</RowLink> : NO_DATA;
+        ? <RowLink to={clusterHref(r.cluster, ctx.range)} title={r.cluster}>{r.cluster}</RowLink> : NO_DATA;
       case 'state': return r.phase ? r.phase
         : r.lastSeenNs == null ? NO_DATA
         : nowMs - r.lastSeenNs / 1e6 < 10 * 60_000 ? s('st.seen') : s('st.quiet', { t: relTime(r.lastSeenNs, lang, nowMs) });

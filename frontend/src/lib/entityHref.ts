@@ -8,6 +8,7 @@ import type { EntityRecord, TimeRange } from './types';
 import { windowRangeParam } from './urlState';
 import { podDetailPath } from '@/pages/service/podDetailPath';
 import { externalHostHref } from '@/pages/external/externalHostHref';
+import { clusterNamespaceHref } from '@/pages/clusters/clusterSearch';
 
 export type EntityLinkRecord = Pick<EntityRecord, 'type' | 'id' | 'name' | 'clusterId'> & { namespace?: string };
 
@@ -47,6 +48,23 @@ export function entityHref(rec: EntityLinkRecord, opts: EntityHrefOpts = {}): st
   if (opts.at) q.set('at', String(opts.at));
   if (range) q.set('range', range);
   return `/entity?${q.toString()}`;
+}
+
+/** Cluster sayfası; `cluster` = Remote Cluster adı, kimliği ya da span cluster değeri (sunucu ClusterByRef). */
+export function clusterHref(cluster: string, range?: EntityHrefOpts['range']): string {
+  return entityHref({ type: 'cluster', id: cluster, name: cluster, clusterId: cluster }, { range });
+}
+
+/** v0.10.2693 — namespace'in tek sayfası: cluster detayının namespace görünümü. */
+export function namespaceHref(cluster: string, namespace: string, range?: EntityHrefOpts['range']): string {
+  const enc = encRange(range);
+  return clusterNamespaceHref(new URLSearchParams(enc ? { range: enc } : {}), cluster, namespace);
+}
+
+/** Node sayfası. Ad çözülememiş satır (node-exporter `ip:port`) envanterde yok: null → düz metin. */
+export function nodeHref(clusterId: string | undefined, node: string, range?: EntityHrefOpts['range']): string | null {
+  if (!clusterId || !node || /:\d+$/.test(node)) return null;
+  return entityHref({ type: 'node', id: `node:${clusterId}/${node}`, name: node, clusterId }, { range });
 }
 
 export type EntityLiveness = 'live' | 'stale' | 'gone';

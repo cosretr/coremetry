@@ -1,5 +1,6 @@
 import { podCpuText, podMemText, podLimitHint, podReadyText, podReadyTone, podReadySortValue } from './podUsage';
 import { useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
@@ -46,7 +47,7 @@ interface WorkloadView extends ClusterDeploymentRow { service: string; cpuReq: n
 
 export function NamespaceDetail({
   cluster, namespace, range, fromNs, toNs, pods, podsTruncated, podState, deps, depState, depFilter,
-  onPickWorkload, workloadsNote, usedCpu, usedMem, podHref, onClusters, onCluster, onNamespaces, onZoom, onZoomReset,
+  onPickWorkload, workloadsNote, usedCpu, usedMem, podHref, nodeHref, onClusters, onCluster, onNamespaces, onZoom, onZoomReset,
 }: {
   cluster: string;
   namespace: string;
@@ -66,6 +67,8 @@ export function NamespaceDetail({
   usedCpu?: number;
   usedMem?: number;
   podHref: (r: ClusterPodRow) => string;
+  /** null = node'un sayfası yok (ad ya da cluster kimliği bilinmiyor) → düz metin. */
+  nodeHref: (cluster: string, node: string) => string | null;
   onClusters: () => void;
   onCluster: () => void;
   onNamespaces: () => void;
@@ -133,7 +136,7 @@ export function NamespaceDetail({
     { id: 'status', label: 'Status', sortValue: r => podProblemSortValue(r, waiting[r.pod]), width: 190, tone: r => cellTone(podStatusWord(r, waiting[r.pod]).tone) },
     // v0.10.2245 — OpenShift Console "Ready" (hazır / toplam container).
     { id: 'ready', label: 'Ready', sortValue: podReadySortValue, numeric: true, width: 80, tone: podReadyTone },
-    { id: 'node', label: 'Node', sortValue: r => r.node ?? '', naturalDir: 'asc', width: 160 },
+    { id: 'node', label: 'Node', sortValue: r => r.node ?? '', naturalDir: 'asc', width: 160, ownLink: true },
     // v0.10.2194 — OpenShift Console gibi mutlak kullanım; limit yüzdesi ipucu.
     { id: 'cpu', label: 'CPU', sortValue: r => r.cpuCores, numeric: true, width: 160, tone: r => ((r.cpuPct ?? 0) >= 90 ? 'err' : (r.cpuPct ?? 0) > 65 ? 'warn' : undefined) },
     { id: 'mem', label: 'Memory', sortValue: r => r.memBytes, numeric: true, width: 170, tone: r => ((r.memPct ?? 0) >= 90 ? 'err' : (r.memPct ?? 0) > 65 ? 'warn' : undefined) },
@@ -220,7 +223,11 @@ export function NamespaceDetail({
               case 'pod': return r.pod;
               case 'status': return podStatusWord(r, waiting[r.pod], lang).word || '—';
               case 'ready': return podReadyText(r) || '—';
-              case 'node': return r.node || (r.phase === 'Pending' ? t('clusters.ns.unassigned', lang) : '—');
+              case 'node': {
+                const to = r.node ? nodeHref(r.cluster, r.node) : null;
+                if (to) return <Link to={to} title={r.node} onClick={e => e.stopPropagation()}>{r.node}</Link>;
+                return r.node || (r.phase === 'Pending' ? t('clusters.ns.unassigned', lang) : '—');
+              }
               case 'cpu': return `${podCpuText(r.cpuCores, lang) || '—'} ${podLimitHint(r.cpuPct, lang)}`.trim();
               case 'mem': return `${podMemText(r.memBytes) || '—'} ${podLimitHint(r.memPct, lang)}`.trim();
               case 'restarts': return podRestartText(r, lang) || '—';

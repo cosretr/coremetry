@@ -35,7 +35,7 @@ const RANGE: TimeRange = { preset: '1h' } as TimeRange;
 
 const CALLERS: DBCallerBreakdown[] = [
   {
-    service: 'orders-api', pod: 'orders-api-7c9', spanCount: 1200,
+    service: 'orders-api', pod: 'orders-api-7c9', cluster: 'c-north', namespace: 'shop', spanCount: 1200,
     errorCount: 3, errorRate: 0.25, avgDurationMs: 12.5, p99DurationMs: 88,
   } as DBCallerBreakdown,
   {
@@ -69,6 +69,23 @@ afterEach(() => {
   act(() => { root?.unmount(); });
   host?.remove();
   host = null; root = null;
+});
+
+describe('çağıran satırı → pod ve servis bağlantısı (v0.10.2693)', () => {
+  const hrefs = (el: HTMLElement, path: string) => Array.from(el.querySelectorAll('a'))
+    .map(a => a.getAttribute('href') ?? '').filter(h => h.startsWith(path)).map(h => new URLSearchParams(h.slice(h.indexOf('?') + 1)));
+
+  it('kimliği bilinen pod sayfasına bağlanır; bilinmeyen düz metin kalır', () => {
+    const el = render();
+    const pods = hrefs(el, '/pod?');
+    expect(pods).toHaveLength(1);
+    expect(Object.fromEntries(pods[0])).toEqual({ cluster: 'c-north', namespace: 'shop', pod: 'orders-api-7c9', service: 'orders-api', range: '1h' });
+    expect(el.textContent).toContain('billing-worker-2');
+  });
+
+  it('servis bağlantısı sayfanın ortamını taşır', () => {
+    for (const q of hrefs(render('prod'), '/service?')) expect(q.get('env')).toBe('prod');
+  });
 });
 
 describe('çağıran satırı → log pivotu', () => {

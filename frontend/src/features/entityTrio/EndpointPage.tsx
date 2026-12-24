@@ -159,7 +159,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
             <PodTable rows={podRows} storageKey="trio-pods" nowMs={nowMs}
               ctx={{
                 hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
-                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.epPods'),
+                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.epPods'), range: nav.keep.range,
                 state: split.isPending ? { kind: 'loading' } : split.isError ? { kind: 'error', message: String(split.error) } : { kind: 'empty', message: s('e.nodata') },
               }} />
           </Card>

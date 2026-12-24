@@ -18814,3 +18814,15 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - Değerler tam (maskeleme yok). CSV'de `=`, `+`, `-`, `@` ile başlayan metnin başına `'` konur: tablo programı onu formül olarak çalıştırır.
 - Exceptions'ın ortam + takım kapsamı `exception_scope.go`'ya taşındı; liste ve CSV aynı işlevi kullanır. `api.go` 9443 → 9396 satır.
 - Tespit, öncelik ve bildirim değişmedi.
+
+## 2026-12-24 — v0.10.2693 — Varlık bağlantıları: node, cluster, namespace, çağıran pod
+
+- **Operatör:** `docs/frontend/entity-experience-audit.md` önerileri kabul ("Başla"). Namespace'in tek sayfası cluster detayının
+  namespace görünümüdür; `/entity?id=ns:` içeriği oraya taşınana kadar eski bağlantılar yerinde. Deployment sayfası önce mockup.
+  Pod grafiklerinde açılışta CPU (container kırılımlı), bellek ve throttling; kalanı açılınca yüklenir.
+- **Node:** Nodes satırı, namespace detayındaki Node hücresi ve pod sayfasının yığın listesi node sayfasına bağlı. Adı
+  çözülememiş satır (`ip:port`) envanterde olmadığı için düz metin kalır.
+- **Cluster:** elle yazılmış `/clusters?cluster=` adresi kalmadı (test bekçisi); aralık taşınır. Sunucuda `ClusterByRef` id ve
+  addan sonra span cluster değerine de bakar: kaydın adı span'deki değerden farklıysa bağlantı "bulunamadı"ya düşüyordu.
+- **Database:** çağıran pod, kimliği `entity_seen_5m`'de tek (cluster, namespace) gösteriyorsa pod sayfasına bağlı; yoksa ya da
+  belirsizse düz metin. Yeni kolon / MV yok; detay başına tek sınırlı ek sorgu. Çağıran servis bağlantısı ortamı taşır.

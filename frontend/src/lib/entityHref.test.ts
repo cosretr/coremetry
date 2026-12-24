@@ -1,7 +1,7 @@
 // v0.10.135 — DETAY SAYFALARI sözleşmeleri: bağlam korunur (range + at),
 // aynı pod adı iki cluster'da iki farklı link, ölü kayıt 'gone'.
 import { describe, it, expect } from 'vitest';
-import { entityHref, entityLiveness } from './entityHref';
+import { clusterHref, entityHref, entityLiveness, namespaceHref, nodeHref } from './entityHref';
 import { windowRangeParam } from './urlState';
 
 const podA = { type: 'pod' as const, id: 'pod:c-a/pay/api-1', name: 'api-1', namespace: 'pay', clusterId: 'c-a' };
@@ -11,6 +11,26 @@ const node = { type: 'node' as const, id: 'node:c-a/w1', name: 'w1', clusterId: 
 function params(href: string): URLSearchParams {
   return new URLSearchParams(href.slice(href.indexOf('?') + 1));
 }
+
+describe('clusterHref / namespaceHref / nodeHref (v0.10.2693)', () => {
+  it('cluster ve namespace bağlantısı aralığı taşır; namespace cluster detayına iner', () => {
+    expect(clusterHref('c-north', '6h')).toBe('/clusters?cluster=c-north&range=6h');
+    expect(clusterHref('c-north')).toBe('/clusters?cluster=c-north');
+    expect(Object.fromEntries(params(namespaceHref('c-north', 'shop', '6h')))).toEqual({ cluster: 'c-north', section: 'namespaces', namespace: 'shop', range: '6h' });
+  });
+  it('node: cluster kimliğiyle; kimlik yoksa ya da ad ip:port ise bağlantı yok', () => {
+    expect(nodeHref('c-a', 'w1', '6h')).toBe('/entity?id=node%3Ac-a%2Fw1&range=6h');
+    expect(nodeHref(undefined, 'w1')).toBeNull();
+    expect(nodeHref('c-a', '10.0.0.7:9100')).toBeNull();
+    expect(nodeHref('c-a', '')).toBeNull();
+  });
+  // Tek üretici: elle yazılmış cluster adresi aralığı düşürüyordu.
+  it('kaynakta elle yazılmış /clusters adresi yok (yalnız entityHref ve clusterSearch)', () => {
+    const files = import.meta.glob('/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const hits = Object.entries(files).filter(([p, s]) => !p.includes('.test.') && /[`'"]\/clusters\?/.test(s)).map(([p]) => p).sort();
+    expect(hits).toEqual(['/src/lib/entityHref.ts', '/src/pages/clusters/clusterSearch.ts']);
+  });
+});
 
 describe('entityHref', () => {
   it('same pod name in two clusters → two different links carrying the cluster', () => {

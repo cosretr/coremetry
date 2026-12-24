@@ -2597,7 +2597,7 @@ export const api = {
   // Remote-cluster pod metrics (/clusters yüzeyi). Fan-out is the
   // CALLER's: one request per cluster so each rides its own cache
   // slot and fails independently (audit §6).
-  clusterSources: () => get<{ clusters: string[] }>(`/api/clusters/sources`),
+  clusterSources: () => get<{ clusters: string[]; entries?: { id: string; name: string }[] }>(`/api/clusters/sources`),
   // ── v0.10.1306 — PromQL konsolu range sorgusu (editor+, audit promql.query);
   // /metrics PromQL sekmesi src=thanos. POST form: sorgu 8 KiB'a kadar,
   // URL'de proxy sınırına takılır (promql_console_routes.go "NEDEN GET VE POST").

@@ -27,6 +27,7 @@ import { BacktraceBody } from '@/pages/ServiceBacktrace';
 import { ServiceInfraTab } from '@/pages/service/ServiceInfraTab';
 import { useServiceHosts } from '@/pages/service/ServiceHostInfra';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { clusterHref } from '@/lib/entityHref';
 import { hostStackMode, k8sInstanceCount } from './hostStack';
 import { ServiceGitOpsTab } from '@/pages/service/ServiceGitOpsTab';
 import { ServiceHttpMetricsTab } from '@/pages/service/ServiceHttpMetricsTab';
@@ -123,7 +124,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
 
   // Servisin cluster'ları: sayfanın zaten okuduğu pod listesi (entity_seen_5m, pod → cluster); ad eşleştirme yok.
   const clusters = [...new Set((pods.data?.pods ?? []).map(p => p.cluster).filter(Boolean))].sort();
-  const clusterLink = (c: string) => <Link to={`/clusters?cluster=${encodeURIComponent(c)}`} className="mono">{c}</Link>;
+  const clusterLink = (c: string) => <Link to={clusterHref(c, nav.keep.range)} className="mono">{c}</Link>;
   // K8s dışı servis (hostStack.ts): örnekleri entity host'larıysa yığın
   // Cluster / Node / Workload / "N pod" yerine Host / OS / süreç der; k8s
   // pod'u da varsa k8s satırları kalır (pod sayısı yalnız gerçek pod'lar) ve
@@ -201,7 +202,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
             <PodTable rows={podRows} storageKey="trio-pods" nowMs={nowMs}
               ctx={{
                 hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
-                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.pods'),
+                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.pods'), range: nav.keep.range,
                 state: podsPending ? { kind: 'loading' } : { kind: 'empty', message: s('e.nodata') },
               }} />
           </Card>

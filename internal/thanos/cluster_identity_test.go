@@ -116,6 +116,17 @@ func TestClusterByIDAndName(t *testing.T) {
 	if c, ok := s.ClusterByRef("a"); !ok || c.Name != "a" {
 		t.Fatalf("ad ile de çözülmeli, alınan %+v %v", c, ok)
 	}
+	// v0.10.2693 — span cluster değeri en son yedek; id / ad önce gelir.
+	sp := &Service{cfg: Settings{Clusters: []ClusterConfig{
+		{ID: "c-11111111", Name: "north", Enabled: true, SpanClusterValue: "ocp-north", SpanClusterValues: []string{"south"}},
+		{ID: "c-22222222", Name: "south", Enabled: true},
+		{ID: "c-33333333", Name: "off", SpanClusterValue: "ocp-off"},
+	}}}
+	for ref, want := range map[string]string{"ocp-north": "north", "south": "south", "c-22222222": "south", "ocp-off": "", "": "", "yok": ""} {
+		if c, _ := sp.ClusterByRef(ref); c.Name != want {
+			t.Errorf("ClusterByRef(%q) = %q, beklenen %q", ref, c.Name, want)
+		}
+	}
 	if c, ok := s.ClusterByRef("c-aaaaaaaa"); !ok || c.Name != "a" {
 		t.Fatalf("id ile de çözülmeli, alınan %+v %v", c, ok)
 	}

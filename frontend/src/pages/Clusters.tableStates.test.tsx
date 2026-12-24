@@ -28,7 +28,7 @@ const m = vi.hoisted(() => ({
   failNodes: false, failPods: false, failDeps: false,
 }));
 const calls = vi.hoisted(() => ({
-  clusterSources: async () => ({ clusters: ['c1'] }),
+  clusterSources: async () => ({ clusters: ['c1'], entries: [{ id: 'c-0001', name: 'c1' }] }),
   clusterSummary: async (cluster: string) => ({ cluster }),
   clusters: async () => ({ clusters: ['c1'] }),
   clusterNodes: async (cluster: string) => {
@@ -107,6 +107,24 @@ beforeEach(() => {
 afterEach(() => {
   if (root) act(() => root!.unmount());
   host?.remove(); host = null; root = null;
+});
+
+describe('Clusters — node bağlantıları (v0.10.2693)', () => {
+  it('Nodes satırı node sayfasına; adı çözülememiş (ip:port) satır düz metin', async () => {
+    m.nodes = [node('worker-1'), node('10.0.0.7:9100')];
+    const el = await mount('/clusters?cluster=c1&section=nodes&range=6h');
+    const hrefs = [...el.querySelectorAll('tbody a')].map(a => a.getAttribute('href'));
+    expect(new Set(hrefs)).toEqual(new Set(['/entity?id=node%3Ac-0001%2Fworker-1&range=6h']));
+  });
+
+  it('namespace detayındaki Node hücresi node sayfasına', async () => {
+    m.pods = [{ ...pod('p1'), node: 'worker-1' }];
+    const el = await mount('/clusters?cluster=c1&section=namespaces&namespace=ns1&range=6h');
+    await settleUntil(() => !!el.querySelector('a[href^="/entity?id=node"]'), 'node bağlantısı');
+    expect(el.querySelector('a[href^="/entity?id=node"]')?.textContent).toBe('worker-1');
+    // Kolon kendi bağlantısını taşır (ownLink): satır linkinin içine girmez.
+    expect(el.querySelectorAll('a a')).toHaveLength(0);
+  });
 });
 
 describe('Clusters — yenileme hatası bayat satırların üstünde görünür (v0.10.954)', () => {

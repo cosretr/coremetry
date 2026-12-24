@@ -205,7 +205,11 @@ func (s *Server) getDatabaseDetail(w http.ResponseWriter, r *http.Request) {
 	// hasPrior'suz gelir ve arayüz delta'sız çizer, bozulmaz.
 	key := dbDetailKey(system, instance, dbName, cacheBucket(from, to))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		return s.store.GetDatabaseDetail(ctx, system, instance, dbName, from, to)
+		detail, err := s.store.GetDatabaseDetail(ctx, system, instance, dbName, from, to)
+		if err == nil && detail != nil {
+			s.store.AttachDBCallerPods(ctx, detail.Callers, from, to) // v0.10.2693 — pod bağlantısı
+		}
+		return detail, err
 	})
 }
 

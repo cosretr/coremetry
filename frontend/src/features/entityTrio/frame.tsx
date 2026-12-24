@@ -21,6 +21,7 @@ import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot'
 import { useLang, useT } from '@/lib/i18n';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { absTime, clock } from '@/lib/format/time';
+import { clusterHref, namespaceHref } from '@/lib/entityHref';
 import type { TimeRange, Problem } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { refName, TABS_BY_KIND, type Kind, type Ref, type TrioTab } from './model';
@@ -216,8 +217,9 @@ export function HeadMeta({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env
     <div className="trio-eh__r2">
       {!head.ownerInChip && <span><b>{s('h.owner')}</b>{head.owner || '—'}</span>}
       <span><b>{s('h.env')}</b>{env || s('h.allEnv')}</span>
-      {!!head.clusters?.length && <span><b>{s('h.cluster')}</b><CappedList items={head.clusters} href={c => `/clusters?cluster=${encodeURIComponent(c)}`} /></span>}
-      {!!head.namespaces?.length && <span><b>{s('f.ns')}</b><CappedList items={head.namespaces} /></span>}
+      {!!head.clusters?.length && <span><b>{s('h.cluster')}</b><CappedList items={head.clusters} href={c => clusterHref(c, nav.keep.range)} /></span>}
+      {!!head.namespaces?.length && <span><b>{s('f.ns')}</b><CappedList items={head.namespaces}
+        href={head.clusters?.length === 1 ? ns => namespaceHref(head.clusters![0], ns, nav.keep.range) : undefined} /></span>}
       {head.status && <span><b>{s('h.status')}</b>{head.status}</span>}
       <Chips nav={nav} fixed={head.fixedChip} />
     </div>

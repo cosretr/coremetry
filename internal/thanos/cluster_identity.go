@@ -175,12 +175,28 @@ func (s *Service) ClusterByID(id string) (ClusterConfig, bool) {
 }
 
 // ClusterByRef — `?cluster=` id YA DA ad taşıyabilir (eski URL'ler ad
-// taşır; yeni yüzeyler id). Önce id, sonra ad.
+// taşır; yeni yüzeyler id). Önce id, sonra ad; v0.10.2693 — en son span
+// cluster değeri: servis / endpoint / pod sayfaları cluster'ı span'lerden
+// bilir, kaydın adı farklıysa bağlantı "bulunamadı"ya düşüyordu. Id ve ad
+// her zaman önce gelir, yani eskiden çözülen hiçbir değer yön değiştirmez.
 func (s *Service) ClusterByRef(ref string) (ClusterConfig, bool) {
 	if c, ok := s.ClusterByID(ref); ok {
 		return c, true
 	}
-	return s.ClusterByName(ref)
+	if c, ok := s.ClusterByName(ref); ok {
+		return c, true
+	}
+	if s == nil || ref == "" {
+		return ClusterConfig{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, c := range s.cfg.Clusters {
+		if c.Enabled && c.MatchesSpanCluster(ref) {
+			return c, true
+		}
+	}
+	return ClusterConfig{}, false
 }
 
 // ReconcileClusterSettings — PUT'un kimlik/gizli birleştirmesi (saf).

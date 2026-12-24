@@ -61,6 +61,7 @@ import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import type { ClusterPodRow, ClusterNodeRow, ClusterNamespaceRow, ClusterDeploymentRow, ClusterSummary, ClusterFleetSummary, TimeRange } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { nodeHref } from '@/lib/entityHref';
 
 // /clusters — uzak OpenShift cluster'larının Thanos metrikleri.
 // v0.8.587 redesign (audit: docs/audit/clusters-overview-redesign-
@@ -168,6 +169,9 @@ export default function ClustersPage() {
     staleTime: 60_000,
   });
   const sources = sourcesQ.data?.clusters ?? [];
+  // v0.10.2693 — node satırı / hücresi node sayfasına bağlanır; kimlik cluster KİMLİĞİNİ ister (satır adı taşır).
+  const clusterIds = useMemo(() => new Map((sourcesQ.data?.entries ?? []).map(e => [e.name, e.id])), [sourcesQ.data]);
+  const nodeHrefOf = (cluster: string, node: string) => nodeHref(clusterIds.get(cluster), node, params.get('range') ?? range);
 
   // URL kaynak-of-truth (§4): ?cluster yoksa genel görünüm, varsa
   // o cluster'ın detayı. ?namespace= composable kalır (detayda pod
@@ -925,6 +929,7 @@ export default function ClustersPage() {
                       sort={{ initial: { id: 'status', dir: 'desc' }, ids: NODE_SORT_IDS }}
                       columnModel={nodeColumnModel} state={nodeState} contentVisibility={nodeRows.length > 100}
                       getRowKey={r => `${r.cluster}|${r.node}`} ariaLabel="Nodes"
+                      getRowHref={r => nodeHrefOf(r.cluster, r.node) ?? undefined}
                       renderCell={(r, c) => nodeCellContent(r, c.id, lang)} />
                   </div>
                   <TableViewBar foldable={0} expanded onExpandedChange={() => {}}
@@ -949,7 +954,7 @@ export default function ClustersPage() {
                     }, { replace: true })}
                     workloadsNote={depQ.isError && depRows.length > 0 ? staleErrNote(DEP_ERR) : undefined}
                     usedCpu={nsUsed?.cpuCores} usedMem={nsUsed?.memBytes}
-                    podHref={podHref}
+                    podHref={podHref} nodeHref={nodeHrefOf}
                     onClusters={backToOverview}
                     onCluster={() => setParams(prev => {
                       const next = new URLSearchParams(prev);

@@ -18,11 +18,11 @@ afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); host = null; 
 const nav = trioNavFrom('service', new URLSearchParams('name=svc-alpha'), () => {})!;
 const base: HeadInfo = { name: 'svc-alpha', kpis: [], stack: [], health: { state: 'none', problems: [] } as unknown as HeadInfo['health'], owner: 'team-orbit' };
 
-function mount(head: HeadInfo): HTMLElement {
+function mount(head: HeadInfo, n = nav): HTMLElement {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => { root!.render(<MemoryRouter><HeadMeta nav={nav} head={head} env="" /></MemoryRouter>); });
+  act(() => { root!.render(<MemoryRouter><HeadMeta nav={n} head={head} env="" /></MemoryRouter>); });
   return host;
 }
 const field = (h: HTMLElement, label: string) => [...h.querySelectorAll('.trio-eh__r2 > span')].find(sp => sp.querySelector('b')?.textContent === label);
@@ -34,6 +34,14 @@ describe('başlık meta satırı', () => {
     expect(c.textContent).toBe('Clusterc-north');
     expect(c.querySelector('a')?.getAttribute('href')).toBe('/clusters?cluster=c-north');
     expect(field(h, 'Namespace')?.textContent).toBe('Namespacens-shop');
+  });
+
+  it('namespace tek cluster biliniyorsa cluster detayına bağlı, aralık taşınır; çok cluster\'da düz metin', () => {
+    const h = mount({ ...base, clusters: ['c-north'], namespaces: ['ns-shop'] }, trioNavFrom('service', new URLSearchParams('name=svc-alpha&range=6h'), () => {})!);
+    expect(field(h, 'Cluster')!.querySelector('a')?.getAttribute('href')).toBe('/clusters?cluster=c-north&range=6h');
+    expect(field(h, 'Namespace')!.querySelector('a')?.getAttribute('href')).toBe('/clusters?range=6h&cluster=c-north&section=namespaces&namespace=ns-shop');
+    act(() => { root?.unmount(); }); host?.remove();
+    expect(field(mount({ ...base, clusters: ['c-a', 'c-b'], namespaces: ['ns-shop'] }), 'Namespace')!.querySelector('a')).toBeNull();
   });
 
   it('birden çok cluster: ilk iki + "+N", tam liste title\'da', () => {
