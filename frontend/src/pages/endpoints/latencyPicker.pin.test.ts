@@ -20,8 +20,10 @@ describe('endpoint gecikme seçicisi', () => {
   it('seçici URL\'de (?lat=), varsayılan avg', () => {
     const src = readFileSync(new URL('../EndpointDetail.tsx', import.meta.url), 'utf8');
     expect(src).toContain("params.get('lat')");
-    expect(src).toContain('series={series[latQ]}');
-    expect(src).toContain("aria-label={t('hm.latQ', lang)}"); // v0.10.2305 — katalogda
+    // v0.10.2695 — grafikler iki görünümün ortak dosyasında.
+    const charts = readFileSync(new URL('./SpanModeSections.tsx', import.meta.url), 'utf8');
+    expect(charts).toContain('series={series[latQ]}');
+    expect(charts).toContain("aria-label={t('hm.latQ', lang)}"); // v0.10.2305 — katalogda
     expect(t('hm.latQ', 'tr')).toBe('Gecikme ölçüsü');
   });
 });

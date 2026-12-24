@@ -60,18 +60,18 @@ export function MetricREDStrip({ res, windowSec, compare, onToggleCompare, famil
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(104px, 1fr))', gap: 8 }}>
-        <StatTile label="Calls">
+        <StatTile label={t('ep.tile.calls', lang)}>
           {v(fmtCount(cur.calls, 0, lang))}
           {compare && cur.calls !== null && <TrendDelta cur={cur.calls} prior={und(prior.calls)} kind="neutral" />}
         </StatTile>
-        <StatTile label="Errors" tone={tone}>
+        <StatTile label={t('ep.tile.errors', lang)} tone={tone}>
           {v(fmtCount(cur.errors, 0, lang))}
           {/* v0.10.2210 (operatör) — "listede yeni" rozeti yok: önceki 0 / yoksa delta çizilmez. */}
           {compare && cur.errors !== null && <TrendDelta cur={cur.errors} prior={und(prior.errors) || undefined} kind="lowerBetter" />}
         </StatTile>
-        <StatTile label="Err rate" tone={tone}>{v(fmtRatio(cur.errRate, lang))}</StatTile>
-        <StatTile label="Req/min">{v(fmtCount(cur.reqPerMin, 1, lang))}</StatTile>
-        <StatTile label="Avg">
+        <StatTile label={t('ep.tile.errRate', lang)} tone={tone}>{v(fmtRatio(cur.errRate, lang))}</StatTile>
+        <StatTile label={t('ep.tile.rpm', lang)}>{v(fmtCount(cur.reqPerMin, 1, lang))}</StatTile>
+        <StatTile label={t('ep.tile.avg', lang)}>
           {v(sec(cur.avgS))}
           {compare && cur.avgS !== null && <TrendDelta cur={cur.avgS} prior={und(prior.avgS)} kind="lowerBetter" />}
         </StatTile>
@@ -85,7 +85,7 @@ export function MetricREDStrip({ res, windowSec, compare, onToggleCompare, famil
       <LinkButton onClick={onToggleCompare}
         title={t('hm.compareTitle', lang)}
         style={{ fontSize: 11, marginTop: 6 }}>
-        {compare ? '✓ comparing to prior window' : 'compare to prior window'}
+        {t(compare ? 'ep.compareOn' : 'ep.compareOff', lang)}
       </LinkButton>
     </div>
   );

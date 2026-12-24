@@ -33,8 +33,8 @@ describe('endpoints source defaults (v0.10.454 + v0.10.788)', () => {
     expect(detail).toContain("params.get('src') === 'span' || entry ? 'span' : 'metric'");
     // v0.10.1352 — metrik kipinde satır (/api/endpoints/metric) okunmaz;
     // şerit + grafikler sekmenin PromQL'i (useHttpPromql, yalnız metrikte).
-    expect(detail).toContain("useEndpoints(refObj && detailSrc === 'span' ? {");
-    expect(detail).toContain("}, detailSrc === 'span');");
+    expect(detail).toContain("useEndpoints(refObj && detailSrc === 'span'\n    ? spanRowParams({");
+    expect(detail).toContain(": { from, to, limit: 1 }, detailSrc === 'span');");
     expect(detail).toContain("useHttpPromql(httpItems, { from, to }, detailSrc === 'metric' && !!refObj && fam.ready && httpEnvScopeReady(envScope))"); // v0.10.1429 aile
     // v0.10.2305 — metinler katalogda (TR değeri aynı).
     expect(detail).toContain("<option value=\"metric\">{t('ep.src.metric', lang)}</option>");

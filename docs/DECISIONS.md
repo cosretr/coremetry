@@ -18837,3 +18837,20 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Artık tıklayarak ulaşılamayanlar** (`docs/frontend/entity-trio-parity.md`): endpoint span kipinde sekiz karo, önceki
   pencere farkı ve P50 / P95 / P99 seçicisi (E1); pod'un tam JMX ızgarası (P1); serviste tek "yeniden dene" kutusu (S1);
   tur adımı (S2); endpoint açıklama paragrafı (E2). E1 ve P1'in yeni görünüme taşınması operatöre soruldu.
+
+## 2026-12-24 — v0.10.2695 — Endpoint span kipi ve pod JMX yeni görünümde
+
+- **Operatör:** "ok" (E1 ve P1 taşınsın mı sorusuna). Endpoint → Metrik sekmesi, kaynak span iken sekiz karo, önceki pencere farkı
+  (`?compare=1`) ve avg / p95 / p99 seçicili üç grafik (`?lat=`); tek bileşen `pages/endpoints/SpanModeSections.tsx`, klasik sayfa da onu
+  kullanır. Karo adları iki kaynakta da arayüz dilinde.
+- **Düzeltme:** yeni görünümün span satırı alt dize araması + ilk 200 satırla bulunuyordu; tam yol + method okumasına geçti
+  (`pages/endpoints/spanRow.ts`, klasik EP-12 / EP-3 ile aynı tanım).
+- **P1 kaydı yanlıştı:** `PodJmxInline` zaten keşfedilen her metriği çiziyordu. Değişen: pod sayfasının kendisine dönen "Tam detay"
+  düğmesi kalktı, grafikler 180 px, iş yükü bilinmiyorsa trace kapsamından çözülür; çözülemezse kart nedenini söyler (önceden kayboluyordu).
+- **Satır = sayfa kapsamı:** span kaynaklı endpoint satırı bütün method'ların toplamıdır; bağlantısı artık method taşımaz (önceden en
+  sık method yazılıyordu, sayfa satırdan az sayı gösterirdi). Adres method taşıyorsa (metrik satırı) yeni görünümün bütün bölümleri
+  klasik EP-3 gibi o method'a daralır: histogram, durum, exception, pod kırılımı, çağıranlar, trace listesi.
+- **Maliyet:** method taşıyan adres span kaynağında ham span okur (`forcesRaw`; klasik sayfa da öyle). Prod süresi ölçülmedi.
+- **Bilinen fark:** span kipinde grafiğe tık anı sabitlemez, Explore'u açar (metrik kipiyle aynı); an seçimi üstteki şeritte sürer.
+- **Hata metni:** okuma hatası "pencerede yok" / "bulunamadı" diye yazılmaz (endpoint grafikleri, pod JMX kartı); RPC girişi + ortam /
+  cluster süzgeci, süzgeci kaldırmayı söyler.

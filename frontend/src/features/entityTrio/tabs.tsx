@@ -49,12 +49,13 @@ export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
 }
 
 // ── Trace ──
-export interface TraceScope { service?: string; cluster?: string; pod?: string; route?: string; operation?: string }
+export interface TraceScope { service?: string; cluster?: string; pod?: string; route?: string; /** HTTP fiili — adres bir method'a daralmışsa. */ method?: string; operation?: string }
 
 function traceFilters(sc: TraceScope): string | undefined {
   const f: { k: string; op: string; v: string[] }[] = [];
   if (sc.pod) f.push({ k: 'k8s.pod.name', op: '=', v: [sc.pod] });
   if (sc.route) f.push({ k: 'http.route', op: '=', v: [sc.route] });
+  if (sc.route && sc.method) f.push({ k: 'http.method', op: '=', v: [sc.method] });
   if (sc.operation) f.push({ k: 'operation', op: '=', v: [sc.operation] });
   return f.length ? JSON.stringify(f) : undefined;
 }

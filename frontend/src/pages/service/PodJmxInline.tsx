@@ -26,7 +26,7 @@ export function jmxTitle(metrics: string[], lang: Lang = 'tr'): string {
   return metrics.some(m => /jboss|wildfly|undertow/i.test(m)) ? 'JBoss / JVM (JMX)' : 'JVM (JMX)';
 }
 
-export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx = true, onZoom, onZoomReset }: {
+export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx = true, chartHeight = 130, onZoom, onZoomReset }: {
   cluster: string;
   /** 2026-11-21 — servis runtime'ı JVM değilse (.NET / Go / Node / Python) JMX
    *  keşfi hiç yapılmaz; yalnız pod kaynak kullanımı (JVM etiketi yok). */
@@ -36,7 +36,9 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
   pod: string;
   cFrom: number;
   cTo: number;
-  onFull: () => void;
+  /** Verilmezse "Tam detay" düğmesi çizilmez (pod sayfasının kendisi). */
+  onFull?: () => void;
+  chartHeight?: number;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
 }) {
@@ -55,6 +57,8 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
     })),
   });
   const anyData = panelQs.some(q => (q.data?.series?.length ?? 0) > 0);
+  // Keşif ya da her seri okuması düştüyse "seri yok" değil, okunamadı.
+  const failed = metricsQ.isError || (panelQs.length > 0 && panelQs.every(q => q.isError));
   const loading = metricsQ.isLoading || (metrics.length > 0 && panelQs.some(q => q.isLoading) && !anyData);
 
   return (
@@ -67,10 +71,12 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
           title={jmx && metrics.length > 0 ? t('rt.src.tip', lang).replace('{m}', metrics.join(', ')).replace('{s}', RUNTIME_SOURCE_LABEL.jmx) : undefined}>
           {jmxTitle(metrics, lang)} · <span className="mono">{pod}</span>
         </span>
-        <Button variant="accent" size="sm" onClick={onFull}
-          title="Tam pod detayı (RED + infra + JMX)">
-          Tam detay → /pod
-        </Button>
+        {onFull && (
+          <Button variant="accent" size="sm" onClick={onFull}
+            title={t('jmx.fullDetailTitle', lang)}>
+            {t('jmx.fullDetail', lang)}
+          </Button>
+        )}
       </div>
       {!jmx ? (
         <PodInlineResourceCharts cluster={cluster} ns={ns} deploy={deploy}
@@ -83,7 +89,7 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
         // sebep değil.
         <>
           <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 10 }}>
-            Bu servis için Thanos'ta JMX metriği keşfedilmedi — pod'un kaynak kullanımı aşağıda.
+            {t('jmx.none', lang)}
           </div>
           <PodInlineResourceCharts cluster={cluster} ns={ns} deploy={deploy}
             pod={pod} cFrom={cFrom} cTo={cTo} onZoom={onZoom} onZoomReset={onZoomReset} />
@@ -91,7 +97,7 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
       ) : loading ? (
         <Spinner />
       ) : !anyData ? (
-        <div style={{ fontSize: 12, color: 'var(--text3)' }}>Bu pod için JMX serisi yok (pencerede veri gelmemiş olabilir).</div>
+        <div style={{ fontSize: 12, color: 'var(--text3)' }} role={failed ? 'alert' : undefined}>{t(failed ? 'jmx.failed' : 'jmx.noSeries', lang)}</div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
           {metrics.map((m, i) => {
@@ -103,7 +109,7 @@ export function PodJmxInline({ cluster, ns, deploy, pod, cFrom, cTo, onFull, jmx
               <Card key={m} header={m}>
                 {/* Madde 4 sweep — pod'un JMX panelleri ortak crosshair
                     grubu (Pod.tsx JMX bölümüyle aynı anahtar). */}
-                <MultiLineChart series={namedSeriesToSeries(data, m)} height={130}
+                <MultiLineChart series={namedSeriesToSeries(data, m)} height={chartHeight}
                   unit={unit} maxSeries={isJboss ? 40 : undefined}
                   syncKey={`podjmx:${pod}`} onZoom={onZoom} onZoomReset={onZoomReset} />
               </Card>

@@ -1,0 +1,88 @@
+// SpanModeSections — v0.10.2695. Endpoint sayfasının SPAN kipi: sekiz karo +
+// önceki pencere farkı ve üç RED grafiği (gecikme avg / p95 / p99 seçicili).
+// EndpointDetail.tsx'in yerel parçalarıydı; yeni görünüm (entityTrio) düğmesiz
+// tek görünüm olunca (v0.10.2694) oradan ulaşılamıyordu. İki sayfa AYNI
+// bileşeni ve AYNI satır okumasını (spanRow.ts) kullanır. Metrik kipinin
+// ikizi: MetricModeSections.tsx.
+//
+// Ek seri okuması YOK: grafikler satırın kendi sparkline dizilerinden (series.ts).
+import { useMemo } from 'react';
+import { LinkButton, StatTile } from '@/components/ui';
+import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
+import { Spinner } from '@/components/Spinner';
+import { TrendDelta } from '@/components/TrendDelta';
+import { duration } from '@/lib/format/duration';
+import { percent } from '@/lib/format/percent';
+import { decimal } from '@/lib/format/number';
+import { errorTone } from '@/lib/format/tone';
+import { fmtNum } from '@/lib/utils';
+import { LAT_QS, type LatQ } from '@/lib/httpMetrics';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
+import type { EndpointRow, TimeRange } from '@/lib/types';
+import { spanChartHref, type SpanChartAgg } from '@/pages/explore/spanChartHref';
+import { t, tf, useLang } from '@/lib/i18n';
+import { endpointScopeMethod, type EndpointRef } from './endpointParam';
+import { endpointIdentityFilter } from './links';
+import { MetricTile } from './MetricTile';
+import { bucketsToSeries } from './series';
+import type { SpanFailKey } from './spanRow';
+
+/** Span kipinin RED şeridi. Satır yoksa nedenini söyler, sayı uydurmaz. Yüzeyi (kart) çağıran verir. */
+export function SpanREDStrip({ row, pending, fail, compare, onToggleCompare }: {
+  row: EndpointRow | undefined; pending: boolean; fail?: SpanFailKey; compare: boolean; onToggleCompare: () => void;
+}) {
+  const lang = useLang();
+  if (pending && !row) return <Spinner />;
+  if (!row) return <div className="field-hint" role={fail ? 'alert' : undefined}>{t(fail ?? 'ep.span.noRow', lang)}</div>;
+  const tone = errorTone(row.errorRate);
+  const delta = (cur: number, prior: number | undefined, kind: 'neutral' | 'lowerBetter' = 'lowerBetter') =>
+    (compare ? <TrendDelta cur={cur} prior={prior} kind={kind} zeroPrior="new" /> : null);
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(104px, 1fr))', gap: 8 }}>
+        <StatTile label={t('ep.tile.calls', lang)}>{fmtNum(row.calls)}{delta(row.calls, row.priorCalls, 'neutral')}</StatTile>
+        {/* v0.10.2210 (operatör) — "listede yeni" rozeti yok: önceki 0 / yoksa delta çizilmez. */}
+        <StatTile label={t('ep.tile.errors', lang)} tone={tone}>{fmtNum(row.errors)}{delta(row.errors, row.priorErrors || undefined)}</StatTile>
+        <StatTile label={t('ep.tile.errRate', lang)} tone={tone}>{percent(row.errorRate, lang, { from: 'pct', digits: 2 })}</StatTile>
+        {row.reqPerMin != null && <StatTile label={t('ep.tile.rpm', lang)}>{decimal(row.reqPerMin, lang)}</StatTile>}
+        <StatTile label={t('ep.tile.avg', lang)}>{duration(row.avgMs, lang)}{delta(row.avgMs, row.priorAvgMs)}</StatTile>
+        {row.p50Ms != null && <StatTile label={'P50'}>{duration(row.p50Ms, lang)}</StatTile>}
+        {row.p95Ms != null && <StatTile label={'P95'}>{duration(row.p95Ms, lang)}</StatTile>}
+        <StatTile label={'P99'}>{duration(row.p99Ms, lang)}{delta(row.p99Ms, row.priorP99Ms)}</StatTile>
+      </div>
+      <LinkButton onClick={onToggleCompare} title={t('ep.compareNumTitle', lang)} style={{ fontSize: 11, marginTop: 6 }}>
+        {t(compare ? 'ep.compareOn' : 'ep.compareOff', lang)}
+      </LinkButton>
+    </div>
+  );
+}
+
+/** Span kipinin üç grafiği: istek, hata yüzdesi, seçicili gecikme. Grafiğe tık → Explore (aynı kimlik süzgeci). */
+export function SpanCharts({ row, pending, fail, refObj, entry, range, env, cluster, latQ, onLatQ, regions, onZoom, onZoomReset }: {
+  row: EndpointRow | undefined; pending: boolean; fail?: SpanFailKey;
+  refObj: EndpointRef; entry?: 'rpc'; range: TimeRange; env: string; cluster: string;
+  latQ: LatQ; onLatQ: (v: LatQ) => void;
+  regions?: ChartTimeRegion[]; onZoom?: (fromUnixSec: number, toUnixSec: number) => void; onZoomReset?: () => void;
+}) {
+  const lang = useLang();
+  const series = useMemo(
+    () => (row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], avg: [], p50: [], p95: [] }),
+    [row, range]);
+  const method = endpointScopeMethod(refObj, entry);
+  const href = (agg: SpanChartAgg) => spanChartHref({
+    aggs: [agg], service: refObj.service, range, env, cluster,
+    root: { join: 'AND', filters: [endpointIdentityFilter({ service: refObj.service, path: refObj.path, sig: !!refObj.sig, entry }),
+      ...(method ? [{ k: 'http.method', op: '=' as const, v: [method] }] : [])] },
+  });
+  const common = { range, regions, pending, emptyLabel: row ? undefined : t(fail ?? 'ep.span.notInWindow', lang), onZoom, onZoomReset };
+  return (
+    <div className="ov-grid ov-charts-3 ov-mb red-cards">
+      <MetricTile label={t('ep.tile.calls', lang)} storageKey="calls" series={series.calls} unit="reqps" exploreHref={href('rate')} {...common} />
+      <MetricTile label={t('ep.tile.errors', lang)} storageKey="errors" series={series.errors} unit="percent" role="error" exploreHref={href('error_rate')} {...common} />
+      <MetricTile label={tf('ep.span.lat', lang, { q: latQ === 'avg' ? t('ep.tile.avg', lang) : latQ.toUpperCase() })} storageKey={latQ}
+        chartPicker={<SegmentedControl<LatQ> size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={onLatQ}
+          options={LAT_QS.map(value => ({ value, label: value }))} />}
+        series={series[latQ]} unit="ms" exploreHref={href(latQ)} {...common} />
+    </div>
+  );
+}

@@ -5,7 +5,7 @@
 // ise span, metrik boşsa span. Klasik bölümler AYNEN gömülü (işlev eşitleme,
 // operatör 2026-11-28): HistogramSection, StatusSection, WhereTheTimeGoes,
 // Split, Callers, FailingTraces, Exceptions, OperationCard, MetricREDStrip +
-// MetricCharts (metrik kipinde), RouteAlertModal, AIExplainButton.
+// MetricCharts (metrik kipinde), SpanREDStrip + SpanCharts (span kipinde), RouteAlertModal, AIExplainButton.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -24,7 +24,7 @@ import { Button } from '@/components/shadcn/button';
 import { AIExplainButton } from '@/components/ai/AIExplainButton';
 import { IconSparkles } from '@/components/icons';
 import { RouteAlertModal } from '@/pages/alerts/RouteAlertModal';
-import { useEndpointDetail, useOperatorEvents } from '@/lib/queries';
+import { useEndpointDetail, useEndpoints, useOperatorEvents } from '@/lib/queries';
 import { useHttpPromql, useRedFamily, sectionEnvScope } from '@/lib/queries/httpMetrics';
 import { endpointHttpQueries, endpointScope, LAT_QS, type LatQ } from '@/lib/httpMetrics';
 import { httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
@@ -32,16 +32,18 @@ import { pickFamilySection } from '@/lib/redFamily';
 import { endpointAiMethod, type AISubject } from '@/lib/aiSubject';
 import { serviceHref } from '@/lib/serviceHref';
 import { tracesLink } from '@/pages/endpoints/links';
-import type { EndpointRef } from '@/pages/endpoints/endpointParam';
+import { endpointScopeMethod, type EndpointRef } from '@/pages/endpoints/endpointParam';
 import {
   HistogramSection, StatusSection, WhereTheTimeGoesSection, SplitSection, CallersSection, FailingTracesSection, ExceptionsSection,
 } from '@/pages/endpoints/detailSections';
 import { OperationCardSection } from '@/pages/endpoints/OperationCardSection';
 import { MetricREDStrip, MetricCharts } from '@/pages/endpoints/MetricModeSections';
+import { SpanCharts, SpanREDStrip } from '@/pages/endpoints/SpanModeSections';
+import { spanFailKey, spanRowOf, spanRowParams } from '@/pages/endpoints/spanRow';
 import { Spinner } from '@/components/Spinner';
 import { epLabel, parseEpId, parsePodId, scopedClusters, scopeIds, type TrioTab } from './model';
 import type { TrioNav } from './nav';
-import { useClusterRef, useEndpointSplit, useOpenProblems, useServiceMeta, useServicePods, useTrioWindow, useEndpointRed, useServiceRed } from './data';
+import { endpointRefOf, useClusterRef, useEndpointSplit, useOpenProblems, useServiceMeta, useServicePods, useTrioWindow, useEndpointRed, useServiceRed } from './data';
 import { healthFromProblems } from './health';
 import type { PodRowT, RedRowT } from './columns';
 import { podPanel, podRowsFromSplit, redPanel } from './rows';
@@ -79,12 +81,14 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
   const podRef = useClusterRef(podIdKey?.cluster ?? '');
   const podKey = podIdKey ? { ...podIdKey, cluster: podRef.span } : null;
   // Klasik bölümlerin kimliği (EndpointDetail refObj): şekil kipi yok (prototip tam route).
-  const refObj: EndpointRef = useMemo(() => ({ service, path: key.path, sig: false, ...(key.method ? { method: key.method } : {}), ...(key.family ? { family: key.family } : {}) }), [service, key.path, key.method, key.family]);
+  const refObj: EndpointRef = useMemo(() => endpointRefOf({ service, path: key.path, method: key.method, family: key.family }), [service, key.path, key.method, key.family]);
+  // Klasik EP-3: adres bir method taşıyorsa BÜTÜN bölümler o method'a daralır (şerit / karolar zaten öyle).
+  const scopeMethod = endpointScopeMethod(refObj, key.entry) || undefined;
 
   const red0 = useEndpointRed(key, state.src, w);
   const red = podKey ? { ...red0, unapplied: [`${s('kindl.pod')} ${podKey.pod}`] } : red0;
   const svcRed = useServiceRed(service, '', w, state.tab === 'genel');
-  const split = useEndpointSplit({ service, path: key.path }, w);
+  const split = useEndpointSplit({ service, path: key.path, method: scopeMethod }, w);
   const svcPods = useServicePods(service, w);
   const problems = useOpenProblems([service]);
   const health = problems.pending && !problems.items.length ? healthFromProblems(null, 'endpoint', state.id) : healthFromProblems(problems.items, 'endpoint', state.id);
@@ -101,7 +105,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
   });
   const clusterOptions = [...new Set([...(scopeCluster ? [scopeCluster] : []), ...(clustersQ.data?.clusters ?? []).map(c => c.cluster).filter(Boolean)])];
   // Klasik detay okuması (histogram, durum, hatalı trace'ler, exception'lar) — useEndpointDetail aynen.
-  const detailQ = useEndpointDetail({ service, path: key.path, from: w.from, to: w.to, ...(w.env ? { env: w.env } : {}), ...(scopeCluster ? { cluster: scopeCluster } : {}) });
+  const detailQ = useEndpointDetail({ service, path: key.path, from: w.from, to: w.to, ...(w.env ? { env: w.env } : {}), ...(scopeCluster ? { cluster: scopeCluster } : {}), ...(scopeMethod ? { method: scopeMethod } : {}) });
   const detail = detailQ.data;
 
   // Klasik metrik kipi (MetricREDStrip + MetricCharts): aynı üretici endpointHttpQueries.
@@ -118,6 +122,22 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
     [service, key.path, key.method, envScope.envSel, famSec.family, latQ]);
   const expand = useMetricsExpand({ service, rangeParam: nav.keep.range, range: w.range, src: 'vm' });
   const expandOf = (id: string) => expand(epLinks[id]);
+
+  // Klasik span kipi (v0.10.2695): sekiz karo + önceki pencere farkı + avg / p95 / p99 seçicili grafikler.
+  // Satır yalnız Metrik sekmesi açıkken okunur; kapsam (?cluster=, method) sekmenin diğer bölümleriyle aynı.
+  const spanTab = state.tab === 'metrik' && red.src?.value === 'span';
+  const spanQ = useEndpoints(spanRowParams({ refObj, entry: key.entry, from: w.from, to: w.to, env: w.env, cluster: scopeCluster, compare }), spanTab);
+  const spanRow = spanRowOf(spanQ.data?.rows, refObj);
+  const spanFail = spanFailKey(spanQ.isError, { entry: key.entry, env: w.env, cluster: scopeCluster });
+  const spanMetrics = (
+    <>
+      <Card title={s('mt.redWin')}>
+        <SpanREDStrip row={spanRow} pending={spanQ.isPending} fail={spanFail} compare={compare} onToggleCompare={() => setCompare(!compare)} />
+      </Card>
+      <SpanCharts row={spanRow} pending={spanQ.isPending} fail={spanFail} refObj={refObj} entry={key.entry} range={w.range} env={w.env} cluster={scopeCluster}
+        latQ={latQ} onLatQ={setLatQ} regions={regions} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
+    </>
+  );
 
   const podRowsAll: PodRowT[] = useMemo(() => podRowsFromSplit(split.data?.values ?? [], svcPods.data?.pods ?? [], w.windowSec), [split.data, svcPods.data, w.windowSec]);
   const podRows = podKey ? podRowsAll.filter(r => r.name === podKey.pod) : podRowsAll;
@@ -174,10 +194,10 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
       case 'zaman': return (
         <>
           <div className="trio-grid2">
-            <WhereTheTimeGoesSection refObj={refObj} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} />
-            <SplitSection refObj={refObj} from={w.from} to={w.to} env={w.env} cluster={scopeCluster} />
+            <WhereTheTimeGoesSection refObj={refObj} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} method={scopeMethod} />
+            <SplitSection refObj={refObj} from={w.from} to={w.to} env={w.env} cluster={scopeCluster} method={scopeMethod} />
           </div>
-          <OperationCardSection refObj={refObj} entry={key.entry} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} />
+          <OperationCardSection refObj={refObj} entry={key.entry} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} method={scopeMethod} />
         </>
       );
       case 'problem': return (
@@ -190,13 +210,13 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
       case 'trace': return (
         <>
           <TracesTab nav={nav} podPage={false} from={w.from} to={w.to}
-            scope={{ service, route: key.entry ? undefined : key.path, operation: key.entry ? key.path : undefined, pod: podKey?.pod, cluster: podKey?.cluster || scopeCluster || undefined }} />
+            scope={{ service, route: key.entry ? undefined : key.path, method: scopeMethod, operation: key.entry ? key.path : undefined, pod: podKey?.pod, cluster: podKey?.cluster || scopeCluster || undefined }} />
           {detail && <FailingTracesSection detail={detail} />}
         </>
       );
       case 'log': return <LogsTab nav={nav} from={w.from} to={w.to}
         scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}`, pod: podKey.pod, note: s('lg.svcNote') } : { service, note: s('lg.svcNote') }} />;
-      case 'metrik': return metricMode ? (
+      case 'metrik': return red.src?.value === 'span' ? spanMetrics : metricMode ? (
         <>
           <Card title={s('mt.redWin')}>
             <MetricREDStrip res={httpRes} windowSec={w.windowSec} compare={compare} family={famSec.family} onToggleCompare={() => setCompare(!compare)} />
@@ -210,7 +230,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
       case 'iliski': return (
         <>
           <Card title={s('card.stack')}><StackList lines={stack} /></Card>
-          <CallersSection refObj={refObj} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} />
+          <CallersSection refObj={refObj} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} method={scopeMethod} />
         </>
       );
       case 'degisiklik': return <ChangesTab items={ann.items} pending={ann.pending} />;
@@ -257,7 +277,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
           ),
           // v0.10.2529 — Logs / Traces sayfası düğmeleri. Loglarda route alanı yok: Logs servis (+ ortam /
           // cluster, pod çipi varsa pod) kapsamlı; Traces endpoint kimliğiyle süzülü (önceki "Traces page").
-          tracesHref: tracesLink({ ...refObj, entry: key.entry }, w.range, w.env, scopeCluster),
+          tracesHref: tracesLink({ ...refObj, entry: key.entry }, w.range, w.env, scopeCluster, scopeMethod),
           logsHref: entityLogsHref({ window: w.range, service, cluster: podKey?.cluster || scopeCluster, env: w.env, pod: podKey?.pod }),
           extraLinks: [
             { label: s('ln.service'), href: serviceHref(service, { range: w.range, env: w.env }) },

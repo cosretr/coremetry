@@ -281,7 +281,6 @@ const CEIL_RAW: Record<string, number> = {
   'pages/clusters/thresholds.ts': 2,
   'pages/databases/databaseProblems.ts': 2,
   'pages/databases/errRateDelta.ts': 1,
-  'pages/EndpointDetail.tsx': 2, // 2026-12-18 Endpoints tur 1 (EP-8) 9 → 3; 2026-12-19 tasarım turu E2 3 → 2
   'pages/Endpoints.tsx': 9, // 2026-12-18 Endpoints tur 1 (EP-8) 13 → 9
   'pages/endpoints/detailSections.tsx': 15, // 2026-12-19 Break down by süre / yüzde ev biçimine 19 → 15
   'pages/endpoints/OperationCardSection.tsx': 2,

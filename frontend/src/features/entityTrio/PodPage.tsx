@@ -18,7 +18,8 @@ import { decimal, count } from '@/lib/format/number';
 import { absTime, relTime } from '@/lib/format/time';
 import { Time } from '@/lib/format/TimeLabel';
 import { clampThanosWindow } from '@/lib/thanosWindow';
-import { resolvePodCluster } from '@/pages/service/podResolve';
+import { jmxEmptyKey, resolvePodCluster } from '@/pages/service/podResolve';
+import { workloadOf } from '@/pages/service/podsMerge';
 import { ThanosTrendPanel } from '@/pages/clusters/TrendPanel';
 import type { ServicePodRow } from '@/lib/types';
 import { epLabel, parseEpId, parsePodId, scopeIds, type TrioTab } from './model';
@@ -113,6 +114,8 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   const resolved = resolvePodCluster(search, cpQs.map(q => q.data?.pods), key.pod, key.namespace, statusRow?.clusterId ?? cid);
   const row: ClusterPodRow | undefined = resolved.row;
   const thanosPending = cpQs.some(q => q.isPending) || (!cid && !statusRow?.clusterId && sourcesQ.isPending);
+  // Kaynak / pod listesi okunamadıysa "pod listede yok" denmez.
+  const thanosFailed = !resolved.cluster && (sourcesQ.isError || cpQs.some(q => q.isError));
   const clusterPodsList = cpQs[search.indexOf(resolved.cluster)]?.data;
   const { cFrom, cTo } = useMemo(() => clampThanosWindow(w.from, w.to), [w.from, w.to]);
   // Restart / OOMKill anları (klasik Clusters S13: ?restarts=1) → grafik işaretleri.
@@ -288,8 +291,8 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
       case 'trace': return <TracesTab nav={nav} podPage from={w.from} to={w.to}
         scope={{ cluster: key.cluster, pod: key.pod, service: services.length === 1 ? services[0] : undefined, route: epScope ? parseEpId(epScope)?.path : undefined }} />;
       case 'log': return <LogsTab nav={nav} from={w.from} to={w.to} scope={{ entity: `pod:${cid || key.cluster}/${key.namespace}/${key.pod}`, podPage: true, pod: key.pod }} />;
-      case 'metrik': return <PodMetrics nav={nav} podKey={key} service={svcParam || services[0] || ''} w={w} res={resolved} pending={thanosPending}
-        regions={regions} deploy={workload?.name ?? deployParam} cFrom={cFrom} cTo={cTo} />;
+      case 'metrik': return <PodMetrics nav={nav} podKey={key} service={svcParam || services[0] || ''} w={w} res={resolved} pending={thanosPending} thanosFailed={thanosFailed}
+        regions={regions} deploy={workload?.name ?? deployParam} deployWait={!!entityId && entQ.isPending} cFrom={cFrom} cTo={cTo} />;
       case 'iliski': return (
         <>
           <div className="trio-grid2">
@@ -433,16 +436,25 @@ function PodEvents({ events, seen, from, to }: { events: DerivedEvent[]; seen?: 
 
 /** Metrik sekmesi: klasik Pod'un altyapı trendi (ThanosTrendPanel, request/limit çizgileri), ağ, JVM/JBoss JMX (PodJmxInline),
  *  runtime (PodRuntimeSection), PromQL listesi — hepsi aynı bileşenler; Thanos çözümü sayfada (resolvePodCluster). */
-function PodMetrics({ nav, podKey, service, w, res, pending, regions, deploy, cFrom, cTo }: {
+function PodMetrics({ nav, podKey, service, w, res, pending, thanosFailed, regions, deploy, deployWait, cFrom, cTo }: {
   nav: TrioNav; podKey: { cluster: string; namespace: string; pod: string }; service: string;
   w: { from: number; to: number; range: TimeRange; handleZoom: (a: number, b: number) => void; handleZoomReset: () => void };
-  res: { cluster: string; namespace: string; row: ClusterPodRow | undefined }; pending: boolean;
-  regions: { fromSec: number; label?: string }[]; deploy: string; cFrom: number; cTo: number;
+  res: { cluster: string; namespace: string; row: ClusterPodRow | undefined }; pending: boolean; thanosFailed: boolean;
+  regions: { fromSec: number; label?: string }[]; deploy: string; deployWait: boolean; cFrom: number; cTo: number;
 }) {
   const s = useS();
   const lang = useLang();
   const { state } = nav;
   const ns = res.namespace || podKey.namespace;
+  // Klasik Pod (v0.10.2232 S2): iş yükü adreste ya da varlık kaydında yoksa trace kapsamından çözülür.
+  const scopeOn = !deploy && !deployWait && !!res.cluster && !!ns;
+  const scopeQ = useQuery({
+    queryKey: ['pod-trace-scope', res.cluster, ns, podKey.pod, '', w.to],
+    queryFn: () => api.podTraceScope(res.cluster, ns, podKey.pod, '', w.to),
+    enabled: scopeOn, staleTime: 60_000, retry: 1,
+  });
+  const jmxDeploy = deploy || (workloadOf(scopeQ.data?.workload)?.name ?? '');
+  const deployPending = !deploy && (deployWait || (scopeOn && scopeQ.isPending));
   return (
     <>
       <div className="trio-curbar">
@@ -460,11 +472,12 @@ function PodMetrics({ nav, podKey, service, w, res, pending, regions, deploy, cF
           ? <Facts items={[{ k: s('rel.in'), v: bytesText(res.row.netInBps ?? null, lang) + '/s' }, { k: s('rel.out'), v: bytesText(res.row.netOutBps ?? null, lang) + '/s' }]} />
           : <VerifyEmpty />}</Card>
       </div>
-      {res.cluster && ns && deploy && (
-        <Card title={s('card.jmx')}>
-          <PodJmxInline cluster={res.cluster} ns={ns} deploy={deploy} pod={podKey.pod} cFrom={cFrom} cTo={cTo} onFull={() => nav.go(`/pod?cluster=${encodeURIComponent(res.cluster)}&namespace=${encodeURIComponent(ns)}&pod=${encodeURIComponent(podKey.pod)}`)} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
-        </Card>
-      )}
+      <Card title={s('card.jmx')}>
+        {pending || deployPending ? <Spinner />
+          : res.cluster && ns && jmxDeploy
+            ? <PodJmxInline cluster={res.cluster} ns={ns} deploy={jmxDeploy} pod={podKey.pod} cFrom={cFrom} cTo={cTo} chartHeight={180} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
+            : <VerifyEmpty title={s('card.jmx')} body={s(jmxEmptyKey({ cluster: res.cluster, thanosFailed, scopeFailed: scopeQ.isError }))} />}
+      </Card>
       <Card title={s('mt.jvm')}>
         <Suspense fallback={<Spinner />}>
           <PodRuntimeSection service={service} pod={podKey.pod} from={w.from} to={w.to}

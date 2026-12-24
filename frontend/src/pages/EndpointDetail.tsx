@@ -5,13 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { navHref } from '@/lib/navHref';
 import { Topbar } from '@/components/Topbar';
-import { Card, LinkButton, MethodBadge, SegmentedControl, StatTile } from '@/components/ui';
-import { duration } from '@/lib/format/duration'; // 2026-12-18 (Endpoints tur 1, EP-8)
+import { Card, MethodBadge } from '@/components/ui';
 import { Spinner, Empty } from '@/components/Spinner';
-import { TrendDelta } from '@/components/TrendDelta';
 import { useEndpoints, useEndpointDetail, useOperatorEvents } from '@/lib/queries';
 import { operatorEventsToRegions } from '@/lib/eventRegions';
-import { timeRangeToNs, fmtNum } from '@/lib/utils';
+import { timeRangeToNs } from '@/lib/utils';
 import { snapHeavyWindow } from '@/lib/autoRefresh';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -19,10 +17,9 @@ import type { EndpointDetail, EndpointRow } from '@/lib/types';
 import {
   parseEndpointPageRef, endpointScopeMethod, type EndpointRef,
 } from '@/pages/endpoints/endpointParam';
-import { endpointIdentityFilter, tracesLink } from '@/pages/endpoints/links';
-import { spanChartHref, type SpanChartAgg } from '@/pages/explore/spanChartHref';
-import { MetricTile } from '@/pages/endpoints/MetricTile';
-import { bucketsToSeries } from '@/pages/endpoints/series';
+import { tracesLink } from '@/pages/endpoints/links';
+import { SpanCharts, SpanREDStrip } from '@/pages/endpoints/SpanModeSections';
+import { spanFailKey, spanRowOf, spanRowParams } from '@/pages/endpoints/spanRow';
 import {
   HistogramSection, StatusSection, ExceptionsSection, FailingTracesSection,
   SplitSection, WhereTheTimeGoesSection, CallersSection, AllMethodsBadge,
@@ -158,27 +155,12 @@ export default function EndpointDetailPage() {
   // gibi kısa bir rota büyük serviste 200'ün dışında kalıp "pencerede satır
   // yok" diyordu. Limit 5: anahtar tek, pay yalnız savunma. EP-3: method
   // kapsamı satıra da uygulanır (span şeridi de o method'un sayıları).
-  const rowsQ = useEndpoints(refObj && detailSrc === 'span' ? {
-    from, to,
-    service: refObj.service,
-    path: refObj.path,
-    cluster: cluster || undefined,
-    env: env || undefined,
-    ...(scopeMethod && !entry ? { method: scopeMethod } : {}),
-    limit: 5,
-    compare: compare ? 'prior' as const : undefined,
-    groupBy: refObj.sig ? 'signature' as const : undefined,
-    sort: 'calls',
-    dir: 'desc' as const,
-    entry,
-    // v0.10.1352 — metrik kipinde satır okunmaz (şerit + grafikler PromQL'den);
-    // span'e geçince kip yeniden bu okumayı açar.
-  } : { from, to, limit: 1 }, detailSrc === 'span');
-  const row: EndpointRow | undefined = useMemo(() => {
-    if (!refObj) return undefined;
-    return (rowsQ.data?.rows ?? []).find(r =>
-      r.service === refObj.service && r.path === refObj.path);
-  }, [rowsQ.data, refObj]);
+  // v0.10.2695 — okuma + eşleme endpoints/spanRow.ts'te (yeni görünümle ortak).
+  // v0.10.1352 — metrik kipinde satır okunmaz (şerit + grafikler PromQL'den).
+  const rowsQ = useEndpoints(refObj && detailSrc === 'span'
+    ? spanRowParams({ refObj, entry, from, to, env, cluster, compare }) : { from, to, limit: 1 }, detailSrc === 'span');
+  const row: EndpointRow | undefined = useMemo(
+    () => (refObj ? spanRowOf(rowsQ.data?.rows, refObj) : undefined), [rowsQ.data, refObj]);
 
   // v0.10.1367 — endpoint "CoSRE'ye sor" öznesi: servis + rota + fiil + MEMO'lu
   // pencere (from/to timeRangeToNs memo'sundan — JSX'te çıplak değil). RPC
@@ -204,9 +186,6 @@ export default function EndpointDetailPage() {
   const detail: EndpointDetail | null | undefined =
     detailQ.isPending ? undefined : detailQ.isError ? null : detailQ.data;
 
-  const series = useMemo(
-    () => (row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], avg: [], p50: [], p95: [] }),
-    [row, range]);
   // v0.10.1199 (operatör: "avg latency kısmında p50 p95 de seçilebilsin") —
   // grafik yüzdeliği URL'de (?lat=p50|p95|p99; varsayılan URL'e yazılmaz).
   // v0.10.1352 — varsayılan kipe göre: metrik p95, span p99.
@@ -245,12 +224,6 @@ export default function EndpointDetailPage() {
     : {}), [refObj, envSel, family, latQ]);
   const expand = useMetricsExpand({ service: refObj?.service ?? '', rangeParam: params.get('range'), range, src: 'vm' });
   const expandOf = (id: string) => expand(epLinks[id]);
-  // v0.10.2689 — span kipinde grafiğe tık → Explore, satırın kimlik çipiyle (metrik kipinin expandOf ikizi).
-  const spanHref = (aggs: readonly SpanChartAgg[]) => (refObj ? spanChartHref({
-    aggs, service: refObj.service, range, env, cluster,
-    root: { join: 'AND', filters: [endpointIdentityFilter({ service: refObj.service, path: refObj.path, sig: !!refObj.sig, entry }),
-      ...(scopeMethod && !entry ? [{ k: 'http.method', op: '=' as const, v: [scopeMethod] }] : [])] },
-  }) : undefined);
 
   if (!refObj) {
     return (
@@ -266,6 +239,11 @@ export default function EndpointDetailPage() {
     );
   }
 
+  const spanFail = spanFailKey(rowsQ.isError, { entry, env, cluster });
+  const spanStrip = (
+    <SpanREDStrip row={row} pending={rowsQ.isPending} fail={spanFail} compare={compare}
+      onToggleCompare={() => setCompare(!compare)} />
+  );
   return (
     <>
       <Topbar title={tn('page.endpoint')} range={range} onRangeChange={setRange} envApplies />
@@ -379,8 +357,7 @@ export default function EndpointDetailPage() {
             <HttpEnvScopeBand view={envScope} style={{ display: 'block', marginTop: -6, marginBottom: 12 }} />
           </>
         ) : (
-          <REDStrip row={row} pending={rowsQ.isPending} compare={compare}
-            onToggleCompare={() => setCompare(!compare)} />
+          row ? spanStrip : <Card style={{ marginBottom: 12 }}>{spanStrip}</Card>
         )}
 
         {/* Three RED series — from the row's own sparklines, no extra
@@ -395,33 +372,10 @@ export default function EndpointDetailPage() {
           <MetricCharts res={httpRes} windowSec={windowSec} latQ={latQ} onLatQ={setLatQ} family={family}
             regions={eventRegions} onZoom={handleZoom} onZoomReset={handleZoomReset} expandOf={expandOf} />
         )}
-        {detailSrc === 'span' && <div className="ov-grid ov-charts-3 ov-mb red-cards">
-          {/* 2026-12-19 (tasarım turu E2) — kart = kısa başlık + grafik. Büyük sayı ve alt satır kalktı:
-              Calls / Errors / Err rate / Avg / P50 / P95 / P99 hemen üstteki RED şeridinde; kova tepesi
-              grafiğin kendisinde (ipucu). Gecikme serisi seçiciyle (p50 / p95 / p99, ?lat=). */}
-          <MetricTile label="Calls" storageKey="calls"
-            series={series.calls} unit="reqps" exploreHref={spanHref(['rate'])}
-            range={range} regions={eventRegions}
-            pending={rowsQ.isPending}
-            emptyLabel={row ? undefined : 'endpoint not in the current window'}
-            onZoom={handleZoom} onZoomReset={handleZoomReset} />
-          <MetricTile label="Errors" storageKey="errors"
-            series={series.errors} unit="percent" role="error" exploreHref={spanHref(['error_rate'])}
-            range={range} regions={eventRegions}
-            pending={rowsQ.isPending}
-            emptyLabel={row ? undefined : 'endpoint not in the current window'}
-            onZoom={handleZoom} onZoomReset={handleZoomReset} />
-          <MetricTile label={`${latQ === 'avg' ? 'Avg' : latQ.toUpperCase()} latency`} storageKey={latQ}
-            chartPicker={
-              <SegmentedControl size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={setLatQ}
-                options={LAT_QS.map(value => ({ value, label: value }))} />
-            }
-            series={series[latQ]} unit="ms" exploreHref={spanHref([latQ])}
-            range={range} regions={eventRegions}
-            pending={rowsQ.isPending}
-            emptyLabel={row ? undefined : 'endpoint not in the current window'}
-            onZoom={handleZoom} onZoomReset={handleZoomReset} />
-        </div>}
+        {detailSrc === 'span' && (
+          <SpanCharts row={row} pending={rowsQ.isPending} fail={spanFail} refObj={refObj} entry={entry} range={range} env={env} cluster={cluster}
+            latQ={latQ} onLatQ={setLatQ} regions={eventRegions} onZoom={handleZoom} onZoomReset={handleZoomReset} />
+        )}
 
         {detail === undefined && <Spinner />}
         {detail === null && (
@@ -478,71 +432,6 @@ export default function EndpointDetailPage() {
         )}
       </PageShell>
     </>
-  );
-}
-
-// REDStrip — the single-entity score strip (the drawer header's
-// promotion). NOT the list-page KPI block that was removed in v0.9.834:
-// these are one endpoint's own numbers over the selected window, which
-// is the thing the page is about.
-function REDStrip({ row, pending, compare, onToggleCompare }: {
-  row: EndpointRow | undefined; pending: boolean;
-  compare: boolean; onToggleCompare: () => void;
-}) {
-  const lang = useLang();
-  if (pending && !row) {
-    return <Card style={{ marginBottom: 12 }}><Spinner /></Card>;
-  }
-  if (!row) {
-    // Honest, and specific about WHY — the deep-link case the modal
-    // learned to state in v0.9.818: the numbers come from the list read,
-    // so an endpoint outside the window has none to show.
-    return (
-      <Card style={{ marginBottom: 12 }}>
-        <div style={{ fontSize: 11.5, color: 'var(--text2)', lineHeight: 1.6 }}>
-          This endpoint has <b>no row in the selected window</b>, so its RED
-          numbers and series cannot be drawn — they come from the endpoint
-          list read. Widen the time range, or clear the env / cluster
-          filter. The identity is intact and the sections below still load.
-        </div>
-      </Card>
-    );
-  }
-  const tone = row.errorRate >= 5 ? 'err' : row.errorRate >= 1 ? 'warn' : undefined;
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(104px, 1fr))',
-        gap: 8,
-      }}>
-        <StatTile label="Calls">
-          {fmtNum(row.calls)}
-          {compare && <TrendDelta cur={row.calls} prior={row.priorCalls} kind="neutral" zeroPrior="new" />}
-        </StatTile>
-        <StatTile label="Errors" tone={tone}>
-          {fmtNum(row.errors)}
-          {/* v0.10.2210 (operatör) — "listede yeni" rozeti yok: önceki 0 / yoksa delta çizilmez. */}
-          {compare && <TrendDelta cur={row.errors} prior={row.priorErrors || undefined} kind="lowerBetter" zeroPrior="new" />}
-        </StatTile>
-        <StatTile label="Err rate" tone={tone}>{row.errorRate.toFixed(2)}%</StatTile>
-        {row.reqPerMin != null && <StatTile label="Req/min">{row.reqPerMin.toFixed(1)}</StatTile>}
-        <StatTile label="Avg">
-          {duration(row.avgMs, lang)}
-          {compare && <TrendDelta cur={row.avgMs} prior={row.priorAvgMs} kind="lowerBetter" zeroPrior="new" />}
-        </StatTile>
-        {row.p50Ms != null && <StatTile label="P50">{duration(row.p50Ms, lang)}</StatTile>}
-        {row.p95Ms != null && <StatTile label="P95">{duration(row.p95Ms, lang)}</StatTile>}
-        <StatTile label="P99">
-          {duration(row.p99Ms, lang)}
-          {compare && <TrendDelta cur={row.p99Ms} prior={row.priorP99Ms} kind="lowerBetter" zeroPrior="new" />}
-        </StatTile>
-      </div>
-      <LinkButton onClick={onToggleCompare}
-        title="Compare each number against the previous window of the same length"
-        style={{ fontSize: 11, marginTop: 6 }}>
-        {compare ? '✓ comparing to prior window' : 'compare to prior window'}
-      </LinkButton>
-    </div>
   );
 }
 

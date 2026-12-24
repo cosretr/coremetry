@@ -16,7 +16,8 @@ import { pickFamilySection, metricRedFamilyParam, type RedFamilyView } from '@/l
 import { redHasServiceSeries } from '@/lib/metricRedSeries';
 import { entryLatencyDSL, envDSL } from '@/lib/entrySpans';
 import { bucketsToSeries } from '@/pages/endpoints/series';
-import { endpointSearchHint } from '@/pages/endpoints/endpointParam';
+import type { EndpointRef } from '@/pages/endpoints/endpointParam';
+import { spanRowOf, spanRowParams } from '@/pages/endpoints/spanRow';
 import type { EndpointRow, EntityClusterInfo, EntityTrioPodResponse, Problem, ServicePodRow, SpanMetricSeries, TimeRange } from '@/lib/types';
 import { useEntityEnabled } from '@/lib/queries';
 import { POD_METRIC_LABELS } from '@/lib/podIdentity';
@@ -195,6 +196,11 @@ function spanEndpointRed(row: EndpointRow | undefined, range: TimeRange, windowS
   };
 }
 
+/** SAF — EndpointKey → klasik bölümlerin kimliği (şekil kipi yeni görünümde yok). */
+export const endpointRefOf = (k: EndpointKey): EndpointRef => ({
+  service: k.service, path: k.path, sig: false, ...(k.method ? { method: k.method } : {}), ...(k.family ? { family: k.family } : {}),
+});
+
 /** Endpoint RED — kaynak klasik EndpointDetail + Endpoints listesi kuralıyla (pickRedSrc). */
 export function useEndpointRed(key: EndpointKey | null, forced: '' | 'span' | 'metric', w: { from: number; to: number; env: string; windowSec: number; range: TimeRange }): RedSeries {
   const on = !!key;
@@ -205,16 +211,14 @@ export function useEndpointRed(key: EndpointKey | null, forced: '' | 'span' | 'm
   const vm = useVmRed({ service: k.service, route: k.path, method: k.method || undefined, family: k.family, enabled: metricWanted }, w);
   const metricEmpty = !metricWanted ? null : vm.state === 'pending' ? null : vm.state !== 'ok';
   const pick = pickRedSrc({ entry: k.entry, forced, fam, metricEmpty: forced ? false : metricEmpty });
+  // v0.10.2695 — klasik sayfanın satır okuması (tam yol + method kapsamı): alt dize araması + ilk 200
+  // satır "/" gibi kısa rotayı, en yoğun method eşlemesi de rotanın az çağrılan method'unu kaçırıyordu.
   const spanQ = useQuery({
-    queryKey: ['trio-ep-span-row', k.service, k.path, k.entry ?? '', w.env, Math.floor(w.from / 30e9), Math.floor(w.to / 30e9)],
-    queryFn: ({ signal }) => api.endpoints({
-      from: w.from, to: w.to, service: k.service, search: endpointSearchHint(k.path, false) || undefined,
-      limit: 200, sort: 'calls', dir: 'desc', ...(w.env ? { env: w.env } : {}), ...(k.entry ? { entry: k.entry } : {}),
-    }, signal),
+    queryKey: ['trio-ep-span-row', k.service, k.path, k.method, k.family ?? '', k.entry ?? '', w.env, Math.floor(w.from / 30e9), Math.floor(w.to / 30e9)],
+    queryFn: ({ signal }) => api.endpoints(spanRowParams({ refObj: endpointRefOf(k), entry: k.entry, from: w.from, to: w.to, env: w.env }), signal),
     enabled: on && pick.value === 'span', staleTime: 30_000, retry: 1,
   });
-  const row = (spanQ.data?.rows ?? []).find(r => r.service === k.service && r.path === k.path
-    && (!k.method || !r.method || r.method.toUpperCase() === k.method.toUpperCase()));
+  const row = spanRowOf(spanQ.data?.rows, k);
   const src = { value: pick.value, why: pick.why, forced: !!forced };
   if (pick.value === 'pending') return { ...vm, state: 'pending', src };
   if (pick.value === 'metric') return { ...vm, src };
@@ -384,10 +388,10 @@ export function servicePodId(r: Pick<ServicePodRow, 'cluster' | 'clusterId' | 'n
 }
 
 // ── endpoint × pod (mevcut uç: /api/endpoints/split by=k8s.pod.name, ham spans sınırlı) ──
-export function useEndpointSplit(p: { service: string; path: string } | null, w: { from: number; to: number; env: string }) {
+export function useEndpointSplit(p: { service: string; path: string; method?: string } | null, w: { from: number; to: number; env: string }) {
   return useQuery({
-    queryKey: ['trio-ep-split', p?.service, p?.path, w.env, Math.floor(w.from / 30e9), Math.floor(w.to / 30e9)],
-    queryFn: () => api.endpointSplit({ service: p!.service, path: p!.path, by: 'k8s.pod.name', from: w.from, to: w.to, ...(w.env ? { env: w.env } : {}) }),
+    queryKey: ['trio-ep-split', p?.service, p?.path, p?.method ?? '', w.env, Math.floor(w.from / 30e9), Math.floor(w.to / 30e9)],
+    queryFn: () => api.endpointSplit({ service: p!.service, path: p!.path, by: 'k8s.pod.name', from: w.from, to: w.to, ...(w.env ? { env: w.env } : {}), ...(p!.method ? { method: p!.method } : {}) }),
     enabled: !!p, staleTime: 30_000, retry: 1,
   });
 }
@@ -399,6 +403,18 @@ export interface EndpointRowT {
   trend: (number | null)[] | null;
   ratio?: number | null;
   source: 'vm' | 'span';
+}
+
+/** SAF — span satırı BÜTÜN method'ları sayar; `method` yalnız en sık olanıdır, kapsam değil. Kimliğe
+ *  yazılırsa açılan sayfa o method'a daralır ve satırdaki sayıyı tutmaz (GET 900 + POST 300 = 1200). */
+export function endpointRowFromSpan(service: string, r: EndpointRow, windowSec: number): EndpointRowT {
+  return {
+    id: epId({ service, method: '', path: r.path }), service, path: r.path,
+    method: (r.methods?.length ?? 0) > 1 ? '' : (r.method ?? '').toUpperCase(),
+    rps: r.reqPerMin != null ? r.reqPerMin / 60 : r.calls / windowSec,
+    errPct: r.errorRate, avgMs: r.avgMs, p95Ms: r.p95Ms ?? null,
+    trend: r.p99Sparkline ?? null, source: 'span',
+  };
 }
 
 export function useEndpointRows(service: string, w: { from: number; to: number; env: string; windowSec: number }, enabled = true) {
@@ -447,12 +463,7 @@ export function useEndpointRows(service: string, w: { from: number; to: number; 
       const rows = [...by.values()].filter(r => r.path !== '' || (r.rps ?? 0) > 0);
       return { rows, pending: vm.pending('tTotal'), error: vm.error('tTotal'), source: 'vm' as const, famPending: !fam.ready };
     }
-    const rows: EndpointRowT[] = (spanQ.data?.rows ?? []).map(r => ({
-      id: epId({ service, method: r.method ?? '', path: r.path }), service, method: (r.method ?? '').toUpperCase(), path: r.path,
-      rps: r.reqPerMin != null ? r.reqPerMin / 60 : r.calls / w.windowSec,
-      errPct: r.errorRate, avgMs: r.avgMs, p95Ms: r.p95Ms ?? null,
-      trend: (r as { p99Sparkline?: number[] }).p99Sparkline ?? null, source: 'span',
-    }));
+    const rows = (spanQ.data?.rows ?? []).map(r => endpointRowFromSpan(service, r, w.windowSec));
     return { rows, pending: !fam.ready || spanQ.isPending, error: spanQ.error as Error | null, source: 'span' as const, famPending: !fam.ready };
   }, [vmOn, vm, spanQ.data, spanQ.isPending, spanQ.error, fam.ready, service, w.windowSec, FL.method, FL.route]);
 }

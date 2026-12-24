@@ -21,7 +21,7 @@ import { resolve } from 'node:path';
 // üretirdi. Dar bir kapı, yanlış geniş bir kapıdan iyidir; geniş olanın
 // bedeli, ilk kırmızıda muafiyet listesiyle etkisizleştirilmesi olurdu.
 const SURFACES = [
-  'src/pages/EndpointDetail.tsx',
+  'src/pages/endpoints/SpanModeSections.tsx', // v0.10.2695 — EndpointDetail'in karoları (iki görünüm ortak)
   'src/pages/databases/detailSections.tsx',
   'src/pages/slowqueries/stmtDetailSections.tsx',
 ];

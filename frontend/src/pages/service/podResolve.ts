@@ -36,3 +36,9 @@ export function resolvePodCluster(
   // loading — the row fills in once the scan finds it.
   return scan(true) ?? scan(false) ?? { cluster: fallbackCluster, namespace: nsParam, row: undefined };
 }
+
+/** SAF — v0.10.2695: pod sayfasının JMX kartı neden boş. Okuma hatası "bulunamadı" diye yazılmaz. */
+export function jmxEmptyKey(o: { cluster: string; thanosFailed: boolean; scopeFailed: boolean }): 'jmx.thanosFailed' | 'jmx.noCluster' | 'jmx.scopeFailed' | 'jmx.noDeploy' {
+  if (!o.cluster) return o.thanosFailed ? 'jmx.thanosFailed' : 'jmx.noCluster';
+  return o.scopeFailed ? 'jmx.scopeFailed' : 'jmx.noDeploy';
+}

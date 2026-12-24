@@ -59,7 +59,7 @@ v0.10.2694: "Klasik görünüm" düğmesi kalktı. Klasik sayfa yalnız kurulum 
 | Route alarmı (editör / admin), Ask CoSRE | aynı | ✅ |
 | Service →, Traces → | "Şurada aç" + Trace sekmesi | ↔ |
 | Metrik kipi: RED şeridi, ortam bandı, grafikler, operatör olayları, grafiğe tık → Metrics | Metrik sekmesi (aynı bileşenler) | ✅ |
-| Span kipi: 8 karo + önceki pencere farkı, p50 / p95 / p99 seçicili üç grafik | İstek · Hata · Süre şeridi (p95 + medyan) | ⛔ E1 |
+| Span kipi: 8 karo + önceki pencere farkı, p50 / p95 / p99 seçicili üç grafik | Metrik sekmesi, span kaynağı: aynı bileşenler (`SpanModeSections`); üstte şerit | ✅ v0.10.2695 |
 | Histogram, Durum kodları | Genel | ✅ |
 | Zaman nereye gidiyor, Split, Operasyon kartı (rung'lu pencere) | Zaman dağılımı sekmesi | ✅ |
 | Çağıranlar | İlişkiler | ✅ |
@@ -83,7 +83,7 @@ v0.10.2694: "Klasik görünüm" düğmesi kalktı. Klasik sayfa yalnız kurulum 
 | Kardeş kıyası cümlesi | kardeş tablosu + bellek oranı | ↔ |
 | Son trace'ler (hatalar önce) | Trace sekmesi (Hatalı / Tümü) | ↔ |
 | Ağ, PromQL listesi, Runtime | Metrik sekmesi | ✅ |
-| JMX: tüm metrik panelleri | `PodJmxInline` (satır içi alt küme) | ⛔ P1 |
+| JMX: tüm metrik panelleri | Metrik sekmesi: `PodJmxInline`, keşfedilen her metrik, 180 px | ✅ v0.10.2695 |
 | Etiketler, yaşam döngüsü, workload kardeşleri | İlişkiler | ✅ |
 | Loglar | Log sekmesi (container / seviye süzgeci) | ✅ |
 | Bölümlerin kalıcı açık hâli | sekmeler (adreste) | ↔ |
@@ -92,7 +92,5 @@ v0.10.2694: "Klasik görünüm" düğmesi kalktı. Klasik sayfa yalnız kurulum 
 
 - **S1** Servis: bundle okuması düşünce tek hata kutusu + "yeniden dene" yeni görünümde yok (her bölüm kendi hatasını gösterir). Eklensin mi, böyle kalsın mı?
 - **S2** Rehberli tur adım 3 servis başlığındaki çapaları arar; yeni görünümde çapalar yok. Tur yeni düzene uyarlansın mı, yoksa yeni görünümde bu adım atlansın mı?
-- **E1** Endpoint span kipinde klasik 8 karo, önceki pencere farkı ve p50 / p95 / p99 seçicisi yok (klasik sayfanın yerel bileşenleri; dışa aktarmak klasik dosyayı böler). Sonraki dilimde taşınsın mı?
 - **E2** Endpoint altındaki açıklama paragrafı taşınmadı. Yardım balonu olarak eklensin mi?
-- **P1** Pod JMX panellerinin tamamı klasik sayfanın gövdesinde; yeni görünüm satır içi alt kümeyi gösterir. Tam ızgara taşınsın mı?
 - **↔ satırları** yer / biçim değişiklikleridir (dikkat şeridi, SLO kartları, anomali tablosu, drill çipleri menüde). Bunlardan klasik yerinde kalması istenen var mı?

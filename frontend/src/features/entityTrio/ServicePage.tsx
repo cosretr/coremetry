@@ -22,6 +22,7 @@ import { Card, Facts, Note, RedMetricPanels, StackList, TrioFrame, momentRegions
 import { ChangesTab, LogsTab, ProblemsTab, logPanel, rolloutRegions, useAnnotations } from './tabs';
 import { durText, pctText, rateText, PodTable, RedTable } from './tables';
 import { useS } from './i18n';
+import { endpointScopeMethod } from '@/pages/endpoints/endpointParam';
 import { ServiceTopologyTab } from '@/pages/service/ServiceSignalTabs';
 import { BacktraceBody } from '@/pages/ServiceBacktrace';
 import { ServiceInfraTab } from '@/pages/service/ServiceInfraTab';
@@ -84,7 +85,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
     : vm;
   const eps = useEndpointRows(service, w);
   const pods = useServicePods(service, w);
-  const split = useEndpointSplit(ep ? { service, path: ep.path } : null, w);
+  const split = useEndpointSplit(ep ? { service, path: ep.path, method: endpointScopeMethod(ep, ep.entry) || undefined } : null, w);
   const problems = useOpenProblems([service]);
   const health = problems.pending && !problems.items.length ? healthFromProblems(null, 'service', service) : healthFromProblems(problems.items, 'service', service);
   const meta = useServiceMeta(service);
@@ -193,7 +194,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
           <div className="ov-grid ov-cols-2 ov-mb">
             {(bundle.data?.endpoints ?? []).length > 0
               ? <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
-                  hrefOf={r => nav.hopHref('endpoint', epId({ service, method: r.method ?? '', path: r.path, ...(r.family === 'grpc' ? { family: 'grpc' as const } : {}) }))} />
+                  hrefOf={r => nav.hopHref('endpoint', epId({ service, method: r.family === 'grpc' ? r.method ?? '' : '' /* HTTP satırı bütün method'ların toplamı */, path: r.path, ...(r.family === 'grpc' ? { family: 'grpc' as const } : {}) }))} />
               : <OpsCard service={service} range={w.range} operations={bundle.data?.operations ?? []}
                   state={bundle.isPending ? { kind: 'loading' } : bundle.isError ? { kind: 'error' } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }} />}
             <DbCard service={service} range={w.range} from={w.from} to={w.to} />
