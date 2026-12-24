@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // EntityViewGate — v0.10.2498: kurulum anahtarı kapalı = klasik sayfa BAYT BAYT
 // aynı (kapı DOM düğümü eklemez, yeni parçayı / isteği başlatmaz); açık = yeni
-// sayfa; tarayıcı tercihi ve çizilemeyen adres klasik sayfaya düşer.
+// sayfa; yalnız çizilemeyen adres klasik sayfaya düşer.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { readFileSync } from 'node:fs';
@@ -18,16 +18,14 @@ vi.mock('@/features/entityTrio', () => {
 });
 
 import { EntityViewGate } from './EntityViewGate';
-import { EntityViewSwitch } from './EntityViewSwitch';
-import { EntityTrioEnabledCtx, resetEntityViewPrefForTest, writeEntityViewPref } from '@/lib/entityView';
-import { STORAGE_KEYS } from '@/lib/storage';
+import { EntityTrioEnabledCtx } from '@/lib/entityView';
 
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 const fetchSpy = vi.fn();
 
 function Classic() {
-  return <section className="svc-head"><h1>classic</h1><EntityViewSwitch kind="service" to="new" /><p>body</p></section>;
+  return <section className="svc-head"><h1>classic</h1><p>body</p></section>;
 }
 async function mount(url: string, node: React.ReactNode) {
   host = document.createElement('div');
@@ -51,7 +49,6 @@ afterEach(() => {
   act(() => { root?.unmount(); });
   host?.remove(); host = null; root = null;
   feature.on = false;
-  resetEntityViewPrefForTest();
   vi.unstubAllGlobals();
   fetchSpy.mockReset();
 });
@@ -69,15 +66,8 @@ describe('EntityViewGate', () => {
     act(() => { root?.unmount(); }); host?.remove();
     const gated = (await mount('/service?name=svc-a', <EntityViewGate kind="service"><Classic /></EntityViewGate>)).innerHTML;
     expect(gated).toBe(bare);
-    expect(gated).not.toContain('entity-view-');
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(trioLoads.n).toBe(before);
-  });
-  it('kapalıyken tarayıcıda "yeni" tercihi dursa da klasik', async () => {
-    writeEntityViewPref('new');
-    const h = await mount('/pod?cluster=c-1&namespace=ns&pod=p-1', <EntityViewGate kind="pod"><Classic /></EntityViewGate>);
-    expect(h.querySelector('[data-testid="trio"]')).toBeNull();
-    expect(h.textContent).toContain('classic');
   });
   it('açık = yeni sayfa (üç rota türü)', async () => {
     feature.on = true;
@@ -88,29 +78,18 @@ describe('EntityViewGate', () => {
       act(() => { root?.unmount(); }); h.remove();
     }
   });
-  it('açık + tarayıcı tercihi klasik → klasik sayfa ve "Yeni görünüm" bağlantısı; tıklayınca yeni sayfa', async () => {
+  // v0.10.2694 — düğme kalktı: eskiden "classic" seçmiş tarayıcı orada sıkışmaz.
+  it('açık + depoda eski "classic" tercihi → yine yeni sayfa', async () => {
     feature.on = true;
-    writeEntityViewPref('classic');
+    localStorage.setItem('coremetry.entity.view', 'classic');
+    localStorage.setItem('entity.view', 'classic');
     const h = await mount('/service?name=svc-a', <EntityViewGate kind="service"><Classic /></EntityViewGate>);
-    expect(h.querySelector('[data-testid="trio"]')).toBeNull();
-    const btn = h.querySelector<HTMLButtonElement>('[data-testid="entity-view-new"]');
-    expect(btn).not.toBeNull();
-    await act(async () => { btn!.click(); });
-    await act(async () => { await Promise.resolve(); });
     expect(h.querySelector('[data-testid="trio"]')).not.toBeNull();
-    expect(localStorage.getItem(STORAGE_KEYS.entityView)).toBeNull();
   });
-  it('"Klasik görünüm" tercihi yazar; adres değişmez', async () => {
+  it('açık ama adres yeni görünümde çizilemiyor (şekil kipi) → klasik', async () => {
     feature.on = true;
-    const h = await mount('/service?name=svc-a', <EntityViewSwitch kind="service" to="classic" />);
-    await act(async () => { h.querySelector<HTMLButtonElement>('[data-testid="entity-view-classic"]')!.click(); });
-    expect(localStorage.getItem(STORAGE_KEYS.entityView)).toBe('classic');
-  });
-  it('açık ama adres yeni görünümde çizilemiyor (şekil kipi) → klasik, "Yeni görünüm" bağlantısı yok', async () => {
-    feature.on = true;
-    const h = await mount('/endpoint?service=svc-a&path=/v1/:id&sig=1',
-      <EntityViewGate kind="endpoint"><section><h1>classic</h1><EntityViewSwitch kind="endpoint" to="new" /></section></EntityViewGate>);
+    const h = await mount('/endpoint?service=svc-a&path=/v1/:id&sig=1', <EntityViewGate kind="endpoint"><Classic /></EntityViewGate>);
+    expect(h.querySelector('[data-testid="trio"]')).toBeNull();
     expect(h.textContent).toContain('classic');
-    expect(h.querySelector('[data-testid="entity-view-new"]')).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 # Servis · Endpoint · Pod — klasik sayfa ↔ yeni görünüm işlev eşlemesi (v0.10.2498)
 
 Durum: ✅ aynı bileşen / aynı davranış · ↔ var ama yeri ya da biçimi değişti · ⛔ yeni görünümde yok (gerekçe + soru aşağıda).
-Yeni görünüm kapalıyken ya da "Klasik görünüm" seçiliyken her satırın klasik hâli aynen durur; hiçbir klasik işlev silinmedi.
+v0.10.2694: "Klasik görünüm" düğmesi kalktı. Klasik sayfa yalnız kurulum anahtarı kapalıyken ya da adres yeni görünümde çizilemiyorken çizilir; ⛔ satırlarına artık tıklayarak ulaşılamaz.
 
 ## Servis (`/service?name=`)
 

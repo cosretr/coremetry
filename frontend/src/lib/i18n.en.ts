@@ -6265,11 +6265,6 @@ export const EN: Record<string, string> = {
   'logs.gap.text': '{n} errors in traces, 0 ERROR logs',
   'logs.gap.text_one': '1 error in traces, 0 ERROR logs',
   'logs.gap.title': 'Spans for this service and window have errors, but there is no ERROR-level log line. The app may not log the error, or logs it at a lower level; inspect it in Traces.',
-  // v0.10.2498 — servis / endpoint / pod görünüm geçişi (EntityViewSwitch)
-  'entityView.new': 'New view',
-  'entityView.newTip': 'Switch to the new view of this page (remembered in this browser)',
-  'entityView.classic': 'Classic view',
-  'entityView.classicTip': 'Switch back to the classic view of this page (remembered in this browser)',
   // v0.10.2498 — servis / endpoint / pod yeni görünümü (features/entityTrio; useS → tf('trio.<anahtar>'))
   'trio.kind.service': 'Service',
   'trio.kind.endpoint': 'Endpoint',

@@ -2,19 +2,13 @@
 // anahtarının İSTEMCİ yarısı (sunucu yarısı: system_settings ui.entityView →
 // oturum gövdesi features.entityTrio; AuthProvider useEntityTrioEnabled).
 //
-// Üç katman, tek karar (pickEntityView):
+// İki katman, tek karar (pickEntityView):
 //   1. kurulum anahtarı KAPALI            → klasik (bugünkü davranış, ek istek yok);
-//   2. tarayıcı tercihi 'classic'          → klasik ("Klasik görünüm" bağlantısı);
-//   3. adres yeni görünümde çizilemiyorsa  → klasik (işlev kaybı olmasın: şekil kipi
+//   2. adres yeni görünümde çizilemiyorsa  → klasik (işlev kaybı olmasın: şekil kipi
 //      ?sig=1, cluster / namespace taşımayan pod bağlantısı, boşluklu servis adı).
-// Tercih ADRESTE DEĞİL: aynı bağlantı iki tercihte de aynı varlığı / sekmeyi /
-// aralığı açar (adres durumu ortak; features/entityTrio/url.ts).
-//
-// Tercih localStorage'da (lib/storage getRaw / setRaw okuma-yazmayı try/catch'le
-// sarar); depo kapalıysa (gizli sekme, iframe politikası) seçim bu sekmenin
-// belleğinde yaşar, okunamayan tercih 'new' sayılır.
-import { createContext, useContext, useSyncExternalStore } from 'react';
-import { STORAGE_KEYS, getRaw, removeRaw, setRaw } from './storage';
+// v0.10.2694 (operatör: "Eski görünümü de kaldırabiliriz") — tarayıcı tercihi ve
+// "Klasik görünüm" düğmesi kalktı; depoda kalmış eski 'classic' kaydı okunmaz.
+import { createContext, useContext } from 'react';
 
 /** Kurulum anahtarı (oturum gövdesi features.entityTrio). AuthProvider sağlar; sağlayıcısız
  *  ağaçta (izole testler, giriş öncesi) false = klasik sayfalar. */
@@ -22,34 +16,6 @@ export const EntityTrioEnabledCtx = createContext(false);
 export function useEntityTrioEnabled(): boolean { return useContext(EntityTrioEnabledCtx); }
 
 export type EntityViewKind = 'service' | 'endpoint' | 'pod';
-export type EntityViewPref = 'new' | 'classic';
-
-let mem: EntityViewPref | null = null;
-const listeners = new Set<() => void>();
-
-export function readEntityViewPref(): EntityViewPref {
-  if (mem) return mem;
-  return getRaw(STORAGE_KEYS.entityView) === 'classic' ? 'classic' : 'new';
-}
-
-export function writeEntityViewPref(p: EntityViewPref): void {
-  mem = p;
-  if (p === 'classic') setRaw(STORAGE_KEYS.entityView, 'classic');
-  else removeRaw(STORAGE_KEYS.entityView);
-  for (const l of [...listeners]) l();
-}
-
-/** Yalnız testler: bellek içi tercihi sıfırlar. */
-export function resetEntityViewPrefForTest(): void { mem = null; }
-
-function subscribe(cb: () => void): () => void {
-  listeners.add(cb);
-  return () => { listeners.delete(cb); };
-}
-
-export function useEntityViewPref(): EntityViewPref {
-  return useSyncExternalStore(subscribe, readEntityViewPref, readEntityViewPref);
-}
 
 const MAX_ID = 600;
 const plain = (s: string) => !!s && s.length <= MAX_ID && !/\s/.test(s);
@@ -66,6 +32,6 @@ export function entityViewAvailable(kind: EntityViewKind, sp: URLSearchParams): 
 }
 
 /** SAF: çizilecek görünüm. */
-export function pickEntityView(enabled: boolean, pref: EntityViewPref, available: boolean): EntityViewPref {
-  return enabled && pref === 'new' && available ? 'new' : 'classic';
+export function pickEntityView(enabled: boolean, available: boolean): 'new' | 'classic' {
+  return enabled && available ? 'new' : 'classic';
 }

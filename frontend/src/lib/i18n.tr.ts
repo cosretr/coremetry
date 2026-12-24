@@ -6205,11 +6205,6 @@ export const TR: Record<string, string> = {
   // 2026-12-19 audit S10 (D7 a) — Logs: trace / log hata ayrışması rozeti
   'logs.gap.text': 'trace\'lerde {n} hata, loglarda 0 ERROR',
   'logs.gap.title': 'Bu servis ve pencerede span\'lerde hata var ama ERROR seviyesinde log satırı yok. Uygulama hatayı loglamıyor ya da daha düşük seviyede logluyor olabilir; hatayı Traces\'te incele.',
-  // v0.10.2498 — servis / endpoint / pod görünüm geçişi (EntityViewSwitch)
-  'entityView.new': 'Yeni görünüm',
-  'entityView.newTip': 'Bu sayfanın yeni görünümüne geç (bu tarayıcıda hatırlanır)',
-  'entityView.classic': 'Klasik görünüm',
-  'entityView.classicTip': 'Bu sayfanın klasik görünümüne dön (bu tarayıcıda hatırlanır)',
   // v0.10.2498 — servis / endpoint / pod yeni görünümü (features/entityTrio; useS → tf('trio.<anahtar>'))
   'trio.kind.service': 'Servis',
   'trio.kind.endpoint': 'Endpoint',

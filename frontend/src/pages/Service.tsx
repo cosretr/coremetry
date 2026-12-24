@@ -9,7 +9,6 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { navHref } from '@/lib/navHref';
 import { encodeRange } from '@/lib/urlState';
 import { Topbar } from '@/components/Topbar';
-import { EntityViewSwitch } from '@/components/coremetry/EntityViewSwitch';
 import { DrillButton } from '@/components/DrillButton';
 import { IconButton } from '@/components/ui/IconButton';
 import { ButtonGroup } from '@/components/ui/ButtonGroup';
@@ -547,8 +546,6 @@ function ServiceDetailInner() {
               onClick={() => setPinned(toggleServicePin(svc))} />
             {info && runtimeQ.data && <ServiceRuntimeBadge rt={runtimeQ.data} iconSize={22} />}
             {info && <ServiceCatalogPill service={svc} />}
-            {/* v0.10.2498 — "Yeni görünüm": yalnız kurulum anahtarı (ui.entityView) açıkken çizilir. */}
-            <EntityViewSwitch kind="service" to="new" />
           </div>
           {/* Drill chips (v0.5.463) — DrillButton standardises the
               "view in X" cross-page navigation pattern; service +

@@ -16,7 +16,6 @@ import { Button } from '@/components/shadcn/button';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { Spinner } from '@/components/Spinner';
-import { EntityViewSwitch } from '@/components/coremetry/EntityViewSwitch';
 import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot';
 import { useLang, useT } from '@/lib/i18n';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -188,8 +187,6 @@ export function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: 
         </div>
         <div className="trio-eh__act">
           {head.actions}
-          {/* v0.10.2498 — görünür "Klasik görünüm": bu tarayıcıyı klasik sayfaya çevirir (adres aynı kalır). */}
-          <EntityViewSwitch kind={k} to="classic" />
           <Button type="button" variant="outline" size="icon-sm" aria-label={s('h.info')} title={s('h.info')} aria-pressed={nav.state.panel === 'info'}
             onClick={() => nav.go(nav.href({ panel: nav.state.panel === 'info' ? '' : 'info' }), true)}>ⓘ</Button>
           {/* v0.10.2501 — operatör: gezinme menüleri grubun sağ ucunda, Traces en sağda. */}

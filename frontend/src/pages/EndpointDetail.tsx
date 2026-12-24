@@ -46,7 +46,6 @@ import { IconSparkles } from '@/components/icons';
 import { useT, useLang, t, tf } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
 import { endpointAiMethod, type AISubject } from '@/lib/aiSubject';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { EntityViewSwitch } from '@/components/coremetry/EntityViewSwitch';
 
 // /endpoint — the full-page endpoint detail (v0.9.839).
 //
@@ -302,8 +301,6 @@ export default function EndpointDetailPage() {
             <ServiceOpenProblemsLink service={refObj.service}
               worst={detail.serviceProblems.worstPriority} count={detail.serviceProblems.openProblems} />
           )}
-          {/* v0.10.2498 — "Yeni görünüm": yalnız kurulum anahtarı (ui.entityView) açıkken çizilir. */}
-          <EntityViewSwitch kind="endpoint" to="new" />
           {refObj.sig && (
             <span className="badge b-info" style={{ fontSize: 10 }}
               title="Grouped by shape — IDs in the path are collapsed to :id; every section below aggregates all matching raw routes.">

@@ -18826,3 +18826,14 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   addan sonra span cluster değerine de bakar: kaydın adı span'deki değerden farklıysa bağlantı "bulunamadı"ya düşüyordu.
 - **Database:** çağıran pod, kimliği `entity_seen_5m`'de tek (cluster, namespace) gösteriyorsa pod sayfasına bağlı; yoksa ya da
   belirsizse düz metin. Yeni kolon / MV yok; detay başına tek sınırlı ek sorgu. Çağıran servis bağlantısı ortamı taşır.
+
+## 2026-12-24 — v0.10.2694 — "Klasik görünüm" düğmesi kalktı
+
+- **Operatör:** "Eski görünümü de kaldırabiliriz", "Classic view butonu". Servis, endpoint ve pod sayfalarında düğme ve
+  tarayıcı tercihi kalktı; daha önce klasik seçmiş tarayıcı da yeni görünümü açar.
+- **Klasik sayfa hâlâ çizilir:** kurulum anahtarı (`ui.entityView`) kapalıysa ya da adres yeni görünümde çizilemiyorsa
+  (endpoint şekil kipi `?sig=1`, cluster / namespace taşımayan pod bağlantısı, boşluklu servis adı). Bu yüzden klasik
+  dosyalar silinmedi; silmek için önce bu üç adresin yeni görünümde karşılığı gerekir.
+- **Artık tıklayarak ulaşılamayanlar** (`docs/frontend/entity-trio-parity.md`): endpoint span kipinde sekiz karo, önceki
+  pencere farkı ve P50 / P95 / P99 seçicisi (E1); pod'un tam JMX ızgarası (P1); serviste tek "yeniden dene" kutusu (S1);
+  tur adımı (S2); endpoint açıklama paragrafı (E2). E1 ve P1'in yeni görünüme taşınması operatöre soruldu.

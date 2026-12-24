@@ -44,7 +44,7 @@ export function EntityViewPanel() {
       <SectionTitle>Servis · Endpoint · Pod sayfaları</SectionTitle>
       {err && <p className="field-hint" role="alert">Ayar okunamadı: {err}</p>}
       <CheckboxField id="entity-view-new" label="Yeni görünümü aç"
-        hint="Açıkken /service, /endpoint ve /pod yeni sayfaları çizer; her kullanıcı sayfadaki “Klasik görünüm” bağlantısıyla kendi tarayıcısında klasik sayfaya dönebilir. Kapalıyken klasik sayfalar değişmeden kalır."
+        hint="Açıkken /service, /endpoint ve /pod yeni sayfaları çizer. Kapalıyken herkes klasik sayfaları görür."
         checked={data?.newView ?? false} disabled={!data || !canEdit || busy}
         onCheckedChange={v => { void toggle(v); }} />
       {!canEdit && <p className="field-hint">Bu ayarı yalnız yönetici değiştirebilir.</p>}
