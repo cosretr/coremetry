@@ -45,6 +45,7 @@ const m = vi.hoisted(() => ({
   pods: [] as unknown[],
   found: [] as unknown[],
   cut: false,
+  search: { rows: [] as unknown[], total: 0, unread: [] as string[] },
   deps: [] as unknown[],
   nss: [] as unknown[],
 }));
@@ -70,6 +71,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       return { cluster, pods, count: pods.length, truncated: pods === m.pods && m.cut };
     },
     clusterNamespaces: async (cluster: string) => ({ cluster, namespaces: m.nss, count: m.nss.length }),
+    clusterNamespaceSearch: async () => m.search,
     clusterDeployments: async (cluster: string, namespace: string) =>
       ({ cluster, namespace, deployments: m.deps, count: m.deps.length }),
     clusterAlerts: async (cluster: string) => ({ cluster, alerts: [] }),
@@ -575,5 +577,56 @@ describe('Clusters — namespace araması birden çok eşleşme', () => {
     el = await mount('/clusters?cluster=prod-a&section=pods&q=chat');
     await tick(600);
     expect(callsOf('clusterPods').length).toBe(1);
+  });
+});
+
+// v0.10.2691 — operatör: "tüm cluster'larda namespace araması".
+describe('Clusters — bütün cluster\'larda namespace araması', () => {
+  beforeEach(() => {
+    m.search = { rows: [
+      { cluster: 'prod-a', namespace: 'chat-bot', pods: 14 },
+      { cluster: 'prod-b', namespace: 'chat-sre', pods: 6 },
+    ], total: 2, unread: [] };
+  });
+  const searchBox = (el: HTMLElement) => el.querySelector<HTMLInputElement>('.cl-filter-row input')!;
+  const hrefs = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLAnchorElement>('tbody a')).map(a => {
+    const p = new URLSearchParams(a.getAttribute('href')!.split('?')[1]);
+    return [a.textContent, p.get('cluster'), p.get('section'), p.get('namespace'), p.get('nsq')];
+  });
+
+  it('yazınca kartların yerini eşleşmeler alır, ?nsq yazılır; silince kartlar döner', async () => {
+    // useUrlParams taban olarak gerçek adres çubuğunu okur (MemoryRouter ona yazmaz).
+    window.history.replaceState(null, '', '/clusters?range=1h');
+    const el = await mount('/clusters?range=1h');
+    expect(el.querySelectorAll('.cl-card').length).toBe(2);
+    typeInto(searchBox(el), 'chat');
+    await until(() => rowTexts(el).length === 2, 'iki sonuç');
+    expect(sp().get('nsq')).toBe('chat');
+    expect(sp().get('range')).toBe('1h');
+    expect(el.querySelectorAll('.cl-card').length).toBe(0);
+    expect(callsOf('clusterNamespaceSearch').map(c => c.args[0])).toEqual(['*chat*']);
+    typeInto(searchBox(el), '');
+    await until(() => el.querySelectorAll('.cl-card').length === 2, 'kartlar');
+    expect(sp().has('nsq')).toBe(false);
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('satır namespace detayına, cluster hücresi o cluster\'daki eşleşenlere gider', async () => {
+    const el = await mount('/clusters?nsq=chat');
+    await until(() => rowTexts(el).length === 2, 'iki sonuç');
+    const got = hrefs(el);
+    expect(got).toContainEqual(['chat-bot', 'prod-a', 'namespaces', 'chat-bot', null]);
+    expect(got).toContainEqual(['prod-b', 'prod-b', 'namespaces', '*chat*', null]);
+  });
+
+  it('tek harfte arama yok; okunamayan cluster adıyla yazılır', async () => {
+    let el = await mount('/clusters?nsq=c');
+    expect(callsOf('clusterNamespaceSearch').length).toBe(0);
+    expect(el.querySelectorAll('.cl-card').length).toBe(2);
+    act(() => root!.unmount()); host?.remove(); root = null;
+    m.search = { rows: [], total: 0, unread: ['prod-b'] };
+    el = await mount('/clusters?nsq=chat');
+    await until(() => !!el.querySelector('.cl-cut-note'), 'eksik cluster notu');
+    expect(el.querySelector('.cl-cut-note a')?.textContent).toBe('prod-b');
   });
 });

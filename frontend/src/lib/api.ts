@@ -2648,6 +2648,8 @@ export const api = {
   runEntitySync: () => request<{ ok: boolean; started: boolean }>(`/api/admin/entities/sync/run`, { method: 'POST' }),
   clusterNamespaces: (cluster: string) =>
     get<ClusterNamespacesResponse>(`/api/clusters/namespaces?cluster=${encodeURIComponent(cluster)}`),
+  clusterNamespaceSearch: (q: string, signal?: AbortSignal) =>
+    get<import('./types').ClusterNamespaceSearch>(`/api/clusters/namespace-search?${qs({ q })}`, signal),
   clusterDeployments: (cluster: string, namespace: string) =>
     get<ClusterDeploymentsResponse>(`/api/clusters/deployments?cluster=${encodeURIComponent(cluster)}` +
       `&namespace=${encodeURIComponent(namespace)}`),

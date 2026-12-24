@@ -12,6 +12,7 @@ import { TREND_WINDOWS } from '@/pages/clusters/TrendPanel';
 import { podDetailPath } from '@/pages/service/podDetailPath';
 import { NodeHeatmap } from '@/pages/clusters/NodeHeatmap';
 import { MiniBar } from '@/pages/clusters/MiniBar';
+import { NamespaceSearch } from '@/pages/clusters/NamespaceSearch';
 import { NamespaceCombobox } from '@/pages/clusters/NamespaceCombobox';
 import { isNsPattern, nsMatches, nsPatternOf, podSearchRe } from '@/pages/clusters/nsPattern';
 import { MetricArea } from '@/pages/clusters/MetricArea';
@@ -737,7 +738,7 @@ export default function ClustersPage() {
           </>
         )}
         {!isDetail && sources.length > 0 && section !== 'coverage' && (
-          <>
+          <NamespaceSearch>
             <p className="cl-fleet" role="status">
               {fleetSentence(summaryQs.map(clusterState), lang)}
               {fleetStaleMin != null && <span className="cl-fleet__age"> · {tf('clusters.fleet.ago', lang, { n: fleetStaleMin })}</span>}
@@ -838,7 +839,7 @@ export default function ClustersPage() {
                 );
               })}
             </div>
-          </>
+          </NamespaceSearch>
         )}
 
         {/* ── Detay: geri → Nodes → Pods ───────────────────────── */}

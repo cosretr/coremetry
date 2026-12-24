@@ -721,6 +721,16 @@ func (s *Service) PodMetricsInNamespace(ctx context.Context, c ClusterConfig, na
 	return s.podMetrics(ctx, c, "", nsf, true)
 }
 
+// NamespaceAllowed — cluster'ın NamespaceFilter kalkanı Thanos dışı
+// okuyuculara (v0.10.2691, namespace araması). Bozuk filtre: hiçbiri.
+func (c ClusterConfig) NamespaceAllowed() func(string) bool {
+	allow, err := namespaceShield(c.NamespaceFilter)
+	if err != nil {
+		return func(string) bool { return false }
+	}
+	return allow
+}
+
 // namespaceShield — SAF: cluster'ın NamespaceFilter'ı ad yüklemi olarak
 // (boş = hepsi). Bozuk filtre hata: kalkan gevşemez.
 func namespaceShield(clusterFilter string) (func(string) bool, error) {

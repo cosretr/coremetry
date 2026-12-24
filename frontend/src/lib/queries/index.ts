@@ -90,6 +90,7 @@ export {
   useLoopHealth, // v0.10.2532 — /ai döngü sağlığı
 } from './aiEval'; // v0.10.940 — Settings › CoSRE › Değerlendirme (evalset paneli)
 export { useOracleFunctionCodes } from './oracleFunctionCodes'; // v0.10.1003 — fonksiyon kodu → Oracle operasyon adı sözlüğü
+export { useClusterNamespaceSearch } from './clusterNamespaceSearch'; // v0.10.2691 — bütün cluster'larda namespace araması
 export { useCoverageSummary, useCoverageWorkloads } from './coverage'; // kapsama haritası dilim 1 — Clusters → Kapsama
 export { useOpampAgents, useOpampAgent, useOpampTokens, useCreateOpampToken, useRevokeOpampToken } from './opamp'; // opamp dilim 1d — Settings → Agents
 export { useBusinessCodeName, useBusinessCodeList, useSaveBusinessCode, useDeleteBusinessCode, useImportBusinessCodes } from './businessCodes'; // v0.10.2514 — iş kodları sözlüğü

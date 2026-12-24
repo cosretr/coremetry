@@ -18793,3 +18793,15 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Pod araması:** Pod'lar sekmesinde `?q=` yalnız indirilen en işlek 500 pod'a bakıyordu. Liste kesilmişse sunucuda da aranır
   (adı eşleşen namespace'ler ve pod'lar, arama başına iki istek, 400 ms bekleme); kesilmemişse ek istek yok.
 - **Ölçülmedi:** joker sorgunun gerçek Thanos üzerindeki süresi.
+
+## 2026-12-24 — v0.10.2691 — Cluster listesi: bütün cluster'larda namespace araması
+
+- **Operatör:** "tüm cluster'larda namespace aramasıyla başla."
+- **Sayfa:** `/clusters` genel görünümünün üstünde arama kutusu (`?nsq=`). İki harften sonra kartların yerini eşleşen namespace'ler
+  alır (Namespace · Cluster · Pod). Satır namespace detayına, Cluster hücresi o cluster'daki eşleşenlerin hepsine gider.
+- **Kaynak:** entity syncer'ının cluster başına canlı dizini (Redis, 60 sn'de bir tazelenir; kapsama haritasıyla aynı okuyucu).
+  Thanos'a sorulmaz: arama bütün cluster'lara yayılır, tuş başına cluster sayısı kadar PromQL turu olurdu. Bedeli: yeni açılan
+  namespace bir iki dakika sonra çıkar, pod'u olmayan namespace çıkmaz, CPU / bellek sütunu yok.
+- **Eksik cluster:** dizini olmayan ya da yalnız span'den bilinen cluster adıyla yazılır; adına basınca arama o cluster'ın
+  içinde sürer. `NamespaceFilter` kalkanı geçerli.
+- **Endpoint detayı:** detay sorgusu düşünce çizilen büyük boş kutu küçüldü (kart içinde kısa hata).

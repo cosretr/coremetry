@@ -428,9 +428,11 @@ export default function EndpointDetailPage() {
 
         {detail === undefined && <Spinner />}
         {detail === null && (
-          <Empty icon="⚠" title={t('ep.detailFailed', lang)}>
-            {detailErr || t('ep.detailFailedBody', lang)}
-          </Empty>
+          <Card>
+            <Empty compact icon="⚠" title={t('ep.detailFailed', lang)}>
+              {detailErr || t('ep.detailFailedBody', lang)}
+            </Empty>
+          </Card>
         )}
         {detail && (
           <>

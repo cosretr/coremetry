@@ -2720,6 +2720,15 @@ export interface ClusterNamespaceRow {
   restarts?: number;
   failing?: number;
 }
+/** /api/clusters/namespace-search (nsSearchResult) — bütün cluster'larda namespace. */
+export interface ClusterNamespaceMatch { cluster: string; namespace: string; pods: number }
+export interface ClusterNamespaceSearch {
+  rows: ClusterNamespaceMatch[];
+  /** Kesimden önceki eşleşme sayısı. */
+  total: number;
+  /** Envanteri okunamayan ya da eksik cluster'lar. */
+  unread: string[];
+}
 export interface ClusterNamespacesResponse {
   cluster: string;
   namespaces: ClusterNamespaceRow[] | null;
