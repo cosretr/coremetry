@@ -244,7 +244,7 @@ const SITES: Site[] = [
     // (sparkline bağlantıya sarılmaz) → satırın bağlantısız hücresi.
     name: 'External (satır → /external/host tam sayfa)',
     el: () => <ExternalPage />,
-    start: '/external?range=1h', rowText: EXT.host, primary: 0, text: 'Example API', blankCell: 9,
+    start: '/external?range=1h', rowText: EXT.host, primary: 0, text: 'Example API', blankCell: 8,
     href: () => '/external/host?host=api.example.test&range=1h',
   },
   {

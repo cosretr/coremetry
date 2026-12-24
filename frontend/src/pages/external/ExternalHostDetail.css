@@ -8,9 +8,14 @@
 .ext-head__actions > a { padding: 3px 10px; }
 .ext-head__raw { font-size: var(--fs-xs); color: var(--text3); margin-bottom: var(--sp-4); overflow-wrap: anywhere; }
 .ext-tiles {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--sp-4); margin: var(--sp-5) 0 var(--sp-6);
 }
+/* Üç grafik kartı eşit boyda; renk anahtarı başlık satırında. */
+.ext-charts > div > .card { height: 100%; }
+.ext-key { display: inline-flex; gap: var(--sp-5); font-size: var(--fs-xs); color: var(--text2); align-items: center; height: 30px; }
+.ext-key__item { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.ext-key__swatch { width: 8px; height: 8px; border-radius: var(--radius-xs); }
 .ext-sec { margin-bottom: var(--sp-6); min-width: 0; }
 /* v0.10.2671 (External dilim 4) — Explore etiketi, yol araması genişliği,
    yol odağı başlığı. */
@@ -21,11 +26,16 @@
 .ext-focus-head__links { margin-left: auto; display: inline-flex; gap: var(--sp-5); align-items: center; }
 .ext-focus-head__links > a { font-size: var(--fs-sm); }
 /* Liste: host hücresi (görünen ad + soluk ham host), arama kutusu genişliği. */
-.ext-list-host { font-weight: 500; }
+.ext-list-host { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; font-weight: 500; }
+.ext-list-host__cat { flex: none; font-family: var(--font-sans); padding-block: 0; }
 .ext-list-host__raw { color: var(--text3); font-weight: 400; }
 .ext-list-q { width: 260px; }
 /* v0.10.2687 — gruplu liste: grup satırı ve altındaki hedefler. */
 .ext-grp { display: flex; align-items: center; gap: var(--sp-3); font-family: var(--font-sans); }
+/* Dar sütunda önce hata yazısı, sonra ad kısalır. */
+.ext-grp > * { flex: none; }
+.ext-grp > .ext-grp__name, .ext-grp > .cell-err { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ext-grp > .cell-err { flex-shrink: 1000; }
 .ext-grp__name { font-weight: 600; }
 .ext-grp__n { color: var(--text2); }
 .ext-list-host--child, .ext-grp-more { padding-left: 20px; }

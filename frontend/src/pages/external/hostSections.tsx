@@ -15,6 +15,7 @@ import { Button } from '@/components/shadcn/button';
 import { FIELD_SURFACE, FIELD_SM } from '@/components/coremetry/Field/fieldSurface';
 import { Pager } from '@/components/Pager';
 import { ellipsizePathMiddle } from '@/components/ExternalPaths';
+import { redSeriesColor } from '@/lib/chart/redChart';
 import { MetricTile } from '@/pages/endpoints/MetricTile';
 import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
 import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
@@ -36,10 +37,25 @@ export function HostStrip({ info = false, help, children }: { info?: boolean; he
   );
 }
 
+/** Çok serili grafiğin renk anahtarı (başlık satırında, yükseklik eklemez). */
+function SeriesKey({ names }: { names: string[] }) {
+  return (
+    <span className="ext-key" data-testid="ext-latency-key">
+      {names.map(n => (
+        <span key={n} className="ext-key__item">
+          <span className="ext-key__swatch" style={{ background: redSeriesColor(n) }} aria-hidden="true" />{n}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /**
  * Üç grafik: çağrı/s · hata % · gecikme (p50/p95/p99). Kova genişliği
  * sunucunun `bucketSec`'i (başlıkta "· 1 dk" / "· 5 dk"); sabit kova yok.
  * Y ekseni 0'dan (v0.10.2687): 18–24 req/s'lik olağan oynama dalga gibi görünmesin.
+ * Tek serili grafikte lejant düğmesi yok; gecikmenin renk anahtarı (P50 / P95 / P99) başlık satırında hep görünür,
+ * min / maks / ortalama tablosu düğmeyle açılır.
  * `storageKey` iki kullanım (host / yol odağı) için ayrı panel tercihi.
  */
 export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pending, storageKey, titleSuffix, onZoom, onZoomReset }: {
@@ -65,15 +81,15 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pend
   };
   const empty = pending ? t('extd.chart.loading', lang) : t('extd.chart.empty', lang);
   return (
-    <div className="ov-grid ov-charts-3 ov-mb" data-testid={`${storageKey}-charts`}>
+    <div className="ov-grid ov-charts-3 ov-mb ext-charts" data-testid={`${storageKey}-charts`}>
       <MetricTile label={title('extd.chart.calls')} storageKey={`${storageKey}-calls`}
-        series={s.calls} unit="reqps" range={range} zeroBase emptyLabel={empty}
+        series={s.calls} unit="reqps" hideLegend range={range} zeroBase emptyLabel={empty}
         onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricTile label={title('extd.chart.errors')} storageKey={`${storageKey}-errors`}
-        series={s.errors} unit="percent" role="error" range={range} zeroBase emptyLabel={empty} bridgeNullRuns={bridge}
+        series={s.errors} unit="percent" role="error" hideLegend range={range} zeroBase emptyLabel={empty} bridgeNullRuns={bridge}
         onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricTile label={title('extd.chart.latency')} storageKey={`${storageKey}-latency`}
-        series={s.latency} unit="ms" range={range} zeroBase emptyLabel={empty} bridgeNullRuns={bridge}
+        series={s.latency} unit="ms" chartPicker={<SeriesKey names={s.latency.map(x => x.groupKey[0] ?? '')} />} range={range} zeroBase emptyLabel={empty} bridgeNullRuns={bridge}
         onZoom={onZoom} onZoomReset={onZoomReset} />
     </div>
   );
@@ -141,6 +157,7 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
           </>
         )} />
       {notes}
+      <div className="table-wrap">
       <DataTable<ExternalPathRow>
         storageKey="external-host-paths"
         columns={cols}
@@ -171,6 +188,7 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
           }
           return null;
         }} />
+      </div>
       {(controls.page > 0 || controls.hasMore) && (
         <Pager mode="offset" count="exact" total={controls.total} page={controls.page} pageSize={controls.pageSize}
           hasMore={controls.hasMore} onPage={controls.onPage} />

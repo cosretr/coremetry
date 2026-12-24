@@ -18746,3 +18746,14 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Sütunlar (operatör: "bütün kolonları ekleyebilmek isterim"):** k8s sütunları 8'lik tavanı dolduruyor, "+ Add column" kapanıyordu.
   Tavan iki tarafta 50 (`MAX_TRACE_EXTRA_COLS` = `extraAttrsMax`); 50 sütunluk sorgu 207 KB, ClickHouse sınırı 256 KB. Seçici
   bütün anahtarları listeler ve seçimden sonra açık kalır. Sığmayan sütun bugünkü gibi "+N sütun" altında.
+
+## 2026-12-24 — v0.10.2688 — External sayfaları: tasarım turu (operatör onayı, 5 satır)
+
+- **Host detayı karoları 8 → 3** (çağrı, hata oranı, P99), üç grafikle aynı hizada. İstek/dk, hatalı çağrı, ort. / P50 / P95
+  karonun alt satırında; değer düşmedi.
+- **Gecikme grafiği:** renk anahtarı (P50 / P95 / P99) başlık satırında hep görünür. Lejant tablosu v0.9.743 kararıyla kapalı
+  kalır: açık gelince kart uzuyor, yanındaki iki grafiğin altı boş kalıyordu. Tek serili iki grafikte lejant düğmesi yok.
+- **Liste:** P99 yalnız 1 sn üstünde kırmızı (200 ms sarısı kalktı; aynı eşik host detayının P99 karosunda). Kategori sütunu
+  yerine adın yanında, arayüz dilinde rozet; kategoriye göre sıralama kalktı. Çağıranlar sola yaslı.
+- **Sütun sığdırma:** üç External tablosu `.table-wrap` içinde değildi, sığdırma hiç ölçmüyordu; 1100 px'te Host sütunu 0 px'e
+  iniyordu. Sayı sütunlarının tabanı kırpmayacak kadar geniş; yer yoksa düşük öncelikli sütun "+N sütun" altına iner.

@@ -21,6 +21,7 @@ import { useUrlParams } from '@/lib/urlSchema';
 import { entityTargetHref } from '@/lib/entityKinds';
 import { count, fixed } from '@/lib/format/number';
 import { errorTone } from '@/lib/format/tone';
+import { externalCategoryLabel } from '@/pages/external/externalCategory';
 import { useT, useLang, t, tf, type Lang } from '@/lib/i18n';
 import type { OutboundScope } from '@/lib/types';
 import { externalDrawerRedirect } from '@/pages/external/externalHostHref';
@@ -62,23 +63,23 @@ import './external/ExternalHostDetail.css';
 
 // v0.10.929 (K5) — kategori renk almaz (adım 1 KindBadge emsali): ayrımı
 // kategorinin kelimesi taşır. v0.10.943 — hücre görünümü kolon bayraklarında
-// (mono / numeric / tone); sayılar arayüz fontunda (S2).
+// (mono / numeric / tone); sayılar arayüz fontunda (S2). Sayı sütunlarının
+// tabanı kırpmaz: yer yoksa düşük öncelikli sütun gizlenir ("+N sütun").
 function extCols(lang: Lang): ColumnDef<ExternalRow>[] {
   return [
-    { id: 'host',      label: t('outb.col.host', lang),     sortValue: r => r.display || r.host, naturalDir: 'asc', flex: true, minWidth: 220, mono: true, priority: 1 },
-    { id: 'category',  label: t('outb.col.category', lang), sortValue: r => r.category ?? '',    naturalDir: 'asc', width: 110, minWidth: 70, priority: 3 },
-    { id: 'calls',     label: t('extd.col.calls', lang),    sortValue: r => r.calls,     numeric: true, width: 96, minWidth: 64, priority: 2 },
-    { id: 'rpm',       label: t('extd.tile.reqMin', lang),  sortValue: r => r.calls,     numeric: true, width: 84, minWidth: 60, priority: 3 },
-    { id: 'errorRate', label: t('extd.col.errRate', lang),  sortValue: r => r.errorRate, numeric: true, width: 80, minWidth: 60, priority: 2,
+    { id: 'host',      label: t('outb.col.host', lang),     sortValue: r => r.display || r.host, naturalDir: 'asc', flex: true, minWidth: 280, mono: true, priority: 1 },
+    { id: 'calls',     label: t('extd.col.calls', lang),    sortValue: r => r.calls,     numeric: true, width: 96, minWidth: 90, priority: 2 },
+    { id: 'rpm',       label: t('extd.tile.reqMin', lang),  sortValue: r => r.calls,     numeric: true, width: 84, minWidth: 78, priority: 3 },
+    { id: 'errorRate', label: t('extd.col.errRate', lang),  sortValue: r => r.errorRate, numeric: true, width: 80, minWidth: 74, priority: 2,
       tone: r => errorTone(r.errorRate) ?? 'faint' },
-    { id: 'avgMs',     label: t('extd.col.avg', lang),      sortValue: r => r.avgMs,     numeric: true, width: 80, minWidth: 60, priority: 3 },
-    { id: 'p50Ms',     label: 'P50 ms',                     sortValue: r => r.p50Ms ?? 0, numeric: true, width: 76, minWidth: 60, priority: 3 },
-    { id: 'p95Ms',     label: 'P95 ms',                     sortValue: r => r.p95Ms ?? 0, numeric: true, width: 76, minWidth: 60, priority: 3 },
-    { id: 'p99Ms',     label: t('extd.col.p99', lang),      sortValue: r => r.p99Ms,     numeric: true, width: 80, minWidth: 60, priority: 2,
-      tone: r => (r.p99Ms > 1000 ? 'err' : r.p99Ms > 200 ? 'warn' : undefined) },
+    { id: 'avgMs',     label: t('extd.col.avg', lang),      sortValue: r => r.avgMs,     numeric: true, width: 80, minWidth: 74, priority: 3 },
+    { id: 'p50Ms',     label: 'P50 ms',                     sortValue: r => r.p50Ms ?? 0, numeric: true, width: 76, minWidth: 72, priority: 3 },
+    { id: 'p95Ms',     label: 'P95 ms',                     sortValue: r => r.p95Ms ?? 0, numeric: true, width: 76, minWidth: 72, priority: 3 },
+    { id: 'p99Ms',     label: t('extd.col.p99', lang),      sortValue: r => r.p99Ms,     numeric: true, width: 80, minWidth: 74, priority: 2,
+      tone: r => (r.p99Ms > 1000 ? 'err' : undefined) },
     // Sparkline (SVG + üzerine gelince okuma) bağlantıya sarılmaz.
     { id: 'trend',     label: t('outb.col.trend', lang),    width: 96, minWidth: 70, priority: 3, ownLink: true },
-    { id: 'callers',   label: t('outb.col.callers', lang),  sortValue: r => r.callers,   numeric: true, width: 220, minWidth: 120, priority: 2, ownLink: true },
+    { id: 'callers',   label: t('outb.col.callers', lang),  sortValue: r => r.callers,   naturalDir: 'desc', width: 220, minWidth: 120, priority: 2, ownLink: true },
   ];
 }
 
@@ -245,6 +246,7 @@ export default function ExternalPage() {
         {page?.scopeIgnored && <HostStrip>{t('outb.scopeIgnored', lang)}</HostStrip>}
         {page?.groupIgnored && <HostStrip>{t('outb.grp.ignored', lang)}</HostStrip>}
         <div className="card">
+          <div className="table-wrap">
           <DataTable<ExternalRow>
             storageKey="external"
             columns={columns}
@@ -286,12 +288,14 @@ export default function ExternalPage() {
                   return (
                     <span className={r.child ? 'ext-list-host ext-list-host--child' : 'ext-list-host'}
                       title={r.topLabels.length ? `${t('outb.topOps', lang)}:\n${r.topLabels.join('\n')}` : r.host}>
-                      {r.display
-                        ? <>{r.display} <span className="ext-list-host__raw">({r.host})</span></>
-                        : r.host}
+                      <span className="dt-trunc">
+                        {r.display
+                          ? <>{r.display} <span className="ext-list-host__raw">({r.host})</span></>
+                          : r.host}
+                      </span>
+                      {r.category && <span className="badge b-gray ext-list-host__cat">{externalCategoryLabel(r.category, lang)}</span>}
                     </span>
                   );
-                case 'category': return r.category ? <span className="badge b-gray">{r.category}</span> : null;
                 case 'calls': return count(r.calls, lang);
                 case 'rpm': return fixed(r.calls / windowMin, 1, lang);
                 case 'errorRate': return fixed(r.errorRate, 2, lang);
@@ -319,6 +323,7 @@ export default function ExternalPage() {
               }
               return null;
             }} />
+          </div>
         </div>
       </ListPage>
     </>

@@ -25,7 +25,7 @@ const m = vi.hoisted(() => ({
   calls: { list: [] as unknown[], host: [] as unknown[], paths: [] as Record<string, unknown>[] },
   entity: null as unknown,
   entityOn: true,
-  tiles: [] as { label: string; unit?: string; n: number; k?: number; role?: string; bridge?: number }[],
+  tiles: [] as { label: string; unit?: string; n: number; k?: number; role?: string; bridge?: number; legend?: boolean }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -49,10 +49,10 @@ vi.mock('@/lib/api', async (importOriginal) => {
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'en' as const }));
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock('@/pages/endpoints/MetricTile', () => ({
-  MetricTile: ({ label, unit, series, role, bridgeNullRuns }: { label: string; unit?: string; role?: string; bridgeNullRuns?: number; series: { points: { value: number }[] }[] }) => {
+  MetricTile: ({ label, unit, series, role, bridgeNullRuns, hideLegend, chartPicker }: { hideLegend?: boolean; chartPicker?: React.ReactNode; label: string; unit?: string; role?: string; bridgeNullRuns?: number; series: { points: { value: number }[] }[] }) => {
     // n = DEĞERLİ nokta (v0.10.2673: hata % / gecikme ızgarada, boş kova NaN).
-    m.tiles.push({ label, unit, role, n: series[0]?.points.filter(p => Number.isFinite(p.value)).length ?? 0, k: series.length, bridge: bridgeNullRuns });
-    return <div data-testid="tile">{label}</div>;
+    m.tiles.push({ label, unit, role, n: series[0]?.points.filter(p => Number.isFinite(p.value)).length ?? 0, k: series.length, bridge: bridgeNullRuns, legend: !hideLegend });
+    return <div data-testid="tile">{label}{chartPicker}</div>;
   },
 }));
 
@@ -138,7 +138,7 @@ describe('/external/host — çekmece işlev eşliği', () => {
     expect(h.querySelector('h1')!.textContent).toBe('External API');
     expect(q(h, 'ext-head')!.textContent).toContain('Example API');
     expect(h.textContent).toContain(HOST);
-    expect(q(h, 'ext-category')!.textContent).toBe('payments');
+    expect(q(h, 'ext-category')!.textContent).toBe('Payments');
     // v0.10.2671 — Explore: peer.service VE server.address (eski tek link
     // server.address ile adlanan hostta boş dönüyordu, audit F11).
     const explore = q(h, 'ext-explore-link') as HTMLAnchorElement;
@@ -156,7 +156,8 @@ describe('/external/host — çekmece işlev eşliği', () => {
   it('RED karoları sunucu summary\'sinden (p50/p95/p99 dahil); liste çekilmez', async () => {
     const h = await mount(`/external/host?host=${HOST}&range=1h`);
     const tiles = q(h, 'ext-tiles')!.textContent!;
-    for (const s of ['Calls', '1,200', 'Errors', '36', 'Err rate', '3.00%', 'P50', 'P95', 'P99']) expect(tiles).toContain(s);
+    for (const s of ['Calls', '1,200', 'req/min', 'Err rate', '3.00%', '36 failed calls', 'P99', 'Avg', 'P50', 'P95']) expect(tiles).toContain(s);
+    expect(q(h, 'ext-tiles')!.children).toHaveLength(3);
     expect(m.calls.list).toEqual([]);
   });
 
@@ -165,6 +166,8 @@ describe('/external/host — çekmece işlev eşliği', () => {
     const last = m.tiles.slice(-3);
     expect(last.map(t => t.unit)).toEqual(['reqps', 'percent', 'ms']);
     expect(last[1].role).toBe('error');
+    expect(last.map(t => t.legend)).toEqual([false, false, true]);
+    expect(q(host!, 'ext-latency-key')!.textContent).toBe('P50P95P99'); // renk anahtarı hep görünür
     expect(last[1].n).toBe(2);
     expect(last[2].k).toBe(3); // P50 / P95 / P99
     expect(last.every(t => t.label.endsWith('1 min'))).toBe(true);

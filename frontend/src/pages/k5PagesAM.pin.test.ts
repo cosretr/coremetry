@@ -50,8 +50,8 @@ describe('v0.10.929 — sağlıklı durum yeşil almaz (A–M sayfaları)', () =
   it('External: kategori rozeti tek nötr ton (renkli sözlük yok)', () => {
     const src = read('./External.tsx');
     expect(src).not.toContain('CATEGORY_TONE');
-    // v0.10.2671 — rozet DataTable renderCell'inde (CategoryBadge yardımcısı kalktı); ton aynı.
-    expect(src).toContain('<span className="badge b-gray">{r.category}</span>');
+    // v0.10.2688 — rozet host adının yanında (Kategori sütunu kalktı); ton aynı.
+    expect(src).toContain('<span className="badge b-gray ext-list-host__cat">');
   });
 
   it('Events: deploy kategorisi --text2 (AnnotationLane ile aynı)', () => {

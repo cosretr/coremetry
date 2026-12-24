@@ -53,6 +53,7 @@ describe('/external gruplu', () => {
     await mount('/external?range=1h');
     expect((m.list[0][0] as { view: string }).view).toBe('grouped');
     expect(rows()).toHaveLength(2);
+    expect(el.querySelector('table')!.closest('.table-wrap')).not.toBeNull(); // yoksa sütun sığdırma çalışmaz
     expect(groupRow().getAttribute('aria-expanded')).toBe('false');
     expect(groupRow().textContent).toContain('70');
     expect(groupRow().querySelector('.cell-err')!.textContent).toContain('3');
@@ -93,6 +94,17 @@ describe('/external gruplu', () => {
     expect(groupRow().textContent).toMatch(/1 \/ 70/);
     await act(async () => { groupRow().click(); }); await wait();
     expect(rows()).toHaveLength(1);
+  });
+
+  it('kategori ayrı sütun değil, adın yanında rozet; P99 yalnız 1 sn üstünde renkli', async () => {
+    m.page = { ...PAGE, groups: [], hosts: [
+      { ...host1, category: 'payments', p99Ms: 900 }, { ...host1, host: 'slow.vendor.test', calls: 10, p99Ms: 1500 }] };
+    await mount('/external?range=1h');
+    const [a, b] = rows();
+    expect(a.querySelector('.ext-list-host .badge')!.textContent).toMatch(/Ödeme|Payments/);
+    expect(b.querySelector('.badge')).toBeNull();
+    expect(a.querySelector('.cell-warn, .cell-err')).toBeNull();
+    expect(b.querySelector('.cell-err')!.textContent).toMatch(/1[.,]?500/);
   });
 
   it('Liste: sunucudan düz görünüm istenir', async () => {

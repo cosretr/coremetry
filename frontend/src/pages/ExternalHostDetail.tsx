@@ -24,6 +24,7 @@ import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { Button } from '@/components/shadcn/button';
 import { Spinner, Empty } from '@/components/Spinner';
+import { externalCategoryLabel } from '@/pages/external/externalCategory';
 import { Stat } from '@/features/dependencies/panels/shared';
 import { externalEntityId } from '@/pages/external/externalHostHref';
 import {
@@ -179,7 +180,7 @@ export default function ExternalHostDetailPage() {
   const category = detail?.category;
   const s = detail?.summary;
   const errTone = errorTone(s?.errorRate);
-  const p99Tone = s ? (s.p99Ms > 1000 ? 'err' : s.p99Ms > 200 ? 'warn' : undefined) : undefined;
+  const p99Tone = s ? (s.p99Ms > 1000 ? 'err' : undefined) : undefined;
   const legacy = detail?.source === 'topology_edges_5m';
   const callers = detail?.callers ?? [];
   const pctl = (ms: number | undefined) => (s && s.calls > 0 && ms ? duration(ms, lang) : '—');
@@ -195,7 +196,7 @@ export default function ExternalHostDetailPage() {
         <div className="ext-head" data-testid="ext-head">
           <span className="ext-head__name mono" title={host}>{display || host}</span>
           {category
-            ? <span className="badge b-gray" data-testid="ext-category">{category}</span>
+            ? <span className="badge b-gray" data-testid="ext-category">{externalCategoryLabel(category, lang)}</span>
             : null}
           {live === 'live' && <span className="badge b-gray" title={entityId}>{t('entityD.live', lang)}</span>}
           {live === 'stale' && <span className="badge b-warn" title={t('entityD.staleTitle', lang)}>{t('entityD.stale', lang)}</span>}
@@ -230,7 +231,8 @@ export default function ExternalHostDetailPage() {
           </HostStrip>
         )}
 
-        {/* RED karoları — pencere toplamı (sunucunun summary'si; p50/p95/p99 TDigest). */}
+        {/* Üç karo (trafik, hata, gecikme), altındaki üç grafiğin hizasında; diğer değerler
+            karonun alt satırında — pencere toplamı (sunucunun summary'si; p50/p95/p99 TDigest). */}
         <div className="ext-tiles" data-testid="ext-tiles">
           {detail === undefined && <Spinner />}
           {detail && (!s || s.calls === 0) && !detail.outOfScope && (
@@ -238,14 +240,12 @@ export default function ExternalHostDetailPage() {
           )}
           {s && s.calls > 0 && (
             <>
-              <Stat label={t('extd.tile.calls', lang)} value={count(s.calls, lang)} />
-              <Stat label={t('extd.tile.reqMin', lang)} value={fixed(s.calls / windowMin, 1, lang)} />
-              <Stat label={t('extd.tile.errors', lang)} value={count(s.errors, lang)} tone={errTone} />
-              <Stat label={t('extd.tile.errRate', lang)} value={percent(s.errorRate, lang, { from: 'pct', digits: 2 })} tone={errTone} />
-              <Stat label={t('extd.tile.avg', lang)} value={duration(s.avgMs, lang)} />
-              <Stat label={t('extd.tile.p50', lang)} value={pctl(s.p50Ms)} />
-              <Stat label={t('extd.tile.p95', lang)} value={pctl(s.p95Ms)} />
-              <Stat label={t('extd.tile.p99', lang)} value={duration(s.p99Ms, lang)} tone={p99Tone} />
+              <Stat label={t('extd.tile.calls', lang)} value={count(s.calls, lang)}
+                sub={tf('extd.tile.perMin', lang, { n: fixed(s.calls / windowMin, 1, lang) })} />
+              <Stat label={t('extd.tile.errRate', lang)} value={percent(s.errorRate, lang, { from: 'pct', digits: 2 })} tone={errTone}
+                sub={tf('extd.tile.errCalls', lang, { n: count(s.errors, lang) })} />
+              <Stat label={t('extd.tile.latency', lang)} value={duration(s.p99Ms, lang)} tone={p99Tone}
+                sub={tf('extd.tile.latencySub', lang, { avg: duration(s.avgMs, lang), p50: pctl(s.p50Ms), p95: pctl(s.p95Ms) })} />
             </>
           )}
         </div>
@@ -260,6 +260,7 @@ export default function ExternalHostDetailPage() {
 
         <div className="card ext-sec" data-testid="ext-callers">
           <SectionHead id="ext-callers" title={tf('extd.callers', lang, { n: callers.length })} />
+          <div className="table-wrap">
           <DataTable<ExternalCaller>
             storageKey="external-host-callers"
             columns={cols}
@@ -285,6 +286,7 @@ export default function ExternalHostDetailPage() {
                 default: return null;
               }
             }} />
+          </div>
         </div>
 
         {/* Yol odağı (?path=): yolun kendi trendi + yola daralan trace'ler. */}
