@@ -43,6 +43,8 @@ const m = vi.hoisted(() => ({
   calls: [] as { name: string; args: unknown[] }[],
   nodes: [] as unknown[],
   pods: [] as unknown[],
+  found: [] as unknown[],
+  cut: false,
   deps: [] as unknown[],
   nss: [] as unknown[],
 }));
@@ -63,7 +65,10 @@ vi.mock('@/lib/api', async (importOriginal) => {
       clusters: ['prod-a', 'prod-b'].map(name => ({ name, summary: { cluster: name, nodes: 3, pods: 40 } })),
     }),
     clusterNodes: async (cluster: string) => ({ cluster, nodes: m.nodes, count: m.nodes.length }),
-    clusterPods: async (cluster: string) => ({ cluster, pods: m.pods, count: m.pods.length }),
+    clusterPods: async (cluster: string, podRe?: string, namespace?: string) => {
+      const pods = podRe || namespace?.includes('*') ? m.found : m.pods;
+      return { cluster, pods, count: pods.length, truncated: pods === m.pods && m.cut };
+    },
     clusterNamespaces: async (cluster: string) => ({ cluster, namespaces: m.nss, count: m.nss.length }),
     clusterDeployments: async (cluster: string, namespace: string) =>
       ({ cluster, namespace, deployments: m.deps, count: m.deps.length }),
@@ -494,5 +499,81 @@ describe('Clusters S0 — "All clusters" dönüşü', () => {
     for (const k of ['section', 'namespace', 'deployment', 'service', 'q', 'ns']) expect(sp().has(k), k).toBe(false);
     expect(sp().get('range')).toBe('1h');
     expect(sp().get('tw')).toBe('6h');
+  });
+});
+
+// v0.10.2690 — operatör: "chat yazınca … tüm namespace'ler gelmiyor, illa bir
+// tane seçmek gerekiyor".
+describe('Clusters — namespace araması birden çok eşleşme', () => {
+  const box = (el: HTMLElement) => el.querySelector<HTMLInputElement>('.cl-ns [role="combobox"]')!;
+  const key = (el: Element, k: string) => act(() => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  });
+  const type = async (el: HTMLElement, v: string) => {
+    act(() => box(el).focus());
+    typeInto(box(el), v);
+    await until(() => !!el.querySelector('[role="option"]'), 'seçenekler');
+  };
+  beforeEach(() => {
+    m.nss = [ns('chat-bot'), ns('chat-sre'), ns('shop')];
+    m.found = []; m.cut = false;
+  });
+  afterEach(() => { m.found = []; m.cut = false; });
+
+  it('Enter eşleşenlerin hepsini seçer: liste süzülür, tek namespace detayı açılmaz', async () => {
+    const el = await mount('/clusters?cluster=prod-a&section=namespaces');
+    await type(el, 'chat');
+    expect(el.querySelector('[role="option"]')?.textContent).toContain('2');
+    key(box(el), 'Enter');
+    await until(() => sp().get('namespace') === '*chat*', '?namespace=*chat*');
+    expect(rowTexts(el).length).toBe(2);
+    expect(callsOf('clusterDeployments').length).toBe(0);
+  });
+
+  it('ok tuşu tek bir namespace seçer; Esc seçmeden kapatır', async () => {
+    const el = await mount('/clusters?cluster=prod-a&section=namespaces');
+    await type(el, 'chat');
+    key(box(el), 'Escape');
+    expect(el.querySelector('[role="option"]')).toBeNull();
+    expect(sp().has('namespace')).toBe(false);
+    await type(el, 'chat');
+    key(box(el), 'ArrowDown');
+    key(box(el), 'Enter');
+    await until(() => sp().get('namespace') === 'chat-bot', '?namespace=chat-bot');
+  });
+
+  it('tek eşleşmede Enter o namespace\'i açar', async () => {
+    const el = await mount('/clusters?cluster=prod-a&section=namespaces');
+    await type(el, 'sho');
+    key(box(el), 'Enter');
+    await until(() => sp().get('namespace') === 'shop', '?namespace=shop');
+  });
+
+  it('Pod sekmesinde kalır ve deseni sunucuya gönderir', async () => {
+    m.found = [pod('chat-bot', 'bot-1'), pod('chat-sre', 'sre-1')];
+    const el = await mount('/clusters?cluster=prod-a&section=pods');
+    await type(el, 'chat');
+    key(box(el), 'Enter');
+    await until(() => rowTexts(el).length === 2 && sp().get('namespace') === '*chat*', 'iki pod');
+    expect(sp().get('section')).toBe('pods');
+    expect(callsOf('clusterPods').some(c => c.args[2] === '*chat*')).toBe(true);
+    click(el.querySelector('.cl-ns button')!);
+    await until(() => !sp().has('namespace'), '?namespace silindi');
+    expect(sp().get('section')).toBe('pods');
+  });
+
+  it('kesilmiş pod listesinde ?q= sunucuda da arar; kesilmemişte ek istek yok', async () => {
+    m.found = [pod('chat-bot', 'bot-1')];
+    m.cut = true;
+    let el = await mount('/clusters?cluster=prod-a&section=pods&q=chat');
+    await until(() => rowTexts(el).some(x => x.includes('bot-1')), 'sunucudan gelen pod');
+    expect(rowTexts(el).length).toBe(1);
+    expect(callsOf('clusterPods').map(c => c.args.slice(1))).toEqual(
+      expect.arrayContaining([[undefined, '*chat*'], ['.*chat.*']]));
+    act(() => root!.unmount()); host?.remove(); root = null;
+    m.cut = false; m.calls.length = 0;
+    el = await mount('/clusters?cluster=prod-a&section=pods&q=chat');
+    await tick(600);
+    expect(callsOf('clusterPods').length).toBe(1);
   });
 });

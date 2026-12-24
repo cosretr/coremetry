@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/nsglob"
 	"github.com/cilcenk/coremetry/internal/runtimesig"
 	"github.com/cilcenk/coremetry/internal/secretref"
 	"github.com/cilcenk/coremetry/internal/thanos"
@@ -130,6 +131,10 @@ func (s *Server) getClusterPods(w http.ResponseWriter, r *http.Request) {
 	namespace := strings.TrimSpace(r.URL.Query().Get("namespace"))
 	if len(namespace) > 253 {
 		http.Error(w, "namespace too long", http.StatusBadRequest)
+		return
+	}
+	if !nsglob.Valid(namespace) {
+		writeJSONError(w, http.StatusBadRequest, "namespace pattern needs at least 2 characters")
 		return
 	}
 	// Cache anahtarı TÜM girdileri taşır (ev kuralı) — podRe + namespace dahil.

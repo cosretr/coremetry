@@ -18781,3 +18781,15 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   birebir aynı olmayabilir.
 - **Alan seçimi:** üç sayfanın dokuz grafiği denendi, hepsi sayfayı seçilen aralığa götürüyor. Explore'da alan seçimi yalnız
   görünümü yakınlaştırır (bilinçli, v0.9.429); değişmesi operatör kararı bekliyor.
+
+## 2026-12-24 — v0.10.2690 — Cluster sayfası: namespace araması birden çok namespace seçer
+
+- **Operatör:** "chat yazınca tüm namespace'ler gelmiyor, illa bir tane seçmek gerekiyor."
+- **Joker:** `?namespace=` artık `*chat*` da taşır. Namespace kutusunda yazılanı içeren hepsi ilk seçenek; Enter onu, tek
+  eşleşmede o namespace'i seçer; ok tuşları ve Esc çalışır. Jokersiz değer eskisi gibi tek namespace ve kendi detay görünümü.
+  Kural tek yerde: `internal/nsglob` (sunucu) ve `pages/clusters/nsPattern.ts` (önyüz). Kapsama sekmesi de aynı kuralı okur.
+- **Kalkan:** cluster'ın `NamespaceFilter`'ı joker sorguda satırlara uygulanır; bozuk filtre boş sonuç verir. Bu kipte 500'lük
+  kesim kalkandan önce olduğundan, dar filtreli cluster'da liste 500'den kısa kalabilir ve "kesildi" notu görünür.
+- **Pod araması:** Pod'lar sekmesinde `?q=` yalnız indirilen en işlek 500 pod'a bakıyordu. Liste kesilmişse sunucuda da aranır
+  (adı eşleşen namespace'ler ve pod'lar, arama başına iki istek, 400 ms bekleme); kesilmemişse ek istek yok.
+- **Ölçülmedi:** joker sorgunun gerçek Thanos üzerindeki süresi.

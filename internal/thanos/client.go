@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/cilcenk/coremetry/internal/entity/wlkind"
+	"github.com/cilcenk/coremetry/internal/nsglob"
 	"github.com/cilcenk/coremetry/internal/secretref"
 	"io"
 	"log"
@@ -32,6 +33,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -698,11 +700,38 @@ func (s *Service) PodMetrics(ctx context.Context, c ClusterConfig, podRe string)
 // pod sayısı kadar, topk kesmesi de yalnız o namespace'te.
 // Cluster'ın NamespaceFilter kalkanı korunur: ns filtre dışındaysa boş.
 func (s *Service) PodMetricsInNamespace(ctx context.Context, c ClusterConfig, namespace string) ([]PodRow, bool, error) {
+	// v0.10.2690 — joker ("*chat*"): eşleşen BÜTÜN namespace'ler. Cluster
+	// filtresi desenle tek regex'te kesiştirilemez (RE2'de ileri bakış yok);
+	// kalkan satırlara uygulanır.
+	if nsglob.IsPattern(namespace) {
+		allow, err := namespaceShield(c.NamespaceFilter)
+		if err != nil {
+			return []PodRow{}, false, nil
+		}
+		rows, truncated, err := s.podMetrics(ctx, c, "", nsglob.Regex(namespace), true)
+		if err != nil {
+			return nil, false, err
+		}
+		return slices.DeleteFunc(rows, func(r PodRow) bool { return !allow(r.Namespace) }), truncated, nil
+	}
 	nsf, ok := scopedNamespaceFilter(c.NamespaceFilter, namespace)
 	if !ok {
 		return []PodRow{}, false, nil
 	}
 	return s.podMetrics(ctx, c, "", nsf, true)
+}
+
+// namespaceShield — SAF: cluster'ın NamespaceFilter'ı ad yüklemi olarak
+// (boş = hepsi). Bozuk filtre hata: kalkan gevşemez.
+func namespaceShield(clusterFilter string) (func(string) bool, error) {
+	if clusterFilter == "" {
+		return func(string) bool { return true }, nil
+	}
+	re, err := regexp.Compile("^(?:" + clusterFilter + ")$")
+	if err != nil {
+		return nil, err
+	}
+	return re.MatchString, nil
 }
 
 // scopedNamespaceFilter — SAF: tek namespace'in nsMatcher regex'i
@@ -713,11 +742,8 @@ func scopedNamespaceFilter(clusterFilter, namespace string) (string, bool) {
 	if namespace == "" {
 		return "", false
 	}
-	if clusterFilter != "" {
-		re, err := regexp.Compile("^(?:" + clusterFilter + ")$")
-		if err != nil || !re.MatchString(namespace) {
-			return "", false
-		}
+	if allow, err := namespaceShield(clusterFilter); err != nil || !allow(namespace) {
+		return "", false
 	}
 	return regexp.QuoteMeta(namespace), true
 }

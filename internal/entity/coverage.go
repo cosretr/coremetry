@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/entity/wlkind"
+	"github.com/cilcenk/coremetry/internal/nsglob"
 )
 
 // coverage.go — kapsama haritası dilim 1 (docs/specs/coverage-map-spec.md,
@@ -362,7 +363,7 @@ func FilterCoverage(rows []WorkloadCoverage, f CoverageFilter) []WorkloadCoverag
 	for _, r := range rows {
 		if (r.System && !f.IncludeSystem) ||
 			(f.ClusterID != "" && r.ClusterID != f.ClusterID) ||
-			(f.Namespace != "" && r.Namespace != f.Namespace) ||
+			!nsglob.Match(f.Namespace, r.Namespace) ||
 			(f.Status != "" && r.Status != f.Status) {
 			continue
 		}

@@ -149,3 +149,35 @@ func TestScopedNamespaceFilter(t *testing.T) {
 		}
 	}
 }
+
+// v0.10.2690 — joker namespace: her sorgu desenle daralır, cluster'ın
+// NamespaceFilter kalkanı satırlarda durur, bozuk kalkan hiçbir şey açmaz.
+func TestPodMetricsInNamespacePattern(t *testing.T) {
+	var seen []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("query")
+		mu.Lock()
+		seen = append(seen, q)
+		mu.Unlock()
+		if strings.Contains(q, "container_cpu_usage_seconds_total") {
+			fmt.Fprint(w, vec(ksmSeries("chat-bot", "bot-1", "", "0.2"), ksmSeries("chat-sre", "sre-1", "", "0.1")))
+			return
+		}
+		fmt.Fprint(w, vec())
+	}))
+	defer srv.Close()
+	for filter, want := range map[string]int{"": 2, "chat-b.*": 1, "(": 0} {
+		seen = nil
+		c := ClusterConfig{Name: "prod-a", URL: srv.URL, Enabled: true, NamespaceFilter: filter}
+		rows, _, err := New().PodMetricsInNamespace(context.Background(), c, "*chat*")
+		if err != nil || len(rows) != want {
+			t.Fatalf("filter %q: err=%v rows=%+v", filter, err, rows)
+		}
+		for _, q := range seen {
+			if !strings.Contains(q, `namespace=~".*chat.*"`) {
+				t.Errorf("unscoped query in pattern mode: %s", q)
+			}
+		}
+	}
+}

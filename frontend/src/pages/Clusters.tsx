@@ -13,6 +13,7 @@ import { podDetailPath } from '@/pages/service/podDetailPath';
 import { NodeHeatmap } from '@/pages/clusters/NodeHeatmap';
 import { MiniBar } from '@/pages/clusters/MiniBar';
 import { NamespaceCombobox } from '@/pages/clusters/NamespaceCombobox';
+import { isNsPattern, nsMatches, nsPatternOf, podSearchRe } from '@/pages/clusters/nsPattern';
 import { MetricArea } from '@/pages/clusters/MetricArea';
 import { promQuote } from '@/pages/clusters/promQuote';
 import { clusterSearch } from '@/pages/clusters/clusterSearch'; // v0.10.928 (Y1)
@@ -267,21 +268,26 @@ export default function ClustersPage() {
   // route yok: ?namespace= dolu + ?section yok (ya da section=namespaces) →
   // sekme şeridi yerine ekmek kırıntısı + namespace detayı. Açık
   // section=pods&namespace= (servis sayfası pivotu, K13) sekmede KALIR.
-  const nsView = !!clusterParam && !!nsFilterEarly &&
+  // v0.10.2690 — joker ("*chat*") tek namespace değildir: detay değil, süzülmüş liste.
+  const nsView = !!clusterParam && !!nsFilterEarly && !isNsPattern(nsFilterEarly) &&
     (section === 'namespaces' || (section === 'pods' && params.get('section') !== 'pods'));
   // v0.9.17 (self-review fix) — 'overview' PARAM YOKLUĞU olarak
   // kodlanmıştı; ?namespace=/?service= varken türetme 'pods'a
   // düştüğünden Overview düğmesi ölüyordu (majör). Kullanıcı
   // tıklaması artık overview dahil AÇIK yazar; yokluk-türetmesi
   // yalnız deep-link'ler için kalır.
-  const setSection = (sec: string, extra?: (p: URLSearchParams) => void) =>
+  const setSection = (sec: string, extra?: (p: URLSearchParams) => void, push = false) =>
     setParams(prev => {
       const next = new URLSearchParams(prev);
       next.set('section', sec);
       next.delete('tab');
       extra?.(next);
       return next;
-    }, { replace: true });
+    }, { replace: !push });
+
+  // Çoklu namespace seçimi (ve silinmesi) Pod'lar / Kapsama sekmesinde kalır; tek seçim detayı açar.
+  const nsPickSection = (ns: string) =>
+    isNsPattern(ns) && (section === 'coverage' || (section === 'pods' && !nsView)) ? section : 'namespaces';
 
   // v0.9.38'in `?live=1` anahtarı (10 s refetchInterval + 60 s liveTick)
   // v0.10.1430'da EMEKLİ: /clusters global auto-refresh allowlist'inde
@@ -522,7 +528,7 @@ export default function ClustersPage() {
     queryFn: () => api.clusterDeployments(clusterParam, nsFilter),
     staleTime: 60_000,
     retry: 1,
-    enabled: isDetail && nsFilter !== '',
+    enabled: isDetail && nsFilter !== '' && !isNsPattern(nsFilter),
     meta: LIVE_META,
   });
   const depRows = useMemo(() => {
@@ -554,16 +560,45 @@ export default function ClustersPage() {
       .filter((c): c is string => !!c),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [podDataKey]);
+  // v0.10.2690 — ?q= yalnız indirilen pod'larda arıyordu; liste 500'de
+  // kesilmişse aranan pod kuyruktadır. O durumda sunucuda aranır: adı eşleşen
+  // namespace'lerin ve adı eşleşen pod'ların tamamı. Kesilmemiş listede ek istek yok.
+  const [podQ, setPodQ] = useState(qLower);
+  useEffect(() => {
+    const id = window.setTimeout(() => setPodQ(qLower), 400);
+    return () => window.clearTimeout(id);
+  }, [qLower]);
+  const podSearchOn = section === 'pods' && !nsView && !nsFilter && truncatedClusters.length > 0 && podSearchRe(podQ) !== '';
+  const podSearchQ = useQuery({
+    queryKey: ['cluster-pods-search', clusterParam, podQ],
+    queryFn: async () => {
+      const [byNs, byPod] = await Promise.all([
+        api.clusterPods(clusterParam, undefined, nsPatternOf(podQ)),
+        api.clusterPods(clusterParam, podSearchRe(podQ)),
+      ]);
+      return { pods: [...(byNs.pods ?? []), ...(byPod.pods ?? [])], truncated: !!(byNs.truncated || byPod.truncated) };
+    },
+    staleTime: 60_000,
+    retry: 1,
+    enabled: podSearchOn,
+    meta: LIVE_META,
+  });
+  const podFound = podSearchOn ? podSearchQ.data : undefined;
+  const podSearching = podSearchOn && podSearchQ.isPending;
   const rows = useMemo(() => {
-    let all = podDatas.flatMap(d => d?.pods ?? []);
-    if (nsFilter) all = all.filter(r => r.namespace === nsFilter);
+    const seen = new Set<string>();
+    let all = [...podDatas.flatMap(d => d?.pods ?? []), ...(podFound?.pods ?? [])].filter(r => {
+      const k = `${r.namespace}|${r.pod}`;
+      return !seen.has(k) && !!seen.add(k);
+    });
+    if (nsFilter) all = all.filter(r => nsMatches(nsFilter, r.namespace));
     if (depFilter && depPodSet) all = all.filter(r => depPodSet.has(r.pod));
     if (svcFilter) all = all.filter(r => r.service === svcFilter);
     if (qLower) all = all.filter(r =>
       r.pod.toLowerCase().includes(qLower) || r.namespace.toLowerCase().includes(qLower));
     return all;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [podDataKey, nsFilter, svcFilter, qLower, depFilter, depPodSet]);
+  }, [podDataKey, podFound, nsFilter, svcFilter, qLower, depFilter, depPodSet]);
 
   const nodeDatas = nodeQs.map(q => q.data);
   const nodeDataKey = nodeQs.map(q =>
@@ -578,10 +613,10 @@ export default function ClustersPage() {
   const nsDataKey = nsQs.map(q =>
     (q.data ? `${q.data.cluster}:${q.data.count}:${q.dataUpdatedAt}` : '-')).join('|');
   const nsRows = useMemo(() => {
-    const all = nsDatas.flatMap(d => d?.namespaces ?? []);
+    const all = nsDatas.flatMap(d => d?.namespaces ?? []).filter(r => !isNsPattern(nsFilter) || nsMatches(nsFilter, r.namespace));
     return qLower ? all.filter(r => r.namespace.toLowerCase().includes(qLower)) : all;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nsDataKey, qLower]);
+  }, [nsDataKey, nsFilter, qLower]);
 
   // Clusters S9 — namespace detayının pod'ları (iş yükü süzgeci detayın
   // içinde uygulanır) ve namespace satırının tam CPU / bellek toplamı.
@@ -650,6 +685,7 @@ export default function ClustersPage() {
     nsQs[0]?.isPending ? { kind: 'loading' }
     : nsErr ? { kind: 'error', message: t('clusters.err.ns', lang) }
     : qLower && nsAny ? { kind: 'no-match', ...clearQ }
+    : nsFilter && nsAny ? { kind: 'no-match', onClearFilters: clearNs, returnFocusRef: qRef }
     : { kind: 'empty', message: t('clusters.empty.ns', lang) };
   const nsPodState: DataTableStateInput<ClusterPodRow> =
     podQs[0]?.isPending ? { kind: 'loading' }
@@ -657,7 +693,7 @@ export default function ClustersPage() {
     : depFilter ? { kind: 'no-match', message: tf('clusters.nomatch.depPods', lang, { dep: depFilter }), onClearFilters: clearDep }
     : { kind: 'empty', message: tf('clusters.empty.nsPods', lang, { ns: nsFilter }) };
   const podState: DataTableStateInput<ClusterPodRow> =
-    podQs[0]?.isPending ? { kind: 'loading' }
+    podQs[0]?.isPending || podSearching ? { kind: 'loading' }
     : podErr ? { kind: 'error', message: POD_ERR }
     : depFilter ? { kind: 'no-match', message: tf('clusters.nomatch.depPods', lang, { dep: depFilter }), onClearFilters: clearDep }
     : svcFilter ? {
@@ -865,8 +901,8 @@ export default function ClustersPage() {
               <NamespaceCombobox
                 namespaces={(nsQs[0]?.data?.namespaces ?? []).map(r => r.namespace)}
                 value={nsFilter}
-                onPick={ns => setSection('namespaces', p => { p.set('namespace', ns); p.delete('deployment'); })}
-                onClear={() => setSection('namespaces', p => { p.delete('namespace'); p.delete('deployment'); })} />
+                onPick={ns => setSection(nsPickSection(ns), p => { p.set('namespace', ns); p.delete('deployment'); })}
+                onClear={() => setSection(nsPickSection(nsFilter), p => { p.delete('namespace'); p.delete('deployment'); })} />
             </div>
             </>}
 
@@ -922,14 +958,14 @@ export default function ClustersPage() {
                     onNamespaces={() => setSection('namespaces', p => { p.delete('namespace'); p.delete('deployment'); })}
                     onZoom={chartZoom} onZoomReset={chartZoomReset} />
                 )}
-                {section === 'namespaces' && !nsFilter && <>
+                {section === 'namespaces' && !nsView && <>
                   <div className="table-wrap">
                     <CmDataTable<ClusterNamespaceRow> storageKey="clusternamespaces" columns={NS_COLS} rows={nsRows}
                       sort={{ initial: { id: 'cpuCores', dir: 'desc' } }}
                       columnModel={nsColumnModel} state={nsState} contentVisibility={nsRows.length > 100}
                       getRowKey={r => `${r.cluster}|${r.namespace}`} ariaLabel="Namespaces"
                       // D7 — satır namespace detayını açar (sayfa içi süzgeç; gezinme değil).
-                      openRow={{ isOpen: () => false, onActivate: r => setSection('namespaces', p => { p.set('namespace', r.namespace); p.delete('deployment'); }) }}
+                      openRow={{ isOpen: () => false, onActivate: r => setSection('namespaces', p => { p.set('namespace', r.namespace); p.delete('deployment'); }, isNsPattern(nsFilter)) }}
                       renderCell={(r, c) => {
                         switch (c.id) {
                           case 'namespace': return r.namespace;
@@ -960,10 +996,10 @@ export default function ClustersPage() {
                       hem boş listede: dolu listede "hepsi bu değil", boş
                       listede "yok, kesin değil". */}
                   {podErr && rows.length > 0 && staleErrNote(POD_ERR)}
-                  {!podErr && !podQs[0]?.isPending && truncatedClusters.length > 0 && (
-                    <p className="cl-cut-note"
+                  {!podErr && !podQs[0]?.isPending && (podSearching || (podFound ? podFound.truncated : truncatedClusters.length > 0)) && (
+                    <p className="cl-cut-note" role="status"
                       title={tf('clusters.pods.cutTitle', lang, { clusters: truncatedClusters.join(', ') })}>
-                      {t('clusters.pods.cut', lang)}
+                      {podSearching ? tf('clusters.pods.searching', lang, { q: podQ }) : t('clusters.pods.cut', lang)}
                     </p>
                   )}
                   <div className="table-wrap">
