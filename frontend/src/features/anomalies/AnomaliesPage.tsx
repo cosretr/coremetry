@@ -35,6 +35,7 @@ import { ProblemDetail, TriageStatusBadge } from './ProblemDetail';
 import { withProblemParam, withExcParam, excDetailHref } from './problemLink';
 import { emptySamplesNote, type SampleScanEnvelope } from './exceptionSamples';
 import { PageControls } from '@/components/coremetry/PageControls';
+import { ExportButton } from '@/components/coremetry/ExportButton';
 // v0.9.837 — the "Alert rules" section moved to /inbox ("Problems").
 // The ?problem= deep-link host stays HERE too: notification e-mails
 // point at /problems?problem=<id> and that contract is test-locked.
@@ -403,29 +404,29 @@ export default function ProblemsPage() {
   // limit/offset'ten ÖNCE ısırıyor (filter-after-LIMIT sınıfına
   // düşmüyoruz).
   const [env] = useUrlEnv();
+  // v0.10.2692 — liste isteği ile CSV dışa aktarımı AYNI süzgeçleri taşır.
+  const listParams = (): ExceptionGroupsParams => ({
+    state: tab, service: service || undefined,
+    ownerTeam: ownerTeam || undefined, sreTeam: sreTeam || undefined,
+    env: env || undefined,
+    // v0.8.318 — sort + search are server-side across the whole set;
+    // the client-side sort of one server page mis-prioritized ("top by
+    // occurrences" was really "most-recent 50, reordered").
+    sort: sortBy, dir: sortDir,
+    q: committedSearch || undefined,
+    // v0.9.315 — açık taban; v0.10.949 — varsayılan kipte taban YOK,
+    // floor: 'default' ile sunucu seçer (taban + çoklu-servis istisnası).
+    minOccurrences: !floorDefault && minOcc > 0 ? minOcc : undefined,
+    floor: floorDefault ? 'default' : undefined,
+    oracle: oracleFacetParam(oracleFacet), // v0.10.1092
+  });
   const refreshExceptionGroups = () => {
     if (dataRef.current && dataRef.current.length) {
       setRefreshing(true);
     } else {
       setData(undefined);
     }
-    const params: ExceptionGroupsParams = {
-      state: tab, service: service || undefined,
-      ownerTeam: ownerTeam || undefined, sreTeam: sreTeam || undefined,
-      env: env || undefined,
-      // v0.8.318 — sort + search are server-side across the whole set;
-      // the client-side sort of one server page mis-prioritized ("top by
-      // occurrences" was really "most-recent 50, reordered").
-      sort: sortBy, dir: sortDir,
-      q: committedSearch || undefined,
-      limit: PAGE_SIZE, offset: page * PAGE_SIZE,
-      // v0.9.315 — açık taban; v0.10.949 — varsayılan kipte taban YOK,
-      // floor: 'default' ile sunucu seçer (taban + çoklu-servis istisnası).
-      minOccurrences: !floorDefault && minOcc > 0 ? minOcc : undefined,
-      floor: floorDefault ? 'default' : undefined,
-      oracle: oracleFacetParam(oracleFacet), // v0.10.1092
-    };
-    api.exceptionGroups(params)
+    api.exceptionGroups({ ...listParams(), limit: PAGE_SIZE, offset: page * PAGE_SIZE })
       .then(d => {
         setData(d.items ?? []); setTotal(d.total ?? 0); setFloorMeta(readFloorMeta(d));
         setOracleCount(typeof d.oracleCount === 'number' ? d.oracleCount : -1);
@@ -652,7 +653,7 @@ export default function ProblemsPage() {
         <TabStrip ariaLabel={tl('excl.tabs.aria', lang)} value={tab} onChange={setTab}
           tabs={TABS.map(t => ({ key: t.key, label: t.label, title: exceptionTabHint(t, lang) }))} />
 
-        <PageControls sticky>
+        <PageControls sticky actions={<ExportButton full={user?.role === 'admin'} onExport={() => api.exportExceptionGroupsCSV(listParams())} />}>
           <ServicePicker value={service} onChange={setService}
             placeholder="Service…" width={170} />
           {/* v0.9.1003 (etkileşim denetimi O4) — `/` sayfanın ASIL

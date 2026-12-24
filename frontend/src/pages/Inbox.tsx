@@ -25,6 +25,7 @@ import { useUrlEnv } from '@/lib/useUrlEnv';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, resolveInitialSort, type DataTableStateProps } from '@/components/ui/DataTable';
 import { FacetMultiSelect } from '@/components/ui/FacetMultiSelect';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
+import { ExportButton } from '@/components/coremetry/ExportButton';
 // v0.10.1081 — triyaj çekmecesi (InboxTriageDrawer) KALDIRILDI: her satır tam
 // sayfa detayına açılır; eski ?item= linkleri oraya yönlendirilir.
 import {
@@ -423,7 +424,8 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   const [srvSort, setSrvSort] = useState(() =>
     resolveInitialSort('inbox', searchParams.get('s_inbox'), SORT_DEFAULT, undefined, false, INBOX_SORT_IDS));
 
-  const inboxQ = useInbox({
+  // v0.10.2692 — liste isteği ile CSV dışa aktarımı AYNI süzgeçleri taşır.
+  const listFilter: Parameters<typeof useInbox>[0] = {
     status: statusFilter,
     service: serviceFilter || undefined,
     q: searchFilter || undefined,
@@ -449,7 +451,8 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
     // satır yalnız problems kaynağında var ve sayfanın tür varsayılanı
     // ['exception'] — zorlanmasaydı şerit boş açılırdı.
     subject: subjectLane,
-  });
+  };
+  const inboxQ = useInbox(listFilter);
 
   // K24 — toplu eylem notu şeritte seçim boşaldıktan sonra da kalır; liste başka bir
   // kümeye döndüğünde (süzgeç, durum, takım, arama, ortam, görünüm) silinir — not artık
@@ -1072,6 +1075,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
         actions={(
           <>
             <Link to="/alerts" className="sec">{tl('inbox.foot.rules', lang)}</Link>
+            <ExportButton variant="link" full={user?.role === 'admin'} onExport={() => api.exportInboxCSV(listFilter)} />
             <ProblemSourceBreakdownEntry />{/* v0.10.2478 — kaynak dökümü (?view=breakdown) */}
           </>
         )}

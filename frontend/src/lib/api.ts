@@ -3220,6 +3220,16 @@ export const api = {
   // Unified triage inbox (v0.5.211). Merges Problems +
   // Exception groups + Anomaly events server-side with a
   // common priority blend; returns at most `limit` items.
+  // v0.10.2692 — listelerin CSV'si (internal/api/triage_export.go): ekrandaki süzgeçler,
+  // sayfalama yok. true = sunucu tavanı aşıldı, dosya eksik.
+  exportInboxCSV: (params: object) => downloadTriageCSV('/api/inbox/export.csv', params),
+  exportExceptionGroupsCSV: (params: object) => downloadTriageCSV('/api/exception-groups/export.csv', params),
+  // Süzgeçsiz 30 günlük paket (ZIP; admin). Akışlı: bağlantıyla iner, belleğe alınmaz.
+  exportTriageBundle: (): void => {
+    const a = document.createElement('a');
+    a.href = `${API_BASE}/api/triage/export.zip`; a.download = '';
+    document.body.appendChild(a); a.click(); a.remove();
+  },
   inbox: (params: {
     // v0.9.254 — 'ignored' pivotu: susturulmuş exception grupları.
     // v0.10.2476 — 'closed' (Kapanan): pencerede kapanmış Problem'ler.
@@ -5118,11 +5128,12 @@ function downloadEvalset(path: string): Promise<void> {
 // downloadFile — v0.10.1646: ek dosya indirme sözleşmesinin tek gövdesi
 // (Content-Disposition dosya adı, 401 → oturum akışı); evalset ve
 // /ai etkileşim CSV'si paylaşır.
-async function downloadFile(path: string, fallbackName: string): Promise<void> {
+async function downloadFile(path: string, fallbackName: string, onHeaders?: (h: Headers) => void): Promise<void> {
   const r = await fetch(API_BASE + path, { credentials: 'include' });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
   const blob = await r.blob();
+  onHeaders?.(r.headers);
   let fname = fallbackName;
   const m = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '');
   if (m) fname = m[1];
@@ -5131,6 +5142,12 @@ async function downloadFile(path: string, fallbackName: string): Promise<void> {
   a.href = url; a.download = fname;
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
+}
+
+async function downloadTriageCSV(path: string, params: object): Promise<boolean> {
+  let truncated = false;
+  await downloadFile(`${path}?${qs(params)}`, 'coremetry-export.csv', h => { truncated = h.get('x-coremetry-truncated') === '1'; });
+  return truncated;
 }
 
 function qs(params: Record<string, unknown> | object): string {

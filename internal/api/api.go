@@ -6198,65 +6198,18 @@ func (s *Server) listExceptionGroups(w http.ResponseWriter, r *http.Request) {
 	// prefix'i anında düşürür — bayatlık operatörce görülmez.
 	key := "exc-groups:v2:" + cacheRawQuery(r) // v0.10.2303 — satırda gerekçe anahtarı (gövde şekli)
 	s.serveCached(w, r, key, 5*time.Second, func(ctx context.Context) (any, error) {
-		// Ortam kısıtı ÖNCE çözülür ki takım süzgeciyle KESİŞEBİLSİN;
-		// ikisi birden seçiliyse cevap "bu takımın BU ortamdaki
-		// servisleri" olmalı, biri diğerini ezmemeli.
-		//
-		// SOFT-FAIL → KISITSIZ (env haritası hatası): kardeş yüzeylerin
-		// (inbox listesi + rozeti, envScopeProblems) tamamıyla aynı duruş
-		// ve aynı gerekçe — geçici bir CH tökezlemesi ateş eden bir P1'i
-		// SAKLAYAMAMALI. Takım süzgeci bilerek FARKLI davranıyor (hata
-		// döndürür): o operatörün açık bir daraltma isteği, bu ise
-		// sayfa-üstü bir kapsam.
-		var envServices []string
-		envScoped := false
-		if env != "" {
-			if members, err := s.store.EnvMemberServices(ctx, env); err == nil {
-				envServices, envScoped = members, true
-				if envServices == nil {
-					// "Çözüldü ama boş" ≠ "kısıt yok". nil bırakırsak
-					// intersectServices onu "bu eksenden kısıt yok" sayar
-					// (sözleşmesi bu) ve ortam süzgeci SESSİZCE kaybolur.
-					envServices = []string{}
-				}
-			} else {
-				log.Printf("[exception-groups] env %q çözülemedi (kısıtsız devam): %v", env, err)
-			}
+		// Ortam + takım kapsamı exception_scope.go'da (v0.10.2692: CSV dışa aktarımla ortak).
+		svcs, scoped, err := s.exceptionScopeServices(ctx, env, ownerTeam, sreTeam)
+		if err != nil {
+			return nil, err
 		}
-		if ownerTeam != "" || sreTeam != "" {
-			// Owner/SRE team filter (v0.8.310) — resolve the pick to its
-			// member services and constrain with service IN (…) so it
-			// bites BEFORE limit/offset. A team with no member services
-			// returns an empty page — never an unfiltered one.
-			mds, err := s.store.ListServiceMetadata(ctx)
-			if err != nil {
-				return nil, err
-			}
-			svcs := servicesForTeam(s.teamAliasesCtx(ctx), mds, ownerTeam, sreTeam)
-			if envScoped {
-				svcs = intersectServices(svcs, envServices)
-			}
-			if len(svcs) == 0 {
-				return map[string]any{
-					"items": []chstore.ExceptionGroup{}, "total": 0,
-					"limit": f.Limit, "offset": f.Offset,
-				}, nil
-			}
-			f.Services = svcs
-		} else if envScoped {
-			// Exception grupları HER ZAMAN bir servis taşır (span'lerden
-			// türüyorlar), yani inbox'taki "servissiz satır her zaman
-			// sayılır" istisnasının burada karşılığı YOK: katı IN.
-			// Üyesi olmayan bir ortam BOŞ sayfa döndürür, kısıtsız
-			// DEĞİL — takım süzgeciyle aynı sözleşme (v0.8.310).
-			if len(envServices) == 0 {
-				return map[string]any{
-					"items": []chstore.ExceptionGroup{}, "total": 0,
-					"limit": f.Limit, "offset": f.Offset,
-				}, nil
-			}
-			f.Services = envServices
+		if scoped && len(svcs) == 0 {
+			return map[string]any{
+				"items": []chstore.ExceptionGroup{}, "total": 0,
+				"limit": f.Limit, "offset": f.Offset,
+			}, nil
 		}
+		f.Services = svcs
 		items, total, pg, err := s.listExceptionGroupsPage(ctx, f, q) // v0.10.703 sort=priority; v0.10.949 floor=default + yayılım: exception_priority_sort.go
 		if err != nil {
 			return nil, err

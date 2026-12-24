@@ -18805,3 +18805,12 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Eksik cluster:** dizini olmayan ya da yalnız span'den bilinen cluster adıyla yazılır; adına basınca arama o cluster'ın
   içinde sürer. `NamespaceFilter` kalkanı geçerli.
 - **Endpoint detayı:** detay sorgusu düşünce çizilen büyük boş kutu küçüldü (kart içinde kısa hata).
+
+## 2026-12-24 — v0.10.2692 — Exceptions ve Problems dışa aktarımı
+
+- Operatör: "Arayüzden export alabilmek", "Problems exception full export". İki sayfada tek "Dışa aktar" düğmesi:
+  - **Bu liste (CSV)** — `GET /api/exception-groups/export.csv` ve `GET /api/inbox/export.csv`. Ekrandaki süzgeçler, sayfalama yok; satırlar listenin kendi okuma yolundan gelir. Rol kapısı yok (satırlar listede zaten görünüyor). Tavan 15.000 / 500; aşılırsa arayüz dosyanın eksik olduğunu söyler.
+  - **Hepsi, son 30 gün (ZIP)** — `GET /api/triage/export.zip`, yalnız admin, audit `triage.export`. Süzgeçsiz `exception_groups`, `problems`, `ml_events`, `anomaly_events`, `anomaly_verdicts` + `manifest.json` (geçerli eşik ayarları). Amaç: tespitin neyi kaçırdığını görmek; tabanın altındaki gruplar ve Problem olmamış sinyaller ekranda yok.
+- Değerler tam (maskeleme yok). CSV'de `=`, `+`, `-`, `@` ile başlayan metnin başına `'` konur: tablo programı onu formül olarak çalıştırır.
+- Exceptions'ın ortam + takım kapsamı `exception_scope.go`'ya taşındı; liste ve CSV aynı işlevi kullanır. `api.go` 9443 → 9396 satır.
+- Tespit, öncelik ve bildirim değişmedi.

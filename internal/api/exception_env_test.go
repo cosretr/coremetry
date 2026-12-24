@@ -95,23 +95,38 @@ func TestListExceptionGroupsAppliesEnv(t *testing.T) {
 	// düzeltmesinin açıklayıcı yorumunda alıntılanan dizgeyle eşleşip
 	// yanlış yeşil verdi (rca_record_test.go:140). Aşağıdaki dizgelerin
 	// hepsi bu dosyanın ve api.go'nun yorumlarında da geçiyor.
-	src := readAPISourceNoComments(t, "api.go")
-	i := strings.Index(src, "func (s *Server) listExceptionGroups(")
-	if i < 0 {
-		t.Fatal("listExceptionGroups bulunamadı")
+	// v0.10.2692 — kapsam çözümü exception_scope.go'ya taşındı (CSV dışa
+	// aktarımla ortak): handler onu ÇAĞIRMALI ve sonucu filtreye bağlamalı,
+	// CSV ucu da aynı işlevi kullanmalı.
+	fn := func(file, name string) string {
+		src := readAPISourceNoComments(t, file)
+		i := strings.Index(src, "func (s *Server) "+name+"(")
+		if i < 0 {
+			t.Fatalf("%s bulunamadı", name)
+		}
+		b := src[i+1:]
+		if j := strings.Index(b, "\nfunc "); j > 0 {
+			b = b[:j]
+		}
+		return b
 	}
-	body := src[i+1:]
-	if j := strings.Index(body, "\nfunc "); j > 0 {
-		body = body[:j]
+	list := fn("api.go", "listExceptionGroups")
+	for _, want := range []string{`q.Get("env")`, "s.exceptionScopeServices(ctx, env, ownerTeam, sreTeam)", "f.Services = svcs"} {
+		if !contains(list, want) {
+			t.Errorf("listExceptionGroups %q içermiyor — ortam süzgeci bağlı değil", want)
+		}
 	}
+	if csvBody := fn("triage_export.go", "exceptionExportRows"); !contains(csvBody, "s.exceptionScopeServices(ctx,") {
+		t.Error("CSV dışa aktarımı liste ile aynı kapsamı kullanmıyor")
+	}
+	body := fn("exception_scope.go", "exceptionScopeServices")
 	for _, want := range []string{
-		`q.Get("env")`,                         // env okunuyor
 		"EnvMemberServices(ctx, env)",          // üye servislere çözülüyor
-		"f.Services = envServices",             // filtreye BAĞLANIYOR
+		"return envServices, envScoped, nil",   // yalnız ortam seçiliyken de döner
 		"intersectServices(svcs, envServices)", // takımla kesişiyor
 	} {
 		if !contains(body, want) {
-			t.Errorf("listExceptionGroups %q içermiyor — ortam süzgeci bağlı değil", want)
+			t.Errorf("exceptionScopeServices %q içermiyor — ortam süzgeci bağlı değil", want)
 		}
 	}
 	// Soft-fail duruşu: env haritası hatası listeyi KISITSIZ bırakmalı
