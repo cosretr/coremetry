@@ -19002,3 +19002,21 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 
 **Aynı sürüm, operatör:** `install` ayar klasörünü ve `agent.yaml` dosyasını kendisi oluşturur (`-endpoint`, `-env`, `-service-name`,
 `-ca-file`). Var olan dosyaya dokunmaz; kurulum başarısız olursa kendi oluşturduğunu siler.
+
+## 2026-12-25 — Windows ajanı: IIS havuzlarında otomatik izleme
+
+**Kararlar (operatör, 2026-12-25):**
+- Havuzlar kurulumda adlarıyla sorulur (numara, aralık ya da hepsi). Seçilmeyene hiçbir şey yazılmaz; tasarımdaki "varsayılan hepsi" kalktı.
+- Kurulum "bekle / şimdi yeniden başlat" diye sorar, varsayılan bekle. Ajan arka planda ya da uzaktan gelen ayarla havuz yeniden başlatmaz.
+- Servis adı havuz adıdır, sunucu adı eklenmez, kurulumda değiştirilebilir.
+- İlk dilim yalnız .NET Framework (CLR v4). .NET Core havuzları listelenir, izlenmez.
+
+**Nasıl:** ortam değişkenleri yalnız seçilen havuzun `applicationHost.config` öğesine yazılır. Aynı yazışta geçici
+`disallowRotationOnConfigChange="true"` konur, çünkü onsuz yazış havuzu yeniden başlatıyor (iki Windows sürümünde ölçüldü). Koruma ancak
+havuz yeniden başladıktan sonra kalkar: IIS bir yazışı kaçırabiliyor. Paket (OpenTelemetry .NET 1.21.0) exe'ye gömülüdür, sunucu indirme yapmaz.
+
+**Reddedilenler:** üreticinin `Register-OpenTelemetryForIIS` komutu (bütün IIS'i kapsar ve yeniden başlatır); korumayı
+yalnız süreye bakarak kaldırmak.
+
+**Bedel:** exe yaklaşık 19 MB büyür. Koruma dururken operatörün kendi ayar değişikliği de o havuzu yeniden başlatmaz. `disable` / `uninstall`
+yeniden başlamamış havuzda korumayı bırakır ve adını yazar. Belge: `docs/agent/iis-tracing-plan.md`, `docs/agent/windows-agent-iis-izleme.md`.

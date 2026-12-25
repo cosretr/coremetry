@@ -35,7 +35,8 @@ receivers:
 
 # tracing:                  # .NET Framework IIS application pools whose applications send traces to Coremetry.
 #   # Without this block no pool is touched. Read again every 5 minutes, the service need not be restarted.
-#   # A pool starts sending after its own next restart: the agent never restarts one.
+#   # A pool starts sending after its own next restart: the agent never restarts one by itself.
+#   # "install" asks for the pools and writes this block; "coremetry-agent pools select" changes it.
 #   iis_pools: [OrdersPool, "Payments Api"]   # or: all (also pools created later); [] = none
 #   # service.name of a pool; default: the pool's name in lower case
 #   service_names: { OrdersPool: orders }

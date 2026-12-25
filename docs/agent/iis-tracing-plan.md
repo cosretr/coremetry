@@ -146,6 +146,27 @@ Planın sustuğu ya da yanlış çıktığı yerler; kod `hostagent/internal/tra
 - Windows'ta KOŞMADI (yalnız derlendi ve vet edildi): `ReplaceFileW`, kilit, `appcmd`/`wevtutil` çıktıları, WAS olay alan
   adları, modül listesi, GAC kaydı. Entegrasyon testi bunları doğrulayana kadar varsayımdır.
 
+## Uygulamada netleşenler (bölüm 2: ekran, komutlar, paket)
+Kod `hostagent/cmd/coremetry-agent/pools*.go`, `internal/config/tracing_edit.go`; operatör belgesi `windows-agent-iis-izleme.md`.
+- **Soru servis kurulduktan sonra, başlamadan önce sorulur.** `-iis-pools` adları ise kurulumdan önce denetlenir: olmayan ad varsa
+  hiçbir şey kurulmaz. Blok varken bu seçenekler reddedilir (`-endpoint` ile aynı kural); değiştirmenin yolu `pools select`.
+- **`hepsi` = `all`:** sonradan açılan havuzlar da izlenir; ekran bunu seçimden hemen sonra yazar.
+- **Boş cevap `iis_pools: []` yazar**, sonraki kurulum yeniden sormaz. Sessiz kurulumda bayrak yoksa blok yazılmaz.
+- **`pools select` eski seçimin yerine geçer;** seçimden çıkacak havuz varsa adıyla sorulur, Enter = hayır. Şu an izlenemeyen ama
+  seçili havuz numarasını korur. `geri-alındı` havuzun nedeni listenin altında yazar: yeniden seçmek yeniden denemektir.
+- **Yeniden başlatılan** yalnız ekranda (ya da bayrakla) adı geçen, seçili, değişkeni yazılmış ve eski süreçle çalışan havuzdur. Seçimden
+  çıkarılan havuz başlatılmaz.
+- **`pools select` yalnız kurulu exe'den** (başka derleme başka paket taşıyabilir) ve ajan `disable` edilmemişken çalışır.
+- **`agent.yaml` düzenlemesi** yalnız `tracing` satırlarını değiştirir; sonuç geri okunur, başka ayar değişmişse dosyaya dokunulmaz.
+- **`uninstall` ikinci kez,** servis yokken de çalışır: yeniden başlamış havuzlarda kalan korumayı kaldırır. İlk çalıştırmada değişken
+  silinemeyen havuz varsa servis yine kaldırılır (operatör 2026-12-15: ajan her zaman kaldırılabilmeli), adı yazılır, çıkış kodu 1.
+- **Yükseltme** (`uninstall` + `install`) havuzları geri alıp yeniden yazar: süreçler gönderdiği hâlde `bekleyen-restart` görünür.
+- **Yönlendirilen çıktı** konsolun kod sayfasıyla yazılır (PowerShell 5.1 öyle okur); konsol yoksa UTF-8.
+- **Açık soru (operatör):** `uninstall`, yeniden başlamamış havuzda korumayı bırakıp adını yazıyor. Bunun yerine o anda "şimdi yeniden
+  başlatılsın mı" diye sorsun mu? Motor ikisini de destekler; plan "recycle yok" dediği için sorulmuyor.
+- Windows'ta KOŞMADI: ekran, `pools`, kod sayfası, entegrasyon testi (`hostagent-windows-iis` işi, iki imaj, ~15 dk). Etkileşimli soru
+  CI'da da koşmaz (konsol yok); yalnız saf testle doğrulandı.
+
 ## Kabul (Windows entegrasyon testi)
 Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle → `aktif`, sahte OTLP alıcısında doğru
 `service.name` ve `iis.application_pool` → seçimden çıkar → pid değişmez, değişkenler yok, koruma var → elle recycle ve
