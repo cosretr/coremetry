@@ -228,7 +228,7 @@ function LayerBody({ d, isAdmin }: { d: OpampLayerDetail; isAdmin: boolean }) {
             switch (col.id) {
               case 'revision': return `r${r.revision}`;
               case 'action':
-                if (r.neverLive) return <span className="text-(--text3)" title="Yazım yarıda kaldı; ajanlara hiç gitmedi">Yayına girmedi</span>;
+                if (r.neverLive) return <span className="text-(--text3)">Yayına girmedi</span>;
                 return r.action === 'rollback' ? `${ACTION_LABEL.rollback} (r${r.sourceRev ?? 0})` : ACTION_LABEL[r.action];
               case 'author': return <span className="dt-trunc" title={`${r.author}${r.approvedBy ? ` · onaylayan ${r.approvedBy}` : ''}${r.comment ? ` · ${r.comment}` : ''}`}>{r.author}{r.approvedBy ? ` + ${r.approvedBy}` : ''}</span>;
               case 'createdAt': return <span title={tsLong(msToNs(r.createdAt))}>{tsCompact(msToNs(r.createdAt))}</span>;
