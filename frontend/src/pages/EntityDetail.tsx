@@ -10,9 +10,7 @@ import { Link } from 'react-router';
 import { urlSpec, useUrlParams, zParam, zInt, z } from '@/lib/urlSchema';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { MultiLineChart } from '@/components/MultiLineChart';
 import { Stat } from '@/features/dependencies/panels/shared';
-import { namedSeriesToSeries } from '@/pages/clusters/trendSeries';
 import { clampThanosWindow, THANOS_MAX_WINDOW_LABEL } from '@/lib/thanosWindow';
 import { fmtBytes } from '@/lib/utils';
 import { fmtCores } from '@/pages/clusters/thresholds';
@@ -33,6 +31,12 @@ import { percent } from '@/lib/format/percent';
 import { count, fixed } from '@/lib/format/number';
 import { errorTone } from '@/lib/format/tone';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot';
+import { SectionHead } from '@/components/coremetry/SectionHead';
+import { useOpenProblems } from '@/components/coremetry/host/openProblems';
+import { NodeDetails, NodeServerView } from '@/components/coremetry/host/NodeServerView';
+import { openProblemsFor } from '@/pages/host/hostAttention';
+import { encodeRange } from '@/lib/urlState';
 import { HostEntityPage } from '@/pages/host/HostEntityPage';
 import { isHostEntityId } from '@/pages/host/hostPage';
 
@@ -117,6 +121,8 @@ const svcCols = (lang: Lang): ColumnDef<EntityServiceRow>[] => [
   { id: 'errors',  label: t('podpage.col.errors', lang), sortValue: s => s.errors,  numeric: true, width: 90 },
   { id: 'avgMs',   label: t('podpage.col.avgMs', lang), sortValue: s => s.avgMs,   numeric: true, width: 90 },
 ];
+// Node sayfası: servis satırından o servisin trace'lerine (operatör onayı 2026-12-25).
+const nodeSvcCols = (lang: Lang): ColumnDef<EntityServiceRow>[] => [...svcCols(lang), { id: 'traces', label: t('nodepg.col.traces', lang), width: 110 }];
 const podSvcCols = (lang: Lang): ColumnDef<EntitySeenAgg>[] => [
   { id: 'pod',       label: t('entityD.col.pod', lang), sortValue: r => r.pod,       naturalDir: 'asc', flex: true, minWidth: 160 },
   { id: 'namespace', label: t('entityD.col.namespace', lang), sortValue: r => r.namespace, naturalDir: 'asc', width: 160 },
@@ -143,9 +149,11 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
   const labels = Object.entries(entity.labels ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const kids = Object.entries(children ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const rows = svc?.rows ?? [];
-  const svcColsL = useMemo(() => svcCols(lang), [lang]);
+  const isNode = entity.type === 'node' && !!cluster;
+  const problems = useOpenProblems(isNode);
+  const svcColsL = useMemo(() => (isNode ? nodeSvcCols : svcCols)(lang), [lang, isNode]);
   const podColsL = useMemo(() => podSvcCols(lang), [lang]);
-  const svcDt = useDataTable<EntityServiceRow>({ storageKey: 'entity-detail-services', columns: svcColsL, rows: svc?.services ?? [] });
+  const svcDt = useDataTable<EntityServiceRow>({ storageKey: isNode ? 'entity-node-services' : 'entity-detail-services', columns: svcColsL, rows: svc?.services ?? [] });
   const podDt = useDataTable<EntitySeenAgg>({ storageKey: 'entity-detail-pod-services', columns: podColsL, rows });
   // v0.10.954 — tablo standardı T12: servis tablosunun yükleniyor / hata /
   // boş durumu tablonun İÇİNDE, başlık durur (sunucu hata metni korunur).
@@ -156,6 +164,25 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
     svcError ? { kind: 'error', message: tf('entityD.svcReadErr', lang, { err: svcError }) }
     : !svc ? { kind: 'loading' }
     : { kind: 'empty', message: t('entityD.svcEmpty', lang) };
+  const attributes = (
+    <>
+      {kids.length > 0 && (
+        <Row gap={2} wrap>
+          <span className="field-hint">{t('entityD.children', lang)}</span>
+          {kids.map(([t, n]) => <Badge key={t} tone="neutral">{t} × {n}</Badge>)}
+        </Row>
+      )}
+      {labels.length > 0 && (
+        <Row gap={2} wrap>
+          <span className="field-hint">{t('entityD.labels', lang)}</span>
+          {(showLabels ? labels : labels.slice(0, 12)).map(([k, v]) => <Badge key={k} tone="neutral" title={`${k}=${v}`}>{k}={v}</Badge>)}
+          {labels.length > 12 && (
+            <Button variant="secondary" size="xs" onClick={() => setShowLabels(v => !v)}>{showLabels ? t('entityD.less', lang) : `+${labels.length - 12}`}</Button>
+          )}
+        </Row>
+      )}
+    </>
+  );
   return (
     <Stack gap={4}>
       <Row gap={2} wrap>
@@ -194,25 +221,13 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
       </Row>
       {/* v0.10.139 (adım 5) — node / namespace: kapasite + kullanım (Thanos),
           CPU/Mem trend, giriş-span latency özeti, etki (pod/servis sayısı). */}
-      {entity.type === 'node' && cluster && <NodePanel entity={entity} clusterName={cluster.name} from={from} to={to} svc={svc} onZoom={onZoom} onZoomReset={onZoomReset} />}
+      {isNode && <NodeServerView entity={entity} clusterName={cluster.name} gone={live === 'gone'} range={pageRange} from={from} to={to} svc={svc} svcFailed={!!svcError} problems={problems} onZoom={onZoom} onZoomReset={onZoomReset} />}
       {entity.type === 'namespace' && cluster && <NamespacePanel entity={entity} clusterName={cluster.name} from={from} to={to} svc={svc} />}
-      {kids.length > 0 && (
-        <Row gap={2} wrap>
-          <span className="field-hint">{t('entityD.children', lang)}</span>
-          {kids.map(([t, n]) => <Badge key={t} tone="neutral">{t} × {n}</Badge>)}
-        </Row>
-      )}
-      {labels.length > 0 && (
-        <Row gap={2} wrap>
-          <span className="field-hint">{t('entityD.labels', lang)}</span>
-          {(showLabels ? labels : labels.slice(0, 12)).map(([k, v]) => <Badge key={k} tone="neutral" title={`${k}=${v}`}>{k}={v}</Badge>)}
-          {labels.length > 12 && (
-            <Button variant="secondary" size="xs" onClick={() => setShowLabels(v => !v)}>{showLabels ? t('entityD.less', lang) : `+${labels.length - 12}`}</Button>
-          )}
-        </Row>
-      )}
+      {!isNode && attributes}
       {entity.type !== 'external' && (<>
-      <h3>{tf('entityD.servicesUnder', lang, { type: entity.type })}</h3>
+      {isNode
+        ? <><SectionHead id="node-services" title={t('nodepg.svc', lang)} meta={t('nodepg.svcMeta', lang)} /><ImpactStrip id={entity.id} from={from} to={to} svc={svc} /></>
+        : <h3>{tf('entityD.servicesUnder', lang, { type: entity.type })}</h3>}
       {svcError && svc && svc.services.length > 0 && <Empty icon="!" title={t('entityD.svcLoadFail', lang)} compact>{svcError}</Empty>}
       {/* v0.10.947 — .table-wrap: DataTableColgroup kabı bulamazsa fitColumnWidths
           çalışmaz; fixed düzende flex Service kolonu sıfıra inebilir. */}
@@ -225,12 +240,19 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
             {!svc || svcDt.sortedRows.length === 0 ? <DataTableState dt={svcDt} {...svcState} /> : svcDt.sortedRows.map(s => (
               <tr key={s.service} className={svc.services.length > 100 ? 'cv-row' : undefined}>
                 <DataTableCell dt={svcDt} col="service" row={s} title={s.service}>
+                  {isNode && problems.state === 'ok' && <HealthDot level={healthFromProblems(openProblemsFor(problems.items, { pods: [], services: [s.service] }).inherited)} />}
+                  {isNode && ' '}
                   <EntityLink to={{ kind: 'service', name: s.service, opts: { range: pageRange } }} className="sec">{s.service}</EntityLink>
                 </DataTableCell>
                 <DataTableCell dt={svcDt} col="pods" row={s} value={s.pods} />
                 <DataTableCell dt={svcDt} col="spans" row={s} value={s.spans} />
                 <DataTableCell dt={svcDt} col="errors" row={s} value={s.errors} />
                 <DataTableCell dt={svcDt} col="avgMs" row={s} value={fixed(s.avgMs, 1, lang)} />
+                {isNode && (
+                  <DataTableCell dt={svcDt} col="traces" row={s}>
+                    <Link to={`/traces?service=${encodeURIComponent(s.service)}&range=${encodeURIComponent(encodeRange(pageRange))}`} className="sec">{t('nodepg.traces', lang)}</Link>
+                  </DataTableCell>
+                )}
               </tr>
             ))}
           </tbody>
@@ -295,6 +317,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
           </table>
         </>
       )}
+      {isNode && <NodeDetails entity={entity} clusterName={cluster.name} from={from} to={to} extra={attributes} />}
     </Stack>
   );
 }
@@ -322,73 +345,6 @@ function ImpactStrip({ id, from, to, svc }: { id: string; from: number; to: numb
       <Stat label={tf('entityD.stat.entry', lang, { q: 'p95' })} value={latQ.isError ? t('entityD.err', lang) : msLabel(l?.p95Ms)} />
       <Stat label={tf('entityD.stat.entry', lang, { q: 'p99' })} value={latQ.isError ? t('entityD.err', lang) : msLabel(l?.p99Ms)} sub={l ? `${tf('entityD.entrySpans', lang, { n: count(l.entrySpans, lang) })}${lat?.clamped ? t('entityD.last24', lang) : ''}` : undefined} />
     </Row>
-  );
-}
-
-function NodePanel({ entity, clusterName, from, to, svc, onZoom, onZoomReset }: { onZoom?: (fromUnixSec: number, toUnixSec: number) => void; onZoomReset?: () => void; entity: EntityRecord; clusterName: string; from: number; to: number; svc?: EntityServicesResponse }) {
-  const lang = useLang();
-  const { cFrom, cTo, clamped } = useMemo(() => clampThanosWindow(from, to), [from, to]);
-  const nodesQ = useQuery({
-    queryKey: ['entity-node-rows', clusterName],
-    queryFn: () => api.clusterNodes(clusterName),
-    staleTime: 60_000, enabled: !!clusterName,
-  });
-  // Tek node sorgusu (node= parametresi, topk yok — inceleme: cluster-genel
-  // topk(8) 9. node'u boş bırakıyordu). Seçici node-exporter instance host'u:
-  // entity kaydının internal_ip etiketi (kube_node_info) ya da relabel'lı
-  // kurulumlarda node adı.
-  const ip = entity.labels?.internal_ip ?? '';
-  const nodeSel = ip || entity.name;
-  const cpuQ = useQuery({
-    queryKey: ['entity-node-trend', clusterName, 'cpu', nodeSel, cFrom, cTo],
-    queryFn: () => api.clusterResourceTrend(clusterName, 'cpu', true, cFrom, cTo, nodeSel),
-    staleTime: 60_000, enabled: !!clusterName,
-  });
-  const memQ = useQuery({
-    queryKey: ['entity-node-trend', clusterName, 'mem', nodeSel, cFrom, cTo],
-    queryFn: () => api.clusterResourceTrend(clusterName, 'mem', true, cFrom, cTo, nodeSel),
-    staleTime: 60_000, enabled: !!clusterName,
-  });
-  const row = nodesQ.data?.nodes?.find(n => n.node === entity.name);
-  // Sunucu tek node'a kapsadı: dönen seri(ler) bu node'undur (ad instance host).
-  const pick = (series: { name: string; points: { bucket: number; value: number }[] }[] | null | undefined) =>
-    namedSeriesToSeries(series ?? [], entity.name);
-  const cpuSeries = useMemo(() => pick(cpuQ.data?.series), [cpuQ.data, entity.name]); // eslint-disable-line react-hooks/exhaustive-deps
-  const memSeries = useMemo(() => pick(memQ.data?.series), [memQ.data, entity.name]); // eslint-disable-line react-hooks/exhaustive-deps
-  const xRange = useMemo(() => ({ from: cFrom / 1e9, to: cTo / 1e9 }), [cFrom, cTo]);
-  return (
-    <Stack gap={3}>
-      <Row gap={3} wrap>
-        <Stat label={t('entityD.stat.role', lang)} value={row?.role ?? '—'} />
-        {/* i18n-exempt: CPU kısaltması */}
-        <Stat label="CPU" value={row ? fmtCores(row.cpuCores) : nodesQ.isPending ? '…' : '—'} sub={row?.cpuPct != null ? tf('entityD.ofCapacity', lang, { pct: percent(row.cpuPct, lang, { from: 'pct', digits: 0 }) }) : undefined} tone={row?.cpuPct != null && row.cpuPct >= 90 ? 'err' : undefined} />
-        <Stat label={t('entityD.stat.mem', lang)} value={row ? fmtBytes(row.memBytes) : nodesQ.isPending ? '…' : '—'} sub={row?.memPct != null ? tf('entityD.ofCapacity', lang, { pct: percent(row.memPct, lang, { from: 'pct', digits: 0 }) }) : undefined} tone={row?.memPct != null && row.memPct >= 90 ? 'err' : undefined} />
-        {row?.netInBps != null && <Stat label={t('entityD.stat.netIn', lang)} value={`${fmtBytes(row.netInBps)}/s`} />}
-        {row?.netOutBps != null && <Stat label={t('entityD.stat.netOut', lang)} value={`${fmtBytes(row.netOutBps)}/s`} />}
-        {!row && !nodesQ.isPending && <span className="field-hint">{tf('entityD.noCapacity', lang, { err: nodesQ.isError ? t('entityD.queryErr', lang) : '' })}</span>}
-        {clamped && <span className="field-hint">{tf('entityD.trendClamp', lang, { w: THANOS_MAX_WINDOW_LABEL })}</span>}
-      </Row>
-      <ImpactStrip id={entity.id} from={from} to={to} svc={svc} />
-      {/* v0.10.187 (F4) — iki seri de yoksa üst üste iki boş blok yerine tek satır */}
-      {!cpuQ.isPending && !memQ.isPending && cpuSeries.length === 0 && memSeries.length === 0 ? (
-        <Empty icon="—" title={t('entityD.noCpuMem', lang)} compact>{cpuQ.isError || memQ.isError ? t('entityD.thanosErr', lang) : tf('entityD.noMatch', lang, { sel: nodeSel })}</Empty>
-      ) : (
-      <div className="ov-grid ov-charts-3 ov-mb">
-        <div>
-          <div className="field-hint">{t('entityD.cpuCores', lang)}</div>
-          {cpuQ.isPending ? <Spinner /> : cpuSeries.length === 0
-            ? <Empty icon="—" title={t('entityD.noCpu', lang)} compact>{cpuQ.isError ? t('entityD.thanosErr', lang) : tf('entityD.noMatch', lang, { sel: nodeSel })}</Empty>
-            : <MultiLineChart series={cpuSeries} height={180} unit="cores" xRange={xRange} syncKey={`entity-node:${entity.id}`} onZoom={onZoom} onZoomReset={onZoomReset} />}
-        </div>
-        <div>
-          <div className="field-hint">{t('entityD.memBytes', lang)}</div>
-          {memQ.isPending ? <Spinner /> : memSeries.length === 0
-            ? <Empty icon="—" title={t('entityD.noMem', lang)} compact>{memQ.isError ? t('entityD.thanosErr', lang) : tf('entityD.noMatch', lang, { sel: nodeSel })}</Empty>
-            : <MultiLineChart series={memSeries} height={180} unit="bytes" xRange={xRange} syncKey={`entity-node:${entity.id}`} onZoom={onZoom} onZoomReset={onZoomReset} />}
-        </div>
-      </div>
-      )}
-    </Stack>
   );
 }
 
