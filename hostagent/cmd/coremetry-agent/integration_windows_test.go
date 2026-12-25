@@ -8,7 +8,9 @@
 //	starts the real otelcol-contrib → metrics and event logs reach a local
 //	OTLP sink (plus one app span sent to the agent's local OTLP receiver)
 //	→ a wrong collector.sha256 keeps the Collector from starting, the right
-//	one starts it again → disable (kill switch) → enable → uninstall while
+//	one starts it again → with an opamp block it connects to an in-process
+//	OpAMP server, applies an intent, refuses a bad one, is switched off and
+//	on from remote → disable (kill switch) → enable → uninstall while
 //	running.
 //
 // Needs (set by CI; the test skips without them):
@@ -25,6 +27,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -33,15 +36,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"github.com/cilcenk/coremetry/hostagent/internal/control"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
+	"github.com/cilcenk/coremetry/hostagent/internal/opamptest"
 )
 
 const (
-	itSinkAddr = "127.0.0.1:14317"
-	itEnv      = "it"
+	itSinkAddr  = "127.0.0.1:14317"
+	itOpAMPAddr = "127.0.0.1:14320"
+	itEnv       = "it"
 )
 
 func TestWindowsServiceEndToEnd(t *testing.T) {
@@ -240,6 +247,54 @@ collector:
 	restartService(t, s)
 	waitCollectors(t, 2, 60*time.Second)
 
+	// 6c. Management from Coremetry: a real opamp-go server in this process.
+	token := "cma_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	srv := startOpAMP(t, token)
+	tokenFile := filepath.Join(agentDir, "opamp-token")
+	writeFile(t, tokenFile, token+"\r\n")
+	managed := agentCfg(sum, itLogDir) + fmt.Sprintf("opamp:\n  endpoint: ws://%s%s\n  insecure: true\n  token_file: '%s'\n  fleet: it-fleet\n",
+		itOpAMPAddr, opamptest.Path, tokenFile)
+	writeFile(t, cfgPath, managed)
+	restartService(t, s)
+	a := waitAgent(t, srv, "connected, Collector running", time.Minute, func(a opamptest.Agent) bool {
+		return a.Connected && opampCollector(a) == "running" && a.Effective != ""
+	})
+	guid := strings.TrimSpace(powershell(t, `(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid`))
+	for k, v := range map[string]string{"host.id": guid, "os.type": "windows", "coremetry.agent.kind": "windows-agent",
+		"coremetry.fleet": "it-fleet", "deployment.environment.name": itEnv} {
+		if a.Description[k] != v {
+			t.Errorf("opamp %s = %q, want %q", k, a.Description[k], v)
+		}
+	}
+	if !strings.HasPrefix(a.Description["os.description"], "Windows Server 2022") || a.Description["coremetry.package.otelcol.version"] == "" {
+		t.Errorf("opamp description: %v", a.Description)
+	}
+	// A good intent: the real Collector validates and runs it.
+	good := srv.Publish(map[string]string{"40-fleet-it.yaml": "collection_interval: 20s\nreceivers:\n  windowseventlog: [Application]\n"})
+	a = waitAgent(t, srv, "intent applied", 3*time.Minute, opampStatus(good, "APPLIED"))
+	if !strings.Contains(a.Effective, "collection_interval: 20s") || strings.Contains(a.Effective, "channel: System") {
+		t.Errorf("effective config after the intent:\n%s", a.Effective)
+	}
+	// A bad one changes nothing.
+	bad := srv.Publish(map[string]string{"40-fleet-it.yaml": "gateway: elsewhere\n"})
+	waitAgent(t, srv, "bad intent failed", time.Minute, opampStatus(bad, "FAILED"))
+	if n := collectorCount(t); n != 2 {
+		t.Errorf("otelcol-contrib processes = %d after a bad intent, want 2", n)
+	}
+	// Off and on again; the service itself keeps running and connected.
+	off := srv.Publish(map[string]string{"40-fleet-it.yaml": "agent: off\n"})
+	waitAgent(t, srv, "switched off", time.Minute, opampStatus(off, "APPLIED"))
+	waitCollectors(t, 1, 30*time.Second)
+	waitState(t, s, svc.Running, time.Second)
+	on := srv.Publish(map[string]string{"40-fleet-it.yaml": "agent: on\n"})
+	waitAgent(t, srv, "switched on", 3*time.Minute, opampStatus(on, "APPLIED"))
+	waitCollectors(t, 2, 30*time.Second)
+	for _, f := range []string{"agent.log", "otelcol.log"} {
+		if b, _ := os.ReadFile(filepath.Join(itLogDir, f)); strings.Contains(string(b), token) {
+			t.Errorf("%s contains the token", f)
+		}
+	}
+
 	// 7. Local kill switch (operator requirement 2026-12-15): disable stops
 	// the agent and its Collector and keeps the SCM from starting it again.
 	if out, err := exec.Command(agent, "disable").CombinedOutput(); err != nil {
@@ -254,6 +309,12 @@ collector:
 	}
 	if err := s.Start(); err == nil {
 		t.Errorf("a disabled service started")
+	}
+	// The local switch wins over the remote one.
+	srv.Publish(map[string]string{"40-fleet-it.yaml": "agent: on\ncollection_interval: 30s\n"})
+	time.Sleep(5 * time.Second)
+	if n := collectorCount(t); n != 1 {
+		t.Errorf("otelcol-contrib processes = %d: a remote intent undid the local disable", n)
 	}
 
 	// 8. enable restores automatic start and starts it again.
@@ -292,6 +353,49 @@ collector:
 			s3.Close()
 			t.Errorf("service %s still registered after uninstall", ServiceName)
 		}
+	}
+}
+
+// startOpAMP listens on loopback for the rest of the test.
+func startOpAMP(t *testing.T, token string) *opamptest.Server {
+	t.Helper()
+	srv := opamptest.New(token)
+	l, err := net.Listen("tcp", itOpAMPAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := &http.Server{Handler: srv, ConnContext: srv.ConnCtx, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = hs.Serve(l) }()
+	t.Cleanup(func() { srv.Drop(); _ = hs.Close() })
+	return srv
+}
+
+func waitAgent(t *testing.T, srv *opamptest.Server, what string, d time.Duration, ok func(opamptest.Agent) bool) opamptest.Agent {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for {
+		var a opamptest.Agent
+		uids := srv.UIDs()
+		if len(uids) == 1 {
+			a, _ = srv.Get(uids[0])
+		}
+		if ok(a) {
+			return a
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("opamp: %s: not within %s (agents %v): %+v", what, d, uids, a)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+func opampCollector(a opamptest.Agent) string {
+	return a.Health.GetComponentHealthMap()[control.ComponentCollector].GetStatus()
+}
+
+func opampStatus(hash, state string) func(opamptest.Agent) bool {
+	return func(a opamptest.Agent) bool {
+		return len(a.Statuses) > 0 && a.Statuses[len(a.Statuses)-1] == state && hex.EncodeToString(a.Status.GetLastRemoteConfigHash()) == hash
 	}
 }
 

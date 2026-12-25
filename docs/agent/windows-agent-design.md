@@ -337,7 +337,7 @@ Sıra: 1 → 2 → 3 → 4; 5 Faz 1'den sonra paralel başlayabilir; 6 en son. H
 | 5 | MSI (sessiz: `ENDPOINT`, `ENVIRONMENT`, `TOKEN`/`TOKEN_FILE`, `PROXY`, `CA_FILE`), imza, yükseltme/geri alma, SCCM/Intune dönüş kodları; `agent-release.yml` | S4, S5 | `msiexec /qn` kur/yükselt/kaldır; MSI kaldırma servisi silmeden önce enjeksiyonları geri alır, geri alamadıklarını listeler (K13); `signtool verify /pa` geçer | MSI duman testi CI'da | imza altyapısı |
 | 6 (ops.) | Profiling opt-in → `POST /ingest` | Faz 3/4 | .NET'te OTel ile aynı süreçte çalışabilen profiling yolu kanıtlanmadan başlanmaz (CLR tek profiler) | — | profiler çakışması |
 
-**Faz 1 durumu (2026-12-15, yerel commit'ler, push yok).** S6 için (a) varsayıldı: upstream `otelcol-contrib`,
+**Faz 1 durumu (2026-12-15).** S6 için (a) varsayıldı: upstream `otelcol-contrib`,
 yolu yerel config'ten, ajanla gelmez.
 - *Yapıldı — ajan* (`hostagent/`, ayrı modül): `coremetry-agent run|check|render|install|uninstall|version`;
   Windows servisi (`svc.Run`, SCM yeniden başlatma eylemleri 10/30/60 sn, gecikmeli otomatik başlatma);
@@ -365,6 +365,19 @@ yolu yerel config'ten, ajanla gelmez.
   K13 yerel kapatma `05fbbb2ef` ile kodda: `disable` (durdur + başlangıç Disabled), `enable`, `uninstall` önce
   durdurur; entegrasyon testi disable → başlatılamaz → enable → çalışırken uninstall adımlarını kapsıyor
   (enjeksiyon geri alma Faz 3).
+
+**Faz 2 durumu, ajan tarafı (2026-12-25, yerel commit'ler, push yok).** Kullanım: `windows-agent-uzaktan-yonetim.md`.
+- *Yapıldı:* `opamp` yapılandırma bloğu (yoksa Faz 1 davranışı aynen); opamp-go v0.25.0 istemcisi
+  (`internal/opampclient`: §S1 kimlik, §S2 açıklama, §S3 yetenekler, §S5 sağlık, 30 sn heartbeat, WebSocket → HTTP
+  yoklama); niyet belgesi (`internal/intent`, §S4 ortak vaka tablosu ve hash altın değerleri); uygulama motoru
+  (`internal/control`: birleştir, üret, `validate`, atomik değiştir, 2 dk içinde sağlıksızsa geri dön); uzaktan
+  `agent: off` / `on`; son geçerli niyet bağlantısız da uygulanır. State klasörü: `collector.yaml`, `instance_uid`,
+  `remote.json`. Event Log kimliği 130 = Coremetry bağlantısı.
+- *Sınandı (macOS):* gerçek opamp-go sunucusuyla süreç içi sözleşme testleri ve sahte Collector'la uçtan uca akış.
+  *Sınanmadı:* gerçek Windows ve gerçek Collector; `integration_windows_test.go` 6c adımı yalnız derlendi.
+- *Kabul ediliyor, bu sürümde etkisiz:* `instrumentation`, `exclude`, `service_names` (Faz 3). Reddedilmez, sağlıktaki
+  `remote-config` bileşeninde bildirilir.
+- *Yapılmadı:* K7 paket yükseltme, restart komutu, süreç envanteri (sunucu belgesi açık kararları S5, S7).
 
 ## Operatör kararları
 1. **S1 — OneAgent'lı .NET (Core) süreçte startup-hook kipi (risk kabulü).** (a) Hayır: OneAgent'lı her süreç
