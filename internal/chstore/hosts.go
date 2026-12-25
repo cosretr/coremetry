@@ -164,7 +164,7 @@ func (s *Store) GetHosts(ctx context.Context, from, to time.Time) ([]HostRow, er
 	}
 	defer rows.Close()
 
-	fresh := to.Add(-2 * time.Minute)
+	fresh := to.Add(-5 * time.Minute) // same rule as the metricSource path (hostsFresh)
 	out := []HostRow{}
 	for rows.Next() {
 		var (
