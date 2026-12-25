@@ -12862,8 +12862,12 @@ export interface ServicePodRow extends EntitySeenAgg {
   cpuCores?: number;
   memBytes?: number;
   statusKnown?: boolean;
+  /** v0.10.2720 — gelen istek sayısı biliniyor mu; yoksa okuma düştü ya da pod ilk 200'ün dışında ("—", 0 değil). */
+  entryKnown?: boolean;
   /** v0.10.136 — giriş-span latency (ham spans, pencere sınırlı); yoksa 0/undefined. */
   entrySpans?: number;
+  entryErrors?: number;
+  entryAvgMs?: number;
   p50Ms?: number;
   p95Ms?: number;
   p99Ms?: number;

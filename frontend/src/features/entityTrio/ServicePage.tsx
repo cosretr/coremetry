@@ -20,7 +20,8 @@ import type { PodRowT, RedRowT } from './columns';
 import { podPanel, podRowsFromService, podRowsFromSplit, redPanel, redRowFromEndpoint } from './rows';
 import { Card, Facts, Note, RedMetricPanels, StackList, TrioFrame, momentRegions, type PanelView, type StackLine } from './frame';
 import { ChangesTab, LogsTab, ProblemsTab, logPanel, rolloutRegions, useAnnotations } from './tabs';
-import { durText, pctText, rateText, PodTable, RedTable } from './tables';
+import { durText, pctText, rateText, RedTable } from './tables';
+import { ServicePodsCard, hostPageHref } from './ServicePodsCard';
 import { useS } from './i18n';
 import { endpointScopeMethod } from '@/pages/endpoints/endpointParam';
 import { ServiceTopologyTab } from '@/pages/service/ServiceSignalTabs';
@@ -199,14 +200,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
                   state={bundle.isPending ? { kind: 'loading' } : bundle.isError ? { kind: 'error' } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }} />}
             <DbCard service={service} range={w.range} from={w.from} to={w.to} />
           </div>
-          <Card title={s('card.pods')} count={podRows.length}>
-            <PodTable rows={podRows} storageKey="trio-pods" nowMs={nowMs}
-              ctx={{
-                hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
-                onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.pods'), range: nav.keep.range,
-                state: podsPending ? { kind: 'loading' } : { kind: 'empty', message: s('e.nodata') },
-              }} />
-          </Card>
+          <ServicePodsCard nav={nav} rows={podRows} hosts={svcHosts} pending={podsPending} error={ep ? split.isError : pods.isError} scoped={!!podKey || !!ep} range={w.range} nowMs={nowMs} />
         </>
       );
       case 'problem': return (
@@ -268,7 +262,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
     const i = p.indexOf(':');
     const k = p.slice(0, i), v = p.slice(i + 1);
     if (k === 'log') return logPanel(nav, v, s('col.msg'), podKey?.pod);
-    if (k === 'pod') { const r = podRowsAll.find(x => x.id === v); return r ? podPanel(nav, r, w.windowSec, s('kind.pod')) : null; }
+    if (k === 'pod') { const r = podRowsAll.find(x => x.id === v); const h = !!r && svcHosts.names.includes(r.name); return r ? podPanel(nav, r, w.windowSec, s(h ? 'kind.host' : 'kind.pod'), h ? hostPageHref(r.name, w.range) : undefined) : null; }
     if (k === 'ep') { const r = epRows.find(x => x.id === v); return r ? redPanel(nav, 'endpoint', r, w.windowSec, s('kind.endpoint')) : null; }
     return null;
   };

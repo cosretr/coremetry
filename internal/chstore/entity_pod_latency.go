@@ -24,6 +24,7 @@ type PodLatencyRow struct {
 	Pod        string  `json:"pod"`
 	EntrySpans int64   `json:"entrySpans"`
 	Errors     int64   `json:"errors"`
+	AvgMs      float64 `json:"avgMs"` // v0.10.2720 — pod kıyası gelen isteğin ortalamasından
 	P50Ms      float64 `json:"p50Ms"`
 	P95Ms      float64 `json:"p95Ms"`
 	P99Ms      float64 `json:"p99Ms"`
@@ -44,6 +45,7 @@ func podLatencySQL(clusterValues []string) (string, int) {
 	return `SELECT cluster, k8s_namespace, k8s_pod,
 		       count()                                                              AS entry_spans,
 		       countIf(status_code = 'error')                                       AS errors,
+		       avg(duration) / 1e6                                                  AS avg_ms,
 		       arrayElement(quantilesTDigest(0.5, 0.95, 0.99)(duration), 1) / 1e6   AS p50_ms,
 		       arrayElement(quantilesTDigest(0.5, 0.95, 0.99)(duration), 2) / 1e6   AS p95_ms,
 		       arrayElement(quantilesTDigest(0.5, 0.95, 0.99)(duration), 3) / 1e6   AS p99_ms
@@ -70,7 +72,7 @@ func (s *Store) PodLatencyForService(ctx context.Context, service string, cluste
 	for rows.Next() {
 		var r PodLatencyRow
 		var n, e uint64
-		if err := rows.Scan(&r.Cluster, &r.Namespace, &r.Pod, &n, &e, &r.P50Ms, &r.P95Ms, &r.P99Ms); err != nil {
+		if err := rows.Scan(&r.Cluster, &r.Namespace, &r.Pod, &n, &e, &r.AvgMs, &r.P50Ms, &r.P95Ms, &r.P99Ms); err != nil {
 			return nil, err
 		}
 		r.EntrySpans, r.Errors = int64(n), int64(e)
