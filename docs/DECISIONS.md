@@ -19052,3 +19052,20 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 **Karar (operatör, 2026-12-25), aynı sürüm:** ajan logları varsayılan göndermez. `receivers.logs: on` Windows olay günlüklerini ve
 yerel OTLP alıcısına gelen uygulama loglarını birlikte açar; ölçüm ve trace etkilenmez. Coremetry'den açıkça seçilen kanal listesi
 yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:** önceki sürümlerde olay günlükleri açıktı.
+
+## 2026-12-25 — Sunucu logları ayrı ClickHouse tablosunda (`server_logs`), varsayılan kapalı
+
+**Karar (operatör, 2026-12-25):** Windows ajanının log hattından gelen her şey (olay günlükleri + uygulama logları), anahtar açıkken
+`logs` yerine ayrı `server_logs` tablosuna yazılır. Saklama 14 gün, kendi anahtarıyla (`retention.server_logs`). Sunucu başına tavan yok.
+Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.md`; operatör adımları: `docs/operator/server-logs.md`.
+
+- **13. ham telemetri tablosu, bilinçli istisna.** `logs` bu okumaya uymuyor (`ORDER BY service_name`), saklaması ve tamponu ortak. Yeni tablo
+  `ORDER BY (host_name, time)`, günlük partition, `ttl_only_drop_parts`.
+- **Tanıma tahminle değil işaretle:** ajan yalnız log hattına `coremetry.agent.kind=windows-agent` ekler. Metriğe eklenmez: bütün serilerin kimliği
+  değişirdi. İşaretsiz (eski ajan) kayıt bugünkü yolda kalır.
+- **Kendi kuyruğu ve işçileri:** dolması yalnız bu kayıtları geri çevirir; span ve metrik alımını yavaşlatmaz, `/api/health`'i 503 yapmaz.
+- **Kayıp yok:** tablo yoksa ya da bütün replikalarda görülmediyse ve kaydın zamanı sınır dışındaysa kayıt `logs`'a gider ve sayılır. Çift yazım yok.
+- **Okuma:** sunucu sayfası `/api/hosts/logs`'u okur; kaynağı sunucu seçer. ClickHouse hatasında Elasticsearch'e düşmez, okunamadığını söyler.
+- **Bedel:** ana log deposu ClickHouse olan kurulumda açınca bu loglar `/logs`, trace Loglar sekmesi ve desenlerden çıkar; açma onayı bunu yazar.
+- **Merkezi Collector ayrı hat ister:** Coremetry çıkışı mevcut log hattına eklenirse o hattan geçen bütün loglar ClickHouse'a yazılır.
+- **Doğrulanmadı:** ClickHouse 24.8, birden çok shard, gerçek ajanla uçtan uca, hacim tahmini (ilk beş sunucuda ölçülecek).

@@ -1,7 +1,7 @@
 # Spec: Sunucu logları için ayrı ClickHouse tablosu (`server_logs`)
 
-Durum: kararlar verildi (14 gün, kapsam = ajanın log hattının tamamı, sunucu başına tavan yok, yalnız Faz 1) · dilim 1 ile dilim 3 ve 4'ün
-arka ucu yazıldı · ajan işareti (dilim 2) ve arayüz ayrı · 2026-12-25 · taban: v0.10.2711.
+Durum: kararlar verildi (14 gün, kapsam = ajanın log hattının tamamı, sunucu başına tavan yok, yalnız Faz 1) · dilim 1–4 yazıldı ·
+gerçek ajan + Collector + ClickHouse 24.8 ile uçtan uca denenmedi · operatör adımları: `docs/operator/server-logs.md` · 2026-12-25 · taban: v0.10.2711.
 
 **Uygulamada spec'ten ayrılanlar (kod esastır):**
 
@@ -12,6 +12,10 @@ arka ucu yazıldı · ajan işareti (dilim 2) ve arayüz ayrı · 2026-12-25 · 
 - **Kümede yoklama bütün replikaların cevabını ister:** açılışta bir replika kapalıysa loglar o dönene dek `logs`'a yazılır.
 - **`server_logs` CREATE hatası boot'u durdurmaz**, loglanır; yön `logs`'ta kalır.
 - **Veri taşıma** (`internal/chmigrate`) bu tabloyu kopyalamaz.
+- **"Daha fazla"** yalnız kayıtlar `server_logs`'tan gelirken var (10, 100, 500): ana depodan okurken ek ES yükü açılmaz.
+- **"Loglar'da aç"** ana depo ClickHouse iken de, pencere tablonun açılışından önce başlıyorsa kalır: eski satırlar oradadır.
+- **Kart saklamayı gösterir, düzenlemez;** tek düzenleme yeri Data retention sekmesi.
+
 İstek (operatör, birebir): "Logları alsak dışarıdaki collector clickhouse'a atsa olur mu" → "Coremetry ingest kodları da
 database ayrı bir tabloda yazabilecek şekilde geliştirme yapalım" → "Varsayılan kapalı olsun tabii".
 
