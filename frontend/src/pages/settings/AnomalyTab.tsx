@@ -806,7 +806,8 @@ function ExceptionTriageSection() {
               hint={<>
                 Pencerede yeni grup açan farklı servis sayısı bu eşiği bulunca
                 tek bir <b>P1 &laquo;Exception fırtınası&raquo;</b> problemi açılır ve
-                critical bildirim kanallarına düşer. Varsayılan 5.
+                critical bildirim kanallarına düşer. Varsayılan 8 (eski varsayılan 5
+                kaydedilirse 8 uygulanır).
               </>} />
 
             <Num label="P2 aynı-gün penceresi (saat)" min={cfg.p1FreshHours} max={720} step={1}

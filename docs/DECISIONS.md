@@ -18885,6 +18885,30 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Kapsam:** pod toplamı, container kırılımı, kısıtlama ve kopyalanan sorgu tek pencereden (`podRateWindow`). `PodTrend` ortak
   olduğundan MCP ve CoSRE'nin uzun aralıklı pod CPU'su da böyle hesaplanır. Namespace, iş yükü ve node grafikleri 5 dakikada.
 
+## 2026-12-25 — v0.10.2700 — Tespit ayarları 30 günlük prod dışa aktarımıyla kuruldu; ML aile yalıtımı
+
+- **Operatör:** iki triage ZIP'i ve "Optimum ayarları yap". İki paketin verisi birebir aynı (15 sn arayla alınmış).
+- **Asıl bulgu, ayar değil hata:** `op_latency`, `throughput_drop`, `svc_response_time`, `endpoint_impact`, `svc_error_rate`,
+  `metric_http_client` 5-8 Aralık'tan beri hiç olay üretmemiş; `configHash` 6-16 Aralık'ta aynı, yani kapatılmamışlar. Kodda
+  neden: `TraceRED` / `MetricML` tiki tek ailenin tek sorgusu düşünce bütünüyle hata dönüyordu ve ucuz count sorgusunun
+  başarısı pahalı sorgunun backoff sayacını sıfırlıyordu. v0.10.2596 büyük ailelerin etiket keşfini çalıştırınca bu yol açıldı.
+  Prod günlüğü görülmedi: hangi ailenin düştüğü bilinmiyor, Settings › ML notu söyleyecek.
+- **Düzeltme:** düşen ölçü yalnız kendini susturur, backoff anahtarı ölçü başına (`trace_red_isolation.go`; metrik ifadelerinde
+  `metric_isolation.go`: `client_p95` düşünce `client_5xx` de susuyordu), geçmiş doldurma aynı anahtarları okur. Settings › ML
+  "kısmen ölçülüyor" der. `trace_pods`'ta 1.434 kapanışın 1.434'ü "veri yok" idi; orada da aile başına yalıtım.
+- **Açık koşu:** ölçülemeyen ailenin (sorgu ya da etiket keşfi) koşusu "banda döndü" diye kapanmaz; `endpoint_impact`,
+  `svc_downstream`, `endpoint_tail` dahil. Bedel: ölçü sürekli düşerse koşu en çok 3 saat açık kalır, "veri gelmedi" diye kapanır.
+- **GC duraklaması:** Problem için ihlal 5 dk sürmeli (`gcPauseSustainMin`, 1 = eski davranış; 3 tikten uzun boşluk saati sıfırlar). 737 Problem'in 646'sı 5 dk'dan
+  kısaydı. Bedel: 24 Aralık 05:51'de 125 serviste 235 pod'u etkileyen kısa toplu duraklama tek tek Problem'lerin çoğunu açmaz.
+- **Exception fırtınası:** en az servis 5 → 8 (28 fırtına → 9). Kayıtlı 5 eski kod varsayılanı sayılır ve 8'e taşınır;
+  bu yüzden 5 artık seçilemez.
+- **Pod aykırısı:** p95 medyandan en az 50 ms uzak olmalı (1.860 olay → 442).
+- **Değişmedi (operatör kararı, 2026-12-25):** Kafka lag tabanı 1.000'de kalır. 3.000 olsaydı eşleşen 253 Problem'in 85'i
+  açılmazdı, 34'ü critical.
+- **Operatör ayar girmez** ("Ayarları da default yap"): üç değer de kod varsayılanıdır; kayıtlı ayarda alan yoksa ya da eski
+  varsayılan duruyorsa yükseltmede kendiliğinden geçer.
+- **Bilinen sınır:** `svc_response_time` / `endpoint_impact` bir aile düşünce sıradaki aileleri güvenilmez sayar (bilinçli kural).
+
 ## 2026-12-25 — v0.10.2698 — Windows ajanı Settings → Agents'ta (Faz 2, dilim A)
 
 - **Operatör: "Windows ajanının eksiklerini hallet, Faz 2'den başla".** Ajan OpAMP istemcisi kazandı: kimlik, Collector sağlığı,

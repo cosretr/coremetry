@@ -140,6 +140,7 @@ func (d *TraceRED) downstreamFetch(ctx context.Context, deps Deps, fams []impFam
 	earliest := min(lastBucket, end.Unix()-impactWindow*impactStepSec)
 	from := time.Unix(earliest+impactStepSec, 0)
 	rows, skip, err := vmRange(ctx, deps, dsBackoff+sm.pin.ID, downstreamQuery(sm.pin.Names, sm.fl.svc, sm.fl.status), from, end, impactStepSec, now)
+	d.setShadowBlind(&d.dsBlind, skip || err != nil)
 	if skip {
 		return nil
 	}

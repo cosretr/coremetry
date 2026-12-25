@@ -13,7 +13,10 @@ package ml
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +38,8 @@ type MetricML struct {
 	kafkaSel kafkaTopicSel
 	// lag — v0.10.2382 (I5): consumer lag etki kuralının yoklama durumu (kafka_lag_impact.go).
 	lag lagImpactState
+	// miss — aile → son tikte ölçülemeyen ifadeler (metric_isolation.go).
+	miss map[string]metricMiss
 }
 
 func NewMetricML() *MetricML { return &MetricML{daily: map[string]int{}} }
@@ -76,6 +81,7 @@ func (d *MetricML) dayCap(det string, cfg chstore.MLConfig, now time.Time) bool 
 }
 
 func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, now time.Time) ([]chstore.MLEvent, error) {
+	d.setMiss(nil)
 	src := d.src.Sources()
 	onVM := false
 	for _, fam := range chstore.MLMetricDetectorNames {
@@ -96,7 +102,24 @@ func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	to := last.Add(bucket)
 	series := map[string]map[int64]float64{}
 	dirOf := map[string]string{} // part → direction
-	var waiting []string
+	// İfade yalıtımı (metric_isolation.go): prod'da metric_http_client'in
+	// histogram sorgusu düşünce JVM ve Kafka ölçüleri de atılıyordu. Düşen /
+	// bekleyen ifade yalnız kendini susturur.
+	full := deps
+	deps.meter = nil // atlamayı miss sayar; seri ölçümü aşağıda full ile
+	miss := map[string]metricMiss{}
+	var famErr error
+	defer func() { d.setMiss(miss) }()
+	got := map[string]bool{} // en az bir ifadesi ölçülen aile
+	fail := func(fam, id string, err error) {
+		if miss[fam].why == nil {
+			miss[fam] = metricMiss{why: map[string]string{}}
+		}
+		miss[fam].why[id] = truncRunes(err.Error(), 120)
+		if famErr == nil && !errors.Is(err, errFamWaiting) {
+			famErr = err
+		}
+	}
 	// v0.10.2382 (I5): consumer lag KARARI 5 dakikalık kovayla değil, etki
 	// kuralıyla (kafka_lag_impact.go). lagQ = bu tikte 1 dk adımla sorulacak
 	// ifade (dedektörün kendi ifadesi); nil = ölçü yok / beklemede ya da
@@ -114,15 +137,15 @@ func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 		if isLag && kafkaTopicDefault(cfg) {
 			tv, ok, skip, err := d.kafkaTopicSeries(ctx, deps, cfg, svcLabel, to, now)
 			if skip {
-				if len(waiting) == 0 || waiting[len(waiting)-1] != pe.family {
-					waiting = append(waiting, pe.family)
-				}
+				fail(pe.family, pe.id, errFamWaiting)
 				continue
 			}
 			if err != nil {
-				return nil, fmt.Errorf("vm %s/%s topic: %w", pe.family, pe.id, err)
+				fail(pe.family, pe.id, fmt.Errorf("vm %s/%s topic: %w", pe.family, pe.id, err))
+				continue
 			}
 			if ok {
+				got[pe.family] = true
 				for svc, ts := range tv {
 					for t, v := range ts {
 						part := kafkaTopicPart(t)
@@ -141,16 +164,16 @@ func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 				continue
 			}
 		}
-		rows, skip, err := vmInstant(ctx, deps, "metric:"+pe.family, pe.expr, to, now)
+		rows, skip, err := vmInstant(ctx, deps, metricBackoffKey(pe.family, pe.id), pe.expr, to, now)
 		if skip {
-			if len(waiting) == 0 || waiting[len(waiting)-1] != pe.family {
-				waiting = append(waiting, pe.family)
-			}
+			fail(pe.family, pe.id, errFamWaiting)
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("vm %s/%s: %w", pe.family, pe.id, err)
+			fail(pe.family, pe.id, fmt.Errorf("vm %s/%s: %w", pe.family, pe.id, err))
+			continue
 		}
+		got[pe.family] = true
 		if isLag && lagSafe { // servis düzeyi ifade ({win} yok: çözülmüş hali adımdan bağımsız)
 			lagQ = &lagQuery{expr: pe.expr, svcLabel: svcLabel}
 		}
@@ -180,8 +203,18 @@ func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 			series[k][last.Unix()] = v
 		}
 	}
-	if len(waiting) > 0 && len(series) == 0 {
-		return nil, fmt.Errorf("VM metrik aileleri beklemede (backoff): %v", waiting)
+	for fam, m := range miss {
+		m.partial = got[fam]
+		miss[fam] = m
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("vm metric_ml: %w", err)
+	}
+	if famErr != nil && len(series) == 0 {
+		return nil, famErr
+	}
+	if len(miss) > 0 && len(series) == 0 {
+		return nil, fmt.Errorf("VM metrik aileleri %w: %s", errFamWaiting, strings.Join(slices.Sorted(maps.Keys(miss)), ", "))
 	}
 	// 1 dk'lık lag örnekleri: TEK aralık sorgusu (yoklama aynı pencere bitişi
 	// için aldıysa sıfır). Hatası YALITILIR: tik düşmez, tik hatası olarak
@@ -192,12 +225,16 @@ func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	var owned func(part string) bool
 	if lagQ != nil {
 		lagMin, lagErr = d.lagMinutes(ctx, deps, *lagQ, lagEnd, now)
+		if lagErr != nil {
+			fail(detMetricKafka, kafkaLagExprID, lagErr)
+			miss[detMetricKafka] = metricMiss{why: miss[detMetricKafka].why, partial: true} // 5 dk serisi ölçüldü
+		}
 		owned = isLagImpactPart // 5 dk kova yargısı bu part'lar için yok
 	}
-	evs, mb, err := evalMetricSeriesOwned(ctx, deps, cfg, last, now, series, dirOf, func(fam string) bool { return d.dayCap(fam, cfg, now) },
+	evs, mb, err := evalMetricSeriesOwned(ctx, full, cfg, last, now, series, dirOf, func(fam string) bool { return d.dayCap(fam, cfg, now) },
 		func(string) map[string]any { return nil }, owned)
 	if err != nil {
 		return nil, err
 	}
-	return append(evs, d.lagImpactTick(deps, lagQ, lagMin, lagErr, mb, lagEnd, cfg, now)...), nil
+	return append(evs, d.lagImpactTick(full, lagQ, lagMin, lagErr, mb, lagEnd, cfg, now)...), nil
 }

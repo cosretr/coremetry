@@ -441,7 +441,6 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 	}
 	agg := newSvcAgg() // v0.10.2077: servis hata oranı tabanı (canlı tikle aynı dönüşüm)
 	for fi, pin := range anomaly.REDFamilyPins() {
-		family := "trace:" + pin.ID
 		names, _, err := s.r.vm.MetricLabelNamesIn(ctx, REDDiscoveryMetric(pin), from, to)
 		if err != nil {
 			return nil, fmt.Errorf("vm %s etiket keşfi: %w", pin.ID, err)
@@ -457,7 +456,7 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 			if s.r.sleep != nil {
 				s.r.sleep(s.r.interval)
 			}
-			rows, err := s.r.query(ctx, family, x.expr, from, to)
+			rows, err := s.r.query(ctx, traceBackoffKey(pin.ID, x.measure), x.expr, from, to)
 			if err != nil {
 				return nil, fmt.Errorf("vm %s/%s: %w", pin.ID, x.measure, err)
 			}
@@ -528,7 +527,7 @@ func (s metricBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]
 		if s.r.sleep != nil {
 			s.r.sleep(s.r.interval)
 		}
-		rows, err := s.r.query(ctx, "metric:"+pe.family, pe.expr, from, to)
+		rows, err := s.r.query(ctx, metricBackoffKey(pe.family, pe.id), pe.expr, from, to)
 		if err != nil {
 			return nil, fmt.Errorf("vm %s/%s: %w", pe.family, pe.id, err)
 		}
@@ -537,7 +536,7 @@ func (s metricBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]
 		// (kafka_topic.go) → geçmişi de topic'li doldur (gün başına +1 sorgu;
 		// adım başına servis başına üst-K topic). Servis düzeyi seri aynen.
 		if pe.family == "metric_kafka" && pe.id == kafkaLagExprID && kafkaTopicDefault(s.cfg) {
-			trows, terr := s.r.query(ctx, "metric:"+pe.family, kafkaTopicBackfillExpr(svcLabel, s.cfg.VMTargetCardinality), from, to)
+			trows, terr := s.r.query(ctx, metricBackoffKey(pe.family, pe.id+":topic"), kafkaTopicBackfillExpr(svcLabel, s.cfg.VMTargetCardinality), from, to)
 			if terr != nil {
 				return nil, fmt.Errorf("vm %s/%s topic: %w", pe.family, pe.id, terr)
 			}

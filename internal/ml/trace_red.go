@@ -131,6 +131,15 @@ type TraceRED struct {
 	emptyNote map[string]string
 	// discErr — v0.10.2588: aile → son etiket keşfi hatası (yalnız hatalıyken).
 	discErr map[string]string
+	// famMiss — aile → son tikte ölçülemeyen ölçüler (trace_red_isolation.go).
+	famMiss map[string]famMiss
+	// impBlind — son tikte 1 dk'lık servis hata oranı sorgusu düştü ya da
+	// atlandı: svc_error_rate'in açık koşusu kaçırma saymaz (opRunBlind).
+	impBlind bool
+	// epBlind — uç nokta penceresi son tikte ölçülemeyen aileler; dsBlind /
+	// tailBlind — gölge downstream ve tail sorguları düştü ya da atlandı.
+	epBlind            map[string]bool
+	dsBlind, tailBlind bool
 	// tailNote — v0.10.2590: endpoint_tail gölge geçişinin son sorgu notu.
 	tailNote string
 	// v0.10.2474 — uç nokta etki olayı (endpoint_impact.go): epMin = alınmış 1 dk
@@ -254,11 +263,15 @@ func (d *TraceRED) setEmptyNote(seen map[string]bool, cfg chstore.MLConfig) {
 func (d *TraceRED) Unmeasured() map[string]string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.impactNote == "" && d.rtNote == "" && d.epNote == "" && d.tailNote == "" && len(d.emptyNote) == 0 && len(d.discErr) == 0 {
+	if d.impactNote == "" && d.rtNote == "" && d.epNote == "" && d.tailNote == "" && len(d.emptyNote) == 0 && len(d.discErr) == 0 && len(d.famMiss) == 0 {
 		return nil
 	}
 	out := map[string]string{}
 	for det, note := range d.emptyNote { // v0.10.2390; sorgu hatası notu (aşağıda) önceliklidir
+		out[det] = note
+	}
+	missNotes := famMissNotes(d.famMiss)
+	for det, note := range missNotes {
 		out[det] = note
 	}
 	// v0.10.2588 — etiket keşfi hatası: aile sessizce atlanmasın (prod: HTTP
@@ -271,6 +284,9 @@ func (d *TraceRED) Unmeasured() map[string]string {
 	if note := discoveryNote(d.discErr, stale); note != "" {
 		for _, det := range []string{detOpLatency, detOpErrorRate, detThroughputDrop, detSvcErrorRate, detSvcResponseTime, detEndpointImpact} {
 			out[det] = note
+			if m := missNotes[det]; m != "" { // başka ailenin düşen ölçüsü örtülmesin
+				out[det] += "; " + m
+			}
 		}
 	}
 	if d.impactNote != "" {
@@ -509,29 +525,29 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	impAgg, impEnd := newSvcAgg(), svcImpactEnd(now, cfg.IngestLagSec)
 	var impErr error
 	var impFams []impFam
+	miss, measured := map[string]famMiss{}, false
+	var famErr error
 	for fi, pin := range anomaly.REDFamilyPins() {
 		fl := d.familyLabels(ctx, deps.VM, pin, from, to)
 		if !fl.ok {
+			if why := d.discoveryErr(pin.ID); why != "" {
+				miss[pin.ID] = famMiss{missDiscovery: why} // etiketsiz aile ≠ okunamayan aile
+			}
 			continue
 		}
 		families++
 		famOf[fi] = map[string]any{"redFamily": pin.ID, "svcLabel": fl.svc, "statusLabel": fl.status}
 		cq, eq, pq := traceQueries(pin, fl.svc, fl.route, fl.status, cfg.BucketSec)
 		scale := pinMsScale(pin)
-		type q struct{ expr, measure string }
 		sq := slowShareQuery(pin, fl.svc, fl.route, cfg.BucketSec, cfg.SlowRequestSec)
-		for _, x := range []q{{cq, "count"}, {eq, "err"}, {pq, "p95"}, {sq, "slow"}} {
-			rows, skip, err := vmInstant(ctx, deps, "trace:"+pin.ID, x.expr, to, now)
-			if skip {
-				break
-			}
-			if err != nil {
-				return nil, fmt.Errorf("vm %s/%s: %w", pin.ID, x.measure, err)
-			}
+		// Aile yalıtımı (trace_red_isolation.go): bir ailenin düşen ölçüsü ne
+		// öteki aileleri ne de aynı ailenin öteki ölçülerini susturur.
+		fm, ferr := runFamilyQueries(ctx, deps, pin, []famMeasureQuery{{cq, "count"}, {eq, "err"}, {pq, "p95"}, {sq, "slow"}}, to, now, func(x famMeasureQuery, rows []chstore.SpanMetricSeries) {
 			if x.measure == "err" {
 				agg.errRan(fi)
 			}
 			if x.measure == "count" { // v0.10.2390: keşfedildi ama boş mu
+				measured = true
 				d.observeFamily(pin.ID, last.Unix(), len(rows))
 			}
 			for _, r := range rows {
@@ -561,8 +577,24 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 					errOf[chstore.MLSeriesKey(svc, route)] = map[string]any{"redFamily": pin.ID, "svcLabel": fl.svc, "routeLabel": fl.route, "statusLabel": fl.status}
 				}
 			}
+		})
+		if len(fm) > 0 {
+			miss[pin.ID] = fm
+		}
+		if famErr == nil {
+			famErr = ferr
 		}
 		impFams = append(impFams, impFam{idx: fi, pin: pin, fl: fl})
+	}
+	d.setFamMiss(miss)
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("vm trace_red: %w", err)
+	}
+	if !measured && families > 0 { // hiçbir aile ölçülemedi: tik hatası (aile kör)
+		if famErr == nil {
+			famErr = fmt.Errorf("VM RED aileleri: %w", errFamWaiting)
+		}
+		return nil, famErr
 	}
 	seenFam := make(map[string]bool, len(impFams))
 	for _, f := range impFams {
@@ -573,8 +605,13 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 		return nil, fmt.Errorf("VM'de RED ailesi/etiketi bulunamadı (servis, route, durum)")
 	}
 	if cfg.DetectorOn(detSvcErrorRate) {
-		impAgg, impErr = d.impactMinutes(ctx, deps, impFams, impEnd, now)
+		idep := deps
+		idep.meter = newTickMeter() // atlama yalnız svc_error_rate'i kör yapar
+		impAgg, impErr = d.impactMinutes(ctx, idep, impFams, impEnd, now)
+		d.setImpBlind(impErr != nil || idep.meter.wasSkipped())
 	}
+	quiet := deps
+	quiet.meter = nil // gölge sorguların atlaması aileyi kör işaretlemez
 	// v0.10.2385 (I4): servis yanıt süresinin 5 dk taban serisi (aile başına 1
 	// anlık bucket sorgusu, kendi backoff ailesi). Hatası yalıtılır: tik düşmez,
 	// yalnız o kovanın taban örneği eksik kalır (svc_response_time.go). AYRI
@@ -598,7 +635,7 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 		d.clearEP()
 	}
 	if cfg.DetectorOn(detEndpointTail) { // v0.10.2590 — ratio_4xx tabanı (`<route>|4xx_ratio`)
-		if err := tail4xxSeries(ctx, deps, impFams, series, to, last.Unix(), cfg.BucketSec, rtSeries, now); err != nil {
+		if err := tail4xxSeries(ctx, quiet, impFams, series, to, last.Unix(), cfg.BucketSec, rtSeries, now); err != nil {
 			log.Printf("[ml] endpoint_tail 4xx taban sorgusu düştü (bu kovanın 4xx taban örneği yok): %v", err)
 		}
 	}
@@ -607,7 +644,7 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	dsOn := cfg.DetectorOn(detSvcDownstream)
 	var dsMin map[string]map[int64]float64
 	if dsOn {
-		dsMin = d.downstreamFetch(ctx, deps, impFams, last.Unix(), impEnd, cfg.BucketSec, rtSeries, now)
+		dsMin = d.downstreamFetch(ctx, quiet, impFams, last.Unix(), impEnd, cfg.BucketSec, rtSeries, now)
 	}
 	minute := map[string]map[int64]float64{} // servis × dakika başı (I3)
 	svcFam := map[string]int{}               // servis → en yeni dakikanın ailesi (olay kaydı)
@@ -710,7 +747,7 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 		evs = append(evs, d.epTick(ctx, deps, impFams, base, famOf, impEnd, cfg, class, now, epBaseErr)...)
 	}
 	if cfg.DetectorOn(detEndpointTail) { // v0.10.2590 — gölge (endpoint_tail.go); endpoint_impact'ten bağımsız
-		evs = append(evs, d.tailTick(ctx, deps, impFams, base, impEnd, cfg, class, now)...)
+		evs = append(evs, d.tailTick(ctx, quiet, impFams, base, impEnd, cfg, class, now)...)
 	} else {
 		d.mu.Lock()
 		d.tailNote = ""

@@ -64,6 +64,10 @@ type Evaluator struct {
 	// graphShadow — v0.10.2274 (entity grafı S1): gölge bağ pası durumu
 	// (problem_graph_shadow.go); sıfır değer kullanılabilir.
 	graphShadow graphShadow
+	// gcSince — süren GC duraklama ihlalleri (problem kimliği → başlangıç, son
+	// görülme; runtime_vm.go gcSustained). Yalnız lider tikinden okunur / yazılır;
+	// lider değişimindeki boşluk saati sıfırlar (en çok bir bekleme gecikmesi).
+	gcSince map[string]gcBreach
 	// dotnetSig — 2026-11-21 .NET runtime sinyal ölçüm belleği (runtime_dotnet.go).
 	dotnetSig dotnetSigMemo
 	// lastResolved stamps when a problem on (rule, service) last

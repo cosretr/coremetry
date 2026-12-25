@@ -345,10 +345,17 @@ func (d *MetricML) setLagNote(err error) {
 func (d *MetricML) Unmeasured() map[string]string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.lag.note == "" {
+	if d.lag.note == "" && len(d.miss) == 0 {
 		return nil
 	}
-	return map[string]string{detMetricKafka: d.lag.note}
+	out := map[string]string{}
+	for fam, m := range d.miss {
+		out[fam] = m.note()
+	}
+	if d.lag.note != "" {
+		out[detMetricKafka] = d.lag.note
+	}
+	return out
 }
 
 // probeOn — impactProber: yoklama yalnız metric_kafka açıkken. Lag'in etki
