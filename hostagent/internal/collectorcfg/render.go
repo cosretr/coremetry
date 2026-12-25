@@ -121,10 +121,11 @@ func Render(in Input) ([]byte, string, error) {
 		r := m{"channel": ch, "start_at": "end"}
 		if c.Collector.Embedded() {
 			// Go on after the last event read before the stop; start_at counts
-			// only while no position is saved. A backlog waits for the memory
-			// limiter instead of being dropped by it.
+			// only while no position is saved. What the memory limiter refuses
+			// waits here, and the rest of the backlog in the Windows log; the
+			// default gives up and drops it after 5 minutes.
 			r["storage"] = positionsID
-			r["retry_on_failure"] = m{"enabled": true}
+			r["retry_on_failure"] = m{"enabled": true, "max_elapsed_time": "0s"}
 		}
 		receivers[id] = r
 		logRecv = append(logRecv, id)
@@ -220,7 +221,8 @@ func Render(in Input) ([]byte, string, error) {
 	// for these keys, and its file_storage does not start with a damaged,
 	// locked or unwritable file, which would take the metrics down too.
 	if c.Collector.Embedded() && len(channels) > 0 {
-		out["extensions"] = m{positionsID: m{"directory": filepath.Join(c.StateDir, PositionsDir)}}
+		out["extensions"] = m{positionsID: m{"directory": filepath.Join(c.StateDir, PositionsDir),
+			"host_id": in.Host.ID, "machine": in.Host.Name}}
 		out["service"].(m)["extensions"] = []string{positionsID}
 	}
 	b, err := yaml.Marshal(out)

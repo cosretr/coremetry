@@ -130,9 +130,14 @@ gönderilir. Ayar gerekmez.
 - Windows'un üzerine yazdığı ya da silinen olaylar geri gelmez; okuma sıradaki olaydan sürer.
 - Servis durduğu anda okunmuş ama henüz gönderilmemiş olaylar (en çok son 10 saniye; merkezi Collector'a ulaşılamıyorsa bekleyen
   kuyruk) kaybolur.
-- Klasör bozuk, kilitli ya da yazılamaz durumdaysa ajan yine çalışır ve ölçüm gönderir; yalnız kapalıyken yazılan olaylar atlanır.
-  `otelcol.log` bunu `event log position` ile başlayan satırla yazar.
+- Merkezi Collector'a uzun süre ulaşılamazsa olaylar yine kaybolabilir: gönderilemeyen veri 5 dakika sonra bırakılır.
+- Her günlüğün ayrı dosyası vardır. Bir dosya kilitli ya da yazılamaz durumdaysa ajan yine çalışır ve ölçüm gönderir; yalnız o günlükte
+  kapalıyken yazılan olaylar atlanır. Dosya her dakika yeniden denenir, açılınca yer yine saklanır. Hiç açılmazsa eski yer kalır ve
+  sonraki başlangıçta o günlüğün olayları ikinci kez gelebilir. Bozuk dosya `.damaged` adıyla kenara alınır, yenisi açılır.
+  `otelcol.log` bunları `event log position` ile başlayan satırla yazar.
 - Ayar dosyasında `collector.path` olan sunucularda bu özellik yoktur; okuma her başlangıçta o andan başlar.
+- Eski yer şu durumlarda kullanılmaz, okuma o andan başlar: `collector.path`'ten ya da eski bir ajan sürümünden dönüş, Coremetry'den
+  kapatılıp yeniden açılan günlük, imajdan kopyalanan sunucu, bilgisayar adının değişmesi. `agent.log` bunu yazar.
 
 ## Durdurma ve kaldırma
 

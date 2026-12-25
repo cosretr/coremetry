@@ -14,6 +14,8 @@ import (
 	"go.opentelemetry.io/collector/component/componenttest"
 	"go.opentelemetry.io/collector/extension"
 	"go.opentelemetry.io/collector/extension/xextension/storage"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 )
 
 const bookmark = "<BookmarkList>\r\n  <Bookmark Channel='Application' RecordId='4711' IsCurrent='true'/>\r\n</BookmarkList>"
@@ -22,6 +24,11 @@ const bookmark = "<BookmarkList>\r\n  <Bookmark Channel='Application' RecordId='
 // Anything but a usable client fails the test: the Collector would not start.
 func openPositions(t *testing.T, dir string) storage.Client {
 	t.Helper()
+	return channelClient(t, startPositions(t, dir), "application")
+}
+
+func startPositions(t *testing.T, dir string) *positions {
+	t.Helper()
 	f := newPositionsFactory()
 	cfg := f.CreateDefaultConfig().(*positionsConfig)
 	cfg.Directory = dir
@@ -29,10 +36,19 @@ func openPositions(t *testing.T, dir string) storage.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ext.Start(context.Background(), componenttest.NewNopHost()); err != nil {
+	p := ext.(*positions)
+	p.retry = 20 * time.Millisecond
+	if err := p.Start(context.Background(), componenttest.NewNopHost()); err != nil {
 		t.Fatal(err)
 	}
-	c, err := ext.(storage.Extension).GetClient(context.Background(), component.KindReceiver, component.MustNewIDWithName("windowseventlog", "application"), "")
+	return p
+}
+
+func channelClient(t *testing.T, p *positions, channel string) storage.Client {
+	t.Helper()
+	ctx, started := context.WithCancel(context.Background())
+	defer started() // the context of the start does not outlive it
+	c, err := p.GetClient(ctx, component.KindReceiver, component.MustNewIDWithName("windowseventlog", channel), "")
 	if err != nil || c == nil {
 		t.Fatalf("client %v, %v", c, err)
 	}
@@ -62,8 +78,8 @@ func savedPositions(t *testing.T, dir, value string) string {
 		t.Fatal(err)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*"))
-	if len(files) != 1 {
-		t.Fatalf("files %v", files)
+	if len(files) != 1 || filepath.Base(files[0]) != collectorcfg.PositionsFile("windowseventlog/application") {
+		t.Fatalf("files %v", files) // another name is not checked before it is opened
 	}
 	return files[0]
 }
@@ -106,7 +122,7 @@ func TestPositionsDamaged(t *testing.T) {
 		}
 		_ = c.Close(context.Background())
 		if _, err := os.Stat(file + asideExt); wantAside && err != nil {
-			t.Errorf("%s: not put aside: %v", name, err)
+			t.Fatalf("%s: not put aside: %v", name, err)
 		}
 	}
 	try("empty", nil, false)
@@ -114,7 +130,11 @@ func TestPositionsDamaged(t *testing.T) {
 	try("zeros", make([]byte, len(raw)), true)
 	try("both headers", append(bytes.Repeat([]byte{0xff}, 2*os.Getpagesize()), raw[2*os.Getpagesize():]...), true)
 	try("pages gone", append(bytes.Clone(raw[:2*os.Getpagesize()]), make([]byte, len(raw)-2*os.Getpagesize())...), true)
-	try("cut off", raw[:2*os.Getpagesize()], true)
+	for size := 1024; size <= 2*os.Getpagesize(); size += 1024 { // bbolt has other errors below two pages
+		try(fmt.Sprintf("cut to %d", size), raw[:size], true)
+		try(fmt.Sprintf("cut to %d", size-1), raw[:size-1], true)
+		try(fmt.Sprintf("%d zeros", size-1), make([]byte, size-1), true)
+	}
 	bad, err := os.ReadFile(savedPositions(t, t.TempDir(), "<BookmarkList><Bookmark Chan"))
 	if err != nil {
 		t.Fatal(err)
@@ -158,10 +178,73 @@ func TestPositionsUnusable(t *testing.T) {
 	if got := position(t, openPositions(t, dir)); got != "" {
 		t.Errorf("position %q from a locked file", got)
 	}
-	if d := time.Since(begin); d > 3*positionsLockWait {
+	if d := time.Since(begin); d > 2*positionsStartWait {
 		t.Errorf("a locked file held the start up for %s", d)
 	}
 	if got := position(t, first); got != bookmark {
 		t.Errorf("the holder lost its position: %q", got)
+	}
+}
+
+// One file that cannot be used costs only its own channel the position, and
+// only until it can be used: then what was read meanwhile replaces it.
+func TestPositionsUsableLater(t *testing.T) {
+	dir := t.TempDir()
+	savedPositions(t, dir, bookmark)
+	holder := openPositions(t, dir)
+
+	p := startPositions(t, dir)
+	application, system := channelClient(t, p, "application"), channelClient(t, p, "system")
+	newer := strings.Replace(bookmark, "4711", "4800", 1)
+	for _, c := range []storage.Client{application, system} {
+		if got := position(t, c); got != "" {
+			t.Errorf("position %q", got)
+		}
+		if err := c.Set(context.Background(), "Application", []byte(newer)); err != nil {
+			t.Fatal(err)
+		}
+		if got := position(t, c); got != newer {
+			t.Errorf("position %q", got)
+		}
+	}
+	if _, late := system.(*lateClient); late {
+		t.Error("the channel with a good file has no file")
+	}
+	late, ok := application.(*lateClient)
+	if !ok {
+		t.Fatalf("a locked file was opened: %T", application)
+	}
+	if got := position(t, holder); got != bookmark {
+		t.Errorf("the holder lost its position: %q", got)
+	}
+	_ = holder.Close(context.Background())
+	waitOpen(t, late)
+	_ = late.Close(context.Background())
+	if got := position(t, openPositions(t, dir)); got != newer {
+		t.Errorf("after the run without the file: %q", got)
+	}
+}
+
+// Nothing was read while the file was locked: the next start goes on from the
+// position in it.
+func TestPositionsNothingReadMeanwhile(t *testing.T) {
+	dir := t.TempDir()
+	savedPositions(t, dir, bookmark)
+	holder := openPositions(t, dir)
+	late := openPositions(t, dir).(*lateClient)
+	_ = holder.Close(context.Background())
+	waitOpen(t, late)
+	_ = late.Close(context.Background())
+	if got := position(t, openPositions(t, dir)); got != bookmark {
+		t.Errorf("position %q", got)
+	}
+}
+
+func waitOpen(t *testing.T, l *lateClient) {
+	t.Helper()
+	select {
+	case <-l.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the file was not opened after it was released")
 	}
 }

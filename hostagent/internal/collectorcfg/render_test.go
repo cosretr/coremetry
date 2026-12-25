@@ -256,6 +256,9 @@ func TestRenderEventLogPositions(t *testing.T) {
 				if v, _ := dig(doc, "receivers", id, "retry_on_failure", "enabled"); v != true {
 					t.Errorf("%s retry_on_failure %v", id, v)
 				}
+				if v, _ := dig(doc, "receivers", id, "retry_on_failure", "max_elapsed_time"); v != "0s" { // never gives up
+					t.Errorf("%s max_elapsed_time %v", id, v)
+				}
 			}
 			dir, _ := dig(doc, "extensions", "file_storage", "directory")
 			on, _ := dig(doc, "service", "extensions")

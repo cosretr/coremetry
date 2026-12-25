@@ -56,7 +56,7 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 			return b, err
 		},
 		Verify:  verify,
-		Install: func(ctx context.Context, b []byte) error { return installRemote(ctx, cfg, file, b) },
+		Install: func(ctx context.Context, b []byte) error { return installRemote(ctx, cfg, file, b, logger) },
 		Restore: func(b []byte) error { return control.WriteAtomic(file, b, 0o640) },
 		Current: func() ([]byte, bool) { b, err := os.ReadFile(file); return b, err == nil },
 		Start:   func() control.Collector { return control.StartSupervised(spec, logger, events) },
@@ -122,8 +122,8 @@ func renderInput(cfg *config.Config, in intent.Intent, logger *log.Logger) colle
 
 // installRemote — installCollectorConfig, and whose fault an error is: only
 // the Collector's own "no" to the file speaks against the settings.
-func installRemote(ctx context.Context, cfg *config.Config, file string, b []byte) error {
-	err := installCollectorConfig(ctx, cfg, file, b)
+func installRemote(ctx context.Context, cfg *config.Config, file string, b []byte, logger *log.Logger) error {
+	err := installCollectorConfig(ctx, cfg, file, b, logger)
 	var exit *exec.ExitError
 	if errors.As(err, new(rejectedConfig)) && errors.As(err, &exit) && exit.Exited() {
 		return control.Rejected(err)
