@@ -154,14 +154,16 @@ func (s *Server) getHostKinds(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		var rows []struct {
-			Host string `json:"host"`
+		var list struct {
+			Hosts []struct {
+				Host string `json:"host"`
+			} `json:"hosts"`
 		}
-		if err := json.Unmarshal(body, &rows); err != nil {
+		if err := json.Unmarshal(body, &list); err != nil {
 			return nil, fmt.Errorf("host kinds list: %w", err)
 		}
-		hosts := make([]string, len(rows))
-		for i, row := range rows {
+		hosts := make([]string, len(list.Hosts))
+		for i, row := range list.Hosts {
 			hosts[i] = row.Host
 		}
 		deps := hostKindsDeps{src: src, clusters: clusters}

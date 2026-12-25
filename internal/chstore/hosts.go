@@ -17,6 +17,7 @@ package chstore
 import (
 	"context"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -33,8 +34,34 @@ type HostRow struct {
 	// MemTotalBytes — host's physical memory from system.memory.usage
 	// (used + free + buffered + cached); 0 = no host-level reading.
 	MemTotalBytes float64 `json:"memTotalBytes,omitempty"`
+	// MemLimitBytes / MemLimitKind — what MemPct is a share of when it is not
+	// the whole machine: the JVM heap's limit or the container's. 0 = none.
+	MemLimitBytes float64 `json:"memLimitBytes,omitempty"`
+	MemLimitKind  string  `json:"memLimitKind,omitempty"`
 	Up            bool    `json:"up"`
 	LastSeen      int64   `json:"lastSeen"` // unix ns
+	// HostLevel — CPU / memory above are the whole machine's (system.*).
+	HostLevel bool `json:"hostLevel,omitempty"`
+	// App — the processes' own values that a host-level reading replaced. A pod
+	// whose application also sends system.* reports its NODE there; the page
+	// shows a pod these instead.
+	App *HostAppUsage `json:"app,omitempty"`
+}
+
+// HostRow.MemLimitKind.
+const (
+	HostLimitHeap      = "heap"
+	HostLimitContainer = "container"
+)
+
+// HostAppUsage — what the applications on the host measured themselves.
+type HostAppUsage struct {
+	CPUPct        float64 `json:"cpuPct"`
+	HasCPU        bool    `json:"hasCpu"`
+	MemBytes      float64 `json:"memBytes"`
+	MemPct        float64 `json:"memPct"`
+	MemLimitBytes float64 `json:"memLimitBytes,omitempty"`
+	MemLimitKind  string  `json:"memLimitKind,omitempty"`
 }
 
 // HostServiceRow is the per-service breakdown in the host drawer.
@@ -113,7 +140,9 @@ func hostMetricArgs() (string, []any) {
 }
 
 // GetHosts returns every host/pod seen in the (clamped) window,
-// busiest CPU first.
+// busiest CPU first. cut = the read hit hostsReadLimit, so hosts are missing.
+// The page's own row cap is applied by the caller, which knows the hosts that
+// must survive it (internal/api/hosts_list.go).
 //
 // v0.8.449 review-fix: the aggregation is two-pass — the inner query
 // picks each SERVICE's latest cpu/mem/limit on the host, the outer
@@ -124,7 +153,7 @@ func hostMetricArgs() (string, []any) {
 // service A's usage by service B's limit. The pct now pairs each
 // service's usage with its OWN limit: only limit-reporting services
 // count in the numerator.
-func (s *Store) GetHosts(ctx context.Context, from, to time.Time) ([]HostRow, error) {
+func (s *Store) GetHosts(ctx context.Context, from, to time.Time) (out []HostRow, cut bool, err error) {
 	from, to = ClampHostWindow(from, to)
 	holders, metricArgs := hostMetricArgs()
 	args := append([]any{from, to}, metricArgs...)
@@ -157,15 +186,15 @@ func (s *Store) GetHosts(ctx context.Context, from, to time.Time) ([]HostRow, er
 		)
 		GROUP BY host_name
 		ORDER BY cpu_raw DESC
-		LIMIT 2000
+		LIMIT `+strconv.Itoa(hostsReadLimit)+`
 		SETTINGS max_execution_time = 10`, args...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 
 	fresh := to.Add(-5 * time.Minute) // same rule as the metricSource path (hostsFresh)
-	out := []HostRow{}
+	out = []HostRow{}
 	for rows.Next() {
 		var (
 			h         HostRow
@@ -177,27 +206,29 @@ func (s *Store) GetHosts(ctx context.Context, from, to time.Time) ([]HostRow, er
 		)
 		if err := rows.Scan(&h.Host, &cpuRaw, &h.MemBytes, &memCapped, &limSum,
 			&h.Zone, &h.Services, &lastSeen, &cpuN); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		h.HasCPU = cpuN > 0
 		h.CPUPct = clampPct(cpuRaw * 100)
 		if limSum > 0 && memCapped > 0 {
 			h.MemPct = clampPct(memCapped / limSum * 100)
+			h.MemLimitBytes, h.MemLimitKind = limSum, HostLimitContainer
 		}
 		h.Up = lastSeen.After(fresh)
 		h.LastSeen = lastSeen.UnixNano()
 		out = append(out, h)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// Windows ajanı Faz 1 — yalnız hostmetrics (system.*) basan host'lar
 	// (hosts_system.go).
 	sys, err := s.hostSystemRows(ctx, from, to)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return MergeHostSystem(out, sys, fresh, hostsRowLimit), nil
+	cut = len(out) >= hostsReadLimit || len(sys) >= hostsReadLimit
+	return MergeHostSystem(out, sys, fresh), cut, nil
 }
 
 // GetHostDetail returns the drawer payload for one host: per-service

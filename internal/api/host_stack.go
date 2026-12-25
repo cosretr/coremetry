@@ -137,6 +137,9 @@ type HostAttention struct {
 	Host  string              `json:"host"`
 	Kind  string              `json:"kind"`
 	Items []HostAttentionItem `json:"items"`
+	// DiskRead — bu sunucunun disk doluluğu okundu. false = disk "temiz" değil,
+	// bilinmiyor (metrik gelmedi ya da hostAttentionHostCap'in dışında kaldı).
+	DiskRead bool `json:"diskRead"`
 }
 
 func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +160,14 @@ func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+const hostAttentionTTL = 60 * time.Second
+
+// hostAttentionKey — "v2": satır diskRead taşır. Liste, satır atarken aynı
+// yuvayı okur (hosts_list.go).
+func hostAttentionKey(src metricSource, from, to time.Time) string {
+	return "hosts-attention:v2:" + src.Name() + ":" + cacheBucket(from, to)
+}
+
 func (s *Server) getHostAttention(w http.ResponseWriter, r *http.Request) {
 	from, to := parseFromTo(r, time.Hour)
 	src, err := s.metricSourceFor(r)
@@ -164,8 +175,7 @@ func (s *Server) getHostAttention(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	key := "hosts-attention:" + src.Name() + ":" + cacheBucket(from, to)
-	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
+	s.serveCached(w, r, hostAttentionKey(src, from, to), hostAttentionTTL, func(ctx context.Context) (any, error) {
 		return buildHostAttention(ctx, src, to)
 	})
 }
@@ -396,7 +406,9 @@ func foldHostAttention(state, sites, win, fs []chstore.SpanMetricSeries) []HostA
 	out := make([]HostAttention, 0, len(at))
 	for h, a := range at {
 		sort.Slice(a.Items, func(i, j int) bool { return a.Items[i].Name < a.Items[j].Name })
-		for _, d := range foldHostDisks(byHost[h]) {
+		disks := foldHostDisks(byHost[h])
+		a.DiskRead = len(disks) > 0
+		for _, d := range disks {
 			if d.UsedPct >= hostDiskWarnPct {
 				a.Items = append(a.Items, HostAttentionItem{Kind: "disk_full", Name: d.Name, Pct: d.UsedPct})
 			}

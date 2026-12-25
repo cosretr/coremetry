@@ -24,6 +24,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"time"
 )
 
@@ -37,8 +38,9 @@ const (
 // HostSystemSources — the fixed source set for host-level CPU / memory.
 var HostSystemSources = []string{HostSysCPUUtil, HostSysMemUse, HostSysMemUtil}
 
-// hostsRowLimit — /hosts satır tavanı (GetHosts ile aynı).
-const hostsRowLimit = 2000
+// hostsReadLimit — /hosts okumalarının satır tavanı. Sayfanın tavanından (2000)
+// büyük: kesinti GÖRÜLSÜN ve hangi satırın kalacağı seçilebilsin.
+const hostsReadLimit = 5000
 
 const (
 	sysStateExpr = `if(has(attr_keys, 'state'), attr_values[indexOf(attr_keys, 'state')], ` +
@@ -74,7 +76,7 @@ var hostSystemSQL = `
 		)
 		GROUP BY host_name
 		HAVING cpu_n > 0 OR mem_used > 0 OR util_n > 0
-		LIMIT 2000
+		LIMIT ` + strconv.Itoa(hostsReadLimit) + `
 		SETTINGS max_execution_time = 10`
 
 // HostSystemRow — one host's latest host-level CPU / memory.
@@ -114,8 +116,9 @@ func (s *Store) hostSystemRows(ctx context.Context, from, to time.Time) ([]HostS
 // A host only seen through system.* gets its own row (services empty).
 // Where both exist the host-level reading wins for CPU / memory: the
 // process-metric sum covers only instrumented processes, the system
-// reading is the whole machine. Result is busiest-CPU first, ≤ limit.
-func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time, limit int) []HostRow {
+// reading is the whole machine; what it replaced stays in App. Result is
+// busiest-CPU first.
+func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time) []HostRow {
 	at := make(map[string]int, len(rows))
 	for i, r := range rows {
 		at[r.Host] = i
@@ -131,11 +134,18 @@ func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time, limit
 			at[s.Host] = i
 		}
 		h := &rows[i]
+		if ok {
+			h.App = &HostAppUsage{CPUPct: h.CPUPct, HasCPU: h.HasCPU, MemBytes: h.MemBytes,
+				MemPct: h.MemPct, MemLimitBytes: h.MemLimitBytes, MemLimitKind: h.MemLimitKind}
+		}
+		h.HostLevel = true
 		if s.HasCPU {
 			h.CPUPct, h.HasCPU = clampPct((1-s.CPUIdle)*100), true
 		}
 		if s.MemUsed > 0 {
 			h.MemBytes = s.MemUsed
+			// The process share was of another limit.
+			h.MemPct, h.MemLimitBytes, h.MemLimitKind = 0, 0, ""
 			switch {
 			case s.HasMemUtil:
 				h.MemPct = clampPct(s.MemUtil * 100)
@@ -155,9 +165,6 @@ func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time, limit
 		}
 		return rows[i].Host < rows[j].Host
 	})
-	if limit > 0 && len(rows) > limit {
-		rows = rows[:limit]
-	}
 	return rows
 }
 

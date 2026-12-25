@@ -209,6 +209,10 @@ func TestBuildHostAttention(t *testing.T) {
 	if it := got[1].Items; len(it) != 1 || it[0].Kind != "pool_stopped" || it[0].Name != "pay" {
 		t.Errorf("web-01 %+v", it)
 	}
+	// Diski okunmayan sunucu "temiz" sayılmaz.
+	if !got[0].DiskRead || got[1].DiskRead {
+		t.Errorf("diskRead: %v %v", got[0].DiskRead, got[1].DiskRead)
+	}
 }
 
 // Windows sunucusu yoksa disk hiç sorulmaz.
