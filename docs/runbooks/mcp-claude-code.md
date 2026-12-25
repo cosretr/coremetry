@@ -8,7 +8,8 @@ docs/plans/ai-assistant-design-2026-08-16.md §K7)
 
 Settings → API Tokens → **New token**, rol: **viewer** (bu sunucuya kayıtlı
 tool'ların tamamı salt-okunur ve hepsi viewer seviyesinde — editor/admin
-GEREKMEZ). `cmk_…` değeri yalnız oluşturma anında görünür; kasaya
+GEREKMEZ). Ekran, token'la birlikte kopyalanmaya hazır MCP adresini ve
+bağlantı komutunu da verir (adres = Coremetry adresi + `/api/mcp`). `cmk_…` değeri yalnız oluşturma anında görünür; kasaya
 koy. İptal: aynı ekrandan Revoke (anında, cache invalidation'lı).
 
 ### Token = rol, kullanıcı DEĞİL (bilinçli sınır)

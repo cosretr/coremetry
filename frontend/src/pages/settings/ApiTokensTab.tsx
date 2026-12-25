@@ -37,16 +37,42 @@ const TOKEN_COLS: ColumnDef<APIToken>[] = [
 // Faz 2 dilim 1 R10 — shadcn/coremetry bileşikleri (Field, DataTable,
 // StatusBadge); kolonlar, metinler, sıralama ve storageKey aynı.
 
+// MCP bağlantısı (operatör 2026-12-25: "dışarıdan MCP ile bağlanılabilsin").
+// Adres, sayfanın açıldığı adrestir; durumsuz HTTP yolu, sticky oturum istemez.
+export const mcpURL = () => `${window.location.origin}/api/mcp`;
+export const mcpCommand = (token: string) =>
+  `claude mcp add --transport http coremetry ${mcpURL()} --header "Authorization: Bearer ${token}"`;
+export const mcpJSON = (token: string) =>
+  JSON.stringify({ mcpServers: { coremetry: { url: mcpURL(), headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
+
+// CopyLine — metin + Kopyala. v0.8.547: başarısızlık SESSİZ kalamaz; token bir
+// daha gösterilmiyor ve düz HTTP'de kopyalama reddedilebilir.
+function CopyLine({ text }: { text: string }) {
+  const [ok, setOk] = useState<boolean | null>(null); // null = henüz denenmedi
+  return (
+    <>
+      <div className="mt-1.5 flex items-start gap-2">
+        <code className="mono flex-1 rounded-sm bg-(--bg2) px-2 py-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</code>
+        <Button variant="secondary" size="sm"
+          onClick={async () => {
+            const done = await copyToClipboard(text);
+            setOk(done);
+            if (done) setTimeout(() => setOk(null), 2500);
+          }}>
+          {ok === true ? '✓ Kopyalandı' : 'Kopyala'}
+        </Button>
+      </div>
+      {ok === false && <div className="mt-1.5 text-(--err)">Kopyalanamadı — metni elle seçip kopyala.</div>}
+    </>
+  );
+}
+
 export function ApiTokensTab() {
   const confirm = useConfirm();
   const [tokens, setTokens] = useState<APIToken[] | null | undefined>(undefined);
   const [name, setName] = useState('');
   const [role, setRole] = useState('viewer');
   const [fresh, setFresh] = useState<string | null>(null); // tek seferlik düz token
-  // v0.8.547 — kopyalama sonucu. null = henüz denenmedi. Bu token bir daha
-  // gösterilmediği için sessiz başarısızlık = kalıcı kayıp: sonucu
-  // göstermek burada opsiyonel bir cila değil, güvenlik ağı.
-  const [copyOk, setCopyOk] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -110,11 +136,15 @@ export function ApiTokensTab() {
       <h2 className="mb-1.5 text-[length:var(--fs-lg)] font-semibold">API Tokens</h2>
       <p className="mb-4 text-[length:var(--fs-md)] text-(--text2)">
         Harici sistemlerin (GenAI Studio agent'ları, otomasyonlar) Coremetry
-        API'sine ve MCP'ye (<code>/api/mcp/sse</code>) kimlikle bağlanması için
+        API'sine ve MCP'ye kimlikle bağlanması için
         uzun ömürlü token'lar. <code>Authorization: Bearer cmk_…</code> ile
         kullanılır; agent'lar için <b>viewer</b> rolü önerilir (tüm MCP
         tool'ları salt okuma).
       </p>
+      <div className="mb-4 text-[length:var(--fs-sm)]">
+        <div className="font-semibold">MCP adresi</div>
+        <CopyLine text={mcpURL()} />
+      </div>
 
       <div className="flex flex-wrap items-start gap-3">
         <Field label="Ad" small hint="ör. genai-studio-sre-agent" value={name} onChange={e => setName(e.target.value)} />
@@ -131,25 +161,11 @@ export function ApiTokensTab() {
       {fresh && (
         <div className="my-3 rounded-md border border-(--warn)/35 bg-(--warn)/8 px-3 py-2.5 text-[length:var(--fs-sm)]">
           <b>Token'ı ŞİMDİ kopyala — bir daha gösterilmeyecek:</b>
-          <div className="mt-1.5 flex items-center gap-2">
-            <code className="mono flex-1 rounded-sm bg-(--bg2) px-2 py-1 [overflow-wrap:anywhere]">{fresh}</code>
-            <Button variant="secondary" size="sm"
-              onClick={async () => {
-                const ok = await copyToClipboard(fresh);
-                setCopyOk(ok);
-                if (ok) setTimeout(() => setCopyOk(null), 2500);
-              }}>
-              {copyOk === true ? '✓ Kopyalandı' : 'Kopyala'}
-            </Button>
-          </div>
-          {/* Başarısızlık SESSİZ kalamaz: token bir daha gösterilmiyor, ve
-              düz HTTP'de (secure context yok) fallback de reddedilebilir.
-              Operatör kopyaladığını sanıp sekmeyi kapatırsa token gider. */}
-          {copyOk === false && (
-            <div className="mt-1.5 text-(--err)">
-              Kopyalanamadı — token'ı yukarıdan elle seçip kopyala.
-            </div>
-          )}
+          <CopyLine text={fresh} />
+          <div className="mt-3 font-semibold">Claude Code'da çalıştırılacak komut</div>
+          <CopyLine text={mcpCommand(fresh)} />
+          <div className="mt-3 font-semibold">Cursor ve benzeri araçların MCP ayarı (mcp.json)</div>
+          <CopyLine text={mcpJSON(fresh)} />
         </div>
       )}
 
