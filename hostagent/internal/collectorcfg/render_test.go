@@ -33,7 +33,55 @@ func mustCfg(t *testing.T, y string) *config.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.Receivers.Logs = config.LogsOn // the default is off: TestRenderLogsOff
 	return c
+}
+
+// receivers.logs is off unless the file says so (operator 2026-12-25): no
+// event log, no application logs, everything else unchanged. A channel list
+// set in Coremetry still counts.
+func TestRenderLogsOff(t *testing.T) {
+	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	for _, c := range []struct {
+		name, add string
+		channels  []string
+		receivers string // keys() order
+		logs      string // receivers of the logs pipeline, "" = no pipeline
+	}{
+		{"default", "", nil, "hostmetrics windowsperfcounters otlp", ""},
+		{"off", "receivers:\n  logs: off\n", nil, "hostmetrics windowsperfcounters otlp", ""},
+		{"on", "receivers:\n  logs: on\n", nil, "hostmetrics windowsperfcounters otlp windowseventlog/application windowseventlog/system",
+			"windowseventlog/application windowseventlog/system otlp"},
+		{"channel from Coremetry", "", []string{"System"}, "hostmetrics windowsperfcounters otlp windowseventlog/system", "windowseventlog/system"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg, err := config.Parse([]byte(embedded+c.add), "/base")
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc := render(t, Input{Cfg: cfg, Channels: c.channels})
+			if got := keys(doc["receivers"]); got != c.receivers {
+				t.Errorf("receivers %q, want %q", got, c.receivers)
+			}
+			got := ""
+			if v, ok := dig(doc, "service", "pipelines", "logs", "receivers"); ok {
+				for _, r := range v.([]any) {
+					got = strings.TrimSpace(got + " " + r.(string))
+				}
+			}
+			if got != c.logs {
+				t.Errorf("logs pipeline %q, want %q", got, c.logs)
+			}
+			for _, p := range []string{"metrics", "traces"} {
+				if _, ok := dig(doc, "service", "pipelines", p); !ok {
+					t.Errorf("no %s pipeline", p)
+				}
+			}
+			if _, ok := doc["extensions"]; ok != (c.logs != "") {
+				t.Errorf("event log positions rendered = %v", ok)
+			}
+		})
+	}
 }
 
 // TestRenderGolden pins the full sample Collector config (with IIS) —
@@ -219,4 +267,61 @@ func dig(doc map[string]any, path ...string) (any, bool) {
 		}
 	}
 	return cur, true
+}
+
+// Positions of the event log channels: the built-in Collector only. For an
+// installed otelcol-contrib the golden file pins that nothing changed.
+func TestRenderEventLogPositions(t *testing.T) {
+	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	for _, c := range []struct {
+		name     string
+		yaml     string
+		channels []string
+		want     []string // receivers that keep their position
+	}{
+		{"built-in", embedded, nil, []string{"windowseventlog/application", "windowseventlog/system"}},
+		{"built-in, one channel", embedded, []string{"Setup"}, []string{"windowseventlog/setup"}},
+		{"built-in, no event log", embedded, []string{}, nil},
+		{"collector.path", sample, nil, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := mustCfg(t, c.yaml)
+			b, _, err := Render(Input{Cfg: cfg, Channels: c.channels})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc map[string]any
+			if err := yaml.Unmarshal(b, &doc); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range c.want {
+				if v, _ := dig(doc, "receivers", id, "storage"); v != "file_storage" {
+					t.Errorf("%s storage %v", id, v)
+				}
+				if v, _ := dig(doc, "receivers", id, "start_at"); v != "end" { // a new server starts at now
+					t.Errorf("%s start_at %v", id, v)
+				}
+				if v, _ := dig(doc, "receivers", id, "retry_on_failure", "enabled"); v != true {
+					t.Errorf("%s retry_on_failure %v", id, v)
+				}
+				if v, _ := dig(doc, "receivers", id, "retry_on_failure", "max_elapsed_time"); v != "0s" { // never gives up
+					t.Errorf("%s max_elapsed_time %v", id, v)
+				}
+			}
+			dir, _ := dig(doc, "extensions", "file_storage", "directory")
+			on, _ := dig(doc, "service", "extensions")
+			if len(c.want) == 0 {
+				if strings.Contains(string(b), "extensions") || strings.Contains(string(b), "storage") {
+					t.Errorf("storage rendered:\n%s", b)
+				}
+				return
+			}
+			if want := filepath.Join(cfg.StateDir, "eventlog"); dir != want {
+				t.Errorf("directory %v, want %s", dir, want)
+			}
+			if l, _ := on.([]any); len(l) != 1 || l[0] != "file_storage" {
+				t.Errorf("service.extensions %v", on)
+			}
+		})
+	}
 }

@@ -87,7 +87,8 @@ func TestVersionOutput(t *testing.T) {
 	}
 }
 
-// Host metrics really leave the machine, with the host attributes.
+// Host metrics really leave the machine, with the host attributes, also when
+// the folder for the event log positions cannot be used.
 func TestSendsHostMetrics(t *testing.T) {
 	got := make(chan string, 100)
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -100,6 +101,18 @@ func TestSendsHostMetrics(t *testing.T) {
 	defer srv.Close()
 	file := render(t, "  endpoint: "+srv.URL+"\n  protocol: http\n  insecure: true\n  compress: false\n",
 		collectorcfg.Input{PerfCountersOff: true, Channels: []string{}})
+	// The event log receivers exist on Windows only; their extension does not.
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = bytes.Replace(b, []byte("\nservice:\n"), []byte("\nextensions:\n    file_storage:\n        directory: '"+file+"'\nservice:\n    extensions: [file_storage]\n"), 1)
+	if err := os.WriteFile(file, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := child(context.Background(), "validate", "--config="+file).CombinedOutput(); err != nil {
+		t.Errorf("validate: %v\n%s", err, out)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	var log strings.Builder

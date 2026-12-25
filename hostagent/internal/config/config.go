@@ -31,6 +31,12 @@ const (
 	OTLPOff = "off"
 )
 
+// Log switch.
+const (
+	LogsOn  = "on"
+	LogsOff = "off"
+)
+
 // Exporter protocols toward the organisation's gateway Collector.
 const (
 	ProtocolGRPC = "grpc"
@@ -74,6 +80,11 @@ type Receivers struct {
 	OTLP         string `yaml:"otlp"`           // on (default) | off
 	OTLPGRPCPort int    `yaml:"otlp_grpc_port"` // default 4317
 	OTLPHTTPPort int    `yaml:"otlp_http_port"` // default 4318
+	// Logs covers every log this host sends: the Application and System event
+	// logs and the logs applications hand to the local OTLP receiver. Off by
+	// default (operator 2026-12-25): log volume is a cost to opt in to. An
+	// event log list set in Coremetry still counts, it is an explicit choice.
+	Logs string `yaml:"logs"` // off (default) | on
 }
 
 // Config is the whole agent configuration file.
@@ -157,6 +168,9 @@ func (c *Config) applyDefaults(baseDir string) {
 	}
 	if c.Receivers.OTLP == "" {
 		c.Receivers.OTLP = OTLPOn
+	}
+	if c.Receivers.Logs == "" {
+		c.Receivers.Logs = LogsOff
 	}
 	if c.Receivers.OTLPGRPCPort == 0 {
 		c.Receivers.OTLPGRPCPort = 4317
@@ -250,6 +264,11 @@ func (c *Config) Validate() error {
 	case OTLPOn, OTLPOff:
 	default:
 		add("receivers.otlp: %q (want on or off)", c.Receivers.OTLP)
+	}
+	switch c.Receivers.Logs {
+	case LogsOn, LogsOff:
+	default:
+		add("receivers.logs: %q (want on or off)", c.Receivers.Logs)
 	}
 	for _, p := range []struct {
 		name string
