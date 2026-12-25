@@ -30,7 +30,7 @@ func (s *Server) registerHostProblemRoutes(mux *http.ServeMux) {
 }
 
 const (
-	hostProblemsKey = "hosts-problems:v1" // girdi yok: bütün filonun açık problemleri
+	hostProblemsKey = "hosts-problems:v2" // girdi yok: bütün filonun açık problemleri
 	hostProblemsTTL = 30 * time.Second
 	hostProblemsCap = chstore.ProblemScanCeiling
 )
@@ -42,6 +42,8 @@ type HostProblem struct {
 	Pod      string `json:"pod,omitempty"`
 	Rule     string `json:"rule"`
 	Severity string `json:"severity"`
+	// Description — sayfadaki problem satırının ipucu (liste kullanmaz).
+	Description string `json:"description,omitempty"`
 }
 
 // HostProblems — GET /api/hosts/problems.
@@ -81,7 +83,7 @@ func (s *Server) hostProblemsCached(ctx context.Context) (*HostProblems, error) 
 func foldHostProblems(rows []chstore.Problem, limit int) *HostProblems {
 	out := &HostProblems{Items: []HostProblem{}, Truncated: len(rows) >= limit}
 	for _, p := range rows {
-		h := HostProblem{ID: p.ID, Service: p.Service, Pod: problemPod(p), Rule: p.RuleName, Severity: p.Severity}
+		h := HostProblem{ID: p.ID, Service: p.Service, Pod: problemPod(p), Rule: p.RuleName, Severity: p.Severity, Description: p.Description}
 		if h.Service == "" && h.Pod == "" {
 			continue
 		}

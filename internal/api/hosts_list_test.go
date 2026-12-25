@@ -1,9 +1,12 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -111,14 +114,14 @@ func TestFoldHostKeep(t *testing.T) {
 
 func TestFoldHostProblems(t *testing.T) {
 	got := foldHostProblems([]chstore.Problem{
-		{ID: "a", Service: "orders", RuleName: "Hata oranı", Severity: "critical"},
+		{ID: "a", Service: "orders", RuleName: "Hata oranı", Severity: "critical", Description: "%5"},
 		{ID: "runtime:gc:orders:orders-1", Service: "orders", RuleID: "runtime-gc"},
 		{ID: "x"}, // ne servisi ne pod'u var: hiçbir satıra bağlanamaz
 	}, 3)
 	if !got.Truncated || len(got.Items) != 2 {
 		t.Fatalf("%+v", got)
 	}
-	if a := got.Items[0]; a.Rule != "Hata oranı" || a.Pod != "" || a.Severity != "critical" {
+	if a := got.Items[0]; a.Rule != "Hata oranı" || a.Pod != "" || a.Severity != "critical" || a.Description != "%5" {
 		t.Fatalf("%+v", a)
 	}
 	if b := got.Items[1]; b.Pod != "orders-1" || b.Rule != "runtime-gc" {
@@ -138,5 +141,41 @@ func TestHostListKeysAreVersioned(t *testing.T) {
 	}
 	if hostsListKey(src, to, to) == hostAttentionKey(src, to, to) {
 		t.Fatal("slots collide")
+	}
+}
+
+// Liste beklemekten vazgeçer; okuma düşmez (aynı uçuşu bekleyen /hosts/attention
+// hata almaz) ve hazır olan yarım yine kullanılır.
+func TestKeepWithinDoesNotCancelSharedReads(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	release, finished := make(chan struct{}), make(chan error, 1)
+	slow := func(ctx context.Context) ([]HostAttention, error) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		finished <- ctx.Err()
+		return nil, ctx.Err()
+	}
+	fast := func(context.Context) (*HostProblems, error) {
+		return &HostProblems{Items: []HostProblem{{Pod: "orders-1", Service: "orders"}}}, nil
+	}
+	start := time.Now()
+	k := keepWithin(ctx, 50*time.Millisecond, slow, fast)
+	if k == nil || !k.own["orders-1"] {
+		t.Fatalf("hazır olan yarım kullanılmadı: %+v", k)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("liste %s bekledi", d)
+	}
+	cancel() // istek bitti
+	close(release)
+	if err := <-finished; err != nil {
+		t.Fatalf("paylaşılan okuma iptal edildi: %v", err)
+	}
+	bad := func(context.Context) (*HostProblems, error) { return nil, errors.New("down") }
+	att := func(context.Context) ([]HostAttention, error) { panic("boom") }
+	if k := keepWithin(context.Background(), time.Second, att, bad); k != nil {
+		t.Fatalf("ikisi de okunamadı: %+v", k)
 	}
 }

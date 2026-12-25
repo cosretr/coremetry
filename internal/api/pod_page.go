@@ -50,7 +50,7 @@ func (s *Server) podLeakLimits(ctx context.Context) leaktrend.LeakLimits {
 
 // podMemoryTrendKey — SAF: eşikler anahtarda, ayar değişince eski karar okunmaz.
 func podMemoryTrendKey(cfgDigest, namespace, pod string, l leaktrend.LeakLimits) string {
-	return fmt.Sprintf("cluster-pod-memtrend:%s:%s:%g:%g:%g", cfgDigest, fnvStr(namespace, pod), l.MinR2, l.MinGrowthPct, l.MinGrowthB)
+	return fmt.Sprintf("cluster-pod-memtrend:v2:%s:%s:%g:%g:%g", cfgDigest, fnvStr(namespace, pod), l.MinR2, l.MinGrowthPct, l.MinGrowthB)
 }
 
 func (s *Server) getPodMemoryTrend(w http.ResponseWriter, r *http.Request) {
@@ -70,10 +70,12 @@ func (s *Server) getPodMemoryTrend(w http.ResponseWriter, r *http.Request) {
 // podSiblingsMemory — GET /api/clusters/pods/siblings-memory.
 type podSiblingsMemory struct {
 	// Workload — ortak iş yükünün adı; boş = bilinmiyor, karşılaştırma yok.
-	Workload string              `json:"workload"`
-	Pods     int                 `json:"pods"`  // aynı iş yükündeki öteki pod'lar
-	Count    int                 `json:"count"` // ortalamaya son anda giren pod sayısı
-	Avg      []thanos.ValuePoint `json:"avg"`
+	Workload string `json:"workload"`
+	Pods     int    `json:"pods"`  // aynı iş yükündeki öteki pod'lar
+	Count    int    `json:"count"` // ortalamaya son anda giren pod sayısı
+	// Truncated — pod sayısı sorguya sığmadı; ortalama Count pod'dan.
+	Truncated bool                `json:"truncated,omitempty"`
+	Avg       []thanos.ValuePoint `json:"avg"`
 }
 
 type podLister interface {
@@ -133,7 +135,7 @@ func (s *Server) getPodSiblingsMemory(w http.ResponseWriter, r *http.Request) {
 		if mem.Avg != nil {
 			out.Avg = mem.Avg
 		}
-		out.Count = mem.Count
+		out.Count, out.Truncated = mem.Count, mem.Truncated
 		return out, nil
 	})
 }

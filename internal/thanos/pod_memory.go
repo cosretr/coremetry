@@ -35,7 +35,8 @@ const (
 const (
 	PodMemoryGrowing = "growing"
 	PodMemoryCycling = "cycling"
-	PodMemorySteady  = "steady"  // bakıldı, ikisi de değil
+	PodMemorySteady  = "steady"  // bakıldı, yerinde duruyor
+	PodMemoryChanged = "changed" // belirgin değişti ama ne düzenli artış ne inip çıkma
 	PodMemoryUnknown = "unknown" // söylenemez; Reason neden
 )
 
@@ -210,8 +211,13 @@ func evalPodMemory(ctrs []podMemoryContainer, restarted bool, start, end int64, 
 	}
 	out.Kind, out.LowBytes, out.HighBytes = PodMemorySteady, lo, hi
 	if hi-lo < math.Max(podMemorySwingB, podMemorySwingPct*hi) {
+		// Küçük ama düzenli tırmanış "artmıyor" değildir.
+		if st.OK && out.ToBytes-out.FromBytes >= podMemorySwingB {
+			out.Kind = PodMemoryChanged
+		}
 		return out
 	}
+	out.Kind = PodMemoryChanged
 	cy := trend.Cycles(xs, ys)
 	switch {
 	case cy.Full < podMemoryMinCycles:
@@ -261,6 +267,8 @@ func (o *PodMemoryTrend) setETA(ctrs []podMemoryContainer, slope float64, start 
 type PodsMemory struct {
 	Avg   []ValuePoint
 	Count int // son andaki pod sayısı
+	// Truncated — ad listesi sorguya sığmadı; ortalama pod'ların bir kısmından.
+	Truncated bool
 }
 
 func podsMemoryQuery(namespace, podRe string) string {
@@ -271,7 +279,7 @@ func podsMemoryQuery(namespace, podRe string) string {
 
 // PodsMemoryAvg — tek iş yükünün verilen pod'ları, tek sorgu.
 func (s *Service) PodsMemoryAvg(ctx context.Context, c ClusterConfig, namespace string, pods []string, from, to time.Time) (PodsMemory, error) {
-	re, _ := PodNamesRegex(pods)
+	re, truncated := PodNamesRegex(pods)
 	if re == "" {
 		return PodsMemory{}, nil
 	}
@@ -280,7 +288,7 @@ func (s *Service) PodsMemoryAvg(ctx context.Context, c ClusterConfig, namespace 
 	if err != nil {
 		return PodsMemory{}, err
 	}
-	var out PodsMemory
+	out := PodsMemory{Truncated: truncated}
 	for _, ser := range res {
 		if ser.Metric["w"] == "n" {
 			if v, _, ok := lastSample(ser); ok {

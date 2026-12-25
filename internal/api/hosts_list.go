@@ -25,6 +25,8 @@ import (
 
 const (
 	hostsKeepBudget = 3 * time.Second
+	// hostsKeepReadTimeout — okumanın kendi süresi; listenin beklemesinden bağımsız.
+	hostsKeepReadTimeout = 15 * time.Second
 	// Gövdedeki `gaps` değerleri.
 	hostsGapSeries = "series_cap"   // tek okuma seri tavanına çarptı: bazı host'lar hiç gelmedi
 	hostsGapOlder  = "older_unread" // aralığın eski kısmı okunamadı: susmuş host'lar eksik
@@ -108,17 +110,61 @@ func capHostRows(rows []chstore.HostRow, keep *hostKeep, limit int) []chstore.Ho
 // hostsToKeep — sayfanın "Dikkat" sütunuyla aynı iki okuma, aynı yuvalardan.
 // Biri düşerse öteki yine kullanılır; ikisi de düşerse nil.
 func (s *Server) hostsToKeep(ctx context.Context, src metricSource, from, to time.Time) *hostKeep {
-	ctx, cancel := context.WithTimeout(ctx, hostsKeepBudget)
-	defer cancel()
-	att, attErr := s.hostAttentionCached(ctx, src, from, to)
-	prob, probErr := s.hostProblemsCached(ctx)
-	if attErr != nil || probErr != nil {
-		log.Printf("[hosts] list is over its cap and attention could not be fully read: attention=%v problems=%v", attErr, probErr)
-		if attErr != nil && probErr != nil {
+	return keepWithin(ctx, hostsKeepBudget,
+		func(ctx context.Context) ([]HostAttention, error) { return s.hostAttentionCached(ctx, src, from, to) },
+		s.hostProblemsCached)
+}
+
+// keepWithin — iki okuma birlikte başlar, liste en çok budget kadar bekler.
+// Okumalar sayfanın kendi uçlarıyla aynı uçuşu (singleflight) ve yuvayı paylaşır:
+// kısa süre onlara VERİLMEZ, yoksa listenin sabırsızlığı o uçları da düşürür ve
+// hatayı önbelleğe yazardı. Geç kalan okuma arkada biter, yuvayı doldurur.
+func keepWithin(ctx context.Context, budget time.Duration,
+	attention func(context.Context) ([]HostAttention, error), problems func(context.Context) (*HostProblems, error)) *hostKeep {
+	attCh := detached(ctx, attention)
+	probCh := detached(ctx, problems)
+	timer := time.NewTimer(budget)
+	defer timer.Stop()
+	late := fmt.Errorf("not ready in %s", budget)
+	att, prob := readResult[[]HostAttention]{err: late}, readResult[*HostProblems]{err: late}
+	for wait := 2; wait > 0; wait-- {
+		select {
+		case att = <-attCh:
+		case prob = <-probCh:
+		case <-timer.C:
+			wait = 0
+		}
+	}
+	if att.err != nil || prob.err != nil {
+		log.Printf("[hosts] list is over its cap and attention could not be fully read: attention=%v problems=%v", att.err, prob.err)
+		if att.err != nil && prob.err != nil {
 			return nil
 		}
 	}
-	return foldHostKeep(att, prob)
+	return foldHostKeep(att.v, prob.v)
+}
+
+type readResult[T any] struct {
+	v   T
+	err error
+}
+
+// detached — okumayı isteğin iptalinden bağımsız, kendi süresiyle başlatır.
+func detached[T any](ctx context.Context, read func(context.Context) (T, error)) <-chan readResult[T] {
+	ch := make(chan readResult[T], 1)
+	go func() {
+		var out readResult[T]
+		defer func() {
+			if p := recover(); p != nil { // istek dışı goroutine: panik süreci düşürürdü
+				out.err = fmt.Errorf("panic: %v", p)
+			}
+			ch <- out
+		}()
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), hostsKeepReadTimeout)
+		defer cancel()
+		out.v, out.err = read(rctx)
+	}()
+	return ch
 }
 
 // foldHostKeep — SAF.

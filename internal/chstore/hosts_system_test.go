@@ -70,6 +70,16 @@ func TestMergeHostSystem(t *testing.T) {
 	}
 }
 
+// Ajan durdu, uygulama ölçüm göndermeyi sürdürüyor: eski sunucu sayısı güncel gibi yazılmaz.
+func TestMergeHostSystemStoppedAgent(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	rows := []HostRow{{Host: "h", CPUPct: 12, HasCPU: true, MemBytes: 1e9, Up: true, LastSeen: now.UnixNano()}}
+	got := MergeHostSystem(rows, []HostSystemRow{{Host: "h", HasCPU: true, CPUIdle: 0.03, MemUsed: 5e9, LastSeen: now.Add(-20 * time.Minute)}}, now.Add(-2*time.Minute))[0]
+	if got.HostLevel || got.CPUPct != 12 || got.MemBytes != 1e9 || !got.Up {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestSystemTrendPoint(t *testing.T) {
 	b := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 	nan := math.NaN()
@@ -155,6 +165,9 @@ func TestHostNowOf(t *testing.T) {
 	n := HostNowOf(trend, HostTrendSystem)
 	if n == nil || !eqp(n.CPUPct, f64p(50)) || !eqp(n.MemBytes, f64p(1)) || !eqp(n.MemPct, f64p(10)) || !eqp(n.MemTotalBytes, f64p(10)) {
 		t.Fatalf("now %+v", n)
+	}
+	if n.LastSeen != 120 { // 180'deki nokta sürecin, sunucunun değil
+		t.Fatalf("lastSeen %d", n.LastSeen)
 	}
 	if HostNowOf(trend, HostTrendProcess) != nil {
 		t.Fatal("process trend has no host-level now")

@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -30,6 +31,9 @@ type NodePodUsage struct {
 	MemBytes      *float64 `json:"memBytes"`
 	CPULimitCores *float64 `json:"cpuLimitCores"`
 	MemLimitBytes *float64 `json:"memLimitBytes"`
+	// Sınır her konteynerde tanımlı değil: değer pod'un tavanı DEĞİL, yüzde hesaplanmaz.
+	CPULimitPartial bool `json:"cpuLimitPartial,omitempty"`
+	MemLimitPartial bool `json:"memLimitPartial,omitempty"`
 }
 
 // NodeTopPods — CPU'ya ve belleğe göre ilk k'nın birleşimi, CPU sırasıyla.
@@ -56,10 +60,16 @@ func nodePodsMemQuery(node, nsFilter string) string {
 	return `sum by (namespace, pod) (` + MetricMemWorkingSet + `{` + nodePodSelector(node, nsFilter) + `})`
 }
 
-// nodePodLimitsQuery — içteki max: kopya kube-state-metrics serisi sınırı ikiye katlamaz.
+// nodePodLimitsQuery — üç kol: sınır toplamı, sınırı olan konteyner sayısı, pod'un
+// konteyner sayısı. Sayılar olmadan yarım toplam pod'un tavanı sanılırdı. İçteki
+// max: kopya kube-state-metrics serisi sınırı ikiye katlamaz.
 func nodePodLimitsQuery(podRe, nsFilter string) string {
-	return fmt.Sprintf(`sum by (namespace, pod, resource) (max by (namespace, pod, container, resource) (kube_pod_container_resource_limits{resource=~"cpu|memory",%s%s}))`,
-		podMatcher(podRe), nsMatcher(nsFilter))
+	sel := podMatcher(podRe) + nsMatcher(nsFilter)
+	lims := `max by (namespace, pod, container, resource) (kube_pod_container_resource_limits{resource=~"cpu|memory",` + sel + `})`
+	arm := func(expr, w string) string { return `label_replace(` + expr + `, "w", "` + w + `", "", "")` }
+	return arm(`sum by (namespace, pod, resource) (`+lims+`)`, "sum") + " or " +
+		arm(`count by (namespace, pod, resource) (`+lims+`)`, "n") + " or " +
+		arm(`count by (namespace, pod) (max by (namespace, pod, container) (kube_pod_container_info{`+sel+`}))`, "ctr")
 }
 
 type nsPod struct{ ns, pod string }
@@ -95,11 +105,68 @@ func lessPodUsage(a, b nsPod, by map[nsPod]float64) bool {
 	return a.pod < b.pod
 }
 
+// nodeUsageShare — CPU ve bellek okumasının süre payı; kalanı sınırlara.
+const nodeUsageShare = 0.6
+
+// shareDeadline — kalan sürenin verilen payı; süresiz ctx olduğu gibi döner.
+func shareDeadline(ctx context.Context, share float64) (context.Context, context.CancelFunc) {
+	dl, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, time.Duration(float64(time.Until(dl))*share))
+}
+
+func inParallel(fns ...func()) {
+	var wg sync.WaitGroup
+	for _, fn := range fns {
+		wg.Go(fn)
+	}
+	wg.Wait()
+}
+
+// nodePodLimit — bir pod'un sınırları; anahtarlar kaynak adı (cpu | memory).
+type nodePodLimit struct {
+	sum        map[string]*float64
+	n          map[string]int
+	containers int
+}
+
+// partial — SAF: sınırı olan konteyner, pod'un konteynerinden az.
+func (l nodePodLimit) partial(res string) bool {
+	return l.sum[res] != nil && l.n[res] < max(l.containers, l.n["cpu"], l.n["memory"])
+}
+
+func foldNodePodLimits(series []promSeries) map[nsPod]nodePodLimit {
+	out := map[nsPod]nodePodLimit{}
+	for _, ser := range series {
+		v, ok := sampleValue(ser.Value)
+		if !ok || v <= 0 {
+			continue
+		}
+		p, res := nsPod{ser.Metric["namespace"], ser.Metric["pod"]}, ser.Metric["resource"]
+		l, seen := out[p]
+		if !seen {
+			l = nodePodLimit{sum: map[string]*float64{}, n: map[string]int{}}
+		}
+		switch ser.Metric["w"] {
+		case "sum":
+			l.sum[res] = &v
+		case "n":
+			l.n[res] = int(v)
+		case "ctr":
+			l.containers = int(v)
+		}
+		out[p] = l
+	}
+	return out
+}
+
 // NodeTopPods — 3 anlık sorgu. İkisi de (CPU, bellek) düşerse hata.
 func (s *Service) NodeTopPods(ctx context.Context, c ClusterConfig, node string, k int) (NodeTopPods, error) {
 	out := NodeTopPods{Pods: []NodePodUsage{}}
 	allowed := c.NamespaceAllowed()
-	read := func(q string) (map[nsPod]float64, error) {
+	read := func(ctx context.Context, q string) (map[nsPod]float64, error) {
 		series, err := s.doQuery(ctx, c, "/api/v1/query", url.Values{"query": {q}})
 		if err != nil {
 			return nil, err
@@ -113,8 +180,15 @@ func (s *Service) NodeTopPods(ctx context.Context, c ClusterConfig, node string,
 		}
 		return m, nil
 	}
-	cpu, cpuErr := read(nodePodsCPUQuery(node, c.NamespaceFilter))
-	mem, memErr := read(nodePodsMemQuery(node, c.NamespaceFilter))
+	// CPU ve bellek birlikte; sürenin bir payı sınır okumasına kalır.
+	uctx, cancel := shareDeadline(ctx, nodeUsageShare)
+	defer cancel()
+	var cpu, mem map[nsPod]float64
+	var cpuErr, memErr error
+	inParallel(
+		func() { cpu, cpuErr = read(uctx, nodePodsCPUQuery(node, c.NamespaceFilter)) },
+		func() { mem, memErr = read(uctx, nodePodsMemQuery(node, c.NamespaceFilter)) },
+	)
 	if cpuErr != nil && memErr != nil {
 		return out, errors.Join(cpuErr, memErr)
 	}
@@ -128,25 +202,10 @@ func (s *Service) NodeTopPods(ctx context.Context, c ClusterConfig, node string,
 	for i, p := range top {
 		names[i] = p.pod
 	}
-	type lim struct{ cpu, mem *float64 }
-	limits := map[nsPod]lim{}
 	re, _ := PodNamesRegex(names)
 	series, err := s.doQuery(ctx, c, "/api/v1/query", url.Values{"query": {nodePodLimitsQuery(re, c.NamespaceFilter)}})
 	out.LimitsFailed = err != nil
-	for _, ser := range series {
-		v, ok := sampleValue(ser.Value)
-		if !ok || v <= 0 {
-			continue
-		}
-		p := nsPod{ser.Metric["namespace"], ser.Metric["pod"]}
-		l := limits[p]
-		if ser.Metric["resource"] == "cpu" {
-			l.cpu = &v
-		} else {
-			l.mem = &v
-		}
-		limits[p] = l
-	}
+	limits := foldNodePodLimits(series)
 	val := func(m map[nsPod]float64, p nsPod) *float64 {
 		if v, ok := m[p]; ok {
 			return &v
@@ -154,8 +213,10 @@ func (s *Service) NodeTopPods(ctx context.Context, c ClusterConfig, node string,
 		return nil
 	}
 	for _, p := range top {
+		l := limits[p]
 		out.Pods = append(out.Pods, NodePodUsage{Namespace: p.ns, Pod: p.pod, CPUCores: val(cpu, p), MemBytes: val(mem, p),
-			CPULimitCores: limits[p].cpu, MemLimitBytes: limits[p].mem})
+			CPULimitCores: l.sum["cpu"], MemLimitBytes: l.sum["memory"],
+			CPULimitPartial: l.partial("cpu"), MemLimitPartial: l.partial("memory")})
 	}
 	return out, nil
 }
@@ -235,13 +296,19 @@ func (s *Service) NodeRootDisk(ctx context.Context, c ClusterConfig, host string
 		}
 		return pts, nil
 	}
-	size, sizeErr := byMount("size")
-	avail, availErr := byMount("avail")
+	var size, avail map[string]float64
+	var sizeErr, availErr, trendErr, recentErr error
+	// Birlikte: yavaş kalan ilk sorgu ötekilerin süresini yemesin.
+	inParallel(
+		func() { size, sizeErr = byMount("size") },
+		func() { avail, availErr = byMount("avail") },
+		func() {
+			out.Recent, recentErr = ranged(now.Add(-NodeDiskTrendWindow), now, nodeDiskTrendStep)
+		},
+		func() { out.Trend, trendErr = ranged(from, to, stepForWindow(from, to)) },
+	)
 	out.SizeFailed = sizeErr != nil || availErr != nil
 	out.SizeBytes, out.FreeBytes = fullerMount(size, avail)
-	var trendErr, recentErr error
-	out.Recent, recentErr = ranged(now.Add(-NodeDiskTrendWindow), now, nodeDiskTrendStep)
-	out.Trend, trendErr = ranged(from, to, stepForWindow(from, to))
 	out.RecentFailed, out.TrendFailed = recentErr != nil, trendErr != nil
 	if out.SizeFailed && out.RecentFailed && out.TrendFailed {
 		return out, errors.Join(sizeErr, availErr, recentErr, trendErr)

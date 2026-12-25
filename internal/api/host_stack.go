@@ -166,7 +166,7 @@ func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
 	}
 	ids := s.entityClusterIDs() // pod kanıtı kayıtlı cluster'larda aranır
 	slices.Sort(ids)
-	key := fmt.Sprintf("hosts-stack2:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
+	key := fmt.Sprintf("hosts-stack3:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		st, err := buildHostStack(ctx, src, host, from, to)
 		if err != nil {
@@ -255,7 +255,17 @@ func (rd *hostStackReader) read(ctx context.Context, name, agg string, groupBy [
 	})
 }
 
+// hostStackBudget — sunucu sayfasının metrik okumalarına ayrılan toplam süre;
+// yetişmeyen aile Failed'e yazılır, sayfa ötekilerle açılır.
+const hostStackBudget = 10 * time.Second
+
 func buildHostStack(ctx context.Context, src metricSource, host string, from, to time.Time) (*HostStack, error) {
+	return buildHostStackWithin(ctx, hostStackBudget, src, host, from, to)
+}
+
+func buildHostStackWithin(ctx context.Context, budget time.Duration, src metricSource, host string, from, to time.Time) (*HostStack, error) {
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
 	from, to = chstore.ClampHostWindow(from, to)
 	rd, err := newHostStackReader(ctx, src, from, to, hostsMetricStep(from, to))
 	if err != nil {
@@ -322,18 +332,24 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 		return nil, firstErr
 	}
 
-	st := &HostStack{Host: host, Disks: foldHostDisks(fs), DiskIO: nonNilSeries(disk), Network: nonNilSeries(net)}
+	// "Şu an" satırları yalnız son hostAttentionWindow'da ölçülenlerden: sökülen
+	// disk ya da silinen havuz, aralığın başındaki değeriyle güncelmiş gibi
+	// durmaz. Grafikler aralığın tamamını çizer.
+	live := func(set []chstore.SpanMetricSeries) []chstore.SpanMetricSeries {
+		return liveSeries(set, to.Add(-hostAttentionWindow))
+	}
+	st := &HostStack{Host: host, Disks: foldHostDisks(live(fs)), DiskIO: nonNilSeries(disk), Network: nonNilSeries(net)}
 	if hasPoints(procQ) || hasPoints(page) || hasPoints(committed) {
 		st.Kind, st.Service = "windows", latestService(procQ, page, committed)
 		st.Windows = &HostWindows{ProcessorQueue: singleSeries(procQ), PageFilePct: singleSeries(page), CommittedBytes: singleSeries(committed)}
-	} else if hasDriveLetter(st.Disks) {
+	} else if hasDriveLetter(foldHostDisks(fs)) {
 		st.Kind = "windows"
 	}
 	if hasPoints(state) || hasPoints(requests) || hasPoints(conns) {
 		st.Kind = "iis"
 		st.IIS = &HostIIS{
-			Sites:          foldIISSites(requests, conns, siteNet),
-			Pools:          foldIISPools(state, uptime, queue, age, rejected, rd.step),
+			Sites:          foldIISSites(live(requests), live(conns), live(siteNet)),
+			Pools:          foldIISPools(live(state), live(uptime), live(queue), live(age), live(rejected), rd.step),
 			Requests:       sumSeriesBy(requests, 0),
 			Connections:    sumSeriesBy(conns, 0),
 			RejectedPerMin: scaleSeries(sumSeriesBy(rejected, 0), 60),
@@ -360,6 +376,14 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 	}
 	sort.Strings(st.Failed)
 	return st, nil
+}
+
+// liveSeries — SAF: son noktası since'ten yeni seriler.
+func liveSeries(set []chstore.SpanMetricSeries, since time.Time) []chstore.SpanMetricSeries {
+	return slices.DeleteFunc(slices.Clone(set), func(ser chstore.SpanMetricSeries) bool {
+		p, ok := latestPoint(ser)
+		return !ok || p.Time < since.UnixNano()
+	})
 }
 
 // hasDriveLetter — SAF: "C:" gibi bağlama noktası yalnız Windows'ta olur.

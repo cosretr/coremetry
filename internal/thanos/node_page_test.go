@@ -6,12 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-func limSample(ns, pod, res, v string) string {
-	return fmt.Sprintf(`{"metric":{"namespace":"%s","pod":"%s","resource":"%s"},"value":[1784271068,"%s"]}`, ns, pod, res, v)
+func limSample(ns, pod, res, v string) string { return limArm(ns, pod, res, "sum", v) }
+
+func limArm(ns, pod, res, w, v string) string {
+	return fmt.Sprintf(`{"metric":{"namespace":"%s","pod":"%s","resource":"%s","w":"%s"},"value":[1784271068,"%s"]}`, ns, pod, res, w, v)
 }
 
 func podNames(t NodeTopPods) []string {
@@ -39,9 +42,12 @@ func TestTopNodePodsUnion(t *testing.T) {
 // yok saysa bile (sahte sunucu saymıyor) satırlar elenir.
 func TestNodeTopPodsHidesExcludedNamespaces(t *testing.T) {
 	var queries []string
+	var mu sync.Mutex
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("query")
+		mu.Lock()
 		queries = append(queries, q)
+		mu.Unlock()
 		switch {
 		case strings.Contains(q, "container_cpu_usage"):
 			fmt.Fprint(w, vec(sample("hidden-ns", "secret-0", "9"), sample("shop", "cart-0", "0.5"), sample("shop-hidden", "x-0", "8")))
@@ -65,11 +71,11 @@ func TestNodeTopPodsHidesExcludedNamespaces(t *testing.T) {
 	if len(queries) != 3 {
 		t.Fatalf("%d sorgu, 3 olmalı", len(queries))
 	}
-	for i, q := range queries {
+	for _, q := range queries {
 		if !strings.Contains(q, `namespace=~"shop|jobs"`) {
 			t.Errorf("namespace süzgeci yok: %s", q)
 		}
-		if i < 2 && !strings.Contains(q, `node="worker-1"`) {
+		if !strings.Contains(q, "resource_limits") && !strings.Contains(q, `node="worker-1"`) {
 			t.Errorf("node süzgeci yok: %s", q)
 		}
 	}
@@ -158,5 +164,58 @@ func TestNodeRootDisk(t *testing.T) {
 	c.URL = srv2.URL
 	if _, err := New().NodeRootDisk(context.Background(), c, "10.0.1.5", now.Add(-time.Hour), now, now); err == nil {
 		t.Error("hepsi düştü: hata bekleniyordu")
+	}
+}
+
+// Yan konteynerde bellek sınırı yoksa toplam pod'un tavanı değildir.
+func TestNodeTopPodsPartialLimits(t *testing.T) {
+	srv := fakeQuerier(t, "", map[string]string{
+		"container_cpu_usage": vec(sample("shop", "cart-0", "1")), "working_set": vec(sample("shop", "cart-0", "1.5e9")),
+		"resource_limits": vec(limSample("shop", "cart-0", "cpu", "2"), limSample("shop", "cart-0", "memory", "2e8"),
+			limArm("shop", "cart-0", "cpu", "n", "2"), limArm("shop", "cart-0", "memory", "n", "1"), limArm("shop", "cart-0", "", "ctr", "2")),
+	})
+	defer srv.Close()
+	got, err := New().NodeTopPods(context.Background(), ClusterConfig{Name: "c", URL: srv.URL, Enabled: true}, "worker-1", 5)
+	if err != nil || len(got.Pods) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if p := got.Pods[0]; p.CPULimitPartial || !p.MemLimitPartial || *p.MemLimitBytes != 2e8 {
+		t.Errorf("%+v", p)
+	}
+}
+
+// slowQuerier — adında slow geçen sorgu, istek iptal olana dek cevap vermez.
+func slowQuerier(t *testing.T, slow string, m map[string]string) (ClusterConfig, context.Context) {
+	t.Helper()
+	fast := fakeQuerier(t, "", m)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Query().Get("query"), slow) {
+			select {
+			case <-r.Context().Done():
+			case <-release:
+			}
+			return
+		}
+		fast.Config.Handler.ServeHTTP(w, r)
+	}))
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	t.Cleanup(func() { cancel(); close(release); srv.Close(); fast.Close() })
+	return ClusterConfig{Name: "c", URL: srv.URL, Enabled: true}, ctx
+}
+
+func TestNodePageSlowQueryKeepsTheRest(t *testing.T) {
+	c, ctx := slowQuerier(t, "container_cpu_usage", map[string]string{
+		"working_set": vec(sample("shop", "cart-0", "1e9")), "resource_limits": vec(limSample("shop", "cart-0", "memory", "2e9"))})
+	got, err := New().NodeTopPods(ctx, c, "worker-1", 5)
+	if err != nil || !got.CPUFailed || got.MemFailed || got.LimitsFailed || len(got.Pods) != 1 || got.Pods[0].MemLimitBytes == nil {
+		t.Errorf("CPU yavaş: bellek ve sınır yine gelmeli: %+v %v", got, err)
+	}
+	c, ctx = slowQuerier(t, "(node_filesystem_size_bytes", map[string]string{
+		"100 * max(": `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{},"values":[[1784270400,"80"]]}]}}`})
+	now := time.Unix(1784271000, 0)
+	d, err := New().NodeRootDisk(ctx, c, "10.0.1.5", now.Add(-time.Hour), now, now)
+	if err != nil || !d.SizeFailed || d.TrendFailed || d.RecentFailed || len(d.Trend) != 1 {
+		t.Errorf("boy yavaş: eğilim yine gelmeli: %+v %v", d, err)
 	}
 }

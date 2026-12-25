@@ -169,6 +169,15 @@ func (r *Resolver) WorkloadPodsNamed(ctx context.Context, name string, cids []st
 	return set, firstErr
 }
 
+// HasPods — bu cluster'ın pod'ları bir yerden okunabiliyor mu (canlı dizin ya da
+// eşlenmiş span değeri). false = PodsNamed'in boş cevabı "yok" demek değildir.
+func (r *Resolver) HasPods(ctx context.Context, cid string, at time.Time) bool {
+	if _, ok := r.view(ctx, cid, at); ok {
+		return true
+	}
+	return r.src != nil && r.clusters != nil && len(r.clusters.Values(cid)) > 0
+}
+
 // PodsNamed — tam pod adı (namespace bilinmeden) → cluster'lardaki pod'lar
 // (yol: iş yükü + servisler). Metin sorusundaki pod jetonunun sahibi için.
 func (r *Resolver) PodsNamed(ctx context.Context, pod string, cids []string, at time.Time) ([]ResolvedPod, error) {

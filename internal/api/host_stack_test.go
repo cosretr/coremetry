@@ -125,6 +125,74 @@ func TestBuildHostStackIIS(t *testing.T) {
 	}
 }
 
+// Sökülen disk ve silinen havuz, aralığın başındaki değeriyle "şu an" sayılmaz.
+func TestBuildHostStackDropsEndedSeries(t *testing.T) {
+	resetHostSysPlans()
+	defer resetHostSysPlans()
+	src := stackSource()
+	old := func(v float64, keys ...string) chstore.SpanMetricSeries {
+		return chstore.SpanMetricSeries{GroupKey: keys, Points: []chstore.SpanMetricPoint{pt(stackT0.Add(-40*time.Minute), v)}}
+	}
+	data := map[string][]chstore.SpanMetricSeries{
+		"iis.application_pool.state": {old(5, "legacy"), minuteSer([]float64{3}, "orders")},
+		"iis.request.rejected":       {old(1, "legacy")},
+		"iis_request_count_total":    {old(4, "legacy-site", "get"), minuteSer([]float64{3}, "orders-site", "get")},
+		"system.filesystem.usage":    {old(97, "E:", "used"), old(3, "E:", "free"), minuteSer([]float64{10}, "C:", "used"), minuteSer([]float64{90}, "C:", "free")},
+	}
+	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) { return data[q.Name], nil }
+	st, err := buildHostStack(context.Background(), lockedSource{src, make(chan struct{}, 1)}, "win-01", stackT0.Add(-time.Hour), stackT0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Disks) != 1 || st.Disks[0].Name != "C:" {
+		t.Errorf("diskler %+v", st.Disks)
+	}
+	if p := st.IIS.Pools; len(p) != 1 || p[0].Name != "orders" {
+		t.Errorf("havuzlar %+v", p)
+	}
+	if s := st.IIS.Sites; len(s) != 1 || s[0].Name != "orders-site" {
+		t.Errorf("siteler %+v", s)
+	}
+	if len(st.IIS.Requests) != 2 {
+		t.Errorf("grafik aralığın tamamını çizer: %+v", st.IIS.Requests)
+	}
+}
+
+// slowSource — tek metrik ctx bitene dek cevap vermez.
+type slowSource struct {
+	lockedSource
+	slow string
+}
+
+func (s slowSource) QueryMetric(ctx context.Context, q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+	if q.Name == s.slow {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return s.lockedSource.QueryMetric(ctx, q)
+}
+
+func TestBuildHostStackBudget(t *testing.T) {
+	resetHostSysPlans()
+	defer resetHostSysPlans()
+	src := stackSource()
+	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+		if q.Name == "system.filesystem.usage" {
+			return []chstore.SpanMetricSeries{minuteSer([]float64{10}, "/", "used"), minuteSer([]float64{90}, "/", "free")}, nil
+		}
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	st, err := buildHostStackWithin(ctx, 200*time.Millisecond, slowSource{lockedSource{src, make(chan struct{}, 1)}, "system.network.io"}, "h", stackT0.Add(-time.Hour), stackT0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() != nil || len(st.Disks) != 1 || len(st.Failed) != 1 || st.Failed[0] != "network" {
+		t.Fatalf("yavaş aile ötekileri bekletmemeli: %+v (%v)", st, ctx.Err())
+	}
+}
+
 // IIS metriği depoda var ama bu sunucudan gelmiyor → bölüm yok.
 func TestBuildHostStackWithoutIIS(t *testing.T) {
 	resetHostSysPlans()

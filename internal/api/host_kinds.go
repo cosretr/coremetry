@@ -132,7 +132,10 @@ type hostKindsDeps struct {
 	src      metricSource
 	clusters []hostCluster
 	pods     func(ctx context.Context, clusterID string) ([]entity.ResolvedPod, error)
-	agents   func(ctx context.Context) ([]chstore.HostOS, error)
+	// oneName — pods yalnız sorulan adı arar: boş cevap "o cluster'da yok" demektir,
+	// envanter eksiği değil.
+	oneName bool
+	agents  func(ctx context.Context) ([]chstore.HostOS, error)
 }
 
 func (s *Server) getHostKinds(w http.ResponseWriter, r *http.Request) {
@@ -354,7 +357,7 @@ func readHostPods(ctx context.Context, d hostKindsDeps, failed func(c hostCluste
 	for _, c := range d.clusters {
 		g.Go(func() error {
 			rows, err := d.pods(ctx, c.ID)
-			if err == nil && len(rows) == 0 {
+			if err == nil && len(rows) == 0 && !d.oneName {
 				err = errNoPods
 			}
 			if err != nil {

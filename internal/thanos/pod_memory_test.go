@@ -62,13 +62,29 @@ func TestEvalPodMemory(t *testing.T) {
 		{name: "testere 20 dk", ctrs: []podMemoryContainer{memContainer("app", 1024, sawMiB(20))}, kind: PodMemoryCycling, period: 20},
 		{name: "testere 30 dk", ctrs: []podMemoryContainer{memContainer("app", 1024, sawMiB(30))}, kind: PodMemoryCycling, period: 30},
 		{name: "testere 60 dk", ctrs: []podMemoryContainer{memContainer("app", 1024, sawMiB(60))}, kind: PodMemoryCycling, period: 60},
-		{name: "üç tam tur yok", ctrs: []podMemoryContainer{memContainer("app", 1024, sawMiB(150))}, kind: PodMemorySteady},
+		{name: "üç tam tur yok", ctrs: []podMemoryContainer{memContainer("app", 1024, sawMiB(150))}, kind: PodMemoryChanged},
 		{name: "dipleri yükselen testere", ctrs: []podMemoryContainer{memContainer("app", 4096, func(m int) float64 { return sawMiB(40)(m) + float64(m) })},
 			kind: PodMemoryUnknown, reason: "rising-floor"},
 		{name: "düz", ctrs: []podMemoryContainer{memContainer("app", 1024, line(500, 502))}, kind: PodMemorySteady},
 		{name: "küçük salınım", ctrs: []podMemoryContainer{memContainer("app", 1024, func(m int) float64 { return 500 + float64(m%30) })}, kind: PodMemorySteady},
 		{name: "artış yalnız son yarım saatte", ctrs: []podMemoryContainer{memContainer("app", 0, func(m int) float64 { return 500 + 20*math.Max(0, float64(m-330)) })},
-			kind: PodMemorySteady},
+			kind: PodMemoryChanged},
+		{name: "üçüncü saatte sıçradı", ctrs: []podMemoryContainer{memContainer("app", 0, func(m int) float64 {
+			if m < 180 {
+				return 600
+			}
+			return 1800
+		})}, kind: PodMemoryChanged},
+		{name: "son saatte tırmandı", ctrs: []podMemoryContainer{memContainer("app", 0, func(m int) float64 { return 600 + 15*math.Max(0, float64(m-300)) })},
+			kind: PodMemoryChanged},
+		{name: "düştü ve kaldı", ctrs: []podMemoryContainer{memContainer("app", 0, func(m int) float64 {
+			if m < 180 {
+				return 1800
+			}
+			return 600
+		})}, kind: PodMemoryChanged},
+		{name: "yavaş ama düzenli artış, eşiğin altında", ctrs: []podMemoryContainer{memContainer("app", 0, line(1000, 1180))}, kind: PodMemoryChanged},
+		{name: "daha yavaş düzenli artış", ctrs: []podMemoryContainer{memContainer("app", 0, line(1000, 1100))}, kind: PodMemoryChanged},
 		{name: "yeniden başladı", ctrs: []podMemoryContainer{memContainer("app", 2048, line(700, 1536))}, restarted: true, kind: PodMemoryUnknown, reason: "restart"},
 		{name: "pencere içinde açıldı", ctrs: []podMemoryContainer{memContainer("app", 0, only(func(m int) bool { return m >= 20 }, line(700, 1536)))},
 			kind: PodMemoryUnknown, reason: "young"},
@@ -148,6 +164,16 @@ func TestPodsMemoryAvg(t *testing.T) {
 	}
 	if q := <-seen; strings.Count(q, `namespace="shop"`) != 2 || !strings.Contains(q, `api\\.3`) {
 		t.Fatalf("tek namespace, kaçışlı adlar: %s", q)
+	}
+	if got.Truncated {
+		t.Error("iki ad sığar")
+	}
+	many := make([]string, 300)
+	for i := range many {
+		many[i] = fmt.Sprintf("api-%d", i)
+	}
+	if got, err := s.PodsMemoryAvg(context.Background(), c, "shop", many, from, from.Add(15*time.Minute)); err != nil || !got.Truncated {
+		t.Fatalf("300 pod'un hepsi sorguya sığmaz, söylenmeli: %+v %v", got, err)
 	}
 	if got, err := s.PodsMemoryAvg(context.Background(), c, "shop", nil, from, from.Add(time.Minute)); err != nil || got.Avg != nil {
 		t.Fatalf("pod yokken sorgu yok: %+v %v", got, err)

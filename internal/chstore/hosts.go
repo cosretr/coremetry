@@ -102,6 +102,9 @@ type HostNow struct {
 	MemBytes      *float64 `json:"memBytes,omitempty"`
 	MemPct        *float64 `json:"memPct,omitempty"`
 	MemTotalBytes *float64 `json:"memTotalBytes,omitempty"`
+	// LastSeen — unix seconds of the newest host-level point. The trend also
+	// carries the processes' points, which go on after the agent has stopped.
+	LastSeen int64 `json:"lastSeen,omitempty"`
 }
 
 // HostDetail is the drawer payload.
@@ -493,6 +496,9 @@ func HostNowOf(trend []HostTrendPoint, source string) *HostNow {
 	n := &HostNow{}
 	for i := len(trend) - 1; i >= 0; i-- {
 		p := trend[i]
+		if n.LastSeen == 0 && (p.CPUPct != nil || p.MemBytes != nil || p.MemPct != nil) {
+			n.LastSeen = p.Bucket
+		}
 		if n.CPUPct == nil {
 			n.CPUPct = p.CPUPct
 		}

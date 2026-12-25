@@ -134,6 +134,10 @@ func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time) []Hos
 			at[s.Host] = i
 		}
 		h := &rows[i]
+		// Durmuş ajanın eski sayısı, hâlâ ölçüm gönderen sürecin yerine yazılmaz.
+		if ok && h.Up && !s.LastSeen.After(fresh) {
+			continue
+		}
 		if ok {
 			h.App = &HostAppUsage{CPUPct: h.CPUPct, HasCPU: h.HasCPU, MemBytes: h.MemBytes,
 				MemPct: h.MemPct, MemLimitBytes: h.MemLimitBytes, MemLimitKind: h.MemLimitKind}
