@@ -68,6 +68,34 @@ type Client struct {
 	t    Timing
 	link *link
 	uid  uuid.UUID
+	proc string // S1: this process, for Coremetry to tell a reconnect from a clone
+	// wsWait — auto: how long the next HTTP polling lasts before the next
+	// look at WebSocket. Short after an outage, doubled by every failed look.
+	wsWait time.Duration
+}
+
+// Headers of S1, on the WebSocket upgrade and on every HTTP request: the
+// first message of a reconnect carries no description, the headers are there
+// before Coremetry decides who owns the instance uid.
+const (
+	headerProcess = "Coremetry-Agent-Process"
+	headerHostID  = "Coremetry-Host-Id"
+)
+
+// headerValue — v when it is fit for a header, else "": an odd host id must
+// not stop the connection.
+func headerValue(v string) string {
+	if len(v) > 128 || strings.ContainsFunc(v, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		return ""
+	}
+	return v
+}
+
+func (c *Client) identityHeaders(h http.Header) {
+	h.Set(headerProcess, c.proc)
+	if id := headerValue(c.o.Identity().HostID); id != "" {
+		h.Set(headerHostID, id)
+	}
 }
 
 // fallbackAfter failures in a row, auto gives up on a transport.
@@ -82,7 +110,7 @@ func New(o Options) *Client {
 		o.Log = log.New(io.Discard, "", 0)
 	}
 	t := o.Timing.defaults()
-	return &Client{o: o, t: t, link: newLink(t, time.Now)}
+	return &Client{o: o, t: t, link: newLink(t, time.Now), proc: uuid.NewString(), wsWait: t.WSSoon}
 }
 
 // Run keeps the connection until ctx ends. It has no error to return:
@@ -114,9 +142,10 @@ func (c *Client) Run(ctx context.Context) {
 			if ws {
 				wsWorked = false
 				c.o.Log.Printf("opamp: WebSocket does not get through (%s); polling over HTTP every %s, next WebSocket try in %s",
-					c.link.state().lastErr, c.t.Heartbeat, c.t.WSRetry)
+					c.link.state().lastErr, c.t.Heartbeat, c.wsWait)
 			} else {
 				wsWorked = true // nothing works: both ways start from scratch
+				c.wsWait = c.t.WSSoon
 			}
 			ws = !ws
 		case endRetryWS:
@@ -170,12 +199,21 @@ func (c *Client) session(ctx context.Context, ws bool, giveUpAfter int, n *notic
 	defer tick.Stop()
 	identity := time.NewTicker(time.Minute)
 	defer identity.Stop()
-	var retryWS <-chan time.Time
-	if !ws && c.o.Config.Transport == config.TransportAuto {
-		t := time.NewTimer(c.t.WSRetry)
-		defer t.Stop()
-		retryWS = t.C
+	var retryWS *time.Timer
+	var retryC <-chan time.Time
+	var retryAt time.Time
+	look := func(d time.Duration) { // at WebSocket, d from now
+		retryAt = time.Now().Add(d)
+		retryWS.Reset(d)
+		c.wsWait = min(2*d, c.t.WSRetry)
 	}
+	if !ws && c.o.Config.Transport == config.TransportAuto {
+		retryWS = time.NewTimer(c.wsWait)
+		defer retryWS.Stop()
+		retryC = retryWS.C
+		look(c.wsWait)
+	}
+	recoveries := c.link.state().recoveries
 	for {
 		select {
 		case <-ctx.Done():
@@ -191,12 +229,23 @@ func (c *Client) session(ctx context.Context, ws bool, giveUpAfter int, n *notic
 			c.push(ctx, cl, sent)
 		case <-identity.C:
 			c.push(ctx, cl, sent)
-		case <-retryWS:
+		case <-retryC:
 			count = false
 			return endRetryWS, ok
 		case <-tick.C:
 			st := c.link.state()
 			ok = ok || st.ok
+			if ws && st.stable {
+				c.wsWait = c.t.WSSoon
+			}
+			if st.recoveries != recoveries {
+				// Polling failed and works again: the server was away, so the
+				// earlier failures say nothing about WebSocket.
+				recoveries = st.recoveries
+				if retryWS != nil && time.Until(retryAt) > c.t.WSSoon {
+					look(c.t.WSSoon)
+				}
+			}
 			n.see(st.ok, ws, st)
 			if giveUpAfter > 0 && !st.refused && st.sessFails >= giveUpAfter {
 				count = false
@@ -249,6 +298,7 @@ func (c *Client) start(ctx context.Context, ws bool, renamed chan<- uuid.UUID) (
 		// Called right before every dial (also after a lost connection).
 		set.HeaderFunc = func(h http.Header) http.Header {
 			lg.reset()
+			c.identityHeaders(h)
 			if !c.link.before(ctx, false) {
 				return h
 			}
@@ -263,7 +313,7 @@ func (c *Client) start(ctx context.Context, ws bool, renamed chan<- uuid.UUID) (
 	} else {
 		cl = client.NewHTTP(lg)
 		set.OpAMPServerURL = httpURL(oc.Endpoint)
-		if set.Client, err = newHTTPClient(c.link, oc.ReadToken, tc, proxy); err != nil {
+		if set.Client, err = newHTTPClient(c.link, oc.ReadToken, c.identityHeaders, tc, proxy); err != nil {
 			return nil, nil, err
 		}
 	}

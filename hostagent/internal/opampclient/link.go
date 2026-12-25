@@ -15,7 +15,8 @@ type Timing struct {
 	RetryMax   time.Duration // cap while Coremetry is unreachable
 	RefusedMax time.Duration // cap while it refuses the token or the identity
 	Stable     time.Duration // a connection this old clears the failure count
-	WSRetry    time.Duration // auto: how long HTTP polling lasts before WebSocket is tried again
+	WSSoon     time.Duration // auto: first look at WebSocket from HTTP polling, and after polling recovers
+	WSRetry    time.Duration // auto: the wait doubles up to this while WebSocket keeps failing
 	AlertAfter time.Duration // Event Log warning after this long without a connection
 }
 
@@ -31,6 +32,8 @@ func (t Timing) defaults() Timing {
 	def(&t.RefusedMax, 5*time.Minute)
 	def(&t.Stable, time.Minute)
 	def(&t.WSRetry, 30*time.Minute)
+	def(&t.WSSoon, time.Minute)
+	t.WSSoon = min(t.WSSoon, t.WSRetry)
 	def(&t.AlertAfter, 10*time.Minute)
 	return t
 }
@@ -76,6 +79,8 @@ type link struct {
 	lastTry     time.Time
 	retryAfter  time.Duration
 	lastErr     string
+	pollFailed  bool // the last HTTP request of this session failed
+	recoveries  int  // failed HTTP requests followed by a good one
 }
 
 func newLink(t Timing, now func() time.Time) *link {
@@ -147,7 +152,7 @@ func (l *link) failed(err string, code int, retryAfter time.Duration) {
 		l.dialing, l.up, l.heard, l.refused = false, false, false, false
 		l.fails++
 		l.sessFails++
-		l.unexplained = true
+		l.unexplained, l.pollFailed = true, true
 		l.lastErr, l.retryAfter = err, min(retryAfter, l.t.RefusedMax)
 	}
 	if code == 0 || !l.unexplained {
@@ -177,6 +182,10 @@ func (l *link) polled(refusal string) {
 		l.fails++
 	} else {
 		l.fails = 0
+		if l.pollFailed {
+			l.recoveries++
+		}
+		l.pollFailed = false
 	}
 }
 
@@ -203,22 +212,25 @@ func (l *link) recycle(count bool) {
 	if l.up && count {
 		l.lostLocked()
 	}
-	l.up, l.dialing, l.heard, l.sessFails = false, false, false, 0
+	l.up, l.dialing, l.heard, l.sessFails, l.pollFailed = false, false, false, 0, false
 }
 
 type linkState struct {
-	ok        bool // connected and accepted
-	sessFails int
-	refused   bool
-	silent    time.Duration // since the last message of the open connection
-	idle      time.Duration // without a connection: since the last attempt
-	lastErr   string
+	ok         bool // connected and accepted
+	stable     bool // ok for Timing.Stable (WebSocket)
+	recoveries int
+	sessFails  int
+	refused    bool
+	silent     time.Duration // since the last message of the open connection
+	idle       time.Duration // without a connection: since the last attempt
+	lastErr    string
 }
 
 func (l *link) state() linkState {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	s := linkState{ok: l.up && l.heard && !l.refused, sessFails: l.sessFails, refused: l.refused, lastErr: l.lastErr}
+	s := linkState{ok: l.up && l.heard && !l.refused, recoveries: l.recoveries, sessFails: l.sessFails, refused: l.refused, lastErr: l.lastErr}
+	s.stable = s.ok && l.now().Sub(l.upAt) >= l.t.Stable
 	if l.up && l.heard {
 		s.silent = l.now().Sub(l.lastRx)
 	}

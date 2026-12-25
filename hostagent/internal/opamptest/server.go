@@ -37,6 +37,8 @@ type Agent struct {
 	Messages     int
 	Connected    bool
 	Transport    string
+	Process      string // the S1 headers of the last message
+	HostID       string
 }
 
 // Server holds the switches of a test.
@@ -203,7 +205,7 @@ func (s *Server) onConnecting(r *http.Request) types.ConnectionResponse {
 			}
 		},
 		OnMessage: func(_ context.Context, c types.Connection, m *protobufs.AgentToServer) *protobufs.ServerToAgent {
-			return s.onMessage(c, ws, m)
+			return s.onMessage(c, ws, m, r.Header)
 		},
 		OnConnectionClose: func(c types.Connection) {
 			s.set(func() {
@@ -216,7 +218,7 @@ func (s *Server) onConnecting(r *http.Request) types.ConnectionResponse {
 	}}
 }
 
-func (s *Server) onMessage(c types.Connection, ws bool, m *protobufs.AgentToServer) *protobufs.ServerToAgent {
+func (s *Server) onMessage(c types.Connection, ws bool, m *protobufs.AgentToServer, h http.Header) *protobufs.ServerToAgent {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	resp := &protobufs.ServerToAgent{InstanceUid: m.GetInstanceUid()}
@@ -246,6 +248,7 @@ func (s *Server) onMessage(c types.Connection, ws bool, m *protobufs.AgentToServ
 		a.Transport = "ws"
 		s.conns[c] = uid
 	}
+	a.Process, a.HostID = h.Get("Coremetry-Agent-Process"), h.Get("Coremetry-Host-Id")
 	a.Messages++
 	if d := m.GetAgentDescription(); d != nil {
 		a.Description = map[string]string{}

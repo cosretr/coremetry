@@ -445,3 +445,94 @@ func TestUIDFile(t *testing.T) {
 		t.Fatal("damaged file", b, err)
 	}
 }
+
+// S1: the process id and host.id travel as headers on both transports, and
+// survive a reconnect; a new process has another id.
+func TestIdentityHeaders(t *testing.T) {
+	doc, err := os.ReadFile("../../../docs/agent/opamp-server-design.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{headerProcess, headerHostID} {
+		if !strings.Contains(string(doc), "`"+h+"`") {
+			t.Errorf("%s is not in the contract", h)
+		}
+	}
+	for _, tr := range []string{config.TransportWS, config.TransportHTTP} {
+		r := newRig(t)
+		r.cfg.Transport = tr
+		stop := r.run(t, fast)
+		eventually(t, "connected", func() bool { a := r.only(); return a != nil && a.Connected })
+		first := r.only()
+		if first.Process == "" || first.HostID != "guid-1" {
+			t.Fatalf("%s: process %q host %q", tr, first.Process, first.HostID)
+		}
+		if tr == config.TransportWS {
+			r.srv.Drop()
+			eventually(t, "gone", func() bool { return !r.only().Connected })
+			eventually(t, "back", func() bool { return r.only().Connected })
+			if p := r.only().Process; p != first.Process {
+				t.Fatalf("process id changed on reconnect: %q → %q", first.Process, p)
+			}
+		}
+		stop()
+		r.run(t, fast)
+		eventually(t, "another process", func() bool { p := r.only().Process; return p != "" && p != first.Process })
+	}
+}
+
+func TestHeaderValue(t *testing.T) {
+	for in, want := range map[string]string{"4c4c4544-0042": "4c4c4544-0042", "a\nb": "", strings.Repeat("x", 129): "", "ı": ""} {
+		if got := headerValue(in); got != want {
+			t.Errorf("%q → %q", in, got)
+		}
+	}
+}
+
+// A short outage must not leave the agent on polling until WSRetry (here an
+// hour): one early look at WebSocket after the server is back.
+func TestWebSocketSoonAfterOutage(t *testing.T) {
+	r := newRig(t)
+	tm := fast
+	tm.WSSoon = 150 * time.Millisecond
+	r.run(t, tm)
+	eventually(t, "connected", func() bool { a := r.only(); return a != nil && a.Connected && a.Transport == "ws" })
+	r.srv.Down(true)
+	r.srv.Drop()
+	eventually(t, "gave up on WebSocket", func() bool { return strings.Contains(r.log.String(), "WebSocket does not get through") })
+	r.srv.Down(false) // back as the first poll goes out
+	eventually(t, "WebSocket again", func() bool { a := r.only(); return a.Connected && a.Transport == "ws" })
+}
+
+// Polling that fails for a moment and comes back brings the early look
+// forward again, even when WSRetry had grown to its full length.
+func TestWebSocketSoonAfterPollingRecovers(t *testing.T) {
+	r := newRig(t)
+	r.srv.CutWS(true)
+	tm := fast
+	tm.WSSoon, tm.WSRetry = 100*time.Millisecond, time.Hour
+	r.run(t, tm)
+	eventually(t, "polling after several looks", func() bool { _, up, _, _ := r.srv.Counts(); return up >= fallbackAfter+3 })
+	time.Sleep(200 * time.Millisecond)
+	r.srv.Down(true)
+	time.Sleep(60 * time.Millisecond)
+	r.srv.CutWS(false)
+	r.srv.Down(false)
+	eventually(t, "WebSocket again", func() bool { a := r.only(); return a.Transport == "ws" })
+}
+
+// Where WebSocket is really blocked the looks become rare: no flapping.
+func TestBlockedWebSocketDoesNotFlap(t *testing.T) {
+	r := newRig(t)
+	r.srv.CutWS(true)
+	tm := fast
+	tm.WSSoon, tm.WSRetry = 50*time.Millisecond, time.Hour
+	r.run(t, tm)
+	eventually(t, "polling", func() bool { a := r.only(); return a != nil && a.Transport == "http" })
+	time.Sleep(2 * time.Second)
+	// 50, 100, 200, 400, 800 ms …: at most 6 looks in 2 s (some 25 without
+	// doubling), and the one before.
+	if n := strings.Count(r.log.String(), "WebSocket does not get through"); n < 3 || n > 7 {
+		t.Fatalf("gave up on WebSocket %d times:\n%s", n, r.log)
+	}
+}

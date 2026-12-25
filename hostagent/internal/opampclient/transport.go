@@ -85,6 +85,7 @@ type pollTransport struct {
 	l     *link
 	next  http.RoundTripper
 	token func() (string, error)
+	ident func(http.Header)
 }
 
 func (p *pollTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -100,6 +101,7 @@ func (p *pollTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	defer cancel()
 	req = req.Clone(ctx)
 	req.Header.Set("Authorization", "Bearer "+tok)
+	p.ident(req.Header)
 	resp, err := p.next.RoundTrip(req)
 	if err != nil {
 		if errors.Is(req.Context().Err(), context.Canceled) {
@@ -140,7 +142,7 @@ func (p *pollTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-func newHTTPClient(l *link, token func() (string, error), tc *tls.Config, proxy string) (*http.Client, error) {
+func newHTTPClient(l *link, token func() (string, error), ident func(http.Header), tc *tls.Config, proxy string) (*http.Client, error) {
 	tr := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		DialContext:           (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
@@ -158,5 +160,5 @@ func newHTTPClient(l *link, token func() (string, error), tc *tls.Config, proxy 
 		}
 		tr.Proxy = http.ProxyURL(u)
 	}
-	return &http.Client{Transport: &pollTransport{l: l, next: tr, token: token}}, nil
+	return &http.Client{Transport: &pollTransport{l: l, next: tr, token: token, ident: ident}}, nil
 }
