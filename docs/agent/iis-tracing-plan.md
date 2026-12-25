@@ -1,0 +1,111 @@
+# IIS havuzlarında otomatik izleme (Faz 3, dilim 1)
+
+Üst belge: `windows-agent-design.md` K4–K8, K13. Bu dilim yalnız **.NET Framework (CLR v4) IIS havuzları**dır.
+Operatör kararları (2026-12-25): havuzlar kurulumda sorulur (tek tek numara ya da hepsi, adlarıyla); seçilmeyene hiçbir
+şey yazılmaz (K6'daki "varsayılan hepsi" bu dilimde kalktı); kurulum "bekle / şimdi yeniden başlat" diye sorar,
+varsayılan bekle; ajan arka planda ya da uzaktan gelen ayarla hiçbir zaman recycle etmez; servis adı havuz adıdır,
+sunucu adı eklenmez, kurulumda değiştirilebilir. .NET Core havuzları listelenir, izlenmez. Profiling sonraki dilim.
+
+## Ölçülenler (GitHub windows-2022 ve windows-2025, 2026-12-25)
+| Ne | Sonuç |
+|---|---|
+| havuza değişken yazmak, koruma yok | havuz recycle OLUR; komşu havuz etkilenmez |
+| aynı yazışta `recycling/@disallowRotationOnConfigChange="true"` | recycle olmaz (yazma da geri alma da) |
+| yazar yazmaz recycle | havuz ESKİ ayarla açılır: WAS yeni dosyayı henüz okumamıştır |
+| korumayı 3 sn sonra kaldırmak | bir denemede 4 havuzdan 2'sinin süreci yenilendi |
+| 1.21.0, .NET Framework 4.8, 64 ve 32 bit havuz | trace + metrik + giden HTTP geldi; GAC'li ve GAC'siz |
+| 64 bit süreçten 32 bit w3wp modül listesi | `LIST_MODULES_ALL` ister |
+
+## Sunucuya yazılanlar
+1. Paket: `<kurulum klasörü>\dotnet\1.21.0\` (Users okur). Exe'nin içinden açılır; indirme yok.
+2. GAC: `netfx\*.dll` + `netfx\<fx>\*.dll` + `.dll.link` hedefleri (üretici kuralı: domain-neutral ve strong-named
+   uygulamalar). Yalnız ilk .NET Framework havuzu seçilince. Kaldırmada GAC ve paket yerinde kalır (eski ortamla koşan
+   süreç yüklüyor olabilir), yolları yazılır.
+3. `applicationHost.config`: yalnız seçilen havuzun `environmentVariables` öğesi + geçici koruma.
+
+Değişkenler: `COR_ENABLE_PROFILING=1`, `COR_PROFILER`, `COR_PROFILER_PATH_32/64`, `OTEL_DOTNET_AUTO_HOME`,
+`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:<otlp_http_port>`,
+`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_LOGS_EXPORTER=none`,
+`OTEL_RESOURCE_ATTRIBUTES=iis.application_pool=<yüzde kodlu ad>`. host.name ve ortam ajanın Collector'ında eklenir.
+
+## Ayar (`agent.yaml`)
+```yaml
+tracing:
+  iis_pools: [OrdersPool, "Payments Api"]   # ya da: all (sonradan açılan havuzlar dahil)
+  service_names: { OrdersPool: siparis }     # isteğe bağlı
+```
+Blok yoksa hiçbir havuz izlenmez (2709'dan yükselten sunucuda davranış değişmez). Ajan bu bloğu her turda dosyadan
+yeniden okur; servis yeniden başlatılmaz. Uzaktan niyet yalnız DARALTIR ve adlandırır: `instrumentation: off` hepsini
+geri alır, `exclude: iis:<havuz>` o havuzu çıkarır, `service_names` `iis:<havuz>` adını ezer; `auto` yerel seçimi genişletmez.
+
+## Servis adı
+Uzaktan ad > `tracing.service_names` > havuz adı (küçük harf; `[a-z0-9._-]` dışı `-`; art arda `-` tek; baş/son `-`
+atılır; Türkçe harfler ASCII karşılığı). IIS'in hazır havuzları (`DefaultAppPool`, `.NET v4.5`, `.NET v4.5 Classic`,
+`Classic .NET AppPool`): tek sitesi varsa site adı, yoksa `<sunucu>-<havuz>`. Aynı sunucuda iki havuz aynı ada düşerse
+kurulum uyarır, ajan ikisini de olduğu gibi bırakır (aynı uygulamanın iki havuzu olabilir).
+
+## İzlenmeyen durumlar (hiçbir şey yazılmaz, neden gösterilir)
+CLR v4 değil (`v2.0` ya da No Managed Code) · IIS < 10 · .NET Framework < 4.6.2 (`Release` < 394802) · paylaşılan IIS
+ayarı (`redirection.config` `enabled="true"`: yazı bütün çiftliğe giderdi) · havuz varsayılanlarında değişken var ·
+başka profiler: havuz ortamında, `W3SVC`/`WAS` `Environment` değerinde ya da makine ortamında farklı `COR_PROFILER`,
+ya da koşan w3wp'de bilinen izleme modülü (`oneagent*`, Datadog, New Relic, AppDynamics, Instana, Elastic) · uygulamanın
+`bin` klasöründe kendi OpenTelemetry otomatik izlemesi · ajan LocalSystem değil · bu ajan derlemesinde paket yok.
+
+## Akış
+Her 5 dk'da, niyet değişince ve kurulum/`pools` komutunda, makine çapında tek kilitle:
+1. Oku: `applicationHost.config`, `tracing` bloğu, niyet, durum dosyası `state\iis-tracing.json`.
+2. Fark: istenen − yazılı → ekle; yazılı − istenen → geri al; ad/port/sürüm değiştiyse ikisi TEK yazışta.
+3. Önce durum dosyası (geri alma bilgisi `iispool.Change`), sonra config: okunan baytlar hâlâ aynıysa `ReplaceFileW`
+   (ACL korunur); ardından `appcmd list config -section:system.applicationHost/applicationPools` doğrulaması, başarısızsa eski
+   baytlar geri yazılır. Çökmeden sonra durum dosyası ile config karşılaştırılıp gerçeğe göre düzeltilir.
+4. Koruma: yazıyla birlikte konur; havuz yeni ortamla yeniden başladıktan sonra ayrı bir turda, yazıdan en az
+   `guardHold` sonra kaldırılır (süre üçüncü denemede ölçülür). Operatörün kendi `disallowRotationOnConfigChange`
+   değerine dokunulmaz: `true` ise öyle kalır; açıkça `false` ise havuz izlenmez, neden yazılır.
+5. Kanıt: havuzun w3wp'si (komut satırı `-ap "<ad>"`) yazıdan sonra başlamış ve `OpenTelemetry.AutoInstrumentation.Native.dll`
+   yüklü → `aktif`; eski süreç → `bekleyen-restart`; yeni süreç, modül yok → `hata` (CLR istek gelince yüklenir: 10 dk
+   beklenir).
+6. Emniyet: izleme açıldıktan sonra havuz kapanırsa (WAS 5002) ya da w3wp 10 dk içinde ≥3 kez çökerse (WAS 5009/5011,
+   Application Error 1000 / .NET Runtime 1026) o havuzun değişkenleri geri alınır, havuz `geri-alındı` olur ve operatör
+   yeniden seçene kadar bir daha denenmez. Event Log uyarısı yazılır.
+
+## Komutlar
+- `install`: `tracing` yoksa ve ekran etkileşimliyse havuzları sorar. Sessiz: `-iis-pools all|none|"A,B"`; verilmezse
+  hiçbir havuz seçilmez ve bunu söyler. `-recycle-pools` yoksa sessiz kurulum recycle etmez.
+- `pools`: listeyi durumlarıyla gösterir; `pools select` aynı soruyu sonradan sorar (`-iis-pools`, `-recycle-pools` geçer).
+- `check`: seçili havuzları ve engelleri yazar. `disable` ve `uninstall` önce bütün havuzları geri alır (recycle yok);
+  geri alınamayanı adıyla ve nedeniyle yazar.
+- Recycle yalnız bu komutlarda, operatör onayıyla: yazıdan en az `settle` sonra `appcmd recycle apppool`, yalnız çalışan
+  ve seçilen havuzlar, sırayla; sonra kanıt adımı (5) ekrana yazılır.
+
+## Ekran (Türkçe)
+```
+Bu sunucudaki IIS havuzları:
+
+  No  Havuz          Durum      Site                 Coremetry'deki adı
+   1  OrdersPool     çalışıyor  Orders, OrdersApi    orderspool
+   2  Payments Api   çalışıyor  Payments             payments-api
+   3  ReportsPool    durmuş     Reports              reportspool
+   -  LegacyPool     izlenemez: başka bir izleme aracı var (OneAgent)
+
+Hangileri izlensin? (örnek: 1,3 ya da 1-3; hepsi; boş = hiçbiri): 1,2
+
+  OrdersPool    -> orderspool
+  Payments Api  -> payments-api
+Adlar doğru mu? (Enter = evet, h = değiştir):
+
+İzleme, havuz yeniden başlayınca devreye girer.
+  1) Bekle: havuzun kendi yeniden başlamasında devreye girsin
+  2) Şimdi yeniden başlat: OrdersPool, Payments Api
+     (ilk istekler yavaşlar, bellekte tutulan oturumlar düşer)
+Seçiminiz [1]:
+```
+
+## Paket
+`hostagent/internal/dotnetauto`: derleme etiketi `dotnetauto` ile üretici zip'i exe'ye gömülür; etiketsiz derlemede paket
+yoktur. Zip repoya girmez; `hostagent/scripts/fetch-dotnet-auto.sh` sabit sürüm + sabit sha256 ile indirir (release.yml ve
+Windows CI). Açılış: geçici klasör, yol denetimi, sonra yeniden adlandırma; tamamlandı işareti hash taşır.
+
+## Kabul (Windows entegrasyon testi)
+Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle → `aktif`, sahte OTLP alıcısında doğru
+`service.name` ve `iis.application_pool` → seçimden çıkar → config bayt bayt eski hâl, pid değişmez. 32 bit havuz.
+Farklı `COR_PROFILER` → yazım yok. Çöken uygulama → otomatik geri alma. `disable`/`uninstall` → config eski hâl.
