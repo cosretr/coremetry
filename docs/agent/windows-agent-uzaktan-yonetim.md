@@ -70,8 +70,8 @@ Başarısız aynı belge servis yeniden başlayana kadar tekrar denenmez; düzel
 Collector etkilenmez. Son geçerli uzak ayar diskte durur ve servis yeniden başlasa da bağlantısız uygulanır. Ajan artan aralıkla
 yeniden dener (en çok 1 dakika; token reddedilirse en çok 5 dakika). Event Log'a saatte en çok bir uyarı düşer (kimlik 130).
 
-`transport: auto` iken WebSocket art arda üç kez geçemezse ajan HTTP'ye iner: 30 saniyede bir sorar, 30 dakikada bir WebSocket'i
-yeniden dener. HTTP'de ayarlar 30 saniyeye kadar gecikir ve duran ajan listede geç çevrimdışı olur.
+`transport: auto` iken WebSocket art arda üç kez geçemezse ajan HTTP'ye iner ve 30 saniyede bir sorar. WebSocket'i 1 dakika sonra
+yeniden dener; her başarısız denemede bekleme ikiye katlanır (en çok 30 dakika). HTTP de kesilip geri gelirse bekleme yine 1 dakikaya iner. HTTP'de ayarlar 30 saniyeye kadar gecikir ve duran ajan listede geç çevrimdışı olur.
 
 | `agent.log` / belirti | Bakılacak yer |
 |---|---|
@@ -81,6 +81,23 @@ yeniden dener. HTTP'de ayarlar 30 saniyeye kadar gecikir ve duran ajan listede g
 | `scope_mismatch` | Token'ın ortamı ile `environment` farklı |
 | `WebSocket does not get through` | Aradaki proxy yükseltmeyi kesiyor; HTTP ile çalışır, bir şey yapmak gerekmez |
 
+## Citrix / NetScaler arkasında
+
+`endpoint` bir NetScaler sanal sunucusuna (vserver) bakıyorsa ağ ekibinden istenecekler:
+
+- **WebSocket'i açın.** HTTP profilinde varsayılan olarak kapalıdır. vserver'a bağlı profilde:
+  `set ns httpProfile <profil> -webSocket ENABLED`. Açılmazsa ajan yine çalışır, HTTP ile 30 saniyede bir sorar.
+- **Boşta kalma süreleri:** istemci ve sunucu tarafında en az 90 saniye (ajan 30 saniyede bir mesaj yollar).
+- **Başlıklar:** `Authorization`, `Coremetry-Agent-Process` ve `Coremetry-Host-Id` silinmeden geçmeli.
+- **Host adı:** arkaya, OpenShift route'unun beklediği Host adı gitmeli.
+- **Erişim:** yönetilen sunuculardan vserver'a 443 açık olmalı. Arada proxy varsa `opamp.proxy`.
+- **Sertifika:** vserver sertifikasını imzalayan CA'nın PEM dosyası `opamp.ca_file` ayarına yazılır (boşsa `gateway.ca_file`).
+
+vserver `SSL_BRIDGE` ise TLS'i NetScaler açmaz: WebSocket profili, başlık ve Host maddeleri geçerli değildir; `opamp.ca_file` arkadaki
+route'un sertifikasını imzalayan CA'dır.
+
+Kontrol: `agent.log` içinde `connected to Coremetry over WebSocket` yazmalı. `over HTTP polling` yazıyorsa WebSocket geçmiyordur.
+
 ## Bilinen sınırlar
 
 - `proxy: none` yalnız bu yapılandırmadaki proxy'yi kapatır. Makine genelinde `HTTPS_PROXY` tanımlıysa WebSocket yine onu
@@ -88,5 +105,6 @@ yeniden dener. HTTP'de ayarlar 30 saniyeye kadar gecikir ve duran ajan listede g
 - `https://` şemalı proxy üzerinden WebSocket kurulamaz; `auto` HTTP'ye iner.
 - `coremetry-agent render` yalnız yerel yapılandırmayı gösterir. Çalışan hâli Settings → Agents'ta ve state klasöründeki
   `collector.yaml` dosyasındadır.
-- Sunucu imajını kopyalarken state klasöründeki `instance_uid` dosyasını silin. Kopya bağlanırsa sunucu ona yeni kimlik verir.
+- Sunucu imajını kopyalarken state klasöründeki `instance_uid` dosyasını silin. Kopya bağlanırsa sunucu ona yeni kimlik verir;
+  asıl sunucu "Ajanı kapat" ile kapalıysa kopya da kapalı gelir ve kendi çekmecesinden açılır.
 - Paket yükseltme, uzaktan yeniden başlatma ve süreç envanteri bu sürümde yoktur.
