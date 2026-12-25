@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -45,6 +46,12 @@ var ErrNothingToCollect = errors.New("every receiver is off: nothing left to col
 // Event log channels read in Faz 1 (doc: Application, System). Security
 // needs extra privileges (doc K8, not verified) and is out of scope.
 var EventLogChannels = []string{"Application", "System"}
+
+// PositionsDir — under state_dir (whose ACL it inherits): how far each event
+// log channel was read.
+const PositionsDir = "eventlog"
+
+const positionsID = "file_storage"
 
 // perfCounter — the minimal windowsperfcounters set: signals hostmetrics
 // does not already carry on Windows.
@@ -111,7 +118,15 @@ func Render(in Input) ([]byte, string, error) {
 	}
 	for _, ch := range channels {
 		id := channelID(ch, receivers)
-		receivers[id] = m{"channel": ch, "start_at": "end"}
+		r := m{"channel": ch, "start_at": "end"}
+		if c.Collector.Embedded() {
+			// Go on after the last event read before the stop; start_at counts
+			// only while no position is saved. A backlog waits for the memory
+			// limiter instead of being dropped by it.
+			r["storage"] = positionsID
+			r["retry_on_failure"] = m{"enabled": true}
+		}
+		receivers[id] = r
 		logRecv = append(logRecv, id)
 	}
 	if c.Receivers.OTLP == config.OTLPOn {
@@ -200,6 +215,13 @@ func Render(in Input) ([]byte, string, error) {
 			},
 			"pipelines": pipelines,
 		},
+	}
+	// Only the built-in Collector: an installed otelcol-contrib may be too old
+	// for these keys, and its file_storage does not start with a damaged,
+	// locked or unwritable file, which would take the metrics down too.
+	if c.Collector.Embedded() && len(channels) > 0 {
+		out["extensions"] = m{positionsID: m{"directory": filepath.Join(c.StateDir, PositionsDir)}}
+		out["service"].(m)["extensions"] = []string{positionsID}
 	}
 	b, err := yaml.Marshal(out)
 	if err != nil {

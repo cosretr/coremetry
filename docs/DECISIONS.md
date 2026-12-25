@@ -19002,3 +19002,20 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 
 **Aynı sürüm, operatör:** `install` ayar klasörünü ve `agent.yaml` dosyasını kendisi oluşturur (`-endpoint`, `-env`, `-service-name`,
 `-ca-file`). Var olan dosyaya dokunmaz; kurulum başarısız olursa kendi oluşturduğunu siler.
+
+## 2026-12-25 — Windows ajanı kapalıyken yazılan olaylar kaybolmaz
+
+**Karar:** gömülü Collector her olay günlüğünün okunan yerini
+`state_dir/eventlog` altında saklar (contrib `file_storage`) ve sonraki başlangıçta oradan sürer. Yer yoksa `start_at: end`.
+
+- **Eklenti sarmalanır** (`embedcol/positions.go`). Kaynakta: depolama istemcisi alamayan alıcı başlamaz, o zaman Collector da
+  başlamaz. `recreate` yalnız açan goroutine'deki paniği yakalar; bbolt sayfaları ayrı goroutine'de tarar, bozuk bir sayı süreci
+  düşürür ya da sonsuz döngüye sokar (tek bayt bozan testte ikisi de görüldü). Bu yüzden dosya açılmadan denetlenir, bozuksa
+  `.damaged` adıyla kenara alınır; klasör kilitli ya da yazılamazsa alıcı yersiz çalışır.
+- **`fsync` açık, sıkıştırma kapalı:** dosyada tek anahtar vardır, boyu sabit kalır.
+- **`retry_on_failure` açık:** birikmiş olaylar bellek sınırına takılınca atılmaz, bekler.
+- **`collector.path`:** değişmedi (üretilen ayar bayt bayt aynı). Sürümü bilinmeyen Collector bu anahtarları tanımayabilir ve
+  yukarıdaki korumaya sahip değildir.
+- **Silinen ya da üzerine yazılan kayıt:** alıcı `EvtSubscribeStrict` kullanmaz; Windows en yakın kayıttan sürdürür.
+- **Bedel:** uzun süre kapalı kalan ajan birikmiş olayların tamamını gönderir. Durma anında okunmuş ama gönderilmemiş olaylar
+  (en çok 10 saniye) hâlâ kaybolur, çünkü Windows'ta alt süreç sonlandırılır.

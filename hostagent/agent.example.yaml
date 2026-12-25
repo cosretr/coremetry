@@ -53,4 +53,5 @@ receivers:
 #   Unset: install appends one to this file — -log-dir, else E:\Logs\Coremetry\Agent when E: is a
 #   fixed disk, else <this file's folder>\logs. A value you set is never overwritten.
 #   The binary goes to -dir, else D:\Coremetry\Agent (D: fixed), else %ProgramFiles%\Coremetry\Agent.
-# state_dir: C:\ProgramData\Coremetry\Agent\state  # rendered collector.yaml, opamp-instance-uid, remote.json
+# state_dir: C:\ProgramData\Coremetry\Agent\state  # rendered collector.yaml, opamp-instance-uid, remote.json,
+#   eventlog\ (how far each event log was read; the next start goes on from there)

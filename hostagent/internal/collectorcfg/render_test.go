@@ -220,3 +220,57 @@ func dig(doc map[string]any, path ...string) (any, bool) {
 	}
 	return cur, true
 }
+
+// Positions of the event log channels: the built-in Collector only. For an
+// installed otelcol-contrib the golden file pins that nothing changed.
+func TestRenderEventLogPositions(t *testing.T) {
+	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	for _, c := range []struct {
+		name     string
+		yaml     string
+		channels []string
+		want     []string // receivers that keep their position
+	}{
+		{"built-in", embedded, nil, []string{"windowseventlog/application", "windowseventlog/system"}},
+		{"built-in, one channel", embedded, []string{"Setup"}, []string{"windowseventlog/setup"}},
+		{"built-in, no event log", embedded, []string{}, nil},
+		{"collector.path", sample, nil, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := mustCfg(t, c.yaml)
+			b, _, err := Render(Input{Cfg: cfg, Channels: c.channels})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc map[string]any
+			if err := yaml.Unmarshal(b, &doc); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range c.want {
+				if v, _ := dig(doc, "receivers", id, "storage"); v != "file_storage" {
+					t.Errorf("%s storage %v", id, v)
+				}
+				if v, _ := dig(doc, "receivers", id, "start_at"); v != "end" { // a new server starts at now
+					t.Errorf("%s start_at %v", id, v)
+				}
+				if v, _ := dig(doc, "receivers", id, "retry_on_failure", "enabled"); v != true {
+					t.Errorf("%s retry_on_failure %v", id, v)
+				}
+			}
+			dir, _ := dig(doc, "extensions", "file_storage", "directory")
+			on, _ := dig(doc, "service", "extensions")
+			if len(c.want) == 0 {
+				if strings.Contains(string(b), "extensions") || strings.Contains(string(b), "storage") {
+					t.Errorf("storage rendered:\n%s", b)
+				}
+				return
+			}
+			if want := filepath.Join(cfg.StateDir, "eventlog"); dir != want {
+				t.Errorf("directory %v, want %s", dir, want)
+			}
+			if l, _ := on.([]any); len(l) != 1 || l[0] != "file_storage" {
+				t.Errorf("service.extensions %v", on)
+			}
+		})
+	}
+}

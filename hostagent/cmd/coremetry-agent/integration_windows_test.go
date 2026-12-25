@@ -12,6 +12,8 @@
 //	the right one starts it again → the agent applies an intent, refuses a
 //	bad one, is switched off and on from remote → collector.path is removed:
 //	the built-in Collector takes over with the same data and host identity →
+//	an event written while the service is stopped arrives after the start,
+//	also past a damaged position file and a cleared log →
 //	disable (kill switch) → enable → uninstall while running.
 //
 // Needs (set by CI; the test skips without them):
@@ -42,6 +44,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/control"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
@@ -218,10 +221,7 @@ environment: %s
 	// record written after start, and IIS metrics when IIS is installed.
 	marker := fmt.Sprintf("coremetry-it-%d", time.Now().UnixNano())
 	time.Sleep(15 * time.Second) // let windowseventlog subscribe (start_at: end)
-	if out, err := exec.Command("eventcreate.exe", "/T", "INFORMATION", "/ID", "999", "/L", "APPLICATION",
-		"/SO", "CoremetryIT", "/D", marker).CombinedOutput(); err != nil {
-		t.Fatalf("eventcreate: %v: %s", err, out)
-	}
+	writeEvent(t, marker)
 	// An application on this host sends a span to the agent's local OTLP
 	// receiver (127.0.0.1:4318); it must reach the sink through the agent.
 	spanName := fmt.Sprintf("coremetry-it-span-%d", time.Now().UnixNano()) // distinct from the event log marker
@@ -316,7 +316,12 @@ environment: %s
 	// The rest of the test (disable, enable, uninstall) stays on it.
 	builtIn = true
 	writeFile(t, cfgPath, agentCfg("", itLogDir))
-	restartService(t, s)
+	if err := stopAndWait(s); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	old := fmt.Sprintf("coremetry-it-old-%d", time.Now().UnixNano())
+	writeEvent(t, old) // no position is saved yet: a first start begins at now
+	startService(t, s)
 	waitCollectors(t, 1, 30*time.Second)
 	a = waitAgent(t, srv, "the built-in Collector runs", 2*time.Minute, func(a opamptest.Agent) bool {
 		return a.Connected && a.Health.GetHealthy() && opampCollector(a) == "running" && !strings.Contains(a.Effective, "resourcedetection")
@@ -333,10 +338,7 @@ environment: %s
 	}
 	time.Sleep(15 * time.Second) // let windowseventlog subscribe
 	marker, spanName = marker+"-built-in", spanName+"-built-in"
-	if out, err := exec.Command("eventcreate.exe", "/T", "INFORMATION", "/ID", "999", "/L", "APPLICATION",
-		"/SO", "CoremetryIT", "/D", marker).CombinedOutput(); err != nil {
-		t.Fatalf("eventcreate: %v: %s", err, out)
-	}
+	writeEvent(t, marker)
 	postSpan(t, "http://127.0.0.1:4318/v1/traces", spanName, 60*time.Second)
 	machine, _ := os.Hostname()
 	want = []string{"system.cpu.utilization", "system.memory.utilization", "windows.system.processor_queue_length", marker, spanName,
@@ -350,6 +352,65 @@ environment: %s
 			t.Errorf("built-in Collector: %q missing next to the span", id)
 		}
 	}
+
+	// 6e. An event written while the service is stopped arrives after the next
+	// start; the one that arrived before does not come again.
+	stopped := func(meanwhile func()) int64 {
+		t.Helper()
+		if err := stopAndWait(s); err != nil {
+			t.Fatalf("stop: %v", err)
+		}
+		time.Sleep(5 * time.Second) // the sink flushes every second
+		st, err := os.Stat(sinkOut)
+		if err != nil {
+			t.Fatal(err)
+		}
+		meanwhile()
+		startService(t, s)
+		return st.Size()
+	}
+	missed := fmt.Sprintf("coremetry-it-missed-%d", time.Now().UnixNano())
+	from := stopped(func() { writeEvent(t, missed) })
+	waitSink(t, sinkOut, from, []string{missed}, 3*time.Minute)
+	time.Sleep(15 * time.Second) // a repeat could be one batch behind
+	if b, err := os.ReadFile(sinkOut); err != nil {
+		t.Fatal(err)
+	} else if strings.Contains(string(b[from:]), marker) {
+		t.Errorf("%s was sent again after the restart", marker)
+	} else if strings.Contains(string(b), old) {
+		t.Errorf("the first start of the built-in Collector read events from before it")
+	}
+
+	// 6f. A damaged position file and a cleared event log: metrics go on, and
+	// so does the event log.
+	positions := filepath.Join(agentDir, "state", collectorcfg.PositionsDir)
+	from = stopped(func() {
+		files, _ := filepath.Glob(filepath.Join(positions, "receiver_*"))
+		if len(files) == 0 {
+			t.Errorf("no position files in %s", positions)
+		}
+		for _, f := range files {
+			writeFile(t, f, "not a database")
+		}
+	})
+	waitSink(t, sinkOut, from, []string{"system.cpu.utilization"}, 3*time.Minute)
+	time.Sleep(15 * time.Second) // let windowseventlog subscribe
+	marker = fmt.Sprintf("coremetry-it-damaged-%d", time.Now().UnixNano())
+	writeEvent(t, marker)
+	waitSink(t, sinkOut, from, []string{marker}, 3*time.Minute)
+	if files, _ := filepath.Glob(filepath.Join(positions, "*.damaged")); len(files) == 0 {
+		t.Errorf("no damaged file was put aside in %s", positions)
+	}
+	from = stopped(func() {
+		if out, err := exec.Command("wevtutil.exe", "clear-log", "Application").CombinedOutput(); err != nil {
+			t.Fatalf("wevtutil: %v: %s", err, out)
+		}
+	})
+	waitSink(t, sinkOut, from, []string{"system.cpu.utilization"}, 3*time.Minute)
+	time.Sleep(15 * time.Second)
+	marker = fmt.Sprintf("coremetry-it-cleared-%d", time.Now().UnixNano())
+	writeEvent(t, marker)
+	waitSink(t, sinkOut, from, []string{marker}, 3*time.Minute)
 
 	// 7. Local kill switch (operator requirement 2026-12-15): disable stops
 	// the agent and its Collector and keeps the SCM from starting it again.
@@ -648,10 +709,24 @@ func restartService(t *testing.T, s *mgr.Service) {
 	if err := stopAndWait(s); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
+	startService(t, s)
+}
+
+func startService(t *testing.T, s *mgr.Service) {
+	t.Helper()
 	if err := s.Start(); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	waitState(t, s, svc.Running, 60*time.Second)
+}
+
+// writeEvent writes one record with this text to the Application log.
+func writeEvent(t *testing.T, text string) {
+	t.Helper()
+	if out, err := exec.Command("eventcreate.exe", "/T", "INFORMATION", "/ID", "999", "/L", "APPLICATION",
+		"/SO", "CoremetryIT", "/D", text).CombinedOutput(); err != nil {
+		t.Fatalf("eventcreate: %v: %s", err, out)
+	}
 }
 
 func waitCollectors(t *testing.T, want int, d time.Duration) {

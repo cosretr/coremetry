@@ -95,7 +95,7 @@ Start-Service coremetry-agent
 ```
 
 Kurulumda `-dir`, `-account` ya da `-config` kullandıysanız aynı seçenekleri yeniden yazın. Ayar dosyası, token ve ajanın kimliği yerinde
-kalır; sunucu listede aynı sunucu olarak görünür. Bu sırada kısa bir veri boşluğu olur.
+kalır; sunucu listede aynı sunucu olarak görünür. Bu sırada ölçümlerde kısa bir boşluk olur; olay günlüğü için aşağıya bakın.
 
 ### Daha önce ayrı Collector kurulmuş sunucular
 
@@ -116,6 +116,23 @@ Sunucu Coremetry'de aynı sunucu olarak kalır. Veri geldiğini gördükten sonr
 - Servis adını değiştirmek için ayar dosyasına `service_name: <ad>` yazıp servisi yeniden başlatın (v0.10.2709 ve sonrası; önce ajanı
   güncelleyin, eski ajan bu satırı tanımaz ve başlamaz). Aynı ad birden çok sunucuda kullanılabilir. Sunucu adı `host_name` ile değişir.
 - Uygulamanın servis adını uygulama verir (`OTEL_SERVICE_NAME`); ajan bu adı değiştirmez, yalnız ad hiç yoksa `service_name` değerini, o da yoksa bilgisayarın adını yazar.
+
+## Ajan kapalıyken yazılan olaylar
+
+Ajan her olay günlüğünde (Application, System) nerede kaldığını ayar dosyasının yanındaki `state\eventlog` klasöründe tutar (`state_dir`
+yazılıysa onun altında). Güncelleme, yeniden başlatma ya da çökme sırasında yazılan olaylar, servis yeniden açılınca kendi zamanlarıyla
+gönderilir. Ayar gerekmez.
+
+- İlk kurulumda (ve bu özelliği getiren ilk güncellemede) okuma o andan başlar; eski olaylar gönderilmez. Bir günlükte ilk olay
+  okunana kadar kayıtlı yer yoktur.
+- Uzun süre kapalı kalan bir ajan açılınca, günlükte hâlâ duran bütün olayları gönderir. Bunu istemiyorsanız servis kapalıyken
+  `state\eventlog` klasörünü silin.
+- Windows'un üzerine yazdığı ya da silinen olaylar geri gelmez; okuma sıradaki olaydan sürer.
+- Servis durduğu anda okunmuş ama henüz gönderilmemiş olaylar (en çok son 10 saniye; merkezi Collector'a ulaşılamıyorsa bekleyen
+  kuyruk) kaybolur.
+- Klasör bozuk, kilitli ya da yazılamaz durumdaysa ajan yine çalışır ve ölçüm gönderir; yalnız kapalıyken yazılan olaylar atlanır.
+  `otelcol.log` bunu `event log position` ile başlayan satırla yazar.
+- Ayar dosyasında `collector.path` olan sunucularda bu özellik yoktur; okuma her başlangıçta o andan başlar.
 
 ## Durdurma ve kaldırma
 
