@@ -3,6 +3,7 @@ package opampsrv
 import (
 	"hash/fnv"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,11 +28,11 @@ const holdTick = 250 * time.Millisecond
 
 // holdLocked — a.mu tutulurken: bu ayar şimdi gönderilmesin mi? Beklemeyenler:
 // bağlantının ilk ayarı, host katmanındaki değişiklik (tek sunucuya yayın,
-// "Ajanı kapat / aç") ve sonucu agent: off olan her ayar.
-func (s *Server) holdLocked(a *agentState, files map[string]opamp.ConfigFile, hash string, now time.Time) bool {
+// "Ajanı kapat / aç"), geri alma ("Geri al") ve sonucu agent: off olan her ayar.
+func (s *Server) holdLocked(a *agentState, files map[string]opamp.ConfigFile, hash, undone string, now time.Time) bool {
 	first, host := !a.synced, hostBody(files)
-	direct := first || host != a.hostBody
-	a.synced, a.hostBody = true, host
+	direct := first || host != a.hostBody || (undone != a.undone && undone != "")
+	a.synced, a.hostBody, a.undone = true, host, undone
 	if direct || hash == "" || hash == a.row.DesiredHash || hash == a.row.AppliedHash || agentOff(files) {
 		a.holdUntil = time.Time{}
 		return false
@@ -65,6 +66,19 @@ func (s *Server) rolloutDelay(a *agentState) time.Duration {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(a.uid))
 	return time.Duration(h.Sum64() % uint64(span))
+}
+
+// undoneFor — ajana giden, geri alınmış katmanlar ve revizyonları. Değişmesi
+// yeni bir geri alma demektir; hatalı yayın ajanlarda bekleyerek kalmasın.
+func (c *configSnapshot) undoneFor(t opamp.Target) string {
+	var ids []string
+	for _, l := range c.layers {
+		if c.undone[l.ID] && l.Selector.Matches(t) {
+			ids = append(ids, l.ID+"@"+strconv.FormatUint(uint64(c.revs[l.ID]), 10))
+		}
+	}
+	sort.Strings(ids)
+	return strings.Join(ids, ",")
 }
 
 func hostBody(files map[string]opamp.ConfigFile) string {

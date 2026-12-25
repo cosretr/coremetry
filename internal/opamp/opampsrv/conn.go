@@ -106,6 +106,7 @@ type agentState struct {
 	// Kademeli yayılma (rollout.go).
 	synced    bool      // bu bağlantıda konfig en az bir kez çözüldü
 	hostBody  string    // en son çözülen host katmanı
+	undone    string    // en son görülen geri almalar (undoneFor)
 	holdUntil time.Time // yeni ayarın bekletildiği an; sıfır = bekleyen yok
 }
 

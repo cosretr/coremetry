@@ -104,6 +104,7 @@ type configSnapshot struct {
 	at     time.Time // okumanın başladığı an
 	layers []opamp.Layer
 	revs   map[string]uint32
+	undone map[string]bool // yayındaki revizyonu geri alma olan katmanlar
 }
 
 // configWaits — bildirimle gelen, henüz görülmemiş revizyonlar.
@@ -191,9 +192,12 @@ func (s *Server) refreshConfig(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	snap := &configSnapshot{at: at, layers: layers, revs: make(map[string]uint32, len(rows))}
+	snap := &configSnapshot{at: at, layers: layers, revs: make(map[string]uint32, len(rows)), undone: map[string]bool{}}
 	for _, r := range rows {
 		snap.revs[r.ID] = r.Revision
+		if r.Active && r.LastAction == RevisionRollback {
+			snap.undone[r.ID] = true
+		}
 	}
 	s.config.Store(snap)
 	return nil
@@ -274,9 +278,10 @@ func (s *Server) offerLocked(a *agentState, now time.Time) (rc *protobufs.AgentR
 	if snap == nil || !a.registered || a.rejected || a.gone || snap.at.Before(a.needConfig) || !opamp.ManagedAgent(a.row.AgentKind, a.row.Capabilities) {
 		return nil, false
 	}
-	files, hash := opamp.DesiredConfig(snap.layers, opamp.Target{Env: a.row.Env, Fleet: a.row.Fleet, UID: a.uid},
+	target := opamp.Target{Env: a.row.Env, Fleet: a.row.Fleet, UID: a.uid}
+	files, hash := opamp.DesiredConfig(snap.layers, target,
 		a.row.DesiredHash != "" || a.row.AppliedHash != "")
-	if s.holdLocked(a, files, hash, now) || hash == "" {
+	if s.holdLocked(a, files, hash, snap.undoneFor(target), now) || hash == "" {
 		return nil, false
 	}
 	if hash != a.row.DesiredHash {

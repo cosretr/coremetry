@@ -50,6 +50,7 @@ type OpampConfigLayer struct {
 	UpdatedBy    string
 	UpdatedAt    time.Time
 	PendingJSON  string
+	LastAction   string // yayındaki revizyonun işlemi; rollback bekletilmez
 }
 
 // OpampConfigRevision — opamp_config_revisions satırı.
@@ -65,12 +66,12 @@ type OpampConfigRevision struct {
 	CreatedAt  time.Time
 }
 
-const opampLayerCols = `layer_id, name, scope, selector_json, file_key, revision, body_hash, active, updated_by, updated_at, pending_json`
+const opampLayerCols = `layer_id, name, scope, selector_json, file_key, revision, body_hash, active, updated_by, updated_at, pending_json, last_action`
 
 func scanOpampLayer(sc rowScanner) (OpampConfigLayer, error) {
 	var l OpampConfigLayer
 	var active uint8
-	err := sc.Scan(&l.ID, &l.Name, &l.Scope, &l.SelectorJSON, &l.FileKey, &l.Revision, &l.BodyHash, &active, &l.UpdatedBy, &l.UpdatedAt, &l.PendingJSON)
+	err := sc.Scan(&l.ID, &l.Name, &l.Scope, &l.SelectorJSON, &l.FileKey, &l.Revision, &l.BodyHash, &active, &l.UpdatedBy, &l.UpdatedAt, &l.PendingJSON, &l.LastAction)
 	l.Active = active == 1
 	return l, err
 }
@@ -122,7 +123,7 @@ func (s *Store) WriteOpampConfigLayer(ctx context.Context, l OpampConfigLayer) e
 		return err
 	}
 	if err := batch.Append(l.ID, l.Name, l.Scope, l.SelectorJSON, l.FileKey, l.Revision, l.BodyHash, b2u(l.Active),
-		l.UpdatedBy, l.UpdatedAt.UTC(), l.PendingJSON, uint64(time.Now().UnixNano())); err != nil {
+		l.UpdatedBy, l.UpdatedAt.UTC(), l.PendingJSON, l.LastAction, uint64(time.Now().UnixNano())); err != nil {
 		return err
 	}
 	return batch.Send()

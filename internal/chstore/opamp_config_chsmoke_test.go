@@ -41,13 +41,13 @@ func TestCHSmokeOpampConfig(t *testing.T) {
 		if err := st.InsertOpampConfigRevision(ctx, r); err != nil {
 			t.Fatal(err)
 		}
-		l.Revision, l.BodyHash, l.Active, l.PendingJSON = r.Revision, h, true, ""
+		l.Revision, l.BodyHash, l.Active, l.PendingJSON, l.LastAction = r.Revision, h, true, "", r.Action
 		if err := st.WriteOpampConfigLayer(ctx, l); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got, ok, err := st.GetOpampConfigLayer(ctx, "l1")
-	if err != nil || !ok || got.Revision != 3 || got.BodyHash != "h1" || !got.Active || got.PendingJSON != "" || !got.UpdatedAt.Equal(now) {
+	if err != nil || !ok || got.Revision != 3 || got.BodyHash != "h1" || !got.Active || got.PendingJSON != "" || got.LastAction != "rollback" || !got.UpdatedAt.Equal(now) {
 		t.Fatalf("katman = %+v %v %v", got, ok, err)
 	}
 	if _, ok, err := st.GetOpampConfigLayer(ctx, "yok"); ok || err != nil {

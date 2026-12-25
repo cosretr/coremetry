@@ -37,7 +37,7 @@ import (
 
 const (
 	opampActionPublish  = "publish"
-	opampActionRollback = "rollback"
+	opampActionRollback = opampsrv.RevisionRollback
 	opampActionRemove   = "remove"
 
 	// opampApprovalTool — onay jetonunun araç alanı; sohbet araçlarıyla

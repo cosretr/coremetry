@@ -119,7 +119,7 @@ karşılaştırma bellekteki satırdandır, çünkü satırın tek yazarı o pod
 doğrudan verilir (`notify.go`). Aynı hash bir bağlantıda en çok 3 kez, 60 sn arayla gönderilir.
 *Kademeli yayılma* (operatör, 2026-12-25; `rollout.go`): genel, ortam ve fleet değişikliği her ajana UID'sinden türeyen sabit bir
 gecikmeyle (0–60 sn; HTTP ajanında 0–30 sn + poll) gider. Beklemeyenler: bağlantının ilk konfigi, host katmanındaki değişiklik,
-sonucu `agent: off` olan konfig. Bekletme sunucudadır: gövde saklanmaz, süre dolunca o anki katmanlar yeniden çözülür; araya giren
+geri alma (katman satırında `last_action = rollback`), sonucu `agent: off` olan konfig. Bekletme sunucudadır: gövde saklanmaz, süre dolunca o anki katmanlar yeniden çözülür; araya giren
 yayın eskisinin yerini alır ama süreyi baştan başlatmaz, kopan ajan yeniden bağlanınca güncel konfigi hemen alır. Beklerken
 `desired_hash` değişmez, durum `pending` kalır. Ajanın kendi geri dönüşü yereldir, gecikmesi yoktur.
 

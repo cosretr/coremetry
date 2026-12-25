@@ -26,7 +26,7 @@ yazan alanlar kabul edilir ama bugünkü ajan sürümünde etkisizdir.
 3. **Yayınla**. Genel, ortam ve fleet yayını ajanlara 60 saniyeye yayılarak gider; böylece Collector'lar aynı anda yeniden
    başlamaz. Sırası gelmeyen ajanda durum **Bekliyor**'dur. Çevrimdışı ajan yeniden bağlanınca alır.
 
-   Beklemeyenler (bağlı ajana saniyeler içinde, HTTP ile bağlanana en geç 30 sn'de gider): tek host'a yayın, **Ajanı kapat / aç**,
+   Beklemeyenler (bağlı ajana saniyeler içinde, HTTP ile bağlanana en geç 30 sn'de gider): tek host'a yayın, **Ajanı kapat / aç**, **Geri al**,
    ajanı kapatan (`agent: off`) her yayın ve yeni bağlanan ajanın ilk ayarı. Redis'siz ayrık kurulumda yayın en çok 30 sn geç
    fark edilir. Beklerken yeni bir yayın gelirse ajan yalnız sonuncusunu alır.
 

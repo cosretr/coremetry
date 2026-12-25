@@ -173,6 +173,42 @@ func TestRolloutWithdrawnWhileWaiting(t *testing.T) {
 	}
 }
 
+// "Geri al" beklemez, araya giren bekleyeni de bitirir; sonraki olağan yayın
+// yine yayılır. Kaynağı geçmiş satırı değil katman satırıdır (LastAction).
+func TestRolloutUndoIsImmediate(t *testing.T) {
+	h := newHeld(t, "ws")
+	undo := func(body string) {
+		h.put(opamp.ScopeEnv, body)
+		h.st.mu.Lock()
+		defer h.st.mu.Unlock()
+		for id, r := range h.st.layers {
+			r.LastAction = RevisionRollback
+			h.st.layers[id] = r
+		}
+	}
+	h.put(opamp.ScopeEnv, "collection_interval: 60s\n")
+	h.offer()
+	h.at = h.a.holdUntil
+	if h.offer() == nil {
+		t.Fatal("yayın gitmedi")
+	}
+	h.applied()
+	undo("collection_interval: 30s\n")
+	if h.offer() == nil {
+		t.Fatal("geri alma bekletildi")
+	}
+	h.applied()
+	undo("collection_interval: 45s\n") // art arda ikinci geri alma
+	if h.offer() == nil {
+		t.Fatal("ikinci geri alma bekletildi")
+	}
+	h.applied()
+	h.put(opamp.ScopeFleet, "collection_interval: 90s\n")
+	if h.offer() != nil {
+		t.Fatal("eski geri alma sonraki yayını da beklemesiz yaptı")
+	}
+}
+
 // Pay ajana göre sabit, aralığa yayılmış; HTTP ajanı poll'uyla birlikte de
 // aralığı aşmaz.
 func TestRolloutDelaySpreads(t *testing.T) {

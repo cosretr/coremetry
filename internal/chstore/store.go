@@ -2744,6 +2744,7 @@ func canonicalTables(sd, ld, md int) []string {
 			updated_by     String DEFAULT '',
 			updated_at     DateTime64(3),
 			pending_json   String DEFAULT '',
+			last_action    LowCardinality(String) DEFAULT '',
 			version        UInt64 DEFAULT toUnixTimestamp64Nano(now64(9))
 		) ENGINE = ReplacingMergeTree(version)
 		ORDER BY layer_id`,

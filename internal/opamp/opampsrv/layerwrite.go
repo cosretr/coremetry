@@ -19,6 +19,9 @@ import (
 // ama katman satırı yazılamadan süreç öldü; hiç yayına girmedi.
 const RevisionAborted = "aborted"
 
+// RevisionRollback — "Geri al": önceki gövdenin yeniden yayını; bekletilmez (rollout.go).
+const RevisionRollback = "rollback"
+
 // LayerWriter — revizyon + katman satırı yazımı.
 type LayerWriter interface {
 	WriteOpampConfigLayer(ctx context.Context, l chstore.OpampConfigLayer) error
@@ -69,7 +72,7 @@ func CommitLayer(ctx context.Context, st LayerWriter, row chstore.OpampConfigLay
 		return 0, err
 	}
 	row.Revision, row.BodyHash, row.Active, row.PendingJSON = next, rev.BodyHash, rev.BodyHash != "", ""
-	row.UpdatedBy, row.UpdatedAt = rev.Author, rev.CreatedAt
+	row.UpdatedBy, row.UpdatedAt, row.LastAction = rev.Author, rev.CreatedAt, rev.Action
 	return next, st.WriteOpampConfigLayer(ctx, row)
 }
 

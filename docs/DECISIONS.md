@@ -18936,6 +18936,6 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   ayar makineye bağlı, klon onu kullanmaz; host kaynaklı hata ayarın suçu değil, 5 dk'da bir denenir; ayarın hatası o çalışmada
   kesin, yeniden başlayınca bir kez denenir; kaybolan durum, aynı ayar yine sunulunca yeniden gönderilir;
   `opamp.remote_config: off`; Event Log 102 / 121; `check` son ayarın durumunu yazar.
-- **Kademeli yayılma** (operatör onayı): genel / ortam / fleet yayını ajanlara 60 sn'ye yayılır; host yayını, "Ajanı kapat / aç",
+- **Kademeli yayılma** (operatör onayı): genel / ortam / fleet yayını ajanlara 60 sn'ye yayılır; host yayını, "Ajanı kapat / aç", "Geri al",
   `agent: off` sonucu ve bağlantının ilk ayarı beklemez. Bekletme sunucuda (`internal/opamp/opampsrv/rollout.go`): ajanda olsaydı
   yeni bir ara durum ve eski ajanlar için ayrı yol gerekirdi.
