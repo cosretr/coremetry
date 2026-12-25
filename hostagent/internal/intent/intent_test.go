@@ -161,6 +161,26 @@ func TestPools(t *testing.T) {
 	if !(Intent{Instrumentation: Off}).PoolOff("x") || (Intent{Instrumentation: Auto}).PoolOff("x") {
 		t.Error("instrumentation switch")
 	}
+	if !(Intent{Agent: Off, Instrumentation: Auto}).PoolOff("x") || (Intent{Agent: On}).PoolOff("x") {
+		t.Error("agent switch")
+	}
+}
+
+func TestNarrowed(t *testing.T) {
+	in := Intent{Instrumentation: Auto, Exclude: []string{"iis:A"}, ServiceNames: map[string]string{"iis:C": "c"}}
+	next := Intent{Exclude: []string{"iis:B"}, ServiceNames: map[string]string{"iis:C": "new"}, CollectionInterval: "1m"}
+	got := in.Narrowed(next)
+	if !got.PoolOff("a") || !got.PoolOff("b") || got.PoolOff("c") || got.PoolServiceName("C") != "c" || got.CollectionInterval != "" || in.PoolOff("b") {
+		t.Errorf("%+v", got)
+	}
+	for _, off := range []Intent{{Instrumentation: Off}, {Agent: Off}} {
+		if !in.Narrowed(off).PoolOff("c") {
+			t.Errorf("%+v does not switch off", off)
+		}
+	}
+	if off := (Intent{Instrumentation: Off}); !off.Narrowed(Intent{Agent: On, Instrumentation: Auto}).PoolOff("c") {
+		t.Error("switched on")
+	}
 }
 
 // The golden values were produced by the server's ConfigMapHash

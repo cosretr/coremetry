@@ -87,9 +87,10 @@ const poolPrefix = "iis:"
 func notPool(key string) bool { return !strings.HasPrefix(key, poolPrefix) }
 
 // PoolOff — does Coremetry keep this application pool from being traced? An
-// intent can only take pools away: "auto" does not choose any.
+// intent can only take pools away: "auto" does not choose any. Without the
+// Collector (agent: off) nobody takes what a traced pool sends.
 func (in Intent) PoolOff(pool string) bool {
-	if in.Instrumentation == Off {
+	if in.Instrumentation == Off || in.AgentOff() {
 		return true
 	}
 	return slices.ContainsFunc(in.Exclude, func(k string) bool {
@@ -100,6 +101,16 @@ func (in Intent) PoolOff(pool string) bool {
 		name := iispool.Key(pool)
 		return name == want || open && strings.HasPrefix(name, want)
 	})
+}
+
+// Narrowed is in with all that next keeps from being traced as well; nothing
+// else of next counts.
+func (in Intent) Narrowed(next Intent) Intent {
+	if next.Instrumentation == Off || next.AgentOff() {
+		in.Instrumentation = Off
+	}
+	in.Exclude = slices.Concat(in.Exclude, next.Exclude)
+	return in
 }
 
 // PoolServiceName — the service.name Coremetry gives the pool, "" = none.
