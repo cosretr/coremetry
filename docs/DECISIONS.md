@@ -18920,3 +18920,15 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Telemetri ayrı yoldan gider** (Collector → gateway): Coremetry'ye hiç ulaşılamasa da metrik, log ve trace akışı sürer.
 - **Token config'e yazılmaz**, dosya ya da ortam değişkeni; Collector sürecine geçmez.
 - **Sözleşme iki modülde tek dosyayla sınanır:** `hostagent/internal/opampclient/testdata/description.json`.
+
+## 2026-12-25 — Coremetry'nin kendi ürettiği hatalar: sorgu, bellek, açılış gürültüsü
+
+- **Servis grafiği sorgusu** `LIMIT`'i `SETTINGS`'ten sonra yazıyordu, tavanlı her çağrı sözdizimi hatasıydı. Sıra düzeldi;
+  CoSRE bağımlılık kanıtı, kök neden kenarları ve servis grafiği ucu artık veri alıyor.
+- **Trace listesi** bellek hatasında aday kümesini bölerken sorguyu yeniden kurar; eskiden yer tutucu sayısı uyuşmuyor ve asıl
+  bellek hatasını gizliyordu.
+- **Topoloji çağıran geçişi** öteki geçişlerin bellek ayarını kullanır. Yalnız kod 241 ve yalnız KAPANMIŞ kova, dört ardışık
+  parçada yeniden yazılır (toplam 4 dk). Parça ekseni üst servis: üç hedefin de tekilleştirme anahtarında olduğu için parçalar
+  birbirini ezmez. Reddedilen: bellek tavanını yükseltmek, zaman aşımını yeniden denemek (CH yükü artar).
+- **Distributed tabloya** `MODIFY SETTING` ve `ADD INDEX` gönderilmez (kod 48); operatör uyarısı kalır.
+- **`coremetry.query_tag`** her `clickhouse.*` span'ında işin sabit adıdır; zaman aşımı değerleri değişmedi.
