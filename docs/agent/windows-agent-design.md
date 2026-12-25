@@ -391,6 +391,13 @@ listede kalır.
 - *Sağlık:* yeniden başlayan Collector 30 sn sağlıksız sayılır (çökme döngüsü sağlıklı/sağlıksız titremez).
 - *Sınandı (macOS):* gerçek opamp-go sunucusuyla süreç içi sözleşme testleri ve sahte Collector'la uçtan uca akış.
   *Sınanmadı:* gerçek Windows ve gerçek Collector; `integration_windows_test.go` yalnız derlendi.
+- *Kimin hatası:* Collector'ın ya da beyaz listenin reddettiği ayar o çalışmada bir daha denenmez, servis yeniden başlayınca bir
+  kez denenir. Sunucudan (host) gelen neden (reddedilen Collector dosyası, kilitli dosya, dolu disk, zaman aşımı, Collector'ın
+  önceden de çalışmaması) hüküm sayılmaz, 5 dk'da bir yeniden denenir. Eski dosya geri yazılamazsa 10 sn'de bir denenir.
+- *Durum dosyası* `state_dir/remote.json` MachineGuid + makine adı taşır; başka makinede yok sayılır. Son iyi niyet ile son sonuç
+  ayrı tutulur: yeniden başlayan ajan son iyi hash'i bildirir, sunucu yenisini yine sunar.
+- *`opamp.remote_config: off`:* `AcceptsRemoteConfig` ve `ReportsRemoteConfig` ilan edilmez, saklanan niyet kullanılmaz.
+- *Event Log:* 102 uygulandı / kapatıldı, 121 uygulanamadı.
 - *Kabul ediliyor, bu sürümde etkisiz:* `instrumentation`, `exclude`, `service_names` (Faz 3). Reddedilmez, sağlıktaki
   `remote-config` bileşeninde bildirilir.
 - *Bilinen sınır:* HTTPS poll'da duran ajan sunucuda en çok ~6,5 dk "bağlı" görünür (düz HTTP'de veda mesajı yok).

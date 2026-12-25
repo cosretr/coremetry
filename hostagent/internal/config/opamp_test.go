@@ -23,6 +23,12 @@ func TestOpAMPDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := c.OpAMP
+	if !o.RemoteAllowed() || (*OpAMP)(nil).RemoteAllowed() {
+		t.Error("remote_config default")
+	}
+	if off, err := Parse([]byte(opampYAML+"  remote_config: off\n"), "/base"); err != nil || off.OpAMP.RemoteAllowed() {
+		t.Errorf("remote_config off: %v", err)
+	}
 	if o.Transport != OpAMPAuto || o.CAFile != c.Gateway.CAFile || o.Proxy != "" {
 		t.Fatalf("defaults: %+v", o)
 	}
@@ -103,6 +109,7 @@ func TestOpAMPRejects(t *testing.T) {
 		{"real token pasted as env name", sub(tf, "token_env: cma_"+strings.Repeat("0a", 32)), "NAME of an environment variable"},
 		{"token inline", sub(tf, "token: cma_generated-in-test"), "opamp.token: a plain-text token is not accepted"},
 		{"token inline next to a file", opampYAML + "  token: cma_generated-in-test\n", "plain-text token"},
+		{"remote config", opampYAML + "  remote_config: maybe\n", "opamp.remote_config"},
 		{"unknown key", opampYAML + "  interval: 5s\n", "field interval not found"},
 		{"query", sub(ep, ep+"/v1/opamp?token=cma_x"), "query"},
 		{"relative ca", opampYAML + "  ca_file: ca.pem\n", "opamp.ca_file"},

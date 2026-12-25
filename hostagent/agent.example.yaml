@@ -46,6 +46,7 @@ receivers:
 #   #                         # gateway.proxy is not used for this connection
 #   # no_proxy: .example.internal                         # hosts that go direct
 #   # fleet: web              # optional group, [a-z0-9-]
+#   # remote_config: on       # off = report only: settings and the off switch from Coremetry are ignored
 
 # log_dir: E:\Logs\Coremetry\Agent    # agent.log + otelcol.log, 5 MB x (1+4) each.
 #   Unset: install appends one to this file — -log-dir, else E:\Logs\Coremetry\Agent when E: is a

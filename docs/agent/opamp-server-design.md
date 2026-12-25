@@ -329,6 +329,9 @@ ikinci belge bütün niyeti geçersiz kılar. `on`/`off` YAML 1.2 metnidir, bool
 etkisizdir. Birleştirme: anahtar sırasıyla, `receivers` ve `service_names` derin; `exclude` ve `windowseventlog` son katmanınki.
 `agent: off` uygulanınca kök sağlık `healthy=true` kalır (istenen durum), Collector bileşeni durumunu `disabled` bildirir.
 Geçersiz niyette ajan çalışanı değiştirmez, `FAILED` + neden bildirir. Uygulama başlarken `APPLYING`, bitince `APPLIED`.
+Aynı `config_hash` yeniden gelirse ajan yeniden uygulamaz, son durumunu bir kez daha gönderir (cevap kaybolmuştur). Yeniden
+başlayan ajan son iyi hash'i `APPLIED` bildirir (yoksa boş hash, `UNSET`); sunucu istenen hash'i yine sunar ve ayar bir kez daha denenir.
+Neden host'taysa ajan 5 dk'da bir kendisi dener ve `FAILED` sonradan `APPLIED`'a dönebilir.
 
 Anahtarlar bu sınıfta: `10-base-<ad>.yaml`, `20-env-<ortam>.yaml`, `40-fleet-<fleet>.yaml`, `80-host-<instance_uid>.yaml`
 (`<ad>` `[a-z0-9-]{1,63}`; ortam adı küçük harfe çevrilir, diğer karakterler `-` olur). `20-env` K13'ün "ortam" kapsamı için eklendi.

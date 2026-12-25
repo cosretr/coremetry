@@ -35,12 +35,16 @@ import (
 )
 
 // Capabilities — exactly the required set of S3 "Yönetilen (Coremetry
-// ajanı)". Restart command, packages and connection settings stay off.
+// ajanı)". Restart command, packages and connection settings stay off. With
+// opamp.remote_config: off the two remoteCaps are not announced.
 const Capabilities = protobufs.AgentCapabilities_AgentCapabilities_ReportsStatus |
 	protobufs.AgentCapabilities_AgentCapabilities_ReportsEffectiveConfig |
 	protobufs.AgentCapabilities_AgentCapabilities_ReportsHealth |
 	protobufs.AgentCapabilities_AgentCapabilities_ReportsHeartbeat |
 	protobufs.AgentCapabilities_AgentCapabilities_AcceptsRemoteConfig |
+	protobufs.AgentCapabilities_AgentCapabilities_ReportsRemoteConfig
+
+const remoteCaps = protobufs.AgentCapabilities_AgentCapabilities_AcceptsRemoteConfig |
 	protobufs.AgentCapabilities_AgentCapabilities_ReportsRemoteConfig
 
 // EffectiveConfigKey — name of the one file in the EffectiveConfig map.
@@ -457,8 +461,12 @@ func (c *Client) start(ctx context.Context, ws bool, renamed chan<- uuid.UUID) (
 		},
 	}
 	r, id := c.o.Agent.Report(), c.o.Identity()
-	set.RemoteConfigStatus = remoteStatus(r.Remote)
 	caps := Capabilities
+	if oc.RemoteAllowed() {
+		set.RemoteConfigStatus = remoteStatus(r.Remote)
+	} else {
+		caps &^= remoteCaps
+	}
 	for _, err := range []error{
 		cl.SetAgentDescription(describe(c.uid, id)),
 		cl.SetHealth(healthMessage(r.Health)),
@@ -485,7 +493,7 @@ func (c *Client) onMessage(m *types.MessageData, renamed chan<- uuid.UUID) bool 
 			return true
 		}
 	}
-	if rc := m.RemoteConfig; rc != nil {
+	if rc := m.RemoteConfig; rc != nil && c.o.Config.RemoteAllowed() {
 		files := map[string]intent.File{}
 		for k, f := range rc.GetConfig().GetConfigMap() {
 			files[k] = intent.File{ContentType: f.GetContentType(), Body: f.GetBody()}
@@ -512,8 +520,13 @@ func (c *Client) push(ctx context.Context, cl opampClient, sent *lastSent) {
 		fail("effective config", cl.UpdateEffectiveConfig(ctx))
 	}
 	if !reflect.DeepEqual(r.Remote, sent.remote) {
+		repeated := r.Remote.Asked != sent.remote.Asked
 		sent.remote = r.Remote
-		if len(r.Remote.Hash) > 0 {
+		switch {
+		case len(r.Remote.Hash) == 0:
+		case repeated: // Coremetry offers what was answered already
+			fail("config status", repeatStatus(cl, r.Remote))
+		default:
 			fail("config status", cl.SetRemoteConfigStatus(remoteStatus(r.Remote)))
 		}
 	}

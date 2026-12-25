@@ -72,6 +72,9 @@ func main() {
 			if err := opampclient.Check(cfg.OpAMP); err != nil {
 				fmt.Println("warning: opamp:", err)
 			}
+			if s := app.DescribeRemote(cfg); s != "" {
+				fmt.Println("settings from Coremetry:", s)
+			}
 		}
 	case "render":
 		cfg, err := config.Load(*cfgPath)

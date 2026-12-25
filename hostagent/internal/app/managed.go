@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -23,9 +26,9 @@ import (
 
 // tuning shortens the times in tests.
 type tuning struct {
-	window, settle, tick time.Duration
-	conn                 opampclient.Timing
-	env                  []string // extra environment of the Collector
+	window, settle, tick, retry time.Duration
+	conn                        opampclient.Timing
+	env                         []string // extra environment of the Collector
 }
 
 // runManaged is Run with an opamp block: the control engine owns the
@@ -45,21 +48,21 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 	verify := CollectorVerifier(cfg)
 	spec := supervisor.Spec{Path: cfg.Collector.Path, Args: []string{"--config=" + file},
 		Env: append(cfg.ChildEnv(), tu.env...), Output: out, Verify: verify}
+	id := newIdentity(ctx, cfg, verify, logger)
 	eng := control.New(control.Options{
-		StateDir: cfg.StateDir,
+		StateDir: cfg.StateDir, HostID: id.base.HostID, Machine: id.base.Machine, RemoteOff: !cfg.OpAMP.RemoteAllowed(),
 		Render: func(in intent.Intent) ([]byte, error) {
 			b, _, err := collectorcfg.Render(renderInput(cfg, in, logger))
 			return b, err
 		},
 		Verify:  verify,
-		Install: func(ctx context.Context, b []byte) error { return installCollectorConfig(ctx, cfg, file, b) },
+		Install: func(ctx context.Context, b []byte) error { return installRemote(ctx, cfg, file, b) },
 		Restore: func(b []byte) error { return control.WriteAtomic(file, b, 0o640) },
 		Current: func() ([]byte, bool) { b, err := os.ReadFile(file); return b, err == nil },
 		Start:   func() control.Collector { return control.StartSupervised(spec, logger, events) },
 		Log:     logger, Events: events,
-		Window: tu.window, Settle: tu.settle, Tick: tu.tick,
+		Window: tu.window, Settle: tu.settle, Tick: tu.tick, Retry: tu.retry,
 	})
-	id := newIdentity(ctx, cfg, verify, logger)
 	conn := opampclient.New(opampclient.Options{
 		Config: cfg.OpAMP, StateDir: cfg.StateDir, Agent: eng, Identity: id.get, Token: token,
 		Log: logger, Events: events, Timing: tu.conn,
@@ -115,6 +118,28 @@ func renderInput(cfg *config.Config, in intent.Intent, logger *log.Logger) colle
 		out.Channels = append([]string{}, in.Receivers.EventLog...) // non-nil: [] means none
 	}
 	return out
+}
+
+// installRemote — installCollectorConfig, and whose fault an error is: only
+// the Collector's own "no" to the file speaks against the settings.
+func installRemote(ctx context.Context, cfg *config.Config, file string, b []byte) error {
+	err := installCollectorConfig(ctx, cfg, file, b)
+	var exit *exec.ExitError
+	if errors.As(err, new(rejectedConfig)) && errors.As(err, &exit) && exit.Exited() {
+		return control.Rejected(err)
+	}
+	return err
+}
+
+// DescribeRemote — the last settings from Coremetry, for the check command;
+// "" when there never were any.
+func DescribeRemote(cfg *config.Config) string {
+	id := hostIdentity(cfg, log.New(io.Discard, "", 0))
+	s := control.Describe(cfg.StateDir, id.HostID, id.Machine)
+	if s != "" && !cfg.OpAMP.RemoteAllowed() {
+		return "ignored (opamp.remote_config: off); last: " + s
+	}
+	return s
 }
 
 // identity is the S2 description. The Collector version is asked for in the

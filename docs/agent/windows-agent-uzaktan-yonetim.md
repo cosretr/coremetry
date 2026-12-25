@@ -36,6 +36,7 @@ Sözleşme: `opamp-server-design.md` §S1–S6. Tasarım: `windows-agent-design.
 | `proxy` | `http://host:port` ya da `https://host:port`; `none` = doğrudan. `gateway.proxy` bu bağlantıda kullanılmaz | makinenin `HTTPS_PROXY` / `NO_PROXY` değişkenleri |
 | `no_proxy` | Proxy'siz gidilecek adresler, `NO_PROXY` yazımıyla | boş |
 | `transport` | `auto`, `ws`, `http` | `auto` |
+| `remote_config` | `off`: ajan yalnız bildirir. Coremetry'den gelen ayarlar ve kapatma, önceden alınmış olanlar dahil, yok sayılır | `on` |
 | `insecure` | `http://` (`ws://`) izni; token düz metin gider, yalnız laboratuvar | `false` |
 
 Bu blok uzaktan değiştirilemez.
@@ -58,7 +59,16 @@ yalnız YAML değiştiyse yeniden başlar. Bu sırada kısa bir veri boşluğu o
 | `APPLIED` | Çalışan yapılandırma budur |
 | `FAILED` | Uygulanmadı ya da 2 dakika içinde sağlıklı olmadı ve önceki yapılandırmaya dönüldü; neden durumun yanında yazar |
 
-Başarısız aynı belge servis yeniden başlayana kadar tekrar denenmez; düzeltip yeni sürüm yayımlayın.
+`FAILED` olunca ne olur:
+
+- **Ayar hatalıysa** (bilinmeyen anahtar, Collector'ın reddettiği dosya, açılmayan alıcı) servis yeniden başlayana kadar bir daha
+  denenmez; başlayınca bir kez daha denenir. Düzeltip yeni sürüm yayımlayın.
+- **Neden sunucudaysa** (Collector dosyası `sha256` tutmadığı için reddedildi, dosya kilitli, disk dolu, doğrulama zaman aşımına
+  uğradı, Collector değişiklikten önce de çalışmıyordu) metinde `not the fault of the settings` yazar. Ajan 5 dakikada bir
+  kendiliğinden yeniden dener; yeni sürüm yayımlamak gerekmez.
+
+Event Log: 102 ayarlar uygulandı ya da Collector uzaktan kapatıldı, 121 ayarlar uygulanamadı (neden metinde), 130 Coremetry'ye
+bağlanılamıyor. `coremetry-agent check` son ayarın durumunu `settings from Coremetry:` satırında yazar.
 
 ## Kapatma
 
@@ -104,6 +114,6 @@ Kontrol: `agent.log` içinde `connected to Coremetry over WebSocket` yazmalı. `
 - `coremetry-agent render` yalnız yerel yapılandırmayı gösterir. Çalışan hâli Settings → Agents'ta ve state klasöründeki
   `collector.yaml` dosyasındadır.
 - Kimlik (`state` klasöründeki `opamp-instance-uid`) makineye bağlıdır: kopyalanan imaj ya da adı değiştirilen sunucu listeye
-  yeni bir ajan olarak girer. Asıl sunucunun kendi
-  ayarları (kapatma dahil) kopyaya geçmez, ortam ve fleet ayarları geçer. Adı değiştirilen sunucunun eski satırı 7 gün sonra "Unutuldu" olur.
+  yeni bir ajan olarak girer. Diskteki son ayarlar da makineye bağlıdır, kopyada kullanılmaz: kopya önce yerel yapılandırmayla
+  başlar, bağlanınca ortam ve fleet ayarlarını alır. Asıl sunucunun kendi ayarları (kapatma dahil) kopyaya geçmez. Adı değiştirilen sunucunun eski satırı 7 gün sonra "Unutuldu" olur.
 - Paket yükseltme, uzaktan yeniden başlatma ve süreç envanteri bu sürümde yoktur.

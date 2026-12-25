@@ -278,3 +278,60 @@ func TestUnmanagedUnchanged(t *testing.T) {
 		t.Fatalf("%d requests, log:\n%s", n, x.log)
 	}
 }
+
+// opamp.remote_config: off — the server's switch-off, stored before, is not
+// used any more; the check command says so.
+func TestManagedRemoteConfigOff(t *testing.T) {
+	x := newE2E(t)
+	stop := x.run(t)
+	off := x.srv.Publish(map[string]string{"80-host-uid.yaml": "agent: off\n"})
+	x.wait(t, "off", func(a opamptest.Agent) bool { return isStatus(a, off, "APPLIED") && collectorState(a) == "disabled" })
+	stop()
+	if d := DescribeRemote(x.cfg); !strings.Contains(d, "applied "+off[:12]) {
+		t.Fatalf("check says %q", d)
+	}
+	x.cfg.OpAMP.RemoteConfig = config.RemoteOff
+	if d := DescribeRemote(x.cfg); !strings.HasPrefix(d, "ignored (opamp.remote_config: off)") {
+		t.Fatalf("check says %q", d)
+	}
+	x.run(t)
+	x.wait(t, "running", func(a opamptest.Agent) bool { return a.Connected && collectorState(a) == "running" })
+	h := x.srv.Publish(map[string]string{"80-host-uid.yaml": "agent: off\ninstrumentation: off\n"})
+	time.Sleep(500 * time.Millisecond)
+	if a := x.agent(); collectorState(a) != "running" || hex.EncodeToString(a.Status.GetLastRemoteConfigHash()) == h {
+		t.Fatalf("collector %s, statuses %q", collectorState(a), a.Statuses)
+	}
+}
+
+// Whose fault a failed install is: the Collector's "no" is the settings',
+// a validation that did not run or did not end is the host's.
+func TestInstallRemoteBlame(t *testing.T) {
+	t.Setenv("APP_FAKE_COLLECTOR", "1")
+	cfg := testCfg(t, false)
+	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(cfg.StateDir, CollectorConfigName)
+	timedOut, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	for name, c := range map[string]struct {
+		ctx      context.Context
+		path     string
+		body     string
+		rejected bool
+	}{
+		"refused by the Collector": {context.Background(), os.Args[0], "channel: refused\n", true},
+		"no binary":                {context.Background(), filepath.Join(cfg.StateDir, "missing"), "a: 1\n", false},
+		"time limit":               {timedOut, os.Args[0], "a: 1\n", false},
+	} {
+		cfg.Collector.Path = c.path
+		err := installRemote(c.ctx, cfg, file, []byte(c.body))
+		if err == nil || control.IsRejected(err) != c.rejected {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	cfg.Collector.Path = os.Args[0]
+	if err := installRemote(context.Background(), cfg, file, []byte("a: 1\n")); err != nil {
+		t.Error(err)
+	}
+}

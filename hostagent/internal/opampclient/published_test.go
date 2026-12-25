@@ -32,6 +32,7 @@ import (
 
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/control"
+	"github.com/cilcenk/coremetry/hostagent/internal/intent"
 )
 
 const testToken = "cma_00000000000000000000000000000000000000000000000000000000000000aa"
@@ -164,7 +165,7 @@ func testHost() Identity {
 		OSDescription: "Windows Server 2022 Standard 21H2 (build 20348.2340)", Arch: "amd64"}
 }
 
-func start(t *testing.T, url string, tm Timing, edit func(*config.OpAMP)) *fixture {
+func start(t *testing.T, url string, tm Timing, edit func(*config.OpAMP), prep ...func(*fakeAgent)) *fixture {
 	t.Helper()
 	dir := t.TempDir()
 	tok := filepath.Join(dir, "opamp-token")
@@ -176,6 +177,9 @@ func start(t *testing.T, url string, tm Timing, edit func(*config.OpAMP)) *fixtu
 		edit(c)
 	}
 	x := &fixture{log: &syncBuf{}, dir: dir, agent: newFakeAgent(), id: testHost()}
+	for _, f := range prep {
+		f(x.agent)
+	}
 	x.c = New(Options{Config: c, StateDir: filepath.Join(dir, "state"), Agent: x.agent, Identity: x.identity,
 		Log: log.New(x.log, "", 0), Timing: tm})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -727,5 +731,118 @@ func TestTLSProxyWithHTTP2(t *testing.T) {
 				return f.find(func(r received) bool { return r.ws == (tr == config.OpAMPWS) })
 			})
 		})
+	}
+}
+
+// ─── settings from Coremetry (contract S4) ───
+
+func offerConfig(m *protobufs.AgentToServer) *protobufs.ServerToAgent {
+	return &protobufs.ServerToAgent{InstanceUid: m.InstanceUid, RemoteConfig: &protobufs.AgentRemoteConfig{
+		ConfigHash: []byte{0xab, 0xcd},
+		Config: &protobufs.AgentConfigMap{ConfigMap: map[string]*protobufs.AgentConfigObject{
+			"10-base-windows.yaml": {Body: []byte("agent: off"), ContentType: intent.ContentType},
+		}},
+	}}
+}
+
+func says(st protobufs.RemoteConfigStatuses, msg string) func(received) bool {
+	return func(r received) bool {
+		s := r.msg.GetRemoteConfigStatus()
+		return s != nil && s.Status == st && s.ErrorMessage == msg && string(s.LastRemoteConfigHash) == "\xab\xcd"
+	}
+}
+
+func (f *fakeServer) count(match func(received) bool) (n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.got {
+		if match(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// The server offers the same settings again because it missed the answer:
+// the answer goes out once more, over both transports.
+func TestAnswerIsRepeated(t *testing.T) {
+	for _, tr := range []string{config.OpAMPWS, config.OpAMPHTTP} {
+		t.Run(tr, func(t *testing.T) {
+			f := startServer(t, nil)
+			ask := true
+			f.answer = func(_ bool, m *protobufs.AgentToServer) *protobufs.ServerToAgent {
+				if !ask {
+					return &protobufs.ServerToAgent{InstanceUid: m.InstanceUid}
+				}
+				ask = false
+				return offerConfig(m)
+			}
+			tm := fastTiming()
+			tm.Heartbeat = time.Second // slower than the check below: not the periodic report
+			x := start(t, f.url, tm, func(c *config.OpAMP) { c.Transport = tr })
+			failed := says(protobufs.RemoteConfigStatuses_RemoteConfigStatuses_FAILED, "exit status 1")
+			waitFor(t, "applied", x.log, func() bool { return f.find(says(protobufs.RemoteConfigStatuses_RemoteConfigStatuses_APPLIED, "")) })
+			x.agent.update(func(r *control.Report) { r.Remote.State, r.Remote.Error = control.Failed, "exit status 1" })
+			waitFor(t, "failed", x.log, func() bool { return f.find(failed) })
+			n := f.count(failed)
+			x.agent.update(func(r *control.Report) { r.Remote.Asked++ })
+			t0 := time.Now()
+			waitFor(t, "the answer again", x.log, func() bool { return f.count(failed) > n })
+			if d := time.Since(t0); tr == config.OpAMPWS && d > 5*time.Second {
+				t.Errorf("only after %s", d)
+			}
+		})
+	}
+}
+
+// Over HTTP the one POST with the outcome may get a 502.
+func TestRemoteStatusSurvivesALostPoll(t *testing.T) {
+	f := startServer(t, nil)
+	f.answer = func(_ bool, m *protobufs.AgentToServer) *protobufs.ServerToAgent { return offerConfig(m) }
+	x := start(t, f.url, fastTiming(), func(c *config.OpAMP) { c.Transport = config.OpAMPHTTP })
+	waitFor(t, "offer", x.log, func() bool { x.agent.mu.Lock(); defer x.agent.mu.Unlock(); return len(x.agent.offers) > 0 })
+	f.mu.Lock()
+	f.answer = nil // not asked again
+	lost := 0
+	f.http = func(w http.ResponseWriter) bool {
+		if lost++; lost > 3 {
+			return false
+		}
+		w.WriteHeader(http.StatusBadGateway)
+		return true
+	}
+	f.mu.Unlock()
+	x.agent.update(func(r *control.Report) { r.Remote.State, r.Remote.Error = control.Failed, "late" })
+	waitFor(t, "failed", x.log, func() bool { return f.find(says(protobufs.RemoteConfigStatuses_RemoteConfigStatuses_FAILED, "late")) })
+}
+
+// After a restart the first message already says what is in effect.
+func TestRemoteStatusOnConnect(t *testing.T) {
+	f := startServer(t, nil)
+	x := start(t, f.url, fastTiming(), nil, func(a *fakeAgent) { a.rep.Remote = control.Remote{Hash: []byte{0xab, 0xcd}, State: control.Applied} })
+	waitFor(t, "a message", x.log, func() bool { return f.find(func(received) bool { return true }) })
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !says(protobufs.RemoteConfigStatuses_RemoteConfigStatuses_APPLIED, "")(f.got[0]) {
+		t.Errorf("first message: %v", f.got[0].msg.GetRemoteConfigStatus())
+	}
+}
+
+// opamp.remote_config: off — not announced as a capability, and an offer that
+// comes anyway goes nowhere.
+func TestReportOnly(t *testing.T) {
+	f := startServer(t, nil)
+	f.answer = func(_ bool, m *protobufs.AgentToServer) *protobufs.ServerToAgent { return offerConfig(m) }
+	x := start(t, f.url, fastTiming(), func(c *config.OpAMP) { c.RemoteConfig = config.RemoteOff })
+	waitFor(t, "a few messages", x.log, func() bool { return f.count(func(received) bool { return true }) > 5 })
+	if f.find(func(r received) bool {
+		return r.msg.Capabilities&uint64(remoteCaps) != 0 || len(r.msg.RemoteConfigStatus.GetLastRemoteConfigHash()) > 0
+	}) {
+		t.Error("remote config announced")
+	}
+	x.agent.mu.Lock()
+	defer x.agent.mu.Unlock()
+	if len(x.agent.offers) != 0 {
+		t.Error("the offer got through")
 	}
 }

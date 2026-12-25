@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/intent"
 	"github.com/cilcenk/coremetry/hostagent/internal/supervisor"
 )
@@ -20,14 +22,30 @@ import (
 // the Collector exit again and again, "dies-late" stops it for good near the
 // end of the window, "invalid" fails validation.
 type fakeHost struct {
-	mu        sync.Mutex
-	now       time.Time
-	onDisk    string
-	starts    []string
-	running   *fakeCollector
-	verifyErr error
-	invalid   string
+	mu                     sync.Mutex
+	now                    time.Time
+	onDisk                 string
+	starts                 []string
+	running                *fakeCollector
+	verifyErr              error
+	invalid                string // the Collector refuses files with this text
+	installErr, restoreErr error  // of the host
+	broken                 bool   // no config runs
+	refuse                 bool   // the binary is refused at every start
+	hostID, machine        string
+	sink                   *memSink
 }
+
+type memSink struct{ got []string }
+
+func (s *memSink) add(id uint32, m string) error {
+	s.got = append(s.got, fmt.Sprint(id, " ", m))
+	return nil
+}
+func (s *memSink) Info(id uint32, m string) error    { return s.add(id, m) }
+func (s *memSink) Warning(id uint32, m string) error { return s.add(id, m) }
+func (s *memSink) Error(id uint32, m string) error   { return s.add(id, m) }
+func (s *memSink) Close() error                      { return nil }
 
 type fakeCollector struct {
 	h       *fakeHost
@@ -41,7 +59,9 @@ func (c *fakeCollector) Status() supervisor.Status {
 	defer c.h.mu.Unlock()
 	up := c.h.now.Sub(c.started)
 	switch {
-	case strings.Contains(c.cfg, "crash"):
+	case c.h.refuse:
+		return supervisor.Status{Refused: true, Exits: 1, LastErr: "sha256 mismatch"}
+	case c.h.broken, strings.Contains(c.cfg, "crash"):
 		return supervisor.Status{Exits: 1 + int(up/time.Second), LastErr: "exit status 1"}
 	case strings.Contains(c.cfg, "dies-late") && up > 100*time.Second:
 		return supervisor.Status{Exits: 1, LastErr: "exit status 7"}
@@ -59,8 +79,11 @@ func (c *fakeCollector) Stop() {
 func (c *fakeCollector) Tail() string { return "Error: bad thing with cma_abcdef" }
 
 func (h *fakeHost) options(dir string) Options {
+	if h.sink == nil {
+		h.sink = &memSink{}
+	}
 	return Options{
-		StateDir: dir,
+		StateDir: dir, HostID: h.hostID, Machine: h.machine, Events: evlog.New(h.sink, nil),
 		Render: func(in intent.Intent) ([]byte, error) {
 			if in.Receivers.EventLogSet && len(in.Receivers.EventLog) == 0 {
 				return nil, errors.New("nothing left")
@@ -72,7 +95,10 @@ func (h *fakeHost) options(dir string) Options {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			if strings.Contains(string(b), "invalid") || (h.invalid != "" && strings.Contains(string(b), h.invalid)) {
-				return errors.New("collector validate: exit status 1: bad receiver")
+				return Rejected(errors.New("collector validate: exit status 1: bad receiver"))
+			}
+			if h.installErr != nil {
+				return h.installErr
 			}
 			h.onDisk = string(b)
 			return nil
@@ -82,7 +108,14 @@ func (h *fakeHost) options(dir string) Options {
 			defer h.mu.Unlock()
 			return []byte(h.onDisk), h.onDisk != ""
 		},
-		Restore: func(b []byte) error { h.mu.Lock(); defer h.mu.Unlock(); h.onDisk = string(b); return nil },
+		Restore: func(b []byte) error {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.restoreErr == nil {
+				h.onDisk = string(b)
+			}
+			return h.restoreErr
+		},
 		Start: func() Collector {
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -228,19 +261,23 @@ func TestRollback(t *testing.T) {
 func TestRestartWithStoredIntent(t *testing.T) {
 	h, dir := newHost(), t.TempDir()
 	e := boot(t, h, dir)
-	offer(e, channels("Setup"))
+	good := offer(e, channels("Setup"))
 	h.forward(e, 3*time.Minute)
 	bad := offer(e, channels("crash"))
 	h.forward(e, 5*time.Second)
 	wantStatus(t, e, Failed, bad, "rolled back")
 	e.stop()
 
-	// Offline restart: the last good intent runs, the failure is still known.
+	// Offline restart: the last good intent runs and is reported. Coremetry
+	// sees that it is not the wanted one and offers the other again.
 	e = boot(t, h, dir)
 	if !strings.Contains(h.running.cfg, "Setup") {
 		t.Fatalf("running %q", h.running.cfg)
 	}
-	wantStatus(t, e, Failed, bad, "rolled back")
+	wantStatus(t, e, Applied, good, "")
+	if d := Describe(dir, "", ""); !strings.Contains(d, "failed "+short(hex.EncodeToString(bad))) || !strings.Contains(d, "rolled back") {
+		t.Fatalf("check says %q", d)
+	}
 	// The cause may be gone after a service restart (another Collector
 	// binary): the same intent gets one more try, then the answer stands.
 	n := len(h.starts)
@@ -407,4 +444,279 @@ func TestHealthOfCollector(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, he)
 		}
 	}
+}
+
+const hostFaultText = "not the fault of the settings"
+
+// The same offer again: the answer got lost; it is only sent once more.
+func TestRepeatedOfferIsAnsweredAgain(t *testing.T) {
+	h := newHost()
+	e := boot(t, h, t.TempDir())
+	bad := offer(e, "x: 1\n")
+	n := e.Report().Remote.Asked
+	offer(e, "x: 1\n")
+	wantStatus(t, e, Failed, bad, "unknown key")
+	if e.Report().Remote.Asked != n+1 {
+		t.Fatalf("asked %d → %d", n, e.Report().Remote.Asked)
+	}
+}
+
+// A failure of the host (locked file, full disk, time limit, refused binary)
+// is no verdict: the settings are tried again until they are in effect.
+func TestHostFailureIsRetried(t *testing.T) {
+	for name, c := range map[string]struct {
+		broken, fixed func(*fakeHost)
+		want          string
+	}{
+		"file":                     {func(h *fakeHost) { h.installErr = errors.New("access denied") }, func(h *fakeHost) { h.installErr = nil }, "access denied"},
+		"binary before the change": {func(h *fakeHost) { h.verifyErr = errors.New("sha256 mismatch") }, func(h *fakeHost) { h.verifyErr = nil }, "sha256 mismatch"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHost()
+			e := boot(t, h, t.TempDir())
+			c.broken(h)
+			hash := offer(e, channels("Setup"))
+			wantStatus(t, e, Failed, hash, c.want)
+			wantStatus(t, e, Failed, hash, hostFaultText)
+			h.forward(e, 11*time.Minute) // still broken: the answer does not flicker
+			wantStatus(t, e, Failed, hash, c.want)
+			if h.running == nil || len(h.starts) != 1 {
+				t.Fatalf("starts %q", h.starts)
+			}
+			c.fixed(h)
+			h.forward(e, 8*time.Minute)
+			wantStatus(t, e, Applied, hash, "")
+			if !strings.Contains(h.running.cfg, "Setup") {
+				t.Fatalf("running %q", h.running.cfg)
+			}
+		})
+	}
+}
+
+// The new Collector does not come up for a reason of the host: failing
+// before, switched off before, or the binary is refused.
+func TestBrokenHostIsNoVerdict(t *testing.T) {
+	for name, prep := range map[string]func(*fakeHost, *Engine){
+		"failing before":      func(h *fakeHost, _ *Engine) { h.broken = true },
+		"switched off before": func(h *fakeHost, e *Engine) { offer(e, "agent: off\n"); h.broken = true },
+		"refused":             func(h *fakeHost, _ *Engine) { h.refuse = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHost()
+			e := boot(t, h, t.TempDir())
+			prep(h, e)
+			hash := offer(e, "agent: on\n"+channels("Setup"))
+			h.forward(e, 10*time.Second)
+			wantStatus(t, e, Failed, hash, hostFaultText)
+			h.broken, h.refuse = false, false
+			h.forward(e, 8*time.Minute)
+			wantStatus(t, e, Applied, hash, "")
+			if h.running == nil || !strings.Contains(h.running.cfg, "Setup") {
+				t.Fatalf("running %+v", h.running)
+			}
+		})
+	}
+}
+
+// The Collector binary is refused from the start: settings wait and are
+// applied as soon as it is accepted, not five minutes later.
+func TestSettingsWaitForTheBinary(t *testing.T) {
+	h := newHost()
+	h.verifyErr = errors.New("sha256 mismatch")
+	e := boot(t, h, t.TempDir())
+	hash := offer(e, channels("Setup"))
+	wantStatus(t, e, Failed, hash, "sha256 mismatch")
+	h.verifyErr = nil
+	h.forward(e, 3*time.Minute)
+	wantStatus(t, e, Applied, hash, "")
+}
+
+// The good file cannot be put back at first: tried until it works. The bad
+// one keeps running and is never taken for a proven one.
+func TestRestoreIsRetried(t *testing.T) {
+	h := newHost()
+	e := boot(t, h, t.TempDir())
+	good := h.onDisk
+	h.restoreErr = errors.New("file in use")
+	bad := offer(e, channels("crash"))
+	h.forward(e, 5*time.Second)
+	wantStatus(t, e, Failed, bad, "could not be put back yet")
+	again := offer(e, "agent: on\n"+channels("crash")) // renders to the same bad file
+	wantStatus(t, e, Applying, again, "")
+	h.forward(e, 5*time.Second)
+	wantStatus(t, e, Failed, again, "could not be put back yet")
+	h.restoreErr = nil
+	h.forward(e, 15*time.Second)
+	if h.onDisk != good || h.running == nil || h.running.cfg != good || string(e.Report().Effective) != good {
+		t.Fatalf("on disk %q running %+v", h.onDisk, h.running)
+	}
+}
+
+// Settings that let the Collector run for a while each time are not good.
+func TestDiesOnceLateInTheWindow(t *testing.T) {
+	h := newHost()
+	e := boot(t, h, t.TempDir())
+	hash := offer(e, channels("Setup"))
+	h.forward(e, 80*time.Second)
+	h.running.started = h.now // it died and came back: 41 s up at the end
+	h.forward(e, 41*time.Second)
+	wantStatus(t, e, Failed, hash, "rolled back")
+}
+
+// Stopping the agent during a trial leaves the proven file behind.
+func TestStopDuringTrial(t *testing.T) {
+	h := newHost()
+	e := New(h.options(t.TempDir()))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); e.Run(ctx) }()
+	files := layer(channels("Setup"))
+	e.Offer(files, hashOf(files))
+	deadline := time.Now().Add(10 * time.Second)
+	for e.Report().Remote.State != Applying && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	for on := false; !on && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		h.mu.Lock()
+		on = len(h.starts) == 2
+		h.mu.Unlock()
+	}
+	cancel()
+	<-done
+	if h.running != nil || strings.Contains(h.onDisk, "Setup") || h.onDisk == "" {
+		t.Fatalf("left behind %q", h.onDisk)
+	}
+}
+
+// A server built from an image of this one does not take its settings over;
+// a value that cannot be read is no evidence of another machine.
+func TestCloneStartsWithoutStoredSettings(t *testing.T) {
+	h, dir := newHost(), t.TempDir()
+	h.hostID, h.machine = "guid-1", "APP-HOST-01"
+	e := boot(t, h, dir)
+	off := offer(e, "agent: off\n")
+	for _, same := range [][2]string{{"", "app-host-01"}, {"GUID-1", "APP-HOST-01"}} {
+		h.hostID, h.machine = same[0], same[1]
+		e = boot(t, h, dir)
+		wantStatus(t, e, Applied, off, "")
+		if h.running != nil {
+			t.Fatalf("%q: switched on", same)
+		}
+	}
+	for _, other := range [][2]string{{"guid-2", "APP-HOST-01"}, {"guid-1", "APP-HOST-02"}} {
+		h.hostID, h.machine = other[0], other[1]
+		e = boot(t, h, dir)
+		wantStatus(t, e, Unset, nil, "")
+		if h.running == nil {
+			t.Fatalf("%q: took the other machine's settings over", other)
+		}
+		if d := Describe(dir, other[0], other[1]); !strings.Contains(d, "another machine") {
+			t.Fatalf("check says %q", d)
+		}
+		e.stop()
+	}
+}
+
+// Stored settings that no longer fit are reported and not used; the next
+// start tries them again.
+func TestBootWithoutFittingSettings(t *testing.T) {
+	h, dir := newHost(), t.TempDir()
+	e := boot(t, h, dir)
+	hash := offer(e, channels("Setup"))
+	h.forward(e, 3*time.Minute)
+	e.stop()
+
+	h.invalid = "Setup"
+	h.onDisk = "" // agent.yaml changed: the file has to be written anew
+	e = boot(t, h, dir)
+	wantStatus(t, e, Failed, hash, "do not work with this host's agent.yaml")
+	if h.running == nil || strings.Contains(h.running.cfg, "Setup") {
+		t.Fatalf("running %+v", h.running)
+	}
+	if d := Describe(dir, "", ""); !strings.Contains(d, "failed "+short(hex.EncodeToString(hash))) {
+		t.Fatalf("check says %q", d)
+	}
+	e.stop()
+
+	// Now a reason of the host: the file in use runs, the settings follow.
+	// Something else that is refused meanwhile does not make them forgotten.
+	h.invalid, h.installErr = "", errors.New("file in use")
+	e = boot(t, h, dir)
+	wantStatus(t, e, Failed, hash, hostFaultText)
+	if h.running == nil || strings.Contains(h.running.cfg, "Setup") {
+		t.Fatalf("running %+v", h.running)
+	}
+	other := offer(e, "x: 1\n")
+	h.installErr = nil
+	h.forward(e, 8*time.Minute)
+	wantStatus(t, e, Failed, other, "unknown key")
+	if !strings.Contains(h.running.cfg, "Setup") {
+		t.Fatalf("running %q", h.running.cfg)
+	}
+	e.stop()
+	e = boot(t, h, dir)
+	wantStatus(t, e, Applied, hash, "")
+}
+
+// opamp.remote_config: off — stored settings are neither used nor touched,
+// offers are dropped.
+func TestRemoteOff(t *testing.T) {
+	h, dir := newHost(), t.TempDir()
+	e := boot(t, h, dir)
+	offer(e, "agent: off\n")
+	was, err := os.ReadFile(filepath.Join(dir, stateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := h.options(dir)
+	o.RemoteOff = true
+	e = New(o)
+	e.boot(context.Background())
+	offer(e, channels("Setup"))
+	h.forward(e, time.Minute)
+	wantStatus(t, e, Unset, nil, "")
+	if h.running == nil || strings.Contains(h.running.cfg, "Setup") {
+		t.Fatalf("running %+v", h.running)
+	}
+	if now, _ := os.ReadFile(filepath.Join(dir, stateFile)); string(now) != string(was) {
+		t.Fatalf("state file changed: %s", now)
+	}
+}
+
+// The Event Log ends with the state the host is in: off → on → off is three
+// entries although the first and the last are the same settings.
+func TestEventForEveryTurn(t *testing.T) {
+	h := newHost()
+	e := boot(t, h, t.TempDir())
+	offer(e, "agent: off\n")
+	offer(e, "agent: on\n")
+	h.forward(e, 3*time.Minute)
+	offer(e, "agent: off\n")
+	offer(e, "x: 1\n")
+	got := h.sink.got
+	for i, want := range []string{"102 Coremetry switched the Collector off", "102 Settings from Coremetry applied",
+		"102 Coremetry switched the Collector off", "121 Settings from Coremetry were not applied: "} {
+		if len(got) != 4 || !strings.HasPrefix(got[i], want) {
+			t.Fatalf("%d: %q", i, got)
+		}
+	}
+}
+
+// A bug in one path must not take the off switch down.
+func TestPanicIsAnAnswer(t *testing.T) {
+	h := newHost()
+	o := h.options(t.TempDir())
+	render := o.Render
+	o.Render = func(in intent.Intent) ([]byte, error) {
+		if in.CollectionInterval == "13s" {
+			panic("boom")
+		}
+		return render(in)
+	}
+	e := New(o)
+	e.boot(context.Background())
+	hash := offer(e, "collection_interval: 13s\n")
+	wantStatus(t, e, Failed, hash, "internal error")
+	off := offer(e, "agent: off\n")
+	wantStatus(t, e, Applied, off, "")
 }

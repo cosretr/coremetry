@@ -39,7 +39,20 @@ type OpAMP struct {
 	NoProxy  string `yaml:"no_proxy"` // hosts that go direct, NO_PROXY syntax
 	Fleet    string `yaml:"fleet"`    // coremetry.fleet; optional
 	Insecure bool   `yaml:"insecure"` // plaintext; lab only
+	// RemoteConfig: on (default) lets Coremetry change what is collected and
+	// stop the Collector (package intent, an allow-list). off = report only;
+	// settings received earlier are ignored too.
+	RemoteConfig string `yaml:"remote_config"`
 }
+
+// Values of opamp.remote_config.
+const (
+	RemoteOn  = "on"
+	RemoteOff = "off"
+)
+
+// RemoteAllowed — may Coremetry change settings on this host?
+func (o *OpAMP) RemoteAllowed() bool { return o != nil && o.RemoteConfig != RemoteOff }
 
 // ProxyNone — opamp.proxy value for "direct, also when the machine has HTTPS_PROXY set".
 const ProxyNone = "none"
@@ -52,6 +65,9 @@ var (
 func (o *OpAMP) applyDefaults(gw Gateway) {
 	if o.Transport == "" {
 		o.Transport = OpAMPAuto
+	}
+	if o.RemoteConfig == "" {
+		o.RemoteConfig = RemoteOn
 	}
 	if o.CAFile == "" && !o.Insecure {
 		o.CAFile = gw.CAFile
@@ -100,6 +116,9 @@ func (o *OpAMP) validate(add func(string, ...any)) {
 	case OpAMPAuto, OpAMPWS, OpAMPHTTP:
 	default:
 		add("opamp.transport: %q (want auto, ws or http)", o.Transport)
+	}
+	if o.RemoteConfig != RemoteOn && o.RemoteConfig != RemoteOff {
+		add("opamp.remote_config: %q (want on or off)", o.RemoteConfig)
 	}
 	switch {
 	case o.Token != "":

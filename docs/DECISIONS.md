@@ -18932,3 +18932,7 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   sayılmaz, eski bağlantı yoklanır. HTTP'ye inince ölü WebSocket kaydının yerini alır.
 - **Eski sunucu:** ajan "bu kimlik kullanımda" cevabını ilkinde kabul etmez, ~40 sn sonra yeniden sorar (2698 kuralı).
 - **`opamp` bloğu yoksa** davranış aynıdır.
+- **v0.10.2699'dan alınanlar** (o sürümün `internal/remotecfg` paketi alınmadı, davranışı `internal/control`'e yazıldı): saklanan
+  ayar makineye bağlı, klon onu kullanmaz; host kaynaklı hata ayarın suçu değil, 5 dk'da bir denenir; ayarın hatası o çalışmada
+  kesin, yeniden başlayınca bir kez denenir; kaybolan durum, aynı ayar yine sunulunca yeniden gönderilir;
+  `opamp.remote_config: off`; Event Log 102 / 121; `check` son ayarın durumunu yazar.

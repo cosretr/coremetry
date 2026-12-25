@@ -34,15 +34,17 @@ type Sink interface {
 // Until 2026-12-16 the IDs were 1000 / 1001 / 1100 / 1200; only 1000
 // rendered.
 const (
-	IDStarted uint32 = 100
-	IDStopped uint32 = 101
-	IDFatal   uint32 = 110
-	IDWarning uint32 = 120 // hardening: a trusted path is writable by non-admins
-	IDOpAMP   uint32 = 130 // no connection to Coremetry's management endpoint
+	IDStarted      uint32 = 100
+	IDStopped      uint32 = 101
+	IDRemote       uint32 = 102 // settings from Coremetry applied, or the Collector switched off by them
+	IDFatal        uint32 = 110
+	IDWarning      uint32 = 120 // hardening: a trusted path is writable by non-admins
+	IDRemoteFailed uint32 = 121 // settings from Coremetry could not be applied
+	IDOpAMP        uint32 = 130 // no connection to Coremetry's management endpoint
 )
 
 // AllIDs — every ID the agent writes.
-var AllIDs = []uint32{IDStarted, IDStopped, IDFatal, IDWarning, IDOpAMP}
+var AllIDs = []uint32{IDStarted, IDStopped, IDRemote, IDFatal, IDWarning, IDRemoteFailed, IDOpAMP}
 
 // Limiter suppresses repeats of the same key within Window.
 type Limiter struct {
