@@ -5270,6 +5270,7 @@ export const TR: Record<string, string> = {
   'svcAtt.thr': ' (eşik {v})',
   'svcAtt.slo': 'SLO burn-rate {n} uyarı',
   'svcAtt.sloJump': 'Sayfanın altındaki SLO bloğuna in',
+  'svcAtt.sloJumpTab': 'Problemler sekmesindeki SLO tablosuna git',
   'svcAtt.open': '! {n} açık Problem', // v0.10.2482: yalnız Problem (rozetin türleri)
   'svcAtt.degradedTip': 'Inbox okunamadı; yalnız alert-kuralı problemleri gösteriliyor',
   'svcAtt.degraded': 'exception\'lar yüklenemedi',

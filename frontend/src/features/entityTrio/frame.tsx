@@ -441,6 +441,8 @@ export interface FrameProps {
   hideRedStrip?: boolean;
   /** Başlık / Problem şeridi ile sekmeler arası (klasik Service.tsx: "trace yok" notu). */
   aboveTabs?: ReactNode;
+  /** Tek satırlık Problem şeridinin yerine (servis: Inbox sıralı çok satırlı şerit). */
+  problemStrip?: ReactNode;
   /** Adlı yol (pod: Cluster › Node › … › Servis); gelinen izin yoksa liste kırıntısının yerini alır. */
   path?: ReactNode;
   /** Başlığın altındaki cümle (pod). */
@@ -493,7 +495,7 @@ export function TrioFrame(p: FrameProps) {
           {p.path}
           <Header nav={nav} head={p.head} env={env} />
           {p.lead}
-          <ProblemStrip nav={nav} problems={p.head.health.state === 'open' ? p.head.health.problems : []} />
+          {p.problemStrip ?? <ProblemStrip nav={nav} problems={p.head.health.state === 'open' ? p.head.health.problems : []} />}
           {p.aboveTabs}
           <Tabs value={state.tab} onValueChange={tab => nav.go(nav.href({ tab: tab as TrioTab, panel: '' }))}>
             <TabsList variant="line" aria-label={s('tabs.aria', { kind: s(`kind.${state.kind}` as TrioKey) })}>

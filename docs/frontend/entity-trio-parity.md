@@ -26,7 +26,7 @@ v0.10.2694: "Klasik görünüm" düğmesi kalktı. Klasik sayfa yalnız kurulum 
 | Drill: Backtrace | Backtrace sekmesi (aynı gövde) + "Şurada aç" | ↔ |
 | Drill: Logs, Endpoints, Problems (`/inbox`, sayaçlı), Signals | "Şurada aç" menüsü; Problem sayacı Problemler sekmesinde | ↔ |
 | Drill: Traces | aynı `DrillButton` | ✅ |
-| Dikkat şeridi (her sekmenin üstünde) | tek satır Problem şeridi üstte; tam şerit Problemler sekmesinde | ↔ |
+| Dikkat şeridi (her sekmenin üstünde) | aynı bileşen, her sekmenin üstünde (v0.10.2720); SLO bağlantısı Problemler sekmesindeki tabloya iner | ✅ |
 | "Trace yok" notu | aynı bileşen | ✅ |
 | Bundle hata kutusu + yeniden dene | bölüm başına hata durumu; tek "yeniden dene" yok | ⛔ S1 |
 | Sekme şeridinde Operations sayacı | aynı | ✅ |
@@ -91,7 +91,7 @@ v0.10.2694: "Klasik görünüm" düğmesi kalktı. Klasik sayfa yalnız kurulum 
 
 ## Açık sorular (operatör kararı)
 
-- **S1** KAPANDI (v0.10.2720, operatör evet dedi): okunamayan bölümler sekmelerin üstünde tek satırda, "Yeniden dene" ile.
+- **S1** KAPANDI (v0.10.2720, service-overview-plan karar 7): okunamayan bölümler sekmelerin üstünde tek satırda, "Yeniden dene" ile.
 - **S2** Rehberli tur adım 3 servis başlığındaki çapaları arar; yeni görünümde çapalar yok. Tur yeni düzene uyarlansın mı, yoksa yeni görünümde bu adım atlansın mı?
 - **E2** Endpoint altındaki açıklama paragrafı taşınmadı. Yardım balonu olarak eklensin mi?
-- **↔ satırları** yer / biçim değişiklikleridir (dikkat şeridi, SLO kartları, anomali tablosu, drill çipleri menüde). Bunlardan klasik yerinde kalması istenen var mı?
+- **↔ satırları** yer / biçim değişiklikleridir (SLO kartları, anomali tablosu, drill çipleri menüde). Bunlardan klasik yerinde kalması istenen var mı?

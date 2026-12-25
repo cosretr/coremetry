@@ -5328,6 +5328,7 @@ export const EN: Record<string, string> = {
   'svcAtt.slo': 'SLO burn-rate {n} alerts',
   'svcAtt.slo_one': 'SLO burn-rate {n} alert',
   'svcAtt.sloJump': 'Jump to the SLO block at the bottom of the page',
+  'svcAtt.sloJumpTab': 'Go to the SLO table on the Problems tab',
   'svcAtt.open': '! {n} open Problems', // v0.10.2482: Problems only (badge kinds)
   'svcAtt.open_one': '! {n} open Problem',
   'svcAtt.degradedTip': 'Could not read the Inbox; showing alert-rule problems only',

@@ -55,6 +55,7 @@
 .trio-pstrip b { color: var(--err); white-space: nowrap; }
 .trio-pstrip__s { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trio-pstrip:hover { text-decoration: none; }
+.trio > .svc-att, .trio > .svc-att-thin { margin: 0; }
 
 /* RED şeridi */
 .trio-redrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

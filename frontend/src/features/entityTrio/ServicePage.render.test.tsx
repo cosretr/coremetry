@@ -241,3 +241,46 @@ describe('Gereksiz okuma yok', () => {
     expect(read('endpoints') + promql()).toBeGreaterThan(before);
   });
 });
+
+describe('Üst şerit (H12, H13)', () => {
+  const DAY = 86_400e9;
+  const now = Date.now() * 1e6;
+  const prob = (id: string, severity: string, startedAt: number, ruleId = `rule-${id}`) =>
+    ({ id, ruleId, ruleName: `Kural ${id}`, severity, service: 'branch-web', status: 'open', metric: 'error_rate', value: 6, threshold: 5, startedAt });
+  const item = (id: string, priority: string, startedAt: number, ruleId = `rule-${id}`) => ({
+    id: `problem:${id}`, kind: 'problem', source: 'Alert rule', priority, priorityReason: '', severity: 'warning', service: 'branch-web',
+    title: `Kural ${id}`, startedAt, lastSeen: startedAt, status: 'open', problem: { id, ruleId, metric: 'error_rate', value: 6, threshold: 5 },
+  });
+  const rows = (el: HTMLElement) => [...el.querySelectorAll('.svc-att-row')] as HTMLAnchorElement[];
+
+  it('eski P1, yeni P3 ün üstünde; satır Problem e gider; SLO satır değil sayı', async () => {
+    m.stub.problems = () => ({ items: [prob('yeni', 'info', now - 60e9), prob('eski', 'critical', now - 3 * DAY)], total: 2 });
+    m.stub.inbox = () => ({ items: [item('s1', 'P1', now, 'slo:a:critical'), item('eski', 'P1', now - 3 * DAY), item('yeni', 'P3', now - 60e9)], total: 3, counts: { anomaly: 2 } });
+    const el = await mount('/service?name=branch-web');
+    expect(rows(el).map(r => r.querySelector('.svc-att-name')?.textContent)).toEqual(['Kural eski', 'Kural yeni']);
+    expect(rows(el)[0].getAttribute('href')).toContain('eski');
+    expect(el.querySelector('.svc-att-head')?.textContent).toContain('SLO burn-rate 1 uyarı');
+    expect(el.querySelector('.trio-pstrip')).toBeNull();
+  });
+  it('Inbox okunamazsa yedek liste de önceliğe göre', async () => {
+    m.stub.problems = () => ({ items: [prob('yeni', 'warning', now - 60e9), prob('eski', 'critical', now - 3 * DAY)], total: 2 });
+    m.stub.inbox = () => { throw new Error('500'); };
+    const el = await mount('/service?name=branch-web');
+    expect(rows(el).map(r => r.querySelector('.svc-att-name')?.textContent)).toEqual(['Kural eski', 'Kural yeni']);
+  });
+  it('şerit Problemler sekmesinde de bir kez; Genel den SLO bağlantısı tabloya iner', async () => {
+    m.stub.inbox = () => ({ items: [item('s1', 'P1', now, 'slo:a:critical')], total: 1, counts: {} });
+    m.stub.listSLOs = () => [{ id: 'a', name: 'Erişim', service: 'branch-web', target: 0.99 }];
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function () { scrolled.push(this.id); };
+    const el = await mount('/service?name=branch-web');
+    const link = el.querySelector('.svc-att-thin a') as HTMLAnchorElement;
+    await act(async () => { link.click(); });
+    await wait();
+    expect(selected(el)).toMatch(/^Problemler/);
+    expect(window.location.hash).toBe('#svc-slos');
+    expect(scrolled).toContain('svc-slos');
+    expect(el.querySelector('#svc-slos')?.textContent).toContain('Erişim');
+    expect(el.querySelectorAll('.svc-att-thin')).toHaveLength(1);
+  });
+});

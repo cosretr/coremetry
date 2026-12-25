@@ -238,8 +238,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
       );
       case 'problem': return (
         <>
-          <ServiceAttentionStrip service={service} fallbackProblems={problems.items} />
-          {/* v0.10.2529 (operatör: "Problems sekmesinde exceptions en yukarıda olsun") — dikkat şeridinin hemen altı. */}
+          {/* v0.10.2529 (operatör: "Problems sekmesinde exceptions en yukarıda olsun"); dikkat şeridi v0.10.2720'den beri her sekmenin üstünde. */}
           <ServiceExceptions service={service} env={w.env} />
           <ProblemsTab health={health} kind="service" />
           <ServiceAnomalies service={service} from={w.from} to={w.to} />
@@ -373,6 +372,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
       }}
       // Klasik düzen: "trace yok" notu sekmelerin üstünde, BrushCompare sekme şeridinin altında; çipsizken
       // golden signals, çipliyken prototip RED şeridi Genel sekmesinin başında (TrioFrame).
+      problemStrip={<ServiceAttentionStrip service={service} fallbackProblems={problems.items} sloHref={`${nav.href({ tab: 'problem', panel: '' })}#svc-slos`} />}
       aboveTabs={<>
         {failed.length > 0 && (
           <div className="trio-pstrip" role="alert" data-testid="service-failed">

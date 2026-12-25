@@ -12,7 +12,7 @@
 //                          sıra / taban) servis süzgeciyle; satır → klasik exception detayı (excDetailHref)
 //   useServiceBundle     → klasik sayfanın bundle'ı (info / operations / endpoints; golden signals + not)
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { OperationsTable } from '@/pages/service/OperationsTable';
 import { expandBareVerbRows, routeRowsForBundle } from '@/pages/service/operationRoutes';
@@ -301,6 +301,10 @@ export function ServiceSlos({ service }: { service: string }) {
   const lang = useLang();
   const q = useQuery({ queryKey: ['trio-slos'], queryFn: () => api.listSLOs(), staleTime: 60_000, retry: 1 });
   const rows = (q.data ?? []).filter(x => x.service === service);
+  // Dikkat şeridinin SLO bağlantısı (#svc-slos): tablo okununca oraya iner.
+  const { hash, key } = useLocation();
+  const ready = !q.isPending;
+  useEffect(() => { if (ready && hash === '#svc-slos') document.getElementById('svc-slos')?.scrollIntoView({ block: 'start' }); }, [ready, hash, key]);
   const cols: ColumnDef<SLORow>[] = [
     { id: 'name', label: 'SLO', width: 240, sortValue: r => r.name, naturalDir: 'asc' },
     { id: 'target', label: s('col.target'), width: 90, numeric: true, sortValue: r => r.target },
@@ -312,7 +316,7 @@ export function ServiceSlos({ service }: { service: string }) {
   if (!q.isPending && !q.isError && rows.length === 0) return null;
   return (
     // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-    <Card title={s('card.slos')} count={q.isError ? null : rows.length} right={<Link to="/slos">/slos →</Link>}>
+    <div id="svc-slos"><Card title={s('card.slos')} count={q.isError ? null : rows.length} right={<Link to="/slos">/slos →</Link>}>
       <DataTable<SLORow> storageKey="trio-slos" columns={cols} rows={rows} getRowKey={r => r.id}
         state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', message: s('fail.body') } : { kind: 'empty', message: '—' }}
         renderCell={(r, c) => {
@@ -327,6 +331,6 @@ export function ServiceSlos({ service }: { service: string }) {
               : st && !st.healthy ? <span className="badge b-err">{s('slo.breached')}</span> : <span className="badge b-gray">{s('slo.ok')}</span>;
           }
         }} />
-    </Card>
+    </Card></div>
   );
 }
