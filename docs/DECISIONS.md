@@ -18994,3 +18994,8 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - Ajan bugüne dek `service.name` göndermiyordu; alıcı taraf kendi varsayılanını yazıyordu ("otelcol", "unknown").
 - `resource` işlemcisinde `insert`: uygulamanın kendi `service.name` değeri ezilmez, yalnız eksikse dolar.
 - `collector.path` ile ayrı Collector kullanan eski kurulumlar da aynı adı gönderir.
+
+## 2026-12-25 — v0.10.2709 — Ajan ayarında `service_name`
+
+**Karar (operatör, 2026-12-25):** `agent.yaml` `service_name` kabul eder; sunucunun kendi verisinin `service.name` değeri budur.
+Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı yine ezilmez (`insert`).
