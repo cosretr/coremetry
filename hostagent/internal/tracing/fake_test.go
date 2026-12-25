@@ -67,6 +67,7 @@ type fakeIIS struct {
 	seen     []byte // what IIS read last, if that is not the file
 	facts    Facts
 	workers  []Worker
+	gone     func() []Worker // instead of workers: they end while somebody waits
 	events   []Event
 	pid      uint32
 	recycled []string // by a configuration change: must never happen
@@ -209,7 +210,12 @@ func (f *fakeIIS) forward(d time.Duration) { f.mu.Lock(); f.now = f.now.Add(d); 
 func (f *fakeIIS) Locked(_ context.Context, g func() error) error { return g() }
 func (f *fakeIIS) Facts() (Facts, error)                          { return f.facts, nil }
 func (f *fakeIIS) ReadConfig() ([]byte, error)                    { return bytes.Clone(f.file), f.readErr }
-func (f *fakeIIS) Workers() ([]Worker, error)                     { return f.workers, nil }
+func (f *fakeIIS) Workers() ([]Worker, error) {
+	if f.gone != nil {
+		return f.gone(), nil
+	}
+	return f.workers, nil
+}
 
 func (f *fakeIIS) ReplaceConfig(old, next []byte, mend func([]byte) []byte) error {
 	if f.onWrite != nil {

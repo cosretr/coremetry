@@ -709,6 +709,41 @@ func TestTakeBackAllRightAfterARestart(t *testing.T) {
 	f.untouched(t)
 }
 
+// The same when nothing is left to write: it waits for the old process, but
+// not for one that stays (a pool with several processes).
+func TestTakeBackAllWaitsForTheOldProcess(t *testing.T) {
+	for _, ends := range []bool{true, false} {
+		f := newIIS(t, "OrdersPool")
+		f.start("OrdersPool", true)
+		e := f.engine()
+		round(t, e)
+		if _, left, err := e.TakeBackAll(context.Background(), func(time.Time, []string) {}); err != nil || len(left) != 1 {
+			t.Fatalf("%+v %v", left, err)
+		}
+		f.forward(time.Hour)
+		old := f.workers[0]
+		fresh := *f.start("OrdersPool", true)
+		f.workers = []Worker{old, fresh}
+		began := f.now
+		if ends {
+			f.gone = func() []Worker {
+				if f.now.Sub(began) < 20*time.Second {
+					return f.workers
+				}
+				return []Worker{fresh}
+			}
+		}
+		_, left, err := f.engine().TakeBackAll(context.Background(), func(time.Time, []string) {})
+		took := f.now.Sub(began)
+		if err != nil || (len(left) == 0) != ends || took > 2*time.Minute {
+			t.Fatalf("ends %v: %+v %v after %s", ends, left, err, took)
+		}
+		if ends {
+			f.untouched(t)
+		}
+	}
+}
+
 func TestRecycleIsOnlyForPoolsThatNeedIt(t *testing.T) {
 	f := newIIS(t, "OrdersPool", "Payments Api", "Calm")
 	f.start("OrdersPool", true)

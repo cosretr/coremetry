@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/iispool"
@@ -38,6 +39,7 @@ type Left struct {
 // TakeBackAll goes on from there.
 func (e *Engine) TakeBackAll(ctx context.Context, waiting func(until time.Time, pools []string)) (done []string, left []Left, err error) {
 	seen := map[string]bool{}
+	var patience time.Time // for pools that are restarting right now
 	for {
 		var b back
 		err := e.o.System.Locked(ctx, func() (err error) {
@@ -59,7 +61,17 @@ func (e *Engine) TakeBackAll(ctx context.Context, waiting func(until time.Time, 
 			return done, nil, nil
 		case err != nil:
 			return done, b.left, err
-		case len(b.soon) == 0:
+		}
+		if b.restarting && waiting != nil {
+			now := e.o.Now()
+			if patience.IsZero() {
+				patience = now.Add(overlapWait)
+			}
+			if now.Before(patience) && e.o.Sleep(ctx, 3*time.Second) == nil {
+				continue
+			}
+		}
+		if len(b.soon) == 0 {
 			return done, b.left, nil
 		}
 		if waiting != nil {
@@ -84,7 +96,14 @@ type back struct {
 	left  []Left
 	soon  []string // these lack only the time
 	until time.Time
+	// restarting — in one of left the new process runs already and the old one
+	// has not ended yet.
+	restarting bool
 }
+
+// overlapWait — IIS starts the new process of a pool first and then gives the
+// old one 90 seconds (shutdownTimeLimit) to end.
+const overlapWait = 100 * time.Second
 
 func (e *Engine) takeBack(ctx context.Context) (b back, err error) {
 	s, err := e.scene(ctx, nil, false)
@@ -157,6 +176,9 @@ func (e *Engine) takeBack(ctx context.Context) (b back, err error) {
 			l.Restart, l.Reason = false, "izleme geri alındı; IIS'in bunu okuduğu doğrulanamadığı için disallowRotationOnConfigChange=\"true\" ayarı duruyor"
 		case s.w.hidden:
 			l.Restart, l.Reason = false, "izleme geri alındı; havuzun süreçleri okunamadığı için disallowRotationOnConfigChange=\"true\" ayarı duruyor"
+		}
+		if l.Restart && slices.ContainsFunc(of(s.w.workers, p.Name), func(x Worker) bool { return fresh(x, r.Written) }) {
+			b.restarting = true
 		}
 		b.left = append(b.left, l)
 	}
