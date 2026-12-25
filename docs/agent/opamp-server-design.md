@@ -292,7 +292,7 @@ etkisizdir. Birleştirme: anahtar sırasıyla, `receivers` ve `service_names` de
 Geçersiz niyette ajan çalışanı değiştirmez, `FAILED` + neden bildirir. Uygulama başlarken `APPLYING`, bitince `APPLIED`.
 
 Anahtarlar bu sınıfta: `10-base-<ad>.yaml`, `20-env-<ortam>.yaml`, `40-fleet-<fleet>.yaml`, `80-host-<instance_uid>.yaml`
-(`<ad>` `[a-z0-9-]{1,63}`; ortam adındaki diğer karakterler `-` olur). `20-env` K13'ün "ortam" kapsamı için eklendi.
+(`<ad>` `[a-z0-9-]{1,63}`; ortam adı küçük harfe çevrilir, diğer karakterler `-` olur). `20-env` K13'ün "ortam" kapsamı için eklendi.
 `60-service` bu sınıfta kullanılmaz (`service.name` her ajanda aynıdır). Ajan anahtarın kapsamına bakmaz, yalnız sıralar.
 Son katman da kalkınca boş map yerine `00-base-default.yaml` gövdesi gider: `agent: on` + `instrumentation: auto`.
 Hiç konfig almamış, hiçbir katmanın da eşleşmediği ajana hiçbir şey gönderilmez.
