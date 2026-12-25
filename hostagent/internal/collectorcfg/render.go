@@ -126,6 +126,16 @@ func Render(in Input) ([]byte, string, error) {
 			}
 		}
 	}
+	// What the host itself reports carries the server's name as service.name
+	// (operator 2026-12-25); an application's own name stays: insert only
+	// fills a missing one.
+	name := c.HostName
+	if name == "" {
+		name = in.Host.Name
+	}
+	if name != "" {
+		resAttrs = append(resAttrs, m{"key": "service.name", "value": name, "action": "insert"})
+	}
 	if c.ServiceNamespace != "" {
 		resAttrs = append(resAttrs, m{"key": "service.namespace", "value": c.ServiceNamespace, "action": "upsert"})
 	}

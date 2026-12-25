@@ -1,8 +1,10 @@
 package embedcol
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +14,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.opentelemetry.io/collector/pdata/pmetric/pmetricotlp"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
@@ -25,9 +30,13 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func render(t *testing.T, gateway string, in collectorcfg.Input) string {
+func render(t *testing.T, gateway string, in collectorcfg.Input, receivers ...string) string {
 	t.Helper()
-	cfg, err := config.Parse([]byte("environment: prep\nreceivers:\n  collection_interval: 1s\n  otlp: \"off\"\ngateway:\n"+gateway), t.TempDir())
+	recv := `otlp: "off"`
+	if len(receivers) > 0 {
+		recv = receivers[0]
+	}
+	cfg, err := config.Parse([]byte("environment: prep\nreceivers:\n  collection_interval: 1s\n  "+recv+"\ngateway:\n"+gateway), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,6 +119,81 @@ func TestSendsHostMetrics(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q in the first request (%d bytes)\n%s", want, len(body), log.String())
 			return
+		}
+	}
+}
+
+// Host data carries the server's name as service.name; an application's own
+// name is never replaced (operator 2026-12-25).
+func TestServiceName(t *testing.T) {
+	seen := make(chan pmetric.ResourceMetrics, 100)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		req := pmetricotlp.NewExportRequest()
+		if err := req.UnmarshalProto(b); err != nil {
+			t.Error(err)
+		}
+		for _, rm := range req.Metrics().ResourceMetrics().All() {
+			seen <- rm
+		}
+	}))
+	defer srv.Close()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+	_, port, _ := net.SplitHostPort(addr)
+	b, err := os.ReadFile(render(t, "  endpoint: "+srv.URL+"\n  protocol: http\n  insecure: true\n  compress: false\n",
+		collectorcfg.Input{PerfCountersOff: true, Channels: []string{}}, "otlp: \"on\"\n  otlp_http_port: "+port+"\n  otlp_grpc_port: 0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "collector.yaml")
+	// The gRPC port is of no interest here and may be taken on this machine.
+	if err := os.WriteFile(file, bytes.ReplaceAll(b, []byte("127.0.0.1:4317"), []byte("127.0.0.1:0")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := child(ctx, "--config="+file)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { cancel(); _ = cmd.Wait() }()
+	send := func(metric, attrs string) {
+		body := `{"resourceMetrics":[{"resource":{"attributes":[` + attrs + `]},"scopeMetrics":[{"metrics":[{"name":"` + metric + `","gauge":{"dataPoints":[{"asInt":"1","timeUnixNano":"1"}]}}]}]}]}`
+		for ctx.Err() == nil {
+			resp, err := http.Post("http://"+addr+"/v1/metrics", "application/json", strings.NewReader(body))
+			if err == nil {
+				_ = resp.Body.Close()
+				if resp.StatusCode == http.StatusOK {
+					return
+				}
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	send("app.named", `{"key":"service.name","value":{"stringValue":"orders-api"}}`)
+	send("app.nameless", "")
+	want := map[string]string{"system.memory.utilization": "APP-01", "app.named": "orders-api", "app.nameless": "APP-01"}
+	for len(want) > 0 {
+		select {
+		case <-ctx.Done():
+			t.Fatalf("not received: %v", want)
+		case rm := <-seen:
+			name, _ := rm.Resource().Attributes().Get("service.name")
+			for _, sm := range rm.ScopeMetrics().All() {
+				for _, m := range sm.Metrics().All() {
+					if w, ok := want[m.Name()]; ok {
+						if name.AsString() != w {
+							t.Errorf("%s: service.name %q, want %q", m.Name(), name.AsString(), w)
+						}
+						delete(want, m.Name())
+					}
+				}
+			}
 		}
 	}
 }

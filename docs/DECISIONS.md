@@ -18985,3 +18985,12 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   `os.type` değerlerini ajan yazar; değerler aynı olduğundan sunucu Coremetry'de aynı kalır.
 - **Eski kurulumlar:** `collector.path` yazılıysa davranış ve üretilen ayar bayt bayt aynıdır. `collector.sha256` yalnız `path` ile geçerli.
 - **Bedel:** Collector sürümü artık ajanın sürümüyle gelir; güvenlik taraması bu bileşenleri de kapsar.
+
+## 2026-12-25 — v0.10.2708 — Sunucu verisinin servis adı bilgisayar adı
+
+**Karar (operatör, 2026-12-25):** Windows ajanının sunucudan topladığı veride (işlemci, bellek, disk, IIS, olay günlükleri)
+`service.name` bilgisayarın adıdır; ayar dosyasında `host_name` varsa o addır.
+
+- Ajan bugüne dek `service.name` göndermiyordu; alıcı taraf kendi varsayılanını yazıyordu ("otelcol", "unknown").
+- `resource` işlemcisinde `insert`: uygulamanın kendi `service.name` değeri ezilmez, yalnız eksikse dolar.
+- `collector.path` ile ayrı Collector kullanan eski kurulumlar da aynı adı gönderir.

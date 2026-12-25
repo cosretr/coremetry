@@ -53,13 +53,13 @@ func RenderFor(cfg *config.Config, logger *log.Logger) ([]byte, string, error) {
 // the same values resourcedetection reports, so a server that moves to the
 // built-in one stays the same host in Coremetry.
 func collectorHost(cfg *config.Config, logger *log.Logger) collectorcfg.Host {
-	if !cfg.Collector.Embedded() {
-		return collectorcfg.Host{}
-	}
 	h := collectorcfg.Host{OSType: runtime.GOOS}
 	var err error
 	if h.Name, err = os.Hostname(); err != nil && logger != nil {
 		logger.Printf("host.name unknown: %v", err)
+	}
+	if !cfg.Collector.Embedded() { // the rest comes from its own resourcedetection
+		return collectorcfg.Host{Name: h.Name}
 	}
 	if h.ID, err = platform.HostID(); err != nil && logger != nil {
 		logger.Printf("host.id unknown: %v", err)

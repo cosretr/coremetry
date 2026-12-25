@@ -18,6 +18,7 @@ require (
 	go.opentelemetry.io/collector/exporter/otlpexporter v0.167.0
 	go.opentelemetry.io/collector/exporter/otlphttpexporter v0.167.0
 	go.opentelemetry.io/collector/otelcol v0.167.0
+	go.opentelemetry.io/collector/pdata v1.73.0
 	go.opentelemetry.io/collector/processor v1.73.0
 	go.opentelemetry.io/collector/processor/batchprocessor v0.167.0
 	go.opentelemetry.io/collector/processor/memorylimiterprocessor v0.167.0
@@ -160,7 +161,6 @@ require (
 	go.opentelemetry.io/collector/internal/sharedcomponent v0.167.0 // indirect
 	go.opentelemetry.io/collector/internal/statusutil v0.167.0 // indirect
 	go.opentelemetry.io/collector/internal/telemetry v0.167.0 // indirect
-	go.opentelemetry.io/collector/pdata v1.73.0 // indirect
 	go.opentelemetry.io/collector/pdata/pprofile v0.167.0 // indirect
 	go.opentelemetry.io/collector/pdata/testdata v0.167.0 // indirect
 	go.opentelemetry.io/collector/pdata/xpdata v0.167.0 // indirect

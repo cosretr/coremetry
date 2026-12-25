@@ -98,6 +98,12 @@ Restart-Service coremetry-agent
 
 Sunucu Coremetry'de aynı sunucu olarak kalır. Veri geldiğini gördükten sonra `otelcol-contrib.exe` kaldırılabilir.
 
+## Veride görünen adlar
+
+- Sunucunun kendi verisinde (işlemci, bellek, disk, IIS, olay günlükleri) hem sunucu adı hem servis adı bilgisayarın adıdır. Başka bir ad
+  için ayar dosyasına `host_name: <ad>` yazıp servisi yeniden başlatın.
+- Uygulamanın servis adını uygulama verir (`OTEL_SERVICE_NAME`); ajan bu adı değiştirmez, yalnız ad hiç yoksa bilgisayarın adını yazar.
+
 ## Durdurma ve kaldırma
 
 | Komut | Etkisi |

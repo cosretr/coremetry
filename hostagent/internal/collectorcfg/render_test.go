@@ -95,10 +95,13 @@ func TestRenderEmbedded(t *testing.T) {
 	if strings.Contains(out, "resourcedetection") {
 		t.Error("resourcedetection rendered for the built-in Collector")
 	}
+	if got["service.name"] != "APP-01" {
+		t.Errorf("service.name %q, want the server's name", got["service.name"])
+	}
 	if got["host.name"] != "APP-01" || got["host.id"] != "guid-1" || got["os.type"] != "windows" || got["deployment.environment.name"] != "prep" {
 		t.Errorf("attrs %v", got)
 	}
-	if _, got = render(y+"host_name: web-01\n", Host{Name: "APP-01", OSType: "windows"}); got["host.name"] != "web-01" {
+	if _, got = render(y+"host_name: web-01\n", Host{Name: "APP-01", OSType: "windows"}); got["host.name"] != "web-01" || got["service.name"] != "web-01" {
 		t.Errorf("host_name ignored: %v", got)
 	} else if _, ok := got["host.id"]; ok {
 		t.Error("unknown host.id rendered")

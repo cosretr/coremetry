@@ -335,12 +335,13 @@ environment: %s
 		t.Fatalf("eventcreate: %v: %s", err, out)
 	}
 	postSpan(t, "http://127.0.0.1:4318/v1/traces", spanName, 60*time.Second)
-	want = []string{"system.cpu.utilization", "system.memory.utilization", "windows.system.processor_queue_length", marker, spanName}
+	machine, _ := os.Hostname()
+	want = []string{"system.cpu.utilization", "system.memory.utilization", "windows.system.processor_queue_length", marker, spanName,
+		`{"key":"service.name","value":{"stringValue":"` + machine + `"}}`}
 	if wantIIS {
 		want = append(want, `"iis.`)
 	}
 	waitSink(t, sinkOut, size.Size(), want, 3*time.Minute)
-	machine, _ := os.Hostname()
 	for _, id := range []string{guid, machine, `"os.type"`, `"deployment.environment.name"`} {
 		if !strings.Contains(sinkLine(t, sinkOut, spanName), id) {
 			t.Errorf("built-in Collector: %q missing next to the span", id)
