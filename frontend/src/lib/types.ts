@@ -11728,7 +11728,8 @@ export interface HostRow {
   zone?: string;
   services: string[];
   cpuPct: number;
-  memBytes: number;
+  hasCpu?: boolean; // false = no CPU metric (cpuPct 0 is then not a reading)
+  memBytes: number; // 0 = no memory metric
   memPct: number; // 0 when no memory limit is reported
   memTotalBytes?: number; // host physical memory (system.memory.usage); absent = no host-level reading
   up: boolean;

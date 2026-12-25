@@ -31,6 +31,8 @@ describe('isPathAllowed — list pages reach their detail routes', () => {
     ['/databases', '/database'],
     // v0.10.135 — /entity (node/namespace/workload detayı) /pod'un kardeşi.
     ['/clusters', '/entity'],
+    // 2026-12-25 — /hosts satırı host'un entity sayfasını açar.
+    ['/hosts', '/entity'],
   ];
   for (const [granted, detail] of cases) {
     it(`${granted} grants ${detail}`, () => {
