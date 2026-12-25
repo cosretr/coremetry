@@ -122,6 +122,9 @@ gecikmeyle (0–60 sn; HTTP ajanında 0–30 sn + poll) gider. Beklemeyenler: ba
 geri alma (katman satırında `last_action = rollback`), sonucu `agent: off` olan konfig. Bekletme sunucudadır: gövde saklanmaz, süre dolunca o anki katmanlar yeniden çözülür; araya giren
 yayın eskisinin yerini alır ama süreyi baştan başlatmaz, kopan ajan yeniden bağlanınca güncel konfigi hemen alır. Beklerken
 `desired_hash` değişmez, durum `pending` kalır. Ajanın kendi geri dönüşü yereldir, gecikmesi yoktur.
+*Yeniden bağlanan ajan* (v0.10.2705, `staleLocked`): pod'un elindeki katmanlar ajanın kaydından eskiyse ve uyguladığından başka bir
+konfig veriyorsa gönderilmez; pod katmanları hemen yeniden okur. Yoksa başka pod'da kapatılan ajan 30 sn'ye kadar yeniden açılırdı.
+Konfig aynıysa okuma yapılmaz.
 
 **K4 — Kimlik: ayrı kayıt token'ı (`cma_`), `internal/auth`'a dokunulmaz.** `internal/opamp/token.go`
 `api_tokens` desenini kopyalar: sha256, 30 sn tazeleme, iptalde pub/sub ile anında invalidate. `OnConnecting`

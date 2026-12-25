@@ -283,11 +283,27 @@ func (s *Server) sendConfig(ctx context.Context, c types.Connection, a *agentSta
 // managedCaps — remote config yalnız Coremetry ajanına teklif edilir.
 var managedCaps = serverCaps | uint64(protobufs.ServerCapabilities_ServerCapabilities_OffersRemoteConfig)
 
+// staleLocked — a.mu tutulurken: eldeki katman görüntüsü ajanın kaydından eski
+// ve ajanın uyguladığından BAŞKA bir konfig mi veriyor? Ajan başka pod'da
+// kapatılmış ya da az önce yeni UID almış olabilir; eski görüntü onu yeniden
+// açardı. Uyguladığıyla aynıysa okuma istenmez: pod yeniden başlayınca topluca
+// bağlanan ajanlar ClickHouse'u yormaz.
+func (a *agentState) staleLocked(snap *configSnapshot) bool {
+	if a.row.AppliedHash == "" || (snap != nil && !snap.at.Before(a.needConfig)) {
+		return false
+	}
+	if snap == nil {
+		return true
+	}
+	_, hash := opamp.DesiredConfig(snap.layers, opamp.Target{Env: a.row.Env, Fleet: a.row.Fleet, UID: a.uid}, true)
+	return hash != a.row.AppliedHash
+}
+
 // offerLocked — a.mu tutulurken: istenen konfig değiştiyse satıra işler,
 // gönderilmesi gerekiyorsa mesajı döner. changed → satır yazılmalı.
 func (s *Server) offerLocked(a *agentState, now time.Time) (rc *protobufs.AgentRemoteConfig, changed bool) {
 	snap := s.config.Load()
-	if snap == nil || !a.registered || a.rejected || a.gone || snap.at.Before(a.needConfig) || !opamp.ManagedAgent(a.row.AgentKind, a.row.Capabilities) {
+	if snap == nil || !a.registered || a.rejected || a.gone || a.staleLocked(snap) || !opamp.ManagedAgent(a.row.AgentKind, a.row.Capabilities) {
 		return nil, false
 	}
 	target := opamp.Target{Env: a.row.Env, Fleet: a.row.Fleet, UID: a.uid}

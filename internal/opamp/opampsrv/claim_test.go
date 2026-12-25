@@ -423,3 +423,47 @@ func TestCommitLayerMarksAbortedRevision(t *testing.T) {
 		t.Fatalf("satır %+v, yayına girmeyen %v, geçmiş %+v", row, never, f.revs)
 	}
 }
+
+// v0.10.2705: ajan başka pod'da kapatıldı, bu pod'un katman görüntüsü henüz
+// eski (bildirim kayıp, tik gelmedi). Yeniden bağlanan ajana eski "açık" konfig
+// gitmez; pod hemen yeniden okur, güncel konfig zaten uygulanmıştır.
+func TestReconnectNeverGetsStaleConfig(t *testing.T) {
+	for _, http := range []bool{false, true} {
+		h := newHarness(t, Options{ConfigEvery: time.Hour, HTTPPoll: 50 * time.Millisecond})
+		uid, _ := uuid.NewV7()
+		env := opamp.Selector{Env: testEnv}
+		h.store.put(t, opamp.ScopeEnv, "", env, "agent: on\n")
+		if err := h.srv.refreshConfig(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		stale := h.srv.config.Load()
+		h.store.put(t, opamp.ScopeHost, "h", opamp.Selector{Env: testEnv, UID: uid.String()}, offBody)
+		layers, err := ActiveLayers(context.Background(), h.store, mustLayers(t, h.store))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, off := opamp.DesiredConfig(layers, opamp.Target{Env: testEnv, UID: uid.String()}, true)
+		h.store.mu.Lock()
+		h.store.rows[uid.String()] = chstore.OpampAgentRow{InstanceUID: uid.String(), Env: testEnv, AgentKind: opamp.WindowsAgentKind,
+			FirstSeen: time.Now().Add(-time.Hour), DesiredHash: off, AppliedHash: off, ConfigStatus: "applied", Pod: "pod-x", Transport: "ws"}
+		h.store.mu.Unlock()
+
+		w := startWin(t, h.hs.URL, winOpts{uid: uid, http: http, status: appliedStatus(off)})
+		h.connected(uid)
+		h.waitFor("taze okuma", func() bool { return h.srv.config.Load() != stale })
+		time.Sleep(200 * time.Millisecond)
+		neverOn(t, w)
+		if r := h.state(uid); r.AppliedHash != off || r.DesiredHash != off {
+			t.Fatalf("http=%v: istenen %s, uygulanan %s, beklenen %s", http, r.DesiredHash, r.AppliedHash, off)
+		}
+	}
+}
+
+func mustLayers(t *testing.T, st ConfigStore) []chstore.OpampConfigLayer {
+	t.Helper()
+	rows, err := st.ListOpampConfigLayers(context.Background(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}

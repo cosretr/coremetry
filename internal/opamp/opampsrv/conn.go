@@ -89,7 +89,7 @@ type agentState struct {
 	left       bool // AgentDisconnect geldi
 	carried    bool // satır devralınan bağlantıdan geldi, CH'de bağlı görünüyor
 	msgs       uint64
-	needConfig time.Time // bundan eski katman görüntüsüyle konfig gönderilmez
+	needConfig time.Time // kayıt anı: bundan eski katman görüntüsü ajanın konfigini değiştirmez (staleLocked)
 	token      opamp.TokenInfo
 	row        chstore.OpampAgentRow
 	loaded     bool // CH anahtar okuması yapıldı
@@ -195,14 +195,13 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		resp.Flags |= uint64(protobufs.ServerToAgentFlags_ServerToAgentFlags_ReportFullState)
 		return resp
 	}
-	known := a.loaded
 	if !a.loaded {
 		prior, ok, err := s.store.LoadOpampAgent(ctx, key)
 		if err != nil {
 			log.Printf("[opamp] %s önceki satır okunamadı: %v", key, err)
 			a.row.Health = -1
 		} else if ok {
-			a.row, known = prior, true
+			a.row = prior
 			if prior.Connected && prior.Transport == "ws" && prior.Pod != "" && prior.Pod != s.opt.PodID && a.proc != "" {
 				s.announceClaim(a, now)
 			}
@@ -267,9 +266,11 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		}
 	}
 
-	if !a.registered {
+	joined := !a.registered
+	if joined {
 		a.registered = true
 		a.synced = false // yeniden bağlanan ajanın ilk ayarı beklemez
+		a.needConfig = time.Now()
 		if a.row.FirstSeen.IsZero() || a.row.FirstSeen.Unix() <= 0 {
 			a.row.FirstSeen = now
 		}
@@ -282,13 +283,6 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 				DetailJSON: detail(map[string]any{"transport": cs.transport, "token_id": cs.token.ID, "replaced": a.carried})})
 		}
 		changed = true
-	}
-	if !known && a.row.AppliedHash != "" {
-		// Satırı olmayan ama konfig uygulamış ajan: az önce yeni UID almış
-		// olabilir. Taşınan host katmanını içermeyen eski görüntüyle konfig
-		// gönderilmez (kapalı Collector açılırdı).
-		a.needConfig = time.Now()
-		s.waits.add("", 0) // döngü hemen yeniden okur ve iter (HTTP: sonraki poll)
 	}
 	if m.GetAgentDisconnect() != nil {
 		a.row.Connected = false
@@ -306,6 +300,9 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		resp.Capabilities = managedCaps
 		rc, ch := s.offerLocked(a, now)
 		resp.RemoteConfig = rc
+		if joined && a.staleLocked(s.config.Load()) {
+			s.waits.add("", 0) // döngü hemen yeniden okur ve iter (HTTP: sonraki poll)
+		}
 		changed = changed || ch
 	}
 	if changed {
