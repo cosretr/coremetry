@@ -1,6 +1,7 @@
 package chstore
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -27,12 +28,32 @@ func TestEveryCHSpanCarriesPoolLabel(t *testing.T) {
 	src := string(b)
 
 	starts := strings.Count(src, "selfobs.Tracer().Start(")
-	labels := strings.Count(src, `attribute.String("coremetry.ch_pool", t.pool)`)
+	labels := strings.Count(src, "t.spanAttrs(ctx, q)")
 	if starts != labels {
-		t.Errorf("%d span kurucusu var ama %d tanesi havuz etiketi taşıyor — etiketsiz yolun trafiği ölçümde GÖRÜNMEZ", starts, labels)
+		t.Errorf("%d span kurucusu var ama %d tanesi ortak öznitelikleri (havuz + iş etiketi) taşıyor — etiketsiz yolun trafiği ölçümde GÖRÜNMEZ", starts, labels)
 	}
 	if starts == 0 {
 		t.Fatal("span kurucusu bulunamadı — test deseni kodla uyumsuz")
+	}
+}
+
+// Hata span'ı, sorguyu KİMİN koşturduğunu da söyler (prod: worker'da on
+// binlerce "context deadline exceeded", hangi işin düştüğü okunamıyordu).
+func TestCHSpanAttrsCarryQueryTag(t *testing.T) {
+	c := &tracedConn{pool: poolMain}
+	get := func(ctx context.Context) map[string]string {
+		out := map[string]string{}
+		for _, kv := range c.spanAttrs(ctx, "SELECT 1") {
+			out[string(kv.Key)] = kv.Value.AsString()
+		}
+		return out
+	}
+	tagged := get(WithQueryTag(context.Background(), "worker:topology"))
+	if tagged["coremetry.query_tag"] != "worker:topology" || tagged["coremetry.ch_pool"] != poolMain || tagged["db.statement"] != "SELECT 1" {
+		t.Errorf("etiketli span öznitelikleri eksik: %v", tagged)
+	}
+	if _, ok := get(context.Background())["coremetry.query_tag"]; ok {
+		t.Error("etiketsiz çağrı boş öznitelik yazmamalı")
 	}
 }
 

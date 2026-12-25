@@ -776,10 +776,10 @@ func main() {
 		go monitor.New(store, notifier, lockImpl).Start(chstore.WithQueryTag(ctx, "worker:monitor"))
 
 		// ── Exception inbox refresher ───────────────────────────────────
-		go runExceptionRefresher(ctx, store, lockImpl)
+		go runExceptionRefresher(chstore.WithQueryTag(ctx, "worker:exceptions"), store, lockImpl)
 
 		// ── Service team deriver (owner/sre team from span attrs) ───────
-		go runServiceTeamDeriver(ctx, store, lockImpl, teamVMRef.Load)
+		go runServiceTeamDeriver(chstore.WithQueryTag(ctx, "worker:service-teams"), store, lockImpl, teamVMRef.Load)
 
 		// ── Topology aggregator ─────────────────────────────────────────
 		topology.New(store, 5*time.Minute, 1*time.Hour, lockImpl).Start(chstore.WithQueryTag(ctx, "worker:topology"))
@@ -926,7 +926,7 @@ func main() {
 	// not on any hot path. Living in the worker Deployment is a
 	// natural fit.
 	if mode.worker {
-		go store.StartRetentionEnforcer(ctx, time.Hour, lockImpl)
+		go store.StartRetentionEnforcer(chstore.WithQueryTag(ctx, "worker:retention"), time.Hour, lockImpl)
 		go store.StartAIChatSweeper(ctx, time.Hour, lockImpl)      // v0.10.561 — saved_views(page='ai-chat') süpürücüsü
 		go store.StartSkipMatWorker(ctx, 30*time.Second, lockImpl) // v0.10.2424 — arka plan MATERIALIZE INDEX|PROJECTION
 		go store.StartTraceThinningShadow(ctx, lockImpl)           // v0.10.2440 — trace inceltme gölge tahmini (silme yok)
@@ -1651,12 +1651,12 @@ func main() {
 	// Configured()=false (no API key) silently noops the worker.
 	// v0.5.488 — worker-only.
 	if mode.worker {
-		go anomaly.NewProblemExplainer(store, copilotSvc, lockImpl).Start(ctx)
+		go anomaly.NewProblemExplainer(store, copilotSvc, lockImpl).Start(chstore.WithQueryTag(ctx, "worker:problem-explainer"))
 		// v0.9.415 (operatör istegi) — P1 exception gruplarına proaktif
 		// kök-sebep özeti: inbox'a "anonslanan" grup, operatör tıklamadan
 		// trace+log soruşturmalı CoSRE özetiyle gelir. Aynı leader-lock /
 		// Active() / kota-devre-kesici disiplinleri.
-		go anomaly.NewExceptionExplainer(store, logsStore, copilotSvc, lockImpl).Start(ctx)
+		go anomaly.NewExceptionExplainer(store, logsStore, copilotSvc, lockImpl).Start(chstore.WithQueryTag(ctx, "worker:exception-explainer"))
 		// v0.9.437 (öneri #2) — P1 exception ANONSU: inbox'ın P1 formülünü
 		// geçen grup, team-routing mail zincirinin ikiziyle owner+SRE
 		// takımlarına maillenir (tc.Enabled tek kapı; notification_log
@@ -1678,22 +1678,22 @@ func main() {
 			}
 			return notify.OracleGroupRef{SourceID: st.Source.ID, SourceName: st.Source.Name, LastHour: st.LastHour}, true
 		})
-		go exNotifier.Start(ctx)
+		go exNotifier.Start(chstore.WithQueryTag(ctx, "worker:exception-notifier"))
 		// v0.10.1533 (Problem standardı R5, D7) — P3 özeti: enforce kipinde
 		// özete düşen P3 bildirimleri günün özet saatlerinde tek mesajda gider
 		// (notify/digest.go). Lider kilitli; shadow/off kipinde kuyruk boş kalır.
-		go notifier.RunDigestLoop(ctx, lockImpl)
+		go notifier.RunDigestLoop(chstore.WithQueryTag(ctx, "worker:notify-digest"), lockImpl)
 		// Açılış bekletmesi (notify/open_hold.go): openHold=enforce iken
 		// bekletilen açılışları bırakır / düşürür. Lider kilitli; bekleyen küme
 		// notification_log işaretlerinden (kalıcı). shadow/off: işaret yok, no-op.
-		go notifier.RunOpenHoldLoop(ctx, lockImpl)
+		go notifier.RunOpenHoldLoop(chstore.WithQueryTag(ctx, "worker:notify-open-hold"), lockImpl)
 		// v0.10.2578 — ÇÖZÜLDÜ (notify/resolved_notify.go): açılışı gitmiş,
 		// P3 olmayan Problem'in kapanışı. Lider kilitli; resolvedNotify=shadow
 		// (varsayılan) hiçbir şey göndermez, yalnız karar işareti yazar.
-		go notifier.RunResolvedNotifyLoop(ctx, lockImpl)
+		go notifier.RunResolvedNotifyLoop(chstore.WithQueryTag(ctx, "worker:notify-resolved"), lockImpl)
 		// CoSRE Faz C1 — bildirim anında bitmemiş araştırma bitince Zoom
 		// mesajını düzenler / konuya tek yanıt (notify/sre_followup.go).
-		go notifier.RunInvestigationFollowUpLoop(ctx, lockImpl)
+		go notifier.RunInvestigationFollowUpLoop(chstore.WithQueryTag(ctx, "worker:notify-followup"), lockImpl)
 	}
 
 	// ── Root-cause synthesizer (rc #2, v0.8.x) ───────────────────────────────
@@ -1755,7 +1755,7 @@ func main() {
 		go srv.StartSubjectsDefaultFlip(ctx, lockImpl)
 		// v0.10.1282 — AI SRE üreticisi: YALNIZ worker (lider kilidi
 		// coremetry:lock:sre-enqueue); kuyruğa yazar, Problem'e dokunmaz.
-		go sre.StartEnqueuer(ctx, store, cacheImpl, lockImpl, srv.PublishSRE)
+		go sre.StartEnqueuer(chstore.WithQueryTag(ctx, "worker:sre-enqueue"), store, cacheImpl, lockImpl, srv.PublishSRE)
 	}
 	// v0.9.1281 — kanca bağlanır, ANCAK ŞİMDİ döngü başlar. Kanca kendi
 	// kapılarını taşıyor (AutoExplainEnabled / Active / kota devre-kesici
@@ -1926,7 +1926,7 @@ func main() {
 	}
 	var sreDone <-chan struct{}
 	if mode.sre {
-		sreDone = sre.StartDrain(ctx, sre.DrainDeps{
+		sreDone = sre.StartDrain(chstore.WithQueryTag(ctx, "worker:sre-drain"), sre.DrainDeps{
 			Deps: srv.MCPDeps(), Store: store, Cache: cacheImpl, Lock: lockImpl,
 			PodID: clusterSvc.MyID(), Version: Version, Mode: mode.name,
 			IdleExit: idleExitFor(mode), Publish: srv.PublishSRE,

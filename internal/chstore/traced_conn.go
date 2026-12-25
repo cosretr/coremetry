@@ -144,15 +144,28 @@ func recordCHError(span trace.Span, err error) {
 	span.SetStatus(codes.Error, selfobs.SafeAttr(err.Error()))
 }
 
+// spanAttrs — her CH span'ının ortak öznitelikleri. `coremetry.query_tag`,
+// query_log'daki log_comment'in aynısı (query_tag.go): "worker:topology",
+// "route:GET /api/traces" gibi SABİT iş / uç adı. Hata span'ından hangi arka
+// plan işinin düştüğü eskiden okunamıyordu (db.statement yalnız sorguyu
+// söyler, onu kimin koşturduğunu değil). Etiketsiz çağrıda öznitelik yok.
+func (t *tracedConn) spanAttrs(ctx context.Context, q string) []attribute.KeyValue {
+	out := make([]attribute.KeyValue, 0, 5)
+	out = append(out,
+		attribute.String("db.system", dbSystem),
+		attribute.String("db.statement", truncStmt(q)),
+		attribute.String("coremetry.ch_pool", t.pool))
+	if tag := QueryTag(ctx); tag != "" {
+		out = append(out, attribute.String("coremetry.query_tag", tag))
+	}
+	return out
+}
+
 func (t *tracedConn) Query(ctx context.Context, q string, args ...any) (driver.Rows, error) {
 	ctx = applyQueryTag(ctx)                  // v0.10.254 — log_comment etiketi
 	ctx, q, lwCancel := longWaitQuery(ctx, q) // v0.10.2466 — "daha uzun bekle" (long_wait.go); bayraksız no-op
 	ctx, span := selfobs.Tracer().Start(ctx, "clickhouse.query")
-	span.SetAttributes(
-		attribute.String("db.system", dbSystem),
-		attribute.String("db.statement", truncStmt(q)),
-		attribute.String("coremetry.ch_pool", t.pool),
-	)
+	span.SetAttributes(t.spanAttrs(ctx, q)...)
 	defer span.End()
 	rows, err := t.Conn.Query(ctx, q, args...)
 	recordCHError(span, err)
@@ -170,11 +183,7 @@ func (t *tracedConn) QueryRow(ctx context.Context, q string, args ...any) driver
 	ctx = applyQueryTag(ctx)                  // v0.10.254 — log_comment etiketi
 	ctx, q, lwCancel := longWaitQuery(ctx, q) // v0.10.2466 — long_wait.go
 	ctx, span := selfobs.Tracer().Start(ctx, "clickhouse.queryrow")
-	span.SetAttributes(
-		attribute.String("db.system", dbSystem),
-		attribute.String("db.statement", truncStmt(q)),
-		attribute.String("coremetry.ch_pool", t.pool),
-	)
+	span.SetAttributes(t.spanAttrs(ctx, q)...)
 	// QueryRow returns a Row; the Scan() happens later. We end the
 	// span immediately because the Row's lazy Scan can be invoked
 	// outside our reach. The span captures the dispatch, not the
@@ -190,11 +199,7 @@ func (t *tracedConn) QueryRow(ctx context.Context, q string, args ...any) driver
 func (t *tracedConn) Exec(ctx context.Context, q string, args ...any) error {
 	ctx = applyQueryTag(ctx) // v0.10.254 — log_comment etiketi
 	ctx, span := selfobs.Tracer().Start(ctx, "clickhouse.exec")
-	span.SetAttributes(
-		attribute.String("db.system", dbSystem),
-		attribute.String("db.statement", truncStmt(q)),
-		attribute.String("coremetry.ch_pool", t.pool),
-	)
+	span.SetAttributes(t.spanAttrs(ctx, q)...)
 	defer span.End()
 	err := t.Conn.Exec(ctx, q, args...)
 	recordCHError(span, err)
@@ -204,11 +209,7 @@ func (t *tracedConn) Exec(ctx context.Context, q string, args ...any) error {
 func (t *tracedConn) PrepareBatch(ctx context.Context, q string, opts ...driver.PrepareBatchOption) (driver.Batch, error) {
 	ctx = applyQueryTag(ctx) // v0.10.254 — log_comment etiketi
 	ctx, span := selfobs.Tracer().Start(ctx, "clickhouse.batch")
-	span.SetAttributes(
-		attribute.String("db.system", dbSystem),
-		attribute.String("db.statement", truncStmt(q)),
-		attribute.String("coremetry.ch_pool", t.pool),
-	)
+	span.SetAttributes(t.spanAttrs(ctx, q)...)
 	defer span.End()
 	b, err := t.Conn.PrepareBatch(ctx, q, opts...)
 	recordCHError(span, err)
@@ -218,12 +219,7 @@ func (t *tracedConn) PrepareBatch(ctx context.Context, q string, opts ...driver.
 func (t *tracedConn) AsyncInsert(ctx context.Context, q string, wait bool, args ...any) error {
 	ctx = applyQueryTag(ctx) // v0.10.254 — log_comment etiketi
 	ctx, span := selfobs.Tracer().Start(ctx, "clickhouse.async_insert")
-	span.SetAttributes(
-		attribute.String("db.system", dbSystem),
-		attribute.String("db.statement", truncStmt(q)),
-		attribute.Bool("clickhouse.async_wait", wait),
-		attribute.String("coremetry.ch_pool", t.pool),
-	)
+	span.SetAttributes(append(t.spanAttrs(ctx, q), attribute.Bool("clickhouse.async_wait", wait))...)
 	defer span.End()
 	err := t.Conn.AsyncInsert(ctx, q, wait, args...) //nolint:staticcheck // v0.10.638: WithAsync geçişi ingest async_insert sözleşmesine dokunur — ayrı dilim
 	recordCHError(span, err)
