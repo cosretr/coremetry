@@ -1,6 +1,6 @@
 # Spec: Sunucu logları için ayrı ClickHouse tablosu (`server_logs`)
 
-Durum: kararlar verildi (14 gün, kapsam = ajanın log hattının tamamı, sunucu başına tavan yok, yalnız Faz 1) · dilim 1–4 yazıldı ·
+Durum: kararlar verildi (3 gün, kapsam = ajanın log hattının tamamı, sunucu başına tavan yok, yalnız Faz 1) · dilim 1–4 yazıldı ·
 gerçek ajan + Collector + ClickHouse 24.8 ile uçtan uca denenmedi · operatör adımları: `docs/operator/server-logs.md` · 2026-12-25 · taban: v0.10.2711.
 
 **Uygulamada spec'ten ayrılanlar (kod esastır):**
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS server_logs (
   INDEX idx_srvlog_trace trace_id TYPE bloom_filter(0.01) GRANULARITY 4
 ) ENGINE = MergeTree() PARTITION BY toDate(time)
 ORDER BY (host_name, time)
-TTL toDate(time) + INTERVAL 14 DAY SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1
+TTL toDate(time) + INTERVAL 3 DAY SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1
 ```
 
 - Kolonlar `logs` ile aynı 13 kolon, aynı sıra (`store.go:2590-2610`): satır tipi ve okuma eşlemesi yeniden kullanılır.
@@ -124,12 +124,12 @@ TTL toDate(time) + INTERVAL 14 DAY SETTINGS index_granularity = 8192, ttl_only_d
   açılır. Bu düşük kipte CREATE olduğu gibi giderse tek düğümde yerel tablo doğar ve RoundRobin yazım öbür düğümlerde hata alır.
   O yüzden `spansIsExternalDistributed` ise ifade dilimden çıkarılır (yeni kod). Operatör `migrations/0018_server_logs.sql`'i elle
   koşar, TTL'i de orada değiştirir (sarmalayıcı TTL taşımaz); küme adı `discoverSpansCluster` ile bulunur. Prod'da `cluster_name` dolu mu: doğrulanmadı.
-- **Hacim (VARSAYIM, ölçülmedi; replika başına, 14 gün):**
+- **Hacim (VARSAYIM, ölçülmedi; replika başına, 3 gün):**
 
 | | 50 sunucu | 500 sunucu |
 |---|---|---|
-| Yalnız olay günlüğü (10 bin olay/sunucu/gün, ~1,2 KB) | 0,5 M satır/gün, ~1 GB | 5 M satır/gün, ~10 GB |
-| + uygulama logları (3 satır/sn/sunucu, ~400 B) | 13 M satır/gün, ~10 GB | 130 M satır/gün, 70-100 GB |
+| Yalnız olay günlüğü (10 bin olay/sunucu/gün, ~1,2 KB) | 0,5 M satır/gün, ~0,2 GB | 5 M satır/gün, ~2 GB |
+| + uygulama logları (3 satır/sn/sunucu, ~400 B) | 13 M satır/gün, ~2 GB | 130 M satır/gün, 15-21 GB |
 
   Filo açılmadan önce ilk 5 sunucuyla ölçülür (satır/gün, bayt/satır, sıkıştırma oranı); tablo bu sayıyla güncellenir.
 
@@ -144,7 +144,7 @@ TTL toDate(time) + INTERVAL 14 DAY SETTINGS index_granularity = 8192, ttl_only_d
   `cfgRefresh.Add("server-logs", …)`; ingest podları en geç 30 sn'de öğrenir
   (`main.go:576-583`). Kapatınca yönlendirme `logs`'a döner; tablodaki veri TTL'e dek kalır ama
   sayfada görünmez (okuma da eski yola döner), kart bunu yazar.
-- **Saklama:** kendi anahtarı `retention.server_logs`, varsayılan 14 gün (Karar 1). Dokunulan yerler: `RetentionSpec` alanı,
+- **Saklama:** kendi anahtarı `retention.server_logs`, varsayılan 3 gün (Karar 1). Dokunulan yerler: `RetentionSpec` alanı,
   `GetRetention` anahtar listesi (`retention.go:50-62`), `setRetention` planı, `EnforceRetention` tablosu + `overrideMap`,
   audit metni `retentionDetails` (`api.go:6924`; eklenmezse değişiklik audit'te boş görünür), Settings → Data retention satırı.
   Plan satırı EN SONA konur ve tablo yoksa hata sayılmaz, değer yine kaydedilir: `setRetention` ilk ALTER hatasında döner, ortadaki bir "tablo yok" hatası
@@ -204,7 +204,7 @@ tabloda alarm; `logs`'taki eski satırların taşınması; Linux ajanı; tabloyu
 
 ## Operatör kararları
 
-1. **Saklama varsayılanı.** Öneri: 14 gün, `retention.logs`'tan bağımsız anahtar. Alternatif: 7 (bugünkü log varsayılanı) ya da 30.
+1. **Saklama varsayılanı.** **Karar (operatör, 2026-12-25): 3 gün.** İlk öneri 14 gündü; `retention.logs`'tan bağımsız anahtar. Alternatif: 7 (bugünkü log varsayılanı) ya da 30.
 2. **Kapsam.** Öneri: ajanın log hattındaki her şey (olay günlüğü + uygulama logları) tek işaretle bu tabloya; hacim ajan
    tarafında kanal ve log anahtarıyla yönetilir. Alternatif: yalnız olay günlüğü (hacim yaklaşık 10 kat az, uygulama logları `logs`'ta kalır).
 3. **Log arama.** Öneri: Faz 1'de `/logs` değişmez, sunucu sayfası bölümü "Daha fazla" ile büyür; Faz 2'de `/logs`'a "Kaynak"

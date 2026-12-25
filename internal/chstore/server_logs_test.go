@@ -235,7 +235,7 @@ func TestServerLogsUnconfirmedAt(t *testing.T) {
 
 func TestServerLogsSettingHelpers(t *testing.T) {
 	for in, want := range map[string]time.Duration{
-		"": 14 * 24 * time.Hour, "bozuk": 14 * 24 * time.Hour, "0d": 14 * 24 * time.Hour,
+		"": 3 * 24 * time.Hour, "bozuk": 3 * 24 * time.Hour, "0d": 3 * 24 * time.Hour,
 		"30d": 30 * 24 * time.Hour, "48h": 48 * time.Hour,
 	} {
 		if got := serverLogsRetention(in); got != want {

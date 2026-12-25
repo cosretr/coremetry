@@ -24,7 +24,7 @@ import { retentionText, serverLogsState, serverLogsWarnings } from './serverLogs
 type Over = { enabled?: boolean; table?: Partial<ServerLogsStatus['table']>; pod?: Partial<ServerLogsStatus['pod']>; backend?: string };
 const status = ({ enabled = false, table, pod, backend = 'elasticsearch' }: Over = {}): ServerLogsStatus => ({
   settings: { enabled, ...(enabled ? { enabledSince: '2026-01-02T03:04:05Z' } : {}) },
-  retention: { value: '14d', isDefault: true, defaultDays: 14 },
+  retention: { value: '3d', isDefault: true, defaultDays: 3 },
   table: { ready: true, replicas: 2, withTable: 2, checked: true, ...table },
   logsBackend: backend,
   pod: { host: 'pod-a', ingestRole: true, routing: enabled, queued: 0, capacity: 100_000, accepted: 0, queueFull: 0, writeFailed: 0,
@@ -76,7 +76,7 @@ describe('ServerLogsCard', () => {
     const el = await render('viewer', status());
     expect(el.querySelector('[data-testid="server-logs-state"]')?.textContent).toContain('Kapalı');
     expect(el.querySelector('[data-testid="server-logs-prereq"]')?.textContent).toMatch(/logs: on.*merkezi Collector/s);
-    expect(el.textContent).toContain('14 gün (varsayılan)');
+    expect(el.textContent).toContain('3 gün (varsayılan)');
     expect(box().disabled).toBe(true);
     expect(el.querySelector('a[href="/settings/retention"]')).toBeNull();
   });

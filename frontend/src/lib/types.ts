@@ -168,7 +168,7 @@ export interface RetentionSpec {
   logs?: string;
   metrics?: string;
   profiles?: string;
-  /** Sunucu ajanlarının logları (server_logs tablosu); kayıt yoksa 14 gün. */
+  /** Sunucu ajanlarının logları (server_logs tablosu); kayıt yoksa 3 gün. */
   serverLogs?: string;
 }
 

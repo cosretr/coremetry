@@ -79,7 +79,7 @@ export function RetentionTab() {
         Per-signal TTL on the underlying ClickHouse tables. Older data is dropped
         on the next merge cycle. Leave a field blank to keep the current value
         (initial defaults come from the config file: spans 30d, logs 30d,
-        metrics 7d, profiles 7d; server logs 14d, used only when
+        metrics 7d, profiles 7d; server logs 3d, used only when
         Settings → Agents → Sunucu logları is on).
       </p>
 

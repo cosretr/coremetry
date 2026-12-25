@@ -92,7 +92,7 @@ func TestServerLogsSettingsRolesAndAudit(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &out); w.Code != http.StatusOK || err != nil {
 			t.Fatalf("%s GET → %d %v", role, w.Code, err)
 		}
-		if out.Settings.Enabled || out.Retention != (serverLogsRetentionInfo{"14d", true, 14}) ||
+		if out.Settings.Enabled || out.Retention != (serverLogsRetentionInfo{"3d", true, 3}) ||
 			!out.Table.Ready || !out.Table.Checked || out.LogsBackend != "elasticsearch" || !out.Pod.IngestRole || out.Pod.Routing {
 			t.Errorf("%s GET gövdesi: %s", role, w.Body)
 		}

@@ -28,9 +28,9 @@ import (
 // ServerLogsTable — çıplak tablo adı; kümede parçalar `_local`'dadır.
 const ServerLogsTable = "server_logs"
 
-// ServerLogsDefaultDays — saklama varsayılanı (operatör kararı: 14 gün,
+// ServerLogsDefaultDays — saklama varsayılanı (operatör kararı: 3 gün,
 // retention.logs'tan bağımsız). DDL ve EnforceRetention aynı sabiti okur.
-const ServerLogsDefaultDays = 14
+const ServerLogsDefaultDays = 3
 
 // serverLogsDDL — boot kataloğundaki CREATE (canonicalTables).
 // migrations/0018_server_logs.sql bunun küme hâlidir (test eşitliği pinler).

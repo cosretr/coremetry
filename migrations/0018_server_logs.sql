@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS server_logs_local ON CLUSTER uptrace_all (
 ) ENGINE = ReplicatedMergeTree('/clickhouse/tables/{shard}/server_logs', '{replica}')
 PARTITION BY toDate(time)
 ORDER BY (host_name, time)
-TTL toDate(time) + INTERVAL 14 DAY
+TTL toDate(time) + INTERVAL 3 DAY
 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1;
 
 CREATE TABLE IF NOT EXISTS server_logs ON CLUSTER uptrace_all AS server_logs_local

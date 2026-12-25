@@ -156,7 +156,7 @@ func serverLogsBecameReady(prev, next ServerLogsState) bool {
 }
 
 // serverLogsReapplyRetention — sonradan kurulan replika tabloyu CREATE'teki
-// 14 günle alır; kayıtlı saklama süresi yeniden uygulanır (TTL her replikada
+// 3 günle alır; kayıtlı saklama süresi yeniden uygulanır (TTL her replikada
 // güncelse ALTER yok). Geçişi bütün podlar görür: rastgele gecikme, ilk podun
 // ALTER'ından sonrakilerin atlamasını sağlar. Yenileyici beklemez. Değişken:
 // testler araya girer.

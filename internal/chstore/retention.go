@@ -33,7 +33,7 @@ type RetentionSpec struct {
 	Logs     string `json:"logs,omitempty"`
 	Metrics  string `json:"metrics,omitempty"`
 	Profiles string `json:"profiles,omitempty"`
-	// ServerLogs — server_logs tablosu (varsayılan 14 gün, logs'tan bağımsız).
+	// ServerLogs — server_logs tablosu (varsayılan 3 gün, logs'tan bağımsız).
 	ServerLogs string `json:"serverLogs,omitempty"`
 }
 

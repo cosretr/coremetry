@@ -1,7 +1,7 @@
 # Sunucu loglarını Coremetry'de ayrı tabloda tutmak
 
 Coremetry Windows ajanının gönderdiği loglar (olay günlükleri ve sunucudaki uygulamaların ajana verdiği loglar) istenirse ClickHouse'ta
-ayrı bir tabloya (`server_logs`) yazılır ve sunucu sayfasında oradan okunur. **Varsayılan kapalıdır.** Kayıtlar 14 gün saklanır.
+ayrı bir tabloya (`server_logs`) yazılır ve sunucu sayfasında oradan okunur. **Varsayılan kapalıdır.** Kayıtlar 3 gün saklanır.
 
 Loglar sayfası (`/logs`) bu özellikle değişmez: ana log deposunu okumaya devam eder. Aşağıdaki adlar ve adresler örnektir.
 
@@ -98,7 +98,7 @@ WHERE active AND table IN ('server_logs', 'server_logs_local')
 GROUP BY partition ORDER BY partition;
 ```
 
-Günlük disk × 14 gün × (toplam sunucu / ölçülen sunucu) kabaca gereken yerdir. Saklama süresi Settings → Data retention → **Server logs**
+Günlük disk × 3 gün × (toplam sunucu / ölçülen sunucu) kabaca gereken yerdir. Saklama süresi Settings → Data retention → **Server logs**
 satırından değişir.
 
 ## Log gelmiyorsa

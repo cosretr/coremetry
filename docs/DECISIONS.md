@@ -19056,7 +19056,7 @@ yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:
 ## 2026-12-25 — Sunucu logları ayrı ClickHouse tablosunda (`server_logs`), varsayılan kapalı
 
 **Karar (operatör, 2026-12-25):** Windows ajanının log hattından gelen her şey (olay günlükleri + uygulama logları), anahtar açıkken
-`logs` yerine ayrı `server_logs` tablosuna yazılır. Saklama 14 gün, kendi anahtarıyla (`retention.server_logs`). Sunucu başına tavan yok.
+`logs` yerine ayrı `server_logs` tablosuna yazılır. Saklama 3 gün, kendi anahtarıyla (`retention.server_logs`). Sunucu başına tavan yok.
 Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.md`; operatör adımları: `docs/operator/server-logs.md`.
 
 - **13. ham telemetri tablosu, bilinçli istisna.** `logs` bu okumaya uymuyor (`ORDER BY service_name`), saklaması ve tamponu ortak. Yeni tablo

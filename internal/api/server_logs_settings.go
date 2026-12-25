@@ -16,6 +16,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -34,7 +35,7 @@ func (s *Server) registerServerLogsSettingsRoutes(mux *http.ServeMux) {
 }
 
 type serverLogsRetentionInfo struct {
-	Value       string `json:"value"` // "14d"; kayıt yoksa varsayılan
+	Value       string `json:"value"` // "3d"; kayıt yoksa varsayılan
 	IsDefault   bool   `json:"isDefault"`
 	DefaultDays int    `json:"defaultDays"`
 }
@@ -83,7 +84,7 @@ func (s *Server) serverLogsResponse(ctx context.Context, st serverLogsStore, cur
 	resp := serverLogsSettingsResponse{
 		Settings: cur,
 		Retention: serverLogsRetentionInfo{
-			Value: "14d", IsDefault: true, DefaultDays: chstore.ServerLogsDefaultDays,
+			Value: fmt.Sprintf("%dd", chstore.ServerLogsDefaultDays), IsDefault: true, DefaultDays: chstore.ServerLogsDefaultDays,
 		},
 		Pod: serverLogsPod{
 			Host: host, IngestRole: !s.roleIngestOff,

@@ -123,8 +123,8 @@ func TestHostLogsSourceSelection(t *testing.T) {
 		{"pencere saklama dışında → ana depo", on, hostLogsFakeTable{rows: row}, hostLogsWindowQuery(ago(30*day), ago(20*day)), store, "ana depo", false, 0, 1, -1, false},
 
 		{"pencere saklamadan uzun, boş → ana depo", on, hostLogsFakeTable{own: steady}, hostLogsWindowQuery(ago(30*day), now), store, "ana depo", false, 1, 1, -1, false},
-		{"pencere saklamadan uzun, satır var → kapsam başı", on, hostLogsFakeTable{rows: row, own: []time.Time{ago(14*day - time.Second)}}, hostLogsWindowQuery(ago(30*day), now), table, "tablo", false, 1, 0, 14 * day, false},
-		{"pencere = saklama → not yok", on, hostLogsFakeTable{rows: row, own: []time.Time{ago(14*day - time.Second)}}, hostLogsWindowQuery(ago(14*day), now), table, "tablo", false, 1, 0, -1, false},
+		{"pencere saklamadan uzun, satır var → kapsam başı", on, hostLogsFakeTable{rows: row, own: []time.Time{ago(3*day - time.Second)}}, hostLogsWindowQuery(ago(30*day), now), table, "tablo", false, 1, 0, 3 * day, false},
+		{"pencere = saklama → not yok", on, hostLogsFakeTable{rows: row, own: []time.Time{ago(3*day - time.Second)}}, hostLogsWindowQuery(ago(3*day), now), table, "tablo", false, 1, 0, -1, false},
 		{"yazım logs'a dönmüş, boş → ana depo", unready, hostLogsFakeTable{own: steady}, recent, store, "ana depo", false, 1, 1, -1, false},
 		{"yazım logs'a dönmüş, satır var → şimdiye dek eksik olabilir", unready, hostLogsFakeTable{rows: row, own: steady}, recent, table, "tablo", false, 1, 0, 0, false},
 		{"yazım logs'a dönmüş, host hiç yok → logs: on ipucu yok", unready, hostLogsFakeTable{}, recent, store, "ana depo", false, 1, 1, -1, false},
