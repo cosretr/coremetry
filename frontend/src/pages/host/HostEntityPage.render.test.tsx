@@ -7,13 +7,14 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { EntityDetailResponse, HostDetail, HostStack } from '@/lib/types';
+import type { EntityDetailResponse, HostDetail, HostLogsResponse, HostStack } from '@/lib/types';
 
 const m = vi.hoisted(() => ({
   entity: null as unknown,
   detail: null as unknown,
   stack: null as unknown,
   logs: [] as unknown[],
+  events: null as unknown,
   charts: [] as { unit?: string; names: string[]; n: number[] }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -25,7 +26,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       entity: async () => { if (!m.entity) throw new Error('404 not found'); return m.entity; },
       hostDetail: async () => m.detail,
       hostStack: async () => m.stack,
-      logs: async (p: unknown) => { m.logs.push(p); return { total: 1, logs: [{ timestamp: 1e18, body: '{"provider":{"name":"Disk"},"message":"low space"}', attributes: {} }] }; },
+      hostLogs: async (p: unknown) => { m.logs.push(p); return m.events; },
       serviceRuntime: async () => ({ service: 'svc-orders', language: 'dotnet', os: 'windows' }),
     },
   };
@@ -57,6 +58,10 @@ const SYS: HostDetail = {
   ],
 };
 
+const EVENTS = {
+  total: 1, source: 'logs', logsBackend: 'elasticsearch',
+  logs: [{ timestamp: 1e18, body: '{"provider":{"name":"Disk"},"message":"low space"}', attributes: {} }],
+} as unknown as HostLogsResponse;
 const NO_STACK: HostStack = { host: 'win-host-01', kind: '', disks: [], diskIO: [], network: [] };
 const ser = (k: string, v: number) => ({ groupKey: [k], points: [{ time: NOW_S * 1e9, value: v }] });
 
@@ -82,8 +87,9 @@ async function mount(url: string): Promise<HTMLElement> {
   return host;
 }
 
-beforeEach(() => { m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = []; });
-afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
+beforeEach(() => { m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = []; m.events = EVENTS; });
+const unmount = () => { act(() => root?.unmount()); host?.remove(); host = null; root = null; };
+afterEach(unmount);
 
 describe('HostEntityPage', () => {
   it('host with system.* metrics: header, now block, host + process series (gap kept), services from entity ∪ metrics', async () => {
@@ -152,8 +158,7 @@ describe('HostEntityPage', () => {
     await wait();
     expect(m.logs).toHaveLength(1);
     // no own service name reported: the host name is the service
-    expect(m.logs[0]).toMatchObject({ service: 'win-host-01', severity: 17 });
-    expect((m.logs[0] as { search?: string }).search).toBeUndefined();
+    expect(m.logs[0]).toMatchObject({ host: 'win-host-01', service: 'win-host-01', severity: 17, limit: 10 });
     expect(el.textContent).toContain('low space');
   });
 
@@ -179,7 +184,56 @@ describe('HostEntityPage', () => {
     expect(new URLSearchParams(all.split('?')[1]).get('q')).toBe('host:"win-host-01"');
     await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent === 'Show')!.click(); });
     await wait();
-    expect(m.logs[0]).toMatchObject({ service: 'branch-web', search: 'host:"win-host-01"', severity: 17 });
+    expect(m.logs[0]).toMatchObject({ host: 'win-host-01', service: 'branch-web', severity: 17 });
+  });
+
+  const openEvents = async (events: Partial<HostLogsResponse>) => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    m.stack = { ...NO_STACK, kind: 'windows' } satisfies HostStack;
+    m.events = { ...EVENTS, ...events };
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent === 'Show')!.click(); });
+    await wait();
+    const sec = el.querySelector('[data-testid="host-windows"]')!;
+    return { sec, note: () => sec.querySelector('[data-testid="host-events-note"]')?.textContent ?? '',
+      more: () => [...sec.querySelectorAll('button')].find(b => b.textContent === 'Show more'), link: () => sec.querySelector('a[href^="/logs"]') };
+  };
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ ...EVENTS.logs[0], timestamp: 1e18 - i }));
+
+  it('main log store, nothing found: says that the agent needs logs: on; no "show more" there', async () => {
+    const e = await openEvents({ logs: [] });
+    expect(e.note()).toContain('No error events in this window');
+    expect(e.note()).toContain('logs: on');
+    expect(e.link()).toBeTruthy();
+    m.logs = [];
+    unmount();
+    const full = await openEvents({ logs: rows(10) });
+    expect(full.note()).toBe('');
+    expect(full.more()).toBeUndefined();
+  });
+
+  it('server log table: empty means no errors; the switch-on time is named only when the window starts before it', async () => {
+    const old = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    const e = await openEvents({ logs: [], source: 'server_logs', enabledSince: old });
+    expect(e.note()).toBe('No error events in this window');
+    unmount();
+    const fresh = await openEvents({ source: 'server_logs', logsBackend: 'clickhouse', enabledSince: new Date(Date.now() - 60_000).toISOString() });
+    expect(fresh.note()).toContain('Nothing before');
+    expect(fresh.link()).toBeTruthy(); // older rows are still in Logs
+    unmount();
+    const own = await openEvents({ source: 'server_logs', logsBackend: 'clickhouse', enabledSince: old });
+    expect(own.link()).toBeNull(); // these rows are not in Logs
+  });
+
+  it('server log table: "show more" reads the next step into a sortable table', async () => {
+    const e = await openEvents({ logs: rows(10), source: 'server_logs' });
+    m.events = { ...EVENTS, logs: rows(40), source: 'server_logs' };
+    await act(async () => { e.more()!.click(); });
+    await wait();
+    expect(m.logs.at(-1)).toMatchObject({ limit: 100 });
+    expect(e.sec.querySelectorAll('table[aria-label="Errors in the event log"] tbody tr')).toHaveLength(40);
+    expect(e.more()).toBeUndefined();
   });
 
   it('host without IIS or Windows counters: no extra sections', async () => {

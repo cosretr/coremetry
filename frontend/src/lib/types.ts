@@ -11834,6 +11834,14 @@ export interface HostStack {
   diskIO: SpanMetricSeries[];
   network: SpanMetricSeries[];
 }
+/** GET /api/hosts/logs — /api/logs biçimi + satırların kaynağı. Go: internal/api/host_logs.go. */
+export interface HostLogsResponse extends LogsResponse {
+  /** server_logs = ayrı sunucu logları tablosu; logs = ana log deposu. */
+  source: 'server_logs' | 'logs';
+  logsBackend: string;
+  /** server_logs iken: tablo bu andan beri doluyor (öncesi ana log deposunda). */
+  enabledSince?: string;
+}
 export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
 export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[] }
 
