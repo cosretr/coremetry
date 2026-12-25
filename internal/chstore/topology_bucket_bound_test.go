@@ -38,7 +38,7 @@ func topologyBucketReads(t *testing.T) []struct {
 		sql  string
 	}{
 		{"GetServiceGraphTopN (topology_edges_5m)",
-			funcBody(t, "repo.go", "func (s *Store) GetServiceGraphTopN(")},
+			serviceGraphSQL(true, 300)},
 		// Saf builder — kaynak dilimlemeye gerek yok.
 		{"serviceCallersAggSQL (çağıranlar)", serviceCallersAggSQL(100, false)},
 		{"GetServiceBlastRadius (etki alanı)",
@@ -147,7 +147,7 @@ func TestTopologyReadsAlignLowerBound(t *testing.T) {
 	// dilim, orada `<=` bilinçli — bkz. v0.9.1169 commit gövdesi), o
 	// yüzden gövde-kapsamlı.
 	for _, src := range []string{
-		funcBody(t, "repo.go", "func (s *Store) GetServiceGraphTopN("),
+		serviceGraphSQL(true, 300),
 		serviceCallersAggSQL(100, false),
 		funcBody(t, "blast_radius.go", "func (s *Store) GetServiceBlastRadius("),
 	} {

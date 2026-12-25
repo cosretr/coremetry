@@ -1773,6 +1773,41 @@ func (s *Store) GetServiceGraph(ctx context.Context, service string, since time.
 	return s.GetServiceGraphTopN(ctx, service, since, from, to, 0)
 }
 
+// serviceGraphSQL — SAF: GetServiceGraphTopN okuması. Bind sırası: alt kova,
+// üst sınır, (oneService) servis × 2. topN <= 0 → LIMIT yok.
+//
+// LIMIT, SETTINGS'ten ÖNCE gelmek zorunda: tavan eskiden bitmiş sorgunun
+// SONUNA ekleniyordu ve topN'li her çağrı 62 (syntax error) ile düşüyordu
+// (sre bağımlılık kanıtı 20, kök neden kenarları 500, servis grafiği 300).
+//
+// FINAL on the ReplacingMergeTree so the SAME (time_bucket,
+// parent_service, child_node, node_kind, protocol) tuple
+// doesn't double-count across version revisions. The
+// version field deduplicates within bucket; aggregation
+// across buckets (sum / sumIf / sum) yields window totals.
+func serviceGraphSQL(oneService bool, topN int) string {
+	svcWhere, limit := "", ""
+	if oneService {
+		svcWhere = " AND (parent_service = ? OR child_node = ?)"
+	}
+	if topN > 0 {
+		limit = fmt.Sprintf("\n\t\tLIMIT %d", topN)
+	}
+	return `
+		SELECT parent_service                         AS source,
+		       child_node                             AS target,
+		       sum(calls)                             AS call_count,
+		       sum(errors) * 100.0 / nullIf(sum(calls), 0) AS error_rate,
+		       sum(sum_duration_ns) / nullIf(sum(calls), 0) / 1e6 AS avg_ms
+		FROM topology_edges_5m FINAL
+		WHERE time_bucket >= ? AND time_bucket < ?` + svcWhere + `
+		  AND ` + TopoCallEdgeFilterSQL + `
+		  AND parent_service != child_node
+		GROUP BY parent_service, child_node
+		ORDER BY call_count DESC` + limit + `
+		SETTINGS max_execution_time = 10`
+}
+
 // GetServiceGraphTopN returns at most `topN` highest-traffic edges
 // (by call count). topN <= 0 disables the cap. Without a cap, a
 // large fleet (>500 services) regularly produces 5k+ edges, which
@@ -1809,34 +1844,11 @@ func (s *Store) GetServiceGraphTopN(ctx context.Context, service string, since t
 	// alignBucketStart doc bloğu.
 	bucketStart := startTime.Truncate(5 * time.Minute)
 
-	svcWhere := ""
 	args := []any{bucketStart, endTime}
 	if service != "" {
-		svcWhere = " AND (parent_service = ? OR child_node = ?)"
 		args = append(args, service, service)
 	}
-
-	// FINAL on the ReplacingMergeTree so the SAME (time_bucket,
-	// parent_service, child_node, node_kind, protocol) tuple
-	// doesn't double-count across version revisions. The
-	// version field deduplicates within bucket; aggregation
-	// across buckets (sum / sumIf / sum) yields window totals.
-	sql := `
-		SELECT parent_service                         AS source,
-		       child_node                             AS target,
-		       sum(calls)                             AS call_count,
-		       sum(errors) * 100.0 / nullIf(sum(calls), 0) AS error_rate,
-		       sum(sum_duration_ns) / nullIf(sum(calls), 0) / 1e6 AS avg_ms
-		FROM topology_edges_5m FINAL
-		WHERE time_bucket >= ? AND time_bucket < ?` + svcWhere + `
-		  AND ` + TopoCallEdgeFilterSQL + `
-		  AND parent_service != child_node
-		GROUP BY parent_service, child_node
-		ORDER BY call_count DESC
-		SETTINGS max_execution_time = 10`
-	if topN > 0 {
-		sql += fmt.Sprintf("\n\t\tLIMIT %d", topN)
-	}
+	sql := serviceGraphSQL(service != "", topN)
 
 	rows, err := s.telemetryReadConn().Query(ctx, sql, args...)
 	if err != nil {
