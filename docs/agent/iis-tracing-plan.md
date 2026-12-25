@@ -16,6 +16,21 @@ sunucu adı eklenmez, kurulumda değiştirilebilir. .NET Core havuzları listele
 | 1.21.0, .NET Framework 4.8, 64 ve 32 bit havuz | trace + metrik + giden HTTP geldi; GAC'li ve GAC'siz |
 | 64 bit süreçten 32 bit w3wp modül listesi | `LIST_MODULES_ALL` ister |
 
+### Üçüncü deneme: koruma ve bekleme süresi (10 havuz, iki Windows sürümü)
+| Ne | Sonuç |
+|---|---|
+| koruma 1, 3, 10, 20, 60 sn sonra kaldırıldı | 480 havuz-turunda 0 recycle |
+| yazdıktan 0 sn sonra recycle | 2025 imajında 10/10, 2022'de 0/10 yeni ayarla (iki imajdan biri kaçırıyor) |
+| yazdıktan 1–10 sn sonra recycle | 100/100 yeni ayarla |
+| havuz yeniden başladıktan sonra koruma kaldırma | 0 recycle |
+| WAS 5172 + 5053 ("could not read / process the change") | bir imajda 1 kez: dosya değiştirilirken okuyamadı |
+
+**Bağlayıcı kural (son satırdan):** WAS bir yazışı kaçırabilir. O durumda korumanın kaldırıldığı yazış, WAS'ın gözünde
+"değişken değişti, koruma yok" olur ve havuz recycle olur. Bu yüzden koruma, süreye bakılmaksızın, yalnız havuzun
+süreci yazıdan SONRA başlamışsa (yazma ve geri alma için aynı) ya da havuzun hiç süreci yoksa kaldırılır; `guardHold` ek alt
+sınırdır. Her yazıştan sonra `settle` içinde WAS 5053/5172 aranır; varsa aynı baytlar korumayla bir kez daha yazılır.
+"Şimdi yeniden başlat" ancak bundan sonra çalışır ve sonucu modül kanıtıyla doğrular.
+
 ## Sunucuya yazılanlar
 1. Paket: `<kurulum klasörü>\dotnet\1.21.0\` (Users okur). Exe'nin içinden açılır; indirme yok.
 2. GAC: `netfx\*.dll` + `netfx\<fx>\*.dll` + `.dll.link` hedefleri (üretici kuralı: domain-neutral ve strong-named
