@@ -49,7 +49,7 @@ func TestTopoWeightWrapsAllPasses(t *testing.T) {
 	i := strings.Index(body, "func (s *Store) WriteTopologyBucket(")
 	j := strings.Index(body[i+1:], "\nfunc ")
 	fn := body[i : i+1+j]
-	if n := strings.Count(fn, "s.conn.Exec(ctx, s.topoWeightSQL(`"); n != 4 {
+	if n := strings.Count(fn, "s.topoWeightSQL(`"); n != 4 {
 		t.Fatalf("WriteTopologyBucket: %d of 4 passes weighted", n)
 	}
 	if topoCallsSel(false) != "toUInt64(sum(calls)) AS total_calls,\n\t\t\t\ttoUInt64(sum(errors)) AS total_errors" {

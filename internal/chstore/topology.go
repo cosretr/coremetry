@@ -550,7 +550,8 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 	// fits even on a modest 4-8 GB CH. allow_experimental_analyzer
 	// off keeps grace_hash on the legacy planner where it's
 	// stable across 23.x→24.x.
-	if err := s.conn.Exec(ctx, s.topoWeightSQL(`
+	if err := s.execTopoJoin(ctx, end, func(part string) string {
+		return s.topoWeightSQL(`
 		INSERT INTO topology_edges_5m
 			(time_bucket, parent_service, child_node, node_kind,
 			 protocol, top_labels, distinct_labels, calls,
@@ -582,7 +583,7 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 			-- knew the legacy key and missed
 			-- deployment.environment.name emitters entirely. The new
 			-- spelling is also added for pre-v0.8.379 rows.
-			`+topoEnvChainSQL("c.")+` AS c_env
+			` + topoEnvChainSQL("c.") + ` AS c_env
 		SELECT
 			toDateTime(?, 'UTC') AS time_bucket,
 			p.service_name        AS parent_service,
@@ -615,19 +616,20 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 		FROM spans AS c
 		GLOBAL INNER JOIN (
 			SELECT trace_id, span_id, service_name,
-			       `+topoEnvChainSQL("")+` AS env
+			       ` + topoEnvChainSQL("") + ` AS env
 			FROM spans
-			WHERE time >= toDateTime(?, 'UTC') AND time < toDateTime(?, 'UTC')
+			WHERE time >= toDateTime(?, 'UTC') AND time < toDateTime(?, 'UTC')` + part + `
 		) AS p
 			ON p.trace_id = c.trace_id AND p.span_id = c.parent_id
 		WHERE c.time >= toDateTime(?, 'UTC') AND c.time < toDateTime(?, 'UTC')
 		  AND c.parent_id != ''
 		  AND p.service_name != c.service_name
-		  AND `+topoNoiseExcludeSQL("c.name")+`
+		  AND ` + topoNoiseExcludeSQL("c.name") + `
 		GROUP BY parent_service, child_node, protocol
 		SETTINGS max_execution_time = 180,
-		         `+s.topoJoinMemSettings()+`,
-		         distributed_product_mode = 'global'`),
+		         ` + s.topoJoinMemSettings() + `,
+		         distributed_product_mode = 'global'`)
+	},
 		bucketStart.Unix(),
 		uint64(time.Now().UnixNano()),
 		bucketStart.Unix(), end.Unix(),
@@ -1002,7 +1004,8 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 // — used by /api/topology (operation deep-dive view).
 func (s *Store) WriteTopologyOpBucket(ctx context.Context, bucketStart time.Time) error {
 	end := bucketStart.Add(5 * time.Minute)
-	if err := s.conn.Exec(ctx, `
+	if err := s.execTopoJoin(ctx, end, func(part string) string {
+		return `
 		INSERT INTO topology_op_edges_5m
 			(time_bucket, parent_service, parent_op,
 			 child_service, child_op, calls, version)
@@ -1018,16 +1021,17 @@ func (s *Store) WriteTopologyOpBucket(ctx context.Context, bucketStart time.Time
 		GLOBAL INNER JOIN (
 			SELECT trace_id, span_id, service_name, name
 			FROM spans
-			WHERE time >= toDateTime(?, 'UTC') AND time < toDateTime(?, 'UTC')
+			WHERE time >= toDateTime(?, 'UTC') AND time < toDateTime(?, 'UTC')` + part + `
 		) AS p
 			ON p.trace_id = c.trace_id AND p.span_id = c.parent_id
 		WHERE c.time >= toDateTime(?, 'UTC') AND c.time < toDateTime(?, 'UTC')
 		  AND c.parent_id != ''
-		  AND `+topoNoiseExcludeSQL("c.name")+`
+		  AND ` + topoNoiseExcludeSQL("c.name") + `
 		GROUP BY parent_service, parent_op, child_service, child_op
 		SETTINGS max_execution_time = 180,
-		         `+s.topoJoinMemSettings()+`,
-		         distributed_product_mode = 'global'`,
+		         ` + s.topoJoinMemSettings() + `,
+		         distributed_product_mode = 'global'`
+	},
 		bucketStart.Unix(),
 		uint64(time.Now().UnixNano()),
 		bucketStart.Unix(), end.Unix(),

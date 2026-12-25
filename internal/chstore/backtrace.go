@@ -46,15 +46,21 @@ func callersClusterExprs(target, spansCluster bool) (ins, sel, sub string) {
 // for the raw path (client_address can be high-card) carry
 // forward into the MV unchanged — the TTL keeps storage
 // bounded.
+//
+// Bellek: topoloji JOIN'leriyle AYNI disiplin (topoJoinMemSettings). Bu geçiş
+// v0.9.1190'da eski üçlüyle kalmıştı (tek kova, 4e9 eşik) ve kovayı 241
+// "While executing FillingRightJoinSide" ile düşürüyordu. Üç yüzdelik tek
+// quantilesExact durumundan okunur: değer aynı, grup belleği üçte bir.
 func (s *Store) WriteServiceCallersBucket(ctx context.Context, bucketStart time.Time) error {
 	end := bucketStart.Add(5 * time.Minute)
 	ins, sel, sub := callersClusterExprs(callersClusterCol.Load(), s.hasClusterCol) // v0.10.2584
-	return s.conn.Exec(ctx, `
+	return s.execTopoJoin(ctx, end, func(part string) string {
+		return `
 		INSERT INTO service_callers_5m
 			(time_bucket, service, caller_service, caller_host,
 			 caller_instance, client_address, user_agent,
 			 calls, errors, sum_duration_ns,
-			 p50_ms, p95_ms, p99_ms, last_seen_ns, version`+ins+`)
+			 p50_ms, p95_ms, p99_ms, last_seen_ns, version` + ins + `)
 		SELECT
 			toDateTime(?, 'UTC')                                        AS time_bucket,
 			c.service_name                                              AS service,
@@ -66,11 +72,11 @@ func (s *Store) WriteServiceCallersBucket(ctx context.Context, bucketStart time.
 			toUInt64(count())                                           AS calls,
 			toUInt64(countIf(c.status_code = 'error'))                  AS errors,
 			toUInt64(sum(c.duration))                                   AS sum_duration_ns,
-			toFloat64(quantileExact(0.50)(c.duration)) / 1e6            AS p50_ms,
-			toFloat64(quantileExact(0.95)(c.duration)) / 1e6            AS p95_ms,
-			toFloat64(quantileExact(0.99)(c.duration)) / 1e6            AS p99_ms,
+			toFloat64(quantilesExact(0.5, 0.95, 0.99)(c.duration)[1]) / 1e6 AS p50_ms,
+			toFloat64(quantilesExact(0.5, 0.95, 0.99)(c.duration)[2]) / 1e6 AS p95_ms,
+			toFloat64(quantilesExact(0.5, 0.95, 0.99)(c.duration)[3]) / 1e6 AS p99_ms,
 			toUInt64(toUnixTimestamp64Nano(max(c.time)))                AS last_seen_ns,
-			toUInt64(?)                                                 AS version`+sel+`
+			toUInt64(?)                                                 AS version` + sel + `
 		FROM spans AS c
 		GLOBAL INNER JOIN (
 			-- v0.5.438 — pre-extract caller_instance inside the
@@ -83,10 +89,10 @@ func (s *Store) WriteServiceCallersBucket(ctx context.Context, bucketStart time.
 			-- caller_instance to a single string column here drops
 			-- the right-side row width by an order of magnitude.
 			SELECT trace_id, span_id, service_name, host_name,
-			       ifNull(res_values[indexOf(res_keys, 'service.instance.id')], '') AS caller_instance`+sub+`
+			       ifNull(res_values[indexOf(res_keys, 'service.instance.id')], '') AS caller_instance` + sub + `
 			FROM spans
 			WHERE time >= toDateTime(?, 'UTC') AND time < toDateTime(?, 'UTC')
-			  AND span_id != ''
+			  AND span_id != ''` + part + `
 		) AS p
 			ON p.trace_id = c.trace_id AND p.span_id = c.parent_id
 		WHERE c.time >= toDateTime(?, 'UTC') AND c.time < toDateTime(?, 'UTC')
@@ -95,10 +101,9 @@ func (s *Store) WriteServiceCallersBucket(ctx context.Context, bucketStart time.
 		GROUP BY service, caller_service, caller_host,
 		         caller_instance, client_address, user_agent
 		SETTINGS max_execution_time = 180,
-		         join_algorithm = 'grace_hash',
-		         max_bytes_in_join = 4000000000,
-		         `+s.queryMemSetting(heavyScanMemory)+`,
-		         distributed_product_mode = 'global'`,
+		         ` + s.topoJoinMemSettings() + `,
+		         distributed_product_mode = 'global'`
+	},
 		bucketStart.Unix(),
 		uint64(time.Now().UnixNano()),
 		bucketStart.Unix(), end.Unix(),
