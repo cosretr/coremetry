@@ -3,7 +3,7 @@ import { api } from '@/lib/api';
 import { keys } from './keys';
 import { LIVE_META } from '@/lib/autoRefresh';
 import type { GoDuration } from '@/lib/utils';
-import type { Service, ServiceMap, InfraMetricSeries, NeighborStat, ServiceRuntime, Deploy, ServiceMetadata, OperationRoutesFor, OperationRoutesResult } from '@/lib/types';
+import type { Service, ServiceMap, InfraMetricSeries, NeighborStat, ServiceRuntime, ServiceServers, TimeRange, Deploy, ServiceMetadata, OperationRoutesFor, OperationRoutesResult } from '@/lib/types';
 
 // /api/services + related — the topology side of the app.
 // `range` carries the time window so two pages with different
@@ -50,6 +50,21 @@ export function useServiceInfra(svc: string, since: GoDuration) {
     enabled: !!svc,
     meta: LIVE_META, // v0.10.1430 — since anahtarlı; tik'te tazelenir
     staleTime: 30_000,
+  });
+}
+
+// Servisin sunucuları ("Sunucu" sekmesi). Sayfa açılışında TEK küçük istek:
+// göreli aralıkta `to` gönderilmez, tazeleme tik'i yeniden sormaz.
+export function useServiceServers(svc: string, range: TimeRange) {
+  const toNs = range.preset === 'custom' && range.toMs ? range.toMs * 1e6 : 0;
+  return useQuery<ServiceServers>({
+    queryKey: keys.services.servers(svc, toNs),
+    queryFn: ({ signal }) => api.serviceServers(svc, toNs || undefined, signal),
+    enabled: !!svc,
+    staleTime: 60_000,
+    retry: 1,
+    // Aralık değişince sekme kaybolmasın; başka servisin cevabı taşınmaz.
+    placeholderData: prev => (prev?.service === svc ? prev : undefined),
   });
 }
 

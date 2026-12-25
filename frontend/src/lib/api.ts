@@ -2153,6 +2153,16 @@ export const api = {
   hostDetail: (host: string, fromNs: number, toNs: number) =>
     get<import('./types').HostDetail | null>(
       `/api/hosts/detail?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  // Sunucu sayfasının metriğe göre bölümleri + listenin Tür / Dikkat sütunları.
+  hostStack: (host: string, fromNs: number, toNs: number) =>
+    get<import('./types').HostStack>(
+      `/api/hosts/stack?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  // Bu adı kendi servis adı olarak kullanan sunucular (servis sayfası "Sunucu" sekmesi).
+  serviceServers: (service: string, toNs?: number, signal?: AbortSignal) =>
+    get<import('./types').ServiceServers>(
+      `/api/services/${encodeURIComponent(service)}/servers${toNs ? `?to=${toNs}` : ''}`, signal),
+  hostAttention: (fromNs: number, toNs: number) =>
+    get<import('./types').HostAttention[]>(`/api/hosts/attention?from=${fromNs}&to=${toNs}`),
   // Detail drawers — per-(service, pod) caller breakdown + top
   // operations for one (system, instance, dbName) TRIPLE. Drives the
   // row-click drawer on /databases and /messaging.
