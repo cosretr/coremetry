@@ -1,17 +1,115 @@
 # Windows ajanı kurulumu
 
 `coremetry-agent`, Windows sunucusunun CPU, bellek, disk, ağ ve IIS ölçümlerini merkezi OpenTelemetry
-Collector'a (gateway) gönderen Windows servisidir. İstenirse Windows olay günlüklerini ve uygulama loglarını da gönderir. Bu belge tek sunucuya elle kurulumu anlatır.
+Collector'a (gateway) gönderen Windows servisidir. İstenirse Windows olay günlüklerini ve uygulama loglarını da gönderir.
+Sunucuya ayrıca Collector kurulmaz; veriyi ajan kendisi toplar.
 
-## Gerekenler
+İki yol vardır: Coremetry'den indirilen **paketle tek komut** (önerilen, v0.10.2719) ve [elle kurulum](#elle-kurulum).
+
+## Paketle kurulum
+
+### Gerekenler
+
+- 64 bit Windows Server, yönetici olarak açılmış PowerShell.
+- Sunucudan iki adrese erişim: merkezi Collector (genellikle 4317) ve Coremetry'nin ajan adresi (443).
+- Coremetry'de admin rolü ve açık OpAMP dinleyicisi (chart: `deployment.roles.opamp.enabled`; `docs/ENV.md` → `COREMETRY_OPAMP_ENABLED`).
+
+### 1. Adresleri bir kez girin
+
+Ayarlar → Agents → Kurulum: Collector adresi, sunucuların bağlanacağı Coremetry adresi, gerekiyorsa kurum sertifikası ve vekil sunucu.
+Sonraki her pakete kendiliğinden yazılır; değişiklik yalnız yeni paketleri etkiler. Prep ve prod ayrı Coremetry ise her birinde kendi
+Collector adresi girilir.
+
+### 2. Paketi indirin
+
+Ayarlar → Agents → **Sunucu ekle**: ortamı ve isterseniz grubu seçip indirin. Paket 7 gün geçerlidir (1 ya da 30 gün de seçilebilir) ve bu sürede
+istediğiniz kadar sunucuda kullanılır.
+
+Paket sunucu ekleme yetkisi taşır: yetkisiz kişilerle paylaşmayın, işi bitince silin. Kurulum ekranından iptal edilebilir. Süresi dolan ya
+da iptal edilen paketle yeni sunucu eklenemez; eklenmiş sunucular bağlı kalır.
+
+### 3. Sunucuda tek komut
+
+ZIP'in tamamını bir klasöre açın ve o klasörde çalıştırın:
+
+```powershell
+.\coremetry-agent.exe install
+```
+
+```text
+Coremetry ajanı kuruluyor · prep / web
+
+✓ Collector'a ulaşıldı     otel-collector.example.internal:4317
+✓ Coremetry'ye ulaşıldı    coremetry-opamp.example.internal:443
+✓ Servis kuruldu           D:\Coremetry\Agent
+✓ Veri gidiyor
+
+Kurulum tamam. app-win-01 bir dakika içinde Ayarlar › Agents'ta görünür.
+Bu klasörü silebilirsiniz.
+```
+
+Servis kurulur ve başlatılır; ayrıca `Start-Service` gerekmez. Sunucuda IIS varsa son satırlardan önce hangi uygulama havuzlarının
+izleneceği sorulur: Enter hepsi, `hiçbiri` hiçbiri. Hiçbir havuz siz istemeden yeniden başlatılmaz
+([IIS uygulamalarını izleme](windows-agent-iis-izleme.md)).
+
+Exe şimdilik imzasızdır. Windows indirilen dosyayı engellerse ZIP'i açmadan önce `Unblock-File .\coremetry-agent-prep.zip` çalıştırın.
+
+### Mesajlar ne demek
+
+| Mesaj | Anlamı ve yapılacak |
+|---|---|
+| `Yönetici hakkı gerekiyor.` | PowerShell'i "Yönetici olarak çalıştır" ile açın |
+| `Collector'a ulaşılamadı` / `Coremetry'ye ulaşılamadı` | Sunucuda hiçbir şey değişmedi. `Neden:` satırı sebebi yazar (güvenlik duvarı, DNS, sertifika, vekil sunucu); düzeltip aynı komutu yeniden çalıştırın |
+| `Bu paketin süresi … tarihinde doldu.` / `Coremetry paketi kabul etmedi` | Paketin süresi dolmuş ya da iptal edilmiş. Yeni paket indirin |
+| `Yapılan değişiklikler geri alındı.` | Servis kurulamadı ya da başlamadı; sunucu eski hâlinde |
+| `Veri henüz gitmedi` | Ajan kurulu ve çalışıyor, Collector 2 dakikada veri kabul etmedi. Ajan kendiliğinden yeniden dener; neden ve günlüğün yeri altında yazar |
+| `Coremetry ajanı zaten kurulu ve güncel` | Yapılacak bir şey yok |
+| `Yükseltilemedi … Eski sürüm ve ayarları geri kondu.` | Sunucu eski sürümle çalışıyor; nedeni düzeltip yeniden deneyin |
+| `… IIS havuzları için istenen tamamlanmadı.` | Ajan çalışıyor, yalnız havuz seçimi yarım kaldı. Yazan `pools select` komutunu çalıştırın |
+
+### Vekil sunucu ve sertifika
+
+- **Vekil sunucu:** Kurulum ekranındaki adres yalnız Collector'a giden veri içindir. Kullanıcı adı ve parola desteklenmez. Coremetry
+  bağlantısı makinenin `HTTPS_PROXY` / `NO_PROXY` değişkenlerini kullanır; farklıysa kurulumdan sonra
+  [`opamp.proxy`](windows-agent-uzaktan-yonetim.md).
+- **Kurum sertifikası:** Kurulum ekranına CA dosyasını (PEM, özel anahtarsız) ekleyin; pakete girer ve iki bağlantıda da kullanılır.
+  Eklenmezse Windows'un güvendiği sertifikalar geçerlidir. `Karşı tarafın sertifikası bu sunucuda tanınmıyor` mesajı bunun eksik
+  olduğunu gösterir; ekledikten sonra yeni paket indirin.
+
+### Soru sormadan (SCCM ve benzeri)
+
+Aynı ZIP'i dağıtıp açılan klasörde yönetici ya da SYSTEM hesabıyla çalıştırın:
+
+```powershell
+.\coremetry-agent.exe install -iis-pools none
+```
+
+- `-iis-pools all`, `none` ya da `"OrdersPool,Payments Api"`. Ad sunucuda yoksa hiçbir şey kurulmaz. Yazılmazsa ve konsol yoksa hiçbir havuz izlenmez.
+- `-recycle-pools` seçilen havuzları hemen yeniden başlatır; yazılmazsa havuzun kendi yeniden başlaması beklenir.
+- `-dir`, `-log-dir` ve `-account` paketle de kullanılır. `-endpoint`, `-env`, `-service-name` ve `-ca-file` kabul edilmez; adresler paketten gelir.
+- Komut başarısızsa çıkış kodu 0 değildir; veri 2 dakikada gitmediyse de öyledir, bu durumda ajan kurulu kalır.
+- Dağıtım haftalara yayılacaksa 30 günlük paket seçin.
+
+### Güncelleme ve kaldırma
+
+Yeni paketi indirip aynı komutu çalıştırın. Ayar dosyası, seçili havuzlar ve ajanın kimliği korunur; sunucu listede aynı sunucu olarak
+kalır. Yeni sürüm çalışmazsa eskisi geri konur. Paketteki ajan, Coremetry'nin kendi sürümüdür. Elle kurulmuş bir sunucuda da çalışır:
+ortam aynıysa, Coremetry bağlantısı yoksa ve paketin süresi dolmamışsa bağlantıyı ekler, başka ayara dokunmaz.
+
+Kaldırmak ve geçici durdurmak: [Durdurma ve kaldırma](#durdurma-ve-kaldırma).
+
+## Elle kurulum
+
+Paket kullanılamıyorsa (Coremetry'ye erişimi olmayan sunucu, özel ayar dosyası) aşağıdaki adımlar geçerlidir.
+
+### Gerekenler
 
 - 64 bit Windows Server ve yönetici PowerShell.
-- Sunucuya ayrıca Collector kurulmaz; veriyi ajan kendisi toplar ve gönderir.
 - Sunucudan merkezi Collector adresine erişim (gRPC için genellikle 4317).
 - Kurum sertifikası kullanılıyorsa CA dosyası (PEM).
 - Settings → Agents'tan yönetilecekse Coremetry adresine 443 erişimi. İsteğe bağlıdır.
 
-## 1. Dosyaları indirin
+### 1. Dosyaları indirin
 
 [GitHub Releases](https://github.com/cosretr/coremetry/releases) sayfasındaki sürümden `coremetry-agent.exe`, `agent.example.yaml` ve
 `SHA256SUMS.txt` dosyalarını sunucuda geçici bir klasöre alın. Özeti `SHA256SUMS.txt` içindeki satırla karşılaştırın:
@@ -20,7 +118,7 @@ Collector'a (gateway) gönderen Windows servisidir. İstenirse Windows olay gün
 Get-FileHash -Algorithm SHA256 .\coremetry-agent.exe
 ```
 
-## 2. Kurun ve başlatın
+### 2. Kurun ve başlatın
 
 Tek komut ayar klasörünü ve dosyasını oluşturur, servisi kaydeder:
 
@@ -40,7 +138,7 @@ Start-Service coremetry-agent
 
 İlk dört seçenek v0.10.2709 ile geldi.
 
-## 3. Ayar dosyası
+### 3. Ayar dosyası
 
 `C:\ProgramData\Coremetry\Agent\agent.yaml`, en kısa hâliyle:
 
@@ -71,7 +169,7 @@ başladığında servis kendiliğinden açılır.
 | Ayar dosyası | `C:\ProgramData\Coremetry\Agent\agent.yaml` | `-config <dosya>` |
 | Servis hesabı | LocalSystem | `install -account "NT SERVICE\coremetry-agent"` |
 
-## 4. Çalıştığını doğrulayın
+### 4. Çalıştığını doğrulayın
 
 ```powershell
 Get-Service coremetry-agent
@@ -81,14 +179,14 @@ Get-Content 'E:\Logs\Coremetry\Agent\agent.log' -Tail 20
 Servis `Running` olmalıdır. Log klasörünün yerini `install` çıktısındaki `logs:` satırı gösterir. Aynı klasördeki `otelcol.log`,
 merkezi Collector'a gönderim hatalarını içerir.
 
-## 5. Coremetry'den yönetin (isteğe bağlı)
+### 5. Coremetry'den yönetin (isteğe bağlı)
 
-Sunucunun Settings → Agents listesinde görünmesi ve ayarlarının oradan değişmesi için:
+Paketle kurulan sunucuda bu hazırdır. Elle kurulan sunucunun Settings → Agents listesinde görünmesi ve ayarlarının oradan değişmesi için:
 [Windows ajanını Coremetry'den yönetme](windows-agent-uzaktan-yonetim.md).
 
-## Yükseltme
+### Elle yükseltme
 
-`install` kurulu servisin üzerine yazmaz; önce kaldırılır. Yeni `coremetry-agent.exe` dosyasının bulunduğu klasörde:
+Paketle yükseltmek daha kolaydır (yukarıda). Paketsiz `install` kurulu servisin üzerine yazmaz; önce kaldırılır. Yeni `coremetry-agent.exe` dosyasının bulunduğu klasörde:
 
 ```powershell
 .\coremetry-agent.exe uninstall
@@ -100,7 +198,7 @@ Kurulumda `-dir`, `-account` ya da `-config` kullandıysanız aynı seçenekleri
 kalır; sunucu listede aynı sunucu olarak görünür. Bu sırada ölçümlerde kısa bir boşluk olur; olay günlüğü için aşağıya bakın.
 İzlenen IIS havuzu varsa `uninstall` 5 dakika kadar bekleyebilir; Ctrl+C beklemeyi keser.
 
-### Daha önce ayrı Collector kurulmuş sunucular
+#### Daha önce ayrı Collector kurulmuş sunucular
 
 Ayar dosyasında `collector.path` duruyorsa yükseltmeden sonra da o program kullanılır, hiçbir şey değişmez. Ajanın kendi toplamasına
 geçmek için `collector:` bölümünden `path` ve varsa `sha256` satırlarını silin (bölüm boş kalıyorsa başlığını da), sonra servisi yeniden
@@ -176,7 +274,7 @@ havuzu adıyla yazar.
 
 | Belirti | Bakılacak yer |
 |---|---|
-| `service coremetry-agent already exists` | Ajan zaten kurulu. Yükseltme adımlarını izleyin |
+| `service coremetry-agent already exists` | Ajan zaten kurulu. Yeni paketle `install` ya da elle yükseltme adımları |
 | `config:` ya da `error: <anahtar>:` ile başlayan hata | Ayar dosyasında yanlış ya da eksik anahtar; mesaj adını yazar |
 | Servis açılıp duruyor | Event Viewer → Windows Logs → Application, kaynak `coremetry-agent` |
 | Veri toplama başlamıyor | `otelcol.log`'un son satırları. Ayarda `collector.path` varsa yol doğru mu, `sha256` dosyayla aynı mı |

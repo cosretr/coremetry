@@ -232,6 +232,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       hostagent: ${{ steps.filter.outputs.hostagent }}
+      image: ${{ steps.filter.outputs.image }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
@@ -242,6 +243,39 @@ jobs:
               - 'hostagent/**'
               - 'docs/agent/opamp-server-design.md' # sözleşme: ajanın testleri okur
               - '.github/workflows/ci.yml'
+            image:
+              - 'Dockerfile'
+              - '.dockerignore'
+              - 'hostagent/go.mod'
+              - 'hostagent/cmd/agentzip/**'
+              - 'hostagent/scripts/fetch-dotnet-auto.sh'
+              - 'hostagent/internal/dotnetauto/**'
+              - 'internal/opamp/agentpkg/**'
+              - '.github/workflows/ci.yml'
+
+  # v0.10.2719 — imaj PR'da hiç derlenmiyordu, ilk kez sürüm etiketinde
+  # denenirdi. Yalnız imajın tarifi değişince koşar; imaj itilmez.
+  image:
+    name: Docker image (Windows agent inside)
+    needs: hostagent-changes
+    if: needs.hostagent-changes.outputs.image == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: docker build
+        run: docker build --build-arg VERSION=v0.0.0-ci --build-arg VITE_APP_VERSION=v0.0.0-ci -t coremetry:ci .
+      # OpenShift gibi rastgele UID, salt okunur kök dosya sistemi.
+      - name: Agent is in the image, readable, same version
+        run: |
+          in_image() { docker run --rm --read-only --user 1000730000:0 --entrypoint "$1" coremetry:ci "${@:2}"; }
+          in_image ls -l /app/agent
+          in_image unzip -p /app/agent/coremetry-agent.zip coremetry-agent.exe > agent.exe
+          test "$(in_image cat /app/VERSION)" = v0.0.0-ci
+          go version -m agent.exe | tee agent.txt
+          grep -q 'GOOS=windows' agent.txt
+          grep -q -- '-tags=dotnetauto' agent.txt
+          grep -aq 'v0.0.0-ci' agent.exe
+          docker image ls coremetry:ci
 
   hostagent-windows:
     name: hostagent (Windows build + test)

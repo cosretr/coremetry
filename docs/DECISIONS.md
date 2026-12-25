@@ -19119,3 +19119,14 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Seri tavanı:** bu okumalar 8.000 seri alır (genel tavan 1.000 kalır). Eskiden 1.000'i geçen host'lar sessizce düşüyordu; şimdi 8.000 de
   aşılırsa yanıtın not başlığı söyler.
 - Metrikleri ClickHouse'tan okuyan yol havuzları hâlâ toplamaz (metrikler yalnız VictoriaMetrics'te).
+
+## 2026-12-25 — Windows ajanı Coremetry imajının içinde, kurulum tek paket (v0.10.2719)
+
+- **Operatör:** kurulum basit olsun; sunucuya Collector kurulmaz, paketi Coremetry verir, exe şimdilik imzasız. Paket yalnız admin'e, 7 gün
+  (1 / 30 seçilebilir); süresi dolunca yeni sunucu ekleyemez, eklenenler bağlı kalır.
+- **Ajan imajda** (`/app/agent/coremetry-agent.zip`), sürümü imajın `VERSION`'ı. Ayrı indirme yok: Coremetry ile ajan sürümü ayrışmaz, kapalı ağda çalışır.
+- **Bedel:** imaj yaklaşık 38 MB büyür (yarısı gömülü OpenTelemetry .NET paketi). Exe bir kez, derlemede sıkıştırılır; paket isteği onu kopyalar.
+- **İmaj derlemesi** .NET paketini GitHub'dan indirir (sabit sürüm + sha256). İnternetsiz derlemede dosya önceden
+  `hostagent/internal/dotnetauto/` altına konur, indirme atlanır.
+- **İmajdaki exe** sürüm sayfasındakiyle aynı bayraklarla ama ayrı derlenir (Linux'ta); build provenance kanıtı yalnız sürüm sayfasındaki dosya içindir.
+- **CI** imajı PR'da yalnız imaj tarifi değişince derler ve dosyayı rastgele UID ile okur.

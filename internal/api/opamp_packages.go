@@ -179,7 +179,7 @@ func (s *Server) putOpampInstall(w http.ResponseWriter, r *http.Request) {
 }
 
 // openAgentArchive — ajan dosyası imajda mı. Dosya her istekte açılır:
-// 17 MB'lık arşivin yalnız dizini okunur.
+// 38 MB'lık arşivin yalnız dizini okunur.
 func openAgentArchive() (*zip.ReadCloser, error) {
 	z, err := zip.OpenReader(agentArchive)
 	if err != nil {
