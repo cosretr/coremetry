@@ -79,6 +79,7 @@ type Config struct {
 	HostName         string    `yaml:"host_name"`         // host.name override; empty = OS hostname
 	Collector        Collector `yaml:"collector"`
 	Receivers        Receivers `yaml:"receivers"`
+	OpAMP            *OpAMP    `yaml:"opamp"` // nil = not managed by Coremetry
 	LogDir           string    `yaml:"log_dir"`
 	StateDir         string    `yaml:"state_dir"`
 }
@@ -162,6 +163,9 @@ func (c *Config) applyDefaults(baseDir string) {
 	}
 	if c.StateDir == "" {
 		c.StateDir = filepath.Join(baseDir, "state")
+	}
+	if c.OpAMP != nil {
+		c.OpAMP.applyDefaults(c.Gateway)
 	}
 }
 
@@ -257,6 +261,9 @@ func (c *Config) Validate() error {
 	}
 	if !isAbs(c.StateDir) && runtime.GOOS == "windows" {
 		add("state_dir: must be an absolute path")
+	}
+	if c.OpAMP != nil {
+		c.OpAMP.validate(add)
 	}
 	return errors.Join(errs...)
 }

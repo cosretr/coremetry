@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -48,6 +49,31 @@ type Supervisor struct {
 	Backoff *Backoff
 	starts  atomic.Int64
 	now     func() time.Time
+
+	mu sync.Mutex
+	st Status
+}
+
+// Status is a snapshot of the child for the health report.
+type Status struct {
+	Running bool
+	Since   time.Time // start of the running child
+	Exits   int       // unexpected exits and refused starts so far
+	LastErr string    // of the last exit or refusal
+	Refused bool      // the last failure was Verify, nothing was started
+}
+
+// Status — safe from any goroutine.
+func (s *Supervisor) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.st
+}
+
+func (s *Supervisor) setStatus(f func(*Status)) {
+	s.mu.Lock()
+	f(&s.st)
+	s.mu.Unlock()
 }
 
 // New — logger and events may be nil.
@@ -67,12 +93,18 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		t0 := s.now()
 		err := s.runOnce(ctx)
 		if ctx.Err() != nil {
+			s.setStatus(func(st *Status) { st.Running = false })
 			return nil
 		}
 		ran := s.now().Sub(t0)
 		d := s.Backoff.Next(ran)
 		var refused refusedError
-		if errors.As(err, &refused) {
+		isRefused := errors.As(err, &refused)
+		s.setStatus(func(st *Status) {
+			st.Running, st.Refused, st.LastErr = false, isRefused, err.Error()
+			st.Exits++
+		})
+		if isRefused {
 			s.refused(refused.err, d)
 		} else {
 			s.Log.Printf("collector exited after %s: %v; restarting in %s", ran.Round(time.Second), err, d)
@@ -129,6 +161,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 		return fmt.Errorf("start: %w", err)
 	}
 	s.starts.Add(1)
+	s.setStatus(func(st *Status) { st.Running, st.Since = true, s.now() })
 	release := attach(cmd, s.Log)
 	defer release()
 	s.Log.Printf("collector started pid=%d", cmd.Process.Pid)

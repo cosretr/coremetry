@@ -68,6 +68,9 @@ func TestRestartsCrashingChild(t *testing.T) {
 	if s.Starts() < 3 {
 		t.Fatalf("starts %d, want ≥ 3", s.Starts())
 	}
+	if st := s.Status(); st.Running || st.Exits < 2 || !strings.Contains(st.LastErr, "exit status 3") {
+		t.Fatalf("status %+v", st)
+	}
 	if !bytes.Contains([]byte(out.String()), []byte("fake collector: exiting")) {
 		t.Fatalf("child stderr not captured: %q", out.String())
 	}

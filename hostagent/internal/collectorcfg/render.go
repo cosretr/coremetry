@@ -7,7 +7,9 @@ package collectorcfg
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -19,7 +21,16 @@ import (
 type Input struct {
 	Cfg *config.Config
 	IIS bool
+	// Remote intent switches (docs/agent/opamp-server-design.md §S4). The
+	// zero values render exactly what the local configuration alone gives.
+	HostMetricsOff  bool
+	PerfCountersOff bool
+	Channels        []string // nil = EventLogChannels; empty = no event log
 }
+
+// ErrNothingToCollect — every receiver is off; the Collector refuses a
+// config without pipelines.
+var ErrNothingToCollect = errors.New("every receiver is off: nothing left to collect (to stop the Collector use agent: off)")
 
 // Event log channels read in Faz 1 (doc: Application, System). Security
 // needs extra privileges (doc K8, not verified) and is out of scope.
@@ -47,8 +58,10 @@ func Render(in Input) ([]byte, string, error) {
 	}
 	interval := c.Receivers.CollectionInterval
 
-	receivers := m{
-		"hostmetrics": m{
+	receivers := m{}
+	var metricRecv []string
+	if !in.HostMetricsOff {
+		receivers["hostmetrics"] = m{
 			"collection_interval": interval,
 			"scrapers": m{
 				// utilization metrics are off by default upstream; Coremetry's
@@ -60,10 +73,13 @@ func Render(in Input) ([]byte, string, error) {
 				"network":    m{},
 				"paging":     m{},
 			},
-		},
-		"windowsperfcounters": perfReceiver(interval),
+		}
+		metricRecv = append(metricRecv, "hostmetrics")
 	}
-	metricRecv := []string{"hostmetrics", "windowsperfcounters"}
+	if !in.PerfCountersOff {
+		receivers["windowsperfcounters"] = perfReceiver(interval)
+		metricRecv = append(metricRecv, "windowsperfcounters")
+	}
 	if in.IIS {
 		receivers["iis"] = m{"collection_interval": interval}
 		metricRecv = append(metricRecv, "iis")
@@ -79,8 +95,12 @@ func Render(in Input) ([]byte, string, error) {
 			"http": m{"endpoint": fmt.Sprintf("127.0.0.1:%d", c.Receivers.OTLPHTTPPort)},
 		}}
 	}
-	for _, ch := range EventLogChannels {
-		id := "windowseventlog/" + lower(ch)
+	channels := in.Channels
+	if channels == nil {
+		channels = EventLogChannels
+	}
+	for _, ch := range channels {
+		id := channelID(ch, receivers)
 		receivers[id] = m{"channel": ch, "start_at": "end"}
 		logRecv = append(logRecv, id)
 	}
@@ -120,10 +140,18 @@ func Render(in Input) ([]byte, string, error) {
 
 	exporterID, exporter := renderExporter(c)
 
-	pipelines["metrics"] = m{"receivers": metricRecv, "processors": procOrder, "exporters": []string{exporterID}}
-	pipelines["logs"] = m{"receivers": logRecv, "processors": procOrder, "exporters": []string{exporterID}}
+	if len(metricRecv) > 0 {
+		pipelines["metrics"] = m{"receivers": metricRecv, "processors": procOrder, "exporters": []string{exporterID}}
+	}
+	if len(logRecv) > 0 {
+		pipelines["logs"] = m{"receivers": logRecv, "processors": procOrder, "exporters": []string{exporterID}}
+	}
 	if c.Receivers.OTLP == config.OTLPOn {
 		pipelines["traces"] = m{"receivers": []string{"otlp"}, "processors": procOrder, "exporters": []string{exporterID}}
+	}
+
+	if len(pipelines) == 0 {
+		return nil, "", ErrNothingToCollect
 	}
 
 	out := m{
@@ -195,12 +223,19 @@ func perfReceiver(interval string) m {
 	return m{"collection_interval": interval, "metrics": metrics, "perfcounters": objs}
 }
 
-func lower(s string) string {
-	b := []byte(s)
+// channelID — the receiver's component ID. IDs take no spaces, so anything
+// outside [a-z0-9._-] becomes "_"; a number keeps two channels that end up
+// the same apart.
+func channelID(ch string, taken m) string {
+	b := []byte(strings.ToLower(ch))
 	for i, c := range b {
-		if c >= 'A' && c <= 'Z' {
-			b[i] = c + 32
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '.' && c != '-' && c != '_' {
+			b[i] = '_'
 		}
 	}
-	return string(b)
+	id := "windowseventlog/" + string(b)
+	for n, base := 2, id; taken[id] != nil; n++ {
+		id = fmt.Sprintf("%s-%d", base, n)
+	}
+	return id
 }
