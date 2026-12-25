@@ -203,3 +203,18 @@ func TestHostMemorySumsJVMPools(t *testing.T) {
 		t.Fatalf("%+v %v", d, err)
 	}
 }
+
+// Bütün host'ları okuyan sorgular genel 1000 seri tavanına takılmaz.
+func TestHostsFleetReadsRaiseTheSeriesCap(t *testing.T) {
+	resetHostSysPlans()
+	to := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	src := boundedHostSource(to, false)
+	if _, err := buildHostsMetric(context.Background(), src, to.Add(-time.Hour), to); err != nil || len(src.filters) == 0 {
+		t.Fatalf("%d queries, %v", len(src.filters), err)
+	}
+	for _, f := range src.filters {
+		if f.MaxSeries != hostsSeriesCap {
+			t.Errorf("%s: MaxSeries %d", f.Name, f.MaxSeries)
+		}
+	}
+}

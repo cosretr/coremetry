@@ -221,6 +221,7 @@ func (rd *hostStackReader) read(ctx context.Context, name, agg string, groupBy [
 	return rd.src.QueryMetric(ctx, chstore.MetricQueryFilter{
 		Name: name, Aggregation: agg, GroupBy: groupBy, Filters: filters, PlainSeries: true,
 		From: rd.from, To: rd.to, StepSeconds: rd.step, MaxDataPoints: hostsMetricMaxPoints,
+		MaxSeries: hostsSeriesCap,
 	})
 }
 

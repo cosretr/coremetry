@@ -203,6 +203,9 @@ type Request struct {
 	AuthType string // "" / "none" / "bearer"
 	Token    string
 	SkipTLS  bool
+	// MaxSeries raises MaxSeriesParsed for a caller whose answer is one row per
+	// host and bounded in time; MaxBodyBytes still holds. 0 = MaxSeriesParsed.
+	MaxSeries int
 }
 
 // BuildURL joins base + path + encoded params. Pure — the trailing-slash

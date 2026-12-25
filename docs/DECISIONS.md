@@ -19081,4 +19081,6 @@ yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:
 - **Artık** `jvm.memory.*` ve `process.runtime.jvm.memory.*` havuzlar üzerinden toplanır (heap + heap dışı). Bellek yüzdesi yalnız heap / heap
   sınırıdır; sınır heap'indir. Java pod'larında gösterilen bellek bu yüzden eskisinden yüksektir.
 - **Durum:** son verisi 5 dakikadan yeni host "up" (eskiden 2 dakika; dakikada bir gelen metrik gecikince çalışan pod "stale" yazıyordu).
+- **Seri tavanı:** bu okumalar 8.000 seri alır (genel tavan 1.000 kalır). Eskiden 1.000'i geçen host'lar sessizce düşüyordu; şimdi 8.000 de
+  aşılırsa yanıtın not başlığı söyler.
 - Metrikleri ClickHouse'tan okuyan yol havuzları hâlâ toplamaz (metrikler yalnız VictoriaMetrics'te).

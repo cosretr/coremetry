@@ -210,7 +210,7 @@ func buildServerServices(ctx context.Context, src metricSource, service string, 
 	return serverFleet{Services: foldServerServices(sets...), Cut: serverReadCut(rec.Records(), sets)}, nil
 }
 
-// serverReadCut — SAF: VM cevabı seri tavanında (promapi.MaxSeriesParsed) ya da
+// serverReadCut — SAF: VM cevabı seri tavanında (hostsSeriesCap) ya da
 // CH cevabı satır tavanında kesildi mi.
 func serverReadCut(recs []vmetrics.ResultRecord, sets [][]chstore.SpanMetricSeries) bool {
 	for _, r := range recs {

@@ -24,13 +24,18 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
 const (
 	hostsMetricMaxPoints = 60
 	hostsMetricRowCap    = 2000 // mirrors the ClickHouse LIMIT
-	hostsDetailRowCap    = 100
-	hostsServiceListCap  = 16 // mirrors groupUniqArray(16)
+	// hostsSeriesCap — series of one fleet-wide answer: 2000 hosts, up to four
+	// each (heap and non-heap, memory states). The usual 1000 dropped hosts
+	// without a word.
+	hostsSeriesCap      = 4 * hostsMetricRowCap
+	hostsDetailRowCap   = 100
+	hostsServiceListCap = 16 // mirrors groupUniqArray(16)
 )
 
 // hostsMetricStep — window/60 floored at 60 s, so a 6 h window costs 60
@@ -82,6 +87,7 @@ func hostSeriesFor(ctx context.Context, src metricSource, name, agg string, grou
 		To:            to,
 		StepSeconds:   step,
 		MaxDataPoints: hostsMetricMaxPoints,
+		MaxSeries:     hostsSeriesCap,
 	})
 }
 
@@ -176,6 +182,8 @@ func fillLim(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPo
 // buildHostsMetric — chstore.GetHosts through the seam.
 func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time) ([]chstore.HostRow, error) {
 	from, to = chstore.ClampHostWindow(from, to)
+	rec := &vmetrics.ResultRecorder{}
+	ctx = vmetrics.WithResultRecorder(ctx, rec)
 	step := hostsMetricStep(from, to)
 	// v0.10.2710 — okuma aralıkla büyümez (hosts_metric_window.go).
 	recent := hostsRecentFrom(from, to)
@@ -203,7 +211,14 @@ func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time)
 	if err != nil {
 		return nil, err
 	}
-	hostsCut.Store(src.Name(), cut || sysCut)
+	note := ""
+	switch {
+	case slices.ContainsFunc(rec.Records(), func(r vmetrics.ResultRecord) bool { return r.Truncated }):
+		note = hostsCapNote
+	case cut || sysCut:
+		note = hostsStoppedNote
+	}
+	hostsCut.Store(src.Name(), note)
 	fresh := hostsFresh(to, step)
 	return chstore.MergeHostSystem(rows, sys, fresh, hostsMetricRowCap), nil
 }
