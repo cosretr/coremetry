@@ -5733,6 +5733,8 @@ export const EN: Record<string, string> = {
   'ov.rt.noWin': 'no window value',
   'ov.tput.note': 'Source: {name} · rate sum (sum of the routes), match {by}',
   'ov.sech.golden': 'Golden signals',
+  'ov.scope.allEnvs': 'all environments',
+  'ov.scope.allClusters': 'all clusters',
   'ov.sech.entry': 'Entry points',
   'ov.badge.metric': 'source: metric ({src})',
   'ov.badge.all': 'scope: all spans',

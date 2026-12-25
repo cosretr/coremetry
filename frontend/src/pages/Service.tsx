@@ -670,7 +670,7 @@ function ServiceDetailInner() {
 
             {tab === 'overview' && (
               <ServiceOverview service={svc} range={range} windowNs={rangeNs} info={info} operations={operations}
-                opsState={opsState} endpoints={endpoints} onZoom={handleZoom} onZoomReset={handleZoomReset} env={env} />
+                opsState={opsState} endpoints={endpoints} onZoom={handleZoom} onZoomReset={handleZoomReset} env={env} cluster={scopeCluster} />
             )}
             {tab === 'logs' && <ServiceLogsTab service={svc} range={range} windowNs={rangeNs}
               onZoom={handleZoom} onZoomReset={handleZoomReset} />}

@@ -5667,6 +5667,8 @@ export const TR: Record<string, string> = {
   'ov.rt.noWin': 'pencere değeri yok',
   'ov.tput.note': 'Kaynak: {name} · rate toplamı (route\'ların toplamı), eşleşme {by}',
   'ov.sech.golden': 'Altın sinyaller',
+  'ov.scope.allEnvs': 'tüm ortamlar', // v0.10.2720 — kapsam uygulanamadı
+  'ov.scope.allClusters': 'tüm cluster\'lar',
   'ov.sech.entry': 'Giriş noktaları',
   'ov.badge.metric': 'kaynak: metrik ({src})',
   'ov.badge.all': 'kapsam: tüm span’ler',

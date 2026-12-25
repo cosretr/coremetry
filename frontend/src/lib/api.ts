@@ -555,15 +555,16 @@ export const api = {
   // v0.10.337 — Overview RED'i metrikten (?src=metric). withMetricSource:
   // ?metricsrc= deneme modu diğer metrik uçlarıyla aynı depoya gitsin.
   // v0.10.1429 — opts.family 'grpc': gRPC sunucu histogramı kimliği (aile çözücüsü gRPC derse).
-  serviceMetricRED: (svc: string, fromNs: number, toNs: number, mdp?: number, opts?: { rateWindow?: number; env?: string; family?: 'grpc' | 'http_legacy' | 'spanmetrics'; infra?: boolean }) =>
+  serviceMetricRED: (svc: string, fromNs: number, toNs: number, mdp?: number, opts?: { rateWindow?: number; env?: string; cluster?: string; family?: 'grpc' | 'http_legacy' | 'spanmetrics'; infra?: boolean }) =>
     get<import('./types').ServiceMetricRED>(withMetricSource(
       `/api/services/${encodeURIComponent(svc)}/metric-red?from=${fromNs}&to=${toNs}`
       + (mdp ? `&maxDataPoints=${mdp}` : '')
       + (opts?.rateWindow ? `&rateWindow=${opts.rateWindow}` : '')
       + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
+      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2720
       + (opts?.family ? `&family=${opts.family}` : '') + (opts?.infra ? '&infra=1' : ''))),
   // v0.10.1429 — breakdown 'rpc_method' + family 'grpc': gRPC ailesinin route kırılımı.
-  serviceMetricThroughput: (svc: string, fromNs: number, toNs: number, metric?: string, mdp?: number, opts?: { breakdown?: 'route' | 'rpc_method'; rateWindow?: number; env?: string; family?: 'grpc' | 'http_legacy'; infra?: boolean; pod?: string }) =>
+  serviceMetricThroughput: (svc: string, fromNs: number, toNs: number, metric?: string, mdp?: number, opts?: { breakdown?: 'route' | 'rpc_method'; rateWindow?: number; env?: string; cluster?: string; family?: 'grpc' | 'http_legacy'; infra?: boolean; pod?: string }) =>
     get<import('./types').ServiceMetricThroughput>(
       `/api/services/${encodeURIComponent(svc)}/metric-throughput?from=${fromNs}&to=${toNs}`
       + (metric ? `&metric=${encodeURIComponent(metric)}` : '')
@@ -577,6 +578,7 @@ export const api = {
       // env (v0.9.1041, env(a)) — deployment.environment conjunct so the
       // metric-derived Throughput tile+chart narrow with the span RED.
       + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
+      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2720
       // v0.10.2530 — pod kapsamı (yeni görünüm pod Overview'u); yoksa URL aynı.
       + (opts?.pod ? `&pod=${encodeURIComponent(opts.pod)}` : '')),
   // Coremetry meta-observability snapshot — drives /admin/stats.

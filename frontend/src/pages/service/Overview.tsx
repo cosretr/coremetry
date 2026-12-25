@@ -17,7 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Service, TimeRange, SpanMetricSeries, OperationSummary, AnomalyEvent } from '@/lib/types';
 import { timeRangeToNs, rangeToSince } from '@/lib/utils';
 import { api } from '@/lib/api';
-import { entryLatencyDSL, envDSL } from '@/lib/entrySpans';
+import { clusterDSL, entryLatencyDSL, envDSL } from '@/lib/entrySpans';
 import { panelMaxDataPoints } from '@/lib/chartStep';
 import { useServiceDeploys, useAnomalyEvents, useAnomalySilences, useCreateAnomalySilence, usePutAnomalyVerdict } from '@/lib/queries';
 import { windowAnomalies, anomalyRegions, silencedSet } from '@/lib/anomalyRegions';
@@ -117,6 +117,8 @@ interface Props {
   // the five headline tiles + three RED charts win env together — never
   // some env-scoped and some all-env (the ikili-hâl the brief forbids).
   env?: string;
+  // v0.10.2720 (H19) — ?cluster= seçimi: karolar ve grafikler ortamla aynı yoldan daralır.
+  cluster?: string;
   // Yeni görünüm (entityTrio) servis sayfası: yalnız "golden signals" bölümü
   // (karolar + kontrol satırı + üç grafik + bant tıklamasının çekmecesi) çizilir;
   // penceredeki anomaliler tablosu orada Problemler sekmesindedir (operatör 2026-11-28),
@@ -217,7 +219,7 @@ function KpiTile({ lab, val, unit, accent, spark, delta, goodWhenUp, note, sub }
 
 // ChartCard v0.9.87'de charts/ChartCard.tsx'e taşındı (Runtime paneli de kullanır).
 
-export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '', goldenOnly = false, extraRegions }: Props) {
+export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '', cluster = '', goldenOnly = false, extraRegions }: Props) {
   // v0.8.480 — üst sayfa pencereyi çözdüyse AYNISI kullanılır: RED
   // prefetch'in RQ anahtarı ancak böyle tutar (timeRangeToNs göreli
   // aralıkta Date.now()'a bağlı, iki ayrı hesap anahtar kaçırır).
@@ -278,7 +280,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // v0.10.1429 — önce servisin RED ailesi (GET /red-family, 60 sn önbellek; ortam
   // eşleyicisi aile başına onun içinde). gRPC → /metric-red?family=grpc, karolar
   // rpc_server_duration_*; çözüm gelene dek metrik sorgusu yok (önce HTTP sonra gRPC yanıltır).
-  const fam = useRedFamily(service, env, '', to, !!service && wantMetric);
+  const fam = useRedFamily(service, env, cluster, to, !!service && wantMetric);
   const famSec = pickFamilySection(fam);
   const family = famSec.family;
   const famGrpc = family.kind === 'grpc';
@@ -291,8 +293,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const famOpt = { ...(famGrpc ? { family: 'grpc' as const } : family.id === 'http_legacy' ? { family: 'http_legacy' as const } : {}), ...infraOpt }; // v0.10.2434 — throughput: + eski semconv, tesisat süzgeci
   const redFamOpt = { ...(redFamParam ? { family: redFamParam } : {}), ...infraOpt };
   const metricRedQ = useQuery({
-    queryKey: ['service-metric-red', service, from, to, redMdp, env, family.id, showInfra],
-    queryFn: () => api.serviceMetricRED(service, from, to, redMdp, { rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, ...redFamOpt }),
+    queryKey: ['service-metric-red', service, from, to, redMdp, env, family.id, showInfra, cluster],
+    queryFn: () => api.serviceMetricRED(service, from, to, redMdp, { rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, cluster: cluster || undefined, ...redFamOpt }),
     enabled: !!service && wantMetric && fam.ready,
     staleTime: 30_000,
   });
@@ -308,7 +310,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // v0.10.1377 — env seçiliyken pencere karoları / durum kodu / toplam istek
   // sorguları VM ortam eşleyicisiyle süzülür (/metric-red sunucuda AYNI
   // çözücüyle süzer — iki yüzey aynı değerde). Çözüm gelene dek sorgu yok.
-  const envScope = sectionEnvScope(famSec, fam, env, '');
+  const envScope = sectionEnvScope(famSec, fam, env, cluster);
   const envSel = envScope.envSel;
   const envReady = httpEnvScopeReady(envScope) && fam.ready;
   // v0.10.1253 (operatör) — metrik kipinde "Failure rate" yerine HTTP status
@@ -356,8 +358,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const ovWin = overviewWindowKpi(useHttpPromql(ovWinItems, { from, to }, metricMode && !!service && envReady), family, lang);
   const metricAutoFellBack = explicitSrc === null && !!metricRedQ.data && !metricRedQ.data.metricExists;
   const metricRedGhostQ = useQuery({
-    queryKey: ['service-metric-red', service, from - compareOff, to - compareOff, redMdp, env, family.id, showInfra],
-    queryFn: () => api.serviceMetricRED(service, from - compareOff, to - compareOff, redMdp, { rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, ...redFamOpt }),
+    queryKey: ['service-metric-red', service, from - compareOff, to - compareOff, redMdp, env, family.id, showInfra, cluster],
+    queryFn: () => api.serviceMetricRED(service, from - compareOff, to - compareOff, redMdp, { rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, cluster: cluster || undefined, ...redFamOpt }),
     enabled: !!service && metricMode && ghostEnabled && fam.ready,
     staleTime: 30_000,
   });
@@ -367,11 +369,11 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     // v0.9.844 — motor bayrağı anahtardan ÇIKTI, pencere SABİT: tek mod
     // kaldı. Service.tsx'in prefetch'i AYNI commit'te aynı şekli aldı
     // (ayrı düşerse prefetch ölür — v0.9.723 review bulgusu).
-    queryKey: ['service-overview-red', service, from, to, redMdp, env],
+    queryKey: ['service-overview-red', service, from, to, redMdp, env, ...(cluster ? [cluster] : [])],
     queryFn: () => api.spanMetricBatch({
       from, to, maxDataPoints: redMdp,
       rateWindow: RATE_WINDOW_FLOOR_S,
-      dsl: `service.name = "${service.replace(/"/g, '\\"')}"` + envDSL(env),
+      dsl: `service.name = "${service.replace(/"/g, '\\"')}"` + envDSL(env) + clusterDSL(cluster),
       aggs: [
         { name: 'rate', agg: 'rate' },
         { name: 'error_rate', agg: 'error_rate' },
@@ -422,17 +424,17 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // (Prometheus biçimli sayaç / histogram _count). v0.10.2530 — sorgu, Response time
   // route sorgusu ve iki kart RouteMetricCards'ta (pod Overview'u aynı bileşen).
   const routeM = useRouteMetrics({ service }, {
-    from, to, redMdp, env, familyId: family.id, famGrpc, famOpt, showInfra,
+    from, to, redMdp, env, cluster, familyId: family.id, famGrpc, famOpt, showInfra,
     enabled: !wantMetric || fam.ready, lang,
   });
   const { metricTputQ, routeDim, metricName, rtStep, rtFilters, rtAvgQ, rtUnit } = routeM;
 
   const latencyQ = useQuery({
-    queryKey: ['service-overview-entry-red', service, from, to, redMdp, env],
+    queryKey: ['service-overview-entry-red', service, from, to, redMdp, env, ...(cluster ? [cluster] : [])],
     queryFn: () => api.spanMetricBatch({
       from, to, maxDataPoints: redMdp,
       rateWindow: RATE_WINDOW_FLOOR_S,
-      dsl: entryLatencyDSL(service) + envDSL(env),
+      dsl: entryLatencyDSL(service) + envDSL(env) + clusterDSL(cluster),
       aggs: [
         { name: 'rate', agg: 'rate' },
         { name: 'error_rate', agg: 'error_rate' },
@@ -455,11 +457,11 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // v0.10.316 — hayalet çifti: canlı seçim (usingAllSpans) hangi popülasyonu
   // okuyorsa hayalet de onu okur; ikisi de yalnız compare açıkken.
   const seriesGhostQ = useQuery({
-    queryKey: ['service-overview-red', service, from - compareOff, to - compareOff, redMdp, env],
+    queryKey: ['service-overview-red', service, from - compareOff, to - compareOff, redMdp, env, ...(cluster ? [cluster] : [])],
     queryFn: () => api.spanMetricBatch({
       from: from - compareOff, to: to - compareOff, maxDataPoints: redMdp,
       rateWindow: RATE_WINDOW_FLOOR_S,
-      dsl: `service.name = "${service.replace(/"/g, '\\"')}"` + envDSL(env),
+      dsl: `service.name = "${service.replace(/"/g, '\\"')}"` + envDSL(env) + clusterDSL(cluster),
       aggs: [
         { name: 'rate', agg: 'rate' },
         { name: 'error_rate', agg: 'error_rate' },
@@ -469,11 +471,11 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     enabled: ghostEnabled, staleTime: 30_000,
   });
   const latencyGhostQ = useQuery({
-    queryKey: ['service-overview-entry-red', service, from - compareOff, to - compareOff, redMdp, env],
+    queryKey: ['service-overview-entry-red', service, from - compareOff, to - compareOff, redMdp, env, ...(cluster ? [cluster] : [])],
     queryFn: () => api.spanMetricBatch({
       from: from - compareOff, to: to - compareOff, maxDataPoints: redMdp,
       rateWindow: RATE_WINDOW_FLOOR_S,
-      dsl: entryLatencyDSL(service) + envDSL(env),
+      dsl: entryLatencyDSL(service) + envDSL(env) + clusterDSL(cluster),
       aggs: [
         { name: 'rate', agg: 'rate' },
         { name: 'error_rate', agg: 'error_rate' },
@@ -732,7 +734,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // grupsuz sorgulara da uygulanıyor, yani healthcheck route'ları
   // ortalamayı aşağı çekmiyor.
   const rtTotalQ = useQuery({
-    queryKey: ['service-rt-avg-total', service, metricName, from, to, rtStep, env],
+    queryKey: ['service-rt-avg-total', service, metricName, from, to, rtStep, env, ...(env || cluster ? [rtFilters] : [])],
     enabled: !!metricName,
     staleTime: 30_000,
     queryFn: ({ signal }) => api.metricQueryFull({
@@ -872,7 +874,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const rtTileNote = rtFromWindow
     ? tf('ov.rt.noteWin', lang, { name: family.names.count.replace(/_count$/, ''), w: windowRange(ovWinSec), svc: service })
       + ` · avg ${fmtMs(ovWin.avgMs)} · P50 ${fmtMs(ovWin.p50Ms)} · P95 ${fmtMs(ovWin.p95Ms)} · P99 ${fmtMs(ovWin.p99Ms)}`
-      + (env ? ` · ${httpEnvScopeNote(envScope, lang)?.text ?? tl('ov.rt.noEnvFilter', lang)}` : '') // v0.10.1377
+      + (env || cluster ? ` · ${httpEnvScopeNote(envScope, lang)?.text ?? tl('ov.rt.noEnvFilter', lang)}` : '') // v0.10.1377
       + tl('ov.rt.noteTail', lang)
     : rtFromMetric
       ? tf('ov.rt.noteMetric', lang, { name: metricName, svc: service })
