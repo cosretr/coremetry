@@ -383,7 +383,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
       ],
     }),
     select: (d: { stepSeconds: number; series: Record<string, import('@/lib/types').SpanMetricSeries[] | null> }) => d.series,
-    enabled: !!service,
+    enabled: !!service && !metricMode, // v0.10.2720 — kaynak metrikken çizilmez, okunmaz
     staleTime: 30_000,
   });
   // v0.9.253 — seriesQ is now FALLBACK-ONLY. Every rendered RED number and
@@ -451,7 +451,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
       ],
     }),
     select: (d: { stepSeconds: number; series: Record<string, import('@/lib/types').SpanMetricSeries[] | null> }) => d.series,
-    enabled: !!service,
+    enabled: !!service && !metricMode, // v0.10.2720 — kaynak metrikken çizilmez, okunmaz
     staleTime: 30_000,
   });
   // v0.10.316 — hayalet çifti: canlı seçim (usingAllSpans) hangi popülasyonu
@@ -468,7 +468,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
       ],
     }),
     select: (d: { stepSeconds: number; series: Record<string, import('@/lib/types').SpanMetricSeries[] | null> }) => d.series,
-    enabled: ghostEnabled, staleTime: 30_000,
+    enabled: ghostEnabled && !metricMode, staleTime: 30_000,
   });
   const latencyGhostQ = useQuery({
     queryKey: ['service-overview-entry-red', service, from - compareOff, to - compareOff, redMdp, env, ...(cluster ? [cluster] : [])],
@@ -482,7 +482,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
       ],
     }),
     select: (d: { stepSeconds: number; series: Record<string, import('@/lib/types').SpanMetricSeries[] | null> }) => d.series,
-    enabled: ghostEnabled, staleTime: 30_000,
+    enabled: ghostEnabled && !metricMode, staleTime: 30_000,
   });
   // v0.9.240 — fallback. A pure batch / producer service emits no server and
   // no consumer spans, so the entry query legitimately returns nothing. Going

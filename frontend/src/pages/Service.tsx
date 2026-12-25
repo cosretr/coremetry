@@ -15,7 +15,7 @@ import { ButtonGroup } from '@/components/ui/ButtonGroup';
 import { recordServiceVisit, isServicePinned, toggleServicePin } from '@/lib/recentServices';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
-import { envDSL } from '@/lib/entrySpans';
+import { clusterDSL, envDSL } from '@/lib/entrySpans';
 import { ServiceOverview } from './service/Overview';
 import { ServiceLogsTab, ServiceTopologyTab } from './service/ServiceSignalTabs';
 import { ServiceInfraTab } from './service/ServiceInfraTab';
@@ -103,6 +103,7 @@ function ServiceDetailInner() {
   // (tek cluster'da kırılım anlamsız). replace:true, yabancı parametreler
   // korunur. v0.10.2154 — Performance bölümü, kendi kipiyle birlikte kalktı.
   const scopeCluster = searchParams.get('cluster') ?? '';
+  const srcParam = searchParams.get('src');
   const dbByCluster = searchParams.get('dbmode') === 'cluster';
   const setDbByCluster = (on: boolean) => setSearchParams(prev => {
     const next = new URLSearchParams(prev);
@@ -347,42 +348,6 @@ function ServiceDetailInner() {
     // own /api/services/.../deploys round trip below the
     // fold. Same window the bundle is for.
     let cancelled = false;
-    // v0.8.480 — soğuk yüklemede Overview'un RED batch'i gövde mount
-    // olana kadar (bundle bitene kadar) başlayamıyordu: toplam süre
-    // bundle+batch TOPLAMI oluyordu. Aynı RQ anahtarıyla önden ısıt —
-    // Overview mount olduğunda useQuery cache'ten anında dolar; iki
-    // istek artık paralel, chart paint max()'ı öder.
-    // v0.9.391 — mdp Overview'un useQuery'siyle AYNI formülden (parite
-    // şart: farklı key = prefetch boşa gider). select yok — cache HAM
-    // zarfı taşır, Overview'un select'i okurken soyar.
-    const redMdp = panelMaxDataPoints(3);
-    // v0.9.723 — rateWindow Overview'un key/istek formülüne girdi; parite
-    // BURADA da şart, yoksa prefetch ölü kalır (review bulgusu: farklı
-    // uzunlukta key asla eşleşmez, istek boşa gider + soğuk yükleme eski
-    // yavaşlığına döner).
-    // v0.9.844 — key'in motor-bayrağı elemanı ÇIKTI ve rateWindow=180
-    // SABİTLENDİ (eski motor söküldü, tek mod kaldı). Overview'un
-    // useQuery'si AYNI commit'te aynı şekli aldı — bayt paritesi ancak
-    // ikisi birlikte değişince korunur.
-    queryClient.prefetchQuery({
-      // v0.9.1041 — env joins the key + DSL in lockstep with Overview's
-      // seriesQ (parity: a differently-shaped key means the prefetch never
-      // hits and cold load regresses).
-      queryKey: ['service-overview-red', svc, r.from, r.to, redMdp, env],
-      queryFn: () => api.spanMetricBatch({
-        from: r.from, to: r.to, maxDataPoints: redMdp,
-        rateWindow: RATE_WINDOW_FLOOR_S,
-        dsl: `service.name = "${svc.replace(/"/g, '\\"')}"` + envDSL(env),
-        aggs: [
-          { name: 'rate', agg: 'rate' },
-          { name: 'error_rate', agg: 'error_rate' },
-          { name: 'p99', agg: 'p99', field: 'duration_ms' },
-          { name: 'p95', agg: 'p95', field: 'duration_ms' },
-          { name: 'p50', agg: 'p50', field: 'duration_ms' },
-        ],
-      }),
-      staleTime: 30_000,
-    });
     const applyBundle = (b: Awaited<ReturnType<typeof api.serviceBundle>>) => {
       if (cancelled) return;
       setBundleErr(null);
@@ -437,6 +402,49 @@ function ServiceDetailInner() {
       });
     return () => { cancelled = true; };
   }, [svc, rangeNs, queryClient, retryNonce, env]);
+
+  // v0.10.2720 — yalnız ?src=span'de: varsayılan kaynak metrik ve Overview span
+  // serisini orada çizmez; metriği olmayan serviste okuma dönüş anında başlar.
+  // Ayrı effect: kaynak değişince paket yeniden istenmez.
+  useEffect(() => {
+    if (!svc || srcParam !== 'span') return;
+    // v0.8.480 — soğuk yüklemede Overview'un RED batch'i gövde mount
+    // olana kadar (bundle bitene kadar) başlayamıyordu: toplam süre
+    // bundle+batch TOPLAMI oluyordu. Aynı RQ anahtarıyla önden ısıt —
+    // Overview mount olduğunda useQuery cache'ten anında dolar; iki
+    // istek artık paralel, chart paint max()'ı öder.
+    // v0.9.391 — mdp Overview'un useQuery'siyle AYNI formülden (parite
+    // şart: farklı key = prefetch boşa gider). select yok — cache HAM
+    // zarfı taşır, Overview'un select'i okurken soyar.
+    const redMdp = panelMaxDataPoints(3);
+    // v0.9.723 — rateWindow Overview'un key/istek formülüne girdi; parite
+    // BURADA da şart, yoksa prefetch ölü kalır (review bulgusu: farklı
+    // uzunlukta key asla eşleşmez, istek boşa gider + soğuk yükleme eski
+    // yavaşlığına döner).
+    // v0.9.844 — key'in motor-bayrağı elemanı ÇIKTI ve rateWindow=180
+    // SABİTLENDİ (eski motor söküldü, tek mod kaldı). Overview'un
+    // useQuery'si AYNI commit'te aynı şekli aldı — bayt paritesi ancak
+    // ikisi birlikte değişince korunur.
+    void queryClient.prefetchQuery({
+      // v0.9.1041 — env joins the key + DSL in lockstep with Overview's
+      // seriesQ (parity: a differently-shaped key means the prefetch never
+      // hits and cold load regresses).
+      queryKey: ['service-overview-red', svc, rangeNs.from, rangeNs.to, redMdp, env, ...(scopeCluster ? [scopeCluster] : [])],
+      queryFn: () => api.spanMetricBatch({
+        from: rangeNs.from, to: rangeNs.to, maxDataPoints: redMdp,
+        rateWindow: RATE_WINDOW_FLOOR_S,
+        dsl: `service.name = "${svc.replace(/"/g, '\\"')}"` + envDSL(env) + clusterDSL(scopeCluster),
+        aggs: [
+          { name: 'rate', agg: 'rate' },
+          { name: 'error_rate', agg: 'error_rate' },
+          { name: 'p99', agg: 'p99', field: 'duration_ms' },
+          { name: 'p95', agg: 'p95', field: 'duration_ms' },
+          { name: 'p50', agg: 'p50', field: 'duration_ms' },
+        ],
+      }),
+      staleTime: 30_000,
+    });
+  }, [svc, rangeNs, queryClient, env, scopeCluster, srcParam]);
 
   // v0.6.51 — SLO strip. Separate from the bundle because SLO
   // status moves slowly (window_days horizon) and is service-
