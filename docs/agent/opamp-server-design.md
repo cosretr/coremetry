@@ -82,7 +82,8 @@ ekranları çevrilmez (operatör kuralı).
 **K1 — Taşıma: WebSocket öncelikli, aynı uçtan düz HTTP.** WS sunucunun itme yapmasını sağlar: konfig, yeniden
 başlatma ve token iptali anında uygulanır. Bağlantı kopması anında görünür. Düz HTTP poll ise proxy dostudur ama
 itme yoktur ve her poll ayrı bir pod'a düşebilir. opamp-go ikisini aynı işleyicide karşılar (X4), seçim ajan
-tarafındadır. Sözleşmede varsayılan `ws`; ara katmanı WS'yi kesen ortamlar için `http` ve 30 sn poll.
+tarafındadır. Sözleşmede varsayılan `ws`; ara katmanı WS'yi kesen ortamlar için `http` ve 30 sn poll. Windows ajanı
+bunu kendisi seçer (`transport: auto`, 2026-12-25): WS'den cevap gelmezse `http`'ye geçer.
 Reddedilen: yalnız HTTP (konfig gecikmesi 30 sn'ye kadar çıkar, kopma 3 poll sonra anlaşılır).
 
 **K2 — Rol: yeni `opamp` rolü, ayrı Deployment, ayrı Service/Route, `:4320`.** `all` rolü bunu da içerir, ancak yalnız `COREMETRY_OPAMP_ENABLED=true` ile (opt-in,

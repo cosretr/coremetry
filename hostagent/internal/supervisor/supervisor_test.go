@@ -143,3 +143,59 @@ func TestVerifyRefusesStart(t *testing.T) {
 		t.Fatal("WaitVerified rejected a passing Verify")
 	}
 }
+
+// State follows the child: running, then down with the reason, then refused.
+func TestState(t *testing.T) {
+	out := &syncBuf{}
+	s := New(helper("exit", out), nil, nil)
+	if st := s.State(); st.Running || st.Starts != 0 || st.LastError != "" {
+		t.Fatalf("before start: %+v", st)
+	}
+	s.Backoff = &Backoff{Initial: time.Hour, Max: time.Hour, ResetAfter: time.Hour}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	deadline := time.Now().Add(20 * time.Second)
+	for s.State().LastError == "" && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if st := s.State(); st.Running || st.Starts != 1 || st.LastError != "exit status 3" || st.StartedAt.IsZero() {
+		t.Fatalf("after exit: %+v", st)
+	}
+	cancel()
+	<-done
+
+	run := New(helper("sleep", out), nil, nil)
+	ctx, cancel = context.WithCancel(context.Background())
+	go func() { done <- run.Run(ctx) }()
+	for !run.State().Running && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !run.State().Running {
+		t.Fatal("not reported running")
+	}
+	cancel()
+	<-done
+	if run.State().Running {
+		t.Fatal("still reported running after stop")
+	}
+
+	run.refused(errors.New("sha256 mismatch"), 0)
+	if st := run.State(); !st.Refused || st.Running || st.LastError != "sha256 mismatch" {
+		t.Fatalf("refused: %+v", st)
+	}
+}
+
+func TestVersionPattern(t *testing.T) {
+	for in, want := range map[string]string{
+		"otelcol-contrib version 0.167.0\n": "0.167.0", "otelcol version v0.99.0-rc.1": "0.99.0-rc.1", "usage: x": "",
+	} {
+		got := ""
+		if m := versionRE.FindStringSubmatch(in); m != nil {
+			got = m[1]
+		}
+		if got != want {
+			t.Errorf("%q → %q, want %q", in, got, want)
+		}
+	}
+}

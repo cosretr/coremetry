@@ -9,13 +9,16 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"time"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 	"github.com/cilcenk/coremetry/hostagent/internal/logrotate"
+	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 	"github.com/cilcenk/coremetry/hostagent/internal/platform"
 	"github.com/cilcenk/coremetry/hostagent/internal/supervisor"
 )
@@ -80,11 +83,25 @@ func WriteCollectorConfig(ctx context.Context, cfg *config.Config, logger *log.L
 			return "", verr
 		}
 	}
-	if err := os.Rename(tmp, final); err != nil {
+	if err := replaceFile(tmp, final); err != nil {
 		return "", err
 	}
 	logger.Printf("collector config written sha256=%s path=%s", sum, final)
 	return final, nil
+}
+
+// replaceFile — os.Rename that waits out a reader. On Windows a file that
+// is open for reading (the OpAMP client reports it, a virus scanner looks
+// at it) cannot be replaced; failing here would keep the Collector down.
+func replaceFile(tmp, final string) error {
+	var err error
+	for range 20 {
+		if err = os.Rename(tmp, final); err == nil {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return err
 }
 
 // CollectorVerifier — the pre-start check for collector.sha256 (nil when
@@ -101,7 +118,7 @@ func CollectorVerifier(cfg *config.Config) func() error {
 // data dir (the config's folder), the log and state dirs (E:\Logs\… on
 // the organisation layout), the Collector binary and the folder it sits in.
 func PermissionTargets(cfgPath string, cfg *config.Config) []hardening.Target {
-	return []hardening.Target{
+	out := []hardening.Target{
 		{What: "config file", Path: cfgPath},
 		{What: "data dir", Path: filepath.Dir(cfgPath), Dir: true},
 		{What: "log dir", Path: cfg.LogDir, Dir: true},
@@ -109,6 +126,10 @@ func PermissionTargets(cfgPath string, cfg *config.Config) []hardening.Target {
 		{What: "collector", Path: cfg.Collector.Path},
 		{What: "collector dir", Path: filepath.Dir(cfg.Collector.Path), Dir: true},
 	}
+	if cfg.OpAMP != nil && cfg.OpAMP.TokenFile != "" {
+		out = append(out, hardening.Target{What: "opamp token file", Path: cfg.OpAMP.TokenFile, Secret: true})
+	}
+	return out
 }
 
 // AuditPermissions warns (agent log + one Event Log warning) when a
@@ -129,7 +150,7 @@ func AuditPermissions(cfgPath string, cfg *config.Config, logger *log.Logger, ev
 		logger.Printf("warning: %s", msgs[i])
 	}
 	events.Warning("permissions", evlog.IDWarning,
-		"coremetry-agent: a path it trusts is writable by non-admin principals; whoever can write it controls what this service (LocalSystem by default) runs or sends. Restrict it to Administrators and SYSTEM.\r\n"+
+		"coremetry-agent: a path it trusts is open to non-admin principals; whoever can write it controls what this service (LocalSystem by default) runs or sends, and whoever can read the token file can register agents. Restrict it to Administrators and SYSTEM.\r\n"+
 			strings.Join(msgs, "\r\n"))
 	return findings
 }
@@ -144,10 +165,22 @@ func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *ev
 		Env:    cfg.ChildEnv(),
 		Verify: CollectorVerifier(cfg),
 	}, logger, events)
+	oa, stopOpAMP := startOpAMP(ctx, cfg, sup, logger)
+	defer stopOpAMP()
 	// "<collector> validate" executes the binary too: verify it first.
 	if !sup.WaitVerified(ctx) {
 		logger.Printf("coremetry-agent stopped")
 		return nil
+	}
+	if oa != nil {
+		go func() { // reported only; the Collector does not wait for it
+			v, err := supervisor.Version(ctx, cfg.Collector.Path)
+			if err != nil {
+				logger.Printf("opamp: collector version unknown: %v", err)
+				return
+			}
+			oa.SetCollectorVersion(v)
+		}()
 	}
 	cfgPath, err := WriteCollectorConfig(ctx, cfg, logger)
 	if err != nil {
@@ -166,4 +199,46 @@ func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *ev
 	logger.Printf("coremetry-agent stopped")
 	events.Info("stopped", evlog.IDStopped, "coremetry-agent stopped.")
 	return err
+}
+
+// opampStopWait — how long stopping waits for the goodbye to the server;
+// well inside the service's own stop budget.
+const opampStopWait = 6 * time.Second
+
+// startOpAMP starts the optional management connection. Whatever goes wrong
+// there is logged and the Collector runs as if it were not configured.
+func startOpAMP(ctx context.Context, cfg *config.Config, sup *supervisor.Supervisor, logger *log.Logger) (*opampclient.Agent, func()) {
+	if cfg.OpAMP == nil {
+		return nil, func() {}
+	}
+	host := opampclient.Host{Name: cfg.HostName, OSType: runtime.GOOS, Arch: runtime.GOARCH, OSDescription: platform.OSDescription()}
+	host.Machine, _ = os.Hostname()
+	if host.Name == "" {
+		host.Name = host.Machine
+	}
+	id, err := platform.HostID()
+	if err != nil {
+		logger.Printf("opamp: host.id unknown: %v", err)
+	}
+	host.ID = id
+	oa, err := opampclient.New(opampclient.Options{
+		Config: cfg.OpAMP, Environment: cfg.Environment, Version: Version, Host: host,
+		StateDir: cfg.StateDir, ConfigFile: filepath.Join(cfg.StateDir, CollectorConfigName),
+		State: sup.State, Log: logger,
+	})
+	if err != nil {
+		logger.Printf("opamp: not started: %v", err)
+		return nil, func() {}
+	}
+	octx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); oa.Run(octx) }()
+	return oa, func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(opampStopWait):
+			logger.Printf("opamp: still disconnecting after %s; stopping anyway", opampStopWait)
+		}
+	}
 }

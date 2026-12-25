@@ -1,0 +1,19 @@
+{
+  "identifying": {
+    "service.instance.id": "01990000-0000-7000-8000-000000000001",
+    "service.name": "coremetry-windows-agent",
+    "service.version": "1.2.3"
+  },
+  "non_identifying": {
+    "coremetry.agent.kind": "windows-agent",
+    "coremetry.fleet": "web",
+    "coremetry.package.coremetry-windows-agent.version": "1.2.3",
+    "coremetry.package.otelcol.version": "0.167.0",
+    "deployment.environment.name": "prep",
+    "host.arch": "amd64",
+    "host.id": "00000000-1111-2222-3333-444444444444",
+    "host.name": "app-host-01",
+    "os.description": "Windows Server 2022 Standard 21H2 (build 20348.2340)",
+    "os.type": "windows"
+  }
+}

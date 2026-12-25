@@ -25,6 +25,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
+	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 )
 
 // ServiceName — the SCM name and Event Log source.
@@ -65,6 +66,11 @@ func main() {
 		// Collector is reported, never a reason to fail the check.
 		for _, f := range app.AuditPermissions(abs, cfg, log.New(io.Discard, "", 0), nil) {
 			fmt.Println("warning:", f.String())
+		}
+		if cfg.OpAMP != nil {
+			if err := opampclient.Check(cfg.OpAMP); err != nil {
+				fmt.Println("warning: opamp:", err)
+			}
 		}
 	case "render":
 		cfg, err := config.Load(*cfgPath)

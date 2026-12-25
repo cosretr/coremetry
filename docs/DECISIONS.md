@@ -18884,3 +18884,15 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   aralıkta `pods/resources` bunun için dördüncü bir sorgu koşar (container başına bellek).
 - **Kapsam:** pod toplamı, container kırılımı, kısıtlama ve kopyalanan sorgu tek pencereden (`podRateWindow`). `PodTrend` ortak
   olduğundan MCP ve CoSRE'nin uzun aralıklı pod CPU'su da böyle hesaplanır. Namespace, iş yükü ve node grafikleri 5 dakikada.
+
+## 2026-12-25 — v0.10.2698 — Windows ajanı Settings → Agents'ta (Faz 2, dilim A)
+
+- **Operatör: "Windows ajanının eksiklerini hallet, Faz 2'den başla".** Ajan OpAMP istemcisi kazandı: kimlik, Collector sağlığı,
+  etkin config, sürümler. Yerel config'teki `opamp:` bloğu isteğe bağlı; yoksa hiçbir şey değişmez.
+- **Yalnız bildirim.** Uzaktan config ve kapatma (dilim B) ile paket yükseltme (dilim C, S7 kararı bekler) yok; sunucu host'ta bir
+  şey değiştiremez.
+- **WebSocket geçmiyorsa** (operatör sorusu: yük dengeleyici arkası) ajan kendiliğinden aynı adrese 30 saniyelik HTTPS poll'a
+  geçer. Reddedilen: elle `transport` seçtirmek (hangi segmentte kesildiği önceden bilinmiyor); seçenek yine var.
+- **Telemetri ayrı yoldan gider** (Collector → gateway): Coremetry'ye hiç ulaşılamasa da metrik, log ve trace akışı sürer.
+- **Token config'e yazılmaz**, dosya ya da ortam değişkeni; Collector sürecine geçmez.
+- **Sözleşme iki modülde tek dosyayla sınanır:** `hostagent/internal/opampclient/testdata/description.json`.

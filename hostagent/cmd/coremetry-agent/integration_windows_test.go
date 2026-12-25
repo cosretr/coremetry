@@ -7,6 +7,7 @@
 //	install / data / -log-dir DACLs locked down) → SCM start → the agent
 //	starts the real otelcol-contrib → metrics and event logs reach a local
 //	OTLP sink (plus one app span sent to the agent's local OTLP receiver)
+//	→ the agent registers with an OpAMP server (host.id from the registry)
 //	→ a wrong collector.sha256 keeps the Collector from starting, the right
 //	one starts it again → disable (kill switch) → enable → uninstall while
 //	running.
@@ -26,21 +27,28 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/open-telemetry/opamp-go/protobufs"
+	"github.com/open-telemetry/opamp-go/server"
+	"github.com/open-telemetry/opamp-go/server/types"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 )
 
 const (
 	itSinkAddr = "127.0.0.1:14317"
+	itToken    = "cma_00000000000000000000000000000000000000000000000000000000000000aa"
 	itEnv      = "it"
 )
 
@@ -93,8 +101,13 @@ service:
 	}
 	t.Cleanup(func() { _ = sink.Process.Kill(); _, _ = sink.Process.Wait() })
 
-	// 2. Agent config pointing at the sink.
+	// 2. Agent config pointing at the sink, and at an OpAMP server that
+	// stands in for Coremetry. The token file sits in the data dir, which
+	// install locks down.
 	cfgPath := filepath.Join(agentDir, "agent.yaml")
+	opampURL, agents := startOpAMPServer(t)
+	tokenFile := filepath.Join(agentDir, "opamp-token")
+	writeFile(t, tokenFile, itToken+"\r\n")
 	// Install dir and log dir come from -dir / -log-dir (operator
 	// 2026-12-16 layout: D:\ apps, E:\ logs); the test keeps both under its
 	// own root on the system drive and does not rely on D: / E:.
@@ -117,6 +130,7 @@ collector:
 		if logDir != "" {
 			y += fmt.Sprintf("log_dir: '%s'\n", logDir)
 		}
+		y += fmt.Sprintf("opamp:\n  endpoint: %s\n  insecure: true\n  token_file: '%s'\n", opampURL, tokenFile)
 		return y + "receivers:\n  collection_interval: 10s\n"
 	}
 	writeFile(t, cfgPath, agentCfg("", ""))
@@ -221,6 +235,25 @@ collector:
 		t.Errorf("no readable 'started' event (id %d) from %s in the Application log", evlog.IDStarted, ServiceName)
 	}
 
+	// 6a. The agent registered: identity from the registry, the Collector's
+	// version, its config and a healthy report.
+	guid := strings.TrimSpace(powershell(t, `(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid`))
+	waitAgent(t, agents, 60*time.Second, func(a itAgent) string {
+		switch {
+		case guid == "" || a.attrs["host.id"] != guid:
+			return fmt.Sprintf("host.id = %q, want MachineGuid %q", a.attrs["host.id"], guid)
+		case !strings.Contains(a.attrs["os.description"], "Windows Server"):
+			return fmt.Sprintf("os.description = %q", a.attrs["os.description"])
+		case a.attrs["coremetry.package.otelcol.version"] == "":
+			return "no Collector version"
+		case !strings.Contains(a.config, "windowsperfcounters"):
+			return "no effective config"
+		case !a.healthy:
+			return "not healthy: " + a.lastError
+		}
+		return ""
+	})
+
 	// 6b. collector.sha256 pin: a wrong digest keeps the Collector from
 	// starting (only the sink runs; agent.log and the Event Log say why); the
 	// right digest starts it again.
@@ -236,6 +269,12 @@ collector:
 	if out := powershell(t, fmt.Sprintf(`(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='%s';Id=%d} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object { $_.Message -like '*sha256 mismatch*' } | Measure-Object).Count`, ServiceName, evlog.IDFatal)); strings.TrimSpace(out) == "0" {
 		t.Errorf("no sha256 mismatch error (id %d) from %s in the Application log", evlog.IDFatal, ServiceName)
 	}
+	waitAgent(t, agents, 60*time.Second, func(a itAgent) string { // the server sees why
+		if a.healthy || !strings.Contains(a.lastError, "sha256 mismatch") {
+			return fmt.Sprintf("healthy=%v last_error=%q, want the refused start", a.healthy, a.lastError)
+		}
+		return ""
+	})
 	writeFile(t, cfgPath, agentCfg(sum, itLogDir))
 	restartService(t, s)
 	waitCollectors(t, 2, 60*time.Second)
@@ -486,5 +525,72 @@ func forceRemove(t *testing.T) {
 	}
 	if err := s.Delete(); err != nil {
 		t.Logf("cleanup delete: %v", err)
+	}
+}
+
+// itAgent — what the OpAMP server knows about the agent so far.
+type itAgent struct {
+	attrs     map[string]string
+	config    string
+	healthy   bool
+	lastError string
+}
+
+// startOpAMPServer — the opamp-go server on a free local port.
+func startOpAMPServer(t *testing.T) (string, func() itAgent) {
+	t.Helper()
+	var mu sync.Mutex
+	cur := itAgent{attrs: map[string]string{}}
+	h, connCtx, err := server.New(nil).Attach(server.Settings{Callbacks: types.Callbacks{
+		OnConnecting: func(r *http.Request) types.ConnectionResponse {
+			if r.Header.Get("Authorization") != "Bearer "+itToken {
+				return types.ConnectionResponse{HTTPStatusCode: http.StatusUnauthorized}
+			}
+			return types.ConnectionResponse{Accept: true, ConnectionCallbacks: types.ConnectionCallbacks{
+				OnMessage: func(_ context.Context, _ types.Connection, m *protobufs.AgentToServer) *protobufs.ServerToAgent {
+					mu.Lock()
+					defer mu.Unlock()
+					if d := m.GetAgentDescription(); d != nil {
+						attrs := map[string]string{}
+						for _, kv := range d.GetNonIdentifyingAttributes() {
+							attrs[kv.GetKey()] = kv.GetValue().GetStringValue()
+						}
+						cur.attrs = attrs
+					}
+					if f := m.GetEffectiveConfig().GetConfigMap().GetConfigMap()["collector.yaml"]; f != nil {
+						cur.config = string(f.GetBody())
+					}
+					if hl := m.GetHealth(); hl != nil {
+						cur.healthy, cur.lastError = hl.GetHealthy(), hl.GetLastError()
+					}
+					return &protobufs.ServerToAgent{InstanceUid: m.GetInstanceUid()}
+				},
+			}}
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := httptest.NewUnstartedServer(http.HandlerFunc(h))
+	hs.Config.ConnContext = connCtx
+	hs.Start()
+	t.Cleanup(func() { hs.CloseClientConnections(); hs.Close() })
+	return hs.URL + config.OpAMPPath, func() itAgent { mu.Lock(); defer mu.Unlock(); return cur }
+}
+
+// waitAgent polls until problem returns "".
+func waitAgent(t *testing.T, get func() itAgent, d time.Duration, problem func(itAgent) string) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for {
+		p := problem(get())
+		if p == "" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("opamp: %s after %s", p, d)
+			return
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
 }

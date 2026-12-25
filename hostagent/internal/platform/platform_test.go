@@ -30,3 +30,25 @@ func TestResolveIIS(t *testing.T) {
 		t.Fatalf("probe: %v", err)
 	}
 }
+
+func TestFormatWindows(t *testing.T) {
+	if got := FormatWindows("Windows Server 2022 Standard", "21H2", "20348", 2340, true); got != "Windows Server 2022 Standard 21H2 (build 20348.2340)" {
+		t.Error(got)
+	}
+	if got := FormatWindows("Windows Server 2016 Standard", "", "14393", 0, false); got != "Windows Server 2016 Standard (build 14393)" {
+		t.Error(got)
+	}
+	if got := FormatWindows("", "", "", 0, false); got != "Windows" {
+		t.Error(got)
+	}
+}
+
+func TestHostInfo(t *testing.T) {
+	id, err := HostID()
+	if err != nil && !errors.Is(err, ErrUnsupported) || err == nil && id == "" {
+		t.Fatalf("host id %q: %v", id, err)
+	}
+	if OSDescription() == "" {
+		t.Fatal("empty os description")
+	}
+}

@@ -289,6 +289,10 @@ func (s *Server) claimWS(cs *connState, key string, now time.Time) (*agentState,
 	}
 	a := &agentState{uid: key}
 	s.byUID[key] = a
+	// Ajan HTTP'den WS'ye geçti (Windows ajanı taşımayı kendisi seçer): eski
+	// HTTP kaydı kalırsa, geri döndüğünde "zaten kayıtlı" sayılır ve WS
+	// kapanışının yazdığı connected=0 bir sonraki last_seen kovasına dek sürer.
+	delete(s.http, key)
 	cs.mu.Lock()
 	cs.agent = a
 	cs.mu.Unlock()

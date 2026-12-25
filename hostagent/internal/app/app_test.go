@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 )
@@ -105,5 +107,28 @@ func TestPermissionTargets(t *testing.T) {
 		if want[g.What] != g.Path || g.Dir != strings.HasSuffix(g.What, "dir") {
 			t.Errorf("target %+v", g)
 		}
+	}
+	cfg.OpAMP = &config.OpAMP{TokenFile: "/x/opamp-token"}
+	got = PermissionTargets(cfgPath, cfg)
+	if g := got[len(got)-1]; len(got) != len(want)+1 || g.Path != "/x/opamp-token" || !g.Secret {
+		t.Errorf("token file target %+v", g)
+	}
+}
+
+// The management connection is optional: whatever is wrong with it, the
+// Collector side keeps running.
+func TestBrokenOpAMPDoesNotStopTheAgent(t *testing.T) {
+	cfg := testCfg(t, true)
+	cfg.OpAMP = &config.OpAMP{Endpoint: "https://127.0.0.1:1", Transport: config.OpAMPAuto, TokenFile: filepath.Join(t.TempDir(), "none")}
+	if err := os.MkdirAll(cfg.LogDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if err := Run(ctx, cfg, log.New(io.Discard, "", 0), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.StateDir, CollectorConfigName)); err != nil {
+		t.Fatalf("collector config not written: %v", err)
 	}
 }

@@ -81,6 +81,7 @@ type Config struct {
 	Receivers        Receivers `yaml:"receivers"`
 	LogDir           string    `yaml:"log_dir"`
 	StateDir         string    `yaml:"state_dir"`
+	OpAMP            *OpAMP    `yaml:"opamp"` // nil = no management connection
 }
 
 // Log retention: two streams (agent.log, otelcol.log), each one active
@@ -163,6 +164,9 @@ func (c *Config) applyDefaults(baseDir string) {
 	if c.StateDir == "" {
 		c.StateDir = filepath.Join(baseDir, "state")
 	}
+	if c.OpAMP != nil {
+		c.OpAMP.applyDefaults(c.Gateway)
+	}
 }
 
 // attribute values go verbatim into resource attributes; keep them to a
@@ -203,11 +207,8 @@ func (c *Config) Validate() error {
 		add("gateway: ca_file and insecure are mutually exclusive")
 	}
 	if c.Gateway.Proxy != "" {
-		u, err := url.Parse(c.Gateway.Proxy)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			add("gateway.proxy: %q (want http://host:port)", c.Gateway.Proxy)
-		} else if u.User != nil {
-			add("gateway.proxy: credentials in the proxy URL are not supported")
+		if err := validateProxy(c.Gateway.Proxy); err != nil {
+			add("gateway.proxy: %v", err)
 		}
 	}
 	if !attrValueRE.MatchString(c.Environment) {
@@ -257,6 +258,9 @@ func (c *Config) Validate() error {
 	}
 	if !isAbs(c.StateDir) && runtime.GOOS == "windows" {
 		add("state_dir: must be an absolute path")
+	}
+	if c.OpAMP != nil {
+		c.OpAMP.validate(add)
 	}
 	return errors.Join(errs...)
 }

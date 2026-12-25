@@ -32,8 +32,21 @@ receivers:
   # otlp_http_port: 4318
   # collection_interval: 60s
 
+# opamp:                    # management connection to Coremetry: lists this host in Settings -> Agents
+#   # (version, health, effective Collector config). Report only; nothing is changed on the host.
+#   # Telemetry does not use it: without this block, or while Coremetry is unreachable, the
+#   # Collector keeps sending to the gateway above.
+#   endpoint: https://coremetry-opamp.example.internal     # path defaults to /v1/opamp
+#   token_file: C:\ProgramData\Coremetry\Agent\opamp-token  # holds the cma_ token (Settings -> Agents); its
+#   #                         # environment must equal `environment` above. Readable by Administrators and SYSTEM only.
+#   # token_env: NAME         # instead of token_file: name of an environment variable
+#   # transport: auto         # auto: WebSocket, and HTTPS polling (30 s) when it does not pass | ws | http
+#   # ca_file:                # default: gateway.ca_file
+#   # proxy: http://proxy.example.internal:8080           # not taken from gateway.proxy
+#   # fleet: web              # optional group, [a-z0-9-]
+
 # log_dir: E:\Logs\Coremetry\Agent    # agent.log + otelcol.log, 5 MB x (1+4) each.
 #   Unset: install appends one to this file — -log-dir, else E:\Logs\Coremetry\Agent when E: is a
 #   fixed disk, else <this file's folder>\logs. A value you set is never overwritten.
 #   The binary goes to -dir, else D:\Coremetry\Agent (D: fixed), else %ProgramFiles%\Coremetry\Agent.
-# state_dir: C:\ProgramData\Coremetry\Agent\state  # rendered collector.yaml
+# state_dir: C:\ProgramData\Coremetry\Agent\state  # rendered collector.yaml, agent id
