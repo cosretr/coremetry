@@ -85,3 +85,28 @@ export function errorTotals(total: number | null, err5: number | null, steps: Kp
   if (err5 === 0 && (steps?.errors ?? 0) > 0) return steps;
   return { requests: total, errors: err5 };
 }
+
+/** Karonun altındaki fark. bad = kötüleşme (renk yalnız burada). */
+export interface KpiDelta { value: number; unit: 'pct' | 'pt'; dir: 'up' | 'down' | 'flat'; bad: boolean }
+
+/**
+ * v0.10.2720 (H11) — iki değerin farkı. Hata oranında PUAN (%2 → %4 "+2 puan",
+ * "%100 arttı" değil), diğerlerinde yüzde. Kıyas tabanı yoksa null: fark
+ * uydurulmaz. worse yalnız gerçek dönem kıyasında verilir; eğilim renksizdir.
+ */
+export function kpiDelta(cur: number | null, prev: number | null, unit: 'pct' | 'pt', worse?: 'up' | 'down'): KpiDelta | null {
+  if (cur == null || prev == null || !Number.isFinite(cur) || !Number.isFinite(prev)) return null;
+  if (unit === 'pct' ? !(prev > 0) : cur === 0 && prev === 0) return null;
+  const d = unit === 'pct' ? ((cur - prev) / prev) * 100 : cur - prev;
+  const eps = unit === 'pct' ? 0.5 : 0.05;
+  const dir = d > eps ? 'up' : d < -eps ? 'down' : 'flat';
+  return { value: Math.abs(d), unit, dir, bad: worse !== undefined && dir === worse };
+}
+
+/** Aralığın içindeki eğilim: ilk üçte birin ortalaması → son üçte birin ortalaması. */
+export function kpiTrend(values: readonly number[], unit: 'pct' | 'pt'): KpiDelta | null {
+  if (values.length < 6) return null;
+  const third = Math.floor(values.length / 3);
+  const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  return kpiDelta(mean(values.slice(-third)), mean(values.slice(0, third)), unit);
+}

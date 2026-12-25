@@ -19,7 +19,7 @@ import type { HttpPromqlItem, HttpPromqlResult } from '@/lib/queries/httpMetrics
 import { tf, type Lang } from '@/lib/i18n';
 
 /** Karo kimlikleri: w* = bu pencere, pAvg = önceki pencere (yalnız compare açıkken). */
-export type OverviewWindowId = 'wAvg' | 'wP50' | 'wP95' | 'wP99' | 'wErr5' | 'pAvg';
+export type OverviewWindowId = 'wAvg' | 'wP50' | 'wP95' | 'wP99' | 'wErr5' | 'pAvg' | 'pTotal' | 'pErr5';
 
 /** Pencere saniyesi — ServiceHttpMetricsTab ile aynı formül (en az 60 s). */
 export function overviewWindowSec(fromNs: number, toNs: number): number {
@@ -59,7 +59,9 @@ export function overviewWindowItems(service: string, windowSec: number, offsetSe
     { id: 'wErr5', expr: w.err5Count, instant: true }, // v0.10.2720 — hata karosu: pencere toplamı
   ];
   if (offsetSec > 0) {
-    out.push({ id: 'pAvg', expr: windowQueries(scope, windowSec, '', offsetSec).avg, instant: true });
+    const p = windowQueries(scope, windowSec, '', offsetSec);
+    out.push({ id: 'pAvg', expr: p.avg, instant: true },
+      { id: 'pTotal', expr: p.total, instant: true }, { id: 'pErr5', expr: p.err5Count, instant: true }); // v0.10.2720 — üç karo da önceki pencereye göre
   }
   return out;
 }
@@ -67,6 +69,7 @@ export function overviewWindowItems(service: string, windowSec: number, offsetSe
 export interface OverviewWindowKpi {
   avgMs: number | null; p50Ms: number | null; p95Ms: number | null; p99Ms: number | null;
   prevAvgMs: number | null;
+  prevTotal: number | null; prevErr5: number | null;
   /** v0.10.2720 — penceredeki 5xx / sunucu hatası SAYISI; okunamadıysa null. */
   err5: number | null; err5Pending: boolean; err5Failed: boolean;
   /** avg sorgusu henüz dönmedi (karo bekler, son adıma düşmez). */
@@ -86,7 +89,7 @@ export function overviewWindowKpi(res: Pick<HttpPromqlResult, 'data' | 'pending'
   const avgMs = pick('wAvg');
   const err = res.error('wAvg');
   return {
-    avgMs, p50Ms: pick('wP50'), p95Ms: pick('wP95'), p99Ms: pick('wP99'), prevAvgMs: pick('pAvg'),
+    avgMs, p50Ms: pick('wP50'), p95Ms: pick('wP95'), p99Ms: pick('wP99'), prevAvgMs: pick('pAvg'), prevTotal: count('pTotal'), prevErr5: count('pErr5'),
     err5: count('wErr5'), err5Pending: res.pending('wErr5'), err5Failed: !!res.error('wErr5'),
     avgPending: res.pending('wAvg'),
     avgMissingFailed: !!err,
@@ -94,13 +97,4 @@ export function overviewWindowKpi(res: Pick<HttpPromqlResult, 'data' | 'pending'
       : err ? tf('ov.win.failed', lang, { e: err.message }) // v0.10.2315 — arayüz dilinde (TR aynı)
         : tf('ov.win.absent', lang, { fam: family.label, names: family.names.count.replace(/_count$/, '') }),
   };
-}
-
-export type WindowDelta = { pct: string; dir: 'up' | 'down' | 'flat' };
-
-/** Pencere vs önceki pencere — computeDelta ile aynı eşikler (±%0.5). */
-export function windowDelta(cur: number | null, prev: number | null): WindowDelta | null {
-  if (cur === null || prev === null || !(prev > 0)) return null;
-  const d = ((cur - prev) / prev) * 100;
-  return { pct: Math.abs(d).toFixed(1), dir: d > 0.5 ? 'up' : d < -0.5 ? 'down' : 'flat' };
 }

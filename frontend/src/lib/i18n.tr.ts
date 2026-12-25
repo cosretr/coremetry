@@ -5674,6 +5674,11 @@ export const TR: Record<string, string> = {
   'ov.kpi.error': 'okunamadı',
   'ov.kpi.range': 'Seçili aralığın tamamı.',
   'ov.kpi.last': 'Son adım: {v}.',
+  'ov.kpi.pt': '{v} puan',
+  'ov.cmp.off': 'Yüzdeler bu aralığın başına göre eğilimdir',
+  'ov.cmp.prev': 'Yüzdeler önceki pencereye göre',
+  'ov.cmp.24h': 'Yüzdeler 24 saat öncesine göre',
+  'ov.cmp.7d': 'Yüzdeler 7 gün öncesine göre',
   'ov.kpi.allSpans': 'Servis özetinden: bütün span\'ler.',
   'ov.sech.golden': 'Altın sinyaller',
   'ov.scope.allEnvs': 'tüm ortamlar', // v0.10.2720 — kapsam uygulanamadı

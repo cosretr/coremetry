@@ -9,7 +9,7 @@ import { pickFamilySection, familyBadgeSuffix, familyUnknownNote, metricRedFamil
 // v0.10.1377 — metrik kipi env süzgeci VM PromQL'inde (karolar + /metric-red aynı çözücü).
 import { httpEnvScopeNote, httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { HttpEnvScopeBand } from './httpMetricsViz';
-import { overviewWindowItems, overviewWindowKpi, overviewWindowOffsetSec, overviewWindowSec, windowDelta } from './overviewWindowKpi';
+import { overviewWindowItems, overviewWindowKpi, overviewWindowOffsetSec, overviewWindowSec } from './overviewWindowKpi';
 import { metricsHref as sharedMetricsHref } from '@/lib/metricsLink';
 import { useEffect, useId, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -63,8 +63,8 @@ import { TopEndpointsCard } from './TopEndpointsCard';
 import { MetricPanel } from '@/components/MetricPanel';
 import { ServiceNeighbors } from '@/components/ServiceNeighbors';
 import { metricQuery, type MetricQuery } from '@/lib/metricQuery';
-import { errorPct, errorTotals, kpiState, lastOf, stepOf, totalsFromSteps, vals, type KpiState, type KpiTotals } from './overviewKpi';
-import { compact, count, decimal } from '@/lib/format/number';
+import { errorPct, errorTotals, kpiDelta, kpiState, kpiTrend, lastOf, stepOf, totalsFromSteps, vals, type KpiDelta, type KpiState, type KpiTotals } from './overviewKpi';
+import { compact, count, decimal, fixed } from '@/lib/format/number';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 
@@ -133,21 +133,6 @@ interface Props {
   extraRegions?: ChartTimeRegion[];
 }
 
-// Trend delta vs the prior window — mean of the first third vs the last
-// third of the series (mirrors the design's data.js delta()/prior()). >0.5%
-// = up, <-0.5% = down, else flat. Returns null when the series is too short.
-type Delta = { pct: string; dir: 'up' | 'down' | 'flat' };
-function computeDelta(arr: number[]): Delta | null {
-  if (arr.length < 6) return null;
-  const third = Math.max(1, Math.floor(arr.length / 3));
-  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
-  const prev = mean(arr.slice(0, third));
-  const cur = mean(arr.slice(-third));
-  if (prev === 0) return null;
-  const d = ((cur - prev) / prev) * 100;
-  return { pct: Math.abs(d).toFixed(1), dir: d > 0.5 ? 'up' : d < -0.5 ? 'down' : 'flat' };
-}
-
 // Full-bleed gradient sparkline pinned to the bottom of a KPI tile. Inline
 // SVG (the existing Sparkline pattern), stretched to the tile width via
 // preserveAspectRatio="none"; gradient fill 28%→0% of the series colour.
@@ -175,9 +160,9 @@ function OvSparkline({ data, color }: { data: number[]; color: string }) {
   );
 }
 
-function KpiTile({ lab, val, unit, accent, spark, delta, goodWhenUp, note, sub, why }: {
+function KpiTile({ lab, val, unit, accent, spark, delta, note, sub, why }: {
   lab: string; val: string; unit?: string; accent: string; spark?: number[];
-  delta?: Delta | null; goodWhenUp?: boolean;
+  delta?: KpiDelta | null;
   // v0.9.240 — hover text stating WHAT the number is measured over. Latency
   // tiles carry the entry-span scope so the definition isn't folklore.
   note?: string;
@@ -193,14 +178,10 @@ function KpiTile({ lab, val, unit, accent, spark, delta, goodWhenUp, note, sub, 
   /** v0.10.2720 — değer yokken nedeni ("istek yok" / "okunamadı"). */
   why?: string;
 }) {
-  // Direction is judged per metric (goodWhenUp): throughput up = better;
-  // failure/latency up = worse. The .ov-delta classes encode up=worse /
-  // down=better by default, with .up.good / .down.bad overrides for the
-  // goodWhenUp case. v0.10.929 (K5) — iyileşme (.down, .up.good) CSS'te nötr
-  // --text2; renk yalnız kötüleşmede (.up, .down.bad → --err).
-  const deltaCls = delta
-    ? `ov-delta ${delta.dir}${goodWhenUp && delta.dir === 'up' ? ' good' : ''}${goodWhenUp && delta.dir === 'down' ? ' bad' : ''}`
-    : '';
+  // Renk yalnız gerçek dönem kıyasında ve yalnız kötüleşmede (v0.10.929 K5);
+  // aralık içi eğilim renksizdir (v0.10.2720, H11).
+  const deltaCls = delta ? `ov-delta ${delta.bad ? (delta.dir === 'down' ? 'down bad' : 'up') : 'flat'}` : '';
+  const lang = useLang();
   return (
     <div className="card ov-kpi" title={note}>
       <div className="ov-kpi-accent" style={{ background: accent }} />
@@ -208,8 +189,8 @@ function KpiTile({ lab, val, unit, accent, spark, delta, goodWhenUp, note, sub, 
       <div className="ov-val">{val}{unit && <span className="ov-unit">{unit}</span>}</div>
       {delta && (
         <div className={deltaCls}>
-          {delta.dir === 'up' ? '▲' : delta.dir === 'down' ? '▼' : '—'} {delta.pct}%
-          <span style={{ color: 'var(--text3)', fontWeight: 500 }}>vs prior</span>
+          {delta.dir === 'up' ? '▲' : delta.dir === 'down' ? '▼' : '—'} {delta.unit === 'pt'
+            ? tf('ov.kpi.pt', lang, { v: fixed(delta.value, 2, lang) }) : percent(delta.value, lang, { from: 'pct', digits: 1 })}
         </div>
       )}
       {(why ?? sub) && (
@@ -854,11 +835,6 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const rtLabel = rtFromMetric || rtState !== 'ok'
     ? (rtLastStep && rtState === 'ok' ? tl('ov.rt.labelLast', lang) : metricMode || rtFromMetric ? 'Response time · avg' : 'Response time · P99 (span)')
     : metricMode ? tl('ov.rt.labelP99Last', lang) : rtLastStep ? tl('ov.rt.labelP99SpanLast', lang) : 'Response time · P99 (span)';
-  // Delta: pencere vs önceki pencere (compare açıkken); aksi hâlde bugünkü
-  // seri eğilimi (ilk üçte bir vs son üçte bir) — sparkline ile aynı seri.
-  const rtDelta = rtFromWindow && ovWin.prevAvgMs != null
-    ? windowDelta(rtWinAvgMs, ovWin.prevAvgMs)
-    : computeDelta(rtFromMetric ? rtAvgMsSeries : vals(lat?.p99));
   const msText = (v: number | null) => duration(v, lang);
   // "P99 (metrik)" alt satırı: pencere p99; yoksa /metric-red son noktası, "son adım" etiketiyle.
   const rtSub = rtState !== 'ok' || !rtFromMetric ? undefined
@@ -888,6 +864,18 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     failed: metricMode ? metricRedQ.isError || totalReqQ.isError || ovWin.err5Failed || metricRedQ.data?.statusState === 'unknown' : spanFailed,
     requests: errTotals ? errTotals.requests : metricMode ? totalReq : spanNone,
   });
+
+  // v0.10.2720 (H11) — Compare açıkken üç karo da önceki pencereye göre, iki
+  // taraf AYNI yoldan (pencere ↔ pencere, adım ↔ adım); taban yoksa fark yok.
+  // Kapalıyken aralığın başına göre renksiz eğilim.
+  const latPrev = ghostEnabled ? totalsFromSteps(latGhost?.rate?.[0]?.points, latGhost?.error_rate?.[0]?.points,
+    metricMode ? metricRedGhostQ.data?.stepSeconds : (usingAllSpans ? seriesGhostQ.data : latencyGhostQ.data)?.stepSeconds) : null;
+  const prevRequests = metricMode && totalReq != null ? ovWin.prevTotal : tputTotals && tputTotals === latTotals ? latPrev?.requests ?? null : null;
+  const prevErrTotals = errTotals === latTotals ? latPrev : errorTotals(ovWin.prevTotal, ovWin.prevErr5, latPrev);
+  const rtDelta = ghostEnabled ? kpiDelta(rtWinAvgMs, ovWin.prevAvgMs, 'pct', 'up')
+    : kpiTrend(rtFromMetric ? rtAvgMsSeries : vals(lat?.p99), 'pct');
+  const tputDelta = ghostEnabled ? kpiDelta(tputTotals?.requests ?? null, prevRequests, 'pct', 'down') : kpiTrend(tputSpark, 'pct');
+  const errDelta = ghostEnabled ? kpiDelta(errVal, errorPct(prevErrTotals), 'pt', 'up') : kpiTrend(vals(lat?.error_rate), 'pt');
   const whyText = (st: KpiState) => (st === 'ok' || st === 'loading' ? undefined : tl(`ov.kpi.${st}`, lang));
   const shown = (st: KpiState, text: string) => (st === 'ok' ? text : st === 'loading' ? '…' : '—');
   // İpucu: aralık değeri olduğu + serinin son adımı (karodan kalkan sayı burada).
@@ -984,7 +972,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
             val={rtNum} unit={rtUnitText && ` ${rtUnitText}`} accent="var(--orange)"
             spark={rtState !== 'ok' ? undefined : rtFromMetric ? rtAvgMsSeries : vals(lat?.p99)}
             delta={rtState !== 'ok' ? null : rtDelta}
-            goodWhenUp={false} note={rtTileNote}
+            note={rtTileNote}
             // v0.9.798 — İKİNCİL SATIR (tek commit'le geri alınabilir):
             // büyük sayı metrik AVG olunca kuyruk görünürlüğü kaybolmasın.
             // v0.10.1360 — metrik kipinde pencere p99'u; yoksa "son adım".
@@ -996,8 +984,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
           <KpiTile lab={tputLabel}
             val={shown(tputState, decimal(rps, lang))} unit={tputState === 'ok' ? ' req/s' : undefined} accent="var(--accent)"
             spark={tputState !== 'ok' ? undefined : tputSpark}
-            delta={tputState !== 'ok' ? null : computeDelta(tputSpark)}
-            goodWhenUp note={tputTileNote} why={whyText(tputState)} />
+            delta={tputState !== 'ok' ? null : tputDelta}
+            note={tputTileNote} why={whyText(tputState)} />
         </MetricPanel>
         {/* v0.9.631 (operatör: "failure rate yüzdesi grafiğin üzerinde olsun,
             p99 ile yer değişsin") — Failure rate karosu SON sırada; altındaki
@@ -1015,7 +1003,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
             // olunca throughput ile karışıyor") — seri kimliği --ok.
             ? <KpiTile lab={tl('ov.totalReq', lang)} val={compact(totalReq, lang)}
                 accent="var(--ok)" spark={metricRpsSeries} note={tf('ov.totalReqNote', lang, { n: count(totalReq, lang) })} />
-            : <KpiTile lab={errTileLabel} val={shown(errState, pctText(errVal ?? 0))} accent="var(--err)" spark={errState !== 'ok' ? undefined : vals(lat?.error_rate)} delta={errState !== 'ok' ? null : computeDelta(vals(lat?.error_rate))} goodWhenUp={false} note={errTileNote} why={whyText(errState)} />}
+            : <KpiTile lab={errTileLabel} val={shown(errState, pctText(errVal ?? 0))} accent="var(--err)" spark={errState !== 'ok' ? undefined : vals(lat?.error_rate)} delta={errState !== 'ok' ? null : errDelta} note={errTileNote} why={whyText(errState)} />}
         </MetricPanel>
         {/* v0.9.483 (operatör: "bence response time mediana da gerek yok") —
             "Response time · median" karosu kaldırıldı; P99 karo olarak kalıyor.
@@ -1049,6 +1037,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         </select>
         {metricMode && !famGrpc && <InfraRoutesToggle hidden={infraHidden} />}
         <CompareToggle value={compare} onChange={setCompare} />
+        <span style={{ color: 'var(--text3)' }}>{tl(`ov.cmp.${compare}`, lang)}</span>
         {ghostEnabled && <span style={{ color: 'var(--text3)' }}>{tl(metricMode ? 'ov.ghostNoteAll' : 'ov.ghostNote', lang)}</span>}
         {noPriorData && <span className="badge b-gray">{tl('ov.ghost.noPrior', lang)}</span>}
         {metricMode && metricRedQ.isError && <span className="badge b-err" title={metricRedQ.error instanceof Error ? metricRedQ.error.message : ''}>{tl('ov.redErr', lang)}</span>}

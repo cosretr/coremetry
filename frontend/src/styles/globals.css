@@ -3959,7 +3959,6 @@ tbody td.infra-where-note { color: var(--text2); }
 .ov-delta.up { color: var(--err); }
 .ov-delta.down { color: var(--text2); }
 .ov-delta.flat { color: var(--text3); }
-.ov-delta.up.good { color: var(--text2); }
 .ov-delta.down.bad { color: var(--err); }
 .ov-kpi .ov-spark { position: absolute; right: 0; bottom: 0; left: 0; height: 34px; opacity: .9; z-index: 0; pointer-events: none; }
 

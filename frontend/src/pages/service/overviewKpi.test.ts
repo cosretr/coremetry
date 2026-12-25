@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { errorPct, errorTotals, kpiState, lastOf, stepOf, totalsFromSteps, vals } from './overviewKpi';
+import { errorPct, errorTotals, kpiDelta, kpiState, kpiTrend, lastOf, stepOf, totalsFromSteps, vals } from './overviewKpi';
 import type { SpanMetricSeries } from '@/lib/types';
 
 // v0.10.2720 (H2/H3) — karo aralığın tamamını gösterir; değer yokken 0 yazmaz.
@@ -67,5 +67,25 @@ describe('vals', () => {
     expect(vals(undefined)).toEqual([]);
     expect(vals(null)).toEqual([]);
     expect(vals([])).toEqual([]);
+  });
+});
+
+describe('kpiDelta / kpiTrend (H11)', () => {
+  it('yüzde ve puan; hata oranında %2 → %4 = 2 puan', () => {
+    expect(kpiDelta(110, 100, 'pct', 'up')).toEqual({ value: 10, unit: 'pct', dir: 'up', bad: true });
+    expect(kpiDelta(4, 2, 'pt', 'up')).toEqual({ value: 2, unit: 'pt', dir: 'up', bad: true });
+    expect(kpiDelta(100.2, 100, 'pct', 'up')).toMatchObject({ dir: 'flat', bad: false });
+  });
+  it('iyileşme ve eğilim renksiz; Throughput düşüşü kötüleşme', () => {
+    expect(kpiDelta(90, 100, 'pct', 'up')).toMatchObject({ dir: 'down', bad: false });
+    expect(kpiDelta(90, 100, 'pct', 'down')).toMatchObject({ dir: 'down', bad: true });
+    expect(kpiTrend([1, 1, 2, 2, 3, 3], 'pct')).toMatchObject({ dir: 'up', bad: false });
+  });
+  it('taban yoksa fark yok; sıfırdan başlayan hata oranı puanla yazılır', () => {
+    expect(kpiDelta(5, null, 'pct')).toBeNull();
+    expect(kpiDelta(5, 0, 'pct')).toBeNull();
+    expect(kpiDelta(0, 0, 'pt')).toBeNull();
+    expect(kpiDelta(3, 0, 'pt', 'up')).toMatchObject({ value: 3, bad: true });
+    expect(kpiTrend([1, 2, 3], 'pct')).toBeNull();
   });
 });

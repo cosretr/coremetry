@@ -178,3 +178,33 @@ describe('D2 — karolar aralığın tamamı, değer yoksa nedeni (H2/H3)', () =
     for (const i of [0, 1, 2]) expect(tile(el2, i)).toMatchObject({ val: '—', why: 'istek yok' });
   });
 });
+
+describe('D9 — yüzdelerin anlamı ve rengi (H11)', () => {
+  const cur: Record<string, number> = { total: 36000, err5: 1800, avg: 0.11 };
+  const prev: Record<string, number> = { total: 40000, err5: 400, avg: 0.1 };
+  const both = (p: { query: string }) => { const k = kind(p.query); return k === 'q' || k === 'other' ? null : (p.query.includes('offset 3600s') ? prev : cur)[k]; };
+  it('Compare kapalı: renksiz eğilim, hata oranı puanla; denetim satırı söyler', async () => {
+    m.red = { series: { rate: ser([10, 10, 10, 10, 20, 20]), error_rate: ser([1, 1, 1, 1, 4, 4]) } };
+    m.prom = both;
+    const el = await mount();
+    expect(tile(el, 1)).toMatchObject({ delta: '▲ %100,0', cls: 'ov-delta flat' });
+    expect(tile(el, 2)).toMatchObject({ delta: '▲ 3,00 puan', cls: 'ov-delta flat' });
+    expect(el.textContent).toContain('Yüzdeler bu aralığın başına göre eğilimdir');
+    expect(el.textContent).not.toContain('vs prior');
+  });
+  it('Compare açık: üç karo da önceki pencereye göre, renk yalnız kötüleşende', async () => {
+    m.red = { series: { rate: ser([10, 10, 10, 10, 20, 20]), error_rate: ser([1, 1, 1, 1, 4, 4]) } };
+    m.prom = both;
+    const el = await mount('&compare=prior');
+    expect(tile(el, 0)).toMatchObject({ delta: '▲ %10,0', cls: 'ov-delta up' });
+    expect(tile(el, 1)).toMatchObject({ delta: '▼ %10,0', cls: 'ov-delta down bad' });
+    expect(tile(el, 2)).toMatchObject({ delta: '▲ 4,00 puan', cls: 'ov-delta up' }); // %1 → %5
+    expect(el.textContent).toContain('Yüzdeler önceki pencereye göre');
+  });
+  it('Compare açık ama önceki pencere yok: eğilime düşülmez, fark yazılmaz', async () => {
+    m.prom = p => (p.query.includes('offset') ? null : both(p));
+    m.red = { series: { rate: ser([]), error_rate: ser([]) } };
+    const el = await mount('&src=metric&compare=prior');
+    for (const i of [0, 1, 2]) expect(tile(el, i).delta).toBeNull();
+  });
+});
