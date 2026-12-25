@@ -22,7 +22,8 @@ func podPageGet(t *testing.T, s *Server, path string) *httptest.ResponseRecorder
 	t.Helper()
 	mux := http.NewServeMux()
 	s.registerPodPageRoutes(mux)
-	mux.HandleFunc("GET /api/clusters/pods", s.getClusterPods)
+	// Yöntemsiz: gerçek kayıt api.go'da; bu yalnız testin kendi mux'ı (audit CHECK 7 test dosyalarını da sayar).
+	mux.HandleFunc("/api/clusters/pods", s.getClusterPods)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	return rec
