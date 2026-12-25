@@ -149,7 +149,7 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
   const s = useS();
   const tl = useT();
   const navigate = useNavigate();
-  const anomaliesQ = useAnomalyEvents();
+  const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from });
   const silencesQ = useAnomalySilences();
   const createSilence = useCreateAnomalySilence();
   const putVerdict = usePutAnomalyVerdict();
@@ -182,7 +182,7 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
         </Button>
       )}>
       {anomaliesQ.isPending ? <Spinner /> : events.length === 0
-        ? <div className="trio-empty" role="status">{s(anomaliesQ.isError ? 'fail.body' : 'an.none')}</div>
+        ? <div className="trio-empty" role="status">{s(anomaliesQ.isError ? 'fail.body' : anomaliesQ.data?.truncated ? 'an.capped' : 'an.none')}</div>
         : <AnomalyWindowTable events={events} silences={silencesQ.data} canEdit={canEdit} onOpen={open} onMute={mute} onVerdict={verdict} truncated={!!anomaliesQ.data?.truncated} />}
     </Card>
   );
@@ -201,7 +201,7 @@ export function useServiceAnomalyBands(service: string, from: number, to: number
   const navigate = useNavigate();
   const [sp] = useSearchParams();
   const on = readBandsParam(sp);
-  const anomaliesQ = useAnomalyEvents();
+  const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from });
   const silencesQ = useAnomalySilences();
   const events = useMemo(() => windowAnomalies(anomaliesQ.data?.items, service, from, to), [anomaliesQ.data, service, from, to]);
   const silenced = useMemo(() => silencedSet(silencesQ.data), [silencesQ.data]);

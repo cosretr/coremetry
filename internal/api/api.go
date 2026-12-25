@@ -8442,26 +8442,6 @@ func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// getAnomalyEvents returns the persistent history: every
-// log-pattern + trace-op anomaly the recorder has observed in
-// the requested window, currently-active and cleared alike.
-// Status is computed in CH from last_seen freshness so a single
-// query covers both. Default window is 24h. Cached 30s — the
-// recorder upserts every 60s, so a 30s freshness ceiling means
-// at most one tick of staleness.
-func (s *Server) getAnomalyEvents(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	since := parseDuration(q.Get("since"), 24*time.Hour)
-	limit := parseInt(q.Get("limit"), 200)
-	// v0.9.465 (dürüstlük A9) — zarf {items, activeTotal, clearedTotal,
-	// truncated}. v0.10.2080 — ML olayları da (ListAnomalyFeed); gövde
-	// anomaly_feed_routes.go'da, anahtar v3.
-	key := fmt.Sprintf("anomaly:events:v3:since=%s:limit=%d", since, limit)
-	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		return s.buildAnomalyEvents(ctx, time.Now().Add(-since).UnixNano(), limit)
-	})
-}
-
 // getMetricAnomalies returns the open Problems whose rule_id
 // starts with "anomaly:" — i.e. the entries opened by the
 // background z-score detector against service-level metrics

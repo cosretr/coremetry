@@ -6716,6 +6716,7 @@ export const TR: Record<string, string> = {
   'trio.col.occurrences': 'Tekrar',
   'trio.col.lastSeen': 'Son görülme',
   'trio.an.none': 'Bu pencerede anomali yok',
+  'trio.an.capped': 'Listelenen son 200 anomali bu pencerenin dışında; pencerede başka anomali olabilir.',
   'hosts.col.where': "Nerede",
   'hosts.col.services': "Servisler",
   'hosts.col.mem': "Bellek",

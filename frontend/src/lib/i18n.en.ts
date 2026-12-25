@@ -6776,6 +6776,7 @@ export const EN: Record<string, string> = {
   'trio.col.occurrences': 'Occurrences',
   'trio.col.lastSeen': 'Last seen',
   'trio.an.none': 'No anomalies in this window',
+  'trio.an.capped': 'The 200 most recent anomalies fall outside this window; there may be others inside it.',
   'hosts.col.where': "Where",
   'hosts.col.services': "Services",
   'hosts.col.mem': "Memory",

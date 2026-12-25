@@ -1086,8 +1086,9 @@ export const api = {
   // anomaly_events ReplacingMergeTree.
   // v0.9.465 (dürüstlük A9) — zarf: sayımlar SQL'den, truncated = 200
   // penceresi doldu. anomalyEvent(id): deep-link kurtarma ucu.
-  anomalyEvents:       (since: GoDuration = '24h', limit = 200) =>
-    get<{ items: import('./types').AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>(`/api/anomalies/events?since=${since}&limit=${limit}`),
+  // v0.10.2720 — service: sunucuda süzer (200 satırlık tavan o servisin satırlarına iner).
+  anomalyEvents:       (since: GoDuration = '24h', limit = 200, service = '') =>
+    get<{ items: import('./types').AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>(`/api/anomalies/events?since=${since}&limit=${limit}${service ? `&service=${encodeURIComponent(service)}` : ''}`),
   // v0.9.471 — ?id= sorgu paramı: path-segment hali Go 1.22 ServeMux'ta
   // {id}/rootcause kalıbıyla çakışıp boot'u panic'letiyordu (v465-470).
   anomalyEvent:        (id: string) =>

@@ -284,3 +284,24 @@ describe('Üst şerit (H12, H13)', () => {
     expect(el.querySelectorAll('.svc-att-thin')).toHaveLength(1);
   });
 });
+
+describe('Servise süzülü anomaliler (H15)', () => {
+  it('7 günlük aralık: sunucu servise süzer ve pencerenin başına kadar gider; süren eski anomali listede', async () => {
+    const now = Date.now() * 1e6;
+    m.stub.anomalyEvents = (_since, _limit, service) => ({ items: service === 'branch-web' ? [{
+      id: 'a1', kind: 'trace_op', pattern: 'POST /orders', service: 'branch-web', status: 'active',
+      startedAt: now - 9 * 86_400e9, lastSeen: now, peakRatio: 3, sampleMessage: '', occurrences: 4,
+    }] : [], activeTotal: 0, clearedTotal: 0, truncated: false });
+    const el = await mount('/service?name=branch-web&tab=problems&range=7d');
+    const calls = m.calls.filter(c => c.k === 'anomalyEvents');
+    expect(new Set(calls.map(c => JSON.stringify(c.a))).size).toBe(1);
+    expect(calls[0].a[2]).toBe('branch-web');
+    expect(parseInt(String(calls[0].a[0]))).toBeGreaterThanOrEqual(168);
+    expect(el.textContent).not.toContain('Bu pencerede anomali yok');
+    expect(el.textContent).toContain('POST /orders');
+  });
+  it('kısa aralık bugünkü gibi en az 24 saat okur', async () => {
+    await mount('/service?name=branch-web&range=15m');
+    expect(m.calls.find(c => c.k === 'anomalyEvents')?.a[0]).toBe('24h');
+  });
+});

@@ -573,13 +573,13 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   }, [deploy, from, to]);
 
   // v0.10.162 — ANOMALİ bantları aynı `regions` kanalından (etüt seçenek A,
-  // dilim 1: sıfır backend). /api/anomalies/events (son 24 saat, en yeni
-  // 200; servis süzgeci istemcide) + susturmalar; bant [startedAt, lastSeen],
+  // dilim 1: sıfır backend). /api/anomalies/events (bu servis,
+  // pencerenin başından beri, en çok 200) + susturmalar; bant [startedAt, lastSeen],
   // tür rengi (lib/anomalyRegions.ts), sessiz → soluk. Deploy bandı önce,
   // anomali bantları sonra (çakışan bantlar bileşik boyanır; lane/hit-test
   // dilim 2). Altındaki tablo (AnomalyWindowTable) çakışmayı satır satır
   // ayırt eder; satır → mevcut AnomalyDetailDrawer (?anomaly=, replace:true).
-  const anomaliesQ = useAnomalyEvents();
+  const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from }); // v0.10.2720 — sunucuda servise süzülü
   const silencesQ = useAnomalySilences();
   const createSilence = useCreateAnomalySilence();
   const putVerdict = usePutAnomalyVerdict(); // v0.10.181
