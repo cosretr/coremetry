@@ -12,7 +12,7 @@ func TestAddCAFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := Parse(out, "/base")
+	c, err := Parse(out, t.TempDir()) // default log_dir needs a drive letter on Windows
 	if err != nil || c.Gateway.CAFile != path || c.OpAMP.CAFile != path {
 		t.Fatalf("%v\n%s", err, out)
 	}
