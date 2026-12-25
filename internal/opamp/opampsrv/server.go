@@ -15,8 +15,8 @@
 //   - Pod kirası (`opamp:<db>:pod:<id>`, TTL 30 sn) + lider kilitli süpürücü:
 //     kirası düşen pod'un WS ajanları ve sessiz HTTP ajanları çevrimdışı.
 //
-// Remote config GÖNDERİLMEZ (operatör kararı 1: OpenShift Collector'larının
-// konfigi GitOps'ta kalır; OpAMP yalnız gözler). Remote config dilim 2a'dır.
+// Remote config (dilim 2a, config.go) YALNIZ Coremetry ajanına gider
+// (operatör kararı 1: Collector'ların konfigi GitOps'ta kalır, OpAMP gözler).
 package opampsrv
 
 import (
@@ -44,6 +44,7 @@ const Path = "/v1/opamp"
 
 // Store — sunucunun ClickHouse yüzeyi (chstore.Store bunu karşılar).
 type Store interface {
+	ConfigStore
 	OpampTablesReady(ctx context.Context) (bool, error)
 	ActiveOpampTokens(ctx context.Context) ([]chstore.OpampToken, error)
 	LoadOpampAgent(ctx context.Context, uid string) (chstore.OpampAgentRow, bool, error)
@@ -83,6 +84,7 @@ type Options struct {
 	LeaseTTL     time.Duration // pod kirası TTL'i (K3, 30 sn)
 	LeaseEvery   time.Duration // kira yenileme
 	SweepEvery   time.Duration // süpürücü / bekçi aralığı
+	ConfigEvery  time.Duration // katman okuma + uzlaştırma (K3: ≤ 60 sn yakınsama)
 	RejectHold   time.Duration // reddedilen WS'nin açık tutulma süresi (yeniden bağlanma döngüsü freni)
 }
 
@@ -112,6 +114,7 @@ func (o Options) Defaults() Options {
 	def(&o.LeaseTTL, 30*time.Second)
 	def(&o.LeaseEvery, 10*time.Second)
 	def(&o.SweepEvery, 10*time.Second)
+	def(&o.ConfigEvery, 30*time.Second) // 30 + HTTP poll 30 = 60 sn
 	def(&o.RejectHold, time.Minute)
 	return o
 }
@@ -126,11 +129,12 @@ func LeaseKey(db, pod string) string { return "opamp:" + db + ":pod:" + pod }
 // Redis'te iki ortamın süpürücüsü birbirini kilitlemesin.
 func SweeperLockKey(db string) string { return "coremetry:lock:opamp-sweeper:" + db }
 
-// notice — kanal mesajı. Dilim 1b yalnız token olaylarını işler; 2a
-// "config" / "restart" türlerini ekler.
+// notice — kanal mesajı.
 type notice struct {
-	Kind    string `json:"kind"` // "revoke" | "tokens"
-	TokenID string `json:"token_id,omitempty"`
+	Kind     string `json:"kind"` // "revoke" | "tokens" | "config"
+	TokenID  string `json:"token_id,omitempty"`
+	LayerID  string `json:"layer_id,omitempty"`
+	Revision uint32 `json:"rev,omitempty"`
 }
 
 // PublishRevoke — token iptalinden SONRA (CH'ye tombstone yazıldıktan sonra)
@@ -173,6 +177,9 @@ type Server struct {
 	rejMu      sync.Mutex
 	rejectedAt map[string]time.Time // UID → son "rejected" olayı
 
+	config atomic.Pointer[configSnapshot] // yayındaki katmanlar; nil = henüz okunmadı
+	waits  configWaits
+
 	draining atomic.Bool
 	stats    Stats
 
@@ -198,6 +205,7 @@ func New(store Store, c cache.Cache, leader Leader, opt Options) *Server {
 		http:     map[string]*agentState{},
 
 		rejectedAt: map[string]time.Time{},
+		waits:      configWaits{want: map[string]uint32{}, kick: make(chan struct{}, 1)},
 	}
 	s.w = newWriter(store, opt.FlushEvery)
 	srv := opampserver.New(nil)
@@ -244,6 +252,7 @@ func (s *Server) Start(ctx context.Context) {
 	go s.tokenLoop(ctx)
 	go s.subscribeLoop(ctx)
 	go s.sweepLoop(ctx)
+	go s.configLoop(ctx)
 }
 
 // Shutdown — yeni bağlantı alınmaz; açık WS bağlantıları DrainSpread'e
@@ -451,6 +460,8 @@ func (s *Server) subscribeLoop(ctx context.Context) {
 				if err := s.refreshTokens(ctx); err != nil {
 					log.Printf("[opamp] iptal sonrası token tazeleme: %v", err)
 				}
+			case "config":
+				s.waits.add(n.LayerID, n.Revision)
 			}
 		}
 		if ctx.Err() == nil {

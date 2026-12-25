@@ -81,6 +81,11 @@ type agentState struct {
 	rejected   bool
 	lastMsg    time.Time
 	lastBucket int64
+
+	// Remote config gönderimi (bağlantı / pod ömrü; config.go).
+	sentHash string
+	sentAt   time.Time
+	sends    int
 }
 
 func (a *agentState) silentFor(now time.Time) time.Duration {
@@ -104,8 +109,8 @@ func (a *agentState) tokenID() string {
 	return a.token.ID
 }
 
-// serverCaps — gözlem dilimi: durum ve efektif konfig kabul edilir; remote
-// config / paket / bağlantı ayarı TEKLİF EDİLMEZ (operatör kararı 1).
+// serverCaps — gözlenen ajana: durum ve efektif konfig kabul edilir; remote
+// config teklifi yalnız Coremetry ajanınadır (managedCaps, config.go).
 var serverCaps = uint64(protobufs.ServerCapabilities_ServerCapabilities_AcceptsStatus |
 	protobufs.ServerCapabilities_ServerCapabilities_AcceptsEffectiveConfig)
 
@@ -253,6 +258,12 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 	if b := seenBucket(key, now); b != a.lastBucket {
 		a.lastBucket = b
 		changed = true
+	}
+	if a.registered && opamp.ManagedAgent(a.row.AgentKind, a.row.Capabilities) {
+		resp.Capabilities = managedCaps
+		rc, ch := s.offerLocked(a, now)
+		resp.RemoteConfig = rc
+		changed = changed || ch
 	}
 	if changed {
 		a.row.LastSeen = now

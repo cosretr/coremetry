@@ -22,6 +22,7 @@ import (
 // ─── sahteler ───
 
 type fakeStore struct {
+	fakeConfig
 	mu      sync.Mutex
 	ready   bool
 	tokens  []chstore.OpampToken
