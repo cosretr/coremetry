@@ -108,6 +108,18 @@ func NonAdminReaders(entries []Entry) []string {
 	return nonAdminWith(entries, fileReadData|genericRead|genericAll)
 }
 
+// NonAdminControl — SAF: empty when only administrators can change an object; else
+// the SIDs other than SYSTEM, Administrators and service
+// SIDs that can change an object: who may write to it, and its owner, who can
+// change the DACL whatever it says.
+func NonAdminControl(owner string, entries []Entry, isDir bool) []string {
+	out := NonAdminWriters(entries, isDir)
+	if !trusted(owner) && !slices.Contains(out, owner) {
+		out = append(out, owner)
+	}
+	return out
+}
+
 func nonAdminWith(entries []Entry, mask uint32) []string {
 	seen := map[string]bool{}
 	var out []string

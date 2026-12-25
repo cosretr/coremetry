@@ -35,7 +35,11 @@ func boundedHostSource(to time.Time, failOlder bool) *fakeHostSource {
 			if at.Before(q.From) || at.After(q.To) || (only != nil && !slices.Contains(only, host)) {
 				continue
 			}
-			out = append(out, chstore.SpanMetricSeries{GroupKey: []string{host, "svc", "z"}, Points: []chstore.SpanMetricPoint{pt(at, vals[q.Name])}})
+			third := "z" // zone; for the JVM's memory the pool type
+			if q.Name != "process.cpu.utilization" {
+				third = "heap"
+			}
+			out = append(out, chstore.SpanMetricSeries{GroupKey: []string{host, "svc", third}, Points: []chstore.SpanMetricPoint{pt(at, vals[q.Name])}})
 		}
 		return out, nil
 	}
@@ -115,5 +119,102 @@ func TestHostSystemRowsBoundedFallsBack(t *testing.T) {
 	rows, cut, err := hostSystemRowsBounded(context.Background(), src, plan, from, hostsRecentFrom(from, to), to, 60)
 	if err != nil || !cut || len(rows) != 1 || rows[0].Host != "win-01" {
 		t.Fatalf("rows=%+v cut=%v err=%v", rows, cut, err)
+	}
+}
+
+// 2026-12-25 — operatör: CPU / bellek alınabiliyorsa alınsın. Eski Java ajanı
+// ve .NET 9 adları okunur; CPU metriği olmayan host "ölçüldü, 0" görünmez.
+func TestHostsMetricNamesOfOlderAgents(t *testing.T) {
+	resetHostSysPlans()
+	to := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	src := &fakeHostSource{name: "vm-names", exists: map[string]bool{
+		"process.runtime.jvm.cpu.utilization": true, "process.runtime.jvm.memory.usage": true, "dotnet.process.memory.working_set": true,
+	}}
+	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+		host, v := "java-1", 0.25
+		switch q.Name {
+		case "process.runtime.jvm.memory.usage":
+			v = 100
+		case "dotnet.process.memory.working_set":
+			host, v = "net-1", 200
+		}
+		return []chstore.SpanMetricSeries{{GroupKey: []string{host, "svc"}, Points: []chstore.SpanMetricPoint{pt(to, v)}}}, nil
+	}
+	rows, err := buildHostsMetric(context.Background(), src, to.Add(-5*time.Minute), to)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("rows=%+v err=%v", rows, err)
+	}
+	if j := rows[0]; j.Host != "java-1" || !j.HasCPU || j.CPUPct != 25 || j.MemBytes != 100 {
+		t.Fatalf("java %+v", j)
+	}
+	if n := rows[1]; n.Host != "net-1" || n.HasCPU || n.MemBytes != 200 {
+		t.Fatalf("dotnet %+v", n)
+	}
+}
+
+// 2026-12-25 — operatör: bellek grafiği testere dişi. jvm.memory.used bellek
+// havuzu başına gelir; "last" en büyük havuzu alıyordu.
+func TestHostMemorySumsJVMPools(t *testing.T) {
+	resetHostSysPlans()
+	to := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	src := &fakeHostSource{name: "vm-pools", exists: map[string]bool{
+		"process.cpu.utilization": true, "jvm.memory.used": true, "process.memory.usage": true, "jvm.memory.limit": true,
+	}}
+	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+		one := func(v float64, key ...string) chstore.SpanMetricSeries {
+			return chstore.SpanMetricSeries{GroupKey: key, Points: []chstore.SpanMetricPoint{pt(to.Add(-4*time.Minute), v)}}
+		}
+		if len(q.GroupBy) == 1 { // trend
+			switch q.Name {
+			case "process.cpu.utilization":
+				return nil, nil
+			case "jvm.memory.used":
+				if q.Aggregation != "sum" {
+					t.Errorf("trend reads %s as %q", q.Name, q.Aggregation)
+				}
+				return []chstore.SpanMetricSeries{one(800, "svc")}, nil
+			}
+			return []chstore.SpanMetricSeries{one(5000, "svc")}, nil
+		}
+		switch q.Name {
+		case "process.cpu.utilization":
+			return []chstore.SpanMetricSeries{one(0.1, "pod-1", "svc", "")}, nil
+		case "process.memory.usage": // a later candidate does not add up
+			return []chstore.SpanMetricSeries{one(5000, "pod-1", "svc")}, nil
+		}
+		if q.Aggregation != "sum" || q.GroupBy[len(q.GroupBy)-1] != "jvm.memory.type" {
+			t.Errorf("%s read as %q by %v", q.Name, q.Aggregation, q.GroupBy)
+		}
+		if q.Name == "jvm.memory.limit" {
+			return []chstore.SpanMetricSeries{one(1000, "pod-1", "svc", "heap"), one(9000, "pod-1", "svc", "non_heap")}, nil
+		}
+		return []chstore.SpanMetricSeries{one(600, "pod-1", "svc", "heap"), one(200, "pod-1", "svc", "non_heap")}, nil
+	}
+	rows, err := buildHostsMetric(context.Background(), src, to.Add(-5*time.Minute), to)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows=%+v err=%v", rows, err)
+	}
+	// 600 heap + 200 non-heap; the limit is the heap's: 600 / 1000.
+	if r := rows[0]; r.MemBytes != 800 || r.MemPct != 60 || !r.Up {
+		t.Fatalf("%+v", r)
+	}
+	d, err := buildHostDetailMetric(context.Background(), src, "pod-1", to.Add(-5*time.Minute), to)
+	if err != nil || len(d.Services) != 1 || d.Services[0].MemBytes != 800 || len(d.Trend) == 0 || fp(d.Trend[0].MemBytes) != 800 {
+		t.Fatalf("%+v %v", d, err)
+	}
+}
+
+// Bütün host'ları okuyan sorgular genel 1000 seri tavanına takılmaz.
+func TestHostsFleetReadsRaiseTheSeriesCap(t *testing.T) {
+	resetHostSysPlans()
+	to := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	src := boundedHostSource(to, false)
+	if _, err := buildHostsMetric(context.Background(), src, to.Add(-time.Hour), to); err != nil || len(src.filters) == 0 {
+		t.Fatalf("%d queries, %v", len(src.filters), err)
+	}
+	for _, f := range src.filters {
+		if f.MaxSeries != hostsSeriesCap {
+			t.Errorf("%s: MaxSeries %d", f.Name, f.MaxSeries)
+		}
 	}
 }

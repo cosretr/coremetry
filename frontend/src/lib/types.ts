@@ -11749,7 +11749,8 @@ export interface HostRow {
   zone?: string;
   services: string[];
   cpuPct: number;
-  memBytes: number;
+  hasCpu?: boolean; // false = no CPU metric (cpuPct 0 is then not a reading)
+  memBytes: number; // 0 = no memory metric
   memPct: number; // 0 when no memory limit is reported
   memTotalBytes?: number; // host physical memory (system.memory.usage); absent = no host-level reading
   up: boolean;
@@ -11846,6 +11847,21 @@ export interface HostLogsResponse extends LogsResponse {
 }
 export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
 export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[] }
+// GET /api/hosts/kinds (internal/api/host_kinds.go HostKinds) — yalnız
+// bildirilen değer; boş alan = bilinmiyor. pod yalnız tek kesin eşleşmede dolar.
+export interface HostPodRef { clusterId: string; cluster: string; namespace: string; name: string; node?: string }
+export interface HostKind {
+  host: string;
+  osType?: string;
+  osText?: string;
+  podMatches?: number;
+  pod?: HostPodRef;
+  /** Eşleşme yokken: metrik pod olduğunu bildirdi / pod mu sunucu mu belirsiz (osType, osText boş). */
+  podState?: 'reported' | 'unknown';
+  middleware?: 'jboss'[];
+}
+export interface HostKindsGap { source: 'pods' | 'os' | 'jboss' | 'agents'; cluster?: string; reason: 'timeout' | 'error' | 'empty' }
+export interface HostKinds { hosts: HostKind[]; missing: HostKindsGap[] }
 
 // GET /api/entity/neighbours (mcptools.EntityNeighbours) — yalnız önyüzün
 // okuduğu alanlar. hosts = servisi koşturan K8s dışı host'lar (host: id'leri).

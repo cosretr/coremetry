@@ -33,10 +33,12 @@ Start-Service coremetry-agent
 - `-service-name <ad>` isteğe bağlıdır; yazılmazsa servis adı bilgisayarın adıdır.
 - Kurulum başarısız olursa oluşturduğu dosyaları geri alır.
 - Ayar dosyası zaten varsa bu dört seçenek kabul edilmez; dosya değişmeden kullanılır.
+- Sunucuda IIS varsa hangi uygulama havuzlarının izleneceğini sorar; Enter hepsidir, istemezseniz `hiçbiri` yazın. Ayrıntı:
+  [IIS uygulamalarını izleme](windows-agent-iis-izleme.md).
 - Hiç seçenek yazmadan `install` çalıştırırsanız ve dosya yoksa doldurulacak bir `agent.yaml` oluşturur, yerini yazar ve durur.
   Adresi yazıp aynı komutu yeniden çalıştırın.
 
-Bu seçenekler v0.10.2709 ile geldi.
+İlk dört seçenek v0.10.2709 ile geldi.
 
 ## 3. Ayar dosyası
 
@@ -96,6 +98,7 @@ Start-Service coremetry-agent
 
 Kurulumda `-dir`, `-account` ya da `-config` kullandıysanız aynı seçenekleri yeniden yazın. Ayar dosyası, token ve ajanın kimliği yerinde
 kalır; sunucu listede aynı sunucu olarak görünür. Bu sırada ölçümlerde kısa bir boşluk olur; olay günlüğü için aşağıya bakın.
+İzlenen IIS havuzu varsa `uninstall` 5 dakika kadar bekleyebilir; Ctrl+C beklemeyi keser.
 
 ### Daha önce ayrı Collector kurulmuş sunucular
 
@@ -162,11 +165,12 @@ gönderilir. Ayar gerekmez.
 
 | Komut | Etkisi |
 |---|---|
-| `.\coremetry-agent.exe disable` | Servisi durdurur, sunucu yeniden başlasa da açılmaz |
+| `.\coremetry-agent.exe disable` | Servisi durdurur, sunucu yeniden başlasa da açılmaz. IIS havuzlarına yazılanları geri alır |
 | `.\coremetry-agent.exe enable` | Yeniden açar |
-| `.\coremetry-agent.exe uninstall` | Servisi kaldırır. Program, ayar ve log klasörleri kalır; yerlerini yazar |
+| `.\coremetry-agent.exe uninstall` | IIS havuzlarına yazılanları geri alır, servisi kaldırır. Program, ayar ve log klasörleri kalır; yerlerini yazar |
 
-Komutları yönetici PowerShell'de, programın kurulu olduğu klasörde çalıştırın.
+Komutları yönetici PowerShell'de, programın kurulu olduğu klasörde çalıştırın. Hiçbiri IIS havuzunu yeniden başlatmaz; geri alınamayan
+havuzu adıyla yazar.
 
 ## Sık görülen sorunlar
 

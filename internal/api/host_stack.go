@@ -211,12 +211,18 @@ func (rd *hostStackReader) query(ctx context.Context, names []string, agg string
 		if !ok {
 			continue
 		}
-		return rd.src.QueryMetric(ctx, chstore.MetricQueryFilter{
-			Name: name, Aggregation: agg, GroupBy: groupBy, Filters: filters, PlainSeries: true,
-			From: rd.from, To: rd.to, StepSeconds: rd.step, MaxDataPoints: hostsMetricMaxPoints,
-		})
+		return rd.read(ctx, name, agg, groupBy, filters)
 	}
 	return nil, nil
+}
+
+// read — var olduğu bilinen metrik.
+func (rd *hostStackReader) read(ctx context.Context, name, agg string, groupBy []string, filters []chstore.FilterExpr) ([]chstore.SpanMetricSeries, error) {
+	return rd.src.QueryMetric(ctx, chstore.MetricQueryFilter{
+		Name: name, Aggregation: agg, GroupBy: groupBy, Filters: filters, PlainSeries: true,
+		From: rd.from, To: rd.to, StepSeconds: rd.step, MaxDataPoints: hostsMetricMaxPoints,
+		MaxSeries: hostsSeriesCap,
+	})
 }
 
 func buildHostStack(ctx context.Context, src metricSource, host string, from, to time.Time) (*HostStack, error) {

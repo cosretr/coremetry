@@ -43,6 +43,10 @@ type MetricQueryFilter struct {
 	// zaten ortalama olan bir gauge, kolun eşleşeceği aile yok. false =
 	// bugüne kadarki davranış (ad heuristiği karar verir).
 	PlainSeries bool
+	// MaxSeries — VM cevabının seri tavanı (0 = promapi.MaxSeriesParsed, 1000).
+	// Host başına satır isteyen kısa pencereli okumalar içindir; ClickHouse
+	// yolunun satır tavanını değiştirmez.
+	MaxSeries int
 }
 
 // buildMetricQuerySQL builds the metric_points query SQL + bound args for a

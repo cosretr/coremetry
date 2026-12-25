@@ -98,7 +98,11 @@ type Config struct {
 	Receivers        Receivers `yaml:"receivers"`
 	LogDir           string    `yaml:"log_dir"`
 	StateDir         string    `yaml:"state_dir"`
-	OpAMP            *OpAMP    `yaml:"opamp"` // nil = no management connection
+	OpAMP            *OpAMP    `yaml:"opamp"`   // nil = no management connection
+	Tracing          *Tracing  `yaml:"tracing"` // nil = no IIS application pool is traced
+
+	// File — where Load read this from; "" for a config made in memory. Not a setting.
+	File string `yaml:"-"`
 }
 
 // Log retention: two streams (agent.log, otelcol.log), each one active
@@ -130,7 +134,12 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
-	return Parse(b, DefaultBaseDir())
+	c, err := Parse(b, DefaultBaseDir())
+	if err != nil {
+		return nil, err
+	}
+	c.File = path
+	return c, nil
 }
 
 // Parse decodes YAML strictly (unknown keys are errors — the file is an
@@ -292,6 +301,9 @@ func (c *Config) Validate() error {
 	}
 	if c.OpAMP != nil {
 		c.OpAMP.validate(add)
+	}
+	if c.Tracing != nil {
+		c.Tracing.validate(add)
 	}
 	return errors.Join(errs...)
 }

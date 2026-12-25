@@ -21,6 +21,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/control"
 	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 	"github.com/cilcenk/coremetry/hostagent/internal/opamptest"
+	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
 // TestMain doubles as the fake Collector: "<test binary> validate|--config=|
@@ -67,6 +68,7 @@ func (s *syncBuf) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(
 func (s *syncBuf) String() string              { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
 
 type e2e struct {
+	iis tracing.System
 	srv *opamptest.Server
 	cfg *config.Config
 	log *syncBuf
@@ -96,7 +98,7 @@ func (x *e2e) run(t *testing.T) (stop func()) {
 	t.Setenv("CMA_TEST_TOKEN", x.token)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	tu := tuning{window: 6 * time.Second, settle: 200 * time.Millisecond, tick: 20 * time.Millisecond,
+	tu := tuning{iis: x.iis, window: 6 * time.Second, settle: 200 * time.Millisecond, tick: 20 * time.Millisecond,
 		conn: opampclient.Timing{Heartbeat: 100 * time.Millisecond, RetryMin: 10 * time.Millisecond, RetryMax: 50 * time.Millisecond, RefusedMax: 50 * time.Millisecond}}
 	go func() { done <- runManaged(ctx, x.cfg, log.New(x.log, "", 0), nil, tu) }()
 	var once sync.Once
@@ -168,7 +170,7 @@ func TestManagedEndToEnd(t *testing.T) {
 	// A valid intent: APPLYING, new effective config, then APPLIED.
 	good := x.srv.Publish(map[string]string{
 		"10-base-a.yaml":   "collection_interval: 30s\nreceivers:\n  windowseventlog: [Setup]\n",
-		"40-fleet-w.yaml":  "receivers:\n  windowsperfcounters: off\ninstrumentation: auto\n",
+		"40-fleet-w.yaml":  "receivers:\n  windowsperfcounters: off\nexclude: ['svc:Old']\n",
 		"80-host-uid.yaml": "collection_interval: 15s\n",
 	})
 	a = x.wait(t, "applied", func(a opamptest.Agent) bool { return isStatus(a, good, "APPLIED") })
@@ -180,7 +182,7 @@ func TestManagedEndToEnd(t *testing.T) {
 		strings.Contains(goodYAML, "windowsperfcounters") || !strings.Contains(goodYAML, x.cfg.Gateway.Endpoint) {
 		t.Fatalf("effective\n%s", a.Effective)
 	}
-	if s := a.Health.GetComponentHealthMap()[control.ComponentIntent].GetStatus(); !strings.Contains(s, "instrumentation") {
+	if s := a.Health.GetComponentHealthMap()[control.ComponentIntent].GetStatus(); !strings.Contains(s, "exclude") {
 		t.Errorf("intent component %q", s)
 	}
 

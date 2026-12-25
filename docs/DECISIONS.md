@@ -19025,6 +19025,45 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 **Aynı sürüm, operatör:** `install` ayar klasörünü ve `agent.yaml` dosyasını kendisi oluşturur (`-endpoint`, `-env`, `-service-name`,
 `-ca-file`). Var olan dosyaya dokunmaz; kurulum başarısız olursa kendi oluşturduğunu siler.
 
+## 2026-12-25 — Windows ajanı: IIS havuzlarında otomatik izleme
+
+**Kararlar (operatör, 2026-12-25):**
+- Havuzlar kurulumda adlarıyla sorulur (numara, aralık ya da hepsi). Enter hepsidir (OneAgent gibi); yeniden seçimde
+  Enter bugünkü seçimi korur. Sessiz kurulumda bayrak yoksa hiçbiri seçilmez. Seçilmeyene hiçbir şey yazılmaz.
+- Kurulum "bekle / şimdi yeniden başlat" diye sorar, varsayılan bekle. Ajan arka planda ya da uzaktan gelen ayarla havuz yeniden başlatmaz.
+- Servis adı havuz adıdır, sunucu adı eklenmez, kurulumda değiştirilebilir.
+- İlk dilim yalnız .NET Framework (CLR v4). .NET Core havuzları listelenir, izlenmez.
+
+**Nasıl:** ortam değişkenleri yalnız seçilen havuzun `applicationHost.config` öğesine yazılır. Aynı yazışta geçici
+`disallowRotationOnConfigChange="true"` konur, çünkü onsuz yazış havuzu yeniden başlatıyor (iki Windows sürümünde ölçüldü). Koruma ancak
+havuz yeniden başladıktan sonra kalkar: IIS bir yazışı kaçırabiliyor. Paket (OpenTelemetry .NET 1.21.0) exe'ye gömülüdür, sunucu indirme yapmaz.
+
+**Reddedilenler:** üreticinin `Register-OpenTelemetryForIIS` komutu (bütün IIS'i kapsar ve yeniden başlatır); korumayı
+yalnız süreye bakarak kaldırmak.
+
+**Bedel:** exe yaklaşık 19 MB büyür. Koruma dururken operatörün kendi ayar değişikliği de o havuzu yeniden başlatmaz. `disable` / `uninstall`
+yeniden başlamamış havuzda korumayı bırakır ve adını yazar. Belge: `docs/agent/iis-tracing-plan.md`, `docs/agent/windows-agent-iis-izleme.md`.
+## 2026-12-25 — /hosts: satırın ne olduğu ve pod'ların sunucuları
+
+- **İstek (operatör):** "Podların da sunucularında metrikleri olsun. Windows Jboss rhel ne işe o gözüksün."
+- **Tür birden çok olabilir** ("RHEL · JBoss", "Windows · IIS", "Pod · JBoss", "Node · RHCOS") ve yalnız BİLDİRİLEN değerden gelir: `os.type` /
+  `os.description`, ajanın OpAMP kaydı, `kube_node_info` `os_image`, IIS / Windows metrik ailesi, entity modeli. Host adına bakılmaz, bilinmeyen "—".
+  Çekirdek dizgisindeki `.el8` RHEL sayılmaz (CentOS, Rocky ve Oracle da taşır): "Linux" yazar. Pod satırında işletim sistemi yazılmaz; o node'undur.
+- **JBoss kanıtı:** JVM metriğinin `process.command_args` / `process.command_line` (jboss-modules.jar, standalone / domain betiğinin anahtarları) ya da
+  `webengine.name` etiketi. Cluster geneli `{__name__=~"(jboss|wildfly)_.+"}` Thanos sorgusu EKLENMEDİ: maliyeti ölçülmedi, ölçülmemiş yük açılışa
+  girmez. Etiketi olmayan JBoss bu yüzden görünmez.
+- **Node satırları** mevcut `/api/clusters/nodes`'tan (cluster başına ayrı istek, Clusters ile aynı 60 sn önbellek; yeni Thanos sorgusu yok) ve node
+  sayfasını açar. Değerler anlıktır: geçmiş aralıkta node satırı yok. Host adı tek cluster'da bir node adına birebir eşitse tek satır; hedefi host
+  sayfası kalır, node "Sunucu · küme" hücresinden açılır. Host düzeyi okuması yoksa CPU / bellek node'dan gelir (süreç toplamı makinenin değeri değildir).
+- **Pod'un sunucusu** entity modelinden, tek kesin eşleşmede. Aynı ad iki yerdeyse ya da bir cluster okunamamışken ad sıra numaralıysa yer yazılmaz.
+- **`GET /api/hosts/kinds`** ayrı istek: bölümlerin kendi süresi var (2-3 sn), düşen bölüm `missing`e yazılır, liste beklemez ve bozulmaz. Metrik
+  okuması her aralıkta son 5 dakika.
+- **İnceleme düzeltmeleri (aynı gün):** host ile node yalnız BÜTÜN cluster'ların node listesi geldiyse birleşir (okunamayan cluster'da aynı adlı node
+  olabilir). Birleşmiş satır node'un NotReady / baskı / cordon'unu gösterir; Ready serisi olmayan node "—". Pod olup olmadığı bilinmeyen satır (yalnız
+  süreç metriği var, bir cluster okunamadı ya da hiç pod döndürmedi) işletim sistemi yazmaz; konteynerde koşan sürecin (`container.id` /
+  `k8s.pod.name`) metni imajındır, sayılmaz. Kalan sınır: cluster'ı kayıtsız VE bu etiketleri göndermeyen pod sunucudan ayırt edilemez.
+- **Yük:** node okuması liste geldikten sonra başlar, aynı anda en çok 2 cluster; sunucuda cluster başına 60 sn önbellek. Prod maliyeti ÖLÇÜLMEDİ.
+  Eksik `/api/hosts/kinds` yanıtı 60 sn'lik yuvaya yazılmaz (tam yanıtı ezmez), kendi 15 sn'lik yuvasında durur.
 ## 2026-12-25 — Windows ajanı kapalıyken yazılan olaylar kaybolmaz
 
 **Karar:** gömülü Collector her olay günlüğünün okunan yerini
@@ -19070,3 +19109,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Bedel:** ana log deposu ClickHouse olan kurulumda açınca bu loglar `/logs`, trace Loglar sekmesi ve desenlerden çıkar; açma onayı bunu yazar.
 - **Merkezi Collector ayrı hat ister:** Coremetry çıkışı mevcut log hattına eklenirse o hattan geçen bütün loglar ClickHouse'a yazılır.
 - **Doğrulanmadı:** ClickHouse 24.8, birden çok shard, gerçek ajanla uçtan uca, hacim tahmini (ilk beş sunucuda ölçülecek).
+## 2026-12-25 — /hosts: JVM belleği havuzların toplamı, "stale" 5 dakika
+
+- **Operatör:** host sayfasında bellek grafiği testere dişi ("bir gariplik var memoryde"). `jvm.memory.used` bellek havuzu başına gelir;
+  VictoriaMetrics yolunda "last" en büyük havuzu alıyordu: Eden dolunca o, boşalınca Old Gen çiziliyordu.
+- **Artık** `jvm.memory.*` ve `process.runtime.jvm.memory.*` havuzlar üzerinden toplanır (heap + heap dışı). Bellek yüzdesi yalnız heap / heap
+  sınırıdır; sınır heap'indir. Java pod'larında gösterilen bellek bu yüzden eskisinden yüksektir.
+- **Durum:** son verisi 5 dakikadan yeni host "up" (eskiden 2 dakika; dakikada bir gelen metrik gecikince çalışan pod "stale" yazıyordu).
+- **Seri tavanı:** bu okumalar 8.000 seri alır (genel tavan 1.000 kalır). Eskiden 1.000'i geçen host'lar sessizce düşüyordu; şimdi 8.000 de
+  aşılırsa yanıtın not başlığı söyler.
+- Metrikleri ClickHouse'tan okuyan yol havuzları hâlâ toplamaz (metrikler yalnız VictoriaMetrics'te).

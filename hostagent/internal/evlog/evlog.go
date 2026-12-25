@@ -40,11 +40,12 @@ const (
 	IDFatal        uint32 = 110
 	IDWarning      uint32 = 120 // hardening: a trusted path is writable by non-admins
 	IDRemoteFailed uint32 = 121 // settings from Coremetry could not be applied
+	IDTracing      uint32 = 122 // an IIS application pool was taken out of tracing, or its file could not be restored
 	IDOpAMP        uint32 = 130 // no connection to Coremetry's management endpoint
 )
 
 // AllIDs — every ID the agent writes.
-var AllIDs = []uint32{IDStarted, IDStopped, IDRemote, IDFatal, IDWarning, IDRemoteFailed, IDOpAMP}
+var AllIDs = []uint32{IDStarted, IDStopped, IDRemote, IDFatal, IDWarning, IDRemoteFailed, IDTracing, IDOpAMP}
 
 // Limiter suppresses repeats of the same key within Window.
 type Limiter struct {

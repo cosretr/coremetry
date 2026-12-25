@@ -175,3 +175,19 @@ func TestQueryStringsMetaWire(t *testing.T) {
 		t.Fatalf("QueryStringsMeta: %+v %v", res, err)
 	}
 }
+
+// Host listesi: çağıran tavanı yükseltebilir, düşüremez.
+func TestQuerySeriesMetaRaisedCap(t *testing.T) {
+	const n = MaxSeriesParsed + 500
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		row := `{"metric":{"h":"x"},"values":[[1,"1"]]}`
+		_, _ = fmt.Fprintf(w, `{"status":"success","data":{"resultType":"matrix","result":[%s]}}`, strings.TrimSuffix(strings.Repeat(row+",", n), ","))
+	}))
+	defer srv.Close()
+	for limit, want := range map[int]int{0: MaxSeriesParsed, 10: MaxSeriesParsed, MaxSeriesParsed + 200: MaxSeriesParsed + 200, 8000: n} {
+		res, err := QuerySeriesMeta(context.Background(), Request{BaseURL: srv.URL, Path: "/", MaxSeries: limit})
+		if err != nil || len(res.Series) != want || res.Total != n || res.Truncated != (want < n) {
+			t.Errorf("MaxSeries %d: %d series, total %d, truncated %v, err %v; want %d", limit, len(res.Series), res.Total, res.Truncated, err, want)
+		}
+	}
+}
