@@ -4298,6 +4298,11 @@ export interface OperationSummary {
   // / raw-spans path may omit them).
   errorsSparkline?: number[];
   p99Sparkline?: number[];
+  /** Dizilerin ızgarası (lib/sparkline SparkGrid): i. dilim sparkFromSec + i × sparkStepSec'te başlar. */
+  sparkFromSec?: number;
+  sparkStepSec?: number;
+  /** Sayısı tamam sayılan son an (unix sn); bitişi bunu aşan dilim çizilmez. */
+  settledToSec?: number;
   // v0.9.60 (Elastic-parity Operations) — latency hücresinin
   // percentile-seçicili sparkline'ı + compare=prior alanları.
   avgSparkline?: number[];

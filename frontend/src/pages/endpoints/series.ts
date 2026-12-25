@@ -1,3 +1,4 @@
+import { settledSlots } from '@/lib/sparkline';
 import { timeRangeToNs } from '@/lib/utils';
 import type { EndpointRow, SpanMetricSeries, TimeRange } from '@/lib/types';
 
@@ -9,15 +10,6 @@ import type { EndpointRow, SpanMetricSeries, TimeRange } from '@/lib/types';
 // keys on span NAME. The series are the table row's OWN sparkline
 // arrays, which the MV produced beside the RED numbers on the same row
 // — so the charts and the score strip can never disagree.
-
-/** Eksik son dilimler atılır (sunucunun settledToSec'i). Izgara yoksa ya da tam
- *  dilim hiç yoksa (kısa pencere, kaba dilim) dizi aynen döner. */
-export function settledSlots<T>(row: EndpointRow, xs: T[]): T[] {
-  const { sparkFromSec: from, sparkStepSec: step, settledToSec: end } = row;
-  if (from === undefined || !step || !end) return xs;
-  const full = xs.filter((_, i) => from + step * (i + 1) <= end + 1e-3);
-  return full.length ? full : xs;
-}
 
 /**
  * bucketsToSeries converts the row's three 30-bucket sparkline arrays
