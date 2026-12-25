@@ -284,14 +284,15 @@ export function DistributionQueuePanel({ dq }: { dq: SystemStats['distributionQu
 // (ClickHouse insert dropped, not retried). Self-observability: an explicit
 // "no loss" indicator is as valuable as the alarm.
 export function DropsPanel({ drops }: { drops: SystemStats['drops'] }) {
-  const d = drops ?? {
+  const d: SystemStats['drops'] = drops ?? {
     spansQueueFull: 0, logsQueueFull: 0, metricsQueueFull: 0,
     spansWriteFailed: 0, logsWriteFailed: 0, metricsWriteFailed: 0,
     spansPipeline: 0, logsPipeline: 0, metricsPipeline: 0,
   };
   const total =
     d.spansQueueFull + d.logsQueueFull + d.metricsQueueFull +
-    d.spansWriteFailed + d.logsWriteFailed + d.metricsWriteFailed;
+    d.spansWriteFailed + d.logsWriteFailed + d.metricsWriteFailed +
+    (d.serverLogsQueueFull ?? 0) + (d.serverLogsWriteFailed ?? 0);
   // Pipeline drops are INTENTIONAL (operator drop/sample rules) — kept out
   // of the loss `total`/alarm and shown as a neutral informational line so
   // an active drop rule never flips the "✓ no loss" indicator (v0.8.282).
@@ -300,6 +301,9 @@ export function DropsPanel({ drops }: { drops: SystemStats['drops'] }) {
     { label: 'Spans',   queueFull: d.spansQueueFull,   writeFailed: d.spansWriteFailed },
     { label: 'Logs',    queueFull: d.logsQueueFull,    writeFailed: d.logsWriteFailed },
     { label: 'Metrics', queueFull: d.metricsQueueFull, writeFailed: d.metricsWriteFailed },
+    // Ayrı sunucu logu kuyruğu: yalnız kayıp varsa kart çizilir.
+    ...(d.serverLogsQueueFull || d.serverLogsWriteFailed
+      ? [{ label: 'Server logs', queueFull: d.serverLogsQueueFull ?? 0, writeFailed: d.serverLogsWriteFailed ?? 0 }] : []),
   ];
   return (
     <div style={{

@@ -248,12 +248,13 @@ func convertSpan(sp *tracepb.Span, svcName, hostName, deployEnv, scopeName strin
 func ConvertLogs(req *logscollpb.ExportLogsServiceRequest) []*chstore.Log {
 	var out []*chstore.Log
 	for _, rl := range req.ResourceLogs {
-		svcName, hostName := "unknown", ""
+		svcName, hostName, serverLog := "unknown", "", false
 		resK, resV := attrsToArrays(nil)
 		if rl.Resource != nil {
 			svcName = attrStr(rl.Resource.Attributes, "service.name", "unknown")
 			hostName = attrStr(rl.Resource.Attributes, "host.name", "")
 			resK, resV = attrsToArrays(rl.Resource.Attributes)
+			serverLog = isServerLogResource(rl.Resource.Attributes)
 		}
 		for _, sl := range rl.ScopeLogs {
 			scopeName := ""
@@ -280,6 +281,7 @@ func ConvertLogs(req *logscollpb.ExportLogsServiceRequest) []*chstore.Log {
 					AttrKeys: attrK, AttrValues: attrV,
 					ResKeys: resK, ResValues: resV,
 					ScopeName: scopeName,
+					ServerLog: serverLog,
 				})
 			}
 		}

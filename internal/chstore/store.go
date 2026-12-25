@@ -2609,6 +2609,10 @@ func canonicalTables(sd, ld, md int) []string {
 		TTL toDate(time) + INTERVAL %d DAY
 		SETTINGS index_granularity = 8192`, ld),
 
+		// Sunucu ajanı logları (server_logs.go) — kurulu ama anahtar açılana
+		// dek boş; saklaması kendi anahtarında (retention.server_logs).
+		serverLogsDDL,
+
 		`CREATE TABLE IF NOT EXISTS users (
 			id            String,
 			email         String,
@@ -4549,6 +4553,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 
 	tables := canonicalTables(sd, ld, md)
+	// Dış Distributed + cluster_name boş (yalnız ALLOW_UNSET_CLUSTER): CREATE
+	// tek düğümde yerel tablo doğururdu; operatör 0018'i koşar (server_logs.go).
+	if s.spansIsExternalDistributed(ctx) {
+		tables = withoutServerLogsDDL(tables)
+	}
 
 	// v0.10.829 — kanonik tablo kataloğu, boot sonrası da erişilebilir.
 	// "İlk replikayı kur" sihirbazı (replica_repair.go) bir tablonun ZK
@@ -4608,6 +4617,12 @@ func (s *Store) migrate(ctx context.Context) error {
 	logDDLPlan("tables", len(tables), skippedObjects, skippedColumns)
 	for _, q := range plan {
 		if err := s.execDDL(ctx, q); err != nil {
+			// İsteğe bağlı tablo boot'u düşürmez: yoksa sunucu logları `logs`'a
+			// yazılmaya devam eder, bir sonraki boot yeniden dener.
+			if q == serverLogsDDL {
+				log.Printf("[chstore] server_logs kurulamadı (sunucu logları logs tablosunda kalır): %v", err)
+				continue
+			}
 			return fmt.Errorf("create table: %w", err)
 		}
 	}
