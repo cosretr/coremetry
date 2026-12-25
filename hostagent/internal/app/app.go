@@ -42,12 +42,16 @@ func OpenLogger(dir string, extra io.Writer) (*log.Logger, io.Closer, error) {
 
 // RenderFor resolves IIS and renders the Collector config.
 func RenderFor(cfg *config.Config, logger *log.Logger) ([]byte, string, error) {
+	return collectorcfg.Render(collectorcfg.Input{Cfg: cfg, IIS: resolveIIS(cfg, logger)})
+}
+
+func resolveIIS(cfg *config.Config, logger *log.Logger) bool {
 	installed, perr := platform.IISInstalled()
 	iis := platform.ResolveIIS(cfg.Receivers.IIS, installed, perr)
 	if logger != nil {
 		logger.Printf("iis receiver: mode=%s installed=%v probe_err=%v → %v", cfg.Receivers.IIS, installed, perr, iis)
 	}
-	return collectorcfg.Render(collectorcfg.Input{Cfg: cfg, IIS: iis})
+	return iis
 }
 
 // WriteCollectorConfig renders, validates (unless disabled) and atomically
@@ -101,7 +105,7 @@ func CollectorVerifier(cfg *config.Config) func() error {
 // data dir (the config's folder), the log and state dirs (E:\Logs\… on
 // the organisation layout), the Collector binary and the folder it sits in.
 func PermissionTargets(cfgPath string, cfg *config.Config) []hardening.Target {
-	return []hardening.Target{
+	ts := []hardening.Target{
 		{What: "config file", Path: cfgPath},
 		{What: "data dir", Path: filepath.Dir(cfgPath), Dir: true},
 		{What: "log dir", Path: cfg.LogDir, Dir: true},
@@ -109,6 +113,10 @@ func PermissionTargets(cfgPath string, cfg *config.Config) []hardening.Target {
 		{What: "collector", Path: cfg.Collector.Path},
 		{What: "collector dir", Path: filepath.Dir(cfg.Collector.Path), Dir: true},
 	}
+	if cfg.OpAMP != nil && cfg.OpAMP.TokenFile != "" {
+		ts = append(ts, hardening.Target{What: "opamp token file", Path: cfg.OpAMP.TokenFile})
+	}
+	return ts
 }
 
 // AuditPermissions warns (agent log + one Event Log warning) when a
@@ -139,6 +147,9 @@ func AuditPermissions(cfgPath string, cfg *config.Config, logger *log.Logger, ev
 func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *evlog.Log) error {
 	logger.Printf("coremetry-agent %s starting: gateway=%s protocol=%s environment=%s", Version,
 		cfg.Gateway.Endpoint, cfg.Gateway.Protocol, cfg.Environment)
+	if cfg.OpAMP != nil {
+		return runManaged(ctx, cfg, logger, events, tuning{})
+	}
 	sup := supervisor.New(supervisor.Spec{
 		Path:   cfg.Collector.Path,
 		Env:    cfg.ChildEnv(),

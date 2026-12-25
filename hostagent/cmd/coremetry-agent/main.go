@@ -66,6 +66,12 @@ func main() {
 		for _, f := range app.AuditPermissions(abs, cfg, log.New(io.Discard, "", 0), nil) {
 			fmt.Println("warning:", f.String())
 		}
+		// Not an error either: the agent runs without Coremetry.
+		if cfg.OpAMP != nil {
+			if _, err := cfg.OpAMP.ReadToken(); err != nil {
+				fmt.Println("warning: no connection to Coremetry possible:", err)
+			}
+		}
 	case "render":
 		cfg, err := config.Load(*cfgPath)
 		if err != nil {

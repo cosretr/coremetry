@@ -38,10 +38,11 @@ const (
 	IDStopped uint32 = 101
 	IDFatal   uint32 = 110
 	IDWarning uint32 = 120 // hardening: a trusted path is writable by non-admins
+	IDOpAMP   uint32 = 130 // no connection to Coremetry's management endpoint
 )
 
 // AllIDs — every ID the agent writes.
-var AllIDs = []uint32{IDStarted, IDStopped, IDFatal, IDWarning}
+var AllIDs = []uint32{IDStarted, IDStopped, IDFatal, IDWarning, IDOpAMP}
 
 // Limiter suppresses repeats of the same key within Window.
 type Limiter struct {
