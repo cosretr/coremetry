@@ -23,8 +23,12 @@ yazan alanlar kabul edilir ama bugünkü ajan sürümünde etkisizdir.
 
 1. **+ Katman** (ya da katmanda **Düzenle**) → alanları doldurun → **Önizle**.
 2. Önizleme kaç ajanın etkileneceğini, hangi ortamlarda olduklarını ve satır farkını gösterir.
-3. **Yayınla**. Bağlı ajanlar saniyeler içinde, HTTP ile bağlananlar ya da Redis'siz ayrık kurulum en geç 60 sn'de alır.
-   Çevrimdışı ajan yeniden bağlanınca alır.
+3. **Yayınla**. Genel, ortam ve fleet yayını ajanlara 60 saniyeye yayılarak gider; böylece Collector'lar aynı anda yeniden
+   başlamaz. Sırası gelmeyen ajanda durum **Bekliyor**'dur. Çevrimdışı ajan yeniden bağlanınca alır.
+
+   Beklemeyenler (bağlı ajana saniyeler içinde, HTTP ile bağlanana en geç 30 sn'de gider): tek host'a yayın, **Ajanı kapat / aç**,
+   ajanı kapatan (`agent: off`) her yayın ve yeni bağlanan ajanın ilk ayarı. Redis'siz ayrık kurulumda yayın en çok 30 sn geç
+   fark edilir. Beklerken yeni bir yayın gelirse ajan yalnız sonuncusunu alır.
 
 **Üretim:** ortamı üretim olan ya da ortamı boş bırakılan katmanda düğme **Onaya gönder** olur. Başka bir yönetici katmanı
 açıp **İncele ve onayla** der. İsteyen kendi değişikliğini onaylayamaz, API token'ı ne isteyebilir ne onaylayabilir. Onay
@@ -48,7 +52,7 @@ state klasörü silinip ajan yeniden kurulursa yeni kimlik kapalı gelmez.
 
 | Durum | Anlamı | Ne yapmalı |
 |---|---|---|
-| Ajana ulaşmadı | Ajan bağlı değil ya da henüz sormadı | Bağlantıya bakın |
+| Bekliyor | Yayının sırası bu ajana gelmedi (en çok 1–2 dakika) ya da ajan bağlı değil | Uzun sürerse bağlantıya bakın |
 | Uyguluyor | Ajan deniyor; Collector yeniden başladıysa yaklaşık 2 dakika sürer | Bekleyin |
 | Yanıt yok | 5 dakikadır sonuç bildirmedi | `agent.log` |
 | Uygulandı | İstenen konfig çalışıyor | |

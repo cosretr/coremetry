@@ -86,6 +86,7 @@ type Options struct {
 	LeaseEvery   time.Duration // kira yenileme
 	SweepEvery   time.Duration // süpürücü / bekçi aralığı
 	ConfigEvery  time.Duration // katman okuma + uzlaştırma (K3: ≤ 60 sn yakınsama)
+	ConfigSpread time.Duration // ortam / fleet yayınının ajanlara yayıldığı süre (60 sn); < 0 → yayılma yok
 	ProbeWait    time.Duration // aynı UID: eski bağlantının yoklamaya yanıt süresi (claim.go)
 	RejectHold   time.Duration // reddedilen WS'nin açık tutulma süresi (yeniden bağlanma döngüsü freni)
 }
@@ -117,6 +118,10 @@ func (o Options) Defaults() Options {
 	def(&o.LeaseEvery, 10*time.Second)
 	def(&o.SweepEvery, 10*time.Second)
 	def(&o.ConfigEvery, 30*time.Second) // 30 + HTTP poll 30 = 60 sn
+	if o.ConfigSpread == 0 {
+		o.ConfigSpread = time.Minute
+	}
+	o.ConfigSpread = max(o.ConfigSpread, 0)
 	def(&o.ProbeWait, 10*time.Second)
 	def(&o.RejectHold, time.Minute)
 	return o

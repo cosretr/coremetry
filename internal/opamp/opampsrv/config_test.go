@@ -337,7 +337,7 @@ func TestConfigConvergesWithoutRedisOverHTTP(t *testing.T) {
 func startPod(t *testing.T, st *fakeStore, c cache.Cache, pod string) (*Server, *httptest.Server) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	s := New(st, c, staticLeader(true), Options{PodID: pod, DB: "testdb", FlushEvery: 10 * time.Millisecond, ConfigEvery: 50 * time.Millisecond, ProbeWait: 300 * time.Millisecond})
+	s := New(st, c, staticLeader(true), Options{PodID: pod, DB: "testdb", FlushEvery: 10 * time.Millisecond, ConfigEvery: 50 * time.Millisecond, ProbeWait: 300 * time.Millisecond, ConfigSpread: -1})
 	s.Start(ctx)
 	hs := httptest.NewUnstartedServer(s.Handler())
 	hs.Config.ConnContext = s.connCtx

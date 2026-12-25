@@ -141,14 +141,14 @@ func (w *configWaits) settle(snap *configSnapshot, giveUp bool) bool {
 func (s *Server) configLoop(ctx context.Context) {
 	t := time.NewTicker(s.opt.ConfigEvery)
 	defer t.Stop()
-	var retry <-chan time.Time
+	var retry, due <-chan time.Time
 	tries := 0
 	for {
 		if s.gate.Ready(ctx) {
 			if err := s.refreshConfig(ctx); err != nil && ctx.Err() == nil {
 				log.Printf("[opamp] konfig katmanları okunamadı, eldeki korunuyor: %v", err)
 			}
-			s.pushConfig(ctx)
+			due = s.pushConfig(ctx)
 		}
 		retry = nil
 		if s.waits.settle(s.config.Load(), tries >= configRetries) {
@@ -157,12 +157,20 @@ func (s *Server) configLoop(ctx context.Context) {
 		} else {
 			tries = 0
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		case <-s.waits.kick:
-		case <-retry:
+	wait:
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				break wait
+			case <-s.waits.kick:
+				break wait
+			case <-retry:
+				break wait
+			case <-due: // bekletilen ajanlar; katmanlar yeniden okunmaz
+				due = s.pushConfig(ctx)
+			}
 		}
 	}
 }
@@ -191,11 +199,14 @@ func (s *Server) refreshConfig(ctx context.Context) error {
 	return nil
 }
 
-// pushConfig — bu pod'daki WS ajanlarını uzlaştırır (HTTP ajanı poll'unda alır).
-func (s *Server) pushConfig(ctx context.Context) {
+// pushConfig — bu pod'daki WS ajanlarını uzlaştırır (HTTP ajanı poll'unda
+// alır). Dönen kanal bekletilen ilk ajanın sırası gelince ateşlenir; nil =
+// bekleyen yok.
+func (s *Server) pushConfig(ctx context.Context) <-chan time.Time {
 	if s.config.Load() == nil {
-		return
+		return nil
 	}
+	var next time.Time
 	type link struct {
 		c types.Connection
 		a *agentState
@@ -216,6 +227,9 @@ func (s *Server) pushConfig(ctx context.Context) {
 		if changed {
 			s.w.row(l.a.row)
 		}
+		if h := l.a.holdUntil; !h.IsZero() && (next.IsZero() || h.Before(next)) {
+			next = h
+		}
 		l.a.mu.Unlock()
 		if rc == nil {
 			continue
@@ -228,6 +242,10 @@ func (s *Server) pushConfig(ctx context.Context) {
 		}(l)
 	}
 	wg.Wait()
+	if next.IsZero() {
+		return nil
+	}
+	return time.After(max(next.Sub(s.now()), holdTick))
 }
 
 func (s *Server) sendConfig(ctx context.Context, c types.Connection, a *agentState, rc *protobufs.AgentRemoteConfig) {
@@ -258,7 +276,7 @@ func (s *Server) offerLocked(a *agentState, now time.Time) (rc *protobufs.AgentR
 	}
 	files, hash := opamp.DesiredConfig(snap.layers, opamp.Target{Env: a.row.Env, Fleet: a.row.Fleet, UID: a.uid},
 		a.row.DesiredHash != "" || a.row.AppliedHash != "")
-	if hash == "" {
+	if s.holdLocked(a, files, hash, now) || hash == "" {
 		return nil, false
 	}
 	if hash != a.row.DesiredHash {

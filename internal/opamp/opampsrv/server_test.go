@@ -231,6 +231,9 @@ func newHarness(t *testing.T, opt Options) *harness {
 	if opt.FlushEvery == 0 {
 		opt.FlushEvery = 20 * time.Millisecond
 	}
+	if opt.ConfigSpread == 0 {
+		opt.ConfigSpread = -1 // yayılmayı rollout_test.go sınar
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := New(st, c, staticLeader(true), opt)
 	s.Start(ctx)

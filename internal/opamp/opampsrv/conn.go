@@ -102,6 +102,11 @@ type agentState struct {
 	sentHash string
 	sentAt   time.Time
 	sends    int
+
+	// Kademeli yayılma (rollout.go).
+	synced    bool      // bu bağlantıda konfig en az bir kez çözüldü
+	hostBody  string    // en son çözülen host katmanı
+	holdUntil time.Time // yeni ayarın bekletildiği an; sıfır = bekleyen yok
 }
 
 func (a *agentState) silentFor(now time.Time) time.Duration {
@@ -263,6 +268,7 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 
 	if !a.registered {
 		a.registered = true
+		a.synced = false // yeniden bağlanan ajanın ilk ayarı beklemez
 		if a.row.FirstSeen.IsZero() || a.row.FirstSeen.Unix() <= 0 {
 			a.row.FirstSeen = now
 		}

@@ -17,7 +17,7 @@ import { humanize } from './shared';
 
 const STATE: Record<OpampConfigState, { label: string; status: Status }> = {
   none: { label: 'Katman yok', status: 'unknown' },
-  pending: { label: 'Ajana ulaşmadı', status: 'warn' },
+  pending: { label: 'Bekliyor', status: 'warn' },
   applying: { label: 'Uyguluyor', status: 'info' },
   stalled: { label: 'Yanıt yok', status: 'warn' },
   applied: { label: 'Uygulandı', status: 'ok' },

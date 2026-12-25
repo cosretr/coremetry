@@ -39,7 +39,7 @@ function target(l: OpampLayer): string {
 export function resultText(r: OpampConfigResult): string {
   if (r.status === 'pending') return 'Onaya gönderildi. İkinci bir yönetici onaylayınca yayınlanır.';
   if (r.status === 'rejected') return 'Bekleyen değişiklik düşürüldü.';
-  return `r${r.revision} yayınlandı, ${count(r.affected, 'tr')} ajan.${r.notified ? '' : ' Anında bildirilemedi; ajanlar en geç 60 sn içinde alır.'}`;
+  return `r${r.revision} yayınlandı, ${count(r.affected, 'tr')} ajan.${r.notified ? '' : ' Anında bildirilemedi; ajanlar en geç 2 dakika içinde alır.'}`;
 }
 
 const COLS: ColumnDef<OpampLayer>[] = [
