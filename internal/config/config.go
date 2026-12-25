@@ -530,7 +530,8 @@ var defaults = Config{
 	// insert path so a 200ms stall on one flush doesn't queue up
 	// behind it. BufferSize 500k gives ~10s of burst headroom even
 	// when all workers are mid-flush. ByteBudgetMB 512 additionally
-	// caps each of the 5 consumers by BYTES (≈2.5GB total worst case)
+	// caps each of the 5 signal consumers by BYTES (≈2.5GB total worst case;
+	// server_logs has its own fixed 64 MB budget on top)
 	// so fat items can't turn that headroom into an OOMKill (v0.8.355).
 	// v0.10.695 — BatchSize 10k → 50k VARSAYILAN (operatör kararı 2026-09-12; CH mimari
 	// denetimi 646 öneri 1: resmî rehber 10k–100k, 10k alt sınırdaydı). Prod ölçüm
@@ -993,9 +994,9 @@ func Load(path string) (*Config, error) {
 	cfg.ClickHouse.MaxOpenConns = resolveMaxOpenConns(cfg.ClickHouse.MaxOpenConns, cfg.Ingestion.Workers)
 	if cfg.ClickHouse.MaxOpenConns < fanout {
 		log.Printf("[config] WARNING: ch.max_open_conns=%d is below the ingest flush fan-out "+
-			"(%d signals × %d workers = %d). Flushers will contend for connections under load → "+
+			"(%d signals × %d workers + %d = %d). Flushers will contend for connections under load → "+
 			"'acquire conn timeout' + dropped batches. Raise COREMETRY_CH_MAX_OPEN_CONNS or lower COREMETRY_INGEST_WORKERS.",
-			cfg.ClickHouse.MaxOpenConns, ingestSignals, cfg.Ingestion.Workers, fanout)
+			cfg.ClickHouse.MaxOpenConns, ingestSignals, cfg.Ingestion.Workers, ServerLogsWorkers, fanout)
 	}
 	applyBackgroundDefaults(&cfg.Background)
 	return &cfg, nil
@@ -1016,7 +1017,7 @@ func Load(path string) (*Config, error) {
 // An explicit operator value (COREMETRY_CH_MAX_OPEN_CONNS / yaml
 // max_open_conns) is honored as-is — the operator may be capping against
 // their CH server's max_connections ceiling. When unset (0), derive
-// ingestSignals*workers plus 8 connections of read-path headroom.
+// ingestFanout(workers) plus 8 connections of read-path headroom.
 //
 // v0.8.351 — the multiplier tracks the CONSUMER COUNT, which the "3×"
 // literal silently stopped doing when v0.8.328/329 added the exemplars
@@ -1026,14 +1027,21 @@ func Load(path string) (*Config, error) {
 // magic number) so the next signal bumps it consciously.
 const ingestSignals = 5 // spans, logs, metrics, exemplars, span_links
 
+// ServerLogsWorkers — server_logs tüketicisinin sabit işçi sayısı. Çarpana
+// (ingestSignals) girmez: tablo isteğe bağlı ve düşük hacimli, `workers`
+// kadar yazıcı istemez. Havuz payı yine ayrılır ki span yazıcılarıyla aynı
+// bağlantılar için yarışmasın.
+const ServerLogsWorkers = 2
+
 // ingestFanout — total concurrent ingest flushers: every one of the
-// ingestSignals consumers runs `workers` flusher goroutines, each holding a
+// ingestSignals consumers runs `workers` flusher goroutines (plus the fixed
+// ServerLogsWorkers), each holding a
 // pool connection for the duration of its INSERT. Single definition shared
 // by the derivation (resolveMaxOpenConns) and the explicit-override warning
 // so the two can't drift apart again (v0.8.572: the warning kept a stale 3×
 // literal after v0.8.351 grew the consumer count to 5 — an explicit pool of
 // 32 with 8 workers sat silently below the real 40-flusher fan-out).
-func ingestFanout(workers int) int { return ingestSignals * workers }
+func ingestFanout(workers int) int { return ingestSignals*workers + ServerLogsWorkers }
 
 func resolveMaxOpenConns(configured, workers int) int {
 	if configured > 0 {
@@ -1042,7 +1050,7 @@ func resolveMaxOpenConns(configured, workers int) int {
 	if workers <= 0 {
 		workers = 8
 	}
-	return ingestSignals*workers + 8
+	return ingestFanout(workers) + 8
 }
 
 // splitOrigins — SAF (v0.10.804): "a, b,,c" → [a b c]; hiç parça yoksa nil

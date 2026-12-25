@@ -53,6 +53,9 @@ type Log struct {
 	ResKeys      []string
 	ResValues    []string
 	ScopeName    string
+	// ServerLog — resource'u sunucu ajanı işaretli (coremetry.agent.kind =
+	// windows-agent). Kolon DEĞİL: yalnız ingest yönlendirmesi okur.
+	ServerLog bool
 }
 
 // MetricPoint is a single metric data point.

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/collector/pdata/plog/plogotlp"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/pdata/pmetric/pmetricotlp"
 
@@ -137,11 +138,24 @@ func TestSendsHostMetrics(t *testing.T) {
 }
 
 // Host data carries the server's name as service.name; an application's own
-// name is never replaced (operator 2026-12-25).
+// name is never replaced (operator 2026-12-25). Logs, and only logs, carry the
+// marker Coremetry recognises server logs by.
 func TestServiceName(t *testing.T) {
 	seen := make(chan pmetric.ResourceMetrics, 100)
+	logKind := make(chan string, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
+		if r.URL.Path == "/v1/logs" {
+			req := plogotlp.NewExportRequest()
+			if err := req.UnmarshalProto(b); err != nil {
+				t.Error(err)
+			}
+			for _, rl := range req.Logs().ResourceLogs().All() {
+				kind, _ := rl.Resource().Attributes().Get("coremetry.agent.kind")
+				logKind <- kind.AsString()
+			}
+			return
+		}
 		req := pmetricotlp.NewExportRequest()
 		if err := req.UnmarshalProto(b); err != nil {
 			t.Error(err)
@@ -159,7 +173,7 @@ func TestServiceName(t *testing.T) {
 	_ = l.Close()
 	_, port, _ := net.SplitHostPort(addr)
 	b, err := os.ReadFile(render(t, "  endpoint: "+srv.URL+"\n  protocol: http\n  insecure: true\n  compress: false\n",
-		collectorcfg.Input{PerfCountersOff: true, Channels: []string{}}, "otlp: \"on\"\n  otlp_http_port: "+port+"\n  otlp_grpc_port: 0"))
+		collectorcfg.Input{PerfCountersOff: true, Channels: []string{}}, "otlp: \"on\"\n  otlp_http_port: "+port+"\n  otlp_grpc_port: 0\n  logs: on"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,10 +189,9 @@ func TestServiceName(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { cancel(); _ = cmd.Wait() }()
-	send := func(metric, attrs string) {
-		body := `{"resourceMetrics":[{"resource":{"attributes":[` + attrs + `]},"scopeMetrics":[{"metrics":[{"name":"` + metric + `","gauge":{"dataPoints":[{"asInt":"1","timeUnixNano":"1"}]}}]}]}]}`
+	post := func(path, body string) {
 		for ctx.Err() == nil {
-			resp, err := http.Post("http://"+addr+"/v1/metrics", "application/json", strings.NewReader(body))
+			resp, err := http.Post("http://"+addr+path, "application/json", strings.NewReader(body))
 			if err == nil {
 				_ = resp.Body.Close()
 				if resp.StatusCode == http.StatusOK {
@@ -187,6 +200,9 @@ func TestServiceName(t *testing.T) {
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
+	}
+	send := func(metric, attrs string) {
+		post("/v1/metrics", `{"resourceMetrics":[{"resource":{"attributes":[`+attrs+`]},"scopeMetrics":[{"metrics":[{"name":"`+metric+`","gauge":{"dataPoints":[{"asInt":"1","timeUnixNano":"1"}]}}]}]}]}`)
 	}
 	send("app.named", `{"key":"service.name","value":{"stringValue":"orders-api"}}`)
 	send("app.nameless", "")
@@ -197,6 +213,9 @@ func TestServiceName(t *testing.T) {
 			t.Fatalf("not received: %v", want)
 		case rm := <-seen:
 			name, _ := rm.Resource().Attributes().Get("service.name")
+			if _, ok := rm.Resource().Attributes().Get("coremetry.agent.kind"); ok {
+				t.Error("metrics carry the log marker")
+			}
 			for _, sm := range rm.ScopeMetrics().All() {
 				for _, m := range sm.Metrics().All() {
 					if w, ok := want[m.Name()]; ok {
@@ -207,6 +226,15 @@ func TestServiceName(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+	post("/v1/logs", `{"resourceLogs":[{"resource":{},"scopeLogs":[{"logRecords":[{"body":{"stringValue":"started"}}]}]}]}`)
+	select {
+	case <-ctx.Done():
+		t.Fatal("no log received")
+	case kind := <-logKind:
+		if kind != "windows-agent" {
+			t.Errorf("log marker %q", kind)
 		}
 	}
 }

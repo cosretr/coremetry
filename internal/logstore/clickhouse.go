@@ -131,6 +131,12 @@ func (s *CHStore) searchPage(f Filter, rows []chstore.LogRow, total uint64, next
 		UnappliedFilters: chSearchUnapplied(f)} // v0.10.944
 }
 
+// PageFromRows — başka bir CH tablosundan (server_logs) okunan satırları
+// /api/logs satır şekline çevirir; eşleme searchPage ile TEK gövde.
+func PageFromRows(rows []chstore.LogRow) *Page {
+	return (*CHStore)(nil).searchPage(Filter{SkipTotal: true}, rows, uint64(len(rows)), "")
+}
+
 // chSearchUnapplied — v0.10.944 (CoSRE kaynak durumu), SAF: CH Search'ün
 // YAPISAL olarak uygulayamadığı istenmiş filtreler. chstore.LogFilter'da
 // Cluster ve Namespace alanı yok (Histogram/FieldStats bu dosyada

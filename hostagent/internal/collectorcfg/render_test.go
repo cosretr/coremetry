@@ -4,6 +4,8 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -323,5 +325,52 @@ func TestRenderEventLogPositions(t *testing.T) {
 				t.Errorf("service.extensions %v", on)
 			}
 		})
+	}
+}
+
+// The marker Coremetry routes server logs by is on the logs pipeline only
+// (docs/plans/server-logs-table-spec.md §2); without that pipeline it is not
+// rendered at all, so an agent with logs off keeps its configuration.
+func TestRenderServerLogMarker(t *testing.T) {
+	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	for name, y := range map[string]string{"built-in": embedded, "collector.path": sample} {
+		for _, on := range []bool{true, false} {
+			cfg := mustCfg(t, y)
+			if !on {
+				cfg.Receivers.Logs = config.LogsOff
+			}
+			b, _, err := Render(Input{Cfg: cfg, IIS: true, Host: Host{Name: "APP-01", OSType: "windows"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc map[string]any
+			if err := yaml.Unmarshal(b, &doc); err != nil {
+				t.Fatal(err)
+			}
+			if !on {
+				if strings.Contains(string(b), "coremetry.agent.kind") || strings.Contains(string(b), serverLogID) {
+					t.Errorf("%s: marker rendered with logs off:\n%s", name, b)
+				}
+				continue
+			}
+			attrs, _ := dig(doc, "processors", serverLogID, "attributes")
+			if l, _ := attrs.([]any); len(l) != 1 || !reflect.DeepEqual(l[0], map[string]any{
+				"key": "coremetry.agent.kind", "value": "windows-agent", "action": "upsert"}) {
+				t.Errorf("%s: marker %v", name, attrs)
+			}
+			for _, p := range []string{"logs", "metrics", "traces"} {
+				procs, _ := dig(doc, "service", "pipelines", p, "processors")
+				l := procs.([]any)
+				if got := slices.Contains(l, any(serverLogID)); got != (p == "logs") {
+					t.Errorf("%s: marker on %s = %v", name, p, got)
+				}
+				if l[len(l)-1] != "batch" {
+					t.Errorf("%s: %s: batch must be last: %v", name, p, l)
+				}
+			}
+			if strings.Count(string(b), "coremetry.agent.kind") != 1 {
+				t.Errorf("%s: marker outside its own processor", name)
+			}
+		}
 	}
 }

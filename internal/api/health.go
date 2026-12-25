@@ -128,6 +128,7 @@ func (s *Server) getHealth(w http.ResponseWriter, r *http.Request) {
 			body["distributed_spool_detail"] = spoolDetail
 		}
 	}
+	addServerLogsHealth(body, s.ing) // gövdeye yalnız bilgi; load/code'a GİRMEZ
 	w.Header().Set("Content-Type", "application/json")
 	if code != http.StatusOK {
 		w.WriteHeader(code)

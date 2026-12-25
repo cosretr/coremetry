@@ -149,6 +149,7 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		"service_cluster_mv.go":        true, // v0.10.883 — service_env_summary_5m (telemetri MV), state yok
 		// v0.9.497 dilim 2 — üçü de SAF telemetri (aşağıdaki testle pinli):
 		"repo.go":                 true, // spans / logs / metric_points / trace_*_5m / topology_edges_5m
+		"server_logs_read.go":     true, // server_logs (sunucu ajanı logları), state yok
 		"logs_sort.go":            true, // v0.10.1833 — logs (kullanıcı sıralamalı liste), state yok
 		"self_es_series.go":       true, // v0.10.1878 — metric_points (ES istek sayacı serisi), state yok
 		"login_summary.go":        true, // v0.10.1903 — service_summary_5m / trace_summary_1d (MV); cosre_interactions + system.parts ana bağlantıda (s.conn)
@@ -461,6 +462,8 @@ func TestTelemetryReadFilesTouchNoStateTables(t *testing.T) {
 		"endpoints_callers.go", "repeats.go", "service_seen.go", "compare_periods.go",
 		"service_error_buckets.go",
 		"logs_sort.go",
+		"server_logs.go",
+		"server_logs_read.go",
 		"self_es_series.go",
 		"self_activity_series.go",
 		"login_summary.go",
@@ -489,6 +492,7 @@ func TestIngestConnCallSurface(t *testing.T) {
 		"profile.go":       true, // profiles
 		"exemplar_otlp.go": true, // exemplars
 		"span_links.go":    true, // span_links
+		"server_logs.go":   true, // server_logs
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {

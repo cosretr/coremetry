@@ -26,6 +26,7 @@ func TestRetentionDetails(t *testing.T) {
 			chstore.RetentionSpec{Spans: "1d", Logs: "7d", Metrics: "30d", Profiles: "48h"},
 			"spans=1d logs=7d metrics=30d profiles=48h",
 		},
+		{"server logs last", chstore.RetentionSpec{Logs: "7d", ServerLogs: "30d"}, "logs=7d serverLogs=30d"},
 		{"empty fields are omitted (not echoed blank)", chstore.RetentionSpec{Metrics: "14d"}, "metrics=14d"},
 		{"nothing set → empty string", chstore.RetentionSpec{}, ""},
 	}

@@ -226,7 +226,7 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
       </div>
 
       {stack && <HostDiskTable disks={stack.disks} />}
-      {stack?.kind && <HostWindowsSection scope={eventScope(name, stack.service)} windows={stack.windows} range={range} fromNs={fromNs} toNs={toNs} frame={frame} />}
+      {stack?.kind && <HostWindowsSection host={name} scope={eventScope(name, stack.service)} windows={stack.windows} range={range} fromNs={fromNs} toNs={toNs} frame={frame} />}
 
       <div className="pod-sec">
         <SectionHead id="host-services" title={t('hostpage.svc.title', lang)} meta={tf('hostpage.svc.sub', lang, { n: services.length })} />

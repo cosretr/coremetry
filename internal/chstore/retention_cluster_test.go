@@ -144,7 +144,7 @@ func TestDropOldPartitionsKeepsOnDoubt(t *testing.T) {
 			t.Fatal("30 günlük metrik partition'ı düşmeliydi")
 		}
 		for _, q := range c.exec {
-			for _, tbl := range []string{"spans_local", "logs_local", "exemplars_local", "span_links"} {
+			for _, tbl := range []string{"`spans_local`", "`logs_local`", "`exemplars_local`", "`span_links"} {
 				if strings.Contains(q, tbl) {
 					t.Errorf("silinmemeliydi: %s", q)
 				}
