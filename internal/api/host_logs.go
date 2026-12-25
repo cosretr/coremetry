@@ -88,7 +88,10 @@ func hostLogsSeverity(raw string) uint8 {
 	if err != nil || n <= 0 {
 		return 0
 	}
-	return uint8(min(n, 24)) //nolint:gosec // 1..24
+	if n > 24 {
+		return 24
+	}
+	return uint8(n) //nolint:gosec // 1..24
 }
 
 // hostLogsKey — SAF: cevabı değiştiren BÜTÜN girdiler (v0.5.187). Host ve
