@@ -3,7 +3,7 @@
 // etiketi olmadığından şerit /api/entity-trio/pod (bu servisin span'leri).
 // Genel: operasyonlar (mevcut uç), endpoint tablosu, pod tablosu (endpoint
 // çipi varsa pod × endpoint: /api/endpoints/split).
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -55,17 +55,27 @@ import { ServiceNeighbors } from '@/components/ServiceNeighbors';
 import { rangeToSince } from '@/lib/utils';
 import { clock } from '@/lib/format/time';
 import { errorTone } from '@/lib/format/tone';
+import { Spinner } from '@/components/Spinner';
+import { useServerTab } from './serverTab';
+
+// "Sunucu" sekmesi: klasik sayfayla aynı gövde, yalnız açılınca iner.
+const ServiceServerTab = lazy(() => import('@/pages/service/ServiceServerTab'));
+const NO_SERVER_TAB: readonly TrioTab[] = ['sunucu'];
 
 // LanguageIcon'un IconGeneric'e düşmediği diller (components/RuntimeIcons.tsx switch'i).
 const KNOWN_LANGS: ReadonlySet<string> = new Set(['java', 'kotlin', 'dotnet', 'csharp', 'go', 'nodejs', 'javascript', 'webjs', 'python', 'ruby', 'php', 'rust']);
 
-export default function ServicePage({ nav }: { nav: TrioNav }) {
+export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const s = useS();
   const lang = useLang();
   const tl = useT();
   const w = useTrioWindow();
+  const service = pageNav.state.id;
+  const [rawSp] = useSearchParams();
+  const bundle = useServiceBundle(service, w.from, w.to, w.env);
+  const srv = useServerTab(pageNav, !!rawSp.get('tab'), w.range, bundle);
+  const { nav } = srv;
   const { state } = nav;
-  const service = state.id;
   const [nowMs] = useState(() => Date.now());
   const epScope = scopeIds(state, 'endpoint')[0];
   const ep = epScope ? parseEpId(epScope) : null;
@@ -97,7 +107,6 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   // (karolar + kaynak / altyapı / karşılaştırma + üç grafik; kaynak klasik ?src=, varsayılan
   // metrik). Klasik blok kapsamı süzemez: pod / endpoint çipinde prototip şeridi kalır.
   const classicGolden = !podKey && !ep;
-  const bundle = useServiceBundle(service, w.from, w.to, w.env);
   const windowNs = useMemo(() => ({ from: w.from, to: w.to }), [w.from, w.to]);
   // Klasik blok deploy ▼ + anomali bantlarını kendisi çizer; buradan yalnız rollout'lar + sabit an.
   const goldenExtra = useMemo(() => momentRegions(rolloutRegions(ann.items, s('ev.rollout')), state.t, state.t == null ? '' : s('chip.moment', { t: clock(state.t * 1000) })),
@@ -161,6 +170,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   const opsTable = (limit?: number) => <ServiceOpsClassic service={service} range={w.range} setRange={w.setRange} from={w.from} to={w.to} env={w.env}
     limit={limit} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
   const tabBody = (tab: TrioTab) => {
+    if (srv.held) return <Spinner />;
     switch (tab) {
       case 'genel': return (
         <>
@@ -260,6 +270,11 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
       case 'gitops': return <ServiceGitOpsTab service={service} />;
       case 'http': return <ServiceHttpMetricsTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
       case 'mesaj': return <ServiceMessagingTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />; // 2026-12-19 (M6) — HTTP sekmesiyle aynı kapsam
+      case 'sunucu': return (
+        <Suspense fallback={<Spinner />}>
+          <ServiceServerTab servers={srv.servers} range={w.range} windowNs={windowNs} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
+        </Suspense>
+      );
       default: return null;
     }
   };
@@ -276,7 +291,6 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   // Servis sayfasında Trace sekmesi yok: Traces bağlantısı klasik /traces'e, aynı kapsam
   // (endpoint → http.route, pod → k8s.pod.name + cluster) ve pencere (sabit an → ±5 dk).
   const mw = momentWindow(state.t, w.from, w.to);
-  const [rawSp] = useSearchParams();
   // v0.10.2529 — Traces / Logs düğmeleri ?cluster= kapsamını da taşır (eski "⋮ Traces" DrillButton'ı gibi).
   const linkCluster = podKey?.cluster || (rawSp.get('cluster') ?? '');
   const tracesHref = tracesPivotHref({
@@ -304,8 +318,10 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   const headNamespaces = podKey ? [podKey.namespace].filter(Boolean)
     : [...new Set((pods.data?.pods ?? []).filter(p => !scopeCluster || p.cluster === scopeCluster).map(p => p.namespace).filter(Boolean))].sort();
   useEffect(() => { if (legacyTraces) nav.go(tracesHref, true); }, [legacyTraces, nav, tracesHref]);
-  const noTraces = <ServiceNoTraces service={service} from={w.from} to={w.to} env={w.env} />;
-  const brush = <BrushCompare range={w.range} zoomBase={w.zoomDepth > 0 ? w.zoomBase : null} baseline={heatmapFilters(service, scopeCluster || undefined, undefined, false, w.env || undefined)} />;
+  // Not ve BrushCompare span sekmelerinin; "Sunucu"da çizilmez (klasik Service.tsx).
+  const onServer = state.tab === 'sunucu' || srv.held;
+  const noTraces = !onServer && <ServiceNoTraces service={service} from={w.from} to={w.to} env={w.env} />;
+  const brush = !onServer && <BrushCompare range={w.range} zoomBase={w.zoomDepth > 0 ? w.zoomBase : null} baseline={heatmapFilters(service, scopeCluster || undefined, undefined, false, w.env || undefined)} />;
   return (
     <TrioFrame nav={nav} range={w.range} xRange={w.xRange} setRange={w.setRange} env={w.env} red={red} regions={regions} onRegionClick={bands.onRegionClick}
       redEmpty={isPodSrc ? s('e.podNoSpan') : s('e.nometric')}
@@ -343,6 +359,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
       aboveTabs={noTraces} belowTabs={brush} hideRedStrip={classicGolden}
       onZoom={w.handleZoom} onZoomReset={w.handleZoomReset}
       tabCounts={{ operasyon: (bundle.data?.operations ?? []).length }}
+      hiddenTabs={srv.show ? undefined : NO_SERVER_TAB}
       tabBody={tabBody} panel={panel} problemCount={health.state === 'open' ? health.problems.length : 0} />
   );
 }

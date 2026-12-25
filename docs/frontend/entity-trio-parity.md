@@ -40,6 +40,7 @@ v0.10.2694: "Klasik görünüm" düğmesi kalktı. Klasik sayfa yalnız kurulum 
 | Topology sekmesi (Topology v2) | aynı bileşen | ✅ |
 | Infrastructure sekmesi (`?jpod`) | aynı bileşen + Değişiklikler kartı | ✅ |
 | GitOps, HTTP/GRPC, Messaging sekmeleri | aynı bileşenler | ✅ |
+| Sunucu sekmesi (`?tab=server`, `?server=`), trace'i olmayan sunucu servisinde açılış | aynı bileşen, aynı kural (v0.10.2718) | ✅ |
 | SLO şeridi (her sekmenin altında, kart) | Problemler sekmesinde tablo | ↔ |
 | Topbar örnekleme rozeti | aynı | ✅ |
 | Rehberli tur çapaları (`data-tour="svc-*"`) | yok | ⛔ S2 |

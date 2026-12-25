@@ -433,6 +433,8 @@ export interface FrameProps {
   problemCount: number;
   /** Sekme adının yanındaki sayaç (klasik servis sekme şeridi: Operations satır sayısı). */
   tabCounts?: Partial<Record<TrioTab, number>>;
+  /** Bu varlıkta gösterilmeyen sekmeler (servis: sunucusu olmayan serviste "Sunucu"). */
+  hiddenTabs?: readonly TrioTab[];
   /** true: RED şeridi çizilmez (servis çipsizken golden signals Genel gövdesinin kendisinde). */
   hideRedStrip?: boolean;
   /** Başlık / Problem şeridi ile sekmeler arası (klasik Service.tsx: "trace yok" notu). */
@@ -464,7 +466,7 @@ export function TrioFrame(p: FrameProps) {
   const [env] = useUrlEnv(); // ortam seçicisi bu sayfada uygulanır (envApplies)
   const { nav } = p;
   const { state } = nav;
-  const tabs = TABS_BY_KIND[state.kind].map(k => ({
+  const tabs = TABS_BY_KIND[state.kind].filter(k => !p.hiddenTabs?.includes(k)).map(k => ({
     key: k,
     label: <>{s(`tab.${k}` as TrioKey)}{k === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
       {k !== 'problem' && (p.tabCounts?.[k] ?? 0) > 0 && <span className="tab-count">{p.tabCounts![k]}</span>}</>,

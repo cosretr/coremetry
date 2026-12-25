@@ -6384,6 +6384,7 @@ export const EN: Record<string, string> = {
   'trio.tab.gitops': 'GitOps',
   'trio.tab.http': 'HTTP/GRPC',
   'trio.tab.mesaj': 'Messaging',
+  'trio.tab.sunucu': 'Server',
   'trio.tabs.aria': '{kind} tabs',
   'trio.crumbs': 'Breadcrumb',
   'trio.list.service': 'Services',

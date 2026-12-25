@@ -6324,6 +6324,7 @@ export const TR: Record<string, string> = {
   'trio.tab.gitops': 'GitOps',
   'trio.tab.http': 'HTTP/GRPC',
   'trio.tab.mesaj': 'Mesajlaşma',
+  'trio.tab.sunucu': 'Sunucu',
   'trio.tabs.aria': '{kind} sekmeleri',
   'trio.crumbs': 'İz yolu',
   'trio.list.service': 'Servisler',
