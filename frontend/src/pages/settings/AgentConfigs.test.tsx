@@ -73,6 +73,16 @@ describe('Konfigler', () => {
     for (const b of ['+ Katman', 'Düzenle', 'Kaldır', 'Geri al']) expect(button(b), b).toBeUndefined();
   });
 
+  it('yarıda kalan revizyon "Yayına girmedi" der, geri alınamaz', async () => {
+    api.opampConfigs.mockResolvedValue({ layers: [LAYER], ready: true });
+    const [r2, r1] = DETAIL.revisions;
+    api.opampConfig.mockResolvedValue({ ...DETAIL, revisions: [{ ...r2, revision: 3, current: false, neverLive: true, body: 'agent: off\n' }, r2, { ...r1, body: r2.body }] });
+    mount(<AgentsTab />, 'admin');
+    await openLayer();
+    expect(text()).toContain('Yayına girmedi');
+    expect(button('Geri al')).toBeUndefined();
+  });
+
   it('admin: form → önizleme → onaya gönder', async () => {
     api.opampConfigs.mockResolvedValue({ layers: [], ready: true });
     api.previewOpampConfig.mockResolvedValue({ impact, body: 'agent: off\n', fileKey: '20-env-prod.yaml' });

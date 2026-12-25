@@ -14942,6 +14942,7 @@ export interface OpampLayer {
 export interface OpampRevision {
   revision: number; action: 'publish' | 'rollback' | 'remove'; sourceRev?: number; author: string; approvedBy?: string;
   comment?: string; createdAt: number; current: boolean; body: string;
+  neverLive?: boolean; // yazım yarıda kaldı, hiç yayına girmedi
 }
 
 export interface OpampLayerDetail { layer: OpampLayer; revisions: OpampRevision[]; intent: OpampIntent | null }

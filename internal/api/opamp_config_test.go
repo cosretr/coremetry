@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,6 +23,7 @@ type memOpampStore struct {
 	revs   []chstore.OpampConfigRevision
 	blobs  map[string]string
 	agents []chstore.OpampAgentRow
+	werr   error // katman satırı yazılamıyor (süreç arada öldü)
 }
 
 func (m *memOpampStore) OpampConfigTablesReady(context.Context) (bool, error) { return true, nil }
@@ -47,8 +49,10 @@ func (m *memOpampStore) GetOpampConfigLayer(_ context.Context, id string) (chsto
 	return l, ok, nil
 }
 func (m *memOpampStore) WriteOpampConfigLayer(_ context.Context, l chstore.OpampConfigLayer) error {
-	m.layers[l.ID] = l
-	return nil
+	if m.werr == nil {
+		m.layers[l.ID] = l
+	}
+	return m.werr
 }
 func (m *memOpampStore) InsertOpampConfigRevision(_ context.Context, r chstore.OpampConfigRevision) error {
 	m.revs = append([]chstore.OpampConfigRevision{r}, m.revs...)
@@ -149,6 +153,49 @@ func TestOpampConfigPublishRollbackRemove(t *testing.T) {
 	if res, err = rev(4, opampActionRollback, "", 2); err != nil || !st.layers[id].Active || len(st.revs) != 5 {
 		t.Fatalf("kaldırılan katman geri alınamadı: %+v %v", res, err)
 	}
+}
+
+// Revizyon yazılıp katman yazılamazsa geçmiş bunu "yayına girmedi" diye
+// gösterir, sonraki yayından sonra da; o revizyona dönülemez.
+func TestOpampConfigHalfWrittenRevision(t *testing.T) {
+	c, st := newOpampSvc()
+	ctx := context.Background()
+	res, err := c.submit(ctx, opampAna, opampSubmitFor(t, opamp.ScopeEnv, opamp.Selector{Env: "test"}, "agent: on\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := func(expected uint32, action, body string, to uint32) error {
+		_, err := c.submit(ctx, opampAna, opampSubmit{Layer: opamp.Layer{ID: res.LayerID}, Expected: expected, Action: action, Body: []byte(body), ToRev: to})
+		return err
+	}
+	st.werr = errors.New("süreç öldü")
+	if pub(1, opampActionPublish, "agent: off\n", 0) == nil {
+		t.Fatal("hata yutuldu")
+	}
+	st.werr = nil
+	never := func() (out []uint32) {
+		d, err := c.layerDetail(ctx, st.layers[res.LayerID], opampAna)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range d["revisions"].([]opampRevisionView) {
+			if r.NeverLive {
+				out = append(out, r.Revision)
+			}
+		}
+		return out
+	}
+	if got := never(); len(got) != 1 || got[0] != 2 {
+		t.Fatalf("yayına girmeyen: %v", got)
+	}
+	wantOpampCode(t, pub(1, opampActionRollback, "", 2), http.StatusNotFound)
+	if err := pub(1, opampActionPublish, "collection_interval: 30s\n", 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := never(); len(got) != 1 || got[0] != 2 || st.layers[res.LayerID].Revision != 3 {
+		t.Fatalf("sonraki yayından sonra: %v, r%d", got, st.layers[res.LayerID].Revision)
+	}
+	wantOpampCode(t, pub(3, opampActionRollback, "", 2), http.StatusNotFound)
 }
 
 // Prod: onaysız yayınlanmaz; isteyen ve API token'ı onaylayamaz; jeton

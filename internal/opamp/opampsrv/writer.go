@@ -3,6 +3,7 @@ package opampsrv
 import (
 	"context"
 	"log"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,6 +21,7 @@ type writer struct {
 
 	mu     sync.Mutex
 	rows   map[string]chstore.OpampAgentRow
+	closes map[string]chstore.OpampAgentEvent // rows'taki satır kopma: yazmadan önce sahiplik denetlenir
 	events []chstore.OpampAgentEvent
 	blobs  []chstore.OpampConfigBlob
 	seen   map[string]struct{} // bu pod'un yazdığı blob hash'leri
@@ -39,7 +41,7 @@ const (
 
 func newWriter(st Store, every time.Duration) *writer {
 	return &writer{store: st, every: every, rows: map[string]chstore.OpampAgentRow{},
-		seen: map[string]struct{}{}, kick: make(chan struct{}, 1)}
+		closes: map[string]chstore.OpampAgentEvent{}, seen: map[string]struct{}{}, kick: make(chan struct{}, 1)}
 }
 
 // row — tam satır kuyruğa (version = kuyruğa giriş anı: sonra giren kazanır).
@@ -47,11 +49,52 @@ func (w *writer) row(r chstore.OpampAgentRow) {
 	r.Version = uint64(time.Now().UnixNano())
 	w.mu.Lock()
 	w.rows[r.InstanceUID] = r
+	if ev, ok := w.closes[r.InstanceUID]; ok { // kopup aynı pod'a döndü
+		delete(w.closes, r.InstanceUID)
+		w.events = append(w.events, ev)
+	}
 	n := len(w.rows)
 	w.mu.Unlock()
 	if n >= flushRowsAt {
 		w.poke()
 	}
+}
+
+// closing — kopma satırı + olayı. Sessiz kopmada ajan çoktan başka pod'a
+// bağlanmış olabilir; bu pod'un geç satırı onu çevrimdışı gösterirdi.
+func (w *writer) closing(r chstore.OpampAgentRow, ev chstore.OpampAgentEvent) {
+	r.Version = uint64(time.Now().UnixNano())
+	w.mu.Lock()
+	w.rows[r.InstanceUID] = r
+	w.closes[r.InstanceUID] = ev
+	w.mu.Unlock()
+}
+
+// settleCloses — CH'de başka pod'a bağlı görünen ajanların kopma satırını ve
+// olayını düşürür, kalan olayları döner. Okuma hatasında hepsi yazılır.
+func (w *writer) settleCloses(ctx context.Context, rows map[string]chstore.OpampAgentRow, closes map[string]chstore.OpampAgentEvent) []chstore.OpampAgentEvent {
+	uids := make([]string, 0, len(closes))
+	for uid := range closes {
+		uids = append(uids, uid)
+	}
+	for chunk := range slices.Chunk(uids, 500) { // LoadOpampAgents tavanı
+		have, err := w.store.LoadOpampAgents(ctx, chunk)
+		if err != nil {
+			w.fail("kopma denetimi", err)
+			break
+		}
+		for uid, h := range have {
+			if h.Connected && h.Pod != rows[uid].Pod {
+				delete(rows, uid)
+				delete(closes, uid)
+			}
+		}
+	}
+	evs := make([]chstore.OpampAgentEvent, 0, len(closes))
+	for _, ev := range closes {
+		evs = append(evs, ev)
+	}
+	return evs
 }
 
 func (w *writer) event(e chstore.OpampAgentEvent) {
@@ -118,13 +161,17 @@ func (w *writer) flush(ctx context.Context) {
 		w.mu.Unlock()
 		return
 	}
-	rows := make([]chstore.OpampAgentRow, 0, len(w.rows))
-	for _, r := range w.rows {
+	pending, closes, events, blobs := w.rows, w.closes, w.events, w.blobs
+	w.rows, w.events, w.blobs = map[string]chstore.OpampAgentRow{}, nil, nil
+	w.closes = map[string]chstore.OpampAgentEvent{}
+	w.mu.Unlock()
+	if len(closes) > 0 {
+		events = append(events, w.settleCloses(ctx, pending, closes)...)
+	}
+	rows := make([]chstore.OpampAgentRow, 0, len(pending))
+	for _, r := range pending {
 		rows = append(rows, r)
 	}
-	events, blobs := w.events, w.blobs
-	w.rows, w.events, w.blobs = map[string]chstore.OpampAgentRow{}, nil, nil
-	w.mu.Unlock()
 
 	if err := w.store.InsertOpampBlobs(ctx, blobs); err != nil {
 		w.fail("blobs", err)

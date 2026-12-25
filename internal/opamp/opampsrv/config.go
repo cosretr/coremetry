@@ -101,6 +101,7 @@ func ActiveLayers(ctx context.Context, st ConfigStore, rows []chstore.OpampConfi
 }
 
 type configSnapshot struct {
+	at     time.Time // okumanın başladığı an
 	layers []opamp.Layer
 	revs   map[string]uint32
 }
@@ -169,6 +170,7 @@ func (s *Server) configLoop(ctx context.Context) {
 // refreshConfig — hata ya da eksik tabloda eldeki görüntü korunur; hiç
 // yüklenmemişse hiçbir ajana konfig gönderilmez.
 func (s *Server) refreshConfig(ctx context.Context) error {
+	at := time.Now()
 	ok, err := s.store.OpampConfigTablesReady(ctx)
 	if err != nil || !ok {
 		return err
@@ -181,7 +183,7 @@ func (s *Server) refreshConfig(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	snap := &configSnapshot{layers: layers, revs: make(map[string]uint32, len(rows))}
+	snap := &configSnapshot{at: at, layers: layers, revs: make(map[string]uint32, len(rows))}
 	for _, r := range rows {
 		snap.revs[r.ID] = r.Revision
 	}
@@ -251,7 +253,7 @@ var managedCaps = serverCaps | uint64(protobufs.ServerCapabilities_ServerCapabil
 // gönderilmesi gerekiyorsa mesajı döner. changed → satır yazılmalı.
 func (s *Server) offerLocked(a *agentState, now time.Time) (rc *protobufs.AgentRemoteConfig, changed bool) {
 	snap := s.config.Load()
-	if snap == nil || !a.registered || a.rejected || !opamp.ManagedAgent(a.row.AgentKind, a.row.Capabilities) {
+	if snap == nil || !a.registered || a.rejected || a.gone || snap.at.Before(a.needConfig) || !opamp.ManagedAgent(a.row.AgentKind, a.row.Capabilities) {
 		return nil, false
 	}
 	files, hash := opamp.DesiredConfig(snap.layers, opamp.Target{Env: a.row.Env, Fleet: a.row.Fleet, UID: a.uid},

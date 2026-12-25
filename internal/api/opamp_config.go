@@ -51,10 +51,8 @@ const (
 // opampConfigStore — akışın depo yüzeyi (*chstore.Store karşılar; test sahte).
 type opampConfigStore interface {
 	opampsrv.ConfigStore
+	opampsrv.LayerWriter
 	GetOpampConfigLayer(ctx context.Context, id string) (chstore.OpampConfigLayer, bool, error)
-	WriteOpampConfigLayer(ctx context.Context, l chstore.OpampConfigLayer) error
-	InsertOpampConfigRevision(ctx context.Context, r chstore.OpampConfigRevision) error
-	ListOpampConfigRevisions(ctx context.Context, layerID string) ([]chstore.OpampConfigRevision, error)
 	InsertOpampBlobs(ctx context.Context, blobs []chstore.OpampConfigBlob) error
 	ListOpampAgents(ctx context.Context, f chstore.OpampAgentFilter) ([]chstore.OpampAgentRow, bool, error)
 }
@@ -259,7 +257,7 @@ func (c opampConfigSvc) submit(ctx context.Context, who opampActor, in opampSubm
 				return opampResult{}, err
 			}
 		case opampActionRollback:
-			src, err := c.revision(ctx, row.ID, in.ToRev)
+			src, err := c.revision(ctx, row.ID, row.Revision, in.ToRev)
 			if err != nil {
 				return opampResult{}, err
 			}
@@ -341,13 +339,14 @@ func (c opampConfigSvc) checkCollision(ctx context.Context, row chstore.OpampCon
 	return nil
 }
 
-func (c opampConfigSvc) revision(ctx context.Context, layerID string, rev uint32) (chstore.OpampConfigRevision, error) {
+func (c opampConfigSvc) revision(ctx context.Context, layerID string, current, rev uint32) (chstore.OpampConfigRevision, error) {
 	revs, err := c.st.ListOpampConfigRevisions(ctx, layerID)
 	if err != nil {
 		return chstore.OpampConfigRevision{}, err
 	}
+	never := opampsrv.NeverLive(revs, current)
 	for _, r := range revs {
-		if r.Revision == rev && r.BodyHash != "" {
+		if r.Revision == rev && r.BodyHash != "" && !never[rev] {
 			return r, nil
 		}
 	}
@@ -359,24 +358,11 @@ func (c opampConfigSvc) affected(ctx context.Context, sel opamp.Selector) (int, 
 	return opampLayerImpact(rows, sel).Affected, err
 }
 
-// commit — revizyon → katman satırı → bildirim. Çağıran yazma kilidini tutar.
+// commit — revizyon → katman satırı (opampsrv.CommitLayer) → bildirim. Çağıran yazma kilidini tutar.
 func (c opampConfigSvc) commit(ctx context.Context, row chstore.OpampConfigLayer, p opampPending, approvedBy string) (opampResult, error) {
-	revs, err := c.st.ListOpampConfigRevisions(ctx, row.ID)
+	next, err := opampsrv.CommitLayer(ctx, c.st, row, chstore.OpampConfigRevision{Action: p.Action, BodyHash: p.BodyHash,
+		SourceRev: p.SourceRev, Author: p.Author, ApprovedBy: approvedBy, Comment: p.Comment, CreatedAt: c.now()})
 	if err != nil {
-		return opampResult{}, err
-	}
-	next := row.Revision + 1
-	if len(revs) > 0 && revs[0].Revision >= next { // yarıda kalmış yazımın numarası yeniden kullanılmaz
-		next = revs[0].Revision + 1
-	}
-	now := c.now()
-	if err := c.st.InsertOpampConfigRevision(ctx, chstore.OpampConfigRevision{LayerID: row.ID, Revision: next, Action: p.Action,
-		BodyHash: p.BodyHash, SourceRev: p.SourceRev, Author: p.Author, ApprovedBy: approvedBy, Comment: p.Comment, CreatedAt: now}); err != nil {
-		return opampResult{}, err
-	}
-	row.Revision, row.BodyHash, row.Active, row.PendingJSON = next, p.BodyHash, p.Action != opampActionRemove, ""
-	row.UpdatedBy, row.UpdatedAt = p.Author, now
-	if err := c.st.WriteOpampConfigLayer(ctx, row); err != nil {
 		return opampResult{}, err
 	}
 	res := opampResult{LayerID: row.ID, Status: "published", Revision: next, pending: p, hash: p.BodyHash}

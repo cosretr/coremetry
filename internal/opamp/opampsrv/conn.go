@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/open-telemetry/opamp-go/server/types"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -39,6 +38,8 @@ func seenBucket(uid string, now time.Time) int64 {
 type connState struct {
 	token     opamp.TokenInfo
 	transport string // "ws" | "http"
+	proc      string // HeaderProcess; "" = bildirmiyor
+	hostID    string // HeaderHostID
 
 	mu          sync.Mutex
 	agent       *agentState // WS: bu bağlantıdaki kimlik
@@ -73,7 +74,22 @@ func (cs *connState) agentRef() *agentState {
 type agentState struct {
 	uid string
 
+	// Kimlik kararı (claim.go). WS'te kurulurken yazılır, sonra değişmez;
+	// HTTP'de Server.mu altında değişir.
+	conn      types.Connection // WS bağlantısı; HTTP'de nil
+	proc      string
+	hostID    string
+	claimedAt time.Time
+	takeovers int    // aynı sürecin üst üste devralma sayısı
+	prevProc  string // HTTP: önceki süreç
+	cloneProc string // HTTP: klon olduğu anlaşılan süreç
+
 	mu         sync.Mutex
+	gone       bool // kimlik başka bağlantıya geçti: satıra yazılmaz
+	left       bool // AgentDisconnect geldi
+	carried    bool // satır devralınan bağlantıdan geldi, CH'de bağlı görünüyor
+	msgs       uint64
+	needConfig time.Time // bundan eski katman görüntüsüyle konfig gönderilmez
 	token      opamp.TokenInfo
 	row        chstore.OpampAgentRow
 	loaded     bool // CH anahtar okuması yapıldı
@@ -95,6 +111,13 @@ func (a *agentState) silentFor(now time.Time) time.Duration {
 		return 0
 	}
 	return now.Sub(a.lastMsg)
+}
+
+// messages — işlenen mesaj sayısı (vedalaşma hariç); yoklama bununla ölçer.
+func (a *agentState) messages() uint64 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.msgs
 }
 
 func (a *agentState) reportsHeartbeat() bool {
@@ -124,29 +147,31 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 	key := uid.String()
 
 	var a *agentState
+	var cl claimed
 	if cs.transport == "ws" {
-		var dup bool
-		a, dup = s.claimWS(cs, key, now)
-		if dup {
-			s.stats.Duplicates.Add(1)
-			newUID, _ := uuid.NewV7()
-			s.w.event(chstore.OpampAgentEvent{Time: now, InstanceUID: key, Kind: "duplicate_uid", Pod: s.opt.PodID,
-				DetailJSON: detail(map[string]any{"new_instance_uid": newUID.String()})})
-			return &protobufs.ServerToAgent{InstanceUid: m.GetInstanceUid(), Capabilities: serverCaps,
-				AgentIdentification: &protobufs.AgentIdentification{NewInstanceUid: newUID[:]}}
-		}
+		a, cl = s.claimWS(cs, c, key)
 	} else {
-		s.mu.Lock()
-		a = s.http[key]
-		if a == nil {
-			a = &agentState{uid: key}
-			s.http[key] = a
-		}
-		s.mu.Unlock()
+		a, cl = s.claimHTTP(cs, key)
+	}
+	now = s.now() // yoklama beklemiş olabilir
+	switch cl {
+	case claimStale:
+		return nil
+	case claimClone:
+		return s.cloneReply(ctx, key, cs.proc, now)
 	}
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.gone {
+		return nil
+	}
+	if m.GetAgentDisconnect() != nil {
+		a.left = true
+	} else {
+		a.left = false
+		a.msgs++
+	}
 	if a.rejected {
 		return s.reject(ctx, cs, c, a, "", "", now)
 	}
@@ -164,13 +189,17 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		resp.Flags |= uint64(protobufs.ServerToAgentFlags_ServerToAgentFlags_ReportFullState)
 		return resp
 	}
+	known := a.loaded
 	if !a.loaded {
 		prior, ok, err := s.store.LoadOpampAgent(ctx, key)
 		if err != nil {
 			log.Printf("[opamp] %s önceki satır okunamadı: %v", key, err)
 			a.row.Health = -1
 		} else if ok {
-			a.row = prior
+			a.row, known = prior, true
+			if prior.Connected && prior.Transport == "ws" && prior.Pod != "" && prior.Pod != s.opt.PodID && a.proc != "" {
+				s.announceClaim(a, now)
+			}
 		} else {
 			a.row.Health = -1 // henüz rapor yok
 		}
@@ -243,9 +272,16 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		a.row.Pod, a.row.Transport, a.row.TokenID = s.opt.PodID, cs.transport, cs.token.ID
 		if !priorConnected || cs.transport == "ws" {
 			s.w.event(chstore.OpampAgentEvent{Time: now, InstanceUID: key, Kind: "connected", Pod: s.opt.PodID,
-				DetailJSON: detail(map[string]any{"transport": cs.transport, "token_id": cs.token.ID})})
+				DetailJSON: detail(map[string]any{"transport": cs.transport, "token_id": cs.token.ID, "replaced": a.carried})})
 		}
 		changed = true
+	}
+	if !known && a.row.AppliedHash != "" {
+		// Satırı olmayan ama konfig uygulamış ajan: az önce yeni UID almış
+		// olabilir. Taşınan host katmanını içermeyen eski görüntüyle konfig
+		// gönderilmez (kapalı Collector açılırdı).
+		a.needConfig = time.Now()
+		s.waits.add("", 0) // döngü hemen yeniden okur ve iter (HTTP: sonraki poll)
 	}
 	if m.GetAgentDisconnect() != nil {
 		a.row.Connected = false
@@ -270,40 +306,6 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		s.w.row(a.row)
 	}
 	return resp
-}
-
-// claimWS — WS bağlantısının kimliğini bağlar. Aynı UID başka canlı
-// bağlantıdaysa (S1) dup=true; o bağlantı 1×heartbeat'ten uzun sessizse
-// yarı açık sayılır, kapatılır ve kimlik bu bağlantıya geçer.
-func (s *Server) claimWS(cs *connState, key string, now time.Time) (*agentState, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	cur := cs.agentRef()
-	if cur != nil && cur.uid == key {
-		return cur, false
-	}
-	if other := s.byUID[key]; other != nil && other != cur {
-		if other.silentFor(now) <= s.opt.Heartbeat {
-			return nil, true
-		}
-		for c, ocs := range s.conns {
-			if ocs.agentRef() == other {
-				ocs.setCloseReason("superseded")
-				go func(c types.Connection) { _ = c.Disconnect() }(c)
-			}
-		}
-	}
-	if cur != nil && s.byUID[cur.uid] == cur {
-		// Ajan aynı bağlantıda kimlik değiştirdi (ör. new_instance_uid sonrası).
-		delete(s.byUID, cur.uid)
-		go s.markClosed(cur, "uid_changed", now)
-	}
-	a := &agentState{uid: key}
-	s.byUID[key] = a
-	cs.mu.Lock()
-	cs.agent = a
-	cs.mu.Unlock()
-	return a, false
 }
 
 // reject — bağlantıyı ServerErrorResponse ile kapatır; satır yazılmaz,
@@ -361,25 +363,37 @@ func (s *Server) onClose(cs *connState, c types.Connection) {
 	if reason == "" {
 		reason = "connection_closed"
 	}
-	if reason == "agent_disconnect_written" || reason == "rejected" {
+	if reason == "agent_disconnect_written" || (reason == "rejected" && !a.carriedRow()) {
 		return
 	}
 	s.markClosed(a, reason, now)
 }
 
-// markClosed — kayıtlı ajanın satırını connected=0 yazar.
+func (a *agentState) carriedRow() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.carried
+}
+
+// markClosed — kayıtlı ajanın satırını connected=0 yazar. Ajan bu arada başka
+// pod'a bağlandıysa yazıcı satırı düşürür (writer.closing).
 func (s *Server) markClosed(a *agentState, reason string, now time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.registered || !a.row.Connected {
+	if a.gone || (!a.registered && !a.carried) || !a.row.Connected {
 		return
 	}
-	a.registered = false
+	a.registered, a.carried = false, false
 	a.row.Connected = false
 	a.row.LastSeen = now
-	s.w.row(a.row)
-	s.w.event(chstore.OpampAgentEvent{Time: now, InstanceUID: a.uid, Kind: "disconnected", Pod: s.opt.PodID,
-		DetailJSON: detail(map[string]any{"reason": reason})})
+	ev := chstore.OpampAgentEvent{Time: now, InstanceUID: a.uid, Kind: "disconnected", Pod: s.opt.PodID,
+		DetailJSON: detail(map[string]any{"reason": reason})}
+	if reason == "server_shutdown" { // toplu kapanış: bağlantılar canlıydı, denetim gerekmez
+		s.w.row(a.row)
+		s.w.event(ev)
+		return
+	}
+	s.w.closing(a.row, ev)
 }
 
 // effectiveHash — S4 hash'i; gövde içerik adresli tabloya pod başına bir

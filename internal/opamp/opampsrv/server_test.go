@@ -60,6 +60,17 @@ func (f *fakeStore) LoadOpampAgent(_ context.Context, uid string) (chstore.Opamp
 	r, ok := f.rows[uid]
 	return r, ok, nil
 }
+func (f *fakeStore) LoadOpampAgents(_ context.Context, uids []string) (map[string]chstore.OpampAgentRow, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]chstore.OpampAgentRow{}
+	for _, u := range uids {
+		if r, ok := f.rows[u]; ok {
+			out[u] = r
+		}
+	}
+	return out, nil
+}
 func (f *fakeStore) InsertOpampAgents(_ context.Context, rows []chstore.OpampAgentRow) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

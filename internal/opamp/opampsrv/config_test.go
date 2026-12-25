@@ -27,6 +27,33 @@ type fakeConfig struct {
 	mu     sync.Mutex
 	layers map[string]chstore.OpampConfigLayer
 	bodies map[string]string
+	revs   []chstore.OpampConfigRevision
+	werr   error // yazma hatası
+}
+
+func (f *fakeConfig) WriteOpampConfigLayer(_ context.Context, l chstore.OpampConfigLayer) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.werr == nil {
+		f.layers[l.ID] = l
+	}
+	return f.werr
+}
+func (f *fakeConfig) InsertOpampConfigRevision(_ context.Context, r chstore.OpampConfigRevision) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.revs = append([]chstore.OpampConfigRevision{r}, f.revs...)
+	return nil
+}
+func (f *fakeConfig) ListOpampConfigRevisions(_ context.Context, id string) (out []chstore.OpampConfigRevision, _ error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.revs {
+		if r.LayerID == id {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeConfig) OpampConfigTablesReady(context.Context) (bool, error) { return true, nil }
@@ -85,6 +112,7 @@ type winAgent struct {
 	mu   sync.Mutex
 	got  []map[string]string // alınan AgentConfigMap'ler
 	hash []string
+	ids  []string // sunucunun verdiği yeni UID'ler
 }
 
 // stop — opamp-go istemcisinde ikinci Stop sonsuza dek bekler.
@@ -94,6 +122,12 @@ func (w *winAgent) received() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return len(w.got)
+}
+
+func (w *winAgent) renamed() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.ids...)
 }
 
 func (w *winAgent) last() map[string]string {
@@ -111,6 +145,8 @@ type winOpts struct {
 	fleet  string
 	uid    uuid.UUID
 	noCaps bool
+	proc   string // HeaderProcess
+	host   string // host.id (başlık + description)
 	// answer — alınan konfige bildirilecek durum; nil = APPLIED + aynı hash.
 	answer func(hash []byte) *protobufs.RemoteConfigStatus
 	status *protobufs.RemoteConfigStatus // ajanın saklı durumu (yeniden bağlanma)
@@ -139,6 +175,18 @@ func startWin(t *testing.T, base string, o winOpts) *winAgent {
 			a.Value = kv("", o.kind).Value
 		}
 	}
+	hdr := http.Header{"Authorization": []string{"Bearer " + testToken}}
+	if o.proc != "" {
+		hdr.Set(HeaderProcess, o.proc)
+	}
+	if o.host != "" {
+		hdr.Set(HeaderHostID, o.host)
+		for _, a := range d.NonIdentifyingAttributes {
+			if a.Key == "host.id" {
+				a.Value = kv("", o.host).Value
+			}
+		}
+	}
 	if o.fleet != "" {
 		d.NonIdentifyingAttributes = append(d.NonIdentifyingAttributes, kv("coremetry.fleet", o.fleet))
 	}
@@ -155,9 +203,20 @@ func startWin(t *testing.T, base string, o winOpts) *winAgent {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	err := w.c.Start(ctx, ctypes.StartSettings{
-		OpAMPServerURL: url, Header: http.Header{"Authorization": []string{"Bearer " + testToken}},
+		OpAMPServerURL: url, Header: hdr,
 		InstanceUid: ctypes.InstanceUid(o.uid), Capabilities: caps, RemoteConfigStatus: o.status,
 		Callbacks: ctypes.Callbacks{OnMessage: func(_ context.Context, m *ctypes.MessageData) {
+			if m.AgentIdentification != nil {
+				u, _ := uuid.FromBytes(m.AgentIdentification.NewInstanceUid)
+				w.mu.Lock()
+				w.ids = append(w.ids, u.String())
+				w.mu.Unlock()
+				// Gerçek ajan hemen yeni kimlikle bağlanır; opamp-go istemcisi
+				// ise sonraki mesajını beklerdi.
+				time.AfterFunc(20*time.Millisecond, func() {
+					_ = w.c.SetHealth(&protobufs.ComponentHealth{Healthy: true, Status: "renamed"})
+				})
+			}
 			if m.RemoteConfig == nil {
 				return
 			}
@@ -272,7 +331,7 @@ func TestConfigConvergesWithoutRedisOverHTTP(t *testing.T) {
 func startPod(t *testing.T, st *fakeStore, c cache.Cache, pod string) (*Server, *httptest.Server) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	s := New(st, c, staticLeader(true), Options{PodID: pod, DB: "testdb", FlushEvery: 10 * time.Millisecond, ConfigEvery: 50 * time.Millisecond})
+	s := New(st, c, staticLeader(true), Options{PodID: pod, DB: "testdb", FlushEvery: 10 * time.Millisecond, ConfigEvery: 50 * time.Millisecond, ProbeWait: 300 * time.Millisecond})
 	s.Start(ctx)
 	hs := httptest.NewUnstartedServer(s.Handler())
 	hs.Config.ConnContext = s.connCtx

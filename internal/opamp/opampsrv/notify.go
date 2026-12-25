@@ -65,6 +65,10 @@ func (s *Server) handleNotice(ctx context.Context, n notice) {
 		}
 	case "config":
 		s.waits.add(n.LayerID, n.Revision)
+	case "claim": // yoklama bekler: bildirim döngüsünü tutmasın
+		go s.remoteClaim(ctx, n)
+	case "clone":
+		go s.remoteClone(ctx, n)
 	}
 }
 

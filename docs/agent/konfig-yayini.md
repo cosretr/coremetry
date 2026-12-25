@@ -31,6 +31,8 @@ açıp **İncele ve onayla** der. İsteyen kendi değişikliğini onaylayamaz, A
 beklerken katmana ikinci değişiklik yazılamaz; **Geri çek** / **Reddet** bekleyeni düşürür. Tek yöneticili kurulumda üretime
 yayın yapılamaz: önce ikinci yönetici tanımlayın.
 
+**Yayına girmedi:** yazım yarıda kalmış (süreç öldü) revizyon. Ajanlara hiç gitmedi, geri alınamaz; değişikliği yeniden yayınlayın.
+
 **Geri alma:** revizyon satırında **Geri al**. Eski gövde yeni bir revizyon olarak yayınlanır; geçmiş silinmez.
 
 **Kaldırma:** ajanlar kalan katmanlara döner. Hiç katman kalmazsa açık bir varsayılan (`agent: on`, `instrumentation: auto`)

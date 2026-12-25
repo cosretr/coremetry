@@ -173,7 +173,7 @@ function LayerBody({ d, isAdmin }: { d: OpampLayerDetail; isAdmin: boolean }) {
   };
 
   const picked = revisions.find(r => r.revision === sel);
-  const beforePicked = picked ? revisions.find(r => r.revision < picked.revision)?.body ?? '' : '';
+  const beforePicked = picked ? revisions.find(r => r.revision < picked.revision && !r.neverLive)?.body ?? '' : '';
   return (
     <>
       {(msg || write.error) && (
@@ -227,10 +227,12 @@ function LayerBody({ d, isAdmin }: { d: OpampLayerDetail; isAdmin: boolean }) {
           renderCell={(r, col) => {
             switch (col.id) {
               case 'revision': return `r${r.revision}`;
-              case 'action': return r.action === 'rollback' ? `${ACTION_LABEL.rollback} (r${r.sourceRev ?? 0})` : ACTION_LABEL[r.action];
+              case 'action':
+                if (r.neverLive) return <span className="text-(--text3)" title="Yazım yarıda kaldı; ajanlara hiç gitmedi">Yayına girmedi</span>;
+                return r.action === 'rollback' ? `${ACTION_LABEL.rollback} (r${r.sourceRev ?? 0})` : ACTION_LABEL[r.action];
               case 'author': return <span className="dt-trunc" title={`${r.author}${r.approvedBy ? ` · onaylayan ${r.approvedBy}` : ''}${r.comment ? ` · ${r.comment}` : ''}`}>{r.author}{r.approvedBy ? ` + ${r.approvedBy}` : ''}</span>;
               case 'createdAt': return <span title={tsLong(msToNs(r.createdAt))}>{tsCompact(msToNs(r.createdAt))}</span>;
-              case 'actions': return canWrite && r.body !== '' && !(l.active && r.body === current) && (
+              case 'actions': return canWrite && !r.neverLive && r.body !== '' && !(l.active && r.body === current) && (
                 <Button variant="ghost" size="sm" onClick={e => { e.stopPropagation(); void rollback(r); }}>Geri al</Button>
               );
               default: return null;

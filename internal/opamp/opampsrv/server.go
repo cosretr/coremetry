@@ -44,6 +44,8 @@ const Path = "/v1/opamp"
 // Store — sunucunun ClickHouse yüzeyi (chstore.Store bunu karşılar).
 type Store interface {
 	ConfigStore
+	LayerWriter
+	LoadOpampAgents(ctx context.Context, uids []string) (map[string]chstore.OpampAgentRow, error)
 	OpampTablesReady(ctx context.Context) (bool, error)
 	ActiveOpampTokens(ctx context.Context) ([]chstore.OpampToken, error)
 	LoadOpampAgent(ctx context.Context, uid string) (chstore.OpampAgentRow, bool, error)
@@ -84,6 +86,7 @@ type Options struct {
 	LeaseEvery   time.Duration // kira yenileme
 	SweepEvery   time.Duration // süpürücü / bekçi aralığı
 	ConfigEvery  time.Duration // katman okuma + uzlaştırma (K3: ≤ 60 sn yakınsama)
+	ProbeWait    time.Duration // aynı UID: eski bağlantının yoklamaya yanıt süresi (claim.go)
 	RejectHold   time.Duration // reddedilen WS'nin açık tutulma süresi (yeniden bağlanma döngüsü freni)
 }
 
@@ -114,6 +117,7 @@ func (o Options) Defaults() Options {
 	def(&o.LeaseEvery, 10*time.Second)
 	def(&o.SweepEvery, 10*time.Second)
 	def(&o.ConfigEvery, 30*time.Second) // 30 + HTTP poll 30 = 60 sn
+	def(&o.ProbeWait, 10*time.Second)
 	def(&o.RejectHold, time.Minute)
 	return o
 }
@@ -130,10 +134,17 @@ func SweeperLockKey(db string) string { return "coremetry:lock:opamp-sweeper:" +
 
 // notice — kanal mesajı.
 type notice struct {
-	Kind     string `json:"kind"` // "revoke" | "tokens" | "config"
+	Kind     string `json:"kind"` // "revoke" | "tokens" | "config" | "claim" | "clone"
 	TokenID  string `json:"token_id,omitempty"`
 	LayerID  string `json:"layer_id,omitempty"`
 	Revision uint32 `json:"rev,omitempty"`
+
+	// claim / clone (claim.go): kimliği alan bağlantı.
+	UID    string `json:"uid,omitempty"`
+	Proc   string `json:"proc,omitempty"`
+	HostID string `json:"host_id,omitempty"`
+	Pod    string `json:"pod,omitempty"`
+	At     int64  `json:"at,omitempty"` // unix ns
 }
 
 // PublishRevoke — token iptalinden SONRA (CH'ye tombstone yazıldıktan sonra)
@@ -328,7 +339,7 @@ func (s *Server) onConnecting(r *http.Request) types.ConnectionResponse {
 		}
 	}
 	s.stats.Accepted.Add(1)
-	cs := &connState{token: info, transport: transport}
+	cs := &connState{token: info, transport: transport, proc: headerID(r, HeaderProcess), hostID: headerID(r, HeaderHostID)}
 	return types.ConnectionResponse{
 		Accept: true,
 		ConnectionCallbacks: types.ConnectionCallbacks{

@@ -25,6 +25,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/auth"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/opamp"
+	"github.com/cilcenk/coremetry/internal/opamp/opampsrv"
 )
 
 func init() { registerRoutesExtra("opamp-config", (*Server).registerOpampConfigRoutes) }
@@ -149,6 +150,7 @@ type opampRevisionView struct {
 	Comment    string `json:"comment,omitempty"`
 	CreatedAt  int64  `json:"createdAt"` // unix ms
 	Current    bool   `json:"current"`
+	NeverLive  bool   `json:"neverLive,omitempty"` // yazım yarıda kaldı, hiç yayına girmedi
 	Body       string `json:"body"`
 }
 
@@ -209,9 +211,13 @@ func (c opampConfigSvc) layerDetail(ctx context.Context, row chstore.OpampConfig
 		view.Pending.Body = bodies[pend.BodyHash]
 	}
 	out := make([]opampRevisionView, 0, len(revs))
+	never := opampsrv.NeverLive(revs, row.Revision)
 	for _, rv := range revs {
+		if rv.Action == opampsrv.RevisionAborted {
+			continue // işaret satırı; asıl revizyon ayrıca listede
+		}
 		out = append(out, opampRevisionView{Revision: rv.Revision, Action: rv.Action, SourceRev: rv.SourceRev, Author: rv.Author,
-			ApprovedBy: rv.ApprovedBy, Comment: rv.Comment, CreatedAt: unixMs(rv.CreatedAt), Current: rv.Revision == row.Revision, Body: bodies[rv.BodyHash]})
+			ApprovedBy: rv.ApprovedBy, Comment: rv.Comment, CreatedAt: unixMs(rv.CreatedAt), Current: rv.Revision == row.Revision, NeverLive: never[rv.Revision], Body: bodies[rv.BodyHash]})
 	}
 	var intent *opamp.Intent
 	if in, err := opamp.ParseIntent([]byte(bodies[row.BodyHash])); err == nil && row.Active {

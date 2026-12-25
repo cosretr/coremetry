@@ -15,8 +15,9 @@ import (
 //	opamp_config_blobs      gövdeler (içerik adresli; dilim 1a)
 //
 // Yazma sırası: gövde → revizyon → katman. Katman satırı işleme noktasıdır;
-// arada ölen süreç geride yalnız kullanılmayan bir revizyon bırakır, eksik
-// geçmiş bırakmaz. Yazmalar senkron INSERT (async insert beklemesi yok).
+// arada ölen süreç geride hiç yayına girmemiş bir revizyon bırakır, eksik
+// geçmiş bırakmaz (sonraki yazım onu "aborted" satırıyla işaretler:
+// opampsrv.CommitLayer). Yazmalar senkron INSERT (async insert beklemesi yok).
 
 // OpampConfigTables — dilim 2a'nın tabloları. OpampTables'tan AYRI: ertelenen
 // DDL sürerken envanter çalışmaya devam eder, yalnız konfig gönderimi bekler.
@@ -55,7 +56,7 @@ type OpampConfigLayer struct {
 type OpampConfigRevision struct {
 	LayerID    string
 	Revision   uint32
-	Action     string // publish | rollback | remove
+	Action     string // publish | rollback | remove | aborted
 	BodyHash   string
 	SourceRev  uint32 // rollback: gövdesi alınan revizyon
 	Author     string

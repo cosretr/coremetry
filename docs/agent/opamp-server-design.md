@@ -210,10 +210,41 @@ N+1 kalınır.
 **S1 — Instance UID.** 16 bayt UUIDv7, kanonik 36 karakterlik metin (X1, X5). Ajan ilk kurulumda üretir ve
 kalıcı saklar. Supervisor'da depolama dizinindedir (Windows: `%ProgramData%/Otelcol/Supervisor`), extension'da
 `instance_uid` ayarındadır, Coremetry ajanında ajanın durum dizinindedir (`%ProgramData%\Coremetry\Agent\state`;
-ajanın alt süreç olarak koşturduğu Collector'ın ayrı bir OpAMP kimliği yoktur, host başına tek UID). Sunucu UID üretmez ve değiştirmez. Aynı UID iki eşzamanlı bağlantıda görülürse
-sonraki bağlantıya `AgentIdentification.new_instance_uid` gönderilir ve `duplicate_uid` olayı yazılır. K8s
+ajanın alt süreç olarak koşturduğu Collector'ın ayrı bir OpAMP kimliği yoktur, host başına tek UID). Sunucu, klon dışında UID üretmez ve değiştirmez. Aynı UID'yi iki canlı ajan
+kullanıyorsa sonrakine `AgentIdentification.new_instance_uid` gönderilir ve `duplicate_uid` olayı yazılır. K8s
 pod'larında UID pod ömrüne bağlıdır (kalıcı disk yok). Envanter pod başına bir satır tutar ve gruplama iş yükü
 entity'si üzerinden yapılır. Çevrimdışı pod satırları 7 gün sonra `forgotten` olarak işaretlenir.
+
+*Yeniden bağlanma mı, klon mu (2026-12-25).* Aradaki aracı (NetScaler, OpenShift Route) bağlantıyı sunucuya haber vermeden
+düşürebilir. Ajan bu yüzden WebSocket yükseltmesine ve her HTTP isteğine iki başlık koyar: `Coremetry-Agent-Process` (süreç
+başına bir kez üretilen rasgele kimlik) ve `Coremetry-Host-Id` (S2 `host.id`; Windows: MachineGuid, okunamazsa gönderilmez).
+Taşıyıcı başlıktır, çünkü opamp-go aynı oturumda yeniden bağlanınca ilk mesajda description göndermez. Başlık göndermeyen ajan
+ve Collector'lar önceki davranışta kalır. Kod: `internal/opamp/opampsrv/claim.go`.
+
+| UID'nin sahibi | Gelen bağlantı | Karar |
+|---|---|---|
+| 1×heartbeat'ten (30 sn) uzun sessiz ya da `AgentDisconnect` gönderdi | herhangi | devralır |
+| son 30 sn'de konuştu | başlık yok | klon: yeni UID |
+| son 30 sn'de konuştu | aynı süreç kimliği | yeniden bağlanma: hemen devralır |
+| 2 dk'dan sık aralıklarla üst üste 3 kez devralındı | aynı süreç kimliği | yoklama (bellekle kopyalanmış makine olabilir) |
+| son 30 sn'de konuştu | süreç farklı, iki makine kimliği de biliniyor ve farklı | klon: yeni UID |
+| son 30 sn'de konuştu | süreç farklı, makine aynı ya da bilinmiyor | yoklama (makine ya da servis yeniden başlamış olabilir) |
+
+*Yoklama:* sahibinden tam durum istenir (`ReportFullState`). 10 sn içinde yanıt gelirse iki ajan da canlıdır, gelen yeni UID alır;
+gelmezse eski bağlantı ölüdür, gelen devralır. HTTP sahibi yoklanamaz: süreç değişimi kabul edilir, eski süreç yeniden sorarsa
+ikisi de canlıdır ve sonraki yeni UID alır. Devreden bağlantının geç mesajı ve geç kapanışı satıra yazılmaz.
+
+*Başka pod:* satırı başka pod'da WS ile bağlı görünen ajan burada kaydolursa bu Redis'le duyurulur; eski pod aynı tabloyu uygular,
+bağlantısını bırakır ya da klonu bildirir. Bildirim kaybolursa klon ayrılmaz (önceki davranış), ama eski pod'un geç kapanışı yeni
+bağlantıyı çevrimdışı göstermez: kopma satırı yazılmadan önce CH'deki sahibine bakılır.
+
+*Kapatma UID ile kaybolmaz:* eski UID'nin yayındaki host katmanında `agent: off` ya da `instrumentation: off` varsa sunucu aynı
+gövdeyi yeni UID'nin host katmanı olarak **önce** yayınlar (yazan `coremetry (yeni kimlik)`), sonra yeni UID'yi verir. Yazamazsa yeni
+UID de vermez, sonraki mesajda yeniden dener. İkinci onay istenmez: yeni bir karar değil, onaylı kapatmanın sürmesidir;
+açmak normal onay yolundan geçer. Kapatmayan host katmanı taşınmaz.
+
+*Kalan sınırlar:* başlıkları silen bir aracıda önceki davranış geçerlidir (kapatma yine korunur). Yalnız HTTP kullanan, bellekle
+kopyalanmış iki makine ayırt edilemez.
 
 **S2 — Agent description öznitelikleri.**
 
