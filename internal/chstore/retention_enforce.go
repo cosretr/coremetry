@@ -57,7 +57,12 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 		{"span_links", "retention.spans", s.ret.SpansDays},
 		{"span_links_reverse", "retention.spans", s.ret.SpansDays},
 	}
-	overrides, _ := s.GetRetention(ctx)
+	overrides, err := s.GetRetention(ctx)
+	if err != nil {
+		// Ayar okunamadı: varsayılan günlerle silmek operatörün seçtiği süreden
+		// erken silebilir. Bu tur atlanır, saat başı yeniden denenir.
+		return fmt.Errorf("retention settings unreadable, nothing dropped: %w", err)
+	}
 	overrideMap := map[string]string{
 		"retention.spans":    overrides.Spans,
 		"retention.logs":     overrides.Logs,
@@ -66,11 +71,10 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 	}
 	spansDays := 0
 	for _, t := range tables {
-		days := t.defaultDays
-		if v, ok := overrideMap[t.settingsKey]; ok && v != "" {
-			if d, err := parseRetentionDays(v); err == nil {
-				days = d
-			}
+		days, err := retentionDaysFor(overrideMap[t.settingsKey], t.defaultDays)
+		if err != nil {
+			log.Printf("[retention] %s: %v — skipped, nothing dropped", t.tableName, err)
+			continue
 		}
 		if t.tableName == "spans" {
 			spansDays = days
@@ -90,71 +94,138 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 	return nil
 }
 
-// dropOldPartitions queries system.parts for partition names with
-// max_time before the cutoff, then issues
-// ALTER TABLE … DROP PARTITION for each. Day-partitioned tables
-// have one partition per day; the partition name is the YYYYMMDD
-// string CH returns from toYYYYMMDD(time). Bytes-on-disk is
-// logged so the operator can see reclaimed storage in the server
-// log.
+// dropOldPartitions — ufkun altında kalan günlük partition'ları düşürür.
+//
+// v0.10.2717 — iki kırık birden vardı, temizlik hiçbir kurulumda çalışmıyordu:
+//  1. Küme kipinde veri `<tablo>_local`de durur, tarama çıplak adı (Distributed
+//     sarmalayıcı, part'ı yok) yalnız bağlı düğümde arıyordu → hep boş liste.
+//  2. Partition DEĞERİ (`2026-08-16`) tırnaksız gömülüyordu → code 62.
+//
+// Şimdi MV yoluyla aynı parçalar: depo adı, bütün replikalar, DROP PARTITION ID.
+// execDDL kullanılmaz (adaptDDL adı yeniden yazardı; ad burada zaten çözülmüş).
 func (s *Store) dropOldPartitions(ctx context.Context, table string, days int) error {
-	cutoff := time.Now().AddDate(0, 0, -days)
-	rows, err := s.conn.Query(ctx, `
-		SELECT partition,
-		       sum(rows)             AS row_count,
-		       sum(bytes_on_disk)    AS bytes,
-		       toUnixTimestamp64Nano(toDateTime64(max(max_time), 9)) AS max_t_ns
-		FROM system.parts
-		WHERE database = currentDatabase()
-		  AND table = ?
-		  AND active = 1
-		GROUP BY partition
-		HAVING max_t_ns < ?
-		ORDER BY partition ASC
-		SETTINGS max_execution_time = 5`, table, cutoff.UnixNano())
+	storage, err := s.resolvedStorageName(ctx, table)
+	if err != nil {
+		return err // şekli okunamayan tabloda silme yapılmaz
+	}
+	parts, err := s.oldPartitions(ctx, storage, time.Now().AddDate(0, 0, -days))
 	if err != nil {
 		return fmt.Errorf("scan parts: %w", err)
 	}
-	type candidate struct {
-		name      string
-		rowCount  uint64
-		bytes     uint64
-		maxTimeNs int64
-	}
-	var drops []candidate
-	for rows.Next() {
-		var c candidate
-		if err := rows.Scan(&c.name, &c.rowCount, &c.bytes, &c.maxTimeNs); err != nil {
-			rows.Close()
-			return err
-		}
-		drops = append(drops, c)
-	}
-	rows.Close()
-	if len(drops) == 0 {
-		return nil
-	}
-	var totalBytes uint64
-	var totalRows uint64
-	for _, c := range drops {
-		// CH partition names are unquoted integers (e.g.
-		// 20260520) — safe to inline. DROP PARTITION is a
-		// metadata op; doesn't require a merge to reclaim disk.
-		stmt := fmt.Sprintf("ALTER TABLE %s DROP PARTITION %s", table, c.name)
-		if err := s.execDDL(ctx, stmt); err != nil {
-			log.Printf("[retention] DROP PARTITION %s/%s: %v", table, c.name, err)
+	dropped, rowsTotal, bytesTotal := 0, uint64(0), uint64(0)
+	for _, p := range parts {
+		if err := s.conn.Exec(ctx, mvDropPartitionSQL(storage, p.id, s.onCluster())); err != nil {
+			log.Printf("[retention] DROP PARTITION %s/%s: %v%s", storage, p.id, err, dropLimitHint(err))
 			continue
 		}
-		totalBytes += c.bytes
-		totalRows += c.rowCount
-		log.Printf("[retention] dropped %s partition=%s rows=%d bytes=%d",
-			table, c.name, c.rowCount, c.bytes)
+		dropped++
+		rowsTotal += p.rows
+		bytesTotal += p.bytes
+		log.Printf("[retention] dropped %s partition=%s rows=%d bytes=%d", storage, p.id, p.rows, p.bytes)
 	}
-	if len(drops) > 0 {
-		log.Printf("[retention] %s: dropped %d partitions older than %dd — reclaimed %d rows / %s",
-			table, len(drops), days, totalRows, humanBytes(totalBytes))
+	if dropped > 0 {
+		log.Printf("[retention] %s: dropped %d partitions older than %dd — reclaimed %d rows / %s (all replicas)",
+			storage, dropped, days, rowsTotal, humanBytes(bytesTotal))
 	}
 	return nil
+}
+
+// dropLimitHint — SAF. ClickHouse tek seferde max_partition_size_to_drop'tan
+// (varsayılan 50 GB) büyük partition'ı düşürmez. Bu koruma bilerek aşılmaz:
+// veri satır TTL'iyle, merge sırasında silinir.
+func dropLimitHint(err error) string {
+	if err == nil || !strings.Contains(err.Error(), "max_partition_size_to_drop") &&
+		!strings.Contains(err.Error(), "TABLE_SIZE_EXCEEDS_MAX_DROP_SIZE_LIMIT") {
+		return ""
+	}
+	return " (partition is larger than ClickHouse max_partition_size_to_drop; it will go with the table TTL instead)"
+}
+
+// oldPartition — düşürülecek partition; satır/bayt bütün replikaların toplamı.
+type oldPartition struct {
+	id          string
+	rows, bytes uint64
+}
+
+// oldPartitions — max_time'ı cutoff'un altında kalan partition'lar; küme
+// kipinde bütün replikalar taranır (yalnız birinde kalan part da sayılır).
+// Sonuç ayrıca partitionExpired'dan geçer: silme iki bağımsız kanıt ister.
+func (s *Store) oldPartitions(ctx context.Context, table string, cutoff time.Time) ([]oldPartition, error) {
+	// Veritabanı adı AÇIK geçer: uzak host currentDatabase()'i kendi bağlamında
+	// çözer ve küme taraması boş dönebilirdi (v0.10.826).
+	db, err := s.currentDatabaseName(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// v0.10.355 — partition_id (`20260816`), partition değeri (`2026-08-16`) değil:
+	// DROP PARTITION ID '…' her anahtar tipinde geçerli.
+	rows, err := s.conn.Query(ctx, `
+		SELECT partition_id,
+		       sum(rows)          AS row_count,
+		       sum(bytes_on_disk) AS bytes
+		FROM `+s.clusterSystemSource("parts")+`
+		WHERE database = ? AND table = ? AND active = 1
+		GROUP BY partition_id
+		HAVING toUnixTimestamp64Nano(toDateTime64(max(max_time), 9)) < ?
+		ORDER BY partition_id ASC
+		LIMIT 400
+		SETTINGS max_execution_time = 5`, db, table, cutoff.UnixNano())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []oldPartition
+	for rows.Next() {
+		var p oldPartition
+		if err := rows.Scan(&p.id, &p.rows, &p.bytes); err != nil {
+			return nil, err
+		}
+		if !partitionExpired(p.id, cutoff) {
+			log.Printf("[retention] %s partition=%s kept: its id does not prove it is older than %s",
+				table, p.id, cutoff.UTC().Format("2006-01-02"))
+			continue
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// partitionExpired — SAF. Partition adının kendisi de eski olduğunu söylüyor mu?
+// max_time tek kanıt olamaz: bazı ClickHouse sürümlerinde part'ın zaman üst
+// verisi 1970 kalır ve bugünün verisi "çok eski" görünür. Günlük (yyyymmdd) ve
+// aylık (yyyymm) anahtar tanınır, dönemin SONU cutoff'tan önce olmalı; başka
+// biçim silinmez.
+func partitionExpired(id string, cutoff time.Time) bool {
+	var end time.Time
+	switch len(id) {
+	case 8:
+		d, err := time.Parse("20060102", id)
+		if err != nil {
+			return false
+		}
+		end = d.AddDate(0, 0, 1)
+	case 6:
+		m, err := time.Parse("200601", id)
+		if err != nil {
+			return false
+		}
+		end = m.AddDate(0, 1, 0)
+	default:
+		return false
+	}
+	// Bozuk saatli kayıtların 1970 gününe düşen partition'ı da eskidir; gün adı
+	// bunu açıkça söylüyorsa silinir (TTL de aynısını yapar).
+	return !end.After(cutoff)
+}
+
+// retentionDaysFor — SAF. Kayıtlı ayar varsa o, yoksa varsayılan. Okunamayan
+// ayar varsayılana DÖNMEZ: operatör daha uzun bir süre seçmiş olabilir ve
+// varsayılan onun verisini erken silerdi.
+func retentionDaysFor(override string, def int) (int, error) {
+	if strings.TrimSpace(override) == "" {
+		return def, nil
+	}
+	return parseRetentionDays(override)
 }
 
 // retentionLockKey is the Redis key for the distributed lock
