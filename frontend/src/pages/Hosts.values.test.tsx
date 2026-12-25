@@ -33,7 +33,7 @@ describe('/hosts değerleri', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     const cells = (h: string) => {
       const tr = [...el!.querySelectorAll('tbody tr')].find(x => x.querySelector('td')?.textContent === h)!;
-      return [...tr.querySelectorAll('td')].slice(5, 7).map(td => td.textContent);
+      return [...tr.querySelectorAll('td')].slice(6, 8).map(td => td.textContent);
     };
     expect(cells('idle')[0]).toBe('0.0');
     expect(cells('idle')[1]).not.toBe('—');

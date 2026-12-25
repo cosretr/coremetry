@@ -2163,6 +2163,9 @@ export const api = {
       `/api/services/${encodeURIComponent(service)}/servers${toNs ? `?to=${toNs}` : ''}`, signal),
   hostAttention: (fromNs: number, toNs: number) =>
     get<import('./types').HostAttention[]>(`/api/hosts/attention?from=${fromNs}&to=${toNs}`),
+  /** Tür (işletim sistemi, JBoss) ve pod'un koştuğu sunucu; listeyi bekletmez. */
+  hostKinds: (fromNs: number, toNs: number) =>
+    get<import('./types').HostKinds>(`/api/hosts/kinds?from=${fromNs}&to=${toNs}`),
   // Detail drawers — per-(service, pod) caller breakdown + top
   // operations for one (system, instance, dbName) TRIPLE. Drives the
   // row-click drawer on /databases and /messaging.

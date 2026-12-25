@@ -29,13 +29,24 @@ func (s *Server) getHosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setHostSysNote(r.Context(), w, src)
-	key := "hosts:" + src.Name() + ":" + cacheBucket(from, to)
-	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
-		if src.Name() == metricSourceCH {
-			return s.store.GetHosts(ctx, from, to)
-		}
-		return buildHostsMetric(ctx, src, from, to)
+	s.serveCached(w, r, hostsListKey(src, from, to), hostsListTTL, func(ctx context.Context) (any, error) {
+		return s.readHosts(ctx, src, from, to)
 	})
+}
+
+const hostsListTTL = 60 * time.Second
+
+// hostsListKey / readHosts — listenin önbellek yuvası ve okuması; tür ucu
+// (host_kinds.go) AYNI yuvayı okur, ikinci liste sorgusu açmaz.
+func hostsListKey(src metricSource, from, to time.Time) string {
+	return "hosts:" + src.Name() + ":" + cacheBucket(from, to)
+}
+
+func (s *Server) readHosts(ctx context.Context, src metricSource, from, to time.Time) (any, error) {
+	if src.Name() == metricSourceCH {
+		return s.store.GetHosts(ctx, from, to)
+	}
+	return buildHostsMetric(ctx, src, from, to)
 }
 
 func (s *Server) getHostDetail(w http.ResponseWriter, r *http.Request) {
