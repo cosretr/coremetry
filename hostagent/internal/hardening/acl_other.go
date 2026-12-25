@@ -7,6 +7,12 @@ import "errors"
 // Apply — Windows DACLs only.
 func Apply(string, []ACE) error { return errors.New("hardening: ACLs are only applied on Windows") }
 
+// Own — Windows owners only.
+func Own(string) error { return errors.New("hardening: owners are only set on Windows") }
+
+// ReadOwner — no SID outside Windows.
+func ReadOwner(string) (string, error) { return "", nil }
+
 // ReadDACL — no DACL outside Windows: nothing to report.
 func ReadDACL(string) ([]Entry, error) { return nil, nil }
 

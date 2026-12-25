@@ -195,13 +195,13 @@ func TestApplyThenConfirm(t *testing.T) {
 func TestSameRenderingDoesNotRestart(t *testing.T) {
 	h := newHost()
 	e := boot(t, h, t.TempDir())
-	hash := offer(e, "instrumentation: auto\nexclude: ['svc:Legacy*']\n")
+	hash := offer(e, "instrumentation: auto\nexclude: ['svc:Legacy*', 'iis:Old']\n")
 	wantStatus(t, e, Applied, hash, "")
 	if len(h.starts) != 1 {
 		t.Fatalf("starts %q", h.starts)
 	}
 	c := e.Report().Health.Components[ComponentIntent]
-	if !c.Healthy || !strings.Contains(c.Status, "not active in this version: instrumentation, exclude") {
+	if !c.Healthy || !strings.Contains(c.Status, "not active in this version: exclude (svc:, proc:)") {
 		t.Fatalf("intent component %+v", c)
 	}
 }

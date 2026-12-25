@@ -193,7 +193,9 @@ jobs:
   # Windows ajanı (hostagent/): imzasız coremetry-agent.exe + sha256 +
   # örnek config, sürüm sayfasına ek olarak yüklenir (operatör 2026-12-16).
   # İmzalı exe / MSI Faz 5 (agent-release). Collector bileşenleri exe'nin
-  # içindedir (v0.10.2707); SBOM onları da listeler.
+  # içindedir (v0.10.2707); OpenTelemetry .NET otomatik izleme paketi de
+  # (hostagent/scripts/fetch-dotnet-auto.sh: sabit sürüm + sha256). SBOM
+  # ikisini de listeler; lisans notu: NOTICE.
   agent-windows:
     name: Windows agent (unsigned exe)
     runs-on: windows-2022
@@ -216,19 +218,22 @@ jobs:
           cache-dependency-path: hostagent/go.sum
       - name: test + build
         run: |
-          go vet ./... && go test -count=1 ./...
+          bash scripts/fetch-dotnet-auto.sh
+          go vet -tags dotnetauto ./... && go test -tags dotnetauto -count=1 ./...
           mkdir -p ../agent-dist
-          CGO_ENABLED=0 go build -trimpath \
+          CGO_ENABLED=0 go build -trimpath -tags dotnetauto \
             -ldflags "-s -w -X github.com/cilcenk/coremetry/hostagent/internal/app.Version=${GITHUB_REF_NAME}" \
             -o ../agent-dist/coremetry-agent.exe ./cmd/coremetry-agent
           cp agent.example.yaml ../agent-dist/agent.example.yaml
       # CycloneDX SBOM from the built exe's embedded build info (exactly the
-      # modules linked in, plus the Go standard library). Tool pinned.
+      # modules linked in, plus the Go standard library). Tool pinned. The
+      # embedded .NET package is no Go module: the script adds it.
       - name: SBOM (CycloneDX)
         run: |
           GOBIN="$RUNNER_TEMP/bin" go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
           "$RUNNER_TEMP/bin/cyclonedx-gomod" bin -json -std -version "${GITHUB_REF_NAME}" \
             -output ../agent-dist/coremetry-agent.cdx.json ../agent-dist/coremetry-agent.exe
+          bash scripts/sbom-dotnet-auto.sh ../agent-dist/coremetry-agent.cdx.json
           cd ../agent-dist && sha256sum coremetry-agent.exe agent.example.yaml coremetry-agent.cdx.json > SHA256SUMS.txt && cat SHA256SUMS.txt
       # Verify: gh attestation verify coremetry-agent.exe --repo cosretr/coremetry
       - uses: actions/attest-build-provenance@v4
@@ -298,5 +303,5 @@ jobs:
           body: |
             Docker image: `ghcr.io/${{ github.repository }}:${{ github.ref_name }}`
             Helm chart:   `helm install coremetry oci://ghcr.io/${{ github.repository_owner }}/charts/coremetry --version ${{ steps.chartver.outputs.v }}`
-            Windows agent: `coremetry-agent.exe` (unsigned; verify with `SHA256SUMS.txt`), example config `agent.example.yaml`. The OpenTelemetry Collector (`otelcol-contrib`) is not bundled: download it from https://github.com/open-telemetry/opentelemetry-collector-releases/releases
+            Windows agent: `coremetry-agent.exe` (unsigned; verify with `SHA256SUMS.txt`), example config `agent.example.yaml`. The OpenTelemetry Collector components and OpenTelemetry .NET Automatic Instrumentation (Apache-2.0) are inside the exe; nothing else is downloaded.
             Verify the agent's build provenance: `gh attestation verify coremetry-agent.exe --repo cosretr/coremetry` (SBOM: `coremetry-agent.cdx.json`, CycloneDX).

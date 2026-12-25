@@ -10,11 +10,52 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Apply replaces path's DACL with aces (inherited by sub-folders and
-// files) and protects it: nothing is inherited from the parent any more.
-// SetNamedSecurityInfo propagates the new inheritable entries to existing
-// children.
+// Apply gives path to Administrators and replaces its DACL with aces
+// (inherited by sub-folders and files), protected: nothing is inherited from
+// the parent any more. SetNamedSecurityInfo propagates the new inheritable
+// entries to existing children; their owners stay.
 func Apply(path string, aces []ACE) error {
+	// The DACL first, it may be what allows the change of owner. An owner can
+	// always write a DACL, so what counts is the one written after that.
+	if err := setDACL(path, aces); err != nil {
+		return err
+	}
+	if err := Own(path); err != nil {
+		return err
+	}
+	return setDACL(path, aces)
+}
+
+// Own makes Administrators the owner of path.
+func Own(path string) error {
+	sid, err := windows.StringToSid(SIDAdministrators)
+	if err != nil {
+		return err
+	}
+	if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION, sid, nil, nil, nil); err != nil {
+		return fmt.Errorf("set owner of %s: %w", path, err)
+	}
+	return nil
+}
+
+// ReadOwner returns the SID of path's owner.
+func ReadOwner(path string) (string, error) {
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return "", err
+	}
+	defer runtime.KeepAlive(sd)
+	sid, _, err := sd.Owner()
+	if err != nil {
+		return "", err
+	}
+	if sid == nil {
+		return "", nil // nobody; NonAdminControl does not trust that
+	}
+	return sid.String(), nil
+}
+
+func setDACL(path string, aces []ACE) error {
 	ea := make([]windows.EXPLICIT_ACCESS, 0, len(aces))
 	for _, a := range aces {
 		sid, err := windows.StringToSid(a.SID)
