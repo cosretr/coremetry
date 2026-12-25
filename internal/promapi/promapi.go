@@ -241,12 +241,20 @@ func Do(ctx context.Context, req Request) ([]byte, error) {
 		return nil, fmt.Errorf("%s: %w", label, err)
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, MaxBodyBytes))
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, MaxBodyBytes+1))
 	if resp.StatusCode >= 300 {
 		// v0.10.944 — tipli hata; metin eskisiyle bayt-aynı, 401/403
 		// sourcestate.ErrUnauthorized'a açılır (HTTPError.Unwrap).
 		return nil, &HTTPError{Label: label, Status: resp.StatusCode,
 			Body: strings.TrimSpace(FirstN(string(body), 200))}
+	}
+	// v0.10.2710 — kesik gövde "decode: unexpected end of JSON input" diye
+	// okunuyordu; neden adıyla söylenir.
+	if readErr != nil {
+		return nil, fmt.Errorf("%s: read response: %w", label, readErr)
+	}
+	if len(body) > MaxBodyBytes {
+		return nil, fmt.Errorf("%s: response larger than %d MiB, narrow the query", label, MaxBodyBytes>>20)
 	}
 	return body, nil
 }
