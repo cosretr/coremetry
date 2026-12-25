@@ -1861,6 +1861,8 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 		if deltaSort {
 			rows = sortServicesByP99Delta(rows, limit, dir)
 		}
+		rows, hasMore, total := s.servicesPageWithServers(ctx, rows, hasMore, serverRowsQuery{Since: since, From: from, To: to, Name: nameMatch, ServiceIn: serviceIn,
+			Filtered: filtered, Cluster: cluster, Env: env, Display: display, UseMV: useMV, Limit: limit, Offset: offset, WithTotal: withTotal, NoServers: deltaSort})
 		// v0.10.2488 — health per service from open problems only (A2).
 		// problemHealth; single FINAL scan bounded by status=open.
 		counts, perr := s.openProblemCountsCached(ctx)
@@ -1882,12 +1884,8 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 			"offset":   offset,
 			"limit":    limit,
 		}
-		// v0.7.44 — opt-in distinct-service count for the First/Last pager.
-		// MV path only (cheap uniqExact over service_summary_5m).
-		if withTotal && useMV {
-			if total, terr := s.store.CountServicesEnvAgg(ctx, from, to, nameMatch, serviceIn, cluster, env); terr == nil { // v0.10.882
-				resp["total"] = total
-			}
+		if total != nil { // v0.7.44 — opt-in distinct-service count for the First/Last pager; MV path only
+			resp["total"] = *total
 		}
 		return resp, nil
 	})

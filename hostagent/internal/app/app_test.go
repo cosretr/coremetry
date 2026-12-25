@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 )
 
@@ -23,7 +24,7 @@ func testCfg(t *testing.T, skipValidate bool) *config.Config {
 		Gateway:     config.Gateway{Endpoint: "otel-gateway.example.internal:4317", Protocol: config.ProtocolGRPC},
 		Environment: "prep",
 		Collector:   config.Collector{Path: filepath.Join(dir, "missing-otelcol"), MemoryLimitMiB: 256, SkipValidate: skipValidate},
-		Receivers:   config.Receivers{IIS: config.IISOff, CollectionInterval: "60s"},
+		Receivers:   config.Receivers{IIS: config.IISOff, CollectionInterval: "60s", Logs: config.LogsOn},
 		LogDir:      filepath.Join(dir, "logs"),
 		StateDir:    filepath.Join(dir, "state"),
 	}
@@ -66,6 +67,59 @@ func TestWriteCollectorConfig(t *testing.T) {
 	// Validation on, nothing to fall back to → error.
 	if _, err := WriteCollectorConfig(ctx, testCfg(t, false), logger); err == nil {
 		t.Fatal("want error without a previous config")
+	}
+}
+
+// Which saved event log positions the next Collector finds.
+func TestWriteCollectorConfigDropsOldPositions(t *testing.T) {
+	cfg := testCfg(t, true)
+	external := cfg.Collector.Path
+	var buf bytes.Buffer
+	write := func(path string) {
+		t.Helper()
+		cfg.Collector.Path = path
+		if _, err := WriteCollectorConfig(context.Background(), cfg, log.New(&buf, "", 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Join(cfg.StateDir, collectorcfg.PositionsDir)
+	file := filepath.Join(dir, "receiver_windowseventlog_system")
+	save := func() {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exists := func() bool { _, err := os.Stat(file); return err == nil }
+
+	write("") // the built-in Collector
+	save()
+	write("")
+	cfg.Environment = "test" // another config, still the built-in one
+	write("")
+	if !exists() {
+		t.Fatalf("the position of the last run is gone: %s", buf.String())
+	}
+	write(external)
+	write("")
+	if exists() || !strings.Contains(buf.String(), "windowseventlog/system") {
+		t.Errorf("the position from before collector.path is still there: %s", buf.String())
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+	// Cannot be removed (the renamed name is taken by a folder): it goes on.
+	save()
+	if err := os.MkdirAll(filepath.Join(file+".old", "x"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	write(external)
+	write("")
+	if !strings.Contains(buf.String(), "may be sent twice") {
+		t.Errorf("no warning: %s", buf.String())
 	}
 }
 

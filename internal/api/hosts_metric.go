@@ -19,6 +19,7 @@ package api
 
 import (
 	"context"
+	"log"
 	"sort"
 	"time"
 
@@ -149,15 +150,20 @@ func fillLim(s *hostSample, _ chstore.SpanMetricSeries, p chstore.SpanMetricPoin
 func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time) ([]chstore.HostRow, error) {
 	from, to = chstore.ClampHostWindow(from, to)
 	step := hostsMetricStep(from, to)
-	samples := map[[2]string]*hostSample{}
-	if err := collectHostSamples(ctx, src, chstore.InstCPUSources, hostGroupCPU, nil, from, to, step, samples, fillCPU); err != nil {
+	// v0.10.2710 — okuma aralıkla büyümez (hosts_metric_window.go).
+	recent := hostsRecentFrom(from, to)
+	samples, err := collectHostSlots(ctx, src, recent, to, hostsMetricStep(recent, to))
+	if err != nil {
 		return nil, err
 	}
-	if err := collectHostSamples(ctx, src, chstore.InstMemSources, hostGroupMem, nil, from, to, step, samples, fillMem); err != nil {
-		return nil, err
-	}
-	if err := collectHostSamples(ctx, src, chstore.InstLimSources, hostGroupMem, nil, from, to, step, samples, fillLim); err != nil {
-		return nil, err
+	cut := false
+	if recent.After(from) {
+		bctx, cancel := context.WithTimeout(ctx, hostsStoppedBudget)
+		if err := addStoppedHosts(bctx, src, from, recent, step, samples); err != nil {
+			log.Printf("[hosts] stopped host read failed, showing current hosts: %v", err)
+			cut = true
+		}
+		cancel()
 	}
 	rows := foldHostRows(samples, to, step)
 	// Windows ajanı Faz 1 (hosts_system_metric.go): yalnız hostmetrics
@@ -166,10 +172,11 @@ func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time)
 	if err != nil {
 		return nil, err
 	}
-	sys, err := hostSystemRowsMetric(ctx, src, plan, from, to, step)
+	sys, sysCut, err := hostSystemRowsBounded(ctx, src, plan, from, recent, to, step)
 	if err != nil {
 		return nil, err
 	}
+	hostsCut.Store(src.Name(), cut || sysCut)
 	fresh := to.Add(-2 * time.Duration(step) * time.Second)
 	return chstore.MergeHostSystem(rows, sys, fresh, hostsMetricRowCap), nil
 }
@@ -197,6 +204,7 @@ func foldHostRows(samples map[[2]string]*hostSample, to time.Time, step int) []c
 		}
 		if s.hasCPU {
 			a.cpuRaw += s.cpu
+			a.row.HasCPU = true
 		}
 		if s.hasMem {
 			a.row.MemBytes += s.mem

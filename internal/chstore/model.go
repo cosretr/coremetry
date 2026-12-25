@@ -282,6 +282,9 @@ type ServiceSummary struct {
 	// RED'inde var (tail sampling tümünü düşürdü ya da trace'lenmiyor). Yalnız
 	// /api/services-metric-rank sıralı yolunda yazılır; span alanları sıfır.
 	MetricOnly bool `json:"metricOnly,omitempty"`
+	// Ajan kurulu bir sunucunun kendi servisi (api/server_services.go): istek
+	// ölçüsü yoktur, MetricOnly de true'dur.
+	ServerOnly bool `json:"serverOnly,omitempty"`
 }
 
 // ── Exception aggregate (Errors page) ────────────────────────────────────────

@@ -47,6 +47,19 @@ export interface Service {
   // (tail sampling / trace'lenmiyor). Yalnız /api/services-metric-rank sıralı
   // yolunda; span alanları 0 — hücreler metrik değerini /services-red-metric'ten alır.
   metricOnly?: boolean;
+  // 2026-12-25 — yalnız sunucu metriği gönderen servis (ajanlı sunucunun kendi
+  // adı): ne span ne istek metriği var. metricOnly da true gelir.
+  serverOnly?: boolean;
+}
+
+// GET /api/services/{name}/servers — bu adı kendi servis adı olarak kullanan
+// ajanlı sunucular. total > hosts.length = liste kesik.
+export interface ServiceServers {
+  service: string;
+  hosts: string[];
+  total: number;
+  /** Depo cevabı kesti: total alt sınır. */
+  more?: boolean;
 }
 
 // OTel-native service graph (v0.8.10 — topology rebuild). One compact
@@ -11715,7 +11728,8 @@ export interface HostRow {
   zone?: string;
   services: string[];
   cpuPct: number;
-  memBytes: number;
+  hasCpu?: boolean; // false = no CPU metric (cpuPct 0 is then not a reading)
+  memBytes: number; // 0 = no memory metric
   memPct: number; // 0 when no memory limit is reported
   memTotalBytes?: number; // host physical memory (system.memory.usage); absent = no host-level reading
   up: boolean;
@@ -11758,6 +11772,50 @@ export interface HostDetail {
   trendSource?: 'system' | 'process';
   now?: HostNow;
 }
+
+// GET /api/hosts/stack (internal/api/host_stack.go) — sunucudan gelen
+// metriğe göre bölümler; gelmeyen aile yanıtta yok. null = sayaç gelmedi.
+export interface IISSite {
+  name: string;
+  requestsPerSec: number | null;
+  getPerSec: number | null;
+  postPerSec: number | null;
+  connections: number | null;
+  sentPerSec: number | null;
+  recvPerSec: number | null;
+}
+export interface IISPool {
+  name: string;
+  state: 'running' | 'idle' | 'starting' | 'stopping' | 'stopped' | 'unknown';
+  sinceSec: number | null;
+  sinceAtLeast: boolean;
+  queue: number | null;
+  oldestMs: number | null;
+  rejected: number | null;
+}
+export interface HostIIS {
+  sites: IISSite[];
+  pools: IISPool[];
+  requests: SpanMetricSeries[];
+  connections: SpanMetricSeries[];
+  rejectedPerMin: SpanMetricSeries[];
+  network: SpanMetricSeries[];
+}
+export interface HostDisk { name: string; usedPct: number; freeBytes: number; totalBytes: number }
+export interface HostWindows { processorQueue: SpanMetricSeries[]; pageFilePct: SpanMetricSeries[]; committedBytes: SpanMetricSeries[] }
+export interface HostStack {
+  host: string;
+  /** Sunucunun kendi servis adı (olay günlüğü bu adla yazılır); yoksa host adı. */
+  service?: string;
+  kind: 'iis' | 'windows' | '';
+  iis?: HostIIS;
+  windows?: HostWindows;
+  disks: HostDisk[];
+  diskIO: SpanMetricSeries[];
+  network: SpanMetricSeries[];
+}
+export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
+export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[] }
 
 // GET /api/entity/neighbours (mcptools.EntityNeighbours) — yalnız önyüzün
 // okuduğu alanlar. hosts = servisi koşturan K8s dışı host'lar (host: id'leri).

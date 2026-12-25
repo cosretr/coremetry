@@ -27,9 +27,16 @@ type ServiceInstance struct {
 // (JVM does; Go's runtime does not, so MemPct stays 0 and the UI gauges
 // memory relative to the busiest pod instead).
 var (
-	InstCPUSources = []string{"jvm.cpu.recent_utilization", "process.runtime.cpu.utilization", "process.cpu.utilization"}
-	InstMemSources = []string{"jvm.memory.used", "process.runtime.memory.rss", "process.memory.usage"}
-	InstLimSources = []string{"jvm.memory.limit", "k8s.pod.memory.limit", "container.memory.limit"}
+	// 2026-12-25 (operatör: host'ların CPU / belleği alınabiliyorsa alınsın):
+	// Java ajanı 1.x adları (process.runtime.jvm.*) ve .NET 9 çalışma kümesi.
+	// SONDA dururlar: VM yolunda verisi olan ilk aday kazanır, bugünkü
+	// değerler değişmez.
+	InstCPUSources = []string{"jvm.cpu.recent_utilization", "process.runtime.cpu.utilization", "process.cpu.utilization",
+		"process.runtime.jvm.cpu.utilization"}
+	InstMemSources = []string{"jvm.memory.used", "process.runtime.memory.rss", "process.memory.usage",
+		"process.runtime.jvm.memory.usage", "dotnet.process.memory.working_set"}
+	InstLimSources = []string{"jvm.memory.limit", "k8s.pod.memory.limit", "container.memory.limit",
+		"process.runtime.jvm.memory.limit"}
 )
 
 // ServiceInstances returns one row per host_name emitting metrics for the

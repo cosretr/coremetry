@@ -1,7 +1,7 @@
 # Windows ajanı kurulumu
 
-`coremetry-agent`, Windows sunucusunun CPU, bellek, disk, ağ ve IIS ölçümlerini ve Event Log kayıtlarını merkezi OpenTelemetry
-Collector'a (gateway) gönderen Windows servisidir. Bu belge tek sunucuya elle kurulumu anlatır.
+`coremetry-agent`, Windows sunucusunun CPU, bellek, disk, ağ ve IIS ölçümlerini merkezi OpenTelemetry
+Collector'a (gateway) gönderen Windows servisidir. İstenirse Windows olay günlüklerini ve uygulama loglarını da gönderir. Bu belge tek sunucuya elle kurulumu anlatır.
 
 ## Gerekenler
 
@@ -97,8 +97,8 @@ Start-Service coremetry-agent
 ```
 
 Kurulumda `-dir`, `-account` ya da `-config` kullandıysanız aynı seçenekleri yeniden yazın. Ayar dosyası, token ve ajanın kimliği yerinde
-kalır; sunucu listede aynı sunucu olarak görünür. Bu sırada kısa bir veri boşluğu olur. İzlenen IIS havuzu varsa `uninstall` 5 dakika
-kadar bekleyebilir; Ctrl+C beklemeyi keser.
+kalır; sunucu listede aynı sunucu olarak görünür. Bu sırada ölçümlerde kısa bir boşluk olur; olay günlüğü için aşağıya bakın.
+İzlenen IIS havuzu varsa `uninstall` 5 dakika kadar bekleyebilir; Ctrl+C beklemeyi keser.
 
 ### Daha önce ayrı Collector kurulmuş sunucular
 
@@ -119,6 +119,44 @@ Sunucu Coremetry'de aynı sunucu olarak kalır. Veri geldiğini gördükten sonr
 - Servis adını değiştirmek için ayar dosyasına `service_name: <ad>` yazıp servisi yeniden başlatın (v0.10.2709 ve sonrası; önce ajanı
   güncelleyin, eski ajan bu satırı tanımaz ve başlamaz). Aynı ad birden çok sunucuda kullanılabilir. Sunucu adı `host_name` ile değişir.
 - Uygulamanın servis adını uygulama verir (`OTEL_SERVICE_NAME`); ajan bu adı değiştirmez, yalnız ad hiç yoksa `service_name` değerini, o da yoksa bilgisayarın adını yazar.
+
+## Loglar (varsayılan kapalı)
+
+Ajan log göndermez. Açmak için ayar dosyasındaki `receivers:` bölümüne `logs: on` yazıp servisi yeniden başlatın:
+
+```yaml
+receivers:
+  logs: on
+```
+
+Bu satır Windows olay günlüklerini (Application, System) ve sunucudaki uygulamaların ajana verdiği logları birlikte açar. Ölçümler ve
+istek izleri bu satırdan etkilenmez. Coremetry'den olay günlüğü kanalı seçilirse `logs: off` iken de yalnız o kanallar gönderilir.
+Önce ajanı güncelleyin: eski ajan bu satırı tanımaz ve başlamaz. Önceki sürümlerde olay günlükleri açıktı; güncellemeden sonra
+sürmesini istiyorsanız bu satırı ekleyin.
+
+## Ajan kapalıyken yazılan olaylar
+
+Bu bölüm loglar açıkken geçerlidir.
+
+Ajan her olay günlüğünde (Application, System) nerede kaldığını ayar dosyasının yanındaki `state\eventlog` klasöründe tutar (`state_dir`
+yazılıysa onun altında). Güncelleme, yeniden başlatma ya da çökme sırasında yazılan olaylar, servis yeniden açılınca kendi zamanlarıyla
+gönderilir. Ayar gerekmez.
+
+- İlk kurulumda (ve bu özelliği getiren ilk güncellemede) okuma o andan başlar; eski olaylar gönderilmez. Bir günlükte ilk olay
+  okunana kadar kayıtlı yer yoktur.
+- Uzun süre kapalı kalan bir ajan açılınca, günlükte hâlâ duran bütün olayları gönderir. Bunu istemiyorsanız servis kapalıyken
+  `state\eventlog` klasörünü silin.
+- Windows'un üzerine yazdığı ya da silinen olaylar geri gelmez; okuma sıradaki olaydan sürer.
+- Servis durduğu anda okunmuş ama henüz gönderilmemiş olaylar (en çok son 10 saniye; merkezi Collector'a ulaşılamıyorsa bekleyen
+  kuyruk) kaybolur.
+- Merkezi Collector'a uzun süre ulaşılamazsa olaylar yine kaybolabilir: gönderilemeyen veri 5 dakika sonra bırakılır.
+- Her günlüğün ayrı dosyası vardır. Bir dosya kilitli ya da yazılamaz durumdaysa ajan yine çalışır ve ölçüm gönderir; yalnız o günlükte
+  kapalıyken yazılan olaylar atlanır. Dosya her dakika yeniden denenir, açılınca yer yine saklanır. Hiç açılmazsa eski yer kalır ve
+  sonraki başlangıçta o günlüğün olayları ikinci kez gelebilir. Bozuk dosya `.damaged` adıyla kenara alınır, yenisi açılır.
+  `otelcol.log` bunları `event log position` ile başlayan satırla yazar.
+- Ayar dosyasında `collector.path` olan sunucularda bu özellik yoktur; okuma her başlangıçta o andan başlar.
+- Eski yer şu durumlarda kullanılmaz, okuma o andan başlar: `collector.path`'ten ya da eski bir ajan sürümünden dönüş, Coremetry'den
+  kapatılıp yeniden açılan günlük, imajdan kopyalanan sunucu, bilgisayar adının değişmesi. `agent.log` bunu yazar.
 
 ## Durdurma ve kaldırma
 

@@ -36,6 +36,7 @@ var availablePages = []AvailablePage{
 	{ID: "/services", Label: "nav.services", Group: "navGroup.services"},
 	{ID: "/endpoints", Label: "nav.endpoints", Group: "navGroup.services"},
 	{ID: "/clusters", Label: "nav.clusters", Group: "navGroup.services"},
+	{ID: "/hosts", Label: "nav.hosts", Group: "navGroup.services"},
 	{ID: "/databases", Label: "nav.databases", Group: "navGroup.services"},
 	{ID: "/messaging", Label: "nav.messaging", Group: "navGroup.services"},
 	// v0.8.219 retired /topology in favour of /service-map. The catalogue

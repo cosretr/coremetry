@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log"
 	"net/http/httptest"
 	"os"
@@ -327,13 +328,13 @@ func TestInstallRemoteBlame(t *testing.T) {
 		"time limit":               {timedOut, os.Args[0], "a: 1\n", false},
 	} {
 		cfg.Collector.Path = c.path
-		err := installRemote(c.ctx, cfg, file, []byte(c.body))
+		err := installRemote(c.ctx, cfg, file, []byte(c.body), log.New(io.Discard, "", 0))
 		if err == nil || control.IsRejected(err) != c.rejected {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	cfg.Collector.Path = os.Args[0]
-	if err := installRemote(context.Background(), cfg, file, []byte("a: 1\n")); err != nil {
+	if err := installRemote(context.Background(), cfg, file, []byte("a: 1\n"), log.New(io.Discard, "", 0)); err != nil {
 		t.Error(err)
 	}
 }

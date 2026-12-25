@@ -58,6 +58,8 @@ export function isPathAllowed(pathname: string, allowedPages: string[]): boolean
     // v0.10.135 — /entity (node/namespace/workload detayı) /pod'un kardeşi;
     // aynı sınıf: /clusters verilen custom-rol zincir linkinde ışınlanmasın.
     if (p === '/clusters' && (pathname === '/pod' || pathname === '/entity')) return true;
+    // 2026-12-25 — host satırı /entity?id=host:… açar (aynı sınıf).
+    if (p === '/hosts' && pathname === '/entity') return true;
     // v0.9.854 (UX denetimi K5) — v0.9.839/840'ta endpoint ve database
     // detayları çekmeceden SIBLING rotalara taşındı; istisna listesi
     // güncellenmedi. Yalnız /endpoints (ya da /databases) verilen
