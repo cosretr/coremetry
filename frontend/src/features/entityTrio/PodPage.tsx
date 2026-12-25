@@ -45,8 +45,8 @@ import { PodContainersTable, PodSiblingsTable, PodLabelsTable, PodLifetimesTable
 import { PodJmxInline } from '@/pages/service/PodJmxInline';
 import { PromQLList } from '@/pages/clusters/PromQLList';
 import { PodThrottlePanel } from '@/pages/clusters/PodThrottlePanel';
-import { podPromQL } from '@/pages/clusters/podCharts';
-import { usePodThrottle } from '@/pages/clusters/usePodCharts';
+import { cpuRateWindow, podPromQL } from '@/pages/clusters/podCharts';
+import { usePodDetail, usePodThrottle } from '@/pages/clusters/usePodCharts';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
 import { PodRouteCards } from './PodRouteCards';
@@ -457,6 +457,7 @@ function PodMetrics({ nav, podKey, service, w, res, pending, thanosFailed, regio
   });
   const chart = { cluster: res.cluster, namespace: ns, pod: podKey.pod, fromNs: cFrom, toNs: cTo };
   const thrQ = usePodThrottle(chart);
+  const cpuQ = usePodDetail(chart, (res.row?.restarts ?? 0) > 0, false);
   const jmxDeploy = deploy || (workloadOf(scopeQ.data?.workload)?.name ?? '');
   const deployPending = !deploy && (deployWait || (scopeOn && scopeQ.isPending));
   return (
@@ -494,7 +495,7 @@ function PodMetrics({ nav, podKey, service, w, res, pending, thanosFailed, regio
       </Card>
       {ns && (
         <Card title={s('card.promql')}>
-          <PromQLList queries={podPromQL(ns, podKey.pod, { label: s('mt.thr'), query: thrQ.data?.query })} />
+          <PromQLList queries={podPromQL(ns, podKey.pod, cpuRateWindow(cpuQ.data, cFrom, cTo), { label: s('mt.thr'), query: thrQ.data?.query })} />
         </Card>
       )}
     </>

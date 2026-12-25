@@ -1717,7 +1717,7 @@ func podCountsByNode(series []promSeries) map[string]int {
 // (stepForWindow, v0.9.26): dar pencerede 15s'e kadar iner.
 func (s *Service) PodTrend(ctx context.Context, c ClusterConfig, namespace, pod string, from, to time.Time) ([]TrendPoint, error) {
 	return s.rangeTrend(ctx, c,
-		singlePodCPUQuery(namespace, pod), singlePodMemQuery(namespace, pod), from, to)
+		singlePodCPUQuery(namespace, pod, podRateWindow(stepForWindow(from, to))), singlePodMemQuery(namespace, pod), from, to)
 }
 
 // NamespaceTrend — PodTrend'in namespace-scoped aynası (v0.9.2):

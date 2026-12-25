@@ -2898,6 +2898,7 @@ export const TR: Record<string, string> = {
   'podpage.goneInfra': "Sonlanmış pod — Thanos'ta güncel seri beklenmez; ömür penceresi için Clusters sayfasında tarihsel pencere seçin.",
   'podpage.notInTopk': 'Pod, CPU kullanımı en yüksek 500 pod arasında değil; grafikler yine de okunur.',
   'podpage.cpuTotal': 'Toplam',
+  'podpage.cpuWindow': 'her nokta {w} ortalaması',
   'podpage.limitCoverage': "limit {of} konteynerin {have} tanesinde tanımlı",
   'podpage.thr.tip': "Konteynerin CPU limitine takıldığı zaman dilimlerinin payı. Kesik çizgi %50: kısıtlama dedektörünün varsayılan eşiği.",
   'podpage.thr.error': 'CPU kısıtlaması okunamadı.',

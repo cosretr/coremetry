@@ -1,11 +1,9 @@
 // podCharts — pod grafiklerinin SAF çekirdeği (v0.10.2696, entity denetimi D3): container kırılımı,
 // pod toplam istek / limiti, kısıtlama kartının hâli, kopyalanır PromQL metinleri. Klasik pod sayfası
 // ile yeni görünüm aynı fonksiyonlardan okur. React ve ağ yok.
-import type { ClusterNamedSeries, ClusterPodResources, ClusterPodRow, SpanMetricSeries } from '@/lib/types';
+import type { ClusterNamedSeries, ClusterPodDetail, ClusterPodResources, ClusterPodRow, SpanMetricSeries } from '@/lib/types';
 import { namedSeriesToSeries } from './trendSeries';
 import { promQuote } from './promQuote';
-
-const last = (s: ClusterNamedSeries) => s.points[s.points.length - 1]?.bucket ?? 0;
 
 /** Adı bilinen container'lar; renk eşlemesi CPU ve kısıtlama grafiğinde aynı kalsın diye tek liste. */
 export function podContainerNames(res: ClusterPodResources | undefined, extra: ClusterNamedSeries[] = []): string[] {
@@ -25,13 +23,11 @@ export interface PodLine { value?: number; /** tanımlı / çalışan container;
 export interface PodLines { cpuLimit: PodLine; cpuRequest: PodLine; memLimit: PodLine; memRequest: PodLine }
 
 /** Pod toplamları: container değerlerinin toplamı. Değer yoksa (okunuyor, okunamadı, kayıt yok) pod
- *  listesinin satırı. Payda = istek / limiti olanlar + pencerenin sonunda hâlâ ölçülenler: başlangıçta
- *  çalışıp biten init container "eksik" sayılmaz. */
+ *  listesinin satırı. Payda = istek / limiti olanlar + sunucunun çalışıyor dediği container'lar:
+ *  başlangıçta çalışıp biten init container "eksik" sayılmaz. */
 export function podLines(res: ClusterPodResources | undefined, row: ClusterPodRow | undefined): PodLines {
   const cs = res?.containers ?? [];
-  const cpu = res?.cpu ?? [];
-  const end = Math.max(0, ...cpu.map(last));
-  const live = new Set([...cs.map(c => c.container), ...cpu.filter(s => last(s) === end).map(s => s.name)]);
+  const live = new Set([...cs.map(c => c.container), ...(res?.running ?? [])]);
   const line = (key: 'cpuLimitCores' | 'cpuRequestCores' | 'memLimitBytes' | 'memRequestBytes'): PodLine => {
     const vals = cs.map(c => c[key] ?? 0).filter(v => v > 0);
     if (vals.length === 0) return { value: row?.[key] };
@@ -65,11 +61,22 @@ export function throttleState(
   return ran ? 'unknown' : 'noSamples';
 }
 
-/** Kopyalanır sorgular grafiklerin çizdiği sorgulardır; throttle = sunucunun koştuğu metin. */
-export function podPromQL(namespace: string, pod: string, throttle?: { label: string; query?: string }): [string, string][] {
+/** Kısa aralıkta CPU'nun hız penceresi (thanos.podRateWindowSec tabanı). */
+export const CPU_RATE_WINDOW_SEC = 300;
+
+/** Kopyalanır CPU sorgusunun penceresi: çizginin cevabından. Cevap yoksa 24 saate kadar taban kesindir,
+ *  uzun aralıkta bilinmez (undefined). */
+export function cpuRateWindow(detail: ClusterPodDetail | undefined, fromNs: number, toNs: number): number | undefined {
+  if (detail) return detail.rateWindowSec ?? CPU_RATE_WINDOW_SEC;
+  return toNs - fromNs <= 24 * 3600e9 ? CPU_RATE_WINDOW_SEC : undefined;
+}
+
+/** Kopyalanır sorgular grafiklerin çizdiği sorgulardır; throttle = sunucunun koştuğu metin. Penceresi
+ *  bilinmeyen CPU sorgusu yazılmaz. */
+export function podPromQL(namespace: string, pod: string, rateWindowSec: number | undefined, throttle?: { label: string; query?: string }): [string, string][] {
   const sel = `namespace="${promQuote(namespace)}",pod="${promQuote(pod)}"`;
   return [
-    ['CPU (cores)', `sum(rate(container_cpu_usage_seconds_total{container!="",${sel}}[5m]))`],
+    ...(rateWindowSec ? [['CPU (cores)', `sum(rate(container_cpu_usage_seconds_total{container!="",${sel}}[${rateWindowSec}s]))`] as [string, string]] : []),
     ['Working-set memory', `sum(container_memory_working_set_bytes{container!="",${sel}})`],
     ...(throttle?.query ? [[throttle.label, throttle.query] as [string, string]] : []),
   ];

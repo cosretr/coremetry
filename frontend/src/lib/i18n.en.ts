@@ -2925,6 +2925,7 @@ export const EN: Record<string, string> = {
   'podpage.goneInfra': 'Terminated pod — no current series expected in Thanos; pick a historical window on the Clusters page for its lifetime.',
   'podpage.notInTopk': 'This pod is not among the top 500 by CPU usage; its charts are still read.',
   'podpage.cpuTotal': 'Total',
+  'podpage.cpuWindow': 'each point is a {w} average',
   'podpage.limitCoverage': 'limit set on {have} of {of} containers',
   'podpage.thr.tip': 'Share of scheduling periods in which the container hit its CPU limit. Dashed line at 50%: the default threshold of the throttling detector.',
   'podpage.thr.error': 'CPU throttling could not be read.',

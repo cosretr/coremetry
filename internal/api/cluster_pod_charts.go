@@ -8,7 +8,7 @@ package api
 //	    container başına CPU kısıtlaması (%) + koşan sorgunun metni
 //
 // NEDEN pods/detail'e eklenmedi: o uç CPU ve belleği besler. Kube-state-metrics ya da CFS sorgusu
-// yavaşladığında ana grafik onu beklemez; her biri ayrı istek, ayrı önbellek. pods/detail sözleşmesi aynen.
+// yavaşladığında ana grafik onu beklemez; her biri ayrı istek, ayrı önbellek.
 //
 // Rol kapısı yok: pods/detail ile aynı salt-okunur duruş (viewer görür). Kısmi cevap (bir sorgu düştü)
 // önbelleğe YAZILMAZ; yoksa geçici bir hata 60 sn boyunca "limit okunamadı" gösterirdi.
@@ -74,7 +74,8 @@ func (s *Server) getClusterPodResources(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	key := clusterPodChartKey("resources", tracePodCfgDigest(a.cfg), a.namespace, a.pod, a.from, a.to)
+	// "2": v0.10.2696 kaydında `running` yok; eski biçim okunmasın.
+	key := clusterPodChartKey("resources2", tracePodCfgDigest(a.cfg), a.namespace, a.pod, a.from, a.to)
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		qctx, cancel := context.WithTimeout(ctx, podChartTimeout)
 		defer cancel()

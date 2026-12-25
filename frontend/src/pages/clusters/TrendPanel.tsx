@@ -8,8 +8,9 @@ import { api } from '@/lib/api';
 import { limitThresholds, thanosPodSeriesToSeries, thanosTrendToSeries } from './trendSeries';
 import type { ClusterPodRow } from '@/lib/types';
 import { t, tf, useLang } from '@/lib/i18n';
-import { podContainerNames, podLines, withContainerCpu, type PodLine } from './podCharts';
-import { useContainerColors, usePodResources } from './usePodCharts';
+import { durationSec } from '@/lib/format/duration';
+import { CPU_RATE_WINDOW_SEC, podContainerNames, podLines, withContainerCpu, type PodLine } from './podCharts';
+import { useContainerColors, usePodDetail, usePodResources } from './usePodCharts';
 
 // TREND_WINDOWS — trend panelinin ?tw= yerel pencere seçenekleri ('' = sayfa
 // range'i). URL'de yaşar: link'le paylaşılınca pencere korunur. (v0.9.151'de
@@ -63,12 +64,7 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
   // v0.10.2182 (Clusters S13, plan §10.4) — restart dikey işaretleri yalnız
   // pod satırı restart>0 dediğinde istenir (+1 range sorgu, probe'lu).
   const wantRestarts = single && (row?.restarts ?? 0) > 0;
-  const podQ = useQuery({
-    queryKey: ['cluster-pod-detail', cluster, namespace, pod, fromNs, toNs, wantRestarts],
-    queryFn: () => api.clusterPodDetail(cluster, namespace, pod!, fromNs, toNs, wantRestarts),
-    staleTime: 60_000,
-    enabled: single,
-  });
+  const podQ = usePodDetail({ cluster, namespace, pod: pod ?? '', fromNs, toNs }, wantRestarts, single);
   // v0.10.2696 (D3) — container kırılımı + istek / limit; ayrı istek, CPU ve bellek onu beklemez.
   const resQ = usePodResources({ cluster, namespace, pod: pod ?? '', fromNs, toNs });
   const totalLabel = t('podpage.cpuTotal', lang);
@@ -137,6 +133,10 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
   const xRange = { from: fromNs / 1e9, to: toNs / 1e9 };
   const lines = podLines(resQ.data, row);
   const byContainer = single && shownPods > 1;
+  // v0.10.2697 — uzun aralıkta her nokta geniş bir ortalamadır; kısa tepe görünmez, başlık söyler.
+  const winSec = podQ.data?.rateWindowSec ?? 0;
+  const cpuAvg = single && winSec > CPU_RATE_WINDOW_SEC
+    ? <span className="cl-trend__note"> · {tf('podpage.cpuWindow', lang, { w: durationSec(winSec, lang) })}</span> : null;
   // Limit her container'da tanımlı değilse çizgi pod'un tavanı değildir; başlıkta yazılır.
   const coverage = (l: PodLine) => (single && l.partial
     ? <span className="cl-trend__note"> · {tf('podpage.limitCoverage', lang, l.partial)}</span> : null);
@@ -155,7 +155,7 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
       {/* Madde 4 sweep — unit'ler eksen/tooltip'e iner: Memory ham 1e9
           rakamları yerine "1.2 GB" okur (fmtSmart 'bytes'); CPU "cores". */}
       <div>
-        <div className="cl-trend__title">CPU (cores){coverage(lines.cpuLimit)}</div>
+        <div className="cl-trend__title">CPU (cores){cpuAvg}{coverage(lines.cpuLimit)}</div>
         <MultiLineChart series={cpuSeries} height={180} syncKey={syncKey} unit="cores" zeroBase
           deploys={deployMarkers} onZoom={onZoom} onZoomReset={onZoomReset} xRange={xRange}
           thresholds={single ? limitThresholds(lines.cpuLimit.value, lines.cpuRequest.value, 'cores') : undefined}

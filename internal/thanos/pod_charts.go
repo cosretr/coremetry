@@ -15,21 +15,38 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"sync"
 	"time"
 )
 
-// podChartCPUWin — PodTrend ile aynı hız penceresi: kırılımın toplamı toplam çizgisini tutar.
-const podChartCPUWin = "5m"
+// podRateWindow — SAF: pod grafiklerinin TEK hız penceresi (CPU toplamı, container kırılımı, kısıtlama).
+// Adım 5 dakikayı aşınca (7 / 30 gün) pencere adımın tamamıdır: her nokta kendi aralığının ortalaması olur,
+// aralıkta örneklenmemiş zaman kalmaz. Üçü aynı pencereyi kullanır; kırılımın toplamı toplam çizgisini tutar.
+func podRateWindow(stepSec int) string {
+	return fmt.Sprintf("%ds", podRateWindowSec(stepSec))
+}
+
+func podRateWindowSec(stepSec int) int { return max(stepSec, podRateWindowFloor) }
+
+const podRateWindowFloor = 300
+
+// PodTrendRateWindowSec — PodTrend'in CPU çizgisinin hız penceresi; çizgiyle aynı cevapta gider ki başlık
+// ve kopyalanır sorgu başka bir isteğe bağlı kalmasın.
+func PodTrendRateWindowSec(from, to time.Time) int { return podRateWindowSec(stepForWindow(from, to)) }
 
 func podChartSelector(namespace, pod string) string {
 	return fmt.Sprintf(`namespace="%s",pod="%s"`, escapeLabelValue(namespace), escapeLabelValue(pod))
 }
 
-func podContainerCPUQuery(namespace, pod string) string {
+func podContainerCPUQuery(namespace, pod, win string) string {
 	return "sum by (container) (rate(container_cpu_usage_seconds_total{" + RealContainerMatcher + "," +
-		podChartSelector(namespace, pod) + "}[" + podChartCPUWin + "]))"
+		podChartSelector(namespace, pod) + "}[" + win + "]))"
+}
+
+func podContainerMemQuery(namespace, pod string) string {
+	return "sum by (container) (" + MetricMemWorkingSet + "{" + RealContainerMatcher + "," + podChartSelector(namespace, pod) + "})"
 }
 
 // podContainerResourceQuery — metric = limits | requests ailesi. max: kopya kube-state-metrics serisi
@@ -38,17 +55,8 @@ func podContainerResourceQuery(metric, namespace, pod string) string {
 	return "max by (container, resource) (" + metric + `{resource=~"cpu|memory",` + podChartSelector(namespace, pod) + "})"
 }
 
-// podThrottleWindow — SAF: geniş pencerede (adım > 5 dk) oran adımın tamamını kapsar, yalnız 5 dakikalık
-// bir örneğini değil.
-func podThrottleWindow(stepSec int) string {
-	if stepSec <= 300 {
-		return "5m"
-	}
-	return fmt.Sprintf("%ds", stepSec)
-}
-
 func podThrottleQuery(namespace, pod string, stepSec int) string {
-	return "100 * (" + CPUThrottleRatioExpr("container", RealContainerMatcher+","+podChartSelector(namespace, pod), podThrottleWindow(stepSec)) + ")"
+	return "100 * (" + CPUThrottleRatioExpr("container", RealContainerMatcher+","+podChartSelector(namespace, pod), podRateWindow(stepSec)) + ")"
 }
 
 // PodContainerResources — bir container'ın istek / limiti; 0 = tanımlı değil ya da raporlanmadı.
@@ -64,13 +72,37 @@ type PodContainerResources struct {
 type PodResources struct {
 	CPU            []NamedSeries           `json:"cpu"`
 	Containers     []PodContainerResources `json:"containers"`
+	Running        []string                `json:"running"` // pencerenin sonunda hâlâ ölçülen container'lar
 	CPUFailed      bool                    `json:"cpuFailed,omitempty"`
 	LimitsFailed   bool                    `json:"limitsFailed,omitempty"`
 	RequestsFailed bool                    `json:"requestsFailed,omitempty"`
+	RunningFailed  bool                    `json:"runningFailed,omitempty"`
 }
 
 // Partial — en az bir parça okunamadı (handler bunu önbelleğe yazmaz).
-func (p PodResources) Partial() bool { return p.CPUFailed || p.LimitsFailed || p.RequestsFailed }
+func (p PodResources) Partial() bool {
+	return p.CPUFailed || p.LimitsFailed || p.RequestsFailed || p.RunningFailed
+}
+
+// runningContainers — SAF: ailenin son kovasına ulaşan seriler; başta çalışıp biten init container girmez.
+// Aile pencerenin sonuna gelmeden bitmişse pod silinmiştir: container'lar birkaç saniye arayla kapanır,
+// resourceEndSlack kadar erken biten de sayılır.
+func runningContainers(series []NamedSeries, to time.Time, step int) []string {
+	var end int64
+	for _, s := range series {
+		end = max(end, s.Points[len(s.Points)-1].Bucket)
+	}
+	if end <= to.Unix()-2*int64(step) {
+		end -= resourceEndSlack
+	}
+	out := []string{}
+	for _, s := range series {
+		if s.Points[len(s.Points)-1].Bucket >= end {
+			out = append(out, s.Name)
+		}
+	}
+	return out
+}
 
 func (s *Service) podChartRange(ctx context.Context, c ClusterConfig, query string, from, to time.Time, step int) ([]promSeries, error) {
 	return s.doQuery(ctx, c, "/api/v1/query_range", url.Values{
@@ -160,19 +192,26 @@ func mergeContainerResources(limits, requests []promSeries) []PodContainerResour
 	return out
 }
 
-// PodResources — üç aralık sorgusu birlikte (container CPU'su, limit, istek). Biri düşerse bayrağı
-// kalkar, diğerleri döner; üçü de düşerse hata.
+// PodResources — aralık sorguları birlikte (container CPU'su, limit, istek). Biri düşerse bayrağı
+// kalkar, diğerleri döner; hepsi düşerse hata.
+//
+// Geniş hız penceresinde dördüncü sorgu koşar: rate(...[2h]) iki saat önce bitmiş container için de son
+// kovada değer üretir, "hâlâ çalışıyor" oradan okunamaz; pencere almayan bellek ölçümünden okunur.
 func (s *Service) PodResources(ctx context.Context, c ClusterConfig, namespace, pod string, from, to time.Time) (PodResources, error) {
 	step := stepForWindow(from, to)
-	queries := [3]string{
-		podContainerCPUQuery(namespace, pod),
+	queries := []string{
+		podContainerCPUQuery(namespace, pod, podRateWindow(step)),
 		podContainerResourceQuery(MetricContainerLimits, namespace, pod),
 		podContainerResourceQuery(MetricContainerRequests, namespace, pod),
 	}
+	wide := podRateWindowSec(step) > podRateWindowFloor
+	if wide {
+		queries = append(queries, podContainerMemQuery(namespace, pod))
+	}
 	var (
 		wg   sync.WaitGroup
-		res  [3][]promSeries
-		errs [3]error
+		res  = make([][]promSeries, len(queries))
+		errs = make([]error, len(queries))
 	)
 	for i := range queries {
 		wg.Add(1)
@@ -182,12 +221,19 @@ func (s *Service) PodResources(ctx context.Context, c ClusterConfig, namespace, 
 		}(i)
 	}
 	wg.Wait()
-	if errs[0] != nil && errs[1] != nil && errs[2] != nil {
-		return PodResources{}, errors.Join(errs[:]...)
+	if !slices.Contains(errs, nil) {
+		return PodResources{}, errors.Join(errs...)
+	}
+	cpu := containerSeries(res[0], step)
+	live, liveErr := cpu, errs[0]
+	if wide {
+		if liveErr = errs[3]; liveErr == nil { // okunamadıysa CPU serisi kalır: eksik limit notu kaybolmasın
+			live = containerSeries(res[3], step)
+		}
 	}
 	return PodResources{
-		CPU: containerSeries(res[0], step), Containers: mergeContainerResources(res[1], res[2]),
-		CPUFailed: errs[0] != nil, LimitsFailed: errs[1] != nil, RequestsFailed: errs[2] != nil,
+		CPU: cpu, Containers: mergeContainerResources(res[1], res[2]), Running: runningContainers(live, to, step),
+		CPUFailed: errs[0] != nil, LimitsFailed: errs[1] != nil, RequestsFailed: errs[2] != nil, RunningFailed: liveErr != nil,
 	}, nil
 }
 

@@ -15,21 +15,23 @@ import (
 
 func TestPodChartQueriesGolden(t *testing.T) {
 	for _, c := range []struct{ name, got, want string }{
-		{"cpu", podContainerCPUQuery("shop", `a"b`),
-			`sum by (container) (rate(container_cpu_usage_seconds_total{container!="",container!="POD",namespace="shop",pod="a\"b"}[5m]))`},
+		{"cpu", podContainerCPUQuery("shop", `a"b`, "300s"),
+			`sum by (container) (rate(container_cpu_usage_seconds_total{container!="",container!="POD",namespace="shop",pod="a\"b"}[300s]))`},
+		{"bellek", podContainerMemQuery("shop", "api-1"),
+			`sum by (container) (container_memory_working_set_bytes{container!="",container!="POD",namespace="shop",pod="api-1"})`},
 		{"limits", podContainerResourceQuery(MetricContainerLimits, "shop", "api-1"),
 			`max by (container, resource) (kube_pod_container_resource_limits{resource=~"cpu|memory",namespace="shop",pod="api-1"})`},
 		{"throttle", podThrottleQuery("shop", "api-1", 60),
-			`100 * (sum by (container) (rate(container_cpu_cfs_throttled_periods_total{container!="",container!="POD",namespace="shop",pod="api-1"}[5m])) / ` +
-				`(sum by (container) (rate(container_cpu_cfs_periods_total{container!="",container!="POD",namespace="shop",pod="api-1"}[5m])) > 0))`},
+			`100 * (sum by (container) (rate(container_cpu_cfs_throttled_periods_total{container!="",container!="POD",namespace="shop",pod="api-1"}[300s])) / ` +
+				`(sum by (container) (rate(container_cpu_cfs_periods_total{container!="",container!="POD",namespace="shop",pod="api-1"}[300s])) > 0))`},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.name, c.got, c.want)
 		}
 	}
-	for step, want := range map[int]string{15: "5m", 300: "5m", 1800: "1800s", 7200: "7200s"} {
-		if got := podThrottleWindow(step); got != want {
-			t.Errorf("podThrottleWindow(%d) = %s, want %s", step, got, want)
+	for step, want := range map[int]string{15: "300s", 300: "300s", 1800: "1800s", 7200: "7200s"} {
+		if got := podRateWindow(step); got != want {
+			t.Errorf("podRateWindow(%d) = %s, want %s", step, got, want)
 		}
 	}
 }
@@ -92,6 +94,7 @@ func TestPodResources(t *testing.T) {
 				{Name: "app", Points: []ValuePoint{{Bucket: 1784271015, Value: 0.5}, {Bucket: 1784271045, Value: 0.7}}},
 				{Name: "sidecar", Points: []ValuePoint{{Bucket: 1784271015, Value: 0.1}}},
 			},
+			Running: []string{"app", "sidecar"},
 			Containers: []PodContainerResources{
 				{Container: "app", CPULimitCores: 2, MemLimitBytes: 1024, CPURequestCores: 0.5},
 				{Container: "sidecar", CPURequestCores: 0.1},
@@ -158,5 +161,104 @@ func TestPodThrottleQueryCarriesClusterLabel(t *testing.T) {
 	_, q, err := s.PodThrottle(context.Background(), c, "shop", "api-1", from, from.Add(15*time.Minute))
 	if err != nil || strings.Count(q, `cluster="east"`) != 2 {
 		t.Fatalf("err=%v q=%s", err, q)
+	}
+}
+
+// v0.10.2697 — toplam ve kırılım aynı pencereyi okur; uzun aralıkta pencere adımın tamamıdır.
+func TestPodCPUWindowFollowsStep(t *testing.T) {
+	to := time.Unix(1784271000, 0)
+	for days, want := range map[int]string{1: "[300s]", 7: "[1800s]", 30: "[7200s]"} {
+		seen := make(chan string, 8)
+		s, c, _ := podChartsServer(t, func(q string) (int, string) {
+			if strings.Contains(q, "container_cpu_usage") {
+				seen <- q
+			}
+			return 200, ""
+		})
+		from := to.AddDate(0, 0, -days)
+		if _, err := s.PodTrend(context.Background(), c, "shop", "api-1", from, to); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.PodResources(context.Background(), c, "shop", "api-1", from, to); err != nil {
+			t.Fatal(err)
+		}
+		if got := "[" + strconv.Itoa(PodTrendRateWindowSec(from, to)) + "s]"; got != want {
+			t.Errorf("%d gün: bildirilen pencere %s, want %s", days, got, want)
+		}
+		if _, q, err := s.PodThrottle(context.Background(), c, "shop", "api-1", from, to); err != nil || strings.Count(q, want) != 2 {
+			t.Errorf("%d gün kısıtlama: err=%v q=%s", days, err, q)
+		}
+		close(seen)
+		n := 0
+		for q := range seen {
+			n++
+			if !strings.Contains(q, want) {
+				t.Errorf("%d gün: %s yok: %s", days, want, q)
+			}
+		}
+		if n != 2 {
+			t.Errorf("%d gün: %d CPU sorgusu, 2 bekleniyordu", days, n)
+		}
+	}
+}
+
+// Geniş pencerede yeni bitmiş init container'ın hızı son kovada hâlâ değer üretir; çalışan listesi
+// bellek ölçümünden gelir. Dar pencerede ek sorgu yok.
+func TestPodResourcesRunningInWideWindow(t *testing.T) {
+	to := time.Unix(1784271000, 0)
+	last, prev := strconv.FormatInt(to.Unix(), 10), strconv.FormatInt(to.Unix()-7200, 10)
+	respond := func(failMem bool) func(string) (int, string) {
+		return func(q string) (int, string) {
+			switch {
+			case strings.Contains(q, MetricMemWorkingSet) && failMem:
+				return 500, ""
+			case strings.Contains(q, MetricMemWorkingSet):
+				return 200, `{"metric":{"container":"app"},"values":[[` + last + `,"1"]]},{"metric":{"container":"init"},"values":[[` + prev + `,"1"]]}`
+			case strings.Contains(q, "container_cpu_usage"):
+				return 200, `{"metric":{"container":"app"},"values":[[` + last + `,"0.5"]]},{"metric":{"container":"init"},"values":[[` + last + `,"0.1"]]}`
+			}
+			return 200, ""
+		}
+	}
+	get := func(failMem bool, from time.Time) PodResources {
+		t.Helper()
+		s, c, _ := podChartsServer(t, respond(failMem))
+		got, err := s.PodResources(context.Background(), c, "shop", "api-1", from, to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	month := to.AddDate(0, 0, -30)
+	if got := get(false, month); !reflect.DeepEqual(got.Running, []string{"app"}) || len(got.CPU) != 2 || got.Partial() {
+		t.Errorf("30 gün: %+v", got)
+	}
+	if got := get(true, month); !reflect.DeepEqual(got.Running, []string{"app", "init"}) || !got.RunningFailed || !got.Partial() {
+		t.Errorf("bellek okunamadı: %+v", got)
+	}
+	if got := get(true, to.Add(-time.Hour)); !reflect.DeepEqual(got.Running, []string{"app", "init"}) || got.Partial() {
+		t.Errorf("1 saat bellek sorgusu istememeli: %+v", got)
+	}
+}
+
+func TestRunningContainers(t *testing.T) {
+	to := time.Unix(1784271000, 0)
+	ser := func(name string, ago int64) NamedSeries {
+		return NamedSeries{Name: name, Points: []ValuePoint{{Bucket: to.Unix() - ago}}}
+	}
+	for _, c := range []struct {
+		name string
+		step int
+		in   []NamedSeries
+		want []string
+	}{
+		{"init biraz önce bitti", 15, []NamedSeries{ser("app", 0), ser("init", 60)}, []string{"app"}},
+		{"silinen pod 30 sn arayla kapandı", 15, []NamedSeries{ser("app", 1830), ser("proxy", 1800), ser("init", 3000)}, []string{"app", "proxy"}},
+		{"silinen pod, 2 sa adım", 7200, []NamedSeries{ser("app", 72000), ser("init", 79200)}, []string{"app"}},
+		{"seri yok", 15, nil, []string{}},
+	} {
+		if got := runningContainers(c.in, to, c.step); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
 	}
 }

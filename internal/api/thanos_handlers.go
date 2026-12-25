@@ -211,7 +211,7 @@ func (s *Server) getClusterPodDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		out := map[string]any{
 			"cluster": name, "namespace": namespace, "pod": pod,
-			"trend": trend,
+			"trend": trend, "rateWindowSec": thanos.PodTrendRateWindowSec(from, to),
 		}
 		if withRestarts {
 			// best-effort: seri yoksa alan yok, grafik işaretsiz çizilir.

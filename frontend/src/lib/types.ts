@@ -2905,6 +2905,8 @@ export interface ClusterPodDetail {
   namespace: string;
   pod: string;
   trend: ClusterPodTrendPoint[] | null;
+  /** CPU çizgisinin hız penceresi (sn); 7 / 30 günde adımın tamamı (v0.10.2697). */
+  rateWindowSec?: number;
   /** v0.10.2182 (Clusters S13) — ?restarts=1 ile: yeniden başlamanın görüldüğü kova anları (unix sn). */
   restarts?: number[];
 }
@@ -2921,6 +2923,8 @@ export interface ClusterPodContainerResources {
 export interface ClusterPodResources {
   cpu: ClusterNamedSeries[] | null;
   containers: ClusterPodContainerResources[] | null;
+  /** Pencerenin sonunda hâlâ ölçülen container'lar. */
+  running?: string[] | null;
   cpuFailed?: boolean;
   limitsFailed?: boolean;
   requestsFailed?: boolean;

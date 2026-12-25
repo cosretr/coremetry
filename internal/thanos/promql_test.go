@@ -75,7 +75,7 @@ func TestEscapeLabelValue(t *testing.T) {
 			t.Fatalf("escapeLabelValue(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
-	q := singlePodCPUQuery("ns", `pod"}[5m])) or vector(1`)
+	q := singlePodCPUQuery("ns", `pod"}[5m])) or vector(1`, "300s")
 	if strings.Contains(q, `pod"}[5m])) or vector(1"`) {
 		t.Fatalf("injection survived unescaped: %s", q)
 	}

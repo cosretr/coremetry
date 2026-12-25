@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -127,5 +128,29 @@ func TestClusterPodChartKeyDistinct(t *testing.T) {
 			t.Errorf("%s ile %s aynı anahtar: %s", name, prev, k)
 		}
 		seen[k] = name
+	}
+}
+
+// v0.10.2697 — başlık ve kopyalanır sorgu pencereyi çizgiyle aynı cevaptan okur: bildirilen = koşan.
+func TestClusterPodDetailRateWindow(t *testing.T) {
+	for days, want := range map[int]int{1: 300, 30: 7200} {
+		var win atomic.Bool
+		f := newTPMFake(t, func(p, q string) (int, string) {
+			if strings.Contains(q, "container_cpu_usage") && strings.Contains(q, "["+strconv.Itoa(want)+"s]") {
+				win.Store(true)
+			}
+			return podChartsOK(p, q)
+		})
+		s, _ := newTPMServer(t, f)
+		q := url.Values{"cluster": {tpmCluster}, "namespace": {"shop"}, "pod": {"api-1"},
+			"from": {strconv.FormatInt(tpmToNs-int64(days)*24*int64(time.Hour), 10)}, "to": {strconv.FormatInt(tpmToNs, 10)}}
+		rec := httptest.NewRecorder()
+		s.getClusterPodDetail(rec, httptest.NewRequest(http.MethodGet, "/api/clusters/pods/detail?"+q.Encode(), nil))
+		var got struct {
+			RateWindowSec int `json:"rateWindowSec"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 || got.RateWindowSec != want || !win.Load() {
+			t.Errorf("%d gün: code=%d err=%v rateWindowSec=%d want %d, sorguda=%v", days, rec.Code, err, got.RateWindowSec, want, win.Load())
+		}
 	}
 }

@@ -15,6 +15,16 @@ export function usePodResources(a: PodChartArgs) {
   });
 }
 
+/** CPU toplamı + bellek (pods/detail). Kopyalanır sorgu kartı enabled=false ile okur: istek atmaz, grafiğin
+ *  çizdiği cevabı paylaşır. */
+export function usePodDetail(a: PodChartArgs, restarts: boolean, enabled: boolean) {
+  return useQuery({
+    queryKey: ['cluster-pod-detail', a.cluster, a.namespace, a.pod, a.fromNs, a.toNs, restarts],
+    queryFn: () => api.clusterPodDetail(a.cluster, a.namespace, a.pod, a.fromNs, a.toNs, restarts),
+    staleTime: 60_000, enabled,
+  });
+}
+
 export function usePodThrottle(a: PodChartArgs) {
   return useQuery({
     queryKey: ['cluster-pod-throttle', a.cluster, a.namespace, a.pod, a.fromNs, a.toNs],

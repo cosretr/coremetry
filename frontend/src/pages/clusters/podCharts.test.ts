@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClusterPodResources, ClusterPodRow } from '@/lib/types';
-import { podContainerNames, podLines, podPromQL, throttleState, withContainerCpu } from './podCharts';
+import { cpuRateWindow, podContainerNames, podLines, podPromQL, throttleState, withContainerCpu } from './podCharts';
 
 const ser = (name: string, ...buckets: number[]) => ({ name, points: buckets.map(b => ({ bucket: b, value: 0.1 })) });
 const total = [{ groupKey: ['CPU (cores)'], points: [{ time: 1e9, value: 0.3 }] }];
@@ -24,7 +24,7 @@ describe('podLines', () => {
   const row = { cpuLimitCores: 9, memLimitBytes: 90 } as ClusterPodRow;
   it('container değerlerinin toplamı; eksik limit kaç container olduğunu söyler', () => {
     const l = podLines(res({
-      cpu: [ser('app', 1, 2), ser('sidecar', 1, 2)],
+      running: ['app', 'sidecar'],
       containers: [{ container: 'app', cpuLimitCores: 2, cpuRequestCores: 1, memLimitBytes: 10 }, { container: 'sidecar', cpuRequestCores: 0.5, memLimitBytes: 5 }],
     }), row);
     expect(l.cpuLimit).toEqual({ value: 2, partial: { have: 1, of: 2 } });
@@ -32,11 +32,11 @@ describe('podLines', () => {
     expect(l.memLimit).toEqual({ value: 15 });
   });
   it('istek / limiti hiç olmayan çalışan container paydada', () => {
-    const l = podLines(res({ cpu: [ser('app', 1, 2), ser('proxy', 1, 2)], containers: [{ container: 'app', cpuLimitCores: 2 }] }), undefined);
+    const l = podLines(res({ running: ['app', 'proxy'], containers: [{ container: 'app', cpuLimitCores: 2 }] }), undefined);
     expect(l.cpuLimit.partial).toEqual({ have: 1, of: 2 });
   });
   it('başlangıçta bitmiş init container paydada değil', () => {
-    const l = podLines(res({ cpu: [ser('app', 1, 2), ser('init', 1)], containers: [{ container: 'app', cpuLimitCores: 2 }] }), undefined);
+    const l = podLines(res({ cpu: [ser('app', 1, 2), ser('init', 1, 2)], running: ['app'], containers: [{ container: 'app', cpuLimitCores: 2 }] }), undefined);
     expect(l.cpuLimit).toEqual({ value: 2 });
   });
   it('okuma yok / değer yok → pod listesinin satırı', () => {
@@ -69,11 +69,21 @@ describe('throttleState', () => {
 
 describe('podPromQL', () => {
   it('grafiklerin süzgeciyle aynı; kısıtlama sunucunun metni', () => {
-    const q = podPromQL('shop', 'api-1', { label: 'CPU kısıtlaması', query: '100 * (x)' });
-    expect(q[0][1]).toBe('sum(rate(container_cpu_usage_seconds_total{container!="",namespace="shop",pod="api-1"}[5m]))');
+    const q = podPromQL('shop', 'api-1', 300, { label: 'CPU kısıtlaması', query: '100 * (x)' });
+    expect(q[0][1]).toBe('sum(rate(container_cpu_usage_seconds_total{container!="",namespace="shop",pod="api-1"}[300s]))');
+    expect(podPromQL('shop', 'api-1', 7200)[0][1]).toContain('[7200s]');
     expect(q[1][1]).toBe('sum(container_memory_working_set_bytes{container!="",namespace="shop",pod="api-1"})');
     expect(q[2]).toEqual(['CPU kısıtlaması', '100 * (x)']);
-    expect(podPromQL('shop', 'api-1', { label: 'x' })).toHaveLength(2);
+    expect(podPromQL('shop', 'api-1', 300, { label: 'x' })).toHaveLength(2);
+    expect(podPromQL('shop', 'api-1', undefined).map(x => x[0])).toEqual(['Working-set memory']);
+  });
+  it('pencere çizginin cevabından; cevap yoksa yalnız 24 saate kadar bilinir', () => {
+    const day = 24 * 3600e9;
+    const d = (rateWindowSec?: number) => ({ cluster: 'c', namespace: 'n', pod: 'p', trend: null, rateWindowSec });
+    expect(cpuRateWindow(d(7200), 0, 30 * day)).toBe(7200);
+    expect(cpuRateWindow(d(), 0, 30 * day)).toBe(300); // eski biçimli önbellek kaydı 5 dk ile çizilmişti
+    expect(cpuRateWindow(undefined, 0, day)).toBe(300);
+    expect(cpuRateWindow(undefined, 0, 30 * day)).toBeUndefined();
   });
 });
 

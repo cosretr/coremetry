@@ -28,8 +28,8 @@ import { namedSeriesToSeries } from '@/pages/clusters/trendSeries';
 import { PromQLList } from '@/pages/clusters/PromQLList';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { PodThrottlePanel } from '@/pages/clusters/PodThrottlePanel';
-import { podPromQL } from '@/pages/clusters/podCharts';
-import { usePodThrottle } from '@/pages/clusters/usePodCharts';
+import { cpuRateWindow, podPromQL } from '@/pages/clusters/podCharts';
+import { usePodDetail, usePodThrottle } from '@/pages/clusters/usePodCharts';
 import { resolvePodCluster } from '@/pages/service/podResolve';
 import { workloadOf } from '@/pages/service/podsMerge';
 import { serviceHref } from '@/lib/serviceHref';
@@ -145,6 +145,7 @@ function PodDetail() {
   // v0.10.2696 (D3) — kısıtlama paneli ile kopyalanır PromQL metni aynı okumayı paylaşır.
   const chart = { cluster, namespace, pod, fromNs: cFrom, toNs: cTo };
   const thrQ = usePodThrottle(chart);
+  const cpuQ = usePodDetail(chart, (row?.restarts ?? 0) > 0, false);
   // v0.9.959 (UX denetimi G8/Ö22) — pod ARAMASI kesik listede yapıldıysa
   // "bulunamadı" bir KANIT değil: sunucu topk(500) ile en işlek pod'ları
   // döndürür ve sakin bir pod tam olarak o kuyruğun dışında kalır.
@@ -432,7 +433,7 @@ function PodDetail() {
             {/* v0.9.574 — PromQL listesi UI'da yok; pod kapsamlı statik metin bu bölümde kalır. */}
             <h4 className="pod-sub">{t('podpage.promQueries', lang)} <span className="field-hint">{t('podpage.podScope', lang)}</span></h4>
             <div className="pod-ek-prom">
-              <PromQLList queries={podPromQL(namespace, pod, { label: t('trio.mt.thr', lang), query: thrQ.data?.query })} />
+              <PromQLList queries={podPromQL(namespace, pod, cpuRateWindow(cpuQ.data, cFrom, cTo), { label: t('trio.mt.thr', lang), query: thrQ.data?.query })} />
             </div>
           </CollapsedSection>
           {/* 2026-11-21 — runtime sinyalleri pod'un CPU / bellek / restart'ının yanında (OOM ↔ heap). Kapalıyken chunk ve okuma yok. */}

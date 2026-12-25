@@ -114,10 +114,13 @@ func podRequestQuery(resource, nsFilter, podRe string) string {
 // singlePodCPUQuery / singlePodMemQuery — the drawer's range-query
 // variants, pinned to one (namespace, pod). No topk: one pod by
 // construction.
-func singlePodCPUQuery(namespace, pod string) string {
+//
+// win (v0.10.2697) — hız penceresi, podRateWindow'dan: 7 / 30 günlük aralıkta adım 30 dk / 2 sa'tir; sabit
+// 5 dk her adımın küçük bir örneğini okuyor, seyreltilmiş (downsampled) blokta hiç nokta üretemiyordu.
+func singlePodCPUQuery(namespace, pod, win string) string {
 	return fmt.Sprintf(
-		`sum(rate(container_cpu_usage_seconds_total{container!="",namespace="%s",pod="%s"}[5m]))`,
-		escapeLabelValue(namespace), escapeLabelValue(pod))
+		`sum(rate(container_cpu_usage_seconds_total{container!="",namespace="%s",pod="%s"}[%s]))`,
+		escapeLabelValue(namespace), escapeLabelValue(pod), win)
 }
 
 func singlePodMemQuery(namespace, pod string) string {

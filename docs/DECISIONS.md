@@ -18870,3 +18870,17 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   değişmedi: ek sorgu yavaşsa CPU ve bellek onu beklemez. Kısmi cevap önbelleğe yazılmaz.
 - **Açık:** 7 ve 30 günlük pencerede CPU hâlâ 5 dakikalık hızla örneklenir: kısa tepeler kaçabilir, seyreltilmiş (downsampled)
   Thanos verisinde çizgi hiç çıkmayabilir. Toplam ve kırılım birlikte değişmeli; operatör kararı.
+
+## 2026-12-24 — v0.10.2697 — Pod CPU grafiği: 7 ve 30 günde hız penceresi adım kadar
+
+- **Operatör: "Genişlet"** (v0.10.2696'daki açık madde). Adım 5 dakikayı aşınca CPU hızı adımın tamamından hesaplanır: 7 günde
+  30 dakika, 30 günde 2 saat. 24 saate kadar pencere 5 dakika, görünüm aynı.
+- **Neden:** sabit 5 dakika 30 günlük aralığın yalnız %4'ünü örnekliyordu; seyreltilmiş (downsampled) Thanos bloğunda çizgi hiç
+  çıkmayabilirdi.
+- **Bedel:** kısa tepe ortalamada yumuşar; başlık her noktanın kaç dakikalık ortalama olduğunu yazar.
+- **Pencere çizgiyle aynı cevapta** (`pods/detail` → `rateWindowSec`): başlık ve kopyalanan sorgu ek okuma düşse de grafiğe uyar.
+  O cevap da yoksa 24 saati aşan aralıkta CPU sorgusu listeye yazılmaz (penceresi bilinmiyor).
+- **Çalışan container** geniş pencerede CPU hızından okunmaz (2 saat önce bitmiş init container da değer üretir); 24 saati aşan
+  aralıkta `pods/resources` bunun için dördüncü bir sorgu koşar (container başına bellek).
+- **Kapsam:** pod toplamı, container kırılımı, kısıtlama ve kopyalanan sorgu tek pencereden (`podRateWindow`). `PodTrend` ortak
+  olduğundan MCP ve CoSRE'nin uzun aralıklı pod CPU'su da böyle hesaplanır. Namespace, iş yükü ve node grafikleri 5 dakikada.
