@@ -103,7 +103,7 @@ func TestBuildHostsMetricFoldsCandidatesPerHost(t *testing.T) {
 		t.Fatalf("host-a services %v", a.Services)
 	}
 	if !a.Up || b.Up {
-		t.Fatalf("Up: a=%v (want true) b=%v (want false, 10 min stale vs 2×60 s)", a.Up, b.Up)
+		t.Fatalf("Up: a=%v (want true) b=%v (want false, 10 min stale vs 5 min)", a.Up, b.Up)
 	}
 	if b.MemPct != 0 {
 		t.Fatalf("host-b has no limit → mem%% 0, got %v", b.MemPct)
@@ -136,7 +136,7 @@ func TestBuildHostDetailMetricFiltersHostAndShiftsVMMinutes(t *testing.T) {
 		exists: map[string]bool{"jvm.cpu.recent_utilization": true, "jvm.memory.used": true},
 	}
 	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
-		if q.Aggregation == "last" && len(q.GroupBy) >= 2 { // latest rows
+		if len(q.GroupBy) >= 2 { // latest rows
 			if q.Name == "jvm.cpu.recent_utilization" {
 				return []chstore.SpanMetricSeries{
 					{GroupKey: []string{"host-a", "svc-x", "zone-1"}, Points: []chstore.SpanMetricPoint{pt(to, 0.4)}},

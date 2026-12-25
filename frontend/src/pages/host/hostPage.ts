@@ -42,13 +42,13 @@ export type HostState = 'up' | 'stale' | 'gone' | 'unknown';
 
 /**
  * Host durumu. Metrik örneği varsa /hosts listesinin kuralı: son örnek
- * pencere sonundan ≤ 2 dk önce → up, değilse stale (bucket dakika başı →
+ * pencere sonundan ≤ 5 dk önce → up, değilse stale (bucket dakika başı →
  * +60 sn). Metrik yoksa (yalnız span'li host) entity canlılığı: live → up,
  * stale → stale, gone → gone; entity de yoksa unknown.
  */
 export function hostState(trend: readonly HostTrendPoint[], toNs: number, entityLive?: 'live' | 'stale' | 'gone'): HostState {
   const last = lastMetricBucket(trend);
-  if (last != null) return (last + 60) * 1e9 > toNs - 120e9 ? 'up' : 'stale';
+  if (last != null) return (last + 60) * 1e9 > toNs - 300e9 ? 'up' : 'stale';
   if (entityLive === 'live') return 'up';
   if (entityLive === 'stale') return 'stale';
   if (entityLive === 'gone') return 'gone';

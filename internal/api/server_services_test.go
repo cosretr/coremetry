@@ -434,12 +434,12 @@ func TestServerServicesUntil(t *testing.T) {
 	}
 }
 
-// Filo okuması 1000 seride kesilince servisin listesi eksik olabilir: servise
+// Filo okuması seri tavanında kesilince servisin listesi eksik olabilir: servise
 // ayrıca sorulur, kesikliğin izi yanıtta kalmaz.
 func TestGetServiceServersReadsCutFleetPerService(t *testing.T) {
 	defer resetHostSysPlans()
 	var fleet, own [][2]string
-	for i := range 1200 {
+	for i := range hostsSeriesCap + 200 {
 		svc := "other"
 		if i%3 == 0 {
 			svc = "branch-web"
@@ -461,7 +461,7 @@ func TestGetServiceServersReadsCutFleetPerService(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Total != 400 || len(out.Hosts) != serviceServersCap || out.More {
+	if out.Total != len(own) || len(out.Hosts) != serviceServersCap || out.More {
 		t.Errorf("toplam %d, liste %d, more %v", out.Total, len(out.Hosts), out.More)
 	}
 	if n := len(vm.requestsTo("/api/v1/query_range")); n != 2 {

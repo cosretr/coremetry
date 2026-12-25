@@ -27,6 +27,7 @@ const (
 	hostsStoppedCap    = 200 // belleği de okunan susmuş host (en son susan önce)
 	hostsStoppedChunk  = 50  // GET sorgusu: host adları URL'e sığsın
 	hostsStoppedNote   = "older hosts in this range could not be read; showing current hosts only"
+	hostsCapNote       = "too many hosts for one read; some are missing"
 )
 
 // hostsRecentFrom — güncel değer okumasının başlangıcı: aralığın kendisi ya da
@@ -118,13 +119,12 @@ func hostSystemRowsBounded(ctx context.Context, src metricSource, plan hostSysPl
 	return rows, true, err
 }
 
-// hostsCut — kaynak başına son okumanın eksik kalıp kalmadığı (yanıt gövdesi
+// hostsCut — kaynak başına son okumada neyin eksik kaldığı (yanıt gövdesi
 // dizi ve önbellekli olduğundan not başlığı buradan yazılır).
-var hostsCut sync.Map // kaynak adı → bool
+var hostsCut sync.Map // kaynak adı → not ya da ""
 
 func hostsCutNote(source string) string {
-	if v, ok := hostsCut.Load(source); ok && v.(bool) {
-		return hostsStoppedNote
-	}
-	return ""
+	v, _ := hostsCut.Load(source)
+	note, _ := v.(string)
+	return note
 }
