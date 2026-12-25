@@ -1,9 +1,10 @@
 # IIS havuzlarında CPU profili (plan)
 
-Üst belge: `windows-agent-design.md` Faz 6; komşu belge: `iis-tracing-plan.md`. Kapsam: .NET Framework 4.6.2+ havuzları. 64 bit denendi; 32 bitte
-çağrı ağacı henüz eksik (aşağıda), bu çözülene kadar 32 bit "destekleniyor" denmez.
+Üst belge: `windows-agent-design.md` Faz 6; komşu belge: `iis-tracing-plan.md`. Kapsam: .NET Framework 4.6.2+ havuzları. Yalnız windows-2022'deki
+.NET Framework ile denendi. 32 bitte çağrı ağacı henüz eksik (aşağıda), bu çözülene kadar 32 bit "destekleniyor" denmez.
 Sabit kararlar: varsayılan KAPALI; havuz havuz seçilir; ajan profili pprof olarak HTTPS ile doğrudan Coremetry'ye gönderir (Collector'dan
-geçmez); ajan hiçbir havuzu yeniden başlatmaz; sunucuya başka ürün kurulmaz; v0.10.2715 izlemesiyle birlikte çalışır; OneAgent olan
+geçmez); ajan hiçbir havuzu yeniden başlatmaz; sunucuya başka ürün kurulmaz; v0.10.2715 izlemesiyle birlikte
+çalışması şarttır (span kaybı henüz ölçülmedi, dilim 1); OneAgent olan
 havuz seçilemez.
 
 **Sıra:** dilim 1 bir kapıdır. Yalnız yerel dosya yazar; gönderim ve arayüz yoktur. Sonraki dilimler onun sonuçlarını bekler.
@@ -29,7 +30,7 @@ dilim 1'e buradan taşınır. Örnek uygulama aynı işi 7'ye 3 böler: `Sample.
 |---|---|
 | Metot adı ve payı | Denetlenen 8 profilin 8'inde iki metot da adıyla; `CalculateTotals` payı %69,2–70,1 (beklenen %70). 10 sn'de 10.071 örnek, aynı sürede sürecin CPU'su 10,4 sn. Elverişli durum: üç metot da `NoInlining` işaretli |
 | 64 bit | Çağrı zinciri tam: iki metodun bütün örnekleri `Spin` üzerinden geçiyor |
-| **32 bit** | Adlar ve dış metotların payı doğru, ama **örneklerin %46–54'ünde `Spin` kayıp**: `[clr.dll]` doğrudan `CalculateTotals`/`RenderReport` altında görünüyor. `Spin` yaklaşık %45 gösteriyor, doğrusu %99'a yakın. Test yalnız dış metotlara baktığı için bunu yakalamadı. Olası neden (kanıtlanmadı): 64 bitlik çarpmayı yapan CLR yardımcısı çağıranını gizliyor |
+| **32 bit** | Adlar ve dış metotların payı doğru, ama **örneklerin %46–54'ünde `Spin` kayıp**: `[clr.dll]` doğrudan `CalculateTotals`/`RenderReport` altında görünüyor. `Spin` örneklerin %43–47'sinde görünüyor, doğrusu %89–99 (dış metotların toplamı). Test yalnız dış metotlara baktığı için bunu yakalamadı. Olası neden (kanıtlanmadı): 64 bitlik çarpmayı yapan CLR yardımcısı çağıranını gizliyor |
 | 32 bitte adsız çerçeve | Çerçevelerin %5–6'sı `[unknown]`; örnek başına bakılınca örneklerin çoğunda (%90–99) en az bir tane var. 64 bitte yok denecek kadar az |
 | pprof geçerli mi | `go tool pprof` okudu; Coremetry'nin `BuildFlameAuto` işlevi 14 dosyayı da ağaca çevirdi |
 | Yeniden başlatma | Dört profilde de öncesi/sonrası aynı w3wp PID'leri |
@@ -46,7 +47,7 @@ dilim 1'e buradan taşınır. Örnek uygulama aynı işi 7'ye 3 böler: `Sample.
 | Profil süreci | 3 turda 1,22 sn CPU (dakikada ~0,41 sn, bir çekirdeğin ~%0,7'si); en çok 51 MB bellek |
 | Ajan servisi / ajanın ikinci süreci (Collector) | Aynı 131 sn'de 0,016 sn / 0,094 sn CPU; 27 MB / 47 MB |
 | Giden veri | İki havuz birlikte dakikada 13 KB gövde, TLS ile 17 KB. Küçük örnek uygulama: gerçek uygulamada daha büyük olur |
-| Yavaşlama, CPU tam doluyken, yalnız pencere açıkken | Profillenen havuz: 5 çiftin medyanı **%6,1**, toplamda **%12,2** (çiftler: 3,6 · 14,3 · 6,1 · 26,7 · 5,4; iki yüksek değer açıklanamadı, atılamaz). Komşu havuz: medyan %3,0, toplamda %3,4 |
+| Yavaşlama (10 sn'de biten istek sayısı), CPU tam doluyken, yalnız pencere açıkken | Profillenen havuz: 5 çiftin medyanı **%6,1**, toplamda **%12,2** (çiftler: 3,6 · 14,3 · 6,1 · 26,7 · 5,4; iki yüksek değer açıklanamadı, atılamaz). Komşu havuz: medyan %3,0, toplamda %3,4 |
 | CPU tam doluyken profil süreci | 13 sn'lik pencerede 1,0–1,4 sn CPU, en çok 65 MB |
 
 Yavaşlama ölçümü zayıftır: tek koşu, 5 çift, hep önce "kapalı", yük üreteci aynı makinede, gecikme ölçülmedi, başlangıçtaki yükün bir bölümü dışarıda
@@ -75,7 +76,7 @@ CPU, bellek ve disk harcar; diske alma sınırlıdır ama sınırı yazılı de�
   listesi her pencerede yeniden gelir; bu küçük uygulamada ~23.000 olay, 8 MB. Büyük uygulamadaki boyutu bilinmiyor.
 
 ### Kanıtlanmayanlar
-- Windows Server 2016, 2019, 2025 (yalnız 2022 koştu).
+- Windows Server 2016, 2019, 2025 (yalnız 2022 koştu); .NET Framework'ün 4.6.2'den başlayan eski sürümleri.
 - Gerçek, büyük bir uygulama: metot sayısı, veri miktarı, yavaşlama, framework adlarının maliyeti, gömülen metotların etkisi.
 - Pencere açıkken recycle olan havuz; birden çok süreçli havuz (web garden); 8'den çok süreç.
 - OneAgent ya da güvenlik ürünü olan sunucu; dolu sistem oturumu yuvaları (makinede en çok 8). CI'da başka sistem oturumlarıyla çakışma olmadı.
@@ -83,7 +84,7 @@ CPU, bellek ve disk harcar; diske alma sınırlıdır ama sınırı yazılı de�
 - Gerçek ajanın servis olarak öldürülmesi ve SCM'in yeniden başlatması. LocalSystem dışındaki hesap.
 
 ## Sunucudan ne çıkar, ne çıkmaz
-Bu bir bilgilendirmedir, veri maskelenmez. Sınıf ve sayfa adları iş ya da müşteri adı taşıyabilir; açmadan önce bilinmelidir.
+Bu bir bilgilendirmedir, veri maskelenmez. Liste deneme kodunun okunmasına ve tasarıma dayanır; testi dilim 1'dedir. Sınıf ve sayfa adları iş ya da müşteri adı taşıyabilir; açmadan önce bilinmelidir.
 - **Çıkar:** ad alanı, sınıf ve metot adları; ASP.NET sayfa adları (`ASP.siparis_aspx` gibi); DLL dosya adları (klasör yolu olmadan); havuz/servis
   adı, sunucu adı, ortam; örnek sayıları, CPU süresi, başlangıç zamanı ve pencere süresi.
 - **Çıkmaz:** metot argümanları, SQL, URL, istek içeriği, bellek içeriği, dosya yolları, seçilmeyen süreçlerin örnekleri.
@@ -91,6 +92,7 @@ Bu bir bilgilendirmedir, veri maskelenmez. Sınıf ve sayfa adları iş ya da m�
 Dilim 1'de bir test pprof'un bütün metinlerini okur; dosya yolu ya da URL görürse kırılır.
 
 ## Emniyet sınırları (varsayılan, ayar değil)
+Bunlar tasarımdır. Denemede yalnız şunlar koştu: sabit adlı tek oturum, 10 sn'lik pencere, iki sürecin birbirini beklemesi, sonraki başlatmada temizlik.
 1. Tek oturum, sabit ad (`Coremetry-Profiler`), yalnız pencere açıkken: 60 sn'de 10 sn. Sunucular arasında başlangıç kaydırılır.
 2. Pencere başına en çok 8 süreç (Windows'un PID süzgeci sınırı); fazlası sırayla sonraki pencerelere. Süreçler her pencerede yeniden bulunur.
 3. Örnekleme aralığına (1 ms) dokunulmaz: makine çapındadır. Seçilmeyen süreçlerin örnekleri bellekte hemen atılır, ağa gitmez. **Diske de gitmez, tek
@@ -127,7 +129,7 @@ Ajanda ETW toplayıcı ve pprof, ayrı süreç, yukarıdaki sınırlar. `coremet
 | 6 | Profil boyutu | Test sunucusu | Havuz ve pencere başına en çok 2 MB (sıkıştırılmış) |
 | 7 | Pencere içinde recycle; iki süreçli havuz; 9 süreç | CI | Ajan hatasız; yeni süreç en geç sonraki pencerede, 9 sürecin hepsi iki pencerede görünür; başka sürecin örneği karışmaz |
 | 8 | Gerçek servis öldürülür (ajan, profil süreci, ikisi) | CI | Oturum ve dosya: ilk ölümde en geç 30 sn, üçüncüde en geç 90 sn sonra yok |
-| 9 | İki süreç ölü, servis başlatılmıyor: `RtBackup` dosyası 10 dk izlenir | CI | Dosya en çok 64 MB; yalnız Administrators ve SYSTEM okur; üçüncü emniyet oturumu en geç 5 dk'da kapatır |
+| 9 | İki süreç ölü, servis başlatılmıyor. Önce üçüncü emniyet kapalı, `RtBackup` dosyası 10 dk izlenir; sonra emniyet açık tekrar | CI | Dosya en çok 64 MB; yalnız Administrators ve SYSTEM okur; emniyet açıkken oturum en geç 5 dk'da kapanır |
 | 10 | 2715 izlemesiyle birlikte: pencereden önce, içinde ve sonra span sayısı | CI | Gönderilen istek sayısı = gelen istek span'i sayısı; 0 kayıp |
 | 11 | pprof metinleri; LocalSystem dışı hesap | CI | 0 dosya yolu, 0 URL; anlaşılır nedenle ret, yetki değişmez |
 

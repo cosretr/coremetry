@@ -443,4 +443,4 @@ geri dönüşü; `opamp-server-design.md` §S3, §S4, §S7). Ayrıca K13 devre d
 OneAgent'ın başka CLR profiler varken davranışı (yalnız kullanıcı raporu) ve OneAgent'ta süreç grubu bazında .NET
 derin izlemeyi kapatma menüsünün adı; hook kipi + OneAgent'ta `traceparent` davranışı; `host.id` için Windows
 resourcedetection kaynağı; process scraper ve Security event log ayrıcalıkları; Go 1.21+ en az Server 2016 şartı (go.dev/doc/go1.21
-açılmadı); OTel .NET ile aynı süreçte çalışan .NET profiling yolu (Faz 6).
+açılmadı); OTel .NET ile aynı süreçte CPU profili (Faz 6): ETW yolu tek CI koşusunda çalıştı, span kaybı ve gerçek uygulama ölçülmedi.
