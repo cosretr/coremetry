@@ -48,3 +48,11 @@ export function durationSec(sec: number | null | undefined, lang: Lang): string 
   if (!isNum(sec)) return NO_DATA;
   return sec === 0 ? '0 s' : duration(sec * 1000, lang);
 }
+
+/** Yaş ("ne zamandır"): saniye ve dakika tam sayı, saat ve üstü en çok bir ondalık. */
+export function durationCoarse(sec: number | null | undefined, lang: Lang): string {
+  if (!isNum(sec)) return NO_DATA;
+  const s = Math.max(0, sec);
+  const step = s < 59.5 ? 1 : s < 3570 ? 60 : 360;
+  return durationSec(Math.round(s / step) * step, lang);
+}

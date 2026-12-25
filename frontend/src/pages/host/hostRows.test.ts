@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import type { ClusterNodeRow, HostRow } from '@/lib/types';
+import type { ClusterNodeRow, HostKind, HostRow } from '@/lib/types';
 import { buildHostRows, hostStatus, rangeEndsNow, serverSort, type HostCluster } from './hostRows';
 
 const host = (name: string, p: Partial<HostRow> = {}): HostRow => ({ host: name, services: ['svc'], cpuPct: 5, hasCpu: true, memBytes: 100, memPct: 10, up: true, lastSeen: 1, ...p });
 const node = (cluster: string, name: string, p: Partial<ClusterNodeRow> = {}): ClusterNodeRow => ({ cluster, node: name, cpuCores: 2, memBytes: 8e9, cpuPct: 40, memPct: 50, memCapacityBytes: 16e9, osImage: 'Red Hat Enterprise Linux CoreOS 415', ...p });
-const build = (hosts: HostRow[], clusters: HostCluster[], kinds: Parameters<typeof buildHostRows>[0]['kinds'] = [], clustersRead = true) =>
-  buildHostRows({ hosts, attention: [], kinds, clusters, clustersRead, lang: 'tr' });
+const build = (hosts: HostRow[], clusters: HostCluster[], kinds: Parameters<typeof buildHostRows>[0]['kinds'] = [], clustersRead = true, kindsRead = true) =>
+  buildHostRows({ hosts, attention: [], kinds, clusters, clustersRead, kindsRead, lang: 'tr' });
 
 describe('buildHostRows', () => {
   it('node satırı CPU, bellek ve cluster ile gelir; aynı ad iki cluster’da iki satır', () => {
@@ -25,11 +25,12 @@ describe('buildHostRows', () => {
 
   it('host adı tek cluster’da node ise tek satır; host düzeyi ölçü korunur, yoksa node’unki', () => {
     const cs = [{ id: 'c1', name: 'cluster-a', nodes: [node('cluster-a', 'worker-1'), node('cluster-a', 'worker-2')] }];
-    const rows = build([host('worker-1', { memTotalBytes: 32e9 }), host('worker-2')], cs);
+    const rows = build([host('worker-1', { memTotalBytes: 32e9, hostLevel: true }), host('worker-2')], cs);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ key: 'host:worker-1', cpuPct: 5, memTotalBytes: 32e9, services: ['svc'], kinds: ['Node', 'RHCOS'], server: { node: 'worker-1' } });
     expect(rows[0].nodeOnly).toBeUndefined();
-    expect(rows[1]).toMatchObject({ cpuPct: 40, memBytes: 8e9 });
+    expect(rows[0].usage).toMatchObject({ cpuPct: 5, memOf: 32e9, memOfKind: 'total', cpuApp: false });
+    expect(rows[1].usage).toMatchObject({ cpuPct: 40, memUsed: 8e9, memOf: 16e9, cpuApp: false });
   });
 
   it('iki cluster’da aynı node adı ya da benzeyen ad birleşmez', () => {
@@ -51,7 +52,8 @@ describe('buildHostRows', () => {
     expect(build([host('worker-1')], cs, [{ host: 'worker-1', podState: 'reported' }])).toHaveLength(2);
     const [r] = build([host('app-x')], cs, [{ host: 'app-x', podState: 'unknown' }]);
     expect(r.kinds).toEqual([]);
-    expect(r.osText).toContain('belli değil');
+    expect(r.kindTitle).toContain('belli değil');
+    expect(r).toMatchObject({ cls: 'unk', osText: '' });
   });
 
   it('adı çözülememiş ip:port node birleşmez; iki exporter tek satır', () => {
@@ -66,28 +68,44 @@ describe('buildHostRows', () => {
   });
 });
 
+describe('satırın türü (süzgeç)', () => {
+  const one = (h: Partial<HostRow>, kind?: Partial<HostKind>, kindsRead = true) =>
+    build([host('x', h)], [], kind ? [{ host: 'x', ...kind }] : [], true, kindsRead)[0].cls;
+  it.each<[string, Partial<HostRow>, Partial<HostKind> | undefined, boolean, string]>([
+    ['pod modelde var', {}, { podMatches: 1 }, true, 'pod'],
+    ['pod olduğunu metriği söylüyor', {}, { podState: 'reported' }, true, 'pod'],
+    ['işletim sistemi bildirilmiş', {}, { osType: 'linux' }, true, 'server'],
+    ['yalnız makine ölçümü', { hostLevel: true }, undefined, true, 'server'],
+    ['makine ölçümü ama pod da olabilir', { hostLevel: true }, { podState: 'unknown' }, true, 'unk'],
+    ['hiçbir bilgi yok', {}, undefined, true, 'unk'],
+    ['tür okunamadı: sunucu diye yazılmaz', { hostLevel: true }, undefined, false, 'unk'],
+  ])('%s', (_n, h, k, read, want) => expect(one(h, k, read)).toBe(want));
+});
+
 describe('hostStatus', () => {
+  const TO = 1_000_000e9;
+  const seen = (sec: number) => TO - sec * 1e9;
   const merged = (n: Partial<ClusterNodeRow>, h: Partial<HostRow> = {}) =>
-    hostStatus(build([host('worker-1', h)], [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1', n)] }])[0], 'tr');
+    hostStatus(build([host('worker-1', { lastSeen: seen(20), ...h })], [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1', n)] }])[0], TO, 'tr');
   const only = (n: Partial<ClusterNodeRow>) =>
-    hostStatus(build([], [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1', n)] }])[0], 'tr');
+    hostStatus(build([], [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1', n)] }])[0], TO, 'tr');
 
   it('birleşmiş satır node’un sorununu gizlemez', () => {
-    expect(merged({ ready: 'false' })).toMatchObject({ word: 'NotReady', tone: 'err', rank: 0 });
-    expect(merged({ ready: 'true', pressure: ['MemoryPressure'] })).toMatchObject({ tone: 'warn', rank: 0 });
-    expect(merged({ ready: 'true', unschedulable: true })).toMatchObject({ tone: 'warn', rank: 0 });
-    expect(merged({ ready: 'false' }, { up: false })).toMatchObject({ word: 'NotReady', title: 'stale' });
-    expect(merged({ ready: 'true' })).toEqual({ word: 'up', rank: 2 });
-    expect(merged({ ready: 'true' }, { up: false })).toMatchObject({ word: 'stale', rank: 0 });
+    expect(merged({ ready: 'false' })).toMatchObject({ word: 'hazır değil', tone: 'err', rank: 0 });
+    expect(merged({ ready: 'true', pressure: ['MemoryPressure'] })).toMatchObject({ word: 'bellek baskısı', tone: 'warn', rank: 0 });
+    expect(merged({ ready: 'true', unschedulable: true })).toMatchObject({ word: 'yeni pod almıyor', tone: 'warn', rank: 0 });
+    expect(merged({ ready: 'false' }, { up: false, lastSeen: seen(2520) })).toMatchObject({ word: 'hazır değil', title: 'hazır değil, veri yok · 42 dk' });
+    expect(merged({ ready: 'true' })).toEqual({ word: 'ayakta · 20 s', rank: 2 });
+    expect(merged({ ready: 'true' }, { up: false, lastSeen: seen(2520) })).toMatchObject({ word: 'veri yok · 42 dk', tone: 'warn', rank: 0 });
   });
-  it('Ready serisi olmayan node satırı "up" değil, bilinmiyor', () => {
+  it('Ready serisi olmayan node satırı "ayakta" değil, bilinmiyor', () => {
     expect(only({})).toMatchObject({ word: '', rank: 1 });
-    expect(only({ ready: 'true' })).toMatchObject({ word: 'Ready', rank: 2 });
+    expect(only({ ready: 'true' })).toMatchObject({ word: 'hazır', rank: 2 });
   });
   it('pod satırı koştuğu node’un durumunu almaz', () => {
-    const [pod] = build([host('web-x')], [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1', { ready: 'false' })] }],
+    const [pod] = build([host('web-x', { lastSeen: seen(20) })], [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1', { ready: 'false' })] }],
       [{ host: 'web-x', podMatches: 1, pod: { clusterId: 'c1', cluster: 'a', namespace: 'shop', name: 'web-x', node: 'worker-1' } }]);
-    expect(hostStatus(pod, 'tr').word).toBe('up');
+    expect(hostStatus(pod, TO, 'tr').word).toBe('ayakta · 20 s');
   });
 });
 

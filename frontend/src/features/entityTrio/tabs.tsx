@@ -37,7 +37,8 @@ export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
       {health.state === 'inherited' && <Note>{s('pr.inherited', { kind: s(`kindl.${kind}` as TrioKey) })}</Note>}
       <DataTable<Problem> storageKey="trio-problems" columns={cols} rows={rows} getRowKey={r => r.id}
         sort={{ initial: { id: 'start', dir: 'desc' } }}
-        state={{ kind: 'empty', message: `${s('pr.empty')} — ${s('pr.emptyBody', { kind: s(`kindl.${kind}` as TrioKey) })}` }}
+        // Okunamayan ya da henüz bilinmeyen liste "açık problem yok" diye çizilmez.
+        state={health.state === 'unknown' ? { kind: 'empty', message: s('hd.unknown') } : { kind: 'empty', message: `${s('pr.empty')} — ${s('pr.emptyBody', { kind: s(`kindl.${kind}` as TrioKey) })}` }}
         // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
         renderCell={(r, c) => c.id === 'name' ? <RowLink to={`/problems?problem=${encodeURIComponent(r.id)}`} className="trio-el">{r.ruleName}</RowLink>
           // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil

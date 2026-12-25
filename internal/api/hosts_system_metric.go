@@ -121,17 +121,8 @@ func setHostSysNote(ctx context.Context, w http.ResponseWriter, src metricSource
 	if src.Name() == metricSourceCH {
 		return
 	}
-	var notes []string
-	if p, err := hostSysPlanFor(ctx, src); err == nil {
-		if n := p.Note(); n != "" {
-			notes = append(notes, n)
-		}
-	}
-	if n := hostsCutNote(src.Name()); n != "" {
-		notes = append(notes, n)
-	}
-	if len(notes) > 0 {
-		w.Header().Set(hostSysNoteHeader, strings.Join(notes, "; "))
+	if p, err := hostSysPlanFor(ctx, src); err == nil && p.Note() != "" {
+		w.Header().Set(hostSysNoteHeader, p.Note())
 	}
 }
 
