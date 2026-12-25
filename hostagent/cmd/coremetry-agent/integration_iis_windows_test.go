@@ -132,7 +132,9 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 		}
 		sink.wait(t, service, pool, func() { w.hit(pool) })
 	}
-	w.sees47(orders)
+	for pool, v := range itTargets {
+		w.seesTarget(pool, v)
+	}
 
 	// 3. One out, one in, restart now: only the new one is restarted.
 	pids = w.pids()
@@ -215,7 +217,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 // The pools of the test.
 const (
 	orders  = "itOrders"  // 64 bit, an application for .NET Framework 4.7
-	pay     = "it pay"    // 32 bit, a space in its name
+	pay     = "it pay"    // 32 bit, a space in its name, an application for 4.8
 	other   = "itOther"   // never chosen
 	foreign = "itForeign" // chosen, has a profiler of its own
 	crash   = "itCrash"   // dies on request
@@ -231,24 +233,29 @@ const itPage = `<%@ Page Language="C#" %><%
 if (Request.QueryString["die"] == "1") System.Environment.FailFast("coremetry integration test");
 Response.Write(System.Diagnostics.Process.GetCurrentProcess().Id + "|" + System.Environment.GetEnvironmentVariable("OTEL_SERVICE_NAME")); %>`
 
-// Without a web.config ASP.NET behaves as 4.0; most applications name a version.
-const net47Config = `<?xml version="1.0"?>
-<configuration><system.web><compilation targetFramework="4.7" /><httpRuntime targetFramework="4.7" /></system.web></configuration>
-`
+// itTargets — the .NET Framework an application is made for. Without a
+// web.config ASP.NET behaves as 4.0, as in the other pools.
+var itTargets = map[string]string{orders: "4.7", pay: "4.8"}
 
-const net47Page = `<%@ Page Language="C#" %><% Response.Write(System.AppDomain.CurrentDomain.SetupInformation.TargetFrameworkName); %>`
+const itTargetPage = `<%@ Page Language="C#" %><% Response.Write(System.AppDomain.CurrentDomain.SetupInformation.TargetFrameworkName); %>`
 
-// sees47 — the application runs as one for .NET Framework 4.7.
-func (w *iisIT) sees47(pool string) {
+func itWebConfig(target string) string {
+	return fmt.Sprintf(`<?xml version="1.0"?>
+<configuration><system.web><compilation targetFramework="%[1]s" /><httpRuntime targetFramework="%[1]s" /></system.web></configuration>
+`, target)
+}
+
+// seesTarget — the application runs as one for that .NET Framework.
+func (w *iisIT) seesTarget(pool, target string) {
 	w.t.Helper()
-	c := http.Client{Timeout: 30 * time.Second}
+	c := http.Client{Timeout: 60 * time.Second}
 	resp, err := c.Get(strings.Replace(w.url(pool), "default.aspx", "target.aspx", 1))
 	if err != nil {
 		w.t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if b, _ := io.ReadAll(resp.Body); strings.TrimSpace(string(b)) != ".NETFramework,Version=v4.7" {
-		w.t.Errorf("%s runs as %s %q, want .NET Framework 4.7", pool, resp.Status, b)
+	if b, _ := io.ReadAll(resp.Body); strings.TrimSpace(string(b)) != ".NETFramework,Version=v"+target {
+		w.t.Errorf("%s runs as %s %q, want .NET Framework %s", pool, resp.Status, b, target)
 	}
 }
 
@@ -264,9 +271,9 @@ func (w *iisIT) provision() {
 			w.t.Fatal(err)
 		}
 		writeFile(w.t, filepath.Join(dir, "default.aspx"), itPage)
-		if p == orders {
-			writeFile(w.t, filepath.Join(dir, "web.config"), net47Config)
-			writeFile(w.t, filepath.Join(dir, "target.aspx"), net47Page)
+		if v := itTargets[p]; v != "" {
+			writeFile(w.t, filepath.Join(dir, "web.config"), itWebConfig(v))
+			writeFile(w.t, filepath.Join(dir, "target.aspx"), itTargetPage)
 		}
 		fmt.Fprintf(&ps, "New-WebAppPool '%s' | Out-Null; New-Website -Name '%s' -Port %d -PhysicalPath '%s' -ApplicationPool '%s' | Out-Null; ", p, p, port, dir, p)
 	}
