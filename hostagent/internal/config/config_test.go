@@ -55,6 +55,7 @@ func TestParseRejects(t *testing.T) {
 		{"sha256 without path", strings.Replace(validYAML, "  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "  sha256: "+strings.Repeat("a", 64)+"\n", 1), "collector.sha256"},
 		{"relative collector", strings.Replace(validYAML, `C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe`, "otelcol-contrib.exe", 1), "collector.path"},
 		{"iis value", validYAML + "receivers:\n  iis: maybe\n", "receivers.iis"},
+		{"logs value", validYAML + "receivers:\n  logs: errors\n", "receivers.logs"},
 		{"interval", validYAML + "receivers:\n  collection_interval: 5h\n", "collection_interval"},
 		{"protocol", strings.Replace(validYAML, "gateway:\n", "gateway:\n  protocol: kafka\n", 1), "gateway.protocol"},
 		{"sha256 short", strings.Replace(validYAML, "otelcol-contrib.exe\n", "otelcol-contrib.exe\n  sha256: abc123\n", 1), "collector.sha256"},

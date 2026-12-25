@@ -1,7 +1,7 @@
 # Windows ajanı kurulumu
 
-`coremetry-agent`, Windows sunucusunun CPU, bellek, disk, ağ ve IIS ölçümlerini ve Event Log kayıtlarını merkezi OpenTelemetry
-Collector'a (gateway) gönderen Windows servisidir. Bu belge tek sunucuya elle kurulumu anlatır.
+`coremetry-agent`, Windows sunucusunun CPU, bellek, disk, ağ ve IIS ölçümlerini merkezi OpenTelemetry
+Collector'a (gateway) gönderen Windows servisidir. İstenirse Windows olay günlüklerini ve uygulama loglarını da gönderir. Bu belge tek sunucuya elle kurulumu anlatır.
 
 ## Gerekenler
 
@@ -117,7 +117,23 @@ Sunucu Coremetry'de aynı sunucu olarak kalır. Veri geldiğini gördükten sonr
   güncelleyin, eski ajan bu satırı tanımaz ve başlamaz). Aynı ad birden çok sunucuda kullanılabilir. Sunucu adı `host_name` ile değişir.
 - Uygulamanın servis adını uygulama verir (`OTEL_SERVICE_NAME`); ajan bu adı değiştirmez, yalnız ad hiç yoksa `service_name` değerini, o da yoksa bilgisayarın adını yazar.
 
+## Loglar (varsayılan kapalı)
+
+Ajan log göndermez. Açmak için ayar dosyasındaki `receivers:` bölümüne `logs: on` yazıp servisi yeniden başlatın:
+
+```yaml
+receivers:
+  logs: on
+```
+
+Bu satır Windows olay günlüklerini (Application, System) ve sunucudaki uygulamaların ajana verdiği logları birlikte açar. Ölçümler ve
+istek izleri bu satırdan etkilenmez. Coremetry'den olay günlüğü kanalı seçilirse `logs: off` iken de yalnız o kanallar gönderilir.
+Önce ajanı güncelleyin: eski ajan bu satırı tanımaz ve başlamaz. Önceki sürümlerde olay günlükleri açıktı; güncellemeden sonra
+sürmesini istiyorsanız bu satırı ekleyin.
+
 ## Ajan kapalıyken yazılan olaylar
+
+Bu bölüm loglar açıkken geçerlidir.
 
 Ajan her olay günlüğünde (Application, System) nerede kaldığını ayar dosyasının yanındaki `state\eventlog` klasöründe tutar (`state_dir`
 yazılıysa onun altında). Güncelleme, yeniden başlatma ya da çökme sırasında yazılan olaylar, servis yeniden açılınca kendi zamanlarıyla

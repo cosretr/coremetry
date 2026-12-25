@@ -139,7 +139,7 @@ environment: %s
 			y += fmt.Sprintf("log_dir: '%s'\n", logDir)
 		}
 		y += fmt.Sprintf("opamp:\n  endpoint: http://%s\n  insecure: true\n  token_file: '%s'\n  fleet: it-fleet\n", itOpAMPAddr, tokenFile)
-		return y + "receivers:\n  collection_interval: 10s\n"
+		return y + "receivers:\n  collection_interval: 10s\n  logs: on\n"
 	}
 	writeFile(t, cfgPath, agentCfg("", ""))
 	if out, err := exec.Command(agent, "check", "-config", cfgPath).CombinedOutput(); err != nil {

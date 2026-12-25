@@ -24,7 +24,7 @@ func testCfg(t *testing.T, skipValidate bool) *config.Config {
 		Gateway:     config.Gateway{Endpoint: "otel-gateway.example.internal:4317", Protocol: config.ProtocolGRPC},
 		Environment: "prep",
 		Collector:   config.Collector{Path: filepath.Join(dir, "missing-otelcol"), MemoryLimitMiB: 256, SkipValidate: skipValidate},
-		Receivers:   config.Receivers{IIS: config.IISOff, CollectionInterval: "60s"},
+		Receivers:   config.Receivers{IIS: config.IISOff, CollectionInterval: "60s", Logs: config.LogsOn},
 		LogDir:      filepath.Join(dir, "logs"),
 		StateDir:    filepath.Join(dir, "state"),
 	}

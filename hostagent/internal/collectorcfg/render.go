@@ -27,7 +27,7 @@ type Input struct {
 	// zero values render exactly what the local configuration alone gives.
 	HostMetricsOff  bool
 	PerfCountersOff bool
-	Channels        []string // nil = EventLogChannels; empty = no event log
+	Channels        []string // nil = EventLogChannels when receivers.logs is on, else none; empty = no event log
 	// Host is written into the config when the Collector is the built-in one,
 	// which has no resourcedetection processor (it drags in every cloud SDK
 	// and more than doubles the binary).
@@ -43,7 +43,7 @@ type Host struct {
 // config without pipelines.
 var ErrNothingToCollect = errors.New("every receiver is off: nothing left to collect (to stop the Collector use agent: off)")
 
-// Event log channels read in Faz 1 (doc: Application, System). Security
+// Event log channels read when receivers.logs is on (doc: Application, System). Security
 // needs extra privileges (doc K8, not verified) and is out of scope.
 var EventLogChannels = []string{"Application", "System"}
 
@@ -105,7 +105,7 @@ func Render(in Input) ([]byte, string, error) {
 	pipelines := m{}
 	if c.Receivers.OTLP == config.OTLPOn {
 		// Application telemetry from this host only (127.0.0.1). Traces get
-		// their own pipeline; app metrics and logs join the host pipelines
+		// their own pipeline; app metrics (and logs, when on) join the host pipelines
 		// so they get the same resource attributes and the same exporter.
 		receivers["otlp"] = m{"protocols": m{
 			"grpc": m{"endpoint": fmt.Sprintf("127.0.0.1:%d", c.Receivers.OTLPGRPCPort)},
@@ -113,7 +113,7 @@ func Render(in Input) ([]byte, string, error) {
 		}}
 	}
 	channels := in.Channels
-	if channels == nil {
+	if channels == nil && c.Receivers.Logs == config.LogsOn {
 		channels = EventLogChannels
 	}
 	for _, ch := range channels {
@@ -132,7 +132,9 @@ func Render(in Input) ([]byte, string, error) {
 	}
 	if c.Receivers.OTLP == config.OTLPOn {
 		metricRecv = append(metricRecv, "otlp")
-		logRecv = append(logRecv, "otlp")
+		if c.Receivers.Logs == config.LogsOn {
+			logRecv = append(logRecv, "otlp")
+		}
 	}
 
 	resAttrs := []m{{"key": "deployment.environment.name", "value": c.Environment, "action": "upsert"}}

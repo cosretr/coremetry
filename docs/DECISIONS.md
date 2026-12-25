@@ -19026,3 +19026,7 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 - **Silinen ya da üzerine yazılan kayıt:** alıcı `EvtSubscribeStrict` kullanmaz; Windows en yakın kayıttan sürdürür.
 - **Bedel:** uzun süre kapalı kalan ajan birikmiş olayların tamamını gönderir. Durma anında okunmuş ama gönderilmemiş olaylar
   (en çok 10 saniye) hâlâ kaybolur, çünkü Windows'ta alt süreç sonlandırılır.
+
+**Karar (operatör, 2026-12-25), aynı sürüm:** ajan logları varsayılan göndermez. `receivers.logs: on` Windows olay günlüklerini ve
+yerel OTLP alıcısına gelen uygulama loglarını birlikte açar; ölçüm ve trace etkilenmez. Coremetry'den açıkça seçilen kanal listesi
+yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:** önceki sürümlerde olay günlükleri açıktı.
