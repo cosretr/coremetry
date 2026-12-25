@@ -269,6 +269,74 @@ YAML'ı gönderilmez.
   Collector'ı durdurur; host, ortam ya da fleet kapsamındaki bir katmanla verilir. Ayrıntı ve yerel yollar
   `windows-agent-design.md` K13 (operatör gereksinimi, 2026-12-15).
 
+**S4 — Niyet belgesi: alan sözleşmesi (kesin adlar, 2026-12-25).** Sunucu (`internal/opamp/intent.go`) ve ajan
+(`hostagent/`) aynı tabloyu uygular; ikisinin testi de aşağıdaki `intent-cases` bloğunu bu dosyadan okur.
+
+| Alan | Tip / değer | Kural | Yoksa |
+|---|---|---|---|
+| `agent` | `on` \| `off` | `off`: Collector durur, enjeksiyonlar geri alınır, ajan bağlı kalır | `on` |
+| `instrumentation` | `auto` \| `off` | `off`: enjeksiyonlar geri alınır | `auto` |
+| `collection_interval` | metin `^[1-9][0-9]{0,3}(s\|m\|h)$` | 10 sn – 1 sa (uçlar dahil); hostmetrics, windowsperfcounters ve iis için ortak | yerel yapılandırma |
+| `receivers.hostmetrics` | `on` \| `off` | | yerel yapılandırma |
+| `receivers.windowsperfcounters` | `on` \| `off` | | yerel yapılandırma |
+| `receivers.iis` | `on` \| `off` | `auto` yalnız yerel yapılandırmada vardır | yerel yapılandırma |
+| `receivers.windowseventlog` | kanal adı listesi | en çok 32; `^[A-Za-z0-9][A-Za-z0-9 ._/()-]{0,254}$`; büyük/küçük harf ayrımsız tekrar yok; `[]` = kapalı | yerel yapılandırma |
+| `exclude` | `process_key` listesi | en çok 500; `^(iis\|svc\|proc):[^*[:cntrl:]]{1,256}\*?$`; sondaki tek `*` grup demektir; eşleşme harf ayrımsız | hariç tutma yok |
+| `service_names` | `process_key` → `service.name` | en çok 500; anahtar yukarıdaki desen, `*` yok; değer `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` | geçersiz kılma yok |
+
+Belge kuralları: tek YAML belgesi, UTF-8, en çok 64 KiB; kök bir map'tir ve en az bir alan içerir. Bilinmeyen anahtar
+(her düzeyde), yinelenen anahtar, `null` değer, yanlış tip (`true`, `1`, tırnaksız sayı dahil), YAML çapası / takma adı ya da
+ikinci belge bütün niyeti geçersiz kılar. `on`/`off` YAML 1.2 metnidir, bool değildir. Boş `receivers: {}` geçerli,
+etkisizdir. Birleştirme: anahtar sırasıyla, `receivers` ve `service_names` derin; `exclude` ve `windowseventlog` son katmanınki.
+`agent: off` uygulanınca kök sağlık `healthy=true` kalır (istenen durum), Collector bileşeni durumunu `disabled` bildirir.
+Geçersiz niyette ajan çalışanı değiştirmez, `FAILED` + neden bildirir. Uygulama başlarken `APPLYING`, bitince `APPLIED`.
+
+Anahtarlar bu sınıfta: `10-base-<ad>.yaml`, `20-env-<ortam>.yaml`, `40-fleet-<fleet>.yaml`, `80-host-<instance_uid>.yaml`
+(`<ad>` `[a-z0-9-]{1,63}`; ortam adındaki diğer karakterler `-` olur). `20-env` K13'ün "ortam" kapsamı için eklendi.
+`60-service` bu sınıfta kullanılmaz (`service.name` her ajanda aynıdır). Ajan anahtarın kapsamına bakmaz, yalnız sıralar.
+Son katman da kalkınca boş map yerine `00-base-default.yaml` gövdesi gider: `agent: on` + `instrumentation: auto`.
+Hiç konfig almamış, hiçbir katmanın da eşleşmediği ajana hiçbir şey gönderilmez.
+
+```intent-cases
+{"name":"tam belge","ok":true,"body":"agent: on\ninstrumentation: auto\ncollection_interval: 30s\nreceivers:\n  hostmetrics: on\n  windowsperfcounters: off\n  iis: on\n  windowseventlog: [Application, System]\nexclude: ['iis:DefaultAppPool', 'svc:Legacy*']\nservice_names:\n  'svc:OrderService': order-service\n"}
+{"name":"varsayılan niyet","ok":true,"body":"agent: on\ninstrumentation: auto\n"}
+{"name":"ajan kapalı","ok":true,"body":"agent: off\n"}
+{"name":"olay günlüğü kapalı","ok":true,"body":"receivers:\n  windowseventlog: []\n"}
+{"name":"boş receivers","ok":true,"body":"receivers: {}\n"}
+{"name":"tırnaklı on","ok":true,"body":"agent: \"on\"\n"}
+{"name":"aralık alt uç","ok":true,"body":"collection_interval: 10s\n"}
+{"name":"aralık üst uç","ok":true,"body":"collection_interval: 1h\n"}
+{"name":"aralık çok kısa","ok":false,"body":"collection_interval: 9s\n"}
+{"name":"aralık çok uzun","ok":false,"body":"collection_interval: 61m\n"}
+{"name":"aralık birimsiz","ok":false,"body":"collection_interval: 60\n"}
+{"name":"aralık bileşik","ok":false,"body":"collection_interval: 1m30s\n"}
+{"name":"boş gövde","ok":false,"body":""}
+{"name":"boş map","ok":false,"body":"{}\n"}
+{"name":"kök liste","ok":false,"body":"- agent\n"}
+{"name":"bilinmeyen kök anahtar","ok":false,"body":"agent: on\nexporters: {}\n"}
+{"name":"dışa aktarım ucu niyette yok","ok":false,"body":"gateway:\n  endpoint: example.invalid:4317\n"}
+{"name":"bilinmeyen alıcı","ok":false,"body":"receivers:\n  filelog: on\n"}
+{"name":"bool","ok":false,"body":"agent: true\n"}
+{"name":"null","ok":false,"body":"agent:\n"}
+{"name":"büyük harf","ok":false,"body":"agent: On\n"}
+{"name":"iis auto niyette yok","ok":false,"body":"receivers:\n  iis: auto\n"}
+{"name":"instrumentation on yok","ok":false,"body":"instrumentation: on\n"}
+{"name":"yinelenen anahtar","ok":false,"body":"agent: on\nagent: off\n"}
+{"name":"ikinci belge","ok":false,"body":"agent: on\n---\nagent: off\n"}
+{"name":"çapa ve takma ad","ok":false,"body":"exclude: &x ['svc:A']\nreceivers:\n  windowseventlog: *x\n"}
+{"name":"kanal metin","ok":false,"body":"receivers:\n  windowseventlog: Application\n"}
+{"name":"kanal tekrarı","ok":false,"body":"receivers:\n  windowseventlog: [System, system]\n"}
+{"name":"kanal enjeksiyonu","ok":false,"body":"receivers:\n  windowseventlog: [\"System\\nexporters:\"]\n"}
+{"name":"kanal ${env}","ok":false,"body":"receivers:\n  windowseventlog: ['${env:SECRET}']\n"}
+{"name":"kanal sayı","ok":false,"body":"receivers:\n  windowseventlog: [1]\n"}
+{"name":"exclude öneksiz","ok":false,"body":"exclude: ['DefaultAppPool']\n"}
+{"name":"exclude ortada yıldız","ok":false,"body":"exclude: ['svc:A*B']\n"}
+{"name":"exclude yalnız yıldız","ok":false,"body":"exclude: ['svc:*']\n"}
+{"name":"service_names yıldızlı","ok":false,"body":"service_names:\n  'svc:A*': a\n"}
+{"name":"service_names boş ad","ok":false,"body":"service_names:\n  'svc:A': ''\n"}
+{"name":"service_names boşluklu ad","ok":false,"body":"service_names:\n  'svc:A': 'order service'\n"}
+```
+
 **S5 — Sağlık modeli.** Ham veriler `ComponentHealth` (kök `healthy`, `last_error`, `component_health_map`),
 `RemoteConfigStatus` ve bağlantıdır. UI'daki tek durum şu öncelikle türetilir: **Çevrimdışı** (bağlantı yok ve
 `last_seen > 3×heartbeat`) > **Konfig hatası** (FAILED ya da "geri döndü") > **Sağlıksız** (`healthy=false`) >
